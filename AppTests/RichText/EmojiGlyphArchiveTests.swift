@@ -171,7 +171,8 @@ struct EmojiGlyphArchiveTests {
 
     /// 絵文字ピッカーに並ぶどの絵文字も、ライトとダークで絵が変わるのは、形だけと判定したものに限る。
     /// モードで変わる絵文字を色のまま持つと、ライトモードとダークモードを切り替えたときに前のモードの色で出るため。
-    @Test(arguments: EmojiStyle.allCases) func onlyShapesChangeWithAppearance(style: EmojiStyle) async throws {
+    @Test(arguments: EmojiStyle.allCases, StandardEmojiCatalog.groups.indices)
+    func onlyShapesChangeWithAppearance(style: EmojiStyle, group: Int) async throws {
         var geometry = Self.geometry
         geometry.style = style
         var changed: [String] = []

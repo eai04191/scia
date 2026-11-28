@@ -704,7 +704,8 @@ struct AppearanceValueRow: View {
                 unit: unitText,
                 isHighlighted: isFocused,
                 // 文字の大きさは実際の大きさで打つので、本文との差に直す。
-                valueFromInput: { number in role.map { Double(typography.offset(for: $0, standardPointSize: CGFloat(number))) } ?? number },
+                valueFromInput: { number in role.map { Double(typography.offset(for: $0, standardPointSize: CGFloat(number))) } ?? item.storedValue(fromDisplayNumber: number) },
+                stepperValueText: item.unit == .percent ? "\(numberText)%" : nil,
                 onBeginEditing: onFocus
             )
         }

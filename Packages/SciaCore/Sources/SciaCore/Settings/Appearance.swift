@@ -84,6 +84,16 @@ public struct AppearanceValue: Sendable, Identifiable, Hashable {
         self.role = role
     }
 
+    /// 値の欄に出す数。%の項目は、範囲の上限を100にした数にする。0.4×100が40.00000000000001になるような端数は、表示の桁を増やさないよう丸める。
+    public func displayNumber(for value: Double) -> Double {
+        unit == .percent ? (value / range.upperBound * 100 * 1e6).rounded() / 1e6 : value
+    }
+
+    /// 値の欄に打った数を、保存する値に直す。
+    public func storedValue(fromDisplayNumber number: Double) -> Double {
+        unit == .percent ? (number / 100 * range.upperBound * 1e9).rounded() / 1e9 : number
+    }
+
     /// すき間の段の項目。既定値は段の長さにする。
     public init(id: String, title: String, range: ClosedRange<Double>, step: Double, spacing level: SpacingScale.Level, isDetail: Bool = false) {
         self.init(id: id, title: title, range: range, step: step, defaultValue: level.value(), role: .spacing(level), isDetail: isDetail)
@@ -151,7 +161,7 @@ public enum AppearanceCatalog {
     /// 絵文字だけの本文を大きくする、絵文字の数の上限。これより多ければ大きくしない。0なら大きくしない。
     public static let emojiOnlyLimit = AppearanceValue(id: "timeline.emojiOnlyLimit", title: "大きくする絵文字の数", range: 0...500, step: 1, defaultValue: 10, unit: .count, isDetail: true)
     /// アバターを角丸の四角にしたときの、角の丸みの一辺に対する割合。0.5で円になる。
-    public static let avatarCornerRatio = AppearanceValue(id: "timeline.avatarCornerRatio", title: "アバターの角の丸み", range: AvatarShape.cornerRatioRange, step: 0.05, defaultValue: AvatarShape.roundedSquare.cornerRatio, unit: .ratio, namedValues: .init([.init(AvatarShape.circle.cornerRatio, "円"), .init(AvatarShape.roundedSquare.cornerRatio, "角丸の四角")], customValueTitle: "一辺に対する割合"))
+    public static let avatarCornerRatio = AppearanceValue(id: "timeline.avatarCornerRatio", title: "アバターの角の丸み", range: AvatarShape.cornerRatioRange, step: 0.05, defaultValue: AvatarShape.roundedSquare.cornerRatio, unit: .percent, namedValues: .init([.init(AvatarShape.circle.cornerRatio, "円"), .init(AvatarShape.roundedSquare.cornerRatio, "角丸の四角")], customValueTitle: "角の丸さ"))
     /// 注意書きのボックスのradius。
     public static let spoilerCornerRadius = AppearanceValue(id: "timeline.spoilerCornerRadius", title: "ボックスの角の丸み", range: 0...100, step: 1, defaultValue: 8, role: .free, isDetail: true)
     /// 添付ファイルが1つの投稿で、横長の画像をどこまで横長のまま出すか（幅÷高さ）。これより横長なものは左右を切り落とす。
@@ -223,16 +233,16 @@ public enum AppearanceCatalog {
 
     /// 下の端から照らす光の高さ。光は行の中にだけ伸ばす。ライトでHDRを使わずに描くときは、`ReactionGlow.Style`でこの高さを縮める。
     public static let reactionGlowHeight = AppearanceValue(id: "reactionGlow.height", title: "光の高さ", range: 0...200, step: 2, defaultValue: 64, role: .free)
-    public static let reactionGlowDarkOpacity = AppearanceValue(id: "reactionGlow.darkOpacity", title: "光の濃さ（ダークモード）", range: 0...1, step: 0.05, defaultValue: 0.4, unit: .ratio, isDetail: true)
+    public static let reactionGlowDarkOpacity = AppearanceValue(id: "reactionGlow.darkOpacity", title: "光の不透明度（ダークモード）", range: 0...1, step: 0.05, defaultValue: 0.4, unit: .percent, isDetail: true)
     /// ライトでHDRで描くときの不透明度。HDRを使わずに描くときは、`ReactionGlow.Style`でこの不透明度を下げる。
-    public static let reactionGlowLightOpacity = AppearanceValue(id: "reactionGlow.lightOpacity", title: "光の濃さ（ライトモード）", range: 0...1, step: 0.05, defaultValue: 0.95, unit: .ratio, isDetail: true)
+    public static let reactionGlowLightOpacity = AppearanceValue(id: "reactionGlow.lightOpacity", title: "光の不透明度（ライトモード）", range: 0...1, step: 0.05, defaultValue: 0.95, unit: .percent, isDetail: true)
     /// 左半分のブーストと右半分のお気に入りの光を、真ん中で混ぜる幅。0でくっきり分ける。
     public static let reactionGlowBlendWidth = AppearanceValue(id: "reactionGlow.blendWidth", title: "真ん中で2色を混ぜる幅", range: 0...400, step: 4, defaultValue: 48, role: .free, isDetail: true)
     /// 光に添えるアイコンの大きさ。散らすときは、これを基準に大きさを変える。
     /// 0ptのアイコンは書体の標準の大きさで描かれ、小さくしたつもりが大きくなるため、文字と同じく1ptを下限にする。
     public static let reactionGlowIconSize = AppearanceValue(id: "reactionGlow.iconSize", title: "アイコンの大きさ", range: 1...200, step: 1, defaultValue: 8, role: .free)
     /// 光に添えるアイコンの不透明度。光より目立たせないため、既定では薄くする。
-    public static let reactionGlowIconOpacity = AppearanceValue(id: "reactionGlow.iconOpacity", title: "アイコンの濃さ", range: 0...1, step: 0.05, defaultValue: 0.6, unit: .ratio, isDetail: true)
+    public static let reactionGlowIconOpacity = AppearanceValue(id: "reactionGlow.iconOpacity", title: "アイコンの不透明度", range: 0...1, step: 0.05, defaultValue: 0.6, unit: .percent, isDetail: true)
 
     // MARK: 部品ごとの項目
     // ほかの部品の値を借りていた部品が、自分で持つ項目。既定値は、借りていた値の既定値と同じにする（docs/appearance.mdの「項目の並び」）。

@@ -15,6 +15,8 @@ struct NumberField: View {
     var isHighlighted = false
     /// 打った数から値を作る。欄に出す数と値の数え方が違う項目で使う。
     var valueFromInput: (Double) -> Double = { $0 }
+    /// ＋−の読み上げる値。nilなら`value`をそのまま読む。%で表示する項目は、保存している割合ではなく、欄と同じ数を読ませる。
+    var stepperValueText: String?
     var onBeginEditing: () -> Void = {}
     @FocusState private var isEditing: Bool
     @State private var draft = ""
@@ -49,6 +51,7 @@ struct NumberField: View {
         }
         Stepper(title, value: $value, in: range, step: step)
             .labelsHidden()
+            .modifier(StepperValueText(text: stepperValueText))
     }
 
     private func commit() {
@@ -58,6 +61,19 @@ struct NumberField: View {
         // 打ち直さずに閉じたときは、値を書かない。
         guard newValue != value else { return }
         value = newValue
+    }
+}
+
+/// ＋−の読み上げる値を差し替える。Stepperは、そのままでは保存している値を読む。
+private struct StepperValueText: ViewModifier {
+    let text: String?
+
+    func body(content: Content) -> some View {
+        if let text {
+            content.accessibilityValue(text)
+        } else {
+            content
+        }
     }
 }
 

@@ -589,6 +589,7 @@ extension AppearanceValue.Unit {
     public var title: String? {
         switch self {
         case .ratio, .fontWeight: nil
+        case .percent: "%"
         case .lines: "行"
         case .count: "個"
         case .point, .bodyTextOffset, .textOffset: "pt"
