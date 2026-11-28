@@ -81,7 +81,7 @@ struct AccountNameText: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
         } else {
-            let text = AppearanceSource(settings: settings).plainText(at: nil)
+            let text = AccountLabelAppearance(AppearanceSource(settings: settings)).text
             RichTextLabel(numberOfLines: 1, animatesEmojis: text.emojis.animatesCustom) {
                 RichTextRenderer(font: .preferredFont(forTextStyle: .body), textColor: .label, settings: settings, text: text, emojiImages: AppDependencies.emojiImages)
                     .render(.plain(name, emojis: emojis))

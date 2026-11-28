@@ -643,24 +643,6 @@ extension AppearanceFocus {
     }
 }
 
-/// 部品の見出し。既定値から変えた項目があれば、インジケーターを添える。
-struct GroupLabel: View {
-    let title: String
-    let isModified: Bool
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text(title)
-            if isModified {
-                Circle()
-                    .fill(.tint)
-                    .frame(width: 6, height: 6)
-                    .accessibilityLabel(SettingsTexts.Appearance.modified)
-            }
-        }
-    }
-}
-
 /// 数値の項目の1行。値はステッパーで1刻みずつ変える。スライダーより、1ptの違いを合わせやすいため。
 struct AppearanceValueRow: View {
     let item: AppearanceValue

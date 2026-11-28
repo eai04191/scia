@@ -29,20 +29,12 @@ extension PostRenderSettings.Values {
         postSeparatorLeading(layout)
     }
 
-    /// レイアウトをエンジンで並べ、本文の左端を求める。本文を置かなければ、アバターと投稿のコンテキストのほかの部品のうち、いちばん左のもの。
-    /// 部品の大きさは、アバターだけ設定の一辺にし、ほかは渡した幅いっぱいにする。左端はすき間、余白、固定値で決まり、部品の中身によらないため。
     /// - Parameter layout: 投稿を組むときのレイアウト。スレッドで開いた投稿は、設定と違うことがある。
     func postSeparatorLeading(_ layout: PostLayout) -> CGFloat {
-        let avatar = post.avatar.size
-        let width = Self.separatorLayoutWidth - rowMargins.leading - rowMargins.trailing
         let spacing = spacing
-        let node = layout.stackNode { CGFloat(spacing[$0] ?? $0.value()) }
-        let result = StackLayout.layout(node, width: width) { part, width -> StackLayoutMeasure? in
-            StackLayoutMeasure(size: part == .avatar ? CGSize(width: avatar, height: avatar) : CGSize(width: width, height: 1))
+        let text = layout.textColumnLeading(avatarSide: post.avatar.size, width: Self.separatorLayoutWidth - rowMargins.leading - rowMargins.trailing) {
+            CGFloat(spacing[$0] ?? $0.value())
         }
-        let frames: [PostLayoutPart: CGRect] = result?.frames ?? [:]
-        let others = frames.filter { $0.key != .avatar && !PostLayoutPart.contextParts.contains($0.key) }.map(\.value.minX)
-        let text: CGFloat = frames[.body]?.minX ?? others.min() ?? 0
         return rowMargins.leading + text
     }
 

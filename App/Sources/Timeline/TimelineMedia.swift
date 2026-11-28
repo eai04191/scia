@@ -27,11 +27,10 @@ extension TimelineViewController {
     /// - Parameter seed: 重ね方をばらつかせるseed。引用元の投稿のIDか、Xの投稿のID。
     /// - Parameter appearance: カードを置く投稿を組むときの見た目の選択肢。
     /// - Parameter layout: 囲みのレイアウト。メディアを置いていなければ、囲みの中のサムネイルを並べない（docs/quote-layout.md）。
-    func embedMediaContent(of attachments: [MediaAttachment], cover: MediaCover?, seed: String, appearance: AppearanceChoices, layout: QuoteLayout) -> MediaGridView.Content? {
+    func embedMediaContent(of attachments: [MediaAttachment], cover: MediaCover?, seed: String, layout: QuoteLayout) -> MediaGridView.Content? {
         guard layout.parts.contains(.media) else { return nil }
         var content = mediaContent(of: attachments, cover: cover)
         let media = renderValues.quote.media
-        content?.showsBadges = appearance.showsMediaBadges
         content?.arrange(media.resolvedArrangement, seed: seed, media: media.post)
         return content
     }
@@ -86,7 +85,7 @@ extension TimelineViewController {
         }
         // 投稿した人が閲覧注意を付けていれば、Xの添付ファイルもぼかす。ぼかしを外すと、投稿の添付ファイルと同じくそろって外れる。
         let quoteLayout = quoteLayout(spoilerOpened: true)
-        let media = embedMediaContent(of: post.media, cover: mediaCover(for: status), seed: post.id, appearance: appearance(for: status), layout: quoteLayout)
+        let media = embedMediaContent(of: post.media, cover: mediaCover(for: status), seed: post.id, layout: quoteLayout)
         let text = post.text.plainText
         let translation = translatesBody ? embedTranslation(of: TranslationSource(post)) : nil
         return (postContentBuilder(for: status).xPost(post, layout: quoteLayout, translation: translation, media: media, base: base), post, media?.attachments ?? [], post.url, text.allSatisfy(\.isWhitespace) ? nil : text)

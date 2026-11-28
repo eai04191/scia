@@ -130,11 +130,11 @@ struct RichTextRendererTests {
 
     /// `RichText`で描かない文字（リンクカード、フィルターの名前）にも、テキストの漢字の字形と絵文字の字形を当てる。
     /// 読む型がこれらの文字で漢字の字形と絵文字を読むので、設定の画面に出る従う行と強調表示が、描画と食い違わないため。
-    @Test func appliesGlyphLanguageAndEmojiStyleToPlainStrings() {
-        var choices = AppearanceChoices()
-        choices.glyphLanguage = .korean
-        choices.emojiStyle = .twemoji
-        let source = AppearanceSource(numbers: \.defaultValue, choices: choices, resolved: .init(animatesAvatars: false, animatesCustomEmojis: false, mediaDisplay: .hidesSensitive, serverAutoplaysAnimations: false))
+    @Test(.scratch) func appliesGlyphLanguageAndEmojiStyleToPlainStrings() {
+        let settings = AppSettings.isolated()
+        settings.appearance.glyphLanguage = .korean
+        settings.appearance.emojiStyle = .twemoji
+        let source = AppearanceSource(settings: settings)
         let title = source.text(AppearanceTexts.linkCardTitle)
         let string = NSMutableAttributedString(string: "直骨😀", attributes: [.font: font])
         RichTextRenderer.apply(title, to: string)

@@ -162,12 +162,15 @@ private struct ModifiedTitle: View {
 
 /// 既定値から変えた項目に添えるインジケーター。変えていなくても幅を取る。
 struct ModifiedIndicator: View {
+    /// 点の直径。UIKitのセルの付属物に置く点（`PostLayoutEditorView`）も、この大きさで描く。
+    static let diameter: CGFloat = 6
+
     let isModified: Bool
 
     var body: some View {
         Circle()
             .fill(.tint)
-            .frame(width: 6, height: 6)
+            .frame(width: Self.diameter, height: Self.diameter)
             .opacity(isModified ? 1 : 0)
             // スイッチのラベルに置くと、隠した要素の名前もスイッチの名前にまとめられるので、変えていなければ名前も空にする。
             .accessibilityLabel(isModified ? SettingsTexts.Appearance.modified : "")

@@ -693,13 +693,14 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
         cell.accessories = accessories
     }
 
-    /// 既定から変えた項目があることを示す点。「投稿の見た目」のほかの行と同じく、アプリの色の小さな丸にする。
+    /// 既定から変えた項目があることを示す点。SwiftUIの行の点（`ModifiedIndicator`）と同じ大きさと色にする。
     private static func modifiedAccessory() -> UICellAccessory {
-        let dot = UIView(frame: CGRect(x: 0, y: 0, width: 6, height: 6))
+        let side = ModifiedIndicator.diameter
+        let dot = UIView(frame: CGRect(x: 0, y: 0, width: side, height: side))
         // 上に何も載せない点なので、ティントカラーをそのまま塗る。
         // scialint:disable:next raw_tint_background
         dot.backgroundColor = .tintColor
-        dot.layer.cornerRadius = 3
+        dot.layer.cornerRadius = side / 2
         dot.isAccessibilityElement = true
         dot.accessibilityLabel = SettingsTexts.Appearance.modified
         return .customView(configuration: .init(customView: dot, placement: .trailing(displayed: .always), reservedLayoutWidth: .actual, maintainsFixedSize: true))

@@ -208,23 +208,20 @@ struct PostLayoutTests {
         #expect(!PostLayout(root: .part(.body)).leavesSpaceBelowAvatar)
     }
 
-    /// アバターを横並びの最初に置いたときだけ、アバターを文字の左に置いたと見る。右に置けば、文字は行の左の余白から始まる。
-    @Test func avatarLeadsTextOnlyWhenPlacedFirst() {
-        #expect(PostLayout.standard.placesAvatarBeforeText)
+    /// 本文の左端は、アバターを文字の左に置けばアバターとすき間の右、右に置けば行の左の余白、アバターの下を空けなければ行の左の余白。
+    @Test func textColumnLeadingFollowsTheAvatarPlacement() {
+        func leading(_ layout: PostLayout) -> CGFloat {
+            layout.textColumnLeading(avatarSide: 40, width: 300) { _ in 8 }
+        }
+        #expect(leading(.standard) == 48)
         let right = PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, children: [
             .stack(.vertical, gap: .level(.s2), [.part(.name), .part(.body)]),
             .part(.avatar, length: .fit),
         ])))
-        #expect(right.leavesSpaceBelowAvatar)
-        #expect(!right.placesAvatarBeforeText)
-        #expect(!PostLayoutShape.layout(wrapsBelowAvatar: true, stacksNames: false, placesActionBar: true).placesAvatarBeforeText)
-        // 投稿のコンテキストは出ない投稿が多いので、アバターより前に置いても、文字の列より前にアバターがあれば左に置いたと見る。
-        let contextFirst = PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, children: [
-            .part(.contextText, length: .fit),
-            .part(.avatar, length: .fit),
-            .stack(.vertical, gap: .level(.s2), [.part(.name), .part(.body)]),
-        ])))
-        #expect(contextFirst.placesAvatarBeforeText)
+        #expect(leading(right) == 0)
+        #expect(leading(PostLayoutShape.layout(wrapsBelowAvatar: true, stacksNames: false, placesActionBar: true)) == 0)
+        // 本文を置かなければ、ほかの部品のうちいちばん左のもの。
+        #expect(leading(PostLayout.standard.removing([.body])) == 48)
     }
 
     /// フィルターの警告を置いていないレイアウトでは、警告で隠す部品のうち最初のものの前に置く。
@@ -280,7 +277,7 @@ struct PostLayoutTests {
         let after = try #require(StackLayout.layout(changed.stackNode { _ in 8 }, width: 300, measure: Self.measure))
         #expect(before.frames == after.frames)
         #expect(changed.leavesSpaceBelowAvatar)
-        #expect(changed.placesAvatarBeforeText)
+        #expect(changed.textColumnLeading(avatarSide: 40, width: 300) { _ in 8 } == PostLayout.standard.textColumnLeading(avatarSide: 40, width: 300) { _ in 8 })
     }
 
     /// コンテナのはみ出しの扱いは、書き出して読み戻しても変わらない。書いていなければ既定（表示する）にする。

@@ -83,9 +83,8 @@ final class PostListStyle {
             _ = settings.postActionBarLayout
             // アニメーションを再生するかは、選ぶまでサーバーの値に従うため、読めた値が変わったときも再描画する。
             _ = settings.serverAutoplaysAnimations
-            // メディアの表示も、選ぶまでサーバーの値に従う。値は読まず、変わったら描き直すために見張るだけ。
-            // scialint:disable:next appearance_read_outside_reads
-            _ = settings.mediaDisplay
+            // メディアの表示も、選ぶまでサーバーの値に従うため、読めた値が変わったときも描き直す。
+            _ = settings.serverMediaDisplay
             _ = settings.accentColor.underlinesLinks
             _ = settings.customEmojiDisplays
             settings.userDisplays.observeChanges()

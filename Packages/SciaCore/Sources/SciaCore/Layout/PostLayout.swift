@@ -421,37 +421,22 @@ extension PartLayout where Part == PostLayoutPart {
     /// 横並びでは、アバターを含む子にほかの部品がなければ空いている。グリッドでは、アバターのマスより下の行で、アバターと同じ列にほかの部品がなければ空いている。
     /// アバターをコンテナで包んでも同じに見る。返信をつなぐ線は、アバターの下を通るので、このときだけ引く（docs/post-layout.mdの「区切り線と返信をつなぐ線」）。
     public var leavesSpaceBelowAvatar: Bool {
-        avatarPlacement != nil
-    }
-
-    /// アバターを、文字の列より左に置いているか。アバターの下を空け、投稿のコンテキストのほかの部品を含む最初の子より左にアバターがあるとき。
-    /// コンテキストは出ない投稿が多いので、アバターより左にあっても見ない。区切り線を文字の列の左端から引くのに使う（docs/post-layout.mdの「区切り線と返信をつなぐ線」）。
-    public var placesAvatarBeforeText: Bool {
-        avatarPlacement ?? false
-    }
-
-    /// アバターの下を空けていればアバターを文字より左に置いているか、空けていなければnil。
-    private var avatarPlacement: Bool? {
-        guard parts.contains(.avatar), let box = Self.innermostBox(containing: Set(parts), in: root) else { return nil }
+        guard parts.contains(.avatar), let box = Self.innermostBox(containing: Set(parts), in: root) else { return false }
         let children = box.children
-        guard let avatar = children.firstIndex(where: { $0.parts.contains(.avatar) }), children[avatar].parts == [.avatar] else { return nil }
-        let text = children.firstIndex { child in child.parts.contains { $0 != .avatar && !PostLayoutPart.contextParts.contains($0) } }
+        guard let avatar = children.firstIndex(where: { $0.parts.contains(.avatar) }), children[avatar].parts == [.avatar] else { return false }
         switch box {
         case .stack(let stack):
-            guard stack.axis == .horizontal else { return nil }
-            return text.map { avatar < $0 } ?? true
+            return stack.axis == .horizontal
         case .grid(let grid):
             let cells = grid.cells
-            let below = children.indices.contains { index in
+            return !children.indices.contains { index in
                 index != avatar && !children[index].parts.isEmpty
                     && cells[index].row >= cells[avatar].row + cells[avatar].rowSpan
                     && cells[index].column < cells[avatar].column + cells[avatar].columnSpan
                     && cells[avatar].column < cells[index].column + cells[index].columnSpan
             }
-            guard !below else { return nil }
-            return text.map { cells[avatar].column + cells[avatar].columnSpan <= cells[$0].column } ?? true
         case .part, .spacer:
-            return nil
+            return false
         }
     }
 

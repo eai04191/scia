@@ -43,6 +43,7 @@ public enum Linter {
         .tuningItemNotInSections,
         .userTextOutsideCore,
         .appearanceReadOutsideReads,
+        .appearanceSourceOutsideReads,
         .screenPresentation,
     ] }
 

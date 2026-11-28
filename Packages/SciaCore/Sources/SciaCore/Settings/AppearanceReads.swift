@@ -167,7 +167,7 @@ public final class AppearanceSource {
         /// サーバーの設定「アニメーションGIFを自動再生する」。文字ごとのカスタム絵文字のアニメーションを選ぶまでは、これに従う。
         public var serverAutoplaysAnimations: Bool
 
-        public init(animatesAvatars: Bool, animatesCustomEmojis: Bool, mediaDisplay: MediaDisplay, serverAutoplaysAnimations: Bool) {
+        init(animatesAvatars: Bool, animatesCustomEmojis: Bool, mediaDisplay: MediaDisplay, serverAutoplaysAnimations: Bool) {
             self.animatesAvatars = animatesAvatars
             self.animatesCustomEmojis = animatesCustomEmojis
             self.mediaDisplay = mediaDisplay
@@ -175,7 +175,7 @@ public final class AppearanceSource {
         }
     }
 
-    public init(numbers: @escaping (AppearanceValue) -> Double, choices: AppearanceChoices, resolved: Resolved) {
+    init(numbers: @escaping (AppearanceValue) -> Double, choices: AppearanceChoices, resolved: Resolved) {
         self.numbers = numbers
         self.choices = choices
         self.resolved = resolved

@@ -138,10 +138,9 @@ struct GridLayoutTests {
         #expect(PostLayoutFile.read(Data(text.utf8)) == .failure(.malformed))
     }
 
-    /// 組み込みのレイアウトは、アバターの下を空け、アバターを文字より左に置く。アバターの下を空けない並べ方では、空けていない。
+    /// 組み込みのレイアウトは、アバターの下を空ける。アバターの下を空けない並べ方では、空けていない。
     @Test func builtInGridLeavesSpaceBelowAvatar() {
         #expect(PostLayout.standard.leavesSpaceBelowAvatar)
-        #expect(PostLayout.standard.placesAvatarBeforeText)
         #expect(!PostLayout.standard(wrapsBelowAvatar: true, stacksNames: false).leavesSpaceBelowAvatar)
         #expect(PostLayout.standard.sharesRow(.name, .handle))
         #expect(!PostLayout.standard(wrapsBelowAvatar: false, stacksNames: true).sharesRow(.name, .handle))
