@@ -19,7 +19,7 @@ struct RichTextRendererTests {
     }
 
     private func renderer(_ store: EmojiImageStore<UIImage>, paragraphSpacing: CGFloat = 0) -> RichTextRenderer {
-        RichTextRenderer(font: font, textColor: .label, settings: AppDependencies.settings, paragraphSpacing: paragraphSpacing, emojiImages: store, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: "ja", emojiStyle: AppDependencies.settings.global.emojiStyle)
+        RichTextRenderer(font: font, textColor: .label, settings: AppDependencies.settings, paragraphSpacing: paragraphSpacing, emojiImages: store, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: .uniform("ja"), emojiStyle: AppDependencies.settings.global.emojiStyle)
     }
 
     /// 1つのラベルに並ぶテキストで、アニメーションを再生しないテキストの絵文字には、動かさないフラグ（再生の速さ0）を付ける。
@@ -30,7 +30,7 @@ struct RichTextRendererTests {
         settings.appearance[animatesCustomEmojis: AppearanceTexts.quoteBody.id] = true
         let blob = try emoji("blob")
         func rate(_ text: AppearanceText) -> Double? {
-            let rendered = RichTextRenderer(font: font, textColor: .label, settings: settings, text: AppearanceSource(settings: settings).text(text), emojiImages: .offline, language: "ja").render(.plain(":blob:", emojis: [blob]))
+            let rendered = RichTextRenderer(font: font, textColor: .label, settings: settings, text: AppearanceSource(settings: settings).text(text), emojiImages: .offline, language: .uniform("ja")).render(.plain(":blob:", emojis: [blob]))
             return rendered.attribute(.emojiPlaybackRate, at: 0, effectiveRange: nil) as? Double
         }
         #expect(rate(AppearanceTexts.quoteName) == 0)
@@ -43,13 +43,13 @@ struct RichTextRendererTests {
         let text = RichText(blocks: [.init(inlines: [
             .text("訳", []), .link("#简", .hashtag(name: "简", url: url), .original), .link("（簡）", .hashtag(name: "简", url: url), []),
         ])])
-        var renderer = RichTextRenderer(font: font, textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: "ja", emojiStyle: AppDependencies.settings.global.emojiStyle)
+        var renderer = RichTextRenderer(font: font, textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: .uniform("ja"), emojiStyle: AppDependencies.settings.global.emojiStyle)
         func languages(_ rendered: NSAttributedString) -> [String?] {
             (0..<rendered.length).map { rendered.attribute(.languageIdentifier, at: $0, effectiveRange: nil) as? String }
         }
 
         #expect(languages(renderer.render(text)) == Array(repeating: "ja", count: 6))
-        renderer.originalLanguage = "zh-Hans"
+        renderer.originalLanguage = .uniform("zh-Hans")
         #expect(languages(renderer.render(text)) == ["ja", "zh-Hans", "zh-Hans", "ja", "ja", "ja"])
     }
 
@@ -116,7 +116,7 @@ struct RichTextRendererTests {
             .text("a😀", []), .text("©", []), .text("👨‍👩‍👧", []), .text(" 🏃\u{200D}♀ ", []), .text("👁\u{FE0F}\u{200D}🗨\u{FE0F}", []),
         ])])
 
-        let twemoji = glyphRuns(of: RichTextRenderer(font: font, textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: "ja", emojiStyle: .twemoji).render(text))
+        let twemoji = glyphRuns(of: RichTextRenderer(font: font, textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: .uniform("ja"), emojiStyle: .twemoji).render(text))
         #expect(twemoji["😀"]?.family == "Twemoji")
         for sequence in ["👨‍👩‍👧", "🏃\u{200D}♀", "👁\u{FE0F}\u{200D}🗨\u{FE0F}"] {
             #expect(twemoji[sequence]?.family == "Twemoji")
@@ -124,7 +124,7 @@ struct RichTextRendererTests {
         }
         #expect(twemoji["©"]?.family != "Twemoji")
 
-        let system = fontFamilies(of: RichTextRenderer(font: font, textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: "ja", emojiStyle: .system).render(text))
+        let system = fontFamilies(of: RichTextRenderer(font: font, textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: .uniform("ja"), emojiStyle: .system).render(text))
         #expect(system["😀"]?.contains("Apple Color Emoji") == true)
     }
 
@@ -138,18 +138,28 @@ struct RichTextRendererTests {
         let title = source.text(AppearanceTexts.linkCardTitle)
         let string = NSMutableAttributedString(string: "直骨😀", attributes: [.font: font])
         RichTextRenderer.apply(title, to: string)
-        #expect(string.attribute(.languageIdentifier, at: 0, effectiveRange: nil) as? String == TimelineViewController.glyphIdentifier(title))
+        #expect(string.attribute(.languageIdentifier, at: 0, effectiveRange: nil) as? String == TimelineViewController.textLanguages(title).cjk)
         #expect(glyphRuns(of: string)["😀"]?.family == "Twemoji")
+    }
+
+    /// 漢字・かなには漢字・かなの言語を、ほかの文字には投稿の言語を付ける。どの文字体系にも属さない空白や記号は、前の文字に従う。
+    @Test func languagesFollowCharacterTypes() {
+        let renderer = RichTextRenderer(font: font, textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: false, language: TextLanguages(cjk: "ja", other: "bg"), emojiStyle: .system)
+        let rendered = renderer.render(RichText(blocks: [.init(inlines: [.text("“Здравей” ", []), .text("世界、", .bold), .text("ок", [])])]))
+        let languages = (0..<rendered.length).map { rendered.attribute(.languageIdentifier, at: $0, effectiveRange: nil) as? String }
+
+        #expect(languages == Array(repeating: "bg", count: 10) + Array(repeating: "ja", count: 3) + ["bg", "bg"])
     }
 
     /// twemojiにしても、漢字とかなの書体は、Appleの絵文字のときと同じく文字列の言語で選ぶ。訳文の中に残した原文の部分は、原文の言語で選ぶ。
     /// 代わりの書体のリストを付けた書体では、システムが文字列の言語で書体を選び分けず、中国語の文もヒラギノで描いていた。
+    /// 漢字・かな以外の文字も、Appleの絵文字のときと同じ書体で描く。ウルドゥー語は、ウルドゥー語の言語を付けたときだけNastaliqの書体で描かれる。
     @Test(arguments: ["ja", "zh-Hans", "zh-Hant", "ko"])
     func twemojiKeepsFontsChosenByLanguage(_ language: String) {
-        let text = RichText(blocks: [.init(inlines: [.text("直骨关门。本文の話😀", []), .text("直骨", .original)])])
+        let text = RichText(blocks: [.init(inlines: [.text("直骨关门。本文の話😀 اردو", []), .text("直骨", .original)])])
         func families(_ style: EmojiStyle) -> [String: String] {
-            var renderer = RichTextRenderer(font: font, textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: language, emojiStyle: style)
-            renderer.originalLanguage = "zh-Hant"
+            var renderer = RichTextRenderer(font: font, textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: TextLanguages(cjk: language, other: "ur"), emojiStyle: style)
+            renderer.originalLanguage = .uniform("zh-Hant")
             return glyphRuns(of: renderer.render(text)).mapValues(\.family)
         }
         var expected = families(.system)
@@ -162,7 +172,7 @@ struct RichTextRendererTests {
     /// 通知の言い回しのようなアプリの文言は、言語を外してウィンドウに付けたアプリの言語で描くため。
     @Test func removingLanguageAlsoRemovesItFromTwemojiFont() {
         func families(_ language: String) -> [String: String] {
-            let renderer = RichTextRenderer(font: font, textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: language, emojiStyle: .twemoji)
+            let renderer = RichTextRenderer(font: font, textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: .uniform(language), emojiStyle: .twemoji)
             let rendered = NSMutableAttributedString(attributedString: renderer.render(.plain("直骨が投稿しました", emojis: [])))
             RichTextRenderer.removeLanguage(from: rendered)
             #expect(rendered.attribute(.languageIdentifier, at: 0, effectiveRange: nil) == nil)
@@ -175,7 +185,7 @@ struct RichTextRendererTests {
     /// twemojiは文字で描く指定（U+FE0E）を区別せず、キーキャップの部品の数字を空の字形で持つため、これらの並びはtwemojiで描かない。
     @Test func twemojiKeepsTextPresentationAndBareKeycapBases() {
         let sequences = ["☺\u{FE0E}", "1\u{FE0F}", "#\u{FE0F}", "1\u{FE0F}\u{20E3}", "☺\u{FE0F}"]
-        let rendered = RichTextRenderer(font: font, textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: "ja", emojiStyle: .twemoji)
+        let rendered = RichTextRenderer(font: font, textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: .uniform("ja"), emojiStyle: .twemoji)
             .render(RichText(blocks: [.init(inlines: [.text(sequences.joined(separator: " "), [])])]))
 
         let line = CTLineCreateWithAttributedString(rendered)

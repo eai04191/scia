@@ -38,7 +38,7 @@ struct PostTypographyWeightTests {
     @Test(arguments: [(TextWeight.regular, TextWeight.semibold), (.medium, .bold), (.heavy, .black), (.black, .black)])
     func boldPartIsTwoStepsHeavier(body: TextWeight, expected: TextWeight) {
         let base = UIFont(descriptor: UIFontDescriptor.preferredFontDescriptor(withTextStyle: .subheadline).withWeight(body), size: 15)
-        let renderer = RichTextRenderer(font: base, textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: "en", emojiStyle: AppDependencies.settings.global.emojiStyle)
+        let renderer = RichTextRenderer(font: base, textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: .uniform("en"), emojiStyle: AppDependencies.settings.global.emojiStyle)
         let text = renderer.render(RichText(blocks: [.init(inlines: [.text("bold", [.bold])])]))
         let font = text.attribute(.font, at: 0, effectiveRange: nil) as? UIFont
         #expect(font.map(TextWeight.init(font:)) == expected)
@@ -48,7 +48,7 @@ struct PostTypographyWeightTests {
     @Test(arguments: [(TextWeight.regular, false, TextWeight.regular), (.regular, true, .semibold), (.heavy, false, .heavy), (.medium, true, .bold)])
     func codeFollowsBodyWeight(body: TextWeight, bold: Bool, expected: TextWeight) {
         let base = UIFont(descriptor: UIFontDescriptor.preferredFontDescriptor(withTextStyle: .subheadline).withWeight(body), size: 15)
-        let renderer = RichTextRenderer(font: base, textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: "en", emojiStyle: AppDependencies.settings.global.emojiStyle)
+        let renderer = RichTextRenderer(font: base, textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: .uniform("en"), emojiStyle: AppDependencies.settings.global.emojiStyle)
         let text = renderer.render(RichText(blocks: [.init(inlines: [.text("code", bold ? [.code, .bold] : [.code])])]))
         let font = text.attribute(.font, at: 0, effectiveRange: nil) as? UIFont
         #expect(font.map(TextWeight.init(font:)) == expected)

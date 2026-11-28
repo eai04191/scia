@@ -36,9 +36,9 @@ struct RichTextRenderer: Sendable {
     /// 絵文字ごとの描き方を効かせない場所（絵文字ピッカーなど）は、描き手を使わずに絵文字を描く。
     let emojiDisplays: CustomEmojiDisplays
     /// 文字列に付ける言語。付けないと、漢字とかなの書体が端末の言語の設定で決まり、英語の設定では日本語も中国語の書体で描かれる。
-    var language: String
+    var language: TextLanguages
     /// 訳文の中に残した原文の部分（`RichText.Style.original`）に付ける言語。nilなら`language`を付ける。
-    var originalLanguage: String?
+    var originalLanguage: TextLanguages?
     /// 先頭に、自動翻訳のマークの空きを足す。訳文か、訳文を待っている原文で使う。決まりはdocs/auto-translation.mdの「見せ方」にある。
     var marksTranslation = false
     /// 自動翻訳のマークの大きさの、文字の大きさに対する倍率。
@@ -72,7 +72,7 @@ struct RichTextRenderer: Sendable {
         showsCustomEmojis: Bool = true,
         emojiImages: EmojiImageStore<UIImage>,
         animatesEmojis: Bool,
-        language: String,
+        language: TextLanguages,
         emojiStyle: EmojiStyle,
         displayScale: CGFloat = UITraitCollection.current.displayScale
     ) {
@@ -111,11 +111,11 @@ struct RichTextRenderer: Sendable {
         quoteBarWidth: CGFloat? = nil,
         emojiOnly: EmojiOnlyEnlargement? = nil,
         emojiImages: EmojiImageStore<UIImage>,
-        language: String? = nil,
+        language: TextLanguages? = nil,
         textLanguage: String? = nil
     ) {
         let emojis = text.emojis
-        let language = language ?? (text.glyphLanguage ?? .automatic).identifier(textLanguage: textLanguage, preferredLanguages: Locale.preferredLanguages)
+        let language = language ?? (text.glyphLanguage ?? .automatic).languages(textLanguage: textLanguage, preferredLanguages: Locale.preferredLanguages)
         self.init(
             font: font, textColor: textColor, settings: settings, paragraphSpacing: paragraphSpacing, lineSpacing: lineSpacing, indentPerLevel: indentPerLevel,
             quoteBarWidth: quoteBarWidth, emojiScale: emojis.customScale, unicodeEmojiScale: emojis.unicodeScale, emojiOnly: emojiOnly, showsCustomEmojis: emojis.showsCustom,
@@ -266,6 +266,7 @@ struct RichTextRenderer: Sendable {
             appendInlines(of: block, to: result, blockStart: start)
             applyParagraphStyle(for: block, to: result, range: NSRange(location: start, length: result.length - start))
         }
+        result.applyTextLanguages()
         result.separateFallbackSymbols(in: NSRange(location: 0, length: result.length))
         EmojiFont.restoreTextPresentation(in: result)
         return result
@@ -346,6 +347,7 @@ struct RichTextRenderer: Sendable {
             }
             applyParagraphStyle(for: block, to: result, range: NSRange(location: start, length: result.length - start))
         }
+        result.applyTextLanguages()
         result.separateFallbackSymbols(in: NSRange(location: 0, length: result.length))
         EmojiFont.restoreTextPresentation(in: result)
         return result
@@ -541,7 +543,7 @@ struct RichTextRenderer: Sendable {
         var attributes: [NSAttributedString.Key: Any] = [
             .font: font(for: style, block: block),
             .foregroundColor: block.quoteLevel > 0 ? secondaryColor : textColor,
-            .languageIdentifier: language(for: style),
+            .textLanguages: TextLanguagesValue(language(for: style)),
         ]
         if style.contains(.strikethrough) {
             attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
@@ -563,12 +565,12 @@ struct RichTextRenderer: Sendable {
         }
     }
 
-    private func language(for style: RichText.Style) -> String {
+    private func language(for style: RichText.Style) -> TextLanguages {
         style.contains(.original) ? originalLanguage ?? language : language
     }
 
     private func font(for style: RichText.Style, block: RichText.Block) -> UIFont {
-        EmojiFont.font(textFont(for: style, block: block), style: emojiStyle, language: language(for: style))
+        EmojiFont.font(textFont(for: style, block: block), style: emojiStyle, language: language(for: style).cjk)
     }
 
     private func textFont(for style: RichText.Style, block: RichText.Block) -> UIFont {
@@ -681,15 +683,14 @@ struct RichTextRenderer: Sendable {
     @MainActor
     static func apply(_ text: TextAppearance, to string: NSMutableAttributedString) {
         let range = NSRange(location: 0, length: string.length)
-        let language = text.glyphLanguage == nil ? nil : TimelineViewController.glyphIdentifier(text)
-        if let language {
-            string.addAttribute(.languageIdentifier, value: language, range: range)
+        let languages = text.glyphLanguage == nil ? nil : TimelineViewController.textLanguages(text)
+        if let style = text.emojiStyle {
+            string.enumerateAttribute(.font, in: range) { value, range, _ in
+                guard let font = value as? UIFont else { return }
+                string.addAttribute(.font, value: EmojiFont.font(font, style: style, language: languages?.cjk), range: range)
+            }
         }
-        guard let style = text.emojiStyle else { return }
-        string.enumerateAttribute(.font, in: range) { value, range, _ in
-            guard let font = value as? UIFont else { return }
-            string.addAttribute(.font, value: EmojiFont.font(font, style: style, language: language), range: range)
-        }
+        languages?.apply(to: string)
     }
 
     static func scaleUnicodeEmojis(in string: NSMutableAttributedString, range: NSRange, scale unicodeEmojiScale: CGFloat) {

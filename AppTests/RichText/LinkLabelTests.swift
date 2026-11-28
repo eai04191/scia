@@ -10,7 +10,7 @@ import UIKit
 @MainActor
 struct LinkLabelTests {
     private func label(for text: RichText, width: CGFloat = 300) -> LinkLabel {
-        let renderer = RichTextRenderer(font: .preferredFont(forTextStyle: .body), textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: "ja", emojiStyle: AppDependencies.settings.global.emojiStyle)
+        let renderer = RichTextRenderer(font: .preferredFont(forTextStyle: .body), textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: .uniform("ja"), emojiStyle: AppDependencies.settings.global.emojiStyle)
         let label = LinkLabel()
         label.numberOfLines = 0
         label.attributedText = renderer.render(text)
@@ -194,7 +194,7 @@ struct LinkLabelTests {
         let link = try center(of: "example.com/a", in: label)
         #expect(label.link(at: link) == .url(url))
 
-        let renderer = RichTextRenderer(font: .preferredFont(forTextStyle: .body), textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: "ja", emojiStyle: AppDependencies.settings.global.emojiStyle)
+        let renderer = RichTextRenderer(font: .preferredFont(forTextStyle: .body), textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: .uniform("ja"), emojiStyle: AppDependencies.settings.global.emojiStyle)
         label.attributedText = renderer.render(RichText(blocks: [.init(inlines: [.text("リンクのない本文です。リンクのない本文です。", [])])]))
         #expect(label.link(at: link) == nil)
 

@@ -3283,7 +3283,9 @@ final class CaptionView: UIView {
             label.text = MediaViewerTexts.AltText.placeholder
         } else {
             // 人が書いた代替テキストは言語が分からないため、設定の字形で描く。書き始めを促す文言は、ウィンドウに付けたアプリの言語で描く。
-            label.attributedText = NSAttributedString(string: text, attributes: [.languageIdentifier: settings.global.glyphLanguageIdentifier()])
+            let labeled = NSMutableAttributedString(string: text)
+            settings.global.textLanguages().apply(to: labeled)
+            label.attributedText = labeled
         }
         label.textColor = isPlaceholder ? .dimmedWhiteText(alpha: 0.6) : .white
         accessibilityLabel = isPlaceholder ? MediaViewerTexts.AltText.placeholder : text

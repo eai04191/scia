@@ -188,6 +188,28 @@ struct WindowGlyphLanguageTests {
         #expect(run.location <= 1 && NSMaxRange(run) >= 4, "\(run)")
     }
 
+    /// 前後の文字に従う空白や記号は、あとから打っても消しても、全体に付けたときと同じ言語にする。
+    @Test func textViewRelabelsNeighborsOfEdits() throws {
+        let textView = GlyphLanguageTextView()
+        textView.followGlyphLanguage(of: try settings(.japanese))
+        func languages() -> [String?] {
+            (0..<textView.textStorage.length).map { textView.textStorage.attribute(.languageIdentifier, at: $0, effectiveRange: nil) as? String }
+        }
+
+        textView.insertText("aб直")
+        textView.insertText("“")
+        #expect(languages() == ["ja", "ja", "ja", "ja"])
+
+        textView.selectedRange = NSRange(location: 3, length: 0)
+        textView.deleteBackward()
+        #expect(languages() == ["und", "und", "und"])
+
+        textView.selectedRange = NSRange(location: 2, length: 0)
+        textView.insertText("直")
+        textView.insertText("\n")
+        #expect(languages() == ["ja", "ja", "ja", "ja", "und"])
+    }
+
     /// 1行の入力欄も、打った文字にも置いた文字にも設定の字形の言語を付け、選び直すと付け直す。
     /// UITextFieldは前後の文字の言語を引き継がず、打つ文字の属性を書き始めたときと文字が入るたびに消すため、続けて打つ、途中に打つ、全部消してから打つ、を確かめる。
     /// キーボードからの入力では、文字が変わるたびにUIKitが`editingChanged`を送る。この入力欄の`insertText`などを呼んでも送られないため、テストで送る。
@@ -229,6 +251,9 @@ struct WindowGlyphLanguageTests {
         field.sendActions(for: .editingChanged)
         #expect(field.text == "直")
         #expect(languages(of: field) == ["zh-Hant"])
+
+        // 次に入る文字には、カーソルの前の文字と同じ言語を付ける。漢字の段落に打つ英字を、入るたびに付け直さないため。
+        #expect(field.typingAttributes?[.languageIdentifier] as? String == "zh-Hant")
 
         // 自動修正のように打つ文字の属性を使わずに置き換わった文字にも、あとから付ける。
         let all = try #require(field.textRange(from: field.beginningOfDocument, to: field.endOfDocument))

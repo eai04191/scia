@@ -54,7 +54,7 @@ struct AnimatedEmojiTests {
         _ text: RichText, store: EmojiImageStore<UIImage>, settings: AppSettings = AppDependencies.settings,
         numberOfLines: Int = 0, lineBreakMode: NSLineBreakMode = .byWordWrapping, width: CGFloat = 300
     ) async throws -> LinkLabel {
-        let renderer = RichTextRenderer(font: font, textColor: .label, settings: settings, emojiImages: store, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(settings.global.animatesCustomEmojis), language: "ja", emojiStyle: settings.global.emojiStyle)
+        let renderer = RichTextRenderer(font: font, textColor: .label, settings: settings, emojiImages: store, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(settings.global.animatesCustomEmojis), language: .uniform("ja"), emojiStyle: settings.global.emojiStyle)
         let emojis = text.blocks.flatMap(\.inlines).compactMap { inline -> CustomEmoji? in
             if case .emoji(let emoji) = inline { emoji } else { nil }
         }
@@ -146,7 +146,7 @@ struct AnimatedEmojiTests {
         let text = RichText.plain("A:crab:B", emojis: [crab])
         let remoteText = RichText.plain(":crab:", emojis: [remote])
         for (display, expected) in [(CustomEmojiDisplay.shortcode, "A:crab:B"), (.hidden, "AB")] {
-            let renderer = RichTextRenderer(font: font, textColor: .label, settings: settings(display, of: crab), emojiImages: try store(), animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(settings(display, of: crab).global.animatesCustomEmojis), language: "ja", emojiStyle: settings(display, of: crab).global.emojiStyle)
+            let renderer = RichTextRenderer(font: font, textColor: .label, settings: settings(display, of: crab), emojiImages: try store(), animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(settings(display, of: crab).global.animatesCustomEmojis), language: .uniform("ja"), emojiStyle: settings(display, of: crab).global.emojiStyle)
             #expect(renderer.render(text).string == expected)
             #expect(renderer.render(remoteText).string == "\u{FFFC}")
         }
@@ -155,7 +155,7 @@ struct AnimatedEmojiTests {
     /// 「表示しない」にした絵文字の前が空白か段落の頭なら、後ろの空白を1つ詰め、空白が2つ並んで残らないようにする。
     @Test(.scratch) func hiddenEmojiDoesNotLeaveDoubleSpace() throws {
         let crab = try emoji("crab")
-        let renderer = RichTextRenderer(font: font, textColor: .label, settings: settings(.hidden, of: crab), emojiImages: try store(), animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(settings(.hidden, of: crab).global.animatesCustomEmojis), language: "ja", emojiStyle: settings(.hidden, of: crab).global.emojiStyle)
+        let renderer = RichTextRenderer(font: font, textColor: .label, settings: settings(.hidden, of: crab), emojiImages: try store(), animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(settings(.hidden, of: crab).global.animatesCustomEmojis), language: .uniform("ja"), emojiStyle: settings(.hidden, of: crab).global.emojiStyle)
         for (source, expected) in [("動く :crab: 動く", "動く 動く"), (":crab: :crab: 本文", "本文"), ("前 :crab:", "前 "), ("A:crab: B", "A B")] {
             #expect(renderer.render(RichText.plain(source, emojis: [crab])).string == expected, "\(source)")
         }
@@ -173,7 +173,7 @@ struct AnimatedEmojiTests {
         let before = animatedLayers(of: label)
         #expect(before.count == 1)
 
-        label.attributedText = RichTextRenderer(font: font, textColor: .label, settings: AppDependencies.settings, emojiImages: store, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: "ja", emojiStyle: AppDependencies.settings.global.emojiStyle).render(text)
+        label.attributedText = RichTextRenderer(font: font, textColor: .label, settings: AppDependencies.settings, emojiImages: store, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: .uniform("ja"), emojiStyle: AppDependencies.settings.global.emojiStyle).render(text)
         label.layoutIfNeeded()
 
         let after = animatedLayers(of: label)
@@ -219,7 +219,7 @@ struct AnimatedEmojiTests {
         let crab = try emoji("crab")
         let label = try await label(RichText.plain(":crab: :crab:", emojis: [crab]), store: store())
         // 1つ目の絵文字にだけ色を付けた文字列を入れ直す。
-        let renderer = RichTextRenderer(font: .preferredFont(forTextStyle: .body), textColor: .label, settings: AppDependencies.settings, emojiImages: try #require(label.emojiImages), animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: "ja", emojiStyle: AppDependencies.settings.global.emojiStyle)
+        let renderer = RichTextRenderer(font: .preferredFont(forTextStyle: .body), textColor: .label, settings: AppDependencies.settings, emojiImages: try #require(label.emojiImages), animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: .uniform("ja"), emojiStyle: AppDependencies.settings.global.emojiStyle)
         let source = NSMutableAttributedString(attributedString: renderer.render(RichText.plain(":crab: :crab:", emojis: [crab])))
         source.addAttribute(.emojiTint, value: UIColor.green, range: (source.string as NSString).range(of: "\u{FFFC}"))
         label.attributedText = source
@@ -346,7 +346,7 @@ struct AnimatedEmojiTests {
         #expect(animatedLayers(of: animated).count == 1)
 
         animated.emojiImages = nil
-        animated.attributedText = RichTextRenderer(font: font, textColor: .label, settings: AppDependencies.settings, emojiImages: store, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: "ja", emojiStyle: AppDependencies.settings.global.emojiStyle).render(RichText.plain(":crab:", emojis: [crab]))
+        animated.attributedText = RichTextRenderer(font: font, textColor: .label, settings: AppDependencies.settings, emojiImages: store, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: .uniform("ja"), emojiStyle: AppDependencies.settings.global.emojiStyle).render(RichText.plain(":crab:", emojis: [crab]))
         animated.layoutIfNeeded()
 
         #expect(animatedLayers(of: animated).isEmpty)

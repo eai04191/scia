@@ -1,14 +1,15 @@
 import SciaCore
 import UIKit
 
-/// 注意書きのように、人が書いた言語の分からない文字を描く1行の入力欄。打った文字や置いた文字に、設定の字形の言語を付ける。
+/// 注意書きのように、人が書いた言語の分からない文字を描く1行の入力欄。打った文字や置いた文字に、文字の種類ごとの言語（`TextLanguages`）を付ける。
 /// 言語を文字列に付ける理由は`GlyphLanguageTextView`と同じ。
 /// UITextFieldは`defaultTextAttributes`の言語を文字に付けずに捨てる。前後の文字の言語も引き継がず、`typingAttributes`は書き始めたときと文字が入るたびに消す。
 /// キーボードで打った文字はこの入力欄の`insertText`を通らないため、書き始めたときと文字が変わったときに、次に入る文字の言語を入れ直す。
+/// 次に入る文字には、カーソルの前の文字と同じ言語を付ける。言語の決まり（`TextLanguages`）は前後の文字で決まり、前の文字と違えば、入ったあとに付け直す。
 /// 自動修正で置き換わった文字は`typingAttributes`を使わずに入るため、文字が変わったあとに言語のない文字が残っていれば、全体を付け直す。
 /// 標準の書体にない記号の属性（`separateFallbackSymbols`）も、文字に付けた属性と同じく捨てられたり引き継がれたりするため、言語と合わせて確かめ、付け直す。
 class GlyphLanguageTextField: UITextField {
-    private var language: String?
+    private var language: TextLanguages?
 
     /// スマート挿入は`GlyphLanguageTextView`と同じに決める。
     override var smartInsertDeleteType: UITextSmartInsertDeleteType {
@@ -30,7 +31,7 @@ class GlyphLanguageTextField: UITextField {
     /// 設定の字形の言語を付け始める。設定を選び直すと、書いてある文字も付け直す。
     func followGlyphLanguage(of settings: AppSettings) {
         withObservationTracking {
-            language = settings.global.glyphLanguageIdentifier()
+            language = settings.global.textLanguages()
         } onChange: { [weak self] in
             Task(.withoutRequests) { @MainActor in
                 self?.followGlyphLanguage(of: settings)
@@ -46,9 +47,7 @@ class GlyphLanguageTextField: UITextField {
                 super.text = newValue
                 return
             }
-            var attributes = defaultTextAttributes
-            attributes[.languageIdentifier] = language
-            super.attributedText = Self.labeled(NSAttributedString(string: newValue, attributes: attributes), language: language)
+            super.attributedText = Self.labeled(NSAttributedString(string: newValue, attributes: defaultTextAttributes), language: language)
         }
     }
 
@@ -64,8 +63,15 @@ class GlyphLanguageTextField: UITextField {
     private func labelTyping() {
         guard let language else { return }
         var attributes = typingAttributes ?? defaultTextAttributes
-        attributes[.languageIdentifier] = language
+        attributes[.languageIdentifier] = typingLanguage(language)
         typingAttributes = attributes
+    }
+
+    private func typingLanguage(_ language: TextLanguages) -> String {
+        let text = self.text ?? ""
+        guard let selection = selectedTextRange else { return language.other }
+        let cursor = (text as NSString).length == 0 ? 0 : max(offset(from: beginningOfDocument, to: selection.start) - 1, 0)
+        return language.runs(in: text).first { NSLocationInRange(cursor, $0.range) }?.language ?? language.other
     }
 
     /// 書いてある文字と次に入る文字を付け直す。文字列を置き直すと選択が末尾へ動くため、元の位置に戻す。
@@ -86,11 +92,10 @@ class GlyphLanguageTextField: UITextField {
     }
 
     /// 言語と、標準の書体にない記号の属性を付けた文字列。
-    private static func labeled(_ text: NSAttributedString, language: String) -> NSAttributedString {
+    private static func labeled(_ text: NSAttributedString, language: TextLanguages) -> NSAttributedString {
         let labeled = NSMutableAttributedString(attributedString: text)
-        let range = NSRange(location: 0, length: labeled.length)
-        labeled.addAttribute(.languageIdentifier, value: language, range: range)
-        labeled.separateFallbackSymbols(in: range)
+        language.apply(to: labeled)
+        labeled.separateFallbackSymbols(in: NSRange(location: 0, length: labeled.length))
         return labeled
     }
 }

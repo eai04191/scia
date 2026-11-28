@@ -14,7 +14,7 @@ struct ContextPartsSpacingTests {
         let url = try #require(URL(string: "https://example.social/emoji/blob.png"))
         let blob = CustomEmoji(shortcode: "blob", url: url, staticUrl: url)
         let font = UIFont.preferredFont(forTextStyle: .footnote)
-        let renderer = RichTextRenderer(font: font, textColor: .secondaryLabel, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: false, language: "ja", emojiStyle: .system)
+        let renderer = RichTextRenderer(font: font, textColor: .secondaryLabel, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: false, language: .uniform("ja"), emojiStyle: .system)
         let handle = renderer.render(.plain("@booster", emojis: []))
         func secondaryStart(_ name: NSAttributedString, spacing: CGFloat) throws -> CGFloat {
             let joined = PostContentBuilder.joined(spacing: spacing, [name, handle])
@@ -54,7 +54,7 @@ struct ContextPartsSpacingTests {
     @Test(arguments: ["🌙", "👩‍👩‍👧", "🇯🇵"])
     func spacingWidensAfterScaledEmoji(emoji: String) throws {
         let font = UIFont.preferredFont(forTextStyle: .footnote)
-        let renderer = RichTextRenderer(font: font, textColor: .secondaryLabel, settings: AppDependencies.settings, unicodeEmojiScale: 2, emojiImages: .offline, animatesEmojis: false, language: "ja", emojiStyle: .system)
+        let renderer = RichTextRenderer(font: font, textColor: .secondaryLabel, settings: AppDependencies.settings, unicodeEmojiScale: 2, emojiImages: .offline, animatesEmojis: false, language: .uniform("ja"), emojiStyle: .system)
         let handle = renderer.render(.plain("@booster", emojis: []))
         func secondaryStart(_ name: NSAttributedString, spacing: CGFloat) throws -> CGFloat {
             let joined = PostContentBuilder.joined(spacing: spacing, [name, handle])
@@ -100,7 +100,7 @@ struct ContextPartsSpacingTests {
     /// 間隔のために足した文字は、文字数で切るときに数えない。末尾がカスタム絵文字の名前`A:blob:`とハンドル`@a`を4文字で切っても、全文が入る。
     @Test func spacerIsNotCounted() throws {
         let url = try #require(URL(string: "https://example.social/emoji/blob.png"))
-        let renderer = RichTextRenderer(font: .preferredFont(forTextStyle: .footnote), textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: false, language: "ja", emojiStyle: .system)
+        let renderer = RichTextRenderer(font: .preferredFont(forTextStyle: .footnote), textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: false, language: .uniform("ja"), emojiStyle: .system)
         let name = renderer.render(.plain("A:blob:", emojis: [CustomEmoji(shortcode: "blob", url: url, staticUrl: url)]))
         let joined = PostContentBuilder.joined(spacing: 4, [name, NSAttributedString(string: "@a")])
         let limit = LayoutLineLimit(threshold: 0, truncatedLines: 0, ending: .fade, maximumCharacters: 4, characterEnding: .ellipsis, fadeWidth: 12)
@@ -110,7 +110,7 @@ struct ContextPartsSpacingTests {
     /// 末尾がカスタム絵文字の名前でも、間隔のために足した文字で、ハンドルだけが次の行へ移らない。
     @Test func spacerDoesNotAddLineBreak() throws {
         let url = try #require(URL(string: "https://example.social/emoji/blob.png"))
-        let renderer = RichTextRenderer(font: .preferredFont(forTextStyle: .footnote), textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: false, language: "ja", emojiStyle: .system)
+        let renderer = RichTextRenderer(font: .preferredFont(forTextStyle: .footnote), textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: false, language: .uniform("ja"), emojiStyle: .system)
         let name = renderer.render(.plain("Alice:blob:", emojis: [CustomEmoji(shortcode: "blob", url: url, staticUrl: url)]))
         let joined = PostContentBuilder.joined(spacing: 0, [name, renderer.render(.plain("@booster", emojis: []))])
         let range = try #require(joined.secondaryRange)

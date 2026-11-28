@@ -180,7 +180,7 @@ private final class ProfilePinnedCard: UIControl {
             bodyLabel.attributedText = text
         } else {
             let text: RichText = hasWarning ? .plain(status.spoilerText, emojis: status.emojis) : .html(status.content, emojis: status.emojis)
-            bodyLabel.attributedText = RichTextRenderer(font: font, textColor: hasWarning ? .secondaryLabel : .label, settings: settings, emojiImages: emojiImages, animatesEmojis: false, language: TimelineViewController.glyphIdentifier(textAppearance), emojiStyle: textAppearance.emojiStyle ?? .system)
+            bodyLabel.attributedText = RichTextRenderer(font: font, textColor: hasWarning ? .secondaryLabel : .label, settings: settings, emojiImages: emojiImages, animatesEmojis: false, language: TimelineViewController.textLanguages(textAppearance), emojiStyle: textAppearance.emojiStyle ?? .system)
                 .render(text)
         }
         bodyLabel.numberOfLines = 5

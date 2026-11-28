@@ -92,7 +92,7 @@ final class UserDisplayViewController: UITableViewController, PHPickerViewContro
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         if indexPath.section == 0, indexPath.row == 0 {
             let cell = ProfileEditAccountCell(style: .default, reuseIdentifier: nil)
-            cell.configure(account: account, avatar: settings.global.avatar, language: settings.global.glyphLanguageIdentifier(), settings: settings)
+            cell.configure(account: account, avatar: settings.global.avatar, language: settings.global.textLanguages(), settings: settings)
             cell.selectionStyle = .none
             return cell
         }

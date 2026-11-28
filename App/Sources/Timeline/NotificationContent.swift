@@ -477,7 +477,7 @@ private final class AvatarTextAttachment: NSTextAttachment {
 extension TimelineViewController {
     /// 文字に付ける言語。人が書いた文字は、選んだ漢字の字形で描く。ほかの文字は端末の言語で描く（docs/appearance.mdの「設定の画面の作り方」）。
     /// - Parameter textLanguage: 文字に付いた言語（投稿の言語など）。
-    static func glyphIdentifier(_ text: TextAppearance, textLanguage: String? = nil) -> String {
-        (text.glyphLanguage ?? .automatic).identifier(textLanguage: textLanguage, preferredLanguages: Locale.preferredLanguages)
+    static func textLanguages(_ text: TextAppearance, textLanguage: String? = nil) -> TextLanguages {
+        (text.glyphLanguage ?? .automatic).languages(textLanguage: textLanguage, preferredLanguages: Locale.preferredLanguages)
     }
 }

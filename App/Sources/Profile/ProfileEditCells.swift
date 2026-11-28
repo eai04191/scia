@@ -612,7 +612,7 @@ final class ProfileEditAccountCell: UITableViewCell {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func configure(account: Account, avatar: AvatarAppearance, language: String, settings: AppSettings) {
+    func configure(account: Account, avatar: AvatarAppearance, language: TextLanguages, settings: AppSettings) {
         avatarView.apply(AvatarView.Content(url: account.avatarStatic, appearance: avatar, animates: false))
         nameLabel.attributedText = RichTextRenderer(font: .preferredFont(forTextStyle: .body), textColor: .label, settings: settings, emojiImages: AppDependencies.emojiImages, animatesEmojis: false, language: language, emojiStyle: AccountLabelAppearance(AppearanceSource(settings: settings)).text.emojiStyle ?? .system)
             .render(.plain(account.displayNameOrUsername, emojis: account.emojis))

@@ -52,7 +52,7 @@ enum HDREmojiCatalog {
             textColor: .label, settings: AppDependencies.settings,
             text: AppearanceSource(settings: AppDependencies.settings).plainText(at: nil),
             emojiImages: AppDependencies.emojiImages,
-            language: "ja"
+            language: .uniform("ja")
         )
         let text = RichText.plain("本文の中 :hdr_circle:", emojis: [emoji])
         let label = UILabel()

@@ -427,7 +427,7 @@ struct PostContentBuilder {
         renderer.translationMarkGap = inline?.gap
         if translation != nil {
             renderer.originalLanguage = renderer.language
-            renderer.language = TimelineViewController.glyphIdentifier(post.body.text, textLanguage: settings.resolvedTranslationTarget.minimalIdentifier)
+            renderer.language = TimelineViewController.textLanguages(post.body.text, textLanguage: settings.resolvedTranslationTarget.minimalIdentifier)
         }
         return renderer
     }
@@ -678,7 +678,7 @@ struct PostContentBuilder {
         renderer.translationMarkGap = inline?.gap
         guard translation?.text != nil else { return renderer }
         renderer.originalLanguage = renderer.language
-        renderer.language = TimelineViewController.glyphIdentifier(quote.body.text, textLanguage: settings.resolvedTranslationTarget.minimalIdentifier)
+        renderer.language = TimelineViewController.textLanguages(quote.body.text, textLanguage: settings.resolvedTranslationTarget.minimalIdentifier)
         return renderer
     }
 
