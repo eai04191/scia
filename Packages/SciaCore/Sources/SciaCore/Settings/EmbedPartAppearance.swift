@@ -53,12 +53,12 @@ public enum QuotePartAppearance {
         }
     }
 
-    /// カードの中のフィルターの警告は、投稿と同じ部品で描く（docs/quote-layout.md）。
+    /// カードの中のフィルターの警告は、投稿と同じコンポーネントで描く（docs/quote-layout.md）。
     public struct FilterWarning: AppearanceReads {
         public init(_ s: AppearanceSource) {}
     }
 
-    /// カードの中の注意書きは、投稿と同じ部品で描く（docs/quote-layout.md）。
+    /// カードの中の注意書きは、投稿と同じコンポーネントで描く（docs/quote-layout.md）。
     public struct Spoiler: AppearanceReads {
         public init(_ s: AppearanceSource) {}
     }
@@ -182,7 +182,7 @@ public enum NotificationPartAppearance {
         }
     }
 
-    /// 注意書きは、投稿と同じ部品で描き、外観は「外観」の「投稿」で決める（docs/notification-layout.md）。
+    /// 注意書きは、投稿と同じコンポーネントで描き、外観は「外観」の「投稿」で決める（docs/notification-layout.md）。
     public struct Spoiler: AppearanceReads {
         public init(_ s: AppearanceSource) {}
     }

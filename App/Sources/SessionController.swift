@@ -888,7 +888,7 @@ final class SessionController {
     }
 
 
-    /// 自動翻訳の、アプリが用意する部品。iOS 26.4より前ではnil（docs/auto-translation.md）。
+    /// 自動翻訳の、アプリが用意するコンポーネント。iOS 26.4より前ではnil（docs/auto-translation.md）。
     private static func translationSetup(settings: AppSettings) -> StatusTranslationSetup? {
         var translator: (any StatusTranslating)?
         if #available(iOS 26.4, *) {
@@ -1473,7 +1473,7 @@ final class SessionController {
     }
 
     /// `url`を`browser`で開く。アプリ内のSafariはhttpとhttps以外のURLで例外を出して落ちるため、呼ぶ側が`LinkBrowser.browser(for:)`などで確かめてから渡す。
-    /// 絵文字のパレットのカスタム絵文字のメニューに渡す部品。
+    /// 絵文字のパレットのカスタム絵文字のメニューに渡すコンポーネント。
     private var paletteMenuContext: EmojiPaletteMenuContext {
         EmojiPaletteMenuContext(notices: notices, transfers: mediaTransfers) { [weak self] url, browser in self?.open(url, in: browser) }
     }

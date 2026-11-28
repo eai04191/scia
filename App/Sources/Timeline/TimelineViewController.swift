@@ -3147,7 +3147,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
 
     /// 注意書き。開いているかは、このタイムラインで保持している状態を当てる。ブーストなら元の投稿の注意書きにする。
     /// - Parameter font: 注意書きの文字の書体。nilなら本文の文字で描く。
-    /// - Parameter builder: 組み立てに使う部品。渡さなければ設定の外観の選択肢で組む。
+    /// - Parameter builder: 組み立てに使うコンポーネント。渡さなければ設定の外観の選択肢で組む。
     /// - Parameter followsPostLayout: 投稿のレイアウトに注意書きを置いているときだけ作る。カードと通知の行は、それぞれのレイアウトで決めるので、falseにする。
     /// - Parameter text: 絵文字の設定を読むテキスト。
     func spoiler(of status: Status, base: UIListContentConfiguration, color: UIColor = .label, font: UIFont? = nil, text: TextAppearance? = nil, builder: PostContentBuilder? = nil, followsPostLayout: Bool = true) -> PostBodyContent.Spoiler? {

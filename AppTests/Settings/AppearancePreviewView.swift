@@ -15,7 +15,7 @@ protocol AppearancePreviewRow: UIView, UIContentView {
     func previewFrames() -> AppearancePreviewFrames
 }
 
-/// 見本の行を、タイムラインと同じ部品で縦に並べるビュー。テストで、見本の部品の位置と見本の高さを測り、行を画像にするのに使う。
+/// 見本の行を、タイムラインと同じコンポーネントで縦に並べるビュー。テストで、見本の部品の位置と見本の高さを測り、行を画像にするのに使う。
 /// アプリのプレビューは見本をタイムライン（`AppearanceTimelinePreviewController`）に並べるが、
 /// テストでは行ごとの部品の枠を行の座標で読めるよう、行のビューを直接並べる。
 final class AppearancePreviewView: UIView {

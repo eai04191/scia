@@ -1,7 +1,7 @@
 import Testing
 @testable import Scia
 
-/// 部品カタログのリストの、セクション分けと検索。
+/// コンポーネントカタログのリストの、セクション分けと検索。
 @Suite(.failureState)
 struct CatalogSectionTests {
     /// 足した部品をどのセクションにも入れ忘れると、リストに出なくなる。

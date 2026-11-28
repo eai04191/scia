@@ -31,7 +31,7 @@ public final class DomainBlocksModel {
     @ObservationIgnored private let logger = SciaLog.logger(category: "domainBlocks")
     public var runningTaskCount: Int { tasks.runningCount }
 
-    /// サーバーとのやり取り。テストと部品カタログが、通信せずに状態を作るために差し替える。
+    /// サーバーとのやり取り。テストとコンポーネントカタログが、通信せずに状態を作るために差し替える。
     public struct API: Sendable {
         public var load: @Sendable (_ maxID: String?) async throws -> DomainBlockPage
         public var block: @Sendable (String) async throws -> Void

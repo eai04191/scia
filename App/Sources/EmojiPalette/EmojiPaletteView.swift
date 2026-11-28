@@ -87,7 +87,7 @@ final class EmojiPaletteView: PalettePickerView {
     private let glyphImages: EmojiGlyphImageStore
     private let thumbnails: EmojiThumbnails
     private let glyphArchive: EmojiGlyphArchive
-    /// 画面に出ている間、サムネイルを裏で作るのを止めさせる。部品カタログやテストのように、作らせなくてよいパレットではnil。
+    /// 画面に出ている間、サムネイルを裏で作るのを止めさせる。コンポーネントカタログやテストのように、作らせなくてよいパレットではnil。
     private let thumbnailBuilder: EmojiThumbnailBuilder?
     /// `thumbnailBuilder`に、画面に出ていると伝えたか。
     private var isCountedAsShown = false

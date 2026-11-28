@@ -140,7 +140,7 @@ public struct AnnouncementReaction: Decodable, Hashable, Sendable {
         staticUrl = container.decodeURL(.media, forKey: .staticUrl)
     }
 
-    /// カスタム絵文字なら、本文の絵文字と同じ部品で描くための絵文字。
+    /// カスタム絵文字なら、本文の絵文字と同じコンポーネントで描くための絵文字。
     public var customEmoji: CustomEmoji? {
         url.map { CustomEmoji(shortcode: name, url: $0, staticUrl: staticUrl ?? $0) }
     }

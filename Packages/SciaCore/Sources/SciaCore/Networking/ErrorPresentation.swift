@@ -5,7 +5,7 @@ import Foundation
 /// HTMLのエラーページの本文や`DecodingError`の文は、使う人には意味がないため出さない。
 /// アプリが自分で作った`LocalizedError`（「見つかりませんでした」など）は、その文言をそのまま出す。
 ///
-/// 文言は、アプリの失敗を出す部品（`FailureDisplay`）だけが読めるよう、SPIにする。部品を通さずに文言だけを出すと、ログアウトされたときのログインし直すボタンが付かないため。
+/// 文言は、アプリの失敗を出すコンポーネント（`FailureDisplay`）だけが読めるよう、SPIにする。コンポーネントを通さずに文言だけを出すと、ログアウトされたときのログインし直すボタンが付かないため。
 public struct ErrorPresentation: Hashable, Sendable {
     @_spi(FailureDisplay) public let message: String
     /// 小さく添える補足。「HTTP 503」「URLError -1009」など。

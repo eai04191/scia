@@ -34,10 +34,10 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - `AccountSession`を作り、閉じるまで持つ。アカウントを切り替えるときは、前のセッションを`close()`してから、次のアカウントのセッションを作る
 - 画面を出すときに`start(networkRecoveryCount:)`を1度呼び、`NetworkConditionsMonitor.recoveryCount`を渡す。やり直しの見張りと、アニメーションの設定を始める。通信はしない
 - そのあと`loadServerInfo()`を1度呼び、サーバーの版、投稿欄の既定、サーバーの機能を読む。起動してすぐのタイムラインの読み込みと同時に送ると、サーバーで順番待ちになってタイムラインが遅れるので、最初のタイムラインを読み終えてから呼ぶ（iOSでは`FeedTimelineModel.onInitialLoadFinished`）。`onPreferencesLoad`、`onCapabilitiesLoad`、`onCredentialsInvalid`は、呼ぶ前に置く
-- アカウントごとに1つ持つ部品は、セッションが作って持つ。UIでは作らない
+- アカウントごとに1つ持つコンポーネントは、セッションが作って持つ。UIでは作らない
   - `accounts`（`AccountCache`）と`relationships`（`RelationshipCache`）: IDからアカウントと関係を引く。IDやハンドルしか持たない行き先（`AppDestination.profile(acct:)`など）は、ここから引く。`accounts`はセッションのクライアントとストリーミングが受け取ったアカウントを、読み始めた順で一番新しいものにして保持している。人のアバターや名前と、プロフィールを開くときに最初に出すアカウントは、ここから取る（[profile.md](profile.md)の「開いたときに出すアカウント」）
   - `diagnostics`（`ConnectionDiagnostics`）: 接続の状態の画面に出す値。ストリーミングの状態とサーバーの版（`diagnostics.serverVersion`）は、セッションが入れる
-  - `xPosts`（`XPostStore`）、`polls`（`PollVoting`）、`translations`（`StatusTranslationStore`）: Xの投稿、投票、自動翻訳。設定の変化（Xの投稿の展開、自動翻訳の言語など）は、セッションがストアへ流す。自動翻訳は訳す部品（`StatusTranslationSetup`）をセッションに渡したUIだけが持つ
+  - `xPosts`（`XPostStore`）、`polls`（`PollVoting`）、`translations`（`StatusTranslationStore`）: Xの投稿、投票、自動翻訳。設定の変化（Xの投稿の展開、自動翻訳の言語など）は、セッションがストアへ流す。自動翻訳は訳すコンポーネント（`StatusTranslationSetup`）をセッションに渡したUIだけが持つ
   - 届いたものを再描画するのはUI。`xPosts.onChange`、`translations?.onChange`、`onTranslationSettingsChange`で受ける
 - ストリーミングの状態の変化は、`streamingHub.onChange`ではなく`onStreamingChange`で受ける。`streamingHub.onChange`は1つしか置けず、セッションが使う
 - 一覧のモデルは`init(…session:…)`で作る。`session`を受け取らない一覧（`ThreadModel`、`SearchModel`、`AccountNotificationsModel`、UIが持つ一覧）は、`session.statuses.register(_:)`で登録する。登録した一覧は削除、編集、お気に入りなどで変わった投稿を受け取る

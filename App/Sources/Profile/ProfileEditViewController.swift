@@ -1180,7 +1180,7 @@ extension ProfileEditViewController: UITableViewDataSource, UITableViewDelegate 
         }
     }
 
-    /// 見出しは、どの区切りも同じ部品で描く。文字だけを返すと、UIKitがあとから足した区切りの見出しを、ほかより大きい太字で描くことがあったため。
+    /// 見出しは、どの区切りも同じコンポーネントで描く。文字だけを返すと、UIKitがあとから足した区切りの見出しを、ほかより大きい太字で描くことがあったため。
     func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
         guard let title = headerTitle(of: section) else { return nil }
         let header = tableView.dequeueReusableHeaderFooterView(withIdentifier: ProfileEditHeader.reuseIdentifier) as? ProfileEditHeader ?? ProfileEditHeader(reuseIdentifier: ProfileEditHeader.reuseIdentifier)

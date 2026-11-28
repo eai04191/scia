@@ -23,7 +23,7 @@ public final class FiltersModel {
     @ObservationIgnored private let logger = SciaLog.logger(category: "filters")
     public var runningTaskCount: Int { tasks.runningCount }
 
-    /// サーバーとのやり取り。部品カタログが、通信せずに状態を並べるために差し替える。
+    /// サーバーとのやり取り。コンポーネントカタログが、通信せずに状態を並べるために差し替える。
     public struct API: Sendable {
         public var load: @Sendable () async throws -> [ServerFilter]
         public var save: @Sendable (FilterDraft) async throws -> ServerFilter

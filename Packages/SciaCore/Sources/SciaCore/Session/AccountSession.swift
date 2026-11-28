@@ -1,7 +1,7 @@
 public import Foundation
 import os
 
-/// ログインしているアカウント1つ分の部品を組み立て、閉じるまで持つ。
+/// ログインしているアカウント1つ分のコンポーネントを組み立て、閉じるまで持つ。
 ///
 /// 部品どうしの次の決まりを、ここでまとめて守る。アプリは、通信の実体（`HTTPTransport`、`WebSocketConnector`）と、
 /// OSから来るもの（電波が戻った回数）と、画面だけを渡す。
@@ -10,7 +10,7 @@ import os
 ///   `client`の401は、モデルやアプリが拾わなくても流れる。`client`を通さずに受けた401だけを`reportUnauthorized()`で知らせる
 /// - レート制限が明けたときと、電波が戻ったときに、ストリーミングとタイムラインの失敗したままの読み込みをすぐやり直させる
 /// - 閉じたら、申し込みが残っていてもストリーミングを切り、セッションで始めた処理を止める
-/// - アカウントごとに1つ持つ部品（読んだアカウントと関係、接続の状態、Xの投稿、投票、自動翻訳）を作り、設定の変化を流し、閉じたら止める。
+/// - アカウントごとに1つ持つコンポーネント（読んだアカウントと関係、接続の状態、Xの投稿、投票、自動翻訳）を作り、設定の変化を流し、閉じたら止める。
 ///   UIごとに作ると、同じ投稿を画面ごとに再読み込みしたり、設定をオフにしても通信が止まらなかったりする
 /// - 使い始めるときの手順（`start(networkRecoveryCount:)`）を1つの入口で行う
 ///
@@ -46,7 +46,7 @@ public final class AccountSession {
     public let xPosts: XPostStore
     /// 投票と、投票の結果の再読み込み。結果はどの一覧にも反映する。
     public let polls: PollVoting
-    /// 投稿の本文の自動翻訳（docs/auto-translation.md）。訳す部品（`StatusTranslationSetup`）を渡さなければnil。
+    /// 投稿の本文の自動翻訳（docs/auto-translation.md）。訳すコンポーネント（`StatusTranslationSetup`）を渡さなければnil。
     public let translations: StatusTranslationStore?
     /// ストリーミングの状態か申し込みが変わったときに呼ぶ。`streamingHub.onChange`はセッションが使うので、UIはここに置く。
     public var onStreamingChange: () -> Void = {}
@@ -84,7 +84,7 @@ public final class AccountSession {
     ///   - http: APIの外の通信の口。アプリで1つ作ったものを渡す。Xの投稿を読むのに使う。
     ///   - settings: アプリの設定。Xの投稿の展開と自動翻訳の設定の変化を追い、サーバーのアニメーションの設定を保存させる。
     ///   - defaults: サーバーごとに保存する値（処理できない画像の形式）の置き場所。`AppSettings`に渡したものと同じ。
-    ///   - translation: 自動翻訳の、UIが用意する部品。訳せないUIではnil。
+    ///   - translation: 自動翻訳の、UIが用意するコンポーネント。訳せないUIではnil。
     ///   - pollOperations: セッションのクライアントから、投票の通信の口を作る。省略すると、そのクライアントで送る。
     ///   - requestLog: 失敗の記録。デバッグ版では応答の本文も残すものを渡す。
     ///   - tuning: ストリーミングの新着の扱いを、つなぎ始めるたびに読む。

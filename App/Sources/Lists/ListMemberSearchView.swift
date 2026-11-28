@@ -79,7 +79,7 @@ struct ListMemberSearchView: View {
         }
     }
 
-    /// 行は、検索の候補の人の行と同じ部品で描く。
+    /// 行は、検索の候補の人の行と同じコンポーネントで描く。
     private func row(_ account: Account) -> some View {
         let display = settings.userDisplays.display(of: account, in: settings)
         let reads = AccountLabelAppearance(AppearanceSource(settings: settings))

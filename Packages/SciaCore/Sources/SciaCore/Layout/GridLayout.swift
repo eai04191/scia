@@ -72,7 +72,7 @@ extension StackLayout {
         let cells = grid.placement()
         // 子を測った結果を、子と幅ごとにキャッシュし、同じ幅では使い直す。
         var measuredChildren: [Int: [CGFloat: StackLayoutResult<Part>?]] = [:]
-        // `remeasuring`は、同じ子を別の幅で測った後に、マスの幅で測り直すか。中の部品は、キャッシュした結果を使う。入れ子で同じ部品を同じ幅で測り直さないため。
+        // `remeasuring`は、同じ子を別の幅で測った後に、マスの幅で測り直すか。中の部品は、キャッシュした結果を使う。入れ子で同じコンポーネントを同じ幅で測り直さないため。
         func measureChild(_ index: Int, width: CGFloat, remeasuring: Bool) -> StackLayoutResult<Part>? {
             if let cached = measuredChildren[index]?[width] { return cached }
             let result = layout(grid.children[index], width: width, height: nil, measure: measure, replaying: replaying || remeasuring)
@@ -230,7 +230,7 @@ extension StackLayout {
     /// 列の幅と、出ている子をマスの幅で測った結果。出ている子のない列の幅はnil。
     /// 中身に合わせる列は、1列だけを取る子を、ほかの出ている列の固定値と間隔を除いた幅で測り、いちばん広い幅にする。余りを使う列は残りを等分する。
     /// ほかの子は、決まった列の幅で一度だけ測る。中身に合わせる列で先に測った子は、測った幅がマスの幅と同じか、部品で、マスに収まっていれば使い直す。
-    /// グリッドを入れ子にしたときに、同じ部品を入れ子の深さに対して倍々の回数だけ測らないため。
+    /// グリッドを入れ子にしたときに、同じコンポーネントを入れ子の深さに対して倍々の回数だけ測らないため。
     /// 出ている列は測るまで分からないので、まず中身のある列が出ているものとして決め、外れた列があれば決め直す。
     private static func gridColumns<Part>(_ grid: StackLayoutGrid<Part>, cells: [StackLayoutGrid<Part>.Cell], width: CGFloat, measure: (Int, CGFloat, Bool) -> StackLayoutResult<Part>?) -> (widths: [CGFloat?], items: [GridItem<Part>])? {
         let columnCount = grid.columns.count

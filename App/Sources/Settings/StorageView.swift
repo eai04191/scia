@@ -4,7 +4,7 @@ import SwiftUI
 
 /// アプリが端末で使っている大きさを置き場所ごとに見せ、消してよいものを消す画面。
 struct StorageView: View {
-    /// 測る処理と消す処理。部品カタログでは、ファイルに触れずに状態を作るために差し替える。
+    /// 測る処理と消す処理。コンポーネントカタログでは、ファイルに触れずに状態を作るために差し替える。
     struct Actions {
         var measure: @Sendable () async -> StorageBreakdown
         var remove: @Sendable (StorageBreakdown.Category) async throws -> Void
@@ -23,8 +23,8 @@ struct StorageView: View {
     @State private var confirming: StorageRemoveTarget?
 
     /// - Parameters:
-    ///   - removing: 消している途中のボタン。部品カタログで、消している途中の表示を作るために渡す。
-    ///   - removeError: 消せなかったときの説明。部品カタログで、失敗の表示を作るために渡す。
+    ///   - removing: 消している途中のボタン。コンポーネントカタログで、消している途中の表示を作るために渡す。
+    ///   - removeError: 消せなかったときの説明。コンポーネントカタログで、失敗の表示を作るために渡す。
     init(actions: Actions = .app, removing: StorageRemoveTarget? = nil, removeError: ErrorPresentation? = nil) {
         self.actions = actions
         _removing = State(initialValue: removing)

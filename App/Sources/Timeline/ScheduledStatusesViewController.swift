@@ -237,7 +237,7 @@ final class ScheduledStatusesViewController: UICollectionViewController {
 
     // MARK: - 行の中身
 
-    /// タイムラインの投稿の行と同じ部品で、投稿されたときの形に組み立てる。時刻の場所には、予約の日時を「日時」の書き方で出す。
+    /// タイムラインの投稿の行と同じコンポーネントで、投稿されたときの形に組み立てる。時刻の場所には、予約の日時を「日時」の書き方で出す。
     /// アバターと名前は無効にする。予約投稿のタイムラインから自分のプロフィールを開く理由がないため。
     private func contentConfiguration(for scheduled: ScheduledStatus, account: Account, base: UIListContentConfiguration) -> PostContentConfiguration {
         let params = scheduled.params

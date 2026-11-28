@@ -316,7 +316,7 @@ final class ProfileHeaderView: UIView {
             let accent = ProfileAccentColor(uiImage: image)
             guard accent != avatarAccent else { return }
             avatarAccent = accent
-            // 端末に残っていた画像は、開いたときにはもう描けているので、すぐに色を付ける。部品カタログでは、ここで動かすと、クロスディゾルブが終わらずにレイヤーに残った（プロフィールの画面では残らなかった）。
+            // 端末に残っていた画像は、開いたときにはもう描けているので、すぐに色を付ける。コンポーネントカタログでは、ここで動かすと、クロスディゾルブが終わらずにレイヤーに残った（プロフィールの画面では残らなかった）。
             applyAccent(animated: arrived)
         }
         bannerView.contentMode = .scaleAspectFill

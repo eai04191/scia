@@ -22,7 +22,7 @@ struct RichTextJoiningLinesTests {
         #expect(text.plainText == before + after)
     }
 
-    /// リンクと絵文字は、つないだあとも同じ部品のまま残る。
+    /// リンクと絵文字は、つないだあとも同じコンポーネントのまま残る。
     @Test func keepsLinks() throws {
         let text = joined(#"<p>前</p><p><a href="https://example.com/">example.com</a></p>"#)
         let url = try #require(URL(string: "https://example.com/"))

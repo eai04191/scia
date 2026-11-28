@@ -2,7 +2,7 @@ import Foundation
 import MemoryCache
 import os
 
-/// 段落を訳す部品。OSの翻訳と、テスト用の偽物を差し替える境界。
+/// 段落を訳すコンポーネント。OSの翻訳と、テスト用の偽物を差し替える境界。
 public protocol StatusTranslating: Sendable {
     /// `parts`を`source`の言語から`target`の言語へ`strategy`の方式で訳す。言語モデルが入っていなければ`StatusTranslationError.notInstalled`を投げる。
     func translate(_ parts: [TranslationPart], from source: String, to target: String, strategy: TranslationStrategy) async throws -> [TranslationPart]

@@ -1,13 +1,13 @@
 import SciaCore
 import UIKit
 
-/// 部品を状態ごとに切り離して並べ、描かれ方を確かめるカタログ（Storybookのようなもの）に載せる部品。
+/// コンポーネントを状態ごとに切り離して並べ、描かれ方を確かめるカタログ（Storybookのようなもの）に載せるコンポーネント。
 /// サーバーで失敗を起こしたり大きなファイルを上げたりせずに、失敗の表示などを直接出す。
-/// 実物の部品をそのまま置くので、実機ではキーボード、Dynamic Type、ダークモードを変えて触れる。
+/// 実物のコンポーネントをそのまま置くので、実機ではキーボード、Dynamic Type、ダークモードを変えて触れる。
 ///
-/// デバッグメニューの「部品カタログ」か、`scia-debug://catalog/<rawValue>`で開く。
+/// デバッグメニューの「コンポーネントカタログ」か、`scia-debug://catalog/<rawValue>`で開く。
 ///
-/// 次の部品は、docs/component-catalog.mdの基準では載せるべきだが、外から状態を渡せないため載せていない。その部品に手を入れるときに、合わせて載せる。
+/// 次のコンポーネントは、docs/component-catalog.mdの基準では載せるべきだが、外から状態を渡せないため載せていない。そのコンポーネントに手を入れるときに、合わせて載せる。
 /// - 接続の状態の画面（`ConnectionStatusView`）: `ConnectionDiagnostics.Status`にpublicなinitがなく、SciaCoreの外から作れない。`Status`を受け取る中身のビューを分けるか、publicなinitを足す
 /// - 投稿欄（`InlineComposeController`）: 投稿中や添付の失敗は`ComposeModel`の`private(set)`で、`InlineComposeController`はタブバーとキーボードに頼る。残りの文字数のカプセルなどを切り出す
 /// - ログイン画面のエラー（`LoginView`）: `isLoggingIn`が`private(set)`で、ログイン中を出すには実際の認可を待たせる必要がある
@@ -198,7 +198,7 @@ enum CatalogComponent: String, CaseIterable {
         }
     }
 
-    /// 部品を開いたときに出す画面。状態を並べるのではなく、手で動かして確かめる部品は、専用の画面を出す。
+    /// コンポーネントを開いたときに出す画面。状態を並べるのではなく、手で動かして確かめるコンポーネントは、専用の画面を出す。
     @MainActor
     func makeScreen() -> UIViewController {
         switch self {
@@ -209,7 +209,7 @@ enum CatalogComponent: String, CaseIterable {
     }
 }
 
-/// カタログのリストで、部品をまとめるセクション。部品が出る画面ごとに分ける。
+/// カタログのリストで、コンポーネントをまとめるセクション。コンポーネントが出る画面ごとに分ける。
 enum CatalogSection: CaseIterable {
     case compose
     case timeline
@@ -235,7 +235,7 @@ enum CatalogSection: CaseIterable {
         }
     }
 
-    /// セクションに入れる部品。リストには、この順に並べる。
+    /// セクションに入れるコンポーネント。リストには、この順に並べる。
     var components: [CatalogComponent] {
         switch self {
         case .compose: [.attachmentStrip, .composeCapsule, .completionList, .emojiPalette, .composePoll, .postingLanguage, .extendedURL, .altTextEditor]
@@ -250,7 +250,7 @@ enum CatalogSection: CaseIterable {
         }
     }
 
-    /// 検索の語に一致する部品を、セクションごとに返す。語が空ならすべて返し、部品が残らないセクションは省く。
+    /// 検索の語に一致するコンポーネントを、セクションごとに返す。語が空ならすべて返し、コンポーネントが残らないセクションは省く。
     static func contents(matching query: String) -> [(section: CatalogSection, components: [CatalogComponent])] {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return allCases.compactMap { section in
@@ -260,23 +260,23 @@ enum CatalogSection: CaseIterable {
     }
 }
 
-/// カタログで1つの見出しの下に並べる、ある状態の部品。
+/// カタログで1つの見出しの下に並べる、ある状態のコンポーネント。
 struct CatalogState {
     let title: String
     let makeView: @MainActor () -> UIView
 }
 
-/// ビューアのように画像の上に重ねる部品を置く下地。半透明の部品が画像に重なった見え方を確かめられるよう、グリッドの画像を敷く。
+/// ビューアのように画像の上に重ねるコンポーネントを置く下地。半透明のコンポーネントが画像に重なった見え方を確かめられるよう、グリッドの画像を敷く。
 enum CatalogBackdrop {
-    /// - Parameter constraints: 下地と部品を受け取り、部品の置き方を返す。下地の高さも、これで決まるようにする。
+    /// - Parameter constraints: 下地とコンポーネントを受け取り、コンポーネントの置き方を返す。下地の高さも、これで決まるようにする。
     @MainActor
     static func image(_ content: UIView, constraints: (_ backdrop: UIView, _ content: UIView) -> [NSLayoutConstraint]) -> UIView {
         let backdrop = UIView()
         backdrop.clipsToBounds = true
         let imageView = UIImageView(image: DummyMedia.image(size: CGSize(width: 800, height: 800), color: .systemOrange, label: ""))
         imageView.contentMode = .scaleAspectFill
-        // 画像の大きさで下地が伸びないよう、高さは部品の置き方だけで決める。
-        // 部品の中の文字と優先度が並ぶと高さが決まらないため、どちらも最も低くする。
+        // 画像の大きさで下地が伸びないよう、高さはコンポーネントの置き方だけで決める。
+        // コンポーネントの中の文字と優先度が並ぶと高さが決まらないため、どちらも最も低くする。
         for axis in [NSLayoutConstraint.Axis.horizontal, .vertical] {
             imageView.setContentHuggingPriority(UILayoutPriority(1), for: axis)
             imageView.setContentCompressionResistancePriority(UILayoutPriority(1), for: axis)
@@ -295,7 +295,7 @@ enum CatalogBackdrop {
     }
 }
 
-/// ナビゲーションバーの小見出しのように、画面ごと置かないと実物どおりに見えない部品の入れ物。
+/// ナビゲーションバーの小見出しのように、画面ごと置かないと実物どおりに見えないコンポーネントの入れ物。
 /// 状態を並べる画面が`controller`を子の画面として抱え、決まった高さの枠に収める。
 final class CatalogControllerHost: UIView {
     let controller: UIViewController
@@ -314,7 +314,7 @@ final class CatalogControllerHost: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// 画面の上に重ねるビューと、その置き方。ウインドウに重ねる部品（チップの列）を、画面が伝える位置に置いて見せる。
+    /// 画面の上に重ねるビューと、その置き方。ウインドウに重ねるコンポーネント（チップの列）を、画面が伝える位置に置いて見せる。
     private var overlay: (view: UIView, layout: (CatalogControllerHost, UIView) -> Void)?
 
     /// 画面の上に`view`を重ねる。並べ直すたびに`layout`で置く。
@@ -347,7 +347,7 @@ final class CatalogControllerHost: UIView {
     }
 }
 
-/// タイムラインの中に出す部品を置く枠。
+/// タイムラインの中に出すコンポーネントを置く枠。
 enum CatalogFrame {
     /// タイムラインの中の表示と同じく背景の上に置き、範囲が分かるよう枠を付ける。`height`を渡すと、その高さにする。
     @MainActor
@@ -380,8 +380,8 @@ enum CatalogFrame {
 }
 
 extension UIViewController {
-    /// 部品のカタログを出す。`component`を渡すと、その部品の状態を並べた画面まで開く。
-    /// カタログを出している上で呼ばれたら、重ねずに開いている画面を差し替える。URLで部品を次々に開くため。
+    /// コンポーネントのカタログを出す。`component`を渡すと、そのコンポーネントの状態を並べた画面まで開く。
+    /// カタログを出している上で呼ばれたら、重ねずに開いている画面を差し替える。URLでコンポーネントを次々に開くため。
     func presentComponentCatalog(opening component: CatalogComponent? = nil) {
         let list = ComponentCatalogViewController()
         let controllers: [UIViewController] = [list] + (component.map { [$0.makeScreen()] } ?? [])
@@ -395,7 +395,7 @@ extension UIViewController {
     }
 }
 
-/// カタログに載せた部品のリスト。セクションに分けて並べ、検索欄で名前とURLの名前から絞り込む。
+/// カタログに載せたコンポーネントのリスト。セクションに分けて並べ、検索欄で名前とURLの名前から絞り込む。
 final class ComponentCatalogViewController: UIViewController, UISearchResultsUpdating {
     private lazy var collectionView: UICollectionView = {
         var configuration = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
@@ -408,7 +408,7 @@ final class ComponentCatalogViewController: UIViewController, UISearchResultsUpd
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "部品カタログ"
+        title = "コンポーネントカタログ"
         navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self] _ in
             self?.dismiss(animated: true)
         })
@@ -467,7 +467,7 @@ extension ComponentCatalogViewController: UICollectionViewDelegate {
     }
 }
 
-/// 1つの部品の状態を、見出しを付けて縦に並べる。見比べられるよう、すべての状態を1画面に出す。
+/// 1つのコンポーネントの状態を、見出しを付けて縦に並べる。見比べられるよう、すべての状態を1画面に出す。
 final class ComponentStatesViewController: UIViewController {
     private let component: CatalogComponent
 

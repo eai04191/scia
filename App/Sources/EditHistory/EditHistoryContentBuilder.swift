@@ -1,7 +1,7 @@
 import SciaCore
 import UIKit
 
-/// 編集履歴の版ごとの中身を、今の設定とチューニングから組み立てる。画面と部品カタログで同じ描き方にするために分けている。
+/// 編集履歴の版ごとの中身を、今の設定とチューニングから組み立てる。画面とコンポーネントカタログで同じ描き方にするために分けている。
 @MainActor
 struct EditHistoryContentBuilder {
     let tuning: TuningStore

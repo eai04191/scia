@@ -11,8 +11,8 @@ SciaはストリーミングAPIでタイムラインが流れる、手触りの�
 
 - `project.yml`: XcodeGenの定義。`Scia.xcodeproj`と`App/Info.plist`は生成物なのでコミットせず、直接編集しない。ターゲットや設定の変更は`project.yml`で行う
 - `Config/Local.xcconfig`（署名のチームなど）と`Config/CacheLocal.xcconfig`（コンパイルキャッシュの置き場所）は人ごとの設定で、コミットしない。なくてもシミュレーター向けにはビルドできる
-- `Packages/SciaCore`: UIに依存しないロジック。UIKit／AppKit／SwiftUIをimportしない。別のUIから何を使うかの入口は[docs/other-ui.md](docs/other-ui.md)。別のUIも使う部品を足したり、決まりをUIからSciaCoreへ移したりしたら、そのdocsにも足す
-- `Packages/MemoryCache`と`Packages/TextKit2Label`はSciaに依存しない部品。絵文字やリンクを扱うラベルは、アプリでTextKit2Labelの`TextKitLabel`を派生させて作る。TextKit2LabelはUIKitに依存するので、テストは`make test`でシミュレーターで走る
+- `Packages/SciaCore`: UIに依存しないロジック。UIKit／AppKit／SwiftUIをimportしない。別のUIから何を使うかの入口は[docs/other-ui.md](docs/other-ui.md)。別のUIも使うコンポーネントを足したり、決まりをUIからSciaCoreへ移したりしたら、そのdocsにも足す
+- `Packages/MemoryCache`と`Packages/TextKit2Label`はSciaに依存しないコンポーネント。絵文字やリンクを扱うラベルは、アプリでTextKit2Labelの`TextKitLabel`を派生させて作る。TextKit2LabelはUIKitに依存するので、テストは`make test`でシミュレーターで走る
 
 ## 文書の使い分け
 
@@ -51,15 +51,15 @@ SciaはストリーミングAPIでタイムラインが流れる、手触りの�
 
 ## 設計原則
 
-- 別の機能の画面や内部部品を、描画を再利用するためだけに直接参照しない。複数の機能で必要な描画は特定の機能に依存しない共通部品へ分離し、各機能から使う。
+- 別の機能の画面や内部コンポーネントを、描画を再利用するためだけに直接参照しない。複数の機能で必要な描画は特定の機能に依存しない共通コンポーネントへ分離し、各機能から使う。
 - ロジックはできるだけSciaCoreに置き、`swift test`で検証できる形にする。アプリ側はSciaCoreの状態を描画するだけの薄い層に保つ
 - 非決定的な外部依存（今の時刻、時間の経過、乱数、UUID、通信、ファイル、OSの状態など）は、ロジックの内部で直接生成・取得せず、テストで差し替え可能な境界に集約する。時間をおく処理は標準の`Clock`（`any Clock<Duration>`）で受け取り、待つ関数や独自の時計の型で受け取らない。期限や残りの長さは`stopwatch(on:)`で測る。日付としての今が要るときは今の日付を返す関数を、Core Animationの時間が要るときはその時間を返す関数を受け取る
 - セッションの持ち物（各タイムライン、開いた画面、投稿欄）で始める処理は、セッションの持ち主（`TaskScope`）の子で始める。`make lint`の`session_task_outside_scope`は、`TaskScope`を持つ型と`SessionOwned`を宣言した型の中を調べるので、`TaskScope`を持たない持ち物の型を足したら`SessionOwned`を宣言する
 - タイムラインはUICollectionViewとdiffable data sourceで組む。スクロール位置を細かく制御する必要があるため、SwiftUIのListやScrollViewにはしない
-- 独自のアニメーションやジェスチャーを足す前に、UIKit標準の部品と挙動で実現できないか検討する
+- 独自のアニメーションやジェスチャーを足す前に、UIKit標準のコンポーネントと挙動で実現できないか検討する
 - UIKitの動きは`UIView.animateSpring(duration:bounce:in:)`で書き、`UIViewPropertyAnimator`で動かすときは`UISpringTimingParameters(duration:bounce:)`で同じスプリングにする。`animateSpring`は、UIKitのスプリングを層のアニメーションで止まるところまで動かし、動いている間は120Hzを頼む。SwiftUIのスプリングを`UIView.animate(_:changes:completion:)`に渡す書き方は、アプリの中で毎コマ値を入れて動かすので、120Hzの画面でも60Hzで描かれる。`UIView.animate(withDuration:)`の既定の加減速や`usingSpringWithDamping`、`UIView.animate(springDuration:)`でも書かず、前の書き方で残っている動きは、その箇所に手を入れるときに置き換える。OSから渡る時間と曲線に合わせる動き（キーボードの出入りに付いて動く投稿欄など）は、渡された値のまま動かす
-- 画面の骨格、スクロール位置の制御、入力（入力欄、変換、キー操作、フォーカス）、ジェスチャーはUIKitで作る。中に入力もスクロール位置の精密な制御も持たない表示の部品は、SwiftUIで作れないかを先に考え、UIKitの画面に`UIHostingController`で載せる。Liquid Glassの組み方（`glassEffect`、`ConcentricRectangle`、`.containerShape`）をそのまま使えるため。UIKitで作った部品でLiquid Glassの不都合が出たら、SwiftUIへの置き換えを候補に入れる
-- `UIViewRepresentable`で包む部品は`sizeThatFits`で大きさを決める。中身が大きさの希望を変え続けて、並べ直しが止まらなくなることがあるため
+- 画面の骨格、スクロール位置の制御、入力（入力欄、変換、キー操作、フォーカス）、ジェスチャーはUIKitで作る。中に入力もスクロール位置の精密な制御も持たない表示のコンポーネントは、SwiftUIで作れないかを先に考え、UIKitの画面に`UIHostingController`で載せる。Liquid Glassの組み方（`glassEffect`、`ConcentricRectangle`、`.containerShape`）をそのまま使えるため。UIKitで作ったコンポーネントでLiquid Glassの不都合が出たら、SwiftUIへの置き換えを候補に入れる
+- `UIViewRepresentable`で包むコンポーネントは`sizeThatFits`で大きさを決める。中身が大きさの希望を変え続けて、並べ直しが止まらなくなることがあるため
 - 人が書く文字の入力欄は`GlyphLanguageTextView`か`GlyphLanguageTextField`で作り、ほかのUIKitの入力欄（検索欄、アラートの入力欄など）では`smartInsertDeleteType = .offOnMac`を入れる。スマート挿入は英字の後ろに「─」を貼ると「abc ─」のように、ペーストした文字の前に空白を足す。iOSでは設定のスマート句読点に従うので既定のままにし、Macで動くときだけ切る。SwiftUIの入力欄（`TextEditor`、`TextField`、`.searchable`）は、SwiftUIから切れない
 - `Form`や`List`で作る画面（設定、通報など）を作ったり変えたりするときは、[docs/form-list.md](docs/form-list.md)に従う
 - Mastodon APIの仕様は、公式ドキュメント（https://docs.joinmastodon.org/ ）で確認する。サーバー実装による差異は必要になった時点で個別に対応してテストに残す。要求はまずMastodonが想定している形で送り、ほかの実装への手当ては、その結果を見てから足す
@@ -101,7 +101,7 @@ SciaはストリーミングAPIでタイムラインが流れる、手触りの�
 - トランジション: 本物のビューの代わりに複製を動かす開閉（ビューアの開閉、投稿欄とカプセルのあいだなど）を足したり変えたりしたら、動き始めと着地の両端で、複製と本物の見え方が一コマで切り替わらないかを、[docs/motion-verification.md](docs/motion-verification.md)の項目ごとに録画で確かめる。動いている途中のコマだけを見て済ませない
 - 動きを確かめる前に、[docs/motion-verification.md](docs/motion-verification.md)を読む
 - 実物で出しにくい状態は検証のための`scia-debug://`のURLで作る。確かめる前に[docs/debug-urls.md](docs/debug-urls.md)を読み、同じ仕組みを作らない。検証の機能やデバッグメニューの項目を足したら、そこに足す
-- 部品の描き方を足したり変えたりしたら、[docs/component-catalog.md](docs/component-catalog.md)に従って、部品カタログの状態を合わせ、報告に書く
+- コンポーネントの描き方を足したり変えたりしたら、[docs/component-catalog.md](docs/component-catalog.md)に従って、コンポーネントカタログの状態を合わせ、報告に書く
 - 「外観」の「投稿」の項目や見本、投稿の行の描き方を変えたら、[docs/appearance.md](docs/appearance.md)の「変えたときの確かめ」で、すべての項目と選択肢の前後を並べた画像を全部見る
 - 画面は実データに近いfixtureを使って確かめる
 - 好みで決まる値はハードコードで決め打ちしない。余白や文字の大きさのような投稿の外観の値は、設定の「外観」の「投稿」（`AppearanceCatalog`）に項目を足す。アニメーションの時間や新着をまとめて挿入する間隔のような、動きや間合いの値は、`TuningCatalog`に項目を足してデバッグ用のチューニングパネルから調整できるようにする。値はReleaseでも`TuningStore`から読むので、SciaCoreのモデルには、どのUIも`TuningStore`を作って渡す。どちらも、ユーザーに選んでもらう

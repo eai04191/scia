@@ -818,7 +818,7 @@ public final class AppSettings {
 
     /// `nodes`の子の、変えたレイアウトの値をすべて親のプリセットに従わせる。部品の行やコンテナの行の長押しで戻すときに使う。
     /// 親のレイアウトに同じ子があれば、画面で点を出す値（`layoutValueModifications`）ではなく、その子の保存した変えた値のすべてを戻す。親の同じ子が持たない値（グリッドにしたコンテナの列など）もフラグを消さないと、親と同じ形に戻ってもレイアウトを変えたままになるため。
-    /// 親のレイアウトにない子（親が置いていない部品など）の値は戻さない。戻す先がなく、フラグだけが消えて、あとで親が同じ部品を置くと親の値に替わってしまうため。
+    /// 親のレイアウトにない子（親が置いていない部品など）の値は戻さない。戻す先がなく、フラグだけが消えて、あとで親が同じコンポーネントを置くと親の値に替わってしまうため。
     public func resetLayoutValues<Part: LayoutPart>(of nodes: Set<LayoutNodeRef<Part>>) {
         let modifications = layoutValueModifications(Part.self)
         guard case .user = presetID, let own = Self.layoutLayers(Part.self, in: presetID, library: store.library).own else { return }

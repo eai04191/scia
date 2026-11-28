@@ -297,7 +297,7 @@ struct GridLayoutTests {
         #expect(try #require(result.frames[.name]).minY + 3 == #require(result.frames[.avatar]).minY)
     }
 
-    /// 列の種類が混ざったグリッドを入れ子にしても、同じ部品を同じ幅で測り直さない。
+    /// 列の種類が混ざったグリッドを入れ子にしても、同じコンポーネントを同じ幅で測り直さない。
     @Test func mixedNestedGridsMeasureEachWidthOnce() throws {
         var node = PostLayout.Node.part(.body)
         for part in [PostLayoutPart.avatar, .name, .handle, .time, .visibility, .edited, .contextText] {

@@ -18,7 +18,7 @@ extension UIViewController {
             UIAction(title: "チューニング", image: UIImage(systemName: "slider.horizontal.3")) { [weak self] _ in
                 self?.presentTuningPanel()
             },
-            UIAction(title: "部品カタログ", image: UIImage(systemName: "square.grid.2x2")) { [weak self] _ in
+            UIAction(title: "コンポーネントカタログ", image: UIImage(systemName: "square.grid.2x2")) { [weak self] _ in
                 self?.presentComponentCatalog()
             },
             UIAction(title: "ベンチマーク", image: UIImage(systemName: "speedometer")) { [weak self] _ in

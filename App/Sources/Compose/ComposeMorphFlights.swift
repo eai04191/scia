@@ -39,7 +39,7 @@ final class ComposeMorphFlights {
     struct Thumbnail {
         let image: UIImage?
         let focus: MediaFocus?
-        /// 上に重ねている表示（`MediaTileView.decorationLayout`）。本物と同じ部品で複製にも描く。
+        /// 上に重ねている表示（`MediaTileView.decorationLayout`）。本物と同じコンポーネントで複製にも描く。
         let decoration: MediaTileDecorationLayout
         let cornerRadius: CGFloat
         /// 白いフチの幅。カプセルの写真だけに付く。
@@ -347,7 +347,7 @@ private final class FlightCopy: UIView {
         addSubview(snapshot)
     }
 
-    /// 両端のタイルの上の表示。本物と同じ部品で、それぞれのタイルの大きさで並べ、伸び縮みしても中の画像の角からの位置を保つ。本物ごとに持つ。
+    /// 両端のタイルの上の表示。本物と同じコンポーネントで、それぞれのタイルの大きさで並べ、伸び縮みしても中の画像の角からの位置を保つ。本物ごとに持つ。
     private var tileDecorations: [ObjectIdentifier: (view: MediaTileDecorationView, layout: MediaTileDecorationLayout)] = [:]
     /// 再生アイコンを見せている表示。列とカプセルで再生アイコンの大きさが違い、2つを重ねて入れ替えると途中で丸が二重に見えるため、
     /// 1つだけを見せ、起点の大きさから行き先の大きさへ変えながら動かす。小さく作った丸と三角を広げるとぼけるので、大きいほうを縮めて動かす。

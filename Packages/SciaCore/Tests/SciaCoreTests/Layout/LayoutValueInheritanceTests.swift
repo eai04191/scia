@@ -173,7 +173,7 @@ struct LayoutValueInheritanceTests {
         #expect(family.child.postLayout == family.parent.postLayout)
     }
 
-    /// 親が置いていない部品の値は、行から戻しても変えた値のまま残る。あとで親が同じ部品を置いても、子の値は親の値に替わらない。
+    /// 親が置いていない部品の値は、行から戻しても変えた値のまま残る。あとで親が同じコンポーネントを置いても、子の値は親の値に替わらない。
     @Test func resettingAPartTheParentDoesNotPlaceKeepsItsValues() throws {
         let family = try family("reset-absent")
         family.parent.setLayoutTree(try #require(family.parent.layoutTree(PostLayoutPart.self).removing(.media)))

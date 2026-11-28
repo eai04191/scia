@@ -170,7 +170,7 @@ public final class AnnouncementsModel {
         }
     }
 
-    /// ストリーミングで届いたお知らせのイベントを反映する。デバッグで流すお知らせと、部品カタログも、ここから入れる。
+    /// ストリーミングで届いたお知らせのイベントを反映する。デバッグで流すお知らせと、コンポーネントカタログも、ここから入れる。
     public func apply(_ event: StreamingEvent) {
         switch event {
         case .announcement(let announcement):

@@ -145,7 +145,7 @@ enum AppDependencies {
         await localImageData(for: url)
     }
 
-    /// 通信せずに返せる画像。部品カタログの見本は`data:`のURLで渡すが、通信の層はhttpとhttps以外を送らない。
+    /// 通信せずに返せる画像。コンポーネントカタログの見本は`data:`のURLで渡すが、通信の層はhttpとhttps以外を送らない。
     private static func localImageData(for url: URL) -> Data? {
         if url.scheme == "data", developerMode.isEnabled {
             return try? Data(contentsOf: url)
@@ -198,7 +198,7 @@ enum AppDependencies {
         try AccountRegistry(storage: KeychainCredentialStore(service: "net.mizle.scia.credential"), defaults: .standard)
     }
 
-    /// ログインしているアカウントごとの、ウィンドウをまたいで共有する部品。
+    /// ログインしているアカウントごとの、ウィンドウをまたいで共有するコンポーネント。
     static let signedInAccounts: SignedInAccounts = {
         #if DEBUG
         let transport = BurstMonitoringTransport(base: FaultInjectingTransport(base: ScenarioMode.server?.transport ?? URLSessionTransport()), monitor: RequestBurstLog.monitor)

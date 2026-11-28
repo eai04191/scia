@@ -85,7 +85,7 @@ extension TimelineViewController {
 
     /// お気に入りやブーストなど、自分の投稿の再掲になる通知。誰が何をしたかの行を目立たせ、本文は控えめな色で、段落と改行を詰めて短く切り、
     /// 添付ファイルは小さなサムネイルを1列だけ並べる。引用はカードを出さず、引用のある投稿であることを示す1行にする。
-    /// 再掲の縮めた形は通知のためのものなので、大きさと余白は「外観」の「通知」で決める。注意書きのボックスは、投稿と同じ部品を使う。
+    /// 再掲の縮めた形は通知のためのものなので、大きさと余白は「外観」の「通知」で決める。注意書きのボックスは、投稿と同じコンポーネントを使う。
     private func quotedConfiguration(for notification: MastodonNotification, status: Status, itemID: ItemID?, base: UIListContentConfiguration) -> NotificationContentConfiguration {
         let shown = status.displayed
         let typography = renderValues.typography

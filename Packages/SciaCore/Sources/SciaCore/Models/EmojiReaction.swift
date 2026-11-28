@@ -132,7 +132,7 @@ public struct ReactionEmoji: Codable, Hashable, Sendable {
         return ReactionEmoji(name: name, url: local.url, staticUrl: local.staticUrl)
     }
 
-    /// カスタム絵文字なら、本文の絵文字と同じ部品で描くための絵文字。
+    /// カスタム絵文字なら、本文の絵文字と同じコンポーネントで描くための絵文字。
     public var customEmoji: CustomEmoji? {
         guard let url, let source = customSource else { return nil }
         return CustomEmoji(shortcode: source.shortcode, url: url, staticUrl: staticUrl ?? url, domain: source.domain)

@@ -266,7 +266,7 @@ enum DebugFaults {
 }
 
 /// `DebugFaults`に従って失敗を返すHTTPTransport。アプリの通信はすべてこれを通る。
-/// ダミー投稿と部品カタログが渡す`data:`のURLと、端末の一時フォルダーに書き出したダミーの動画も、ここで返す。
+/// ダミー投稿とコンポーネントカタログが渡す`data:`のURLと、端末の一時フォルダーに書き出したダミーの動画も、ここで返す。
 /// 本番の`URLSessionTransport`は、サーバーが返したURLで端末のファイルを読まないよう、httpとhttps以外を断るため。
 struct FaultInjectingTransport: HTTPTransport {
     let base: any HTTPTransport

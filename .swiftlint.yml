@@ -103,7 +103,7 @@ custom_rules:
     severity: error
 
   # 実際の時間に、ロジックの中から直接触れない。実物を作ってよいのは、既定値として参照されるSciaCoreのSystemTimeとアプリのAppDependenciesのファイルだけにする。
-  # デバッグ用のコード（ダミーのサーバーや部品カタログ）は、人が見るためにわざと遅らせるもので、テストで確かめるロジックではないため対象外にする
+  # デバッグ用のコード（ダミーのサーバーやコンポーネントカタログ）は、人が見るためにわざと遅らせるもので、テストで確かめるロジックではないため対象外にする
   direct_time_access:
     included: "(App/Sources|ShareExtension|Packages/SciaCore/Sources/SciaCore|Packages/MemoryCache/Sources|Packages/TextKit2Label/Sources)/.*\\.swift"
     excluded: "(App/Sources/Debug/|App/Sources/AppDependencies\\.swift|Packages/SciaCore/Sources/SciaCore/SystemTime\\.swift)"

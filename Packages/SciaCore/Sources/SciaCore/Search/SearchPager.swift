@@ -44,7 +44,7 @@ public enum SearchRow: Hashable, Sendable {
 
 /// 検索の結果の1つの種類を、先頭から続きへ読み進めて持つ。決まりはdocs/search.mdの「確定したとき」にある。
 ///
-/// MastodonのAPIは`offset`で続きを読む。ほかの検索のサービスを足すときは、この部品を差し替える。
+/// MastodonのAPIは`offset`で続きを読む。ほかの検索のサービスを足すときは、このコンポーネントを差し替える。
 @MainActor
 public final class SearchPager {
     /// `offset`から`limit`件を読む。

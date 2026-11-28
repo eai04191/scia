@@ -1218,7 +1218,7 @@ final class InlineComposeControllerTests {
         let strip = try #require(attachmentStrips(in: window).first)
         let badge = try #require(badges(in: strip).first, "添付のサムネイルにバッジがありません")
         #expect(!badge.isHidden)
-        // 複製に載せたバッジは、本物と同じ部品で、本物と同じラベルを描く。
+        // 複製に載せたバッジは、本物と同じコンポーネントで、本物と同じラベルを描く。
         let carried = badges(in: window).filter { !$0.isDescendant(of: strip) && !$0.isHidden && $0.marks == badge.marks }
         #expect(!carried.isEmpty, "広がる間に動かす複製に、バッジを載せていません")
     }

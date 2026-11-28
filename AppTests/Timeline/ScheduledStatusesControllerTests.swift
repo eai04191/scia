@@ -104,7 +104,7 @@ struct ScheduledStatusesControllerTests {
     }
 }
 
-/// 予約の本文を、投稿の本文と同じ部品で描く。
+/// 予約の本文を、投稿の本文と同じコンポーネントで描く。
 @MainActor
 @Suite(.failureState)
 struct ScheduledStatusBodyTests {

@@ -3,7 +3,7 @@ import os
 import SwiftUI
 import UIKit
 
-// 失敗の理由を出す部品。理由（`ErrorPresentation`）の文言はSPIで、このファイルからしか読めない。
+// 失敗の理由を出すコンポーネント。理由（`ErrorPresentation`）の文言はSPIで、このファイルからしか読めない。
 // 理由を出すところがどこでもこの部品を通るので、ログアウトされたアカウントがあれば、どこでも「ログインし直す」ボタンが付く。
 // ほかのファイルでSPIをimportする書き方は、`make lint`の`failure_reason_outside_display`で止める。
 

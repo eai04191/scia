@@ -6,7 +6,7 @@ import TextKit2Label
 import UIKit
 @testable import Scia
 
-/// タイムラインの投稿の本文を、メインスレッドの外で先に作って並べておく部品。
+/// タイムラインの投稿の本文を、メインスレッドの外で先に作って並べておくコンポーネント。
 @Suite(.scratch, .failureState)
 @MainActor
 struct BodyTextPreparerTests {

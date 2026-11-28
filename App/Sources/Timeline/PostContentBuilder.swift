@@ -12,7 +12,7 @@ struct PostContentBuilder {
     let emojiImages: EmojiImageStore<UIImage>
     let mediaImages: MediaImageStore<UIImage>
     let avatarImages: AvatarImageStore<UIImage>
-    /// タイムラインの投稿の本文を先に作っておく部品。あれば、作っておいた本文を使う。
+    /// タイムラインの投稿の本文を先に作っておくコンポーネント。あれば、作っておいた本文を使う。
     var preparedBodies: BodyTextPreparer?
     /// 設定と違う外観の選択肢で組むときに渡す。スレッドで開いた投稿は、表示しない設定にした部品も出すため。
     var appearanceOverride: AppearanceChoices? {

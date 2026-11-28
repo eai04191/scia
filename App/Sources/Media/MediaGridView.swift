@@ -430,7 +430,7 @@ final class MediaTileView: UIButton, MediaViewerSource {
         backgroundColor?.resolvedColor(with: traitCollection)
     }
 
-    /// 画像の上に重ねている表示と、それを並べた大きさ。開閉で動かす複製に、同じ表示を同じ部品で描かせる。
+    /// 画像の上に重ねている表示と、それを並べた大きさ。開閉で動かす複製に、同じ表示を同じコンポーネントで描かせる。
     var decorationLayout: MediaTileDecorationLayout {
         MediaTileDecorationLayout(decoration: decorationView.decoration, sizing: decorationView.sizing, size: bounds.size)
     }
