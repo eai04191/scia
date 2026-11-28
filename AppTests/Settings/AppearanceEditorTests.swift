@@ -171,6 +171,8 @@ struct AppearanceEditorTests {
     @Test(arguments: AppearancePage.all)
     func pageSampleElementsAreAllNeeded(page: AppearancePage) throws {
         let focuses = page.values.map { AppearanceFocus.value($0) } + page.choices.map { AppearanceFocus.choice($0) }
+        // 項目のない画面（項目を「引用の見た目」へ移した「引用」）の要素は、置き方を変えるときに部品を見せるために足す。
+        guard !focuses.isEmpty else { return }
         var variants = [AppSettings(defaults: TestScratch.defaults("AppearanceEditorTests-needed"))]
         for choice in page.choices {
             let settings = AppSettings(defaults: TestScratch.defaults("AppearanceEditorTests-needed-\(choice)"))

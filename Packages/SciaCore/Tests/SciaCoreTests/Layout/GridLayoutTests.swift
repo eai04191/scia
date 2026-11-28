@@ -324,19 +324,6 @@ struct GridLayoutTests {
         #expect(bodyCalls == bodyWidths.count)
     }
 
-    /// 前置きの文字を置かず、記号だけを置いたレイアウトでも、通知の行で前置きと名前の行のあいだを変えられる。
-    @Test func contextGapWithoutContextText() throws {
-        let layout = PostLayout.standard.removing([.contextText, .boosterAvatar]).settingGapAfterContext(to: .length(30))
-        let result = try #require(StackLayout.layout(layout.stackNode { _ in 4 }, width: 300) { part, _ in
-            switch part {
-            case .contextSymbol: StackLayoutMeasure(size: CGSize(width: 12, height: 12), firstBaseline: 10)
-            case .name: StackLayoutMeasure(size: CGSize(width: 40, height: 20))
-            default: nil
-            }
-        })
-        #expect(try #require(result.frames[.name]).minY - #require(result.frames[.contextSymbol]).maxY == 30)
-    }
-
     /// ドラッグで並べ替えて空白しか残らなくなったコンテナは、メニューで外したときと同じく消す。
     @Test func rearrangingPrunesSpacerOnlyBox() throws {
         let layout = PostLayout(root: .stack(PostLayout.Stack(axis: .vertical, children: [

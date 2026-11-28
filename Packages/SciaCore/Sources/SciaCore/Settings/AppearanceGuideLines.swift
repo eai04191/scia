@@ -1,23 +1,26 @@
 public import CoreGraphics
 
-/// 「投稿の見た目」の見本でガイド線を描く対象（docs/appearance.mdの「ガイド線」）。位置は、元のレイアウトでのルートからの子の番号の並び（`PostLayoutTree.path(of:)`）。
+/// 見本に描くガイド線の、1つのコンテナの分。投稿と通知の見本で同じ描き方を使うため、部品は名前（`rawValue`）で持つ。
+public typealias AppearanceGuide = StackLayoutGuide<String>
+
+/// 「投稿の見た目」と「通知の見た目」の見本でガイド線を描く対象（docs/appearance.mdの「ガイド線」）。位置は、元のレイアウトでのルートからの子の番号の並び（`PartLayoutTree.path(of:)`）。
 public enum AppearanceGuideFocus: Equatable, Sendable {
     /// トップの画面。グリッドの線と、列と行の見出しを描く。
     case overview
     /// コンテナの指定の画面。そのコンテナの外枠と、直下の子に割り当てた枠を描く。
     case container([Int])
     /// 子の指定の画面。その子の枠を描き、親がグリッドならグリッドの線も描く。部品なら部品で、空白なら子の番号で見分ける。
-    case child(parent: [Int], part: PostLayoutPart?, index: Int)
+    case child(parent: [Int], part: String?, index: Int)
 
     /// 木の項目から決める。置いていない部品ではnil。
-    public init?(id: PostLayoutTree.ID, in tree: PostLayoutTree) {
+    public init?<Part>(id: PartLayoutTree<Part>.ID, in tree: PartLayoutTree<Part>) {
         guard let path = tree.path(of: id) else { return nil }
         switch id {
         case .box:
             self = .container(path)
         case .part(let part):
             guard let index = path.last else { return nil }
-            self = .child(parent: Array(path.dropLast()), part: part, index: index)
+            self = .child(parent: Array(path.dropLast()), part: part.rawValue, index: index)
         case .spacer:
             guard let index = path.last else { return nil }
             self = .child(parent: Array(path.dropLast()), part: nil, index: index)
@@ -25,7 +28,7 @@ public enum AppearanceGuideFocus: Equatable, Sendable {
     }
 
     /// 子に割り当てた枠のうち、この対象の子のもの。フィルターの警告のように表示するときに足したコンテナ（位置を付けていない）に入った部品は、そのコンテナの枠で示す。
-    public func childSlots(in guides: [StackLayoutGuide<PostLayoutPart>]) -> [StackLayoutGuide<PostLayoutPart>.Slot] {
+    public func childSlots(in guides: [AppearanceGuide]) -> [AppearanceGuide.Slot] {
         guard case .child(let parent, let part, let index) = self else { return [] }
         return guides.filter { $0.tag == parent }.flatMap(\.slots).filter { slot in
             if let part { return slot.content == .part(part) || slot.content == .box(nil) && slot.parts.contains(part) }
@@ -53,8 +56,8 @@ public struct AppearanceGuideLines: Equatable, Sendable {
     /// 列と行の見出しを出すグリッド。
     public struct Grid: Equatable, Sendable {
         public var frame: CGRect
-        public var columns: [StackLayoutGuide<PostLayoutPart>.Line]
-        public var rows: [StackLayoutGuide<PostLayoutPart>.Line]
+        public var columns: [AppearanceGuide.Line]
+        public var rows: [AppearanceGuide.Line]
     }
 
     /// 実線で描く線。枠とグリッドの線をまとめ、重なる部分は1本にする。重ねて描くと、線が濃く太く見えるため。
@@ -64,10 +67,10 @@ public struct AppearanceGuideLines: Equatable, Sendable {
     /// グリッドの外側に見出しを出すグリッド。
     public private(set) var labeledGrids: [Grid] = []
 
-    public init(guides: [StackLayoutGuide<PostLayoutPart>], focus: AppearanceGuideFocus?) {
+    public init(guides: [AppearanceGuide], focus: AppearanceGuideFocus?) {
         var frames: [CGRect] = []
         var dashedFrames: [CGRect] = []
-        var grids: [StackLayoutGuide<PostLayoutPart>] = []
+        var grids: [AppearanceGuide] = []
         switch focus {
         case .overview:
             grids = guides.filter { $0.kind == .grid }
@@ -160,7 +163,7 @@ public enum AppearanceLayoutMark: Equatable, Sendable {
     }
 
     /// `path`のコンテナで、この印を塗る場所。0のすき間と線は、`minimumThickness`の太さで位置だけを示す。
-    public func rects(in guides: [StackLayoutGuide<PostLayoutPart>], path: [Int], minimumThickness: CGFloat) -> [CGRect] {
+    public func rects(in guides: [AppearanceGuide], path: [Int], minimumThickness: CGFloat) -> [CGRect] {
         guides.filter { $0.tag == path }.flatMap { guide in
             switch self {
             case .gap(let gap): Self.gaps(in: guide, gap: gap, minimumThickness: minimumThickness)
@@ -169,7 +172,7 @@ public enum AppearanceLayoutMark: Equatable, Sendable {
         }
     }
 
-    private static func gaps(in guide: StackLayoutGuide<PostLayoutPart>, gap: Gap, minimumThickness: CGFloat) -> [CGRect] {
+    private static func gaps(in guide: AppearanceGuide, gap: Gap, minimumThickness: CGFloat) -> [CGRect] {
         let frame = guide.frame
         // 並んだ区間のあいだ。
         func between(_ spans: [(start: CGFloat, end: CGFloat)]) -> [(start: CGFloat, length: CGFloat)] {
@@ -199,7 +202,7 @@ public enum AppearanceLayoutMark: Equatable, Sendable {
         }
     }
 
-    private static func alignmentLines(in guide: StackLayoutGuide<PostLayoutPart>, thickness: CGFloat) -> [CGRect] {
+    private static func alignmentLines(in guide: AppearanceGuide, thickness: CGFloat) -> [CGRect] {
         let frame = guide.frame
         return guide.alignmentLines.map { position in
             guide.kind == .vertical

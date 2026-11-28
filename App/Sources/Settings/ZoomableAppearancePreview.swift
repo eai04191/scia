@@ -29,6 +29,8 @@ struct AppearanceLayoutBandKey: Equatable {
 /// ガイド線、強調表示、方眼を重ねる。決まりはdocs/appearance.mdの「プレビュー」にある。
 final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewDelegate {
     let timeline: TimelineViewController
+    /// ガイド線を引く行。通知の見本には投稿の行（メンションなど）も並ぶので、編集しているレイアウトの行にだけ引く。
+    var guideRows = AppearanceGuideRows.posts
     private let tuning: TuningStore
     private let frameSource: any FrameSource
     private let gridView = AppearanceCanvasGridView()
@@ -581,10 +583,10 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
     // MARK: 描くもの
 
     /// 見本の行の中身。上から順。
-    private var rows: [PostContentView] {
+    private var rows: [any AppearancePreviewRow] {
         timeline.collectionView.visibleCells
             .sorted { $0.frame.minY < $1.frame.minY }
-            .compactMap { $0.contentView as? PostContentView }
+            .compactMap { $0.contentView as? any AppearancePreviewRow }
     }
 
     /// 触っている項目の、見本の座標での場所。
@@ -608,7 +610,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         if showsGuides {
             for (index, row) in rows.enumerated() {
                 let origin = row.convert(CGPoint.zero, to: contentView)
-                guides += row.stackLayoutGuides.map { AppearanceGuideFrame(row: index, guide: $0.offsetBy(dx: origin.x, dy: origin.y)) }
+                guides += row.layoutGuides(for: guideRows).map { AppearanceGuideFrame(row: index, guide: $0.offsetBy(dx: origin.x, dy: origin.y)) }
             }
         }
         let band = layoutBandRects(in: guides)
@@ -694,7 +696,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
     }
 
     private func paddingBandRects(_ paddingBand: AppearancePaddingBand, in guides: [AppearanceGuideFrame]) -> [CGRect]? {
-        let slots: [StackLayoutGuide<PostLayoutPart>.Slot]
+        let slots: [AppearanceGuide.Slot]
         switch guideFocus {
         case .child?:
             slots = guideFocus?.childSlots(in: guides.map(\.guide)) ?? []
@@ -994,6 +996,7 @@ struct ZoomableAppearancePreview: UIViewControllerRepresentable {
     var guideFocus: AppearanceGuideFocus?
     var layoutBand: AppearanceLayoutBand?
     var isScrubbing = false
+    var guideRows = AppearanceGuideRows.posts
     var tuning: TuningStore = AppDependencies.tuning
 
     func makeUIViewController(context: Context) -> ZoomableAppearancePreviewController {
@@ -1002,6 +1005,7 @@ struct ZoomableAppearancePreview: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: ZoomableAppearancePreviewController, context: Context) {
         controller.timeline.overrideUserInterfaceStyle = interfaceStyle
+        controller.guideRows = guideRows
         controller.highlight = highlight
         controller.guideFocus = guideFocus
         controller.layoutBand = layoutBand
@@ -1023,6 +1027,7 @@ struct ZoomableAppearancePreviewArea: View {
     var guideFocus: AppearanceGuideFocus?
     var layoutBand: AppearanceLayoutBand?
     var isScrubbing = false
+    var guideRows = AppearanceGuideRows.posts
     /// 見本の場所と項目のリストを合わせた高さ。
     let availableHeight: CGFloat
     var tuning: TuningStore = AppDependencies.tuning
@@ -1035,7 +1040,7 @@ struct ZoomableAppearancePreviewArea: View {
         VStack(spacing: 0) {
             ZoomableAppearancePreview(
                 timeline: timeline, entries: entries, interfaceStyle: interfaceStyle, settingsRevision: settingsRevision, openKey: appearances, sampleKey: sampleKey,
-                highlight: highlight, guideFocus: guideFocus, layoutBand: layoutBand, isScrubbing: isScrubbing, tuning: tuning
+                highlight: highlight, guideFocus: guideFocus, layoutBand: layoutBand, isScrubbing: isScrubbing, guideRows: guideRows, tuning: tuning
             )
             .frame(height: clamped(height ?? availableHeight * AppearancePreview.heightLimit))
             handle
@@ -1084,5 +1089,39 @@ struct ZoomableAppearancePreviewArea: View {
             @unknown default: break
             }
         }
+    }
+}
+
+/// 見本でガイド線を引く行の種類。
+enum AppearanceGuideRows {
+    /// 投稿のレイアウトで組んだ行。
+    case posts
+    /// 通知のレイアウトで組んだ行。
+    case notifications
+    /// 投稿の行の中の、引用のレイアウトで組んだ囲み。
+    case quotes
+}
+
+/// 見本の行。部品の場所（強調表示）と、ガイド線を返す。
+@MainActor
+protocol AppearancePreviewRow: UIView {
+    func previewFrames() -> AppearancePreviewFrames
+    /// `rows`のレイアウトで組んだ部分の、見本のガイド線（docs/appearance.mdの「ガイド線」）。行の座標で返す。組んでいなければ空。
+    func layoutGuides(for rows: AppearanceGuideRows) -> [AppearanceGuide]
+}
+
+extension PostContentView: AppearancePreviewRow {
+    func layoutGuides(for rows: AppearanceGuideRows) -> [AppearanceGuide] {
+        switch rows {
+        case .posts: stackLayoutGuides
+        case .quotes: quoteLayoutGuides
+        case .notifications: []
+        }
+    }
+}
+
+extension NotificationContentView: AppearancePreviewRow {
+    func layoutGuides(for rows: AppearanceGuideRows) -> [AppearanceGuide] {
+        rows == .notifications ? stackLayoutGuides : []
     }
 }

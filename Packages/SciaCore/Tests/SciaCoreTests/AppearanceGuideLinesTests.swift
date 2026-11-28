@@ -3,7 +3,7 @@ import Testing
 @testable import SciaCore
 
 struct AppearanceGuideLinesTests {
-    private typealias Guide = StackLayoutGuide<PostLayoutPart>
+    private typealias Guide = AppearanceGuide
 
     /// ルートのグリッド（2列2行、列と行のあいだにすき間）と、B1に置いた横並び（名前とハンドル）。
     private let guides: [Guide] = [
@@ -12,7 +12,7 @@ struct AppearanceGuideLinesTests {
             kind: .grid,
             frame: CGRect(x: 0, y: 0, width: 100, height: 60),
             slots: [
-                .init(frame: CGRect(x: 0, y: 30, width: 20, height: 30), content: .part(.avatar), index: 0),
+                .init(frame: CGRect(x: 0, y: 30, width: 20, height: 30), content: .part("avatar"), index: 0),
                 .init(frame: CGRect(x: 24, y: 0, width: 76, height: 26), content: .box([1]), index: 1),
             ],
             columns: [.init(index: 0, start: 0, end: 20), .init(index: 1, start: 24, end: 100)],
@@ -23,8 +23,8 @@ struct AppearanceGuideLinesTests {
             kind: .horizontal,
             frame: CGRect(x: 24, y: 0, width: 76, height: 26),
             slots: [
-                .init(frame: CGRect(x: 24, y: 0, width: 40, height: 26), content: .part(.name), index: 0),
-                .init(frame: CGRect(x: 64, y: 0, width: 36, height: 26), content: .part(.handle), index: 1),
+                .init(frame: CGRect(x: 24, y: 0, width: 40, height: 26), content: .part("name"), index: 0),
+                .init(frame: CGRect(x: 64, y: 0, width: 36, height: 26), content: .part("handle"), index: 1),
             ]
         ),
     ]
@@ -59,14 +59,14 @@ struct AppearanceGuideLinesTests {
 
     /// 横並びの中の部品の画面は、その部品の枠1本だけ。
     @Test func stackChildDrawsItsFrameOnly() {
-        let lines = AppearanceGuideLines(guides: guides, focus: .child(parent: [1], part: .handle, index: 1))
+        let lines = AppearanceGuideLines(guides: guides, focus: .child(parent: [1], part: "handle", index: 1))
         #expect(positions(lines).xs == [64, 100])
         #expect(positions(lines).ys == [0, 26])
     }
 
     /// グリッドの中の部品の画面は、その部品の枠と親のグリッドの線。部品の枠がグリッドの線に重なる辺は、1本にする。見出しは出さない。
     @Test func gridChildMergesItsFrameIntoTheGrid() {
-        let lines = AppearanceGuideLines(guides: guides, focus: .child(parent: [], part: .avatar, index: 0))
+        let lines = AppearanceGuideLines(guides: guides, focus: .child(parent: [], part: "avatar", index: 0))
         #expect(lines.segments == AppearanceGuideLines(guides: guides, focus: .overview).segments)
         #expect(lines.labeledGrids.isEmpty)
     }

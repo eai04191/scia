@@ -180,6 +180,8 @@ struct AppearancePageEditorView<Placement: View>: View {
     let guideFocus: AppearanceGuideFocus?
     /// 見本で帯にする、レイアウトの子の余白の辺。子の指定の画面で、余白のボックスの図の辺を選んだときに渡す。
     let layoutBand: AppearanceLayoutBand?
+    /// ガイド線を引く行。「引用の見た目」の画面では、囲みの中に引く。
+    let guideRows: AppearanceGuideRows
     @Bindable var settings: AppSettings
     let placement: Placement
     @State private var samples: AppearanceSamples
@@ -195,12 +197,13 @@ struct AppearancePageEditorView<Placement: View>: View {
     @State private var paddingSide = PaddingBoxEditor.Side.top
     @Environment(\.colorScheme) private var colorScheme
 
-    init(title: String, page: AppearancePage?, revision: Int = 0, guideFocus: AppearanceGuideFocus? = nil, layoutBand: AppearanceLayoutBand? = nil, settings: AppSettings, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now, @ViewBuilder placement: () -> Placement) {
+    init(title: String, page: AppearancePage?, revision: Int = 0, guideFocus: AppearanceGuideFocus? = nil, layoutBand: AppearanceLayoutBand? = nil, guideRows: AppearanceGuideRows = .posts, settings: AppSettings, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now, @ViewBuilder placement: () -> Placement) {
         self.title = title
         self.page = page
         self.revision = revision
         self.guideFocus = guideFocus
         self.layoutBand = layoutBand
+        self.guideRows = guideRows
         self.settings = settings
         self.placement = placement()
         _samples = State(initialValue: AppearanceSamples(settings: settings, tuning: tuning, now: now()))
@@ -223,6 +226,7 @@ struct AppearancePageEditorView<Placement: View>: View {
                     guideFocus: guideFocus,
                     layoutBand: editing.showsLayoutBand ? layoutBand : nil,
                     isScrubbing: editing.isScrubbing,
+                    guideRows: guideRows,
                     availableHeight: geometry.size.height
                 )
                 Form {
@@ -276,8 +280,11 @@ struct AppearancePageEditorView<Placement: View>: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                PostLayoutSamplePicker(selection: $settings.appearanceSampleElements)
+            // 「引用の見た目」の見本は、画面ごとに決めた要素だけで組むので、見本の要素を選ばない。
+            if guideRows == .posts {
+                ToolbarItem(placement: .topBarTrailing) {
+                    PostLayoutSamplePicker(selection: $settings.appearanceSampleElements)
+                }
             }
         }
         .task(.withoutRequests) { await samples.showAnimatedAvatarWhenReady(colorScheme: previewColorScheme, elements: sampleElements, focus: focused) }
@@ -286,7 +293,8 @@ struct AppearancePageEditorView<Placement: View>: View {
 
     /// 見本に足す要素。選んだ要素に、この画面を開いている間だけ、画面の項目に要る要素を足す（docs/appearance.mdの「見本の選び方」）。
     private var sampleElements: Set<AppearanceSampleElement> {
-        settings.appearanceSampleElements.union(page?.sampleElements ?? [])
+        guard guideRows == .posts else { return page?.sampleElements ?? [.quote] }
+        return settings.appearanceSampleElements.union(page?.sampleElements ?? [])
     }
 
     /// 触っている項目の、見本の中で示す場所（docs/appearance.mdの「強調表示」）。

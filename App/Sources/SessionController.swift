@@ -4752,6 +4752,8 @@ final class SessionController {
             presentSettings(opening: .appearance, appearanceGroup: id)
         case .notificationAppearanceGroup(let id):
             presentSettings(opening: .notificationAppearance, appearanceGroup: id)
+        case .quoteAppearancePage(let id):
+            presentSettings(opening: .quoteAppearance, appearanceGroup: id)
         case .profile(let acct):
             openProfile(acct: acct)
         case .myProfile:

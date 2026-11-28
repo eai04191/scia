@@ -75,8 +75,6 @@ public struct AppearanceChoices: Codable, Hashable, Sendable {
     public var showsReadMore = true
     /// 添付ファイルを、開く前にぼかすか。選んでいなければnilで、サーバーの設定に従う（`AppSettings.mediaDisplay`）。
     public var mediaDisplay: MediaDisplay?
-    /// 引用とXの投稿のカードの、作者のアイコンを出す。
-    public var showsEmbedAvatar = true
     /// お気に入りとブーストの光を出す。
     public var showsReactionGlow = true
     /// スレッドで開いた投稿では、表示しない設定にした部品もすべて出す（`revealingAllParts`）。

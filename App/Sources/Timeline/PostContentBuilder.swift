@@ -56,7 +56,6 @@ struct PostContentBuilder {
             avatarSize: (placed.contains(.avatar) ? values.value(of: AppearanceCatalog.avatarSize) : 0),
             boosterAvatarSize: values.value(of: AppearanceCatalog.boosterAvatarSize),
             avatarSpacing: (placed.contains(.avatar) ? spacing(.s2) : 0),
-            contextSpacing: spacing(.s2),
             replyLineWidth: values.value(of: AppearanceCatalog.replyLineWidth),
             replyLineGap: values.value(of: AppearanceCatalog.replyLineGap),
             nameBodySpacing: spacing(.s2),
@@ -221,14 +220,10 @@ struct PostContentBuilder {
 
     /// 部品の並べ方と、アイコンの下に部品を置くかを入れる。フィルターの警告は、置いていなくても出す。アクションバーを置いていないレイアウトでも、開いたときは一番下に出す（docs/post-layout.md）。
     /// アイコンの下に部品を置くかは、足したあとの並べ方で決める。一番下に足したアクションバーはアイコンの下にも伸び、返信をつなぐ線と重なるため。
-    /// - Parameter contextSpacing: 前置きと、そのすぐ後ろの部品のあいだ。通知のメンションの行では、通知の見た目の値にする。nilならレイアウトのすき間のまま。
-    func placeLayout(in configuration: inout PostContentConfiguration, placesActionBar: Bool, contextSpacing: CGFloat? = nil) {
+    func placeLayout(in configuration: inout PostContentConfiguration, placesActionBar: Bool) {
         var layout = layout.ensuringFilterWarning()
         if placesActionBar {
             layout = layout.appendingActionBar()
-        }
-        if let contextSpacing {
-            layout = layout.settingGapAfterContext(to: .length(Double(contextSpacing)))
         }
         configuration.layoutNode = layout.stackNode { spacing($0) }
         configuration.wrapsBelowAvatar = placed.contains(.avatar) && !layout.leavesSpaceBelowAvatar
@@ -383,7 +378,7 @@ struct PostContentBuilder {
     /// fxtwitterから読んだXの投稿のカード。作者の行は名前だけを太くする。
     /// 本文はXの投稿の言語で描く。言語が分からなければ、使う人の言語で描く。
     /// - Parameter translation: 本文の自動翻訳の状態。訳さない投稿ではnil。
-    func xPost(_ post: XPost, translation: EmbedTranslation? = nil, media: MediaGridView.Content?, base: UIListContentConfiguration) -> EmbeddedPostView.Content {
+    func xPost(_ post: XPost, layout: QuoteLayout, translation: EmbedTranslation? = nil, media: MediaGridView.Content?, base: UIListContentConfiguration) -> EmbeddedPostView.Content {
         let typography = values.typography
         let language = settings.glyphLanguageIdentifier(for: post.language)
         // Xの投稿にカスタム絵文字はないが、翻訳のマークを引用のカードと同じ大きさにするため、同じ倍率を渡す。
@@ -398,14 +393,15 @@ struct PostContentBuilder {
         case nil:
             []
         }
+        let placed = Set(layout.parts)
         return embed(
             id: "x:\(post.id)",
-            header: EmbeddedPostView.Content.Header(
-                // Xのアイコンは静止画なので、アニメーションの設定によらず動かさない。
-                avatar: AvatarView.Content(url: showsEmbedAvatar ? post.authorAvatar : nil, shape: avatarShape, animates: false),
-                name: embedName(.plain(post.authorName, emojis: []), handle: post.authorScreenName, base: base),
-                opensAccount: false
-            ),
+            layout: layout,
+            // Xのアイコンは静止画なので、アニメーションの設定によらず動かさない。
+            avatar: placed.contains(.avatar) ? AvatarView.Content(url: post.authorAvatar, shape: avatarShape, animates: false) : nil,
+            name: placed.contains(.name) ? embedName(.plain(post.authorName, emojis: []), base: base) : nil,
+            handle: placed.contains(.handle) ? embedHandle(post.authorScreenName) : nil,
+            opensAccount: false,
             text: body.render(translation?.text ?? post.text),
             translation: embedTranslation(translation),
             media: media,
@@ -420,11 +416,11 @@ struct PostContentBuilder {
     ///   - spoiler: 引用元の注意書き。開いているかはタイムラインが保持しているため、置く側が決めて渡す。
     ///   - media: 引用元の添付ファイル。ぼかすかはタイムラインが保持しているため、置く側が決めて渡す。
     ///   - translation: 本文の自動翻訳の状態。訳さない投稿ではnil。
-    func quote(_ quoted: Status, translation: EmbedTranslation? = nil, filterWarning: PostBodyContent.Spoiler? = nil, spoiler: PostBodyContent.Spoiler?, media: MediaGridView.Content?, base: UIListContentConfiguration) -> EmbeddedPostView.Content {
+    func quote(_ quoted: Status, layout: QuoteLayout, translation: EmbedTranslation? = nil, filterWarning: PostBodyContent.Spoiler? = nil, spoiler: PostBodyContent.Spoiler?, media: MediaGridView.Content?, base: UIListContentConfiguration) -> EmbeddedPostView.Content {
         let font = values.typography.font(.xPostBody)
         var notes: [EmbeddedPostView.Content.Note] = []
         // カードが投稿1件分に近い重さにならないよう、投票は選択肢を並べず、あることだけを示す。
-        if quoted.poll != nil, placed.contains(.poll) {
+        if quoted.poll != nil {
             notes.append(EmbeddedPostView.Content.Note(text: noteText(PostTexts.quotedPollNote, symbolName: "chart.bar.xaxis", color: .secondaryLabel, font: font), isPressable: false))
         }
         switch NestedQuote(quoted.quote) {
@@ -435,13 +431,15 @@ struct PostContentBuilder {
         case nil:
             break
         }
+        let placed = Set(layout.parts)
+        let display = settings.userDisplays.display(of: quoted.account, in: settings)
         return embed(
             id: "quote:\(quoted.id)",
-            header: EmbeddedPostView.Content.Header(
-                avatar: showsEmbedAvatar ? avatarContent(of: quoted.account) : AvatarView.Content(url: nil, shape: avatarShape, animates: false),
-                name: embedName(.plain(settings.userDisplays.display(of: quoted.account, in: settings).name, emojis: settings.userDisplays.display(of: quoted.account, in: settings).emojis), handle: quoted.account.acct, base: base),
-                opensAccount: true
-            ),
+            layout: layout,
+            avatar: placed.contains(.avatar) ? avatarContent(of: quoted.account) : nil,
+            name: placed.contains(.name) ? embedName(.plain(display.name, emojis: display.emojis), base: base) : nil,
+            handle: placed.contains(.handle) ? embedHandle(quoted.account.acct) : nil,
+            opensAccount: true,
             filterWarning: filterWarning.map(SpoilerView.Content.init),
             spoiler: spoiler.map(SpoilerView.Content.init),
             text: withoutBlankLeftByHiddenEmojis(translated(bodyRenderer(of: quoted, font: font, color: .label, part: .quote), by: translation).render(translation?.text ?? .status(quoted)), of: quoted, part: .quote),
@@ -456,13 +454,13 @@ struct PostContentBuilder {
     /// - Parameters:
     ///   - id: 引用した投稿のID。
     ///   - revealTitle: 選択して開けるときに、理由の下に添える、選択できることを示す文言。開けなければnil。
-    func quotePlaceholder(id: Status.ID, message: String, revealTitle: String?, base: UIListContentConfiguration) -> EmbeddedPostView.Content {
+    func quotePlaceholder(id: Status.ID, message: String, revealTitle: String?, layout: QuoteLayout, base: UIListContentConfiguration) -> EmbeddedPostView.Content {
         let font = values.typography.font(.xPostBody)
         let text = NSMutableAttributedString(string: message, attributes: [.font: font, .foregroundColor: UIColor.secondaryLabel])
         if let revealTitle {
             text.append(NSAttributedString(string: "\n" + revealTitle, attributes: [.font: font, .foregroundColor: UIColor.tintColor]))
         }
-        var content = embed(id: "quote-placeholder:\(id)", header: nil, text: text, media: nil, openActionName: revealTitle ?? "")
+        var content = embed(id: "quote-placeholder:\(id)", layout: layout, text: text, media: nil, openActionName: revealTitle ?? "")
         content.isPressable = revealTitle != nil
         return content
     }
@@ -480,14 +478,13 @@ struct PostContentBuilder {
         return NSAttributedString()
     }
 
-    /// 引用とXの投稿のカードに、作者のアイコンを出す。出さなければ、画像を読まず、大きさと名前とのgapを0にする。
-    private var showsEmbedAvatar: Bool {
-        appearance.showsEmbedAvatar
-    }
-
     private func embed(
         id: String,
-        header: EmbeddedPostView.Content.Header?,
+        layout: QuoteLayout,
+        avatar: AvatarView.Content? = nil,
+        name: NSAttributedString? = nil,
+        handle: NSAttributedString? = nil,
+        opensAccount: Bool = false,
         filterWarning: SpoilerView.Content? = nil,
         spoiler: SpoilerView.Content? = nil,
         text: NSAttributedString,
@@ -499,8 +496,11 @@ struct PostContentBuilder {
         let values = values
         var content = EmbeddedPostView.Content(
             id: id,
-            header: header,
-            avatarSize: showsEmbedAvatar ? values.value(of: AppearanceCatalog.xPostAvatarSize) : 0,
+            avatar: avatar,
+            name: name,
+            handle: handle,
+            opensAccount: opensAccount,
+            avatarSize: values.value(of: AppearanceCatalog.xPostAvatarSize),
             filterWarning: filterWarning,
             spoiler: spoiler,
             text: text,
@@ -509,9 +509,9 @@ struct PostContentBuilder {
             notes: notes,
             openActionName: openActionName,
             padding: values.value(of: AppearanceCatalog.xPostPadding),
-            avatarNameSpacing: showsEmbedAvatar ? values.value(of: AppearanceCatalog.xPostAvatarNameSpacing) : 0,
-            headerSpacing: values.value(of: AppearanceCatalog.xPostHeaderSpacing),
-            mediaSpacing: values.value(of: AppearanceCatalog.xPostMediaSpacing),
+            innerSpacing: spacing(.s3),
+            layout: layout,
+            levelSpacing: Dictionary(uniqueKeysWithValues: SpacingScale.Level.allCases.map { ($0, spacing($0)) }),
             transitionDuration: tuning.value(of: TuningCatalog.linkCardTransitionDuration)
         )
         content.showsReadMore = appearance.showsReadMore
@@ -547,17 +547,19 @@ struct PostContentBuilder {
         }
     }
 
-    /// カードの作者の行。名前だけを太くし、ハンドルを控えめに添える。
-    private func embedName(_ name: RichText, handle: String, base: UIListContentConfiguration) -> NSAttributedString {
+    /// 囲みの作者の名前。太く描く。
+    private func embedName(_ name: RichText, base: UIListContentConfiguration) -> NSAttributedString {
         let nameFont = values.typography.font(.xPostName)
-        let language = settings.glyphLanguageIdentifier()
         let emojis = emojiSettings(of: .quote)
         let animates = AnimatedImagePlayback.animatesCustomEmojis(settings, in: .quote)
-        let primary = RichTextRenderer(font: Self.boldFont(nameFont), textColor: base.textProperties.color, settings: settings, emojiScale: emojis.custom, unicodeEmojiScale: emojis.unicode, showsCustomEmojis: emojis.shows, emojiImages: emojiImages, animatesEmojis: animates, language: language)
-        let secondary = RichTextRenderer(font: nameFont, textColor: .secondaryLabel, settings: settings, emojiScale: emojis.custom, unicodeEmojiScale: emojis.unicode, showsCustomEmojis: emojis.shows, emojiImages: emojiImages, animatesEmojis: animates, language: language)
-        let text = NSMutableAttributedString(attributedString: primary.render(name))
-        text.append(secondary.render(.plain(" @\(handle)", emojis: [])))
-        return text
+        let primary = RichTextRenderer(font: Self.boldFont(nameFont), textColor: base.textProperties.color, settings: settings, emojiScale: emojis.custom, unicodeEmojiScale: emojis.unicode, showsCustomEmojis: emojis.shows, emojiImages: emojiImages, animatesEmojis: animates, language: settings.glyphLanguageIdentifier())
+        return primary.render(name)
+    }
+
+    /// 囲みの作者のハンドル。名前と同じ大きさで、控えめな色で描く。
+    private func embedHandle(_ handle: String) -> NSAttributedString {
+        let secondary = RichTextRenderer(font: values.typography.font(.xPostName), textColor: .secondaryLabel, settings: settings, emojiImages: emojiImages, language: settings.glyphLanguageIdentifier())
+        return secondary.render(.plain("@\(handle)", emojis: []))
     }
 
     /// カードの補足の1行。先頭に記号を置く。文言はアプリのものなので、アプリの文字で描く。
@@ -574,9 +576,10 @@ struct PostContentBuilder {
 
     /// 投稿の注意書き。注意書きがなければnil。開いているかはタイムラインが保持しているため、ここでは折りたたんだ形で返す。
     /// - Parameter font: 注意書きの文字の書体。nilなら注意書きのボックスの文字で描く。
-    func spoiler(of status: Status, base: UIListContentConfiguration, color: UIColor = .label, font: UIFont? = nil) -> PostBodyContent.Spoiler? {
+    /// - Parameter followsPostLayout: 投稿のレイアウトに注意書きを置いているときだけ作る。囲みと通知の行は、それぞれのレイアウトで決めるので、falseにする。
+    func spoiler(of status: Status, base: UIListContentConfiguration, color: UIColor = .label, font: UIFont? = nil, followsPostLayout: Bool = true) -> PostBodyContent.Spoiler? {
         let values = values
-        guard !status.spoilerText.isEmpty, placed.contains(.spoiler) else { return nil }
+        guard !status.spoilerText.isEmpty, !followsPostLayout || placed.contains(.spoiler) else { return nil }
         return PostBodyContent.Spoiler(
             text: bodyRenderer(of: status, font: font ?? values.typography.font(.spoiler), color: color, part: .spoiler).render(.plain(status.spoilerText, emojis: status.emojis)),
             isCollapsed: true,

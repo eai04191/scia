@@ -4,9 +4,9 @@ public import CoreGraphics
 public struct AppearanceGuideFrame: Sendable, Equatable {
     /// 見本の中の行の番号。上から0。
     public var row: Int
-    public var guide: StackLayoutGuide<PostLayoutPart>
+    public var guide: AppearanceGuide
 
-    public init(row: Int, guide: StackLayoutGuide<PostLayoutPart>) {
+    public init(row: Int, guide: AppearanceGuide) {
         self.row = row
         self.guide = guide
     }
@@ -52,7 +52,7 @@ public enum AppearanceGuideTransition {
         )
     }
 
-    private static func interpolate(_ from: StackLayoutGuide<PostLayoutPart>.Line?, _ to: StackLayoutGuide<PostLayoutPart>.Line, _ progress: CGFloat) -> StackLayoutGuide<PostLayoutPart>.Line {
+    private static func interpolate(_ from: AppearanceGuide.Line?, _ to: AppearanceGuide.Line, _ progress: CGFloat) -> AppearanceGuide.Line {
         guard let from else { return to }
         var line = to
         line.start = from.start + (to.start - from.start) * progress

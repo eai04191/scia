@@ -84,7 +84,7 @@ struct SettingsView: View {
         } else {
             _path = State(initialValue: page?.path ?? [])
         }
-        _appearanceGroup = State(initialValue: page == .appearance || page == .notificationAppearance ? appearanceGroup : nil)
+        _appearanceGroup = State(initialValue: page == .appearance || page == .notificationAppearance || page == .quoteAppearance ? appearanceGroup : nil)
     }
 
     private var tabLayoutBinding: Binding<MenuLayout<TabItem>> {
@@ -241,6 +241,9 @@ struct SettingsView: View {
                 .onAppear { appearanceGroup = nil }
         case .notificationAppearance:
             NotificationAppearanceEditorView(settings: current, opening: appearanceGroup)
+                .onAppear { appearanceGroup = nil }
+        case .quoteAppearance:
+            QuoteAppearanceEditorView(settings: current, opening: appearanceGroup.flatMap(AppearancePage.init(quoteURLName:)))
                 .onAppear { appearanceGroup = nil }
         case .customEmojis: CustomEmojiDisplaySettingsView(settings: current)
         case .userDisplays: UserDisplaySettingsView(settings: current, open: openUserDisplay, loader: userDisplayLoader)

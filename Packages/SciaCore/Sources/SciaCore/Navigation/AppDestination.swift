@@ -13,6 +13,8 @@ public enum AppDestination: Equatable, Sendable {
     case appearanceGroup(AppearanceGroup.ID)
     /// `settings/notification-appearance/<分類のID>`。「通知の見た目」の、その分類（`NotificationAppearanceCatalog.groups`）の画面まで重ねて開く。
     case notificationAppearanceGroup(AppearanceGroup.ID)
+    /// 「引用の見た目」の部品の画面（`AppearancePage.init(quoteURLName:)`）。
+    case quoteAppearancePage(String)
     /// `profile/<user@domain>`。ローカルのアカウントは`<user>`だけでもよい。ホームのタブにプロフィールを開く。
     case profile(acct: String)
     /// `my-profile`。選んでいるタブに、自分のプロフィールを開く。
@@ -140,7 +142,7 @@ public enum AppDestination: Equatable, Sendable {
         // ミュートとブロックのリストは、アカウントの画面のサーバーでの設定の項目なので、フィルターと同じく単独のシートで出す（docs/account-screen.md）。
         case .accounts(let list):
             list != .muted && list != .blocked
-        case .settings, .appearanceGroup, .notificationAppearanceGroup, .profileEdit, .userDisplay, .operationStatus, .notificationPolicy, .filters, .domainBlocks, .postingDefaults, .accountAppearance, .announcements, .account, .inAppBrowserHeight, .note, .report, .compose, .crashReport:
+        case .settings, .appearanceGroup, .notificationAppearanceGroup, .quoteAppearancePage, .profileEdit, .userDisplay, .operationStatus, .notificationPolicy, .filters, .domainBlocks, .postingDefaults, .accountAppearance, .announcements, .account, .inAppBrowserHeight, .note, .report, .compose, .crashReport:
             false
         }
     }
@@ -153,6 +155,7 @@ public enum AppDestination: Equatable, Sendable {
         case .settings(let page): "settings \(page?.rawValue ?? "")"
         case .appearanceGroup(let id): "settings appearance/\(id)"
         case .notificationAppearanceGroup(let id): "settings notification-appearance/\(id)"
+        case .quoteAppearancePage(let id): "settings quote-appearance/\(id)"
         case .profile: "profile"
         case .myProfile: "my profile"
         case .profileEdit: "profile edit"
@@ -207,6 +210,8 @@ public enum AppDestination: Equatable, Sendable {
             Self.appearanceGroup(id: String(path.dropFirst(Self.appearanceGroupPrefix.count)))
         case ("settings", _) where path.hasPrefix(Self.notificationAppearanceGroupPrefix):
             Self.notificationAppearanceGroup(id: String(path.dropFirst(Self.notificationAppearanceGroupPrefix.count)))
+        case ("settings", _) where path.hasPrefix(Self.quoteAppearancePagePrefix):
+            AppearancePage(quoteURLName: String(path.dropFirst(Self.quoteAppearancePagePrefix.count))).map { .quoteAppearancePage($0.urlName) }
         // プリセットの編集は、どのプリセットかを画面が持つので、URLでは開かない。
         case ("settings", _): SettingsPage(rawValue: path).flatMap { $0 == .presetEditor ? nil : .settings($0) }
         case ("profile", _):
@@ -275,6 +280,7 @@ public enum AppDestination: Equatable, Sendable {
         case .settings(let page): ("settings", page?.rawValue, [])
         case .appearanceGroup(let id): ("settings", Self.appearanceGroupPrefix + id, [])
         case .notificationAppearanceGroup(let id): ("settings", Self.notificationAppearanceGroupPrefix + id, [])
+        case .quoteAppearancePage(let id): ("settings", Self.quoteAppearancePagePrefix + id, [])
         case .profile(let acct): ("profile", acct, [])
         case .myProfile: ("my-profile", nil, [])
         case .profileEdit: ("profile-edit", nil, [])
@@ -335,10 +341,11 @@ public enum AppDestination: Equatable, Sendable {
     }
 
     private static let notificationAppearanceGroupPrefix = "\(SettingsPage.notificationAppearance.rawValue)/"
+    private static let quoteAppearancePagePrefix = "\(SettingsPage.quoteAppearance.rawValue)/"
 
     /// 分類のIDが「通知の見た目」の分類なら、その画面。
     private static func notificationAppearanceGroup(id: String) -> AppDestination? {
-        NotificationAppearanceCatalog.groups.contains { $0.id == id } ? .notificationAppearanceGroup(id) : nil
+        NotificationAppearancePage(urlName: id) == nil ? nil : .notificationAppearanceGroup(id)
     }
 
     /// 最初からあるタブ。足したタブは`userTab`で選ぶ。
@@ -362,6 +369,8 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
     case appIcon = "app-icon"
     case appearance
     case notificationAppearance = "notification-appearance"
+    /// 引用の囲みとXの投稿の囲みの見た目。トップの画面を引用のレイアウトの編集画面にする（docs/quote-layout.md）。
+    case quoteAppearance = "quote-appearance"
     /// 表示しただけで、Sciaと関係のない外のサービスへ通信する機能をまとめた画面。
     case linkLoading = "link-loading"
     /// 自動で訳す投稿の言語を選ぶ画面。決まりはdocs/auto-translation.mdにある。
@@ -423,7 +432,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
     /// 設定のトップの画面からこの画面までに重ねる画面。
     public var path: [SettingsPage] {
         switch self {
-        case .appearance, .notificationAppearance, .media, .profile, .customEmojis, .userDisplays, .linkLoading, .autoTranslation: [.display, self]
+        case .appearance, .notificationAppearance, .quoteAppearance, .media, .profile, .customEmojis, .userDisplays, .linkLoading, .autoTranslation: [.display, self]
         case .statusActions, .quotedStatusActions, .notificationActions, .userActions, .linkActions, .externalPostActions, .hashtagActions, .mediaActions,
              .reactionActions, .profileTextMenu, .customEmojiMenu:
             [.interaction, self]

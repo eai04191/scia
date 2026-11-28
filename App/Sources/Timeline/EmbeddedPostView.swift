@@ -2,22 +2,14 @@ import SciaCore
 import TextKit2Label
 import UIKit
 
-/// 投稿の本文の下に置く、ほかの投稿のカード。Mastodonの引用と、fxtwitterから読んだXの投稿に使う。決まりは`docs/quote.md`と`docs/link-card.md`。
+/// 投稿の本文の下に置く、ほかの投稿の囲み。Mastodonの引用と、fxtwitterから読んだXの投稿に使う。決まりは`docs/quote.md`、`docs/link-card.md`、`docs/quote-layout.md`。
 ///
-/// 上から、作者の行、注意書き、本文、添付ファイル、補足の行を並べる。引用元を出せないときは、作者の行を出さず、理由の1行だけを本文として出す。
-/// 添付ファイルを重ねて出すときは、本文の右に置き、本文はその分をあけて折り返す。補足の行は、本文とサムネイルのどちらよりも下に置く。決まりは`docs/timeline-media.md`。
+/// 中の部品（アイコン、名前、ハンドル、フィルターの警告、注意書き、本文、添付ファイル、補足の1行）は、引用のレイアウトに従って、レイアウトのエンジンで並べる。
+/// 引用元を出せないときは、アイコン、名前、ハンドルを出さず、理由の1行だけを本文として出す。
+/// 添付ファイルを重ねて出すときは、本文の右に置き、本文はその分をあけて折り返す。決まりは`docs/timeline-media.md`。
 /// カードのどこかが選択されたら、置く側が決めた先を開く。アイコン、注意書き、サムネイル、本文のリンク、選択できる補足の行の選択は、並べた部品が受ける。
 final class EmbeddedPostView: UIButton {
     struct Content: Equatable {
-        /// 作者の行。出せない理由だけを出すときはnil。
-        struct Header: Equatable {
-            var avatar: AvatarView.Content
-            /// 作者の行の文字。名前は太く、`@`から始まる名前は控えめに描く。
-            var name: NSAttributedString
-            /// アイコンを選択してプロフィールを開けるか。
-            var opensAccount: Bool
-        }
-
         /// 本文と添付ファイルの下に並べる1行。引用元の投票や、引用元がさらに引用していることを示す。
         struct Note: Equatable {
             var text: NSAttributedString
@@ -37,19 +29,21 @@ final class EmbeddedPostView: UIButton {
 
         /// 中身を見分ける。リンクカードから替わったのが同じカードかを比べるのに使う。
         var id: String
-        var header: Header?
+        /// 作者のアイコン。出さないか、出せない引用ではnil。
+        var avatar: AvatarView.Content?
+        /// 作者の名前とハンドル。出さないか、出せない引用ではnil。
+        var name: NSAttributedString?
+        var handle: NSAttributedString?
+        /// アイコンを押してプロフィールを開けるか。
+        var opensAccount = false
         var avatarSize: CGFloat
         /// フィルターの警告。折りたたんでいる間は、注意書き、本文、添付ファイル、補足の行を出さない。
         var filterWarning: SpoilerView.Content?
-        /// 注意書き。折りたたんでいる間は、本文、添付ファイル、補足の行を出さない。
+        /// 注意書き。折りたたんでいる間に本文から下を出すかは、レイアウトの「表示」で決める（docs/quote-layout.mdの「出すかどうか」）。
         var spoiler: SpoilerView.Content?
-        /// 出す注意書き。警告で折りたたんでいる間は出さない。
-        var shownSpoiler: SpoilerView.Content? {
-            filterWarning?.isCollapsed == true ? nil : spoiler
-        }
-        /// 警告か注意書きで、本文から下を折りたたんでいる。
-        var isCollapsed: Bool {
-            filterWarning?.isCollapsed == true || spoiler?.isCollapsed == true
+        /// フィルターの警告で、注意書きから下を折りたたんでいる。
+        var isCollapsedByFilter: Bool {
+            filterWarning?.isCollapsed == true
         }
         var text: NSAttributedString
         /// 本文が訳文か、訳文を待っているなら、その状態。`text`の先頭の空き（`RichTextRenderer.marksTranslation`）に、翻訳のマークを重ねる。
@@ -67,14 +61,19 @@ final class EmbeddedPostView: UIButton {
         var openActionName: String
         /// カードの内側の余白。
         var padding: CGFloat
-        /// 作者のアイコンと名前のgap。
-        var avatarNameSpacing: CGFloat
-        /// 作者の行と本文のあいだ。
-        var headerSpacing: CGFloat
-        /// 本文、添付ファイル、補足の行のあいだ。
-        var mediaSpacing: CGFloat
+        /// 本文の右に出すサムネイルと本文のあいだと、補足の行どうしのあいだ。部品の中のすき間なので、レイアウトでは決めない。
+        var innerSpacing: CGFloat
+        /// 部品の並べ方（docs/quote-layout.md）。注意書きの開閉で出さない子は外してある。
+        var layout: QuoteLayout
+        /// レイアウトのすき間の段の長さ。
+        var levelSpacing: [SpacingScale.Level: CGFloat]
         /// リンクカードから替わったときに、カードをフェードインさせる時間。
         var transitionDuration: TimeInterval
+
+        /// エンジンで並べる形。
+        var layoutNode: StackLayoutNode<QuoteLayoutPart> {
+            layout.stackNode { levelSpacing[$0] ?? CGFloat($0.value()) }
+        }
     }
 
     /// サムネイルがタップされたときに、何番目の添付ファイルかと、並べているビューを渡して呼ぶ。
@@ -99,38 +98,27 @@ final class EmbeddedPostView: UIButton {
     var onExpandBody: (() -> Void)?
 
     private let avatarView: AvatarView
+    /// アイコンを入れる枠。コンテナからはみ出して切ったところを、押下からも外す。
+    private let avatarOverflowView = LayoutOverflowView()
     private let nameLabel = EmojiLabel()
+    private let handleLabel = EmojiLabel()
     private let filterWarningView = SpoilerView()
     private let spoilerView = SpoilerView()
     private let textLabel = LinkLabel()
+    /// 本文を測るためのラベル。窓に載せない。描くラベルは、訳文との置き換えの動きを始めるまで前の文字列の大きさを返すため、新しい本文の高さはこちらで測る。
+    private let measuringLabel = LinkLabel()
     /// 本文の先頭の空きに重ねる、翻訳のマーク。
     private let translationMark = TranslationMarkView()
-    /// 本文の1行目のベースライン。TextKit 2で描くラベルのベースラインは、UILabelのベースライン（`firstBaselineAnchor`）ではなく、TextKit 2の並びから置く。
-    private let textFirstBaselineGuide = UILayoutGuide()
-    private lazy var textFirstBaseline = textFirstBaselineGuide.topAnchor.constraint(equalTo: textLabel.topAnchor)
-    private let textLastBaselineGuide = UILayoutGuide()
-    private lazy var textLastBaseline = textLastBaselineGuide.topAnchor.constraint(equalTo: textLabel.bottomAnchor)
-    /// 本文の最初の文字の字面の上端と、最後の文字の字面の下端。本文の上下の部品は、投稿の本文と同じく、ここからgapを取って置く。
-    /// ベースラインからの距離（`GlyphMetrics.textTopInset`、`textBottomInset`）は、行より広いカスタム絵文字を縮めて置くと並べる幅で変わるので、ベースラインと一緒に決め直す。
-    private let textGlyphsTopGuide = UILayoutGuide()
-    private let textGlyphsBottomGuide = UILayoutGuide()
-    private lazy var textGlyphsTop = textFirstBaselineGuide.topAnchor.constraint(equalTo: textGlyphsTopGuide.topAnchor)
-    private lazy var textGlyphsBottom = textGlyphsBottomGuide.topAnchor.constraint(equalTo: textLastBaselineGuide.topAnchor)
-    private lazy var nameBaselines = LabelBaselineGuides(of: nameLabel, in: self)
-    /// 並べたあとに、本文の字面の上端が変わって高さが変わりうるときに呼ぶ。置く側は、タイムラインの行に高さを測り直させる。
-    var onHeightChange: (() -> Void)?
     private let mediaView: MediaGridView
     private var noteViews: [NoteRow] = []
-    /// アイコンと名前を並べる作者の行。
-    private let headerGuide = UILayoutGuide()
-    /// 添付ファイルを本文の右に出すとき、本文とサムネイルの下端のうち、下にあるほう。補足の行をここから並べる。
-    private let besideGuide = UILayoutGuide()
-    /// 本文の右に出すサムネイルの一辺の制約と、設定の一辺、カードの幅の半分から引く長さ。
-    /// カードの幅の半分までに縮めた一辺は画素の途中の長さになり、上下と左右の端が別々に丸められて正方形が1画素ずれるので、並べたあとに画素に切り下げて一辺に入れる。
-    private var besideSide: (constraint: NSLayoutConstraint, side: CGFloat, inset: CGFloat)?
     private(set) var content: Content?
-    private var variableConstraints: [NSLayoutConstraint] = []
     private lazy var summaryElement = UIAccessibilityElement(accessibilityContainer: self)
+    /// 最後に並べた幅と、その結果。同じ幅で測り直さない。
+    private var cachedLayout: (width: CGFloat, result: StackLayoutResult<QuoteLayoutPart>?)?
+    /// 最後に測った本文の、ラベルの上端から字面の上端までと、ラベルの下端から字面の下端まで。プレビューで本文の字面の枠を示すのに使う。
+    private var textGlyphsInsets: (top: CGFloat, bottom: CGFloat) = (0, 0)
+    /// コンテナからはみ出した部品を切ったりぼかしたりするマスク。
+    private let overflowMasks: [QuoteLayoutPart: CAGradientLayer] = Dictionary(uniqueKeysWithValues: QuoteLayoutPart.allCases.map { ($0, CAGradientLayer()) })
 
     /// 名前、注意書き、本文のアニメーションするカスタム絵文字を動かすときに、アニメーション版を読み込むストア。nilなら動かさない。
     var emojiImages: EmojiImageStore<UIImage>? {
@@ -162,11 +150,15 @@ final class EmbeddedPostView: UIButton {
         clipsToBounds = true
         // 読み上げでは、カードそのものではなく、まとめた要素とサムネイル、選択できる補足の行を読む。
         isAccessibilityElement = false
-        nameLabel.lineBreakMode = .byTruncatingTail
-        nameLabel.isUserInteractionEnabled = false
+        for label in [nameLabel, handleLabel] {
+            label.lineBreakMode = .byClipping
+            label.isUserInteractionEnabled = false
+        }
         // 投稿の本文と同じくTextKit 2で描き、大きくした絵文字の行を絵の高さにする。文字列を入れる前に切り替える。
         textLabel.drawsWithTextKit = true
         textLabel.numberOfLines = 0
+        measuringLabel.drawsWithTextKit = true
+        measuringLabel.numberOfLines = 0
         // 本文はリンクの上だけ選択を受ける。リンクの外の選択は、カードのボタンが受ける。
         textLabel.onTapLink = { [weak self] destination in self?.onOpenLink?(destination) }
         textLabel.onExpand = { [weak self] in self?.onExpandBody?() }
@@ -174,27 +166,12 @@ final class EmbeddedPostView: UIButton {
         accountInteraction = ObjectInteraction(on: avatarView, tapsSelf: false, lift: .shape)
         filterWarningView.addAction(UIAction { [weak self] _ in self?.onToggleSpoiler?(.filter) }, for: .touchUpInside)
         spoilerView.addAction(UIAction { [weak self] _ in self?.onToggleSpoiler?(.contentWarning) }, for: .touchUpInside)
-        for view in [avatarView, nameLabel, filterWarningView, spoilerView, textLabel, mediaView] as [UIView] {
-            view.translatesAutoresizingMaskIntoConstraints = false
+        // 部品は、制約ではなくレイアウトのエンジンで並べる（docs/quote-layout.md）。
+        avatarOverflowView.addSubview(avatarView)
+        for view in [avatarOverflowView, nameLabel, handleLabel, filterWarningView, spoilerView, textLabel, mediaView] as [UIView] {
             addSubview(view)
         }
         addSubview(translationMark)
-        _ = nameBaselines
-        addLayoutGuide(headerGuide)
-        addLayoutGuide(besideGuide)
-        for guide in [textFirstBaselineGuide, textLastBaselineGuide, textGlyphsTopGuide, textGlyphsBottomGuide] {
-            addLayoutGuide(guide)
-        }
-        NSLayoutConstraint.activate([
-            textFirstBaselineGuide.heightAnchor.constraint(equalToConstant: 0),
-            textFirstBaseline,
-            textLastBaselineGuide.heightAnchor.constraint(equalToConstant: 0),
-            textLastBaseline,
-            textGlyphsTopGuide.heightAnchor.constraint(equalToConstant: 0),
-            textGlyphsTop,
-            textGlyphsBottomGuide.heightAnchor.constraint(equalToConstant: 0),
-            textGlyphsBottom,
-        ])
         mediaView.onSelect = { [weak self] index in
             guard let self else { return }
             self.onSelectMedia?(index, self.mediaView)
@@ -225,8 +202,11 @@ final class EmbeddedPostView: UIButton {
 
     func apply(_ content: Content) {
         guard content != self.content else { return }
+        isApplying = true
+        defer { isApplying = false }
         let previous = self.content
         self.content = content
+        cachedLayout = nil
         let previousTranslation = previous?.id == content.id ? previous?.translation : nil
         // 原文と訳文を置き換える動きの値。置き換えなければnil。
         let replacement = previous?.id == content.id && (previousTranslation?.isTranslated ?? false) != (content.translation?.isTranslated ?? false)
@@ -236,217 +216,53 @@ final class EmbeddedPostView: UIButton {
             textLabel.cancelTextReplacement()
             cancelShiftBelowText()
         }
-        // 制約を外すと部品の位置が崩れうるので、その前に今の位置を記録する。
+        // 並べ直すと部品の位置が変わるので、その前に今の位置を覚える。
         if let replacement {
             prepareShiftBelowText(duration: replacement.shiftDuration)
         }
-        NSLayoutConstraint.deactivate(variableConstraints)
-        besideSide = nil
-        let padding = content.padding
-        var constraints: [NSLayoutConstraint] = []
-        // 次の部品を置く位置。部品を置くたびに下へ進める。文字で終わる部品は、ベースラインから字面の下端までを`inset`に持つ。
-        var last: (anchor: NSLayoutYAxisAnchor, inset: CGFloat, spacing: CGFloat) = (topAnchor, 0, padding)
-
-        if let header = content.header {
-            avatarView.isHidden = false
-            nameLabel.isHidden = false
-            avatarView.apply(header.avatar)
-            avatarView.isUserInteractionEnabled = header.opensAccount
-            nameLabel.attributedText = header.name
-            // 作者の行の高さは、アイコンと名前の字面の高いほう。アイコンと名前の字面を、行の上下中央に揃える。
-            let nameTop = nameLabel.glyphsTopInset
-            let nameBottom = nameLabel.glyphsBottomInset
-            let compactHeader = headerGuide.heightAnchor.constraint(equalToConstant: 0)
-            // 下限だけでは高さが決まらないため、収まる最小の高さに寄せる。
-            compactHeader.priority = .defaultLow
-            constraints += [
-                headerGuide.topAnchor.constraint(equalTo: last.anchor, constant: last.inset + last.spacing),
-                headerGuide.leadingAnchor.constraint(equalTo: leadingAnchor, constant: padding),
-                headerGuide.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -padding),
-                headerGuide.heightAnchor.constraint(greaterThanOrEqualToConstant: content.avatarSize),
-                compactHeader,
-                nameLabel.firstBaselineAnchor.constraint(greaterThanOrEqualTo: headerGuide.topAnchor, constant: nameTop),
-                headerGuide.bottomAnchor.constraint(greaterThanOrEqualTo: nameLabel.lastBaselineAnchor, constant: nameBottom),
-                avatarView.leadingAnchor.constraint(equalTo: headerGuide.leadingAnchor),
-                avatarView.centerYAnchor.constraint(equalTo: headerGuide.centerYAnchor),
-                avatarView.widthAnchor.constraint(equalToConstant: content.avatarSize),
-                avatarView.heightAnchor.constraint(equalToConstant: content.avatarSize),
-                nameLabel.leadingAnchor.constraint(equalTo: avatarView.trailingAnchor, constant: content.avatarNameSpacing),
-                nameLabel.trailingAnchor.constraint(equalTo: headerGuide.trailingAnchor),
-                nameLabel.firstBaselineAnchor.constraint(equalTo: headerGuide.centerYAnchor, constant: (nameTop - nameBottom) / 2),
-            ]
-            last = (headerGuide.bottomAnchor, 0, content.headerSpacing)
-        } else {
-            avatarView.isHidden = true
-            nameLabel.isHidden = true
+        if let avatar = content.avatar {
+            avatarView.apply(avatar)
         }
-
-        for (view, box) in [(filterWarningView, content.filterWarning), (spoilerView, content.shownSpoiler)] {
-            guard let box else {
-                view.isHidden = true
-                continue
-            }
-            view.isHidden = false
-            view.apply(box)
-            constraints += horizontalConstraints(of: view, padding: padding)
-            constraints.append(view.topAnchor.constraint(equalTo: last.anchor, constant: last.inset + last.spacing))
-            last = (view.bottomAnchor, 0, content.mediaSpacing)
+        avatarView.isUserInteractionEnabled = content.opensAccount
+        nameLabel.attributedText = content.name
+        handleLabel.attributedText = content.handle
+        if let box = content.filterWarning {
+            filterWarningView.apply(box)
         }
-        let isCollapsed = content.isCollapsed
-        let media = isCollapsed ? nil : content.media.flatMap { $0.aspectRatio == nil ? nil : $0 }
-        let besideSide: CGFloat? = if case .stack(let side)? = media?.arrangement { side } else { nil }
-        // 本文と、本文の右に出すサムネイルの上端。本文がなくても、サムネイルは本文があるときの位置に置く。
-        let contentTop = last
-
+        if let box = content.spoiler {
+            spoilerView.apply(box)
+        }
+        if let media = content.media {
+            mediaView.apply(media)
+        }
         if let replacement {
             textLabel.prepareTextReplacement(duration: replacement.wipeDuration, shiftDuration: replacement.shiftDuration, wordDuration: replacement.wordDuration, fadeWidth: replacement.fadeWidth)
         }
         textLabel.attributedText = content.text
         textLabel.truncation = content.truncation
         textLabel.showsReadMore = content.showsReadMore
-        textLabel.isHidden = isCollapsed || content.text.length == 0
-        let pulses: Bool? = textLabel.isHidden || !content.text.hasTranslationMark ? nil : content.translation.map { !$0.isTranslated }
-        translationMark.apply(pulses: pulses, keepsPulse: previousTranslation?.isTranslated == false)
-        setNeedsLayout()
-        if !textLabel.isHidden {
-            constraints += [
-                textLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: padding),
-                textGlyphsTopGuide.topAnchor.constraint(equalTo: last.anchor, constant: last.inset + last.spacing),
-            ]
-            // 本文の右にサムネイルを出すときの右端は、サムネイルの左に合わせる。
-            if besideSide == nil {
-                constraints.append(textLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -padding))
-            }
-            last = (textGlyphsBottomGuide.topAnchor, 0, content.mediaSpacing)
-        }
-
-        if let media, let besideSide {
-            constraints += applyBesideMedia(media, side: besideSide, spacing: content.mediaSpacing, padding: padding, top: contentTop)
-            last = (besideGuide.bottomAnchor, 0, content.mediaSpacing)
-        } else if let media, let aspectRatio = media.aspectRatio {
-            mediaView.isHidden = false
-            mediaView.apply(media)
-            constraints += horizontalConstraints(of: mediaView, padding: padding)
-            constraints += [
-                mediaView.topAnchor.constraint(equalTo: last.anchor, constant: last.inset + last.spacing),
-                mediaView.heightAnchor.constraint(equalTo: mediaView.widthAnchor, multiplier: 1 / aspectRatio),
-            ]
-            last = (mediaView.bottomAnchor, 0, content.mediaSpacing)
-        } else {
-            mediaView.isHidden = true
-        }
-
-        let notes = isCollapsed ? [] : content.notes
-        while noteViews.count < notes.count {
+        measuringLabel.attributedText = content.text
+        measuringLabel.truncation = content.truncation
+        measuringLabel.showsReadMore = content.showsReadMore
+        while noteViews.count < content.notes.count {
             let row = NoteRow()
             let index = noteViews.count
-            row.translatesAutoresizingMaskIntoConstraints = false
             row.addAction(UIAction { [weak self] _ in self?.onSelectNote?(index) }, for: .touchUpInside)
             addSubview(row)
             noteViews.append(row)
         }
-        for (index, row) in noteViews.enumerated() {
-            guard notes.indices.contains(index) else {
-                row.isHidden = true
-                continue
-            }
-            row.isHidden = false
-            row.apply(notes[index])
-            constraints += horizontalConstraints(of: row, padding: padding)
-            constraints.append(row.firstBaselineAnchor.constraint(equalTo: last.anchor, constant: last.inset + last.spacing + row.glyphsInsets.top))
-            last = (row.lastBaselineAnchor, row.glyphsInsets.bottom, content.mediaSpacing)
+        for (index, row) in noteViews.enumerated() where content.notes.indices.contains(index) {
+            row.apply(content.notes[index])
         }
-
-        constraints.append(bottomAnchor.constraint(equalTo: last.anchor, constant: last.inset + padding))
-        updateTextBaselines()
-        variableConstraints = constraints
-        NSLayoutConstraint.activate(constraints)
+        // 本文を出さないレイアウトでは、翻訳のマークも出さない。
+        let showsBody = !content.isCollapsedByFilter && content.layout.parts.contains(.body)
+        let pulses: Bool? = !showsBody || content.text.length == 0 || !content.text.hasTranslationMark ? nil : content.translation.map { !$0.isTranslated }
+        translationMark.apply(pulses: pulses, keepsPulse: previousTranslation?.isTranslated == false)
+        // 置き換えの動きの準備（`prepareTextReplacement`）は、窓に載っているとき並べ直しを起こし、前の本文で測った結果を残すので、当て終えてから捨てる。
+        cachedLayout = nil
+        invalidateIntrinsicContentSize()
+        setNeedsLayout()
         updateAccessibility(for: content)
-    }
-
-    /// 添付ファイルを本文の右に、一辺`side`の正方形で出し、本文はその左に`spacing`をあけて折り返す。上端は本文の1行目の字面の上端にそろえ、本文がなければ本文の字面の上端があるはずの位置に置く。
-    /// カードは投稿の本文より狭いので、サムネイルとgapはカードの内側の半分までに縮め、本文の幅を残す。
-    /// `besideGuide`の下端を、本文の字面とサムネイルの下端のうち、下にあるほうに合わせる。
-    private func applyBesideMedia(_ media: MediaGridView.Content, side: CGFloat, spacing: CGFloat, padding: CGFloat, top: (anchor: NSLayoutYAxisAnchor, inset: CGFloat, spacing: CGFloat)) -> [NSLayoutConstraint] {
-        mediaView.isHidden = false
-        mediaView.apply(media)
-        let mediaTop = if textLabel.isHidden {
-            mediaView.topAnchor.constraint(equalTo: top.anchor, constant: top.inset + top.spacing)
-        } else {
-            mediaView.topAnchor.constraint(equalTo: textGlyphsTopGuide.topAnchor)
-        }
-        // 本文のラベルの縮みにくさ（`.defaultHigh`）より低くする。同じだと、ラベルを縮めてサムネイルの高さで本文を切ってしまう。
-        let collapse = besideGuide.heightAnchor.constraint(equalToConstant: 0)
-        collapse.priority = .defaultLow
-        // 一辺は、入りきらなければ縮められるよう、上限より弱くする。上限は、並べたあとに画素にそろえて一辺に入れる（`fitBesideSide`）。
-        let width = mediaView.widthAnchor.constraint(equalToConstant: side)
-        width.priority = .required - 1
-        besideSide = (width, side, padding + spacing)
-        var constraints = [
-            mediaTop,
-            mediaView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -padding),
-            width,
-            mediaView.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, multiplier: 0.5, constant: -padding - spacing),
-            mediaView.heightAnchor.constraint(equalTo: mediaView.widthAnchor),
-            besideGuide.topAnchor.constraint(equalTo: mediaView.topAnchor),
-            collapse,
-            besideGuide.bottomAnchor.constraint(greaterThanOrEqualTo: mediaView.bottomAnchor),
-        ]
-        if !textLabel.isHidden {
-            constraints += [
-                textLabel.trailingAnchor.constraint(equalTo: mediaView.leadingAnchor, constant: -spacing),
-                besideGuide.bottomAnchor.constraint(greaterThanOrEqualTo: textGlyphsBottomGuide.topAnchor),
-            ]
-        }
-        return constraints
-    }
-
-    /// 本文を今の幅で並べた結果から、最初と最後のベースラインをラベルの上下の端からの距離で、字面の上下の端をベースラインからの距離で決める。
-    /// 中身を適用するときは、まだ本文の幅が決まっていないことがあるので、十分に広い幅で決め、並べたあとに本文の幅で決め直す。
-    private func updateTextBaselines() {
-        let width = textLabel.bounds.width > 0 ? textLabel.bounds.width : Self.unknownTextWidth
-        // UILabelのベースラインと同じく画素にそろえる。そろえないと、ここから置くサムネイルの上下の端が別々に丸められ、正方形の高さが幅と1画素ずれる。
-        let scale = traitCollection.displayScale > 0 ? traitCollection.displayScale : 1
-        let baselines = textLabel.textKitBaselines(width: width)
-        let first = (baselines.first * scale).rounded() / scale
-        if textFirstBaseline.constant != first {
-            textFirstBaseline.constant = first
-        }
-        let last = -(baselines.lastFromBottom * scale).rounded() / scale
-        if textLastBaseline.constant != last {
-            textLastBaseline.constant = last
-        }
-        let lines = content.flatMap { textLabel.textKitLineRanges(of: $0.text, width: width) }
-        // 字面までの距離も画素にそろえる。字面の上端から置くサムネイルが画素の途中に来ると、同じく正方形の高さが幅と1画素ずれる。
-        let top = ((content.map { GlyphMetrics.textTopInset(of: $0.text, width: width, firstLine: lines?.first) } ?? 0) * scale).rounded() / scale
-        if textGlyphsTop.constant != top {
-            textGlyphsTop.constant = top
-        }
-        let bottom = ((content.map { GlyphMetrics.textBottomInset(of: $0.text, width: width, lastLine: lines?.last) } ?? 0) * scale).rounded() / scale
-        if textGlyphsBottom.constant != bottom {
-            textGlyphsBottom.constant = bottom
-        }
-    }
-
-    /// 本文の右に出すサムネイルの一辺を、設定の一辺とカードの幅の半分までのうち短いほうを画素に切り下げた長さにする。
-    /// - Returns: 一辺が変わったか。
-    private func fitBesideSide() -> Bool {
-        guard let besideSide, bounds.width > 0 else { return false }
-        let scale = traitCollection.displayScale > 0 ? traitCollection.displayScale : 1
-        let side = (min(besideSide.side, bounds.width / 2 - besideSide.inset) * scale).rounded(.down) / scale
-        guard besideSide.constraint.constant != side else { return false }
-        besideSide.constraint.constant = side
-        return true
-    }
-
-    /// 本文の幅が決まる前に、ベースラインを決めるために並べる幅。
-    private static let unknownTextWidth: CGFloat = 10_000
-
-    private func horizontalConstraints(of view: UIView, padding: CGFloat) -> [NSLayoutConstraint] {
-        [
-            view.leadingAnchor.constraint(equalTo: leadingAnchor, constant: padding),
-            view.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -padding),
-        ]
     }
 
     override var isHighlighted: Bool {
@@ -462,14 +278,19 @@ final class EmbeddedPostView: UIButton {
     /// 読み上げでは、作者、注意書き、本文を1つの要素として読み、カードを開く、プロフィール、注意書きの開閉、リンクを、その要素の操作にする。
     /// サムネイルと選択できる補足の行は、別の要素のまま残す。
     private func updateAccessibility(for content: Content) {
-        let isCollapsed = content.isCollapsed
-        let boxes = [content.filterWarning, content.shownSpoiler].compactMap(\.self)
-        var parts = [content.header?.name.string]
+        // 読み上げるものは、画面に出す部品と同じにする。どれを出すかは、注意書きの開閉を当てたレイアウトと、フィルターの警告で決まる。
+        let placed = Set(content.layout.parts)
+        let readsBody = !content.isCollapsedByFilter && placed.contains(.body)
+        let readsNotes = !content.isCollapsedByFilter && placed.contains(.note)
+        let boxes = [content.filterWarning, content.isCollapsedByFilter ? nil : content.spoiler].compactMap(\.self)
+        var parts = [content.name?.string, content.handle?.string]
         for box in boxes {
             parts += [box.kind == .contentWarning ? PostTexts.contentWarningLabel : nil, box.text.stringSpeakingListSeparators]
         }
-        if !isCollapsed {
+        if readsBody {
             parts.append(content.text.stringWithoutTranslationMark)
+        }
+        if readsNotes {
             parts += content.notes.filter { !$0.isPressable }.map(\.text.string)
         }
         summaryElement.accessibilityLabel = parts.compactMap(\.self).filter { !$0.isEmpty }.joinedAsTextList
@@ -480,8 +301,8 @@ final class EmbeddedPostView: UIButton {
                 return true
             })
         }
-        if let header = content.header, header.opensAccount {
-            actions.append(UIAccessibilityCustomAction(name: PostTexts.openProfile(name: header.name.string)) { [weak self] _ in
+        if let name = content.name, content.opensAccount {
+            actions.append(UIAccessibilityCustomAction(name: PostTexts.openProfile(name: name.string)) { [weak self] _ in
                 self?.openAccount()
                 return true
             })
@@ -492,7 +313,7 @@ final class EmbeddedPostView: UIButton {
                 return true
             })
         }
-        if !isCollapsed {
+        if readsBody {
             actions += LinkLabel.links(in: content.text).map { text, destination in
                 UIAccessibilityCustomAction(name: text) { [weak self] _ in
                     self?.onOpenLink?(destination)
@@ -506,37 +327,51 @@ final class EmbeddedPostView: UIButton {
                 return true
             })
         }
-        // 本文を切っているかは並べるまで分からないので、並べたあとに変わったら作り直す（`layoutSubviews`）。
+        // 本文を切っているかと、サムネイルと補足の行を出すかは並べるまで分からないので、並べたあとに変わったら作り直す（`layoutSubviews`）。
         accessibilityReflectsTruncation = !textLabel.isHidden && textLabel.isTruncatedByLength
         summaryElement.accessibilityCustomActions = actions
         setNeedsLayout()
-        accessibilityElements = [summaryElement] + [mediaGrid].compactMap(\.self) + noteViews.filter { !$0.isHidden && $0.isUserInteractionEnabled }
+        let elements: [UIView] = [mediaGrid].compactMap(\.self) + noteViews.filter { !$0.isHidden && $0.isUserInteractionEnabled }
+        accessibilityReflectedElements = elements.map(ObjectIdentifier.init)
+        accessibilityElements = [summaryElement] + elements
+    }
+
+    /// 読み上げの要素を作ったときに並べた、サムネイルと押せる補足の行。並べ直して出入りしたら作り直す。
+    private var accessibilityReflectedElements: [ObjectIdentifier] = []
+
+    /// 今出している、読み上げの要素にするサムネイルと押せる補足の行。
+    private var shownAccessibilityElements: [ObjectIdentifier] {
+        ([mediaGrid].compactMap(\.self) + noteViews.filter { !$0.isHidden && $0.isUserInteractionEnabled }).map(ObjectIdentifier.init)
     }
 
     /// 読み上げの要素を作ったときに、本文を切っていたか。
     private var accessibilityReflectsTruncation = false
+    /// 最後に高さを求め直した幅。幅が変わったら、制約で置かれたときの高さを求め直させる。
+    private var intrinsicWidth: CGFloat = 0
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        // 本文の幅が決まってから、その幅でベースラインと字面の上下の端を決め直す。変わったら、本文の上下の部品を置き直す。
-        let before = [textFirstBaseline, textLastBaseline, textGlyphsTop, textGlyphsBottom].map(\.constant)
-        updateTextBaselines()
-        let after = [textFirstBaseline, textLastBaseline, textGlyphsTop, textGlyphsBottom].map(\.constant)
-        let sideChanged = fitBesideSide()
-        if after != before || sideChanged {
-            super.layoutSubviews()
+        if intrinsicWidth != bounds.width {
+            intrinsicWidth = bounds.width
+            invalidateIntrinsicContentSize()
         }
-        // 字面の上下の端は、行より広いカスタム絵文字の縮め方で変わり、カードの高さも変わる。サムネイルの一辺を縮めても変わる。
-        if after[2...] != before[2...] || sideChanged {
-            onHeightChange?()
-        }
-        if let content, !textLabel.isHidden && textLabel.isTruncatedByLength != accessibilityReflectsTruncation {
+        let padding = content?.padding ?? 0
+        let result = layoutResult(width: bounds.width)
+        let origin = CGPoint(x: padding, y: padding - (result?.measure.visualTop ?? 0))
+        place((result?.frames ?? [:]).mapValues { $0.offsetBy(dx: origin.x, dy: origin.y) }, overflows: result?.overflows ?? [:], origin: origin)
+        if let content, (!textLabel.isHidden && textLabel.isTruncatedByLength != accessibilityReflectsTruncation) || shownAccessibilityElements != accessibilityReflectedElements {
             updateAccessibility(for: content)
         }
         summaryElement.accessibilityFrameInContainerSpace = bounds
         translationMark.layout(over: textLabel, in: self)
-        startPendingShiftBelowText()
+        // 中身を当てている途中の並べ直しでは、まだ前の中身で並べているので、待っている動きを始めない。
+        if !isApplying {
+            startPendingShiftBelowText()
+        }
     }
+
+    /// 中身を当てている途中。置き換えの動きの準備（`prepareTextReplacement`）が、その途中で並べ直しを起こす。
+    private var isApplying = false
 
     /// 本文を入れ替える前の、本文より下の部品の位置とカードの高さ。次に並べたときに、そこから新しい位置と高さへ動かす。
     private var pendingShiftBelowText: (views: [(UIView, CGFloat)], height: CGFloat, duration: TimeInterval)?
@@ -594,11 +429,11 @@ final class EmbeddedPostView: UIButton {
         addShift(move, to: layer)
     }
 
-    /// 「投稿の見た目」のプレビューで、部品の場所を示すための枠。`space`の座標で返す。
+    /// 「投稿の見た目」と「引用の見た目」のプレビューで、部品の場所を示すための枠。`space`の座標で返す。
     func previewFrames(in space: UIView) -> AppearancePreviewFrames {
         var frames: AppearancePreviewFrames = [
             .xPost: previewFrame(in: space),
-            .xPostAvatar: avatarView.isHidden ? nil : avatarView.previewFrame(in: space),
+            .xPostAvatar: avatarOverflowView.isHidden ? nil : avatarView.previewFrame(in: space),
             .xPostName: nameGlyphsFrame(in: space),
             .xPostBody: textGlyphsFrame(in: space),
         ].compactMapValues(\.self)
@@ -606,8 +441,9 @@ final class EmbeddedPostView: UIButton {
         if let grid = mediaGrid {
             frames[grid.content?.isStacked == true ? .xPostBesideMedia : .xPostMedia] = grid.previewFrame(in: space)
         }
-        if content?.header != nil {
-            frames[.xPostHeader] = [convert(headerGuide.layoutFrame, to: space)]
+        let header = [avatarOverflowView, nameLabel, handleLabel].filter { !$0.isHidden }.map(\.frame).reduce(CGRect.null) { $0.union($1) }
+        if !header.isNull {
+            frames[.xPostHeader] = [convert(header, to: space)]
         }
         if let box = previewFrame(in: space)?.first {
             frames[.xPostPaddingBands] = AppearanceHighlight.paddingBands(of: box, padding: content?.padding ?? 0)
@@ -615,22 +451,283 @@ final class EmbeddedPostView: UIButton {
         return frames
     }
 
-    /// 作者の名前の字面の枠。名前のラベルは余った幅を受け持つので、文字のある幅だけを示す。
-    private func nameGlyphsFrame(in space: UIView) -> [CGRect]? {
-        nameLabel.isHidden ? nil : nameBaselines.glyphsFrame(in: space, width: ceil(nameLabel.intrinsicContentSize.width))
+    /// 見本のガイド線（docs/appearance.mdの「ガイド線」）。囲みの座標で返す。位置を付けたレイアウトで組んだ見本のほかでは空。
+    var stackLayoutGuides: [AppearanceGuide] {
+        guard let result = layoutResult(width: bounds.width), !result.guides.isEmpty else { return [] }
+        let padding = content?.padding ?? 0
+        return result.guides.map { $0.namingParts().offsetBy(dx: padding, dy: padding - result.measure.visualTop) }
     }
 
-    /// 本文の字面の枠。上端は最初のベースラインから、下端は最後のベースラインから、em枠で測る。
+    /// 作者の名前とハンドルの字面の枠。「作者の行の文字」は両方に効くので、2つを合わせた枠にする。
+    private func nameGlyphsFrame(in space: UIView) -> [CGRect]? {
+        let frames = [nameLabel, handleLabel].filter { !$0.isHidden && ($0.attributedText?.length ?? 0) > 0 }.map { label in
+            let baselines = label.textKitBaselines(width: max(label.bounds.width, 1))
+            let top = label.frame.minY + baselines.first - label.glyphsTopInset
+            let bottom = label.frame.maxY - baselines.lastFromBottom + label.glyphsBottomInset
+            return CGRect(x: label.frame.minX, y: top, width: label.frame.width, height: max(bottom - top, 0))
+        }
+        guard let first = frames.first else { return nil }
+        return [convert(frames.dropFirst().reduce(first) { $0.union($1) }, to: space)]
+    }
+
+    /// 本文の字面の枠。
     private func textGlyphsFrame(in space: UIView) -> [CGRect]? {
-        guard let label = textLabel.previewFrame(in: space)?.first else { return nil }
-        let top = convert(CGPoint(x: 0, y: textGlyphsTopGuide.layoutFrame.minY), to: space).y
-        let bottom = convert(CGPoint(x: 0, y: textGlyphsBottomGuide.layoutFrame.minY), to: space).y
-        return [CGRect(x: label.minX, y: top, width: label.width, height: max(bottom - top, 0))]
+        guard !textLabel.isHidden else { return nil }
+        let frame = textLabel.frame
+        let rect = CGRect(x: frame.minX, y: frame.minY + textGlyphsInsets.top, width: frame.width, height: max(frame.height - textGlyphsInsets.top - textGlyphsInsets.bottom, 0))
+        return [convert(rect, to: space)]
     }
 
     private func updateBorderColor() {
         layer.borderColor = UIColor.separator.resolvedColor(with: traitCollection).cgColor
         layer.borderWidth = 1 / max(traitCollection.displayScale, 1)
+    }
+}
+
+// MARK: - 測って置く
+
+extension EmbeddedPostView {
+    private var displayScale: CGFloat {
+        traitCollection.displayScale > 0 ? traitCollection.displayScale : 1
+    }
+
+    /// 囲みの幅`width`で並べた結果。部品の枠は、内側の余白の内側を原点にする。
+    private func layoutResult(width: CGFloat) -> StackLayoutResult<QuoteLayoutPart>? {
+        if let cachedLayout, cachedLayout.width == width { return cachedLayout.result }
+        guard let content else { return nil }
+        let result = StackLayout.layout(content.layoutNode, width: max(width - content.padding * 2, 0)) { [self] part, width in
+            measure(part, width: width)
+        }
+        cachedLayout = (width, result)
+        return result
+    }
+
+    /// 幅`width`の囲みの高さ。上下の余白は、中身の見た目の上端と下端（作者の行や本文の字面など）から取る。
+    func fittingHeight(width: CGFloat) -> CGFloat {
+        guard let content else { return 0 }
+        let measure = layoutResult(width: width)?.measure
+        let height = (measure?.size.height ?? 0) - (measure?.visualTop ?? 0) - (measure?.visualBottom ?? 0)
+        let scale = displayScale
+        return ((content.padding * 2 + max(height, 0)) * scale).rounded() / scale
+    }
+
+    override func systemLayoutSizeFitting(_ targetSize: CGSize, withHorizontalFittingPriority horizontalFittingPriority: UILayoutPriority, verticalFittingPriority: UILayoutPriority) -> CGSize {
+        CGSize(width: targetSize.width, height: fittingHeight(width: targetSize.width))
+    }
+
+    override func systemLayoutSizeFitting(_ targetSize: CGSize) -> CGSize {
+        CGSize(width: targetSize.width, height: fittingHeight(width: targetSize.width))
+    }
+
+    override func sizeThatFits(_ size: CGSize) -> CGSize {
+        CGSize(width: size.width, height: fittingHeight(width: size.width))
+    }
+
+    /// 制約で置かれたときの高さ。幅が決まってから、その幅での高さを返す。
+    override var intrinsicContentSize: CGSize {
+        guard bounds.width > 0 else { return CGSize(width: UIView.noIntrinsicMetric, height: UIView.noIntrinsicMetric) }
+        return CGSize(width: UIView.noIntrinsicMetric, height: fittingHeight(width: bounds.width))
+    }
+
+    /// 本文の右に重ねて出すサムネイルの一辺。本文を置いていて、重ねて出すときだけ。囲みは投稿の本文より狭いので、本文の幅を残すよう、中身の幅の半分からすき間を引いた長さまでに縮め、画素に切り下げる。
+    private func besideSide(width: CGFloat) -> CGFloat? {
+        guard let content, !content.isCollapsedByFilter, content.layout.parts.contains(.body),
+              let media = content.media, media.aspectRatio != nil, case .stack(let side) = media.arrangement else { return nil }
+        let scale = displayScale
+        return (max(min(side, width / 2 - content.innerSpacing), 0) * scale).rounded(.down) / scale
+    }
+
+    /// 部品を`width`の中で測る。出さない部品はnil。
+    private func measure(_ part: QuoteLayoutPart, width: CGFloat) -> StackLayoutMeasure? {
+        guard let content else { return nil }
+        let collapsed = content.isCollapsedByFilter
+        switch part {
+        case .avatar:
+            guard content.avatar != nil, content.avatarSize > 0 else { return nil }
+            return StackLayoutMeasure(size: CGSize(width: content.avatarSize, height: content.avatarSize))
+        case .name: return Self.measureLine(nameLabel)
+        case .handle: return Self.measureLine(handleLabel)
+        case .filterWarning:
+            return content.filterWarning == nil ? nil : Self.box(filterWarningView, width: width)
+        case .spoiler:
+            return content.spoiler == nil || collapsed ? nil : Self.box(spoilerView, width: width)
+        case .body: return collapsed ? nil : measureBody(width: width)
+        case .media: return collapsed ? nil : measureMedia(width: width)
+        case .note: return collapsed ? nil : measureNotes(width: width)
+        }
+    }
+
+    /// 1行の文字（名前、ハンドル）。中身の幅で測り、入りきらなければコンテナのはみ出しの扱いで決まる。
+    private static func measureLine(_ label: EmojiLabel) -> StackLayoutMeasure? {
+        guard let text = label.attributedText, text.length > 0 else { return nil }
+        let size = label.intrinsicContentSize
+        let baselines = label.textKitBaselines(width: max(size.width, 1))
+        return StackLayoutMeasure(
+            size: size,
+            visualTop: baselines.first - label.glyphsTopInset,
+            visualBottom: baselines.lastFromBottom - label.glyphsBottomInset,
+            firstBaseline: baselines.first
+        )
+    }
+
+    /// 中で制約を使う部品（注意書き）は、制約で高さを測る。
+    private static func box(_ view: UIView, width: CGFloat) -> StackLayoutMeasure {
+        let height = view.systemLayoutSizeFitting(
+            CGSize(width: width, height: UIView.layoutFittingCompressedSize.height),
+            withHorizontalFittingPriority: .required,
+            verticalFittingPriority: .fittingSizeLevel
+        ).height
+        return StackLayoutMeasure(size: CGSize(width: width, height: height))
+    }
+
+    /// 本文の字面の上下と高さ。`width`で並べた結果から、ラベルの上端から字面の上端まで、ラベルの下端から字面の下端までを、画素にそろえて決める。
+    /// そろえないと、字面の上端から置くサムネイルが画素の途中に来て、正方形の高さが幅と1画素ずれる。
+    private func measureText(width: CGFloat) -> (height: CGFloat, top: CGFloat, bottom: CGFloat, baseline: CGFloat) {
+        guard let content else { return (0, 0, 0, 0) }
+        let scale = displayScale
+        let height = measuringLabel.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        let baselines = measuringLabel.textKitBaselines(width: max(width, 1))
+        let lines = measuringLabel.textKitLineRanges(of: content.text, width: max(width, 1))
+        let first = (baselines.first * scale).rounded() / scale
+        let lastFromBottom = (baselines.lastFromBottom * scale).rounded() / scale
+        let topInset = (GlyphMetrics.textTopInset(of: content.text, width: width, firstLine: lines?.first) * scale).rounded() / scale
+        let bottomInset = (GlyphMetrics.textBottomInset(of: content.text, width: width, lastLine: lines?.last) * scale).rounded() / scale
+        return (height, first - topInset, lastFromBottom - bottomInset, first)
+    }
+
+    /// 本文。本文の右にサムネイルを重ねて出すときは、その分をあけて折り返し、サムネイルも本文の部品の中に置く。
+    /// 出せない引用では、理由の文を本文として出す。
+    private func measureBody(width: CGFloat) -> StackLayoutMeasure? {
+        guard let content else { return nil }
+        let side = besideSide(width: width)
+        let hasText = content.text.length > 0
+        guard hasText || side != nil else { return nil }
+        let textWidth = side.map { max(width - $0 - content.innerSpacing, 0) } ?? width
+        let text = hasText ? measureText(width: textWidth) : (height: 0, top: 0, bottom: 0, baseline: 0)
+        textGlyphsInsets = (text.top, text.bottom)
+        let baseline: CGFloat? = hasText ? text.baseline : nil
+        guard let side else {
+            return StackLayoutMeasure(size: CGSize(width: width, height: text.height), visualTop: text.top, visualBottom: text.bottom, firstBaseline: baseline)
+        }
+        // サムネイルの上端は、本文の1行目の字面の上端にそろえる。本文がなければ、本文の部品の上端に置く。
+        let mediaTop = hasText ? text.top : 0
+        let height = max(text.height, mediaTop + side)
+        let partsBottom = max(hasText ? text.height - text.bottom : 0, mediaTop + side)
+        return StackLayoutMeasure(size: CGSize(width: width, height: height), visualTop: hasText ? text.top : 0, visualBottom: height - partsBottom, firstBaseline: baseline)
+    }
+
+    /// 添付ファイル。本文の右に重ねて出すときは、本文の部品の中に置くので、ここでは測らない。本文を置かないレイアウトでは、ここに重ねたサムネイルを置く。
+    private func measureMedia(width: CGFloat) -> StackLayoutMeasure? {
+        guard let content, let media = content.media, let aspectRatio = media.aspectRatio else { return nil }
+        if case .stack(let side) = media.arrangement {
+            guard besideSide(width: width) == nil else { return nil }
+            let scale = displayScale
+            let fitted = (max(min(side, width), 0) * scale).rounded(.down) / scale
+            return StackLayoutMeasure(size: CGSize(width: width, height: fitted))
+        }
+        return StackLayoutMeasure(size: CGSize(width: width, height: width / aspectRatio))
+    }
+
+    /// 補足の行。行どうしのあいだは`innerSpacing`にし、字面から測る。
+    private func measureNotes(width: CGFloat) -> StackLayoutMeasure? {
+        guard let content, !content.notes.isEmpty else { return nil }
+        var y: CGFloat = 0
+        var visualTop: CGFloat = 0
+        var visualBottom: CGFloat = 0
+        var firstBaseline: CGFloat?
+        for index in content.notes.indices {
+            let row = noteViews[index]
+            let height = row.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+            let metrics = row.textMetrics(width: width)
+            if index == 0 {
+                visualTop = metrics.baseline - metrics.glyphsTop
+                firstBaseline = metrics.baseline
+            } else {
+                // 前の行の字面の下端から、次の行の字面の上端までを`innerSpacing`にする。
+                y += content.innerSpacing - visualBottom - (metrics.baseline - metrics.glyphsTop)
+            }
+            y += height
+            visualBottom = height - metrics.lastBaseline - metrics.glyphsBottom
+        }
+        return StackLayoutMeasure(size: CGSize(width: width, height: y), visualTop: visualTop, visualBottom: max(visualBottom, 0), firstBaseline: firstBaseline)
+    }
+
+    /// 部品を、自分の座標の枠に置く。枠のない部品は隠す。コンテナからはみ出した部品には、コンテナのはみ出しの扱いをかける（docs/post-layout.mdの「並べ方」）。
+    private func place(_ frames: [QuoteLayoutPart: CGRect], overflows: [QuoteLayoutPart: StackLayoutOverflow], origin: CGPoint) {
+        guard let content else { return }
+        let scale = displayScale
+        func aligned(_ rect: CGRect) -> CGRect { rect.pixelAligned(scale: scale) }
+        func overflow(of part: QuoteLayoutPart, in frame: CGRect) -> StackLayoutOverflow? {
+            overflows[part]?.offsetBy(dx: origin.x - frame.minX, dy: origin.y - frame.minY)
+        }
+        func put(_ view: UIView, _ part: QuoteLayoutPart) {
+            view.isHidden = frames[part] == nil
+            if let frame = frames[part] {
+                view.frame = aligned(frame)
+            }
+            if let mask = overflowMasks[part] {
+                LayoutOverflowMask.apply(view.isHidden ? nil : overflow(of: part, in: view.frame), to: view.layer, using: mask)
+            }
+        }
+        put(avatarOverflowView, .avatar)
+        avatarView.frame = avatarOverflowView.bounds
+        avatarOverflowView.visibleBounds = avatarOverflowView.isHidden ? nil : overflow(of: .avatar, in: avatarOverflowView.frame)?.visible
+        put(nameLabel, .name)
+        put(handleLabel, .handle)
+        put(filterWarningView, .filterWarning)
+        put(spoilerView, .spoiler)
+        let bodyFrame = frames[.body]
+        textLabel.isHidden = bodyFrame == nil || content.text.length == 0
+        mediaView.isHidden = true
+        if let bodyFrame {
+            let side = besideSide(width: bodyFrame.width)
+            let textWidth = side.map { max(bodyFrame.width - $0 - content.innerSpacing, 0) } ?? bodyFrame.width
+            if !textLabel.isHidden {
+                let height = measuringLabel.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height
+                textLabel.frame = aligned(CGRect(x: bodyFrame.minX, y: bodyFrame.minY, width: textWidth, height: height))
+            }
+            if let side {
+                let top = textLabel.isHidden ? 0 : textGlyphsInsets.top
+                mediaView.isHidden = false
+                mediaView.frame = aligned(CGRect(x: bodyFrame.maxX - side, y: bodyFrame.minY + top, width: side, height: side))
+            }
+        }
+        let bodyOverflow = textLabel.isHidden ? nil : overflow(of: .body, in: textLabel.frame)
+        LayoutOverflowMask.apply(bodyOverflow, to: textLabel.layer, using: overflowMasks[.body] ?? CAGradientLayer())
+        textLabel.visibleBounds = bodyOverflow?.visible
+        if textLabel.isHidden {
+            translationMark.isHidden = true
+        }
+        if let frame = frames[.media] {
+            mediaView.isHidden = false
+            if case .stack? = content.media?.arrangement {
+                mediaView.frame = aligned(CGRect(x: frame.minX, y: frame.minY, width: frame.height, height: frame.height))
+            } else {
+                mediaView.frame = aligned(frame)
+            }
+        }
+        // 本文の右に重ねたサムネイルは本文の部品の中に置くので、本文のはみ出しの扱いをかける。
+        let mediaPart: QuoteLayoutPart = frames[.media] == nil ? .body : .media
+        LayoutOverflowMask.apply(mediaView.isHidden ? nil : overflow(of: mediaPart, in: mediaView.frame), to: mediaView.layer, using: overflowMasks[.media] ?? CAGradientLayer())
+        let noteFrame = frames[.note]
+        var y = noteFrame?.minY ?? 0
+        var previousBottom: CGFloat = 0
+        for (index, row) in noteViews.enumerated() {
+            guard let noteFrame, content.notes.indices.contains(index) else {
+                row.isHidden = true
+                continue
+            }
+            row.isHidden = false
+            let height = row.sizeThatFits(CGSize(width: noteFrame.width, height: .greatestFiniteMagnitude)).height
+            let metrics = row.textMetrics(width: noteFrame.width)
+            if index > 0 {
+                y += content.innerSpacing - previousBottom - (metrics.baseline - metrics.glyphsTop)
+            }
+            row.frame = aligned(CGRect(x: noteFrame.minX, y: y, width: noteFrame.width, height: height))
+            row.applyOverflow(overflow(of: .note, in: row.frame))
+            y += height
+            previousBottom = height - metrics.lastBaseline - metrics.glyphsBottom
+        }
     }
 }
 
@@ -642,14 +739,7 @@ private final class NoteRow: UIControl {
         super.init(frame: frame)
         label.numberOfLines = 0
         label.isUserInteractionEnabled = false
-        label.translatesAutoresizingMaskIntoConstraints = false
         addSubview(label)
-        NSLayoutConstraint.activate([
-            label.topAnchor.constraint(equalTo: topAnchor),
-            label.bottomAnchor.constraint(equalTo: bottomAnchor),
-            label.leadingAnchor.constraint(equalTo: leadingAnchor),
-            label.trailingAnchor.constraint(equalTo: trailingAnchor),
-        ])
         isAccessibilityElement = true
         accessibilityTraits = .button
     }
@@ -659,12 +749,40 @@ private final class NoteRow: UIControl {
         fatalError("init(coder:) has not been implemented")
     }
 
-    // カードは、補足の行をベースラインから字面で測って並べる。
-    override var forFirstBaselineLayout: UIView { label }
-    override var forLastBaselineLayout: UIView { label }
+    override func sizeThatFits(_ size: CGSize) -> CGSize {
+        label.sizeThatFits(size)
+    }
 
-    /// ベースラインから字面の上端と下端まで。
-    var glyphsInsets: (top: CGFloat, bottom: CGFloat) { (label.glyphsTopInset, label.glyphsBottomInset) }
+    private let overflowMask = CAGradientLayer()
+
+    /// コンテナからはみ出したときの見せ方をかける。押下も見せる範囲だけで受ける。
+    func applyOverflow(_ overflow: StackLayoutOverflow?) {
+        LayoutOverflowMask.apply(overflow, to: layer, using: overflowMask)
+        visibleBounds = overflow?.visible
+    }
+
+    /// 押下を受ける範囲。nilなら枠の全体。
+    private var visibleBounds: CGRect?
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        guard let visibleBounds else { return super.point(inside: point, with: event) }
+        return visibleBounds.contains(point)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        label.frame = bounds
+    }
+
+    /// 幅`width`で並べたときの、上端から最初のベースラインまで、最後のベースラインまで、ベースラインから字面の上端と下端まで。囲みは、補足の行を字面で測って並べる。
+    func textMetrics(width: CGFloat) -> (baseline: CGFloat, lastBaseline: CGFloat, glyphsTop: CGFloat, glyphsBottom: CGFloat) {
+        let font = label.font ?? UIFont.preferredFont(forTextStyle: .body)
+        let height = label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        // UILabelは1行目の上端から書体のascenderでベースラインを置き、最後の行の下端からdescenderの分だけ上に最後のベースラインを置く。
+        let attributedFont = (label.attributedText?.length ?? 0) > 0 ? label.attributedText?.attribute(.font, at: 0, effectiveRange: nil) as? UIFont : nil
+        let usedFont = attributedFont ?? font
+        return (usedFont.ascender, height + usedFont.descender, label.glyphsTopInset, label.glyphsBottomInset)
+    }
 
     func apply(_ note: EmbeddedPostView.Content.Note) {
         label.attributedText = note.text

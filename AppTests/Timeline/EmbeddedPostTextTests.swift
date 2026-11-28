@@ -14,14 +14,13 @@ struct EmbeddedPostTextTests {
     private func embed(text: NSAttributedString, media: MediaGridView.Content? = nil) -> EmbeddedPostView.Content {
         var content = EmbeddedPostView.Content(
             id: "quote-1",
-            header: nil,
             avatarSize: 20,
             text: text,
             openActionName: "開く",
             padding: 10,
-            avatarNameSpacing: 6,
-            headerSpacing: 6,
-            mediaSpacing: 8,
+            innerSpacing: 8,
+            layout: .standard,
+            levelSpacing: [:],
             transitionDuration: 0.4
         )
         content.media = media
@@ -156,5 +155,49 @@ struct EmbeddedPostTextTests {
         let label = try #require(view.subviews.compactMap { $0 as? LinkLabel }.first)
         #expect(abs(grid.frame.minY - (label.frame.minY + metrics.firstBaseline - font.pointSize * GlyphMetrics.emBoxAscent)) < 0.5)
         #expect(abs(grid.frame.minY - padding) < 0.5)
+    }
+}
+
+/// 囲みの部品の出し方は、引用のレイアウトに従う（docs/quote-layout.md）。
+@Suite(.scratch, .failureState)
+@MainActor
+struct EmbeddedPostLayoutTests {
+    private let font = UIFont.preferredFont(forTextStyle: .body)
+
+    private func laidOut(_ content: EmbeddedPostView.Content) -> EmbeddedPostView {
+        let view = EmbeddedPostView(store: .offline, avatarImages: .offline)
+        view.apply(content)
+        view.frame = CGRect(x: 0, y: 0, width: 328, height: view.fittingHeight(width: 328))
+        view.layoutIfNeeded()
+        return view
+    }
+
+    private func content(layout: QuoteLayout, spoilerCollapsed: Bool = true) -> EmbeddedPostView.Content {
+        var content = EmbeddedPostView.Content(
+            id: "quote-1", avatarSize: 20, text: NSAttributedString(string: "本文です", attributes: [.font: font]), openActionName: "開く",
+            padding: 10, innerSpacing: 8, layout: layout, levelSpacing: [:], transitionDuration: 0.4
+        )
+        content.spoiler = SpoilerView.Content(PostBodyContent.Spoiler(text: NSAttributedString(string: "注意書き", attributes: [.font: font]), isCollapsed: spoilerCollapsed, padding: 8, bodySpacing: 8, buttonFont: font, buttonSpacing: 4, cornerRadius: 8))
+        return content
+    }
+
+    /// 本文を「いつも」にすれば、注意書きを閉じていても本文を出し、読み上げでも読む。
+    @Test func alwaysBodyIsShownAndReadUnderClosedSpoiler() throws {
+        let layout = QuoteLayout(root: .stack(QuoteLayout.Stack(axis: .vertical, children: [.part(.spoiler, length: .fit), .part(.body, length: .fit)])))
+        let view = laidOut(content(layout: layout))
+        let body = try #require(view.subviews.first { $0 is LinkLabel })
+        #expect(!body.isHidden)
+        let summary = try #require(view.accessibilityElements?.first as? UIAccessibilityElement)
+        #expect(summary.accessibilityLabel?.contains("本文です") == true)
+    }
+
+    /// 本文を置かないレイアウトでは、本文を出さず、読み上げでも読まない。
+    @Test func unplacedBodyIsNeitherShownNorRead() throws {
+        let layout = QuoteLayout(root: .stack(QuoteLayout.Stack(axis: .vertical, children: [.part(.spoiler, length: .fit)])))
+        let view = laidOut(content(layout: layout, spoilerCollapsed: false))
+        let body = try #require(view.subviews.first { $0 is LinkLabel })
+        #expect(body.isHidden)
+        let summary = try #require(view.accessibilityElements?.first as? UIAccessibilityElement)
+        #expect(summary.accessibilityLabel?.contains("本文です") != true)
     }
 }

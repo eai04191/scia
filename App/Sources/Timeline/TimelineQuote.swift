@@ -16,9 +16,13 @@ extension TimelineViewController {
         guard let display = QuoteDisplay(quoting: shown, isRevealed: quoteReveals.isRevealed(shown), verdict: { filterWarnings.verdict(for: $0) }) else { return nil }
         switch display {
         case .post(let quoted):
-            let media = embedMediaContent(of: quoted.mediaAttachments, cover: mediaCover(for: quoted), seed: quoted.id, appearance: appearance, layout: layout)
+            // 注意書きを置いていなければ開く手段がないので、注意書きのある投稿では「注意書きを開いたとき」の子を出さない（docs/post-layout.mdの「部品を置かないとき」と同じ）。
+            let placesSpoiler = settings.quoteLayout.parts.contains(.spoiler)
+            let quoteLayout = quoteLayout(spoilerOpened: quoted.spoilerText.isEmpty || (placesSpoiler && !spoilerExpansion.isCollapsed(quoted)))
+            let media = embedMediaContent(of: quoted.mediaAttachments, cover: mediaCover(for: quoted), seed: quoted.id, appearance: appearance, layout: quoteLayout)
             let translation = translatesBody ? embedTranslation(of: TranslationSource(quoted)) : nil
-            var content = builder.quote(quoted, translation: translation, filterWarning: filterWarning(of: quoted, base: base), spoiler: spoiler(of: quoted, base: base, builder: builder), media: media, base: base)
+            let spoiler = quoteLayout.parts.contains(.spoiler) ? spoiler(of: quoted, base: base, builder: builder, followsPostLayout: false) : nil
+            var content = builder.quote(quoted, layout: quoteLayout, translation: translation, filterWarning: filterWarning(of: quoted, base: base), spoiler: spoiler, media: media, base: base)
             content.truncation = longBodyExpansion.truncation(forBodyOf: quoted, isThreadFocus: status.displayed.id == threadFocusID, rule: bodyTruncationRule)
             var actions = EmbedActions()
             actions.open = { [weak self] view in
@@ -61,15 +65,28 @@ extension TimelineViewController {
             }
             return (content, actions)
         case .concealed(let reason, _):
-            let content = postContentBuilder.quotePlaceholder(id: shown.id, message: reason.title, revealTitle: PostTexts.revealQuote, base: base)
+            let content = postContentBuilder.quotePlaceholder(id: shown.id, message: reason.title, revealTitle: PostTexts.revealQuote, layout: placeholderQuoteLayout, base: base)
             var actions = EmbedActions()
             actions.open = { [weak self] _ in self?.revealQuote(of: shown, keeping: itemID) }
             return (content, actions)
         case .unavailable(let reason):
-            return (postContentBuilder.quotePlaceholder(id: shown.id, message: reason.title, revealTitle: nil, base: base), EmbedActions())
+            return (postContentBuilder.quotePlaceholder(id: shown.id, message: reason.title, revealTitle: nil, layout: placeholderQuoteLayout, base: base), EmbedActions())
         case .filtered:
-            return (postContentBuilder.quotePlaceholder(id: shown.id, message: PostTexts.quoteFiltered, revealTitle: nil, base: base), EmbedActions())
+            return (postContentBuilder.quotePlaceholder(id: shown.id, message: PostTexts.quoteFiltered, revealTitle: nil, layout: placeholderQuoteLayout, base: base), EmbedActions())
         }
+    }
+
+    /// 引用の囲みとXの投稿の囲みのレイアウト。注意書きを開いているかで、出さない子を外す（docs/quote-layout.mdの「出すかどうか」）。
+    /// 子を外す前に位置を付け、外したあとも編集画面の木の項目と結び付くようにする。
+    func quoteLayout(spoilerOpened: Bool) -> QuoteLayout {
+        let layout = showsLayoutGuides ? settings.quoteLayout.taggingGuides() : settings.quoteLayout
+        // 警告は、子を外したあとに補う。外す前に補うと、警告を「注意書きを開いたとき」の子の中に置いたことになり、閉じている間に警告まで消えるため。
+        return layout.showing(spoilerOpened: spoilerOpened, actionBarOpened: false).ensuringFilterWarning()
+    }
+
+    /// 出せない引用の囲みのレイアウト。理由の文は本文の部品の場所に出し、本文を置いていなければ一番下に出す（docs/quote-layout.mdの「部品」）。
+    private var placeholderQuoteLayout: QuoteLayout {
+        quoteLayout(spoilerOpened: true).ensuring(.body, before: [])
     }
 
     /// ブロックかミュートしている人の引用元を開く。同じ投稿をブーストした行と通知の行もまとめて再描画し、選択した行の画面上の位置を保つ。

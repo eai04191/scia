@@ -50,7 +50,7 @@ struct ExcludedFromAlignmentTests {
         })
         let context = try #require(result.frames[.contextText])
         let name = try #require(result.frames[.name])
-        let bands = AppearanceLayoutMark.gap(.main).rects(in: result.guides, path: [], minimumThickness: 1)
+        let bands = AppearanceLayoutMark.gap(.main).rects(in: result.guides.map { $0.namingParts() }, path: [], minimumThickness: 1)
         #expect(name.minY - context.maxY == 8)
         #expect(bands == [CGRect(x: 0, y: -8, width: 300, height: 8)])
     }

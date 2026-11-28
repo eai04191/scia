@@ -251,6 +251,10 @@ public enum SettingsTexts {
             case .tooManyNodes: "部品とコンテナが合わせて\(PostLayoutFile.maximumNodes)個より多いレイアウトは読み込めません。"
             case .tooLarge: "\(PostLayoutFile.maximumBytes / 1_048_576)MBより大きいファイルは読み込めません。"
             case .noParts: "Sciaで置ける部品が1つもないレイアウトです。"
+            case .otherKind(nil): "投稿のレイアウトのファイルです。「投稿の見た目」で読み込めます。"
+            case .otherKind(NotificationLayoutPart.fileKind): "通知のレイアウトのファイルです。「通知の見た目」で読み込めます。"
+            case .otherKind(QuoteLayoutPart.fileKind): "引用のレイアウトのファイルです。「引用の見た目」で読み込めます。"
+            case .otherKind: "このSciaでは読めない種類のレイアウトです。"
             }
         }
 

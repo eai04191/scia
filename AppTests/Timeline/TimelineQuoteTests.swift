@@ -45,7 +45,7 @@ struct TimelineQuoteTests {
         let configuration = try #require(configuration(in: harness, of: status.id))
         #expect(configuration.body.string == "引用した本文")
         let embed = try #require(configuration.embed)
-        #expect(embed.header?.name.string.contains("Bob") == true)
+        #expect(embed.name?.string.contains("Bob") == true)
         #expect(embed.text.string == "引用元の本文")
         #expect(embed.isPressable)
         #expect(post(in: harness, of: status.id)?.embed != nil)
@@ -61,7 +61,7 @@ struct TimelineQuoteTests {
 
         let configuration = try #require(configuration(in: harness, of: status.id))
         let embed = try #require(configuration.embed)
-        #expect(embed.header == nil)
+        #expect(embed.name == nil && embed.avatar == nil)
         #expect(embed.text.string == "引用元の投稿は削除されました")
         #expect(!embed.isPressable)
         let view = try #require(post(in: harness, of: status.id)?.embed)
@@ -77,11 +77,11 @@ struct TimelineQuoteTests {
         harness.setStatuses([statuses[0], status] + statuses.dropFirst(2))
         try harness.scroll(to: .status(status.id), at: .centeredVertically)
         let y = try #require(harness.windowMinY(of: .status(status.id)))
-        #expect(configuration(in: harness, of: status.id)?.embed?.header == nil)
+        #expect(configuration(in: harness, of: status.id)?.embed?.name == nil)
 
         harness.viewController.revealQuote(of: status, keeping: .status(status.id))
 
-        #expect(configuration(in: harness, of: status.id)?.embed?.header != nil)
+        #expect(configuration(in: harness, of: status.id)?.embed?.name != nil)
         #expect(harness.windowMinY(of: .status(status.id)) == y)
     }
 
@@ -165,7 +165,7 @@ struct TimelineQuoteTests {
         let body = try #require(embed.subviews.first { $0 is LinkLabel && !$0.isHidden })
         #expect(grid.frame.size == CGSize(width: side, height: side))
         #expect(abs(grid.frame.maxX - (embed.bounds.width - content.padding)) < 0.5)
-        #expect(body.frame.maxX <= grid.frame.minX - content.mediaSpacing + 0.5, "本文がサムネイルの分をあけていません")
+        #expect(body.frame.maxX <= grid.frame.minX - content.innerSpacing + 0.5, "本文がサムネイルの分をあけていません")
         #expect(grid.frame.minY < body.frame.maxY, "サムネイルが本文の横に並んでいません")
         #expect(embed.bounds.height >= grid.frame.maxY + content.padding - 0.5, "カードがサムネイルの分だけ伸びていません")
     }
@@ -176,7 +176,6 @@ struct TimelineQuoteTests {
         defer { harness.tearDown() }
         harness.settings.appearance.mediaArrangement = .besideBody
         harness.settings.setValue(AppearanceCatalog.mediaBesideSide.range.upperBound, for: AppearanceCatalog.mediaBesideSide)
-        harness.settings.setValue(AppearanceCatalog.xPostMediaSpacing.range.upperBound, for: AppearanceCatalog.xPostMediaSpacing)
         let status = quotingImage(in: harness)
 
         let content = try #require(configuration(in: harness, of: status.id)?.embed)
@@ -186,8 +185,54 @@ struct TimelineQuoteTests {
         let body = try #require(embed.subviews.first { $0 is LinkLabel && !$0.isHidden })
         let inner = embed.bounds.width - content.padding * 2
         #expect(grid.frame.width == grid.frame.height)
-        #expect(grid.frame.width + content.mediaSpacing <= inner / 2 + 0.5, "サムネイルと間隔がカードの内側の半分を超えています")
-        #expect(abs(body.frame.width - (inner - grid.frame.width - content.mediaSpacing)) < 0.5, "本文がサムネイルの分だけをあけていません")
+        #expect(grid.frame.width + content.innerSpacing <= inner / 2 + 0.5, "サムネイルとすき間が囲みの内側の半分を超えています")
+        #expect(abs(body.frame.width - (inner - grid.frame.width - content.innerSpacing)) < 0.5, "本文がサムネイルの分だけをあけていません")
+    }
+
+    /// 囲みの中は、引用のレイアウトだけで決める（docs/quote-layout.mdの「範囲」）。外側の投稿のレイアウトにメディアを置かなくても、囲みのサムネイルは出し、
+    /// 引用のレイアウトに置かなかったアイコンは出さない。
+    @Test func embedFollowsQuoteLayoutOnly() throws {
+        let harness = try TimelineHarness()
+        defer { harness.tearDown() }
+        harness.settings.postLayout = PostLayout.standard.removing([.media])
+        harness.settings.quoteLayout = QuoteLayout(root: .stack(QuoteLayout.Stack(axis: .vertical, gap: .level(.s2), children: [
+            .part(.body, length: .fit),
+            .part(.name, length: .fit),
+            .part(.media, length: .fit),
+        ])))
+        let status = quotingImage(in: harness)
+
+        let content = try #require(configuration(in: harness, of: status.id)?.embed)
+        #expect(content.avatar == nil)
+        #expect(content.media != nil)
+        let embed = try #require(post(in: harness, of: status.id)?.embed)
+        embed.layoutIfNeeded()
+        let body = try #require(embed.subviews.first { $0 is LinkLabel && !$0.isHidden })
+        let name = try #require(embed.subviews.first { ($0 as? EmojiLabel)?.attributedText?.string.contains("Bob") == true && !$0.isHidden })
+        #expect(body.frame.maxY <= name.frame.minY, "本文を名前より上に置いていません")
+        #expect(try #require(embed.mediaGrid).frame.minY >= name.frame.maxY)
+    }
+
+    /// 外側の投稿のレイアウトに注意書きを置かなくても、引用のレイアウトに置けば、囲みの注意書きを出す。
+    @Test func embedSpoilerDoesNotFollowPostLayout() throws {
+        let harness = try TimelineHarness()
+        defer { harness.tearDown() }
+        harness.settings.postLayout = PostLayout.standard.removing([.spoiler])
+        let statuses = StatusFactory.make(count: 10, startingAt: 1_000)
+        let status = quoting(statuses[0], Quote(state: "accepted", quotedStatus: quoted("q1", spoilerText: "注意")))
+        harness.setStatuses([status] + statuses.dropFirst())
+
+        let embed = try #require(configuration(in: harness, of: status.id)?.embed)
+        #expect(embed.spoiler != nil)
+    }
+
+    /// 警告は、注意書きの開閉で子を外したあとに補う。警告のない引用のレイアウトで、どの部品も「注意書きを開いたとき」のコンテナに入れても、警告は残る。
+    @Test func filterWarningSurvivesCollapsedContainer() throws {
+        let harness = try TimelineHarness()
+        defer { harness.tearDown() }
+        let collapsing = QuoteLayout.Child(.stack(QuoteLayout.Stack(axis: .vertical, children: [.part(.body, length: .fit), .part(.media, length: .fit)])), visibility: .spoilerOpened)
+        harness.settings.quoteLayout = QuoteLayout(root: .stack(QuoteLayout.Stack(axis: .vertical, children: [.part(.name, length: .fit), collapsing])))
+        #expect(harness.viewController.quoteLayout(spoilerOpened: false).parts.contains(.filterWarning))
     }
 
     /// 引用元に画像を1つ付けた投稿をタイムラインの一番上に流す。

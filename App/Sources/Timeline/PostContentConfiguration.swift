@@ -191,8 +191,6 @@ struct PostContentConfiguration: UIContentConfiguration {
         var boosterAvatarSize: CGFloat
         /// アイコンの列と、文字の列のあいだ。
         var avatarSpacing: CGFloat
-        /// 前置きと名前の行のあいだ。
-        var contextSpacing: CGFloat
         /// 返信をつなぐ線の太さ。
         var replyLineWidth: CGFloat
         /// 返信をつなぐ線と、アイコンのあいだのgap。
@@ -1269,10 +1267,15 @@ extension PostContentView {
     }
 
     /// 見本のガイド線（docs/appearance.mdの「ガイド線」）。行の座標で返す。位置を付けたレイアウトで組んだ見本の行のほかでは空。
-    var stackLayoutGuides: [StackLayoutGuide<PostLayoutPart>] {
+    /// 引用の囲みの中の、見本のガイド線。行の座標で返す。
+    var quoteLayoutGuides: [AppearanceGuide] {
+        bodyView.quoteLayoutGuides(in: self)
+    }
+
+    var stackLayoutGuides: [AppearanceGuide] {
         guard let result = layoutResult(width: bounds.width), !result.guides.isEmpty else { return [] }
         let margins = current.metrics.margins
-        return result.guides.map { $0.offsetBy(dx: margins.leading, dy: margins.top - result.measure.visualTop) }
+        return result.guides.map { $0.namingParts().offsetBy(dx: margins.leading, dy: margins.top - result.measure.visualTop) }
     }
 
     /// 並べた結果を、部品の枠にする。

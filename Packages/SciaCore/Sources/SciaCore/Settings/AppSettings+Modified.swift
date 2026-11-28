@@ -113,9 +113,9 @@ extension AppSettings {
 
     static func keys(of page: SettingsPage) -> [String] {
         let own: [String] = switch page {
-        case .appearance:
-            AppearanceCatalog.values.map(appearanceKey) + AppearanceStorage.fieldNames.map(AppearanceStorage.key) + [Keys.postLayout]
-        case .notificationAppearance: NotificationAppearanceCatalog.values.map(appearanceKey)
+        case .appearance: postAppearanceKeys + [Keys.postLayout]
+        case .quoteAppearance: quoteAppearanceKeys + [Keys.quoteLayout]
+        case .notificationAppearance: NotificationAppearanceCatalog.values.map(appearanceKey) + [Keys.notificationLayout]
         case .autoTranslation: AutoTranslationSetting.allCases.map(key(of:))
         case .statusMenu: [Keys.statusMenuLayout]
         case .statusActionBar: [Keys.postActionBarLayout]

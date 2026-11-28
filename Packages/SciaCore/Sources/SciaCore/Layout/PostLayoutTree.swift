@@ -1,39 +1,42 @@
 /// 編集画面で直すレイアウトの木。コンテナと部品にIDを振り、IDで指して動かす。決まりはdocs/post-layout.mdの「編集画面」にある。
 /// ルートはいつもコンテナにする。部品1つだけのレイアウトは、その部品を縦並びのコンテナに入れたものと同じに並ぶため。
-public struct PostLayoutTree: Hashable, Sendable {
+/// 投稿のレイアウトの編集画面の木。
+public typealias PostLayoutTree = PartLayoutTree<PostLayoutPart>
+
+public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
     public enum ID: Hashable, Sendable {
-        case part(PostLayoutPart)
+        case part(Part)
         /// コンテナ。番号は、この木の中でコンテナを見分けるだけのもので、ファイルには書かない。
         case box(Int)
         /// 空白。番号は、コンテナと同じく、この木の中で見分けるだけのもの。
         case spacer(Int)
 
         /// 置いていない部品の節に並べる空白。置くたびに、新しい番号の空白を作る。
-        public static let newSpacer = ID.spacer(-1)
+        public static var newSpacer: ID { .spacer(-1) }
     }
 
     public struct Box: Hashable, Sendable {
-        public var axis: PostLayout.Axis
-        public var alignment: PostLayout.Alignment
-        public var justification: PostLayout.Justification
+        public var axis: PartLayout<Part>.Axis
+        public var alignment: PartLayout<Part>.Alignment
+        public var justification: PartLayout<Part>.Justification
         /// 中のすき間。
-        public var gap: PostLayout.Spacing
+        public var gap: PartLayout<Part>.Spacing
         /// はみ出しの扱い。
-        public var overflow: PostLayout.Overflow = .standard
+        public var overflow: PartLayout<Part>.Overflow = .standard
         /// グリッドなら、列と行のすき間。列のすき間は`gap`で持つ。横並びと縦並びではnil。
         public var grid: Grid?
 
         public struct Grid: Hashable, Sendable {
-            public var columns: [PostLayout.Length]
-            public var rowGap: PostLayout.Spacing
+            public var columns: [PartLayout<Part>.Length]
+            public var rowGap: PartLayout<Part>.Spacing
 
-            public init(columns: [PostLayout.Length], rowGap: PostLayout.Spacing) {
+            public init(columns: [PartLayout<Part>.Length], rowGap: PartLayout<Part>.Spacing) {
                 self.columns = columns
                 self.rowGap = rowGap
             }
         }
 
-        public var kind: PostLayout.BoxKind {
+        public var kind: PartLayout<Part>.BoxKind {
             if grid != nil { return .grid }
             return axis == .horizontal ? .horizontal : .vertical
         }
@@ -44,14 +47,14 @@ public struct PostLayoutTree: Hashable, Sendable {
         /// コンテナの種類と揃え方。部品ならnil。
         public var box: Box?
         public var children: [Item]
-        public var length: PostLayout.Length
-        public var padding: PostLayout.Padding
+        public var length: PartLayout<Part>.Length
+        public var padding: PartLayout<Part>.Padding
         public var priority: Int
         public var excludedFromAlignment: Bool
         /// グリッドの子が、結合する行数と列数。
         public var rowSpan = 1
         public var columnSpan = 1
-        public var visibility = PostLayout.Visibility.always
+        public var visibility = PartLayout<Part>.Visibility.always
         public var isSingleLine = false
 
         public var isSpacer: Bool {
@@ -71,9 +74,9 @@ public struct PostLayoutTree: Hashable, Sendable {
         isEmpty ? [] : isLoose ? root.children : [root]
     }
 
-    public init(_ layout: PostLayout) {
+    public init(_ layout: PartLayout<Part>) {
         var nextBoxID = 0
-        func item(_ child: PostLayout.Child) -> Item {
+        func item(_ child: PartLayout<Part>.Child) -> Item {
             let id: ID
             let box: Box?
             switch child.node {
@@ -106,9 +109,9 @@ public struct PostLayoutTree: Hashable, Sendable {
         }
         let root = switch layout.root {
         case .stack, .grid: layout.root
-        case .part, .spacer: PostLayout.Node.stack(PostLayout.Stack(axis: .vertical, children: [PostLayout.Child(layout.root)]))
+        case .part, .spacer: PartLayout<Part>.Node.stack(PartLayout<Part>.Stack(axis: .vertical, children: [PartLayout<Part>.Child(layout.root)]))
         }
-        self.root = item(PostLayout.Child(root))
+        self.root = item(PartLayout<Part>.Child(root))
         name = layout.name
         self.nextBoxID = nextBoxID
     }
@@ -119,28 +122,28 @@ public struct PostLayoutTree: Hashable, Sendable {
     }
 
     /// 何も置いていない木のルートのコンテナ。次に部品を置くと、保存するときと同じ横並びのコンテナに入る。中のすき間は、部品だけの横並びを整えたときと同じ段1にする。
-    private static let emptyRootBox = Box(axis: .horizontal, alignment: .start, justification: .start, gap: .level(.s1))
+    private static var emptyRootBox: Box { Box(axis: .horizontal, alignment: .start, justification: .start, gap: .level(.s1)) }
 
     /// 何も置いていない木を保存するときのレイアウト。横並びのコンテナに本文だけを置く（docs/post-layout.mdの「編集画面」）。
-    public static let emptyFallback = PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, children: [.part(.body)])))
+    public static var emptyFallback: PartLayout<Part> { PartLayout(root: .stack(PartLayout<Part>.Stack(axis: .horizontal, children: [.part(Part.emptyFallbackPart)]))) }
 
     /// ファイルと同じ形のレイアウト。何も置いていなければ、`emptyFallback`。
-    public var layout: PostLayout {
+    public var layout: PartLayout<Part> {
         guard !isEmpty else { return Self.emptyFallback }
         let looseRoot = isLoose ? root.id : nil
-        func child(_ item: Item) -> PostLayout.Child {
+        func child(_ item: Item) -> PartLayout<Part>.Child {
             let children = Self.savedChildren(of: item, looseRoot: looseRoot)
-            let node: PostLayout.Node = switch (item.id, item.box) {
+            let node: PartLayout<Part>.Node = switch (item.id, item.box) {
             case (.part(let part), _): .part(part)
             case (.spacer, _): .spacer
             case (.box, let box?) where box.grid != nil:
-                .grid(PostLayout.Grid(columns: box.grid?.columns ?? [.fill], columnGap: box.gap, rowGap: box.grid?.rowGap ?? .none, alignment: box.alignment, overflow: box.overflow, children: children.map(child)))
+                .grid(PartLayout<Part>.Grid(columns: box.grid?.columns ?? [.fill], columnGap: box.gap, rowGap: box.grid?.rowGap ?? .none, alignment: box.alignment, overflow: box.overflow, children: children.map(child)))
             case (.box, let box):
-                .stack(PostLayout.Stack(axis: box?.axis ?? .vertical, alignment: box?.alignment ?? .start, justification: box?.justification ?? .start, gap: box?.gap ?? .none, overflow: box?.overflow ?? .standard, children: children.map(child)))
+                .stack(PartLayout<Part>.Stack(axis: box?.axis ?? .vertical, alignment: box?.alignment ?? .start, justification: box?.justification ?? .start, gap: box?.gap ?? .none, overflow: box?.overflow ?? .standard, children: children.map(child)))
             }
-            return PostLayout.Child(node, length: item.length, padding: item.padding, priority: item.priority, excludedFromAlignment: item.excludedFromAlignment, rowSpan: item.rowSpan, columnSpan: item.columnSpan, visibility: item.visibility, isSingleLine: item.isSingleLine)
+            return PartLayout<Part>.Child(node, length: item.length, padding: item.padding, priority: item.priority, excludedFromAlignment: item.excludedFromAlignment, rowSpan: item.rowSpan, columnSpan: item.columnSpan, visibility: item.visibility, isSingleLine: item.isSingleLine)
         }
-        return PostLayout(name: name, root: child(root).node)
+        return PartLayout<Part>(name: name, root: child(root).node)
     }
 
     /// 保存するレイアウトに入れる子。ルートの並びの空白は、囲んだ縦並びの中では何もしないので入れない。
@@ -150,23 +153,23 @@ public struct PostLayoutTree: Hashable, Sendable {
     }
 
     /// 置いていない部品。部品の並びの順。
-    public var unplacedParts: [PostLayoutPart] {
+    public var unplacedParts: [Part] {
         let placed = Set(placedParts)
-        return PostLayoutPart.allCases.filter { !placed.contains($0) }
+        return Part.allCases.filter { !placed.contains($0) }
     }
 
     /// 木に置いた部品。何も置いていなければ空で、保存するときの`emptyFallback`の部品は含めない。
-    public var placedParts: [PostLayoutPart] {
+    public var placedParts: [Part] {
         Self.parts(in: root)
     }
 
     /// `item`の中の部品。入れ子の中まで、並びの順。
-    public static func parts(in item: Item) -> [PostLayoutPart] {
+    public static func parts(in item: Item) -> [Part] {
         if case .part(let part) = item.id { return [part] }
         return item.children.flatMap(parts(in:))
     }
 
-    /// 項目の、ルートからの子の番号の並び。`layout`の同じ子の位置と同じで、見本のガイド線（`PostLayout.taggingGuides()`）を項目と結び付けるのに使う。
+    /// 項目の、ルートからの子の番号の並び。`layout`の同じ子の位置と同じで、見本のガイド線（`PartLayout<Part>.taggingGuides()`）を項目と結び付けるのに使う。
     /// ルートの並びの空白は保存するレイアウトに入れない（`layout`）ので、数えず、空白そのものにはnilを返す。
     public func path(of id: ID) -> [Int]? {
         func find(_ item: Item, path: [Int]) -> [Int]? {
@@ -193,7 +196,7 @@ public struct PostLayoutTree: Hashable, Sendable {
 
     /// `id`を、コンテナ`parent`の`index`番目に移す。`index`は、`id`を外す前の`parent`の子で数える。
     /// 置いていない部品なら、置く。移せない（コンテナを自分の中へ移す、上限を超える）ならnil。
-    public func moving(_ id: ID, into parent: ID, at index: Int) -> PostLayoutTree? {
+    public func moving(_ id: ID, into parent: ID, at index: Int) -> PartLayoutTree? {
         guard id != root.id, let parentBox = item(parent)?.box else { return nil }
         if case .box = id, Self.find(parent, in: item(id) ?? root) != nil { return nil }
         // 空白はグリッドの中と、ルートの並びにだけ置く。
@@ -218,18 +221,18 @@ public struct PostLayoutTree: Hashable, Sendable {
         return tree.validated()
     }
 
-    public func movingUp(_ id: ID) -> PostLayoutTree? {
+    public func movingUp(_ id: ID) -> PartLayoutTree? {
         guard let location = location(of: id), location.index > 0 else { return nil }
         return moving(id, into: location.parent, at: location.index - 1)
     }
 
-    public func movingDown(_ id: ID) -> PostLayoutTree? {
+    public func movingDown(_ id: ID) -> PartLayoutTree? {
         guard let location = location(of: id), let parent = item(location.parent), location.index < parent.children.count - 1 else { return nil }
         return moving(id, into: location.parent, at: location.index + 2)
     }
 
     /// すぐ前の子がコンテナなら、そのコンテナの最後の子にする。
-    public func movingIntoPrevious(_ id: ID) -> PostLayoutTree? {
+    public func movingIntoPrevious(_ id: ID) -> PartLayoutTree? {
         guard let location = location(of: id), location.index > 0, let parent = item(location.parent) else { return nil }
         let previous = parent.children[location.index - 1]
         guard previous.box != nil else { return nil }
@@ -237,31 +240,31 @@ public struct PostLayoutTree: Hashable, Sendable {
     }
 
     /// 入っているコンテナのすぐ後ろへ出す。ルートの子は出せない。
-    public func movingOut(_ id: ID) -> PostLayoutTree? {
+    public func movingOut(_ id: ID) -> PartLayoutTree? {
         guard let location = location(of: id), let outer = self.location(of: location.parent) else { return nil }
         return moving(id, into: outer.parent, at: outer.index + 1)
     }
 
     /// 置いていない部品を、ルートのコンテナの最後に置く。ルートに並べているときは、ルートの並びの最後に置く。
-    public func placing(_ part: PostLayoutPart) -> PostLayoutTree? {
+    public func placing(_ part: Part) -> PartLayoutTree? {
         guard location(of: .part(part)) == nil else { return nil }
         return moving(.part(part), into: root.id, at: root.children.count)
     }
 
     /// 空白をルートのコンテナの最後に置く。ルートがグリッドのコンテナ1つでなければnil。
-    public func placingSpacer() -> PostLayoutTree? {
+    public func placingSpacer() -> PartLayoutTree? {
         guard !isLoose else { return nil }
         return moving(.newSpacer, into: root.id, at: root.children.count)
     }
 
     /// 部品をレイアウトから外す。最後の部品を外すと、何も置いていない木になる。
-    public func removing(_ part: PostLayoutPart) -> PostLayoutTree? {
+    public func removing(_ part: Part) -> PartLayoutTree? {
         removing(.part(part))
     }
 
     /// 部品かコンテナをレイアウトから外す。コンテナは中の部品ごと外す。ルートのコンテナを外すと、すべての部品を外し、何も置いていない木になる。
     /// グリッドの直接の子を外したら、その場所に空白を残す。後ろの子の詰まるマスをずらさないため。空白を外したら、空白を消す。
-    public func removing(_ id: ID) -> PostLayoutTree? {
+    public func removing(_ id: ID) -> PartLayoutTree? {
         var tree = self
         if id == root.id {
             guard !isEmpty else { return nil }
@@ -295,16 +298,16 @@ public struct PostLayoutTree: Hashable, Sendable {
     }
 
     /// グリッドの子を置いたマス。グリッドの子でなければnil。
-    public func cell(of id: ID) -> StackLayoutGrid<PostLayoutPart>.Cell? {
+    public func cell(of id: ID) -> StackLayoutGrid<Part>.Cell? {
         guard let location = location(of: id), let parent = item(location.parent), let grid = parent.box?.grid else { return nil }
-        let cells = PostLayout.Grid(columns: grid.columns, children: parent.children.map { PostLayout.Child(.spacer, rowSpan: $0.rowSpan, columnSpan: $0.columnSpan) }).cells
+        let cells = PartLayout<Part>.Grid(columns: grid.columns, children: parent.children.map { PartLayout<Part>.Child(.spacer, rowSpan: $0.rowSpan, columnSpan: $0.columnSpan) }).cells
         return cells[location.index]
     }
 
     /// ドラッグで並べ替えたあとの並びで作り直す。`children`は、コンテナごとに、並べ替えたあとの子を並びの順で返す。
     /// 返らない部品は外し、新しく並んだ置いていない部品は置く。子のなくなったコンテナは残さない。部品の下に子が並ぶか、上限を超えればnil。
     /// 空白は、置いていない部品の節から並べたもの（`newSpacer`）も含めて、グリッドの中にだけ並べられる。
-    public func rearranged(children: (ID) -> [ID]) -> PostLayoutTree? {
+    public func rearranged(children: (ID) -> [ID]) -> PartLayoutTree? {
         var seen: Set<ID> = []
         var invalid = false
         var tree = self
@@ -333,7 +336,7 @@ public struct PostLayoutTree: Hashable, Sendable {
 
     /// ドラッグで並べ替えたあとの並びで作り直す。`topLevel`は木のリストの一番外側の並び、`children`はコンテナごとの子の並び。
     /// 一番外側に2つ以上並べたら、ルートに並べた木にする。ルートの並びが1つに戻ったら、それをルートにする（`validated`）。
-    public func rearranged(topLevel: [ID], children: (ID) -> [ID]) -> PostLayoutTree? {
+    public func rearranged(topLevel: [ID], children: (ID) -> [ID]) -> PartLayoutTree? {
         if !isLoose, topLevel == [root.id] {
             return rearranged(children: children)
         }
@@ -348,7 +351,7 @@ public struct PostLayoutTree: Hashable, Sendable {
     }
 
     /// ルートに並べた並びを囲む縦並び。
-    private static let looseRootBox = Box(axis: .vertical, alignment: .start, justification: .start, gap: .none)
+    private static var looseRootBox: Box { Box(axis: .vertical, alignment: .start, justification: .start, gap: .none) }
 
     /// 置いていなかった部品を置くときの子。
     private static func newPart(_ id: ID) -> Item? {
@@ -358,7 +361,7 @@ public struct PostLayoutTree: Hashable, Sendable {
     }
 
     /// コンテナ`id`と、その中のコンテナの中のすき間を、木の形から入れ直す。ほかの指定は変えない。決め方はdocs/post-layout.mdの「すき間を整える」にある。
-    public func tidyingSpacing(in id: ID) -> PostLayoutTree? {
+    public func tidyingSpacing(in id: ID) -> PartLayoutTree? {
         guard let item = item(id), item.box != nil else { return nil }
         func tidy(_ item: Item) -> Item {
             guard item.box != nil else { return item }
@@ -394,7 +397,7 @@ public struct PostLayoutTree: Hashable, Sendable {
 
     /// `id`を新しいコンテナ1つに入れる。新しいコンテナは`id`の長さ、余白、優先度、結合する数を受け継ぎ、`id`はコンテナの最初の子になる。ルートを囲むと、新しいコンテナがルートになる。
     /// グリッドで囲むと、中身に合わせる列1つのグリッドにする。新しいコンテナの中のすき間は、整えたときと同じ決め方で入れる。空白は囲めない。
-    public func wrapping(_ id: ID, in kind: PostLayout.BoxKind) -> PostLayoutTree? {
+    public func wrapping(_ id: ID, in kind: PartLayout<Part>.BoxKind) -> PartLayoutTree? {
         if case .spacer = id { return nil }
         var tree = self
         let newBox = Box(
@@ -414,7 +417,7 @@ public struct PostLayoutTree: Hashable, Sendable {
         // 縦並びで囲んだ子は中身の高さにする。囲んだコンテナが伸ばされても、余りを受け取らないように。
         // 縦並びの中の子を横並びで囲むと、子の長さは高さから幅に変わるので、受け継がずにコンテナの幅いっぱいにする。
         // グリッドの子の長さは使われていないので、横並びで囲むときは中身の幅にする。余りを使うと、中身に合わせる列で測ったときに残りの幅をすべて取るため。
-        let innerLength: PostLayout.Length = switch (kind, parent.box?.kind) {
+        let innerLength: PartLayout<Part>.Length = switch (kind, parent.box?.kind) {
         case (.vertical, _), (.grid, _): .fit
         case (.horizontal, .horizontal?): inner.length
         case (.horizontal, .grid?): .fit
@@ -436,7 +439,7 @@ public struct PostLayoutTree: Hashable, Sendable {
     }
 
     /// コンテナの中の子を、コンテナのあった位置に並べる。ルートは解除できない。グリッドのほかへ出す空白は残さない。
-    public func unwrapping(_ id: ID) -> PostLayoutTree? {
+    public func unwrapping(_ id: ID) -> PartLayoutTree? {
         guard case .box = id, let location = location(of: id), var parent = item(location.parent), let box = item(id) else { return nil }
         var children = parent.box?.grid == nil ? box.children.filter { !$0.isSpacer } : box.children
         guard !children.isEmpty else { return nil }
@@ -465,7 +468,7 @@ public struct PostLayoutTree: Hashable, Sendable {
 
     /// コンテナの種類、揃え方、寄せ方、中のすき間、はみ出し、グリッドの列と行を変える。縦並びにしたら、横並びとグリッドでしか使わない揃え方（ベースライン、文字の上端と下端）を、左か右に戻す。
     /// グリッドを横並びか縦並びにしたら、空白を外す。部品が残らなければnil。
-    public func setting(_ box: Box, of id: ID) -> PostLayoutTree? {
+    public func setting(_ box: Box, of id: ID) -> PartLayoutTree? {
         guard var item = item(id), item.box != nil else { return nil }
         var box = box
         if box.kind == .vertical {
@@ -488,7 +491,7 @@ public struct PostLayoutTree: Hashable, Sendable {
     }
 
     /// グリッドの子が、結合する行数と列数を変える。
-    public func setting(rowSpan: Int, columnSpan: Int, of id: ID) -> PostLayoutTree? {
+    public func setting(rowSpan: Int, columnSpan: Int, of id: ID) -> PartLayoutTree? {
         guard var item = item(id), cell(of: id) != nil else { return nil }
         item.rowSpan = min(max(rowSpan, 1), PostLayoutFile.maximumColumns)
         item.columnSpan = min(max(columnSpan, 1), PostLayoutFile.maximumColumns)
@@ -497,11 +500,11 @@ public struct PostLayoutTree: Hashable, Sendable {
         return tree
     }
 
-    /// 子の表示と、折り返さないかを変える。折り返さないかは、`PostLayoutPart.singleLineParts`の部品でだけ変えられる。
-    public func setting(visibility: PostLayout.Visibility, isSingleLine: Bool, of id: ID) -> PostLayoutTree? {
+    /// 子の表示と、折り返さないかを変える。折り返さないかは、`Part.singleLineParts`の部品でだけ変えられる。
+    public func setting(visibility: PartLayout<Part>.Visibility, isSingleLine: Bool, of id: ID) -> PartLayoutTree? {
         guard id != root.id, var item = item(id) else { return nil }
         if isSingleLine != item.isSingleLine {
-            guard case .part(let part) = id, PostLayoutPart.singleLineParts.contains(part) else { return nil }
+            guard case .part(let part) = id, Part.singleLineParts.contains(part) else { return nil }
         }
         item.visibility = visibility
         item.isSingleLine = isSingleLine
@@ -511,7 +514,7 @@ public struct PostLayoutTree: Hashable, Sendable {
     }
 
     /// 子の長さ、余白、優先度、整列の基準にしないかを変える。
-    public func setting(length: PostLayout.Length, padding: PostLayout.Padding, priority: Int, excludedFromAlignment: Bool, of id: ID) -> PostLayoutTree? {
+    public func setting(length: PartLayout<Part>.Length, padding: PartLayout<Part>.Padding, priority: Int, excludedFromAlignment: Bool, of id: ID) -> PartLayoutTree? {
         guard id != root.id, var item = item(id) else { return nil }
         item.length = length
         item.padding = padding
@@ -602,7 +605,7 @@ public struct PostLayoutTree: Hashable, Sendable {
     }
 
     /// ファイルの上限に収まれば返す。何も置いていなければ、ルートを外したときと同じく、ルートのコンテナを横並びに戻す。どの外し方で空になっても、次に置く部品が同じコンテナに入るように。
-    private func validated() -> PostLayoutTree? {
+    private func validated() -> PartLayoutTree? {
         // ルートの並びが1つ以下に戻ったら、囲まずにそれをルートにする。部品が1つだけなら、何も置いていないところへ置いたときと同じく横並びで囲む。
         if isLoose, root.children.count <= 1 {
             var tree = self

@@ -94,11 +94,17 @@ struct AppDestinationTests {
         #expect(AppDestination(try #require(URL(string: "scia://settings/appearance/xPost"))) == nil)
     }
 
-    /// 「通知の見た目」のどの分類の画面も、URLで開ける。「投稿の見た目」の分類の名前は読まない。
-    @Test(arguments: NotificationAppearanceCatalog.groups.map(\.id))
-    func readsEveryNotificationAppearanceGroup(_ id: AppearanceGroup.ID) throws {
+    /// 「通知の見た目」のどの部品と分類の画面も、URLで開ける。「投稿の見た目」の分類の名前は読まない。
+    @Test(arguments: NotificationAppearancePage.all.map(\.urlName))
+    func readsEveryNotificationAppearancePage(_ id: String) throws {
         let url = try #require(URL(string: "scia://settings/notification-appearance/\(id)"))
         #expect(AppDestination(url) == .notificationAppearanceGroup(id))
+    }
+
+    /// 部品の画面に替えた分類の名前は読まない。
+    @Test(arguments: ["group", "account", "quoted"])
+    func ignoresReplacedNotificationAppearanceGroup(_ id: String) throws {
+        #expect(AppDestination(try #require(URL(string: "scia://settings/notification-appearance/\(id)"))) == nil)
     }
 
     @Test func ignoresPostGroupAsNotificationAppearanceGroup() throws {
@@ -108,7 +114,7 @@ struct AppDestinationTests {
     /// 開く先の項目ごとに1つ以上。開く先を足したら、ここにも足す。
     static let samples: [AppDestination] = [.tab(.home), .tab(.scheduled)]
         + [.userTab(.list(id: "12")), .userTab(.hashtag(name: "日本語")), .userTab(.profile(acct: "bob@example.com")), .userTab(.accountHashtag(acct: "bob", name: "scia"))]
-        + [.settings(nil)] + SettingsPage.allCases.filter { $0 != .presetEditor }.map { .settings($0) } + [.appearanceGroup("name"), .notificationAppearanceGroup("header")]
+        + [.settings(nil)] + SettingsPage.allCases.filter { $0 != .presetEditor }.map { .settings($0) } + [.appearanceGroup("name"), .notificationAppearanceGroup("header"), .quoteAppearancePage("name")]
         + [.profile(acct: "bob@example.com"), .profile(acct: "bob"), .myProfile, .profileEdit, .userDisplay(acct: "bob@example.com")]
         + [.thread(statusID: "123"), .editHistory(statusID: "123"), .apiResponse(statusID: "123"), .crashReport(statusID: "123")]
         + [.accounts(.followers(accountID: nil)), .accounts(.followers(accountID: "9")), .accounts(.following(accountID: nil)), .accounts(.following(accountID: "9"))]
@@ -153,7 +159,7 @@ struct AppDestinationTests {
     }
 
     enum Kind: CaseIterable {
-        case tab, userTabList, userTabHashtag, userTabProfile, userTabAccountHashtag, settings, appearanceGroup, notificationAppearanceGroup, profile, myProfile, profileEdit, userDisplay
+        case tab, userTabList, userTabHashtag, userTabProfile, userTabAccountHashtag, settings, appearanceGroup, notificationAppearanceGroup, quoteAppearancePage, profile, myProfile, profileEdit, userDisplay
         case thread, editHistory, apiResponse, crashReport, followers, following, favourited, reblogged, emojiReactioned, muted, blocked, hashtag, accountHashtag, search, scheduled, operationStatus
         case notificationRequests, notificationRequest, notificationPolicy, filters, domainBlocks, postingDefaults, accountAppearance, quotes, announcements, account, inAppBrowserHeight
         case note, report, composeTools, composeLanguage, composeSchedule, composeEmoji, composeMediaPicker, composeAttachment, composeAltText, composeCrop
@@ -169,6 +175,7 @@ struct AppDestinationTests {
         case .settings: .settings
         case .appearanceGroup: .appearanceGroup
         case .notificationAppearanceGroup: .notificationAppearanceGroup
+        case .quoteAppearancePage: .quoteAppearancePage
         case .profile: .profile
         case .myProfile: .myProfile
         case .profileEdit: .profileEdit

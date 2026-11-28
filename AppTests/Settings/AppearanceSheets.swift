@@ -121,7 +121,7 @@ struct AppearanceSheets {
 
     private static let actionBarItems = AppearanceCatalog.groups.first { $0.id == AppearanceCatalog.actionBarGroupID }?.values ?? []
 
-    private static let besideEmbedItems = [AppearanceCatalog.mediaBesideSide, AppearanceCatalog.xPostMediaSpacing, AppearanceCatalog.xPostPadding]
+    private static let besideEmbedItems = [AppearanceCatalog.mediaBesideSide, AppearanceCatalog.xPostPadding]
 
     private static let besideBodyItems = [AppearanceCatalog.mediaBesideSide]
 
@@ -167,7 +167,6 @@ struct AppearanceSheets {
         case .mediaDisplay:
             settings.mediaDisplay = .hidesAll
             return "→ 常に隠す"
-        case .showsEmbedAvatar: return flip(\.appearance.showsEmbedAvatar)
         case .showsReactionGlow: return flip(\.appearance.showsReactionGlow)
         case .showsCustomEmojis: return flip(\.appearance.showsCustomEmojis)
         case .showsNameCustomEmojis: return flip(\.appearance.showsNameCustomEmojis)

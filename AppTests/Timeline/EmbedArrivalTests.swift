@@ -16,14 +16,13 @@ struct EmbedArrivalTests {
     private func embed() -> EmbeddedPostView.Content {
         EmbeddedPostView.Content(
             id: "x-1",
-            header: nil,
             avatarSize: 20,
             text: NSAttributedString(string: "届いたXの投稿"),
             openActionName: "開く",
             padding: 10,
-            avatarNameSpacing: 6,
-            headerSpacing: 6,
-            mediaSpacing: 8,
+            innerSpacing: 8,
+            layout: .standard,
+            levelSpacing: [:],
             transitionDuration: 0.4
         )
     }

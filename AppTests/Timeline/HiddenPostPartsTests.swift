@@ -303,18 +303,6 @@ struct HiddenPostPartsTests {
         #expect(ReactionGlow.Style(tuning: TuningStore(defaults: nil), settings: settings).height == 0)
     }
 
-    /// 引用とXの投稿のカードのアイコンを出さないと、大きさも名前との間隔も取らない。
-    @Test func hiddenEmbedAvatarHasNoSize() throws {
-        let settings = AppSettings.isolated()
-        settings.appearance.showsEmbedAvatar = false
-        let timeline = TimelineViewController(settings: settings, refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
-        let content = timeline.postContentBuilder.quote(try status(), spoiler: nil, media: nil, base: .cell())
-
-        #expect(content.avatarSize == 0)
-        #expect(content.avatarNameSpacing == 0)
-        #expect(content.header?.avatar.url == nil)
-    }
-
     // MARK: 指摘への対応
 
     /// 時刻を置いていなくても、読み上げの時刻は時間がたつと書き直す。

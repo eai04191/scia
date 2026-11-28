@@ -180,7 +180,25 @@ private struct CatalogBuilder {
             for page in AppearancePage.all {
                 add(page.choices.map(choiceEntry) + page.values.map(valueEntry), to: here + [page.title])
             }
+        case .quoteAppearance:
+            add([
+                Entry(title: SettingsTexts.Appearance.layoutSection, keys: [AppSettings.Keys.quoteLayout], read: { settings in
+                    // 読めない値を書き込む前に見分けられるよう、値を読む。
+                    _ = settings.quoteLayout
+                    return .differs
+                }, same: { $0.quoteLayout == $1.quoteLayout }),
+            ], to: here)
+            for page in AppearancePage.quoteAll {
+                add(page.choices.map(choiceEntry) + page.values.map(valueEntry), to: here + [page.title])
+            }
         case .notificationAppearance:
+            add([
+                Entry(title: SettingsTexts.Appearance.layoutSection, keys: [AppSettings.Keys.notificationLayout], read: { settings in
+                    // 読めない値を書き込む前に見分けられるよう、値を読む。
+                    _ = settings.notificationLayout
+                    return .differs
+                }, same: { $0.notificationLayout == $1.notificationLayout }),
+            ], to: here)
             for group in NotificationAppearanceCatalog.groups {
                 add(group.values.map(valueEntry), to: here + [group.title])
             }

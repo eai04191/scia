@@ -1,7 +1,7 @@
 import SciaCore
 import SwiftUI
 
-/// レイアウトの木の1つの子の画面。コンテナなら種類、揃え方、中のすき間を、ルートのほかの子なら長さ、余白、優先度などの指定を選ぶ。決まりはdocs/post-layout.mdの「編集画面」にある。
+/// 投稿のレイアウトの木の1つの子の画面。コンテナなら種類、揃え方、中のすき間を、ルートのほかの子なら長さ、余白、優先度などの指定を選ぶ。決まりはdocs/post-layout.mdの「編集画面」にある。
 /// 部品の画面では、指定の下にその部品の見た目の項目を並べる。置いていない部品では、見た目の項目だけを並べる（docs/appearance.mdの「プレビュー」）。
 struct PostLayoutItemView: View {
     let id: PostLayoutTree.ID
@@ -10,36 +10,64 @@ struct PostLayoutItemView: View {
     let revision: Int
     @Bindable var settings: AppSettings
     let onChange: (PostLayoutTree) -> Void
-    @State private var confirmsTidy = false
     /// 余白のボックスの図で選んでいる辺。
     @State private var paddingSide = PaddingBoxEditor.Side.top
     /// コンテナの揃え方とすき間のうち、見本に塗っている印。nilなら、余白の帯を塗る。
     @State private var layoutMark: AppearanceLayoutMark?
 
-    init(id: PostLayoutTree.ID, tree: PostLayoutTree, revision: Int, settings: AppSettings, onChange: @escaping (PostLayoutTree) -> Void) {
-        self.id = id
-        self.tree = tree
-        self.revision = revision
-        self.settings = settings
-        self.onChange = onChange
+    var body: some View {
+        AppearancePageEditorView(title: PostLayoutEditing.title(of: id, in: tree), page: page, revision: revision, guideFocus: AppearanceGuideFocus(id: id, in: tree), layoutBand: layoutBand, settings: settings) {
+            LayoutItemSections<PostLayoutEditing>(id: id, tree: tree, settings: settings, onChange: onChange, paddingSide: $paddingSide, layoutMark: $layoutMark)
+        }
     }
 
+    private var page: AppearancePage? {
+        if case .part(let part) = id { .part(part) } else { nil }
+    }
+
+    private var layoutBand: AppearanceLayoutBand? {
+        if let layoutMark { return .mark(layoutMark) }
+        guard let item = tree.item(id) else { return nil }
+        return .padding(AppearancePaddingBand(side: paddingSide, padding: item.padding))
+    }
+}
+
+extension LayoutEditorKind {
+    /// 木の子の画面の名前。
+    static func title(of id: PartLayoutTree<Part>.ID, in tree: PartLayoutTree<Part>) -> String {
+        switch id {
+        case .part(let part): title(of: part)
+        case .box: PostLayoutEditorTexts.title(of: tree.item(id)?.box?.kind ?? .vertical)
+        case .spacer: PostLayoutEditorTexts.spacer
+        }
+    }
+}
+
+/// レイアウトの木の1つの子の、指定の節。投稿と通知のレイアウトの編集画面で、指定の画面に載せる。
+struct LayoutItemSections<Kind: LayoutEditorKind>: View {
+    typealias PostLayoutTree = PartLayoutTree<Kind.Part>
+    let id: PostLayoutTree.ID
+    let tree: PostLayoutTree
+    @Bindable var settings: AppSettings
+    let onChange: (PostLayoutTree) -> Void
+    @Binding var paddingSide: PaddingBoxEditor.Side
+    @Binding var layoutMark: AppearanceLayoutMark?
+    @State private var confirmsTidy = false
+
     /// ステッパーで選べる範囲。ファイルではもっと広く書けるが、行の幅とすき間に収まる長さと、ほかの子と比べるのに足りる優先度にする。余白はすき間と同じ範囲にする。
-    private static let lengthRange: ClosedRange<Double> = 0...400
-    private static let spacingRange: ClosedRange<Double> = 0...100
-    private static let priorityRange = -10...10
-    private static let spanRange = 1...PostLayoutFile.maximumColumns
+    private static var lengthRange: ClosedRange<Double> { 0...400 }
+    private static var spacingRange: ClosedRange<Double> { 0...100 }
+    private static var priorityRange: ClosedRange<Int> { -10...10 }
+    private static var spanRange: ClosedRange<Int> { 1...PostLayoutFile.maximumColumns }
 
     var body: some View {
-        AppearancePageEditorView(title: title, page: page, revision: revision, guideFocus: AppearanceGuideFocus(id: id, in: tree), layoutBand: layoutBand, settings: settings) {
-            if let item = tree.item(id) {
-                if let box = item.box {
-                    boxSection(box)
-                        .background(LayoutBandReset(trigger: Self.bandResetTrigger(item)))
-                }
-                if id != tree.root.id {
-                    childSection(item)
-                }
+        if let item = tree.item(id) {
+            if let box = item.box {
+                boxSection(box)
+                    .background(LayoutBandReset(trigger: Self.bandResetTrigger(item)))
+            }
+            if id != tree.root.id {
+                childSection(item)
             }
         }
     }
@@ -54,16 +82,8 @@ struct PostLayoutItemView: View {
         return item
     }
 
-    private var page: AppearancePage? {
-        if case .part(let part) = id { .part(part) } else { nil }
-    }
-
     private var title: String {
-        switch id {
-        case .part(let part): PostLayoutEditorTexts.title(of: part)
-        case .box: PostLayoutEditorTexts.title(of: tree.item(id)?.box?.kind ?? .vertical)
-        case .spacer: PostLayoutEditorTexts.spacer
-        }
+        Kind.title(of: id, in: tree)
     }
 
     // MARK: コンテナ
@@ -298,11 +318,11 @@ struct PostLayoutItemView: View {
             } set: { visibility in
                 tree.setting(visibility: visibility, isSingleLine: item.isSingleLine, of: id).map(onChange)
             }) {
-                ForEach(PostLayout.Visibility.allCases, id: \.self) { visibility in
+                ForEach(Kind.visibilities, id: \.self) { visibility in
                     Text(PostLayoutEditorTexts.title(of: visibility)).tag(visibility)
                 }
             }
-            if case .part(let part) = id, PostLayoutPart.singleLineParts.contains(part) {
+            if case .part(let part) = id, Kind.Part.singleLineParts.contains(part) {
                 Toggle(PostLayoutEditorTexts.singleLine, isOn: Binding {
                     item.isSingleLine
                 } set: { isSingleLine in
@@ -348,12 +368,6 @@ struct PostLayoutItemView: View {
             onFocus: { _ in layoutMark = nil },
             marksPaddingBand: true
         )
-    }
-
-    private var layoutBand: AppearanceLayoutBand? {
-        if let layoutMark { return .mark(layoutMark) }
-        guard let item = tree.item(id) else { return nil }
-        return .padding(AppearancePaddingBand(side: paddingSide, padding: item.padding))
     }
 
     private static func paddingKeyPath(_ side: PaddingBoxEditor.Side) -> WritableKeyPath<PostLayout.Padding, Double> {

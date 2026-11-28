@@ -175,6 +175,7 @@ extension SettingsPage {
         case .presetManagement: SettingsTexts.Presets.manage
         case .appearance: "投稿"
         case .notificationAppearance: "通知"
+        case .quoteAppearance: "引用"
         case .linkLoading: "リンク先の読み込み"
         case .autoTranslation: "自動翻訳"
         case .customEmojis: "表示を変更したカスタム絵文字"
@@ -244,7 +245,7 @@ extension SettingsPage {
         switch self {
         case .display:
             [
-                SettingsSection(header: "外観", rows: [.page(.appearance), .page(.notificationAppearance), .page(.media), .page(.profile), .item(.accentColor)]),
+                SettingsSection(header: "外観", rows: [.page(.appearance), .page(.notificationAppearance), .page(.quoteAppearance), .page(.media), .page(.profile), .item(.accentColor)]),
                 SettingsSection(footer: "“自動”では“視差効果を減らす”がオンのときはアニメーションしません。", rows: [.item(.insertionMotion)]),
                 SettingsSection(rows: [.item(.statusBarTicker)]),
                 SettingsSection(rows: [.page(.linkLoading), .page(.autoTranslation)]),
@@ -291,7 +292,7 @@ extension SettingsPage {
                 SettingsSection(rows: [.page(.connection), .page(.licenses), .page(.acknowledgments)]),
                 SettingsSection(rows: [.item(.sourceCode), .item(.privacyPolicy)]),
             ]
-        case .appIcon, .appearance, .notificationAppearance, .autoTranslation, .customEmojis, .userDisplays, .tabs, .account, .accountManagement, .statusActions, .quotedStatusActions, .notificationActions,
+        case .appIcon, .appearance, .notificationAppearance, .quoteAppearance, .autoTranslation, .customEmojis, .userDisplays, .tabs, .account, .accountManagement, .statusActions, .quotedStatusActions, .notificationActions,
              .userActions, .linkActions, .externalPostActions, .hashtagActions, .mediaActions, .reactionActions, .statusMenu, .statusActionBar,
              .statusLeadingSwipe, .statusTrailingSwipe, .userMenu, .linkMenu, .externalPostMenu, .profileTextMenu, .customEmojiMenu, .hashtagMenu, .mediaMenu, .reactionMenu,
              .composeTools, .connection, .connectionTimelines, .storage, .viewedMediaCache, .prefetchedMediaCache, .licenses, .acknowledgments,

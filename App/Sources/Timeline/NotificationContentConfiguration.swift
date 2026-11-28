@@ -24,6 +24,8 @@ struct NotificationContentConfiguration: UIContentConfiguration {
     /// 本文の列に置いた中身の種類。「通知の見た目」のプレビューで、本文の部品を通知の部品として示すのに使う。
     var bodyKind: BodyKind = .none
     var metrics: Metrics
+    /// 部品の並べ方（docs/notification-layout.md）。段のすき間は長さにしてある。
+    var layoutNode: StackLayoutNode<NotificationLayoutPart> = NotificationLayout.standard.stackNode { CGFloat($0.value()) }
     /// 再掲した投稿に、お気に入りやブーストをしたことを示す、行の下の端の光。
     var reactionGlow: ReactionGlow?
     let mediaImages: MediaImageStore<UIImage>
@@ -68,8 +70,6 @@ struct NotificationContentConfiguration: UIContentConfiguration {
         var headerFont: UIFont
         /// 種類の記号の大きさを決める書体。
         var symbolFont: UIFont
-        /// 誰が何をしたかの行と、投稿の中身のあいだの余白。
-        var bodySpacing: CGFloat
         /// 記号と、誰が何をしたかの行の文字とのgap。
         var symbolSpacing: CGFloat
         /// アイコンの列と、文字の列のあいだ。
@@ -78,8 +78,6 @@ struct NotificationContentConfiguration: UIContentConfiguration {
         var groupAvatarSize: CGFloat = 0
         /// まとめた行で並べるアイコン同士のgap。
         var groupAvatarSpacing: CGFloat = 0
-        /// まとめた行で、並べたアイコンと、誰が何をしたかの行のあいだ。
-        var groupAvatarHeaderSpacing: CGFloat = 0
     }
 
     func makeContentView() -> any UIView & UIContentView {
@@ -111,15 +109,20 @@ final class NotificationContentView: UIView, UIContentView {
     private let headerLabel = EmojiLabel()
     private let bodyView: PostBodyView
     let reactionGlowView = ReactionGlowView()
-    /// 誰が何をしたかの行の最初と最後のベースライン。プレビューで、行の字面の上端と下端を測るのに使う。
-    private let headerFirstBaselineGuide = UILayoutGuide()
-    private let headerLastBaselineGuide = UILayoutGuide()
     private var current: NotificationContentConfiguration
+    /// 最後に並べた行の幅と、その結果。同じ幅で測り直さない。
+    private var cachedLayout: (width: CGFloat, result: StackLayoutResult<NotificationLayoutPart>?)?
+    /// まとめた行で並べるアイコンの一辺。
+    private var groupAvatarSizeConstraints: [NSLayoutConstraint] = []
+    /// コンテナからはみ出した部品を切ったりぼかしたりするマスク。
+    private let symbolOverflowMask = CAGradientLayer()
+    private let groupAvatarOverflowMask = CAGradientLayer()
+    private let headerOverflowMask = CAGradientLayer()
+    /// 誰が何をしたかの行の、ラベルの上端から最初のベースラインまでと、最後のベースラインから下端まで。プレビューで、行の字面の上端と下端を測るのに使う。
+    private var headerBaselines: (first: CGFloat, lastFromBottom: CGFloat) = (0, 0)
 
     /// 行の下の余白。中身の下の端から行の下の端まで。
     var rowBottomMargin: CGFloat { current.metrics.margins.bottom }
-    /// 大きさで変わる制約。適用のたびに作り直す。
-    private var variableConstraints: [NSLayoutConstraint] = []
 
     var configuration: any UIContentConfiguration {
         get { current }
@@ -147,31 +150,26 @@ final class NotificationContentView: UIView, UIContentView {
         headerLabel.numberOfLines = 0
         groupAvatarStack.axis = .horizontal
         groupAvatarStack.alignment = .center
+        // 部品は、制約ではなくレイアウトのエンジンで並べる（docs/notification-layout.md）。
         for view in [symbolView, groupAvatarClip, headerLabel, bodyView] as [UIView] {
-            view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
         groupAvatarClip.clipsToBounds = true
         groupAvatarStack.translatesAutoresizingMaskIntoConstraints = false
         groupAvatarClip.addSubview(groupAvatarStack)
-        // 枠は並べたアイコンの幅に合わせ、行に収まらない分だけ狭める。
-        let fitsStack = groupAvatarClip.trailingAnchor.constraint(equalTo: groupAvatarStack.trailingAnchor)
-        fitsStack.priority = .defaultHigh
         NSLayoutConstraint.activate([
             groupAvatarStack.topAnchor.constraint(equalTo: groupAvatarClip.topAnchor),
             groupAvatarStack.bottomAnchor.constraint(equalTo: groupAvatarClip.bottomAnchor),
             groupAvatarStack.leadingAnchor.constraint(equalTo: groupAvatarClip.leadingAnchor),
-            fitsStack,
         ])
         reactionGlowView.install(in: self)
-        addLayoutGuide(headerFirstBaselineGuide)
-        addLayoutGuide(headerLastBaselineGuide)
-        NSLayoutConstraint.activate([
-            headerFirstBaselineGuide.topAnchor.constraint(equalTo: headerLabel.firstBaselineAnchor),
-            headerFirstBaselineGuide.heightAnchor.constraint(equalToConstant: 0),
-            headerLastBaselineGuide.topAnchor.constraint(equalTo: headerLabel.lastBaselineAnchor),
-            headerLastBaselineGuide.heightAnchor.constraint(equalToConstant: 0),
-        ])
+        bodyView.isPlacedByHost = true
+        bodyView.layoutPlacesBody = true
+        bodyView.onContentSizeChange = { [weak self] in
+            self?.cachedLayout = nil
+            self?.invalidateIntrinsicContentSize()
+            self?.setNeedsLayout()
+        }
         bodyView.onSelectMedia = { [weak self] index, grid in self?.current.onSelectMedia?(index, grid) }
         bodyView.onRevealMedia = { [weak self] in self?.current.onRevealMedia?() }
         bodyView.onToggleSpoiler = { [weak self] kind in self?.current.onToggleSpoiler?(kind) }
@@ -234,6 +232,11 @@ final class NotificationContentView: UIView, UIContentView {
             interaction.target = current.groupAccountTargets.indices.contains(index) ? current.groupAccountTargets[index] : nil
         }
         groupAvatarStack.spacing = metrics.groupAvatarSpacing
+        NSLayoutConstraint.deactivate(groupAvatarSizeConstraints)
+        groupAvatarSizeConstraints = groupAvatarViews.flatMap { view in
+            [view.widthAnchor.constraint(equalToConstant: metrics.groupAvatarSize), view.heightAnchor.constraint(equalToConstant: metrics.groupAvatarSize)]
+        }
+        NSLayoutConstraint.activate(groupAvatarSizeConstraints)
         for (view, content) in zip(groupAvatarViews, contents) {
             view.apply(content)
         }
@@ -255,44 +258,10 @@ final class NotificationContentView: UIView, UIContentView {
         bodyView.apply(configuration.body)
         reactionGlowView.apply(configuration.reactionGlow)
 
-        NSLayoutConstraint.deactivate(variableConstraints)
-        let margins = metrics.margins
-        let textLeading = margins.leading + metrics.avatarSize + metrics.avatarSpacing
-        // タイムラインは行の高さを画素に丸め、求める高さより1画素未満だけ低くすることがある。足りない分は文字のラベルではなく下の余白から削る。
-        // ラベルから削ると、UILabelは収まらない行を描かないため、2行の本文が1行で切れる。
-        let bottom = bottomAnchor.constraint(equalTo: bodyView.bottomAnchor, constant: margins.bottom)
-        bottom.priority = UILayoutPriority(UILayoutPriority.defaultHigh.rawValue - 1)
-        // まとめた行では、アイコンを並べた下に誰が何をしたかの行を置く。上の余白とアイコンとのあいだは、行の字面の上端から測る。
-        // 種類の記号は大きさを文字と別に決めるので、文字より大きければ、記号の上端もその位置より下に置き、行を記号の分だけ下げる。
-        let headerTopInset = headerLabel.glyphsTopInset
-        let (contentTop, contentTopSpacing) = configuration.groupAvatars.isEmpty
-            ? (topAnchor, margins.top)
-            : (groupAvatarClip.bottomAnchor, metrics.groupAvatarHeaderSpacing)
-        let headerTop = headerLabel.firstBaselineAnchor.constraint(equalTo: contentTop, constant: contentTopSpacing + headerTopInset)
-        headerTop.priority = .defaultHigh
-        let groupAvatarSizes = groupAvatarViews.flatMap { view in
-            [view.widthAnchor.constraint(equalToConstant: metrics.groupAvatarSize), view.heightAnchor.constraint(equalToConstant: metrics.groupAvatarSize)]
-        }
-        variableConstraints = groupAvatarSizes + [
-            groupAvatarClip.topAnchor.constraint(equalTo: topAnchor, constant: margins.top),
-            groupAvatarClip.leadingAnchor.constraint(equalTo: leadingAnchor, constant: textLeading),
-            groupAvatarClip.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -margins.trailing),
-            // 記号は、投稿のセルの前置きと同じく、文字の列から決まった幅だけ離して置く。
-            symbolView.trailingAnchor.constraint(equalTo: leadingAnchor, constant: textLeading - metrics.symbolSpacing),
-            // 記号は、メンションなどの前置きの記号と同じく、文字の1行目のベースラインに乗せる。
-            PostContentView.symbolVerticalConstraint(symbolView, beside: headerLabel, onBaseline: true),
-            headerTop,
-            headerLabel.firstBaselineAnchor.constraint(greaterThanOrEqualTo: contentTop, constant: contentTopSpacing + headerTopInset),
-            symbolView.topAnchor.constraint(greaterThanOrEqualTo: contentTop, constant: contentTopSpacing),
-            headerLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: textLeading),
-            headerLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -margins.trailing),
-            // 間隔は、誰が何をしたかの行の字面の下端から測る。
-            bodyView.topAnchor.constraint(equalTo: headerLabel.lastBaselineAnchor, constant: metrics.bodySpacing + metrics.headerFont.pointSize * GlyphMetrics.emBoxDescent),
-            bodyView.leadingAnchor.constraint(equalTo: headerLabel.leadingAnchor),
-            bodyView.trailingAnchor.constraint(equalTo: headerLabel.trailingAnchor),
-            bottom,
-        ]
-        NSLayoutConstraint.activate(variableConstraints)
+        bodyView.layoutPlacesBody = configuration.bodyKind != .none
+        cachedLayout = nil
+        invalidateIntrinsicContentSize()
+        setNeedsLayout()
         updateAccessibility(for: configuration)
     }
 
@@ -339,29 +308,166 @@ final class NotificationContentView: UIView, UIContentView {
         }]
     }
 
-    /// 中身の部品は、制約ではなく自分で並べるので、測る前とレイアウトの前に、行の幅から中身の幅を渡す。
-    func prepareForFitting(width: CGFloat) {
-        let metrics = current.metrics
-        bodyView.standaloneWidth = max(width - metrics.margins.leading - metrics.avatarSize - metrics.avatarSpacing - metrics.margins.trailing, 0)
-    }
+    /// 行の高さを測る前に呼ばれる。部品はレイアウトのエンジンで並べ、測るときに幅を渡すので、前もって渡すものはない。
+    func prepareForFitting(width: CGFloat) {}
 
     override func systemLayoutSizeFitting(_ targetSize: CGSize, withHorizontalFittingPriority horizontalFittingPriority: UILayoutPriority, verticalFittingPriority: UILayoutPriority) -> CGSize {
-        prepareForFitting(width: targetSize.width)
-        return super.systemLayoutSizeFitting(targetSize, withHorizontalFittingPriority: horizontalFittingPriority, verticalFittingPriority: verticalFittingPriority)
+        CGSize(width: targetSize.width, height: fittingHeight(width: targetSize.width))
+    }
+
+    override func systemLayoutSizeFitting(_ targetSize: CGSize) -> CGSize {
+        CGSize(width: targetSize.width, height: fittingHeight(width: targetSize.width))
+    }
+
+    override func sizeThatFits(_ size: CGSize) -> CGSize {
+        CGSize(width: size.width, height: fittingHeight(width: size.width))
     }
 
     override func layoutSubviews() {
-        prepareForFitting(width: bounds.width)
         FrameWork.measure("NotificationContentView.layoutSubviews") { layoutContents() }
     }
 
     private func layoutContents() {
         super.layoutSubviews()
         reactionGlowView.layout(in: bounds, bottomMargin: current.metrics.margins.bottom)
-        // 本文の枠は中身の部品の中で決まるため、先に並べておく。
-        bodyView.layoutIfNeeded()
+        let margins = current.metrics.margins
+        let result = layoutResult(width: bounds.width)
+        let origin = CGPoint(x: margins.leading, y: margins.top - (result?.measure.visualTop ?? 0))
+        place((result?.frames ?? [:]).mapValues { $0.offsetBy(dx: origin.x, dy: origin.y) }, overflows: result?.overflows ?? [:], origin: origin)
         let bodyTextFrame = bodyView.convert(bodyView.textFrame, to: self)
         textAccessibilityElement.accessibilityFrameInContainerSpace = headerLabel.frame.union(bodyTextFrame).union(symbolView.frame)
+    }
+}
+
+// MARK: - 測って置く
+
+extension NotificationContentView {
+    private var displayScale: CGFloat {
+        traitCollection.displayScale > 0 ? traitCollection.displayScale : 1
+    }
+
+    /// 行の幅`width`で並べた結果。部品の枠は、行の左右と上の余白の内側を原点にする。
+    private func layoutResult(width: CGFloat) -> StackLayoutResult<NotificationLayoutPart>? {
+        if let cachedLayout, cachedLayout.width == width { return cachedLayout.result }
+        let margins = current.metrics.margins
+        let result = StackLayout.layout(current.layoutNode, width: max(width - margins.leading - margins.trailing, 0)) { [self] part, width in
+            measure(part, width: width)
+        }
+        cachedLayout = (width, result)
+        return result
+    }
+
+    /// 幅`width`の行の高さ。上の余白は中身の見た目の上端（誰が何をしたかの行の字面など）から取る。
+    func fittingHeight(width: CGFloat) -> CGFloat {
+        let margins = current.metrics.margins
+        let measure = layoutResult(width: width)?.measure
+        let content = (measure?.size.height ?? 0) - (measure?.visualTop ?? 0)
+        let scale = displayScale
+        return ((margins.top + content + margins.bottom) * scale).rounded() / scale
+    }
+
+    /// 見本のガイド線（docs/appearance.mdの「ガイド線」）。行の座標で返す。位置を付けたレイアウトで組んだ見本の行のほかでは空。
+    var stackLayoutGuides: [AppearanceGuide] {
+        guard let result = layoutResult(width: bounds.width), !result.guides.isEmpty else { return [] }
+        let margins = current.metrics.margins
+        return result.guides.map { $0.namingParts().offsetBy(dx: margins.leading, dy: margins.top - result.measure.visualTop) }
+    }
+
+    /// 投稿の中身の部品のうち、通知の部品に当たるもの。
+    private func bodyPart(of part: NotificationLayoutPart) -> PostLayoutPart? {
+        switch (part, current.bodyKind) {
+        case (.handle, .account): .body
+        case (.spoiler, .quotedPost): .spoiler
+        case (.body, .quotedPost): .body
+        case (.thumbnails, .quotedPost): .media
+        case (.quoteNote, .quotedPost): .filterNote
+        default: nil
+        }
+    }
+
+    /// 部品を`width`の中で測る。出さない部品はnil。
+    private func measure(_ part: NotificationLayoutPart, width: CGFloat) -> StackLayoutMeasure? {
+        switch part {
+        case .symbol: measureSymbol()
+        case .groupAvatars: measureGroupAvatars(width: width)
+        case .header: measureHeader(width: width)
+        case .handle, .spoiler, .body, .thumbnails, .quoteNote: bodyPart(of: part).flatMap { bodyView.measure($0, width: width) }
+        }
+    }
+
+    /// 種類の記号。投稿の行のアイコンの列と同じ幅を取り、記号は列の右端から「文字の列とのすき間」だけ離して描く（docs/notification-layout.mdの「部品」）。
+    /// 記号は、画像の余白を除いた枠（揃える枠）で測る。記号のベースラインを、隣の文字のベースラインに揃えられるよう返す。
+    private func measureSymbol() -> StackLayoutMeasure? {
+        guard let image = symbolView.image else { return nil }
+        let metrics = current.metrics
+        let insets = image.alignmentRectInsets
+        let height = image.size.height - insets.top - insets.bottom
+        let baseline = image.size.height - (image.baselineOffsetFromBottom ?? 0) - insets.top
+        // 記号の下端は、隣の文字の字面の下端より下に出ても、下の部品とのあいだに数えない。下の部品は、誰が何をしたかの行の字面の下端から測って置くため。
+        let visualBottom = max(height - baseline - metrics.headerFont.pointSize * GlyphMetrics.emBoxDescent, 0)
+        return StackLayoutMeasure(size: CGSize(width: metrics.avatarSize + metrics.avatarSpacing, height: height), visualBottom: visualBottom, firstBaseline: baseline)
+    }
+
+    /// まとめた行のアイコンの列。行の幅に収まらなければ、幅で切る。
+    private func measureGroupAvatars(width: CGFloat) -> StackLayoutMeasure? {
+        let count = CGFloat(groupAvatarViews.count)
+        guard count > 0 else { return nil }
+        let metrics = current.metrics
+        let full = metrics.groupAvatarSize * count + metrics.groupAvatarSpacing * (count - 1)
+        return StackLayoutMeasure(size: CGSize(width: min(full, width), height: metrics.groupAvatarSize))
+    }
+
+    /// 誰が何をしたかの行。折り返して、見た目の上端と下端は字面で測る。
+    private func measureHeader(width: CGFloat) -> StackLayoutMeasure? {
+        guard let text = headerLabel.attributedText, text.length > 0 else { return nil }
+        let height = headerLabel.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        let baselines = headerLabel.textKitBaselines(width: max(width, 1))
+        return StackLayoutMeasure(
+            size: CGSize(width: width, height: height),
+            visualTop: baselines.first - headerLabel.glyphsTopInset,
+            visualBottom: baselines.lastFromBottom - current.metrics.headerFont.pointSize * GlyphMetrics.emBoxDescent,
+            firstBaseline: baselines.first
+        )
+    }
+
+    /// 部品を、自分の座標の枠に置く。枠のない部品は隠す。コンテナからはみ出した部品には、コンテナのはみ出しの扱いをかける（docs/post-layout.mdの「並べ方」）。
+    /// - Parameter overflows: エンジンが返した、部品ごとのはみ出しの見せ方。並べた中身の座標で書いてあり、`origin`がその原点。
+    private func place(_ frames: [NotificationLayoutPart: CGRect], overflows: [NotificationLayoutPart: StackLayoutOverflow], origin: CGPoint) {
+        let scale = displayScale
+        func aligned(_ rect: CGRect) -> CGRect { rect.pixelAligned(scale: scale) }
+        /// `part`のはみ出しの見せ方を、`frame`に置いたビューの座標にしたもの。
+        func overflow(of part: NotificationLayoutPart, in frame: CGRect) -> StackLayoutOverflow? {
+            overflows[part]?.offsetBy(dx: origin.x - frame.minX, dy: origin.y - frame.minY)
+        }
+        symbolView.isHidden = frames[.symbol] == nil
+        if let frame = frames[.symbol], let image = symbolView.image {
+            // 揃える枠の右端を、文字の列とのすき間だけ離して置き、画像の余白の分を足した枠にする。
+            let insets = image.alignmentRectInsets
+            let alignmentWidth = image.size.width - insets.left - insets.right
+            let x = frame.maxX - current.metrics.symbolSpacing - alignmentWidth - insets.left
+            symbolView.frame = aligned(CGRect(x: x, y: frame.minY - insets.top, width: image.size.width, height: image.size.height))
+        }
+        LayoutOverflowMask.apply(symbolView.isHidden ? nil : overflow(of: .symbol, in: symbolView.frame), to: symbolView.layer, using: symbolOverflowMask)
+        groupAvatarClip.isHidden = frames[.groupAvatars] == nil
+        if let frame = frames[.groupAvatars] {
+            groupAvatarClip.frame = aligned(frame)
+        }
+        LayoutOverflowMask.apply(groupAvatarClip.isHidden ? nil : overflow(of: .groupAvatars, in: groupAvatarClip.frame), to: groupAvatarClip.layer, using: groupAvatarOverflowMask)
+        headerLabel.isHidden = frames[.header] == nil
+        if let frame = frames[.header] {
+            headerLabel.frame = aligned(frame)
+            headerBaselines = headerLabel.textKitBaselines(width: max(frame.width, 1))
+        }
+        LayoutOverflowMask.apply(headerLabel.isHidden ? nil : overflow(of: .header, in: headerLabel.frame), to: headerLabel.layer, using: headerOverflowMask)
+        var bodyFrames: [PostLayoutPart: CGRect] = [:]
+        for (part, frame) in frames {
+            guard let bodyPart = bodyPart(of: part) else { continue }
+            bodyFrames[bodyPart] = bodyView.convert(frame, from: self)
+        }
+        bodyView.frame = bounds
+        // 本文のビューは自分と同じ枠に置くので、本文の部品の枠はそのまま本文のラベルの位置になる。
+        let textPart: NotificationLayoutPart = current.bodyKind == .account ? .handle : .body
+        bodyView.place(bodyFrames, bodyOverflow: frames[textPart].flatMap { overflow(of: textPart, in: aligned($0)) })
     }
 }
 
@@ -406,8 +512,8 @@ extension NotificationContentView {
     /// 誰が何をしたかの行の字面。上端は最初のベースラインから、下端は最後のベースラインから、em枠で測る。上下の間隔は、この上端と下端から測るため。
     private func headerGlyphsFrame() -> [CGRect]? {
         guard let label = headerLabel.previewFrame(in: self)?.first else { return nil }
-        let top = headerFirstBaselineGuide.layoutFrame.minY - headerLabel.glyphsTopInset
-        let bottom = headerLastBaselineGuide.layoutFrame.minY + current.metrics.headerFont.pointSize * GlyphMetrics.emBoxDescent
+        let top = headerLabel.frame.minY + headerBaselines.first - headerLabel.glyphsTopInset
+        let bottom = headerLabel.frame.maxY - headerBaselines.lastFromBottom + current.metrics.headerFont.pointSize * GlyphMetrics.emBoxDescent
         return [CGRect(x: label.minX, y: top, width: label.width, height: max(bottom - top, 0))]
     }
 

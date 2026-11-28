@@ -116,3 +116,39 @@ public struct StackLayoutGuide<Part: Hashable & Sendable>: Sendable, Equatable {
         }
     }
 }
+
+extension StackLayoutGuide where Part: LayoutPart {
+    /// 部品を名前（`rawValue`）にしたガイド線。投稿と通知の見本で、同じ描き方を使うため。
+    public func namingParts() -> AppearanceGuide {
+        func content(_ content: Content) -> AppearanceGuide.Content {
+            switch content {
+            case .part(let part): .part(part.rawValue)
+            case .box(let tag): .box(tag)
+            case .spacer: .spacer
+            }
+        }
+        let kind: AppearanceGuide.Kind = switch kind {
+        case .horizontal: .horizontal
+        case .vertical: .vertical
+        case .grid: .grid
+        }
+        return AppearanceGuide(
+            tag: tag,
+            kind: kind,
+            frame: frame,
+            slots: slots.map { slot in
+                AppearanceGuide.Slot(
+                    frame: slot.frame,
+                    content: content(slot.content),
+                    index: slot.index,
+                    cell: slot.cell.map { StackLayoutGrid<String>.Cell(row: $0.row, column: $0.column, rowSpan: $0.rowSpan, columnSpan: $0.columnSpan) },
+                    parts: Set(slot.parts.map(\.rawValue))
+                )
+            },
+            columns: columns.map { AppearanceGuide.Line(index: $0.index, start: $0.start, end: $0.end) },
+            rows: rows.map { AppearanceGuide.Line(index: $0.index, start: $0.start, end: $0.end) },
+            alignmentLines: alignmentLines,
+            verticalGaps: verticalGaps.map { AppearanceGuide.Line(index: $0.index, start: $0.start, end: $0.end) }
+        )
+    }
+}

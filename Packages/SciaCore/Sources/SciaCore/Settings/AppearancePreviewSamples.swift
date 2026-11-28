@@ -117,6 +117,12 @@ public enum AppearanceSampleElement: String, CaseIterable, Hashable, Sendable {
     case actionBar
     /// 基本の投稿の下に、返信でつながった2件を並べる。
     case nextPosts
+    /// 引用元に注意書きを付ける。「引用の見た目」の注意書きの部品の画面で使い、「見本」のメニューには並べない。
+    case quoteSpoiler
+    /// 引用元をほかの人の投稿にし、フィルターに一致させる。「引用の見た目」のフィルターの警告の部品の画面で使う。
+    case quoteFilterWarning
+    /// 引用元に投票を付け、補足の1行を出す。「引用の見た目」の補足の1行の部品の画面で使う。
+    case quoteNote
 
     public var title: String { PostLayoutEditorTexts.title(of: self) }
 
@@ -295,7 +301,7 @@ public struct AppearancePreviewSamples: Sendable {
                 media: elements.contains(.media) ? squareImages : [],
                 poll: elements.contains(.poll) ? poll : nil,
                 card: elements.contains(.linkCard) ? card : nil,
-                quote: elements.contains(.quote) && !quotesSeparately ? Quote(state: "accepted", quotedStatus: quoted) : nil,
+                quote: elements.contains(.quote) && !quotesSeparately ? Quote(state: "accepted", quotedStatus: quoted(elements)) : nil,
                 replyingTo: replies ? scia : nil,
                 visibility: elements.contains(.visibility) ? .unlisted : .public,
                 edited: elements.contains(.edited),
@@ -359,6 +365,25 @@ public struct AppearancePreviewSamples: Sendable {
         /// 片方だけのときの光の幅も見せるため、お気に入りだけをした投稿にする。
         private var wide: Status {
             status("wide", minutes: 7, account: friend, content: PreviewPhoto.credit([.wide]), media: [wideImage], favourited: true)
+        }
+
+        /// 引用元。「引用の見た目」の部品の画面では、その部品が出るよう、注意書き、フィルターの警告、投票を付ける。
+        private func quoted(_ elements: Set<AppearanceSampleElement>) -> Status {
+            guard !elements.isDisjoint(with: [.quoteSpoiler, .quoteFilterWarning, .quoteNote]) else { return quoted }
+            // フィルターは自分の投稿に警告を出さないので、警告を見せるときはほかの人の投稿にする。
+            let filters = elements.contains(.quoteFilterWarning)
+            return Status(
+                id: "preview-quoted-\(elements.map(\.rawValue).sorted().joined(separator: "-"))",
+                createdAt: quoted.createdAt,
+                account: filters ? friend : quoted.account,
+                content: quoted.content,
+                spoilerText: elements.contains(.quoteSpoiler) ? "注意書き" : "",
+                url: nil,
+                emojis: quoted.emojis,
+                mediaAttachments: quoted.mediaAttachments,
+                poll: elements.contains(.quoteNote) ? poll : nil,
+                filtered: filters ? [ownFilter] : []
+            )
         }
 
         private func quote(id: Status.ID) -> Status {
@@ -440,6 +465,8 @@ public struct NotificationAppearancePreviewSamples: Sendable {
         "account": ["follow"],
         "quoted": ["reblog"],
         "context": ["mention"],
+        // 通知のレイアウトの部品の画面（`NotificationAppearancePage.sampleGroups`）で、その部品が出る通知。
+        "spoiler": ["reblog-spoiler"],
     ]
 
     private static func notifications(date: Date, sources: PreviewSampleSources) -> [MastodonNotification] {
@@ -486,6 +513,10 @@ public struct NotificationAppearancePreviewSamples: Sendable {
             ),
             MastodonNotification(id: "preview-reblog", type: .reblog, createdAt: date, account: friend, status: reshown),
             MastodonNotification(id: "preview-mention", type: .mention, createdAt: date, account: friend, status: mention),
+            // 注意書きの部品を見せる、注意書きのある自分の投稿の再掲。
+            MastodonNotification(id: "preview-reblog-spoiler", type: .reblog, createdAt: date, account: friend, status: Status(
+                id: "preview-reshown-spoiler", createdAt: date, account: scia, content: "<p>注意書きを開くと出る本文です。</p>", spoilerText: "注意書き", url: nil
+            )),
         ]
     }
 }

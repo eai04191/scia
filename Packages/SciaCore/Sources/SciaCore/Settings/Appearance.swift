@@ -232,12 +232,6 @@ public enum AppearanceCatalog {
     public static let linkCardPadding = AppearanceValue(id: "timeline.linkCardPadding", title: "内側の余白", range: 0...100, step: 1, spacing: .s2, isDetail: true)
     /// 引用とXの投稿のカードの内側の余白。
     public static let xPostPadding = AppearanceValue(id: "timeline.xPostPadding", title: "内側の余白", range: 0...100, step: 1, spacing: .s2, isDetail: true)
-    /// 引用とXの投稿のカードの、作者のアイコンと名前のgap。
-    public static let xPostAvatarNameSpacing = AppearanceValue(id: "timeline.xPostAvatarNameSpacing", title: "アイコンと名前のすき間", range: 0...100, step: 1, spacing: .s1, isDetail: true)
-    /// 引用とXの投稿のカードの、作者の行と本文のあいだ。
-    public static let xPostHeaderSpacing = AppearanceValue(id: "timeline.xPostHeaderSpacing", title: "作者の行と本文のあいだ", range: 0...100, step: 1, spacing: .s2, isDetail: true)
-    /// 引用とXの投稿のカードの、本文とメディアのあいだ。
-    public static let xPostMediaSpacing = AppearanceValue(id: "timeline.xPostMediaSpacing", title: "本文とメディアのあいだ", range: 0...100, step: 1, spacing: .s3, isDetail: true)
     /// 引用とXの投稿のカードの、作者の行に出すアイコンの一辺。
     public static let xPostAvatarSize = AppearanceValue(id: "timeline.xPostAvatarSize", title: "アイコンの大きさ", range: 0...200, step: 1, defaultValue: 18, role: .free)
     /// 投票の選択肢どうしのあいだ。
@@ -310,7 +304,7 @@ public enum AppearanceCatalog {
         AppearanceGroup(id: Self.mediaGroupID, title: Self.mediaGroupTitle, values: [mediaTileSpacing, mediaTallestAspectRatio, mediaWidestAspectRatio, mediaBesideSide, attachmentSymbolsText]),
         AppearanceGroup(id: "linkCard", title: "リンクカード", values: [linkCardTitleText, linkCardDetailText, linkCardTitleLines, linkCardDescriptionLines, linkCardLineSpacing, linkCardImageWidthRatio, linkCardPadding]),
         // Xの投稿のカードも同じ値を使うが、Xの投稿は設定でオンにしたときだけ出すため、名前には書かない。
-        AppearanceGroup(id: Self.xPostGroupID, title: "引用", values: [xPostNameText, xPostBodyText, quoteUnicodeEmojiScale, quoteCustomEmojiScale, xPostAvatarSize, xPostAvatarNameSpacing, xPostHeaderSpacing, xPostMediaSpacing, xPostPadding]),
+        AppearanceGroup(id: Self.xPostGroupID, title: "引用", values: [xPostNameText, xPostBodyText, quoteUnicodeEmojiScale, quoteCustomEmojiScale, xPostAvatarSize, xPostPadding]),
         AppearanceGroup(id: "poll", title: "投票", values: [pollOptionText, pollUnicodeEmojiScale, pollCustomEmojiScale, pollFooterText, pollOptionSpacing, pollOptionPadding, pollOptionHorizontalPadding, pollOptionCornerRadius, pollFooterSpacing]),
         // 列はサーバーが絵文字のリアクションに対応しているときだけ出るが、設定はアカウントによらないので、いつも並べる。
         AppearanceGroup(id: "reactions", title: "絵文字のリアクション", values: [reactionText, reactionSpacing, reactionPadding, reactionHorizontalPadding]),

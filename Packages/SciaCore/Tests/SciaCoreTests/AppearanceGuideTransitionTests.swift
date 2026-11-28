@@ -4,10 +4,10 @@ import Testing
 
 /// 値を変えて部品が動くあいだのガイド線の補間（docs/appearance.mdの「ガイド線」）。
 struct AppearanceGuideTransitionTests {
-    private static func guide(tag: [Int], frame: CGRect, slot: CGRect, column: (CGFloat, CGFloat)) -> StackLayoutGuide<PostLayoutPart> {
+    private static func guide(tag: [Int], frame: CGRect, slot: CGRect, column: (CGFloat, CGFloat)) -> AppearanceGuide {
         StackLayoutGuide(
             tag: tag, kind: .grid, frame: frame,
-            slots: [.init(frame: slot, content: .part(.body), index: 0, cell: nil)],
+            slots: [.init(frame: slot, content: .part("body"), index: 0, cell: nil)],
             columns: [.init(index: 0, start: column.0, end: column.1)]
         )
     }

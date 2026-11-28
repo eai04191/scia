@@ -186,6 +186,13 @@ final class PostBodyView: UIView {
     private var mediaView: MediaGridView?
     private var cardView: LinkCardView?
     private var embedView: EmbeddedPostView?
+
+    /// 囲みの中の、見本のガイド線。`space`の座標で返す。囲みを出していなければ空。
+    func quoteLayoutGuides(in space: UIView) -> [AppearanceGuide] {
+        guard let embed = Self.shown(embedView) else { return [] }
+        let origin = embed.convert(CGPoint.zero, to: space)
+        return embed.stackLayoutGuides.map { $0.offsetBy(dx: origin.x, dy: origin.y) }
+    }
     /// 投稿のカードに替わったリンクカードのスナップショット。投稿のカードの不透明度を上げる間、カードのあった位置に重ねて薄くする。
     private(set) var leavingCardSnapshot: UIView?
     /// 本文が編集で変わったら、変わらない文字を前の位置から動かす（`PostContentConfiguration.animatesTextEdit`）。
@@ -580,7 +587,6 @@ final class PostBodyView: UIView {
         view.onToggle = { [weak self] name in self?.onToggleReaction?(name) }
         view.onAdd = { [weak self] in self?.onAddReaction?() }
         view.target = { [weak self] name in self?.reactionTarget?(name) }
-        view.onHeightChange = { [weak self] in self?.invalidateRowHeight() }
         reactionsView = view
         return view
     }
@@ -630,7 +636,6 @@ final class PostBodyView: UIView {
         view.onOpenLink = { [weak self] destination in self?.embedActions.openLink?(destination) }
         view.onOpenAccount = { [weak self] in self?.embedActions.openAccount?() }
         view.onToggleSpoiler = { [weak self] kind in self?.embedActions.toggleSpoiler?(kind) }
-        view.onHeightChange = { [weak self] in self?.invalidateRowHeight() }
         view.onSelectNote = { [weak self] index in self?.embedActions.selectNote?(index) }
         view.onExpandBody = { [weak self] in self?.embedActions.expandBody?() }
         let interaction = ObjectInteraction(on: view, tapsSelf: false)

@@ -77,6 +77,8 @@ final class PostListStyle {
             _ = settings.ignoresUselessAltText
             _ = settings.appearance
             _ = settings.postLayout
+            _ = settings.notificationLayout
+            _ = settings.quoteLayout
             _ = settings.postActionBarLayout
             // アニメーションを再生するかは、選ぶまでサーバーの値に従うため、読めた値が変わったときも再描画する。
             _ = settings.serverAutoplaysAnimations

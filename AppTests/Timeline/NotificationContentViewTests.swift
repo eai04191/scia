@@ -215,6 +215,114 @@ struct NotificationAppearanceTests {
         ]
     }
 
+    /// 再掲する投稿の注意書きを開いて組んだ中身。注意書きを閉じている間は、本文とサムネイルを組み立てないため。
+    private func spoilerOpened(_ notification: MastodonNotification, settings: AppSettings) -> NotificationContentConfiguration? {
+        let vc = makeViewController(settings)
+        if let status = notification.status {
+            vc.toggleSpoiler(of: status)
+        }
+        return vc.contentConfiguration(for: notification, base: .cell()) as? NotificationContentConfiguration
+    }
+
+    /// 幅402の行に置いて並べた、部品ごとのプレビューの枠。
+    private func previewFrames(of notification: MastodonNotification, settings: AppSettings) throws -> AppearancePreviewFrames {
+        let view = try #require(makeViewController(settings).contentConfiguration(for: notification, base: .cell()).makeContentView() as? NotificationContentView)
+        let height = view.systemLayoutSizeFitting(CGSize(width: 402, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
+        view.frame = CGRect(x: 0, y: 0, width: 402, height: height)
+        view.layoutIfNeeded()
+        return view.previewFrames()
+    }
+
+    /// 通知の行は、通知のレイアウトに従って並べる（docs/notification-layout.md）。記号を見出しの右に置けば右に出て、置かなかったハンドルは出さない。
+    @Test func rowFollowsTheNotificationLayout() throws {
+        let follow = try #require(notifications().first { $0.type == .follow })
+        let standard = try previewFrames(of: follow, settings: .isolated())
+        let standardSymbol = try #require(standard[.notificationSymbol]?.first)
+        let standardHeader = try #require(standard[.notificationHeader]?.first)
+        #expect(standardSymbol.maxX <= standardHeader.minX)
+        #expect(standard[.notificationAccount] != nil)
+
+        let settings = AppSettings.isolated()
+        settings.notificationLayout = NotificationLayout(root: .stack(NotificationLayout.Stack(axis: .horizontal, alignment: .firstBaseline, children: [
+            .part(.header),
+            .part(.symbol, length: .fit),
+        ])))
+        let swapped = try previewFrames(of: follow, settings: settings)
+        let symbol = try #require(swapped[.notificationSymbol]?.first)
+        let header = try #require(swapped[.notificationHeader]?.first)
+        #expect(symbol.minX >= header.maxX)
+        #expect(swapped[.notificationAccount] == nil)
+    }
+
+    /// 再掲する投稿の部品の「表示」は、レイアウトに従う。本文を「いつも」にすれば、注意書きを閉じていても本文を組み、注意書きを「注意書きを開いたとき」にすれば、閉じている間は注意書きを組まない。
+    @Test func quotedPartsFollowTheirVisibility() throws {
+        let favourite = try #require(notifications().first { $0.type == .favourite })
+        let settings = AppSettings.isolated()
+        settings.notificationLayout = NotificationLayout(root: .stack(NotificationLayout.Stack(axis: .vertical, children: [
+            .part(.header),
+            .part(.spoiler, visibility: .spoilerOpened),
+            .part(.body),
+        ])))
+        let configuration = try #require(makeViewController(settings).contentConfiguration(for: favourite, base: .cell()) as? NotificationContentConfiguration)
+        #expect(configuration.body.text.length > 0)
+        #expect(!configuration.body.spoilerHidesContent)
+        #expect(configuration.body.spoiler == nil)
+    }
+
+    /// レイアウトに置いていない、まとめた通知のアイコンと誰が何をしたかの行のアイコンは読まない。新着を並べる前に、読み終えるのを待つため。
+    @Test func unplacedAvatarsAreNotPrefetched() throws {
+        let all = try notifications()
+        let reblog = try #require(all.first { $0.type == .reblog })
+        let favourite = try #require(all.first { $0.type == .favourite })
+        let standard = makeViewController(.isolated())
+        #expect(!standard.avatarKeys(for: reblog).isEmpty)
+        #expect(!standard.avatarKeys(for: favourite).isEmpty)
+        let settings = AppSettings.isolated()
+        settings.notificationLayout = NotificationLayout(root: .stack(NotificationLayout.Stack(axis: .vertical, children: [.part(.symbol), .part(.body)])))
+        let vc = makeViewController(settings)
+        #expect(vc.avatarKeys(for: reblog).isEmpty)
+        #expect(vc.avatarKeys(for: favourite).isEmpty)
+    }
+
+    /// 部品がコンテナからはみ出したら、コンテナのはみ出しの扱い（切る）をかける。
+    @Test func overflowingPartIsClipped() throws {
+        let follow = try #require(notifications().first { $0.type == .follow })
+        let settings = AppSettings.isolated()
+        settings.notificationLayout = NotificationLayout(root: .stack(NotificationLayout.Stack(axis: .horizontal, children: [
+            .stack(.horizontal, overflow: .clip, length: .fixed(10), [.part(.symbol, length: .fit)]),
+            .part(.header),
+        ])))
+        let view = try #require(makeViewController(settings).contentConfiguration(for: follow, base: .cell()).makeContentView() as? NotificationContentView)
+        let height = view.systemLayoutSizeFitting(CGSize(width: 402, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
+        view.frame = CGRect(x: 0, y: 0, width: 402, height: height)
+        view.layoutIfNeeded()
+        let symbol = try #require(view.subviews.first { $0 is UIImageView && !$0.isHidden })
+        #expect(symbol.layer.mask != nil)
+    }
+
+    /// 見本でガイド線を出すときは、通知の行も、通知のレイアウトのコンテナごとのガイド線を返す。部品は名前で持つ。
+    @Test func notificationRowReturnsLayoutGuides() throws {
+        let follow = try #require(notifications().first { $0.type == .follow })
+        let vc = makeViewController(.isolated())
+        vc.showsLayoutGuides = true
+        let view = try #require(vc.contentConfiguration(for: follow, base: .cell()).makeContentView() as? NotificationContentView)
+        let height = view.systemLayoutSizeFitting(CGSize(width: 402, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
+        view.frame = CGRect(x: 0, y: 0, width: 402, height: height)
+        view.layoutIfNeeded()
+        let root = try #require(view.stackLayoutGuides.first { $0.tag == [] })
+        #expect(root.kind == .grid)
+        #expect(root.slots.contains { $0.content == .part(NotificationLayoutPart.header.rawValue) })
+    }
+
+    /// 再掲する投稿の注意書きは、通知のレイアウトで決める。投稿のレイアウトに注意書きを置いていなくても出す。
+    @Test func quotedSpoilerDoesNotFollowPostLayout() throws {
+        let favourite = try #require(notifications().first { $0.type == .favourite })
+        let settings = AppSettings.isolated()
+        settings.postLayout = PostLayout.standard.removing([.spoiler])
+        let configuration = try #require(makeViewController(settings).contentConfiguration(for: favourite, base: .cell()) as? NotificationContentConfiguration)
+        #expect(configuration.body.spoiler != nil)
+    }
+
     /// 既定値と範囲の両端で、通知の行を組んで落ちず、行の高さが有限になる。通知のタイムラインは起動してすぐ描くため、ある値で落ちると設定まで戻れない。
     /// - Parameter extreme: 全項目を最小にするならfalse、最大にするならtrue、既定値のままならnil。
     @Test(arguments: [nil, false, true] as [Bool?])
@@ -238,20 +346,14 @@ struct NotificationAppearanceTests {
         }
     }
 
-    /// 再掲する投稿の、サムネイルと引用を示す行のあいだは、それぞれの項目で決まる。
-    @Test func quotedSpacingsAreIndependent() throws {
+    /// 再掲する投稿のサムネイルの大きさとすき間は、「通知の見た目」の項目で決まる。
+    @Test func quotedThumbnailsFollowNotificationSettings() throws {
         typealias N = NotificationAppearanceCatalog
         let settings = AppSettings.isolated()
-        settings.setValue(11, for: N.quotedMediaSpacing)
-        settings.setValue(13, for: N.quotedNoteSpacing)
-        settings.setValue(14, for: N.quotedSpacing)
         settings.setValue(15, for: N.quotedThumbnailSpacing)
         settings.setValue(50, for: N.quotedThumbnailSize)
         let notification = try #require(notifications().first { $0.type == .favourite })
-        let configuration = try #require(makeViewController(settings).contentConfiguration(for: notification, base: .cell()) as? NotificationContentConfiguration)
-        #expect(configuration.body.mediaSpacing == 11)
-        #expect(configuration.body.filterNoteSpacing == 13)
-        #expect(configuration.metrics.bodySpacing == 14)
+        let configuration = try #require(spoilerOpened(notification, settings: settings))
         #expect(configuration.body.media?.spacing == 15)
         #expect(configuration.body.media?.arrangement == .strip(side: 50))
     }
@@ -262,7 +364,7 @@ struct NotificationAppearanceTests {
         settings.setValue(-3, for: NotificationAppearanceCatalog.quotedBodyText)
         let typography = PostTypography(settings: settings)
         let notification = try #require(notifications().first)
-        let configuration = try #require(makeViewController(settings).contentConfiguration(for: notification, base: .cell()) as? NotificationContentConfiguration)
+        let configuration = try #require(spoilerOpened(notification, settings: settings))
         let font = try #require(configuration.body.text.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
         #expect(font.pointSize == typography.font(.notificationQuotedBody).pointSize)
         #expect(typography.standardPointSize(.notificationQuotedBody) == typography.standardPointSize(.body) - 3)
@@ -289,7 +391,6 @@ struct NotificationAppearanceTests {
     @Test func mentionContextFollowsNotificationSettings() throws {
         typealias N = NotificationAppearanceCatalog
         let settings = AppSettings.isolated()
-        settings.setValue(7, for: N.contextSpacing)
         settings.setValue(3, for: N.contextText)
         // 再掲する投稿の文字を変えても、メンションの本文は変わらない。
         settings.setValue(-5, for: N.quotedBodyText)
@@ -297,7 +398,6 @@ struct NotificationAppearanceTests {
         let notification = try #require(notifications().first { $0.type == .mention })
         let configuration = try #require(vc.contentConfiguration(for: notification, base: .cell()) as? PostContentConfiguration)
         let typography = PostTypography(settings: settings)
-        #expect(configuration.metrics.contextSpacing == 7)
         let contextFont = try #require(configuration.context?.text.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
         #expect(contextFont.pointSize == typography.font(.notificationContext).pointSize)
         #expect(configuration.context?.notificationSymbolFont?.pointSize == typography.font(.notificationHeader).pointSize)

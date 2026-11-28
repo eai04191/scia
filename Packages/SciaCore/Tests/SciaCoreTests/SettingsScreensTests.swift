@@ -135,7 +135,10 @@ struct SettingsScreensTests {
         }
 
         #expect(AppearanceChoice.allCases.filter(settings.isModified) == [choice])
-        #expect(settings.isAppearanceModified)
+        // 「引用の見た目」に並べる選択肢は、「投稿の見た目」ではなく「引用の見た目」を変えたことになる。
+        let isQuoteChoice = AppearancePage.quoteChoices.contains(choice)
+        #expect(settings.isAppearanceModified == !isQuoteChoice)
+        #expect(settings.isQuoteAppearanceModified == isQuoteChoice)
 
         settings.reset(choice)
 

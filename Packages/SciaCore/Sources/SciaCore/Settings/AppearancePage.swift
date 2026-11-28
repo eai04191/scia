@@ -3,6 +3,13 @@ public enum AppearancePage: Hashable, Sendable {
     case part(PostLayoutPart)
     /// 部品に結び付かない分類（余白、お気に入りとブーストの光、アプリ全体）。
     case group(AppearanceGroup.ID)
+    /// 「引用の見た目」の、引用のレイアウトの部品の画面（docs/quote-layout.mdの「「引用の見た目」」）。
+    case quotePart(QuoteLayoutPart)
+    /// 「引用の見た目」の、部品に結び付かない囲み全体の画面。
+    case quoteBox
+
+    /// 「引用の見た目」のすべての画面。部品の並び（`QuoteLayoutPart.allCases`）のあとに、囲み全体。
+    public static let quoteAll: [AppearancePage] = QuoteLayoutPart.allCases.map(AppearancePage.quotePart) + [.quoteBox]
 
     /// 部品に結び付かない分類。トップの木の下に、この順に並べる。
     public static let unboundGroupIDs: [AppearanceGroup.ID] = ["row", "reactionGlow", AppearanceCatalog.appGroupID]
@@ -14,14 +21,32 @@ public enum AppearancePage: Hashable, Sendable {
         switch self {
         case .part(let part): PostLayoutEditorTexts.title(of: part)
         case .group(let id): AppearanceCatalog.groups.first { $0.id == id }?.title ?? id
+        case .quotePart(let part): QuoteLayoutEditorTexts.title(of: part)
+        case .quoteBox: QuoteLayoutEditorTexts.boxTitle
         }
     }
 
-    /// URL（`settings/appearance/<名前>`）に書く名前。部品は`rawValue`、分類はID。
+    /// URL（`settings/appearance/<名前>`、`settings/quote-appearance/<名前>`）に書く名前。部品は`rawValue`、分類はID。
     public var urlName: String {
         switch self {
         case .part(let part): part.rawValue
         case .group(let id): id
+        case .quotePart(let part): part.rawValue
+        case .quoteBox: Self.quoteBoxURLName
+        }
+    }
+
+    /// 囲み全体の画面のURLでの名前。
+    private static let quoteBoxURLName = "box"
+
+    /// 「引用の見た目」の画面のURLでの名前から。
+    public init?(quoteURLName urlName: String) {
+        if let part = QuoteLayoutPart(rawValue: urlName) {
+            self = .quotePart(part)
+        } else if urlName == Self.quoteBoxURLName {
+            self = .quoteBox
+        } else {
+            return nil
         }
     }
 
@@ -55,11 +80,32 @@ public enum AppearancePage: Hashable, Sendable {
     public var sampleElements: Set<AppearanceSampleElement> { items.sampleElements }
 
     private var items: (values: [AppearanceValue], choices: [AppearanceChoice], sampleElements: Set<AppearanceSampleElement>) {
-        switch self {
+        typealias C = AppearanceCatalog
+        return switch self {
         case .group(let id):
             (AppearanceCatalog.groups.first { $0.id == id }?.values ?? [], AppearanceChoice.choices(inGroup: id), Self.groupSampleElements[id] ?? [])
         case .part(let part):
             Self.items(of: part)
+        case .quotePart(let part):
+            Self.items(of: part)
+        case .quoteBox:
+            ([C.quoteUnicodeEmojiScale, C.quoteCustomEmojiScale, C.xPostPadding], [.showsQuoteCustomEmojis, .animatesQuoteCustomEmojis], [.quote])
+        }
+    }
+
+    /// 引用のレイアウトの部品の項目（docs/quote-layout.mdの「「引用の見た目」」）。
+    private static func items(of part: QuoteLayoutPart) -> (values: [AppearanceValue], choices: [AppearanceChoice], sampleElements: Set<AppearanceSampleElement>) {
+        typealias C = AppearanceCatalog
+        return switch part {
+        case .avatar: ([C.xPostAvatarSize], [], [.quote])
+        // 名前の文字の大きさは、ハンドルにも効く。
+        case .name: ([C.xPostNameText], [], [.quote])
+        case .handle: ([], [], [.quote])
+        case .filterWarning: ([], [], [.quote, .quoteFilterWarning])
+        case .spoiler: ([], [], [.quote, .quoteSpoiler])
+        case .body: ([C.xPostBodyText], [], [.quote])
+        case .media: ([], [.embedMediaArrangement], [.quote])
+        case .note: ([], [], [.quote, .quoteNote])
         }
     }
 
@@ -89,7 +135,8 @@ public enum AppearancePage: Hashable, Sendable {
         case .poll: (group("poll"), AppearanceChoice.choices(inGroup: "poll"), [.poll])
         case .media: (group(C.mediaGroupID).filter { $0 != C.attachmentSymbolsText }, AppearanceChoice.choices(inGroup: C.mediaGroupID), [.media])
         case .linkCard: (group("linkCard"), AppearanceChoice.choices(inGroup: "linkCard"), [.linkCard])
-        case .quote: (group(C.xPostGroupID), AppearanceChoice.choices(inGroup: C.xPostGroupID), [.quote])
+        // 囲みの中の見た目は「引用の見た目」で決める。
+        case .quote: ([], [], [.quote])
         case .attachmentSymbols: ([C.attachmentSymbolsText], [], [.media])
         case .reactions: (group("reactions"), AppearanceChoice.choices(inGroup: "reactions"), [.reactions])
         case .filterNote: ([C.filterNoteText], [], [.filterNote])
@@ -105,10 +152,14 @@ public enum AppearancePage: Hashable, Sendable {
 
     /// 項目を並べる画面。
     public static func home(of value: AppearanceValue) -> AppearancePage? {
-        all.first { $0.values.contains(value) }
+        (all + quoteAll).first { $0.values.contains(value) }
     }
 
     public static func home(of choice: AppearanceChoice) -> AppearancePage? {
-        all.first { $0.choices.contains(choice) }
+        (all + quoteAll).first { $0.choices.contains(choice) }
     }
+
+    /// 「引用の見た目」に並べる数値の項目と選択肢。「投稿の見た目」の変えた項目とすべてを戻すには数えない。
+    public static let quoteValues: [AppearanceValue] = quoteAll.flatMap(\.values)
+    public static let quoteChoices: [AppearanceChoice] = quoteAll.flatMap(\.choices)
 }

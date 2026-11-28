@@ -71,9 +71,7 @@ extension TimelineViewController {
             accessibilityText: text.string,
             accountName: settings.userDisplays.display(of: notification.account, in: settings).name
         )
-        configuration.metrics.contextSpacing = settings.value(of: NotificationAppearanceCatalog.contextSpacing)
-        // 前置きと名前の行のあいだは、通知の見た目で決める。投稿のレイアウトのすき間を、その値にする。
-        postContentBuilder(for: status, itemID: itemID).placeLayout(in: &configuration, placesActionBar: configuration.actionBar != nil, contextSpacing: configuration.metrics.contextSpacing)
+        postContentBuilder(for: status, itemID: itemID).placeLayout(in: &configuration, placesActionBar: configuration.actionBar != nil)
         configuration.onOpenContextAccount = { [weak self] in self?.onOpenProfile?(notification.account) }
         configuration.contextTarget = userTarget(for: notification.account, id: .notification(notification.id))
         return configuration
@@ -87,27 +85,29 @@ extension TimelineViewController {
         let shown = status.displayed
         let typography = PostTypography(settings: settings)
         let bodyFont = typography.font(.notificationQuotedBody)
-        var media = mediaContent(for: status)
+        // 注意書きを置いていなければ開く手段がないので、注意書きのある投稿では「注意書きを開いたとき」の子を出さない（docs/post-layout.mdの「部品を置かないとき」と同じ）。
+        let placesSpoiler = settings.notificationLayout.parts.contains(.spoiler)
+        let layout = notificationLayout(spoilerOpened: shown.spoilerText.isEmpty || (placesSpoiler && !spoilerExpansion.isCollapsed(status)))
+        // レイアウトに置いた部品だけを組み立てる。置いていない部品は、画像も読まない。
+        let placed = Set(layout.parts)
+        var media = placed.contains(.thumbnails) ? mediaContent(for: status) : nil
         media?.arrangement = .strip(side: settings.value(of: N.quotedThumbnailSize))
         media?.spacing = settings.value(of: N.quotedThumbnailSpacing)
-        var configuration = headerConfiguration(
-            for: notification,
-            body: PostBodyContent(
-                filterWarning: filterWarning(of: status, base: base),
-                spoiler: spoiler(of: status, base: base, color: .secondaryLabel, font: bodyFont),
-                text: postContentBuilder.body(of: shown, base: base, color: .secondaryLabel, font: bodyFont, joinsLines: true),
+        var body = PostBodyContent(
+                // 再掲するのは自分の投稿で、フィルターは自分の投稿に警告を出さない（`StatusFiltering.verdict`）ので、警告は組み立てない。
+                spoiler: placed.contains(.spoiler) ? spoiler(of: status, base: base, color: .secondaryLabel, font: bodyFont, followsPostLayout: false) : nil,
+                text: placed.contains(.body) ? postContentBuilder.body(of: shown, base: base, color: .secondaryLabel, font: bodyFont, joinsLines: true) : NSAttributedString(),
                 maximumLines: Int(settings.value(of: N.quotedBodyLines)),
                 media: media,
-                mediaSpacing: settings.value(of: N.quotedMediaSpacing),
+                mediaSpacing: 0,
                 statusID: shown.id,
                 hashtagAccount: shown.account,
                 // 再掲では引用のカードを出さず、引用のある投稿であることだけを、一番下の1行で示す。
-                filterNote: shown.quote == nil ? nil : postContentBuilder.quoteNote(font: typography.font(.notificationQuotedNote)),
-                filterNoteSpacing: settings.value(of: N.quotedNoteSpacing)
-            ),
-            bodySpacing: settings.value(of: N.quotedSpacing),
-            base: base
-        )
+                filterNote: shown.quote == nil || !placed.contains(.quoteNote) ? nil : postContentBuilder.quoteNote(font: typography.font(.notificationQuotedNote))
+            )
+        // 閉じた注意書きで隠すものは、注意書きの開閉を当てたレイアウトで外してある。投稿の行と同じく、レイアウトの「表示」に任せる。
+        body.spoilerHidesContent = false
+        var configuration = headerConfiguration(for: notification, body: body, layout: layout, base: base)
         configuration.bodyKind = .quotedPost
         configuration.reactionGlow = postContentBuilder.reactionGlow(for: shown)
         configuration.onOpenLink = { [weak self] destination in self?.onOpenLink?(destination, shown) }
@@ -128,8 +128,9 @@ extension TimelineViewController {
     /// ハンドルは誰が何をしたかの行の続きなので、再掲する投稿より詰めて置く。
     /// まとめた行では、並べたアイコンで誰からかが分かるため、ハンドルを添えない。
     private func headerOnlyConfiguration(for notification: MastodonNotification, base: UIListContentConfiguration) -> NotificationContentConfiguration {
-        if notification.isGroup {
-            return headerConfiguration(for: notification, body: PostBodyContent(text: NSAttributedString(), mediaSpacing: 0), bodySpacing: 0, base: base)
+        let layout = notificationLayout(spoilerOpened: true)
+        if notification.isGroup || !layout.parts.contains(.handle) {
+            return headerConfiguration(for: notification, body: PostBodyContent(text: NSAttributedString(), mediaSpacing: 0), layout: layout, base: base)
         }
         let acct = NSAttributedString(string: "@\(notification.account.acct)", attributes: [
             .font: PostTypography(settings: settings).font(.notificationAccount),
@@ -139,7 +140,7 @@ extension TimelineViewController {
             for: notification,
             // ハンドルの下には添付ファイルを置かないため、本文と添付ファイルのあいだの余白は使われない。
             body: PostBodyContent(text: acct, mediaSpacing: 0),
-            bodySpacing: settings.value(of: NotificationAppearanceCatalog.accountSpacing),
+            layout: layout,
             base: base
         )
         configuration.bodyKind = .account
@@ -149,7 +150,7 @@ extension TimelineViewController {
     private func headerConfiguration(
         for notification: MastodonNotification,
         body: PostBodyContent,
-        bodySpacing: CGFloat,
+        layout: NotificationLayout,
         base: UIListContentConfiguration
     ) -> NotificationContentConfiguration {
         typealias N = NotificationAppearanceCatalog
@@ -209,17 +210,16 @@ extension TimelineViewController {
                 avatarSize: settings.value(of: AppearanceCatalog.avatarSize),
                 headerFont: font,
                 symbolFont: PostTypography(settings: settings).font(.notificationSymbol),
-                bodySpacing: bodySpacing,
                 symbolSpacing: settings.value(of: N.symbolSpacing),
                 avatarSpacing: settings.layoutSpacing(.s2),
                 groupAvatarSize: settings.value(of: N.groupAvatarSize),
-                groupAvatarSpacing: settings.value(of: N.groupAvatarSpacing),
-                groupAvatarHeaderSpacing: settings.value(of: N.groupAvatarHeaderSpacing)
+                groupAvatarSpacing: settings.value(of: N.groupAvatarSpacing)
             ),
             mediaImages: mediaImages,
             avatarImages: avatarImages,
             emojiImages: settings.animatesCustomEmojis ? emojiImages : nil
         )
+        configuration.layoutNode = layout.stackNode { CGFloat(settings.layoutSpacing($0)) }
         if let emoji = reactionEmoji {
             // カスタム絵文字は画像の文字で読めないので、本文と同じくショートコードで読む。
             configuration.headerAccessibilityText = PostTexts.notificationHeader(
@@ -236,7 +236,7 @@ extension TimelineViewController {
         }
         if notification.isGroup {
             let accounts = notification.sampleAccounts
-            configuration.groupAvatars = accounts.map(avatarContent(of:))
+            configuration.groupAvatars = layout.parts.contains(.groupAvatars) ? accounts.map(avatarContent(of:)) : []
             configuration.groupAccountNames = accounts.map { settings.userDisplays.display(of: $0, in: settings).name }
             configuration.onOpenGroupAccount = { [weak self] index in
                 guard accounts.indices.contains(index) else { return }
@@ -250,6 +250,13 @@ extension TimelineViewController {
 }
 
 extension TimelineViewController {
+    /// 通知の行のレイアウト。注意書きを開いているかで、出さない子を外す（docs/notification-layout.mdの「出すかどうか」）。
+    /// 子を外す前に位置を付け、外したあとも編集画面の木の項目と結び付くようにする。
+    func notificationLayout(spoilerOpened: Bool) -> NotificationLayout {
+        let layout = settings.notificationLayout
+        return (showsLayoutGuides ? layout.taggingGuides() : layout).showing(spoilerOpened: spoilerOpened, actionBarOpened: false)
+    }
+
     /// 通知を送った人の名前の前に置くアイコン。行の上下の中央に置き、そうすると字面の下端より下に出る大きさなら、下端を字面の下端に揃えて上へ伸ばす。
     /// 下に続く本文は字面の下端から測って置くので、それより下へ出ると、余白が設定より狭くなったり重なったりするため。
     /// 届くまでは同じ大きさの灰色で場所を取っておく。
@@ -285,7 +292,10 @@ extension TimelineViewController {
             return avatarKeys(for: status)
         }
         guard NotificationAppearance(notification.type).phrase.includesName else { return [] }
+        // レイアウトに置いていない部品のアイコンは出さないので、読まない。
+        let placed = Set(settings.notificationLayout.parts)
         if notification.isGroup {
+            guard placed.contains(.groupAvatars) else { return [] }
             let side = settings.value(of: NotificationAppearanceCatalog.groupAvatarSize)
             guard side > 0 else { return [] }
             return notification.sampleAccounts.compactMap { account in
@@ -294,7 +304,7 @@ extension TimelineViewController {
             }
         }
         let side = headerAvatarSide
-        guard side > 0 else { return [] }
+        guard side > 0, placed.contains(.header) else { return [] }
         return notificationAvatarKey(of: notification.account, side: side).map { [$0] } ?? []
     }
 

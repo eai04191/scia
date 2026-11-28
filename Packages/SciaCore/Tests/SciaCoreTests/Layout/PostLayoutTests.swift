@@ -249,22 +249,6 @@ struct PostLayoutTests {
         #expect(PostLayout.standard.removing([.actionBar]) == .compact)
     }
 
-    /// 前置きと名前の行のあいだだけを変え、名前の行と本文のあいだは変えない。
-    /// アイコンの下を空けない並べ方では、グリッドの行のすき間を変えるので、名前の行と本文のあいだも変わる。その並べ方は組み込みのプリセットにないので、ここでは確かめない。
-    @Test(arguments: shapes.filter(\.leavesSpaceBelowAvatar))
-    func gapAfterContextChangesOnlyThatPair(layout: PostLayout) throws {
-        let changed = layout.settingGap(after: .contextText, to: .length(3))
-        let node = changed.stackNode { _ in 100 }
-        let result = try #require(StackLayout.layout(node, width: 300) { part, width in
-            [.contextText, .name, .body].contains(part) ? StackLayoutMeasure(size: CGSize(width: min(width, 50), height: 20)) : nil
-        })
-        let context = try #require(result.frames[.contextText])
-        let name = try #require(result.frames[.name])
-        let body = try #require(result.frames[.body])
-        #expect(name.minY - context.maxY == 3)
-        #expect(body.minY - name.maxY == 100)
-    }
-
     private static func measure(_ part: PostLayoutPart, _ width: CGFloat) -> StackLayoutMeasure? {
         switch part {
         case .avatar: StackLayoutMeasure(size: CGSize(width: min(width, 40), height: 40))
@@ -285,19 +269,6 @@ struct PostLayoutTests {
         #expect(before.frames == after.frames)
         #expect(changed.leavesSpaceBelowAvatar)
         #expect(changed.placesAvatarBeforeText)
-    }
-
-    /// 横並びで前置きと次の子のあいだを変えても、ほかの子の幅の割り当ては変えない。
-    @Test func gapAfterContextKeepsOtherSlotsInARow() throws {
-        let original = PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, gap: .length(8), children: [
-            .part(.contextText, length: .fixed(50)),
-            .part(.name, length: .fit),
-            .part(.time, length: .fit),
-        ])))
-        let changed = original.settingGap(after: .contextText, to: .length(8))
-        let before = try #require(StackLayout.layout(original.stackNode { _ in 8 }, width: 300, measure: Self.measure))
-        let after = try #require(StackLayout.layout(changed.stackNode { _ in 8 }, width: 300, measure: Self.measure))
-        #expect(before.frames == after.frames)
     }
 
     /// コンテナのはみ出しの扱いは、書き出して読み戻しても変わらない。書いていなければ既定（表示する）にする。

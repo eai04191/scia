@@ -33,6 +33,9 @@ public enum PostLayoutEditorTexts {
         case .filterNote: "フィルターの注記"
         case .actionBar: "アクションバー"
         case .nextPosts: "次の投稿を並べる"
+        case .quoteSpoiler: "引用元の注意書き"
+        case .quoteFilterWarning: "引用元のフィルターの警告"
+        case .quoteNote: "引用元の投票"
         }
     }
 
@@ -64,7 +67,12 @@ public enum PostLayoutEditorTexts {
 
     /// 閉じたコンテナの行の名前。中の部品を、入れ子の中まで並びの順に、かっこで添える。
     public static func collapsedTitle(of kind: PostLayout.BoxKind, parts: [PostLayoutPart]) -> TextLists.ItemList {
-        TextLists.ItemList(prefix: "\(title(of: kind))（", TextLists.items(parts.map(title(of:))), suffix: "）")
+        collapsedTitle(of: kind, partTitles: parts.map(title(of:)))
+    }
+
+    /// 閉じたコンテナの行の名前。中の部品の名前を添える。
+    public static func collapsedTitle(of kind: LayoutBoxKind, partTitles: [String]) -> TextLists.ItemList {
+        TextLists.ItemList(prefix: "\(title(of: kind))（", TextLists.items(partTitles), suffix: "）")
     }
 
     public static func title(of kind: PostLayout.BoxKind) -> String {

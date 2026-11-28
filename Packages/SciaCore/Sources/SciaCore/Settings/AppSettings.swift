@@ -390,13 +390,33 @@ public final class AppSettings {
     }
 
     public var isAppearanceModified: Bool {
-        AppearanceCatalog.values.contains(where: isModified) || AppearanceStorage.fieldNames.contains { isModified(key: AppearanceStorage.key($0)) } || isPostLayoutModified
+        Self.postAppearanceKeys.contains { isModified(key: $0) } || isPostLayoutModified
     }
 
-    /// 「投稿の見た目」の数値と選択肢とレイアウトを、すべて親のプリセットの値に従わせる。
+    /// 「投稿の見た目」の数値と選択肢とレイアウトを、すべて親のプリセットの値に従わせる。「引用の見た目」に並べる項目は変えない。
     public func resetAppearance() {
-        reset(AppearanceCatalog.values)
-        reset(keys: AppearanceStorage.fieldNames.map(AppearanceStorage.key) + [Keys.postLayout])
+        reset(keys: Self.postAppearanceKeys + [Keys.postLayout])
+    }
+
+    /// 「投稿の見た目」に並べる数値と選択肢の保存の名前。「引用の見た目」に並べる項目は除く。
+    static var postAppearanceKeys: [String] {
+        let quoteKeys = Set(quoteAppearanceKeys)
+        return (AppearanceCatalog.values.map(appearanceKey) + AppearanceStorage.fieldNames.map(AppearanceStorage.key)).filter { !quoteKeys.contains($0) }
+    }
+
+    /// 「引用の見た目」に並べる数値と選択肢の保存の名前。
+    static var quoteAppearanceKeys: [String] {
+        AppearancePage.quoteValues.map(appearanceKey) + AppearancePage.quoteChoices.map { AppearanceStorage.key($0.field) }
+    }
+
+    /// 「引用の見た目」の数値と選択肢とレイアウトのどれかを、読んでいるプリセットが変えたか。
+    public var isQuoteAppearanceModified: Bool {
+        Self.quoteAppearanceKeys.contains { isModified(key: $0) } || isQuoteLayoutModified
+    }
+
+    /// 「引用の見た目」の数値と選択肢とレイアウトを、すべて親のプリセットの値に従わせる。
+    public func resetQuoteAppearance() {
+        reset(keys: Self.quoteAppearanceKeys + [Keys.quoteLayout])
     }
 
     /// 投稿のレイアウトを、読んでいるプリセットが変えたか。
@@ -411,12 +431,33 @@ public final class AppSettings {
 
     /// 「通知の見た目」の数値のどれかを、読んでいるプリセットが変えたか。
     public var isNotificationAppearanceModified: Bool {
-        NotificationAppearanceCatalog.values.contains(where: isModified)
+        NotificationAppearanceCatalog.values.contains(where: isModified) || isNotificationLayoutModified
     }
 
-    /// 「通知の見た目」の数値を、すべて親のプリセットの値に従わせる。
+    /// 「通知の見た目」の数値とレイアウトを、すべて親のプリセットの値に従わせる。
     public func resetNotificationAppearance() {
         reset(NotificationAppearanceCatalog.values)
+        reset(keys: [Keys.notificationLayout])
+    }
+
+    /// 引用のレイアウトを、読んでいるプリセットが変えたか。
+    public var isQuoteLayoutModified: Bool {
+        isModified(key: Keys.quoteLayout)
+    }
+
+    /// 引用のレイアウトを、親のプリセットの値に従わせる。
+    public func resetQuoteLayout() {
+        reset(keys: [Keys.quoteLayout])
+    }
+
+    /// 通知のレイアウトを、読んでいるプリセットが変えたか。
+    public var isNotificationLayoutModified: Bool {
+        isModified(key: Keys.notificationLayout)
+    }
+
+    /// 通知のレイアウトを、親のプリセットの値に従わせる。
+    public func resetNotificationLayout() {
+        reset(keys: [Keys.notificationLayout])
     }
 
     /// 項目を、親のプリセットの値に従わせる。
@@ -641,40 +682,84 @@ public final class AppSettings {
     /// 持っていなければ、親の組み込みのプリセットのレイアウト（標準なら`PostLayout.standard`）。読めない値は、持っていないときと同じにする。
     public var postLayout: PostLayout {
         get {
-            switch value(Keys.postLayout) {
-            case .text(let json):
-                if let parsed = parsedPostLayout, parsed.json == json { return parsed.layout }
-                guard case .success(let layout) = PostLayoutFile.read(Data(json.utf8)) else {
-                    noteUnreadable(Keys.postLayout)
-                    return .standard
-                }
-                parsedPostLayout = (json, layout)
-                return layout
-            case nil: return .standard
-            default:
-                noteUnreadable(Keys.postLayout)
-                return .standard
-            }
+            let (layout, parsed) = storedLayout(Keys.postLayout, parsed: parsedPostLayout, default: .standard)
+            parsedPostLayout = parsed
+            return layout
         }
         set { write(.text(Self.storedText(of: newValue)), Keys.postLayout) }
+    }
+
+    /// 通知の行のレイアウト。プリセットが持つ設定の値の1つ（docs/notification-layout.mdの「プリセットとの関係」）。
+    /// 持っていなければ、組み込みのレイアウト。読めない値は、持っていないときと同じにする。
+    public var notificationLayout: NotificationLayout {
+        get {
+            let (layout, parsed) = storedLayout(Keys.notificationLayout, parsed: parsedNotificationLayout, default: .standard)
+            parsedNotificationLayout = parsed
+            return layout
+        }
+        set { write(.text(Self.storedText(of: newValue)), Keys.notificationLayout) }
+    }
+
+    /// 引用の囲みとXの投稿の囲みのレイアウト。プリセットが持つ設定の値の1つ（docs/quote-layout.mdの「プリセットとの関係」）。
+    /// 持っていなければ、組み込みのレイアウト。読めない値は、持っていないときと同じにする。
+    public var quoteLayout: QuoteLayout {
+        get {
+            let (layout, parsed) = storedLayout(Keys.quoteLayout, parsed: parsedQuoteLayout, default: .standard)
+            parsedQuoteLayout = parsed
+            return layout
+        }
+        set { write(.text(Self.storedText(of: newValue)), Keys.quoteLayout) }
     }
 
     /// 最後に読んだレイアウトの文字列と、読んだ結果。行を組むたびに読むので、同じ文字列は読み直さない。
     /// 編集画面で値を変えるたびに文字列が変わるので、前に読んだものは残さない。
     @ObservationIgnored private var parsedPostLayout: (json: String, layout: PostLayout)?
+    @ObservationIgnored private var parsedNotificationLayout: (json: String, layout: NotificationLayout)?
+    @ObservationIgnored private var parsedQuoteLayout: (json: String, layout: QuoteLayout)?
+
+    /// `key`に持つレイアウトと、次に読むときに使う読んだ結果。
+    private func storedLayout<Part>(_ key: String, parsed: (json: String, layout: PartLayout<Part>)?, default fallback: PartLayout<Part>) -> (PartLayout<Part>, (json: String, layout: PartLayout<Part>)?) {
+        switch value(key) {
+        case .text(let json):
+            if let parsed, parsed.json == json { return (parsed.layout, parsed) }
+            guard case .success(let layout) = PostLayoutFile.read(Data(json.utf8), as: Part.self) else {
+                noteUnreadable(key)
+                return (fallback, parsed)
+            }
+            return (layout, (json, layout))
+        case nil: return (fallback, parsed)
+        default:
+            noteUnreadable(key)
+            return (fallback, parsed)
+        }
+    }
 
     /// プリセットに持つ、レイアウトの文字列。
-    nonisolated static func storedText(of layout: PostLayout) -> String {
+    nonisolated static func storedText<Part>(of layout: PartLayout<Part>) -> String {
         String(decoding: PostLayoutFile.write(layout), as: UTF8.self)
     }
 
     /// レイアウトのファイルを読み込み、編集しているプリセットのレイアウトにする。読めなければ、レイアウトを変えずに理由を返す。
     public func importPostLayout(_ data: Data) -> PostLayoutFile.ReadError? {
-        switch PostLayoutFile.read(data) {
+        importLayout(data, as: PostLayoutPart.self) { postLayout = $0 }
+    }
+
+    /// 引用のレイアウトのファイルを読み込み、編集しているプリセットの引用のレイアウトにする。読めなければ、変えずに理由を返す。
+    public func importQuoteLayout(_ data: Data) -> PostLayoutFile.ReadError? {
+        importLayout(data, as: QuoteLayoutPart.self) { quoteLayout = $0 }
+    }
+
+    /// 通知のレイアウトのファイルを読み込み、編集しているプリセットの通知のレイアウトにする。読めなければ、変えずに理由を返す。
+    public func importNotificationLayout(_ data: Data) -> PostLayoutFile.ReadError? {
+        importLayout(data, as: NotificationLayoutPart.self) { notificationLayout = $0 }
+    }
+
+    private func importLayout<Part>(_ data: Data, as part: Part.Type, store: (PartLayout<Part>) -> Void) -> PostLayoutFile.ReadError? {
+        switch PostLayoutFile.read(data, as: part) {
         case .success(let layout):
             // 保存する形は読み込んだファイルより大きくなることがある（字下げなど）。保存したあとに読み戻せなければ、標準に戻ってしまうので、読み込まない。
-            guard case .success = PostLayoutFile.read(Data(Self.storedText(of: layout).utf8)) else { return .tooLarge }
-            postLayout = layout
+            guard case .success = PostLayoutFile.read(Data(Self.storedText(of: layout).utf8), as: part) else { return .tooLarge }
+            store(layout)
             return nil
         case .failure(let error):
             return error
@@ -684,6 +769,16 @@ public final class AppSettings {
     /// 編集しているプリセットのレイアウトを、ファイルに書き出す形にする。
     public var postLayoutFileData: Data {
         PostLayoutFile.write(postLayout)
+    }
+
+    /// 編集しているプリセットの引用のレイアウトを、ファイルに書き出す形にする。
+    public var quoteLayoutFileData: Data {
+        PostLayoutFile.write(quoteLayout)
+    }
+
+    /// 編集しているプリセットの通知のレイアウトを、ファイルに書き出す形にする。
+    public var notificationLayoutFileData: Data {
+        PostLayoutFile.write(notificationLayout)
     }
 
     /// レイアウトのすき間の段の長さ。プリセットの親をたどった先の組み込みのプリセットの段に従う（docs/post-layout.md）。
@@ -965,6 +1060,8 @@ public final class AppSettings {
         static let composeToolLayout = "composeToolLayout"
         static let postActionBarLayout = "postActionBarLayout"
         static let postLayout = "postLayout"
+        static let notificationLayout = "notificationLayout"
+        static let quoteLayout = "quoteLayout"
         static let postLeadingSwipeLayout = "postLeadingSwipeLayout"
         static let postTrailingSwipeLayout = "postTrailingSwipeLayout"
         static let showsActionBarItemsInMenu = "showsActionBarItemsInMenu"

@@ -27,7 +27,6 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
     case showsActionBarCounts
     case showsReadMore
     case mediaDisplay
-    case showsEmbedAvatar
     case showsReactionGlow
     case showsCustomEmojis
     case showsNameCustomEmojis
@@ -55,9 +54,9 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
         case "name": [.timeStyle, .showsNameCustomEmojis, .animatesNameCustomEmojis, .boldsName]
         case "body": [.showsReadMore, .showsCustomEmojis, .animatesBodyCustomEmojis]
         case "spoiler": [.showsSpoilerCustomEmojis, .animatesSpoilerCustomEmojis, .showsSpoilerTextCustomEmojis, .animatesSpoilerTextCustomEmojis]
-        case "media": [.mediaDisplay, .mediaArrangement, .embedMediaArrangement, .tiltsStackedPhotos, .showsMediaBadges]
+        case "media": [.mediaDisplay, .mediaArrangement, .tiltsStackedPhotos, .showsMediaBadges]
         case "linkCard": [.boldsLinkCardTitle, .showsLinkCardImage, .linkCardThumbnailSide, .showsLinkCardSite]
-        case AppearanceCatalog.xPostGroupID: [.showsEmbedAvatar, .showsQuoteCustomEmojis, .animatesQuoteCustomEmojis]
+        case AppearanceCatalog.xPostGroupID: [.embedMediaArrangement, .showsQuoteCustomEmojis, .animatesQuoteCustomEmojis]
         case "poll": [.showsPollCustomEmojis, .animatesPollCustomEmojis]
         case "reactions": [.animatesReactionCustomEmojis]
         case AppearanceCatalog.actionBarGroupID: [.showsActionBarCounts]
@@ -82,7 +81,7 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
         case .emojiStyle: "絵文字"
         case .animatesCustomEmojis: "カスタム絵文字のアニメーションを再生する"
         case .mediaArrangement: "並べ方"
-        case .embedMediaArrangement: "引用"
+        case .embedMediaArrangement: "並べ方"
         case .tiltsStackedPhotos: "写真を傾ける"
         case .showsMediaBadges: "ALTやGIFのバッジを表示"
         case .boldsLinkCardTitle: "タイトルを太字にする"
@@ -96,7 +95,6 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
         case .reactionGlowLightFavouriteColor: "ライトモードのお気に入りの色"
         case .showsReadMore: "“続きを読む”を表示"
         case .mediaDisplay: "表示"
-        case .showsEmbedAvatar: "アイコンを表示"
         case .showsReactionGlow: "光を表示"
         case .showsCustomEmojis, .showsNameCustomEmojis, .showsContextCustomEmojis, .showsSpoilerCustomEmojis, .showsSpoilerTextCustomEmojis, .showsPollCustomEmojis, .showsQuoteCustomEmojis: "カスタム絵文字を表示"
         case .animatesNameCustomEmojis, .animatesContextCustomEmojis, .animatesBodyCustomEmojis, .animatesSpoilerCustomEmojis, .animatesSpoilerTextCustomEmojis, .animatesPollCustomEmojis, .animatesQuoteCustomEmojis, .animatesReactionCustomEmojis: "カスタム絵文字のアニメーションを再生する"
@@ -144,7 +142,6 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
         case .showsActionBarCounts: .firstOf([.part(.actionBarCounts), .part(.actionBar)])
         case .showsReadMore: .firstOf([.part(.readMore), .part(.truncatedBody)])
         case .mediaDisplay: .firstOf([.part(.media), .part(.besideMedia)])
-        case .showsEmbedAvatar: .part(.xPostAvatar)
         case .showsReactionGlow: .part(.reactionGlow)
         case .showsCustomEmojis: .firstOf([.part(.customEmojis), .part(.bodyText)])
         case .showsNameCustomEmojis: .firstOf([.part(.nameCustomEmojis), .part(.nameRow)])
@@ -311,7 +308,6 @@ extension AppearanceChoice {
         case .reactionGlowFillsWidthWhenAlone: .toggle(\.reactionGlowFillsWidthWhenAlone)
         case .reactionGlowLightFavouriteColor: .options(\.reactionGlowLightFavouriteColor, [(.orange, "橙"), (.yellow, "黄色")])
         case .showsReadMore: .toggle(\.showsReadMore)
-        case .showsEmbedAvatar: .toggle(\.showsEmbedAvatar)
         case .showsReactionGlow: .toggle(\.showsReactionGlow)
         case .showsCustomEmojis: .toggle(\.showsCustomEmojis)
         case .showsNameCustomEmojis: .toggle(\.showsNameCustomEmojis)

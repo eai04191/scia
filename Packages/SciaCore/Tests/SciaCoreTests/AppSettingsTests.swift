@@ -477,14 +477,14 @@ struct AppSettingsTests {
     @Test func notificationAppearancePersistsAndResetsAlone() throws {
         let defaults = try makeDefaults()
         let settings = AppSettings(defaults: defaults)
-        settings.setValue(37, for: NotificationAppearanceCatalog.quotedMediaSpacing)
+        settings.setValue(37, for: NotificationAppearanceCatalog.quotedThumbnailSpacing)
         settings.setValue(4, for: AppearanceCatalog.bodyText)
         let relaunched = AppSettings(defaults: defaults)
-        #expect(relaunched.value(of: NotificationAppearanceCatalog.quotedMediaSpacing) == 37)
+        #expect(relaunched.value(of: NotificationAppearanceCatalog.quotedThumbnailSpacing) == 37)
         #expect(relaunched.isNotificationAppearanceModified)
         relaunched.resetNotificationAppearance()
         #expect(!relaunched.isNotificationAppearanceModified)
-        #expect(AppSettings(defaults: defaults).value(of: NotificationAppearanceCatalog.quotedMediaSpacing) == NotificationAppearanceCatalog.quotedMediaSpacing.defaultValue)
+        #expect(AppSettings(defaults: defaults).value(of: NotificationAppearanceCatalog.quotedThumbnailSpacing) == NotificationAppearanceCatalog.quotedThumbnailSpacing.defaultValue)
         #expect(AppSettings(defaults: defaults).value(of: AppearanceCatalog.bodyText) == 4)
     }
 

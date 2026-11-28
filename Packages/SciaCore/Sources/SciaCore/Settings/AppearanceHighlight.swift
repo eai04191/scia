@@ -111,9 +111,6 @@ public enum AppearanceHighlight: Equatable, Sendable {
             (C.xPostNameText, .part(.xPostName)),
             (C.xPostBodyText, .part(.xPostBody)),
             (C.xPostAvatarSize, .part(.xPostAvatar)),
-            (C.xPostAvatarNameSpacing, .horizontalGap(leading: [.xPostAvatar], trailing: [.xPostName])),
-            (C.xPostHeaderSpacing, .verticalGap(above: [.xPostHeader], below: [.xPostBody])),
-            (C.xPostMediaSpacing, .firstOf([.verticalGap(above: [.xPostBody], below: [.xPostMedia]), .horizontalGap(leading: [.xPostBody], trailing: [.xPostBesideMedia])])),
             (C.xPostPadding, .part(.xPostPaddingBands)),
 
             (C.pollFooterText, .part(.pollSummary)),
@@ -143,7 +140,6 @@ public enum AppearanceHighlight: Equatable, Sendable {
         let notificationPairs: [(AppearanceValue, AppearanceHighlight)] = [
             (N.groupAvatarSize, .part(.groupAvatars)),
             (N.groupAvatarSpacing, .part(.groupAvatarGaps)),
-            (N.groupAvatarHeaderSpacing, .verticalGap(above: [.groupAvatars], below: [.notificationHeaderGlyphs])),
 
             (N.headerText, .part(.notificationHeader)),
             (N.headerAvatarSize, .firstOf([.part(.notificationHeaderAvatar), .part(.notificationHeader)])),
@@ -157,19 +153,14 @@ public enum AppearanceHighlight: Equatable, Sendable {
             ])),
 
             (N.accountText, .part(.notificationAccount)),
-            (N.accountSpacing, .verticalGap(above: [.notificationHeaderGlyphs], below: [.notificationAccountGlyphs])),
 
-            (N.quotedSpacing, .verticalGap(above: [.notificationHeaderGlyphs], below: [.quotedSpoiler, .quotedBodyGlyphs, .quotedMedia])),
             (N.quotedBodyText, .part(.quotedBodyText)),
             (N.quotedBodyLines, .part(.quotedBodyText)),
-            (N.quotedMediaSpacing, .verticalGap(above: [.quotedBodyGlyphs], below: [.quotedMedia])),
             (N.quotedThumbnailSize, .part(.quotedThumbnails)),
             (N.quotedThumbnailSpacing, .part(.quotedThumbnailGaps)),
             (N.quotedNoteText, .part(.quotedNote)),
-            (N.quotedNoteSpacing, .verticalGap(above: [.quotedMedia, .quotedBodyGlyphs], below: [.quotedNote])),
 
             (N.contextText, .part(.contextLine)),
-            (N.contextSpacing, .verticalGap(above: [.contextLine], below: [.avatar])),
         ]
         return Dictionary(uniqueKeysWithValues: (pairs + notificationPairs).map { ($0.0.id, $0.1) })
     }()
