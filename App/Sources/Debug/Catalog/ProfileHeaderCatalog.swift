@@ -375,8 +375,7 @@ enum ProfileHeaderCatalog {
             showsRelationshipActivity: showsRelationshipActivity,
             tab: tab,
             postsFilter: postsFilter,
-            avatarShape: avatarShape,
-            animatesAvatar: false,
+            avatar: AvatarAppearance(shape: avatarShape, showsBorder: true, animates: false),
             animatesCustomEmojis: false,
             text: AppearanceSource(settings: AppDependencies.settings).plainText(at: nil),
             isRemote: account.acct.contains("@"),
@@ -398,8 +397,7 @@ enum ProfileHeaderCatalog {
         _ = header.setFeatured(tags: featuredTags, endorsements: ProfileEndorsementsShelfView.Content(
             accounts: endorsements,
             hasMore: hasMoreEndorsements,
-            avatarShape: avatarShape,
-            animatesAvatars: false,
+            avatar: AvatarAppearance(shape: avatarShape, showsBorder: true, animates: false),
             animatesCustomEmojis: false,
             text: content.text
         ))
@@ -450,8 +448,7 @@ private extension ProfileHeaderView.Content {
             showsRelationshipActivity: showsRelationshipActivity,
             tab: tab ?? self.tab,
             postsFilter: postsFilter ?? self.postsFilter,
-            avatarShape: avatarShape,
-            animatesAvatar: animatesAvatar,
+            avatar: avatar,
             animatesCustomEmojis: animatesCustomEmojis,
             text: text,
             isRemote: isRemote,

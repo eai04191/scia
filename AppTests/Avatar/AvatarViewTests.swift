@@ -22,7 +22,7 @@ struct AvatarViewTests {
         var plays = true
         let view = AvatarView(store: AvatarImageStore { _ in Data() }, playsAnimatedImages: { plays })
         view.frame = CGRect(x: 0, y: 0, width: 40, height: 40)
-        view.apply(AvatarView.Content(url: url, shape: .circle, animates: true))
+        view.apply(AvatarView.Content(url: url, appearance: AvatarAppearance(shape: .circle, showsBorder: true, animates: true), animates: true))
         #expect(view.loadingKey?.animates == true)
 
         plays = false
@@ -41,10 +41,10 @@ struct AvatarViewTests {
             UIColor.black.setFill()
             context.fill(bounds)
         }
-        let icon = try #require(AvatarIcon.image(square, side: side, shape: shape))
+        let icon = try #require(AvatarIcon.image(square, side: side, appearance: AvatarAppearance(shape: shape, showsBorder: false, animates: false)))
         let view = AvatarView(store: AvatarImageStore { _ in Data() }, playsAnimatedImages: { false })
         view.frame = bounds
-        view.apply(AvatarView.Content(url: nil, shape: shape, animates: false))
+        view.apply(AvatarView.Content(url: nil, appearance: AvatarAppearance(shape: shape, showsBorder: true, animates: false), animates: false))
         view.layoutIfNeeded()
         // 形だけを比べるため、地の色と縁の線を外す。
         view.backgroundColor = .black

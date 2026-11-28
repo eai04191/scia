@@ -25,7 +25,7 @@ struct NotificationAppearanceEditorView: View {
 
     /// 重ねて開く画面。
     enum Destination: Hashable {
-        /// 部品のアイテムの画面か、分類の画面。
+        /// 部品のアイテムの画面か、グループの画面。
         case page(NotificationAppearancePage)
         case layout
 
@@ -86,15 +86,7 @@ struct NotificationAppearanceEditorView: View {
         .fileImporter(isPresented: $importsLayout, allowedContentTypes: [.json]) { result in
             importLayout(result)
         }
-        .alert(
-            SettingsTexts.Appearance.importLayoutFailed,
-            isPresented: Binding { layoutImportFailure != nil } set: { if !$0 { layoutImportFailure = nil } },
-            presenting: layoutImportFailure
-        ) { _ in
-            Button(SettingsTexts.Presets.ok, role: .cancel) {}
-        } message: { failure in
-            Text(SettingsTexts.Appearance.importLayoutFailure(failure))
-        }
+        .layoutImportFailureAlert($layoutImportFailure)
     }
 
     /// トップの画面とレイアウトの画面のリストから呼ぶ操作。
@@ -205,12 +197,12 @@ private struct NotificationLayoutTreeView: View {
     }
 }
 
-/// 「通知の見た目」の、1つのアイテムか分類の画面。上にその画面の見本を固定し、下にその画面の見た目の項目と、置き方の指定を置く（docs/appearance.mdの「アイテムの画面」）。
+/// 「通知の見た目」の、1つのアイテムかグループの画面。上にその画面の見本を固定し、下にその画面の見た目の項目と、置き方の指定を置く（docs/appearance.mdの「アイテムの画面」）。
 struct NotificationAppearancePageView: View {
     typealias Tree = PartLayoutTree<NotificationLayoutPart>
     /// 項目を並べる画面。コンテナと空白の指定の画面ではnil。
     let page: NotificationAppearancePage?
-    /// 指定を並べる木の子。部品に結び付かない分類の画面ではnil。
+    /// 指定を並べる木の子。部品に結び付かないグループの画面ではnil。
     let id: Tree.ID?
     let tree: Tree
     /// 編集画面で木を変えた回数。変えるたびに見本の高さを合わせ直す。
@@ -252,8 +244,6 @@ struct NotificationAppearancePageView: View {
             guideRows: .notifications,
             origin: origin,
             panes: LayoutItemPanes(hasAppearance: hasAppearanceItems, hasLayout: id.flatMap(tree.item) != nil),
-            // 分類の画面は、アイテムの画面でないので、見本をいつもレイアウトの形で出す。
-            fixedPreview: id == nil ? .layout : nil,
             editing: editing
         ) {
             appearanceSections
@@ -277,6 +267,9 @@ struct NotificationAppearancePageView: View {
     /// 見た目の項目のセクション。
     @ViewBuilder
     private var appearanceSections: some View {
+        ForEach(page?.paddingBoxes ?? [], id: \.self) { box in
+            AppearancePaddingBoxSection(box: box, settings: settings, selection: $paddingSide) { focused = .value($0) }
+        }
         let texts = page?.texts ?? []
         ForEach(texts) { text in
             Section {
@@ -295,7 +288,7 @@ struct NotificationAppearancePageView: View {
                 }
             }
         }
-        if let values = page?.otherValues, !values.isEmpty {
+        if let values = page?.mainValues, !values.isEmpty {
             Section {
                 ForEach(values) { valueRow($0) }
             }

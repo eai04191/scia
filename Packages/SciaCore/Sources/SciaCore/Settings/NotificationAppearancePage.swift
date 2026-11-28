@@ -1,4 +1,4 @@
-/// 「通知の見た目」で開く、1つの部品か、部品に結び付かない分類の画面。決まりはdocs/notification-layout.mdの「「通知の見た目」の項目」と「編集画面」にある。
+/// 「通知の見た目」で開く、1つの部品か、部品に結び付かないグループの画面。決まりはdocs/notification-layout.mdの「「通知の見た目」の項目」と「編集画面」にある。
 public enum NotificationAppearancePage: Hashable, Sendable {
     case part(NotificationLayoutPart)
     case group(AppearanceGroup.ID)
@@ -61,6 +61,20 @@ public enum NotificationAppearancePage: Hashable, Sendable {
     /// テキストの項目のほかの、数値の項目。
     @MainActor
     public var otherValues: [AppearanceValue] { items.otherValues }
+
+    /// 4辺の余白のボックスの図で決める項目。
+    @MainActor
+    public var paddingBoxes: [AppearancePaddingBox] {
+        let values = values
+        return NotificationAppearanceCatalog.paddingBoxes.filter { box in box.values.allSatisfy(values.contains) }
+    }
+
+    /// ボックスの図で決める余白のほかの、テキストの項目のほかの数値の項目。
+    @MainActor
+    public var mainValues: [AppearanceValue] {
+        let boxed = Set(paddingBoxes.flatMap(\.values))
+        return otherValues.filter { !boxed.contains($0) }
+    }
 
     /// 選んで決める項目。
     @MainActor

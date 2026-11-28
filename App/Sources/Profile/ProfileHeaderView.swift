@@ -16,8 +16,7 @@ final class ProfileHeaderView: UIView {
         let showsRelationshipActivity: Bool
         let tab: ProfileTab
         let postsFilter: ProfilePostsFilter
-        let avatarShape: AvatarShape
-        let animatesAvatar: Bool
+        let avatar: AvatarAppearance
         /// 名前、自己紹介、補足情報のアニメーションするカスタム絵文字を動かす。
         let animatesCustomEmojis: Bool
         /// 名前や自己紹介に付ける言語。言語が分からないため、設定から決める。
@@ -760,13 +759,9 @@ final class ProfileHeaderView: UIView {
         userDisplayContainer?.isHidden = displayWarning == nil
         if previous?.account.id != account.id { avatarAccent = nil }
 
-        let avatar = settings.userDisplays.display(of: account, in: settings).avatar(animates: content.animatesAvatar)
-        avatarView.apply(AvatarView.Content(
-            url: avatar.url,
-            shape: content.avatarShape,
-            animates: avatar.animates
-        ))
-        avatarRingView.layer.cornerRadius = content.avatarShape.cornerRadius(side: Self.avatarSize) + Self.avatarRing
+        let avatar = settings.userDisplays.display(of: account, in: settings).avatar(animates: content.avatar.animates)
+        avatarView.apply(AvatarView.Content(url: avatar.url, appearance: content.avatar, animates: avatar.animates))
+        avatarRingView.layer.cornerRadius = content.avatar.shape.cornerRadius(side: Self.avatarSize) + Self.avatarRing
         loadBanner(account.headerStatic)
         avatarView.accessibilityValue = content.avatarDescription
         bannerView.accessibilityValue = content.headerDescription

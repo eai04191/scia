@@ -587,14 +587,12 @@ private struct LayoutBandReset<Trigger: Equatable>: View {
     }
 }
 
-/// アイテムの画面の、見本の下のリスト。見た目の項目とレイアウトの項目を並べ、開いているまとまりから見本の形を決める。決まりはdocs/appearance.mdの「アイテムの画面」にある。
+/// アイテムの画面の、見本の下のリスト。外観の項目とレイアウトの項目を並べ、開いているまとまりからプレビューを決める。決まりはdocs/appearance.mdの「アイテムの画面」にある。
 /// 両方あるときは、チューニングで選んだ形（開閉か、セグメンテッドコントロール）で分ける。開いたもの、選んだものは覚えず、開いた場所から決める。
 /// 見本の入れ物（`AppearancePreviewPaneController`）の中に置くので、開閉の状態はこの中に持つ。外に持つと、開閉の動きがこの中の`Form`に届かないため。
 struct LayoutItemPaneList<Appearance: View, Layout: View>: View {
     let panes: LayoutItemPanes
     let style: LayoutItemPaneStyle
-    /// 開いているまとまりによらず、見本をこの形で出す。分類の画面のように、アイテムの画面でないときに渡す。
-    let fixedPreview: LayoutItemPane?
     let editing: AppearanceEditingState
     let onPreviewPaneChange: (LayoutItemPane) -> Void
     let appearance: Appearance
@@ -602,10 +600,9 @@ struct LayoutItemPaneList<Appearance: View, Layout: View>: View {
     @State private var expanded: Set<LayoutItemPane>
     @State private var selected: LayoutItemPane
 
-    init(origin: LayoutItemOrigin, panes: LayoutItemPanes, style: LayoutItemPaneStyle, fixedPreview: LayoutItemPane?, editing: AppearanceEditingState, onPreviewPaneChange: @escaping (LayoutItemPane) -> Void, appearance: Appearance, layout: Layout) {
+    init(origin: LayoutItemOrigin, panes: LayoutItemPanes, style: LayoutItemPaneStyle, editing: AppearanceEditingState, onPreviewPaneChange: @escaping (LayoutItemPane) -> Void, appearance: Appearance, layout: Layout) {
         self.panes = panes
         self.style = style
-        self.fixedPreview = fixedPreview
         self.editing = editing
         self.onPreviewPaneChange = onPreviewPaneChange
         self.appearance = appearance
@@ -614,9 +611,9 @@ struct LayoutItemPaneList<Appearance: View, Layout: View>: View {
         _selected = State(initialValue: origin.initialPane)
     }
 
-    /// 開いたときの見本の形。
-    static func initialPreview(origin: LayoutItemOrigin, panes: LayoutItemPanes, style: LayoutItemPaneStyle, fixedPreview: LayoutItemPane?) -> LayoutItemPane {
-        fixedPreview ?? panes.previewPane(style: style, expanded: [origin.initialPane], selected: origin.initialPane)
+    /// 開いたときのプレビュー。
+    static func initialPreview(origin: LayoutItemOrigin, panes: LayoutItemPanes, style: LayoutItemPaneStyle) -> LayoutItemPane {
+        panes.previewPane(style: style, expanded: [origin.initialPane], selected: origin.initialPane)
     }
 
     var body: some View {
@@ -645,10 +642,10 @@ struct LayoutItemPaneList<Appearance: View, Layout: View>: View {
         .environment(\.appearanceEditing, editing)
     }
 
-    /// 開閉か選んだものを変え、見本の形が変わるなら、リストと同じときに見本を動かし始める。`onChange`を待つと、見本がリストより遅れて動き出したため。
+    /// 開閉か選んだものを変え、プレビューが変わるなら、リストと同じときに見本を動かし始める。`onChange`を待つと、見本がリストより遅れて動き出したため。
     private func change(_ mutate: () -> Void) {
         let before = previewPane
-        // 見本の形を切り替える動き（`AppearancePreviewPaneController`）と同じ長さで開閉する。
+        // プレビューを切り替える動き（`AppearancePreviewPaneController`）と同じ長さで開閉する。
         withAnimation(.spring(duration: 0.5, bounce: 0), mutate)
         let after = previewPane
         if after != before {
@@ -661,7 +658,7 @@ struct LayoutItemPaneList<Appearance: View, Layout: View>: View {
     }
 
     private var previewPane: LayoutItemPane {
-        fixedPreview ?? panes.previewPane(style: style, expanded: expanded, selected: selected)
+        panes.previewPane(style: style, expanded: expanded, selected: selected)
     }
 
     @ViewBuilder
@@ -715,7 +712,7 @@ struct LayoutItemPaneList<Appearance: View, Layout: View>: View {
     }
 }
 
-/// アイテムの画面と分類の画面の、見本の場所から下。見本の形は、リストで開いているまとまりから決める。
+/// アイテムの画面とグループの画面の、見本の場所から下。プレビューは、リストで開いているまとまりから決める。
 struct AppearanceItemPane<Appearance: View, Layout: View>: UIViewControllerRepresentable {
     typealias List = UIHostingController<LayoutItemPaneList<Appearance, Layout>>
     let timeline: TimelineViewController
@@ -731,7 +728,6 @@ struct AppearanceItemPane<Appearance: View, Layout: View>: UIViewControllerRepre
     var guideRows = AppearanceGuideRows.posts
     let origin: LayoutItemOrigin
     let panes: LayoutItemPanes
-    var fixedPreview: LayoutItemPane?
     let editing: AppearanceEditingState
     let appearance: Appearance
     let layout: Layout
@@ -755,7 +751,7 @@ struct AppearanceItemPane<Appearance: View, Layout: View>: UIViewControllerRepre
         let style = context.coordinator.style
         let list = List(rootView: list(style: style, coordinator: context.coordinator))
         list.view.backgroundColor = .clear
-        let initial = LayoutItemPaneList<Appearance, Layout>.initialPreview(origin: origin, panes: panes, style: style, fixedPreview: fixedPreview)
+        let initial = LayoutItemPaneList<Appearance, Layout>.initialPreview(origin: origin, panes: panes, style: style)
         let controller = AppearancePreviewPaneController(timeline: timeline, list: list, isLayoutForm: initial == .layout, tuning: tuning)
         context.coordinator.controller = controller
         return controller
@@ -773,13 +769,13 @@ struct AppearanceItemPane<Appearance: View, Layout: View>: UIViewControllerRepre
     }
 
     private func list(style: LayoutItemPaneStyle, coordinator: Coordinator) -> LayoutItemPaneList<Appearance, Layout> {
-        LayoutItemPaneList(origin: origin, panes: panes, style: style, fixedPreview: fixedPreview, editing: editing, onPreviewPaneChange: { [weak coordinator] pane in
+        LayoutItemPaneList(origin: origin, panes: panes, style: style, editing: editing, onPreviewPaneChange: { [weak coordinator] pane in
             coordinator?.controller?.setLayoutForm(pane == .layout, animated: true)
         }, appearance: appearance, layout: layout)
     }
 }
 
-/// アイテムの画面と分類の画面の、見本の場所から下。画面に出るたびに、見本を開き直す（`ZoomableAppearancePreviewArea`と同じ）。
+/// アイテムの画面とグループの画面の、見本の場所から下。画面に出るたびに、見本を開き直す（`ZoomableAppearancePreviewArea`と同じ）。
 struct AppearanceItemPaneArea<Appearance: View, Layout: View>: View {
     let timeline: TimelineViewController
     let entries: [TimelineEntry]
@@ -793,7 +789,6 @@ struct AppearanceItemPaneArea<Appearance: View, Layout: View>: View {
     var guideRows = AppearanceGuideRows.posts
     let origin: LayoutItemOrigin
     let panes: LayoutItemPanes
-    var fixedPreview: LayoutItemPane?
     let editing: AppearanceEditingState
     @ViewBuilder let appearance: () -> Appearance
     @ViewBuilder let layout: () -> Layout
@@ -804,7 +799,7 @@ struct AppearanceItemPaneArea<Appearance: View, Layout: View>: View {
         AppearanceItemPane(
             timeline: timeline, entries: entries, interfaceStyle: interfaceStyle, settingsRevision: settingsRevision, openKey: appearances, sampleKey: sampleKey,
             highlight: highlight, guideFocus: guideFocus, layoutBand: layoutBand, isScrubbing: isScrubbing, guideRows: guideRows,
-            origin: origin, panes: panes, fixedPreview: fixedPreview, editing: editing, appearance: appearance(), layout: layout()
+            origin: origin, panes: panes, editing: editing, appearance: appearance(), layout: layout()
         )
         .ignoresSafeArea(edges: .bottom)
         .onAppear { appearances += 1 }

@@ -1,5 +1,5 @@
-/// 「投稿の見た目」の、数値ではなく選んで決める項目。どの分類の画面に、どの順で、どんな名前で並べるかと、見本のどこを示すかを持つ。
-/// 数値の項目は`AppearanceCatalog.groups`にあり、分類の画面では、選んで決める項目を数値の項目より上に並べる。
+/// 「投稿の見た目」の、数値ではなく選んで決める項目。どのグループの画面に、どの順で、どんな名前で並べるかと、見本のどこを示すかを持つ。
+/// 数値の項目は`AppearanceCatalog.groups`にあり、グループの画面では、選んで決める項目を数値の項目より上に並べる。
 public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
     case contextNameStyle
     case showsAvatarBorder
@@ -51,20 +51,20 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
     /// 編集済みのアイコンの選択肢。種類と、文字とアイコンの中身。
     public static let editedMarkChoices: [AppearanceChoice] = [.editedMarkStyle, .editedMarkText, .editedMarkSymbol]
 
-    /// `group`の分類の画面に並べる項目。上から並べる順。選んで決める項目のない分類では空。
+    /// `group`のグループの画面に並べる項目。上から並べる順。選んで決める項目のない分類では空。
     /// 白より明るく描けない画面のUIは、`drawsReactionGlowInHDR`を除く。
     public static func choices(inGroup group: AppearanceGroup.ID) -> [AppearanceChoice] {
         switch group {
         case "row": [.showsSeparators]
         case "context": [.contextNameStyle, .showsReplyLabel]
-        case "avatar": [.showsAvatarBorder, .showsReplyLines]
+        case "avatar": [.showsReplyLines]
         case "name": [.timeStyle]
         case "media": [.mediaDisplay, .mediaArrangement, .tiltsStackedPhotos, .showsMediaBadges]
         case "linkCard": [.showsLinkCardImage, .linkCardThumbnailSide, .showsLinkCardSite]
         case AppearanceCatalog.xPostGroupID: [.embedMediaArrangement]
         case AppearanceCatalog.actionBarGroupID: [.showsActionBarCounts]
         // HDRのメディアの明るさの設定はメディアに対するものなので、光はそれに従わせず、ここで別に選ぶ。
-        case AppearanceCatalog.appGroupID: [.glyphLanguage, .emojiStyle, .animatesCustomEmojis, .animatesAvatars]
+        case AppearanceCatalog.appGroupID: [.glyphLanguage, .emojiStyle, .animatesCustomEmojis, .animatesAvatars, .showsAvatarBorder]
         case "reactionGlow": [.showsReactionGlow, .drawsReactionGlowInHDR, .reactionGlowIcons, .reactionGlowFillsWidthWhenAlone, .reactionGlowLightFavouriteColor]
         default: []
         }
@@ -75,7 +75,7 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
         case .showsSeparators: "投稿のあいだに区切り線を引く"
         case .contextNameStyle: "ブーストした人の表記"
         case .showsReplyLabel: "返信のラベルを表示"
-        case .showsAvatarBorder: "縁取りを表示"
+        case .showsAvatarBorder: "アバターの縁取りを表示"
         case .animatesAvatars: "アバターのアニメーションを再生する"
         case .showsReplyLines: "返信をつなぐ線を表示"
         case .timeStyle: "時刻の表記"
@@ -134,7 +134,7 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
         }
     }
 
-    /// ライトの外観でだけ効く項目か。見本をライトで描いて見せる。
+    /// ライトモードでだけ効く項目か。見本をライトモードで描いて見せる。
     public var appliesOnlyInLightAppearance: Bool {
         self == .reactionGlowLightFavouriteColor
     }
@@ -358,7 +358,7 @@ extension AppearanceCatalog {
     }
 
     public static func resetAllConfirmation(parentName: String) -> String {
-        "投稿の見た目をすべて“\(parentName)”に従わせますか？"
+        "投稿の外観をすべて“\(parentName)”に従わせますか？"
     }
 
     public static func resetTitle(parentName: String) -> String {
@@ -368,6 +368,6 @@ extension AppearanceCatalog {
 
 extension NotificationAppearanceCatalog {
     public static func resetAllConfirmation(parentName: String) -> String {
-        "通知の見た目をすべて“\(parentName)”に従わせますか？"
+        "通知の外観をすべて“\(parentName)”に従わせますか？"
     }
 }

@@ -113,11 +113,11 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
   - 対象の操作の画面（投稿、ユーザーなど）は`ObjectActionsScreen`。対象の名前と設定の場所は`ObjectEntity`
   - 選択肢の名前は値の型の`title`（`AccentColorChoice`、`InsertionMotion`、`LinkBrowser`、`ReblogVisibility`、`ComposeBarIdle`、`MediaDynamicRange`、`ImageUploadSize`、`VideoUploadSize`）
   - ストレージの画面は、内訳が`StorageBreakdown`、消すボタンが`StorageRemoveTarget`
-- 「投稿の見た目」と「通知の見た目」の画面は、レイアウトの部品ごとの画面と、部品に結び付かない分類の画面に分ける（`AppearancePage`と`NotificationAppearancePage`）。画面に並べるテキスト、数値の項目、選んで決める項目は、その型の`texts`、`values`、`choices`。数値の項目の定義は`AppearanceCatalog`と`NotificationAppearanceCatalog`、選んで決める項目の定義は`AppearanceChoice`（名前、部品、選べなくする条件、見本で示す場所）。どの画面でも、選んで決める項目を数値の項目より上に並べる
+- 「投稿の見た目」と「通知の見た目」の画面は、レイアウトの部品ごとの画面と、部品に結び付かないグループの画面に分ける（`AppearancePage`と`NotificationAppearancePage`）。画面に並べるテキスト、数値の項目、選んで決める項目は、その型の`texts`、`values`、`choices`。数値の項目の定義は`AppearanceCatalog`と`NotificationAppearanceCatalog`、選んで決める項目の定義は`AppearanceChoice`（名前、部品、選べなくする条件、見本で示す場所）。どの画面でも、選んで決める項目を数値の項目より上に並べる。`AppearancePage`の`sections`は、種類によらず1つのセクションにまとめる項目で、`otherChoices`のセクションの下に、読んだ順に並べる（`otherChoices`と`mainValues`には含まない）
 - 見た目の設定のトップの画面の部品の行は`PartLayoutTree.partSwitches`。スイッチをオンにするのは`PartLayoutTree.showing(_:)`、オフにするのは`setting(isHidden:of:)`。レイアウトの画面の行に名前の下に出す状態は`PostLayoutEditorTexts.status(isHidden:visibility:)`
-- 見た目の設定のアイテムの画面で、見た目とレイアウトのどちらを開いて始めるかは`LayoutItemOrigin.initialPane`、開閉を付けるかは`LayoutItemPanes`、まとまりの名前は`LayoutItemPane.title`。レイアウトの画面のURLでの名前は`LayoutEditorScreen.layoutURLName`
-- プレビューに並べる見本は`AppearancePreviewSamples`と`NotificationAppearancePreviewSamples`。UIは見本に使う画像を用意して場所を渡し（`PreviewSampleSources`）、`ImageStores`の`localData`で通信せずに返す
-- iOSの見た目の設定で親のプリセットに従わせる操作は、トップの画面の「すべて“親のプリセットの名前”に従う」（`AppearanceCatalog.resetAllTitle(parentName:)`）、トップの画面とレイアウトの画面の部品と分類の行と「レイアウト」の行の長押しのメニューと、項目の行ごとの「“親のプリセットの名前”に従う」（`SettingsTexts.Appearance.followParent(name:)`）の3つ
+- 見た目の設定のアイテムの画面で、外観とレイアウトのどちらを開いて始めるかは`LayoutItemOrigin.initialPane`、開閉を付けるかと、外観プレビューとレイアウトプレビューのどちらを出すかは`LayoutItemPanes`、まとまりの名前は`LayoutItemPane.title`。4辺の余白をボックスの図で決める項目は、画面の型の`paddingBoxes`。レイアウトの画面のURLでの名前は`LayoutEditorScreen.layoutURLName`
+- プレビューに並べる見本は`AppearancePreviewSamples`と`NotificationAppearancePreviewSamples`。「全体」の画面で並べる行の選択肢と、開いたときに選ぶ行は`GlobalAppearancePreviewRows`。UIは、見本に使う画像を用意して場所を渡し（`PreviewSampleSources`）、`ImageStores`の`localData`で通信せずに返す
+- iOSの見た目の設定で親のプリセットに従わせる操作は、トップの画面の「すべて“親のプリセットの名前”に従う」（`AppearanceCatalog.resetAllTitle(parentName:)`）、トップの画面とレイアウトの画面の部品とグループの行と「レイアウト」の行の長押しのメニューと、項目の行ごとの「“親のプリセットの名前”に従う」（`SettingsTexts.Appearance.followParent(name:)`）の3つ
 - 揃えて出すために応答を待つものは、`ResponseWait.limit`がたったら待つのをやめる（[vision.md](vision.md)の「想定外の応答への向き合い方」）
 - アイコンのピッカー（[symbol-picker.md](symbol-picker.md)）に並べるものは`SymbolPalette.content(query:symbols:categories:recentNames:recentLimit:)`が、検索語の有無で、まとまりごとの並びか検索の結果を返す。データは`SymbolCatalog`、端末で使えて描けるアイコンへの絞り込みは`SymbolPalette.available(_:on:isDrawable:)`（描けるかの確かめ方だけをUIが渡す）、最近使ったアイコンは`RecentSymbols`、文言は`SymbolPaletteTexts`と`SymbolPaletteSection.Kind.title`
 

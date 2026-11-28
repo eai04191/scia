@@ -6,6 +6,11 @@ public enum AppearancePreviewPart: Hashable, CaseIterable, Sendable {
     case rowPaddingBottom
     case rowPaddingLeading
     case rowPaddingTrailing
+    /// 通知の行の余白。通知に出る投稿の行は、投稿の行の余白（`rowPaddingTop`など）で示す。
+    case notificationRowPaddingTop
+    case notificationRowPaddingBottom
+    case notificationRowPaddingLeading
+    case notificationRowPaddingTrailing
     case contextSymbol
     case contextAvatar
     /// フォロー一覧などの人の行のアバター。
@@ -79,7 +84,10 @@ public enum AppearancePreviewPart: Hashable, CaseIterable, Sendable {
     /// リンクカードの画像。
     case cardImage
     case spoiler
+    /// 注意書きのボックスの中の文字。
     case spoilerText
+    /// 部品「注意書きの文字」として置いた注意書き。
+    case placedSpoilerText
     /// 注意書きのボックスの内側の余白。
     case spoilerPaddingBands
     /// 注意書きのボックスの四隅。
@@ -139,6 +147,7 @@ public enum AppearancePreviewPart: Hashable, CaseIterable, Sendable {
     case xPost
     case xPostAvatar
     case xPostName
+    case xPostHandle
     /// Xの投稿の囲みの、作者のアバターと名前を並べた行。
     case xPostHeader
     case xPostBody
@@ -147,8 +156,11 @@ public enum AppearancePreviewPart: Hashable, CaseIterable, Sendable {
     case xPostMedia
     /// カードの本文の右に小さく出した添付ファイル。本文の下に並べたときの`xPostMedia`とは示す項目が違うため分ける。
     case xPostBesideMedia
-    /// Xの投稿のカードの内側の余白。
-    case xPostPaddingBands
+    /// 引用とXの投稿の囲みの内側の余白。
+    case xPostPaddingTop
+    case xPostPaddingBottom
+    case xPostPaddingLeading
+    case xPostPaddingTrailing
     case poll
     /// 選択肢を並べた部分。
     case pollOptions
@@ -233,8 +245,10 @@ extension AppearancePreviewPart {
     public var isArea: Bool {
         switch self {
         case .rowPaddingTop, .rowPaddingBottom, .rowPaddingLeading, .rowPaddingTrailing,
+             .notificationRowPaddingTop, .notificationRowPaddingBottom, .notificationRowPaddingLeading, .notificationRowPaddingTrailing,
+             .xPostPaddingTop, .xPostPaddingBottom, .xPostPaddingLeading, .xPostPaddingTrailing,
              .mediaTileGaps, .pollOptionGaps, .reactionGaps, .reactionPaddingBands, .reactionSidePaddingBands, .pollOptionPadding, .pollOptionSidePadding, .pollOptionCorners,
-             .cardLineGaps, .cardPaddingBands, .xPostPaddingBands, .spoilerPaddingBands, .spoilerCorners,
+             .cardLineGaps, .cardPaddingBands, .spoilerPaddingBands, .spoilerCorners,
              .bodyLineGaps, .bodyParagraphGaps, .quoteIndent, .visibilitySymbolGap, .editedMarkGap,
              .nameTimeMinGap, .avatarCorners,
              .notificationHeaderAvatarGap, .groupAvatarGaps, .quotedThumbnailGaps:

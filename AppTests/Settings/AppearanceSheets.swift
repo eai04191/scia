@@ -15,7 +15,7 @@ struct AppearanceSheets {
     private static let pairsPerSheet = 5
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["SCIA_APPEARANCE_SHEETS"] != nil))
-    func writeSheets() throws {
+    func writeSheets() async throws {
         // 走らせたあとに人が見る画像なので、テストの終わりに消さない。決まった名前に毎回書き直すので溜まらない
         // swiftlint:disable:next test_file_without_scratch
         let directory = URL.temporaryDirectory.appending(path: "AppearanceSheets", directoryHint: .isDirectory)
@@ -26,18 +26,30 @@ struct AppearanceSheets {
             let before = try Self.makeSettings()
             let after = try Self.makeSettings()
             // アクションバーは、レイアウトに置いたときだけ見本に出るので、その項目は標準のレイアウトで比べる。
-            if Self.actionBarItems.contains(item) {
+            if Self.actionBarItems.contains(item) || AppearanceTexts.actionBarCounts.values.contains(item) {
                 before.postLayout = .standard
                 after.postLayout = .standard
+            }
+            if AppearanceTexts.spoilerText.values.contains(item) {
+                before.postLayout = Self.spoilerTextLayout
+                after.postLayout = Self.spoilerTextLayout
             }
             let value = Self.changedValue(of: item)
             after.setValue(value, for: item)
             let highlight = AppearanceHighlight(item)
-            pairs.append((
-                "\(item.id)「\(item.title)」 \(item.defaultValue) → \(value)",
-                Self.render(settings: before, highlight: highlight),
-                Self.render(settings: after, highlight: highlight)
-            ))
+            let rows = Self.rows(showing: AppearancePage.home(of: item))
+            let images = try await Self.renderPair(before: before, after: after, highlight: highlight, rows: rows)
+            pairs.append(("\(item.id)「\(item.title)」 \(item.defaultValue) → \(value)", images.before, images.after))
+        }
+        // 通知の行の余白は、「通知の見た目」の「余白」の画面と同じく、通知の行で比べる。
+        for item in NotificationAppearanceCatalog.rowPadding.values {
+            let before = try Self.makeSettings()
+            let after = try Self.makeSettings()
+            let value = Self.changedValue(of: item)
+            after.setValue(value, for: item)
+            let highlight = AppearanceHighlight(item)
+            let images = try await Self.renderPair(before: before, after: after, highlight: highlight, rows: .notifications(NotificationAppearancePage.group("row").sampleGroups))
+            pairs.append(("\(item.id)「\(item.title)」 \(item.defaultValue) → \(value)", images.before, images.after))
         }
         // 本文の右に小さく出すときにだけ効く項目と、効き方の変わる項目は、その並べ方でも並べる。
         for item in Self.besideBodyItems {
@@ -48,11 +60,8 @@ struct AppearanceSheets {
             let value = Self.changedValue(of: item)
             after.setValue(value, for: item)
             let highlight = AppearanceHighlight(item)
-            pairs.append((
-                "本文の右に小さく \(item.id)「\(item.title)」 \(item.defaultValue) → \(value)",
-                Self.render(settings: before, highlight: highlight),
-                Self.render(settings: after, highlight: highlight)
-            ))
+            let images = try await Self.renderPair(before: before, after: after, highlight: highlight)
+            pairs.append(("本文の右に小さく \(item.id)「\(item.title)」 \(item.defaultValue) → \(value)", images.before, images.after))
         }
         // 引用とXの投稿を本文の右に出すときにだけ効き方の変わる項目は、その並べ方でも並べる。
         for item in Self.besideEmbedItems {
@@ -64,11 +73,8 @@ struct AppearanceSheets {
             let value = Self.changedValue(of: item)
             after.setValue(value, for: item)
             let highlight = AppearanceHighlight(item)
-            pairs.append((
-                "引用とXの投稿を右に \(item.id)「\(item.title)」 \(item.defaultValue) → \(value)",
-                Self.render(settings: before, highlight: highlight),
-                Self.render(settings: after, highlight: highlight)
-            ))
+            let images = try await Self.renderPair(before: before, after: after, highlight: highlight)
+            pairs.append(("引用とXの投稿を右に \(item.id)「\(item.title)」 \(item.defaultValue) → \(value)", images.before, images.after))
         }
         // 名前を2段に分けるとき、アバターの下を空けないときにだけ効く項目と、効き方の変わる項目は、その並べ方でも並べる。
         for (title, layout, items) in Self.layoutVariants {
@@ -80,14 +86,13 @@ struct AppearanceSheets {
                 let value = Self.changedValue(of: item)
                 after.setValue(value, for: item)
                 let highlight = AppearanceHighlight(item)
-                pairs.append((
-                    "\(title) \(item.id)「\(item.title)」 \(item.defaultValue) → \(value)",
-                    Self.render(settings: before, highlight: highlight),
-                    Self.render(settings: after, highlight: highlight)
-                ))
+                let images = try await Self.renderPair(before: before, after: after, highlight: highlight)
+                pairs.append(("\(title) \(item.id)「\(item.title)」 \(item.defaultValue) → \(value)", images.before, images.after))
             }
         }
-        for choice in AppearanceChoice.allCases {
+        // 通知の文字の選択肢は、投稿の見本に出る場所がないので並べない。この画像は投稿の見本だけで描き、通知の見本の画像は作っていない。
+        let notificationTexts = Set(AppearanceTexts.notification.map(\.id))
+        for choice in AppearanceChoice.allCases where !choice.isNotificationText(notificationTexts) {
             let before = try Self.makeSettings()
             let after = try Self.makeSettings()
             // 本文の右に小さく出すときにだけ効く選択肢は、その並べ方で比べる。
@@ -100,12 +105,14 @@ struct AppearanceSheets {
                 before.postLayout = .standard
                 after.postLayout = .standard
             }
+            if choice.textID == AppearanceTexts.spoilerText.id {
+                before.postLayout = Self.spoilerTextLayout
+                after.postLayout = Self.spoilerTextLayout
+            }
             let description = Self.change(choice, in: after)
-            pairs.append((
-                "選択肢 \(choice) \(description)",
-                Self.render(settings: before, highlight: AppearanceHighlight(choice)),
-                Self.render(settings: after, highlight: AppearanceHighlight(choice))
-            ))
+            let rows = Self.rows(showing: AppearancePage.home(of: choice))
+            let images = try await Self.renderPair(before: before, after: after, highlight: AppearanceHighlight(choice), rows: rows)
+            pairs.append(("選択肢 \(choice) \(description)", images.before, images.after))
         }
         for (index, start) in stride(from: 0, to: pairs.count, by: Self.pairsPerSheet).enumerated() {
             let sheet = Self.sheet(Array(pairs[start..<min(start + Self.pairsPerSheet, pairs.count)]))
@@ -119,9 +126,12 @@ struct AppearanceSheets {
         ("アバターの下を空けない", .standard(wrapsBelowAvatar: true, stacksNames: false), [AppearanceCatalog.avatarSize, AppearanceCatalog.rowPaddingLeading]),
     ]
 
+    /// 部品「注意書きの文字」は組み込みのレイアウトに置いていないので、その文字の項目は、注意書きのボックスの代わりにこの部品を置いて比べる。
+    private static let spoilerTextLayout = PostLayout.standard.ensuring(.spoilerText, before: [.spoiler]).removing([.spoiler])
+
     private static let actionBarItems = AppearanceCatalog.groups.first { $0.id == AppearanceCatalog.actionBarGroupID }?.values ?? []
 
-    private static let besideEmbedItems = [AppearanceCatalog.mediaBesideSide, AppearanceCatalog.xPostPadding]
+    private static let besideEmbedItems = [AppearanceCatalog.mediaBesideSide] + AppearanceCatalog.quotePadding.values
 
     private static let besideBodyItems = [AppearanceCatalog.mediaBesideSide]
 
@@ -219,24 +229,99 @@ struct AppearanceSheets {
         }
     }
 
-    /// 示す場所のある見本の行を、帯を重ねて描く。示す場所が見つからなければ、そのことを書いた画像にする。
-    private static func render(settings: AppSettings, highlight: AppearanceHighlight?) -> UIImage {
+    /// 画像に描く見本の行。
+    enum Rows {
+        /// 投稿の見本。
+        case posts
+        /// ユーザーの一覧の行。「全体」の画面を開いたときに並べる行。
+        case accounts
+        /// 通知の見本のうち、`groups`の分類のもの。
+        case notifications(Set<AppearanceGroup.ID>)
+    }
+
+    /// 項目を並べる画面（`page`）のプレビューに合わせた見本の行。「全体」の項目はユーザーの一覧の行、ほかは投稿で描く。
+    private static func rows(showing page: AppearancePage?) -> Rows {
+        page == .global ? .accounts : .posts
+    }
+
+    /// 変える前と後の見本の、同じ行を描く。行は、前の見本で示す場所のある行にし、前になければ後で探す。
+    /// 選択肢で部品が消えると、後の見本では示す場所が別の行で見つかり、別の見本どうしを並べて比べられなくなるため。
+    private static func renderPair(before: AppSettings, after: AppSettings, highlight: AppearanceHighlight?, rows: Rows = .posts) async throws -> (before: UIImage, after: UIImage) {
+        let builtBefore = try await build(settings: before, rows: rows)
+        let builtAfter = try await build(settings: after, rows: rows)
+        defer {
+            builtBefore.window.isHidden = true
+            builtAfter.window.isHidden = true
+        }
+        let row = highlight.flatMap { $0.locate(in: builtBefore.frames)?.row ?? $0.locate(in: builtAfter.frames)?.row }
+        return (draw(builtBefore, highlight: highlight, row: row), draw(builtAfter, highlight: highlight, row: row))
+    }
+
+    /// 並べた見本の行と、行ごとの部品の枠。行は並べたビューが持つので、描き終えるまでビューも持っておく。
+    private struct Built {
+        /// 見本を載せたウィンドウ。メディアのサムネイルは、画面に出ているときだけ画像を読むため、ウィンドウに載せて並べる。
+        let window: UIWindow
+        let preview: AppearancePreviewView
+        let rowViews: [any AppearancePreviewRow]
+        let frames: [AppearancePreviewFrames]
+    }
+
+    /// 見本を並べ、行の中の画像を読み終えるまで待ってから、並べ直す。並べたときに読み終えていない画像は、あとで届いても、作った見本の中身（絵文字の添付など）には入らないため。
+    private static func build(settings: AppSettings, rows: Rows) async throws -> Built {
+        let first = try arrange(settings: settings, rows: rows)
+        try await waitForImages(in: first.rowViews)
+        first.window.isHidden = true
+        return try arrange(settings: settings, rows: rows)
+    }
+
+    private static func arrange(settings: AppSettings, rows: Rows) throws -> Built {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: width, height: 6_000)
+        window.isHidden = false
         let preview = AppearancePreviewView(frame: CGRect(x: 0, y: 0, width: width, height: 6_000))
-        let samples = AppearanceSamples(settings: settings, tuning: TuningStore(defaults: nil), now: Date(timeIntervalSince1970: 1_800_000_000))
-        preview.apply(samples.configurations(colorScheme: .light, revision: 0), showsSeparators: settings.appearance.showsSeparators)
-        preview.layoutIfNeeded()
-        // 「全体」の画面の見本と同じく、投稿の下にユーザーの一覧の行を並べる。投稿の外の文字にだけ効く項目（カスタム絵文字のアニメーション）を示すため。
-        let accountRows = accountRowViews(samples)
-        let rowViews = preview.rowViews + accountRows
-        let frames = preview.rowFrames() + accountRows.map { $0.previewFrames() }
-        guard let highlight, let found = highlight.locate(in: frames) else {
+        window.addSubview(preview)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let samples = AppearanceSamples(settings: settings, tuning: TuningStore(defaults: nil), now: now)
+        let rowViews: [any AppearancePreviewRow]
+        let frames: [AppearancePreviewFrames]
+        switch rows {
+        case .posts:
+            preview.apply(samples.configurations(colorScheme: .light, revision: 0), showsSeparators: settings.appearance.showsSeparators)
+            preview.layoutIfNeeded()
+            rowViews = preview.rowViews
+            frames = preview.rowFrames()
+        case .accounts:
+            let accountRows = accountRowViews(samples)
+            accountRows.forEach(window.addSubview)
+            rowViews = accountRows
+            frames = accountRows.map { $0.previewFrames() }
+        case .notifications(let groups):
+            let notifications = NotificationAppearanceSamples(settings: settings, tuning: TuningStore(defaults: nil), now: now)
+            preview.apply(notifications.configurations(groups: groups).compactMap { $0 as? any AppearancePreviewConfiguration }, showsSeparators: settings.appearance.showsSeparators)
+            preview.layoutIfNeeded()
+            rowViews = preview.rowViews
+            frames = preview.rowFrames()
+        }
+        return Built(window: window, preview: preview, rowViews: rowViews, frames: frames)
+    }
+
+    /// `row`の行を、示す場所に帯を重ねて描く。その行に示す場所がなければ、帯を重ねずに描く。`row`がなければ、示す場所がないことを書いた画像にする。
+    private static let drawer = HierarchyDrawer(limit: nil)
+
+    private static func draw(_ built: Built, highlight: AppearanceHighlight?, row index: Int?) -> UIImage {
+        guard let index, built.rowViews.indices.contains(index) else {
             return label("示す場所が見本にない", size: CGSize(width: width, height: 40))
         }
-        let row = rowViews[found.row]
+        let row = built.rowViews[index]
+        let found = highlight?.locate(in: [built.frames[index]])
+        // `layer.render(in:)`では、SwiftUIで描く部分（リアクションの件数など）が描かれない。
+        let rendered = drawer.image(of: row)
         return UIGraphicsImageRenderer(bounds: row.bounds).image { context in
             UIColor.systemBackground.setFill()
             context.fill(row.bounds)
-            row.layer.render(in: context.cgContext)
+            rendered.draw(in: row.bounds)
+            guard let found else { return }
             // 部品は中を隠さないよう外側に枠を引き、間隔や余白のような場所は塗る。
             for rect in found.rects {
                 var band = rect.insetBy(dx: min((rect.width - 2) / 2, 0), dy: min((rect.height - 2) / 2, 0))
@@ -250,6 +335,33 @@ struct AppearanceSheets {
                 UIColor.systemRed.setStroke()
                 context.stroke(band)
             }
+        }
+    }
+
+    /// 行の中の画像（アバター、メディア、リンクカード）と、見本のカスタム絵文字の画像を読み終えるまで待つ。読み終える前に描くと、灰色の四角や空白になるため。
+    private static func waitForImages(in rows: [any AppearancePreviewRow]) async throws {
+        let store = AppDependencies.emojiImages
+        let sources = PreviewImages.sampleSources()
+        let emojis = Set([sources.avatar, sources.animatedAvatar].compactMap(\.self))
+        for url in emojis {
+            _ = store.animation(for: url)
+        }
+        try await waitUntil(state: {
+            let emojiState = emojis.map { "\($0.lastPathComponent): still=\(store.image(for: $0) != nil) animation=\(store.hasFinishedLoadingAnimation(for: $0))" }
+            let views = rows.flatMap { imageViews(in: $0) }.filter { !$0.hasLoadedImage }.map { "\(type(of: $0)) \($0.frame)" }
+            return (emojiState + ["読み終えていない部品:"] + views).joined(separator: "\n")
+        }) {
+            emojis.allSatisfy { store.image(for: $0) != nil && store.hasFinishedLoadingAnimation(for: $0) }
+                && rows.allSatisfy { imageViews(in: $0).allSatisfy(\.hasLoadedImage) }
+        }
+    }
+
+    /// 見えていて画像を読み込む部品。隠した部品（写真を重ねるときの、ふだんのタイルなど）と、URLのない（読み込まない）アバターは、読み込まないので除く。
+    private static func imageViews(in view: UIView) -> [any MediaViewerSource] {
+        view.subviews.flatMap { subview -> [any MediaViewerSource] in
+            guard subview.isInVisibleHierarchy else { return [] }
+            if let avatar = subview as? AvatarView { return avatar.loadingKey == nil ? [] : [avatar] }
+            return ((subview as? any MediaViewerSource).map { [$0] } ?? []) + imageViews(in: subview)
         }
     }
 
@@ -290,5 +402,27 @@ struct AppearanceSheets {
                 y += height
             }
         }
+    }
+}
+
+private extension AppearanceChoice {
+    func isNotificationText(_ ids: Set<String>) -> Bool {
+        textID.map(ids.contains) ?? false
+    }
+
+    /// 文字ごとの選択肢なら、その文字のid。
+    var textID: String? {
+        switch self {
+        case .showsTextCustomEmojis(let text), .animatesTextCustomEmojis(let text): text
+        default: nil
+        }
+    }
+}
+
+private extension MediaViewerSource {
+    /// 読む画像を読み終えたか。メディアのタイルは、ぼかしている間のように表示する画像を読まないときもあるので、読む途中でないかで見る。
+    var hasLoadedImage: Bool {
+        if let tile = self as? MediaTileView { return !tile.isLoadingThumbnail }
+        return loadedThumbnail != nil
     }
 }

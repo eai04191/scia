@@ -17,7 +17,7 @@ struct EmbeddedPostTextTests {
             avatarSize: 20,
             text: text,
             openActionName: "開く",
-            padding: 10,
+            padding: NSDirectionalEdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10),
             innerSpacing: 8,
             layout: .standard,
             levelSpacing: [:],
@@ -126,6 +126,22 @@ struct EmbeddedPostTextTests {
         #expect(abs(grid.frame.minY - padding) < 0.5)
     }
 
+    /// 囲みの内側の余白は、4辺をそれぞれの値で取る。中身は上と左の余白の内側から置き、高さには上と下の余白を足す。
+    @Test func paddingTakesEachSide() throws {
+        let text = NSAttributedString(string: "本文", attributes: [.font: font])
+        var even = embed(text: text)
+        even.padding = NSDirectionalEdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10)
+        var uneven = embed(text: text)
+        uneven.padding = NSDirectionalEdgeInsets(top: 4, leading: 20, bottom: 30, trailing: 6)
+        let evenView = laidOut(even)
+        let unevenView = laidOut(uneven)
+        #expect(abs(unevenView.fittingHeight(width: 328) - (evenView.fittingHeight(width: 328) - 20 + 34)) < 0.5)
+        let evenLabel = try #require(evenView.bodyLabelForTesting)
+        let unevenLabel = try #require(unevenView.bodyLabelForTesting)
+        #expect(abs((unevenLabel.frame.minX - evenLabel.frame.minX) - (20 - 10)) < 0.5)
+        #expect(abs((unevenLabel.frame.minY - evenLabel.frame.minY) - (4 - 10)) < 0.5)
+    }
+
     /// 大きくした絵文字が、最初の段落の折り返したあとの行にだけあれば、サムネイルの上端は、絵文字のない1行目の字面の上端にそろえる。
     /// TextKit 2は行ごとに高さを決めるので、1行目は絵文字に合わせて高くならない。
     @Test func besideMediaTopIgnoresLargeEmojiInWrappedLine() throws {
@@ -175,7 +191,7 @@ struct EmbeddedPostLayoutTests {
     private func content(layout: QuoteLayout, spoilerCollapsed: Bool = true) -> EmbeddedPostView.Content {
         var content = EmbeddedPostView.Content(
             id: "quote-1", avatarSize: 20, text: NSAttributedString(string: "本文です", attributes: [.font: font]), openActionName: "開く",
-            padding: 10, innerSpacing: 8, layout: layout, levelSpacing: [:], transitionDuration: 0.4
+            padding: NSDirectionalEdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10), innerSpacing: 8, layout: layout, levelSpacing: [:], transitionDuration: 0.4
         )
         content.spoiler = SpoilerView.Content(PostBodyContent.Spoiler(text: NSAttributedString(string: "注意書き", attributes: [.font: font]), isCollapsed: spoilerCollapsed, padding: 8, bodySpacing: 8, buttonFont: font, buttonSpacing: 4, cornerRadius: 8))
         return content

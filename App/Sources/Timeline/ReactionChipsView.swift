@@ -22,6 +22,8 @@ final class ReactionChipsView: UIView {
         var spacing: CGFloat
         /// ボタンの文字の上下と左右の余白。
         var padding: NSDirectionalEdgeInsets
+        /// 絵文字を文字の大きさより大きく描く割合。ボタンの高さを、この割合で描いた絵文字が収まる高さにする。
+        var emojiScale: CGFloat = 1
 
         static var standard: Style {
             Style(font: .preferredFont(forTextStyle: .subheadline), spacing: 6, padding: NSDirectionalEdgeInsets(top: 5, leading: 10, bottom: 5, trailing: 10))
@@ -289,6 +291,7 @@ final class ReactionChipsView: UIView {
         button.label.font = style.font
         button.countFont = style.font.withMonospacedDigits
         button.padding = style.padding
+        button.emojiScale = style.emojiScale
         button.setNeedsLayout()
     }
 
@@ -367,6 +370,9 @@ final class ReactionChipButton: UIControl {
     var countGeneration: Int { countModel.generation }
     /// 数を描く枠。テストで、ボタンの中に収まっているかを確かめるために使う。
     var countFrame: CGRect { countHosting.view.frame }
+    var emojiScale: CGFloat = 1 {
+        didSet { setNeedsLayout() }
+    }
     var padding = ReactionChipsView.Style.standard.padding {
         didSet { setNeedsLayout() }
     }
@@ -417,10 +423,12 @@ final class ReactionChipButton: UIControl {
 
     /// 高さは中身ではなく文字の字面（em枠）の高さで決め、上下の余白は投稿の本文と同じく字面から測る。
     /// カスタム絵文字の画像はUnicodeの絵文字より行を少し高くするため、中身で決めると並んだボタンの高さが揃わない。
+    /// 絵文字を文字より大きく描くときは、その割合で描いた絵文字の高さ（`RichTextRenderer`と同じく`EmojiFont.glyphHeight(of:)`に掛ける）が字面より高ければ、その高さにする。
     override func sizeThatFits(_ size: CGSize) -> CGSize {
         let side = sidePadding(within: size.width)
         let contentWidth = contentSizes(within: size.width - side.leading - side.trailing).total
-        let glyphsHeight = ceil(label.font.pointSize * (GlyphMetrics.emBoxAscent + GlyphMetrics.emBoxDescent))
+        let emBoxHeight = ceil(label.font.pointSize * (GlyphMetrics.emBoxAscent + GlyphMetrics.emBoxDescent))
+        let glyphsHeight = emojiScale > 1 ? max(emBoxHeight, ceil(EmojiFont.glyphHeight(of: label.font) * emojiScale)) : emBoxHeight
         return CGSize(width: max(ceil(contentWidth) + side.leading + side.trailing, 44), height: glyphsHeight + padding.top + padding.bottom)
     }
 

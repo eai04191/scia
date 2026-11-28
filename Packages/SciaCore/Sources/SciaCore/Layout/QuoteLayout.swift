@@ -68,11 +68,11 @@ public enum QuoteLayoutEditorTexts {
     }
 
     public static func resetAllConfirmation(parentName: String) -> String {
-        "引用の見た目をすべて“\(parentName)”に従わせますか？"
+        "引用の外観をすべて“\(parentName)”に従わせますか？"
     }
 
-    /// 部品に結び付かない、囲み全体の項目の画面の名前。
-    public static let boxTitle = "囲み全体"
+    /// 部品に結び付かない、囲みの余白の画面の名前。
+    public static let boxTitle = "余白"
 
     /// 書き出すファイルの名前。拡張子は付けない。
     public static let layoutFileName = "Sciaの引用のレイアウト"

@@ -238,6 +238,8 @@ struct PostContentConfiguration: UIContentConfiguration {
         /// 名前の行で、太字で描く前の部分の文字。
         var nameFont: UIFont
         var timeFont: UIFont
+        /// アクションバーの数の文字。
+        var actionBarCountFont: UIFont
         /// 投稿のコンテキストの文字。
         var contextFont: UIFont
         var contextSymbolFont: UIFont
@@ -718,6 +720,11 @@ final class PostContentView: UIView, UIContentView {
         }
         frames.merge(contextTextPreviewFrames()) { $1 }
         frames.merge(bodyView.previewFrames(in: self)) { $1 }
+        if !spoilerTextLabel.isHidden {
+            frames[.placedSpoilerText] = textExtent(of: spoilerTextLabel)
+        } else if !spoilerTextWrappingLabel.isHidden {
+            frames[.placedSpoilerText] = spoilerTextWrappingLabel.previewFrame(in: self)
+        }
         // 本文の外に置いた翻訳のアイコンは、行のビューが描いている。
         if !translationMarkView.isHidden {
             frames[.translationMark] = [translationMarkView.frame]
@@ -960,7 +967,11 @@ final class PostContentView: UIView, UIContentView {
 
     /// 投稿のコンテキストの文字を、名前の部分と添える部分に分けた枠。添える部分がなければ、全体を名前の部分とする。
     private func contextTextPreviewFrames() -> AppearancePreviewFrames {
-        guard let line = contextLabel.previewFrame(in: self)?.first, let text = contextLabel.attributedText else { return [:] }
+        guard var line = contextLabel.previewFrame(in: self)?.first, let text = contextLabel.attributedText else { return [:] }
+        // コンテナの枠からはみ出した部分は、見えている右端までにする。
+        if let visible = contextLabel.layoutOverflow?.visible {
+            line.size.width = min(line.width, max(visible.maxX, 0))
+        }
         guard let range = current.context?.secondaryRange, range.location <= text.length else {
             return [.contextText: [line]]
         }
@@ -1027,11 +1038,15 @@ final class PostContentView: UIView, UIContentView {
     private func setTimeLabels(_ configuration: PostContentConfiguration, now: Date) {
         let metrics = configuration.metrics
         let edited = Self.editedMarkText(configuration.editedMark, font: metrics.editedFont)
-        for (part, label, own) in [(PostLayoutPart.time, timeLabel, Self.secondaryText(configuration.timeOnlyText(now: now), font: metrics.timeFont)), (.edited, editedLabel, edited)] {
+        let parts: [(PostLayoutPart, EmojiLabel, NSAttributedString?, UIFont)] = [
+            (.time, timeLabel, Self.secondaryText(configuration.timeOnlyText(now: now), font: metrics.timeFont), metrics.timeFont),
+            (.edited, editedLabel, edited, metrics.editedFont),
+        ]
+        for (part, label, own, font) in parts {
             if configuration.wrappingTextParts.contains(part) {
                 setText(composedText(part, own: own, configuration, now: now), of: part, singleLine: label, configuration)
             } else if configuration.textInlines[part] != nil || configuration.characterLimits[part] != nil {
-                label.attributedText = composedText(part, own: own, configuration, now: now, marksWithSymbol: true)
+                label.attributedText = composedText(part, own: own, configuration, now: now, translationSymbolFont: font)
                 wrappingLabels[part]?.label.attributedText = nil
             } else {
                 label.attributedText = own
@@ -1048,13 +1063,13 @@ final class PostContentView: UIView, UIContentView {
     }
 
     /// 本文のほかの文字のコンテナ`part`の文字`own`に、インラインの子をつないだ文字。インラインの子を置いていなければ`own`のまま。
-    /// - Parameter marksWithSymbol: 自動翻訳のマークを、空きではなくアイコンの文字で描く。空きに重ねるマークの位置を読めないラベル（`UILabel`）に置くときに立てる。訳を待つ間もパルスしない。
-    private func composedText(_ part: PostLayoutPart, own unlimited: NSAttributedString?, _ configuration: PostContentConfiguration, now: Date, marksWithSymbol: Bool = false) -> NSAttributedString? {
+    /// - Parameter translationSymbolFont: 自動翻訳のマークを、空きではなくこの書体のアイコンの文字で描く。空きに重ねるマークの位置を読めないラベル（`UILabel`）に置くときに、そのラベルの書体を渡す。訳を待つ間もパルスしない。
+    private func composedText(_ part: PostLayoutPart, own unlimited: NSAttributedString?, _ configuration: PostContentConfiguration, now: Date, translationSymbolFont: UIFont? = nil) -> NSAttributedString? {
         let own = Self.limited(unlimited, part, configuration)
         guard let inline = configuration.textInlines[part] else { return own }
         return inline.composed(own: own) { child in
-            if child == .translationMark, marksWithSymbol, configuration.translationMarkPiece != nil {
-                return Self.symbolText("translate", font: configuration.metrics.timeFont)
+            if child == .translationMark, let translationSymbolFont, configuration.translationMarkPiece != nil {
+                return Self.symbolText("translate", font: translationSymbolFont)
             }
             return Self.inlinePiece(child, of: configuration, now: now)
         }

@@ -19,7 +19,7 @@ struct EmbedArrivalTests {
             avatarSize: 20,
             text: NSAttributedString(string: "届いたXの投稿"),
             openActionName: "開く",
-            padding: 10,
+            padding: NSDirectionalEdgeInsets(top: 10, leading: 10, bottom: 10, trailing: 10),
             innerSpacing: 8,
             layout: .standard,
             levelSpacing: [:],

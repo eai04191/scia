@@ -49,6 +49,19 @@ struct AppearanceEditorTests {
         #expect(Set(sizes).count == sizes.count, "\(category.rawValue)で、1ptずつ変えた大きさ\(sizes)に同じものがあります")
     }
 
+    /// アクションバーの件数は、時刻の文字を変えても変わらず、件数の文字で変わる。
+    @Test func actionBarCountsFollowOnlyTheirOwnText() throws {
+        let settings = try makeSettings()
+        let before = PostTypography(settings: settings)
+        settings.setValue(4, for: AppearanceTexts.time.size)
+        settings.setValue(Double(TextWeight.bold.rawValue), for: AppearanceTexts.time.weight)
+        let timeChanged = PostTypography(settings: settings)
+        #expect(timeChanged.font(.actionBarCounts, compatibleWith: large) == before.font(.actionBarCounts, compatibleWith: large))
+
+        settings.setValue(4, for: AppearanceTexts.actionBarCounts.size)
+        #expect(PostTypography(settings: settings).standardPointSize(.actionBarCounts) == before.standardPointSize(.actionBarCounts) + 4)
+    }
+
     @Test func bodyOffsetMovesEveryRole() throws {
         let settings = try makeSettings()
         let before = PostTypography(settings: settings)
@@ -120,8 +133,8 @@ struct AppearanceEditorTests {
     /// プレビューの見本だけで、どの項目も場所を示せる。引用の区画は、いつも見本へ足す引用のカードで示す。
     @Test func samplesShowEveryItem() throws {
         let settings = try makeSettings()
-        // アクションバーは、レイアウトに置いたときだけすべての見本に出る。
-        settings.postLayout = .standard
+        // アクションバーは、レイアウトに置いたときだけすべての見本に出る。組み込みのレイアウトにない部品「注意書きの文字」も置く。
+        settings.postLayout = PostLayout.standard.ensuring(.spoilerText, before: [.spoiler])
         let preview = AppearancePreviewView(frame: CGRect(x: 0, y: 0, width: 402, height: 2_000))
         let samples = AppearanceSamples(settings: settings, tuning: TuningStore(defaults: nil), now: Date(timeIntervalSince1970: 1_800_000_000))
         preview.apply(samples.configurations(colorScheme: .light, revision: 0))
@@ -139,10 +152,14 @@ struct AppearanceEditorTests {
         }
     }
 
-    /// 部品と分類の画面の見本で、その画面のどの項目も、触っている間は場所を示せる。見本は、既定の選んだ要素に、その画面で足す要素を足したもの。
-    @Test(arguments: AppearancePage.all + [.global])
+    /// 部品とグループの画面の見本で、その画面のどの項目も、触っている間は場所を示せる。見本は、既定の選んだ要素に、その画面で足す要素を足したもの。
+    @Test(arguments: AppearancePage.all)
     func pageSamplesShowTheirItems(page: AppearancePage) throws {
         let settings = try makeSettings()
+        // トップの画面には置いた部品の行だけが並ぶので、部品の画面は、その部品を置いたレイアウトで開く。
+        if case .part(let part) = page {
+            settings.postLayout = settings.postLayout.ensuring(part, before: [])
+        }
         let elements = AppearanceSampleElement.defaultSelection.union(page.sampleElements)
         for item in page.values {
             let highlight = try #require(AppearanceHighlight(item), "\(item.id)に示す場所がありません")
@@ -152,6 +169,20 @@ struct AppearanceEditorTests {
         for choice in page.choices {
             let rows = layOutSamples(settings, elements: elements, focus: .choice(choice))
             #expect(AppearanceHighlight(choice)?.locate(in: rows) != nil, "\(choice)の場所が\(page.title)の見本にありません")
+        }
+    }
+
+    /// 「全体」の画面を開いたときに並べるユーザーの一覧の行だけで、「全体」のどの項目も場所を示せる（docs/appearance.mdの「「全体」の画面のプレビュー」）。
+    @Test func globalItemsShowInAccountRows() throws {
+        let settings = try makeSettings()
+        let samples = AppearanceSamples(settings: settings, tuning: TuningStore(defaults: nil), now: Date(timeIntervalSince1970: 1_800_000_000))
+        let rows = accountRowFrames(samples, elements: AppearancePage.global.sampleElements)
+        try #require(!rows.isEmpty)
+        for item in AppearancePage.global.values {
+            #expect(AppearanceHighlight(item)?.locate(in: rows) != nil, "\(item.id)の場所がユーザーの一覧の行にありません")
+        }
+        for choice in AppearancePage.global.choices {
+            #expect(AppearanceHighlight(choice)?.locate(in: rows) != nil, "\(choice)の場所がユーザーの一覧の行にありません")
         }
     }
 
@@ -185,6 +216,12 @@ struct AppearanceEditorTests {
         let compact = AppSettings(defaults: TestScratch.defaults("AppearanceEditorTests-needed-compact"))
         compact.postLayout = .compact
         variants.append(compact)
+        // 組み込みのレイアウトにない部品の画面は、その部品を置いたレイアウトで開く（`pageSamplesShowTheirItems`）。
+        if case .part(let part) = page, !PostLayout.standard.parts.contains(part) {
+            for settings in variants {
+                settings.postLayout = settings.postLayout.ensuring(part, before: [])
+            }
+        }
         for element in page.sampleElements.sorted(by: { $0.rawValue < $1.rawValue }) {
             let needed = variants.contains { settings in
                 focuses.contains { focus in
@@ -377,6 +414,33 @@ struct AppearanceEditorTests {
         }
     }
 
+    /// 見本を並べ直すと、行の名前とアバターを、並べ直した見本の人で描く。
+    /// 見本の人は通信で受け取らないので、ユーザーの表示が最初に並べた見本のまま残ると、アニメーション版に替えた見本のアバターが動かない。
+    /// 見本は、ハンドルが同じ本物の人の表示（ユーザーの表示の置き場）を読まず、書き換えもしない。
+    @Test func previewDrawsReplacedSampleAccounts() throws {
+        let settings = try makeSettings()
+        settings.animatesAvatars = true
+        let samples = AppearanceSamples(settings: settings, tuning: TuningStore(defaults: nil), now: Date(timeIntervalSince1970: 1_800_000_000))
+        let preview = AppearanceTimelinePreviewController(timeline: samples.timeline)
+        preview.view.frame = CGRect(x: 0, y: 0, width: 402, height: 400)
+        let still = try #require(URL(string: "scia-preview://replaced-still"))
+        let animated = try #require(URL(string: "scia-preview://replaced-animated"))
+        let before = Account(id: "preview-replaced", username: "replaced", acct: "replaced@example.com", displayName: "前の見本", avatar: still)
+        let after = Account(id: "preview-replaced", username: "replaced", acct: "replaced@example.com", displayName: "後の見本", avatar: animated, avatarStatic: still)
+        let real = Account(id: "real-replaced", username: "replaced", acct: "replaced@example.com", displayName: "本物", avatar: URL(string: "https://example.com/real.png"))
+        #expect(settings.userDisplays.display(of: real, in: settings).name == "本物")
+        preview.apply(entries: [.account(before)], fitRevision: 0)
+        #expect(samples.timeline.accountConfiguration(for: before, base: .cell()).name.string == "前の見本")
+        preview.apply(entries: [.account(after)], fitRevision: 0)
+        let configuration = samples.timeline.accountConfiguration(for: after, base: .cell())
+        #expect(configuration.avatar.url == animated)
+        #expect(configuration.avatar.animates)
+        #expect(configuration.name.string == "後の見本")
+        let stored = settings.userDisplays.display(of: real, in: settings)
+        #expect(stored.name == "本物")
+        #expect(stored.avatarStatic == real.avatarStatic)
+    }
+
     /// 見本のアバターと絵文字には、静止画と別に、何コマもあるアニメーション版がある。アニメーションを再生する設定の違いを、プレビューで見せるため。
     /// アニメーション版も、ほかの見本の画像と同じく、通信の層を通さずに読む。
     @Test func samplesHaveAnimatedAvatar() async throws {
@@ -457,7 +521,7 @@ struct AppearanceEditorTests {
         #expect(AppearanceHighlight(AppearanceChoice.showsSeparators)?.locate(in: rows) != nil)
     }
 
-    /// 外観ごとにしか効かない項目を触っている間は、プレビューをその外観で描く。ほかの項目では、端末の外観のまま描く。
+    /// ダークモードかライトモードの片方にしか効かない項目を触っている間は、プレビューをそのモードで描く。ほかの項目では、端末のモードのまま描く。
     @Test func appearanceSpecificItemsSwitchPreviewScheme() {
         #expect(AppearanceFocus.value(AppearanceCatalog.reactionGlowDarkOpacity).colorScheme == .dark)
         #expect(AppearanceFocus.value(AppearanceCatalog.reactionGlowLightOpacity).colorScheme == .light)

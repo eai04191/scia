@@ -40,17 +40,17 @@ struct AppearanceReadsTests {
 /// 投稿の部品の読む型が、投稿の外にも効く項目を「全体」に従って読むこと。
 @MainActor
 struct PostPartAppearanceTests {
-    /// アバターを描く部品は、アバターの形とアニメーションを「全体」に従って読む。漢字の入りうる文字を描く部品は、漢字の字形も従って読み、英数字だけのハンドルは読まない。
+    /// アバターを描く部品は、アバターの形と縁取りとアニメーションを「全体」に従って読む。漢字の入りうる文字を描く部品は、漢字の字形も従って読み、英数字だけのハンドルは読まない。
     @Test func globalItemsAreFollowed() {
         let avatar = PostPartAppearance.Avatar.followedItems
-        #expect(avatar.map(\.item) == [.value(AppearanceCatalog.avatarCornerRatio.id), .choice(.animatesAvatars)])
+        #expect(avatar.map(\.item) == [.value(AppearanceCatalog.avatarCornerRatio.id), .choice(.showsAvatarBorder), .choice(.animatesAvatars)])
         #expect(avatar.allSatisfy { $0.owner == GlobalAppearance.self })
         #expect(PostPartAppearance.Name.followedItems.map(\.item).contains(.choice(.glyphLanguage)))
         #expect(!PostPartAppearance.Handle.followedItems.map(\.item).contains(.choice(.glyphLanguage)))
         #expect(PostPartAppearance.LinkCard.followedItems.map(\.item).contains(.choice(.glyphLanguage)))
         #expect(PostPartAppearance.Handle.followedItems.map(\.item).contains(.choice(.emojiStyle)))
-        // 時刻はアプリが作る文字なので、従うのは本文の大きさだけ。
-        #expect(PostPartAppearance.Time.followedItems.map(\.item) == [.value(AppearanceTexts.body.size.id)])
+        // 時刻はアプリが作る文字なので、従う項目はない。本文の大きさは差の基準で、同じ値を見せるのではないので従わない。
+        #expect(PostPartAppearance.Time.followedItems.isEmpty)
     }
 }
 
@@ -58,7 +58,7 @@ struct PostPartAppearanceTests {
 @MainActor
 struct AppearanceOwnershipTests {
     static var allReads: [any AppearanceReads.Type] {
-        [GlobalAppearance.self, QuotePartAppearance.Box.self, NotificationPartAppearance.Row.self]
+        [GlobalAppearance.self, QuotePartAppearance.Box.self]
             + PostLayoutPart.allCases.map(PostPartAppearance.reads(of:)) + AppearancePage.unboundGroupIDs.compactMap(PostPartAppearance.reads(ofGroup:))
             + QuoteLayoutPart.allCases.map(QuotePartAppearance.reads(of:))
             + NotificationLayoutPart.allCases.map(NotificationPartAppearance.reads(of:)) + NotificationAppearancePage.unboundGroupIDs.compactMap(NotificationPartAppearance.reads(ofGroup:))

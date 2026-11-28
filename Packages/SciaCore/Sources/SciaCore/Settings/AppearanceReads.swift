@@ -24,6 +24,11 @@ extension AppearanceReads {
         recorded.followedItems
     }
 
+    /// じかに読む項目のうち、設定の画面で1つのセクションにまとめるもの（`AppearanceSource.section(_:)`）。セクションごとに読んだ順。
+    public static var sections: [[AppearanceItem]] {
+        recorded.sections.filter { !$0.isEmpty }
+    }
+
     private static var recorded: AppearanceSource {
         let source = AppearanceSource.defaults()
         _ = Self(source)
@@ -35,34 +40,69 @@ extension AppearanceReads {
 public struct AppearancePageItems: Sendable {
     /// テキスト。テキストごとに「文字」と「絵文字」のセクションを作る。
     public let texts: [AppearanceText]
-    /// テキストの項目のほかの、数値の項目。読んだ順。
+    /// テキストの項目とセクションにまとめた項目のほかの、数値の項目。読んだ順。
     public let otherValues: [AppearanceValue]
-    /// テキストの選択肢のほかの、選んで決める項目。読んだ順。
+    /// テキストの選択肢とセクションにまとめた項目のほかの、選んで決める項目。読んだ順。
     public let otherChoices: [AppearanceChoice]
+    /// 1つのセクションにまとめる項目（`AppearanceSource.section(_:)`）。
+    public let sections: [AppearanceItemSection]
 
     @MainActor
     public init(_ reads: any AppearanceReads.Type) {
-        let items = reads.items
-        let texts = items.compactMap { item -> AppearanceText? in
+        let texts = reads.items.compactMap { item -> AppearanceText? in
             guard case .text(let id) = item else { return nil }
             guard let text = AppearanceTexts.all.first(where: { $0.id == id }) else { preconditionFailure("テキストの一覧にない: \(id)") }
             return text
         }
         let textValues = Set(texts.flatMap(\.values).map(\.id))
         let textChoices = Set(texts.flatMap(\.emojiChoices))
+        let sectioned = reads.sections
+        let grouped = Set(sectioned.joined())
+        let items = reads.items.filter { !grouped.contains($0) }
         self.texts = texts
         otherValues = items.compactMap { item in
             guard case .value(let id) = item, !textValues.contains(id) else { return nil }
-            guard let value = Self.valuesByID[id] else { preconditionFailure("数値の項目の一覧にない: \(id)") }
-            return value
+            return Self.value(id)
         }
         otherChoices = items.compactMap { item in
             guard case .choice(let choice) = item, !textChoices.contains(choice) else { return nil }
             return choice
         }
+        sections = sectioned.map { items in
+            AppearanceItemSection(items: items.map { item in
+                switch item {
+                case .value(let id): .value(Self.value(id))
+                case .choice(let choice): .choice(choice)
+                case .text(let id): preconditionFailure("テキストはセクションにまとめず、テキストごとのセクションに並べる: \(id)")
+                }
+            })
+        }
+    }
+
+    private static func value(_ id: AppearanceValue.ID) -> AppearanceValue {
+        guard let value = valuesByID[id] else { preconditionFailure("数値の項目の一覧にない: \(id)") }
+        return value
     }
 
     private static let valuesByID = Dictionary(uniqueKeysWithValues: (AppearanceCatalog.values + NotificationAppearanceCatalog.values).map { ($0.id, $0) })
+}
+
+/// 設定の画面で1つのセクションにまとめる項目。選んで決める項目と数値の項目を、読んだ順に並べる。
+public struct AppearanceItemSection: Hashable, Sendable {
+    public enum Item: Hashable, Sendable {
+        case value(AppearanceValue)
+        case choice(AppearanceChoice)
+    }
+
+    public let items: [Item]
+
+    public var values: [AppearanceValue] {
+        items.compactMap { if case .value(let value) = $0 { value } else { nil } }
+    }
+
+    public var choices: [AppearanceChoice] {
+        items.compactMap { if case .choice(let choice) = $0 { choice } else { nil } }
+    }
 }
 
 /// 投稿の外にも効く項目。「全体」の画面が持ち主になる（docs/appearance.mdの「設定の画面の作り方」）。ほかの読む型は、これに従って読む。
@@ -77,7 +117,9 @@ public struct GlobalAppearance: AppearanceReads {
         glyphLanguage = s.choice(\.glyphLanguage, at: nil)
         emojiStyle = s.choice(\.emojiStyle, at: nil)
         animatesCustomEmojis = s.animatesCustomEmojis
-        avatar = AvatarAppearance(shape: AvatarShape(cornerRatio: s.value(AppearanceCatalog.avatarCornerRatio, at: nil)), animates: s.animatesAvatars)
+        avatar = s.section { s in
+            AvatarAppearance(shape: AvatarShape(cornerRatio: s.value(AppearanceCatalog.avatarCornerRatio, at: nil)), showsBorder: s.choice(\.showsAvatarBorder, at: nil), animates: s.animatesAvatars)
+        }
     }
 }
 
@@ -112,6 +154,10 @@ public final class AppearanceSource {
     private var followingOwner: (any AppearanceReads.Type)?
     /// 持ち主の読む型をまるごと作って従っている間の、従う側の部品の名前。
     private var wholeName: String?
+    /// じかに読んだ項目を、設定の画面の1つのセクションにまとめたもの（`section(_:)`）。
+    public private(set) var sections: [[AppearanceItem]] = []
+    /// 読んでいる間のセクションの、`sections`の中の位置。
+    private var openSection: Int?
 
     /// 選ぶまではサーバーの設定に従う項目の、今の値。
     public struct Resolved: Sendable {
@@ -164,6 +210,7 @@ public final class AppearanceSource {
             if !followedItems.contains(followed) { followedItems.append(followed) }
         } else if !readItems.contains(item) {
             readItems.append(item)
+            if let openSection { sections[openSection].append(item) }
         }
     }
 
@@ -173,6 +220,15 @@ public final class AppearanceSource {
         let previous = followingOwner
         followingOwner = owner
         defer { followingOwner = previous }
+        return read(self)
+    }
+
+    /// `read`でじかに読む項目を、設定の画面の1つのセクションにまとめる。まとめた項目は、選んで決める項目と数値の項目を、読んだ順に並べる。
+    public func section<Value>(_ read: (AppearanceSource) -> Value) -> Value {
+        let previous = openSection
+        sections.append([])
+        openSection = sections.count - 1
+        defer { openSection = previous }
         return read(self)
     }
 
@@ -213,13 +269,6 @@ public final class AppearanceSource {
     /// 参照しても見た目の変わらない文字に、その項目の行を出さないため（docs/appearance.mdの「設定の画面の作り方」）。
     public func text(_ text: AppearanceText) -> TextAppearance {
         record(.text(text.id), at: text.highlight)
-        // 本文のほかの文字の大きさは、本文の大きさとの差で決める（docs/appearance.mdの「文字の大きさ」）。本文の大きさに従って読む。
-        let bodySize: Double
-        if text == AppearanceTexts.body {
-            bodySize = value(text.size, at: text.highlight)
-        } else {
-            bodySize = follow(PostPartAppearance.Body.self) { $0.value(AppearanceTexts.body.size, at: text.highlight) }
-        }
         let isWritten = text.emojis == .custom
         let showsCustom: Bool
         let animatesCustom: Bool
@@ -234,8 +283,7 @@ public final class AppearanceSource {
         }
         if animatesCustom { animatingTextCount += 1 }
         return TextAppearance(
-            size: text == AppearanceTexts.body ? bodySize : numbers(text.size),
-            bodySize: bodySize,
+            size: numbers(text.size),
             weight: numbers(text.weight),
             emojis: TextEmojiSettings(
                 customScale: text.customEmojiScale.map(numbers) ?? 1,
@@ -256,7 +304,6 @@ public final class AppearanceSource {
             s.record(.choice(.animatesCustomEmojis), at: place)
             return TextAppearance(
                 size: 0,
-                bodySize: 0,
                 weight: Double(TextWeight.regular.rawValue),
                 emojis: TextEmojiSettings(customScale: 1, unicodeScale: 1, showsCustom: true, animatesCustom: s.resolved.animatesCustomEmojis),
                 glyphLanguage: s.choice(\.glyphLanguage, at: place),
@@ -265,14 +312,15 @@ public final class AppearanceSource {
         }
     }
 
-    /// アバターの形とアニメーション。アバターを描くコンポーネントは、どれも「全体」に従ってこれを読む。
+    /// アバターの形、縁取り、アニメーション。アバターを描くコンポーネントは、どれも「全体」に従ってこれを読む。
     /// - Parameter corners: 角の丸みを当てる見本の場所。
-    /// - Parameter image: アバターの画像を描く見本の場所。アニメーションを当てる。
+    /// - Parameter image: アバターの画像を描く見本の場所。縁取りとアニメーションを当てる。
     public func avatar(corners: AppearanceHighlight?, image: AppearanceHighlight?) -> AvatarAppearance {
         follow(GlobalAppearance.self) { s in
             let shape = AvatarShape(cornerRatio: s.value(AppearanceCatalog.avatarCornerRatio, at: corners))
+            let showsBorder = s.choice(\.showsAvatarBorder, at: image)
             s.record(.choice(.animatesAvatars), at: image)
-            return AvatarAppearance(shape: shape, animates: s.resolved.animatesAvatars)
+            return AvatarAppearance(shape: shape, showsBorder: showsBorder, animates: s.resolved.animatesAvatars)
         }
     }
 
@@ -299,8 +347,6 @@ public final class AppearanceSource {
 public struct TextAppearance: Sendable, Equatable {
     /// 大きさ。本文はiPhoneの文字サイズが標準のときとの差、ほかの文字は本文との差（`AppearanceValue.Unit`）。
     public var size: Double
-    /// 本文の大きさ。iPhoneの文字サイズが標準のときとの差。ほかの文字の大きさは、これに`size`を足して決まる。
-    public var bodySize: Double
     /// 太さ（`TextWeight`の`rawValue`）。
     public var weight: Double
     public var emojis: TextEmojiSettings
@@ -310,8 +356,16 @@ public struct TextAppearance: Sendable, Equatable {
     public var emojiStyle: EmojiStyle?
 }
 
-/// アバターの形とアニメーションの、読んだ値。
+/// アバターの形、縁取り、アニメーションの、読んだ値。
 public struct AvatarAppearance: Sendable, Equatable {
     public var shape: AvatarShape
+    /// 縁に細い線を引く。
+    public var showsBorder: Bool
     public var animates: Bool
+
+    public init(shape: AvatarShape, showsBorder: Bool, animates: Bool) {
+        self.shape = shape
+        self.showsBorder = showsBorder
+        self.animates = animates
+    }
 }

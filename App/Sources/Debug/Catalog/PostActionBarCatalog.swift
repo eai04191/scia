@@ -47,7 +47,7 @@ enum PostActionBarCatalog {
                 )
                 return CatalogFrame.post {
                     var configuration = timeline.contentConfiguration(for: status, base: .cell())
-                    var bar = timeline.postContentBuilder.actionBar(for: status, countFont: configuration.metrics.timeFont) { !unavailable.contains($0) }
+                    var bar = timeline.postContentBuilder.actionBar(for: status, countFont: configuration.metrics.actionBarCountFont) { !unavailable.contains($0) }
                     bar.buttons = PostActionBarButton.buttons(for: status, items: items, showsCounts: showsCounts) { !unavailable.contains($0) }
                     configuration.actionBar = bar
                     configuration.onActionBarPress = { _, _ in }

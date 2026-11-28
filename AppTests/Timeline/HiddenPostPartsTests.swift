@@ -255,6 +255,21 @@ struct HiddenPostPartsTests {
         #expect(spoken.contains(AttachmentSymbol.image.title))
     }
 
+    /// 部品「注意書きの文字」として置いた注意書きも、見た目の設定の見本で、その文字の場所を示す。
+    @Test(arguments: [false, true])
+    func placedSpoilerTextIsLocatedInPreview(isSingleLine: Bool) throws {
+        let timeline = timeline { settings in
+            settings.postLayout = PostLayout(root: .stack(PostLayout.Stack(axis: .vertical, children: [
+                .part(.name), .part(.spoilerText, isSingleLine: isSingleLine), .part(.body),
+            ])))
+        }
+        let view = laidOut(timeline.contentConfiguration(for: try status(spoilerText: "ネタバレ"), base: .cell()))
+        let label = try #require(visibleLabels(in: view).first { $0.attributedText?.string == "ネタバレ" })
+
+        let frame = try #require(view.previewFrames()[.placedSpoilerText]?.first)
+        #expect(frame.intersects(label.convert(label.bounds, to: view)))
+    }
+
     /// 折り返さない本文は、改行をつないで1行で描き、渡した幅より長ければはみ出させる。
     @Test func singleLineBodyStaysOnOneLineAndOverflows() throws {
         var body = PostLayout.Child.part(.body, length: .fit)

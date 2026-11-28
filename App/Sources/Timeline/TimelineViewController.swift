@@ -748,7 +748,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
 
     private func makeEmojiURLIndex() -> [URL: [ItemID]] {
         var index: [URL: [ItemID]] = [:]
-        let accountEmojis: (Account) -> [CustomEmoji] = { [settings] in settings.userDisplays.display(of: $0, in: settings).emojis }
+        let accountEmojis: (Account) -> [CustomEmoji] = { [unowned self] in userDisplay(of: $0).emojis }
         for (id, entry) in entries {
             let urls: Set<URL> = switch entry {
             case .status(let status), .pinned(let status): Self.emojiURLs(of: status, quoteSources: quoteSourceChanges, localReactionEmojis: localReactionEmojis, accountEmojis: accountEmojis)
@@ -2390,7 +2390,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
             return values.postSeparatorLeading(baseLayout(for: status))
         case .notification(let notification):
             // メンションなどは投稿の行として描くので、投稿と同じ。ほかの通知の行は、アバターの列の右に文字を置く。
-            return notification.layout == .post && notification.status != nil ? values.postSeparatorLeading : textColumn
+            return notification.layout == .post && notification.status != nil ? values.postSeparatorLeading : values.notificationTextColumnLeading
         case .account, .notificationRequest:
             return textColumn
         case .search:
@@ -2584,7 +2584,14 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
 
     /// 投稿のセルの中身を組み立てる。今のチューニングと設定を読むため、使うたびに作る。
     var postContentBuilder: PostContentBuilder {
-        PostContentBuilder(tuning: tuning, renderSettings: listStyle.renderSettings, emojiImages: emojiImages, mediaImages: mediaImages, avatarImages: avatarImages, preparedBodies: bodyTextPreparer)
+        var builder = PostContentBuilder(tuning: tuning, renderSettings: listStyle.renderSettings, emojiImages: emojiImages, mediaImages: mediaImages, avatarImages: avatarImages, preparedBodies: bodyTextPreparer)
+        builder.drawsSampleAccounts = isAppearancePreview
+        return builder
+    }
+
+    /// 行に描く人の名前、アバター、名前の絵文字の表示。見た目の設定の見本では、見本のアカウントのまま描く（`PostContentBuilder.drawsSampleAccounts`）。
+    func userDisplay(of account: Account) -> UserDisplay {
+        PostContentBuilder.userDisplay(of: account, in: settings, sample: isAppearancePreview)
     }
 
     /// `status`の行を組むときの見た目の選択肢。スレッドで開いた投稿は、選んでいれば、表示しない設定にした部品もすべて出す（docs/appearance.md）。
@@ -2810,7 +2817,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
             configuration.reactionTransitionDuration = tuning.value(of: TuningCatalog.reactionTransitionDuration)
         }
         if showsActionBar(itemID: itemID, shown: shown) {
-            configuration.actionBar = actionBarContent(for: status, itemID: itemID, countFont: configuration.metrics.timeFont, canSelectText: Self.showsSelectableBody(configuration))
+            configuration.actionBar = actionBarContent(for: status, itemID: itemID, countFont: configuration.metrics.actionBarCountFont, canSelectText: Self.showsSelectableBody(configuration))
             // アクションバーを置かないレイアウトで引き出しを開いたときは、一番下に出す。
             builder.placeLayout(in: &configuration, placesActionBar: true)
             if let itemID {
@@ -2985,7 +2992,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
                 hasPreparedActionBar = false
                 return
             }
-            let content = actionBarContent(for: status, itemID: id, countFont: renderValues.typography.font(.time), canSelectText: false)
+            let content = actionBarContent(for: status, itemID: id, countFont: renderValues.typography.font(.actionBarCounts), canSelectText: false)
             let width = collectionView.bounds.width
             let bar = PostActionBarView(frame: CGRect(x: 0, y: 0, width: width, height: 0))
             bar.apply(content)
@@ -3003,7 +3010,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     private var actionBarHeightUpperBound: CGFloat {
         let actionBar = renderValues.post.actionBar
         let icon = actionBar.iconSize
-        let lineHeight = max(icon * 2, renderValues.typography.font(.time).lineHeight * 2)
+        let lineHeight = max(icon * 2, renderValues.typography.font(.actionBarCounts).lineHeight * 2)
         return settings.layoutSpacing(.s3) + actionBar.padding * 2 + lineHeight
     }
 

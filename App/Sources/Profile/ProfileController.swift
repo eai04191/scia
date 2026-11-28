@@ -493,8 +493,7 @@ final class ProfileController {
             showsRelationshipActivity: isRelationshipSlow,
             tab: store.tab,
             postsFilter: store.postsFilter,
-            avatarShape: reads.avatar.shape,
-            animatesAvatar: reads.avatar.animates,
+            avatar: reads.avatar,
             animatesCustomEmojis: reads.text.emojis.animatesCustom,
             text: reads.text,
             // ローカルのアカウントのacctには@以降が付かない。
@@ -521,8 +520,7 @@ final class ProfileController {
             endorsements: ProfileEndorsementsShelfView.Content(
                 accounts: isRevealed && settings.showsProfileEndorsements ? store.endorsements : [],
                 hasMore: store.hasMoreEndorsements,
-                avatarShape: reads.avatar.shape,
-                animatesAvatars: reads.avatar.animates,
+                avatar: reads.avatar,
                 animatesCustomEmojis: reads.text.emojis.animatesCustom,
                 text: reads.text,
                 emojiDisplays: settings.customEmojiDisplays

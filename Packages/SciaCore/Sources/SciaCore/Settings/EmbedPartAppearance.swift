@@ -18,9 +18,15 @@ public enum QuotePartAppearance {
     }
 
     public struct Box: AppearanceReads {
-        public let padding: Double
+        public let paddingTop: Double
+        public let paddingBottom: Double
+        public let paddingLeading: Double
+        public let paddingTrailing: Double
         public init(_ s: AppearanceSource) {
-            padding = s.value(C.xPostPadding, at: .part(.xPostPaddingBands))
+            paddingTop = s.value(C.xPostPaddingTop, at: .part(.xPostPaddingTop))
+            paddingBottom = s.value(C.xPostPaddingBottom, at: .part(.xPostPaddingBottom))
+            paddingLeading = s.value(C.xPostPaddingLeading, at: .part(.xPostPaddingLeading))
+            paddingTrailing = s.value(C.xPostPaddingTrailing, at: .part(.xPostPaddingTrailing))
         }
     }
 
@@ -91,7 +97,7 @@ public enum QuotePartAppearance {
     }
 }
 
-/// 通知のレイアウトの部品ごとの、読む見た目の項目（docs/appearance.mdの「設定の画面の作り方」）。「通知の見た目」の部品と分類の画面に並べる項目は、ここから求める。
+/// 通知のレイアウトの部品ごとの、読む見た目の項目（docs/appearance.mdの「設定の画面の作り方」）。「通知の見た目」の部品とグループの画面に並べる項目は、ここから求める。
 public enum NotificationPartAppearance {
     public typealias N = NotificationAppearanceCatalog
     public typealias T = AppearanceTexts
@@ -112,18 +118,23 @@ public enum NotificationPartAppearance {
     public static func reads(ofGroup id: AppearanceGroup.ID) -> (any AppearanceReads.Type)? {
         switch id {
         case "context": Context.self
-        // 行の余白とアバターの列は「投稿の見た目」に従うので、この分類の画面には「投稿」へ進む行だけを出す。
         case "row": Row.self
         default: nil
         }
     }
 
-    /// 通知の行の、行の余白とアバターの列の幅。同じタイムラインに並ぶ投稿の行と、文字の列の左端を揃えるため、「投稿の見た目」に従う（docs/appearance.mdの「通知の見た目」）。
+    /// 通知の行の、行の余白とアバターの列の幅。行の余白は通知の値で決め、アバターの列の幅は「投稿の見た目」に従う（docs/appearance.mdの「通知の見た目」）。
     public struct Row: AppearanceReads {
-        public let margins: PostPartAppearance.Row
+        public let paddingTop: Double
+        public let paddingBottom: Double
+        public let paddingLeading: Double
+        public let paddingTrailing: Double
         public let avatarSize: Double
         public init(_ s: AppearanceSource) {
-            margins = s.follow(PostPartAppearance.Row.self) { PostPartAppearance.Row(paddingOnly: $0) }
+            paddingTop = s.value(N.rowPaddingTop, at: .part(.notificationRowPaddingTop))
+            paddingBottom = s.value(N.rowPaddingBottom, at: .part(.notificationRowPaddingBottom))
+            paddingLeading = s.value(N.rowPaddingLeading, at: .part(.notificationRowPaddingLeading))
+            paddingTrailing = s.value(N.rowPaddingTrailing, at: .part(.notificationRowPaddingTrailing))
             avatarSize = s.follow(PostPartAppearance.Avatar.self) { $0.value(AppearanceCatalog.avatarSize, at: .part(.avatar)) }
         }
     }

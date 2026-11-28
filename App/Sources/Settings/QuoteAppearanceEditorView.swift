@@ -87,15 +87,7 @@ struct QuoteAppearanceEditorView: View {
         .fileImporter(isPresented: $importsLayout, allowedContentTypes: [.json]) { result in
             importLayout(result)
         }
-        .alert(
-            SettingsTexts.Appearance.importLayoutFailed,
-            isPresented: Binding { layoutImportFailure != nil } set: { if !$0 { layoutImportFailure = nil } },
-            presenting: layoutImportFailure
-        ) { _ in
-            Button(SettingsTexts.Presets.ok, role: .cancel) {}
-        } message: { failure in
-            Text(SettingsTexts.Appearance.importLayoutFailure(failure))
-        }
+        .layoutImportFailureAlert($layoutImportFailure)
     }
 
     /// トップの画面とレイアウトの画面のリストから呼ぶ操作。

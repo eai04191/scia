@@ -120,7 +120,7 @@ final class EmojiPaletteView: PalettePickerView {
         glyphImages.addListener(owner: self) { [weak self] request, image in
             self?.glyphDidLoad(request, image)
         }
-        // 文字のまま描く絵文字の色は、外観で変わる。
+        // 文字のまま描く絵文字の色は、ライトモードとダークモードで変わる。
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
             self.reconfigureAllCells()
             self.updateSkinToneButton()
@@ -409,7 +409,7 @@ final class EmojiPaletteView: PalettePickerView {
     /// アイコンの画像が届いたグループのボタンに、アイコンを入れる。
     private func updateSectionIcons(matching urls: Set<URL>?) {
         for (index, section) in sections.enumerated() {
-            // Unicodeの絵文字の見出しは、外観が変わったときに、文字で描かれる絵文字の色を合わせ直す。
+            // Unicodeの絵文字の見出しは、ライトモードとダークモードが変わったときに、文字で描かれる絵文字の色を合わせ直す。
             if urls == nil, case .emoji(.standard) = section.heading {
                 reloadSectionIcon(at: index)
                 continue
@@ -782,7 +782,7 @@ final class EmojiPaletteCell: PalettePickerCell {
 
     /// Unicodeの絵文字の画像。端末に置いた描く大きさの画像があればそれを、なければメモリの画像を使い、どちらもなければ、
     /// メモリの画像を作らせて、届くまで端末に置いた小さい画像で描く（docs/animated-custom-emoji.mdの「Unicodeの絵文字の画像」）。
-    /// 端末に置いた画像のうち形だけのものは、テンプレートの画像にして、今の外観の文字の色で描く（`EmojiPaletteGlyphView`）。
+    /// 端末に置いた画像のうち形だけのものは、テンプレートの画像にして、今のモードの文字の色で描く（`EmojiPaletteGlyphView`）。
     /// `isFinal`は、描く大きさの画像か。端末に置いた小さい画像で描いているか、まだ画像がなければfalse。
     private static func glyphImage(for request: EmojiGlyphImageStore.Request, glyphs: EmojiGlyphImageStore, archive: EmojiGlyphArchive) -> (image: UIImage?, isFinal: Bool) {
         let geometry = EmojiGlyphArchive.Geometry(
@@ -810,7 +810,7 @@ final class EmojiPaletteCell: PalettePickerCell {
     }
 }
 
-/// パレットのUnicodeの絵文字の画像を、枠の中央に元の大きさで描く。テンプレートの画像は、今の外観の文字の色で塗る。
+/// パレットのUnicodeの絵文字の画像を、枠の中央に元の大きさで描く。テンプレートの画像は、今のモードの文字の色で塗る。
 /// `UIImageView`は画像を入れるたびに、ビューの特性に合わせた画像を作り直す（`imageWithConfiguration`）ので、グループのボタンで遠くへ移る間に毎フレーム50個ほど入れ替えると、
 /// それだけでSE3の1フレームの数msを使っていた。層に画像を直接置いて、作り直しを避ける。
 final class EmojiPaletteGlyphView: UIView {

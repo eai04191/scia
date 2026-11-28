@@ -1631,10 +1631,10 @@ final class InlineComposeController: NSObject, SessionOwned {
     private func accountIcon(for choice: AccountChoice) -> UIImage {
         let side = AvatarIcon.menuSide
         let scale = bar.traitCollection.displayScale
-        let shape = settings.global.avatar.shape
+        let appearance = settings.global.avatar
         if let url = choice.avatarURL,
            let cached = avatarImages.cachedImage(for: AvatarView.key(url: url, animates: false, side: side, scale: scale)),
-           let icon = AvatarIcon.image(cached, side: side, shape: shape) {
+           let icon = AvatarIcon.image(cached, side: side, appearance: appearance) {
             return icon
         }
         let placeholder = menuIcons.placeholder(symbolName: "person.crop.circle", side: side, traitCollection: bar.traitCollection)
@@ -1642,7 +1642,7 @@ final class InlineComposeController: NSObject, SessionOwned {
         model.tasks.run(.display) { [weak self] in
             guard let url = await choice.loadAvatarURL(),
                   let image = try? await avatarImages.image(for: AvatarView.key(url: url, animates: false, side: side, scale: scale), retriesNow: true),
-                  let icon = AvatarIcon.image(image, side: side, shape: shape)
+                  let icon = AvatarIcon.image(image, side: side, appearance: appearance)
             else { return }
             self?.menuIcons.setIcon(icon, for: placeholder)
         }

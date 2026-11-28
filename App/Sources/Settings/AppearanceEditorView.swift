@@ -24,7 +24,7 @@ struct AppearanceEditorView: View {
 
     /// 重ねて開く画面。
     enum Destination: Hashable {
-        /// 部品のアイテムの画面か、分類の画面。
+        /// 部品のアイテムの画面か、グループの画面。
         case page(AppearancePage)
         case layout
 
@@ -95,15 +95,7 @@ struct AppearanceEditorView: View {
         .fileImporter(isPresented: $importsLayout, allowedContentTypes: [.json]) { result in
             importLayout(result)
         }
-        .alert(
-            SettingsTexts.Appearance.importLayoutFailed,
-            isPresented: Binding { layoutImportFailure != nil } set: { if !$0 { layoutImportFailure = nil } },
-            presenting: layoutImportFailure
-        ) { _ in
-            Button(SettingsTexts.Presets.ok, role: .cancel) {}
-        } message: { failure in
-            Text(SettingsTexts.Appearance.importLayoutFailure(failure))
-        }
+        .layoutImportFailureAlert($layoutImportFailure)
     }
 
     /// トップの画面とレイアウトの画面のリストから呼ぶ操作。
@@ -221,7 +213,7 @@ private struct PostLayoutTreeView: View {
     }
 }
 
-/// 「投稿の見た目」の、1つのアイテムか分類の画面。上に見本を固定し、下にその画面の見た目の項目と、置き方のセクション（`placement`）を置く。決まりはdocs/appearance.mdの「プレビュー」と「アイテムの画面」にある。
+/// 「投稿の見た目」の、1つのアイテムかグループの画面。上に見本を固定し、下にその画面の見た目の項目と、置き方のセクション（`placement`）を置く。決まりはdocs/appearance.mdの「プレビュー」と「アイテムの画面」にある。
 /// 最後に触った項目にしか要らない見本は、触っている間だけプレビューに足す。
 struct AppearancePageEditorView<Placement: View>: View {
     let title: String
@@ -252,6 +244,10 @@ struct AppearancePageEditorView<Placement: View>: View {
     @State private var editing = AppearanceEditingState()
     /// 余白のボックスの図で選んでいる辺。
     @State private var paddingSide = PaddingBoxEditor.Side.top
+    /// 「全体」の画面のプレビューに並べる行。画面を閉じたら忘れる。
+    @State private var globalRows = GlobalAppearancePreviewRows.initial
+    /// 「全体」の画面のプレビューの、通知の行の見本。ほかの画面ではnil。
+    private let notificationSamples: NotificationAppearancePreviewSamples?
     @Environment(\.colorScheme) private var colorScheme
 
     init(title: String, page: AppearancePage?, revision: Int = 0, guideFocus: AppearanceGuideFocus? = nil, layoutBand: AppearanceLayoutBand? = nil, guideRows: AppearanceGuideRows = .posts, origin: LayoutItemOrigin = .overview, hasPlacement: Bool = false, settings: AppSettings, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now, @ViewBuilder placement: () -> Placement) {
@@ -266,6 +262,7 @@ struct AppearancePageEditorView<Placement: View>: View {
         self.settings = settings
         self.placement = placement()
         _samples = State(initialValue: AppearanceSamples(settings: settings, tuning: tuning, now: now()))
+        notificationSamples = page == .global ? NotificationAppearancePreviewSamples(now: now(), sources: PreviewImages.notificationSampleSources()) : nil
         // 開いたときに名前のない値なら、「カスタム」を選んだ状態で始める。値が名前の付いた値になっても、数値の行を消さないため。
         _customValueItems = State(initialValue: Set((page?.values ?? []).filter { item in
             item.namedValues.map { $0.customValueTitle != nil && $0.option(for: settings.value(of: item)) == nil } ?? false
@@ -273,26 +270,13 @@ struct AppearancePageEditorView<Placement: View>: View {
     }
 
     var body: some View {
-        AppearanceItemPaneArea(
-            timeline: samples.timeline,
-            entries: samples.entries(colorScheme: previewColorScheme, elements: sampleElements, focus: focused),
-            interfaceStyle: focused?.colorScheme.map { $0 == .dark ? .dark : .light } ?? .unspecified,
-            settingsRevision: revision,
-            sampleKey: sampleElements,
-            highlight: highlight,
-            guideFocus: guideFocus,
-            layoutBand: editing.showsLayoutBand ? layoutBand : nil,
-            isScrubbing: editing.isScrubbing,
-            guideRows: guideRows,
-            origin: origin,
-            panes: LayoutItemPanes(hasAppearance: hasAppearanceItems, hasLayout: hasPlacement),
-            fixedPreview: isItem ? nil : .layout,
-            editing: editing
-        ) {
-            appearanceSections
-        } layout: {
-            placement
+        VStack(spacing: 0) {
+            if page == .global {
+                globalRowsPicker
+            }
+            itemPane
         }
+        .background(Color(uiColor: .systemGroupedBackground))
         .onChange(of: samples.presentation(colorScheme: previewColorScheme, elements: sampleElements), initial: true) { samples.present($1) }
         // 余白の帯と、ほかの項目の強調表示は、どちらか一方だけを出す。
         .onChange(of: focused) { _, focus in
@@ -311,8 +295,8 @@ struct AppearancePageEditorView<Placement: View>: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            // 「引用の見た目」の見本は、画面ごとに決めた要素だけで組むので、見本の要素を選ばない。
-            if guideRows == .posts {
+            // 「引用の見た目」の見本は、画面ごとに決めた要素だけで組むので、見本の要素を選ばない。「全体」の画面では、投稿を並べている間だけ選ぶ。
+            if guideRows == .posts, page != .global || globalRows == .posts {
                 ToolbarItem(placement: .topBarTrailing) {
                     PostLayoutSamplePicker(selection: $settings.appearanceSampleElements)
                 }
@@ -322,18 +306,75 @@ struct AppearancePageEditorView<Placement: View>: View {
         .presetEditingSubtitle(settings)
     }
 
+    /// 「全体」の画面の、プレビューに並べる行を選ぶセグメンテッドコントロール（docs/appearance.mdの「「全体」の画面のプレビュー」）。
+    private var globalRowsPicker: some View {
+        Picker(SettingsPage.globalAppearance.title(), selection: $globalRows) {
+            ForEach(GlobalAppearancePreviewRows.allCases, id: \.self) { rows in
+                Text(rows.title).tag(rows)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+    }
+
+    private var itemPane: some View {
+        AppearanceItemPaneArea(
+            timeline: samples.timeline,
+            entries: previewEntries,
+            interfaceStyle: focused?.colorScheme.map { $0 == .dark ? .dark : .light } ?? .unspecified,
+            settingsRevision: revision,
+            sampleKey: page == .global ? AnyHashable([AnyHashable(sampleElements), AnyHashable(globalRows)]) : AnyHashable(sampleElements),
+            highlight: highlight,
+            guideFocus: guideFocus,
+            layoutBand: editing.showsLayoutBand ? layoutBand : nil,
+            isScrubbing: editing.isScrubbing,
+            guideRows: guideRows,
+            origin: origin,
+            panes: LayoutItemPanes(hasAppearance: hasAppearanceItems, hasLayout: hasPlacement),
+            editing: editing
+        ) {
+            appearanceSections
+        } layout: {
+            placement
+        }
+    }
+
+    /// プレビューに並べる見本。「全体」の画面では、選んだ行だけを並べる。
+    private var previewEntries: [TimelineEntry] {
+        guard page == .global else {
+            return samples.entries(colorScheme: previewColorScheme, elements: sampleElements, focus: focused)
+        }
+        switch globalRows {
+        case .posts: return samples.entries(colorScheme: previewColorScheme, elements: sampleElements, focus: focused)
+        case .notifications: return (notificationSamples?.notifications(groups: NotificationAppearancePage.overviewSampleGroups) ?? []).map { .notification($0) }
+        case .accounts: return samples.accountEntries(colorScheme: previewColorScheme)
+        }
+    }
+
     /// 見た目の項目のセクション。「詳しい項目」の行を最後に置く。
     @ViewBuilder
     private var appearanceSections: some View {
         ForEach(page?.paddingBoxes ?? [], id: \.self) { box in
-            Section {
-                paddingBoxEditor(box)
-            }
+            AppearancePaddingBoxSection(box: box, settings: settings, selection: $paddingSide) { focused = .value($0) }
         }
         // 選んで決める項目のない画面では、中身のないセクションは描かれない。
         Section {
             ForEach(choices, id: \.self) { choice in
                 choiceRow(choice)
+            }
+        }
+        ForEach(page?.sections ?? [], id: \.self) { section in
+            Section {
+                ForEach(section.items, id: \.self) { item in
+                    switch item {
+                    case .choice(let choice):
+                        if isShown(choice) { choiceRow(choice) }
+                    case .value(let value):
+                        valueRows(value)
+                    }
+                }
             }
         }
         let texts = page?.texts ?? []
@@ -368,25 +409,18 @@ struct AppearancePageEditorView<Placement: View>: View {
         }
     }
 
-    /// アイテムの画面か。分類の画面（余白、囲み全体など）は、見本をいつもレイアウトの形で出す。
-    private var isItem: Bool {
-        switch page {
-        case .part, .quotePart: true
-        case .group, .quoteBox, .global: false
-        case nil: hasPlacement
-        }
-    }
-
     /// 見た目の項目があるか。「引用」のように、置き方だけを選ぶ部品ではない。
     private var hasAppearanceItems: Bool {
         guard let page else { return false }
-        return !page.paddingBoxes.isEmpty || !choices.isEmpty || !page.texts.isEmpty || !page.mainValues.isEmpty || !page.detailValues.isEmpty
+        return !page.paddingBoxes.isEmpty || !choices.isEmpty || !page.sections.isEmpty || !page.texts.isEmpty || !page.mainValues.isEmpty || !page.detailValues.isEmpty
             || !AppearanceFollow.follows(of: page.reads).isEmpty
     }
 
     /// 見本に足す要素。選んだ要素に、この画面を開いている間だけ、画面の項目に要る要素を足す（docs/appearance.mdの「見本の選び方」）。
     private var sampleElements: Set<AppearanceSampleElement> {
         guard guideRows == .posts else { return page?.sampleElements ?? [.quote] }
+        // 「全体」の画面で投稿を並べるときは、ユーザーの一覧の行を足さない。
+        if page == .global, globalRows == .posts { return settings.appearanceSampleElements }
         return settings.appearanceSampleElements.union(page?.sampleElements ?? [])
     }
 
@@ -399,33 +433,9 @@ struct AppearancePageEditorView<Placement: View>: View {
         }
     }
 
-    /// 見本を描く外観。外観ごとにしか効かない項目を触っている間は、その外観で描く。端末と違う外観の項目では、値を変えても見た目が変わらないため。
+    /// 見本を描くモード（ダークモードかライトモード）。片方のモードにしか効かない項目を触っている間は、そのモードで描く。端末と違うモードの項目では、値を変えても見た目が変わらないため。
     private var previewColorScheme: ColorScheme {
         focused?.colorScheme ?? colorScheme
-    }
-
-    /// 4辺の余白の項目を、ボックスの図で決める。辺を選ぶと、見本でその辺の余白を示す。
-    private func paddingBoxEditor(_ box: AppearancePaddingBox) -> some View {
-        func item(_ side: PaddingBoxEditor.Side) -> AppearanceValue {
-            switch side {
-            case .top: box.top
-            case .leading: box.leading
-            case .bottom: box.bottom
-            case .trailing: box.trailing
-            }
-        }
-        return PaddingBoxEditor(
-            contentTitle: box.contentTitle,
-            range: box.top.range,
-            step: box.top.step,
-            value: { settings.value(of: item($0)) },
-            set: { settings.setValue($1, for: item($0)) },
-            selection: $paddingSide,
-            onFocus: { focused = .value(item($0)) },
-            isModified: { settings.isModified(item($0)) },
-            onReset: { settings.reset([item($0)]) },
-            parentName: settings.parentPresetName
-        )
     }
 
     @ViewBuilder
@@ -502,7 +512,11 @@ struct AppearancePageEditorView<Placement: View>: View {
 
     /// 数値ではなく選んで決める項目のうち、テキストの選択肢のほか。その画面の項目の先頭に置く。何を、どの順で、どんな名前で並べるかは`AppearancePage`にある。
     private var choices: [AppearanceChoice] {
-        (page?.otherChoices ?? []).filter { ($0 != .drawsReactionGlowInHDR || ReactionGlowView.mayDrawInHDR) && $0.isShown(in: settings.appearance) }
+        (page?.otherChoices ?? []).filter(isShown)
+    }
+
+    private func isShown(_ choice: AppearanceChoice) -> Bool {
+        (choice != .drawsReactionGlowInHDR || ReactionGlowView.mayDrawInHDR) && choice.isShown(in: settings.appearance)
     }
 
     private func choiceRow(_ choice: AppearanceChoice) -> some View {
@@ -620,7 +634,7 @@ enum AppearancePreview {
 }
 
 extension AppearanceFocus {
-    /// この項目が効く外観。どちらの外観でも効く項目はnil。
+    /// この項目が効くモード（ダークモードかライトモード）。どちらのモードでも効く項目はnil。
     var colorScheme: ColorScheme? {
         switch scheme {
         case .light: .light
@@ -763,6 +777,34 @@ struct AppearanceValueRow: View {
     }
 }
 
+extension View {
+    /// レイアウトのファイルを読み込めなかった理由のアラート。別の種類のレイアウトのファイルなら、それを読み込める画面を開くボタンも出す。
+    /// アラートの本文には文字しか書けないので、読み込める画面のパスは本文に書かずに、ボタンで開く。
+    func layoutImportFailureAlert(_ failure: Binding<PostLayoutFile.ReadError?>) -> some View {
+        modifier(LayoutImportFailureAlert(failure: failure))
+    }
+}
+
+private struct LayoutImportFailureAlert: ViewModifier {
+    @Binding var failure: PostLayoutFile.ReadError?
+    @Environment(\.openSettingsDestination) private var openDestination
+
+    func body(content: Content) -> some View {
+        content.alert(
+            SettingsTexts.Appearance.importLayoutFailed,
+            isPresented: Binding { failure != nil } set: { if !$0 { failure = nil } },
+            presenting: failure
+        ) { failure in
+            if let page = SettingsTexts.Appearance.importLayoutScreen(failure), let openDestination {
+                Button(SettingsTexts.Appearance.openImportLayoutScreen(page)) { openDestination(.settings(page)) }
+            }
+            Button(SettingsTexts.Presets.ok, role: .cancel) {}
+        } message: { failure in
+            Text(SettingsTexts.Appearance.importLayoutFailure(failure))
+        }
+    }
+}
+
 /// 「投稿の見た目」のプレビューに並べる見本を、タイムライン（`TimelineViewController`）に並べて描く。何を並べるかは`AppearancePreviewSamples`にある。
 /// 画像は通信しないよう、アプリのアイコンから作ったものと同梱した写真を使う。
 @MainActor
@@ -797,8 +839,9 @@ final class AppearanceSamples {
     func showAnimatedAvatarWhenReady(colorScheme: ColorScheme, elements: Set<AppearanceSampleElement>? = nil, focus: AppearanceFocus? = nil) async {
         guard !hasAnimatedAvatar, let animated = await PreviewImages.animatedAvatarWhenReady(), !Task.isCancelled else { return }
         let next = AppearancePreviewSamples(now: now, sources: PreviewImages.sampleSources())
+        let entries = { [settings] in Self.entries(of: next, colorScheme: colorScheme, elements: elements, focus: focus, appearance: settings.appearance) }
         let elapsed = stopwatch(on: AppDependencies.clock)
-        await timeline.waitForAvatars(of: { next.statuses(isDark: colorScheme == .dark, elements: elements, focus: focus, appearance: settings.appearance).map { .status($0) } }, within: Self.animatedAvatarLoadWait)
+        await timeline.waitForAvatars(of: entries, within: Self.animatedAvatarLoadWait)
         await Self.loadEmoji(animated, within: Self.animatedAvatarLoadWait - elapsed())
         guard !Task.isCancelled else { return }
         hasAnimatedAvatar = true
@@ -858,8 +901,17 @@ final class AppearanceSamples {
     ///   - elements: 基本の投稿に足す要素。nilなら、要素を1つずつ足した見本をすべて返す。
     ///   - focus: 触っている項目。`elements`を渡したとき、その項目にしか要らない見本を足す。
     func entries(colorScheme: ColorScheme, elements: Set<AppearanceSampleElement>? = nil, focus: AppearanceFocus? = nil) -> [TimelineEntry] {
-        samples.statuses(isDark: colorScheme == .dark, elements: elements, focus: focus, appearance: settings.appearance).map { .status($0) }
+        Self.entries(of: samples, colorScheme: colorScheme, elements: elements, focus: focus, appearance: settings.appearance)
+    }
+
+    private static func entries(of samples: AppearancePreviewSamples, colorScheme: ColorScheme, elements: Set<AppearanceSampleElement>?, focus: AppearanceFocus?, appearance: AppearanceChoices) -> [TimelineEntry] {
+        samples.statuses(isDark: colorScheme == .dark, elements: elements, focus: focus, appearance: appearance).map { .status($0) }
             + samples.accounts(isDark: colorScheme == .dark, elements: elements).map { .account($0) }
+    }
+
+    /// 見本のユーザーの一覧の行だけ。「全体」の画面で、ユーザーの一覧の行を選んだときに並べる。
+    func accountEntries(colorScheme: ColorScheme) -> [TimelineEntry] {
+        samples.accounts(isDark: colorScheme == .dark, elements: [.accountRow]).map { .account($0) }
     }
 
     /// 見本の並びに合わせた、見本のタイムラインでの見せ方。
@@ -895,6 +947,40 @@ final class AppearanceSamples {
             var configuration = timeline.contentConfiguration(for: status, base: .cell())
             configuration.replyConnection = connections[entry.id] ?? ReplyConnection()
             return configuration
+        }
+    }
+}
+
+/// 4辺の余白の項目を、ボックスの図で決めるセクション。辺を選ぶと、`onFocus`でその辺の項目を渡し、見本でその辺の余白を示す。
+struct AppearancePaddingBoxSection: View {
+    let box: AppearancePaddingBox
+    @Bindable var settings: AppSettings
+    @Binding var selection: PaddingBoxEditor.Side
+    let onFocus: (AppearanceValue) -> Void
+
+    var body: some View {
+        Section {
+            PaddingBoxEditor(
+                contentTitle: box.contentTitle,
+                range: box.top.range,
+                step: box.top.step,
+                value: { settings.value(of: item($0)) },
+                set: { settings.setValue($1, for: item($0)) },
+                selection: $selection,
+                onFocus: { onFocus(item($0)) },
+                isModified: { settings.isModified(item($0)) },
+                onReset: { settings.reset([item($0)]) },
+                parentName: settings.parentPresetName
+            )
+        }
+    }
+
+    private func item(_ side: PaddingBoxEditor.Side) -> AppearanceValue {
+        switch side {
+        case .top: box.top
+        case .leading: box.leading
+        case .bottom: box.bottom
+        case .trailing: box.trailing
         }
     }
 }

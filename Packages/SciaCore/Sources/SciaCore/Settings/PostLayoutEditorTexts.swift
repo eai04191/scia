@@ -5,7 +5,7 @@ public enum PostLayoutEditorTexts {
     /// トップの画面の「レイアウト」の行と、そこから開くレイアウトの画面の題。
     public static let title = "レイアウト"
     /// アイテムの画面の、見た目の項目のまとまり。
-    public static let appearanceItems = "見た目"
+    public static let appearanceItems = "外観"
     /// アイテムの画面の、レイアウトの項目のまとまり。
     public static let layoutItems = "レイアウト"
     public static let unplacedSection = "置いていない部品"

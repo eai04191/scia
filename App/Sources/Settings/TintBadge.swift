@@ -13,7 +13,7 @@ enum TintFill {
         case glass
     }
 
-    /// `view`のティントカラーと見た目の設定から決めた色。ティントカラーや外観が変わったら取り直す。
+    /// `view`のティントカラーと見た目の設定から決めた色。ティントカラーやライトモードとダークモードが変わったら取り直す。
     static func colors(for view: UIView, on surface: Surface) -> (fill: UIColor, foreground: UIColor) {
         let tint: UIColor = view.tintColor
         let monochrome = UIColor.isMonochromeTint(tint, traits: view.traitCollection)

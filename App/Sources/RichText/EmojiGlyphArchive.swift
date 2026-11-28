@@ -11,8 +11,8 @@ import UIKit
 /// - 描く大きさの画像は、必須でない用途の空きが足りるときだけ持つ。持てる端末では、最初から鮮明な絵が出る
 ///
 /// 形式は、カスタム絵文字のサムネイル（`EmojiThumbnails`）と同じく、LZ4で圧縮して1つのファイルに並べ、メモリにマップして読む。
-/// 置き場所は、描く大きさと絵ごとのフォルダー。絵文字は`scia-glyph:`のURLで引く。文字として描かれる絵文字（twemojiの「©」など）は、外観で色が変わるので、形だけで持ち（`scia-glyph-shape:`）、
-/// 描くときに今の外観の文字の色を付ける。外観が変わるたびに全部を作り直すと、SE3で約7〜8秒のCPUの時間がかかるため。
+/// 置き場所は、描く大きさと絵ごとのフォルダー。絵文字は`scia-glyph:`のURLで引く。文字として描かれる絵文字（twemojiの「©」など）は、ライトモードとダークモードで色が変わるので、形だけで持ち（`scia-glyph-shape:`）、
+/// 描くときに今のモードの文字の色を付ける。モードが変わるたびに全部を作り直すと、SE3で約7〜8秒のCPUの時間がかかるため。
 final class EmojiGlyphArchive: Sendable {
     /// 描く大きさと絵。変わったら作り直す。
     struct Geometry: Codable, Hashable, Sendable {
@@ -257,7 +257,7 @@ final class EmojiGlyphArchive: Sendable {
         logger.info("emoji glyphs built made=\(made, privacy: .public) includesFull=\(includesFull, privacy: .public) keepsFull=\(keepsFull, privacy: .public) cancelled=\(Task.isCancelled, privacy: .public)")
     }
 
-    /// ライトの外観の文字の色（黒）で描き、色の付いた画素がなければ、形だけの絵文字とする。
+    /// ライトモードの文字の色（黒）で描き、色の付いた画素がなければ、形だけの絵文字とする。
     @concurrent
     private static func render(_ text: String, geometry: Geometry) async -> (CGImage, isShape: Bool)? {
         let request = EmojiGlyphImageStore.Request(

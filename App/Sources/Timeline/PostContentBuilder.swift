@@ -1,4 +1,5 @@
 import SciaCore
+import TextKit2Label
 import UIKit
 
 /// 投稿のセルの中身を、今のチューニングと設定から組み立てる。タイムラインと、設定画面の見本の投稿で同じ見た目にするために分けている。
@@ -33,6 +34,18 @@ struct PostContentBuilder {
     /// 組むときの、部品ごとの読む型（docs/appearance.mdの「設定の画面の作り方」）。
     var post: PostRowAppearance {
         overridePost ?? values.post
+    }
+
+    /// 見た目の設定の見本を組む。人の名前、アバター、名前の絵文字を、見本のアカウントのまま描く（`UserDisplay.sample(of:in:)`）。
+    var drawsSampleAccounts = false
+
+    /// 人の名前、アバター、名前の絵文字を描く表示。
+    func userDisplay(of account: Account) -> UserDisplay {
+        Self.userDisplay(of: account, in: settings, sample: drawsSampleAccounts)
+    }
+
+    static func userDisplay(of account: Account, in settings: AppSettings, sample: Bool) -> UserDisplay {
+        sample ? .sample(of: account, in: settings) : settings.userDisplays.display(of: account, in: settings)
     }
 
     /// 設定と違うレイアウトで組むときに渡す。スレッドで開いた投稿は、選んでいれば標準のレイアウトで組む（docs/post-layout.md）。
@@ -79,6 +92,7 @@ struct PostContentBuilder {
             nameTimeSpacing: spacing(.s2),
             nameFont: typography.font(.namePrimary),
             timeFont: typography.font(.time),
+            actionBarCountFont: typography.font(.actionBarCounts),
             // 投稿のコンテキストは、ブーストならブーストした人の名前の文字、返信と固定ならラベルの文字で描く。
             contextFont: typography.font(status.reblog != nil ? .context : .contextLabel),
             contextSymbolFont: typography.font(.contextSymbol),
@@ -101,7 +115,7 @@ struct PostContentBuilder {
         let contextSecondaryRenderer = RichTextRenderer(font: typography.font(.contextSecondary), textColor: .secondaryLabel, settings: settings, text: post.contextText.secondary, emojiImages: emojiImages)
         // 投稿のコンテキストの文字を置かないレイアウトでは、ブーストした人の名前を組み立てない。組み立てると、名前のカスタム絵文字の画像を読む。
         let boosterContext = {
-            let booster = settings.userDisplays.display(of: status.account, in: settings)
+            let booster = userDisplay(of: status.account)
             let boosterName = placed.contains(.contextText) ? Self.joined(spacing: post.contextText.partsSpacing, post.contextText.nameStyle.parts.enumerated().map { index, part in
                 let renderer = index == 0 ? contextRenderer : contextSecondaryRenderer
                 return switch part {
@@ -119,7 +133,7 @@ struct PostContentBuilder {
             )
         }
         // レイアウトに置いていない名前とハンドルは、組み立てない。組み立てると、名前のカスタム絵文字の画像を読む。
-        let display = settings.userDisplays.display(of: shown.account, in: settings)
+        let display = userDisplay(of: shown.account)
         let name = placed.contains(.name) ? primaryRenderer.render(.plain(display.name, emojis: display.emojis)) : nil
         let handle = placed.contains(.handle) ? secondaryRenderer.render(.plain("@\(shown.account.acct)", emojis: [])) : nil
         let bodyRenderer = postBodyRenderer(of: shown, translation: translation, isTranslating: isTranslating)
@@ -240,7 +254,7 @@ struct PostContentBuilder {
     }
 
     /// アクションバーの中身。ボタンの並びと件数は設定から、した状態は投稿から決める。
-    /// - Parameter countFont: 件数の文字。時刻と同じ文字で描くので、投稿を組んだときの時刻の文字を渡す。書体を組み直すと重いため。
+    /// - Parameter countFont: 件数の文字。書体を組み直すと重いため、投稿を組んだときの文字を渡す。
     /// - Parameter isAvailable: 投稿のメニューの項目を、いま選択して行えるか。
     func actionBar(for shown: Status, countFont: UIFont, isAvailable: (StatusMenuItem) -> Bool) -> PostActionBarContent {
         let post = post
@@ -296,7 +310,8 @@ struct PostContentBuilder {
         return ReactionChipsView.Style(
             font: typography.font(.reaction),
             spacing: post.reactions.spacing,
-            padding: NSDirectionalEdgeInsets(top: vertical, leading: horizontal, bottom: vertical, trailing: horizontal)
+            padding: NSDirectionalEdgeInsets(top: vertical, leading: horizontal, bottom: vertical, trailing: horizontal),
+            emojiScale: CGFloat(max(post.reactions.text.emojis.customScale, post.reactions.text.emojis.unicodeScale))
         )
     }
 
@@ -317,26 +332,23 @@ struct PostContentBuilder {
 
     /// - Parameter appearance: そのアバターを描く部品の読む型が読んだ、アバターの形とアニメーション。
     func avatarContent(of account: Account, appearance: AvatarAppearance) -> AvatarView.Content {
-        let avatar = settings.userDisplays.display(of: account, in: settings).avatar(animates: appearance.animates)
-        return AvatarView.Content(
-            url: avatar.url,
-            shape: appearance.shape,
-            animates: avatar.animates,
-            showsBorder: post.avatar.showsBorder
-        )
+        let avatar = userDisplay(of: account).avatar(animates: appearance.animates)
+        return AvatarView.Content(url: avatar.url, appearance: appearance, animates: avatar.animates)
     }
 
     /// 投稿のコンテキストの、ブーストした人の名前の部分をつなぐ。2つ目の部分があれば、その範囲も返す。
     /// gapは空白ではなく、前の部分の最後の文字の後ろに足す字送りで取る。空白の幅は文字の大きさで変わり、gapだけを決められないため。
-    /// 最後の文字がカスタム絵文字（添付の画像）のときは、その文字に付けた字送りが効かないので、ゼロ幅接合子（U+200D）を足してそれに付ける。
+    /// 最後の文字がカスタム絵文字（添付の画像）か大きく描く絵文字のときは、その文字に付けた字送りが効かないか何倍にも効くので、ゼロ幅接合子（U+200D）を足してそれに付ける。
     /// U+200Dは前の文字と1文字につながり、後ろで改行させないので、文字数で切るときに別に数えず、ハンドルだけが次の行へ移ることもない。
     static func joined(spacing: CGFloat, _ parts: [NSAttributedString]) -> (text: NSAttributedString, secondaryRange: NSRange?) {
         let text = NSMutableAttributedString()
         var secondaryRange: NSRange?
         for part in parts where part.length > 0 {
             if text.length > 0 {
-                let last = NSRange(location: text.length - 1, length: 1)
-                if text.attribute(.attachment, at: last.location, effectiveRange: nil) != nil {
+                // 最後の文字は、2つ以上のUTF-16の単位でできた絵文字でも、まとまりごと取る。一部にだけ字送りを付けると、絵文字が割れて描かれるため。
+                let last = (text.string as NSString).rangeOfComposedCharacterSequence(at: text.length - 1)
+                // 大きく描く絵文字は、ラベルで描くときに場所取りと幅のない文字に置き換わり、字送りがそのそれぞれに写って何倍にも効くので、カスタム絵文字と同じく後ろに足す。
+                if text.attribute(.attachment, at: last.location, effectiveRange: nil) != nil || text.attribute(.overlaidGlyphs, at: last.location, effectiveRange: nil) != nil {
                     let attributes = text.attributes(at: last.location, effectiveRange: nil).filter { $0.key == .font || $0.key == .foregroundColor }
                     text.append(NSAttributedString(string: "\u{200D}", attributes: attributes.merging([.kern: spacing]) { $1 }))
                 } else {
@@ -476,7 +488,7 @@ struct PostContentBuilder {
             id: "x:\(post.id)",
             layout: layout,
             // Xの投稿者のアバターは静止画なので、アニメーションの設定によらず動かさない。
-            avatar: placed.contains(.avatar) ? AvatarView.Content(url: post.authorAvatar, shape: quote.avatar.avatar.shape, animates: false) : nil,
+            avatar: placed.contains(.avatar) ? AvatarView.Content(url: post.authorAvatar, appearance: quote.avatar.avatar, animates: false) : nil,
             name: placed.contains(.name) ? embedName(.plain(post.authorName, emojis: []), base: base) : nil,
             handle: placed.contains(.handle) ? embedHandle(post.authorScreenName) : nil,
             opensAccount: false,
@@ -511,7 +523,7 @@ struct PostContentBuilder {
             break
         }
         let placed = Set(layout.parts)
-        let display = settings.userDisplays.display(of: quoted.account, in: settings)
+        let display = userDisplay(of: quoted.account)
         let renderer = translated(bodyRenderer(of: quoted, font: font, color: .label, text: quote.body.text), by: translation, layout: layout)
         let markScale = CGFloat(quote.translationMark.scale)
         var texts: [QuoteLayoutPart: NSAttributedString] = [:]
@@ -638,7 +650,7 @@ struct PostContentBuilder {
             media: media,
             notes: notes,
             openActionName: openActionName,
-            padding: quote.box.padding,
+            padding: NSDirectionalEdgeInsets(top: quote.box.paddingTop, leading: quote.box.paddingLeading, bottom: quote.box.paddingBottom, trailing: quote.box.paddingTrailing),
             innerSpacing: spacing(.s3),
             layout: layout,
             levelSpacing: Dictionary(uniqueKeysWithValues: SpacingScale.Level.allCases.map { ($0, spacing($0)) }),

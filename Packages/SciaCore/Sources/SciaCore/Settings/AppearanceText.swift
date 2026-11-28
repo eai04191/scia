@@ -95,20 +95,20 @@ public enum AppearanceTexts {
     public static let time = AppearanceText(id: "time", name: "時刻", emojis: .none, highlight: .firstOf([.part(.time), .part(.timeSlot)]))
     public static let edited = AppearanceText(id: "edited", name: "編集済みのアイコン", emojis: .none, highlight: .firstOf([.part(.editedMark), .part(.timeSlot)]))
     /// 投稿のコンテキストの、ブーストした人の名前。
-    public static let contextName = AppearanceText(id: "contextName", name: "1つ目の名前", emojis: .custom, highlight: .part(.contextText), emojiHighlight: .part(.contextLine))
+    public static let contextName = AppearanceText(id: "contextName", name: "1つ目の名前", emojis: .custom, highlight: .part(.contextText))
     /// 投稿のコンテキストで、ブーストした人の名前の後ろに添える部分。
     public static let contextSecondary = AppearanceText(
-        id: "contextSecondary", name: "2つ目の名前", emojis: .custom, highlight: .firstPart([.contextSecondary, .contextLine]), emojiHighlight: .part(.contextLine)
+        id: "contextSecondary", name: "2つ目の名前", emojis: .custom, highlight: .firstPart([.contextSecondary, .contextLine])
     )
     /// 投稿のコンテキストの、返信先と固定された投稿を示すラベル。返信先の名前が入る。
     public static let contextLabel = AppearanceText(
-        id: "contextLabel", name: "返信と固定のラベル", emojis: .custom, highlight: .firstOf([.part(.replyLabel), .part(.replyLabelSlot)]), emojiHighlight: .part(.contextLine)
+        id: "contextLabel", name: "返信と固定のラベル", emojis: .custom, highlight: .firstOf([.part(.replyLabel), .part(.replyLabelSlot)])
     )
     /// 注意書きのボックスの注意書き。
     public static let spoiler = AppearanceText(id: "spoiler", name: "注意書き", emojis: .custom, highlight: .part(.spoilerText))
     public static let spoilerButton = AppearanceText(id: "spoilerButton", name: "開くボタン", size: -2, weight: .semibold, emojis: .none, highlight: .part(.spoilerButton))
     /// 部品「注意書きの文字」。
-    public static let spoilerText = AppearanceText(id: "spoilerText", name: "注意書き", emojis: .custom, highlight: .part(.spoilerText))
+    public static let spoilerText = AppearanceText(id: "spoilerText", name: "注意書き", emojis: .custom, highlight: .part(.placedSpoilerText))
     /// フィルターの警告。フィルターの名前が入る。
     public static let filterWarning = AppearanceText(id: "filterWarning", name: "警告", emojis: .unicode, highlight: .part(.filterWarning))
     public static let filterWarningButton = AppearanceText(id: "filterWarningButton", name: "開くボタン", size: -2, weight: .semibold, emojis: .none, highlight: .part(.filterWarningButton))
@@ -121,12 +121,14 @@ public enum AppearanceTexts {
     /// 絵文字がボタンの中身なので、カスタム絵文字を表示するかのスイッチは持たない。
     public static let reaction = AppearanceText(id: "reaction", name: "絵文字と数", emojis: .custom, highlight: .part(.reactionChips), hasShowsCustomEmojisSwitch: false)
     /// 自分の投稿が自分のフィルターに一致したことを示す、本文の下の注記。フィルターの名前が入る。
+    /// アクションバーの、返信、ブースト、お気に入りの件数。
+    public static let actionBarCounts = AppearanceText(id: "actionBarCounts", name: "件数", emojis: .none, highlight: .firstOf([.part(.actionBarCounts), .part(.actionBar)]))
     public static let filterNote = AppearanceText(id: "filterNote", name: "注記", size: -2, emojis: .unicode, highlight: .part(.filterNote))
 
     // MARK: 引用とXの投稿の囲み
 
     public static let quoteName = AppearanceText(id: "quoteName", name: "名前", weight: .semibold, emojis: .custom, highlight: .part(.xPostName))
-    public static let quoteHandle = AppearanceText(id: "quoteHandle", name: "ハンドル", emojis: .unicode, highlight: .part(.xPostHeader), isLatinOnly: true)
+    public static let quoteHandle = AppearanceText(id: "quoteHandle", name: "ハンドル", emojis: .unicode, highlight: .firstOf([.part(.xPostHandle), .part(.xPostName)]), isLatinOnly: true)
     public static let quoteBody = AppearanceText(id: "quoteBody", name: "本文", emojis: .custom, highlight: .part(.xPostBody))
 
     // MARK: 通知
@@ -145,7 +147,7 @@ public enum AppearanceTexts {
     /// 「投稿の見た目」と「引用の見た目」のテキスト。
     public static let post: [AppearanceText] = [
         body, name, handle, time, edited, contextName, contextSecondary, contextLabel, spoiler, spoilerButton, spoilerText, filterWarning, filterWarningButton,
-        linkCardTitle, linkCardDetail, pollOption, pollFooter, reaction, filterNote, quoteName, quoteHandle, quoteBody,
+        linkCardTitle, linkCardDetail, pollOption, pollFooter, reaction, actionBarCounts, filterNote, quoteName, quoteHandle, quoteBody,
     ]
     /// 「通知の見た目」のテキスト。
     public static let notification: [AppearanceText] = [notificationHeader, notificationAccount, notificationQuotedBody, notificationQuotedNote, notificationContext]
@@ -160,7 +162,9 @@ public enum AppearanceTexts {
     public static func text(of value: AppearanceValue) -> AppearanceText? { byValueID[value.id] }
 
     /// テキストの項目が見本で示す場所。テキストの項目でなければnil。
+    /// 本文の大きさは、ほかのどの文字の大きさの基準でもあるので（docs/appearance.mdの「文字の大きさ」）、すべてのテキストの場所を示す。
     static func highlight(of value: AppearanceValue) -> AppearanceHighlight? {
+        if value == body.size { return .union(all.map(\.highlight)) }
         guard let text = text(of: value) else { return nil }
         return switch value {
         case text.emojiScale: text.emojiHighlight

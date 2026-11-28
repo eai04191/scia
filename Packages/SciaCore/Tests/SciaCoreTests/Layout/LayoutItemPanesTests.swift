@@ -17,7 +17,7 @@ struct LayoutItemPanesTests {
         #expect(!LayoutItemPanes(hasAppearance: false, hasLayout: true).isSwitchable)
     }
 
-    /// 見本は、開閉ではレイアウトを開いているときだけレイアウトの形、セグメンテッドコントロールでは選んだほう、片方しかなければその片方の形にする。
+    /// 見本は、開閉ではレイアウトを開いているときだけレイアウトプレビュー、セグメンテッドコントロールでは選んだほう、片方しかなければその片方のプレビューにする。
     @Test func previewFollowsTheOpenPane() {
         let both = LayoutItemPanes(hasAppearance: true, hasLayout: true)
         #expect(both.previewPane(style: .disclosure, expanded: [.appearance, .layout], selected: .appearance) == .layout)

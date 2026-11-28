@@ -1,4 +1,4 @@
-/// 「投稿の見た目」の画面の単位。レイアウトの部品ごとの画面と、部品に結び付かない分類の画面。決まりはdocs/appearance.mdの「項目の並び」にある。
+/// 「投稿の見た目」の画面の単位。レイアウトの部品ごとの画面と、部品に結び付かないグループの画面。決まりはdocs/appearance.mdの「項目の並び」にある。
 public enum AppearancePage: Hashable, Sendable {
     case part(PostLayoutPart)
     /// 部品に結び付かない分類（余白、お気に入りとブーストの光、アプリ全体）。
@@ -84,16 +84,20 @@ public enum AppearancePage: Hashable, Sendable {
     @MainActor
     public var texts: [AppearanceText] { items.texts }
 
-    /// 数値の項目。テキストの項目のあとに、ほかの項目を並べる。
+    /// 数値の項目。テキストの項目のあとに、ほかの項目、セクションにまとめた項目を並べる。
     @MainActor
     public var values: [AppearanceValue] {
         let items = items
-        return items.texts.flatMap(\.values) + items.otherValues
+        return items.texts.flatMap(\.values) + items.otherValues + items.sections.flatMap(\.values)
     }
 
-    /// テキストの項目のほかの、数値の項目。並べる順。
+    /// テキストの項目とセクションにまとめた項目のほかの、数値の項目。並べる順。
     @MainActor
     public var otherValues: [AppearanceValue] { items.otherValues }
+
+    /// 1つのセクションにまとめて並べる項目。テキストの選択肢のほかの、選んで決める項目のセクションの下に並べる。
+    @MainActor
+    public var sections: [AppearanceItemSection] { items.sections }
 
     /// 4辺の余白のボックスの図で決める項目。
     @MainActor
@@ -111,14 +115,14 @@ public enum AppearancePage: Hashable, Sendable {
     /// 画面の最後の「詳しい項目」に畳む数値の項目。
     @MainActor
     public var detailValues: [AppearanceValue] { otherValues.filter(\.isDetail) }
-    /// テキストの選択肢のほかの、選んで決める項目。テキストのセクションより上に、この順に並べる。
+    /// テキストの選択肢とセクションにまとめた項目のほかの、選んで決める項目。テキストのセクションより上に、この順に並べる。
     @MainActor
     public var otherChoices: [AppearanceChoice] { items.otherChoices }
-    /// 選んで決める項目。テキストの選択肢を含む。
+    /// 選んで決める項目。テキストの選択肢とセクションにまとめた項目を含む。
     @MainActor
     public var choices: [AppearanceChoice] {
         let items = items
-        return items.otherChoices + items.texts.flatMap(\.emojiChoices)
+        return items.otherChoices + items.texts.flatMap(\.emojiChoices) + items.sections.flatMap(\.choices)
     }
 
     /// この画面を開いている間だけ、見本に足す要素。画面の項目が効く部品を見本に出すため（docs/appearance.mdの「見本の選び方」）。
@@ -128,7 +132,7 @@ public enum AppearancePage: Hashable, Sendable {
         case .part(let part): Self.sampleElements(of: part)
         case .quotePart(let part): Self.sampleElements(of: part)
         case .quoteBox: [.quote]
-        // アバターと文字は投稿に、カスタム絵文字のアニメーションは投稿の外の文字（人の行）に効く。
+        // 「全体」の画面で開いたときに選ぶ、ユーザーの一覧の行（`GlobalAppearancePreviewRows.initial`）。
         case .global: [.accountRow]
         }
     }
@@ -165,7 +169,7 @@ public enum AppearancePage: Hashable, Sendable {
         }
     }
 
-    /// 部品に結び付かない分類の画面で、見本に足す要素。行の余白と区切り線は投稿のあいだの見た目なので、次の投稿を並べる。
+    /// 部品に結び付かないグループの画面で、見本に足す要素。行の余白と区切り線は投稿のあいだの見た目なので、次の投稿を並べる。
     private static let groupSampleElements: [AppearanceGroup.ID: Set<AppearanceSampleElement>] = [
         "row": [.nextPosts],
         "reactionGlow": [.reactionGlow],

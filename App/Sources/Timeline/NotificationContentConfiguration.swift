@@ -535,7 +535,12 @@ extension NotificationContentView {
 extension NotificationContentView {
     /// 「通知の見た目」のプレビューで示す、部品ごとの枠。本文の列の部品は、置いた中身の種類で通知の部品に読み替える。
     func previewFrames() -> AppearancePreviewFrames {
+        let margins = current.metrics.margins
         var frames: AppearancePreviewFrames = [
+            .notificationRowPaddingTop: [CGRect(x: 0, y: 0, width: bounds.width, height: margins.top)],
+            .notificationRowPaddingBottom: [CGRect(x: 0, y: bounds.height - margins.bottom, width: bounds.width, height: margins.bottom)],
+            .notificationRowPaddingLeading: [CGRect(x: 0, y: 0, width: margins.leading, height: bounds.height)],
+            .notificationRowPaddingTrailing: [CGRect(x: bounds.width - margins.trailing, y: 0, width: margins.trailing, height: bounds.height)],
             .notificationSymbol: symbolView.image == nil ? nil : symbolView.previewAlignmentFrame(in: self),
             .notificationHeader: headerLabel.previewFrame(in: self),
             .notificationHeaderGlyphs: headerGlyphsFrame(),

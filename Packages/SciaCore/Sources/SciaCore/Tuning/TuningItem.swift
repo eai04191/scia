@@ -1635,83 +1635,83 @@ public enum TuningCatalog {
         defaultValue: 0.25
     )
 
-    /// 「投稿の見た目」の見本で、アバターと絵文字を静止画からアニメーション版に替えるときのクロスフェードの時間。
+    /// 外観の設定のプレビューで、アバターと絵文字を静止画からアニメーション版に替えるときのクロスフェードの時間。
     /// カスタム絵文字は端末の時刻に合わせたコマから再生するので、替えた瞬間に色が一コマで飛ぶのを、混ぜてつなぐ。
     public static let appearancePreviewAnimatedAvatarFadeDuration = NumberTuning(
         id: "settings.appearancePreviewAnimatedAvatarFadeDuration",
-        title: "「投稿の見た目」の見本で、アバターと絵文字を動く版に替えるフェードの時間（秒）",
+        title: "外観の設定のプレビューで、アバターと絵文字を動く版に替えるフェードの時間（秒）",
         range: 0...1.5,
         step: 0.05,
         defaultValue: 0.3
     )
 
-    /// 「投稿の見た目」の見本の拡大と移動（docs/appearance.mdの「拡大と移動」）で、指で縮められる倍率の下限。
+    /// レイアウトプレビューの拡大と移動（docs/appearance.mdの「拡大と移動」）で、指で縮められる倍率の下限。
     public static let appearancePreviewMinimumZoom = NumberTuning(
         id: "settings.appearancePreviewMinimumZoom",
-        title: "「投稿の見た目」の見本の倍率の下限",
+        title: "レイアウトプレビューの倍率の下限",
         range: 0.05...1,
         step: 0.05,
         defaultValue: 0.25
     )
 
-    /// 「投稿の見た目」の見本で、指で広げられる倍率の上限。
+    /// レイアウトプレビューで、指で広げられる倍率の上限。
     public static let appearancePreviewMaximumZoom = NumberTuning(
         id: "settings.appearancePreviewMaximumZoom",
-        title: "「投稿の見た目」の見本の倍率の上限",
+        title: "レイアウトプレビューの倍率の上限",
         range: 2...20,
         step: 0.5,
         defaultValue: 8
     )
 
-    /// 「投稿の見た目」の見本をダブルタップして拡大する倍率。
+    /// レイアウトプレビューをダブルタップして拡大する倍率。
     public static let appearancePreviewDoubleTapZoom = NumberTuning(
         id: "settings.appearancePreviewDoubleTapZoom",
-        title: "「投稿の見た目」の見本をダブルタップして拡大する倍率",
+        title: "レイアウトプレビューをダブルタップして拡大する倍率",
         range: 1.5...8,
         step: 0.5,
         defaultValue: 2.5
     )
 
-    /// 「投稿の見た目」の見本の場所を、つまみで低くできる下限（pt）。隅のボタンが収まる高さ。
+    /// レイアウトプレビューの場所を、つまみで低くできる下限（pt）。隅のボタンが収まる高さ。
     public static let appearancePreviewMinimumHeight = NumberTuning(
         id: "settings.appearancePreviewMinimumHeight",
-        title: "「投稿の見た目」の見本の場所の高さの下限（pt）",
+        title: "レイアウトプレビューの場所の高さの下限（pt）",
         range: 60...300,
         step: 4,
         defaultValue: 96
     )
 
-    /// 「投稿の見た目」の見本の場所を、つまみで高くしても、項目のリストに残す高さ（pt）。リストが数行見えるようにする。
+    /// レイアウトプレビューの場所を、つまみで高くしても、項目のリストに残す高さ（pt）。リストが数行見えるようにする。
     public static let appearancePreviewListMinimumHeight = NumberTuning(
         id: "settings.appearancePreviewListMinimumHeight",
-        title: "「投稿の見た目」の見本の場所を高くしても項目のリストに残す高さ（pt）",
+        title: "レイアウトプレビューの場所を高くしても項目のリストに残す高さ（pt）",
         range: 80...500,
         step: 4,
         defaultValue: 200
     )
 
-    /// 「投稿の見た目」の見本の方眼で、4ptのマスが画面上でこれより小さくなったら、16ptの線だけにする（pt）。
+    /// レイアウトプレビューの方眼で、4ptのマスが画面上でこれより小さくなったら、16ptの線だけにする（pt）。
     public static let appearancePreviewFineGridThreshold = NumberTuning(
         id: "settings.appearancePreviewFineGridThreshold",
-        title: "「投稿の見た目」の見本の方眼で、細かいマスを消す画面上の大きさ（pt）",
+        title: "レイアウトプレビューの方眼で、細かいマスを消す画面上の大きさ（pt）",
         range: 1...20,
         step: 1,
         defaultValue: 6
     )
 
-    /// 「投稿の見た目」の見本を開いて等倍で描いてから、全体の表示へ縮め始めるまでの時間（秒）。
+    /// レイアウトプレビューを開いて等倍で描いてから、全体の表示へ縮め始めるまでの時間（秒）。
     public static let appearancePreviewFitDelay = NumberTuning(
         id: "settings.appearancePreviewFitDelay",
-        title: "「投稿の見た目」の見本を開いてから全体の表示へ縮めるまでの時間（秒）",
+        title: "レイアウトプレビューを開いてから全体の表示へ縮めるまでの時間（秒）",
         range: 0...2,
         step: 0.05,
         defaultValue: 0.45
     )
 
-    /// 見た目の設定のアイテムの画面で、見た目とレイアウトを分ける形（docs/appearance.mdの「アイテムの画面」）。
+    /// 外観の設定のアイテムの画面で、外観とレイアウトを分ける形（docs/appearance.mdの「アイテムの画面」）。
     public static let layoutItemPaneStyle = ChoiceTuning(
         id: "settings.layoutItemPaneStyle",
-        title: "見た目の設定のアイテムの画面で、見た目とレイアウトを分ける形",
+        title: "外観の設定のアイテムの画面で、外観とレイアウトを分ける形",
         defaultValue: LayoutItemPaneStyle.disclosure
     )
 

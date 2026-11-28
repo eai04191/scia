@@ -34,7 +34,7 @@ struct SettingsView: View {
     @Environment(\.layoutDirection) private var layoutDirection
     /// 設定のトップの画面から重ねて開いた画面。
     @State private var path: [SettingsPage]
-    /// 開いたときに「投稿の見た目」か「通知の見た目」の上に重ねておく分類の画面。一度重ねたら、戻ってまた開いても重ねないよう、消す。
+    /// 開いたときに「投稿の見た目」か「通知の見た目」の上に重ねておくグループの画面。一度重ねたら、戻ってまた開いても重ねないよう、消す。
     @State private var appearanceGroup: AppearanceGroup.ID?
     /// 開いたときに「アカウントのプリセット」で割り当てる先にする、ログインしているアカウントのハンドル。nilなら開いているアカウント。その画面から戻ったら消す。
     @State private var presetAccount: String?
@@ -155,6 +155,18 @@ struct SettingsView: View {
             editingSettings = nil
             path = path.starts(with: SettingsPage.presetManagement.path) ? SettingsPage.presetManagement.path : []
         }
+        .environment(\.openSettingsDestination, SettingsDestinationOpener(open: open))
+    }
+
+    /// 設定の画面の中から、設定の開く先へ進む。閉じて開き直さず、この中で進むので、「プリセットを管理」から開いたプリセットの編集を続ける。
+    private func open(_ destination: AppDestination) {
+        guard case .settings(let page) = destination else {
+            settingsLogger.error("destination ignored in settings")
+            return
+        }
+        // 編集しているプリセットの画面は挟んだまま、その上に重ねる（開いたときに`editing`を渡したときと同じ）。
+        let editing = path.firstIndex(of: .presetEditor).map { Array(path[...$0]) } ?? []
+        path = editing + (page?.path ?? [])
     }
 
     /// 値を変える画面で値を書く設定。
@@ -362,7 +374,7 @@ extension UIViewController {
     ///   - openInAppBrowserHeight: 設定を閉じ、ホームの上でアプリ内のSafariの高さを選ぶシートを出す。
     ///   - openProfile: 謝辞の画面で、設定の画面を閉じて、ハンドルの人のプロフィールを開く。
     ///   - page: 設定のトップの画面から重ねて開いておく画面。
-    ///   - appearanceGroup: `page`が「投稿の見た目」か「通知の見た目」のとき、その上に重ねておく分類の画面。
+    ///   - appearanceGroup: `page`が「投稿の見た目」か「通知の見た目」のとき、その上に重ねておくグループの画面。
     ///   - presetAccount: `page`が「アカウントのプリセット」のとき、割り当てる先にするログインしているアカウント。nilなら開いているアカウント。
     ///   - customEmoji: `page`が描き方を変えたカスタム絵文字の一覧のとき、その上に重ねておく絵文字の詳細。
     ///   - onShownChange: 設定の画面が出たときにtrue、消えたときにfalseで呼ぶ。
@@ -386,6 +398,21 @@ extension UIViewController {
 }
 
 private let settingsLogger = SciaLog.logger(category: "settings")
+
+/// 設定の画面の中から、設定の開く先へ進む操作。
+struct SettingsDestinationOpener {
+    let open: @MainActor (AppDestination) -> Void
+
+    @MainActor
+    func callAsFunction(_ destination: AppDestination) {
+        open(destination)
+    }
+}
+
+extension EnvironmentValues {
+    /// 設定の画面の外ではnil。
+    @Entry var openSettingsDestination: SettingsDestinationOpener?
+}
 
 /// 設定がトップの画面にいるか。SwiftUIの画面が書き、載せている側がスワイプして閉じてよいかを決めるのに読む。
 @MainActor

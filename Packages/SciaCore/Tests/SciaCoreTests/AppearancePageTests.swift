@@ -26,7 +26,15 @@ struct AppearancePageTests {
     /// 投稿の部品の外にも効く選択肢は、部品の画面に置かず、分類「アプリ全体」に置く。
     @Test func appWideChoicesAreNotOnPartPages() {
         let appWide = AppearancePage.global.choices
-        #expect(Set(appWide) == [.glyphLanguage, .emojiStyle, .animatesCustomEmojis, .animatesAvatars])
+        #expect(Set(appWide) == [.glyphLanguage, .emojiStyle, .animatesCustomEmojis, .animatesAvatars, .showsAvatarBorder])
+    }
+
+    /// 「全体」の画面では、アバターの3項目を、読んだ順に1つのセクションにまとめ、ほかの選択肢のセクションにも数値の項目のセクションにも重ねて並べない。
+    @Test func globalPageGroupsAvatarItems() {
+        let page = AppearancePage.global
+        #expect(page.sections.map(\.items) == [[.value(AppearanceCatalog.avatarCornerRatio), .choice(.showsAvatarBorder), .choice(.animatesAvatars)]])
+        #expect(page.otherChoices == [.glyphLanguage, .emojiStyle, .animatesCustomEmojis])
+        #expect(page.mainValues.isEmpty && page.detailValues.isEmpty)
     }
 
     /// 公開範囲のアイコンを出すかのスイッチは、選べる4つの公開範囲の名前で「公開範囲のアイコン」の部品の画面に並び、既定は公開だけを隠す。サーバー独自の公開範囲は選べず、いつも出す。
@@ -83,6 +91,20 @@ struct AppearancePageTests {
         #expect(settings.value(of: AppearanceCatalog.linkCardPadding) == AppearanceCatalog.linkCardPadding.defaultValue)
         #expect(settings.appearance.linkCardThumbnailSide == .left)
         #expect(settings.isModified(body))
+    }
+
+    /// 「引用の見た目」の「余白」の画面は、囲みの内側の余白を4辺のボックスの図で並べ、4辺を別々に読む。既定値は4辺とも、1つの値だったときの既定値（段の8）。
+    @MainActor @Test(.scratch) func quotePaddingHasFourSides() {
+        #expect(AppearancePage.quoteBox.title == "余白")
+        #expect(AppearancePage.quoteBox.paddingBoxes == [AppearanceCatalog.quotePadding])
+        #expect(AppearancePage.quoteBox.mainValues.isEmpty && AppearancePage.quoteBox.detailValues.isEmpty)
+        let settings = AppSettings(defaults: TestScratch.defaults("AppearancePageTests.quotePadding"))
+        func box() -> QuotePartAppearance.Box { QuotePartAppearance.Box(AppearanceSource(settings: settings)) }
+        #expect([box().paddingTop, box().paddingLeading, box().paddingBottom, box().paddingTrailing] == [8, 8, 8, 8])
+
+        settings.setValue(2, for: AppearanceCatalog.xPostPaddingTop)
+        settings.setValue(20, for: AppearanceCatalog.xPostPaddingTrailing)
+        #expect([box().paddingTop, box().paddingLeading, box().paddingBottom, box().paddingTrailing] == [2, 8, 8, 20])
     }
 
     @MainActor @Test(.scratch) func avatarShapeFollowsTheAppWideCornerRatio() {

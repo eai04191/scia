@@ -131,7 +131,7 @@ public enum AppearanceCatalog {
     public static let rowPaddingTrailing = AppearanceValue(id: "timeline.rowPaddingTrailing", title: "右の余白", range: 0...100, step: 1, defaultValue: 16, role: .free)
     /// 行の余白の4辺。
     public static let rowPadding = AppearancePaddingBox(contentTitle: "投稿", top: rowPaddingTop, leading: rowPaddingLeading, bottom: rowPaddingBottom, trailing: rowPaddingTrailing)
-    public static let paddingBoxes = [rowPadding]
+    public static let paddingBoxes = [rowPadding, quotePadding]
     /// 本文の行と行のあいだに足す余白。
     public static let bodyLineSpacing = AppearanceValue(id: "timeline.bodyLineSpacing", title: "行間", range: 0...100, step: 1, defaultValue: 0, role: .free)
     /// 注意書きのボックスの、注意書きの文字と開くボタンのあいだ。
@@ -187,8 +187,13 @@ public enum AppearanceCatalog {
     public static let mediaTileSpacing = AppearanceValue(id: "timeline.mediaTileSpacing", title: "サムネイル同士の間隔", range: 0...100, step: 1, spacing: .s1)
     /// リンクカードの文字の、枠とサムネイルからの余白。
     public static let linkCardPadding = AppearanceValue(id: "timeline.linkCardPadding", title: "内側の余白", range: 0...100, step: 1, spacing: .s2, isDetail: true)
-    /// 引用とXの投稿のカードの内側の余白。
-    public static let xPostPadding = AppearanceValue(id: "timeline.xPostPadding", title: "内側の余白", range: 0...100, step: 1, spacing: .s2, isDetail: true)
+    // 引用とXの投稿の囲みの内側の余白。
+    public static let xPostPaddingTop = AppearanceValue(id: "timeline.xPostPaddingTop", title: "上の余白", range: 0...100, step: 1, spacing: .s2)
+    public static let xPostPaddingBottom = AppearanceValue(id: "timeline.xPostPaddingBottom", title: "下の余白", range: 0...100, step: 1, spacing: .s2)
+    public static let xPostPaddingLeading = AppearanceValue(id: "timeline.xPostPaddingLeading", title: "左の余白", range: 0...100, step: 1, spacing: .s2)
+    public static let xPostPaddingTrailing = AppearanceValue(id: "timeline.xPostPaddingTrailing", title: "右の余白", range: 0...100, step: 1, spacing: .s2)
+    /// 引用とXの投稿の囲みの内側の余白の4辺。
+    public static let quotePadding = AppearancePaddingBox(contentTitle: "引用", top: xPostPaddingTop, leading: xPostPaddingLeading, bottom: xPostPaddingBottom, trailing: xPostPaddingTrailing)
     /// 引用とXの投稿の囲みの、作者の行に出すアバターの一辺。
     /// 翻訳のアイコンの大きさの、本文の文字の大きさに対する倍率（docs/text-container.mdの「翻訳のアイコン」）。
     public static let translationMarkScale = AppearanceValue(id: "timeline.translationMarkScale", title: "大きさ", range: 0.5...4, step: 0.1, defaultValue: 1, unit: .ratio)
@@ -250,7 +255,7 @@ public enum AppearanceCatalog {
         AppearanceGroup(id: Self.mediaGroupID, title: Self.mediaGroupTitle, values: [mediaTileSpacing, mediaTallestAspectRatio, mediaWidestAspectRatio, mediaBesideSide, attachmentSymbolsText]),
         AppearanceGroup(id: "linkCard", title: "リンクカード", values: [linkCardTitleLines, linkCardDescriptionLines, linkCardLineSpacing, linkCardImageWidthRatio, linkCardPadding]),
         // Xの投稿のカードも同じ値を使うが、Xの投稿は設定でオンにしたときだけ出すため、名前には書かない。
-        AppearanceGroup(id: Self.xPostGroupID, title: "引用", values: [xPostAvatarSize, xPostPadding, quoteTranslationMarkScale]),
+        AppearanceGroup(id: Self.xPostGroupID, title: "引用", values: [xPostAvatarSize, xPostPaddingTop, xPostPaddingBottom, xPostPaddingLeading, xPostPaddingTrailing, quoteTranslationMarkScale]),
         AppearanceGroup(id: "poll", title: "投票", values: [pollOptionSpacing, pollOptionPadding, pollOptionHorizontalPadding, pollOptionCornerRadius, pollFooterSpacing]),
         // 列はサーバーが絵文字のリアクションに対応しているときだけ出るが、設定はアカウントによらないので、いつも並べる。
         AppearanceGroup(id: "reactions", title: "絵文字のリアクション", values: [reactionSpacing, reactionPadding, reactionHorizontalPadding]),

@@ -1211,7 +1211,7 @@ extension MediaViewerController {
             morph.blendDynamicRange(nil, amount: 0)
         }
         // 重ねた表示はフチの内側に置くので、先に枠とフチを決める。
-        // 紙の色は、ビューア（常にダーク）ではなく起点の写真の外観で決める。ライトテーマのタイムラインの白いフチから、グレーに替わって見えないようにする。
+        // 紙の色は、ビューア（常にダークモード）ではなく起点の写真のモードで決める。ライトテーマのタイムラインの白いフチから、グレーに替わって見えないようにする。
         morph.paperColor = PhotoPaper.color.resolvedColor(with: tile?.traitCollection ?? traitCollection)
         morph.paperBorder = border
         // 起点の近くから始めるときは、起点の見え方（中身を描かない、暗くする）から始める。

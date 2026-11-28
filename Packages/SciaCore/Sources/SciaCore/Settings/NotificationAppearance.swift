@@ -2,9 +2,20 @@
 ///
 /// 通知のタイムラインに出るメンションなどの投稿は投稿として扱い、投稿の部品は「投稿の見た目」で決める。ここには、通知のために足す部品
 /// （誰が何をしたかの行、種類のアイコン、まとめた通知のアバター、お気に入りやブーストで再掲する投稿の縮めた形）だけを置く。
-/// 行の余白とアバターの列の幅も「投稿の見た目」に従う。同じタイムラインに並ぶ投稿の行と、文字の列の左端を揃えるため。
+/// アバターの列の幅は「投稿の見た目」に従う。行の余白は、通知の行の値で決める。
 /// 文字の大きさは、投稿の本文の文字との差で決める。
 public enum NotificationAppearanceCatalog {
+    // MARK: 行の余白
+    // 既定値は、投稿の行の余白と同じにする。通知に出る投稿（メンションなど）の行は、投稿の行の余白を使う。
+
+    public static let rowPaddingTop = AppearanceValue(id: "notification.rowPaddingTop", title: "上の余白", range: 0...100, step: 1, spacing: .s4)
+    public static let rowPaddingBottom = AppearanceValue(id: "notification.rowPaddingBottom", title: "下の余白", range: 0...100, step: 1, spacing: .s4)
+    public static let rowPaddingLeading = AppearanceValue(id: "notification.rowPaddingLeading", title: "左の余白", range: 0...100, step: 1, defaultValue: 16, role: .free)
+    public static let rowPaddingTrailing = AppearanceValue(id: "notification.rowPaddingTrailing", title: "右の余白", range: 0...100, step: 1, defaultValue: 16, role: .free)
+    /// 通知の行の余白の4辺。
+    public static let rowPadding = AppearancePaddingBox(contentTitle: "通知", top: rowPaddingTop, leading: rowPaddingLeading, bottom: rowPaddingBottom, trailing: rowPaddingTrailing)
+    public static let paddingBoxes = [rowPadding]
+
     // MARK: まとめた通知
 
     /// まとめた通知で、誰が何をしたかの行の上に並べるアバターの一辺。
@@ -32,7 +43,7 @@ public enum NotificationAppearanceCatalog {
     /// 1列に並べるサムネイル同士のgap。
     public static let quotedThumbnailSpacing = AppearanceValue(id: "notification.quotedThumbnailSpacing", title: "サムネイル同士の間隔", range: 0...100, step: 1, spacing: .s1)
 
-    /// 通知の行の上から下への並びで並べる。IDは`scia://settings/notification-appearance/<ID>`で分類の画面を開くときの名前。
+    /// 通知の行の上から下への並びで並べる。IDは`scia://settings/notification-appearance/<ID>`でグループの画面を開くときの名前。
     /// テキストの項目は`AppearanceTexts`の宣言から作り、ここには持たない。
     public static let groups: [AppearanceGroup] = [
         AppearanceGroup(id: "group", title: "まとめた通知", values: [groupAvatarSize, groupAvatarSpacing]),
@@ -41,7 +52,7 @@ public enum NotificationAppearanceCatalog {
         AppearanceGroup(id: "account", title: "フォローなどのハンドル", values: []),
         AppearanceGroup(id: "quoted", title: "お気に入りやブーストで再掲する投稿", values: [quotedThumbnailSize, quotedThumbnailSpacing]),
         AppearanceGroup(id: "context", title: "メンションなどのコンテキスト", values: []),
-        AppearanceGroup(id: "row", title: "余白", values: []),
+        AppearanceGroup(id: "row", title: "余白", values: [rowPaddingTop, rowPaddingBottom, rowPaddingLeading, rowPaddingTrailing]),
     ]
 
     /// 「通知の見た目」の数値の項目。テキストの項目を含む。

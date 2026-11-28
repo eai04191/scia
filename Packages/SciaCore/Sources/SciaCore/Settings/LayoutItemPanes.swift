@@ -39,7 +39,7 @@ public struct LayoutItemPanes: Equatable, Sendable {
     /// 開閉するか選び分けるか。両方あるときだけ。
     public var isSwitchable: Bool { shown.count > 1 }
 
-    /// 見本をどちらのまとまりの形で出すか。開閉ではレイアウトを開いているときだけレイアウトの形にし、セグメンテッドコントロールでは選んでいるほうにする。片方しかなければ、その片方。
+    /// プレビューをどちらのまとまりに合わせて出すか。開閉ではレイアウトを開いているときだけレイアウトプレビューにし、セグメンテッドコントロールでは選んでいるほうにする。片方しかなければ、その片方。
     public func previewPane(style: LayoutItemPaneStyle, expanded: Set<LayoutItemPane>, selected: LayoutItemPane) -> LayoutItemPane {
         guard isSwitchable else { return shown.first ?? .appearance }
         switch style {

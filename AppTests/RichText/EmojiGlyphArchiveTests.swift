@@ -158,7 +158,7 @@ struct EmojiGlyphArchiveTests {
         #expect(reopened.glyph(for: "😀", geometry: Self.geometry)?.isFull == true)
     }
 
-    /// 文字として描かれる絵文字（twemojiの「©」）は、外観で色が変わるので、形だけで持つ。色の付いた絵文字は、色のまま持つ。
+    /// 文字として描かれる絵文字（twemojiの「©」）は、ライトモードとダークモードで色が変わるので、形だけで持つ。色の付いた絵文字は、色のまま持つ。
     @Test func keepsTextGlyphsAsShape() async throws {
         let archive = makeArchive(capacity: Int.max)
         archive.use(Self.geometry)
@@ -170,9 +170,8 @@ struct EmojiGlyphArchiveTests {
     }
 
     /// 絵文字ピッカーに並ぶどの絵文字も、ライトとダークで絵が変わるのは、形だけと判定したものに限る。
-    /// 外観で変わる絵文字を色のまま持つと、外観を切り替えたときに前の外観の色で出るため。
-    @Test(arguments: EmojiStyle.allCases, StandardEmojiCatalog.groups.indices)
-    func onlyShapesChangeWithAppearance(style: EmojiStyle, group: Int) async throws {
+    /// モードで変わる絵文字を色のまま持つと、ライトモードとダークモードを切り替えたときに前のモードの色で出るため。
+    @Test(arguments: EmojiStyle.allCases) func onlyShapesChangeWithAppearance(style: EmojiStyle) async throws {
         var geometry = Self.geometry
         geometry.style = style
         var changed: [String] = []

@@ -94,9 +94,9 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
     /// 見本に渡したプリセットのアクセントカラーと設定を、見本に当て続ける（`AppearanceTimelinePreviewController`と同じ）。
     private var previewSettings: WindowSettings?
 
-    /// 見た目の形。見本を100%で止め、拡大も移動もせず、縦のスクロールだけで見る。トップの画面と、アイテムの画面の見た目の形で使う（docs/appearance.mdの「トップの画面の見本」）。
+    /// 外観プレビュー。見本を100%で止め、拡大も移動もせず、縦のスクロールだけで見る。トップの画面と、アイテムの画面の外観プレビューで使う（docs/appearance.mdの「トップの画面の見本」）。
     private(set) var locksActualSize = false
-    /// 見た目の形とレイアウトの形を切り替える途中の、倍率と位置の始めと行き先。
+    /// 外観プレビューとレイアウトプレビューを切り替える途中の、倍率と位置の始めと行き先。
     private var modeTransition: ModeTransition?
 
     private struct ModeTransition {
@@ -108,7 +108,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         /// 動き始めのガイド線、方眼、倍率のボタンの濃さ。切り替え直したときに、そこから動かす。
         var chrome: CGFloat
     }
-    /// 並べた見本の高さが変わったときに呼ぶ。見た目の形の見本の場所の高さを、見本の高さに合わせるため。
+    /// 並べた見本の高さが変わったときに呼ぶ。外観プレビューの見本の場所の高さを、見本の高さに合わせるため。
     var onContentHeightChange: ((CGFloat) -> Void)?
     /// 並べた見本の等倍の高さ。まだ並べていなければ0。
     var contentHeight: CGFloat { contentSize.height }
@@ -273,7 +273,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         updateControls()
     }
 
-    /// 見た目の形にするか。切り替えの途中でなく、動かさずに替えるときに使う。
+    /// 外観プレビューにするか。切り替えの途中でなく、動かさずに替えるときに使う。
     func setLocksActualSize(_ locks: Bool) {
         guard locks != locksActualSize else { return }
         locksActualSize = locks
@@ -283,7 +283,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         if locks { apply(AppearancePreviewZoom(scale: 1, origin: .zero)) }
     }
 
-    /// 見た目の形では、拡大と横の移動を止め、倍率のボタン、ガイド線、方眼を出さない。強調表示は出す。
+    /// 外観プレビューでは、拡大と横の移動を止め、倍率のボタン、ガイド線、方眼を出さない。強調表示は出す。
     private func applyLockConfiguration() {
         scrollView.pinchGestureRecognizer?.isEnabled = !locksActualSize
         scrollView.isScrollEnabled = true
@@ -302,17 +302,17 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         highlightOverlay.setNeedsDisplay()
     }
 
-    /// ガイド線、方眼、倍率のボタンの濃さ。強調表示は別の層に描き、どちらの形でも出す。
+    /// ガイド線、方眼、倍率のボタンの濃さ。強調表示は別の層に描き、どちらのプレビューでも出す。
     private func setChrome(_ chrome: CGFloat) {
         overlay.alpha = chrome
         gridView.alpha = chrome
         zoomButton.alpha = chrome
     }
 
-    // MARK: 見た目の形とレイアウトの形の切り替え
+    // MARK: 外観プレビューとレイアウトプレビューの切り替え
 
-    /// 見た目の形とレイアウトの形の切り替えを始める。倍率と位置は、`viewport`（切り替えたあとの見本の場所の大きさ）での行き先へ、`updateModeTransition`で進める。
-    /// レイアウトの形へは「全体を表示」の倍率へ、見た目の形へは100%で投稿の左上を見せる位置へ動かす。
+    /// 外観プレビューとレイアウトプレビューの切り替えを始める。倍率と位置は、`viewport`（切り替えたあとの見本の場所の大きさ）での行き先へ、`updateModeTransition`で進める。
+    /// レイアウトプレビューへは「全体を表示」の倍率へ、外観プレビューへは100%で投稿の左上を見せる位置へ動かす。
     func beginModeTransition(toLayout: Bool, viewport: CGSize) {
         guard isViewLoaded else {
             locksActualSize = !toLayout
@@ -325,7 +325,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         let target = modeTarget(toLayout: toLayout, viewport: viewport)
         modeTransition = ModeTransition(from: zoom, to: target, toLayout: toLayout, viewport: viewport, chrome: overlay.alpha)
         locksActualSize = false
-        // レイアウトの形へ動いている途中は、見本を触れば切り替えの動きをやめて手の操作に任せる（`takeOverModeTransition`）。見た目の形へは100%で止めるので、触らせない。
+        // レイアウトプレビューへ動いている途中は、見本を触れば切り替えの動きをやめて手の操作に任せる（`takeOverModeTransition`）。外観プレビューへは100%で止めるので、触らせない。
         scrollView.pinchGestureRecognizer?.isEnabled = toLayout
         scrollView.isScrollEnabled = toLayout
         doubleTap?.isEnabled = toLayout
@@ -351,13 +351,13 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         widenZoomLimits(for: transition.to)
     }
 
-    /// レイアウトの形へ動いている途中に見本を触ったら、切り替えの倍率の動きをやめ、今の倍率と位置から手の操作に任せる。
+    /// レイアウトプレビューへ動いている途中に見本を触ったら、切り替えの倍率の動きをやめ、今の倍率と位置から手の操作に任せる。
     private func takeOverModeTransition() {
         guard modeTransition?.toLayout == true else { return }
         endModeTransition(keepsCurrent: true)
     }
 
-    /// 切り替えの行き先。レイアウトの形へは「全体を表示」の倍率、見た目の形へは100%で投稿の左上を見せる位置。
+    /// 切り替えの行き先。レイアウトプレビューへは「全体を表示」の倍率、外観プレビューへは100%で投稿の左上を見せる位置。
     private func modeTarget(toLayout: Bool, viewport: CGSize) -> AppearancePreviewZoom {
         toLayout
             ? AppearancePreviewZoom.fitted(content: contentSize, viewport: viewport, margin: Self.fitMargin, labelSpace: labelSpace)
@@ -424,7 +424,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
             contentSize = .zero
             layoutContent(height: max(timeline.view.bounds.height, viewport.height))
         }
-        // 見た目の形では、見本の外へ動かさない。
+        // 外観プレビューでは、見本の外へ動かさない。
         scrollView.contentInset = locksActualSize ? .zero : UIEdgeInsets(top: viewport.height / 2, left: viewport.width / 2, bottom: viewport.height / 2, right: viewport.width / 2)
         if lastViewportSize != viewport {
             let old = lastViewportSize
@@ -635,7 +635,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         return AppearancePreviewZoom(scale: 1, origin: CGPoint(x: 0, y: fitsHeight ? (viewport.height - contentSize.height) / 2 : margin))
     }
 
-    /// 見た目の形の、等倍で今の縦の位置を見本の中に収めた位置。
+    /// 外観プレビューの、等倍で今の縦の位置を見本の中に収めた位置。
     private var clampedActualSize: AppearancePreviewZoom {
         let viewport = scrollView.bounds.size
         let lowest = min(viewport.height - contentSize.height, 0)
@@ -654,7 +654,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
 
     /// - Parameter toFit: 全体の表示へ動かす。動いている途中に見本の高さが変わったら、新しい高さの全体の表示へ動かし直す。
     private func set(_ target: AppearancePreviewZoom, animated: Bool = false, toFit: Bool = false) {
-        // 切り替えの途中と見た目の形では、倍率と位置を切り替えの動きと縦のスクロールだけで決める。
+        // 切り替えの途中と外観プレビューでは、倍率と位置を切り替えの動きと縦のスクロールだけで決める。
         guard modeTransition == nil, !locksActualSize else { return }
         // 視差効果を減らす設定では、動かさずにその場で替える。
         guard animated, !UIAccessibility.isReduceMotionEnabled else {
@@ -1030,7 +1030,7 @@ final class AppearanceGuideOverlayView: UIView {
         var accent: UIColor
     }
 
-    /// 層に描くもの。見た目の形ではガイド線の層だけを薄くし、強調表示は出すため、層を分ける。
+    /// 層に描くもの。外観プレビューではガイド線の層だけを薄くし、強調表示は出すため、層を分ける。
     enum Content {
         /// ガイド線、列と行の見出し、レイアウトの項目の帯。
         case guides

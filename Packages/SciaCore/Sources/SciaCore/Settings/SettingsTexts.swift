@@ -261,17 +261,34 @@ public enum SettingsTexts {
             case .tooManyNodes: "部品とコンテナが合わせて\(PostLayoutFile.maximumNodes)個より多いレイアウトは読み込めません。"
             case .tooLarge: "\(PostLayoutFile.maximumBytes / 1_048_576)MBより大きいファイルは読み込めません。"
             case .noParts: "Sciaで置ける部品が1つもないレイアウトです。"
-            case .otherKind(nil): "投稿のレイアウトのファイルです。「投稿の見た目」で読み込めます。"
-            case .otherKind(NotificationLayoutPart.fileKind): "通知のレイアウトのファイルです。「通知の見た目」で読み込めます。"
-            case .otherKind(QuoteLayoutPart.fileKind): "引用のレイアウトのファイルです。「引用の見た目」で読み込めます。"
+            case .otherKind(nil): "投稿のレイアウトのファイルです。"
+            case .otherKind(NotificationLayoutPart.fileKind): "通知のレイアウトのファイルです。"
+            case .otherKind(QuoteLayoutPart.fileKind): "引用のレイアウトのファイルです。"
             case .otherKind: "このSciaでは読めない種類のレイアウトです。"
             }
         }
 
+        /// 別の種類のレイアウトのファイルを読み込もうとしたときに、そのファイルを読み込める画面。ほかの理由ではnil。
+        public static func importLayoutScreen(_ error: PostLayoutFile.ReadError) -> SettingsPage? {
+            switch error {
+            case .otherKind(nil): .appearance
+            case .otherKind(NotificationLayoutPart.fileKind): .notificationAppearance
+            case .otherKind(QuoteLayoutPart.fileKind): .quoteAppearance
+            default: nil
+            }
+        }
+
+        /// 別の種類のレイアウトのファイルを読み込める画面（`page`）を開くボタン。
+        public static func openImportLayoutScreen(_ page: SettingsPage) -> String {
+            "“\(page.title())”を開く"
+        }
+
         /// 投稿の見た目の、すべてを戻すボタンの下に出す説明。
         public static let footer = "文字の大きさはiPhoneの文字サイズが標準のときの大きさです。本文はiPhoneの文字サイズに合わせて伸び縮みし、ほかの文字は本文との差を保ちます。"
-        /// 通知の見た目の、分類の下に出す説明。
-        public static let notificationFooter = "メンションなどの投稿の見た目と行の余白やアバターの列の幅は、“表示”の“投稿”に従います。文字の大きさは投稿の本文との差を保ちます。"
+        /// 通知の見た目の、すべてを戻す行の下に出す説明。「投稿」の画面へのパスは、シェブロンでつないで描く。
+        public static var notificationFooter: PathText {
+            PathText(before: "メンションなどの投稿の外観とアバターの列の幅は、", path: [SettingsPage.display.title(), SettingsPage.appearance.title()], after: "に従います。文字の大きさは投稿の本文との差を保ちます。")
+        }
         /// デフォルトから変えた項目に添えるインジケーターの読み上げ。
         public static let modified = "変更あり"
         /// 見本の左下の倍率の表示を押したときの読み上げのヒント。等倍でないとき。
@@ -305,7 +322,7 @@ public enum SettingsTexts {
         public static let scheduledStatusMedia = "予約投稿のメディア"
 
         /// 設定の分類の画面（プロフィールなど）で、持ち主に従う見た目の項目の行を並べるセクションの見出し。
-        public static let followSection = "見た目"
+        public static let followSection = "外観"
 
         /// 持ち主に従う項目の行の、名前の下に添える、値を変える画面への経路。設定の分類から始め、名前は括弧で囲まない（プリセットの比較の見出しと同じ書き方）。
         public static func followPath(_ owner: AppearancePage) -> PathText {

@@ -47,7 +47,7 @@ struct NotificationAppearanceEditorTests {
         }
     }
 
-    /// 分類の画面の見本で、その分類のどの項目も、触っている間は場所を示せる。
+    /// グループの画面の見本で、その分類のどの項目も、触っている間は場所を示せる。
     @Test(arguments: NotificationAppearanceCatalog.groups.map(\.id))
     func groupSamplesShowTheirItems(group: AppearanceGroup.ID) throws {
         let values = try #require(NotificationAppearanceCatalog.groups.first { $0.id == group }).values
@@ -58,8 +58,8 @@ struct NotificationAppearanceEditorTests {
         }
     }
 
-    /// 既定の設定では、どの分類の画面の見本も、見本の枠に収まる。
-    /// 枠の高さは、幅402ptのiPhone 17 Proで、分類の画面の見本の枠の上限（画面の高さの42%）が約300ptになるのに合わせる。
+    /// 既定の設定では、どのグループの画面の見本も、見本の枠に収まる。
+    /// 枠の高さは、幅402ptのiPhone 17 Proで、グループの画面の見本の枠の上限（画面の高さの42%）が約300ptになるのに合わせる。
     @Test(arguments: NotificationAppearanceCatalog.groups.map(\.id))
     func groupSamplesFitPreview(group: AppearanceGroup.ID) {
         let preview = layOutPreview(.isolated(), height: 400, groups: [group])

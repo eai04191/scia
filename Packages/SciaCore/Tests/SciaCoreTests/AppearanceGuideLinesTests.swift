@@ -71,7 +71,7 @@ struct AppearanceGuideLinesTests {
         #expect(lines.labeledGrids.isEmpty)
     }
 
-    /// 対象のない画面（分類の画面など）では、何も描かない。
+    /// 対象のない画面（グループの画面など）では、何も描かない。
     @Test func noFocusDrawsNothing() {
         let lines = AppearanceGuideLines(guides: guides, focus: nil)
         #expect(lines.segments.isEmpty)

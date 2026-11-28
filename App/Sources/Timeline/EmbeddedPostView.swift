@@ -77,7 +77,7 @@ final class EmbeddedPostView: UIButton {
         /// 読み上げで、カードを選択する操作の名前。
         var openActionName: String
         /// カードの内側の余白。
-        var padding: CGFloat
+        var padding: NSDirectionalEdgeInsets
         /// 本文の右に出すサムネイルと本文のあいだと、補足の行どうしのあいだ。部品の中のすき間なので、レイアウトでは決めない。
         var innerSpacing: CGFloat
         /// 部品の並べ方（docs/quote-layout.md）。注意書きの開閉で出さない子は外してある。
@@ -402,9 +402,9 @@ final class EmbeddedPostView: UIButton {
             intrinsicWidth = bounds.width
             invalidateIntrinsicContentSize()
         }
-        let padding = content?.padding ?? 0
+        let padding = content?.padding ?? .zero
         let result = layoutResult(width: bounds.width)
-        let origin = CGPoint(x: padding, y: padding - (result?.measure.visualTop ?? 0))
+        let origin = CGPoint(x: padding.leading, y: padding.top - (result?.measure.visualTop ?? 0))
         place((result?.frames ?? [:]).mapValues { $0.offsetBy(dx: origin.x, dy: origin.y) }, overflows: result?.overflows ?? [:], origin: origin)
         if let content, (!textLabel.isHidden && textLabel.isTruncatedByLength != accessibilityReflectsTruncation) || shownAccessibilityElements != accessibilityReflectedElements
             || truncatedTextLabels != accessibilityReflectedTextTruncations {
@@ -487,7 +487,8 @@ final class EmbeddedPostView: UIButton {
         var frames: AppearancePreviewFrames = [
             .xPost: previewFrame(in: space),
             .xPostAvatar: avatarOverflowView.isHidden ? nil : avatarView.previewFrame(in: space),
-            .xPostName: nameGlyphsFrame(in: space),
+            .xPostName: glyphsFrame(of: nameLabel, in: space),
+            .xPostHandle: glyphsFrame(of: handleLabel, in: space),
             .xPostBody: textGlyphsFrame(in: space),
             .xPostTranslationMark: translationMark.isHidden ? nil : [translationMark.convert(translationMark.bounds, to: space)],
         ].compactMapValues(\.self)
@@ -500,7 +501,11 @@ final class EmbeddedPostView: UIButton {
             frames[.xPostHeader] = [convert(header, to: space)]
         }
         if let box = previewFrame(in: space)?.first {
-            frames[.xPostPaddingBands] = AppearanceHighlight.paddingBands(of: box, padding: content?.padding ?? 0)
+            let padding = content?.padding ?? .zero
+            frames[.xPostPaddingTop] = [CGRect(x: box.minX, y: box.minY, width: box.width, height: padding.top)]
+            frames[.xPostPaddingBottom] = [CGRect(x: box.minX, y: box.maxY - padding.bottom, width: box.width, height: padding.bottom)]
+            frames[.xPostPaddingLeading] = [CGRect(x: box.minX, y: box.minY, width: padding.leading, height: box.height)]
+            frames[.xPostPaddingTrailing] = [CGRect(x: box.maxX - padding.trailing, y: box.minY, width: padding.trailing, height: box.height)]
         }
         return frames
     }
@@ -508,20 +513,17 @@ final class EmbeddedPostView: UIButton {
     /// 見本のガイド線（docs/appearance.mdの「ガイド線」）。囲みの座標で返す。位置を付けたレイアウトで組んだ見本のほかでは空。
     var stackLayoutGuides: [AppearanceGuide] {
         guard let result = layoutResult(width: bounds.width), !result.guides.isEmpty else { return [] }
-        let padding = content?.padding ?? 0
-        return result.guides.map { $0.namingParts().offsetBy(dx: padding, dy: padding - result.measure.visualTop) }
+        let padding = content?.padding ?? .zero
+        return result.guides.map { $0.namingParts().offsetBy(dx: padding.leading, dy: padding.top - result.measure.visualTop) }
     }
 
-    /// 作者の名前とハンドルの字面の枠。「作者の行の文字」は両方に効くので、2つを合わせた枠にする。
-    private func nameGlyphsFrame(in space: UIView) -> [CGRect]? {
-        let frames = [nameLabel, handleLabel].filter { !$0.isHidden && ($0.attributedText?.length ?? 0) > 0 }.map { label in
-            let baselines = label.textKitBaselines(width: max(label.bounds.width, 1))
-            let top = label.frame.minY + baselines.first - label.glyphsTopInset
-            let bottom = label.frame.maxY - baselines.lastFromBottom + label.glyphsBottomInset
-            return CGRect(x: label.frame.minX, y: top, width: label.frame.width, height: max(bottom - top, 0))
-        }
-        guard let first = frames.first else { return nil }
-        return [convert(frames.dropFirst().reduce(first) { $0.union($1) }, to: space)]
+    /// 作者の名前かハンドルの、字面の枠。
+    private func glyphsFrame(of label: LinkLabel, in space: UIView) -> [CGRect]? {
+        guard !label.isHidden, (label.attributedText?.length ?? 0) > 0 else { return nil }
+        let baselines = label.textKitBaselines(width: max(label.bounds.width, 1))
+        let top = label.frame.minY + baselines.first - label.glyphsTopInset
+        let bottom = label.frame.maxY - baselines.lastFromBottom + label.glyphsBottomInset
+        return [convert(CGRect(x: label.frame.minX, y: top, width: label.frame.width, height: max(bottom - top, 0)), to: space)]
     }
 
     /// 本文の字面の枠。
@@ -549,7 +551,7 @@ extension EmbeddedPostView {
     private func layoutResult(width: CGFloat) -> StackLayoutResult<QuoteLayoutPart>? {
         if let cachedLayout, cachedLayout.width == width { return cachedLayout.result }
         guard let content else { return nil }
-        let result = StackLayout.layout(content.layoutNode, width: max(width - content.padding * 2, 0)) { [self] part, width in
+        let result = StackLayout.layout(content.layoutNode, width: max(width - content.padding.leading - content.padding.trailing, 0)) { [self] part, width in
             measure(part, width: width)
         }
         cachedLayout = (width, result)
@@ -562,7 +564,7 @@ extension EmbeddedPostView {
         let measure = layoutResult(width: width)?.measure
         let height = (measure?.size.height ?? 0) - (measure?.visualTop ?? 0) - (measure?.visualBottom ?? 0)
         let scale = displayScale
-        return ((content.padding * 2 + max(height, 0)) * scale).rounded() / scale
+        return ((content.padding.top + content.padding.bottom + max(height, 0)) * scale).rounded() / scale
     }
 
     override func systemLayoutSizeFitting(_ targetSize: CGSize, withHorizontalFittingPriority horizontalFittingPriority: UILayoutPriority, verticalFittingPriority: UILayoutPriority) -> CGSize {

@@ -111,10 +111,11 @@ struct NotificationContentViewTests {
         #expect(element.accessibilityLabel?.hasPrefix(custom ? "Bobとほか2人が:blobcat:でリアクションしました" : "Bobとほか2人が👍でリアクションしました") == true)
     }
 
-    /// 名前の前に差し込むアバターも、角の丸みを「投稿の見た目」の設定に従わせる。丸みを0にすると、四隅も中央と同じ濃さで塗る。
+    /// 名前の前に差し込むアバターも、角の丸みを「全体」の設定に従わせる。丸みを0にすると、四隅も中央と同じ濃さで塗る。縁の線は四隅の濃さを変えるので切る。
     @Test func headerAvatarFollowsCornerRatio() throws {
         let settings = AppSettings.isolated()
         settings.setValue(0, for: AppearanceCatalog.avatarCornerRatio)
+        settings.appearance.showsAvatarBorder = false
         let vc = TimelineViewController(settings: settings, refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, mediaImages: .offline, avatarImages: .offline)
         let bob = Account(id: "2", username: "bob", acct: "bob", displayName: "Bob", avatar: nil)
         let notification = MastodonNotification(id: "1", type: .follow, createdAt: Date(timeIntervalSince1970: 0), account: bob, status: nil)

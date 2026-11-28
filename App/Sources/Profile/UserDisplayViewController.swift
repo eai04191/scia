@@ -92,7 +92,7 @@ final class UserDisplayViewController: UITableViewController, PHPickerViewContro
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         if indexPath.section == 0, indexPath.row == 0 {
             let cell = ProfileEditAccountCell(style: .default, reuseIdentifier: nil)
-            cell.configure(account: account, avatarShape: settings.global.avatar.shape, language: settings.global.glyphLanguageIdentifier(), settings: settings)
+            cell.configure(account: account, avatar: settings.global.avatar, language: settings.global.glyphLanguageIdentifier(), settings: settings)
             cell.selectionStyle = .none
             return cell
         }
@@ -180,14 +180,14 @@ final class UserDisplayViewController: UITableViewController, PHPickerViewContro
             avatar.heightAnchor.constraint(equalToConstant: 64),
         ])
         if let preview {
-            avatar.apply(.init(url: nil, shape: settings.global.avatar.shape, animates: false))
+            avatar.apply(.init(url: nil, appearance: settings.global.avatar, animates: false))
             let image = UIImageView(image: preview)
             image.frame = CGRect(x: 0, y: 0, width: 64, height: 64)
             image.contentMode = .scaleAspectFill
             avatar.addSubview(image)
         } else {
             let url = draft.avatarFile.map { settings.store.userDisplayImageDirectory.appending(fileName: SafeFileName($0)) } ?? account.avatarStatic
-            avatar.apply(.init(url: url, shape: settings.global.avatar.shape, animates: false))
+            avatar.apply(.init(url: url, appearance: settings.global.avatar, animates: false))
         }
         avatar.isAccessibilityElement = true
         avatar.accessibilityLabel = UserDisplayTexts.avatar

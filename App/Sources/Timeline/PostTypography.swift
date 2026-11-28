@@ -9,6 +9,7 @@ struct PostTypography: Equatable {
         case namePrimary
         case nameSecondary
         case time
+        case actionBarCounts
         case context
         case contextSecondary
         case contextLabel
@@ -54,6 +55,7 @@ struct PostTypography: Equatable {
             case .namePrimary: T.name
             case .nameSecondary: T.handle
             case .time: T.time
+            case .actionBarCounts: T.actionBarCounts
             case .context: T.contextName
             case .contextSecondary: T.contextSecondary
             case .contextLabel: T.contextLabel
@@ -158,6 +160,7 @@ struct PostTypography: Equatable {
         case .namePrimary: .text(post.name.text)
         case .nameSecondary: .text(post.handle.text)
         case .time: .text(post.time.text)
+        case .actionBarCounts: .text(post.actionBar.counts)
         case .context: .text(post.contextText.name)
         case .contextSecondary: .text(post.contextText.secondary)
         case .contextLabel: .text(post.contextText.label)

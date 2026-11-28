@@ -82,7 +82,7 @@ final class AppearanceTimelinePreviewController: UIViewController {
 struct AppearanceTimelinePreview: UIViewControllerRepresentable {
     let timeline: TimelineViewController
     let entries: [TimelineEntry]
-    /// 見本を描く外観。外観ごとにしか効かない項目を触っている間だけ、端末の外観と違うものにする。
+    /// 見本を描くモード（ダークモードかライトモード）。片方のモードにしか効かない項目を触っている間だけ、端末のモードと違うものにする。
     var interfaceStyle: UIUserInterfaceStyle = .unspecified
     var fitRevision = 0
     let onFitHeight: (CGFloat) -> Void

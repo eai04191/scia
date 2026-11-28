@@ -93,7 +93,7 @@ nonisolated protocol LayoutEditorKind: SendableMetatype {
     /// 子の「表示」の選択肢。
     static var visibilities: [LayoutVisibility] { get }
     /// すべてを戻す行の下に出す説明。なければnil。
-    static var resetAllFooter: String? { get }
+    static var resetAllFooter: PathText? { get }
 }
 
 /// 投稿のレイアウトの編集画面（docs/post-layout.mdの「編集画面」）。
@@ -108,7 +108,7 @@ nonisolated enum PostLayoutEditing: LayoutEditorKind {
     static func resetAllConfirmation(parentName: String) -> String { AppearanceCatalog.resetAllConfirmation(parentName: parentName) }
     static var layoutFileName: String { SettingsTexts.Appearance.layoutFileName }
     static var visibilities: [LayoutVisibility] { LayoutVisibility.allCases }
-    static var resetAllFooter: String? { nil }
+    static var resetAllFooter: PathText? { nil }
 }
 
 /// 引用のレイアウトの編集画面（docs/quote-layout.mdの「「引用の見た目」」）。
@@ -124,7 +124,7 @@ nonisolated enum QuoteLayoutEditing: LayoutEditorKind {
     static var layoutFileName: String { QuoteLayoutEditorTexts.layoutFileName }
     /// 囲みにはアクションバーがないので、「アクションバーを開いたとき」は選べない。
     static var visibilities: [LayoutVisibility] { [.always, .spoilerOpened] }
-    static var resetAllFooter: String? { nil }
+    static var resetAllFooter: PathText? { nil }
 }
 
 /// 通知のレイアウトの編集画面（docs/notification-layout.mdの「編集画面」）。
@@ -140,7 +140,7 @@ nonisolated enum NotificationLayoutEditing: LayoutEditorKind {
     static var layoutFileName: String { NotificationLayoutEditorTexts.layoutFileName }
     /// 通知の行にはアクションバーがないので、「アクションバーを開いたとき」は選べない。
     static var visibilities: [LayoutVisibility] { [.always, .spoilerOpened] }
-    static var resetAllFooter: String? { SettingsTexts.Appearance.notificationFooter }
+    static var resetAllFooter: PathText? { SettingsTexts.Appearance.notificationFooter }
 }
 
 typealias PostLayoutTreeFooter = LayoutTreeFooter<AppearancePage>
@@ -167,7 +167,7 @@ struct LayoutTreeActions<Kind: LayoutEditorKind> {
     var openPage: (Kind.Page) -> Void = { _ in }
     /// トップの画面の「レイアウト」の行を押したとき。
     var openLayout: () -> Void = {}
-    /// 部品か分類の画面の項目を、まとめて親のプリセットに従わせる。
+    /// 部品かグループの画面の項目を、まとめて親のプリセットに従わせる。
     var resetPage: (Kind.Page) -> Void = { _ in }
     var setRevealsAllPartsInThread: (Bool) -> Void = { _ in }
     var resetRevealsAllPartsInThread: () -> Void = {}
@@ -335,8 +335,26 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
         }
         let sectionFooter = UICollectionView.SupplementaryRegistration<UICollectionViewListCell>(elementKind: UICollectionView.elementKindSectionFooter) { [weak self] footer, _, indexPath in
             var content = UIListContentConfiguration.footer()
-            content.text = self?.dataSource?.sectionIdentifier(for: indexPath.section) == .resetAll ? Kind.resetAllFooter : SettingsTexts.Appearance.revealsAllPartsInThreadFooter
-            footer.contentConfiguration = content
+            if self?.dataSource?.sectionIdentifier(for: indexPath.section) == .resetAll, let path = Kind.resetAllFooter {
+                // パスはSwiftUIのChevronPathTextで描き、文字と色と余白はリストのフッター（`content`）に合わせる。
+                // 左右は、リストのフッターと同じくセルの余白に揃える。セルの余白は並べたあとに決まるので、更新のたびに当て直す。
+                footer.configurationUpdateHandler = { cell, _ in
+                    let side = cell.directionalLayoutMargins
+                    let margins = content.directionalLayoutMargins
+                    cell.contentConfiguration = UIHostingConfiguration {
+                        ChevronPathText(path)
+                            .font(.footnote)
+                            .foregroundStyle(Color(uiColor: content.textProperties.color))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityLabel(path.accessibilityLabel)
+                    }
+                    .margins(.all, EdgeInsets(top: margins.top, leading: side.leading, bottom: margins.bottom, trailing: side.trailing))
+                }
+            } else {
+                footer.configurationUpdateHandler = nil
+                content.text = SettingsTexts.Appearance.revealsAllPartsInThreadFooter
+                footer.contentConfiguration = content
+            }
         }
         let dataSource = UICollectionViewDiffableDataSource<Section, Cell>(collectionView: collectionView) { collectionView, indexPath, cell in
             switch cell {

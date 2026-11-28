@@ -59,7 +59,7 @@ extension TimelineViewController {
         }
         let text = NSMutableAttributedString(attributedString: phrase(appearance.phrase.before))
         if appearance.phrase.includesName {
-            text.append(renderer.render(.plain(settings.userDisplays.display(of: notification.account, in: settings).name, emojis: settings.userDisplays.display(of: notification.account, in: settings).emojis)))
+            text.append(renderer.render(.plain(userDisplay(of: notification.account).name, emojis: userDisplay(of: notification.account).emojis)))
         }
         text.append(phrase(appearance.phrase.after))
         configuration.context = PostContentConfiguration.Context(
@@ -69,7 +69,7 @@ extension TimelineViewController {
             avatar: nil,
             text: text,
             accessibilityText: text.string,
-            accountName: settings.userDisplays.display(of: notification.account, in: settings).name
+            accountName: userDisplay(of: notification.account).name
         )
         // 通知のコンテキストは投稿の部品「コンテキストの文字」に描くが、カスタム絵文字を動かすかは「通知の見た目」の「コンテキスト」のテキストで決める。
         if renderValues.notification.context.text.emojis.animatesCustom {
@@ -287,7 +287,7 @@ extension TimelineViewController {
         let otherAccountCount = notification.isGroup ? notification.notificationsCount - 1 : nil
         let sentence = PostTexts.notificationHeader(
             appearance,
-            name: settings.userDisplays.display(of: notification.account, in: settings).name,
+            name: userDisplay(of: notification.account).name,
             otherAccountCount: otherAccountCount,
             reactionEmoji: emojiText
         )
@@ -299,7 +299,7 @@ extension TimelineViewController {
             if !notification.isGroup {
                 name.append(avatarAttachment(of: notification.account, font: font))
             }
-            name.append(nameRenderer.render(.plain(settings.userDisplays.display(of: notification.account, in: settings).name, emojis: settings.userDisplays.display(of: notification.account, in: settings).emojis)))
+            name.append(nameRenderer.render(.plain(userDisplay(of: notification.account).name, emojis: userDisplay(of: notification.account).emojis)))
             parts.append((range, name))
         }
         if let range = sentence.otherAccounts {
@@ -325,8 +325,7 @@ extension TimelineViewController {
             header: header,
             body: body,
             metrics: NotificationContentConfiguration.Metrics(
-                // 行の余白とアバターの列は、同じタイムラインに並ぶメンションなどの投稿の行と文字の列を揃えるため、「投稿の見た目」に従う。
-                margins: PostRenderSettings.Values.margins(reads.row.margins),
+                margins: PostRenderSettings.Values.margins(reads.row),
                 avatarSize: reads.row.avatarSize,
                 headerFont: font,
                 symbolFont: renderValues.typography.font(.notificationSymbol),
@@ -345,20 +344,20 @@ extension TimelineViewController {
             // カスタム絵文字は画像の文字で読めないので、本文と同じくショートコードで読む。
             configuration.headerAccessibilityText = PostTexts.notificationHeader(
                 appearance,
-                name: settings.userDisplays.display(of: notification.account, in: settings).name,
+                name: userDisplay(of: notification.account).name,
                 otherAccountCount: otherAccountCount,
                 reactionEmoji: emoji.isCustom ? ":\(emoji.name):" : emoji.name
             ).text
         }
         if appearance.phrase.includesName {
-            configuration.accountName = settings.userDisplays.display(of: notification.account, in: settings).name
+            configuration.accountName = userDisplay(of: notification.account).name
             configuration.onOpenAccount = { [weak self] in self?.onOpenProfile?(notification.account) }
             configuration.accountTarget = userTarget(for: notification.account, id: .notification(notification.id))
         }
         if notification.isGroup {
             let accounts = notification.sampleAccounts
             configuration.groupAvatars = layout.parts.contains(.groupAvatars) ? accounts.map { avatarContent(of: $0, appearance: renderValues.notification.groupAvatars.avatar) } : []
-            configuration.groupAccountNames = accounts.map { settings.userDisplays.display(of: $0, in: settings).name }
+            configuration.groupAccountNames = accounts.map { userDisplay(of: $0).name }
             configuration.onOpenGroupAccount = { [weak self] index in
                 guard accounts.indices.contains(index) else { return }
                 self?.onOpenProfile?(accounts[index])
@@ -389,7 +388,7 @@ extension TimelineViewController {
         let image = notificationAvatarKey(of: account, side: side).flatMap(avatarImages.requestImage(for:))
         let attachment = AvatarTextAttachment()
         attachment.source = image
-        attachment.image = Self.shapedAvatar(image, side: side, shape: content.shape)
+        attachment.image = Self.shapedAvatar(image, side: side, shape: content.shape, showsBorder: content.showsBorder)
         attachment.bounds = CGRect(x: 0, y: max((font.ascender + font.descender - side) / 2, -font.pointSize * GlyphMetrics.emBoxDescent), width: side, height: side)
         let string = NSMutableAttributedString(attachment: attachment)
         // 行の上の余白は、最初の文字の書体と絵文字の上端から測る（`GlyphMetrics.textTopInset(of:)`）。文はアバターから始まることがあるので、書体を付けておく。
@@ -436,11 +435,11 @@ extension TimelineViewController {
         }
     }
 
-    private static func shapedAvatar(_ image: UIImage?, side: CGFloat, shape: AvatarShape) -> UIImage {
+    private static func shapedAvatar(_ image: UIImage?, side: CGFloat, shape: AvatarShape, showsBorder: Bool) -> UIImage {
         let rect = CGRect(x: 0, y: 0, width: side, height: side)
         let format = UIGraphicsImageRendererFormat.preferred()
         let mask = AvatarIcon.shapeImage(size: rect.size, cornerRadius: shape.cornerRadius(side: side), format: format)
-        return UIGraphicsImageRenderer(size: rect.size, format: format).image { _ in
+        let shaped = UIGraphicsImageRenderer(size: rect.size, format: format).image { _ in
             if let image, image.size.width > 0, image.size.height > 0 {
                 // 正方形でない画像は、短い辺に合わせて中央を切り抜く。
                 let scale = side / min(image.size.width, image.size.height)
@@ -452,6 +451,7 @@ extension TimelineViewController {
             }
             mask.draw(in: rect, blendMode: .destinationIn, alpha: 1)
         }
+        return showsBorder ? AvatarIcon.bordered(shaped, cornerRadius: shape.cornerRadius(side: side)) : shaped
     }
 }
 

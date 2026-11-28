@@ -89,7 +89,7 @@ struct AppDestinationTests {
         #expect(AppDestination(url) == (page == .presetEditor ? nil : .settings(page)))
     }
 
-    /// 「投稿の見た目」のどの部品の画面も、部品に結び付かない分類の画面も、URLで開ける。ほかの名前は読まない。
+    /// 「投稿の見た目」のどの部品の画面も、部品に結び付かないグループの画面も、URLで開ける。ほかの名前は読まない。
     @Test(arguments: AppearancePage.all.map(\.urlName))
     func readsEveryAppearanceGroup(_ id: AppearanceGroup.ID) throws {
         let url = try #require(URL(string: "scia://settings/appearance/\(id)"))
@@ -102,7 +102,7 @@ struct AppDestinationTests {
         #expect(AppDestination(try #require(URL(string: "scia://settings/appearance/xPost"))) == nil)
     }
 
-    /// 「通知の見た目」のどの部品と分類の画面も、URLで開ける。「投稿の見た目」の分類の名前は読まない。
+    /// 「通知の見た目」のどの部品とグループの画面も、URLで開ける。「投稿の見た目」の分類の名前は読まない。
     @Test(arguments: NotificationAppearancePage.all.map(\.urlName))
     func readsEveryNotificationAppearancePage(_ id: String) throws {
         let url = try #require(URL(string: "scia://settings/notification-appearance/\(id)"))

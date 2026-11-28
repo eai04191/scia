@@ -140,7 +140,7 @@ extension TimelineViewController {
         ])
         return AccountRowConfiguration(
             avatar: avatarContent(of: account, appearance: reads.avatar),
-            name: nameRenderer.render(.plain(settings.userDisplays.display(of: account, in: settings).name, emojis: settings.userDisplays.display(of: account, in: settings).emojis)),
+            name: nameRenderer.render(.plain(userDisplay(of: account).name, emojis: userDisplay(of: account).emojis)),
             handle: handle,
             margins: PostRenderSettings.Values.margins(reads.margins),
             avatarSize: reads.avatarSize,

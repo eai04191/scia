@@ -2,7 +2,7 @@ import SwiftParser
 import SwiftSyntax
 
 // docs/app-url.mdの「開ける画面」が、開ける画面をすべて書いているか（AGENTS.mdの「画面を足したら、AppDestinationに開く先を足し、docs/app-url.mdにも書く」）。
-// URLの入口（`AppDestination.url(scheme:)`の行き先の名前）、設定の画面（`SettingsPage`の名前）、見た目の分類の画面（`unboundGroupIDs`）を、コードの宣言から集めて、docsに書いてあるかを見る。
+// URLの入口（`AppDestination.url(scheme:)`の行き先の名前）、設定の画面（`SettingsPage`の名前）、見た目のグループの画面（`unboundGroupIDs`）を、コードの宣言から集めて、docsに書いてあるかを見る。
 // テストにしないのは、テストは`.md`だけを変えたときに走り直さず、テストを任せる別のMacへdocsを送らないため
 public enum AppURLDocs {
     public static let id = "app_url_docs"

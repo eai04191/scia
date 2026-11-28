@@ -58,7 +58,7 @@ public struct PreviewSampleSources: Sendable {
     public var avatar: URL?
     /// アニメーションを再生する設定の違いを見せる、動くアバター。用意できなければnilにし、動かないアバターを使う。
     public var animatedAvatar: URL?
-    /// リンクカードの画像。外観ごとに用意する。
+    /// リンクカードの画像。ライトモードとダークモードの両方に用意する。
     public var darkCard: URL?
     public var lightCard: URL?
     public var photos: [PreviewPhoto: URL]
@@ -80,13 +80,13 @@ public enum AppearanceFocus: Hashable, Sendable {
     case value(AppearanceValue)
     case choice(AppearanceChoice)
 
-    /// 見本を描く外観を決める、この項目が効く外観。
+    /// 見本を描くモードを決める、この項目が効くモード（ダークモードかライトモード）。
     public enum Scheme: Sendable {
         case light
         case dark
     }
 
-    /// この項目が効く外観。どちらの外観でも効く項目はnil。外観ごとにしか効かない項目を触っている間は、見本をその外観で描く。
+    /// この項目が効くモード（ダークモードかライトモード）。どちらのモードでも効く項目はnil。片方のモードにしか効かない項目を触っている間は、見本をそのモードで描く。
     public var scheme: Scheme? {
         switch self {
         case .value(AppearanceCatalog.reactionGlowDarkOpacity): .dark
@@ -125,7 +125,7 @@ public enum AppearanceSampleElement: String, CaseIterable, Hashable, Sendable {
     case quoteFilterWarning
     /// 引用元に投票を付け、補足の1行を出す。「引用の見た目」の補足の1行の部品の画面で使う。
     case quoteNote
-    /// 投稿の下に、フォロー一覧などの人の行を並べる。「全体」の画面で、投稿の外の文字に効く項目を見せるのに使い、「見本」のメニューには並べない。
+    /// 投稿の下に、フォロー一覧などの人の行を並べる。「全体」の画面の「ユーザーの一覧」の行に使い、「見本」のメニューには並べない。
     case accountRow
 
     public var title: String { PostLayoutEditorTexts.title(of: self) }
@@ -142,6 +142,27 @@ public enum AppearanceSampleElement: String, CaseIterable, Hashable, Sendable {
     ]
 }
 
+/// 「全体」の画面のプレビューに並べる行。「全体」の項目はアプリ中に効き、1つのプレビューには出せないので、プレビューの上のセグメンテッドコントロールで選ぶ（docs/appearance.mdの「「全体」の画面のプレビュー」）。
+public enum GlobalAppearancePreviewRows: CaseIterable, Hashable, Sendable {
+    /// 「見本」のボタンで選んだ要素の投稿。
+    case posts
+    /// 「通知の見た目」のトップの画面と同じ見本の通知。
+    case notifications
+    /// ユーザーの一覧の行。
+    case accounts
+
+    /// 開いたときに選ぶ行。ユーザーの一覧の行なら、「全体」の項目のすべてで効く場所が見えるため。
+    public static let initial = Self.accounts
+
+    public var title: String {
+        switch self {
+        case .posts: "投稿"
+        case .notifications: "通知"
+        case .accounts: PostLayoutEditorTexts.title(of: AppearanceSampleElement.accountRow)
+        }
+    }
+}
+
 /// 「投稿の見た目」のプレビューに並べる見本の投稿。選んだ要素を1件の基本の投稿に足して組む。決まりはdocs/appearance.mdの「プレビュー」と「見本の選び方」にある。
 /// 注意書きのある見本（`spoilerStatuses`）は、注意書きの開閉と本文のあいだを見せるため、UIが開いておく。
 public struct AppearancePreviewSamples: Sendable {
@@ -156,7 +177,7 @@ public struct AppearancePreviewSamples: Sendable {
         light = Kit(now: now, sources: sources, cardImage: sources.lightCard)
     }
 
-    /// 注意書きのある見本。開いた状態は表示する投稿のIDで持つので、外観ごとの見本で同じIDを1回だけ開く。
+    /// 注意書きのある見本。開いた状態は表示する投稿のIDで持つので、ライトモードとダークモードの見本で同じIDを1回だけ開く。
     /// 基本の投稿は、要素を選び直しても表示する投稿のIDを変えないので、注意書きを足した形で1回だけ開いておく。
     public var spoilerStatuses: [Status] {
         (dark.compose([.spoiler], id: Kit.mainID) + dark.all).filter { !$0.displayed.spoilerText.isEmpty }
@@ -164,7 +185,7 @@ public struct AppearancePreviewSamples: Sendable {
 
     /// プレビューに並べる見本。
     /// - Parameters:
-    ///   - isDark: ダークの外観で描く。リンクカードの画像を外観に合わせる。
+    ///   - isDark: ダークモードで描く。リンクカードの画像をモードに合わせる。
     ///   - elements: 基本の投稿に足す要素。nilなら、要素を1つずつ足した見本をすべて返す（プリセットの比較などで、どの部品も見られるように）。
     ///   - focus: 触っている項目。`elements`を渡したとき、その項目にしか要らない見本を下に足す。
     public func statuses(isDark: Bool, elements: Set<AppearanceSampleElement>? = nil, focus: AppearanceFocus? = nil, appearance: AppearanceChoices) -> [Status] {
@@ -229,7 +250,7 @@ public struct AppearancePreviewSamples: Sendable {
             scia = Account(id: AppearancePreviewSamples.myAccountID, username: "scia", acct: "scia", displayName: "自分🌱:scia:", avatar: animated, avatarStatic: avatar, emojis: emojis)
             friend = Account(id: "preview-friend", username: "friend", acct: "friend@example.com", displayName: "他ユーザー🌱:scia:", avatar: animated, avatarStatic: avatar, emojis: emojis)
             // 投稿のコンテキストの文字の絵文字を見せるため、ブーストした人の名前にカスタム絵文字を付ける。
-            booster = Account(id: "preview-booster", username: "booster", acct: "booster@example.com", displayName: "ブーストした人:scia:", avatar: animated, avatarStatic: avatar, emojis: emojis)
+            booster = Account(id: "preview-booster", username: "booster", acct: "booster@example.com", displayName: "ブーストした人🌙:scia:", avatar: animated, avatarStatic: avatar, emojis: emojis)
             func photo(_ photo: PreviewPhoto, width: Int, height: Int, description: String? = nil) -> MediaAttachment {
                 let url = sources.photos[photo]
                 return MediaAttachment(
@@ -263,7 +284,7 @@ public struct AppearancePreviewSamples: Sendable {
                 expired: false,
                 multiple: false,
                 votesCount: 12,
-                options: [Poll.Option(title: "円:scia:", votesCount: nil), Poll.Option(title: "角丸の四角", votesCount: nil)],
+                options: [Poll.Option(title: "円:scia:", votesCount: nil), Poll.Option(title: "角丸の四角🟦", votesCount: nil)],
                 // 投票の絵文字の倍率と表示を見せるため、選択肢にカスタム絵文字を付ける。
                 emojis: emojis
             )
@@ -272,7 +293,7 @@ public struct AppearancePreviewSamples: Sendable {
                 + emojis.map { EmojiReaction(emoji: ReactionEmoji(customEmoji: $0), count: 3, me: false) }
                 + [("😂", 2), ("🙏", 1), ("❤️", 128), ("👀", 1)].map { EmojiReaction(emoji: ReactionEmoji(name: $0.0), count: $0.1, me: false) }
             ownFilter = FilterResult(
-                filter: FilterResult.Filter(id: "preview-filter", title: "見本", context: [.home], filterAction: .warn),
+                filter: FilterResult.Filter(id: "preview-filter", title: "見本🔖", context: [.home], filterAction: .warn),
                 keywordMatches: ["見本"]
             )
             // 引用元には、囲みの中の部品が出るよう、本文と画像を付ける。引用の絵文字の倍率と表示を見せるため、囲みの作者の名前と本文にカスタム絵文字を付ける。
@@ -281,7 +302,7 @@ public struct AppearancePreviewSamples: Sendable {
                 id: "preview-quoted",
                 createdAt: now.addingTimeInterval(-3_600),
                 account: quotedAuthor,
-                content: "<p>引用された投稿です:scia:</p>" + PreviewPhoto.credit([.wide]),
+                content: "<p>引用された投稿です💬:scia:</p>" + PreviewPhoto.credit([.wide]),
                 spoilerText: "",
                 url: nil,
                 emojis: emojis,
@@ -325,7 +346,7 @@ public struct AppearancePreviewSamples: Sendable {
                 minutes: 30,
                 account: scia,
                 content: content,
-                spoiler: elements.contains(.spoiler) ? "注意書き:scia:" : "",
+                spoiler: elements.contains(.spoiler) ? "注意書き⚠️:scia:" : "",
                 media: elements.contains(.media) ? squareImages : [],
                 poll: elements.contains(.poll) ? poll : nil,
                 card: elements.contains(.linkCard) ? card : nil,
@@ -407,7 +428,7 @@ public struct AppearancePreviewSamples: Sendable {
                 createdAt: quoted.createdAt,
                 account: filters ? friend : quoted.account,
                 content: quoted.content,
-                spoilerText: elements.contains(.quoteSpoiler) ? "注意書き" : "",
+                spoilerText: elements.contains(.quoteSpoiler) ? "注意書き⚠️:scia:" : "",
                 url: nil,
                 emojis: quoted.emojis,
                 mediaAttachments: quoted.mediaAttachments,
@@ -495,7 +516,8 @@ public struct NotificationAppearancePreviewSamples: Sendable {
         "account": ["follow"],
         "quoted": ["reblog"],
         "context": ["mention"],
-        "row": ["follow", "mention"],
+        // 通知に出る投稿は投稿の行の余白を使うので、メンションは出さない。
+        "row": ["follow", "group"],
         // 通知のレイアウトの部品の画面（`NotificationAppearancePage.sampleGroups`）で、その部品が出る通知。
         "spoiler": ["reblog-spoiler"],
     ]

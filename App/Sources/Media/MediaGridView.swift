@@ -420,6 +420,11 @@ final class MediaTileView: UIButton, MediaViewerSource {
         didSet { updateDecoration() }
     }
 
+    /// 表示するサムネイルを読んでいて、まだ届いていないか。ぼかしている間のように、表示する画像を読まないときはfalse。テストで、読み終えるのを待つのに使う。
+    var isLoadingThumbnail: Bool {
+        source?.request != nil && loadedThumbnail == nil
+    }
+
     /// 画像の奥に敷いている背景の色。透明な部分のある画像では、この色が透けて見える。
     var placeholderColor: UIColor? {
         backgroundColor?.resolvedColor(with: traitCollection)

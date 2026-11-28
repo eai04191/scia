@@ -307,7 +307,7 @@ struct EmojiPaletteViewTests {
         try await waitUntil { cells.allSatisfy { Self.glyphView(of: $0)?.image === drawn } }
     }
 
-    /// 形だけのUnicodeの絵文字の画像（テンプレートの画像）は、今の外観の文字の色で塗り、色のある画像はそのままの色で描く。
+    /// 形だけのUnicodeの絵文字の画像（テンプレートの画像）は、今のモードの文字の色で塗り、色のある画像はそのままの色で描く。
     @Test func glyphViewTintsShapeWithLabelColor() throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)

@@ -46,6 +46,23 @@ struct UserDisplayTests {
         #expect(AppSettings(defaults: defaults).userDisplays.rules.isEmpty)
     }
 
+    /// 見本の人の表示は、渡したアカウントのまま描き、同じハンドルの本物の人の表示（置き場）にも「表示を変更したユーザー」の設定にも触れない。
+    @Test func sampleDisplayStaysOutOfStoreAndIgnoresRules() throws {
+        let defaults = TestScratch.defaults("sampleDisplay")
+        let store = SettingsStore(defaults: defaults, userDisplayImageDirectory: TestScratch.url("sampleDisplay"))
+        let settings = AppSettings(store: store, target: .scope(.app))
+        let real = account("alice@example.com")
+        try settings.userDisplays.save(.init(name: "Alice at work", stopsAnimation: true), for: real, in: settings)
+        #expect(settings.userDisplays.display(of: real, in: settings).name == "Alice at work")
+        let sample = Account(id: "preview-alice", username: "alice", acct: "alice@example.com", displayName: "見本", avatar: URL(string: "scia-preview://animated"), avatarStatic: URL(string: "scia-preview://still"))
+        let shown = UserDisplay.sample(of: sample, in: settings)
+        #expect(shown.name == "見本")
+        #expect(shown.avatar(animates: true) == UserDisplay.Avatar(url: sample.avatar, animates: true))
+        let stored = settings.userDisplays.display(of: real, in: settings)
+        #expect(stored.name == "Alice at work")
+        #expect(stored.avatarStatic == real.avatarStatic)
+    }
+
     private func account(_ acct: String = "alice", name: String = "Alice") -> Account {
         Account(id: "1", username: "alice", acct: acct, displayName: name, avatar: URL(string: "https://example.com/a.gif"), avatarStatic: URL(string: "https://example.com/a.png"))
     }

@@ -3,8 +3,8 @@ import SwiftUI
 import UIKit
 
 /// 見本の場所、つまみ、境界線、その下のリスト。見た目の設定のトップの画面とアイテムの画面で使う。決まりはdocs/appearance.mdの「アイテムの画面」と「トップの画面の見本」にある。
-/// 見た目の形では、見本の場所の高さを見本の高さに合わせ、つまみを出さない。レイアウトの形では、見本の場所の高さをつまみで決める。
-/// 形を切り替えるときと見本の高さが変わったときは、見本の場所の高さ、つまみ、境界線、リストの位置と、見本の倍率を、1つのスプリングでコマごとに置く。
+/// 外観プレビューでは、見本の場所の高さを見本の高さに合わせ、つまみを出さない。レイアウトプレビューでは、見本の場所の高さをつまみで決める。
+/// プレビューを切り替えるときと見本の高さが変わったときは、見本の場所の高さ、つまみ、境界線、リストの位置と、見本の倍率を、1つのスプリングでコマごとに置く。
 final class AppearancePreviewPaneController<List: UIViewController>: UIViewController {
     let preview: ZoomableAppearancePreviewController
     let list: List
@@ -14,17 +14,17 @@ final class AppearancePreviewPaneController<List: UIViewController>: UIViewContr
     private let handle = UIHostingController(rootView: LayoutPreviewHandle())
     private let divider = UIView()
     private(set) var isLayoutForm: Bool
-    /// レイアウトの形でつまみを使って最後に決めた見本の場所の高さ。画面を開いている間だけ覚える。
+    /// レイアウトプレビューでつまみを使って最後に決めた見本の場所の高さ。画面を開いている間だけ覚える。
     private var chosenLayoutHeight: CGFloat?
     private var dragStartHeight: CGFloat?
     /// 今の見本の場所の高さ。まだ置いていなければnil。
     private var shownHeight: CGFloat?
-    /// つまみを出している割合。見た目の形で0、レイアウトの形で1。
+    /// つまみを出している割合。外観プレビューで0、レイアウトプレビューで1。
     private var handleFraction: CGFloat
     /// 見本の高さを一度でも測ったか。測る前の高さから動かすと、開いた直後に見本の場所が縮むため。
     private var hasMeasuredContent = false
     private var driver: SpringDriver?
-    /// 形を切り替えている途中なら、行き先がレイアウトの形か。
+    /// プレビューを切り替えている途中なら、行き先がレイアウトプレビューか。
     private var formTransition: Bool?
     /// 動いている間のリストの高さ。動いている間は高さを変えずに位置だけを動かし、着いてから高さを合わせる。
     /// コマごとに高さを変えると、リストがコマごとに並べ直し、行を足す動きが止まって、足した行が着くまで見えなくなったため。
@@ -98,7 +98,7 @@ final class AppearancePreviewPaneController<List: UIViewController>: UIViewContr
         min(max(height, heightRange.lowerBound), heightRange.upperBound)
     }
 
-    /// レイアウトの形では、つまみで決めた高さ（まだなければ画面の高さの42%）。見た目の形では、見本の高さに合わせ、画面の高さの42%を上限にする。
+    /// レイアウトプレビューでは、つまみで決めた高さ（まだなければ画面の高さの42%）。外観プレビューでは、見本の高さに合わせ、画面の高さの42%を上限にする。
     private func targetHeight(layout: Bool) -> CGFloat {
         let limit = availableHeight * AppearancePreview.heightLimit
         if layout {
@@ -124,7 +124,7 @@ final class AppearancePreviewPaneController<List: UIViewController>: UIViewContr
         updateHandleAccessibility()
     }
 
-    /// 見た目の形では、見本の高さが変わったら見本の場所の高さを合わせる。形を切り替えている途中なら、今の位置から新しい行き先へ動かし直す。
+    /// 外観プレビューでは、見本の高さが変わったら見本の場所の高さを合わせる。プレビューを切り替えている途中なら、今の位置から新しい行き先へ動かし直す。
     private func contentHeightChanged() {
         let measuredBefore = hasMeasuredContent
         hasMeasuredContent = true
@@ -147,7 +147,7 @@ final class AppearancePreviewPaneController<List: UIViewController>: UIViewContr
 
     // MARK: 形の切り替え
 
-    /// 見た目の形とレイアウトの形を切り替える。見本の場所の高さ、つまみ、境界線、リスト、見本の倍率を1つのスプリングで動かす。
+    /// 外観プレビューとレイアウトプレビューを切り替える。見本の場所の高さ、つまみ、境界線、リスト、見本の倍率を1つのスプリングで動かす。
     /// 動いている途中で切り替え直したら、そのときの位置から新しい行き先へ動かす。
     func setLayoutForm(_ layout: Bool, animated: Bool) {
         guard layout != isLayoutForm else { return }
@@ -279,7 +279,7 @@ final class LayoutPreviewHandleView: UIView {
     }
 }
 
-/// 見本と項目のリストの境目のつまみの見た目。分類とレイアウトの画面のつまみ（`ZoomableAppearancePreviewArea`）と同じにする。境界線は、見た目の形でも出すので別に引く。
+/// 見本と項目のリストの境目のつまみの見た目。レイアウトの画面のつまみ（`ZoomableAppearancePreviewArea`）と同じにする。境界線は、外観プレビューでも出すので別に引く。
 struct LayoutPreviewHandle: View {
     var body: some View {
         ZStack {

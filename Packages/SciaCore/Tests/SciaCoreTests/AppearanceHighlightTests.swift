@@ -53,6 +53,21 @@ struct RecordedHighlightTests {
         #expect(places.contains(.part(.xPostAvatar)))
     }
 
+    /// 本文の大きさは、ほかの文字の大きさの基準なので、本文のほかの文字も示す。
+    @Test func bodySizeShowsTextsSizedFromIt() {
+        let places = members(AppearanceHighlight(AppearanceTexts.body.size))
+        #expect(places.contains(AppearanceTexts.body.highlight))
+        #expect(places.contains(AppearanceTexts.time.highlight))
+        #expect(places.contains(AppearanceTexts.actionBarCounts.highlight))
+    }
+
+    /// 件数の文字は、件数を出していなければアクションバーを示す。「件数を表示」を切っても、件数の文字の項目は触れるため。
+    @Test func actionBarCountsTextShowsActionBarWithoutCounts() throws {
+        let bar = CGRect(x: 0, y: 100, width: 300, height: 30)
+        let found = try #require(AppearanceHighlight(AppearanceTexts.actionBarCounts.size)?.locate(in: [[.actionBar: [bar]]]))
+        #expect(found.rects == [bar])
+    }
+
     /// 1か所でだけ読む項目は、その場所だけを示す。
     @Test func singlePlaceIsShownAsIs() {
         #expect(AppearanceHighlight(AppearanceCatalog.avatarSize) == .part(.avatar))

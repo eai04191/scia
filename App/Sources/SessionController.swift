@@ -1411,7 +1411,7 @@ final class SessionController {
               let destination = tabs.switchTabButton, destination.window === window,
               let source = barItem.frame(in: window), !source.isNull, !source.isEmpty else { return }
         let symbol = TabAddFlight.symbolImage(item.symbolName, tint: window.tintColor, traits: window.traitCollection)
-        let shape = settings.global.avatar.shape
+        let appearance = settings.global.avatar
         guard let avatarURL else {
             TabAddFlight.fly(symbol, from: source, to: destination, in: window)
             return
@@ -1421,7 +1421,7 @@ final class SessionController {
             await AppDependencies.avatarImages.load([key], within: Self.tabAddFlightIconWait)
             // 待つ間に、ログアウトで止めたり、プロフィールを閉じて「タブ」ボタンが画面から消えたりしたら飛ばさない。
             guard !Task.isCancelled, barItem.frame(in: window) == source else { return }
-            let avatar = AppDependencies.avatarImages.cachedImage(for: key).flatMap { AvatarIcon.image($0, side: TabAddFlightMotion.iconSide, shape: shape) }
+            let avatar = AppDependencies.avatarImages.cachedImage(for: key).flatMap { AvatarIcon.image($0, side: TabAddFlightMotion.iconSide, appearance: appearance) }
             TabAddFlight.fly(avatar ?? symbol, from: source, to: destination, in: window)
         }
     }
@@ -2521,7 +2521,7 @@ final class SessionController {
             do {
                 let image = try await AppDependencies.avatarImages.image(for: AvatarView.key(url: url, animates: false, side: side, scale: scale))
                 guard let self, composer.model.writingAccountID == source.id else { return }
-                let icon = AvatarIcon.image(image, side: side, shape: settings.global.avatar.shape)
+                let icon = AvatarIcon.image(image, side: side, appearance: settings.global.avatar)
                 composer.writingAccount = InlineComposeController.WritingAccount(username: source.credential.username, avatar: icon)
             } catch {
                 self?.logger.error("writing account avatar load failed: \(SciaLog.describe(error), privacy: .public)")
@@ -3361,7 +3361,7 @@ final class SessionController {
     }
 
     /// 設定の画面を、いちばん手前の画面に重ねて出す。
-    /// - Parameter appearanceGroup: `page`が「投稿の見た目」か「通知の見た目」のとき、その上に重ねておく分類の画面。
+    /// - Parameter appearanceGroup: `page`が「投稿の見た目」か「通知の見た目」のとき、その上に重ねておくグループの画面。
     private func presentSettings(opening page: SettingsPage?, appearanceGroup: AppearanceGroup.ID? = nil, presetAccount: String? = nil, customEmoji: CustomEmojiID? = nil) {
         // アプリ内のSafariの高さのシートから戻るときは、シートを開く前に設定の画面で選んでいたプリセットを変え続ける。
         let editing = settingsReturnTarget

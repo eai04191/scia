@@ -9,10 +9,10 @@ public enum AppDestination: Equatable, Sendable {
     case userTab(UserTab)
     /// `settings`で設定を、`settings/<SettingsPage.rawValue>`で設定のトップの画面から入るその画面まで重ねて開く。
     case settings(SettingsPage?)
-    /// `settings/appearance/<名前>`。「投稿の見た目」の、その部品か分類の画面（`AppearancePage`の`urlName`）か、レイアウトの画面（`LayoutEditorScreen.layoutURLName`）まで重ねて開く。
+    /// `settings/appearance/<名前>`。「投稿の見た目」の、その部品かグループの画面（`AppearancePage`の`urlName`）か、レイアウトの画面（`LayoutEditorScreen.layoutURLName`）まで重ねて開く。
     /// `settings/appearance/layout/text/<部品>`で、レイアウトの画面の上に、文字のコンテナの自分の文字の項目（`LayoutEditorScreen.ownTextURLName(of:)`）を重ねて開く。通知と引用の見た目も同じ。
     case appearanceGroup(AppearanceGroup.ID)
-    /// `settings/notification-appearance/<名前>`。「通知の見た目」の、その部品か分類の画面（`NotificationAppearancePage`の`urlName`）か、レイアウトの画面まで重ねて開く。
+    /// `settings/notification-appearance/<名前>`。「通知の見た目」の、その部品かグループの画面（`NotificationAppearancePage`の`urlName`）か、レイアウトの画面まで重ねて開く。
     case notificationAppearanceGroup(AppearanceGroup.ID)
     /// 「引用の見た目」の部品の画面（`AppearancePage.init(quoteURLName:)`）か、レイアウトの画面。
     case quoteAppearancePage(String)
@@ -145,7 +145,7 @@ public enum AppDestination: Equatable, Sendable {
         }
     }
 
-    /// 「投稿の見た目」と「引用の見た目」の部品と分類の画面と、投稿の外にも効く見た目の項目の画面の開く先。
+    /// 「投稿の見た目」と「引用の見た目」の部品とグループの画面と、投稿の外にも効く見た目の項目の画面の開く先。
     public init(appearancePage page: AppearancePage) {
         self = switch page {
         case .part, .group: .appearanceGroup(page.urlName)
@@ -399,7 +399,7 @@ public enum AppDestination: Equatable, Sendable {
         return url
     }
 
-    /// 分類の画面のパスの、分類のIDの前。
+    /// グループの画面のパスの、分類のIDの前。
     private static let appearanceGroupPrefix = "\(SettingsPage.appearance.rawValue)/"
 
     /// 分類のIDが「投稿の見た目」の分類なら、その画面。

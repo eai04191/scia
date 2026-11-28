@@ -47,7 +47,7 @@ private struct UserDisplaySettingsRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            AvatarImage(url: display.avatarStatic, shape: settings.global.avatar.shape)
+            AvatarImage(url: display.avatarStatic, appearance: settings.global.avatar)
                 .frame(width: 28, height: 28)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {

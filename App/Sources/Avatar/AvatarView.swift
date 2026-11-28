@@ -12,9 +12,17 @@ final class AvatarView: UIView {
         /// サーバーが画像のURLを返さなかったときはnil。
         let url: URL?
         let shape: AvatarShape
-        let animates: Bool
         /// 縁に細い線を引く。
-        var showsBorder = true
+        let showsBorder: Bool
+        let animates: Bool
+
+        /// 形と縁取りは、アバターを描く部品が「全体」に従って読んだ値（`appearance`）から取る。`animates`は、画像が動くか、静止画で描くかを決めたあとの値。
+        init(url: URL?, appearance: AvatarAppearance, animates: Bool) {
+            self.url = url
+            shape = appearance.shape
+            showsBorder = appearance.showsBorder
+            self.animates = animates
+        }
     }
 
     private let store: AvatarImageStore<UIImage>

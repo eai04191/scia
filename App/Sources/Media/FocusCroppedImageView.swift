@@ -120,8 +120,8 @@ final class FocusCroppedImageView: UIView {
         }
     }
 
-    /// 紙（フチと、中身を薄くしたぶん見せる下地）の色。ビューアは画面を常にダークにしているので、自分の外観では決めず、
-    /// 使う側が起点の写真の外観で解決した色を渡す。
+    /// 紙（フチと、中身を薄くしたぶん見せる下地）の色。ビューアは画面を常にダークモードにしているので、自分のモードでは決めず、
+    /// 使う側が起点の写真のモードで解決した色を渡す。
     var paperColor: UIColor = .white {
         didSet {
             paperView.backgroundColor = paperColor

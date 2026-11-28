@@ -139,8 +139,7 @@ final class ProfileEndorsementsShelfView: ProfileShelfView {
     struct Content: Equatable {
         let accounts: [Account]
         let hasMore: Bool
-        let avatarShape: AvatarShape
-        let animatesAvatars: Bool
+        let avatar: AvatarAppearance
         let animatesCustomEmojis: Bool
         /// 名前の文字。
         let text: TextAppearance
@@ -256,8 +255,8 @@ final class ProfileEndorsedCard: UIControl {
         background.translatesAutoresizingMaskIntoConstraints = false
         addSubview(background)
 
-        let avatar = settings.userDisplays.display(of: account, in: settings).avatar(animates: content.animatesAvatars)
-        avatarView.apply(AvatarView.Content(url: avatar.url, shape: content.avatarShape, animates: avatar.animates))
+        let avatar = settings.userDisplays.display(of: account, in: settings).avatar(animates: content.avatar.animates)
+        avatarView.apply(AvatarView.Content(url: avatar.url, appearance: content.avatar, animates: avatar.animates))
         let font = UIFont.preferredFont(forTextStyle: .subheadline)
         let bold = font.fontDescriptor.withSymbolicTraits(.traitBold).map { UIFont(descriptor: $0, size: 0) } ?? font
         nameLabel.numberOfLines = 1

@@ -42,7 +42,7 @@ public enum PostPartAppearance {
         }
     }
 
-    /// 行の余白と区切り線。通知の行と人の行も、行の余白はこれに従う（docs/appearance.mdの「通知の見た目」）。
+    /// 行の余白と区切り線。人の行も、行の余白はこれに従う（docs/appearance.mdの「通知の見た目」）。
     public struct Row: AppearanceReads {
         public let showsSeparators: Bool
         public let paddingTop: Double
@@ -53,7 +53,7 @@ public enum PostPartAppearance {
             self.init(s, showsSeparators: s.choice(\.showsSeparators, at: .part(.separatorLine)))
         }
 
-        /// 余白だけを読む。通知の行のように、行の余白だけに従うときに使う。
+        /// 余白だけを読む。人の行のように、行の余白だけに従うときに使う。
         public init(paddingOnly s: AppearanceSource) {
             self.init(s, showsSeparators: true)
         }
@@ -129,14 +129,12 @@ public enum PostPartAppearance {
     }
 
     public struct Avatar: AppearanceReads {
-        public let showsBorder: Bool
         public let showsReplyLines: Bool
         public let size: Double
         public let replyLineWidth: Double
         public let replyLineGap: Double
         public let avatar: AvatarAppearance
         public init(_ s: AppearanceSource) {
-            showsBorder = s.choice(\.showsAvatarBorder, at: .part(.avatar))
             showsReplyLines = s.choice(\.showsReplyLines, at: .part(.replyLineSlot))
             size = s.value(C.avatarSize, at: .part(.avatar))
             replyLineWidth = s.value(C.replyLineWidth, at: .firstOf([.part(.replyLineBelow), .part(.replyLineSlot)]))
@@ -362,8 +360,10 @@ public enum PostPartAppearance {
         public let padding: Double
         /// したお気に入りのボタンは、光と同じ色で描く（docs/post-action-bar.md）。
         public let lightFavouriteColor: ReactionGlowLightFavouriteColor
+        public let counts: TextAppearance
         public init(_ s: AppearanceSource) {
             showsCounts = s.choice(\.showsActionBarCounts, at: .firstOf([.part(.actionBarCounts), .part(.actionBar)]))
+            counts = s.text(T.actionBarCounts)
             iconSize = s.value(C.actionBarIconSize, at: .part(.actionBarIcons))
             padding = s.value(C.actionBarPadding, at: .part(.actionBarPaddingBands))
             lightFavouriteColor = s.follow(ReactionGlow.self) { $0.choice(\.reactionGlowLightFavouriteColor, at: .part(.actionBarIcons)) }

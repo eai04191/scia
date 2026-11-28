@@ -73,18 +73,19 @@ final class ProfileTabIcons {
     /// 項目に出すアバター。プロフィールでないか、アバターをまだ読んでいなければnil。
     func icon(for item: TabItem) -> Icon? {
         guard case .profile(let accountID, _, _) = item, let avatar = avatars[accountID] else { return nil }
-        let shape = settings.global.avatar.shape
-        guard let tab = AvatarIcon.image(avatar, side: Self.tabSide, shape: shape),
-              let selectedTab = Self.ringed(avatar, shape: shape, color: settings.accentColor.uiColor),
-              let menu = AvatarIcon.image(avatar, side: AvatarIcon.menuSide, shape: shape) else { return nil }
+        let appearance = settings.global.avatar
+        guard let tab = AvatarIcon.image(avatar, side: Self.tabSide, appearance: appearance),
+              let selectedTab = Self.ringed(avatar, appearance: appearance, color: settings.accentColor.uiColor),
+              let menu = AvatarIcon.image(avatar, side: AvatarIcon.menuSide, appearance: appearance) else { return nil }
         return Icon(tab: tab, selectedTab: selectedTab, menu: menu)
     }
 
     /// 縁の内側にアバターを縮めて置き、`color`の縁で囲む。大きさは選んでいないときと同じにし、選んでもタブの中身がずれないようにする。
     /// 画像に描き込むので、ビューのティントカラーを引き継ぐ`UIColor.tintColor`では描けない。アクセントカラーの設定の色を渡す。
-    private static func ringed(_ avatar: UIImage, shape: AvatarShape, color: UIColor) -> UIImage? {
+    private static func ringed(_ avatar: UIImage, appearance: AvatarAppearance, color: UIColor) -> UIImage? {
+        let shape = appearance.shape
         let gap = ringWidth * 2
-        guard let inner = AvatarIcon.image(avatar, side: tabSide - gap * 2, shape: shape) else { return nil }
+        guard let inner = AvatarIcon.image(avatar, side: tabSide - gap * 2, appearance: appearance) else { return nil }
         let bounds = CGRect(x: 0, y: 0, width: tabSide, height: tabSide)
         let format = UIGraphicsImageRendererFormat.preferred()
         format.opaque = false
@@ -103,7 +104,7 @@ final class ProfileTabIcons {
 
     private func observeAppearance() {
         withObservationTracking {
-            _ = settings.global.avatar.shape
+            _ = settings.global.avatar
         } onChange: { [weak self] in
             Task(.withoutRequests) { @MainActor [weak self] in
                 guard let self else { return }
