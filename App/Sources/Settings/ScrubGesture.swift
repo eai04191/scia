@@ -75,7 +75,7 @@ struct ScrubGesture: UIGestureRecognizerRepresentable {
 final class ScrubGestureRecognizer: UIGestureRecognizer {
     var minimumDistance: CGFloat = 12
     var maximumAngle: CGFloat = 30
-    /// 指を置いた場所。窓の座標。
+    /// 指を置いた場所。ウィンドウの座標。
     private(set) var touchDownInWindow: CGPoint = .zero
     /// 指を置いてからの動き。
     private(set) var translation: CGPoint = .zero
@@ -157,7 +157,7 @@ final class ScrubGestureRecognizer: UIGestureRecognizer {
 final class AppearanceEditingState {
     /// 横のドラッグで値を変えている。見本を、ドラッグしている間は変えた項目の所へ動かさないため。
     var isScrubbing = false
-    /// レイアウトの指定の画面で、余白のボックスの図や、コンテナの揃え方とすき間を触り、見本にその帯を塗っている。ほかの項目を触ったらやめる。
+    /// レイアウトの指定の画面で、余白のボックスの図や、コンテナの揃え方と間隔を触り、見本にその帯を塗っている。ほかの項目を触ったらやめる。
     var showsLayoutBand = false
 }
 

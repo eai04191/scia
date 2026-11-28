@@ -30,7 +30,7 @@ struct RichTextRenderer: Sendable {
     /// カスタム絵文字の2つの画像のどちらで描くか。描いた文字列を出すラベルが絵文字を動かすなら元の画像、動かさないなら動かない版（docs/animated-custom-emoji.mdの「コマの読み方」）。
     /// 描く場所ごとに渡さず、設定から読む。設定がオンでも絵文字を動かさないラベルに出す文字列だけ、初期化で`animatesEmojis`にfalseを渡す。
     let emojiChoice: EmojiImageChoice
-    /// 動かさない絵文字に、動かさない印を付けるか。テキストの設定で描くとき（`init(font:textColor:settings:text:...)`）だけ付ける。
+    /// 動かさない絵文字に、動かさないマーカーを付けるか。テキストの設定で描くとき（`init(font:textColor:settings:text:...)`）だけ付ける。
     var marksStillEmojis = false
     /// カスタム絵文字ごとの描き方（docs/animated-custom-emoji.mdの「絵文字ごとの描き方」）。描く場所ごとに渡さず、設定から読む。
     /// 絵文字ごとの描き方を効かせない場所（絵文字ピッカーなど）は、描き手を使わずに絵文字を描く。
@@ -43,7 +43,7 @@ struct RichTextRenderer: Sendable {
     var marksTranslation = false
     /// 自動翻訳のマークの大きさの、文字の大きさに対する倍率。
     var translationMarkScale: CGFloat = 1
-    /// 自動翻訳のマークと文字のあいだ。nilなら空白を1つ置く。投稿の本文では、レイアウトのインラインのすき間にする（docs/text-container.mdの「インラインの子」）。
+    /// 自動翻訳のマークと文字のあいだ。nilなら空白を1つ置く。投稿の本文では、レイアウトのインラインの間隔にする（docs/text-container.mdの「インラインの子」）。
     var translationMarkGap: CGFloat?
     /// Unicodeの絵文字を描く絵。描く場所ごとに渡さず、設定から読む。
     var emojiStyle: EmojiStyle
@@ -51,9 +51,9 @@ struct RichTextRenderer: Sendable {
     /// 文字列は描くビューより先に組むので、ビューのtraitではなく、組むときのtraitから読む。iPhoneの画面は1つなので、どのビューでも同じ値になる。
     var displayScale: CGFloat
 
-    /// - Parameter settings: 描く窓に開いたアカウントの設定。リンクの下線とカスタム絵文字ごとの描き方を、ここから決める。
+    /// - Parameter settings: 描くウィンドウに開いたアカウントの設定。リンクの下線とカスタム絵文字ごとの描き方を、ここから決める。
     /// 見た目の項目（絵文字の字形、カスタム絵文字を動かすか）は、使い手が自分の読む型から読んで渡す（docs/appearance.mdの「設定の画面の作り方」）。
-    /// 引用の字下げと縦線は、渡さなければ項目の既定の値にする。本文のほかの文字は、本文の値を借りないため。
+    /// 引用のインデントと縦線は、渡さなければ項目の既定の値にする。本文のほかの文字は、本文の値を借りないため。
     @MainActor
     init(
         font: UIFont,
@@ -519,7 +519,7 @@ struct RichTextRenderer: Sendable {
             string.addAttribute(.emojiPlaybackRate, value: 0.0, range: NSRange(location: 0, length: string.length))
         }
         // 1つのラベルに、動かすテキストと動かさないテキストが並ぶことがある（投稿のコンテキスト、引用の作者の行、通知の行など）。ラベルのストアは
-        // どれかが動かせば渡すので、このテキストで動かさない絵文字には、動かさない印を付ける。
+        // どれかが動かせば渡すので、このテキストで動かさない絵文字には、動かさないマーカーを付ける。
         if marksStillEmojis, !emojiChoice.animates {
             string.addAttribute(.emojiPlaybackRate, value: 0.0, range: NSRange(location: 0, length: string.length))
         }

@@ -1,19 +1,19 @@
 import SciaCore
 import SwiftUI
 
-/// 投稿のレイアウトの木の1つの子のアイテムの画面。コンテナなら種類、揃え方、中のすき間を、ルートのほかの子なら長さ、余白、優先度などの指定を選ぶ。決まりはdocs/post-layout.mdの「編集画面」にある。
+/// 投稿のレイアウトのツリーの1つの子のアイテムの画面。コンテナなら種類、揃え方、中の間隔を、ルートのほかの子なら長さ、余白、優先度などの指定を選ぶ。決まりはdocs/post-layout.mdの「編集画面」にある。
 /// 部品の画面では、見た目の項目の下に指定を並べる。置いていない部品では、見た目の項目だけを並べる（docs/appearance.mdの「アイテムの画面」）。
 struct PostLayoutItemView: View {
     let id: PostLayoutTree.ID
     let tree: PostLayoutTree
     let origin: LayoutItemOrigin
-    /// 編集画面で木を変えた回数。変えるたびに見本の高さを合わせ直す。
+    /// 編集画面でツリーを変えた回数。変えるたびに見本の高さを合わせ直す。
     let revision: Int
     @Bindable var settings: AppSettings
     let onChange: (PostLayoutTree) -> Void
     /// 余白のボックスの図で選んでいる辺。
     @State private var paddingSide = PaddingBoxEditor.Side.top
-    /// コンテナの揃え方とすき間のうち、見本に塗っている印。nilなら、余白の帯を塗る。
+    /// コンテナの揃え方と間隔のうち、見本に塗っているハイライト。nilなら、余白の帯を塗る。
     @State private var layoutMark: AppearanceLayoutMark?
 
     var body: some View {
@@ -34,7 +34,7 @@ struct PostLayoutItemView: View {
 }
 
 extension LayoutEditorKind {
-    /// 木の子の画面の名前。
+    /// ツリーの子の画面の名前。
     static func title(of id: PartLayoutTree<Part>.ID, in tree: PartLayoutTree<Part>) -> String {
         switch id {
         case .part(let part), .text(let part): title(of: part)
@@ -44,7 +44,7 @@ extension LayoutEditorKind {
     }
 }
 
-/// レイアウトの木の1つの子の、指定の節。投稿と通知のレイアウトの編集画面で、指定の画面に載せる。
+/// レイアウトのツリーの1つの子の、指定のセクション。投稿と通知のレイアウトの編集画面で、指定の画面に載せる。
 struct LayoutItemSections<Kind: LayoutEditorKind>: View {
     typealias PostLayoutTree = PartLayoutTree<Kind.Part>
     let id: PostLayoutTree.ID
@@ -54,7 +54,7 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
     @Binding var paddingSide: PaddingBoxEditor.Side
     @Binding var layoutMark: AppearanceLayoutMark?
 
-    /// ステッパーで選べる範囲。ファイルではもっと広く書けるが、行の幅とすき間に収まる長さと、ほかの子と比べるのに足りる優先度にする。余白はすき間と同じ範囲にする。
+    /// ステッパーで選べる範囲。ファイルではもっと広く書けるが、行の幅と間隔に収まる長さと、ほかの子と比べるのに足りる優先度にする。余白は間隔と同じ範囲にする。
     private static var lengthRange: ClosedRange<Double> { 0...400 }
     private static var spacingRange: ClosedRange<Double> { 0...100 }
     private static var priorityRange: ClosedRange<Int> { -10...10 }
@@ -72,7 +72,7 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
         }
     }
 
-    /// 揃え方、すき間、余白のほかの値。変わったら、見本の揃え方とすき間の帯をやめる（ほかの項目を触った）。
+    /// 揃え方、間隔、余白のほかの値。変わったら、見本の揃え方と間隔の帯をやめる（ほかの項目を触った）。
     private static func bandResetTrigger(_ item: PostLayoutTree.Item) -> PostLayoutTree.Item {
         var item = item
         item.box?.alignment = .start
@@ -257,7 +257,7 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
         }
     }
 
-    /// すき間（なし、段、固定値）を選ぶ。メニューを開くか名前を押したときに、見本でそのすき間（`mark`）を塗る。
+    /// 間隔（なし、段、固定値）を選ぶ。メニューを開くか名前を選択したときに、見本でその間隔（`mark`）を塗る。
     @ViewBuilder
     private func spacingPicker(_ title: String, value: PostLayout.Spacing, mark: AppearanceLayoutMark, field: LayoutValueField, set: @escaping (PostLayout.Spacing) -> Void) -> some View {
         let selection = Binding {
@@ -355,7 +355,7 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
         }
     }
 
-    /// 文字のコンテナの、切る行数と末尾の扱い、インラインのすき間（docs/text-container.mdの「編集画面」）。
+    /// 文字のコンテナの、切る行数と末尾の扱い、インラインの間隔（docs/text-container.mdの「編集画面」）。
     @ViewBuilder
     private func textContainerSection(_ item: PostLayoutTree.Item) -> some View {
         let limit = item.lineLimit
@@ -490,7 +490,7 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
             range: Self.spacingRange,
             value: { item.padding[keyPath: Self.paddingKeyPath($0)] },
             set: { side, newValue in
-                // ドラッグのあいだに木が変わっても、今の木の子に当てる。
+                // ドラッグのあいだにツリーが変わっても、今のツリーの子に当てる。
                 guard var changed = tree.item(id) else { return }
                 changed.padding[keyPath: Self.paddingKeyPath(side)] = newValue
                 set(changed)
@@ -623,7 +623,7 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
     }
 }
 
-/// コンテナの画面の、見本に印を塗る選択肢の行（揃え方とすき間）。メニューを開くか名前を押すと、見本でその印を塗る。名前をもう一度押すとやめる。
+/// コンテナの画面の、見本にハイライトを塗る選択肢の行（揃え方と間隔）。メニューを開くか名前を選択すると、見本でそのハイライトを塗る。名前をもう一度選択するとやめる。
 private struct LayoutMarkChoiceRow<Value: Hashable>: View {
     let title: String
     @Binding var selection: Value
@@ -678,7 +678,7 @@ struct LayoutValueFollowMenu<Part: LayoutPart>: ViewModifier {
     }
 }
 
-/// `trigger`が変わったら、見本に塗っている揃え方とすき間の帯をやめる。余白の帯は、余白のボックスの図が出し入れする。
+/// `trigger`が変わったら、見本に塗っている揃え方と間隔の帯をやめる。余白の帯は、余白のボックスの図が出し入れする。
 private struct LayoutBandReset<Trigger: Equatable>: View {
     let trigger: Trigger
     @Environment(\.appearanceEditing) private var appearanceEditing
@@ -691,8 +691,8 @@ private struct LayoutBandReset<Trigger: Equatable>: View {
     }
 }
 
-/// アイテムの画面の、見本の下のリスト。外観の項目とレイアウトの項目を並べ、開いているまとまりからプレビューを決める。決まりはdocs/appearance.mdの「アイテムの画面」にある。
-/// 両方あるときは、チューニングで選んだ形（開閉か、セグメンテッドコントロール）で分ける。開いたもの、選んだものは覚えず、開いた場所から決める。
+/// アイテムの画面の、見本の下のリスト。外観の項目とレイアウトの項目を並べ、開いているグループからプレビューを決める。決まりはdocs/appearance.mdの「アイテムの画面」にある。
+/// 両方あるときは、チューニングで選んだ形（開閉か、セグメンテッドコントロール）で分ける。開いたもの、選んだものは保存せず、開いた場所から決める。
 /// 見本の入れ物（`AppearancePreviewPaneController`）の中に置くので、開閉の状態はこの中に持つ。外に持つと、開閉の動きがこの中の`Form`に届かないため。
 struct LayoutItemPaneList<Appearance: View, Layout: View>: View {
     let panes: LayoutItemPanes
@@ -786,7 +786,7 @@ struct LayoutItemPaneList<Appearance: View, Layout: View>: View {
         }
     }
 
-    /// まとまりの見出し。押すと、そのまとまりのセクションをまとめて開閉する。開閉の状態を読み上げで伝えるため、`DisclosureGroup`で作る。
+    /// グループの見出し。選択すると、そのグループのセクションをまとめて開閉する。開閉の状態を読み上げで伝えるため、`DisclosureGroup`で作る。
     private func disclosure(_ pane: LayoutItemPane) -> some View {
         let isExpanded = expanded.contains(pane)
         return Section {
@@ -803,7 +803,7 @@ struct LayoutItemPaneList<Appearance: View, Layout: View>: View {
                 }
             }) {
             } label: {
-                // 見出しの中は薄い色を継ぐので、見出しの`.primary`では濃くならない。
+                // 見出しの中は薄い色を継ぐので、見出しの`.primary`にしても色が濃くならない。
                 Text(pane.title)
                     .font(.title3.weight(.bold))
                     .foregroundStyle(Color.primary)
@@ -811,12 +811,12 @@ struct LayoutItemPaneList<Appearance: View, Layout: View>: View {
             .textCase(nil)
             .accessibilityAddTraits(.isHeader)
         }
-        // 開いているときは、中のセクションを見出しのすぐ下に寄せ、どの見出しのまとまりかを分かるようにする。
+        // 開いているときは、中のセクションを見出しのすぐ下に寄せ、どの見出しのグループかを分かるようにする。
         .listSectionSpacing(isExpanded ? .custom(0) : .default)
     }
 }
 
-/// アイテムの画面とグループの画面の、見本の場所から下。プレビューは、リストで開いているまとまりから決める。
+/// アイテムの画面とグループの画面の、見本の場所から下。プレビューは、リストで開いているグループから決める。
 struct AppearanceItemPane<Appearance: View, Layout: View>: UIViewControllerRepresentable {
     typealias List = UIHostingController<LayoutItemPaneList<Appearance, Layout>>
     let timeline: TimelineViewController
@@ -896,7 +896,7 @@ struct AppearanceItemPaneArea<Appearance: View, Layout: View>: View {
     let editing: AppearanceEditingState
     @ViewBuilder let appearance: () -> Appearance
     @ViewBuilder let layout: () -> Layout
-    /// 画面に出た回数。重ねた画面から戻ったときは、そこで変えた値で見本が変わっているので、開き直す。
+    /// 画面に出た回数。プッシュした画面から戻ったときは、そこで変えた値で見本が変わっているので、開き直す。
     @State private var appearances = 0
 
     var body: some View {

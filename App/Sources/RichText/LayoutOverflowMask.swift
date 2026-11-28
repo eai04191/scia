@@ -2,7 +2,7 @@ import SciaCore
 import UIKit
 
 extension EmojiLabel {
-    /// レイアウトでコンテナの枠からはみ出したときの見せ方`overflow`（ラベルの座標で書く）をマスクにし、見せない先のリンクを押せなくする（`visibleBounds`）。nilなら外す。
+    /// レイアウトでコンテナの枠からはみ出したときの見せ方`overflow`（ラベルの座標で書く）をマスクにし、見せない先のリンクを無効にする（`visibleBounds`）。nilなら外す。
     func applyLayoutOverflow(_ overflow: StackLayoutOverflow?, using mask: CAGradientLayer) {
         LayoutOverflowMask.apply(overflow, to: layer, using: mask)
         visibleBounds = overflow?.visible
@@ -32,7 +32,7 @@ enum LayoutOverflowMask {
     }
 }
 
-/// はみ出しのマスクをかけたビュー。マスクは押せる範囲を変えないので、見せる範囲の外を押しても中の部品が受けないよう、押せる範囲も見せる範囲に絞る。
+/// はみ出しのマスクをかけたビュー。マスクはヒット領域を変えないので、見せる範囲の外をタップしても中の部品が受けないよう、ヒット領域も見せる範囲に絞る。
 final class LayoutOverflowView: UIView {
     /// 見せる範囲。自分の座標で書く。nilなら絞らない。
     var visibleBounds: CGRect?

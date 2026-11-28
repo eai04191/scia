@@ -119,7 +119,7 @@ struct TitledTextFieldRow: View {
     }
 }
 
-/// 名前と、選んでいるアイコンを並べた行。押すと`onPick`を呼び、アイコンのピッカーを開く。
+/// 名前と、選んでいるアイコンを並べた行。選択すると`onPick`を呼び、アイコンのピッカーを開く。
 struct TitledSymbolRow: View {
     let title: String
     let symbolName: String

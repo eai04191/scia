@@ -93,7 +93,7 @@ final class ContextMenuIconSwapper: NSObject {
             if entry.hasArrived {
                 imageView.image = icon
             } else {
-                // 届いたときは、タイムラインのアバター（`AvatarView`）と同じ長さで浮かび上がらせる。
+                // 届いたときは、タイムラインのアバター（`AvatarView`）と同じ長さでフェードインさせる。
                 // 届いたあとにスクロールやサブメニューの開閉で作り直された行は、出てくるたびに揺らがないよう、すぐ替える。
                 UIView.transition(with: imageView, duration: 0.15, options: [.transitionCrossDissolve, .allowUserInteraction]) {
                     imageView.image = icon

@@ -69,7 +69,7 @@ struct ProfileTabLoadingTests {
         }
     }
 
-    /// 開く前に読んだアカウントは、アバターのためにすぐ渡し、画面の差し替えは開いたときにする。読み直さない。
+    /// 開く前に読んだアカウントは、アバターのためにすぐ渡し、画面の差し替えは開いたときにする。再読み込みしない。
     @Test func loadsBeforeOpeningAndReplacesWhenOpened() async throws {
         let fetcher = Fetcher([.success(Self.account)])
         let opened = Opened(fetcher: fetcher)
@@ -102,7 +102,7 @@ struct ProfileTabLoadingTests {
     }
 
     /// 読めなかったら、開く前でも、頼まれたときに再読み込みする。読めていたら再読み込みせず、アカウントをもう一度渡す。
-    /// 並びが変わるたびに、アバターのないプロフィールを読み直すため。
+    /// 並びが変わるたびに、アバターのないプロフィールを再読み込みするため。
     @Test func loadAccountRetriesFailureAndRepeatsLoadedAccount() async throws {
         let fetcher = Fetcher([.failure(URLError(.notConnectedToInternet)), .success(Self.account)])
         let opened = Opened(fetcher: fetcher)

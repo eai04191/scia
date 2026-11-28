@@ -198,9 +198,9 @@ public struct StackLayoutChild<Part: Hashable & Sendable>: Sendable {
 
     public var node: StackLayoutNode<Part>
     public var length: Length
-    /// 前に出ている子との、見た目の端どうしのすき間。前に出ている子がなければ取らない。
+    /// 前に出ている子との、見た目の端どうしの間隔。前に出ている子がなければ取らない。
     public var spacingBefore: CGFloat
-    /// 外側の余白。並ぶ向きではすき間に足し、交わる向きでは並びの端とのあいだに取る。
+    /// 外側の余白。並ぶ向きでは間隔に足し、交わる向きでは並びの端とのあいだに取る。
     public var padding: StackLayoutInsets
     /// 横並びで、固定値と中身に合わせる子を測る順。高いほど先に測り、残りの幅を先に取る。長い名前より先に時刻の幅を取るときに上げる。
     public var priority: Int
@@ -248,7 +248,7 @@ public struct StackLayoutMeasure: Sendable, Equatable {
 public struct StackLayoutOverflow: Sendable, Equatable {
     /// 見せる範囲。部品の枠と同じ座標で書く。外は描かない。
     public var visible: CGRect
-    /// 左から濃くしていく区間。下端で透明、上端で不透明。入れ子のコンテナがそれぞれぼかすと、区間が増える。
+    /// 左から不透明度を上げていく区間。下端で透明、上端で不透明。入れ子のコンテナがそれぞれぼかすと、区間が増える。
     public var leadingFades: [ClosedRange<CGFloat>]
     /// 右へ薄くしていく区間。下端で不透明、上端で透明。
     public var trailingFades: [ClosedRange<CGFloat>]
@@ -276,7 +276,7 @@ public struct StackLayoutOverflow: Sendable, Equatable {
         )
     }
 
-    /// 横の位置`x`での濃さ。0で透明、1で不透明。ぼかしが重なれば、いちばん薄いものにする。
+    /// 横の位置`x`での不透明度。0で透明、1で不透明。ぼかしが重なれば、いちばん薄いものにする。
     public func opacity(at x: CGFloat) -> CGFloat {
         guard x >= visible.minX - 0.001, x <= visible.maxX + 0.001 else { return 0 }
         let leading = leadingFades.map { Self.ramp(x, from: $0.lowerBound, to: $0.upperBound) }
@@ -284,14 +284,14 @@ public struct StackLayoutOverflow: Sendable, Equatable {
         return (leading + trailing).min() ?? 1
     }
 
-    /// 濃さを直線でつなげる位置と、その濃さ。左端の外と右端の外は透明にするので、端は透明と端の濃さを同じ位置に並べる。
-    /// 濃さはぼかしの区間の直線のいちばん薄いものなので、区間の端と、直線どうしが交わる位置で折れる。
+    /// 不透明度を直線でつなげる位置と、その不透明度。左端の外と右端の外は透明にするので、端は透明と端の不透明度を同じ位置に並べる。
+    /// 不透明度はぼかしの区間の直線のいちばん薄いものなので、区間の端と、直線どうしが交わる位置で折れる。
     public var stops: [(x: CGFloat, opacity: CGFloat)] {
         let lines = leadingFades.map { (a: $0.lowerBound, b: $0.upperBound, rising: true) } + trailingFades.map { (a: $0.lowerBound, b: $0.upperBound, rising: false) }
         var xs = [visible.minX, visible.maxX] + lines.flatMap { [$0.a, $0.b] }
         for (index, first) in lines.enumerated() {
             for second in lines[(index + 1)...] where first.rising != second.rising {
-                // 濃くなる直線(x - a1) / (b1 - a1)と、薄くなる直線1 - (x - a2) / (b2 - a2)が交わる位置。
+                // 不透明度が上がる直線(x - a1) / (b1 - a1)と、薄くなる直線1 - (x - a2) / (b2 - a2)が交わる位置。
                 let rising = first.rising ? first : second
                 let falling = first.rising ? second : first
                 let w1 = max(rising.b - rising.a, 0.001)
@@ -380,7 +380,7 @@ public enum StackLayout {
         }
     }
 
-    /// 部品を測った結果を、部品と幅ごとに覚える。コンテナを伸ばして並べ直すときは、最初に測った幅で並べ直すので、覚えた結果を使って測り直さない。
+    /// 部品を測った結果を、部品と幅ごとにキャッシュする。コンテナを伸ばして並べ直すときは、最初に測った幅で並べ直すので、キャッシュした結果を使って測り直さない。
     /// 並べ直しのたびに中の部品を測ると、入れ子の深さに対して倍々に増えるため。測り直さないので、部品が測るときに残す状態は、最初に測ったときのまま。
     final class Measurer<Part: Hashable & Sendable> {
         private struct Key: Hashable {
@@ -405,7 +405,7 @@ public enum StackLayout {
     }
 
     /// - Parameter height: コンテナを伸ばす高さ。nilなら中身の高さ。部品には効かない。
-    /// - Parameter replaying: コンテナを伸ばして並べ直している。部品は、覚えた結果を使う。
+    /// - Parameter replaying: コンテナを伸ばして並べ直している。部品は、キャッシュした結果を使う。
     static func layout<Part>(_ node: StackLayoutNode<Part>, width: CGFloat, height: CGFloat?, measure: Measurer<Part>, replaying: Bool) -> StackLayoutResult<Part>? {
         switch node {
         case .part(let part):
@@ -421,7 +421,7 @@ public enum StackLayout {
     }
 
     /// 子を、余白を除いた幅と高さで並べ、余白の分だけ外へ広げた結果にする。
-    /// 見た目の端は、中身の見た目の端から余白の分だけ外に置く。隣とのすき間を見た目の端どうしで測ると、余白がすき間に足されるようにするため。
+    /// 見た目の端は、中身の見た目の端から余白の分だけ外に置く。隣との間隔を見た目の端どうしで測ると、余白が間隔に足されるようにするため。
     static func layout<Part>(_ child: StackLayoutChild<Part>, width: CGFloat, height: CGFloat?, measure: Measurer<Part>, replaying: Bool) -> StackLayoutResult<Part>? {
         let padding = child.padding
         guard padding != .zero else { return layout(child.node, width: width, height: height, measure: measure, replaying: replaying) }
@@ -440,7 +440,7 @@ public enum StackLayout {
     }
 
     /// 先頭から続けて「整列の基準にしない」を付けた子を除いて並べ、除いた子を、残りの最初の子の手前（横並びは左、縦並びは上）に置く。決まりはdocs/post-layout.mdにある。
-    /// 除いた子は見えるが、並びの大きさ、すき間、揃える基準には数えず、このコンテナのはみ出しの扱いもかけない。残りの子が出なければ、どの子も除かずに並べる。
+    /// 除いた子は見えるが、並びの大きさ、間隔、揃える基準には数えず、このコンテナのはみ出しの扱いもかけない。残りの子が出なければ、どの子も除かずに並べる。
     private static func placingExcluded<Part>(_ stack: StackLayoutStack<Part>, width: CGFloat, height: CGFloat?, measure: Measurer<Part>, replaying: Bool) -> StackLayoutResult<Part>? {
         let excluded = stack.children.prefix { $0.excludedFromAlignment }.count
         func layoutAll(_ stack: StackLayoutStack<Part>) -> StackLayoutResult<Part>? {
@@ -473,9 +473,9 @@ public enum StackLayout {
         }
         let firstIndex = leading.index + excluded
         let rowHeight = result.measure.size.height
-        // 除いた子を、残りの最初の子から、その子のすき間だけ手前に置く。除いた子どうしも、それぞれのすき間で並べる。
+        // 除いた子を、残りの最初の子から、その子の間隔だけ手前に置く。除いた子どうしも、それぞれの間隔で並べる。
         var cursor = leading.start - stack.children[firstIndex].spacingBefore
-        // 縦並びで、次の子の見た目の上端。除いた子と次の子のあいだを、すき間の区間に足すのに使う。
+        // 縦並びで、次の子の見た目の上端。除いた子と次の子のあいだを、間隔の区間に足すのに使う。
         var nextTop = leading.start
         for index in (0..<excluded).reversed() {
             let child = stack.children[index]
@@ -524,7 +524,7 @@ public enum StackLayout {
                     case .end, .textBottom: width - size.width
                     }
                 }
-                // 見た目の下端を、次の子の見た目の上端からすき間だけ上に置く。
+                // 見た目の下端を、次の子の見た目の上端から間隔だけ上に置く。
                 origin = CGPoint(x: x, y: cursor - (slotHeight - bottomInset))
                 slot = CGRect(x: 0, y: origin.y, width: width, height: slotHeight)
                 if let ownGuide {
@@ -563,7 +563,7 @@ public enum StackLayout {
             let previousVisualBottom = slots[position - 1] > previous.result.measure.size.height + 0.5 ? 0 : previous.result.measure.visualBottom
             return stack.children[shown[position].index].spacingBefore - previousVisualBottom - shown[position].result.measure.visualTop
         }
-        // すき間は、伸ばす前の中身の見た目の端で決める。伸ばしたコンテナは中身を寄せた分だけ見た目の端が動くが、コンテナの枠の位置は変えないため。
+        // 間隔は、伸ばす前の中身の見た目の端で決める。伸ばしたコンテナは中身を寄せた分だけ見た目の端が動くが、コンテナの枠の位置は変えないため。
         let gaps = shown.indices.map(gap(before:))
         let natural = shown.indices.reduce(CGFloat(0)) { $0 + gaps[$1] + slots[$1] }
         // 伸ばされた並びの余りは、余りを使う子に等分する。余りを使う子がなければ、寄せ方で中身をずらす。
@@ -690,10 +690,10 @@ public enum StackLayout {
         var assigned: [Int: CGFloat] = [:]
         // 子を最後に測った幅。コンテナを伸ばして並べ直すときに、同じ幅で並べ直す。
         var proposed: [Int: CGFloat] = [:]
-        // 出なかった子。出るかは測るまで分からないので、初めはどの子も出るものとしてすき間を取っておく。
+        // 出なかった子。出るかは測るまで分からないので、初めはどの子も出るものとして間隔を取っておく。
         var absent: Set<Int> = []
         while true {
-            // 固定値と中身に合わせる子を、優先度の順に、すき間を除いた残りの幅で測る。
+            // 固定値と中身に合わせる子を、優先度の順に、間隔を除いた残りの幅で測る。
             let presumed = stack.children.indices.filter { !absent.contains($0) }
             let reserved = presumed.dropFirst().reduce(0) { $0 + stack.children[$1].spacingBefore }
             var used: CGFloat = 0
@@ -704,7 +704,7 @@ public enum StackLayout {
                 switch child.length {
                 case .fixed(let length):
                     let slot = min(length + child.padding.horizontal, available)
-                    // 残りの幅で縮めた固定値も、取っておいたすき間が要らなかったと分かれば、広く測り直せる。
+                    // 残りの幅で縮めた固定値も、取っておいた間隔が要らなかったと分かれば、広く測り直せる。
                     if slot < length + child.padding.horizontal - 0.5 { clamped = true }
                     assigned[index] = slot
                     proposed[index] = slot
@@ -721,7 +721,7 @@ public enum StackLayout {
                 }
                 // 渡した幅より広い子は、その外を切るので、渡した幅だけを使う。
                 used += assigned[index] ?? min(result.measure.size.width, available)
-                // 残りの幅いっぱいまで使った子は、取っておいたすき間が要らなかったと分かれば、広く測り直せる。
+                // 残りの幅いっぱいまで使った子は、取っておいた間隔が要らなかったと分かれば、広く測り直せる。
                 if result.measure.size.width >= available - 0.5 { clamped = true }
             }
             // 余りを使う子を、残りの幅を等分して測る。出なければ、その子を除いて決め直す。
@@ -742,7 +742,7 @@ public enum StackLayout {
                 if !dropped { break }
             }
             let actual = stack.children.indices.filter { !absent.contains($0) }.dropFirst().reduce(0) { $0 + stack.children[$1].spacingBefore }
-            // 出なかった子の分だけ取りすぎていて、それで狭く測った子があれば、出る子だけのすき間で測り直す。出ない子は増えるだけなので、終わる。
+            // 出なかった子の分だけ取りすぎていて、それで狭く測った子があれば、出る子だけの間隔で測り直す。出ない子は増えるだけなので、終わる。
             guard clamped, actual < reserved else { break }
         }
         var shown = stack.children.indices.compactMap { index in placed[index].map { (index, $0) } }
@@ -829,7 +829,7 @@ public enum StackLayout {
                 return slot
             }
         }
-        // ベースラインで揃えた並びは、最初の子の字面を並びの上端にする。後ろの子の文字が大きくても、上の部品とのすき間と隣との揃えは最初の子で決め、大きい文字は上へはみ出させる。
+        // ベースラインで揃えた並びは、最初の子の字面を並びの上端にする。後ろの子の文字が大きくても、上の部品との間隔と隣との揃えは最初の子で決め、大きい文字は上へはみ出させる。
         let firstTop = shown.first.map { first in ys[0] + first.1.measure.resolvedAlignmentTop }
         let measured = StackLayoutMeasure(
             size: CGSize(width: x, height: height),

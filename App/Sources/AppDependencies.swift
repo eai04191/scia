@@ -177,7 +177,7 @@ enum AppDependencies {
 
     static let appIcon = AppIconSelection()
 
-    /// アイコンのピッカーで最近使ったアイコン。アイコンはサーバーによらないので、アプリ全体で1つ覚える。
+    /// アイコンのピッカーで最近使ったアイコン。アイコンはサーバーによらないので、アプリ全体で1つ保持する。
     static let recentSymbols: RecentSymbols = {
         #if DEBUG
         RecentSymbols(defaults: isolatedDefaults ?? .standard)

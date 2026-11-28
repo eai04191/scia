@@ -133,7 +133,7 @@ public enum AppearanceSampleElement: String, CaseIterable, Hashable, Sendable {
     /// 何も選び直していないときの要素。標準のレイアウトの最初の部品である投稿のコンテキストは、ブーストでない投稿には出ないため。
     public static let defaultSelection: Set<Self> = [.boost]
 
-    /// 「見本」のメニューの節。
+    /// 「見本」のメニューのセクション。
     public static let sections: [[Self]] = [
         [.boost, .reply],
         [.spoiler, .longBody, .media, .linkCard, .poll, .quote, .reactions],
@@ -296,7 +296,7 @@ public struct AppearancePreviewSamples: Sendable {
                 filter: FilterResult.Filter(id: "preview-filter", title: "見本🔖", context: [.home], filterAction: .warn),
                 keywordMatches: ["見本"]
             )
-            // 引用元には、囲みの中の部品が出るよう、本文と画像を付ける。引用の絵文字の倍率と表示を見せるため、囲みの作者の名前と本文にカスタム絵文字を付ける。
+            // 引用元には、カードの中の部品が出るよう、本文と画像を付ける。引用の絵文字の倍率と表示を見せるため、カードの作者の名前と本文にカスタム絵文字を付ける。
             let quotedAuthor = Account(id: AppearancePreviewSamples.myAccountID, username: "scia", acct: "scia", displayName: "自分:scia:", avatar: avatar, emojis: emojis)
             quoted = Status(
                 id: "preview-quoted",
@@ -327,7 +327,7 @@ public struct AppearancePreviewSamples: Sendable {
         }
 
         /// 基本の投稿に`elements`を足した見本。要素は、その要素を見るのに要るものだけを足す。
-        /// 1件に同時に出ない要素（投稿のコンテキストのブーストと返信、リンクカードと引用）は、あとの要素をもう1件に分けて並べる。リンクカードと引用は、引用の囲みのある投稿にはリンクカードを出さないため。
+        /// 1件に同時に出ない要素（投稿のコンテキストのブーストと返信、リンクカードと引用）は、あとの要素をもう1件に分けて並べる。リンクカードと引用は、引用のカードのある投稿にはリンクカードを出さないため。
         /// 基本の投稿は自分の投稿にする。フィルターの警告は自分の投稿には出ないので、他ユーザーの投稿を1件足す。
         func compose(_ elements: Set<AppearanceSampleElement>, id: Status.ID) -> [Status] {
             let repliesSeparately = elements.contains(.boost) && elements.contains(.reply)
@@ -379,7 +379,7 @@ public struct AppearancePreviewSamples: Sendable {
         }
 
         /// 項目を触っている間だけ足す見本。上限を見せる大きい見本などは、ふだん出すと見本の枠からはみ出すので、その項目を触っている間だけ出す。
-        /// 右に並べる写真にだけ効く項目は、投稿の添付ファイルを本文の下に並べ、囲みの添付ファイルだけを右に並べるときは、引用の見本で見せる。
+        /// 右に並べる写真にだけ効く項目は、投稿の添付ファイルを本文の下に並べ、カードの添付ファイルだけを右に並べるときは、引用の見本で見せる。
         func focusSamples(_ focus: AppearanceFocus?, elements: Set<AppearanceSampleElement>, appearance: AppearanceChoices) -> [Status] {
             let onlyEmbedIsBeside = appearance.mediaArrangement == .belowBody && appearance.resolvedEmbedMediaArrangement == .besideBody
             let quoteSample = elements.contains(.quote) ? [] : [quote(id: "preview-quote")]
@@ -508,7 +508,7 @@ public struct NotificationAppearancePreviewSamples: Sendable {
     }
 
     /// 分類ごとに出す見本。その分類の項目が効く部品の出る、なるべく小さい通知を選び、既定の設定では見本の枠に収まるようにする。
-    /// 種類のアイコンの文字の列とのすき間は、メンションなどの通知のコンテキストのアイコンにも効くので、メンションも出す。
+    /// 種類のアイコンの文字の列との間隔は、メンションなどの通知のコンテキストのアイコンにも効くので、メンションも出す。
     private static let groupSamples: [AppearanceGroup.ID: [String]] = [
         "group": ["group"],
         "header": ["follow"],

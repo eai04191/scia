@@ -319,7 +319,7 @@ public final class CompletionModel {
     @ObservationIgnored private var recentMentions: RecentMentions?
     /// 返信先でメンションされた人のうち、読んだアカウント。
     @ObservationIgnored private var participantAccounts: [String: Account] = [:]
-    /// 読み始めた人。失敗しても読み直さない。アバターと表示名がなくても、ハンドルで選べるため。
+    /// 読み始めた人。失敗しても再読み込みしない。アバターと表示名がなくても、ハンドルで選べるため。
     @ObservationIgnored private var requestedParticipantIDs: Set<String> = []
     /// 返信先の人を読み始めた回数。テストで、再読み込みしていないことを確かめる。
     @ObservationIgnored private(set) var replyParticipantLoadCount = 0
@@ -568,7 +568,7 @@ public final class CompletionModel {
     }
 
     /// 返信先の人を先に、補完で選んだことのある人を新しい順に後に並べる。同じ人は先に出る方だけを残す。
-    /// 返信先でメンションされた人は表示名とアバターを持たないので、覚えている同じ人がいればその情報で出し、表示名でも探せるようにする。
+    /// 返信先でメンションされた人は表示名とアバターを持たないので、保持している同じ人がいればその情報で出し、表示名でも探せるようにする。
     private func localMentionCandidates() -> [CompletionCandidate] {
         guard let token else { return [] }
         let recent = recentMentions?.mentions ?? []

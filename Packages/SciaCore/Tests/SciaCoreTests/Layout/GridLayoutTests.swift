@@ -31,7 +31,7 @@ struct GridLayoutTests {
         #expect(cells == [[0, 0, 1, 1], [0, 1, 1, 1], [1, 0, 3, 1], [1, 1, 1, 1], [2, 1, 1, 1], [4, 0, 1, 2]])
     }
 
-    /// 出ている子のない行は、高さもすき間も取らない。空白しかない行も同じ。
+    /// 出ている子のない行は、高さも間隔も取らない。空白しかない行も同じ。
     @Test func emptyRowsTakeNoSpace() throws {
         let node = Node.grid(StackLayoutGrid(columns: [.fit, .fill], columnSpacing: 8, rowSpacing: 10, children: [
             StackLayoutChild(.spacer),
@@ -46,7 +46,7 @@ struct GridLayoutTests {
         #expect(shown.frames[.avatar]?.minY == 26)
     }
 
-    /// 中身に合わせる列は、1列だけを取る子のいちばん広い幅にし、出ている子のない列は幅もすき間も取らない。
+    /// 中身に合わせる列は、1列だけを取る子のいちばん広い幅にし、出ている子のない列は幅も間隔も取らない。
     @Test func columnsFollowTheirChildren() throws {
         let node = Node.grid(StackLayoutGrid(columns: [.fit, .fill], columnSpacing: 8, children: [
             StackLayoutChild(.part(.avatar)),
@@ -160,7 +160,7 @@ struct GridLayoutTests {
         #expect(result.frames[.body]?.minX == 0)
     }
 
-    // MARK: 木
+    // MARK: ツリー
 
     /// 空白はグリッドの中にだけ置ける。グリッドの外へは動かせず、グリッドでないルートには置けない。
     @Test func spacersStayInsideGrids() throws {
@@ -174,7 +174,7 @@ struct GridLayoutTests {
         #expect(tree.moving(spacer, into: textColumn, at: 0) == nil)
     }
 
-    /// 木でグリッドの子を外すと、その場所に空白を残し、空白を外すと消す。
+    /// ツリーでグリッドの子を外すと、その場所に空白を残し、空白を外すと消す。
     @Test func removingGridChildInTreeLeavesSpacer() throws {
         let tree = PostLayoutTree(.standard)
         let removed = try #require(tree.removing(.part(.avatar)))
@@ -258,7 +258,7 @@ struct GridLayoutTests {
         #expect(calls == 1)
     }
 
-    /// 出ていない列の固定幅とすき間は、中身に合わせる列の幅から引かない。
+    /// 出ていない列の固定幅と間隔は、中身に合わせる列の幅から引かない。
     @Test func hiddenFixedColumnDoesNotNarrowFitColumn() throws {
         let node = Node.grid(StackLayoutGrid(columns: [.fixed(200), .fit], columnSpacing: 8, children: [
             StackLayoutChild(.part(.name)), StackLayoutChild(.part(.body)),

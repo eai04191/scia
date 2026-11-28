@@ -101,7 +101,7 @@ struct PostContentConfiguration: UIContentConfiguration {
     var textFadeWidths: [PostLayoutPart: CGFloat] = [:]
     /// 最大文字数で切る文字のコンテナの決まり（docs/text-container.mdの「文字のコンテナ」）。切らない部品は入れない。スレッドの画面で開いている投稿と、注意書きのある投稿では空。
     var characterLimits: [PostLayoutPart: LayoutLineLimit] = [:]
-    /// 本文のほかの文字のコンテナの「続きを読む」が押されたときに、部品を渡して呼ぶ。広げた状態を持つのは置く側。
+    /// 本文のほかの文字のコンテナの「続きを読む」がタップされたときに、部品を渡して呼ぶ。広げた状態を持つのは置く側。
     var onExpandText: ((PostLayoutPart) -> Void)?
     /// インラインの子として、ほかの文字のコンテナの中に描く部品。
     var inlineParts: Set<PostLayoutPart> {
@@ -219,7 +219,7 @@ struct PostContentConfiguration: UIContentConfiguration {
         var avatarSpacing: CGFloat
         /// 返信をつなぐ線の太さ。
         var replyLineWidth: CGFloat
-        /// 返信をつなぐ線と、アバターのあいだのすき間。
+        /// 返信をつなぐ線と、アバターのあいだの間隔。
         var replyLineGap: CGFloat
         /// 名前の行と本文のあいだ。
         var nameBodySpacing: CGFloat
@@ -246,7 +246,7 @@ struct PostContentConfiguration: UIContentConfiguration {
         var visibilityFont: UIFont
         var editedFont: UIFont
         var attachmentSymbolsFont: UIFont
-        /// 時刻の前の公開範囲のアイコンと、時刻のすき間。
+        /// 時刻の前の公開範囲のアイコンと、時刻の間隔。
         var visibilitySymbolSpacing: CGFloat = 4
         /// 時刻の前の編集済みの「*」と、時刻のgap。
         var editedMarkSpacing: CGFloat = 0
@@ -820,7 +820,7 @@ final class PostContentView: UIView, UIContentView {
         return frames
     }
 
-    /// 時刻の前の、公開範囲のアイコンと「*」と、それぞれと時刻のすき間。アイコンや「*」を出していなければ、置く場所に細い枠を返す。
+    /// 時刻の前の、公開範囲のアイコンと「*」と、それぞれと時刻の間隔。アイコンや「*」を出していなければ、置く場所に細い枠を返す。
     private func timePreviewFrames() -> AppearancePreviewFrames {
         let time = displayedTimeLabel.isHidden ? nil : displayedTimeLabel.frame
         let edited = displayedEditedLabel.isHidden ? nil : displayedEditedLabel.frame
@@ -932,7 +932,7 @@ final class PostContentView: UIView, UIContentView {
         return (first, names[1].frame.minY + names[1].textKitBaselines(width: max(names[1].bounds.width, 1)).first)
     }
 
-    /// 名前の段の字面の枠。上端と下端は、ベースラインからem枠で測る。大きくした絵文字が上や下へ伸びていれば、その端にする。並びも同じ測り方で、アバターの上端を揃え、本文やメディアとのすき間を取っている。
+    /// 名前の段の字面の枠。上端と下端は、ベースラインからem枠で測る。大きくした絵文字が上や下へ伸びていれば、その端にする。並びも同じ測り方で、アバターの上端を揃え、本文やメディアとの間隔を取っている。
     /// 2段に分けていれば、1段目の上端から2段目の下端まで。
     private func nameGlyphsFrame() -> [CGRect]? {
         guard !current.nameParts.isEmpty || current.showsTimeLabel, let row = nameRowFrame, let top = nameFirstLineGlyphs()?.minY, let baselines = nameBaselines else { return nil }
@@ -1139,7 +1139,7 @@ final class PostContentView: UIView, UIContentView {
     }
 
     /// 時刻の表記だけを今の時刻で書き直す。行の高さが変わったらtrueを返す。
-    /// 時刻と本文を横に並べたレイアウトのように、時刻の幅でほかの部品の折り返しが変わると、行の高さも変わる。高さは呼ぶ側が行を描き直して合わせる。
+    /// 時刻と本文を横に並べたレイアウトのように、時刻の幅でほかの部品の折り返しが変わると、行の高さも変わる。高さは呼ぶ側が行を再描画して合わせる。
     @discardableResult
     func refreshTime(now: Date) -> Bool {
         let text = current.timeText(now: now)
@@ -1148,7 +1148,7 @@ final class PostContentView: UIView, UIContentView {
             let width = bounds.width
             let before = width > 0 ? fittingHeight(width: width) : nil
             timeText = text
-            // 文字のコンテナの中に置いた時刻は、つないだ文字ごと描き直す。
+            // 文字のコンテナの中に置いた時刻は、つないだ文字ごと再描画する。
             if current.inlineParts.contains(.time) {
                 apply(current)
             } else {
@@ -1274,7 +1274,7 @@ final class PostContentView: UIView, UIContentView {
         [(PostLayoutPart.spoilerText, spoilerTextWrappingLabel)] + wrappingLabels.map { ($0.key, $0.value.label) }.sorted { $0.part.rawValue < $1.part.rawValue }
     }
 
-    /// 読み上げで、本文のほかの文字の「続きを読む」を押す操作。
+    /// 読み上げで、本文のほかの文字の「続きを読む」を選択する操作。
     private func textReadMoreAccessibilityActions() -> [UIAccessibilityCustomAction] {
         textReadMoreLabels.compactMap { $0.label.readMoreAccessibilityAction(partTitle: PostLayoutEditorTexts.title(of: $0.part)) }
     }
@@ -1311,7 +1311,7 @@ final class PostContentView: UIView, UIContentView {
         target.perform(.tap, in: label, at: recognizer.location(in: label))
     }
 
-    /// `point`にある、ほかの文字のコンテナの中に置いた投稿のコンテキストの文字を描いているラベル。押してプロフィールを開けないか、コンテキストの文字の上でなければnil。
+    /// `point`にある、ほかの文字のコンテナの中に置いた投稿のコンテキストの文字を描いているラベル。選択してプロフィールを開けないか、コンテキストの文字の上でなければnil。
     private func inlineContextLabel(at point: CGPoint) -> UIView? {
         guard current.context?.opensAccount == true, current.inlineParts.contains(.contextText) else { return nil }
         let contextPart = PostLayoutPart.contextText.rawValue
@@ -1351,7 +1351,7 @@ final class PostContentView: UIView, UIContentView {
     }
 
     /// アクションバーの枠`bar`の上と下で、ほかの部品の枠`others`に届くまでの空き。上や下に重なる部品がなければ、行の端までにする。
-    /// 押せる範囲をほかの部品に重ねると、リンクのない本文のように何も受けない部品を押したときにボタンが受けてしまうため、置いた枠から求める。
+    /// ヒット領域をほかの部品に重ねると、リンクのない本文のように何も受けない部品をタップしたときにボタンが受けてしまうため、置いた枠から求める。
     static func hitSpace(around bar: CGRect, among others: [CGRect], in bounds: CGRect) -> PostActionBarButtonView.HitSpace {
         let overlapping = others.filter { $0.maxX > bar.minX && $0.minX < bar.maxX }
         let aboveEdge = overlapping.filter { $0.midY < bar.midY }.map(\.maxY).max() ?? bounds.minY
@@ -1378,11 +1378,11 @@ final class PostContentView: UIView, UIContentView {
 extension PostContentView: UIGestureRecognizerDelegate {
     /// 本文のタップは、本文の文字の上で、リンクや部品の上でないタッチだけで受ける。受けたタップはほかのタッチを取り消すので、決める前に外す。
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        // 投稿のコンテキストの文字の中に置いた本文のリンクの押下は、リンクが受ける。
+        // 投稿のコンテキストの文字の中に置いた本文のリンクのタップは、リンクが受ける。
         if gestureRecognizer === inlineContextTap {
             return !(touch.view is LinkHitArea) && inlineContextLabel(at: touch.location(in: self)) != nil
         }
-        // 投稿のコンテキストの文字の中に置いた本文のリンクの押下は、リンクが受ける。
+        // 投稿のコンテキストの文字の中に置いた本文のリンクのタップは、リンクが受ける。
         guard gestureRecognizer === bodyTap else { return !(touch.view is LinkHitArea) }
         let view = touch.view
         guard view === self || view === bodyView else { return false }
@@ -1508,12 +1508,12 @@ extension PostContentView {
         return labels.lazy.compactMap { label in label.inlineOverlayFrame(of: part.rawValue).map { label.convert($0, to: self) } }.first
     }
 
-    /// 引用の囲みの文字のコンテナ`part`の、インラインのすき間の枠。このビューの座標で返す。
+    /// 引用のカードの文字のコンテナ`part`の、インラインの間隔の枠。このビューの座標で返す。
     func quoteInlineGapFrames(of part: QuoteLayoutPart) -> [CGRect] {
         bodyView.quoteInlineGapFrames(of: part, in: self)
     }
 
-    /// 文字のコンテナ`part`の、インラインのすき間の枠。このビューの座標で返す。見本で、インラインのすき間を帯で示すのに使う。
+    /// 文字のコンテナ`part`の、インラインの間隔の枠。このビューの座標で返す。見本で、インラインの間隔を帯で示すのに使う。
     func inlineGapFrames(of part: PostLayoutPart) -> [CGRect] {
         if part == .body { return bodyView.inlineGapFrames(in: self) }
         let labels: [EmojiLabel] = switch part {
@@ -1625,7 +1625,7 @@ extension PostContentView {
     }
 
     /// 見本のガイド線（docs/appearance.mdの「ガイド線」）。行の座標で返す。位置を付けたレイアウトで組んだ見本の行のほかでは空。
-    /// 引用の囲みの中の、見本のガイド線。行の座標で返す。
+    /// 引用のカードの中の、見本のガイド線。行の座標で返す。
     var quoteLayoutGuides: [AppearanceGuide] {
         bodyView.quoteLayoutGuides(in: self)
     }

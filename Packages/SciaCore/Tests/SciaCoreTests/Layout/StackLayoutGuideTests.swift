@@ -68,7 +68,7 @@ struct StackLayoutGuideTests {
         StackLayoutMeasure(size: CGSize(width: min(width, 50), height: 20), visualTop: 4, visualBottom: 4)
     }
 
-    /// 縦並びのすき間は、字面の端どうしの区間を残す。エンジンはすき間を字面の端どうしで取るため、枠どうしの間とは違う。
+    /// 縦並びの間隔は、字面の端どうしの区間を残す。エンジンは間隔を字面の端どうしで取るため、枠どうしの間とは違う。
     @Test func verticalGapsAreBetweenGlyphEdges() throws {
         var stack = StackLayoutStack<PostLayoutPart>(axis: .vertical, children: [
             StackLayoutChild(.part(.name), length: .fit),
@@ -81,7 +81,7 @@ struct StackLayoutGuideTests {
         #expect(gap.start == 16)
     }
 
-    /// グリッドの行のすき間は、行の枠どうしのあいだだけを残す。文字の上端で揃えて下がったアバターの上は、行の中なので含めない。
+    /// グリッドの行の間隔は、行の枠どうしのあいだだけを残す。文字の上端で揃えて下がったアバターの上は、行の中なので含めない。
     @Test func gridRowGapIsBetweenRows() throws {
         var grid = StackLayoutGrid<PostLayoutPart>(columns: [.fit, .fill], rowSpacing: 8, alignment: .textTop, children: [
             StackLayoutChild(.spacer),
@@ -209,7 +209,7 @@ struct StackLayoutGuideTests {
         #expect(inner.slots.map(\.frame.minX) == [50, 104])
     }
 
-    /// 投稿の状態で子を外しても、残ったコンテナは外す前の位置を持ち、編集画面の木の項目と結び付く。
+    /// 投稿の状態で子を外しても、残ったコンテナは外す前の位置を持ち、編集画面のツリーの項目と結び付く。
     @Test func tagsSurviveRemovalAndMatchTreePaths() throws {
         let layout = PostLayout.standard
         let tree = PostLayoutTree(layout)
@@ -233,7 +233,7 @@ struct StackLayoutGuideTests {
         #expect(wrapped.parts.contains(.body))
     }
 
-    /// グリッドの空白は測らないが、行と列が出ていれば、置いたマスの枠を返す。編集画面で空白の指定の画面を開いたときに濃くするため。
+    /// グリッドの空白は測らないが、行と列が出ていれば、置いたマスの枠を返す。編集画面で空白の指定の画面を開いたときに不透明度を上げるため。
     @Test func gridSpacerHasSlot() throws {
         var grid = StackLayoutGrid<PostLayoutPart>(columns: [.fit, .fill], columnSpacing: 10, children: [
             StackLayoutChild(.part(.avatar)),

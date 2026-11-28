@@ -72,7 +72,7 @@ struct NotificationAppearanceEditorTests {
         #expect(samples.configurations(groups: []).count == 1)
     }
 
-    /// 見本の通知で押せるのはリンクだけにし、誰が何をしたかの行、アバター、サムネイル、注意書きの開閉などは押せない。
+    /// 見本の通知で選択できるのはリンクだけにし、誰が何をしたかの行、アバター、サムネイル、注意書きの開閉などは選択できない。
     @Test func samplesKeepOnlyLinks() throws {
         let samples = NotificationAppearanceSamples(settings: .isolated(), tuning: TuningStore(defaults: nil), now: now)
         let configurations = samples.configurations()
@@ -90,7 +90,7 @@ struct NotificationAppearanceEditorTests {
     /// 間隔を示す帯の太さは、その項目の値と同じになる。帯がラベルの枠から測られていると、文字の上下の余白の分だけずれる。
     @Test(arguments: NotificationAppearanceCatalog.values.filter { $0.unit == .point })
     func gapBandMatchesValue(item: AppearanceValue) throws {
-        // 強調表示の場所は描画が読んだところから求めるので、メインアクターで求めてから、すき間を示す項目に絞る。
+        // 強調表示の場所は描画が読んだところから求めるので、メインアクターで求めてから、間隔を示す項目に絞る。
         guard AppearanceHighlight(item)?.measuresNotificationGap == true else { return }
         let settings = AppSettings.isolated()
         let value = item.defaultValue + 3

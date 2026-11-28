@@ -72,7 +72,7 @@ struct AppearancePreviewSamplesTests {
         #expect(LinkCard(status: shown) == nil)
     }
 
-    /// リンクカードと引用を両方選ぶと、引用の囲みのある投稿にはカードを出さないので、引用を2件目に分ける。
+    /// リンクカードと引用を両方選ぶと、引用のカードのある投稿にはカードを出さないので、引用を2件目に分ける。
     @Test func linkCardAndQuoteAreSplit() throws {
         let result = statuses([.linkCard, .quote])
         #expect(result.count == 2)
@@ -129,7 +129,7 @@ struct AppearancePreviewSamplesTests {
         }
     }
 
-    /// 選んだ要素は、プリセットによらず覚え、作り直した設定でも読める。既定はブーストだけ。
+    /// 選んだ要素は、プリセットによらず保存し、作り直した設定でも読める。既定はブーストだけ。
     @Test func selectionIsRemembered() {
         let defaults = TestScratch.defaults("AppearancePreviewSamplesTests-selection")
         let settings = AppSettings(defaults: defaults)

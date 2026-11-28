@@ -344,7 +344,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     var showsLayoutGuides = false
     /// リストのセクションの地を描くか。セクションの地は、中身の上下に表示の高さの分まで伸びる。画面を読み込む前に決める。
     var drawsListBackground = true
-    /// 見本の行を値の変更で描き直す直前に呼ぶ。部品を新しい位置へ動かすならtrue、動かさずに替えるならfalse。見本に重ねて描くガイド線を、部品と同じに動かすため。
+    /// 見本の行を値の変更で再描画する直前に呼ぶ。部品を新しい位置へ動かすならtrue、動かさずに替えるならfalse。見本に重ねて描くガイド線を、部品と同じに動かすため。
     var onPreviewSettingsChange: ((_ animates: Bool) -> Void)?
 
     init(
@@ -588,7 +588,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         onVisibilityChange?(false)
     }
 
-    /// 相対表記の時刻を、表示中の行だけ1秒ごとに書き直す。時刻の幅でほかの部品の折り返しが変わり、行の高さが変わった行だけ描き直す。
+    /// 相対表記の時刻を、表示中の行だけ1秒ごとに書き直す。時刻の幅でほかの部品の折り返しが変わり、行の高さが変わった行だけ再描画する。
     private func startRefreshingTimes() {
         timeRefreshTask?.cancel()
         let clock = clock
@@ -642,7 +642,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     /// 見えていない間か、`holdsSettingsChanges`の間に、設定やチューニングが変わった。
     var hasHeldSettingsChange: Bool { listStyle.hasHeldChange }
 
-    /// 変わったのにまだ描き直していない設定やチューニングを、いま描き直す。
+    /// 変わったのにまだ再描画していない設定やチューニングを、いま再描画する。
     func applyPendingSettingsChange() {
         listStyle.redrawPendingChange()
     }
@@ -1081,7 +1081,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         return (next.old - frame.minY, next.new - frame.minY)
     }
 
-    /// 新しく現れた部品のすぐ右にあり、描き直す前から出ていた部品の左端の、描き直す前と後の位置を、現れた部品の座標で返す。右に出ていた部品がないか、横にずれていなければnil。
+    /// 新しく現れた部品のすぐ右にあり、再描画する前から出ていた部品の左端の、再描画する前と後の位置を、現れた部品の座標で返す。右に出ていた部品がないか、横にずれていなければnil。
     /// 右の部品は、前の位置から新しい位置へ横に動く。現れた部品の切り抜きの右端をその左端に合わせて動かせば、右へずれていく部品に、現れた部品が重ならない。
     private func followedSideEdge(of view: UIView, in cell: UICollectionViewCell, among staying: [RowPart]) -> (from: CGFloat, to: CGFloat)? {
         let frame = view.convert(view.bounds, to: cell)
@@ -1255,7 +1255,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         }
     }
 
-    /// 通知のアバターは文字に差し込んでいるため、届いたらその人からの通知を描き直す。投稿のアバターはビューが自分で受け取る。
+    /// 通知のアバターは文字に差し込んでいるため、届いたらその人からの通知を再描画する。投稿のアバターはビューが自分で受け取る。
     private func avatarImageDidLoad(_ key: AvatarImageKey) {
         let ids = dataSource.snapshot().itemIdentifiers.filter { id in
             guard case .notification(let notification) = entries[id] else { return false }
@@ -1307,7 +1307,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     /// アクションバーを開いている投稿。同時に1つだけ開く。タイムラインを閉じるか起動し直すと閉じた状態に戻る（docs/post-action-bar.mdの「開閉」）。
     var openActionBarItemID: ItemID?
     /// 「投稿の見た目」のプレビューで、いつも出す設定でなくてもアクションバーを出す。アクションバーの分類の見本で立てる。
-    /// 変わったら、並んでいる行を描き直す。見本を選び直しても、同じ見本の行は中身が変わらないので描き直されないため。
+    /// 変わったら、並んでいる行を再描画する。見本を選び直しても、同じ見本の行は中身が変わらないので再描画されないため。
     var showsActionBarInPreview = false {
         didSet {
             guard showsActionBarInPreview != oldValue, isViewLoaded else { return }
@@ -1316,7 +1316,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     }
 
     /// 「投稿の見た目」のプレビューで、本文を訳文で描く見本の投稿と引用元のID。翻訳のアイコンを見せる見本で渡す。訳文は本文と同じ文字にする（`translatedBody(of:)`）。
-    /// 変わったら、並んでいる行を描き直す。理由は`showsActionBarInPreview`と同じ。
+    /// 変わったら、並んでいる行を再描画する。理由は`showsActionBarInPreview`と同じ。
     var previewTranslatedStatusIDs: Set<Status.ID> = [] {
         didSet {
             guard previewTranslatedStatusIDs != oldValue, isViewLoaded else { return }
@@ -2397,7 +2397,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
             // システムのリストの部品で組む行。投稿や人の行と揃えるため、文字の列から引く。
             return textColumn
         case .gap, .unreadable:
-            // システムのリストの部品で組む行。任せると、すき間の行は行の余白から、読めなかった投稿の行はアイコンの右の文字から引き、右端も手前で止まって投稿の行の線と揃わないため、文字の列から引く。
+            // システムのリストの部品で組む行。任せると、ギャップの行は行の余白から、読めなかった投稿の行はアイコンの右の文字から引き、右端も手前で止まって投稿の行の線と揃わないため、文字の列から引く。
             return textColumn
         }
     }
@@ -2609,12 +2609,12 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     /// `status`の行を組むときの、子の「表示」を当てる前のレイアウト。スレッドで開いた投稿は、選んでいれば標準のレイアウトで組む（docs/post-layout.md）。
     func baseLayout(for status: Status) -> PostLayout {
         let layout: PostLayout = if settings.appearance.revealsAllPartsInThread, let threadFocusID, status.displayed.id == threadFocusID { .standard } else { settings.postLayout }
-        // 子を外す前に位置を付け、外したあとも編集画面の木の項目と結び付くようにする。
+        // 子を外す前に位置を付け、外したあとも編集画面のツリーの項目と結び付くようにする。
         return showsLayoutGuides ? layout.taggingGuides() : layout
     }
 
     /// `status`の行を組むときのレイアウト。注意書きとアクションバーを開いているかで、出さない子を外す（docs/post-layout.mdの「表示」）。
-    /// - Parameter itemID: 行。アクションバーを開いているかは行で覚えているので、渡さなければ閉じているものとする。
+    /// - Parameter itemID: 行。アクションバーを開いているかは行で保持しているので、渡さなければ閉じているものとする。
     func layout(for status: Status, itemID: ItemID? = nil) -> PostLayout {
         // 「投稿の見た目」のアクションバーの見本は、開いた状態で組む。見本の行もIDを持つので、IDより先に見る。
         let actionBarOpened = (isAppearancePreview && showsActionBarInPreview) || itemID.map { openActionBarItemID == $0 } ?? false
@@ -2818,7 +2818,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         }
         if showsActionBar(itemID: itemID, shown: shown) {
             configuration.actionBar = actionBarContent(for: status, itemID: itemID, countFont: configuration.metrics.actionBarCountFont, canSelectText: Self.showsSelectableBody(configuration))
-            // アクションバーを置かないレイアウトで引き出しを開いたときは、一番下に出す。
+            // アクションバーを置かないレイアウトでアクションバーを開いたときは、一番下に出す。
             builder.placeLayout(in: &configuration, placesActionBar: true)
             if let itemID {
                 configuration.onActionBarPress = { [weak self] item, button in self?.performActionBarItem(item, id: itemID, from: button) }
@@ -2874,7 +2874,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     }
     #endif
 
-    /// プレビューの見本で、リンクを押す操作と、開閉する操作だけを残す（docs/appearance.mdの「プレビュー」）。リンクは、見本の写真のクレジットを開けるようにするため。
+    /// プレビューの見本で、リンクを選択する操作と、開閉する操作だけを残す（docs/appearance.mdの「プレビュー」）。リンクは、見本の写真のクレジットを開けるようにするため。
     /// ほかの操作（サムネイル、投票、名前やアバターなど）は、見本を変えたり別の画面を開いたりするので外す。
     static func keepingPreviewActions(_ configuration: PostContentConfiguration) -> PostContentConfiguration {
         var kept = configuration
@@ -2909,13 +2909,13 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         !isAppearancePreview && entry.operatedPost != nil
     }
 
-    /// 投稿にアクションバーを出すか。レイアウトに置いているか、引き出しを開いている投稿で出す（docs/post-action-bar.md）。
+    /// 投稿にアクションバーを出すか。レイアウトに置いているか、アクションバーを開いている投稿で出す（docs/post-action-bar.md）。
     /// 「投稿の見た目」のプレビューと、アイテムのIDを渡さずに組む見本では、レイアウトに置いているときだけ出す。見本の投稿はタイムラインのアイテムとして並ばないため、アイテムのIDでは決めない。
     func showsActionBar(itemID: ItemID?, shown: Status) -> Bool {
         guard !isAppearancePreview, let itemID else { return layout(for: shown).parts.contains(.actionBar) || showsActionBarInPreview }
         guard let entry = entries[itemID], canShowActionBar(in: entry) else { return false }
         // 「アクションバーを開いたとき」で置いていれば、開いている間だけレイアウトに残る。置いていなければ、開いたときに一番下に足す。
-        // 「表示」がオフのアクションバーは、置いていないものとして引き出しで開く（`PostLayout.opensActionBar`と同じ）。
+        // 「表示」がオフのアクションバーは、置いていないものとして開閉する（`PostLayout.opensActionBar`と同じ）。
         return layout(for: shown, itemID: itemID).parts.contains(.actionBar) || (openActionBarItemID == itemID && !baseLayout(for: shown).removingHiddenChildren.parts.contains(.actionBar))
     }
 
@@ -2976,7 +2976,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     private var hasPreparedActionBar = false
 
     /// タップか長押しかスワイプに「アクションバーを開く」を割り当てていれば、タイムラインを出したあとに、見えている投稿のアクションバーを1つ組んで捨てる。
-    /// 起動して初めて開くときは、アクションバーの部品とアイコンの画像を初めて作り、投稿のメニューの木も初めて組むので、押してから最初のコマまでが2回目より大きく遅れ、
+    /// 起動して初めて開くときは、アクションバーの部品とアイコンの画像を初めて作り、投稿のメニューのツリーも初めて組むので、タップしてから最初のコマまでが2回目より大きく遅れ、
     /// 動き始めのコマが飛んで見えた（シミュレーターで、初めては73ミリ秒、2回目は6ミリ秒）。先に組んでおけば、初めて開くときも2回目と同じになる。
     /// アクションバーを置いたレイアウトでは、投稿を組むときにアクションバーも組むので、ここでは組まない。
     private func prepareActionBarIfNeeded() {
@@ -3051,7 +3051,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         return BodyTruncation(threshold: limit.threshold, lines: limit.truncatedLines)
     }
 
-    /// 引用とXの投稿の囲みの、長い本文を切る行数。引用のレイアウトの本文の指定で決める。
+    /// 引用とXの投稿のカードの、長い本文を切る行数。引用のレイアウトの本文の指定で決める。
     var quoteBodyTruncationRule: BodyTruncation? {
         let limit = settings.quoteLayout.lineLimit(of: .body)
         return BodyTruncation(threshold: limit.threshold, lines: limit.truncatedLines)
@@ -3148,7 +3148,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     /// 注意書き。開いているかは、このタイムラインで保持している状態を当てる。ブーストなら元の投稿の注意書きにする。
     /// - Parameter font: 注意書きの文字の書体。nilなら本文の文字で描く。
     /// - Parameter builder: 組み立てに使う部品。渡さなければ設定の見た目の選択肢で組む。
-    /// - Parameter followsPostLayout: 投稿のレイアウトに注意書きを置いているときだけ作る。囲みと通知の行は、それぞれのレイアウトで決めるので、falseにする。
+    /// - Parameter followsPostLayout: 投稿のレイアウトに注意書きを置いているときだけ作る。カードと通知の行は、それぞれのレイアウトで決めるので、falseにする。
     /// - Parameter text: 絵文字の設定を読むテキスト。
     func spoiler(of status: Status, base: UIListContentConfiguration, color: UIColor = .label, font: UIFont? = nil, text: TextAppearance? = nil, builder: PostContentBuilder? = nil, followsPostLayout: Bool = true) -> PostBodyContent.Spoiler? {
         var spoiler = (builder ?? postContentBuilder).spoiler(of: status.displayed, base: base, color: color, font: font, text: text, followsPostLayout: followsPostLayout)

@@ -310,7 +310,7 @@ final class ProfileHeaderView: UIView {
             view.applyAccent()
         }
         avatarView.onShowImage = { [weak self] image, arrived in
-            // 読み込みの間に描く空の画像では、色を消さない。消すと、同じ人のアバターを読み直すたびに、システムの色を挟んで点滅するため。
+            // 読み込みの間に描く空の画像では、色を消さない。消すと、同じ人のアバターを再読み込みするたびに、システムの色を挟んで点滅するため。
             // 別の人に変わったときは、applyで消す。
             guard let self, let image else { return }
             let accent = ProfileAccentColor(uiImage: image)

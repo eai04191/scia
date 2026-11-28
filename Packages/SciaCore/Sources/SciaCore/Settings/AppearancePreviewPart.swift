@@ -148,15 +148,15 @@ public enum AppearancePreviewPart: Hashable, CaseIterable, Sendable {
     case xPostAvatar
     case xPostName
     case xPostHandle
-    /// Xの投稿の囲みの、作者のアバターと名前を並べた行。
+    /// Xの投稿のカードの、作者のアバターと名前を並べた行。
     case xPostHeader
     case xPostBody
-    /// 引用の囲みの、自動翻訳のアイコン。
+    /// 引用のカードの、自動翻訳のアイコン。
     case xPostTranslationMark
     case xPostMedia
     /// カードの本文の右に小さく出した添付ファイル。本文の下に並べたときの`xPostMedia`とは示す項目が違うため分ける。
     case xPostBesideMedia
-    /// 引用とXの投稿の囲みの内側の余白。
+    /// 引用とXの投稿のカードの内側の余白。
     case xPostPaddingTop
     case xPostPaddingBottom
     case xPostPaddingLeading
@@ -214,7 +214,7 @@ public enum AppearancePreviewPart: Hashable, CaseIterable, Sendable {
     case notificationHeaderGlyphs
     /// 名前の前に差し込んだアバター。
     case notificationHeaderAvatar
-    /// 名前の前のアバターと名前のすき間。
+    /// 名前の前のアバターと名前の間隔。
     case notificationHeaderAvatarGap
     /// まとめた通知で並べたアバター。行の幅で切れた分は含めない。
     case groupAvatars

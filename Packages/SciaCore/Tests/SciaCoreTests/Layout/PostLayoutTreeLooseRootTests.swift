@@ -3,7 +3,7 @@ import SciaTesting
 import Testing
 @testable import SciaCore
 
-/// ルートに2つ以上並べた木（docs/post-layout.mdの「編集画面」）。
+/// ルートに2つ以上並べたツリー（docs/post-layout.mdの「編集画面」）。
 struct PostLayoutTreeLooseRootTests {
     /// 名前、本文、メディアを縦に並べ、本文とメディアを横並びのコンテナに入れたレイアウト。
     private static let layout = PostLayout(root: .stack(PostLayout.Stack(axis: .vertical, children: [
@@ -11,14 +11,14 @@ struct PostLayoutTreeLooseRootTests {
         .stack(.horizontal, gap: .level(.s2), [.part(.body), .part(.media, length: .fixed(80))]),
     ])))
 
-    /// 木のリストの並べ替えを、`topLevel`とコンテナごとの子で当てる。
+    /// ツリーのリストの並べ替えを、`topLevel`とコンテナごとの子で当てる。
     private static func rearranged(_ tree: PostLayoutTree, topLevel: [PostLayoutTree.ID], moving id: PostLayoutTree.ID) -> PostLayoutTree? {
         tree.rearranged(topLevel: topLevel) { parent in
             (tree.item(parent)?.children.map(\.id) ?? []).filter { $0 != id }
         }
     }
 
-    /// ルートのコンテナの外へ出すと、ルートに並べた木になり、見本と保存はその並びを縦並びで囲んだレイアウトにする。
+    /// ルートのコンテナの外へ出すと、ルートに並べたツリーになり、見本と保存はその並びを縦並びで囲んだレイアウトにする。
     @Test func movingOutOfRootMakesLooseRoot() throws {
         let tree = PostLayoutTree(Self.layout)
         let loose = try #require(Self.rearranged(tree, topLevel: [tree.root.id, .part(.name)], moving: .part(.name)))
@@ -76,7 +76,7 @@ struct PostLayoutTreeLooseRootTests {
     }
 }
 
-/// ルートに並べた木を、設定に保存して読み戻したとき。
+/// ルートに並べたツリーを、設定に保存して読み戻したとき。
 @Suite(.scratch)
 @MainActor
 struct PostLayoutTreeLooseRootSettingsTests {
@@ -86,7 +86,7 @@ struct PostLayoutTreeLooseRootSettingsTests {
         ]))))
     }
 
-    /// グリッドの空白を、ルートの並びへ出した木。
+    /// グリッドの空白を、ルートの並びへ出したツリー。
     private func spacerOutsideGrid() throws -> PostLayoutTree {
         let tree = gridTree()
         let spacer = tree.root.children[1].id
@@ -95,7 +95,7 @@ struct PostLayoutTreeLooseRootSettingsTests {
         })
     }
 
-    /// 編集画面は変えるたびに設定へ保存し、読み戻したレイアウトが編集中の木と違えば木を作り直す。ルートに置いた空白は保存するレイアウトに入れないので、読み戻しても同じで、木の空白は残る。
+    /// 編集画面は変えるたびに設定へ保存し、読み戻したレイアウトが編集中のツリーと違えばツリーを作り直す。ルートに置いた空白は保存するレイアウトに入れないので、読み戻しても同じで、ツリーの空白は残る。
     @Test func settingsRoundTripKeepsLooseSpacerInTree() throws {
         let loose = try spacerOutsideGrid()
         let settings = AppSettings(defaults: TestScratch.defaults("PostLayoutTreeLooseRoot.settings"))
@@ -105,7 +105,7 @@ struct PostLayoutTreeLooseRootSettingsTests {
         #expect(loose.topLevelItems[0].isSpacer)
     }
 
-    /// ルートの並びの空白は数えないので、見本のガイド線の番号と木の番号がそろう。
+    /// ルートの並びの空白は数えないので、見本のガイド線の番号とツリーの番号がそろう。
     @Test func guidePathsSkipLooseSpacers() throws {
         let loose = try spacerOutsideGrid()
         let result = try #require(StackLayout.layout(loose.layout.taggingGuides().stackNode { _ in 8 }, width: 200) { _, width in

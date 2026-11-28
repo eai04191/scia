@@ -3,7 +3,7 @@ public enum NotificationAppearancePage: Hashable, Sendable {
     case part(NotificationLayoutPart)
     case group(AppearanceGroup.ID)
 
-    /// 部品に結び付かない分類。トップの木の下に、この順に並べる。
+    /// 部品に結び付かない分類。トップのツリーの下に、この順に並べる。
     public static let unboundGroupIDs: [AppearanceGroup.ID] = ["context", "row"]
 
     /// すべての画面。部品の並び（`NotificationLayoutPart.allCases`）のあとに、部品に結び付かない分類。

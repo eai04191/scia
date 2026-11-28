@@ -313,7 +313,7 @@ public final class AppearanceSource {
     }
 
     /// アバターの形、縁取り、アニメーション。アバターを描くコンポーネントは、どれも「全体」に従ってこれを読む。
-    /// - Parameter corners: 角の丸みを当てる見本の場所。
+    /// - Parameter corners: 角の丸さを当てる見本の場所。
     /// - Parameter image: アバターの画像を描く見本の場所。縁取りとアニメーションを当てる。
     public func avatar(corners: AppearanceHighlight?, image: AppearanceHighlight?) -> AvatarAppearance {
         follow(GlobalAppearance.self) { s in

@@ -61,7 +61,7 @@ public final class FiltersModel {
             guard let self else { return }
             defer { loading = nil }
             do {
-                // 読んでいる間に保存か削除をしたら、その前の応答なので、読み直す。
+                // 読んでいる間に保存か削除をしたら、その前の応答なので、再読み込みする。
                 var loaded: [ServerFilter]
                 repeat {
                     let changesBefore = changeCount

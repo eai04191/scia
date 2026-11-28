@@ -1,4 +1,4 @@
-/// 見た目の設定のアイテムの画面に並べる、見た目の項目とレイアウトの項目のまとまり。決まりはdocs/appearance.mdの「アイテムの画面」にある。
+/// 見た目の設定のアイテムの画面に並べる、見た目の項目とレイアウトの項目のグループ。決まりはdocs/appearance.mdの「アイテムの画面」にある。
 public enum LayoutItemPane: Hashable, Sendable, CaseIterable {
     case appearance
     case layout
@@ -11,14 +11,14 @@ public enum LayoutItemPane: Hashable, Sendable, CaseIterable {
     }
 }
 
-/// アイテムの画面を開いた場所。開いたときに、どちらのまとまりを開くかを決める。
+/// アイテムの画面を開いた場所。開いたときに、どちらのグループを開くかを決める。
 public enum LayoutItemOrigin: Hashable, Sendable {
     /// トップの画面か、URL。
     case overview
     /// レイアウトの画面。
     case layoutTree
 
-    /// 開いたときに開いておくまとまり。
+    /// 開いたときに開いておくグループ。
     public var initialPane: LayoutItemPane {
         switch self {
         case .overview: .appearance
@@ -27,9 +27,9 @@ public enum LayoutItemOrigin: Hashable, Sendable {
     }
 }
 
-/// アイテムの画面に出すまとまり。片方しかなければ、開閉もセグメンテッドコントロールも付けない。
+/// アイテムの画面に出すグループ。片方しかなければ、開閉もセグメンテッドコントロールも付けない。
 public struct LayoutItemPanes: Equatable, Sendable {
-    /// 出すまとまり。見た目を上に、レイアウトを下に並べる。
+    /// 出すグループ。見た目を上に、レイアウトを下に並べる。
     public let shown: [LayoutItemPane]
 
     public init(hasAppearance: Bool, hasLayout: Bool) {
@@ -39,7 +39,7 @@ public struct LayoutItemPanes: Equatable, Sendable {
     /// 開閉するか選び分けるか。両方あるときだけ。
     public var isSwitchable: Bool { shown.count > 1 }
 
-    /// プレビューをどちらのまとまりに合わせて出すか。開閉ではレイアウトを開いているときだけレイアウトプレビューにし、セグメンテッドコントロールでは選んでいるほうにする。片方しかなければ、その片方。
+    /// プレビューをどちらのグループに合わせて出すか。開閉ではレイアウトを開いているときだけレイアウトプレビューにし、セグメンテッドコントロールでは選んでいるほうにする。片方しかなければ、その片方。
     public func previewPane(style: LayoutItemPaneStyle, expanded: Set<LayoutItemPane>, selected: LayoutItemPane) -> LayoutItemPane {
         guard isSwitchable else { return shown.first ?? .appearance }
         switch style {
@@ -69,7 +69,7 @@ public enum LayoutEditorScreen {
     /// URL（`settings/appearance/layout`など）に書く、レイアウトの画面の名前。
     public static let layoutURLName = "layout"
 
-    /// URL（`settings/appearance/layout/text/<部品>`など）に書く、レイアウトの画面に積む、文字のコンテナの自分の文字の項目の名前の前。
+    /// URL（`settings/appearance/layout/text/<部品>`など）に書く、レイアウトの画面にプッシュする、文字のコンテナの自分の文字の項目の名前の前。
     private static let ownTextURLPrefix = "\(layoutURLName)/text/"
 
     /// 文字のコンテナにする部品`part`の、自分の文字の項目の名前。

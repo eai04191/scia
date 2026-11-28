@@ -30,9 +30,9 @@ public struct AppearanceValue: Sendable, Identifiable, Hashable {
     public let role: Role?
     /// プリセットに持つ値のキー。行を描くたびに読むので、読むたびに組み立てない。
     let presetKey: String
-    /// 普通は触らない細部の項目。画面の最後の「詳しい項目」に畳む。
+    /// 普通は触らない細部の項目。画面の最後の「詳しい項目」に折りたたむ。
     public let isDetail: Bool
-    /// 名前を付けて選ばせる値。あれば、画面は値を名前から選ばせ、ほかの値は「カスタム」で数値を打たせる。決まりはdocs/appearance.mdの「アバターの角の丸み」にある。
+    /// 名前を付けて選ばせる値。あれば、画面は値を名前から選ばせ、ほかの値は「カスタム」で数値を打たせる。決まりはdocs/appearance.mdの「アバターの角の丸さ」にある。
     public let namedValues: NamedValues?
 
     public struct NamedValues: Sendable, Hashable {
@@ -94,7 +94,7 @@ public struct AppearanceValue: Sendable, Identifiable, Hashable {
         unit == .percent ? (number / 100 * range.upperBound * 1e9).rounded() / 1e9 : number
     }
 
-    /// すき間の段の項目。既定値は段の長さにする。
+    /// 間隔の段の項目。既定値は段の長さにする。
     public init(id: String, title: String, range: ClosedRange<Double>, step: Double, spacing level: SpacingScale.Level, isDetail: Bool = false) {
         self.init(id: id, title: title, range: range, step: step, defaultValue: level.value(), role: .spacing(level), isDetail: isDetail)
     }
@@ -160,7 +160,7 @@ public enum AppearanceCatalog {
     public static let emojiOnlyScale = AppearanceValue(id: "timeline.emojiOnlyScale", title: "絵文字だけのときの絵文字の倍率", range: 1...4, step: 0.1, defaultValue: 2, unit: .ratio)
     /// 絵文字だけの本文を大きくする、絵文字の数の上限。これより多ければ大きくしない。0なら大きくしない。
     public static let emojiOnlyLimit = AppearanceValue(id: "timeline.emojiOnlyLimit", title: "大きくする絵文字の数", range: 0...500, step: 1, defaultValue: 10, unit: .count, isDetail: true)
-    /// アバターを角丸の四角にしたときの、角の丸みの一辺に対する割合。0.5で円になる。
+    /// アバターを四角にしたときの、角の丸さの一辺に対する割合。0.5で円になる。
     public static let avatarCornerRatio = AppearanceValue(id: "timeline.avatarCornerRatio", title: "アバターの角の丸さ", range: AvatarShape.cornerRatioRange, step: 0.05, defaultValue: AvatarShape.roundedSquare.cornerRatio, unit: .percent, namedValues: .init([.init(AvatarShape.circle.cornerRatio, "円"), .init(AvatarShape.roundedSquare.cornerRatio, "四角")], customValueTitle: "角の丸さ"))
     /// 注意書きのボックスのradius。
     public static let spoilerCornerRadius = AppearanceValue(id: "timeline.spoilerCornerRadius", title: "ボックスの角の半径", range: 0...100, step: 1, defaultValue: 8, role: .free, isDetail: true)
@@ -187,9 +187,9 @@ public enum AppearanceCatalog {
     public static let contextAvatarSize = AppearanceValue(id: "timeline.contextAvatarSize", title: "コンテキストのアバター", range: 0...200, step: 1, defaultValue: 18, role: .free)
     /// 返信と返信先の行のアバター同士をつなぐ線の太さ。
     public static let replyLineWidth = AppearanceValue(id: "timeline.replyLineWidth", title: "返信をつなぐ線の太さ", range: 0...20, step: 0.5, defaultValue: 2, role: .free, isDetail: true)
-    /// 返信をつなぐ線と、アバターのあいだのすき間。
+    /// 返信をつなぐ線と、アバターのあいだの間隔。
     public static let replyLineGap = AppearanceValue(id: "timeline.replyLineGap", title: "返信をつなぐ線との間隔", range: 0...100, step: 1, spacing: .s1, isDetail: true)
-    /// 投稿のコンテキストで、ブーストした人の名前の部分と、後ろに添える部分のすき間。
+    /// 投稿のコンテキストで、ブーストした人の名前の部分と、後ろに添える部分の間隔。
     public static let contextPartsSpacing = AppearanceValue(id: "timeline.contextPartsSpacing", title: "ブーストした人の名前と添える部分の間隔", range: 0...100, step: 1, spacing: .s1, isDetail: true)
     /// 注意書き（CW）のボックスの内側の余白。
     public static let spoilerPadding = AppearanceValue(id: "timeline.spoilerPadding", title: "ボックスの内側の余白", range: 0...100, step: 1, spacing: .s2, isDetail: true)
@@ -197,17 +197,17 @@ public enum AppearanceCatalog {
     public static let mediaTileSpacing = AppearanceValue(id: "timeline.mediaTileSpacing", title: "サムネイル同士の間隔", range: 0...100, step: 1, spacing: .s1)
     /// リンクカードの文字の、枠とサムネイルからの余白。
     public static let linkCardPadding = AppearanceValue(id: "timeline.linkCardPadding", title: "内側の余白", range: 0...100, step: 1, spacing: .s2, isDetail: true)
-    // 引用とXの投稿の囲みの内側の余白。
+    // 引用とXの投稿のカードの内側の余白。
     public static let xPostPaddingTop = AppearanceValue(id: "timeline.xPostPaddingTop", title: "上の余白", range: 0...100, step: 1, spacing: .s2)
     public static let xPostPaddingBottom = AppearanceValue(id: "timeline.xPostPaddingBottom", title: "下の余白", range: 0...100, step: 1, spacing: .s2)
     public static let xPostPaddingLeading = AppearanceValue(id: "timeline.xPostPaddingLeading", title: "左の余白", range: 0...100, step: 1, spacing: .s2)
     public static let xPostPaddingTrailing = AppearanceValue(id: "timeline.xPostPaddingTrailing", title: "右の余白", range: 0...100, step: 1, spacing: .s2)
-    /// 引用とXの投稿の囲みの内側の余白の4辺。
+    /// 引用とXの投稿のカードの内側の余白の4辺。
     public static let quotePadding = AppearancePaddingBox(contentTitle: "引用", top: xPostPaddingTop, leading: xPostPaddingLeading, bottom: xPostPaddingBottom, trailing: xPostPaddingTrailing)
-    /// 引用とXの投稿の囲みの、作者の行に出すアバターの一辺。
+    /// 引用とXの投稿のカードの、作者の行に出すアバターの一辺。
     /// 翻訳のアイコンの大きさの、本文の文字の大きさに対する倍率（docs/text-container.mdの「翻訳のアイコン」）。
     public static let translationMarkScale = AppearanceValue(id: "timeline.translationMarkScale", title: "大きさ", range: 0.5...4, step: 0.1, defaultValue: 1, unit: .ratio)
-    /// 引用とXの投稿の囲みの翻訳のアイコンの、囲みの本文の文字の大きさに対する倍率。
+    /// 引用とXの投稿のカードの翻訳のアイコンの、カードの本文の文字の大きさに対する倍率。
     public static let quoteTranslationMarkScale = AppearanceValue(id: "timeline.quoteTranslationMarkScale", title: "大きさ", range: 0.5...4, step: 0.1, defaultValue: 1, unit: .ratio)
     public static let xPostAvatarSize = AppearanceValue(id: "timeline.xPostAvatarSize", title: "アバターの大きさ", range: 0...200, step: 1, defaultValue: 18, role: .free)
     /// 投票の選択肢どうしのあいだ。

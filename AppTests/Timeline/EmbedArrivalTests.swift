@@ -153,7 +153,7 @@ struct XPostArrivalScrollTests {
         return (harness, store)
     }
 
-    /// 引用の部品を置かないレイアウトでは、Xの投稿を読み終えても囲みを作らない。囲みを置く場所がないので、作るとリンクカードだけが隠れる。
+    /// 引用の部品を置かないレイアウトでは、Xの投稿を読み終えてもカードを作らない。カードを置く場所がないので、作るとリンクカードだけが隠れる。
     @Test func xPostIsNotEmbeddedWithoutQuotePart() throws {
         var statuses = StatusFactory.make(count: 3, startingAt: 1_000)
         statuses[1] = linking(statuses[1], to: "7")
@@ -247,8 +247,8 @@ struct XPostArrivalScrollTests {
         return (harness, try #require(harness.visibleCell(of: id)))
     }
 
-    /// 引用の部品を本文の左に置くレイアウトで、Xの投稿の囲みが現れて本文が右へずれたら、本文を前の位置から横にも動かし、
-    /// 囲みは、右へずれていく本文の左端に合わせて横に広げて見せる。
+    /// 引用の部品を本文の左に置くレイアウトで、Xの投稿のカードが現れて本文が右へずれたら、本文を前の位置から横にも動かし、
+    /// カードは、右へずれていく本文の左端に合わせて横に広げて見せる。
     @Test func partsMovedSidewaysAreAnimatedSideways() throws {
         let (harness, cell) = try arriveSideways(in: PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, gap: .level(.s2), children: [
             .part(.quote, length: .fixed(120)),
@@ -264,10 +264,10 @@ struct XPostArrivalScrollTests {
         #expect(sideways, "横にずれた部品を横に動かしていません")
         let embed = try #require(views.first { $0 is EmbeddedPostView && !$0.isHidden })
         let start = (embed.layer.mask?.animation(forKey: TimelineViewController.partRevealName) as? CABasicAnimation)?.fromValue as? CGPoint
-        #expect((start?.x ?? 0) < -0.5, "現れた囲みを横に広げていません: \(String(describing: start))")
+        #expect((start?.x ?? 0) < -0.5, "現れたカードを横に広げていません: \(String(describing: start))")
     }
 
-    /// 左のリンクカードが囲みに替わって消え、右の列が左へ広がったら、広がった部品を前の幅から広げて見せる。
+    /// 左のリンクカードがカードに替わって消え、右の列が左へ広がったら、広がった部品を前の幅から広げて見せる。
     @Test func partsWidenedSidewaysAreRevealedFromTheirOldWidth() throws {
         let (harness, cell) = try arriveSideways(in: PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, gap: .level(.s2), children: [
             .part(.linkCard, length: .fixed(120)),
@@ -282,7 +282,7 @@ struct XPostArrivalScrollTests {
         #expect(widened, "横に広がった部品を前の幅から広げていません")
     }
 
-    /// 注意書きを開いて本文を縦に現している途中に、左のリンクカードが囲みに替わって消え、本文が横にも広がったら、
+    /// 注意書きを開いて本文を縦に現している途中に、左のリンクカードがカードに替わって消え、本文が横にも広がったら、
     /// 今見えている本文の下の端から現し続ける。伸び方が替わったコマで見えている範囲を読み違えると、まだ見せていない本文が一度に現れる。
     @Test func widthGrowthWhileRevealingContinuesFromVisibleBottom() async throws {
         var statuses = StatusFactory.make(count: 30, startingAt: 1_000)

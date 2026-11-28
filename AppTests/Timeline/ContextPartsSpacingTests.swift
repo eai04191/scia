@@ -4,11 +4,11 @@ import TextKit2Label
 import UIKit
 @testable import Scia
 
-/// 投稿のコンテキストの、ブーストした人の名前と添える部分（ハンドル）のすき間。
+/// 投稿のコンテキストの、ブーストした人の名前と添える部分（ハンドル）の間隔。
 @Suite(.failureState)
 @MainActor
 struct ContextPartsSpacingTests {
-    /// 名前の末尾がカスタム絵文字でも、末尾が普通の文字の名前と同じだけ、すき間の値で添える部分が右へずれる。
+    /// 名前の末尾がカスタム絵文字でも、末尾が普通の文字の名前と同じだけ、間隔の値で添える部分が右へずれる。
     /// 名前の最後の文字に字送りを付けると、その文字がカスタム絵文字のときに効かなかった。
     @Test func spacingWidensAfterCustomEmoji() throws {
         let url = try #require(URL(string: "https://example.social/emoji/blob.png"))
@@ -49,7 +49,7 @@ struct ContextPartsSpacingTests {
         }
     }
 
-    /// 普通の絵文字を大きく描くとき（倍率が1以外）も、絵文字で終わる名前と普通の文字で終わる名前で、すき間の値で添える部分がずれる量は同じ。
+    /// 普通の絵文字を大きく描くとき（倍率が1以外）も、絵文字で終わる名前と普通の文字で終わる名前で、間隔の値で添える部分がずれる量は同じ。
     /// 大きく描く絵文字は、ラベルで描くときに場所取りと幅のない文字に置き換えるので、置き換えたあとの文字で並べて測る。
     @Test(arguments: ["🌙", "👩‍👩‍👧", "🇯🇵"])
     func spacingWidensAfterScaledEmoji(emoji: String) throws {
@@ -97,7 +97,7 @@ struct ContextPartsSpacingTests {
         #expect(run == last)
     }
 
-    /// すき間のために足した文字は、文字数で切るときに数えない。末尾がカスタム絵文字の名前`A:blob:`とハンドル`@a`を4文字で切っても、全文が入る。
+    /// 間隔のために足した文字は、文字数で切るときに数えない。末尾がカスタム絵文字の名前`A:blob:`とハンドル`@a`を4文字で切っても、全文が入る。
     @Test func spacerIsNotCounted() throws {
         let url = try #require(URL(string: "https://example.social/emoji/blob.png"))
         let renderer = RichTextRenderer(font: .preferredFont(forTextStyle: .footnote), textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: false, language: "ja", emojiStyle: .system)
@@ -107,7 +107,7 @@ struct ContextPartsSpacingTests {
         #expect(joined.text.limitingCharacters(limit) == nil)
     }
 
-    /// 末尾がカスタム絵文字の名前でも、すき間のために足した文字で、ハンドルだけが次の行へ移らない。
+    /// 末尾がカスタム絵文字の名前でも、間隔のために足した文字で、ハンドルだけが次の行へ移らない。
     @Test func spacerDoesNotAddLineBreak() throws {
         let url = try #require(URL(string: "https://example.social/emoji/blob.png"))
         let renderer = RichTextRenderer(font: .preferredFont(forTextStyle: .footnote), textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: false, language: "ja", emojiStyle: .system)

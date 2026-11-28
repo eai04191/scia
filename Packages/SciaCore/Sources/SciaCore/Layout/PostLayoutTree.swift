@@ -1,19 +1,19 @@
-/// 編集画面で直すレイアウトの木。コンテナと部品にIDを振り、IDで指して動かす。決まりはdocs/post-layout.mdの「編集画面」にある。
+/// 編集画面で直すレイアウトのツリー。コンテナと部品にIDを振り、IDで指して動かす。決まりはdocs/post-layout.mdの「編集画面」にある。
 /// ルートはいつもコンテナにする。部品1つだけのレイアウトは、その部品を縦並びのコンテナに入れたものと同じに並ぶため。
-/// 投稿のレイアウトの編集画面の木。
+/// 投稿のレイアウトの編集画面のツリー。
 public typealias PostLayoutTree = PartLayoutTree<PostLayoutPart>
 
 public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
     public enum ID: Hashable, Sendable {
         case part(Part)
-        /// コンテナ。番号は、この木の中でコンテナを見分けるだけのもので、ファイルには書かない。
+        /// コンテナ。番号は、このツリーの中でコンテナを見分けるだけのもので、ファイルには書かない。
         case box(Int)
-        /// 空白。番号は、コンテナと同じく、この木の中で見分けるだけのもの。
+        /// 空白。番号は、コンテナと同じく、このツリーの中で見分けるだけのもの。
         case spacer(Int)
         /// 文字のコンテナの部品の、自分の文字。文字のコンテナの子に1つだけ置き、その前の子を先頭のインラインの子、後ろの子を末尾のインラインの子にする（docs/text-container.mdの「編集画面」）。
         case text(Part)
 
-        /// 置いていない部品の節に並べる空白。置くたびに、新しい番号の空白を作る。
+        /// 置いていない部品のセクションに並べる空白。置くたびに、新しい番号の空白を作る。
         public static var newSpacer: ID { .spacer(-1) }
 
         var isPart: Bool {
@@ -25,11 +25,11 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         public var axis: PartLayout<Part>.Axis
         public var alignment: PartLayout<Part>.Alignment
         public var justification: PartLayout<Part>.Justification
-        /// 中のすき間。
+        /// 中の間隔。
         public var gap: PartLayout<Part>.Spacing
         /// はみ出しの扱い。
         public var overflow: PartLayout<Part>.Overflow = .standard
-        /// グリッドなら、列と行のすき間。列のすき間は`gap`で持つ。横並びと縦並びではnil。
+        /// グリッドなら、列と行の間隔。列の間隔は`gap`で持つ。横並びと縦並びではnil。
         public var grid: Grid?
 
         public struct Grid: Hashable, Sendable {
@@ -108,11 +108,11 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
     public private(set) var root: Item
     public let name: String
     private var nextBoxID: Int
-    /// ルートに2つ以上並べている（docs/post-layout.mdの「編集画面」）。ルートのコンテナは、その並びを囲んだ縦並びで、木のリストには出さない。
-    /// 保存すると、囲んだ縦並びがルートとして残る。次に開いたときは、その縦並びをルートのコンテナとして見せるので、この印は保存しない。
+    /// ルートに2つ以上並べている（docs/post-layout.mdの「編集画面」）。ルートのコンテナは、その並びを囲んだ縦並びで、ツリーのリストには出さない。
+    /// 保存すると、囲んだ縦並びがルートとして残る。次に開いたときは、その縦並びをルートのコンテナとして見せるので、このフラグは保存しない。
     public private(set) var isLoose = false
 
-    /// 木のリストの一番外側に並べるアイテム。ルートに並べているときはその並び、そうでなければルートのコンテナ1つ。何も置いていなければ空。
+    /// ツリーのリストの一番外側に並べるアイテム。ルートに並べているときはその並び、そうでなければルートのコンテナ1つ。何も置いていなければ空。
     public var topLevelItems: [Item] {
         isEmpty ? [] : isLoose ? root.children : [root]
     }
@@ -199,7 +199,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
     }
 
     /// 保存するレイアウトに入れる子。ルートの並びの空白は、囲んだ縦並びの中では何もしないので入れない。
-    /// 保存した設定は読み戻すときにグリッドの外の空白を除くので、入れると、編集中の木と保存したレイアウトが食い違い、木を作り直してしまう。
+    /// 保存した設定は読み戻すときにグリッドの外の空白を除くので、入れると、編集中のツリーと保存したレイアウトが食い違い、ツリーを作り直してしまう。
     private static func savedChildren(of item: Item, looseRoot: ID?) -> [Item] {
         item.id == looseRoot ? item.children.filter { !$0.isSpacer } : item.children
     }
@@ -210,7 +210,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         return Part.allCases.filter { !placed.contains($0) }
     }
 
-    /// 木に置いた部品。何も置いていなければ空。
+    /// ツリーに置いた部品。何も置いていなければ空。
     public var placedParts: [Part] {
         Self.parts(in: root)
     }
@@ -320,12 +320,12 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         return moving(.newSpacer, into: root.id, at: root.children.count)
     }
 
-    /// 部品をレイアウトから外す。最後の部品を外すと、何も置いていない木になる。
+    /// 部品をレイアウトから外す。最後の部品を外すと、何も置いていないツリーになる。
     public func removing(_ part: Part) -> PartLayoutTree? {
         removing(.part(part))
     }
 
-    /// 部品かコンテナをレイアウトから外す。コンテナは中の部品ごと外す。ルートのコンテナを外すと、すべての部品を外し、何も置いていない木になる。
+    /// 部品かコンテナをレイアウトから外す。コンテナは中の部品ごと外す。ルートのコンテナを外すと、すべての部品を外し、何も置いていないツリーになる。
     /// グリッドの直接の子を外したら、その場所に空白を残す。後ろの子の詰まるマスをずらさないため。空白を外したら、空白を消す。
     public func removing(_ id: ID) -> PartLayoutTree? {
         if case .text = id { return nil }
@@ -370,7 +370,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
 
     /// ドラッグで並べ替えたあとの並びで作り直す。`children`は、コンテナごとに、並べ替えたあとの子を並びの順で返す。
     /// 返らない部品は外し、新しく並んだ置いていない部品は置く。子のなくなったコンテナは残さない。部品の下に子が並ぶか、上限を超えればnil。
-    /// 空白は、置いていない部品の節から並べたもの（`newSpacer`）も含めて、グリッドの中にだけ並べられる。
+    /// 空白は、置いていない部品のセクションから並べたもの（`newSpacer`）も含めて、グリッドの中にだけ並べられる。
     public func rearranged(children: (ID) -> [ID]) -> PartLayoutTree? {
         var seen: Set<ID> = []
         var invalid = false
@@ -417,8 +417,8 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         return tree.validated()
     }
 
-    /// ドラッグで並べ替えたあとの並びで作り直す。`topLevel`は木のリストの一番外側の並び、`children`はコンテナごとの子の並び。
-    /// 一番外側に2つ以上並べたら、ルートに並べた木にする。ルートの並びが1つに戻ったら、それをルートにする（`validated`）。
+    /// ドラッグで並べ替えたあとの並びで作り直す。`topLevel`はツリーのリストの一番外側の並び、`children`はコンテナごとの子の並び。
+    /// 一番外側に2つ以上並べたら、ルートに並べたツリーにする。ルートの並びが1つに戻ったら、それをルートにする（`validated`）。
     public func rearranged(topLevel: [ID], children: (ID) -> [ID]) -> PartLayoutTree? {
         if !isLoose, topLevel == [root.id] {
             return rearranged(children: children)
@@ -433,7 +433,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         return tree.rearranged { $0 == wrapper ? topLevel : children($0) }
     }
 
-    /// ルートに並べた並びを囲む縦並び。何も置いていない木のルートのコンテナと、ルートに1つだけ置いたときに囲むコンテナにも使う。
+    /// ルートに並べた並びを囲む縦並び。何も置いていないツリーのルートのコンテナと、ルートに1つだけ置いたときに囲むコンテナにも使う。
     private static var looseRootBox: Box { Box(axis: .vertical, alignment: .start, justification: .start, gap: .none) }
 
     /// 置いていなかった部品を置くときの子。文字のコンテナは、自分の文字の行を持たせる。
@@ -450,8 +450,8 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         }
     }
 
-    /// 囲んで作ったコンテナの中のすき間。決め方はdocs/post-layout.mdの「囲むときのすき間」にある。
-    /// 横並びとグリッドの列のすき間は、部品と空白だけなら段1、コンテナを含めば段2。縦並びは段2で、直接の子の縦並びがあれば、そのいちばん大きい段より1段大きくする。
+    /// 囲んで作ったコンテナの中の間隔。決め方はdocs/post-layout.mdの「囲むときの間隔」にある。
+    /// 横並びとグリッドの列の間隔は、部品と空白だけなら段1、コンテナを含めば段2。縦並びは段2で、直接の子の縦並びがあれば、そのいちばん大きい段より1段大きくする。
     private static func wrappingGap(of item: Item) -> SpacingScale.Level {
         switch item.box?.kind {
         case .horizontal?, .grid?:
@@ -469,7 +469,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
     // MARK: コンテナ
 
     /// `id`を新しいコンテナ1つに入れる。新しいコンテナは`id`の長さ、余白、優先度、結合する数を受け継ぎ、`id`はコンテナの最初の子になる。ルートを囲むと、新しいコンテナがルートになる。
-    /// グリッドで囲むと、中身に合わせる列1つのグリッドにする。新しいコンテナの中のすき間は、子の形から決める（`wrappingGap`）。空白は囲めない。
+    /// グリッドで囲むと、中身に合わせる列1つのグリッドにする。新しいコンテナの中の間隔は、子の形から決める（`wrappingGap`）。空白は囲めない。
     public func wrapping(_ id: ID, in kind: PartLayout<Part>.BoxKind) -> PartLayoutTree? {
         switch id {
         case .spacer, .text: return nil
@@ -549,7 +549,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
 
     // MARK: 指定
 
-    /// コンテナの種類、揃え方、寄せ方、中のすき間、はみ出し、グリッドの列と行を変える。縦並びにしたら、横並びとグリッドでしか使わない揃え方（ベースライン、文字の上端と下端）を、左か右に戻す。
+    /// コンテナの種類、揃え方、寄せ方、中の間隔、はみ出し、グリッドの列と行を変える。縦並びにしたら、横並びとグリッドでしか使わない揃え方（ベースライン、文字の上端と下端）を、左か右に戻す。
     /// グリッドを横並びか縦並びにしたら、空白を外す。部品が残らなければnil。
     public func setting(_ box: Box, of id: ID) -> PartLayoutTree? {
         guard var item = item(id), item.box != nil else { return nil }
@@ -610,7 +610,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         return tree
     }
 
-    /// 文字のコンテナの、切る行数とインラインのすき間を変える。
+    /// 文字のコンテナの、切る行数とインラインの間隔を変える。
     public func setting(lineLimit: PartLayout<Part>.LineLimit, inlineGap: PartLayout<Part>.Spacing, of id: ID) -> PartLayoutTree? {
         guard var item = item(id), item.isTextContainer else { return nil }
         let maximum = PostLayoutFile.maximumLines
@@ -645,11 +645,11 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         public let part: Part
         /// スイッチの値。「表示」がオフのコンテナの中の部品は、オフとして出す。
         public let isOn: Bool
-        /// 「表示」がオフの部品の中のインラインの子は、自分の「表示」の値のまま押せない。
+        /// 「表示」がオフの部品の中のインラインの子は、自分の「表示」の値のまま無効にする。
         public let isEnabled: Bool
     }
 
-    /// ふだんの画面に並べる部品の行。コンテナをすべて開いた木の並び順で、インラインの子も含める。
+    /// ふだんの画面に並べる部品の行。コンテナをすべて開いたツリーの並び順で、インラインの子も含める。
     public var partSwitches: [PartSwitch] {
         var switches: [PartSwitch] = []
         func visit(_ item: Item, hiddenBox: Bool, hiddenPart: Bool) {
@@ -668,7 +668,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         return switches
     }
 
-    /// ふだんの画面で、部品`part`のスイッチをオンにした木。
+    /// ふだんの画面で、部品`part`のスイッチをオンにしたツリー。
     /// 親（ルートは含めない）に「表示」がオフのものがあれば、そのうち最も外側のものからPの親までをすべてオンにし、それぞれの中で`part`へ続かない子をオフにする。ふだんの画面で新しくオンになるのが`part`だけになるように。
     /// 「表示」がオフの部品の中のインラインの子ならnil。
     public func showing(_ part: Part) -> PartLayoutTree? {
@@ -712,7 +712,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
 
     // MARK: 中で使う
 
-    /// ルートからの子を直す。子の値だけを直し、木の形を変えないところ（`LayoutValues.swift`）で使う。
+    /// ルートからの子を直す。子の値だけを直し、ツリーの形を変えないところ（`LayoutValues.swift`）で使う。
     mutating func updateRoot(_ update: (inout Item) -> Void) {
         update(&root)
     }

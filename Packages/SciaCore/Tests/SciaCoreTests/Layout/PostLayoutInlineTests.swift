@@ -76,7 +76,7 @@ struct PostLayoutInlineTests {
     }
 }
 
-/// 編集画面の木の、インラインの子（docs/text-container.mdの「編集画面」）。
+/// 編集画面のツリーの、インラインの子（docs/text-container.mdの「編集画面」）。
 struct PostLayoutTreeInlineTests {
     private static let layout = PostLayout(root: .stack(PostLayout.Stack(axis: .vertical, children: [
         .part(.name, isSingleLine: true),
@@ -84,7 +84,7 @@ struct PostLayoutTreeInlineTests {
         .part(.media),
     ])))
 
-    /// 木にしてレイアウトに戻しても、インラインの子と指定は変わらない。
+    /// ツリーにしてレイアウトに戻しても、インラインの子と指定は変わらない。
     @Test func treeKeepsInlineChildren() {
         #expect(PostLayoutTree(Self.layout).layout == Self.layout)
         #expect(PostLayoutTree(PostLayout.standard).layout == .standard)
@@ -140,7 +140,7 @@ struct PostLayoutTreeInlineTests {
         } == nil)
     }
 
-    /// 文字のコンテナの行数とインラインのすき間は、文字のコンテナでだけ変えられる。
+    /// 文字のコンテナの行数とインラインの間隔は、文字のコンテナでだけ変えられる。
     @Test func lineLimitIsSetOnlyOnTextContainers() throws {
         let tree = PostLayoutTree(Self.layout)
         let limit = LayoutLineLimit(threshold: 3, truncatedLines: 2, ending: .ellipsis)

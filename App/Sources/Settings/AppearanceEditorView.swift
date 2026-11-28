@@ -4,14 +4,14 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// 「投稿の見た目」のトップの画面。上に見本、下に置いた部品の行を置き、その下に部品に結び付かない分類と、レイアウトのファイルなどのセクションを置く。
-/// 部品の行を押すと、その部品のアイテムの画面を、「レイアウト」の行を押すとレイアウトの画面を開く。決まりはdocs/appearance.mdの「プレビュー」と、docs/post-layout.mdの「編集画面」にある。
+/// 部品の行を選択すると、その部品のアイテムの画面を、「レイアウト」の行を選択するとレイアウトの画面を開く。決まりはdocs/appearance.mdの「プレビュー」と、docs/post-layout.mdの「編集画面」にある。
 struct AppearanceEditorView: View {
     @Bindable var settings: AppSettings
     @State private var samples: AppearanceSamples
     @State private var tree: PostLayoutTree
-    /// 木を変えた回数と、値がまとめて変わった回数。変えるたびに見本の高さを合わせ直す。
+    /// ツリーを変えた回数と、値がまとめて変わった回数。変えるたびに見本の高さを合わせ直す。
     @State private var revision = 0
-    /// この画面の外でレイアウトが変わり、木を作り直した回数。
+    /// この画面の外でレイアウトが変わり、ツリーを作り直した回数。
     @State private var treeGeneration = 0
     @State private var opened: Destination?
     /// 開いたときにレイアウトの画面の上に重ねておく、文字のコンテナの自分の文字の項目。一度重ねたら、戻ってまた開いても重ねないよう、消す。
@@ -85,7 +85,7 @@ struct AppearanceEditorView: View {
             }
         }
         .onChange(of: settings.layoutStoredValue(PostLayoutPart.self)) {
-            // 親に従わせたときや読み込んだときのように、この画面の外で変わったら、木を読み直す。
+            // 親に従わせたときや読み込んだときのように、この画面の外で変わったら、ツリーを再読み込みする。
             guard let refreshed = tree.refreshed(to: settings.layoutTree(PostLayoutPart.self)) else { return }
             tree = refreshed.tree
             revision += 1
@@ -127,7 +127,7 @@ struct AppearanceEditorView: View {
         )
     }
 
-    /// 木の下の節に出す状態。変えた項目の点もここで決める。
+    /// ツリーの下のセクションに出す状態。変えた項目の点もここで決める。
     private var footer: PostLayoutTreeFooter {
         var footer = PostLayoutEditing.footer(appearance: Set(AppearancePage.all.filter { settings.isModified($0) }), settings: settings, isLayoutModified: settings.isPostLayoutModified, isAppearanceModified: settings.isAppearanceModified)
         footer.revealsAllPartsInThread = settings.appearance.revealsAllPartsInThread
@@ -220,11 +220,11 @@ struct AppearancePageEditorView<Placement: View>: View {
     let page: AppearancePage?
     /// レイアウトを変えた回数。変えるたびに見本の高さを合わせ直す。
     let revision: Int
-    /// ガイド線で濃くする対象。部品とコンテナの指定の画面で渡す。
+    /// ガイド線で不透明度を上げる対象。部品とコンテナの指定の画面で渡す。
     let guideFocus: AppearanceGuideFocus?
     /// 見本で帯にする、レイアウトの子の余白の辺。子の指定の画面で、余白のボックスの図の辺を選んだときに渡す。
     let layoutBand: AppearanceLayoutBand?
-    /// ガイド線を引く行。「引用の見た目」の画面では、囲みの中に引く。
+    /// ガイド線を引く行。「引用の見た目」の画面では、カードの中に引く。
     let guideRows: AppearanceGuideRows
     /// 開いた場所。見た目とレイアウトのどちらを開いて始めるかを決める。
     let origin: LayoutItemOrigin
@@ -663,7 +663,7 @@ struct AppearanceValueRow: View {
                     isModified: settings.isModified(item),
                     onOpen: onFocus,
                     onTapTitle: onToggleFocus,
-                    // 値を変えても行の高さを変えない。押している部品が指の下から動かないようにするため。
+                    // 値を変えても行の高さを変えない。触れている部品が指の下から動かないようにするため。
                     reservesWidestOption: true
                 )
             } else {
@@ -908,8 +908,8 @@ final class AppearanceSamples {
         )
     }
 
-    /// 見せ方を見本のタイムラインに渡す。変わると並んでいる行を描き直すので、SwiftUIの更新の外（`onChange`）で呼ぶ。
-    /// 更新の中で描き直すと、本文の差し替えの動き（`TextReplacementTransition`）が行の中のSwiftUIの部品を並べ直させ、SwiftUIが止める。
+    /// 見せ方を見本のタイムラインに渡す。変わると並んでいる行を再描画するので、SwiftUIの更新の外（`onChange`）で呼ぶ。
+    /// 更新の中で再描画すると、本文の差し替えの動き（`TextReplacementTransition`）が行の中のSwiftUIの部品を並べ直させ、SwiftUIが止める。
     func present(_ presentation: Presentation) {
         timeline.showsActionBarInPreview = presentation.showsActionBar
         timeline.previewTranslatedStatusIDs = presentation.translatedStatusIDs

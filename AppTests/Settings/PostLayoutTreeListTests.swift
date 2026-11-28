@@ -26,7 +26,7 @@ struct PostLayoutTreeListTests {
         return (window, controller, list)
     }
 
-    /// 木のコンテナと部品を、開いた状態で1行ずつ並べ、置いていない部品と空白は最後の節に並べる。
+    /// ツリーのコンテナと部品を、開いた状態で1行ずつ並べ、置いていない部品と空白は最後のセクションに並べる。
     @Test func listsEveryNodeAndUnplacedParts() throws {
         let tree = PostLayoutTree(.compact)
         let (window, _, list) = try laidOut(tree)
@@ -36,7 +36,7 @@ struct PostLayoutTreeListTests {
         #expect(tree.unplacedParts == [.spoilerText, .attachmentSymbols, .actionBar])
     }
 
-    /// 木が変わったら並べ直す。部品を外すと木の節から消え、置いていない部品の節に出る。
+    /// ツリーが変わったら並べ直す。部品を外すとツリーのセクションから消え、置いていない部品のセクションに出る。
     @Test func updateFollowsTheTree() throws {
         let tree = PostLayoutTree(.standard)
         let (window, controller, list) = try laidOut(tree)
@@ -49,7 +49,7 @@ struct PostLayoutTreeListTests {
         #expect(removed.unplacedParts.contains(.time))
     }
 
-    /// トップの画面では、置いた部品の行だけを木の順に並べ、置いていない部品は並べない。その下の書き出しと読み込みのセクションの最初に、レイアウトの画面を開く行を置く。
+    /// トップの画面では、置いた部品の行だけをツリーの順に並べ、置いていない部品は並べない。その下の書き出しと読み込みのセクションの最初に、レイアウトの画面を開く行を置く。
     @Test func overviewListsOnlyPlacedPartsAndOpensTheTree() throws {
         let tree = PostLayoutTree(.standard)
         let (window, controller, list) = try laidOut(tree, mode: .overview)
@@ -70,7 +70,7 @@ struct PostLayoutTreeListTests {
         #expect(opensLayout)
     }
 
-    /// レイアウトの画面で閉じた文字のコンテナの子も、トップの画面では木の順に並べる。インラインの子の文字のコンテナを閉じても、その子を外側の開いた文字のコンテナに残し、後ろへずらさない。
+    /// レイアウトの画面で閉じた文字のコンテナの子も、トップの画面ではツリーの順に並べる。インラインの子の文字のコンテナを閉じても、その子を外側の開いた文字のコンテナに残し、後ろへずらさない。
     @Test func switchRowsKeepTreeOrderAroundACollapsedTextContainer() {
         let tree = PostLayoutTree(PostLayout(root: .stack(PostLayout.Stack(axis: .vertical, children: [
             .part(.body, leadingInline: [.part(.name, leadingInline: [.part(.handle)]), .part(.time)]),

@@ -111,7 +111,7 @@ struct EmbedActions {
     /// カードのタップと長押し。渡すと、タップは`open`の代わりにこれで行い、長押しではカードの対象のメニューか、選んだ操作を行う。
     /// 決まりはdocs/object-actions.mdにある。
     var target: (any ObjectActionTarget)?
-    /// 囲みの作者のアバターのタップと長押し。
+    /// カードの作者のアバターのタップと長押し。
     var accountTarget: (any ObjectActionTarget)?
     /// カードのサムネイルがタップされたときに、何番目の添付ファイルかと、並べているビューを渡して呼ぶ。
     var selectMedia: ((Int, MediaGridView) -> Void)?
@@ -119,7 +119,7 @@ struct EmbedActions {
     var revealMedia: (() -> Void)?
     /// カードの本文のリンクがタップされたときに、その行き先を渡して呼ぶ。
     var openLink: ((RichText.LinkDestination) -> Void)?
-    /// 囲みの作者のアバターがタップされたときに呼ぶ。
+    /// カードの作者のアバターがタップされたときに呼ぶ。
     var openAccount: (() -> Void)?
     /// カードの注意書きかフィルターの警告が選択されたときに、選択されたボックスの種類を渡して呼ぶ。
     var toggleSpoiler: ((PostBodyContent.Spoiler.Kind) -> Void)?
@@ -127,7 +127,7 @@ struct EmbedActions {
     var selectNote: ((Int) -> Void)?
     /// カードの切った本文の「続きを読む」が選択されたときに呼ぶ。
     var expandBody: (() -> Void)?
-    /// 囲みの名前とハンドルの「続きを読む」が押されたときに、部品を渡して呼ぶ。
+    /// カードの名前とハンドルの「続きを読む」がタップされたときに、部品を渡して呼ぶ。
     var expandText: ((QuoteLayoutPart) -> Void)?
 }
 
@@ -182,7 +182,7 @@ final class PostBodyView: UIView {
     private let textOverflowMask = CAGradientLayer()
     /// 本文の先頭の空きに重ねる、翻訳のマーク。
     private let translationMark = TranslationMarkView()
-    /// 本文を最後に測ったときの、ラベルの上端から字面の上端までと、ラベルの下端から字面の下端までの距離。本文の上下のすき間は字面から測るので、プレビューで字面の枠を求めるのに使う。
+    /// 本文を最後に測ったときの、ラベルの上端から字面の上端までと、ラベルの下端から字面の下端までの距離。本文の上下の間隔は字面から測るので、プレビューで字面の枠を求めるのに使う。
     private var textGlyphsInsets: (top: CGFloat, bottom: CGFloat) = (0, 0)
     /// フィルターの注記を最後に測ったときの、ラベルの上端から字面の上端まで。
     private var filterNoteGlyphsTop: CGFloat = 0
@@ -195,7 +195,7 @@ final class PostBodyView: UIView {
     private var cardView: LinkCardView?
     private var embedView: EmbeddedPostView?
 
-    /// 囲みの中の、見本のガイド線。`space`の座標で返す。囲みを出していなければ空。
+    /// カードの中の、見本のガイド線。`space`の座標で返す。カードを出していなければ空。
     func quoteLayoutGuides(in space: UIView) -> [AppearanceGuide] {
         guard let embed = Self.shown(embedView) else { return [] }
         let origin = embed.convert(CGPoint.zero, to: space)
@@ -472,13 +472,13 @@ final class PostBodyView: UIView {
         return Self.shown(textLabel) != nil && textLabel.bounds.contains(local) && textLabel.link(at: local) == nil
     }
 
-    /// 引用の囲みの文字のコンテナ`part`の、インラインのすき間の枠。`view`の座標で返す。
+    /// 引用のカードの文字のコンテナ`part`の、インラインの間隔の枠。`view`の座標で返す。
     func quoteInlineGapFrames(of part: QuoteLayoutPart, in view: UIView) -> [CGRect] {
         guard let embedView = Self.shown(embedView) else { return [] }
         return embedView.inlineGapFrames(of: part).map { embedView.convert($0, to: view) }
     }
 
-    /// 本文の文字の中の、インラインのすき間の枠。`view`の座標で返す。
+    /// 本文の文字の中の、インラインの間隔の枠。`view`の座標で返す。
     func inlineGapFrames(in view: UIView) -> [CGRect] {
         guard Self.shown(textLabel) != nil else { return [] }
         return textLabel.inlineGapFrames().map { textLabel.convert($0, to: view) }
@@ -842,11 +842,11 @@ final class PostBodyView: UIView {
     }
 
     /// 本文を選んでいる間に、置く側が、本文を描いているほかの文字のコンテナのラベルに文字を入れ直したあとに呼ぶ。
-    /// 同じ文字なら選んだままにし、違う文字になったか、選べなくなったときはやめる。本文を描き直すとき（`apply`）は自分で呼ぶので、置く側は、本文を描き直さずにラベルだけを描き直したとき（時刻の更新など）に呼ぶ。
-    /// - Parameter labelsRedrawn: 置く側が、本文を描くラベルを描き直した。立てなければ、ラベルが広げた文字のままのときは、描き直していないとみなして何もしない。
+    /// 同じ文字なら選んだままにし、違う文字になったか、選べなくなったときはやめる。本文を再描画するとき（`apply`）は自分で呼ぶので、置く側は、本文を再描画せずにラベルだけを再描画したとき（時刻の更新など）に呼ぶ。
+    /// - Parameter labelsRedrawn: 置く側が、本文を描くラベルを再描画した。立てなければ、ラベルが広げた文字のままのときは、再描画していないとみなして何もしない。
     func refreshHostTextSelection(statusChanged: Bool = false, labelsRedrawn: Bool = false) {
         guard let host = selectionHost else { return }
-        // 時刻の更新で時刻だけを描き直したときは、本文を描くラベルは広げた文字のまま残る。
+        // 時刻の更新で時刻だけを再描画したときは、本文を描くラベルは広げた文字のまま残る。
         if !labelsRedrawn, let expandedText, host.label.attributedText?.string == expandedText.string { return }
         let fresh = host.label.attributedText
         let expanded = fresh?.expandingCopiedLinks
@@ -1082,7 +1082,7 @@ final class PostBodyView: UIView {
         cardView.apply(card)
     }
 
-    /// 囲みに中身を入れる。
+    /// カードに中身を入れる。
     /// - Parameter fadesIn: 同じ投稿のリンクカードから替わった（Xの投稿を読み終えた）。このときだけ、リンクカードのスナップショットを薄くしながら投稿のカードをフェードインさせる。
     ///   行が伸びる動きはタイムラインが付ける。使い回された行で別の投稿に替わったときは、動かさずに出す。
     /// - Parameter keepsFade: 同じ投稿のカードを再描画するだけ。フェードインしている途中なら、その不透明度のまま動かし続ける。
@@ -1300,7 +1300,7 @@ extension PostBodyView {
     }
 
     /// 本文。本文の右に小さく出す添付ファイルは、本文と一緒に測る。サムネイルの上端は、本文の1行目の字面の上端にそろえる。
-    /// 下のすき間は、本文の字面とサムネイルの下端のうち下にあるほうから取り、自分の下端は、本文のラベルとサムネイルの下端のうち下にあるほうにする。
+    /// 下の間隔は、本文の字面とサムネイルの下端のうち下にあるほうから取り、自分の下端は、本文のラベルとサムネイルの下端のうち下にあるほうにする。
     private func measureBody(width: CGFloat) -> StackLayoutMeasure? {
         if content?.isSingleLine == true {
             guard !textLabel.isHidden else { return nil }
@@ -1342,7 +1342,7 @@ extension PostBodyView {
         return StackLayoutMeasure(size: CGSize(width: width, height: view.height(forWidth: width)))
     }
 
-    /// フィルターの注記。上のすき間は字面から取り、自分の下端は最後の行の字面の下端にする。
+    /// フィルターの注記。上の間隔は字面から取り、自分の下端は最後の行の字面の下端にする。
     private func measureFilterNote(width: CGFloat) -> StackLayoutMeasure? {
         guard let label = Self.shown(filterNoteLabel), let note = label.attributedText, note.length > 0 else { return nil }
         let size = label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
@@ -1396,7 +1396,7 @@ extension PostBodyView {
         }
     }
 
-    /// 通知の行で、今の並べ方のまま中身を縦に並べる形（docs/notification-display.md）。すき間は中身が持つ値で取る。
+    /// 通知の行で、今の並べ方のまま中身を縦に並べる形（docs/notification-display.md）。間隔は中身が持つ値で取る。
     private var standaloneNode: StackLayoutNode<PostLayoutPart> {
         let content = content
         let boxSpacing = (content?.spoiler ?? content?.filterWarning)?.bodySpacing ?? 0
@@ -1428,7 +1428,7 @@ extension PostBodyView {
         return ((measure.size.height - measure.visualTop) * scale).rounded() / scale
     }
 
-    /// 投稿の行が並べるときは、行全体を覆って置かれるので、部品のない場所の押下は行に渡す。
+    /// 投稿の行が並べるときは、行全体を覆って置かれるので、部品のない場所のタッチは行に渡す。
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
         return hit === self && isPlacedByHost ? nil : hit

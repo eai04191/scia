@@ -481,7 +481,7 @@ final class PollOptionView: UIControl {
         }
         percentText.overlay(on: percentLabel)
         _ = titleBaselines
-        // 枠の色はCGColorで、外観モードやティントカラーが変わっても描き直されないため、変わったら当て直す。
+        // 枠の色はCGColorで、外観モードやティントカラーが変わっても再描画されないため、変わったら当て直す。
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
             self.layer.borderColor = UIColor.tintColor.cgColor
         }
@@ -632,7 +632,7 @@ final class PollOptionView: UIControl {
     /// これより薄い割合は、見えていないものとして扱う。
     private static let invisibleAlpha: CGFloat = 0.01
 
-    /// 割合。結果の形へ替わるときは、先頭のアイコンが消えかけてから浮かび上がらせ、棒と一緒に0%から数字を入れ替える。投票する形に戻るときは消す。
+    /// 割合。結果の形へ替わるときは、先頭のアイコンが消えかけてからフェードインさせ、棒と一緒に0%から数字を入れ替える。投票する形に戻るときは消す。
     private func applyPercent(_ option: PollDisplay.Option, font: UIFont, showsResults: Bool, transition: Transition) {
         let color: UIColor = option.isLeading ? .label : .secondaryLabel
         percentText.setStyle(font: font, color: color)
@@ -727,7 +727,7 @@ final class PollOptionView: UIControl {
                 ownVoteAppearing = false
                 ownVoteView.addSymbolEffect(.appear, options: .nonRepeating, animated: true)
             }
-            // 消える途中のアイコンと重ならないよう、アイコンが消えかけてから浮かび上がらせる。
+            // 消える途中のアイコンと重ならないよう、アイコンが消えかけてからフェードインさせる。
             UIView.animate(springDuration: pending.duration, bounce: 0, initialSpringVelocity: 0, delay: pending.duration / 2, options: [.allowUserInteraction, .beginFromCurrentState]) {
                 self.percentAlpha = 1
             }

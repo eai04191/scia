@@ -5,15 +5,15 @@ public enum AppearancePage: Hashable, Sendable {
     case group(AppearanceGroup.ID)
     /// 「引用の見た目」の、引用のレイアウトの部品の画面（docs/quote-layout.mdの「「引用の見た目」」）。
     case quotePart(QuoteLayoutPart)
-    /// 「引用の見た目」の、部品に結び付かない囲み全体の画面。
+    /// 「引用の見た目」の、部品に結び付かないカード全体の画面。
     case quoteBox
     /// 投稿の外にも効く項目の画面（「表示」の「全体」）。決まりはdocs/appearance.mdの「設定の画面の作り方」にある。
     case global
 
-    /// 「引用の見た目」のすべての画面。部品の並び（`QuoteLayoutPart.allCases`）のあとに、囲み全体。
+    /// 「引用の見た目」のすべての画面。部品の並び（`QuoteLayoutPart.allCases`）のあとに、カード全体。
     public static let quoteAll: [AppearancePage] = QuoteLayoutPart.allCases.map(AppearancePage.quotePart) + [.quoteBox]
 
-    /// 部品に結び付かない分類。トップの木の下に、この順に並べる。
+    /// 部品に結び付かない分類。トップのツリーの下に、この順に並べる。
     public static let unboundGroupIDs: [AppearanceGroup.ID] = ["row", "reactionGlow"]
 
     /// すべての画面。部品の並び（`PostLayoutPart.allCases`）のあとに、部品に結び付かない分類。
@@ -40,7 +40,7 @@ public enum AppearancePage: Hashable, Sendable {
         }
     }
 
-    /// 囲み全体の画面のURLでの名前。
+    /// カード全体の画面のURLでの名前。
     private static let quoteBoxURLName = "box"
 
     /// 「引用の見た目」の画面のURLでの名前から。
@@ -112,7 +112,7 @@ public enum AppearancePage: Hashable, Sendable {
         let boxed = Set(paddingBoxes.flatMap(\.values))
         return otherValues.filter { !$0.isDetail && !boxed.contains($0) }
     }
-    /// 画面の最後の「詳しい項目」に畳む数値の項目。
+    /// 画面の最後の「詳しい項目」に折りたたむ数値の項目。
     @MainActor
     public var detailValues: [AppearanceValue] { otherValues.filter(\.isDetail) }
     /// テキストの選択肢とセクションにまとめた項目のほかの、選んで決める項目。テキストのセクションより上に、この順に並べる。

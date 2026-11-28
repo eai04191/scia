@@ -4,16 +4,16 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// 「通知の見た目」のトップの画面。上に見本、下に置いた部品の行を置き、その下に部品に結び付かない分類と、レイアウトのファイルなどのセクションを置く。
-/// 部品の行を押すと、その部品のアイテムの画面を、「レイアウト」の行を押すとレイアウトの画面を開く。決まりはdocs/notification-layout.mdの「編集画面」にある。
+/// 部品の行を選択すると、その部品のアイテムの画面を、「レイアウト」の行を選択するとレイアウトの画面を開く。決まりはdocs/notification-layout.mdの「編集画面」にある。
 /// メンションなどの投稿の部品は「投稿の見た目」で決めるので、ここには置かない。プレビューの決まりは「投稿の見た目」と同じで、docs/appearance.mdにある。
 struct NotificationAppearanceEditorView: View {
     typealias Tree = PartLayoutTree<NotificationLayoutPart>
     @Bindable var settings: AppSettings
     @State private var samples: NotificationAppearanceSamples
     @State private var tree: Tree
-    /// 木を変えた回数と、値がまとめて変わった回数。変えるたびに見本の高さを合わせ直す。
+    /// ツリーを変えた回数と、値がまとめて変わった回数。変えるたびに見本の高さを合わせ直す。
     @State private var revision = 0
-    /// この画面の外でレイアウトが変わり、木を作り直した回数。
+    /// この画面の外でレイアウトが変わり、ツリーを作り直した回数。
     @State private var treeGeneration = 0
     @State private var opened: Destination?
     /// 開いたときにレイアウトの画面の上に重ねておく、文字のコンテナの自分の文字の項目。一度重ねたら、戻ってまた開いても重ねないよう、消す。
@@ -77,7 +77,7 @@ struct NotificationAppearanceEditorView: View {
             }
         }
         .onChange(of: settings.layoutStoredValue(NotificationLayoutPart.self)) {
-            // 親に従わせたときや読み込んだときのように、この画面の外で変わったら、木を読み直す。
+            // 親に従わせたときや読み込んだときのように、この画面の外で変わったら、ツリーを再読み込みする。
             guard let refreshed = tree.refreshed(to: settings.layoutTree(NotificationLayoutPart.self)) else { return }
             tree = refreshed.tree
             revision += 1
@@ -116,7 +116,7 @@ struct NotificationAppearanceEditorView: View {
         )
     }
 
-    /// 木の下の節に出す状態。変えた項目の点もここで決める。
+    /// ツリーの下のセクションに出す状態。変えた項目の点もここで決める。
     private var footer: LayoutTreeFooter<NotificationAppearancePage> {
         NotificationLayoutEditing.footer(appearance: Set(NotificationAppearancePage.all.filter { $0.values.contains(where: settings.isModified) || $0.choices.contains(where: settings.isModified) }), settings: settings, isLayoutModified: settings.isNotificationLayoutModified, isAppearanceModified: settings.isNotificationAppearanceModified)
     }
@@ -200,10 +200,10 @@ struct NotificationAppearancePageView: View {
     typealias Tree = PartLayoutTree<NotificationLayoutPart>
     /// 項目を並べる画面。コンテナと空白の指定の画面ではnil。
     let page: NotificationAppearancePage?
-    /// 指定を並べる木の子。部品に結び付かないグループの画面ではnil。
+    /// 指定を並べるツリーの子。部品に結び付かないグループの画面ではnil。
     let id: Tree.ID?
     let tree: Tree
-    /// 編集画面で木を変えた回数。変えるたびに見本の高さを合わせ直す。
+    /// 編集画面でツリーを変えた回数。変えるたびに見本の高さを合わせ直す。
     let revision: Int
     /// 開いた場所。見た目とレイアウトのどちらを開いて始めるかを決める。
     let origin: LayoutItemOrigin
@@ -214,7 +214,7 @@ struct NotificationAppearancePageView: View {
     @State private var focused: AppearanceFocus?
     /// 余白のボックスの図で選んでいる辺。
     @State private var paddingSide = PaddingBoxEditor.Side.top
-    /// コンテナの揃え方とすき間のうち、見本に塗っている印。nilなら、余白の帯を塗る。
+    /// コンテナの揃え方と間隔のうち、見本に塗っているハイライト。nilなら、余白の帯を塗る。
     @State private var layoutMark: AppearanceLayoutMark?
     /// 横のドラッグで値を変えている。見本を、変えた項目の所へ動かすのは離してからにする。
     @State private var editing = AppearanceEditingState()
@@ -324,7 +324,7 @@ struct NotificationAppearancePageView: View {
         }
     }
 
-    /// 見本で帯にするもの。コンテナの揃え方とすき間を選んでいればその印、ほかは子の余白の辺。
+    /// 見本で帯にするもの。コンテナの揃え方と間隔を選んでいればそのハイライト、ほかは子の余白の辺。
     private var layoutBand: AppearanceLayoutBand? {
         if let layoutMark { return .mark(layoutMark) }
         guard let id, let item = tree.item(id) else { return nil }

@@ -57,7 +57,7 @@ CATEGORY_TITLES = {
     "math": "数学",
 }
 SKIPPED_CATEGORIES = {"all", "whatsnew"}
-# 言語ごとの字形の変化形の、名前の最後に付く印。
+# 言語ごとの字形の変化形の、名前の最後に付くマーカー。
 LOCALIZED_SUFFIXES = {"ar", "bn", "el", "gu", "he", "hi", "ja", "km", "kn", "ko", "ml", "mni", "mr", "my", "or", "pa", "ru", "rtl", "sat", "si", "ta", "te", "th", "zh"}
 
 

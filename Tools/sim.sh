@@ -15,7 +15,7 @@
 #     起動済みのアプリに`scia-debug://dump`を送り、画面にある要素の名前と枠（ポイント）を出す。
 #     アプリの中で、アニメーションとスクロールの慣性が止まるのを待ってから書き出すので、操作の直後に呼んでよい。
 #   Tools/sim.sh open '<端末>' <URL>
-#     アプリにURLを送る。アプリが動いていなければ起動し、`scia-debug://dump`に応えるまで送り直して待ってからURLを送る。
+#     アプリにURLを送る。アプリが動いていなければ起動し、`scia-debug://dump`に応えるまで再送して待ってからURLを送る。
 #     起動した直後のアプリは、届いたURLを受け取らずに捨てることがあるため。上限（OPEN_TIMEOUT、既定30秒）を過ぎても応えなければ失敗する。
 #   Tools/sim.sh reset '<端末>'
 #     アプリを終了し、アプリの設定（設定、チューニング、デバッグ用の値）を既定に戻す。端末を割り当てられたときに走らせ、
@@ -298,7 +298,7 @@ command_open() {
         resend=0
         while [ ! -f "$file" ]; do
             [ "$(date +%s)" -lt "$deadline" ] || fail "起動したアプリが${OPEN_TIMEOUT}秒たっても応えない。デバッグビルドでないか、起動で止まっている"
-            # dumpのURLも捨てられることがあるので、3秒ごとに送り直す。
+            # dumpのURLも捨てられることがあるので、3秒ごとに再送する。
             if [ "$(date +%s)" -ge "$resend" ]; then
                 xcrun simctl openurl "$sim" 'scia-debug://dump' 2>/dev/null || fail "scia-debug://を受け付けない。デバッグビルドを入れる"
                 resend=$(( $(date +%s) + 3 ))

@@ -20,7 +20,7 @@ public struct BodyTruncation: Sendable, Equatable {
 
 /// 「続きを読む」で広げた本文と、本文のほかの文字のコンテナ（docs/text-container.mdの「文字のコンテナ」）。
 ///
-/// 投稿は元の投稿のIDで覚え、同じ投稿のブーストや通知の行、引用の囲みもそろえる。Xの投稿は投稿のIDで覚える。本文のほかの文字のコンテナは、投稿と部品の組で覚え、投稿のない通知の行では、通知と部品の組で覚える。覚えるのはアプリを起動している間だけ。
+/// 投稿は元の投稿のIDで記録し、同じ投稿のブーストや通知の行、引用のカードもそろえる。Xの投稿は投稿のIDで記録する。本文のほかの文字のコンテナは、投稿と部品の組で記録し、投稿のない通知の行では、通知と部品の組で記録する。記録するのはアプリを起動している間だけ。
 public struct LongBodyExpansion: Sendable, Equatable {
     /// 広げたものを見分けるキー。
     public enum Key: Hashable, Sendable {

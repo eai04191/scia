@@ -547,7 +547,7 @@ public enum TuningCatalog {
         defaultValue: 0.85
     )
 
-    /// ダークモードで、灰色のカードの明るさの上限。白い地のアバターの人のカードが、黒い画面の中で明るい面として浮かないようにする。
+    /// ダークモードで、灰色のカードの明るさの上限。白い地のアバターの人のカードが、黒い画面の中で明るいカードとして浮かないようにする。
     public static let profileAccentDarkNeutralMaxLightness = NumberTuning(
         id: "profile.accentDarkNeutralMaxLightness",
         title: "ダークモードの灰色のカードの明るさの上限",
@@ -1019,7 +1019,7 @@ public enum TuningCatalog {
         defaultValue: 4
     )
 
-    /// 絵文字、アバター、添付ファイルの画像を、通信の失敗やサーバーの一時的な障害で読めなかったあと、読み直すまでの最初の間隔。続けて失敗するたびに倍にする。
+    /// 絵文字、アバター、添付ファイルの画像を、通信の失敗やサーバーの一時的な障害で読めなかったあと、再読み込みするまでの最初の間隔。続けて失敗するたびに倍にする。
     public static let imageRetryInitialDelay = NumberTuning(
         id: "images.retryInitialDelay",
         title: "読めなかった画像を再読み込みするまでの最初の間隔（秒）",

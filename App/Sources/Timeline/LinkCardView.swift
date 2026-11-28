@@ -210,7 +210,7 @@ final class LinkCardView: UIButton {
         }
     }
 
-    /// 入れ替えの途中で重ねている、古い文字の像とリンクのアイコンの複製。
+    /// 入れ替えの途中で重ねている、古い文字のスナップショットとリンクのアイコンの複製。
     private var transitionSnapshots: [UIView] = []
 
     private func removeTransitionSnapshots(_ snapshots: [UIView]? = nil) {
@@ -288,7 +288,7 @@ final class LinkCardView: UIButton {
     }
 
     /// 閲覧注意のぼかし。下のサムネイルは画像を読まずにblurhashで描くため、添付ファイルのぼかしと同じく、色が透けて見える薄い素材にする。
-    /// サムネイルには文字が入りきらないため、添付ファイルを1列に並べるときと同じく、アイコンだけを出す。押されたらサムネイルが受ける。
+    /// サムネイルには文字が入りきらないため、添付ファイルを1列に並べるときと同じく、アイコンだけを出す。タップされたらサムネイルが受ける。
     static func makeCover() -> UIView {
         let effect = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
         effect.isUserInteractionEnabled = false
@@ -683,7 +683,7 @@ final class LinkCardView: UIButton {
         incoming.removeFromSuperview()
     }
 
-    /// リンクのアイコンの複製を重ねて薄くする。アイコンそのものは並べ方が濃さを決めるため、動かさずに隠す。
+    /// リンクのアイコンの複製を重ねて薄くする。アイコンそのものは並べ方が不透明度を決めるため、動かさずに隠す。
     private func fadeOutSymbol(duration: TimeInterval) {
         let copy = UIImageView(image: symbolView.image)
         copy.tintColor = symbolView.tintColor

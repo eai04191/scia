@@ -85,7 +85,7 @@ public enum AppearanceHighlight: Equatable, Sendable {
         case enclose
         /// その場所を塗る。gapや余白のように、塗る場所に部品がない項目に使う。
         case fill
-        /// その場所に斜線の網をかける。レイアウトのコンテナのすき間に使う。
+        /// その場所に斜線の網をかける。レイアウトのコンテナの間隔に使う。
         case hatch
     }
 

@@ -154,7 +154,7 @@ struct StackLayoutTests {
         #expect(result.measure.visualTop == 3)
     }
 
-    /// 縦並びでは、前の子の下の余白、すき間、その子の上の余白を足したものが、見た目の端どうしのあいだになる。左右の余白は、並びの端とのあいだに取り、そのぶん狭く測る。
+    /// 縦並びでは、前の子の下の余白、間隔、その子の上の余白を足したものが、見た目の端どうしのあいだになる。左右の余白は、並びの端とのあいだに取り、そのぶん狭く測る。
     @Test func verticalPaddingAddsToTheGapAndInsetsTheWidth() throws {
         let node = Node.stack(StackLayoutStack(axis: .vertical, children: [
             StackLayoutChild(.part(.name), padding: StackLayoutInsets(top: 0, leading: 0, bottom: 2, trailing: 0)),
@@ -169,7 +169,7 @@ struct StackLayoutTests {
         #expect(result.measure.size.height == media.maxY + 7)
     }
 
-    /// 横並びでは、余白をすき間に足す。上の余白は、上端で揃えたときに中身を下げる。
+    /// 横並びでは、余白を間隔に足す。上の余白は、上端で揃えたときに中身を下げる。
     @Test func horizontalPaddingAddsToTheGapAndShiftsTheAlignment() throws {
         let node = Node.stack(StackLayoutStack(axis: .horizontal, alignment: .textTop, children: [
             StackLayoutChild(.part(.name), length: .fit, padding: StackLayoutInsets(top: 0, leading: 0, bottom: 0, trailing: 3)),
@@ -196,7 +196,7 @@ struct StackLayoutTests {
         #expect(body.minX == 100)
     }
 
-    /// 残りの幅で縮めた固定値の子も、後ろの子が出ないと分かったら、取っておいたすき間の分だけ広く測り直す。
+    /// 残りの幅で縮めた固定値の子も、後ろの子が出ないと分かったら、取っておいた間隔の分だけ広く測り直す。
     @Test func clampedFixedSlotIsRemeasuredWhenALaterChildIsHidden() throws {
         let inner = Node.stack(StackLayoutStack(axis: .horizontal, children: [
             StackLayoutChild(.part(.name), length: .fixed(100)),
@@ -410,7 +410,7 @@ struct StackLayoutWidthTests {
         StackLayoutMeasure(size: CGSize(width: width, height: 20))
     }
 
-    /// 中身に合わせる子が残りの幅を使い切っても、すき間を足して全体の幅を超えない。
+    /// 中身に合わせる子が残りの幅を使い切っても、間隔を足して全体の幅を超えない。
     @Test func fitChildrenLeaveRoomForSpacing() throws {
         let node = StackLayoutNode<Part>.stack(StackLayoutStack(axis: .horizontal, children: [
             StackLayoutChild(.part(.first), length: .fit),
@@ -523,7 +523,7 @@ struct StackLayoutBaselineTests {
         case name, time, body
     }
 
-    /// ベースラインで揃えた並びは、後ろの子の文字が大きくても、最初の子の字面から上の部品とのすき間を取り、大きい文字を上へはみ出させる。
+    /// ベースラインで揃えた並びは、後ろの子の文字が大きくても、最初の子の字面から上の部品との間隔を取り、大きい文字を上へはみ出させる。
     @Test func baselineRowTakesItsTopFromTheFirstChild() throws {
         let row = StackLayoutNode<Part>.stack(StackLayoutStack(axis: .horizontal, alignment: .firstBaseline, children: [
             StackLayoutChild(.part(.name), length: .fit),

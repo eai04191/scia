@@ -173,7 +173,7 @@ public struct StatusMenuTree {
         public let otherAccountRelationIDs: @MainActor (_ found: Status, OtherAccount) -> [String]
         /// 「別のアカウントで」の中で、見つけた投稿のほかに出す人（ブーストした人、通知した人）。探し直すときに、まだ見つけていない人をそのサーバーで探す。
         public let otherAccountPeople: [Account]
-        /// ユーザーのメニューの「別のアカウントで」の、ほかのアカウントのアバターと、前に見つけた人との関係を読み直す。メニューを開くときに呼ぶ。
+        /// ユーザーのメニューの「別のアカウントで」の、ほかのアカウントのアバターと、前に見つけた人との関係を再読み込みする。メニューを開くときに呼ぶ。
         public let refreshOtherAccountUsers: @MainActor () -> Void
     }
 

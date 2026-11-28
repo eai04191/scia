@@ -66,7 +66,7 @@ struct SymbolPaletteTests {
         #expect(SymbolPalette.searchResults(matching: "reply a", in: reply).map(\.name) == ["arrowshape.turn.up.left.2"])
     }
 
-    /// データで同じ分類が2度書かれたアイコン（macOS 27.2.1の`camera.filters`）も、その分類に1度だけ並べる。ピッカーは、同じまとまりに同じアイコンが2つあると並べられない。
+    /// データで同じ分類が2度書かれたアイコン（macOS 27.2.1の`camera.filters`）も、その分類に1度だけ並べる。ピッカーは、同じグループに同じアイコンが2つあると並べられない。
     @Test func symbolListedTwiceInACategoryAppearsOnce() {
         let categories = [SymbolCategory(key: "a", title: "A", icon: "a")]
         let sections = SymbolPalette.sections(symbols: [PaletteSymbol(name: "twice", categories: [0, 0])], categories: categories, recentNames: [], recentLimit: 0)
@@ -76,7 +76,7 @@ struct SymbolPaletteTests {
         }
     }
 
-    /// 検索語がなければまとまりごとに並べ、空白だけの語も検索していないとみなす。語があれば、見つからなくても検索の結果だけを並べる。
+    /// 検索語がなければグループごとに並べ、空白だけの語も検索していないとみなす。語があれば、見つからなくても検索の結果だけを並べる。
     @Test func contentSwitchesToSearchResultsOnlyWithAQuery() {
         let categories = [SymbolCategory(key: "a", title: "A", icon: "a")]
         let symbols = [PaletteSymbol(name: "star", categories: [0]), PaletteSymbol(name: "heart", categories: [0])]
@@ -100,7 +100,7 @@ struct SymbolPaletteTests {
         #expect(SymbolPalette.available(symbols, on: version) { $0 != "missing" }.map(\.name) == ["old", "current"])
     }
 
-    /// 最近使ったアイコンは新しい順に覚え、同じアイコンは先頭へ移す。
+    /// 最近使ったアイコンは新しい順に記録し、同じアイコンは先頭へ移す。
     @MainActor @Test(.scratch) func recentSymbolsKeepsNewestFirst() {
         let recent = RecentSymbols(defaults: TestScratch.defaults("SymbolPaletteTests.recent"))
         recent.record("star")

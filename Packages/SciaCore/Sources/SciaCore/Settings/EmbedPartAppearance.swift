@@ -53,12 +53,12 @@ public enum QuotePartAppearance {
         }
     }
 
-    /// 囲みの中のフィルターの警告は、投稿と同じ部品で描く（docs/quote-layout.md）。
+    /// カードの中のフィルターの警告は、投稿と同じ部品で描く（docs/quote-layout.md）。
     public struct FilterWarning: AppearanceReads {
         public init(_ s: AppearanceSource) {}
     }
 
-    /// 囲みの中の注意書きは、投稿と同じ部品で描く（docs/quote-layout.md）。
+    /// カードの中の注意書きは、投稿と同じ部品で描く（docs/quote-layout.md）。
     public struct Spoiler: AppearanceReads {
         public init(_ s: AppearanceSource) {}
     }
@@ -70,7 +70,7 @@ public enum QuotePartAppearance {
         }
     }
 
-    /// 囲みの中のメディアは、並べ方のほかは、投稿のメディアと同じ見た目にする。「投稿と同じ」の並べ方も、投稿のメディアに従う。
+    /// カードの中のメディアは、並べ方のほかは、投稿のメディアと同じ見た目にする。「投稿と同じ」の並べ方も、投稿のメディアに従う。
     public struct Media: AppearanceReads {
         public let arrangement: EmbedMediaArrangement
         public let post: PostPartAppearance.Media
@@ -79,7 +79,7 @@ public enum QuotePartAppearance {
             post = s.follow(PostPartAppearance.Media.self, as: SettingsTexts.Appearance.quoteMedia)
         }
 
-        /// 囲みの中で使う並べ方。
+        /// カードの中で使う並べ方。
         public var resolvedArrangement: MediaArrangement {
             arrangement.resolved(post: post.arrangement)
         }
@@ -218,7 +218,7 @@ public enum NotificationPartAppearance {
     }
 }
 
-/// 引用の囲みを組むときに読む、部品ごとの読む型。
+/// 引用のカードを組むときに読む、部品ごとの読む型。
 @MainActor
 public struct QuoteRowAppearance {
     public typealias Q = QuotePartAppearance
@@ -229,7 +229,7 @@ public struct QuoteRowAppearance {
     public let body: Q.Body
     public let media: Q.Media
     public let translationMark: Q.TranslationMark
-    /// 囲みの中で、アニメーションするカスタム絵文字を動かすか。囲みの名前と本文のどれかが動かすなら動かす。
+    /// カードの中で、アニメーションするカスタム絵文字を動かすか。カードの名前と本文のどれかが動かすなら動かす。
     public let animatesCustomEmojis: Bool
 
     public init(_ s: AppearanceSource) {

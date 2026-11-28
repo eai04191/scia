@@ -959,7 +959,7 @@ final class SessionController {
         }
     }
 
-    /// 投稿欄の書いているアカウントのアバターは切り抜いた画像で持つので、アバターの角の丸みが変わったら切り抜き直す。
+    /// 投稿欄の書いているアカウントのアバターは切り抜いた画像で持つので、アバターの角の丸さが変わったら切り抜き直す。
     private func observeAvatarShape() {
         withObservationTracking {
             _ = settings.global.avatar.shape
@@ -1405,7 +1405,7 @@ final class SessionController {
 
     /// 足した項目のアイコンを、「タブ」ボタンから切り替えタブへ飛ばす。決まりはdocs/tabs.mdの「ユーザーのハッシュタグ」にある。
     /// 切り替えタブのボタンを見分けられないときと、「視差効果を減らす」がオンのときは飛ばさない。
-    /// プロフィールは、その人のアバターを決まった長さだけ待って読み、読めなければアイコンで飛ばす。押してから飛び出すまでが遅れて、別の画面で飛ばないようにするため。
+    /// プロフィールは、その人のアバターを決まった長さだけ待って読み、読めなければアイコンで飛ばす。タップしてから飛び出すまでが遅れて、別の画面で飛ばないようにするため。
     private func flyAddedTab(_ item: TabItem, avatarURL: URL?, from barItem: UIBarButtonItem?) {
         guard !UIAccessibility.isReduceMotionEnabled, let barItem, let window = tabs.tabBarController.view.window,
               let destination = tabs.switchTabButton, destination.window === window,
@@ -1621,7 +1621,7 @@ final class SessionController {
 
     // MARK: - プロフィール
 
-    /// アバターや通知の送った人のように、探さずに開けるプロフィールを開く。後から押したものを勝たせるため、探している途中のプロフィールは止める。
+    /// アバターや通知の送った人のように、探さずに開けるプロフィールを開く。後から選択したものを勝たせるため、探している途中のプロフィールは止める。
     private func openProfile(_ account: Account, from source: UIViewController) {
         profileOpening.cancel()
         pushProfile(account, from: source)
@@ -3573,7 +3573,7 @@ final class SessionController {
         controller.setShown(true)
     }
 
-    /// 並びにないリストのタイムラインを、名前を読んでから選んでいるタブに積む。
+    /// 並びにないリストのタイムラインを、名前を読んでから選んでいるタブにプッシュする。
     private func showList(id: String) {
         let client = client
         push("list", {
@@ -4734,7 +4734,7 @@ final class SessionController {
     }
 
     /// 決まったタブに開く行き先（`.tab`、`.userTab`、保留中の通知）なら、そのタブが並びにあって有効か。ほかの行き先はtrue。
-    /// 検索、ブックマーク、お気に入り、予約投稿、フォロー中のハッシュタグ、リストは、タブを無効にしていても選んでいるタブに積んで開くので、true。
+    /// 検索、ブックマーク、お気に入り、予約投稿、フォロー中のハッシュタグ、リストは、タブを無効にしていても選んでいるタブにプッシュして開くので、true。
     private func canShowTab(of destination: AppDestination) -> Bool {
         let item: TabItem?
         switch destination {
@@ -5074,7 +5074,7 @@ private final class ServerFeedRegistry {
 private final class ProfileTabRegistry {
     private struct Entry {
         let navigation: ContentNavigationController
-        /// アカウントを読む画面。プロフィール画面に差し替えたあとも、アバターを読み直すのに使う。
+        /// アカウントを読む画面。プロフィール画面に差し替えたあとも、アバターを再読み込みするのに使う。
         let loading: ProfileTabLoadingViewController
         /// この項目で始めた処理の持ち主。外したときに閉じ、読み込みと新着の再読み込みを止める。
         let tasks: TaskScope
@@ -5430,7 +5430,7 @@ private final class LocalReactionEmojiRelay {
 }
 
 private extension TabItem {
-    /// タブを無効にしていても、選んでいるタブに積んで開ける項目か。
+    /// タブを無効にしていても、選んでいるタブにプッシュして開ける項目か。
     var pushesWhenDisabled: Bool {
         switch self {
         case .bookmarks, .favourites, .scheduled, .followedTags, .list: true

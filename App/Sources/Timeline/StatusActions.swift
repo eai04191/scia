@@ -87,7 +87,7 @@ extension TimelineViewController {
         }
         var tree = statusMenuTree(status: status, notification: notification, id: id, canSelectText: body != nil)
         tree.customEmoji = { emojis.node(for: $0) }
-        // メニューを開くので、ハッシュタグの状態と、ほかのアカウントのアバターを、次に開くときのために読み直す。
+        // メニューを開くので、ハッシュタグの状態と、ほかのアカウントのアバターを、次に開くときのために再読み込みする。
         tree.hashtagActions = hashtagMenuActions
         tree.otherAccounts = otherAccounts?.list() ?? []
         let built = tree.menu(groups: groups ?? defaultStatusMenuGroups(for: id, status: status), includesFollowRequest: groups == nil)
@@ -415,7 +415,7 @@ extension TimelineViewController {
         return otherAccountMenuIcon(for: account)
     }
 
-    /// アイコンのプレースホルダーを返し、`loadPendingMenuIcons()`で読んで差し替えるよう積む。
+    /// アイコンのプレースホルダーを返し、`loadPendingMenuIcons()`で読んで差し替えるようキューに入れる。
     private func pendingMenuIcon(_ source: PendingMenuIcon.Source) -> UIImage {
         let placeholder = contextMenuIcons.placeholder(symbolName: "person.crop.circle", side: Self.menuIconSide, traitCollection: traitCollection)
         pendingMenuIcons.append(PendingMenuIcon(source: source, placeholder: placeholder))
@@ -486,7 +486,7 @@ extension TimelineViewController {
     private func loadMenuIcon(of account: Account, replacing placeholder: UIImage, displaySettings: AppSettings? = nil) {
         guard let key = userMenuIconKey(of: account, displaySettings: displaySettings) else { return }
         Task(.action) { [weak self] in
-            // 使う人が開いたメニューなので、前に読めなかったアバターも間隔を待たずに読み直す。
+            // 使う人が開いたメニューなので、前に読めなかったアバターも間隔を待たずに再読み込みする。
             guard let self, let image = try? await avatarImages.image(for: key, retriesNow: true),
                   let icon = Self.userMenuIcon(image, appearance: renderValues.global.avatar) else { return }
             contextMenuIcons.setIcon(icon, for: placeholder)

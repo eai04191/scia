@@ -2,7 +2,7 @@ public import CoreGraphics
 
 /// 数値の行やボックスの図の辺を横にドラッグして、値を連続的に変える（スクラブ）。決まりはdocs/appearance.mdの「スクラブ」にある。
 public struct NumberScrub: Sendable, Equatable {
-    /// 値が変わったときに返す知らせ。
+    /// 値が変わったときに返すイベント。
     public enum Event: Sendable, Equatable {
         /// 1刻み以上動いた。
         case step
@@ -35,7 +35,7 @@ public struct NumberScrub: Sendable, Equatable {
     }
 
     /// 始めてからの横の動き`translation`で値を決める。最初の1刻み分を動かすまでは変えず、刻みに吸い付かせ、範囲の端で止める。
-    /// - Returns: 値が変わったか、端に当たったときの知らせ。どちらでもなければnil。
+    /// - Returns: 値が変わったか、端に当たったときのイベント。どちらでもなければnil。
     public mutating func update(translation: CGFloat) -> Event? {
         let steps = (translation / pointsPerStep).rounded(.towardZero)
         // 最初の1刻みまでは、刻みの倍数でない値（打って入れた8.5など）も、そのまま残す。

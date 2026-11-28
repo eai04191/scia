@@ -120,7 +120,7 @@ struct LongBodyTests {
         #expect(abs(try #require(harness.windowMinY(of: .status(original.id))) - y) < 0.01)
     }
 
-    /// 通知の行の本文を「続きを読む」で広げると、同じ投稿を再掲する上の行も伸びるが、押した行の位置は動かさない。
+    /// 通知の行の本文を「続きを読む」で広げると、同じ投稿を再掲する上の行も伸びるが、選択した行の位置は動かさない。
     @Test func expandingNotificationBodyKeepsPressedRow() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }

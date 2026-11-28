@@ -70,9 +70,9 @@ extension StackLayout {
 
     static func grid<Part>(_ grid: StackLayoutGrid<Part>, width: CGFloat, height: CGFloat?, measure: Measurer<Part>, replaying: Bool) -> StackLayoutResult<Part>? {
         let cells = grid.placement()
-        // 子を測った結果を、子と幅ごとに覚え、同じ幅では使い直す。
+        // 子を測った結果を、子と幅ごとにキャッシュし、同じ幅では使い直す。
         var measuredChildren: [Int: [CGFloat: StackLayoutResult<Part>?]] = [:]
-        // `remeasuring`は、同じ子を別の幅で測った後に、マスの幅で測り直すか。中の部品は、覚えた結果を使う。入れ子で同じ部品を同じ幅で測り直さないため。
+        // `remeasuring`は、同じ子を別の幅で測った後に、マスの幅で測り直すか。中の部品は、キャッシュした結果を使う。入れ子で同じ部品を同じ幅で測り直さないため。
         func measureChild(_ index: Int, width: CGFloat, remeasuring: Bool) -> StackLayoutResult<Part>? {
             if let cached = measuredChildren[index]?[width] { return cached }
             let result = layout(grid.children[index], width: width, height: nil, measure: measure, replaying: replaying || remeasuring)
@@ -109,7 +109,7 @@ extension StackLayout {
                 bottomEdges[row] = max(bottomEdges[row], top + item.result.measure.size.height - item.result.measure.visualBottom)
             }
         }
-        // 出ている子がかかっていない行は、高さもすき間も取らない。
+        // 出ている子がかかっていない行は、高さも間隔も取らない。
         let shownRows = (0..<rowCount).filter { row in items.contains { $0.cell.covers(row: row) } }
         func rowTops() -> [CGFloat] {
             var tops = Array(repeating: CGFloat(0), count: rowCount)
@@ -209,7 +209,7 @@ extension StackLayout {
             let rows = shownRows.map { StackLayoutGuide<Part>.Line(index: $0, start: tops[$0], end: tops[$0] + heights[$0]) }
             var guide = StackLayoutGuide(tag: tag, kind: .grid, frame: CGRect(x: 0, y: 0, width: width, height: totalHeight), slots: slotGuides, columns: columns, rows: rows)
             guide.alignmentLines = shownRows.map { tops[$0] + lines[$0] }
-            // 行のすき間は字面の端どうしで取るが、示すのは行の枠どうしのあいだにする。字面の端までにすると、揃え方で下がった子の上のような、行の中まで含むため。
+            // 行の間隔は字面の端どうしで取るが、示すのは行の枠どうしのあいだにする。字面の端までにすると、揃え方で下がった子の上のような、行の中まで含むため。
             guide.verticalGaps = zip(shownRows, shownRows.dropFirst()).map { upper, lower in
                 StackLayoutGuide<Part>.Line(index: upper, start: tops[upper] + heights[upper], end: tops[lower])
             }
@@ -228,7 +228,7 @@ extension StackLayout {
     }
 
     /// 列の幅と、出ている子をマスの幅で測った結果。出ている子のない列の幅はnil。
-    /// 中身に合わせる列は、1列だけを取る子を、ほかの出ている列の固定値とすき間を除いた幅で測り、いちばん広い幅にする。余りを使う列は残りを等分する。
+    /// 中身に合わせる列は、1列だけを取る子を、ほかの出ている列の固定値と間隔を除いた幅で測り、いちばん広い幅にする。余りを使う列は残りを等分する。
     /// ほかの子は、決まった列の幅で一度だけ測る。中身に合わせる列で先に測った子は、測った幅がマスの幅と同じか、部品で、マスに収まっていれば使い直す。
     /// グリッドを入れ子にしたときに、同じ部品を入れ子の深さに対して倍々の回数だけ測らないため。
     /// 出ている列は測るまで分からないので、まず中身のある列が出ているものとして決め、外れた列があれば決め直す。

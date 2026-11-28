@@ -31,7 +31,7 @@ class EmojiLabel: TextKitLabel {
         }
     }
 
-    /// 窓に開いたアカウントの設定。ラベルは投稿の本文などの中で何段も親から作られるので、窓から読む。
+    /// ウィンドウに開いたアカウントの設定。ラベルは投稿の本文などの中で何段も親から作られるので、ウィンドウから読む。
     var settings: AppSettings { traitCollection.appSettings }
     /// リンクのタップで、タップと長押しの設定によらず、いつも開く。メニューも出さない。「投稿の見た目」のプレビューの見本で使う。
     var opensLinksOnTapOnly = false
@@ -39,17 +39,17 @@ class EmojiLabel: TextKitLabel {
     var onTapLink: ((RichText.LinkDestination) -> Void)?
     /// ハッシュタグのメニューの「ユーザーの投稿」で開くユーザー。投稿の本文なら投稿した人、プロフィールならその人。nilなら項目を出さない。
     var hashtagAccount: Account?
-    /// 見せている範囲。ラベルの座標で書く。レイアウトでコンテナの枠からはみ出して切るかぼかした先のリンクを、押せないようにする。nilなら絞らない。
+    /// 見せている範囲。ラベルの座標で書く。レイアウトでコンテナの枠からはみ出して切るかぼかした先のリンクを、ヒット領域から外す。nilなら絞らない。
     var visibleBounds: CGRect?
-    /// リンクの外の文字への押下も受ける。ラベルに付けたタップのジェスチャーで、文字全体の押下を受けるときに立てる（通知の見出しなど）。
+    /// リンクの外の文字へのタッチも受ける。ラベルに付けたタップのジェスチャーで、文字全体のタッチを受けるときに立てる（通知の見出しなど）。
     var receivesTouchesOutsideLinks = false
-    /// リンクの上の押下だけを受ける、ラベルと同じ大きさの透明な部品。`enableLinks()`で置く。
-    /// MacのDesigned for iPadでは、アクティブでないウィンドウへの最初のクリックを、押された場所のビューが`UIControl`のときだけアプリに渡し、
-    /// それ以外はウィンドウを前に出すだけで捨てる。ラベルにタップのジェスチャーを付けるだけだと、リンクを押してもまずウィンドウが前に出るだけになるため、
-    /// リンクの上で押されたビューが`UIControl`になるようにする。
+    /// リンクの上のタッチだけを受ける、ラベルと同じ大きさの透明な部品。`enableLinks()`で置く。
+    /// MacのDesigned for iPadでは、アクティブでないウィンドウへの最初のクリックを、クリックした場所のビューが`UIControl`のときだけアプリに渡し、
+    /// それ以外はウィンドウを前に出すだけで捨てる。ラベルにタップのジェスチャーを付けるだけだと、リンクをクリックしてもまずウィンドウが前に出るだけになるため、
+    /// リンクの上でクリックしたビューが`UIControl`になるようにする。
     private var linkHitArea: LinkHitArea?
 
-    /// 文字の中のリンクを押せるようにする。
+    /// 文字の中のリンクを有効にする。
     final func enableLinks() {
         guard linkHitArea == nil else { return }
         isUserInteractionEnabled = true
@@ -60,8 +60,8 @@ class EmojiLabel: TextKitLabel {
         linkHitArea = hitArea
     }
 
-    /// リンクを押せるようにしたラベルは、リンクの外では当たりにならず、押下は後ろのビューに渡る。リンクの上では、重ねた`linkHitArea`が当たりになる。
-    /// ラベル自身が当たりになると、Xの投稿の囲みのようにボタンの中に置いたとき、リンクの外を押してもボタンが反応しない。
+    /// リンクを有効にしたラベルは、リンクの外では当たりにならず、タッチは後ろのビューに渡る。リンクの上では、重ねた`linkHitArea`が当たりになる。
+    /// ラベル自身が当たりになると、Xの投稿のカードのようにボタンの中に置いたとき、リンクの外をタップしてもボタンが反応しない。
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let view = super.hitTest(point, with: event)
         guard linkHitArea != nil else { return view }

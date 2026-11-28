@@ -18,7 +18,7 @@ struct InlineTextTests {
         return try #require(InlineItem(child) { _ in 0 })
     }
 
-    /// 先頭の子、自分の文字、末尾の子の順につなぎ、あいだにだけすき間の空白を挟む。
+    /// 先頭の子、自分の文字、末尾の子の順につなぎ、あいだにだけ間隔の空白を挟む。
     @Test func joinsInOrderWithGapsBetween() throws {
         let composed = try #require(try Self.item(leading: [.name], trailing: [.time]).composed(own: Self.text("本文")) { part in
             part == .name ? Self.text("名前") : part == .time ? Self.text("1分") : nil
@@ -29,7 +29,7 @@ struct InlineTextTests {
         #expect(abs(kern + space - 4) < 0.001)
     }
 
-    /// 中身のない子は、すき間ごと除く。
+    /// 中身のない子は、間隔ごと除く。
     @Test func emptyChildTakesNoGap() throws {
         let composed = try Self.item(leading: [.name], trailing: [.time]).composed(own: Self.text("本文")) { $0 == .time ? Self.text("1分") : nil }
         #expect(composed?.string == "本文 1分")
@@ -42,7 +42,7 @@ struct InlineTextTests {
         #expect(item.composed(own: nil) { _ in nil } == nil)
     }
 
-    /// コピーする文字には、インラインの子とすき間の空白を入れない。
+    /// コピーする文字には、インラインの子と間隔の空白を入れない。
     @Test func copiedTextLeavesOutInlineChildren() throws {
         let composed = try #require(try Self.item(leading: [.name], trailing: [.time]).composed(own: Self.text("本文")) { part in
             part == .name ? Self.text("名前") : Self.text("1分")
@@ -59,7 +59,7 @@ struct InlineTextTests {
         #expect(composed.string == "\u{FFFC}名前 本文")
     }
 
-    /// 見本でインラインのすき間を帯で示すため、すき間の空白を描く枠を、すき間の長さで返す。
+    /// 見本でインラインの間隔を帯で示すため、間隔の空白を描く枠を、間隔の長さで返す。
     @Test func gapFramesCoverTheGaps() throws {
         let composed = try #require(try Self.item(leading: [.name], trailing: [.time], gap: .length(12)).composed(own: Self.text("本文")) { part in
             part == .name ? Self.text("名前") : Self.text("1分")

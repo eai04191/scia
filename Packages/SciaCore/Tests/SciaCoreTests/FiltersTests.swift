@@ -159,7 +159,7 @@ struct FiltersTests {
         #expect(transport.requests.map { $0.url?.path() } == ["/api/v2/filters", "/api/v2/filters", "/api/v2/filters/1"])
     }
 
-    /// リストを読む前に保存しても、保存した1件だけをリストにしない。サーバーにあるほかのフィルターが、読み直すまで見えなくなるため。
+    /// リストを読む前に保存しても、保存した1件だけをリストにしない。サーバーにあるほかのフィルターが、再読み込みするまで見えなくなるため。
     @Test func savingBeforeLoadKeepsListUnloaded() async throws {
         let transport = RoutedTransport { _ in (200, Self.body(id: "3", title: "ab")) }
         let model = FiltersModel(api: FiltersModel.API(client: client(transport)), tasks: TaskScope())
@@ -249,7 +249,7 @@ struct FiltersTests {
         #expect(!transport.requests.contains { $0.httpMethod == "DELETE" })
     }
 
-    /// 読んでいる間に保存したら、保存する前の応答で古いリストに戻さず、読み直す。
+    /// 読んでいる間に保存したら、保存する前の応答で古いリストに戻さず、再読み込みする。
     @Test func loadStartedBeforeSaveDoesNotOverwrite() async throws {
         let gate = Gate()
         let saved = SavedFlag()
@@ -276,7 +276,7 @@ struct FiltersTests {
     }
 }
 
-/// 保存を受け付けたか。読み直したときの応答を、保存の前と後で変えるため。
+/// 保存を受け付けたか。再読み込みしたときの応答を、保存の前と後で変えるため。
 private final class SavedFlag: Sendable {
     private let state = Mutex(false)
     var isSet: Bool { state.withLock { $0 } }

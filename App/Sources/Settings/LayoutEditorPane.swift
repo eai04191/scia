@@ -14,7 +14,7 @@ final class AppearancePreviewPaneController<List: UIViewController>: UIViewContr
     private let handle = UIHostingController(rootView: LayoutPreviewHandle())
     private let divider = UIView()
     private(set) var isLayoutForm: Bool
-    /// レイアウトプレビューでつまみを使って最後に決めた見本の場所の高さ。画面を開いている間だけ覚える。
+    /// レイアウトプレビューでつまみを使って最後に決めた見本の場所の高さ。画面を開いている間だけ保持する。
     private var chosenLayoutHeight: CGFloat?
     private var dragStartHeight: CGFloat?
     /// 今の見本の場所の高さ。まだ置いていなければnil。
@@ -328,7 +328,7 @@ struct LayoutOverviewPaneArea<Kind: LayoutEditorKind>: View {
     let tree: PartLayoutTree<Kind.Part>
     var footer = LayoutTreeFooter<Kind.Page>()
     let actions: LayoutTreeActions<Kind>
-    /// 画面に出た回数。重ねた画面から戻ったときは、そこで変えた値で見本が変わっているので、開き直す。
+    /// 画面に出た回数。プッシュした画面から戻ったときは、そこで変えた値で見本が変わっているので、開き直す。
     @State private var appearances = 0
 
     var body: some View {
@@ -341,7 +341,7 @@ struct LayoutOverviewPaneArea<Kind: LayoutEditorKind>: View {
     }
 }
 
-/// レイアウトの画面の、木のリスト。
+/// レイアウトの画面の、ツリーのリスト。
 struct LayoutTreeList<Kind: LayoutEditorKind>: UIViewControllerRepresentable {
     let tree: PartLayoutTree<Kind.Part>
     var footer = LayoutTreeFooter<Kind.Page>()
@@ -358,8 +358,8 @@ struct LayoutTreeList<Kind: LayoutEditorKind>: UIViewControllerRepresentable {
     }
 }
 
-/// レイアウトの画面。上に見本、下にレイアウトの木と置いていない部品を並べる。見本の倍率と見本の場所の高さは、アイテムの画面と同じ決まりにする（docs/post-layout.mdの「編集画面」）。
-/// 行を押すと、レイアウトの側を開いたアイテムの画面を開く。
+/// レイアウトの画面。上に見本、下にレイアウトのツリーと置いていない部品を並べる。見本の倍率と見本の場所の高さは、アイテムの画面と同じ決まりにする（docs/post-layout.mdの「編集画面」）。
+/// 行を選択すると、レイアウトの側を開いたアイテムの画面を開く。
 struct LayoutTreeScreen<Kind: LayoutEditorKind, Item: View>: View {
     let timeline: TimelineViewController
     let entries: [TimelineEntry]
@@ -367,7 +367,7 @@ struct LayoutTreeScreen<Kind: LayoutEditorKind, Item: View>: View {
     var sampleKey: AnyHashable?
     var guideRows = AppearanceGuideRows.posts
     let tree: PartLayoutTree<Kind.Part>
-    /// 木を作り直した回数。作り直すとコンテナのIDが振り直されるので、開いているコンテナのアイテムの画面を閉じる。開いたままだと、別のコンテナを指す。
+    /// ツリーを作り直した回数。作り直すとコンテナのIDが振り直されるので、開いているコンテナのアイテムの画面を閉じる。開いたままだと、別のコンテナを指す。
     let treeGeneration: Int
     var footer = LayoutTreeFooter<Kind.Page>()
     let actions: LayoutTreeActions<Kind>
@@ -428,7 +428,7 @@ struct LayoutTreeScreen<Kind: LayoutEditorKind, Item: View>: View {
         switch id {
         case .part(let part): .screen(Kind.destination(of: Kind.page(of: part)))
         case .text(let part): .screen(Kind.ownTextDestination(of: part))
-        case .box, .spacer: .withoutURL(reason: "コンテナと空白の番号は、木を作り直すたびに振り直すので、URLに書いても同じ項目を指せないため")
+        case .box, .spacer: .withoutURL(reason: "コンテナと空白の番号は、ツリーを作り直すたびに振り直すので、URLに書いても同じ項目を指せないため")
         }
     }
 

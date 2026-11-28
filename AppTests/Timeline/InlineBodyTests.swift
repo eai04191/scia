@@ -37,7 +37,7 @@ struct InlineBodyTests {
         var configuration = controller.contentConfiguration(for: try status(content: content), base: .cell())
         configuration.onOpenLink = opened
         let view = configuration.makeContentView()
-        // 時刻を相対の表記で出すよう、書いた少しあとを今にして描き直す。
+        // 時刻を相対の表記で出すよう、書いた少しあとを今にして再描画する。
         let post = try #require(view as? PostContentView)
         post.now = { [createdAt] in createdAt.addingTimeInterval(30) }
         post.configuration = configuration
@@ -78,7 +78,7 @@ struct InlineBodyTests {
         return CGPoint(x: frame.midX, y: frame.midY)
     }
 
-    /// 名前の中の本文のリンクは、名前を1行で描いても、折り返して描いても押せる。リンクの外の名前の押下は、今までどおり行に渡す。
+    /// 名前の中の本文のリンクは、名前を1行で描いても、折り返して描いても選択できる。リンクの外の名前の選択は、今までどおり行に渡す。
     @Test(arguments: [true, false])
     func linkInBodyInNameOpens(nameIsSingleLine: Bool) throws {
         var opened: [RichText.LinkDestination] = []
@@ -134,7 +134,7 @@ struct InlineBodyTests {
         #expect(!body.canSelectText)
     }
 
-    /// 時刻の中の本文を選んでいる間に、時刻の文字が替わったら、選ぶのをやめてラベルに戻す。時刻は行を組み直さずに描き直すため。
+    /// 時刻の中の本文を選んでいる間に、時刻の文字が替わったら、選ぶのをやめてラベルに戻す。時刻は行を組み直さずに再描画するため。
     @Test func refreshingTimeEndsSelectionOfBodyInTime() throws {
         let (window, view) = try row(host: .time, nameIsSingleLine: false)
         defer { window.isHidden = true }
@@ -150,7 +150,7 @@ struct InlineBodyTests {
         #expect(label.alpha == 1)
     }
 
-    /// 名前の中の縮めたURLを元のURLに広げて選んでいる間に、時刻だけを描き直しても、名前は描き直さないので、選んだまま広げたままにする。
+    /// 名前の中の縮めたURLを元のURLに広げて選んでいる間に、時刻だけを再描画しても、名前は再描画しないので、選んだまま広げたままにする。
     @Test func refreshingTimeKeepsSelectionOfBodyInName() throws {
         let html = #"<p>見て <a href="https://example.com/a/very/long/path/to/some/page"><span class="invisible">https://</span><span class="ellipsis">example.com/a/very/long/path/</span><span class="invisible">to/some/page</span></a></p>"#
         let (window, view) = try row(nameIsSingleLine: false, content: html)
@@ -168,7 +168,7 @@ struct InlineBodyTests {
         #expect(label.alpha == 0)
     }
 
-    /// 名前の中の縮めたURLを広げて選んでいる間に、本文が編集されて、広げた文字と同じ文字になっても、描き直した文字として選び直す。やめたときに、前の縮めた文字へ戻さない。
+    /// 名前の中の縮めたURLを広げて選んでいる間に、本文が編集されて、広げた文字と同じ文字になっても、再描画した文字として選び直す。やめたときに、前の縮めた文字へ戻さない。
     @Test func editedBodyMatchingExpandedTextIsNotRevertedOnEnd() throws {
         let short = #"<p>見て <a href="https://example.com/a/very/long/path/to/some/page"><span class="invisible">https://</span><span class="ellipsis">example.com/a/very/long/path/</span><span class="invisible">to/some/page</span></a></p>"#
         let whole = "<p>見て https://example.com/a/very/long/path/to/some/page</p>"

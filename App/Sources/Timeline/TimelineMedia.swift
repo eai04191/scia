@@ -26,7 +26,7 @@ extension TimelineViewController {
     /// 引用とXの投稿のカードの添付ファイルを並べる中身。カードの並べ方が本文の右に小さく出す設定なら、重ねて出す。
     /// - Parameter seed: 重ね方をばらつかせるseed。引用元の投稿のIDか、Xの投稿のID。
     /// - Parameter appearance: カードを置く投稿を組むときの見た目の選択肢。
-    /// - Parameter layout: 囲みのレイアウト。メディアを置いていなければ、囲みの中のサムネイルを並べない（docs/quote-layout.md）。
+    /// - Parameter layout: カードのレイアウト。メディアを置いていなければ、カードの中のサムネイルを並べない（docs/quote-layout.md）。
     func embedMediaContent(of attachments: [MediaAttachment], cover: MediaCover?, seed: String, layout: QuoteLayout) -> MediaGridView.Content? {
         guard layout.parts.contains(.media) else { return nil }
         var content = mediaContent(of: attachments, cover: cover)
@@ -73,7 +73,7 @@ extension TimelineViewController {
     }
 
     /// Xの投稿へのリンクを出す投稿なら、読み終えた投稿のカードを返す。まだなら読みに行き、読み終えるまではnilを返してリンクカードを出す。
-    /// 囲みは引用の部品の場所に置くので、引用の部品を置かないレイアウトでは作らず、リンクカードのまま出す。
+    /// カードは引用の部品の場所に置くので、引用の部品を置かないレイアウトでは作らず、リンクカードのまま出す。
     /// `text`は、コピーや翻訳に渡す本文。本文が空白だけならnil。
     /// - Parameter translatesBody: 本文を自動翻訳の訳文で出してよい。
     func xPostContent(for status: Status, itemID: ItemID? = nil, translatesBody: Bool = true, base: UIListContentConfiguration) -> (content: EmbeddedPostView.Content, post: XPost, media: [MediaAttachment], url: URL, text: String?)? {

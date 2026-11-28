@@ -168,7 +168,7 @@ struct TimelineQuoteTests {
         #expect(abs(grid.frame.maxX - (embed.bounds.width - content.padding.trailing)) < 0.5)
         #expect(body.frame.maxX <= grid.frame.minX - content.innerSpacing + 0.5, "本文がサムネイルの分をあけていません")
         #expect(grid.frame.minY < body.frame.maxY, "サムネイルが本文の横に並んでいません")
-        #expect(embed.bounds.height >= grid.frame.maxY + content.padding.bottom - 0.5, "囲みがサムネイルの分だけ伸びていません")
+        #expect(embed.bounds.height >= grid.frame.maxY + content.padding.bottom - 0.5, "カードがサムネイルの分だけ伸びていません")
     }
 
     /// 右に並べる大きさと本文とのあいだを上限にしても、カードの中のサムネイルと間隔はカードの内側の半分までに縮め、本文の幅を残す。
@@ -186,11 +186,11 @@ struct TimelineQuoteTests {
         let body = try #require(embed.subviews.compactMap { $0 as? LinkLabel }.last { !$0.isHidden })
         let inner = embed.bounds.width - content.padding.leading - content.padding.trailing
         #expect(grid.frame.width == grid.frame.height)
-        #expect(grid.frame.width + content.innerSpacing <= inner / 2 + 0.5, "サムネイルとすき間が囲みの内側の半分を超えています")
+        #expect(grid.frame.width + content.innerSpacing <= inner / 2 + 0.5, "サムネイルと間隔がカードの内側の半分を超えています")
         #expect(abs(body.frame.width - (inner - grid.frame.width - content.innerSpacing)) < 0.5, "本文がサムネイルの分だけをあけていません")
     }
 
-    /// 囲みの中は、引用のレイアウトだけで決める（docs/quote-layout.mdの「範囲」）。外側の投稿のレイアウトにメディアを置かなくても、囲みのサムネイルは出し、
+    /// カードの中は、引用のレイアウトだけで決める（docs/quote-layout.mdの「範囲」）。外側の投稿のレイアウトにメディアを置かなくても、カードのサムネイルは出し、
     /// 引用のレイアウトに置かなかったアバターは出さない。
     @Test func embedFollowsQuoteLayoutOnly() throws {
         let harness = try TimelineHarness()
@@ -214,7 +214,7 @@ struct TimelineQuoteTests {
         #expect(try #require(embed.mediaGrid).frame.minY >= name.frame.maxY)
     }
 
-    /// 引用の名前の中に置いた本文のリンクは押せる。リンクの外の押下は、今までどおり囲みが受ける（docs/text-container.mdの「インラインの子」）。
+    /// 引用の名前の中に置いた本文のリンクは選択できる。リンクの外の選択は、今までどおりカードが受ける（docs/text-container.mdの「インラインの子」）。
     @Test func linkInBodyInQuoteNameOpens() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -253,7 +253,7 @@ struct TimelineQuoteTests {
         #expect(embed.hitTest(name.convert(try center(of: "見て"), to: embed), with: nil) === embed)
     }
 
-    /// 外側の投稿のレイアウトに注意書きを置かなくても、引用のレイアウトに置けば、囲みの注意書きを出す。
+    /// 外側の投稿のレイアウトに注意書きを置かなくても、引用のレイアウトに置けば、カードの注意書きを出す。
     @Test func embedSpoilerDoesNotFollowPostLayout() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }

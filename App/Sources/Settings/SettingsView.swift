@@ -126,7 +126,7 @@ struct SettingsView: View {
                 }
             }
             .topEdgeEffectHiddenOnMac()
-            // 設定の画面は、どれも`NavigationLink(page:)`からここへ積む。
+            // 設定の画面は、どれも`NavigationLink(page:)`からここへプッシュする。
             // scialint:disable:next screen_presentation
             .navigationDestination(for: SettingsPage.self) { destination($0).settingsPageLog($0) }
             .navigationTitle(SettingsPage.rootTitle)

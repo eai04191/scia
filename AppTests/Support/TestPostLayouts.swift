@@ -17,7 +17,7 @@ extension AppSettings {
 }
 
 extension PostLayout {
-    /// `part`を直接の子に持つコンテナの中のすき間を`gap`にしたレイアウト。
+    /// `part`を直接の子に持つコンテナの中の間隔を`gap`にしたレイアウト。
     func settingGap(around part: PostLayoutPart, to gap: Spacing) -> PostLayout {
         PostLayout(name: name, root: Self.settingGap(around: part, to: gap, in: root))
     }

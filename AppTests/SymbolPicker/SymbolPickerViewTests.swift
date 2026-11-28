@@ -8,14 +8,14 @@ import UIKit
 @MainActor
 @Suite(.failureState, .scratch)
 struct SymbolPickerViewTests {
-    /// 選んだアイコンは、名前を渡す前に最近使ったアイコンに覚え、次に開いたときに先頭のまとまりに出る。
+    /// 選んだアイコンは、名前を渡す前に最近使ったアイコンに記録し、次に開いたときに先頭のグループに出る。
     @Test func selectedSymbolIsPassedAndComesFirstNextTime() throws {
         let recent = RecentSymbols(defaults: TestScratch.defaults("SymbolPickerViewTests.recent"))
         let picker = Self.picker(recent: recent)
         var selected: [String] = []
         picker.onSelect = { selected.append($0) }
         let collectionView = try #require(Self.descendants(of: picker).compactMap { $0 as? UICollectionView }.first)
-        guard case .sections(let sections) = picker.content else { Issue.record("まとまりごとに並んでいない"); return }
+        guard case .sections(let sections) = picker.content else { Issue.record("グループごとに並んでいない"); return }
         let chosen = try #require(sections.first?.symbols.dropFirst().first)
 
         picker.collectionView(collectionView, didSelectItemAt: IndexPath(item: 1, section: 0))
@@ -23,12 +23,12 @@ struct SymbolPickerViewTests {
         #expect(selected == [chosen.name])
         #expect(recent.names == [chosen.name])
         let next = Self.picker(recent: recent)
-        guard case .sections(let nextSections) = next.content else { Issue.record("まとまりごとに並んでいない"); return }
+        guard case .sections(let nextSections) = next.content else { Issue.record("グループごとに並んでいない"); return }
         #expect(nextSections.first?.kind == .recent)
         #expect(nextSections.first?.symbols.map(\.name) == [chosen.name])
     }
 
-    /// 検索語を打つと検索の結果だけを並べ、消すとまとまりごとの並びに戻る。まとまりのボタンも、並べたまとまりに合わせる。
+    /// 検索語を打つと検索の結果だけを並べ、消すとグループごとの並びに戻る。グループのボタンも、並べたグループに合わせる。
     @Test func searchShowsOnlyResultsUntilCleared() {
         let picker = Self.picker(recent: RecentSymbols(defaults: TestScratch.defaults("SymbolPickerViewTests.search")))
 
@@ -40,7 +40,7 @@ struct SymbolPickerViewTests {
 
         picker.clearQuery()
         picker.reload()
-        guard case .sections(let sections) = picker.content else { Issue.record("まとまりごとの並びに戻っていない"); return }
+        guard case .sections(let sections) = picker.content else { Issue.record("グループごとの並びに戻っていない"); return }
         #expect(sections.count > 1)
         #expect(Self.sectionButtonTitles(in: picker) == sections.map(\.kind.title))
     }

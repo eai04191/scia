@@ -5,7 +5,7 @@ import Testing
 struct AppearanceGuideLinesTests {
     private typealias Guide = AppearanceGuide
 
-    /// ルートのグリッド（2列2行、列と行のあいだにすき間）と、B1に置いた横並び（名前とハンドル）。
+    /// ルートのグリッド（2列2行、列と行のあいだに間隔）と、B1に置いた横並び（名前とハンドル）。
     private let guides: [Guide] = [
         Guide(
             tag: [],
@@ -78,7 +78,7 @@ struct AppearanceGuideLinesTests {
         #expect(lines.labeledGrids.isEmpty)
     }
 
-    /// グリッドの「列のすき間」と「行のすき間」は、列のあいだと行のあいだを、グリッドの高さと幅で塗る。
+    /// グリッドの「列の間隔」と「行の間隔」は、列のあいだと行のあいだを、グリッドの高さと幅で塗る。
     @Test func gridGapsFillBetweenColumnsAndRows() {
         var grid = guides[0]
         grid.verticalGaps = [.init(index: 0, start: 26, end: 30)]
@@ -88,7 +88,7 @@ struct AppearanceGuideLinesTests {
         #expect(rows == [CGRect(x: 0, y: 26, width: 100, height: 4)])
     }
 
-    /// 2行にまたがる子は、またいだ行のすき間だけを抜く。次の行のすき間は、またいでいないので抜かない。
+    /// 2行にまたがる子は、またいだ行の間隔だけを抜く。次の行の間隔は、またいでいないので抜かない。
     @Test func rowSpanCutsOnlyCrossedRowGap() throws {
         var grid = StackLayoutGrid<PostLayoutPart>(columns: [.fixed(40), .fill], rowSpacing: 10, children: [
             StackLayoutChild(.part(.body), rowSpan: 2),
@@ -112,7 +112,7 @@ struct AppearanceGuideLinesTests {
         ])
     }
 
-    /// 縦のすき間は、エンジンが残した字面の端どうしの区間を塗る。
+    /// 縦の間隔は、エンジンが残した字面の端どうしの区間を塗る。
     @Test func verticalGapUsesGlyphEdges() {
         var guide = guides[0]
         guide.verticalGaps = [.init(index: 0, start: 22, end: 34)]
@@ -120,7 +120,7 @@ struct AppearanceGuideLinesTests {
         #expect(rects == [CGRect(x: 0, y: 22, width: 100, height: 12)])
     }
 
-    /// 0のすき間は、細い帯で位置だけを示す。
+    /// 0の間隔は、細い帯で位置だけを示す。
     @Test func zeroGapShowsThinBand() {
         let rects = AppearanceLayoutMark.gap(.main).rects(in: guides, path: [1], minimumThickness: 2)
         #expect(rects == [CGRect(x: 63, y: 0, width: 2, height: 26)])

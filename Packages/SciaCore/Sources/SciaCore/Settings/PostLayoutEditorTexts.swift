@@ -4,12 +4,12 @@ import Foundation
 public enum PostLayoutEditorTexts {
     /// トップの画面の「レイアウト」の行と、そこから開くレイアウトの画面の題。
     public static let title = "レイアウト"
-    /// アイテムの画面の、見た目の項目のまとまり。
+    /// アイテムの画面の、見た目の項目のグループ。
     public static let appearanceItems = "外観"
-    /// アイテムの画面の、レイアウトの項目のまとまり。
+    /// アイテムの画面の、レイアウトの項目のグループ。
     public static let layoutItems = "レイアウト"
     public static let unplacedSection = "置いていない部品"
-    /// 何も置いていないときの、木の節の行。
+    /// 何も置いていないときの、ツリーのセクションの行。
     public static let emptyTree = "なし"
     /// 見本の基本の投稿に足す要素を選ぶメニュー。
     public static let sample = "見本"
@@ -158,7 +158,7 @@ public enum PostLayoutEditorTexts {
     /// 長さを中身によらない値で決める選択肢と、その値の行。
     public static let fixedLength = "固定値"
 
-    /// すき間を段によらない長さで決める選択肢。
+    /// 間隔を段によらない長さで決める選択肢。
     public static let fixedSpacing = "固定値"
     public static let gap = "中の間隔"
     public static let spacingLength = "間隔の長さ"
@@ -209,7 +209,7 @@ public enum PostLayoutEditorTexts {
         }
     }
 
-    /// 編集モードの木の行に、名前の下に出す子の状態。「表示」がオフなら「非表示」、オンなら「表示する条件」。条件がなければnil。
+    /// 編集モードのツリーの行に、名前の下に出す子の状態。「表示」がオフなら「非表示」、オンなら「表示する条件」。条件がなければnil。
     public static func status(isHidden: Bool, visibility: PostLayout.Visibility) -> String? {
         if isHidden { return "非表示" }
         return visibility == .always ? nil : title(of: visibility)

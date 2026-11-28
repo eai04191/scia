@@ -17,11 +17,11 @@ struct InlineItem<Part: LayoutPart>: Equatable, Sendable {
     var part: Part
     var leading: [InlineItem]
     var trailing: [InlineItem]
-    /// 隣り合うインラインの子のあいだと、子と文字のあいだのすき間。
+    /// 隣り合うインラインの子のあいだと、子と文字のあいだの間隔。
     var gap: CGFloat
 
     /// `child`のインラインの子の並び。インラインの子を持たなければnil。
-    /// - Parameter spacing: すき間の段の長さ。
+    /// - Parameter spacing: 間隔の段の長さ。
     init?(_ child: PartLayout<Part>.Child, spacing: (SpacingScale.Level) -> CGFloat) {
         guard case .part(let part) = child.node, !child.inlineChildren.isEmpty else { return nil }
         self.init(part: part, child: child, spacing: spacing)
@@ -42,10 +42,10 @@ struct InlineItem<Part: LayoutPart>: Equatable, Sendable {
         }
     }
 
-    /// すき間に挟む空白に付ける、インラインの子の印。テキストの選択、コピー、共有には入れない。
+    /// 間隔に挟む空白に付ける、インラインの子のマーカー。テキストの選択、コピー、共有には入れない。
     static var gapMark: String { "gap" }
 
-    /// 「テキストを選択」で、インラインの子として入れた本文のほかの文字に付ける、インラインの子の印（`NSAttributedString.selectingInlineBodyOnly`）。
+    /// 「テキストを選択」で、インラインの子として入れた本文のほかの文字に付ける、インラインの子のマーカー（`NSAttributedString.selectingInlineBodyOnly`）。
     static var outsideBodyMark: String { "outsideBody" }
 
     /// 入れ子の奥まで含めた、インラインの子の部品。
@@ -55,9 +55,9 @@ struct InlineItem<Part: LayoutPart>: Equatable, Sendable {
 
     /// 自分の文字`own`に、インラインの子を先頭と末尾につないだ文字。子の文字は`piece`で作る。
     /// 自分の文字がなくても、子に中身があればつなぐ。どちらもなければnil。
-    /// すき間は、あいだに挟む空白の幅を字送り（`kern`）ですき間の長さに合わせて空ける。行の頭に来たすき間は、前の行の末尾に残って見えない。
+    /// 間隔は、あいだに挟む空白の幅を字送り（`kern`）で間隔の長さに合わせて空ける。行の頭に来た間隔は、前の行の末尾に残って見えない。
     /// 自分の文字が、描くときに先頭に作った自動翻訳のマークの空き（`RichTextRenderer.marksTranslation`）で始まっていれば、先頭の子はその空きのうしろに置く。
-    /// 空きはインラインの最初の子として置いたもので、空きのうしろのすき間は空きが持っている。
+    /// 空きはインラインの最初の子として置いたもので、空きのうしろの間隔は空きが持っている。
     func composed(own: NSAttributedString?, piece: (Part) -> NSAttributedString?) -> NSAttributedString? {
         if let own, own.length > 0, own.attribute(.translationMark, at: 0, effectiveRange: nil) != nil {
             var markRange = NSRange()
@@ -94,7 +94,7 @@ struct InlineItem<Part: LayoutPart>: Equatable, Sendable {
         let result = NSMutableAttributedString()
         for (index, segment) in segments.enumerated() {
             if index > 0, gap > 0, result.length > 0 {
-                // 前の文字が画像（カスタム絵文字など）だと、その文字の字送りは効かないので、空白を挟み、空白の幅をすき間の長さに字送りで合わせる。
+                // 前の文字が画像（カスタム絵文字など）だと、その文字の字送りは効かないので、空白を挟み、空白の幅を間隔の長さに字送りで合わせる。
                 // 空白は行を分けられる位置になり、行末に来た空白は描かれない。
                 var attributes = result.attributes(at: result.length - 1, effectiveRange: nil).filter { [.font, .paragraphStyle, .quoteBars, .languageIdentifier].contains($0.key) }
                 let spaceWidth = (attributes[.font] as? UIFont).map { (" " as NSString).size(withAttributes: [.font: $0]).width } ?? 0
@@ -121,7 +121,7 @@ extension EmojiLabel {
         return location.flatMap(attachmentFrame(at:))
     }
 
-    /// インラインの子のあいだのすき間（`InlineItem.gapMark`の空白）を描く枠。ラベルの座標で、行ごとに返す。見本で、インラインのすき間を帯で示すのに使う。
+    /// インラインの子のあいだの間隔（`InlineItem.gapMark`の空白）を描く枠。ラベルの座標で、行ごとに返す。見本で、インラインの間隔を帯で示すのに使う。
     func inlineGapFrames() -> [CGRect] {
         guard !isHidden, let attributedText, attributedText.length > 0 else { return [] }
         var ranges: [NSRange] = []
@@ -143,8 +143,8 @@ extension EmojiLabel {
             }
             return result
         }
-        // 区間の左端は前の文字の右端に来るが、区間の幅と次の文字の区間の位置には字送りが入りきらないので、幅はすき間の長さ（空白の幅と字送り）にする。
-        // 次の文字が次の行に回ったすき間は、行末に残って描かれないので除く。カスタム絵文字のある行は、ラベルより高く並ぶので、行の上端で見えているかを決める。
+        // 区間の左端は前の文字の右端に来るが、区間の幅と次の文字の区間の位置には字送りが入りきらないので、幅は間隔の長さ（空白の幅と字送り）にする。
+        // 次の文字が次の行に回った間隔は、行末に残って描かれないので除く。カスタム絵文字のある行は、ラベルより高く並ぶので、行の上端で見えているかを決める。
         var frames: [CGRect] = []
         for range in ranges where NSMaxRange(range) < attributedText.length {
             guard let gap = firstSegment(range), let next = firstSegment(NSRange(location: NSMaxRange(range), length: 1)),
@@ -157,7 +157,7 @@ extension EmojiLabel {
         return frames
     }
 
-    /// ラベルの座標`point`にある文字の、インラインの子の部品の名前（`rawValue`）。すき間の空白とインラインの子の外ではnil。
+    /// ラベルの座標`point`にある文字の、インラインの子の部品の名前（`rawValue`）。間隔の空白とインラインの子の外ではnil。
     func inlineChild(at point: CGPoint) -> String? {
         guard !isHidden, let attributedText, let index = characterIndex(at: point),
               let part = attributedText.attribute(.inlineChild, at: index, effectiveRange: nil) as? String, part != InlineItem<PostLayoutPart>.gapMark else { return nil }
@@ -166,7 +166,7 @@ extension EmojiLabel {
 }
 
 extension NSAttributedString {
-    /// 本文に、ほかの文字のコンテナのインラインの子にしたことを示す印（`inlineBody`）を付けた文字。
+    /// 本文に、ほかの文字のコンテナのインラインの子にしたことを示すマーカー（`inlineBody`）を付けた文字。
     var markingInlineBody: NSAttributedString {
         let marked = NSMutableAttributedString(attributedString: self)
         marked.addAttribute(.inlineBody, value: true, range: NSRange(location: 0, length: marked.length))

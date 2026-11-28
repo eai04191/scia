@@ -306,7 +306,7 @@ final class ProfileEditFooter: UITableViewHeaderFooterView {
     }
 }
 
-/// ヘッダー画像とアバターの行。プロフィール画面と同じく、ヘッダー画像の下端にアバターを重ねる。押すと、選ぶ、削除、取り消しのメニューを出す。
+/// ヘッダー画像とアバターの行。プロフィール画面と同じく、ヘッダー画像の下端にアバターを重ねる。選択すると、選ぶ、削除、取り消しのメニューを出す。
 final class ProfileEditImagesCell: UITableViewCell {
     var onPick: (ProfileImage) -> Void = { _ in }
     var onRemove: (ProfileImage) -> Void = { _ in }

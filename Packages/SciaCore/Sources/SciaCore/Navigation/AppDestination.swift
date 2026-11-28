@@ -441,10 +441,10 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
     case about
     case appIcon = "app-icon"
     case appearance
-    /// 投稿の外にも効く見た目の項目（アバターの角の丸み、漢字の字形など）の画面。決まりはdocs/appearance.mdの「設定の画面の作り方」にある。
+    /// 投稿の外にも効く見た目の項目（アバターの角の丸さ、漢字の字形など）の画面。決まりはdocs/appearance.mdの「設定の画面の作り方」にある。
     case globalAppearance = "global-appearance"
     case notificationAppearance = "notification-appearance"
-    /// 引用の囲みとXの投稿の囲みの見た目。トップの画面を引用のレイアウトの編集画面にする（docs/quote-layout.md）。
+    /// 引用のカードとXの投稿のカードの見た目。トップの画面を引用のレイアウトの編集画面にする（docs/quote-layout.md）。
     case quoteAppearance = "quote-appearance"
     /// 表示しただけで、Sciaと関係のない外のサービスへ通信する機能をまとめた画面。
     case linkLoading = "link-loading"

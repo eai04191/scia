@@ -68,7 +68,7 @@ struct PostLayoutTreeTests {
         #expect(wrapped.item(box)?.padding == PostLayout.Padding(leading: 4))
         #expect(wrapped.item(box)?.length == .fixed(80))
         #expect(wrapped.item(.part(.media))?.padding == .zero)
-        // 新しいコンテナの中のすき間は、部品だけの縦並びなので段2。
+        // 新しいコンテナの中の間隔は、部品だけの縦並びなので段2。
         #expect(wrapped.item(box)?.box?.gap == .level(.s2))
         let unwrapped = try #require(wrapped.unwrapping(box))
         #expect(unwrapped.layout == Self.layout)
@@ -82,7 +82,7 @@ struct PostLayoutTreeTests {
         #expect(!placed.unplacedParts.contains(.time))
         let removed = try #require(placed.removing(.time))
         #expect(removed.layout == Self.layout)
-        // 最後の部品を外すと、何も置いていない木になる。
+        // 最後の部品を外すと、何も置いていないツリーになる。
         let one = try #require(PostLayoutTree(PostLayout(root: .part(.body))).removing(.body))
         #expect(one.isEmpty)
     }
@@ -213,7 +213,7 @@ struct PostLayoutTreeTests {
         #expect(empty.root.box == PostLayoutTree.Box(axis: .vertical, alignment: .start, justification: .start, gap: .none))
     }
 
-    /// 囲んで作ったコンテナのすき間は、子の形から決める。横並びとグリッドの列は、部品だけなら段1、コンテナを含めば段2。縦並びは、子の縦並びより1段大きくし、段4で止める。
+    /// 囲んで作ったコンテナの間隔は、子の形から決める。横並びとグリッドの列は、部品だけなら段1、コンテナを含めば段2。縦並びは、子の縦並びより1段大きくし、段4で止める。
     @Test func wrappingPicksGapFromTheShape() throws {
         let layout = PostLayout(root: .stack(PostLayout.Stack(axis: .vertical, gap: .length(9), children: [
             .part(.name),

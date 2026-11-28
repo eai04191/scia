@@ -287,7 +287,7 @@ enum ObjectLift {
     case shape
 }
 
-/// 自分ではタップも長押しも受けない部品（アバター、引用の囲みなど）に、対象のタップと長押しを付ける。
+/// 自分ではタップも長押しも受けない部品（アバター、引用のカードなど）に、対象のタップと長押しを付ける。
 @MainActor
 final class ObjectInteraction: NSObject, UIContextMenuInteractionDelegate {
     private static let logger = SciaLog.logger(category: "menu")

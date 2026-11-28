@@ -59,7 +59,7 @@ extension TimelineViewController {
     }
 
     /// `entries`が返す行のアバターを読み込み終えるまで待つ。待っている間に`entries`の返す行が増えたら、増えた行のアバターも待つ。
-    /// `timeout`を過ぎたら、読み込み終えていなくても戻る。読めなかったアバターは、読み直して待つことはしない。
+    /// `timeout`を過ぎたら、読み込み終えていなくても戻る。読めなかったアバターは、再読み込みして待つことはしない。
     /// 先読みで前に読めなかったアバターも待たない。
     func waitForAvatars(of entries: () -> [TimelineEntry], within timeout: Duration) async {
         let elapsed = stopwatch(on: avatarImages.clock)

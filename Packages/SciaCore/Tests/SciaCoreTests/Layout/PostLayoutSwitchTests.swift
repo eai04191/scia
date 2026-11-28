@@ -26,7 +26,7 @@ struct PostLayoutSwitchTests {
         #expect(tree.layout == layout)
     }
 
-    /// 「表示」がオフのアクションバーは、引き出しを開くジェスチャーと同じく、置いていないものとして「アクションバーを開く」を出す。
+    /// 「表示」がオフのアクションバーは、アクションバーを開くジェスチャーと同じく、置いていないものとして「アクションバーを開く」を出す。
     @Test func hiddenActionBarOpensAsADrawer() {
         let layout = PostLayout(root: .stack(PostLayout.Stack(axis: .vertical, children: [.part(.body), Self.hidden(.part(.actionBar))])))
         #expect(layout.opensActionBar)
@@ -43,7 +43,7 @@ struct PostLayoutSwitchTests {
         #expect(!layout.opensActionBar)
     }
 
-    /// ふだんの画面には、コンテナをすべて開いた木の順に部品の行だけを並べる。オフのコンテナの中の部品はオフとして出し、オフの部品の中のインラインの子は自分の値のまま押せない。
+    /// ふだんの画面には、コンテナをすべて開いたツリーの順に部品の行だけを並べる。オフのコンテナの中の部品はオフとして出し、オフの部品の中のインラインの子は自分の値のまま無効にする。
     @Test func switchesFollowTheTreeOrder() {
         var body = PostLayout.Child.part(.body, leadingInline: [.part(.translationMark)])
         body.isHidden = true

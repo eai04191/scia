@@ -185,7 +185,7 @@ final class ProfileImageCropViewController: UIViewController, StaysForSharedCont
         )
     }
 
-    /// 枠の外を暗くし、枠を細い線で示す。アバターは、タイムラインで見せる角の丸みで示す。
+    /// 枠の外を暗くし、枠を細い線で示す。アバターは、タイムラインで見せる角の丸さで示す。
     /// 枠の角はアバターと同じ曲線にするため、輪郭の線ではなく層の角で描く（`AvatarIcon.shapeImage`）。
     private func updateMask() {
         let frame = scrollView.frame

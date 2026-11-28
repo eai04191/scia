@@ -16,12 +16,12 @@ public struct Notice: Sendable {
 
     /// 選択したときに起きること。
     public enum Action: Sendable {
-        /// 押せない。末尾のアイコンを付けない。
+        /// 選択できない。末尾のアイコンを付けない。
         case none
         /// 選択すると続き（理由と再試行、止めるかの確認など）が出る。末尾に「›」を付ける。
         /// - Parameter hint: VoiceOverで、選択すると何が起きるかを伝える文。
         case disclosure(hint: String, handler: @MainActor () -> Void)
-        /// 押すとすぐ実行される。何が起きるかは文言で示し、末尾のアイコンは付けない。
+        /// 選択するとすぐ実行される。何が起きるかは文言で示し、末尾のアイコンは付けない。
         case immediate(hint: String, handler: @MainActor () -> Void)
     }
 

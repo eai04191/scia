@@ -67,14 +67,14 @@ struct AppearancePageTests {
         #expect(appearance.editedMark.isEmpty)
     }
 
-    /// 「詳しい項目」だけの画面を作らない。畳むと画面が空になるため（docs/appearance.mdの「詳しい項目」）。
+    /// 「詳しい項目」だけの画面を作らない。折りたたむと画面が空になるため（docs/appearance.mdの「詳しい項目」）。
     @Test(arguments: AppearancePage.all)
     func noPageHasOnlyDetailItems(page: AppearancePage) {
         guard !page.detailValues.isEmpty else { return }
         #expect(!page.mainValues.isEmpty || !page.choices.isEmpty || !page.texts.isEmpty, "\(page)")
     }
 
-    /// アバターの形は「アプリ全体」の角の丸みの1つの値で決まる。ほかの場所で形を持つと、場所ごとに角の丸さが食い違うため。
+    /// アバターの形は「アプリ全体」の角の丸さの1つの値で決まる。ほかの場所で形を持つと、場所ごとに角の丸さが食い違うため。
     /// 画面ごとに戻すと、その画面の数値と選択肢だけが親のプリセットの値に戻る。
     @MainActor @Test(.scratch) func resettingAPageLeavesOtherPages() {
         let settings = AppSettings(defaults: TestScratch.defaults("AppearancePageTests.resetPage"))
@@ -93,7 +93,7 @@ struct AppearancePageTests {
         #expect(settings.isModified(body))
     }
 
-    /// 「引用の見た目」の「余白」の画面は、囲みの内側の余白を4辺のボックスの図で並べ、4辺を別々に読む。既定値は4辺とも、1つの値だったときの既定値（段の8）。
+    /// 「引用の見た目」の「余白」の画面は、カードの内側の余白を4辺のボックスの図で並べ、4辺を別々に読む。既定値は4辺とも、1つの値だったときの既定値（段の8）。
     @MainActor @Test(.scratch) func quotePaddingHasFourSides() {
         #expect(AppearancePage.quoteBox.title == "余白")
         #expect(AppearancePage.quoteBox.paddingBoxes == [AppearanceCatalog.quotePadding])

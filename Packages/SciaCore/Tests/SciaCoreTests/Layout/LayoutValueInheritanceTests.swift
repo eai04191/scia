@@ -36,7 +36,7 @@ struct LayoutValueInheritanceTests {
         try #require(settings.layoutTree(PostLayoutPart.self).item(.part(part))).padding
     }
 
-    /// `part`の余白を変えた木を保存する。
+    /// `part`の余白を変えたツリーを保存する。
     @discardableResult
     private func setPadding(_ padding: PostLayout.Padding, of part: PostLayoutPart, in settings: AppSettings) throws -> PostLayoutTree {
         let tree = settings.layoutTree(PostLayoutPart.self)
@@ -55,7 +55,7 @@ struct LayoutValueInheritanceTests {
         #expect(padding.leading == 3)
     }
 
-    /// 戻した値は親の値に従い、変えた値として示さない。変えた値がなくなり木の形も親と同じなら、レイアウトを変えていない状態に戻る。
+    /// 戻した値は親の値に従い、変えた値として示さない。変えた値がなくなりツリーの形も親と同じなら、レイアウトを変えていない状態に戻る。
     @Test func resettingAValueFollowsTheParent() throws {
         let family = try family("reset")
         try setPadding(PostLayout.Padding(top: 5), of: .avatar, in: family.parent)
@@ -72,7 +72,7 @@ struct LayoutValueInheritanceTests {
         #expect(family.child.postLayout == family.parent.postLayout)
     }
 
-    /// コンテナの値も、親の同じコンテナの値に戻せる。木を作り直しても、同じコンテナを指す。
+    /// コンテナの値も、親の同じコンテナの値に戻せる。ツリーを作り直しても、同じコンテナを指す。
     @Test func containerValuesCanBeReset() throws {
         let family = try family("box")
         let tree = family.child.layoutTree(PostLayoutPart.self)
@@ -157,7 +157,7 @@ struct LayoutValueInheritanceTests {
         #expect(modifications.canFollowParent(LayoutValueRef(node: stackRef, field: .paddingTop)))
     }
 
-    /// 親では縦並びのコンテナを子でグリッドにしても、コンテナの行から戻せば、列と行のすき間の印も消え、レイアウトを変えていない状態に戻る。
+    /// 親では縦並びのコンテナを子でグリッドにしても、コンテナの行から戻せば、列と行の間隔のインジケーターも消え、レイアウトを変えていない状態に戻る。
     @Test func resettingANodeClearsValuesTheParentDoesNotHold() throws {
         let family = try family("reset-grid")
         let tree = family.child.layoutTree(PostLayoutPart.self)
@@ -186,7 +186,7 @@ struct LayoutValueInheritanceTests {
         #expect(try padding(of: .media, in: family.child).top == 6)
     }
 
-    /// グリッドにしたコンテナの種類だけを親に戻しても、列の印が残る間は、コンテナの行に点と戻す操作を出し、行から戻せる。
+    /// グリッドにしたコンテナの種類だけを親に戻しても、列のインジケーターが残る間は、コンテナの行に点と戻す操作を出し、行から戻せる。
     @Test func nodeStaysResettableWhileOnlyValuesTheParentDoesNotHoldRemain() throws {
         let family = try family("reset-kind-only")
         let tree = family.child.layoutTree(PostLayoutPart.self)
@@ -286,7 +286,7 @@ struct LayoutValueInheritanceTests {
         #expect(after.modifiedKeys == [key])
     }
 
-    /// 読み込んでコンテナのIDだけが変わったときも、編集画面の木を替える。古いIDのまま編集を続けると、別の子の値として保存するため。
+    /// 読み込んでコンテナのIDだけが変わったときも、編集画面のツリーを替える。古いIDのまま編集を続けると、別の子の値として保存するため。
     @Test func refreshingReplacesTheTreeWhenOnlyKeysChange() throws {
         let family = try family("refresh-keys")
         let wrapped = try #require(family.child.layoutTree(PostLayoutPart.self).wrapping(.part(.body), in: .horizontal))
@@ -301,7 +301,7 @@ struct LayoutValueInheritanceTests {
         #expect(refreshed.tree.layout == fresh.layout)
     }
 
-    /// 編集画面の外で値だけが変わったら、子の番号を保って読み直す。木の形が変わったら作り直す。
+    /// 編集画面の外で値だけが変わったら、子の番号を保って再読み込みする。ツリーの形が変わったら作り直す。
     @Test func refreshingKeepsIDsWhenTheShapeIsTheSame() throws {
         let family = try family("refresh")
         let wrapped = try #require(family.child.layoutTree(PostLayoutPart.self).wrapping(.part(.body), in: .horizontal))

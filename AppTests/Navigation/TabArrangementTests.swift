@@ -369,7 +369,7 @@ struct TabArrangementTests {
         try await waitUntil { tabs.allSatisfy { $0.image?.renderingMode != .alwaysOriginal } }
     }
 
-    /// アクセントカラーを選び直したら、プロフィールのアバターを読み直して、選んでいるときの縁を新しい色で描かせる。
+    /// アクセントカラーを選び直したら、プロフィールのアバターを再読み込みして、選んでいるときの縁を新しい色で描かせる。
     @Test func accentColorChangeRequestsIconsAgain() async throws {
         let settings = AppSettings.isolated()
         let harness = try Harness(Self.layout(tabs: [.home, Self.bob], switchable: [.local]), settings: settings)

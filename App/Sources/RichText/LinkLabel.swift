@@ -191,7 +191,7 @@ final class LinkLabel: EmojiLabel {
         context.restoreGState()
     }
 
-    /// 読み上げで、「続きを読む」を押す操作。切って「続きを読む」を出していなければnil。
+    /// 読み上げで、「続きを読む」を選択する操作。切って「続きを読む」を出していなければnil。
     /// - Parameter partTitle: 本文のほかの文字の部品の名前。本文ならnil。
     func readMoreAccessibilityAction(partTitle: String?) -> UIAccessibilityCustomAction? {
         guard !isHidden, isTruncatedByLength, truncationEnding == .readMore else { return nil }

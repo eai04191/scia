@@ -80,20 +80,20 @@ extension TimelineViewController {
         }
     }
 
-    /// 引用の囲みの文字のコンテナを広げた状態を覚えるときの、部品の名前。投稿のレイアウトの同じ名前の部品（名前、ハンドル）と分ける。
+    /// 引用のカードの文字のコンテナを広げた状態を保持するときの、部品の名前。投稿のレイアウトの同じ名前の部品（名前、ハンドル）と分ける。
     static func quoteTextPartName(_ part: QuoteLayoutPart) -> String {
         "quote." + part.rawValue
     }
 
-    /// 引用の囲みとXの投稿の囲みのレイアウト。注意書きを開いているかで、出さない子を外す（docs/quote-layout.mdの「出すかどうか」）。
-    /// 子を外す前に位置を付け、外したあとも編集画面の木の項目と結び付くようにする。
+    /// 引用のカードとXの投稿のカードのレイアウト。注意書きを開いているかで、出さない子を外す（docs/quote-layout.mdの「出すかどうか」）。
+    /// 子を外す前に位置を付け、外したあとも編集画面のツリーの項目と結び付くようにする。
     func quoteLayout(spoilerOpened: Bool) -> QuoteLayout {
         let layout = showsLayoutGuides ? settings.quoteLayout.taggingGuides() : settings.quoteLayout
         // 警告は、子を外したあとに補う。外す前に補うと、警告を「注意書きを開いたとき」の子の中に置いたことになり、閉じている間に警告まで消えるため。
         return layout.showing(spoilerOpened: spoilerOpened, actionBarOpened: false).ensuringFilterWarning()
     }
 
-    /// 出せない引用の囲みのレイアウト。理由の文は本文の部品の場所に出し、本文を置いていなければ一番下に出す（docs/quote-layout.mdの「部品」）。
+    /// 出せない引用のカードのレイアウト。理由の文は本文の部品の場所に出し、本文を置いていなければ一番下に出す（docs/quote-layout.mdの「部品」）。
     private var placeholderQuoteLayout: QuoteLayout {
         quoteLayout(spoilerOpened: true).ensuring(.body, before: [])
     }

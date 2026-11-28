@@ -40,7 +40,7 @@ public enum PostLayoutPart: String, LayoutPart {
     case poll
     case media
     case linkCard
-    /// 引用とXの投稿の囲み。
+    /// 引用とXの投稿のカード。
     case quote
     /// 投稿にあるメディア、投票、リンクカード、引用を、種類ごとに1つずつ並べたアイコン。
     case attachmentSymbols
@@ -106,7 +106,7 @@ public enum LayoutOverflow: Hashable, Sendable {
     public static let defaultFadeWidth: Double = 10
 }
 
-/// コンテナの中の、隣り合う子の見た目の端どうしのすき間。
+/// コンテナの中の、隣り合う子の見た目の端どうしの間隔。
 public enum LayoutSpacing: Hashable, Sendable {
     case none
     /// 段で決める。プリセットが段の長さを変えると一緒に変わる。
@@ -178,7 +178,7 @@ public enum LayoutTextEnding: String, CaseIterable, Sendable {
     case fade
     /// 末尾に“…”を付ける。
     case ellipsis
-    /// 「続きを読む」を出し、押すとその場で全文に広げる。
+    /// 「続きを読む」を出し、選択するとその場で全文に広げる。
     case readMore
 }
 
@@ -210,7 +210,7 @@ public struct PartLayout<Part: LayoutPart>: Hashable, Sendable {
         public var alignment: Alignment
         /// 横並びで、子の幅の合計が並びより狭いときに寄せる側。
         public var justification: Justification
-        /// 中のすき間。隣り合う子のあいだに取る。
+        /// 中の間隔。隣り合う子のあいだに取る。
         public var gap: Spacing
         /// 子が、割り当てた幅からはみ出したときの扱い。
         public var overflow: Overflow
@@ -284,7 +284,7 @@ public struct PartLayout<Part: LayoutPart>: Hashable, Sendable {
         public var isSingleLine: Bool
         /// 切る行数。`Part.textParts`の部品でだけ効く。
         public var lineLimit: LineLimit
-        /// インラインの子のあいだと、子と文字のあいだのすき間。
+        /// インラインの子のあいだと、子と文字のあいだの間隔。
         public var inlineGap: Spacing
         /// 文字の先頭と末尾に並べるインラインの子。`Part.textParts`の部品だけが持つ（docs/text-container.mdの「インラインの子」）。
         public var leadingInline: [Child]
@@ -366,7 +366,7 @@ public struct PartLayout<Part: LayoutPart>: Hashable, Sendable {
 
 
 
-    /// エンジン（`StackLayout`）で並べる形。段のすき間は`spacing`で長さにする。
+    /// エンジン（`StackLayout`）で並べる形。段の間隔は`spacing`で長さにする。
     public func stackNode(spacing: (SpacingScale.Level) -> CGFloat) -> StackLayoutNode<Part> {
         Self.stackNode(root, spacing: spacing)
     }
@@ -467,7 +467,7 @@ extension PartLayout where Part == PostLayoutPart {
         ensuring(.filterWarning, before: [.spoiler, .body, .poll, .media, .linkCard, .quote])
     }
 
-    /// 一番下にアクションバーを足したレイアウト。アクションバーを置いていないレイアウトで、操作でアクションバーを開いたときに使う（docs/post-action-bar.mdの「引き出し」）。
+    /// 一番下にアクションバーを足したレイアウト。アクションバーを置いていないレイアウトで、操作でアクションバーを開いたときに使う（docs/post-action-bar.mdの「開閉」）。
     public func appendingActionBar() -> PostLayout {
         guard !parts.contains(.actionBar) else { return self }
         return PostLayout(name: name, root: .stack(Stack(axis: .vertical, gap: .level(.s3), children: [Child(root, length: .fit), .part(.actionBar, length: .fit)])))
@@ -562,7 +562,7 @@ extension PartLayout where Part == PostLayoutPart {
         PostLayoutShape.layout(wrapsBelowAvatar: wrapsBelowAvatar, stacksNames: stacksNames, placesActionBar: true)
     }
 
-    /// アクションバーを開くと見え方が変わるか。アクションバーを置いていないか、「アクションバーを開いたとき」の子があるとき（docs/post-action-bar.mdの「引き出し」）。
+    /// アクションバーを開くと見え方が変わるか。アクションバーを置いていないか、「アクションバーを開いたとき」の子があるとき（docs/post-action-bar.mdの「開閉」）。
     /// 「表示」がオフの子は、置いていないものとして見る（`removingHiddenChildren`）。
     public var opensActionBar: Bool {
         let shown = removingHiddenChildren
@@ -622,7 +622,7 @@ extension PartLayout {
     }
 
     /// コンテナに、ルートからの子の番号の並びを`guideTag`として付けたレイアウト。見本でガイド線を描くときに、子を外す前に付ける。
-    /// 子を外したあとも、残ったコンテナは外す前の番号の並びを持つので、編集画面の木の項目（`PostLayoutTree.path(of:)`）と対応がとれる。
+    /// 子を外したあとも、残ったコンテナは外す前の番号の並びを持つので、編集画面のツリーの項目（`PostLayoutTree.path(of:)`）と対応がとれる。
     public func taggingGuides() -> PartLayout {
         func tagged(_ node: Node, path: [Int]) -> Node {
             let children = node.children.enumerated().map { index, child in
@@ -763,11 +763,11 @@ enum PostLayoutShape {
     ///   - wrapsBelowAvatar: アバターの下を空けない（docs/post-header-layout.md）。
     ///   - stacksNames: 名前とハンドルを2段に分ける。
     static func layout(wrapsBelowAvatar: Bool, stacksNames: Bool, placesActionBar: Bool) -> PostLayout {
-        // 名前を2段に分けるときも、ハンドルは別の縦並びに入れず、まとまりに直接並べる。縦並びに入れると、まとまりが縦並びを含んで段3になるため。
+        // 名前を2段に分けるときも、ハンドルは別の縦並びに入れず、グループに直接並べる。縦並びに入れると、グループが縦並びを含んで段3になるため。
         let names: [PostLayout.Child] = stacksNames ? [nameTimeRow, .part(.handle, isSingleLine: true)] : [nameRow]
         let body = PostLayout.Child.part(.body, visibility: .spoilerOpened, lineLimit: .standardBody, inlineGap: .level(.s1), leadingInline: [.part(.translationMark)])
         let text: [PostLayout.Child] = [.part(.filterWarning), .part(.spoiler), body]
-        // 名前を2段に分けるときのハンドルは、投稿者と本文のまとまりに直接並べるので、まとまりのコンテナでぼかす。
+        // 名前を2段に分けるときのハンドルは、投稿者と本文のグループに直接並べるので、グループのコンテナでぼかす。
         let covered: Set<PostLayoutPart> = [.poll, .media, .linkCard, .quote]
         let below: [PostLayout.Child] = [.poll, .media, .linkCard, .quote, .reactions, .filterNote].map { .part($0, visibility: covered.contains($0) ? .spoilerOpened : .always) } + (placesActionBar ? [.part(.actionBar)] : [])
         let children: [PostLayout.Child]
@@ -1031,7 +1031,7 @@ public enum PostLayoutFile {
             return key
         }
 
-        /// 出せる部品のない節はnil。知らない部品と、前に置いた部品は読み飛ばす。
+        /// 出せる部品のないノードはnil。知らない部品と、前に置いた部品は読み飛ばす。
         /// - Parameter inGrid: グリッドの直接の子か。空白はグリッドの中でだけ読み、グリッドの中で読めない部品は空白にする。後ろの子の詰まるマスをずらさないため。
         mutating func node(_ object: [String: Any], depth: Int, inGrid: Bool = false) throws -> PartLayout<Part>.Node? {
             nodes += 1
@@ -1108,7 +1108,7 @@ public enum PostLayoutFile {
         }
 
         /// インラインの子の並び。文字のコンテナとアイコンの部品だけを読み、ほかの部品とコンテナは読み飛ばす（docs/text-container.mdの「インラインの子」）。
-        /// インラインの子の並びは、コンテナと同じく入れ子の深さを1段使う。`depth`は、インラインの子を持つ文字のコンテナの深さ。編集画面の木の深さの数え方（`PartLayoutTree.validated`）と揃える。
+        /// インラインの子の並びは、コンテナと同じく入れ子の深さを1段使う。`depth`は、インラインの子を持つ文字のコンテナの深さ。編集画面のツリーの深さの数え方（`PartLayoutTree.validated`）と揃える。
         private mutating func inline(_ value: Any?, depth: Int) throws -> [PartLayout<Part>.Child] {
             guard let value else { return [] }
             guard let objects = value as? [[String: Any]] else { throw ReadError.malformed }

@@ -27,7 +27,7 @@ public struct StackLayoutGuide<Part: Hashable & Sendable>: Sendable, Equatable {
         public var cell: StackLayoutGrid<Part>.Cell?
         /// 子が`guideTag`を付けていないコンテナなら、その中の部品。表示するときに足したコンテナ（フィルターの警告など）に入った部品を、そのコンテナの枠で示すのに使う。
         public var parts: Set<Part> = []
-        /// 揃える基準から外した部品なら、部品を描く枠。枠（`frame`）は並びの高さいっぱいなので、すき間の網から抜く区間には、こちらを使う。
+        /// 揃える基準から外した部品なら、部品を描く枠。枠（`frame`）は並びの高さいっぱいなので、間隔の網から抜く区間には、こちらを使う。
         public var drawnFrame: CGRect?
     }
 
@@ -49,7 +49,7 @@ public struct StackLayoutGuide<Part: Hashable & Sendable>: Sendable, Equatable {
     public var rows: [Line] = []
     /// 子を揃える基準線の位置。横並びは縦の位置（1本）、グリッドは行ごとの縦の位置、縦並びは横の位置（1本）。
     public var alignmentLines: [CGFloat] = []
-    /// 縦並びの子のあいだと、グリッドの行のあいだのすき間の、縦の区間。エンジンはすき間を字面の端どうしで取るので、枠どうしの間とは違う。
+    /// 縦並びの子のあいだと、グリッドの行のあいだの間隔の、縦の区間。エンジンは間隔を字面の端どうしで取るので、枠どうしの間とは違う。
     public var verticalGaps: [Line] = []
 
     public func offsetBy(dx: CGFloat, dy: CGFloat) -> StackLayoutGuide {

@@ -83,7 +83,7 @@ final class PostListStyle {
             _ = settings.postActionBarLayout
             // アニメーションを再生するかは、選ぶまでサーバーの値に従うため、読めた値が変わったときも再描画する。
             _ = settings.serverAutoplaysAnimations
-            // メディアの表示も、選ぶまでサーバーの値に従うため、読めた値が変わったときも描き直す。
+            // メディアの表示も、選ぶまでサーバーの値に従うため、読めた値が変わったときも再描画する。
             _ = settings.serverMediaDisplay
             _ = settings.accentColor.underlinesLinks
             _ = settings.customEmojiDisplays
@@ -99,8 +99,8 @@ final class PostListStyle {
         }
     }
 
-    /// 変わったのにまだ描き直していない値があれば、いま描き直す（溜めている間は溜める）。
-    /// 描き直しは値が変わったあとの`Task`で走るので、変えた直後に並べた結果を測る画面（見た目のプレビュー）が、測る前に呼ぶ。
+    /// 変わったのにまだ再描画していない値があれば、いま再描画する（溜めている間は溜める）。
+    /// 再描画は値が変わったあとの`Task`で走るので、変えた直後に並べた結果を測る画面（見た目のプレビュー）が、測る前に呼ぶ。
     func redrawPendingChange() {
         guard hasPendingChange else { return }
         hasPendingChange = false

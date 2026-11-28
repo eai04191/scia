@@ -20,7 +20,7 @@ public final class AvatarImageStore<Image: AnyObject & Sendable> {
     /// 120ピクセル四方の止まった画像なら500枚ほど入る大きさ。何をいつ捨てるかはdocs/image-loading.mdの「メモリに持つ画像」に従う。
     private var cache = MemoryCache<AvatarImageKey, Image>(totalCostLimit: 32 * 1_024 * 1_024)
     private var inFlight: [AvatarImageKey: Task<Decoded, any Error>] = [:]
-    /// 読めなかった画像。先読みと新着の挿入前の待ちでは読み直さず、読めないアバターのために通信を増やしたり挿入を遅らせたりしない。
+    /// 読めなかった画像。先読みと新着の挿入前の待ちでは再読み込みせず、読めないアバターのために通信を増やしたり挿入を遅らせたりしない。
     /// 行に描くときは、間隔をおいてから再読み込みする。読めたら忘れる。
     private var retry: RetrySchedule
     private var listeners: [Listener] = []
@@ -61,7 +61,7 @@ public final class AvatarImageStore<Image: AnyObject & Sendable> {
     }
 
     /// 読み込み済みなら画像を返す。まだなら読み込みを始めてnilを返し、届いたら`addListener(owner:onLoad:)`で知らせる。
-    /// 文字に差し込むアバターのように、届いたときに描き直す側が画像を受け取れない場合に使う。
+    /// 文字に差し込むアバターのように、届いたときに再描画する側が画像を受け取れない場合に使う。
     public func requestImage(for key: AvatarImageKey) -> Image? {
         if let image = cachedImage(for: key) {
             return image
@@ -177,7 +177,7 @@ public final class AvatarImageStore<Image: AnyObject & Sendable> {
         return try await settled.value.image
     }
 
-    /// 行に描くアバターを読み込む。待てば直る失敗なら、`isWanted`の間、見えていれば読み直してよくなった時刻に読み直す（`RetrySchedule.loadWhileShown`）。
+    /// 行に描くアバターを読み込む。待てば直る失敗なら、`isWanted`の間、見えていれば再読み込みしてよくなった時刻に再読み込みする（`RetrySchedule.loadWhileShown`）。
     public func shownImage(for key: AvatarImageKey, while isWanted: @MainActor () -> Bool, visible isVisible: @MainActor () -> Bool) async -> Image? {
         await RetrySchedule.loadWhileShown(
             clock: clock, isWanted: isWanted, isVisible: isVisible, recheck: { retry.hiddenRecheckInterval }, delay: { retry.delayUntilAutomaticLoad(of: key.url) }

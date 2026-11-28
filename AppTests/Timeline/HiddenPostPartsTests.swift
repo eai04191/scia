@@ -334,7 +334,7 @@ struct HiddenPostPartsTests {
         #expect(try spokenLabel(of: view) != before)
     }
 
-    /// 時刻と本文を横に並べると、時刻の幅で本文の折り返しが変わり、行の高さが変わる。そのときは、行を描き直すよう知らせる。名前の行に時刻を置く標準のレイアウトでは、高さは変わらない。
+    /// 時刻と本文を横に並べると、時刻の幅で本文の折り返しが変わり、行の高さが変わる。そのときは、行を再描画するよう知らせる。名前の行に時刻を置く標準のレイアウトでは、高さは変わらない。
     @Test func timeRefreshReportsHeightChange() throws {
         let post = try status(content: "<p>" + String(repeating: "あ", count: 200) + "</p>")
         let beside = PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, alignment: .firstBaseline, gap: .level(.s2), children: [
@@ -438,7 +438,7 @@ struct HiddenPostPartsTests {
         #expect(abs(settings.textColumnLeading - column) < 0.001)
     }
 
-    /// 区切り線は、レイアウトで変えたアバターとのすき間と余白まで含めた、本文の左端から引く。
+    /// 区切り線は、レイアウトで変えたアバターとの間隔と余白まで含めた、本文の左端から引く。
     @Test func separatorFollowsGapAndPadding() throws {
         let settings = AppSettings.isolated()
         guard case .grid(var root) = PostLayout.standard.root, let avatar = root.children.firstIndex(where: { $0.node == .part(.avatar) }) else {

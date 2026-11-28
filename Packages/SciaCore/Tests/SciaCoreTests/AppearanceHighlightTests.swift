@@ -45,7 +45,7 @@ struct RecordedHighlightTests {
         #expect(!places.contains(AppearanceTexts.handle.highlight))
     }
 
-    /// アバターの角の丸みは、投稿、投稿のコンテキスト、引用のアバターのどれも示す。
+    /// アバターの角の丸さは、投稿、投稿のコンテキスト、引用のアバターのどれも示す。
     @Test func avatarCornersShowEveryAvatar() {
         let places = members(AppearanceHighlight(AppearanceCatalog.avatarCornerRatio))
         #expect(places.contains(.part(.avatarCorners)))

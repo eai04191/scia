@@ -125,7 +125,7 @@ public enum AppearanceTexts {
     public static let actionBarCounts = AppearanceText(id: "actionBarCounts", name: "件数", emojis: .none, highlight: .firstOf([.part(.actionBarCounts), .part(.actionBar)]))
     public static let filterNote = AppearanceText(id: "filterNote", name: "注記", size: -2, emojis: .unicode, highlight: .part(.filterNote))
 
-    // MARK: 引用とXの投稿の囲み
+    // MARK: 引用とXの投稿のカード
 
     public static let quoteName = AppearanceText(id: "quoteName", name: "名前", weight: .semibold, emojis: .custom, highlight: .part(.xPostName))
     public static let quoteHandle = AppearanceText(id: "quoteHandle", name: "ハンドル", emojis: .unicode, highlight: .firstOf([.part(.xPostHandle), .part(.xPostName)]), isLatinOnly: true)
@@ -139,7 +139,7 @@ public enum AppearanceTexts {
     public static let notificationAccount = AppearanceText(id: "notificationAccount", name: "ハンドル", emojis: .unicode, highlight: .part(.notificationAccount), isLatinOnly: true)
     /// お気に入りやブーストで再掲する投稿の本文と注意書き。
     public static let notificationQuotedBody = AppearanceText(id: "notificationQuotedBody", name: "本文", emojis: .custom, highlight: .part(.quotedBodyText))
-    /// 引用のある投稿を再掲するときに、囲みの代わりに一番下に置く1行。
+    /// 引用のある投稿を再掲するときに、カードの代わりに一番下に置く1行。
     public static let notificationQuotedNote = AppearanceText(id: "notificationQuotedNote", name: "引用のある投稿を示す行", size: -2, emojis: .none, highlight: .part(.quotedNote))
     /// メンションなどの投稿として出す通知の、誰が何をしたかを示すコンテキスト。
     public static let notificationContext = AppearanceText(id: "notificationContext", name: "コンテキスト", emojis: .custom, highlight: .part(.contextLine))

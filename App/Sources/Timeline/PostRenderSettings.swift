@@ -29,7 +29,7 @@ final class PostRenderSettings {
     final class Values {
         /// 投稿の行の部品ごとの、読む見た目の項目（docs/appearance.mdの「設定の画面の作り方」）。
         let post: PostRowAppearance
-        /// 引用の囲みの部品ごとの、読む見た目の項目。
+        /// 引用のカードの部品ごとの、読む見た目の項目。
         let quote: QuoteRowAppearance
         /// 通知の行の部品ごとの、読む見た目の項目。
         let notification: NotificationRowAppearance
@@ -39,7 +39,7 @@ final class PostRenderSettings {
         let global: GlobalAppearance
         /// 投稿の行のレイアウト（docs/post-layout.md）。
         let layout: PostLayout
-        /// レイアウトのすき間の段の長さ。
+        /// レイアウトの間隔の段の長さ。
         let spacing: [SpacingScale.Level: Double]
         let typography: PostTypography
         let rowMargins: NSDirectionalEdgeInsets

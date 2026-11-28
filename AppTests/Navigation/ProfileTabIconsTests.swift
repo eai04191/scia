@@ -73,7 +73,7 @@ struct ProfileTabIconsTests {
         #expect(try Self.color(of: icon.selectedTab, at: CGPoint(x: side / 2, y: side / 2)).isClose(to: UIColor.red.resolvedRGBA))
     }
 
-    /// アバターの角の丸みの設定を変えたら、出し直させる。
+    /// アバターの角の丸さの設定を変えたら、出し直させる。
     @Test func shapeChangeAsksToRefresh() async throws {
         let settings = AppSettings.isolated()
         let icons = ProfileTabIcons(settings: settings)

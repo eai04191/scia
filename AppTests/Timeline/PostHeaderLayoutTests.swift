@@ -58,7 +58,7 @@ struct PostHeaderLayoutTests {
         let time = try #require(frames[.time]?.first)
         let body = try #require(frames[.bodyGlyphs]?.first)
 
-        // 名前の行、ハンドル、本文は、投稿者と本文のまとまりに並ぶので、どのあいだも同じすき間にする。
+        // 名前の行、ハンドル、本文は、投稿者と本文のグループに並ぶので、どのあいだも同じ間隔にする。
         #expect(abs(second.minY - first.maxY - configuration.metrics.nameBodySpacing) < 0.5)
         #expect(abs(secondary.minX - primary.minX) < 0.5)
         // 時刻は1段目の右端に残す。
@@ -197,12 +197,12 @@ struct PostHeaderLayoutTests {
         #expect(avatar.bounds.width == 100)
         #expect((mask?.locations?.map { ($0.doubleValue * 100).rounded() } ?? []) == locations)
         #expect(abs(body.minX - (leading + 68)) < 0.5, "\(body)")
-        // 見せない部分を押しても、アバターは受けない。
+        // 見せない部分を選択しても、アバターは受けない。
         let hidden = avatar.convert(CGPoint(x: 80, y: 50), to: view)
         #expect((view.hitTest(hidden, with: nil) === avatar) == locations.isEmpty)
     }
 
-    /// 入りきらない名前は、標準のレイアウトのコンテナの扱い（ぼかす、既定のぼかす幅）で、名前とハンドルのコンテナの枠の手前、その幅からぼかす。名前と時刻のあいだは、今までと同じく最小のすき間を取る。
+    /// 入りきらない名前は、標準のレイアウトのコンテナの扱い（ぼかす、既定のぼかす幅）で、名前とハンドルのコンテナの枠の手前、その幅からぼかす。名前と時刻のあいだは、今までと同じく最小の間隔を取る。
     @Test(arguments: [false, true])
     func longNameFadesAtTheBoxEdge(stacksNames: Bool) throws {
         let configuration = try configuration(displayName: String(repeating: "とても長い名前", count: 10)) { $0.useStandardLayout(stacksNames: stacksNames) }

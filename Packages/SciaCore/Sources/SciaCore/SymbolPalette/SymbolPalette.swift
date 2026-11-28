@@ -62,7 +62,7 @@ public struct SymbolCategory: Hashable, Sendable, Decodable {
     public let key: String
     /// 日本語の名前。
     public let title: String
-    /// まとまりのボタンに出すアイコンの名前。
+    /// グループのボタンに出すアイコンの名前。
     public let icon: String
 
     public init(key: String, title: String, icon: String) {
@@ -110,7 +110,7 @@ public enum SymbolCatalog {
     public static var symbols: [PaletteSymbol] { file?.symbols ?? [] }
 }
 
-/// アイコンのピッカーのまとまり。
+/// アイコンのピッカーのグループ。
 public struct SymbolPaletteSection: Hashable, Sendable, Identifiable {
     public enum Kind: Hashable, Sendable {
         case recent
@@ -145,7 +145,7 @@ public enum SymbolPaletteContent: Hashable, Sendable {
 
 /// アイコンのピッカーに並べるものを決める。
 public enum SymbolPalette {
-    /// 検索語がなければまとまりごとに、あれば検索の結果だけを並べる。
+    /// 検索語がなければグループごとに、あれば検索の結果だけを並べる。
     public static func content(query: String, symbols: [PaletteSymbol], categories: [SymbolCategory], recentNames: [String], recentLimit: Int) -> SymbolPaletteContent {
         guard query.contains(where: { !$0.isWhitespace }) else {
             return .sections(sections(symbols: symbols, categories: categories, recentNames: recentNames, recentLimit: recentLimit))
@@ -159,7 +159,7 @@ public enum SymbolPalette {
     }
 
     /// 最近使ったもの（新しい順）、分類の順に分ける。アイコンは分類の中でデータの順に並べ、2つ以上の分類に属するアイコンはそれぞれに並べる。
-    /// 最近使ったもののうち、`symbols`にないもの（端末で描けないアイコンや、データから消えたアイコン）は除く。空のまとまりは作らない。
+    /// 最近使ったもののうち、`symbols`にないもの（端末で描けないアイコンや、データから消えたアイコン）は除く。空のグループは作らない。
     public static func sections(symbols: [PaletteSymbol], categories: [SymbolCategory], recentNames: [String], recentLimit: Int) -> [SymbolPaletteSection] {
         let byName = Dictionary(symbols.map { ($0.name, $0) }) { first, _ in first }
         var sections: [SymbolPaletteSection] = []
@@ -212,7 +212,7 @@ public enum SymbolPalette {
     }
 }
 
-/// 最近使ったアイコンを、新しい順に覚える。アイコンはサーバーによらないので、アプリ全体で1つ覚える。
+/// 最近使ったアイコンを、新しい順に記録する。アイコンはサーバーによらないので、アプリ全体で1つ記録する。
 /// 複数のウィンドウで開けるので、手元に持たずに毎回UserDefaultsを読み書きする（`RecentEmojis`と同じ）。
 @MainActor
 public final class RecentSymbols {

@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// iOS 27.2の設定アプリのアイコンと同じ描き方で、システムカラーを敷いた角丸の四角に白いアイコンを描く。値は、シミュレーターで設定アプリとSciaを撮り、画素を比べて合わせた。
+/// iOS 27.2の設定アプリのアイコンと同じ描き方で、システムカラーを敷いた四角に白いアイコンを描く。値は、シミュレーターで設定アプリとSciaを撮り、画素を比べて合わせた。
 struct SymbolTile: View {
     static let baseSide: CGFloat = 28
     let systemImage: String
@@ -23,7 +23,7 @@ struct SymbolTile: View {
             .imageScale(.medium)
             // アイコンは、下へ行くほどわずかに下の色が透ける。
             .foregroundStyle(LinearGradient(colors: [.white, Color(uiColor: .dimmedWhiteText(alpha: 0.97))], startPoint: .top, endPoint: .bottom))
-            // アイコンの影は下にだけ落ち、上と横にはほとんど出ない。濃さはアイコンによって違い、歯車の歯の下はアクセシビリティの円の下より濃かったので、両方の差の合計が小さくなる値にした。
+            // アイコンの影は下にだけ落ち、上と横にはほとんど出ない。不透明度はアイコンによって違い、歯車の歯の下はアクセシビリティの円の下より濃かったので、両方の差の合計が小さくなる値にした。
             .shadow(color: .black.opacity(0.12), radius: 0.6 * decorationScale, y: decorationScale)
             .frame(width: side, height: side)
             .background { tile }
@@ -42,7 +42,7 @@ struct SymbolTile: View {
 
     private static var extentRatios: [String: CGFloat] = [:]
 
-    /// アイコンを描いたときの、見た目の縦横の大きいほうの、描いた大きさに対する割合。`UIImage`の大きさは見た目より大きく出るので、描いた画素の範囲で測る。アイコンごとに1回だけ描いて覚える。
+    /// アイコンを描いたときの、見た目の縦横の大きいほうの、描いた大きさに対する割合。`UIImage`の大きさは見た目より大きく出るので、描いた画素の範囲で測る。アイコンごとに1回だけ描いてキャッシュする。
     static func visualExtentRatio(of systemImage: String) -> CGFloat? {
         if let ratio = extentRatios[systemImage] { return ratio }
         let pointSize: CGFloat = 100

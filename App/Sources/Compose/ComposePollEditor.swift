@@ -35,7 +35,7 @@ final class ComposePollEditor: UIView {
     private let settingsRow = ComposePollSettingsRow()
     /// 折りたたんだときに、選択肢の欄と設定の行の代わりに出す1行。書いた選択肢を並べ、選択すると開く。
     private let summaryButton = FadingTitleButton(configuration: .plain())
-    /// 折りたたんだ1行の末尾に置く、押すと開くことを示すアイコン。ボタンの画像は先頭の1つしか置けないので、別のビューで重ねる。
+    /// 折りたたんだ1行の末尾に置く、選択すると開くことを示すアイコン。ボタンの画像は先頭の1つしか置けないので、別のビューで重ねる。
     private let summaryChevron = UIImageView(image: UIImage(systemName: "chevron.down"))
     /// 選択肢の欄と設定の行を入れ、折りたたむと高さを0にして切り抜く入れ物。
     private let expandedContainer = UIView()
@@ -330,14 +330,14 @@ final class ComposePollEditor: UIView {
 /// 選択肢の先頭のマーク。複数選べない投票は丸、複数選べる投票は四角。
 ///
 /// SF Symbolsの`circle`と`square`を置かずに、フチだけの四角を描く。選び方を変えたときに、線を消して再描画せず、
-/// 同じ線のまま角の丸みと大きさを変えて、丸と四角の間を移るため。アイコンの置き換えは、消して描き直す動きしかない。
-/// 大きさ、線の太さ、四角の角の丸みは、タイムラインの投票が使うアイコン（`subheadline`）に合わせ、文字の大きさに比例させる。
+/// 同じ線のまま角の半径と大きさを変えて、丸と四角の間を移るため。アイコンの置き換えは、消して再描画する動きしかない。
+/// 大きさ、線の太さ、四角の角の半径は、タイムラインの投票が使うアイコン（`subheadline`）に合わせ、文字の大きさに比例させる。
 @MainActor
 final class ComposePollOptionMark: UIView {
     private(set) var multiple: Bool
     private let shape = UIView()
 
-    /// 丸の直径、四角の一辺、四角の角の丸みの、アイコンの文字の大きさに対する割合。選び方のボタンのアイコンも、丸と四角の比をここから取る。
+    /// 丸の直径、四角の一辺、四角の角の半径の、アイコンの文字の大きさに対する割合。選び方のボタンのアイコンも、丸と四角の比をここから取る。
     nonisolated static let circleDiameterRatio: CGFloat = 1.06
     nonisolated static let squareSideRatio: CGFloat = 0.94
     nonisolated static let squareCornerRatio: CGFloat = 0.22

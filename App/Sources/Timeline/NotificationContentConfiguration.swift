@@ -20,7 +20,7 @@ struct NotificationContentConfiguration: UIContentConfiguration {
     var headerTruncationEnding = LayoutTextEnding.readMore
     /// 見出しを「ぼかす」で切ったときの、最後の行の文字の末尾を薄くする幅。
     var headerTruncationFadeWidth = CGFloat(LayoutOverflow.defaultFadeWidth)
-    /// 文字のコンテナの「続きを読む」が押されたときに、部品を渡して呼ぶ。広げた状態を持つのは置く側。
+    /// 文字のコンテナの「続きを読む」がタップされたときに、部品を渡して呼ぶ。広げた状態を持つのは置く側。
     var onExpandText: ((NotificationLayoutPart) -> Void)?
     /// 見出しの代わりに読み上げる文。見出しにある画像の文字（カスタム絵文字）を、読める文字にして読むときに渡す。nilなら見出しの文字を読む。
     var headerAccessibilityText: String?
@@ -34,7 +34,7 @@ struct NotificationContentConfiguration: UIContentConfiguration {
     /// 本文の列に置いた中身の種類。「通知の見た目」のプレビューで、本文の部品を通知の部品として示すのに使う。
     var bodyKind: BodyKind = .none
     var metrics: Metrics
-    /// 部品の並べ方（docs/notification-layout.md）。段のすき間は長さにしてある。
+    /// 部品の並べ方（docs/notification-layout.md）。段の間隔は長さにしてある。
     var layoutNode: StackLayoutNode<NotificationLayoutPart> = NotificationLayout.standard.stackNode { CGFloat($0.value()) }
     /// 再掲した投稿に、お気に入りやブーストをしたことを示す、行の下の端の光。
     var reactionGlow: ReactionGlow?
@@ -80,13 +80,13 @@ struct NotificationContentConfiguration: UIContentConfiguration {
         var headerFont: UIFont
         /// 種類のアイコンの大きさを決める書体。
         var symbolFont: UIFont
-        /// アイコンと、誰が何をしたかの行の文字とのすき間。
+        /// アイコンと、誰が何をしたかの行の文字との間隔。
         var symbolSpacing: CGFloat
         /// アバターの列と、文字の列のあいだ。
         var avatarSpacing: CGFloat
         /// まとめた行で並べるアバターの一辺。
         var groupAvatarSize: CGFloat = 0
-        /// まとめた行で並べるアバター同士のすき間。
+        /// まとめた行で並べるアバター同士の間隔。
         var groupAvatarSpacing: CGFloat = 0
     }
 
@@ -326,7 +326,7 @@ final class NotificationContentView: UIView, UIContentView {
         return parts
     }
 
-    /// 読み上げで、誰が何をしたかの行と、本文かハンドルの「続きを読む」を押す操作。
+    /// 読み上げで、誰が何をしたかの行と、本文かハンドルの「続きを読む」を選択する操作。
     private func readMoreAccessibilityActions(for configuration: NotificationContentConfiguration) -> [UIAccessibilityCustomAction] {
         let body = configuration.bodyKind == .account
             ? bodyView.readMoreAccessibilityAction().map { action in
@@ -435,7 +435,7 @@ extension NotificationContentView {
         }
     }
 
-    /// 文字のコンテナ`part`の、インラインのすき間の枠。このビューの座標で返す。
+    /// 文字のコンテナ`part`の、インラインの間隔の枠。このビューの座標で返す。
     func inlineGapFrames(of part: NotificationLayoutPart) -> [CGRect] {
         switch part {
         case .header: headerLabel.inlineGapFrames().map { headerLabel.convert($0, to: self) }
@@ -454,7 +454,7 @@ extension NotificationContentView {
         }
     }
 
-    /// 種類のアイコン。投稿の行のアバターの列と同じ幅を取り、アイコンは列の右端から「文字の列とのすき間」だけ離して描く（docs/notification-layout.mdの「部品」）。
+    /// 種類のアイコン。投稿の行のアバターの列と同じ幅を取り、アイコンは列の右端から「文字の列との間隔」だけ離して描く（docs/notification-layout.mdの「部品」）。
     /// アイコンは、画像の余白を除いた枠（揃える枠）で測る。アイコンのベースラインを、隣の文字のベースラインに揃えられるよう返す。
     private func measureSymbol() -> StackLayoutMeasure? {
         guard let image = symbolView.image else { return nil }
@@ -502,7 +502,7 @@ extension NotificationContentView {
         }
         symbolView.isHidden = frames[.symbol] == nil
         if let frame = frames[.symbol], let image = symbolView.image {
-            // 揃える枠の右端を、文字の列とのすき間だけ離して置き、画像の余白の分を足した枠にする。
+            // 揃える枠の右端を、文字の列との間隔だけ離して置き、画像の余白の分を足した枠にする。
             let insets = image.alignmentRectInsets
             let alignmentWidth = image.size.width - insets.left - insets.right
             let x = frame.maxX - current.metrics.symbolSpacing - alignmentWidth - insets.left
@@ -583,7 +583,7 @@ extension NotificationContentView {
         return [CGRect(x: label.minX, y: top, width: label.width, height: max(bottom - top, 0))]
     }
 
-    /// 名前の前に差し込んだアバターと、アバターと名前のすき間。アバターを差し込んでいなければ空。
+    /// 名前の前に差し込んだアバターと、アバターと名前の間隔。アバターを差し込んでいなければ空。
     private func headerAvatarPreviewFrames() -> AppearancePreviewFrames {
         guard let text = headerLabel.attributedText, !headerLabel.isHidden else { return [:] }
         var index: Int?
@@ -601,7 +601,7 @@ extension NotificationContentView {
         }
         guard let avatar = frame(at: index) else { return [:] }
         var frames: AppearancePreviewFrames = [.notificationHeaderAvatar: [avatar]]
-        // すき間は、アバターの後ろの空白の幅と、その字送りの和。TextKit 2で空白の後ろの文字の位置を測ると、空白の字送りがUILabelの描く位置どおりに入らない（字送りを20増やしても6.5しか動かなかった）ため、文字の属性から求める。
+        // 間隔は、アバターの後ろの空白の幅と、その字送りの和。TextKit 2で空白の後ろの文字の位置を測ると、空白の字送りがUILabelの描く位置どおりに入らない（字送りを20増やしても6.5しか動かなかった）ため、文字の属性から求める。
         if index + 1 < text.length, let font = text.attribute(.font, at: index + 1, effectiveRange: nil) as? UIFont {
             let space = (" " as NSString).size(withAttributes: [.font: font]).width
             let kern = text.attribute(.kern, at: index + 1, effectiveRange: nil) as? CGFloat ?? 0

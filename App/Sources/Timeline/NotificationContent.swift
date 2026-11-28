@@ -170,7 +170,7 @@ extension TimelineViewController {
     }
 
     /// 文字のコンテナ（誰が何をしたかの行、ハンドル、本文）に、インラインの子をつなぎ、行数の決まりを当てる（docs/text-container.md）。
-    /// 広げた状態は、投稿を再掲する行では投稿と部品の組で、投稿のない行では通知と部品の組で覚える。本文は投稿の本文と同じく投稿で覚える。
+    /// 広げた状態は、投稿を再掲する行では投稿と部品の組で、投稿のない行では通知と部品の組で保持する。本文は投稿の本文と同じく投稿で保持する。
     /// - Parameter itemID: この中身を置く行。「続きを読む」で広げたときに、この行の画面上の位置を保つ。
     private func placeTextContainers(in configuration: inout NotificationContentConfiguration, for notification: MastodonNotification, itemID: ItemID?, layout: NotificationLayout) {
         let headerLimit = layout.lineLimit(of: .header)
@@ -230,7 +230,7 @@ extension TimelineViewController {
         for parent in [NotificationLayoutPart.header] + [textPart].compactMap({ $0 }) {
             let item = layout.child(of: parent).flatMap { InlineItem($0, spacing: spacing) }
             guard item != nil || (limitsCharacters && layout.characterLimit(of: parent).limitsCharacters) else { continue }
-            // 本文をインラインの子にしたときは、「テキストを選択」で本文の部分だけを選べるよう、印を付ける。
+            // 本文をインラインの子にしたときは、「テキストを選択」で本文の部分だけを選べるよう、マーカーを付ける。
             func compose(_ text: (NotificationLayoutPart) -> NSAttributedString?) -> NSAttributedString {
                 let composed = item.map { item in
                     item.composed(own: text(parent)) { part in part == .body && textPart == .body ? text(part)?.markingInlineBody : text(part) }
@@ -336,7 +336,7 @@ extension TimelineViewController {
             ),
             mediaImages: mediaImages,
             avatarImages: avatarImages,
-            // 誰が何をしたかの行と再掲する本文で同じストアを使う。どちらかが動かせば渡し、動かさないテキストの絵文字は、描き手が動かさない印を付ける。
+            // 誰が何をしたかの行と再掲する本文で同じストアを使う。どちらかが動かせば渡し、動かさないテキストの絵文字は、描き手が動かさないマーカーを付ける。
             emojiImages: [reads.header.text, reads.body.text].contains { $0.emojis.animatesCustom } ? emojiImages : nil
         )
         configuration.layoutNode = layout.stackNode { CGFloat(settings.layoutSpacing($0)) }
@@ -371,7 +371,7 @@ extension TimelineViewController {
 
 extension TimelineViewController {
     /// 通知の行のレイアウト。注意書きを開いているかで、出さない子を外す（docs/notification-layout.mdの「出すかどうか」）。
-    /// 子を外す前に位置を付け、外したあとも編集画面の木の項目と結び付くようにする。
+    /// 子を外す前に位置を付け、外したあとも編集画面のツリーの項目と結び付くようにする。
     func notificationLayout(spoilerOpened: Bool) -> NotificationLayout {
         let layout = settings.notificationLayout
         return (showsLayoutGuides ? layout.taggingGuides() : layout).showing(spoilerOpened: spoilerOpened, actionBarOpened: false)
@@ -380,7 +380,7 @@ extension TimelineViewController {
     /// 通知を送った人の名前の前に置くアバター。行の上下の中央に置き、そうすると字面の下端より下に出る大きさなら、下端を字面の下端に揃えて上へ伸ばす。
     /// 下に続く本文は字面の下端から測って置くので、それより下へ出ると、余白が設定より狭くなったり重なったりするため。
     /// 届くまでは同じ大きさの灰色で場所を取っておく。
-    /// サーバーがアバターのURLを返さなかったときも、灰色のままにする。大きさを0にしたときは、アバターもすき間も置かない。
+    /// サーバーがアバターのURLを返さなかったときも、灰色のままにする。大きさを0にしたときは、アバターも間隔も置かない。
     private func avatarAttachment(of account: Account, font: UIFont) -> NSAttributedString {
         let side = headerAvatarSide
         guard side > 0 else { return NSAttributedString() }
@@ -467,7 +467,7 @@ extension NotificationAppearance {
     }
 }
 
-/// 名前の前のアバターの添付。角を丸めて描き直した画像のほかに、ストアから受け取った元のアバターを持つ。
+/// 名前の前のアバターの添付。角を丸めて再描画した画像のほかに、ストアから受け取った元のアバターを持つ。
 /// ストアは、ほかで持たれている画像を使用中として捨てずに返すので、行が出ている間に元のアバターを持っていないと、
 /// メモリ警告で手放したあと、行を組み直すたびに灰色に戻して再読み込みするため（docs/image-loading.mdの「メモリに持つ画像」）。
 private final class AvatarTextAttachment: NSTextAttachment {

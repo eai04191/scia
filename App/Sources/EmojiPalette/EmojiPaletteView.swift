@@ -3,7 +3,7 @@ import UIKit
 
 /// 投稿欄のカスタム絵文字のパレット。シート（`PalettePickerSheet`）の中身にする。
 ///
-/// 検索欄、まとまりごとのマス、まとまりのボタンは骨格（`PalettePickerView`）が受け持つ。ここでは、カスタム絵文字とUnicodeの絵文字の描き方、
+/// 検索欄、グループごとのマス、グループのボタンは骨格（`PalettePickerView`）が受け持つ。ここでは、カスタム絵文字とUnicodeの絵文字の描き方、
 /// カスタム絵文字のリストの状態の段、肌の色、削除キー、長押しのメニューを受け持つ。
 final class EmojiPaletteView: PalettePickerView {
     /// カスタム絵文字のリストの状態。読み終えるまでと読めなかったときは、カスタム絵文字の場所にこの段を置き、Unicodeの絵文字はそのまま並べる。
@@ -94,7 +94,7 @@ final class EmojiPaletteView: PalettePickerView {
 
     /// スクロールの記録に書く画面の名前。
     static let scrollScreenName = "emojiPalette"
-    /// まとまりのボタンで移ったときの、スクロールの記録に書く画面の名前。指のスクロールと分けて読めるようにする。
+    /// グループのボタンで移ったときの、スクロールの記録に書く画面の名前。指のスクロールと分けて読めるようにする。
     static let sectionJumpScreenName = "emojiPaletteSectionJump"
 
     init(
@@ -164,7 +164,7 @@ final class EmojiPaletteView: PalettePickerView {
         guard section.kind == .customEmojiStatus else {
             return Section(id: SectionID(section.kind), title: section.kind.title, itemKeys: section.emojis.map(\.recentKey))
         }
-        // 読み込み中と失敗でキーを変え、状態が変わったら描き直させる。
+        // 読み込み中と失敗でキーを変え、状態が変わったら再描画させる。
         let key = switch customStatus { case .failed(let reason): "failed:\(FailureText.withoutLogIn(reason))"; case .loading, nil: "loading" }
         return Section(id: SectionID(section.kind), title: section.kind.title, itemKeys: [key])
     }
@@ -245,7 +245,7 @@ final class EmojiPaletteView: PalettePickerView {
     }
 
     override func willDisplay(_ cell: UICollectionViewCell, at indexPath: IndexPath) {
-        // 同じ並べ直しの中で組み立てたばかりのセルは、組み立て直さない。遠くのまとまりへ移る間は毎フレーム見えているセルがすべて入れ替わり、組み立てが倍になるため。
+        // 同じ並べ直しの中で組み立てたばかりのセルは、組み立て直さない。遠くのグループへ移る間は毎フレーム見えているセルがすべて入れ替わり、組み立てが倍になるため。
         if let cell = cell as? EmojiPaletteCell, let emoji = emoji(at: indexPath), cell.isShowingFinalImage(of: emoji) { return }
         configureCell(at: indexPath, cell)
     }
@@ -309,7 +309,7 @@ final class EmojiPaletteView: PalettePickerView {
         reconfigureItems(Self.personalEmojis(in: sections).filter { item, emoji in previous[item].map { $0 != emoji } ?? false }.map(\.key))
     }
 
-    /// 枠の大きさやUnicodeの絵文字の絵のように、組み立てたセルすべてに関わる設定を変えたときは、まとまりのボタンのアイコンも描き直す。
+    /// 枠の大きさやUnicodeの絵文字の絵のように、組み立てたセルすべてに関わる設定を変えたときは、グループのボタンのアイコンも再描画する。
     override func reconfigureAllCells() {
         super.reconfigureAllCells()
         updateSectionIcons(matching: nil)
@@ -372,7 +372,7 @@ final class EmojiPaletteView: PalettePickerView {
             guard case .custom(let emoji) = Self.iconEmoji(of: section), let image = emojiImages.image(for: EmojiPaletteCell.choice(of: emojiImages).url(of: emoji)) else { return nil }
             return Self.icon(from: image)
         case .standard(let title):
-            // Unicodeの絵文字のまとまりは、iOSの絵文字キーボードと同じく、SF Symbolsのアイコンにする。時計や虫めがねと同じ色で並ぶ。
+            // Unicodeの絵文字のグループは、iOSの絵文字キーボードと同じく、SF Symbolsのアイコンにする。時計や虫めがねと同じ色で並ぶ。
             return UIImage(systemName: StandardEmojiGroup.symbolName(forTitle: title) ?? "square.grid.2x2")
         }
     }

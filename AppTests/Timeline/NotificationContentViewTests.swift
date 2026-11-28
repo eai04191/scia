@@ -111,7 +111,7 @@ struct NotificationContentViewTests {
         #expect(element.accessibilityLabel?.hasPrefix(custom ? "Bobとほか2人が:blobcat:でリアクションしました" : "Bobとほか2人が👍でリアクションしました") == true)
     }
 
-    /// 名前の前に差し込むアバターも、角の丸みを「全体」の設定に従わせる。丸みを0にすると、四隅も中央と同じ濃さで塗る。縁の線は四隅の濃さを変えるので切る。
+    /// 名前の前に差し込むアバターも、角の丸さを「全体」の設定に従わせる。角の丸さを0にすると、四隅も中央と同じ不透明度で塗る。縁の線は四隅の不透明度を変えるので切る。
     @Test func headerAvatarFollowsCornerRatio() throws {
         let settings = AppSettings.isolated()
         settings.setValue(0, for: AppearanceCatalog.avatarCornerRatio)
@@ -122,13 +122,13 @@ struct NotificationContentViewTests {
         let configuration = try #require(vc.contentConfiguration(for: notification, base: .cell()) as? NotificationContentConfiguration)
         let attachment = try #require(configuration.header.attribute(.attachment, at: 0, effectiveRange: nil) as? NSTextAttachment)
         let image = try #require(attachment.image?.cgImage)
-        // 画像のないアバターは半透明の灰色で塗るので、濃さは中央の画素と比べる。
+        // 画像のないアバターは半透明の灰色で塗るので、不透明度は中央の画素と比べる。
         let center = try alpha(of: image, x: image.width / 2, y: image.height / 2)
         #expect(center > 0)
         #expect(try alpha(of: image, x: 0, y: 0) == center)
     }
 
-    /// 名前の前のアバターは、角を丸めて描き直した画像のほかに、元のアバターも持つ。メモリ警告で使っていないアバターを手放しても、
+    /// 名前の前のアバターは、角を丸めて再描画した画像のほかに、元のアバターも持つ。メモリ警告で使っていないアバターを手放しても、
     /// 出ている行を組み直したときに、灰色に戻して再読み込みしないため（docs/image-loading.mdの「メモリに持つ画像」）。
     @Test func headerAvatarKeepsSourceAcrossMemoryRelease() async throws {
         let format = UIGraphicsImageRendererFormat()
@@ -347,7 +347,7 @@ struct NotificationAppearanceTests {
         }
     }
 
-    /// 再掲する投稿のサムネイルの大きさとすき間は、「通知の見た目」の項目で決まる。
+    /// 再掲する投稿のサムネイルの大きさと間隔は、「通知の見た目」の項目で決まる。
     @Test func quotedThumbnailsFollowNotificationSettings() throws {
         typealias N = NotificationAppearanceCatalog
         let settings = AppSettings.isolated()
@@ -388,7 +388,7 @@ struct NotificationAppearanceTests {
         #expect(post.body.string.contains("\n"))
     }
 
-    /// メンションは投稿として描き、誰が何をしたかを示す通知のコンテキストだけを「通知の見た目」で描く。アイコンと文字のあいだは、投稿のレイアウトのすき間で並べる。
+    /// メンションは投稿として描き、誰が何をしたかを示す通知のコンテキストだけを「通知の見た目」で描く。アイコンと文字のあいだは、投稿のレイアウトの間隔で並べる。
     @Test func mentionContextFollowsNotificationSettings() throws {
         typealias N = NotificationAppearanceCatalog
         let settings = AppSettings.isolated()
@@ -434,7 +434,7 @@ struct NotificationAppearanceTests {
         #expect(attachments(in: configuration.body.text) == (shows ? 1 : 0))
     }
 
-    /// 名前の前のアバターと名前のすき間は、設定の値だけ広がる。添付ファイルの文字には字送りが効かないため、効く文字で空ける。
+    /// 名前の前のアバターと名前の間隔は、設定の値だけ広がる。添付ファイルの文字には字送りが効かないため、効く文字で空ける。
     @Test func headerAvatarNameSpacingWidensHeader() throws {
         func headerWidth(spacing: Double) throws -> CGFloat {
             let settings = AppSettings.isolated()
@@ -548,7 +548,7 @@ struct NotificationAppearanceTests {
         #expect(avatar.minY >= settings.rowMargins.top - 0.5, "アバターの上端が\(avatar.minY)で、上の余白\(settings.rowMargins.top)より上に出ました")
     }
 
-    /// 名前の前のアバターの大きさを0にすると、アバターもすき間も置かない。
+    /// 名前の前のアバターの大きさを0にすると、アバターも間隔も置かない。
     @Test func headerAvatarSizeZeroRemovesAvatar() throws {
         let settings = AppSettings.isolated()
         settings.setValue(0, for: NotificationAppearanceCatalog.headerAvatarSize)

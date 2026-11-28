@@ -2,8 +2,8 @@ import SciaCore
 import SwiftUI
 import UIKit
 
-/// アイコンを1つ選ぶピッカー（docs/symbol-picker.md）。並べるものは`SymbolPalette`が決め、ここではアイコンを描き、選んだアイコンを最近使ったアイコンに覚えてから渡す。
-/// 検索欄、まとまりごとのマス、まとまりのボタンは骨格（`PalettePickerView`）が受け持つ。
+/// アイコンを1つ選ぶピッカー（docs/symbol-picker.md）。並べるものは`SymbolPalette`が決め、ここではアイコンを描き、選んだアイコンを最近使ったアイコンに記録してから渡す。
+/// 検索欄、グループごとのマス、グループのボタンは骨格（`PalettePickerView`）が受け持つ。
 final class SymbolPickerView: PalettePickerView {
     /// 選んだアイコンの名前を渡す。
     var onSelect: (String) -> Void = { _ in }
@@ -117,7 +117,7 @@ final class SymbolPickerCell: PalettePickerCell {
         updateImage()
     }
 
-    /// アイコンの大きさは、文字の大きさの設定ではなくマスの大きさで決める。絵文字ピッカーのマスと同じく、マスに並べる絵として描くため。
+    /// アイコンの大きさは、Dynamic Typeではなくマスの大きさで決める。絵文字ピッカーのマスと同じく、マスに並べる絵として描くため。
     private func updateImage() {
         guard let name, bounds.height > 0 else { return }
         let pointSize = (bounds.height * Self.pointSizeFraction).rounded()

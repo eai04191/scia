@@ -420,7 +420,7 @@ struct PostContentViewTests {
         view.subviews.flatMap { subview in [subview as? T].compactMap(\.self) + subviews(of: type, in: subview) }
     }
 
-    /// 名前の行は押下を受けず、行全体の押下に渡す。投稿した人はアバターで、ブーストした人は上の行のアバターと名前で開く。
+    /// 名前の行は選択を受けず、行全体の選択に渡す。投稿した人はアバターで、ブーストした人は上の行のアバターと名前で開く。
     @Test func nameRowPassesTapToRow() throws {
         let original = try status(content: "<p>短い</p>")
         let booster = Account(id: "2", username: "bob", acct: "bob", displayName: "Bob", avatar: original.account.avatar)
@@ -468,7 +468,7 @@ extension PostContentViewTests {
         #expect(opened == ["author", "booster"])
     }
 
-    /// 返信のラベルのように押せない投稿のコンテキストには、プロフィールを開く操作を付けない。
+    /// 返信のラベルのように選択できない投稿のコンテキストには、プロフィールを開く操作を付けない。
     @Test func contextWithoutAccountHasNoProfileAction() throws {
         var configuration = makeViewController().contentConfiguration(for: try status(content: "<p>短い</p>"), base: .cell())
         configuration.onOpenAccount = {}

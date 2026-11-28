@@ -22,8 +22,8 @@ struct RichTextRendererTests {
         RichTextRenderer(font: font, textColor: .label, settings: AppDependencies.settings, paragraphSpacing: paragraphSpacing, emojiImages: store, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: "ja", emojiStyle: AppDependencies.settings.global.emojiStyle)
     }
 
-    /// 1つのラベルに並ぶテキストで、アニメーションを再生しないテキストの絵文字には、動かさない印（再生の速さ0）を付ける。
-    /// ラベルのストアは、並ぶテキストのどれかが動かせば渡すため、印がないと、止めたテキストの絵文字も動く。
+    /// 1つのラベルに並ぶテキストで、アニメーションを再生しないテキストの絵文字には、動かさないフラグ（再生の速さ0）を付ける。
+    /// ラベルのストアは、並ぶテキストのどれかが動かせば渡すため、フラグがないと、止めたテキストの絵文字も動く。
     @Test(.scratch) func stoppedTextMarksItsEmojisStill() throws {
         let settings = AppSettings.isolated()
         settings.appearance[animatesCustomEmojis: AppearanceTexts.quoteName.id] = false

@@ -28,7 +28,7 @@ enum AvatarIcon {
     }
 
     /// `image`の縁に、`AvatarView`と同じ細い線（区切り線の色、1ピクセル）を引く。角の曲線を層と同じにするため、層の枠線に描かせる（`shapeImage`）。
-    /// 線の色は外観モードで違い、画像に描き込むとモードが変わっても描き直されないので、両方を描いて、表示する側のモードで選ばせる。
+    /// 線の色は外観モードで違い、画像に描き込むとモードが変わっても再描画されないので、両方を描いて、表示する側のモードで選ばせる。
     @MainActor
     static func bordered(_ image: UIImage, cornerRadius: CGFloat) -> UIImage {
         let bounds = CGRect(origin: .zero, size: image.size)
@@ -56,7 +56,7 @@ enum AvatarIcon {
     }
 
     /// 角の丸い四角を不透明に塗った画像。`AvatarView`の層と同じ角の曲線（`.continuous`）で描くため、層に描かせる。
-    /// `UIBezierPath(roundedRect:cornerRadius:)`は丸みが一辺の0.35ほどを超えると円になり、`CGPath`の円弧はどの丸みでも層の角と形が違うため、輪郭の線では描かない。
+    /// `UIBezierPath(roundedRect:cornerRadius:)`は角の半径が一辺の0.35ほどを超えると円になり、`CGPath`の円弧はどの半径でも層の角と形が違うため、輪郭の線では描かない。
     static func shapeImage(size: CGSize, cornerRadius: CGFloat, format: UIGraphicsImageRendererFormat) -> UIImage {
         let layer = CALayer()
         layer.bounds = CGRect(origin: .zero, size: size)

@@ -31,7 +31,7 @@ struct AvatarViewTests {
         #expect(view.loadingKey?.animates == false)
     }
 
-    /// メニューやタブに置く切り抜いたアバターは、タイムラインのアバターと同じ角で描く。`UIBezierPath(roundedRect:cornerRadius:)`は丸みが0.35ほどを超えると円になり、円弧の輪郭はどの丸みでも層の角と形が違う。
+    /// メニューやタブに置く切り抜いたアバターは、タイムラインのアバターと同じ角で描く。`UIBezierPath(roundedRect:cornerRadius:)`は角の丸さが0.35ほどを超えると円になり、円弧の輪郭はどの角の丸さでも層の角と形が違う。
     @Test(arguments: [0.2, 0.35, 0.45])
     func cutIconHasTheSameCornersAsTheView(ratio: Double) throws {
         let side: CGFloat = 60

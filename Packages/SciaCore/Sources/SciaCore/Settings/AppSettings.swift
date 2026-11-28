@@ -695,7 +695,7 @@ public final class AppSettings {
         set { replaceLayout(newValue) }
     }
 
-    /// 引用の囲みとXの投稿の囲みのレイアウト。プリセットが持つ設定の値の1つ（docs/quote-layout.mdの「プリセットとの関係」）。
+    /// 引用のカードとXの投稿のカードのレイアウト。プリセットが持つ設定の値の1つ（docs/quote-layout.mdの「プリセットとの関係」）。
     /// 持っていなければ、組み込みのレイアウト。読めない値は、持っていないときと同じにする。
     public var quoteLayout: QuoteLayout {
         get {
@@ -706,7 +706,7 @@ public final class AppSettings {
         set { replaceLayout(newValue) }
     }
 
-    /// 最後に読んだレイアウトの文字列と、読んだ結果。行を組むたびに読むので、同じ文字列は読み直さない。
+    /// 最後に読んだレイアウトの文字列と、読んだ結果。行を組むたびに読むので、同じ文字列はもう一度読まない。
     /// 編集画面で値を変えるたびに文字列が変わるので、前に読んだものは残さない。
     @ObservationIgnored private var parsedPostLayout: (json: String, layout: PostLayout)?
     @ObservationIgnored private var parsedNotificationLayout: (json: String, layout: NotificationLayout)?
@@ -732,18 +732,18 @@ public final class AppSettings {
 
     // MARK: レイアウトの子ごとの値（docs/post-layout.mdの「レイアウトの値の受け継ぎ」）
 
-    /// 読んでいるプリセットのレイアウトの、保存した値。コンテナと空白のIDも含む。編集画面は、これが変わったら木を読み直す（`PartLayoutTree.refreshed(to:)`）。
+    /// 読んでいるプリセットのレイアウトの、保存した値。コンテナと空白のIDも含む。編集画面は、これが変わったらツリーを再読み込みする（`PartLayoutTree.refreshed(to:)`）。
     public func layoutStoredValue<Part: LayoutPart>(_: Part.Type) -> PresetValue? {
         value(Part.presetKey)
     }
 
-    /// 編集画面で直す、読んでいるプリセットのレイアウトの木。コンテナと空白は、プリセットに保存したIDを持つ。
+    /// 編集画面で直す、読んでいるプリセットのレイアウトのツリー。コンテナと空白は、プリセットに保存したIDを持つ。
     public func layoutTree<Part: LayoutPart>(_: Part.Type) -> PartLayoutTree<Part> {
         LayeredLayoutValue.tree(value(Part.presetKey), as: Part.self)
     }
 
-    /// 編集画面で直した木を保存する。親から変わった値を、このプリセットが変えた値にする。
-    /// - Returns: IDのなかったコンテナと空白に、保存したIDを振った木。編集画面は、この木で続けて直す。
+    /// 編集画面で直したツリーを保存する。親から変わった値を、このプリセットが変えた値にする。
+    /// - Returns: IDのなかったコンテナと空白に、保存したIDを振ったツリー。編集画面は、このツリーで続けて直す。
     @discardableResult
     public func setLayoutTree<Part: LayoutPart>(_ tree: PartLayoutTree<Part>) -> PartLayoutTree<Part> {
         var saved = tree
@@ -786,7 +786,7 @@ public final class AppSettings {
         )
     }
 
-    /// レイアウトの値を、親のプリセットのレイアウトの同じ子の値に従わせる。変えた値がなくなり、木の形も親と同じなら、レイアウトを変えていない状態に戻す。
+    /// レイアウトの値を、親のプリセットのレイアウトの同じ子の値に従わせる。変えた値がなくなり、ツリーの形も親と同じなら、レイアウトを変えていない状態に戻す。
     public func resetLayoutValues<Part: LayoutPart>(_ values: Set<LayoutValueRef<Part>>) {
         let preset = presetID
         guard case .user = preset, !values.isEmpty else { return }
@@ -802,15 +802,15 @@ public final class AppSettings {
     }
 
     /// `nodes`の子の、変えたレイアウトの値をすべて親のプリセットに従わせる。部品の行やコンテナの行の長押しで戻すときに使う。
-    /// 親のレイアウトに同じ子があれば、画面で点を出す値（`layoutValueModifications`）ではなく、その子の保存した変えた値のすべてを戻す。親の同じ子が持たない値（グリッドにしたコンテナの列など）も印を消さないと、親と同じ形に戻ってもレイアウトを変えたままになるため。
-    /// 親のレイアウトにない子（親が置いていない部品など）の値は戻さない。戻す先がなく、印だけが消えて、あとで親が同じ部品を置くと親の値に替わってしまうため。
+    /// 親のレイアウトに同じ子があれば、画面で点を出す値（`layoutValueModifications`）ではなく、その子の保存した変えた値のすべてを戻す。親の同じ子が持たない値（グリッドにしたコンテナの列など）もフラグを消さないと、親と同じ形に戻ってもレイアウトを変えたままになるため。
+    /// 親のレイアウトにない子（親が置いていない部品など）の値は戻さない。戻す先がなく、フラグだけが消えて、あとで親が同じ部品を置くと親の値に替わってしまうため。
     public func resetLayoutValues<Part: LayoutPart>(of nodes: Set<LayoutNodeRef<Part>>) {
         let modifications = layoutValueModifications(Part.self)
         guard case .user = presetID, let own = Self.layoutLayers(Part.self, in: presetID, library: store.library).own else { return }
         resetLayoutValues(own.modified.filter { nodes.contains($0.node) && modifications.canFollowParent($0.node) })
     }
 
-    /// `id`のプリセットが保存したレイアウトと、親のプリセットの読むレイアウトの木。
+    /// `id`のプリセットが保存したレイアウトと、親のプリセットの読むレイアウトのツリー。
     private static func layoutLayers<Part: LayoutPart>(_: Part.Type, in id: PresetID, library: PresetLibrary) -> (own: LayoutStoredValue<Part>?, parent: PartLayoutTree<Part>) {
         guard case .user(let number) = id, let preset = library.userPreset(number) else {
             return (nil, LayeredLayoutValue.tree(library.value(forKey: Part.presetKey, in: id), as: Part.self))
@@ -880,7 +880,7 @@ public final class AppSettings {
     private func importLayout<Part>(_ data: Data, as part: Part.Type, store: (PartLayout<Part>) -> Void) -> PostLayoutFile.ReadError? {
         switch PostLayoutFile.read(data, as: part) {
         case .success(let layout):
-            // 保存する形は読み込んだファイルより大きくなることがある（字下げなど）。保存したあとに読み戻せなければ、標準に戻ってしまうので、読み込まない。
+            // 保存する形は読み込んだファイルより大きくなることがある（インデントなど）。保存したあとに読み戻せなければ、標準に戻ってしまうので、読み込まない。
             guard case .success = PostLayoutFile.read(Data(Self.storedText(of: layout).utf8), as: part) else { return .tooLarge }
             store(layout)
             return nil
@@ -904,7 +904,7 @@ public final class AppSettings {
         PostLayoutFile.write(notificationLayout)
     }
 
-    /// レイアウトのすき間の段の長さ。プリセットの親をたどった先の組み込みのプリセットの段に従う（docs/post-layout.md）。
+    /// レイアウトの間隔の段の長さ。プリセットの親をたどった先の組み込みのプリセットの段に従う（docs/post-layout.md）。
     public func layoutSpacing(_ level: SpacingScale.Level) -> Double {
         let preset = presetID
         let root = store.library.ancestors(of: preset).last ?? preset
@@ -960,7 +960,7 @@ public final class AppSettings {
         set { store.showsTabMenuCustomize = newValue }
     }
 
-    /// 「投稿の見た目」の見本で、基本の投稿に足す要素。プリセットに含めず、アプリ全体で1つ覚える（docs/appearance.mdの「見本の選び方」）。
+    /// 「投稿の見た目」の見本で、基本の投稿に足す要素。プリセットに含めず、アプリ全体で1つ保存する（docs/appearance.mdの「見本の選び方」）。
     public var appearanceSampleElements: Set<AppearanceSampleElement> {
         get { store.appearanceSampleElements }
         set { store.appearanceSampleElements = newValue }

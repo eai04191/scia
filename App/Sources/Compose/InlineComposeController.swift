@@ -1566,7 +1566,7 @@ final class InlineComposeController: NSObject, SessionOwned {
             }
         })
         if item == .account {
-            // 押すと、＋のメニューの中と同じアカウントのリストを出す。開いている間に届いたアバターを差し替える。
+            // 選択すると、＋のメニューの中と同じアカウントのリストを出す。開いている間に届いたアバターを差し替える。
             watchMenuIcons(of: button)
             button.showsMenuAsPrimaryAction = true
             button.menu = UIMenu(title: item.title, children: [UIDeferredMenuElement.uncached { [weak self] completion in
@@ -1670,7 +1670,7 @@ final class InlineComposeController: NSObject, SessionOwned {
         update()
     }
 
-    /// ＋の右上に重ねる言語のコードのバッジ。＋のアイコンに少しかかる位置に置き、押しても＋のメニューが開くよう、触れたものを受けない。
+    /// ＋の右上に重ねる言語のコードのバッジ。＋のアイコンに少しかかる位置に置き、選択しても＋のメニューが開くよう、触れたものを受けない。
     private func configureLanguageBadge() {
         languageBadge.font = Self.languageCodeFont(for: addButton.traitCollection)
         languageBadge.layer.cornerRadius = languageBadge.font.lineHeight / 2

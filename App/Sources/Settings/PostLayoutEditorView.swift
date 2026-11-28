@@ -2,7 +2,7 @@ import SciaCore
 import SwiftUI
 import UIKit
 
-/// 見本の基本の投稿に足す要素を選ぶボタン。押すと、要素を並べたリストをポップオーバーで出す。いくつでも選べる。
+/// 見本の基本の投稿に足す要素を選ぶボタン。選択すると、要素を並べたリストをポップオーバーで出す。いくつでも選べる。
 /// メニューにしないのは、メニューは開いたまま項目を変えると、全体をクロスフェードで入れ替え、スクロールの位置もずらすため。
 struct PostLayoutSamplePicker: View {
     @Binding var selection: Set<AppearanceSampleElement>
@@ -16,7 +16,7 @@ struct PostLayoutSamplePicker: View {
         }
         .accessibilityValue(PostLayoutEditorTexts.sampleAccessibilityValue(selection))
         .popover(isPresented: $isPresented, as: .transient) {
-            // メニューと同じ見た目にするため、リストの箱は使わず、行を詰めて並べ、節のあいだに区切り線を引く。
+            // メニューと同じ見た目にするため、リストの箱は使わず、行を詰めて並べ、セクションのあいだに区切り線を引く。
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(AppearanceSampleElement.sections.enumerated()), id: \.offset) { index, section in
@@ -62,7 +62,7 @@ struct PostLayoutSamplePicker: View {
     }
 }
 
-/// 見本の要素の行の押した見た目。押している間だけ、メニューの行と同じく地を薄く付ける。
+/// 見本の要素の行の、押されている状態の見た目。メニューの行と同じく、地を薄く付ける。
 private struct SampleRowButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -81,9 +81,9 @@ nonisolated protocol LayoutEditorKind: SendableMetatype {
     static func title(of page: Page) -> String
     /// 部品の行と分類の行が開く画面を、`scia://`で開く先。
     static func destination(of page: Page) -> AppDestination
-    /// 文字のコンテナにする部品の、レイアウトの画面に積む自分の文字の項目を、`scia://`で開く先。
+    /// 文字のコンテナにする部品の、レイアウトの画面にプッシュする自分の文字の項目を、`scia://`で開く先。
     static func ownTextDestination(of part: Part) -> AppDestination
-    /// 木の下に並べる、部品に結び付かない分類。
+    /// ツリーの下に並べる、部品に結び付かない分類。
     static var unboundPages: [Page] { get }
     /// 「スレッドで開いた投稿はすべて表示」の行を出すか。
     static var showsRevealsAllPartsInThread: Bool { get }
@@ -122,7 +122,7 @@ nonisolated enum QuoteLayoutEditing: LayoutEditorKind {
     static let showsRevealsAllPartsInThread = false
     static func resetAllConfirmation(parentName: String) -> String { QuoteLayoutEditorTexts.resetAllConfirmation(parentName: parentName) }
     static var layoutFileName: String { QuoteLayoutEditorTexts.layoutFileName }
-    /// 囲みにはアクションバーがないので、「アクションバーを開いたとき」は選べない。
+    /// カードにはアクションバーがないので、「アクションバーを開いたとき」は選べない。
     static var visibilities: [LayoutVisibility] { [.always, .spoilerOpened] }
     static var resetAllFooter: PathText? { nil }
 }
@@ -149,7 +149,7 @@ extension LayoutEditorKind {
         Set(Part.allCases.filter { Self.page(of: $0) == page }.map(LayoutNodeRef.part))
     }
 
-    /// 木の下の節に出す状態。部品の行の点は、外観の値を変えた画面に、レイアウトの値を変えた部品の画面を足して添える。
+    /// ツリーの下のセクションに出す状態。部品の行の点は、外観の値を変えた画面に、レイアウトの値を変えた部品の画面を足して添える。
     @MainActor
     static func footer(appearance modifiedPages: Set<Page>, settings: AppSettings, isLayoutModified: Bool, isAppearanceModified: Bool) -> LayoutTreeFooter<Page> {
         let layout = settings.layoutValueModifications(Part.self)
@@ -168,7 +168,7 @@ typealias PostLayoutTreeFooter = LayoutTreeFooter<AppearancePage>
 typealias PostLayoutTreeActions = LayoutTreeActions<PostLayoutEditing>
 typealias PostLayoutTreeViewController = LayoutTreeViewController<PostLayoutEditing>
 
-/// 木の下の節に出す状態。
+/// ツリーの下のセクションに出す状態。
 struct LayoutTreeFooter<Page: Hashable>: Equatable {
     /// 既定から変えた項目のある画面。部品の行と分類の行に点を添える。
     var modifiedPages: Set<Page> = []
@@ -183,14 +183,14 @@ struct LayoutTreeFooter<Page: Hashable>: Equatable {
     var parentName = ""
 }
 
-/// 木のリストから呼ぶ操作。
+/// ツリーのリストから呼ぶ操作。
 struct LayoutTreeActions<Kind: LayoutEditorKind> {
     var change: (PartLayoutTree<Kind.Part>) -> Void = { _ in }
-    /// 木の行か、置いていない部品の行を押したとき。
+    /// ツリーの行か、置いていない部品の行を選択したとき。
     var select: (PartLayoutTree<Kind.Part>.ID) -> Void = { _ in }
-    /// 部品に結び付かない分類の行を押したとき。
+    /// 部品に結び付かない分類の行を選択したとき。
     var openPage: (Kind.Page) -> Void = { _ in }
-    /// トップの画面の「レイアウト」の行を押したとき。
+    /// トップの画面の「レイアウト」の行を選択したとき。
     var openLayout: () -> Void = {}
     /// 部品かグループの画面の項目を、まとめて親のプリセットに従わせる。
     var resetPage: (Kind.Page) -> Void = { _ in }
@@ -206,9 +206,9 @@ struct LayoutTreeActions<Kind: LayoutEditorKind> {
     var resetAll: () -> Void = {}
 }
 
-/// レイアウトの木のリスト（docs/post-layout.mdの「編集画面」）。
-/// トップの画面では、置いた部品の行だけを木の順にスイッチ付きで並べ、その下に分類の行と、レイアウトのファイルなどのセクションを並べる。
-/// レイアウトの画面では、ルートのコンテナを1行目に置き、中の子を字下げして並べ、最後のセクションに置いていない部品を並べる。
+/// レイアウトのツリーのリスト（docs/post-layout.mdの「編集画面」）。
+/// トップの画面では、置いた部品の行だけをツリーの順にスイッチ付きで並べ、その下に分類の行と、レイアウトのファイルなどのセクションを並べる。
+/// レイアウトの画面では、ルートのコンテナを1行目に置き、中の子をインデントして並べ、最後のセクションに置いていない部品を並べる。
 final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, UICollectionViewDelegate {
     typealias Part = Kind.Part
     typealias Tree = PartLayoutTree<Part>
@@ -235,9 +235,9 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
     private enum Cell: Hashable {
         case node(Tree.ID)
         case unplaced(Part)
-        /// 置いていない部品の節の空白。いつも並べ、何度でも置ける。
+        /// 置いていない部品のセクションの空白。いつも並べ、何度でも置ける。
         case unplacedSpacer
-        /// 何も置いていないときの木の節の行。空の節には指を離せる場所がなく、置いていない部品をドラッグで置けないため、置く場所にする。
+        /// 何も置いていないときのツリーのセクションの行。空のセクションには指を離せる場所がなく、置いていない部品をドラッグで置けないため、置く場所にする。
         case empty
         case page(Kind.Page)
         case revealsAllPartsInThread
@@ -252,7 +252,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
 
     private var tree: Tree
     private let mode: Mode
-    /// トップの画面の部品の行のスイッチ。並べ直しても同じスイッチを使い、押したスイッチの動きを途中で替えない。
+    /// トップの画面の部品の行のスイッチ。並べ直しても同じスイッチを使い、切り替えたスイッチの動きを途中で替えない。
     private var switchViews: [Part: UISwitch] = [:]
     private var switches: [Part: Tree.PartSwitch] = [:]
     /// 閉じたコンテナ。並べ直しても閉じたままにする。
@@ -289,14 +289,14 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
         applySnapshots(animated: false)
     }
 
-    /// 木が変わったら並べ直す。
+    /// ツリーが変わったら並べ直す。
     func update(_ tree: Tree) {
         guard tree != self.tree else { return }
         self.tree = tree
         applySnapshots(animated: true)
     }
 
-    /// 木の下の節と、変えた項目の点を描き直す。
+    /// ツリーの下のセクションと、変えた項目の点を再描画する。
     func update(_ footer: LayoutTreeFooter<Kind.Page>) {
         guard footer != self.footer else { return }
         self.footer = footer
@@ -398,7 +398,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
                 ? collectionView.dequeueConfiguredReusableSupplementary(using: sectionFooter, for: indexPath)
                 : collectionView.dequeueConfiguredReusableSupplementary(using: header, for: indexPath)
         }
-        // 閉じたコンテナの行には中の部品を添えるので、開閉したら行の名前を描き直す。
+        // 閉じたコンテナの行には中の部品を添えるので、開閉したら行の名前を再描画する。
         dataSource.sectionSnapshotHandlers.willCollapseItem = { [weak self] cell in
             guard case .node(let id) = cell else { return }
             self?.collapsed.insert(id)
@@ -547,7 +547,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
         }
     }
 
-    /// 見えている行の名前を描き直す。開閉の受け口はリストが並べ直している途中に呼ばれるので、並べ直し終えてから描く。
+    /// 見えている行の名前を再描画する。開閉のハンドラーはリストが並べ直している途中に呼ばれるので、並べ直し終えてから描く。
     private func redrawRow(of id: Tree.ID) {
         DispatchQueue.main.async { [weak self] in
             guard let self, let indexPath = dataSource?.indexPath(for: .node(id)), let cell = collectionView.cellForItem(at: indexPath) as? UICollectionViewListCell else { return }
@@ -594,9 +594,9 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
                 outline.expand([cell])
             }
         }
-        // 何も置いていなければ、ルートの行も出さない。部品は、置いていない部品の節から置く。
+        // 何も置いていなければ、ルートの行も出さない。部品は、置いていない部品のセクションから置く。
         // ルートに2つ以上並べているときは、囲んだ縦並びの行は出さず、その並びを一番外側に並べる。
-        // トップの画面では、部品の行だけを木の順に並べる。文字のコンテナの行は開き、インラインの子をその下に入れる（字下げはしない）。
+        // トップの画面では、部品の行だけをツリーの順に並べる。文字のコンテナの行は開き、インラインの子をその下に入れる（インデントはしない）。
         if mode == .overview {
             for row in Self.switchRows(of: tree, isExpanded: isExpanded) {
                 outline.append([.node(row.id)], to: row.parent.map(Cell.node))
@@ -638,8 +638,8 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
         item.box != nil || item.children.count > 1 ? !collapsed.contains(item.id) : expandedTexts.contains(item.id)
     }
 
-    /// 行の名前は木から読むので、IDの変わらない行も描き直す（コンテナの種類を変えたときなど）。見えていない行は、出るときに描く。
-    /// diffable data sourceのリストでは`reconfigureItems(at:)`を呼べず、階層を持つ節の中身を通常のスナップショットで当て直すと開閉が崩れるため、セルを直接描き直す。
+    /// 行の名前はツリーから読むので、IDの変わらない行も再描画する（コンテナの種類を変えたときなど）。見えていない行は、出るときに描く。
+    /// diffable data sourceのリストでは`reconfigureItems(at:)`を呼べず、階層を持つセクションの中身を通常のスナップショットで当て直すと開閉が崩れるため、セルを直接再描画する。
     private func redrawVisibleNodes() {
         guard let dataSource else { return }
         for indexPath in collectionView.indexPathsForVisibleItems {
@@ -648,7 +648,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
         }
     }
 
-    /// 木の下の節の行。
+    /// ツリーの下のセクションの行。
     private func configureFooter(_ cell: UICollectionViewListCell, for item: Cell) {
         var content = cell.defaultContentConfiguration()
         var accessories: [UICellAccessory] = []
@@ -706,7 +706,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
         return .customView(configuration: .init(customView: dot, placement: .trailing(displayed: .always), reservedLayoutWidth: .actual, maintainsFixedSize: true))
     }
 
-    /// すべての項目を親のプリセットに従わせるかを、押した行から確かめる。
+    /// すべての項目を親のプリセットに従わせるかを、選択した行から確かめる。
     private func confirmResetAll(from sourceView: UIView) {
         let alert = UIAlertController(title: Kind.resetAllConfirmation(parentName: footer.parentName), message: nil, preferredStyle: .actionSheet)
         alert.addAction(UIAlertAction(title: AppearanceCatalog.resetTitle(parentName: footer.parentName), style: .destructive) { [weak self] _ in
@@ -732,7 +732,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
         present(controller, as: .transient, animated: true)
     }
 
-    /// ドラッグで並べ替えた並びで木を作り直す。一番外側に2つ以上並べたら、ルートに並べた木にする。作り直せない並び（部品の下に入れた、上限を超えた）なら、前の並びに戻す。
+    /// ドラッグで並べ替えた並びでツリーを作り直す。一番外側に2つ以上並べたら、ルートに並べたツリーにする。作り直せない並び（部品の下に入れた、上限を超えた）なら、前の並びに戻す。
     private func reorder(_ transaction: NSDiffableDataSourceTransaction<Section, Cell>) {
         guard let outline = transaction.sectionTransactions.first(where: { $0.sectionIdentifier == .tree })?.finalSnapshot
             ?? dataSource?.snapshot(for: .tree) else { return }
@@ -748,7 +748,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
             outline.items.filter { outline.parent(of: $0) == .node(parent) }.compactMap(id(of:))
         }
         let topLevel = outline.rootItems.filter { $0 != .empty }.compactMap(id(of:))
-        // 何も置いていない木ではルートの行を出していないので、置く場所の行のまわりに置いた部品をルートのコンテナの子にする。
+        // 何も置いていないツリーではルートの行を出していないので、置く場所の行のまわりに置いた部品をルートのコンテナの子にする。
         let changed: Tree? = if tree.isEmpty {
             tree.rearranged { $0 == tree.root.id ? topLevel : children(of: $0) }
         } else {
@@ -758,7 +758,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
             tree = changed
             actions.change(changed)
         }
-        // 並べ替えの受け口は、リストがスナップショットを当てている途中に呼ばれ、その中で当て直すと止まるため、当て終えてから当て直す。
+        // 並べ替えのハンドラーは、リストがスナップショットを当てている途中に呼ばれ、その中で当て直すと止まるため、当て終えてから当て直す。
         DispatchQueue.main.async { [weak self] in
             self?.applySnapshots(animated: true)
         }
@@ -797,7 +797,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
         }
     }
 
-    /// ドラッグで動かせるのは、木と置いていない部品の節の中だけにする。木の下の節は並べ替えないため。
+    /// ドラッグで動かせるのは、ツリーと置いていない部品のセクションの中だけにする。ツリーの下のセクションは並べ替えないため。
     func collectionView(_ collectionView: UICollectionView, targetIndexPathForMoveOfItemFromOriginalIndexPath originalIndexPath: IndexPath, atCurrentIndexPath currentIndexPath: IndexPath, toProposedIndexPath proposedIndexPath: IndexPath) -> IndexPath {
         let section = dataSource?.sectionIdentifier(for: proposedIndexPath.section)
         return section == .tree || section == .unplaced ? proposedIndexPath : currentIndexPath
@@ -828,7 +828,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
     }
 
     private func menuElements(for cell: Cell) -> [UIMenuElement] {
-        // 押せるかはメニューを開いたときの木で決め、押したときは、その時点の木に操作を当てる。開いたあとに別の窓で変えた分を巻き戻さないため。
+        // 有効かはメニューを開いたときのツリーで決め、選択したときは、その時点のツリーに操作を当てる。開いたあとに別のウィンドウで変えた分を巻き戻さないため。
         func action(_ title: String, _ symbol: String, attributes: UIMenuElement.Attributes = [], _ operation: @escaping (Tree) -> Tree?) -> UIAction {
             UIAction(title: title, image: UIImage(systemName: symbol), attributes: operation(tree) == nil ? attributes.union(.disabled) : attributes) { [weak self] _ in
                 guard let self else { return }
@@ -856,7 +856,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
             return [action(PostLayoutEditorTexts.place, "plus") { $0.placingSpacer() }]
         case .node(.text):
             return []
-        // トップの画面では木を変えないので、親に従わせる項目だけを出す。
+        // トップの画面ではツリーを変えないので、親に従わせる項目だけを出す。
         case .node(.part(let part)) where mode == .overview:
             return [followParent(Kind.page(of: part))]
         case .node(let id):

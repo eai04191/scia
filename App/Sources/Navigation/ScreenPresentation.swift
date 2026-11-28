@@ -29,7 +29,7 @@ extension UIViewController {
 }
 
 extension UINavigationController {
-    /// `controller`をこのナビゲーションに積む。積むものは、どれも開く先を持つ画面。
+    /// `controller`をこのナビゲーションにプッシュする。プッシュするものは、どれも開く先を持つ画面。
     func push(_ controller: UIViewController, as destination: AppDestination, animated: Bool = true) {
         logger.info("push screen \(destination.logDescription, privacy: .public)")
         // scialint:disable:next screen_presentation
@@ -44,11 +44,11 @@ extension UINavigationController {
     }
 }
 
-/// SwiftUIのナビゲーションに積む画面の種類。
+/// SwiftUIのナビゲーションにプッシュする画面の種類。
 enum Pushed {
     /// `scia://`で開ける画面。開く先を持つ。
     case screen(AppDestination)
-    /// 開いている画面が持つ状態（比べている2つのプリセット、木を作るたびに振り直す番号など）で中身が決まり、URLで表すと別のものになるので、`scia://`では開かない画面。
+    /// 開いている画面が持つ状態（比べている2つのプリセット、ツリーを作るたびに振り直す番号など）で中身が決まり、URLで表すと別のものになるので、`scia://`では開かない画面。
     /// `reason`にその理由を書く。
     case withoutURL(reason: String)
 
@@ -69,7 +69,7 @@ private extension Presented {
     }
 }
 
-/// SwiftUIで出した画面を、UIKitの入口と同じくinfoのログに書く。積んだ画面に戻ったときにまた書かないよう、最初に出たときだけ書く。
+/// SwiftUIで出した画面を、UIKitの入口と同じくinfoのログに書く。プッシュした画面に戻ったときにまた書かないよう、最初に出たときだけ書く。
 struct ScreenLog: ViewModifier {
     fileprivate let message: String?
     @State private var isLogged = false
@@ -84,7 +84,7 @@ struct ScreenLog: ViewModifier {
 }
 
 extension NavigationLink {
-    /// 押すと`destination`を積む行。
+    /// 選択すると`destination`をプッシュする行。
     @MainActor
     init<Content: View>(as pushed: Pushed, @ViewBuilder destination: () -> Content, @ViewBuilder label: () -> Label) where Destination == ModifiedContent<Content, ScreenLog> {
         let content = destination().modifier(ScreenLog(message: pushed.logMessage))
@@ -100,7 +100,7 @@ extension NavigationLink where Label == Text {
 }
 
 extension NavigationLink where Destination == Never {
-    /// 押すと設定の画面`page`を積む行。積む画面は設定の画面（`SettingsView`）が作るので、開く先は`.settings(page)`に決まる。
+    /// 選択すると設定の画面`page`をプッシュする行。プッシュする画面は設定の画面（`SettingsView`）が作るので、開く先は`.settings(page)`に決まる。
     init(page: SettingsPage, @ViewBuilder label: () -> Label) {
         self.init(value: page, label: label)
     }
@@ -141,7 +141,7 @@ extension View {
         }
     }
 
-    /// 設定の画面（`SettingsView`）の`navigationDestination(for: SettingsPage.self)`が積んだ画面を、ログに書く。
+    /// 設定の画面（`SettingsView`）の`navigationDestination(for: SettingsPage.self)`がプッシュした画面を、ログに書く。
     func settingsPageLog(_ page: SettingsPage) -> some View {
         modifier(ScreenLog(message: Pushed.screen(.settings(page)).logMessage))
     }

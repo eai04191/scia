@@ -126,7 +126,7 @@ struct EmbeddedPostTextTests {
         #expect(abs(grid.frame.minY - padding) < 0.5)
     }
 
-    /// 囲みの内側の余白は、4辺をそれぞれの値で取る。中身は上と左の余白の内側から置き、高さには上と下の余白を足す。
+    /// カードの内側の余白は、4辺をそれぞれの値で取る。中身は上と左の余白の内側から置き、高さには上と下の余白を足す。
     @Test func paddingTakesEachSide() throws {
         let text = NSAttributedString(string: "本文", attributes: [.font: font])
         var even = embed(text: text)
@@ -174,7 +174,7 @@ struct EmbeddedPostTextTests {
     }
 }
 
-/// 囲みの部品の出し方は、引用のレイアウトに従う（docs/quote-layout.md）。
+/// カードの部品の出し方は、引用のレイアウトに従う（docs/quote-layout.md）。
 @Suite(.scratch, .failureState)
 @MainActor
 struct EmbeddedPostLayoutTests {

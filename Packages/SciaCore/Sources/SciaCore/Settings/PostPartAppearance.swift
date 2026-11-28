@@ -322,7 +322,7 @@ public enum PostPartAppearance {
         }
     }
 
-    /// 囲みの中の見た目は「引用の見た目」で決めるので、投稿の部品としては読まない。
+    /// カードの中の見た目は「引用の見た目」で決めるので、投稿の部品としては読まない。
     public struct Quote: AppearanceReads {
         public init(_ s: AppearanceSource) {}
     }
@@ -405,7 +405,7 @@ public struct PostRowAppearance {
     public let filterNote: P.FilterNote
     public let actionBar: P.ActionBar
     public let translationMark: P.TranslationMark
-    /// アニメーションするカスタム絵文字を動かす部品。部品の読むテキストのどれかが動かすなら動かす。引用の囲みの中は、`QuoteRowAppearance`が決める。
+    /// アニメーションするカスタム絵文字を動かす部品。部品の読むテキストのどれかが動かすなら動かす。引用のカードの中は、`QuoteRowAppearance`が決める。
     public let animatedEmojiParts: Set<PostLayoutPart>
 
     public init(_ s: AppearanceSource) {

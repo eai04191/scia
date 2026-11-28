@@ -2,7 +2,7 @@ import SciaCore
 import SwiftUI
 
 /// 上、左、下、右の4辺の余白を決めるボックスの図と、選んだ辺の値の行。決まりはdocs/appearance.mdの「余白のボックスの図」にある。
-/// 外側の四角が余白、内側の四角が中身で、4辺の帯にその辺の値を置く。辺を押すか、辺から横にドラッグすると、その辺を選ぶ。
+/// 外側の四角が余白、内側の四角が中身で、4辺の帯にその辺の値を置く。辺を選択するか、辺から横にドラッグすると、その辺を選ぶ。
 struct PaddingBoxEditor: View {
     enum Side: CaseIterable, Hashable {
         case top
@@ -20,7 +20,7 @@ struct PaddingBoxEditor: View {
         }
     }
 
-    /// 節の見出しの行の名前。
+    /// セクションの見出しの行の名前。
     var title = PostLayoutEditorTexts.padding
     /// 内側の四角に書く、中身の名前。
     let contentTitle: String
@@ -40,7 +40,7 @@ struct PaddingBoxEditor: View {
     /// 横のドラッグで変えている辺。ドラッグを始めた場所で決め、ドラッグしている間は変えない。
     @State private var scrubbing = ScrubbingSide()
     @Environment(\.appearanceEditing) private var appearanceEditing
-    /// 図を開いているか。画面を開いたときは、どれかの辺が0でなければ開く。覚えない（docs/appearance.mdの「余白のボックスの図」）。
+    /// 図を開いているか。画面を開いたときは、どれかの辺が0でなければ開く。保存しない（docs/appearance.mdの「余白のボックスの図」）。
     @State private var isExpanded: Bool?
 
     var body: some View {
@@ -153,7 +153,7 @@ struct PaddingBoxEditor: View {
         .padding(.vertical, 4)
     }
 
-    /// 辺の値。押すとその辺を選ぶ。図の横のドラッグを受けるため、`Button`ではなく、押したときの処理とボタンの読み上げを付けた表示にする。
+    /// 辺の値。選択するとその辺を選ぶ。図の横のドラッグを受けるため、`Button`ではなく、選択したときの処理とボタンの読み上げを付けた表示にする。
     private func sideButton(_ side: Side) -> some View {
         let isSelected = side == selection
         return Text(AppearanceValue.numberText(value(side)))
@@ -163,7 +163,7 @@ struct PaddingBoxEditor: View {
             .padding(.horizontal, 4)
             .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
             .background(
-                // 押せると分かるよう、選んでいない辺も地を付ける。選んだ辺はティントカラーの地にする。
+                // 選択できると分かるよう、選んでいない辺も地を付ける。選んだ辺はティントカラーの地にする。
                 RoundedRectangle(cornerRadius: 8)
                     .fill(isSelected ? AnyShapeStyle(.tint.opacity(0.18)) : AnyShapeStyle(.fill.tertiary))
             )
@@ -211,7 +211,7 @@ struct PaddingBoxEditor: View {
     }
 }
 
-/// 横のドラッグで変えている辺。ジェスチャーの呼び出しのあいだで読み書きするので、描き直しを起こさない参照で持つ。
+/// 横のドラッグで変えている辺。ジェスチャーの呼び出しのあいだで読み書きするので、再描画を起こさない参照で持つ。
 @MainActor
 private final class ScrubbingSide {
     var side: PaddingBoxEditor.Side?

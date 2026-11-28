@@ -243,7 +243,7 @@ public enum SettingsTexts {
             isNamed ? "\(text.name)の絵文字" : "絵文字"
         }
 
-        /// 「投稿の見た目」のトップの、レイアウトの節。決まりはdocs/post-layout.mdの「プリセットとの関係」にある。
+        /// 「投稿の見た目」のトップの、レイアウトのセクション。決まりはdocs/post-layout.mdの「プリセットとの関係」にある。
         public static let layoutSection = "レイアウト"
         public static let editLayout = "レイアウトを編集"
         public static let exportLayout = "レイアウトを書き出す"
@@ -291,9 +291,9 @@ public enum SettingsTexts {
         }
         /// デフォルトから変えた項目に添えるインジケーターの読み上げ。
         public static let modified = "変更あり"
-        /// 見本の左下の倍率の表示を押したときの読み上げのヒント。等倍でないとき。
+        /// 見本の左下の倍率の表示を選択したときの読み上げのヒント。等倍でないとき。
         public static let actualSizeHint = "等倍で表示します。"
-        /// 見本の左下の倍率の表示を押したときの読み上げのヒント。等倍のとき。見本の全体を見本の場所に収める。
+        /// 見本の左下の倍率の表示を選択したときの読み上げのヒント。等倍のとき。見本の全体を見本の場所に収める。
         public static let fitAllHint = "全体を表示します。"
         /// 見本と項目のリストの境目のつまみ。
         public static let previewHeight = "見本の場所の高さ"

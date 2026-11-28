@@ -34,7 +34,7 @@ public enum StatusTimeStyle: String, Codable, CaseIterable, Sendable {
     case absolute
 }
 
-/// アバターの形。角の丸みを一辺に対する割合で持ち、0.5で円になる。
+/// アバターの形。角の丸さを一辺に対する割合で持ち、0.5で円になる。
 public struct AvatarShape: Hashable, Sendable {
     public static let cornerRatioRange: ClosedRange<Double> = 0...0.5
     public static let circle = AvatarShape(cornerRatio: 0.5)

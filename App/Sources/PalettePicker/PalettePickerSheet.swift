@@ -17,7 +17,7 @@ final class PalettePickerSheet: NSObject, TrackedSheet {
     private static let lowDetent = UISheetPresentationController.Detent.Identifier("low")
 
     /// - Parameters:
-    ///   - lowHeight: 低いときのシートの高さ。画面の下の安全領域は含まない。
+    ///   - lowHeight: 低いときのシートの高さ。画面の下のセーフエリアは含まない。
     ///   - name: ログに出す名前。
     init(picker: PalettePickerView, lowHeight: CGFloat, name: String) {
         self.picker = picker

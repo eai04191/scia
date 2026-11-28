@@ -2,7 +2,7 @@ import SciaCore
 import UIKit
 
 /// アイコンのピッカー（`SymbolPickerView`）の状態。
-/// 押しても何も起きない。シートに載せたときの見え方、まとまりのボタンで飛ぶ動き、検索欄にキーボードを出したときの並びは、実物（`scia-debug://symbol-picker`）で確かめる。
+/// 選択しても何も起きない。シートに載せたときの見え方、グループのボタンで飛ぶ動き、検索欄にキーボードを出したときの並びは、実物（`scia-debug://symbol-picker`）で確かめる。
 /// 背景はシートが描くので、ここでは白い地に置く。
 enum SymbolPickerCatalog {
     @MainActor

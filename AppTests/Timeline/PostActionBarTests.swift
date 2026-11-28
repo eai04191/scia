@@ -465,7 +465,7 @@ struct PostActionBarTests {
         #expect(try hasRowShift(#require(harness.visibleCell(of: .status(statuses[11].id)))), "下のアイテムを動かしていません")
     }
 
-    /// アクションバーを出した投稿の中身と、1つ目のボタン。`spacing`と`bottom`は、レイアウトのアクションバーを並べるコンテナの中のすき間と「下の余白」。
+    /// アクションバーを出した投稿の中身と、1つ目のボタン。`spacing`と`bottom`は、レイアウトのアクションバーを並べるコンテナの中の間隔と「下の余白」。
     private func laidOutBar(spacing: CGFloat, bottom: CGFloat) throws -> (harness: TimelineHarness, content: PostContentView, button: PostActionBarButtonView) {
         let harness = try TimelineHarness()
         harness.settings.postLayout = .standard
@@ -485,7 +485,7 @@ struct PostActionBarTests {
         content.hitTest(CGPoint(x: button.convert(button.bounds, to: content).midX, y: y), with: nil)
     }
 
-    /// バーの上の本文とのあいだと、下の「下の余白」も押せる。本文の枠とアイテムの外は押せない。
+    /// バーの上の本文とのあいだと、下の「下の余白」もヒット領域に入る。本文の枠とアイテムの外はヒット領域に入らない。
     @Test func blankAroundBarReachesButton() throws {
         let (harness, content, button) = try laidOutBar(spacing: 8, bottom: 15)
         defer { harness.tearDown() }
@@ -499,7 +499,7 @@ struct PostActionBarTests {
         #expect(button.point(inside: button.convert(CGPoint(x: frame.midX, y: frame.midY + 21), from: content), with: nil), "指を離す位置をボタンの外と扱うと、タップしたことになりません")
     }
 
-    /// アクションバーを本文より上にすき間なしで置いても、押せる範囲を本文に重ねない。リンクのない本文は何も受けないので、重ねると本文を押してボタンが受けてしまう。
+    /// アクションバーを本文より上に間隔なしで置いても、ヒット領域を本文に重ねない。リンクのない本文は何も受けないので、重ねると本文を選択してボタンが受けてしまう。
     @Test func hitSpaceStopsAtNeighbouringParts() {
         let bar = CGRect(x: 0, y: 100, width: 300, height: 20)
         let body = CGRect(x: 0, y: 120, width: 300, height: 200)

@@ -1,4 +1,4 @@
-/// 引用の囲みとXの投稿の囲みのレイアウトに置ける部品。決まりはdocs/quote-layout.mdの「部品」にある。`rawValue`はファイルに書くので、一度使った値は変えない。
+/// 引用のカードとXの投稿のカードのレイアウトに置ける部品。決まりはdocs/quote-layout.mdの「部品」にある。`rawValue`はファイルに書くので、一度使った値は変えない。
 public enum QuoteLayoutPart: String, LayoutPart {
     /// 引用した投稿の作者のアバター。
     case avatar
@@ -20,11 +20,11 @@ public enum QuoteLayoutPart: String, LayoutPart {
     public static var presetKey: String { AppSettings.Keys.quoteLayout }
 }
 
-/// 引用の囲みとXの投稿の囲みの中の、部品の並べ方。決まりはdocs/quote-layout.mdにある。
+/// 引用のカードとXの投稿のカードの中の、部品の並べ方。決まりはdocs/quote-layout.mdにある。
 public typealias QuoteLayout = PartLayout<QuoteLayoutPart>
 
 extension PartLayout where Part == QuoteLayoutPart {
-    /// 組み込みのレイアウト。今の囲みの並びを再現する（docs/quote-layout.mdの「組み込みのレイアウト」）。
+    /// 組み込みのレイアウト。今のカードの並びを再現する（docs/quote-layout.mdの「組み込みのレイアウト」）。
     public static var standard: QuoteLayout { QuoteLayoutShape.standard }
 
     /// フィルターの警告を置いていなければ、注意書き、本文、メディア、補足の1行のうち、最初に置いた部品の前に差し込んだレイアウト。
@@ -73,7 +73,7 @@ public enum QuoteLayoutEditorTexts {
         "引用の外観をすべて“\(parentName)”に従わせますか？"
     }
 
-    /// 部品に結び付かない、囲みの余白の画面の名前。
+    /// 部品に結び付かない、カードの余白の画面の名前。
     public static let boxTitle = "余白"
 
     /// 書き出すファイルの名前。拡張子は付けない。

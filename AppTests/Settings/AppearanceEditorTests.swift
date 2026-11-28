@@ -291,7 +291,7 @@ struct AppearanceEditorTests {
         #expect(heights[1] == samples.timeline.collectionView.collectionViewLayout.collectionViewContentSize.height)
     }
 
-    /// レイアウトを読み込んで合わせ直すと、読み込んだレイアウトで並べた高さを渡す。描き直しは値が変わったあとで走るので、待たずに測ると前の高さを渡す。
+    /// レイアウトを読み込んで合わせ直すと、読み込んだレイアウトで並べた高さを渡す。再描画は値が変わったあとで走るので、待たずに測ると前の高さを渡す。
     @Test func fitsHeightOfImportedLayout() async throws {
         let settings = try makeSettings()
         let samples = AppearanceSamples(settings: settings, tuning: TuningStore(defaults: nil), now: Date(timeIntervalSince1970: 1_800_000_000))
@@ -317,7 +317,7 @@ struct AppearanceEditorTests {
         #expect(heights[1] == samples.timeline.collectionView.collectionViewLayout.collectionViewContentSize.height)
     }
 
-    /// アクションバーを置かないレイアウトで、見本にアクションバーを足したり外したりすると、同じ見本の投稿も、アクションバーを出し入れして描き直す。
+    /// アクションバーを置かないレイアウトで、見本にアクションバーを足したり外したりすると、同じ見本の投稿も、アクションバーを出し入れして再描画する。
     @Test func togglingActionBarElementRedrawsTheSample() async throws {
         let settings = try makeSettings()
         settings.postLayout = .compact
@@ -566,10 +566,10 @@ struct AppearanceEditorTests {
     /// 名前と時刻の最小の間隔は、名前が時刻に詰まった投稿で測る。
     @Test(arguments: AppearanceCatalog.values.filter { $0.unit == .point })
     func gapBandMatchesValue(item: AppearanceValue) throws {
-        // 強調表示の場所は描画が読んだところから求めるので、メインアクターで求めてから、すき間を示す項目に絞る。
+        // 強調表示の場所は描画が読んだところから求めるので、メインアクターで求めてから、間隔を示す項目に絞る。
         guard AppearanceHighlight(item)?.measuresGap == true else { return }
         let settings = try makeSettings()
-        // 名前の後ろに添える部分がないと、そのすき間を示せないため、投稿のコンテキストにもハンドルを出す。
+        // 名前の後ろに添える部分がないと、その間隔を示せないため、投稿のコンテキストにもハンドルを出す。
         settings.appearance.contextNameStyle = .nameAndAcct
         let value = item.defaultValue + 3
         settings.setValue(value, for: item)

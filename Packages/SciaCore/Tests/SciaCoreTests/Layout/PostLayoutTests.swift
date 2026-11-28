@@ -86,7 +86,7 @@ struct PostLayoutTests {
     @Test func newerVersionIsRejected() throws {
         let data = try Self.file(root: ["part": "body"], version: PostLayoutFile.version + 1)
         #expect(PostLayoutFile.read(data) == .failure(.unsupportedVersion(PostLayoutFile.version + 1)))
-        // 子ごとに前とのすき間を持っていた版1は読まない。
+        // 子ごとに前との間隔を持っていた版1は読まない。
         let first = try Self.file(root: ["part": "body"], version: 1)
         #expect(PostLayoutFile.read(first) == .failure(.unsupportedVersion(1)))
     }
@@ -208,7 +208,7 @@ struct PostLayoutTests {
         #expect(!PostLayout(root: .part(.body)).leavesSpaceBelowAvatar)
     }
 
-    /// 本文の左端は、アバターを文字の左に置けばアバターとすき間の右、右に置けば行の左の余白、アバターの下を空けなければ行の左の余白。
+    /// 本文の左端は、アバターを文字の左に置けばアバターと間隔の右、右に置けば行の左の余白、アバターの下を空けなければ行の左の余白。
     @Test func textColumnLeadingFollowsTheAvatarPlacement() {
         func leading(_ layout: PostLayout) -> CGFloat {
             layout.textColumnLeading(avatarSide: 40, width: 300) { _ in 8 }

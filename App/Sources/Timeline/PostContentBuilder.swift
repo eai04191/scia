@@ -26,7 +26,7 @@ struct PostContentBuilder {
     private var overridePost: PostRowAppearance?
     private var overrideQuote: QuoteRowAppearance?
 
-    /// 組むときの、引用の囲みの部品ごとの読む型。
+    /// 組むときの、引用のカードの部品ごとの読む型。
     var quote: QuoteRowAppearance {
         overrideQuote ?? values.quote
     }
@@ -61,7 +61,7 @@ struct PostContentBuilder {
         Set(layout.parts)
     }
 
-    /// レイアウトのすき間の段の長さ。
+    /// レイアウトの間隔の段の長さ。
     func spacing(_ level: SpacingScale.Level) -> CGFloat {
         CGFloat(values.spacing[level] ?? level.value())
     }
@@ -345,7 +345,7 @@ struct PostContentBuilder {
         var secondaryRange: NSRange?
         for part in parts where part.length > 0 {
             if text.length > 0 {
-                // 最後の文字は、2つ以上のUTF-16の単位でできた絵文字でも、まとまりごと取る。一部にだけ字送りを付けると、絵文字が割れて描かれるため。
+                // 最後の文字は、2つ以上のUTF-16の単位でできた絵文字でも、書記素クラスタごと取る。一部にだけ字送りを付けると、絵文字が割れて描かれるため。
                 let last = (text.string as NSString).rangeOfComposedCharacterSequence(at: text.length - 1)
                 // 大きく描く絵文字は、ラベルで描くときに場所取りと幅のない文字に置き換わり、字送りがそのそれぞれに写って何倍にも効くので、カスタム絵文字と同じく後ろに足す。
                 if text.attribute(.attachment, at: last.location, effectiveRange: nil) != nil || text.attribute(.overlaidGlyphs, at: last.location, effectiveRange: nil) != nil {
@@ -472,7 +472,7 @@ struct PostContentBuilder {
     /// - Parameter translation: 本文の自動翻訳の状態。訳さない投稿ではnil。
     func xPost(_ post: XPost, layout: QuoteLayout, translation: EmbedTranslation? = nil, media: MediaGridView.Content?, base: UIListContentConfiguration) -> EmbeddedPostView.Content {
         let typography = values.typography
-        // Xの投稿にカスタム絵文字はないが、翻訳のマークを引用の囲みと同じ大きさにするため、囲みの本文と同じ倍率で描く。
+        // Xの投稿にカスタム絵文字はないが、翻訳のマークを引用のカードと同じ大きさにするため、カードの本文と同じ倍率で描く。
         let body = translated(RichTextRenderer(font: typography.font(.xPostBody), textColor: .label, settings: settings, text: quote.body.text, emojiImages: emojiImages, textLanguage: post.language), by: translation, layout: layout)
         let font = typography.font(.xPostBody)
         let notes: [EmbeddedPostView.Content.Note] = switch post.quote {
@@ -506,7 +506,7 @@ struct PostContentBuilder {
     ///   - spoiler: 引用元の注意書き。開いているかはタイムラインが保持しているため、置く側が決めて渡す。
     ///   - media: 引用元の添付ファイル。ぼかすかはタイムラインが保持しているため、置く側が決めて渡す。
     ///   - translation: 本文の自動翻訳の状態。訳さない投稿ではnil。
-    /// - Parameter limitsCharacters: 文字のコンテナを最大文字数で切る。スレッドの画面で開いている投稿の囲みと、注意書きのある引用元では切らない（docs/text-container.mdの「文字のコンテナ」）。
+    /// - Parameter limitsCharacters: 文字のコンテナを最大文字数で切る。スレッドの画面で開いている投稿のカードと、注意書きのある引用元では切らない（docs/text-container.mdの「文字のコンテナ」）。
     func quote(_ quoted: Status, layout: QuoteLayout, translation: EmbedTranslation? = nil, filterWarning: PostBodyContent.Spoiler? = nil, spoiler: PostBodyContent.Spoiler?, media: MediaGridView.Content?, limitsCharacters: Bool = true, base: UIListContentConfiguration) -> EmbeddedPostView.Content {
         let font = values.typography.font(.xPostBody)
         var notes: [EmbeddedPostView.Content.Note] = []
@@ -572,7 +572,7 @@ struct PostContentBuilder {
         return content
     }
 
-    /// 引用の囲みの文字のコンテナ（名前、ハンドル、本文）に、インラインの子をつなぐ。ほかの文字のコンテナの中に置いた部品は、自分の場所には描かない（docs/text-container.mdの「インラインの子」）。
+    /// 引用のカードの文字のコンテナ（名前、ハンドル、本文）に、インラインの子をつなぐ。ほかの文字のコンテナの中に置いた部品は、自分の場所には描かない（docs/text-container.mdの「インラインの子」）。
     /// - Parameter marksInBody: 本文を描くときに、先頭に翻訳のアイコンの空きを作った。本文の先頭の子の翻訳のアイコンは、つながない。
     private func composeInline(_ texts: inout [QuoteLayoutPart: NSAttributedString], layout: QuoteLayout, marksInBody: Bool) {
         let own = texts
@@ -694,20 +694,20 @@ struct PostContentBuilder {
         }
     }
 
-    /// 囲みの作者の名前。作者の行の太さで描く。
+    /// カードの作者の名前。作者の行の太さで描く。
     private func embedName(_ name: RichText, base: UIListContentConfiguration) -> NSAttributedString {
         let nameFont = values.typography.font(.xPostName)
         let primary = RichTextRenderer(font: nameFont, textColor: base.textProperties.color, settings: settings, text: quote.name.text, emojiImages: emojiImages)
         return primary.render(name)
     }
 
-    /// 囲みの作者のハンドル。控えめな色で描く。
+    /// カードの作者のハンドル。控えめな色で描く。
     private func embedHandle(_ handle: String) -> NSAttributedString {
         let secondary = RichTextRenderer(font: values.typography.font(.xPostHandle), textColor: .secondaryLabel, settings: settings, text: quote.handle.text, emojiImages: emojiImages)
         return secondary.render(.plain("@\(handle)", emojis: []))
     }
 
-    /// 囲みの補足の1行。先頭にアイコンを置く。文言はアプリのものなので、アプリの文字で描く。
+    /// カードの補足の1行。先頭にアイコンを置く。文言はアプリのものなので、アプリの文字で描く。
     private func noteText(_ string: String, symbolName: String, color: UIColor, font: UIFont) -> NSAttributedString {
         let text = NSMutableAttributedString()
         if let symbol = UIImage(systemName: symbolName, withConfiguration: UIImage.SymbolConfiguration(font: font, scale: .small)) {
@@ -721,7 +721,7 @@ struct PostContentBuilder {
 
     /// 投稿の注意書き。注意書きがなければnil。開いているかはタイムラインが保持しているため、ここでは折りたたんだ形で返す。
     /// - Parameter font: 注意書きの文字の書体。nilなら注意書きのボックスの文字で描く。
-    /// - Parameter followsPostLayout: 投稿のレイアウトに注意書きを置いているときだけ作る。囲みと通知の行は、それぞれのレイアウトで決めるので、falseにする。
+    /// - Parameter followsPostLayout: 投稿のレイアウトに注意書きを置いているときだけ作る。カードと通知の行は、それぞれのレイアウトで決めるので、falseにする。
     /// - Parameter text: 絵文字の設定を読むテキスト。nilなら注意書きのボックスのテキスト。
     func spoiler(of status: Status, base: UIListContentConfiguration, color: UIColor = .label, font: UIFont? = nil, text appearanceText: TextAppearance? = nil, followsPostLayout: Bool = true) -> PostBodyContent.Spoiler? {
         let values = values
@@ -776,7 +776,7 @@ struct PostContentBuilder {
     }
 
     /// 本文と注意書きは投稿した人が書いたものなので、投稿の言語で描く。
-    /// 行間、段落のあいだ、引用の字下げと縦線は、本文だけが本文の部品の値を読む。注意書きや引用の本文は本文の値を借りず、項目の既定の値で描く（docs/appearance.mdの「設定の画面の作り方」）。
+    /// 行間、段落のあいだ、引用のインデントと縦線は、本文だけが本文の部品の値を読む。注意書きや引用の本文は本文の値を借りず、項目の既定の値で描く（docs/appearance.mdの「設定の画面の作り方」）。
     /// - Parameter text: 絵文字の倍率とカスタム絵文字の設定を読むテキスト。
     /// - Parameter isBody: 投稿の本文を描く。本文だけが、本文の部品の行間などを読む。
     private func bodyRenderer(of status: Status, font: UIFont, color: UIColor, text: TextAppearance, isBody: Bool = false) -> RichTextRenderer {

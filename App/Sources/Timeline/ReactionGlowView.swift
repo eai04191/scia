@@ -278,7 +278,7 @@ final class ReactionGlowView: UIView {
             let distance = max(abs(target.boost - levels.boost), abs(target.favourite - levels.favourite))
             var next = Fade(from: levels, to: target, duration: duration * distance)
             // 散らしたアイコンが入れ替わる途中で、元の状態へ戻されたときは、今見えている位置と不透明度から逆向きにたどる。
-            // 新しく始めると、沈みかけたアイコンが元の位置と濃さへぱっと戻るため。
+            // 新しく始めると、沈みかけたアイコンが元の位置と不透明度へぱっと戻るため。
             if let previous = fade, target == previous.iconFrom {
                 next.iconFrom = previous.iconTo
                 next.iconTo = previous.iconFrom

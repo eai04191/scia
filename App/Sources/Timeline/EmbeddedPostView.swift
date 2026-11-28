@@ -2,12 +2,12 @@ import SciaCore
 import TextKit2Label
 import UIKit
 
-/// 投稿の本文の下に置く、ほかの投稿の囲み。Mastodonの引用と、fxtwitterから読んだXの投稿に使う。決まりは`docs/quote.md`、`docs/link-card.md`、`docs/quote-layout.md`。
+/// 投稿の本文の下に置く、ほかの投稿のカード。Mastodonの引用と、fxtwitterから読んだXの投稿に使う。決まりは`docs/quote.md`、`docs/link-card.md`、`docs/quote-layout.md`。
 ///
 /// 中の部品（アバター、名前、ハンドル、フィルターの警告、注意書き、本文、添付ファイル、補足の1行）は、引用のレイアウトに従って、レイアウトのエンジンで並べる。
 /// 引用元を出せないときは、アバター、名前、ハンドルを出さず、理由の1行だけを本文として出す。
 /// 添付ファイルを重ねて出すときは、本文の右に置き、本文はその分をあけて折り返す。決まりは`docs/timeline-media.md`。
-/// 囲みのどこかが押されたら、置く側が決めた先を開く。アバター、注意書き、サムネイル、本文のリンク、押せる補足の行の押下は、並べた部品が受ける。
+/// カードのどこかがタップされたら、置く側が決めた先を開く。アバター、注意書き、サムネイル、本文のリンク、有効な補足の行のタップは、並べた部品が受ける。
 final class EmbeddedPostView: UIButton {
     struct Content: Equatable {
         /// 本文と添付ファイルの下に並べる1行。引用元の投票や、引用元がさらに引用していることを示す。
@@ -46,7 +46,7 @@ final class EmbeddedPostView: UIButton {
         var textEndings: [QuoteLayoutPart: LayoutTextEnding] = [:]
         /// 名前とハンドルを「ぼかす」で切ったときの、最後の行の文字の末尾を薄くする幅。
         var textFadeWidths: [QuoteLayoutPart: CGFloat] = [:]
-        /// アバターを押してプロフィールを開けるか。
+        /// アバターを選択してプロフィールを開けるか。
         var opensAccount = false
         var avatarSize: CGFloat
         /// フィルターの警告。折りたたんでいる間は、注意書き、本文、添付ファイル、補足の行を出さない。
@@ -78,11 +78,11 @@ final class EmbeddedPostView: UIButton {
         var openActionName: String
         /// カードの内側の余白。
         var padding: NSDirectionalEdgeInsets
-        /// 本文の右に出すサムネイルと本文のあいだと、補足の行どうしのあいだ。部品の中のすき間なので、レイアウトでは決めない。
+        /// 本文の右に出すサムネイルと本文のあいだと、補足の行どうしのあいだ。部品の中の間隔なので、レイアウトでは決めない。
         var innerSpacing: CGFloat
         /// 部品の並べ方（docs/quote-layout.md）。注意書きの開閉で出さない子は外してある。
         var layout: QuoteLayout
-        /// レイアウトのすき間の段の長さ。
+        /// レイアウトの間隔の段の長さ。
         var levelSpacing: [SpacingScale.Level: CGFloat]
         /// リンクカードから替わったときに、カードをフェードインさせる時間。
         var transitionDuration: TimeInterval
@@ -113,18 +113,18 @@ final class EmbeddedPostView: UIButton {
     var onSelectNote: ((Int) -> Void)?
     /// 切った本文の「続きを読む」が選択されたときに呼ぶ。広げた状態を持つのは置く側で、適用し直すまで見た目は変わらない。
     var onExpandBody: (() -> Void)?
-    /// 名前とハンドルの「続きを読む」が押されたときに、部品を渡して呼ぶ。
+    /// 名前とハンドルの「続きを読む」がタップされたときに、部品を渡して呼ぶ。
     var onExpandText: ((QuoteLayoutPart) -> Void)?
 
     private let avatarView: AvatarView
-    /// アバターを入れる枠。コンテナからはみ出して切ったところを、押下からも外す。
+    /// アバターを入れる枠。コンテナからはみ出して切ったところを、ヒット領域からも外す。
     private let avatarOverflowView = LayoutOverflowView()
     private let nameLabel = LinkLabel()
     private let handleLabel = LinkLabel()
     private let filterWarningView = SpoilerView()
     private let spoilerView = SpoilerView()
     private let textLabel = LinkLabel()
-    /// 本文を測るためのラベル。窓に載せない。描くラベルは、訳文との置き換えの動きを始めるまで前の文字列の大きさを返すため、新しい本文の高さはこちらで測る。
+    /// 本文を測るためのラベル。ウィンドウに載せない。描くラベルは、訳文との置き換えの動きを始めるまで前の文字列の大きさを返すため、新しい本文の高さはこちらで測る。
     private let measuringLabel = LinkLabel()
     /// 本文の先頭の空きに重ねる、翻訳のマーク。
     private let translationMark = TranslationMarkView()
@@ -178,7 +178,7 @@ final class EmbeddedPostView: UIButton {
             // 本文と同じく、切った行の“…”と、文字の中の翻訳のアイコンの空きの位置を、並べた行数のまま描く。
             label.drawsWithTextKit = true
             label.onExpand = { [weak self] in self?.onExpandText?(part) }
-            // 本文をインラインの子にしたときは、本文のリンクもこのラベルの中にある。リンクと「続きを読む」の外の押下は、囲みのボタンが受ける。
+            // 本文をインラインの子にしたときは、本文のリンクもこのラベルの中にある。リンクと「続きを読む」の外のタップは、カードのボタンが受ける。
             label.onTapLink = { [weak self] destination in self?.onOpenLink?(destination) }
         }
         // 投稿の本文と同じくTextKit 2で描き、大きくした絵文字の行を絵の高さにする。文字列を入れる前に切り替える。
@@ -243,7 +243,7 @@ final class EmbeddedPostView: UIButton {
             textLabel.cancelTextReplacement()
             cancelShiftBelowText()
         }
-        // 並べ直すと部品の位置が変わるので、その前に今の位置を覚える。
+        // 並べ直すと部品の位置が変わるので、その前に今の位置を記録する。
         if let replacement {
             prepareShiftBelowText(duration: replacement.shiftDuration)
         }
@@ -294,7 +294,7 @@ final class EmbeddedPostView: UIButton {
         let marksText = (showsBody && content.text.hasTranslationMark) || content.name?.hasTranslationMark == true || content.handle?.hasTranslationMark == true
         let pulses: Bool? = !marksText && !placesTranslationMarkBox(content) ? nil : content.translation.map { !$0.isTranslated }
         translationMark.apply(pulses: pulses, keepsPulse: previousTranslation?.isTranslated == false)
-        // 置き換えの動きの準備（`prepareTextReplacement`）は、窓に載っているとき並べ直しを起こし、前の本文で測った結果を残すので、当て終えてから捨てる。
+        // 置き換えの動きの準備（`prepareTextReplacement`）は、ウィンドウに載っているとき並べ直しを起こし、前の本文で測った結果を残すので、当て終えてから捨てる。
         cachedLayout = nil
         invalidateIntrinsicContentSize()
         setNeedsLayout()
@@ -376,10 +376,10 @@ final class EmbeddedPostView: UIButton {
         accessibilityElements = [summaryElement] + elements
     }
 
-    /// 読み上げの要素を作ったときに並べた、サムネイルと押せる補足の行。並べ直して出入りしたら作り直す。
+    /// 読み上げの要素を作ったときに並べた、サムネイルと有効な補足の行。並べ直して出入りしたら作り直す。
     private var accessibilityReflectedElements: [ObjectIdentifier] = []
 
-    /// 今出している、読み上げの要素にするサムネイルと押せる補足の行。
+    /// 今出している、読み上げの要素にするサムネイルと有効な補足の行。
     private var shownAccessibilityElements: [ObjectIdentifier] {
         ([mediaGrid].compactMap(\.self) + noteViews.filter { !$0.isHidden && $0.isUserInteractionEnabled }).map(ObjectIdentifier.init)
     }
@@ -510,7 +510,7 @@ final class EmbeddedPostView: UIButton {
         return frames
     }
 
-    /// 見本のガイド線（docs/appearance.mdの「ガイド線」）。囲みの座標で返す。位置を付けたレイアウトで組んだ見本のほかでは空。
+    /// 見本のガイド線（docs/appearance.mdの「ガイド線」）。カードの座標で返す。位置を付けたレイアウトで組んだ見本のほかでは空。
     var stackLayoutGuides: [AppearanceGuide] {
         guard let result = layoutResult(width: bounds.width), !result.guides.isEmpty else { return [] }
         let padding = content?.padding ?? .zero
@@ -547,7 +547,7 @@ extension EmbeddedPostView {
         traitCollection.displayScale > 0 ? traitCollection.displayScale : 1
     }
 
-    /// 囲みの幅`width`で並べた結果。部品の枠は、内側の余白の内側を原点にする。
+    /// カードの幅`width`で並べた結果。部品の枠は、内側の余白の内側を原点にする。
     private func layoutResult(width: CGFloat) -> StackLayoutResult<QuoteLayoutPart>? {
         if let cachedLayout, cachedLayout.width == width { return cachedLayout.result }
         guard let content else { return nil }
@@ -558,7 +558,7 @@ extension EmbeddedPostView {
         return result
     }
 
-    /// 幅`width`の囲みの高さ。上下の余白は、中身の見た目の上端と下端（作者の行や本文の字面など）から取る。
+    /// 幅`width`のカードの高さ。上下の余白は、中身の見た目の上端と下端（作者の行や本文の字面など）から取る。
     func fittingHeight(width: CGFloat) -> CGFloat {
         guard let content else { return 0 }
         let measure = layoutResult(width: width)?.measure
@@ -585,7 +585,7 @@ extension EmbeddedPostView {
         return CGSize(width: UIView.noIntrinsicMetric, height: fittingHeight(width: bounds.width))
     }
 
-    /// 本文の右に重ねて出すサムネイルの一辺。本文を置いていて、重ねて出すときだけ。囲みは投稿の本文より狭いので、本文の幅を残すよう、中身の幅の半分からすき間を引いた長さまでに縮め、画素に切り下げる。
+    /// 本文の右に重ねて出すサムネイルの一辺。本文を置いていて、重ねて出すときだけ。カードは投稿の本文より狭いので、本文の幅を残すよう、中身の幅の半分から間隔を引いた長さまでに縮め、画素に切り下げる。
     private func besideSide(width: CGFloat) -> CGFloat? {
         guard let content, !content.isCollapsedByFilter, content.layout.parts.contains(.body),
               let media = content.media, media.aspectRatio != nil, case .stack(let side) = media.arrangement else { return nil }
@@ -619,7 +619,7 @@ extension EmbeddedPostView {
         }
     }
 
-    /// 文字のコンテナ`part`の、インラインのすき間の枠。このビューの座標で返す。
+    /// 文字のコンテナ`part`の、インラインの間隔の枠。このビューの座標で返す。
     func inlineGapFrames(of part: QuoteLayoutPart) -> [CGRect] {
         let label: LinkLabel? = switch part {
         case .name: nameLabel
@@ -853,13 +853,13 @@ private final class NoteRow: UIControl {
 
     private let overflowMask = CAGradientLayer()
 
-    /// コンテナからはみ出したときの見せ方をかける。押下も見せる範囲だけで受ける。
+    /// コンテナからはみ出したときの見せ方をかける。タッチも見せる範囲だけで受ける。
     func applyOverflow(_ overflow: StackLayoutOverflow?) {
         LayoutOverflowMask.apply(overflow, to: layer, using: overflowMask)
         visibleBounds = overflow?.visible
     }
 
-    /// 押下を受ける範囲。nilなら枠の全体。
+    /// タッチを受ける範囲。nilなら枠の全体。
     private var visibleBounds: CGRect?
 
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
@@ -872,7 +872,7 @@ private final class NoteRow: UIControl {
         label.frame = bounds
     }
 
-    /// 幅`width`で並べたときの、上端から最初のベースラインまで、最後のベースラインまで、ベースラインから字面の上端と下端まで。囲みは、補足の行を字面で測って並べる。
+    /// 幅`width`で並べたときの、上端から最初のベースラインまで、最後のベースラインまで、ベースラインから字面の上端と下端まで。カードは、補足の行を字面で測って並べる。
     func textMetrics(width: CGFloat) -> (baseline: CGFloat, lastBaseline: CGFloat, glyphsTop: CGFloat, glyphsBottom: CGFloat) {
         let font = label.font ?? UIFont.preferredFont(forTextStyle: .body)
         let height = label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
