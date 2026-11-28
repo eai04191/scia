@@ -12,6 +12,7 @@ agentはリポジトリに残っている書き方を真似て書くので、間
 
 使い方: check-pause-comma.py [--at <commit>] [<パス>...]  パスを渡さなければ、Gitで追跡しているMarkdownをすべて調べる。
 `--at`を渡すと、作業ツリーではなく<commit>の中身を調べる。Tools/check-stamp.shが、Markdownだけ違うcommitに前の結果を引き継ぐ前に使う。
+`--commit-msg <ファイル>`で、commit messageを調べる。Tools/git-hooks/commit-msgが使う。
 `--self-test`で、拾う形を拾い、残す形を見逃すことを確かめる。
 """
 
@@ -188,6 +189,42 @@ def main(paths, commit=None):
     return 1 if failed else 0
 
 
+SCISSORS = '------------------------ >8 ------------------------'
+# gitが付けるprefix（「fixup! 」）とConventional Commitsのprefix（「feat(dev): 」）。主題の長さに入れないよう、同じ幅の空白に置き換える
+PREFIX = re.compile(r'^(?:(?:fixup|squash|amend)! )*(?:[a-z]+(?:\([^)]*\))?!?: )?')
+
+
+def commit_message(text):
+    """gitが捨てるコメントの行と、`commit -v`の切り取り線から後ろを空行にし、行の番号を変えない。"""
+    lines = text.split('\n')
+    for i, line in enumerate(lines):
+        if line.startswith('#') and SCISSORS in line:
+            lines[i:] = [''] * (len(lines) - i)
+            break
+        if line.startswith('#'):
+            lines[i] = ''
+    # gitは先頭の空行を捨てるので、件名は最初の空でない行。`--fixup=amend:`と`--fixup=reword:`は、本文の頭に元の件名をコピーする
+    filled = [i for i, line in enumerate(lines) if line.strip()]
+    if not filled:
+        return '\n'.join(lines)
+    amends = 'amend! ' in PREFIX.match(lines[filled[0]]).group(0)
+    for i in filled[:2 if amends else 1]:
+        lines[i] = PREFIX.sub(lambda m: ' ' * len(m.group(0)), lines[i])
+    return '\n'.join(lines)
+
+
+def check_commit_message(path):
+    try:
+        text = Path(path).read_text(encoding='utf-8')
+    except (OSError, UnicodeDecodeError) as error:
+        print(f'{path}: error: 読めない: {error}', file=sys.stderr)
+        return 2
+    found = list(violations(commit_message(text)))
+    for line, _, topic in found:
+        print(f'commit message:{line}: error: 「{topic.strip()}」の読点は間を作るだけなので外す。残すなら行に{SUPPRESS}と書く', file=sys.stderr)
+    return 1 if found else 0
+
+
 # 拾う形と、残す形
 FLAGGED = [
     '成功は、画面の変化で見えないときだけ知らせる。',
@@ -225,6 +262,19 @@ ALLOWED = [
     '````\n```\n成功は、知らせる。\n```\n````',
 ]
 
+COMMIT_FLAGGED = [
+    'fix: 失敗は、画面で知らせる',
+    'feat(dev): 検査を足す\n\n実物は、リストの順に並ぶ。',
+]
+COMMIT_ALLOWED = [
+    'fix: 失敗を知らせる\n# 成功は、知らせる。',
+    'fix: 失敗を知らせる\n# ------------------------ >8 ------------------------\n+成功は、知らせる。',
+    'fix: これは、決まりである',
+    '\n# コメント\nfix: これは、決まりである',
+    'fixup! fixup! fix: これは、決まりである',
+    'amend! fix: これは、決まりである\n\nfix: これは、決まりである',
+]
+
 
 def self_test():
     failed = False
@@ -237,6 +287,15 @@ def self_test():
         if found:
             print(f'止めている: {text} {found}')
             failed = True
+    for text in COMMIT_FLAGGED:
+        if not list(violations(commit_message(text))):
+            print(f'commit messageで見つけていない: {text!r}')
+            failed = True
+    for text in COMMIT_ALLOWED:
+        found = [topic for _, _, topic in violations(commit_message(text))]
+        if found:
+            print(f'commit messageで止めている: {text!r} {found}')
+            failed = True
     print('self-test ' + ('失敗' if failed else 'OK'))
     return 1 if failed else 0
 
@@ -245,6 +304,11 @@ if __name__ == '__main__':
     if sys.argv[1:] == ['--self-test']:
         sys.exit(self_test())
     args = sys.argv[1:]
+    if args[:1] == ['--commit-msg']:
+        if len(args) != 2:
+            print('使い方: check-pause-comma.py --commit-msg <ファイル>', file=sys.stderr)
+            sys.exit(2)
+        sys.exit(check_commit_message(args[1]))
     if args[:1] == ['--at']:
         if len(args) < 2:
             print('使い方: check-pause-comma.py --at <commit> [<パス>...]', file=sys.stderr)

@@ -278,9 +278,9 @@ check-test-here: generate
 	@if [ "$$(cat $(CHECK_REST_STATUS))" = 0 ]; then Tools/check-stamp.sh record check "$$(cat $(CHECK_TREE))"; else cat $(CHECK_LOGS)/*.failed 2>/dev/null; echo "make checkのlintかmacOSのテストが落ちました。出力は$(CHECK_REST_LOG)"; fi
 	@[ "$$(cat $(CHECK_REST_STATUS))" = 0 ] && [ "$$(cat $(TEST_STATUS))" = 0 ]
 
-## ローカルのmainを、make checkとmake testの両方が通った中身のcommitにしか動かさないhookを入れる。checkoutごとに1回で、worktreeにも効く
 hooks:
 	ln -sfn ../../Tools/git-hooks/reference-transaction "$$(git rev-parse --git-common-dir)/hooks/reference-transaction"
+	ln -sfn ../../Tools/git-hooks/commit-msg "$$(git rev-parse --git-common-dir)/hooks/commit-msg"
 
 ## 毎朝4:50に、ローカルのmainをoriginへpushするLaunchAgentを入れる。外すのはscheduled-push-uninstall
 scheduled-push:
