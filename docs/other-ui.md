@@ -14,7 +14,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - `AppSettings`: 設定。サムネイルの回線の条件や、リンクを開く先もここから読む。アプリで1つ作るのはアプリのプリセットを読む設定で、ウィンドウに開いたアカウントの設定は`forAccount(_:)`で作り、そのアカウントのセッション（`AccountSession`）に渡す。ウィンドウの中の部品はそのアカウントの設定を読む（[preset.md](preset.md)）
 - `HTTPClient`: APIの外の通信の口。決まりは[network.md](network.md)
 - `NetworkConditionsMonitor`: 回線の見張り。サムネイルの条件（`thumbnailPolicy(settings:tuning:)`）と、電波が戻った回数（`recoveryCount`）を出す
-- `ImageStores`: アバター、添付ファイル、カスタム絵文字の画像のストア（`avatars`、`media`、`emojis`）と、サーバーごとのカスタム絵文字のリスト（`customEmojis`）。置き場所、読み方、読み直しの間隔まで組んである。UIは画像の型の作り方（`PlatformImageMaker`）だけを渡す。絵文字の画像のストアは、アカウントごとに作らない
+- `ImageStores`: アバター、添付ファイル、カスタム絵文字の画像のストア（`avatars`、`media`、`emojis`）と、サーバーごとのカスタム絵文字のリスト（`customEmojis`）。置き場所、読み方、読み直しの間隔まで組んである。UIは画像の型の作り方（`PlatformImageMaker`）だけを渡す。絵文字の画像のストアはアカウントごとに作らない
 - カスタム絵文字の画像は`ImageStores`が`emojiImageFiles`（`EmojiImageFiles`）に、端末に残した`api/v1/custom_emojis`の応答に載っている画像（A）とそれ以外（B）を分けて置く。応答が変わったら（`CustomEmojiCaches.onListsChanged`）、`EmojiImageFiles.updateListed(_:)`で分け直し、`EmojiPrefetch`でプリフェッチする。絵文字ピッカーのサムネイルは`emojiThumbnails`（`EmojiThumbnails`）。決まりは[animated-custom-emoji.md](animated-custom-emoji.md)
 - 絵文字の画像を、ほかの画面で描くより高く求めるとき（絵文字ピッカーのプレビューやマスなど）は、`EmojiImageStore`の`image(for:pixelHeight:retriesNow:requester:)`と`animation(for:pixelHeight:requester:)`に、`addListener`に渡した持ち主を渡す。再読み込みし終えたことはその持ち主にだけ知らせ、前の画像で描けているほかの画面を再描画させない。持ち主を渡さずに求めた画面があれば、すべてに知らせる
 - 設定のストレージの「絵文字」の中の行は、`EmojiStorageRow.rows(_:)`で数える
@@ -35,7 +35,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - 画面を出すときに`start(networkRecoveryCount:)`を1度呼び、`NetworkConditionsMonitor.recoveryCount`を渡す。やり直しの見張りと、アニメーションの設定を始める。通信はしない
 - そのあと`loadServerInfo()`を1度呼び、サーバーの版、投稿欄の既定、サーバーの機能を読む。起動してすぐのタイムラインの読み込みと同時に送ると、サーバーで順番待ちになってタイムラインが遅れるので、最初のタイムラインを読み終えてから呼ぶ（iOSでは`FeedTimelineModel.onInitialLoadFinished`）。`onPreferencesLoad`、`onCapabilitiesLoad`、`onCredentialsInvalid`は、呼ぶ前に置く
 - アカウントごとに1つ持つ部品は、セッションが作って持つ。UIでは作らない
-  - `accounts`（`AccountCache`）と`relationships`（`RelationshipCache`）: IDからアカウントと関係を引く。IDやハンドルしか持たない行き先（`AppDestination.profile(acct:)`など）は、ここから引く。`accounts`は、セッションのクライアントとストリーミングが受け取ったアカウントを、読み始めた順で一番新しいものにして覚えている。人のアバターや名前と、プロフィールを開くときに最初に出すアカウントは、ここから取る（[profile.md](profile.md)の「開いたときに出すアカウント」）
+  - `accounts`（`AccountCache`）と`relationships`（`RelationshipCache`）: IDからアカウントと関係を引く。IDやハンドルしか持たない行き先（`AppDestination.profile(acct:)`など）は、ここから引く。`accounts`はセッションのクライアントとストリーミングが受け取ったアカウントを、読み始めた順で一番新しいものにして覚えている。人のアバターや名前と、プロフィールを開くときに最初に出すアカウントは、ここから取る（[profile.md](profile.md)の「開いたときに出すアカウント」）
   - `diagnostics`（`ConnectionDiagnostics`）: 接続の状態の画面に出す値。ストリーミングの状態とサーバーの版（`diagnostics.serverVersion`）は、セッションが入れる
   - `xPosts`（`XPostStore`）、`polls`（`PollVoting`）、`translations`（`StatusTranslationStore`）: Xの投稿、投票、自動翻訳。設定の変化（Xの投稿の展開、自動翻訳の言語など）は、セッションがストアへ流す。自動翻訳は訳す部品（`StatusTranslationSetup`）をセッションに渡したUIだけが持つ
   - 届いたものを再描画するのはUI。`xPosts.onChange`、`translations?.onChange`、`onTranslationSettingsChange`で受ける
@@ -116,7 +116,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - 「投稿の見た目」と「通知の見た目」の画面は、レイアウトの部品ごとの画面と、部品に結び付かないグループの画面に分ける（`AppearancePage`と`NotificationAppearancePage`）。画面に並べるテキスト、数値の項目、選んで決める項目は、その型の`texts`、`values`、`choices`。数値の項目の定義は`AppearanceCatalog`と`NotificationAppearanceCatalog`、選んで決める項目の定義は`AppearanceChoice`（名前、部品、選べなくする条件、見本で示す場所）。どの画面でも、選んで決める項目を数値の項目より上に並べる。`AppearancePage`の`sections`は、種類によらず1つのセクションにまとめる項目で、`otherChoices`のセクションの下に、読んだ順に並べる（`otherChoices`と`mainValues`には含まない）
 - 見た目の設定のトップの画面の部品の行は`PartLayoutTree.partSwitches`。スイッチをオンにするのは`PartLayoutTree.showing(_:)`、オフにするのは`setting(isHidden:of:)`。レイアウトの画面の行に名前の下に出す状態は`PostLayoutEditorTexts.status(isHidden:visibility:)`
 - 見た目の設定のアイテムの画面で、外観とレイアウトのどちらを開いて始めるかは`LayoutItemOrigin.initialPane`、開閉を付けるかと、外観プレビューとレイアウトプレビューのどちらを出すかは`LayoutItemPanes`、まとまりの名前は`LayoutItemPane.title`。4辺の余白をボックスの図で決める項目は、画面の型の`paddingBoxes`。レイアウトの画面のURLでの名前は`LayoutEditorScreen.layoutURLName`
-- プレビューに並べる見本は`AppearancePreviewSamples`と`NotificationAppearancePreviewSamples`。「全体」の画面で並べる行の選択肢と、開いたときに選ぶ行は`GlobalAppearancePreviewRows`。UIは、見本に使う画像を用意して場所を渡し（`PreviewSampleSources`）、`ImageStores`の`localData`で通信せずに返す
+- プレビューに並べる見本は`AppearancePreviewSamples`と`NotificationAppearancePreviewSamples`。「全体」の画面で並べる行の選択肢と、開いたときに選ぶ行は`GlobalAppearancePreviewRows`。UIは見本に使う画像を用意して場所を渡し（`PreviewSampleSources`）、`ImageStores`の`localData`で通信せずに返す
 - iOSの見た目の設定で親のプリセットに従わせる操作は、トップの画面の「すべて“親のプリセットの名前”に従う」（`AppearanceCatalog.resetAllTitle(parentName:)`）、トップの画面とレイアウトの画面の部品とグループの行と「レイアウト」の行の長押しのメニューと、項目の行ごとの「“親のプリセットの名前”に従う」（`SettingsTexts.Appearance.followParent(name:)`）の3つ
 - 揃えて出すために応答を待つものは、`ResponseWait.limit`がたったら待つのをやめる（[vision.md](vision.md)の「想定外の応答への向き合い方」）
 - アイコンのピッカー（[symbol-picker.md](symbol-picker.md)）に並べるものは`SymbolPalette.content(query:symbols:categories:recentNames:recentLimit:)`が、検索語の有無で、まとまりごとの並びか検索の結果を返す。データは`SymbolCatalog`、端末で使えて描けるアイコンへの絞り込みは`SymbolPalette.available(_:on:isDrawable:)`（描けるかの確かめ方だけをUIが渡す）、最近使ったアイコンは`RecentSymbols`、文言は`SymbolPaletteTexts`と`SymbolPaletteSection.Kind.title`
