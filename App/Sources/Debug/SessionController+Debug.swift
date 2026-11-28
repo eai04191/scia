@@ -73,7 +73,7 @@ extension SessionController {
         switch url {
         case .dummy(let post):
             home.streamDummy(post)
-        case .dummySession, .account, .hitAreas, .newWindow:
+        case .dummySession, .account, .hitAreas, .newWindow, .dump:
             // SceneDelegateが、セッションの有無にかかわらず先に受けるため、ここには来ない。
             break
         case .scenario(let event):
@@ -127,8 +127,6 @@ extension SessionController {
             rootViewController.frontmostPresented.presentComponentCatalog(opening: component)
         case .benchmark(let id):
             rootViewController.frontmostPresented.presentBenchmarks(opening: Benchmark.all.first { $0.id == id })
-        case .dump:
-            AgentScreenDump.write(scene: rootViewController.view.window?.windowScene)
         case .storageProbe:
             StorageProbe.write()
         case .settingsList:
@@ -163,6 +161,16 @@ extension SessionController {
                 return
             }
             AppDependencies.tuning.setValue(value, for: item)
+        case .tuningChoice(let id, let rawValue):
+            let item = TuningCatalog.sections.lazy.flatMap(\.items).compactMap { item -> (any AnyChoiceTuning)? in
+                if case .choice(let tuning) = item, tuning.id == id { return tuning }
+                return nil
+            }.first
+            guard let item, item.options.contains(where: { $0.rawValue == rawValue }) else {
+                logger.error("tuning-set: unknown choice \(id, privacy: .public) \(rawValue, privacy: .public)")
+                return
+            }
+            AppDependencies.tuning.setRawValue(rawValue, for: item)
         case .reset:
             browser.closeFullScreen()
             rootViewController.dismissPresentedScreens(animated: false)
@@ -181,6 +189,10 @@ extension SessionController {
         case .sheetKeyboard:
             // 書いている途中のキーボードから開いたときの動きも見るため、投稿欄は閉じない。高さはメディアを選ぶシートの決めた高さと同じにする。
             SheetKeyboardExperiment.present(from: rootViewController.frontmostPresented, lowHeight: AppDependencies.tuning.value(of: TuningCatalog.composePickerHeight) - (rootViewController.view.window?.safeAreaInsets.bottom ?? 0))
+        case .symbolPicker:
+            SymbolPickerSheet.present(from: rootViewController.frontmostPresented) { [logger] name in
+                logger.info("debug symbol picker: selected \(name, privacy: .public)")
+            }
         case .viewer(let index):
             openTopmostMedia(at: index)
         case .emojiReaction(let statusID, let name, let count, let me):

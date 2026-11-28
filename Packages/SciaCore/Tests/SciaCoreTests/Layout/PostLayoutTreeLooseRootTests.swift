@@ -45,13 +45,13 @@ struct PostLayoutTreeLooseRootTests {
         #expect(back.layout.parts == [.name, .body, .media])
     }
 
-    /// ルートに部品が1つだけ残ったら、何も置いていないところへ置いたときと同じく横並びで囲む。
-    @Test func singleTopLevelPartIsWrappedInHorizontal() throws {
+    /// ルートに部品が1つだけ残ったら、置いた数によらず縦並びで囲む。
+    @Test func singleTopLevelPartIsWrappedInVertical() throws {
         let tree = PostLayoutTree(Self.layout)
         let loose = try #require(Self.rearranged(tree, topLevel: [tree.root.id, .part(.name)], moving: .part(.name)))
         let single = try #require(loose.removing(tree.root.id))
         #expect(!single.isLoose)
-        #expect(single.root.box?.axis == .horizontal)
+        #expect(single.root.box?.axis == .vertical)
         #expect(single.layout.parts == [.name])
     }
 
@@ -73,15 +73,6 @@ struct PostLayoutTreeLooseRootTests {
         let loose = try #require(Self.rearranged(tree, topLevel: [tree.root.id, .part(.name)], moving: .part(.name)))
         let placed = try #require(loose.placing(.time))
         #expect(placed.topLevelItems.last?.id == .part(.time))
-    }
-
-    /// 「すき間を整える」は、ルートの並びを囲んだ縦並びで呼べる。
-    @Test func tidyingWorksOnLooseRoot() throws {
-        let tree = PostLayoutTree(Self.layout)
-        let loose = try #require(Self.rearranged(tree, topLevel: [tree.root.id, .part(.name)], moving: .part(.name)))
-        let tidied = try #require(loose.tidyingSpacing(in: loose.root.id))
-        #expect(tidied.isLoose)
-        #expect(tidied.topLevelItems.count == 2)
     }
 }
 

@@ -141,7 +141,7 @@ final class TimelineCell: UICollectionViewListCell, SizingMeasurable {
     private var selectionTintView: UIView?
 
     /// 丸を出し、選んだ行の背景に薄く色を付ける。nilなら外す。
-    /// 丸を出している間は、行の中の部品（本文のリンク、添付ファイル、アイコンなど）に触れたものを届けず、行のタップで選ぶか外すかだけにする。
+    /// 丸を出している間は、行の中の部品（本文のリンク、添付ファイル、アバターなど）に触れたものを届けず、行のタップで選ぶか外すかだけにする。
     func setSelectionMark(_ mark: SelectionMark?) {
         contentView.isUserInteractionEnabled = mark == nil
         guard let mark else {

@@ -139,6 +139,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                 }
                 continue
             }
+            // ログイン画面も読めるよう、セッションがなくても書き出す。`Tools/sim.sh open`は、起動したアプリが応えるのをこれで待つ。
+            if case .dump = url {
+                logger.info("debug url: \(context.url.absoluteString, privacy: .public)")
+                AgentScreenDump.write(scene: window?.windowScene)
+                continue
+            }
             if case .newWindow = url {
                 logger.info("debug url: \(context.url.absoluteString, privacy: .public)")
                 UIApplication.shared.activateSceneSession(for: UISceneSessionActivationRequest(role: .windowApplication)) { [logger] error in

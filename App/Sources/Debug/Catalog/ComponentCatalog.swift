@@ -20,6 +20,7 @@ enum CatalogComponent: String, CaseIterable {
     case postingLanguage = "posting-language"
     case extendedURL = "extended-url"
     case altTextEditor = "alt-text-editor"
+    case symbolPicker = "symbol-picker"
 
     case timelineEmpty = "timeline-empty"
     case timelineFooter = "timeline-footer"
@@ -89,6 +90,7 @@ enum CatalogComponent: String, CaseIterable {
         case .postingLanguage: "投稿の言語を選ぶシート"
         case .extendedURL: "URLの後ろに続いた文字のシート"
         case .altTextEditor: "代替テキストの入力欄"
+        case .symbolPicker: "アイコンのピッカー"
         case .caption: "ビューアの説明"
         case .translationTransition: "自動翻訳の置き換え（繰り返す）"
         case .notices: "アプリ内通知のチップの種類"
@@ -148,6 +150,7 @@ enum CatalogComponent: String, CaseIterable {
         case .postingLanguage: PostingLanguageCatalog.states()
         case .extendedURL: ExtendedURLCatalog.states()
         case .altTextEditor: AltTextEditorCatalog.states()
+        case .symbolPicker: SymbolPickerCatalog.states()
         case .caption: CaptionCatalog.states()
         case .translationTransition: [CatalogState(title: "投稿") { CatalogFrame.bordered(TranslationTransitionLoopView(), height: 240) }]
         case .notices: NoticeCatalog.kindStates()
@@ -243,7 +246,7 @@ enum CatalogSection: CaseIterable {
         case .profile: [.profileHeader, .profileAccent, .profileEdit]
         case .appWide: [.notices, .noticeLayout, .statusBarTicker, .operationStatus, .hdrHeadroom, .login]
         case .sheets: [.announcements, .reportSheet, .crashReport, .listMembership, .filters]
-        case .settings: [.storage, .mediaCache, .customEmojiDisplays, .userDisplays]
+        case .settings: [.storage, .mediaCache, .customEmojiDisplays, .userDisplays, .symbolPicker]
         }
     }
 

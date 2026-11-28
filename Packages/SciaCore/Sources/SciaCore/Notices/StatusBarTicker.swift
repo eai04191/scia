@@ -8,7 +8,7 @@ public struct StatusBarTickerItem: Sendable, Equatable, Identifiable {
     /// 通知のもとになる操作をしたアカウント。
     public let account: Account
     public let subject: Subject
-    /// 絵文字のリアクションの通知で、付けた絵文字。記号の代わりに描く。ほかの種類の通知と、絵文字を読めなかった通知ではnil。
+    /// 絵文字のリアクションの通知で、付けた絵文字。アイコンの代わりに描く。ほかの種類の通知と、絵文字を読めなかった通知ではnil。
     public let reactionEmoji: ReactionEmoji?
 
     /// 右に出すもの。

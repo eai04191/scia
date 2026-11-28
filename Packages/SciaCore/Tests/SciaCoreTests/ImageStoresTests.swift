@@ -42,7 +42,7 @@ struct ImageStoresTests {
         )
     }
 
-    /// 通信せずに返せる画像は、アイコンでも添付ファイルでも通信せずに使う。
+    /// 通信せずに返せる画像は、アバターでも添付ファイルでも通信せずに使う。
     @Test func localDataIsUsedWithoutNetwork() async throws {
         let png = try Self.png()
         let url = try #require(URL(string: "https://example.social/preview.png"))

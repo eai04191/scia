@@ -1,12 +1,12 @@
 import SciaCore
 import UIKit
 
-/// アカウントのアイコン。大きさは制約で決め、届くまでは同じ形の灰色で埋める。URLがなければ灰色のままにする。
+/// アカウントのアバター。大きさは制約で決め、届くまでは同じ形の灰色で埋める。URLがなければ灰色のままにする。
 /// 画像が届いても大きさは変わらないため、行の高さも変わらない。
 ///
 /// 灰色はこのビューの背景に敷き、画像は中のビューに描く。届いた画像は、中のビューの透明度だけを上げて灰色の上にフェードインさせる。
 /// `UIView.transition`のクロスフェードは最後に画面に描いた見た目から始まるため、使い回したセルで灰色に戻した直後に画像が届くと、
-/// 灰色が一度も描かれず、前に表示していた人のアイコンから切り替わって見える。
+/// 灰色が一度も描かれず、前に表示していた人のアバターから切り替わって見える。
 final class AvatarView: UIView {
     struct Content: Equatable {
         /// サーバーが画像のURLを返さなかったときはnil。
@@ -137,7 +137,7 @@ final class AvatarView: UIView {
     }
 }
 
-/// プロフィールでは、アイコンをタップしてビューアで大きく見る。
+/// プロフィールでは、アバターをタップしてビューアで大きく見る。
 extension AvatarView: MediaViewerSource {
     var thumbnailImage: UIImage? { imageView.image }
     var loadedThumbnail: UIImage? { imageView.image }

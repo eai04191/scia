@@ -1,4 +1,4 @@
-/// 自分のプロフィールの編集の画面と、アイコンやヘッダー画像の切り抜きの画面に出す文言。
+/// 自分のプロフィールの編集の画面と、アバターやヘッダー画像の切り抜きの画面に出す文言。
 /// 変更を保存せずに閉じるときの確認は`ProfileTexts.Discard`にある。
 public enum ProfileEditTexts {
     public static let title = "プロフィールを編集"
@@ -69,7 +69,7 @@ public enum ProfileEditTexts {
         public static let botDetail = "自動で投稿するアカウントだとほかの人に伝わります"
     }
 
-    /// アイコンとヘッダー画像のメニュー。
+    /// アバターとヘッダー画像のメニュー。
     public enum ImageMenu {
         public static let pick = "写真を選ぶ"
         public static let revert = "変更を取り消す"
@@ -90,10 +90,10 @@ public enum ProfileEditTexts {
 }
 
 extension ProfileImage {
-    /// アイコンかヘッダー画像の名前。編集の画面とプロフィールの画面の読み上げに使う。
+    /// アバターかヘッダー画像の名前。編集の画面とプロフィールの画面の読み上げに使う。
     public var title: String {
         switch self {
-        case .avatar: "アイコン"
+        case .avatar: "アバター"
         case .header: "ヘッダー画像"
         }
     }
@@ -101,14 +101,14 @@ extension ProfileImage {
     /// 切り抜きの画面の題。
     public var cropTitle: String {
         switch self {
-        case .avatar: "アイコンを切り抜く"
+        case .avatar: "アバターを切り抜く"
         case .header: "ヘッダー画像を切り抜く"
         }
     }
 }
 
 extension ProfileImageChange {
-    /// 編集の画面の、アイコンとヘッダー画像のボタンの読み上げの値。`isSet`は、今のプロフィールに画像があるか。
+    /// 編集の画面の、アバターとヘッダー画像のボタンの読み上げの値。`isSet`は、今のプロフィールに画像があるか。
     public func accessibilityValue(isSet: Bool) -> String {
         switch self {
         case .keep: isSet ? "設定済み" : "未設定"

@@ -25,7 +25,7 @@ public enum ReplyLabel: Hashable, Sendable {
     }
 }
 
-/// タイムラインで隣り合う行が、返信と返信先の関係にあるか。アイコン同士を線でつなぐのに使う。
+/// タイムラインで隣り合う行が、返信と返信先の関係にあるか。アバター同士を線でつなぐのに使う。
 public struct ReplyConnection: Hashable, Sendable {
     /// すぐ上の行とつながる。
     public var above = false
@@ -41,7 +41,7 @@ public struct ReplyConnection: Hashable, Sendable {
     }
 
     /// 並びの順の要素から、つながる行だけを返す。
-    /// ブーストと固定の投稿、投稿でない行はつながない。ブーストの行は、アイコンの上にブーストした人の行があり、線がその行を横切るため。
+    /// ブーストと固定の投稿、投稿でない行はつながない。ブーストの行は、アバターの上にブーストした人の行があり、線がその行を横切るため。
     public static func connections(in entries: [TimelineEntry]) -> [TimelineEntry.ID: ReplyConnection] {
         var result: [TimelineEntry.ID: ReplyConnection] = [:]
         for (upper, lower) in zip(entries, entries.dropFirst()) {

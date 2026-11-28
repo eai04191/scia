@@ -209,12 +209,12 @@ private final class LoadedSlots<Element> {
 public enum MenuIcon {
     /// SF Symbolsの名前。
     case symbol(String)
-    /// 人のアイコン。描く側が読み込み済みの画像を出す。出せなければ`fallbackSymbol`の記号を出し、それもなければアイコンを付けない。
+    /// 人のアバター。描く側が読み込み済みの画像を出す。出せなければ`fallbackSymbol`のアイコンを出し、それもなければアイコンを付けない。
     case avatar(MenuAvatar, fallbackSymbol: String?)
-    /// カスタム絵文字の画像。描く側が読み込み済みの画像を出す。出せなければ`fallbackSymbol`の記号を出す。
+    /// カスタム絵文字の画像。描く側が読み込み済みの画像を出す。出せなければ`fallbackSymbol`のアイコンを出す。
     case customEmoji(CustomEmoji, fallbackSymbol: String)
 
-    /// 画像を出せなかったときの記号。
+    /// 画像を出せなかったときのアイコン。
     public var symbolName: String? {
         switch self {
         case .symbol(let name): name
@@ -224,12 +224,12 @@ public enum MenuIcon {
     }
 }
 
-/// アイコンを出す人。
+/// アバターを出す人。
 public enum MenuAvatar {
     case user(MenuUser)
     /// 本文や自己紹介のメンションのリンク。相手のIDが分からないため、プロフィールのURLで探す。
     case mentionLink(URL)
-    /// 「別のアカウントで」のアカウントの行の、そのアカウント自身。プロフィールを読むまでアイコンのURLが分からないため、描く側が読み終えるのを待って差し替える。
+    /// 「別のアカウントで」のアカウントの行の、そのアカウント自身。プロフィールを読むまでアバターのURLが分からないため、描く側が読み終えるのを待って差し替える。
     case otherAccount(OtherAccount)
 }
 

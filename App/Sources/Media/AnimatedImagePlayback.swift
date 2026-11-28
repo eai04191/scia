@@ -2,7 +2,7 @@ import Accessibility
 import SciaCore
 import UIKit
 
-/// 動く画像（アイコン、カスタム絵文字）を動かしてよいかの、端末の設定の側の決まり。アプリの設定で動かすことにしていても、ここが許さなければ静止画で描く。
+/// 動く画像（アバター、カスタム絵文字）を動かしてよいかの、端末の設定の側の決まり。アプリの設定で動かすことにしていても、ここが許さなければ静止画で描く。
 /// 動く画像を描く場所は、端末の設定をそれぞれで見ず、ここを見る。設定が変わったら`changeNotifications`で再描画する。
 @MainActor
 enum AnimatedImagePlayback {

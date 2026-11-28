@@ -1,7 +1,7 @@
 import Foundation
 
 /// 設定の画面に何を、どの順で、どんな名前で並べるか。どのUIも同じ並びと名前にするため、UIはセクションと行を上から順に描くだけにする。
-/// 行の見た目（スイッチ、選択、値の行）と、分類の行に添える記号と色は、UIが決める。
+/// 行の見た目（スイッチ、選択、値の行）と、分類の行に添えるアイコンと色は、UIが決める。
 public struct SettingsSection: Hashable, Sendable {
     public var header: String?
     /// セクションの下の説明。Markdownのリンクを含むことがある。
@@ -111,7 +111,7 @@ public enum SettingsItem: String, CaseIterable, Hashable, Sendable {
         case .profilePinned: "固定された投稿を分けて表示"
         case .profileFeaturedTags: "注目のハッシュタグを表示"
         case .profileEndorsements: "紹介しているユーザーを表示"
-        case .dynamicProfileAccent: "アイコンのカラーに合わせる"
+        case .dynamicProfileAccent: "アバターのカラーに合わせる"
         case .expandsXPosts: "Xの投稿を展開"
         case .version: "バージョン"
         case .build: "ビルド"
@@ -282,7 +282,7 @@ extension SettingsPage {
             [SettingsSection(footer: """
             Xの投稿へのリンクを引用のように表示します。
 
-            オンにすると、Xの投稿へのリンクを含む投稿を表示するたびにfxtwitter（Sciaと無関係な外部サービス）へ問い合わせ、アイコンやメディアをXから読み込みます。IPアドレスや表示した投稿がfxtwitterとXに伝わり、通信量も増えます。
+            オンにすると、Xの投稿へのリンクを含む投稿を表示するたびにfxtwitter（Sciaと無関係な外部サービス）へ問い合わせ、アバターやメディアをXから読み込みます。IPアドレスや表示した投稿がfxtwitterとXに伝わり、通信量も増えます。
 
             [fxtwitterのプライバシーについて](https://docs.fxembed.com/guide/faq/)
             """, rows: [.item(.expandsXPosts)])]

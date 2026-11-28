@@ -53,7 +53,7 @@ struct TimelineEntryTests {
         #expect(TimelineEntry.gap(TimelineGap(newerID: "20", olderID: "10")).targetStatus == nil)
     }
 
-    /// メンションされたユーザーのアイコンは、タイムラインのほかの項目にいるその人のアカウントから取る。ブーストされた投稿を書いた人と、通知した人からも探す。
+    /// メンションされたユーザーのアバターは、タイムラインのほかの項目にいるその人のアカウントから取る。ブーストされた投稿を書いた人と、通知した人からも探す。
     @Test func accountIsFoundInOtherEntries() {
         let boost = status(reblog: status(account: account("3", "carol")))
         let entries: [TimelineEntry] = [.status(boost), .notification(notification(.follow, from: account("4", "dave")))]

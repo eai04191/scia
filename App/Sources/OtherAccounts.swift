@@ -42,12 +42,12 @@ final class OtherAccounts {
     }
 
     /// 今ログインしているほかのアカウント。アカウントの切り替えのメニューと同じ順。開くたびに読み、追加やログアウトに追いつく。
-    /// - Parameter loadsProfiles: 読めていないアイコンと、サーバーの対応を再読み込みするか。メニューを開くときだけ読む。メニューを開かずに組むとき（アクションバーのボタンを有効にするかを決めるとき）は読まず、スクロールで投稿を組むたびにほかのサーバーへ通信しないようにする。
+    /// - Parameter loadsProfiles: 読めていないアバターと、サーバーの対応を読み直すか。メニューを開くときだけ読む。メニューを開かずに組むとき（アクションバーのボタンを押せるかを決めるとき）は読まず、スクロールで投稿を組むたびにほかのサーバーへ通信しないようにする。
     func list(loadsProfiles: Bool = true) -> [OtherAccount] {
         guard let registry = registry() else { return [] }
         let listed = registry.accounts.filter { $0.id != current.id }.map { shared.account($0).account }
         guard loadsProfiles else { return listed }
-        // 読めていないアイコンは、次に開いたときに出せるよう再読み込みする。
+        // 読めていないアバターは、次に開いたときに出せるよう読み直す。
         for account in listed {
             account.loadProfile()
             // 「リアクション」を出すかを、そのアカウントのサーバーで決める（docs/emoji-reaction.md）。
@@ -142,7 +142,7 @@ final class OtherAccounts {
         signedIn(account).client
     }
 
-    /// ほかのアカウントのプロフィールを読み、「別のアカウントで」の行にアイコンを出せるようにする。読めなかったアカウントは、次にメニューを組むときに再読み込みする。
+    /// ほかのアカウントのプロフィールを読み、「別のアカウントで」の行にアバターを出せるようにする。読めなかったアカウントは、次にメニューを組むときに読み直す。
     func loadProfiles() {
         _ = list()
     }

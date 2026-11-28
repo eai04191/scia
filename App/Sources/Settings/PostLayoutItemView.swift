@@ -1,11 +1,12 @@
 import SciaCore
 import SwiftUI
 
-/// 投稿のレイアウトの木の1つの子の画面。コンテナなら種類、揃え方、中のすき間を、ルートのほかの子なら長さ、余白、優先度などの指定を選ぶ。決まりはdocs/post-layout.mdの「編集画面」にある。
-/// 部品の画面では、指定の下にその部品の見た目の項目を並べる。置いていない部品では、見た目の項目だけを並べる（docs/appearance.mdの「プレビュー」）。
+/// 投稿のレイアウトの木の1つの子のアイテムの画面。コンテナなら種類、揃え方、中のすき間を、ルートのほかの子なら長さ、余白、優先度などの指定を選ぶ。決まりはdocs/post-layout.mdの「編集画面」にある。
+/// 部品の画面では、見た目の項目の下に指定を並べる。置いていない部品では、見た目の項目だけを並べる（docs/appearance.mdの「アイテムの画面」）。
 struct PostLayoutItemView: View {
     let id: PostLayoutTree.ID
     let tree: PostLayoutTree
+    let origin: LayoutItemOrigin
     /// 編集画面で木を変えた回数。変えるたびに見本の高さを合わせ直す。
     let revision: Int
     @Bindable var settings: AppSettings
@@ -16,7 +17,7 @@ struct PostLayoutItemView: View {
     @State private var layoutMark: AppearanceLayoutMark?
 
     var body: some View {
-        AppearancePageEditorView(title: PostLayoutEditing.title(of: id, in: tree), page: page, revision: revision, guideFocus: AppearanceGuideFocus(id: id, in: tree), layoutBand: layoutBand, settings: settings) {
+        AppearancePageEditorView(title: PostLayoutEditing.title(of: id, in: tree), page: page, revision: revision, guideFocus: AppearanceGuideFocus(id: id, in: tree), layoutBand: layoutBand, origin: origin, hasPlacement: tree.item(id) != nil, settings: settings) {
             LayoutItemSections<PostLayoutEditing>(id: id, tree: tree, settings: settings, onChange: onChange, paddingSide: $paddingSide, layoutMark: $layoutMark)
         }
     }
@@ -52,7 +53,6 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
     let onChange: (PostLayoutTree) -> Void
     @Binding var paddingSide: PaddingBoxEditor.Side
     @Binding var layoutMark: AppearanceLayoutMark?
-    @State private var confirmsTidy = false
 
     /// ステッパーで選べる範囲。ファイルではもっと広く書けるが、行の幅とすき間に収まる長さと、ほかの子と比べるのに足りる優先度にする。余白はすき間と同じ範囲にする。
     private static var lengthRange: ClosedRange<Double> { 0...400 }
@@ -156,18 +156,6 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
                     tree.setting(changed, of: id).map(onChange)
                 }
             }
-            // 確認のポップオーバーを行の真ん中から出すため、ボタンを行の幅に広げる。
-            Button {
-                confirmsTidy = true
-            } label: {
-                Text(PostLayoutEditorTexts.tidyInnerSpacing)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .confirmationDialog(PostLayoutEditorTexts.tidyConfirmation, isPresented: $confirmsTidy, titleVisibility: .visible) {
-                Button(PostLayoutEditorTexts.tidy) {
-                    tree.tidyingSpacing(in: id).map(onChange)
-                }
-            }
         }
     }
 
@@ -186,7 +174,7 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
             switch kind {
             case .fit: set(.fit)
             case .fill: set(.fill)
-            // 固定値は、アイコンの大きさから始める。
+            // 固定値は、アバターの大きさから始める。
             case .fixed: set(.fixed(Double(settings.value(of: AppearanceCatalog.avatarSize))))
             }
         }) {
@@ -387,17 +375,24 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
         }
     }
 
-    /// 子を出す条件と、本文と注意書きの文字を折り返さないか。
+    /// 子の「表示」と、「表示」がオンのときの「表示する条件」と、本文と注意書きの文字を折り返さないか。
     @ViewBuilder
     private func visibilitySection(_ item: PostLayoutTree.Item, isInline: Bool) -> some View {
         Section {
-            Picker(PostLayoutEditorTexts.visibility, selection: Binding {
-                item.visibility
-            } set: { visibility in
-                tree.setting(visibility: visibility, isSingleLine: item.isSingleLine, of: id).map(onChange)
-            }) {
-                ForEach(Kind.visibilities, id: \.self) { visibility in
-                    Text(PostLayoutEditorTexts.title(of: visibility)).tag(visibility)
+            Toggle(PostLayoutEditorTexts.visibility, isOn: Binding {
+                !item.isHidden
+            } set: { isOn in
+                tree.setting(isHidden: !isOn, of: id).map(onChange)
+            })
+            if !item.isHidden {
+                Picker(PostLayoutEditorTexts.visibilityCondition, selection: Binding {
+                    item.visibility
+                } set: { visibility in
+                    tree.setting(visibility: visibility, isSingleLine: item.isSingleLine, of: id).map(onChange)
+                }) {
+                    ForEach(Kind.visibilities, id: \.self) { visibility in
+                        Text(PostLayoutEditorTexts.title(of: visibility)).tag(visibility)
+                    }
                 }
             }
             if item.isTextContainer, !isInline {
@@ -501,7 +496,7 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
             }
         } set: { kind in
             var changed = item
-            // 固定値は、アイコンの大きさから始める。
+            // 固定値は、アバターの大きさから始める。
             changed.length = switch kind {
             case .fit: .fit
             case .fill: .fill
@@ -589,5 +584,229 @@ private struct LayoutBandReset<Trigger: Equatable>: View {
             .onChange(of: trigger) {
                 appearanceEditing?.showsLayoutBand = false
             }
+    }
+}
+
+/// アイテムの画面の、見本の下のリスト。見た目の項目とレイアウトの項目を並べ、開いているまとまりから見本の形を決める。決まりはdocs/appearance.mdの「アイテムの画面」にある。
+/// 両方あるときは、チューニングで選んだ形（開閉か、セグメンテッドコントロール）で分ける。開いたもの、選んだものは覚えず、開いた場所から決める。
+/// 見本の入れ物（`AppearancePreviewPaneController`）の中に置くので、開閉の状態はこの中に持つ。外に持つと、開閉の動きがこの中の`Form`に届かないため。
+struct LayoutItemPaneList<Appearance: View, Layout: View>: View {
+    let panes: LayoutItemPanes
+    let style: LayoutItemPaneStyle
+    /// 開いているまとまりによらず、見本をこの形で出す。分類の画面のように、アイテムの画面でないときに渡す。
+    let fixedPreview: LayoutItemPane?
+    let editing: AppearanceEditingState
+    let onPreviewPaneChange: (LayoutItemPane) -> Void
+    let appearance: Appearance
+    let layout: Layout
+    @State private var expanded: Set<LayoutItemPane>
+    @State private var selected: LayoutItemPane
+
+    init(origin: LayoutItemOrigin, panes: LayoutItemPanes, style: LayoutItemPaneStyle, fixedPreview: LayoutItemPane?, editing: AppearanceEditingState, onPreviewPaneChange: @escaping (LayoutItemPane) -> Void, appearance: Appearance, layout: Layout) {
+        self.panes = panes
+        self.style = style
+        self.fixedPreview = fixedPreview
+        self.editing = editing
+        self.onPreviewPaneChange = onPreviewPaneChange
+        self.appearance = appearance
+        self.layout = layout
+        _expanded = State(initialValue: [origin.initialPane])
+        _selected = State(initialValue: origin.initialPane)
+    }
+
+    /// 開いたときの見本の形。
+    static func initialPreview(origin: LayoutItemOrigin, panes: LayoutItemPanes, style: LayoutItemPaneStyle, fixedPreview: LayoutItemPane?) -> LayoutItemPane {
+        fixedPreview ?? panes.previewPane(style: style, expanded: [origin.initialPane], selected: origin.initialPane)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if showsSegmentedControl {
+                Picker(PostLayoutEditorTexts.layoutItems, selection: Binding { selected } set: { pane in
+                    change { selected = pane }
+                }) {
+                    ForEach(panes.shown, id: \.self) { pane in
+                        Text(pane.title).tag(pane)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+            }
+            Form {
+                sections
+            }
+            // セグメンテッドコントロールの下に、リストの上の余白を重ねて空けない。
+            .contentMargins(.top, showsSegmentedControl ? 8 : nil, for: .scrollContent)
+        }
+        .background(Color(uiColor: .systemGroupedBackground))
+        .numberFieldDoneButton()
+        .environment(\.appearanceEditing, editing)
+    }
+
+    /// 開閉か選んだものを変え、見本の形が変わるなら、リストと同じときに見本を動かし始める。`onChange`を待つと、見本がリストより遅れて動き出したため。
+    private func change(_ mutate: () -> Void) {
+        let before = previewPane
+        // 見本の形を切り替える動き（`AppearancePreviewPaneController`）と同じ長さで開閉する。
+        withAnimation(.spring(duration: 0.5, bounce: 0), mutate)
+        let after = previewPane
+        if after != before {
+            onPreviewPaneChange(after)
+        }
+    }
+
+    private var showsSegmentedControl: Bool {
+        panes.isSwitchable && style == .segmented
+    }
+
+    private var previewPane: LayoutItemPane {
+        fixedPreview ?? panes.previewPane(style: style, expanded: expanded, selected: selected)
+    }
+
+    @ViewBuilder
+    private var sections: some View {
+        if !panes.isSwitchable {
+            if panes.shown.contains(.appearance) { appearance }
+            if panes.shown.contains(.layout) { layout }
+        } else {
+            switch style {
+            case .disclosure:
+                disclosure(.appearance)
+                if expanded.contains(.appearance) { appearance }
+                disclosure(.layout)
+                if expanded.contains(.layout) { layout }
+            case .segmented:
+                switch selected {
+                case .appearance: appearance
+                case .layout: layout
+                }
+            }
+        }
+    }
+
+    /// まとまりの見出し。押すと、そのまとまりのセクションをまとめて開閉する。開閉の状態を読み上げで伝えるため、`DisclosureGroup`で作る。
+    private func disclosure(_ pane: LayoutItemPane) -> some View {
+        let isExpanded = expanded.contains(pane)
+        return Section {
+        } header: {
+            DisclosureGroup(isExpanded: Binding {
+                expanded.contains(pane)
+            } set: { isOn in
+                change {
+                    if isOn {
+                        expanded.insert(pane)
+                    } else {
+                        expanded.remove(pane)
+                    }
+                }
+            }) {
+            } label: {
+                // 見出しの中は薄い色を継ぐので、見出しの`.primary`では濃くならない。
+                Text(pane.title)
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(Color.primary)
+            }
+            .textCase(nil)
+            .accessibilityAddTraits(.isHeader)
+        }
+        // 開いているときは、中のセクションを見出しのすぐ下に寄せ、どの見出しのまとまりかを分かるようにする。
+        .listSectionSpacing(isExpanded ? .custom(0) : .default)
+    }
+}
+
+/// アイテムの画面と分類の画面の、見本の場所から下。見本の形は、リストで開いているまとまりから決める。
+struct AppearanceItemPane<Appearance: View, Layout: View>: UIViewControllerRepresentable {
+    typealias List = UIHostingController<LayoutItemPaneList<Appearance, Layout>>
+    let timeline: TimelineViewController
+    let entries: [TimelineEntry]
+    var interfaceStyle: UIUserInterfaceStyle = .unspecified
+    var settingsRevision = 0
+    var openKey = 0
+    var sampleKey: AnyHashable?
+    var highlight: AppearanceHighlight?
+    var guideFocus: AppearanceGuideFocus?
+    var layoutBand: AppearanceLayoutBand?
+    var isScrubbing = false
+    var guideRows = AppearanceGuideRows.posts
+    let origin: LayoutItemOrigin
+    let panes: LayoutItemPanes
+    var fixedPreview: LayoutItemPane?
+    let editing: AppearanceEditingState
+    let appearance: Appearance
+    let layout: Layout
+    var tuning: TuningStore = AppDependencies.tuning
+
+    final class Coordinator {
+        weak var controller: AppearancePreviewPaneController<List>?
+        /// 開いたときに読んだ形。開いている間にチューニングを変えても替えない。リストの開閉の状態と見本の形が食い違うため。
+        let style: LayoutItemPaneStyle
+
+        init(style: LayoutItemPaneStyle) {
+            self.style = style
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(style: tuning.value(of: TuningCatalog.layoutItemPaneStyle))
+    }
+
+    func makeUIViewController(context: Context) -> AppearancePreviewPaneController<List> {
+        let style = context.coordinator.style
+        let list = List(rootView: list(style: style, coordinator: context.coordinator))
+        list.view.backgroundColor = .clear
+        let initial = LayoutItemPaneList<Appearance, Layout>.initialPreview(origin: origin, panes: panes, style: style, fixedPreview: fixedPreview)
+        let controller = AppearancePreviewPaneController(timeline: timeline, list: list, isLayoutForm: initial == .layout, tuning: tuning)
+        context.coordinator.controller = controller
+        return controller
+    }
+
+    func updateUIViewController(_ controller: AppearancePreviewPaneController<List>, context: Context) {
+        controller.preview.timeline.overrideUserInterfaceStyle = interfaceStyle
+        controller.preview.guideRows = guideRows
+        controller.preview.highlight = highlight
+        controller.preview.guideFocus = guideFocus
+        controller.preview.layoutBand = layoutBand
+        controller.preview.isScrubbing = isScrubbing
+        controller.preview.apply(entries: entries, settingsRevision: settingsRevision, openKey: openKey, sampleKey: sampleKey)
+        controller.list.rootView = list(style: context.coordinator.style, coordinator: context.coordinator)
+    }
+
+    private func list(style: LayoutItemPaneStyle, coordinator: Coordinator) -> LayoutItemPaneList<Appearance, Layout> {
+        LayoutItemPaneList(origin: origin, panes: panes, style: style, fixedPreview: fixedPreview, editing: editing, onPreviewPaneChange: { [weak coordinator] pane in
+            coordinator?.controller?.setLayoutForm(pane == .layout, animated: true)
+        }, appearance: appearance, layout: layout)
+    }
+}
+
+/// アイテムの画面と分類の画面の、見本の場所から下。画面に出るたびに、見本を開き直す（`ZoomableAppearancePreviewArea`と同じ）。
+struct AppearanceItemPaneArea<Appearance: View, Layout: View>: View {
+    let timeline: TimelineViewController
+    let entries: [TimelineEntry]
+    var interfaceStyle: UIUserInterfaceStyle = .unspecified
+    var settingsRevision = 0
+    var sampleKey: AnyHashable?
+    var highlight: AppearanceHighlight?
+    var guideFocus: AppearanceGuideFocus?
+    var layoutBand: AppearanceLayoutBand?
+    var isScrubbing = false
+    var guideRows = AppearanceGuideRows.posts
+    let origin: LayoutItemOrigin
+    let panes: LayoutItemPanes
+    var fixedPreview: LayoutItemPane?
+    let editing: AppearanceEditingState
+    @ViewBuilder let appearance: () -> Appearance
+    @ViewBuilder let layout: () -> Layout
+    /// 画面に出た回数。重ねた画面から戻ったときは、そこで変えた値で見本が変わっているので、開き直す。
+    @State private var appearances = 0
+
+    var body: some View {
+        AppearanceItemPane(
+            timeline: timeline, entries: entries, interfaceStyle: interfaceStyle, settingsRevision: settingsRevision, openKey: appearances, sampleKey: sampleKey,
+            highlight: highlight, guideFocus: guideFocus, layoutBand: layoutBand, isScrubbing: isScrubbing, guideRows: guideRows,
+            origin: origin, panes: panes, fixedPreview: fixedPreview, editing: editing, appearance: appearance(), layout: layout()
+        )
+        .ignoresSafeArea(edges: .bottom)
+        .onAppear { appearances += 1 }
     }
 }

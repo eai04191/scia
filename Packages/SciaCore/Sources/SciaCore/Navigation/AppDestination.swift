@@ -9,11 +9,11 @@ public enum AppDestination: Equatable, Sendable {
     case userTab(UserTab)
     /// `settings`で設定を、`settings/<SettingsPage.rawValue>`で設定のトップの画面から入るその画面まで重ねて開く。
     case settings(SettingsPage?)
-    /// `settings/appearance/<名前>`。「投稿の見た目」の、その部品か分類の画面（`AppearancePage`の`urlName`）まで重ねて開く。
+    /// `settings/appearance/<名前>`。「投稿の見た目」の、その部品か分類の画面（`AppearancePage`の`urlName`）か、レイアウトの画面（`LayoutEditorScreen.layoutURLName`）まで重ねて開く。
     case appearanceGroup(AppearanceGroup.ID)
-    /// `settings/notification-appearance/<分類のID>`。「通知の見た目」の、その分類（`NotificationAppearanceCatalog.groups`）の画面まで重ねて開く。
+    /// `settings/notification-appearance/<名前>`。「通知の見た目」の、その部品か分類の画面（`NotificationAppearancePage`の`urlName`）か、レイアウトの画面まで重ねて開く。
     case notificationAppearanceGroup(AppearanceGroup.ID)
-    /// 「引用の見た目」の部品の画面（`AppearancePage.init(quoteURLName:)`）。
+    /// 「引用の見た目」の部品の画面（`AppearancePage.init(quoteURLName:)`）か、レイアウトの画面。
     case quoteAppearancePage(String)
     /// `profile/<user@domain>`。ローカルのアカウントは`<user>`だけでもよい。ホームのタブにプロフィールを開く。
     case profile(acct: String)
@@ -211,7 +211,7 @@ public enum AppDestination: Equatable, Sendable {
         case ("settings", _) where path.hasPrefix(Self.notificationAppearanceGroupPrefix):
             Self.notificationAppearanceGroup(id: String(path.dropFirst(Self.notificationAppearanceGroupPrefix.count)))
         case ("settings", _) where path.hasPrefix(Self.quoteAppearancePagePrefix):
-            AppearancePage(quoteURLName: String(path.dropFirst(Self.quoteAppearancePagePrefix.count))).map { .quoteAppearancePage($0.urlName) }
+            Self.quoteAppearancePage(id: String(path.dropFirst(Self.quoteAppearancePagePrefix.count)))
         // プリセットの編集は、どのプリセットかを画面が持つので、URLでは開かない。
         case ("settings", _): SettingsPage(rawValue: path).flatMap { $0 == .presetEditor ? nil : .settings($0) }
         case ("profile", _):
@@ -337,7 +337,7 @@ public enum AppDestination: Equatable, Sendable {
 
     /// 分類のIDが「投稿の見た目」の分類なら、その画面。
     private static func appearanceGroup(id: String) -> AppDestination? {
-        AppearancePage(urlName: id) == nil ? nil : .appearanceGroup(id)
+        id == LayoutEditorScreen.layoutURLName || AppearancePage(urlName: id) != nil ? .appearanceGroup(id) : nil
     }
 
     private static let notificationAppearanceGroupPrefix = "\(SettingsPage.notificationAppearance.rawValue)/"
@@ -345,7 +345,12 @@ public enum AppDestination: Equatable, Sendable {
 
     /// 分類のIDが「通知の見た目」の分類なら、その画面。
     private static func notificationAppearanceGroup(id: String) -> AppDestination? {
-        NotificationAppearancePage(urlName: id) == nil ? nil : .notificationAppearanceGroup(id)
+        id == LayoutEditorScreen.layoutURLName || NotificationAppearancePage(urlName: id) != nil ? .notificationAppearanceGroup(id) : nil
+    }
+
+    /// 名前が「引用の見た目」の画面なら、その画面。
+    private static func quoteAppearancePage(id: String) -> AppDestination? {
+        id == LayoutEditorScreen.layoutURLName || AppearancePage(quoteURLName: id) != nil ? .quoteAppearancePage(id) : nil
     }
 
     /// 最初からあるタブ。足したタブは`userTab`で選ぶ。
@@ -362,7 +367,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
     case compose
     /// 表示の中の、メディアの画面。HDRの明るさ、サムネイルの画質、代替テキストを並べる。
     case media
-    /// 表示の中の、プロフィールの画面。アイコンから取った色をプロフィールに付けるかを並べる。
+    /// 表示の中の、プロフィールの画面。アバターから取った色をプロフィールに付けるかを並べる。
     case profile
     /// 情報。アプリのビルドと、接続の状態、ライセンス、謝辞を並べる。
     case about

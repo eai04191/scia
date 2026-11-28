@@ -38,10 +38,9 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
     private let gridView = AppearanceCanvasGridView()
     private let scrollView = UIScrollView()
     private let contentView = UIView()
-    private let overlay = AppearanceGuideOverlayView()
+    private let overlay = AppearanceGuideOverlayView(content: .guides)
+    private let highlightOverlay = AppearanceGuideOverlayView(content: .highlight)
     private let zoomButton = UIButton(configuration: .glass())
-    private let percentBackground = UIVisualEffectView(effect: UIGlassEffect())
-    private let percentLabel = UILabel()
     private var entries: [TimelineEntry] = []
     private var settingsRevision: Int?
     private var openKey: Int?
@@ -59,8 +58,14 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
     /// 値の変更で部品が動いているあいだの、動き始めのガイド線と強調表示と進み具合。
     private var geometryTransition: (from: GuideGeometry, progress: CGFloat)?
     private var geometryTicker: FrameTicker?
+    /// 見本の地。リストのセクションの地は中身の上下に表示の高さの分まで伸び、見本は縮む途中の行を切らないよう枠で切らないので、方眼の上に出る。
+    /// そこでセクションの地を消し、並べた行の今の範囲にだけ描く。行が動く間は、下の行が元の位置から上がってくるまでのすき間も覆うよう、コマごとに合わせる。
+    private let sampleBackground = UIView()
+    private var sampleBackgroundTicker: FrameTicker?
+    var sampleBackgroundFrameForTesting: CGRect { sampleBackground.frame }
     /// 全体の表示へ動かしている。動いている途中に値を変えても、新しい高さの全体の表示へ動かし直す。
     private var isMovingToFit = false
+    private var doubleTap: UITapGestureRecognizer?
 
     /// ガイド線と強調表示の位置。見本の座標。
     private struct GuideGeometry {
@@ -89,32 +94,49 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
     /// 見本に渡したプリセットのアクセントカラーと設定を、見本に当て続ける（`AppearanceTimelinePreviewController`と同じ）。
     private var previewSettings: WindowSettings?
 
+    /// 見た目の形。見本を100%で止め、拡大も移動もせず、縦のスクロールだけで見る。トップの画面と、アイテムの画面の見た目の形で使う（docs/appearance.mdの「トップの画面の見本」）。
+    private(set) var locksActualSize = false
+    /// 見た目の形とレイアウトの形を切り替える途中の、倍率と位置の始めと行き先。
+    private var modeTransition: ModeTransition?
+
+    private struct ModeTransition {
+        var from: AppearancePreviewZoom
+        var to: AppearancePreviewZoom
+        var toLayout: Bool
+        /// 切り替えたあとの見本の場所の大きさ。動いている途中に見本の大きさが変わったら、この大きさで行き先を決め直す。
+        var viewport: CGSize
+        /// 動き始めのガイド線、方眼、倍率のボタンの濃さ。切り替え直したときに、そこから動かす。
+        var chrome: CGFloat
+    }
+    /// 並べた見本の高さが変わったときに呼ぶ。見た目の形の見本の場所の高さを、見本の高さに合わせるため。
+    var onContentHeightChange: ((CGFloat) -> Void)?
+    /// 並べた見本の等倍の高さ。まだ並べていなければ0。
+    var contentHeight: CGFloat { contentSize.height }
+
     /// ガイド線を描くか。今は消す操作を置かないが、あとで足せるよう1か所で切り替える。
     var showsGuides = true {
-        didSet { overlay.setNeedsDisplay() }
+        didSet { redrawOverlays() }
     }
 
     /// 触っている項目の、見本の中で示す場所。
     var highlight: AppearanceHighlight? {
         didSet {
             guard highlight != oldValue else { return }
-            overlay.setNeedsDisplay()
+            redrawOverlays()
         }
     }
 
     var guideFocus: AppearanceGuideFocus? {
         didSet {
             guard guideFocus != oldValue else { return }
-            // 見出しを出すかで、見本を並べる幅が変わる。
-            if (guideFocus == .overview) != (oldValue == .overview) { view.setNeedsLayout() }
-            overlay.setNeedsDisplay()
+            redrawOverlays()
         }
     }
 
     var layoutBand: AppearanceLayoutBand? {
         didSet {
             guard layoutBand != oldValue else { return }
-            overlay.setNeedsDisplay()
+            redrawOverlays()
         }
     }
 
@@ -161,6 +183,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         fitDelayTask?.cancel()
         driver?.stop()
         geometryTicker?.stop()
+        sampleBackgroundTicker?.stop()
     }
 
     override func viewDidLoad() {
@@ -186,7 +209,9 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         scrollView.addSubview(contentView)
 
         timeline.showsLayoutGuides = true
+        timeline.drawsListBackground = false
         timeline.onPreviewSettingsChange = { [weak self] animates in
+            self?.followRowsWithSampleBackground()
             if animates {
                 self?.beginGeometryTransition()
             } else {
@@ -196,6 +221,9 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         addChild(timeline)
         contentView.addSubview(timeline.view)
         timeline.didMove(toParent: self)
+        sampleBackground.backgroundColor = .systemBackground
+        sampleBackground.isUserInteractionEnabled = false
+        timeline.view.insertSubview(sampleBackground, at: 0)
         timeline.collectionView.isScrollEnabled = false
         // 縮む行の下の部分を、見本の枠で切らない。見本の枠は新しい高さに一度に縮むが、行は前の高さからスプリングで縮むため、切ると縮む途中の中身が消える。
         timeline.view.clipsToBounds = false
@@ -209,31 +237,29 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         overlay.isUserInteractionEnabled = false
         overlay.drawGuides = { [weak self] in self?.guideDrawing() }
         view.addSubview(overlay)
+        highlightOverlay.frame = view.bounds
+        highlightOverlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        highlightOverlay.isUserInteractionEnabled = false
+        highlightOverlay.drawGuides = { [weak self] in self?.guideDrawing() }
+        view.addSubview(highlightOverlay)
 
         let doubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTapped(_:)))
         doubleTap.numberOfTapsRequired = 2
         scrollView.addGestureRecognizer(doubleTap)
+        self.doubleTap = doubleTap
 
         zoomButton.addAction(UIAction { [weak self] _ in self?.zoomButtonTapped() }, for: .primaryActionTriggered)
+        zoomButton.configuration?.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 10)
+        zoomButton.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+            var attributes = attributes
+            attributes.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .monospacedDigitSystemFont(ofSize: 12, weight: .semibold))
+            return attributes
+        }
         zoomButton.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(zoomButton)
-        percentBackground.translatesAutoresizingMaskIntoConstraints = false
-        percentBackground.cornerConfiguration = .capsule()
-        percentBackground.isUserInteractionEnabled = false
-        percentLabel.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .monospacedDigitSystemFont(ofSize: 12, weight: .semibold))
-        percentLabel.adjustsFontForContentSizeCategory = true
-        percentLabel.translatesAutoresizingMaskIntoConstraints = false
-        percentBackground.contentView.addSubview(percentLabel)
-        view.addSubview(percentBackground)
         NSLayoutConstraint.activate([
             zoomButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -10),
             zoomButton.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -10),
-            percentBackground.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 10),
-            percentBackground.centerYAnchor.constraint(equalTo: zoomButton.centerYAnchor),
-            percentLabel.leadingAnchor.constraint(equalTo: percentBackground.contentView.leadingAnchor, constant: 10),
-            percentLabel.trailingAnchor.constraint(equalTo: percentBackground.contentView.trailingAnchor, constant: -10),
-            percentLabel.topAnchor.constraint(equalTo: percentBackground.contentView.topAnchor, constant: 6),
-            percentLabel.bottomAnchor.constraint(equalTo: percentBackground.contentView.bottomAnchor, constant: -6),
         ])
 
         let previewSettings = WindowSettings(view: view)
@@ -241,9 +267,126 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         self.previewSettings = previewSettings
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (controller: Self, _) in
             controller.gridView.setNeedsDisplay()
-            controller.overlay.setNeedsDisplay()
+            controller.redrawOverlays()
         }
+        applyLockConfiguration()
         updateControls()
+    }
+
+    /// 見た目の形にするか。切り替えの途中でなく、動かさずに替えるときに使う。
+    func setLocksActualSize(_ locks: Bool) {
+        guard locks != locksActualSize else { return }
+        locksActualSize = locks
+        guard isViewLoaded else { return }
+        stopAnimating()
+        applyLockConfiguration()
+        if locks { apply(AppearancePreviewZoom(scale: 1, origin: .zero)) }
+    }
+
+    /// 見た目の形では、拡大と横の移動を止め、倍率のボタン、ガイド線、方眼を出さない。強調表示は出す。
+    private func applyLockConfiguration() {
+        scrollView.pinchGestureRecognizer?.isEnabled = !locksActualSize
+        scrollView.isScrollEnabled = true
+        doubleTap?.isEnabled = !locksActualSize
+        scrollView.showsVerticalScrollIndicator = locksActualSize
+        let chrome: CGFloat = locksActualSize ? 0 : 1
+        setChrome(chrome)
+        zoomButton.isUserInteractionEnabled = !locksActualSize
+        updateZoomLimits()
+        view.setNeedsLayout()
+    }
+
+    /// ガイド線の層と強調表示の層を描き直す。
+    private func redrawOverlays() {
+        overlay.setNeedsDisplay()
+        highlightOverlay.setNeedsDisplay()
+    }
+
+    /// ガイド線、方眼、倍率のボタンの濃さ。強調表示は別の層に描き、どちらの形でも出す。
+    private func setChrome(_ chrome: CGFloat) {
+        overlay.alpha = chrome
+        gridView.alpha = chrome
+        zoomButton.alpha = chrome
+    }
+
+    // MARK: 見た目の形とレイアウトの形の切り替え
+
+    /// 見た目の形とレイアウトの形の切り替えを始める。倍率と位置は、`viewport`（切り替えたあとの見本の場所の大きさ）での行き先へ、`updateModeTransition`で進める。
+    /// レイアウトの形へは「全体を表示」の倍率へ、見た目の形へは100%で投稿の左上を見せる位置へ動かす。
+    func beginModeTransition(toLayout: Bool, viewport: CGSize) {
+        guard isViewLoaded else {
+            locksActualSize = !toLayout
+            return
+        }
+        stopAnimating()
+        revealsAfterMotion = false
+        opensOnNextMeasure = false
+        refitsOnNextMeasure = false
+        let target = modeTarget(toLayout: toLayout, viewport: viewport)
+        modeTransition = ModeTransition(from: zoom, to: target, toLayout: toLayout, viewport: viewport, chrome: overlay.alpha)
+        locksActualSize = false
+        // レイアウトの形へ動いている途中は、見本を触れば切り替えの動きをやめて手の操作に任せる（`takeOverModeTransition`）。見た目の形へは100%で止めるので、触らせない。
+        scrollView.pinchGestureRecognizer?.isEnabled = toLayout
+        scrollView.isScrollEnabled = toLayout
+        doubleTap?.isEnabled = toLayout
+        zoomButton.isUserInteractionEnabled = toLayout
+        widenZoomLimits(for: target)
+    }
+
+    /// 動いている間は拡大の範囲を広げておく。範囲の外の倍率は、置いても範囲に縮められるため。
+    private func widenZoomLimits(for target: AppearancePreviewZoom) {
+        scrollView.minimumZoomScale = min(tuning.value(of: TuningCatalog.appearancePreviewMinimumZoom), target.scale, zoom.scale)
+        scrollView.maximumZoomScale = tuning.value(of: TuningCatalog.appearancePreviewMaximumZoom)
+    }
+
+    /// 切り替えの途中に、見本の場所の大きさか見本の高さが変わった。今の倍率と位置から、新しい行き先へ動かし直す。
+    /// 進み具合は呼んだ側が0から数え直す。行き先だけを替えると、進んだ分だけ倍率が一コマで跳ぶため。
+    func rebaseModeTransition(viewport: CGSize) {
+        guard var transition = modeTransition else { return }
+        transition.from = zoom
+        transition.to = modeTarget(toLayout: transition.toLayout, viewport: viewport)
+        transition.viewport = viewport
+        transition.chrome = overlay.alpha
+        modeTransition = transition
+        widenZoomLimits(for: transition.to)
+    }
+
+    /// レイアウトの形へ動いている途中に見本を触ったら、切り替えの倍率の動きをやめ、今の倍率と位置から手の操作に任せる。
+    private func takeOverModeTransition() {
+        guard modeTransition?.toLayout == true else { return }
+        endModeTransition(keepsCurrent: true)
+    }
+
+    /// 切り替えの行き先。レイアウトの形へは「全体を表示」の倍率、見た目の形へは100%で投稿の左上を見せる位置。
+    private func modeTarget(toLayout: Bool, viewport: CGSize) -> AppearancePreviewZoom {
+        toLayout
+            ? AppearancePreviewZoom.fitted(content: contentSize, viewport: viewport, margin: Self.fitMargin, labelSpace: labelSpace)
+            : AppearancePreviewZoom(scale: 1, origin: .zero)
+    }
+
+    /// 切り替えを`progress`（0から1）まで進める。
+    func updateModeTransition(_ progress: CGFloat) {
+        guard let transition = modeTransition else { return }
+        let from = transition.from
+        let to = transition.to
+        apply(AppearancePreviewZoom(
+            scale: from.scale + (to.scale - from.scale) * progress,
+            origin: CGPoint(x: from.origin.x + (to.origin.x - from.origin.x) * progress, y: from.origin.y + (to.origin.y - from.origin.y) * progress)
+        ))
+        let target: CGFloat = transition.toLayout ? 1 : 0
+        setChrome(min(max(transition.chrome + (target - transition.chrome) * progress, 0), 1))
+    }
+
+    /// 切り替えを終える。
+    /// - Parameter keepsCurrent: 行き先へ飛ばず、今の倍率と位置のまま終える。動いている途中につまみを触ったときに使う。
+    func endModeTransition(keepsCurrent: Bool = false) {
+        guard let transition = modeTransition else { return }
+        let current = zoom
+        modeTransition = nil
+        locksActualSize = !transition.toLayout
+        applyLockConfiguration()
+        apply(keepsCurrent && transition.toLayout ? current : transition.to)
+        renderContentAtZoom()
     }
 
     /// 見本を並べる。
@@ -277,15 +420,20 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         let viewport = scrollView.bounds.size
         guard viewport.width > 0, viewport.height > 0 else { return }
         if timeline.view.bounds.width != contentWidth {
-            // 見本は等倍で見本の場所の幅（見出しの場所を除く）に並べる。高さは、並べてから全部の高さにする。
+            // 見本は等倍で見本の場所の幅に並べる。高さは、並べてから全部の高さにする。
             contentSize = .zero
             layoutContent(height: max(timeline.view.bounds.height, viewport.height))
         }
-        scrollView.contentInset = UIEdgeInsets(top: viewport.height / 2, left: viewport.width / 2, bottom: viewport.height / 2, right: viewport.width / 2)
+        // 見た目の形では、見本の外へ動かさない。
+        scrollView.contentInset = locksActualSize ? .zero : UIEdgeInsets(top: viewport.height / 2, left: viewport.width / 2, bottom: viewport.height / 2, right: viewport.width / 2)
         if lastViewportSize != viewport {
             let old = lastViewportSize
             lastViewportSize = viewport
-            if old != .zero, !opensOnNextMeasure {
+            if modeTransition != nil {
+                // 切り替えの途中は、倍率と位置を切り替えの動きで決める。
+            } else if locksActualSize {
+                apply(clampedActualSize)
+            } else if old != .zero, !opensOnNextMeasure {
                 if fitDelayTask != nil {
                     // 開いて全体の表示へ縮める前に、見本の場所の大きさが決まり直した。等倍で上端に合わせたまま待つ。
                     apply(actualSizeAtTop)
@@ -322,6 +470,24 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         let height = timeline.collectionView.collectionViewLayout.collectionViewContentSize.height
         let size = CGSize(width: contentWidth, height: height)
         guard height > 0 else { return }
+        if modeTransition != nil || locksActualSize {
+            let changed = size != contentSize
+            contentSize = size
+            layoutContent(height: size.height)
+            // 動いている途中に見本の大きさが変わったら、入れ物（`onContentHeightChange`）が`rebaseModeTransition`で行き先を決め直す。
+            if locksActualSize {
+                opensOnNextMeasure = false
+                refitsOnNextMeasure = false
+                apply(clampedActualSize)
+            }
+            finishContentResize()
+            if changed { onContentHeightChange?(size.height) }
+            return
+        }
+        let heightChanged = size != contentSize
+        defer {
+            if heightChanged { onContentHeightChange?(size.height) }
+        }
         // 選び直しても高さが変わらなければ、全体の表示へは動かさない。残すと、あとで値を変えたときに全体の表示へ戻ってしまう。
         if refitsOnNextMeasure, size == contentSize { refitsOnNextMeasure = false }
         if opensOnNextMeasure, size == contentSize {
@@ -357,13 +523,53 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
             let revealed = zoom.revealing(target, viewport: viewport, margin: Self.revealMargin)
             if revealed != zoom { set(revealed, animated: true) }
         }
+        finishContentResize()
+    }
+
+    /// 見本の大きさが決まり直したあとに、倍率の範囲、ボタン、描いた文字、ガイド線、地を合わせる。
+    private func finishContentResize() {
         updateZoomLimits()
         updateControls()
         // 並べ直した行には、描き直した倍率がかかっていない。
         renderedScale = 0
         renderContentAtZoom()
-        overlay.setNeedsDisplay()
+        redrawOverlays()
         gridView.setNeedsDisplay()
+        followRowsWithSampleBackground()
+    }
+
+    /// 見本の地を、並べた行の今の範囲に合わせる。動いている行があればtrueを返す。
+    @discardableResult
+    private func fitSampleBackground() -> Bool {
+        var area: CGRect?
+        var isMoving = false
+        for cell in timeline.collectionView.visibleCells where !cell.isHidden {
+            let frame = cell.layer.presentation()?.frame ?? cell.frame
+            area = area?.union(frame) ?? frame
+            isMoving = isMoving || !(cell.layer.animationKeys() ?? []).isEmpty
+        }
+        UIView.performWithoutAnimation {
+            sampleBackground.frame = area.map { timeline.collectionView.convert($0, to: timeline.view) } ?? .zero
+        }
+        return isMoving
+    }
+
+    /// 行が動き終えるまで、見本の地をコマごとに行に合わせる。動きは並べ直したあとに始まるので、数コマ動かなければ止める。
+    private func followRowsWithSampleBackground() {
+        fitSampleBackground()
+        guard sampleBackgroundTicker == nil else { return }
+        var stillFrames = 0
+        let ticker = FrameTicker(source: frameSource, longestElapsed: nil) { [weak self] _ in
+            guard let self else { return false }
+            stillFrames = fitSampleBackground() ? 0 : stillFrames + 1
+            guard stillFrames < 3 else {
+                sampleBackgroundTicker = nil
+                return false
+            }
+            return true
+        }
+        sampleBackgroundTicker = ticker
+        ticker.start()
     }
 
     /// 見本のタイムラインを、等倍で幅`見本の場所の幅`、高さ`height`に置く。タイムラインの枠の外の行は描かれないので、全部の高さにする。
@@ -389,6 +595,12 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
     }
 
     private func updateZoomLimits() {
+        guard modeTransition == nil else { return }
+        guard !locksActualSize else {
+            scrollView.minimumZoomScale = 1
+            scrollView.maximumZoomScale = 1
+            return
+        }
         scrollView.minimumZoomScale = min(tuning.value(of: TuningCatalog.appearancePreviewMinimumZoom), fitted.scale)
         scrollView.maximumZoomScale = tuning.value(of: TuningCatalog.appearancePreviewMaximumZoom)
     }
@@ -398,6 +610,10 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         opensOnNextMeasure = false
         stopAnimating()
         updateZoomLimits()
+        guard !locksActualSize else {
+            apply(AppearancePreviewZoom(scale: 1, origin: .zero))
+            return
+        }
         set(actualSizeAtTop)
         // 行の高さは見積もりから決まり直し、画像が届くと伸びるので、縮めるかは待ち終えたときの高さで決める。
         let delay = tuning.value(of: TuningCatalog.appearancePreviewFitDelay)
@@ -416,21 +632,30 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         // 収まる見本は、全体の表示と同じ位置にする。上に置いてから真ん中へ置き直すと、1コマで位置が飛ぶため。
         let margin = max(Self.fitMargin, labelSpace.height)
         let fitsHeight = contentSize.height <= viewport.height - margin * 2
-        return AppearancePreviewZoom(scale: 1, origin: CGPoint(x: labelSpace.width, y: fitsHeight ? (viewport.height - contentSize.height) / 2 : margin))
+        return AppearancePreviewZoom(scale: 1, origin: CGPoint(x: 0, y: fitsHeight ? (viewport.height - contentSize.height) / 2 : margin))
     }
 
-    /// 見本を並べる幅。見出しを出す画面では、等倍でも左右に見出しの場所が残るよう、その分だけ狭く並べる。
+    /// 見た目の形の、等倍で今の縦の位置を見本の中に収めた位置。
+    private var clampedActualSize: AppearancePreviewZoom {
+        let viewport = scrollView.bounds.size
+        let lowest = min(viewport.height - contentSize.height, 0)
+        return AppearancePreviewZoom(scale: 1, origin: CGPoint(x: 0, y: min(max(zoom.origin.y, lowest), 0)))
+    }
+
+    /// 見本を並べる幅。画面によって折り返しが変わらないよう、見出しを出す画面でも見本の場所の幅いっぱいに並べる。
     private var contentWidth: CGFloat {
-        max(scrollView.bounds.width - labelSpace.width * 2, 1)
+        max(scrollView.bounds.width, 1)
     }
 
-    /// グリッドの見出しを見本の外側に置くために空ける場所。見出しを出す画面でだけ空ける。
+    /// グリッドの見出しを見本の外側に置くために、全体の表示で空ける場所。見出しを出す画面でだけ空ける。
     private var labelSpace: CGSize {
         guideFocus == .overview ? AppearanceGuideOverlayView.outsideLabelSpace : .zero
     }
 
     /// - Parameter toFit: 全体の表示へ動かす。動いている途中に見本の高さが変わったら、新しい高さの全体の表示へ動かし直す。
     private func set(_ target: AppearancePreviewZoom, animated: Bool = false, toFit: Bool = false) {
+        // 切り替えの途中と見た目の形では、倍率と位置を切り替えの動きと縦のスクロールだけで決める。
+        guard modeTransition == nil, !locksActualSize else { return }
         // 視差効果を減らす設定では、動かさずにその場で替える。
         guard animated, !UIAccessibility.isReduceMotionEnabled else {
             stopAnimating()
@@ -446,7 +671,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         scrollView.zoomScale = target.scale
         scrollView.contentOffset = CGPoint(x: -target.origin.x, y: -target.origin.y)
         updateControls()
-        overlay.setNeedsDisplay()
+        redrawOverlays()
         gridView.setNeedsDisplay()
     }
 
@@ -511,6 +736,8 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
     }
 
     @objc private func doubleTapped(_ recognizer: UITapGestureRecognizer) {
+        takeOverModeTransition()
+        guard !locksActualSize, modeTransition == nil else { return }
         revealsAfterMotion = false
         let fitted = fitted
         guard zoom.scale <= fitted.scale + 0.01 else {
@@ -524,8 +751,9 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
     }
 
     private func zoomButtonTapped() {
+        takeOverModeTransition()
         revealsAfterMotion = false
-        if isFitted {
+        if !isActualSize {
             // 真ん中に見えている点を保って等倍にする。
             let viewport = scrollView.bounds.size
             let center = zoom.point(at: CGPoint(x: viewport.width / 2, y: viewport.height / 2))
@@ -535,17 +763,17 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         }
     }
 
+    private var isActualSize: Bool {
+        abs(zoom.scale - 1) < 0.005
+    }
+
     private func updateControls() {
         guard isViewLoaded else { return }
-        let fitted = isFitted
-        let title = fitted ? SettingsTexts.Appearance.actualSize : SettingsTexts.Appearance.fitAll
-        zoomButton.configuration?.image = UIImage(systemName: fitted ? "1.magnifyingglass" : "arrow.up.left.and.down.right.magnifyingglass")
-        zoomButton.accessibilityLabel = title
+        let actualSize = isActualSize
+        zoomButton.configuration?.title = SettingsTexts.Appearance.zoomPercent(Double(zoom.scale))
+        zoomButton.accessibilityHint = actualSize ? SettingsTexts.Appearance.fitAllHint : SettingsTexts.Appearance.actualSizeHint
         // 全体の表示と等倍が同じ見本では、全体の表示のときに押しても変わらない。
-        zoomButton.isEnabled = !(fitted && abs(self.fitted.scale - 1) < 0.005)
-        let scale = zoom.scale
-        percentLabel.text = SettingsTexts.Appearance.zoomPercent(Double(scale))
-        percentBackground.alpha = abs(scale - 1) < 0.005 ? 0.45 : 1
+        zoomButton.isEnabled = !(actualSize && isFitted)
     }
 
     // MARK: UIScrollViewDelegate
@@ -555,11 +783,13 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
     }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        takeOverModeTransition()
         stopAnimating()
         revealsAfterMotion = false
     }
 
     func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
+        takeOverModeTransition()
         stopAnimating()
         revealsAfterMotion = false
         isZooming = true
@@ -572,13 +802,13 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         updateControls()
-        overlay.setNeedsDisplay()
+        redrawOverlays()
         gridView.setNeedsDisplay()
     }
 
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
         updateControls()
-        overlay.setNeedsDisplay()
+        redrawOverlays()
         gridView.setNeedsDisplay()
     }
 
@@ -647,7 +877,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
             }
             let time = elapsed ?? 0
             geometryTransition?.progress = CGFloat(spring.value(at: time))
-            overlay.setNeedsDisplay()
+            redrawOverlays()
             guard spring.isSettled(at: time) else { return true }
             endGeometryTransition()
             return false
@@ -660,7 +890,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         geometryTicker?.stop()
         geometryTicker = nil
         geometryTransition = nil
-        overlay.setNeedsDisplay()
+        redrawOverlays()
     }
 
     /// 見本の行の部品を新しい位置へ動かす動きを描き始めた時刻。まだ描いていないか、動く部品がなければnil。
@@ -765,7 +995,8 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         return .init(
             lines: AppearanceGuideLines(guides: geometry.guides.map(\.guide), focus: guideFocus),
             convert: toOverlay,
-            highlight: geometry.band.map { ($0.map(toOverlay), Self.bandStyle(geometry.bandKey)) } ?? geometry.highlight.map { ($0.rects.map(toOverlay), $0.style) },
+            highlight: geometry.band == nil ? geometry.highlight.map { ($0.rects.map(toOverlay), $0.style) } : nil,
+            band: geometry.band.map { ($0.map(toOverlay), Self.bandStyle(geometry.bandKey)) },
             accent: view.tintColor
         )
     }
@@ -794,13 +1025,25 @@ final class AppearanceGuideOverlayView: UIView {
         /// 見本の座標から、この層の座標へ。
         var convert: (CGRect) -> CGRect
         var highlight: (rects: [CGRect], style: AppearanceHighlight.Style)?
+        /// レイアウトの項目（余白、すき間、揃え方）が効く場所の帯。
+        var band: (rects: [CGRect], style: AppearanceHighlight.Style)?
         var accent: UIColor
     }
 
+    /// 層に描くもの。見た目の形ではガイド線の層だけを薄くし、強調表示は出すため、層を分ける。
+    enum Content {
+        /// ガイド線、列と行の見出し、レイアウトの項目の帯。
+        case guides
+        /// 触っている見た目の項目の強調表示。
+        case highlight
+    }
+
+    private let content: Content
     var drawGuides: (() -> Drawing?)?
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
+    init(content: Content) {
+        self.content = content
+        super.init(frame: .zero)
         isOpaque = false
         contentMode = .redraw
     }
@@ -831,6 +1074,12 @@ final class AppearanceGuideOverlayView: UIView {
 
     override func draw(_ rect: CGRect) {
         guard let drawing = drawGuides?() else { return }
+        guard content == .guides else {
+            if let highlight = drawing.highlight {
+                drawHighlight(highlight, accent: drawing.accent)
+            }
+            return
+        }
         let lines = drawing.lines
         // 線は不透明な1色で描く。同じ位置に重なっても濃く太く見えないため。
         let color = lineColor(accent: drawing.accent)
@@ -843,8 +1092,8 @@ final class AppearanceGuideOverlayView: UIView {
         for grid in lines.labeledGrids {
             drawLabels(of: grid, convert: drawing.convert, color: color)
         }
-        if let highlight = drawing.highlight {
-            drawHighlight(highlight, accent: drawing.accent)
+        if let band = drawing.band {
+            drawHighlight(band, accent: drawing.accent)
         }
     }
 

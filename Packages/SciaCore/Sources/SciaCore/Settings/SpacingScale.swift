@@ -5,7 +5,7 @@ public enum SpacingScale {
     public static let unit: Double = 4
 
     public enum Level: Int, CaseIterable, Sendable, Hashable {
-        /// 1つの部品の中のgapと、並んだ同類の小さい部品（サムネイル、アイコン、リアクションのボタン）のあいだ。
+        /// 1つの部品の中のすき間と、並んだ同類の小さい部品（サムネイル、アバター、リアクションのボタン）のあいだ。
         case s1 = 1
         /// 同じグループの部品のあいだ（名前の行と本文、段落、行として並ぶ選択肢）と、カードの内側の余白。
         case s2

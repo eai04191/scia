@@ -253,7 +253,7 @@ extension EditHistoryViewController: LinkMenuHost {
 
     func linkMenuDidHide() {}
 
-    /// 編集履歴では、メンションのメニューにアイコンを出さない。編集履歴の版のメンションは、タイムラインの投稿のメンションと結び付けていないため。
+    /// 編集履歴では、メンションのメニューにアバターを出さない。編集履歴の版のメンションは、タイムラインの投稿のメンションと結び付けていないため。
     func mentionMenuIcon(for url: URL) -> UIImage? { nil }
 
     func menuIcon(ofOtherAccount account: OtherAccount) -> UIImage? { nil }

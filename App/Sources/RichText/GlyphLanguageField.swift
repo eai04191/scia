@@ -10,12 +10,15 @@ struct GlyphLanguageField: UIViewRepresentable {
     var settings: AppSettings
     /// 自動修正、スペルチェック、文頭の大文字。フィルターのキーワードのように、打ったとおりに入れたい欄ではfalse。
     var corrects = true
+    /// 文字の寄せ方。設定の行の値のように、右に寄せる欄で渡す。
+    var alignment: NSTextAlignment = .natural
     /// Returnで確定したときに呼ぶ。UIKitの入力欄なので、SwiftUIの`onSubmit`は届かない。
     var onSubmit: () -> Void = {}
 
     func makeUIView(context: Context) -> GlyphLanguageTextField {
         let field = GlyphLanguageTextField()
         field.placeholder = placeholder
+        field.textAlignment = alignment
         field.font = .preferredFont(forTextStyle: .body)
         field.adjustsFontForContentSizeCategory = true
         if !corrects {

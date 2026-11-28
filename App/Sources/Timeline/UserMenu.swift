@@ -1,9 +1,9 @@
 import SciaCore
 import UIKit
 
-/// ユーザーのメニュー。投稿のメニューのサブメニュー、アイコンや人のリストの行、本文や自己紹介のメンション、プロフィール画面の「…」で、同じ並びから組む。
+/// ユーザーのメニュー。投稿のメニューのサブメニュー、アバターや人のリストの行、本文や自己紹介のメンション、プロフィール画面の「…」で、同じ並びから組む。
 /// 決まりはdocs/menus.mdの「ユーザーのメニュー」にある。項目の名前、並び、出す条件、見出しはSciaCoreの`UserMenuTree`が決め、ここではUIKitのメニューに描いて、選択した項目の動きを呼ぶ。
-/// 出す場所は、相手と、その場所でしかできないこと（共有のシートを出す起点、プロフィールを開く先、その人のアイコン）だけを渡す。
+/// 出す場所は、相手と、その場所でしかできないこと（共有のシートを出す起点、プロフィールを開く先、その人のアバター）だけを渡す。
 @MainActor
 struct UserMenu {
     let subject: UserMenuSubject
@@ -33,10 +33,10 @@ struct UserMenu {
         return tree
     }
 
-    /// 単独で出すメニュー（アイコンや人のリストの行、本文や自己紹介のメンション）。開くたびに、その人の関係を再読み込みする。出す項目がなければnil。
+    /// 単独で出すメニュー（アバターや人のリストの行、本文や自己紹介のメンション）。開くたびに、その人の関係を読み直す。出す項目がなければnil。
     /// - Parameters:
-    ///   - avatar: 「プロフィール」に付けるその人のアイコン。
-    ///   - avatarImage: アイコンの画像。nilを返したら記号を付ける。
+    ///   - avatar: 「プロフィール」に付けるその人のアバター。
+    ///   - avatarImage: アバターの画像。nilを返したらアイコンを付ける。
     func built(groups: MenuLayout<UserMenuItem>.Groups, openProfile: @escaping @MainActor () -> Void, avatar: MenuAvatar?, avatarImage: @escaping @MainActor (MenuAvatar) -> UIImage?) -> BuiltMenu<UserMenuCommand>? {
         let root = tree.menu(groups: groups, avatar: avatar)
         reloadRelation(groups: groups)
@@ -45,8 +45,8 @@ struct UserMenu {
 
     /// プロフィール画面のナビゲーションバーの「…」に出すメニュー。開くたびに、その人の関係を再読み込みする。出す項目がなければnil。
     /// - Parameters:
-    ///   - avatarImage: 「別のアカウントで」のアカウントの行のアイコンの画像。nilを返したら記号を付ける。
-    ///   - didRenderDeferred: 開いてから読む中身を描き終えたあとに呼ぶ。描きながら集めた、まだ読んでいないアイコンを読み始める。
+    ///   - avatarImage: 「別のアカウントで」のアカウントの行のアバターの画像。nilを返したらアイコンを付ける。
+    ///   - didRenderDeferred: 開いてから読む中身を描き終えたあとに呼ぶ。描きながら集めた、まだ読んでいないアバターを読み始める。
     func profileScreenMenu(groups: MenuLayout<UserMenuItem>.Groups, avatarImage: @escaping @MainActor (MenuAvatar) -> UIImage?, didRenderDeferred: @escaping @MainActor () -> Void) -> UIMenu? {
         let root = tree.profileScreenMenu(groups: groups)
         reloadRelation(groups: groups)
@@ -72,7 +72,7 @@ struct UserMenu {
 
     /// - Parameters:
     ///   - openProfile: 「プロフィール」で開く。プロフィール画面ではnil。
-    ///   - avatarImage: アイコンの画像。nilを返したら記号を付ける。
+    ///   - avatarImage: アバターの画像。nilを返したらアイコンを付ける。
     func renderer(openProfile: (@MainActor () -> Void)?, avatarImage: @escaping @MainActor (MenuAvatar) -> UIImage?) -> MenuRenderer<UserMenuCommand> {
         MenuRenderer { command in
             perform(command, openProfile: openProfile)

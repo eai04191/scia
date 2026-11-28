@@ -18,7 +18,7 @@ final class ScheduledStatusesViewController: UICollectionViewController {
 
     /// 並べている予約。予約の日時が近い順。
     private(set) var statuses: [ScheduledStatus] = []
-    /// 行に出す自分のアカウント。予約を投稿するのは自分なので、投稿されたときと同じく自分のアイコンと名前を出す。
+    /// 行に出す自分のアカウント。予約を投稿するのは自分なので、投稿されたときと同じく自分のアバターと名前を出す。
     var account: Account?
     /// 添付をビューアで開いたときの、保存と共有の受け持ちとアプリ内通知。
     var mediaTransfers: MediaTransferCenter?
@@ -238,7 +238,7 @@ final class ScheduledStatusesViewController: UICollectionViewController {
     // MARK: - 行の中身
 
     /// タイムラインの投稿の行と同じ部品で、投稿されたときの見た目に組み立てる。時刻の場所には、予約の日時を「日時」の書き方で出す。
-    /// アイコンと名前は無効にする。予約投稿のタイムラインから自分のプロフィールを開く理由がないため。
+    /// アバターと名前は押せないようにする。予約投稿のタイムラインから自分のプロフィールを開く理由がないため。
     private func contentConfiguration(for scheduled: ScheduledStatus, account: Account, base: UIListContentConfiguration) -> PostContentConfiguration {
         let params = scheduled.params
         let preview = Status(
@@ -275,7 +275,7 @@ final class ScheduledStatusesViewController: UICollectionViewController {
         return configuration
     }
 
-    /// 前置き。返信、引用、投票の予約なら、そのことを書く。どれでもなければnil。
+    /// 投稿のコンテキスト。返信、引用、投票の予約なら、そのことを書く。どれでもなければnil。
     private func context(for params: ScheduledStatus.Params, font: UIFont) -> PostContentConfiguration.Context? {
         let parts: [(symbol: String, part: ScheduledStatusTexts.ContextPart)] = [
             params.inReplyToID != nil ? ("arrowshape.turn.up.left", .reply) : nil,

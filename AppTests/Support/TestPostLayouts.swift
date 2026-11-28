@@ -7,10 +7,10 @@ extension AppSettings {
         postLayout = postLayout.removing(Set(parts))
     }
 
-    /// 名前の行の部品（名前、ハンドル、時刻、公開範囲の記号、“*”）。
+    /// 名前の行の部品（名前、ハンドル、時刻、公開範囲のアイコン、“*”）。
     static let nameRowParts: [PostLayoutPart] = [.name, .handle, .time, .visibility, .edited]
 
-    /// 標準のレイアウトを、アイコンの下を空けない並べ方や、名前とハンドルを2段に分ける並べ方にする。
+    /// 標準のレイアウトを、アバターの下を空けない並べ方や、名前とハンドルを2段に分ける並べ方にする。
     func useStandardLayout(wrapsBelowAvatar: Bool = false, stacksNames: Bool = false) {
         postLayout = .standard(wrapsBelowAvatar: wrapsBelowAvatar, stacksNames: stacksNames)
     }

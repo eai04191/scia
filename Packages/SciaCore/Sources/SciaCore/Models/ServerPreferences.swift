@@ -11,7 +11,7 @@ public struct ServerPreferences: Sendable, Equatable {
     public var mediaDisplay: MediaDisplay
     /// 新しく投稿するときの言語のコード。決めていなければnil。
     public var defaultLanguage: String?
-    /// アイコンやカスタム絵文字などのアニメーションを自動で再生するか（「アニメーションGIFを自動再生する」）。
+    /// アバターやカスタム絵文字などのアニメーションを自動で再生するか（「アニメーションGIFを自動再生する」）。
     public var autoplaysAnimations: Bool
     /// 新しく投稿するときの、引用できる人の既定値。引用に対応していないサーバーではnil。
     public var defaultQuotePolicy: QuotePolicy?

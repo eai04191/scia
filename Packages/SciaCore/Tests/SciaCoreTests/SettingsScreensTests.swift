@@ -100,9 +100,9 @@ struct SettingsScreensTests {
     }
 
     /// 選んで決める項目は、どれか1つの分類にだけ並べる。
-    /// テキストの選択肢は分類に並べず、テキストの宣言から作る（docs/appearance.mdの「テキスト」）。
+    /// テキストの選択肢は分類に並べず、テキストの宣言から作る（docs/appearance.mdの「テキスト」）。公開範囲のアイコンのスイッチと編集済みのアイコンの選択肢は、部品の画面に並べる。
     @Test func everyAppearanceChoiceBelongsToOneGroup() {
-        let listed = AppearanceCatalog.groups.flatMap { AppearanceChoice.choices(inGroup: $0.id) } + AppearanceTexts.all.flatMap(\.emojiChoices)
+        let listed = AppearanceCatalog.groups.flatMap { AppearanceChoice.choices(inGroup: $0.id) } + AppearanceChoice.visibilitySymbolChoices + AppearanceChoice.editedMarkChoices + AppearanceTexts.all.flatMap(\.emojiChoices)
 
         #expect(listed.count == AppearanceChoice.allCases.count)
         #expect(Set(listed) == Set(AppearanceChoice.allCases))
@@ -133,6 +133,7 @@ struct SettingsScreensTests {
         switch choice.control {
         case .toggle(let keyPath): settings[keyPath: keyPath].toggle()
         case .options(let options): options.select(options.selectedIndex(settings) == 0 ? 1 : 0, settings)
+        case .text(let keyPath), .symbol(let keyPath): settings[keyPath: keyPath] += "x"
         }
 
         #expect(AppearanceChoice.allCases.filter(settings.isModified) == [choice])
@@ -165,7 +166,7 @@ struct SettingsScreensTests {
     @Test func animationChoiceFollowsAccountUntilChosen() {
         let settings = AppSettings(defaults: TestScratch.defaults("SettingsScreensTests.animations"))
         guard case .options(let options) = AppearanceChoice.animatesAvatars.control else {
-            Issue.record("アイコンのアニメーションが、選ぶメニューになっていません")
+            Issue.record("アバターのアニメーションが、選ぶメニューになっていません")
             return
         }
         #expect(options.titles == ["アカウント設定に従う", "オン", "オフ"])
@@ -186,7 +187,7 @@ struct SettingsScreensTests {
 
         appearance.showsLinkCardImage = false
 
-        // アイコンの下に部品を置くレイアウトでは、返信をつなぐ線を引かない。
+        // アバターの下に部品を置くレイアウトでは、返信をつなぐ線を引かない。
         let wraps = PostLayoutShape.layout(wrapsBelowAvatar: true, stacksNames: false, placesActionBar: true)
         #expect(!AppearanceChoice.showsReplyLines.isEnabled(in: appearance, layout: wraps))
         #expect(!AppearanceCatalog.isUsed(AppearanceCatalog.replyLineWidth, in: appearance, layout: wraps))

@@ -1,10 +1,10 @@
 /// 通知の行のレイアウトに置ける部品。決まりはdocs/notification-layout.mdの「部品」にある。`rawValue`はファイルに書くので、一度使った値は変えない。
 public enum NotificationLayoutPart: String, LayoutPart {
-    /// 種類の記号。投稿の行のアイコンの列と同じ幅を取る。
+    /// 種類のアイコン。投稿の行のアバターの列と同じ幅を取る。
     case symbol
-    /// まとめた通知で並べるアイコンの列。
+    /// まとめた通知で並べるアバターの列。
     case groupAvatars
-    /// 誰が何をしたかの行。名前の前のアイコンと「ほかN人」も含めた1つの文。
+    /// 誰が何をしたかの行。名前の前のアバターと「ほかN人」も含めた1つの文。
     case header
     /// フォローなどで、名前の下に添えるハンドル。
     case handle
@@ -18,7 +18,6 @@ public enum NotificationLayoutPart: String, LayoutPart {
 
     public static let textParts: Set<NotificationLayoutPart> = [.header, .handle, .body]
     public static let inlineSymbolParts: Set<NotificationLayoutPart> = [.symbol]
-    public static let emptyFallbackPart = NotificationLayoutPart.header
     public static let fileKind: String? = "notification"
 }
 

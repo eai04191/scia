@@ -55,8 +55,8 @@ struct ExcludedFromAlignmentTests {
         #expect(bands == [CGRect(x: 0, y: -8, width: 300, height: 8)])
     }
 
-    /// グリッドの列のすき間の帯は、すき間に載る区間を抜く。右の列の子で付けた記号がすき間へはみ出した区間と、2列にまたがる子の区間。
-    /// 抜かないと、記号やまたぐ子の上に網がかかり、そこもすき間に見える。
+    /// グリッドの列のすき間の帯は、すき間に載る区間を抜く。右の列の子で付けたアイコンがすき間へはみ出した区間と、2列にまたがる子の区間。
+    /// 抜かないと、アイコンやまたぐ子の上に網がかかり、そこもすき間に見える。
     /// 0のすき間の細い帯でも同じく抜く。すき間の値で帯の本数が変わると、値を変えたときの動きで補えない。
     @Test(arguments: [20.0, 0.0]) func columnGapSkipsHangingSymbolAndSpanningChild(spacing: CGFloat) throws {
         var row = StackLayoutStack<PostLayoutPart>(axis: .horizontal, overflow: .visible, children: [
@@ -79,14 +79,14 @@ struct ExcludedFromAlignmentTests {
         let avatar = try #require(result.frames[.avatar])
         #expect(symbol.maxX == 40 + spacing - 4)
         let bands = AppearanceLayoutMark.gap(.main).rects(in: result.guides.map { $0.namingParts() }, path: [], minimumThickness: 2)
-        // 0のすき間では、記号は左の列に収まり、帯にかからない。
+        // 0のすき間では、アイコンは左の列に収まり、帯にかからない。
         let expected = spacing > 0
             ? CGRect(x: 40, y: symbol.maxY, width: 20, height: avatar.maxY - symbol.maxY)
             : CGRect(x: 39, y: 0, width: 2, height: avatar.maxY)
         #expect(bands == [expected])
     }
 
-    /// 記号が前置きの文字より小さいとき、抜くのは記号を描く区間だけにする。並びの高さいっぱいの枠で抜くと、記号の上下のすき間まで消える。
+    /// アイコンが投稿のコンテキストの文字より小さいとき、抜くのはアイコンを描く区間だけにする。並びの高さいっぱいの枠で抜くと、アイコンの上下のすき間まで消える。
     @Test func columnGapSkipsOnlyDrawnSymbol() throws {
         var row = StackLayoutStack<PostLayoutPart>(axis: .horizontal, alignment: .firstBaseline, overflow: .visible, children: [
             StackLayoutChild(.part(.contextSymbol), length: .fit, excludedFromAlignment: true),

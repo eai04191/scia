@@ -1,7 +1,7 @@
 import SciaCore
 import UIKit
 
-/// 投稿欄で書くアカウントごとの、送り先と、補完、上限と既定値、アイコン、返信先の探し直しの読み先。決まりはdocs/compose.mdの「ほかのアカウントで書く」にある。
+/// 投稿欄で書くアカウントごとの、送り先と、補完、上限と既定値、アバター、返信先の探し直しの読み先。決まりはdocs/compose.mdの「ほかのアカウントで書く」にある。
 /// ウィンドウのアカウントも、ログインしているほかのアカウントも同じ形で持ち、使う側はどちらで書いているかで処理を分けない。
 /// アカウントによる違いは、組み立てる`SessionController.composeSource(for:)`に閉じる。
 @MainActor
@@ -18,7 +18,7 @@ struct ComposeSource {
     let loadDisplayDomain: (@MainActor () async -> Void)?
     /// サーバーの上限とアカウントの設定。読めなかった値はnil。
     let defaults: @MainActor () async -> (configuration: InstanceConfiguration?, preferences: ServerPreferences?)
-    /// 読めているアイコン。
+    /// 読めているアバター。
     let avatarURL: URL?
     let loadAvatarURL: @MainActor () async -> URL?
     /// サーバーの機能（引用の決まりなど）を読み終えるまで待つ。

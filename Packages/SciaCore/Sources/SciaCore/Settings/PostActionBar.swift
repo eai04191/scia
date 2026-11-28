@@ -177,7 +177,7 @@ public struct PostActionBarButton: Equatable, Sendable {
         var isOn = false
         var count: Int?
         var tint = Tint.none
-        /// した状態の記号。塗りの記号がなければnilで、記号はそのまま色だけで示す。
+        /// した状態のアイコン。塗りのアイコンがなければnilで、アイコンはそのまま色だけで示す。
         var onSymbolName: String?
 
         init(_ item: StatusMenuItem, shown: Status) {

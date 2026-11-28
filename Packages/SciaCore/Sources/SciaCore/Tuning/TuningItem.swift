@@ -138,7 +138,7 @@ public enum TuningCatalog {
     )
 
     /// 投票する形と結果の形を入れ替えるときの、割合をフェードインさせる時間と、選んだ選択肢のフチを移す時間。
-    /// 割合は、この半分だけ待って、先頭の記号が消えかけてから出す。下の行のボタンは、この半分で前のボタンを消し、続く半分で新しいボタンを出す。0なら動かさない。
+    /// 割合は、この半分だけ待って、先頭のアイコンが消えかけてから出す。下の行のボタンは、この半分で前のボタンを消し、続く半分で新しいボタンを出す。0なら動かさない。
     public static let pollModeChangeDuration = NumberTuning(
         id: "timeline.pollModeChangeDuration",
         title: "投票の形を入れ替える時間（秒）",
@@ -467,7 +467,7 @@ public enum TuningCatalog {
     )
 
     /// プロフィールを開いたあと、フォローのボタンの文字と最初の投稿のタイムラインを、読み込みが届いたときにフェードで入れる時間。フォローしたり外したりしてボタンが替わるときのクロスフェードにも使う。
-    /// プロフィールの編集で、読み込み中の表示から入力欄を出すときと、アイコンやヘッダー画像が後から届いたときのフェードにも使う。0なら切り替える。
+    /// プロフィールの編集で、読み込み中の表示から入力欄を出すときと、アバターやヘッダー画像が後から届いたときのフェードにも使う。0なら切り替える。
     public static let profileRevealDuration = NumberTuning(
         id: "profile.revealDuration",
         title: "読み込みが届いたときのフェード（秒）",
@@ -547,7 +547,7 @@ public enum TuningCatalog {
         defaultValue: 0.85
     )
 
-    /// ダークモードで、灰色のカードの明るさの上限。白い地のアイコンの人のカードが、黒い画面の中で明るいカードとして浮かないようにする。
+    /// ダークモードで、灰色のカードの明るさの上限。白い地のアバターの人のカードが、黒い画面の中で明るい面として浮かないようにする。
     public static let profileAccentDarkNeutralMaxLightness = NumberTuning(
         id: "profile.accentDarkNeutralMaxLightness",
         title: "ダークモードの灰色のカードの明るさの上限",
@@ -556,7 +556,7 @@ public enum TuningCatalog {
         defaultValue: 0.45
     )
 
-    /// アイコンが届いて、プロフィールのカードの色が変わるときのクロスディゾルブの時間（秒）。
+    /// アバターが届いて、プロフィールのカードの色が変わるときのクロスディゾルブの時間（秒）。
     public static let profileAccentFadeDuration = NumberTuning(
         id: "profile.accentFadeDuration",
         title: "カードの色が変わるときの時間（秒）",
@@ -572,10 +572,10 @@ public enum TuningCatalog {
         defaultValue: true
     )
 
-    /// プロフィールの最初の投稿のタイムラインを出す前に、行のアイコンが読み込み終わるのを待つ上限。読み込み終われば上限を待たずに出す。0なら待たない。
+    /// プロフィールの最初の投稿のタイムラインを出す前に、行のアバターが読み込み終わるのを待つ上限。読み込み終われば上限を待たずに出す。0なら待たない。
     public static let profileAvatarWait = NumberTuning(
         id: "profile.avatarWait",
-        title: "最初の投稿のアイコンを待つ上限（秒）",
+        title: "最初の投稿のアバターを待つ上限（秒）",
         range: 0...2,
         step: 0.05,
         defaultValue: 0.15
@@ -601,11 +601,11 @@ public enum TuningCatalog {
         defaultValue: 0
     )
 
-    /// 新着を挿入する前に、新着の行のアイコンが読み込み終わるのを待つ上限。読み込み終われば上限を待たずに挿入する。
-    /// 上限を過ぎたら待たずに挿入し、アイコンは届いてから出す。0なら待たない。
+    /// 新着を挿入する前に、新着の行のアバターが読み込み終わるのを待つ上限。読み込み終われば上限を待たずに挿入する。
+    /// 上限を過ぎたら待たずに挿入し、アバターは届いてから出す。0なら待たない。
     public static let arrivalAvatarWait = NumberTuning(
         id: "streaming.arrivalAvatarWait",
-        title: "新着のアイコンを待つ上限（秒）",
+        title: "新着のアバターを待つ上限（秒）",
         range: 0...2,
         step: 0.05,
         defaultValue: 0.3
@@ -1019,7 +1019,7 @@ public enum TuningCatalog {
         defaultValue: 4
     )
 
-    /// 絵文字、アイコン、添付ファイルの画像を、通信の失敗やサーバーの一時的な障害で読めなかったあと、再読み込みするまでの最初の間隔。続けて失敗するたびに倍にする。
+    /// 絵文字、アバター、添付ファイルの画像を、通信の失敗やサーバーの一時的な障害で読めなかったあと、読み直すまでの最初の間隔。続けて失敗するたびに倍にする。
     public static let imageRetryInitialDelay = NumberTuning(
         id: "images.retryInitialDelay",
         title: "読めなかった画像を再読み込みするまでの最初の間隔（秒）",
@@ -1101,11 +1101,11 @@ public enum TuningCatalog {
         defaultValue: 30
     )
 
-    /// ステータスバーの通知で、何をされたかの記号を、名前の前に並べずアイコンの右下に重ねる。名前の幅が広がる。
+    /// ステータスバーの通知で、何をされたかのアイコンを、名前の前に並べずアバターの右下に重ねる。名前の幅が広がる。
     /// ノッチの機種は左の場所が狭く、並べると名前が入らないため、この設定によらず重ねる。
     public static let statusBarTickerBadgesSymbol = ToggleTuning(
         id: "statusBarTicker.badgesSymbol",
-        title: "記号をアイコンに重ねる（アイランドと切り欠きなし）",
+        title: "アイコンをアバターに重ねる（アイランドと切り欠きなし）",
         defaultValue: false
     )
 
@@ -1635,11 +1635,11 @@ public enum TuningCatalog {
         defaultValue: 0.25
     )
 
-    /// 「投稿の見た目」の見本で、アイコンと絵文字を静止画からアニメーション版に替えるときのクロスフェードの時間。
+    /// 「投稿の見た目」の見本で、アバターと絵文字を静止画からアニメーション版に替えるときのクロスフェードの時間。
     /// カスタム絵文字は端末の時刻に合わせたコマから再生するので、替えた瞬間に色が一コマで飛ぶのを、混ぜてつなぐ。
     public static let appearancePreviewAnimatedAvatarFadeDuration = NumberTuning(
         id: "settings.appearancePreviewAnimatedAvatarFadeDuration",
-        title: "「投稿の見た目」の見本で、アイコンと絵文字を動く版に替えるフェードの時間（秒）",
+        title: "「投稿の見た目」の見本で、アバターと絵文字を動く版に替えるフェードの時間（秒）",
         range: 0...1.5,
         step: 0.05,
         defaultValue: 0.3
@@ -1706,6 +1706,13 @@ public enum TuningCatalog {
         range: 0...2,
         step: 0.05,
         defaultValue: 0.45
+    )
+
+    /// 見た目の設定のアイテムの画面で、見た目とレイアウトを分ける形（docs/appearance.mdの「アイテムの画面」）。
+    public static let layoutItemPaneStyle = ChoiceTuning(
+        id: "settings.layoutItemPaneStyle",
+        title: "見た目の設定のアイテムの画面で、見た目とレイアウトを分ける形",
+        defaultValue: LayoutItemPaneStyle.disclosure
     )
 
     /// 数値の行やボックスの図の辺を横にドラッグして値を変える（docs/appearance.mdの「スクラブ」）ときの、1刻み進める横の動き（pt）。
@@ -1892,6 +1899,15 @@ public enum TuningCatalog {
     public static let composeEmojiPaletteRecentLimit = NumberTuning(
         id: "compose.emojiPalette.recentLimit",
         title: "絵文字のパレットの最近使った絵文字の数",
+        range: 0...60,
+        step: 1,
+        defaultValue: 24
+    )
+
+    /// アイコンのピッカーの先頭に出す、最近使ったアイコンの数。
+    public static let symbolPickerRecentLimit = NumberTuning(
+        id: "symbolPicker.recentLimit",
+        title: "アイコンのピッカーの最近使ったアイコンの数",
         range: 0...60,
         step: 1,
         defaultValue: 24
@@ -2321,6 +2337,9 @@ public enum TuningCatalog {
             .number(composeEmojiPaletteRecentLimit),
             .number(composeEmojiPaletteThumbnailHeight),
         ]),
+        TuningSection(id: "symbolPicker", title: "アイコンのピッカー", items: [
+            .number(symbolPickerRecentLimit),
+        ]),
         TuningSection(id: "compose.completion", title: "投稿欄：補完", items: [
             .number(completionDebounce),
             .number(completionLimit),
@@ -2436,6 +2455,7 @@ public enum TuningCatalog {
             .number(appearancePreviewListMinimumHeight),
             .number(appearancePreviewFineGridThreshold),
             .number(appearancePreviewFitDelay),
+            .choice(layoutItemPaneStyle),
             .number(scrubPointsPerStep),
             .number(scrubStartDistance),
             .number(scrubMaximumAngle),

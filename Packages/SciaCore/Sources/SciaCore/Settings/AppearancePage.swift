@@ -135,15 +135,15 @@ public enum AppearancePage: Hashable, Sendable {
         func group(_ id: AppearanceGroup.ID) -> [AppearanceValue] { C.groups.first { $0.id == id }?.values ?? [] }
         return switch part {
         case .contextSymbol: ([], [C.contextSymbolText], [], [.boost])
-        case .boosterAvatar: ([], [C.boosterAvatarSize], [], [.boost])
+        case .contextAvatar: ([], [C.contextAvatarSize], [], [.boost])
         case .contextText:
             ([T.contextName, T.contextSecondary, T.contextLabel], [C.contextPartsSpacing], [.contextNameStyle, .showsReplyLabel], [.boost, .reply])
         case .avatar: ([], group("avatar"), AppearanceChoice.choices(inGroup: "avatar"), [.nextPosts])
         case .name: ([T.name], [], [], [])
         case .handle: ([T.handle], [], [], [])
         case .time: ([T.time], [], [.timeStyle], [])
-        case .visibility: ([], [C.visibilityText], [], [.visibility])
-        case .edited: ([T.edited], [], [], [.edited])
+        case .visibility: ([], [C.visibilityText], AppearanceChoice.visibilitySymbolChoices, [.visibility])
+        case .edited: ([T.edited], [], AppearanceChoice.editedMarkChoices, [.edited])
         case .filterWarning: ([T.filterWarning, T.filterWarningButton], [C.filterWarningButtonSpacing, C.filterWarningPadding, C.filterWarningCornerRadius], [], [.filterWarning])
         case .spoiler: ([T.spoiler, T.spoilerButton], [C.spoilerButtonSpacing, C.spoilerPadding, C.spoilerCornerRadius], [], [.spoiler])
         case .spoilerText: ([T.spoilerText], [], [], [.spoiler])

@@ -56,7 +56,7 @@ enum ProfileEditCatalog {
                 featuredTags: { throw Failure() },
                 endorsements: { throw Failure() }
             ) { _ in },
-            state("アイコンを替え、ヘッダー画像を消す前") { draft in
+            state("アバターを替え、ヘッダー画像を消す前") { draft in
                 draft.header = .remove
             } after: { controller in
                 let preview = DummyMedia.image(size: CGSize(width: 400, height: 400), color: .systemPink, label: "新")

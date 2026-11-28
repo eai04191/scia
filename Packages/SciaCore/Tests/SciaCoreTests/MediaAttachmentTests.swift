@@ -139,7 +139,7 @@ struct MediaGridLayoutTests {
         #expect(grid.hiddenCount == 2)
     }
 
-    /// gapが並べる幅や高さより大きくても、タイルの大きさが負にならない。設定でアイコンとgapを大きくすると起きる。
+    /// すき間が並べる幅や高さより大きくても、タイルの大きさが負にならない。設定でアバターとすき間を大きくすると起きる。
     @Test(arguments: [2, 3, 4])
     func spacingLargerThanTilesKeepsSizesNonNegative(count: Int) {
         let layout = MediaGridLayout(aspectRatios: Array(repeating: 1, count: count), width: 168, spacing: 100, tallestAspectRatio: 0.75, widestAspectRatio: 3)

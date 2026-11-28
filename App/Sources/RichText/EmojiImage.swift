@@ -38,7 +38,7 @@ struct EmojiImage: UIViewRepresentable {
         view.animation = animationURL.flatMap { store.animation(for: $0) }
     }
 
-    /// アイコンと同じく、画像で大きさの希望が変わらないよう、決まった大きさにする。
+    /// アバターと同じく、画像で大きさの希望が変わらないよう、決まった大きさにする。
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: EmojiImageView, context: Context) -> CGSize? {
         CGSize(width: proposal.width ?? 30, height: proposal.height ?? 30)
     }

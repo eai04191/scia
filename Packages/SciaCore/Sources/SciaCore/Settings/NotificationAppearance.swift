@@ -1,29 +1,29 @@
 /// 「通知の見た目」の項目のリスト。値は「投稿の見た目」と同じく`AppSettings`が持ち、範囲の決め方も`AppearanceCatalog`に揃える。
 ///
 /// 通知のタイムラインに出るメンションなどの投稿は投稿として扱い、投稿の部品は「投稿の見た目」で決める。ここには、通知のために足す部品
-/// （誰が何をしたかの行、種類の記号、まとめた通知のアイコン、お気に入りやブーストで再掲する投稿の縮めた形）だけを置く。
-/// 行の余白とアイコンの列の幅も「投稿の見た目」に従う。同じタイムラインに並ぶ投稿の行と、文字の列の左端を揃えるため。
+/// （誰が何をしたかの行、種類のアイコン、まとめた通知のアバター、お気に入りやブーストで再掲する投稿の縮めた形）だけを置く。
+/// 行の余白とアバターの列の幅も「投稿の見た目」に従う。同じタイムラインに並ぶ投稿の行と、文字の列の左端を揃えるため。
 /// 文字の大きさは、投稿の本文の文字との差で決める。
 public enum NotificationAppearanceCatalog {
     // MARK: まとめた通知
 
-    /// まとめた通知で、誰が何をしたかの行の上に並べるアイコンの一辺。
-    public static let groupAvatarSize = AppearanceValue(id: "notification.groupAvatarSize", title: "アイコンの大きさ", range: 0...200, step: 1, defaultValue: 28, role: .free)
-    /// まとめた通知で、並べるアイコン同士のgap。
-    public static let groupAvatarSpacing = AppearanceValue(id: "notification.groupAvatarSpacing", title: "アイコン同士の間隔", range: 0...100, step: 1, spacing: .s1)
+    /// まとめた通知で、誰が何をしたかの行の上に並べるアバターの一辺。
+    public static let groupAvatarSize = AppearanceValue(id: "notification.groupAvatarSize", title: "アバターの大きさ", range: 0...200, step: 1, defaultValue: 28, role: .free)
+    /// まとめた通知で、並べるアバター同士のすき間。
+    public static let groupAvatarSpacing = AppearanceValue(id: "notification.groupAvatarSpacing", title: "アバター同士のすき間", range: 0...100, step: 1, spacing: .s1)
 
     // MARK: 誰が何をしたかの行
-    /// 名前の前に差し込むアイコンの一辺。投稿の前置きの、ブーストした人のアイコンと同じく、文字の大きさでは変えない。
-    public static let headerAvatarSize = AppearanceValue(id: "notification.headerAvatarSize", title: "名前の前のアイコンの大きさ", range: 0...200, step: 1, defaultValue: 18, role: .free)
-    /// 名前の前に差し込むアイコンと、名前のgap。
-    public static let headerAvatarNameSpacing = AppearanceValue(id: "notification.headerAvatarNameSpacing", title: "名前の前のアイコンと名前の間隔", range: 0...100, step: 1, spacing: .s1)
+    /// 名前の前に差し込むアバターの一辺。投稿のコンテキストのアバターと同じく、文字の大きさでは変えない。
+    public static let headerAvatarSize = AppearanceValue(id: "notification.headerAvatarSize", title: "名前の前のアバターの大きさ", range: 0...200, step: 1, defaultValue: 18, role: .free)
+    /// 名前の前に差し込むアバターと、名前のすき間。
+    public static let headerAvatarNameSpacing = AppearanceValue(id: "notification.headerAvatarNameSpacing", title: "名前の前のアバターと名前のすき間", range: 0...100, step: 1, spacing: .s1)
 
-    // MARK: 種類の記号
+    // MARK: 種類のアイコン
 
-    /// 通知の種類を示す記号の大きさ。文字と同じく本文との差で持ち、iPhoneの文字サイズで一緒に大きくなる。メンションなどの前置きの記号も同じ大きさにする。
+    /// 通知の種類を示すアイコンの大きさ。文字と同じく本文との差で持ち、iPhoneの文字サイズで一緒に大きくなる。メンションなどの通知のコンテキストのアイコンも同じ大きさにする。
     public static let symbolText = AppearanceValue(id: "notification.text.symbol", title: "大きさ", range: -40...40, step: 1, defaultValue: 2, unit: .textOffset)
-    /// 通知の種類を示す記号と、文字の列のあいだ。記号はアイコンの列の右端に揃えず、文字の列からこの幅だけ離して置く。
-    /// メンションなどの前置きの記号も同じ幅で置き、通知のタイムラインの記号を縦に揃える。
+    /// 通知の種類を示すアイコンと、文字の列のあいだ。アイコンはアバターの列の右端に揃えず、文字の列からこの幅だけ離して置く。
+    /// メンションなどの通知のコンテキストのアイコンも同じ幅で置き、通知のタイムラインのアイコンを縦に揃える。
     public static let symbolSpacing = AppearanceValue(id: "notification.symbolSpacing", title: "文字の列との間隔", range: 0...100, step: 1, spacing: .s1)
 
     // MARK: 再掲する投稿
@@ -37,10 +37,10 @@ public enum NotificationAppearanceCatalog {
     public static let groups: [AppearanceGroup] = [
         AppearanceGroup(id: "group", title: "まとめた通知", values: [groupAvatarSize, groupAvatarSpacing]),
         AppearanceGroup(id: "header", title: "誰が何をしたかの行", values: [headerAvatarSize, headerAvatarNameSpacing]),
-        AppearanceGroup(id: "symbol", title: "種類の記号", values: [symbolText, symbolSpacing]),
+        AppearanceGroup(id: "symbol", title: "種類のアイコン", values: [symbolText, symbolSpacing]),
         AppearanceGroup(id: "account", title: "フォローなどのハンドル", values: []),
         AppearanceGroup(id: "quoted", title: "お気に入りやブーストで再掲する投稿", values: [quotedThumbnailSize, quotedThumbnailSpacing]),
-        AppearanceGroup(id: "context", title: "メンションなどの前置き", values: []),
+        AppearanceGroup(id: "context", title: "メンションなどのコンテキスト", values: []),
     ]
 
     /// 「通知の見た目」の数値の項目。テキストの項目を含む。

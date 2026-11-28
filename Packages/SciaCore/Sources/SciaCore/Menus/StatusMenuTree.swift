@@ -142,7 +142,7 @@ public struct StatusMenuTree {
     public var otherAccountHashtagActions: @MainActor (OtherAccount) -> HashtagMenuActions? = { _ in nil }
     /// 「別のアカウントで」の中の並び。投稿のメニューの、ほかのメニューの中に出すときの並び（`submenuGroups`）を渡す。
     public var otherAccountGroups: MenuLayout<StatusMenuItem>.Groups = StatusMenuItem.defaultLayout.groups
-    /// ユーザーのメニューのサブメニューに付ける、その人のアイコン。nilならアイコンを付けない。
+    /// ユーザーのメニューのサブメニューに付ける、その人のアバター。nilならアバターを付けない。
     /// 「別のアカウントで」の中身では、人のIDがそのアカウントのサーバーのものなので、今のアカウントで同じ人を探して付ける。
     var userAvatar: (MenuUser) -> MenuAvatar? = { .user($0) }
     /// 「ブーストした人」に出す人。ブーストでなければnil。
@@ -173,7 +173,7 @@ public struct StatusMenuTree {
         public let otherAccountRelationIDs: @MainActor (_ found: Status, OtherAccount) -> [String]
         /// 「別のアカウントで」の中で、見つけた投稿のほかに出す人（ブーストした人、通知した人）。探し直すときに、まだ見つけていない人をそのサーバーで探す。
         public let otherAccountPeople: [Account]
-        /// ユーザーのメニューの「別のアカウントで」の、ほかのアカウントのアイコンと、前に見つけた人との関係を再読み込みする。メニューを開くときに呼ぶ。
+        /// ユーザーのメニューの「別のアカウントで」の、ほかのアカウントのアバターと、前に見つけた人との関係を読み直す。メニューを開くときに呼ぶ。
         public let refreshOtherAccountUsers: @MainActor () -> Void
     }
 
@@ -524,7 +524,7 @@ public struct StatusMenuTree {
     }
 
     /// `account`から見た投稿`found`のメニューを、そのアカウントとして組むもの。
-    /// - Parameter status: メニューを出した、今のアカウントでの投稿。人のアイコンを探すのに使う。
+    /// - Parameter status: メニューを出した、今のアカウントでの投稿。人のアバターを探すのに使う。
     private func otherAccountTree(for found: Status, original status: Status, as account: OtherAccount) -> StatusMenuTree {
         var tree = StatusMenuTree(status: found, notification: nil, now: now, linkBrowser: linkBrowser)
         tree.myAccountID = account.credential.accountID
@@ -535,8 +535,8 @@ public struct StatusMenuTree {
         tree.hashtagActions = otherAccountHashtagActions(account)
         tree.booster = booster.flatMap(account.person)
         tree.notifyingAccounts = notifyingAccounts.compactMap(account.person)
-        // IDはそのアカウントのサーバーのものなので、今のアカウントで同じ人をプロフィールのURLで探してアイコンを付ける。
-        // IDで探すと、今のアカウントのサーバーで同じIDの別の人のアイコンを出しうる。見つからないメンションにはアイコンを付けない。
+        // IDはそのアカウントのサーバーのものなので、今のアカウントで同じ人をプロフィールのURLで探してアバターを付ける。
+        // IDで探すと、今のアカウントのサーバーで同じIDの別の人のアバターを出しうる。見つからないメンションにはアバターを付けない。
         let originalUsers = [MenuUser.account(status.displayed.account)] + status.displayed.mentions.map(MenuUser.mention) + otherAccountPeople.map(MenuUser.account)
         tree.userAvatar = { user in
             if let url = user.url, let same = originalUsers.first(where: { $0.url == url }) { return .user(same) }

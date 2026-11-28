@@ -34,7 +34,7 @@ struct OtherAccountMenuTests {
         }.first { $0.title == title }
     }
 
-    /// サブメニューのアイコンの人のID。人のアイコンでなければnil。
+    /// サブメニューに付けたアバターの人のID。人のアバターでなければnil。
     private func avatarUserID(_ node: MenuNode<StatusMenuCommand>?) -> String? {
         guard case .avatar(.user(let user), _) = node?.icon else { return nil }
         return user.id
@@ -630,7 +630,7 @@ struct OtherAccountMenuTests {
 
     /// 投稿者とメンションされた人のユーザーのメニューを、そのアカウントから見た関係で出す。相手は、そのサーバーでのIDで扱う。
     /// 出る人の関係は、見つけたときにまとめて1回で読む。どのアカウントでも同じ結果になる項目は出さない。
-    /// アイコンは、今のアカウントで同じ人をプロフィールのURLで探して付け、見つからない人には付けない。
+    /// アバターは、今のアカウントで同じ人をプロフィールのURLで探して付け、見つからない人には付けない。
     @Test func showsUserMenusAsOtherAccount() async throws {
         let carol = mention("2", "carol")
         let shown = status(uri: uri, mentions: [carol])
@@ -726,12 +726,12 @@ struct OtherAccountMenuTests {
         #expect(!described.contains("ブロック"))
     }
 
-    /// アカウントの行のアイコンは、プロフィールを読む前からそのアカウント自身を指す。描く側が読み終えるのを待って差し替える。
-    @Test func rowIconPointsToOtherAccountBeforeProfileIsLoaded() throws {
+    /// アカウントの行のアバターは、プロフィールを読む前からそのアカウント自身を指す。描く側が読み終えるのを待って差し替える。
+    @Test func rowAvatarPointsToOtherAccountBeforeProfileIsLoaded() throws {
         let bob = try account("bob", operations(search: { _ in [] }))
 
         guard case .avatar(.otherAccount(let shown), _) = try #require(node(tree(status(uri: uri), accounts: [bob]))).icon else {
-            Issue.record("アカウントの行のアイコンが、そのアカウントを指していません")
+            Issue.record("アカウントの行のアバターが、そのアカウントを指していません")
             return
         }
         #expect(shown === bob)

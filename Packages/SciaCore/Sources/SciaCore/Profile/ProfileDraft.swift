@@ -27,7 +27,7 @@ public struct ProfileSource: Sendable, Equatable {
         self.fields = fields
     }
 
-    /// アイコンを設定している。Mastodonは、設定していないアカウントにも`missing.png`という既定の画像のURLを返すので、それで見分ける。
+    /// アバターを設定している。Mastodonは、設定していないアカウントにも`missing.png`という既定の画像のURLを返すので、それで見分ける。
     /// 既定の画像のファイル名を変えているサーバーでは、設定していなくても設定していることになり、削除のボタンを出すだけで済む。
     public var hasAvatar: Bool { Self.isSet(account.avatar) }
     public var hasHeader: Bool { Self.isSet(account.header) }
@@ -100,7 +100,7 @@ public struct ProfileFieldDraft: Sendable, Equatable, Identifiable {
     }
 }
 
-/// アイコンかヘッダー画像をどう変えるか。
+/// アバターかヘッダー画像をどう変えるか。
 public enum ProfileImageChange: Sendable, Equatable {
     case keep
     /// 切り抜いた画像に替える。

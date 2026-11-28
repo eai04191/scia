@@ -261,6 +261,7 @@ private struct CatalogBuilder {
             switch choice.control {
             case .toggle(let keyPath): PresetComparison.on(settings[keyPath: keyPath])
             case .options(let options): PresetComparison.text(options.titles[options.selectedIndex(settings)])
+            case .text(let keyPath), .symbol(let keyPath): PresetComparison.text(settings[keyPath: keyPath])
             }
         }
     }

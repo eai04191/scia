@@ -146,7 +146,7 @@ struct ProfileHeaderFollowRevealTests {
         #expect(!button.point(inside: CGPoint(x: capsule.minX - 4, y: capsule.midY), with: nil))
     }
 
-    /// 横幅が足りない画面（iPadの狭い分割表示など）では、いちばん長い文字の分の枠を取らずに縮め、アイコンに重ねたり画面の外へ出したりしない。
+    /// 横幅が足りない画面（iPadの狭い分割表示など）では、いちばん長い文字の分の枠を取らずに縮め、アバターに重ねたり画面の外へ出したりしない。
     @Test func followButtonShrinksInNarrowWidth() throws {
         let (header, window) = try placeHeader(width: 320)
         defer { close(window) }

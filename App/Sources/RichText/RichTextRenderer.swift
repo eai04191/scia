@@ -515,7 +515,7 @@ struct RichTextRenderer: Sendable {
         } else {
             string.addAttribute(.emojiPlaybackRate, value: 0.0, range: NSRange(location: 0, length: string.length))
         }
-        // 1つのラベルに、動かすテキストと動かさないテキストが並ぶことがある（前置き、引用の作者の行、通知の行など）。ラベルのストアは
+        // 1つのラベルに、動かすテキストと動かさないテキストが並ぶことがある（投稿のコンテキスト、引用の作者の行、通知の行など）。ラベルのストアは
         // どれかが動かせば渡すので、このテキストで動かさない絵文字には、動かさない印を付ける。
         if marksStillEmojis, !emojiChoice.animates {
             string.addAttribute(.emojiPlaybackRate, value: 0.0, range: NSRange(location: 0, length: string.length))

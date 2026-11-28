@@ -3,7 +3,7 @@ import TextKit2Label
 import UIKit
 
 /// 投稿のリンクカード。左にサムネイル、右にサイトの名前、見出し、説明を1行ずつ並べる。見せ方は`docs/link-card.md`。
-/// 画像のないカードにはサムネイルの枠を出さず、文字を左端から並べる。リンク先だけのカードには、リンクの記号を入れた枠を出す。
+/// 画像のないカードにはサムネイルの枠を出さず、文字を左端から並べる。リンク先だけのカードには、リンクのアイコンを入れた枠を出す。
 ///
 /// 高さは文字の大きさだけで決め、中身によらない。サーバーのカードが後から届いて、リンク先だけのカードから再描画しても、行の高さを変えないため。
 /// 届いたカードに画像がなければ、枠を縮めて消し、文字を左へ寄せる動きでつなぐ。
@@ -180,7 +180,7 @@ final class LinkCardView: UIButton {
         setText(of: content)
         for label in changed { label.alpha = 0 }
         let duration = content.transitionDuration
-        // リンクの記号から画像（届くまではblurhashのぼかし）への入れ替えも、新しい文字と同じ時間で薄くして行う。
+        // リンクのアイコンから画像（届くまではblurhashのぼかし）への入れ替えも、新しい文字と同じ時間で薄くして行う。
         updateThumbnail(crossfadeDuration: duration * 0.6)
         let options: UIView.AnimationOptions = [.allowUserInteraction, .beginFromCurrentState]
         UIView.animate(springDuration: duration, bounce: 0, options: options) {
@@ -207,7 +207,7 @@ final class LinkCardView: UIButton {
         }
     }
 
-    /// 入れ替えの途中で重ねている、古い文字のスナップショットとリンクの記号の複製。
+    /// 入れ替えの途中で重ねている、古い文字の像とリンクのアイコンの複製。
     private var transitionSnapshots: [UIView] = []
 
     private func removeTransitionSnapshots(_ snapshots: [UIView]? = nil) {
@@ -285,7 +285,7 @@ final class LinkCardView: UIButton {
     }
 
     /// 閲覧注意のぼかし。下のサムネイルは画像を読まずにblurhashで描くため、添付ファイルのぼかしと同じく、色が透けて見える薄い素材にする。
-    /// サムネイルには文字が入りきらないため、添付ファイルを1列に並べるときと同じく、記号だけを出す。選択されたらサムネイルが受ける。
+    /// サムネイルには文字が入りきらないため、添付ファイルを1列に並べるときと同じく、アイコンだけを出す。押されたらサムネイルが受ける。
     static func makeCover() -> UIView {
         let effect = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
         effect.isUserInteractionEnabled = false
@@ -533,7 +533,7 @@ final class LinkCardView: UIButton {
         thumbnailView.layer.maskedCorners = thumbnailOnRight
             ? [.layerMaxXMinYCorner, .layerMaxXMaxYCorner]
             : [.layerMinXMinYCorner, .layerMinXMaxYCorner]
-        // 記号は枠と一緒に押し潰さず、枠の中央で、枠を縮めて消すあいだに小さくしながら薄くする。
+        // アイコンは枠と一緒に押し潰さず、枠の中央で、枠を縮めて消すあいだに小さくしながら薄くする。
         let hidesThumbnail = thumbnailWidth == 0
         symbolView.bounds = CGRect(x: 0, y: 0, width: bounds.height, height: bounds.height)
         symbolView.center = CGPoint(x: thumbnailView.frame.midX, y: thumbnailView.frame.midY)
@@ -561,8 +561,8 @@ final class LinkCardView: UIButton {
     /// カードが届いた動きを始めるまで、サムネイルを前の中身のまま残す。再描画の中で入れ替えると、動かせずに1コマで替わるため。
     private var holdsThumbnailForArrival = false
 
-    /// サムネイルを、枠の大きさに合わせて読む。サムネイルのないカードとリンク先だけのカードには、リンクの記号を出す。
-    /// - Parameter crossfadeDuration: カードが届いたときに、記号やぼかしの下地をこの時間で薄くして入れ替える。nilならすぐ入れ替える。
+    /// サムネイルを、枠の大きさに合わせて読む。サムネイルのないカードとリンク先だけのカードには、リンクのアイコンを出す。
+    /// - Parameter crossfadeDuration: カードが届いたときに、アイコンやぼかしの下地をこの時間で薄くして入れ替える。nilならすぐ入れ替える。
     private func updateThumbnail(crossfadeDuration: TimeInterval? = nil) {
         guard !holdsThumbnailForArrival else { return }
         // 画像を出さない設定では、画像を読まず、画像を開く操作も置かない。
@@ -675,7 +675,7 @@ final class LinkCardView: UIButton {
         incoming.removeFromSuperview()
     }
 
-    /// リンクの記号の複製を重ねて薄くする。記号そのものは並べ方が不透明度を決めるため、動かさずに隠す。
+    /// リンクのアイコンの複製を重ねて薄くする。アイコンそのものは並べ方が濃さを決めるため、動かさずに隠す。
     private func fadeOutSymbol(duration: TimeInterval) {
         let copy = UIImageView(image: symbolView.image)
         copy.tintColor = symbolView.tintColor

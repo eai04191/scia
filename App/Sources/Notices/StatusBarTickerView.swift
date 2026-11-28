@@ -268,7 +268,7 @@ final class StatusBarTickerView: UIView, UILargeContentViewerInteractionDelegate
         setNeedsLayout()
     }
 
-    /// アイランドとノッチの黒に合わせ、文字と記号の色はダークモードの色にする。切り欠きのない画面では、地を透かしてふだんの色にする。
+    /// アイランドとノッチの黒に合わせ、文字とアイコンの色はダークモードの色にする。切り欠きのない画面では、地を透かしてふだんの色にする。
     private func applyCutoutAppearance() {
         if case .none = cutout {
             overrideUserInterfaceStyle = .unspecified
@@ -636,20 +636,20 @@ final class StatusBarTickerView: UIView, UILargeContentViewerInteractionDelegate
         let fontSize: CGFloat
         let avatarSide: CGFloat
         let thumbnailSide: CGFloat
-        /// 何をされたかの記号を、アイコンの右下に重ねる。名前の前に並べると、名前の入る幅が狭いとき。
+        /// 何をされたかのアイコンを、アバターの右下に重ねる。名前の前に並べると、名前の入る幅が狭いとき。
         let badgesSymbol: Bool
 
-        /// 何をされたかの記号の大きさ。
+        /// 何をされたかのアイコンの大きさ。
         var symbolPointSize: CGFloat {
             badgesSymbol ? avatarSide * 0.36 : fontSize
         }
 
-        /// 記号の代わりに描く、カスタム絵文字の画像を収める四角の一辺。アイコンに重ねるときは、四角の対角線が丸（アイコンの0.62倍）に収まる大きさにする。
+        /// アイコンの代わりに描く、カスタム絵文字の画像を収める四角の一辺。アバターに重ねるときは、四角の対角線が丸（アバターの0.62倍）に収まる大きさにする。
         var customReactionSide: CGFloat {
             badgesSymbol ? avatarSide * 0.42 : ceil(fontSize * 1.2)
         }
 
-        /// 記号の代わりに描く、Unicodeの絵文字の大きさ。アイコンに重ねるときは、記号と同じ大きさでは小さすぎて何の絵文字か分からないため、丸からはみ出さない大きさまで大きくする。
+        /// アイコンの代わりに描く、Unicodeの絵文字の大きさ。アバターに重ねるときは、アイコンと同じ大きさでは小さすぎて何の絵文字か分からないため、丸からはみ出さない大きさまで大きくする。
         var reactionPointSize: CGFloat {
             badgesSymbol ? avatarSide * 0.4 : fontSize
         }
@@ -683,7 +683,7 @@ final class StatusBarTickerView: UIView, UILargeContentViewerInteractionDelegate
         }
     }
 
-    /// 通知の記号の幅の真ん中。
+    /// 通知のアイコンの幅の真ん中。
     private static let typicalSymbolWidth: CGFloat = 17
 
     private func cornerRadius(for frame: CGRect) -> CGFloat {
@@ -707,7 +707,7 @@ final class StatusBarTickerView: UIView, UILargeContentViewerInteractionDelegate
     }
 
     /// 背景の左端から左の中身までの余白と、右の中身から背景の右端までの余白。
-    /// アイランドの機種では、左は、記号ごとに変えず、通知の記号の幅（13ptの太字で14〜20pt）の真ん中の記号が端の半円と同心になる長さにする。
+    /// アイランドの機種では、左は、アイコンごとに変えず、通知のアイコンの幅（13ptの太字で14〜20pt）の真ん中のアイコンが端の半円と同心になる長さにする。
     /// 右は、行末のぼかしを端の半円の中に入れ、余白は一番狭いgapの段だけにする。
     private var edgePaddings: (leading: CGFloat, trailing: CGFloat) {
         switch cutout {
@@ -824,7 +824,7 @@ final class StatusBarTickerView: UIView, UILargeContentViewerInteractionDelegate
         /// 入りきらない名前と文頭は、「…」で切らず、投稿の名前と同じく行末をぼかす。
         private let nameLabel = FadingLabel()
         private let subjectLabel = FadingLabel()
-        /// 絵文字のリアクションの通知で、記号の代わりに描くカスタム絵文字の画像と、読めなかったときに代わりに出す記号。ほかの通知ではnil。
+        /// 絵文字のリアクションの通知で、アイコンの代わりに描くカスタム絵文字の画像と、読めなかったときに代わりに出すアイコン。ほかの通知ではnil。
         private let reactionImage: (view: EmojiImageView, emoji: CustomEmoji, fallback: UIView)?
 
         init(item: StatusBarTickerItem, metrics: Metrics, settings: AppSettings) {
@@ -849,9 +849,9 @@ final class StatusBarTickerView: UIView, UILargeContentViewerInteractionDelegate
                 image.tintColor = appearance.color
                 return image
             }
-            // 付けた絵文字は、通知のタイムラインの行と同じく記号の代わりに描く。中身は`render()`で入れる。
-            // カスタム絵文字は、決まった四角の枠に縮めて描き、画像のURLがないときと読めなかったときは記号にする。
-            // ショートコードの文字や横長の画像は、狭い左側で名前の入る幅を奪い、アイコンに重ねる丸からもはみ出すため。読み上げではショートコードを読む。
+            // 付けた絵文字は、通知のタイムラインの行と同じくアイコンの代わりに描く。中身は`render()`で入れる。
+            // カスタム絵文字は、決まった四角の枠に縮めて描き、画像のURLがないときと読めなかったときはアイコンにする。
+            // ショートコードの文字や横長の画像は、狭い左側で名前の入る幅を奪い、アバターに重ねる丸からもはみ出すため。読み上げではショートコードを読む。
             let symbol: UIView
             switch item.reactionEmoji {
             case let emoji? where !emoji.isCustom:
@@ -904,7 +904,7 @@ final class StatusBarTickerView: UIView, UILargeContentViewerInteractionDelegate
             avatar.apply(AvatarView.Content(url: settings.userDisplays.display(of: item.account, in: settings).avatarStatic, shape: settings.avatarShape, animates: false))
             if metrics.badgesSymbol {
                 left.addArrangedSubview(Self.badged(avatar, with: symbol, side: metrics.avatarSide))
-                // 右下にはみ出す記号の分を空ける。
+                // 右下にはみ出すアイコンの分を空ける。
                 left.setCustomSpacing(7, after: left.arrangedSubviews[left.arrangedSubviews.count - 1])
             } else {
                 left.addArrangedSubview(symbol)
@@ -953,7 +953,7 @@ final class StatusBarTickerView: UIView, UILargeContentViewerInteractionDelegate
             renderer.linkColor = subjectColor
             renderer.secondaryColor = subjectColor
             if let (view, emoji, fallback) = reactionImage {
-                // 読み込みの途中は空けておき、読めなかったら記号にする。
+                // 読み込みの途中は空けておき、読めなかったらアイコンにする。
                 let store = AppDependencies.emojiImages
                 let choice = store.choice(animates: settings.animatesCustomEmojis)
                 let url = choice.url(of: emoji)
@@ -997,7 +997,7 @@ final class StatusBarTickerView: UIView, UILargeContentViewerInteractionDelegate
             right.removeFromSuperview()
         }
 
-        /// アイコンの右下に、黒い丸に載せた記号を重ねる。
+        /// アバターの右下に、黒い丸に載せたアイコンを重ねる。
         private static func badged(_ avatar: UIView, with symbol: UIView, side: CGFloat) -> UIView {
             let container = UIView()
             container.translatesAutoresizingMaskIntoConstraints = false

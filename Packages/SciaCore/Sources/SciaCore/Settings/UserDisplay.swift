@@ -42,27 +42,27 @@ public enum UserDisplayTexts {
     public static func edit(acct: String) -> String { "@\(acct)の表示をカスタマイズ" }
     public static func customizationWarning(for rule: UserDisplayRule) -> String? {
         let identity: String? = switch (rule.name != nil, rule.avatarFile != nil) {
-        case (true, true): "表示名とアイコンを変更しています"
+        case (true, true): "表示名とアバターを変更しています"
         case (true, false): "表示名を変更しています"
-        case (false, true): "アイコンの表示を変更しています"
+        case (false, true): "アバターの表示を変更しています"
         case (false, false): nil
         }
-        let animation = rule.stopsAnimation ? "アイコンのアニメーションを停止しています" : nil
+        let animation = rule.stopsAnimation ? "アバターのアニメーションを停止しています" : nil
         let messages = [identity, animation].compactMap { $0 }
         return messages.isEmpty ? nil : messages.joined(separator: "\n")
     }
     public static let original = "元のプロフィール"
     public static let name = "表示名"
-    public static let avatar = "アイコン"
-    public static let chooseSymbol = "シンボルを選択"
-    public static let symbol = "シンボル"
+    public static let avatar = "アバター"
+    public static let chooseSymbol = "アイコンを選択"
+    public static let symbol = "アイコン"
     public static let backgroundColor = "背景色"
-    public static let imageCreationFailure = "アイコンを作成できませんでした"
+    public static let imageCreationFailure = "アバターを作成できませんでした"
     public static let chooseImage = "画像を選択"
     public static let resetName = "元の表示名を使用"
-    public static let resetAvatar = "元のアイコンを使用"
+    public static let resetAvatar = "元のアバターを使用"
     public static let scope = "変更はこのデバイスのSciaにのみ適用されます。"
-    public static let stopsAnimation = "アイコンのアニメーションを停止"
+    public static let stopsAnimation = "アバターのアニメーションを停止"
     public static let save = "保存"
     public static let saveFailure = "変更を保存できませんでした"
 }

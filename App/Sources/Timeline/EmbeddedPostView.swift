@@ -4,10 +4,10 @@ import UIKit
 
 /// 投稿の本文の下に置く、ほかの投稿の囲み。Mastodonの引用と、fxtwitterから読んだXの投稿に使う。決まりは`docs/quote.md`、`docs/link-card.md`、`docs/quote-layout.md`。
 ///
-/// 中の部品（アイコン、名前、ハンドル、フィルターの警告、注意書き、本文、添付ファイル、補足の1行）は、引用のレイアウトに従って、レイアウトのエンジンで並べる。
-/// 引用元を出せないときは、アイコン、名前、ハンドルを出さず、理由の1行だけを本文として出す。
+/// 中の部品（アバター、名前、ハンドル、フィルターの警告、注意書き、本文、添付ファイル、補足の1行）は、引用のレイアウトに従って、レイアウトのエンジンで並べる。
+/// 引用元を出せないときは、アバター、名前、ハンドルを出さず、理由の1行だけを本文として出す。
 /// 添付ファイルを重ねて出すときは、本文の右に置き、本文はその分をあけて折り返す。決まりは`docs/timeline-media.md`。
-/// カードのどこかが選択されたら、置く側が決めた先を開く。アイコン、注意書き、サムネイル、本文のリンク、選択できる補足の行の選択は、並べた部品が受ける。
+/// 囲みのどこかが押されたら、置く側が決めた先を開く。アバター、注意書き、サムネイル、本文のリンク、押せる補足の行の押下は、並べた部品が受ける。
 final class EmbeddedPostView: UIButton {
     struct Content: Equatable {
         /// 本文と添付ファイルの下に並べる1行。引用元の投票や、引用元がさらに引用していることを示す。
@@ -29,7 +29,7 @@ final class EmbeddedPostView: UIButton {
 
         /// 中身を見分ける。リンクカードから替わったのが同じカードかを比べるのに使う。
         var id: String
-        /// 作者のアイコン。出さないか、出せない引用ではnil。
+        /// 作者のアバター。出さないか、出せない引用ではnil。
         var avatar: AvatarView.Content?
         /// 作者の名前とハンドル。出さないか、出せない引用ではnil。
         var name: NSAttributedString?
@@ -46,7 +46,7 @@ final class EmbeddedPostView: UIButton {
         var textEndings: [QuoteLayoutPart: LayoutTextEnding] = [:]
         /// 名前とハンドルを「ぼかす」で切ったときの、最後の行の文字の末尾を薄くする幅。
         var textFadeWidths: [QuoteLayoutPart: CGFloat] = [:]
-        /// アイコンを押してプロフィールを開けるか。
+        /// アバターを押してプロフィールを開けるか。
         var opensAccount = false
         var avatarSize: CGFloat
         /// フィルターの警告。折りたたんでいる間は、注意書き、本文、添付ファイル、補足の行を出さない。
@@ -99,9 +99,9 @@ final class EmbeddedPostView: UIButton {
     var onRevealMedia: (() -> Void)?
     /// 本文のリンクがタップされたときに、その行き先を渡して呼ぶ。
     var onOpenLink: ((RichText.LinkDestination) -> Void)?
-    /// 作者のアイコンがタップされたときに呼ぶ。
+    /// 作者のアバターがタップされたときに呼ぶ。
     var onOpenAccount: (() -> Void)?
-    /// 作者のアイコンのタップと長押し。渡すと、タップは`onOpenAccount`の代わりにこれで行い、長押しではその人のユーザーのメニューか、選んだ操作を行う。
+    /// 作者のアバターのタップと長押し。渡すと、タップは`onOpenAccount`の代わりにこれで行い、長押しではその人のユーザーのメニューか、選んだ操作を行う。
     /// 決まりはdocs/object-actions.mdにある。読み上げの操作は、`onOpenAccount`のまま。
     var accountTarget: (any ObjectActionTarget)? {
         didSet { accountInteraction?.target = accountTarget }
@@ -117,7 +117,7 @@ final class EmbeddedPostView: UIButton {
     var onExpandText: ((QuoteLayoutPart) -> Void)?
 
     private let avatarView: AvatarView
-    /// アイコンを入れる枠。コンテナからはみ出して切ったところを、押下からも外す。
+    /// アバターを入れる枠。コンテナからはみ出して切ったところを、押下からも外す。
     private let avatarOverflowView = LayoutOverflowView()
     private let nameLabel = LinkLabel()
     private let handleLabel = LinkLabel()
@@ -883,7 +883,7 @@ private final class NoteRow: UIControl {
     func apply(_ note: EmbeddedPostView.Content.Note) {
         label.attributedText = note.text
         isUserInteractionEnabled = note.isPressable
-        // 先頭の記号は画像の文字なので、読み上げでは除く。
+        // 先頭のアイコンは画像の文字なので、読み上げでは除く。
         accessibilityLabel = note.text.string.trimmingCharacters(in: CharacterSet(charactersIn: "\u{FFFC}").union(.whitespaces))
     }
 

@@ -26,9 +26,9 @@
 import CoreImage
 import UIKit
 
-/// シナリオのアイコンと写真を、通信せずに端末で描く。
-/// 絵を描いた写真や文字のアイコンは作り物らしさが目立つため、Boring Avatars（https://github.com/boringdesigners/boring-avatars ）の
-/// 型を移して、名前から決まる抽象的な模様にする。アイコンはmarble、写真はbauhaus。色の決め方と形の置き方は、boring-avatars 2.0.4と同じにする。
+/// シナリオのアバターと写真を、通信せずに端末で描く。
+/// 絵を描いた写真や文字のアバターは作り物らしさが目立つため、Boring Avatars（https://github.com/boringdesigners/boring-avatars ）の
+/// 型を移して、名前から決まる抽象的な模様にする。アバターはmarble、写真はbauhaus。色の決め方と形の置き方は、boring-avatars 2.0.4と同じにする。
 /// 移した部分には、ファイルの頭のBoring AvatarsのMIT Licenseが適用される。
 enum ScenarioArtwork {
     /// 青緑から朱へ寄せた5色。Boring Avatarsの既定のパレットは5色のうち2色が紫で、画面が紫に寄って見えたため替えた。
@@ -39,7 +39,7 @@ enum ScenarioArtwork {
     /// 模様を描く座標の大きさ。boring-avatarsのviewBoxと同じ80にし、描くときに広げる。
     private static let unit: CGFloat = 80
 
-    /// marbleの型のアイコンのdata URL。`seed`（ユーザー名など）から模様が決まる。
+    /// marbleの型のアバターのdata URL。`seed`（ユーザー名など）から模様が決まる。
     static func avatar(_ seed: String) -> String {
         dataURL(marble(seed, side: 240))
     }

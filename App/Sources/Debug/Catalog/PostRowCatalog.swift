@@ -2,7 +2,7 @@ import Foundation
 import SciaCore
 import UIKit
 
-/// タイムラインの投稿と通知の行。タイムラインと同じく`TimelineViewController`の組み立てを通すので、名前の並べ方やアイコンの形、時刻の表記はアプリの設定に従う。
+/// タイムラインの投稿と通知の行。タイムラインと同じく`TimelineViewController`の組み立てを通すので、名前の並べ方やアバターの形、時刻の表記はアプリの設定に従う。
 enum PostRowCatalog {
     private typealias Fixtures = CatalogFixtures
 
@@ -74,7 +74,7 @@ enum PostRowCatalog {
             let wideEmoji = Fixtures.imageURL(width: 4_000, height: 50, color: .systemPink, label: "横長の絵文字").map { [CustomEmoji(shortcode: "wide", url: $0, staticUrl: $0)] } ?? []
             return [
                 post("短い本文", status(content: "<p>短い本文。</p>")),
-                post("本文が短く、アイコンの方が下まで届く", status(content: "<p>あ</p>")),
+                post("本文が短く、アバターの方が下まで届く", status(content: "<p>あ</p>")),
                 post("長い本文", status(content: "<p>" + String(repeating: "長い本文が何行にもわたるときの折り返しと、行の高さを確かめるための文。", count: 5) + "</p>")),
                 post("本文がちょうど切り始める行数（切らない）", status(content: lines(32))),
                 post("本文が切り始める行数を超える（続きを読む）", status(content: lines(40))),
@@ -109,7 +109,7 @@ enum PostRowCatalog {
                 post("返信先のハンドルが分からない返信（メンションを消した）", status(content: "<p>メンションのない返信。</p>", account: booster, replyingTo: author, mentionsReplyTarget: false)),
                 post("返信をブーストした投稿（ブーストの行を出し、ラベルは出さない）", status(content: "<p>ブーストされた返信。</p>", rebloggedBy: booster, replyingTo: author)),
                 post("上と下の行と線でつながった返信", status(content: "<p>線でつながった返信。</p>", replyingTo: author), connection: ReplyConnection(above: true, below: true)),
-                post("下の行とだけ線でつながった、本文の長い返信", status(content: "<p>" + String(repeating: "本文が長く、線がアイコンの下から行の下端まで伸びることを確かめる文。", count: 3) + "</p>", account: booster, replyingTo: author), connection: ReplyConnection(below: true)),
+                post("下の行とだけ線でつながった、本文の長い返信", status(content: "<p>" + String(repeating: "本文が長く、線がアバターの下から行の下端まで伸びることを確かめる文。", count: 3) + "</p>", account: booster, replyingTo: author), connection: ReplyConnection(below: true)),
                 post("名前が長い（末尾をぼかす）", status(
                     content: "<p>名前が1行に収まらない投稿。</p>",
                     account: Fixtures.account(displayName: String(repeating: "とても長い名前", count: 4), acct: "a-very-long-account-name@subdomain.example.com")
@@ -124,12 +124,12 @@ enum PostRowCatalog {
                 post("フォロワーのみ", status(content: "<p>フォロワーのみの投稿。</p>", visibility: .private)),
                 post("メンションした相手のみ", status(content: "<p>メンションした相手のみの投稿。</p>", visibility: .direct)),
                 post("フォロワーのみで編集され、名前が長い", status(
-                    content: "<p>名前が1行に収まらず、公開範囲の記号と編集済みのアイコンも付く投稿。</p>",
+                    content: "<p>名前が1行に収まらず、公開範囲のアイコンと編集済みのアイコンも付く投稿。</p>",
                     account: Fixtures.account(displayName: String(repeating: "とても長い名前", count: 4), acct: "a-very-long-account-name@subdomain.example.com"),
                     editedAt: .now.addingTimeInterval(-60),
                     visibility: .private
                 )),
-                post("アイコンがない", status(content: "<p>アイコンのURLがないアカウントの投稿。</p>", account: Fixtures.account(acct: "noavatar@example.com", avatar: nil))),
+                post("アバターがない", status(content: "<p>アバターのURLがないアカウントの投稿。</p>", account: Fixtures.account(acct: "noavatar@example.com", avatar: nil))),
             ]
         }
 
@@ -405,7 +405,7 @@ enum PostRowCatalog {
                     notifications.contentConfiguration(for: notification, base: .cell())
                 }
                 let view = configuration().makeContentView()
-                // 名前の前のアイコンは、届くまで灰色の枠で出す。タイムラインと同じく、届いたら組み立て直す。
+                // 名前の前のアバターは、届くまで灰色の枠で出す。タイムラインと同じく、届いたら組み立て直す。
                 AppDependencies.avatarImages.addListener(owner: view) { [weak view] _ in
                     view?.configuration = configuration()
                 }

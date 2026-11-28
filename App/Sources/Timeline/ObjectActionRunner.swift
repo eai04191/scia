@@ -283,11 +283,11 @@ enum ObjectLift {
     /// 持ち上げず、タイムラインの行と同じく指の位置にメニューだけを出す。
     /// 文字の行（通知の見出し、「〜がブースト」の行）も、行と同じく閉じるときに文字がゆがむため、持ち上げない。
     case none
-    /// 部品を今の角丸の形のまま持ち上げる（アイコン）。
+    /// 部品を今の角丸の形のまま持ち上げる（アバター）。
     case shape
 }
 
-/// 自分ではタップも長押しも受けない部品（アイコン、引用のカードなど）に、対象のタップと長押しを付ける。
+/// 自分ではタップも長押しも受けない部品（アバター、引用の囲みなど）に、対象のタップと長押しを付ける。
 @MainActor
 final class ObjectInteraction: NSObject, UIContextMenuInteractionDelegate {
     private static let logger = SciaLog.logger(category: "menu")

@@ -116,7 +116,7 @@ struct HTTPClientTests {
         #expect(user.0 == Data([3]))
     }
 
-    /// 止めるホストは、絵文字、アイコン、添付ファイルのどのストアから送っても同じ。アプリで1つを共有する。
+    /// 止めるホストは、絵文字、アバター、添付ファイルのどのストアから送っても同じ。アプリで1つを共有する。
     @Test func hostPauseIsSharedAcrossClients() async throws {
         let hosts = HostRateLimits(now: { [now] in now }, clock: TestClock())
         let first = client(StubTransport([.json("", statusCode: 503, headers: ["Retry-After": "60"])]), hosts: hosts)

@@ -4,11 +4,11 @@ import UIKit
 /// 投稿の投票。選択肢を縦に並べ、その下に人数と締め切り、ボタンを1行で置く。決まりは`docs/poll.md`。
 ///
 /// 投票する形では、選択肢を選択し、「投票」で送る。結果の形では、選択肢の後ろに割合の棒を敷き、先頭に割合、末尾に自分が票を入れたチェックマークを出す。
-/// 投票すると形が替わるが、行の高さは変えない。先頭の記号と割合、末尾のチェックマークの場所はどちらの形でも同じ幅を取り、選択肢の文字の折り返しをそろえる。
+/// 投票すると形が替わるが、行の高さは変えない。先頭のアイコンと割合、末尾のチェックマークの場所はどちらの形でも同じ幅を取り、選択肢の文字の折り返しをそろえる。
 /// 下の行の高さも、「投票」のボタンの高さに固定する。
 /// 結果の形の選択肢は選択を受けず、行の選択（スレッドを開く）に渡す。
 ///
-/// 形を入れ替えるときは、投票全体を重ねて切り替えず、要素ごとに動かす。全体を重ねると、先頭の記号と割合、下の行の2つのボタンの文字が、同じ場所に重なって見えるため。
+/// 形を入れ替えるときは、投票全体を重ねて切り替えず、要素ごとに動かす。全体を重ねると、先頭のアイコンと割合、下の行の2つのボタンの文字が、同じ場所に重なって見えるため。
 final class PollView: UIView {
     struct Content: Equatable {
         var pollID: Poll.ID
@@ -24,7 +24,7 @@ final class PollView: UIView {
         var optionSpacing: CGFloat
         /// 選択肢の文字の上下の余白。
         var optionPadding: CGFloat
-        /// 選択肢の枠と、記号や割合のあいだの左右の余白。
+        /// 選択肢の枠と、アイコンや割合のあいだの左右の余白。
         var optionHorizontalPadding: CGFloat = 10
         /// 選択肢の枠の角のradius。
         var optionCornerRadius: CGFloat = 8
@@ -441,11 +441,11 @@ final class PollOptionView: UIControl {
     private var mode: PollDisplay.Mode = .voting
     /// 次に始める形の入れ替わりと、その時間。
     private var pendingModeChange: (change: ModeChange, duration: TimeInterval)?
-    /// 結果の形で、消える動きにかけた先頭の記号。隠すと動きが途中で消えるため、消えた見た目のまま出しておく。
+    /// 結果の形で、消える動きにかけた先頭のアイコン。隠すと動きが途中で消えるため、消えた見た目のまま出しておく。
     private var indicatorDisappeared = false
-    /// 投票する形に戻るときに、割合を消し終えてから現す先頭の記号。
+    /// 投票する形に戻るときに、割合を消し終えてから現す先頭のアイコン。
     private var indicatorAppearing = false
-    /// 消える途中で投票する形に戻したので、その場から元に戻す先頭の記号。
+    /// 消える途中で投票する形に戻したので、その場から元に戻す先頭のアイコン。
     private var indicatorRestoring = false
     /// 投票する形に戻るときに、消している途中の割合。
     private var percentLeaving = false
@@ -508,7 +508,7 @@ final class PollOptionView: UIControl {
     }
 
     func apply(_ option: PollDisplay.Option, title: NSAttributedString, font: UIFont, mode: PollDisplay.Mode, multiple: Bool, padding: CGFloat, horizontalPadding: CGFloat, cornerRadius: CGFloat, barStart: BarStart, transition: Transition = .none) {
-        // 形が替わったのに入れ替わりの動きがないとき（時間を0にしたとき）も、続いている動きをやめる。消える動きにかけた記号が、そのまま消えて残るため。
+        // 形が替わったのに入れ替わりの動きがないとき（時間を0にしたとき）も、続いている動きをやめる。消える動きにかけたアイコンが、そのまま消えて残るため。
         if !transition.animates || mode != self.mode && transition.modeChange == nil {
             cancelTransitions()
         }
@@ -523,7 +523,7 @@ final class PollOptionView: UIControl {
         let showsResults = mode == .results
         isUserInteractionEnabled = !showsResults
 
-        // 先頭の記号を戻す動きは、割合を消すのを待つかで変わるので、割合を先に決める。
+        // 先頭のアイコンを戻す動きは、割合を消すのを待つかで変わるので、割合を先に決める。
         let percentFont = option.isLeading ? font.emphasizedInPoll : font.withWeight(TextWeight(font: font).fontWeight)
         applyPercent(option, font: percentFont, showsResults: showsResults, transition: transition)
         applyIndicator(option, font: font, multiple: multiple, showsResults: showsResults, change: change)
@@ -539,7 +539,7 @@ final class PollOptionView: UIControl {
         let trailingWidth = ceil(font.pointSize)
         NSLayoutConstraint.deactivate(variableConstraints)
         variableConstraints = [
-            // 記号は、割合より細いので、先頭の場所の中央に置く。端に寄せると、文字とのあいだが間延びして見えるため。
+            // アイコンは、割合より細いので、先頭の場所の中央に置く。端に寄せると、文字とのあいだが間延びして見えるため。
             indicatorView.centerXAnchor.constraint(equalTo: leadingAnchor, constant: horizontalPadding + leadingWidth / 2),
             indicatorView.centerYAnchor.constraint(equalTo: titleLabel.firstBaselineAnchor, constant: -font.capHeight / 2),
             percentLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: horizontalPadding),
@@ -580,16 +580,16 @@ final class PollOptionView: UIControl {
         Int((fraction * 100).rounded())
     }
 
-    /// 先頭の記号。結果の形へ替わるときは消える動きで消し、投票する形に戻るときは、割合を消し終えてから現す。
+    /// 先頭のアイコン。結果の形へ替わるときは消える動きで消し、投票する形に戻るときは、割合を消し終えてから現す。
     private func applyIndicator(_ option: PollDisplay.Option, font: UIFont, multiple: Bool, showsResults: Bool, change: ModeChange?) {
         switch change {
         case .toResults:
-            // 記号の画像は替えない。消える動きの途中で画像が替わると、動きが消えて一コマで消えるため。
+            // アイコンの画像は替えない。消える動きの途中で画像が替わると、動きが消えて一コマで消えるため。
             indicatorDisappeared = !indicatorView.isHidden
             indicatorAppearing = false
         case .toVoting:
             if indicatorDisappeared, !percentLeaving {
-                // 割合が見える前に戻したら、消える途中の記号を、その場から元に戻す。
+                // 割合が見える前に戻したら、消える途中のアイコンを、その場から元に戻す。
                 indicatorRestoring = true
                 indicatorAppearing = false
             } else if indicatorView.isHidden || indicatorDisappeared {
@@ -632,7 +632,7 @@ final class PollOptionView: UIControl {
     /// これより薄い割合は、見えていないものとして扱う。
     private static let invisibleAlpha: CGFloat = 0.01
 
-    /// 割合。結果の形へ替わるときは、先頭の記号が消えかけてからフェードインさせ、棒と一緒に0%から数字を入れ替える。投票する形に戻るときは消す。
+    /// 割合。結果の形へ替わるときは、先頭のアイコンが消えかけてから浮かび上がらせ、棒と一緒に0%から数字を入れ替える。投票する形に戻るときは消す。
     private func applyPercent(_ option: PollDisplay.Option, font: UIFont, showsResults: Bool, transition: Transition) {
         let color: UIColor = option.isLeading ? .label : .secondaryLabel
         percentText.setStyle(font: font, color: color)
@@ -727,7 +727,7 @@ final class PollOptionView: UIControl {
                 ownVoteAppearing = false
                 ownVoteView.addSymbolEffect(.appear, options: .nonRepeating, animated: true)
             }
-            // 消える途中の記号と重ならないよう、記号が消えかけてからフェードインさせる。
+            // 消える途中のアイコンと重ならないよう、アイコンが消えかけてから浮かび上がらせる。
             UIView.animate(springDuration: pending.duration, bounce: 0, initialSpringVelocity: 0, delay: pending.duration / 2, options: [.allowUserInteraction, .beginFromCurrentState]) {
                 self.percentAlpha = 1
             }
@@ -741,7 +741,7 @@ final class PollOptionView: UIControl {
                 return
             }
             // 消す時間は、今見えている不透明度に合わせて縮める。結果を見た直後に戻したときは割合がまだほとんど見えておらず、
-            // 決まった時間だけ待つと、記号も割合もない選択肢が続くため（時間を伸ばした録画で、記号を出すまで空のままだった）。
+            // 決まった時間だけ待つと、アイコンも割合もない選択肢が続くため（時間を伸ばした録画で、アイコンを出すまで空のままだった）。
             let opacity = CGFloat(percentLabel.layer.presentation()?.opacity ?? Float(percentLabel.alpha))
             UIView.animate(springDuration: pending.duration / 2 * opacity, bounce: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
                 self.percentAlpha = 0
@@ -809,9 +809,9 @@ final class PollOptionView: UIControl {
         }
     }
 
-    /// 先頭の記号を出している。消える動きにかけて、消えた見た目のまま出しているときも含む。テストで使う。
+    /// 先頭のアイコンを出している。消える動きにかけて、消えた見た目のまま出しているときも含む。テストで使う。
     var showsIndicator: Bool { !indicatorView.isHidden }
-    /// 先頭の記号を、消える動きにかけたまま出している。テストで使う。
+    /// 先頭のアイコンを、消える動きにかけたまま出している。テストで使う。
     var indicatorIsDisappeared: Bool { indicatorDisappeared }
     /// 割合の文字。テストで使う。
     var percentTextView: NumericTextOverlay { percentText }

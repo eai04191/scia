@@ -135,7 +135,6 @@ nonisolated enum NotificationLayoutEditing: LayoutEditorKind {
 
 typealias PostLayoutTreeFooter = LayoutTreeFooter<AppearancePage>
 typealias PostLayoutTreeActions = LayoutTreeActions<PostLayoutEditing>
-typealias PostLayoutTreeList = LayoutTreeList<PostLayoutEditing>
 typealias PostLayoutTreeViewController = LayoutTreeViewController<PostLayoutEditing>
 
 /// 木の下の節に出す状態。
@@ -156,6 +155,8 @@ struct LayoutTreeActions<Kind: LayoutEditorKind> {
     var select: (PartLayoutTree<Kind.Part>.ID) -> Void = { _ in }
     /// 部品に結び付かない分類の行を押したとき。
     var openPage: (Kind.Page) -> Void = { _ in }
+    /// トップの画面の「レイアウト」の行を押したとき。
+    var openLayout: () -> Void = {}
     /// 部品か分類の画面の項目を、まとめて親のプリセットに従わせる。
     var resetPage: (Kind.Page) -> Void = { _ in }
     var setRevealsAllPartsInThread: (Bool) -> Void = { _ in }
@@ -168,27 +169,21 @@ struct LayoutTreeActions<Kind: LayoutEditorKind> {
     var resetAll: () -> Void = {}
 }
 
-struct LayoutTreeList<Kind: LayoutEditorKind>: UIViewControllerRepresentable {
-    let tree: PartLayoutTree<Kind.Part>
-    var footer = LayoutTreeFooter<Kind.Page>()
-    let actions: LayoutTreeActions<Kind>
-
-    func makeUIViewController(context: Context) -> LayoutTreeViewController<Kind> {
-        LayoutTreeViewController(tree: tree)
-    }
-
-    func updateUIViewController(_ controller: LayoutTreeViewController<Kind>, context: Context) {
-        controller.actions = actions
-        controller.update(tree)
-        controller.update(footer)
-    }
-}
-
-/// レイアウトの木のリスト。ルートのコンテナを1行目に置き、中の子を字下げして並べる。最後の節に置いていない部品を並べる。
+/// レイアウトの木のリスト（docs/post-layout.mdの「編集画面」）。
+/// トップの画面では、置いた部品の行だけを木の順にスイッチ付きで並べ、その下に分類の行と、レイアウトのファイルなどのセクションを並べる。
+/// レイアウトの画面では、ルートのコンテナを1行目に置き、中の子を字下げして並べ、最後のセクションに置いていない部品を並べる。
 final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, UICollectionViewDelegate {
     typealias Part = Kind.Part
     typealias Tree = PartLayoutTree<Part>
     var actions = LayoutTreeActions<Kind>()
+
+    /// どの画面のリストか。
+    enum Mode {
+        /// トップの画面。
+        case overview
+        /// レイアウトの画面。
+        case tree
+    }
 
     private enum Section: Hashable {
         case tree
@@ -209,6 +204,8 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
         case empty
         case page(Kind.Page)
         case revealsAllPartsInThread
+        /// レイアウトの画面を開く行。
+        case layout
         case exportLayout
         case importLayout
         case resetAll
@@ -217,6 +214,10 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
     private var footer = LayoutTreeFooter<Kind.Page>()
 
     private var tree: Tree
+    private let mode: Mode
+    /// トップの画面の部品の行のスイッチ。並べ直しても同じスイッチを使い、押したスイッチの動きを途中で替えない。
+    private var switchViews: [Part: UISwitch] = [:]
+    private var switches: [Part: Tree.PartSwitch] = [:]
     /// 閉じたコンテナ。並べ直しても閉じたままにする。
     private var collapsed: Set<Tree.ID> = []
     /// 開いた、インラインの子のない文字のコンテナ。インラインの子のない文字のコンテナは、閉じた行から始める。
@@ -226,8 +227,9 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
     /// MacのDesigned for iPadでは、一覧の並べ替えのドラッグがボタンを離しても終わらないため、ドラッグせず行のメニューで動かす（docs/menus.md）。
     private let movesWithMenu: Bool
 
-    init(tree: Tree, movesWithMenu: Bool = ProcessInfo.processInfo.isiOSAppOnMac) {
+    init(tree: Tree, mode: Mode, movesWithMenu: Bool = ProcessInfo.processInfo.isiOSAppOnMac) {
         self.tree = tree
+        self.mode = mode
         self.movesWithMenu = movesWithMenu
         super.init(nibName: nil, bundle: nil)
     }
@@ -242,6 +244,8 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
         collectionView.frame = view.bounds
         collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         collectionView.delegate = self
+        collectionView.allowsSelectionDuringEditing = true
+        collectionView.isEditing = mode == .tree
         collectionView.dragInteractionEnabled = !movesWithMenu
         view.addSubview(collectionView)
         configureDataSource()
@@ -270,7 +274,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
     private func makeLayout() -> UICollectionViewLayout {
         UICollectionViewCompositionalLayout { [weak self] index, environment in
             var configuration = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
-            // 置いていない部品の節には、空白をいつも並べるので、見出しもいつも出す。
+            // 置いていない部品のセクションには、空白をいつも並べるので、見出しもいつも出す。
             let section = self?.dataSource?.sectionIdentifier(for: index)
             configuration.headerMode = section == .unplaced ? .supplementary : .none
             configuration.footerMode = section == .revealsAllPartsInThread || (section == .resetAll && Kind.resetAllFooter != nil) ? .supplementary : .none
@@ -330,7 +334,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
             case .unplaced(let part): collectionView.dequeueConfiguredReusableCell(using: unplacedCell, for: indexPath, item: part)
             case .empty: collectionView.dequeueConfiguredReusableCell(using: emptyCell, for: indexPath, item: cell)
             case .unplacedSpacer: collectionView.dequeueConfiguredReusableCell(using: spacerCell, for: indexPath, item: cell)
-            case .page, .revealsAllPartsInThread, .exportLayout, .importLayout, .resetAll:
+            case .page, .revealsAllPartsInThread, .layout, .exportLayout, .importLayout, .resetAll:
                 collectionView.dequeueConfiguredReusableCell(using: footerCell, for: indexPath, item: cell)
             }
         }
@@ -353,13 +357,13 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
             self?.redrawRow(of: id)
         }
         dataSource.reorderingHandlers.canReorderItem = { [weak self] cell in
-            guard let self else { return false }
+            guard let self, mode == .tree else { return false }
             switch cell {
             // 文字のコンテナの自分の文字の行は、先頭と末尾の境なので動かさない。
             case .node(.text): return false
             case .node(let id): return id != tree.root.id
             case .unplaced, .unplacedSpacer: return true
-            case .empty, .page, .revealsAllPartsInThread, .exportLayout, .importLayout, .resetAll: return false
+            case .empty, .page, .revealsAllPartsInThread, .layout, .exportLayout, .importLayout, .resetAll: return false
             }
         }
         dataSource.reorderingHandlers.didReorder = { [weak self] transaction in
@@ -372,6 +376,10 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
         guard let item = tree.item(id) else { return }
         var content = cell.defaultContentConfiguration()
         content.text = Self.title(of: item)
+        guard mode == .tree else {
+            configureSwitchRow(cell, content: content, for: id)
+            return
+        }
         // コンテナの行は、文字を小さく薄くして、部品の行と見分ける。アイコンで見分けると、深い段ほど名前の幅が足りなくなるため。
         if let box = item.box {
             let font = UIFont.preferredFont(forTextStyle: .subheadline)
@@ -384,6 +392,8 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
             } else {
                 cell.accessibilityLabel = nil
             }
+        } else {
+            cell.accessibilityLabel = nil
         }
         // 文字のコンテナの自分の文字の行は、部品の行と見分けるため、コンテナの行と同じく小さく薄くする。
         if item.isOwnText {
@@ -391,25 +401,20 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
             content.textProperties.font = UIFont.preferredFont(forTextStyle: .subheadline)
             content.textProperties.color = .secondaryLabel
         }
-        // インラインの子には、先頭か末尾かを薄い文字で添え、箱の子と見分ける（docs/text-container.mdの「編集画面」）。
-        if !item.isOwnText, let location = tree.location(of: id), let parent = tree.item(location.parent), parent.isTextContainer {
-            let isLeading = parent.inlineChildren.leading.contains { $0.id == id }
-            content.secondaryText = isLeading ? PostLayoutEditorTexts.inlineLeading : PostLayoutEditorTexts.inlineTrailing
+        // 「表示」がオフか、表示する条件のある子は、その状態を名前の下に出す。
+        if id != tree.root.id, !item.isOwnText, !item.isSpacer, let status = PostLayoutEditorTexts.status(isHidden: item.isHidden, visibility: item.visibility) {
+            content.secondaryText = status
             content.secondaryTextProperties.color = .secondaryLabel
-            content.prefersSideBySideTextAndSecondaryText = true
-        }
-        // グリッドの子には、詰めた結果のマスを薄い文字で添える。
-        if let place = tree.cell(of: id) {
-            content.secondaryText = PostLayoutEditorTexts.cell(row: place.row, rowSpan: place.rowSpan, column: place.column, columnSpan: place.columnSpan)
-            content.secondaryTextProperties.color = .secondaryLabel
-            // 位置の数字は等幅にし、桁を揃える（docs/appearance.mdの「数字」）。
-            content.secondaryTextProperties.font = Self.monospacedDigits(content.secondaryTextProperties.font)
-            content.prefersSideBySideTextAndSecondaryText = true
         }
         cell.contentConfiguration = content
         var accessories: [UICellAccessory] = []
         if item.box != nil || item.isTextContainer {
             accessories.append(.outlineDisclosure(options: .init(style: .cell)))
+        }
+        if let position = position(of: id) {
+            // 位置の数字は等幅にし、桁を揃える（docs/appearance.mdの「数字」）。
+            let font = Self.monospacedDigits(UIListContentConfiguration.cell().secondaryTextProperties.font)
+            accessories.append(.label(text: position, options: .init(tintColor: .secondaryLabel, font: font)))
         }
         if case .part(let part) = id, footer.modifiedPages.contains(Kind.page(of: part)) {
             accessories.append(Self.modifiedAccessory())
@@ -418,6 +423,61 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
             accessories.append(.reorder(displayed: .always))
         }
         cell.accessories = accessories
+        cell.indentationLevel = dataSource?.snapshot(for: .tree).level(of: .node(id)) ?? 0
+    }
+
+    /// トップの画面の部品の行。名前と、変えた項目の点と、「表示」のスイッチと、アイテムの画面へ入るシェブロンを並べる。
+    private func configureSwitchRow(_ cell: UICollectionViewListCell, content: UIListContentConfiguration, for id: Tree.ID) {
+        cell.accessibilityLabel = nil
+        cell.contentConfiguration = content
+        var accessories: [UICellAccessory] = []
+        if case .part(let part) = id {
+            if footer.modifiedPages.contains(Kind.page(of: part)) {
+                accessories.append(Self.modifiedAccessory())
+            }
+            accessories.append(switchAccessory(for: part))
+            accessories.append(.disclosureIndicator())
+        }
+        cell.accessories = accessories
+        cell.indentationLevel = 0
+    }
+
+    /// グリッドの子のマス（「B1」）か、インラインの子の先頭か末尾。なければnil。
+    private func position(of id: Tree.ID) -> String? {
+        if let place = tree.cell(of: id) {
+            return PostLayoutEditorTexts.cell(row: place.row, rowSpan: place.rowSpan, column: place.column, columnSpan: place.columnSpan)
+        }
+        // インラインの子には、先頭か末尾かを添え、箱の子と見分ける（docs/text-container.mdの「編集画面」）。
+        guard let item = tree.item(id), !item.isOwnText, let location = tree.location(of: id), let parent = tree.item(location.parent), parent.isTextContainer else { return nil }
+        return parent.inlineChildren.leading.contains { $0.id == id } ? PostLayoutEditorTexts.inlineLeading : PostLayoutEditorTexts.inlineTrailing
+    }
+
+    /// トップの画面だけに出す「表示」のスイッチ。
+    private func switchAccessory(for part: Part) -> UICellAccessory {
+        let toggle = switchViews[part] ?? makeSwitch(for: part)
+        let state = switches[part]
+        if let state {
+            if toggle.isOn != state.isOn { toggle.setOn(state.isOn, animated: toggle.window != nil) }
+            toggle.isEnabled = state.isEnabled
+        }
+        toggle.accessibilityLabel = Kind.title(of: part)
+        return .customView(configuration: .init(customView: toggle, placement: .trailing(), reservedLayoutWidth: .actual, maintainsFixedSize: true))
+    }
+
+    private func makeSwitch(for part: Part) -> UISwitch {
+        let toggle = UISwitch()
+        toggle.addAction(UIAction { [weak self, weak toggle] _ in
+            guard let self, let toggle else { return }
+            // オンにするときは、オフの親の中でも出るように親を開く。オフにするときは、その部品だけを変える。
+            let changed = toggle.isOn ? tree.showing(part) : tree.setting(isHidden: true, of: .part(part))
+            guard let changed else {
+                toggle.setOn(!toggle.isOn, animated: true)
+                return
+            }
+            change(changed)
+        }, for: .valueChanged)
+        switchViews[part] = toggle
+        return toggle
     }
 
     /// コンテナの種類のアイコン。行のメニューの「横並びで囲む」「縦並びで囲む」「グリッドで囲む」と同じもの。
@@ -449,15 +509,21 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
         guard let dataSource else { return }
         if dataSource.snapshot().sectionIdentifiers.isEmpty {
             var sections = NSDiffableDataSourceSnapshot<Section, Cell>()
-            sections.appendSections([.tree, .unplaced, .groups] + (Kind.showsRevealsAllPartsInThread ? [.revealsAllPartsInThread] : []) + [.layoutFile, .resetAll])
-            sections.appendItems(Kind.unboundPages.map(Cell.page), toSection: .groups)
-            if Kind.showsRevealsAllPartsInThread {
-                sections.appendItems([.revealsAllPartsInThread], toSection: .revealsAllPartsInThread)
+            switch mode {
+            case .overview:
+                sections.appendSections([.tree, .groups] + (Kind.showsRevealsAllPartsInThread ? [.revealsAllPartsInThread] : []) + [.layoutFile, .resetAll])
+                sections.appendItems(Kind.unboundPages.map(Cell.page), toSection: .groups)
+                if Kind.showsRevealsAllPartsInThread {
+                    sections.appendItems([.revealsAllPartsInThread], toSection: .revealsAllPartsInThread)
+                }
+                sections.appendItems([.layout, .exportLayout, .importLayout], toSection: .layoutFile)
+                sections.appendItems([.resetAll], toSection: .resetAll)
+            case .tree:
+                sections.appendSections([.tree, .unplaced])
             }
-            sections.appendItems([.exportLayout, .importLayout], toSection: .layoutFile)
-            sections.appendItems([.resetAll], toSection: .resetAll)
             dataSource.apply(sections, animatingDifferences: false)
         }
+        switches = Dictionary(tree.partSwitches.map { ($0.part, $0) }, uniquingKeysWith: { first, _ in first })
         var outline = NSDiffableDataSourceSectionSnapshot<Cell>()
         func append(_ item: Tree.Item, to parent: Cell?) {
             let cell = Cell.node(item.id)
@@ -466,15 +532,21 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
             for child in item.children {
                 append(child, to: cell)
             }
-            let hasInline = item.children.count > 1
-            let expanded = item.box != nil || hasInline ? !collapsed.contains(item.id) : expandedTexts.contains(item.id)
-            if expanded {
+            if isExpanded(item) {
                 outline.expand([cell])
             }
         }
         // 何も置いていなければ、ルートの行も出さない。部品は、置いていない部品の節から置く。
         // ルートに2つ以上並べているときは、囲んだ縦並びの行は出さず、その並びを一番外側に並べる。
-        if tree.isEmpty {
+        // トップの画面では、部品の行だけを木の順に並べる。文字のコンテナの行は開き、インラインの子をその下に入れる（字下げはしない）。
+        if mode == .overview {
+            for row in Self.switchRows(of: tree, isExpanded: isExpanded) {
+                outline.append([.node(row.id)], to: row.parent.map(Cell.node))
+                if let item = tree.item(row.id), item.isTextContainer, isExpanded(item) {
+                    outline.expand([.node(row.id)])
+                }
+            }
+        } else if tree.isEmpty {
             outline.append([.empty])
         } else {
             for item in tree.topLevelItems {
@@ -482,11 +554,30 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
             }
         }
         dataSource.apply(outline, to: .tree, animatingDifferences: animated)
-        var unplaced = NSDiffableDataSourceSectionSnapshot<Cell>()
-        unplaced.append(tree.unplacedParts.map(Cell.unplaced) + [.unplacedSpacer])
-        dataSource.apply(unplaced, to: .unplaced, animatingDifferences: animated)
-        collectionView.collectionViewLayout.invalidateLayout()
+        if mode == .tree {
+            var unplaced = NSDiffableDataSourceSectionSnapshot<Cell>()
+            unplaced.append(tree.unplacedParts.map(Cell.unplaced) + [.unplacedSpacer])
+            dataSource.apply(unplaced, to: .unplaced, animatingDifferences: animated)
+        }
         redrawVisibleNodes()
+    }
+
+    /// トップの画面の部品の行と、その行を入れる親の行。親は、いちばん近い開いた文字のコンテナで、閉じた文字のコンテナの子はそのコンテナと同じ親に並べる。
+    static func switchRows(of tree: Tree, isExpanded: (Tree.Item) -> Bool) -> [(id: Tree.ID, parent: Tree.ID?)] {
+        tree.partSwitches.map { state in
+            let id = Tree.ID.part(state.part)
+            var parent = tree.location(of: id)?.parent
+            while let current = parent, let item = tree.item(current), item.isTextContainer {
+                if isExpanded(item) { return (id, current) }
+                parent = tree.location(of: current)?.parent
+            }
+            return (id, nil)
+        }
+    }
+
+    /// コンテナの行を開くか。インラインの子のない文字のコンテナは、閉じた行から始める。
+    private func isExpanded(_ item: Tree.Item) -> Bool {
+        item.box != nil || item.children.count > 1 ? !collapsed.contains(item.id) : expandedTexts.contains(item.id)
     }
 
     /// 行の名前は木から読むので、IDの変わらない行も描き直す（コンテナの種類を変えたときなど）。見えていない行は、出るときに描く。
@@ -522,15 +613,18 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
                 self?.actions.setRevealsAllPartsInThread(toggle.isOn)
             }, for: .valueChanged)
             accessories.append(.customView(configuration: .init(customView: toggle, placement: .trailing())))
+        case .layout:
+            content.text = PostLayoutEditorTexts.title
+            if footer.isLayoutModified {
+                accessories.append(Self.modifiedAccessory())
+            }
+            accessories.append(.disclosureIndicator())
         case .exportLayout:
             content.text = SettingsTexts.Appearance.exportLayout
             content.textProperties.color = .tintColor
         case .importLayout:
             content.text = SettingsTexts.Appearance.importLayout
             content.textProperties.color = .tintColor
-            if footer.isLayoutModified {
-                accessories.append(Self.modifiedAccessory())
-            }
         case .resetAll:
             content.text = AppearanceCatalog.resetAllTitle(parentName: footer.parentName)
             content.textProperties.color = footer.isAppearanceModified ? .systemRed : .tertiaryLabel
@@ -588,7 +682,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
             case .node(let id): id
             case .unplaced(let part): .part(part)
             case .unplacedSpacer: .newSpacer
-            case .empty, .page, .revealsAllPartsInThread, .exportLayout, .importLayout, .resetAll: nil
+            case .empty, .page, .revealsAllPartsInThread, .layout, .exportLayout, .importLayout, .resetAll: nil
             }
         }
         func children(of parent: Tree.ID) -> [Tree.ID] {
@@ -632,6 +726,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
         case .node(let id): actions.select(id)
         case .unplaced(let part): actions.select(.part(part))
         case .page(let page): actions.openPage(page)
+        case .layout: actions.openLayout()
         case .exportLayout:
             guard let cell = collectionView.cellForItem(at: indexPath) else { return }
             exportLayout(from: cell)
@@ -651,7 +746,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
 
     func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
         switch dataSource?.itemIdentifier(for: indexPath) {
-        case .node, .unplaced, .page, .exportLayout, .importLayout: true
+        case .node, .unplaced, .page, .layout, .exportLayout, .importLayout: true
         case .resetAll: footer.isAppearanceModified
         case .unplacedSpacer, .empty, .revealsAllPartsInThread, nil: false
         }
@@ -688,13 +783,13 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
             UIMenu(options: .displayInline, children: followParent(isModified: footer.modifiedPages.contains(page)) { [weak self] in self?.actions.resetPage(page) })
         }
         switch cell {
-        case .empty, .exportLayout, .resetAll:
+        case .empty, .exportLayout, .importLayout, .resetAll:
             return []
         case .page(let page):
             return [followParent(page)]
         case .revealsAllPartsInThread:
             return followParent(isModified: footer.isRevealsAllPartsInThreadModified) { [weak self] in self?.actions.resetRevealsAllPartsInThread() }
-        case .importLayout:
+        case .layout:
             return followParent(isModified: footer.isLayoutModified) { [weak self] in self?.actions.resetLayout() }
         case .unplaced(let part):
             return [action(PostLayoutEditorTexts.place, "plus") { $0.placing(part) }, followParent(Kind.page(of: part))]
@@ -702,6 +797,9 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
             return [action(PostLayoutEditorTexts.place, "plus") { $0.placingSpacer() }]
         case .node(.text):
             return []
+        // トップの画面では木を変えないので、親に従わせる項目だけを出す。
+        case .node(.part(let part)) where mode == .overview:
+            return [followParent(Kind.page(of: part))]
         case .node(let id):
             let boxes: [UIMenuElement] = [
                 action(PostLayoutEditorTexts.wrapInHorizontal, Self.symbolName(of: .horizontal)) { $0.wrapping(id, in: .horizontal) },

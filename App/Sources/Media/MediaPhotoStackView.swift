@@ -11,7 +11,7 @@ import UIKit
 /// どこを選択しても1枚目から開き、メニューも1枚目のものを出す。奥の写真はほとんど隠れていて、1枚ずつ選択できないため。
 ///
 /// 閲覧注意などでぼかすときは、写真のフチと重なりはそのまま見せ、中の画像を読まずにblurhashで描いて、リンクカードのサムネイルと同じ薄い素材を重ねる。
-/// 写真は小さく文字が入りきらないため、手前の写真にだけ目の記号を出す。
+/// 写真は小さく文字が入りきらないため、手前の写真にだけ目のアイコンを出す。
 @MainActor
 final class MediaPhotoStackView: PhotoStackView {
     private let tuning: TuningStore
@@ -177,7 +177,7 @@ final class MediaPhotoStackView: PhotoStackView {
         return true
     }
 
-    /// 写真ごとのぼかしを作る。サムネイルの中に入れ、写真と一緒に回る。目の記号は手前の写真にだけ出す。
+    /// 写真ごとのぼかしを作る。サムネイルの中に入れ、写真と一緒に回る。目のアイコンは手前の写真にだけ出す。
     private func loadCovers() {
         guard covers.isEmpty else { return }
         covers = photos.map { photo in

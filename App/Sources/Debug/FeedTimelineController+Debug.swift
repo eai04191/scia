@@ -132,7 +132,7 @@ extension FeedTimelineController {
 
     /// 絵文字のリアクションの付いたダミーの投稿を、新着と同じ経路で流す。1つだけ、折り返すほど多い、このサーバーとほかのサーバーのカスタム絵文字、数の大きいものの4件。
     /// 列は、サーバーが絵文字のリアクションに対応しているときだけ出る（docs/emoji-reaction.md）。投稿はサーバーにないので、付け外しは失敗して戻る。
-    /// カスタム絵文字の画像には、タイムラインの投稿のアイコンを使う。
+    /// カスタム絵文字の画像には、タイムラインの投稿のアバターを使う。
     private func streamDummyReactions() {
         let avatar = model.debugStore.statuses.first?.account.avatar ?? client.credential.instance
         let local = ReactionEmoji(name: "dummy_custom", url: avatar, staticUrl: avatar)

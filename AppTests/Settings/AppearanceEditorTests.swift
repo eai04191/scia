@@ -292,6 +292,7 @@ struct AppearanceEditorTests {
         window.isHidden = false
         defer { window.isHidden = true }
         func showsActionBar(elements: Set<AppearanceSampleElement>) -> Bool {
+            samples.present(samples.presentation(colorScheme: .light, elements: elements))
             preview.apply(entries: samples.entries(colorScheme: .light, elements: elements), fitRevision: 0)
             preview.view.layoutIfNeeded()
             samples.timeline.collectionView.layoutIfNeeded()
@@ -300,6 +301,32 @@ struct AppearanceEditorTests {
         #expect(!showsActionBar(elements: [.boost]))
         #expect(showsActionBar(elements: [.boost, .actionBar]))
         #expect(!showsActionBar(elements: [.boost]))
+    }
+
+    /// ズームできる見本の地は、並べた投稿の上下で止まる。見本は縮む途中の行を切らないよう枠で切らないので、中身より伸びた地はキャンバスの方眼の上に出る。
+    @Test func zoomableSampleBackgroundCoversOnlyRows() throws {
+        let samples = AppearanceSamples(settings: try makeSettings(), tuning: TuningStore(defaults: nil), now: Date(timeIntervalSince1970: 1_800_000_000))
+        let preview = ZoomableAppearancePreviewController(timeline: samples.timeline, tuning: TuningStore(defaults: nil), frameSource: ManualFrameSource())
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 402, height: 800)
+        window.rootViewController = preview
+        window.isHidden = false
+        defer { window.isHidden = true }
+        preview.apply(entries: samples.entries(colorScheme: .light, elements: [.boost, .nextPosts]), settingsRevision: 0, openKey: 0, sampleKey: nil)
+        let collectionView = samples.timeline.collectionView
+        preview.view.layoutIfNeeded()
+        collectionView.layoutIfNeeded()
+        preview.view.layoutIfNeeded()
+        let cells = collectionView.visibleCells.filter { !$0.isHidden }
+        try #require(cells.count > 1)
+        let content = CGRect(origin: .zero, size: collectionView.contentSize).insetBy(dx: -0.5, dy: -0.5)
+        for view in collectionView.subviews where !view.isHidden && (view.backgroundColor?.cgColor.alpha ?? 0) > 0 {
+            #expect(content.contains(view.frame), "\(type(of: view)) 枠=\(view.frame) 中身=\(collectionView.contentSize)")
+        }
+        let rows = cells.dropFirst().reduce(cells[0].frame) { $0.union($1.frame) }
+        let background = collectionView.convert(preview.sampleBackgroundFrameForTesting, from: samples.timeline.view)
+        #expect(abs(background.minY - rows.minY) < 0.5 && abs(background.maxY - rows.maxY) < 0.5, "地=\(background) 行=\(rows)")
     }
 
     /// 同梱した見本の写真は、どれも読めて、比率の上限を見せる写真は既定の上限を超えている。上限ちょうどでは、値を変えても見本が変わらないため。
@@ -349,7 +376,7 @@ struct AppearanceEditorTests {
         }
     }
 
-    /// 見本のアイコンと絵文字には、静止画と別に、何コマもあるアニメーション版がある。アニメーションを再生する設定の違いを、プレビューで見せるため。
+    /// 見本のアバターと絵文字には、静止画と別に、何コマもあるアニメーション版がある。アニメーションを再生する設定の違いを、プレビューで見せるため。
     /// アニメーション版も、ほかの見本の画像と同じく、通信の層を通さずに読む。
     @Test func samplesHaveAnimatedAvatar() async throws {
         let still = try #require(PreviewImages.avatarURL())
@@ -477,7 +504,7 @@ struct AppearanceEditorTests {
     })
     func gapBandMatchesValue(item: AppearanceValue) throws {
         let settings = try makeSettings()
-        // 名前の後ろに添える部分がないと、そのすき間を示せないため、前置きにもハンドルを出す。
+        // 名前の後ろに添える部分がないと、そのすき間を示せないため、投稿のコンテキストにもハンドルを出す。
         settings.appearance.contextNameStyle = .nameAndAcct
         let value = item.defaultValue + 3
         settings.setValue(value, for: item)
@@ -513,10 +540,10 @@ struct AppearanceEditorTests {
         return preview.rowFrames()
     }
 
-    /// ブーストした人のアイコンを文字より大きくしても、前置きがアイコンの高さまで広がり、名前の行に重ならない。
-    @Test func largeBoosterAvatarDoesNotOverlapNameRow() throws {
+    /// 投稿のコンテキストのアバターを文字より大きくしても、投稿のコンテキストがアバターの高さまで広がり、名前の行に重ならない。
+    @Test func largeContextAvatarDoesNotOverlapNameRow() throws {
         let settings = try makeSettings()
-        settings.setValue(60, for: AppearanceCatalog.boosterAvatarSize)
+        settings.setValue(60, for: AppearanceCatalog.contextAvatarSize)
         let row = try #require(layOutSamples(settings).first { $0[.contextAvatar] != nil })
         let avatar = try #require(row[.contextAvatar]?.first)
         let name = try #require(row[.nameRow]?.first)

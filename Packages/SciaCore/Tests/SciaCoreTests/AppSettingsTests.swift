@@ -237,7 +237,7 @@ struct AppSettingsTests {
         #expect(!settings.animatesCustomEmojis)
     }
 
-    /// アイコンとカスタム絵文字のアニメーションは、選ぶまでは表示しているアカウントのサーバーの値に従い、選んだらその値を使う。
+    /// アバターとカスタム絵文字のアニメーションは、選ぶまでは表示しているアカウントのサーバーの値に従い、選んだらその値を使う。
     @Test func animationsFollowServerUntilChosen() throws {
         let settings = AppSettings(defaults: try makeDefaults())
         settings.followServerPreferences(of: "alice@example.social")
@@ -488,7 +488,7 @@ struct AppSettingsTests {
         #expect(AppSettings(defaults: defaults).value(of: AppearanceTexts.body.size) == 4)
     }
 
-    /// 前置きは狭いので、ブーストした人は名前だけを既定にする。
+    /// 投稿のコンテキストは狭いので、ブーストした人は名前だけを既定にする。
     @Test func contextNameStyleDefaultsToNameOnly() throws {
         let defaults = try makeDefaults()
         #expect(AppSettings(defaults: defaults).appearance.contextNameStyle == .nameOnly)
@@ -532,8 +532,8 @@ struct AppSettingsTests {
         #expect(choices.contextNameStyle == AppearanceChoices().contextNameStyle)
     }
 
-    /// すべての部品を出した選択肢は、「〜を表示」（名前が`shows`で始まる選択肢）をすべてオンにし、名前の表記の「表示しない」を既定の表記にする。ほかの選択肢は変えない。
-    @Test func revealingAllPartsTurnsOnEveryShowsChoice() throws {
+    /// すべての部品を出した選択肢は、名前の表記の「表示しない」を既定の表記にするだけで、部品の中のスイッチ（「〜を表示」）やほかの選択肢は変えない。
+    @Test func revealingAllPartsKeepsSwitchesInsideParts() throws {
         var dictionary: [String: Any] = [:]
         for child in Mirror(reflecting: AppearanceChoices()).children {
             guard let label = child.label, label.hasPrefix("shows"), child.value is Bool else { continue }
@@ -547,12 +547,9 @@ struct AppSettingsTests {
         let revealed = hidden.revealingAllParts
 
         for child in Mirror(reflecting: revealed).children {
-            guard let label = child.label, label.hasPrefix("shows"), label != "showsSeparators", let value = child.value as? Bool else { continue }
-            #expect(value, "\(label)がオフのまま")
+            guard let label = child.label, label.hasPrefix("shows"), let value = child.value as? Bool else { continue }
+            #expect(!value, "\(label)")
         }
-        // 区切り線は投稿の部品ではないので変えない。
-        #expect(!revealed.showsSeparators)
-        #expect(revealed.contextNameStyle == AppearanceChoices().contextNameStyle)
         #expect(revealed.contextNameStyle == AppearanceChoices().contextNameStyle)
         #expect(revealed.linkCardThumbnailSide == .right)
     }

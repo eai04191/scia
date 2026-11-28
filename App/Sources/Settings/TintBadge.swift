@@ -1,6 +1,6 @@
 import UIKit
 
-/// ティントカラーで塗った地と、その上に載せる中身（文字や記号）の色。ティントカラーの地に中身を載せるものは、色を自分で決めずにここから取る。
+/// ティントカラーで塗った地と、その上に載せる中身（文字やアイコン）の色。ティントカラーの地に中身を載せるものは、色を自分で決めずにここから取る。
 /// 中身を白に決め打ちすると、モノトーンのダークで白い地に白い中身になり、地を`.tintColor`のまま置くと、ガラスの中でほかのボタンより明るく描かれるため。
 /// 地に`.tintColor`を直接指定する書き方は、`make lint`の`raw_tint_background`で止める。
 @MainActor
@@ -55,7 +55,7 @@ final class TintBadgeLabel: UILabel {
     }
 }
 
-/// ティントカラーの丸い地に記号を載せたバッジ。投稿欄で、既定と違う引用できる人を選んでいることを示す。
+/// ティントカラーの丸い地にアイコンを載せたバッジ。投稿欄で、既定と違う引用できる人を選んでいることを示す。
 final class TintSymbolBadge: UIView {
     static let side: CGFloat = 16
     private let imageView: UIImageView
@@ -93,7 +93,7 @@ final class TintSymbolBadge: UIView {
     private func applyColors() {
         let colors = TintFill.colors(for: self, on: surface)
         backgroundColor = colors.fill
-        // 記号の色は、記号のビューにだけ付ける。バッジのティントカラーを変えると、地の色まで変わるため。
+        // アイコンの色は、アイコンのビューにだけ付ける。バッジのティントカラーを変えると、地の色まで変わるため。
         imageView.tintColor = colors.foreground
     }
 }

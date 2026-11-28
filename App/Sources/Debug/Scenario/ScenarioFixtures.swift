@@ -9,7 +9,7 @@ enum ScenarioFixtures {
         let id: String
         let username: String
         let displayName: String
-        /// アイコンのdata URL。
+        /// アバターのdata URL。
         let avatar: String
     }
 

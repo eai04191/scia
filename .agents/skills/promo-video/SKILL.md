@@ -41,7 +41,7 @@ Sciaの変更を、Mastodonに投稿する短い動画で伝える。コード�
 ## 素材
 
 - **色:** シミュレーターで実物のSciaの画面を撮り、そこから画素の色を取る。端末は`sim`のskill（`.agents/skills/sim`）の手順で借り、見たい画面を`scia://`や`scia-debug://`のURLで開いて、`Tools/sim.sh shot '<端末>' --full <ファイル>`で原寸を撮る。ダークとライトは`xcrun simctl ui '<端末>' appearance dark|light`で切り替える。画素は`ffmpeg -i <画像> -vf "crop=1:1:<x>:<y>,format=rgb24" -f rawvideo - | od -An -tx1`で読む。紺の地に水色、上にぼんやりしたにじみ、のような「それらしい」色は使わない（AI生成らしく見える）。
-- **アイコン:** SF Symbolsは、ユーザーが書き出したテンプレート（`~/Documents/sfsymbols/symbol/*.svg`）から`scripts/sfsymbol.py`で形を取り出す。自分で描いた形を使わない。足りないシンボルは描かずに、名前を挙げてユーザーに足してもらう（SF Symbolsアプリで、シンボルを選んで「テンプレートを書き出す」で出したSVG）。
+- **アイコン:** SF Symbolsは、ユーザーが書き出したテンプレート（`~/Documents/sfsymbols/symbol/*.svg`）から`scripts/sfsymbol.py`で形を取り出す。自分で描いた形を使わない。足りないアイコンは描かずに、名前を挙げてユーザーに足してもらう（SF Symbolsアプリで、シンボルを選んで「テンプレートを書き出す」で出したSVG）。
 - **アプリのアイコン:** Icon Composerの`ictool`で`App/Resources/AppIcon.icon`を書き出す（Liquid Glassのまま）。自分で描いたロゴを使わない。
   ```bash
   "$(ls -d /Applications/Xcode*.app/Contents/Applications/Icon\ Composer.app/Contents/Executables/ictool | head -1)" App/Resources/AppIcon.icon --export-image --output-file <出力>.png --platform iOS --rendition Default --width 512 --height 512 --scale 1
@@ -138,7 +138,7 @@ Sciaの変更を、Mastodonに投稿する短い動画で伝える。コード�
   - 動きは書き出した動画から続きのコマを並べて見る（`ffmpeg -ss <秒> -i <動画> -vf "select='lt(n,12)',tile=4x3" -frames:v 1 <出力>.png`）。1秒ごとのコマだけで「動きが正しい」と言わない。
   - 気になる見え方はまず値（`getBoundingClientRect`、`clipPath`、`opacity`、素材の不透明度）で原因を確かめてから直す。見た目から原因を推測して報告しない（今回、透明な絵文字がgapに見えたのを、springのせいだと3回誤って報告した）。
   - ユーザーに「該当部分を見ろ」と言われたら、その時刻のコマを原寸で取り出し、その部分を拡大して自分の目で見てから答える。
-- **SF Symbols:** `python3 scripts/sfsymbol.py <名前> <大きさ>`で、テンプレートのRegular-Sの形を、文字の高さの基準でそろえたSVGにして出す（シンボルどうしの大きさの違いを残す）。
+- **SF Symbols:** `python3 scripts/sfsymbol.py <名前> <大きさ>`で、テンプレートのRegular-Sの形を、文字の高さの基準でそろえたSVGにして出す（アイコンどうしの大きさの違いを残す）。
 
 ## ユーザーとのやりとり
 

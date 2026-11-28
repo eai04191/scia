@@ -123,7 +123,7 @@ struct PollViewTests {
     }
 
     /// 結果を見ると、投票全体を重ねて切り替えず、要素ごとに動かす。替える前のボタンは複製を消し終えてから新しいボタンを出し、
-    /// 割合は0%から数字を入れ替え、先頭の記号は消える動きの間も隠さない。動き終えると、ボタンも割合もふつうに見える。
+    /// 割合は0%から数字を入れ替え、先頭のアイコンは消える動きの間も隠さない。動き終えると、ボタンも割合もふつうに見える。
     @Test func revealingResultsMovesEachElement() async throws {
         let poll = Self.poll()
         let (view, window, clock) = try Self.pollInWindow(Self.content(poll))
@@ -136,7 +136,7 @@ struct PollViewTests {
         #expect(view.leavingButtonCount == 2, "「結果を見る」と「投票」の複製を残していません")
         #expect(view.footerButtons.secondary.alpha == 0, "新しいボタンを、替える前のボタンと重ねて出しました")
         let first = try #require(view.optionRows.first)
-        #expect(first.showsIndicator, "先頭の記号を、消える動きの前に隠しました")
+        #expect(first.showsIndicator, "先頭のアイコンを、消える動きの前に隠しました")
         #expect(first.percentTextView.text == "75%")
         #expect(first.percentTextView.alpha == 0)
 
@@ -164,7 +164,7 @@ struct PollViewTests {
         #expect(view.hitTest(center, with: nil) === button, "フェードインする前の「投票に戻る」に触れたものを渡していません")
     }
 
-    /// 投票に戻ると、棒を縮めて割合を消し終えてから、先頭の記号を出したままにする。
+    /// 投票に戻ると、棒を縮めて割合を消し終えてから、先頭のアイコンを出したままにする。
     @Test func returningToVotingShrinksBarsAndHidesPercent() async throws {
         let poll = Self.poll()
         let (view, window, clock) = try Self.pollInWindow(Self.content(poll, choices: Self.revealed(poll)))
@@ -279,7 +279,7 @@ struct PollViewTests {
         #expect(view.leavingButtonCount == 0, "替える前のボタンの複製が残っています")
     }
 
-    /// 形を入れ替える時間を0にして投票に戻ったときも、消える動きにかけた先頭の記号を元に戻す。
+    /// 形を入れ替える時間を0にして投票に戻ったときも、消える動きにかけた先頭のアイコンを元に戻す。
     @Test func returningWithoutModeChangeMotionRestoresIndicator() async throws {
         let poll = Self.poll()
         let (view, window, clock) = try Self.pollInWindow(Self.content(poll))
@@ -295,7 +295,7 @@ struct PollViewTests {
         view.layoutIfNeeded()
         try await clock.runUntilIdle()
         #expect(first.showsIndicator)
-        #expect(!first.indicatorIsDisappeared, "先頭の記号が、消える動きにかけたままです")
+        #expect(!first.indicatorIsDisappeared, "先頭のアイコンが、消える動きにかけたままです")
     }
 
     /// 選択肢のない投票は、投票があることと選択肢がないことを文字で示し、「投票」を出さない。

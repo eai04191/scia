@@ -22,7 +22,7 @@ struct ProfileShelvesWaitTests {
         let tasks: TaskScope
         let clock: TestClock
 
-        /// 棚を待つのをやめるまでの待ち。タイムラインの相対時刻を書き直す待ちとアイコンの待ちも同じ時計を使うため、締め切りがちょうどこの長さのものだけを数える。
+        /// 棚を待つのをやめるまでの待ち。タイムラインの相対時刻を書き直す待ちとアバターの待ちも同じ時計を使うため、締め切りがちょうどこの長さのものだけを数える。
         var shelvesWaits: Int { clock.sleeperCount(remaining: ResponseWait.limit) }
 
         func close() {
@@ -73,7 +73,7 @@ struct ProfileShelvesWaitTests {
 
         try await clock.advance(afterSleeping: ResponseWait.limit)
 
-        // タイムラインを最初に出すときは、見える行のアイコンを待ってから出す。アイコンはないので、待つ上限まで時計を進める。
+        // タイムラインを最初に出すときは、見える行のアバターを待ってから出す。アバターはないので、待つ上限まで時計を進める。
         try await waitUntil {
             clock.advance(by: .seconds(1))
             return opened.viewController.displayedStatusIDs == ["10"]

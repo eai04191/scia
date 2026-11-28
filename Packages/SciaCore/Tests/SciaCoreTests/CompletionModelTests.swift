@@ -782,7 +782,7 @@ struct CompletionModelTests {
         #expect(accts(completion.content) == ["@bob", "@bo1", "@bo2", "@bo3"])
     }
 
-    /// 返信先でメンションされた人は表示名とアイコンを持たないので、キャッシュしている同じ人の情報で出し、表示名でも探せるようにする。
+    /// 返信先でメンションされた人は表示名とアバターを持たないので、覚えている同じ人の情報で出し、表示名でも探せるようにする。
     /// 返信先として出すことは変えない。
     @Test func replyParticipantUsesRememberedProfile() async throws {
         let recent = try makeRecentMentions()
@@ -794,7 +794,7 @@ struct CompletionModelTests {
         #expect(completion.candidates == [.localAccount(LocalMention(account: alice), .reply)])
     }
 
-    /// 表示名とアイコンを持たない返信先の人を選んでも、キャッシュしている同じ人の情報を消さない。
+    /// 表示名とアバターを持たない返信先の人を選んでも、覚えている同じ人の情報を消さない。
     @Test func recordingMentionWithoutProfileKeepsRememberedProfile() throws {
         let recent = try makeRecentMentions()
         let alice = Account(id: "alice-id", username: "alice", acct: "alice", displayName: "Zoe", avatar: URL(string: "https://example.social/alice.png"))
@@ -804,7 +804,7 @@ struct CompletionModelTests {
         #expect(recent.mentions == [LocalMention(account: alice), LocalMention(account: .stub(id: "bob", acct: "bob"))])
     }
 
-    /// 返信先でメンションされた人は、アカウントをまとめて読んでアイコンと表示名を出す。読むのは一度だけで、届いたら出している候補を再描画する。
+    /// 返信先でメンションされた人は、アカウントをまとめて読んでアバターと表示名を出す。読むのは一度だけで、届いたら出している候補を描き直す。
     @Test func loadsMentionedReplyParticipants() async throws {
         let completion = makeCompletion(minimumSearch: 2, recentMentions: try makeRecentMentions())
         completion.replyParticipants = {

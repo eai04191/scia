@@ -34,7 +34,7 @@ struct PostContentViewTests {
         #expect(fittingHeight(of: long) > fittingHeight(of: short))
     }
 
-    /// 本文が1行でも、アイコンの下に余白を残す。
+    /// 本文が1行でも、アバターの下に余白を残す。
     @Test func shortBodyKeepsMarginBelowAvatar() throws {
         let configuration = makeViewController().contentConfiguration(for: try status(content: "<p>短い</p>"), base: .cell())
         let metrics = configuration.metrics
@@ -42,14 +42,14 @@ struct PostContentViewTests {
         #expect(fittingHeight(of: configuration) >= metrics.margins.top + metrics.avatarSize + metrics.margins.bottom)
     }
 
-    /// 本文が1行でアイコンの方が下まで届くときも、本文の文字を引き伸ばさず、余りは行の下の余白に回す。
+    /// 本文が1行でアバターの方が下まで届くときも、本文の文字を引き伸ばさず、余りは行の下の余白に回す。
     /// UILabelは伸ばされた枠の上下中央に文字を描くため、伸ばすと本文が名前の行から下にずれる。折りたたんだ注意書きの文字も同じ。
     @Test(arguments: [false, true])
     func shortBodyIsNotStretchedToAvatarHeight(spoiler: Bool) throws {
         let base = try status(content: "<p>短い本文。Body text</p>")
         let post = Status(id: base.id, createdAt: base.createdAt, account: base.account, content: base.content, spoilerText: spoiler ? "ネタバレ" : "", url: nil)
         var configuration = makeViewController().contentConfiguration(for: post, base: .cell())
-        // 既定の大きさでは、1行の本文とアイコンの下端がほぼ揃う。確実にアイコンの方が下まで届くよう、アイコンを大きくする。
+        // 既定の大きさでは、1行の本文とアバターの下端がほぼ揃う。確実にアバターの方が下まで届くよう、アバターを大きくする。
         configuration.metrics.avatarSize = 80
         let view = configuration.makeContentView()
         let size = view.systemLayoutSizeFitting(CGSize(width: 360, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
@@ -122,7 +122,7 @@ struct PostContentViewTests {
 
         #expect(fittingHeight(of: controller.contentConfiguration(for: boost, base: .cell())) > fittingHeight(of: controller.contentConfiguration(for: original, base: .cell())))
     }
-    /// 公開以外の投稿は、時刻の前に公開範囲の記号を描き、読み上げでは言葉にする。公開の投稿には何も付けない。
+    /// 公開以外の投稿は、時刻の前に公開範囲のアイコンを描き、読み上げでは言葉にする。公開の投稿には何も付けない。
     @Test(arguments: [(Status.Visibility.public, nil), (.unlisted, "ひかえめな公開"), (.private, "フォロワーのみ"), (.direct, "メンションした相手のみ")] as [(Status.Visibility, String?)])
     func visibilityIsShownBeforeTime(visibility: Status.Visibility, spokenTitle: String?) throws {
         let base = try status(content: "<p>短い</p>")
@@ -146,6 +146,58 @@ struct PostContentViewTests {
         } else {
             #expect(!label.contains("公開"))
         }
+    }
+
+    /// 公開範囲ごとのスイッチで、アイコンを出す公開範囲を選べる。アイコンを消しても、読み上げでは公開範囲を読む。サーバー独自の公開範囲は、すべてオフにしても出す。
+    @Test func visibilitySymbolFollowsItsSwitch() throws {
+        let base = try status(content: "<p>短い</p>")
+        func symbol(_ visibility: Status.Visibility, _ change: (inout AppearanceChoices) -> Void) throws -> (shown: Bool, spoken: String) {
+            let controller = makeViewController()
+            change(&controller.settings.appearance)
+            let status = Status(id: base.id, createdAt: base.createdAt, account: base.account, content: base.content, spoilerText: "", url: nil, visibility: visibility)
+            let configuration = controller.contentConfiguration(for: status, base: .cell())
+            let view = configuration.makeContentView()
+            view.frame = CGRect(x: 0, y: 0, width: 402, height: view.systemLayoutSizeFitting(CGSize(width: 402, height: 0)).height)
+            view.layoutIfNeeded()
+            let shown = visibleLabels(in: view).contains { label in label.attributedText.map { $0.length == 1 && $0.attribute(.attachment, at: 0, effectiveRange: nil) != nil } ?? false }
+            let element = try #require(view.accessibilityElements?.first as? UIAccessibilityElement)
+            return (shown, element.accessibilityLabel ?? "")
+        }
+        let hidden = try symbol(.unlisted) { $0.showsUnlistedVisibilitySymbol = false }
+        #expect(!hidden.shown)
+        #expect(hidden.spoken.contains("ひかえめな公開"))
+        #expect(try symbol(.public) { $0.showsPublicVisibilitySymbol = true }.shown)
+        #expect(try symbol(.other("limited")) { appearance in
+            appearance.showsPublicVisibilitySymbol = false
+            appearance.showsUnlistedVisibilitySymbol = false
+            appearance.showsPrivateVisibilitySymbol = false
+            appearance.showsDirectVisibilitySymbol = false
+        }.shown)
+    }
+
+    /// 編集済みの表示は、選んだ文字かアイコンで描き、空の文字なら描かない。何を選んでも、読み上げでは「編集済み」と読む。
+    @Test func editedMarkFollowsTheChoice() throws {
+        let base = try status(content: "<p>短い</p>")
+        func edited(_ change: (inout AppearanceChoices) -> Void) throws -> (labels: [UILabel], spoken: String) {
+            let controller = makeViewController()
+            change(&controller.settings.appearance)
+            let status = Status(id: base.id, createdAt: base.createdAt, account: base.account, content: base.content, spoilerText: "", url: nil, editedAt: base.createdAt)
+            let view = controller.contentConfiguration(for: status, base: .cell()).makeContentView()
+            view.frame = CGRect(x: 0, y: 0, width: 402, height: view.systemLayoutSizeFitting(CGSize(width: 402, height: 0)).height)
+            view.layoutIfNeeded()
+            let element = try #require(view.accessibilityElements?.first as? UIAccessibilityElement)
+            return (visibleLabels(in: view), element.accessibilityLabel ?? "")
+        }
+        let text = try edited { $0.editedMarkText = "✏️" }
+        #expect(text.labels.contains { $0.attributedText?.string == "✏️" })
+        #expect(text.spoken.contains("編集済み"))
+        let symbol = try edited { $0.editedMarkStyle = .symbol }
+        #expect(symbol.labels.contains { label in label.attributedText.map { $0.length == 1 && $0.attribute(.attachment, at: 0, effectiveRange: nil) != nil } ?? false })
+        #expect(!symbol.labels.contains { $0.attributedText?.string == "*" })
+        #expect(symbol.spoken.contains("編集済み"))
+        let empty = try edited { $0.editedMarkText = "" }
+        #expect(!empty.labels.contains { $0.attributedText?.string == "*" })
+        #expect(empty.spoken.contains("編集済み"))
     }
 
     /// 絵文字の画像が届いたときや時刻の表記が変わったときは、大きさの変わらない再描画で並べ直しが起きない。
@@ -368,7 +420,7 @@ struct PostContentViewTests {
         view.subviews.flatMap { subview in [subview as? T].compactMap(\.self) + subviews(of: type, in: subview) }
     }
 
-    /// 名前の行は選択を受けず、行全体の選択に渡す。投稿した人はアイコンで、ブーストした人は上の行のアイコンと名前で開く。
+    /// 名前の行は押下を受けず、行全体の押下に渡す。投稿した人はアバターで、ブーストした人は上の行のアバターと名前で開く。
     @Test func nameRowPassesTapToRow() throws {
         let original = try status(content: "<p>短い</p>")
         let booster = Account(id: "2", username: "bob", acct: "bob", displayName: "Bob", avatar: original.account.avatar)
@@ -383,7 +435,7 @@ struct PostContentViewTests {
         let contextLabel = try #require(subviews(of: FadingLabel.self, in: view).first { !$0.isHidden })
         let avatarFrame = avatar.convert(avatar.bounds, to: view)
 
-        // 名前の行はアイコンの上端から始まる。左の名前と右端の時刻のどちらも受けない。
+        // 名前の行はアバターの上端から始まる。左の名前と右端の時刻のどちらも受けない。
         let nameY = avatarFrame.minY + 5
         #expect(tapTarget(in: view, at: CGPoint(x: avatarFrame.maxX + 20, y: nameY)) == nil)
         #expect(tapTarget(in: view, at: CGPoint(x: view.bounds.maxX - metrics.margins.trailing - 4, y: nameY)) == nil)
@@ -394,7 +446,7 @@ struct PostContentViewTests {
 }
 
 extension PostContentViewTests {
-    /// アイコンと前置きのタップで開くプロフィールは、VoiceOverでは投稿の要素の操作で開く。
+    /// アバターと投稿のコンテキストのタップで開くプロフィールは、VoiceOverでは投稿の要素の操作で開く。
     @Test func profilesOpenFromVoiceOverActions() throws {
         let original = try status(content: "<p>元の投稿</p>")
         let base = try status(content: "")
@@ -416,7 +468,7 @@ extension PostContentViewTests {
         #expect(opened == ["author", "booster"])
     }
 
-    /// 返信のラベルのように押せない前置きには、プロフィールを開く操作を付けない。
+    /// 返信のラベルのように押せない投稿のコンテキストには、プロフィールを開く操作を付けない。
     @Test func contextWithoutAccountHasNoProfileAction() throws {
         var configuration = makeViewController().contentConfiguration(for: try status(content: "<p>短い</p>"), base: .cell())
         configuration.onOpenAccount = {}

@@ -23,7 +23,7 @@ final class ContextMenuIconSwapper: NSObject {
     private var stats = Stats()
     private let logger = SciaLog.logger(category: "contextMenuIcon")
 
-    /// 差し替えの目印にするプレースホルダーのアイコン。`symbolName`の記号を`side`ポイント四方に描き、メニューの文字色で塗られるようにする。
+    /// 差し替えの目印にするプレースホルダーのアイコン。`symbolName`のアイコンを`side`ポイント四方に描き、メニューの文字色で塗られるようにする。
     func placeholder(symbolName: String, side: CGFloat, traitCollection: UITraitCollection) -> UIImage {
         let symbol = UIImage(systemName: symbolName, withConfiguration: UIImage.SymbolConfiguration(textStyle: .body))
         let format = UIGraphicsImageRendererFormat.preferred()
@@ -93,7 +93,7 @@ final class ContextMenuIconSwapper: NSObject {
             if entry.hasArrived {
                 imageView.image = icon
             } else {
-                // 届いたときは、タイムラインのアイコン（`AvatarView`）と同じ長さでフェードインさせる。
+                // 届いたときは、タイムラインのアバター（`AvatarView`）と同じ長さで浮かび上がらせる。
                 // 届いたあとにスクロールやサブメニューの開閉で作り直された行は、出てくるたびに揺らがないよう、すぐ替える。
                 UIView.transition(with: imageView, duration: 0.15, options: [.transitionCrossDissolve, .allowUserInteraction]) {
                     imageView.image = icon

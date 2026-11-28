@@ -2,15 +2,15 @@ import SciaCore
 import TextKit2Label
 import UIKit
 
-/// 誰が何をしたかの行を主役にする通知のセルの中身。左のアイコンの列の右端に種類の記号を置き、本文の列に、誰が何をしたかの行と、
+/// 誰が何をしたかの行を主役にする通知のセルの中身。左のアバターの列の右端に種類のアイコンを置き、本文の列に、誰が何をしたかの行と、
 /// あれば対象の投稿の中身を並べる。
 ///
 /// 投稿の中身は投稿のセルと同じ部品で描き、どの部品をどう出すかは組み立てる側が決める。
-/// 2人以上の通知をまとめた行では、誰が何をしたかの行の上に、通知を送った人のアイコンを並べる。
+/// 2人以上の通知をまとめた行では、誰が何をしたかの行の上に、通知を送った人のアバターを並べる。
 struct NotificationContentConfiguration: UIContentConfiguration {
     var symbolName: String
     var symbolColor: UIColor
-    /// 誰が何をしたかの行。名前の前に、文字と同じ高さのアイコンを差し込んである。
+    /// 誰が何をしたかの行。名前の前に、文字と同じ高さのアバターを差し込んである。
     var header: NSAttributedString
     /// 誰が何をしたかの行を1行で描き、中身の幅で測る（レイアウトの「折り返さない」）。
     var headerIsSingleLine = false
@@ -24,11 +24,11 @@ struct NotificationContentConfiguration: UIContentConfiguration {
     var onExpandText: ((NotificationLayoutPart) -> Void)?
     /// 見出しの代わりに読み上げる文。見出しにある画像の文字（カスタム絵文字）を、読める文字にして読むときに渡す。nilなら見出しの文字を読む。
     var headerAccessibilityText: String?
-    /// まとめた行で、誰が何をしたかの行の上に並べるアイコン。新しい人から。まとめない行では空。
+    /// まとめた行で、誰が何をしたかの行の上に並べるアバター。新しい人から。まとめない行では空。
     var groupAvatars: [AvatarView.Content] = []
     /// 通知のもとになる操作をした人の名前。VoiceOverの、プロフィールを開く操作の名前に使う。まとめた行では`groupAccountNames`を使う。
     var accountName: String?
-    /// まとめた行で並べたアイコンの人の名前。`groupAvatars`と同じ順。
+    /// まとめた行で並べたアバターの人の名前。`groupAvatars`と同じ順。
     var groupAccountNames: [String] = []
     var body: PostBodyContent
     /// 本文の列に置いた中身の種類。「通知の見た目」のプレビューで、本文の部品を通知の部品として示すのに使う。
@@ -54,9 +54,9 @@ struct NotificationContentConfiguration: UIContentConfiguration {
     /// 誰が何をしたかの行（「ほか3人」の文字の外）のタップと長押し。渡すと、タップは`onOpenAccount`の代わりにこれで行う。
     /// 決まりはdocs/object-actions.mdにある。読み上げの操作は、`onOpenAccount`のまま。
     var accountTarget: (any ObjectActionTarget)?
-    /// まとめた行で並べたアイコンの、タップと長押し。`groupAvatars`と同じ順に並べる。
+    /// まとめた行で並べたアバターの、タップと長押し。`groupAvatars`と同じ順に並べる。
     var groupAccountTargets: [any ObjectActionTarget] = []
-    /// まとめた行で、並べたアイコンがタップされたときに、何番目かを渡して呼ぶ。その人のプロフィールを開く。
+    /// まとめた行で、並べたアバターがタップされたときに、何番目かを渡して呼ぶ。その人のプロフィールを開く。
     var onOpenGroupAccount: ((Int) -> Void)?
     /// まとめた行で、誰が何をしたかの行の`groupAccountsLink`の文字（「ほか3人」）がタップされたときに呼ぶ。人のリストを開く。
     var onOpenGroupAccounts: (() -> Void)?
@@ -75,18 +75,18 @@ struct NotificationContentConfiguration: UIContentConfiguration {
     /// 大きさと文字の見た目。
     struct Metrics {
         var margins: NSDirectionalEdgeInsets
-        /// 投稿のセルのアイコンの一辺。本文の列の左端を投稿のセルと揃えるため、同じ幅の列を空ける。
+        /// 投稿のセルのアバターの一辺。本文の列の左端を投稿のセルと揃えるため、同じ幅の列を空ける。
         var avatarSize: CGFloat
         var headerFont: UIFont
-        /// 種類の記号の大きさを決める書体。
+        /// 種類のアイコンの大きさを決める書体。
         var symbolFont: UIFont
-        /// 記号と、誰が何をしたかの行の文字とのgap。
+        /// アイコンと、誰が何をしたかの行の文字とのすき間。
         var symbolSpacing: CGFloat
-        /// アイコンの列と、文字の列のあいだ。
+        /// アバターの列と、文字の列のあいだ。
         var avatarSpacing: CGFloat
-        /// まとめた行で並べるアイコンの一辺。
+        /// まとめた行で並べるアバターの一辺。
         var groupAvatarSize: CGFloat = 0
-        /// まとめた行で並べるアイコン同士のgap。
+        /// まとめた行で並べるアバター同士のすき間。
         var groupAvatarSpacing: CGFloat = 0
     }
 
@@ -107,12 +107,12 @@ extension NSAttributedString.Key {
 final class NotificationContentView: UIView, UIContentView {
 
     private let symbolView = UIImageView()
-    /// まとめた行で、誰が何をしたかの行の上に並べるアイコン。
+    /// まとめた行で、誰が何をしたかの行の上に並べるアバター。
     private let groupAvatarStack = UIStackView()
-    /// 並べたアイコンが行の幅に収まらないとき、行の右の余白の手前で切る枠。アイコンの大きさは設定どおりに保つ。
+    /// 並べたアバターが行の幅に収まらないとき、行の右の余白の手前で切る枠。アバターの大きさは設定どおりに保つ。
     private let groupAvatarClip = UIView()
     private var groupAvatarViews: [AvatarView] = []
-    /// 並べたアイコンの、メニューと長押しの操作。`groupAvatarViews`と同じ順に並べる。
+    /// 並べたアバターの、メニューと長押しの操作。`groupAvatarViews`と同じ順に並べる。
     private var groupAvatarInteractions: [ObjectInteraction] = []
     /// 誰が何をしたかの行の、メニューと長押しの操作。
     private var headerInteraction: ObjectInteraction?
@@ -122,7 +122,7 @@ final class NotificationContentView: UIView, UIContentView {
     private var current: NotificationContentConfiguration
     /// 最後に並べた行の幅と、その結果。同じ幅で測り直さない。
     private var cachedLayout: (width: CGFloat, result: StackLayoutResult<NotificationLayoutPart>?)?
-    /// まとめた行で並べるアイコンの一辺。
+    /// まとめた行で並べるアバターの一辺。
     private var groupAvatarSizeConstraints: [NSLayoutConstraint] = []
     /// コンテナからはみ出した部品を切ったりぼかしたりするマスク。
     private let symbolOverflowMask = CAGradientLayer()
@@ -234,7 +234,7 @@ final class NotificationContentView: UIView, UIContentView {
         }
     }
 
-    /// 並べるアイコンの数に合わせてビューを足し引きし、中身を当てる。
+    /// 並べるアバターの数に合わせてビューを足し引きし、中身を当てる。
     private func applyGroupAvatars(_ contents: [AvatarView.Content], metrics: NotificationContentConfiguration.Metrics) {
         while groupAvatarViews.count < contents.count {
             let view = AvatarView(store: current.avatarImages)
@@ -293,7 +293,7 @@ final class NotificationContentView: UIView, UIContentView {
     /// 読み上げでは、誰が何をしたかの行と本文を1つの要素として読む。サムネイルは別の要素のまま残す。
     private func updateAccessibility(for configuration: NotificationContentConfiguration) {
         textAccessibilityElement.accessibilityLabel = [configuration.headerAccessibilityText ?? configuration.header.string, bodyView.accessibilityText, configuration.reactionGlow?.accessibilityText ?? ""]
-            // 名前の前に差し込んだアイコンの文字は読まない。
+            // 名前の前に差し込んだアバターの文字は読まない。
             .map { $0.replacingOccurrences(of: "\u{FFFC}", with: "").trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
             .joinedAsTextList
@@ -336,8 +336,8 @@ final class NotificationContentView: UIView, UIContentView {
         return [headerLabel.readMoreAccessibilityAction(partTitle: NotificationLayoutEditorTexts.title(of: .header)), body].compactMap(\.self)
     }
 
-    /// 誰が何をしたかの行と、まとめた行のアイコンのタップで開くプロフィールを、VoiceOverでは操作として開く。
-    /// まとめた行では、並べたアイコンの人ごとに出す。行のタップで開く人は、アイコンの先頭の人と同じなので重ねない。
+    /// 誰が何をしたかの行と、まとめた行のアバターのタップで開くプロフィールを、VoiceOverでは操作として開く。
+    /// まとめた行では、並べたアバターの人ごとに出す。行のタップで開く人は、アバターの先頭の人と同じなので重ねない。
     private func profileAccessibilityActions(for configuration: NotificationContentConfiguration) -> [UIAccessibilityCustomAction] {
         if let open = configuration.onOpenGroupAccount, !configuration.groupAccountNames.isEmpty {
             return configuration.groupAccountNames.enumerated().map { index, name in
@@ -454,20 +454,20 @@ extension NotificationContentView {
         }
     }
 
-    /// 種類の記号。投稿の行のアイコンの列と同じ幅を取り、記号は列の右端から「文字の列とのすき間」だけ離して描く（docs/notification-layout.mdの「部品」）。
-    /// 記号は、画像の余白を除いた枠（揃える枠）で測る。記号のベースラインを、隣の文字のベースラインに揃えられるよう返す。
+    /// 種類のアイコン。投稿の行のアバターの列と同じ幅を取り、アイコンは列の右端から「文字の列とのすき間」だけ離して描く（docs/notification-layout.mdの「部品」）。
+    /// アイコンは、画像の余白を除いた枠（揃える枠）で測る。アイコンのベースラインを、隣の文字のベースラインに揃えられるよう返す。
     private func measureSymbol() -> StackLayoutMeasure? {
         guard let image = symbolView.image else { return nil }
         let metrics = current.metrics
         let insets = image.alignmentRectInsets
         let height = image.size.height - insets.top - insets.bottom
         let baseline = image.size.height - (image.baselineOffsetFromBottom ?? 0) - insets.top
-        // 記号の下端は、隣の文字の字面の下端より下に出ても、下の部品とのあいだに数えない。下の部品は、誰が何をしたかの行の字面の下端から測って置くため。
+        // アイコンの下端は、隣の文字の字面の下端より下に出ても、下の部品とのあいだに数えない。下の部品は、誰が何をしたかの行の字面の下端から測って置くため。
         let visualBottom = max(height - baseline - metrics.headerFont.pointSize * GlyphMetrics.emBoxDescent, 0)
         return StackLayoutMeasure(size: CGSize(width: metrics.avatarSize + metrics.avatarSpacing, height: height), visualBottom: visualBottom, firstBaseline: baseline)
     }
 
-    /// まとめた行のアイコンの列。行の幅に収まらなければ、幅で切る。
+    /// まとめた行のアバターの列。行の幅に収まらなければ、幅で切る。
     private func measureGroupAvatars(width: CGFloat) -> StackLayoutMeasure? {
         let count = CGFloat(groupAvatarViews.count)
         guard count > 0 else { return nil }
@@ -578,7 +578,7 @@ extension NotificationContentView {
         return [CGRect(x: label.minX, y: top, width: label.width, height: max(bottom - top, 0))]
     }
 
-    /// 名前の前に差し込んだアイコンと、アイコンと名前のgap。アイコンを差し込んでいなければ空。
+    /// 名前の前に差し込んだアバターと、アバターと名前のすき間。アバターを差し込んでいなければ空。
     private func headerAvatarPreviewFrames() -> AppearancePreviewFrames {
         guard let text = headerLabel.attributedText, !headerLabel.isHidden else { return [:] }
         var index: Int?
@@ -596,7 +596,7 @@ extension NotificationContentView {
         }
         guard let avatar = frame(at: index) else { return [:] }
         var frames: AppearancePreviewFrames = [.notificationHeaderAvatar: [avatar]]
-        // gapは、アイコンの後ろの空白の幅と、その字送りの和。TextKit 2で空白の後ろの文字の位置を測ると、空白の字送りがUILabelの描く位置どおりに入らない（字送りを20増やしても6.5しか動かなかった）ため、文字の属性から求める。
+        // すき間は、アバターの後ろの空白の幅と、その字送りの和。TextKit 2で空白の後ろの文字の位置を測ると、空白の字送りがUILabelの描く位置どおりに入らない（字送りを20増やしても6.5しか動かなかった）ため、文字の属性から求める。
         if index + 1 < text.length, let font = text.attribute(.font, at: index + 1, effectiveRange: nil) as? UIFont {
             let space = (" " as NSString).size(withAttributes: [.font: font]).width
             let kern = text.attribute(.kern, at: index + 1, effectiveRange: nil) as? CGFloat ?? 0
@@ -605,13 +605,13 @@ extension NotificationContentView {
         return frames
     }
 
-    /// まとめた行で並べたアイコンと、アイコン同士のあいだ。行の幅で切れた分は、見えている部分だけにする。
+    /// まとめた行で並べたアバターと、アバター同士のあいだ。行の幅で切れた分は、見えている部分だけにする。
     private func groupAvatarPreviewFrames() -> AppearancePreviewFrames {
         guard !groupAvatarClip.isHidden, !groupAvatarViews.isEmpty else { return [:] }
         let clip = groupAvatarClip.convert(groupAvatarClip.bounds, to: self)
         let avatars = groupAvatarViews.compactMap { view -> CGRect? in
             let frame = view.convert(view.bounds, to: self)
-            // 大きさ0のアイコンも場所を示せるよう、切る枠と重ならないときだけ除く。
+            // 大きさ0のアバターも場所を示せるよう、切る枠と重ならないときだけ除く。
             guard frame.minX < clip.maxX || frame.width == 0 else { return nil }
             return CGRect(x: frame.minX, y: frame.minY, width: max(min(frame.maxX, clip.maxX) - frame.minX, 0), height: frame.height)
         }

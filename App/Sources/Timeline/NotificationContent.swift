@@ -29,7 +29,7 @@ extension TimelineViewController {
     }
 
     /// プレビューの見本の通知で、再掲する投稿の本文のリンクを選択する操作だけを残す。
-    /// ほかの操作（サムネイル、注意書きの開閉、誰が何をしたかの行やアイコン、「ほか3人」など）は、見本を変えたり別の画面を開いたりするので外す。
+    /// ほかの操作（サムネイル、注意書きの開閉、誰が何をしたかの行やアバター、「ほか3人」など）は、見本を変えたり別の画面を開いたりするので外す。
     private static func keepingOnlyLinks(_ configuration: NotificationContentConfiguration) -> NotificationContentConfiguration {
         var kept = configuration
         kept.onSelectMedia = nil
@@ -44,8 +44,8 @@ extension TimelineViewController {
     }
 
     /// メンションや投票の終了など、投稿を読む通知。投稿として扱い、投稿の部品は「投稿の見た目」で描く。
-    /// 誰が何をしたかの前置きだけは、通知のための部品なので「通知の見た目」で描く。
-    /// 投稿した人は通知を送った人と同じで、下の名前の行にアイコンが出るため、上の行にはアイコンを出さない。
+    /// 誰が何をしたかを示す通知のコンテキストだけは、通知のための部品なので「通知の見た目」で描く。
+    /// 投稿した人は通知を送った人と同じで、下の名前の行にアバターが出るため、上の行にはアバターを出さない。
     private func postConfiguration(for notification: MastodonNotification, status: Status, itemID: ItemID?, base: UIListContentConfiguration) -> PostContentConfiguration {
         var configuration = contentConfiguration(for: status, itemID: itemID, translatesBody: false, base: base)
         let appearance = NotificationAppearance(notification.type)
@@ -71,7 +71,7 @@ extension TimelineViewController {
             accessibilityText: text.string,
             accountName: settings.userDisplays.display(of: notification.account, in: settings).name
         )
-        // 前置きは投稿の部品「前置きの文字」に描くが、カスタム絵文字を動かすかは「通知の見た目」の前置きのテキストで決める。
+        // 通知のコンテキストは投稿の部品「コンテキストの文字」に描くが、カスタム絵文字を動かすかは「通知の見た目」の「コンテキスト」のテキストで決める。
         if settings.emojis(of: AppearanceTexts.notificationContext).animatesCustom {
             configuration.animatedEmojiParts.insert(.contextText)
         } else {
@@ -139,7 +139,7 @@ extension TimelineViewController {
 
     /// フォローなど、誰が何をしたかの行だけの通知。誰からかが分かるよう、名前の下にハンドルを添える。
     /// ハンドルは誰が何をしたかの行の続きなので、再掲する投稿より詰めて置く。
-    /// まとめた行では、並べたアイコンで誰からかが分かるため、ハンドルを添えない。
+    /// まとめた行では、並べたアバターで誰からかが分かるため、ハンドルを添えない。
     private func headerOnlyConfiguration(for notification: MastodonNotification, itemID: ItemID?, base: UIListContentConfiguration) -> NotificationContentConfiguration {
         let layout = notificationLayout(spoilerOpened: true)
         if notification.isGroup || !layout.parts.contains(.handle) {
@@ -295,7 +295,7 @@ extension TimelineViewController {
         var parts: [(range: Range<String.Index>, text: NSAttributedString)] = []
         if let range = sentence.name {
             let name = NSMutableAttributedString()
-            // まとめた行では、名前の前にアイコンを差し込まず、行の上にアイコンを並べる。
+            // まとめた行では、名前の前にアバターを差し込まず、行の上にアバターを並べる。
             if !notification.isGroup {
                 name.append(avatarAttachment(of: notification.account, font: font))
             }
@@ -325,7 +325,7 @@ extension TimelineViewController {
             header: header,
             body: body,
             metrics: NotificationContentConfiguration.Metrics(
-                // 行の余白とアイコンの列は、同じタイムラインに並ぶメンションなどの投稿の行と文字の列を揃えるため、「投稿の見た目」に従う。
+                // 行の余白とアバターの列は、同じタイムラインに並ぶメンションなどの投稿の行と文字の列を揃えるため、「投稿の見た目」に従う。
                 margins: settings.rowMargins,
                 avatarSize: settings.value(of: AppearanceCatalog.avatarSize),
                 headerFont: font,
@@ -378,10 +378,10 @@ extension TimelineViewController {
         return (showsLayoutGuides ? layout.taggingGuides() : layout).showing(spoilerOpened: spoilerOpened, actionBarOpened: false)
     }
 
-    /// 通知を送った人の名前の前に置くアイコン。行の上下の中央に置き、そうすると字面の下端より下に出る大きさなら、下端を字面の下端に揃えて上へ伸ばす。
+    /// 通知を送った人の名前の前に置くアバター。行の上下の中央に置き、そうすると字面の下端より下に出る大きさなら、下端を字面の下端に揃えて上へ伸ばす。
     /// 下に続く本文は字面の下端から測って置くので、それより下へ出ると、余白が設定より狭くなったり重なったりするため。
     /// 届くまでは同じ大きさの灰色で場所を取っておく。
-    /// サーバーがアイコンのURLを返さなかったときも、灰色のままにする。大きさを0にしたときは、アイコンもgapも置かない。
+    /// サーバーがアバターのURLを返さなかったときも、灰色のままにする。大きさを0にしたときは、アバターもすき間も置かない。
     private func avatarAttachment(of account: Account, font: UIFont) -> NSAttributedString {
         let side = headerAvatarSide
         guard side > 0 else { return NSAttributedString() }
@@ -392,7 +392,7 @@ extension TimelineViewController {
         attachment.image = Self.shapedAvatar(image, side: side, shape: content.shape)
         attachment.bounds = CGRect(x: 0, y: max((font.ascender + font.descender - side) / 2, -font.pointSize * GlyphMetrics.emBoxDescent), width: side, height: side)
         let string = NSMutableAttributedString(attachment: attachment)
-        // 行の上の余白は、最初の文字の書体と絵文字の上端から測る（`GlyphMetrics.textTopInset(of:)`）。文はアイコンから始まることがあるので、書体を付けておく。
+        // 行の上の余白は、最初の文字の書体と絵文字の上端から測る（`GlyphMetrics.textTopInset(of:)`）。文はアバターから始まることがあるので、書体を付けておく。
         string.addAttribute(.font, value: font, range: NSRange(location: 0, length: string.length))
         // 画像の添付の文字には字送りが効かないので、後ろに空白を置き、空白の幅を差し引いた字送りで、gapを設定の値にする。
         let spaceWidth = (" " as NSString).size(withAttributes: [.font: font]).width
@@ -401,19 +401,19 @@ extension TimelineViewController {
         return string
     }
 
-    /// 名前の前に置くアイコンの一辺。
+    /// 名前の前に置くアバターの一辺。
     private var headerAvatarSide: CGFloat {
         settings.value(of: NotificationAppearanceCatalog.headerAvatarSize)
     }
 
-    /// 通知の組み方ごとに、`contentConfiguration(for:itemID:base:)`が描くアイコン。
+    /// 通知の組み方ごとに、`contentConfiguration(for:itemID:base:)`が描くアバター。
     func avatarKeys(for notification: MastodonNotification) -> [AvatarImageKey] {
-        // 投稿として組む通知は、投稿と同じアイコンを出し、誰が何をしたかの行にはアイコンを出さない。
+        // 投稿として組む通知は、投稿と同じアバターを出し、誰が何をしたかの行にはアバターを出さない。
         if case .post = notification.layout, let status = notification.status {
             return avatarKeys(for: status)
         }
         guard NotificationAppearance(notification.type).phrase.includesName else { return [] }
-        // レイアウトに置いていない部品のアイコンは出さないので、読まない。
+        // レイアウトに置いていない部品のアバターは出さないので、読まない。
         let placed = Set(settings.notificationLayout.parts)
         if notification.isGroup {
             guard placed.contains(.groupAvatars) else { return [] }
@@ -429,7 +429,7 @@ extension TimelineViewController {
         return notificationAvatarKey(of: notification.account, side: side).map { [$0] } ?? []
     }
 
-    /// 名前の前に差し込むアイコンの画像。文字に描き込むため、動くアイコンでも先頭のコマで止める。URLがなければnil。
+    /// 名前の前に差し込むアバターの画像。文字に描き込むため、動くアバターでも先頭のコマで止める。URLがなければnil。
     private func notificationAvatarKey(of account: Account, side: CGFloat) -> AvatarImageKey? {
         avatarContent(of: account).url.map { url in
             AvatarView.key(url: url, animates: false, side: side, scale: traitCollection.displayScale)
@@ -456,7 +456,7 @@ extension TimelineViewController {
 }
 
 extension NotificationAppearance {
-    /// 通知の種類の記号の色。
+    /// 通知の種類のアイコンの色。
     var color: UIColor {
         switch tint {
         case .accent: .tintColor
@@ -467,8 +467,8 @@ extension NotificationAppearance {
     }
 }
 
-/// 名前の前のアイコンの添付。角を丸めて再描画した画像のほかに、ストアから受け取った元のアイコンを持つ。
-/// ストアは、ほかで持たれている画像を使用中として捨てずに返すので、行が出ている間に元のアイコンを持っていないと、
+/// 名前の前のアバターの添付。角を丸めて描き直した画像のほかに、ストアから受け取った元のアバターを持つ。
+/// ストアは、ほかで持たれている画像を使用中として捨てずに返すので、行が出ている間に元のアバターを持っていないと、
 /// メモリ警告で手放したあと、行を組み直すたびに灰色に戻して再読み込みするため（docs/image-loading.mdの「メモリに持つ画像」）。
 private final class AvatarTextAttachment: NSTextAttachment {
     var source: UIImage?

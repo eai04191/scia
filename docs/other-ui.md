@@ -14,7 +14,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - `AppSettings`: 設定。サムネイルの回線の条件や、リンクを開く先もここから読む。アプリで1つ作るのはアプリのプリセットを読む設定で、ウィンドウに開いたアカウントの設定は`forAccount(_:)`で作り、そのアカウントのセッション（`AccountSession`）に渡す。ウィンドウの中の部品はそのアカウントの設定を読む（[preset.md](preset.md)）
 - `HTTPClient`: APIの外の通信の口。決まりは[network.md](network.md)
 - `NetworkConditionsMonitor`: 回線の見張り。サムネイルの条件（`thumbnailPolicy(settings:tuning:)`）と、電波が戻った回数（`recoveryCount`）を出す
-- `ImageStores`: アイコン、添付ファイル、カスタム絵文字の画像のストア（`avatars`、`media`、`emojis`）と、サーバーごとのカスタム絵文字のリスト（`customEmojis`）。置き場所、読み方、再読み込みの間隔まで組んである。UIは画像の型の作り方（`PlatformImageMaker`）だけを渡す。絵文字の画像のストアはアカウントごとに作らない
+- `ImageStores`: アバター、添付ファイル、カスタム絵文字の画像のストア（`avatars`、`media`、`emojis`）と、サーバーごとのカスタム絵文字のリスト（`customEmojis`）。置き場所、読み方、読み直しの間隔まで組んである。UIは画像の型の作り方（`PlatformImageMaker`）だけを渡す。絵文字の画像のストアは、アカウントごとに作らない
 - カスタム絵文字の画像は`ImageStores`が`emojiImageFiles`（`EmojiImageFiles`）に、端末に残した`api/v1/custom_emojis`の応答に載っている画像（A）とそれ以外（B）を分けて置く。応答が変わったら（`CustomEmojiCaches.onListsChanged`）、`EmojiImageFiles.updateListed(_:)`で分け直し、`EmojiPrefetch`でプリフェッチする。絵文字ピッカーのサムネイルは`emojiThumbnails`（`EmojiThumbnails`）。決まりは[animated-custom-emoji.md](animated-custom-emoji.md)
 - 絵文字の画像を、ほかの画面で描くより高く求めるとき（絵文字ピッカーのプレビューやマスなど）は、`EmojiImageStore`の`image(for:pixelHeight:retriesNow:requester:)`と`animation(for:pixelHeight:requester:)`に、`addListener`に渡した持ち主を渡す。再読み込みし終えたことはその持ち主にだけ知らせ、前の画像で描けているほかの画面を再描画させない。持ち主を渡さずに求めた画面があれば、すべてに知らせる
 - 設定のストレージの「絵文字」の中の行は、`EmojiStorageRow.rows(_:)`で数える
@@ -35,7 +35,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - 画面を出すときに`start(networkRecoveryCount:)`を1度呼び、`NetworkConditionsMonitor.recoveryCount`を渡す。やり直しの見張りと、アニメーションの設定を始める。通信はしない
 - そのあと`loadServerInfo()`を1度呼び、サーバーの版、投稿欄の既定、サーバーの機能を読む。起動してすぐのタイムラインの読み込みと同時に送ると、サーバーで順番待ちになってタイムラインが遅れるので、最初のタイムラインを読み終えてから呼ぶ（iOSでは`FeedTimelineModel.onInitialLoadFinished`）。`onPreferencesLoad`、`onCapabilitiesLoad`、`onCredentialsInvalid`は、呼ぶ前に置く
 - アカウントごとに1つ持つ部品は、セッションが作って持つ。UIでは作らない
-  - `accounts`（`AccountCache`）と`relationships`（`RelationshipCache`）: IDからアカウントと関係を引く。IDやハンドルしか持たない行き先（`AppDestination.profile(acct:)`など）は、ここから引く。`accounts`はセッションのクライアントとストリーミングが受け取ったアカウントを、読み始めた順で一番新しいものにしてキャッシュしている。人のアイコンや名前と、プロフィールを開くときに最初に出すアカウントは、ここから取る（[profile.md](profile.md)の「開いたときに出すアカウント」）
+  - `accounts`（`AccountCache`）と`relationships`（`RelationshipCache`）: IDからアカウントと関係を引く。IDやハンドルしか持たない行き先（`AppDestination.profile(acct:)`など）は、ここから引く。`accounts`は、セッションのクライアントとストリーミングが受け取ったアカウントを、読み始めた順で一番新しいものにして覚えている。人のアバターや名前と、プロフィールを開くときに最初に出すアカウントは、ここから取る（[profile.md](profile.md)の「開いたときに出すアカウント」）
   - `diagnostics`（`ConnectionDiagnostics`）: 接続の状態の画面に出す値。ストリーミングの状態とサーバーの版（`diagnostics.serverVersion`）は、セッションが入れる
   - `xPosts`（`XPostStore`）、`polls`（`PollVoting`）、`translations`（`StatusTranslationStore`）: Xの投稿、投票、自動翻訳。設定の変化（Xの投稿の展開、自動翻訳の言語など）は、セッションがストアへ流す。自動翻訳は訳す部品（`StatusTranslationSetup`）をセッションに渡したUIだけが持つ
   - 届いたものを再描画するのはUI。`xPosts.onChange`、`translations?.onChange`、`onTranslationSettingsChange`で受ける
@@ -68,7 +68,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - 行に出す文言はSciaCoreから読む。UIで書くと、同じ行がUIによって違う文言になる
   - 投稿と通知の行: `PostTexts`（固定された投稿、「続きを読む」、注意書きとフィルターの警告、ぼかしの文言、投票のボタン、まとめた通知の「ほかN人」）、`ReplyLabel.title`、`QuoteDisplay.Reason.title`、`MediaCover.title(of:)`
   - 通知の文は`NotificationAppearance.phrase`、投票の票数と期限は`PollDisplay.summary`、一覧の空と終わりの文は`TimelineTexts`
-  - 公開範囲の名前と記号: `VisibilityOption`の`title`と`symbolName`
+  - 公開範囲の名前とアイコン: `VisibilityOption`の`title`と`symbolName`
   - フォローのボタン: `FollowState.buttonTitle`。検索の種類と候補の行: `SearchCategory.title`、`SearchSuggestions.Action`の`title`と`symbolName`
   - 各画面: `NotificationPolicy.Item`と`Value`、`FilterResult.Context`と`Action`、`ReportCategory`、`StorageBreakdown.Category`、`ConnectionDiagnostics.StreamingState.title(of:)`の`title`など、値の型に文言がある
 - 値の型に結び付かない画面の文言は、画面ごとの`…Texts`にある。iOSのアプリは使う人に見える文言をすべてここか値の型から読む（`make lint`の`user_text_outside_core`で止めている）ので、iOSの画面にある文言はどれもSciaCoreで見つかる
@@ -113,10 +113,13 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
   - 対象の操作の画面（投稿、ユーザーなど）は`ObjectActionsScreen`。対象の名前と設定の場所は`ObjectEntity`
   - 選択肢の名前は値の型の`title`（`AccentColorChoice`、`InsertionMotion`、`LinkBrowser`、`ReblogVisibility`、`ComposeBarIdle`、`MediaDynamicRange`、`ImageUploadSize`、`VideoUploadSize`）
   - ストレージの画面は、内訳が`StorageBreakdown`、消すボタンが`StorageRemoveTarget`
-- 「投稿の見た目」と「通知の見た目」の分類と数値の項目は`AppearanceCatalog.groups`と`NotificationAppearanceCatalog.groups`、選んで決める項目は`AppearanceChoice`（分類ごとの並び、名前、部品、選べなくする条件、見本で示す場所）。分類の画面では選んで決める項目を数値の項目より上に並べる
+- 「投稿の見た目」と「通知の見た目」の画面は、レイアウトの部品ごとの画面と、部品に結び付かない分類の画面に分ける（`AppearancePage`と`NotificationAppearancePage`）。画面に並べるテキスト、数値の項目、選んで決める項目は、その型の`texts`、`values`、`choices`。数値の項目の定義は`AppearanceCatalog`と`NotificationAppearanceCatalog`、選んで決める項目の定義は`AppearanceChoice`（名前、部品、選べなくする条件、見本で示す場所）。どの画面でも、選んで決める項目を数値の項目より上に並べる
+- 見た目の設定のトップの画面の部品の行は`PartLayoutTree.partSwitches`。スイッチをオンにするのは`PartLayoutTree.showing(_:)`、オフにするのは`setting(isHidden:of:)`。レイアウトの画面の行に名前の下に出す状態は`PostLayoutEditorTexts.status(isHidden:visibility:)`
+- 見た目の設定のアイテムの画面で、見た目とレイアウトのどちらを開いて始めるかは`LayoutItemOrigin.initialPane`、開閉を付けるかは`LayoutItemPanes`、まとまりの名前は`LayoutItemPane.title`。レイアウトの画面のURLでの名前は`LayoutEditorScreen.layoutURLName`
 - プレビューに並べる見本は`AppearancePreviewSamples`と`NotificationAppearancePreviewSamples`。UIは見本に使う画像を用意して場所を渡し（`PreviewSampleSources`）、`ImageStores`の`localData`で通信せずに返す
-- iOSの見た目の設定で親のプリセットに従わせる操作は、分類を並べた画面の「すべて“親のプリセットの名前”に従う」（`AppearanceCatalog.resetAllTitle(parentName:)`）と、数値の行ごとの「“親のプリセットの名前”に従う」（`SettingsTexts.Appearance.followParent(name:)`）の2つ。分類ごとに戻す操作はない
+- iOSの見た目の設定で親のプリセットに従わせる操作は、トップの画面の「すべて“親のプリセットの名前”に従う」（`AppearanceCatalog.resetAllTitle(parentName:)`）、トップの画面とレイアウトの画面の部品と分類の行と「レイアウト」の行の長押しのメニューと、項目の行ごとの「“親のプリセットの名前”に従う」（`SettingsTexts.Appearance.followParent(name:)`）の3つ
 - 揃えて出すために応答を待つものは、`ResponseWait.limit`がたったら待つのをやめる（[vision.md](vision.md)の「想定外の応答への向き合い方」）
+- アイコンのピッカー（[symbol-picker.md](symbol-picker.md)）に並べるものは`SymbolPalette.content(query:symbols:categories:recentNames:recentLimit:)`が、検索語の有無で、まとまりごとの並びか検索の結果を返す。データは`SymbolCatalog`、端末で使えて描けるアイコンへの絞り込みは`SymbolPalette.available(_:on:isDrawable:)`（描けるかの確かめ方だけをUIが渡す）、最近使ったアイコンは`RecentSymbols`、文言は`SymbolPaletteTexts`と`SymbolPaletteSection.Kind.title`
 
 ## SciaCoreにあるが、iOSの画面の作りに合わせた部品
 
@@ -124,12 +127,12 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 
 ## ユーザーごとの表示
 
-- `AppSettings.userDisplays`は同じ`SettingsStore`を使う全セッションで共有する`UserDisplayStore`。`display(of:in:)`で`Account`または`LocalMention`から共有の`UserDisplay`を取得する。画面はその名前・絵文字・アイコンを読む。`avatar(animates:)`は全体設定と個別設定を合成したURLと再生可否を返す。送信・コピー・共有には元のアカウントを使う。
+- `AppSettings.userDisplays`は同じ`SettingsStore`を使う全セッションで共有する`UserDisplayStore`。`display(of:in:)`で`Account`または`LocalMention`から共有の`UserDisplay`を取得する。画面はその名前・絵文字・アバターを読む。`avatar(animates:)`は全体設定と個別設定を合成したURLと再生可否を返す。送信・コピー・共有には元のアカウントを使う。
 - `UserDisplayStore.save(_:for:in:imageData:)`と`remove(forKey:)`を編集・解除の入口にする。画像データはUIで切り抜いて渡す。永続化は`SettingsStore`へ委譲し、全ログインアカウントで共通、端末内保存、プリセット対象外。
 - SwiftUIは`UserDisplay`の読み取りを購読する。UIKitで描画済みの文字や画像を持つ画面は`UserDisplayStore.observeChanges()`を既存の再描画の購読に含める。画面ごとに変更設定のキーや優先順位を判断しない。
 - `AccountSession`は`ReceivedAccounts`の更新をセッションの`TaskScope`で購読し、既存の`AccountCache`で最新の情報を確認して表示モデルへ伝える。元情報は変更しない。表示モデルは直近の最大2,000人を保持し、画面が持ち続けているモデルは保持枠から外れても共有と更新を維持する。
 - セッション以外で作るクライアントも、同じ取得元の`ReceivedAccounts`・`AccountCache`・`AppSettings`を`UserDisplayStore.connect(accounts:settings:received:tasks:)`へ渡す。取得元の`TaskScope`は呼び出し側で保持し、終了時に閉じる。`ReceivedAccounts`の変化を読めるのは1か所だけなので、1つの取得元をつなぐのは1回にする。2回つなぐと、前のつなぎに変化が届かなくなる。`UserDisplayStore`は端末に1つなので、どのウィンドウから読む人も、つないだ1か所の変化で再描画される。ウィンドウに開いたアカウントのセッションとは取得元を分ける。
 - ローカルユーザーのキーには接続先でなくWebFingerドメインを使う。`AccountSession.loadUserDisplayDomain()`で取得・保持する。セッションを使わないUIは`MastodonClient.accountDomain()`の結果をアカウントごとの`AppSettings.setUserDisplayDomain(_:)`へ渡す。未取得ならローカルユーザーの保存は失敗する。編集前は`prepareUserDisplay(_:)`を待つ。一覧のハンドルから開くときは`resolveUserDisplayAccount(acct:)`で一致する人だけを解決する。
 - ハンドルしかない一覧では`UserDisplayLoader`で共有モデルを取得する。独自のアカウントキャッシュは持たず、未取得の元情報の通信と取消を画面の`TaskScope`で管理する。取得処理には`AccountSession.resolveUserDisplayAccount(acct:sharesRequests:)`へ`sharesRequests: false`を渡す。共有キャッシュの検索を待つと行の取り消しが検索へ伝わらないため、行の通信は共有しない。
-- 選択画像は`SettingsStore.userDisplayImageDirectory`に置く。テストでは一時ディレクトリを渡す。アイコンの読み込みは`ImageStores.avatars`を使う。
-- `UserAvatarSymbol`は自分用アイコンに選べるシンボルと表示名を持つ。画像の描画は各UIで行い、`UserDisplayStore.save`の`imageData`に渡す。
+- 選択画像は`SettingsStore.userDisplayImageDirectory`に置く。テストでは一時ディレクトリを渡す。アバターの読み込みは`ImageStores.avatars`を使う。
+- `UserAvatarSymbol`は自分用アバターに選べるアイコンと表示名を持つ。画像の描画は各UIで行い、`UserDisplayStore.save`の`imageData`に渡す。

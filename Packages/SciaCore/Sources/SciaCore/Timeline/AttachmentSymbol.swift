@@ -1,4 +1,4 @@
-/// レイアウトの部品「添付の記号」に並べる記号。決まりはdocs/post-layout.mdの「部品」にある。
+/// レイアウトの部品「添付のアイコン」に並べるアイコン。決まりはdocs/post-layout.mdの「部品」にある。
 public enum AttachmentSymbol: Hashable, Sendable {
     case image
     /// 動画とGIF。
@@ -19,7 +19,7 @@ public enum AttachmentSymbol: Hashable, Sendable {
         }
     }
 
-    /// 読み上げで、記号の代わりに読む名前。
+    /// 読み上げで、アイコンの代わりに読む名前。
     public var title: String {
         switch self {
         case .image: "画像"

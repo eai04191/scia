@@ -43,7 +43,7 @@ enum ProfileHeaderCatalog {
             status("long", "<p>固定された投稿の本文が長いときは、5行で切って末尾を省く。カードの高さは一番背の高いカードに揃うので、短い本文のカードも同じ高さになる。ここから先は省かれる部分の文。ここから先は省かれる部分の文。</p>", daysAgo: 1),
             status("media", "<p>添付ファイルのある投稿は、本文の右に小さく出す。<a href=\"https://example.com\">example.com</a></p>", media: [Fixtures.attachment("pinned-media", width: 1_200, height: 800, color: .systemOrange)], daysAgo: 30),
             status("warning", "<p>警告の下の本文。カードには出さない。</p>", spoilerText: "閲覧注意の警告の文", media: [Fixtures.attachment("pinned-warning", width: 800, height: 800)], daysAgo: 120),
-            status("sensitive", "<p>添付ファイルだけを閲覧注意にした投稿。カードではぼかして目の記号を出す。</p>", media: [Fixtures.attachment("pinned-sensitive", width: 800, height: 800, color: .systemRed, blurhash: "LEHV6nWB2yk8pyo0adR*.7kCMdnj")], sensitive: true, daysAgo: 400),
+            status("sensitive", "<p>添付ファイルだけを閲覧注意にした投稿。カードではぼかして目のアイコンを出す。</p>", media: [Fixtures.attachment("pinned-sensitive", width: 800, height: 800, color: .systemRed, blurhash: "LEHV6nWB2yk8pyo0adR*.7kCMdnj")], sensitive: true, daysAgo: 400),
             status("short", "<p>短い本文</p>", daysAgo: 800),
         ]
     }()
@@ -153,7 +153,7 @@ enum ProfileHeaderCatalog {
             CatalogState(title: "関係を読み込むのが長引いている（ボタンの中のインジケータ）") { header(fullAccount, .unknown, showsRelationshipActivity: true) },
             CatalogState(title: "関係を読み込めなかった（再試行をタップすると再読み込みする途中になる）") { header(fullAccount, .loadFailed) },
             CatalogState(title: "読み込めなかった関係を再読み込みしている途中") { header(fullAccount, .loadFailed, isReloadingRelationship: true) },
-            CatalogState(title: "自分（ボタンなし）、ヘッダー画像・自己紹介・補足情報・アイコンなし") {
+            CatalogState(title: "自分（ボタンなし）、ヘッダー画像・自己紹介・補足情報・アバターなし") {
                 header(Fixtures.account(acct: "me", avatar: nil), .myself)
             },
             CatalogState(title: "ほかのサーバーのbot") {
@@ -168,7 +168,7 @@ enum ProfileHeaderCatalog {
             CatalogState(title: "1文字のハンドル（ヒット領域の幅は44pt）") {
                 header(Fixtures.account(displayName: "短いハンドル", acct: "_"), .notFollowing(locked: false))
             },
-            CatalogState(title: "メディアのタブ、角丸のアイコン") { header(fullAccount, .following, tab: .media, avatarShape: .roundedSquare) },
+            CatalogState(title: "メディアのタブ、角丸のアバター") { header(fullAccount, .following, tab: .media, avatarShape: .roundedSquare) },
             CatalogState(title: "固定された投稿の棚（長い本文、添付ファイル、閲覧注意の警告、閲覧注意の添付ファイル、短い本文）") {
                 header(fullAccount, .following, pinned: pinnedStatuses)
             },
@@ -227,7 +227,7 @@ enum ProfileHeaderCatalog {
         )
     }
 
-    /// カードの色を確かめるアイコンの色。
+    /// カードの色を確かめるアバターの色。
     static let accentColors: [(name: String, color: UIColor)] = [
         ("オレンジ", UIColor(red: 1, green: 0.55, blue: 0, alpha: 1)),
         ("黄色", UIColor(red: 1, green: 0.85, blue: 0.1, alpha: 1)),
@@ -252,18 +252,18 @@ enum ProfileHeaderCatalog {
         ("自分", .myself),
     ]
 
-    /// アイコンの色とフォローの状態を選び、カードの色、文字とリンクの色、フォローのボタン、画面のティントカラーを、ライトとダークで並べる。
-    /// 実物と同じく、アイコンの画像から色を作り、チューニングの値で付ける。
+    /// アバターの色とフォローの状態を選び、カードの色、文字とリンクの色、フォローのボタン、画面のティントカラーを、ライトとダークで並べる。
+    /// 実物と同じく、アバターの画像から色を作り、チューニングの値で付ける。
     /// 組み合わせを全部並べず、選んだ1つだけを出す。ヘッダーを32並べると、Auto Layoutが1つの画面の制約をまとめて解くため、開くのに20秒以上かかったため。
     @MainActor
     static func accentStates() -> [CatalogState] {
-        [CatalogState(title: "アイコンの色とボタンの状態を選ぶ（上がライト、下がダーク）") { AccentPicker() }]
+        [CatalogState(title: "アバターの色とボタンの状態を選ぶ（上がライト、下がダーク）") { AccentPicker() }]
     }
 
     /// 選んだ色と状態の、ライトとダークのヘッダーの組。書き出して見比べるときにも使う。
     @MainActor
     static func accentPair(color: UIColor, followState: FollowState) -> UIView {
-        // ライトとダークで同じアイコンを使い、画像を作るのを1回にする。
+        // ライトとダークで同じアバターを使い、画像を作るのを1回にする。
         let account = accentAccount(avatar: Fixtures.imageURL(width: 120, height: 120, color: color))
         let stack = UIStackView(arrangedSubviews: [UIUserInterfaceStyle.light, .dark].map { style in
             accentHeader(account, followState: followState, style: style)
@@ -282,7 +282,7 @@ enum ProfileHeaderCatalog {
             super.init(frame: .zero)
             axis = .vertical
             spacing = 12
-            // 名前を並べると幅に収まらないので、アイコンの色の丸を並べる。
+            // 名前を並べると幅に収まらないので、アバターの色の丸を並べる。
             for (index, entry) in ProfileHeaderCatalog.accentColors.enumerated() {
                 let dot = UIGraphicsImageRenderer(size: CGSize(width: 18, height: 18)).image { context in
                     entry.color.setFill()

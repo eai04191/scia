@@ -12,7 +12,7 @@ public final class OtherAccount {
         /// `resolve=true`で投稿を探す。
         public var search: @Sendable (String) async throws -> [Status]
         public var interactions: StatusInteractions.Operations
-        /// そのアカウント自身のプロフィール。アカウントの行のアイコンに使う。
+        /// そのアカウント自身のプロフィール。アカウントの行のアバターに使う。
         public var profile: @Sendable () async throws -> Account
         /// そのアカウントと相手たちの関係をまとめて読む。
         public var relationships: RelationshipCache.Fetch
@@ -389,7 +389,7 @@ public final class OtherAccount {
         )
     }
 
-    /// そのアカウントとして読む人。`UserMenuActions`が求めるので持つが、アイコンは今のアカウントで探すため使わない。
+    /// そのアカウントとして読む人。`UserMenuActions`が求めるので持つが、アバターは今のアカウントで探すため使わない。
     private lazy var accounts = AccountCache { _ in [] }
 
     /// そのアカウントから見た投稿`status`の状態を反転する。同じ操作の結果を待っている間は何もせずfalseを返す。
@@ -438,7 +438,7 @@ public final class OtherAccount {
 extension OtherAccount {
     /// 「別のアカウントで」のサブメニュー。ほかのアカウントが1つなら「@usernameで」を直に置き、2つ以上なら`title`の中にアカウントごとの`@username`のサブメニューを並べる。ほかのアカウントがなければnil。
     /// サーバー名は、ユーザーのメニューの見出しと同じくサブタイトルに出す。名前に`@username@server`をそのまま置くと、長いサーバー名で途中から折り返されて読みにくいため。
-    /// アカウントの行には、そのアカウント自身のアイコンを付ける。
+    /// アカウントの行には、そのアカウント自身のアバターを付ける。
     /// - Parameter children: そのアカウントとしての中身。
     static func accountsMenu<Command>(_ accounts: [OtherAccount], title: String, symbolName: String, children: (OtherAccount) -> [MenuNode<Command>]) -> MenuNode<Command>? {
         guard !accounts.isEmpty else { return nil }

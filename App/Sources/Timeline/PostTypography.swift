@@ -35,9 +35,9 @@ struct PostTypography: Equatable {
         case pollOption
         /// 通知の、誰が何をしたかの行。
         case notificationHeader
-        /// 通知の種類を示す記号。
+        /// 通知の種類を示すアイコン。
         case notificationSymbol
-        /// メンションなどの投稿として出す通知の、前置き。
+        /// メンションなどの投稿として出す通知の、コンテキスト。
         case notificationContext
         /// フォローなどの通知で、誰が何をしたかの行の下に添えるハンドル。
         case notificationAccount
@@ -46,7 +46,7 @@ struct PostTypography: Equatable {
         /// 再掲する投稿が引用のある投稿であることを示す1行。
         case notificationQuotedNote
 
-        /// 役割の文字のテキスト（docs/appearance.mdの「テキスト」）。記号は文字ではないのでnil。
+        /// 役割の文字のテキスト（docs/appearance.mdの「テキスト」）。アイコンは文字ではないのでnil。
         var text: AppearanceText? {
             typealias T = AppearanceTexts
             return switch self {
@@ -81,7 +81,7 @@ struct PostTypography: Equatable {
             }
         }
 
-        /// 太さの項目。記号の大きさの項目のように、太さを持たない役割ではnil。
+        /// 太さの項目。アイコンの大きさの項目のように、太さを持たない役割ではnil。
         var weightSetting: AppearanceValue? { text?.weight }
 
         /// 大きさの項目。

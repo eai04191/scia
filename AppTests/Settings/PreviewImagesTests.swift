@@ -18,7 +18,7 @@ struct PreviewImagesTests {
         #expect(UIImage(data: data) != nil)
     }
 
-    /// 見本のアイコンと絵文字の絵は、四隅まで不透明。アイコンの形と角の丸さで切り抜くときも、切り抜かれない絵文字でも、元のアイコンの角丸の透明な部分が見えないようにするため。
+    /// 見本のアバターと絵文字の絵は、四隅まで不透明。アバターの形と角丸の丸みで切り抜くときも、切り抜かれない絵文字でも、元のアバターの角丸の透明な部分が見えないようにするため。
     @Test func avatarCornersAreOpaque() async throws {
         let url = try #require(PreviewImages.avatarURL())
         let data = try await AppDependencies.imageData(from: url)
@@ -37,7 +37,7 @@ struct PreviewImagesTests {
         }
     }
 
-    /// 見本の動くアイコンのコマの長さは、どれも1/100秒で割り切れる。アイコンの再生（`AvatarImageStore`）は1/100秒に丸め、絵文字の再生は丸めないため、割り切れないとアイコンだけ速く動く。
+    /// 見本の動くアバターのコマの長さは、どれも1/100秒で割り切れる。アバターの再生（`AvatarImageStore`）は1/100秒に丸め、絵文字の再生は丸めないため、割り切れないとアバターだけ速く動く。
     @Test func animatedAvatarFrameDurationsAreWholeCentiseconds() async throws {
         let url = try #require(await PreviewImages.animatedAvatarWhenReady())
         let data = try await AppDependencies.imageData(from: url)

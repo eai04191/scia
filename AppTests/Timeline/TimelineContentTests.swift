@@ -38,7 +38,7 @@ struct TimelineContentTests {
         #expect(content.symbolName == "star.fill")
     }
 
-    /// 絵文字やアイコンの画像が届いて同じ大きさで再描画したあとも、読み上げの要素は画面上の文字の位置を指したままにする。
+    /// 絵文字やアバターの画像が届いて同じ大きさで描き直したあとも、読み上げの要素は画面上の文字の位置を指したままにする。
     @Test func notificationAccessibilityFrameSurvivesRedrawWithoutLayout() throws {
         let status = try #require(StatusFactory.make(count: 1, startingAt: 100).first)
         let actor = Account(id: "2", username: "bob", acct: "bob@remote.example", displayName: "Bob", avatar: status.account.avatar)
@@ -57,7 +57,7 @@ struct TimelineContentTests {
         #expect(element.accessibilityFrameInContainerSpace == laidOut)
     }
 
-    /// メンションはホームの投稿と同じ見た目にし、誰が何をしたかの前置きを足す。
+    /// メンションはホームの投稿と同じ見た目にし、誰が何をしたかを示す通知のコンテキストを足す。
     @Test func mentionLooksLikePostWithContext() throws {
         let status = try #require(StatusFactory.make(count: 1, startingAt: 100).first)
         let notification = MastodonNotification(id: "1", type: .mention, createdAt: Date(timeIntervalSince1970: 0), account: status.account, status: status)

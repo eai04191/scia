@@ -2,7 +2,12 @@ import Foundation
 
 /// レイアウトの編集画面の文言。決まりはdocs/post-layout.mdの「編集画面」にある。
 public enum PostLayoutEditorTexts {
+    /// トップの画面の「レイアウト」の行と、そこから開くレイアウトの画面の題。
     public static let title = "レイアウト"
+    /// アイテムの画面の、見た目の項目のまとまり。
+    public static let appearanceItems = "見た目"
+    /// アイテムの画面の、レイアウトの項目のまとまり。
+    public static let layoutItems = "レイアウト"
     public static let unplacedSection = "置いていない部品"
     /// 何も置いていないときの、木の節の行。
     public static let emptyTree = "なし"
@@ -42,15 +47,15 @@ public enum PostLayoutEditorTexts {
 
     public static func title(of part: PostLayoutPart) -> String {
         switch part {
-        case .contextSymbol: "前置きの記号"
-        case .boosterAvatar: "ブーストした人のアイコン"
-        case .contextText: "前置きの文字"
-        case .avatar: "アイコン"
+        case .contextSymbol: "コンテキストのアイコン"
+        case .contextAvatar: "コンテキストのアバター"
+        case .contextText: "コンテキストの文字"
+        case .avatar: "アバター"
         case .name: "名前"
         case .handle: "ハンドル"
         case .time: "時刻"
-        case .visibility: "公開範囲の記号"
-        case .edited: "編集済みの“*”"
+        case .visibility: "公開範囲のアイコン"
+        case .edited: "編集済みのアイコン"
         case .filterWarning: "フィルターの警告"
         case .spoiler: "注意書き"
         case .spoilerText: "注意書きの文字"
@@ -59,7 +64,7 @@ public enum PostLayoutEditorTexts {
         case .media: "メディア"
         case .linkCard: "リンクカード"
         case .quote: "引用"
-        case .attachmentSymbols: "添付の記号"
+        case .attachmentSymbols: "添付のアイコン"
         case .reactions: "絵文字のリアクション"
         case .filterNote: "フィルターの注記"
         case .actionBar: "アクションバー"
@@ -124,14 +129,6 @@ public enum PostLayoutEditorTexts {
     public static let wrapInGrid = "グリッドで囲む"
     public static let unwrap = "コンテナを解除"
 
-    // MARK: すき間を整える（docs/post-layout.mdの「すき間を整える」）
-
-    /// 編集画面の右上のボタン。レイアウト全体を整える。
-    public static let tidySpacing = "すき間を整える"
-    /// コンテナの指定の画面の行。そのコンテナの中を整える。
-    public static let tidyInnerSpacing = "中のすき間を整える"
-    public static let tidyConfirmation = "手で変えたすき間は上書きされます。"
-    public static let tidy = "整える"
     public static let remove = "レイアウトから外す"
     public static let place = "レイアウトに置く"
 
@@ -177,6 +174,7 @@ public enum PostLayoutEditorTexts {
     public static let priority = "優先度"
     public static let excludedFromAlignment = "整列の基準にしない"
     public static let visibility = "表示"
+    public static let visibilityCondition = "表示する条件"
     public static let singleLine = "折り返さない"
     public static let truncationThreshold = "この行数を超えたら切る"
     public static let truncatedLines = "切ったときの行数"
@@ -204,10 +202,16 @@ public enum PostLayoutEditorTexts {
 
     public static func title(of visibility: PostLayout.Visibility) -> String {
         switch visibility {
-        case .always: "いつも"
+        case .always: "なし"
         case .spoilerOpened: "注意書きを開いたとき"
         case .actionBarOpened: "アクションバーを開いたとき"
         }
+    }
+
+    /// 編集モードの木の行に、名前の下に出す子の状態。「表示」がオフなら「非表示」、オンなら「表示する条件」。条件がなければnil。
+    public static func status(isHidden: Bool, visibility: PostLayout.Visibility) -> String? {
+        if isHidden { return "非表示" }
+        return visibility == .always ? nil : title(of: visibility)
     }
 
     /// 揃え方の選択肢。横並びでは縦の位置を、縦並びでは横の位置を揃えるので、向きで名前を変える。

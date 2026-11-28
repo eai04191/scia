@@ -96,7 +96,7 @@ public enum PostTexts {
     /// 引用元がフィルターの「隠す」に一致したときに、カードの代わりに出す1行。
     public static let quoteFiltered = "フィルターで隠しました"
 
-    /// アイコンや名前のタップで開くプロフィールを、VoiceOverで開く操作の名前。
+    /// アバターや名前のタップで開くプロフィールを、VoiceOverで開く操作の名前。
     public static func openProfile(name: String) -> String {
         "\(name)のプロフィール"
     }

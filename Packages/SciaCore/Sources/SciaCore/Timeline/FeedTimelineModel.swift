@@ -666,12 +666,12 @@ public final class FeedTimelineModel {
         case .entriesChanged:
             showEntries()
         }
-        // 挿入までに読み終えられるよう、届いたらすぐアイコンを読み始める。
+        // 挿入までに読み終えられるよう、届いたらすぐアバターを読み始める。
         display?.prefetchAvatars(of: store.pending.map(TimelineEntry.status))
     }
 
     /// 最初の新着が届いてから間隔をおいて、溜まった新着をまとめて挿入する。
-    /// 挿入する前に、新着のアイコンが読み込み終わるのを上限まで待ち、行が出た時点でアイコンを描けているようにする。
+    /// 挿入する前に、新着のアバターが読み込み終わるのを上限まで待ち、行が出た時点でアバターを描けているようにする。
     private func scheduleInsertion() {
         let interval = tuning.value(of: TuningCatalog.insertionInterval)
         run(.display) { model in

@@ -112,7 +112,7 @@ public struct UserMenuActions {
     public let isExcludedFromAutoTranslation: @MainActor (_ acct: String) -> Bool?
     /// その人を自動翻訳の対象外にするか、対象に戻す。
     public let excludeFromAutoTranslation: @MainActor (Bool, _ acct: String) -> Void
-    /// セッションで読んだアカウント。メンションされたユーザーのように、アイコンのURLが手元にない相手のアイコンを出すのに使う。
+    /// セッションで読んだアカウント。メンションされたユーザーのように、アバターのURLが手元にない相手のアバターを出すのに使う。
     public let accounts: AccountCache
     /// 「別のアカウントで」に並べる、ログインしているほかのアカウント。メニューを組むたびに呼ぶので、通信を起こさない。
     public let otherAccounts: @MainActor () -> [OtherAccount]
@@ -166,9 +166,9 @@ public struct UserMenuActions {
     }
 }
 
-/// ユーザーのメニュー。投稿のメニューのサブメニュー、アイコンや人のリストの行、本文や自己紹介のメンション、プロフィール画面の「…」で、同じ並びから組む。
+/// ユーザーのメニュー。投稿のメニューのサブメニュー、アバターや人のリストの行、本文や自己紹介のメンション、プロフィール画面の「…」で、同じ並びから組む。
 /// 決まりはdocs/menus.mdの「ユーザーのメニュー」にある。項目の名前、並び、出す条件、見出しはここだけが知る。
-/// 選択したときの動き（共有のシートを出す起点、プロフィールを開く先）と、人のアイコンの画像は、出す場所が決める。
+/// 押したときの動き（共有のシートを出す起点、プロフィールを開く先）と、人のアバターの画像は、出す場所が決める。
 @MainActor
 public struct UserMenuTree {
     public let subject: UserMenuSubject
@@ -188,16 +188,16 @@ public struct UserMenuTree {
         self.reportableStatusID = reportableStatusID
     }
 
-    /// 投稿のメニューに置く、`@acct`のサブメニュー。サブメニューの項目にその人のアイコンを付け、中の「プロフィール」は記号のままにする。同じ顔が2つ並ばないようにするため。
+    /// 投稿のメニューに置く、`@acct`のサブメニュー。サブメニューの項目にその人のアバターを付け、中の「プロフィール」はアイコンのままにする。同じ顔が2つ並ばないようにするため。
     /// カスタマイズのほかの中身が1つで、「その他」にカスタマイズのほかに何もなければ、サブメニューにせず「@acctのプロフィール」のように直接並べ、カスタマイズは出さない。出す項目がなければnil。
     /// 関係の再読み込みは、投稿のメニューに出る人をまとめて1回で頼むため、ここでは頼まない。
-    /// - Parameter avatar: その人のアイコン。nilならアイコンを付けない。
+    /// - Parameter avatar: その人のアバター。nilならアバターを付けない。
     public func submenu(groups: MenuLayout<UserMenuItem>.Groups, avatar: MenuAvatar?) -> MenuNode<UserMenuCommand>? {
         // 関係の項目は読んでから中身が決まり、名前に相手を入れられないため、1つだけでもサブメニューにする。
         let others = groups.excludingCustomize
         // 「別のアカウントで」も、名前に相手を入れられないため同じ。
         if others.more.isEmpty, others.main.count == 1, let only = others.main.first?.items, only.count == 1, !only[0].isRelation, only[0] != .otherAccounts {
-            // サブメニューの項目に付けるアイコンがないので、「プロフィール」にその人のアイコンを付ける。
+            // サブメニューの項目に付けるアイコンがないので、「プロフィール」にその人のアバターを付ける。
             return Items(tree: self, groups: others, inSubmenu: false, offersProfile: true, profileAvatar: avatar).nodes(for: only[0]).first
         }
         let children = nodes(groups: groups, offersProfile: true, profileAvatar: nil)
@@ -206,9 +206,9 @@ public struct UserMenuTree {
         return .submenu(heading.title, subtitle: heading.subtitle, icon: avatar.map { .avatar($0, fallbackSymbol: nil) }, children)
     }
 
-    /// 単独で出すメニュー（アイコンや人のリストの行、本文や自己紹介のメンション）。サブメニューの項目がないので、「プロフィール」にその人のアイコンを付ける。
+    /// 単独で出すメニュー（アバターや人のリストの行、本文や自己紹介のメンション）。サブメニューの項目がないので、「プロフィール」にその人のアバターを付ける。
     /// 単独で出すメニューの見出しでは、UIKitがサブタイトルを描かないため、サーバー名を2行目に置く。出す項目がなければnil。
-    /// - Parameter avatar: 「プロフィール」に付けるその人のアイコン。出せなければ記号を付ける。
+    /// - Parameter avatar: 「プロフィール」に付けるその人のアバター。出せなければアイコンを付ける。
     public func menu(groups: MenuLayout<UserMenuItem>.Groups, avatar: MenuAvatar?) -> MenuNode<UserMenuCommand>? {
         let children = nodes(groups: groups, offersProfile: true, profileAvatar: avatar)
         guard !children.isEmpty else { return nil }
@@ -253,7 +253,7 @@ public struct UserMenuTree {
         /// 見出しのあるメニューに並べる。falseなら、投稿のメニューに直接並べるため、名前に相手を入れる。
         let inSubmenu: Bool
         let offersProfile: Bool
-        /// 「プロフィール」に付けるアイコン。nilなら記号を付ける。
+        /// 「プロフィール」に付けるアバター。nilならアイコンを付ける。
         let profileAvatar: MenuAvatar?
         /// メニューを1回開く間、関係の項目で分け合う、相手の探し方と関係の読み方。
         let load: UserRelationLoad?
@@ -527,7 +527,7 @@ extension UserMenuTree {
         }
     }
 
-    /// 「別のアカウントで」を出す並びなら、ほかのアカウントのアイコンを読み、前に見つけたこの人との関係を、そのアカウントで再読み込みする。
+    /// 「別のアカウントで」を出す並びなら、ほかのアカウントのアバターを読み、前に見つけたこの人との関係を、そのアカウントで読み直す。
     /// 組んだメニューはキャッシュしていた関係のまま出し、再読み込みした関係は次に開いたときから使う。メニューを開くときだけ呼ぶ。組むたびに呼ぶと、スクロールで投稿を組むたびにほかのサーバーへ通信するため。
     /// - Parameter groups: メニューを組んだ並び。
     public func refreshOtherAccounts(groups: MenuLayout<UserMenuItem>.Groups) {

@@ -37,7 +37,7 @@ final class SessionController {
     private let serverFeeds: ServerFeedRegistry
     /// タブに置いたプロフィール。並びに出たときに作る。
     private let profileTabs: ProfileTabRegistry
-    /// タブに置いたプロフィールで、記号の代わりに出すその人のアイコン。設定の並びにも出す。
+    /// タブに置いたプロフィールで、アイコンの代わりに出すその人のアバター。設定の並びにも出す。
     let profileTabIcons: ProfileTabIcons
     /// ハッシュタグのメニューやタップで、開いたタイムラインにプッシュしたハッシュタグのタイムライン。
     private let pushedFeeds: PushedFeedRegistry
@@ -243,7 +243,7 @@ final class SessionController {
     private var myAccountLoad: Task<Void, Never>?
     /// 最後の`myAccount()`の読み込みが失敗した理由。待っていた呼び出しに返す。
     private var myAccountLoadError: (any Error)?
-    /// セッションで読んだアカウント。メニューと投稿欄の補完に、メンションされたユーザーのアイコンを出すのに使う。
+    /// セッションで読んだアカウント。メニューと投稿欄の補完に、メンションされたユーザーのアバターを出すのに使う。
     /// 補完の口は`init`の中で`self`より先に作るので、それより前に作る。
     private let accounts: AccountCache
     /// 読んだ自分のフィルター。ハッシュタグのメニューの「ミュート」を、メニューを組むときに決めるのに使う。
@@ -922,7 +922,7 @@ final class SessionController {
         }
     }
 
-    /// デモの通知。差出人は自分のアカウントにし、実物の通知と同じくアイコンと名前を出す。
+    /// デモの通知。差出人は自分のアカウントにし、実物の通知と同じくアバターと名前を出す。
     private func showStatusBarTickerDemo() {
         tasks.run(.action) { [weak self] in
             guard let self else { return }
@@ -959,14 +959,14 @@ final class SessionController {
         }
     }
 
-    /// 投稿欄の書いているアカウントのアイコンは切り抜いた画像で持つので、アイコンの角の丸みが変わったら切り抜き直す。
+    /// 投稿欄の書いているアカウントのアバターは切り抜いた画像で持つので、アバターの角の丸みが変わったら切り抜き直す。
     private func observeAvatarShape() {
         withObservationTracking {
             _ = settings.avatarShape
         } onChange: { [weak self] in
             Task(.withoutRequests) { @MainActor in
                 guard let self, !self.tasks.isClosed else { return }
-                // ほかのアカウントで書いているときだけ、書いているアカウントのアイコンを出している。
+                // ほかのアカウントで書いているときだけ、書いているアカウントのアバターを出している。
                 let id = self.composer.model.writingAccountID
                 if id != self.credential.id, let source = self.composeSource(for: id) {
                     self.loadWritingAccountAvatar(of: source)
@@ -1093,7 +1093,7 @@ final class SessionController {
         }
     }
 
-    /// 並びに出ているプロフィールのアカウントとアイコンを読む。タブのアイコンに使うので、開くのを待たず、切り替えタブで選んでいなくても読む。
+    /// 並びに出ているプロフィールのアカウントとアバターを読む。タブのアイコンに使うので、開くのを待たず、切り替えタブで選んでいなくても読む。
     /// 読めているものは再読み込みしない。読めなかったものは、並びが変わるたびに再読み込みする。決まりはdocs/tabs.mdの「プロフィール」にある。
     private func loadProfileTabIcons(_ placement: TabPlacement) {
         for item in placement.tabs + placement.switchable where item.isProfile && !profileTabIcons.hasAvatar(for: item) {
@@ -1102,7 +1102,7 @@ final class SessionController {
         }
     }
 
-    /// タブに置いたプロフィールの、タブに出すその人のアイコンを読む。読めなければ記号のままにする。
+    /// タブに置いたプロフィールの、タブに出すその人のアバターを読む。読めなければアイコンのままにする。
     private func loadProfileTabIcon(of account: Account, for item: TabItem) {
         let source = settings.userDisplays.display(of: account, in: settings).avatarStatic
         profileTabIcons.prepareAvatar(forAccountID: account.id, source: source)
@@ -1400,12 +1400,12 @@ final class SessionController {
         return button
     }
 
-    /// プロフィールを足したとき、飛ばすその人のアイコンを読み込むのを待つ長さ。過ぎたら記号で飛ばす。
+    /// プロフィールを足したとき、飛ばすその人のアバターを読み込むのを待つ長さ。過ぎたらアイコンで飛ばす。
     private static let tabAddFlightIconWait: Duration = .milliseconds(200)
 
     /// 足した項目のアイコンを、「タブ」ボタンから切り替えタブへ飛ばす。決まりはdocs/tabs.mdの「ユーザーのハッシュタグ」にある。
     /// 切り替えタブのボタンを見分けられないときと、「視差効果を減らす」がオンのときは飛ばさない。
-    /// プロフィールは、その人のアイコンを決まった長さだけ待って読み、読めなければ記号で飛ばす。選択してから飛び出すまでが遅れて、別の画面で飛ばないようにするため。
+    /// プロフィールは、その人のアバターを決まった長さだけ待って読み、読めなければアイコンで飛ばす。押してから飛び出すまでが遅れて、別の画面で飛ばないようにするため。
     private func flyAddedTab(_ item: TabItem, avatarURL: URL?, from barItem: UIBarButtonItem?) {
         guard !UIAccessibility.isReduceMotionEnabled, let barItem, let window = tabs.tabBarController.view.window,
               let destination = tabs.switchTabButton, destination.window === window,
@@ -1621,7 +1621,7 @@ final class SessionController {
 
     // MARK: - プロフィール
 
-    /// アイコンや通知の送った人のように、探さずに開けるプロフィールを開く。後から選択したものを勝たせるため、探している途中のプロフィールは止める。
+    /// アバターや通知の送った人のように、探さずに開けるプロフィールを開く。後から押したものを勝たせるため、探している途中のプロフィールは止める。
     private func openProfile(_ account: Account, from source: UIViewController) {
         profileOpening.cancel()
         pushProfile(account, from: source)
@@ -2507,7 +2507,7 @@ final class SessionController {
         applyComposeDefaults()
     }
 
-    /// 投稿欄の、書いているアカウントの行のアイコンを読む。読めなければ記号のままにする。
+    /// 投稿欄の、書いているアカウントの行のアバターを読む。読めなければアイコンのままにする。
     private func loadWritingAccountAvatar(of source: ComposeSource) {
         let scale = tabs.tabBarController.traitCollection.displayScale
         let side = UIFontMetrics(forTextStyle: .footnote).scaledValue(for: 18)
@@ -3077,7 +3077,7 @@ final class SessionController {
                 notices.showTransient(Notice(id: "user.autoTranslationChanged", kind: .success, title: title), duration: AppDependencies.tuning.value(of: TuningCatalog.mediaSavedChipDuration))
             },
             accounts: accounts,
-            // メニューを組むたびに呼ばれるので、アイコンを読まない。開いたときにメニューが読む。
+            // メニューを組むたびに呼ばれるので、アバターを読まない。開いたときにメニューが読む。
             otherAccounts: { [weak self] in self?.otherAccounts.list(loadsProfiles: false) ?? [] },
             performAsOtherAccount: { [weak self] account, action in
                 self?.perform(action, as: account)
@@ -4389,9 +4389,9 @@ final class SessionController {
         // 通知の設定は、通知のタイムラインを読めたときにも再読み込みするが、読めなかったときや通知のタブを無効にしているときも読むよう、ここでも読む。
         notificationPolicy.reload(purpose: .display)
         loadProfileTabIcons(tabs.placement)
-        // 「別のアカウントで」の行に出す、ほかのアカウントのアイコン。
+        // 「別のアカウントで」の行に出す、ほかのアカウントのアバター。
         otherAccounts.loadProfiles()
-        // 投稿欄の「投稿するアカウント」の行に出す、このアカウント自身のアイコン。
+        // 投稿欄の「投稿するアカウント」の行に出す、このアカウント自身のアバター。
         tasks.run(.display) { [weak self] in _ = try? await self?.myAccount(purpose: .display) }
         loadTabSources()
         announcements.start()
@@ -4996,7 +4996,7 @@ private final class ServerFeedRegistry {
 private final class ProfileTabRegistry {
     private struct Entry {
         let navigation: ContentNavigationController
-        /// アカウントを読む画面。プロフィール画面に差し替えたあとも、アイコンを再読み込みするのに使う。
+        /// アカウントを読む画面。プロフィール画面に差し替えたあとも、アバターを読み直すのに使う。
         let loading: ProfileTabLoadingViewController
         /// この項目で始めた処理の持ち主。外したときに閉じ、読み込みと新着の再読み込みを止める。
         let tasks: TaskScope

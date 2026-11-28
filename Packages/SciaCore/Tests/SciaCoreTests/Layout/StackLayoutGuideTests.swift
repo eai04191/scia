@@ -68,7 +68,7 @@ struct StackLayoutGuideTests {
         StackLayoutMeasure(size: CGSize(width: min(width, 50), height: 20), visualTop: 4, visualBottom: 4)
     }
 
-    /// 縦並びと、グリッドの行のすき間は、字面の端どうしの区間を残す。エンジンはすき間を字面の端どうしで取るため、枠どうしの間とは違う。
+    /// 縦並びのすき間は、字面の端どうしの区間を残す。エンジンはすき間を字面の端どうしで取るため、枠どうしの間とは違う。
     @Test func verticalGapsAreBetweenGlyphEdges() throws {
         var stack = StackLayoutStack<PostLayoutPart>(axis: .vertical, children: [
             StackLayoutChild(.part(.name), length: .fit),
@@ -79,6 +79,28 @@ struct StackLayoutGuideTests {
         let gap = try #require(result.guides.first?.verticalGaps.first)
         #expect(gap.end - gap.start == 8)
         #expect(gap.start == 16)
+    }
+
+    /// グリッドの行のすき間は、行の枠どうしのあいだだけを残す。文字の上端で揃えて下がったアバターの上は、行の中なので含めない。
+    @Test func gridRowGapIsBetweenRows() throws {
+        var grid = StackLayoutGrid<PostLayoutPart>(columns: [.fit, .fill], rowSpacing: 8, alignment: .textTop, children: [
+            StackLayoutChild(.spacer),
+            StackLayoutChild(.part(.name)),
+            StackLayoutChild(.part(.avatar)),
+            StackLayoutChild(.part(.time)),
+        ])
+        grid.guideTag = []
+        let result = try #require(StackLayout.layout(Node.grid(grid), width: 200) { part, width in
+            part == .avatar ? StackLayoutMeasure(size: CGSize(width: 40, height: 40)) : Self.textMeasure(part, width)
+        })
+        let guide = try #require(result.guides.first)
+        let rows = guide.rows.sorted { $0.index < $1.index }
+        try #require(rows.count == 2)
+        let gap = try #require(guide.verticalGaps.first)
+        #expect(gap.start == rows[0].end)
+        #expect(gap.end == rows[1].start)
+        let avatar = try #require(result.frames[.avatar])
+        #expect(gap.end < avatar.minY)
     }
 
     /// 中央に寄せた横並びをグリッドのマスに置いても、外枠はマスに収まる。「整列の基準にしない」子の枠は、残りの最初の子の左に置く。
@@ -191,7 +213,7 @@ struct StackLayoutGuideTests {
     @Test func tagsSurviveRemovalAndMatchTreePaths() throws {
         let layout = PostLayout.standard
         let tree = PostLayoutTree(layout)
-        let tagged = layout.taggingGuides().removing([.contextText, .contextSymbol, .boosterAvatar])
+        let tagged = layout.taggingGuides().removing([.contextText, .contextSymbol, .contextAvatar])
         let result = try #require(StackLayout.layout(tagged.stackNode { CGFloat($0.value()) }, width: 320, measure: Self.measure))
         #expect(!result.guides.isEmpty)
         let boxPaths = Set(Self.boxIDs(in: tree.root).compactMap { tree.path(of: $0) })

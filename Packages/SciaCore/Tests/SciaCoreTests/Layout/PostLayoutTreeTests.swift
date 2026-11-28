@@ -68,7 +68,7 @@ struct PostLayoutTreeTests {
         #expect(wrapped.item(box)?.padding == PostLayout.Padding(leading: 4))
         #expect(wrapped.item(box)?.length == .fixed(80))
         #expect(wrapped.item(.part(.media))?.padding == .zero)
-        // 新しいコンテナの中のすき間は、整えたときと同じく、部品だけの縦並びなので段2。
+        // 新しいコンテナの中のすき間は、部品だけの縦並びなので段2。
         #expect(wrapped.item(box)?.box?.gap == .level(.s2))
         let unwrapped = try #require(wrapped.unwrapping(box))
         #expect(unwrapped.layout == Self.layout)
@@ -172,19 +172,29 @@ struct PostLayoutTreeTests {
         #expect(removed.unplacedParts.contains(.body) && removed.unplacedParts.contains(.media))
     }
 
-    /// ルートのコンテナを外すと、何も残さず、すべての部品が置いていない部品になる。保存するレイアウトは、横並びに本文だけを置いたもの。
-    /// そこから部品を置くと、その部品だけを横並びのコンテナに置いたレイアウトになる。
+    /// ルートのコンテナを外すと、何も残さず、すべての部品が置いていない部品になる。保存するレイアウトは、部品を足さずに、中身のない縦並びをルートにした空のもの。
+    /// そこから部品を置くと、置いた数によらず、その部品だけを縦並びのコンテナに置いたレイアウトになる。
     @Test func removingTheRootEmptiesTheTree() throws {
         let tree = PostLayoutTree(Self.layout)
         let empty = try #require(tree.removing(tree.root.id))
         #expect(empty.isEmpty)
         #expect(empty.placedParts.isEmpty)
         #expect(empty.unplacedParts == PostLayoutPart.allCases)
-        #expect(empty.layout == PostLayoutTree.emptyFallback)
-        #expect(PostLayoutFile.read(PostLayoutFile.write(empty.layout)) == .success(PostLayoutTree.emptyFallback))
+        let emptyLayout = PostLayout(root: .stack(PostLayout.Stack(axis: .vertical, children: [])))
+        #expect(empty.layout == emptyLayout)
+        #expect(PostLayoutFile.read(PostLayoutFile.write(empty.layout)) == .success(emptyLayout))
+        #expect(PostLayoutTree(emptyLayout).isEmpty)
         #expect(empty.removing(empty.root.id) == nil)
         let placed = try #require(empty.placing(.name))
-        #expect(placed.layout == PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, gap: .level(.s1), children: [.part(.name, length: .fit)]))))
+        #expect(placed.layout == PostLayout(root: .stack(PostLayout.Stack(axis: .vertical, children: [.part(.name, length: .fit)]))))
+    }
+
+    /// 中身のない横並びをルートにしたファイルを読んでも、何も置いていないところへ置く部品は縦並びのコンテナに入る。読み込み元によって囲むコンテナを変えないため。
+    @Test func importedEmptyHorizontalRootPlacesIntoVertical() throws {
+        let tree = PostLayoutTree(PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, children: []))))
+        #expect(tree.isEmpty)
+        let placed = try #require(tree.placing(.name)?.placing(.body))
+        #expect(placed.layout == PostLayout(root: .stack(PostLayout.Stack(axis: .vertical, children: [.part(.name, length: .fit), .part(.body, length: .fit)]))))
     }
 
     /// 閉じたコンテナの名前は、中の部品をかっこで添え、区切りは部品のあいだだけを指す。
@@ -195,61 +205,34 @@ struct PostLayoutTreeTests {
         #expect(title.separators.first.map { String(title.text[title.text.startIndex..<$0.lowerBound]) } == "横並び（名前")
     }
 
-    /// 最後の部品を外して空になったときも、ルートを外したときと同じく、次に置く部品は横並びのコンテナに入る。
+    /// 最後の部品を外して空になったときも、ルートを外したときと同じく、次に置く部品は縦並びのコンテナに入る。
     @Test func emptyingByRemovingTheLastPartAlsoResetsTheRoot() throws {
         let tree = PostLayoutTree(PostLayout(root: .stack(PostLayout.Stack(axis: .vertical, alignment: .end, justification: .end, children: [.part(.body)]))))
         let empty = try #require(tree.removing(.body))
         #expect(empty.isEmpty)
-        #expect(empty.root.box == PostLayoutTree.Box(axis: .horizontal, alignment: .start, justification: .start, gap: .level(.s1)))
+        #expect(empty.root.box == PostLayoutTree.Box(axis: .vertical, alignment: .start, justification: .start, gap: .none))
     }
 
-    /// 組み込みのレイアウトと、アイコンの下を空けない並び、名前とハンドルを2段に分ける並びは、整えてもすき間が変わらない。
-    @Test(arguments: [PostLayout.standard, .compact] + [(true, false), (false, true), (true, true)].map { PostLayout.standard(wrapsBelowAvatar: $0.0, stacksNames: $0.1) })
-    func tidyingKeepsBuiltInSpacing(layout: PostLayout) throws {
-        let tree = PostLayoutTree(layout)
-        #expect(try #require(tree.tidyingSpacing(in: tree.root.id)).layout == layout)
-    }
-
-    /// 横並びは部品だけなら段1、コンテナを含めば段2。縦並びは段2で、直接の子の縦並びより1段大きくする。指定のコンテナの外は変えない。
-    @Test func tidyingFollowsTheShape() throws {
+    /// 囲んで作ったコンテナのすき間は、子の形から決める。横並びとグリッドの列は、部品だけなら段1、コンテナを含めば段2。縦並びは、子の縦並びより1段大きくし、段4で止める。
+    @Test func wrappingPicksGapFromTheShape() throws {
         let layout = PostLayout(root: .stack(PostLayout.Stack(axis: .vertical, gap: .length(9), children: [
-            .part(.contextText),
-            .stack(.horizontal, gap: .length(9), [.part(.name), .part(.handle)]),
-            .stack(.vertical, gap: .length(9), [.part(.body), .stack(.horizontal, gap: .length(9), [.part(.media), .stack(.vertical, gap: .length(9), [.part(.poll)])])]),
-            .part(.quote),
+            .part(.name),
+            .stack(.vertical, gap: .level(.s3), [.part(.body)]),
+            .stack(.vertical, gap: .level(.s4), [.part(.media)]),
         ])))
         let tree = PostLayoutTree(layout)
-        let tidied = try #require(tree.tidyingSpacing(in: tree.root.id))
-        func gap(containing part: PostLayoutPart, in tree: PostLayoutTree) throws -> PostLayout.Spacing? {
-            try tree.item(Self.box(containing: part, in: tree))?.box?.gap
+        func wrappedGap(_ id: PostLayoutTree.ID, in kind: PostLayout.BoxKind) throws -> (PostLayout.Spacing?, PostLayout.Spacing?) {
+            let wrapped = try #require(tree.wrapping(id, in: kind))
+            let box = try #require(wrapped.root.children.first { $0.children.first?.id == id })
+            return (box.box?.gap, box.box?.grid?.rowGap)
         }
-        #expect(try gap(containing: .name, in: tidied) == .level(.s1))
-        #expect(try gap(containing: .poll, in: tidied) == .level(.s2))
-        // 縦並びを含む横並びも、コンテナを含むので段2。
-        #expect(try gap(containing: .media, in: tidied) == .level(.s2))
-        // 横並びの中の縦並びは、直接の子ではないので数えない。
-        #expect(try gap(containing: .body, in: tidied) == .level(.s2))
-        #expect(tidied.root.box?.gap == .level(.s3))
+        #expect(try wrappedGap(.part(.name), in: .horizontal).0 == .level(.s1))
+        #expect(try wrappedGap(.part(.name), in: .grid) == (.level(.s1), .level(.s2)))
         let bodyBox = try Self.box(containing: .body, in: tree)
-        let inner = try #require(tree.tidyingSpacing(in: bodyBox))
-        #expect(try gap(containing: .body, in: inner) == .level(.s2))
-        #expect(try gap(containing: .name, in: inner) == .length(9))
-        #expect(inner.root.box?.gap == .length(9))
-    }
-
-    /// 縦並びを入れ子にすると、外ほど1段ずつ大きくし、段4で止める。
-    @Test func tidyingStopsAtTheLargestLevel() throws {
-        let tree = PostLayoutTree(PostLayout(root: .stack(PostLayout.Stack(axis: .vertical, children: [
-            .stack(.vertical, [.stack(.vertical, [.stack(.vertical, [.part(.body)])])]),
-        ]))))
-        let tidied = try #require(tree.tidyingSpacing(in: tree.root.id))
-        var gaps: [PostLayout.Spacing?] = []
-        var item: PostLayoutTree.Item? = tidied.root
-        while let current = item, current.box != nil {
-            gaps.append(current.box?.gap)
-            item = current.children.first
-        }
-        #expect(gaps == [.level(.s4), .level(.s4), .level(.s3), .level(.s2)])
+        #expect(try wrappedGap(bodyBox, in: .horizontal).0 == .level(.s2))
+        #expect(try wrappedGap(bodyBox, in: .vertical).0 == .level(.s4))
+        let mediaBox = try Self.box(containing: .media, in: tree)
+        #expect(try wrappedGap(mediaBox, in: .vertical).0 == .level(.s4))
     }
 
     /// 縦並びの子を横並びで囲んでも、子の固定高さを幅にしない。

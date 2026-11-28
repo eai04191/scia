@@ -41,8 +41,8 @@ enum CompletionListCatalog {
             StandardEmojiCatalog.groups.lazy.flatMap(\.emojis).first { $0.emoji == character }.map(CompletionCandidate.standardEmoji)
         }
         return [
-            CatalogState(title: "メンションの候補（長い名前、表示名なし、アイコンなし）") { list(.candidates(accounts), kind: .mention) },
-            CatalogState(title: "手元のメンションの候補（返信先、アイコンのないメンションされた人、前にメンションした長いハンドル）") { list(.candidates(localMentions), kind: .mention) },
+            CatalogState(title: "メンションの候補（長い名前、表示名なし、アバターなし）") { list(.candidates(accounts), kind: .mention) },
+            CatalogState(title: "手元のメンションの候補（返信先、アバターのないメンションされた人、前にメンションした長いハンドル）") { list(.candidates(localMentions), kind: .mention) },
             CatalogState(title: "ハードウェアキーボードで2つ目を選んでいる") { list(.candidates(accounts), kind: .mention, selected: 1) },
             CatalogState(title: "広げて打っている行の下に出すとき（一番上が最優先）") { list(.candidates(accounts), kind: .mention, growsUpward: false) },
             CatalogState(title: "ハッシュタグの候補（プロフィールのタグ、最近使ったタグ、最近の投稿の件数、長い名前）") { list(.candidates(hashtags), kind: .hashtag) },

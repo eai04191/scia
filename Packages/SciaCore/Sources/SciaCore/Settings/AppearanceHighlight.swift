@@ -37,7 +37,7 @@ public enum AppearanceHighlight: Equatable, Sendable {
             (C.rowPaddingTrailing, .part(.rowPaddingTrailing)),
 
             (C.contextPartsSpacing, .firstOf([.horizontalGap(leading: [.contextText], trailing: [.contextSecondary]), .part(.contextLine)])),
-            (C.boosterAvatarSize, .part(.contextAvatar)),
+            (C.contextAvatarSize, .part(.contextAvatar)),
 
             (C.avatarSize, .part(.avatar)),
             (C.avatarCornerRatio, .part(.avatarCorners)),
@@ -111,7 +111,7 @@ public enum AppearanceHighlight: Equatable, Sendable {
             (N.headerAvatarNameSpacing, .firstOf([.part(.notificationHeaderAvatarGap), .part(.notificationHeader)])),
 
             (N.symbolText, .firstOf([.part(.notificationSymbol), .part(.contextSymbol)])),
-            // メンションなどの前置きの記号も同じ幅で置くので、誰が何をしたかの行がなければ、そちらで示す。
+            // メンションなどの通知のコンテキストのアイコンも同じ幅で置くので、誰が何をしたかの行がなければ、そちらで示す。
             (N.symbolSpacing, .firstOf([
                 .horizontalGap(leading: [.notificationSymbol], trailing: [.notificationHeader]),
                 .horizontalGap(leading: [.contextSymbol], trailing: [.contextText]),

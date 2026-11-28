@@ -68,7 +68,7 @@ struct ProfileTabPollingTests {
         window.layoutIfNeeded()
         controller.start()
         let opened = Opened(controller: controller, viewController: viewController, window: window, transport: transport, tasks: tasks, clock: clock)
-        // タイムラインを最初に出すときは、見える行のアイコンを待ってから出す。アイコンはないので、待つ上限まで時計を進める。
+        // タイムラインを最初に出すときは、見える行のアバターを待ってから出す。アバターはないので、待つ上限まで時計を進める。
         try await waitUntil {
             clock.advance(by: .seconds(1))
             return opened.statusIDs == latest && opened.viewController.footerState != .loading

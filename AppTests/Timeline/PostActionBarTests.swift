@@ -86,7 +86,7 @@ struct PostActionBarTests {
     }
 
     /// 開くと、アクションバーを上の端から切り抜いて現す。開く前の投稿の下の余白はアクションバーに重なるので、投稿の切り抜きだけでは、重なった部分が最初のコマで見える。
-    /// 投稿全体の切り抜きは開く前の中身の下の端から広げ、開く前から見えていた中身（短い投稿のアイコンなど）を隠さない。
+    /// 投稿全体の切り抜きは開く前の中身の下の端から広げ、開く前から見えていた中身（短い投稿のアバターなど）を隠さない。
     @Test func openingRevealsActionBarFromItsTop() throws {
         let (harness, statuses) = try harness()
         defer { harness.tearDown() }
@@ -436,7 +436,7 @@ struct PostActionBarTests {
         #expect(menuTitles(in: harness, of: statuses[10], groups: groups).contains("返信"))
     }
 
-    /// アクションバーを置かないレイアウトで開くと、バーは一番下に行の幅いっぱいに足すので、アイコンの下に部品を置いたものとして、返信をつなぐ線を引かない。
+    /// アクションバーを置かないレイアウトで開くと、バーは一番下に行の幅いっぱいに足すので、アバターの下に部品を置いたものとして、返信をつなぐ線を引かない。
     @Test func openedBarCountsAsPartBelowAvatar() throws {
         let (harness, statuses) = try harness()
         defer { harness.tearDown() }

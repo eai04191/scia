@@ -20,7 +20,7 @@ struct TabBarShape: Equatable {
         traits.userInterfaceIdiom == .pad && traits.horizontalSizeClass == .regular
     }
 
-    /// 枠の向きと帯の位置が、今のタブバーと同じシンボル。
+    /// 枠の向きと帯の位置が、今のタブバーと同じアイコン。
     var symbolName: String {
         switch (isPortrait, isAtTop) {
         case (true, false): "rectangle.portrait.bottomthird.inset.filled"

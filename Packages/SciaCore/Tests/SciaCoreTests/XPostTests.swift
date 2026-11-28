@@ -243,7 +243,7 @@ struct XPostTests {
         #expect(item.height == 0)
     }
 
-    /// 読み込めないスキームの添付ファイルとアイコンは、投稿ごと読めなくせず、そのファイルだけ出さない。
+    /// 読み込めないスキームの添付ファイルとアバターは、投稿ごと読めなくせず、そのファイルだけ出さない。
     @Test func dropsMediaWithOtherSchemeURL() throws {
         let json = """
         {"code": 200, "tweet": {"id": "1", "url": "https://x.com/a/status/1", "raw_text": {"text": "a", "facets": []},

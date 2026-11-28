@@ -4,7 +4,7 @@ import Testing
 import UIKit
 @testable import Scia
 
-/// タブに置いたプロフィールで、記号の代わりに出すその人のアイコン。決まりはdocs/tabs.mdの「プロフィール」にある。
+/// タブに置いたプロフィールで、アイコンの代わりに出すその人のアバター。決まりはdocs/tabs.mdの「プロフィール」にある。
 @Suite(.scratch, .failureState)
 @MainActor
 struct ProfileTabIconsTests {
@@ -15,7 +15,7 @@ struct ProfileTabIconsTests {
         UIRectFill(CGRect(x: 0, y: 0, width: 40, height: 40))
     }
 
-    /// アイコンを読むまでと、プロフィールでない項目には出さない。読んだら、タブとメニューの大きさで、元の色のまま描く。
+    /// アバターを読むまでと、プロフィールでない項目には出さない。読んだら、タブとメニューの大きさで、元の色のまま描く。
     @Test func iconAppearsOnceAvatarIsSet() throws {
         let icons = ProfileTabIcons(settings: .isolated())
         var changes = 0
@@ -58,7 +58,7 @@ struct ProfileTabIconsTests {
         #expect(!icons.hasAvatar(for: Self.bob))
     }
 
-    /// 選んでいるときは、縁の内側に縮めたアイコンを置き、角は縁の色になる。縁はアクセントカラーで描く。
+    /// 選んでいるときは、縁の内側に縮めたアバターを置き、角は縁の色になる。縁はアクセントカラーで描く。
     @Test func selectedIconHasRing() throws {
         let settings = AppSettings.isolated()
         settings.accentColor = .orange
@@ -66,14 +66,14 @@ struct ProfileTabIconsTests {
         icons.setAvatar(Self.avatar, forAccountID: "2")
         let icon = try #require(icons.icon(for: Self.bob))
 
-        // 縁の上の点は選んだ色、縁とアイコンの間は透明、真ん中はアイコンの色。
+        // 縁の上の点は選んだ色、縁とアバターの間は透明、真ん中はアバターの色。
         let side = ProfileTabIcons.tabSide
         #expect(try Self.color(of: icon.selectedTab, at: CGPoint(x: side / 2, y: 0.5)).isClose(to: Self.drawnColor(.systemOrange)))
         #expect(try Self.color(of: icon.selectedTab, at: CGPoint(x: side / 2, y: 3)).alpha == 0)
         #expect(try Self.color(of: icon.selectedTab, at: CGPoint(x: side / 2, y: side / 2)).isClose(to: UIColor.red.resolvedRGBA))
     }
 
-    /// アイコンの角の丸みの設定を変えたら、出し直させる。
+    /// アバターの角の丸みの設定を変えたら、出し直させる。
     @Test func shapeChangeAsksToRefresh() async throws {
         let settings = AppSettings.isolated()
         let icons = ProfileTabIcons(settings: settings)
@@ -85,7 +85,7 @@ struct ProfileTabIconsTests {
         try await waitUntil { changes == 1 }
     }
 
-    /// 並びから外したプロフィールのアイコンは捨てる。
+    /// 並びから外したプロフィールのアバターは捨てる。
     @Test func removedAvatarIsForgotten() {
         let icons = ProfileTabIcons(settings: .isolated())
         icons.setAvatar(Self.avatar, forAccountID: "2")
@@ -100,7 +100,7 @@ struct ProfileTabIconsTests {
         #expect(icons.icon(for: .profile(accountID: "3", acct: "carol")) != nil)
     }
 
-    /// `color`を、アイコンと同じ端末の広い色空間で描いてから読んだ色。鮮やかな色は、読み出すときの変換で`isClose`の幅より大きくずれるため、同じ変換を通して比べる。
+    /// `color`を、アバターと同じ端末の広い色空間で描いてから読んだ色。鮮やかな色は、読み出すときの変換で`isClose`の幅より大きくずれるため、同じ変換を通して比べる。
     private static func drawnColor(_ color: UIColor) throws -> RGBA {
         let format = UIGraphicsImageRendererFormat.preferred()
         let image = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1), format: format).image { _ in

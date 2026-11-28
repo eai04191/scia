@@ -25,6 +25,14 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
     case showsActionBarCounts
     case mediaDisplay
     case showsReactionGlow
+    /// 公開範囲ごとに、公開範囲のアイコンを出すか。
+    case showsVisibilitySymbol(VisibilitySymbolSwitch)
+    /// 編集済みのアイコンを、文字とアイコンのどちらで描くか。
+    case editedMarkStyle
+    /// 編集済みのアイコンの文字。文字を選んでいるときだけ並べる。
+    case editedMarkText
+    /// 編集済みのアイコンで描くアイコン。アイコンを選んでいるときだけ並べる。
+    case editedMarkSymbol
     /// テキストのカスタム絵文字を表示するか。引数は`AppearanceText.id`。テキストの宣言から作る（`AppearanceText.emojiChoices`）。
     case showsTextCustomEmojis(String)
     /// テキストのアニメーションするカスタム絵文字を動かすか。
@@ -35,7 +43,13 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
         .animatesAvatars, .timeStyle, .glyphLanguage, .emojiStyle, .animatesCustomEmojis, .linkCardThumbnailSide, .mediaArrangement, .embedMediaArrangement,
         .tiltsStackedPhotos, .drawsReactionGlowInHDR, .reactionGlowIcons, .reactionGlowFillsWidthWhenAlone, .reactionGlowLightFavouriteColor, .showsActionBarCounts,
         .mediaDisplay, .showsReactionGlow,
-    ] + AppearanceTexts.all.flatMap(\.emojiChoices)
+    ] + editedMarkChoices + visibilitySymbolChoices + AppearanceTexts.all.flatMap(\.emojiChoices)
+
+    /// 公開範囲のアイコンを出すかの選択肢。選べる公開範囲の順に並べる。
+    public static let visibilitySymbolChoices: [AppearanceChoice] = VisibilitySymbolSwitch.allCases.map { .showsVisibilitySymbol($0) }
+
+    /// 編集済みのアイコンの選択肢。種類と、文字とアイコンの中身。
+    public static let editedMarkChoices: [AppearanceChoice] = [.editedMarkStyle, .editedMarkText, .editedMarkSymbol]
 
     /// `group`の分類の画面に並べる項目。上から並べる順。選んで決める項目のない分類では空。
     /// 白より明るく描けない画面のUIは、`drawsReactionGlowInHDR`を除く。
@@ -62,7 +76,7 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
         case .contextNameStyle: "ブーストした人の表記"
         case .showsReplyLabel: "返信のラベルを表示"
         case .showsAvatarBorder: "縁取りを表示"
-        case .animatesAvatars: "アイコンのアニメーションを再生する"
+        case .animatesAvatars: "アバターのアニメーションを再生する"
         case .showsReplyLines: "返信をつなぐ線を表示"
         case .timeStyle: "時刻の表記"
         case .glyphLanguage: "漢字の字形"
@@ -82,6 +96,10 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
         case .reactionGlowLightFavouriteColor: "ライトモードのお気に入りの色"
         case .mediaDisplay: "表示"
         case .showsReactionGlow: "光を表示"
+        case .showsVisibilitySymbol(let visibility): VisibilityOption(visibility.visibility).title
+        case .editedMarkStyle: "種類"
+        case .editedMarkText: "文字"
+        case .editedMarkSymbol: "アイコン"
         case .showsTextCustomEmojis: "カスタム絵文字を表示"
         case .animatesTextCustomEmojis: "カスタム絵文字のアニメーションを再生する"
         }
@@ -99,10 +117,19 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
     /// 分類の部品をレイアウトに置いていなくても、変えられる。字形のように分類の外の部品にも効く項目や、アクションバーを置かないレイアウトでも引き出しで使う項目があるため。
     public func isEnabled(in appearance: AppearanceChoices, layout: PostLayout) -> Bool {
         switch self {
-        // アイコンの下に部品を置くレイアウトでは、線の通る場所に本文などが入るので、線を出さない。
+        // アバターの下に部品を置くレイアウトでは、線の通る場所に本文などが入るので、線を出さない。
         case .showsReplyLines: layout.leavesSpaceBelowAvatar
         case .tiltsStackedPhotos: appearance.stacksMediaBesideBody
         case .linkCardThumbnailSide: appearance.showsLinkCardImage
+        default: true
+        }
+    }
+
+    /// 今の選択で、この項目を画面に並べるか。文字とアイコンの中身は、選んでいる種類のほうだけを並べる。
+    public func isShown(in appearance: AppearanceChoices) -> Bool {
+        switch self {
+        case .editedMarkText: appearance.editedMarkStyle == .text
+        case .editedMarkSymbol: appearance.editedMarkStyle == .symbol
         default: true
         }
     }
@@ -120,7 +147,7 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
         case .showsLinkCardSite: .part(.cardSiteSlot)
         case .animatesAvatars: .part(.avatar)
         case .timeStyle: .firstOf([.part(.time), .part(.timeSlot)])
-        // 字形と絵文字は、名前、前置き、注意書き、本文のどれにも効くので、行の中のそれらをすべて示す。
+        // 字形と絵文字は、名前、投稿のコンテキスト、注意書き、本文のどれにも効くので、行の中のそれらをすべて示す。
         case .glyphLanguage, .emojiStyle: .allParts([.contextLine, .namePrimary, .nameSecondary, .spoilerText, .bodyText])
         case .animatesCustomEmojis: .firstOf([.part(.customEmojis), .part(.bodyText)])
         case .linkCardThumbnailSide: .part(.card)
@@ -134,6 +161,8 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
         case .showsActionBarCounts: .firstOf([.part(.actionBarCounts), .part(.actionBar)])
         case .mediaDisplay: .firstOf([.part(.media), .part(.besideMedia)])
         case .showsReactionGlow: .part(.reactionGlow)
+        case .showsVisibilitySymbol: .firstOf([.part(.visibilitySymbol), .part(.timeSlot)])
+        case .editedMarkStyle, .editedMarkText, .editedMarkSymbol: .firstOf([.part(.editedMark), .part(.timeSlot)])
         case .showsTextCustomEmojis(let text), .animatesTextCustomEmojis(let text): AppearanceTexts.text(id: text)?.customEmojiHighlight ?? .part(.bodyText)
         }
     }
@@ -150,6 +179,10 @@ public enum AppearanceChoiceControl {
     /// スイッチ。設定の場所を持つ。
     case toggle(ReferenceWritableKeyPath<AppSettings, Bool>)
     case options(AppearanceChoiceOptions)
+    /// 文字を入れる欄。
+    case text(ReferenceWritableKeyPath<AppSettings, String>)
+    /// アイコンのピッカー（docs/symbol-picker.md）でアイコンを選ぶ行。アイコンの名前を持つ。
+    case symbol(ReferenceWritableKeyPath<AppSettings, String>)
 }
 
 /// 名前の付いた選択肢。値の型は項目ごとに違うので、並びの番号で読み書きする。
@@ -208,6 +241,14 @@ struct AppearanceChoiceDefinition {
         Self(control: .toggle(settingsKeyPath(stored)), stored: stored)
     }
 
+    static func text(_ stored: WritableKeyPath<AppearanceChoices, String>) -> Self {
+        Self(control: .text(settingsKeyPath(stored)), stored: stored)
+    }
+
+    static func symbol(_ stored: WritableKeyPath<AppearanceChoices, String>) -> Self {
+        Self(control: .symbol(settingsKeyPath(stored)), stored: stored)
+    }
+
     /// - Parameter subtitle: 選択肢の名前の下に添える文。添えなければnilを返す。
     static func options<Value: Equatable>(
         _ stored: WritableKeyPath<AppearanceChoices, Value>,
@@ -231,6 +272,8 @@ extension AppearanceChoice {
         switch definition.control {
         case .toggle(let keyPath): .toggle(keyPath)
         case .options(let options): .options(options.pinning(field))
+        case .text(let keyPath): .text(keyPath)
+        case .symbol(let keyPath): .symbol(keyPath)
         }
     }
 
@@ -238,6 +281,12 @@ extension AppearanceChoice {
     @MainActor
     public func isModified(in appearance: AppearanceChoices) -> Bool {
         definition.isModified(appearance)
+    }
+
+    /// 今の値を、親から受け継いだ値と同じでも、読んでいるプリセットの値として書く（docs/preset.md）。文字とアイコンの欄で、選び直したときに呼ぶ。
+    @MainActor
+    public func pin(in settings: AppSettings) {
+        settings.pinAppearanceChoice(field)
     }
 
     /// 既定の値へ戻す。
@@ -283,6 +332,10 @@ extension AppearanceChoice {
         case .reactionGlowFillsWidthWhenAlone: .toggle(\.reactionGlowFillsWidthWhenAlone)
         case .reactionGlowLightFavouriteColor: .options(\.reactionGlowLightFavouriteColor, [(.orange, "橙"), (.yellow, "黄色")])
         case .showsReactionGlow: .toggle(\.showsReactionGlow)
+        case .showsVisibilitySymbol(let visibility): .toggle(\.[showsVisibilitySymbol: visibility])
+        case .editedMarkStyle: .options(\.editedMarkStyle, [(.text, "文字"), (.symbol, "アイコン")])
+        case .editedMarkText: .text(\.editedMarkText)
+        case .editedMarkSymbol: .symbol(\.editedMarkSymbol)
         case .showsTextCustomEmojis(let text): .toggle(\.[showsCustomEmojis: text])
         case .animatesTextCustomEmojis(let text): .options(\.[animatesCustomEmojis: text], Self.animationChoices, subtitle: Self.serverAnimationSubtitle)
         }

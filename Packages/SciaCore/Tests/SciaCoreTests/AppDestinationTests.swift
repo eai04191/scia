@@ -107,6 +107,14 @@ struct AppDestinationTests {
         #expect(AppDestination(try #require(URL(string: "scia://settings/notification-appearance/\(id)"))) == nil)
     }
 
+    /// 3つの見た目の設定のレイアウトの画面を、どれもURLで開ける。
+    @Test func readsLayoutScreens() throws {
+        let name = LayoutEditorScreen.layoutURLName
+        #expect(AppDestination(try #require(URL(string: "scia://settings/appearance/\(name)"))) == .appearanceGroup(name))
+        #expect(AppDestination(try #require(URL(string: "scia://settings/notification-appearance/\(name)"))) == .notificationAppearanceGroup(name))
+        #expect(AppDestination(try #require(URL(string: "scia://settings/quote-appearance/\(name)"))) == .quoteAppearancePage(name))
+    }
+
     @Test func ignoresPostGroupAsNotificationAppearanceGroup() throws {
         #expect(AppDestination(try #require(URL(string: "scia://settings/notification-appearance/name"))) == nil)
     }

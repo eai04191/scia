@@ -1,7 +1,7 @@
 public import Foundation
 
 /// 問い合わせずに出す、メンションの候補。返信先の人と、補完で選んだことのある人。
-/// Mastodonには最近やり取りした人を返すAPIがないため、手元で集める。返信先のメンションされた人は、アイコンや表示名を持たない。
+/// Mastodonには最近やり取りした人を返すAPIがないため、手元で集める。返信先のメンションされた人は、アバターや表示名を持たない。
 public struct LocalMention: Codable, Hashable, Sendable, Identifiable {
     public let id: String
     public let username: String
@@ -33,7 +33,7 @@ public struct LocalMention: Codable, Hashable, Sendable, Identifiable {
         displayName.isEmpty ? username : displayName
     }
 
-    /// 表示名かアイコンを持つ。返信先でメンションされた人は、どちらも持たない。
+    /// 表示名かアバターを持つ。返信先でメンションされた人は、どちらも持たない。
     var hasProfile: Bool {
         !displayName.isEmpty || avatar != nil
     }
@@ -80,7 +80,7 @@ public final class RecentMentions {
         return (try? JSONDecoder().decode([LocalMention].self, from: data)) ?? []
     }
 
-    /// 表示名とアイコンを持たない人（返信先でメンションされた人）を選んだときは、保存している同じ人の情報を残し、並びだけを先頭にする。
+    /// 表示名とアバターを持たない人（返信先でメンションされた人）を選んだときは、覚えている同じ人の情報を残し、並びだけを先頭にする。
     public func record(_ mention: LocalMention) {
         var mentions = mentions
         let remembered = mentions.first { $0.id == mention.id }

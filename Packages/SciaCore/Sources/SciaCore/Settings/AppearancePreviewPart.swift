@@ -8,16 +8,16 @@ public enum AppearancePreviewPart: Hashable, CaseIterable, Sendable {
     case rowPaddingTrailing
     case contextSymbol
     case contextAvatar
-    /// 前置きの文字の全体。
+    /// 投稿のコンテキストの文字の全体。
     case contextLine
-    /// 前置きの文字の、名前の部分。添える部分がなければ全体。
+    /// 投稿のコンテキストの文字の、名前の部分。添える部分がなければ全体。
     case contextText
-    /// 前置きの文字の、名前の後ろに添える部分。
+    /// 投稿のコンテキストの文字の、名前の後ろに添える部分。
     case contextSecondary
     case avatar
-    /// アイコンの四隅。
+    /// アバターの四隅。
     case avatarCorners
-    /// アイコンから下の行へ伸ばす、返信をつなぐ線。
+    /// アバターから下の行へ伸ばす、返信をつなぐ線。
     case replyLineBelow
     case nameRow
     /// 名前の字面。ベースラインからem枠で測った上端と下端。大きくした絵文字が上や下へ伸びていれば、その端。2段に分けていれば、1段目の上端から2段目の下端まで。
@@ -26,20 +26,20 @@ public enum AppearancePreviewPart: Hashable, CaseIterable, Sendable {
     case nameFirstLineGlyphs
     /// 2段に分けた名前の、2段目の字面。
     case nameSecondLineGlyphs
-    /// アイコンの下を空けないときの、アイコンと名前の段を合わせた見出し。下端は、アイコンと名前の字面の下にあるほう。
+    /// アバターの下を空けないときの、アバターと名前の段を合わせた見出し。下端は、アバターと名前の字面の下にあるほう。
     case postHeader
     case namePrimary
     case nameSecondary
     case time
-    /// 公開範囲の記号。消していれば、記号があった位置。
+    /// 公開範囲のアイコン。消していれば、アイコンがあった位置。
     case visibilitySymbol
     case visibilitySymbolGap
     /// 編集済みの「*」。消していれば、「*」があった位置。
     case editedMark
     case editedMarkGap
-    /// 名前の行と前置きのカスタム絵文字。
+    /// 名前の行と投稿のコンテキストのカスタム絵文字。
     case nameCustomEmojis
-    /// 名前の行と前置きの、大きさを変えた絵文字。等倍のときは示さない。
+    /// 名前の行と投稿のコンテキストの、大きさを変えた絵文字。等倍のときは示さない。
     case nameUnicodeEmojis
     /// 名前が入りきらず時刻に詰まった投稿の、名前と時刻のgap。最小のgapがそのまま空く。
     case nameTimeMinGap
@@ -62,7 +62,7 @@ public enum AppearancePreviewPart: Hashable, CaseIterable, Sendable {
     case mediaBadgeSlot
     /// 投稿の下の区切り線の位置。
     case separatorLine
-    /// 公開範囲の記号を付けた投稿の時刻。
+    /// 公開範囲のアイコンを付けた投稿の時刻。
     case visibilityTime
     /// 編集済みの「*」を付けた投稿の時刻。
     case editedTime
@@ -70,7 +70,7 @@ public enum AppearancePreviewPart: Hashable, CaseIterable, Sendable {
     case boostLine
     /// 返信のラベル。ラベルを出さない設定では、ラベルが出る名前の行。
     case replyLabel
-    /// 下の行と線でつながっている投稿のアイコン。
+    /// 下の行と線でつながっている投稿のアバター。
     case connectedAvatar
     /// リンクカードの画像。
     case cardImage
@@ -135,7 +135,7 @@ public enum AppearancePreviewPart: Hashable, CaseIterable, Sendable {
     case xPost
     case xPostAvatar
     case xPostName
-    /// Xの投稿のカードの、作者のアイコンと名前を並べた行。
+    /// Xの投稿の囲みの、作者のアバターと名前を並べた行。
     case xPostHeader
     case xPostBody
     /// 引用の囲みの、自動翻訳のアイコン。
@@ -190,19 +190,19 @@ public enum AppearancePreviewPart: Hashable, CaseIterable, Sendable {
 
     // MARK: 通知の行
 
-    /// 通知の種類を示す記号。メンションなどの投稿として出す通知では、前置きの記号（`contextSymbol`）になる。
+    /// 通知の種類を示すアイコン。メンションなどの投稿として出す通知では、投稿のコンテキストのアイコン（`contextSymbol`）になる。
     case notificationSymbol
     /// 誰が何をしたかの行。
     case notificationHeader
     /// 誰が何をしたかの行の字面。下端は、最後のベースラインからem枠で測る。
     case notificationHeaderGlyphs
-    /// 名前の前に差し込んだアイコン。
+    /// 名前の前に差し込んだアバター。
     case notificationHeaderAvatar
-    /// 名前の前のアイコンと名前のgap。
+    /// 名前の前のアバターと名前のすき間。
     case notificationHeaderAvatarGap
-    /// まとめた通知で並べたアイコン。行の幅で切れた分は含めない。
+    /// まとめた通知で並べたアバター。行の幅で切れた分は含めない。
     case groupAvatars
-    /// まとめた通知で、隣り合うアイコンのあいだ。
+    /// まとめた通知で、隣り合うアバターのあいだ。
     case groupAvatarGaps
     /// フォローなどの通知で、誰が何をしたかの行の下に添えたハンドル。
     case notificationAccount

@@ -108,7 +108,7 @@ public final class AppSettings {
         set { write(.bool(newValue), Keys.showsProfileEndorsements) }
     }
 
-    /// プロフィールの補足情報のカード、固定された投稿のカード、フォローのボタン、画面のティントカラーを、アイコンから取った色で塗る。
+    /// プロフィールの補足情報のカード、固定された投稿のカード、フォローのボタン、画面のティントカラーを、アバターから取った色で塗る。
     /// オフなら、システムの色とアプリのアクセントカラーのままにする。
     public var usesDynamicProfileAccent: Bool {
         get { bool(Keys.usesDynamicProfileAccent, default: true) }
@@ -311,7 +311,7 @@ public final class AppSettings {
         write(AppearanceStorage.fields(of: appearance)[field] ?? .null, AppearanceStorage.key(field))
     }
 
-    /// アイコンの形。アプリのどのアイコンもこれで描く。
+    /// アバターの形。アプリのどのアバターもこれで描く。
     public var avatarShape: AvatarShape {
         AvatarShape(cornerRatio: value(of: AppearanceCatalog.avatarCornerRatio))
     }
@@ -508,7 +508,7 @@ public final class AppSettings {
 
     // MARK: アニメーション
 
-    /// アイコンのアニメーションを再生するか。「アカウント設定に従う」（nil）なら、表示しているアカウントのサーバーの設定（`serverAutoplaysAnimations`）に従う。
+    /// アバターのアニメーションを再生するか。「アカウント設定に従う」（nil）なら、表示しているアカウントのサーバーの設定（`serverAutoplaysAnimations`）に従う。
     public var animatesAvatars: Bool {
         get { appearance.animatesAvatars ?? serverAutoplaysAnimations }
         set { appearance.animatesAvatars = newValue }
@@ -655,7 +655,7 @@ public final class AppSettings {
         set { writeActions(newValue, Keys.notificationActions) }
     }
 
-    /// アイコン、「〜がブースト」の行、人のリストの行、メンションをタップ、長押ししたときの操作。
+    /// アバター、「〜がブースト」の行、人のリストの行、メンションをタップ、長押ししたときの操作。
     public var userActions: ObjectActions<UserMenuItem> {
         get { actions(Keys.userActions) }
         set { writeActions(newValue, Keys.userActions) }
@@ -1628,6 +1628,7 @@ extension AppearanceChoice {
     var field: String {
         switch self {
         case .timeStyle: "statusTimeStyle"
+        case .showsVisibilitySymbol(let visibility): visibility.field
         case .showsTextCustomEmojis(let text): AppearanceStorage.showsField(text)
         case .animatesTextCustomEmojis(let text): AppearanceStorage.animatesField(text)
         default: "\(self)"

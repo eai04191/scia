@@ -1,7 +1,7 @@
 import Foundation
 
 /// プロフィールの補足情報のカードと固定された投稿のカードに敷く色と、その上の文字、画面のティントカラー。
-/// アイコンから作った色（`ProfileAccentColor`）を地に敷き、白か黒の文字を載せる。App Storeのカードに近い組み方。
+/// アバターから作った色（`ProfileAccentColor`）を地に敷き、白か黒の文字を載せる。App Storeのカードに近い組み方。
 /// 文字と地のコントラストは、WCAG 2.1の比とAPCAのLcの両方の目標に届くまで、地の明るさを動かして保つ。
 public struct ProfileCardPalette: Equatable, Sendable {
     /// 確保するコントラストと、ダークモードでの暗くし方。
@@ -62,7 +62,7 @@ public struct ProfileCardPalette: Equatable, Sendable {
     /// 赤や青は、ふつうは0.18ほど、「コントラストを上げる」のダークモードでは0.09ほどの差になり、後者は白い本文と見分けにくかった。
     static let distinguishableDifference = 0.15
     /// ティントカラーを灰色の文字と色で見分けられるとみなす、OKLCHの鮮やかさ。灰色の文字はどの明るさでも鮮やかさが0なので、鮮やかさがそのまま差になる。
-    /// 淡い青灰色のアイコンでは0.04ほどのリンクになり、ハンドルや日付の灰色と見分けにくかった。濃紺や青は、ダークモードで明るくしても0.085ほどの差が残る。
+    /// 淡い青灰色のアバターでは0.04ほどのリンクになり、ハンドルや日付の灰色と見分けにくかった。濃紺や青は、ダークモードで明るくしても0.085ほどの差が残る。
     static let distinguishableChroma = 0.07
 
     public init(color: ProfileAccentColor, options: Options = Options(), isDark: Bool) {
@@ -93,8 +93,8 @@ public struct ProfileCardPalette: Equatable, Sendable {
     }
 
     /// ダークモードで地に敷く色。カードの色がまぶしくならないよう、明るさに倍率を掛ける。黒い画面に溶けないよう、0.25より暗くはしない。
-    /// 灰色は倍率では足りない。白い地のアイコンの人のカードが、黒い画面の中で明るいカードとして浮くため、上限まで縮める。
-    /// 色と灰色の間の淡い色は、鮮やかさに応じて両方の明るさを混ぜ、灰色に寄せたアイコンとの間で明るさが飛ばないようにする。
+    /// 灰色は倍率では足りない。白い地のアバターの人のカードが、黒い画面の中で明るい面として浮くため、上限まで縮める。
+    /// 色と灰色の間の淡い色は、鮮やかさに応じて両方の明るさを混ぜ、灰色に寄せたアバターとの間で明るさが飛ばないようにする。
     static func darkened(_ color: ProfileAccentColor, options: Options) -> ProfileAccentColor {
         let floor = 0.25
         let colored = max(color.lightness * options.darkLightness, min(color.lightness, floor))

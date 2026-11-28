@@ -190,7 +190,7 @@ public struct HTTPClient: Sendable {
     }
 }
 
-/// API以外の通信を、ホストごとに止める門の置き場。アプリで1つを共有し、絵文字、アイコン、添付ファイルのストアをまたいで止める。
+/// API以外の通信を、ホストごとに止める門の置き場。アプリで1つを共有し、絵文字、アバター、添付ファイルのストアをまたいで止める。
 public actor HostRateLimits {
     private var gates: [String: RateLimitGate] = [:]
     private let now: @Sendable () -> Date
@@ -217,7 +217,7 @@ public actor HostRateLimits {
 public enum ResponseLimit {
     /// REST APIとログイン。大きいサーバーの`/api/v1/custom_emojis`がおよそ2.2MB（2026年10月のfedibird.com）で、その7倍ほどにする。
     public static let api = 16 * 1_024 * 1_024
-    /// 画像（絵文字、アイコン、添付ファイル、リンクのカード）。Mastodonの添付の画像の上限は16MB（`MediaAttachment::IMAGE_LIMIT`）で、
+    /// 画像（絵文字、アバター、添付ファイル、リンクのカード）。Mastodonの添付の画像の上限は16MB（`MediaAttachment::IMAGE_LIMIT`）で、
     /// ほかの実装のサーバーの画像を直接読むこともあるため、その倍にする。
     public static let image = 32 * 1_024 * 1_024
     /// fxtwitterの投稿。4枚の画像の付いた投稿でも数十KB。

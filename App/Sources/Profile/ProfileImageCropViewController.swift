@@ -4,7 +4,7 @@ import SciaCore
 import UIKit
 import UniformTypeIdentifiers
 
-/// アイコンかヘッダー画像を、送る枠に切り抜く画面。
+/// アバターかヘッダー画像を、送る枠に切り抜く画面。
 ///
 /// 枠と同じ大きさのスクロールビューに画像を載せ、ピンチと移動で枠に入れる部分を選ばせる。UIKitのスクロールビューの拡大と慣性をそのまま使う。
 /// 枠の外も、画像が見えるよう暗くして残し、枠の外から触れても動かせるようにする。
@@ -185,8 +185,8 @@ final class ProfileImageCropViewController: UIViewController, StaysForSharedCont
         )
     }
 
-    /// 枠の外を暗くし、枠を細い線で示す。アイコンは、タイムラインで見せる角の丸みで示す。
-    /// 枠の角はアイコンと同じ曲線にするため、輪郭の線ではなく層の角で描く（`AvatarIcon.shapeImage`）。
+    /// 枠の外を暗くし、枠を細い線で示す。アバターは、タイムラインで見せる角の丸みで示す。
+    /// 枠の角はアバターと同じ曲線にするため、輪郭の線ではなく層の角で描く（`AvatarIcon.shapeImage`）。
     private func updateMask() {
         let frame = scrollView.frame
         let bounds = touchArea.bounds

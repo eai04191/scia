@@ -43,9 +43,9 @@ public protocol TimelineDisplay: AnyObject {
     func setUnreadCount(_ count: Int, isLowerBound: Bool)
     /// ストリーミングにつながらない状態が続いていることを出すか。
     func setOutageNotice(_ isShown: Bool)
-    /// 挿入までに読み終えられるよう、行のアイコンを読み始める。
+    /// 挿入までに読み終えられるよう、行のアバターを読み始める。
     func prefetchAvatars(of entries: [TimelineEntry])
-    /// `entries`が返す行のアイコンを読み込み終えるまで、`timeout`を上限に待つ。
+    /// `entries`が返す行のアバターを読み込み終えるまで、`timeout`を上限に待つ。
     func waitForAvatars(of entries: () -> [TimelineEntry], within timeout: Duration) async
     /// スクロールしている、またはまとめて行う操作のために行を選んでいる。新着を挿入するのは、これが終わってからにする。
     var isUserInteracting: Bool { get }

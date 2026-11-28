@@ -70,7 +70,7 @@ struct AppearanceSheets {
                 Self.render(settings: after, highlight: highlight)
             ))
         }
-        // 名前を2段に分けるとき、アイコンの下を空けないときにだけ効く項目と、効き方の変わる項目は、その並べ方でも並べる。
+        // 名前を2段に分けるとき、アバターの下を空けないときにだけ効く項目と、効き方の変わる項目は、その並べ方でも並べる。
         for (title, layout, items) in Self.layoutVariants {
             for item in items {
                 let before = try Self.makeSettings()
@@ -116,7 +116,7 @@ struct AppearanceSheets {
 
     private static let layoutVariants: [(String, PostLayout, [AppearanceValue])] = [
         ("名前を2段", .standard(wrapsBelowAvatar: false, stacksNames: true), [AppearanceTexts.name.size, AppearanceTexts.handle.size]),
-        ("アイコンの下を空けない", .standard(wrapsBelowAvatar: true, stacksNames: false), [AppearanceCatalog.avatarSize, AppearanceCatalog.rowPaddingLeading]),
+        ("アバターの下を空けない", .standard(wrapsBelowAvatar: true, stacksNames: false), [AppearanceCatalog.avatarSize, AppearanceCatalog.rowPaddingLeading]),
     ]
 
     private static let actionBarItems = AppearanceCatalog.groups.first { $0.id == AppearanceCatalog.actionBarGroupID }?.values ?? []
@@ -125,7 +125,7 @@ struct AppearanceSheets {
 
     private static let besideBodyItems = [AppearanceCatalog.mediaBesideSide]
 
-    /// 既定値の設定。前置きの添える部分の項目も確かめられるよう、ブーストした人の表記は名前とハンドルにする。
+    /// 既定値の設定。投稿のコンテキストの添える部分の項目も確かめられるよう、ブーストした人の表記は名前とハンドルにする。
     private static func makeSettings() throws -> AppSettings {
         let settings = AppSettings.isolated()
         settings.appearance.contextNameStyle = .nameAndAcct
@@ -167,6 +167,18 @@ struct AppearanceSheets {
             settings.mediaDisplay = .hidesAll
             return "→ 常に隠す"
         case .showsReactionGlow: return flip(\.appearance.showsReactionGlow)
+        case .showsVisibilitySymbol(let visibility): return flip(\.appearance[showsVisibilitySymbol: visibility])
+        case .editedMarkStyle:
+            settings.appearance.editedMarkStyle = .symbol
+            return "→ アイコン"
+        case .editedMarkText:
+            settings.appearance.editedMarkText = "✏️"
+            return "→ ✏️"
+        case .editedMarkSymbol:
+            // アイコンの中身は、アイコンを選んでいるときだけ効く。
+            settings.appearance.editedMarkStyle = .symbol
+            settings.appearance.editedMarkSymbol = "square.and.pencil"
+            return "→ square.and.pencil"
         case .showsTextCustomEmojis(let text): return flip(\.appearance[showsCustomEmojis: text])
         case .animatesTextCustomEmojis(let text):
             settings.appearance[animatesCustomEmojis: text] = !(settings.appearance[animatesCustomEmojis: text] ?? true)

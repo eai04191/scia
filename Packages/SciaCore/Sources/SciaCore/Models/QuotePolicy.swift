@@ -21,7 +21,7 @@ public enum QuotePolicy: String, Sendable, Hashable, CaseIterable {
         }
     }
 
-    /// 既定と違う値を選んでいることを示すバッジの記号。
+    /// 既定と違う値を選んでいることを示すバッジのアイコン。
     public static let badgeSymbolName = "quote.opening"
 
     /// この公開範囲の投稿では、選んだ値によらず、サーバーがいつも`nobody`にする。

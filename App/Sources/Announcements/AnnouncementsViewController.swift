@@ -42,7 +42,7 @@ final class AnnouncementsViewController: UIViewController {
     private var isLinkMenuShown = false
     private var needsRender = false
     private lazy var emojiPalette = makeEmojiPalette()
-    private var emojiSheet: EmojiPaletteSheet?
+    private var emojiSheet: PalettePickerSheet?
     /// 絵文字ピッカーを開いたお知らせ。
     private var reactingAnnouncementID: Announcement.ID?
 
@@ -369,7 +369,7 @@ final class AnnouncementsViewController: UIViewController {
         emojiPalette.clearQuery()
         updateEmojiPalette()
         observeEmojiPalette()
-        let sheet = EmojiPaletteSheet(palette: emojiPalette, lowHeight: 340)
+        let sheet = PalettePickerSheet(picker: emojiPalette, lowHeight: 340, name: "emoji palette sheet")
         sheet.lifecycle.onDidClose = { [weak self] in
             self?.emojiSheet = nil
             self?.reactingAnnouncementID = nil
@@ -447,7 +447,7 @@ extension AnnouncementsViewController: LinkMenuHost {
         }
     }
 
-    /// お知らせのメンションは、タイムラインの投稿のメンションと結び付けていないため、メニューにアイコンを出さない。
+    /// お知らせのメンションは、タイムラインの投稿のメンションと結び付けていないため、メニューにアバターを出さない。
     func mentionMenuIcon(for url: URL) -> UIImage? { nil }
 
     func menuIcon(ofOtherAccount account: OtherAccount) -> UIImage? { nil }

@@ -186,7 +186,7 @@ struct AppSettingsPresetTests {
         }
         let homeSettings = app.editing(home)
         guard case .options(let options) = AppearanceChoice.animatesAvatars.control else {
-            Issue.record("アイコンのアニメーションが、選ぶメニューになっていません")
+            Issue.record("アバターのアニメーションが、選ぶメニューになっていません")
             return
         }
 
@@ -195,6 +195,23 @@ struct AppSettingsPresetTests {
 
         #expect(homeSettings.isModified(.animatesAvatars))
         #expect(homeSettings.appearance.animatesAvatars == nil)
+    }
+
+    /// 編集済みのアイコンを、親と同じアイコンで選び直すと、読んでいるプリセットの値として残る。あとで親のアイコンを変えても、選び直したアイコンのまま。
+    @Test func pinnedEditedMarkSymbolSurvivesParentChange() throws {
+        let app = makeSettings()
+        var base: PresetID = .builtIn(.standard)
+        var home: PresetID = .builtIn(.standard)
+        try app.store.tryUpdateLibrary { library throws(PresetError) in
+            base = try library.create(parent: .builtIn(.standard), name: "自分用")
+            home = try library.create(parent: base, name: "家")
+        }
+        let homeSettings = app.editing(home)
+        homeSettings.appearance.editedMarkSymbol = homeSettings.appearance.editedMarkSymbol
+        AppearanceChoice.editedMarkSymbol.pin(in: homeSettings)
+        app.editing(base).appearance.editedMarkSymbol = "star"
+
+        #expect(homeSettings.appearance.editedMarkSymbol == AppearanceChoices().editedMarkSymbol)
     }
 
     /// サーバーの「アニメーションGIFを自動再生する」は、アカウントの設定ごとに、そのアカウントのキャッシュした値を読む。ウィンドウを分けて別のアカウントを開いていても混ざらない。

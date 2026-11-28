@@ -9,7 +9,7 @@ import UIKit
 struct AvatarViewTests {
     private let url = URL(string: "https://example.social/avatar.gif")
 
-    /// 視差効果を減らす設定や、アニメーション画像を自動再生しない設定では、アイコンの設定で動かすことにしていても動かさない。
+    /// 視差効果を減らす設定や、アニメーション画像を自動再生しない設定では、アバターの設定で動かすことにしていても動かさない。
     @Test func animatedAvatarStaysStillWhenTheDeviceAsksForNoAnimatedImages() throws {
         let url = try #require(url)
         #expect(!AvatarView.key(url: url, animates: true, side: 40, scale: 2, playsAnimatedImages: false).animates)
@@ -31,7 +31,7 @@ struct AvatarViewTests {
         #expect(view.loadingKey?.animates == false)
     }
 
-    /// メニューやタブに置く切り抜いたアイコンは、タイムラインのアイコンと同じ角で描く。`UIBezierPath(roundedRect:cornerRadius:)`は丸みが0.35ほどを超えると円になり、円弧の輪郭はどの丸みでも層の角と形が違う。
+    /// メニューやタブに置く切り抜いたアバターは、タイムラインのアバターと同じ角で描く。`UIBezierPath(roundedRect:cornerRadius:)`は丸みが0.35ほどを超えると円になり、円弧の輪郭はどの丸みでも層の角と形が違う。
     @Test(arguments: [0.2, 0.35, 0.45])
     func cutIconHasTheSameCornersAsTheView(ratio: Double) throws {
         let side: CGFloat = 60

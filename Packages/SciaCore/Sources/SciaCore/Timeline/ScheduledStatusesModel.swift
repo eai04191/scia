@@ -11,7 +11,7 @@ public enum ScheduledStatusesContentState: Equatable, Sendable {
 /// 予約した投稿のタイムラインの画面への命令。iOSでは`ScheduledStatusesViewController`が従う。
 @MainActor
 public protocol ScheduledStatusesDisplay: AnyObject {
-    /// 行に出す自分のアカウント。予約を投稿するのは自分なので、投稿されたときと同じく自分のアイコンと名前を出す。
+    /// 行に出す自分のアカウント。予約を投稿するのは自分なので、投稿されたときと同じく自分のアバターと名前を出す。
     var account: Account? { get set }
     /// 予約を並べ直す。並べる順は画面が決める。
     /// - Parameter animatingChanges: 使う人の操作の結果（取り消し、日時の変更）なら、行を閉じたり動かしたりする。再読み込みでは動かさない。
@@ -114,7 +114,7 @@ public final class ScheduledStatusesModel {
         }
         logger.info("scheduled load start")
         do {
-            // 行は自分のアイコンと名前で描くので、読めなければタイムラインごと読めなかったことにする。
+            // 行は自分のアバターと名前で描くので、読めなければタイムラインごと読めなかったことにする。
             let account = try await myAccount()
             guard !tasks.isClosed else { return }
             display?.account = account

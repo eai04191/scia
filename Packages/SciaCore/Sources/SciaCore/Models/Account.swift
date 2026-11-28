@@ -13,7 +13,7 @@ public struct Account: Codable, Hashable, Sendable, Identifiable {
     public let avatarStatic: URL?
     public let header: URL?
     public let headerStatic: URL?
-    /// アイコンの代替テキスト。Mastodon 4.4から。古いサーバーは返さないため、なければnil。
+    /// アバターの代替テキスト。Mastodon 4.4から。古いサーバーは返さないため、なければnil。
     public let avatarDescription: String?
     /// ヘッダー画像の代替テキスト。`avatarDescription`と同じく、なければnil。
     public let headerDescription: String?

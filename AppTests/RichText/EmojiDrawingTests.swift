@@ -109,7 +109,7 @@ struct EmojiDrawingTests {
     }
 
     /// 名前と本文の絵文字を両方大きくしても、名前の行に描いた絵文字と本文に描いた絵文字が重ならず、名前の行の上にも空きを残さない。
-    /// 時刻やハンドルを名前の絵文字より大きくしても、名前の行の上端は名前のラベルの上端のままなので（大きい部品は行の上へはみ出す）、名前の絵文字の上端をアイコンの上端に揃える。
+    /// 時刻やハンドルを名前の絵文字より大きくしても、名前の行の上端は名前のラベルの上端のままなので（大きい部品は行の上へはみ出す）、名前の絵文字の上端をアバターの上端に揃える。
     @Test(arguments: [2.5, 4.0], [false, true])
     func largeNameAndBodyEmojisDoNotOverlap(scale: Double, largeTimeAndHandle: Bool) async throws {
         let (red, store) = try await redEmoji()
@@ -154,7 +154,7 @@ struct EmojiDrawingTests {
             }
         }
         let avatarFrame = avatar.convert(avatar.bounds, to: view)
-        #expect(abs(nameDrawn.lowerBound - avatarFrame.minY) <= 1, "名前=\(nameDrawn) アイコン=\(avatarFrame)")
+        #expect(abs(nameDrawn.lowerBound - avatarFrame.minY) <= 1, "名前=\(nameDrawn) アバター=\(avatarFrame)")
     }
 
     /// カスタム絵文字と絵文字は、割合が同じなら同じ高さに描き、割合を上げれば大きくなる。

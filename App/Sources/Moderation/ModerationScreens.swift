@@ -109,7 +109,7 @@ final class ModerationScreens {
 }
 
 extension UserRelationChange {
-    /// 人のリストの行から解除するボタンの記号。ユーザーのメニューの同じ操作に揃える。
+    /// 人のリストの行から解除するボタンのアイコン。ユーザーのメニューの同じ操作に揃える。
     var symbolName: String {
         switch self {
         case .unmute: "speaker.wave.2"

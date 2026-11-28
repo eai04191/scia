@@ -285,7 +285,7 @@ struct AccountCacheTests {
         #expect(cache.latest(of: account("2", "Given")).displayName == "Given")
     }
 
-    /// アイコンのために読み始めた読み込みが、そのあとに番号をとって受け取ったアカウントより遅れて届いても、古いもので戻さない。
+    /// アバターのために読み始めた読み込みが、そのあとに番号をとって受け取ったアカウントより遅れて届いても、古いもので戻さない。
     @Test func loadInFlightDoesNotReplaceAccountReceivedLater() async {
         let server = Server(holds: true)
         let received = ReceivedAccounts()

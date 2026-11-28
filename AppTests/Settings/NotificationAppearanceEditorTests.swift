@@ -22,7 +22,7 @@ struct NotificationAppearanceEditorTests {
         samples.configurations(groups: groups).compactMap { $0 as? any AppearancePreviewConfiguration }
     }
 
-    /// 種類の記号だけを大きくしても、記号は行の上の余白の内側に収まり、行の上へはみ出さない。
+    /// 種類のアイコンだけを大きくしても、アイコンは行の上の余白の内側に収まり、行の上へはみ出さない。
     @Test func largeSymbolStaysInsideRowMargin() throws {
         let settings = AppSettings.isolated()
         settings.setValue(30, for: NotificationAppearanceCatalog.symbolText)
@@ -31,7 +31,7 @@ struct NotificationAppearanceEditorTests {
         let symbols = rows.flatMap { ($0[.notificationSymbol] ?? []) + ($0[.contextSymbol] ?? []) }
         try #require(!symbols.isEmpty)
         for symbol in symbols {
-            #expect(symbol.minY >= top - 0.5, "記号の上端\(symbol.minY)が、行の上の余白\(top)より上にあります")
+            #expect(symbol.minY >= top - 0.5, "アイコンの上端\(symbol.minY)が、行の上の余白\(top)より上にあります")
         }
     }
 
@@ -72,7 +72,7 @@ struct NotificationAppearanceEditorTests {
         #expect(samples.configurations(groups: []).count == 1)
     }
 
-    /// 見本の通知で選択できるのはリンクだけにし、誰が何をしたかの行、アイコン、サムネイル、注意書きの開閉などは選択できない。
+    /// 見本の通知で押せるのはリンクだけにし、誰が何をしたかの行、アバター、サムネイル、注意書きの開閉などは押せない。
     @Test func samplesKeepOnlyLinks() throws {
         let samples = NotificationAppearanceSamples(settings: .isolated(), tuning: TuningStore(defaults: nil), now: now)
         let configurations = samples.configurations()
@@ -119,7 +119,7 @@ struct NotificationAppearanceEditorTests {
         }
     }
 
-    /// アイコンやサムネイルの大きさを0にしても、並べたもののあいだの項目は場所を示せる。
+    /// アバターやサムネイルの大きさを0にしても、並べたもののあいだの項目は場所を示せる。
     @Test(arguments: [
         (NotificationAppearanceCatalog.groupAvatarSize, NotificationAppearanceCatalog.groupAvatarSpacing),
         (NotificationAppearanceCatalog.quotedThumbnailSize, NotificationAppearanceCatalog.quotedThumbnailSpacing),

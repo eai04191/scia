@@ -7,7 +7,7 @@ import UIKit
 struct MenuRenderer<Command> {
     /// 選択された項目の操作を行う。
     let perform: @MainActor (Command) -> Void
-    /// 記号でないアイコン（人のアイコン、カスタム絵文字）の画像。nilを返したら、アイコンの記号を出す。
+    /// SF Symbolsでないアイコン（人のアバター、カスタム絵文字）の画像。nilを返したら、SF Symbolsのアイコンを出す。
     var customIcon: @MainActor (MenuIcon) -> UIImage? = { _ in nil }
     /// 開いてから読む中身を描き終えたあとに呼ぶ。`BuiltMenu`が、描きながら集めたまだ読んでいないアイコンを読み始める処理を入れる。
     var didRenderDeferred: @MainActor () -> Void = {}

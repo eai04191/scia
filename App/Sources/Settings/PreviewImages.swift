@@ -7,9 +7,9 @@ import UniformTypeIdentifiers
 import VideoToolbox
 
 /// 設定の見本の投稿に出す画像。アプリのアイコンの絵から作る。
-/// 見本のアイコンと絵文字には、ビルドで書き出した角まで絵の詰まった四角の絵と、その軌跡がうねる動画（Tools/render-preview-avatar.py）を使う。
-/// ホーム画面と同じ角丸で切り抜かれたアイコンの絵（`AppIconPreview`）では、アイコンの形と角の丸さの設定で切り抜いたときに、角に透明な部分と縁の線が残るため。
-/// 見本のアイコンとカードは画像をURLから読むため、画像のPNGをメモリに持ち、このアプリだけのスキームのURLを渡す。
+/// 見本のアバターと絵文字には、ビルドで書き出した角まで絵の詰まった四角の絵と、その軌跡がうねる動画（Tools/render-preview-avatar.py）を使う。
+/// ホーム画面と同じ角丸で切り抜かれたアイコンの絵（`AppIconPreview`）では、アバターの形と角丸の丸みの設定で切り抜いたときに、角に透明な部分と縁の線が残るため。
+/// 見本のアバターとカードは画像をURLから読むため、画像のPNGをメモリに持ち、このアプリだけのスキームのURLを渡す。
 /// 画像のストアは、このURLを通信に送らずに`data(for:)`から読む。通信の層はhttpとhttps以外を送らないため（docs/network.md）、ファイルに書いて`file:`のURLを渡すと読めない。
 /// どの画像も起動している間に1回だけ読むか作る。
 @MainActor
@@ -22,7 +22,7 @@ enum PreviewImages {
     private static let animatedAvatarName = "avatar-animated"
     private static var animatedAvatarRender: Task<URL?, Never>?
 
-    /// 見本の投稿者のアイコン。角まで絵の詰まった四角の絵で、見本のアイコンの形だけで角を切り抜かせる。読めなければnil。
+    /// 見本の投稿者のアバター。角まで絵の詰まった四角の絵で、見本のアバターの形だけで角を切り抜かせる。読めなければnil。
     static func avatarURL() -> URL? {
         data(named: "avatar") {
             guard let url = Bundle.main.url(forResource: "AppIconSquarePreview", withExtension: "png"), let data = try? Data(contentsOf: url) else {
@@ -33,8 +33,8 @@ enum PreviewImages {
         }
     }
 
-    /// 見本の投稿者のアイコンと絵文字の、アニメーション版（`AnimatedPreviewAvatar`）。作り終えていなければ、作り始めてnilを返す。
-    /// 作り終えるまでは、見本に静止画を出しておく。SE3では作るのに0.4秒ほどかかり、その間アニメーション版のURLを渡すと、アイコンと絵文字が灰色や空白のままになるため。
+    /// 見本の投稿者のアバターと絵文字の、アニメーション版（`AnimatedPreviewAvatar`）。作り終えていなければ、作り始めてnilを返す。
+    /// 作り終えるまでは、見本に静止画を出しておく。SE3では作るのに0.4秒ほどかかり、その間アニメーション版のURLを渡すと、アバターと絵文字が灰色や空白のままになるため。
     static func animatedAvatarURL() -> URL? {
         guard let url = URL(string: "\(scheme)://\(animatedAvatarName)") else { return nil }
         if images[url] != nil { return url }
@@ -100,7 +100,7 @@ enum PreviewImages {
         )
     }
 
-    /// 見本の通知（`NotificationAppearancePreviewSamples`）に渡す画像の場所。通知の見本が使うアイコンと写真だけを用意し、動くアイコンとリンクカードの画像は作らない。
+    /// 見本の通知（`NotificationAppearancePreviewSamples`）に渡す画像の場所。通知の見本が使うアバターと写真だけを用意し、動くアバターとリンクカードの画像は作らない。
     static func notificationSampleSources() -> PreviewSampleSources {
         PreviewSampleSources(avatar: avatarURL(), animatedAvatar: nil, darkCard: nil, lightCard: nil, photos: photoURLs(NotificationAppearancePreviewSamples.photos), linkCardURL: nil)
     }
@@ -152,8 +152,8 @@ enum PreviewImages {
     }
 }
 
-/// 見本の投稿者のアイコンと絵文字の、アニメーション版。アプリに入れた動画（Tools/render-preview-avatar.py）をコマに展開し、APNGにまとめる。
-/// 見本の画像は、タイムラインのアイコンと絵文字と同じ画像のストアで描くため、動く画像のデータにする必要がある。APNGのままアプリに入れると約4MBになるので、動画で入れる。
+/// 見本の投稿者のアバターと絵文字の、アニメーション版。アプリに入れた動画（Tools/render-preview-avatar.py）をコマに展開し、APNGにまとめる。
+/// 見本の画像は、タイムラインのアバターと絵文字と同じ画像のストアで描くため、動く画像のデータにする必要がある。APNGのままアプリに入れると約4MBになるので、動画で入れる。
 /// SE3では展開に0.04秒、APNGにまとめるのに0.36秒ほどかかるため、メインスレッドの外で作る。
 enum AnimatedPreviewAvatar {
     private static let logger = SciaLog.logger(category: "settings")

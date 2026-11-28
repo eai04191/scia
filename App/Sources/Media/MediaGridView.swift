@@ -240,7 +240,7 @@ final class MediaGridView: UIView {
         }
     }
 
-    /// 小さなサムネイルには文字が入りきらないため、1列に並べるときは記号だけを出す。
+    /// 小さなサムネイルには文字が入りきらないため、1列に並べるときはアイコンだけを出す。
     private func updateCoverButton(for content: Content) {
         guard let coverButton, var configuration = coverButton.configuration else { return }
         let title = MediaCover.title(of: content.cover)

@@ -1,6 +1,6 @@
 public import CoreGraphics
 
-/// アイコンとヘッダー画像を切り抜く枠。
+/// アバターとヘッダー画像を切り抜く枠。
 ///
 /// 切り抜く画面では、枠と同じ大きさのスクロールビューに画像を載せ、拡大と移動で枠に入れる部分を選ぶ。ここでは、その位置から画像の中の範囲を求める。
 public struct ProfileImageCrop: Sendable, Equatable {
@@ -9,7 +9,7 @@ public struct ProfileImageCrop: Sendable, Equatable {
     /// 送る画像の画素数の上限。
     public let maxPixelCount: Double
 
-    /// Mastodonはアイコンを400×400に中央で切り抜いて縮めるので、正方形に切り抜き、400×400より大きくは送らない。
+    /// Mastodonはアバターを400×400に中央で切り抜いて縮めるので、正方形に切り抜き、400×400より大きくは送らない。
     public static let avatar = ProfileImageCrop(aspect: 1, maxPixelCount: 400 * 400)
 
     /// ヘッダー画像の比率。Mastodonはヘッダー画像を切り抜かず、比率はクライアントが決める。

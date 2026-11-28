@@ -11,7 +11,7 @@ struct SettingsView: View {
     /// ログイン中のアカウントのハンドル。タブの並びはアカウントごとに持つ。
     let account: String
     let diagnostics: ConnectionDiagnostics
-    /// タブの並びで、タブに置いたプロフィールに出すその人のアイコン。
+    /// タブの並びで、タブに置いたプロフィールに出すその人のアバター。
     let tabIcons: ProfileTabIcons
     /// タブの並びでリストを作る、消す。
     let tabSources: SettingsTabSourceActions
@@ -237,13 +237,13 @@ struct SettingsView: View {
                     .id(id)
             }
         case .appearance:
-            AppearanceEditorView(settings: current, opening: appearanceGroup.flatMap(AppearancePage.init(urlName:)))
+            AppearanceEditorView(settings: current, opening: appearanceGroup)
                 .onAppear { appearanceGroup = nil }
         case .notificationAppearance:
             NotificationAppearanceEditorView(settings: current, opening: appearanceGroup)
                 .onAppear { appearanceGroup = nil }
         case .quoteAppearance:
-            QuoteAppearanceEditorView(settings: current, opening: appearanceGroup.flatMap(AppearancePage.init(quoteURLName:)))
+            QuoteAppearanceEditorView(settings: current, opening: appearanceGroup)
                 .onAppear { appearanceGroup = nil }
         case .customEmojis: CustomEmojiDisplaySettingsView(settings: current)
         case .userDisplays: UserDisplaySettingsView(settings: current, open: openUserDisplay, loader: userDisplayLoader)
@@ -337,7 +337,7 @@ extension UIViewController {
     ///   - windowSettings: 開いているアカウントが使っているプリセットを読み書きする設定。設定のトップの分類からは、これの値を変える。
     ///   - instance: ログイン中のアカウントのサーバー。
     ///   - diagnostics: 「接続の状態」画面に出す、ログイン中のアカウントの接続の状態。
-    ///   - tabIcons: タブの並びで、タブに置いたプロフィールに出すその人のアイコン。
+    ///   - tabIcons: タブの並びで、タブに置いたプロフィールに出すその人のアバター。
     ///   - tabSources: タブの並びでリストを作る、消す。
     ///   - tabBarShape: 今のウインドウでのタブバーの形。
     ///   - accountScreen: アカウントの画面に出すものと、選択したときの処理。

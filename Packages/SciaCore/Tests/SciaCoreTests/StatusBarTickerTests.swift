@@ -36,7 +36,7 @@ struct StatusBarTickerItemTests {
         return text.plainText
     }
 
-    /// 絵文字のリアクションの通知は、記号の代わりに描くため、付けた絵文字を持つ。ほかの種類には持たせない。
+    /// 絵文字のリアクションの通知は、アイコンの代わりに描くため、付けた絵文字を持つ。ほかの種類には持たせない。
     @Test func keepsReactionEmojiOnlyForEmojiReaction() {
         let party = ReactionEmoji(name: "🎉")
         let reaction = MastodonNotification(id: "1", type: .emojiReaction, createdAt: Date(timeIntervalSince1970: 0), account: actor, status: status(content: "<p>本文</p>"), reactionEmoji: party)

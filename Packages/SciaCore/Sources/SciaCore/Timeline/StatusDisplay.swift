@@ -34,7 +34,7 @@ public enum StatusTimeStyle: String, Codable, CaseIterable, Sendable {
     case absolute
 }
 
-/// アイコンの形。角の丸みを一辺に対する割合で持ち、0.5で円になる。
+/// アバターの形。角の丸みを一辺に対する割合で持ち、0.5で円になる。
 public struct AvatarShape: Hashable, Sendable {
     public static let cornerRatioRange: ClosedRange<Double> = 0...0.5
     public static let circle = AvatarShape(cornerRatio: 0.5)
@@ -47,7 +47,7 @@ public struct AvatarShape: Hashable, Sendable {
         self.cornerRatio = cornerRatio.isFinite ? min(max(cornerRatio, Self.cornerRatioRange.lowerBound), Self.cornerRatioRange.upperBound) : Self.roundedSquare.cornerRatio
     }
 
-    /// 一辺が`side`のアイコンの角の半径。
+    /// 一辺が`side`のアバターの角の半径。
     public func cornerRadius(side: Double) -> Double {
         side * cornerRatio
     }

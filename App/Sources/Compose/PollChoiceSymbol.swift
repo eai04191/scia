@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 投票の選び方のボタンのアイコン。`checklist`（1つ選ぶ）と`checklist.checked`（複数選ぶ）の形を自前で描き、横線を動かさずに、先頭の形だけを丸から四角へ変える。
 ///
-/// 大きさと位置は、隠して置いた`checklist`のシンボルの枠に合わせる。文字の大きさと「文字を太くする」に、ほかのボタンのシンボルと同じように追従させるため。
+/// 大きさと位置は、隠して置いた`checklist`のアイコンの枠に合わせる。文字の大きさと「文字を太くする」に、ほかのボタンのアイコンと同じように追従させるため。
 struct PollChoiceSymbol: View {
     let multiple: Bool
 
@@ -205,7 +205,7 @@ struct PollChoiceSymbolShape: Shape {
         return path.applying(placement(in: rect))
     }
 
-    /// テンプレートの座標を、シンボルの枠に置く。枠の幅が余白を含む幅に、枠の縦の中央が大文字の高さの中央に当たる。
+    /// テンプレートの座標を、アイコンの枠に置く。枠の幅が余白を含む幅に、枠の縦の中央が大文字の高さの中央に当たる。
     private func placement(in rect: CGRect) -> CGAffineTransform {
         let scale = rect.width / metrics.advance
         return CGAffineTransform(translationX: rect.minX, y: rect.midY + metrics.capHeight / 2 * scale)

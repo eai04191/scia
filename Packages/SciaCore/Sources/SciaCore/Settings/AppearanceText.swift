@@ -89,14 +89,14 @@ public enum AppearanceTexts {
     /// 名前の行で、太字の後ろに添える部分。
     public static let handle = AppearanceText(id: "handle", name: "ハンドル", emojis: .unicode, highlight: .firstPart([.nameSecondary, .nameRow]))
     public static let time = AppearanceText(id: "time", name: "時刻", emojis: .none, highlight: .firstOf([.part(.time), .part(.timeSlot)]))
-    public static let edited = AppearanceText(id: "edited", name: "“*”", emojis: .none, highlight: .firstOf([.part(.editedMark), .part(.timeSlot)]))
-    /// 前置きの、ブーストした人の名前。
+    public static let edited = AppearanceText(id: "edited", name: "編集済みのアイコン", emojis: .none, highlight: .firstOf([.part(.editedMark), .part(.timeSlot)]))
+    /// 投稿のコンテキストの、ブーストした人の名前。
     public static let contextName = AppearanceText(id: "contextName", name: "1つ目の名前", emojis: .custom, highlight: .part(.contextText), emojiHighlight: .part(.contextLine))
-    /// 前置きで、ブーストした人の名前の後ろに添える部分。
+    /// 投稿のコンテキストで、ブーストした人の名前の後ろに添える部分。
     public static let contextSecondary = AppearanceText(
         id: "contextSecondary", name: "2つ目の名前", emojis: .custom, highlight: .firstPart([.contextSecondary, .contextLine]), emojiHighlight: .part(.contextLine)
     )
-    /// 前置きの、返信先と固定された投稿を示すラベル。返信先の名前が入る。
+    /// 投稿のコンテキストの、返信先と固定された投稿を示すラベル。返信先の名前が入る。
     public static let contextLabel = AppearanceText(
         id: "contextLabel", name: "返信と固定のラベル", emojis: .custom, highlight: .firstOf([.part(.replyLabel), .part(.replyLabelSlot)]), emojiHighlight: .part(.contextLine)
     )
@@ -135,8 +135,8 @@ public enum AppearanceTexts {
     public static let notificationQuotedBody = AppearanceText(id: "notificationQuotedBody", name: "本文", emojis: .custom, highlight: .part(.quotedBodyText))
     /// 引用のある投稿を再掲するときに、囲みの代わりに一番下に置く1行。
     public static let notificationQuotedNote = AppearanceText(id: "notificationQuotedNote", name: "引用のある投稿を示す行", size: -2, emojis: .none, highlight: .part(.quotedNote))
-    /// メンションなどの投稿として出す通知の、誰が何をしたかの前置き。
-    public static let notificationContext = AppearanceText(id: "notificationContext", name: "前置き", emojis: .custom, highlight: .part(.contextLine))
+    /// メンションなどの投稿として出す通知の、誰が何をしたかを示すコンテキスト。
+    public static let notificationContext = AppearanceText(id: "notificationContext", name: "コンテキスト", emojis: .custom, highlight: .part(.contextLine))
 
     /// 「投稿の見た目」と「引用の見た目」のテキスト。
     public static let post: [AppearanceText] = [

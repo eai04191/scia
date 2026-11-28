@@ -3,7 +3,7 @@ import ImageIO
 import MemoryCache
 import os
 
-/// アイコンの画像を読み込み、メモリに持つ。`Image`は描く側の画像の型で、iOSでは`UIImage`にする。
+/// アバターの画像を読み込み、メモリに持つ。`Image`は描く側の画像の型で、iOSでは`UIImage`にする。
 ///
 /// 絵文字と違って、スクロールし続けるとアカウントの数だけ増えるため、上限のあるキャッシュに入れる。
 /// 描画のたびにメインスレッドで展開しないよう、表示する大きさまで縮めて展開したものを持つ。
@@ -11,7 +11,7 @@ import os
 public final class AvatarImageStore<Image: AnyObject & Sendable> {
     public typealias Fetch = @Sendable (URL) async throws -> Data
 
-    /// アニメーションするアイコンで、展開するコマ数の上限。これより長いものは動かさず、先頭のコマで止める。
+    /// アニメーションするアバターで、展開するコマ数の上限。これより長いものは動かさず、先頭のコマで止める。
     /// 1コマ120ピクセル四方で60KBほどのため、上限まで展開しても1つ数MBに収まる。
     public nonisolated static var maxFrameCount: Int { 100 }
 
@@ -20,7 +20,7 @@ public final class AvatarImageStore<Image: AnyObject & Sendable> {
     /// 120ピクセル四方の止まった画像なら500枚ほど入る大きさ。何をいつ捨てるかはdocs/image-loading.mdの「メモリに持つ画像」に従う。
     private var cache = MemoryCache<AvatarImageKey, Image>(totalCostLimit: 32 * 1_024 * 1_024)
     private var inFlight: [AvatarImageKey: Task<Decoded, any Error>] = [:]
-    /// 読めなかった画像。プリフェッチと新着の挿入前の待ちでは再読み込みせず、読めないアイコンのために通信を増やしたり挿入を遅らせたりしない。
+    /// 読めなかった画像。先読みと新着の挿入前の待ちでは読み直さず、読めないアバターのために通信を増やしたり挿入を遅らせたりしない。
     /// 行に描くときは、間隔をおいてから再読み込みする。読めたら忘れる。
     private var retry: RetrySchedule
     private var listeners: [Listener] = []
@@ -51,7 +51,7 @@ public final class AvatarImageStore<Image: AnyObject & Sendable> {
         let onLoad: @MainActor (AvatarImageKey) -> Void
     }
 
-    /// 使っていないアイコンをすべて手放す。描いているアイコンは残す。メモリ警告を受けたときに呼ぶ（docs/image-loading.mdの「メモリに持つ画像」）。
+    /// 使っていないアバターをすべて手放す。描いているアバターは残す。メモリ警告を受けたときに呼ぶ（docs/image-loading.mdの「メモリに持つ画像」）。
     public func releaseUnusedMemory() {
         cache.releaseUnused()
     }
@@ -61,7 +61,7 @@ public final class AvatarImageStore<Image: AnyObject & Sendable> {
     }
 
     /// 読み込み済みなら画像を返す。まだなら読み込みを始めてnilを返し、届いたら`addListener(owner:onLoad:)`で知らせる。
-    /// 文字に差し込むアイコンのように、届いたときに再描画する側が画像を受け取れない場合に使う。
+    /// 文字に差し込むアバターのように、届いたときに描き直す側が画像を受け取れない場合に使う。
     public func requestImage(for key: AvatarImageKey) -> Image? {
         if let image = cachedImage(for: key) {
             return image
@@ -177,7 +177,7 @@ public final class AvatarImageStore<Image: AnyObject & Sendable> {
         return try await settled.value.image
     }
 
-    /// 行に描くアイコンを読み込む。待てば直る失敗なら、`isWanted`の間、見えていれば再読み込みしてよくなった時刻に再読み込みする（`RetrySchedule.loadWhileShown`）。
+    /// 行に描くアバターを読み込む。待てば直る失敗なら、`isWanted`の間、見えていれば読み直してよくなった時刻に読み直す（`RetrySchedule.loadWhileShown`）。
     public func shownImage(for key: AvatarImageKey, while isWanted: @MainActor () -> Bool, visible isVisible: @MainActor () -> Bool) async -> Image? {
         await RetrySchedule.loadWhileShown(
             clock: clock, isWanted: isWanted, isVisible: isVisible, recheck: { retry.hiddenRecheckInterval }, delay: { retry.delayUntilAutomaticLoad(of: key.url) }
@@ -232,7 +232,7 @@ public final class AvatarImageStore<Image: AnyObject & Sendable> {
     }
 }
 
-/// アイコンを読み込んで持つときの区別。同じURLでも、縮める大きさと動かすかごとに分けて持つ。
+/// アバターを読み込んで持つときの区別。同じURLでも、縮める大きさと動かすかごとに分けて持つ。
 public struct AvatarImageKey: Hashable, Sendable {
     public let url: URL
     public let maxPixelSize: Int

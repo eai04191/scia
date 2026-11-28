@@ -3,7 +3,7 @@ import SciaCore
 
 /// 注意書き（CW）。本文の上に置き、選択すると本文を開閉する。フィルターの警告も、同じボックスで注意書きの上に出す。
 ///
-/// 注意書きはただの文字と見分けがつくよう、地の色を敷いたボックスに入れ、選択できることが分かるよう、開閉の文言と記号を添える。
+/// 注意書きはただの文字と見分けがつくよう、地の色を敷いたボックスに入れ、押せることが分かるよう、開閉の文言とアイコンを添える。
 final class SpoilerView: UIControl {
     struct Content: Equatable {
         var text: NSAttributedString
@@ -98,7 +98,7 @@ final class SpoilerView: UIControl {
         if let symbol {
             text.append(NSAttributedString(attachment: NSTextAttachment(image: symbol.withRenderingMode(.alwaysTemplate))))
         }
-        // 記号は文字と同じ色で描くよう、文字色を属性で付けておく。
+        // アイコンは文字と同じ色で描くよう、文字色を属性で付けておく。
         text.addAttribute(.foregroundColor, value: UIColor.tintColor, range: NSRange(location: 0, length: text.length))
         return text
     }

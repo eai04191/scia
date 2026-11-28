@@ -10,7 +10,7 @@ enum UserDisplaysCatalog {
 
     @MainActor
     private static func state(fails: Bool) -> CatalogState {
-        CatalogState(title: fails ? "アイコンを取得できない" : "長い表示名とハンドル・アニメーション停止のみ") {
+        CatalogState(title: fails ? "アバターを取得できない" : "長い表示名とハンドル・アニメーション停止のみ") {
             let suite = "net.mizle.scia.catalog.userDisplayList.\(fails)"
             guard let defaults = UserDefaults(suiteName: suite) else { preconditionFailure("カタログのUserDefaultsを作れない") }
             defaults.removePersistentDomain(forName: suite)

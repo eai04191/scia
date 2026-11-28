@@ -120,7 +120,7 @@ Sciaは次のクライアントから多くの影響を受けています
 
 Copyright (c) 2021 boringdesigners
 
-撮影用のシナリオのアイコンと写真の模様を描く`App/Sources/Debug/Scenario/ScenarioArtwork.swift`は、Boring Avatarsの描き方を移したもので、ファイルの頭に載せたMIT Licenseが適用されます。
+撮影用のシナリオのアバターと写真の模様を描く`App/Sources/Debug/Scenario/ScenarioArtwork.swift`は、Boring Avatarsの描き方を移したもので、ファイルの頭に載せたMIT Licenseが適用されます。
 
 - [配布元](https://github.com/boringdesigners/boring-avatars)
 

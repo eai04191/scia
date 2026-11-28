@@ -210,7 +210,7 @@ extension SearchSuggestions.Action {
         }
     }
 
-    /// 候補の行の記号。
+    /// 候補の行のアイコン。
     public var symbolName: String {
         switch self {
         case .search: "magnifyingglass"

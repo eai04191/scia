@@ -52,7 +52,7 @@ enum DebugURL: Equatable {
     /// `scia-debug://download/slow`で、以後の共有や保存のためのダウンロードを、進み具合を少しずつ進めながら10秒遅らせる。
     /// `?seconds=<秒>`で遅らせる時間を変える。`scia-debug://download/normal`で戻す。
     case slowDownload(seconds: Double?)
-    /// `scia-debug://menu-icons/slow`で、以後の投稿のメニューで、まだ読んでいないユーザーのアイコンを3秒遅らせてから読む。
+    /// `scia-debug://menu-icons/slow`で、以後の投稿のメニューで、まだ読んでいないユーザーのアバターを3秒遅らせてから読む。
     /// `?seconds=<秒>`で遅らせる時間を変える。`scia-debug://menu-icons/normal`で戻す。
     case slowMenuIcons(seconds: Double?)
     /// `scia-debug://lookup/slow`で、以後のプロフィールを開く操作と、メンションとハンドルのコピーで、相手を探すのを3秒遅らせる。
@@ -101,6 +101,8 @@ enum DebugURL: Equatable {
     case tuning
     /// `scia-debug://tuning-set?id=<項目のID>&value=<数>`。数のチューニングの値を変える。指でパネルを触れない実機で測るため。
     case tuningSet(id: String, value: Double)
+    /// `scia-debug://tuning-set?id=<項目のID>&value=<選択肢のrawValue>`。選択肢のチューニングを選ぶ。
+    case tuningChoice(id: String, rawValue: String)
     /// `scia-debug://viewer?index=<n>`。選んでいるタブの、画面のいちばん上に見えている添付ファイル付きの投稿を、n番目（0から）の添付ファイルでビューアに開く。
     /// サムネイルをタップしたのと同じ経路で開く。
     case viewer(index: Int)
@@ -140,6 +142,9 @@ enum DebugURL: Equatable {
     case profileEdit(note: String?, field: String?, crop: ProfileImage?)
     /// `scia-debug://discomfort-report`。シェイクしたときと同じ、違和感レポートを書く画面を開く。
     case discomfortReport
+    /// `scia-debug://symbol-picker`。アイコンのピッカーをシートで開く。選んだら閉じて、選んだアイコンの名前をinfoのログ（`debug symbol picker`）に出す。
+    /// アイコンのピッカーを使う画面を通らずに、ピッカーそのものを確かめるため。
+    case symbolPicker
     /// `scia-debug://sheet-keyboard`。低い段のシートの中で入力欄にキーボードを出したときの動きを確かめる試作を開く（`SheetKeyboardExperiment`）。
     case sheetKeyboard
     /// `scia-debug://ticker-loop/on`で、ステータスバーの通知を、出る、出ている、消えるを繰り返して出し続ける。`scia-debug://ticker-loop/off`で止める。
@@ -202,6 +207,7 @@ enum DebugURL: Equatable {
         "discomfort-report": .discomfortReport,
         "tuning": .tuning,
         "sheet-keyboard": .sheetKeyboard,
+        "symbol-picker": .symbolPicker,
         "ticker-loop/on": .statusBarTickerLoop(true),
         "ticker-loop/off": .statusBarTickerLoop(false),
         "hit-areas/on": .hitAreas(true),
@@ -247,7 +253,12 @@ enum DebugURL: Equatable {
         case "compose": Self.compose(url)
         case "tuning-set":
             // NaNや無限は、範囲に丸めても残り、整数に直すところで落ちるので受け付けない。
-            Self.query("id", in: url).flatMap { id in Self.query("value", in: url).flatMap(Double.init).flatMap { $0.isFinite ? .tuningSet(id: id, value: $0) : nil } }
+            Self.query("id", in: url).flatMap { id in
+                Self.query("value", in: url).flatMap { value in
+                    guard let number = Double(value) else { return .tuningChoice(id: id, rawValue: value) }
+                    return number.isFinite ? .tuningSet(id: id, value: number) : nil
+                }
+            }
         case "browser":
             Self.query("url", in: url).flatMap(URL.init(string:)).flatMap { target in
                 guard LinkBrowser.inApp.browser(for: target) == .inApp else { return nil }

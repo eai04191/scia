@@ -27,7 +27,7 @@ struct PostLayoutTests {
         #expect(read == layout)
     }
 
-    /// 標準のレイアウトは、1行に並べるための部品（注意書きの文字、添付の記号）のほかを1つずつ置く。コンパクトは、さらにアクションバーを置かない。
+    /// 標準のレイアウトは、1行に並べるための部品（注意書きの文字、添付のアイコン）のほかを1つずつ置く。コンパクトは、さらにアクションバーを置かない。
     @Test func builtInLayoutsPlaceEveryPartOnce() {
         let standard = PostLayout.standard.parts
         let compactOnly: Set<PostLayoutPart> = [.spoilerText, .attachmentSymbols]
@@ -56,19 +56,31 @@ struct PostLayoutTests {
         #expect(root.children.first?.length == .fit)
     }
 
-    @Test func emptyStacksAreDropped() throws {
+    /// 部品のないコンテナも捨てずに読む。何も置いていないレイアウトは、中身のない縦並びをルートにして保存するため。知らない部品は読み飛ばす。
+    @Test func emptyStacksAreKept() throws {
         let data = try Self.file(root: Self.stack([Self.stack([["part": "sparkles"]]), ["part": "body"]]))
         let layout = try PostLayoutFile.read(data).get()
-        guard case .stack(let root) = layout.root else {
+        guard case .stack(let root) = layout.root, case .stack(let inner) = root.children.first?.node else {
             Issue.record("コンテナが読めていない")
             return
         }
-        #expect(root.children.count == 1)
+        #expect(root.children.count == 2)
+        #expect(inner.children.isEmpty)
+        #expect(layout.parts == [.body])
     }
 
-    @Test func layoutWithoutKnownPartsIsRejected() throws {
-        let data = try Self.file(root: Self.stack([["part": "sparkles"]]))
-        #expect(PostLayoutFile.read(data) == .failure(.noParts))
+    /// 空のレイアウトは、すべての部品が隠れたときと同じく、エンジンが何も並べない。行は余白だけで描く。
+    @Test func emptyLayoutLaysOutNothing() {
+        let empty = PostLayout(root: .stack(PostLayout.Stack(axis: .vertical, children: [])))
+        let node = empty.stackNode { CGFloat($0.value()) }
+        #expect(StackLayout.layout(node, width: 300) { _, width in StackLayoutMeasure(size: CGSize(width: width, height: 20)) } == nil)
+    }
+
+    /// 部品のないファイルは、空のレイアウトとして読む。ルートそのものが知らない部品なら、置ける部品がないとして断る。
+    @Test func layoutWithoutKnownPartsIsEmpty() throws {
+        let empty = try PostLayoutFile.read(Self.file(root: Self.stack([["part": "sparkles"]]))).get()
+        #expect(empty.parts.isEmpty)
+        #expect(PostLayoutFile.read(try Self.file(root: ["part": "sparkles"])) == .failure(.noParts))
     }
 
     @Test func newerVersionIsRejected() throws {
@@ -129,7 +141,7 @@ struct PostLayoutTests {
         #expect(try PostLayoutFile.read(data).get().name == "1行")
     }
 
-    /// 標準のレイアウトを並べると、今の行と同じく、アイコンの上端は名前の字面の上端に揃い、前置きはその上に、時刻は右端に来る。
+    /// 標準のレイアウトを並べると、今の行と同じく、アバターの上端は名前の字面の上端に揃い、投稿のコンテキストはその上に、時刻は右端に来る。
     @Test func standardLayoutMatchesTheCurrentHeader() throws {
         let node = PostLayout.standard.stackNode { $0 == .s1 ? 4 : $0 == .s2 ? 8 : 12 }
         let shown: Set<PostLayoutPart> = [.contextText, .avatar, .name, .handle, .time, .body]
@@ -159,7 +171,7 @@ struct PostLayoutTests {
         #expect(body.minX == name.minX)
     }
 
-    /// 公開範囲の記号と“*”が出ない投稿（公開で、編集していない）でも、名前と時刻のあいだを取る。記号と“*”が出る投稿では、記号、“*”、時刻のあいだも取る。
+    /// 公開範囲のアイコンと“*”が出ない投稿（公開で、編集していない）でも、名前と時刻のあいだを取る。アイコンと“*”が出る投稿では、アイコン、“*”、時刻のあいだも取る。
     @Test(arguments: shapes, [Set<PostLayoutPart>(), [.visibility], [.edited], [.visibility, .edited]])
     func timeKeepsItsSpacingWhateverMarksAreShown(layout: PostLayout, marks: Set<PostLayoutPart>) throws {
         let node = layout.stackNode { $0 == .s1 ? 4 : $0 == .s2 ? 8 : 12 }
@@ -196,7 +208,7 @@ struct PostLayoutTests {
         #expect(!PostLayout(root: .part(.body)).leavesSpaceBelowAvatar)
     }
 
-    /// アイコンを横並びの最初に置いたときだけ、アイコンを文字の左に置いたと見る。右に置けば、文字は行の左の余白から始まる。
+    /// アバターを横並びの最初に置いたときだけ、アバターを文字の左に置いたと見る。右に置けば、文字は行の左の余白から始まる。
     @Test func avatarLeadsTextOnlyWhenPlacedFirst() {
         #expect(PostLayout.standard.placesAvatarBeforeText)
         let right = PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, children: [
@@ -206,7 +218,7 @@ struct PostLayoutTests {
         #expect(right.leavesSpaceBelowAvatar)
         #expect(!right.placesAvatarBeforeText)
         #expect(!PostLayoutShape.layout(wrapsBelowAvatar: true, stacksNames: false, placesActionBar: true).placesAvatarBeforeText)
-        // 前置きは出ない投稿が多いので、アイコンより前に置いても、文字の列より前にアイコンがあれば左に置いたと見る。
+        // 投稿のコンテキストは出ない投稿が多いので、アバターより前に置いても、文字の列より前にアバターがあれば左に置いたと見る。
         let contextFirst = PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, children: [
             .part(.contextText, length: .fit),
             .part(.avatar, length: .fit),
@@ -260,7 +272,7 @@ struct PostLayoutTests {
         }
     }
 
-    /// アイコンをコンテナで包んでも、部品の位置が同じなら、アイコンの下を空けているかと、文字の左に置いているかは変わらない。
+    /// アバターをコンテナで包んでも、部品の位置が同じなら、アバターの下を空けているかと、文字の左に置いているかは変わらない。
     @Test(arguments: [PostLayout.BoxKind.horizontal, .vertical, .grid])
     func wrappingTheAvatarKeepsTheSpaceBelowIt(axis: PostLayout.BoxKind) throws {
         let changed = try #require(PostLayoutTree(.standard).wrapping(.part(.avatar), in: axis)).layout

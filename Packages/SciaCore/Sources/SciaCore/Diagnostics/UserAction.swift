@@ -246,6 +246,7 @@ public enum UserAction: Sendable, Equatable {
         case "profile": "プロフィール"
         case "thread": "スレッド"
         case "emojiPalette": "絵文字のパレット"
+        case "symbolPicker": "アイコンのピッカー"
         default: id
         }
     }

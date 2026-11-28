@@ -8,7 +8,7 @@ import UIKit
 struct MenuLayoutSettingsView<Item: MenuItemKind & MenuItemPresentable>: View {
     let title: String
     @Binding var layout: MenuLayout<Item>
-    /// 項目の記号の代わりに出す画像。タブに置いたプロフィールのその人のアイコン。nilなら項目の記号を出す。
+    /// 項目のアイコンの代わりに出す画像。タブに置いたプロフィールのその人のアバター。nilなら項目のアイコンを出す。
     var image: (Item) -> UIImage? = { _ in nil }
     /// `image`の返す画像が変わるたびに変わる値。変わったら行を再描画する。読んだ値の変化をSwiftUIが追えるよう、描くときに読む。
     var imageRevision: () -> Int = { 0 }
@@ -114,7 +114,7 @@ final class MenuLayoutViewController<Item: MenuItemKind & MenuItemPresentable>: 
     private var dataSource: UICollectionViewDiffableDataSource<Section, Cell>?
     private lazy var collectionView = UICollectionView(frame: .zero, collectionViewLayout: makeLayout())
 
-    /// 項目の記号の代わりに出す画像。nilなら項目の記号を出す。
+    /// 項目のアイコンの代わりに出す画像。nilなら項目のアイコンを出す。
     private let image: (Item) -> UIImage?
     private var imageRevision: Int
     private let options: [MenuLayoutOption]

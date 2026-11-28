@@ -90,8 +90,8 @@ public enum NotificationAppearancePage: Hashable, Sendable {
 public enum NotificationLayoutEditorTexts {
     public static func title(of part: NotificationLayoutPart) -> String {
         switch part {
-        case .symbol: "種類の記号"
-        case .groupAvatars: "まとめた通知のアイコン"
+        case .symbol: "種類のアイコン"
+        case .groupAvatars: "まとめた通知のアバター"
         case .header: "誰が何をしたかの行"
         case .handle: "フォローなどのハンドル"
         case .spoiler: PostLayoutEditorTexts.title(of: PostLayoutPart.spoiler)

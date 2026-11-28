@@ -323,8 +323,8 @@ struct TabArrangementTests {
         #expect(harness.made.made.filter { $0 == Self.friends }.count == 2)
     }
 
-    /// アイコンを渡した項目は、タブ、切り替えタブ、見出しのメニューで記号の代わりにそのアイコンを出す。届いたら、作ってあるタブも出し直す。
-    @Test func iconReplacesSymbolOnceGiven() throws {
+    /// アバターを渡した項目は、タブ、切り替えタブ、見出しのメニューでアイコンの代わりにそのアバターを出す。届いたら、作ってあるタブも出し直す。
+    @Test func avatarReplacesSymbolOnceGiven() throws {
         let harness = try Harness(Self.layout(tabs: [.home, Self.bob], switchable: [Self.carol, .local]))
         let icons: [TabItem: ProfileTabIcons.Icon] = [Self.bob: Self.icon(.red), Self.carol: Self.icon(.blue)]
         var given: Set<TabItem> = []
@@ -350,7 +350,7 @@ struct TabArrangementTests {
         #expect(images.last?.renderingMode != .alwaysOriginal)
     }
 
-    /// モノトーンとグレーでは、タブのアイコンを本文の色の濃淡で描くため、色を付けた記号で渡す。ほかの色では、タブバーの描き方に任せる。
+    /// モノトーンとグレーでは、タブのアイコンを本文の色の濃淡で描くため、色を付けたアイコンで渡す。ほかの色では、タブバーの描き方に任せる。
     /// 選んでいるときの画像を渡せないiOS 26.0では、薄くしない。
     @available(iOS 26.1, *)
     @Test(arguments: [AccentColorChoice.monochrome, .gray])
@@ -369,7 +369,7 @@ struct TabArrangementTests {
         try await waitUntil { tabs.allSatisfy { $0.image?.renderingMode != .alwaysOriginal } }
     }
 
-    /// アクセントカラーを選び直したら、プロフィールのアイコンを再読み込みして、選んでいるときの縁を新しい色で描かせる。
+    /// アクセントカラーを選び直したら、プロフィールのアバターを読み直して、選んでいるときの縁を新しい色で描かせる。
     @Test func accentColorChangeRequestsIconsAgain() async throws {
         let settings = AppSettings.isolated()
         let harness = try Harness(Self.layout(tabs: [.home, Self.bob], switchable: [.local]), settings: settings)

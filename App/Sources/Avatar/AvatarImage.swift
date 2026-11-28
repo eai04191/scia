@@ -1,7 +1,7 @@
 import SciaCore
 import SwiftUI
 
-/// アカウントのアイコン。タイムラインと同じ読み込みと形にする。
+/// アカウントのアバター。タイムラインと同じ読み込みと形にする。
 struct AvatarImage: UIViewRepresentable {
     let url: URL?
     let shape: AvatarShape

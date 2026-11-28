@@ -13,7 +13,7 @@ final class EmojiReactionPicker {
     }
     private let emojiImages: EmojiImageStore<UIImage>
     private lazy var palette = makePalette()
-    private var sheet: EmojiPaletteSheet?
+    private var sheet: PalettePickerSheet?
     private var onChoose: ((ReactionEmoji) -> Void)?
 
     init(completion: TextInputCompletion, emojiImages: EmojiImageStore<UIImage> = AppDependencies.emojiImages) {
@@ -29,7 +29,7 @@ final class EmojiReactionPicker {
         palette.clearQuery()
         updatePalette()
         observePalette()
-        let sheet = EmojiPaletteSheet(palette: palette, lowHeight: 340)
+        let sheet = PalettePickerSheet(picker: palette, lowHeight: 340, name: "emoji palette sheet")
         sheet.lifecycle.onDidClose = { [weak self] in
             self?.sheet = nil
             self?.onChoose = nil

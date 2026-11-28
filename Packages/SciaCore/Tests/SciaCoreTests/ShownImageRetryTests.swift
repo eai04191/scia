@@ -172,7 +172,7 @@ struct ShownImageRetryTests {
         #expect(fetcher.count(of: image) == 2)
     }
 
-    /// アイコンも、間隔が過ぎたら再読み込みする。
+    /// アバターも、間隔が過ぎたら読み直す。
     @Test func avatarIsReloadedWhenTheDelayPasses() async throws {
         let store = makeAvatarStore()
         let key = AvatarImageKey(url: try url("https://example.social/media_proxy/1/original"), maxPixelSize: 64, animates: false)
@@ -228,7 +228,7 @@ struct ShownImageRetryTests {
         }
     }
 
-    /// アイコンも、待ち合わせた行が再読み込みをやめずに待つ。
+    /// アバターも、待ち合わせた行が読み直しをやめずに待つ。
     @Test func coalescedAvatarLoadsAllRetry() async throws {
         let store = makeAvatarStore()
         let key = AvatarImageKey(url: try url("https://example.social/media_proxy/1/original"), maxPixelSize: 64, animates: false)

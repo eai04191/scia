@@ -14,6 +14,9 @@
 #   Tools/sim.sh dump '<端末>'
 #     起動済みのアプリに`scia-debug://dump`を送り、画面にある要素の名前と枠（ポイント）を出す。
 #     アプリの中で、アニメーションとスクロールの慣性が止まるのを待ってから書き出すので、操作の直後に呼んでよい。
+#   Tools/sim.sh open '<端末>' <URL>
+#     アプリにURLを送る。アプリが動いていなければ起動し、`scia-debug://dump`に応えるまで送り直して待ってからURLを送る。
+#     起動した直後のアプリは、届いたURLを受け取らずに捨てることがあるため。上限（OPEN_TIMEOUT、既定30秒）を過ぎても応えなければ失敗する。
 #   Tools/sim.sh reset '<端末>'
 #     アプリを終了し、アプリの設定（設定、チューニング、デバッグ用の値）を既定に戻す。端末を割り当てられたときに走らせ、
 #     前に使ったスレッドが確かめのために変えた値を持ち込まない。アカウントの並びと使うアカウント、アカウントやサーバーごとに保存した値は残す。
@@ -48,12 +51,14 @@
 #     引数にほかの貸し借りの端末を書いたとき（`erase`や`delete`は端末をいくつも受け取る）は、それも借りていなければ止める。
 #   Tools/sim.sh axe '<端末>' <操作> [引数...]
 #     借りた端末の名前をUDIDへ変換し、AXeでタップ・スワイプなどを送る。--udidはここで付けるので渡さない。
-#   shot、dump、reset、ctl、axeは、このworktreeが借りている端末にしか使えない。
+#   shot、dump、open、reset、ctl、axeは、このworktreeが借りている端末にしか使えない。
 set -euo pipefail
 
 BUNDLE_ID=net.mizle.scia
 # 画面が止まったとみなすまでの上限。動画の再生中など、止まらない画面ではこの時間で諦めて、止まっていないと出す。
 SETTLE_TIMEOUT=${SETTLE_TIMEOUT:-6}
+# openが、起動したアプリが応えるのを待つ上限。
+OPEN_TIMEOUT=${OPEN_TIMEOUT:-30}
 
 fail() {
     echo "sim.sh: $*" >&2
@@ -277,6 +282,31 @@ command_dump() {
         sleep 0.1
     done
     cat "$file"
+}
+
+command_open() {
+    [ $# -eq 2 ] || fail "使い方: Tools/sim.sh open '<端末>' <URL>"
+    local sim=$1 url=$2 container file deadline resend
+    require_lease "$sim"
+    # grep -qは一致した時点で読むのをやめ、書き手がSIGPIPEで落ちてpipefailで失敗になるので、最後まで読ませる。
+    if ! xcrun simctl spawn "$sim" launchctl list 2>/dev/null | grep -F "UIKitApplication:$BUNDLE_ID[" >/dev/null; then
+        xcrun simctl launch "$sim" "$BUNDLE_ID" >/dev/null || fail "アプリを起動できない: $sim"
+        container=$(xcrun simctl get_app_container "$sim" "$BUNDLE_ID" data 2>/dev/null) || fail "アプリが入っていない: $sim"
+        file="$container/Documents/AgentDump/screen.txt"
+        rm -f "$file"
+        deadline=$(( $(date +%s) + OPEN_TIMEOUT ))
+        resend=0
+        while [ ! -f "$file" ]; do
+            [ "$(date +%s)" -lt "$deadline" ] || fail "起動したアプリが${OPEN_TIMEOUT}秒たっても応えない。デバッグビルドでないか、起動で止まっている"
+            # dumpのURLも捨てられることがあるので、3秒ごとに送り直す。
+            if [ "$(date +%s)" -ge "$resend" ]; then
+                xcrun simctl openurl "$sim" 'scia-debug://dump' 2>/dev/null || fail "scia-debug://を受け付けない。デバッグビルドを入れる"
+                resend=$(( $(date +%s) + 3 ))
+            fi
+            sleep 0.1
+        done
+    fi
+    xcrun simctl openurl "$sim" "$url"
 }
 
 # 既定に戻す設定のキーの頭。アカウントの並び（accounts.）や、アカウントとサーバーごとに保存した値（account.、server.）は、確かめのために変える設定ではないので残す。
@@ -772,12 +802,13 @@ command_status() {
     done <<< "$(pool)"
 }
 
-[ $# -ge 1 ] || fail "使い方: Tools/sim.sh shot|dump|reset|busy|ready '<端末>' [オプション]、Tools/sim.sh ctl '<端末>' <simctlの操作> [引数...]、Tools/sim.sh axe '<端末>' <操作> [引数...]、Tools/sim.sh acquire [--wait <秒>] ['<端末>']、Tools/sim.sh release [--numbered]、Tools/sim.sh status、Tools/sim.sh leased ['<端末>']、Tools/sim.sh drag <x1> <y1> <x2> <y2>"
+[ $# -ge 1 ] || fail "使い方: Tools/sim.sh shot|dump|reset|busy|ready '<端末>' [オプション]、Tools/sim.sh open '<端末>' <URL>、Tools/sim.sh ctl '<端末>' <simctlの操作> [引数...]、Tools/sim.sh axe '<端末>' <操作> [引数...]、Tools/sim.sh acquire [--wait <秒>] ['<端末>']、Tools/sim.sh release [--numbered]、Tools/sim.sh status、Tools/sim.sh leased ['<端末>']、Tools/sim.sh drag <x1> <y1> <x2> <y2>"
 subcommand=$1
 shift
 case $subcommand in
     shot) command_shot "$@" ;;
     dump) command_dump "$@" ;;
+    open) command_open "$@" ;;
     drag) command_drag "$@" ;;
     reset) command_reset "$@" ;;
     busy) command_busy "$@" ;;

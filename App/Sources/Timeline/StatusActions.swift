@@ -1,9 +1,9 @@
 import SciaCore
 import UIKit
 
-/// メニューにプレースホルダーのアイコンを出し、アイコンを読んでから差し替える人。
+/// メニューにプレースホルダーのアイコンを出し、アバターを読んでから差し替える人。
 struct PendingMenuIcon {
-    /// アイコンのURLを持つアカウントを、どう知るか。
+    /// アバターのURLを持つアカウントを、どう知るか。
     enum Source {
         /// 分かっているアカウント。
         case account(Account)
@@ -87,7 +87,7 @@ extension TimelineViewController {
         }
         var tree = statusMenuTree(status: status, notification: notification, id: id, canSelectText: body != nil)
         tree.customEmoji = { emojis.node(for: $0) }
-        // メニューを開くので、ハッシュタグの状態と、ほかのアカウントのアイコンを、次に開くときのために再読み込みする。
+        // メニューを開くので、ハッシュタグの状態と、ほかのアカウントのアバターを、次に開くときのために読み直す。
         tree.hashtagActions = hashtagMenuActions
         tree.otherAccounts = otherAccounts?.list() ?? []
         let built = tree.menu(groups: groups ?? defaultStatusMenuGroups(for: id, status: status), includesFollowRequest: groups == nil)
@@ -97,7 +97,7 @@ extension TimelineViewController {
         if built.showsOtherAccounts, let status {
             otherAccounts?.refresh(status, people: built.otherAccountPeople, relationIDs: built.otherAccountRelationIDs)
         }
-        // 描きながら集めた、アイコンのまだない人をまとめて読む。
+        // 描きながら集めた、アバターのまだない人をまとめて読む。
         return built.root.map { BuiltMenu(root: $0, renderer: renderer) { [weak self] in self?.loadPendingMenuIcons() } }
     }
 
@@ -342,7 +342,7 @@ extension TimelineViewController {
         }
     }
 
-    /// アイコンや人のリストの行を長押ししたときに出す、その人のユーザーのメニュー。出す項目がなければnil。
+    /// アバターや人のリストの行を長押ししたときに出す、その人のユーザーのメニュー。出す項目がなければnil。
     /// - Parameter groups: 組む並び。省略すると設定の並びで組む。タップや長押しに割り当てた1項目だけを組むときに渡す。
     func userMenu(for user: MenuUser, id: ItemID, groups: MenuLayout<UserMenuItem>.Groups? = nil) -> UIMenu? {
         builtUserMenu(for: user, id: id, groups: groups)?.menu
@@ -352,7 +352,7 @@ extension TimelineViewController {
         let built = makeUserMenu(for: user, id: id).built(groups: groups ?? settings.userMenuLayout.groups, openProfile: openProfile(of: user), avatar: .user(user)) { [weak self] avatar in
             self?.userMenuIcon(for: avatar, user: user, id: id)
         }
-        // 描きながら集めた、アイコンのまだない人を読む。
+        // 描きながら集めた、アバターのまだない人を読む。
         return built.map { built in
             BuiltMenu(root: built.root, renderer: built.renderer) { [weak self] in self?.loadPendingMenuIcons() }
         }
@@ -367,7 +367,7 @@ extension TimelineViewController {
         return menu
     }
 
-    /// 単独で出すユーザーのメニューのアイコン。「プロフィール」には`user`のアイコンを、「別のアカウントで」のアカウントの行にはそのアカウントのアイコンを出す。
+    /// 単独で出すユーザーのメニューのアイコン。「プロフィール」には`user`のアバターを、「別のアカウントで」のアカウントの行にはそのアカウントのアバターを出す。
     private func userMenuIcon(for avatar: MenuAvatar, user: MenuUser, id: ItemID?) -> UIImage? {
         if case .otherAccount(let account) = avatar {
             return otherAccountMenuIcon(for: account)
@@ -385,10 +385,10 @@ extension TimelineViewController {
         }
     }
 
-    /// ユーザーのメニューのアイコンにする、その人のアイコン。読み込み済みの画像を、タイムラインと同じ形に切り抜く。
-    /// メンションされたユーザーは、APIの`Mention`にアイコンのURLがないため、タイムラインの行か前に読んだアカウントから探す。
-    /// まだアイコンを出せなければ記号のプレースホルダーを返し、アカウントとアイコンを読み終えたら、開いているメニューのプレースホルダーを差し替える。
-    /// - Parameter id: メニューを出した行。行に描いた大きさのアイコンも探す。本文のメンションのメニューのように、行が決まらなければnil。
+    /// ユーザーのメニューのアイコンにする、その人のアバター。読み込み済みの画像を、タイムラインと同じ形に切り抜く。
+    /// メンションされたユーザーは、APIの`Mention`にアバターのURLがないため、タイムラインの行か前に読んだアカウントから探す。
+    /// まだアバターを出せなければアイコンのプレースホルダーを返し、アカウントとアバターを読み終えたら、開いているメニューのプレースホルダーを差し替える。
+    /// - Parameter id: メニューを出した行。行に描いた大きさのアバターも探す。本文のメンションのメニューのように、行が決まらなければnil。
     func userMenuIcon(for user: MenuUser, id: ItemID?) -> UIImage {
         let account: Account? = switch user {
         case .account(let account): account
@@ -400,7 +400,7 @@ extension TimelineViewController {
         return pendingMenuIcon(account.map { .account($0) } ?? .mention(id: user.id))
     }
 
-    /// 「別のアカウントで」のアカウントの行のアイコン。プロフィールをまだ読めていなければ、読み終えてから差し替える。
+    /// 「別のアカウントで」のアカウントの行のアバター。プロフィールをまだ読めていなければ、読み終えてから差し替える。
     func otherAccountMenuIcon(for account: OtherAccount) -> UIImage {
         let displaySettings = settings.forAccount(account.credential.handle)
         if let profile = account.profile, let key = userMenuIconKey(of: profile, displaySettings: displaySettings),
@@ -415,21 +415,21 @@ extension TimelineViewController {
         return otherAccountMenuIcon(for: account)
     }
 
-    /// 記号のプレースホルダーを返し、`loadPendingMenuIcons()`で読んで差し替えるようキューに入れる。
+    /// アイコンのプレースホルダーを返し、`loadPendingMenuIcons()`で読んで差し替えるよう積む。
     private func pendingMenuIcon(_ source: PendingMenuIcon.Source) -> UIImage {
         let placeholder = contextMenuIcons.placeholder(symbolName: "person.crop.circle", side: Self.menuIconSide, traitCollection: traitCollection)
         pendingMenuIcons.append(PendingMenuIcon(source: source, placeholder: placeholder))
         return placeholder
     }
 
-    /// 本文のメンションのメニューの「プロフィール」のアイコン。タイムラインの投稿のメンションから誰かを引き、投稿のメニューのユーザーの項目と同じアイコンを出す。
+    /// 本文のメンションのメニューの「プロフィール」のアバター。タイムラインの投稿のメンションから誰かを引き、投稿のメニューのユーザーの項目と同じアバターを出す。
     func mentionMenuIcon(for url: URL) -> UIImage? {
         guard let mention = mention(withURL: url) else { return nil }
         defer { loadPendingMenuIcons() }
         return userMenuIcon(for: .mention(mention), id: nil)
     }
 
-    /// 行に描いた大きさか、メニューのアイコンの大きさで読み込み済みのアイコン。
+    /// 行に描いた大きさか、メニューのアイコンの大きさで読み込み済みのアバター。
     private func cachedAvatar(of account: Account, id: ItemID?) -> UIImage? {
         let display = settings.userDisplays.display(of: account, in: settings)
         let urls = Set([display.avatar, display.avatarStatic].compactMap(\.self))
@@ -438,14 +438,14 @@ extension TimelineViewController {
         return rowImage ?? userMenuIconKey(of: account).flatMap { avatarImages.cachedImage(for: $0) }
     }
 
-    /// メニューのアイコンの大きさで読む、止まったアイコン。
+    /// メニューのアイコンの大きさで読む、止まったアバター。
     private func userMenuIconKey(of account: Account, displaySettings: AppSettings? = nil) -> AvatarImageKey? {
         (displaySettings ?? settings).userDisplays.display(of: account, in: (displaySettings ?? settings)).avatarStatic.map { AvatarView.key(url: $0, animates: false, side: Self.menuIconSide, scale: traitCollection.displayScale) }
     }
 
-    /// メニューを組みながら集めた人のアイコンを読み、開いているメニューのプレースホルダーのアイコンを差し替える。
+    /// メニューを組みながら集めた人のアバターを読み、開いているメニューのプレースホルダーのアイコンを差し替える。
     /// アカウントが分からないメンションされた人は、相手ごとに送らず、まとめて1回で読む。
-    /// 読み終える前にメニューを閉じていたら、差し替えるものがないので何もしない。次に開いたときは読み込み済みのアイコンを出す。
+    /// 読み終える前にメニューを閉じていたら、差し替えるものがないので何もしない。次に開いたときは読み込み済みのアバターを出す。
     func loadPendingMenuIcons() {
         let pending = pendingMenuIcons
         pendingMenuIcons = []
@@ -482,18 +482,18 @@ extension TimelineViewController {
         }
     }
 
-    /// `account`のアイコンを読み、開いているメニューの`placeholder`を差し替える。
+    /// `account`のアバターを読み、開いているメニューの`placeholder`を差し替える。
     private func loadMenuIcon(of account: Account, replacing placeholder: UIImage, displaySettings: AppSettings? = nil) {
         guard let key = userMenuIconKey(of: account, displaySettings: displaySettings) else { return }
         Task(.action) { [weak self] in
-            // 使う人が開いたメニューなので、前に読めなかったアイコンも間隔を待たずに再読み込みする。
+            // 使う人が開いたメニューなので、前に読めなかったアバターも間隔を待たずに読み直す。
             guard let self, let image = try? await avatarImages.image(for: key, retriesNow: true),
                   let icon = Self.userMenuIcon(image, shape: settings.avatarShape) else { return }
             contextMenuIcons.setIcon(icon, for: placeholder)
         }
     }
 
-    /// アイコンを、メニューのアイコンの大きさでタイムラインと同じ形に切り抜き、元の色のまま描く。動くアイコンは先頭のコマで止める。
+    /// アバターを、メニューのアイコンの大きさでタイムラインと同じ形に切り抜き、元の色のまま描く。動くアバターは先頭のコマで止める。
     private static func userMenuIcon(_ avatar: UIImage, shape: AvatarShape) -> UIImage? {
         AvatarIcon.image(avatar, side: menuIconSide, shape: shape)
     }
@@ -504,13 +504,13 @@ extension TimelineViewController {
         var menu = UserMenu(subject: UserMenuSubject(.account(account)), actions: userMenuActions, handlers: profileURLHandlers(shareFrom: barButtonItem), host: self)
         menu.otherAccountGroups = userMenuSubmenuGroups
         // ナビゲーションバーのボタンのメニューは、開いている間にアイコンを差し替える仕組み（`ContextMenuIconSwapper`）が働かない。
-        // 「別のアカウントで」のアカウントのプロフィールをまだ読めていなければ記号を出し、読んだアイコンは次に開いたときに出す。
+        // 「別のアカウントで」のアカウントのプロフィールをまだ読めていなければアイコンを出し、読んだアバターは次に開いたときに出す。
         defer { loadPendingMenuIcons() }
         return menu.profileScreenMenu(groups: settings.userMenuLayout.groups) { [weak self] avatar in
             guard case .otherAccount(let account) = avatar else { return nil }
             return self?.otherAccountMenuIcon(for: account)
         } didRenderDeferred: { [weak self] in
-            // 「別のアカウントで」のアカウントの行は、相手を探してからあとで描くので、そのときに集めたアイコンも読む。
+            // 「別のアカウントで」のアカウントの行は、相手を探してからあとで描くので、そのときに集めたアバターも読む。
             self?.loadPendingMenuIcons()
         }
     }

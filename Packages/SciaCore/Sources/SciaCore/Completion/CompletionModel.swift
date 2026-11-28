@@ -142,7 +142,7 @@ public final class CompletionModel {
         public var recentTags: @Sendable () async throws -> [Hashtag]
         /// 自分の最近の投稿に付いていたタグ。新しい投稿のものから並ぶ。
         public var statusTags: @Sendable () async throws -> [Hashtag]
-        /// アカウントをIDでまとめて読む。返信先でメンションされた人のように、アイコンと表示名が手元にない人に使う。読めなかった人は返さない。
+        /// アカウントをIDでまとめて読む。返信先でメンションされた人のように、アバターと表示名が手元にない人に使う。読めなかった人は返さない。
         public var accounts: @Sendable ([String]) async throws -> [Account]
         /// 端末かこの起動で前に読んで残しているカスタム絵文字のリスト。リストを残す場所がなければnil。`remembering(customEmojisIn:)`で渡す。
         public var cachedCustomEmojis: @MainActor @Sendable () -> CustomEmojiCache.Snapshot? = { nil }
@@ -319,7 +319,7 @@ public final class CompletionModel {
     @ObservationIgnored private var recentMentions: RecentMentions?
     /// 返信先でメンションされた人のうち、読んだアカウント。
     @ObservationIgnored private var participantAccounts: [String: Account] = [:]
-    /// 読み始めた人。失敗しても再読み込みしない。アイコンと表示名がなくても、ハンドルで選べるため。
+    /// 読み始めた人。失敗しても読み直さない。アバターと表示名がなくても、ハンドルで選べるため。
     @ObservationIgnored private var requestedParticipantIDs: Set<String> = []
     /// 返信先の人を読み始めた回数。テストで、再読み込みしていないことを確かめる。
     @ObservationIgnored private(set) var replyParticipantLoadCount = 0
@@ -568,7 +568,7 @@ public final class CompletionModel {
     }
 
     /// 返信先の人を先に、補完で選んだことのある人を新しい順に後に並べる。同じ人は先に出る方だけを残す。
-    /// 返信先でメンションされた人は表示名とアイコンを持たないので、保存している同じ人がいればその情報で出し、表示名でも探せるようにする。
+    /// 返信先でメンションされた人は表示名とアバターを持たないので、覚えている同じ人がいればその情報で出し、表示名でも探せるようにする。
     private func localMentionCandidates() -> [CompletionCandidate] {
         guard let token else { return [] }
         let recent = recentMentions?.mentions ?? []

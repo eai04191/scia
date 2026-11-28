@@ -4,7 +4,7 @@ import Testing
 import UIKit
 @testable import Scia
 
-/// アイコンから作った色を、設定の「アイコンのカラーに合わせる」に従って付けるか外すか。
+/// アバターから作った色を、設定の「アバターのカラーに合わせる」に従って付けるか外すか。
 @Suite(.scratch, .failureState)
 @MainActor
 struct ProfileHeaderAccentTests {
@@ -31,7 +31,7 @@ struct ProfileHeaderAccentTests {
         )
     }
 
-    /// 色のはっきりしたアイコンを返すヘッダーをウィンドウに置く。返したウィンドウは、テストの終わりに隠す。
+    /// 色のはっきりしたアバターを返すヘッダーを窓に置く。返した窓は、テストの終わりに隠す。
     private func placeHeader() throws -> (ProfileHeaderView, UIWindow) {
         let avatar = try #require(DummyMedia.image(size: CGSize(width: 64, height: 64), color: UIColor(red: 0, green: 0.45, blue: 1, alpha: 1), label: "").pngData())
         let header = ProfileHeaderView(
@@ -73,7 +73,7 @@ struct ProfileHeaderAccentTests {
         #expect(screenTint == nil)
         #expect(header.tintColor == header.superview?.tintColor)
 
-        // 色を作り直さなくても、オンに戻すと、読み込み済みのアイコンの色をすぐに付ける。
+        // 色を作り直さなくても、オンに戻すと、読み込み済みのアバターの色をすぐに付ける。
         header.apply(content(usesAvatarAccent: true))
         #expect(header.tintColor != header.superview?.tintColor || screenTint != nil)
     }
@@ -88,7 +88,7 @@ struct ProfileHeaderAccentTests {
         header.onChangeScreenTint = { screenTints.append($0) }
 
         header.apply(content(usesAvatarAccent: false))
-        // アイコンが届いて色を作ったあとも、付けない。
+        // アバターが届いて色を作ったあとも、付けない。
         try await waitUntil { screenTints.count >= 2 }
         #expect(screenTints.allSatisfy { $0 == nil })
         #expect(header.tintColor == header.superview?.tintColor)

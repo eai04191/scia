@@ -49,11 +49,11 @@ final class InlineComposeController: NSObject {
     var onPosted: () -> Void = {}
     /// 予約の書き直しのラベルを選択したときに呼ぶ。予約投稿のタイムラインを見せる。
     var onShowScheduledStatuses: () -> Void = {}
-    /// 書いているほかのアカウントの、投稿欄に出す名前とアイコン。決まりはdocs/compose.mdの「ほかのアカウントで書く」にある。
+    /// 書いているほかのアカウントの、投稿欄に出す名前とアバター。決まりはdocs/compose.mdの「ほかのアカウントで書く」にある。
     struct WritingAccount: Equatable {
         /// `@`を付けない`username`。
         let username: String
-        /// アイコン。読めるまではnilで、記号を出す。
+        /// アバター。読めるまではnilで、アイコンを出す。
         let avatar: UIImage?
     }
 
@@ -77,9 +77,9 @@ final class InlineComposeController: NSObject {
         let server: String
         /// 今書いているアカウントか。
         let isCurrent: Bool
-        /// アイコンの画像のURL。プロフィールをまだ読めていなければnil。
+        /// アバターの画像のURL。プロフィールをまだ読めていなければnil。
         let avatarURL: URL?
-        /// プロフィールを読み終えるのを待ち、アイコンの画像のURLを返す。`avatarURL`がnilのときに、メニューを開いている間に読む。
+        /// プロフィールを読み終えるのを待ち、アバターの画像のURLを返す。`avatarURL`がnilのときに、メニューを開いている間に読む。
         let loadAvatarURL: @MainActor () async -> URL?
     }
 
@@ -87,9 +87,9 @@ final class InlineComposeController: NSObject {
     var writingAccountChoices: () -> [AccountChoice] = { [] }
     /// ほかのアカウントでログインしているか。いなければ「投稿するアカウント」を出さない。ボタンを並べ直すたびに読むので、通信を起こさないものを渡す。
     var hasOtherWritingAccounts: () -> Bool = { false }
-    /// 「投稿するアカウント」の行に、開いている間に届いたアイコンを差し替える。投稿のメニューの人のアイコンと同じ仕組み。
+    /// 「投稿するアカウント」の行に、開いている間に届いたアバターを差し替える。投稿のメニューの人のアバターと同じ仕組み。
     private let menuIcons = ContextMenuIconSwapper()
-    /// アカウントのアイコンの画像を読む先。
+    /// アカウントのアバターの画像を読む先。
     var avatarImages: AvatarImageStore<UIImage> = AppDependencies.avatarImages
     /// 「投稿するアカウント」で選んだ。今のアカウントならnil。
     var onChooseWritingAccount: (String?) -> Void = { _ in }
@@ -279,7 +279,7 @@ final class InlineComposeController: NSObject {
     /// 入力バーと、その下のタブバーやキーボードとの間の余白。切り替えタブを長押しして出すメニューも、下端を入力バーとそろえるのに使う。
     static let barSpacing: CGFloat = 8
     private var barSpacing: CGFloat { Self.barSpacing }
-    /// ＋と部品のボタンの幅。記号の幅で決めると、記号ごとに幅が揃わず、公開範囲を切り替えるだけで幅が変わるので、HIGの推奨の当たり判定の44ptに揃え、間を空けずに並べる。
+    /// ＋と部品のボタンの幅。アイコンの幅で決めると、アイコンごとに幅が揃わず、公開範囲を切り替えるだけで幅が変わるので、HIGの推奨の当たり判定の44ptに揃え、間を空けずに並べる。
     private let toolButtonWidth: CGFloat = 44
     /// 残り文字数と送信の間隔。ツールバーの間隔は0にしているので、ここだけ空ける。
     private let sendSpacing: CGFloat = 4
@@ -1094,7 +1094,7 @@ final class InlineComposeController: NSObject {
     }
 
     /// 引用符のバッジを`button`に重ねる。選択してもボタンのメニューが開くよう、触れたものを受けない。
-    /// - Parameter above: ボタンの記号の右上に置くならtrue、右下に置くならfalse。
+    /// - Parameter above: ボタンのアイコンの右上に置くならtrue、右下に置くならfalse。
     private func makeQuotePolicyBadge(on button: UIButton, above: Bool) -> TintSymbolBadge {
         let badge = TintSymbolBadge(symbolName: QuotePolicy.badgeSymbolName, surface: .glass)
         badge.isUserInteractionEnabled = false
@@ -1566,7 +1566,7 @@ final class InlineComposeController: NSObject {
             }
         })
         if item == .account {
-            // 選択すると、＋のメニューの中と同じアカウントのリストを出す。開いている間に届いたアイコンを差し替える。
+            // 押すと、＋のメニューの中と同じアカウントのリストを出す。開いている間に届いたアバターを差し替える。
             watchMenuIcons(of: button)
             button.showsMenuAsPrimaryAction = true
             button.menu = UIMenu(title: item.title, children: [UIDeferredMenuElement.uncached { [weak self] completion in
@@ -1615,7 +1615,7 @@ final class InlineComposeController: NSObject {
         return UIMenu(title: ComposeToolItem.account.title, subtitle: subtitle, image: UIImage(systemName: ComposeToolItem.account.symbolName), children: actions)
     }
 
-    /// `button`のメニューを開いている間、届いたアイコンを差し替える。
+    /// `button`のメニューを開いている間、届いたアバターを差し替える。
     private func watchMenuIcons(of button: MenuButton) {
         button.onMenuOpenChange = { [weak self, weak button] isOpen in
             if isOpen {
@@ -1626,8 +1626,8 @@ final class InlineComposeController: NSObject {
         }
     }
 
-    /// 「投稿するアカウント」の行のアイコン。読み込み済みならそのアカウントのアイコンを、タイムラインと同じ形に切り抜いて出す。
-    /// まだなら記号のプレースホルダーを出し、プロフィールと画像を読み終えたら、開いているメニューのまま差し替える。
+    /// 「投稿するアカウント」の行のアバター。読み込み済みならそのアカウントのアバターを、タイムラインと同じ形に切り抜いて出す。
+    /// まだならアイコンのプレースホルダーを出し、プロフィールと画像を読み終えたら、開いているメニューのまま差し替える。
     private func accountIcon(for choice: AccountChoice) -> UIImage {
         let side = AvatarIcon.menuSide
         let scale = bar.traitCollection.displayScale
@@ -1670,7 +1670,7 @@ final class InlineComposeController: NSObject {
         update()
     }
 
-    /// ＋の右上に重ねる言語のコードのバッジ。＋の記号に少しかかる位置に置き、選択しても＋のメニューが開くよう、触れたものを受けない。
+    /// ＋の右上に重ねる言語のコードのバッジ。＋のアイコンに少しかかる位置に置き、押しても＋のメニューが開くよう、触れたものを受けない。
     private func configureLanguageBadge() {
         languageBadge.font = Self.languageCodeFont(for: addButton.traitCollection)
         languageBadge.layer.cornerRadius = languageBadge.font.lineHeight / 2
@@ -1692,7 +1692,7 @@ final class InlineComposeController: NSObject {
         .monospacedDigitFont(forTextStyle: .footnote, compatibleWith: traits)
     }
 
-    /// 左右の余白をなくし、幅を`toolButtonWidth`以上にする。記号は中央に置く。
+    /// 左右の余白をなくし、幅を`toolButtonWidth`以上にする。アイコンは中央に置く。
     /// 優先度は必須より下げる。行に入りきらずに隠したボタンには、スタックビューが必須の幅0の制約を付けるので、必須にするとぶつかり、幅0の制約のほうが外されて、隠したボタンが44ptのまま残った。
     private func fitToolButtonWidth(_ button: UIButton) {
         button.configuration?.contentInsets.leading = 0
@@ -1735,7 +1735,7 @@ final class InlineComposeController: NSObject {
         updateAddButtonIndicators()
     }
 
-    /// 既定と違う言語を選んでいる間、言語のコードを見せる。項目がツールバーにあれば記号の代わりにコードを、＋の中にあれば＋の右上にバッジを出す。
+    /// 既定と違う言語を選んでいる間、言語のコードを見せる。項目がツールバーにあればアイコンの代わりにコードを、＋の中にあれば＋の右上にバッジを出す。
     private func updateLanguageIndicators() {
         let code = model.choosesNonDefaultLanguage ? model.language.map(PostingLanguage.badgeText(of:)) : nil
         if let button = toolButtons[.language] {
@@ -1794,7 +1794,7 @@ final class InlineComposeController: NSObject {
             layout: shownToolLayout(),
             available: available,
             addButtonWidth: max(addButton.intrinsicContentSize.width, toolButtonWidth),
-            // 言語のボタンは、記号とコードのどちらを出していても幅を変えない。コードの長さで振り分けが変わらないようにするため。
+            // 言語のボタンは、アイコンとコードのどちらを出していても幅を変えない。コードの長さで振り分けが変わらないようにするため。
             width: { [toolButtons, toolButtonWidth] item in item == .language ? toolButtonWidth : max(toolButtons[item]?.intrinsicContentSize.width ?? 0, toolButtonWidth) }
         )
         guard placement != toolPlacement else { return }
@@ -1853,7 +1853,7 @@ final class InlineComposeController: NSObject {
         return palette
     }()
     /// パレットを載せたシート。出している間だけある。
-    private var emojiSheet: EmojiPaletteSheet?
+    private var emojiSheet: PalettePickerSheet?
     private var isObservingEmojiPalette = false
     /// パレットを出したときの、最近使った絵文字。出している間に選んでも並びを変えない。選択しようとしている絵文字が指の下から動かないようにするため。
     /// システムの絵文字キーボードも、閉じて開き直すまで最近使った絵文字を並べ替えない。
@@ -1914,7 +1914,7 @@ final class InlineComposeController: NSObject {
         let height = bottomSheetHeight
         setHoldAboveKeyboard(height: height - screenBottomGap(of: host.view))
         // 独自の高さはシートの下のセーフエリアを含まないので、その分を引く。
-        let sheet = EmojiPaletteSheet(palette: emojiPalette, lowHeight: height - (host.view.window?.safeAreaInsets.bottom ?? 0))
+        let sheet = PalettePickerSheet(picker: emojiPalette, lowHeight: height - (host.view.window?.safeAreaInsets.bottom ?? 0), name: "emoji palette sheet")
         sheet.lifecycle.onWillClose = { [weak self] in self?.focusLastInput() }
         sheet.lifecycle.onDidClose = { [weak self] in self?.emojiPaletteDidClose() }
         sheet.lifecycle.onDidAppear = { [weak self] in self?.checkSheetInvariants() }
@@ -3690,14 +3690,14 @@ final class InlineComposeController: NSObject {
         return row
     }
 
-    /// 本文の上の行（書いているアカウント、返信先、予約、注意書き）の、アイコンや記号を置く枠の幅。記号はそれぞれの大きさのまま、枠の中央に置く。
+    /// 本文の上の行（書いているアカウント、返信先、予約、注意書き）の、アバターやアイコンを置く枠の幅。アイコンはそれぞれの大きさのまま、枠の中央に置く。
     /// どの行も、枠の右から`iconColumnGap`空けて文字を始め、文字の始まりを縦に揃える。
     private static var iconColumnWidth: CGFloat { UIFontMetrics(forTextStyle: .footnote).scaledValue(for: 18) }
     private static let iconColumnGap: CGFloat = 4
-    /// 記号を置く枠の幅と高さの制約。文字の大きさが変わったら、`applyIconColumn`で今の幅に合わせる。
+    /// アイコンを置く枠の幅と高さの制約。文字の大きさが変わったら、`applyIconColumn`で今の幅に合わせる。
     private var iconColumnConstraints: [NSLayoutConstraint] = []
 
-    /// 文字の大きさが変わったら、記号を置く枠の幅と、背景の付いたラベルの記号の大きさと余白を、今の文字の大きさに合わせ直す。
+    /// 文字の大きさが変わったら、アイコンを置く枠の幅と、背景の付いたラベルのアイコンの大きさと余白を、今の文字の大きさに合わせ直す。
     /// 合わせ直さないと、作ったときの文字の大きさのまま残り、行ごとに文字の始まりがずれるため。
     private func applyIconColumn() {
         for constraint in iconColumnConstraints {
@@ -3711,8 +3711,8 @@ final class InlineComposeController: NSObject {
         }
     }
 
-    /// 背景の付いたラベル（返信先、予約の日時）の記号を、ほかの行と同じ幅の枠の中央に置く。ボタンの構成には画像の枠の幅を決める設定がないため、
-    /// 記号の幅から、背景の内側の余白と、記号と文字の間を決める。背景は行から内側の余白の分だけ左へはみ出している（`hangChipBackground`）。
+    /// 背景の付いたラベル（返信先、予約の日時）のアイコンを、ほかの行と同じ幅の枠の中央に置く。ボタンの構成には画像の枠の幅を決める設定がないため、
+    /// アイコンの幅から、背景の内側の余白と、アイコンと文字の間を決める。背景は行から内側の余白の分だけ左へはみ出している（`hangChipBackground`）。
     private func placeChipIcon(in button: UIButton) {
         guard let width = button.configuration?.image?.size.width else { return }
         let side = max(0, (Self.iconColumnWidth - width) / 2)
@@ -3720,26 +3720,26 @@ final class InlineComposeController: NSObject {
         button.configuration?.imagePadding = side + Self.iconColumnGap
     }
 
-    /// 背景の付いたラベルの記号。ほかの行の記号と同じく、ラベルの文字と同じ文字のスタイルの、標準の段階の大きさにする。
-    /// ボタンは記号を、文字のスタイルや大きさの指定によらずボタンの文字の大きさで描き、段階（`scale`）だけを受け付け、指定しなければlargeにする。
-    /// そのためボタンには段階だけを渡し（`chipSymbolScale`）、画像には、記号の幅を求めるのに使う同じ大きさを持たせる。
+    /// 背景の付いたラベルのアイコン。ほかの行のアイコンと同じく、ラベルの文字と同じ文字のスタイルの、標準の段階の大きさにする。
+    /// ボタンはアイコンを、文字のスタイルや大きさの指定によらずボタンの文字の大きさで描き、段階（`scale`）だけを受け付け、指定しなければlargeにする。
+    /// そのためボタンには段階だけを渡し（`chipSymbolScale`）、画像には、アイコンの幅を求めるのに使う同じ大きさを持たせる。
     private static func chipSymbol(_ name: String) -> UIImage? {
         UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(textStyle: .footnote))
     }
 
     private static let chipSymbolScale = UIImage.SymbolConfiguration(scale: .medium)
 
-    /// 背景の付いたラベルの背景の内側の余白。記号の枠の左端からの余白で、記号を枠の中央に置く分は`placeChipIcon`が足す。
+    /// 背景の付いたラベルの背景の内側の余白。アイコンの枠の左端からの余白で、アイコンを枠の中央に置く分は`placeChipIcon`が足す。
     private static let chipInsets = NSDirectionalEdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 10)
 
-    /// 背景の付いたラベルで始まる行の、背景を内側の余白の分だけ左へはみ出させ、中の記号を、ほかの行のアイコンや記号と同じ左端から始める。
+    /// 背景の付いたラベルで始まる行の、背景を内側の余白の分だけ左へはみ出させ、中のアイコンを、ほかの行のアバターやアイコンと同じ左端から始める。
     private static func hangChipBackground(in row: UIStackView) {
         row.isLayoutMarginsRelativeArrangement = true
         row.insetsLayoutMarginsFromSafeArea = false
         row.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: -chipInsets.leading, bottom: 0, trailing: 0)
     }
 
-    /// 書いているほかのアカウントの行。アイコン、「@usernameで投稿」、今のアカウントに戻す×を並べる。
+    /// 書いているほかのアカウントの行。アバター、「@usernameで投稿」、今のアカウントに戻す×を並べる。
     private func makeAccountRow() -> UIView {
         let side = Self.iconColumnWidth
         accountAvatarView.contentMode = .scaleAspectFit
@@ -3930,7 +3930,7 @@ final class InlineComposeController: NSObject {
             self?.updatePollFoldingAfterLayout()
         }
         // 文字の大きさが変わっても、行の高さが変わって広げている間の本文の高さが合わなくなるため、測り直す。
-        // 本文の上の行の、記号を置く枠と記号の大きさも合わせ直す。
+        // 本文の上の行の、アイコンを置く枠とアイコンの大きさも合わせ直す。
         textView.registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { [weak self] (_: UITextView, _) in
             self?.applyIconColumn()
             self?.textDidChange()
@@ -3972,7 +3972,7 @@ final class InlineComposeController: NSObject {
         remainingLabel.setContentHuggingPriority(.required, for: .horizontal)
         sendButton.configuration?.image = UIImage(systemName: "arrow.up")
         sendButton.configuration?.cornerStyle = .capsule
-        // 投稿欄のガラスの中にあるので、モノトーンでは白い地に黒い記号にできない。
+        // 投稿欄のガラスの中にあるので、モノトーンでは白い地に黒いアイコンにできない。
         sendButton.followsGlassAccent(monochromeFill: .tertiarySystemFill)
         sendButton.accessibilityLabel = ComposeTexts.send
         sendButton.setContentHuggingPriority(.required, for: .horizontal)
@@ -3983,7 +3983,7 @@ final class InlineComposeController: NSObject {
         addButton.configuration?.baseForegroundColor = .label
         addButton.accessibilityLabel = ComposeTexts.add
         addButton.showsMenuAsPrimaryAction = true
-        // 「投稿するアカウント」の行に、開いている間に届いたアイコンを差し替える。
+        // 「投稿するアカウント」の行に、開いている間に届いたアバターを差し替える。
         watchMenuIcons(of: addButton)
         configureLanguageBadge()
         // 開くたびに項目を作り直し、添付できるかやシートを出しているかを、その時点の状態で出す。
@@ -3999,7 +3999,7 @@ final class InlineComposeController: NSObject {
             fitToolButtonWidth(button)
         }
         if let language = toolButtons[.language] {
-            // コードは長さが言語で違う（`ZH-TW`、`MN-MONG`）ので、幅を記号のボタンと同じに留め、入りきらなければ縮める。
+            // コードは長さが言語で違う（`ZH-TW`、`MN-MONG`）ので、幅をアイコンのボタンと同じに留め、入りきらなければ縮める。
             language.widthAnchor.constraint(lessThanOrEqualToConstant: toolButtonWidth).isActive = true
             language.configuration?.titleLineBreakMode = .byClipping
             language.titleLabel?.adjustsFontSizeToFitWidth = true
@@ -4008,7 +4008,7 @@ final class InlineComposeController: NSObject {
         tools.alignment = .center
         tools.spacing = 0
         tools.setCustomSpacing(sendSpacing, after: remainingLabel)
-        // 文字を大きくしても、記号、残り文字数、送信は標準の最大で止める。アクセシビリティの大きさまで大きくすると、402pt幅の端末でも行に＋と1項目しか出なかった。止めた分は、長押しの拡大表示で補う。
+        // 文字を大きくしても、アイコン、残り文字数、送信は標準の最大で止める。アクセシビリティの大きさまで大きくすると、402pt幅の端末でも行に＋と1項目しか出なかった。止めた分は、長押しの拡大表示で補う。
         tools.maximumContentSizeCategory = .extraExtraExtraLarge
         tools.addInteraction(UILargeContentViewerInteraction())
         // 公開範囲と展開の名前は状態で変わるので、名前を付けるところで拡大表示の名前も付ける。

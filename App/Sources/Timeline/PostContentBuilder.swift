@@ -40,8 +40,8 @@ struct PostContentBuilder {
     }
 
     /// タップしたときの処理と添付ファイルは含めない。タイムラインでは呼び出し側が足す。
-    /// - Parameter isPinned: プロフィールの上に置く、固定された投稿。前置きに固定されていることを出す。
-    /// - Parameter replyLabel: 前置きに出す返信のラベル。固定された投稿とブーストでは、そのことを示す前置きを優先し、ラベルは出さない。
+    /// - Parameter isPinned: プロフィールの上に置く、固定された投稿。投稿のコンテキストに固定されていることを出す。
+    /// - Parameter replyLabel: 投稿のコンテキストに出す返信のラベル。固定された投稿とブーストでは、そのことを示すコンテキストを優先し、ラベルは出さない。
     /// - Parameter translation: 本文を原文の代わりに描く訳文。
     /// - Parameter isTranslating: 本文の訳文を待っている。
     func configuration(for status: Status, isPinned: Bool = false, replyLabel: ReplyLabel? = nil, translation: RichText? = nil, isTranslating: Bool = false, base: UIListContentConfiguration) -> PostContentConfiguration {
@@ -52,7 +52,7 @@ struct PostContentBuilder {
         let metrics = PostContentConfiguration.Metrics(
             margins: values.rowMargins,
             avatarSize: (placed.contains(.avatar) ? values.value(of: AppearanceCatalog.avatarSize) : 0),
-            boosterAvatarSize: values.value(of: AppearanceCatalog.boosterAvatarSize),
+            contextAvatarSize: values.value(of: AppearanceCatalog.contextAvatarSize),
             avatarSpacing: (placed.contains(.avatar) ? spacing(.s2) : 0),
             replyLineWidth: values.value(of: AppearanceCatalog.replyLineWidth),
             replyLineGap: values.value(of: AppearanceCatalog.replyLineGap),
@@ -65,7 +65,7 @@ struct PostContentBuilder {
             nameTimeSpacing: spacing(.s2),
             nameFont: typography.font(.namePrimary),
             timeFont: typography.font(.time),
-            // 前置きは、ブーストならブーストした人の名前の文字、返信と固定ならラベルの文字で描く。
+            // 投稿のコンテキストは、ブーストならブーストした人の名前の文字、返信と固定ならラベルの文字で描く。
             contextFont: typography.font(status.reblog != nil ? .context : .contextLabel),
             contextSymbolFont: typography.font(.contextSymbol),
             visibilityFont: typography.font(.visibility),
@@ -82,10 +82,10 @@ struct PostContentBuilder {
         let language = settings.glyphLanguageIdentifier()
         let primaryRenderer = RichTextRenderer(font: metrics.nameFont, textColor: base.textProperties.color, settings: settings, text: AppearanceTexts.name, emojiImages: emojiImages, language: language, appearance: appearance)
         let secondaryRenderer = RichTextRenderer(font: typography.font(.nameSecondary), textColor: .secondaryLabel, settings: settings, text: AppearanceTexts.handle, emojiImages: emojiImages, language: language, appearance: appearance)
-        // 前置きは、ブーストならブーストした人の名前、返信と固定ならラベルのテキストで描く。
+        // 投稿のコンテキストは、ブーストならブーストした人の名前、返信と固定ならラベルのテキストで描く。
         let contextRenderer = RichTextRenderer(font: metrics.contextFont, textColor: .secondaryLabel, settings: settings, text: status.reblog != nil ? AppearanceTexts.contextName : AppearanceTexts.contextLabel, emojiImages: emojiImages, language: language, appearance: appearance)
         let contextSecondaryRenderer = RichTextRenderer(font: typography.font(.contextSecondary), textColor: .secondaryLabel, settings: settings, text: AppearanceTexts.contextSecondary, emojiImages: emojiImages, language: language, appearance: appearance)
-        // 前置きの文字を置かないレイアウトでは、ブーストした人の名前を組み立てない。組み立てると、名前のカスタム絵文字の画像を読む。
+        // 投稿のコンテキストの文字を置かないレイアウトでは、ブーストした人の名前を組み立てない。組み立てると、名前のカスタム絵文字の画像を読む。
         let boosterContext = {
             let booster = settings.userDisplays.display(of: status.account, in: settings)
             let boosterName = placed.contains(.contextText) ? Self.joined(spacing: values.value(of: AppearanceCatalog.contextPartsSpacing), appearance.contextNameStyle.parts.enumerated().map { index, part in
@@ -97,7 +97,7 @@ struct PostContentBuilder {
             }) : (text: NSAttributedString(), secondaryRange: nil)
             return PostContentConfiguration.Context(
                 symbolName: "arrow.2.squarepath",
-                avatar: placed.contains(.boosterAvatar) ? avatarContent(of: status.account) : nil,
+                avatar: placed.contains(.contextAvatar) ? avatarContent(of: status.account) : nil,
                 text: boosterName.text,
                 secondaryRange: boosterName.secondaryRange,
                 accessibilityText: PostTexts.boosted(by: booster.name),
@@ -143,8 +143,9 @@ struct PostContentBuilder {
             createdAt: shown.createdAt,
             isEdited: shown.editedAt != nil,
             visibility: shown.visibility,
-            showsVisibilitySymbol: placed.contains(.visibility),
+            showsVisibilitySymbol: placed.contains(.visibility) && appearance.showsVisibilitySymbol(for: shown.visibility),
             showsEditedMark: placed.contains(.edited),
+            editedMark: appearance.editedMark,
             timeStyle: appearance.statusTimeStyle,
             body: body,
             spoiler: spoiler(of: shown, base: base),
@@ -240,8 +241,8 @@ struct PostContentBuilder {
         )
     }
 
-    /// 部品の並べ方と、アイコンの下に部品を置くかを入れる。フィルターの警告は、置いていなくても出す。アクションバーを置いていないレイアウトでも、開いたときは一番下に出す（docs/post-layout.md）。
-    /// アイコンの下に部品を置くかは、足したあとの並べ方で決める。一番下に足したアクションバーはアイコンの下にも伸び、返信をつなぐ線と重なるため。
+    /// 部品の並べ方と、アバターの下に部品を置くかを入れる。フィルターの警告は、置いていなくても出す。アクションバーを置いていないレイアウトでも、開いたときは一番下に出す（docs/post-layout.md）。
+    /// アバターの下に部品を置くかは、足したあとの並べ方で決める。一番下に足したアクションバーはアバターの下にも伸び、返信をつなぐ線と重なるため。
     func placeLayout(in configuration: inout PostContentConfiguration, placesActionBar: Bool) {
         var layout = layout.ensuringFilterWarning()
         if placesActionBar {
@@ -286,7 +287,7 @@ struct PostContentBuilder {
         )
     }
 
-    /// 返信のラベル。自分への返信は、タイムラインの中で気づけるよう、記号と文字をアプリの色で描く。
+    /// 返信のラベル。自分への返信は、タイムラインの中で気づけるよう、アイコンと文字をアプリの色で描く。
     private func replyContext(_ label: ReplyLabel, font: UIFont, language: String) -> PostContentConfiguration.Context {
         let text = label.title
         let color: UIColor = label == .toMe ? .tintColor : .secondaryLabel
@@ -315,7 +316,7 @@ struct PostContentBuilder {
         )
     }
 
-    /// 前置きの、ブーストした人の名前の部分をつなぐ。2つ目の部分があれば、その範囲も返す。
+    /// 投稿のコンテキストの、ブーストした人の名前の部分をつなぐ。2つ目の部分があれば、その範囲も返す。
     /// gapは空白ではなく、前の部分の最後の文字の後ろに足す字送りで取る。空白の幅は文字の大きさで変わり、gapだけを決められないため。
     private static func joined(spacing: CGFloat, _ parts: [NSAttributedString]) -> (text: NSAttributedString, secondaryRange: NSRange?) {
         let text = NSMutableAttributedString()
@@ -363,7 +364,7 @@ struct PostContentBuilder {
         case .attachmentSymbols: !configuration.attachmentSymbols.isEmpty
         case .contextText, .contextSymbol: configuration.context != nil
         case .spoilerText: configuration.spoilerText != nil
-        case .boosterAvatar: configuration.context?.avatar != nil
+        case .contextAvatar: configuration.context?.avatar != nil
         // フィルターの注記は、行を作る側があとで決める（`ownFilterNote`）ので、中身があるものとして並べておく。中身がなければ、つなぐときに除く。
         case .filterNote: true
         case .body: configuration.body.length > 0
@@ -455,7 +456,7 @@ struct PostContentBuilder {
         return embed(
             id: "x:\(post.id)",
             layout: layout,
-            // Xのアイコンは静止画なので、アニメーションの設定によらず動かさない。
+            // Xの投稿者のアバターは静止画なので、アニメーションの設定によらず動かさない。
             avatar: placed.contains(.avatar) ? AvatarView.Content(url: post.authorAvatar, shape: avatarShape, animates: false) : nil,
             name: placed.contains(.name) ? embedName(.plain(post.authorName, emojis: []), base: base) : nil,
             handle: placed.contains(.handle) ? embedHandle(post.authorScreenName) : nil,
@@ -676,7 +677,7 @@ struct PostContentBuilder {
         return secondary.render(.plain("@\(handle)", emojis: []))
     }
 
-    /// カードの補足の1行。先頭に記号を置く。文言はアプリのものなので、アプリの文字で描く。
+    /// 囲みの補足の1行。先頭にアイコンを置く。文言はアプリのものなので、アプリの文字で描く。
     private func noteText(_ string: String, symbolName: String, color: UIColor, font: UIFont) -> NSAttributedString {
         let text = NSMutableAttributedString()
         if let symbol = UIImage(systemName: symbolName, withConfiguration: UIImage.SymbolConfiguration(font: font, scale: .small)) {

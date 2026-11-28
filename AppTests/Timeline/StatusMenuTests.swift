@@ -132,7 +132,7 @@ struct StatusMenuTests {
         var requests: [[String]] = []
     }
 
-    /// アイコンの画像とアカウントのまとめ読みを記録し、まとめ読みは`releaseAccounts()`まで返さない。
+    /// アバターの画像とアカウントのまとめ読みを記録し、まとめ読みは`releaseAccounts()`まで返さない。
     private actor Recorder {
         private(set) var avatarRequests: [URL] = []
         private(set) var accountRequests: [[String]] = []
@@ -161,8 +161,8 @@ struct StatusMenuTests {
         }
     }
 
-    /// アカウントの分かっている人のアイコンは、メンションされた人のアカウントのまとめ読みを待たずに読み始める。
-    /// まとめ読みが遅れても、投稿した人のアイコンまで記号のまま待たされないようにする。
+    /// アカウントの分かっている人のアバターは、メンションされた人のアカウントのまとめ読みを待たずに読み始める。
+    /// まとめ読みが遅れても、投稿した人のアバターまでアイコンのまま待たされないようにする。
     @Test func knownAccountIconsDoNotWaitForAccountBatch() async throws {
         let recorder = Recorder()
         let settings = try makeSettings()

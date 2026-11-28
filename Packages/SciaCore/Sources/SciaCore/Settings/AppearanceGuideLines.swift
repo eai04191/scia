@@ -188,7 +188,7 @@ public enum AppearanceLayoutMark: Equatable, Sendable {
         }
     }
 
-    /// `path`のコンテナとその中のコンテナで、部品の枠がそのコンテナの枠の外へはみ出した部分。揃える基準から外した記号など。
+    /// `path`のコンテナとその中のコンテナで、部品の枠がそのコンテナの枠の外へはみ出した部分。揃える基準から外したアイコンなど。
     /// 枠の中の部品は使わない。縦のすき間は字面の端どうしで取るので、となりの部品の枠が帯にかかるため。
     private static func partFrames(in guides: [AppearanceGuide], under path: [Int]) -> [CGRect] {
         guides.filter { $0.tag.starts(with: path) }.flatMap { guide in
@@ -229,7 +229,7 @@ public enum AppearanceLayoutMark: Equatable, Sendable {
         case (.grid, .main): true
         case (.grid, .row): false
         }
-        // 縦のすき間は、エンジンが字面の端どうしで取った区間をそのまま塗る。横のすき間は、枠どうしの間。
+        // 縦のすき間は、エンジンが残した区間（縦並びは字面の端どうし、グリッドは行の枠どうし）をそのまま塗る。横のすき間は、枠どうしの間。
         let rows = guide.rows.map(\.index).sorted()
         let spaces: [Space] = horizontal
             ? between(guide.kind == .grid ? guide.columns.map { ($0.start, $0.end, $0.index) } : guide.slots.map { ($0.frame.minX, $0.frame.maxX, nil) })

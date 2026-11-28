@@ -50,7 +50,7 @@ struct MenuRendererTests {
         #expect(performed == [1])
     }
 
-    /// 人のアイコンやカスタム絵文字は、描く側が画像にする。出せなければ記号を出す。
+    /// 人のアバターやカスタム絵文字は、描く側が画像にする。出せなければアイコンを出す。
     @Test func customIconFallsBackToSymbol() throws {
         let alice = Account(id: "2", username: "alice", acct: "alice", displayName: "Alice", avatar: nil)
         let image = UIImage()

@@ -1,6 +1,6 @@
 /// 引用の囲みとXの投稿の囲みのレイアウトに置ける部品。決まりはdocs/quote-layout.mdの「部品」にある。`rawValue`はファイルに書くので、一度使った値は変えない。
 public enum QuoteLayoutPart: String, LayoutPart {
-    /// 引用した投稿の作者のアイコン。
+    /// 引用した投稿の作者のアバター。
     case avatar
     case name
     case handle
@@ -15,7 +15,6 @@ public enum QuoteLayoutPart: String, LayoutPart {
 
     public static let textParts: Set<QuoteLayoutPart> = [.name, .handle, .body]
     public static let inlineSymbolParts: Set<QuoteLayoutPart> = [.translationMark]
-    public static let emptyFallbackPart = QuoteLayoutPart.body
     public static let fileKind: String? = "quote"
 }
 

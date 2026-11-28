@@ -35,7 +35,7 @@ final class ComposePollEditor: UIView {
     private let settingsRow = ComposePollSettingsRow()
     /// 折りたたんだときに、選択肢の欄と設定の行の代わりに出す1行。書いた選択肢を並べ、選択すると開く。
     private let summaryButton = FadingTitleButton(configuration: .plain())
-    /// 折りたたんだ1行の末尾に置く、選択すると開くことを示すシンボル。ボタンの画像は先頭の1つしか置けないので、別のビューで重ねる。
+    /// 折りたたんだ1行の末尾に置く、押すと開くことを示すアイコン。ボタンの画像は先頭の1つしか置けないので、別のビューで重ねる。
     private let summaryChevron = UIImageView(image: UIImage(systemName: "chevron.down"))
     /// 選択肢の欄と設定の行を入れ、折りたたむと高さを0にして切り抜く入れ物。
     private let expandedContainer = UIView()
@@ -250,7 +250,7 @@ final class ComposePollEditor: UIView {
         configuration.titleLineBreakMode = .byClipping
         summaryButton.configuration = configuration
         summaryButton.contentHorizontalAlignment = .leading
-        // 先頭は、＋のメニューで投票を足す項目と同じシンボルにする。選択肢の欄と同じ○や□にすると、まとめた1行が長い選択肢の1つに見えるため。
+        // 先頭は、＋のメニューで投票を足す項目と同じアイコンにする。選択肢の欄と同じ○や□にすると、まとめた1行が長い選択肢の1つに見えるため。
         summaryButton.configuration?.image = UIImage(systemName: ComposeToolItem.poll.symbolName)
         summaryButton.tintColor = .secondaryLabel
         summaryChevron.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .footnote, scale: .medium)
@@ -282,7 +282,7 @@ final class ComposePollEditor: UIView {
             ? NSAttributedString(string: ComposeTexts.Poll.writeOptions, attributes: [.font: font, .foregroundColor: UIColor.placeholderText])
             : ListSeparator.attributedString(list, font: font, attributes: [.foregroundColor: UIColor.label])
         summaryButton.configuration?.attributedTitle = AttributedString(title)
-        // 選択肢の文字が末尾のシンボルに重ならないよう、シンボルの幅だけ文字の右の余白を空ける。文字の大きさで幅が変わるので、入れ直すたびに測る。
+        // 選択肢の文字が末尾のアイコンに重ならないよう、アイコンの幅だけ文字の右の余白を空ける。文字の大きさで幅が変わるので、入れ直すたびに測る。
         summaryButton.configuration?.contentInsets.trailing = 10 + summaryChevron.intrinsicContentSize.width + 8
         summaryButton.accessibilityValue = options.isEmpty ? ComposeTexts.Poll.noOptionsValue : list.spoken
     }
@@ -330,19 +330,19 @@ final class ComposePollEditor: UIView {
 /// 選択肢の先頭のマーク。複数選べない投票は丸、複数選べる投票は四角。
 ///
 /// SF Symbolsの`circle`と`square`を置かずに、フチだけの四角を描く。選び方を変えたときに、線を消して再描画せず、
-/// 同じ線のままradiusと大きさを変えて、丸と四角の間を移るため。記号の置き換えは、消して再描画する動きしかない。
-/// 大きさ、線の太さ、四角の角のradiusは、タイムラインの投票が使う記号（`subheadline`）に合わせ、文字の大きさに比例させる。
+/// 同じ線のまま角の丸みと大きさを変えて、丸と四角の間を移るため。アイコンの置き換えは、消して描き直す動きしかない。
+/// 大きさ、線の太さ、四角の角の丸みは、タイムラインの投票が使うアイコン（`subheadline`）に合わせ、文字の大きさに比例させる。
 @MainActor
 final class ComposePollOptionMark: UIView {
     private(set) var multiple: Bool
     private let shape = UIView()
 
-    /// 丸の直径、四角の一辺、四角の角のradiusの、記号の文字の大きさに対する割合。選び方のボタンのアイコンも、丸と四角の比をここから取る。
+    /// 丸の直径、四角の一辺、四角の角の丸みの、アイコンの文字の大きさに対する割合。選び方のボタンのアイコンも、丸と四角の比をここから取る。
     nonisolated static let circleDiameterRatio: CGFloat = 1.06
     nonisolated static let squareSideRatio: CGFloat = 0.94
     nonisolated static let squareCornerRatio: CGFloat = 0.22
 
-    /// 記号の文字の大きさ。
+    /// アイコンの文字の大きさ。
     private var pointSize: CGFloat { UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: traitCollection).pointSize }
 
     init(multiple: Bool) {
@@ -376,7 +376,7 @@ final class ComposePollOptionMark: UIView {
         }
     }
 
-    /// 記号の画像と同じ大きさを取り、記号を置いたときと並びを変えない。丸も四角も、この中央に描く。
+    /// アイコンの画像と同じ大きさを取り、アイコンを置いたときと並びを変えない。丸も四角も、この中央に描く。
     override var intrinsicContentSize: CGSize {
         let configuration = UIImage.SymbolConfiguration(textStyle: .subheadline).applying(UIImage.SymbolConfiguration(traitCollection: traitCollection))
         return UIImage(systemName: "circle", withConfiguration: configuration)?.size ?? CGSize(width: pointSize * 1.2, height: pointSize * 1.2)
@@ -388,7 +388,7 @@ final class ComposePollOptionMark: UIView {
     }
 
     private func applyShape() {
-        // 四角は、記号と同じく丸より少し小さい。
+        // 四角は、アイコンと同じく丸より少し小さい。
         let side = pointSize * (multiple ? Self.squareSideRatio : Self.circleDiameterRatio)
         shape.bounds = CGRect(x: 0, y: 0, width: side, height: side)
         shape.layer.cornerRadius = multiple ? pointSize * Self.squareCornerRatio : side / 2

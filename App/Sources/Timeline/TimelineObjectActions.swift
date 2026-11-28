@@ -86,7 +86,7 @@ extension TimelineViewController {
         )
     }
 
-    /// ユーザー。人のリストの行と、行の中のアイコンや「〜がブースト」の行。長押しの既定は、その人のユーザーのメニュー。
+    /// ユーザー。人のリストの行と、行の中のアバターや「〜がブースト」の行。長押しの既定は、その人のユーザーのメニュー。
     func userTarget(for account: Account, id: ItemID) -> ObjectTarget<UserMenuItem, UserMenuCommand> {
         ObjectTarget(
             entity: .user,
@@ -180,7 +180,7 @@ extension TimelineViewController {
         }
     }
 
-    /// 行の中から出したメニューを開いている間と閉じたあと。コンテキストメニューと同じく、開いている間はタイムラインを動かさず、メニューに出る人のアイコンを読む。
+    /// 行の中から出したメニューを開いている間と閉じたあと。コンテキストメニューと同じく、開いている間はタイムラインを動かさず、メニューに出る人のアバターを読む。
     var rowMenuLifecycle: MenuLifecycle {
         MenuLifecycle(
             willShow: { [weak self] in

@@ -68,14 +68,14 @@ struct AppearanceTextTests {
         #expect(AppearanceStorage.choices(from: fields) == choices)
     }
 
-    /// スレッドで開いた投稿では、カスタム絵文字を出さない設定にしたテキストでも出す。
-    @Test func revealingAllPartsShowsEveryTextsCustomEmojis() {
+    /// スレッドで開いた投稿でも、カスタム絵文字を出さない設定にしたテキストは出さない。部品の中の設定なので、すべての部品を出しても変えない。
+    @Test func revealingAllPartsKeepsTextsCustomEmojis() {
         var choices = AppearanceChoices()
         for text in AppearanceTexts.all where text.emojis == .custom {
             choices[showsCustomEmojis: text.id] = false
         }
         let revealed = choices.revealingAllParts
-        #expect(AppearanceTexts.all.filter { $0.emojis == .custom }.allSatisfy { revealed[showsCustomEmojis: $0.id] })
+        #expect(AppearanceTexts.all.filter { $0.emojis == .custom }.allSatisfy { !revealed[showsCustomEmojis: $0.id] })
     }
 
     /// プリセットの比較では、同じ見出しの中に同じ名前の項目を並べない。画面の中の名前（「大きさ」など）はセクションの見出しで見分けるので、

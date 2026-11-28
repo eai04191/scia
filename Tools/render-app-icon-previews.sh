@@ -29,7 +29,7 @@ for pair in "$SCIA_APP_ICON:AppIcon" AppIconLight:AppIconLight; do
         --platform iOS --rendition Default --width 180 --height 180 --scale 1 >/dev/null
 done
 
-# 「投稿の見た目」の見本のアイコンとカスタム絵文字に使う、角まで絵の詰まった四角の静止画と、軌跡がうねるアニメーション版の動画（App/Sources/Settings/PreviewImages.swift）。
+# 「投稿の見た目」の見本のアバターとカスタム絵文字に使う、角まで絵の詰まった四角の静止画と、軌跡がうねるアニメーション版の動画（App/Sources/Settings/PreviewImages.swift）。
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 /usr/bin/python3 "$SRCROOT/Tools/render-preview-avatar.py" "$ictool" "$SRCROOT/App/Resources/$SCIA_APP_ICON.icon" "$work" \

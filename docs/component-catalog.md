@@ -1,6 +1,6 @@
 # 部品カタログ
 
-部品の状態ごとの見た目（失敗の表示など）は、失敗を起こさずに、デバッグメニューの「部品カタログ」で並べて見る。agentは起動済みのアプリへ`Tools/sim.sh ctl '<使う端末>' openurl 'scia-debug://catalog/<部品>'`で開く。部品は`App/Sources/Debug/Catalog/ComponentCatalog.swift`の`CatalogComponent`にあり、状態は同じフォルダーの部品ごとのファイルに並べる。
+部品の状態ごとの見た目（失敗の表示など）は、失敗を起こさずに、デバッグメニューの「部品カタログ」で並べて見る。agentは起動済みのアプリへ`Tools/sim.sh open '<使う端末>' 'scia-debug://catalog/<部品>'`で開く。部品は`App/Sources/Debug/Catalog/ComponentCatalog.swift`の`CatalogComponent`にあり、状態は同じフォルダーの部品ごとのファイルに並べる。
 
 - 部品の見た目を足したり変えたりしたら、次に当てはまる状態をカタログに足すか直す。状態を足した、消した、文言を変えたときも合わせる
   - 実物で出すのに手間や副作用がある状態（サーバーの失敗、アップロードの途中、ログインし直し、ストリーミングの切断など）

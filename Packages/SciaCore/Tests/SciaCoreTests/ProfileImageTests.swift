@@ -52,7 +52,7 @@ struct ProfileImageTests {
         #expect(originalOnly.attachment(of: .header) == nil)
     }
 
-    /// アイコンとヘッダー画像の代替テキストを、ビューアで開く添付ファイルに渡す。返さない古いサーバーではnil。
+    /// アバターとヘッダー画像の代替テキストを、ビューアで開く添付ファイルに渡す。返さない古いサーバーではnil。
     @Test func passesAltTextOfEachImage() throws {
         let account = try MastodonDecoder.make().decode(Account.self, from: Data("""
         {"id":"1","username":"a","acct":"a","display_name":"","avatar":"https://example.com/avatar.png","avatar_static":"https://example.com/avatar.png",

@@ -34,7 +34,7 @@ public final class AccountSession {
     public let tasks: TaskScope
     /// 投稿を並べる一覧へ、自分の操作で変わった投稿を配る。
     public let statuses: SessionStatuses
-    /// `client`とストリーミングが受け取ったアカウントの、IDごとに一番新しいもの。IDからアカウントを引く（メニューや補完に出すアイコン、IDだけを持つ画面の行き先、プロフィールを開くときに最初に出すアカウント）。
+    /// `client`とストリーミングが受け取ったアカウントの、IDごとに一番新しいもの。IDからアカウントを引く（メニューや補完に出すアバター、IDだけを持つ画面の行き先、プロフィールを開くときに最初に出すアカウント）。
     public let accounts: AccountCache
     /// セッションで読んだ相手との関係。プロフィール、メニュー、人のリストで同じものを使い、どこで変えても揃える。
     public let relationships: RelationshipCache

@@ -306,7 +306,7 @@ final class ProfileEditFooter: UITableViewHeaderFooterView {
     }
 }
 
-/// ヘッダー画像とアイコンの行。プロフィール画面と同じく、ヘッダー画像の下端にアイコンを重ねる。選択すると、選ぶ、削除、取り消しのメニューを出す。
+/// ヘッダー画像とアバターの行。プロフィール画面と同じく、ヘッダー画像の下端にアバターを重ねる。押すと、選ぶ、削除、取り消しのメニューを出す。
 final class ProfileEditImagesCell: UITableViewCell {
     var onPick: (ProfileImage) -> Void = { _ in }
     var onRemove: (ProfileImage) -> Void = { _ in }
@@ -459,7 +459,7 @@ final class ProfileEditImagesCell: UITableViewCell {
         refresh()
     }
 
-    /// 読み込んでいる画像が届くのを、`timeout`まで待つ。表を出す前に呼び、出したあとにアイコンが人の記号から1コマで替わるのを避ける。
+    /// 読み込んでいる画像が届くのを、`timeout`まで待つ。表を出す前に呼び、出したあとにアバターが人のアイコンから1コマで替わるのを避ける。
     func waitForImages(within timeout: Duration, clock: any Clock<Duration>) async {
         guard !pendingImages.isEmpty, timeout > .zero else { return }
         finishWaitingForImages()
@@ -483,7 +483,7 @@ final class ProfileEditImagesCell: UITableViewCell {
     /// 後から届いた画像を入れ替えるクロスフェードの時間。0なら切り替える。
     var imageFadeDuration: TimeInterval = 0
     private var requestedURLs: [URL?]?
-    /// アイコンに出している画像。人の記号を出しているときはnil。
+    /// アバターに出している画像。人のアイコンを出しているときはnil。
     private var shownAvatar: UIImage?
     /// まだ届いていない画像。
     private var pendingImages: Set<ProfileImage> = []
@@ -508,7 +508,7 @@ final class ProfileEditImagesCell: UITableViewCell {
         avatarRing.layer.cornerCurve = .continuous
         let avatar = image(for: .avatar, change: shown.avatar, replaced: shown.replaced, has: shown.hasAvatar)
         let header = image(for: .header, change: shown.header, replaced: shown.replaced, has: shown.hasHeader)
-        // 見え方が変わるビューにだけクロスフェードをかける。アイコンとヘッダー画像はほぼ同時に届くことがあり、
+        // 見え方が変わるビューにだけクロスフェードをかける。アバターとヘッダー画像はほぼ同時に届くことがあり、
         // 変わらないビューにかけ直すと、進んでいる途中のクロスフェードが新しい画像同士の遷移に置き換わり、1コマで替わって見えるため。
         crossfade(avatarImageView, if: fades && avatar !== shownAvatar) {
             self.avatarImageView.image = avatar ?? UIImage(systemName: "person.fill")
@@ -568,7 +568,7 @@ final class ProfileEditImagesCell: UITableViewCell {
     }
 }
 
-/// 紹介しているユーザーの1行。アイコンと、表示名とハンドルを並べる。
+/// 紹介しているユーザーの1行。アバターと、表示名とハンドルを並べる。
 final class ProfileEditAccountCell: UITableViewCell {
     static let reuseIdentifier = "ProfileEditAccountCell"
     private static let avatarSide: CGFloat = 32

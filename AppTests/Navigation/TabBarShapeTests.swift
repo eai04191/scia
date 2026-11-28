@@ -28,7 +28,7 @@ struct TabBarShapeTests {
         #expect(!TabBarShape(windowSize: CGSize(width: 956, height: 440), traits: traits(.phone, .regular)).isAtTop)
     }
 
-    /// 4通りの形のシンボルが、どれもiOSにあり、互いに違う。`Image(systemName:)`は、ない名前を渡しても何も描かないだけになるため。
+    /// 4通りの形のアイコンが、どれもiOSにあり、互いに違う。`Image(systemName:)`は、ない名前を渡しても何も描かないだけになるため。
     @Test func everyShapeHasItsOwnSymbol() {
         var names: Set<String> = []
         for isPortrait in [true, false] {

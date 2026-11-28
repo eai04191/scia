@@ -1,3 +1,4 @@
+import Foundation
 import SciaTesting
 import Testing
 @testable import SciaCore
@@ -27,6 +28,36 @@ struct AppearancePageTests {
         #expect(Set(appWide) == [.glyphLanguage, .emojiStyle, .animatesCustomEmojis, .animatesAvatars])
     }
 
+    /// 公開範囲のアイコンを出すかのスイッチは、選べる4つの公開範囲の名前で「公開範囲のアイコン」の部品の画面に並び、既定は公開だけを隠す。サーバー独自の公開範囲は選べず、いつも出す。
+    @Test func visibilitySymbolSwitchesPerVisibility() {
+        let choices = AppearancePage.part(.visibility).choices
+        #expect(choices == AppearanceChoice.visibilitySymbolChoices)
+        #expect(choices.map(\.title) == VisibilityOption.choices.map(\.title))
+        let defaults = AppearanceChoices()
+        #expect(VisibilityOption.choices.map { defaults.showsVisibilitySymbol(for: $0.visibility) } == [false, true, true, true])
+        var allOff = defaults
+        for visibility in VisibilitySymbolSwitch.allCases { allOff[keyPath: visibility.stored] = false }
+        #expect(allOff.showsVisibilitySymbol(for: .other("limited")))
+    }
+
+    /// 編集済みのアイコンは、既定では今までと同じ「*」の文字。種類を替えても、文字とアイコンの中身はそれぞれ残し、画面には選んでいる種類の中身だけを並べる。
+    @Test func editedMarkKeepsBothContents() throws {
+        #expect(AppearancePage.part(.edited).choices == AppearanceChoice.editedMarkChoices)
+        var appearance = AppearanceChoices()
+        #expect(appearance.editedMark == .text("*"))
+        #expect(AppearanceChoice.editedMarkChoices.filter { $0.isShown(in: appearance) } == [.editedMarkStyle, .editedMarkText])
+        appearance.editedMarkText = "✏️"
+        appearance.editedMarkStyle = .symbol
+        #expect(appearance.editedMark == .symbol("pencil"))
+        #expect(AppearanceChoice.editedMarkChoices.filter { $0.isShown(in: appearance) } == [.editedMarkStyle, .editedMarkSymbol])
+        appearance.editedMarkStyle = .text
+        #expect(appearance.editedMark == .text("✏️"))
+        let stored = try JSONEncoder().encode(appearance)
+        #expect(AppearanceChoices(stored: stored).editedMark == .text("✏️"))
+        appearance.editedMarkText = ""
+        #expect(appearance.editedMark.isEmpty)
+    }
+
     /// 「詳しい項目」だけの画面を作らない。畳むと画面が空になるため（docs/appearance.mdの「詳しい項目」）。
     @Test(arguments: AppearancePage.all)
     func noPageHasOnlyDetailItems(page: AppearancePage) {
@@ -34,7 +65,7 @@ struct AppearancePageTests {
         #expect(!page.mainValues.isEmpty || !page.choices.isEmpty || !page.texts.isEmpty, "\(page)")
     }
 
-    /// アイコンの形は「アプリ全体」の角の丸みの1つの値で決まる。ほかの場所で形を持つと、場所ごとに角の丸さが食い違うため。
+    /// アバターの形は「アプリ全体」の角の丸みの1つの値で決まる。ほかの場所で形を持つと、場所ごとに角の丸さが食い違うため。
     /// 画面ごとに戻すと、その画面の数値と選択肢だけが親のプリセットの値に戻る。
     @MainActor @Test(.scratch) func resettingAPageLeavesOtherPages() {
         let settings = AppSettings(defaults: TestScratch.defaults("AppearancePageTests.resetPage"))

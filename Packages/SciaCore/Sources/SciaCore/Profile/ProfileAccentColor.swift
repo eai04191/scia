@@ -1,7 +1,7 @@
 public import CoreGraphics
 import Foundation
 
-/// プロフィールのアイコンやヘッダー画像から作る、カードの色。画像を代表する色を、見た目の印象を変えない範囲で少し鮮やかにする。
+/// プロフィールのアバターやヘッダー画像から作る、カードの色。画像を代表する色を、見た目の印象を変えない範囲で少し鮮やかにする。
 /// 平均色は、色の違う部分が打ち消し合ってくすむため、色相ごとに数えて一番強い色相を選び、その色相の画素だけを混ぜる。
 /// 混ぜた色の明るさは残す。明るさを色相ごとの一番鮮やかに出せる明るさへ寄せると、淡い桃色が赤に、茶色がオレンジになるため。
 /// 色がほとんどない画像（白黒の絵や灰色の写真）では、画像の平均の明るさの灰色にする。白黒も、その人の色として見せるため。
@@ -31,7 +31,7 @@ public struct ProfileAccentColor: Equatable, Sendable {
         /// 色の付いた画素の割合の下限。これより少なく、はっきり鮮やかな画素も`minimumStrongShare`より少なければ、灰色に寄せる。どちらも下限の半分に届かなければ、灰色にする。
         /// ほぼ灰色の絵で、わずかに残った色かぶりや肌の色を、画像の色として出さないため。
         public var minimumColorfulShare: Double = 0.15
-        /// はっきり鮮やかな画素の割合の下限。白や黒の地に小さく鮮やかなロゴを置いたアイコンは、色の付いた画素が少なくても色を作る。
+        /// はっきり鮮やかな画素の割合の下限。白や黒の地に小さく鮮やかなロゴを置いたアバターは、色の付いた画素が少なくても色を作る。
         public var minimumStrongShare: Double = 0.03
         /// はっきり鮮やかとみなす、OKLCHの鮮やかさ。
         public var strongChroma: Double = 0.08
@@ -101,7 +101,7 @@ public struct ProfileAccentColor: Equatable, Sendable {
             hue: 0
         )
         // 色の多さを、下限を1とした割合で測る。下限の半分から下限までは、灰色から色へ少しずつ移す。
-        // 下限で急に切り替えると、色の量が少し違うだけの似たアイコンで、灰色と色付きに分かれるため。
+        // 下限で急に切り替えると、色の量が少し違うだけの似たアバターで、灰色と色付きに分かれるため。
         let share = max(
             Double(colorfulCount) / Double(opaqueCount) / options.minimumColorfulShare,
             Double(strongCount) / Double(opaqueCount) / options.minimumStrongShare

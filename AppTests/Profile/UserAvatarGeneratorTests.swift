@@ -21,7 +21,7 @@ struct UserAvatarGeneratorTests {
         }
         #expect(stride(from: 3, to: pixels.count, by: 4).allSatisfy { pixels[$0] == 255 })
         let whiteCount = stride(from: 0, to: pixels.count, by: 4).filter { pixels[$0] > 250 && pixels[$0 + 1] > 250 && pixels[$0 + 2] > 250 }.count
-        #expect(whiteCount > 1000, "白いシンボルが描かれていること: \(symbol)")
+        #expect(whiteCount > 1000, "白いアイコンが描かれていること: \(symbol)")
     }
 
     @Test func generatedBackgroundHasNoRim() throws {

@@ -499,7 +499,7 @@ public final class NotificationsModel {
         if store.pending.count > pendingCount {
             onArrival?(notification, notification.status.map { filtering.verdict(for: $0) } ?? .none)
         }
-        // 挿入までに読み終えられるよう、届いたらすぐアイコンを読み始める。
+        // 挿入までに読み終えられるよう、届いたらすぐアバターを読み始める。
         display?.prefetchAvatars(of: store.pending.map(TimelineEntry.notification))
     }
 
@@ -571,7 +571,7 @@ public final class NotificationsModel {
     }
 
     /// 最初の通知が届いてから間隔をおいて、溜まった通知をまとめて挿入する。ホームと同じ間隔を使う。
-    /// 挿入する前に、ホームと同じく、通知のアイコンが読み込み終わるのを上限まで待つ。
+    /// 挿入する前に、ホームと同じく、通知のアバターが読み込み終わるのを上限まで待つ。
     private func scheduleInsertion() {
         let interval = tuning.value(of: TuningCatalog.insertionInterval)
         run(.display) { model in

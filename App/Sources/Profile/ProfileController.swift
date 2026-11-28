@@ -32,8 +32,8 @@ final class ProfileController {
     /// 表示しているタイムラインと、そのタイムラインのタブ。切り替えたタイムラインが届くまでは、前のタイムラインを出し続ける。
     private var shownTimeline: TimelineStore
     private var shownTab: ProfileTab
-    /// 開いて最初のタイムラインを出したか。最初のタイムラインは、投稿のタイムラインと固定された投稿の両方が届き、見える行のアイコンを読むのを待ってから、フェードで一度に出す。
-    /// 別々に出すと、投稿が2回に分けて現れたり、アイコンが行より遅れて入ったりする。
+    /// 開いて最初のタイムラインを出したか。最初のタイムラインは、投稿のタイムラインと固定された投稿の両方が届き、見える行のアバターを読むのを待ってから、フェードで一度に出す。
+    /// 別々に出すと、投稿が2回に分けて現れたり、アバターが行より遅れて入ったりする。
     private var listReveal = ListReveal.waiting
     /// 最初のタイムラインに使う投稿を読み終えた。
     private var isInitialListLoaded = false
@@ -52,7 +52,7 @@ final class ProfileController {
 
     private enum ListReveal {
         case waiting
-        /// アイコンを待っている。
+        /// アバターを待っている。
         case revealing
         case revealed
     }
@@ -550,14 +550,14 @@ final class ProfileController {
         return pinned.map(TimelineEntry.pinned) + shownTimeline.entries
     }
 
-    /// 最初のタイムラインを出せるようになっていたら、見える行のアイコンを上限まで待ってから、フェードで出す。
+    /// 最初のタイムラインを出せるようになっていたら、見える行のアバターを上限まで待ってから、フェードで出す。
     /// 「メディア」のタイムラインには固定された投稿を置かないので、固定された投稿を待たない。
     private func revealListIfReady() {
         guard listReveal == .waiting, isReadyToRevealList else { return }
         listReveal = .revealing
         run(.display) { controller in
             guard let viewController = controller.viewController else { return }
-            // 1画面に収まる行の数より多めに待つ。全部を待つと、画面の外の行のアイコンまで待たされる。
+            // 1画面に収まる行の数より多めに待つ。全部を待つと、画面の外の行のアバターまで待たされる。
             let wait = Duration.seconds(viewController.tuning.value(of: TuningCatalog.profileAvatarWait))
             await viewController.waitForAvatars(of: { Array(controller.shownEntries().prefix(12)) }, within: wait)
             controller.afterTransition { controller in
@@ -609,7 +609,7 @@ final class ProfileController {
         return item
     }
 
-    /// アイコンかヘッダー画像を、添付ファイルと同じビューアで開く。1枚だけを開き、左右に切り替えない。
+    /// アバターかヘッダー画像を、添付ファイルと同じビューアで開く。1枚だけを開き、左右に切り替えない。
     private func openImage(_ image: ProfileImage) {
         guard let attachment = attachment(of: image) else { return }
         viewController?.openMedia([attachment], at: 0, subject: nil) { [weak header] _ in
@@ -624,7 +624,7 @@ final class ProfileController {
             .filteringAltText(ignoresUseless: settings.ignoresUselessAltText)
     }
 
-    /// アイコンかヘッダー画像のメディアのメニュー。投稿がないため「投稿」は出さない。
+    /// アバターかヘッダー画像のメディアのメニュー。投稿がないため「投稿」は出さない。
     private func imageMenu(_ image: ProfileImage, groups: MenuLayout<MediaMenuItem>.Groups?) -> BuiltMenu<MediaMenuCommand>? {
         guard let attachment = attachment(of: image), let source = header.viewerSource(for: image) else { return nil }
         let target = TimelineViewController.MediaMenuTarget(attachment: attachment, source: source) { [weak self] in

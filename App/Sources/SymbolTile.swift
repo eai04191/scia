@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// iOS 27.2の設定アプリのアイコンと同じ描き方で、システムカラーを敷いた四角に白い記号を描く。値は、シミュレーターで設定アプリとSciaを撮り、画素を比べて合わせた。
+/// iOS 27.2の設定アプリのアイコンと同じ描き方で、システムカラーを敷いた角丸の四角に白いアイコンを描く。値は、シミュレーターで設定アプリとSciaを撮り、画素を比べて合わせた。
 struct SymbolTile: View {
     static let baseSide: CGFloat = 28
     let systemImage: String
@@ -15,15 +15,15 @@ struct SymbolTile: View {
 
     var body: some View {
         Image(systemName: systemImage)
-            // 記号は四角の中に描く絵なので、四角の一辺から大きさを決める。
-            // 設定アプリは記号ごとに太さも変えていて、大きさまで一致した3つのうち、歯車と砂時計はmedium、アクセシビリティはregularに近かった。
+            // アイコンは四角の中に描く絵なので、四角の一辺から大きさを決める。
+            // 設定アプリはアイコンごとに太さも変えていて、大きさまで一致した3つのうち、歯車と砂時計はmedium、アクセシビリティはregularに近かった。
             // scialint:disable:next fixed_font_size
             .font(.system(size: glyphSize, weight: .medium))
-            // Formの行のLabelは記号を大きく描くので、大きさを固定する。
+            // Formの行のLabelはアイコンを大きく描くので、大きさを固定する。
             .imageScale(.medium)
-            // 記号は、下へ行くほどわずかに下の色が透ける。
+            // アイコンは、下へ行くほどわずかに下の色が透ける。
             .foregroundStyle(LinearGradient(colors: [.white, Color(uiColor: .dimmedWhiteText(alpha: 0.97))], startPoint: .top, endPoint: .bottom))
-            // 記号の影は下にだけ落ち、上と横にはほとんど出ない。不透明度は記号によって違い、歯車の歯の下はアクセシビリティの円の下より濃かったので、両方の差の合計が小さくなる値にした。
+            // アイコンの影は下にだけ落ち、上と横にはほとんど出ない。濃さはアイコンによって違い、歯車の歯の下はアクセシビリティの円の下より濃かったので、両方の差の合計が小さくなる値にした。
             .shadow(color: .black.opacity(0.12), radius: 0.6 * decorationScale, y: decorationScale)
             .frame(width: side, height: side)
             .background { tile }
@@ -33,7 +33,7 @@ struct SymbolTile: View {
         Self.glyphPointSize(side: side, systemImage: systemImage)
     }
 
-    /// 記号を描く大きさ。設定アプリの記号は、一辺の2/3の大きさで描いたものと、円の直径も線の太さも一致した（歯車とアクセシビリティ）。設定アプリで測った10個の記号のうち7個は、見た目の縦横の大きいほうが一辺の2/3に収まっていたので、2/3で描くとそれを超える記号（カメラ、写真など）は、収まるまで縮める。小さい記号は大きくしない。収まっていなかったのは、歯車、スタンバイ、一般の「フォント」の3つで、設定アプリが記号ごとに決めた大きさなので合わせていない。
+    /// アイコンを描く大きさ。設定アプリのアイコンは、一辺の2/3の大きさで描いたものと、円の直径も線の太さも一致した（歯車とアクセシビリティ）。設定アプリで測った10個のアイコンのうち7個は、見た目の縦横の大きいほうが一辺の2/3に収まっていたので、2/3で描くとそれを超えるアイコン（カメラ、写真など）は、収まるまで縮める。小さいアイコンは大きくしない。収まっていなかったのは、歯車、スタンバイ、一般の「フォント」の3つで、設定アプリがアイコンごとに決めた大きさなので合わせていない。
     static func glyphPointSize(side: CGFloat, systemImage: String) -> CGFloat {
         let size = side * 2 / 3
         guard let ratio = visualExtentRatio(of: systemImage), ratio > 1 else { return size }
@@ -42,7 +42,7 @@ struct SymbolTile: View {
 
     private static var extentRatios: [String: CGFloat] = [:]
 
-    /// 記号を描いたときの、見た目の縦横の大きいほうの、描いた大きさに対する割合。`UIImage`の大きさは見た目より大きく出るので、描いた画素の範囲で測る。記号ごとに1回だけ描いてキャッシュする。
+    /// アイコンを描いたときの、見た目の縦横の大きいほうの、描いた大きさに対する割合。`UIImage`の大きさは見た目より大きく出るので、描いた画素の範囲で測る。アイコンごとに1回だけ描いて覚える。
     static func visualExtentRatio(of systemImage: String) -> CGFloat? {
         if let ratio = extentRatios[systemImage] { return ratio }
         let pointSize: CGFloat = 100
@@ -128,7 +128,7 @@ struct SymbolTile: View {
         )
     }
 
-    /// 四角の色は、ライトモードとダークモードで変えない。設定アプリの四角は、どちらのモードでもライトモードの版のシステムカラーで、「コントラストを上げる」ではライトモードの高コントラスト版になる。ダークモードの高コントラスト版は暗い背景との差を広げるために明るくなり、白い記号が見えにくくなる。
+    /// 四角の色は、ライトモードとダークモードで変えない。設定アプリの四角は、どちらのモードでもライトモードの版のシステムカラーで、「コントラストを上げる」ではライトモードの高コントラスト版になる。ダークモードの高コントラスト版は暗い背景との差を広げるために明るくなり、白いアイコンが見えにくくなる。
     private static func tileTraits(contrast: ColorSchemeContrast) -> UITraitCollection {
         UITraitCollection { traits in
             traits.userInterfaceStyle = .light

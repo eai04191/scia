@@ -1,7 +1,7 @@
 import SciaCore
 import UIKit
 
-/// 人のリストの行の中身。左にアイコン、右に表示名とハンドルを2行で並べる。アイコンと文字の列は、投稿のセルと同じ位置に置く。
+/// 人のリストの行の中身。左にアバター、右に表示名とハンドルを2行で並べる。アバターと文字の列は、投稿のセルと同じ位置に置く。
 /// 保留中の通知の行では、ハンドルの下に、保留している通知の件数を3行目に足す。
 struct AccountRowConfiguration: UIContentConfiguration {
     var avatar: AvatarView.Content
@@ -11,7 +11,7 @@ struct AccountRowConfiguration: UIContentConfiguration {
     var detail: NSAttributedString?
     var margins: NSDirectionalEdgeInsets
     var avatarSize: CGFloat
-    /// アイコンの列と、文字の列のあいだ。
+    /// アバターの列と、文字の列のあいだ。
     var avatarSpacing: CGFloat
     let avatarImages: AvatarImageStore<UIImage>
     /// 名前のアニメーションするカスタム絵文字を動かすときに、アニメーション版を読み込むストア。nilなら動かさない。
@@ -31,7 +31,7 @@ final class AccountRowView: UIView, UIContentView {
     private let nameLabel = FadingLabel()
     private let handleLabel = UILabel()
     private let detailLabel = UILabel()
-    /// 名前とハンドルの2行を囲む枠。アイコンの縦の中央に寄せるのに使う。
+    /// 名前とハンドルの2行を囲む枠。アバターの縦の中央に寄せるのに使う。
     private let textGuide = UILayoutGuide()
     private var current: AccountRowConfiguration
     /// 大きさで変わる制約。適用のたびに作り直す。
@@ -97,7 +97,7 @@ final class AccountRowView: UIView, UIContentView {
             avatarView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: margins.leading),
             avatarView.widthAnchor.constraint(equalToConstant: configuration.avatarSize),
             avatarView.heightAnchor.constraint(equalToConstant: configuration.avatarSize),
-            // 2行の文字を、アイコンの縦の中央に寄せる。文字がアイコンより高いとき（大きな文字の設定など）は、上から並べて行を伸ばす。
+            // 2行の文字を、アバターの縦の中央に寄せる。文字がアバターより高いとき（大きな文字の設定など）は、上から並べて行を伸ばす。
             textGuide.topAnchor.constraint(equalTo: nameLabel.topAnchor),
             textGuide.bottomAnchor.constraint(equalTo: lastLabel.bottomAnchor),
             centered,

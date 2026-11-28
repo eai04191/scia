@@ -88,7 +88,7 @@ struct AppearanceGuideLinesTests {
         #expect(rows == [CGRect(x: 0, y: 26, width: 100, height: 4)])
     }
 
-    /// 2行にまたがる子は、またいだ行のすき間だけを抜く。子の枠は字面の端どうしで取った次の行のすき間にもかかるが、そこはまたいでいない。
+    /// 2行にまたがる子は、またいだ行のすき間だけを抜く。次の行のすき間は、またいでいないので抜かない。
     @Test func rowSpanCutsOnlyCrossedRowGap() throws {
         var grid = StackLayoutGrid<PostLayoutPart>(columns: [.fixed(40), .fill], rowSpacing: 10, children: [
             StackLayoutChild(.part(.body), rowSpan: 2),

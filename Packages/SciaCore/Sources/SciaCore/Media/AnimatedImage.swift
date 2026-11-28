@@ -80,7 +80,7 @@ public struct AnimatedImage: Sendable {
             self.maxSourcePixelCount = maxSourcePixelCount
         }
 
-        /// 行やメニューに描くカスタム絵文字とアイコン。
+        /// 行やメニューに描くカスタム絵文字とアバター。
         public static let emoji = Limits(maxByteCount: AnimatedImage.maxByteCount, maxSourcePixelCount: AnimatedImage.maxSourcePixelCount)
         /// ビューアで1枚を大きく出す画像（投稿欄で選んだGIF、カスタム絵文字）。
         /// ビューアは開いているページの1枚だけを動かし、ページを離れたら捨てるので、絵文字より大きく取る。
@@ -227,7 +227,7 @@ public struct AnimatedImage: Sendable {
         return false
     }
 
-    /// コマを出しておく秒数。0.01秒以下のコマは、ブラウザと同じく0.1秒にする（SafariとFirefoxは10ミリ秒以下を100ミリ秒にする）。カスタム絵文字とアイコンで同じ値を使う。
+    /// コマを出しておく秒数。0.01秒以下のコマは、ブラウザと同じく0.1秒にする（SafariとFirefoxは10ミリ秒以下を100ミリ秒にする）。カスタム絵文字とアバターで同じ値を使う。
     /// GIFには0秒や0.01秒のコマを書く画像が多く、ブラウザはそれを0.1秒で描くため、そのまま使うと絵文字が速く回りすぎる。
     public static func frameDuration(_ properties: [CFString: Any]) -> TimeInterval {
         let keys: [(CFString, CFString, CFString)] = [

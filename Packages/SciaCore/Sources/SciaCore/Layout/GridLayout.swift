@@ -208,8 +208,9 @@ extension StackLayout {
             let rows = shownRows.map { StackLayoutGuide<Part>.Line(index: $0, start: tops[$0], end: tops[$0] + heights[$0]) }
             var guide = StackLayoutGuide(tag: tag, kind: .grid, frame: CGRect(x: 0, y: 0, width: width, height: totalHeight), slots: slotGuides, columns: columns, rows: rows)
             guide.alignmentLines = shownRows.map { tops[$0] + lines[$0] }
+            // 行のすき間は字面の端どうしで取るが、示すのは行の枠どうしのあいだにする。字面の端までにすると、揃え方で下がった子の上のような、行の中まで含むため。
             guide.verticalGaps = zip(shownRows, shownRows.dropFirst()).map { upper, lower in
-                StackLayoutGuide<Part>.Line(index: upper, start: tops[upper] + bottomEdges[upper], end: tops[lower] + visualTops[lower])
+                StackLayoutGuide<Part>.Line(index: upper, start: tops[upper] + heights[upper], end: tops[lower])
             }
             guides.insert(guide, at: 0)
         }

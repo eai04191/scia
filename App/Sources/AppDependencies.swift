@@ -140,7 +140,7 @@ enum AppDependencies {
 
     static var customEmojis: CustomEmojiCaches { images.customEmojis }
 
-    /// アイコン、添付ファイル、カスタム絵文字の画像のストア。設定の見本の画像は端末で作ったものなので、通信せずに返す。
+    /// アバター、添付ファイル、カスタム絵文字の画像のストア。設定の見本の画像は端末で作ったものなので、通信せずに返す。
     static let images = ImageStores(http: http, tuning: tuning, network: network, settings: settings, maker: .uiKit, clock: clock) { url in
         await localImageData(for: url)
     }
@@ -176,6 +176,15 @@ enum AppDependencies {
     }()
 
     static let appIcon = AppIconSelection()
+
+    /// アイコンのピッカーで最近使ったアイコン。アイコンはサーバーによらないので、アプリ全体で1つ覚える。
+    static let recentSymbols: RecentSymbols = {
+        #if DEBUG
+        RecentSymbols(defaults: isolatedDefaults ?? .standard)
+        #else
+        RecentSymbols(defaults: .standard)
+        #endif
+    }()
 
     /// ファイルアプリと`xcrun simctl get_app_container`から取り出せるよう、Documents配下に置く。
     static let discomfortReports = DiscomfortReportStore(

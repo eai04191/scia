@@ -40,7 +40,7 @@ struct StackLayoutTests {
         #expect(!right.places(.avatar, before: .name))
         #expect(!stacked.places(.avatar, before: .name))
         #expect(!left.places(.avatar, before: .media))
-        // アイコンをコンテナで包んでも、名前を含む子より前にあれば、前に置いたと見る。
+        // アバターをコンテナで包んでも、名前を含む子より前にあれば、前に置いたと見る。
         let wrapped = Node.stack(StackLayoutStack(axis: .horizontal, children: [
             StackLayoutChild(.stack(StackLayoutStack(axis: .horizontal, children: [StackLayoutChild(.part(.avatar))]))),
             StackLayoutChild(.stack(StackLayoutStack(axis: .vertical, children: [StackLayoutChild(.part(.name)), StackLayoutChild(.part(.body))]))),
@@ -48,7 +48,7 @@ struct StackLayoutTests {
         #expect(wrapped.places(.avatar, before: .name))
     }
 
-    /// 横並びのコンテナは並びの高さまで伸び、伸びた縦並びの余りは余りを使う子が受け取る。左の列の時刻のコンテナに余りを使わせて下に揃えると、時刻は右の列の下端に来て、アイコンは上に残る。
+    /// 横並びのコンテナは並びの高さまで伸び、伸びた縦並びの余りは余りを使う子が受け取る。左の列の時刻のコンテナに余りを使わせて下に揃えると、時刻は右の列の下端に来て、アバターは上に残る。
     @Test func stretchedColumnGivesItsExtraHeightToTheFillChild() throws {
         let timeBox = StackLayoutNode<Part>.stack(StackLayoutStack(axis: .horizontal, alignment: .textBottom, children: [StackLayoutChild(.part(.time), length: .fit)]))
         let left = StackLayoutNode<Part>.stack(StackLayoutStack(axis: .vertical, children: [
@@ -366,7 +366,7 @@ struct StackLayoutTests {
         }
     }
 
-    /// アイコンの上端を、隣の縦並びの最初の文字の字面の上端に揃える（今の投稿の行の決まり）。
+    /// アバターの上端を、隣の縦並びの最初の文字の字面の上端に揃える（今の投稿の行の決まり）。
     @Test func textTopAlignsVisualTopsAcrossNesting() throws {
         let node = Node.stack(StackLayoutStack(axis: .horizontal, alignment: .textTop, children: [
             StackLayoutChild(.part(.avatar), length: .fixed(40)),
@@ -457,7 +457,7 @@ struct StackLayoutAlignmentTests {
         case context, avatar, name
     }
 
-    /// 縦並びで前置きを整列の基準から外すと、前置きは並びの高さに数えず名前の上に置き、アイコンの上端は名前の字面の上端に揃う。
+    /// 縦並びで投稿のコンテキストを整列の基準から外すと、コンテキストは並びの高さに数えず名前の上に置き、アバターの上端は名前の字面の上端に揃う。
     @Test func excludedChildDoesNotAnchorAlignment() throws {
         let column = StackLayoutNode<Part>.stack(StackLayoutStack(axis: .vertical, children: [
             StackLayoutChild(.part(.context), length: .fit, excludedFromAlignment: true),

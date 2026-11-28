@@ -98,6 +98,51 @@ struct TitledToggleRow: View {
     }
 }
 
+/// 名前と、文字を入れる欄を並べた行。打つたびに`onEdit`を呼ぶ。
+struct TitledTextFieldRow: View {
+    let title: String
+    @Binding var text: String
+    var settings: AppSettings
+    var isModified = false
+    let onEdit: () -> Void
+    let onTapTitle: () -> Void
+
+    var body: some View {
+        HStack {
+            ModifiedTitle(title: title, isModified: isModified)
+            GlyphLanguageField(placeholder: "", text: $text, settings: settings, corrects: false, alignment: .right)
+                .accessibilityLabel(title)
+                .onChange(of: text) { onEdit() }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onTapTitle)
+    }
+}
+
+/// 名前と、選んでいるアイコンを並べた行。押すと`onPick`を呼び、アイコンのピッカーを開く。
+struct TitledSymbolRow: View {
+    let title: String
+    let symbolName: String
+    var isModified = false
+    let onPick: () -> Void
+
+    var body: some View {
+        Button(action: onPick) {
+            HStack {
+                ModifiedTitle(title: title, isModified: isModified)
+                Spacer()
+                Image(systemName: symbolName)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .tint(.primary)
+        .accessibilityLabel(title)
+        .accessibilityValue(symbolName)
+    }
+}
+
 /// 部品の左に置く名前。既定値から変えていれば、インジケーターを添える。
 private struct ModifiedTitle: View {
     let title: String

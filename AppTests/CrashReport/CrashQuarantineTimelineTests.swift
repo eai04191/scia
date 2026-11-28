@@ -34,6 +34,19 @@ struct CrashQuarantineTimelineTests {
         #expect(other.crashMarkID == statuses[1].id)
     }
 
+    /// 設定の見た目の見本は、端末の中で作る投稿でサーバーにないので、送る内容を読み込めない。記録せず、隠さない。
+    @Test func 見本の行は記録も隔離もしない() throws {
+        let crashGuard = makeGuard()
+        let statuses = StatusFactory.make(count: 5, startingAt: 1_000)
+        crashGuard.quarantineForTesting(statuses[2].id)
+        let harness = try TimelineHarness(crashGuard: crashGuard) { $0.isAppearancePreview = true }
+        defer { harness.tearDown() }
+        harness.setStatuses(statuses)
+        let sample = try #require(harness.visibleCell(of: .status(statuses[2].id)) as? TimelineCell)
+        #expect(!(sample.contentConfiguration is UIListContentConfiguration))
+        #expect(sample.crashMarkID == nil)
+    }
+
     @Test func タップすると送る内容の画面を開く() throws {
         let crashGuard = makeGuard()
         let statuses = StatusFactory.make(count: 5, startingAt: 1_000)

@@ -1,0 +1,111 @@
+import Foundation
+import SciaTesting
+import Testing
+@testable import SciaCore
+
+/// アイコンのピッカーのデータと並べ方（docs/symbol-picker.md）。
+struct SymbolPaletteTests {
+    /// アプリに入れたデータが読め、取り出したmacOSの版と、訳した分類の名前を持つ。「すべて」と「新規」の分類は持たない。
+    @Test func catalogLoads() throws {
+        #expect(SymbolCatalog.loadFailure == nil, "\(SymbolCatalog.loadFailure ?? "")")
+        #expect(!SymbolCatalog.macOSVersion.isEmpty)
+        #expect(SymbolCatalog.symbols.count > 1000)
+        let keys = SymbolCatalog.categories.map(\.key)
+        #expect(!keys.contains("all") && !keys.contains("whatsnew"))
+        #expect(SymbolCatalog.categories.allSatisfy { !$0.title.isEmpty && $0.title != $0.key })
+        #expect(SymbolCatalog.symbols.allSatisfy { $0.categories.allSatisfy(SymbolCatalog.categories.indices.contains) })
+    }
+
+    /// Appleの製品を指すときだけに使えるアイコンと、元のアイコンのある言語ごとの変化形は、データに入れない。
+    @Test func catalogSkipsRestrictedAndLocalizedSymbols() {
+        let names = Set(SymbolCatalog.symbols.map(\.name))
+        #expect(names.contains("pencil"))
+        #expect(!names.contains("digitalcrown.horizontal"))
+        #expect(names.contains("character"))
+        #expect(!names.contains("character.ja"))
+    }
+
+    /// 検索の語には、SF Symbolsのアプリの詳しい語も入っているので、「doctor」で注射器のアイコンが見つかる。CoreGlyphs.bundleの語だけでは何も出ない語。
+    @Test func catalogSearchUsesEnhancedKeywords() {
+        #expect(SymbolPalette.searchResults(matching: "doctor", in: SymbolCatalog.symbols).map(\.name).contains("syringe"))
+    }
+
+    /// 端末のiOSの版より後に足されたアイコンは並べない。
+    @Test func availabilityFollowsTheOSVersion() {
+        let symbol = PaletteSymbol(name: "new", iOSVersion: .init(major: 27, minor: 1))
+        #expect(!symbol.isAvailable(on: OperatingSystemVersion(majorVersion: 27, minorVersion: 0, patchVersion: 9)))
+        #expect(symbol.isAvailable(on: OperatingSystemVersion(majorVersion: 27, minorVersion: 1, patchVersion: 0)))
+        #expect(symbol.isAvailable(on: OperatingSystemVersion(majorVersion: 28, minorVersion: 0, patchVersion: 0)))
+    }
+
+    /// 先頭に最近使ったアイコンを新しい順に置き、並べないアイコンは除く。分類の中はデータの順で、2つの分類に属するアイコンはそれぞれに並べる。空の分類は作らない。
+    @Test func sectionsStartWithRecent() {
+        let categories = [SymbolCategory(key: "a", title: "A", icon: "a"), SymbolCategory(key: "b", title: "B", icon: "b"), SymbolCategory(key: "c", title: "C", icon: "c")]
+        let symbols = [PaletteSymbol(name: "one", categories: [0]), PaletteSymbol(name: "two", categories: [0, 1])]
+        let sections = SymbolPalette.sections(symbols: symbols, categories: categories, recentNames: ["two", "gone", "one"], recentLimit: 10)
+        #expect(sections.map(\.kind.title) == ["最近使ったアイコン", "A", "B"])
+        #expect(sections.map { $0.symbols.map(\.name) } == [["two", "one"], ["one", "two"], ["two"]])
+        #expect(SymbolPalette.sections(symbols: symbols, categories: categories, recentNames: ["two", "one"], recentLimit: 1).first?.symbols.map(\.name) == ["two"])
+    }
+
+    /// 名前と一致、名前が語で始まる、名前が語を含む、検索の語と一致、検索の語が語で始まるの順。語の空白は`.`として名前と比べ、大文字と全角はそろえる。
+    @Test func searchRanksNameBeforeTerms() {
+        let symbols = [
+            PaletteSymbol(name: "star.fill", searchTerms: ["favorite"]),
+            PaletteSymbol(name: "sparkle", searchTerms: ["star"]),
+            PaletteSymbol(name: "heart", searchTerms: ["starry"]),
+            PaletteSymbol(name: "star"),
+            PaletteSymbol(name: "circle.star"),
+        ]
+        #expect(SymbolPalette.searchResults(matching: "Ｓｔａｒ", in: symbols).map(\.name) == ["star", "star.fill", "circle.star", "sparkle", "heart"])
+        #expect(SymbolPalette.searchResults(matching: "star fill", in: symbols).map(\.name) == ["star.fill"])
+        #expect(SymbolPalette.searchResults(matching: "  ", in: symbols).isEmpty)
+        // 空白を含む検索の語は、空白のまま比べる。
+        let reply = [PaletteSymbol(name: "arrowshape.turn.up.left.2", searchTerms: ["reply all"])]
+        #expect(SymbolPalette.searchResults(matching: "reply all", in: reply).map(\.name) == ["arrowshape.turn.up.left.2"])
+        #expect(SymbolPalette.searchResults(matching: "reply a", in: reply).map(\.name) == ["arrowshape.turn.up.left.2"])
+    }
+
+    /// データで同じ分類が2度書かれたアイコン（macOS 27.2.1の`camera.filters`）も、その分類に1度だけ並べる。ピッカーは、同じまとまりに同じアイコンが2つあると並べられない。
+    @Test func symbolListedTwiceInACategoryAppearsOnce() {
+        let categories = [SymbolCategory(key: "a", title: "A", icon: "a")]
+        let sections = SymbolPalette.sections(symbols: [PaletteSymbol(name: "twice", categories: [0, 0])], categories: categories, recentNames: [], recentLimit: 0)
+        #expect(sections.map { $0.symbols.map(\.name) } == [["twice"]])
+        for section in SymbolPalette.sections(symbols: SymbolCatalog.symbols, categories: SymbolCatalog.categories, recentNames: [], recentLimit: 0) {
+            #expect(Set(section.symbols.map(\.name)).count == section.symbols.count, "\(section.kind.title)")
+        }
+    }
+
+    /// 検索語がなければまとまりごとに並べ、空白だけの語も検索していないとみなす。語があれば、見つからなくても検索の結果だけを並べる。
+    @Test func contentSwitchesToSearchResultsOnlyWithAQuery() {
+        let categories = [SymbolCategory(key: "a", title: "A", icon: "a")]
+        let symbols = [PaletteSymbol(name: "star", categories: [0]), PaletteSymbol(name: "heart", categories: [0])]
+        func content(_ query: String) -> SymbolPaletteContent {
+            SymbolPalette.content(query: query, symbols: symbols, categories: categories, recentNames: ["heart"], recentLimit: 10)
+        }
+        #expect(content(" 　") == .sections(SymbolPalette.sections(symbols: symbols, categories: categories, recentNames: ["heart"], recentLimit: 10)))
+        #expect(content("star") == .searchResults([symbols[0]]))
+        #expect(content("nothing") == .searchResults([]))
+    }
+
+    /// 端末のiOSの版で使えないアイコンと、端末で描けないアイコンは並べない。残すアイコンはデータの順のまま。
+    @Test func availableSymbolsAreUsableOnTheOSAndDrawable() {
+        let symbols = [
+            PaletteSymbol(name: "old", iOSVersion: .init(major: 13, minor: 0)),
+            PaletteSymbol(name: "future", iOSVersion: .init(major: 28, minor: 0)),
+            PaletteSymbol(name: "missing", iOSVersion: .init(major: 13, minor: 0)),
+            PaletteSymbol(name: "current", iOSVersion: .init(major: 27, minor: 0)),
+        ]
+        let version = OperatingSystemVersion(majorVersion: 27, minorVersion: 2, patchVersion: 0)
+        #expect(SymbolPalette.available(symbols, on: version) { $0 != "missing" }.map(\.name) == ["old", "current"])
+    }
+
+    /// 最近使ったアイコンは新しい順に覚え、同じアイコンは先頭へ移す。
+    @MainActor @Test(.scratch) func recentSymbolsKeepsNewestFirst() {
+        let recent = RecentSymbols(defaults: TestScratch.defaults("SymbolPaletteTests.recent"))
+        recent.record("star")
+        recent.record("heart")
+        recent.record("star")
+        #expect(recent.names == ["star", "heart"])
+    }
+}

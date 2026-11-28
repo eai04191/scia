@@ -49,7 +49,7 @@ struct AvatarImageStoreTests {
         #expect(image.images == nil)
     }
 
-    /// 読めなかったアイコンは、行に描いたときは間隔をおいてから再読み込みし、使う人がメニューを開いたときはすぐ再読み込みする。
+    /// 読めなかったアバターは、行に描いたときは間隔をおいてから読み直し、使う人がメニューを開いたときはすぐ読み直す。
     @Test func failedAvatarIsRetriedAfterTheDelayOrWhenTheUserAsks() async throws {
         let png = try #require(UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { _ in }.pngData())
         let reads = Mutex(0)
@@ -77,7 +77,7 @@ struct AvatarImageStoreTests {
         #expect(reads.withLock { $0 } == 3)
     }
 
-    /// 読めなかったアイコンは、新着の挿入前に待つたびに再読み込みしない。読めないアイコンのために通信が増え、挿入が上限まで遅れるため。
+    /// 読めなかったアバターは、新着の挿入前に待つたびに読み直さない。読めないアバターのために通信が増え、挿入が上限まで遅れるため。
     @Test func loadDoesNotRefetchKeysThatFailed() async throws {
         let fetchCount = Mutex(0)
         // 5秒の期限が来ないよう、進めない時計を渡す。
@@ -133,7 +133,7 @@ struct AvatarImageStoreTests {
         #expect(origins.withLock { $0 } == [.display, .action])
     }
 
-    /// 文字に差し込むアイコンは、届いたら再描画する側に知らせ、再描画で求め直す。裏に回っても読んだアイコンを捨てない。
+    /// 文字に差し込むアバターは、届いたら描き直す側に知らせ、描き直しで求め直す。裏に回っても読んだアバターを捨てない。
     /// 捨てると、通知の行が再描画で再読み込みし、読み終えて知らせるとまた再描画するため。
     @Test func requestedAvatarsSurviveEnteringTheBackground() async throws {
         let png = try #require(UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { _ in }.pngData())
@@ -148,13 +148,13 @@ struct AvatarImageStoreTests {
         try await waitUntil { keys.allSatisfy { store.cachedImage(for: $0) != nil } }
         whileInBackground {
             for key in keys {
-                #expect(store.requestImage(for: key) != nil, "裏に回ったときにアイコンを捨てました")
+                #expect(store.requestImage(for: key) != nil, "裏に回ったときにアバターを捨てました")
             }
             #expect(reads.withLock { $0 } == 3)
         }
     }
 
-    /// メモリ警告で手放すのは、使っていないアイコンだけ。描いているアイコンは、手放したあとも同じものを返す。
+    /// メモリ警告で手放すのは、使っていないアバターだけ。描いているアバターは、手放したあとも同じものを返す。
     @Test func releasingUnusedMemoryKeepsShownAvatars() async throws {
         let png = try #require(UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { _ in }.pngData())
         let store = AvatarImageStore { _ in png }

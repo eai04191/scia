@@ -271,13 +271,13 @@ public enum SettingsTexts {
         /// 投稿の見た目の、すべてを戻すボタンの下に出す説明。
         public static let footer = "文字の大きさはiPhoneの文字サイズが標準のときの大きさです。本文はiPhoneの文字サイズに合わせて伸び縮みし、ほかの文字は本文との差を保ちます。"
         /// 通知の見た目の、分類の下に出す説明。
-        public static let notificationFooter = "メンションなどの投稿の見た目と行の余白やアイコンの列の幅は、“表示”の“投稿”に従います。文字の大きさは投稿の本文との差を保ちます。"
+        public static let notificationFooter = "メンションなどの投稿の見た目と行の余白やアバターの列の幅は、“表示”の“投稿”に従います。文字の大きさは投稿の本文との差を保ちます。"
         /// デフォルトから変えた項目に添えるインジケーターの読み上げ。
         public static let modified = "変更あり"
-        /// 見本の右下のボタン。全体の表示から等倍にする。
-        public static let actualSize = "等倍"
-        /// 見本の右下のボタン。見本の全体を見本の場所に収める。
-        public static let fitAll = "全体を表示"
+        /// 見本の左下の倍率の表示を押したときの読み上げのヒント。等倍でないとき。
+        public static let actualSizeHint = "等倍で表示します。"
+        /// 見本の左下の倍率の表示を押したときの読み上げのヒント。等倍のとき。見本の全体を見本の場所に収める。
+        public static let fitAllHint = "全体を表示します。"
         /// 見本と項目のリストの境目のつまみ。
         public static let previewHeight = "見本の場所の高さ"
 
@@ -513,7 +513,7 @@ extension OptionalFeature {
         case .preferences: "アカウント設定（公開範囲のデフォルトなど）"
         case .instanceV2: "サーバーの設定（v2）"
         case .multipleStatuses: "リンクカードの取り直し"
-        case .multipleAccounts: "メンションされたユーザーのアイコン"
+        case .multipleAccounts: "メンションされたユーザーのアバター"
         case .groupedNotifications: "通知のまとめ表示"
         case .notificationFilter: "保留中の通知"
         }
@@ -568,8 +568,7 @@ extension AppearanceValue {
         case AppearanceCatalog.mediaWidestAspectRatio.id: "大きいほど横長のまま表示"
         case AppearanceCatalog.quoteIndent.id: "1で本文の1文字分"
         case AppearanceCatalog.linkCardImageWidthRatio.id: "画像はカードの高さの正方形より広くならない"
-        // カスタム絵文字の割合の基準（普通の絵文字を文字の大きさのまま描いたときの大きさ）は見出しに書かず、1がどの大きさかで伝える。普通の絵文字は、1でいつもの大きさなのが倍率から分かるので添えない。
-        default: AppearanceTexts.text(of: self)?.customEmojiScale == self ? "1で絵文字と同じ大きさ" : nil
+        default: nil
         }
     }
 
@@ -619,7 +618,7 @@ extension MenuRowSize {
     }
 }
 
-/// 画面の階層をたどる道すじを含む文。画面では、道すじの名前をシェブロンの記号でつなぐ。
+/// 画面の階層をたどる道すじを含む文。画面では、道すじの名前をシェブロンのアイコンでつなぐ。
 public struct PathText: Sendable {
     public let before: String
     /// 上の階層から順に並べた名前。

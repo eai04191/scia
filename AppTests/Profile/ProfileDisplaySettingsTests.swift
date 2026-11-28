@@ -71,7 +71,7 @@ struct ProfileDisplaySettingsTests {
         return Opened(viewController: viewController, window: window, tasks: tasks, clock: clock, settings: settings, transport: transport)
     }
 
-    /// タイムラインを出すまで待つ。最初に出すときは見える行のアイコンを待つので、アイコンの待ちの上限まで時計を進める。
+    /// タイムラインを出すまで待つ。最初に出すときは見える行のアバターを待つので、アバターの待ちの上限まで時計を進める。
     private func waitUntilRevealed(_ opened: Opened) async throws {
         try await waitUntil {
             opened.clock.advance(by: .seconds(1))

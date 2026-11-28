@@ -3,8 +3,8 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// 「通知の見た目」のトップの画面。上に見本、下に通知のレイアウトの木を置き、木の下に部品に結び付かない分類と、レイアウトのファイルなどの節を置く。
-/// 木の部品の行を押すと、置き方と見た目を並べた部品の画面を開く。決まりはdocs/notification-layout.mdの「編集画面」にある。
+/// 「通知の見た目」のトップの画面。上に見本、下に置いた部品の行を置き、その下に部品に結び付かない分類と、レイアウトのファイルなどのセクションを置く。
+/// 部品の行を押すと、その部品のアイテムの画面を、「レイアウト」の行を押すとレイアウトの画面を開く。決まりはdocs/notification-layout.mdの「編集画面」にある。
 /// メンションなどの投稿の部品は「投稿の見た目」で決めるので、ここには置かない。プレビューの決まりは「投稿の見た目」と同じで、docs/appearance.mdにある。
 struct NotificationAppearanceEditorView: View {
     typealias Tree = PartLayoutTree<NotificationLayoutPart>
@@ -13,87 +13,50 @@ struct NotificationAppearanceEditorView: View {
     @State private var tree: Tree
     /// 木を変えた回数と、値がまとめて変わった回数。変えるたびに見本の高さを合わせ直す。
     @State private var revision = 0
+    /// この画面の外でレイアウトが変わり、木を作り直した回数。
+    @State private var treeGeneration = 0
     @State private var opened: Destination?
-    @State private var confirmsTidy = false
     /// レイアウトのファイルのピッカーを出している。
     @State private var importsLayout = false
     /// 読み込めなかったレイアウトのファイルの理由。
     @State private var layoutImportFailure: PostLayoutFile.ReadError?
 
-    /// 重ねて開く画面。部品は置いていてもいなくても部品の画面、コンテナと空白は指定の画面にする。
+    /// 重ねて開く画面。
     enum Destination: Hashable {
+        /// 部品のアイテムの画面か、分類の画面。
         case page(NotificationAppearancePage)
-        case node(Tree.ID)
+        case layout
     }
 
-    /// - Parameter page: 開いたときに重ねておく画面の、URLでの名前（`NotificationAppearancePage.urlName`）。
-    init(settings: AppSettings, opening page: String? = nil, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now) {
+    /// - Parameter name: 開いたときに重ねておく画面のURLでの名前（`NotificationAppearancePage.urlName`か、`LayoutEditorScreen.layoutURLName`）。
+    init(settings: AppSettings, opening name: String? = nil, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now) {
         self.settings = settings
         _samples = State(initialValue: NotificationAppearanceSamples(settings: settings, tuning: tuning, now: now()))
         _tree = State(initialValue: Tree(settings.notificationLayout))
-        _opened = State(initialValue: page.flatMap(NotificationAppearancePage.init(urlName:)).map(Destination.page))
+        _opened = State(initialValue: name == LayoutEditorScreen.layoutURLName ? .layout : name.flatMap(NotificationAppearancePage.init(urlName:)).map(Destination.page))
     }
 
     var body: some View {
-        GeometryReader { geometry in
-            VStack(spacing: 0) {
-                ZoomableAppearancePreviewArea(
-                    timeline: samples.timeline,
-                    entries: samples.entries(groups: NotificationAppearancePage.overviewSampleGroups),
-                    settingsRevision: revision,
-                    guideFocus: .overview,
-                    guideRows: .notifications,
-                    availableHeight: geometry.size.height
-                )
-                LayoutTreeList<NotificationLayoutEditing>(
-                    tree: tree,
-                    footer: footer,
-                    actions: LayoutTreeActions(
-                        change: apply,
-                        select: { id in opened = if case .part(let part) = id { .page(.part(part)) } else { .node(id) } },
-                        openPage: { opened = .page($0) },
-                        resetPage: { settings.reset($0) },
-                        exportedLayout: { settings.notificationLayoutFileData },
-                        importLayout: { importsLayout = true },
-                        resetLayout: {
-                            settings.resetNotificationLayout()
-                            revision += 1
-                        },
-                        resetAll: {
-                            settings.resetNotificationAppearance()
-                            revision += 1
-                        }
-                    )
-                )
-                .ignoresSafeArea(edges: .bottom)
-            }
-        }
+        LayoutOverviewPaneArea<NotificationLayoutEditing>(
+            timeline: samples.timeline,
+            entries: samples.entries(groups: NotificationAppearancePage.overviewSampleGroups),
+            settingsRevision: revision,
+            guideRows: .notifications,
+            tree: tree,
+            footer: footer,
+            actions: actions
+        )
         .navigationTitle(SettingsPage.notificationAppearance.title)
         .navigationBarTitleDisplayMode(.inline)
         .presetEditingSubtitle(settings)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    confirmsTidy = true
-                } label: {
-                    Label(PostLayoutEditorTexts.tidySpacing, systemImage: "ruler")
-                }
-                .disabled(tree.isEmpty)
-                .confirmationDialog(PostLayoutEditorTexts.tidyConfirmation, isPresented: $confirmsTidy, titleVisibility: .visible) {
-                    Button(PostLayoutEditorTexts.tidy) {
-                        tree.tidyingSpacing(in: tree.root.id).map(apply)
-                    }
-                }
-            }
-        }
         .navigationDestination(item: $opened) { destination in
             switch destination {
             case .page(.part(let part)):
-                NotificationAppearancePageView(page: .part(part), id: .part(part), tree: tree, revision: revision, settings: settings, onChange: apply)
+                NotificationAppearancePageView(page: .part(part), id: .part(part), tree: tree, revision: revision, origin: .overview, settings: settings, onChange: apply)
             case .page(let page):
-                NotificationAppearancePageView(page: page, id: nil, tree: tree, revision: revision, settings: settings, onChange: apply)
-            case .node(let id):
-                NotificationAppearancePageView(page: nil, id: id, tree: tree, revision: revision, settings: settings, onChange: apply)
+                NotificationAppearancePageView(page: page, id: nil, tree: tree, revision: revision, origin: .overview, settings: settings, onChange: apply)
+            case .layout:
+                NotificationLayoutTreeView(settings: settings, tree: tree, treeGeneration: treeGeneration, revision: revision, footer: footer, actions: actions, onChange: apply)
             }
         }
         .onChange(of: settings.notificationLayout) { _, layout in
@@ -101,10 +64,7 @@ struct NotificationAppearanceEditorView: View {
             guard layout != tree.layout else { return }
             tree = Tree(layout)
             revision += 1
-            // 作り直した木ではコンテナのIDが振り直されるので、開いているコンテナの指定の画面は閉じる。開いたままだと、別のコンテナを指す。
-            if case .node = opened {
-                opened = nil
-            }
+            treeGeneration += 1
         }
         .fileImporter(isPresented: $importsLayout, allowedContentTypes: [.json]) { result in
             importLayout(result)
@@ -118,6 +78,29 @@ struct NotificationAppearanceEditorView: View {
         } message: { failure in
             Text(SettingsTexts.Appearance.importLayoutFailure(failure))
         }
+    }
+
+    /// トップの画面とレイアウトの画面のリストから呼ぶ操作。
+    private var actions: LayoutTreeActions<NotificationLayoutEditing> {
+        LayoutTreeActions(
+            change: apply,
+            select: { id in
+                if case .part(let part) = id { opened = .page(.part(part)) }
+            },
+            openPage: { opened = .page($0) },
+            openLayout: { opened = .layout },
+            resetPage: { settings.reset($0) },
+            exportedLayout: { settings.notificationLayoutFileData },
+            importLayout: { importsLayout = true },
+            resetLayout: {
+                settings.resetNotificationLayout()
+                revision += 1
+            },
+            resetAll: {
+                settings.resetNotificationAppearance()
+                revision += 1
+            }
+        )
     }
 
     /// 木の下の節に出す状態。変えた項目の点もここで決める。
@@ -158,7 +141,51 @@ struct NotificationAppearanceEditorView: View {
     }
 }
 
-/// 「通知の見た目」の、1つの部品か分類か、コンテナの画面。上にその画面の見本を固定し、下に置き方の指定と、その画面の項目を置く。
+/// 「通知の見た目」のレイアウトの画面。
+private struct NotificationLayoutTreeView: View {
+    typealias Tree = PartLayoutTree<NotificationLayoutPart>
+    let settings: AppSettings
+    let tree: Tree
+    let treeGeneration: Int
+    let revision: Int
+    let footer: LayoutTreeFooter<NotificationAppearancePage>
+    let actions: LayoutTreeActions<NotificationLayoutEditing>
+    let onChange: (Tree) -> Void
+    @State private var samples: NotificationAppearanceSamples
+
+    init(settings: AppSettings, tree: Tree, treeGeneration: Int, revision: Int, footer: LayoutTreeFooter<NotificationAppearancePage>, actions: LayoutTreeActions<NotificationLayoutEditing>, onChange: @escaping (Tree) -> Void, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now) {
+        self.settings = settings
+        self.tree = tree
+        self.treeGeneration = treeGeneration
+        self.revision = revision
+        self.footer = footer
+        self.actions = actions
+        self.onChange = onChange
+        _samples = State(initialValue: NotificationAppearanceSamples(settings: settings, tuning: tuning, now: now()))
+    }
+
+    var body: some View {
+        LayoutTreeScreen<NotificationLayoutEditing, NotificationAppearancePageView>(
+            timeline: samples.timeline,
+            entries: samples.entries(groups: NotificationAppearancePage.overviewSampleGroups),
+            settingsRevision: revision,
+            guideRows: .notifications,
+            tree: tree,
+            treeGeneration: treeGeneration,
+            footer: footer,
+            actions: actions
+        ) { id in
+            NotificationAppearancePageView(page: Self.page(of: id), id: id, tree: tree, revision: revision, origin: .layoutTree, settings: settings, onChange: onChange)
+        }
+        .presetEditingSubtitle(settings)
+    }
+
+    private static func page(of id: Tree.ID) -> NotificationAppearancePage? {
+        if case .part(let part) = id { .part(part) } else { nil }
+    }
+}
+
+/// 「通知の見た目」の、1つのアイテムか分類の画面。上にその画面の見本を固定し、下にその画面の見た目の項目と、置き方の指定を置く（docs/appearance.mdの「アイテムの画面」）。
 struct NotificationAppearancePageView: View {
     typealias Tree = PartLayoutTree<NotificationLayoutPart>
     /// 項目を並べる画面。コンテナと空白の指定の画面ではnil。
@@ -168,6 +195,8 @@ struct NotificationAppearancePageView: View {
     let tree: Tree
     /// 編集画面で木を変えた回数。変えるたびに見本の高さを合わせ直す。
     let revision: Int
+    /// 開いた場所。見た目とレイアウトのどちらを開いて始めるかを決める。
+    let origin: LayoutItemOrigin
     @Bindable var settings: AppSettings
     let onChange: (Tree) -> Void
     @State private var samples: NotificationAppearanceSamples
@@ -180,62 +209,39 @@ struct NotificationAppearancePageView: View {
     /// 横のドラッグで値を変えている。見本を、変えた項目の所へ動かすのは離してからにする。
     @State private var editing = AppearanceEditingState()
 
-    init(page: NotificationAppearancePage?, id: Tree.ID?, tree: Tree, revision: Int, settings: AppSettings, onChange: @escaping (Tree) -> Void, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now) {
+    init(page: NotificationAppearancePage?, id: Tree.ID?, tree: Tree, revision: Int, origin: LayoutItemOrigin, settings: AppSettings, onChange: @escaping (Tree) -> Void, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now) {
         self.page = page
         self.id = id
         self.tree = tree
         self.revision = revision
+        self.origin = origin
         self.settings = settings
         self.onChange = onChange
         _samples = State(initialValue: NotificationAppearanceSamples(settings: settings, tuning: tuning, now: now()))
     }
 
     var body: some View {
-        GeometryReader { geometry in
-            VStack(spacing: 0) {
-                ZoomableAppearancePreviewArea(
-                    timeline: samples.timeline,
-                    entries: samples.entries(groups: page?.sampleGroups ?? NotificationAppearancePage.overviewSampleGroups),
-                    settingsRevision: revision,
-                    highlight: highlight,
-                    guideFocus: id.flatMap { AppearanceGuideFocus(id: $0, in: tree) },
-                    layoutBand: editing.showsLayoutBand ? layoutBand : nil,
-                    isScrubbing: editing.isScrubbing,
-                    guideRows: .notifications,
-                    availableHeight: geometry.size.height
-                )
-                Form {
-                    if let id {
-                        LayoutItemSections<NotificationLayoutEditing>(id: id, tree: tree, settings: settings, onChange: onChange, paddingSide: $paddingSide, layoutMark: $layoutMark)
-                    }
-                    let texts = page?.texts ?? []
-                    ForEach(texts) { text in
-                        Section {
-                            ForEach(text.textValues) { valueRow($0) }
-                        } header: {
-                            Text(SettingsTexts.Appearance.textSection(of: text, isNamed: texts.count > 1))
-                        }
-                        if !text.emojiValues.isEmpty || !text.emojiChoices.isEmpty {
-                            Section {
-                                ForEach(text.emojiChoices, id: \.self) { choice in
-                                    AppearanceChoiceRow(choice: choice, settings: settings, onFocus: { focused = .choice(choice) }, onToggleFocus: { toggleFocus(.choice(choice)) })
-                                }
-                                ForEach(text.emojiValues) { valueRow($0) }
-                            } header: {
-                                Text(SettingsTexts.Appearance.emojiSection(of: text, isNamed: texts.count > 1))
-                            }
-                        }
-                    }
-                    if let values = page?.otherValues, !values.isEmpty {
-                        Section {
-                            ForEach(values) { valueRow($0) }
-                        }
-                    }
-                }
+        AppearanceItemPaneArea(
+            timeline: samples.timeline,
+            entries: samples.entries(groups: page?.sampleGroups ?? NotificationAppearancePage.overviewSampleGroups),
+            settingsRevision: revision,
+            highlight: highlight,
+            guideFocus: id.flatMap { AppearanceGuideFocus(id: $0, in: tree) },
+            layoutBand: editing.showsLayoutBand ? layoutBand : nil,
+            isScrubbing: editing.isScrubbing,
+            guideRows: .notifications,
+            origin: origin,
+            panes: LayoutItemPanes(hasAppearance: hasAppearanceItems, hasLayout: id.flatMap(tree.item) != nil),
+            // 分類の画面は、アイテムの画面でないので、見本をいつもレイアウトの形で出す。
+            fixedPreview: id == nil ? .layout : nil,
+            editing: editing
+        ) {
+            appearanceSections
+        } layout: {
+            if let id {
+                LayoutItemSections<NotificationLayoutEditing>(id: id, tree: tree, settings: settings, onChange: onChange, paddingSide: $paddingSide, layoutMark: $layoutMark)
             }
         }
-        .numberFieldDoneButton()
-        .environment(\.appearanceEditing, editing)
         // 余白の帯と、ほかの項目の強調表示は、どちらか一方だけを出す。
         .onChange(of: focused) { _, focus in
             if focus != nil { editing.showsLayoutBand = false }
@@ -246,6 +252,39 @@ struct NotificationAppearancePageView: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .presetEditingSubtitle(settings)
+    }
+
+    /// 見た目の項目のセクション。
+    @ViewBuilder
+    private var appearanceSections: some View {
+        let texts = page?.texts ?? []
+        ForEach(texts) { text in
+            Section {
+                ForEach(text.textValues) { valueRow($0) }
+            } header: {
+                Text(SettingsTexts.Appearance.textSection(of: text, isNamed: texts.count > 1))
+            }
+            if !text.emojiValues.isEmpty || !text.emojiChoices.isEmpty {
+                Section {
+                    ForEach(text.emojiChoices, id: \.self) { choice in
+                        AppearanceChoiceRow(choice: choice, settings: settings, onFocus: { focused = .choice(choice) }, onToggleFocus: { toggleFocus(.choice(choice)) })
+                    }
+                    ForEach(text.emojiValues) { valueRow($0) }
+                } header: {
+                    Text(SettingsTexts.Appearance.emojiSection(of: text, isNamed: texts.count > 1))
+                }
+            }
+        }
+        if let values = page?.otherValues, !values.isEmpty {
+            Section {
+                ForEach(values) { valueRow($0) }
+            }
+        }
+    }
+
+    /// 見た目の項目があるか。注意書きのように、置き方だけを選ぶ部品ではない。
+    private var hasAppearanceItems: Bool {
+        !(page?.texts ?? []).isEmpty || !(page?.otherValues ?? []).isEmpty
     }
 
     private func valueRow(_ item: AppearanceValue) -> some View {

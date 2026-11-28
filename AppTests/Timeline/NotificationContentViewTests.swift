@@ -54,7 +54,7 @@ struct NotificationContentViewTests {
         }
     }
 
-    /// 誰が何をしたかの行とまとめた行のアイコンのタップで開くプロフィールは、VoiceOverでは通知の要素の操作で開く。まとめた行では人ごとに出す。
+    /// 誰が何をしたかの行とまとめた行のアバターのタップで開くプロフィールは、VoiceOverでは通知の要素の操作で開く。まとめた行では人ごとに出す。
     @Test(arguments: [false, true])
     func profilesOpenFromVoiceOverActions(grouped: Bool) throws {
         let vc = TimelineViewController(settings: .isolated(), refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, mediaImages: .offline, avatarImages: .offline)
@@ -111,7 +111,7 @@ struct NotificationContentViewTests {
         #expect(element.accessibilityLabel?.hasPrefix(custom ? "Bobとほか2人が:blobcat:でリアクションしました" : "Bobとほか2人が👍でリアクションしました") == true)
     }
 
-    /// 名前の前に差し込むアイコンも、角の丸みを「投稿の見た目」の設定に従わせる。丸みを0にすると、四隅も中央と同じ濃さで塗る。
+    /// 名前の前に差し込むアバターも、角の丸みを「投稿の見た目」の設定に従わせる。丸みを0にすると、四隅も中央と同じ濃さで塗る。
     @Test func headerAvatarFollowsCornerRatio() throws {
         let settings = AppSettings.isolated()
         settings.setValue(0, for: AppearanceCatalog.avatarCornerRatio)
@@ -121,13 +121,13 @@ struct NotificationContentViewTests {
         let configuration = try #require(vc.contentConfiguration(for: notification, base: .cell()) as? NotificationContentConfiguration)
         let attachment = try #require(configuration.header.attribute(.attachment, at: 0, effectiveRange: nil) as? NSTextAttachment)
         let image = try #require(attachment.image?.cgImage)
-        // 画像のないアイコンは半透明の灰色で塗るので、不透明度は中央の画素と比べる。
+        // 画像のないアバターは半透明の灰色で塗るので、濃さは中央の画素と比べる。
         let center = try alpha(of: image, x: image.width / 2, y: image.height / 2)
         #expect(center > 0)
         #expect(try alpha(of: image, x: 0, y: 0) == center)
     }
 
-    /// 名前の前のアイコンは、角を丸めて再描画した画像のほかに、元のアイコンも持つ。メモリ警告で使っていないアイコンを手放しても、
+    /// 名前の前のアバターは、角を丸めて描き直した画像のほかに、元のアバターも持つ。メモリ警告で使っていないアバターを手放しても、
     /// 出ている行を組み直したときに、灰色に戻して再読み込みしないため（docs/image-loading.mdの「メモリに持つ画像」）。
     @Test func headerAvatarKeepsSourceAcrossMemoryRelease() async throws {
         let format = UIGraphicsImageRendererFormat()
@@ -159,7 +159,7 @@ struct NotificationContentViewTests {
 
         avatars.releaseUnusedMemory()
 
-        #expect(isRed(header()), "手放したあとに組み直すと、アイコンを灰色に戻しました")
+        #expect(isRed(header()), "手放したあとに組み直すと、アバターを灰色に戻しました")
         #expect(reads.withLock { $0 } == 1)
         withExtendedLifetime(shown) {}
     }
@@ -233,7 +233,7 @@ struct NotificationAppearanceTests {
         return view.previewFrames()
     }
 
-    /// 通知の行は、通知のレイアウトに従って並べる（docs/notification-layout.md）。記号を見出しの右に置けば右に出て、置かなかったハンドルは出さない。
+    /// 通知の行は、通知のレイアウトに従って並べる（docs/notification-layout.md）。アイコンを見出しの右に置けば右に出て、置かなかったハンドルは出さない。
     @Test func rowFollowsTheNotificationLayout() throws {
         let follow = try #require(notifications().first { $0.type == .follow })
         let standard = try previewFrames(of: follow, settings: .isolated())
@@ -269,7 +269,7 @@ struct NotificationAppearanceTests {
         #expect(configuration.body.spoiler == nil)
     }
 
-    /// レイアウトに置いていない、まとめた通知のアイコンと誰が何をしたかの行のアイコンは読まない。新着を並べる前に、読み終えるのを待つため。
+    /// レイアウトに置いていない、まとめた通知のアバターと誰が何をしたかの行のアバターは読まない。新着を並べる前に、読み終えるのを待つため。
     @Test func unplacedAvatarsAreNotPrefetched() throws {
         let all = try notifications()
         let reblog = try #require(all.first { $0.type == .reblog })
@@ -387,7 +387,7 @@ struct NotificationAppearanceTests {
         #expect(post.body.string.contains("\n"))
     }
 
-    /// メンションは投稿として描き、誰が何をしたかの前置きだけを「通知の見た目」で描く。記号と文字のあいだは、投稿のレイアウトのすき間で並べる。
+    /// メンションは投稿として描き、誰が何をしたかを示す通知のコンテキストだけを「通知の見た目」で描く。アイコンと文字のあいだは、投稿のレイアウトのすき間で並べる。
     @Test func mentionContextFollowsNotificationSettings() throws {
         typealias N = NotificationAppearanceCatalog
         let settings = AppSettings.isolated()
@@ -428,12 +428,12 @@ struct NotificationAppearanceTests {
             }
             return count
         }
-        // 誰が何をしたかの行の先頭には、名前の前のアイコンがある。
+        // 誰が何をしたかの行の先頭には、名前の前のアバターがある。
         #expect(attachments(in: configuration.header) == (shows ? 2 : 1))
         #expect(attachments(in: configuration.body.text) == (shows ? 1 : 0))
     }
 
-    /// 名前の前のアイコンと名前の間隔は、設定の値だけ広がる。添付ファイルの文字には字送りが効かないため、効く文字で空ける。
+    /// 名前の前のアバターと名前のすき間は、設定の値だけ広がる。添付ファイルの文字には字送りが効かないため、効く文字で空ける。
     @Test func headerAvatarNameSpacingWidensHeader() throws {
         func headerWidth(spacing: Double) throws -> CGFloat {
             let settings = AppSettings.isolated()
@@ -447,7 +447,7 @@ struct NotificationAppearanceTests {
         #expect(abs(try headerWidth(spacing: 20) - headerWidth(spacing: 0) - 20) < 0.5)
     }
 
-    /// まとめた通知のアイコンは、行の幅に収まらないほど大きくしても、大きさを保ったまま行の中で切る。
+    /// まとめた通知のアバターは、行の幅に収まらないほど大きくしても、大きさを保ったまま行の中で切る。
     @Test func largeGroupAvatarsStayInsideRow() throws {
         let settings = AppSettings.isolated()
         settings.setValue(200, for: NotificationAppearanceCatalog.groupAvatarSize)
@@ -476,7 +476,7 @@ struct NotificationAppearanceTests {
         }
     }
 
-    /// まとめた通知のアイコンを0にすると、出さないアイコンの画像をプリフェッチしない。
+    /// まとめた通知のアバターを0にすると、出さないアバターの画像を先読みしない。
     @Test func zeroGroupAvatarSizeSkipsPrefetch() throws {
         let settings = AppSettings.isolated()
         settings.setValue(0, for: NotificationAppearanceCatalog.groupAvatarSize)
@@ -488,7 +488,7 @@ struct NotificationAppearanceTests {
         view.subviews.flatMap { [$0] + allSubviews(of: $0) }
     }
 
-    /// 名前の前のアイコンは、文字の大きさによらず設定の大きさで、行に収まるときは文字の行の上下の中央に置く。
+    /// 名前の前のアバターは、文字の大きさによらず設定の大きさで、行に収まるときは文字の行の上下の中央に置く。
     @Test func headerAvatarKeepsSizeAcrossTextSizes() throws {
         let settings = AppSettings.isolated()
         settings.setValue(20, for: NotificationAppearanceCatalog.headerAvatarSize)
@@ -510,7 +510,7 @@ struct NotificationAppearanceTests {
         #expect(abs(bounds.midY - (font.ascender + font.descender) / 2) < 0.001)
     }
 
-    /// 名前の前のアイコンは、どの大きさでも字面の下端より下に出ない。下に続くハンドルや再掲する投稿は字面の下端から測って置くので、出ると重なる。
+    /// 名前の前のアバターは、どの大きさでも字面の下端より下に出ない。下に続くハンドルや再掲する投稿は字面の下端から測って置くので、出ると重なる。
     @Test(arguments: [10.0, 17, 100, 200])
     func headerAvatarStaysAboveGlyphBottom(side: Double) throws {
         let settings = AppSettings.isolated()
@@ -532,8 +532,8 @@ struct NotificationAppearanceTests {
         #expect(bounds.minY >= -font.pointSize * GlyphMetrics.emBoxDescent - 0.001)
     }
 
-    /// 名前の前のアイコンを文字より大きくすると、行がアイコンの分だけ高くなり、アイコンは行の上の余白より上に出ない。
-    /// 文がアイコンから始まる言い回しで、アイコンの文字から書体を読めずに文字の高さで測ると、上の行にめり込む。
+    /// 名前の前のアバターを文字より大きくすると、行がアバターの分だけ高くなり、アバターは行の上の余白より上に出ない。
+    /// 文がアバターから始まる言い回しで、アバターの文字から書体を読めずに文字の高さで測ると、上の行にめり込む。
     @Test(arguments: [18.0, 60, 200])
     func headerAvatarStaysBelowTopMargin(side: Double) throws {
         let settings = AppSettings.isolated()
@@ -544,10 +544,10 @@ struct NotificationAppearanceTests {
         view.frame = CGRect(origin: .zero, size: size)
         view.layoutIfNeeded()
         let avatar = try #require(view.previewFrames()[.notificationHeaderAvatar]?.first)
-        #expect(avatar.minY >= settings.rowMargins.top - 0.5, "アイコンの上端が\(avatar.minY)で、上の余白\(settings.rowMargins.top)より上に出ました")
+        #expect(avatar.minY >= settings.rowMargins.top - 0.5, "アバターの上端が\(avatar.minY)で、上の余白\(settings.rowMargins.top)より上に出ました")
     }
 
-    /// 名前の前のアイコンの大きさを0にすると、アイコンも間隔も置かない。
+    /// 名前の前のアバターの大きさを0にすると、アバターもすき間も置かない。
     @Test func headerAvatarSizeZeroRemovesAvatar() throws {
         let settings = AppSettings.isolated()
         settings.setValue(0, for: NotificationAppearanceCatalog.headerAvatarSize)

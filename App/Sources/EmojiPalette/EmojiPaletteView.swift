@@ -1,13 +1,11 @@
 import SciaCore
 import UIKit
 
-/// 投稿欄のカスタム絵文字のパレット。シート（`EmojiPaletteSheet`）の中身にする。
+/// 投稿欄のカスタム絵文字のパレット。シート（`PalettePickerSheet`）の中身にする。
 ///
-/// 上に検索欄、真ん中に絵文字、下の段にグループへ飛ぶボタンと削除キーを置く。下の段は、検索欄にキーボードを出している間だけキーボードに沿う枠に付け、キーボードの上に来る。
-/// 絵文字のリストは検索欄と下の段の裏まで伸ばし、重なった上下の端をシステムにぼかさせる。
-/// キーボードを出していないときは、iOSのキーボードの地球儀の段と同じく、ホームインジケーターの場所まで下げる。
-/// 絵文字は、幅に入るだけの列に左から右、上から下へ並べて縦にスクロールし、グループ（最近使ったもの、カテゴリー）ごとに見出しを付ける。
-final class EmojiPaletteView: UIView, UIInputViewAudioFeedback {
+/// 検索欄、まとまりごとのマス、まとまりのボタンは骨格（`PalettePickerView`）が受け持つ。ここでは、カスタム絵文字とUnicodeの絵文字の描き方、
+/// カスタム絵文字のリストの状態の段、肌の色、削除キー、長押しのメニューを受け持つ。
+final class EmojiPaletteView: PalettePickerView {
     /// カスタム絵文字のリストの状態。読み終えるまでと読めなかったときは、カスタム絵文字の場所にこの段を置き、Unicodeの絵文字はそのまま並べる。
     enum CustomEmojiStatus: Equatable {
         case loading
@@ -25,8 +23,6 @@ final class EmojiPaletteView: UIView, UIInputViewAudioFeedback {
     var onDelete: () -> Void = {}
     /// カスタム絵文字を長押ししたときに、持ち上げた絵の下に出すメニュー。nilなら絵だけを出す。
     var menu: ((ServerEmoji) -> UIMenu?)?
-    /// パレットを載せているシートを閉じる。メニューから、シートの上に重ねない画面（設定、ブラウザ）へ移るときに使う。載せたシートが入れる。
-    var closeSheet: () -> Void = {}
     /// 肌の色を変えられる絵文字に付けている既定の肌の色。検索欄の隣のボタンに出す。
     var defaultSkinTone: EmojiSkinTone = .none {
         didSet {
@@ -49,45 +45,12 @@ final class EmojiPaletteView: UIView, UIInputViewAudioFeedback {
         didSet { deleteButton.isHidden = !showsDeleteButton }
     }
     var onRetry: () -> Void = {}
-    /// 検索語が変わった。
-    var onQueryChange: () -> Void = {}
-    /// 検索欄でReturnを押した。
-    var onSearchSubmit: () -> Void = {}
-
-    /// 絵文字のリストの上下の端の効果を、検索欄の下端と下の段の上端ではっきり区切る（`.hard`）か、やわらかくぼかす（`.soft`）か。
-    var hardEdgeEffect = false {
-        didSet { updateEdgeEffectStyle() }
-    }
-
-    /// 下の段の高さ。HIGの勧める44ptに届かなくても、選択しづらくても困る操作ではないため、絵文字のリストの広さと見比べて決める。
-    var barHeight: CGFloat = 38 {
-        didSet {
-            guard barHeight != oldValue else { return }
-            sectionBarHeight.constant = barHeight
-            deleteButtonHeight.constant = barHeight
-            updateBottomInset()
-        }
-    }
-
-    /// 下の段と、シートの下端（キーボードを出していればキーボードの上端）との間。
-    /// 下げすぎると、グループのボタンを横にスワイプする指がホームインジケーターの操作に取られ、横にスクロールできなかった。
-    private let barBottomInset = CGFloat(SpacingScale.s3)
-
-    var cellSize: CGFloat = 48 {
-        didSet {
-            guard cellSize != oldValue else { return }
-            collectionView.collectionViewLayout.invalidateLayout()
-            // 読む画像の高さとUnicodeの絵文字の文字の大きさは、組み立てたときの枠で決めるので、新しい枠で組み立て直す。
-            collectionView.layoutIfNeeded()
-            reconfigureAllCells()
-        }
-    }
 
     /// 横長のカスタム絵文字に横に使わせるマスの数の上限。
     var maxSpan = Int(TuningCatalog.composeEmojiPaletteMaxSpan.defaultValue) {
         didSet {
             guard maxSpan != oldValue else { return }
-            collectionView.collectionViewLayout.invalidateLayout()
+            invalidateLayout()
         }
     }
 
@@ -95,7 +58,7 @@ final class EmojiPaletteView: UIView, UIInputViewAudioFeedback {
     var minimumHeightFraction = TuningCatalog.composeEmojiPaletteMinimumHeightFraction.defaultValue {
         didSet {
             guard minimumHeightFraction != oldValue else { return }
-            collectionView.collectionViewLayout.invalidateLayout()
+            invalidateLayout()
         }
     }
 
@@ -110,13 +73,13 @@ final class EmojiPaletteView: UIView, UIInputViewAudioFeedback {
     }
 
     /// 打った検索語。前後の空白と`:`は除く。
-    var query: String {
-        (searchField.text ?? "").trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: ":"))
+    override var query: String {
+        super.query.trimmingCharacters(in: CharacterSet(charactersIn: ":"))
     }
 
-    let searchField = UISearchTextField()
     /// 既定の肌の色を選ぶボタン。検索欄の隣に置く。
     private let skinToneButton = UIButton(configuration: .plain())
+    private let deleteButton = UIButton(configuration: .plain())
     private(set) var content: Content = .sections([], customStatus: .loading)
     private var customStatus: CustomEmojiStatus?
     private var sections: [EmojiPaletteSection] = []
@@ -128,48 +91,11 @@ final class EmojiPaletteView: UIView, UIInputViewAudioFeedback {
     private let thumbnailBuilder: EmojiThumbnailBuilder?
     /// `thumbnailBuilder`に、画面に出ていると伝えたか。
     private var isCountedAsShown = false
-    private lazy var collectionView: UICollectionView = EmojiPaletteCollectionView(frame: .zero, collectionViewLayout: makeLayout())
-    /// スクロールの間に落ちたフレームと、そのフレームに使った処理を数える。違和感レポートで、パレットのスクロールの重さを読むため。
-    private let scrollHitches = ScrollHitchMonitor()
-    private var scrollStart: (offset: CGFloat, time: CFTimeInterval, screen: String)?
-    #if DEBUG
-    /// `scia-debug://emoji-palette/section`で動かした移動が終わったときに、落ちたフレームと、そのフレームに使った処理を渡す。
-    private var debugJumpCompletion: ((HitchCounter.Summary, FrameWorkTally, (layouts: [Double], configures: [Double])) -> Void)?
-    #endif
-    var mediaTime: () -> CFTimeInterval = AppDependencies.mediaTime
-    private lazy var dataSource = makeDataSource()
-    /// 検索欄の入れ物。絵文字のリストの上端に重ね、リストの端の効果を、検索欄の形に合わせて描かせる。
-    private let topBar = UIView()
-    /// 下の段の入れ物。絵文字のリストの下端に重ね、リストの端の効果を、この中のボタンの形に合わせて描かせる。
-    private let bottomBar = UIView()
-    private let sectionBar = UIScrollView()
-    private let sectionStack = UIStackView()
-    private var sectionButtons: [UIButton] = []
-    private var selectedSectionIndex: Int?
-    private let deleteButton = UIButton(configuration: .plain())
-    private lazy var sectionBarHeight = sectionBar.heightAnchor.constraint(equalToConstant: barHeight)
-    private lazy var deleteButtonHeight = deleteButton.heightAnchor.constraint(equalToConstant: barHeight)
-    /// radiusに合わせて左右を内側に寄せた枠。
-    private lazy var cornerAdaptedGuide = layoutGuide(for: .safeArea(cornerAdaptation: .horizontal))
-    private lazy var sectionBarBottom = sectionBar.bottomAnchor.constraint(equalTo: keyboardEdge.topAnchor, constant: -barBottomInset)
-    /// 下の段と絵文字のリストの下端を付ける枠。ふだんはシートの下端に置き、検索欄にキーボードを出している間だけキーボードに沿わせる。
-    /// いつもキーボードに沿わせると、プロフィールの編集で入力欄のキーボードを下げながらシートを出したとき、キーボードに沿う枠の上端がシートの上がる間ずっと下端から約40pt上に残り、下がりきってから一度に下端へ移るので、下の段が絵文字のリストに重なってから落ちて見えた。
-    private let keyboardEdge = UILayoutGuide()
-    private lazy var keyboardEdgeAtBottom = keyboardEdge.topAnchor.constraint(equalTo: bottomAnchor)
-    private lazy var keyboardEdgeAtKeyboard = keyboardEdge.topAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor)
-    private let statusLabel = UILabel()
 
-    /// 上下の部品の高さと間隔。
-    /// シートの上端から検索欄の上端までの間。上の掴み（シートの上端から5ptほどの位置にある高さ5ptの棒）との間を数pt残す。
-    private static let topInset: CGFloat = 15
-    private static let searchRowHeight: CGFloat = 36
-    private static let gridSpacing: CGFloat = 6
-    private static let headerHeight: CGFloat = 28
-
-    private struct Item: Hashable {
-        let section: EmojiPaletteSection.Kind
-        let key: String
-    }
+    /// スクロールの記録に書く画面の名前。
+    static let scrollScreenName = "emojiPalette"
+    /// まとまりのボタンで移ったときの、スクロールの記録に書く画面の名前。指のスクロールと分けて読めるようにする。
+    static let sectionJumpScreenName = "emojiPaletteSectionJump"
 
     init(
         emojiImages: EmojiImageStore<UIImage>,
@@ -185,7 +111,11 @@ final class EmojiPaletteView: UIView, UIInputViewAudioFeedback {
         // サムネイルをメモリにマップする。マップするだけで中身は読まないので、すぐ済む。
         thumbnails.load()
         self.glyphImages = glyphImages
-        super.init(frame: .zero)
+        super.init(
+            names: DiagnosticNames(view: "EmojiPaletteView", list: "EmojiPaletteCollectionView", scrollScreen: Self.scrollScreenName, sectionJumpScreen: Self.sectionJumpScreenName),
+            searchAccessory: skinToneButton,
+            bottomAccessory: deleteButton
+        )
         configureViews()
         glyphImages.addListener(owner: self) { [weak self] request, image in
             self?.glyphDidLoad(request, image)
@@ -201,40 +131,13 @@ final class EmojiPaletteView: UIView, UIInputViewAudioFeedback {
         }
     }
 
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    /// 選択したときに、システムのキーボードと同じクリック音を鳴らす。
-    var enableInputClicksWhenVisible: Bool { true }
-
-    /// 絵文字のリストの上に、検索欄の分の余白を足す。いちばん上の見出しが検索欄の下から始まるようにするため。
-    private static let topContentInset = topInset + searchRowHeight + gridSpacing
-
-    private func updateEdgeEffectStyle() {
-        let style: UIScrollEdgeEffect.Style = hardEdgeEffect ? .hard : .soft
-        collectionView.topEdgeEffect.style = style
-        collectionView.bottomEdgeEffect.style = style
-    }
-
-    /// 絵文字のリストの下に、下の段の分の余白を足す。いちばん下の絵文字も下の段より上まで送れるようにするため。
-    private func updateBottomInset() {
-        collectionView.contentInset.bottom = barHeight + barBottomInset
-        collectionView.verticalScrollIndicatorInsets.bottom = barHeight + barBottomInset
-    }
-
-    /// 検索語を消して、グループごとの並びに戻す。
-    func clearQuery() {
-        searchField.text = ""
-    }
-
     func setContent(_ content: Content) {
         guard content != self.content else { return }
-        let wasSearchResults = if case .searchResults = self.content { true } else { false }
         let previousPersonal = Self.personalEmojis(in: sections)
         self.content = content
         let statusSection = EmojiPaletteSection(kind: .customEmojiStatus, emojis: [])
+        let statusText: String?
+        let isSearchResults: Bool
         switch content {
         case .sections(let sections, let customStatus):
             self.customStatus = customStatus
@@ -245,28 +148,29 @@ final class EmojiPaletteView: UIView, UIInputViewAudioFeedback {
                 sections.insert(statusSection, at: index)
             }
             self.sections = sections
-            statusLabel.text = EmojiPaletteTexts.noEmojis
-            statusLabel.isHidden = !sections.isEmpty
+            statusText = sections.isEmpty ? EmojiPaletteTexts.noEmojis : nil
+            isSearchResults = false
         case .searchResults(let emojis, let customStatus):
             self.customStatus = customStatus
             sections = (customStatus == nil ? [] : [statusSection]) + (emojis.isEmpty ? [] : [EmojiPaletteSection(kind: .searchResults, emojis: emojis)])
-            statusLabel.text = EmojiPaletteTexts.noResults
-            statusLabel.isHidden = !emojis.isEmpty
+            statusText = emojis.isEmpty ? EmojiPaletteTexts.noResults : nil
+            isSearchResults = true
         }
-        applySnapshot()
+        setSections(sections.map(pickerSection), statusText: statusText, isSearchResults: isSearchResults)
         reconfigureChangedPersonalEmojis(since: previousPersonal)
-        rebuildSectionButtons()
-        // 打つたびに結果が変わるので、先頭に戻す。検索をやめてグループごとの並びに戻ったときも先頭から見せる。
-        if case .searchResults = content {
-            scrollToTop()
-        } else if wasSearchResults {
-            scrollToTop()
+    }
+
+    private func pickerSection(_ section: EmojiPaletteSection) -> Section {
+        guard section.kind == .customEmojiStatus else {
+            return Section(id: SectionID(section.kind), title: section.kind.title, itemKeys: section.emojis.map(\.recentKey))
         }
+        // 読み込み中と失敗でキーを変え、状態が変わったら描き直させる。
+        let key = switch customStatus { case .failed(let reason): "failed:\(FailureText.withoutLogIn(reason))"; case .loading, nil: "loading" }
+        return Section(id: SectionID(section.kind), title: section.kind.title, itemKeys: [key])
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        updateSectionBarLeadingInset()
         // Unicodeの絵文字のマスが画面に出る前から、描く大きさを渡す。閉じている間に、その大きさで画像を作らせるため。
         if window != nil {
             let side = CGSize(width: cellSize, height: cellSize)
@@ -274,9 +178,7 @@ final class EmojiPaletteView: UIView, UIInputViewAudioFeedback {
         }
     }
 
-    /// シートに載せたときは、検索欄にキーボードを出していなければシートの下端に置く。前に検索したまま閉じても、ほかの入力欄のキーボードに付いて動かさないため。
     override func didMoveToWindow() {
-        super.didMoveToWindow()
         if (window != nil) != isCountedAsShown {
             isCountedAsShown = window != nil
             if isCountedAsShown {
@@ -285,92 +187,22 @@ final class EmojiPaletteView: UIView, UIInputViewAudioFeedback {
                 thumbnailBuilder?.paletteDidDisappear()
             }
         }
-        // スクロールの途中でシートが閉じると、止まりの通知を受けずに終わる。
-        guard window != nil else { return recordScroll() }
-        setFollowsKeyboard(searchField.isFirstResponder)
-    }
-
-    @objc private func keyboardDidHide(_ notification: Notification) {
-        guard !searchField.isFirstResponder else { return }
-        setFollowsKeyboard(false)
-    }
-
-    private func setFollowsKeyboard(_ follows: Bool) {
-        guard keyboardEdgeAtKeyboard.isActive != follows else { return }
-        // 外してから付ける。両方を同時に有効にすると、満たせない制約になる。
-        if follows {
-            keyboardEdgeAtBottom.isActive = false
-            keyboardEdgeAtKeyboard.isActive = true
-        } else {
-            keyboardEdgeAtKeyboard.isActive = false
-            keyboardEdgeAtBottom.isActive = true
-        }
-    }
-
-    /// 最初のグループのボタンを、radiusに合わせて内側に寄せた位置に置く。左端にいるときは、余白が変わっても左端にとどめる。
-    private func updateSectionBarLeadingInset() {
-        let inset = cornerAdaptedGuide.layoutFrame.minX + 8
-        guard sectionBar.contentInset.left != inset else { return }
-        let wasAtStart = sectionBar.contentOffset.x <= -sectionBar.contentInset.left
-        sectionBar.contentInset.left = inset
-        if wasAtStart {
-            sectionBar.contentOffset.x = -inset
-        }
+        super.didMoveToWindow()
     }
 
     // MARK: - 組み立て
 
     private func configureViews() {
-        searchField.translatesAutoresizingMaskIntoConstraints = false
         searchField.placeholder = EmojiPaletteTexts.search
         searchField.accessibilityLabel = EmojiPaletteTexts.search
-        // Unicodeの絵文字は日本語の言葉でも探すので、ふだんのキーボードにする。
-        searchField.autocapitalizationType = .none
-        searchField.autocorrectionType = .no
-        searchField.spellCheckingType = .no
-        searchField.smartInsertDeleteType = .offOnMac
-        searchField.returnKeyType = .done
-        searchField.delegate = self
-        searchField.addAction(UIAction { [weak self] _ in self?.onQueryChange() }, for: .editingChanged)
-        topBar.translatesAutoresizingMaskIntoConstraints = false
-        topBar.addSubview(searchField)
-        skinToneButton.translatesAutoresizingMaskIntoConstraints = false
         skinToneButton.configuration?.contentInsets = .zero
         skinToneButton.accessibilityLabel = EmojiPaletteTexts.defaultSkinTone
         skinToneButton.showsMenuAsPrimaryAction = true
-        topBar.addSubview(skinToneButton)
         updateSkinToneButton()
 
-        collectionView.translatesAutoresizingMaskIntoConstraints = false
-        collectionView.backgroundColor = .clear
-        collectionView.delegate = self
         collectionView.register(EmojiPaletteCell.self, forCellWithReuseIdentifier: EmojiPaletteCell.reuseIdentifier)
         collectionView.register(EmojiPaletteStatusCell.self, forCellWithReuseIdentifier: EmojiPaletteStatusCell.reuseIdentifier)
-        collectionView.register(EmojiPaletteHeader.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader, withReuseIdentifier: EmojiPaletteHeader.reuseIdentifier)
-        addSubview(collectionView)
-        // 絵文字のリストを検索欄の裏まで伸ばし、下の段と同じく、重なった端をシステムにぼかさせる。
-        let topEdgeInteraction = UIScrollEdgeElementContainerInteraction()
-        topEdgeInteraction.scrollView = collectionView
-        topEdgeInteraction.edge = .top
-        topBar.addInteraction(topEdgeInteraction)
-        addSubview(topBar)
 
-        sectionBar.translatesAutoresizingMaskIntoConstraints = false
-        sectionBar.showsHorizontalScrollIndicator = false
-        sectionStack.translatesAutoresizingMaskIntoConstraints = false
-        sectionStack.axis = .horizontal
-        sectionStack.spacing = 2
-        sectionBar.addSubview(sectionStack)
-        bottomBar.translatesAutoresizingMaskIntoConstraints = false
-        bottomBar.addSubview(sectionBar)
-        // 絵文字のリストを下の段の裏まで伸ばし、重なった端をシステムにぼかさせる。iOS 26のバーの下をタイムラインが流れるときと同じ見え方にするため。
-        let edgeInteraction = UIScrollEdgeElementContainerInteraction()
-        edgeInteraction.scrollView = collectionView
-        edgeInteraction.edge = .bottom
-        bottomBar.addInteraction(edgeInteraction)
-        addSubview(bottomBar)
-
-        deleteButton.translatesAutoresizingMaskIntoConstraints = false
         deleteButton.configuration?.image = UIImage(systemName: "delete.backward")
         deleteButton.configuration?.baseForegroundColor = .label
         deleteButton.accessibilityLabel = EmojiPaletteTexts.delete
@@ -378,169 +210,28 @@ final class EmojiPaletteView: UIView, UIInputViewAudioFeedback {
             self?.playInputFeedback()
             self?.onDelete()
         }, for: .primaryActionTriggered)
-        bottomBar.addSubview(deleteButton)
-
-        statusLabel.translatesAutoresizingMaskIntoConstraints = false
-        statusLabel.font = .preferredFont(forTextStyle: .subheadline)
-        statusLabel.adjustsFontForContentSizeCategory = true
-        statusLabel.textColor = .secondaryLabel
-        statusLabel.textAlignment = .center
-        statusLabel.numberOfLines = 0
-        statusLabel.isHidden = true
-        let status = UIStackView(arrangedSubviews: [statusLabel])
-        status.translatesAutoresizingMaskIntoConstraints = false
-        status.axis = .vertical
-        status.alignment = .center
-        status.spacing = 8
-        addSubview(status)
-        // 検索をやめてキーボードが下がりきったら、シートの下端に戻す。下がる間はキーボードに付いて動かす。
-        NotificationCenter.default.addObserver(self, selector: #selector(keyboardDidHide(_:)), name: UIResponder.keyboardDidHideNotification, object: nil)
-
-        // キーボードを出していないとき、キーボードに沿う枠の上端を、下のセーフエリアの上ではなく下端にする。
-        // セーフエリアの上に置くと、下の段の下にホームインジケーターの分（34pt）の空きができ、iOSのキーボードより高く見えたため。
-        keyboardLayoutGuide.usesBottomSafeArea = false
-        updateEdgeEffectStyle()
-        collectionView.contentInset.top = Self.topContentInset
-        collectionView.verticalScrollIndicatorInsets.top = Self.topContentInset
-        updateBottomInset()
-        // 下の段はシートのradiusに近いので、radiusに合わせて左右を内側に寄せた枠に付ける。
-        let cornerAdapted = cornerAdaptedGuide
-        // 検索欄と下の段の間。絵文字のリストの中身が見える場所で、空や見つからないことの文言をこの真ん中に置く。
-        let visibleArea = UILayoutGuide()
-        addLayoutGuide(visibleArea)
-        addLayoutGuide(keyboardEdge)
-        NSLayoutConstraint.activate([
-            keyboardEdge.leadingAnchor.constraint(equalTo: leadingAnchor),
-            keyboardEdge.trailingAnchor.constraint(equalTo: trailingAnchor),
-            keyboardEdge.heightAnchor.constraint(equalToConstant: 0),
-            keyboardEdgeAtBottom,
-            topBar.topAnchor.constraint(equalTo: topAnchor),
-            topBar.leadingAnchor.constraint(equalTo: leadingAnchor),
-            topBar.trailingAnchor.constraint(equalTo: trailingAnchor),
-            topBar.bottomAnchor.constraint(equalTo: searchField.bottomAnchor),
-            searchField.topAnchor.constraint(equalTo: topAnchor, constant: Self.topInset),
-            searchField.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor, constant: 16),
-            searchField.trailingAnchor.constraint(equalTo: skinToneButton.leadingAnchor, constant: -8),
-            skinToneButton.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -16),
-            skinToneButton.centerYAnchor.constraint(equalTo: searchField.centerYAnchor),
-            skinToneButton.widthAnchor.constraint(equalToConstant: Self.searchRowHeight),
-            skinToneButton.heightAnchor.constraint(equalToConstant: Self.searchRowHeight),
-            searchField.heightAnchor.constraint(equalToConstant: Self.searchRowHeight),
-            collectionView.topAnchor.constraint(equalTo: topAnchor),
-            collectionView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            collectionView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            // 絵文字のリストと下の段の間は空けない。空けると、どちらにも当たらずに選択しても反応しない帯ができる。
-            // 絵文字のリストは下の段の裏まで伸ばす。下の段の分の余白を足し、いちばん下の絵文字も下の段より上まで送れるようにする。
-            collectionView.bottomAnchor.constraint(equalTo: keyboardEdge.topAnchor),
-            bottomBar.leadingAnchor.constraint(equalTo: leadingAnchor),
-            bottomBar.trailingAnchor.constraint(equalTo: trailingAnchor),
-            bottomBar.topAnchor.constraint(equalTo: sectionBar.topAnchor),
-            bottomBar.bottomAnchor.constraint(equalTo: keyboardEdge.topAnchor),
-            // グループのボタンは、シートの左端からスクロールさせる。radiusに合わせた位置で切ると、送ったボタンがシートの端より手前でまっすぐ切れて見えたため。
-            // 最初のボタンの位置は、中身の前の余白でradiusに合わせる（`layoutSubviews`）。
-            sectionBar.leadingAnchor.constraint(equalTo: leadingAnchor),
-            sectionBar.trailingAnchor.constraint(equalTo: deleteButton.leadingAnchor, constant: -4),
-            // 検索欄にキーボードを出したら、その上に来る。出していなければ、iOSのキーボードの地球儀の段と同じく、ホームインジケーターの場所まで下げる。
-            sectionBarBottom,
-            sectionBarHeight,
-            sectionStack.topAnchor.constraint(equalTo: sectionBar.contentLayoutGuide.topAnchor),
-            sectionStack.bottomAnchor.constraint(equalTo: sectionBar.contentLayoutGuide.bottomAnchor),
-            sectionStack.leadingAnchor.constraint(equalTo: sectionBar.contentLayoutGuide.leadingAnchor),
-            sectionStack.trailingAnchor.constraint(equalTo: sectionBar.contentLayoutGuide.trailingAnchor),
-            sectionStack.heightAnchor.constraint(equalTo: sectionBar.frameLayoutGuide.heightAnchor),
-            deleteButton.trailingAnchor.constraint(equalTo: cornerAdapted.trailingAnchor, constant: -8),
-            deleteButton.centerYAnchor.constraint(equalTo: sectionBar.centerYAnchor),
-            deleteButton.widthAnchor.constraint(equalToConstant: 52),
-            deleteButtonHeight,
-            visibleArea.topAnchor.constraint(equalTo: searchField.bottomAnchor),
-            visibleArea.bottomAnchor.constraint(equalTo: bottomBar.topAnchor),
-            status.centerXAnchor.constraint(equalTo: collectionView.centerXAnchor),
-            status.centerYAnchor.constraint(equalTo: visibleArea.centerYAnchor),
-            status.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor, constant: 24),
-            status.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -24),
-            // 中央に揃えたスタックの中では、複数行の文言が短い幅で折り返されるので、幅を揃える。
-            statusLabel.widthAnchor.constraint(equalTo: status.widthAnchor),
-        ])
     }
 
-    /// グループごとに、高さに入るだけの行に絵文字を縦に詰め、列を横に並べる。
-    private func makeLayout() -> UICollectionViewLayout {
-        let configuration = UICollectionViewCompositionalLayoutConfiguration()
-        configuration.interSectionSpacing = 8
-        return UICollectionViewCompositionalLayout(sectionProvider: { [weak self] index, environment in
-            let size = self?.cellSize ?? 48
-            let header = NSCollectionLayoutBoundarySupplementaryItem(
-                layoutSize: NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .absolute(Self.headerHeight)),
-                elementKind: UICollectionView.elementKindSectionHeader,
-                alignment: .top
-            )
-            // カスタム絵文字の状態の段は、横幅いっぱいの1行にする。
-            if let self, sections.indices.contains(index), sections[index].kind == .customEmojiStatus {
-                let row = NSCollectionLayoutItem(layoutSize: NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .estimated(44)))
-                let group = NSCollectionLayoutGroup.vertical(layoutSize: NSCollectionLayoutSize(widthDimension: .fractionalWidth(1), heightDimension: .estimated(44)), subitems: [row])
-                let section = NSCollectionLayoutSection(group: group)
-                section.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)
-                section.boundarySupplementaryItems = [header]
-                return section
+    override func cell(for item: Item, at indexPath: IndexPath, in collectionView: UICollectionView) -> UICollectionViewCell {
+        if item.section == SectionID(EmojiPaletteSection.Kind.customEmojiStatus) {
+            let cell = collectionView.dequeueReusableCell(withReuseIdentifier: EmojiPaletteStatusCell.reuseIdentifier, for: indexPath)
+            if let cell = cell as? EmojiPaletteStatusCell, let customStatus {
+                cell.configure(customStatus) { [weak self] in self?.onRetry() }
             }
-            // 幅に入るだけの列に、左から右、上から下へ詰める。横長のカスタム絵文字は、縦横比に合わせてマスを横に足す。
-            let columns = max(1, Int((environment.container.effectiveContentSize.width - 16) / size))
-            let placements = EmojiPaletteGrid.place(spans: self?.spans(inSection: index) ?? [], columns: columns)
-            let rows = max((placements.last?.row ?? 0) + 1, 1)
-            let group = NSCollectionLayoutGroup.custom(
-                layoutSize: NSCollectionLayoutSize(widthDimension: .absolute(size * CGFloat(columns)), heightDimension: .absolute(size * CGFloat(rows)))
-            ) { _ in
-                placements.map { placement in
-                    NSCollectionLayoutGroupCustomItem(frame: CGRect(x: CGFloat(placement.column) * size, y: CGFloat(placement.row) * size, width: CGFloat(placement.span) * size, height: size))
-                }
-            }
-            let section = NSCollectionLayoutSection(group: group)
-            section.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8)
-            section.boundarySupplementaryItems = [header]
-            return section
-        }, configuration: configuration)
-    }
-
-    private func makeDataSource() -> UICollectionViewDiffableDataSource<EmojiPaletteSection.Kind, Item> {
-        let dataSource = UICollectionViewDiffableDataSource<EmojiPaletteSection.Kind, Item>(collectionView: collectionView) { [weak self] collectionView, indexPath, item in
-            if item.section == .customEmojiStatus {
-                let cell = collectionView.dequeueReusableCell(withReuseIdentifier: EmojiPaletteStatusCell.reuseIdentifier, for: indexPath)
-                if let self, let cell = cell as? EmojiPaletteStatusCell, let customStatus {
-                    cell.configure(customStatus) { [weak self] in self?.onRetry() }
-                }
-                return cell
-            }
-            let cell = collectionView.dequeueReusableCell(withReuseIdentifier: EmojiPaletteCell.reuseIdentifier, for: indexPath)
-            self?.configureCell(at: indexPath, cell)
             return cell
         }
-        dataSource.supplementaryViewProvider = { [weak self] collectionView, kind, indexPath in
-            let header = collectionView.dequeueReusableSupplementaryView(ofKind: kind, withReuseIdentifier: EmojiPaletteHeader.reuseIdentifier, for: indexPath)
-            if let self, let header = header as? EmojiPaletteHeader, sections.indices.contains(indexPath.section) {
-                header.label.text = sections[indexPath.section].kind.title
-            }
-            return header
-        }
-        return dataSource
+        let cell = collectionView.dequeueReusableCell(withReuseIdentifier: EmojiPaletteCell.reuseIdentifier, for: indexPath)
+        configureCell(at: indexPath, cell)
+        return cell
     }
 
-    private func applySnapshot() {
-        var snapshot = NSDiffableDataSourceSnapshot<EmojiPaletteSection.Kind, Item>()
-        for section in sections {
-            snapshot.appendSections([section.kind])
-            if section.kind == .customEmojiStatus {
-                // 読み込み中と失敗でキーを変え、状態が変わったら再描画させる。
-                let key = switch customStatus { case .failed(let reason): "failed:\(FailureText.withoutLogIn(reason))"; case .loading, nil: "loading" }
-                snapshot.appendItems([Item(section: section.kind, key: key)], toSection: section.kind)
-                continue
-            }
-            snapshot.appendItems(section.emojis.map { Item(section: section.kind, key: $0.recentKey) }, toSection: section.kind)
-        }
-        dataSource.apply(snapshot, animatingDifferences: false)
+    /// カスタム絵文字の状態の段は、横幅いっぱいの1行にする。
+    override func isFullWidthRow(section index: Int) -> Bool {
+        sections.indices.contains(index) && sections[index].kind == .customEmojiStatus
     }
 
-    /// グループの絵文字ごとに、横に使うマスの数。Unicodeの絵文字と、縦横比の分からないカスタム絵文字は1マス。
-    private func spans(inSection index: Int) -> [Int] {
+    /// 横長のカスタム絵文字は、縦横比に合わせてマスを横に足す。Unicodeの絵文字と、縦横比の分からないカスタム絵文字は1マス。
+    override func spans(inSection index: Int) -> [Int] {
         guard sections.indices.contains(index) else { return [] }
         return sections[index].emojis.map { emoji in
             guard case .custom(let custom) = emoji else { return 1 }
@@ -548,19 +239,64 @@ final class EmojiPaletteView: UIView, UIInputViewAudioFeedback {
         }
     }
 
+    override func sectionIcon(at index: Int) -> UIImage? {
+        guard sections.indices.contains(index) else { return nil }
+        return sectionIcon(for: sections[index])
+    }
+
+    override func willDisplay(_ cell: UICollectionViewCell, at indexPath: IndexPath) {
+        // 同じ並べ直しの中で組み立てたばかりのセルは、組み立て直さない。遠くのまとまりへ移る間は毎フレーム見えているセルがすべて入れ替わり、組み立てが倍になるため。
+        if let cell = cell as? EmojiPaletteCell, let emoji = emoji(at: indexPath), cell.isShowingFinalImage(of: emoji) { return }
+        configureCell(at: indexPath, cell)
+    }
+
+    override func didSelectItem(at indexPath: IndexPath) {
+        guard let emoji = emoji(at: indexPath) else { return }
+        playInputFeedback()
+        onSelect(emoji)
+    }
+
+    /// カスタム絵文字は、長押しで大きく見せてメニューを出す。Unicodeの絵文字では、肌の色を変えられるものにだけ肌の色を出す。決まりはdocs/menus.mdの「カスタム絵文字のメニュー」にある。
+    override func contextMenuConfiguration(forItemAt indexPath: IndexPath) -> UIContextMenuConfiguration? {
+        switch emoji(at: indexPath) {
+        case .standard(let standard): skinToneMenuConfiguration(for: standard)
+        case .custom(let custom): customEmojiMenuConfiguration(for: custom)
+        case nil: nil
+        }
+    }
+
+    override func contextMenuWillEnd() {
+        pairSelection = nil
+    }
+
+    private func customEmojiMenuConfiguration(for emoji: ServerEmoji) -> UIContextMenuConfiguration {
+        let store = emojiImages
+        let height = previewHeight
+        // 横長の絵文字も、パレットの幅に収める。
+        let maxWidth = bounds.width - 64
+        let menu = menu
+        return UIContextMenuConfiguration(identifier: nil, previewProvider: { [weak self] in
+            guard let self else { return nil }
+            let preview = EmojiPalettePreviewController(emoji: emoji, store: store, requester: self, height: height, maxWidth: maxWidth)
+            self.preview = preview
+            return preview
+        }, actionProvider: { _ in
+            menu?(emoji)
+        })
+    }
+
     private func emoji(at indexPath: IndexPath) -> PaletteEmoji? {
         guard sections.indices.contains(indexPath.section), sections[indexPath.section].emojis.indices.contains(indexPath.item) else { return nil }
         return sections[indexPath.section].emojis[indexPath.item]
     }
 
-    /// すべての絵文字を再描画する。枠の大きさやUnicodeの絵文字の絵のように、組み立てたセルすべてに関わる設定を変えたときに使う。
     /// 個人セットのグループの絵文字。
     private static func personalEmojis(in sections: [EmojiPaletteSection]) -> [Item: PaletteEmoji] {
         var emojis: [Item: PaletteEmoji] = [:]
         for section in sections {
             guard case .personal = section.kind else { continue }
             for emoji in section.emojis {
-                emojis[Item(section: section.kind, key: emoji.recentKey)] = emoji
+                emojis[Item(section: SectionID(section.kind), key: emoji.recentKey)] = emoji
             }
         }
         return emojis
@@ -570,17 +306,12 @@ final class EmojiPaletteView: UIView, UIInputViewAudioFeedback {
     /// 並べ直しではそのセルを再描画しないので、ここで再描画する。
     private func reconfigureChangedPersonalEmojis(since previous: [Item: PaletteEmoji]) {
         guard !previous.isEmpty else { return }
-        let changed = Self.personalEmojis(in: sections).filter { item, emoji in previous[item].map { $0 != emoji } ?? false }.map(\.key)
-        guard !changed.isEmpty else { return }
-        var snapshot = dataSource.snapshot()
-        snapshot.reconfigureItems(changed)
-        dataSource.apply(snapshot, animatingDifferences: false)
+        reconfigureItems(Self.personalEmojis(in: sections).filter { item, emoji in previous[item].map { $0 != emoji } ?? false }.map(\.key))
     }
 
-    private func reconfigureAllCells() {
-        var snapshot = dataSource.snapshot()
-        snapshot.reconfigureItems(snapshot.itemIdentifiers)
-        dataSource.apply(snapshot, animatingDifferences: false)
+    /// 枠の大きさやUnicodeの絵文字の絵のように、組み立てたセルすべてに関わる設定を変えたときは、まとまりのボタンのアイコンも描き直す。
+    override func reconfigureAllCells() {
+        super.reconfigureAllCells()
         updateSectionIcons(matching: nil)
     }
 
@@ -599,7 +330,7 @@ final class EmojiPaletteView: UIView, UIInputViewAudioFeedback {
         guard let cell = cell as? EmojiPaletteCell, let emoji = emoji(at: indexPath) else { return }
         #if DEBUG
         let start = AppDependencies.mediaTime()
-        defer { (collectionView as? EmojiPaletteCollectionView)?.debugConfigureDurations?.append(AppDependencies.mediaTime() - start) }
+        defer { debugRecordConfigureDuration(AppDependencies.mediaTime() - start) }
         #endif
         FrameWork.measure("EmojiPaletteCell.configure") { cell.configure(emoji, store: emojiImages, requester: self, thumbnails: thumbnails, glyphs: glyphImages, glyphArchive: glyphArchive, emojiStyle: emojiStyle) }
     }
@@ -613,36 +344,10 @@ final class EmojiPaletteView: UIView, UIInputViewAudioFeedback {
 
     // MARK: - グループのボタン
 
-    /// グループのボタン。最近使ったものは時計、検索の結果は虫めがね、カテゴリーはその先頭の絵文字の画像をアイコンにする。
-    /// 名前の文字にすると、絵文字のリストの端の効果（`.soft`）でぼけた絵文字の上に重なって読みにくかった。iOSの絵文字キーボードの下の段もアイコンで並べる。
-    /// 名前は、VoiceOverと、長押しの拡大表示で出す。
-    private func rebuildSectionButtons() {
-        sectionButtons.forEach { $0.removeFromSuperview() }
-        sectionButtons = sections.enumerated().map { index, section in
-            var configuration = UIButton.Configuration.plain()
-            configuration.baseForegroundColor = .secondaryLabel
-            configuration.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8)
-            configuration.cornerStyle = .capsule
-            configuration.image = sectionIcon(for: section)
-            let button = UIButton(configuration: configuration, primaryAction: UIAction { [weak self] _ in self?.scrollToSection(index) })
-            button.accessibilityLabel = section.kind.title
-            button.showsLargeContentViewer = true
-            button.largeContentTitle = section.kind.title
-            button.largeContentImage = configuration.image
-            button.addInteraction(UILargeContentViewerInteraction())
-            button.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.sectionButtonWidth).isActive = true
-            return button
-        }
-        sectionButtons.forEach(sectionStack.addArrangedSubview)
-        selectedSectionIndex = nil
-        updateSelectedSection()
-    }
-
-    /// グループのボタンの幅。アイコンの大きさにかかわらず揃える。
-    private static let sectionButtonWidth: CGFloat = 40
     /// グループのボタンの絵文字のアイコンの大きさ。
     private static let sectionIconSize: CGFloat = 22
 
+    /// 最近使ったものは時計、検索の結果は虫めがね、カテゴリーはその先頭の絵文字の画像をアイコンにする。
     private func sectionIcon(for section: EmojiPaletteSection) -> UIImage? {
         switch section.kind {
         case .recent:
@@ -667,7 +372,7 @@ final class EmojiPaletteView: UIView, UIInputViewAudioFeedback {
             guard case .custom(let emoji) = Self.iconEmoji(of: section), let image = emojiImages.image(for: EmojiPaletteCell.choice(of: emojiImages).url(of: emoji)) else { return nil }
             return Self.icon(from: image)
         case .standard(let title):
-            // Unicodeの絵文字のグループは、iOSの絵文字キーボードと同じく、記号のアイコンにする。時計や虫めがねと同じ色で並ぶ。
+            // Unicodeの絵文字のまとまりは、iOSの絵文字キーボードと同じく、SF Symbolsのアイコンにする。時計や虫めがねと同じ色で並ぶ。
             return UIImage(systemName: StandardEmojiGroup.symbolName(forTitle: title) ?? "square.grid.2x2")
         }
     }
@@ -703,189 +408,19 @@ final class EmojiPaletteView: UIView, UIInputViewAudioFeedback {
 
     /// アイコンの画像が届いたグループのボタンに、アイコンを入れる。
     private func updateSectionIcons(matching urls: Set<URL>?) {
-        for (index, button) in sectionButtons.enumerated() where sections.indices.contains(index) {
-            let section = sections[index]
+        for (index, section) in sections.enumerated() {
             // Unicodeの絵文字の見出しは、外観が変わったときに、文字で描かれる絵文字の色を合わせ直す。
             if urls == nil, case .emoji(.standard) = section.heading {
-                button.configuration?.image = sectionIcon(for: section)
-                button.largeContentImage = button.configuration?.image
+                reloadSectionIcon(at: index)
                 continue
             }
             guard case .custom(let first) = Self.iconEmoji(of: section), section.kind != .recent, section.kind != .searchResults else { continue }
             if let urls, !first.hasImage(in: urls) { continue }
-            button.configuration?.image = sectionIcon(for: section)
-            button.largeContentImage = button.configuration?.image
+            reloadSectionIcon(at: index)
         }
-    }
-
-    private func scrollToTop() {
-        // コードから位置を動かすと、慣性で動いている途中のスクロールは止まりの通知を受けずに終わる。
-        recordScroll()
-        collectionView.setContentOffset(CGPoint(x: 0, y: -collectionView.adjustedContentInset.top), animated: false)
-    }
-
-    /// グループの見出しが絵文字のリストの上端に来るまでスクロールする。下の端を越える分は、いちばん下までにする。
-    private func scrollToSection(_ index: Int) {
-        guard sections.indices.contains(index), !sections[index].emojis.isEmpty || sections[index].kind == .customEmojiStatus else { return }
-        UIDevice.current.playInputClick()
-        collectionView.layoutIfNeeded()
-        let header = collectionView.layoutAttributesForSupplementaryElement(ofKind: UICollectionView.elementKindSectionHeader, at: IndexPath(item: 0, section: index))
-        let top = -collectionView.adjustedContentInset.top
-        let bottom = max(top, collectionView.contentSize.height + collectionView.adjustedContentInset.bottom - collectionView.bounds.height)
-        let y = min(max((header?.frame.minY ?? 0) + top, top), bottom)
-        recordScroll()
-        let start = collectionView.contentOffset.y
-        collectionView.setContentOffset(CGPoint(x: 0, y: y), animated: true)
-        // 移る間の落ちたフレームも、指のスクロールと同じく数える。動かないときは、終わりの通知が来ない。
-        if y != start {
-            scrollStart = (start, mediaTime(), Self.sectionJumpScreenName)
-            scrollHitches.start()
-        }
-        setSelectedSection(index)
-    }
-
-    #if DEBUG
-    /// グループのボタンを選択したのと同じく、`index`番目（負なら後ろから）のグループへ移り、移り終えたら落ちたフレームを渡す。動かなければすぐ空の結果を渡す。
-    /// 並べ直し1回ごとの時間も、落ちなかったフレームの分まで渡す。
-    func debugJump(toSection index: Int, completion: @escaping (HitchCounter.Summary, FrameWorkTally, (layouts: [Double], configures: [Double])) -> Void) {
-        let resolved = index < 0 ? sections.count + index : index
-        // 前の移動の途中なら、その結果を渡さないよう先に終える。
-        recordScroll()
-        (collectionView as? EmojiPaletteCollectionView)?.debugLayoutDurations = []
-        (collectionView as? EmojiPaletteCollectionView)?.debugConfigureDurations = []
-        debugJumpCompletion = completion
-        scrollToSection(resolved)
-        guard scrollStart == nil, let completion = debugJumpCompletion else { return }
-        debugJumpCompletion = nil
-        (collectionView as? EmojiPaletteCollectionView)?.debugLayoutDurations = nil
-        (collectionView as? EmojiPaletteCollectionView)?.debugConfigureDurations = nil
-        completion(scrollHitches.finish().summary, FrameWorkTally(), ([], []))
-    }
-    #endif
-
-    /// 上端に見えているグループのボタンに色を付ける。
-    private func updateSelectedSection() {
-        let probe = CGPoint(x: 16, y: collectionView.contentOffset.y + collectionView.adjustedContentInset.top + Self.headerHeight + cellSize / 2)
-        let index = collectionView.indexPathForItem(at: probe)?.section
-            ?? collectionView.indexPathsForVisibleItems.map(\.section).min()
-            ?? (sections.isEmpty ? nil : 0)
-        setSelectedSection(index)
-    }
-
-    private func setSelectedSection(_ index: Int?) {
-        guard index != selectedSectionIndex else { return }
-        selectedSectionIndex = index
-        // 選んでいるグループは、アイコンの後ろを薄く塗って示す。絵文字のアイコンは色を変えられないため。
-        for (buttonIndex, button) in sectionButtons.enumerated() {
-            let selected = buttonIndex == index
-            button.configuration?.baseForegroundColor = selected ? .tintColor : .secondaryLabel
-            button.configuration?.background.backgroundColor = selected ? .tertiarySystemFill : .clear
-            button.accessibilityTraits = selected ? [.button, .selected] : .button
-        }
-        guard let index, sectionButtons.indices.contains(index) else { return }
-        let button = sectionButtons[index]
-        sectionBar.scrollRectToVisible(button.frame.insetBy(dx: -24, dy: 0), animated: true)
     }
 }
 
-extension EmojiPaletteView: UICollectionViewDelegate {
-    func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
-        // 同じ並べ直しの中で組み立てたばかりのセルは、組み立て直さない。遠くのグループへ移る間は毎フレーム見えているセルがすべて入れ替わり、組み立てが倍になるため。
-        if let cell = cell as? EmojiPaletteCell, let emoji = emoji(at: indexPath), cell.isShowingFinalImage(of: emoji) { return }
-        configureCell(at: indexPath, cell)
-    }
-
-    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
-        collectionView.deselectItem(at: indexPath, animated: false)
-        guard let emoji = emoji(at: indexPath) else { return }
-        playInputFeedback()
-        onSelect(emoji)
-    }
-
-    /// カスタム絵文字は、長押しで大きく見せてメニューを出す。Unicodeの絵文字では出さない。決まりはdocs/menus.mdの「カスタム絵文字のメニュー」にある。
-    func collectionView(_ collectionView: UICollectionView, contextMenuConfigurationForItemsAt indexPaths: [IndexPath], point: CGPoint) -> UIContextMenuConfiguration? {
-        guard let indexPath = indexPaths.first, indexPaths.count == 1 else { return nil }
-        if case .standard(let standard) = emoji(at: indexPath) {
-            return skinToneMenuConfiguration(for: standard)
-        }
-        guard case .custom(let emoji) = emoji(at: indexPath) else { return nil }
-        let store = emojiImages
-        let height = previewHeight
-        // 横長の絵文字も、パレットの幅に収める。
-        let maxWidth = bounds.width - 64
-        let menu = menu
-        return UIContextMenuConfiguration(identifier: nil, previewProvider: { [weak self] in
-            guard let self else { return nil }
-            let preview = EmojiPalettePreviewController(emoji: emoji, store: store, requester: self, height: height, maxWidth: maxWidth)
-            self.preview = preview
-            return preview
-        }, actionProvider: { _ in
-            menu?(emoji)
-        })
-    }
-
-    func collectionView(_ collectionView: UICollectionView, willEndContextMenuInteraction configuration: UIContextMenuConfiguration, animator: (any UIContextMenuInteractionAnimating)?) {
-        pairSelection = nil
-    }
-
-    func scrollViewDidScroll(_ scrollView: UIScrollView) {
-        guard scrollView === collectionView, scrollView.isTracking || scrollView.isDecelerating else { return }
-        FrameWork.measure("EmojiPaletteView.scrollViewDidScroll") { updateSelectedSection() }
-    }
-
-    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
-        guard scrollView === collectionView else { return }
-        // 慣性で動いている途中で触れると、前のスクロールは止まりの通知を受けずに終わるため、ここで記録する。
-        recordScroll()
-        scrollStart = (scrollView.contentOffset.y, mediaTime(), Self.scrollScreenName)
-        scrollHitches.start()
-    }
-
-    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
-        guard scrollView === collectionView, !decelerate else { return }
-        recordScroll()
-    }
-
-    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
-        guard scrollView === collectionView else { return }
-        recordScroll()
-    }
-
-    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
-        guard scrollView === collectionView else { return }
-        recordScroll()
-    }
-
-    private func recordScroll() {
-        guard let start = scrollStart else { return }
-        scrollStart = nil
-        let (hitches, work) = scrollHitches.finish()
-        #if DEBUG
-        if let completion = debugJumpCompletion {
-            debugJumpCompletion = nil
-            let list = collectionView as? EmojiPaletteCollectionView
-            let durations = (layouts: list?.debugLayoutDurations ?? [], configures: list?.debugConfigureDurations ?? [])
-            list?.debugLayoutDurations = nil
-            list?.debugConfigureDurations = nil
-            completion(hitches, work, durations)
-        }
-        #endif
-        FrameWorkLog.record(work, screen: start.screen)
-        UserAction.scroll(ScrollRecord(
-            screen: start.screen,
-            startOffset: start.offset,
-            endOffset: collectionView.contentOffset.y,
-            viewportHeight: collectionView.bounds.inset(by: collectionView.adjustedContentInset).height,
-            duration: mediaTime() - start.time,
-            hitches: hitches
-        )).record()
-    }
-
-    /// スクロールの記録に書く画面の名前。
-    static let scrollScreenName = "emojiPalette"
-    /// グループのボタンで移ったときの、スクロールの記録に書く画面の名前。指のスクロールと分けて読めるようにする。
-    static let sectionJumpScreenName = "emojiPaletteSectionJump"
-}
 
 // MARK: - 肌の色
 
@@ -1121,26 +656,8 @@ final class EmojiPalettePreviewController: UIViewController {
     }
 }
 
-/// 並べ直しにかかった時間を、スクロールの記録に渡す。
-private final class EmojiPaletteCollectionView: UICollectionView {
-    #if DEBUG
-    /// `scia-debug://emoji-palette/section`で移る間の、並べ直し1回ごとの時間（秒）。落ちなかったフレームも含めて、1フレームの重さを読むため。
-    var debugLayoutDurations: [Double]?
-    /// 同じ間の、セルの組み立て1回ごとの時間（秒）。
-    var debugConfigureDurations: [Double]?
-    #endif
-
-    override func layoutSubviews() {
-        #if DEBUG
-        let start = AppDependencies.mediaTime()
-        defer { debugLayoutDurations?.append(AppDependencies.mediaTime() - start) }
-        #endif
-        FrameWork.measure("EmojiPaletteCollectionView.layoutSubviews") { super.layoutSubviews() }
-    }
-}
-
-/// パレットの絵文字1つ。押されている状態では、システムの絵文字キーボードのように背景を付ける。
-final class EmojiPaletteCell: UICollectionViewCell {
+/// パレットの絵文字1つ。
+final class EmojiPaletteCell: PalettePickerCell {
     static let reuseIdentifier = "EmojiPaletteCell"
     private let imageView = EmojiImageView(frame: .zero)
     /// Unicodeの絵文字を、文字として描いた画像で出す。
@@ -1149,19 +666,11 @@ final class EmojiPaletteCell: UICollectionViewCell {
     private var glyphRequest: EmojiGlyphImageStore.Request?
     /// 最後に組み立てた絵文字と枠の大きさ。届くのを待たずに、描く画像がそろっていたときだけ持つ（`isShowingFinalImage`）。
     private var finalImage: (emoji: PaletteEmoji, size: CGSize)?
-    private let highlight = UIView()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        highlight.backgroundColor = .tertiarySystemFill
-        highlight.layer.cornerRadius = 8
-        highlight.layer.cornerCurve = .continuous
-        highlight.isHidden = true
-        contentView.addSubview(highlight)
         contentView.addSubview(imageView)
         contentView.addSubview(glyphView)
-        isAccessibilityElement = true
-        accessibilityTraits = .button
     }
 
     @available(*, unavailable)
@@ -1171,14 +680,9 @@ final class EmojiPaletteCell: UICollectionViewCell {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        highlight.frame = contentView.bounds.insetBy(dx: 2, dy: 2)
         let inset = Self.imageInset(in: contentView.bounds.size)
         imageView.frame = contentView.bounds.insetBy(dx: inset, dy: inset)
         glyphView.frame = imageView.frame
-    }
-
-    override var isHighlighted: Bool {
-        didSet { highlight.isHidden = !isHighlighted }
     }
 
     override func prepareForReuse() {
@@ -1306,17 +810,6 @@ final class EmojiPaletteCell: UICollectionViewCell {
     }
 }
 
-extension EmojiPaletteView: UITextFieldDelegate {
-    func textFieldDidBeginEditing(_ textField: UITextField) {
-        setFollowsKeyboard(true)
-    }
-
-    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
-        onSearchSubmit()
-        return false
-    }
-}
-
 /// パレットのUnicodeの絵文字の画像を、枠の中央に元の大きさで描く。テンプレートの画像は、今の外観の文字の色で塗る。
 /// `UIImageView`は画像を入れるたびに、ビューの特性に合わせた画像を作り直す（`imageWithConfiguration`）ので、グループのボタンで遠くへ移る間に毎フレーム50個ほど入れ替えると、
 /// それだけでSE3の1フレームの数msを使っていた。層に画像を直接置いて、作り直しを避ける。
@@ -1360,38 +853,6 @@ final class EmojiPaletteGlyphView: UIView {
     }
 }
 
-/// グループの見出し。
-private final class EmojiPaletteHeader: UICollectionReusableView {
-    static let reuseIdentifier = "EmojiPaletteHeader"
-    let label = UILabel()
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        label.translatesAutoresizingMaskIntoConstraints = false
-        label.font = .preferredFont(forTextStyle: .caption1)
-        label.adjustsFontForContentSizeCategory = true
-        label.textColor = .secondaryLabel
-        label.lineBreakMode = .byTruncatingTail
-        addSubview(label)
-        NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
-            label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -16),
-            label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
-        ])
-        isAccessibilityElement = true
-        accessibilityTraits = .header
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override var accessibilityLabel: String? {
-        get { label.text }
-        set { label.text = newValue }
-    }
-}
 
 /// カスタム絵文字のリストを読んでいる間か、読めなかったときに、カスタム絵文字の場所に置く段。読めなかったときは、文言の下に、選択すると再読み込みするボタンを添える。
 private final class EmojiPaletteStatusCell: UICollectionViewCell {

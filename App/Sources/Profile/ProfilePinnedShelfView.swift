@@ -147,7 +147,7 @@ final class ProfilePinnedShelfView: UIView, UIScrollViewDelegate {
     }
 }
 
-/// 固定された投稿のカード。持ち主はプロフィールの本人なので、名前とアイコンは出さず、本文、添付ファイル、投稿した日を出す。
+/// 固定された投稿のカード。持ち主はプロフィールの本人なので、名前とアバターは出さず、本文、添付ファイル、投稿した日を出す。
 /// 添付ファイルは見せるだけで、選択するとカードと同じく投稿を開く。
 private final class ProfilePinnedCard: UIControl {
     var onTap: (() -> Void)?

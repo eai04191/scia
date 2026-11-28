@@ -58,7 +58,7 @@ struct HiddenPostPartsTests {
 
     // MARK: 時刻
 
-    /// 時刻を置かなくても、公開範囲の記号と編集済みの「*」は、置けば出す。
+    /// 時刻を置かなくても、公開範囲のアイコンと編集済みの「*」は、置けば出す。
     @Test func hiddenTimeKeepsVisibilitySymbolAndEditedMark() throws {
         let configuration = timeline { $0.removeFromLayout(.time) }
             .contentConfiguration(for: try status(visibility: .private, edited: true), base: .cell())
@@ -67,7 +67,7 @@ struct HiddenPostPartsTests {
         let labels = visibleLabels(in: view)
         let symbol = try #require(labels.first { label in label.attributedText.map { $0.length == 1 && $0.attribute(.attachment, at: 0, effectiveRange: nil) != nil } ?? false })
         let mark = try #require(labels.first { $0.text == "*" })
-        // 記号と「*」の後ろに、時刻の文字を出さない。
+        // アイコンと「*」の後ろに、時刻の文字を出さない。
         #expect(!labels.contains { $0 !== mark && $0.frame.minX > mark.frame.maxX && abs($0.frame.midY - mark.frame.midY) < 1 })
         #expect(symbol.frame.maxX <= mark.frame.minX)
         let frames = view.previewFrames()
@@ -75,14 +75,14 @@ struct HiddenPostPartsTests {
         #expect(frames[.editedMark] != nil)
     }
 
-    /// 時刻も記号も「*」も置かなければ、時刻のラベルを出さない。
+    /// 時刻もアイコンも「*」も置かなければ、時刻のラベルを出さない。
     @Test func hiddenTimeWithoutMarksHidesTimeLabel() throws {
         let configuration = timeline { $0.removeFromLayout(.time, .visibility, .edited) }
         .contentConfiguration(for: try status(visibility: .private, edited: true), base: .cell())
         let view = laidOut(configuration)
 
         #expect(view.previewFrames()[.time] == nil)
-        // 消した記号と「*」の場所は、名前の行の右端で示す。
+        // 消したアイコンと「*」の場所は、名前の行の右端で示す。
         #expect(view.previewFrames()[.visibilitySymbol] != nil)
         #expect(view.previewFrames()[.editedMark] != nil)
         #expect(try spokenLabel(of: view).contains("フォロワーのみ、編集済み、"))
@@ -127,7 +127,7 @@ struct HiddenPostPartsTests {
         #expect(spoken.contains("フォロワーのみ、編集済み、"))
     }
 
-    /// アイコンの下を空けない並べ方で名前の行の部品を置かないと、本文をアイコンの下から置く。
+    /// アバターの下を空けない並べ方で名前の行の部品を置かないと、本文をアバターの下から置く。
     @Test func hiddenNameRowPutsBodyBelowAvatarWhenWrapping() throws {
         let configuration = timeline {
             $0.useStandardLayout(wrapsBelowAvatar: true)
@@ -141,9 +141,9 @@ struct HiddenPostPartsTests {
         #expect(abs(body.minX - configuration.metrics.margins.leading) < 0.5)
     }
 
-    // MARK: アイコン
+    // MARK: アバター
 
-    /// アイコンを置かないと、アイコンの列と文字の列とのあいだを取らず、名前と本文を行の左の余白から置く。
+    /// アバターを置かないと、アバターの列と文字の列とのあいだを取らず、名前と本文を行の左の余白から置く。
     @Test func hiddenAvatarRemovesItsColumn() throws {
         let configuration = timeline { $0.removeFromLayout(.avatar) }.contentConfiguration(for: try status(), base: .cell())
         let view = laidOut(configuration)
@@ -156,7 +156,7 @@ struct HiddenPostPartsTests {
         #expect(abs(try #require(frames[.bodyGlyphs]?.first).minX - leading) < 0.5)
     }
 
-    /// アイコンも名前の行の部品も置かない投稿は、本文だけを上下の余白のあいだに置く。
+    /// アバターも名前の行の部品も置かない投稿は、本文だけを上下の余白のあいだに置く。
     @Test func bodyAloneFillsRowBetweenMargins() throws {
         let post = try status(content: "<p>1行目</p><p>2行目</p><p>3行目</p><p>4行目</p>")
         let shown = laidOut(timeline { _ in }.contentConfiguration(for: post, base: .cell()))
@@ -166,17 +166,17 @@ struct HiddenPostPartsTests {
         let shownBody = try #require(shown.previewFrames()[.bodyGlyphs]?.first)
 
         #expect(abs(body.minY - configuration.metrics.margins.top) < 0.5, "\(body)")
-        // 本文の下の空きは、名前の行とアイコンを出しているときと同じ。
+        // 本文の下の空きは、名前の行とアバターを出しているときと同じ。
         #expect(abs((view.bounds.maxY - body.maxY) - (shown.bounds.maxY - shownBody.maxY)) < 0.5, "\(body) \(view.bounds)")
     }
 
-    /// 標準のレイアウトでアイコンを置かないと、文字の列は行の左の余白から始まり、前置きの記号は文字の左に置く。記号はグリッドの枠の外に出るので、見えるかはグリッドのはみ出しの扱いで決まる。
+    /// 標準のレイアウトでアバターを置かないと、文字の列は行の左の余白から始まり、投稿のコンテキストのアイコンは文字の左に置く。アイコンはグリッドの枠の外に出るので、見えるかはグリッドのはみ出しの扱いで決まる。
     @Test func hiddenAvatarPlacesContextSymbolLeftOfText() throws {
         let original = try status()
         let booster = Account(id: "2", username: "bob", acct: "bob", displayName: "Bob", avatar: original.account.avatar)
         let boost = Status(id: "200", createdAt: original.createdAt, account: booster, content: "", spoilerText: "", url: nil, reblog: original)
         let configuration = timeline {
-            $0.removeFromLayout(.avatar, .boosterAvatar)
+            $0.removeFromLayout(.avatar, .contextAvatar)
         }.contentConfiguration(for: boost, base: .cell())
         let frames = laidOut(configuration).previewFrames()
         let symbol = try #require(frames[.contextSymbol]?.first)
@@ -187,13 +187,13 @@ struct HiddenPostPartsTests {
         #expect(abs(text.minX - symbol.maxX - settings.layoutSpacing(.s1)) < 0.5, "\(symbol) \(text)")
     }
 
-    /// ブーストした人のアイコンを置かないと、先読みしない。新着の挿入は先読みしたアイコンを待つので、出さないアイコンを待たせない。
-    @Test func hiddenContextSkipsBoosterAvatar() throws {
+    /// 投稿のコンテキストのアバターを置かないと、先読みしない。新着の挿入は先読みしたアバターを待つので、出さないアバターを待たせない。
+    @Test func hiddenContextSkipsContextAvatar() throws {
         let original = try status()
         let booster = Account(id: "2", username: "bob", acct: "bob", displayName: "Bob", avatar: URL(string: "https://example.com/bob.png"))
         let boost = Status(id: "200", createdAt: original.createdAt, account: booster, content: "", spoilerText: "", url: nil, reblog: original)
         let shown = timeline { _ in }.avatarKeys(for: boost)
-        let hidden = timeline { $0.removeFromLayout(.boosterAvatar) }.avatarKeys(for: boost)
+        let hidden = timeline { $0.removeFromLayout(.contextAvatar) }.avatarKeys(for: boost)
 
         #expect(shown.count == 2)
         #expect(hidden.count == 1)
@@ -242,7 +242,7 @@ struct HiddenPostPartsTests {
         #expect(frames[.bodyText] != nil)
     }
 
-    /// 注意書きの文字と添付の記号は、注意書きの文字と、記号の代わりの種類の名前を読み上げる。
+    /// 注意書きの文字と添付のアイコンは、注意書きの文字と、アイコンの代わりの種類の名前を読み上げる。
     @Test func spoilerTextAndAttachmentSymbolsAreSpoken() throws {
         let timeline = timeline { settings in
             settings.postLayout = PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, children: [
@@ -413,7 +413,7 @@ struct HiddenPostPartsTests {
         #expect(timeline.contentConfiguration(for: post([withoutImage, thumbs]), base: .cell()).reactions?.map(\.name) == ["👍"])
     }
 
-    /// 投稿のアイコンを置かないと、投稿の区切り線は本文の左端（行の左の余白）から引く。アイコンを出したままの通知や人の行は、アイコンの列の右から引く。
+    /// 投稿のアバターを置かないと、投稿の区切り線は本文の左端（行の左の余白）から引く。アバターを出したままの通知や人の行は、アバターの列の右から引く。
     @Test func hiddenAvatarMovesOnlyPostSeparators() {
         let settings = AppSettings.isolated()
         settings.removeFromLayout(.avatar)
@@ -423,11 +423,11 @@ struct HiddenPostPartsTests {
         #expect(abs(settings.textColumnLeading - column) < 0.001)
     }
 
-    /// 区切り線は、レイアウトで変えたアイコンとのすき間と余白まで含めた、本文の左端から引く。
+    /// 区切り線は、レイアウトで変えたアバターとのすき間と余白まで含めた、本文の左端から引く。
     @Test func separatorFollowsGapAndPadding() throws {
         let settings = AppSettings.isolated()
         guard case .grid(var root) = PostLayout.standard.root, let avatar = root.children.firstIndex(where: { $0.node == .part(.avatar) }) else {
-            Issue.record("標準のレイアウトのルートが、アイコンを置いたグリッドではありません")
+            Issue.record("標準のレイアウトのルートが、アバターを置いたグリッドではありません")
             return
         }
         root.columnGap = .length(20)
@@ -458,12 +458,12 @@ struct HiddenPostPartsTests {
         #expect(focused.nameParts.isEmpty != reveals)
         #expect(replied.body.length == 0)
         #expect(replied.avatar == nil)
-        // 隣の投稿にアイコンがないので、開いた投稿でも返信をつなぐ線を引かない。
+        // 隣の投稿にアバターがないので、開いた投稿でも返信をつなぐ線を引かない。
         #expect(!focused.showsReplyLines)
     }
 
-    /// スレッドで開いた投稿は、カスタム絵文字を出さない設定にした名前と本文でも、カスタム絵文字を出す。ほかの投稿は設定どおり出さない。
-    @Test func threadFocusRevealsHiddenCustomEmojis() throws {
+    /// スレッドで開いた投稿も、カスタム絵文字を出さない設定にした名前と本文では、ほかの投稿と同じくカスタム絵文字を出さない。部品の中の設定なので、すべての部品を出しても変えない。
+    @Test func threadFocusKeepsHiddenCustomEmojis() throws {
         let base = try status()
         let url = try #require(URL(string: "https://files.example.social/blob.png"))
         let emoji = CustomEmoji(shortcode: "blob", url: url, staticUrl: url)
@@ -478,14 +478,14 @@ struct HiddenPostPartsTests {
         let focused = controller.contentConfiguration(for: focus, base: .cell())
         let replied = controller.contentConfiguration(for: other, base: .cell())
 
-        #expect(focused.body.length == 3)
-        #expect(focused.nameParts.first?.string != "名前")
+        #expect(focused.body.string == "前後")
+        #expect(focused.nameParts.first?.string == "名前")
         #expect(replied.body.string == "前後")
         #expect(replied.nameParts.first?.string == "名前")
     }
 
-    /// スレッドで開いた投稿は、アクションバーの件数を出さない設定でも件数を出す。ほかの投稿は設定どおり出さない。
-    @Test func threadFocusRevealsActionBarCounts() throws {
+    /// スレッドで開いた投稿も、アクションバーの件数を出さない設定なら、ほかの投稿と同じく件数を出さない。
+    @Test func threadFocusKeepsActionBarCounts() throws {
         let base = try status()
         let focus = Status(id: base.id, createdAt: base.createdAt, account: base.account, content: base.content, spoilerText: "", url: nil, favouritesCount: 3)
         let other = Status(id: "999", createdAt: base.createdAt, account: base.account, content: base.content, spoilerText: "", url: nil, favouritesCount: 3)
@@ -495,7 +495,7 @@ struct HiddenPostPartsTests {
         }
         controller.threadFocusID = focus.id
 
-        #expect(controller.contentConfiguration(for: focus, base: .cell()).actionBar?.buttons.contains { $0.count == 3 } == true)
+        #expect(controller.contentConfiguration(for: focus, base: .cell()).actionBar?.buttons.contains { $0.count != nil } == false)
         #expect(controller.contentConfiguration(for: other, base: .cell()).actionBar?.buttons.contains { $0.count != nil } == false)
     }
 }

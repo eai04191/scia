@@ -3,8 +3,8 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// 「引用の見た目」のトップの画面。上に引用のある投稿の見本、下に引用のレイアウトの木を置き、木の下に囲み全体の項目と、レイアウトのファイルなどの節を置く。
-/// 木の部品の行を押すと、置き方と見た目を並べた部品の画面を開く。決まりはdocs/quote-layout.mdの「「引用の見た目」」にある。
+/// 「引用の見た目」のトップの画面。上に引用のある投稿の見本、下に置いた部品の行を置き、その下に囲み全体の項目と、レイアウトのファイルなどのセクションを置く。
+/// 部品の行を押すと、その部品のアイテムの画面を、「レイアウト」の行を押すとレイアウトの画面を開く。決まりはdocs/quote-layout.mdの「「引用の見た目」」にある。
 struct QuoteAppearanceEditorView: View {
     typealias Tree = PartLayoutTree<QuoteLayoutPart>
     @Bindable var settings: AppSettings
@@ -12,88 +12,52 @@ struct QuoteAppearanceEditorView: View {
     @State private var tree: Tree
     /// 木を変えた回数と、値がまとめて変わった回数。変えるたびに見本の高さを合わせ直す。
     @State private var revision = 0
+    /// この画面の外でレイアウトが変わり、木を作り直した回数。
+    @State private var treeGeneration = 0
     @State private var opened: Destination?
-    @State private var confirmsTidy = false
     /// レイアウトのファイルのピッカーを出している。
     @State private var importsLayout = false
     /// 読み込めなかったレイアウトのファイルの理由。
     @State private var layoutImportFailure: PostLayoutFile.ReadError?
     @Environment(\.colorScheme) private var colorScheme
 
-    /// 重ねて開く画面。部品は置いていてもいなくても部品の画面、コンテナと空白は指定の画面にする。
+    /// 重ねて開く画面。
     enum Destination: Hashable {
+        /// 部品のアイテムの画面か、囲み全体の画面。
         case page(AppearancePage)
-        case node(Tree.ID)
+        case layout
     }
 
-    /// - Parameter page: 開いたときに重ねておく画面。
-    init(settings: AppSettings, opening page: AppearancePage? = nil, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now) {
+    /// - Parameter name: 開いたときに重ねておく画面のURLでの名前（`AppearancePage.init(quoteURLName:)`か、`LayoutEditorScreen.layoutURLName`）。
+    init(settings: AppSettings, opening name: String? = nil, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now) {
         self.settings = settings
         _samples = State(initialValue: AppearanceSamples(settings: settings, tuning: tuning, now: now()))
         _tree = State(initialValue: Tree(settings.quoteLayout))
-        _opened = State(initialValue: page.map(Destination.page))
+        _opened = State(initialValue: name == LayoutEditorScreen.layoutURLName ? .layout : name.flatMap(AppearancePage.init(quoteURLName:)).map(Destination.page))
     }
 
     var body: some View {
-        GeometryReader { geometry in
-            VStack(spacing: 0) {
-                ZoomableAppearancePreviewArea(
-                    timeline: samples.timeline,
-                    entries: samples.entries(colorScheme: colorScheme, elements: Self.sampleElements),
-                    settingsRevision: revision,
-                    guideFocus: .overview,
-                    guideRows: .quotes,
-                    availableHeight: geometry.size.height
-                )
-                LayoutTreeList<QuoteLayoutEditing>(
-                    tree: tree,
-                    footer: footer,
-                    actions: LayoutTreeActions(
-                        change: apply,
-                        select: { id in opened = if case .part(let part) = id { .page(.quotePart(part)) } else { .node(id) } },
-                        openPage: { opened = .page($0) },
-                        resetPage: { settings.reset($0) },
-                        exportedLayout: { settings.quoteLayoutFileData },
-                        importLayout: { importsLayout = true },
-                        resetLayout: {
-                            settings.resetQuoteLayout()
-                            revision += 1
-                        },
-                        resetAll: {
-                            settings.resetQuoteAppearance()
-                            revision += 1
-                        }
-                    )
-                )
-                .ignoresSafeArea(edges: .bottom)
-            }
-        }
+        LayoutOverviewPaneArea<QuoteLayoutEditing>(
+            timeline: samples.timeline,
+            entries: samples.entries(colorScheme: colorScheme, elements: Self.sampleElements),
+            settingsRevision: revision,
+            guideRows: .quotes,
+            tree: tree,
+            footer: footer,
+            actions: actions
+        )
+        .onChange(of: samples.presentation(colorScheme: colorScheme, elements: Self.sampleElements), initial: true) { samples.present($1) }
         .navigationTitle(SettingsPage.quoteAppearance.title)
         .navigationBarTitleDisplayMode(.inline)
         .presetEditingSubtitle(settings)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    confirmsTidy = true
-                } label: {
-                    Label(PostLayoutEditorTexts.tidySpacing, systemImage: "ruler")
-                }
-                .disabled(tree.isEmpty)
-                .confirmationDialog(PostLayoutEditorTexts.tidyConfirmation, isPresented: $confirmsTidy, titleVisibility: .visible) {
-                    Button(PostLayoutEditorTexts.tidy) {
-                        tree.tidyingSpacing(in: tree.root.id).map(apply)
-                    }
-                }
-            }
-        }
         .navigationDestination(item: $opened) { destination in
             switch destination {
             case .page(.quotePart(let part)):
-                QuoteLayoutItemView(id: .part(part), tree: tree, revision: revision, settings: settings, onChange: apply)
+                QuoteLayoutItemView(id: .part(part), tree: tree, origin: .overview, revision: revision, settings: settings, onChange: apply)
             case .page(let page):
                 AppearancePageEditorView(title: page.title, page: page, revision: revision, guideRows: .quotes, settings: settings) { EmptyView() }
-            case .node(let id):
-                QuoteLayoutItemView(id: id, tree: tree, revision: revision, settings: settings, onChange: apply)
+            case .layout:
+                QuoteLayoutTreeView(settings: settings, tree: tree, treeGeneration: treeGeneration, revision: revision, footer: footer, actions: actions, onChange: apply)
             }
         }
         .onChange(of: settings.quoteLayout) { _, layout in
@@ -101,10 +65,7 @@ struct QuoteAppearanceEditorView: View {
             guard layout != tree.layout else { return }
             tree = Tree(layout)
             revision += 1
-            // 作り直した木ではコンテナのIDが振り直されるので、開いているコンテナの指定の画面は閉じる。開いたままだと、別のコンテナを指す。
-            if case .node = opened {
-                opened = nil
-            }
+            treeGeneration += 1
         }
         .fileImporter(isPresented: $importsLayout, allowedContentTypes: [.json]) { result in
             importLayout(result)
@@ -118,6 +79,29 @@ struct QuoteAppearanceEditorView: View {
         } message: { failure in
             Text(SettingsTexts.Appearance.importLayoutFailure(failure))
         }
+    }
+
+    /// トップの画面とレイアウトの画面のリストから呼ぶ操作。
+    private var actions: LayoutTreeActions<QuoteLayoutEditing> {
+        LayoutTreeActions(
+            change: apply,
+            select: { id in
+                if case .part(let part) = id { opened = .page(.quotePart(part)) }
+            },
+            openPage: { opened = .page($0) },
+            openLayout: { opened = .layout },
+            resetPage: { settings.reset($0) },
+            exportedLayout: { settings.quoteLayoutFileData },
+            importLayout: { importsLayout = true },
+            resetLayout: {
+                settings.resetQuoteLayout()
+                revision += 1
+            },
+            resetAll: {
+                settings.resetQuoteAppearance()
+                revision += 1
+            }
+        )
     }
 
     /// トップの画面の見本。引用のある投稿にする。
@@ -161,10 +145,53 @@ struct QuoteAppearanceEditorView: View {
     }
 }
 
-/// 引用のレイアウトの木の1つの子の画面。指定の下に、その部品の「引用の見た目」の項目を並べる。
+/// 「引用の見た目」のレイアウトの画面。
+private struct QuoteLayoutTreeView: View {
+    typealias Tree = PartLayoutTree<QuoteLayoutPart>
+    let settings: AppSettings
+    let tree: Tree
+    let treeGeneration: Int
+    let revision: Int
+    let footer: LayoutTreeFooter<AppearancePage>
+    let actions: LayoutTreeActions<QuoteLayoutEditing>
+    let onChange: (Tree) -> Void
+    @State private var samples: AppearanceSamples
+    @Environment(\.colorScheme) private var colorScheme
+
+    init(settings: AppSettings, tree: Tree, treeGeneration: Int, revision: Int, footer: LayoutTreeFooter<AppearancePage>, actions: LayoutTreeActions<QuoteLayoutEditing>, onChange: @escaping (Tree) -> Void, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now) {
+        self.settings = settings
+        self.tree = tree
+        self.treeGeneration = treeGeneration
+        self.revision = revision
+        self.footer = footer
+        self.actions = actions
+        self.onChange = onChange
+        _samples = State(initialValue: AppearanceSamples(settings: settings, tuning: tuning, now: now()))
+    }
+
+    var body: some View {
+        LayoutTreeScreen<QuoteLayoutEditing, QuoteLayoutItemView>(
+            timeline: samples.timeline,
+            entries: samples.entries(colorScheme: colorScheme, elements: QuoteAppearanceEditorView.sampleElements),
+            settingsRevision: revision,
+            guideRows: .quotes,
+            tree: tree,
+            treeGeneration: treeGeneration,
+            footer: footer,
+            actions: actions
+        ) { id in
+            QuoteLayoutItemView(id: id, tree: tree, origin: .layoutTree, revision: revision, settings: settings, onChange: onChange)
+        }
+        .onChange(of: samples.presentation(colorScheme: colorScheme, elements: QuoteAppearanceEditorView.sampleElements), initial: true) { samples.present($1) }
+        .presetEditingSubtitle(settings)
+    }
+}
+
+/// 引用のレイアウトの木の1つの子のアイテムの画面。その部品の「引用の見た目」の項目の下に、指定を並べる。
 struct QuoteLayoutItemView: View {
     let id: PartLayoutTree<QuoteLayoutPart>.ID
     let tree: PartLayoutTree<QuoteLayoutPart>
+    let origin: LayoutItemOrigin
     /// 編集画面で木を変えた回数。変えるたびに見本の高さを合わせ直す。
     let revision: Int
     @Bindable var settings: AppSettings
@@ -175,7 +202,7 @@ struct QuoteLayoutItemView: View {
     @State private var layoutMark: AppearanceLayoutMark?
 
     var body: some View {
-        AppearancePageEditorView(title: QuoteLayoutEditing.title(of: id, in: tree), page: page, revision: revision, guideFocus: AppearanceGuideFocus(id: id, in: tree), layoutBand: layoutBand, guideRows: .quotes, settings: settings) {
+        AppearancePageEditorView(title: QuoteLayoutEditing.title(of: id, in: tree), page: page, revision: revision, guideFocus: AppearanceGuideFocus(id: id, in: tree), layoutBand: layoutBand, guideRows: .quotes, origin: origin, hasPlacement: tree.item(id) != nil, settings: settings) {
             LayoutItemSections<QuoteLayoutEditing>(id: id, tree: tree, settings: settings, onChange: onChange, paddingSide: $paddingSide, layoutMark: $layoutMark)
         }
     }

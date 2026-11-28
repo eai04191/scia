@@ -191,7 +191,7 @@ struct TimelineQuoteTests {
     }
 
     /// 囲みの中は、引用のレイアウトだけで決める（docs/quote-layout.mdの「範囲」）。外側の投稿のレイアウトにメディアを置かなくても、囲みのサムネイルは出し、
-    /// 引用のレイアウトに置かなかったアイコンは出さない。
+    /// 引用のレイアウトに置かなかったアバターは出さない。
     @Test func embedFollowsQuoteLayoutOnly() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }

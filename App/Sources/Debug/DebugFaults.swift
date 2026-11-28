@@ -147,8 +147,8 @@ enum DebugFaults {
         downloadDelay.withLock { $0 = delay }
     }
 
-    /// 決めると、以後の投稿のメニューで、まだ読んでいないユーザーのアイコンを、その時間だけ遅らせてから読む。
-    /// 一度読んだ画像は端末に残って読み込みがすぐ終わるため、開いている間に記号からアイコンへ替わるところを確かめるのに使う。
+    /// 決めると、以後の投稿のメニューで、まだ読んでいないユーザーのアバターを、その時間だけ遅らせてから読む。
+    /// 一度読んだ画像は端末に残って読み込みがすぐ終わるため、開いている間にアイコンからアバターへ替わるところを確かめるのに使う。
     private static let menuIconDelay = Mutex<Duration?>(nil)
 
     static var slowMenuIconDelay: Duration? { menuIconDelay.withLock { $0 } }

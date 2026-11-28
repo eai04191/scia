@@ -138,7 +138,7 @@ struct GridLayoutTests {
         #expect(PostLayoutFile.read(Data(text.utf8)) == .failure(.malformed))
     }
 
-    /// 組み込みのレイアウトは、アイコンの下を空け、アイコンを文字より左に置く。アイコンの下を空けない並べ方では、空けていない。
+    /// 組み込みのレイアウトは、アバターの下を空け、アバターを文字より左に置く。アバターの下を空けない並べ方では、空けていない。
     @Test func builtInGridLeavesSpaceBelowAvatar() {
         #expect(PostLayout.standard.leavesSpaceBelowAvatar)
         #expect(PostLayout.standard.placesAvatarBeforeText)
@@ -147,7 +147,7 @@ struct GridLayoutTests {
         #expect(!PostLayout.standard(wrapsBelowAvatar: false, stacksNames: true).sharesRow(.name, .handle))
     }
 
-    /// グリッドの直接の子を外すと、その場所に空白を残す。アイコンを外すと、アイコンの列は出ている子がなくなり、幅を取らない。
+    /// グリッドの直接の子を外すと、その場所に空白を残す。アバターを外すと、アバターの列は出ている子がなくなり、幅を取らない。
     @Test func removingFromGridLeavesSpacer() throws {
         let layout = PostLayout.standard.removing([.avatar])
         guard case .grid(let grid) = layout.root else {
@@ -195,17 +195,9 @@ struct GridLayoutTests {
         #expect(PostLayoutEditorTexts.cell(row: 2, rowSpan: 1, column: 0, columnSpan: 2) == "A3:B3")
     }
 
-    /// グリッドの列のすき間は、子が部品と空白だけなら段1、コンテナを含めば段2。行のすき間は段2。
-    @Test func tidyingGrid() throws {
-        let tree = PostLayoutTree(PostLayout(root: .grid(PostLayout.Grid(columns: [.fit, .fill], columnGap: .length(9), rowGap: .length(9), children: [.spacer, .part(.avatar), .part(.body)]))))
-        let tidied = try #require(tree.tidyingSpacing(in: tree.root.id))
-        #expect(tidied.root.box?.gap == .level(.s1))
-        #expect(tidied.root.box?.grid?.rowGap == .level(.s2))
-    }
-
     // MARK: 指摘への対応
 
-    /// 前置きの部品をすべて外してコンテナが空になっても、コンテナのあったマスに空白を残し、アイコンのマスをずらさない。
+    /// 投稿のコンテキストの部品をすべて外してコンテナが空になっても、コンテナのあったマスに空白を残し、アバターのマスをずらさない。
     @Test func removingAllContextPartsKeepsAvatarCell() throws {
         var tree = PostLayoutTree(.standard)
         let before = try #require(tree.cell(of: .part(.avatar)))
@@ -278,8 +270,8 @@ struct GridLayoutTests {
         #expect(result.frames[.body]?.width == 300)
     }
 
-    /// 標準のレイアウトからアイコンを外すと、記号は行の左の余白へはみ出すが、ルートのグリッドは既定の表示するなので、記号を切らずに見せる。
-    /// 前置きのコンテナはぼかすが、左へはみ出させた記号はコンテナの枠の中として扱うので、右へはみ出した文字にだけかかる。
+    /// 標準のレイアウトからアバターを外すと、アイコンは行の左の余白へはみ出すが、ルートのグリッドは既定の表示するなので、アイコンを切らずに見せる。
+    /// 投稿のコンテキストのコンテナはぼかすが、左へはみ出させたアイコンはコンテナの枠の中として扱うので、右へはみ出した文字にだけかかる。
     @Test func contextSymbolStaysVisibleWithoutAvatar() throws {
         let layout = PostLayout.standard.removing([.avatar])
         let result = try #require(StackLayout.layout(layout.stackNode { _ in 4 }, width: 100) { part, width in
@@ -377,12 +369,12 @@ struct GridLayoutTests {
         #expect(result.overflows[.contextSymbol] == nil)
     }
 
-    /// ドラッグで前置きの部品をすべてほかのコンテナへ移しても、コンテナのあったマスに空白を残し、アイコンのマスをずらさない。
+    /// ドラッグで投稿のコンテキストの部品をすべてほかのコンテナへ移しても、コンテナのあったマスに空白を残し、アバターのマスをずらさない。
     @Test func draggingAllContextPartsKeepsAvatarCell() throws {
         var tree = PostLayoutTree(.standard)
         let before = try #require(tree.cell(of: .part(.avatar)))
         let target = try #require(tree.root.children.last?.id)
-        for part in [PostLayoutPart.contextSymbol, .boosterAvatar, .contextText] {
+        for part in [PostLayoutPart.contextSymbol, .contextAvatar, .contextText] {
             let source = try #require(tree.location(of: .part(part))).parent
             let previous = tree
             tree = try #require(tree.rearranged { id in

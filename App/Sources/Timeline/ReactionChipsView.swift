@@ -333,7 +333,7 @@ final class ReactionChipsView: UIView {
         return button
     }
 
-    /// 「＋」の記号。絵文字と数の文字の大きさで描く。
+    /// 「＋」のアイコン。絵文字と数の文字の大きさで描く。
     private func addSymbol() -> NSAttributedString {
         let configuration = UIImage.SymbolConfiguration(font: style.font)
         return NSAttributedString(attachment: NSTextAttachment(image: UIImage(systemName: "plus", withConfiguration: configuration) ?? UIImage()))
@@ -527,7 +527,7 @@ final class ReactionChipButton: UIControl {
     }
 
     /// 幅`width`に置くときの左右の余白。余白で幅の半分より多くを取らないよう、左右の比を保って縮める。
-    /// 「投稿の見た目」で余白を大きくし、列が狭いとき（アイコンを大きくして下を空けるときなど）に、文字の幅が負にならないようにするため。
+    /// 「投稿の見た目」で余白を大きくし、列が狭いとき（アバターを大きくして下を空けるときなど）に、文字の幅が負にならないようにするため。
     func sidePadding(within width: CGFloat) -> (leading: CGFloat, trailing: CGFloat) {
         let total = padding.leading + padding.trailing
         let limit = max(width, 0) / 2

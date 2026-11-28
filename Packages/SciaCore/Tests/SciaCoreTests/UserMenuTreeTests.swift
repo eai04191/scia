@@ -223,13 +223,13 @@ struct UserMenuTreeTests {
         #expect(submenu() == "@alice[プロフィール,リンクをコピー,共有,ブラウザで開く,その他[カスタマイズ]]")
     }
 
-    /// ユーザーのメニューの中身が1つで「その他」が空なら、サブメニューにせず、名前に相手を入れて直接並べる。プロフィールにはその人のアイコンを付ける。
+    /// ユーザーのメニューの中身が1つで「その他」が空なら、サブメニューにせず、名前に相手を入れて直接並べる。プロフィールにはその人のアバターを付ける。
     @Test func singleItemIsListedDirectly() {
         #expect(submenu(layout(visible: [.profile])) == "@alice@remote.exampleのプロフィール")
         #expect(submenu(layout(visible: [.mention]), actions: actions()) == "@alice@remote.exampleにメンション")
         let tree = UserMenuTree(subject: UserMenuSubject(.account(alice)), actions: nil, linkBrowser: .inApp)
         guard case .avatar(.user(let user), let fallback) = tree.submenu(groups: layout(visible: [.profile]), avatar: .user(.account(alice)))?.icon else {
-            Issue.record("その人のアイコンが付いていません")
+            Issue.record("その人のアバターが付いていません")
             return
         }
         #expect(user.id == "2")

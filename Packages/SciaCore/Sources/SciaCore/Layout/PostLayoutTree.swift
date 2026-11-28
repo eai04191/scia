@@ -56,7 +56,10 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         /// グリッドの子が、結合する行数と列数。
         public var rowSpan = 1
         public var columnSpan = 1
+        /// 「表示する条件」。
         public var visibility = PartLayout<Part>.Visibility.always
+        /// 「表示」がオフ。
+        public var isHidden = false
         public var isSingleLine = false
         public var lineLimit = PartLayout<Part>.LineLimit.none
         public var inlineGap = PartLayout<Part>.Spacing.none
@@ -133,7 +136,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
             return Item(
                 id: id, box: box, children: items,
                 length: child.length, padding: child.padding, priority: child.priority, excludedFromAlignment: child.excludedFromAlignment,
-                rowSpan: child.rowSpan, columnSpan: child.columnSpan, visibility: child.visibility, isSingleLine: child.isSingleLine,
+                rowSpan: child.rowSpan, columnSpan: child.columnSpan, visibility: child.visibility, isHidden: child.isHidden, isSingleLine: child.isSingleLine,
                 lineLimit: child.lineLimit, inlineGap: child.inlineGap
             )
         }
@@ -141,7 +144,12 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         case .stack, .grid: layout.root
         case .part, .spacer: PartLayout<Part>.Node.stack(PartLayout<Part>.Stack(axis: .vertical, children: [PartLayout<Part>.Child(layout.root)]))
         }
-        self.root = item(PartLayout<Part>.Child(root))
+        var rootItem = item(PartLayout<Part>.Child(root))
+        // 何も置いていないルートは、読み込み元によらず、ルートの並びを囲む縦並びにする。次に置く部品の入るコンテナを揃えるため。
+        if rootItem.children.isEmpty {
+            rootItem.box = Self.looseRootBox
+        }
+        self.root = rootItem
         name = layout.name
         self.nextBoxID = nextBoxID
     }
@@ -151,15 +159,8 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         root.children.isEmpty
     }
 
-    /// 何も置いていない木のルートのコンテナ。次に部品を置くと、保存するときと同じ横並びのコンテナに入る。中のすき間は、部品だけの横並びを整えたときと同じ段1にする。
-    private static var emptyRootBox: Box { Box(axis: .horizontal, alignment: .start, justification: .start, gap: .level(.s1)) }
-
-    /// 何も置いていない木を保存するときのレイアウト。横並びのコンテナに本文だけを置く（docs/post-layout.mdの「編集画面」）。
-    public static var emptyFallback: PartLayout<Part> { PartLayout(root: .stack(PartLayout<Part>.Stack(axis: .horizontal, children: [.part(Part.emptyFallbackPart)]))) }
-
-    /// ファイルと同じ形のレイアウト。何も置いていなければ、`emptyFallback`。
+    /// ファイルと同じ形のレイアウト。何も置いていなければ、中身のない縦並びをルートにした、空のレイアウト。
     public var layout: PartLayout<Part> {
-        guard !isEmpty else { return Self.emptyFallback }
         let looseRoot = isLoose ? root.id : nil
         func child(_ item: Item) -> PartLayout<Part>.Child {
             let children = Self.savedChildren(of: item, looseRoot: looseRoot)
@@ -174,7 +175,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
             let inline = item.inlineChildren
             return PartLayout<Part>.Child(
                 node, length: item.length, padding: item.padding, priority: item.priority, excludedFromAlignment: item.excludedFromAlignment,
-                rowSpan: item.rowSpan, columnSpan: item.columnSpan, visibility: item.visibility, isSingleLine: item.isSingleLine,
+                rowSpan: item.rowSpan, columnSpan: item.columnSpan, visibility: item.visibility, isHidden: item.isHidden, isSingleLine: item.isSingleLine,
                 lineLimit: item.lineLimit, inlineGap: item.inlineGap, leadingInline: inline.leading.map(child), trailingInline: inline.trailing.map(child)
             )
         }
@@ -193,7 +194,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         return Part.allCases.filter { !placed.contains($0) }
     }
 
-    /// 木に置いた部品。何も置いていなければ空で、保存するときの`emptyFallback`の部品は含めない。
+    /// 木に置いた部品。何も置いていなければ空。
     public var placedParts: [Part] {
         Self.parts(in: root)
     }
@@ -240,7 +241,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         if case .text = id { return nil }
         if let moved = item(id), Self.find(parent, in: moved) != nil { return nil }
         if parentItem.isTextContainer {
-            // インラインに置けるのは、文字のコンテナと記号の部品だけ（docs/text-container.mdの「インラインの子」）。
+            // インラインに置けるのは、文字のコンテナとアイコンの部品だけ（docs/text-container.mdの「インラインの子」）。
             guard case .part(let part) = id, Part.textParts.contains(part) || Part.inlineSymbolParts.contains(part) else { return nil }
         } else {
             guard let parentBox = parentItem.box else { return nil }
@@ -416,7 +417,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         return tree.rearranged { $0 == wrapper ? topLevel : children($0) }
     }
 
-    /// ルートに並べた並びを囲む縦並び。
+    /// ルートに並べた並びを囲む縦並び。何も置いていない木のルートのコンテナと、ルートに1つだけ置いたときに囲むコンテナにも使う。
     private static var looseRootBox: Box { Box(axis: .vertical, alignment: .start, justification: .start, gap: .none) }
 
     /// 置いていなかった部品を置くときの子。文字のコンテナは、自分の文字の行を持たせる。
@@ -433,26 +434,9 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         }
     }
 
-    /// コンテナ`id`と、その中のコンテナの中のすき間を、木の形から入れ直す。ほかの指定は変えない。決め方はdocs/post-layout.mdの「すき間を整える」にある。
-    public func tidyingSpacing(in id: ID) -> PartLayoutTree? {
-        guard let item = item(id), item.box != nil else { return nil }
-        func tidy(_ item: Item) -> Item {
-            guard item.box != nil else { return item }
-            var item = item
-            item.children = item.children.map(tidy)
-            let gap = Self.tidyGap(of: item)
-            item.box?.gap = .level(gap)
-            if item.box?.grid != nil { item.box?.grid?.rowGap = .level(.s2) }
-            return item
-        }
-        var tree = self
-        tree.replace(tidy(item))
-        return tree
-    }
-
+    /// 囲んで作ったコンテナの中のすき間。決め方はdocs/post-layout.mdの「囲むときのすき間」にある。
     /// 横並びとグリッドの列のすき間は、部品と空白だけなら段1、コンテナを含めば段2。縦並びは段2で、直接の子の縦並びがあれば、そのいちばん大きい段より1段大きくする。
-    /// グリッドの行のすき間は段2で、`tidying`で入れる。子のコンテナは整え終えている。
-    private static func tidyGap(of item: Item) -> SpacingScale.Level {
+    private static func wrappingGap(of item: Item) -> SpacingScale.Level {
         switch item.box?.kind {
         case .horizontal?, .grid?:
             return item.children.contains { $0.box != nil } ? .s2 : .s1
@@ -469,7 +453,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
     // MARK: コンテナ
 
     /// `id`を新しいコンテナ1つに入れる。新しいコンテナは`id`の長さ、余白、優先度、結合する数を受け継ぎ、`id`はコンテナの最初の子になる。ルートを囲むと、新しいコンテナがルートになる。
-    /// グリッドで囲むと、中身に合わせる列1つのグリッドにする。新しいコンテナの中のすき間は、整えたときと同じ決め方で入れる。空白は囲めない。
+    /// グリッドで囲むと、中身に合わせる列1つのグリッドにする。新しいコンテナの中のすき間は、子の形から決める（`wrappingGap`）。空白は囲めない。
     public func wrapping(_ id: ID, in kind: PartLayout<Part>.BoxKind) -> PartLayoutTree? {
         switch id {
         case .spacer, .text: return nil
@@ -484,7 +468,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         )
         if id == root.id {
             var box = Item(id: .box(tree.nextBoxID), box: newBox, children: [root], length: .fill, padding: .zero, priority: 0, excludedFromAlignment: false)
-            let gap = Self.tidyGap(of: box)
+            let gap = Self.wrappingGap(of: box)
             box.box?.gap = .level(gap)
             tree.root = box
             tree.nextBoxID += 1
@@ -504,11 +488,11 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         var box = Item(
             id: .box(tree.nextBoxID),
             box: newBox,
-            children: [Item(id: inner.id, box: inner.box, children: inner.children, length: innerLength, padding: .zero, priority: 0, excludedFromAlignment: false, visibility: inner.visibility, isSingleLine: inner.isSingleLine, lineLimit: inner.lineLimit, inlineGap: inner.inlineGap)],
+            children: [Item(id: inner.id, box: inner.box, children: inner.children, length: innerLength, padding: .zero, priority: 0, excludedFromAlignment: false, visibility: inner.visibility, isHidden: inner.isHidden, isSingleLine: inner.isSingleLine, lineLimit: inner.lineLimit, inlineGap: inner.inlineGap)],
             length: inner.length, padding: inner.padding, priority: inner.priority, excludedFromAlignment: inner.excludedFromAlignment,
             rowSpan: inner.rowSpan, columnSpan: inner.columnSpan
         )
-        let gap = Self.tidyGap(of: box)
+        let gap = Self.wrappingGap(of: box)
         box.box?.gap = .level(gap)
         tree.nextBoxID += 1
         parent.children[location.index] = box
@@ -530,10 +514,15 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
             children[0].priority = box.priority
             children[0].excludedFromAlignment = box.excludedFromAlignment
         }
-        // 解除したコンテナの表示は、中の子がいつも出すなら子に移す。コンテナに付けた表示は中の子をまとめて出し入れするため。
+        // 解除したコンテナの表示する条件は、中の子が条件を持たないなら子に移す。コンテナに付けた表示と表示する条件は、中の子をまとめて出し入れするため。
         if box.visibility != .always {
             for index in children.indices where children[index].visibility == .always {
                 children[index].visibility = box.visibility
+            }
+        }
+        if box.isHidden {
+            for index in children.indices {
+                children[index].isHidden = true
             }
         }
         parent.children.replaceSubrange(location.index...location.index, with: children)
@@ -578,7 +567,16 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         return tree
     }
 
-    /// 子の表示と、折り返さないかを変える。折り返さないかは、文字のコンテナでだけ変えられる。
+    /// 子の「表示」を変える。ルートと、文字のコンテナの自分の文字と、空白は「表示」を持たない。
+    public func setting(isHidden: Bool, of id: ID) -> PartLayoutTree? {
+        guard id != root.id, var item = item(id), !item.isOwnText, !item.isSpacer else { return nil }
+        item.isHidden = isHidden
+        var tree = self
+        tree.replace(item)
+        return tree
+    }
+
+    /// 子の表示する条件と、折り返さないかを変える。折り返さないかは、文字のコンテナでだけ変えられる。
     public func setting(visibility: PartLayout<Part>.Visibility, isSingleLine: Bool, of id: ID) -> PartLayoutTree? {
         guard id != root.id, var item = item(id) else { return nil }
         if isSingleLine != item.isSingleLine {
@@ -617,6 +615,78 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         var tree = self
         tree.replace(item)
         return tree
+    }
+
+    // MARK: ふだんの画面
+
+    /// ふだんの画面の部品の行。決まりはdocs/post-layout.mdの「編集画面」にある。
+    public struct PartSwitch: Hashable, Sendable {
+        public let part: Part
+        /// スイッチの値。「表示」がオフのコンテナの中の部品は、オフとして出す。
+        public let isOn: Bool
+        /// 「表示」がオフの部品の中のインラインの子は、自分の「表示」の値のまま押せない。
+        public let isEnabled: Bool
+    }
+
+    /// ふだんの画面に並べる部品の行。コンテナをすべて開いた木の並び順で、インラインの子も含める。
+    public var partSwitches: [PartSwitch] {
+        var switches: [PartSwitch] = []
+        func visit(_ item: Item, hiddenBox: Bool, hiddenPart: Bool) {
+            if case .part(let part) = item.id {
+                switches.append(hiddenPart
+                    ? PartSwitch(part: part, isOn: !item.isHidden, isEnabled: false)
+                    : PartSwitch(part: part, isOn: !item.isHidden && !hiddenBox, isEnabled: true))
+            }
+            for child in item.children {
+                visit(child, hiddenBox: hiddenBox || item.box != nil && item.isHidden, hiddenPart: hiddenPart || item.box == nil && item.isHidden)
+            }
+        }
+        for child in root.children {
+            visit(child, hiddenBox: false, hiddenPart: false)
+        }
+        return switches
+    }
+
+    /// ふだんの画面で、部品`part`のスイッチをオンにした木。
+    /// 親（ルートは含めない）に「表示」がオフのものがあれば、そのうち最も外側のものからPの親までをすべてオンにし、それぞれの中で`part`へ続かない子をオフにする。ふだんの画面で新しくオンになるのが`part`だけになるように。
+    /// 「表示」がオフの部品の中のインラインの子ならnil。
+    public func showing(_ part: Part) -> PartLayoutTree? {
+        var chain: [ID] = []
+        var hiddenPartAncestor = false
+        var hiddenStart: Int?
+        func find(_ item: Item) -> Bool {
+            if item.id == .part(part) { return true }
+            for child in item.children {
+                guard find(child) else { continue }
+                chain.insert(item.id, at: 0)
+                return true
+            }
+            return false
+        }
+        guard find(root) else { return nil }
+        // ルートは「表示」を持たない。
+        chain.removeFirst()
+        for (index, id) in chain.enumerated() {
+            guard let item = item(id), item.isHidden else { continue }
+            if item.box == nil { hiddenPartAncestor = true }
+            if hiddenStart == nil { hiddenStart = index }
+        }
+        guard !hiddenPartAncestor else { return nil }
+        var tree = self
+        if let hiddenStart {
+            for index in hiddenStart..<chain.count {
+                guard var parent = tree.item(chain[index]) else { return nil }
+                let next = index + 1 < chain.count ? chain[index + 1] : .part(part)
+                parent.isHidden = false
+                for childIndex in parent.children.indices where parent.children[childIndex].id != next {
+                    let child = parent.children[childIndex]
+                    guard !child.isOwnText, !child.isSpacer else { continue }
+                    parent.children[childIndex].isHidden = true
+                }
+                tree.replace(parent)
+            }
+        }
+        return tree.setting(isHidden: false, of: .part(part))
     }
 
     // MARK: 中で使う
@@ -698,9 +768,9 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         _ = replace(in: &root)
     }
 
-    /// ファイルの上限に収まれば返す。何も置いていなければ、ルートを外したときと同じく、ルートのコンテナを横並びに戻す。どの外し方で空になっても、次に置く部品が同じコンテナに入るように。
+    /// ファイルの上限に収まれば返す。何も置いていなければ、ルートのコンテナを、ルートの並びを囲むのと同じ縦並びに戻す。どの外し方で空になっても、次に置く部品が同じコンテナに入るように。
     private func validated() -> PartLayoutTree? {
-        // ルートの並びが1つ以下に戻ったら、囲まずにそれをルートにする。部品が1つだけなら、何も置いていないところへ置いたときと同じく横並びで囲む。
+        // ルートの並びが1つ以下に戻ったら、囲まずにそれをルートにする。部品が1つだけなら、置いた数によらず縦並びで囲む。
         if isLoose, root.children.count <= 1 {
             var tree = self
             tree.isLoose = false
@@ -709,7 +779,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
                     // 子のときの指定（余白、表示の条件など）は、ルートでは使わず保存もしないので外す。残すと、また外へ並べたときに戻ってしまう。
                     tree.root = Item(id: only.id, box: only.box, children: only.children, length: .fill, padding: .zero, priority: 0, excludedFromAlignment: false)
                 } else if !only.isSpacer {
-                    tree.root = Item(id: tree.root.id, box: Self.emptyRootBox, children: [only], length: .fill, padding: .zero, priority: 0, excludedFromAlignment: false)
+                    tree.root = Item(id: tree.root.id, box: Self.looseRootBox, children: [only], length: .fill, padding: .zero, priority: 0, excludedFromAlignment: false)
                 }
             }
             return tree.validated()
@@ -719,9 +789,9 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
             tree.root.children = []
             return tree.validated()
         }
-        if isEmpty, root.box != Self.emptyRootBox {
+        if isEmpty, root.box != Self.looseRootBox {
             var tree = self
-            tree.root.box = Self.emptyRootBox
+            tree.root.box = Self.looseRootBox
             return tree.validated()
         }
         // インラインの子のある文字のコンテナは、ファイルを読むとき（`PostLayoutFile`の`Reader.inline`）と同じく、入れ子の深さを1段使う。

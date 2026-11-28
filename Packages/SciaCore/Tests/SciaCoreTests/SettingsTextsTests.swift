@@ -47,12 +47,8 @@ struct SettingsTextsTests {
     @Test func ratioNotesBelongToTheirItems() throws {
         #expect(AppearanceCatalog.mediaTallestAspectRatio.ratioNote == "小さいほど縦長のまま表示")
         #expect(AppearanceCatalog.reactionGlowIconOpacity.ratioNote == nil)
-        // カスタム絵文字の倍率は、見出しに割合の基準を書かず、1がどの大きさかを説明に出す。名前の行と本文で同じ説明にする。
-        for item in [try #require(AppearanceTexts.body.customEmojiScale), try #require(AppearanceTexts.name.customEmojiScale)] {
-            #expect(item.ratioNote == "1で絵文字と同じ大きさ", "\(item.id)")
-        }
-        // 普通の絵文字の倍率は、1でいつもの大きさなのが倍率から分かるので、説明を出さない。
-        for item in [try #require(AppearanceTexts.body.emojiScale), try #require(AppearanceTexts.name.emojiScale), AppearanceCatalog.emojiOnlyScale] {
+        // 絵文字とカスタム絵文字の倍率は、どちらも見本で大きさが分かるので、説明を出さない。
+        for item in [try #require(AppearanceTexts.body.customEmojiScale), try #require(AppearanceTexts.body.emojiScale), try #require(AppearanceTexts.name.emojiScale), AppearanceCatalog.emojiOnlyScale] {
             #expect(item.ratioNote == nil, "\(item.id)")
         }
         #expect(AppearanceCatalog.linkCardImageWidthRatio.ratioNote == "画像はカードの高さの正方形より広くならない")

@@ -54,9 +54,9 @@ public enum PreviewPhoto: String, CaseIterable, Sendable {
 
 /// 見本の投稿と通知に使う画像の場所。画像はUIが用意し、通信しないで読めるURLで渡す（`ImageStores`の`localData`で返す）。
 public struct PreviewSampleSources: Sendable {
-    /// 見本のアカウントのアイコン。
+    /// 見本のアカウントのアバター。
     public var avatar: URL?
-    /// アニメーションを再生する設定の違いを見せる、動くアイコン。用意できなければnilにし、動かないアイコンを使う。
+    /// アニメーションを再生する設定の違いを見せる、動くアバター。用意できなければnilにし、動かないアバターを使う。
     public var animatedAvatar: URL?
     /// リンクカードの画像。外観ごとに用意する。
     public var darkCard: URL?
@@ -128,7 +128,7 @@ public enum AppearanceSampleElement: String, CaseIterable, Hashable, Sendable {
 
     public var title: String { PostLayoutEditorTexts.title(of: self) }
 
-    /// 何も選び直していないときの要素。標準のレイアウトの最初の部品の前置きは、ブーストでない投稿には出ないため。
+    /// 何も選び直していないときの要素。標準のレイアウトの最初の部品である投稿のコンテキストは、ブーストでない投稿には出ないため。
     public static let defaultSelection: Set<Self> = [.boost]
 
     /// 「見本」のメニューの節。
@@ -212,15 +212,15 @@ public struct AppearancePreviewSamples: Sendable {
         init(now: Date, sources: PreviewSampleSources, cardImage: URL?) {
             self.now = now
             let avatar = sources.avatar
-            // アニメーションを再生する設定の違いを見せるため、アイコンと絵文字には色相の回るアニメーション版を付ける。
+            // アニメーションを再生する設定の違いを見せるため、アバターと絵文字には色相の回るアニメーション版を付ける。
             let animated = sources.animatedAvatar ?? avatar
-            scia = Account(id: AppearancePreviewSamples.myAccountID, username: "scia", acct: "scia", displayName: "Scia", avatar: animated, avatarStatic: avatar)
             // カスタム絵文字の大きさを見せるため、アプリのアイコンを絵文字にする。
             let emojis = avatar.map { [CustomEmoji(shortcode: "scia", url: animated ?? $0, staticUrl: $0)] } ?? []
             self.emojis = emojis
             // 名前の絵文字とカスタム絵文字の大きさを見せるため、名前にも絵文字と本文と同じカスタム絵文字を付ける。
-            friend = Account(id: "preview-friend", username: "friend", acct: "friend@example.com", displayName: "ともだち🌱:scia:", avatar: animated, avatarStatic: avatar, emojis: emojis)
-            // 前置きの文字の絵文字を見せるため、ブーストした人の名前にカスタム絵文字を付ける。
+            scia = Account(id: AppearancePreviewSamples.myAccountID, username: "scia", acct: "scia", displayName: "自分🌱:scia:", avatar: animated, avatarStatic: avatar, emojis: emojis)
+            friend = Account(id: "preview-friend", username: "friend", acct: "friend@example.com", displayName: "他ユーザー🌱:scia:", avatar: animated, avatarStatic: avatar, emojis: emojis)
+            // 投稿のコンテキストの文字の絵文字を見せるため、ブーストした人の名前にカスタム絵文字を付ける。
             booster = Account(id: "preview-booster", username: "booster", acct: "booster@example.com", displayName: "ブーストした人:scia:", avatar: animated, avatarStatic: avatar, emojis: emojis)
             func photo(_ photo: PreviewPhoto, width: Int, height: Int, description: String? = nil) -> MediaAttachment {
                 let url = sources.photos[photo]
@@ -268,7 +268,7 @@ public struct AppearancePreviewSamples: Sendable {
                 keywordMatches: ["見本"]
             )
             // 引用元には、囲みの中の部品が出るよう、本文と画像を付ける。引用の絵文字の倍率と表示を見せるため、囲みの作者の名前と本文にカスタム絵文字を付ける。
-            let quotedAuthor = Account(id: AppearancePreviewSamples.myAccountID, username: "scia", acct: "scia", displayName: "Scia:scia:", avatar: avatar, emojis: emojis)
+            let quotedAuthor = Account(id: AppearancePreviewSamples.myAccountID, username: "scia", acct: "scia", displayName: "自分:scia:", avatar: avatar, emojis: emojis)
             quoted = Status(
                 id: "preview-quoted",
                 createdAt: now.addingTimeInterval(-3_600),
@@ -298,8 +298,8 @@ public struct AppearancePreviewSamples: Sendable {
         }
 
         /// 基本の投稿に`elements`を足した見本。要素は、その要素を見るのに要るものだけを足す。
-        /// 1件に同時に出ない要素（ブーストと返信の前置き、リンクカードと引用）は、あとの要素をもう1件に分けて並べる。リンクカードと引用は、引用の囲みのある投稿にはリンクカードを出さないため。
-        /// フィルターの注記は自分の投稿にしか出ないので、基本の投稿の書き手を替えずに、自分の投稿を1件足す。
+        /// 1件に同時に出ない要素（投稿のコンテキストのブーストと返信、リンクカードと引用）は、あとの要素をもう1件に分けて並べる。リンクカードと引用は、引用の囲みのある投稿にはリンクカードを出さないため。
+        /// 基本の投稿は自分の投稿にする。フィルターの警告は自分の投稿には出ないので、他ユーザーの投稿を1件足す。
         func compose(_ elements: Set<AppearanceSampleElement>, id: Status.ID) -> [Status] {
             let repliesSeparately = elements.contains(.boost) && elements.contains(.reply)
             let quotesSeparately = elements.contains(.linkCard) && elements.contains(.quote)
@@ -315,17 +315,17 @@ public struct AppearancePreviewSamples: Sendable {
             let main = status(
                 id,
                 minutes: 30,
-                account: friend,
+                account: scia,
                 content: content,
                 spoiler: elements.contains(.spoiler) ? "注意書き:scia:" : "",
                 media: elements.contains(.media) ? squareImages : [],
                 poll: elements.contains(.poll) ? poll : nil,
                 card: elements.contains(.linkCard) ? card : nil,
                 quote: elements.contains(.quote) && !quotesSeparately ? Quote(state: "accepted", quotedStatus: quoted(elements)) : nil,
-                replyingTo: replies ? scia : nil,
-                visibility: elements.contains(.visibility) ? .unlisted : .public,
+                replyingTo: replies ? friend : nil,
+                visibility: elements.contains(.visibility) ? .private : .public,
                 edited: elements.contains(.edited),
-                filtered: elements.contains(.filterWarning) ? [ownFilter] : [],
+                filtered: elements.contains(.filterNote) ? [ownFilter] : [],
                 favourited: elements.contains(.reactionGlow),
                 reblogged: elements.contains(.reactionGlow),
                 emojiReactions: elements.contains(.reactions) ? reactions : [],
@@ -333,13 +333,13 @@ public struct AppearancePreviewSamples: Sendable {
             )
             var result = [boosts ? Status(id: "\(id)-boost", createdAt: now.addingTimeInterval(-60), account: booster, content: "", spoilerText: "", url: nil, reblog: main) : main]
             if repliesSeparately {
-                result.append(status("\(id)-reply", minutes: 20, account: friend, content: "<p>返信です。</p>", replyingTo: scia))
+                result.append(status("\(id)-reply", minutes: 20, account: scia, content: "<p>返信です。</p>", replyingTo: friend))
             }
             if quotesSeparately {
                 result.append(quote(id: "\(id)-quote"))
             }
-            if elements.contains(.filterNote) {
-                result.append(status("\(id)-note", minutes: 15, account: scia, content: "<p>自分のフィルターに一致した自分の投稿です。</p>", filtered: [ownFilter]))
+            if elements.contains(.filterWarning) {
+                result.append(status("\(id)-filtered", minutes: 15, account: friend, content: "<p>フィルターに一致した投稿です。</p>", filtered: [ownFilter]))
             }
             if elements.contains(.nextPosts) {
                 // 基本の投稿とのあいだに区切り線と行の余白を、2件のあいだに返信の線を出す。ブーストの行は返信の線でつながないので、2件を足す。
@@ -362,6 +362,9 @@ public struct AppearancePreviewSamples: Sendable {
             // 基本の投稿はお気に入りとブーストの両方をしているので、片方だけのときの光は、お気に入りだけをした投稿で見せる。
             case .choice(.reactionGlowFillsWidthWhenAlone): [wide]
             case .value(AppearanceCatalog.mediaBesideSide), .choice(.tiltsStackedPhotos): onlyEmbedIsBeside ? quoteSample : []
+            // 公開範囲のアイコンの要素は、フォロワーのみの投稿で見せる。ほかの公開範囲のスイッチは、その公開範囲の投稿で見せる。
+            case .choice(.showsVisibilitySymbol(let visibility)) where visibility != .private:
+                [status("visibility", minutes: 6, account: scia, content: "<p>\(VisibilityOption(visibility.visibility).title)の投稿です。</p>", visibility: visibility.visibility)]
             default: []
             }
         }
@@ -451,7 +454,7 @@ public struct AppearancePreviewSamples: Sendable {
 public struct NotificationAppearancePreviewSamples: Sendable {
     public static let myAccountID = AppearancePreviewSamples.myAccountID
 
-    /// 見本の通知が使う写真。UIは、この写真とアイコン（`PreviewSampleSources.avatar`）だけを用意すればよい。
+    /// 見本の通知が使う写真。UIは、この写真とアバター（`PreviewSampleSources.avatar`）だけを用意すればよい。
     /// サムネイル同士のgapが見えるよう、違う写真を2枚付ける。同じ人の写真にし、クレジットを1行に収める。
     public static let photos: [PreviewPhoto] = [.gridFirst, .gridSecond]
 
@@ -476,7 +479,7 @@ public struct NotificationAppearancePreviewSamples: Sendable {
     }
 
     /// 分類ごとに出す見本。その分類の項目が効く部品の出る、なるべく小さい通知を選び、既定の設定では見本の枠に収まるようにする。
-    /// 種類の記号の文字の列とのすき間は、メンションなどの前置きの記号にも効くので、メンションも出す。
+    /// 種類のアイコンの文字の列とのすき間は、メンションなどの通知のコンテキストのアイコンにも効くので、メンションも出す。
     private static let groupSamples: [AppearanceGroup.ID: [String]] = [
         "group": ["group"],
         "header": ["follow"],
@@ -490,8 +493,8 @@ public struct NotificationAppearancePreviewSamples: Sendable {
 
     private static func notifications(date: Date, sources: PreviewSampleSources) -> [MastodonNotification] {
         let avatar = sources.avatar
-        let scia = Account(id: myAccountID, username: "scia", acct: "scia", displayName: "Scia", avatar: avatar)
-        let friend = Account(id: "preview-friend", username: "friend", acct: "friend@example.com", displayName: "ともだち", avatar: avatar)
+        let scia = Account(id: myAccountID, username: "scia", acct: "scia", displayName: "自分", avatar: avatar)
+        let friend = Account(id: "preview-friend", username: "friend", acct: "friend@example.com", displayName: "他ユーザー", avatar: avatar)
         let others = ["さくら", "もみじ", "つばき"].enumerated().map { index, name in
             Account(id: "preview-other-\(index)", username: "other\(index)", acct: "other\(index)@example.com", displayName: name, avatar: avatar)
         }
@@ -523,9 +526,9 @@ public struct NotificationAppearancePreviewSamples: Sendable {
             mentions: [Mention(id: scia.id, username: scia.username, url: nil, acct: scia.acct)]
         )
         return [
-            // 分類を並べた画面に出す、部品の少ない通知。誰が何をしたかの行と、種類の記号と、ハンドルを見せる。
+            // 分類を並べた画面に出す、部品の少ない通知。誰が何をしたかの行と、種類のアイコンと、ハンドルを見せる。
             MastodonNotification(id: "preview-follow", type: .follow, createdAt: date, account: friend),
-            // まとめた通知のアイコンを見せる、誰が何をしたかの行だけのまとめた通知。
+            // まとめた通知のアバターを見せる、誰が何をしたかの行だけのまとめた通知。
             MastodonNotification(
                 id: "preview-group", type: .follow, createdAt: date, account: others[0],
                 groupKey: "follow-preview", notificationsCount: 5, sampleAccounts: others + [friend]

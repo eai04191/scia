@@ -73,11 +73,11 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     private var openingInset: CGFloat = 0
     /// 画面に出るときに、この行の上端をウインドウのこの高さに置く。
     private var pendingOpening: (id: ItemID, windowY: CGFloat)?
-    /// 投稿のアイコンやブーストした人の行がタップされたとき、またはメニューで選ばれたときに、そのアカウントを渡して呼ぶ。
+    /// 投稿のアバターやブーストした人の行がタップされたとき、またはメニューで選ばれたときに、そのアカウントを渡して呼ぶ。
     var onOpenProfile: ((Account) -> Void)?
     /// 人の行を左へスワイプして「外す」を選択した。リストのメンバー、ミュートしたユーザー、ブロックしたユーザーの画面でだけ渡す。
     var onRemoveAccount: ((Account) -> Void)?
-    /// 人の行を左へスワイプして出すボタンの名前と記号。
+    /// 人の行を左へスワイプして出すボタンの名前とアイコン。
     var accountRemoval = (title: TimelineScreenTexts.removeAccount, symbolName: "person.badge.minus")
     /// アカウントの全体を持たない相手（メンション）のプロフィールを、IDで開く。
     var onOpenProfileID: ((String) -> Void)?
@@ -148,17 +148,17 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     /// 絵文字の画像のURLから、それを描く行を引く。画像が届くたびに全部の行の絵文字を集め直さないため、行か引用元の変更が変わったときだけ作り直す。
     /// 絵文字ピッカーを流す間は、ほぼ毎フレーム画像が届き、そのたびに集め直すと、行の数に比例してメインスレッドを使っていた。
     private var emojiURLIndex: [URL: [ItemID]]?
-    /// メニューを開いている間に届いたアイコンを、メニューを組み直さずに差し替える。
+    /// メニューを開いている間に届いたアバターを、メニューを組み直さずに差し替える。
     let contextMenuIcons = ContextMenuIconSwapper()
     /// 行を触れた位置。行のタップの処理は選択した位置を受け取らないため、タップでメニューを出す位置にする。
     let touchRecorder = TouchLocationRecorder()
     /// 行の長押しにメニュー以外を選んだときに、長押しを受ける。
     var rowLongPress: ObjectLongPress?
-    /// 組んでいるメニューで、アイコンを読んでから差し替える人。メニューを組み終えたら、まとめて読み始める。
+    /// 組んでいるメニューで、アバターを読んでから差し替える人。メニューを組み終えたら、まとめて読み始める。
     var pendingMenuIcons: [PendingMenuIcon] = []
     /// 前回`setEntries`で並べた配列。次に渡された`keepingRowContentsOf`と同じ配列かを、中身を比べずに確かめるために持つ。
     private var appliedEntries: [TimelineEntry] = []
-    /// 隣の行とアイコン同士を線でつなぐ行。並びが変わるたびに決め直す。
+    /// 隣の行とアバター同士を線でつなぐ行。並びが変わるたびに決め直す。
     private var replyConnections: [ItemID: ReplyConnection] = [:]
     /// すぐ上の行が返信先なら、返信のラベルを出さない。スレッドのように古い順に並べるタイムラインで、線で返信先が分かるため。
     /// ただし、スレッドで選択した投稿（`threadFocusID`）にはラベルを残す。新しい順に並べるタイムラインでは、返信先は下の行になるため使わない。
@@ -342,6 +342,8 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     var isAppearancePreview = false
     /// 「投稿の見た目」の見本で、行のガイド線のためにエンジンにコンテナと子の枠を返させる（docs/appearance.mdの「ガイド線」）。
     var showsLayoutGuides = false
+    /// リストのセクションの地を描くか。セクションの地は、中身の上下に表示の高さの分まで伸びる。画面を読み込む前に決める。
+    var drawsListBackground = true
     /// 見本の行を値の変更で描き直す直前に呼ぶ。部品を新しい位置へ動かすならtrue、動かさずに替えるならfalse。見本に重ねて描くガイド線を、部品と同じに動かすため。
     var onPreviewSettingsChange: ((_ animates: Bool) -> Void)?
 
@@ -1253,7 +1255,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         }
     }
 
-    /// 通知のアイコンは文字に差し込んでいるため、届いたらその人からの通知を再描画する。投稿のアイコンはビューが自分で受け取る。
+    /// 通知のアバターは文字に差し込んでいるため、届いたらその人からの通知を描き直す。投稿のアバターはビューが自分で受け取る。
     private func avatarImageDidLoad(_ key: AvatarImageKey) {
         let ids = dataSource.snapshot().itemIdentifiers.filter { id in
             guard case .notification(let notification) = entries[id] else { return false }
@@ -2255,13 +2257,16 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     private func makeLayout() -> UICollectionViewLayout {
         var configuration = UICollectionLayoutListConfiguration(appearance: .plain)
         configuration.footerMode = isAppearancePreview ? .none : .supplementary
+        if !drawsListBackground {
+            configuration.backgroundColor = .clear
+        }
         configuration.headerMode = headerView == nil ? .none : .supplementary
         // ヘッダー画像をナビゲーションバーのすぐ下から置く。
         configuration.headerTopPadding = 0
         // 線で下の行とつながっている行も、区切り線を出さない。つながった行を1つの会話として見せるため。
         configuration.itemSeparatorHandler = { [weak self] indexPath, separator in
             guard let self, let id = self.dataSource.itemIdentifier(for: indexPath) else { return separator }
-            // 線は本文の左端から引く。アイコンの下を空けるときは、アイコンの列に線を入れない。決まりはdocs/post-header-layout.mdにある。
+            // 線は本文の左端から引く。アバターの下を空けるときは、アバターの列に線を入れない。決まりはdocs/post-header-layout.mdにある。
             var separator = self.listStyle.separator(
                 separator,
                 isFirst: indexPath.item == 0,
@@ -2383,7 +2388,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
             // 注意書きの開閉で本文の有無が変わっても、区切り線の位置は変えない。
             return settings.postSeparatorLeading(baseLayout(for: status))
         case .notification(let notification):
-            // メンションなどは投稿の行として描くので、投稿と同じ。ほかの通知の行は、アイコンの列の右に文字を置く。
+            // メンションなどは投稿の行として描くので、投稿と同じ。ほかの通知の行は、アバターの列の右に文字を置く。
             return notification.layout == .post && notification.status != nil ? settings.postSeparatorLeading : textColumn
         case .account, .notificationRequest:
             return textColumn
@@ -2391,14 +2396,14 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
             // システムのリストの部品で組む行。投稿や人の行と揃えるため、文字の列から引く。
             return textColumn
         case .gap, .unreadable:
-            // システムのリストの部品で組む行。任せると、ギャップの行は行の余白から、読めなかった投稿の行は記号の右の文字から引き、右端も手前で止まって投稿の行の線と揃わないため、文字の列から引く。
+            // システムのリストの部品で組む行。任せると、すき間の行は行の余白から、読めなかった投稿の行はアイコンの右の文字から引き、右端も手前で止まって投稿の行の線と揃わないため、文字の列から引く。
             return textColumn
         }
     }
 
     /// クラッシュした投稿の行を、読めない行に差し替える。決まりはdocs/crash-quarantine.mdにある。
     private func quarantined(_ entry: TimelineEntry) -> TimelineEntry {
-        guard let statusID = entry.quarantinableStatusID, crashGuard.isQuarantined(statusID) else { return entry }
+        guard !isAppearancePreview, let statusID = entry.quarantinableStatusID, crashGuard.isQuarantined(statusID) else { return entry }
         if let url = entry.targetStatus?.displayed.url {
             notices?.quarantinedPageURLs[statusID] = url
         }
@@ -2443,7 +2448,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
             let startsNewRow = cell.itemID != id
             cell.itemID = id
             cell.crashGuard = self.crashGuard
-            cell.crashMarkID = entry.quarantinableStatusID
+            cell.crashMarkID = isAppearancePreview ? nil : entry.quarantinableStatusID
             self.crashGuard.mark(cell.crashMarkID)
             #if DEBUG
             if cell.crashMarkID != nil { DebugFaults.crashIfRequestedOnRow() }
@@ -2668,7 +2673,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     private static let smoothDuration: TimeInterval = 0.5
 
     /// - Parameters:
-    ///   - isPinned: プロフィールの上に置く、固定された投稿。前置きに固定されていることを出す。
+    ///   - isPinned: プロフィールの上に置く、固定された投稿。投稿のコンテキストに固定されていることを出す。
     ///   - itemID: この中身を置く行。注意書きを開閉したときに、この行の画面上の位置を保つ。
     ///   - translatesBody: 本文を自動翻訳の訳文で出してよい。通知の中の投稿では訳さない。
     func contentConfiguration(for status: Status, isPinned: Bool = false, itemID: ItemID? = nil, translatesBody: Bool = true, base: UIListContentConfiguration) -> PostContentConfiguration {
@@ -2685,7 +2690,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         // 閉じた注意書きで隠すものは、行の状態を当てたレイアウト（`layout(for:itemID:)`）で外してある。
         configuration.spoilerHidesContent = false
         configuration.replyConnection = connection
-        // スレッドで開いた投稿だけがアイコンを出すとき、隣の投稿はレイアウトどおりアイコンを出さないので、線でつなぐ先がない。
+        // スレッドで開いた投稿だけがアバターを出すとき、隣の投稿はレイアウトどおりアバターを出さないので、線でつなぐ先がない。
         if !settings.postLayout.parts.contains(.avatar) {
             configuration.showsReplyLines = false
         }
@@ -2761,7 +2766,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         }
         configuration.filterWarning = filterWarning(of: status, base: base)
         configuration.spoiler = spoiler(of: status, base: base, builder: builder)
-        // フィルターの警告を閉じている間は、注意書きの文字と添付の記号も出さない（docs/post-layout.mdの「表示」）。
+        // フィルターの警告を閉じている間は、注意書きの文字と添付のアイコンも出さない（docs/post-layout.mdの「表示」）。
         if configuration.filterWarning?.isCollapsed == true {
             configuration.spoilerText = nil
             configuration.attachmentSymbols = []
@@ -2853,7 +2858,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     #endif
 
     /// プレビューの見本で、リンクを押す操作と、開閉する操作だけを残す（docs/appearance.mdの「プレビュー」）。リンクは、見本の写真のクレジットを開けるようにするため。
-    /// ほかの操作（サムネイル、投票、名前やアイコンなど）は、見本を変えたり別の画面を開いたりするので外す。
+    /// ほかの操作（サムネイル、投票、名前やアバターなど）は、見本を変えたり別の画面を開いたりするので外す。
     static func keepingPreviewActions(_ configuration: PostContentConfiguration) -> PostContentConfiguration {
         var kept = configuration
         kept.onSelectMedia = nil
@@ -2893,7 +2898,8 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         guard !isAppearancePreview, let itemID else { return layout(for: shown).parts.contains(.actionBar) || showsActionBarInPreview }
         guard let entry = entries[itemID], canShowActionBar(in: entry) else { return false }
         // 「アクションバーを開いたとき」で置いていれば、開いている間だけレイアウトに残る。置いていなければ、開いたときに一番下に足す。
-        return layout(for: shown, itemID: itemID).parts.contains(.actionBar) || (openActionBarItemID == itemID && !baseLayout(for: shown).parts.contains(.actionBar))
+        // 「表示」がオフのアクションバーは、置いていないものとして引き出しで開く（`PostLayout.opensActionBar`と同じ）。
+        return layout(for: shown, itemID: itemID).parts.contains(.actionBar) || (openActionBarItemID == itemID && !baseLayout(for: shown).removingHiddenChildren.parts.contains(.actionBar))
     }
 
     /// アクションバーの中身。無効の項目は、メニューと同じ組み方で決めて薄く描く。
@@ -2953,7 +2959,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     private var hasPreparedActionBar = false
 
     /// タップか長押しかスワイプに「アクションバーを開く」を割り当てていれば、タイムラインを出したあとに、見えている投稿のアクションバーを1つ組んで捨てる。
-    /// 起動して初めて開くときは、アクションバーの部品と記号の画像を初めて作り、投稿のメニューのツリーも初めて組むので、選択してから最初のコマまでが2回目より大きく遅れ、
+    /// 起動して初めて開くときは、アクションバーの部品とアイコンの画像を初めて作り、投稿のメニューの木も初めて組むので、押してから最初のコマまでが2回目より大きく遅れ、
     /// 動き始めのコマが飛んで見えた（シミュレーターで、初めては73ミリ秒、2回目は6ミリ秒）。先に組んでおけば、初めて開くときも2回目と同じになる。
     /// アクションバーを置いたレイアウトでは、投稿を組むときにアクションバーも組むので、ここでは組まない。
     private func prepareActionBarIfNeeded() {
@@ -2977,7 +2983,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
             let height = bar.systemLayoutSizeFitting(CGSize(width: width, height: UIView.layoutFittingCompressedSize.height), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
             bar.frame.size.height = height
             bar.layoutIfNeeded()
-            // 画面に出していない部品は描かれないので、記号の画像は別に一度描いておく。初めて描くときの重さが、初めて開いたコマに残るため。
+            // 画面に出していない部品は描かれないので、アイコンの画像は別に一度描いておく。初めて描くときの重さが、初めて開いたコマに残るため。
             bar.drawForPreparation()
         }
     }
@@ -2992,7 +2998,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
 
     /// 開いたアクションバーを、上の端から下へ、まわりのアイテムと同じスプリングで切り抜いて現す。
     /// 開く前の投稿の下の余白は、開いたあとのアクションバーの上の部分に重なるので、投稿の切り抜き（`revealGrowth`）だけでは、その部分が最初のコマで一度に見えた。
-    /// 投稿全体の切り抜きをアクションバーの上の端から広げ直すと、アイコンの下の端がアクションバーの上の端より下に出る短い投稿で、開く前から見えていたアイコンまで一度消えるため、アクションバーだけを切り抜く。
+    /// 投稿全体の切り抜きをアクションバーの上の端から広げ直すと、アバターの下の端がアクションバーの上の端より下に出る短い投稿で、開く前から見えていたアバターまで一度消えるため、アクションバーだけを切り抜く。
     private func revealActionBarFromItsTop(of id: ItemID, duration: TimeInterval) {
         guard duration > 0, view.window != nil, !UIAccessibility.isReduceMotionEnabled,
               let bar = (cell(for: id)?.contentView as? PostContentView)?.postBody.actionBar
@@ -3442,7 +3448,7 @@ extension TimelineViewController: UICollectionViewDelegate {
 }
 
 extension TimelineViewController: UICollectionViewDataSourcePrefetching {
-    /// スクロールで画面に入りそうな行のアイコンを読み始める。
+    /// スクロールで画面に入りそうな行のアバターを読み始める。
     func collectionView(_ collectionView: UICollectionView, prefetchItemsAt indexPaths: [IndexPath]) {
         prefetchAvatars(for: indexPaths.compactMap { dataSource.itemIdentifier(for: $0).flatMap { entries[$0] } })
     }

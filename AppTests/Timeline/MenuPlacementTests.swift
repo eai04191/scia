@@ -42,7 +42,7 @@ struct MenuPlacementTests {
         return elements.map(describe).joined(separator: "|")
     }
 
-    /// 投稿のメニューのサブメニュー、行のアイコンの長押し、本文のメンションの長押しで、同じ見出し、項目、並びになる。
+    /// 投稿のメニューのサブメニュー、行のアバターの長押し、本文のメンションの長押しで、同じ見出し、項目、並びになる。
     /// プロフィール画面の「…」は、「プロフィール」を除いて同じになる。
     @Test func sameMenuFromEveryPlace() throws {
         let settings = makeSettings()

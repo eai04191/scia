@@ -34,7 +34,7 @@ final class ObjectInteractionTests {
         return (highlight, dismissal)
     }
 
-    /// アイコンは、選択したビューを今の角丸の形のまま持ち上げ、同じ形で戻す。
+    /// アバターは、押したビューを今の角丸の形のまま持ち上げ、同じ形で戻す。
     @Test func shapeLiftsTheViewWithItsCorners() throws {
         defer { window.isHidden = true }
         let avatar = UIView(frame: CGRect(x: 20, y: 100, width: 48, height: 48))

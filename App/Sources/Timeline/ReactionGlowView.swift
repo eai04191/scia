@@ -280,7 +280,7 @@ final class ReactionGlowView: UIView {
             let distance = max(abs(target.boost - levels.boost), abs(target.favourite - levels.favourite))
             var next = Fade(from: levels, to: target, duration: duration * distance)
             // 散らしたアイコンが入れ替わる途中で、元の状態へ戻されたときは、今見えている位置と不透明度から逆向きにたどる。
-            // 新しく始めると、沈みかけた記号が元の位置と不透明度へぱっと戻るため。
+            // 新しく始めると、沈みかけたアイコンが元の位置と濃さへぱっと戻るため。
             if let previous = fade, target == previous.iconFrom {
                 next.iconFrom = previous.iconTo
                 next.iconTo = previous.iconFrom
@@ -486,8 +486,8 @@ final class ReactionGlowView: UIView {
             let slotProgress = fade?.iconProgress(delay: delay) ?? 1
             let toFavourite = isFavourite(at: x, in: targetGradient, levels: target) ?? isFavourite(at: x, in: sourceGradient, levels: source) ?? false
             let fromFavourite = isFavourite(at: x, in: sourceGradient, levels: source) ?? toFavourite
-            // 入れ替わる置き場所は、前半で古い記号を光源へ沈めながら消し、後半で新しい記号を光源から昇らせながら出す。
-            // 2つの形を同時に見せないため。沈む深さは、記号が下の端の向こうへ隠れきるところまで。視差効果を減らす設定では動かさない。
+            // 入れ替わる置き場所は、前半で古いアイコンを光源へ沈めながら消し、後半で新しいアイコンを光源から昇らせながら出す。
+            // 2つの形を同時に見せないため。沈む深さは、アイコンが下の端の向こうへ隠れきるところまで。視差効果を減らす設定では動かさない。
             let changes = fromFavourite != toFavourite
             let sinkDepth = UIAccessibility.isReduceMotionEnabled ? 0 : lift + drawnSize
             let leaving = changes ? min(slotProgress * 2, 1) : 0
@@ -630,7 +630,7 @@ private struct IconPlacement {
     var x: CGFloat
     /// アイコンの下の端の位置。
     var bottom: CGFloat
-    /// 記号の文字の大きさ。描いた画像は、これより少し高くなる。
+    /// アイコンの文字の大きさ。描いた画像は、これより少し高くなる。
     var size: CGFloat
     /// 描いた画像の高さの上限。超えるときは縮める。
     var maxHeight: CGFloat

@@ -13,7 +13,7 @@ struct AccountRowContentTests {
         }
     }
 
-    /// 大きな文字の設定で名前とハンドルがアイコンより高くなっても、文字を縮めずに行を伸ばす。
+    /// 大きな文字の設定で名前とハンドルがアバターより高くなっても、文字を縮めずに行を伸ばす。
     @Test(arguments: [17.0, 40.0])
     func labelsKeepTheirHeight(fontSize: CGFloat) throws {
         let vc = TimelineViewController(settings: .isolated(), refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, mediaImages: .offline, avatarImages: .offline)

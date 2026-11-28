@@ -14,7 +14,7 @@ struct PostActionBarContent: Equatable {
     var lightFavouriteIsYellow: Bool
     /// ボタンのヒット領域を、アイコンの左端から左（右から左へ書く言語では右）へ広げる長さ。左隣のボタンと重なる部分は、このボタンが受ける。
     var leadingHitReach: CGFloat
-    /// ボタンを並べている投稿。同じ投稿のまま状態が変わったときだけ、記号を変形でつなぐ。
+    /// ボタンを並べている投稿。同じ投稿のまま状態が変わったときだけ、アイコンを変形でつなぐ。
     var statusID: Status.ID?
 }
 
@@ -147,7 +147,7 @@ final class PostActionBarView: UIView {
         shownButtons.compactMap { $0.countFrame(in: space) }
     }
 
-    /// 画面に出さずに、アクションバーを一度描く。初めて開く前に、記号の画像と文字を描く重さを済ませておくため（`TimelineViewController.prepareActionBarIfNeeded`）。
+    /// 画面に出さずに、アクションバーを一度描く。初めて開く前に、アイコンの画像と文字を描く重さを済ませておくため（`TimelineViewController.prepareActionBarIfNeeded`）。
     func drawForPreparation() {
         guard bounds.width > 0, bounds.height > 0 else { return }
         _ = UIGraphicsImageRenderer(bounds: bounds).image { context in

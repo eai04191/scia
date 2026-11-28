@@ -18,7 +18,7 @@ final class TabArrangement {
     var onShownItemChange: (() -> Void)?
     /// 切り替えタブで開く項目が変わったとき。起動し直しても同じ項目から開けるよう、保存するのに使う。
     var onSwitchSelectionChange: ((TabItem) -> Void)?
-    /// 記号の代わりに出すアイコン。タブに置いたプロフィールのその人のアイコン。なければ項目の記号を出す。
+    /// アイコンの代わりに出すアバター。タブに置いたプロフィールのその人のアバター。なければ項目のアイコンを出す。
     /// 変わったら`refreshIcons`で出し直す。
     var icon: ((TabItem) -> ProfileTabIcons.Icon?)?
 
@@ -333,7 +333,7 @@ final class TabArrangement {
         return UIMenu(children: origin == .title ? [timelineGroup, customize] : [customize, timelineGroup])
     }
 
-    /// 記号の代わりに出すアイコンが変わったら、作ってあるタブのアイコンを出し直す。
+    /// アイコンの代わりに出すアバターが変わったら、作ってあるタブのアイコンを出し直す。
     func refreshIcons() {
         for (item, itemTab) in itemTabs {
             setImage(of: itemTab.tab, for: item)
@@ -357,13 +357,13 @@ final class TabArrangement {
         tab.selectedImage = icon?.selectedTab ?? (inTextColors ? Self.coloredSymbol(item.symbolName, color: .label) : nil)
     }
 
-    /// `drawsTabsInTextColors`で描くタブのアイコン。`unselectedItemTintColor`も`UITabBarAppearance`も効かないため、色を付けた記号で渡す。
-    /// 塗りつぶしの版がある記号は、タブバーが塗りつぶしの版に差し替えて付けた色を落とすので、初めから塗りつぶしの版を渡す。
+    /// `drawsTabsInTextColors`で描くタブのアイコン。`unselectedItemTintColor`も`UITabBarAppearance`も効かないため、色を付けたアイコンで渡す。
+    /// 塗りつぶしの版があるアイコンは、タブバーが塗りつぶしの版に差し替えて付けた色を落とすので、初めから塗りつぶしの版を渡す。
     private static func coloredSymbol(_ name: String, color: UIColor) -> UIImage? {
         (UIImage(systemName: name + ".fill") ?? UIImage(systemName: name))?.withTintColor(color, renderingMode: .alwaysOriginal)
     }
 
-    /// アクセントカラーを選び直したら、アイコンを出し直す。本文の色の濃淡で描くかと、プロフィールのアイコンの、選んでいるときの縁の色が変わるため。
+    /// アクセントカラーを選び直したら、アイコンを出し直す。本文の色の濃淡で描くかと、プロフィールのアバターの、選んでいるときの縁の色が変わるため。
     private func observeAccentColor() {
         withObservationTracking {
             _ = settings.accentColor

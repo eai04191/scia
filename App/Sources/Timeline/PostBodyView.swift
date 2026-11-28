@@ -111,7 +111,7 @@ struct EmbedActions {
     /// カードのタップと長押し。渡すと、タップは`open`の代わりにこれで行い、長押しではカードの対象のメニューか、選んだ操作を行う。
     /// 決まりはdocs/object-actions.mdにある。
     var target: (any ObjectActionTarget)?
-    /// カードの作者のアイコンのタップと長押し。
+    /// 囲みの作者のアバターのタップと長押し。
     var accountTarget: (any ObjectActionTarget)?
     /// カードのサムネイルがタップされたときに、何番目の添付ファイルかと、並べているビューを渡して呼ぶ。
     var selectMedia: ((Int, MediaGridView) -> Void)?
@@ -119,7 +119,7 @@ struct EmbedActions {
     var revealMedia: (() -> Void)?
     /// カードの本文のリンクがタップされたときに、その行き先を渡して呼ぶ。
     var openLink: ((RichText.LinkDestination) -> Void)?
-    /// カードの作者のアイコンがタップされたときに呼ぶ。
+    /// 囲みの作者のアバターがタップされたときに呼ぶ。
     var openAccount: (() -> Void)?
     /// カードの注意書きかフィルターの警告が選択されたときに、選択されたボックスの種類を渡して呼ぶ。
     var toggleSpoiler: ((PostBodyContent.Spoiler.Kind) -> Void)?
@@ -1159,7 +1159,7 @@ final class PostBodyView: UIView {
         let filterNoteLabel = loadedFilterNoteLabel()
         filterNoteLabel.isHidden = false
         filterNoteLabel.attributedText = note
-        // 先頭の記号は画像の文字なので、読み上げでは除く。
+        // 先頭のアイコンは画像の文字なので、読み上げでは除く。
         filterNoteLabel.accessibilityLabel = (spoken ?? note).string.trimmingCharacters(in: CharacterSet(charactersIn: "\u{FFFC}").union(.whitespaces))
     }
 
@@ -1273,7 +1273,7 @@ extension PostBodyView {
         case .reactions: measureReactions(width: width)
         case .filterNote: measureFilterNote(width: width)
         case .actionBar: Self.shown(actionBarView).map { Self.box($0, width: width) }
-        case .contextSymbol, .boosterAvatar, .contextText, .avatar, .name, .handle, .time, .visibility, .edited, .spoilerText, .attachmentSymbols, .translationMark: nil
+        case .contextSymbol, .contextAvatar, .contextText, .avatar, .name, .handle, .time, .visibility, .edited, .spoilerText, .attachmentSymbols, .translationMark: nil
         }
     }
 

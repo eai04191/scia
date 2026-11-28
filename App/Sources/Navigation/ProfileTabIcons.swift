@@ -2,8 +2,8 @@ import Observation
 import SciaCore
 import UIKit
 
-/// タブに置いたプロフィールで、記号の代わりに出すその人のアイコン。決まりはdocs/tabs.mdの「プロフィール」にある。
-/// 読んだアイコンをアカウントのIDごとに持ち、描くたびに、今のアイコンの形の設定で切り抜く。
+/// タブに置いたプロフィールで、アイコンの代わりに出すその人のアバター。決まりはdocs/tabs.mdの「プロフィール」にある。
+/// 読んだアバターをアカウントのIDごとに持ち、描くたびに、今のアバターの形の設定で切り抜く。
 @MainActor
 @Observable
 final class ProfileTabIcons {
@@ -16,12 +16,12 @@ final class ProfileTabIcons {
         let menu: UIImage
     }
 
-    /// タブバーのアイコンの一辺。タブバーは記号を描く大きさを公開していないため、並ぶ記号と大きさがそろって見える値にした。
+    /// タブバーのアイコンの一辺。タブバーはアイコンを描く大きさを公開していないため、並ぶアイコンと大きさがそろって見える値にした。
     static let tabSide: CGFloat = 28
     /// 選んでいるときの縁の太さ。
     private static let ringWidth: CGFloat = 2
 
-    /// 読むアイコンの一辺。大きいほうに合わせて読み、小さいほうは縮めて描く。
+    /// 読むアバターの一辺。大きいほうに合わせて読み、小さいほうは縮めて描く。
     static var loadSide: CGFloat {
         max(tabSide, AvatarIcon.menuSide)
     }
@@ -29,9 +29,9 @@ final class ProfileTabIcons {
     @ObservationIgnored private let settings: AppSettings
     @ObservationIgnored private var avatars: [String: UIImage] = [:]
     @ObservationIgnored private var sources: [String: URL] = [:]
-    /// アイコンが変わるたびに増える。設定の並びは、これが変わったら行を再描画する。
+    /// アバターが変わるたびに増える。設定の並びは、これが変わったら行を描き直す。
     private(set) var revision = 0
-    /// アイコンが変わったとき。届いたときと、アイコンの形の設定を変えたとき。アクセントカラーで変わる縁は、タブバーが選び直しを見張って再描画させる。
+    /// アバターが変わったとき。届いたときと、アバターの形の設定を変えたとき。アクセントカラーで変わる縁は、タブバーが選び直しを見張って描き直させる。
     @ObservationIgnored var onChange: (() -> Void)?
 
     init(settings: AppSettings) {
@@ -50,7 +50,7 @@ final class ProfileTabIcons {
         changed()
     }
 
-    /// 並びから外したプロフィールのアイコンを捨てる。
+    /// 並びから外したプロフィールのアバターを捨てる。
     func removeAvatars(except accountIDs: Set<String>) {
         sources = sources.filter { accountIDs.contains($0.key) }
         let kept = avatars.filter { accountIDs.contains($0.key) }
@@ -59,7 +59,7 @@ final class ProfileTabIcons {
         changed()
     }
 
-    /// 項目のアイコンを読んであるか。
+    /// 項目のアバターを読んであるか。
     func hasAvatar(for item: TabItem) -> Bool {
         guard case .profile(let accountID, _, _) = item else { return false }
         return avatars[accountID] != nil
@@ -70,7 +70,7 @@ final class ProfileTabIcons {
         onChange?()
     }
 
-    /// 項目に出すアイコン。プロフィールでないか、アイコンをまだ読んでいなければnil。
+    /// 項目に出すアバター。プロフィールでないか、アバターをまだ読んでいなければnil。
     func icon(for item: TabItem) -> Icon? {
         guard case .profile(let accountID, _, _) = item, let avatar = avatars[accountID] else { return nil }
         let shape = settings.avatarShape
@@ -80,7 +80,7 @@ final class ProfileTabIcons {
         return Icon(tab: tab, selectedTab: selectedTab, menu: menu)
     }
 
-    /// 縁の内側にアイコンを縮めて置き、`color`の縁で囲む。大きさは選んでいないときと同じにし、選んでもタブの中身がずれないようにする。
+    /// 縁の内側にアバターを縮めて置き、`color`の縁で囲む。大きさは選んでいないときと同じにし、選んでもタブの中身がずれないようにする。
     /// 画像に描き込むので、ビューのティントカラーを引き継ぐ`UIColor.tintColor`では描けない。アクセントカラーの設定の色を渡す。
     private static func ringed(_ avatar: UIImage, shape: AvatarShape, color: UIColor) -> UIImage? {
         let gap = ringWidth * 2
@@ -88,7 +88,7 @@ final class ProfileTabIcons {
         let bounds = CGRect(x: 0, y: 0, width: tabSide, height: tabSide)
         let format = UIGraphicsImageRendererFormat.preferred()
         format.opaque = false
-        // 縁はアイコンと同じ角の曲線で描くため、層の枠線に描かせる（`AvatarIcon.shapeImage`）。
+        // 縁はアバターと同じ角の曲線で描くため、層の枠線に描かせる（`AvatarIcon.shapeImage`）。
         let ring = CALayer()
         ring.bounds = bounds
         ring.borderWidth = ringWidth

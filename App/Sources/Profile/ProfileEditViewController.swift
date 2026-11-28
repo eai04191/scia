@@ -61,7 +61,7 @@ final class ProfileEditViewController: UIViewController {
     /// 最後に書いていた入力欄。絵文字ピッカーで選んだ絵文字をここに入れ、閉じたらキーボードを戻す。
     private weak var lastFocusedInput: (any UITextInput & UIView)?
     private lazy var emojiPalette: EmojiPaletteView = makeEmojiPalette()
-    private var emojiSheet: EmojiPaletteSheet?
+    private var emojiSheet: PalettePickerSheet?
     private var paletteRecentKeys: [String] = []
     private var isObservingEmojiPalette = false
     private var lastKeyboardHeight: CGFloat = 0
@@ -156,7 +156,7 @@ final class ProfileEditViewController: UIViewController {
         Task(.action) { [editor] in await editor.loadFeaturedTags() }
         Task(.action) { [editor] in await editor.loadEndorsements() }
         await editor.load()
-        // プロフィールを開くときと同じく、アイコンとヘッダー画像を上限まで待ってから表を出す。表を出したあとに画像が1コマで入らないようにするため。
+        // プロフィールを開くときと同じく、アバターとヘッダー画像を上限まで待ってから表を出す。表を出したあとに画像が1コマで入らないようにするため。
         if case .loaded(let source) = editor.source {
             imagesCell.apply(account: source.account, mediaImages: mediaImages, avatarShape: settings.avatarShape)
             await imagesCell.waitForImages(within: .seconds(tuning.value(of: TuningCatalog.profileAvatarWait)), clock: clock)
@@ -1023,7 +1023,7 @@ final class ProfileEditViewController: UIViewController {
         tableAboveSheet?.constant = -height
         tableAboveSheet?.isActive = true
         // 独自の高さはシートの下のセーフエリアを含まないので、その分を引く。
-        let sheet = EmojiPaletteSheet(palette: emojiPalette, lowHeight: height - view.safeAreaInsets.bottom)
+        let sheet = PalettePickerSheet(picker: emojiPalette, lowHeight: height - view.safeAreaInsets.bottom, name: "emoji palette sheet")
         sheet.lifecycle.onWillClose = { [weak input] in input?.becomeFirstResponder() }
         sheet.lifecycle.onDidClose = { [weak self] in self?.emojiPaletteDidClose() }
         emojiSheet = sheet
@@ -1360,7 +1360,7 @@ extension ProfileEditViewController: PHPickerViewControllerDelegate {
             picker.dismiss(animated: true)
             return
         }
-        // GIFは、動きを残すよう切り抜かずにそのまま送る。web版も同じく切り抜きを飛ばす。アイコンはサーバーが中央で正方形に切り抜く。
+        // GIFは、動きを残すよう切り抜かずにそのまま送る。web版も同じく切り抜きを飛ばす。アバターはサーバーが中央で正方形に切り抜く。
         let isGIF = provider.hasItemConformingToTypeIdentifier(UTType.gif.identifier)
         let type = isGIF ? UTType.gif : UTType.image
         provider.loadDataRepresentation(forTypeIdentifier: type.identifier) { [weak self] data, error in

@@ -53,7 +53,7 @@ final class VideoControlsView: UIView {
     private let backButton = VideoControlsView.circleButton(systemImage: nil, pointSize: 25, diameter: 63, glass: .clearGlass())
     private let playButton = VideoControlsView.circleButton(systemImage: "play.fill", pointSize: 36, diameter: 92, glass: .clearGlass())
     private let forwardButton = VideoControlsView.circleButton(systemImage: nil, pointSize: 25, diameter: 63, glass: .clearGlass())
-    /// 10秒のボタンの記号。10秒戻ったり進んだりしたときに矢印を回すため、ボタンの記号ではなく、矢印と数字を分けて描く部品を重ねる。
+    /// 10秒のボタンのアイコン。10秒戻ったり進んだりしたときに矢印を回すため、ボタンのアイコンではなく、矢印と数字を分けて描く部品を重ねる。
     private let backGlyph = SkipGlyphView(forward: false)
     private let forwardGlyph = SkipGlyphView(forward: true)
     private let muteButton = VideoControlsView.circleButton(systemImage: "speaker.wave.2.fill", pointSize: 18, diameter: 44)
@@ -379,26 +379,26 @@ final class MenuButton: UIButton {
     }
 }
 
-/// 10秒戻る・進むの記号。数字を回さずに矢印だけを回せるよう、矢印と数字を分けて描く。10秒のボタンと、ダブルタップの表示で使う。
-/// ガラスのボタンが記号を置くのと同じ大きさ・位置に描き、ボタンの記号と見た目をそろえる。
+/// 10秒戻る・進むのアイコン。数字を回さずに矢印だけを回せるよう、矢印と数字を分けて描く。10秒のボタンと、ダブルタップの表示で使う。
+/// ガラスのボタンがアイコンを置くのと同じ大きさ・位置に描き、ボタンのアイコンと見た目をそろえる。
 private final class SkipGlyphView: UIView {
     /// 数字を除いた、円の矢印。
     private let arrow: UIImageView
-    /// 10秒のボタンの記号から、矢印の部分を消した「10」。
+    /// 10秒のボタンのアイコンから、矢印の部分を消した「10」。
     private let number: UIImageView
     private let forward: Bool
-    /// 記号の揃え用の枠。ボタンは記号を、絵の枠ではなくこの枠の中心で置くため、同じ位置に置くのに使う。
+    /// アイコンの揃え用の枠。ボタンはアイコンを、絵の枠ではなくこの枠の中心で置くため、同じ位置に置くのに使う。
     private let alignmentInsets: UIEdgeInsets
     /// 矢印の絵の中の、円の中心の位置。絵の大きさに対する割合。
     private var ringCenter = CGPoint(x: 0.5, y: 0.5)
 
     init(forward: Bool) {
         self.forward = forward
-        // ボタンと同じ大きさの設定で描く。ガラスのボタンは記号を一回り大きく描くため、`.large`にする。
+        // ボタンと同じ大きさの設定で描く。ガラスのボタンはアイコンを一回り大きく描くため、`.large`にする。
         let configuration = UIImage.SymbolConfiguration(pointSize: 25, weight: .medium, scale: .large)
         let arrowImage = UIImage(systemName: forward ? "goforward" : "gobackward", withConfiguration: configuration) ?? UIImage()
         let fullImage = UIImage(systemName: forward ? "goforward.10" : "gobackward.10", withConfiguration: configuration) ?? UIImage()
-        // 矢印は記号のまま表示せず、自分で描いた絵にする。記号のまま表示すると描かれる位置が描いた絵とわずかに違い、
+        // 矢印はアイコンのまま表示せず、自分で描いた絵にする。アイコンのまま表示すると描かれる位置が描いた絵とわずかに違い、
         // 描いた絵で求めた円の中心とずれて、回す中心が約0.4pt外れた。測る絵と表示する絵を同じにする。
         let arrowBitmap = Self.bitmap(of: arrowImage)
         arrow = UIImageView(image: arrowBitmap)
@@ -418,7 +418,7 @@ private final class SkipGlyphView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// 記号を白で、画面の解像度の絵に描く。
+    /// アイコンを白で、画面の解像度の絵に描く。
     private static func bitmap(of symbol: UIImage) -> UIImage {
         UIGraphicsImageRenderer(size: symbol.size, format: .preferred()).image { _ in
             symbol.withTintColor(.white, renderingMode: .alwaysOriginal).draw(at: .zero)
@@ -427,7 +427,7 @@ private final class SkipGlyphView: UIView {
 
     /// 矢印の絵から、円の中心の位置を絵の大きさに対する割合で求める。
     /// 円の左右の端と下端は円だけが作り、矢じりは上にあるため、左右の端の真ん中と、下端から半径だけ上を中心とする。
-    /// 記号の大きさや太さで割合が変わり、決め打ちの値では回す中心がずれたため、描く絵から求める。
+    /// アイコンの大きさや太さで割合が変わり、決め打ちの値では回す中心がずれたため、描く絵から求める。
     private static func ringCenter(of image: UIImage) -> CGPoint {
         guard let cgImage = image.cgImage, let data = cgImage.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else {
             return CGPoint(x: 0.5, y: 0.5)
@@ -450,7 +450,7 @@ private final class SkipGlyphView: UIView {
         )
     }
 
-    /// 10付きの記号から矢印の部分を消し、数字だけを白で描いた絵にする。2つの記号は矢印の形と位置が同じため、重ねて消せる。
+    /// 10付きのアイコンから矢印の部分を消し、数字だけを白で描いた絵にする。2つのアイコンは矢印の形と位置が同じため、重ねて消せる。
     private static func digits(of full: UIImage, removing arrow: UIImage) -> UIImage {
         let format = UIGraphicsImageRendererFormat.preferred()
         return UIGraphicsImageRenderer(size: full.size, format: format).image { _ in
@@ -463,8 +463,8 @@ private final class SkipGlyphView: UIView {
         }
     }
 
-    /// 矢印と数字を、ボタンが記号を置くのと同じく、揃え用の枠の中心を丸い表示の中心にそろえて置く。
-    /// 絵の枠の中心でそろえると、ボタンの記号より少し下にずれた。
+    /// 矢印と数字を、ボタンがアイコンを置くのと同じく、揃え用の枠の中心を丸い表示の中心にそろえて置く。
+    /// 絵の枠の中心でそろえると、ボタンのアイコンより少し下にずれた。
     /// 矢印は回す中心を円の中心にしたため、`position`には円の中心が来るようにずらす。
     override func layoutSubviews() {
         super.layoutSubviews()

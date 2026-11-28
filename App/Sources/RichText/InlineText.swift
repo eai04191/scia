@@ -210,7 +210,7 @@ extension EmojiLabel {
 extension NSAttributedString.Key {
     /// ほかの文字のコンテナのインラインの子にした本文の、本文そのものの文字。本文のインラインの子は含まない。
     static let inlineBody = NSAttributedString.Key("net.mizle.scia.inlineBody")
-    /// 文字の中に空きだけを置き、描く部品が空きに重ねるインラインの子（ブーストした人のアイコン）。値は部品の名前（`rawValue`）。
+    /// 文字の中に空きだけを置き、描く部品が空きに重ねるインラインの子（投稿のコンテキストのアバター）。値は部品の名前（`rawValue`）。
     static let inlineOverlay = NSAttributedString.Key("net.mizle.scia.inlineOverlay")
     /// 文字のコンテナの文字につないだ、インラインの子の範囲。値は部品の名前（`rawValue`）。テキストの選択、コピー、共有には入れない。
     static let inlineChild = NSAttributedString.Key("net.mizle.scia.inlineChild")

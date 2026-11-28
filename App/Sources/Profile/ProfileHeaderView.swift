@@ -26,12 +26,12 @@ final class ProfileHeaderView: UIView {
         let isRemote: Bool
         /// 相手のプロフィールに書いた、自分にしか見えないメモ。空なら欄を出さない。
         let privateNote: String
-        /// 読み上げるアイコンとヘッダー画像の代替テキスト。説明にならないものは除いておく。なければnil。
+        /// 読み上げるアバターとヘッダー画像の代替テキスト。説明にならないものは除いておく。なければnil。
         let avatarDescription: String?
         let headerDescription: String?
         /// 自己紹介を折りたたむ行数。nilなら全文を出す。
         let noteLineLimit: Int?
-        /// カードやボタン、画面のティントカラーに、アイコンから作った色を付ける。
+        /// カードやボタン、画面のティントカラーに、アバターから作った色を付ける。
         let usesAvatarAccent: Bool
     }
 
@@ -54,12 +54,12 @@ final class ProfileHeaderView: UIView {
     var onSelectTab: ((ProfileTab) -> Void)?
     var onChangePostsFilter: ((ProfilePostsFilter) -> Void)?
     var onOpenOriginal: (() -> Void)?
-    /// アイコンかヘッダー画像がタップされた。画像を読み込み終えていなければ呼ばない。
+    /// アバターかヘッダー画像がタップされた。画像を読み込み終えていなければ呼ばない。
     var onOpenImage: ((ProfileImage) -> Void)?
-    /// アイコンかヘッダー画像を長押ししたときの、メディアのメニュー。画像を読み込み終えていなければ呼ばない。nilを返せばメニューを出さない。
+    /// アバターかヘッダー画像を長押ししたときの、メディアのメニュー。画像を読み込み終えていなければ呼ばない。nilを返せばメニューを出さない。
     /// 並びがnilなら設定の並びで組む。タップや長押しに割り当てた1項目だけを組むときに渡す。
     var menuForImage: ((ProfileImage, MenuLayout<MediaMenuItem>.Groups?) -> BuiltMenu<MediaMenuCommand>?)?
-    /// アイコンとヘッダー画像の、メディアのメニューの長押し。決まりはdocs/menus.mdの「メディアのメニュー」にある。
+    /// アバターとヘッダー画像の、メディアのメニューの長押し。決まりはdocs/menus.mdの「メディアのメニュー」にある。
     private var imageMenuInteractions: [ProfileImage: MediaMenuInteraction] = [:]
     /// 表示名、自己紹介、補足情報の行を長押ししたときの、文章のメニュー。nilを返せばメニューを出さない。
     var menuForText: ((ProfileTextPart) -> UIMenu?)?
@@ -207,9 +207,9 @@ final class ProfileHeaderView: UIView {
     private let relationshipFailureStack = UIStackView()
     private let relationshipRetryButton = UIButton(configuration: .plain())
     private let relationshipFailureLabel = UILabel()
-    /// フォローのボタンの行の下端をアイコンの下端に揃える。下地のあるボタンは、カプセルの縁が揃って見える。
+    /// フォローのボタンの行の下端をアバターの下端に揃える。下地のあるボタンは、カプセルの縁が揃って見える。
     private var followAreaBottom: NSLayoutConstraint?
-    /// 関係を読めなかったときの文字のベースラインを、アイコンの下端に揃える。
+    /// 関係を読めなかったときの文字のベースラインを、アバターの下端に揃える。
     /// 再試行のボタンには下地がなく、枠の下端で揃えると、見えている文字は枠の上下の余白の分だけ上に浮くため。
     /// 文言はどちらも日本語で、字はベースラインより下へはみ出さないので、ベースラインが見えている字の下端になる。
     private var relationshipFailureBaseline: NSLayoutConstraint?
@@ -274,15 +274,15 @@ final class ProfileHeaderView: UIView {
     private var bannerURL: URL?
     /// カードの色の、確保するコントラストとダークモードでの暗くし方。端末の「コントラストを上げる」がオンなら、目標を上げて使う。
     var accentOptions = ProfileCardPalette.Options()
-    /// アイコンが届いてカードの色が変わるときの、クロスディゾルブの時間。
+    /// アバターが届いてカードの色が変わるときの、クロスディゾルブの時間。
     var accentFadeDuration: TimeInterval = 0.3
     /// 画面のティントカラーを変えるときに呼ぶ。nilならシステムの色に戻す。
     var onChangeScreenTint: ((UIColor?) -> Void)?
     /// 塗りつぶしたフォローのボタンの地と文字の色。nilならシステムの色。
     private var filledButtonColors: (fill: UIColor, foreground: UIColor)?
-    /// アイコンから作った、カードの色。アイコンがまだないか、透明なアイコンならnilで、カードはシステムの色にする。
+    /// アバターから作った、カードの色。アバターがまだないか、透明なアバターならnilで、カードはシステムの色にする。
     private var avatarAccent: ProfileAccentColor?
-    /// 今付ける色。設定でオフなら、アイコンから色を作っていてもnil。
+    /// 今付ける色。設定でオフなら、アバターから色を作っていてもnil。
     private var appliedAccent: ProfileAccentColor? {
         content?.usesAvatarAccent == false ? nil : avatarAccent
     }
@@ -310,7 +310,7 @@ final class ProfileHeaderView: UIView {
             view.applyAccent()
         }
         avatarView.onShowImage = { [weak self] image, arrived in
-            // 読み込みの間に描く空の画像では、色を消さない。消すと、同じ人のアイコンを再読み込みするたびに、システムの色を挟んで点滅するため。
+            // 読み込みの間に描く空の画像では、色を消さない。消すと、同じ人のアバターを読み直すたびに、システムの色を挟んで点滅するため。
             // 別の人に変わったときは、applyで消す。
             guard let self, let image else { return }
             let accent = ProfileAccentColor(uiImage: image)
@@ -348,7 +348,7 @@ final class ProfileHeaderView: UIView {
             view.accessibilityTraits = [.image, .button]
         }
 
-        // アイコンと「フォローされています」はヘッダー画像に重なるため、ヘッダー画像を開閉する間も手前に見せる。
+        // アバターと「フォローされています」はヘッダー画像に重なるため、ヘッダー画像を開閉する間も手前に見せる。
         // 「フォローされています」はアカウントについての表示で、画像に重ねた表示ではないため、画像と一緒には動かさない。
         bannerView.overlappingViews = [avatarRingView, avatarView, followedByBadge]
 
@@ -581,7 +581,7 @@ final class ProfileHeaderView: UIView {
             followedByBadge.trailingAnchor.constraint(equalTo: bannerView.trailingAnchor, constant: -6),
             followedByBadge.bottomAnchor.constraint(equalTo: bannerView.bottomAnchor, constant: -6),
 
-            // アイコンはヘッダー画像の下端に半分かける。
+            // アバターはヘッダー画像の下端に半分かける。
             avatarView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: margin + Self.avatarRing),
             avatarView.centerYAnchor.constraint(equalTo: bannerView.bottomAnchor),
 
@@ -590,7 +590,7 @@ final class ProfileHeaderView: UIView {
             avatarRingView.widthAnchor.constraint(equalTo: avatarView.widthAnchor, constant: Self.avatarRing * 2),
             avatarRingView.heightAnchor.constraint(equalTo: avatarView.heightAnchor, constant: Self.avatarRing * 2),
 
-            // フォローのボタンの下端をアイコンの下端に揃え、どちらからも名前まで同じ間を空ける。
+            // フォローのボタンの下端をアバターの下端に揃え、どちらからも名前まで同じ間を空ける。
             // 文字を大きくしてボタンが高くなったときは上に伸び、名前ではなくヘッダー画像にかかる。
             followArea.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -margin),
             followArea.leadingAnchor.constraint(greaterThanOrEqualTo: avatarRingView.trailingAnchor, constant: 12),
@@ -701,7 +701,7 @@ final class ProfileHeaderView: UIView {
     }
 
     /// 長押しで持ち上げ、持ち上げた画像をタップすると、タップしたときと同じく開く。
-    /// ヘッダー画像は切り抜いているので、画像の全体を持ち上げる。アイコンは切り抜いておらず、形も見た目の一部なので、そのまま持ち上げる。
+    /// ヘッダー画像は切り抜いているので、画像の全体を持ち上げる。アバターは切り抜いておらず、形も見た目の一部なので、そのまま持ち上げる。
     private func imageMenuInteraction(on view: UIView, for image: ProfileImage) -> MediaMenuInteraction {
         let wholeImage: (@MainActor () -> UIImage?)? = switch image {
         case .header: { [weak self] in self?.viewerSource(for: image)?.loadedThumbnail }
@@ -827,7 +827,7 @@ final class ProfileHeaderView: UIView {
         applyAccent()
     }
 
-    /// 補足情報のカードと固定された投稿のカード、画面のティントカラーに、アイコンから作った色を付ける。
+    /// 補足情報のカードと固定された投稿のカード、画面のティントカラーに、アバターから作った色を付ける。
     /// - Parameter animated: 色が変わるなら、ヘッダーごとクロスディゾルブで移す。画面に出ていないときは、すぐに変える。
     ///   文字の色やボタンの色は、色の変化として動かせないため、ヘッダーをまとめて移す。移る間もタップとスクロールを受け付ける。
     private func applyAccent(animated: Bool = false) {

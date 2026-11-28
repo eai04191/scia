@@ -35,12 +35,35 @@ struct AppearancePreviewSamplesTests {
         #expect(shown.reblogged == (element == .reactionGlow))
     }
 
-    /// フィルターの注記は自分の投稿にしか出ないので、自分の投稿を1件足す。
-    @Test func filterNoteAddsOwnPost() {
-        let result = statuses([.filterNote])
-        #expect(result.count == 2)
-        #expect(result.last?.account.id == AppearancePreviewSamples.myAccountID)
-        #expect(result.last?.filtered.isEmpty == false)
+    /// 基本の投稿は自分の投稿なので、フィルターの注記は基本の投稿に出す。自分の投稿には出ないフィルターの警告は、他ユーザーの投稿を1件足して出す。
+    @Test func filterNoteOnBaseAndWarningOnOtherUsersPost() throws {
+        let note = statuses([.filterNote])
+        #expect(note.count == 1)
+        let base = try #require(note.first)
+        #expect(base.account.id == AppearancePreviewSamples.myAccountID)
+        #expect(StatusFiltering(context: .home, myAccountID: AppearancePreviewSamples.myAccountID).verdict(for: base).ownMatchTitles.isEmpty == false)
+        let warning = statuses([.filterWarning])
+        #expect(warning.count == 2)
+        let other = try #require(warning.last)
+        #expect(other.account.id != AppearancePreviewSamples.myAccountID)
+        #expect(StatusFiltering(context: .home, myAccountID: AppearancePreviewSamples.myAccountID).verdict(for: other).warningTitles.isEmpty == false)
+    }
+
+    /// 返信を示す投稿のコンテキストは、基本の投稿に付けても、ブーストと分けてもう1件にしても、同じ他ユーザーへの返信にする。選び方で見本のコンテキストが変わらないようにするため。
+    @Test func replyLabelIsSameWhetherSplitOrNot() throws {
+        let alone = try #require(statuses([.reply]).first).displayed
+        let split = try #require(statuses([.boost, .reply]).last).displayed
+        let me = AppearancePreviewSamples.myAccountID
+        #expect(ReplyLabel(status: alone, myAccountID: me) == ReplyLabel(status: split, myAccountID: me))
+        #expect(split.account.id == alone.account.id)
+    }
+
+    /// 公開範囲のアイコンの見本はフォロワーのみの投稿で見せ、ほかの公開範囲のスイッチを触っている間は、その公開範囲の投稿を足す。どのスイッチを変えても、見本のアイコンが変わるようにするため。
+    @Test(arguments: VisibilitySymbolSwitch.allCases)
+    func visibilitySwitchShowsItsVisibility(visibility: VisibilitySymbolSwitch) throws {
+        let shown = statuses([.visibility], focus: .choice(.showsVisibilitySymbol(visibility))).map(\.displayed.visibility)
+        #expect(shown.first == .private)
+        #expect(shown.contains(visibility.visibility))
     }
 
     /// リンクカードを選んでいなければ、本文のリンクからもカードを作らない。

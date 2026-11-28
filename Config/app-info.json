@@ -66,7 +66,7 @@
       "name": "Boring Avatars",
       "license": "MIT",
       "copyright": "Copyright (c) 2021 boringdesigners",
-      "usage": "撮影用のシナリオのアイコンと写真の模様を描く`App/Sources/Debug/Scenario/ScenarioArtwork.swift`は、Boring Avatarsの描き方を移したもので、ファイルの頭に載せたMIT Licenseが適用されます。",
+      "usage": "撮影用のシナリオのアバターと写真の模様を描く`App/Sources/Debug/Scenario/ScenarioArtwork.swift`は、Boring Avatarsの描き方を移したもので、ファイルの頭に載せたMIT Licenseが適用されます。",
       "source": "https://github.com/boringdesigners/boring-avatars",
       "app": false
     },
