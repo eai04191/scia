@@ -94,6 +94,13 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
         return ref
     }
 
+    /// `fields`のすべてを、親のレイアウトの同じ子が持つときの、その子。戻す先のない値の行には、点も戻す操作も出さない。
+    private func inheritedRef(for fields: [LayoutValueField]) -> LayoutNodeRef<Kind.Part>? {
+        let modifications = settings.layoutValueModifications(Kind.Part.self)
+        guard let ref = inheritedRef, fields.allSatisfy({ modifications.canFollowParent(LayoutValueRef(node: ref, field: $0)) }) else { return nil }
+        return ref
+    }
+
     private func isModified(_ fields: LayoutValueField...) -> Bool {
         isModified(fields)
     }
@@ -106,7 +113,7 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
 
     /// 長押しのメニューで、`fields`を親のプリセットの値に従わせる行。
     private func followable(_ fields: LayoutValueField...) -> LayoutValueFollowMenu<Kind.Part> {
-        LayoutValueFollowMenu(ref: inheritedRef, fields: fields, parentName: settings.parentPresetName, isModified: isModified(fields), settings: settings)
+        LayoutValueFollowMenu(ref: inheritedRef(for: fields), fields: fields, parentName: settings.parentPresetName, isModified: isModified(fields), settings: settings)
     }
 
     // MARK: コンテナ
@@ -491,7 +498,7 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
             selection: $paddingSide,
             onFocus: { _ in layoutMark = nil },
             isModified: { isModified(Self.paddingField($0)) },
-            onReset: inheritedRef.map { ref in
+            onReset: inheritedRef(for: [.paddingTop, .paddingLeading, .paddingBottom, .paddingTrailing]).map { ref in
                 { side in settings.resetLayoutValues([LayoutValueRef(node: ref, field: Self.paddingField(side))]) }
             },
             parentName: settings.parentPresetName,

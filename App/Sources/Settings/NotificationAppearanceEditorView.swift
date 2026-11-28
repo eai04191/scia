@@ -76,7 +76,7 @@ struct NotificationAppearanceEditorView: View {
                     .onAppear { openingTreeItem = nil }
             }
         }
-        .onChange(of: settings.notificationLayout) {
+        .onChange(of: settings.layoutStoredValue(NotificationLayoutPart.self)) {
             // 親に従わせたときや読み込んだときのように、この画面の外で変わったら、木を読み直す。
             guard let refreshed = tree.refreshed(to: settings.layoutTree(NotificationLayoutPart.self)) else { return }
             tree = refreshed.tree

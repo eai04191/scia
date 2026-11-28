@@ -84,7 +84,7 @@ struct AppearanceEditorView: View {
                     .onAppear { openingTreeItem = nil }
             }
         }
-        .onChange(of: settings.postLayout) {
+        .onChange(of: settings.layoutStoredValue(PostLayoutPart.self)) {
             // 親に従わせたときや読み込んだときのように、この画面の外で変わったら、木を読み直す。
             guard let refreshed = tree.refreshed(to: settings.layoutTree(PostLayoutPart.self)) else { return }
             tree = refreshed.tree

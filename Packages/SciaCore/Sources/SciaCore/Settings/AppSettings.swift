@@ -732,6 +732,11 @@ public final class AppSettings {
 
     // MARK: レイアウトの子ごとの値（docs/post-layout.mdの「レイアウトの値の受け継ぎ」）
 
+    /// 読んでいるプリセットのレイアウトの、保存した値。コンテナと空白のIDも含む。編集画面は、これが変わったら木を読み直す（`PartLayoutTree.refreshed(to:)`）。
+    public func layoutStoredValue<Part: LayoutPart>(_: Part.Type) -> PresetValue? {
+        value(Part.presetKey)
+    }
+
     /// 編集画面で直す、読んでいるプリセットのレイアウトの木。コンテナと空白は、プリセットに保存したIDを持つ。
     public func layoutTree<Part: LayoutPart>(_: Part.Type) -> PartLayoutTree<Part> {
         LayeredLayoutValue.tree(value(Part.presetKey), as: Part.self)
@@ -745,7 +750,7 @@ public final class AppSettings {
         writeLayout(Part.self) { id, library in
             let (own, parent) = Self.layoutLayers(Part.self, in: id, library: library)
             let old = own?.resolved(over: parent) ?? parent
-            let keyed = tree.assigningKeys(prefix: Self.layoutKeyPrefix(of: id))
+            let keyed = tree.assigningKeys(prefix: Self.layoutKeyPrefix(of: id), used: Self.lastLayoutKeyNumber(Part.self, of: id, in: library))
             saved = keyed
             let stored = PartLayoutTree(keyed.layout)
             let refs = stored.refs
@@ -757,8 +762,8 @@ public final class AppSettings {
 
     /// レイアウトを丸ごと置き換える。部品の値は、すべてこのプリセットが変えた値にする。読み込んだレイアウトを、親の値に替えずに出すため。
     private func replaceLayout<Part: LayoutPart>(_ layout: PartLayout<Part>) {
-        writeLayout(Part.self) { id, _ in
-            let tree = PartLayoutTree(layout.withoutKeys).assigningKeys(prefix: Self.layoutKeyPrefix(of: id))
+        writeLayout(Part.self) { id, library in
+            let tree = PartLayoutTree(layout.withoutKeys).assigningKeys(prefix: Self.layoutKeyPrefix(of: id), used: Self.lastLayoutKeyNumber(Part.self, of: id, in: library))
             return LayoutStoredValue(tree: tree, modified: tree.values { $0.id.isPart })
         }
     }
@@ -770,10 +775,15 @@ public final class AppSettings {
         let library = store.library
         guard case .user = preset else { return .none }
         let (own, parent) = Self.layoutLayers(Part.self, in: preset, library: library)
-        let inherited = parent.refs
-        guard let own else { return LayoutValueModifications(modified: [], inherited: inherited) }
+        let inherited = parent.values { _ in true }
+        guard let own else { return LayoutValueModifications(modified: [], inherited: inherited, modifiedNodes: []) }
         let present = own.tree.refs
-        return LayoutValueModifications(modified: own.modified.filter { inherited.contains($0.node) && present.contains($0.node) }, inherited: inherited)
+        let inheritedNodes = Set(inherited.map(\.node))
+        return LayoutValueModifications(
+            modified: own.modified.filter { inherited.contains($0) && present.contains($0.node) },
+            inherited: inherited,
+            modifiedNodes: Set(own.modified.map(\.node).filter { inheritedNodes.contains($0) && present.contains($0) })
+        )
     }
 
     /// レイアウトの値を、親のプリセットのレイアウトの同じ子の値に従わせる。変えた値がなくなり、木の形も親と同じなら、レイアウトを変えていない状態に戻す。
@@ -792,8 +802,12 @@ public final class AppSettings {
     }
 
     /// `nodes`の子の、変えたレイアウトの値をすべて親のプリセットに従わせる。部品の行やコンテナの行の長押しで戻すときに使う。
+    /// 親のレイアウトに同じ子があれば、画面で点を出す値（`layoutValueModifications`）ではなく、その子の保存した変えた値のすべてを戻す。親の同じ子が持たない値（グリッドにしたコンテナの列など）も印を消さないと、親と同じ形に戻ってもレイアウトを変えたままになるため。
+    /// 親のレイアウトにない子（親が置いていない部品など）の値は戻さない。戻す先がなく、印だけが消えて、あとで親が同じ部品を置くと親の値に替わってしまうため。
     public func resetLayoutValues<Part: LayoutPart>(of nodes: Set<LayoutNodeRef<Part>>) {
-        resetLayoutValues(layoutValueModifications(Part.self).modified.filter { nodes.contains($0.node) })
+        let modifications = layoutValueModifications(Part.self)
+        guard case .user = presetID, let own = Self.layoutLayers(Part.self, in: presetID, library: store.library).own else { return }
+        resetLayoutValues(own.modified.filter { nodes.contains($0.node) && modifications.canFollowParent($0.node) })
     }
 
     /// `id`のプリセットが保存したレイアウトと、親のプリセットの読むレイアウトの木。
@@ -804,6 +818,16 @@ public final class AppSettings {
         let parent = LayeredLayoutValue.tree(library.value(forKey: Part.presetKey, in: preset.parent), as: Part.self)
         guard case .text(let text)? = preset.values[Part.presetKey] else { return (nil, parent) }
         return (LayoutStoredValue(text: text), parent)
+    }
+
+    /// マイプリセットに保存したレイアウトのどれかが持つ、`id`のプリセットで作ったIDの番号の最大。
+    /// 子のプリセットは親で作ったコンテナのIDを持ち続けるので、親がそのコンテナを消しても、番号を使い回すと子が関係のないコンテナに従う。
+    private static func lastLayoutKeyNumber<Part: LayoutPart>(_: Part.Type, of id: PresetID, in library: PresetLibrary) -> Int {
+        let prefix = layoutKeyPrefix(of: id)
+        return library.userPresets.compactMap { preset -> Int? in
+            guard case .text(let text)? = preset.values[Part.presetKey] else { return nil }
+            return LayoutStoredValue<Part>(text: text)?.tree.lastKeyNumber(prefix: prefix)
+        }.max() ?? 0
     }
 
     /// `id`のプリセットで作ったコンテナと空白のIDの頭。親のプリセットがあとから作るコンテナのIDと重ならないよう、プリセットの番号を入れる。

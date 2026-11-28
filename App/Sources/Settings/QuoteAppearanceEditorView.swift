@@ -77,7 +77,7 @@ struct QuoteAppearanceEditorView: View {
                     .onAppear { openingTreeItem = nil }
             }
         }
-        .onChange(of: settings.quoteLayout) {
+        .onChange(of: settings.layoutStoredValue(QuoteLayoutPart.self)) {
             // 親に従わせたときや読み込んだときのように、この画面の外で変わったら、木を読み直す。
             guard let refreshed = tree.refreshed(to: settings.layoutTree(QuoteLayoutPart.self)) else { return }
             tree = refreshed.tree

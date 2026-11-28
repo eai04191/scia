@@ -121,6 +121,88 @@ struct LayoutValueInheritanceTests {
         #expect(childKey != parentKey)
     }
 
+    /// 親で消したコンテナのIDを、子がまだ持っていれば、親で新しく作ったコンテナに振らない。振ると、子が関係のないコンテナの値に従ってしまう。
+    @Test func removedContainerKeysAreNotReusedWhileAChildHoldsThem() throws {
+        let family = try family("reuse")
+        let wrapped = family.parent.setLayoutTree(try #require(family.parent.layoutTree(PostLayoutPart.self).wrapping(.part(.body), in: .horizontal)))
+        let oldBox = try #require(wrapped.location(of: .part(.body))).parent
+        let oldKey = try #require(wrapped.item(oldBox)?.key)
+        // 子は親のコンテナを受け継ぎ、ほかの値を変えて自分のレイアウトを持つ。
+        try setPadding(PostLayout.Padding(leading: 3), of: .avatar, in: family.child)
+        #expect(family.child.layoutTree(PostLayoutPart.self).refs.contains(.key(oldKey)))
+        // 親はコンテナを解除し、別のコンテナを作る。
+        let unwrapped = family.parent.setLayoutTree(try #require(wrapped.unwrapping(oldBox)))
+        let rewrapped = family.parent.setLayoutTree(try #require(unwrapped.wrapping(.part(.name), in: .horizontal)))
+        let newBox = try #require(rewrapped.location(of: .part(.name))).parent
+        let newKey = try #require(rewrapped.item(newBox)?.key)
+        #expect(newKey != oldKey)
+    }
+
+    /// 親のレイアウトの同じ子が持たない値には、戻す操作を出さない。グリッドでないコンテナの列や、親でルートだった子の余白には、戻す先がない。
+    @Test func valuesTheParentDoesNotHoldCannotFollowIt() throws {
+        let family = try family("held")
+        try setPadding(PostLayout.Padding(leading: 3), of: .avatar, in: family.child)
+        let tree = family.child.layoutTree(PostLayoutPart.self)
+        let modifications = family.child.layoutValueModifications(PostLayoutPart.self)
+        let rootRef = try #require(tree.root.ref)
+        let stackID = try #require(tree.location(of: .part(.body))).parent
+        let stackRef = try #require(tree.item(stackID)?.ref)
+        #expect(tree.item(stackID)?.box?.grid == nil)
+        // 組み込みのレイアウトのルートはグリッドで、本文を含むコンテナは縦並び。
+        #expect(modifications.canFollowParent(LayoutValueRef(node: rootRef, field: .columns)))
+        #expect(!modifications.canFollowParent(LayoutValueRef(node: stackRef, field: .columns)))
+        #expect(modifications.canFollowParent(LayoutValueRef(node: stackRef, field: .gap)))
+        // ルートは子の値（余白など）を持たない。
+        #expect(!modifications.canFollowParent(LayoutValueRef(node: rootRef, field: .paddingTop)))
+        #expect(modifications.canFollowParent(LayoutValueRef(node: stackRef, field: .paddingTop)))
+    }
+
+    /// 親では縦並びのコンテナを子でグリッドにしても、コンテナの行から戻せば、列と行のすき間の印も消え、レイアウトを変えていない状態に戻る。
+    @Test func resettingANodeClearsValuesTheParentDoesNotHold() throws {
+        let family = try family("reset-grid")
+        let tree = family.child.layoutTree(PostLayoutPart.self)
+        let stackID = try #require(tree.location(of: .part(.body))).parent
+        var box = try #require(tree.item(stackID)?.box)
+        #expect(box.grid == nil)
+        box.grid = .init(columns: [.fit, .fill], rowGap: .length(5))
+        let changed = family.child.setLayoutTree(try #require(tree.setting(box, of: stackID)))
+        let ref = try #require(changed.item(stackID)?.ref)
+        #expect(family.child.isPostLayoutModified)
+        family.child.resetLayoutValues(of: [ref])
+        #expect(!family.child.isPostLayoutModified)
+        #expect(family.child.postLayout == family.parent.postLayout)
+    }
+
+    /// 親が置いていない部品の値は、行から戻しても変えた値のまま残る。あとで親が同じ部品を置いても、子の値は親の値に替わらない。
+    @Test func resettingAPartTheParentDoesNotPlaceKeepsItsValues() throws {
+        let family = try family("reset-absent")
+        family.parent.setLayoutTree(try #require(family.parent.layoutTree(PostLayoutPart.self).removing(.media)))
+        family.child.setLayoutTree(try #require(family.child.layoutTree(PostLayoutPart.self).placing(.media)))
+        try setPadding(PostLayout.Padding(top: 6), of: .media, in: family.child)
+        family.child.resetLayoutValues(of: [LayoutNodeRef<PostLayoutPart>.part(.media)])
+        #expect(try padding(of: .media, in: family.child).top == 6)
+        family.parent.setLayoutTree(try #require(family.parent.layoutTree(PostLayoutPart.self).placing(.media)))
+        try setPadding(PostLayout.Padding(top: 2), of: .media, in: family.parent)
+        #expect(try padding(of: .media, in: family.child).top == 6)
+    }
+
+    /// グリッドにしたコンテナの種類だけを親に戻しても、列の印が残る間は、コンテナの行に点と戻す操作を出し、行から戻せる。
+    @Test func nodeStaysResettableWhileOnlyValuesTheParentDoesNotHoldRemain() throws {
+        let family = try family("reset-kind-only")
+        let tree = family.child.layoutTree(PostLayoutPart.self)
+        let stackID = try #require(tree.location(of: .part(.body))).parent
+        var box = try #require(tree.item(stackID)?.box)
+        box.grid = .init(columns: [.fit, .fill], rowGap: .length(5))
+        let changed = family.child.setLayoutTree(try #require(tree.setting(box, of: stackID)))
+        let ref = try #require(changed.item(stackID)?.ref)
+        guard case .key(let key) = ref else { Issue.record("コンテナのIDがない"); return }
+        family.child.resetLayoutValues([LayoutValueRef(node: ref, field: .kind)])
+        let modifications = family.child.layoutValueModifications(PostLayoutPart.self)
+        #expect(modifications.modifiedKeys.contains(key))
+        family.child.resetLayoutValues(of: [ref])
+        #expect(!family.child.isPostLayoutModified)
+    }
+
     /// 外して置き直した部品は、置いたときの値のまま出し、親の値に替わらない。
     @Test func replacedPartsKeepTheirValues() throws {
         let family = try family("replace")
@@ -202,6 +284,21 @@ struct LayoutValueInheritanceTests {
         let after = family.child.layoutValueModifications(PostLayoutPart.self)
         #expect(after.modifiedParts.isEmpty)
         #expect(after.modifiedKeys == [key])
+    }
+
+    /// 読み込んでコンテナのIDだけが変わったときも、編集画面の木を替える。古いIDのまま編集を続けると、別の子の値として保存するため。
+    @Test func refreshingReplacesTheTreeWhenOnlyKeysChange() throws {
+        let family = try family("refresh-keys")
+        let wrapped = try #require(family.child.layoutTree(PostLayoutPart.self).wrapping(.part(.body), in: .horizontal))
+        let editing = family.child.setLayoutTree(wrapped)
+        // 同じレイアウトを読み込むと、IDを振り直す。
+        family.child.postLayout = editing.layout.withoutKeys
+        let fresh = family.child.layoutTree(PostLayoutPart.self)
+        #expect(fresh.layout.withoutKeys == editing.layout.withoutKeys)
+        #expect(fresh.layout != editing.layout)
+        let refreshed = try #require(editing.refreshed(to: fresh))
+        #expect(refreshed.isRebuilt)
+        #expect(refreshed.tree.layout == fresh.layout)
     }
 
     /// 編集画面の外で値だけが変わったら、子の番号を保って読み直す。木の形が変わったら作り直す。
