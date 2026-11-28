@@ -16,6 +16,24 @@ struct SymbolPaletteTests {
         #expect(SymbolCatalog.symbols.allSatisfy { $0.categories.allSatisfy(SymbolCatalog.categories.indices.contains) })
     }
 
+    /// バンドルにデータがないときの理由には、バンドルにあるファイルとソースの更新日時が入る。差分ビルドがコピーを飛ばしたのか、コピーしたあとに消えたのかを、落ちた1回の記録から見分けるため。
+    @Test(.scratch) func missingFileReportListsBundleAndSource() throws {
+        let root = TestScratch.url("SymbolPaletteTests.missing")
+        let bundleURL = root.appending(path: "Res.bundle")
+        try FileManager.default.createDirectory(at: bundleURL, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: bundleURL.appending(path: "other.json"))
+        let source = root.appending(path: "symbols.json")
+        try Data("{}".utf8).write(to: source)
+        let bundle = try #require(Bundle(url: bundleURL))
+
+        let report = SymbolCatalog.missingFileReport(fileName: "symbols.json", in: bundle, source: source)
+
+        #expect(report.contains("あるファイル: other.json（"))
+        #expect(!report.contains("\(source.path)の更新日時: なし"))
+        let absent = SymbolCatalog.missingFileReport(fileName: "symbols.json", in: bundle, source: root.appending(path: "gone.json"))
+        #expect(absent.contains("gone.jsonの更新日時: なし"))
+    }
+
     /// Appleの製品を指すときだけに使えるアイコンと、元のアイコンのある言語ごとの変化形は、データに入れない。
     @Test func catalogSkipsRestrictedAndLocalizedSymbols() {
         let names = Set(SymbolCatalog.symbols.map(\.name))

@@ -82,7 +82,8 @@ public enum SymbolCatalog {
 
     private static let loaded: Result<File, LoadFailure> = {
         guard let url = Bundle.module.url(forResource: "symbols", withExtension: "json") else {
-            return .failure(LoadFailure(description: "\(Bundle.module.bundleURL.path)にsymbols.jsonがない"))
+            let source = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Resources/symbols.json")
+            return .failure(LoadFailure(description: missingFileReport(fileName: "symbols.json", in: Bundle.module, source: source)))
         }
         do {
             return try .success(JSONDecoder().decode(File.self, from: Data(contentsOf: url)))
@@ -95,6 +96,20 @@ public enum SymbolCatalog {
 
     struct LoadFailure: Error {
         let description: String
+    }
+
+    /// バンドルにファイルがないときの理由。SwiftPMの差分ビルドが、ソースにあるリソースをバンドルへコピーしなかったことがあり、コピーが走らなかったのか、コピーしたあとに消えたのかを見分けるため、バンドルのファイルとソースの更新日時を並べる。
+    static func missingFileReport(fileName: String, in bundle: Bundle, source: URL) -> String {
+        let manager = FileManager.default
+        func modified(_ url: URL) -> String {
+            guard let date = try? manager.attributesOfItem(atPath: url.path)[.modificationDate] as? Date else { return "なし" }
+            return date.ISO8601Format()
+        }
+        let resources = bundle.resourceURL ?? bundle.bundleURL
+        let listed = ((try? manager.contentsOfDirectory(at: resources, includingPropertiesForKeys: nil)) ?? [])
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+            .map { "\($0.lastPathComponent)（\(modified($0))）" }
+        return "\(resources.path)に\(fileName)がない。あるファイル: \(listed.isEmpty ? "なし" : listed.joined(separator: "、"))。ソースの\(source.path)の更新日時: \(modified(source))"
     }
 
     /// データを読めなかった理由。テストで失敗の理由を出すため。
