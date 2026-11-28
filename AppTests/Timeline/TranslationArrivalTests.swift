@@ -66,7 +66,7 @@ struct TranslationArrivalTests {
         store.setLanguages(["en"])
         let harness = try TimelineHarness { $0.translations = store }
         defer { harness.tearDown() }
-        harness.settings.appearance.showsActionBar = true
+        harness.settings.postLayout = .standard
         let all = statuses()
         harness.setStatuses(all)
         let target = all[20]
@@ -86,7 +86,8 @@ struct TranslationArrivalTests {
         let bar = try #require((cell.contentView as? PostContentView)?.postBody.actionBar, "アクションバーがありません")
         #expect(abs(harness.initialOffsetY(of: bar, in: cell)) < 0.5, "本文より下の部品が、動き始めに\(harness.initialOffsetY(of: bar, in: cell))ptずれています")
         // 本文より上の部品は、伸びた分だけ下の、前の画面上の位置から動く。
-        let avatar = try #require(cell.contentView.subviews.first { $0 is AvatarView }, "アイコンがありません")
+        // アイコンは、はみ出しを扱う入れ物に入れて置き、行の高さが変わるときの動きは入れ物にかかる。
+        let avatar = try #require(cell.contentView.subviews.first { !$0.isHidden && $0.subviews.contains { $0 is AvatarView } }, "アイコンがありません")
         let grown = cell.bounds.height - height
         #expect(abs(harness.initialOffsetY(of: avatar, in: cell) - grown) < 0.5, "本文より上の部品が、前の位置から動いていません（\(harness.initialOffsetY(of: avatar, in: cell))pt、伸びは\(grown)pt）")
     }

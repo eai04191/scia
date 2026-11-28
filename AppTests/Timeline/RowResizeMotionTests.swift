@@ -152,8 +152,8 @@ struct RowResizeMotionTests {
         let cardView = try #require(body.linkCard, "リンクカードが出ていません")
         #expect(abs(harness.initialOffsetY(of: cardView, in: cell)) < 0.5, "カードが、動き始めに\(harness.initialOffsetY(of: cardView, in: cell))ptずれています")
         let mask = try #require(cardView.layer.mask, "カードを切り抜いていません")
-        #expect(mask.animation(forKey: TimelineViewController.partRevealName) != nil)
-        #expect(mask.anchorPoint.y == 1, "カードを下の端から現していません")
+        let start = try #require((mask.animation(forKey: TimelineViewController.partRevealName) as? CABasicAnimation)?.fromValue as? CGPoint)
+        #expect(start.y > 0.5, "カードを下の端から現していません（動き始めの切り抜きの上端 \(start.y)pt）")
         let text = try #require(body.subviews.first { $0 is LinkLabel }, "本文がありません")
         #expect(abs(harness.initialOffsetY(of: text, in: cell) - grown) < 0.5, "本文が、前の位置から動いていません（\(harness.initialOffsetY(of: text, in: cell))pt、伸びは\(grown)pt）")
     }
@@ -180,7 +180,7 @@ struct RowResizeMotionTests {
         let text = try #require(body.subviews.first { $0 is LinkLabel }, "本文がありません")
         let grow = try #require(text.layer.mask?.animation(forKey: TimelineViewController.partRevealName) as? CASpringAnimation, "伸びた本文を切り抜いていません")
         let mask = try #require(text.layer.mask)
-        let endBottom = (grow.toValue as? CGFloat ?? 0) + (grow.keyPath == "position.y" ? mask.bounds.height : 0)
+        let endBottom = ((grow.toValue as? CGPoint)?.y ?? .infinity) + mask.bounds.height
         #expect(abs(endBottom - text.bounds.height) < 0.5, "切り抜きの行き先が、今の高さになっていません")
     }
 
@@ -286,7 +286,7 @@ struct RowResizeMotionTests {
     @Test func actionBarMovesWithRowsBelow() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
-        harness.settings.appearance.showsActionBar = true
+        harness.settings.postLayout = .standard
         var statuses = StatusFactory.make(count: 30, startingAt: 1_000)
         harness.setStatuses(statuses)
         let id = TimelineViewController.ItemID.status(statuses[10].id)
@@ -310,7 +310,7 @@ struct RowResizeMotionTests {
     @Test func partAppearingBelowTextStaysAboveDescendingActionBar() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
-        harness.settings.appearance.showsActionBar = true
+        harness.settings.postLayout = .standard
         var statuses = StatusFactory.make(count: 30, startingAt: 1_000)
         let base = statuses[10]
         let card = PreviewCard(url: try #require(URL(string: "https://news.example/a")), title: "見出し", description: "説明", type: .link, providerName: "", image: nil, width: 0, height: 0, blurhash: nil)
@@ -328,12 +328,7 @@ struct RowResizeMotionTests {
         let barTop = bar.convert(bar.bounds, to: cell).minY + harness.initialOffsetY(of: bar, in: cell)
         let mask = try #require(cardView.layer.mask, "カードを切り抜いていません")
         let reveal = try #require(mask.animation(forKey: TimelineViewController.partRevealName) as? CASpringAnimation, "カードを切り抜いて現していません")
-        let from = try #require(reveal.fromValue as? CGFloat)
-        let maskBottom = switch reveal.keyPath {
-        case "bounds.size.height": from
-        case "position.y": from + mask.bounds.height
-        default: CGFloat.infinity
-        }
+        let maskBottom = ((reveal.fromValue as? CGPoint)?.y ?? .infinity) + mask.bounds.height
         let cardBottom = cardView.convert(cardView.bounds, to: cell).minY + harness.initialOffsetY(of: cardView, in: cell) + maskBottom
         #expect(cardBottom <= barTop + 0.5, "動き始めに、カードがアクションバーの上端より\(cardBottom - barTop)pt下まで見えています")
     }
@@ -343,7 +338,7 @@ struct RowResizeMotionTests {
     @Test func growingWhileRevealingContinuesFromVisibleBottom() async throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
-        harness.settings.appearance.showsActionBar = true
+        harness.settings.postLayout = .standard
         // 0.1秒進めたところを動きの途中として見るため、開閉の時間をそれより長くする。
         harness.tuning.setValue(0.4, for: TuningCatalog.longBodyExpandDuration)
         var statuses = StatusFactory.make(count: 30, startingAt: 1_000)
@@ -367,12 +362,7 @@ struct RowResizeMotionTests {
 
         let mask = try #require(text.layer.mask, "伸びた本文を切り抜いていません")
         let reveal = try #require(mask.animation(forKey: TimelineViewController.partRevealName) as? CASpringAnimation, "伸びた本文を切り抜いていません")
-        let from = try #require(reveal.fromValue as? CGFloat)
-        let startBottom = switch reveal.keyPath {
-        case "bounds.size.height": from
-        case "position.y": from + (1 - mask.anchorPoint.y) * mask.bounds.height
-        default: CGFloat.infinity
-        }
+        let startBottom = ((reveal.fromValue as? CGPoint)?.y ?? .infinity) + mask.bounds.height
         #expect(abs(startBottom - visibleBottom) < 1, "伸びたコマで、本文の見える下の端が\(visibleBottom)ptから\(startBottom)ptへ飛んでいます")
     }
 

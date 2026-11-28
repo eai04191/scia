@@ -75,7 +75,7 @@ struct EditHistoryContentBuilder {
                     return EditHistoryEntryView.Text(attributed: attributed, accessibilityText: option.accessibilityText)
                 }
             },
-            spacing: settings.value(of: AppearanceCatalog.bodyMediaSpacing),
+            spacing: settings.layoutSpacing(.s3),
             animatedEmojis: settings.animatesCustomEmojis ? emojiImages : nil
         )
     }

@@ -129,10 +129,16 @@ struct PostContentViewTests {
         let status = Status(id: base.id, createdAt: base.createdAt, account: base.account, content: base.content, spoilerText: "", url: nil, visibility: visibility, editedAt: base.createdAt)
         let configuration = makeViewController().contentConfiguration(for: status, base: .cell())
         let view = configuration.makeContentView()
+        view.frame = CGRect(x: 0, y: 0, width: 402, height: view.systemLayoutSizeFitting(CGSize(width: 402, height: 0)).height)
+        view.layoutIfNeeded()
 
-        let timeText = try #require(visibleLabels(in: view).compactMap(\.attributedText).first { $0.string.contains("*") })
-        let attachmentRange = timeText.length > 0 ? timeText.attribute(.attachment, at: 0, effectiveRange: nil) : nil
-        #expect((attachmentRange != nil) == (spokenTitle != nil))
+        let labels = visibleLabels(in: view)
+        let mark = try #require(labels.first { $0.text == "*" })
+        let symbol = labels.first { label in label.attributedText.map { $0.length == 1 && $0.attribute(.attachment, at: 0, effectiveRange: nil) != nil } ?? false }
+        #expect((symbol != nil) == (spokenTitle != nil))
+        if let symbol {
+            #expect(symbol.frame.maxX <= mark.frame.minX)
+        }
         let element = try #require(view.accessibilityElements?.first as? UIAccessibilityElement)
         let label = try #require(element.accessibilityLabel)
         if let spokenTitle {
@@ -375,12 +381,13 @@ struct PostContentViewTests {
         let metrics = configuration.metrics
         let avatar = try #require(subviews(of: AvatarView.self, in: view).first { $0.frame.width == metrics.avatarSize })
         let contextLabel = try #require(subviews(of: FadingLabel.self, in: view).first { !$0.isHidden })
+        let avatarFrame = avatar.convert(avatar.bounds, to: view)
 
         // 名前の行はアイコンの上端から始まる。左の名前と右端の時刻のどちらも受けない。
-        let nameY = avatar.frame.minY + 5
-        #expect(tapTarget(in: view, at: CGPoint(x: avatar.frame.maxX + 20, y: nameY)) == nil)
+        let nameY = avatarFrame.minY + 5
+        #expect(tapTarget(in: view, at: CGPoint(x: avatarFrame.maxX + 20, y: nameY)) == nil)
         #expect(tapTarget(in: view, at: CGPoint(x: view.bounds.maxX - metrics.margins.trailing - 4, y: nameY)) == nil)
-        #expect(tapTarget(in: view, at: CGPoint(x: avatar.frame.midX, y: avatar.frame.midY)) === avatar)
+        #expect(tapTarget(in: view, at: CGPoint(x: avatarFrame.midX, y: avatarFrame.midY)) === avatar)
         let contextPoint = contextLabel.convert(CGPoint(x: contextLabel.bounds.midX, y: contextLabel.bounds.midY), to: view)
         #expect(tapTarget(in: view, at: contextPoint) === contextLabel)
     }

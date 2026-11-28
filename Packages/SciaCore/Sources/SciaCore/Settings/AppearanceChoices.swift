@@ -3,8 +3,6 @@ public import Foundation
 /// 「投稿の見た目」で選ぶ選択肢。既定値はプロパティの初期値に書く。
 /// 変わったかは既定の値（`AppearanceChoices()`）と比べ、既定に戻すときは既定の値を入れる。項目を並べ直さずに済むよう、1つの値にまとめている。
 public struct AppearanceChoices: Codable, Hashable, Sendable {
-    /// 投稿の名前の行に、表示名とacctをどう並べるか。
-    public var statusNameStyle: StatusNameStyle = .nameAndAcct
     public var statusTimeStyle: StatusTimeStyle = .relative
     /// 名前の上の行で、ブーストした人の表示名とacctをどう並べるか。
     public var contextNameStyle: StatusNameStyle = .nameOnly
@@ -21,38 +19,22 @@ public struct AppearanceChoices: Codable, Hashable, Sendable {
     public var tiltsStackedPhotos = true
     /// 引用とXの投稿のカードの中の添付ファイルを、本文の下に並べるか、カードの本文の右に小さく出すか。
     public var embedMediaArrangement: EmbedMediaArrangement = .sameAsPost
-    /// 時刻の前に、公開でない投稿の公開範囲の記号を出す。
-    public var showsVisibilitySymbol = true
-    /// 編集された投稿の時刻の前に「*」を出す。
-    public var showsEditedMark = true
     /// リンクカードの一番上に、サイト名を出す。
     public var showsLinkCardSite = true
-    /// 名前の上の行の先頭に、ブーストや返信を示す記号を出す。
-    public var showsContextSymbol = true
     /// 名前の行の先頭の部分を太字にする。
     public var boldsName = true
     /// アイコンの縁に細い線を引く。
     public var showsAvatarBorder = true
     /// サムネイルに、代替テキストやGIFなどを示すバッジを出す。
     public var showsMediaBadges = true
-    /// 投稿にリンクカードを出す。
-    public var showsLinkCard = true
     /// リンクカードのタイトルを太字にする。
     public var boldsLinkCardTitle = true
     /// タイムラインの投稿と投稿のあいだに区切り線を引く。
     public var showsSeparators = true
-    /// 名前の上の行に、ブーストした人のアイコンを出す。
-    public var showsBoosterAvatar = true
     /// 返信の名前の上に、返信先を示すラベルを出す。
     public var showsReplyLabel = true
     /// 返信と返信先の行のアイコンを、線でつなぐ。
     public var showsReplyLines = true
-    /// アイコンと名前の段の下から、本文やメディアを行の幅いっぱいに置く。オンなら返信をつなぐ線は出さない。決まりはdocs/post-header-layout.mdにある。
-    public var wrapsBelowAvatar = false
-    /// 名前の表記で名前とハンドルの両方を出すとき、2つ目を2段目に置く。
-    public var stacksNameParts = false
-    /// 名前の行の右端に、時刻を出す。
-    public var showsTime = true
     /// リンクカードに画像を出す。
     public var showsLinkCardImage = true
     /// タイムラインで、GIFなどのアニメーションするアイコンを動かす。オフなら最初のコマで止めた版を読む。
@@ -69,38 +51,18 @@ public struct AppearanceChoices: Codable, Hashable, Sendable {
     /// お気に入りとブーストの片方だけをしたときに、その色で全幅を光らせる。オフなら、その半分だけを光らせる。
     public var reactionGlowFillsWidthWhenAlone = false
     public var reactionGlowLightFavouriteColor: ReactionGlowLightFavouriteColor = .orange
-    /// タイムラインの投稿に、アクションバーをいつも出す。オフでも、タップや長押しに選べば開ける。決まりはdocs/post-action-bar.mdにある。
-    public var showsActionBar = true
     /// アクションバーの返信、ブースト、お気に入りのボタンに件数を添える。
     public var showsActionBarCounts = true
-    /// 投稿の左にアイコンを出す。出さなければ、アイコンの列と、文字の列とのあいだも取らない。
-    public var showsAvatar = true
-    /// 名前の行（名前、ハンドル、時刻、公開範囲の記号、編集済みの「*」）を出す。
-    public var showsNameRow = true
-    /// 本文を出す。
-    public var showsBody = true
     /// 本文、注意書き、投票の選択肢、引用とXの投稿のカードの本文のカスタム絵文字を出す。出さなければ、ショートコードの文字も出さない。絵文字のリアクションのボタンは変えない。
     public var showsCustomEmojis = true
     /// 名前、名前の上の行、引用のカードの作者の名前のカスタム絵文字を出す。出さなければ、ショートコードの文字も出さない。
     public var showsNameCustomEmojis = true
     /// 切った本文の末尾に「続きを読む」を出す。出さなくても本文は切り、その場では広げられない。
     public var showsReadMore = true
-    /// 自分の投稿が自分のフィルターに一致したことを示す注記を出す。
-    public var showsFilterNote = true
-    /// 注意書きのボックスを出す。出さなければ、注意書きのある投稿の本文を、注意書きのない投稿と同じく出す。
-    public var showsSpoiler = true
-    /// 添付ファイルのサムネイルを出す。引用とXの投稿のカードの中のサムネイルも含む。
-    public var showsMedia = true
     /// 添付ファイルを、開く前にぼかすか。選んでいなければnilで、サーバーの設定に従う（`AppSettings.mediaDisplay`）。
     public var mediaDisplay: MediaDisplay?
-    /// 引用のカードを出す。
-    public var showsQuote = true
     /// 引用とXの投稿のカードの、作者のアイコンを出す。
     public var showsEmbedAvatar = true
-    /// 投票を出す。
-    public var showsPoll = true
-    /// 絵文字のリアクションの列を出す。
-    public var showsReactions = true
     /// お気に入りとブーストの光を出す。
     public var showsReactionGlow = true
     /// スレッドで開いた投稿では、表示しない設定にした部品もすべて出す（`revealingAllParts`）。
@@ -118,7 +80,7 @@ public struct AppearanceChoices: Codable, Hashable, Sendable {
         mediaArrangement == .besideBody || resolvedEmbedMediaArrangement == .besideBody
     }
 
-    /// 表示しない設定にした部品をすべて出す選択肢。「〜を表示」（名前が`shows`で始まる選択肢）をすべてオンにし、名前の表記の「表示しない」は既定の表記にする。
+    /// 部品の中で表示しない設定にしたものをすべて出す選択肢。「〜を表示」（名前が`shows`で始まる選択肢）をすべてオンにし、ブーストした人の表記の「表示しない」は既定の表記にする。部品そのものはレイアウトで決めるので、スレッドで開いた投稿は標準のレイアウトで組む（docs/post-layout.md）。
     /// 選択肢は名前で選ぶので、「〜を表示」を足せば、ここを変えなくても含まれる。投稿の部品ではない選択肢は`notParts`で除く。
     public var revealingAllParts: Self {
         let fallback = Self()
@@ -128,9 +90,6 @@ public struct AppearanceChoices: Codable, Hashable, Sendable {
             dictionary[label] = true
         }
         var revealed = Self.decode(dictionary) ?? self
-        if revealed.statusNameStyle == .none {
-            revealed.statusNameStyle = fallback.statusNameStyle
-        }
         if revealed.contextNameStyle == .none {
             revealed.contextNameStyle = fallback.contextNameStyle
         }

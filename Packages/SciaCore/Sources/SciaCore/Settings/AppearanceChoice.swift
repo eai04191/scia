@@ -2,26 +2,17 @@
 /// 数値の項目は`AppearanceCatalog.groups`にあり、分類の画面では、選んで決める項目を数値の項目より上に並べる。
 public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
     case contextNameStyle
-    case showsContextSymbol
     case boldsName
     case showsAvatarBorder
     case showsMediaBadges
-    case showsLinkCard
     case boldsLinkCardTitle
     case showsSeparators
-    case showsBoosterAvatar
     case showsReplyLabel
     case showsReplyLines
-    case wrapsBelowAvatar
-    case stacksNameParts
-    case showsTime
     case showsLinkCardImage
-    case showsVisibilitySymbol
-    case showsEditedMark
     case showsLinkCardSite
     case avatarShape
     case animatesAvatars
-    case nameStyle
     case timeStyle
     case glyphLanguage
     case emojiStyle
@@ -34,20 +25,10 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
     case reactionGlowIcons
     case reactionGlowFillsWidthWhenAlone
     case reactionGlowLightFavouriteColor
-    case showsActionBar
     case showsActionBarCounts
-    case showsAvatar
-    case showsNameRow
-    case showsBody
     case showsReadMore
-    case showsFilterNote
-    case showsSpoiler
-    case showsMedia
     case mediaDisplay
-    case showsQuote
     case showsEmbedAvatar
-    case showsPoll
-    case showsReactions
     case showsReactionGlow
     case showsCustomEmojis
     case showsNameCustomEmojis
@@ -56,19 +37,18 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
     /// 白より明るく描けない画面のUIは、`drawsReactionGlowInHDR`を除く。
     public static func choices(inGroup group: AppearanceGroup.ID) -> [AppearanceChoice] {
         switch group {
-        // 部品を表示するかのスイッチは、その分類の先頭に置く。
         case "row": [.showsSeparators]
-        case "context": [.contextNameStyle, .showsContextSymbol, .showsBoosterAvatar, .showsReplyLabel]
-        case "avatar": [.showsAvatar, .avatarShape, .showsAvatarBorder, .animatesAvatars, .wrapsBelowAvatar, .showsReplyLines]
-        case "name": [.showsNameRow, .nameStyle, .stacksNameParts, .timeStyle, .showsNameCustomEmojis, .boldsName, .showsTime, .showsVisibilitySymbol, .showsEditedMark]
-        case "body": [.showsBody, .showsReadMore, .showsFilterNote, .glyphLanguage, .emojiStyle, .showsCustomEmojis, .animatesCustomEmojis]
-        case "spoiler": [.showsSpoiler]
-        case "media": [.showsMedia, .mediaDisplay, .mediaArrangement, .embedMediaArrangement, .tiltsStackedPhotos, .showsMediaBadges]
-        case "linkCard": [.showsLinkCard, .boldsLinkCardTitle, .showsLinkCardImage, .linkCardThumbnailSide, .showsLinkCardSite]
-        case AppearanceCatalog.xPostGroupID: [.showsQuote, .showsEmbedAvatar]
-        case "poll": [.showsPoll]
-        case "reactions": [.showsReactions]
-        case AppearanceCatalog.actionBarGroupID: [.showsActionBar, .showsActionBarCounts]
+        case "context": [.contextNameStyle, .showsReplyLabel]
+        case "avatar": [.avatarShape, .showsAvatarBorder, .animatesAvatars, .showsReplyLines]
+        case "name": [.timeStyle, .showsNameCustomEmojis, .boldsName]
+        case "body": [.showsReadMore, .glyphLanguage, .emojiStyle, .showsCustomEmojis, .animatesCustomEmojis]
+        case "spoiler": []
+        case "media": [.mediaDisplay, .mediaArrangement, .embedMediaArrangement, .tiltsStackedPhotos, .showsMediaBadges]
+        case "linkCard": [.boldsLinkCardTitle, .showsLinkCardImage, .linkCardThumbnailSide, .showsLinkCardSite]
+        case AppearanceCatalog.xPostGroupID: [.showsEmbedAvatar]
+        case "poll": []
+        case "reactions": []
+        case AppearanceCatalog.actionBarGroupID: [.showsActionBarCounts]
         // HDRのメディアの明るさの設定はメディアに対するものなので、光はそれに従わせず、ここで別に選ぶ。
         case "reactionGlow": [.showsReactionGlow, .drawsReactionGlowInHDR, .reactionGlowIcons, .reactionGlowFillsWidthWhenAlone, .reactionGlowLightFavouriteColor]
         default: []
@@ -79,21 +59,13 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
         switch self {
         case .showsSeparators: "投稿のあいだに区切り線を引く"
         case .contextNameStyle: "ブーストした人の表記"
-        case .showsContextSymbol: "ブーストや返信の記号を表示"
-        case .showsBoosterAvatar: "ブーストした人のアイコンを表示"
         case .showsReplyLabel: "返信のラベルを表示"
         case .avatarShape: "形"
         case .showsAvatarBorder: "縁取りを表示"
         case .animatesAvatars: "アニメーションを再生する"
-        case .wrapsBelowAvatar: "アイコンの下を空けない"
         case .showsReplyLines: "返信をつなぐ線を表示"
-        case .nameStyle: "名前の表記"
-        case .stacksNameParts: "名前とハンドルを2段に分ける"
         case .timeStyle: "時刻の表記"
         case .boldsName: "名前を太字にする"
-        case .showsTime: "時刻を表示"
-        case .showsVisibilitySymbol: "公開範囲の記号を表示"
-        case .showsEditedMark: "編集済みの“*”を表示"
         case .glyphLanguage: "漢字の字形"
         case .emojiStyle: "絵文字"
         case .animatesCustomEmojis: "カスタム絵文字のアニメーションを再生する"
@@ -101,40 +73,29 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
         case .embedMediaArrangement: "引用"
         case .tiltsStackedPhotos: "写真を傾ける"
         case .showsMediaBadges: "ALTやGIFのバッジを表示"
-        case .showsLinkCard: "リンクカードを表示"
         case .boldsLinkCardTitle: "タイトルを太字にする"
         case .showsLinkCardImage: "画像を表示"
         case .linkCardThumbnailSide: "画像の位置"
         case .showsLinkCardSite: "サイト名を表示"
-        case .showsActionBar: "アクションバーを常に表示"
         case .showsActionBarCounts: "件数を表示"
         case .drawsReactionGlowInHDR: "HDRに対応した画面では白より明るく光らせる"
         case .reactionGlowIcons: "アイコン"
         case .reactionGlowFillsWidthWhenAlone: "片方だけのときは全幅を光らせる"
         case .reactionGlowLightFavouriteColor: "ライトモードのお気に入りの色"
-        case .showsAvatar: "アイコンを表示"
-        case .showsNameRow: "名前の行を表示"
-        case .showsBody: "本文を表示"
         case .showsReadMore: "“続きを読む”を表示"
-        case .showsFilterNote: "フィルターの注記を表示"
-        case .showsSpoiler: "注意書きを表示"
-        case .showsMedia: "メディアを表示"
         case .mediaDisplay: "表示"
-        case .showsQuote: "引用を表示"
         case .showsEmbedAvatar: "アイコンを表示"
-        case .showsPoll: "投票を表示"
-        case .showsReactions: "絵文字のリアクションを表示"
         case .showsReactionGlow: "光を表示"
         case .showsCustomEmojis, .showsNameCustomEmojis: "カスタム絵文字を表示"
         }
     }
 
-    /// 今の選択で、この項目を変えられるか。ほかの選択のために見た目に効かない項目は、変えられなくする。
-    public func isEnabled(in appearance: AppearanceChoices) -> Bool {
+    /// 今の選択とレイアウトで、この項目を変えられるか。ほかの選択やレイアウトのために見た目に効かない項目は、変えられなくする。
+    /// 分類の部品をレイアウトに置いていなくても、変えられる。字形のように分類の外の部品にも効く項目や、アクションバーを置かないレイアウトでも引き出しで使う項目があるため。
+    public func isEnabled(in appearance: AppearanceChoices, layout: PostLayout) -> Bool {
         switch self {
-        // アイコンの下を空けないときは、線の通る場所に本文などが入るので、線を出さない。
-        case .showsReplyLines: !appearance.wrapsBelowAvatar
-        case .stacksNameParts: appearance.statusNameStyle.parts.count >= 2
+        // アイコンの下に部品を置くレイアウトでは、線の通る場所に本文などが入るので、線を出さない。
+        case .showsReplyLines: layout.leavesSpaceBelowAvatar
         case .tiltsStackedPhotos: appearance.stacksMediaBesideBody
         case .linkCardThumbnailSide: appearance.showsLinkCardImage
         default: true
@@ -145,25 +106,16 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
     public var highlight: AppearanceHighlight {
         switch self {
         case .contextNameStyle: .part(.boostLine)
-        case .showsContextSymbol: .part(.contextSymbolSlot)
         case .boldsName: .part(.namePrimary)
         case .showsAvatarBorder: .part(.avatar)
         case .showsMediaBadges: .part(.mediaBadgeSlot)
-        case .showsLinkCard: .firstOf([.part(.card), .part(.cardSlot)])
         case .boldsLinkCardTitle: .firstPart([.cardTitle, .card])
         case .showsSeparators: .part(.separatorLine)
-        case .showsBoosterAvatar: .part(.boosterAvatarSlot)
         case .showsReplyLabel: .part(.replyLabelSlot)
         case .showsReplyLines: .part(.replyLineSlot)
-        case .wrapsBelowAvatar: .firstOf([.part(.postHeader), .part(.avatar)])
-        case .stacksNameParts: .firstOf([.part(.nameGlyphs), .part(.nameRow)])
-        case .showsTime: .part(.timeSlot)
         case .showsLinkCardImage: .part(.cardImageSlot)
-        case .showsVisibilitySymbol: .part(.visibilitySymbol)
-        case .showsEditedMark: .part(.editedMark)
         case .showsLinkCardSite: .part(.cardSiteSlot)
         case .avatarShape, .animatesAvatars: .part(.avatar)
-        case .nameStyle: .part(.nameRow)
         case .timeStyle: .firstOf([.part(.time), .part(.timeSlot)])
         // 字形と絵文字は、名前、名前の上の行、注意書き、本文のどれにも効くので、行の中のそれらをすべて示す。
         case .glyphLanguage, .emojiStyle: .allParts([.contextLine, .namePrimary, .nameSecondary, .spoilerText, .bodyText])
@@ -176,20 +128,10 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
         case .drawsReactionGlowInHDR, .reactionGlowLightFavouriteColor: .part(.reactionGlow)
         case .reactionGlowFillsWidthWhenAlone: .firstOf([.part(.reactionGlowAlone), .part(.reactionGlow)])
         case .reactionGlowIcons: .firstOf([.part(.reactionGlowIcons), .part(.reactionGlow)])
-        case .showsActionBar: .part(.actionBar)
         case .showsActionBarCounts: .firstOf([.part(.actionBarCounts), .part(.actionBar)])
-        case .showsAvatar: .part(.avatar)
-        case .showsNameRow: .part(.nameRowSlot)
-        case .showsBody: .firstOf([.part(.bodyText), .part(.bodySlot)])
         case .showsReadMore: .firstOf([.part(.readMore), .part(.truncatedBody)])
-        case .showsFilterNote: .firstOf([.part(.filterNote), .part(.filterNoteSlot)])
-        case .showsSpoiler: .firstOf([.part(.spoiler), .part(.spoilerSlot)])
-        case .showsMedia: .firstOf([.part(.media), .part(.besideMedia), .part(.mediaSlot)])
         case .mediaDisplay: .firstOf([.part(.media), .part(.besideMedia)])
-        case .showsQuote: .firstOf([.part(.xPost), .part(.quoteSlot)])
         case .showsEmbedAvatar: .part(.xPostAvatar)
-        case .showsPoll: .firstOf([.part(.poll), .part(.pollSlot)])
-        case .showsReactions: .firstOf([.part(.reactions), .part(.reactionsSlot)])
         case .showsReactionGlow: .part(.reactionGlow)
         case .showsCustomEmojis: .firstOf([.part(.customEmojis), .part(.bodyText)])
         case .showsNameCustomEmojis: .firstOf([.part(.nameCustomEmojis), .part(.nameRow)])
@@ -309,22 +251,14 @@ extension AppearanceChoice {
         switch self {
         case .showsSeparators: .toggle(\.showsSeparators)
         case .contextNameStyle: .options(\.contextNameStyle, Self.nameStyles)
-        case .showsContextSymbol: .toggle(\.showsContextSymbol)
-        case .showsBoosterAvatar: .toggle(\.showsBoosterAvatar)
         case .showsReplyLabel: .toggle(\.showsReplyLabel)
         case .avatarShape: .options(\.avatarShape, [(.circle, "円"), (.roundedSquare, "四角")])
         case .showsAvatarBorder: .toggle(\.showsAvatarBorder)
         // 選ぶまではサーバーの設定に従うので、今の値は`AppSettings`から読む。
         case .animatesAvatars: .options(\.animatesAvatars, Self.animationChoices, subtitle: Self.serverAnimationSubtitle)
-        case .wrapsBelowAvatar: .toggle(\.wrapsBelowAvatar)
         case .showsReplyLines: .toggle(\.showsReplyLines)
-        case .nameStyle: .options(\.statusNameStyle, Self.nameStyles)
-        case .stacksNameParts: .toggle(\.stacksNameParts)
         case .timeStyle: .options(\.statusTimeStyle, [(.relative, "相対時刻"), (.absolute, "日時")])
         case .boldsName: .toggle(\.boldsName)
-        case .showsTime: .toggle(\.showsTime)
-        case .showsVisibilitySymbol: .toggle(\.showsVisibilitySymbol)
-        case .showsEditedMark: .toggle(\.showsEditedMark)
         case .glyphLanguage:
             .options(\.glyphLanguage, [
                 (.automatic, "自動"), (.japanese, "日本語"), (.simplifiedChinese, "簡体字中国語"), (.traditionalChinese, "繁体字中国語"), (.korean, "韓国語"),
@@ -341,29 +275,18 @@ extension AppearanceChoice {
             .options(\.embedMediaArrangement, [(.sameAsPost, "投稿と同じ"), (.besideBody, "本文の右に小さく"), (.belowBody, "本文の下に大きく")])
         case .tiltsStackedPhotos: .toggle(\.tiltsStackedPhotos)
         case .showsMediaBadges: .toggle(\.showsMediaBadges)
-        case .showsLinkCard: .toggle(\.showsLinkCard)
         case .boldsLinkCardTitle: .toggle(\.boldsLinkCardTitle)
         case .showsLinkCardImage: .toggle(\.showsLinkCardImage)
         case .linkCardThumbnailSide: .options(\.linkCardThumbnailSide, [(.left, "左"), (.right, "右")])
         case .showsLinkCardSite: .toggle(\.showsLinkCardSite)
-        case .showsActionBar: .toggle(\.showsActionBar)
         case .showsActionBarCounts: .toggle(\.showsActionBarCounts)
         case .drawsReactionGlowInHDR: .toggle(\.drawsReactionGlowInHDR)
         case .reactionGlowIcons:
             .options(\.reactionGlowIcons, [(.none, "表示しない"), (.atBottom, "下の端に1つずつ"), (.scattered, "散らす")])
         case .reactionGlowFillsWidthWhenAlone: .toggle(\.reactionGlowFillsWidthWhenAlone)
         case .reactionGlowLightFavouriteColor: .options(\.reactionGlowLightFavouriteColor, [(.orange, "橙"), (.yellow, "黄色")])
-        case .showsAvatar: .toggle(\.showsAvatar)
-        case .showsNameRow: .toggle(\.showsNameRow)
-        case .showsBody: .toggle(\.showsBody)
         case .showsReadMore: .toggle(\.showsReadMore)
-        case .showsFilterNote: .toggle(\.showsFilterNote)
-        case .showsSpoiler: .toggle(\.showsSpoiler)
-        case .showsMedia: .toggle(\.showsMedia)
-        case .showsQuote: .toggle(\.showsQuote)
         case .showsEmbedAvatar: .toggle(\.showsEmbedAvatar)
-        case .showsPoll: .toggle(\.showsPoll)
-        case .showsReactions: .toggle(\.showsReactions)
         case .showsReactionGlow: .toggle(\.showsReactionGlow)
         case .showsCustomEmojis: .toggle(\.showsCustomEmojis)
         case .showsNameCustomEmojis: .toggle(\.showsNameCustomEmojis)
@@ -396,9 +319,10 @@ extension AppearanceChoice {
 }
 
 extension AppearanceCatalog {
-    /// 今の選択で、数値の項目が見た目に効くか。光のアイコンを出さないときの、アイコンの大きさと不透明度は効かない。効かない項目は、変えられなくする。
-    public static func isUsed(_ value: AppearanceValue, in appearance: AppearanceChoices) -> Bool {
-        !(appearance.reactionGlowIcons == .none && [reactionGlowIconSize, reactionGlowIconOpacity].contains(value))
+    /// 今の選択とレイアウトで、数値の項目が見た目に効くか。光のアイコンを出さないときの、アイコンの大きさと濃さは効かない。効かない項目は、変えられなくする。
+    public static func isUsed(_ value: AppearanceValue, in appearance: AppearanceChoices, layout: PostLayout) -> Bool {
+        if [replyLineWidth, replyLineGap].contains(value), !layout.leavesSpaceBelowAvatar { return false }
+        return !(appearance.reactionGlowIcons == .none && [reactionGlowIconSize, reactionGlowIconOpacity].contains(value))
     }
 
     /// 「投稿の見た目」の、分類を並べる画面の文言。すべての項目を、親のプリセット（`parentName`）の値に従わせる。

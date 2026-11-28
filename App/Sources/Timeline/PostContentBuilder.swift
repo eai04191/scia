@@ -16,9 +16,27 @@ struct PostContentBuilder {
     /// 設定と違う見た目の選択肢で組むときに渡す。スレッドで開いた投稿は、表示しない設定にした部品も出すため。
     var appearanceOverride: AppearanceChoices?
 
+    /// 設定と違うレイアウトで組むときに渡す。スレッドで開いた投稿は、選んでいれば標準のレイアウトで組む（docs/post-layout.md）。
+    var layoutOverride: PostLayout?
+
     /// 組むときの見た目の選択肢。
     var appearance: AppearanceChoices {
         appearanceOverride ?? values.appearance
+    }
+
+    /// 組むときのレイアウト。
+    var layout: PostLayout {
+        layoutOverride ?? values.layout
+    }
+
+    /// レイアウトに置いた部品。置いていない部品は、組み立てず、画像も読まない。
+    var placed: Set<PostLayoutPart> {
+        Set(layout.parts)
+    }
+
+    /// レイアウトのすき間の段の長さ。
+    func spacing(_ level: SpacingScale.Level) -> CGFloat {
+        CGFloat(values.spacing[level] ?? level.value())
     }
 
     /// タップしたときの処理と添付ファイルは含めない。タイムラインでは呼び出し側が足す。
@@ -30,67 +48,72 @@ struct PostContentBuilder {
         let values = values
         let shown = status.displayed
         let typography = values.typography
+        let placed = placed
         // 名前の上の行も名前を描くので、名前の行と同じ割合で絵文字の大きさを変える。本文の絵文字は本文の割合で描く。
         let emojiScale = CGFloat(values.value(of: AppearanceCatalog.nameCustomEmojiScale))
         let unicodeEmojiScale = CGFloat(values.value(of: AppearanceCatalog.nameUnicodeEmojiScale))
         let metrics = PostContentConfiguration.Metrics(
             margins: values.rowMargins,
-            avatarSize: (appearance.showsAvatar ? values.value(of: AppearanceCatalog.avatarSize) : 0),
+            avatarSize: (placed.contains(.avatar) ? values.value(of: AppearanceCatalog.avatarSize) : 0),
             boosterAvatarSize: values.value(of: AppearanceCatalog.boosterAvatarSize),
-            nameFadeWidth: values.value(of: AppearanceCatalog.nameFadeWidth),
-            contextSymbolSpacing: values.value(of: AppearanceCatalog.contextSymbolSpacing),
-            contextAvatarTextSpacing: values.value(of: AppearanceCatalog.contextAvatarTextSpacing),
-            avatarSpacing: (appearance.showsAvatar ? values.value(of: AppearanceCatalog.avatarSpacing) : 0),
-            contextSpacing: values.value(of: AppearanceCatalog.contextSpacing),
+            avatarSpacing: (placed.contains(.avatar) ? spacing(.s2) : 0),
+            contextSpacing: spacing(.s2),
             replyLineWidth: values.value(of: AppearanceCatalog.replyLineWidth),
             replyLineGap: values.value(of: AppearanceCatalog.replyLineGap),
-            nameBodySpacing: values.value(of: AppearanceCatalog.nameBodySpacing),
-            bodyMediaSpacing: values.value(of: AppearanceCatalog.bodyMediaSpacing),
-            nameMediaSpacing: values.value(of: AppearanceCatalog.nameMediaSpacing),
-            bodyLinkCardSpacing: values.value(of: AppearanceCatalog.bodyLinkCardSpacing),
-            bodyPollSpacing: values.value(of: AppearanceCatalog.bodyPollSpacing),
-            namePartsSpacing: values.value(of: AppearanceCatalog.namePartsSpacing),
-            nameTimeSpacing: values.value(of: AppearanceCatalog.nameTimeSpacing),
-            nameStackSpacing: values.value(of: AppearanceCatalog.nameStackSpacing),
+            nameBodySpacing: spacing(.s2),
+            bodyMediaSpacing: spacing(.s3),
+            nameMediaSpacing: spacing(.s2),
+            bodyLinkCardSpacing: spacing(.s3),
+            bodyPollSpacing: spacing(.s3),
+            namePartsSpacing: spacing(.s1),
+            nameTimeSpacing: spacing(.s2),
             nameFont: typography.font(.namePrimary),
             timeFont: typography.font(.time),
             // 名前の上の行は、ブーストならブーストした人の名前の文字、返信と固定ならラベルの文字で描く。記号の大きさもこれに合わせる。
             contextFont: typography.font(status.reblog != nil ? .context : .contextLabel),
-            visibilitySymbolSpacing: values.value(of: AppearanceCatalog.visibilitySymbolSpacing),
-            editedMarkSpacing: values.value(of: AppearanceCatalog.editedMarkSpacing),
-            filterNoteSpacing: values.value(of: AppearanceCatalog.filterNoteSpacing),
-            showsContextSymbol: appearance.showsContextSymbol,
-            bodyEmbedSpacing: values.value(of: AppearanceCatalog.bodyXPostSpacing),
-            reactionsSpacing: values.value(of: AppearanceCatalog.bodyReactionsSpacing),
+            visibilitySymbolSpacing: spacing(.s1),
+            editedMarkSpacing: 0,
+            filterNoteSpacing: spacing(.s3),
+            bodyEmbedSpacing: spacing(.s3),
+            reactionsSpacing: spacing(.s3),
             reactionStyle: reactionStyle(typography: typography),
-            actionBarSpacing: values.value(of: AppearanceCatalog.actionBarSpacing)
+            actionBarSpacing: spacing(.s3)
         )
         let language = settings.glyphLanguageIdentifier()
         let primaryRenderer = RichTextRenderer(font: metrics.nameFont, textColor: base.textProperties.color, settings: settings, emojiScale: emojiScale, unicodeEmojiScale: unicodeEmojiScale, showsCustomEmojis: appearance.showsNameCustomEmojis, emojiImages: emojiImages, language: language)
         let secondaryRenderer = RichTextRenderer(font: typography.font(.nameSecondary), textColor: .secondaryLabel, settings: settings, emojiScale: emojiScale, unicodeEmojiScale: unicodeEmojiScale, showsCustomEmojis: appearance.showsNameCustomEmojis, emojiImages: emojiImages, language: language)
         let contextRenderer = RichTextRenderer(font: metrics.contextFont, textColor: .secondaryLabel, settings: settings, emojiScale: emojiScale, unicodeEmojiScale: unicodeEmojiScale, showsCustomEmojis: appearance.showsNameCustomEmojis, emojiImages: emojiImages, language: language)
         let contextSecondaryRenderer = RichTextRenderer(font: typography.font(.contextSecondary), textColor: .secondaryLabel, settings: settings, emojiScale: emojiScale, unicodeEmojiScale: unicodeEmojiScale, showsCustomEmojis: appearance.showsNameCustomEmojis, emojiImages: emojiImages, language: language)
-        let boosterName = Self.joined(spacing: values.value(of: AppearanceCatalog.contextPartsSpacing), appearance.contextNameStyle.parts.enumerated().map { index, part in
-            let renderer = index == 0 ? contextRenderer : contextSecondaryRenderer
-            return switch part {
-            case .displayName: renderer.render(.plain(settings.userDisplays.display(of: status.account, in: settings).name, emojis: settings.userDisplays.display(of: status.account, in: settings).emojis))
-            case .acct: renderer.render(.plain("@\(status.account.acct)", emojis: []))
-            }
-        })
-        // 名前の行を出さないときは、名前を組み立てない。組み立てると、名前のカスタム絵文字の画像を読む。
-        let nameStyle = appearance.showsNameRow ? appearance.statusNameStyle : .none
-        let nameParts = nameStyle.parts.enumerated().map { index, part in
-            let renderer = index == 0 ? primaryRenderer : secondaryRenderer
-            return switch part {
-            case .displayName: renderer.render(.plain(settings.userDisplays.display(of: shown.account, in: settings).name, emojis: settings.userDisplays.display(of: shown.account, in: settings).emojis))
-            case .acct: renderer.render(.plain("@\(shown.account.acct)", emojis: []))
-            }
+        // 名前の上の行の文字を置かないレイアウトでは、ブーストした人の名前を組み立てない。組み立てると、名前のカスタム絵文字の画像を読む。
+        let boosterContext = {
+            let booster = settings.userDisplays.display(of: status.account, in: settings)
+            let boosterName = placed.contains(.contextText) ? Self.joined(spacing: values.value(of: AppearanceCatalog.contextPartsSpacing), appearance.contextNameStyle.parts.enumerated().map { index, part in
+                let renderer = index == 0 ? contextRenderer : contextSecondaryRenderer
+                return switch part {
+                case .displayName: renderer.render(.plain(booster.name, emojis: booster.emojis))
+                case .acct: renderer.render(.plain("@\(status.account.acct)", emojis: []))
+                }
+            }) : (text: NSAttributedString(), secondaryRange: nil)
+            return PostContentConfiguration.Context(
+                symbolName: "arrow.2.squarepath",
+                avatar: placed.contains(.boosterAvatar) ? avatarContent(of: status.account) : nil,
+                text: boosterName.text,
+                secondaryRange: boosterName.secondaryRange,
+                accessibilityText: PostTexts.boosted(by: booster.name),
+                accountName: booster.name
+            )
         }
+        // レイアウトに置いていない名前とハンドルは、組み立てない。組み立てると、名前のカスタム絵文字の画像を読む。
+        let display = settings.userDisplays.display(of: shown.account, in: settings)
+        let name = placed.contains(.name) ? primaryRenderer.render(.plain(display.name, emojis: display.emojis)) : nil
+        let handle = placed.contains(.handle) ? secondaryRenderer.render(.plain("@\(shown.account.acct)", emojis: [])) : nil
         let bodyRenderer = postBodyRenderer(of: shown, translation: translation, isTranslating: isTranslating)
-        let showsBody = appearance.showsBody
+        let showsBody = placed.contains(.body)
         let preparedBody = showsBody ? preparedBodies?.prepared(for: shown, translation: translation, renderer: bodyRenderer) : nil
         let body = showsBody ? withoutBlankLeftByHiddenEmojis(preparedBody?.text ?? bodyRenderer.render(translation ?? .status(shown)), of: shown) : NSAttributedString()
-        let context: PostContentConfiguration.Context? = if isPinned {
+        let context: PostContentConfiguration.Context? = if placed.isDisjoint(with: PostLayoutPart.contextParts) {
+            nil
+        } else if isPinned {
             PostContentConfiguration.Context(
                 symbolName: "pin.fill",
                 avatar: nil,
@@ -98,14 +121,7 @@ struct PostContentBuilder {
                 accessibilityText: PostTexts.pinned
             )
         } else if status.reblog != nil {
-            PostContentConfiguration.Context(
-                symbolName: "arrow.2.squarepath",
-                avatar: appearance.showsBoosterAvatar ? avatarContent(of: status.account) : nil,
-                text: boosterName.text,
-                secondaryRange: boosterName.secondaryRange,
-                accessibilityText: PostTexts.boosted(by: settings.userDisplays.display(of: status.account, in: settings).name),
-                accountName: settings.userDisplays.display(of: status.account, in: settings).name
-            )
+            boosterContext()
         } else if let replyLabel, appearance.showsReplyLabel {
             replyContext(replyLabel, font: metrics.contextFont, language: language)
         } else {
@@ -113,14 +129,15 @@ struct PostContentBuilder {
         }
         var configuration = PostContentConfiguration(
             context: context,
-            avatar: appearance.showsAvatar ? avatarContent(of: shown.account) : nil,
-            nameParts: nameParts,
-            authorName: settings.userDisplays.display(of: shown.account, in: settings).name,
+            avatar: placed.contains(.avatar) ? avatarContent(of: shown.account) : nil,
+            name: name,
+            handle: handle,
+            authorName: display.name,
             createdAt: shown.createdAt,
             isEdited: shown.editedAt != nil,
             visibility: shown.visibility,
-            showsVisibilitySymbol: appearance.showsVisibilitySymbol,
-            showsEditedMark: appearance.showsEditedMark,
+            showsVisibilitySymbol: placed.contains(.visibility),
+            showsEditedMark: placed.contains(.edited),
             timeStyle: appearance.statusTimeStyle,
             body: body,
             spoiler: spoiler(of: shown, base: base),
@@ -140,23 +157,23 @@ struct PostContentBuilder {
         configuration.translationFadeWidth = tuning.value(of: TuningCatalog.translationFadeWidth)
         configuration.reactionGlow = reactionGlow(for: shown)
         configuration.showsReplyLines = appearance.showsReplyLines
-        configuration.showsTime = appearance.showsTime
-        configuration.showsNameRow = appearance.showsNameRow
+        configuration.showsTime = placed.contains(.time)
+        configuration.showsNameRow = !placed.isDisjoint(with: [.name, .handle, .time, .visibility, .edited])
         configuration.showsReadMore = appearance.showsReadMore
-        if !appearance.showsSpoiler, !shown.spoilerText.isEmpty {
+        if !placed.contains(.spoiler), !shown.spoilerText.isEmpty {
             configuration.hiddenSlots.append(.spoilerSlot)
         }
-        if !appearance.showsReactions, !shown.emojiReactions.isEmpty {
+        if !placed.contains(.reactions), !shown.emojiReactions.isEmpty {
             configuration.hiddenSlots.append(.reactionsSlot)
         }
         if !showsBody, !shown.content.isEmpty {
             configuration.hiddenSlots.append(.bodySlot)
         }
-        configuration.stacksNameParts = appearance.stacksNameParts
-        configuration.wrapsBelowAvatar = appearance.wrapsBelowAvatar
+        configuration.stacksNameParts = !layout.sharesRow(.name, .handle)
+        placeLayout(in: &configuration, placesActionBar: false)
         configuration.isBoost = status.reblog != nil
         configuration.isReply = replyLabel != nil && status.reblog == nil && !isPinned
-        configuration.hasHiddenLinkCard = !appearance.showsLinkCard && LinkCard(status: shown) != nil
+        configuration.hasHiddenLinkCard = !placed.contains(.linkCard) && LinkCard(status: shown) != nil
         configuration.hashtagAccount = shown.account
         return configuration
     }
@@ -182,10 +199,25 @@ struct PostContentBuilder {
         )
     }
 
+    /// 部品の並べ方と、アイコンの下に部品を置くかを入れる。フィルターの警告は、置いていなくても出す。アクションバーを置いていないレイアウトでも、開いたときは一番下に出す（docs/post-layout.md）。
+    /// アイコンの下に部品を置くかは、足したあとの並べ方で決める。一番下に足したアクションバーはアイコンの下にも伸び、返信をつなぐ線と重なるため。
+    /// - Parameter contextSpacing: 名前の上の行と、そのすぐ後ろの部品のあいだ。通知のメンションの行では、通知の見た目の値にする。nilならレイアウトのすき間のまま。
+    func placeLayout(in configuration: inout PostContentConfiguration, placesActionBar: Bool, contextSpacing: CGFloat? = nil) {
+        var layout = layout.ensuringFilterWarning()
+        if placesActionBar {
+            layout = layout.appendingActionBar()
+        }
+        if let contextSpacing {
+            layout = layout.settingGapAfterContext(to: .length(Double(contextSpacing)))
+        }
+        configuration.layoutNode = layout.stackNode { spacing($0) }
+        configuration.wrapsBelowAvatar = placed.contains(.avatar) && !layout.leavesSpaceBelowAvatar
+    }
+
     /// 投稿の絵文字のリアクションを、リアクションの列のボタンにする。リアクションがなければnil。
     /// ボタンは、絵文字の名前で見分ける。Fedibirdは名前でまとめるため、同じ名前のリアクションは1つしか並ばない。
     func reactionChips(for shown: Status, localEmojis: [String: CustomEmoji]) -> [ReactionChipsView.Reaction]? {
-        guard !shown.emojiReactions.isEmpty, appearance.showsReactions else { return nil }
+        guard !shown.emojiReactions.isEmpty, placed.contains(.reactions) else { return nil }
         let renderer = RichTextRenderer(font: values.typography.font(.reaction), textColor: .label, settings: settings, emojiImages: emojiImages, language: settings.glyphLanguageIdentifier())
         let chips: [ReactionChipsView.Reaction] = shown.emojiReactions.compactMap { reaction in
             let emoji = reaction.emoji.resolvingImage(in: localEmojis)
@@ -306,7 +338,7 @@ struct PostContentBuilder {
     /// 投稿のリンクカード。出さない投稿ならnil。
     func linkCard(of status: Status) -> LinkCardView.Content? {
         let values = values
-        guard appearance.showsLinkCard else { return nil }
+        guard placed.contains(.linkCard) else { return nil }
         return LinkCard(status: status).map {
             LinkCardView.Content(
                 card: $0,
@@ -368,7 +400,7 @@ struct PostContentBuilder {
         let font = values.typography.font(.xPostBody)
         var notes: [EmbeddedPostView.Content.Note] = []
         // カードが投稿1件分に近い重さにならないよう、投票は選択肢を並べず、あることだけを示す。
-        if quoted.poll != nil, appearance.showsPoll {
+        if quoted.poll != nil, placed.contains(.poll) {
             notes.append(EmbeddedPostView.Content.Note(text: noteText(PostTexts.quotedPollNote, symbolName: "chart.bar.xaxis", color: .secondaryLabel, font: font), isPressable: false))
         }
         switch NestedQuote(quoted.quote) {
@@ -518,12 +550,12 @@ struct PostContentBuilder {
     /// - Parameter font: 注意書きの文字の書体。nilなら本文の文字で描く。
     func spoiler(of status: Status, base: UIListContentConfiguration, color: UIColor = .label, font: UIFont? = nil) -> PostBodyContent.Spoiler? {
         let values = values
-        guard !status.spoilerText.isEmpty, appearance.showsSpoiler else { return nil }
+        guard !status.spoilerText.isEmpty, placed.contains(.spoiler) else { return nil }
         return PostBodyContent.Spoiler(
             text: bodyRenderer(of: status, font: font ?? values.typography.font(.body), color: color).render(.plain(status.spoilerText, emojis: status.emojis)),
             isCollapsed: true,
             padding: values.value(of: AppearanceCatalog.spoilerPadding),
-            bodySpacing: values.value(of: AppearanceCatalog.spoilerBodySpacing),
+            bodySpacing: spacing(.s3),
             buttonFont: values.typography.font(.spoilerButton),
             buttonSpacing: values.value(of: AppearanceCatalog.spoilerButtonSpacing),
             cornerRadius: values.value(of: AppearanceCatalog.spoilerCornerRadius)
@@ -544,7 +576,7 @@ struct PostContentBuilder {
             isCollapsed: true,
             kind: .filter,
             padding: values.value(of: AppearanceCatalog.spoilerPadding),
-            bodySpacing: values.value(of: AppearanceCatalog.spoilerBodySpacing),
+            bodySpacing: spacing(.s3),
             buttonFont: values.typography.font(.spoilerButton),
             buttonSpacing: values.value(of: AppearanceCatalog.spoilerButtonSpacing),
             cornerRadius: values.value(of: AppearanceCatalog.spoilerCornerRadius)

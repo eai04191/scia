@@ -46,6 +46,13 @@ final class AppearancePreviewView: UIView {
         rows = configurations.map { $0.makePreviewRow() }
         for (index, row) in rows.enumerated() {
             stack.addArrangedSubview(row)
+            // 投稿の行は制約ではなくレイアウトのエンジンで並べるので、制約から高さが決まらない。タイムラインのセルと同じく、幅から測った高さを入れる。
+            let height = row.systemLayoutSizeFitting(
+                CGSize(width: bounds.width, height: UIView.layoutFittingCompressedSize.height),
+                withHorizontalFittingPriority: .required,
+                verticalFittingPriority: .fittingSizeLevel
+            ).height
+            row.heightAnchor.constraint(equalToConstant: height).isActive = true
             if index < rows.count - 1, configurations[index].drawsPreviewSeparatorBelow {
                 let separator = UIView()
                 separator.backgroundColor = .separator

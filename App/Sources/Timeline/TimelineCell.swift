@@ -115,7 +115,14 @@ final class TimelineCell: UICollectionViewListCell, SizingMeasurable {
     }
 
     func measureSizing(_ attributes: UICollectionViewLayoutAttributes) -> UICollectionViewLayoutAttributes {
-        super.preferredLayoutAttributesFitting(attributes)
+        // 投稿の行は、制約ではなくレイアウトのエンジンで並べるので、エンジンで高さを測る（docs/post-layout.md）。
+        if let post = contentView as? PostContentView {
+            let measured = attributes.copy() as? UICollectionViewLayoutAttributes ?? attributes
+            measured.size.height = post.fittingHeight(width: attributes.size.width)
+            return measured
+        }
+        (contentView as? NotificationContentView)?.prepareForFitting(width: attributes.size.width)
+        return super.preferredLayoutAttributesFitting(attributes)
     }
 
     /// 高さを測るときにスタックに残す部品を、今の中身に合わせる。

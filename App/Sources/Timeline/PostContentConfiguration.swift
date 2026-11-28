@@ -52,8 +52,15 @@ struct PostContentConfiguration: UIContentConfiguration {
     var hasHiddenLinkCard = false
     /// アイコンを出さなければnil。大きさと文字の列とのあいだは、`metrics`で0にする。
     var avatar: AvatarView.Content?
-    /// 名前の行に並べる文字。先頭を目立たせ、2つ目は控えめに描く。
-    var nameParts: [NSAttributedString]
+    /// 名前とハンドルの部品。名前は目立たせ、ハンドルは控えめに描く。レイアウトに置いていなければnil。
+    var name: NSAttributedString?
+    var handle: NSAttributedString?
+    /// 出している名前とハンドル。名前、ハンドルの順。
+    var nameParts: [NSAttributedString] {
+        [name, handle].compactMap(\.self)
+    }
+    /// 部品の並べ方。プリセットのレイアウトを、段の長さで長さにしたもの（docs/post-layout.md）。
+    var layoutNode: StackLayoutNode<PostLayoutPart> = PostLayout.standard.stackNode { CGFloat($0.value()) }
     /// 投稿した人の名前。名前の行の書き方によらず、VoiceOverの、プロフィールを開く操作の名前に使う。
     var authorName: String
     var createdAt: Date
@@ -163,12 +170,6 @@ struct PostContentConfiguration: UIContentConfiguration {
         var margins: NSDirectionalEdgeInsets
         var avatarSize: CGFloat
         var boosterAvatarSize: CGFloat
-        /// 名前が入りきらないときに、行末をぼかす幅。
-        var nameFadeWidth: CGFloat
-        /// 名前の上の行の記号と、その右の文字やアイコンとのgap。
-        var contextSymbolSpacing: CGFloat
-        /// 名前の上の行の、ブーストした人のアイコンと文字のgap。
-        var contextAvatarTextSpacing: CGFloat
         /// アイコンの列と、文字の列のあいだ。
         var avatarSpacing: CGFloat
         /// 名前の上の行と名前の行のあいだ。
@@ -191,8 +192,6 @@ struct PostContentConfiguration: UIContentConfiguration {
         var namePartsSpacing: CGFloat
         /// 名前と時刻の最小のgap。
         var nameTimeSpacing: CGFloat
-        /// 名前を2段に分けるとき、1段目の字面の下端から2段目の字面の上端まで。
-        var nameStackSpacing: CGFloat = 2
         /// 名前の行で、太字で描く前の部分の文字。
         var nameFont: UIFont
         var timeFont: UIFont
@@ -204,8 +203,6 @@ struct PostContentConfiguration: UIContentConfiguration {
         var editedMarkSpacing: CGFloat = 0
         /// 本文などと、自分のフィルターに一致したことを示す注記のあいだ。
         var filterNoteSpacing: CGFloat = 10
-        /// 名前の上の行の先頭に、ブーストや返信を示す記号を出す。
-        var showsContextSymbol = true
         /// 本文か添付ファイルと、カードのあいだ。
         var bodyEmbedSpacing: CGFloat = 10
         /// 上の部品と、絵文字のリアクションの列のあいだ。
@@ -232,6 +229,11 @@ struct PostContentConfiguration: UIContentConfiguration {
     /// 名前の1段目に並べる文字。2段に分けていなければ、名前の行のすべて。
     var firstLineNameParts: [NSAttributedString] {
         isNameStacked ? [nameParts[0]] : nameParts
+    }
+
+    /// `now`の時点での時刻だけの表記。時刻を出さなければ空。
+    func timeOnlyText(now: Date) -> String {
+        showsTime ? StatusTimestamp.text(for: createdAt, now: now, style: timeStyle) : ""
     }
 
     /// `now`の時点での時刻の表記。時刻を出さなければ、編集済みの「*」だけにする。
@@ -272,6 +274,20 @@ final class PostContentView: UIView, UIContentView {
     var now: () -> Date = AppDependencies.now
 
     private let avatarView: AvatarView
+    /// アイコンにかぶせ、レイアウトで箱の枠からはみ出した分を、箱の扱いで切るかぼかす。アイコンと同じ枠に置く。
+    /// アイコンの層のマスクは、閲覧者から隠すときと、行の高さが変わるときに現す動きで使うので、アイコンには直接かけない。
+    private let avatarOverflowView = LayoutOverflowView()
+    private let avatarOverflowMask = CAGradientLayer()
+    /// アイコンを置いた枠。中身のビューの座標で書く。アイコンのビューは`avatarOverflowView`の中にあるので、その`frame`ではなくこれを読む。
+    private var avatarFrame: CGRect = .zero
+    /// アイコンの見えている部分。箱の枠からはみ出して切るかぼかしたときは、その箱の端まで。
+    private var avatarVisibleFrame: CGRect = .zero
+    /// ブーストした人のアイコンにかぶせ、はみ出した分を切るかぼかす。アイコンの層のマスクはほかの処理で使うため。
+    private let contextAvatarOverflowView = LayoutOverflowView()
+    private let contextAvatarOverflowMask = CAGradientLayer()
+    private let contextIconOverflowMask = CAGradientLayer()
+    /// 時刻、公開範囲の記号、“*”のはみ出しのマスク。
+    private let timeOverflowMasks = [CAGradientLayer(), CAGradientLayer(), CAGradientLayer()]
     private let contextIcon = UIImageView()
     private let contextAvatarView: AvatarView
     private let contextLabel = FadingLabel()
@@ -280,32 +296,31 @@ final class PostContentView: UIView, UIContentView {
     private var contextInteractions: [ObjectInteraction] = []
     private let nameLabels = [FadingLabel(), FadingLabel()]
     private let timeLabel = UILabel()
+    /// 公開範囲の記号と、編集済みの“*”。時刻とは別の部品として並べる（docs/post-layout.mdの「部品」）。
+    private let visibilityLabel = UILabel()
+    private let editedLabel = UILabel()
     /// 描いている時刻の表記。記号を除いた文字で、書き直すかどうかを比べる。
     private var timeText = ""
     /// 読み上げの要素に入れた時刻。
     private var spokenTime = ""
-    private let nameRow = UIStackView()
     private let bodyView: PostBodyView
 
     /// 本文を先に並べるときに使う、本文のラベルの値と幅。
     var bodyTextGeometry: BodyTextPreparer.Geometry? {
         bodyView.bodyTextGeometry
     }
-    private let textGuide = UILayoutGuide()
-    /// 名前の最後のベースラインの位置。名前の行の下のgapは字面から測るので、「投稿の見た目」のプレビューで字面の下端を求めるのに使う。
-    private let nameBaselineGuide = UILayoutGuide()
-    /// 名前の段の最後の行のベースラインの位置。2段に分けていれば2段目、分けていなければ1段目のベースラインにする。
-    private let nameLastBaselineGuide = UILayoutGuide()
-    /// 名前の上の行の高さ。文字とブーストした人のアイコンの高いほうにする。アイコンを大きくしても、名前の行に重ならないようにするため。
-    private let contextGuide = UILayoutGuide()
+    /// 最後に並べた幅と結果。幅が同じで中身が変わっていなければ、測り直さない。
+    private var cachedLayout: (width: CGFloat, result: StackLayoutResult<PostLayoutPart>?)?
+    /// 最後に置いた部品の枠。この行の座標。
+    private var placedFrames: [PostLayoutPart: CGRect] = [:]
+    /// 部品の並べ方。
+    private var layoutNode: StackLayoutNode<PostLayoutPart> = .part(.body)
     let reactionGlowView = ReactionGlowView()
     /// アイコンから上の行へ伸ばす線と、下の行へ伸ばす線。高さに影響しないよう、制約を使わず並べるたびに枠を決める。
     private let replyLineAbove = UIView()
     private let replyLineBelow = UIView()
     private var current: PostContentConfiguration
 
-    /// 大きさや有無で変わる制約。適用のたびに作り直す。
-    private var variableConstraints: [NSLayoutConstraint] = []
 
     var configuration: any UIContentConfiguration {
         get { current }
@@ -345,8 +360,15 @@ final class PostContentView: UIView, UIContentView {
     var contextHeight: CGFloat {
         guard current.context != nil else { return 0 }
         layoutIfNeeded()
-        // 名前の行は、大きい絵文字があると上の空きの分だけ上に置くので、アイコンの上端から測る。
-        return avatarView.frame.minY - current.metrics.margins.top
+        let margins = current.metrics.margins
+        let width = max(bounds.width - margins.leading - margins.trailing, 0)
+        // 名前の上の行を出さずに並べ、ほかの部品がどれだけ下がったかを測る。
+        guard let without = StackLayout.layout(layoutNode, width: width, measure: { [self] part, width in
+            PostLayoutPart.contextParts.contains(part) ? nil : measure(part, width: width)
+        }), let (frame, placed) = PostLayoutPart.allCases.lazy.compactMap({ [self] part in
+            without.frames[part].flatMap { frame in placedFrames[part].map { (frame, $0) } }
+        }).first else { return 0 }
+        return placed.minY - (frame.minY + margins.top - without.measure.visualTop)
     }
 
     init(configuration: PostContentConfiguration) {
@@ -355,10 +377,12 @@ final class PostContentView: UIView, UIContentView {
         contextAvatarView = AvatarView(store: configuration.avatarImages)
         bodyView = PostBodyView(mediaImages: configuration.mediaImages, avatarImages: configuration.avatarImages)
         super.init(frame: .zero)
-        addLayoutGuide(textGuide)
-        addLayoutGuide(nameBaselineGuide)
-        addLayoutGuide(nameLastBaselineGuide)
-        addLayoutGuide(contextGuide)
+        bodyView.isPlacedByHost = true
+        bodyView.onContentSizeChange = { [weak self] in
+            self?.cachedLayout = nil
+            self?.invalidateIntrinsicContentSize()
+            self?.setNeedsLayout()
+        }
         configureSubviews()
         bodyView.onSelectMedia = { [weak self] index, grid in self?.current.onSelectMedia?(index, grid) }
         bodyView.onRevealMedia = { [weak self] in self?.current.onRevealMedia?() }
@@ -419,36 +443,18 @@ final class PostContentView: UIView, UIContentView {
 
     private func configureSubviews() {
         contextIcon.contentMode = .scaleAspectFit
-        contextIcon.setContentHuggingPriority(.required, for: .horizontal)
-
-        // 幅が足りなければ、2つ目（既定ではacct）から先に縮め、時刻は縮めない。
-        for (index, label) in nameLabels.enumerated() {
-            label.setContentCompressionResistancePriority(index == 0 ? .defaultHigh : .defaultLow, for: .horizontal)
-            label.setContentHuggingPriority(index == 0 ? .required : .defaultLow, for: .horizontal)
-            nameRow.addArrangedSubview(label)
-        }
         timeLabel.textColor = .secondaryLabel
-        timeLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-        timeLabel.setContentHuggingPriority(.required, for: .horizontal)
-        nameRow.addArrangedSubview(timeLabel)
-        nameRow.axis = .horizontal
-        nameRow.alignment = .firstBaseline
-        // gapは、名前の表記と設定に合わせて、適用のたびに決める。時刻を右端に寄せるため、2つ目の名前が余りの幅を受け持つ。
-        // ベースラインで揃えたスタックは、上下の端が中の文字より外にあればよいという制約になり、高さが決まらない。
-        // セルは大きな高さを目安に測るため、何もしないと行がその高さまで伸びる。文字が収まる最小の高さに寄せる。
-        let compactNameRow = nameRow.heightAnchor.constraint(equalToConstant: 0)
-        compactNameRow.priority = .defaultLow
-        compactNameRow.isActive = true
-
-        for view in [avatarView, contextIcon, contextAvatarView, contextLabel, nameRow, bodyView] as [UIView] {
-            view.translatesAutoresizingMaskIntoConstraints = false
+        visibilityLabel.textColor = .secondaryLabel
+        editedLabel.textColor = .secondaryLabel
+        editedLabel.text = "*"
+        avatarOverflowView.addSubview(avatarView)
+        contextAvatarOverflowView.addSubview(contextAvatarView)
+        for label in nameLabels + [contextLabel] {
+            label.followsLayoutOverflow = true
+        }
+        for view in [avatarOverflowView, contextIcon, contextAvatarOverflowView, contextLabel, nameLabels[0], nameLabels[1], visibilityLabel, editedLabel, timeLabel, bodyView] as [UIView] {
             addSubview(view)
         }
-        NSLayoutConstraint.activate([
-            nameBaselineGuide.topAnchor.constraint(equalTo: nameLabels[0].lastBaselineAnchor),
-            nameBaselineGuide.heightAnchor.constraint(equalToConstant: 0),
-            nameLastBaselineGuide.heightAnchor.constraint(equalToConstant: 0),
-        ])
         for line in [replyLineAbove, replyLineBelow] {
             line.backgroundColor = .tertiaryLabel
             line.isUserInteractionEnabled = false
@@ -471,15 +477,11 @@ final class PostContentView: UIView, UIContentView {
             interaction.target = configuration.context?.opensAccount == true ? configuration.contextTarget : nil
         }
         let context = configuration.context
-        contextIcon.isHidden = context == nil || !metrics.showsContextSymbol
-        contextAvatarView.isHidden = context?.avatar == nil
-        contextLabel.isHidden = context == nil
         contextLabel.isUserInteractionEnabled = context?.opensAccount ?? false
         contextAvatarView.isUserInteractionEnabled = context?.opensAccount ?? false
         contextAvatarView.apply(context?.avatar)
         contextLabel.emojiImages = configuration.emojiImages
         contextLabel.attributedText = context?.text
-        contextLabel.fadeWidth = metrics.nameFadeWidth
         let symbolConfiguration = if let font = context?.notificationSymbolFont {
             UIImage.SymbolConfiguration(font: font)
         } else {
@@ -490,42 +492,27 @@ final class PostContentView: UIView, UIContentView {
         contextIcon.tintColor = context?.symbolColor ?? .secondaryLabel
 
         for (index, label) in nameLabels.enumerated() {
-            var text = configuration.nameParts.indices.contains(index) ? configuration.nameParts[index] : nil
-            // 名前もハンドルも出さないときも、1つ目のラベルは空白で残す。アイコンと本文を名前のベースラインから置いていて、時刻も右端に寄せるため。
-            if index == 0, text == nil {
-                text = NSAttributedString(string: " ", attributes: [.font: metrics.nameFont])
-            }
+            let text = index == 0 ? configuration.name : configuration.handle
             label.emojiImages = configuration.emojiImages
             label.attributedText = text
-            label.isHidden = text == nil || (index > 0 && !configuration.showsNameRow)
-            label.fadeWidth = metrics.nameFadeWidth
-        }
-        nameRow.isHidden = !configuration.showsNameRow
-        // 2段に分けるときは、2つ目を名前の行の外に出し、1段目の下に置く。
-        let secondName = nameLabels[1]
-        if configuration.isNameStacked, secondName.superview === nameRow {
-            nameRow.removeArrangedSubview(secondName)
-            secondName.removeFromSuperview()
-            secondName.translatesAutoresizingMaskIntoConstraints = false
-            addSubview(secondName)
-        } else if !configuration.isNameStacked, secondName.superview !== nameRow {
-            secondName.removeFromSuperview()
-            nameRow.insertArrangedSubview(secondName, at: 1)
-        }
-        let firstLineCount = configuration.firstLineNameParts.count
-        // 1段目の名前が1つなら、その名前が余りの幅を受け持つ。
-        nameLabels[0].setContentHuggingPriority(firstLineCount > 1 ? .required : .defaultLow, for: .horizontal)
-        // 時刻の前のgapは、1段目に出している最後の名前のあとに取る。隠したラベルのあとのgapは使われないため。
-        nameRow.spacing = metrics.namePartsSpacing
-        let lastName = nameLabels[min(max(firstLineCount, 1), nameLabels.count) - 1]
-        for label in nameLabels {
-            nameRow.setCustomSpacing(label === lastName ? metrics.nameTimeSpacing : metrics.namePartsSpacing, after: label)
+            label.isHidden = text == nil || !configuration.showsNameRow
         }
         timeLabel.font = metrics.timeFont
+        editedLabel.font = metrics.timeFont
         timeText = configuration.timeText(now: now())
-        timeLabel.attributedText = timeAttributedText(timeText, for: configuration)
-        timeLabel.isHidden = !configuration.showsTimeLabel || !configuration.showsNameRow
-        nameRow.setCustomSpacing(metrics.visibilitySymbolSpacing, after: timeLabel)
+        timeLabel.text = configuration.timeOnlyText(now: now())
+        timeLabel.isHidden = !configuration.showsTime || !configuration.showsNameRow
+        visibilityLabel.attributedText = configuration.visibilitySymbolName.flatMap { name in
+            UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(font: metrics.timeFont, scale: .small)).map { image in
+                NSAttributedString(attachment: NSTextAttachment(image: image))
+            }
+        }.map { symbol in
+            let text = NSMutableAttributedString(attributedString: symbol)
+            text.addAttributes([.font: metrics.timeFont, .foregroundColor: UIColor.secondaryLabel], range: NSRange(location: 0, length: text.length))
+            return text
+        }
+        visibilityLabel.isHidden = visibilityLabel.attributedText == nil || !configuration.showsNameRow
+        editedLabel.isHidden = !configuration.showsEditedMarkInTime || !configuration.showsNameRow
 
         bodyView.emojiImages = configuration.emojiImages
         bodyView.embedActions = configuration.embedActions
@@ -576,8 +563,11 @@ final class PostContentView: UIView, UIContentView {
         let drawsReplyLines = configuration.showsReplyLines && !configuration.wrapsBelowAvatar && configuration.avatar != nil
         replyLineAbove.isHidden = !(configuration.replyConnection.above && drawsReplyLines)
         replyLineBelow.isHidden = !(configuration.replyConnection.below && drawsReplyLines)
+        layoutNode = configuration.layoutNode
+        bodyView.layoutPlacesBody = layoutNode.contains(.body)
+        cachedLayout = nil
+        invalidateIntrinsicContentSize()
         setNeedsLayout()
-        updateConstraints(for: configuration)
         updateAccessibility(for: configuration)
     }
 
@@ -597,18 +587,17 @@ final class PostContentView: UIView, UIContentView {
             .contextLine: textExtent(of: contextLabel),
             .avatar: avatarView.previewFrame(in: self),
             .replyLineBelow: replyLineBelow.previewFrame(in: self),
-            .nameRow: nameRow.previewFrame(in: self),
+            .nameRow: nameRowFrame.map { [$0] },
             .nameGlyphs: nameGlyphsFrame(),
             .namePrimary: current.showsNameRow && !current.nameParts.isEmpty ? textExtent(of: nameLabels[0]) : nil,
             .nameSecondary: textExtent(of: nameLabels[1]),
-            .time: timeLabel.previewFrame(in: self),
-            .visibilityTime: current.visibility == .public ? nil : timeLabel.previewFrame(in: self),
-            .editedTime: current.isEdited ? timeLabel.previewFrame(in: self) : nil,
-            .nameRowSlot: current.showsNameRow ? nameRow.previewFrame(in: self) : nil,
+            .time: timeGroupFrame.map { [$0] },
+            .visibilityTime: current.visibility == .public ? nil : timeGroupFrame.map { [$0] },
+            .editedTime: current.isEdited ? timeGroupFrame.map { [$0] } : nil,
+            .nameRowSlot: current.showsNameRow ? nameRowFrame.map { [$0] } : nil,
             .boostLine: current.isBoost ? textExtent(of: contextLabel) : nil,
             .replyLabel: current.isReply && current.context != nil ? textExtent(of: contextLabel) : nil,
             .connectedAvatar: current.replyConnection.below ? avatarView.previewFrame(in: self) : nil,
-            .nameFade: nameFadeFrames(),
             .nameCustomEmojis: nameCustomEmojiFrames(),
             .nameUnicodeEmojis: nameUnicodeEmojiFrames(),
             .nameTimeMinGap: nameTimeMinGapFrame(),
@@ -632,6 +621,10 @@ final class PostContentView: UIView, UIContentView {
     private func textExtent(of label: UILabel) -> [CGRect]? {
         guard var frame = label.previewFrame(in: self)?.first else { return nil }
         frame.size.width = min(frame.width, ceil(label.intrinsicContentSize.width))
+        // 箱の枠からはみ出した名前は、見えている右端までにする。
+        if let visible = (label as? FadingLabel)?.layoutOverflow?.visible {
+            frame.size.width = min(frame.width, max(visible.maxX, 0))
+        }
         return [frame]
     }
 
@@ -639,13 +632,14 @@ final class PostContentView: UIView, UIContentView {
     private func nameTimeMinGapFrame() -> [CGRect]? {
         // 2段に分けたときの2段目は、時刻と並ばないので測らない。
         let firstLine = nameLabels.prefix(current.firstLineNameParts.count)
-        guard current.showsNameRow, !timeLabel.isHidden,
+        guard current.showsNameRow, timeGroupFrame != nil,
               // 押し縮められて幅0になったハンドルも、時刻との最小のgapはそのラベルのあとに取るので、幅によらず最後のラベルから測る。
               let last = firstLine.last(where: { !$0.isHidden }),
-              firstLine.contains(where: { !$0.isHidden && $0.intrinsicContentSize.width > $0.bounds.width + 0.5 })
+              firstLine.contains(where: { !$0.isHidden && $0.layoutOverflow != nil })
         else { return nil }
-        let name = last.convert(last.bounds, to: self)
-        let time = timeLabel.convert(timeLabel.bounds, to: self)
+        // 入りきらない名前は中身の幅で置き、箱の枠からはみ出した分を見せないので、見えている右端から測る。
+        let name = last.convert(last.layoutOverflow?.visible ?? last.bounds, to: self)
+        guard let time = timeGroupFrame else { return nil }
         let minY = min(name.minY, time.minY)
         return [CGRect(x: name.maxX, y: minY, width: max(time.minX - name.maxX, 0), height: max(name.maxY, time.maxY) - minY)]
     }
@@ -671,17 +665,6 @@ final class PostContentView: UIView, UIContentView {
         ((current.showsNameRow ? nameLabels : []) + [contextLabel]).filter { !$0.isHidden }
     }
 
-    /// 入りきらずに行末をぼかしている名前やブーストした人の行の、ぼかしている部分。
-    private func nameFadeFrames() -> [CGRect]? {
-        let fades = shownNameLabels.compactMap { label -> CGRect? in
-            // 幅のないラベル（長い名前に押し出されたハンドルなど）は、ぼかしを描いていないので除く。
-            guard let frame = label.previewFrame(in: self)?.first, frame.width >= 1, label.intrinsicContentSize.width > frame.width + 0.5 else { return nil }
-            let width = min(label.fadeWidth, frame.width)
-            return CGRect(x: frame.maxX - width, y: frame.minY, width: width, height: frame.height)
-        }
-        return fades.isEmpty ? nil : fades
-    }
-
     /// 消せる部品の場所。出ていればその部品の枠を、消していれば部品があった位置に細い枠を返す。消したときに、どこから消えたかを示すため。
     private func slotPreviewFrames() -> AppearancePreviewFrames {
         func line(x: CGFloat, y: CGFloat, height: CGFloat) -> [CGRect] {
@@ -691,98 +674,142 @@ final class PostContentView: UIView, UIContentView {
             [CGRect(x: x, y: y - AppearanceHighlight.minimumGapThickness / 2, width: width, height: AppearanceHighlight.minimumGapThickness)]
         }
         var frames: AppearancePreviewFrames = [:]
-        let row = nameRow.frame
-        if current.context != nil {
-            // 記号は消しても、置く位置の制約は残っているので、枠は並べた位置のまま。
-            frames[.contextSymbolSlot] = [contextIcon.frame]
-        }
-        if current.isBoost {
-            frames[.boosterAvatarSlot] = contextAvatarView.isHidden ? line(x: contextLabel.frame.minX, y: contextLabel.frame.minY, height: contextLabel.frame.height) : [contextAvatarView.frame]
-        }
+        let row = nameRowFrame ?? CGRect(x: textColumn.minX, y: avatarFrame.minY, width: textColumn.width, height: 0)
         if current.isReply {
             frames[.replyLabelSlot] = current.context == nil ? bar(x: row.minX, y: row.minY - 1, width: row.width) : textExtent(of: contextLabel)
         }
         if current.showsNameRow {
-            frames[.timeSlot] = current.showsTime ? [timeLabel.convert(timeLabel.bounds, to: self)] : line(x: row.maxX, y: row.minY, height: row.height)
+            frames[.timeSlot] = current.showsTime ? timeGroupFrame.map { [$0] } : line(x: row.maxX, y: row.minY, height: row.height)
         } else {
-            frames[.nameRowSlot] = bar(x: textGuide.layoutFrame.minX, y: avatarView.frame.minY, width: textGuide.layoutFrame.width)
+            frames[.nameRowSlot] = bar(x: textColumn.minX, y: avatarFrame.minY, width: textColumn.width)
         }
         // 本文と注意書きは中身の先頭に、ほかの部品は中身の末尾にあったものとして示す。
         // アクションバーはどの部品よりも下に置くので、末尾はアクションバーの上にする。
-        let contentBottom = bodyView.actionBar.map { $0.convert($0.bounds, to: self).minY - current.metrics.actionBarSpacing } ?? bodyView.frame.maxY - current.metrics.actionBarSpacing / 2
+        let content = contentRegion
+        let contentBottom = bodyView.actionBar.map { $0.convert($0.bounds, to: self).minY - current.metrics.actionBarSpacing } ?? content.maxY - current.metrics.actionBarSpacing / 2
         for slot in current.hiddenSlots {
-            let y = slot == .bodySlot || slot == .spoilerSlot ? bodyView.frame.minY : contentBottom + current.metrics.actionBarSpacing / 2
-            frames[slot] = bar(x: bodyView.frame.minX, y: y, width: bodyView.frame.width)
+            let y = slot == .bodySlot || slot == .spoilerSlot ? content.minY : contentBottom + current.metrics.actionBarSpacing / 2
+            frames[slot] = bar(x: content.minX, y: y, width: content.width)
         }
         if current.replyConnection.below {
-            frames[.replyLineSlot] = replyLineBelow.isHidden ? line(x: avatarView.frame.midX, y: avatarView.frame.maxY, height: bounds.maxY - avatarView.frame.maxY) : [replyLineBelow.frame]
+            frames[.replyLineSlot] = replyLineBelow.isHidden ? line(x: avatarVisibleFrame.midX, y: avatarFrame.maxY, height: bounds.maxY - avatarFrame.maxY) : [replyLineBelow.frame]
         }
         // 返信でつながった行には、タイムラインで区切り線を引かないので、示さない。
         if !current.replyConnection.below {
             frames[.separatorLine] = bar(x: 0, y: bounds.maxY - 1, width: bounds.width)
         }
         if current.hasHiddenLinkCard {
-            frames[.cardSlot] = bar(x: bodyView.frame.minX, y: bodyView.frame.maxY, width: bodyView.frame.width)
+            frames[.cardSlot] = bar(x: content.minX, y: content.maxY, width: content.width)
         }
         return frames
     }
 
-    /// 時刻の中の、公開範囲の記号と「*」と、それぞれと時刻のgap。時刻のラベルは文字の幅に合わせて置くので、左端から測る。
-    /// gapは設定の値ではなく、描く文字列の幅から測る。gapが効いていなければ、それが帯の太さに出るようにするため。
+    /// 時刻の前の、公開範囲の記号と「*」と、それぞれと時刻のすき間。記号や「*」を出していなければ、置く場所に細い枠を返す。
     private func timePreviewFrames() -> AppearancePreviewFrames {
-        let text = timeLabel.isHidden ? NSAttributedString() : timeLabel.attributedText ?? NSAttributedString()
-        // 時刻のラベルは名前の行の中にあるので、この行の座標に直す。ラベルに何も出していなければ、ラベルを置く名前の行の右端で示す。
-        let row = nameRow.frame
-        let label = timeLabel.isHidden ? CGRect(x: row.maxX, y: row.minY, width: 0, height: row.height) : timeLabel.convert(timeLabel.bounds, to: self)
-        func width(upTo end: Int) -> CGFloat {
-            ceil(text.attributedSubstring(from: NSRange(location: 0, length: min(end, text.length))).size().width)
-        }
-        func band(from start: CGFloat, to end: CGFloat) -> [CGRect] {
-            [CGRect(x: label.minX + start, y: label.minY, width: max(end - start, 0), height: label.height)]
+        let time = timeLabel.isHidden ? nil : timeLabel.frame
+        let edited = editedLabel.isHidden ? nil : editedLabel.frame
+        let visibility = visibilityLabel.isHidden ? nil : visibilityLabel.frame
+        let row = nameRowFrame ?? .zero
+        let start = visibility ?? edited ?? time ?? CGRect(x: row.maxX, y: row.minY, width: 0, height: row.height)
+        func gap(_ left: CGRect, _ right: CGRect) -> [CGRect] {
+            [CGRect(x: left.maxX, y: min(left.minY, right.minY), width: max(right.minX - left.maxX, 0), height: max(left.maxY, right.maxY) - min(left.minY, right.minY))]
         }
         var frames: AppearancePreviewFrames = [:]
-        var index = 0
         if current.visibility != .public {
-            if current.visibilitySymbolName != nil {
-                // 記号の画像、gapを作る空白の順に並ぶ。
-                let symbolEnd = width(upTo: 1)
-                frames[.visibilitySymbol] = band(from: 0, to: symbolEnd)
-                // 記号の後ろに何も出していなければ、gapを作る空白も置いていない。
-                index = min(2, text.length)
-                if index == 2 {
-                    frames[.visibilitySymbolGap] = band(from: symbolEnd, to: width(upTo: 2))
+            if let visibility {
+                frames[.visibilitySymbol] = [visibility]
+                if let next = edited ?? time {
+                    frames[.visibilitySymbolGap] = gap(visibility, next)
                 }
             } else {
-                frames[.visibilitySymbol] = [CGRect(x: label.minX - 1, y: label.minY, width: 2, height: label.height)]
+                frames[.visibilitySymbol] = [CGRect(x: start.minX - 1, y: start.minY, width: 2, height: start.height)]
             }
         }
         if current.isEdited {
-            let start = width(upTo: index)
-            if current.showsEditedMark {
-                let markWidth = ceil(("*" as NSString).size(withAttributes: [.font: current.metrics.timeFont]).width)
-                frames[.editedMark] = band(from: start, to: start + markWidth)
-                if current.showsTime {
-                    frames[.editedMarkGap] = band(from: start + markWidth, to: width(upTo: index + 1))
+            if let edited {
+                frames[.editedMark] = [edited]
+                if let time {
+                    frames[.editedMarkGap] = gap(edited, time)
                 }
             } else {
-                frames[.editedMark] = [CGRect(x: label.minX + start - 1, y: label.minY, width: 2, height: label.height)]
+                let x = time?.minX ?? start.maxX
+                frames[.editedMark] = [CGRect(x: x - 1, y: start.minY, width: 2, height: start.height)]
             }
         }
         return frames
+    }
+
+    /// 名前の行の下の中身（本文から下の部品）を置いた範囲。中身を何も出していなければ、名前の行の下の、中身を置く位置に高さ0の枠を返す。
+    private var contentRegion: CGRect {
+        let frames = placedFrames.filter { PostBodyView.ownedParts.contains($0.key) }.map(\.value)
+        if let union = frames.reduce(nil, { (result: CGRect?, frame) in result.map { $0.union(frame) } ?? frame }) {
+            return union
+        }
+        let column = current.wrapsBelowAvatar ? CGRect(x: current.metrics.margins.leading, y: 0, width: bounds.width - current.metrics.margins.leading - current.metrics.margins.trailing, height: 0) : textColumn
+        let top = (nameGlyphsFrame()?.first?.maxY).map { $0 + current.metrics.nameBodySpacing } ?? avatarFrame.minY
+        return CGRect(x: column.minX, y: top, width: column.width, height: 0)
+    }
+
+    /// 公開範囲の記号、“*”、時刻を合わせた枠。どれも出していなければnil。
+    private var timeGroupFrame: CGRect? {
+        [visibilityLabel, editedLabel, timeLabel].filter { !$0.isHidden }.map(\.frame).reduce(nil) { (result: CGRect?, frame) in result.map { $0.union(frame) } ?? frame }
+    }
+
+    /// 文字の列の枠。行の左右の余白の内側から、置いたアイコンの列とそのあいだを、アイコンのある側から除いたもの。アイコンのある側は、ほかの部品との位置で決める。
+    private var textColumn: CGRect {
+        let metrics = current.metrics
+        var minX = metrics.margins.leading
+        var maxX = bounds.width - metrics.margins.trailing
+        if let avatar = placedFrames[.avatar] {
+            // アイコンのほかに置いた部品が、アイコンの右にあれば、アイコンは左の列にある。
+            let others = placedFrames.filter { $0.key != .avatar }.map(\.value)
+            if others.isEmpty || others.contains(where: { $0.minX >= avatar.maxX - 0.5 }) {
+                minX = avatar.maxX + metrics.avatarSpacing
+            } else {
+                maxX = avatar.minX - metrics.avatarSpacing
+            }
+        }
+        return CGRect(x: minX, y: 0, width: max(maxX - minX, 0), height: bounds.height)
+    }
+
+    /// 名前の1段目（名前、ハンドル、時刻、公開範囲の記号、“*”）を並べた枠。左右は文字の列いっぱい。名前の行を出していなければnil。
+    private var nameRowFrame: CGRect? {
+        guard current.showsNameRow else { return nil }
+        let firstLine = (current.isNameStacked ? [nameLabels[0]] : nameLabels) + [visibilityLabel, editedLabel, timeLabel]
+        let frames = firstLine.filter { !$0.isHidden }.map(\.frame)
+        guard let union = frames.reduce(nil, { (result: CGRect?, frame) in result.map { $0.union(frame) } ?? frame }) else { return nil }
+        let column = textColumn
+        return CGRect(x: column.minX, y: union.minY, width: column.width, height: union.height)
+    }
+
+    /// 名前の1段目と、最後の段のベースラインの位置。名前を置いていなければ、ハンドル、時刻の順に、出している部品のベースライン。
+    private var nameBaselines: (first: CGFloat, last: CGFloat)? {
+        guard current.showsNameRow else { return nil }
+        guard !nameLabels[0].isHidden else {
+            if !nameLabels[1].isHidden, !current.isNameStacked {
+                let baseline = nameLabels[1].frame.minY + nameLabels[1].textKitBaselines(width: max(nameLabels[1].bounds.width, 1)).first
+                return (baseline, baseline)
+            }
+            guard let time = [visibilityLabel, editedLabel, timeLabel].first(where: { !$0.isHidden }) else { return nil }
+            let baseline = time.frame.minY + current.metrics.timeFont.ascender
+            return (baseline, baseline)
+        }
+        let first = nameLabels[0].frame.minY + nameLabels[0].textKitBaselines(width: max(nameLabels[0].bounds.width, 1)).first
+        guard current.isNameStacked, !nameLabels[1].isHidden else { return (first, first) }
+        return (first, nameLabels[1].frame.minY + nameLabels[1].textKitBaselines(width: max(nameLabels[1].bounds.width, 1)).first)
     }
 
     /// 名前の段の字面の枠。上端と下端は、ベースラインからem枠で測る。大きくした絵文字が上や下へ伸びていれば、その端にする。並びも同じ測り方で、アイコンの上端を揃え、本文やメディアとのgapを取っている。
     /// 2段に分けていれば、1段目の上端から2段目の下端まで。
     private func nameGlyphsFrame() -> [CGRect]? {
-        guard !current.nameParts.isEmpty || current.showsTimeLabel, let row = nameRow.previewFrame(in: self)?.first, let top = nameFirstLineGlyphs()?.minY else { return nil }
-        let bottom = nameLastBaselineGuide.layoutFrame.minY + Self.nameBottomInset(of: current)
+        guard !current.nameParts.isEmpty || current.showsTimeLabel, let row = nameRowFrame, let top = nameFirstLineGlyphs()?.minY, let baselines = nameBaselines else { return nil }
+        let bottom = baselines.last + Self.nameBottomInset(of: current)
         return [CGRect(x: row.minX, y: top, width: row.width, height: bottom - top)]
     }
 
     /// 名前の1段目の字面の枠。
     private func nameFirstLineGlyphs() -> CGRect? {
-        guard let row = nameRow.previewFrame(in: self)?.first else { return nil }
-        let baseline = nameBaselineGuide.layoutFrame.minY
+        guard let row = nameRowFrame, let baseline = nameBaselines?.first else { return nil }
         let top = baseline - Self.firstLineTopInset(of: current)
         return CGRect(x: row.minX, y: top, width: row.width, height: baseline + Self.firstLineBottomInset(of: current) - top)
     }
@@ -791,13 +818,14 @@ final class PostContentView: UIView, UIContentView {
     private func headerPreviewFrames() -> AppearancePreviewFrames {
         var frames: AppearancePreviewFrames = [:]
         if current.isNameStacked, let first = nameFirstLineGlyphs(), let second = nameLabels[1].previewFrame(in: self)?.first {
-            let baseline = nameLastBaselineGuide.layoutFrame.minY
+            let baseline = nameBaselines?.last ?? second.minY
             let top = baseline - GlyphMetrics.textTopInset(of: current.nameParts[1])
             frames[.nameFirstLineGlyphs] = [first]
-            frames[.nameSecondLineGlyphs] = [CGRect(x: second.minX, y: top, width: second.width, height: baseline + Self.nameBottomInset(of: current) - top)]
+            // 2段目は文字の列の幅いっぱいを使う。
+            frames[.nameSecondLineGlyphs] = [CGRect(x: textColumn.minX, y: top, width: textColumn.width, height: baseline + Self.nameBottomInset(of: current) - top)]
         }
         if current.wrapsBelowAvatar, let name = nameGlyphsFrame()?.first {
-            let avatar = avatarView.frame
+            let avatar = avatarFrame
             let top = min(avatar.minY, name.minY)
             frames[.postHeader] = [CGRect(x: avatar.minX, y: top, width: name.maxX - avatar.minX, height: max(avatar.maxY, name.maxY) - top)]
         }
@@ -823,175 +851,27 @@ final class PostContentView: UIView, UIContentView {
         ]
     }
 
-    /// 時刻の表記だけを今の時刻で書き直す。名前の行は1行で高さが決まっているため、行の高さは変わらない。
-    func refreshTime(now: Date) {
+    /// 時刻の表記だけを今の時刻で書き直す。行の高さが変わったらtrueを返す。
+    /// 時刻と本文を横に並べたレイアウトのように、時刻の幅でほかの部品の折り返しが変わると、行の高さも変わる。高さは呼ぶ側が行を描き直して合わせる。
+    @discardableResult
+    func refreshTime(now: Date) -> Bool {
         let text = current.timeText(now: now)
+        var resized = false
         if timeText != text {
+            let width = bounds.width
+            let before = width > 0 ? fittingHeight(width: width) : nil
             timeText = text
-            timeLabel.attributedText = timeAttributedText(text, for: current)
+            timeLabel.text = current.timeOnlyText(now: now)
+            // 時刻の長さが変わると、ほかの部品に回す幅が変わるので並べ直す。
+            cachedLayout = nil
+            setNeedsLayout()
+            resized = before.map { abs(fittingHeight(width: width) - $0) > 0.5 } ?? false
         }
         // 時刻を出していなくても読み上げでは読むので、描いている文字とは別に比べる。
         if spokenTime != current.timeAccessibilityText(now: now) {
             updateAccessibility(for: current)
         }
-    }
-
-    /// 時刻の表記に、公開範囲の記号を前置きする。記号は文字に添えるので、ベースラインに乗り、文字と同じ色で描かれる。
-    private func timeAttributedText(_ text: String, for configuration: PostContentConfiguration) -> NSAttributedString {
-        let font = configuration.metrics.timeFont
-        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor.secondaryLabel]
-        let result = NSMutableAttributedString()
-        // 記号や「*」と時刻のgapは、空白ではなく、その後ろに足す字送りで取る。空白の幅は文字の大きさで変わり、gapだけを決められないため。
-        if let symbolName = configuration.visibilitySymbolName,
-           let image = UIImage(systemName: symbolName, withConfiguration: UIImage.SymbolConfiguration(font: font, scale: .small)) {
-            result.append(NSAttributedString(attachment: NSTextAttachment(image: image)))
-            // 画像の添付の文字にも幅0の文字にも字送りが効かないので、後ろに空白を置き、空白の幅を差し引いた字送りで、gapを設定の値にする。
-            // 後ろに何も出さなければ、gapは要らない。
-            if !text.isEmpty {
-                let spaceWidth = (" " as NSString).size(withAttributes: [.font: font]).width
-                result.append(NSAttributedString(string: " ", attributes: [.kern: configuration.metrics.visibilitySymbolSpacing - spaceWidth]))
-            }
-        }
-        let time = NSMutableAttributedString(string: text)
-        if configuration.showsEditedMarkInTime, configuration.showsTime, text.hasPrefix("*") {
-            time.addAttribute(.kern, value: configuration.metrics.editedMarkSpacing, range: NSRange(location: 0, length: 1))
-        }
-        result.append(time)
-        result.addAttributes(attributes, range: NSRange(location: 0, length: result.length))
-        return result
-    }
-
-    private func updateConstraints(for configuration: PostContentConfiguration) {
-        NSLayoutConstraint.deactivate(variableConstraints)
-        let metrics = configuration.metrics
-        let margins = metrics.margins
-        let bodySpacing = bodyView.startsWithMedia ? metrics.nameMediaSpacing : metrics.nameBodySpacing
-        let showsNameRow = configuration.showsNameRow
-        // アイコンの上端から名前のベースラインまでを、UILabelのベースラインと同じく画素にそろえる。
-        // そろえないと、名前の行から下の部品が画素の途中に置かれ、正方形のサムネイルの上下の端が別々に丸められて、高さが幅と1画素ずれる。
-        let scale = traitCollection.displayScale > 0 ? traitCollection.displayScale : 1
-        let nameBaselineOffset = (Self.avatarAlignedTopInset(of: configuration) * scale).rounded() / scale
-        // 本文の左右の端。アイコンの下を空けないときは、行の左右の余白の内側いっぱいにする。
-        let bodyLeading = configuration.wrapsBelowAvatar ? leadingAnchor : textGuide.leadingAnchor
-        var constraints = [
-            avatarView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: margins.leading),
-            // 名前の1段目の最初の部分の字面（em枠）の上端を、アイコンの上端にそろえる。ラベルの行の上端は書体のascenderの高さにあり、和文の字面より上に出るので使わない。
-            // 時刻やハンドルを最初の部分より大きくしても、アイコンは最初の部分に揃え、大きい部分は上へはみ出させる。
-            // 名前の行を出さないときは、置き場所を決めるためだけに、アイコンの上端に揃えておく。
-            showsNameRow ? avatarView.topAnchor.constraint(equalTo: nameBaselineGuide.topAnchor, constant: -nameBaselineOffset) : nameRow.topAnchor.constraint(equalTo: avatarView.topAnchor),
-            avatarView.widthAnchor.constraint(equalToConstant: metrics.avatarSize),
-            avatarView.heightAnchor.constraint(equalToConstant: metrics.avatarSize),
-            textGuide.leadingAnchor.constraint(equalTo: avatarView.trailingAnchor, constant: metrics.avatarSpacing),
-            textGuide.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -margins.trailing),
-            nameRow.leadingAnchor.constraint(equalTo: textGuide.leadingAnchor),
-            nameRow.trailingAnchor.constraint(equalTo: textGuide.trailingAnchor),
-            bodyView.leadingAnchor.constraint(equalTo: bodyLeading, constant: configuration.wrapsBelowAvatar ? margins.leading : 0),
-            bodyView.trailingAnchor.constraint(equalTo: textGuide.trailingAnchor),
-            // 本文が短くても、アイコンが下の余白に食い込まないようにする。
-            bottomAnchor.constraint(greaterThanOrEqualTo: avatarView.bottomAnchor, constant: margins.bottom),
-        ]
-        if let context = configuration.context {
-            // 下限だけでは高さが決まらないため、収まる最小の高さに寄せる。
-            let compactContext = contextGuide.heightAnchor.constraint(equalToConstant: 0)
-            compactContext.priority = .defaultLow
-            let symbolLeads = configuration.avatar == nil && !contextIcon.isHidden
-            let contextLeading = symbolLeads ? contextIcon.trailingAnchor : textGuide.leadingAnchor
-            let contextLeadingSpacing = symbolLeads ? metrics.contextSymbolSpacing : 0
-            let contextTop = contextGuide.topAnchor.constraint(equalTo: topAnchor, constant: margins.top)
-            constraints += [
-                contextTop,
-                contextGuide.leadingAnchor.constraint(equalTo: textGuide.leadingAnchor),
-                contextGuide.trailingAnchor.constraint(equalTo: textGuide.trailingAnchor),
-                contextLabel.topAnchor.constraint(greaterThanOrEqualTo: contextGuide.topAnchor),
-                contextLabel.bottomAnchor.constraint(lessThanOrEqualTo: contextGuide.bottomAnchor),
-                contextLabel.centerYAnchor.constraint(equalTo: contextGuide.centerYAnchor),
-                compactContext,
-                contextLabel.trailingAnchor.constraint(lessThanOrEqualTo: textGuide.trailingAnchor),
-                // 記号は本文の列から決まった幅だけ離して置き、ブーストした人のアイコンと名前は本文の列に揃える。
-                // アイコンの列の右端に揃えると、細い記号では文字とのあいだが間延びして見えるため。
-                // アイコンを出さないときは、記号を置く列がないので、記号を文字の列の先頭に置き、その後ろにアイコンと名前を続ける。
-                symbolLeads ? contextIcon.leadingAnchor.constraint(equalTo: textGuide.leadingAnchor) : contextIcon.trailingAnchor.constraint(equalTo: textGuide.leadingAnchor, constant: -metrics.contextSymbolSpacing),
-                Self.symbolVerticalConstraint(contextIcon, beside: contextLabel, onBaseline: context.notificationSymbolFont != nil),
-                avatarView.topAnchor.constraint(equalTo: contextGuide.bottomAnchor, constant: metrics.contextSpacing),
-            ]
-            // 通知の種類の記号は大きさを文字と別に決めるので、文字より大きければ、記号の上端が上の余白の内側に来るまで、名前の上の行を下げる。
-            if context.notificationSymbolFont != nil {
-                // 上へ寄せる力は、行を文字の高さに縮める力（defaultLow）より弱くする。強いと、行を下げずに縦に伸ばし、名前の行とのあいだが広がる。
-                contextTop.priority = .defaultLow - 1
-                constraints += [
-                    contextGuide.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: margins.top),
-                    contextIcon.topAnchor.constraint(greaterThanOrEqualTo: topAnchor, constant: margins.top),
-                ]
-            }
-            if context.avatar != nil {
-                constraints += [
-                    contextAvatarView.leadingAnchor.constraint(equalTo: contextLeading, constant: contextLeadingSpacing),
-                    contextAvatarView.centerYAnchor.constraint(equalTo: contextGuide.centerYAnchor),
-                    contextAvatarView.topAnchor.constraint(greaterThanOrEqualTo: contextGuide.topAnchor),
-                    contextAvatarView.bottomAnchor.constraint(lessThanOrEqualTo: contextGuide.bottomAnchor),
-                    contextAvatarView.widthAnchor.constraint(equalToConstant: metrics.boosterAvatarSize),
-                    contextAvatarView.heightAnchor.constraint(equalToConstant: metrics.boosterAvatarSize),
-                    contextLabel.leadingAnchor.constraint(equalTo: contextAvatarView.trailingAnchor, constant: metrics.contextAvatarTextSpacing),
-                ]
-            } else {
-                constraints.append(contextLabel.leadingAnchor.constraint(equalTo: contextLeading, constant: contextLeadingSpacing))
-            }
-        } else {
-            constraints.append(avatarView.topAnchor.constraint(equalTo: topAnchor, constant: margins.top))
-        }
-        constraints += nameStackConstraints(for: configuration)
-        // 2つ目の名前は名前の行に出し入れするので、そのラベルにつなぐ制約は適用のたびに作り直す。
-        let lastNameLabel = configuration.isNameStacked ? nameLabels[1] : nameLabels[0]
-        constraints.append(nameLastBaselineGuide.topAnchor.constraint(equalTo: lastNameLabel.lastBaselineAnchor))
-        // 間隔は、名前の段の字面の下端から測る。名前の行の部分はベースラインで揃っているので、いちばん大きい文字の字面の下端を使う。
-        if !showsNameRow {
-            // 名前の行を出さないときは、中身をアイコンの上端から置く。アイコンの下を空けないときは、アイコンの下から置く。
-            let belowAvatar = configuration.wrapsBelowAvatar && configuration.avatar != nil
-            constraints.append(bodyView.topAnchor.constraint(equalTo: belowAvatar ? avatarView.bottomAnchor : avatarView.topAnchor, constant: belowAvatar ? bodySpacing : 0))
-        } else if configuration.wrapsBelowAvatar {
-            // 見出しの下端は、アイコンの下端と名前の段の字面の下端のうち、下にあるほう。どちらも下限にし、弱い力で上へ寄せる。
-            // 寄せる力は、名前の行と名前の上の行を文字の高さに縮める制約（defaultLow）より弱くする。強いと、名前の行を縦に引き伸ばして名前を下へずらし、本文に近づけてしまう。
-            let pullUp = bodyView.topAnchor.constraint(equalTo: topAnchor)
-            pullUp.priority = .defaultLow - 50
-            constraints += [
-                bodyView.topAnchor.constraint(greaterThanOrEqualTo: lastNameLabel.lastBaselineAnchor, constant: bodySpacing + Self.nameBottomInset(of: configuration)),
-                bodyView.topAnchor.constraint(greaterThanOrEqualTo: avatarView.bottomAnchor, constant: bodySpacing),
-                pullUp,
-            ]
-        } else {
-            constraints.append(bodyView.topAnchor.constraint(
-                equalTo: lastNameLabel.lastBaselineAnchor,
-                constant: bodySpacing + Self.nameBottomInset(of: configuration)
-            ))
-        }
-        let contentBottom = bodyView.bottomAnchor
-        // アイコンの方が下まで届くときは、等しさを諦めてアイコンの下に余白を取る。
-        // 文字のラベルの縦のhugging（defaultLow）より弱くし、余りの高さでラベルを伸ばさずに、本文の下に空きを置く。
-        // UILabelは伸ばされた枠の上下中央に文字を描くため、伸ばすと本文が名前の行から下にずれる。
-        let fitsContent = bottomAnchor.constraint(equalTo: contentBottom, constant: margins.bottom)
-        fitsContent.priority = .defaultLow - 1
-        // タイムラインは行の高さを画素に丸め、求める高さより1画素未満だけ低くすることがある。足りない分は文字のラベルではなく下の余白から削る。
-        // ラベルから削ると、UILabelは収まらない行を描かないため、本文の最後の行が消える。
-        let belowContent = bottomAnchor.constraint(greaterThanOrEqualTo: contentBottom, constant: margins.bottom)
-        belowContent.priority = .defaultHigh - 1
-        constraints += [
-            belowContent,
-            fitsContent,
-        ]
-        variableConstraints = constraints
-        NSLayoutConstraint.activate(constraints)
-    }
-
-    /// 2段目の名前を、1段目の字面の下端から設定のgapだけ離して、文字の列の幅いっぱいに置く制約。2段に分けていなければ空。
-    private func nameStackConstraints(for configuration: PostContentConfiguration) -> [NSLayoutConstraint] {
-        guard configuration.isNameStacked else { return [] }
-        let second = nameLabels[1]
-        let offset = Self.firstLineBottomInset(of: configuration) + configuration.metrics.nameStackSpacing + GlyphMetrics.textTopInset(of: configuration.nameParts[1])
-        return [
-            second.leadingAnchor.constraint(equalTo: textGuide.leadingAnchor),
-            second.trailingAnchor.constraint(equalTo: textGuide.trailingAnchor),
-            second.firstBaselineAnchor.constraint(equalTo: nameLabels[0].lastBaselineAnchor, constant: offset),
-        ]
+        return resized
     }
 
     /// 名前の段の最後の行のベースラインから、字面の下端まで。大きくした絵文字が字面より下へ伸びていれば、その下端まで。
@@ -1108,24 +988,35 @@ final class PostContentView: UIView, UIContentView {
 
     private func layoutContents() {
         super.layoutSubviews()
+        placeParts()
         reactionGlowView.layout(in: bounds, bottomMargin: current.metrics.margins.bottom)
         layoutReplyLines()
-        // 本文の枠は中身の部品の中で決まるため、先に並べておく。
         bodyView.layoutIfNeeded()
-        bodyView.actionBar?.hitSpace = .init(above: current.metrics.actionBarSpacing, below: bounds.maxY - bodyView.frame.maxY)
+        if let bar = bodyView.actionBar, let frame = placedFrames[.actionBar] {
+            bar.hitSpace = Self.hitSpace(around: frame, among: placedFrames.filter { $0.key != .actionBar }.map(\.value), in: bounds)
+        }
         if bodyView.isBodyTruncated != accessibilityReflectsTruncation {
             updateAccessibility(for: current)
         }
         let bodyTextFrame = bodyView.convert(bodyView.textFrame, to: self)
-        // 2段目の名前は名前の行の外に置くので、名前の行とは別に含める。名前の行の中にあるときは、名前の行の枠に入っている。
-        let textFrame = [contextLabel, nameRow, nameLabels[1]].filter { !$0.isHidden }.map { $0.convert($0.bounds, to: self) }.reduce(bodyTextFrame) { $0.union($1) }
-        textAccessibilityElement.accessibilityFrameInContainerSpace = textFrame.union(avatarView.frame)
+        let textFrame = ([contextLabel, visibilityLabel, editedLabel, timeLabel] + nameLabels).filter { !$0.isHidden }.map(\.frame).reduce(bodyTextFrame) { $0.union($1) }
+        textAccessibilityElement.accessibilityFrameInContainerSpace = textFrame.union(avatarFrame)
     }
 
-    /// 線はアイコンの中心の縦に、行の上端からアイコンの上まで、アイコンの下から行の下端まで引く。アイコンとのあいだは少し空ける。
+    /// アクションバーの枠`bar`の上と下で、ほかの部品の枠`others`に届くまでの空き。上や下に重なる部品がなければ、行の端までにする。
+    /// 押せる範囲をほかの部品に重ねると、リンクのない本文のように何も受けない部品を押したときにボタンが受けてしまうため、置いた枠から求める。
+    static func hitSpace(around bar: CGRect, among others: [CGRect], in bounds: CGRect) -> PostActionBarButtonView.HitSpace {
+        let overlapping = others.filter { $0.maxX > bar.minX && $0.minX < bar.maxX }
+        let aboveEdge = overlapping.filter { $0.midY < bar.midY }.map(\.maxY).max() ?? bounds.minY
+        let belowEdge = overlapping.filter { $0.midY > bar.midY }.map(\.minY).min() ?? bounds.maxY
+        return .init(above: max(bar.minY - aboveEdge, 0), below: max(belowEdge - bar.maxY, 0))
+    }
+
+    /// 線はアイコンの見えている部分の中心の縦に、行の上端からアイコンの上まで、アイコンの下から行の下端まで引く。アイコンとのあいだは少し空ける。
+    /// レイアウトで切ったアイコンの中心を通すと、切った外に置いた本文に重なるため、見えている部分で決める。
     private func layoutReplyLines() {
         let metrics = current.metrics
-        let avatar = avatarView.frame
+        let avatar = avatarVisibleFrame
         let x = avatar.midX - metrics.replyLineWidth / 2
         let aboveBottom = max(avatar.minY - metrics.replyLineGap, 0)
         replyLineAbove.frame = CGRect(x: x, y: 0, width: metrics.replyLineWidth, height: aboveBottom)
@@ -1141,4 +1032,198 @@ extension PostContentView: ReactionGlowHosting {
     var isShowingReactionGlow: Bool { reactionGlowView.isShowing }
     func setReactionGlowSeparator(leading: CGFloat?) { reactionGlowView.setSeparator(leading: leading) }
     var reactionGlowSeparatorFrame: CGRect? { reactionGlowView.separatorLineFrame }
+}
+
+// MARK: - 測って置く
+
+extension PostContentView {
+    private var displayScale: CGFloat {
+        traitCollection.displayScale > 0 ? traitCollection.displayScale : 1
+    }
+
+    /// 行の幅`width`で並べた結果。部品の枠は、行の左右と上の余白の内側を原点にする。
+    private func layoutResult(width: CGFloat) -> StackLayoutResult<PostLayoutPart>? {
+        if let cachedLayout, cachedLayout.width == width { return cachedLayout.result }
+        let margins = current.metrics.margins
+        let result = StackLayout.layout(layoutNode, width: max(width - margins.leading - margins.trailing, 0)) { [self] part, width in
+            measure(part, width: width)
+        }
+        cachedLayout = (width, result)
+        return result
+    }
+
+    /// 幅`width`の行の高さ。上の余白は中身の見た目の上端（名前の字面など）から取るので、ラベルの枠はその分だけ余白にはみ出す。
+    func fittingHeight(width: CGFloat) -> CGFloat {
+        let margins = current.metrics.margins
+        let measure = layoutResult(width: width)?.measure
+        let content = (measure?.size.height ?? 0) - (measure?.visualTop ?? 0)
+        let scale = displayScale
+        return ((margins.top + content + margins.bottom) * scale).rounded() / scale
+    }
+
+    override func sizeThatFits(_ size: CGSize) -> CGSize {
+        CGSize(width: size.width, height: fittingHeight(width: size.width))
+    }
+
+    override func systemLayoutSizeFitting(_ targetSize: CGSize, withHorizontalFittingPriority horizontalFittingPriority: UILayoutPriority, verticalFittingPriority: UILayoutPriority) -> CGSize {
+        CGSize(width: targetSize.width, height: fittingHeight(width: targetSize.width))
+    }
+
+    override func systemLayoutSizeFitting(_ targetSize: CGSize) -> CGSize {
+        CGSize(width: targetSize.width, height: fittingHeight(width: targetSize.width))
+    }
+
+    private func measure(_ part: PostLayoutPart, width: CGFloat) -> StackLayoutMeasure? {
+        let metrics = current.metrics
+        switch part {
+        case .contextSymbol:
+            return measureContextSymbol()
+        case .boosterAvatar:
+            return measureBoosterAvatar()
+        case .contextText:
+            return measureContextText()
+        case .avatar:
+            guard current.avatar != nil else { return nil }
+            return StackLayoutMeasure(size: CGSize(width: metrics.avatarSize, height: metrics.avatarSize))
+        case .name, .handle:
+            let label = nameLabels[part == .name ? 0 : 1]
+            guard !label.isHidden, let text = label.attributedText else { return nil }
+            return Self.measureName(label, text: text, width: width)
+        case .time: return Self.measureTimeLabel(timeLabel, font: metrics.timeFont, width: width)
+        case .visibility: return Self.measureTimeLabel(visibilityLabel, font: metrics.timeFont, width: width)
+        case .edited: return Self.measureTimeLabel(editedLabel, font: metrics.timeFont, width: width)
+        case .filterWarning, .spoiler, .body, .poll, .media, .linkCard, .quote, .reactions, .filterNote, .actionBar:
+            return bodyView.measure(part, width: width)
+        }
+    }
+
+    /// 名前とハンドル。1行で、入りきらなければ行末をぼかす。見た目の上端は、先頭の文字の字面の上端にする。アイコンは名前の部品の上端に揃える。
+    private static func measureName(_ label: FadingLabel, text: NSAttributedString, width: CGFloat) -> StackLayoutMeasure {
+        let size = label.intrinsicContentSize
+        let baselines = label.textKitBaselines(width: max(size.width, 1))
+        let height = size.height
+        return StackLayoutMeasure(
+            size: CGSize(width: size.width, height: height),
+            visualTop: baselines.first - GlyphMetrics.textTopInset(of: text),
+            visualBottom: baselines.lastFromBottom - max(GlyphMetrics.textBottomInset(of: text), pointSize(of: text) * GlyphMetrics.emBoxDescent),
+            firstBaseline: baselines.first
+        )
+    }
+
+    /// 時刻、公開範囲の記号、“*”。どれも時刻の文字で描く1行。
+    private static func measureTimeLabel(_ label: UILabel, font: UIFont, width: CGFloat) -> StackLayoutMeasure? {
+        guard !label.isHidden, (label.attributedText?.length ?? 0) > 0 else { return nil }
+        let size = label.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
+        let baseline = font.ascender
+        return StackLayoutMeasure(
+            size: CGSize(width: size.width, height: size.height),
+            visualTop: baseline - font.pointSize * GlyphMetrics.emBoxAscent,
+            visualBottom: size.height - baseline - font.pointSize * GlyphMetrics.emBoxDescent,
+            firstBaseline: baseline
+        )
+    }
+
+    /// 名前の上の行の文字の、ラベルの高さと、上端からベースラインまで。記号とブーストした人のアイコンを、文字に揃えるのに使う。
+    private func contextTextMetrics() -> (height: CGFloat, baseline: CGFloat) {
+        let height = contextLabel.intrinsicContentSize.height
+        return (height, contextLabel.textKitBaselines(width: max(contextLabel.intrinsicContentSize.width, 1)).first)
+    }
+
+    /// 名前の上の行の部品の、上端からベースラインまで。出す部品だけを返す。
+    /// 通知の種類の記号は、文字のベースラインに乗せ、はみ出す分を上に出す。ブーストや返信の記号とブーストした人のアイコンは、文字の上下の中央に置く。
+    private func contextBaselines() -> (symbol: CGFloat?, avatar: CGFloat?, text: CGFloat) {
+        let text = contextTextMetrics()
+        let symbol = contextIcon.image.flatMap { image in layoutNode.contains(.contextSymbol) ? image : nil }.map { image in
+            current.context?.notificationSymbolFont != nil
+                ? image.size.height - Self.baselineToAlignmentBottom(of: image) - image.alignmentRectInsets.bottom
+                : text.baseline - text.height / 2 + image.size.height / 2
+        }
+        let avatar = current.context?.avatar == nil ? nil : text.baseline - text.height / 2 + current.metrics.boosterAvatarSize / 2
+        return (symbol, avatar, text.baseline)
+    }
+
+    /// 名前の上の行の部品の、上端の基準。横並びはベースラインで揃え、最初の子の上端の基準を並びの上端にするので、記号と、ブーストした人のアイコンと、文字のうち、いちばん上に出る上端を基準にする。
+    /// 部品に分ける前の、名前の上の行の高さを、文字とアイコンと記号の高いほうで取っていたのと同じにするため。
+    private func contextAlignmentTop(baseline: CGFloat) -> CGFloat {
+        let baselines = contextBaselines()
+        return baseline - max(baselines.text, baselines.symbol ?? 0, baselines.avatar ?? 0)
+    }
+
+    /// 名前の上の行の文字。中身の幅で測り、はみ出させる。上下の端は、字面ではなくラベルの枠にする。名前の上の行を部品に分ける前と、行の上の余白と名前の行とのあいだを変えないため。
+    private func measureContextText() -> StackLayoutMeasure? {
+        guard current.context != nil else { return nil }
+        let metrics = contextTextMetrics()
+        return StackLayoutMeasure(size: CGSize(width: ceil(contextLabel.intrinsicContentSize.width), height: metrics.height), firstBaseline: metrics.baseline, alignmentTop: contextAlignmentTop(baseline: metrics.baseline))
+    }
+
+    /// 名前の上の行の記号。横並びはベースラインで揃えるので、置きたい位置からベースラインを求めて返す。
+    private func measureContextSymbol() -> StackLayoutMeasure? {
+        guard current.context != nil, let image = contextIcon.image, let baseline = contextBaselines().symbol else { return nil }
+        return StackLayoutMeasure(size: image.size, firstBaseline: baseline, alignmentTop: contextAlignmentTop(baseline: baseline))
+    }
+
+    /// ブーストした人のアイコン。
+    private func measureBoosterAvatar() -> StackLayoutMeasure? {
+        guard let baseline = contextBaselines().avatar else { return nil }
+        let side = current.metrics.boosterAvatarSize
+        return StackLayoutMeasure(size: CGSize(width: side, height: side), firstBaseline: baseline, alignmentTop: contextAlignmentTop(baseline: baseline))
+    }
+
+    /// 並べた結果を、部品の枠にする。
+    private func placeParts() {
+        let margins = current.metrics.margins
+        let scale = displayScale
+        let result = layoutResult(width: bounds.width)
+        let top = margins.top - (result?.measure.visualTop ?? 0)
+        let frames = (result?.frames ?? [:]).mapValues { $0.offsetBy(dx: margins.leading, dy: top) }
+        placedFrames = frames
+        func aligned(_ rect: CGRect) -> CGRect { rect.pixelAligned(scale: scale) }
+        // はみ出しの見せ方を、部品のビューの座標にする。
+        func overflow(of part: PostLayoutPart, in frame: CGRect) -> StackLayoutOverflow? {
+            result?.overflows[part]?.offsetBy(dx: margins.leading - frame.minX, dy: top - frame.minY)
+        }
+        avatarView.isHidden = frames[.avatar] == nil
+        avatarOverflowView.isHidden = avatarView.isHidden
+        if let frame = frames[.avatar] {
+            avatarFrame = aligned(frame)
+            avatarOverflowView.frame = avatarFrame
+            avatarView.frame = avatarOverflowView.bounds
+            let shown = overflow(of: .avatar, in: avatarFrame)
+            LayoutOverflowMask.apply(shown, to: avatarOverflowView.layer, using: avatarOverflowMask)
+            avatarOverflowView.visibleBounds = shown?.visible
+            avatarVisibleFrame = shown.map { $0.visible.offsetBy(dx: avatarFrame.minX, dy: avatarFrame.minY).intersection(avatarFrame) } ?? avatarFrame
+        }
+        contextIcon.isHidden = frames[.contextSymbol] == nil
+        contextAvatarView.isHidden = frames[.boosterAvatar] == nil
+        contextAvatarOverflowView.isHidden = contextAvatarView.isHidden
+        contextLabel.isHidden = frames[.contextText] == nil
+        if let frame = frames[.contextSymbol] {
+            contextIcon.frame = aligned(frame)
+            LayoutOverflowMask.apply(overflow(of: .contextSymbol, in: contextIcon.frame), to: contextIcon.layer, using: contextIconOverflowMask)
+        }
+        if let frame = frames[.boosterAvatar] {
+            contextAvatarOverflowView.frame = aligned(frame)
+            contextAvatarView.frame = contextAvatarOverflowView.bounds
+            let shown = overflow(of: .boosterAvatar, in: contextAvatarOverflowView.frame)
+            LayoutOverflowMask.apply(shown, to: contextAvatarOverflowView.layer, using: contextAvatarOverflowMask)
+            contextAvatarOverflowView.visibleBounds = shown?.visible
+        }
+        if let frame = frames[.contextText] {
+            contextLabel.frame = aligned(frame)
+            contextLabel.layoutOverflow = overflow(of: .contextText, in: contextLabel.frame)
+        }
+        for (part, view) in [(PostLayoutPart.name, nameLabels[0]), (.handle, nameLabels[1]), (.visibility, visibilityLabel), (.edited, editedLabel), (.time, timeLabel)] as [(PostLayoutPart, UIView)] {
+            if let frame = frames[part] {
+                view.frame = aligned(frame)
+            }
+        }
+        for (part, label) in [(PostLayoutPart.name, nameLabels[0]), (.handle, nameLabels[1])] {
+            label.layoutOverflow = frames[part].flatMap { overflow(of: part, in: aligned($0)) }
+        }
+        for ((part, label), mask) in zip([(PostLayoutPart.visibility, visibilityLabel), (.time, timeLabel), (.edited, editedLabel)], timeOverflowMasks) {
+            LayoutOverflowMask.apply(frames[part].flatMap { overflow(of: part, in: aligned($0)) }, to: label.layer, using: mask)
+        }
+        bodyView.frame = bounds
+        bodyView.place(frames.filter { PostBodyView.ownedParts.contains($0.key) })
+    }
 }

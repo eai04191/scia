@@ -38,13 +38,13 @@ extension TimelineViewController {
         let scale = traitCollection.displayScale
         var keys: [AvatarImageKey] = []
         let shown = avatarContent(of: status.displayed.account)
-        // アイコンを出さない設定では読まない。
-        let appearance = appearance(for: status)
-        if let url = shown.url, appearance.showsAvatar {
+        // アイコンを置かないレイアウトでは読まない。
+        let parts = layout(for: status).parts
+        if let url = shown.url, parts.contains(.avatar) {
             keys.append(AvatarView.key(url: url, animates: shown.animates, side: settings.value(of: AppearanceCatalog.avatarSize), scale: scale))
         }
-        // ブーストした人のアイコンを出さない設定では読まない。新着の挿入は、ここで並べたアイコンを待つため。
-        if status.reblog != nil, appearance.showsBoosterAvatar {
+        // ブーストした人のアイコンを置かないレイアウトでは読まない。新着の挿入は、ここで並べたアイコンを待つため。
+        if status.reblog != nil, parts.contains(.boosterAvatar) {
             let booster = avatarContent(of: status.account)
             if let url = booster.url {
                 keys.append(AvatarView.key(url: url, animates: booster.animates, side: settings.value(of: AppearanceCatalog.boosterAvatarSize), scale: scale))

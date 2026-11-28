@@ -12,28 +12,34 @@ extension AppSettings {
         )
     }
 
-    /// 通知と人の行の、文字の列の左端。アイコンの右。これらの行は、投稿のアイコンを出さない設定でもアイコンを出すので、設定によらずアイコンの列を取る。
+    /// 通知と人の行の、文字の列の左端。アイコンの右。これらの行は、投稿のアイコンを置かないレイアウトでもアイコンを出すので、レイアウトによらずアイコンの列を取る。
+    /// アイコンと文字の列のあいだは、投稿のレイアウトの既定と同じ段の長さにする（docs/post-layout.md）。
     var textColumnLeading: CGFloat {
-        rowMargins.leading + value(of: AppearanceCatalog.avatarSize) + value(of: AppearanceCatalog.avatarSpacing)
+        rowMargins.leading + value(of: AppearanceCatalog.avatarSize) + layoutSpacing(.s2)
     }
 
-    /// 投稿の行の左のアイコンの一辺。アイコンを出さなければ0。
-    /// - Parameter appearance: 投稿を組むときの見た目の選択肢。スレッドで開いた投稿は、設定と違うことがある。
-    func postAvatarSize(_ appearance: AppearanceChoices) -> CGFloat {
-        appearance.showsAvatar ? value(of: AppearanceCatalog.avatarSize) : 0
-    }
-
-    /// 投稿の行の左のアイコンの列と、文字の列のあいだ。アイコンを出さなければ0。
-    func postAvatarSpacing(_ appearance: AppearanceChoices) -> CGFloat {
-        appearance.showsAvatar ? value(of: AppearanceCatalog.avatarSpacing) : 0
-    }
-
-    /// 投稿の行の区切り線の左端。本文の左端から引く。決まりはdocs/post-header-layout.mdの「区切り線」にある。
+    /// 投稿の行の区切り線の左端。本文の左端から引く。決まりはdocs/post-layout.mdの「区切り線と返信をつなぐ線」にある。
+    /// 行を並べる前に決めるので、レイアウトの形から求める。
     var postSeparatorLeading: CGFloat {
-        postSeparatorLeading(appearance)
+        postSeparatorLeading(postLayout)
     }
 
-    func postSeparatorLeading(_ appearance: AppearanceChoices) -> CGFloat {
-        appearance.wrapsBelowAvatar ? rowMargins.leading : rowMargins.leading + postAvatarSize(appearance) + postAvatarSpacing(appearance)
+    /// レイアウトをエンジンで並べ、本文の左端を求める。本文を置かなければ、アイコンと名前の上の行のほかの部品のうち、いちばん左のもの。
+    /// 部品の大きさは、アイコンだけ設定の一辺にし、ほかは渡した幅いっぱいにする。左端はすき間、余白、決まった長さで決まり、部品の中身によらないため。
+    /// - Parameter layout: 投稿を組むときのレイアウト。スレッドで開いた投稿は、設定と違うことがある。
+    func postSeparatorLeading(_ layout: PostLayout) -> CGFloat {
+        let avatar = value(of: AppearanceCatalog.avatarSize)
+        let width = Self.separatorLayoutWidth - rowMargins.leading - rowMargins.trailing
+        let node = layout.stackNode { CGFloat(layoutSpacing($0)) }
+        let result = StackLayout.layout(node, width: width) { part, width -> StackLayoutMeasure? in
+            StackLayoutMeasure(size: part == .avatar ? CGSize(width: avatar, height: avatar) : CGSize(width: width, height: 1))
+        }
+        let frames: [PostLayoutPart: CGRect] = result?.frames ?? [:]
+        let others = frames.filter { $0.key != .avatar && !PostLayoutPart.contextParts.contains($0.key) }.map(\.value.minX)
+        let text: CGFloat = frames[.body]?.minX ?? others.min() ?? 0
+        return rowMargins.leading + text
     }
+
+    /// 区切り線の左端を求めるときに並べる行の幅。左端は、右や中央に寄せた部品のほかは行の幅によらないので、iPhoneの画面の幅にする。
+    private static let separatorLayoutWidth: CGFloat = 402
 }

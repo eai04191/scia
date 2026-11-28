@@ -339,7 +339,19 @@ final class NotificationContentView: UIView, UIContentView {
         }]
     }
 
+    /// 中身の部品は、制約ではなく自分で並べるので、測る前とレイアウトの前に、行の幅から中身の幅を渡す。
+    func prepareForFitting(width: CGFloat) {
+        let metrics = current.metrics
+        bodyView.standaloneWidth = max(width - metrics.margins.leading - metrics.avatarSize - metrics.avatarSpacing - metrics.margins.trailing, 0)
+    }
+
+    override func systemLayoutSizeFitting(_ targetSize: CGSize, withHorizontalFittingPriority horizontalFittingPriority: UILayoutPriority, verticalFittingPriority: UILayoutPriority) -> CGSize {
+        prepareForFitting(width: targetSize.width)
+        return super.systemLayoutSizeFitting(targetSize, withHorizontalFittingPriority: horizontalFittingPriority, verticalFittingPriority: verticalFittingPriority)
+    }
+
     override func layoutSubviews() {
+        prepareForFitting(width: bounds.width)
         FrameWork.measure("NotificationContentView.layoutSubviews") { layoutContents() }
     }
 

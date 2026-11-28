@@ -58,28 +58,26 @@ struct HiddenPostPartsTests {
 
     // MARK: 時刻
 
-    /// 時刻を出さなくても、公開範囲の記号と編集済みの「*」は、それぞれのスイッチに従って出す。
+    /// 時刻を置かなくても、公開範囲の記号と編集済みの「*」は、置けば出す。
     @Test func hiddenTimeKeepsVisibilitySymbolAndEditedMark() throws {
-        let configuration = timeline { $0.appearance.showsTime = false }
+        let configuration = timeline { $0.removeFromLayout(.time) }
             .contentConfiguration(for: try status(visibility: .private, edited: true), base: .cell())
         let view = laidOut(configuration)
 
-        let text = try #require(visibleLabels(in: view).compactMap(\.attributedText).first { $0.string.contains("*") })
-        #expect(text.attribute(.attachment, at: 0, effectiveRange: nil) != nil)
-        // 記号、間隔を作る空白、「*」だけで、時刻の文字はない。
-        #expect(text.length == 3)
+        let labels = visibleLabels(in: view)
+        let symbol = try #require(labels.first { label in label.attributedText.map { $0.length == 1 && $0.attribute(.attachment, at: 0, effectiveRange: nil) != nil } ?? false })
+        let mark = try #require(labels.first { $0.text == "*" })
+        // 記号と「*」の後ろに、時刻の文字を出さない。
+        #expect(!labels.contains { $0 !== mark && $0.frame.minX > mark.frame.maxX && abs($0.frame.midY - mark.frame.midY) < 1 })
+        #expect(symbol.frame.maxX <= mark.frame.minX)
         let frames = view.previewFrames()
         #expect(frames[.visibilitySymbol] != nil)
         #expect(frames[.editedMark] != nil)
     }
 
-    /// 時刻も記号も「*」も出さなければ、時刻のラベルを出さない。
+    /// 時刻も記号も「*」も置かなければ、時刻のラベルを出さない。
     @Test func hiddenTimeWithoutMarksHidesTimeLabel() throws {
-        let configuration = timeline {
-            $0.appearance.showsTime = false
-            $0.appearance.showsVisibilitySymbol = false
-            $0.appearance.showsEditedMark = false
-        }
+        let configuration = timeline { $0.removeFromLayout(.time, .visibility, .edited) }
         .contentConfiguration(for: try status(visibility: .private, edited: true), base: .cell())
         let view = laidOut(configuration)
 
@@ -92,28 +90,26 @@ struct HiddenPostPartsTests {
 
     // MARK: 名前の行
 
-    /// 名前の表記を「表示しない」にすると、名前とハンドルを出さず、時刻は右端に残す。読み上げでは誰の投稿かを読む。
-    @Test func noneNameStyleKeepsTimeAtTrailingEdge() throws {
+    /// 名前とハンドルを置かなければ、どちらも出さず、時刻は右端に残す。読み上げでは誰の投稿かを読む。
+    @Test func noNamesKeepTimeAtTrailingEdge() throws {
         let post = try status()
         let shown = laidOut(timeline { _ in }.contentConfiguration(for: post, base: .cell())).previewFrames()
-        let view = laidOut(timeline { $0.appearance.statusNameStyle = .none }.contentConfiguration(for: post, base: .cell()))
+        let view = laidOut(timeline { $0.removeFromLayout(.name, .handle) }.contentConfiguration(for: post, base: .cell()))
         let frames = view.previewFrames()
 
         #expect(frames[.namePrimary] == nil)
         #expect(frames[.nameSecondary] == nil)
         #expect(frames[.time]?.first?.maxX == shown[.time]?.first?.maxX)
-        // 名前の行は残るので、本文の位置は変わらない。
-        #expect(frames[.bodyGlyphs]?.first?.minY == shown[.bodyGlyphs]?.first?.minY)
         #expect(try spokenLabel(of: view).contains(post.account.displayNameOrUsername))
     }
 
-    /// 名前の行を出さないと、本文をアイコンの上端から置く。読み上げでは名前と時刻を読む。
+    /// 名前の行の部品を置かないと、名前と時刻を描かない。読み上げでは名前と時刻を読む。
     @Test(arguments: [false, true])
-    func hiddenNameRowPutsBodyAtAvatarTop(stacked: Bool) throws {
+    func hiddenNameRowIsStillSpoken(stacked: Bool) throws {
         let post = try status(visibility: .private, edited: true)
         let view = laidOut(timeline {
-            $0.appearance.showsNameRow = false
-            $0.appearance.stacksNameParts = stacked
+            $0.useStandardLayout(stacksNames: stacked)
+            $0.removeFromLayout(.name, .handle, .time, .visibility, .edited)
         }.contentConfiguration(for: post, base: .cell()))
         let frames = view.previewFrames()
         let avatar = try #require(frames[.avatar]?.first)
@@ -131,11 +127,11 @@ struct HiddenPostPartsTests {
         #expect(spoken.contains("フォロワーのみ、編集済み、"))
     }
 
-    /// アイコンの下を空けない並べ方で名前の行を出さないと、本文をアイコンの下から置く。
+    /// アイコンの下を空けない並べ方で名前の行の部品を置かないと、本文をアイコンの下から置く。
     @Test func hiddenNameRowPutsBodyBelowAvatarWhenWrapping() throws {
         let configuration = timeline {
-            $0.appearance.showsNameRow = false
-            $0.appearance.wrapsBelowAvatar = true
+            $0.useStandardLayout(wrapsBelowAvatar: true)
+            $0.removeFromLayout(.name, .handle, .time, .visibility, .edited)
         }.contentConfiguration(for: try status(), base: .cell())
         let frames = laidOut(configuration).previewFrames()
         let avatar = try #require(frames[.avatar]?.first)
@@ -147,27 +143,24 @@ struct HiddenPostPartsTests {
 
     // MARK: アイコン
 
-    /// アイコンを出さないと、アイコンの列と文字の列とのあいだを取らず、名前と本文を行の左の余白から置く。
+    /// アイコンを置かないと、アイコンの列と文字の列とのあいだを取らず、名前と本文を行の左の余白から置く。
     @Test func hiddenAvatarRemovesItsColumn() throws {
-        let configuration = timeline { $0.appearance.showsAvatar = false }.contentConfiguration(for: try status(), base: .cell())
+        let configuration = timeline { $0.removeFromLayout(.avatar) }.contentConfiguration(for: try status(), base: .cell())
         let view = laidOut(configuration)
         let frames = view.previewFrames()
         let leading = configuration.metrics.margins.leading
 
         #expect(configuration.avatar == nil)
-        #expect(frames[.avatar]?.first?.width == 0)
+        #expect(frames[.avatar] == nil)
         #expect(abs(try #require(frames[.namePrimary]?.first).minX - leading) < 0.5)
         #expect(abs(try #require(frames[.bodyGlyphs]?.first).minX - leading) < 0.5)
     }
 
-    /// アイコンも名前の行も出さない投稿は、本文だけを上下の余白のあいだに置く。
+    /// アイコンも名前の行の部品も置かない投稿は、本文だけを上下の余白のあいだに置く。
     @Test func bodyAloneFillsRowBetweenMargins() throws {
         let post = try status(content: "<p>1行目</p><p>2行目</p><p>3行目</p><p>4行目</p>")
         let shown = laidOut(timeline { _ in }.contentConfiguration(for: post, base: .cell()))
-        let configuration = timeline {
-            $0.appearance.showsAvatar = false
-            $0.appearance.showsNameRow = false
-        }.contentConfiguration(for: post, base: .cell())
+        let configuration = timeline { $0.removeFromLayout(.avatar, .name, .handle, .time, .visibility, .edited) }.contentConfiguration(for: post, base: .cell())
         let view = laidOut(configuration)
         let body = try #require(view.previewFrames()[.bodyGlyphs]?.first)
         let shownBody = try #require(shown.previewFrames()[.bodyGlyphs]?.first)
@@ -177,21 +170,33 @@ struct HiddenPostPartsTests {
         #expect(abs((view.bounds.maxY - body.maxY) - (shown.bounds.maxY - shownBody.maxY)) < 0.5, "\(body) \(view.bounds)")
     }
 
-    /// アイコンを出さないと、名前の上の行の記号を文字の列の先頭に置き、その後ろに名前を続ける。記号を行の外へ出さない。
-    @Test func hiddenAvatarPutsContextSymbolInTextColumn() throws {
+    /// 標準のレイアウトでアイコンを置かないと、文字の列は行の左の余白から始まり、名前の上の行の記号は文字の左に置く。記号はグリッドの枠の外に出るので、見えるかはグリッドのはみ出しの扱いで決まる。
+    @Test func hiddenAvatarPlacesContextSymbolLeftOfText() throws {
         let original = try status()
         let booster = Account(id: "2", username: "bob", acct: "bob", displayName: "Bob", avatar: original.account.avatar)
         let boost = Status(id: "200", createdAt: original.createdAt, account: booster, content: "", spoilerText: "", url: nil, reblog: original)
         let configuration = timeline {
-            $0.appearance.showsAvatar = false
-            $0.appearance.showsBoosterAvatar = false
+            $0.removeFromLayout(.avatar, .boosterAvatar)
         }.contentConfiguration(for: boost, base: .cell())
         let frames = laidOut(configuration).previewFrames()
         let symbol = try #require(frames[.contextSymbol]?.first)
         let text = try #require(frames[.contextText]?.first)
 
-        #expect(abs(symbol.minX - configuration.metrics.margins.leading) < 0.5, "\(symbol)")
-        #expect(abs(text.minX - symbol.maxX - configuration.metrics.contextSymbolSpacing) < 0.5, "\(symbol) \(text)")
+        let settings = AppSettings.isolated()
+        #expect(abs(text.minX - configuration.metrics.margins.leading) < 0.5, "\(text)")
+        #expect(abs(text.minX - symbol.maxX - settings.layoutSpacing(.s1)) < 0.5, "\(symbol) \(text)")
+    }
+
+    /// ブーストした人のアイコンを置かないと、先読みしない。新着の挿入は先読みしたアイコンを待つので、出さないアイコンを待たせない。
+    @Test func hiddenContextSkipsBoosterAvatar() throws {
+        let original = try status()
+        let booster = Account(id: "2", username: "bob", acct: "bob", displayName: "Bob", avatar: URL(string: "https://example.com/bob.png"))
+        let boost = Status(id: "200", createdAt: original.createdAt, account: booster, content: "", spoilerText: "", url: nil, reblog: original)
+        let shown = timeline { _ in }.avatarKeys(for: boost)
+        let hidden = timeline { $0.removeFromLayout(.boosterAvatar) }.avatarKeys(for: boost)
+
+        #expect(shown.count == 2)
+        #expect(hidden.count == 1)
     }
 
     // MARK: 中身
@@ -200,7 +205,7 @@ struct HiddenPostPartsTests {
     @Test func hiddenBodyIsNotDrawn() throws {
         let post = try status()
         let shown = laidOut(timeline { _ in }.contentConfiguration(for: post, base: .cell()))
-        let view = laidOut(timeline { $0.appearance.showsBody = false }.contentConfiguration(for: post, base: .cell()))
+        let view = laidOut(timeline { $0.removeFromLayout(.body) }.contentConfiguration(for: post, base: .cell()))
         let frames = view.previewFrames()
 
         #expect(frames[.bodyText] == nil)
@@ -209,26 +214,26 @@ struct HiddenPostPartsTests {
         #expect(try !spokenLabel(of: view).contains("本文の1行目"))
     }
 
-    /// 本文を出さなくても、添付ファイルは出す。
+    /// 本文を置かなくても、添付ファイルは出す。
     @Test func hiddenBodyKeepsMedia() throws {
-        let frames = laidOut(timeline { $0.appearance.showsBody = false }.contentConfiguration(for: try status(media: true), base: .cell())).previewFrames()
+        let frames = laidOut(timeline { $0.removeFromLayout(.body) }.contentConfiguration(for: try status(media: true), base: .cell())).previewFrames()
 
         #expect(frames[.bodyText] == nil)
         #expect(frames[.media] != nil)
     }
 
-    /// 注意書きを出さないと、注意書きのある投稿の本文を、注意書きのない投稿と同じく出す。
+    /// 注意書きを置かないと、注意書きのある投稿の本文を、注意書きのない投稿と同じく出す。
     @Test func hiddenSpoilerShowsBody() throws {
-        let frames = laidOut(timeline { $0.appearance.showsSpoiler = false }.contentConfiguration(for: try status(spoilerText: "ネタバレ"), base: .cell())).previewFrames()
+        let frames = laidOut(timeline { $0.removeFromLayout(.spoiler) }.contentConfiguration(for: try status(spoilerText: "ネタバレ"), base: .cell())).previewFrames()
 
         #expect(frames[.spoiler] == nil)
         #expect(frames[.spoilerSlot] != nil)
         #expect(frames[.bodyText] != nil)
     }
 
-    /// メディアを出さないと、添付ファイルのサムネイルを並べない。
+    /// メディアを置かないと、添付ファイルのサムネイルを並べない。
     @Test func hiddenMediaIsNotDrawn() throws {
-        let frames = laidOut(timeline { $0.appearance.showsMedia = false }.contentConfiguration(for: try status(media: true), base: .cell())).previewFrames()
+        let frames = laidOut(timeline { $0.removeFromLayout(.media) }.contentConfiguration(for: try status(media: true), base: .cell())).previewFrames()
 
         #expect(frames[.media] == nil)
         #expect(frames[.mediaSlot] != nil)
@@ -270,10 +275,10 @@ struct HiddenPostPartsTests {
 
     // MARK: 指摘への対応
 
-    /// 時刻を出していなくても、読み上げの時刻は時間がたつと書き直す。
+    /// 時刻を置いていなくても、読み上げの時刻は時間がたつと書き直す。
     @Test func hiddenTimeStillRefreshesSpokenTime() throws {
         let post = try status()
-        let view = PostContentView(configuration: timeline { $0.appearance.showsTime = false }.contentConfiguration(for: post, base: .cell()))
+        let view = PostContentView(configuration: timeline { $0.removeFromLayout(.time) }.contentConfiguration(for: post, base: .cell()))
         view.now = { post.createdAt.addingTimeInterval(10) }
         view.refreshTime(now: post.createdAt.addingTimeInterval(10))
         let before = try spokenLabel(of: view)
@@ -283,19 +288,38 @@ struct HiddenPostPartsTests {
         #expect(try spokenLabel(of: view) != before)
     }
 
-    /// 名前の行を出さないときは、名前を組み立てない。名前のカスタム絵文字の画像を読まないため。
+    /// 時刻と本文を横に並べると、時刻の幅で本文の折り返しが変わり、行の高さが変わる。そのときは、行を描き直すよう知らせる。名前の行に時刻を置く標準のレイアウトでは、高さは変わらない。
+    @Test func timeRefreshReportsHeightChange() throws {
+        let post = try status(content: "<p>" + String(repeating: "あ", count: 200) + "</p>")
+        let beside = PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, alignment: .firstBaseline, gap: .level(.s2), children: [
+            .part(.body), .part(.time, length: .fit, priority: 1),
+        ])))
+        func refreshed(_ layout: PostLayout) -> (resized: Bool, before: CGFloat, after: CGFloat) {
+            let view = laidOut(timeline { $0.postLayout = layout }.contentConfiguration(for: post, base: .cell()))
+            view.refreshTime(now: post.createdAt.addingTimeInterval(1))
+            let before = view.fittingHeight(width: view.bounds.width)
+            let resized = view.refreshTime(now: post.createdAt.addingTimeInterval(60 * 60 * 24 * 400))
+            return (resized, before, view.fittingHeight(width: view.bounds.width))
+        }
+        let changed = refreshed(beside)
+        #expect(changed.resized == (abs(changed.after - changed.before) > 0.5))
+        #expect(changed.resized, "時刻の幅で本文の折り返しが変わっていません: \(changed)")
+        #expect(!refreshed(.standard).resized)
+    }
+
+    /// 名前とハンドルを置かないときは、組み立てない。名前のカスタム絵文字の画像を読まないため。
     @Test func hiddenNameRowDoesNotRenderNames() throws {
-        let configuration = timeline { $0.appearance.showsNameRow = false }.contentConfiguration(for: try status(), base: .cell())
+        let configuration = timeline { $0.removeFromLayout(.name, .handle) }.contentConfiguration(for: try status(), base: .cell())
 
         #expect(configuration.nameParts.isEmpty)
     }
 
-    /// 出さない設定の本文と引用は、自動翻訳に頼まない。
+    /// レイアウトに置いていない本文と引用は、自動翻訳に頼まない。
     @Test func hiddenBodyIsNotTranslated() throws {
         let post = try status()
 
         #expect(timeline { _ in }.translationSources(of: post).count == 1)
-        #expect(timeline { $0.appearance.showsBody = false }.translationSources(of: post).isEmpty)
+        #expect(timeline { $0.removeFromLayout(.body) }.translationSources(of: post).isEmpty)
     }
 
     /// カスタム絵文字のスイッチは、「本文」のものは本文に、「名前の行」のものは名前にだけ効く。描かない絵文字は、ショートコードの文字も出さない。
@@ -358,27 +382,40 @@ struct HiddenPostPartsTests {
         #expect(timeline.contentConfiguration(for: post([withoutImage, thumbs]), base: .cell()).reactions?.map(\.name) == ["👍"])
     }
 
-    /// 投稿のアイコンを出さないと、投稿の区切り線は本文の左端（行の左の余白）から引く。アイコンを出したままの通知や人の行は、アイコンの列の右から引く。
+    /// 投稿のアイコンを置かないと、投稿の区切り線は本文の左端（行の左の余白）から引く。アイコンを出したままの通知や人の行は、アイコンの列の右から引く。
     @Test func hiddenAvatarMovesOnlyPostSeparators() {
         let settings = AppSettings.isolated()
-        settings.appearance.showsAvatar = false
-        let column = settings.rowMargins.leading + settings.value(of: AppearanceCatalog.avatarSize) + settings.value(of: AppearanceCatalog.avatarSpacing)
+        settings.removeFromLayout(.avatar)
+        let column = settings.rowMargins.leading + settings.value(of: AppearanceCatalog.avatarSize) + settings.layoutSpacing(.s2)
 
         #expect(abs(settings.postSeparatorLeading - settings.rowMargins.leading) < 0.001)
         #expect(abs(settings.textColumnLeading - column) < 0.001)
     }
 
+    /// 区切り線は、レイアウトで変えたアイコンとのすき間と余白まで含めた、本文の左端から引く。
+    @Test func separatorFollowsGapAndPadding() throws {
+        let settings = AppSettings.isolated()
+        guard case .grid(var root) = PostLayout.standard.root, let avatar = root.children.firstIndex(where: { $0.node == .part(.avatar) }) else {
+            Issue.record("標準のレイアウトのルートが、アイコンを置いたグリッドではありません")
+            return
+        }
+        root.columnGap = .length(20)
+        root.children[avatar].padding = PostLayout.Padding(trailing: 5)
+        settings.postLayout = PostLayout(root: .grid(root))
+        let expected = settings.rowMargins.leading + settings.value(of: AppearanceCatalog.avatarSize) + 25
+
+        #expect(abs(settings.postSeparatorLeading - expected) < 0.001)
+    }
+
     // MARK: スレッド
 
-    /// スレッドで開いた投稿は、表示しない設定にした部品も出す。ほかの投稿は設定に従う。スイッチをオフにすると、開いた投稿も設定に従う。
+    /// スレッドで開いた投稿は、標準のレイアウトで組み、レイアウトに置いていない部品も出す。ほかの投稿はレイアウトに従う。スイッチをオフにすると、開いた投稿もレイアウトに従う。
     @Test(arguments: [true, false])
     func threadFocusRevealsHiddenParts(reveals: Bool) throws {
         let focus = try status()
         let other = Status(id: "999", createdAt: focus.createdAt, account: focus.account, content: "<p>返信です。</p>", spoilerText: "", url: nil)
         let controller = timeline {
-            $0.appearance.showsBody = false
-            $0.appearance.showsAvatar = false
-            $0.appearance.statusNameStyle = .none
+            $0.removeFromLayout(.body, .avatar, .name, .handle)
             $0.appearance.revealsAllPartsInThread = reveals
         }
         controller.threadFocusID = focus.id
@@ -400,7 +437,7 @@ struct HiddenPostPartsTests {
         let focus = Status(id: base.id, createdAt: base.createdAt, account: base.account, content: base.content, spoilerText: "", url: nil, favouritesCount: 3)
         let other = Status(id: "999", createdAt: base.createdAt, account: base.account, content: base.content, spoilerText: "", url: nil, favouritesCount: 3)
         let controller = timeline {
-            $0.appearance.showsActionBar = true
+            $0.postLayout = .standard
             $0.appearance.showsActionBarCounts = false
         }
         controller.threadFocusID = focus.id

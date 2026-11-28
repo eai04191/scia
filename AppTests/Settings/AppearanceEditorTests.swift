@@ -101,7 +101,7 @@ struct AppearanceEditorTests {
     }
 
     /// 本文のない投稿だけの余白は、本文のある行では示さず、本文のない行を探す。
-    @Test func gapSkipsRowsWithAbsentPart() throws {
+    @Test func gapSkipsRowsWithAbsentPart() {
         let withBody: AppearancePreviewFrames = [
             .nameGlyphs: [CGRect(x: 60, y: 10, width: 300, height: 20)],
             .bodyText: [CGRect(x: 60, y: 35, width: 280, height: 40)],
@@ -111,7 +111,7 @@ struct AppearanceEditorTests {
             .nameGlyphs: [CGRect(x: 60, y: 10, width: 300, height: 20)],
             .media: [CGRect(x: 60, y: 42, width: 280, height: 100)],
         ]
-        let highlight = try #require(AppearanceHighlight(AppearanceCatalog.nameMediaSpacing))
+        let highlight = AppearanceHighlight.verticalGap(above: [.postHeader, .nameGlyphs], below: [.media], absent: [.spoiler, .bodyText])
         let found = highlight.locate(in: [withBody, mediaOnly])
         #expect(found?.row == 1)
         #expect(found?.rects == [CGRect(x: 60, y: 30, width: 300, height: 12)])
@@ -120,8 +120,8 @@ struct AppearanceEditorTests {
     /// プレビューの見本だけで、どの項目も場所を示せる。引用の区画は、いつも見本へ足す引用のカードで示す。
     @Test func samplesShowEveryItem() throws {
         let settings = try makeSettings()
-        // アクションバーは、いつも出す設定のときだけすべての見本に出る。
-        settings.appearance.showsActionBar = true
+        // アクションバーは、レイアウトに置いたときだけすべての見本に出る。
+        settings.postLayout = .standard
         let preview = AppearancePreviewView(frame: CGRect(x: 0, y: 0, width: 402, height: 2_000))
         let samples = AppearanceSamples(settings: settings, tuning: TuningStore(defaults: nil), now: Date(timeIntervalSince1970: 1_800_000_000))
         preview.apply(samples.configurations(colorScheme: .light, revision: 0))
@@ -248,6 +248,55 @@ struct AppearanceEditorTests {
         try await waitUntil { heights.count >= 2 }
         #expect(heights.count == 2)
         #expect(heights[1] == samples.timeline.collectionView.collectionViewLayout.collectionViewContentSize.height)
+    }
+
+    /// レイアウトを読み込んで合わせ直すと、読み込んだレイアウトで並べた高さを渡す。描き直しは値が変わったあとで走るので、待たずに測ると前の高さを渡す。
+    @Test func fitsHeightOfImportedLayout() async throws {
+        let settings = try makeSettings()
+        let samples = AppearanceSamples(settings: settings, tuning: TuningStore(defaults: nil), now: Date(timeIntervalSince1970: 1_800_000_000))
+        let preview = AppearanceTimelinePreviewController(timeline: samples.timeline)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 402, height: 800)
+        window.rootViewController = preview
+        window.isHidden = false
+        defer { window.isHidden = true }
+        var heights: [CGFloat] = []
+        preview.onFitHeight = { heights.append($0) }
+        func apply(fitRevision: Int) {
+            preview.apply(entries: samples.entries(colorScheme: .light, groups: []), fitRevision: fitRevision)
+            preview.view.layoutIfNeeded()
+        }
+        apply(fitRevision: 0)
+        try await waitUntil { heights.count >= 1 }
+        #expect(settings.importPostLayout(PostLayoutFile.write(.compact)) == nil)
+        apply(fitRevision: 1)
+        try await waitUntil { heights.count >= 2 }
+        #expect(heights[1] < heights[0])
+        #expect(heights[1] == samples.timeline.collectionView.collectionViewLayout.collectionViewContentSize.height)
+    }
+
+    /// アクションバーを置かないレイアウトで、見本をアクションバーの分類と別の分類のあいだで切り替えると、両方に出る見本の投稿も、アクションバーを出し入れして描き直す。
+    @Test func switchingSampleGroupsRedrawsTheActionBarOfSharedSamples() async throws {
+        let settings = try makeSettings()
+        settings.postLayout = .compact
+        let samples = AppearanceSamples(settings: settings, tuning: TuningStore(defaults: nil), now: Date(timeIntervalSince1970: 1_800_000_000))
+        let preview = AppearanceTimelinePreviewController(timeline: samples.timeline)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 402, height: 2_000)
+        window.rootViewController = preview
+        window.isHidden = false
+        defer { window.isHidden = true }
+        func showsActionBar(groups: Set<AppearanceGroup.ID>) -> Bool {
+            preview.apply(entries: samples.entries(colorScheme: .light, groups: groups), fitRevision: 0)
+            preview.view.layoutIfNeeded()
+            samples.timeline.collectionView.layoutIfNeeded()
+            return samples.timeline.collectionView.visibleCells.contains { ($0.contentView as? PostContentView)?.postBody.actionBar != nil }
+        }
+        #expect(!showsActionBar(groups: ["context"]))
+        #expect(showsActionBar(groups: [AppearanceCatalog.actionBarGroupID]))
+        #expect(!showsActionBar(groups: ["context"]))
     }
 
     /// 同梱した見本の写真は、どれも読めて、比率の上限を見せる写真は既定の上限を超えている。上限ちょうどでは、値を変えても見本が変わらないため。
@@ -427,10 +476,6 @@ struct AppearanceEditorTests {
         let settings = try makeSettings()
         // 名前の後ろに添える部分がないと、その間隔を示せないため、名前の上の行にもハンドルを出す。
         settings.appearance.contextNameStyle = .nameAndAcct
-        // 1段目と2段目のあいだは、2段に分けないと示せない。
-        settings.appearance.stacksNameParts = item == AppearanceCatalog.nameStackSpacing
-        // アクションバーは、いつも出す設定のときだけすべての見本に出る。
-        settings.appearance.showsActionBar = item == AppearanceCatalog.actionBarSpacing
         let value = item.defaultValue + 3
         settings.setValue(value, for: item)
         let preview = AppearancePreviewView(frame: CGRect(x: 0, y: 0, width: 402, height: 4_000))
@@ -483,7 +528,6 @@ struct AppearanceEditorTests {
     @Test func largeBoosterAvatarDoesNotOverlapNameRow() throws {
         let settings = try makeSettings()
         settings.setValue(60, for: AppearanceCatalog.boosterAvatarSize)
-        settings.setValue(0, for: AppearanceCatalog.contextSpacing)
         let row = try #require(layOutSamples(settings).first { $0[.contextAvatar] != nil })
         let avatar = try #require(row[.contextAvatar]?.first)
         let name = try #require(row[.nameRow]?.first)
@@ -495,7 +539,6 @@ struct AppearanceEditorTests {
     @Test func largeSecondaryNameDoesNotOverlapBody() throws {
         let settings = try makeSettings()
         settings.setValue(30, for: AppearanceCatalog.nameSecondaryText)
-        settings.setValue(0, for: AppearanceCatalog.nameBodySpacing)
         let row = try #require(layOutSamples(settings).first { $0[.nameSecondary] != nil && $0[.bodyGlyphs] != nil })
         let secondary = try #require(row[.nameSecondary]?.first)
         let body = try #require(row[.bodyGlyphs]?.first)

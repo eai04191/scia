@@ -81,8 +81,8 @@ struct AppDestinationTests {
         #expect(AppDestination(url) == (page == .presetEditor ? nil : .settings(page)))
     }
 
-    /// 「投稿の見た目」のどの分類の画面も、URLで開ける。分類にない名前は読まない。
-    @Test(arguments: AppearanceCatalog.groups.map(\.id))
+    /// 「投稿の見た目」のどの分類の画面も、レイアウトの編集画面も、URLで開ける。分類にない名前は読まない。
+    @Test(arguments: AppearanceCatalog.groups.map(\.id) + [AppearanceCatalog.layoutEditorID])
     func readsEveryAppearanceGroup(_ id: AppearanceGroup.ID) throws {
         let url = try #require(URL(string: "scia://settings/appearance/\(id)"))
         #expect(AppDestination(url) == .appearanceGroup(id))

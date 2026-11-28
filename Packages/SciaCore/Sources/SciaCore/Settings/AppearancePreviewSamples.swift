@@ -145,7 +145,7 @@ public struct AppearancePreviewSamples: Sendable {
         "row": ["basic", "next"],
         "context": ["boost-plain", "emoji-only"],
         "avatar": ["parent", "child"],
-        "name": ["basic", "name"],
+        "name": ["name"],
         "body": ["paragraphs"],
         "spoiler": ["reply"],
         "media": ["thread"],
@@ -165,12 +165,11 @@ public struct AppearancePreviewSamples: Sendable {
         return switch focus {
         case .value(AppearanceCatalog.bodyTruncationThreshold), .value(AppearanceCatalog.bodyTruncatedLines): ["long"]
         case .value(AppearanceCatalog.emojiOnlyScale), .value(AppearanceCatalog.emojiOnlyLimit): ["emoji-only"]
-        case .value(AppearanceCatalog.filterNoteText), .value(AppearanceCatalog.filterNoteSpacing): ["filtered"]
+        case .value(AppearanceCatalog.filterNoteText): ["filtered"]
         case .value(AppearanceCatalog.mediaTallestAspectRatio): ["media"]
         case .value(AppearanceCatalog.mediaWidestAspectRatio): ["wide"]
         case .choice(.embedMediaArrangement): ["quote"]
         case .choice(.showsReadMore): ["long"]
-        case .choice(.showsFilterNote): ["filtered"]
         case .value(AppearanceCatalog.mediaBesideSide), .choice(.tiltsStackedPhotos): onlyEmbedIsBeside ? ["quote"] : []
         default: []
         }

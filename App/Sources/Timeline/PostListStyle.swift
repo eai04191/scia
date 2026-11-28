@@ -27,6 +27,8 @@ final class PostListStyle {
     }
     /// 見えていない間か、`holdsChanges`の間に、設定やチューニングが変わった。
     private(set) var hasHeldChange = false
+    /// 値が変わってから、まだ`redrawPendingChange`を通っていない。
+    private var hasPendingChange = false
 
     init(settings: AppSettings, tuning: TuningStore, network: NetworkConditionsMonitor) {
         self.settings = settings
@@ -74,6 +76,7 @@ final class PostListStyle {
             _ = network.usePolicy(settings: settings)
             _ = settings.ignoresUselessAltText
             _ = settings.appearance
+            _ = settings.postLayout
             _ = settings.postActionBarLayout
             // アニメーションを再生するかは、選ぶまでサーバーの値に従うため、読めた値が変わったときも再描画する。
             _ = settings.serverAutoplaysAnimations
@@ -83,16 +86,26 @@ final class PostListStyle {
             _ = settings.customEmojiDisplays
             settings.userDisplays.observeChanges()
         } onChange: { [weak self] in
+            // 見張る値はどれもメインアクターで変わり、onChangeは変わったその場で呼ばれる。
+            MainActor.assumeIsolated { self?.hasPendingChange = true }
             Task(.withoutRequests) { @MainActor in
                 guard let self else { return }
                 self.observeRedrawNeeds()
-                guard !self.holdsChanges, self.isShown() else {
-                    self.hasHeldChange = true
-                    return
-                }
-                self.onRedrawNeeded()
+                self.redrawPendingChange()
             }
         }
+    }
+
+    /// 変わったのにまだ描き直していない値があれば、いま描き直す（溜めている間は溜める）。
+    /// 描き直しは値が変わったあとの`Task`で走るので、変えた直後に並べた結果を測る画面（見た目のプレビュー）が、測る前に呼ぶ。
+    func redrawPendingChange() {
+        guard hasPendingChange else { return }
+        hasPendingChange = false
+        guard !holdsChanges, isShown() else {
+            hasHeldChange = true
+            return
+        }
+        onRedrawNeeded()
     }
 
     /// 溜めた変更があれば再描画する。リストが見えたときに画面が呼ぶ。

@@ -11,11 +11,11 @@ extension TimelineViewController {
         let filterWarnings = filterWarnings
         let appearance = appearance(for: status)
         let builder = postContentBuilder(for: status)
-        guard appearance.showsQuote else { return nil }
+        guard layout(for: status).parts.contains(.quote) else { return nil }
         guard let display = QuoteDisplay(quoting: shown, isRevealed: quoteReveals.isRevealed(shown), verdict: { filterWarnings.verdict(for: $0) }) else { return nil }
         switch display {
         case .post(let quoted):
-            let media = embedMediaContent(of: quoted.mediaAttachments, cover: mediaCover(for: quoted), seed: quoted.id, appearance: appearance)
+            let media = embedMediaContent(of: quoted.mediaAttachments, cover: mediaCover(for: quoted), seed: quoted.id, appearance: appearance, layout: layout(for: status))
             let translation = translatesBody ? embedTranslation(of: TranslationSource(quoted)) : nil
             var content = builder.quote(quoted, translation: translation, filterWarning: filterWarning(of: quoted, base: base), spoiler: spoiler(of: quoted, base: base, builder: builder), media: media, base: base)
             content.truncation = longBodyExpansion.truncation(forBodyOf: quoted, isThreadFocus: status.displayed.id == threadFocusID, rule: bodyTruncationRule)

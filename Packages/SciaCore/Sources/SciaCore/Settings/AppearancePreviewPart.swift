@@ -41,13 +41,9 @@ public enum AppearancePreviewPart: Hashable, CaseIterable, Sendable {
     case nameCustomEmojis
     /// 名前の行と名前の上の行の、大きさを変えた絵文字。等倍のときは示さない。
     case nameUnicodeEmojis
-    /// 入りきらない名前の行末をぼかしている部分。
-    case nameFade
     /// 名前が入りきらず時刻に詰まった投稿の、名前と時刻のgap。最小のgapがそのまま空く。
     case nameTimeMinGap
     /// 消せる部品の場所。出ていればその部品を、消していれば部品があった位置を示す。
-    case contextSymbolSlot
-    case boosterAvatarSlot
     case replyLabelSlot
     case timeSlot
     case replyLineSlot
@@ -229,7 +225,7 @@ extension AppearancePreviewPart {
              .mediaTileGaps, .pollOptionGaps, .reactionGaps, .reactionPaddingBands, .reactionSidePaddingBands, .pollOptionPadding, .pollOptionSidePadding, .pollOptionCorners,
              .cardLineGaps, .cardPaddingBands, .xPostPaddingBands, .spoilerPaddingBands, .spoilerCorners,
              .bodyLineGaps, .bodyParagraphGaps, .quoteIndent, .visibilitySymbolGap, .editedMarkGap,
-             .nameFade, .nameTimeMinGap, .avatarCorners,
+             .nameTimeMinGap, .avatarCorners,
              .notificationHeaderAvatarGap, .groupAvatarGaps, .quotedThumbnailGaps:
             true
         default:

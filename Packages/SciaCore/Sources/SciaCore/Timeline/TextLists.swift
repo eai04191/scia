@@ -17,6 +17,17 @@ public enum TextLists {
             spoken = text
         }
 
+        /// `list`の前後に文言を足した文。区切りの範囲は、足した文の中に置き直す。
+        public init(prefix: String, _ list: ItemList, suffix: String) {
+            text = prefix + list.text + suffix
+            let shift = prefix.utf16.count
+            separators = list.separators.map { range in
+                let offset = list.text.utf16.distance(from: list.text.utf16.startIndex, to: range.lowerBound)
+                return TextLists.range(utf16Offset: shift + offset, length: list.text.utf16.distance(from: range.lowerBound, to: range.upperBound), in: prefix + list.text + suffix)
+            }
+            spoken = prefix + list.spoken + suffix
+        }
+
         init(_ parts: [String]) {
             var text = ""
             var offsets: [Int] = []

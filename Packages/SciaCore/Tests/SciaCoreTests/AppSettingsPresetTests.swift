@@ -87,13 +87,13 @@ struct AppSettingsPresetTests {
         let baseSettings = app.editing(base)
         let homeSettings = app.editing(home)
 
-        homeSettings.appearance.showsTime = false
+        homeSettings.appearance.showsReadMore = false
         baseSettings.appearance.avatarShape = .circle
 
-        #expect(homeSettings.isModified(.showsTime))
+        #expect(homeSettings.isModified(.showsReadMore))
         #expect(!homeSettings.isModified(.avatarShape))
         #expect(homeSettings.appearance.avatarShape == .circle)
-        #expect(homeSettings.appearance.showsTime == false)
+        #expect(homeSettings.appearance.showsReadMore == false)
     }
 
     /// 親と同じ値にしても変えた項目のまま残り、親がそのあと変わっても子は変わらない。戻すと親に従う。
@@ -228,11 +228,11 @@ struct AppSettingsPresetTests {
         var home: PresetID = .builtIn(.standard)
         try app.store.tryUpdateLibrary { library throws(PresetError) in
             home = try library.create(parent: .builtIn(.standard), name: "家")
-            try library.setValue(.bool(false), forKey: AppearanceStorage.key("showsMedia"), in: home)
+            try library.setValue(.bool(false), forKey: AppearanceStorage.key("showsMediaBadges"), in: home)
         }
         let changed = Gate()
         withObservationTracking {
-            _ = account.appearance.showsMedia
+            _ = account.appearance.showsMediaBadges
         } onChange: {
             changed.open()
         }
@@ -242,7 +242,7 @@ struct AppSettingsPresetTests {
         }
 
         #expect(changed.isOpen)
-        #expect(!account.appearance.showsMedia)
+        #expect(!account.appearance.showsMediaBadges)
     }
 
     /// 値を変えても、ほかの値だけを読んでいる画面には変更が届かない。翻訳の言語を読む処理が、アクセントカラーを変えただけで翻訳をやり直さないため。
@@ -253,7 +253,7 @@ struct AppSettingsPresetTests {
         let changed = Gate()
         withObservationTracking {
             _ = account.effectiveAutoTranslationLanguages
-            _ = account.appearance.showsMedia
+            _ = account.appearance.showsMediaBadges
             _ = account.value(of: AppearanceCatalog.bodyText)
         } onChange: {
             changed.open()
@@ -386,10 +386,10 @@ struct AppSettingsPresetTests {
         let defaults = TestScratch.defaults("AppSettingsPresetTests")
         let settings = AppSettings(defaults: defaults)
         settings.forAccount("a@example.social").postActionBarLayout = MenuLayout(tokens: ["item:reply"])
-        settings.appearance.showsTime = false
+        settings.appearance.showsReadMore = false
 
         let relaunched = AppSettings(defaults: defaults)
-        #expect(relaunched.appearance.showsTime == false)
+        #expect(relaunched.appearance.showsReadMore == false)
         #expect(relaunched.forAccount("a@example.social").postActionBarLayout == MenuLayout(tokens: ["item:reply"]))
     }
 

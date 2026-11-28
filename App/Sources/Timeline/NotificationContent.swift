@@ -71,8 +71,9 @@ extension TimelineViewController {
             accessibilityText: text.string,
             accountName: settings.userDisplays.display(of: notification.account, in: settings).name
         )
-        configuration.metrics.contextSymbolSpacing = settings.value(of: NotificationAppearanceCatalog.symbolSpacing)
         configuration.metrics.contextSpacing = settings.value(of: NotificationAppearanceCatalog.contextSpacing)
+        // 名前の上の行と名前の行のあいだは、通知の見た目で決める。投稿のレイアウトのすき間を、その値にする。
+        postContentBuilder(for: status).placeLayout(in: &configuration, placesActionBar: configuration.actionBar != nil, contextSpacing: configuration.metrics.contextSpacing)
         configuration.onOpenContextAccount = { [weak self] in self?.onOpenProfile?(notification.account) }
         configuration.contextTarget = userTarget(for: notification.account, id: .notification(notification.id))
         return configuration
@@ -210,7 +211,7 @@ extension TimelineViewController {
                 symbolFont: PostTypography(settings: settings).font(.notificationSymbol),
                 bodySpacing: bodySpacing,
                 symbolSpacing: settings.value(of: N.symbolSpacing),
-                avatarSpacing: settings.value(of: AppearanceCatalog.avatarSpacing),
+                avatarSpacing: settings.layoutSpacing(.s2),
                 groupAvatarSize: settings.value(of: N.groupAvatarSize),
                 groupAvatarSpacing: settings.value(of: N.groupAvatarSpacing),
                 groupAvatarHeaderSpacing: settings.value(of: N.groupAvatarHeaderSpacing)

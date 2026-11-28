@@ -28,6 +28,8 @@ final class PostActionBarView: UIView {
 
     private let stack = UIStackView()
     private var buttonViews: [PostActionBarButtonView] = []
+    /// 幅が変わる前のバーの幅とボタンの位置。次に並べたときに幅が変わっていれば、ボタンを前の位置から動かす。
+    private var resizeStart: (width: CGFloat, origins: [ObjectIdentifier: CGPoint], duration: TimeInterval)?
     private(set) var content: PostActionBarContent?
     /// バーの上と下にある、ヒット領域を広げてよい空きの高さ。
     var hitSpace = PostActionBarButtonView.HitSpace() {
@@ -58,6 +60,32 @@ final class PostActionBarView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    /// 行の並びが変わる前に呼ぶ。バーの幅が変わってボタンの間隔が変わったときに、ボタンを1コマで飛ばさず、前の位置から動かす。
+    func prepareResize(duration: TimeInterval) {
+        guard window != nil, bounds.width > 0, duration > 0, !UIAccessibility.isReduceMotionEnabled else { return }
+        let origins = Dictionary(uniqueKeysWithValues: buttonViews.filter { !$0.isHidden }.map { (ObjectIdentifier($0), $0.convert(CGPoint.zero, to: self)) })
+        resizeStart = (bounds.width, origins, duration)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let start = resizeStart else { return }
+        resizeStart = nil
+        guard abs(bounds.width - start.width) > 0.5 else { return }
+        stack.layoutIfNeeded()
+        for view in buttonViews where !view.isHidden {
+            guard let old = start.origins[ObjectIdentifier(view)] else { continue }
+            let new = view.convert(CGPoint.zero, to: self)
+            let shift = CGPoint(x: new.x - old.x, y: new.y - old.y)
+            guard abs(shift.x) > 0.5 || abs(shift.y) > 0.5 else { continue }
+            let move = CASpringAnimation.rowSpring(keyPath: "position", duration: start.duration)
+            move.isAdditive = true
+            move.fromValue = CGPoint(x: -shift.x, y: -shift.y)
+            move.toValue = CGPoint.zero
+            view.layer.add(move, forKey: "barResize")
+        }
     }
 
     func apply(_ content: PostActionBarContent) {

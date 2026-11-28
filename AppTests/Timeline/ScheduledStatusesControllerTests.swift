@@ -83,7 +83,7 @@ struct ScheduledStatusesControllerTests {
     func separatorsFollowPostAppearance(wraps: Bool) async throws {
         let controller = try makeController(transport: ScriptedTransport { _ in Self.body(["60", "70", "80"]) })
         let settings = AppSettings.isolated()
-        settings.appearance.wrapsBelowAvatar = wraps
+        settings.useStandardLayout(wrapsBelowAvatar: wraps)
         controller.viewController.listStyle = PostListStyle(settings: settings, tuning: TuningStore(defaults: nil), network: AppDependencies.network)
         await controller.reload(purpose: .action)?.value
         let base = UIListSeparatorConfiguration(listAppearance: .plain)

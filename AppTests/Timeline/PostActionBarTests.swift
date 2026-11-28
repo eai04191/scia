@@ -12,7 +12,7 @@ struct PostActionBarTests {
     private func harness() throws -> (harness: TimelineHarness, statuses: [Status]) {
         let harness = try TimelineHarness()
         // アクションバーの開閉を確かめるため、いつも出す設定を外す。
-        harness.settings.appearance.showsActionBar = false
+        harness.settings.removeFromLayout(.actionBar)
         let statuses = StatusFactory.make(count: 30, startingAt: 1_000)
         harness.setStatuses(statuses)
         try harness.scroll(to: .status(statuses[10].id), at: .centeredVertically)
@@ -33,7 +33,7 @@ struct PostActionBarTests {
         defer { harness.tearDown() }
         #expect(bar(in: harness, of: statuses[10].id) == nil)
 
-        harness.settings.appearance.showsActionBar = true
+        harness.settings.postLayout = .standard
         harness.viewController.reconfigure(Set(statuses.map { .status($0.id) }))
 
         let shown = try #require(bar(in: harness, of: statuses[10].id))
@@ -45,7 +45,7 @@ struct PostActionBarTests {
         let (harness, statuses) = try harness()
         defer { harness.tearDown() }
         harness.viewController.threadFocusID = statuses[10].id
-        harness.settings.appearance.showsActionBar = true
+        harness.settings.postLayout = .standard
         harness.viewController.reconfigure(Set(statuses.map { .status($0.id) }))
 
         #expect(bar(in: harness, of: statuses[10].id) != nil)
@@ -204,7 +204,7 @@ struct PostActionBarTests {
     @Test func toggleDoesNothingWhenAlwaysShown() throws {
         let (harness, statuses) = try harness()
         defer { harness.tearDown() }
-        harness.settings.appearance.showsActionBar = true
+        harness.settings.postLayout = .standard
         #expect(harness.viewController.toggleActionBar(for: .status(statuses[10].id)) == nil, "何もしていないのに開閉したことを返しています")
         #expect(harness.viewController.openActionBarItemID == nil)
     }
@@ -236,7 +236,7 @@ struct PostActionBarTests {
     @Test func showsOnlyOnNotificationsLookingLikePosts() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
-        harness.settings.appearance.showsActionBar = true
+        harness.settings.postLayout = .standard
         let status = StatusFactory.make(count: 1, startingAt: 1_000)[0]
         func notification(_ id: String, _ type: MastodonNotification.Kind) -> MastodonNotification {
             MastodonNotification(id: id, type: type, createdAt: status.createdAt, account: status.account, status: status)
@@ -261,7 +261,7 @@ struct PostActionBarTests {
     /// 投稿の本文を置き換えたタイムライン。投稿の位置は同じ。
     private func harness(replacing index: Int, with make: (Status) -> Status, items: [PostActionBarItem]) throws -> (harness: TimelineHarness, statuses: [Status]) {
         let harness = try TimelineHarness()
-        harness.settings.appearance.showsActionBar = true
+        harness.settings.postLayout = .standard
         harness.settings.postActionBarLayout = MenuLayout(elements: PostActionBarItem.defaultLayout.elements.map { element in
             guard case .item(let item, _) = element else { return element }
             return .item(item, isVisible: items.contains(item))
@@ -277,7 +277,7 @@ struct PostActionBarTests {
     @Test func redrawsWhenLayoutChanges() async throws {
         let (harness, statuses) = try harness()
         defer { harness.tearDown() }
-        harness.settings.appearance.showsActionBar = true
+        harness.settings.postLayout = .standard
         try await waitUntil { bar(in: harness, of: statuses[10].id) != nil }
 
         harness.settings.postActionBarLayout = MenuLayout(elements: PostActionBarItem.defaultLayout.elements.map { element in
@@ -363,7 +363,7 @@ struct PostActionBarTests {
             known: { _ in false }, refresh: { refreshes += 1 },
             load: { _ in false }, mute: { _, _ in }, unmute: { _ in }
         ))
-        harness.settings.appearance.showsActionBar = true
+        harness.settings.postLayout = .standard
         harness.settings.postActionBarLayout = MenuLayout(elements: PostActionBarItem.defaultLayout.elements.map { element in
             guard case .item(let item, _) = element else { return element }
             return .item(item, isVisible: item == .status(.hashtags))
@@ -414,7 +414,7 @@ struct PostActionBarTests {
     @Test func notificationsLookingLikePostsFollowPostTap() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
-        harness.settings.appearance.showsActionBar = false
+        harness.settings.removeFromLayout(.actionBar)
         harness.settings.statusActions.tap = .actionBar
         let status = StatusFactory.make(count: 1, startingAt: 1_000)[0]
         let mention = MastodonNotification(id: "n1", type: .mention, createdAt: status.createdAt, account: status.account, status: status)
@@ -436,6 +436,19 @@ struct PostActionBarTests {
         #expect(menuTitles(in: harness, of: statuses[10], groups: groups).contains("返信"))
     }
 
+    /// アクションバーを置かないレイアウトで開くと、バーは一番下に行の幅いっぱいに足すので、アイコンの下に部品を置いたものとして、返信をつなぐ線を引かない。
+    @Test func openedBarCountsAsPartBelowAvatar() throws {
+        let (harness, statuses) = try harness()
+        defer { harness.tearDown() }
+        let id = TimelineViewController.ItemID.status(statuses[10].id)
+        let closed = try #require(harness.visibleCell(of: id)?.contentConfiguration as? PostContentConfiguration)
+        harness.viewController.toggleActionBar(for: id)
+        let opened = try #require(harness.visibleCell(of: id)?.contentConfiguration as? PostContentConfiguration)
+
+        #expect(!closed.wrapsBelowAvatar)
+        #expect(opened.wrapsBelowAvatar)
+    }
+
     /// 閉じると、縮む前のスナップショットを投稿に重ねて下から縮め、下のアイテムを元の位置から動かしてつなぐ。
     @Test func closingConcealsActionBarFromBelow() throws {
         let (harness, statuses) = try harness()
@@ -452,11 +465,11 @@ struct PostActionBarTests {
         #expect(try hasRowShift(#require(harness.visibleCell(of: .status(statuses[11].id)))), "下のアイテムを動かしていません")
     }
 
-    /// アクションバーを出した投稿の中身と、1つ目のボタン。`spacing`と`bottom`は「本文とのあいだ」と「下の余白」。
+    /// アクションバーを出した投稿の中身と、1つ目のボタン。`spacing`と`bottom`は、レイアウトのアクションバーを並べる箱の中のすき間と「下の余白」。
     private func laidOutBar(spacing: CGFloat, bottom: CGFloat) throws -> (harness: TimelineHarness, content: PostContentView, button: PostActionBarButtonView) {
         let harness = try TimelineHarness()
-        harness.settings.appearance.showsActionBar = true
-        harness.settings.setValue(spacing, for: AppearanceCatalog.actionBarSpacing)
+        harness.settings.postLayout = .standard
+        harness.settings.postLayout = PostLayout.standard.settingGap(around: .actionBar, to: .length(Double(spacing)))
         harness.settings.setValue(bottom, for: AppearanceCatalog.rowPaddingBottom)
         let statuses = StatusFactory.make(count: 30, startingAt: 1_000)
         harness.setStatuses(statuses)
@@ -472,17 +485,30 @@ struct PostActionBarTests {
         content.hitTest(CGPoint(x: button.convert(button.bounds, to: content).midX, y: y), with: nil)
     }
 
-    /// バーの上の「本文とのあいだ」と、下の「下の余白」もヒット領域に入る。本文より上とアイテムの外はヒット領域に入らない。
+    /// バーの上の本文とのあいだと、下の「下の余白」も押せる。本文の枠とアイテムの外は押せない。
     @Test func blankAroundBarReachesButton() throws {
         let (harness, content, button) = try laidOutBar(spacing: 8, bottom: 15)
         defer { harness.tearDown() }
         let frame = button.convert(button.bounds, to: content)
+        let body = content.postBody.convert(content.postBody.textFrame, to: content)
 
-        #expect(hit(content, button: button, y: frame.minY - 7) === button)
+        #expect(hit(content, button: button, y: body.maxY + 0.5) === button)
         #expect(hit(content, button: button, y: frame.midY + 21) === button)
-        #expect(hit(content, button: button, y: frame.minY - 9) !== button)
+        #expect(hit(content, button: button, y: body.maxY - 0.5) !== button)
         #expect(hit(content, button: button, y: content.bounds.maxY + 1) !== button)
         #expect(button.point(inside: button.convert(CGPoint(x: frame.midX, y: frame.midY + 21), from: content), with: nil), "指を離す位置をボタンの外と扱うと、タップしたことになりません")
+    }
+
+    /// アクションバーを本文より上にすき間なしで置いても、押せる範囲を本文に重ねない。リンクのない本文は何も受けないので、重ねると本文を押してボタンが受けてしまう。
+    @Test func hitSpaceStopsAtNeighbouringParts() {
+        let bar = CGRect(x: 0, y: 100, width: 300, height: 20)
+        let body = CGRect(x: 0, y: 120, width: 300, height: 200)
+        let name = CGRect(x: 0, y: 70, width: 300, height: 20)
+        let beside = CGRect(x: 310, y: 0, width: 40, height: 400)
+        let space = PostContentView.hitSpace(around: bar, among: [body, name, beside], in: CGRect(x: 0, y: 0, width: 350, height: 400))
+        #expect(space == .init(above: 10, below: 0))
+        // 重なる部品がなければ、行の端まで。
+        #expect(PostContentView.hitSpace(around: bar, among: [beside], in: CGRect(x: 0, y: 0, width: 350, height: 400)) == .init(above: 100, below: 280))
     }
 
     /// ボタンの上で指を止めてから動かしても、スクロールに切り替わる。ヒット領域を空きまで広げたので、切り替わらないと、空きから始めたスクロールが効かない。
@@ -517,7 +543,9 @@ struct PostActionBarTests {
 
         #expect(content.hitTest(CGPoint(x: frame.minX - reach + 1, y: frame.midY), with: nil) === second)
         #expect(content.hitTest(CGPoint(x: frame.minX - reach - 1, y: frame.midY), with: nil) === first)
-        #expect(content.hitTest(CGPoint(x: frame.minX - reach + 1, y: frame.minY - 7), with: nil) === second, "上の空きでも同じ境目にします")
+        let body = content.postBody.convert(content.postBody.textFrame, to: content)
+        #expect(frame.minY - body.maxY > 1)
+        #expect(content.hitTest(CGPoint(x: frame.minX - reach + 1, y: (body.maxY + frame.minY) / 2), with: nil) === second, "上の空きでも同じ境目にします")
     }
 
     /// 先頭のボタンは、バーの外の余白へ同じだけ広げる。

@@ -1,6 +1,7 @@
 import SciaCore
 import Testing
 import SciaTesting
+import TextKit2Label
 import UIKit
 @testable import Scia
 
@@ -39,16 +40,16 @@ struct PostHeaderLayoutTests {
     }
 
     /// タイムラインのセルと同じく高さを測って並べ、部品の枠を返す。
-    private func frames(of configuration: PostContentConfiguration) -> (view: PostContentView, frames: AppearancePreviewFrames) {
+    private func frames(of configuration: PostContentConfiguration, width: CGFloat = 402) -> (view: PostContentView, frames: AppearancePreviewFrames) {
         let view = PostContentView(configuration: configuration)
-        let size = view.systemLayoutSizeFitting(CGSize(width: 402, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
+        let size = view.systemLayoutSizeFitting(CGSize(width: width, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
         view.frame = CGRect(origin: .zero, size: size)
         view.layoutIfNeeded()
         return (view, view.previewFrames())
     }
 
     @Test func stackedNamePutsSecondPartBelowFirstLine() throws {
-        let configuration = try configuration { $0.appearance.stacksNameParts = true }
+        let configuration = try configuration { $0.useStandardLayout(stacksNames: true) }
         let frames = frames(of: configuration).frames
         let first = try #require(frames[.nameFirstLineGlyphs]?.first)
         let second = try #require(frames[.nameSecondLineGlyphs]?.first)
@@ -57,7 +58,8 @@ struct PostHeaderLayoutTests {
         let time = try #require(frames[.time]?.first)
         let body = try #require(frames[.bodyGlyphs]?.first)
 
-        #expect(abs(second.minY - first.maxY - configuration.metrics.nameStackSpacing) < 0.5)
+        // 名前の行、ハンドル、本文は、投稿者と本文のまとまりに並ぶので、どのあいだも同じすき間にする。
+        #expect(abs(second.minY - first.maxY - configuration.metrics.nameBodySpacing) < 0.5)
         #expect(abs(secondary.minX - primary.minX) < 0.5)
         // 時刻は1段目の右端に残す。
         #expect(time.midY > first.minY && time.midY < first.maxY)
@@ -67,7 +69,7 @@ struct PostHeaderLayoutTests {
 
     /// 2段のとき、名前と時刻の最小の間隔は、1段目の名前と時刻のあいだで示す。2段目は時刻と並ばないので、そこから測ると幅が0になる。
     @Test func stackedNameTimeGapIsMeasuredOnFirstLine() throws {
-        let configuration = try configuration(displayName: String(repeating: "とても長い名前", count: 10)) { $0.appearance.stacksNameParts = true }
+        let configuration = try configuration(displayName: String(repeating: "とても長い名前", count: 10)) { $0.useStandardLayout(stacksNames: true) }
         let frames = frames(of: configuration).frames
         let gap = try #require(frames[.nameTimeMinGap]?.first)
 
@@ -76,8 +78,9 @@ struct PostHeaderLayoutTests {
 
     /// 本文のない投稿で2段目がアイコンより下にあっても、読み上げで指でなぞったときに投稿に止まるよう、読み上げの枠に2段目を含める。
     @Test func accessibilityFrameCoversSecondNameLine() throws {
-        var configuration = try configuration(media: true) { $0.appearance.stacksNameParts = true }
-        configuration.metrics.nameStackSpacing = 80
+        let configuration = try configuration(media: true) {
+            $0.postLayout = PostLayout.standard(wrapsBelowAvatar: false, stacksNames: true).settingGap(around: .handle, to: .length(80))
+        }
         let view = frames(of: configuration).view
         let second = try #require(view.previewFrames()[.nameSecondary]?.first)
         let element = try #require(view.accessibilityElements?.first as? UIAccessibilityElement)
@@ -88,8 +91,8 @@ struct PostHeaderLayoutTests {
     /// 名前を1つしか出さない表記では、分ける設定でも1段のまま。
     @Test func singleNamePartStaysOnOneLine() throws {
         let configuration = try configuration {
-            $0.appearance.stacksNameParts = true
-            $0.appearance.statusNameStyle = .nameOnly
+            $0.useStandardLayout(stacksNames: true)
+            $0.removeFromLayout(.handle)
         }
         let frames = frames(of: configuration).frames
 
@@ -99,7 +102,7 @@ struct PostHeaderLayoutTests {
 
     /// 2段に分けたあとに戻すと、2つ目は1段目の、名前の後ろに戻る。
     @Test func unstackingReturnsSecondPartToFirstLine() throws {
-        let stacked = try configuration { $0.appearance.stacksNameParts = true }
+        let stacked = try configuration { $0.useStandardLayout(stacksNames: true) }
         let view = frames(of: stacked).view
         view.configuration = try configuration { _ in }
         view.frame.size = view.systemLayoutSizeFitting(CGSize(width: 402, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
@@ -117,7 +120,7 @@ struct PostHeaderLayoutTests {
     /// 文脈の行がなければ、アイコンの上端は行の上の余白の位置にある。
     @Test(arguments: [false, true])
     func avatarTopMatchesNameGlyphTop(stacked: Bool) throws {
-        let configuration = try configuration(displayName: "とても長い名前のアカウント") { $0.appearance.stacksNameParts = stacked }
+        let configuration = try configuration(displayName: "とても長い名前のアカウント") { $0.useStandardLayout(stacksNames: stacked) }
         let frames = frames(of: configuration).frames
         let avatar = try #require(frames[.avatar]?.first)
         let name = try #require(frames[.nameGlyphs]?.first)
@@ -153,19 +156,149 @@ struct PostHeaderLayoutTests {
         let avatar = try #require(plain[.avatar]?.first)
         let name = try #require(plain[.nameGlyphs]?.first)
         #expect(abs(avatar.minY - name.minY) < 0.5, "アイコン \(avatar.minY) 名前 \(name.minY)")
-        // 「名前の行とのあいだ」の帯は、時刻を大きくしても、並べた間隔と同じ太さになる。
-        for frames in [plain, large] {
-            let band = try #require(AppearanceHighlight(AppearanceCatalog.contextSpacing)?.locate(in: [frames])?.rects.first)
-            let gap = try #require(frames[.avatar]?.first).minY - #require(frames[.contextLine]?.first).maxY
-            #expect(abs(band.height - gap) < 0.5, "帯 \(band.height) 間隔 \(gap)")
-        }
         let plainGap = try #require(plain[.avatar]?.first).minY - #require(plain[.contextLine]?.first).maxY
         let largeGap = try #require(large[.avatar]?.first).minY - #require(large[.contextLine]?.first).maxY
         #expect(abs(plainGap - largeGap) < 0.5, "名前だけ \(plainGap) 絵文字と時刻 \(largeGap)")
     }
 
+    /// 名前の上の行の高さは、その行があるときとないときの、中身の位置の差。アイコンを置かないレイアウトでも同じ。スレッドを開くときに中身の位置を合わせるのに使う。
+    @Test(arguments: [false, true])
+    func contextHeightIsTheShiftOfTheContent(removesAvatar: Bool) throws {
+        let settings = AppSettings.isolated()
+        if removesAvatar { settings.removeFromLayout(.avatar) }
+        let timeline = TimelineViewController(settings: settings, refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
+        let original = try status()
+        let booster = try #require(StatusFactory.make(count: 1, startingAt: 200).first)
+        let boost = Status(id: booster.id, createdAt: booster.createdAt, account: booster.account, content: "", spoilerText: "", url: nil, reblog: original)
+        let plain = frames(of: timeline.contentConfiguration(for: original, base: .cell()))
+        let boosted = frames(of: timeline.contentConfiguration(for: boost, base: .cell()))
+        let plainName = try #require(plain.frames[.nameGlyphs]?.first)
+        let boostedName = try #require(boosted.frames[.nameGlyphs]?.first)
+        #expect(abs(boosted.view.contextHeight - (boostedName.minY - plainName.minY)) < 0.5, "\(boosted.view.contextHeight)")
+    }
+
+    /// アイコンを、アイコンより狭い決まった幅の箱に入れると、アイコンは縮めずに箱の扱いではみ出した分を見せる。本文は箱のすぐ右から始める。
+    @Test(arguments: [(PostLayout.Overflow.fade(20), [0, 0, 40, 60, 60] as [Double]), (.clip, [0, 0, 60, 60]), (.visible, [])])
+    func avatarWiderThanFixedBoxFollowsTheBox(overflow: PostLayout.Overflow, locations: [Double]) throws {
+        let configuration = try configuration {
+            $0.setValue(100, for: AppearanceCatalog.avatarSize)
+            $0.postLayout = PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, gap: .length(8), children: [
+                .stack(.vertical, overflow: overflow, length: .fixed(60), [.part(.avatar, length: .fit)]),
+                .stack(.vertical, gap: .level(.s2), [.part(.name, length: .fit), .part(.body, length: .fit)]),
+            ])))
+        }
+        let view = frames(of: configuration).view
+        let avatar = try #require(view.descendants(of: AvatarView.self).first { !$0.isHidden && $0.bounds.width > 99 })
+        let mask = avatar.superview?.layer.mask as? CAGradientLayer
+        let body = try #require(view.previewFrames()[.bodyGlyphs]?.first)
+        let leading = configuration.metrics.margins.leading
+
+        #expect(avatar.bounds.width == 100)
+        #expect((mask?.locations?.map { ($0.doubleValue * 100).rounded() } ?? []) == locations)
+        #expect(abs(body.minX - (leading + 68)) < 0.5, "\(body)")
+        // 見せない部分を押しても、アイコンは受けない。
+        let hidden = avatar.convert(CGPoint(x: 80, y: 50), to: view)
+        #expect((view.hitTest(hidden, with: nil) === avatar) == locations.isEmpty)
+    }
+
+    /// 入りきらない名前は、標準のレイアウトの箱の扱い（ぼかす、20pt）で、名前とハンドルの箱の枠の手前20ptからぼかす。名前と時刻のあいだは、今までと同じく最小のすき間を取る。
+    @Test(arguments: [false, true])
+    func longNameFadesAtTheBoxEdge(stacksNames: Bool) throws {
+        let configuration = try configuration(displayName: String(repeating: "とても長い名前", count: 10)) { $0.useStandardLayout(stacksNames: stacksNames) }
+        let view = frames(of: configuration).view
+        let name = try #require(view.descendants(of: FadingLabel.self).first { $0.attributedText?.string.hasPrefix("とても長い名前") == true })
+        let mask = try #require(name.layer.mask as? CAGradientLayer)
+        let locations = try #require(mask.locations?.map { CGFloat($0.doubleValue) * name.bounds.width })
+        let visibleEnd = name.convert(CGPoint(x: locations[3], y: 0), to: view).x
+        let time = try #require(view.previewFrames()[.time]?.first)
+
+        #expect(abs(locations[3] - locations[2] - 20) < 0.5, "\(locations)")
+        #expect(abs(time.minX - visibleEnd - configuration.metrics.nameTimeSpacing) < 0.5, "\(visibleEnd) \(time)")
+    }
+
+    /// 切ったアイコンの下に返信をつなぐ線を引くときは、見えている部分の中心に引き、切った外の本文に重ねない。
+    @Test func replyLineFollowsClippedAvatar() throws {
+        let configuration = try configuration {
+            $0.setValue(100, for: AppearanceCatalog.avatarSize)
+            $0.postLayout = PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, gap: .length(8), children: [
+                .stack(.vertical, overflow: .clip, length: .fixed(20), [.part(.avatar, length: .fit)]),
+                .stack(.vertical, gap: .level(.s2), [.part(.name, length: .fit), .part(.body, length: .fit)]),
+            ])))
+        }
+        let view = frames(of: configuration).view
+        let line = try #require(view.previewFrames()[.replyLineSlot]?.first ?? view.subviews.first { $0.bounds.width <= 4 && $0.bounds.height > 0 }?.frame)
+        let leading = configuration.metrics.margins.leading
+
+        #expect(line.midX < leading + 20, "\(line)")
+    }
+
+    /// 本文を名前と横に並べてベースラインで揃えると、文字の大きさが違っても、本文の1行目のベースラインが名前のベースラインに揃う。
+    @Test func bodyBesideNameAlignsByBaseline() throws {
+        let configuration = try configuration(displayName: "名前") {
+            $0.postLayout = PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, alignment: .firstBaseline, gap: .level(.s2), children: [.part(.name), .part(.body)])))
+            $0.setValue(30, for: AppearanceCatalog.bodyText)
+        }
+        let view = frames(of: configuration).view
+        func baseline(of text: String) throws -> CGFloat {
+            let label = try #require(view.descendants(of: TextKitLabel.self).first { !$0.isHidden && $0.attributedText?.string.contains(text) == true })
+            return label.convert(CGPoint.zero, to: view).y + label.textKitBaselines(width: label.bounds.width).first
+        }
+        let name = try baseline(of: "名")
+        let body = try baseline(of: "本文")
+        #expect(abs(name - body) < 0.5, "名前 \(name) 本文 \(body)")
+    }
+
+    /// アイコンを右に置くと、名前の上の行の記号は行の左の余白の内側の先頭に置き、名前の行の枠は文字の列（アイコンの左）に収める。
+    /// アイコンが左にある前提で求めると、記号は左の余白の外へはみ出し、枠はアイコンの下まで伸びる。
+    @Test func avatarOnTheRightKeepsHeaderInsideTheTextColumn() throws {
+        let settings = AppSettings.isolated()
+        settings.postLayout = PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, gap: .level(.s2), children: [
+            .stack(.vertical, gap: .level(.s2), [
+                .stack(.horizontal, alignment: .firstBaseline, gap: .level(.s1), [.part(.contextSymbol, length: .fit), .part(.boosterAvatar, length: .fit), .part(.contextText, length: .fit)]),
+                .part(.name), .part(.body),
+            ]),
+            .part(.avatar, length: .fit),
+        ])))
+        let timeline = TimelineViewController(settings: settings, refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
+        let original = try status(displayName: "名前")
+        let booster = try #require(StatusFactory.make(count: 1, startingAt: 200).first)
+        let boost = Status(id: booster.id, createdAt: booster.createdAt, account: booster.account, content: "", spoilerText: "", url: nil, reblog: original)
+        let configuration = timeline.contentConfiguration(for: boost, base: .cell())
+        let (_, frames) = frames(of: configuration)
+        let leading = configuration.metrics.margins.leading
+        let avatar = try #require(frames[.avatar]?.first)
+        let symbol = try #require(frames[.contextSymbol]?.first)
+        let row = try #require(frames[.nameRow]?.first)
+        #expect(symbol.minX >= leading - 0.5, "記号が左の余白の外にあります: \(symbol)")
+        #expect(abs(row.minX - leading) < 0.5 && row.maxX <= avatar.minX + 0.5, "名前の行の枠が文字の列に収まっていません: \(row) アイコン \(avatar)")
+    }
+
+    /// 左に置いた大きなアイコンが行の中央より右まで届いても、名前の行の枠は、アイコンの右の文字の列に置く。
+    @Test func largeLeadingAvatarKeepsNameRowRightOfIt() throws {
+        let configuration = try configuration(displayName: "名前") {
+            $0.setValue(100, for: AppearanceCatalog.rowPaddingLeading)
+            $0.setValue(200, for: AppearanceCatalog.avatarSize)
+        }
+        let frames = frames(of: configuration, width: 390).frames
+        let avatar = try #require(frames[.avatar]?.first)
+        let row = try #require(frames[.nameRow]?.first)
+        #expect(row.minX >= avatar.maxX - 0.5 && row.width > 0, "名前の行の枠が文字の列にありません: \(row) アイコン \(avatar)")
+    }
+
+    /// アイコンを置かないレイアウトに替えると、前に出していたアイコンを残さない。
+    @Test func avatarIsHiddenWhenTheLayoutDropsIt() throws {
+        let settings = AppSettings.isolated()
+        let timeline = TimelineViewController(settings: settings, refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
+        let view = frames(of: timeline.contentConfiguration(for: try status(), base: .cell())).view
+        settings.removeFromLayout(.avatar)
+        view.configuration = timeline.contentConfiguration(for: try status(), base: .cell())
+        view.layoutIfNeeded()
+        let shown = view.descendants(of: AvatarView.self).filter { !$0.isHidden && $0.bounds.width > 0 }
+        #expect(shown.isEmpty, "\(shown.map(\.frame))")
+    }
+
     @Test func wrappedBodyStartsAtRowMargin() throws {
-        let configuration = try configuration { $0.appearance.wrapsBelowAvatar = true }
+        let configuration = try configuration { $0.useStandardLayout(wrapsBelowAvatar: true) }
         let frames = frames(of: configuration).frames
         let body = try #require(frames[.bodyGlyphs]?.first)
         let avatar = try #require(frames[.avatar]?.first)
@@ -177,10 +310,9 @@ struct PostHeaderLayoutTests {
     /// アイコンの下を空けても、アイコンと名前の位置は変わらない。本文を名前に寄せようとして、名前の行を縦に引き伸ばすと、名前が下へずれる。
     @Test(arguments: [false, true])
     func wrappingKeepsHeaderInPlace(stacked: Bool) throws {
-        let plain = frames(of: try configuration { $0.appearance.stacksNameParts = stacked }).frames
+        let plain = frames(of: try configuration { $0.useStandardLayout(stacksNames: stacked) }).frames
         let wrapped = frames(of: try configuration {
-            $0.appearance.stacksNameParts = stacked
-            $0.appearance.wrapsBelowAvatar = true
+            $0.useStandardLayout(wrapsBelowAvatar: true, stacksNames: stacked)
         }).frames
 
         for part in [AppearancePreviewPart.avatar, .nameGlyphs, .namePrimary, .time] {
@@ -194,8 +326,7 @@ struct PostHeaderLayoutTests {
     @Test(arguments: [8.0, 80.0])
     func wrappedBodyFollowsLowerOfAvatarAndName(avatarSize: Double) throws {
         var configuration = try configuration {
-            $0.appearance.wrapsBelowAvatar = true
-            $0.appearance.stacksNameParts = true
+            $0.useStandardLayout(wrapsBelowAvatar: true, stacksNames: true)
         }
         configuration.metrics.avatarSize = avatarSize
         let frames = frames(of: configuration).frames
@@ -210,7 +341,7 @@ struct PostHeaderLayoutTests {
 
     /// アイコンの下を空けないと、返信をつなぐ線を出す設定でも、線を出さない。
     @Test func wrappingHidesReplyLines() throws {
-        var configuration = try configuration { $0.appearance.wrapsBelowAvatar = true }
+        var configuration = try configuration { $0.useStandardLayout(wrapsBelowAvatar: true) }
         configuration.replyConnection = ReplyConnection(above: true, below: true)
         let frames = frames(of: configuration).frames
 
@@ -223,11 +354,11 @@ struct PostHeaderLayoutTests {
     @Test(arguments: [false, true])
     func separatorStartsAtBodyLeading(wraps: Bool) throws {
         let settings = AppSettings.isolated()
-        settings.appearance.wrapsBelowAvatar = wraps
+        settings.useStandardLayout(wrapsBelowAvatar: wraps)
         let timeline = TimelineViewController(settings: settings, refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
         let status = try status()
         let margin = settings.rowMargins.leading
-        let textColumn: CGFloat = settings.rowMargins.leading + settings.value(of: AppearanceCatalog.avatarSize) + settings.value(of: AppearanceCatalog.avatarSpacing)
+        let textColumn: CGFloat = settings.rowMargins.leading + settings.value(of: AppearanceCatalog.avatarSize) + settings.layoutSpacing(.s2)
         let mention = MastodonNotification(id: "1", type: .mention, createdAt: Date(timeIntervalSince1970: 0), account: status.account, status: status)
         let favourite = MastodonNotification(id: "2", type: .favourite, createdAt: Date(timeIntervalSince1970: 0), account: status.account, status: status)
         let follow = MastodonNotification(id: "3", type: .follow, createdAt: Date(timeIntervalSince1970: 0), account: status.account, status: nil)

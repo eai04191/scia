@@ -225,7 +225,7 @@ struct AppSettingsTests {
 
     @Test func statusDisplayDefaults() throws {
         let settings = AppSettings(defaults: try makeDefaults())
-        #expect(settings.appearance.statusNameStyle == .nameAndAcct)
+        #expect(settings.appearance.contextNameStyle == .nameOnly)
         #expect(settings.appearance.statusTimeStyle == .relative)
         #expect(settings.appearance.avatarShape == .roundedSquare)
         #expect(settings.appearance.linkCardThumbnailSide == .left)
@@ -319,7 +319,7 @@ struct AppSettingsTests {
     @Test func persistsStatusDisplay() throws {
         let defaults = try makeDefaults()
         let settings = AppSettings(defaults: defaults)
-        settings.appearance.statusNameStyle = .acctOnly
+        settings.appearance.contextNameStyle = .acctOnly
         settings.appearance.statusTimeStyle = .absolute
         settings.appearance.avatarShape = .circle
         settings.appearance.linkCardThumbnailSide = .right
@@ -329,7 +329,7 @@ struct AppSettingsTests {
         settings.appearance.animatesCustomEmojis = false
 
         let restored = AppSettings(defaults: defaults)
-        #expect(restored.appearance.statusNameStyle == .acctOnly)
+        #expect(restored.appearance.contextNameStyle == .acctOnly)
         #expect(restored.appearance.statusTimeStyle == .absolute)
         #expect(restored.appearance.avatarShape == .circle)
         #expect(restored.appearance.linkCardThumbnailSide == .right)
@@ -430,7 +430,7 @@ struct AppSettingsTests {
     @Test func persistsAppearanceValues() throws {
         let defaults = try makeDefaults()
         let settings = AppSettings(defaults: defaults)
-        let item = AppearanceCatalog.nameBodySpacing
+        let item = AppearanceCatalog.replyLineGap
         #expect(settings.value(of: item) == item.defaultValue)
         #expect(!settings.isModified(item))
         settings.setValue(8, for: item)
@@ -462,11 +462,11 @@ struct AppSettingsTests {
     @Test func resetsAppearanceValues() throws {
         let defaults = try makeDefaults()
         let settings = AppSettings(defaults: defaults)
-        settings.setValue(8, for: AppearanceCatalog.nameBodySpacing)
+        settings.setValue(8, for: AppearanceCatalog.replyLineGap)
         settings.setValue(4, for: AppearanceCatalog.bodyText)
-        settings.reset([AppearanceCatalog.nameBodySpacing])
+        settings.reset([AppearanceCatalog.replyLineGap])
         let relaunched = AppSettings(defaults: defaults)
-        #expect(relaunched.value(of: AppearanceCatalog.nameBodySpacing) == AppearanceCatalog.nameBodySpacing.defaultValue)
+        #expect(relaunched.value(of: AppearanceCatalog.replyLineGap) == AppearanceCatalog.replyLineGap.defaultValue)
         #expect(relaunched.value(of: AppearanceCatalog.bodyText) == 4)
     }
 
@@ -514,25 +514,25 @@ struct AppSettingsTests {
         let defaults = try makeDefaults()
         let settings = AppSettings(defaults: defaults)
         #expect(!settings.isAppearanceModified)
-        settings.appearance.showsTime = false
+        settings.appearance.showsReadMore = false
         #expect(settings.isAppearanceModified)
-        settings.appearance.statusNameStyle = .acctOnly
+        settings.appearance.contextNameStyle = .acctOnly
         settings.setValue(30, for: AppearanceCatalog.avatarSize)
         settings.resetAppearance()
         #expect(!settings.isAppearanceModified)
         let relaunched = AppSettings(defaults: defaults)
-        #expect(relaunched.appearance.showsTime)
-        #expect(relaunched.appearance.statusNameStyle == .nameAndAcct)
+        #expect(relaunched.appearance.showsReadMore)
+        #expect(relaunched.appearance.contextNameStyle == .nameOnly)
         #expect(relaunched.value(of: AppearanceCatalog.avatarSize) == AppearanceCatalog.avatarSize.defaultValue)
     }
 
     /// 保存したあとに選択肢を足しても、保存にない項目だけを既定値にし、保存した項目は残す。
     @Test func appearanceChoicesKeepSavedValuesWhenFieldsAreMissing() throws {
-        let data = Data(#"{"showsTime":false}"#.utf8)
+        let data = Data(#"{"showsReadMore":false}"#.utf8)
         let choices = AppearanceChoices(stored: data)
 
-        #expect(!choices.showsTime)
-        #expect(choices.statusNameStyle == AppearanceChoices().statusNameStyle)
+        #expect(!choices.showsReadMore)
+        #expect(choices.contextNameStyle == AppearanceChoices().contextNameStyle)
     }
 
     /// すべての部品を出した選択肢は、「〜を表示」（名前が`shows`で始まる選択肢）をすべてオンにし、名前の表記の「表示しない」を既定の表記にする。ほかの選択肢は変えない。
@@ -542,11 +542,11 @@ struct AppSettingsTests {
             guard let label = child.label, label.hasPrefix("shows"), child.value is Bool else { continue }
             dictionary[label] = false
         }
-        dictionary["statusNameStyle"] = "none"
+        dictionary["contextNameStyle"] = "none"
         dictionary["contextNameStyle"] = "none"
         dictionary["avatarShape"] = "circle"
         let hidden = AppearanceChoices(stored: try JSONSerialization.data(withJSONObject: dictionary))
-        #expect(!hidden.showsBody)
+        #expect(!hidden.showsCustomEmojis)
         let revealed = hidden.revealingAllParts
 
         for child in Mirror(reflecting: revealed).children {
@@ -555,29 +555,29 @@ struct AppSettingsTests {
         }
         // 区切り線は投稿の部品ではないので変えない。
         #expect(!revealed.showsSeparators)
-        #expect(revealed.statusNameStyle == AppearanceChoices().statusNameStyle)
+        #expect(revealed.contextNameStyle == AppearanceChoices().contextNameStyle)
         #expect(revealed.contextNameStyle == AppearanceChoices().contextNameStyle)
         #expect(revealed.avatarShape == .circle)
     }
 
     /// 読めない値（名前を変えた選択肢など）がある項目だけを既定値に戻し、ほかの項目は保存した値のまま読む。
     @Test func appearanceChoicesDropOnlyUnreadableFields() throws {
-        let data = Data(#"{"showsTime":false,"statusNameStyle":"removedStyle","avatarShape":"circle"}"#.utf8)
+        let data = Data(#"{"showsReadMore":false,"contextNameStyle":"removedStyle","avatarShape":"circle"}"#.utf8)
         let choices = AppearanceChoices(stored: data)
 
-        #expect(!choices.showsTime)
+        #expect(!choices.showsReadMore)
         #expect(choices.avatarShape == .circle)
-        #expect(choices.statusNameStyle == AppearanceChoices().statusNameStyle)
+        #expect(choices.contextNameStyle == AppearanceChoices().contextNameStyle)
     }
 
     /// 既定ではnilの項目（選ぶまでサーバーの値に従うアニメーション）も、ほかの項目が読めないときに、保存した値のまま読む。
     @Test func appearanceChoicesKeepOptionalFieldsWhenOtherFieldsAreUnreadable() throws {
-        let data = Data(#"{"statusNameStyle":"removedStyle","animatesAvatars":true,"animatesCustomEmojis":false}"#.utf8)
+        let data = Data(#"{"contextNameStyle":"removedStyle","animatesAvatars":true,"animatesCustomEmojis":false}"#.utf8)
         let choices = AppearanceChoices(stored: data)
 
         #expect(choices.animatesAvatars == true)
         #expect(choices.animatesCustomEmojis == false)
-        #expect(choices.statusNameStyle == AppearanceChoices().statusNameStyle)
+        #expect(choices.contextNameStyle == AppearanceChoices().contextNameStyle)
     }
 
     /// 引用とXの投稿の並べ方は、「投稿と同じ」なら投稿の並べ方に従い、ほかは投稿によらずその並べ方にする。重ねた写真の選択肢は、どちらかで重ねるときに効く。

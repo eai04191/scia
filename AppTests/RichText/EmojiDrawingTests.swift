@@ -141,14 +141,20 @@ struct EmojiDrawingTests {
         let nameDrawn = try drawnInView(name)
         let bodyDrawn = try drawnInView(body)
 
-        #expect(bodyDrawn.lowerBound - nameDrawn.upperBound >= settings.value(of: AppearanceCatalog.nameBodySpacing) - 1, "名前=\(nameDrawn) 本文=\(bodyDrawn)")
+        #expect(bodyDrawn.lowerBound - nameDrawn.upperBound >= settings.layoutSpacing(.s2) - 1, "名前=\(nameDrawn) 本文=\(bodyDrawn)")
         if largeTimeAndHandle {
-            let row = try #require(subviews(of: UIStackView.self, in: view).first { $0.arrangedSubviews.contains(name) })
-            for part in row.arrangedSubviews.dropFirst() where !part.isHidden {
+            // 名前の行の、名前の後ろの部品（ハンドルと時刻）。名前と同じ段に並ぶ、本文でないラベル。
+            let rowParts = subviews(of: UILabel.self, in: view).filter { label in
+                label !== name && label !== body && !label.isHidden && label.superview === name.superview
+                    && label.frame.maxY > name.frame.minY && label.frame.minY < name.frame.maxY
+            }
+            #expect(!rowParts.isEmpty)
+            for part in rowParts {
                 #expect(part.convert(CGPoint.zero, to: view).y < nameDrawn.lowerBound, "時刻やハンドルが名前の絵文字より上へ伸びていない: \(part.frame) 名前=\(nameDrawn)")
             }
         }
-        #expect(abs(nameDrawn.lowerBound - avatar.frame.minY) <= 1, "名前=\(nameDrawn) アイコン=\(avatar.frame)")
+        let avatarFrame = avatar.convert(avatar.bounds, to: view)
+        #expect(abs(nameDrawn.lowerBound - avatarFrame.minY) <= 1, "名前=\(nameDrawn) アイコン=\(avatarFrame)")
     }
 
     /// カスタム絵文字と絵文字は、割合が同じなら同じ高さに描き、割合を上げれば大きくなる。

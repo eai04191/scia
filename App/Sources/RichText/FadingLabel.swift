@@ -1,3 +1,4 @@
+import SciaCore
 import UIKit
 
 /// 1行に入りきらないときに、「…」で切らず、行末を透明へ向けてぼかすラベル。入りきるときは何もかけない。
@@ -9,6 +10,16 @@ final class FadingLabel: EmojiLabel {
     }
 
     private let fadeMask = CAGradientLayer()
+
+    /// レイアウトで並べるラベルか。trueなら、入りきらないときに自分でぼかさず、`layoutOverflow`をかける。
+    var followsLayoutOverflow = false {
+        didSet { setNeedsLayout() }
+    }
+
+    /// レイアウトで箱の枠からはみ出したときの見せ方。ラベルの座標で書く。はみ出していなければnil。
+    var layoutOverflow: StackLayoutOverflow? {
+        didSet { if layoutOverflow != oldValue { setNeedsLayout() } }
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -64,7 +75,11 @@ final class FadingLabel: EmojiLabel {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        Self.updateFade(fadeMask, on: self, isTruncated: intrinsicContentSize.width > bounds.width + 0.5, fadeWidth: fadeWidth)
+        if followsLayoutOverflow {
+            LayoutOverflowMask.apply(layoutOverflow, to: layer, using: fadeMask)
+        } else {
+            Self.updateFade(fadeMask, on: self, isTruncated: intrinsicContentSize.width > bounds.width + 0.5, fadeWidth: fadeWidth)
+        }
     }
 
     /// 入りきらないラベルの層に、行末を透明へ向けてぼかすマスクをかける。入りきるときは外す。ボタンのタイトルなど、FadingLabelにできないラベルにも使う。

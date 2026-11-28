@@ -25,10 +25,10 @@ struct AppearanceSheets {
         for item in AppearanceCatalog.values {
             let before = try Self.makeSettings()
             let after = try Self.makeSettings()
-            // アクションバーは、いつも出す設定のときだけ見本に出るので、その項目はオンにして比べる。
+            // アクションバーは、レイアウトに置いたときだけ見本に出るので、その項目は標準のレイアウトで比べる。
             if Self.actionBarItems.contains(item) {
-                before.appearance.showsActionBar = true
-                after.appearance.showsActionBar = true
+                before.postLayout = .standard
+                after.postLayout = .standard
             }
             let value = Self.changedValue(of: item)
             after.setValue(value, for: item)
@@ -71,12 +71,12 @@ struct AppearanceSheets {
             ))
         }
         // 名前を2段に分けるとき、アイコンの下を空けないときにだけ効く項目と、効き方の変わる項目は、その並べ方でも並べる。
-        for (title, keyPath, items) in Self.layoutVariants {
+        for (title, layout, items) in Self.layoutVariants {
             for item in items {
                 let before = try Self.makeSettings()
                 let after = try Self.makeSettings()
-                before[keyPath: keyPath] = true
-                after[keyPath: keyPath] = true
+                before.postLayout = layout
+                after.postLayout = layout
                 let value = Self.changedValue(of: item)
                 after.setValue(value, for: item)
                 let highlight = AppearanceHighlight(item)
@@ -97,8 +97,8 @@ struct AppearanceSheets {
             }
             // アクションバーにだけ効く選択肢は、アクションバーを出して比べる。
             if choice == .showsActionBarCounts {
-                before.appearance.showsActionBar = true
-                after.appearance.showsActionBar = true
+                before.postLayout = .standard
+                after.postLayout = .standard
             }
             let description = Self.change(choice, in: after)
             pairs.append((
@@ -114,16 +114,16 @@ struct AppearanceSheets {
         }
     }
 
-    private static let layoutVariants: [(String, ReferenceWritableKeyPath<AppSettings, Bool>, [AppearanceValue])] = [
-        ("名前を2段", \.appearance.stacksNameParts, [AppearanceCatalog.nameStackSpacing, AppearanceCatalog.namePrimaryText, AppearanceCatalog.nameSecondaryText, AppearanceCatalog.nameBodySpacing, AppearanceCatalog.nameMediaSpacing]),
-        ("アイコンの下を空けない", \.appearance.wrapsBelowAvatar, [AppearanceCatalog.avatarSize, AppearanceCatalog.nameBodySpacing, AppearanceCatalog.nameMediaSpacing, AppearanceCatalog.rowPaddingLeading]),
+    private static let layoutVariants: [(String, PostLayout, [AppearanceValue])] = [
+        ("名前を2段", .standard(wrapsBelowAvatar: false, stacksNames: true), [AppearanceCatalog.namePrimaryText, AppearanceCatalog.nameSecondaryText]),
+        ("アイコンの下を空けない", .standard(wrapsBelowAvatar: true, stacksNames: false), [AppearanceCatalog.avatarSize, AppearanceCatalog.rowPaddingLeading]),
     ]
 
     private static let actionBarItems = AppearanceCatalog.groups.first { $0.id == AppearanceCatalog.actionBarGroupID }?.values ?? []
 
     private static let besideEmbedItems = [AppearanceCatalog.mediaBesideSide, AppearanceCatalog.xPostMediaSpacing, AppearanceCatalog.xPostPadding]
 
-    private static let besideBodyItems = [AppearanceCatalog.mediaBesideSide, AppearanceCatalog.bodyMediaSpacing, AppearanceCatalog.bodyLinkCardSpacing, AppearanceCatalog.filterNoteSpacing]
+    private static let besideBodyItems = [AppearanceCatalog.mediaBesideSide]
 
     /// 既定値の設定。名前の上の行の添える部分の項目も確かめられるよう、ブーストした人の表記は名前とハンドルにする。
     private static func makeSettings() throws -> AppSettings {
@@ -156,47 +156,27 @@ struct AppearanceSheets {
         case .contextNameStyle:
             settings.appearance.contextNameStyle = .acctOnly
             return "→ ハンドル"
-        case .showsContextSymbol: return flip(\.appearance.showsContextSymbol)
         case .boldsName: return flip(\.appearance.boldsName)
         case .showsAvatarBorder: return flip(\.appearance.showsAvatarBorder)
         case .showsMediaBadges: return flip(\.appearance.showsMediaBadges)
-        case .showsLinkCard: return flip(\.appearance.showsLinkCard)
         case .boldsLinkCardTitle: return flip(\.appearance.boldsLinkCardTitle)
         case .showsSeparators: return flip(\.appearance.showsSeparators)
-        case .showsBoosterAvatar: return flip(\.appearance.showsBoosterAvatar)
         case .showsReplyLabel: return flip(\.appearance.showsReplyLabel)
         case .showsReplyLines: return flip(\.appearance.showsReplyLines)
-        case .wrapsBelowAvatar: return flip(\.appearance.wrapsBelowAvatar)
-        case .stacksNameParts: return flip(\.appearance.stacksNameParts)
-        case .showsTime: return flip(\.appearance.showsTime)
-        case .showsAvatar: return flip(\.appearance.showsAvatar)
-        case .showsNameRow: return flip(\.appearance.showsNameRow)
-        case .showsBody: return flip(\.appearance.showsBody)
         case .showsReadMore: return flip(\.appearance.showsReadMore)
-        case .showsFilterNote: return flip(\.appearance.showsFilterNote)
-        case .showsSpoiler: return flip(\.appearance.showsSpoiler)
-        case .showsMedia: return flip(\.appearance.showsMedia)
         case .mediaDisplay:
             settings.mediaDisplay = .hidesAll
             return "→ 常に隠す"
-        case .showsQuote: return flip(\.appearance.showsQuote)
         case .showsEmbedAvatar: return flip(\.appearance.showsEmbedAvatar)
-        case .showsPoll: return flip(\.appearance.showsPoll)
-        case .showsReactions: return flip(\.appearance.showsReactions)
         case .showsReactionGlow: return flip(\.appearance.showsReactionGlow)
         case .showsCustomEmojis: return flip(\.appearance.showsCustomEmojis)
         case .showsNameCustomEmojis: return flip(\.appearance.showsNameCustomEmojis)
         case .showsLinkCardImage: return flip(\.appearance.showsLinkCardImage)
-        case .showsVisibilitySymbol: return flip(\.appearance.showsVisibilitySymbol)
-        case .showsEditedMark: return flip(\.appearance.showsEditedMark)
         case .showsLinkCardSite: return flip(\.appearance.showsLinkCardSite)
         case .avatarShape:
             settings.appearance.avatarShape = settings.appearance.avatarShape == .circle ? .roundedSquare : .circle
             return "→ \(settings.appearance.avatarShape)"
         case .animatesAvatars: return flip(\.animatesAvatars)
-        case .nameStyle:
-            settings.appearance.statusNameStyle = .acctAndName
-            return "→ ハンドル、名前"
         case .timeStyle:
             settings.appearance.statusTimeStyle = .absolute
             return "→ 日時"
@@ -226,7 +206,6 @@ struct AppearanceSheets {
         case .reactionGlowLightFavouriteColor:
             settings.appearance.reactionGlowLightFavouriteColor = .yellow
             return "→ 黄色"
-        case .showsActionBar: return flip(\.appearance.showsActionBar)
         case .showsActionBarCounts: return flip(\.appearance.showsActionBarCounts)
         }
     }

@@ -25,8 +25,9 @@ extension TimelineViewController {
     /// 引用とXの投稿のカードの添付ファイルを並べる中身。カードの並べ方が本文の右に小さく出す設定なら、重ねて出す。
     /// - Parameter seed: 重ね方をばらつかせるseed。引用元の投稿のIDか、Xの投稿のID。
     /// - Parameter appearance: カードを置く投稿を組むときの見た目の選択肢。
-    func embedMediaContent(of attachments: [MediaAttachment], cover: MediaCover?, seed: String, appearance: AppearanceChoices) -> MediaGridView.Content? {
-        guard appearance.showsMedia else { return nil }
+    /// - Parameter layout: 囲みを置く投稿を組むときのレイアウト。メディアを置いていなければ、囲みの中のサムネイルも並べない（docs/post-layout.md）。
+    func embedMediaContent(of attachments: [MediaAttachment], cover: MediaCover?, seed: String, appearance: AppearanceChoices, layout: PostLayout) -> MediaGridView.Content? {
+        guard layout.parts.contains(.media) else { return nil }
         var content = mediaContent(of: attachments, cover: cover)
         content?.showsBadges = appearance.showsMediaBadges
         content?.arrange(settings.appearance.resolvedEmbedMediaArrangement, seed: seed, settings: settings)
@@ -71,16 +72,17 @@ extension TimelineViewController {
     }
 
     /// Xの投稿へのリンクを出す投稿なら、読み終えた投稿のカードを返す。まだなら読みに行き、読み終えるまではnilを返してリンクカードを出す。
+    /// 囲みは引用の部品の場所に置くので、引用の部品を置かないレイアウトでは作らず、リンクカードのまま出す。
     /// `text`は、コピーや翻訳に渡す本文。本文が空白だけならnil。
     /// - Parameter translatesBody: 本文を自動翻訳の訳文で出してよい。
     func xPostContent(for status: Status, translatesBody: Bool = true, base: UIListContentConfiguration) -> (content: EmbeddedPostView.Content, post: XPost, media: [MediaAttachment], url: URL, text: String?)? {
-        guard settings.expandsXPosts, let xPosts, let id = XPostLink.postID(of: status) else { return nil }
+        guard settings.expandsXPosts, layout(for: status).parts.contains(.quote), let xPosts, let id = XPostLink.postID(of: status) else { return nil }
         guard let post = xPosts.post(id: id) else {
             xPosts.request(id: id)
             return nil
         }
         // 投稿した人が閲覧注意を付けていれば、Xの添付ファイルもぼかす。ぼかしを外すと、投稿の添付ファイルと同じくそろって外れる。
-        let media = embedMediaContent(of: post.media, cover: mediaCover(for: status), seed: post.id, appearance: appearance(for: status))
+        let media = embedMediaContent(of: post.media, cover: mediaCover(for: status), seed: post.id, appearance: appearance(for: status), layout: layout(for: status))
         let text = post.text.plainText
         let translation = translatesBody ? embedTranslation(of: TranslationSource(post)) : nil
         return (postContentBuilder(for: status).xPost(post, translation: translation, media: media, base: base), post, media?.attachments ?? [], post.url, text.allSatisfy(\.isWhitespace) ? nil : text)

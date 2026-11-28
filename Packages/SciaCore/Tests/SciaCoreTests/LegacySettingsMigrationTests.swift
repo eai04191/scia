@@ -25,7 +25,7 @@ struct LegacySettingsMigrationTests {
         defaults.set(true, forKey: "settings.isAutoTranslationEnabled")
         defaults.set("fr", forKey: "settings.autoTranslationTarget")
         var appearance = AppearanceChoices()
-        appearance.showsMedia = false
+        appearance.showsMediaBadges = false
         defaults.set(appearance.storedData, forKey: "settings.appearanceChoices")
         defaults.set(InsertionMotion.allCases.first { $0 != .followsSystem }?.rawValue, forKey: "settings.insertionMotion")
         defaults.set(AccentColorChoice.orange.rawValue, forKey: "settings.accentColor")
@@ -68,7 +68,7 @@ struct LegacySettingsMigrationTests {
         #expect(app.profileNoteLength != .collapsed)
         #expect(app.isAutoTranslationEnabled)
         #expect(app.autoTranslationTarget == "fr")
-        #expect(!app.appearance.showsMedia)
+        #expect(!app.appearance.showsMediaBadges)
         #expect(app.insertionMotion != .followsSystem)
         #expect(app.accentColor == .orange)
         #expect(app.linkBrowser == .external)

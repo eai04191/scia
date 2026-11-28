@@ -374,13 +374,23 @@ public final class AppSettings {
     }
 
     public var isAppearanceModified: Bool {
-        AppearanceCatalog.values.contains(where: isModified) || AppearanceStorage.fieldNames.contains { isModified(key: AppearanceStorage.key($0)) }
+        AppearanceCatalog.values.contains(where: isModified) || AppearanceStorage.fieldNames.contains { isModified(key: AppearanceStorage.key($0)) } || isPostLayoutModified
     }
 
-    /// 「投稿の見た目」の数値と選択肢を、すべて親のプリセットの値に従わせる。
+    /// 「投稿の見た目」の数値と選択肢とレイアウトを、すべて親のプリセットの値に従わせる。
     public func resetAppearance() {
         reset(AppearanceCatalog.values)
-        reset(keys: AppearanceStorage.fieldNames.map(AppearanceStorage.key))
+        reset(keys: AppearanceStorage.fieldNames.map(AppearanceStorage.key) + [Keys.postLayout])
+    }
+
+    /// 投稿のレイアウトを、読んでいるプリセットが変えたか。
+    public var isPostLayoutModified: Bool {
+        isModified(key: Keys.postLayout)
+    }
+
+    /// 投稿のレイアウトを、親のプリセットの値に従わせる。
+    public func resetPostLayout() {
+        reset(keys: [Keys.postLayout])
     }
 
     /// 「通知の見た目」の数値のどれかを、読んでいるプリセットが変えたか。
@@ -595,6 +605,63 @@ public final class AppSettings {
     }
 
     /// アクションバーに並べるボタンの並び。決まりはdocs/post-action-bar.mdにある。
+    /// 投稿の行のレイアウト。プリセットが持つ設定の値の1つ（docs/post-layout.mdの「プリセットとの関係」）。
+    /// 持っていなければ、親の組み込みのプリセットのレイアウト（標準なら`PostLayout.standard`）。読めない値は、持っていないときと同じにする。
+    public var postLayout: PostLayout {
+        get {
+            switch value(Keys.postLayout) {
+            case .text(let json):
+                if let parsed = parsedPostLayout, parsed.json == json { return parsed.layout }
+                guard case .success(let layout) = PostLayoutFile.read(Data(json.utf8)) else {
+                    noteUnreadable(Keys.postLayout)
+                    return .standard
+                }
+                parsedPostLayout = (json, layout)
+                return layout
+            case nil: return .standard
+            default:
+                noteUnreadable(Keys.postLayout)
+                return .standard
+            }
+        }
+        set { write(.text(Self.storedText(of: newValue)), Keys.postLayout) }
+    }
+
+    /// 最後に読んだレイアウトの文字列と、読んだ結果。行を組むたびに読むので、同じ文字列は読み直さない。
+    /// 編集画面で値を変えるたびに文字列が変わるので、前に読んだものは残さない。
+    @ObservationIgnored private var parsedPostLayout: (json: String, layout: PostLayout)?
+
+    /// プリセットに持つ、レイアウトの文字列。
+    nonisolated static func storedText(of layout: PostLayout) -> String {
+        String(decoding: PostLayoutFile.write(layout), as: UTF8.self)
+    }
+
+    /// レイアウトのファイルを読み込み、編集しているプリセットのレイアウトにする。読めなければ、レイアウトを変えずに理由を返す。
+    public func importPostLayout(_ data: Data) -> PostLayoutFile.ReadError? {
+        switch PostLayoutFile.read(data) {
+        case .success(let layout):
+            // 保存する形は読み込んだファイルより大きくなることがある（字下げなど）。保存したあとに読み戻せなければ、標準に戻ってしまうので、読み込まない。
+            guard case .success = PostLayoutFile.read(Data(Self.storedText(of: layout).utf8)) else { return .tooLarge }
+            postLayout = layout
+            return nil
+        case .failure(let error):
+            return error
+        }
+    }
+
+    /// 編集しているプリセットのレイアウトを、ファイルに書き出す形にする。
+    public var postLayoutFileData: Data {
+        PostLayoutFile.write(postLayout)
+    }
+
+    /// レイアウトのすき間の段の長さ。プリセットの親をたどった先の組み込みのプリセットの段に従う（docs/post-layout.md）。
+    public func layoutSpacing(_ level: SpacingScale.Level) -> Double {
+        let preset = presetID
+        let root = store.library.ancestors(of: preset).last ?? preset
+        guard case .builtIn(let builtIn) = root else { return level.value() }
+        return builtIn.spacing?[level] ?? level.value()
+    }
+
     public var postActionBarLayout: MenuLayout<PostActionBarItem> {
         get { layout(Keys.postActionBarLayout, default: PostActionBarItem.defaultLayout) }
         set { write(.list(newValue.tokens), Keys.postActionBarLayout) }
@@ -859,6 +926,7 @@ public final class AppSettings {
         static let mediaMenuLayout = "mediaMenuLayout"
         static let composeToolLayout = "composeToolLayout"
         static let postActionBarLayout = "postActionBarLayout"
+        static let postLayout = "postLayout"
         static let postLeadingSwipeLayout = "postLeadingSwipeLayout"
         static let postTrailingSwipeLayout = "postTrailingSwipeLayout"
         static let showsActionBarItemsInMenu = "showsActionBarItemsInMenu"
@@ -1366,7 +1434,6 @@ extension AppearanceChoice {
     /// `AppearanceChoices`の中の、この選択肢のプロパティの名前。
     var field: String {
         switch self {
-        case .nameStyle: "statusNameStyle"
         case .timeStyle: "statusTimeStyle"
         default: "\(self)"
         }
@@ -1374,7 +1441,6 @@ extension AppearanceChoice {
 }
 
 private enum AppearanceDefaults {
-    static let statusNameStyle: StatusNameStyle = .nameAndAcct
     static let statusTimeStyle: StatusTimeStyle = .relative
     static let contextNameStyle: StatusNameStyle = .nameOnly
     static let glyphLanguage: GlyphLanguage = .automatic
@@ -1383,22 +1449,14 @@ private enum AppearanceDefaults {
     static let linkCardThumbnailSide: LinkCardThumbnailSide = .left
     static let mediaArrangement: MediaArrangement = .belowBody
     static let tiltsStackedPhotos = true
-    static let showsVisibilitySymbol = true
-    static let showsEditedMark = true
     static let showsLinkCardSite = true
-    static let showsContextSymbol = true
     static let boldsName = true
     static let showsAvatarBorder = true
     static let showsMediaBadges = true
-    static let showsLinkCard = true
     static let boldsLinkCardTitle = true
     static let showsSeparators = true
-    static let showsBoosterAvatar = true
     static let showsReplyLabel = true
     static let showsReplyLines = true
-    static let wrapsBelowAvatar = false
-    static let stacksNameParts = false
-    static let showsTime = true
     static let showsLinkCardImage = true
     static let drawsReactionGlowInHDR = true
     static let reactionGlowIcons: ReactionGlowIcons = .none

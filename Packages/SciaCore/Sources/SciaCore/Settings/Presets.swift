@@ -4,7 +4,7 @@ public import Foundation
 public enum BuiltInPreset: String, CaseIterable, Codable, Sendable {
     /// アプリの既定値そのまま。
     case standard
-    /// 余白と名前の行の文字を詰め、メディアを本文の右に小さく傾けずに並べ、アクションバーを常には出さずにタップで開く。
+    /// 余白と名前の行の文字を詰め、メディアを本文の右に小さく傾けずに並べ、アクションバーを置かないレイアウトにしてタップで開く。
     case compact
 
     public var title: String {
@@ -39,7 +39,7 @@ public enum BuiltInPreset: String, CaseIterable, Codable, Sendable {
         "appearanceValue.timeline.mediaTallestAspectRatio": .number(1),
         "appearanceChoice.mediaArrangement": .text("besideBody"),
         "appearanceChoice.tiltsStackedPhotos": .bool(false),
-        "appearanceChoice.showsActionBar": .bool(false),
+        "postLayout": .text(AppSettings.storedText(of: .compact)),
         "objectActions.status.tap": .text("actionBar"),
         "objectActions.status.longPress": .text("item:openThread"),
     ])

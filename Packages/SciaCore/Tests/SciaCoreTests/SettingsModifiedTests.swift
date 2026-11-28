@@ -70,14 +70,16 @@ struct SettingsModifiedTests {
     /// 「投稿の見た目」の値は、表示の分類に点を付ける。分類を戻すと、中の画面の値もすべて親に従う。
     @Test func resettingCategoryResetsNestedPages() throws {
         let settings = try makeSettings()
-        settings.appearance.showsTime = false
+        settings.appearance.showsReadMore = false
+        settings.postLayout = .compact
         settings.mediaDynamicRange = .high
         #expect(settings.isModified(.display))
 
         settings.reset(.display)
 
         #expect(!settings.isModified(.display))
-        #expect(settings.appearance.showsTime)
+        #expect(settings.appearance.showsReadMore)
+        #expect(settings.postLayout == .standard)
         #expect(settings.mediaDynamicRange == .standard)
     }
 
@@ -215,11 +217,12 @@ struct SettingsModifiedTests {
         #expect(Set(sections.map(\.id)).count == sections.count)
     }
 
-    /// コンパクトは、アクションバーを常には出さず、タップで開く。
+    /// コンパクトは、アクションバーを置かないレイアウトにし、タップで開く。
     @Test func compactOpensActionBarByTap() throws {
         let app = AppSettings(defaults: TestScratch.defaults("SettingsModifiedTests.compact"))
         try app.store.tryUpdateLibrary { library throws(PresetError) in try library.select(.builtIn(.compact), for: .app) }
-        #expect(!app.appearance.showsActionBar)
+        #expect(app.postLayout == .compact)
+        #expect(!app.postLayout.parts.contains(.actionBar))
         #expect(app.statusActions.tap == .actionBar)
     }
 

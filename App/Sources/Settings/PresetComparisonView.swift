@@ -152,6 +152,8 @@ struct PresetComparisonRow: View {
             } label: {
                 LabeledContent(row.title, value: SettingsTexts.Presets.layoutDiffers)
             }
+        case (.differs, .differs):
+            LabeledContent(row.title, value: SettingsTexts.Presets.postLayoutDiffers)
         default:
             preconditionFailure("比較元と比較先で読み方が違う")
         }

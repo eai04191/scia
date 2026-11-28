@@ -1,6 +1,7 @@
 import SciaCore
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// 「投稿の見た目」。上にプレビューを固定し、下に投稿の部品ごとの分類を、投稿の上から下への並びで置く。
 /// 分類を選択すると、その分類の画面（`AppearanceGroupEditorView`）をプッシュする。決まりはdocs/appearance.mdにある。
@@ -10,8 +11,12 @@ struct AppearanceEditorView: View {
     /// 開いたときにプッシュしておく分類の画面。
     @State private var opened: AppearanceGroup.ID?
     @State private var confirmsReset = false
-    /// すべて既定に戻した回数。戻すと値がまとめて変わるので、プレビューの高さを合わせ直す。
+    /// すべて既定に戻した回数と、レイアウトを読み込んだ回数。値がまとめて変わるので、プレビューの高さを合わせ直す。
     @State private var resets = 0
+    /// レイアウトのファイルのピッカーを出している。
+    @State private var importsLayout = false
+    /// 読み込めなかったレイアウトのファイルの理由。
+    @State private var layoutImportFailure: PostLayoutFile.ReadError?
     @Environment(\.colorScheme) private var colorScheme
 
     /// - Parameter group: 開いたときに重ねておく分類の画面。
@@ -32,6 +37,7 @@ struct AppearanceEditorView: View {
                 )
                 Divider()
                 Form {
+                    layoutSection
                     Section {
                         // どの分類の「〜を表示」にも効くので、分類の中には置かない。
                         Toggle(isOn: $settings.appearance.revealsAllPartsInThread) {
@@ -82,17 +88,80 @@ struct AppearanceEditorView: View {
             }
         }
         .navigationDestination(item: $opened) { id in
-            if let group = groups.first(where: { $0.id == id }) {
+            if id == AppearanceCatalog.layoutEditorID {
+                PostLayoutEditorView(settings: settings)
+            } else if let group = groups.first(where: { $0.id == id }) {
                 AppearanceGroupEditorView(group: group, settings: settings)
             }
         }
         .navigationTitle(SettingsPage.appearance.title)
         .navigationBarTitleDisplayMode(.inline)
         .task(.withoutRequests) { await samples.showAnimatedAvatarWhenReady(colorScheme: colorScheme, groups: []) }
+        .fileImporter(isPresented: $importsLayout, allowedContentTypes: [.json]) { result in
+            importLayout(result)
+        }
+        .alert(
+            SettingsTexts.Appearance.importLayoutFailed,
+            isPresented: Binding { layoutImportFailure != nil } set: { if !$0 { layoutImportFailure = nil } },
+            presenting: layoutImportFailure
+        ) { _ in
+            Button(SettingsTexts.Presets.ok, role: .cancel) {}
+        } message: { failure in
+            Text(SettingsTexts.Appearance.importLayoutFailure(failure))
+        }
     }
 
     private var groups: [AppearanceGroup] {
         AppearanceCatalog.groups
+    }
+
+    /// レイアウトの書き出しと読み込み。決まりはdocs/post-layout.mdの「プリセットとの関係」にある。
+    private var layoutSection: some View {
+        Section(SettingsTexts.Appearance.layoutSection) {
+            NavigationLink(SettingsTexts.Appearance.editLayout) {
+                PostLayoutEditorView(settings: settings)
+            }
+            ShareLink(item: PostLayoutFileItem(data: settings.postLayoutFileData), preview: SharePreview(SettingsTexts.Appearance.layoutFileName)) {
+                Text(SettingsTexts.Appearance.exportLayout)
+            }
+            Button {
+                importsLayout = true
+            } label: {
+                // インジケーターは名前の幅に足さない。足すと、変えていなくても名前が折り返すことがあるため。
+                Text(SettingsTexts.Appearance.importLayout)
+                    .overlay(alignment: .trailing) {
+                        ModifiedIndicator(isModified: settings.isPostLayoutModified)
+                            .offset(x: 10)
+                    }
+            }
+            .contextMenu {
+                Button(SettingsTexts.Appearance.followParent(name: settings.parentPresetName), systemImage: "arrow.uturn.backward") {
+                    settings.resetPostLayout()
+                    resets += 1
+                }
+                .disabled(!settings.isPostLayoutModified)
+            }
+        }
+    }
+
+    /// 選んだファイルを読み込み、編集しているプリセットのレイアウトにする。読めなければ、レイアウトを変えずに理由を出す。
+    private func importLayout(_ result: Result<URL, any Error>) {
+        guard case .success(let url) = result else { return }
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer {
+            if accessing { url.stopAccessingSecurityScopedResource() }
+        }
+        // 上限を1バイト超える分だけ読み、大きすぎるファイルを全部は読まない。
+        guard let handle = try? FileHandle(forReadingFrom: url), let data = try? handle.read(upToCount: PostLayoutFile.maximumBytes + 1) else {
+            layoutImportFailure = .malformed
+            return
+        }
+        try? handle.close()
+        if let failure = settings.importPostLayout(data) {
+            layoutImportFailure = failure
+        } else {
+            resets += 1
+        }
     }
 }
 
@@ -138,7 +207,7 @@ struct AppearanceGroupEditorView: View {
                                 onFocus: { focused = .value(item) },
                                 onToggleFocus: { toggleFocus(.value(item)) }
                             )
-                            .disabled(!AppearanceCatalog.isUsed(item, in: settings.appearance))
+                            .disabled(!AppearanceCatalog.isUsed(item, in: settings.appearance, layout: settings.postLayout))
                         }
                     }
                 }
@@ -191,7 +260,7 @@ struct AppearanceGroupEditorView: View {
             }
             TitledToggleRow(title: choice.title, isOn: isOn, isModified: settings.isModified(choice)) { toggleFocus(.choice(choice)) }
                 .contextMenu { resetButton(choice) }
-                .disabled(!choice.isEnabled(in: settings.appearance))
+                .disabled(!choice.isEnabled(in: settings.appearance, layout: settings.postLayout))
         case .options(let options):
             PopUpChoiceRow(
                 title: choice.title,
@@ -202,7 +271,7 @@ struct AppearanceGroupEditorView: View {
                 onTapTitle: { toggleFocus(.choice(choice)) }
             )
             .contextMenu { resetButton(choice) }
-            .disabled(!choice.isEnabled(in: settings.appearance))
+            .disabled(!choice.isEnabled(in: settings.appearance, layout: settings.postLayout))
         }
     }
 
@@ -490,5 +559,15 @@ private struct StepperPercentValue: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+/// 書き出すレイアウトのファイル。共有シートで、JSONのファイルとして渡す。
+private struct PostLayoutFileItem: Transferable {
+    let data: Data
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .json) { $0.data }
+            .suggestedFileName("\(SettingsTexts.Appearance.layoutFileName).json")
     }
 }

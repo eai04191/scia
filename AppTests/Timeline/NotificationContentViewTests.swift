@@ -286,11 +286,10 @@ struct NotificationAppearanceTests {
         #expect(post.body.string.contains("\n"))
     }
 
-    /// メンションは投稿として描き、名前の上に足す誰が何をしたかの行だけを「通知の見た目」で描く。
+    /// メンションは投稿として描き、名前の上に足す誰が何をしたかの行だけを「通知の見た目」で描く。記号と文字のあいだは、投稿のレイアウトのすき間で並べる。
     @Test func mentionContextFollowsNotificationSettings() throws {
         typealias N = NotificationAppearanceCatalog
         let settings = AppSettings.isolated()
-        settings.setValue(9, for: N.symbolSpacing)
         settings.setValue(7, for: N.contextSpacing)
         settings.setValue(3, for: N.contextText)
         // 再掲する投稿の文字を変えても、メンションの本文は変わらない。
@@ -299,7 +298,6 @@ struct NotificationAppearanceTests {
         let notification = try #require(notifications().first { $0.type == .mention })
         let configuration = try #require(vc.contentConfiguration(for: notification, base: .cell()) as? PostContentConfiguration)
         let typography = PostTypography(settings: settings)
-        #expect(configuration.metrics.contextSymbolSpacing == 9)
         #expect(configuration.metrics.contextSpacing == 7)
         let contextFont = try #require(configuration.context?.text.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
         #expect(contextFont.pointSize == typography.font(.notificationContext).pointSize)

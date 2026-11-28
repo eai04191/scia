@@ -18,7 +18,7 @@ struct PostListStyleTests {
 
         settings.appearance.showsSeparators = false
         try await waitUntil { count >= 1 }
-        settings.appearance.wrapsBelowAvatar = true
+        settings.useStandardLayout(wrapsBelowAvatar: true)
         try await waitUntil { count >= 2 }
     }
 
@@ -41,7 +41,7 @@ struct PostListStyleTests {
         #expect(!style.hasHeldChange)
 
         style.holdsChanges = true
-        settings.appearance.wrapsBelowAvatar = true
+        settings.useStandardLayout(wrapsBelowAvatar: true)
         try await waitUntil { style.hasHeldChange }
         #expect(count == 1)
         style.holdsChanges = false

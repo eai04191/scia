@@ -40,33 +40,18 @@ public enum AppearanceHighlight: Equatable, Sendable {
             (C.contextLabelText, .firstOf([.part(.replyLabel), .part(.replyLabelSlot)])),
             (C.contextSecondaryText, .firstPart([.contextSecondary, .contextLine])),
             (C.contextPartsSpacing, .firstOf([.horizontalGap(leading: [.contextText], trailing: [.contextSecondary]), .part(.contextLine)])),
-            (C.boosterAvatarSize, .firstOf([.part(.contextAvatar), .part(.boosterAvatarSlot)])),
-            (C.contextSymbolSpacing, .horizontalGap(leading: [.contextSymbol], trailing: [.contextAvatar, .contextText])),
-            (C.contextAvatarTextSpacing, .firstOf([.horizontalGap(leading: [.contextAvatar], trailing: [.contextText]), .part(.boosterAvatarSlot)])),
-            (C.contextSpacing, .verticalGap(above: [.contextLine], below: [.avatar])),
+            (C.boosterAvatarSize, .part(.contextAvatar)),
 
             (C.avatarSize, .part(.avatar)),
             (C.avatarCornerRatio, .part(.avatarCorners)),
-            (C.avatarSpacing, .horizontalGap(leading: [.avatar], trailing: [.nameRow])),
             (C.replyLineWidth, .firstOf([.part(.replyLineBelow), .part(.replyLineSlot)])),
             (C.replyLineGap, .firstOf([.verticalGap(above: [.avatar], below: [.replyLineBelow]), .part(.replyLineSlot)])),
 
             (C.namePrimaryText, .part(.namePrimary)),
             (C.nameSecondaryText, .firstPart([.nameSecondary, .nameRow])),
             (C.timeText, .firstOf([.part(.time), .part(.timeSlot)])),
-            (C.namePartsSpacing, .firstOf([.horizontalGap(leading: [.namePrimary], trailing: [.nameSecondary]), .part(.nameRow)])),
-            // 2段に分けていないと効かないので、分けていなければ名前の行を示す。
-            (C.nameStackSpacing, .firstOf([.verticalGap(above: [.nameFirstLineGlyphs], below: [.nameSecondLineGlyphs]), .part(.nameRow)])),
-            // 時刻は右端に寄せるので、名前が短いと最小のgapより広く空き、値を変えても見た目が変わらない。名前が時刻に詰まった投稿で示す。
-            (C.nameTimeSpacing, .firstOf([.part(.nameTimeMinGap), .horizontalGap(leading: [.nameSecondary, .namePrimary], trailing: [.time]), .part(.timeSlot)])),
-            (C.visibilitySymbolSpacing, .firstOf([.part(.visibilitySymbolGap), .part(.visibilitySymbol)])),
-            (C.editedMarkSpacing, .firstOf([.part(.editedMarkGap), .part(.editedMark)])),
-            (C.nameFadeWidth, .firstOf([.part(.nameFade), .part(.nameRow)])),
             (C.nameUnicodeEmojiScale, .firstOf([.part(.nameUnicodeEmojis), .part(.nameRow)])),
             (C.nameCustomEmojiScale, .firstOf([.part(.nameCustomEmojis), .part(.nameRow)])),
-            // アイコンの下を空けないときは、アイコンと名前の段の下にあるほうから測る。
-            (C.nameBodySpacing, .verticalGap(above: [.postHeader, .nameGlyphs], below: [.spoiler, .bodyGlyphs])),
-            (C.nameMediaSpacing, .verticalGap(above: [.postHeader, .nameGlyphs], below: [.media], absent: [.spoiler, .bodyText])),
 
             (C.bodyText, .part(.bodyText)),
             (C.bodyLineSpacing, .firstOf([.part(.bodyLineGaps), .part(.bodyText)])),
@@ -80,16 +65,12 @@ public enum AppearanceHighlight: Equatable, Sendable {
             (C.bodyTruncationThreshold, .part(.truncatedBody)),
             (C.bodyTruncatedLines, .part(.truncatedBody)),
             (C.filterNoteText, .part(.filterNote)),
-            (C.filterNoteSpacing, .verticalGap(above: [.reactions, .card, .poll, .media, .bodyGlyphs], below: [.filterNote])),
 
             (C.spoilerButtonText, .part(.spoilerButton)),
             (C.spoilerButtonSpacing, .verticalGap(above: [.spoilerText], below: [.spoilerButton])),
             (C.spoilerPadding, .part(.spoilerPaddingBands)),
             (C.spoilerCornerRadius, .part(.spoilerCorners)),
-            (C.spoilerBodySpacing, .verticalGap(above: [.spoiler], below: [.bodyGlyphs])),
 
-            // 本文の右に出すときは、本文とサムネイルの横のgapになる。
-            (C.bodyMediaSpacing, .firstOf([.verticalGap(above: [.bodyGlyphs], below: [.media]), .horizontalGap(leading: [.bodyText], trailing: [.besideMedia])])),
             (C.mediaTileSpacing, .part(.mediaTileGaps)),
             (C.mediaTallestAspectRatio, .firstOf([.part(.singleTallMedia), .part(.singleMedia)])),
             (C.mediaWidestAspectRatio, .firstOf([.part(.singleWideMedia), .part(.singleMedia)])),
@@ -103,7 +84,6 @@ public enum AppearanceHighlight: Equatable, Sendable {
             (C.linkCardImageWidthRatio, .firstOf([.part(.cardImage), .part(.cardImageSlot)])),
             (C.linkCardDescriptionLines, .firstPart([.cardDescription, .card])),
             (C.linkCardLineSpacing, .firstOf([.part(.cardLineGaps), .part(.card)])),
-            (C.bodyLinkCardSpacing, .verticalGap(above: [.media, .bodyGlyphs], below: [.card])),
             (C.linkCardPadding, .part(.cardPaddingBands)),
 
             (C.xPostNameText, .part(.xPostName)),
@@ -113,10 +93,8 @@ public enum AppearanceHighlight: Equatable, Sendable {
             (C.xPostHeaderSpacing, .verticalGap(above: [.xPostHeader], below: [.xPostBody])),
             (C.xPostMediaSpacing, .firstOf([.verticalGap(above: [.xPostBody], below: [.xPostMedia]), .horizontalGap(leading: [.xPostBody], trailing: [.xPostBesideMedia])])),
             (C.xPostPadding, .part(.xPostPaddingBands)),
-            (C.bodyXPostSpacing, .verticalGap(above: [.media, .bodyGlyphs], below: [.xPost])),
 
             (C.pollFooterText, .part(.pollSummary)),
-            (C.bodyPollSpacing, .verticalGap(above: [.bodyGlyphs], below: [.poll])),
             (C.pollOptionSpacing, .part(.pollOptionGaps)),
             (C.pollOptionPadding, .part(.pollOptionPadding)),
             (C.pollOptionHorizontalPadding, .part(.pollOptionSidePadding)),
@@ -124,12 +102,10 @@ public enum AppearanceHighlight: Equatable, Sendable {
             (C.pollFooterSpacing, .verticalGap(above: [.pollOptions], below: [.pollFooter])),
 
             (C.reactionText, .part(.reactionChips)),
-            (C.bodyReactionsSpacing, .verticalGap(above: [.card, .xPost, .poll, .media, .bodyGlyphs, .spoiler], below: [.reactions])),
             (C.reactionSpacing, .part(.reactionGaps)),
             (C.reactionPadding, .part(.reactionPaddingBands)),
             (C.reactionHorizontalPadding, .part(.reactionSidePaddingBands)),
 
-            (C.actionBarSpacing, .verticalGap(above: [.filterNote, .reactions, .card, .xPost, .poll, .media, .bodyGlyphs, .spoiler], below: [.actionBar])),
             (C.actionBarIconSize, .part(.actionBarIcons)),
             (C.actionBarPadding, .part(.actionBarPaddingBands)),
 

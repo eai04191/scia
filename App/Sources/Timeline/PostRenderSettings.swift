@@ -28,12 +28,18 @@ final class PostRenderSettings {
     @MainActor
     final class Values {
         let appearance: AppearanceChoices
+        /// 投稿の行のレイアウト（docs/post-layout.md）。
+        let layout: PostLayout
+        /// レイアウトのすき間の段の長さ。
+        let spacing: [SpacingScale.Level: Double]
         let typography: PostTypography
         let rowMargins: NSDirectionalEdgeInsets
         private let numericValues: [String: Double]
 
         fileprivate init(settings: AppSettings) {
             appearance = settings.appearance
+            layout = settings.postLayout
+            spacing = Dictionary(uniqueKeysWithValues: SpacingScale.Level.allCases.map { ($0, settings.layoutSpacing($0)) })
             typography = PostTypography(settings: settings)
             rowMargins = settings.rowMargins
             numericValues = Dictionary(uniqueKeysWithValues: AppearanceCatalog.values.map { ($0.id, settings.value(of: $0)) })

@@ -154,6 +154,18 @@ struct XPostArrivalScrollTests {
         return (harness, store)
     }
 
+    /// 引用の部品を置かないレイアウトでは、Xの投稿を読み終えても囲みを作らない。囲みを置く場所がないので、作るとリンクカードだけが隠れる。
+    @Test func xPostIsNotEmbeddedWithoutQuotePart() throws {
+        var statuses = StatusFactory.make(count: 3, startingAt: 1_000)
+        statuses[1] = linking(statuses[1], to: "7")
+        let (harness, store) = try harness(with: statuses)
+        defer { harness.tearDown() }
+        store.deliver(try post("7"))
+        #expect(harness.viewController.contentConfiguration(for: statuses[1], base: .cell()).embed != nil)
+        harness.settings.removeFromLayout(.quote)
+        #expect(harness.viewController.contentConfiguration(for: statuses[1], base: .cell()).embed == nil)
+    }
+
     /// 上端が表示領域より上にある行が伸びたら、伸びた分は表示領域の上へ出し、下の行は動かさない。
     @Test func rowAboveTopGrowsUpward() throws {
         var statuses = StatusFactory.make(count: 30, startingAt: 1_000)
@@ -215,6 +227,103 @@ struct XPostArrivalScrollTests {
         // 替わったリンクカードのスナップショットは、本文が自分で薄くして外す。新しく現れた部品として切り抜くと、見えていたスナップショットが最初のコマで隠れる。
         let leaving = try #require((harness.visibleCell(of: id)?.contentView as? PostContentView)?.postBody.leavingCardSnapshot, "替わったカードのスナップショットを残していません")
         #expect(leaving.layer.mask == nil, "薄くして消すカードのスナップショットを切り抜いています")
+    }
+
+    /// 横にも並べるレイアウトで、Xの投稿を読み終えた行。投稿を並べて読み終えるまでを済ませ、その行のセルを返す。
+    private func arriveSideways(in layout: PostLayout) throws -> (TimelineHarness, UICollectionViewCell) {
+        var statuses = StatusFactory.make(count: 30, startingAt: 1_000)
+        statuses[10] = linking(statuses[10], to: "7")
+        let harness = try TimelineHarness()
+        harness.settings.expandsXPosts = true
+        harness.settings.postLayout = layout
+        let store = XPostStore(retryPolicy: { RetrySchedule.Policy(initialDelay: .seconds(5), maxDelay: .seconds(60)) }) { _ in throw URLError(.notConnectedToInternet) }
+        store.reserve(id: "7")
+        harness.viewController.xPosts = store
+        harness.setStatuses(statuses)
+        let id = TimelineViewController.ItemID.status(statuses[10].id)
+        try harness.scroll(to: id, at: .centeredVertically)
+        store.deliver(try post("7"))
+        harness.viewController.applyXPost(id: "7")
+        harness.collectionView.layoutIfNeeded()
+        return (harness, try #require(harness.visibleCell(of: id)))
+    }
+
+    /// 引用の部品を本文の左に置くレイアウトで、Xの投稿の囲みが現れて本文が右へずれたら、本文を前の位置から横にも動かし、
+    /// 囲みは、右へずれていく本文の左端に合わせて横に広げて見せる。
+    @Test func partsMovedSidewaysAreAnimatedSideways() throws {
+        let (harness, cell) = try arriveSideways(in: PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, gap: .level(.s2), children: [
+            .part(.quote, length: .fixed(120)),
+            .stack(.vertical, gap: .level(.s3), [.stack(.vertical, gap: .level(.s2), [.part(.name), .part(.body)]), .part(.linkCard)]),
+        ]))))
+        defer { harness.tearDown() }
+        let views = cell.contentView.descendants(of: UIView.self)
+        let sideways = views.contains { view in
+            (view.layer.animationKeys() ?? []).filter { $0.hasPrefix("rowShift") }.contains { key in
+                ((view.layer.animation(forKey: key) as? CABasicAnimation)?.fromValue as? CGPoint).map { abs($0.x) > 0.5 } == true
+            }
+        }
+        #expect(sideways, "横にずれた部品を横に動かしていません")
+        let embed = try #require(views.first { $0 is EmbeddedPostView && !$0.isHidden })
+        let start = (embed.layer.mask?.animation(forKey: TimelineViewController.partRevealName) as? CABasicAnimation)?.fromValue as? CGPoint
+        #expect((start?.x ?? 0) < -0.5, "現れた囲みを横に広げていません: \(String(describing: start))")
+    }
+
+    /// 左のリンクカードが囲みに替わって消え、右の列が左へ広がったら、広がった部品を前の幅から広げて見せる。
+    @Test func partsWidenedSidewaysAreRevealedFromTheirOldWidth() throws {
+        let (harness, cell) = try arriveSideways(in: PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, gap: .level(.s2), children: [
+            .part(.linkCard, length: .fixed(120)),
+            .stack(.vertical, gap: .level(.s3), [.stack(.vertical, gap: .level(.s2), [.part(.name), .part(.body)]), .part(.quote)]),
+        ]))))
+        defer { harness.tearDown() }
+        let widened = cell.contentView.descendants(of: UIView.self).contains { view in
+            guard let reveal = view.layer.mask?.animation(forKey: TimelineViewController.partRevealName) as? CABasicAnimation,
+                  let start = reveal.fromValue as? CGPoint else { return false }
+            return start.x < -0.5
+        }
+        #expect(widened, "横に広がった部品を前の幅から広げていません")
+    }
+
+    /// 注意書きを開いて本文を縦に現している途中に、左のリンクカードが囲みに替わって消え、本文が横にも広がったら、
+    /// 今見えている本文の下の端から現し続ける。伸び方が替わったコマで見えている範囲を読み違えると、まだ見せていない本文が一度に現れる。
+    @Test func widthGrowthWhileRevealingContinuesFromVisibleBottom() async throws {
+        var statuses = StatusFactory.make(count: 30, startingAt: 1_000)
+        let link = "https://x.com/dummy/status/7"
+        let base = statuses[10]
+        statuses[10] = Status(id: base.id, createdAt: base.createdAt, account: base.account, content: "<p>" + String(repeating: "注意書きの下の本文。", count: 12) + #" <a href="\#(link)">\#(link)</a></p>"#, spoilerText: "注意書き", url: nil)
+        let harness = try TimelineHarness()
+        defer { harness.tearDown() }
+        harness.settings.expandsXPosts = true
+        // 0.1秒進めたところを動きの途中として見るため、開閉の時間をそれより長くする。
+        harness.tuning.setValue(0.4, for: TuningCatalog.longBodyExpandDuration)
+        harness.settings.postLayout = PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, gap: .level(.s2), children: [
+            .part(.linkCard, length: .fixed(120)),
+            .stack(.vertical, gap: .level(.s3), [.stack(.vertical, gap: .level(.s2), [.part(.name), .part(.spoiler)]), .part(.body), .part(.quote)]),
+        ])))
+        let store = XPostStore(retryPolicy: { RetrySchedule.Policy(initialDelay: .seconds(5), maxDelay: .seconds(60)) }) { _ in throw URLError(.notConnectedToInternet) }
+        store.reserve(id: "7")
+        harness.viewController.xPosts = store
+        harness.setStatuses(statuses)
+        let id = TimelineViewController.ItemID.status(statuses[10].id)
+        try harness.scroll(to: id, at: .centeredVertically)
+        let clock = LayerClock(freezing: harness.window.layer)
+
+        harness.viewController.toggleSpoiler(of: statuses[10], keeping: id)
+        try await clock.advance(by: 0.1)
+        let body = try #require(harness.visibleCell(of: id)?.contentView as? PostContentView).postBody
+        let text = try #require(body.subviews.first { $0 is LinkLabel }, "本文がありません")
+        let shown = try #require(text.layer.mask?.presentation(), "本文を切り抜いて現していません")
+        let visibleBottom = shown.frame.maxY
+        let width = text.bounds.width
+        #expect(visibleBottom < text.bounds.height - 1, "動きの途中なのに、本文が全部見えています")
+
+        store.deliver(try post("7"))
+        harness.viewController.applyXPost(id: "7")
+        harness.collectionView.layoutIfNeeded()
+
+        #expect(text.bounds.width > width + 0.5, "本文が横に広がっていません")
+        let mask = try #require(text.layer.mask, "広がった本文を切り抜いていません")
+        let start = try #require((mask.animation(forKey: TimelineViewController.partRevealName) as? CABasicAnimation)?.fromValue as? CGPoint, "広がった本文を切り抜いて現していません")
+        #expect(abs(start.y + mask.bounds.height - visibleBottom) < 1, "伸び方が替わったコマで、本文の見える下の端が\(visibleBottom)ptから\(start.y + mask.bounds.height)ptへ飛んでいます")
     }
 
     /// 見えている行が伸びたら、上の行は動かさず、下の行を伸びた分だけ押し下げる。

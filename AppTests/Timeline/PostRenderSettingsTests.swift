@@ -21,9 +21,13 @@ struct PostRenderSettingsTests {
         #expect(changed.typography == PostTypography(settings: settings))
         #expect(changed === cache.read())
 
-        settings.appearance.showsAvatar.toggle()
+        settings.appearance.showsSeparators.toggle()
         #expect(cache.read().appearance == settings.appearance)
         #expect(cache.read() !== changed)
+        let beforeLayout = cache.read()
+        settings.removeFromLayout(.avatar)
+        #expect(cache.read().layout == settings.postLayout)
+        #expect(cache.read() !== beforeLayout)
         settings.setValue(8, for: AppearanceCatalog.rowPaddingTop)
         #expect(cache.read().rowMargins == settings.rowMargins)
         settings.reset([AppearanceCatalog.bodyText, AppearanceCatalog.rowPaddingTop])
@@ -76,9 +80,7 @@ struct PostRenderSettingsTests {
         #expect(!before.body.isEqual(to: after.body))
         #expect(after.metrics.nameFont == PostTypography(settings: settings).font(.namePrimary))
 
-        var override = settings.appearance
-        override.showsAvatar = false
-        builder.appearanceOverride = override
+        builder.layoutOverride = settings.postLayout.removing([.avatar])
         let hidden = builder.configuration(for: status, base: .cell())
         #expect(hidden.metrics.avatarSize == 0)
         #expect(hidden.metrics.avatarSpacing == 0)

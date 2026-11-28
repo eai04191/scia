@@ -189,6 +189,11 @@ final class ReactionChipsView: UIView {
         return CGSize(width: UIView.noIntrinsicMetric, height: height)
     }
 
+    /// 幅`width`に並べたときの高さ。
+    func height(forWidth width: CGFloat) -> CGFloat {
+        layout(width: width).height
+    }
+
     private var measuringWidth: CGFloat {
         bounds.width > 0 ? bounds.width : widthHint ?? bounds.width
     }

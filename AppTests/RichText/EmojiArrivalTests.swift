@@ -305,7 +305,7 @@ struct EmojiArrivalTests {
         }
         let harness = try TimelineHarness(emojiImages: store)
         defer { harness.tearDown() }
-        harness.settings.appearance.showsActionBar = true
+        harness.settings.postLayout = .standard
         var statuses = StatusFactory.make(count: 30, startingAt: 1_000)
         let base = statuses[10]
         statuses[10] = Status(

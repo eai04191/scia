@@ -148,7 +148,7 @@ struct SettingsScreensTests {
         let body = try #require(AppearanceCatalog.groups.first { $0.id == "body" })
         let media = try #require(AppearanceCatalog.groups.first { $0.id == "media" })
 
-        settings.appearance.showsBody = false
+        settings.appearance.showsReadMore = false
 
         #expect(settings.isAppearanceGroupModified(body))
         #expect(!settings.isAppearanceGroupModified(media))
@@ -172,20 +172,30 @@ struct SettingsScreensTests {
         #expect(options.selectedIndex(settings) == 0)
     }
 
-    /// ほかの選択のために見た目に効かない項目は、変えられなくする。
+    /// ほかの選択やレイアウトのために見た目に効かない項目は、変えられなくする。
     @Test func choicesWithoutEffectAreDisabled() {
         var appearance = AppearanceChoices()
-        #expect(AppearanceChoice.showsReplyLines.isEnabled(in: appearance))
-        #expect(AppearanceChoice.linkCardThumbnailSide.isEnabled(in: appearance))
+        #expect(AppearanceChoice.showsReplyLines.isEnabled(in: appearance, layout: .standard))
+        #expect(AppearanceChoice.linkCardThumbnailSide.isEnabled(in: appearance, layout: .standard))
 
-        appearance.wrapsBelowAvatar = true
         appearance.showsLinkCardImage = false
-        appearance.statusNameStyle = .nameOnly
 
-        #expect(!AppearanceChoice.showsReplyLines.isEnabled(in: appearance))
-        #expect(!AppearanceChoice.linkCardThumbnailSide.isEnabled(in: appearance))
-        #expect(!AppearanceChoice.stacksNameParts.isEnabled(in: appearance))
-        #expect(!AppearanceCatalog.isUsed(AppearanceCatalog.reactionGlowIconSize, in: appearance))
+        // アイコンの下に部品を置くレイアウトでは、返信をつなぐ線を引かない。
+        let wraps = PostLayoutShape.layout(wrapsBelowAvatar: true, stacksNames: false, placesActionBar: true)
+        #expect(!AppearanceChoice.showsReplyLines.isEnabled(in: appearance, layout: wraps))
+        #expect(!AppearanceCatalog.isUsed(AppearanceCatalog.replyLineWidth, in: appearance, layout: wraps))
+        #expect(!AppearanceChoice.linkCardThumbnailSide.isEnabled(in: appearance, layout: .standard))
+        #expect(!AppearanceCatalog.isUsed(AppearanceCatalog.reactionGlowIconSize, in: appearance, layout: .standard))
+    }
+
+    /// 分類の部品を置いていなくても、項目は変えられる。アクションバーの項目は引き出しで、字形と絵文字は名前でも使う。
+    @Test func itemsStayEnabledWithoutTheirGroupsPart() {
+        let appearance = AppearanceChoices()
+        #expect(AppearanceChoice.showsActionBarCounts.isEnabled(in: appearance, layout: .compact))
+        #expect(AppearanceCatalog.isUsed(AppearanceCatalog.actionBarIconSize, in: appearance, layout: .compact))
+        let namesOnly = PostLayout.standard.removing([.body, .filterNote])
+        #expect(AppearanceChoice.glyphLanguage.isEnabled(in: appearance, layout: namesOnly))
+        #expect(AppearanceChoice.emojiStyle.isEnabled(in: appearance, layout: namesOnly))
     }
 
     /// 違和感レポートは、残っていないときは内訳にも消すボタンにも出さない。ほかの項目は、空でも出す。

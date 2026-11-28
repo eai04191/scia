@@ -123,12 +123,6 @@ public enum AppearanceCatalog {
     public static let rowPaddingBottom = AppearanceValue(id: "timeline.rowPaddingBottom", title: "下の余白", range: 0...100, step: 1, spacing: .s4)
     public static let rowPaddingLeading = AppearanceValue(id: "timeline.rowPaddingLeading", title: "左の余白", range: 0...100, step: 1, defaultValue: 16, role: .free)
     public static let rowPaddingTrailing = AppearanceValue(id: "timeline.rowPaddingTrailing", title: "右の余白", range: 0...100, step: 1, defaultValue: 16, role: .free)
-    /// 名前の行で、太字の部分と、後ろに添える部分のgap。
-    public static let namePartsSpacing = AppearanceValue(id: "timeline.namePartsSpacing", title: "太字と添える部分の間隔", range: 0...100, step: 1, spacing: .s1)
-    /// 名前とハンドルを2段に分けるとき、1段目の字面の下端から2段目の字面の上端まで。
-    public static let nameStackSpacing = AppearanceValue(id: "timeline.nameStackSpacing", title: "1段目と2段目のあいだ", range: 0...100, step: 1, spacing: .s1)
-    /// 名前と時刻のあいだの、最も狭いgap。時刻は右端に寄せるので、名前が短ければもっと空く。
-    public static let nameTimeSpacing = AppearanceValue(id: "timeline.nameTimeSpacing", title: "名前と時刻の間隔の最小値", range: 0...100, step: 1, spacing: .s2)
     /// 本文の行と行のあいだに足す余白。
     public static let bodyLineSpacing = AppearanceValue(id: "timeline.bodyLineSpacing", title: "行間", range: 0...100, step: 1, defaultValue: 0, role: .free)
     /// 注意書きのボックスの、注意書きの文字と開くボタンのあいだ。
@@ -139,12 +133,6 @@ public enum AppearanceCatalog {
     public static let linkCardDescriptionLines = AppearanceValue(id: "timeline.linkCardDescriptionLines", title: "説明の行数", range: 0...10, step: 1, defaultValue: 1, unit: .lines)
     /// リンクカードの、サイト名・タイトル・説明の行どうしのあいだ。
     public static let linkCardLineSpacing = AppearanceValue(id: "timeline.linkCardLineSpacing", title: "行のあいだ", range: 0...100, step: 1, spacing: .s1)
-    /// 名前やブーストした人の行が入りきらないときに、行末をぼかす幅。
-    public static let nameFadeWidth = AppearanceValue(id: "timeline.nameFadeWidth", title: "入りきらない名前の行末をぼかす幅", range: 0...100, step: 1, defaultValue: 20, role: .free)
-    /// 時刻の前の公開範囲の記号と、時刻のgap。
-    public static let visibilitySymbolSpacing = AppearanceValue(id: "timeline.visibilitySymbolSpacing", title: "公開範囲の記号と時刻の間隔", range: 0...100, step: 1, spacing: .s1)
-    /// 時刻の前の編集済みの「*」と、時刻のgap。
-    public static let editedMarkSpacing = AppearanceValue(id: "timeline.editedMarkSpacing", title: "“*”と時刻の間隔", range: 0...100, step: 1, defaultValue: 0, role: .free)
     /// 本文の引用とリストの、1段あたりのインデントの、本文の文字の大きさに対する割合。1で1文字分。引用の縦線も、この中に引く。
     public static let quoteIndent = AppearanceValue(id: "timeline.quoteIndentRatio", title: "引用とリストのインデント", range: 0...10, step: 0.1, defaultValue: 1, unit: .ratio)
     /// 本文の引用の段落の頭に、深さの数だけ引く縦線の太さ。0なら引かない。
@@ -171,8 +159,6 @@ public enum AppearanceCatalog {
     public static let avatarCornerRatio = AppearanceValue(id: "timeline.avatarCornerRatio", title: "角の丸さ", range: 0...0.5, step: 0.05, defaultValue: 0.2, unit: .percent)
     /// 注意書きのボックスのradius。
     public static let spoilerCornerRadius = AppearanceValue(id: "timeline.spoilerCornerRadius", title: "ボックスの角の半径", range: 0...100, step: 1, defaultValue: 8, role: .free)
-    /// 本文などと、自分のフィルターに一致したことを示す注記のあいだ。
-    public static let filterNoteSpacing = AppearanceValue(id: "timeline.filterNoteSpacing", title: "注記とのあいだ", range: 0...100, step: 1, spacing: .s3)
     /// 添付ファイルが1つの投稿で、横長の画像をどこまで横長のまま出すか（幅÷高さ）。これより横長なものは左右を切り落とす。
     public static let mediaWidestAspectRatio = AppearanceValue(id: "timeline.mediaWidestAspectRatio", title: "1枚の画像の最も横長な比率（幅÷高さ）", range: 1...10, step: 0.1, defaultValue: 3, unit: .ratio)
     /// 添付ファイルを本文の右に並べるときの、正方形の一辺。2つ以上を重ねるときも、重なり全体をこの正方形に収める。
@@ -198,35 +184,14 @@ public enum AppearanceCatalog {
     public static let replyLineWidth = AppearanceValue(id: "timeline.replyLineWidth", title: "返信をつなぐ線の太さ", range: 0...20, step: 0.5, defaultValue: 2, role: .free)
     /// 返信をつなぐ線と、アイコンのあいだのgap。
     public static let replyLineGap = AppearanceValue(id: "timeline.replyLineGap", title: "返信をつなぐ線との間隔", range: 0...100, step: 1, spacing: .s1)
-    /// 投稿と通知の行で、左のアイコンの列と、右の文字の列のあいだ。
-    public static let avatarSpacing = AppearanceValue(id: "timeline.avatarSpacing", title: "文字の列とのあいだ", range: 0...100, step: 1, spacing: .s2)
-    /// 名前の上の行の記号と、文字の列のあいだ。ブーストした人のアイコンがあれば、そのアイコンとのあいだになる。
-    /// 記号はアイコンの列の右端に揃えず、文字の列からこの幅だけ離して置く。記号どうしの縦の揃いは保たれる。
-    public static let contextSymbolSpacing = AppearanceValue(id: "timeline.contextSymbolSpacing", title: "記号との間隔", range: 0...100, step: 1, spacing: .s1)
     /// 名前の上の行で、ブーストした人の名前の部分と、後ろに添える部分のgap。
     public static let contextPartsSpacing = AppearanceValue(id: "timeline.contextPartsSpacing", title: "ブーストした人の名前と添える部分の間隔", range: 0...100, step: 1, spacing: .s1)
-    /// 名前の上の行の、ブーストした人のアイコンと文字のgap。
-    public static let contextAvatarTextSpacing = AppearanceValue(id: "timeline.contextAvatarTextSpacing", title: "アイコンと文字の間隔", range: 0...100, step: 1, spacing: .s1)
-    /// ブーストや固定、通知の種類を示す名前の上の行と、名前の行のあいだ。
-    public static let contextSpacing = AppearanceValue(id: "timeline.contextSpacing", title: "名前の行とのあいだ", range: 0...100, step: 1, spacing: .s2)
-    /// 投稿の名前の行と本文のあいだ。
-    public static let nameBodySpacing = AppearanceValue(id: "timeline.nameBodySpacing", title: "本文とのあいだ", range: 0...100, step: 1, spacing: .s2)
-    /// 本文のない投稿で、名前の行と、添付ファイルのサムネイルのあいだ。
-    public static let nameMediaSpacing = AppearanceValue(id: "timeline.nameMediaSpacing", title: "本文がないときのメディアとのあいだ", range: 0...100, step: 1, spacing: .s2)
     /// 注意書き（CW）のボックスの内側の余白。
     public static let spoilerPadding = AppearanceValue(id: "timeline.spoilerPadding", title: "ボックスの内側の余白", range: 0...100, step: 1, spacing: .s2)
-    /// 注意書き（CW）のボックスと、開いた本文のあいだ。
-    public static let spoilerBodySpacing = AppearanceValue(id: "timeline.spoilerBodySpacing", title: "本文とのあいだ", range: 0...100, step: 1, spacing: .s3)
-    /// 投稿の本文と、添付ファイルのサムネイルのあいだ。
-    public static let bodyMediaSpacing = AppearanceValue(id: "timeline.bodyMediaSpacing", title: "本文とのあいだ", range: 0...100, step: 1, spacing: .s3)
     /// 添付ファイルのサムネイルを並べるときの、サムネイル同士のgap。
     public static let mediaTileSpacing = AppearanceValue(id: "timeline.mediaTileSpacing", title: "サムネイル同士の間隔", range: 0...100, step: 1, spacing: .s1)
-    /// 投稿の本文や添付ファイルと、リンクカードのあいだ。
-    public static let bodyLinkCardSpacing = AppearanceValue(id: "timeline.bodyLinkCardSpacing", title: "本文とのあいだ", range: 0...100, step: 1, spacing: .s3)
     /// リンクカードの文字の、枠とサムネイルからの余白。
     public static let linkCardPadding = AppearanceValue(id: "timeline.linkCardPadding", title: "内側の余白", range: 0...100, step: 1, spacing: .s2)
-    /// 投稿の本文や添付ファイルと、引用とXの投稿のカードのあいだ。
-    public static let bodyXPostSpacing = AppearanceValue(id: "timeline.bodyXPostSpacing", title: "投稿の本文とのあいだ", range: 0...100, step: 1, spacing: .s3)
     /// 引用とXの投稿のカードの内側の余白。
     public static let xPostPadding = AppearanceValue(id: "timeline.xPostPadding", title: "内側の余白", range: 0...100, step: 1, spacing: .s2)
     /// 引用とXの投稿のカードの、作者のアイコンと名前のgap。
@@ -237,15 +202,11 @@ public enum AppearanceCatalog {
     public static let xPostMediaSpacing = AppearanceValue(id: "timeline.xPostMediaSpacing", title: "本文とメディアのあいだ", range: 0...100, step: 1, spacing: .s3)
     /// 引用とXの投稿のカードの、作者の行に出すアイコンの一辺。
     public static let xPostAvatarSize = AppearanceValue(id: "timeline.xPostAvatarSize", title: "アイコンの大きさ", range: 0...200, step: 1, defaultValue: 18, role: .free)
-    /// 本文と投票のあいだ。
-    public static let bodyPollSpacing = AppearanceValue(id: "timeline.bodyPollSpacing", title: "本文とのあいだ", range: 0...100, step: 1, spacing: .s3)
     /// 投票の選択肢どうしのあいだ。
     public static let pollOptionSpacing = AppearanceValue(id: "timeline.pollOptionSpacing", title: "選択肢のあいだ", range: 0...100, step: 1, spacing: .s2)
     /// 投票の選択肢の、文字の上下の余白。
     public static let pollOptionPadding = AppearanceValue(id: "timeline.pollOptionPadding", title: "選択肢の上下の余白", range: 0...100, step: 1, spacing: .s2)
 
-    /// 本文などと、絵文字のリアクションの列のあいだ。
-    public static let bodyReactionsSpacing = AppearanceValue(id: "timeline.bodyReactionsSpacing", title: "本文とのあいだ", range: 0...100, step: 1, spacing: .s3)
     /// 絵文字のリアクションのボタンどうしのあいだ。折り返した行のあいだも同じにする。
     public static let reactionSpacing = AppearanceValue(id: "timeline.reactionSpacing", title: "ボタンのあいだ", range: 0...100, step: 1, spacing: .s1)
     /// 絵文字のリアクションのボタンの、文字の上下の余白。
@@ -255,8 +216,6 @@ public enum AppearanceCatalog {
 
     // MARK: アクションバー
 
-    /// 本文などと、アクションバーのあいだ。
-    public static let actionBarSpacing = AppearanceValue(id: "actionBar.spacing", title: "本文とのあいだ", range: 0...100, step: 1, spacing: .s3)
     /// アクションバーのボタンのアイコンの大きさ。0ptの記号は書体の標準の大きさで描かれるため、1ptを下限にする。
     public static let actionBarIconSize = AppearanceValue(id: "actionBar.iconSize", title: "アイコンの大きさ", range: 1...100, step: 1, defaultValue: 14, role: .free)
     /// アクションバーのボタンの、アイコンの上下の余白。ボタンのヒット領域の高さは、アイコンにこの余白を足したものになる。
@@ -279,19 +238,19 @@ public enum AppearanceCatalog {
 
     public static let groups: [AppearanceGroup] = [
         AppearanceGroup(id: "row", title: "余白", values: [rowPaddingTop, rowPaddingBottom, rowPaddingLeading, rowPaddingTrailing]),
-        AppearanceGroup(id: "context", title: "名前の上の行", values: [contextText, contextSecondaryText, contextPartsSpacing, contextLabelText, boosterAvatarSize, contextSymbolSpacing, contextAvatarTextSpacing, contextSpacing]),
-        AppearanceGroup(id: "avatar", title: "アイコン", values: [avatarSize, avatarCornerRatio, avatarSpacing, replyLineWidth, replyLineGap]),
-        AppearanceGroup(id: "name", title: "名前の行", values: [namePrimaryText, nameSecondaryText, timeText, namePartsSpacing, nameStackSpacing, nameTimeSpacing, visibilitySymbolSpacing, editedMarkSpacing, nameFadeWidth, nameUnicodeEmojiScale, nameCustomEmojiScale, nameBodySpacing, nameMediaSpacing]),
-        AppearanceGroup(id: "body", title: "本文", values: [bodyText, bodyLineSpacing, paragraphSpacing, quoteIndent, quoteBarWidth, unicodeEmojiScale, customEmojiScale, emojiOnlyScale, emojiOnlyLimit, bodyTruncationThreshold, bodyTruncatedLines, filterNoteText, filterNoteSpacing]),
-        AppearanceGroup(id: "spoiler", title: "注意書き", values: [spoilerButtonText, spoilerButtonSpacing, spoilerPadding, spoilerCornerRadius, spoilerBodySpacing]),
-        AppearanceGroup(id: Self.mediaGroupID, title: Self.mediaGroupTitle, values: [bodyMediaSpacing, mediaTileSpacing, mediaTallestAspectRatio, mediaWidestAspectRatio, mediaBesideSide]),
-        AppearanceGroup(id: "linkCard", title: "リンクカード", values: [linkCardTitleText, linkCardDetailText, linkCardTitleLines, linkCardDescriptionLines, linkCardLineSpacing, linkCardImageWidthRatio, bodyLinkCardSpacing, linkCardPadding]),
+        AppearanceGroup(id: "context", title: "名前の上の行", values: [contextText, contextSecondaryText, contextPartsSpacing, contextLabelText, boosterAvatarSize]),
+        AppearanceGroup(id: "avatar", title: "アイコン", values: [avatarSize, avatarCornerRatio, replyLineWidth, replyLineGap]),
+        AppearanceGroup(id: "name", title: "名前の行", values: [namePrimaryText, nameSecondaryText, timeText, nameUnicodeEmojiScale, nameCustomEmojiScale]),
+        AppearanceGroup(id: "body", title: "本文", values: [bodyText, bodyLineSpacing, paragraphSpacing, quoteIndent, quoteBarWidth, unicodeEmojiScale, customEmojiScale, emojiOnlyScale, emojiOnlyLimit, bodyTruncationThreshold, bodyTruncatedLines, filterNoteText]),
+        AppearanceGroup(id: "spoiler", title: "注意書き", values: [spoilerButtonText, spoilerButtonSpacing, spoilerPadding, spoilerCornerRadius]),
+        AppearanceGroup(id: Self.mediaGroupID, title: Self.mediaGroupTitle, values: [mediaTileSpacing, mediaTallestAspectRatio, mediaWidestAspectRatio, mediaBesideSide]),
+        AppearanceGroup(id: "linkCard", title: "リンクカード", values: [linkCardTitleText, linkCardDetailText, linkCardTitleLines, linkCardDescriptionLines, linkCardLineSpacing, linkCardImageWidthRatio, linkCardPadding]),
         // Xの投稿のカードも同じ値を使うが、Xの投稿は設定でオンにしたときだけ出すため、名前には書かない。
-        AppearanceGroup(id: Self.xPostGroupID, title: "引用", values: [xPostNameText, xPostBodyText, xPostAvatarSize, xPostAvatarNameSpacing, xPostHeaderSpacing, xPostMediaSpacing, xPostPadding, bodyXPostSpacing]),
-        AppearanceGroup(id: "poll", title: "投票", values: [pollFooterText, bodyPollSpacing, pollOptionSpacing, pollOptionPadding, pollOptionHorizontalPadding, pollOptionCornerRadius, pollFooterSpacing]),
+        AppearanceGroup(id: Self.xPostGroupID, title: "引用", values: [xPostNameText, xPostBodyText, xPostAvatarSize, xPostAvatarNameSpacing, xPostHeaderSpacing, xPostMediaSpacing, xPostPadding]),
+        AppearanceGroup(id: "poll", title: "投票", values: [pollFooterText, pollOptionSpacing, pollOptionPadding, pollOptionHorizontalPadding, pollOptionCornerRadius, pollFooterSpacing]),
         // 列はサーバーが絵文字のリアクションに対応しているときだけ出るが、設定はアカウントによらないので、いつも並べる。
-        AppearanceGroup(id: "reactions", title: "絵文字のリアクション", values: [reactionText, bodyReactionsSpacing, reactionSpacing, reactionPadding, reactionHorizontalPadding]),
-        AppearanceGroup(id: Self.actionBarGroupID, title: "アクションバー", values: [actionBarSpacing, actionBarIconSize, actionBarPadding]),
+        AppearanceGroup(id: "reactions", title: "絵文字のリアクション", values: [reactionText, reactionSpacing, reactionPadding, reactionHorizontalPadding]),
+        AppearanceGroup(id: Self.actionBarGroupID, title: "アクションバー", values: [actionBarIconSize, actionBarPadding]),
         AppearanceGroup(id: "reactionGlow", title: "お気に入りとブーストの光", values: [reactionGlowHeight, reactionGlowDarkOpacity, reactionGlowLightOpacity, reactionGlowBlendWidth, reactionGlowIconSize, reactionGlowIconOpacity]),
     ]
 
@@ -300,6 +259,8 @@ public enum AppearanceCatalog {
     /// 引用とXの投稿のカードの部品の区画。
     public static let xPostGroupID = "xPost"
     public static let mediaGroupID = "media"
+    /// 「投稿の見た目」の、レイアウトの編集画面。分類ではないが、分類と同じく`settings/appearance/<ID>`で開く。
+    public static let layoutEditorID = "layout"
     public static let mediaGroupTitle = "メディア"
 
     /// アクションバーの区画。見本では、いつも出す設定でなくてもアクションバーを出す。

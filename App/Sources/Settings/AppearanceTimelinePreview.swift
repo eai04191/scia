@@ -44,6 +44,8 @@ final class AppearanceTimelinePreviewController: UIViewController {
         loadViewIfNeeded()
         if self.fitRevision != fitRevision {
             self.fitRevision = fitRevision
+            // リセットや読み込みで値を変えた直後に合わせ直すので、変えた値で並べてから測る。
+            timeline.applyPendingSettingsChange()
             fittedWidth = nil
             view.setNeedsLayout()
         }

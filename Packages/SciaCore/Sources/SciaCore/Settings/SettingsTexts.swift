@@ -152,6 +152,7 @@ public enum SettingsTexts {
         public static let noDifferences = "違いはありません"
         /// 並びが違う項目の行の値。選択すると並びを並べた画面を開く。
         public static let layoutDiffers = "並びが異なります"
+        public static let postLayoutDiffers = "レイアウトが異なります"
         /// 並びの画面で、非表示にした項目に添える文字。
         public static let hidden = "非表示"
         public static let on = "オン"
@@ -232,6 +233,27 @@ public enum SettingsTexts {
 
     /// 投稿の見た目と通知の見た目の画面。
     public enum Appearance {
+        /// 「投稿の見た目」のトップの、レイアウトの節。決まりはdocs/post-layout.mdの「プリセットとの関係」にある。
+        public static let layoutSection = "レイアウト"
+        public static let editLayout = "レイアウトを編集"
+        public static let exportLayout = "レイアウトを書き出す"
+        public static let importLayout = "レイアウトを読み込む"
+        public static let importLayoutFailed = "レイアウトを読み込めませんでした"
+        /// 書き出すファイルの名前。拡張子は付けない。
+        public static let layoutFileName = "Sciaのレイアウト"
+
+        /// 読み込めなかった理由。
+        public static func importLayoutFailure(_ error: PostLayoutFile.ReadError) -> String {
+            switch error {
+            case .malformed: "レイアウトのファイルとして読めませんでした。"
+            case .unsupportedVersion: "このSciaでは読めない版のレイアウトです。"
+            case .tooDeep: "箱の入れ子が\(PostLayoutFile.maximumDepth)段より深いレイアウトは読み込めません。"
+            case .tooManyNodes: "部品と箱が合わせて\(PostLayoutFile.maximumNodes)個より多いレイアウトは読み込めません。"
+            case .tooLarge: "\(PostLayoutFile.maximumBytes / 1_048_576)MBより大きいファイルは読み込めません。"
+            case .noParts: "Sciaで置ける部品が1つもないレイアウトです。"
+            }
+        }
+
         /// 投稿の見た目の、すべてを戻すボタンの下に出す説明。
         public static let footer = "文字の大きさはiPhoneの文字サイズが標準のときの大きさです。本文はiPhoneの文字サイズに合わせて伸び縮みし、ほかの文字は本文との差を保ちます。"
         /// 通知の見た目の、分類の下に出す説明。

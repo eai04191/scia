@@ -32,6 +32,8 @@ public struct PresetComparison {
         case text(TextLists.ItemList)
         /// メニューなどの並び。
         case layout([LayoutLine])
+        /// 違うことだけを示す値。投稿のレイアウトは、違いを見本の切り替えで見るので、中身を並べない（docs/post-layout.md）。
+        case differs
     }
 
     /// 並びの1つの要素。並びのとおりに上から並べる。
@@ -167,7 +169,14 @@ private struct CatalogBuilder {
         }
         switch page {
         case .appearance:
-            add([choiceEntry(title: SettingsTexts.Appearance.revealsAllPartsInThread, field: AppearanceStorage.revealsAllPartsInThread) { $0.appearance.revealsAllPartsInThread }], to: here)
+            add([
+                Entry(title: SettingsTexts.Appearance.layoutSection, keys: [AppSettings.Keys.postLayout], read: { settings in
+                    // 読めない値を書き込む前に見分けられるよう、値を読む。
+                    _ = settings.postLayout
+                    return .differs
+                }, same: { $0.postLayout == $1.postLayout }),
+                choiceEntry(title: SettingsTexts.Appearance.revealsAllPartsInThread, field: AppearanceStorage.revealsAllPartsInThread) { $0.appearance.revealsAllPartsInThread },
+            ], to: here)
             for group in AppearanceCatalog.groups {
                 add(AppearanceChoice.choices(inGroup: group.id).map(choiceEntry) + group.values.map(valueEntry), to: here + [group.title])
             }

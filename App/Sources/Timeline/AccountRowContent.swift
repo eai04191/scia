@@ -13,8 +13,6 @@ struct AccountRowConfiguration: UIContentConfiguration {
     var avatarSize: CGFloat
     /// アイコンの列と、文字の列のあいだ。
     var avatarSpacing: CGFloat
-    /// 名前が入りきらないときに、行末をぼかす幅。投稿のセルの名前と同じ。
-    var nameFadeWidth: CGFloat
     let avatarImages: AvatarImageStore<UIImage>
     /// 名前のアニメーションするカスタム絵文字を動かすときに、アニメーション版を読み込むストア。nilなら動かさない。
     var emojiImages: EmojiImageStore<UIImage>?
@@ -74,7 +72,6 @@ final class AccountRowView: UIView, UIContentView {
         avatarView.apply(configuration.avatar)
         nameLabel.emojiImages = configuration.emojiImages
         nameLabel.attributedText = configuration.name
-        nameLabel.fadeWidth = configuration.nameFadeWidth
         handleLabel.attributedText = configuration.handle
         detailLabel.attributedText = configuration.detail
         detailLabel.isHidden = configuration.detail == nil
@@ -137,8 +134,7 @@ extension TimelineViewController {
             handle: handle,
             margins: settings.rowMargins,
             avatarSize: settings.value(of: AppearanceCatalog.avatarSize),
-            avatarSpacing: settings.value(of: AppearanceCatalog.avatarSpacing),
-            nameFadeWidth: settings.value(of: AppearanceCatalog.nameFadeWidth),
+            avatarSpacing: settings.layoutSpacing(.s2),
             avatarImages: avatarImages,
             emojiImages: settings.animatesCustomEmojis ? emojiImages : nil
         )

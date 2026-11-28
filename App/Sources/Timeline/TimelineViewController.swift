@@ -582,7 +582,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         onVisibilityChange?(false)
     }
 
-    /// 相対表記の時刻を、表示中の行だけ1秒ごとに書き直す。行の高さは変わらないため、並びは再描画しない。
+    /// 相対表記の時刻を、表示中の行だけ1秒ごとに書き直す。時刻の幅でほかの部品の折り返しが変わり、行の高さが変わった行だけ描き直す。
     private func startRefreshingTimes() {
         timeRefreshTask?.cancel()
         let clock = clock
@@ -598,9 +598,13 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         let now = now()
         refreshVisiblePolls(now: now)
         guard settings.appearance.statusTimeStyle == .relative else { return }
-        for cell in collectionView.visibleCells {
-            (cell.contentView as? PostContentView)?.refreshTime(now: now)
+        var resized: Set<ItemID> = []
+        for indexPath in collectionView.indexPathsForVisibleItems {
+            guard let content = collectionView.cellForItem(at: indexPath)?.contentView as? PostContentView,
+                  content.refreshTime(now: now), let id = dataSource.itemIdentifier(for: indexPath) else { continue }
+            resized.insert(id)
         }
+        reconfigure(resized)
     }
 
     /// 表示中の投票のうち、残り時間や締め切りで見え方が変わったものだけを再描画する。表示したまま締め切りを迎えた投票を、投票できる形のまま残さないため。
@@ -631,6 +635,11 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     }
     /// 見えていない間か、`holdsSettingsChanges`の間に、設定やチューニングが変わった。
     var hasHeldSettingsChange: Bool { listStyle.hasHeldChange }
+
+    /// 変わったのにまだ描き直していない設定やチューニングを、いま描き直す。
+    func applyPendingSettingsChange() {
+        listStyle.redrawPendingChange()
+    }
 
     private func applySettingsChange() {
         emojiURLIndex = nil
@@ -771,6 +780,10 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         let resizedBefore = ids.compactMap { id in
             cell(for: id).map { (id: id, height: $0.bounds.height, contentBottom: contentBottom(of: $0), maxY: $0.convert($0.bounds, to: nil).maxY, parts: rowParts(of: $0), snapshot: concealsShrink ? $0.snapshotView(afterScreenUpdates: false) : nil) }
         }
+        for id in ids {
+            guard let content = cell(for: id)?.contentView else { continue }
+            ((content as? PostContentView)?.postBody ?? (content as? NotificationContentView)?.postBody)?.prepareResize(duration: duration)
+        }
         isShiftingRows = true
         reconfigure(ids, keeping: anchorID)
         collectionView.layoutIfNeeded()
@@ -906,17 +919,54 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
             if part.wasHidden {
                 if keepsBottom {
                     shiftRow(view.layer, by: growth, duration: duration)
-                    revealPart(view, from: max(view.bounds.height - growth, 0), anchoredAtBottom: true, duration: duration)
+                    revealPart(view, from: CGSize(width: view.bounds.width, height: max(view.bounds.height - growth, 0)), anchoredAtBottom: true, duration: duration)
                 } else if let edge = followedEdge(of: view, in: cell, among: staying) {
                     revealPart(view, followingEdgeFrom: edge.from, to: edge.to, duration: duration)
+                } else if let edge = followedSideEdge(of: view, in: cell, among: staying) {
+                    revealPart(view, followingSideEdgeFrom: edge.from, to: edge.to, duration: duration)
                 } else {
-                    revealPart(view, from: 0, anchoredAtBottom: false, duration: duration)
+                    revealPart(view, from: CGSize(width: view.bounds.width, height: 0), anchoredAtBottom: false, duration: duration)
                 }
             } else {
                 if view.layer.animation(forKey: PostBodyView.belowTextShiftName) == nil {
-                    shiftRow(view.layer, by: view.frame.minY - part.minY, duration: duration)
+                    // 部品が横にも並ぶレイアウトでは、横にもずれる（docs/post-layout.mdの「行の高さが変わるときの動き」）。
+                    let dx = view.convert(view.bounds, to: cell).minX - part.frameInCell.minX
+                    shiftRow(view.layer, by: CGVector(dx: dx, dy: view.frame.minY - part.minY), duration: duration)
                 }
-                revealPart(view, from: part.height, anchoredAtBottom: false, duration: duration)
+                revealPart(view, from: CGSize(width: part.frameInCell.width, height: part.height), anchoredAtBottom: false, duration: duration)
+            }
+        }
+        // 消えていくリンクカードのスナップショットは、本文の左下に付けて動かす。横並びのレイアウトで本文の幅が狭まると、本文は折り返しが増えて下へ伸びるので、その場に残すと本文の行と重なる。
+        if let body = (cell.contentView as? PostContentView)?.postBody ?? (cell.contentView as? NotificationContentView)?.postBody,
+           let snapshot = body.leavingCardSnapshot,
+           let text = before.parts.first(where: { $0.view is LinkLabel && $0.view.superview === body && !$0.wasHidden }) {
+            let now = text.view.convert(text.view.bounds, to: cell)
+            let shift = CGVector(dx: now.minX - text.frameInCell.minX, dy: now.maxY - text.frameInCell.maxY)
+            UIView.performWithoutAnimation {
+                snapshot.frame = snapshot.frame.offsetBy(dx: shift.dx, dy: shift.dy)
+            }
+            shiftRow(snapshot.layer, by: shift, duration: duration)
+            // カードの下にあった部品（アクションバーなど）は、カードがなくなって上がってくる。スナップショットは、その上端より下を見せない。
+            let top = snapshot.convert(snapshot.bounds, to: cell).minY
+            let below = before.parts.first(where: { !$0.wasHidden && !$0.view.isHidden && $0.view.superview === body && $0.frameInCell.minY >= snapshot.convert(snapshot.bounds, to: cell).maxY - shift.dy - 0.5 && !($0.view is LinkLabel) })
+            let edges = below.map { (old: $0.frameInCell.minY - (top - shift.dy), new: $0.view.convert($0.view.bounds, to: cell).minY - top) }
+            // 下の部品がスナップショットの中まで上がってこなければ、切り抜かない。
+            if let edges, edges.new < snapshot.bounds.height - 0.5 {
+                let oldEdge = edges.old
+                let newEdge = edges.new
+                let mask = CALayer()
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                mask.backgroundColor = UIColor.black.cgColor
+                mask.anchorPoint = CGPoint(x: 0, y: 1)
+                mask.bounds = CGRect(x: 0, y: 0, width: snapshot.bounds.width, height: snapshot.bounds.height + 1_000)
+                mask.position = CGPoint(x: 0, y: newEdge)
+                CATransaction.commit()
+                let follow = CASpringAnimation.rowSpring(keyPath: "position.y", duration: duration)
+                follow.fromValue = oldEdge
+                follow.toValue = newEdge
+                mask.add(follow, forKey: "followBelow")
+                snapshot.layer.mask = mask
             }
         }
         if keepsBottom {
@@ -1001,39 +1051,13 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         snapshot.layer.mask = mask
     }
 
-    /// 伸びた部品を、`height`から今の高さまで切り抜いて見せる。`anchoredAtBottom`なら下の端から、そうでなければ上の端から広げる。
-    /// 切り抜きを広げている途中にまた伸びたら（絵文字が続けて届いたなど）、同じ切り抜きを、今見えている高さから新しい高さへ動かし直す。
-    /// 動かし直さないと、切り抜きは前の高さまでしか広がらず、足された分が、切り抜きを外すコマで一度に現れる。
-    private func revealPart(_ view: UIView, from height: CGFloat, anchoredAtBottom: Bool, duration: TimeInterval) {
-        let newHeight = view.bounds.height
-        guard newHeight - height > 0.5 else { return }
-        // 上の端から広げる切り抜きは、下の部品に合わせて現すときと同じ形にする。形を分けると、広げている途中にまた伸びたとき、今見えている下の端を読み違える。
-        guard anchoredAtBottom else {
-            revealPart(view, followingEdgeFrom: height, to: newHeight, duration: duration)
-            return
-        }
-        let running = view.layer.mask.flatMap { $0.name == Self.partRevealName ? $0 : nil }
-        guard running != nil || view.layer.mask == nil else { return }
-        let mask = running ?? CALayer()
-        let from = running?.presentation()?.bounds.height ?? height
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        mask.name = Self.partRevealName
-        mask.backgroundColor = UIColor.black.cgColor
-        mask.anchorPoint = CGPoint(x: 0, y: 1)
-        mask.bounds = CGRect(origin: .zero, size: view.bounds.size)
-        mask.position = CGPoint(x: 0, y: newHeight)
-        CATransaction.commit()
-        let grow = CASpringAnimation.rowSpring(keyPath: "bounds.size.height", duration: duration)
-        grow.fromValue = from
-        grow.toValue = newHeight
-        grow.delegate = RowShiftCompletion { [weak view, weak mask] in
-            // 動かし直した動きが続いていれば外さない。
-            guard let view, let mask, view.layer.mask === mask, mask.animation(forKey: Self.partRevealName) == nil else { return }
-            view.layer.mask = nil
-        }
-        mask.add(grow, forKey: Self.partRevealName)
-        view.layer.mask = mask
+    /// 伸びた部品を、`size`から今の大きさまで切り抜いて見せる。縦は、`anchoredAtBottom`なら下の端から、そうでなければ上の端から広げる。横は左の端から広げる。
+    private func revealPart(_ view: UIView, from size: CGSize, anchoredAtBottom: Bool, duration: TimeInterval) {
+        let newSize = view.bounds.size
+        guard newSize.height - size.height > 0.5 || newSize.width - size.width > 0.5 else { return }
+        let offset = CGPoint(x: min(size.width - newSize.width, 0), y: anchoredAtBottom ? max(newSize.height - size.height, 0) : min(size.height - newSize.height, 0))
+        // 幅が狭まった部品は、切り抜きの幅を前の幅のままにする。中身（本文の文字）は前の位置から動いてくるので、新しい幅で切ると、前の幅の分が最初のコマで欠ける。
+        reveal(view, size: CGSize(width: max(newSize.width, size.width), height: newSize.height), from: offset, anchoredAtBottom: anchoredAtBottom, duration: duration)
     }
 
     /// 新しく現れた部品のすぐ下にあり、再描画する前から出ていた部品の上端の、再描画する前と後の位置を、現れた部品の座標で返す。下に出ていた部品がなければnil。
@@ -1050,29 +1074,60 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         return (next.old - frame.minY, next.new - frame.minY)
     }
 
+    /// 新しく現れた部品のすぐ右にあり、描き直す前から出ていた部品の左端の、描き直す前と後の位置を、現れた部品の座標で返す。右に出ていた部品がないか、横にずれていなければnil。
+    /// 右の部品は、前の位置から新しい位置へ横に動く。現れた部品の切り抜きの右端をその左端に合わせて動かせば、右へずれていく部品に、現れた部品が重ならない。
+    private func followedSideEdge(of view: UIView, in cell: UICollectionViewCell, among staying: [RowPart]) -> (from: CGFloat, to: CGFloat)? {
+        let frame = view.convert(view.bounds, to: cell)
+        let beside = staying.compactMap { part -> (old: CGFloat, new: CGFloat)? in
+            guard part.view !== view, !part.view.isDescendant(of: view), !view.isDescendant(of: part.view) else { return nil }
+            let new = part.view.convert(part.view.bounds, to: cell)
+            guard new.minX >= frame.maxX - 0.5, new.maxY > frame.minY, new.minY < frame.maxY else { return nil }
+            return (part.frameInCell.minX, new.minX)
+        }
+        guard let next = beside.min(by: { $0.new < $1.new }), next.new - next.old > 0.5 else { return nil }
+        return (next.old - frame.minX, next.new - frame.minX)
+    }
+
+    /// 現れた部品を、切り抜きの右端を`from`から`to`（部品の座標）へ、右の部品と同じスプリングで動かして見せる。`from`は部品の左端より左（負）でもよい。
+    private func revealPart(_ view: UIView, followingSideEdgeFrom from: CGFloat, to: CGFloat, duration: TimeInterval) {
+        reveal(view, size: CGSize(width: to, height: view.bounds.height), from: CGPoint(x: from - to, y: 0), anchoredAtBottom: false, duration: duration)
+    }
+
     /// 現れた部品を、切り抜きの下端を`from`から`to`（部品の座標）へ、下の部品と同じスプリングで動かして見せる。`from`は部品の上端より上（負）でもよい。
-    /// 切り抜きを広げている途中なら、今見えている下端から動かし直す。
     private func revealPart(_ view: UIView, followingEdgeFrom from: CGFloat, to: CGFloat, duration: TimeInterval) {
+        reveal(view, size: CGSize(width: view.bounds.width, height: to), from: CGPoint(x: 0, y: from - to), anchoredAtBottom: false, duration: duration)
+    }
+
+    /// 大きさ`size`の切り抜きを、`offset`だけずらした位置から、部品の左上に合わせた位置へ動かして、部品を見せる。
+    /// 左や上へずらした切り抜きは、右端と下端だけが部品の中にあり、動くにつれて部品の右と下へ広がる。`anchoredAtBottom`では下へずらし、上端が上へ広がる。
+    /// 縦にだけ、横にだけ、縦と横に、上の端から、下の端から、と伸び方が違っても、同じ1つの切り抜きを動かす。
+    /// 広げている途中にまた伸びたら（絵文字が続けて届いた、伸びる向きが替わったなど）、今見えている範囲から動かし直す。形を伸び方ごとに分けると、替わったコマで見えている範囲を読み違え、隠れていた分が一度に現れる。
+    private func reveal(_ view: UIView, size: CGSize, from offset: CGPoint, anchoredAtBottom: Bool, duration: TimeInterval) {
         let running = view.layer.mask.flatMap { $0.name == Self.partRevealName ? $0 : nil }
         guard running != nil || view.layer.mask == nil else { return }
         let mask = running ?? CALayer()
-        let start = running?.presentation().map { $0.position.y + (1 - $0.anchorPoint.y) * $0.bounds.height } ?? from
+        var start = offset
+        if let shown = running?.presentation()?.frame {
+            start.x = min(shown.maxX, view.bounds.width) - size.width
+            start.y = anchoredAtBottom ? max(shown.minY, 0) : min(shown.maxY, view.bounds.height) - size.height
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         mask.name = Self.partRevealName
         mask.backgroundColor = UIColor.black.cgColor
         mask.anchorPoint = .zero
-        mask.bounds = CGRect(x: 0, y: 0, width: view.bounds.width, height: to)
+        mask.bounds = CGRect(origin: .zero, size: size)
         mask.position = .zero
         CATransaction.commit()
-        let follow = CASpringAnimation.rowSpring(keyPath: "position.y", duration: duration)
-        follow.fromValue = start - to
-        follow.toValue = 0
-        follow.delegate = RowShiftCompletion { [weak view, weak mask] in
+        let move = CASpringAnimation.rowSpring(keyPath: "position", duration: duration)
+        move.fromValue = start
+        move.toValue = CGPoint.zero
+        move.delegate = RowShiftCompletion { [weak view, weak mask] in
+            // 動かし直した動きが続いていれば外さない。
             guard let view, let mask, view.layer.mask === mask, mask.animation(forKey: Self.partRevealName) == nil else { return }
             view.layer.mask = nil
         }
-        mask.add(follow, forKey: Self.partRevealName)
+        mask.add(move, forKey: Self.partRevealName)
         view.layer.mask = mask
     }
 
@@ -1094,10 +1149,15 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     /// 層を、`shift`だけ前の位置から今の位置へ動かす。前の動きの途中なら、その動きは足し合わせたまま続く。動かしたらtrueを返す。
     @discardableResult
     private func shiftRow(_ layer: CALayer, by shift: CGFloat, duration: TimeInterval) -> Bool {
-        guard abs(shift) > 0.5 else { return false }
+        shiftRow(layer, by: CGVector(dx: 0, dy: shift), duration: duration)
+    }
+
+    @discardableResult
+    private func shiftRow(_ layer: CALayer, by shift: CGVector, duration: TimeInterval) -> Bool {
+        guard abs(shift.dx) > 0.5 || abs(shift.dy) > 0.5 else { return false }
         let move = CASpringAnimation.rowSpring(keyPath: "position", duration: duration)
         move.isAdditive = true
-        move.fromValue = CGPoint(x: 0, y: -shift)
+        move.fromValue = CGPoint(x: -shift.dx, y: -shift.dy)
         move.toValue = CGPoint.zero
         rowShiftCount += 1
         layer.add(move, forKey: "rowShift\(rowShiftCount)")
@@ -1240,7 +1300,13 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     /// アクションバーを開いている投稿。同時に1つだけ開く。タイムラインを閉じるか起動し直すと閉じた状態に戻る（docs/post-action-bar.mdの「開閉」）。
     var openActionBarItemID: ItemID?
     /// 「投稿の見た目」のプレビューで、いつも出す設定でなくてもアクションバーを出す。アクションバーの分類の見本で立てる。
-    var showsActionBarInPreview = false
+    /// 変わったら、並んでいる行を描き直す。見本を選び直しても、同じ見本の行は中身が変わらないので描き直されないため。
+    var showsActionBarInPreview = false {
+        didSet {
+            guard showsActionBarInPreview != oldValue, isViewLoaded else { return }
+            reconfigure(Set(dataSource.snapshot().itemIdentifiers))
+        }
+    }
 
     /// 表示中の要素を、新しい順に並んだ`newEntries`で置き換える。
     ///
@@ -2300,7 +2366,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         let textColumn = settings.textColumnLeading
         switch entry {
         case .status(let status), .pinned(let status):
-            return settings.postSeparatorLeading(appearance(for: status))
+            return settings.postSeparatorLeading(layout(for: status))
         case .notification(let notification):
             // メンションなどは投稿の行として描くので、投稿と同じ。ほかの通知の行は、アイコンの列の右に文字を置く。
             return notification.layout == .post && notification.status != nil ? settings.postSeparatorLeading : textColumn
@@ -2507,10 +2573,17 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         return appearance.revealingAllParts
     }
 
-    /// `status`の行の中身を組み立てる。見た目の選択肢は`appearance(for:)`に従う。
+    /// `status`の行を組むときのレイアウト。スレッドで開いた投稿は、選んでいれば標準のレイアウトで組む（docs/post-layout.md）。
+    func layout(for status: Status) -> PostLayout {
+        guard settings.appearance.revealsAllPartsInThread, let threadFocusID, status.displayed.id == threadFocusID else { return settings.postLayout }
+        return .standard
+    }
+
+    /// `status`の行の中身を組み立てる。見た目の選択肢は`appearance(for:)`に、レイアウトは`layout(for:)`に従う。
     func postContentBuilder(for status: Status) -> PostContentBuilder {
         var builder = postContentBuilder
         builder.appearanceOverride = appearance(for: status)
+        builder.layoutOverride = layout(for: status)
         return builder
     }
 
@@ -2541,8 +2614,8 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         if viewIfLoaded?.window != nil {
             translations?.request(((first...last).compactMap(shownStatus(atItem:)) + statuses).flatMap(translationSources(of:)))
         }
-        // 本文を出さない設定では、先に作らない。
-        guard settings.appearance.showsBody else { return }
+        // 本文を置かないレイアウトでは、先に作らない。
+        guard settings.postLayout.parts.contains(.body) else { return }
         let builder = postContentBuilder
         bodyTextPreparer.prepare(
             statuses,
@@ -2552,7 +2625,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
             geometry: bodyTextGeometry,
             truncation: { truncations[$0.id] },
             translation: { [translations] in translations?.translation(for: TranslationSource($0)) },
-            guessesLinkCardDirections: settings.appearance.showsLinkCard
+            guessesLinkCardDirections: settings.postLayout.parts.contains(.linkCard)
         )
     }
 
@@ -2583,8 +2656,8 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         let isTranslating = translatesBody && translations?.isTranslating(TranslationSource(status.displayed)) == true
         var configuration = builder.configuration(for: status, isPinned: isPinned, replyLabel: replyLabel, translation: translatesBody ? translatedBody(of: status) : nil, isTranslating: isTranslating, base: base)
         configuration.replyConnection = connection
-        // スレッドで開いた投稿だけがアイコンを出すとき、隣の投稿は設定どおりアイコンを出さないので、線でつなぐ先がない。
-        if !settings.appearance.showsAvatar {
+        // スレッドで開いた投稿だけがアイコンを出すとき、隣の投稿はレイアウトどおりアイコンを出さないので、線でつなぐ先がない。
+        if !settings.postLayout.parts.contains(.avatar) {
             configuration.showsReplyLines = false
         }
         configuration.onOpenAccount = { [weak self] in self?.onOpenProfile?(shown.account) }
@@ -2599,7 +2672,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
             }
         }
         // フィルターの結果はブーストの外側にだけ付くことがあるため、判定にはブーストごと渡す。
-        if !appearance.showsMedia {
+        if !builder.placed.contains(.media) {
             if !shown.mediaAttachments.isEmpty {
                 configuration.hiddenSlots.append(.mediaSlot)
             }
@@ -2613,7 +2686,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         configuration.onRevealMedia = { [weak self] in
             self?.revealMedia(of: shown)
         }
-        if appearance.showsPoll {
+        if builder.placed.contains(.poll) {
             configuration.poll = pollContent(for: shown, base: base)
         } else if shown.poll != nil {
             configuration.hiddenSlots.append(.pollSlot)
@@ -2623,7 +2696,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         if let itemID, let url = configuration.card?.card.url {
             configuration.linkCardTarget = linkTarget(for: url, id: itemID) { [weak self] in self?.onOpenLink?(.url(url), shown) }
         }
-        if !appearance.showsQuote, shown.quote != nil {
+        if !builder.placed.contains(.quote), shown.quote != nil {
             configuration.hiddenSlots.append(.quoteSlot)
         }
         if let quote = quoteEmbed(for: status, itemID: itemID, translatesBody: translatesBody, base: base) {
@@ -2661,7 +2734,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         configuration.spoiler = spoiler(of: status, base: base, builder: builder)
         let ownMatchTitles = filterWarnings.verdict(for: status).ownMatchTitles
         if !ownMatchTitles.isEmpty {
-            if appearance.showsFilterNote {
+            if builder.placed.contains(.filterNote) {
                 configuration.filterNote = builder.ownFilterNote(titles: ownMatchTitles)
             } else {
                 configuration.hiddenSlots.append(.filterNoteSlot)
@@ -2676,6 +2749,8 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         }
         if showsActionBar(itemID: itemID, shown: shown) {
             configuration.actionBar = actionBarContent(for: status, itemID: itemID, countFont: configuration.metrics.timeFont, canSelectText: Self.showsSelectableBody(configuration))
+            // アクションバーを置かないレイアウトで引き出しを開いたときは、一番下に出す。
+            builder.placeLayout(in: &configuration, placesActionBar: true)
             if let itemID {
                 configuration.onActionBarPress = { [weak self] item, button in self?.performActionBarItem(item, id: itemID, from: button) }
                 configuration.actionBarLongPressTarget = { [weak self] item in self?.actionBarLongPressTarget(for: item, id: itemID) }
@@ -2752,12 +2827,12 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         !isAppearancePreview && entry.operatedPost != nil
     }
 
-    /// 投稿にアクションバーを出すか。いつも出す設定か、アクションバーを開いている投稿で出す。
-    /// 「投稿の見た目」のプレビューと、アイテムのIDを渡さずに組む見本では、いつも出す設定のときだけ出す。見本の投稿はタイムラインのアイテムとして並ばないため、アイテムのIDでは決めない。
+    /// 投稿にアクションバーを出すか。レイアウトに置いているか、引き出しを開いている投稿で出す（docs/post-action-bar.md）。
+    /// 「投稿の見た目」のプレビューと、アイテムのIDを渡さずに組む見本では、レイアウトに置いているときだけ出す。見本の投稿はタイムラインのアイテムとして並ばないため、アイテムのIDでは決めない。
     func showsActionBar(itemID: ItemID?, shown: Status) -> Bool {
-        guard !isAppearancePreview, let itemID else { return settings.appearance.showsActionBar || showsActionBarInPreview }
+        guard !isAppearancePreview, let itemID else { return settings.postLayout.parts.contains(.actionBar) || showsActionBarInPreview }
         guard let entry = entries[itemID], canShowActionBar(in: entry) else { return false }
-        return appearance(for: shown).showsActionBar || openActionBarItemID == itemID
+        return layout(for: shown).parts.contains(.actionBar) || openActionBarItemID == itemID
     }
 
     /// アクションバーの中身。無効の項目は、メニューと同じ組み方で決めて薄く描く。
@@ -2796,11 +2871,11 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
 
     /// 投稿の下のアクションバーを開閉する。開いている投稿で選択すれば閉じ、別の投稿で開けば前の投稿のアクションバーは閉じる。
     /// 選択した投稿の画面上の位置を保ち、まわりのアイテムごと動かしてつなぐ（docs/vision.mdの「タイムラインの動き」）。
-    /// その投稿にアクションバーがいつも出ているとき（いつも出す設定か、すべての部品を見せるスレッドの中心の投稿）は、何もせず、nilを返す。
+    /// その投稿にアクションバーがいつも出ているとき（アクションバーを置いたレイアウトか、標準のレイアウトで組むスレッドの中心の投稿）は、何もせず、nilを返す。
     /// - Returns: 開閉したら、動きが着くまでの時間（スプリングの知覚上の長さ）。動かさずに開閉したら0。
     @discardableResult
     func toggleActionBar(for id: ItemID) -> TimeInterval? {
-        guard let status = entries[id]?.operatedPost, !appearance(for: status).showsActionBar else { return nil }
+        guard let status = entries[id]?.operatedPost, !layout(for: status).parts.contains(.actionBar) else { return nil }
         let previous = openActionBarItemID
         openActionBarItemID = previous == id ? nil : id
         let ids = Set([previous, id].compactMap(\.self)).intersection(dataSource.snapshot().itemIdentifiers)
@@ -2818,9 +2893,9 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     /// タップか長押しかスワイプに「アクションバーを開く」を割り当てていれば、タイムラインを出したあとに、見えている投稿のアクションバーを1つ組んで捨てる。
     /// 起動して初めて開くときは、アクションバーの部品と記号の画像を初めて作り、投稿のメニューのツリーも初めて組むので、選択してから最初のコマまでが2回目より大きく遅れ、
     /// 動き始めのコマが飛んで見えた（シミュレーターで、初めては73ミリ秒、2回目は6ミリ秒）。先に組んでおけば、初めて開くときも2回目と同じになる。
-    /// いつも出す設定では、投稿を組むときにアクションバーも組むので、ここでは組まない。
+    /// アクションバーを置いたレイアウトでは、投稿を組むときにアクションバーも組むので、ここでは組まない。
     private func prepareActionBarIfNeeded() {
-        guard !hasPreparedActionBar, !isAppearancePreview, !settings.appearance.showsActionBar, settings.opensActionBarByGesture else { return }
+        guard !hasPreparedActionBar, !isAppearancePreview, !settings.postLayout.parts.contains(.actionBar), settings.opensActionBarByGesture else { return }
         hasPreparedActionBar = true
         Task(.withoutRequests) { @MainActor [weak self] in
             guard let self else { return }
@@ -2850,7 +2925,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     private var actionBarHeightUpperBound: CGFloat {
         let icon = settings.value(of: AppearanceCatalog.actionBarIconSize)
         let lineHeight = max(icon * 2, PostTypography(settings: settings).font(.time).lineHeight * 2)
-        return settings.value(of: AppearanceCatalog.actionBarSpacing) + settings.value(of: AppearanceCatalog.actionBarPadding) * 2 + lineHeight
+        return settings.layoutSpacing(.s3) + settings.value(of: AppearanceCatalog.actionBarPadding) * 2 + lineHeight
     }
 
     /// 開いたアクションバーを、上の端から下へ、まわりのアイテムと同じスプリングで切り抜いて現す。

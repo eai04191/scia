@@ -166,6 +166,42 @@ class EmojiLabel: TextKitLabel {
     /// 次に入れる文字列は、同じ投稿の本文を編集したもの。
     private var expectsTextEdit = false
 
+    /// 幅が変わる前の文字の並び。次に並べたときに幅が変わっていて、文字列も同じなら、編集で折り返しが変わるときと同じ動きで、文字を前の位置から新しい折り返しの位置へ動かす。
+    private var reflowStart: (width: CGFloat, text: String, placements: [Int: EmojiArrivalTransition.Placement], bars: [CGRect])?
+
+    /// 行の並びが変わる前に呼ぶ。幅が変わって折り返し直したときに、文字の並びを1コマで替えず、前の位置から動かす。
+    func prepareReflow() {
+        guard window != nil, bounds.width > 0, !isHidden, let shown = attributedText, shown.length > 0, textEditDuration() > 0, !UIAccessibility.isReduceMotionEnabled else { return }
+        let running = emojiArrival?.isRunning == true ? emojiArrival : nil
+        let placements = running?.currentPlacements(filling: []) ?? EmojiArrivalTransition.placements(of: shown, in: self, filling: [])
+        reflowStart = (bounds.width, shown.string, placements, running?.currentBars() ?? quoteBarFrames())
+    }
+
+    private func startReflowIfNeeded() {
+        guard let start = reflowStart else { return }
+        reflowStart = nil
+        guard abs(bounds.width - start.width) > 0.5, let attributedText, attributedText.string == start.text, !pendingEmojiArrival else { return }
+        cancelTextReplacement()
+        let previous = emojiArrival
+        emojiArrival = makeEditTransition(start: start.placements, startBars: start.bars, leaving: nil)
+        previous?.finish()
+        emojiArrival?.start(newText: attributedText)
+    }
+
+    /// 本文が編集されたときと、幅が変わって折り返し直したときの動き。どちらも同じ動きにする。
+    private func makeEditTransition(start: [Int: EmojiArrivalTransition.Placement], startBars: [CGRect], leaving: EmojiArrivalTransition.Leaving?) -> EmojiArrivalTransition {
+        EmojiArrivalTransition(
+            label: self,
+            start: start,
+            startBars: startBars,
+            duration: textEditDuration(),
+            fadesInNewCharacters: true,
+            newCharacterFadeDelay: AppDependencies.tuning.value(of: TuningCatalog.textEditNewCharacterFadeDelay),
+            leaving: leaving,
+            leavingFadeFraction: AppDependencies.tuning.value(of: TuningCatalog.textEditLeavingFadeFraction)
+        )
+    }
+
     /// 同じ投稿の本文が、編集で別の文字列に替わる前に呼ぶ。次に入れる文字列で、前と変わらない先頭と末尾の文字を、前の位置から新しい位置へ動かし、新しく入った文字を透明から不透明にする。
     /// なくなった文字は、前の位置で薄くして消す。
     func prepareTextEdit() {
@@ -188,16 +224,7 @@ class EmojiLabel: TextKitLabel {
         let image = leavingFrames.isEmpty ? nil : running == nil ? TextReplacementTransition.render(self) : TextReplacementTransition.shownImage(of: self)
         let leaving = image.map { EmojiArrivalTransition.Leaving(image: $0, size: bounds.size, frames: leavingFrames) }
         let previous = emojiArrival
-        emojiArrival = EmojiArrivalTransition(
-            label: self,
-            start: start,
-            startBars: startBars,
-            duration: duration,
-            fadesInNewCharacters: true,
-            newCharacterFadeDelay: AppDependencies.tuning.value(of: TuningCatalog.textEditNewCharacterFadeDelay),
-            leaving: leaving,
-            leavingFadeFraction: AppDependencies.tuning.value(of: TuningCatalog.textEditLeavingFadeFraction)
-        )
+        emojiArrival = makeEditTransition(start: start, startBars: startBars, leaving: leaving)
         previous?.finish()
         pendingEmojiArrival = true
         setNeedsLayout()
@@ -336,6 +363,7 @@ class EmojiLabel: TextKitLabel {
     override func layoutSubviews() {
         super.layoutSubviews()
         layoutAnimatedEmojis()
+        startReflowIfNeeded()
         if pendingTextReplacement, let attributedText {
             pendingTextReplacement = false
             textReplacement?.start(newText: attributedText)

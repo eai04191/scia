@@ -129,7 +129,7 @@ struct ThreadOpeningTests {
     @Test func focusReachesTopAfterHeightChanges() throws {
         let harness = try openThread(atWindowY: 500)
         defer { harness.tearDown() }
-        harness.settings.appearance.showsActionBar = false
+        harness.settings.removeFromLayout(.actionBar)
         harness.viewController.reconfigure([focusID])
         harness.viewController.toggleActionBar(for: focusID)
         let ancestors = StatusFactory.make(count: 30, startingAt: 900).reversed()
