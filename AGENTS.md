@@ -11,12 +11,12 @@ SciaはストリーミングAPIでタイムラインが流れる、手触りの�
 
 - `project.yml`: XcodeGenの定義。`Scia.xcodeproj`と`App/Info.plist`は生成物なのでコミットせず、直接編集しない。ターゲットや設定の変更は`project.yml`で行う
 - `Config/Local.xcconfig`（署名のチームなど）と`Config/CacheLocal.xcconfig`（コンパイルキャッシュの置き場所）は人ごとの設定で、コミットしない。なくてもシミュレーター向けにはビルドできる
-- `Packages/SciaCore`: UIに依存しないロジック。iOSとmacOSで共有するため、UIKit／AppKit／SwiftUIをimportしない。別のUIから何を使うかの入口は[docs/other-ui.md](docs/other-ui.md)。別のUIも使う部品を足したり、決まりをUIからSciaCoreへ移したりしたら、そのdocsにも足す
-- `Packages/MemoryCache`と`Packages/TextKit2Label`はSciaに依存しない部品で、パッケージを分けてコンパイラーで守る。絵文字やリンクを扱うラベルは、アプリでTextKit2Labelの`TextKitLabel`を派生させて作る。TextKit2LabelはUIKitに依存するので、テストは`make test`でシミュレーターで走る
+- `Packages/SciaCore`: UIに依存しないロジック。UIKit／AppKit／SwiftUIをimportしない。別のUIから何を使うかの入口は[docs/other-ui.md](docs/other-ui.md)。別のUIも使う部品を足したり、決まりをUIからSciaCoreへ移したりしたら、そのdocsにも足す
+- `Packages/MemoryCache`と`Packages/TextKit2Label`はSciaに依存しない部品。絵文字やリンクを扱うラベルは、アプリでTextKit2Labelの`TextKitLabel`を派生させて作る。TextKit2LabelはUIKitに依存するので、テストは`make test`でシミュレーターで走る
 
 ## 文書の使い分け
 
-- `docs/`はagentが読む文書で、人は読まない。人が読むのは`README.md`と`FEATURES.md`で、`docs/`とは別物として扱う
+- `docs/`はagentが読む文書で、人は読まない。人が読むのは`README.md`と`FEATURES.md`
 - 例外として、`docs/server-compatibility.md`は人も読む。ほかのMastodon互換の実装の開発者に見せるため、短く平易に書き、書き方はファイルの先頭のコメントに従う。ほかの実装のための手当てを足したり外したりしたら、合わせる
 - `README.md`と`FEATURES.md`の変更は、ユーザーが自分の端末で`Tools/human-review.sh approve <commit>`を走らせて承認するまで、mainに入らない。agentは承認を走らせず、`script`などで端末を作って入力を流し込むこともしない
 - `FEATURES.md`: Sciaでできることのリスト。使う人に見える機能を足したり変えたりしたら、ファイルの先頭のコメントに従って合わせる
@@ -30,7 +30,7 @@ SciaはストリーミングAPIでタイムラインが流れる、手触りの�
 ## コマンド
 
 - `make generate`: Xcodeプロジェクトを生成する
-- `make lint`: SwiftLintと、呼び出しや文字列の補間の形を構文木で調べる`Tools/SciaLint`と、書き直した造語を見つける`Tools/check-coined-words.py`と、Markdownの文の頭の短い主題のすぐあとの読点（「成功は、」）を見つける`Tools/check-pause-comma.py`で、決まりに反する書き方を検出する（`brew install swiftlint`が必要）。SciaLintの規則は`// scialint:disable:next <規則>`で、造語の検査はその行に`coined-words: allow`、読点の検査は`pause-comma: allow`と書いて外す
+- `make lint`: 決まりに反する書き方を検出する（`brew install swiftlint`が必要）。SciaLintの規則は`// scialint:disable:next <規則>`で、造語の検査はその行に`coined-words: allow`と書いて外す
 - `make test-core`: SciaCoreのテスト（macOS上、シミュレーター不要）
 - `make build`: シミュレーター向けにビルドする
 - `make test`: シミュレーターでテストする。`SIM='<端末>'`で指定もできるが、貸し借りする端末は借りているものしか受け付けない。端末のiOSの版で初めて走らせたときは、UIKitの公開されていない作りに頼る部分のUIテスト（`SciaSystemUITests`）も走らせる
@@ -43,10 +43,10 @@ SciaはストリーミングAPIでタイムラインが流れる、手触りの�
 ## シミュレーター
 
 - 動作確認とテストには`Scia 1`、`Scia 2`、`Scia 3`、`Scia 4`のどれかのシミュレーターを使う。どれもログイン済みで、ログインし直さずに済む
-- シミュレーターを触る直前に、`sim`のskillで端末を借り、触り終えたら返す。端末の操作の決まり（クリップボード、URLで画面を開く、iPadと`Scia Duo`、画面の読み方）は、そのskillにある
+- シミュレーターを触る直前に、`sim`のskillで端末を借り、触り終えたら返す。端末の操作の決まりはそのskillにある
 - iPadだけ、`Scia Duo`だけ、ダークモードだけのように、起きる端末や見た目が限られた不具合は、その中だけを変えて直す。ほかの端末や見た目にも効かせるときは、理由をcommit messageに書く。直したら、ほかの端末で見え方が変わっていないことも確かめる
 - 並行して作業するスレッドはworktreeも分ける。`make build`・`make test`はworktree直下の`DerivedData`、`make test-core`は`Packages/SciaCore/.build`を使うため、同じworktreeで同時に走らせると、ロック待ちで失敗したり成果物を上書きし合ったりする
-- 画面を足したら、`AppDestination`に開く先を足し、[docs/app-url.md](docs/app-url.md)の「開ける画面」にも書く。`scia://`のURLは、これから足すショートカットと同じ入り口を通る
+- 画面を足したら、`AppDestination`に開く先を足し、[docs/app-url.md](docs/app-url.md)の「開ける画面」にも書く
 
 ## 設計原則
 
@@ -59,7 +59,7 @@ SciaはストリーミングAPIでタイムラインが流れる、手触りの�
 - UIKitの動きは`UIView.animateSpring(duration:bounce:in:)`で書き、`UIViewPropertyAnimator`で動かすときは`UISpringTimingParameters(duration:bounce:)`で同じスプリングにする。`animateSpring`は、UIKitのスプリングを層のアニメーションで止まるところまで動かし、動いている間は120Hzを頼む。SwiftUIのスプリングを`UIView.animate(_:changes:completion:)`に渡す書き方は、アプリの中で毎コマ値を入れて動かすので、120Hzの画面でも60Hzで描かれる。`UIView.animate(withDuration:)`の既定の加減速や`usingSpringWithDamping`、`UIView.animate(springDuration:)`でも書かず、前の書き方で残っている動きは、その箇所に手を入れるときに置き換える。OSから渡る時間と曲線に合わせる動き（キーボードの出入りに付いて動く投稿欄など）は、渡された値のまま動かす
 - 画面の骨格、スクロール位置の制御、入力（入力欄、変換、キー操作、フォーカス）、ジェスチャーはUIKitで作る。中に入力もスクロール位置の精密な制御も持たない表示の部品は、SwiftUIで作れないかを先に考え、UIKitの画面に`UIHostingController`で載せる。Liquid Glassの組み方（`glassEffect`、`ConcentricRectangle`、`.containerShape`）をそのまま使えるため。UIKitで作った部品でLiquid Glassの不都合が出たら、SwiftUIへの置き換えを候補に入れる
 - `UIViewRepresentable`で包む部品は`sizeThatFits`で大きさを決める。中身が大きさの希望を変え続けて、並べ直しが止まらなくなることがあるため
-- 人が書く文字の入力欄は`GlyphLanguageTextView`か`GlyphLanguageTextField`で作り、ほかのUIKitの入力欄（検索欄、アラートの入力欄など）では`smartInsertDeleteType = .offOnMac`を入れる。スマート挿入は英字の後ろに「─」を貼ると「abc ─」のように、ペーストした文字の前に空白を足す。iOSでは設定のスマート句読点に従うので既定のままにし、Macで動くときだけ切る。MacではMacのスマート引用符とスマートダッシュを切っても空白が付いたため、iOSのキーボード設定が届いていないと見ている（直接は確かめていない）。SwiftUIの入力欄（`TextEditor`、`TextField`、`.searchable`）は、SwiftUIから切れない
+- 人が書く文字の入力欄は`GlyphLanguageTextView`か`GlyphLanguageTextField`で作り、ほかのUIKitの入力欄（検索欄、アラートの入力欄など）では`smartInsertDeleteType = .offOnMac`を入れる。スマート挿入は英字の後ろに「─」を貼ると「abc ─」のように、ペーストした文字の前に空白を足す。iOSでは設定のスマート句読点に従うので既定のままにし、Macで動くときだけ切る。SwiftUIの入力欄（`TextEditor`、`TextField`、`.searchable`）は、SwiftUIから切れない
 - `Form`や`List`で作る画面（設定、通報など）を作ったり変えたりするときは、[docs/form-list.md](docs/form-list.md)に従う
 - Mastodon APIの仕様は、公式ドキュメント（https://docs.joinmastodon.org/ ）で確認する。サーバー実装による差異は必要になった時点で個別に対応してテストに残す。要求はまずMastodonが想定している形で送り、ほかの実装への手当ては、その結果を見てから足す
 - サーバー（ほかのサーバーの利用者が書いた投稿や、fxtwitterの応答を含む）から来る件数、上限、URLは、読むところで`decodeCount`、`ServerLimit`、`decodeURL`で確かめる。読んだあとの計算でも、サーバーの値から作った数（縦横比や割合）を整数に直す前に、範囲に収める
@@ -81,12 +81,12 @@ SciaはストリーミングAPIでタイムラインが流れる、手触りの�
 - 使う人に見える文言の引用は`“”`で書く
 - 状態の文言の「中」は進行中だけに使い、完了した状態は「接続済み」のように「済み」と書く。進行中の表示（「読み込み中」など）の末尾に「…」を付けない。長い文言の末尾が「…」で切れたのと見分けられないため
 - 対象が画像だけなら「画像」、動画・GIF・音声を含むなら「メディア」と書く。代替テキストや閲覧注意のように種類を問わず付くものを、「画像」と書かない
-- 操作に伴って起きることは受け身で書く（「ウェブサイトからはログアウトされます。」）。操作の目的ではなく、ついでに起きることだと読めるようにするため
+- 操作に伴って起きることは受け身で書く（「ウェブサイトからはログアウトされます。」）
 - VoiceOverのヒント（`accessibilityHint`）は、文として句点で終える
 - 「接続の状態」の画面（`ConnectionStatusView`）は開発者が見る画面なので、ポーリングなどの用語をそのまま使う
-- 投稿がサーバーのフィルターに該当することは、「当たる」ではなく「一致する」と書く。使う人に見える文言だけでなく、コメント、テストの説明、カタログの見出しも揃える。残しておくと、あとの作業がその言い方に引きずられるため
+- 投稿がサーバーのフィルターに該当することは、「当たる」ではなく「一致する」と書く。使う人に見える文言だけでなく、コメント、テストの説明、カタログの見出しも揃える
 - コメント、docs、テストの説明、カタログやチューニングの見出しでは、iOSやプログラミングで通じる用語を使い、和語に言い換えない。「払う」は「スワイプ」、「弾み」「ばね」は「バウンス」「スプリング」、「札」は添付ファイルなら「バッジ」・返信先や編集なら「ラベル」、閲覧注意の「覆い」は「ぼかし」、「畳む」は「折りたたむ」、「台本」は「シナリオ」、辞書の「鍵」は「キー」と書く。「印」は1語で済ませず、アイコン、チェックマーク、記号、インジケーターなど指すものの名前で書く <!-- coined-words: allow -->
-- 画面の部品を指やポインタで操作することは、docsとコメントでは「選択」と書く。iPadでポインタを使うときも含むため。使う人に見える文言と、カタログの見出しやテストの文字列は、`ios_wording`に従って「タップ」と書く
+- 画面の部品を指やポインタで操作することは、docsとコメントでは「選択」と書く。使う人に見える文言と、カタログの見出しやテストの文字列は、`ios_wording`に従って「タップ」と書く
 
 ## 手触りに関わる変更の検証
 
@@ -96,9 +96,9 @@ SciaはストリーミングAPIでタイムラインが流れる、手触りの�
 
 - スクロール位置: 新着の挿入、ギャップの読み込み、再接続に加え、タイムラインの上にモーダルビューを開閉する操作（添付ファイルのビューアなど）の前後でも、基準セルの画面上の位置が変わらないことをテストで確認する
 - タイムラインの行を足す・消す・再描画する経路を足したら、[docs/vision.md](docs/vision.md)の「タイムラインの動き」のどれに当たるかを決め、`setEntries`の`animatesRemoval`などで渡す。使う人の操作で消えるのに動かない、操作によらない変化で読んでいる行が動く、のどちらも起こさないよう、動くかどうかをテストに残す
-- 動き: アニメーションの途中でも操作を止めない。確認ではチューニングで時間を一時的に伸ばしたうえで、動いている途中に次の操作（開く途中にスワイプする、閉じた直後に別の画像をタップする、閉じる途中にスクロールするなど）を送る。1操作ずつ送る確認では間合いの問題に気づけない
+- 動き: アニメーションの途中でも操作を止めない。確認ではチューニングで時間を一時的に伸ばしたうえで、動いている途中に次の操作（開く途中にスワイプする、閉じた直後に別の画像をタップする、閉じる途中にスクロールするなど）を送る
 - トランジション: 本物のビューの代わりに複製を動かす開閉（ビューアの開閉、投稿欄とカプセルのあいだなど）を足したり変えたりしたら、動き始めと着地の両端で、複製と本物の見え方が一コマで切り替わらないかを、[docs/motion-verification.md](docs/motion-verification.md)の項目ごとに録画で確かめる。動いている途中のコマだけを見て済ませない
-- 動きを確かめる前に、[docs/motion-verification.md](docs/motion-verification.md)を読む。時間を伸ばした録画、位置を決めるドラッグ、当たり判定の表示、lldbでの調べ方、hitchの測り方がある
+- 動きを確かめる前に、[docs/motion-verification.md](docs/motion-verification.md)を読む
 - 実物で出しにくい状態は検証のための`scia-debug://`のURLで作る。確かめる前に[docs/debug-urls.md](docs/debug-urls.md)を読み、同じ仕組みを作らない。検証の機能やデバッグメニューの項目を足したら、そこに足す
 - 部品の見た目を足したり変えたりしたら、[docs/component-catalog.md](docs/component-catalog.md)に従って、部品カタログの状態を合わせ、報告に書く
 - 「投稿の見た目」の項目や見本、投稿の行の描き方を変えたら、[docs/appearance.md](docs/appearance.md)の「変えたときの確かめ」で、すべての項目と選択肢の前後を並べた画像を全部見る
@@ -134,5 +134,5 @@ SciaはストリーミングAPIでタイムラインが流れる、手触りの�
 - 作業branchが`claude/epic-feistel-987485`のようにランダムな名前なら、作業を始めたら最初に`git branch -m`で`claude/fix-profile-open-race`のような名前へrenameする。`claude/`は残し、その後ろを種別と中身の分かる名前にする
 - commit messageはConventional Commitsで書く。将来git-cliffでリリースノートを自動生成し、`feat:`（使う人に見える機能の追加）、`fix:`（使う人が遭遇する不具合の修正）、`perf:`（使う人が体感する性能の改善）だけを使う人向けの変更として載せる。開発のための変更（チューニングパネル、違和感レポート、検証ハーネス、ビルドやlintの設定など）は、`feat(dev):`、`fix(dev):`のようにdev scopeを付けてリリースノートから外し、使う人向けの変更とは別のcommitに分ける
 - pushはユーザーが行う（`make scheduled-push`で入れた毎朝の自動pushを含む）。agentはcommitまでで止め、pushやpush承認の依頼はしない
-- mainへは、ユーザーが`merge-to-main`スキルを明示的に起動したときだけ、`.agents/skills/merge-to-main`の手順で入れる。agentからは起動しない。共通の`tidy-ff-merge`は、`make check`と`make test`を通さないので使わない。mainは`make hooks`のhookが、`make check`と`make test`の両方が通った中身のcommitにしか動かさない
+- mainへは、ユーザーが`merge-to-main`スキルを明示的に起動したときだけ、`.agents/skills/merge-to-main`の手順で入れる。共通の`tidy-ff-merge`は、`make check`と`make test`を通さないので使わない。mainは`make hooks`のhookが、`make check`と`make test`の両方が通った中身のcommitにしか動かさない
 - worktreeの中ではfixup commitを作ることも、`rebase --autosquash`で元のcommitへまとめることも、確認なしで行ってよい。後ろに載ったユーザーのcommitのhashが作り直されても構わない
