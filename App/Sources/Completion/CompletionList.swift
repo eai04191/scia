@@ -38,7 +38,7 @@ final class CompletionList: UIView {
     var rows: [Row] { model.rows }
 
     /// 下から並べる。入力の上に出すときにtrue、打っている行の下に出すときにfalseにする。
-    /// 並び（データの順）は優先する順のまま、見た目だけを逆にする。VoiceOverは、いちばん優先する候補から読み上げる。
+    /// 並び（データの順）は優先する順のまま、表示だけを逆にする。VoiceOverは、いちばん優先する候補から読み上げる。
     var growsUpward: Bool {
         get { model.growsUpward }
         set { model.growsUpward = newValue }
@@ -206,7 +206,7 @@ private final class CompletionListModel {
     @ObservationIgnored var rowFadeDuration: TimeInterval = 0.25
     var userDisplaySettings: AppSettings?
     @ObservationIgnored var settings = AppDependencies.settings
-    /// 候補の、読む見た目の項目（docs/appearance.mdの「設定の画面の作り方」）。
+    /// 候補の、読む外観の項目（docs/appearance.mdの「設定の画面の作り方」）。
     var reads: AccountLabelAppearance {
         AccountLabelAppearance(AppearanceSource(settings: settings))
     }
@@ -225,7 +225,7 @@ private struct CompletionListView: View {
         let row: CompletionList.Row
     }
 
-    /// 下から並べるときは、見た目だけを逆に並べる。
+    /// 下から並べるときは、表示だけを逆に並べる。
     ///
     /// 行には、番号ではなく、この時点でコピーした行の中身を渡す。番号だけを渡して描くときに`model.rows`を読むと、
     /// 候補が減った直後にSwiftUIが古い番号の行を再描画し、範囲外を読んで落ちた（実機で、自分のタグから検索の結果に入れ替わるとき）。
@@ -393,7 +393,7 @@ private struct CompletionRowView: View {
             }
         }
         .padding(.horizontal, 4)
-        // 見た目が下からでも、いちばん優先する候補から読み上げる。
+        // 表示が下からでも、いちばん優先する候補から読み上げる。
         .accessibilitySortPriority(Double(rowCount - index))
     }
 

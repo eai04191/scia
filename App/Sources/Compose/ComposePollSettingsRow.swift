@@ -53,7 +53,7 @@ final class ComposePollSettingsRow: UIView {
     private lazy var hosting = UIHostingController(rootView: ComposePollSettingsView(model: model))
     /// 段階ごとの幅と行の高さを測るホスト。画面には置かない。
     private lazy var measuring = UIHostingController(rootView: AnyView(EmptyView()))
-    /// 灰色のボタンの標準の地の色を、見た目のモードに合わせて読むためのボタン。画面には置かない。
+    /// 灰色のボタンの標準の地の色を、外観モードに合わせて読むためのボタン。画面には置かない。
     private let colorSource = UIButton(configuration: .gray())
     /// 測った、段階ごとの行の幅と、行の高さ。締め切りの文字かDynamic Typeが変わったら測り直す。
     private var fitting: (widths: [(length: SettingsLabelLength, width: CGFloat)], height: CGFloat)?

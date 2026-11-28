@@ -210,7 +210,7 @@ readme-screenshots: generate
 	Tools/readme-screenshots.sh '$(SIM)'
 
 ## READMEに載せるアイコンの絵を、.iconから描き出す。アイコンを変えたら描き出し直してcommitする
-## ライトはふだんの見た目、ダークはホーム画面のダークモードと同じ見た目にする。128ptで出すので、App Storeのアイコンと同じ1024pxで描き出し、劣化なしのWebPにする
+## ライトはふだんの描き分け、ダークはホーム画面のダークモードと同じ描き分けにする。128ptで出すので、App Storeのアイコンと同じ1024pxで描き出し、劣化なしのWebPにする
 ## cwebpはbrew install webpで入れる
 ICTOOL = $(shell xcode-select -p)/../Applications/Icon Composer.app/Contents/Executables/ictool
 readme-icons:

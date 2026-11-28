@@ -1,7 +1,7 @@
 public import CoreGraphics
 import Foundation
 
-/// プロフィールのアバターやヘッダー画像から作る、カードの色。画像を代表する色を、見た目の印象を変えない範囲で少し鮮やかにする。
+/// プロフィールのアバターやヘッダー画像から作る、カードの色。画像を代表する色を、色の印象を変えない範囲で少し鮮やかにする。
 /// 平均色は、色の違う部分が打ち消し合ってくすむため、色相ごとに数えて一番強い色相を選び、その色相の画素だけを混ぜる。
 /// 混ぜた色の明るさは残す。明るさを色相ごとの一番鮮やかに出せる明るさへ寄せると、淡い桃色が赤に、茶色がオレンジになるため。
 /// 色がほとんどない画像（白黒の絵や灰色の写真）では、画像の平均の明るさの灰色にする。白黒も、その人の色として見せるため。
@@ -295,7 +295,7 @@ public struct DisplayP3Color: Equatable, Sendable {
 }
 
 /// 文字と地に求めるコントラスト。WCAG 2.1の比とAPCAのLcの絶対値の、両方に届くことを求める。
-/// APCAで見た目の読みやすさを、WCAG 2.1でアクセシビリティの基準（AppleのSufficient Contrastも同じ比で測る）を守る。
+/// APCAで知覚上の読みやすさを、WCAG 2.1でアクセシビリティの基準（AppleのSufficient Contrastも同じ比で測る）を守る。
 public struct ContrastTarget: Equatable, Sendable {
     /// WCAG 2.1のコントラスト比の下限。
     public var ratio: Double

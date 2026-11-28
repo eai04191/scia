@@ -1,7 +1,7 @@
 import Foundation
 
 /// 設定の画面に何を、どの順で、どんな名前で並べるか。どのUIも同じ並びと名前にするため、UIはセクションと行を上から順に描くだけにする。
-/// 行の見た目（スイッチ、選択、値の行）と、分類の行に添えるアイコンと色は、UIが決める。
+/// 行の形（スイッチ、選択、値の行）と、分類の行に添えるアイコンと色は、UIが決める。
 public struct SettingsSection: Hashable, Sendable {
     public var header: String?
     /// セクションの下の説明。Markdownのリンクを含むことがある。
@@ -157,7 +157,7 @@ extension SettingsPage {
     }
 
     /// 画面の題。
-    /// この画面のコンポーネントが読む見た目の項目。持ち主に従う項目の行を出す（docs/appearance.mdの「設定の画面の作り方」）。
+    /// この画面のコンポーネントが読む外観の項目。持ち主に従う項目の行を出す（docs/appearance.mdの「設定の画面の作り方」）。
     @MainActor
     public var appearanceReads: (any AppearanceReads.Type)? {
         switch self {
@@ -247,7 +247,7 @@ extension SettingsPage {
     }
 
     /// 画面に並べるセクション。並びが決まっている画面だけが返す。
-    /// 見た目の選択肢と数値を並べる画面（`appearance`、`notificationAppearance`）は`AppearanceGroup`と`AppearanceChoices`に、
+    /// 外観の選択肢と数値を並べる画面（`appearance`、`notificationAppearance`）は`AppearanceGroup`と`AppearanceChoices`に、
     /// 対象の操作の画面は`ObjectActionsScreen`に、項目を並べ替える画面は`MenuLayout`に、ストレージは`StorageBreakdown`と`StorageRemoveTarget`にある。
     ///
     /// UIが出せない行（OSの版で使えない自動翻訳など）は、UIが除く。除いて空になったセクションは出さない。

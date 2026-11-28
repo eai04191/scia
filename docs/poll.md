@@ -58,7 +58,7 @@
 
 ## 投票の終了の通知
 
-- 投票の終了の通知はホームの投稿と同じ見た目で出す（[notification-display.md](notification-display.md)の「種類ごとの見せ方」）。投票は締め切った投稿と同じく結果の形になる
+- 投票の終了の通知はホームの投稿と同じ形で出す（[notification-display.md](notification-display.md)の「種類ごとの見せ方」）。投票は締め切った投稿と同じく結果の形になる
 
 ## 投票を作る
 

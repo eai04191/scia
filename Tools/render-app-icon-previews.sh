@@ -18,7 +18,7 @@ for other in AppIconLight AppIconTry; do
     fi
 done
 
-# ダークや色付きの描き分けでは2つのアイコンがほぼ同じ見た目になり、選ぶ手がかりにならないため、ダークモードでも通常の見た目だけを描き出す
+# ダークや色付きの描き分けでは2つのアイコンがほぼ同じ絵になり、選ぶ手がかりにならないため、ダークモードでも通常の描き分けだけを描き出す
 # 「青地に白」の行（AppIconPreview）には、ホーム画面と同じ絵が出るよう、このビルドの主アイコン（project.ymlのSCIA_APP_ICON）を描く
 for pair in "$SCIA_APP_ICON:AppIcon" AppIconLight:AppIconLight; do
     source=${pair%%:*}
@@ -29,7 +29,7 @@ for pair in "$SCIA_APP_ICON:AppIcon" AppIconLight:AppIconLight; do
         --platform iOS --rendition Default --width 180 --height 180 --scale 1 >/dev/null
 done
 
-# 「投稿の見た目」の見本のアバターとカスタム絵文字に使う、角まで絵の詰まった四角の静止画と、軌跡がうねるアニメーション版の動画（App/Sources/Settings/PreviewImages.swift）。
+# 「外観」の「投稿」の見本のアバターとカスタム絵文字に使う、角まで絵の詰まった四角の静止画と、軌跡がうねるアニメーション版の動画（App/Sources/Settings/PreviewImages.swift）。
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 /usr/bin/python3 "$SRCROOT/Tools/render-preview-avatar.py" "$ictool" "$SRCROOT/App/Resources/$SCIA_APP_ICON.icon" "$work" \

@@ -3,7 +3,7 @@ import Testing
 import UIKit
 @testable import Scia
 
-/// 絵文字のリアクションの列。投稿では「投稿の見た目」の値で並べる。
+/// 絵文字のリアクションの列。投稿では「外観」の「投稿」の値で並べる。
 @MainActor
 @Suite(.failureState)
 struct ReactionChipsViewTests {

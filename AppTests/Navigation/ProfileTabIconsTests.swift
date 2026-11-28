@@ -135,7 +135,7 @@ private struct RGBA {
 }
 
 private extension UIColor {
-    /// 明るい見た目での色を、8ビットの成分にする。
+    /// ライトモードでの色を、8ビットの成分にする。
     var resolvedRGBA: RGBA {
         var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
         resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)).getRed(&red, green: &green, blue: &blue, alpha: &alpha)

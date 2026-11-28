@@ -145,7 +145,7 @@ struct AppearanceEditorTests {
             let highlight = try #require(AppearanceHighlight(item), "\(item.id)に示す場所がありません")
             #expect(highlight.locate(in: rows) != nil, "\(item.id)の場所が見本にありません")
         }
-        // 「通知の見た目」のテキストの選択肢は、通知の見本で確かめる（`NotificationAppearanceEditorTests`）。
+        // 「外観」の「通知」のテキストの選択肢は、通知の見本で確かめる（`NotificationAppearanceEditorTests`）。
         let notificationChoices = Set(NotificationAppearancePage.all.flatMap(\.choices))
         for choice in AppearanceChoice.allCases where !notificationChoices.contains(choice) {
             #expect(AppearanceHighlight(choice)?.locate(in: rows) != nil, "\(choice)の場所が見本にありません")
@@ -205,7 +205,7 @@ struct AppearanceEditorTests {
     @Test(arguments: AppearancePage.all)
     func pageSampleElementsAreAllNeeded(page: AppearancePage) throws {
         let focuses = page.values.map { AppearanceFocus.value($0) } + page.choices.map { AppearanceFocus.choice($0) }
-        // 項目のない画面（項目を「引用の見た目」へ移した「引用」）の要素は、置き方を変えるときに部品を見せるために足す。
+        // 項目のない画面（項目を「外観」の「引用」へ移した「引用」）の要素は、置き方を変えるときに部品を見せるために足す。
         guard !focuses.isEmpty else { return }
         var variants = [AppSettings(defaults: TestScratch.defaults("AppearanceEditorTests-needed"))]
         for choice in page.choices {
@@ -252,7 +252,7 @@ struct AppearanceEditorTests {
         }
     }
 
-    /// 投稿の中ではなく、上下の投稿とのあいだの見た目を決める項目。投稿が1件だけでは、隣の投稿とどう並ぶかが分からない。
+    /// 投稿の中ではなく、上下の投稿とのあいだの見え方を決める項目。投稿が1件だけでは、隣の投稿とどう並ぶかが分からない。
     private static let betweenPosts: Set<AppearanceFocus> = [
         .value(AppearanceCatalog.rowPaddingTop),
         .value(AppearanceCatalog.rowPaddingBottom),
@@ -489,7 +489,7 @@ struct AppearanceEditorTests {
         #expect((row[.reactionGlowIcons] != nil) == (icons != .none))
     }
 
-    /// 「片方だけのときは全幅を光らせる」は、片方だけをした見本の投稿の光を示す。両方をした投稿では、切り替えても見た目が変わらないため。
+    /// 「片方だけのときは全幅を光らせる」は、片方だけをした見本の投稿の光を示す。両方をした投稿では、切り替えても見え方が変わらないため。
     @Test func fillsWidthChoiceShowsGlowOfSingleReaction() throws {
         let rows = layOutSamples(try makeSettings())
         let found = try #require(AppearanceHighlight(AppearanceChoice.reactionGlowFillsWidthWhenAlone)?.locate(in: rows))

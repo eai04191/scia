@@ -1,4 +1,4 @@
-/// 引用のレイアウトの部品ごとの、読む見た目の項目（docs/appearance.mdの「設定の画面の作り方」）。「引用の見た目」の部品の画面に並べる項目は、ここから求める。
+/// 引用のレイアウトの部品ごとの、読む外観の項目（docs/appearance.mdの「設定の画面の作り方」）。「外観」の「引用」の部品の画面に並べる項目は、ここから求める。
 public enum QuotePartAppearance {
     public typealias C = AppearanceCatalog
     public typealias T = AppearanceTexts
@@ -70,7 +70,7 @@ public enum QuotePartAppearance {
         }
     }
 
-    /// カードの中のメディアは、並べ方のほかは、投稿のメディアと同じ見た目にする。「投稿と同じ」の並べ方も、投稿のメディアに従う。
+    /// カードの中のメディアは、並べ方のほかは、投稿のメディアと同じ形にする。「投稿と同じ」の並べ方も、投稿のメディアに従う。
     public struct Media: AppearanceReads {
         public let arrangement: EmbedMediaArrangement
         public let post: PostPartAppearance.Media
@@ -97,7 +97,7 @@ public enum QuotePartAppearance {
     }
 }
 
-/// 通知のレイアウトの部品ごとの、読む見た目の項目（docs/appearance.mdの「設定の画面の作り方」）。「通知の見た目」の部品とグループの画面に並べる項目は、ここから求める。
+/// 通知のレイアウトの部品ごとの、読む外観の項目（docs/appearance.mdの「設定の画面の作り方」）。「外観」の「通知」の部品とグループの画面に並べる項目は、ここから求める。
 public enum NotificationPartAppearance {
     public typealias N = NotificationAppearanceCatalog
     public typealias T = AppearanceTexts
@@ -123,7 +123,7 @@ public enum NotificationPartAppearance {
         }
     }
 
-    /// 通知の行の、行の余白とアバターの列の幅。行の余白は通知の値で決め、アバターの列の幅は「投稿の見た目」に従う（docs/appearance.mdの「通知の見た目」）。
+    /// 通知の行の、行の余白とアバターの列の幅。行の余白は通知の値で決め、アバターの列の幅は「外観」の「投稿」に従う（docs/appearance.mdの「「外観」の「通知」」）。
     public struct Row: AppearanceReads {
         public let paddingTop: Double
         public let paddingBottom: Double
@@ -182,7 +182,7 @@ public enum NotificationPartAppearance {
         }
     }
 
-    /// 注意書きは、投稿と同じ部品で描き、見た目は「投稿の見た目」で決める（docs/notification-layout.md）。
+    /// 注意書きは、投稿と同じ部品で描き、外観は「外観」の「投稿」で決める（docs/notification-layout.md）。
     public struct Spoiler: AppearanceReads {
         public init(_ s: AppearanceSource) {}
     }
@@ -273,8 +273,8 @@ public struct NotificationRowAppearance {
     }
 }
 
-/// 人の行（フォロー一覧などの行）の、読む見た目の項目。設定の画面は持たないので、どの項目も持ち主に従って読む（docs/appearance.mdの「設定の画面の作り方」）。
-/// 行の余白とアバターの大きさは、同じ一覧に並ぶ投稿の行と揃えるため「投稿の見た目」に従う。
+/// 人の行（フォロー一覧などの行）の、読む外観の項目。設定の画面は持たないので、どの項目も持ち主に従って読む（docs/appearance.mdの「設定の画面の作り方」）。
+/// 行の余白とアバターの大きさは、同じ一覧に並ぶ投稿の行と揃えるため「外観」の「投稿」に従う。
 public struct AccountRowAppearance: AppearanceReads {
     public let margins: PostPartAppearance.Row
     public let avatarSize: Double

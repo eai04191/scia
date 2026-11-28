@@ -13,7 +13,7 @@ final class EmbeddedPostView: UIButton {
         /// 本文と添付ファイルの下に並べる1行。引用元の投票や、引用元がさらに引用していることを示す。
         struct Note: Equatable {
             var text: NSAttributedString
-            /// 選択できる見た目にし、選択をカードに渡さず受ける。
+            /// 選択できる表示にし、選択をカードに渡さず受ける。
             var isPressable: Bool
         }
 
@@ -107,11 +107,11 @@ final class EmbeddedPostView: UIButton {
         didSet { accountInteraction?.target = accountTarget }
     }
     private var accountInteraction: ObjectInteraction?
-    /// 注意書きかフィルターの警告が選択されたときに、選択したボックスの種類を渡して呼ぶ。開閉した状態を持つのは置く側で、適用し直すまで見た目は変わらない。
+    /// 注意書きかフィルターの警告が選択されたときに、選択したボックスの種類を渡して呼ぶ。開閉した状態を持つのは置く側で、適用し直すまで表示は変わらない。
     var onToggleSpoiler: ((PostBodyContent.Spoiler.Kind) -> Void)?
     /// 選択できる補足の行がタップされたときに、何番目の行かを渡して呼ぶ。
     var onSelectNote: ((Int) -> Void)?
-    /// 切った本文の「続きを読む」が選択されたときに呼ぶ。広げた状態を持つのは置く側で、適用し直すまで見た目は変わらない。
+    /// 切った本文の「続きを読む」が選択されたときに呼ぶ。広げた状態を持つのは置く側で、適用し直すまで表示は変わらない。
     var onExpandBody: (() -> Void)?
     /// 名前とハンドルの「続きを読む」がタップされたときに、部品を渡して呼ぶ。
     var onExpandText: ((QuoteLayoutPart) -> Void)?
@@ -482,7 +482,7 @@ final class EmbeddedPostView: UIButton {
         addShift(move, to: layer)
     }
 
-    /// 「投稿の見た目」と「引用の見た目」のプレビューで、部品の場所を示すための枠。`space`の座標で返す。
+    /// 「外観」の「投稿」と「外観」の「引用」のプレビューで、部品の場所を示すための枠。`space`の座標で返す。
     func previewFrames(in space: UIView) -> AppearancePreviewFrames {
         var frames: AppearancePreviewFrames = [
             .xPost: previewFrame(in: space),
@@ -558,7 +558,7 @@ extension EmbeddedPostView {
         return result
     }
 
-    /// 幅`width`のカードの高さ。上下の余白は、中身の見た目の上端と下端（作者の行や本文の字面など）から取る。
+    /// 幅`width`のカードの高さ。上下の余白は、中身の視覚上の上端と下端（作者の行や本文の字面など）から取る。
     func fittingHeight(width: CGFloat) -> CGFloat {
         guard let content else { return 0 }
         let measure = layoutResult(width: width)?.measure

@@ -52,7 +52,7 @@ struct RichTextRenderer: Sendable {
     var displayScale: CGFloat
 
     /// - Parameter settings: 描くウィンドウに開いたアカウントの設定。リンクの下線とカスタム絵文字ごとの描き方を、ここから決める。
-    /// 見た目の項目（絵文字の字形、カスタム絵文字を動かすか）は、使い手が自分の読む型から読んで渡す（docs/appearance.mdの「設定の画面の作り方」）。
+    /// 外観の項目（絵文字の字形、カスタム絵文字を動かすか）は、使い手が自分の読む型から読んで渡す（docs/appearance.mdの「設定の画面の作り方」）。
     /// 引用のインデントと縦線は、渡さなければ項目の既定の値にする。本文のほかの文字は、本文の値を借りないため。
     @MainActor
     init(
@@ -140,8 +140,8 @@ struct RichTextRenderer: Sendable {
         case failed
 
         /// 同じURLの画像なら、描き方が同じになるものを等しいとする。ストアはURLごとに一番高く読んだ1枚だけを持つので、ほかの画面が大きいサイズで再読み込みすると画像が替わるが、
-        /// 前の画像が描く高さに足りていれば（`EmojiImageStore.upscaleTolerance`まで）、どちらで描いても見た目は変わらない。替わるたびに作り直すと、
-        /// すでに絵文字を描けている本文を、見た目の変わらないまま作り直すため。
+        /// 前の画像が描く高さに足りていれば（`EmojiImageStore.upscaleTolerance`まで）、どちらで描いても見え方は変わらない。替わるたびに作り直すと、
+        /// すでに絵文字を描けている本文を、見え方の変わらないまま作り直すため。
         static func == (lhs: Self, rhs: Self) -> Bool {
             switch (lhs, rhs) {
             case (.loaded(let lhs, let height), .loaded(let rhs, _)):
@@ -354,7 +354,7 @@ struct RichTextRenderer: Sendable {
     /// 足した部分の地の色。
     private static let insertedTint = UIColor.systemGreen.withAlphaComponent(0.25)
 
-    /// 差分の変わり方ごとに、文字に重ねる見た目。
+    /// 差分の変わり方ごとに、文字に重ねる属性。
     static func attributes(for change: DiffChange) -> [NSAttributedString.Key: Any] {
         switch change {
         case .unchanged:

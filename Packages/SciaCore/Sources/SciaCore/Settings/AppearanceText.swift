@@ -1,4 +1,4 @@
-/// 「投稿の見た目」「通知の見た目」「引用の見た目」の、部品が表示するテキスト。決まりはdocs/appearance.mdの「テキスト」にある。
+/// 「外観」の「投稿」「外観」の「通知」「外観」の「引用」の、部品が表示するテキスト。決まりはdocs/appearance.mdの「テキスト」にある。
 /// 部品はテキストごとに、名前、既定の大きさと太さ、入りうる絵文字を宣言するだけにし、項目（大きさ、太さ、絵文字の倍率、カスタム絵文字の倍率、
 /// カスタム絵文字を表示、カスタム絵文字のアニメーション）は宣言から作る。
 public struct AppearanceText: Sendable, Hashable, Identifiable {
@@ -77,7 +77,7 @@ public struct AppearanceText: Sendable, Hashable, Identifiable {
     }
 }
 
-/// 部品が持つテキストの宣言。既定は今の見た目のままにし、ほかの項目を借りていた絵文字の項目は、借りていた項目の既定値（倍率1、表示、アカウント設定に従う）にする。
+/// 部品が持つテキストの宣言。既定は今の表示のままにし、ほかの項目を借りていた絵文字の項目は、借りていた項目の既定値（倍率1、表示、アカウント設定に従う）にする。
 public enum AppearanceTexts {
     // MARK: 投稿
 
@@ -144,12 +144,12 @@ public enum AppearanceTexts {
     /// メンションなどの投稿として出す通知の、誰が何をしたかを示すコンテキスト。
     public static let notificationContext = AppearanceText(id: "notificationContext", name: "コンテキスト", emojis: .custom, highlight: .part(.contextLine))
 
-    /// 「投稿の見た目」と「引用の見た目」のテキスト。
+    /// 「外観」の「投稿」と「外観」の「引用」のテキスト。
     public static let post: [AppearanceText] = [
         body, name, handle, time, edited, contextName, contextSecondary, contextLabel, spoiler, spoilerButton, spoilerText, filterWarning, filterWarningButton,
         linkCardTitle, linkCardDetail, pollOption, pollFooter, reaction, actionBarCounts, filterNote, quoteName, quoteHandle, quoteBody,
     ]
-    /// 「通知の見た目」のテキスト。
+    /// 「外観」の「通知」のテキスト。
     public static let notification: [AppearanceText] = [notificationHeader, notificationAccount, notificationQuotedBody, notificationQuotedNote, notificationContext]
     public static let all: [AppearanceText] = post + notification
 

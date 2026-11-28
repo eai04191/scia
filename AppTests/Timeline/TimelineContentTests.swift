@@ -57,7 +57,7 @@ struct TimelineContentTests {
         #expect(element.accessibilityFrameInContainerSpace == laidOut)
     }
 
-    /// メンションはホームの投稿と同じ見た目にし、誰が何をしたかを示す通知のコンテキストを足す。
+    /// メンションはホームの投稿と同じ形にし、誰が何をしたかを示す通知のコンテキストを足す。
     @Test func mentionLooksLikePostWithContext() throws {
         let status = try #require(StatusFactory.make(count: 1, startingAt: 100).first)
         let notification = MastodonNotification(id: "1", type: .mention, createdAt: Date(timeIntervalSince1970: 0), account: status.account, status: status)

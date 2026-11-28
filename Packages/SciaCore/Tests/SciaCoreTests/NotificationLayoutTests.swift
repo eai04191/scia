@@ -10,7 +10,7 @@ struct NotificationLayoutTests {
         return MastodonNotification(id: "n", type: type, createdAt: Date(timeIntervalSince1970: 0), account: account, status: hasStatus ? status : nil)
     }
 
-    /// 相手の投稿を対象にする通知と、投票の終了の通知は、投稿と同じ見た目にする。
+    /// 相手の投稿を対象にする通知と、投票の終了の通知は、投稿と同じ形にする。
     @Test(arguments: [MastodonNotification.Kind.mention, .status, .quote, .update, .poll])
     func othersPostsAndEndedPollsLookLikePosts(_ type: MastodonNotification.Kind) {
         #expect(notification(type).layout == .post)

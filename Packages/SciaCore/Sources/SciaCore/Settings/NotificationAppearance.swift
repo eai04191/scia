@@ -1,8 +1,8 @@
-/// 「通知の見た目」の項目のリスト。値は「投稿の見た目」と同じく`AppSettings`が持ち、範囲の決め方も`AppearanceCatalog`に揃える。
+/// 「外観」の「通知」の項目のリスト。値は「外観」の「投稿」と同じく`AppSettings`が持ち、範囲の決め方も`AppearanceCatalog`に揃える。
 ///
-/// 通知のタイムラインに出るメンションなどの投稿は投稿として扱い、投稿の部品は「投稿の見た目」で決める。ここには、通知のために足す部品
+/// 通知のタイムラインに出るメンションなどの投稿は投稿として扱い、投稿の部品は「外観」の「投稿」で決める。ここには、通知のために足す部品
 /// （誰が何をしたかの行、種類のアイコン、まとめた通知のアバター、お気に入りやブーストで再掲する投稿の縮めた形）だけを置く。
-/// アバターの列の幅は「投稿の見た目」に従う。行の余白は、通知の行の値で決める。
+/// アバターの列の幅は「外観」の「投稿」に従う。行の余白は、通知の行の値で決める。
 /// 文字の大きさは、投稿の本文の文字との差で決める。
 public enum NotificationAppearanceCatalog {
     // MARK: 行の余白
@@ -55,6 +55,6 @@ public enum NotificationAppearanceCatalog {
         AppearanceGroup(id: "row", title: "余白", values: [rowPaddingTop, rowPaddingBottom, rowPaddingLeading, rowPaddingTrailing]),
     ]
 
-    /// 「通知の見た目」の数値の項目。テキストの項目を含む。
+    /// 「外観」の「通知」の数値の項目。テキストの項目を含む。
     public static let values: [AppearanceValue] = AppearanceTexts.notification.flatMap(\.values) + groups.flatMap(\.values)
 }

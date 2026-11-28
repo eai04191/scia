@@ -137,7 +137,7 @@ struct SettingsScreensTests {
         }
 
         #expect(AppearanceChoice.allCases.filter(settings.isModified) == [choice])
-        // 「引用の見た目」「通知の見た目」「全体」に並べる選択肢は、「投稿の見た目」ではなく、並べた画面の見た目を変えたことになる。
+        // 「外観」の「引用」「外観」の「通知」「全体」に並べる選択肢は、「外観」の「投稿」ではなく、並べた画面の外観を変えたことになる。
         let isQuoteChoice = AppearancePage.quoteChoices.contains(choice)
         let isNotificationChoice = NotificationAppearancePage.all.contains { $0.choices.contains(choice) }
         let isGlobalChoice = AppearancePage.global.choices.contains(choice)

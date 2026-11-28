@@ -1,6 +1,6 @@
 public import Foundation
 
-/// 「投稿の見た目」で選ぶ選択肢。既定値はプロパティの初期値に書く。
+/// 「外観」の「投稿」で選ぶ選択肢。既定値はプロパティの初期値に書く。
 /// 変わったかは既定の値（`AppearanceChoices()`）と比べ、既定に戻すときは既定の値を入れる。項目を並べ直さずに済むよう、1つの値にまとめている。
 public struct AppearanceChoices: Codable, Hashable, Sendable {
     public var statusTimeStyle: StatusTimeStyle = .relative
@@ -55,7 +55,7 @@ public struct AppearanceChoices: Codable, Hashable, Sendable {
     public var showsDirectVisibilitySymbol = true
     /// 編集済みのアイコンを、文字とアイコンのどちらで描くか。文字とアイコンの中身は、選び直しても残すよう、別に持つ。
     public var editedMarkStyle: EditedMarkStyle = .text
-    /// 編集済みのアイコンの文字。絵文字も入れられる。空なら、部品を消したのと同じ見た目にする。
+    /// 編集済みのアイコンの文字。絵文字も入れられる。空なら、部品を消したのと同じ表示にする。
     public var editedMarkText = "*"
     /// 編集済みのアイコンの、アイコンの名前（`UIImage(systemName:)`）。
     public var editedMarkSymbol = "pencil"

@@ -27,7 +27,7 @@ struct AppearanceLayoutBandKey: Equatable {
     var focus: AppearanceGuideFocus?
 }
 
-/// 「投稿の見た目」の見本。見本を並べたタイムラインを全部の高さで並べ、見本の場所の中で拡大と移動をする。
+/// 「外観」の「投稿」の見本。見本を並べたタイムラインを全部の高さで並べ、見本の場所の中で拡大と移動をする。
 /// ガイド線、強調表示、方眼を重ねる。決まりはdocs/appearance.mdの「プレビュー」にある。
 final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewDelegate {
     let timeline: TimelineViewController
@@ -1034,7 +1034,7 @@ final class AppearanceGuideOverlayView: UIView {
     enum Content {
         /// ガイド線、列と行の見出し、レイアウトの項目の帯。
         case guides
-        /// 触っている見た目の項目の強調表示。
+        /// 触っている外観の項目の強調表示。
         case highlight
     }
 
@@ -1324,7 +1324,7 @@ struct ZoomableAppearancePreview: UIViewControllerRepresentable {
     }
 }
 
-/// 「投稿の見た目」の見本の場所。高さは画面の高さの42%から始め、下のつまみで変えられる。保存しない（docs/appearance.mdの「見本の場所の高さ」）。
+/// 「外観」の「投稿」の見本の場所。高さは画面の高さの42%から始め、下のつまみで変えられる。保存しない（docs/appearance.mdの「見本の場所の高さ」）。
 struct ZoomableAppearancePreviewArea: View {
     let timeline: TimelineViewController
     let entries: [TimelineEntry]

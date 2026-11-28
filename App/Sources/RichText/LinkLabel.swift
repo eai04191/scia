@@ -32,7 +32,7 @@ final class LinkLabel: EmojiLabel {
     var truncationFadeWidth: CGFloat = CGFloat(LayoutOverflow.defaultFadeWidth) {
         didSet { if truncationFadeWidth != oldValue { setNeedsLayout() } }
     }
-    /// 「続きを読む」が選択されたときに呼ぶ。広げた状態を持つのは置く側で、`truncation`をnilにするまで見た目は変わらない。
+    /// 「続きを読む」が選択されたときに呼ぶ。広げた状態を持つのは置く側で、`truncation`をnilにするまで表示は変わらない。
     var onExpand: (() -> Void)?
     /// 幅ごとに決めた、本文を出す行数。高さを測るたびに並べ直さないよう、文字列か切る行数が変わるまで使い回す。
     private var lineLimits: [CGFloat: Int] = [:]
@@ -75,7 +75,7 @@ final class LinkLabel: EmojiLabel {
         return truncation != nil && lineLimit(forWidth: width) > 0
     }
 
-    /// 「続きを読む」の枠。ラベルの座標で返す。切っていなければnil。「投稿の見た目」のプレビューで示すのに使う。
+    /// 「続きを読む」の枠。ラベルの座標で返す。切っていなければnil。「外観」の「投稿」のプレビューで示すのに使う。
     var readMoreFrame: CGRect? {
         guard let readMoreButton, !readMoreButton.isHidden else { return nil }
         return readMoreButton.frame

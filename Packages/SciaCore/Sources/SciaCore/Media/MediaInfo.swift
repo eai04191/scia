@@ -14,7 +14,7 @@ public struct MediaInfo: Equatable, Sendable {
         }
     }
 
-    /// 分かるものだけを、見た目、ファイル、色、映像、時間、音声の順に並べる。
+    /// 分かるものだけを、解像度、ファイル、色、映像、時間、音声の順に並べる。
     public let lines: [Line]
 
     public init(_ attachment: MediaAttachment, details: MediaFileDetails? = nil) {

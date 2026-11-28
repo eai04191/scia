@@ -1,7 +1,7 @@
 public import Foundation
 
 /// 設定の画面と、アカウントの画面から開く画面（投稿のデフォルト、フィルター、通知のフィルタリング）に出す文言。どのUIも同じ文言で出すため、画面を描く側では書かない。
-/// 画面の題と行の名前は`SettingsPage`と`SettingsItem`に、見た目の項目の名前は`AppearanceCatalog`と`AppearanceChoice`にある。
+/// 画面の題と行の名前は`SettingsPage`と`SettingsItem`に、外観の項目の名前は`AppearanceCatalog`と`AppearanceChoice`にある。
 public enum SettingsTexts {
     /// シートを閉じるボタン。
     public static let done = "完了"
@@ -110,7 +110,7 @@ public enum SettingsTexts {
         }
         /// プリセットの画面の、アカウントごとの行のセクションの見出し。
         public static let accountsHeader = "アカウントごと"
-        /// アカウントの選ぶ画面の、割り当てない選択肢。選ぶとどの見た目になるかが分かるよう、アプリのプリセットの名前を添える。
+        /// アカウントの選ぶ画面の、割り当てない選択肢。選ぶとどの外観になるかが分かるよう、アプリのプリセットの名前を添える。
         public static func sameAsApp(name: String) -> String {
             "アプリと同じ（\(name)）"
         }
@@ -231,7 +231,7 @@ public enum SettingsTexts {
         public static let removedFromCache = "キャッシュから削除されていました。"
     }
 
-    /// 投稿の見た目と通知の見た目の画面。
+    /// 投稿の外観と通知の外観の画面。
     public enum Appearance {
         /// テキストの「文字」のセクションの見出し。テキストを複数持つ部品では、テキストの名前を付ける（docs/appearance.mdの「テキスト」）。
         public static func textSection(of text: AppearanceText, isNamed: Bool) -> String {
@@ -243,7 +243,7 @@ public enum SettingsTexts {
             isNamed ? "\(text.name)の絵文字" : "絵文字"
         }
 
-        /// 「投稿の見た目」のトップの、レイアウトのセクション。決まりはdocs/post-layout.mdの「プリセットとの関係」にある。
+        /// 「外観」の「投稿」のトップの、レイアウトのセクション。決まりはdocs/post-layout.mdの「プリセットとの関係」にある。
         public static let layoutSection = "レイアウト"
         public static let editLayout = "レイアウトを編集"
         public static let exportLayout = "レイアウトを書き出す"
@@ -283,9 +283,9 @@ public enum SettingsTexts {
             "“\(page.title())”を開く"
         }
 
-        /// 投稿の見た目の、すべてを戻すボタンの下に出す説明。
+        /// 投稿の外観の、すべてを戻すボタンの下に出す説明。
         public static let footer = "文字の大きさはiPhoneの文字サイズが標準のときの大きさです。本文はiPhoneの文字サイズに合わせて伸び縮みし、ほかの文字は本文との差を保ちます。"
-        /// 通知の見た目の、すべてを戻す行の下に出す説明。「投稿」の画面へのパスは、シェブロンでつないで描く。
+        /// 通知の外観の、すべてを戻す行の下に出す説明。「投稿」の画面へのパスは、シェブロンでつないで描く。
         public static var notificationFooter: PathText {
             PathText(before: "メンションなどの投稿の外観とアバターの列の幅は、", path: [SettingsPage.display.title(), SettingsPage.appearance.title()], after: "に従います。文字の大きさは投稿の本文との差を保ちます。")
         }
@@ -321,7 +321,7 @@ public enum SettingsTexts {
         public static let editHistoryMedia = "編集履歴のメディア"
         public static let scheduledStatusMedia = "予約投稿のメディア"
 
-        /// 設定の分類の画面（プロフィールなど）で、持ち主に従う見た目の項目の行を並べるセクションの見出し。
+        /// 設定の分類の画面（プロフィールなど）で、持ち主に従う外観の項目の行を並べるセクションの見出し。
         public static let followSection = "外観"
 
         /// 持ち主に従う項目の行の、名前の下に添える、値を変える画面への経路。設定の分類から始め、名前は括弧で囲まない（プリセットの比較の見出しと同じ書き方）。

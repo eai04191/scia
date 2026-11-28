@@ -3,7 +3,7 @@ public import CoreGraphics
 /// 見本に描くガイド線の、1つのコンテナの分。投稿と通知の見本で同じ描き方を使うため、部品は名前（`rawValue`）で持つ。
 public typealias AppearanceGuide = StackLayoutGuide<String>
 
-/// 「投稿の見た目」と「通知の見た目」の見本でガイド線を描く対象（docs/appearance.mdの「ガイド線」）。位置は、元のレイアウトでのルートからの子の番号の並び（`PartLayoutTree.path(of:)`）。
+/// 「外観」の「投稿」と「外観」の「通知」の見本でガイド線を描く対象（docs/appearance.mdの「ガイド線」）。位置は、元のレイアウトでのルートからの子の番号の並び（`PartLayoutTree.path(of:)`）。
 public enum AppearanceGuideFocus: Equatable, Sendable {
     /// トップの画面。グリッドの線と、列と行の見出しを描く。
     case overview

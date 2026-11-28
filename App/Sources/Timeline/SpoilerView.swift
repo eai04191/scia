@@ -72,12 +72,12 @@ final class SpoilerView: UIControl {
         NSLayoutConstraint.activate(paddingConstraints)
     }
 
-    /// 開閉のボタンの字面の枠。「投稿の見た目」のプレビューで場所を示すときに使う。
+    /// 開閉のボタンの字面の枠。「外観」の「投稿」のプレビューで場所を示すときに使う。
     func buttonPreviewFrame(in space: UIView) -> [CGRect]? {
         toggleBaselines.glyphsFrame(in: space)
     }
 
-    /// 注意書きの字面の枠。「投稿の見た目」のプレビューで、文字と開くボタンのあいだを示すときに使う。
+    /// 注意書きの字面の枠。「外観」の「投稿」のプレビューで、文字と開くボタンのあいだを示すときに使う。
     func textPreviewFrame(in space: UIView) -> [CGRect]? {
         textBaselines.glyphsFrame(in: space)
     }

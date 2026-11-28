@@ -1,5 +1,5 @@
-/// 投稿の行の部品ごとの、読む見た目の項目。投稿の行を組むコードは、部品ごとにこの型だけを受け取って読む。
-/// 「投稿の見た目」の部品の画面に並べる項目は、ここで読む項目から求める（docs/appearance.mdの「設定の画面の作り方」）。
+/// 投稿の行の部品ごとの、読む外観の項目。投稿の行を組むコードは、部品ごとにこの型だけを受け取って読む。
+/// 「外観」の「投稿」の部品の画面に並べる項目は、ここで読む項目から求める（docs/appearance.mdの「設定の画面の作り方」）。
 /// 並び順は、画面の中の並び順（文字のセクション、選んで決める項目、数値の項目のそれぞれの中で、読んだ順）になる。
 public enum PostPartAppearance {
     public typealias C = AppearanceCatalog
@@ -42,7 +42,7 @@ public enum PostPartAppearance {
         }
     }
 
-    /// 行の余白と区切り線。人の行も、行の余白はこれに従う（docs/appearance.mdの「通知の見た目」）。
+    /// 行の余白と区切り線。人の行も、行の余白はこれに従う（docs/appearance.mdの「「外観」の「通知」」）。
     public struct Row: AppearanceReads {
         public let showsSeparators: Bool
         public let paddingTop: Double
@@ -322,7 +322,7 @@ public enum PostPartAppearance {
         }
     }
 
-    /// カードの中の見た目は「引用の見た目」で決めるので、投稿の部品としては読まない。
+    /// カードの中の外観は「外観」の「引用」で決めるので、投稿の部品としては読まない。
     public struct Quote: AppearanceReads {
         public init(_ s: AppearanceSource) {}
     }

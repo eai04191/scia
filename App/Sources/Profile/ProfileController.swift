@@ -861,7 +861,7 @@ final class ProfileController {
 extension ProfileController: SessionStatusList {}
 
 extension ProfileController {
-    /// プロフィールの画面の、読む見た目の項目（docs/appearance.mdの「設定の画面の作り方」）。
+    /// プロフィールの画面の、読む外観の項目（docs/appearance.mdの「設定の画面の作り方」）。
     var reads: ProfileAppearance {
         ProfileAppearance(AppearanceSource(settings: settings))
     }

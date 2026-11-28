@@ -33,7 +33,7 @@ struct ProfileAccentAppearance {
         underlinesScreenLinks = palette.underlinesScreenLinks
     }
 
-    /// カードに色を付ける。中の本文の色（`label`）が白か黒になるよう、カードの見た目をダークかライトに固定する。
+    /// カードに色を付ける。中の本文の色（`label`）が白か黒になるよう、カードの外観モードをダークかライトに固定する。
     func apply(to card: UIView) {
         card.backgroundColor = background
         card.overrideUserInterfaceStyle = usesLightText ? .dark : .light

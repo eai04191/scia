@@ -14,7 +14,7 @@ final class ReactionChipsView: UIView {
         var spokenName: String
     }
 
-    /// ボタンの文字と大きさ。投稿では「投稿の見た目」の値で決め、サーバーのお知らせでは`standard`を使う。
+    /// ボタンの文字と大きさ。投稿では「外観」の「投稿」の値で決め、サーバーのお知らせでは`standard`を使う。
     struct Style: Equatable {
         /// 絵文字と数の文字。数は、この文字で数字の幅を揃えて描く。
         var font: UIFont
@@ -278,7 +278,7 @@ final class ReactionChipsView: UIView {
         return (frames, y + rowHeight)
     }
 
-    /// 「投稿の見た目」のプレビューで、ボタンの場所を示すための枠。`space`の座標で、並べた順に返す。
+    /// 「外観」の「投稿」のプレビューで、ボタンの場所を示すための枠。`space`の座標で、並べた順に返す。
     func chipPreviewFrames(in space: UIView) -> [CGRect] {
         buttons.map { button in
             let size = button.bounds.size
@@ -376,7 +376,7 @@ final class ReactionChipButton: UIControl {
     var padding = ReactionChipsView.Style.standard.padding {
         didSet { setNeedsLayout() }
     }
-    /// ヒット領域の高さ。見た目は小さくても、ヒット領域は44pt取る。
+    /// ヒット領域の高さ。描く大きさは小さくても、ヒット領域は44pt取る。
     private static let minimumHitHeight: CGFloat = 44
 
     private(set) var isMine = false
@@ -535,7 +535,7 @@ final class ReactionChipButton: UIControl {
     }
 
     /// 幅`width`に置くときの左右の余白。余白で幅の半分より多くを取らないよう、左右の比を保って縮める。
-    /// 「投稿の見た目」で余白を大きくし、列が狭いとき（アバターを大きくして下を空けるときなど）に、文字の幅が負にならないようにするため。
+    /// 「外観」の「投稿」で余白を大きくし、列が狭いとき（アバターを大きくして下を空けるときなど）に、文字の幅が負にならないようにするため。
     func sidePadding(within width: CGFloat) -> (leading: CGFloat, trailing: CGFloat) {
         let total = padding.leading + padding.trailing
         let limit = max(width, 0) / 2

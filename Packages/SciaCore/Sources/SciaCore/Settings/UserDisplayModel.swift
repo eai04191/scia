@@ -77,7 +77,7 @@ public final class UserDisplay {
         localServer = settings.emojiLocalServer
     }
 
-    /// 見た目の設定の見本の人の表示。ユーザーの表示の置き場（`UserDisplayStore`）に入れず、渡したアカウントのまま描き、「表示を変更したユーザー」の設定は使わない。
+    /// 外観の設定の見本の人の表示。ユーザーの表示の置き場（`UserDisplayStore`）に入れず、渡したアカウントのまま描き、「表示を変更したユーザー」の設定は使わない。
     /// 置き場はハンドルごとに、受け取っていない人を最初に描いたアカウントのまま持ち続けるので、見本を替えても描き替わらず、ハンドルが同じ本物の人の表示とも混ざるため。
     public static func sample(of account: Account, in settings: AppSettings) -> UserDisplay {
         let display = UserDisplay(handle: account.acct, source: Source(account, localServer: settings.emojiLocalServer), settings: settings)

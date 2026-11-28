@@ -55,7 +55,7 @@ public struct SpringCurve: Sendable, Equatable {
         return 1 - exp(-decay * time) * (cos(dampedFrequency * time) + (decay - initialVelocity) / dampedFrequency * sin(dampedFrequency * time))
     }
 
-    /// 見た目で区別できないほど1に近づき、動きを終えてよいか。
+    /// 目で区別できないほど1に近づき、動きを終えてよいか。
     public func isSettled(at time: TimeInterval) -> Bool {
         time >= duration && abs(1 - value(at: time)) < 0.001
             || time >= duration * 4

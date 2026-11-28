@@ -75,7 +75,7 @@ struct AppSettingsPresetTests {
         #expect(app.presetID == .builtIn(.standard))
     }
 
-    /// 「投稿の見た目」の選択肢は、選択肢ごとに変えた項目になる。1つを変えても、ほかの選択肢は親の値に従い続ける。
+    /// 「外観」の「投稿」の選択肢は、選択肢ごとに変えた項目になる。1つを変えても、ほかの選択肢は親の値に従い続ける。
     @Test func appearanceChoicesAreInheritedPerChoice() throws {
         let app = makeSettings()
         var base: PresetID = .builtIn(.standard)

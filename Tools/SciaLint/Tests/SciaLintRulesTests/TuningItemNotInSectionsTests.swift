@@ -13,7 +13,7 @@ import Testing
         public enum TuningCatalog {
         \(items)
             public static let sections: [TuningSection] = [
-                TuningSection(id: sectionID, title: "見た目", items: [
+                TuningSection(id: sectionID, title: "表示", items: [
         \(sections)
                 ]),
             ]

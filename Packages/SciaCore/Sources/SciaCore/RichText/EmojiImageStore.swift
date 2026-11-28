@@ -197,7 +197,7 @@ public final class EmojiImageStore<Image: AnyObject & Sendable> {
     ///     再読み込みするのは、質を上げる通信を送ってよいときだけ（`upgradePurpose`）。送れなければ、持っている画像を拡大して描く。
     ///   - retriesNow: 使う人が自分で見に行った操作（投稿のメニューを開くなど）で、間隔を待たずに再読み込みする。
     ///   - requester: 高さを上げて再読み込みし終えたときに知らせる先。`addListener`に渡した`owner`と同じものを渡すと、ほかに持ち主を渡さずに同じURLを高く求めた描く側がいなければ、
-    ///     その通知先にだけ知らせる。前の画像で描けているほかの画面（タイムラインなど）を、見た目の変わらない再描画に付き合わせないため。nilなら、すべての通知先に知らせる。
+    ///     その通知先にだけ知らせる。前の画像で描けているほかの画面（タイムラインなど）を、表示の変わらない再描画に付き合わせないため。nilなら、すべての通知先に知らせる。
     ///     初めて読むときと、読めなかった画像を再読み込みしたときは、待っている描く側がほかにもいうるので、いつもすべての通知先に知らせる。
     public func image(for url: URL, pixelHeight: Int = pixelHeight, retriesNow: Bool = false, requester: AnyObject? = nil) -> Image? {
         let loadHeight = Self.loadHeight(for: pixelHeight)

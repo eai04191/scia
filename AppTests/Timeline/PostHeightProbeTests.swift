@@ -114,7 +114,7 @@ struct PostHeightProbeTests {
         }
     }
 
-    /// 添付ファイルとカードと投票のある投稿を、「投稿の見た目」の値を`change`で変えて測る。
+    /// 添付ファイルとカードと投票のある投稿を、「外観」の「投稿」の値を`change`で変えて測る。
     private func appearanceHeight(_ change: (AppSettings) -> Void) throws -> CGFloat {
         let url = try #require(URL(string: "https://example.com/a"))
         let attachment = MediaAttachment(id: "1", type: .image, url: url, previewUrl: url, meta: MediaAttachment.Meta(original: MediaAttachment.Size(width: 1_200, height: 900)))
@@ -128,7 +128,7 @@ struct PostHeightProbeTests {
         return view.systemLayoutSizeFitting(CGSize(width: 375, height: 3_000_000), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
     }
 
-    /// 「投稿の見た目」の値を1つずつ上限と下限にして測る。
+    /// 「外観」の「投稿」の値を1つずつ上限と下限にして測る。
     @Test(arguments: AppearanceCatalog.groups.map(\.id))
     func appearanceExtremes(group: AppearanceGroup.ID) throws {
         let items = try #require(AppearanceCatalog.groups.first { $0.id == group }).values
@@ -141,7 +141,7 @@ struct PostHeightProbeTests {
         }
     }
 
-    /// 「投稿の見た目」の値をすべて上限か下限にして測る。
+    /// 「外観」の「投稿」の値をすべて上限か下限にして測る。
     @Test(arguments: [false, true])
     func appearanceAllExtremes(upper: Bool) throws {
         let items = AppearanceCatalog.groups.flatMap(\.values)

@@ -20,12 +20,12 @@ struct PostContentConfiguration: UIContentConfiguration {
         /// 投稿のコンテキストのアバター。
         let avatar: AvatarView.Content?
         let text: NSAttributedString
-        /// `text`のうち、名前の後ろに添える部分（ハンドルなど）。「投稿の見た目」のプレビューで、名前の部分と分けて場所を示すのに使う。
+        /// `text`のうち、名前の後ろに添える部分（ハンドルなど）。「外観」の「投稿」のプレビューで、名前の部分と分けて場所を示すのに使う。
         var secondaryRange: NSRange?
         let accessibilityText: String
         /// 選択すると開くプロフィールの人の名前。VoiceOverの、プロフィールを開く操作の名前に使う。人を指さない行ではnil。
         var accountName: String?
-        /// 選択すると`onOpenContextAccount`を呼ぶ。返信のラベルは選択できる見た目にせず、選択を行に渡してスレッドを開かせるため、受けない。
+        /// 選択すると`onOpenContextAccount`を呼ぶ。返信のラベルは選択できる表示にせず、選択を行に渡してスレッドを開かせるため、受けない。
         var opensAccount = true
     }
 
@@ -38,17 +38,17 @@ struct PostContentConfiguration: UIContentConfiguration {
     var showsTime = true
     /// 名前の行を出す。出さなくても、読み上げでは名前と時刻を読む。
     var showsNameRow = true
-    /// 出さない設定で出していない部品の場所。「投稿の見た目」のプレビューで、部品があった位置を示すのに使う。
+    /// 出さない設定で出していない部品の場所。「外観」の「投稿」のプレビューで、部品があった位置を示すのに使う。
     var hiddenSlots: [AppearancePreviewPart] = []
     /// 名前の行に2つ並べるとき、2つ目を2段目に置く。時刻は1段目の右端に残す。
     var stacksNameParts = false
     /// アバターと名前の段を見出しにし、その下から本文やメディアを行の幅いっぱいに置く。決まりはdocs/post-header-layout.mdにある。
     var wrapsBelowAvatar = false
-    /// ブーストされた投稿。「投稿の見た目」のプレビューで、ブーストした人の行を探すのに使う。
+    /// ブーストされた投稿。「外観」の「投稿」のプレビューで、ブーストした人の行を探すのに使う。
     var isBoost = false
-    /// 返信。返信のラベルを出さない設定でも立てる。「投稿の見た目」のプレビューで、ラベルの場所を探すのに使う。
+    /// 返信。返信のラベルを出さない設定でも立てる。「外観」の「投稿」のプレビューで、ラベルの場所を探すのに使う。
     var isReply = false
-    /// リンクカードを出さない設定で、出すはずだったリンクカードを出していない。「投稿の見た目」のプレビューで、カードの場所を示すのに使う。
+    /// リンクカードを出さない設定で、出すはずだったリンクカードを出していない。「外観」の「投稿」のプレビューで、カードの場所を示すのに使う。
     var hasHiddenLinkCard = false
     /// アバターを出さなければnil。大きさと文字の列とのあいだは、`metrics`で0にする。
     var avatar: AvatarView.Content?
@@ -161,16 +161,16 @@ struct PostContentConfiguration: UIContentConfiguration {
     }
     /// サムネイルがタップされたときに、何番目の添付ファイルかと、並べているビューを渡して呼ぶ。
     var onSelectMedia: ((Int, MediaGridView) -> Void)?
-    /// 添付ファイルか、リンクカードの画像の、閲覧注意のぼかしが選択されたときに呼ぶ。ぼかしを外すのは置く側で、適用し直すまで見た目は変わらない。
+    /// 添付ファイルか、リンクカードの画像の、閲覧注意のぼかしが選択されたときに呼ぶ。ぼかしを外すのは置く側で、適用し直すまで表示は変わらない。
     var onRevealMedia: (() -> Void)?
     /// 注意書きかフィルターの警告が選択されたときに、選択したボックスの種類を渡して呼ぶ。
     var onToggleSpoiler: ((PostBodyContent.Spoiler.Kind) -> Void)?
     /// 本文が編集で変わったら、変わらない文字を前の位置から動かす。タイムラインが、行の高さの変化を下の行ごと動かして再描画するときだけ立てる。
     /// 行を動かさずに替えるときに文字だけを動かすと、行は一度に伸び縮みするのに中身が遅れて動き、空きが見える。
     var animatesTextEdit = false
-    /// 切った本文の「続きを読む」が選択されたときに呼ぶ。広げた状態を持つのは置く側で、適用し直すまで見た目は変わらない。
+    /// 切った本文の「続きを読む」が選択されたときに呼ぶ。広げた状態を持つのは置く側で、適用し直すまで表示は変わらない。
     var onExpandBody: (() -> Void)?
-    /// 本文のリンクでないところがタップされたときに呼ぶ。「投稿の見た目」の見本で、広げた本文を切った長さに戻すのに使う。
+    /// 本文のリンクでないところがタップされたときに呼ぶ。「外観」の「投稿」の見本で、広げた本文を切った長さに戻すのに使う。
     var onTapBody: (() -> Void)?
     /// アバターがタップされたときに呼ぶ。投稿した人のプロフィールを開く。
     var onOpenAccount: (() -> Void)?
@@ -210,7 +210,7 @@ struct PostContentConfiguration: UIContentConfiguration {
     /// アクションバーのボタンを長押しして出すメニューの対象。項目を渡して受け取る。nilならメニューを出さない。
     var actionBarLongPressTarget: ((PostActionBarItem) -> (any ObjectActionTarget)?)?
 
-    /// 大きさと文字の見た目。
+    /// 大きさと文字の書体。
     struct Metrics {
         var margins: NSDirectionalEdgeInsets
         var avatarSize: CGFloat
@@ -681,7 +681,7 @@ final class PostContentView: UIView, UIContentView {
     /// 行の下の余白。中身の下の端から行の下の端まで。
     var rowBottomMargin: CGFloat { current.metrics.margins.bottom }
 
-    /// 「投稿の見た目」のプレビューで、部品の場所を示すための枠。このビューの座標で返す。
+    /// 「外観」の「投稿」のプレビューで、部品の場所を示すための枠。このビューの座標で返す。
     func previewFrames() -> AppearancePreviewFrames {
         let margins = current.metrics.margins
         var frames: AppearancePreviewFrames = [
@@ -1414,7 +1414,7 @@ extension PostContentView {
         return result
     }
 
-    /// 幅`width`の行の高さ。上の余白は中身の見た目の上端（名前の字面など）から取るので、ラベルの枠はその分だけ余白にはみ出す。
+    /// 幅`width`の行の高さ。上の余白は中身の視覚上の上端（名前の字面など）から取るので、ラベルの枠はその分だけ余白にはみ出す。
     func fittingHeight(width: CGFloat) -> CGFloat {
         let margins = current.metrics.margins
         let measure = layoutResult(width: width)?.measure
@@ -1472,7 +1472,7 @@ extension PostContentView {
         }
     }
 
-    /// 名前とハンドル。1行で、入りきらなければ行末をぼかす。見た目の上端は、先頭の文字の字面の上端にする。アバターは名前の部品の上端に揃える。
+    /// 名前とハンドル。1行で、入りきらなければ行末をぼかす。視覚上の上端は、先頭の文字の字面の上端にする。アバターは名前の部品の上端に揃える。
     private static func measureName(_ label: FadingLabel, text: NSAttributedString, width: CGFloat) -> StackLayoutMeasure {
         let size = label.intrinsicContentSize
         let baselines = label.textKitBaselines(width: max(size.width, 1))

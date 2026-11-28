@@ -13,7 +13,7 @@ extension MenuLayout.Groups {
 /// 横並びのグループの項目に、サブタイトルを出すか。
 @MainActor
 enum MenuRowSubtitles {
-    /// VoiceOverでは見た目の幅や高さが関わらず、無効の理由などを読み上げで伝えるため、出したままにする。
+    /// VoiceOverでは画面上の幅や高さが関わらず、無効の理由などを読み上げで伝えるため、出したままにする。
     static var areShown: Bool { UIAccessibility.isVoiceOverRunning }
 }
 

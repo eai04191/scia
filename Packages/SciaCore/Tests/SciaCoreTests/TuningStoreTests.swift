@@ -13,7 +13,7 @@ struct TuningStoreTests {
         TuningSection(id: "streaming", title: "新着", items: [.number(interval), .toggle(follow)])
     }
     private var appearance: TuningSection {
-        TuningSection(id: "appearance", title: "見た目", items: [.number(spacing)])
+        TuningSection(id: "appearance", title: "レイアウト", items: [.number(spacing)])
     }
     private var items: [TuningSection] { [streaming, appearance] }
 

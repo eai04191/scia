@@ -25,7 +25,7 @@ import Testing
         // 項目でない選択と、値を入れる側は見ない
         "let reveals = settings.appearance.revealsAllPartsInThread",
         "settings.appearance.emojiStyle = .twemoji",
-        // 見た目の項目でない数値
+        // 外観の項目でない数値
         "let value = tuning.value(of: TuningCatalog.reactionGlowDuration)",
     ])
     func ignoresOtherAccess(_ source: String) {

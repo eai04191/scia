@@ -4,7 +4,7 @@ import UIKit
 
 extension NSAttributedString {
     /// 文字のコンテナの最大文字数（`LayoutLineLimit.maximumCharacters`）で切った文字。決まりはdocs/text-container.mdの「文字のコンテナ」にある。切らなければnil。
-    /// 見た目の1文字（合字の絵文字、カスタム絵文字も1文字）で数える。絵文字の前に置いた幅のない文字と、自動翻訳のマークの空きは数えない。
+    /// 画面に見える1文字（合字の絵文字、カスタム絵文字も1文字）で数える。絵文字の前に置いた幅のない文字と、自動翻訳のマークの空きは数えない。
     /// 渡すのは自分の文字だけにする。自分のインラインの子は数えないため。
     func limitingCharacters(_ limit: LayoutLineLimit) -> NSAttributedString? {
         guard limit.limitsCharacters, length > 0 else { return nil }

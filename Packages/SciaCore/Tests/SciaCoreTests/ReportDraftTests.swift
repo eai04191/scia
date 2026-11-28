@@ -50,7 +50,7 @@ struct ReportDraftTests {
         #expect(report.request?.comment == report.comment)
     }
 
-    /// 文字数は、サーバーと同じくコードポイントで数える。結合文字の絵文字は、見た目の1文字でも複数に数える。
+    /// 文字数は、サーバーと同じくコードポイントで数える。結合文字の絵文字は、表示では1文字でも複数に数える。
     @Test func commentLengthCountsCodePoints() {
         let report = draft()
         report.comment = "あ👍🏽"

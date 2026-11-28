@@ -51,7 +51,7 @@ DispatchQueue.concurrentPerform(iterations: paths.count) { index in
     }
 }
 
-// docs/app-url.mdの書き漏れは、行き先と設定の画面と見た目の分類の宣言から集めて調べる
+// docs/app-url.mdの書き漏れは、行き先と設定の画面と外観の分類の宣言から集めて調べる
 let destinationPath = "Packages/SciaCore/Sources/SciaCore/Navigation/AppDestination.swift"
 let groupPaths = ["Packages/SciaCore/Sources/SciaCore/Settings/AppearancePage.swift", "Packages/SciaCore/Sources/SciaCore/Settings/NotificationAppearancePage.swift"]
 let docsURL = root.appending(path: "docs/app-url.md")

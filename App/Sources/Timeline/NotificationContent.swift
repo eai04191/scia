@@ -43,8 +43,8 @@ extension TimelineViewController {
         return kept
     }
 
-    /// メンションや投票の終了など、投稿を読む通知。投稿として扱い、投稿の部品は「投稿の見た目」で描く。
-    /// 誰が何をしたかを示す通知のコンテキストだけは、通知のための部品なので「通知の見た目」で描く。
+    /// メンションや投票の終了など、投稿を読む通知。投稿として扱い、投稿の部品は「外観」の「投稿」で描く。
+    /// 誰が何をしたかを示す通知のコンテキストだけは、通知のための部品なので「外観」の「通知」で描く。
     /// 投稿した人は通知を送った人と同じで、下の名前の行にアバターが出るため、上の行にはアバターを出さない。
     private func postConfiguration(for notification: MastodonNotification, status: Status, itemID: ItemID?, base: UIListContentConfiguration) -> PostContentConfiguration {
         var configuration = contentConfiguration(for: status, itemID: itemID, translatesBody: false, base: base)
@@ -71,7 +71,7 @@ extension TimelineViewController {
             accessibilityText: text.string,
             accountName: userDisplay(of: notification.account).name
         )
-        // 通知のコンテキストは投稿の部品「コンテキストの文字」に描くが、カスタム絵文字を動かすかは「通知の見た目」の「コンテキスト」のテキストで決める。
+        // 通知のコンテキストは投稿の部品「コンテキストの文字」に描くが、カスタム絵文字を動かすかは「外観」の「通知」の「コンテキスト」のテキストで決める。
         if renderValues.notification.context.text.emojis.animatesCustom {
             configuration.animatedEmojiParts.insert(.contextText)
         } else {
@@ -85,7 +85,7 @@ extension TimelineViewController {
 
     /// お気に入りやブーストなど、自分の投稿の再掲になる通知。誰が何をしたかの行を目立たせ、本文は控えめな色で、段落と改行を詰めて短く切り、
     /// 添付ファイルは小さなサムネイルを1列だけ並べる。引用はカードを出さず、引用のある投稿であることを示す1行にする。
-    /// 再掲の縮めた形は通知のためのものなので、大きさと余白は「通知の見た目」で決める。注意書きのボックスは、投稿と同じ部品を使う。
+    /// 再掲の縮めた形は通知のためのものなので、大きさと余白は「外観」の「通知」で決める。注意書きのボックスは、投稿と同じ部品を使う。
     private func quotedConfiguration(for notification: MastodonNotification, status: Status, itemID: ItemID?, base: UIListContentConfiguration) -> NotificationContentConfiguration {
         let shown = status.displayed
         let typography = renderValues.typography

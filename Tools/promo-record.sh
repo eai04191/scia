@@ -61,7 +61,7 @@ record_simulator() {
 
     local appearance raw recorder_log
     recorder=
-    # ライトモードとダークモードが自動で切り替わる端末でも、撮る時刻で見た目が変わらないようにする。
+    # ライトモードとダークモードが自動で切り替わる端末でも、撮る時刻で外観モードが変わらないようにする。
     appearance=$(xcrun simctl ui "$device" appearance)
     raw=$(mktemp -d)/raw.mov
     recorder_log=$(mktemp)

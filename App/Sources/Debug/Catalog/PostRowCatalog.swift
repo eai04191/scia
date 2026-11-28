@@ -64,7 +64,7 @@ enum PostRowCatalog {
 
         /// 本文の長さ、切り方、訳文、行より広いカスタム絵文字。
         func body() -> [CatalogState] {
-            /// `count`個の段落を並べた本文。1段落は1行に収まる。既定の「投稿の見た目」では、32行を超えたら15行に切る。
+            /// `count`個の段落を並べた本文。1段落は1行に収まる。既定の「外観」の「投稿」では、32行を超えたら15行に切る。
             func lines(_ count: Int, last: String = "") -> String {
                 (1...count).map { "<p>\($0)行目\($0 == count ? last : "")</p>" }.joined()
             }

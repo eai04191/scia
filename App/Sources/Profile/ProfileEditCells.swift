@@ -532,7 +532,7 @@ final class ProfileEditImagesCell: UITableViewCell {
         headerButton.accessibilityValue = shown.header.accessibilityValue(isSet: shown.hasHeader)
     }
 
-    /// 見え方を変える。`fades`なら、前の見え方からクロスフェードで入れる。変わらなければ、見た目は動かない。
+    /// 見え方を変える。`fades`なら、前の見え方からクロスフェードで入れる。変わらなければ、表示は動かない。
     private func crossfade(_ view: UIImageView, if fades: Bool, _ change: @escaping () -> Void) {
         guard fades else {
             change()

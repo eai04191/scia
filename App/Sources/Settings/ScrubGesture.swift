@@ -151,7 +151,7 @@ final class ScrubGestureRecognizer: UIGestureRecognizer {
     }
 }
 
-/// 「投稿の見た目」の画面の中の、見本の示し方に関わる状態。項目の行から画面へ伝える。
+/// 「外観」の「投稿」の画面の中の、見本の示し方に関わる状態。項目の行から画面へ伝える。
 @MainActor
 @Observable
 final class AppearanceEditingState {

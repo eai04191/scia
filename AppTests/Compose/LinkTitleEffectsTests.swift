@@ -3,7 +3,7 @@ import Testing
 import UIKit
 @testable import Scia
 
-/// 投稿欄でリンクにタイトルを付けるときに、本文の上に重ねる見た目。
+/// 投稿欄でリンクにタイトルを付けるときに、本文の上に重ねる表示。
 @MainActor
 @Suite(.failureState)
 struct LinkTitleEffectsTests {

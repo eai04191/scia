@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// 「投稿の見た目」のトップの画面。上に見本、下に置いた部品の行を置き、その下に部品に結び付かない分類と、レイアウトのファイルなどのセクションを置く。
+/// 「外観」の「投稿」のトップの画面。上に見本、下に置いた部品の行を置き、その下に部品に結び付かない分類と、レイアウトのファイルなどのセクションを置く。
 /// 部品の行を選択すると、その部品のアイテムの画面を、「レイアウト」の行を選択するとレイアウトの画面を開く。決まりはdocs/appearance.mdの「プレビュー」と、docs/post-layout.mdの「編集画面」にある。
 struct AppearanceEditorView: View {
     @Bindable var settings: AppSettings
@@ -162,7 +162,7 @@ struct AppearanceEditorView: View {
     }
 }
 
-/// 「投稿の見た目」のレイアウトの画面。見本は、トップの画面と同じく選んだ要素で組む。
+/// 「外観」の「投稿」のレイアウトの画面。見本は、トップの画面と同じく選んだ要素で組む。
 private struct PostLayoutTreeView: View {
     @Bindable var settings: AppSettings
     let tree: PostLayoutTree
@@ -212,11 +212,11 @@ private struct PostLayoutTreeView: View {
     }
 }
 
-/// 「投稿の見た目」の、1つのアイテムかグループの画面。上に見本を固定し、下にその画面の見た目の項目と、置き方のセクション（`placement`）を置く。決まりはdocs/appearance.mdの「プレビュー」と「アイテムの画面」にある。
+/// 「外観」の「投稿」の、1つのアイテムかグループの画面。上に見本を固定し、下にその画面の外観の項目と、置き方のセクション（`placement`）を置く。決まりはdocs/appearance.mdの「プレビュー」と「アイテムの画面」にある。
 /// 最後に触った項目にしか要らない見本は、触っている間だけプレビューに足す。
 struct AppearancePageEditorView<Placement: View>: View {
     let title: String
-    /// 項目を並べる画面。コンテナと空白の指定の画面のように、見た目の項目を持たない画面ではnil。
+    /// 項目を並べる画面。コンテナと空白の指定の画面のように、外観の項目を持たない画面ではnil。
     let page: AppearancePage?
     /// レイアウトを変えた回数。変えるたびに見本の高さを合わせ直す。
     let revision: Int
@@ -224,9 +224,9 @@ struct AppearancePageEditorView<Placement: View>: View {
     let guideFocus: AppearanceGuideFocus?
     /// 見本で帯にする、レイアウトの子の余白の辺。子の指定の画面で、余白のボックスの図の辺を選んだときに渡す。
     let layoutBand: AppearanceLayoutBand?
-    /// ガイド線を引く行。「引用の見た目」の画面では、カードの中に引く。
+    /// ガイド線を引く行。「外観」の「引用」の画面では、カードの中に引く。
     let guideRows: AppearanceGuideRows
-    /// 開いた場所。見た目とレイアウトのどちらを開いて始めるかを決める。
+    /// 開いた場所。外観とレイアウトのどちらを開いて始めるかを決める。
     let origin: LayoutItemOrigin
     /// 置き方のセクションがあるか。置いた部品、コンテナ、空白の画面だけにある。
     let hasPlacement: Bool
@@ -294,7 +294,7 @@ struct AppearancePageEditorView<Placement: View>: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            // 「引用の見た目」の見本は、画面ごとに決めた要素だけで組むので、見本の要素を選ばない。「全体」の画面では、投稿を並べている間だけ選ぶ。
+            // 「外観」の「引用」の見本は、画面ごとに決めた要素だけで組むので、見本の要素を選ばない。「全体」の画面では、投稿を並べている間だけ選ぶ。
             if guideRows == .posts, page != .global || globalRows == .posts {
                 ToolbarItem(placement: .topBarTrailing) {
                     PostLayoutSamplePicker(selection: $settings.appearanceSampleElements)
@@ -352,7 +352,7 @@ struct AppearancePageEditorView<Placement: View>: View {
         }
     }
 
-    /// 見た目の項目のセクション。「詳しい項目」の行を最後に置く。
+    /// 外観の項目のセクション。「詳しい項目」の行を最後に置く。
     @ViewBuilder
     private var appearanceSections: some View {
         ForEach(page?.paddingBoxes ?? [], id: \.self) { box in
@@ -408,7 +408,7 @@ struct AppearancePageEditorView<Placement: View>: View {
         }
     }
 
-    /// 見た目の項目があるか。「引用」のように、置き方だけを選ぶ部品ではない。
+    /// 外観の項目があるか。「引用」のように、置き方だけを選ぶ部品ではない。
     private var hasAppearanceItems: Bool {
         guard let page else { return false }
         return !page.paddingBoxes.isEmpty || !choices.isEmpty || !page.sections.isEmpty || !page.texts.isEmpty || !page.mainValues.isEmpty || !page.detailValues.isEmpty
@@ -432,7 +432,7 @@ struct AppearancePageEditorView<Placement: View>: View {
         }
     }
 
-    /// 見本を描く外観モード。片方のモードにしか効かない項目を触っている間は、そのモードで描く。端末と違うモードの項目では、値を変えても見た目が変わらないため。
+    /// 見本を描く外観モード。片方のモードにしか効かない項目を触っている間は、そのモードで描く。端末と違うモードの項目では、値を変えても見本が変わらないため。
     private var previewColorScheme: ColorScheme {
         focused?.colorScheme ?? colorScheme
     }
@@ -623,7 +623,7 @@ struct AppearanceChoiceRow: View {
     }
 }
 
-/// 「投稿の見た目」と「通知の見た目」の見本の枠。
+/// 「外観」の「投稿」と「外観」の「通知」の見本の枠。
 enum AppearancePreview {
     /// 見本の高さの上限。画面の高さに対する割合。
     static let heightLimit: CGFloat = 0.42
@@ -784,7 +784,7 @@ private struct LayoutImportFailureAlert: ViewModifier {
     }
 }
 
-/// 「投稿の見た目」のプレビューに並べる見本を、タイムライン（`TimelineViewController`）に並べて描く。何を並べるかは`AppearancePreviewSamples`にある。
+/// 「外観」の「投稿」のプレビューに並べる見本を、タイムライン（`TimelineViewController`）に並べて描く。何を並べるかは`AppearancePreviewSamples`にある。
 /// 画像は通信しないよう、アプリのアイコンから作ったものと同梱した写真を使う。
 @MainActor
 @Observable

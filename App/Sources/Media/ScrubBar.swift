@@ -36,7 +36,7 @@ final class ScrubBar: UIControl {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// 細いバーでも指で触れやすいよう、見た目より高くして触れる範囲を広げる。
+    /// 細いバーでも指で触れやすいよう、描くバーより高くして触れる範囲を広げる。
     override var intrinsicContentSize: CGSize {
         CGSize(width: UIView.noIntrinsicMetric, height: 30)
     }

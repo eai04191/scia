@@ -1,12 +1,12 @@
 import SwiftSyntax
 
-// 見た目の項目は、コンポーネントが受け取る読む型（AppearanceReads）を通してだけ読む（docs/appearance.mdの「設定の画面の作り方」）。
+// 外観の項目は、コンポーネントが受け取る読む型（AppearanceReads）を通してだけ読む（docs/appearance.mdの「設定の画面の作り方」）。
 // 設定からじかに読むと、設定の画面に並ぶ項目（読む型が読んだ項目から求める）と、描画が読む項目がずれ、強調表示にも出ない。
 // 値を変える設定の画面（App/Sources/Settings）と、デバッグ版だけに入るもの（App/Sources/Debug）は見ない
 extension Rule {
     static let appearanceReadOutsideReads = Rule(
         id: "appearance_read_outside_reads",
-        message: "見た目の項目は設定からじかに読まず、読む型（AppearanceReads）のプロパティから読む。投稿の外にも効く項目は`settings.global`から読む（docs/appearance.mdの「設定の画面の作り方」）",
+        message: "外観の項目は設定からじかに読まず、読む型（AppearanceReads）のプロパティから読む。投稿の外にも効く項目は`settings.global`から読む（docs/appearance.mdの「設定の画面の作り方」）",
         appliesTo: { path in
             (path.hasPrefix("App/Sources/") || path.hasPrefix("ShareExtension/"))
                 && !["App/Sources/Settings/", "App/Sources/Debug/"].contains { path.hasPrefix($0) }
@@ -26,7 +26,7 @@ extension Rule {
 private extension FunctionCallExprSyntax {
     static let catalogs: Set = ["AppearanceCatalog", "NotificationAppearanceCatalog", "AppearanceTexts"]
 
-    /// `settings.value(of: AppearanceCatalog.avatarSize)`のように、見た目の数値の項目を設定から読むか
+    /// `settings.value(of: AppearanceCatalog.avatarSize)`のように、外観の数値の項目を設定から読むか
     var readsAppearanceValue: Bool {
         guard calledName == "value", let argument = arguments.first, argument.label?.text == "of" else { return false }
         return !Self.catalogs.isDisjoint(with: argument.expression.identifierNames)

@@ -54,7 +54,7 @@ final class LinkCardView: UIButton {
     /// サムネイルの画像がタップされたときに、ビューアを開閉する起点として、サムネイルを渡して呼ぶ。
     /// 画像のあるカードでは、読み込む前（blurhashのぼかしのうち）も受け付ける。それ以外の場所や画像のないカードのタップは、リンクを開く。
     var onOpenImage: ((LinkCardThumbnailView) -> Void)?
-    /// 閲覧注意でぼかした画像がタップされたときに呼ぶ。ぼかしを外すのは置く側で、適用し直すまで見た目は変わらない。リンクは開かない。
+    /// 閲覧注意でぼかした画像がタップされたときに呼ぶ。ぼかしを外すのは置く側で、適用し直すまで表示は変わらない。リンクは開かない。
     var onRevealImage: (() -> Void)?
     /// 閲覧注意のぼかし。ぼかしの素材を作るのは重く、タイムラインの行はどれもリンクカードを持つため、初めてぼかすときに作る。
     private var coverView: UIView?
@@ -197,7 +197,7 @@ final class LinkCardView: UIButton {
         }
         // 不透明度は位置と別に、古い文字を先に薄くし、新しい文字を少し遅れて不透明度を上げる。同時に入れ替えると、
         // スプリングの出だしで両方が濃いまま重なり、読めない文字が数コマ出るため。
-        // 新しい文字は直前に不透明度を0にしたばかりで、画面上はまだ濃いため、今の見た目からは始めない。
+        // 新しい文字は直前に不透明度を0にしたばかりで、画面上はまだ濃いため、今の表示からは始めない。
         // スナップショットは、薄くし終えてから外す。位置の動きの完了で外すと、サムネイルの枠が変わらないカードでは位置の動きが何も動かさず、
         // 完了がすぐ呼ばれて、古い文字が1コマで消えるため。
         UIView.animateSpring(duration: duration * 0.4, in: self) {
@@ -445,7 +445,7 @@ final class LinkCardView: UIButton {
         descriptionLabel.isHidden ? nil : descriptionLabel
     }
 
-    /// 見出しと、サイト名と説明の枠。「投稿の見た目」のプレビューで場所を示すときに使う。
+    /// 見出しと、サイト名と説明の枠。「外観」の「投稿」のプレビューで場所を示すときに使う。
     func textPreviewFrames(in space: UIView) -> AppearancePreviewFrames {
         var frames: AppearancePreviewFrames = [:]
         frames[.cardTitle] = glyphsFrame(of: headlineLabel, in: space)

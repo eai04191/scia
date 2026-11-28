@@ -67,7 +67,7 @@ final class NoticeStackView: UIView {
 
     // MARK: 出す、消す
 
-    /// 出たままのチップを出すか、中身を替える。nilなら消す。同じ見た目のままなら、再描画せずに選択したときの処理だけを替える。
+    /// 出たままのチップを出すか、中身を替える。nilなら消す。同じ表示のままなら、再描画せずに選択したときの処理だけを替える。
     /// - Parameter belongsToScreen: 前に出ている画面の中だけのものなら、`screenAlpha`に合わせて薄くする。
     func setPersistent(_ notice: Notice?, belongsToScreen: Bool = false) {
         let belongsChanged = persistentBelongsToScreen != belongsToScreen

@@ -28,9 +28,9 @@ struct ProfileBannerBlur {
         var seam: CGFloat
     }
 
-    /// ぼかす前に縮めたときの、1ピクセルにあたる長さ（pt）。上端から離れた部分は強くぼかすので、縮めても見た目は変わらず、軽く作れる。
+    /// ぼかす前に縮めたときの、1ピクセルにあたる長さ（pt）。上端から離れた部分は強くぼかすので、縮めても見え方は変わらず、軽く作れる。
     /// 上端の近くは弱くぼかすため粗さが残る。2ptなら、3倍の画面で1ピクセルを6×6の画素に整数倍で引き伸ばして描ける。
-    /// 画面の画素数のまま作って比べても、上端の近くの見た目の違いは小さかった。
+    /// 画面の画素数のまま作って比べても、上端の近くの見え方の違いは小さかった。
     private static let pointsPerPixel: CGFloat = 2
     @MainActor private static let context = CIContext()
 
@@ -59,7 +59,7 @@ struct ProfileBannerBlur {
             .transformed(by: CGAffineTransform(translationX: 0, y: height * 2))
         let joined = mirrored.composited(over: base).clampedToExtent()
         let pixelsPerPoint = workingWidth / frameWidth
-        // 一様なぼかしも同じフィルターで作り、上端から離れた部分の見た目を2つで揃える。
+        // 一様なぼかしも同じフィルターで作り、上端から離れた部分の見え方を2つで揃える。
         let full = CIImage(color: .white)
         let ramp = max(style.seam * pixelsPerPoint, 0.001)
         let seamMask = CIFilter(name: "CILinearGradient", parameters: [

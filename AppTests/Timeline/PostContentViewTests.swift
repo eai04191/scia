@@ -570,7 +570,7 @@ extension PostContentViewTests {
         #expect(GlyphMetrics.textBottomInset(of: text, isTruncated: true) > GlyphMetrics.textBottomInset(of: text))
     }
 
-    /// 普通の絵文字が既定の1倍でも、名前と本文の普通の絵文字の枠を返す。返さないと、「投稿の見た目」で既定値に戻したとき、
+    /// 普通の絵文字が既定の1倍でも、名前と本文の普通の絵文字の枠を返す。返さないと、「外観」の「投稿」で既定値に戻したとき、
     /// 示す範囲が絵文字から名前の行や本文の全体に替わる。枠は、大きくしたときと同じく、描く絵の枠にする。
     @Test func unscaledUnicodeEmojisHaveFrames() async throws {
         let frames = try await emojiPostFrames(nameScale: 1, bodyScale: 1)

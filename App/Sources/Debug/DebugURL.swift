@@ -115,7 +115,7 @@ enum DebugURL: Equatable {
     /// `scia-debug://emoji-palette/section?index=<n>`。開いている絵文字ピッカーで、n番目（0から。負なら後ろから）のグループのボタンを選択したのと同じく移る。
     /// 指で操作できない検証用の実機で、遠くのグループへ移るときの重さ（hitch）を同じ条件で測るため。
     case emojiPaletteSection(index: Int)
-    /// `scia-debug://appearance?json=<パーセントエンコードしたJSON>`。「投稿の見た目」の選ぶ項目（`AppearanceChoices`）のうち、JSONに書いた項目だけを上書きする。
+    /// `scia-debug://appearance?json=<パーセントエンコードしたJSON>`。「外観」の「投稿」の選ぶ項目（`AppearanceChoices`）のうち、JSONに書いた項目だけを上書きする。
     /// 例は`{"showsActionBar":false}`。設定のファイルを書き換えられない検証用の実機で、設定を変えて測り比べるため。`scia-debug://appearance?json={}`では何も変わらない。
     case appearance(json: String)
     /// `scia-debug://inject/<home|local|federated|notifications|announcements>?file=<ファイル名>`。アプリのDocuments/DebugInjectに置いたJSONを読み、ストリーミングの新着と同じ経路で流す。

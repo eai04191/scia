@@ -1,4 +1,4 @@
-/// 通知の種類ごとの見た目と文言。
+/// 通知の種類ごとのアイコンと色と文言。
 public struct NotificationAppearance: Sendable {
     /// 操作したアカウントの名前の前後に置く文言。
     public struct Phrase: Sendable {

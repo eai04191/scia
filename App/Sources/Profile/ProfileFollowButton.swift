@@ -39,7 +39,7 @@ final class ProfileFollowButton: UIView {
     private(set) var state: State?
     private let model = ProfileFollowButtonModel()
     private lazy var hosting = UIHostingController(rootView: ProfileFollowButtonView(model: model))
-    /// 標準の形の色を、ティントカラーと見た目のモードに合わせて読むためのボタン。画面には置かない。
+    /// 標準の形の色を、ティントカラーと外観モードに合わせて読むためのボタン。画面には置かない。
     private let colorSource = UIButton(configuration: .filled())
     private var reservedWidth: CGFloat?
 
@@ -221,10 +221,10 @@ private struct ProfileFollowButtonView: View {
             }
             .buttonStyle(.plain)
             .disabled(state.isChanging)
-            // 関係を読む前は、無効の見た目にすると下地が薄くなるため、見た目はそのままで触れないだけにする。
+            // 関係を読む前は、無効の表示にすると下地が薄くなるため、表示はそのままで触れないだけにする。
             .allowsHitTesting(!state.isPlaceholder)
             .accessibilityLabel(state.isPlaceholder ? ProfileTexts.Header.relationshipLoading : state.title)
-            // 無効の見た目にしない代わりに、VoiceOverには選択できるボタンとして示さず、文字として読ませる。
+            // 無効の表示にしない代わりに、VoiceOverには選択できるボタンとして示さず、文字として読ませる。
             .accessibilityRemoveTraits(state.isPlaceholder ? .isButton : [])
             .accessibilityAddTraits(state.isPlaceholder ? .isStaticText : [])
         }

@@ -1,9 +1,9 @@
 import Testing
 @testable import SciaCore
 
-/// アイテムの画面で、見た目とレイアウトのどちらを開いて始めるか、開閉を付けるか。決まりはdocs/appearance.mdの「アイテムの画面」にある。
+/// アイテムの画面で、外観とレイアウトのどちらを開いて始めるか、開閉を付けるか。決まりはdocs/appearance.mdの「アイテムの画面」にある。
 struct LayoutItemPanesTests {
-    /// トップの画面かURLから開くと見た目を、レイアウトの画面から開くとレイアウトを開いて始める。
+    /// トップの画面かURLから開くと外観を、レイアウトの画面から開くとレイアウトを開いて始める。
     @Test func initialPaneFollowsWhereItWasOpened() {
         #expect(LayoutItemOrigin.overview.initialPane == .appearance)
         #expect(LayoutItemOrigin.layoutTree.initialPane == .layout)

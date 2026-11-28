@@ -2,7 +2,7 @@ import CoreGraphics
 import Testing
 @testable import SciaCore
 
-/// 「投稿の見た目」の見本の拡大と移動（docs/appearance.mdの「拡大と移動」）。
+/// 「外観」の「投稿」の見本の拡大と移動（docs/appearance.mdの「拡大と移動」）。
 struct AppearancePreviewZoomTests {
     private let viewport = CGSize(width: 400, height: 300)
 

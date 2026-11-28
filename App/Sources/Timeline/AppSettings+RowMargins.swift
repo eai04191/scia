@@ -7,7 +7,7 @@ extension PostRenderSettings.Values {
         NSDirectionalEdgeInsets(top: row.paddingTop, leading: row.paddingLeading, bottom: row.paddingBottom, trailing: row.paddingTrailing)
     }
 
-    /// 通知の行の上下左右の余白。投稿の行とは別の値で決める（docs/appearance.mdの「通知の見た目」）。
+    /// 通知の行の上下左右の余白。投稿の行とは別の値で決める（docs/appearance.mdの「「外観」の「通知」」）。
     static func margins(_ row: NotificationPartAppearance.Row) -> NSDirectionalEdgeInsets {
         NSDirectionalEdgeInsets(top: row.paddingTop, leading: row.paddingLeading, bottom: row.paddingBottom, trailing: row.paddingTrailing)
     }

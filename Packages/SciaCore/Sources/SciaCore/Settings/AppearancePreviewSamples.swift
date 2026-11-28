@@ -75,7 +75,7 @@ public struct PreviewSampleSources: Sendable {
     }
 }
 
-/// 「投稿の見た目」で、最後に触った項目。見本のどこを示すかと、どの見本を足すかを決める。
+/// 「外観」の「投稿」で、最後に触った項目。見本のどこを示すかと、どの見本を足すかを決める。
 public enum AppearanceFocus: Hashable, Sendable {
     case value(AppearanceValue)
     case choice(AppearanceChoice)
@@ -97,7 +97,7 @@ public enum AppearanceFocus: Hashable, Sendable {
     }
 }
 
-/// 「投稿の見た目」の見本で、基本の投稿に足す要素。決まりはdocs/appearance.mdの「見本の選び方」にある。
+/// 「外観」の「投稿」の見本で、基本の投稿に足す要素。決まりはdocs/appearance.mdの「見本の選び方」にある。
 public enum AppearanceSampleElement: String, CaseIterable, Hashable, Sendable {
     case boost
     case reply
@@ -119,11 +119,11 @@ public enum AppearanceSampleElement: String, CaseIterable, Hashable, Sendable {
     case actionBar
     /// 基本の投稿の下に、返信でつながった2件を並べる。
     case nextPosts
-    /// 引用元に注意書きを付ける。「引用の見た目」の注意書きの部品の画面で使い、「見本」のメニューには並べない。
+    /// 引用元に注意書きを付ける。「外観」の「引用」の注意書きの部品の画面で使い、「見本」のメニューには並べない。
     case quoteSpoiler
-    /// 引用元をほかの人の投稿にし、フィルターに一致させる。「引用の見た目」のフィルターの警告の部品の画面で使う。
+    /// 引用元をほかの人の投稿にし、フィルターに一致させる。「外観」の「引用」のフィルターの警告の部品の画面で使う。
     case quoteFilterWarning
-    /// 引用元に投票を付け、補足の1行を出す。「引用の見た目」の補足の1行の部品の画面で使う。
+    /// 引用元に投票を付け、補足の1行を出す。「外観」の「引用」の補足の1行の部品の画面で使う。
     case quoteNote
     /// 投稿の下に、フォロー一覧などの人の行を並べる。「全体」の画面の「ユーザーの一覧」の行に使い、「見本」のメニューには並べない。
     case accountRow
@@ -146,7 +146,7 @@ public enum AppearanceSampleElement: String, CaseIterable, Hashable, Sendable {
 public enum GlobalAppearancePreviewRows: CaseIterable, Hashable, Sendable {
     /// 「見本」のボタンで選んだ要素の投稿。
     case posts
-    /// 「通知の見た目」のトップの画面と同じ見本の通知。
+    /// 「外観」の「通知」のトップの画面と同じ見本の通知。
     case notifications
     /// ユーザーの一覧の行。
     case accounts
@@ -163,7 +163,7 @@ public enum GlobalAppearancePreviewRows: CaseIterable, Hashable, Sendable {
     }
 }
 
-/// 「投稿の見た目」のプレビューに並べる見本の投稿。選んだ要素を1件の基本の投稿に足して組む。決まりはdocs/appearance.mdの「プレビュー」と「見本の選び方」にある。
+/// 「外観」の「投稿」のプレビューに並べる見本の投稿。選んだ要素を1件の基本の投稿に足して組む。決まりはdocs/appearance.mdの「プレビュー」と「見本の選び方」にある。
 /// 注意書きのある見本（`spoilerStatuses`）は、注意書きの開閉と本文のあいだを見せるため、UIが開いておく。
 public struct AppearancePreviewSamples: Sendable {
     /// 見本の投稿を書いた、自分のアカウントのID。見本を並べる一覧に、自分のアカウントとして渡す。
@@ -417,7 +417,7 @@ public struct AppearancePreviewSamples: Sendable {
             status("wide", minutes: 7, account: friend, content: PreviewPhoto.credit([.wide]), media: [wideImage], favourited: true)
         }
 
-        /// 引用元。「引用の見た目」の部品の画面では、その部品が出るよう、注意書き、フィルターの警告、投票を付ける。
+        /// 引用元。「外観」の「引用」の部品の画面では、その部品が出るよう、注意書き、フィルターの警告、投票を付ける。
         private func quoted(_ elements: Set<AppearanceSampleElement>) -> Status {
             // 訳文で描く引用元は、ほかの見本の引用元まで訳文にしないよう、別のIDにする。
             guard !elements.isDisjoint(with: [.quoteSpoiler, .quoteFilterWarning, .quoteNote, .translation]) else { return quoted }
@@ -479,7 +479,7 @@ public struct AppearancePreviewSamples: Sendable {
     }
 }
 
-/// 「通知の見た目」のプレビューに並べる見本の通知。調整できる部品がどれかの行に出るように組む。決まりはdocs/appearance.mdの「プレビュー」にある。
+/// 「外観」の「通知」のプレビューに並べる見本の通知。調整できる部品がどれかの行に出るように組む。決まりはdocs/appearance.mdの「プレビュー」にある。
 public struct NotificationAppearancePreviewSamples: Sendable {
     public static let myAccountID = AppearancePreviewSamples.myAccountID
 

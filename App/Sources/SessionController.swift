@@ -3361,7 +3361,7 @@ final class SessionController {
     }
 
     /// 設定の画面を、いちばん手前の画面に重ねて出す。
-    /// - Parameter appearanceGroup: `page`が「投稿の見た目」か「通知の見た目」のとき、その上に重ねておくグループの画面。
+    /// - Parameter appearanceGroup: `page`が「外観」の「投稿」か「外観」の「通知」のとき、その上に重ねておくグループの画面。
     private func presentSettings(opening page: SettingsPage?, appearanceGroup: AppearanceGroup.ID? = nil, presetAccount: String? = nil, customEmoji: CustomEmojiID? = nil) {
         // アプリ内のSafariの高さのシートから戻るときは、シートを開く前に設定の画面で選んでいたプリセットを変え続ける。
         let editing = settingsReturnTarget

@@ -132,7 +132,7 @@ final class PostActionBarView: UIView {
         }
     }
 
-    /// ボタンのアイコンの枠。「投稿の見た目」のプレビューで示す。`space`の座標で返す。
+    /// ボタンのアイコンの枠。「外観」の「投稿」のプレビューで示す。`space`の座標で返す。
     func iconFrames(in space: UIView) -> [CGRect] {
         shownButtons.map { $0.iconFrame(in: space) }
     }

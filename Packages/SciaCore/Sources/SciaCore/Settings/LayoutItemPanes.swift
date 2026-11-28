@@ -1,4 +1,4 @@
-/// 見た目の設定のアイテムの画面に並べる、見た目の項目とレイアウトの項目のグループ。決まりはdocs/appearance.mdの「アイテムの画面」にある。
+/// 外観の設定のアイテムの画面に並べる、外観の項目とレイアウトの項目のグループ。決まりはdocs/appearance.mdの「アイテムの画面」にある。
 public enum LayoutItemPane: Hashable, Sendable, CaseIterable {
     case appearance
     case layout
@@ -29,7 +29,7 @@ public enum LayoutItemOrigin: Hashable, Sendable {
 
 /// アイテムの画面に出すグループ。片方しかなければ、開閉もセグメンテッドコントロールも付けない。
 public struct LayoutItemPanes: Equatable, Sendable {
-    /// 出すグループ。見た目を上に、レイアウトを下に並べる。
+    /// 出すグループ。外観を上に、レイアウトを下に並べる。
     public let shown: [LayoutItemPane]
 
     public init(hasAppearance: Bool, hasLayout: Bool) {
@@ -49,11 +49,11 @@ public struct LayoutItemPanes: Equatable, Sendable {
     }
 }
 
-/// アイテムの画面で、見た目とレイアウトを分ける形。どちらにするかは作者が触って決める（docs/appearance.mdの「アイテムの画面」）。
+/// アイテムの画面で、外観とレイアウトを分ける形。どちらにするかは作者が触って決める（docs/appearance.mdの「アイテムの画面」）。
 public enum LayoutItemPaneStyle: String, TuningChoice {
-    /// 見た目とレイアウトを上下に並べ、それぞれを開閉する。
+    /// 外観とレイアウトを上下に並べ、それぞれを開閉する。
     case disclosure
-    /// セグメンテッドコントロールで、見た目とレイアウトのどちらかを出す。
+    /// セグメンテッドコントロールで、外観とレイアウトのどちらかを出す。
     case segmented
 
     public var tuningTitle: String {
@@ -64,7 +64,7 @@ public enum LayoutItemPaneStyle: String, TuningChoice {
     }
 }
 
-/// 見た目の設定のトップの画面から開く、レイアウトの画面。決まりはdocs/post-layout.mdの「編集画面」にある。
+/// 外観の設定のトップの画面から開く、レイアウトの画面。決まりはdocs/post-layout.mdの「編集画面」にある。
 public enum LayoutEditorScreen {
     /// URL（`settings/appearance/layout`など）に書く、レイアウトの画面の名前。
     public static let layoutURLName = "layout"

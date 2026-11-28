@@ -117,7 +117,7 @@ extension AppSettings {
         }
     }
 
-    /// 「投稿の見た目」の選んで決める項目は、項目ごとに読まず、まとめて`AppearanceChoices`に読むので、そこを通して戻るかで確かめる。
+    /// 「外観」の「投稿」の選んで決める項目は、項目ごとに読まず、まとめて`AppearanceChoices`に読むので、そこを通して戻るかで確かめる。
     /// ほかの値は、プリセットの比較の画面と同じ読み方で、そのキーを読む設定の値を読ませる。
     private func canReadDirectly(_ value: PresetValue, forKey key: String) -> Bool {
         if let field = AppearanceStorage.fieldNames.first(where: { AppearanceStorage.key($0) == key }) {
@@ -170,7 +170,7 @@ extension AppSettings {
         return parents
     }()
 
-    /// 画面の中で、キーごとに付いている行の名前。見た目の項目には、分類の名前を前に付ける。
+    /// 画面の中で、キーごとに付いている行の名前。外観の項目には、分類の名前を前に付ける。
     private static let itemTitles: [String: String] = {
         var titles: [String: String] = [:]
         for item in SettingsItem.allCases {

@@ -91,8 +91,8 @@ extension StackLayout {
         let cellWidth = { (cell: StackLayoutGrid<Part>.Cell) in gridCellWidth(cell, columnWidths: columnWidths, spacing: grid.columnSpacing) }
         let anchor = grid.alignment.anchor
         let rowCount = (cells.map { $0.row + $0.rowSpan }.max() ?? 0)
-        // 行ごとの、整列の基準線と、高さと、行の上端から見た目の上端と下端まで。
-        // 整列の基準線と見た目の上端は、その行から始まる子で決める。高さと見た目の下端は、1行だけを取る子で決め、またぐ子は最後にまたいだ行に足す。
+        // 行ごとの、整列の基準線と、高さと、行の上端から視覚上の上端と下端まで。
+        // 整列の基準線と視覚上の上端は、その行から始まる子で決める。高さと視覚上の下端は、1行だけを取る子で決め、またぐ子は最後にまたいだ行に足す。
         var lines: [CGFloat] = Array(repeating: 0, count: rowCount)
         var heights: [CGFloat] = Array(repeating: 0, count: rowCount)
         var visualTops: [CGFloat] = Array(repeating: 0, count: rowCount)
@@ -126,7 +126,7 @@ extension StackLayout {
         func lastShownRow(of cell: StackLayoutGrid<Part>.Cell) -> Int {
             (cell.row..<cell.row + cell.rowSpan).last { shownRows.contains($0) } ?? cell.row
         }
-        // 2つ以上の行をまたぐ子が収まらなければ、最後にまたいだ行を高くし、その行の見た目の下端にも数える。
+        // 2つ以上の行をまたぐ子が収まらなければ、最後にまたいだ行を高くし、その行の視覚上の下端にも数える。
         var tops = rowTops()
         for item in items where item.cell.rowSpan > 1 {
             let lastRow = lastShownRow(of: item.cell)
@@ -138,7 +138,7 @@ extension StackLayout {
                 tops = rowTops()
             }
         }
-        // 最後にまたいだ行の下端まで伸ばすコンテナは、縦並びで伸ばしたコンテナと同じく、枠の下端を見た目の下端にする。伸ばしたコンテナは中身を寄せた分だけ見た目の端が動くため。
+        // 最後にまたいだ行の下端まで伸ばすコンテナは、縦並びで伸ばしたコンテナと同じく、枠の下端を視覚上の下端にする。伸ばしたコンテナは中身を寄せた分だけ視覚上の端が動くため。
         var stretchedRows = Set<Int>()
         for item in items where grid.children[item.index].node.isBox {
             let lastRow = lastShownRow(of: item.cell)

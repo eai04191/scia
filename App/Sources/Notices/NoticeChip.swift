@@ -5,7 +5,7 @@ import UIKit
 ///
 /// UIButtonの構成では、先頭の処理中のインジケーターと末尾の「›」を両方置けず、文言が切れたときに件数と「›」を残せないため、自前で組む。
 final class NoticeChip: UIControl {
-    /// ヒット領域の最小の大きさ。見た目より小さければ、外側まで広げる。
+    /// ヒット領域の最小の大きさ。描いた枠より小さければ、外側まで広げる。
     static let minimumHitSize: CGFloat = 44
 
     /// 出てくるときの不透明度と大きさを動かすための包み。ガラスの不透明度を変えても、アニメーションにならないため。
@@ -255,7 +255,7 @@ final class NoticeChip: UIControl {
         onHoldChange?()
     }
 
-    /// 見た目が44ptに満たなくても、44pt四方まではヒット領域にする。
+    /// 描いた大きさが44ptに満たなくても、44pt四方まではヒット領域にする。
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         let dx = max(0, (Self.minimumHitSize - bounds.width) / 2)
         let dy = max(0, (Self.minimumHitSize - bounds.height) / 2)

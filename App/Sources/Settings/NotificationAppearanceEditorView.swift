@@ -3,9 +3,9 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// 「通知の見た目」のトップの画面。上に見本、下に置いた部品の行を置き、その下に部品に結び付かない分類と、レイアウトのファイルなどのセクションを置く。
+/// 「外観」の「通知」のトップの画面。上に見本、下に置いた部品の行を置き、その下に部品に結び付かない分類と、レイアウトのファイルなどのセクションを置く。
 /// 部品の行を選択すると、その部品のアイテムの画面を、「レイアウト」の行を選択するとレイアウトの画面を開く。決まりはdocs/notification-layout.mdの「編集画面」にある。
-/// メンションなどの投稿の部品は「投稿の見た目」で決めるので、ここには置かない。プレビューの決まりは「投稿の見た目」と同じで、docs/appearance.mdにある。
+/// メンションなどの投稿の部品は「外観」の「投稿」で決めるので、ここには置かない。プレビューの決まりは「外観」の「投稿」と同じで、docs/appearance.mdにある。
 struct NotificationAppearanceEditorView: View {
     typealias Tree = PartLayoutTree<NotificationLayoutPart>
     @Bindable var settings: AppSettings
@@ -148,7 +148,7 @@ struct NotificationAppearanceEditorView: View {
     }
 }
 
-/// 「通知の見た目」のレイアウトの画面。
+/// 「外観」の「通知」のレイアウトの画面。
 private struct NotificationLayoutTreeView: View {
     typealias Tree = PartLayoutTree<NotificationLayoutPart>
     let settings: AppSettings
@@ -195,7 +195,7 @@ private struct NotificationLayoutTreeView: View {
     }
 }
 
-/// 「通知の見た目」の、1つのアイテムかグループの画面。上にその画面の見本を固定し、下にその画面の見た目の項目と、置き方の指定を置く（docs/appearance.mdの「アイテムの画面」）。
+/// 「外観」の「通知」の、1つのアイテムかグループの画面。上にその画面の見本を固定し、下にその画面の外観の項目と、置き方の指定を置く（docs/appearance.mdの「アイテムの画面」）。
 struct NotificationAppearancePageView: View {
     typealias Tree = PartLayoutTree<NotificationLayoutPart>
     /// 項目を並べる画面。コンテナと空白の指定の画面ではnil。
@@ -205,7 +205,7 @@ struct NotificationAppearancePageView: View {
     let tree: Tree
     /// 編集画面でツリーを変えた回数。変えるたびに見本の高さを合わせ直す。
     let revision: Int
-    /// 開いた場所。見た目とレイアウトのどちらを開いて始めるかを決める。
+    /// 開いた場所。外観とレイアウトのどちらを開いて始めるかを決める。
     let origin: LayoutItemOrigin
     @Bindable var settings: AppSettings
     let onChange: (Tree) -> Void
@@ -262,7 +262,7 @@ struct NotificationAppearancePageView: View {
         .presetEditingSubtitle(settings)
     }
 
-    /// 見た目の項目のセクション。
+    /// 外観の項目のセクション。
     @ViewBuilder
     private var appearanceSections: some View {
         ForEach(page?.paddingBoxes ?? [], id: \.self) { box in
@@ -296,7 +296,7 @@ struct NotificationAppearancePageView: View {
         }
     }
 
-    /// 見た目の項目があるか。注意書きのように、置き方だけを選ぶ部品ではない。
+    /// 外観の項目があるか。注意書きのように、置き方だけを選ぶ部品ではない。
     private var hasAppearanceItems: Bool {
         !(page?.texts ?? []).isEmpty || !(page?.otherValues ?? []).isEmpty || page.map { !AppearanceFollow.follows(of: $0.reads).isEmpty } == true
     }
@@ -337,7 +337,7 @@ struct NotificationAppearancePageView: View {
     }
 }
 
-/// 「通知の見た目」のプレビューに並べる見本を、タイムライン（`TimelineViewController`）に並べて描く。何を並べるかは`NotificationAppearancePreviewSamples`にある。
+/// 「外観」の「通知」のプレビューに並べる見本を、タイムライン（`TimelineViewController`）に並べて描く。何を並べるかは`NotificationAppearancePreviewSamples`にある。
 /// 画像は通信しないよう、アプリのアイコンから作ったものと同梱した写真を使う。
 @MainActor
 struct NotificationAppearanceSamples {

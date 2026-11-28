@@ -272,7 +272,7 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
     /// 投稿の行の高さを変えない中身（お気に入り、ブースト、ブックマークの状態と、お気に入り、ブースト、引用の件数）のほかは、`other`と同じか。
     /// 同じ投稿なら`false`。ブーストなら、元の投稿のその中身も除いて比べる。
     /// タイムラインは、中身が変わった行を、高さが変わるものとして下の行ごと動かして再描画する。ここに並べた中身だけが変わった行は、高さが変わらないので、動かさずに再描画する。
-    /// 高さを変えない中身を投稿に足したら、ここにも足す。足し忘れても、高さの変わらない行で下の行のスナップショットを撮るだけで、見た目は変わらない。
+    /// 高さを変えない中身を投稿に足したら、ここにも足す。足し忘れても、高さの変わらない行で下の行のスナップショットを撮るだけで、表示は変わらない。
     public func differsOnlyInFixedHeightParts(from other: Status) -> Bool {
         self != other && adoptingFixedHeightParts(of: other) == other
     }

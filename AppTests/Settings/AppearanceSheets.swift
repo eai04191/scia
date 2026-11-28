@@ -5,7 +5,7 @@ import SciaTesting
 import UIKit
 @testable import Scia
 
-/// 「投稿の見た目」のすべての項目と選択肢について、変える前と後の見本の行を、示す場所の帯を重ねて画像に並べる。
+/// 「外観」の「投稿」のすべての項目と選択肢について、変える前と後の見本の行を、示す場所の帯を重ねて画像に並べる。
 /// 示す場所が実際に変わった部分と合っているか、切り替えて表示が崩れないかを、人が目で確かめるためのもの。
 /// 確かめるときだけ、`TEST_RUNNER_SCIA_APPEARANCE_SHEETS=1`を付けて走らせる。画像はテストを走らせたアプリの一時フォルダーのAppearanceSheetsに書く。
 @Suite(.scratch, .failureState)
@@ -41,7 +41,7 @@ struct AppearanceSheets {
             let images = try await Self.renderPair(before: before, after: after, highlight: highlight, rows: rows)
             pairs.append(("\(item.id)「\(item.title)」 \(item.defaultValue) → \(value)", images.before, images.after))
         }
-        // 通知の行の余白は、「通知の見た目」の「余白」の画面と同じく、通知の行で比べる。
+        // 通知の行の余白は、「外観」の「通知」の「余白」の画面と同じく、通知の行で比べる。
         for item in NotificationAppearanceCatalog.rowPadding.values {
             let before = try Self.makeSettings()
             let after = try Self.makeSettings()

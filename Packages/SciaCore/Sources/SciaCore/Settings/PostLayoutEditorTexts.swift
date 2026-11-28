@@ -4,7 +4,7 @@ import Foundation
 public enum PostLayoutEditorTexts {
     /// トップの画面の「レイアウト」の行と、そこから開くレイアウトの画面の題。
     public static let title = "レイアウト"
-    /// アイテムの画面の、見た目の項目のグループ。
+    /// アイテムの画面の、外観の項目のグループ。
     public static let appearanceItems = "外観"
     /// アイテムの画面の、レイアウトの項目のグループ。
     public static let layoutItems = "レイアウト"

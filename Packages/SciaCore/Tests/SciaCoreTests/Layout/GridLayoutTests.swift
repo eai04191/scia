@@ -217,7 +217,7 @@ struct GridLayoutTests {
         #expect(try #require(wrapped.unwrapping(box)).layout == tree.layout)
     }
 
-    /// 2つ以上の行をまたぐ子が最後の行を高くしたら、その行の見た目の下端にも数え、次の行と重ねない。
+    /// 2つ以上の行をまたぐ子が最後の行を高くしたら、その行の視覚上の下端にも数え、次の行と重ねない。
     @Test func spanningChildDoesNotOverlapTheNextRow() throws {
         let node = Node.grid(StackLayoutGrid(columns: [.fit, .fill], children: [
             StackLayoutChild(.part(.avatar), rowSpan: 2),

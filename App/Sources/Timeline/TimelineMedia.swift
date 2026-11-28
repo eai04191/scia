@@ -25,7 +25,7 @@ extension TimelineViewController {
 
     /// 引用とXの投稿のカードの添付ファイルを並べる中身。カードの並べ方が本文の右に小さく出す設定なら、重ねて出す。
     /// - Parameter seed: 重ね方をばらつかせるseed。引用元の投稿のIDか、Xの投稿のID。
-    /// - Parameter appearance: カードを置く投稿を組むときの見た目の選択肢。
+    /// - Parameter appearance: カードを置く投稿を組むときの外観の選択肢。
     /// - Parameter layout: カードのレイアウト。メディアを置いていなければ、カードの中のサムネイルを並べない（docs/quote-layout.md）。
     func embedMediaContent(of attachments: [MediaAttachment], cover: MediaCover?, seed: String, layout: QuoteLayout) -> MediaGridView.Content? {
         guard layout.parts.contains(.media) else { return nil }
@@ -158,7 +158,7 @@ extension MediaGridView.Content {
         tiltsStack = media.tiltsStackedPhotos
     }
 
-    /// `attachments`を、今の設定とチューニングで並べる中身。添付ファイルがなければnil。タイムラインの外（編集履歴など）でも同じ見た目にする。
+    /// `attachments`を、今の設定とチューニングで並べる中身。添付ファイルがなければnil。タイムラインの外（編集履歴など）でも同じ描き方にする。
     /// 説明にならない代替テキストは、ALTの目印にもビューアにも読み上げにも出さないよう、ここで除いておく。
     @MainActor
     /// - Parameter media: 並べる部品の、読むメディアの項目。投稿の行のほかの画面も、投稿のメディアに従って読んだ値を渡す。

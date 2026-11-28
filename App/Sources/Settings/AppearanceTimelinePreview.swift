@@ -2,8 +2,8 @@ import SciaCore
 import SwiftUI
 import UIKit
 
-/// 「投稿の見た目」と「通知の見た目」のプレビュー。見本を並べたタイムライン（`TimelineViewController.appearancePreview`）を子に置く。
-/// 区切り線、返信の線、光のようにタイムラインが決める見た目も、タイムラインと同じになる。決まりはdocs/appearance.mdの「プレビュー」にある。
+/// 「外観」の「投稿」と「外観」の「通知」のプレビュー。見本を並べたタイムライン（`TimelineViewController.appearancePreview`）を子に置く。
+/// 区切り線、返信の線、光のようにタイムラインが決める描き方も、タイムラインと同じになる。決まりはdocs/appearance.mdの「プレビュー」にある。
 final class AppearanceTimelinePreviewController: UIViewController {
     let timeline: TimelineViewController
     /// `fitRevision`が変わったときと幅が変わったときに、並べた見本の高さを渡す。値を変えて見本の高さが変わっても呼ばない。
@@ -13,7 +13,7 @@ final class AppearanceTimelinePreviewController: UIViewController {
     private var fitRevision: Int?
     /// 高さを渡した幅。nilなら、次に並べたときに渡す。
     private var fittedWidth: CGFloat?
-    /// 見本に渡したプリセットのアクセントカラーと設定を、見本に当て続ける。ウィンドウと違うプリセット（プリセットを比較、プリセットを管理から開いた見た目）の見本も、そのプリセットの色で描くため。
+    /// 見本に渡したプリセットのアクセントカラーと設定を、見本に当て続ける。ウィンドウと違うプリセット（プリセットを比較、プリセットを管理から開いた外観の画面）の見本も、そのプリセットの色で描くため。
     private var previewSettings: WindowSettings?
 
     init(timeline: TimelineViewController) {
@@ -131,7 +131,7 @@ struct FittedAppearancePreview: View {
 }
 
 extension TimelineViewController {
-    /// 見た目の設定のプレビューに置く、見本を並べるタイムライン。1つの画面に1つずつ置く。
+    /// 外観の設定のプレビューに置く、見本を並べるタイムライン。1つの画面に1つずつ置く。
     /// 設定の画面からはアプリ内のSafariを開けないので、見本のリンク（写真のクレジットなど）は、設定によらず既定のブラウザで開く。
     /// 見本のメンションやハッシュタグの行き先は実在しないので、開かない。
     /// 自分のフィルターに一致した自分の投稿の注記や、自分の投稿への通知を見せるため、見本の`myAccountID`のアカウントを自分として組む。

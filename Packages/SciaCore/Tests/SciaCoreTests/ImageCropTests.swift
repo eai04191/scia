@@ -264,7 +264,7 @@ struct ImageCropEncodingTests {
         #expect(colors == [[0, 255, 0], [0, 255, 0], [255, 255, 255], [255, 255, 255]])
     }
 
-    /// 2回と3回回したときも、見た目どおりの向きになる。
+    /// 2回と3回回したときも、画面で見えるとおりの向きになる。
     @Test func rotatesHalfAndThreeQuarterTurns() async throws {
         let directory = try makeDirectory()
         let source = directory.appending(path: "source.png")

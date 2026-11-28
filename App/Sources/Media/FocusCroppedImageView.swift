@@ -84,7 +84,7 @@ final class FocusCroppedImageView: UIView {
     }
 
     /// 最後に画像を差し替えたときに、前の画像から薄く入れ替えた時間。0なら1コマで差し替えた。
-    /// 同じ見た目の複製（ビューアの開閉でタイムラインの中に置く複製）を、同じ入れ替え方でそろえるのに使う。
+    /// 同じ表示の複製（ビューアの開閉でタイムラインの中に置く複製）を、同じ入れ替え方でそろえるのに使う。
     private(set) var lastCrossfadeDuration: TimeInterval = 0
 
     /// 画像を差し替える。`crossfadeDuration`が0より大きければ、前の画像をその時間で薄くして入れ替える。

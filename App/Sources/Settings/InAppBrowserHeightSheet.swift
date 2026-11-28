@@ -7,7 +7,7 @@ import UIKit
 /// 全画面の段は並べない。並べると、iOS 26のシミュレーターではシートが画面の下と左右の端に付いた形になり、アプリ内のSafariと見え方が合わなくなったため。
 /// 最初から全画面で開くかは、シートの中のスイッチで決める。
 /// 段はアプリ内のSafariと同じ式と同じ元の高さで決めるので、止めたシートの上に、リンクを開いたときと同じだけホームが見える。
-/// 見た目はアプリ内のSafariのシートに寄せ、上の帯に題名と完了のボタンを置く。
+/// 形はアプリ内のSafariのシートに寄せ、上の帯に題名と完了のボタンを置く。
 final class InAppBrowserHeightSheet: UIHostingController<InAppBrowserHeightChoices>, UISheetPresentationControllerDelegate {
     private let settings: AppSettings
     private let tuning: TuningStore

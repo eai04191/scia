@@ -1,4 +1,4 @@
-/// 「投稿の見た目」の、数値ではなく選んで決める項目。どのグループの画面に、どの順で、どんな名前で並べるかと、見本のどこを示すかを持つ。
+/// 「外観」の「投稿」の、数値ではなく選んで決める項目。どのグループの画面に、どの順で、どんな名前で並べるかと、見本のどこを示すかを持つ。
 /// 数値の項目は`AppearanceCatalog.groups`にあり、グループの画面では、選んで決める項目を数値の項目より上に並べる。
 public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
     case contextNameStyle
@@ -334,7 +334,7 @@ extension AppearanceChoice {
 }
 
 extension AppearanceCatalog {
-    /// 「投稿の見た目」の、分類を並べる画面の文言。すべての項目を、親のプリセット（`parentName`）の値に従わせる。
+    /// 「外観」の「投稿」の、分類を並べる画面の文言。すべての項目を、親のプリセット（`parentName`）の値に従わせる。
     public static func resetAllTitle(parentName: String) -> String {
         "すべて“\(parentName)”に従う"
     }

@@ -42,7 +42,7 @@ struct SettingsDirectAccessTests {
         #expect(entry.value == .bool(false))
     }
 
-    /// 「投稿の見た目」「引用の見た目」「通知の見た目」のテキストの項目は、部品の画面とテキストの名前で場所を示す。
+    /// 「外観」の「投稿」「外観」の「引用」「外観」の「通知」のテキストの項目は、部品の画面とテキストの名前で場所を示す。
     /// 画面の中では「大きさ」のように呼ぶので、テキストの名前がないと、同じ画面のテキストを見分けられない。
     @Test func textItemsNameTheirPageAndText() throws {
         let entries = makeSettings().directEntries(account: "me@example.com")

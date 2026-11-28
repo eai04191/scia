@@ -5,7 +5,7 @@ import UIKit
 @MainActor
 @Suite(.failureState)
 struct SymbolTileTests {
-    /// 2/3で描くと見た目が一辺の2/3を超えるアイコンは、ちょうど2/3に収まるまで縮める。
+    /// 2/3で描くと描かれる形が一辺の2/3を超えるアイコンは、ちょうど2/3に収まるまで縮める。
     @Test(arguments: ["camera.fill", "photo.fill", "textformat.size", "externaldrive.fill"])
     func wideSymbolShrinksToTwoThirds(name: String) throws {
         let side: CGFloat = 28
@@ -15,7 +15,7 @@ struct SymbolTileTests {
         #expect(abs(size * ratio - side * 2 / 3) < 0.01)
     }
 
-    /// 2/3で描いても見た目が2/3に収まるアイコンは、大きくも小さくもしない。
+    /// 2/3で描いても描かれる形が2/3に収まるアイコンは、大きくも小さくもしない。
     @Test func smallSymbolKeepsTwoThirds() throws {
         let side: CGFloat = 28
         let ratio = try #require(SymbolTile.visualExtentRatio(of: "hourglass"))

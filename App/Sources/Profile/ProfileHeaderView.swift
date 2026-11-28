@@ -217,7 +217,7 @@ final class ProfileHeaderView: UIView {
     /// ハンドル。選択すると、ハンドルのコピーのメニューを出す。決まりはdocs/profile.mdの「ハンドル」にある。
     private let acctButton = UIButton(configuration: .plain())
     /// ヘッダー画像の右下に重ねる「フォローされています」。関係が届いてから出るため、縦に並ぶ情報の中に置くと、出たときに下が動く。
-    /// ヘッダー画像の上なら場所を取らない。添付ファイルのALTのバッジと同じ見た目にする。
+    /// ヘッダー画像の上なら場所を取らない。添付ファイルのALTのバッジと同じ形にする。
     private let followedByBadge = PaddedLabel()
     private let noteLabel = LinkLabel()
     private let privateNoteView: ProfilePrivateNoteView
@@ -701,7 +701,7 @@ final class ProfileHeaderView: UIView {
     }
 
     /// 長押しで持ち上げ、持ち上げた画像をタップすると、タップしたときと同じく開く。
-    /// ヘッダー画像は切り抜いているので、画像の全体を持ち上げる。アバターは切り抜いておらず、形も見た目の一部なので、そのまま持ち上げる。
+    /// ヘッダー画像は切り抜いているので、画像の全体を持ち上げる。アバターは切り抜いておらず、形も表示の一部なので、そのまま持ち上げる。
     private func imageMenuInteraction(on view: UIView, for image: ProfileImage) -> MediaMenuInteraction {
         let wholeImage: (@MainActor () -> UIImage?)? = switch image {
         case .header: { [weak self] in self?.viewerSource(for: image)?.loadedThumbnail }
@@ -971,7 +971,7 @@ final class ProfileHeaderView: UIView {
         }
     }
 
-    /// 塗りつぶさないボタン（「フォロー中」など）の見た目。カードに色を付けているときは、画面のティントカラーで薄く塗り、塗りつぶしたボタンと色を揃える。
+    /// 塗りつぶさないボタン（「フォロー中」など）のスタイル。カードに色を付けているときは、画面のティントカラーで薄く塗り、塗りつぶしたボタンと色を揃える。
     private var secondaryButtonStyle: ProfileFollowButton.Style {
         filledButtonColors == nil ? .gray : .tinted
     }

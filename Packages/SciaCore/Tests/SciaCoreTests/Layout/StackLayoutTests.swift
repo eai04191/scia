@@ -9,7 +9,7 @@ struct StackLayoutTests {
 
     private typealias Node = StackLayoutNode<Part>
 
-    /// 文字の部品は、見た目の上端を枠の上端から3、下端を枠の下端から4の内側に持つ。
+    /// 文字の部品は、視覚上の上端を枠の上端から3、下端を枠の下端から4の内側に持つ。
     private static let text = StackLayoutMeasure(size: CGSize(width: 50, height: 20), visualTop: 3, visualBottom: 4, firstBaseline: 16)
 
     private func measure(hiding hidden: Set<Part> = []) -> (Part, CGFloat) -> StackLayoutMeasure? {
@@ -63,7 +63,7 @@ struct StackLayoutTests {
         let avatar = try #require(result.frames[.avatar])
         let time = try #require(result.frames[.time])
         let body = try #require(result.frames[.body])
-        // 上端は、見た目の上端（本文の字面）で揃う。
+        // 上端は、視覚上の上端（本文の字面）で揃う。
         #expect(avatar.minY == body.minY + 3)
         #expect(time.maxY == body.maxY, "時刻 \(time) 本文 \(body)")
         #expect(result.measure.size.height == body.height)
@@ -107,7 +107,7 @@ struct StackLayoutTests {
         let result = try #require(StackLayout.layout(node, width: 300, measure: measure()))
         let avatar = try #require(result.frames[.avatar])
         #expect(avatar.height == 40)
-        // 下端は、見た目の下端（本文の字面）で揃う。
+        // 下端は、視覚上の下端（本文の字面）で揃う。
         #expect(abs(avatar.maxY - (60 - 4)) < 0.001)
     }
 
@@ -154,7 +154,7 @@ struct StackLayoutTests {
         #expect(result.measure.visualTop == 3)
     }
 
-    /// 縦並びでは、前の子の下の余白、間隔、その子の上の余白を足したものが、見た目の端どうしのあいだになる。左右の余白は、並びの端とのあいだに取り、そのぶん狭く測る。
+    /// 縦並びでは、前の子の下の余白、間隔、その子の上の余白を足したものが、視覚上の端どうしのあいだになる。左右の余白は、並びの端とのあいだに取り、そのぶん狭く測る。
     @Test func verticalPaddingAddsToTheGapAndInsetsTheWidth() throws {
         let node = Node.stack(StackLayoutStack(axis: .vertical, children: [
             StackLayoutChild(.part(.name), padding: StackLayoutInsets(top: 0, leading: 0, bottom: 2, trailing: 0)),

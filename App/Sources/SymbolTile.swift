@@ -33,7 +33,7 @@ struct SymbolTile: View {
         Self.glyphPointSize(side: side, systemImage: systemImage)
     }
 
-    /// アイコンを描く大きさ。設定アプリのアイコンは、一辺の2/3の大きさで描いたものと、円の直径も線の太さも一致した（歯車とアクセシビリティ）。設定アプリで測った10個のアイコンのうち7個は、見た目の縦横の大きいほうが一辺の2/3に収まっていたので、2/3で描くとそれを超えるアイコン（カメラ、写真など）は、収まるまで縮める。小さいアイコンは大きくしない。収まっていなかったのは、歯車、スタンバイ、一般の「フォント」の3つで、設定アプリがアイコンごとに決めた大きさなので合わせていない。
+    /// アイコンを描く大きさ。設定アプリのアイコンは、一辺の2/3の大きさで描いたものと、円の直径も線の太さも一致した（歯車とアクセシビリティ）。設定アプリで測った10個のアイコンのうち7個は、描いた絵の縦横の大きいほうが一辺の2/3に収まっていたので、2/3で描くとそれを超えるアイコン（カメラ、写真など）は、収まるまで縮める。小さいアイコンは大きくしない。収まっていなかったのは、歯車、スタンバイ、一般の「フォント」の3つで、設定アプリがアイコンごとに決めた大きさなので合わせていない。
     static func glyphPointSize(side: CGFloat, systemImage: String) -> CGFloat {
         let size = side * 2 / 3
         guard let ratio = visualExtentRatio(of: systemImage), ratio > 1 else { return size }
@@ -42,7 +42,7 @@ struct SymbolTile: View {
 
     private static var extentRatios: [String: CGFloat] = [:]
 
-    /// アイコンを描いたときの、見た目の縦横の大きいほうの、描いた大きさに対する割合。`UIImage`の大きさは見た目より大きく出るので、描いた画素の範囲で測る。アイコンごとに1回だけ描いてキャッシュする。
+    /// アイコンを描いたときの、描いた絵の縦横の大きいほうの、描いた大きさに対する割合。`UIImage`の大きさは描いた絵より大きく出るので、描いた画素の範囲で測る。アイコンごとに1回だけ描いてキャッシュする。
     static func visualExtentRatio(of systemImage: String) -> CGFloat? {
         if let ratio = extentRatios[systemImage] { return ratio }
         let pointSize: CGFloat = 100

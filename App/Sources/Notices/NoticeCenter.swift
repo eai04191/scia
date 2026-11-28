@@ -37,7 +37,7 @@ struct NoticePlacement {
 
 /// チップの列の置き場所を、自分で決める画面。決めない画面は、上のセーフエリアのすぐ下に置く。
 ///
-/// 入れ物（ナビゲーション、タブ）は問い合わせを前に出ている子へ渡す。状態バーの見た目を子に決めさせる`childForStatusBarStyle`と同じ形。
+/// 入れ物（ナビゲーション、タブ）は問い合わせを前に出ている子へ渡す。状態バーのスタイルを子に決めさせる`childForStatusBarStyle`と同じ形。
 @MainActor
 protocol NoticeScreen: UIViewController {
     /// - Parameter below: この画面の下にある画面が置く、列の上端（ウインドウの座標）。重ねて出す画面（ビューア）が、開く途中と閉じる途中の位置を決めるのに使う。

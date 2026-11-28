@@ -183,7 +183,7 @@ public enum ImageReencoder {
         else { throw MediaReencodingError.imageFailed }
         context.interpolationQuality = .high
         let width = CGFloat(size.width), height = CGFloat(size.height)
-        // Core Graphicsは下が原点なので、見た目で時計回りに回すには、負の角度で回す。
+        // Core Graphicsは下が原点なので、画面上で時計回りに回すには、負の角度で回す。
         switch crop.quarterTurns {
         case 1:
             context.translateBy(x: 0, y: height)

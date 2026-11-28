@@ -100,7 +100,7 @@ enum EmojiFont {
         let text: String
         let font: UIFont
     }
-    /// 書記素クラスタは、異体字セレクターなどの並べ方で、見た目が同じでも別の文字列になり、種類に限りがない。
+    /// 書記素クラスタは、異体字セレクターなどの並べ方で、見え方が同じでも別の文字列になり、種類に限りがない。
     /// 投稿から読んだ文字列を持ち続けないよう、キーの文字列の長さ（UTF-16の数）を重さにして上限を付ける。
     /// 上限は、よく使う絵文字を数千個持てる大きさ。捨てたものは、次に使うときに測り直すだけになる。
     private static let textBounds = Mutex(CostLimitedCache<ClusterKey, CGRect>(totalCostLimit: 16 * 1024))

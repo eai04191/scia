@@ -8,7 +8,7 @@ import UIKit
 @Suite(.scratch, .failureState)
 @MainActor
 struct PostTypographyWeightTests {
-    /// 既定の太さは、今までの見た目のままにする。今まで太字（`traitBold`）で描いていた文字は同じ書体に、ほかは太さを足さない書体になる。
+    /// 既定の太さは、今までの描かれ方のままにする。今まで太字（`traitBold`）で描いていた文字は同じ書体に、ほかは太さを足さない書体になる。
     @Test func defaultWeightsKeepPreviousFonts() throws {
         let typography = PostTypography.standard
         let plain = UIFontDescriptor.preferredFontDescriptor(withTextStyle: .subheadline, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large))

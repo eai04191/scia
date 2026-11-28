@@ -1,6 +1,6 @@
 public import CoreGraphics
 
-/// 「投稿の見た目」の見本の拡大と移動の計算。決まりはdocs/appearance.mdの「拡大と移動」と「見本の場所の高さ」にある。
+/// 「外観」の「投稿」の見本の拡大と移動の計算。決まりはdocs/appearance.mdの「拡大と移動」と「見本の場所の高さ」にある。
 /// 見本の位置は、見本の左上が見本の場所のどこにあるか（`origin`）と倍率（`scale`）で表す。
 public struct AppearancePreviewZoom: Equatable, Sendable {
     public var scale: CGFloat

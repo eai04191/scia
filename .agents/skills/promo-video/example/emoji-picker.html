@@ -227,7 +227,7 @@ const ZIN=13.7,ZOUT=ZLB[0]+ZDR.reduce((a,b)=>a+b,0)-0.2;let RR=0;
 function zoomP(){return spring(RR-ZIN,10)*(1-spring(RR-ZOUT,10))}
 let LAG=null;
 let MS=0.94,ML=0,MT=0;
-// 間隔は見た目の文字の端で測る。見出しの枠の上から、文字の上の端までGT、1行目の下の端までGB、2行目の下の端までGB2
+// 間隔は描かれた文字の端で測る。見出しの枠の上から、文字の上の端までGT、1行目の下の端までGB、2行目の下の端までGB2
 const GT=8,GB=55,GB2=120,GAP=40,LOGO=46,CONTENT=(GB-GT)+GAP+768;
 function layout(){const c=document.documentElement.classList,lb=c.contains('lb'),bar=c.contains('bar'),br=$('brand');
  let Y,M;

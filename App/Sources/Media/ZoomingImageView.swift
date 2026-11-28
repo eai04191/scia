@@ -5,7 +5,7 @@ import UIKit
 final class ZoomingImageView: UIScrollView, UIScrollViewDelegate {
     /// ダブルタップで拡大するとき、画面に収めた大きさの何倍にするか。
     private static let doubleTapZoomScale: CGFloat = 2.5
-    /// 等倍が画面に収めた大きさのこの割合以上なら、等倍ではなく画面に収める。端にわずかなgapだけが残る見た目を避けるため。
+    /// 等倍が画面に収めた大きさのこの割合以上なら、等倍ではなく画面に収める。端にわずかなgapだけが残る表示を避けるため。
     private static let nearFitRatio: CGFloat = 0.9
     /// ピンチを終えた倍率が、画面に収める倍率とこの割合以内の差なら、画面に収める倍率へ寄せる。
     private static let fitSnapTolerance: CGFloat = 0.15
@@ -56,7 +56,7 @@ final class ZoomingImageView: UIScrollView, UIScrollViewDelegate {
         }
         imageView.image = newImage
         imageView.isHidden = newImage == nil
-        // サムネイルから元の画像へ差し替えたときは、見ている位置を保つため、倍率を変えていれば見た目の大きさを変えない。
+        // サムネイルから元の画像へ差し替えたときは、見ている位置を保つため、倍率を変えていれば画面上の大きさを変えない。
         updateZoomScales(resetting: wasAtRest)
     }
 
@@ -221,7 +221,7 @@ final class ZoomingImageView: UIScrollView, UIScrollViewDelegate {
         if resetting || previousImageWidth == 0 {
             zoomScale = minimumZoomScale
         } else {
-            // 差し替える前と同じ見た目の大きさにする。
+            // 差し替える前と同じ画面上の大きさにする。
             zoomScale = min(max(previousImageWidth / size.width, minimumZoomScale), maximumZoomScale)
             centerImage()
             if let previousCenter {

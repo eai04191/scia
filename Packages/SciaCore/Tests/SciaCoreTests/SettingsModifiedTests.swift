@@ -67,7 +67,7 @@ struct SettingsModifiedTests {
         #expect(!settings.isModified(.userActions))
     }
 
-    /// 「投稿の見た目」の値は、表示の分類に点を付ける。分類を戻すと、中の画面の値もすべて親に従う。
+    /// 「外観」の「投稿」の値は、表示の分類に点を付ける。分類を戻すと、中の画面の値もすべて親に従う。
     @Test func resettingCategoryResetsNestedPages() throws {
         let settings = try makeSettings()
         settings.appearance[showsCustomEmojis: AppearanceTexts.body.id] = false

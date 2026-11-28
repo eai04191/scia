@@ -27,7 +27,7 @@ struct TimelineEntryTests {
         #expect(TimelineEntry.gap(TimelineGap(newerID: "20", olderID: "10")).postStatus == nil)
     }
 
-    /// 投稿として操作するのは、投稿の項目と、投稿と同じ見た目で出す通知の対象の投稿。再掲する通知と、投稿の届いていない通知は含まない。
+    /// 投稿として操作するのは、投稿の項目と、投稿と同じ形で出す通知の対象の投稿。再掲する通知と、投稿の届いていない通知は含まない。
     @Test func operatedPostCoversPostsAndPostLikeNotifications() {
         let post = status()
         let bob = account("2", "bob")

@@ -9,12 +9,12 @@ public enum AppDestination: Equatable, Sendable {
     case userTab(UserTab)
     /// `settings`で設定を、`settings/<SettingsPage.rawValue>`で設定のトップの画面から入るその画面まで重ねて開く。
     case settings(SettingsPage?)
-    /// `settings/appearance/<名前>`。「投稿の見た目」の、その部品かグループの画面（`AppearancePage`の`urlName`）か、レイアウトの画面（`LayoutEditorScreen.layoutURLName`）まで重ねて開く。
-    /// `settings/appearance/layout/text/<部品>`で、レイアウトの画面の上に、文字のコンテナの自分の文字の項目（`LayoutEditorScreen.ownTextURLName(of:)`）を重ねて開く。通知と引用の見た目も同じ。
+    /// `settings/appearance/<名前>`。「外観」の「投稿」の、その部品かグループの画面（`AppearancePage`の`urlName`）か、レイアウトの画面（`LayoutEditorScreen.layoutURLName`）まで重ねて開く。
+    /// `settings/appearance/layout/text/<部品>`で、レイアウトの画面の上に、文字のコンテナの自分の文字の項目（`LayoutEditorScreen.ownTextURLName(of:)`）を重ねて開く。通知と引用の外観も同じ。
     case appearanceGroup(AppearanceGroup.ID)
-    /// `settings/notification-appearance/<名前>`。「通知の見た目」の、その部品かグループの画面（`NotificationAppearancePage`の`urlName`）か、レイアウトの画面まで重ねて開く。
+    /// `settings/notification-appearance/<名前>`。「外観」の「通知」の、その部品かグループの画面（`NotificationAppearancePage`の`urlName`）か、レイアウトの画面まで重ねて開く。
     case notificationAppearanceGroup(AppearanceGroup.ID)
-    /// 「引用の見た目」の部品の画面（`AppearancePage.init(quoteURLName:)`）か、レイアウトの画面。
+    /// 「外観」の「引用」の部品の画面（`AppearancePage.init(quoteURLName:)`）か、レイアウトの画面。
     case quoteAppearancePage(String)
     /// `settings/account-preset?acct=<ハンドル>`。ログインしているそのアカウントに、プリセットを割り当てる画面まで重ねて開く。`acct`のない`settings/account-preset`は、開いているアカウントの画面。
     case accountPreset(acct: String)
@@ -145,7 +145,7 @@ public enum AppDestination: Equatable, Sendable {
         }
     }
 
-    /// 「投稿の見た目」と「引用の見た目」の部品とグループの画面と、投稿の外にも効く見た目の項目の画面の開く先。
+    /// 「外観」の「投稿」と「外観」の「引用」の部品とグループの画面と、投稿の外にも効く外観の項目の画面の開く先。
     public init(appearancePage page: AppearancePage) {
         self = switch page {
         case .part, .group: .appearanceGroup(page.urlName)
@@ -402,7 +402,7 @@ public enum AppDestination: Equatable, Sendable {
     /// グループの画面のパスの、分類のIDの前。
     private static let appearanceGroupPrefix = "\(SettingsPage.appearance.rawValue)/"
 
-    /// 分類のIDが「投稿の見た目」の分類なら、その画面。
+    /// 分類のIDが「外観」の「投稿」の分類なら、その画面。
     private static func appearanceGroup(id: String) -> AppDestination? {
         id == LayoutEditorScreen.layoutURLName || AppearancePage(urlName: id) != nil || LayoutEditorScreen.ownTextPart(urlName: id) as PostLayoutPart? != nil ? .appearanceGroup(id) : nil
     }
@@ -410,13 +410,13 @@ public enum AppDestination: Equatable, Sendable {
     private static let notificationAppearanceGroupPrefix = "\(SettingsPage.notificationAppearance.rawValue)/"
     private static let quoteAppearancePagePrefix = "\(SettingsPage.quoteAppearance.rawValue)/"
 
-    /// 分類のIDが「通知の見た目」の分類なら、その画面。
+    /// 分類のIDが「外観」の「通知」の分類なら、その画面。
     private static func notificationAppearanceGroup(id: String) -> AppDestination? {
         id == LayoutEditorScreen.layoutURLName || NotificationAppearancePage(urlName: id) != nil || LayoutEditorScreen.ownTextPart(urlName: id) as NotificationLayoutPart? != nil
             ? .notificationAppearanceGroup(id) : nil
     }
 
-    /// 名前が「引用の見た目」の画面なら、その画面。
+    /// 名前が「外観」の「引用」の画面なら、その画面。
     private static func quoteAppearancePage(id: String) -> AppDestination? {
         id == LayoutEditorScreen.layoutURLName || AppearancePage(quoteURLName: id) != nil || LayoutEditorScreen.ownTextPart(urlName: id) as QuoteLayoutPart? != nil ? .quoteAppearancePage(id) : nil
     }
@@ -427,7 +427,7 @@ public enum AppDestination: Equatable, Sendable {
 
 /// 設定のトップの画面から重ねて開く画面。`rawValue`は、`scia://settings/<rawValue>`でその画面を直接開くときの名前。
 public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
-    /// 表示の分類。投稿と通知とメディアの見た目、動き、ステータスバーの通知、リンク先の読み込みを並べる。
+    /// 表示の分類。投稿と通知とメディアの外観、動き、ステータスバーの通知、リンク先の読み込みを並べる。
     case display
     /// 操作の分類。対象ごとの画面（タップと長押しの操作と、その対象のメニューの並び）、リンクを開く場所、ブーストの公開範囲を並べる。
     case interaction
@@ -441,10 +441,10 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
     case about
     case appIcon = "app-icon"
     case appearance
-    /// 投稿の外にも効く見た目の項目（アバターの角の丸さ、漢字の字形など）の画面。決まりはdocs/appearance.mdの「設定の画面の作り方」にある。
+    /// 投稿の外にも効く外観の項目（アバターの角の丸さ、漢字の字形など）の画面。決まりはdocs/appearance.mdの「設定の画面の作り方」にある。
     case globalAppearance = "global-appearance"
     case notificationAppearance = "notification-appearance"
-    /// 引用のカードとXの投稿のカードの見た目。トップの画面を引用のレイアウトの編集画面にする（docs/quote-layout.md）。
+    /// 引用のカードとXの投稿のカードの外観。トップの画面を引用のレイアウトの編集画面にする（docs/quote-layout.md）。
     case quoteAppearance = "quote-appearance"
     /// 表示しただけで、Sciaと関係のない外のサービスへ通信する機能をまとめた画面。
     case linkLoading = "link-loading"

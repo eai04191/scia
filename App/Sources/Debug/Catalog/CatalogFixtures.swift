@@ -24,7 +24,7 @@ enum CatalogFixtures {
     /// 画像が届くまで出すぼかしの下地。blurhashの説明でよく使われる例の値。
     static let blurhash = "LEHV6nWB2yk8pyo0adR*.7kCMdnj"
 
-    /// 読み込みが終わらない。届く前の見た目を固定する。
+    /// 読み込みが終わらない。届く前の表示を固定する。
     @MainActor
     static let pendingMediaImages = MediaImageStore(files: catalogFiles(name: "Pending")) { _, _ in
         try await Task.sleep(for: .seconds(86_400))

@@ -32,7 +32,7 @@ public enum CustomEmojiDisplay: String, CaseIterable, Codable, Sendable {
         }
     }
 
-    /// 動きだけを変える選択肢か。動かない絵文字では、選んでも見た目が変わらない。
+    /// 動きだけを変える選択肢か。動かない絵文字では、選んでも表示が変わらない。
     public var changesOnlyMotion: Bool {
         switch self {
         case .playsSlowly, .still: true

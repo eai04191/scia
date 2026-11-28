@@ -222,7 +222,7 @@ public struct RichTextDiff: Equatable, Sendable {
 }
 
 extension RichTextDiff.Block {
-    /// 同じ変わり方で同じ見た目の文字が続いたら、1つにつなぐ。単語に分けたまま描くと、部品が無駄に増えるため。
+    /// 同じ変わり方で同じスタイルの文字が続いたら、1つにつなぐ。単語に分けたまま描くと、部品が無駄に増えるため。
     mutating func append(_ piece: RichTextDiff.Piece) {
         if let last = pieces.last, last.change == piece.change,
            case .text(let lastText, let lastStyle) = last.inline,

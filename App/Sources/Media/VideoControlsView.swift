@@ -380,7 +380,7 @@ final class MenuButton: UIButton {
 }
 
 /// 10秒戻る・進むのアイコン。数字を回さずに矢印だけを回せるよう、矢印と数字を分けて描く。10秒のボタンと、ダブルタップの表示で使う。
-/// ガラスのボタンがアイコンを置くのと同じ大きさ・位置に描き、ボタンのアイコンと見た目をそろえる。
+/// ガラスのボタンがアイコンを置くのと同じ大きさ・位置に描き、ボタンのアイコンと見え方をそろえる。
 private final class SkipGlyphView: UIView {
     /// 数字を除いた、円の矢印。
     private let arrow: UIImageView
@@ -505,7 +505,7 @@ private final class SkipGlyphView: UIView {
     }
 }
 
-/// ダブルタップで10秒戻ったか進んだことを知らせる、短く出て消える丸い表示。10秒のボタンと同じ見た目にする。触れても下の操作を妨げないよう、タッチを受けない。
+/// ダブルタップで10秒戻ったか進んだことを知らせる、短く出て消える丸い表示。10秒のボタンと同じ形にする。触れても下の操作を妨げないよう、タッチを受けない。
 private final class SkipEffect: UIView {
     /// 10秒のボタンと同じガラスにするため、タッチを受けないボタンを下地に使う。
     private let background = UIButton(configuration: .clearGlass())

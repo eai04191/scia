@@ -1,4 +1,4 @@
-/// 「通知の見た目」で開く、1つの部品か、部品に結び付かないグループの画面。決まりはdocs/notification-layout.mdの「「通知の見た目」の項目」と「編集画面」にある。
+/// 「外観」の「通知」で開く、1つの部品か、部品に結び付かないグループの画面。決まりはdocs/notification-layout.mdの「「外観」の「通知」の項目」と「編集画面」にある。
 public enum NotificationAppearancePage: Hashable, Sendable {
     case part(NotificationLayoutPart)
     case group(AppearanceGroup.ID)

@@ -264,7 +264,7 @@ struct ProfileShelfItem: Equatable {
     let status: Status
     let verdict: FilterVerdict
     /// カードの本文の右に重ねて出す添付ファイル。出さないならnil。ぼかしは、タイムラインの行と同じく、使う人が開いたり隠したりした選択に従う。
-    /// 「投稿の見た目」の並べ方によらず、本文の右に小さく出すときの形にする。カードの幅には、本文の下に大きく並べる余地がないため。
+    /// 「外観」の「投稿」の並べ方によらず、本文の右に小さく出すときの形にする。カードの幅には、本文の下に大きく並べる余地がないため。
     let media: MediaGridView.Content?
     /// 本文のカスタム絵文字ごとの描き方。変わったらカードを再描画する。
     let emojiDisplays: CustomEmojiDisplays

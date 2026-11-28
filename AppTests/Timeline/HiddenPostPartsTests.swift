@@ -4,7 +4,7 @@ import SciaTesting
 import UIKit
 @testable import Scia
 
-/// 「投稿の見た目」で、投稿の部品を表示しない選択肢。決まりはdocs/appearance.mdの「部品を表示しない」にある。
+/// 「外観」の「投稿」で、投稿の部品を表示しない選択肢。決まりはdocs/appearance.mdの「部品を表示しない」にある。
 @Suite(.scratch, .failureState)
 @MainActor
 struct HiddenPostPartsTests {
@@ -255,7 +255,7 @@ struct HiddenPostPartsTests {
         #expect(spoken.contains(AttachmentSymbol.image.title))
     }
 
-    /// 部品「注意書きの文字」として置いた注意書きも、見た目の設定の見本で、その文字の場所を示す。
+    /// 部品「注意書きの文字」として置いた注意書きも、外観の設定の見本で、その文字の場所を示す。
     @Test(arguments: [false, true])
     func placedSpoilerTextIsLocatedInPreview(isSingleLine: Bool) throws {
         let timeline = timeline { settings in

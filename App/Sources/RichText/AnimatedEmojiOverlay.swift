@@ -161,7 +161,7 @@ final class AnimatedEmojiOverlay {
             let layer = Self.makeLayer(entry.animation.image, scale: scale, rate: entry.rate)
             if let tint = entry.tint {
                 let tintLayer = CALayer()
-                // 層はラベルを並べる途中で作るので、`current`はラベルの見た目の設定になる。作ったあとにライトとダークを切り替えても、同じ絵文字なら層を使い続けるため色は前のままになるが、
+                // 層はラベルを並べる途中で作るので、`current`はラベルの特性になる。作ったあとにライトとダークを切り替えても、同じ絵文字なら層を使い続けるため色は前のままになるが、
                 // 足した部分の緑は両方でほぼ同じ色なので、そのために作り直さない。
                 tintLayer.backgroundColor = tint.resolvedColor(with: UITraitCollection.current).cgColor
                 // 絵文字の描かれている画素にだけ重ねる。透明な部分にも重ねると、ラベルが塗った下地と重なって、そこだけ色が濃くなるため。

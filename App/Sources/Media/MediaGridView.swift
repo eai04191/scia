@@ -181,7 +181,7 @@ final class MediaGridView: UIView {
         return tile
     }
 
-    /// 表示中のサムネイルの枠。「投稿の見た目」のプレビューで、サムネイル同士のgapを示すときに使う。
+    /// 表示中のサムネイルの枠。「外観」の「投稿」のプレビューで、サムネイル同士のgapを示すときに使う。
     func tilePreviewFrames(in space: UIView) -> [CGRect] {
         tiles.compactMap { $0.previewFrame(in: space) }.flatMap(\.self)
     }
@@ -484,7 +484,7 @@ final class MediaTileView: UIButton, MediaViewerSource {
 
     private func updateDecoration() {
         let showsHDR = marksHDR && isHDRThumbnail
-        // 消していても大きさと位置は決めておき、「投稿の見た目」のプレビューで、バッジがあった位置を示せるようにする。
+        // 消していても大きさと位置は決めておき、「外観」の「投稿」のプレビューで、バッジがあった位置を示せるようにする。
         decorationView.decoration = MediaTileDecoration(
             showsPlay: showsPlay,
             badgeMarks: marks + (showsHDR ? [.hdr] : []),

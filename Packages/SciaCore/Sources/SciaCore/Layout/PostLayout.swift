@@ -77,7 +77,7 @@ public enum LayoutAxis: String, Sendable {
     case vertical
 }
 
-/// 揃え方。横並びとグリッドの「上」「下」は枠の端、「文字の上端」「文字の下端」は見た目の端（字面）で揃える（docs/post-layout.mdの「並べ方」）。
+/// 揃え方。横並びとグリッドの「上」「下」は枠の端、「文字の上端」「文字の下端」は視覚上の端（字面）で揃える（docs/post-layout.mdの「並べ方」）。
 public enum LayoutAlignment: String, Sendable {
     case start
     case center
@@ -106,7 +106,7 @@ public enum LayoutOverflow: Hashable, Sendable {
     public static let defaultFadeWidth: Double = 10
 }
 
-/// コンテナの中の、隣り合う子の見た目の端どうしの間隔。
+/// コンテナの中の、隣り合う子の視覚上の端どうしの間隔。
 public enum LayoutSpacing: Hashable, Sendable {
     case none
     /// 段で決める。プリセットが段の長さを変えると一緒に変わる。
@@ -139,7 +139,7 @@ public struct LayoutLineLimit: Hashable, Sendable {
     /// 切ったときに描く行数。
     public var truncatedLines: Int
     public var ending: LayoutTextEnding
-    /// 自分の文字を見た目の1文字で数え、これを超えたら切る。0なら切らない。
+    /// 自分の文字を表示上の1文字で数え、これを超えたら切る。0なら切らない。
     public var maximumCharacters: Int
     /// 最大文字数で切ったところの扱い。「続きを読む」は選べない。
     public var characterEnding: LayoutTextEnding

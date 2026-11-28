@@ -17,7 +17,7 @@ public struct SRGBColor: Equatable, Sendable {
 public enum ColorMixSpace: Sendable {
     /// 光の強さに比例する値（ガンマを外した値）で混ぜる。光を重ねたときの色になる。
     case linear
-    /// 見た目の明るさと色みが均等に変わるOKLabで混ぜる。
+    /// 知覚上の明るさと色みが均等に変わるOKLabで混ぜる。
     case oklab
 }
 

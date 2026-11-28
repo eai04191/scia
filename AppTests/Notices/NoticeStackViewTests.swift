@@ -160,7 +160,7 @@ struct NoticeStackViewTests {
         #expect(top.isUserInteractionEnabled)
     }
 
-    /// ボタン類と一緒に隠している失敗は、同じ見た目のまま中身を替えても、選択できないままにする。透明なチップがタップを受けないようにするため。
+    /// ボタン類と一緒に隠している失敗は、同じ見え方のまま中身を替えても、選択できないままにする。透明なチップがタップを受けないようにするため。
     @Test func hiddenFailureStaysUntouchableWhenRefreshed() throws {
         let stack = makeStack()
         let failure = Notice(id: "upload", kind: .failure, title: "アップロードできませんでした", action: .disclosure(hint: "", handler: {}))
@@ -276,7 +276,7 @@ struct NoticeStackViewTests {
         #expect(held.frame.minY > persistent.frame.maxY)
     }
 
-    /// 選択できるチップは、見た目が44ptに満たなくてもヒット領域を44pt四方まで広げ、チップのない所は下の画面へ通す。
+    /// 選択できるチップは、描かれる大きさが44ptに満たなくてもヒット領域を44pt四方まで広げ、チップのない所は下の画面へ通す。
     @Test func actionableChipHasMinimumHitArea() throws {
         let stack = makeStack()
         stack.setPersistent(Notice(id: "download", kind: .progress, title: "ダウンロード中", action: .disclosure(hint: "", handler: {})))

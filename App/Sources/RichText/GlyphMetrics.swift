@@ -55,7 +55,7 @@ extension UILabel {
     }
 }
 
-/// ラベルの最初と最後のベースラインの位置を持つガイド。字面から測って並べた部品の、字面の枠を「投稿の見た目」のプレビューで示すのに使う。
+/// ラベルの最初と最後のベースラインの位置を持つガイド。字面から測って並べた部品の、字面の枠を「外観」の「投稿」のプレビューで示すのに使う。
 @MainActor
 final class LabelBaselineGuides {
     private let label: UILabel

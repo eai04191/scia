@@ -1,4 +1,4 @@
-/// 公開範囲の選択肢の見た目。
+/// 公開範囲の選択肢の名前とアイコン。
 public struct VisibilityOption: Sendable {
     public let visibility: Status.Visibility
     public let title: String

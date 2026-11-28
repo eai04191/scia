@@ -263,7 +263,7 @@ final class NoticeOverlay: UIView {
         }
     }
 
-    /// 出たままのチップに出す1件を選び直す。中身の決め方は様子が変わるたびに呼び直し、同じ見た目なら再描画しない。
+    /// 出たままのチップに出す1件を選び直す。中身の決め方は様子が変わるたびに呼び直し、同じ表示なら再描画しない。
     private func refreshContent(_ placement: NoticePlacement) {
         let context = context(for: placement)
         persistentNotices.set(placement.screenNotice, in: .screen)

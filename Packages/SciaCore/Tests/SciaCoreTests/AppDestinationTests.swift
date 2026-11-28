@@ -89,7 +89,7 @@ struct AppDestinationTests {
         #expect(AppDestination(url) == (page == .presetEditor ? nil : .settings(page)))
     }
 
-    /// 「投稿の見た目」のどの部品の画面も、部品に結び付かないグループの画面も、URLで開ける。ほかの名前は読まない。
+    /// 「外観」の「投稿」のどの部品の画面も、部品に結び付かないグループの画面も、URLで開ける。ほかの名前は読まない。
     @Test(arguments: AppearancePage.all.map(\.urlName))
     func readsEveryAppearanceGroup(_ id: AppearanceGroup.ID) throws {
         let url = try #require(URL(string: "scia://settings/appearance/\(id)"))
@@ -102,7 +102,7 @@ struct AppDestinationTests {
         #expect(AppDestination(try #require(URL(string: "scia://settings/appearance/xPost"))) == nil)
     }
 
-    /// 「通知の見た目」のどの部品とグループの画面も、URLで開ける。「投稿の見た目」の分類の名前は読まない。
+    /// 「外観」の「通知」のどの部品とグループの画面も、URLで開ける。「外観」の「投稿」の分類の名前は読まない。
     @Test(arguments: NotificationAppearancePage.all.map(\.urlName))
     func readsEveryNotificationAppearancePage(_ id: String) throws {
         let url = try #require(URL(string: "scia://settings/notification-appearance/\(id)"))
@@ -115,7 +115,7 @@ struct AppDestinationTests {
         #expect(AppDestination(try #require(URL(string: "scia://settings/notification-appearance/\(id)"))) == nil)
     }
 
-    /// 3つの見た目の設定のレイアウトの画面を、どれもURLで開ける。
+    /// 3つの外観の設定のレイアウトの画面を、どれもURLで開ける。
     @Test func readsLayoutScreens() throws {
         let name = LayoutEditorScreen.layoutURLName
         #expect(AppDestination(try #require(URL(string: "scia://settings/appearance/\(name)"))) == .appearanceGroup(name))
@@ -269,7 +269,7 @@ struct AppDestinationTests {
         }
     }
 
-    /// 「投稿の見た目」と「引用の見た目」の画面と、投稿の外にも効く見た目の項目の画面は、どれもURLで開け、読み戻すと同じ画面になる。
+    /// 「外観」の「投稿」と「外観」の「引用」の画面と、投稿の外にも効く外観の項目の画面は、どれもURLで開け、読み戻すと同じ画面になる。
     /// 項目の行から持ち主の画面へ進むとき（`AppearanceFollowSection`）に、開く先がURLで開けない値にならないようにする。
     @Test(arguments: AppearancePage.owners)
     func opensEveryAppearancePage(_ page: AppearancePage) throws {

@@ -33,7 +33,7 @@ class EmojiLabel: TextKitLabel {
 
     /// ウィンドウに開いたアカウントの設定。ラベルは投稿の本文などの中で何段も親から作られるので、ウィンドウから読む。
     var settings: AppSettings { traitCollection.appSettings }
-    /// リンクのタップで、タップと長押しの設定によらず、いつも開く。メニューも出さない。「投稿の見た目」のプレビューの見本で使う。
+    /// リンクのタップで、タップと長押しの設定によらず、いつも開く。メニューも出さない。「外観」の「投稿」のプレビューの見本で使う。
     var opensLinksOnTapOnly = false
     /// リンクがタップされたときと、メンションのメニューでプロフィールを、ハッシュタグのメニューでタイムラインを選んだときに、その行き先を渡して呼ぶ。
     var onTapLink: ((RichText.LinkDestination) -> Void)?
@@ -632,13 +632,13 @@ class EmojiLabel: TextKitLabel {
     }
 
     /// 引用の縦線の枠。ラベルの座標で返す。引用がなければ、文字を並べ直さずに空を返す。
-    /// 絵文字が届くときの動きで線を切り出すのと、「投稿の見た目」のプレビューで線の場所を示すのにも使う。
+    /// 絵文字が届くときの動きで線を切り出すのと、「外観」の「投稿」のプレビューで線の場所を示すのにも使う。
     final func quoteBarFrames() -> [CGRect] {
         guard let attributedText, attributedText.length > 0, bounds.width > 0, QuoteBars.appear(in: attributedText) else { return [] }
         return QuoteBars.frames(in: textLayout(of: attributedText), bounds: bounds)
     }
 
-    /// カスタム絵文字を描く枠。ラベルの座標で返す。「投稿の見た目」のプレビューで、絵文字の場所を示すのに使う。
+    /// カスタム絵文字を描く枠。ラベルの座標で返す。「外観」の「投稿」のプレビューで、絵文字の場所を示すのに使う。
     final func previewCustomEmojiFrames() -> [CGRect] {
         guard let attributedText, attributedText.length > 0 else { return [] }
         let layout = textLayout(of: attributedText)
@@ -650,7 +650,7 @@ class EmojiLabel: TextKitLabel {
         return frames
     }
 
-    /// Unicodeの絵文字の枠。ラベルの座標で返す。「投稿の見た目」のプレビューで、絵文字の場所を示すのに使う。
+    /// Unicodeの絵文字の枠。ラベルの座標で返す。「外観」の「投稿」のプレビューで、絵文字の場所を示すのに使う。
     /// 大きさを変えた属性（`scaledUnicodeEmoji`）は1倍では付かないので、描くときと同じ判定で絵文字を探す。
     /// 属性から探すと、既定の1倍で絵文字が見つからず、示す範囲が名前の行や本文の全体に替わってしまうため。
     final func previewUnicodeEmojiFrames() -> [CGRect] {
@@ -691,7 +691,7 @@ class EmojiLabel: TextKitLabel {
     }
 
     /// 並べた行ごとの、行の枠と、段落の最初の行か、行のインデント。ラベルの座標で返す。
-    /// 「投稿の見た目」のプレビューで、行間、段落のあいだ、インデントの場所を示すのに使う。
+    /// 「外観」の「投稿」のプレビューで、行間、段落のあいだ、インデントの場所を示すのに使う。
     final func previewLines() -> [(frame: CGRect, startsParagraph: Bool, indent: CGFloat)] {
         guard let attributedText, attributedText.length > 0 else { return [] }
         let layout = textLayout(of: attributedText)

@@ -8,7 +8,7 @@ import UIKit
 @MainActor
 @Suite(.scratch, .serialized, .failureState)
 struct LongBodyTests {
-    /// 1行ずつの段落を`lines`個並べた本文。既定の「投稿の見た目」では、32行を超えたら15行に切る。
+    /// 1行ずつの段落を`lines`個並べた本文。既定の「外観」の「投稿」では、32行を超えたら15行に切る。
     private static func content(lines: Int) -> String {
         (1...lines).map { "<p>\($0)行目</p>" }.joined()
     }

@@ -1,6 +1,6 @@
 public import CoreGraphics
 
-/// 「投稿の見た目」と「通知の見た目」のプレビューで、調整している項目の場所を示すための、投稿と通知の行の部品。
+/// 「外観」の「投稿」と「外観」の「通知」のプレビューで、調整している項目の場所を示すための、投稿と通知の行の部品。
 public enum AppearancePreviewPart: Hashable, CaseIterable, Sendable {
     case rowPaddingTop
     case rowPaddingBottom

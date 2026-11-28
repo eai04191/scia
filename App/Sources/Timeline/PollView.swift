@@ -362,7 +362,7 @@ final class PollView: UIView {
         summaryText.cancelTransition()
     }
 
-    /// 表示中の選択肢ごとの、枠と文字の字面の枠。「投稿の見た目」のプレビューで、選択肢のあいだと上下の余白を示すときに使う。
+    /// 表示中の選択肢ごとの、枠と文字の字面の枠。「外観」の「投稿」のプレビューで、選択肢のあいだと上下の余白を示すときに使う。
     func optionPreviewFrames(in space: UIView) -> [(option: CGRect, title: CGRect)] {
         optionViews.compactMap { option in
             guard let frame = option.previewFrame(in: space)?.first, let title = option.titleGlyphsFrame(in: space)?.first else { return nil }
@@ -380,7 +380,7 @@ final class PollView: UIView {
         optionsStack.previewFrame(in: space)
     }
 
-    /// 票数と締め切りの行の枠。「投稿の見た目」のプレビューで場所を示すときに使う。
+    /// 票数と締め切りの行の枠。「外観」の「投稿」のプレビューで場所を示すときに使う。
     func footerPreviewFrame(in space: UIView) -> [CGRect]? {
         footer.previewFrame(in: space)
     }
@@ -441,7 +441,7 @@ final class PollOptionView: UIControl {
     private var mode: PollDisplay.Mode = .voting
     /// 次に始める形の入れ替わりと、その時間。
     private var pendingModeChange: (change: ModeChange, duration: TimeInterval)?
-    /// 結果の形で、消える動きにかけた先頭のアイコン。隠すと動きが途中で消えるため、消えた見た目のまま出しておく。
+    /// 結果の形で、消える動きにかけた先頭のアイコン。隠すと動きが途中で消えるため、消えた状態のまま出しておく。
     private var indicatorDisappeared = false
     /// 投票する形に戻るときに、割合を消し終えてから現す先頭のアイコン。
     private var indicatorAppearing = false
@@ -567,7 +567,7 @@ final class PollOptionView: UIControl {
         }
     }
 
-    /// 選択肢の文字の字面の枠。「投稿の見た目」のプレビューで、上下の余白を示すときに使う。
+    /// 選択肢の文字の字面の枠。「外観」の「投稿」のプレビューで、上下の余白を示すときに使う。
     func titleGlyphsFrame(in space: UIView) -> [CGRect]? {
         titleBaselines.glyphsFrame(in: space)
     }
@@ -809,7 +809,7 @@ final class PollOptionView: UIControl {
         }
     }
 
-    /// 先頭のアイコンを出している。消える動きにかけて、消えた見た目のまま出しているときも含む。テストで使う。
+    /// 先頭のアイコンを出している。消える動きにかけて、消えた状態のまま出しているときも含む。テストで使う。
     var showsIndicator: Bool { !indicatorView.isHidden }
     /// 先頭のアイコンを、消える動きにかけたまま出している。テストで使う。
     var indicatorIsDisappeared: Bool { indicatorDisappeared }

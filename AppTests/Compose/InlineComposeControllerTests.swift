@@ -1225,7 +1225,7 @@ final class InlineComposeControllerTests {
 
     /// 開閉で動かす添付の写真の複製は、動き始めと着地のコマで、本物の写真と同じに見える（重ねた表示、再生アイコン、バッジを含む）。
     /// 動き始めは本物を隠したコマ、着地は本物に替えたコマなので、違うと、そのコマで再生アイコンやバッジが付いたり消えたりする。
-    /// 複製に何を載せるかは両端の写真ごとに渡すので、片方で渡し忘れても動きは崩れず、ここで見た目を比べないと気づけない。
+    /// 複製に何を載せるかは両端の写真ごとに渡すので、片方で渡し忘れても動きは崩れず、ここで見え方を比べないと気づけない。
     /// 動画とGIFは実物のコーデックで書き出して読むので、固まったときに止まるよう`.stallLimit`を付ける。
     @Test(.stallLimit, arguments: [MediaAttachment.Kind.image, .video, .gifv], [true, false])
     func attachmentMorphMatchesRealAtBothEnds(kind: MediaAttachment.Kind, opening: Bool) async throws {

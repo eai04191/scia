@@ -1,11 +1,11 @@
-/// 見た目の項目1つ。数値の項目、選んで決める項目、テキストの書体（大きさ、太さ、絵文字）のどれか。
+/// 外観の項目1つ。数値の項目、選んで決める項目、テキストの書体（大きさ、太さ、絵文字）のどれか。
 public enum AppearanceItem: Hashable, Sendable {
     case value(AppearanceValue.ID)
     case choice(AppearanceChoice)
     case text(AppearanceText.ID)
 }
 
-/// 見た目の項目を読むコンポーネントが、読む項目をまとめた型。決まりはdocs/appearance.mdの「設定の画面の作り方」にある。
+/// 外観の項目を読むコンポーネントが、読む項目をまとめた型。決まりはdocs/appearance.mdの「設定の画面の作り方」にある。
 /// 読む項目は`init`で`AppearanceSource`から読み、プロパティに持つ。コンポーネントはこの型だけを受け取り、項目をほかの口から読まない。
 /// どの項目を読むかは、`init`が実際に読んだものを記録して求める（`items`）。宣言と読み方を別に書いて合わせずに済むようにするため。
 @MainActor
@@ -123,7 +123,7 @@ public struct GlobalAppearance: AppearanceReads {
     }
 }
 
-/// 見た目の項目の値を読む口。`AppearanceReads`の`init`にだけ渡す。読んだ項目を記録する。
+/// 外観の項目の値を読む口。`AppearanceReads`の`init`にだけ渡す。読んだ項目を記録する。
 @MainActor
 public final class AppearanceSource {
     private let numbers: (AppearanceValue) -> Double
@@ -266,7 +266,7 @@ public final class AppearanceSource {
 
     /// テキストの書体と絵文字。文字の出どころ（`AppearanceText.emojis`）に応じて、アプリ全体の項目も読む。
     /// 漢字の字形は漢字の入りうる文字（`mayContainCJK`）だけが、カスタム絵文字は人が書いた文字（`.custom`）だけが、絵文字の字形は絵文字の入りうる文字（`.none`でない）だけが読む。
-    /// 参照しても見た目の変わらない文字に、その項目の行を出さないため（docs/appearance.mdの「設定の画面の作り方」）。
+    /// 参照しても表示の変わらない文字に、その項目の行を出さないため（docs/appearance.mdの「設定の画面の作り方」）。
     public func text(_ text: AppearanceText) -> TextAppearance {
         record(.text(text.id), at: text.highlight)
         let isWritten = text.emojis == .custom
@@ -296,7 +296,7 @@ public final class AppearanceSource {
         )
     }
 
-    /// 見た目の項目のテキストを持たない、人が書いた文字（プロフィール、補完の候補、お知らせなど）の書体と絵文字。
+    /// 外観の項目のテキストを持たない、人が書いた文字（プロフィール、補完の候補、お知らせなど）の書体と絵文字。
     /// 大きさと太さは持たず、漢字の字形、絵文字の字形、カスタム絵文字のアニメーションを「全体」に従って読む。
     /// - Parameter place: 文字を描く見本の場所。見本に出ないコンポーネントではnil。
     public func plainText(at place: AppearanceHighlight?) -> TextAppearance {

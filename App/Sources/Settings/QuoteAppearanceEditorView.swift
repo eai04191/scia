@@ -3,8 +3,8 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// 「引用の見た目」のトップの画面。上に引用のある投稿の見本、下に置いた部品の行を置き、その下にカード全体の項目と、レイアウトのファイルなどのセクションを置く。
-/// 部品の行を選択すると、その部品のアイテムの画面を、「レイアウト」の行を選択するとレイアウトの画面を開く。決まりはdocs/quote-layout.mdの「「引用の見た目」」にある。
+/// 「外観」の「引用」のトップの画面。上に引用のある投稿の見本、下に置いた部品の行を置き、その下にカード全体の項目と、レイアウトのファイルなどのセクションを置く。
+/// 部品の行を選択すると、その部品のアイテムの画面を、「レイアウト」の行を選択するとレイアウトの画面を開く。決まりはdocs/quote-layout.mdの「「外観」の「引用」」にある。
 struct QuoteAppearanceEditorView: View {
     typealias Tree = PartLayoutTree<QuoteLayoutPart>
     @Bindable var settings: AppSettings
@@ -152,7 +152,7 @@ struct QuoteAppearanceEditorView: View {
     }
 }
 
-/// 「引用の見た目」のレイアウトの画面。
+/// 「外観」の「引用」のレイアウトの画面。
 private struct QuoteLayoutTreeView: View {
     typealias Tree = PartLayoutTree<QuoteLayoutPart>
     let settings: AppSettings
@@ -197,7 +197,7 @@ private struct QuoteLayoutTreeView: View {
     }
 }
 
-/// 引用のレイアウトのツリーの1つの子のアイテムの画面。その部品の「引用の見た目」の項目の下に、指定を並べる。
+/// 引用のレイアウトのツリーの1つの子のアイテムの画面。その部品の「外観」の「引用」の項目の下に、指定を並べる。
 struct QuoteLayoutItemView: View {
     let id: PartLayoutTree<QuoteLayoutPart>.ID
     let tree: PartLayoutTree<QuoteLayoutPart>

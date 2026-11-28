@@ -1726,7 +1726,7 @@ extension ComposeModel {
         }
     }
 
-    /// 送った割合を進み具合にする。URLSessionは細かく知らせてくるので、見た目の変わらない差では再描画しない。
+    /// 送った割合を進み具合にする。URLSessionは細かく知らせてくるので、表示の変わらない差では再描画しない。
     /// コールバックはメインスレッドへ順に回すとは限らないので、戻る向きには動かさない。
     private func setProgress(_ fraction: Double, of id: DraftAttachment.ID) {
         guard let current = localMedia[id]?.progress, fraction - current >= 0.01 || (fraction >= 1 && current < 1) else { return }
@@ -1849,7 +1849,7 @@ extension ComposeModel {
         return file.url.deletingLastPathComponent().appending(fileName: SafeFileName(prefix + file.url.lastPathComponent))
     }
 
-    /// 書き出した割合を進み具合にする。送った割合と同じく、見た目の変わらない差では再描画せず、戻る向きには動かさない。
+    /// 書き出した割合を進み具合にする。送った割合と同じく、表示の変わらない差では再描画せず、戻る向きには動かさない。
     private func setExportProgress(_ fraction: Double, of id: DraftAttachment.ID) {
         guard let current = localMedia[id]?.exportProgress, fraction - current >= 0.01 || (fraction >= 1 && current < 1) else { return }
         localMedia[id]?.exportProgress = fraction

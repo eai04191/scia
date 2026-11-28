@@ -19,7 +19,7 @@ import UIKit
 /// 下地の不透明度で暗くなり、録画で見比べてこちらを選んだ。
 @MainActor
 final class MediaBarLayering {
-    /// タイムラインの中に置き、最前面の複製と同じ位置と見た目で動かす複製。
+    /// タイムラインの中に置き、最前面の複製と同じ位置と見え方で動かす複製。
     struct Underlay {
         let image: FocusCroppedImageView
         let decoration: UIView?
@@ -108,7 +108,7 @@ final class MediaBarLayering {
         scrollView.convert(scrollView.bounds.inset(by: scrollView.adjustedContentInset), to: window)
     }
 
-    /// 最前面の複製の今の位置と見た目に合わせて、2枚の複製と下地の穴を再描画する。最前面の複製の`alpha`は呼び出し側で決める。
+    /// 最前面の複製の今の位置と見え方に合わせて、2枚の複製と下地の穴を再描画する。最前面の複製の`alpha`は呼び出し側で決める。
     /// - Parameters:
     ///   - clipRect: 最前面の複製を不透明に見せる範囲。ウィンドウ座標。
     ///   - overlapRect: `clipRect`のほかに、最前面の複製を`swap.overlapOpacity`の不透明度で見せる枠。ウィンドウ座標。
@@ -158,7 +158,7 @@ final class MediaBarLayering {
         underlay?.image.removeFromSuperview()
     }
 
-    /// タイムラインの中の複製を、最前面の複製と同じ位置と見た目にそろえる。
+    /// タイムラインの中の複製を、最前面の複製と同じ位置と見え方にそろえる。
     /// 複製は行からはみ出すため、行をほかの行より手前に描く。`zPosition`を上げるとバーの下のぼかしより手前に出てしまうため、
     /// 同じ`zPosition`の行どうしの並び順で手前に出す。タイムラインは行を足すときに並び順を変えるため、毎フレーム出し直す。
     /// 最前面の複製を不透明に見せている範囲では、受け渡しの度合いで不透明度を上げ、半透明の画像で2枚の複製が重なって濃く見えないようにする。

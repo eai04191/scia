@@ -64,7 +64,7 @@ public enum TimelineEntry: Hashable, Sendable, Identifiable {
         }
     }
 
-    /// 投稿として操作する項目の投稿。投稿として並ぶ項目と、投稿と同じ見た目で出す通知（`MastodonNotification.Layout.post`）の対象の投稿。
+    /// 投稿として操作する項目の投稿。投稿として並ぶ項目と、投稿と同じ形で出す通知（`MastodonNotification.Layout.post`）の対象の投稿。
     /// タップと長押しの設定、アクションバー、スワイプを投稿と同じにする（docs/object-actions.mdの「対象」）。
     public var operatedPost: Status? {
         switch self {

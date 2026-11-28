@@ -48,7 +48,7 @@ final class ImageCropViewController: UIViewController, StaysForSharedContent {
     private var pendingRect: CGRect
     private var aspect: Aspect = .free
 
-    /// 画像と枠をまとめて回すためのビュー。回したあとの並びに、回す前の見た目へ戻す変形をかけ、変形なしへ動かす。
+    /// 画像と枠をまとめて回すためのビュー。回したあとの並びに、回す前の向きへ戻す変形をかけ、変形なしへ動かす。
     private let canvas = UIView()
     private let scrollView = UIScrollView()
     private let imageView = UIImageView()
@@ -63,7 +63,7 @@ final class ImageCropViewController: UIViewController, StaysForSharedContent {
     /// 枠。`view`の座標。
     private var box: CGRect = .zero
     private var activeHandle: CropHandle?
-    /// 枠のハンドルに触れた瞬間の位置。`overlay`の座標。回している途中なら、回し終える前の見た目での位置。
+    /// 枠のハンドルに触れた瞬間の位置。`overlay`の座標。回している途中なら、回し終える前の、画面に描かれている向きでの位置。
     private var touchDownLocation: CGPoint = .zero
     private var dragStartBox: CGRect = .zero
     private var recenterTask: Task<Void, Never>?
@@ -436,8 +436,8 @@ final class ImageCropViewController: UIViewController, StaysForSharedContent {
 
     /// 反時計回りに90度回す。残す範囲も一緒に回し、決めた縦横比は縦と横を入れ替える。
     /// 写真アプリと同じく、画像と枠をまとめて回しながら、回したあとの枠の大きさへ動かす。
-    /// 回したあとの並びを先に作り、キャンバスに回す前の見た目へ戻す変形をかけてから、毎コマ変形なしへ近づける。
-    /// UIViewのアニメーションに任せないのは、見た目と当たり判定を毎コマそろえるためと、続けて選択して180°を超えても同じ向きに回すため。
+    /// 回したあとの並びを先に作り、キャンバスに回す前の向きへ戻す変形をかけてから、毎コマ変形なしへ近づける。
+    /// UIViewのアニメーションに任せないのは、描画と当たり判定を毎コマそろえるためと、続けて選択して180°を超えても同じ向きに回すため。
     /// 回している途中に続けて選択したら、見えている変形の上に重ねて続けて回す。「視差効果を減らす」がオンなら、回さずにフェードで替える。
     @objc private func rotate() {
         guard baseImage != nil else { return }
@@ -485,7 +485,7 @@ final class ImageCropViewController: UIViewController, StaysForSharedContent {
     }
 
     /// 回している途中に枠や画像に触れたら、回し終えた状態にして操作を続ける。変形をかけたままでは、指の動きと枠や画像の動きが合わないため。
-    /// 触れた位置は、回し終える前の見た目で受け取っている（`touchDownLocation`）。
+    /// 触れた位置は、回し終える前の、画面に描かれている向きで受け取っている（`touchDownLocation`）。
     private func finishRotation() {
         guard rotation != nil else { return }
         stopRotationTicker()

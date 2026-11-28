@@ -1,4 +1,4 @@
-/// 設定の「投稿の見た目」と「通知の見た目」で使う人が調整する数値。値は`AppSettings`が持つ。
+/// 設定の「外観」の「投稿」と「外観」の「通知」で使う人が調整する数値。値は`AppSettings`が持つ。
 public struct AppearanceValue: Sendable, Identifiable, Hashable {
     public enum Unit: Sendable, Hashable {
         /// 長さ。値をそのままptで使う。
@@ -125,9 +125,9 @@ public struct AppearanceGroup: Sendable, Identifiable {
     }
 }
 
-/// 投稿の見た目の項目のリスト。
+/// 投稿の外観の項目のリスト。
 ///
-/// 範囲は好みで狭めず、見た目として意味がある限り選べるようにする。長さと大きさは0から（0なら描かない）、上限は余白が100pt、大きさが200pt。
+/// 範囲は好みで狭めず、表示として意味がある限り選べるようにする。長さと大きさは0から（0なら描かない）、上限は余白が100pt、大きさが200pt。
 /// 文字は標準の文字サイズで1〜72ptほどになる範囲にする。0ptはUIKitでは書体の標準の大きさの意味になるため、文字だけは1ptを下限にする。
 /// 縦長の比率は幅÷高さなので、0では高さが無限になる。0.1を下限にする。
 /// 範囲の両端でも落ちたり並べ直しが止まらなくなったりしないことは、アプリのテスト（`AppearanceEditorTests`）で確かめる。
@@ -275,7 +275,7 @@ public enum AppearanceCatalog {
         AppearanceGroup(id: Self.appGroupID, title: "アプリ全体", values: [avatarCornerRatio]),
     ]
 
-    /// 「投稿の見た目」と「引用の見た目」の数値の項目。テキストの項目を含む。
+    /// 「外観」の「投稿」と「外観」の「引用」の数値の項目。テキストの項目を含む。
     public static let values: [AppearanceValue] = AppearanceTexts.post.flatMap(\.values) + groups.flatMap(\.values)
 
     /// 引用とXの投稿のカードの部品の区画。

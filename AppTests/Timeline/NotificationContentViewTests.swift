@@ -347,7 +347,7 @@ struct NotificationAppearanceTests {
         }
     }
 
-    /// 再掲する投稿のサムネイルの大きさと間隔は、「通知の見た目」の項目で決まる。
+    /// 再掲する投稿のサムネイルの大きさと間隔は、「外観」の「通知」の項目で決まる。
     @Test func quotedThumbnailsFollowNotificationSettings() throws {
         typealias N = NotificationAppearanceCatalog
         let settings = AppSettings.isolated()
@@ -359,7 +359,7 @@ struct NotificationAppearanceTests {
         #expect(configuration.body.media?.arrangement == .strip(side: 50))
     }
 
-    /// 再掲する本文と引用を示す行は「通知の見た目」の文字で描き、投稿の本文の文字との差を保つ。
+    /// 再掲する本文と引用を示す行は「外観」の「通知」の文字で描き、投稿の本文の文字との差を保つ。
     @Test func quotedTextFollowsNotificationTypography() throws {
         let settings = AppSettings.isolated()
         settings.setValue(-3, for: AppearanceTexts.notificationQuotedBody.size)
@@ -388,7 +388,7 @@ struct NotificationAppearanceTests {
         #expect(post.body.string.contains("\n"))
     }
 
-    /// メンションは投稿として描き、誰が何をしたかを示す通知のコンテキストだけを「通知の見た目」で描く。アイコンと文字のあいだは、投稿のレイアウトの間隔で並べる。
+    /// メンションは投稿として描き、誰が何をしたかを示す通知のコンテキストだけを「外観」の「通知」で描く。アイコンと文字のあいだは、投稿のレイアウトの間隔で並べる。
     @Test func mentionContextFollowsNotificationSettings() throws {
         typealias N = NotificationAppearanceCatalog
         let settings = AppSettings.isolated()
@@ -406,7 +406,7 @@ struct NotificationAppearanceTests {
         #expect(bodyFont.pointSize == typography.font(.body).pointSize)
     }
 
-    /// 誰が何をしたかの行と再掲する本文のカスタム絵文字は、「通知の見た目」のそれぞれのテキストの設定に従い、投稿の名前と本文の設定には従わない。
+    /// 誰が何をしたかの行と再掲する本文のカスタム絵文字は、「外観」の「通知」のそれぞれのテキストの設定に従い、投稿の名前と本文の設定には従わない。
     @Test(arguments: [false, true])
     func notificationTextsFollowTheirOwnCustomEmojiSwitches(shows: Bool) throws {
         let settings = AppSettings.isolated()

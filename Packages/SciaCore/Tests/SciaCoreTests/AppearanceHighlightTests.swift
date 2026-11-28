@@ -2,7 +2,7 @@ import CoreGraphics
 import SciaCore
 import Testing
 
-/// 「投稿の見た目」の項目が、プレビューのどの部品を示すかを確かめる。
+/// 「外観」の「投稿」の項目が、プレビューのどの部品を示すかを確かめる。
 @MainActor
 struct AppearanceHighlightTests {
     /// 投稿は本文の下に並べ、引用とXの投稿だけを本文の右に出すとき、「右に並べるときの大きさ」は、大きさの効かない投稿のメディアではなく、カードの右のメディアを示す。

@@ -11,7 +11,7 @@ final class OtherAccounts {
     private let tasks: TaskScope
     private let shared: SignedInAccounts
     private let registry: @MainActor () -> AccountRegistry?
-    /// ウィンドウに開いたアカウントの設定。ほかのアカウントで出す部品も、ウィンドウの見た目で描く。
+    /// ウィンドウに開いたアカウントの設定。ほかのアカウントで出す部品も、ウィンドウの外観の設定で描く。
     private let settings: AppSettings
     /// 絵文字のパレットのカスタム絵文字のメニューが使う、セッションの部品。
     var paletteMenu = EmojiPaletteMenuContext()

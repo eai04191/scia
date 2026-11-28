@@ -101,7 +101,7 @@ struct PollViewTests {
         let footer = try #require(view.footerPreviewFrame(in: view)?.first)
         #expect(summary.height <= ceil(content.footerFont.lineHeight), "票数と締め切りが1行に収まっていません")
         let textWidth = ceil((content.display.summary as NSString).size(withAttributes: [.font: content.footerFont]).width)
-        #expect(abs(summary.width - textWidth) <= 1, "「投稿の見た目」の帯が文字の幅になっていません")
+        #expect(abs(summary.width - textWidth) <= 1, "「外観」の「投稿」の帯が文字の幅になっていません")
         #expect(abs(footer.height - view.footerButtons.vote.bounds.height) < 0.5, "下の行が「投票」のボタンより高くなりました")
     }
 

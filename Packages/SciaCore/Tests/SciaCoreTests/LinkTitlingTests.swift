@@ -83,7 +83,7 @@ struct LinkTitlingTests {
         #expect(replacement.range == 23 ..< 41)
     }
 
-    /// 読んでいる間に、見た目が同じでも別のURLに書き換えられていれば、置き換えない。
+    /// 読んでいる間に、表示が同じでも別のURLに書き換えられていれば、置き換えない。
     @Test func doesNotReplaceCanonicallyEquivalentURL() {
         let text = "https://a.example/cafe\u{301}"
         #expect(LinkTitling.replacement(of: "https://a.example/caf\u{E9}", title: "A", in: text) == nil)

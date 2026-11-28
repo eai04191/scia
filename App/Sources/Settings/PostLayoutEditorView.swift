@@ -16,7 +16,7 @@ struct PostLayoutSamplePicker: View {
         }
         .accessibilityValue(PostLayoutEditorTexts.sampleAccessibilityValue(selection))
         .popover(isPresented: $isPresented, as: .transient) {
-            // メニューと同じ見た目にするため、リストの箱は使わず、行を詰めて並べ、セクションのあいだに区切り線を引く。
+            // メニューと同じ形にするため、リストの箱は使わず、行を詰めて並べ、セクションのあいだに区切り線を引く。
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(AppearanceSampleElement.sections.enumerated()), id: \.offset) { index, section in
@@ -62,7 +62,7 @@ struct PostLayoutSamplePicker: View {
     }
 }
 
-/// 見本の要素の行の、押されている状態の見た目。メニューの行と同じく、地を薄く付ける。
+/// 見本の要素の行の、押されている状態の描き方。メニューの行と同じく、地を薄く付ける。
 private struct SampleRowButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -76,7 +76,7 @@ nonisolated protocol LayoutEditorKind: SendableMetatype {
     /// 部品の行と、部品に結び付かない分類の行が開く画面。
     associatedtype Page: Hashable & Sendable
     static func title(of part: Part) -> String
-    /// 部品の見た目の項目を並べた画面。変えた項目があれば、部品の行に点を添える。
+    /// 部品の外観の項目を並べた画面。変えた項目があれば、部品の行に点を添える。
     static func page(of part: Part) -> Page
     static func title(of page: Page) -> String
     /// 部品の行と分類の行が開く画面を、`scia://`で開く先。
@@ -111,7 +111,7 @@ nonisolated enum PostLayoutEditing: LayoutEditorKind {
     static var resetAllFooter: PathText? { nil }
 }
 
-/// 引用のレイアウトの編集画面（docs/quote-layout.mdの「「引用の見た目」」）。
+/// 引用のレイアウトの編集画面（docs/quote-layout.mdの「「外観」の「引用」」）。
 nonisolated enum QuoteLayoutEditing: LayoutEditorKind {
     static func title(of part: QuoteLayoutPart) -> String { QuoteLayoutEditorTexts.title(of: part) }
     static func page(of part: QuoteLayoutPart) -> AppearancePage { .quotePart(part) }

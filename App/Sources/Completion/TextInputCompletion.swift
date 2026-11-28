@@ -143,7 +143,7 @@ final class TextInputCompletion {
     /// ハードウェアキーボードで候補を選ぶ操作。
     /// - Parameters:
     ///   - isShown: 候補のリストを出しているか。
-    ///   - growsUpward: 候補のリストを下から並べているか。↑↓は見た目の向きに動かすので、下から並べているときは↑で優先度の低い候補へ移る。
+    ///   - growsUpward: 候補のリストを下から並べているか。↑↓は画面上の向きに動かすので、下から並べているときは↑で優先度の低い候補へ移る。
     func keys(isShown: @escaping () -> Bool, growsUpward: @escaping () -> Bool) -> CompletionKeys {
         CompletionKeys(
             hasCandidate: { [weak self] in isShown() && self?.completion.selectedCandidate != nil },

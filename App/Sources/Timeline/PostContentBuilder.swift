@@ -2,7 +2,7 @@ import SciaCore
 import TextKit2Label
 import UIKit
 
-/// 投稿のセルの中身を、今のチューニングと設定から組み立てる。タイムラインと、設定画面の見本の投稿で同じ見た目にするために分けている。
+/// 投稿のセルの中身を、今のチューニングと設定から組み立てる。タイムラインと、設定画面の見本の投稿で同じ描き方にするために分けている。
 @MainActor
 struct PostContentBuilder {
     let tuning: TuningStore
@@ -14,7 +14,7 @@ struct PostContentBuilder {
     let avatarImages: AvatarImageStore<UIImage>
     /// タイムラインの投稿の本文を先に作っておく部品。あれば、作っておいた本文を使う。
     var preparedBodies: BodyTextPreparer?
-    /// 設定と違う見た目の選択肢で組むときに渡す。スレッドで開いた投稿は、表示しない設定にした部品も出すため。
+    /// 設定と違う外観の選択肢で組むときに渡す。スレッドで開いた投稿は、表示しない設定にした部品も出すため。
     var appearanceOverride: AppearanceChoices? {
         didSet {
             let source = appearanceOverride.map { AppearanceSource(settings: settings, choices: $0) }
@@ -36,7 +36,7 @@ struct PostContentBuilder {
         overridePost ?? values.post
     }
 
-    /// 見た目の設定の見本を組む。人の名前、アバター、名前の絵文字を、見本のアカウントのまま描く（`UserDisplay.sample(of:in:)`）。
+    /// 外観の設定の見本を組む。人の名前、アバター、名前の絵文字を、見本のアカウントのまま描く（`UserDisplay.sample(of:in:)`）。
     var drawsSampleAccounts = false
 
     /// 人の名前、アバター、名前の絵文字を描く表示。
@@ -362,12 +362,12 @@ struct PostContentBuilder {
     }
 
     /// 投稿の本文。注意書きがあっても本文を返し、折りたたむかどうかは`spoiler(of:base:color:)`で決める。
-    /// 文字の大きさは「投稿の見た目」の本文の文字にし、色は読むものなのでいちばん濃い色を既定にする。
+    /// 文字の大きさは「外観」の「投稿」の本文の文字にし、色は読むものなのでいちばん濃い色を既定にする。
     /// 引用ブロックは、RichTextRendererがこれより一段薄く描く。
-    /// - Parameter font: 本文の文字と違う大きさで描くときの書体。通知で再掲する投稿は「通知の見た目」の文字で描く。
-    /// - Parameter enlargesEmojiOnly: 本文が絵文字だけなら、絵文字を大きく描く。タイムラインの投稿の本文だけで使い、縮めた見た目の再掲では使わない。
+    /// - Parameter font: 本文の文字と違う大きさで描くときの書体。通知で再掲する投稿は「外観」の「通知」の文字で描く。
+    /// - Parameter enlargesEmojiOnly: 本文が絵文字だけなら、絵文字を大きく描く。タイムラインの投稿の本文だけで使い、縮めた形の再掲では使わない。
     /// - Parameter joinsLines: 段落と改行を詰めて1続きに描く。通知で再掲する投稿で使う（docs/notification-display.mdの「再掲する投稿の本文」）。
-    /// - Parameter text: 絵文字の設定を読むテキスト。通知で再掲する投稿は「通知の見た目」の本文のテキストで描く。
+    /// - Parameter text: 絵文字の設定を読むテキスト。通知で再掲する投稿は「外観」の「通知」の本文のテキストで描く。
     func body(of status: Status, base: UIListContentConfiguration, color: UIColor = .label, font: UIFont? = nil, text appearanceText: TextAppearance? = nil, enlargesEmojiOnly: Bool = false, joinsLines: Bool = false) -> NSAttributedString {
         var renderer = bodyRenderer(of: status, font: font ?? values.typography.font(.body), color: color, text: appearanceText ?? post.body.text, isBody: appearanceText == nil)
         if enlargesEmojiOnly {

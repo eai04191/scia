@@ -37,7 +37,7 @@ public enum LinkCard: Equatable, Sendable {
     ///
     /// Mastodonは、自分のサーバーへのリンクも除く。ここでは除かないため、自分のサーバーの投稿へのリンクには、
     /// サーバーがカードを付けないまま、リンク先だけのカードが出る。見せ方の決まりで、カードが付かなかったときも
-    /// リンク先だけのカードを残すため、見た目は付かなかった投稿と変わらない。
+    /// リンク先だけのカードを残すため、表示は付かなかった投稿と変わらない。
     static func cardCandidate(in status: Status) -> URL? {
         cardCandidates(in: status).first
     }

@@ -232,7 +232,7 @@ struct PostActionBarTests {
         #expect(harness.viewController.openActionBarItemID == other)
     }
 
-    /// 通知では、投稿と同じ見た目で出すもの（メンション、投票の終了など）にだけ出し、再掲する通知には出さない。
+    /// 通知では、投稿と同じ形で出すもの（メンション、投票の終了など）にだけ出し、再掲する通知には出さない。
     @Test func showsOnlyOnNotificationsLookingLikePosts() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -410,7 +410,7 @@ struct PostActionBarTests {
         #expect(opened == 1)
     }
 
-    /// 投稿のタップに「アクションバーを開く」を選ぶと、投稿と同じ見た目で出す通知もタップで開く。再掲する通知は、通知の操作に従ってスレッドを開くので開かない。
+    /// 投稿のタップに「アクションバーを開く」を選ぶと、投稿と同じ形で出す通知もタップで開く。再掲する通知は、通知の操作に従ってスレッドを開くので開かない。
     @Test func notificationsLookingLikePostsFollowPostTap() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -594,7 +594,7 @@ struct PostActionBarTests {
         #expect(bar.hitTest(CGPoint(x: icon.maxX + blank / 2 - 0.5, y: 13), with: nil) === shown[1])
     }
 
-    /// 「投稿の見た目」のプレビューの見本のボタンは、選択しても何もしない。
+    /// 「外観」の「投稿」のプレビューの見本のボタンは、選択しても何もしない。
     @Test func previewButtonsDoNothing() throws {
         let configuration = PostContentConfiguration.withActionBarPress()
         #expect(TimelineViewController.keepingPreviewActions(configuration).onActionBarPress == nil)

@@ -4,11 +4,11 @@ import Testing
 import UIKit
 @testable import Scia
 
-/// 投稿を並べるリストの見た目。タイムラインと予約投稿のタイムラインが使う。
+/// 投稿を並べるリストのスタイル。タイムラインと予約投稿のタイムラインが使う。
 @MainActor
 @Suite(.failureState, .scratch)
 struct PostListStyleTests {
-    /// 投稿の見た目の設定が変わるたびに、再描画を求める。1回で見張りをやめない。
+    /// 投稿の外観の設定が変わるたびに、再描画を求める。1回で見張りをやめない。
     @Test func asksForRedrawOnEveryAppearanceChange() async throws {
         let settings = AppSettings.isolated()
         let style = PostListStyle(settings: settings, tuning: TuningStore(defaults: nil), network: AppDependencies.network)

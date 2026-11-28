@@ -11,7 +11,7 @@ struct AppSettingsTests {
         return defaults
     }
 
-    /// 通信量より見た目を優先し、モバイル通信でも元の画像を読むのを既定にする。
+    /// 通信量より画質を優先し、モバイル通信でも元の画像を読むのを既定にする。
     @Test func usesOriginalThumbnailsOnExpensiveNetworkByDefault() throws {
         let settings = AppSettings(defaults: try makeDefaults())
         #expect(settings.usesOriginalThumbnailsOnExpensiveNetwork)
@@ -423,7 +423,7 @@ struct AppSettingsTests {
         #expect(AppSettings(defaults: defaults).reblogVisibility == .private)
     }
 
-    /// 見た目の値は、変えるまで既定値を返し、変えた値は起動し直しても残る。範囲外は範囲に収める。
+    /// 外観の値は、変えるまで既定値を返し、変えた値は起動し直しても残る。範囲外は範囲に収める。
     @Test func persistsAppearanceValues() throws {
         let defaults = try makeDefaults()
         let settings = AppSettings(defaults: defaults)
@@ -473,7 +473,7 @@ struct AppSettingsTests {
         #expect(Set(ids).count == ids.count)
     }
 
-    /// 「通知の見た目」の数値も保存して再読み込みでき、まとめて既定に戻すと「投稿の見た目」の数値は残る。
+    /// 「外観」の「通知」の数値も保存して再読み込みでき、まとめて既定に戻すと「外観」の「投稿」の数値は残る。
     @Test func notificationAppearancePersistsAndResetsAlone() throws {
         let defaults = try makeDefaults()
         let settings = AppSettings(defaults: defaults)
@@ -506,7 +506,7 @@ struct AppSettingsTests {
         #expect(settings.value(of: item) == 2)
     }
 
-    /// 「投稿の見た目」をまとめて戻すと、数値だけでなく、名前の表記や出すかどうかのスイッチも既定に戻す。
+    /// 「外観」の「投稿」をまとめて戻すと、数値だけでなく、名前の表記や出すかどうかのスイッチも既定に戻す。
     @Test func resetAppearanceRestoresChoices() throws {
         let defaults = try makeDefaults()
         let settings = AppSettings(defaults: defaults)
@@ -597,7 +597,7 @@ struct AppSettingsTests {
         #expect(AppearanceChoices(stored: data) == AppearanceChoices())
     }
 
-    /// 「投稿の見た目」に移したお気に入りとブーストの光の選択肢も、まとめて戻す対象にし、起動し直しても残る。
+    /// 「外観」の「投稿」に移したお気に入りとブーストの光の選択肢も、まとめて戻す対象にし、起動し直しても残る。
     @Test(arguments: [
         { (settings: AppSettings) in settings.appearance.drawsReactionGlowInHDR = false },
         { (settings: AppSettings) in settings.appearance.reactionGlowIcons = .scattered },

@@ -2,7 +2,7 @@ import SciaCore
 import UIKit
 @testable import Scia
 
-/// 「投稿の見た目」と「通知の見た目」の見本の行の中身。
+/// 「外観」の「投稿」と「外観」の「通知」の見本の行の中身。
 protocol AppearancePreviewConfiguration: UIContentConfiguration {
     /// タイムラインと同じく、この行の下に区切り線を引くか。
     var drawsPreviewSeparatorBelow: Bool { get }

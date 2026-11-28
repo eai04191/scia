@@ -318,7 +318,7 @@ extension SessionController {
         grid.onSelect?(index)
     }
 
-    /// 「投稿の見た目」の選ぶ項目のうち、JSONに書いた項目だけを上書きする（`DebugURL.appearance`）。
+    /// 「外観」の「投稿」の選ぶ項目のうち、JSONに書いた項目だけを上書きする（`DebugURL.appearance`）。
     /// 読めないJSONや、型の違う値（`"false"`のような文字列、知らない選択肢、`null`）を渡したら、設定を変えない。
     /// 保存した値を読む`AppearanceChoices(stored:)`は、読めない項目を既定値に戻すので使わない。使うと、渡し間違えた項目の今の値が既定値で上書きされるため。
     private func overrideAppearanceChoices(json: String) {

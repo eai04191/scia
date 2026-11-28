@@ -1702,7 +1702,7 @@ final class InlineComposeController: NSObject, SessionOwned {
         width.isActive = true
     }
 
-    /// オンとオフを切り替えるボタンの、オンの見た目。ティントカラーで描く。
+    /// オンとオフを切り替えるボタンの、オンのときの表示。ティントカラーで描く。
     /// アクセントカラーがモノトーンのときは、ティントカラーが本文の色と同じで、色だけではオフと見分けられないため、下地も付ける。
     private func showToolButton(_ button: UIButton, isOn: Bool) {
         let showsBackground = isOn && settings.accentColor.tintMatchesTextColor

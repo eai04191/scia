@@ -1,7 +1,7 @@
 public import CoreGraphics
 import Foundation
 
-/// スプリングの進み具合を、画面を描き換えるたびに渡す。複製の位置と、マスクのようにUIKitのアニメーションで動かせない見た目を、同じフレームでそろえるために使う。
+/// スプリングの進み具合を、画面を描き換えるたびに渡す。複製の位置と、マスクのようにUIKitのアニメーションで動かせない表示を、同じフレームでそろえるために使う。
 @MainActor
 public final class SpringDriver {
     private let spring: SpringCurve
@@ -47,7 +47,7 @@ public final class SpringDriver {
         update(0)
     }
 
-    /// 止めた時点の見た目のまま残す。
+    /// 止めた時点の表示のまま残す。
     public func stop() {
         ticker?.stop()
         ticker = nil

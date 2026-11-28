@@ -99,7 +99,7 @@ enum TabAddFlight {
 
     /// アイコンで示す項目は、アクセントカラーの丸に白いアイコンを載せた画像にする。下地が暗い灰色だと黒い画面に溶け、アイコンの細い線だけが飛んで見えたため。
     /// アイコンの色は塗りつぶしのボタンの文字と同じ決まりにし、モノトーンでは丸の反対の色にする。白い丸に白いアイコンが重ならないようにするため。
-    /// 画像にすると色が変わらなくなるので、`traits`（ウインドウの見た目）で解決してから描く。
+    /// 画像にすると色が変わらなくなるので、`traits`（ウインドウの特性）で解決してから描く。
     static func symbolImage(_ name: String, tint: UIColor, traits: UITraitCollection) -> UIImage {
         let side = TabAddFlightMotion.iconSide
         let bounds = CGRect(x: 0, y: 0, width: side, height: side)

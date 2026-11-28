@@ -1,7 +1,7 @@
 import SciaCore
 import UIKit
 
-/// 投稿を並べるリストの見た目。投稿の中身（`PostContentBuilder`）の外で、リストが受け持つ分を持つ。
+/// 投稿を並べるリストのスタイル。投稿の中身（`PostContentBuilder`）の外で、リストが受け持つ分を持つ。
 /// 区切り線の引き方と、再描画の要る設定の変化を決める。セルは`TimelineCell`を使う。
 /// 並べる画面は、投稿と違う行（返信でつながった行、検索の見出しなど）のことだけを渡す。
 @MainActor
@@ -18,7 +18,7 @@ final class PostListStyle {
     /// 設定の+−を操作するたびに、見えないリストのすべての行を組み直すと、操作してから数字が変わるまでが遅れるため。
     var isShown: () -> Bool = { true }
     /// 設定の画面が手前にある間は、設定やチューニングが変わっても再描画せずに溜める。画面を閉じて外したときに、溜めた変更を1回で再描画する。
-    /// 設定の画面のシートはリストをほぼ覆うので、上の端に見えているリストは、閉じるまで前の見た目のまま残る。
+    /// 設定の画面のシートはリストをほぼ覆うので、上の端に見えているリストは、閉じるまで前の表示のまま残る。
     var holdsChanges = false {
         didSet {
             guard !holdsChanges, oldValue else { return }
@@ -61,7 +61,7 @@ final class PostListStyle {
         return separator
     }
 
-    /// 行の見た目を変える値を見張り、変わるたびに、溜めていなければ`onRedrawNeeded`を呼ぶ。
+    /// 行の描かれ方を変える値を見張り、変わるたびに、溜めていなければ`onRedrawNeeded`を呼ぶ。
     /// サムネイルは、低データモードを抜けたときなどに、表示中のものも読む画像を選び直す。
     func observeRedrawNeeds() {
         withObservationTracking {
@@ -100,7 +100,7 @@ final class PostListStyle {
     }
 
     /// 変わったのにまだ再描画していない値があれば、いま再描画する（溜めている間は溜める）。
-    /// 再描画は値が変わったあとの`Task`で走るので、変えた直後に並べた結果を測る画面（見た目のプレビュー）が、測る前に呼ぶ。
+    /// 再描画は値が変わったあとの`Task`で走るので、変えた直後に並べた結果を測る画面（外観のプレビュー）が、測る前に呼ぶ。
     func redrawPendingChange() {
         guard hasPendingChange else { return }
         hasPendingChange = false

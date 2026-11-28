@@ -126,7 +126,7 @@ struct BodyTextPreparerTests {
     }
 
     /// 本文の絵文字の画像を、ほかの画面（絵文字ピッカーのプレビューなど）が大きく再読み込みしても、前の画像で描く高さに足りていれば、作っておいた本文をそのまま使う。
-    /// 見た目の変わらないまま、すでに絵文字を描けている本文を作り直さないため。
+    /// 表示の変わらないまま、すでに絵文字を描けている本文を作り直さないため。
     @Test func largerReloadByAnotherScreenKeepsPreparedText() async throws {
         let preparer = BodyTextPreparer()
         let png = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 400), format: {

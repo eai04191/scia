@@ -295,7 +295,7 @@ public final class AppSettings {
         set { write(.text(newValue.rawValue), Keys.reblogVisibility) }
     }
 
-    /// 「投稿の見た目」の選択肢。選択肢ごとに、プリセットの別々の値として持つ。
+    /// 「外観」の「投稿」の選択肢。選択肢ごとに、プリセットの別々の値として持つ。
     public var appearance: AppearanceChoices {
         get { store.resolvedAppearance(in: presetID) }
         set {
@@ -306,12 +306,12 @@ public final class AppSettings {
         }
     }
 
-    /// 「投稿の見た目」の選択肢の今の値を、親から受け継いだ値と同じでも、読んでいるプリセットの値として書く。
+    /// 「外観」の「投稿」の選択肢の今の値を、親から受け継いだ値と同じでも、読んでいるプリセットの値として書く。
     func pinAppearanceChoice(_ field: String) {
         write(AppearanceStorage.fields(of: appearance)[field] ?? .null, AppearanceStorage.key(field))
     }
 
-    /// 「投稿の見た目」と「通知の見た目」の数値。キーは`AppearanceValue.id`。購読のために読む。
+    /// 「外観」の「投稿」と「外観」の「通知」の数値。キーは`AppearanceValue.id`。購読のために読む。
     public var appearanceValues: [String: Double] {
         Dictionary(uniqueKeysWithValues: Self.appearanceItems.map { ($0.id, value(of: $0)) })
     }
@@ -359,18 +359,18 @@ public final class AppSettings {
         reset(keys: [AppearanceStorage.key(choice.field)])
     }
 
-    /// 「投稿の見た目」の画面の、数値か選択肢のどれかを、読んでいるプリセットが変えたか。
+    /// 「外観」の「投稿」の画面の、数値か選択肢のどれかを、読んでいるプリセットが変えたか。
     public func isModified(_ page: AppearancePage) -> Bool {
         page.values.contains(where: isModified) || page.choices.contains(where: isModified)
     }
 
-    /// 「投稿の見た目」の画面の数値と選択肢を、まとめて親のプリセットの値に従わせる。
+    /// 「外観」の「投稿」の画面の数値と選択肢を、まとめて親のプリセットの値に従わせる。
     public func reset(_ page: AppearancePage) {
         reset(page.values)
         reset(keys: page.choices.map { AppearanceStorage.key($0.field) })
     }
 
-    /// 「投稿の見た目」の分類の、数値か選択肢のどれかを、読んでいるプリセットが変えたか。
+    /// 「外観」の「投稿」の分類の、数値か選択肢のどれかを、読んでいるプリセットが変えたか。
     public func isAppearanceGroupModified(_ group: AppearanceGroup) -> Bool {
         group.values.contains(where: isModified) || AppearanceChoice.choices(inGroup: group.id).contains(where: isModified)
     }
@@ -388,18 +388,18 @@ public final class AppSettings {
         Self.postAppearanceKeys.contains { isModified(key: $0) } || isPostLayoutModified
     }
 
-    /// 「投稿の見た目」の数値と選択肢とレイアウトを、すべて親のプリセットの値に従わせる。「引用の見た目」に並べる項目は変えない。
+    /// 「外観」の「投稿」の数値と選択肢とレイアウトを、すべて親のプリセットの値に従わせる。「外観」の「引用」に並べる項目は変えない。
     public func resetAppearance() {
         reset(keys: Self.postAppearanceKeys + [Keys.postLayout])
     }
 
-    /// 「投稿の見た目」に並べる数値と選択肢の保存の名前。「引用の見た目」と「通知の見た目」に並べる項目は除く。
+    /// 「外観」の「投稿」に並べる数値と選択肢の保存の名前。「外観」の「引用」と「外観」の「通知」に並べる項目は除く。
     static var postAppearanceKeys: [String] {
         let otherKeys = Set(quoteAppearanceKeys + notificationChoiceKeys + globalAppearanceKeys)
         return (AppearanceCatalog.values.map(appearanceKey) + AppearanceStorage.fieldNames.map(AppearanceStorage.key)).filter { !otherKeys.contains($0) }
     }
 
-    /// 「通知の見た目」に並べる選択肢の保存の名前。
+    /// 「外観」の「通知」に並べる選択肢の保存の名前。
     static var notificationChoiceKeys: [String] {
         NotificationAppearancePage.all.flatMap(\.choices).map { AppearanceStorage.key($0.field) }
     }
@@ -409,17 +409,17 @@ public final class AppSettings {
         AppearancePage.global.values.map(appearanceKey) + AppearancePage.global.choices.map { AppearanceStorage.key($0.field) }
     }
 
-    /// 「引用の見た目」に並べる数値と選択肢の保存の名前。
+    /// 「外観」の「引用」に並べる数値と選択肢の保存の名前。
     static var quoteAppearanceKeys: [String] {
         AppearancePage.quoteValues.map(appearanceKey) + AppearancePage.quoteChoices.map { AppearanceStorage.key($0.field) }
     }
 
-    /// 「引用の見た目」の数値と選択肢とレイアウトのどれかを、読んでいるプリセットが変えたか。
+    /// 「外観」の「引用」の数値と選択肢とレイアウトのどれかを、読んでいるプリセットが変えたか。
     public var isQuoteAppearanceModified: Bool {
         Self.quoteAppearanceKeys.contains { isModified(key: $0) } || isQuoteLayoutModified
     }
 
-    /// 「引用の見た目」の数値と選択肢とレイアウトを、すべて親のプリセットの値に従わせる。
+    /// 「外観」の「引用」の数値と選択肢とレイアウトを、すべて親のプリセットの値に従わせる。
     public func resetQuoteAppearance() {
         reset(keys: Self.quoteAppearanceKeys + [Keys.quoteLayout])
     }
@@ -434,18 +434,18 @@ public final class AppSettings {
         reset(keys: [Keys.postLayout])
     }
 
-    /// 「通知の見た目」の数値と選択肢のどれかを、読んでいるプリセットが変えたか。
+    /// 「外観」の「通知」の数値と選択肢のどれかを、読んでいるプリセットが変えたか。
     public var isNotificationAppearanceModified: Bool {
         NotificationAppearanceCatalog.values.contains(where: isModified) || Self.notificationChoiceKeys.contains { isModified(key: $0) } || isNotificationLayoutModified
     }
 
-    /// 「通知の見た目」の数値と選択肢とレイアウトを、すべて親のプリセットの値に従わせる。
+    /// 「外観」の「通知」の数値と選択肢とレイアウトを、すべて親のプリセットの値に従わせる。
     public func resetNotificationAppearance() {
         reset(NotificationAppearanceCatalog.values)
         reset(keys: Self.notificationChoiceKeys + [Keys.notificationLayout])
     }
 
-    /// 「通知の見た目」の画面の数値と選択肢を、親のプリセットの値に従わせる。
+    /// 「外観」の「通知」の画面の数値と選択肢を、親のプリセットの値に従わせる。
     public func reset(_ page: NotificationAppearancePage) {
         reset(page.values)
         reset(keys: page.choices.map { AppearanceStorage.key($0.field) })
@@ -960,7 +960,7 @@ public final class AppSettings {
         set { store.showsTabMenuCustomize = newValue }
     }
 
-    /// 「投稿の見た目」の見本で、基本の投稿に足す要素。プリセットに含めず、アプリ全体で1つ保存する（docs/appearance.mdの「見本の選び方」）。
+    /// 「外観」の「投稿」の見本で、基本の投稿に足す要素。プリセットに含めず、アプリ全体で1つ保存する（docs/appearance.mdの「見本の選び方」）。
     public var appearanceSampleElements: Set<AppearanceSampleElement> {
         get { store.appearanceSampleElements }
         set { store.appearanceSampleElements = newValue }
@@ -1278,13 +1278,13 @@ public final class SettingsStore {
         let key: String
     }
 
-    /// 「投稿の見た目」の選択肢を、まとめて購読するためのキー。選択肢は行を描くたびにすべて読むので、選択肢ごとに購読しない。
+    /// 「外観」の「投稿」の選択肢を、まとめて購読するためのキー。選択肢は行を描くたびにすべて読むので、選択肢ごとに購読しない。
     private static let appearanceChoicesKey = "appearanceChoice"
     /// アプリとアカウントが使うプリセットの選び直し。
     private let selectionChange = ChangeSignal()
     private let anyChange = ChangeSignal()
 
-    /// プリセットごとの、解決した「投稿の見た目」の選択肢。行を描くたびに読むので、プリセットが変わるまでキャッシュする。
+    /// プリセットごとの、解決した「外観」の「投稿」の選択肢。行を描くたびに読むので、プリセットが変わるまでキャッシュする。
     @ObservationIgnored private var appearanceCache: [PresetID: AppearanceChoices] = [:]
 
     public let userDisplayImageDirectory: URL
@@ -1645,7 +1645,7 @@ final class ChangeSignal {
     var revision = 0
 }
 
-/// 「投稿の見た目」の選択肢を、選択肢ごとのプリセットの値に分けて持つ形。
+/// 「外観」の「投稿」の選択肢を、選択肢ごとのプリセットの値に分けて持つ形。
 enum AppearanceStorage {
     static let revealsAllPartsInThread = "revealsAllPartsInThread"
 

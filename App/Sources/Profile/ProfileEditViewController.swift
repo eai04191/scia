@@ -548,7 +548,7 @@ final class ProfileEditViewController: UIViewController {
         let crop = ProfileImageCropViewController(image: cgImage, kind: image, avatarShape: settings.global.avatar.shape)
         let navigation = UINavigationController(rootViewController: crop)
         navigation.modalPresentationStyle = .fullScreen
-        // 画像を見やすいよう黒地にし、バーの文字とボタンも暗い見た目にそろえる。
+        // 画像を見やすいよう黒地にし、バーの文字とボタンもダークモードにそろえる。
         navigation.overrideUserInterfaceStyle = .dark
         crop.onCancel = { [weak navigation] in navigation?.dismiss(animated: true) }
         crop.onDone = { [weak self, weak navigation] upload, preview in

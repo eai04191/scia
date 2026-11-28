@@ -27,13 +27,13 @@ final class PostRenderSettings {
     /// UIFontは保持せず、文字サイズの差だけを保持する。Dynamic Typeの変更は、フォントを作るときのtraitで反映する。
     @MainActor
     final class Values {
-        /// 投稿の行の部品ごとの、読む見た目の項目（docs/appearance.mdの「設定の画面の作り方」）。
+        /// 投稿の行の部品ごとの、読む外観の項目（docs/appearance.mdの「設定の画面の作り方」）。
         let post: PostRowAppearance
-        /// 引用のカードの部品ごとの、読む見た目の項目。
+        /// 引用のカードの部品ごとの、読む外観の項目。
         let quote: QuoteRowAppearance
-        /// 通知の行の部品ごとの、読む見た目の項目。
+        /// 通知の行の部品ごとの、読む外観の項目。
         let notification: NotificationRowAppearance
-        /// 人の行の、読む見た目の項目。
+        /// 人の行の、読む外観の項目。
         let account: AccountRowAppearance
         /// 投稿の外にも効く項目（メニューの絵文字など）。
         let global: GlobalAppearance

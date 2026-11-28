@@ -2,7 +2,7 @@ import SciaCore
 import SwiftUI
 
 /// 投稿のレイアウトのツリーの1つの子のアイテムの画面。コンテナなら種類、揃え方、中の間隔を、ルートのほかの子なら長さ、余白、優先度などの指定を選ぶ。決まりはdocs/post-layout.mdの「編集画面」にある。
-/// 部品の画面では、見た目の項目の下に指定を並べる。置いていない部品では、見た目の項目だけを並べる（docs/appearance.mdの「アイテムの画面」）。
+/// 部品の画面では、外観の項目の下に指定を並べる。置いていない部品では、外観の項目だけを並べる（docs/appearance.mdの「アイテムの画面」）。
 struct PostLayoutItemView: View {
     let id: PostLayoutTree.ID
     let tree: PostLayoutTree
@@ -585,7 +585,7 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
     }
 
 
-    /// 長さの値の行。「投稿の見た目」と同じく、数字を直接打つ欄と＋−で変える。
+    /// 長さの値の行。「外観」の「投稿」と同じく、数字を直接打つ欄と＋−で変える。
     private func numberRow(_ title: String, value: Double, range: ClosedRange<Double>, field: LayoutValueField, set: @escaping (Double) -> Void) -> some View {
         HStack {
             ScrubArea(range: range, value: { value }, set: set) {

@@ -103,7 +103,7 @@ struct SettingsScreenForm: View {
         case .statusBarTicker: StatusBarTickerToggle(isOn: $settings.showsStatusBarTicker, isAvailable: StatusBarCutout.isAvailable, isModified: settings.isModified(.statusBarTicker))
         case .linkBrowser: choicePicker(item, selection: $settings.linkBrowser, title: \.title)
         case .inAppBrowserHeight:
-            // 本物のホームの上で選ぶので、設定の上にモーダルビューを出さずに外へ出る。行の見た目は、ほかの画面へ入る行に揃え、シェブロンを付ける。
+            // 本物のホームの上で選ぶので、設定の上にモーダルビューを出さずに外へ出る。行の形は、ほかの画面へ入る行に揃え、シェブロンを付ける。
             Button(action: openInAppBrowserHeight) {
                 HStack(spacing: 8) {
                     LabeledContent {
@@ -287,7 +287,7 @@ struct StatusBarTickerToggle: View {
     }
 }
 
-/// アイコンを選ぶ行。ホーム画面と同じ見た目の絵と名前を並べる。
+/// アイコンを選ぶ行。ホーム画面に出るのと同じ絵と名前を並べる。
 private struct AppIconChoiceRow: View {
     let choice: AppIconChoice
 

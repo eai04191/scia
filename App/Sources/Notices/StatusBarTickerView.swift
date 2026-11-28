@@ -365,7 +365,7 @@ final class StatusBarTickerView: UIView, UILargeContentViewerInteractionDelegate
             return
         }
         // 切り欠きの大きさから広げる。中身は背景の端と一緒に、切り欠きの中から外へ出る。切り欠きのない画面では、上から下ろす。
-        // 縮めている途中なら、今の見た目の枠から広げ直す。
+        // 縮めている途中なら、今描いている枠から広げ直す。
         if motion == nil {
             setCapsule(frame: collapsedFrame, cornerRadius: cornerRadius(for: collapsedFrame))
         }
@@ -477,9 +477,9 @@ final class StatusBarTickerView: UIView, UILargeContentViewerInteractionDelegate
     private static let keyframeInterval: TimeInterval = 1.0 / 240
     private static let animationKeyPrefix = "statusBarTicker."
 
-    /// 背景を、今の見た目の枠から`target`へ、UIKitと同じスプリングで動かす。中身も同じ時刻表で背景の端に沿わせ、背景と一緒に出入りする中身の不透明度も同じ進み具合で決める。
+    /// 背景を、今描いている枠から`target`へ、UIKitと同じスプリングで動かす。中身も同じ時刻表で背景の端に沿わせ、背景と一緒に出入りする中身の不透明度も同じ進み具合で決める。
     private func animateCapsule(to target: CGRect, dampingRatio: CGFloat, contentAlpha: @escaping (CGFloat) -> CGFloat, completion: @escaping () -> Void) {
-        // 動いている途中なら、今の見た目で止めてから動かし直す。
+        // 動いている途中なら、今描いている位置で止めてから動かし直す。
         let presentation = capsule.layer.presentation()
         let fromFrame = presentation?.frame ?? capsule.frame
         let fromRadius = presentation?.cornerRadius ?? capsule.layer.cornerRadius
@@ -581,7 +581,7 @@ final class StatusBarTickerView: UIView, UILargeContentViewerInteractionDelegate
         layer.add(animation, forKey: Self.animationKeyPrefix + keyPath)
     }
 
-    /// 背景と中身の、背景に合わせた動きを、今の見た目の位置で止める。
+    /// 背景と中身の、背景に合わせた動きを、今描いている位置で止める。
     /// 中身を上へ送って入れ替えている途中のUIKitの動きは残す。中身は横の位置だけを背景に沿わせるので、送る動きとぶつからない。
     /// 外して見えている高さから動かし直すと、描くまでにメインスレッドが止まったとき（選択して通知タブへ移るときなど）、止まっている間に進んだ分だけ、1コマで高さが戻る。
     private func removeMotionAnimations() {
@@ -733,8 +733,8 @@ final class StatusBarTickerView: UIView, UILargeContentViewerInteractionDelegate
 
     #if DEBUG
     /// `defaults write net.mizle.scia debug.statusBarTickerTrace -bool true`で、背景を広げたり縮めたりしている間の毎コマ、
-    /// 描いている途中の背景の枠と、左右の中身の位置と不透明度を、debugレベルのログに書く。見た目ではなく数値で動きを確かめるため。
-    /// 値は描画が使う見た目の値（presentation layer）から読む。中身の位置は、このビューの座標で、左は左端、右は右端、縦は真ん中。targetは広がり終わったときの位置。
+    /// 描いている途中の背景の枠と、左右の中身の位置と不透明度を、debugレベルのログに書く。画面ではなく数値で動きを確かめるため。
+    /// 値は描画が使う値（presentation layer）から読む。中身の位置は、このビューの座標で、左は左端、右は右端、縦は真ん中。targetは広がり終わったときの位置。
     private func startTrace() {
         guard UserDefaults.standard.bool(forKey: "debug.statusBarTickerTrace"), traceLink == nil else { return }
         let link = CADisplayLink(target: TraceTarget { [weak self] in self?.traceRendered() ?? false }, selector: #selector(TraceTarget.tick(_:)))

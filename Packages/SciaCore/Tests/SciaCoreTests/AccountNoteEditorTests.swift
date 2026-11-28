@@ -12,7 +12,7 @@ struct AccountNoteEditorTests {
         #expect(editor.canSave)
     }
 
-    /// 文字数は、サーバーと同じくコードポイントで数える。肌の色を付けた絵文字は、見た目は1文字でも2と数える。
+    /// 文字数は、サーバーと同じくコードポイントで数える。肌の色を付けた絵文字は、表示は1文字でも2と数える。
     @Test func lengthCountsCodePoints() {
         let editor = AccountNoteEditor(accountID: "2", note: "") { _, _ in Relationship(id: "2") }
         editor.text = "メモ👍🏽"

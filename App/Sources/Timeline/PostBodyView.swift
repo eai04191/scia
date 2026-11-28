@@ -134,11 +134,11 @@ struct EmbedActions {
 final class PostBodyView: UIView {
     /// サムネイルがタップされたときに、何番目の添付ファイルかと、並べているビューを渡して呼ぶ。
     var onSelectMedia: ((Int, MediaGridView) -> Void)?
-    /// 添付ファイルか、リンクカードの画像の、閲覧注意のぼかしが選択されたときに呼ぶ。ぼかしを外すのは置く側で、適用し直すまで見た目は変わらない。
+    /// 添付ファイルか、リンクカードの画像の、閲覧注意のぼかしが選択されたときに呼ぶ。ぼかしを外すのは置く側で、適用し直すまで表示は変わらない。
     var onRevealMedia: (() -> Void)?
-    /// 注意書きかフィルターの警告が選択されたときに、選択されたボックスの種類を渡して呼ぶ。開閉した状態を持つのは置く側で、適用し直すまで見た目は変わらない。
+    /// 注意書きかフィルターの警告が選択されたときに、選択されたボックスの種類を渡して呼ぶ。開閉した状態を持つのは置く側で、適用し直すまで表示は変わらない。
     var onToggleSpoiler: ((PostBodyContent.Spoiler.Kind) -> Void)?
-    /// 切った本文の「続きを読む」が選択されたときに呼ぶ。広げた状態を持つのは置く側で、適用し直すまで見た目は変わらない。
+    /// 切った本文の「続きを読む」が選択されたときに呼ぶ。広げた状態を持つのは置く側で、適用し直すまで表示は変わらない。
     var onExpandBody: (() -> Void)?
     /// 本文のリンクがタップされたときに、その行き先を渡して呼ぶ。
     var onOpenLink: ((RichText.LinkDestination) -> Void)?
@@ -164,7 +164,7 @@ final class PostBodyView: UIView {
     }
     private var cardInteraction: ObjectInteraction?
     private var embedInteraction: ObjectInteraction?
-    /// 投票の選択肢やボタンが選択されたときに呼ぶ。選んだ状態を持つのは置く側で、適用し直すまで見た目は変わらない。
+    /// 投票の選択肢やボタンが選択されたときに呼ぶ。選んだ状態を持つのは置く側で、適用し直すまで表示は変わらない。
     var onPollAction: ((PollView.Action) -> Void)?
     /// リアクションのボタンが選択されたときに、その絵文字の`Reaction.name`を渡して呼ぶ。
     var onToggleReaction: ((String) -> Void)?
@@ -285,7 +285,7 @@ final class PostBodyView: UIView {
         Self.shown(filterWarningView) == nil && Self.shown(spoilerView) == nil && textLabel.isHidden && mediaGrid != nil && mediaGrid?.content?.isStacked != true
     }
 
-    /// 「投稿の見た目」のプレビューで、部品の場所を示すための枠。`space`の座標で返す。
+    /// 「外観」の「投稿」のプレビューで、部品の場所を示すための枠。`space`の座標で返す。
     func previewFrames(in space: UIView) -> AppearancePreviewFrames {
         var frames: AppearancePreviewFrames = [
             .spoiler: Self.shown(spoilerView)?.previewFrame(in: space),
@@ -1030,7 +1030,7 @@ final class PostBodyView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         if !isPlacedByHost, let result = standaloneLayout(width: standaloneWidth ?? bounds.width) {
-            // 投稿の行と同じく、上の端は中身の見た目の上端（本文の字面など）にそろえる。ラベルの枠は、その分だけ上にはみ出す。
+            // 投稿の行と同じく、上の端は中身の視覚上の上端（本文の字面など）にそろえる。ラベルの枠は、その分だけ上にはみ出す。
             place(result.frames.mapValues { $0.offsetBy(dx: 0, dy: -result.measure.visualTop) })
         }
         if selectionHost == nil {
@@ -1421,7 +1421,7 @@ extension PostBodyView {
         StackLayout.layout(standaloneNode, width: width) { [self] part, width in measure(part, width: width) }
     }
 
-    /// 自分で並べるときの、幅`width`での高さ。上の端は中身の見た目の上端にする。
+    /// 自分で並べるときの、幅`width`での高さ。上の端は中身の視覚上の上端にする。
     private func standaloneHeight(width: CGFloat) -> CGFloat {
         guard let measure = standaloneLayout(width: width)?.measure else { return 0 }
         let scale = traitCollection.displayScale > 0 ? traitCollection.displayScale : 1

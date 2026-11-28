@@ -1541,7 +1541,7 @@ extension MediaViewerController {
     func beginDragging(at location: CGPoint) {
         switch motion {
         case .opening(let driver):
-            // 止めた時点の見た目のまま残す。
+            // 止めた時点の表示のまま残す。
             driver.stop()
             grabMovingMorph()
             convergeBarLayeringToFront()

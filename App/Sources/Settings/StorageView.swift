@@ -23,8 +23,8 @@ struct StorageView: View {
     @State private var confirming: StorageRemoveTarget?
 
     /// - Parameters:
-    ///   - removing: 消している途中のボタン。部品カタログで、消している途中の見た目を作るために渡す。
-    ///   - removeError: 消せなかったときの説明。部品カタログで、失敗の見た目を作るために渡す。
+    ///   - removing: 消している途中のボタン。部品カタログで、消している途中の表示を作るために渡す。
+    ///   - removeError: 消せなかったときの説明。部品カタログで、失敗の表示を作るために渡す。
     init(actions: Actions = .app, removing: StorageRemoveTarget? = nil, removeError: ErrorPresentation? = nil) {
         self.actions = actions
         _removing = State(initialValue: removing)

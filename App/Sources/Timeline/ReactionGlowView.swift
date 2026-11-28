@@ -122,7 +122,7 @@ final class ReactionGlowView: UIView {
         levels.boost > 0 || levels.favourite > 0 || current?.isLit == true
     }
 
-    /// 光の下に敷く区切り線。UIKitの線と同じ見た目にする。光がある範囲では光が手前になり、光が薄れるところで線が見えてくる。
+    /// 光の下に敷く区切り線。UIKitの線と同じ描き方にする。光がある範囲では光が手前になり、光が薄れるところで線が見えてくる。
     private let separatorLine = UIView()
     private var separatorLeading: CGFloat?
     /// UIKitのリストの区切り線と同じ太さ。
@@ -291,7 +291,7 @@ final class ReactionGlowView: UIView {
         updateSeparatorLine()
     }
 
-    /// 「投稿の見た目」のプレビューで場所を示すための、光の全体（片方だけをした投稿なら、その別にも）、真ん中で2色を混ぜる幅（その幅が効く投稿だけ）、出ているアイコンの枠。`space`の座標で返す。光っていなければ空。
+    /// 「外観」の「投稿」のプレビューで場所を示すための、光の全体（片方だけをした投稿なら、その別にも）、真ん中で2色を混ぜる幅（その幅が効く投稿だけ）、出ているアイコンの枠。`space`の座標で返す。光っていなければ空。
     func previewFrames(in space: UIView) -> AppearancePreviewFrames {
         // 高さを0にしたときも、光があった下の端を示せるよう、高さのない枠を返す。
         guard !glow.isHidden, let style = current?.style else { return [:] }
@@ -337,7 +337,7 @@ final class ReactionGlowView: UIView {
         return t < 1
     }
 
-    /// いまの明るさと見た目の設定から、グラデーションの色とアイコンを決め直す。
+    /// いまの明るさと外観の設定から、グラデーションの色とアイコンを決め直す。
     private func render() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)

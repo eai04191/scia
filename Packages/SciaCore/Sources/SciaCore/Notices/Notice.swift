@@ -56,7 +56,7 @@ public struct Notice: Sendable {
         if case .none = action { false } else { true }
     }
 
-    /// 画面に出したときに同じ見た目で、VoiceOverでも同じに伝わるか。選択したときの処理は比べない。
+    /// 画面に出したときに同じ表示で、VoiceOverでも同じに伝わるか。選択したときの処理は比べない。
     public func looksSame(as other: Notice) -> Bool {
         id == other.id && kind == other.kind && title == other.title && value == other.value
             && additionalCount == other.additionalCount && actionHint == other.actionHint

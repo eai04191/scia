@@ -1,6 +1,6 @@
 public import CoreGraphics
 
-/// 「投稿の見た目」と「通知の見た目」で項目を触っている間に、プレビューのどこを示すか。
+/// 「外観」の「投稿」と「外観」の「通知」で項目を触っている間に、プレビューのどこを示すか。
 public enum AppearanceHighlight: Equatable, Sendable {
     /// 部品そのもの。大きさや文字、内側の余白の項目。
     case part(AppearancePreviewPart)

@@ -321,7 +321,7 @@ public struct PresetLibrary: Codable, Equatable, Sendable {
     public mutating func delete(_ id: PresetID) throws(PresetError) {
         guard case .user(let number) = id else { throw .builtInIsReadOnly }
         guard let index = userPresets.firstIndex(where: { $0.id == number }) else { throw .presetNotFound }
-        // 子ごとの値に分けて受け継ぐレイアウトは、子が変えていない値を、削除したプリセットの読む値から子に移す。子の見た目を変えないため。
+        // 子ごとの値に分けて受け継ぐレイアウトは、子が変えていない値を、削除したプリセットの読む値から子に移す。子の表示を変えないため。
         let layeredKeys = userPresets[index].values.keys.compactMap { key in LayeredLayoutValue.of(key).map { (key, $0) } }
         let resolved = Dictionary(uniqueKeysWithValues: layeredKeys.map { ($0.0, value(forKey: $0.0, in: id)) })
         let removed = userPresets.remove(at: index)

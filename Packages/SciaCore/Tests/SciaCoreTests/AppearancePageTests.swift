@@ -3,10 +3,10 @@ import SciaTesting
 import Testing
 @testable import SciaCore
 
-/// 「投稿の見た目」の画面の単位。決まりはdocs/appearance.mdの「項目の並び」にある。
+/// 「外観」の「投稿」の画面の単位。決まりはdocs/appearance.mdの「項目の並び」にある。
 @MainActor
 struct AppearancePageTests {
-    /// どの数値の項目も、「投稿の見た目」と「引用の見た目」を合わせて、ちょうど1つの画面に並ぶ。いくつもの部品に効く項目を作ると、部品ごとに変えられなくなるため。
+    /// どの数値の項目も、「外観」の「投稿」と「外観」の「引用」を合わせて、ちょうど1つの画面に並ぶ。いくつもの部品に効く項目を作ると、部品ごとに変えられなくなるため。
     @Test func everyValueBelongsToExactlyOnePage() {
         for value in AppearanceCatalog.values {
             let pages = AppearancePage.owners.filter { $0.values.contains(value) }
@@ -14,7 +14,7 @@ struct AppearancePageTests {
         }
     }
 
-    /// 「通知の見た目」のテキストの選択肢は、通知の画面に並ぶ（`AppearanceTextTests`）。
+    /// 「外観」の「通知」のテキストの選択肢は、通知の画面に並ぶ（`AppearanceTextTests`）。
     @Test func everyChoiceBelongsToExactlyOnePage() {
         let notificationChoices = Set(AppearanceTexts.notification.flatMap(\.emojiChoices))
         for choice in AppearanceChoice.allCases where !notificationChoices.contains(choice) {
@@ -93,7 +93,7 @@ struct AppearancePageTests {
         #expect(settings.isModified(body))
     }
 
-    /// 「引用の見た目」の「余白」の画面は、カードの内側の余白を4辺のボックスの図で並べ、4辺を別々に読む。既定値は4辺とも、1つの値だったときの既定値（段の8）。
+    /// 「外観」の「引用」の「余白」の画面は、カードの内側の余白を4辺のボックスの図で並べ、4辺を別々に読む。既定値は4辺とも、1つの値だったときの既定値（段の8）。
     @MainActor @Test(.scratch) func quotePaddingHasFourSides() {
         #expect(AppearancePage.quoteBox.title == "余白")
         #expect(AppearancePage.quoteBox.paddingBoxes == [AppearanceCatalog.quotePadding])

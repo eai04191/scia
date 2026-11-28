@@ -20,7 +20,7 @@ struct NotificationLayoutSettingsTests {
         #expect(settings("default").notificationLayout == .standard)
     }
 
-    /// 読み込むと、投稿のレイアウトは変えずに、編集しているプリセットの通知のレイアウトだけが変わり、「通知の見た目」を変えた項目になる。
+    /// 読み込むと、投稿のレイアウトは変えずに、編集しているプリセットの通知のレイアウトだけが変わり、「外観」の「通知」を変えた項目になる。
     @Test func importReplacesOnlyTheNotificationLayout() throws {
         let settings = settings("import")
         #expect(settings.importNotificationLayout(PostLayoutFile.write(Self.layout)) == nil)
@@ -58,7 +58,7 @@ struct NotificationLayoutSettingsTests {
     }
 }
 
-/// 「通知の見た目」の部品とグループの画面（docs/notification-layout.mdの「「通知の見た目」の項目」）。
+/// 「外観」の「通知」の部品とグループの画面（docs/notification-layout.mdの「「外観」の「通知」の項目」）。
 @MainActor
 struct NotificationAppearancePageTests {
     /// どの項目も、どれか1つの画面にだけ並ぶ。部品の画面に分けたときに、どこにも並ばない項目を作らないため。
@@ -67,7 +67,7 @@ struct NotificationAppearancePageTests {
         #expect(listed.sorted() == NotificationAppearanceCatalog.values.map(\.id).sorted())
     }
 
-    /// 通知の行の余白は通知の値で決め、投稿の行の余白を変えても変わらない。人の行は、投稿の行の余白に従ったまま（docs/appearance.mdの「通知の見た目」）。
+    /// 通知の行の余白は通知の値で決め、投稿の行の余白を変えても変わらない。人の行は、投稿の行の余白に従ったまま（docs/appearance.mdの「「外観」の「通知」」）。
     @Test(.scratch) func notificationRowPaddingDoesNotFollowPosts() {
         let settings = AppSettings(defaults: TestScratch.defaults("NotificationAppearancePageTests.rowPadding"))
         func row() -> NotificationPartAppearance.Row { NotificationPartAppearance.Row(AppearanceSource(settings: settings)) }

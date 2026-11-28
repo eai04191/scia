@@ -109,15 +109,15 @@ public struct StackLayoutStack<Part: Hashable & Sendable>: Sendable {
     public enum Alignment: Sendable {
         /// 縦並びでは左端、横並びでは枠の上端。
         case start
-        /// 横並びでは見た目の中央。
+        /// 横並びでは視覚上の中央。
         case center
         /// 縦並びでは右端、横並びでは枠の下端。
         case end
-        /// 横並びで、最初のベースライン。ベースラインのない部品は見た目の上端で揃える。
+        /// 横並びで、最初のベースライン。ベースラインのない部品は視覚上の上端で揃える。
         case firstBaseline
-        /// 横並びで、見た目の上端（字面の上端）。縦並びでは左端。
+        /// 横並びで、視覚上の上端（字面の上端）。縦並びでは左端。
         case textTop
-        /// 横並びで、見た目の下端（字面の下端）。縦並びでは右端。
+        /// 横並びで、視覚上の下端（字面の下端）。縦並びでは右端。
         case textBottom
 
         /// 横並びとグリッドで、子の枠の上端から整列の基準線までの長さ。
@@ -198,7 +198,7 @@ public struct StackLayoutChild<Part: Hashable & Sendable>: Sendable {
 
     public var node: StackLayoutNode<Part>
     public var length: Length
-    /// 前に出ている子との、見た目の端どうしの間隔。前に出ている子がなければ取らない。
+    /// 前に出ている子との、視覚上の端どうしの間隔。前に出ている子がなければ取らない。
     public var spacingBefore: CGFloat
     /// 外側の余白。並ぶ向きでは間隔に足し、交わる向きでは並びの端とのあいだに取る。
     public var padding: StackLayoutInsets
@@ -223,14 +223,14 @@ public struct StackLayoutChild<Part: Hashable & Sendable>: Sendable {
     }
 }
 
-/// 部品を測った結果。`visualTop`と`visualBottom`は、枠の上端と下端から、見た目の端（文字なら字面）までの内側の距離。
+/// 部品を測った結果。`visualTop`と`visualBottom`は、枠の上端と下端から、視覚上の端（文字なら字面）までの内側の距離。
 public struct StackLayoutMeasure: Sendable, Equatable {
     public var size: CGSize
     public var visualTop: CGFloat
     public var visualBottom: CGFloat
     /// 枠の上端から最初のベースラインまで。文字でなければnil。
     public var firstBaseline: CGFloat?
-    /// 隣と上端で揃えるときの、枠の上端からの位置。nilなら見た目の上端。
+    /// 隣と上端で揃えるときの、枠の上端からの位置。nilなら視覚上の上端。
     public var alignmentTop: CGFloat?
 
     public init(size: CGSize, visualTop: CGFloat = 0, visualBottom: CGFloat = 0, firstBaseline: CGFloat? = nil, alignmentTop: CGFloat? = nil) {
@@ -321,7 +321,7 @@ public struct StackLayoutResult<Part: Hashable & Sendable>: Sendable {
     public var guides: [StackLayoutGuide<Part>] = []
     /// このコンテナのはみ出しの扱いをかけない部品。「整列の基準にしない」で並びの外に置いた子の部品。親がこのコンテナのはみ出しをかけたら空にする。
     var overflowExempt: Set<Part> = []
-    /// 並びの最初の子の、並ぶ向きの始まり（横並びは左端、縦並びは見た目の上端）と、その子の番号と、横並びの揃える基準線の高さ。「整列の基準にしない」子を、その手前に置くのに使う。
+    /// 並びの最初の子の、並ぶ向きの始まり（横並びは左端、縦並びは視覚上の上端）と、その子の番号と、横並びの揃える基準線の高さ。「整列の基準にしない」子を、その手前に置くのに使う。
     var leadingPlacement: (start: CGFloat, index: Int, line: CGFloat)?
 
     func offsetBy(dx: CGFloat, dy: CGFloat) -> StackLayoutResult {
@@ -421,7 +421,7 @@ public enum StackLayout {
     }
 
     /// 子を、余白を除いた幅と高さで並べ、余白の分だけ外へ広げた結果にする。
-    /// 見た目の端は、中身の見た目の端から余白の分だけ外に置く。隣との間隔を見た目の端どうしで測ると、余白が間隔に足されるようにするため。
+    /// 視覚上の端は、中身の視覚上の端から余白の分だけ外に置く。隣との間隔を視覚上の端どうしで測ると、余白が間隔に足されるようにするため。
     static func layout<Part>(_ child: StackLayoutChild<Part>, width: CGFloat, height: CGFloat?, measure: Measurer<Part>, replaying: Bool) -> StackLayoutResult<Part>? {
         let padding = child.padding
         guard padding != .zero else { return layout(child.node, width: width, height: height, measure: measure, replaying: replaying) }
@@ -475,7 +475,7 @@ public enum StackLayout {
         let rowHeight = result.measure.size.height
         // 除いた子を、残りの最初の子から、その子の間隔だけ手前に置く。除いた子どうしも、それぞれの間隔で並べる。
         var cursor = leading.start - stack.children[firstIndex].spacingBefore
-        // 縦並びで、次の子の見た目の上端。除いた子と次の子のあいだを、間隔の区間に足すのに使う。
+        // 縦並びで、次の子の視覚上の上端。除いた子と次の子のあいだを、間隔の区間に足すのに使う。
         var nextTop = leading.start
         for index in (0..<excluded).reversed() {
             let child = stack.children[index]
@@ -524,7 +524,7 @@ public enum StackLayout {
                     case .end, .textBottom: width - size.width
                     }
                 }
-                // 見た目の下端を、次の子の見た目の上端から間隔だけ上に置く。
+                // 視覚上の下端を、次の子の視覚上の上端から間隔だけ上に置く。
                 origin = CGPoint(x: x, y: cursor - (slotHeight - bottomInset))
                 slot = CGRect(x: 0, y: origin.y, width: width, height: slotHeight)
                 if let ownGuide {
@@ -563,7 +563,7 @@ public enum StackLayout {
             let previousVisualBottom = slots[position - 1] > previous.result.measure.size.height + 0.5 ? 0 : previous.result.measure.visualBottom
             return stack.children[shown[position].index].spacingBefore - previousVisualBottom - shown[position].result.measure.visualTop
         }
-        // 間隔は、伸ばす前の中身の見た目の端で決める。伸ばしたコンテナは中身を寄せた分だけ見た目の端が動くが、コンテナの枠の位置は変えないため。
+        // 間隔は、伸ばす前の中身の視覚上の端で決める。伸ばしたコンテナは中身を寄せた分だけ視覚上の端が動くが、コンテナの枠の位置は変えないため。
         let gaps = shown.indices.map(gap(before:))
         let natural = shown.indices.reduce(CGFloat(0)) { $0 + gaps[$1] + slots[$1] }
         // 伸ばされた並びの余りは、余りを使う子に等分する。余りを使う子がなければ、寄せ方で中身をずらす。

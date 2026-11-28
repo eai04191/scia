@@ -1,16 +1,16 @@
-/// 「投稿の見た目」の画面の単位。レイアウトの部品ごとの画面と、部品に結び付かないグループの画面。決まりはdocs/appearance.mdの「項目の並び」にある。
+/// 「外観」の「投稿」の画面の単位。レイアウトの部品ごとの画面と、部品に結び付かないグループの画面。決まりはdocs/appearance.mdの「項目の並び」にある。
 public enum AppearancePage: Hashable, Sendable {
     case part(PostLayoutPart)
     /// 部品に結び付かない分類（余白、お気に入りとブーストの光、アプリ全体）。
     case group(AppearanceGroup.ID)
-    /// 「引用の見た目」の、引用のレイアウトの部品の画面（docs/quote-layout.mdの「「引用の見た目」」）。
+    /// 「外観」の「引用」の、引用のレイアウトの部品の画面（docs/quote-layout.mdの「「外観」の「引用」」）。
     case quotePart(QuoteLayoutPart)
-    /// 「引用の見た目」の、部品に結び付かないカード全体の画面。
+    /// 「外観」の「引用」の、部品に結び付かないカード全体の画面。
     case quoteBox
     /// 投稿の外にも効く項目の画面（「表示」の「全体」）。決まりはdocs/appearance.mdの「設定の画面の作り方」にある。
     case global
 
-    /// 「引用の見た目」のすべての画面。部品の並び（`QuoteLayoutPart.allCases`）のあとに、カード全体。
+    /// 「外観」の「引用」のすべての画面。部品の並び（`QuoteLayoutPart.allCases`）のあとに、カード全体。
     public static let quoteAll: [AppearancePage] = QuoteLayoutPart.allCases.map(AppearancePage.quotePart) + [.quoteBox]
 
     /// 部品に結び付かない分類。トップのツリーの下に、この順に並べる。
@@ -43,7 +43,7 @@ public enum AppearancePage: Hashable, Sendable {
     /// カード全体の画面のURLでの名前。
     private static let quoteBoxURLName = "box"
 
-    /// 「引用の見た目」の画面のURLでの名前から。
+    /// 「外観」の「引用」の画面のURLでの名前から。
     public init?(quoteURLName urlName: String) {
         if let part = QuoteLayoutPart(rawValue: urlName) {
             self = .quotePart(part)
@@ -169,7 +169,7 @@ public enum AppearancePage: Hashable, Sendable {
         }
     }
 
-    /// 部品に結び付かないグループの画面で、見本に足す要素。行の余白と区切り線は投稿のあいだの見た目なので、次の投稿を並べる。
+    /// 部品に結び付かないグループの画面で、見本に足す要素。行の余白と区切り線は投稿のあいだに描くものなので、次の投稿を並べる。
     private static let groupSampleElements: [AppearanceGroup.ID: Set<AppearanceSampleElement>] = [
         "row": [.nextPosts],
         "reactionGlow": [.reactionGlow],
@@ -186,10 +186,10 @@ public enum AppearancePage: Hashable, Sendable {
         owners.first { $0.choices.contains(choice) }
     }
 
-    /// 値を変える行を置く画面のすべて。「投稿の見た目」「引用の見た目」「全体」。
+    /// 値を変える行を置く画面のすべて。「外観」の「投稿」「外観」の「引用」「全体」。
     public static let owners: [AppearancePage] = all + quoteAll + [.global]
 
-    /// 「引用の見た目」に並べる数値の項目と選択肢。「投稿の見た目」の変えた項目とすべてを戻すには数えない。
+    /// 「外観」の「引用」に並べる数値の項目と選択肢。「外観」の「投稿」の変えた項目とすべてを戻すには数えない。
     @MainActor public static var quoteValues: [AppearanceValue] { quoteAll.flatMap(\.values) }
     @MainActor public static var quoteChoices: [AppearanceChoice] { quoteAll.flatMap(\.choices) }
 }

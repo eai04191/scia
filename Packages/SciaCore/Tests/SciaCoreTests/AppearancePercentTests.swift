@@ -1,7 +1,7 @@
 import Testing
 @testable import SciaCore
 
-/// %で表示する見た目の項目は、範囲の上限を100%として出し、打った数を割合に戻す。保存する値は割合のまま。
+/// %で表示する外観の項目は、範囲の上限を100%として出し、打った数を割合に戻す。保存する値は割合のまま。
 struct AppearancePercentTests {
     @Test("角の丸さは、割合の上限0.5を100%として出す")
     func cornerRatioShowsHalfAsFull() {

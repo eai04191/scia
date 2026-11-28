@@ -2,7 +2,7 @@ import SciaCore
 import SwiftUI
 import UIKit
 
-/// 見本の場所、つまみ、境界線、その下のリスト。見た目の設定のトップの画面とアイテムの画面で使う。決まりはdocs/appearance.mdの「アイテムの画面」と「トップの画面の見本」にある。
+/// 見本の場所、つまみ、境界線、その下のリスト。外観の設定のトップの画面とアイテムの画面で使う。決まりはdocs/appearance.mdの「アイテムの画面」と「トップの画面の見本」にある。
 /// 外観プレビューでは、見本の場所の高さを見本の高さに合わせ、つまみを出さない。レイアウトプレビューでは、見本の場所の高さをつまみで決める。
 /// プレビューを切り替えるときと見本の高さが変わったときは、見本の場所の高さ、つまみ、境界線、リストの位置と、見本の倍率を、1つのスプリングでコマごとに置く。
 final class AppearancePreviewPaneController<List: UIViewController>: UIViewController {
@@ -279,7 +279,7 @@ final class LayoutPreviewHandleView: UIView {
     }
 }
 
-/// 見本と項目のリストの境目のつまみの見た目。レイアウトの画面のつまみ（`ZoomableAppearancePreviewArea`）と同じにする。境界線は、外観プレビューでも出すので別に引く。
+/// 見本と項目のリストの境目のつまみの形。レイアウトの画面のつまみ（`ZoomableAppearancePreviewArea`）と同じにする。境界線は、外観プレビューでも出すので別に引く。
 struct LayoutPreviewHandle: View {
     var body: some View {
         ZStack {
@@ -318,7 +318,7 @@ struct LayoutOverviewPane<Kind: LayoutEditorKind>: UIViewControllerRepresentable
     }
 }
 
-/// 見た目の設定のトップの画面の、見本の場所から下。画面に出るたびに、見本を開き直す（`ZoomableAppearancePreviewArea`と同じ）。
+/// 外観の設定のトップの画面の、見本の場所から下。画面に出るたびに、見本を開き直す（`ZoomableAppearancePreviewArea`と同じ）。
 struct LayoutOverviewPaneArea<Kind: LayoutEditorKind>: View {
     let timeline: TimelineViewController
     let entries: [TimelineEntry]

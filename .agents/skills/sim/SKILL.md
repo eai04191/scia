@@ -64,7 +64,7 @@ Tools/sim.sh axe '<端末>' draw 200,600 200,400 200,400.5 200,400 --duration 1
 - 端末のリセット（`xcrun simctl erase`）や別の端末での起動をすると、ユーザーにログインし直してもらう必要がある
 - 貸し借りする端末はメモリを減らすため、[simslim](https://github.com/MobAI-App/simslim)で写真以外の使わないサービスを止めている（`simslim on <UDID> --except photos`）。プッシュ通知、ユニバーサルリンク、iCloud、Spotlight、言語のデータの読み込みなどは、エラーを出さずに動かないことがある。こうした機能が動かないときは、Sciaの不具合と決める前に`simslim status <UDID> --dropped`で止めているサービスを確かめる。要る分類（`simslim profiles`）があれば、`simslim on <UDID> --except photos,<分類>`で残して入れ直し（端末は再起動する）、確かめ終えたら`--except photos`で入れ直す。設定は端末を再起動しても消えないが、`xcrun simctl clone`で作った端末には引き継がれない
 - 画面は`Tools/sim.sh dump '<使う端末>'`で文字として読む。要素の中心の座標（タップと同じポイント）や、タイムラインの`contentOffset.y`などの状態も出る。初回はアプリに要素を作らせる設定を端末に入れ、起動し直しを求める。この設定でアプリが少し重くなるので、hitchを測るときは`Tools/sim.sh ctl '<使う端末>' spawn defaults delete com.apple.Accessibility ApplicationAccessibilityEnabled`で外す
-- 見た目を確かめるときは、シミュレーターのツールの`screenshot`ではなく`Tools/sim.sh shot '<使う端末>'`で撮る。1枚のトークンが約1/5になる。`--full`で残した原寸のPNGは、ユーザーに送るためのもので、自分では読まない
+- 画面を確かめるときは、シミュレーターのツールの`screenshot`ではなく`Tools/sim.sh shot '<使う端末>'`で撮る。1枚のトークンが約1/5になる。`--full`で残した原寸のPNGは、ユーザーに送るためのもので、自分では読まない
 - URLを送ったあとや操作のあとに`sleep`しない。続けて行うコマンドは1つのBashの呼び出しにまとめる（例: `Tools/sim.sh open '<使う端末>' 'scia-debug://reset' && Tools/sim.sh dump '<使う端末>'`）
 - 確かめの準備で設定を変えるときは、設定の画面をタップでたどらずに、`scia-debug://settings/list`と`scia-debug://settings/set`で入れる（docs/debug-urls.mdの「設定」）。設定の画面そのものを確かめるときだけタップで変え、スイッチ（`UISwitch`、SwiftUIの`Toggle`）は、シミュレーターのツールの`tap`に`duration`を0.15秒ほど付けて選択する。`duration`を付けない`tap`では、どちらも切り替わらない
 - タップやスワイプのあとはdumpで結果を確かめてから次へ進む。思った画面でなければ、同じ座標を打ち直さず、dumpから座標を取り直す

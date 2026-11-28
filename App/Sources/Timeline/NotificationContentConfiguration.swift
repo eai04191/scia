@@ -31,7 +31,7 @@ struct NotificationContentConfiguration: UIContentConfiguration {
     /// まとめた行で並べたアバターの人の名前。`groupAvatars`と同じ順。
     var groupAccountNames: [String] = []
     var body: PostBodyContent
-    /// 本文の列に置いた中身の種類。「通知の見た目」のプレビューで、本文の部品を通知の部品として示すのに使う。
+    /// 本文の列に置いた中身の種類。「外観」の「通知」のプレビューで、本文の部品を通知の部品として示すのに使う。
     var bodyKind: BodyKind = .none
     var metrics: Metrics
     /// 部品の並べ方（docs/notification-layout.md）。段の間隔は長さにしてある。
@@ -72,7 +72,7 @@ struct NotificationContentConfiguration: UIContentConfiguration {
         case quotedPost
     }
 
-    /// 大きさと文字の見た目。
+    /// 大きさと文字の書体。
     struct Metrics {
         var margins: NSDirectionalEdgeInsets
         /// 投稿のセルのアバターの一辺。本文の列の左端を投稿のセルと揃えるため、同じ幅の列を空ける。
@@ -407,7 +407,7 @@ extension NotificationContentView {
         return result
     }
 
-    /// 幅`width`の行の高さ。上の余白は中身の見た目の上端（誰が何をしたかの行の字面など）から取る。
+    /// 幅`width`の行の高さ。上の余白は中身の視覚上の上端（誰が何をしたかの行の字面など）から取る。
     func fittingHeight(width: CGFloat) -> CGFloat {
         let margins = current.metrics.margins
         let measure = layoutResult(width: width)?.measure
@@ -476,7 +476,7 @@ extension NotificationContentView {
         return StackLayoutMeasure(size: CGSize(width: min(full, width), height: metrics.groupAvatarSize))
     }
 
-    /// 誰が何をしたかの行。折り返して、見た目の上端と下端は字面で測る。
+    /// 誰が何をしたかの行。折り返して、視覚上の上端と下端は字面で測る。
     private func measureHeader(width: CGFloat) -> StackLayoutMeasure? {
         guard let text = headerLabel.attributedText, text.length > 0 else { return nil }
         // 1行で描くときは、投稿の行の名前と同じく中身の幅で測り、入りきらない分はコンテナのはみ出しの扱いに任せる。
@@ -533,7 +533,7 @@ extension NotificationContentView {
 }
 
 extension NotificationContentView {
-    /// 「通知の見た目」のプレビューで示す、部品ごとの枠。本文の列の部品は、置いた中身の種類で通知の部品に読み替える。
+    /// 「外観」の「通知」のプレビューで示す、部品ごとの枠。本文の列の部品は、置いた中身の種類で通知の部品に読み替える。
     func previewFrames() -> AppearancePreviewFrames {
         let margins = current.metrics.margins
         var frames: AppearancePreviewFrames = [

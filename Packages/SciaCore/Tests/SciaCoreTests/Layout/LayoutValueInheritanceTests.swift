@@ -215,7 +215,7 @@ struct LayoutValueInheritanceTests {
         #expect(family.child.layoutValueModifications(PostLayoutPart.self).isModified(node: .part(.media)))
     }
 
-    /// 親を削除しても、子の見た目は変わらない。削除した親が変えた値は、子が変えた値として引き継ぐ。
+    /// 親を削除しても、子のレイアウトは変わらない。削除した親が変えた値は、子が変えた値として引き継ぐ。
     @Test func deletingTheParentKeepsTheChild() throws {
         let family = try family("delete")
         try setPadding(PostLayout.Padding(top: 7), of: .avatar, in: family.parent)
