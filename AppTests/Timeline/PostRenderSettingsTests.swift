@@ -13,11 +13,11 @@ struct PostRenderSettingsTests {
         let first = cache.read()
         #expect(first === cache.read())
 
-        settings.setValue(3, for: AppearanceCatalog.bodyText)
-        settings.setValue(5, for: AppearanceCatalog.bodyText)
+        settings.setValue(3, for: AppearanceTexts.body.size)
+        settings.setValue(5, for: AppearanceTexts.body.size)
         let changed = cache.read()
         #expect(changed !== first)
-        #expect(changed.value(of: AppearanceCatalog.bodyText) == 5)
+        #expect(changed.value(of: AppearanceTexts.body.size) == 5)
         #expect(changed.typography == PostTypography(settings: settings))
         #expect(changed === cache.read())
 
@@ -30,7 +30,7 @@ struct PostRenderSettingsTests {
         #expect(cache.read() !== beforeLayout)
         settings.setValue(8, for: AppearanceCatalog.rowPaddingTop)
         #expect(cache.read().rowMargins == settings.rowMargins)
-        settings.reset([AppearanceCatalog.bodyText, AppearanceCatalog.rowPaddingTop])
+        settings.reset([AppearanceTexts.body.size, AppearanceCatalog.rowPaddingTop])
         #expect(cache.read().typography == PostTypography(settings: settings))
         #expect(cache.read().rowMargins == settings.rowMargins)
     }
@@ -51,14 +51,14 @@ struct PostRenderSettingsTests {
         let otherTypography = other.read().typography
         _ = cache.read()
         _ = preview.read()
-        app.editing(parent).setValue(6, for: AppearanceCatalog.bodyText)
-        #expect(cache.read().value(of: AppearanceCatalog.bodyText) == 6)
+        app.editing(parent).setValue(6, for: AppearanceTexts.body.size)
+        #expect(cache.read().value(of: AppearanceTexts.body.size) == 6)
         #expect(preview.read().typography == cache.read().typography)
         #expect(other.read().typography == otherTypography)
 
         try app.store.tryUpdateLibrary { library throws(PresetError) in try library.delete(parent) }
         #expect(cache.read().typography == PostTypography(settings: settings))
-        settings.reset([AppearanceCatalog.bodyText])
+        settings.reset([AppearanceTexts.body.size])
         #expect(cache.read().typography == PostTypography(settings: settings))
         #expect(preview.read().typography == cache.read().typography)
 
@@ -75,7 +75,7 @@ struct PostRenderSettingsTests {
         var builder = PostContentBuilder(tuning: TuningStore(defaults: nil), renderSettings: cache, emojiImages: .offline, mediaImages: .offline, avatarImages: .offline)
         let status = try #require(StatusFactory.make(count: 1, startingAt: 100).first)
         let before = builder.configuration(for: status, base: .cell())
-        settings.setValue(6, for: AppearanceCatalog.bodyText)
+        settings.setValue(6, for: AppearanceTexts.body.size)
         let after = builder.configuration(for: status, base: .cell())
         #expect(!before.body.isEqual(to: after.body))
         #expect(after.metrics.nameFont == PostTypography(settings: settings).font(.namePrimary))

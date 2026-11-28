@@ -85,12 +85,36 @@ struct PostContentConfiguration: UIContentConfiguration {
     var showsEditedMark = true
     var timeStyle: StatusTimeStyle
     var body: NSAttributedString
+    /// 本文の先頭と末尾に置いたインラインの子。描くときに、行の中身から子の文字を作って本文につなぐ（docs/text-container.mdの「インラインの子」）。
+    var bodyInline: InlineItem<PostLayoutPart>?
+    /// 本文のほかの文字のコンテナ（名前、時刻、前置きの文字など）に置いたインラインの子。中身のある子を持つものだけを入れる。
+    var textInlines: [PostLayoutPart: InlineItem<PostLayoutPart>] = [:]
+    /// 折り返して描く、本文と注意書きの文字のほかの文字のコンテナ（docs/text-container.mdの「文字のコンテナ」）。
+    var wrappingTextParts: Set<PostLayoutPart> = []
+    /// 本文のほかの文字のコンテナを切る行数。切らない部品は入れない。
+    var textTruncations: [PostLayoutPart: BodyTruncation] = [:]
+    /// 本文のほかの文字のコンテナの、切った最後の行の末尾の扱い。
+    var textEndings: [PostLayoutPart: LayoutTextEnding] = [:]
+    /// 本文のほかの文字のコンテナを「ぼかす」で切ったときの、最後の行の文字の末尾を薄くする幅。
+    var textFadeWidths: [PostLayoutPart: CGFloat] = [:]
+    /// 最大文字数で切る文字のコンテナの決まり（docs/text-container.mdの「文字のコンテナ」）。切らない部品は入れない。スレッドの画面で開いている投稿と、注意書きのある投稿では空。
+    var characterLimits: [PostLayoutPart: LayoutLineLimit] = [:]
+    /// 本文のほかの文字のコンテナの「続きを読む」が押されたときに、部品を渡して呼ぶ。広げた状態を持つのは置く側。
+    var onExpandText: ((PostLayoutPart) -> Void)?
+    /// インラインの子として、ほかの文字のコンテナの中に描く部品。
+    var inlineParts: Set<PostLayoutPart> {
+        Set((bodyInline?.parts ?? []) + textInlines.values.flatMap(\.parts))
+    }
+    /// インラインの子として置く、自動翻訳のマークの空き。訳文でも訳を待っている本文でもなければnil。
+    var translationMarkPiece: NSAttributedString?
     /// `body`を先に並べた結果。先に並べていなければnil。
     var preparedBodyLayout: PreparedTextLayout?
     /// 長い本文を切って「続きを読む」を出す行数。nilなら切らない。
     var bodyTruncation: BodyTruncation?
-    /// 切った本文の末尾に「続きを読む」を出す。
-    var showsReadMore = true
+    /// 切った本文の最後の行の末尾の扱い。「続きを読む」のときだけ、その場で広げられる。
+    var truncationEnding = LayoutTextEnding.readMore
+    /// 本文を「ぼかす」で切ったときの、最後の行の文字の末尾を薄くする幅。
+    var truncationFadeWidth = CGFloat(LayoutOverflow.defaultFadeWidth)
     /// フィルターの警告。警告のフィルターに一致しなければnil。
     var filterWarning: PostBodyContent.Spoiler?
     /// 注意書きがなければnil。
@@ -310,11 +334,15 @@ final class PostContentView: UIView, UIContentView {
     /// 時刻、公開範囲の記号、“*”のはみ出しのマスク。
     private let timeOverflowMasks = [CAGradientLayer(), CAGradientLayer(), CAGradientLayer()]
     private let contextIcon = UIImageView()
+    /// 本文のほかの場所（箱として置いたときと、本文のほかの文字のコンテナの中）に置いた、自動翻訳のマーク。本文の中に置いたマークは本文のビューが描く。
+    private let translationMarkView = TranslationMarkView()
     private let contextAvatarView: AvatarView
     private let contextLabel = FadingLabel()
     /// 注意書きの文字。1行で描くときと、折り返すときで、ラベルを分ける。1行のラベルは段落スタイルを行末で切る形に書き換えるため。
     private let spoilerTextLabel = FadingLabel()
-    private let spoilerTextWrappingLabel = EmojiLabel()
+    private let spoilerTextWrappingLabel = LinkLabel()
+    /// 折り返して描く、名前、ハンドル、前置きの文字、時刻、“*”。1行で描くラベルとは別に、折り返すときだけ作る。
+    private var wrappingLabels: [PostLayoutPart: (label: LinkLabel, mask: CAGradientLayer)] = [:]
     private let attachmentSymbolsLabel = UILabel()
     private let spoilerTextOverflowMask = CAGradientLayer()
     private let attachmentSymbolsOverflowMask = CAGradientLayer()
@@ -322,10 +350,11 @@ final class PostContentView: UIView, UIContentView {
     private var authorInteraction: ObjectInteraction?
     private var contextInteractions: [ObjectInteraction] = []
     private let nameLabels = [FadingLabel(), FadingLabel()]
-    private let timeLabel = UILabel()
+    // 最大文字数で切って「ぼかす」時刻と“*”を描けるよう、EmojiLabelにする。
+    private let timeLabel = EmojiLabel()
     /// 公開範囲の記号と、編集済みの“*”。時刻とは別の部品として並べる（docs/post-layout.mdの「部品」）。
     private let visibilityLabel = UILabel()
-    private let editedLabel = UILabel()
+    private let editedLabel = EmojiLabel()
     /// 描いている時刻の表記。記号を除いた文字で、書き直すかどうかを比べる。
     private var timeText = ""
     /// 読み上げの要素に入れた時刻。
@@ -333,6 +362,8 @@ final class PostContentView: UIView, UIContentView {
     private let bodyView: PostBodyView
     /// 本文のリンクでないところのタップ（`onTapBody`）。本文のビューは当たりをこの部品に渡すので、ここで受ける。
     private lazy var bodyTap = UITapGestureRecognizer(target: self, action: #selector(bodyTapped(_:)))
+    /// ほかの文字のコンテナの中に置いた前置きの文字のタップ。前置きのラベルと同じく、ブーストした人のプロフィールを開く。
+    private lazy var inlineContextTap = UITapGestureRecognizer(target: self, action: #selector(inlineContextTapped(_:)))
 
     /// 本文を先に並べるときに使う、本文のラベルの値と幅。
     var bodyTextGeometry: BodyTextPreparer.Geometry? {
@@ -420,7 +451,10 @@ final class PostContentView: UIView, UIContentView {
         bodyTap.isEnabled = false
         bodyTap.delegate = self
         addGestureRecognizer(bodyTap)
+        inlineContextTap.delegate = self
+        addGestureRecognizer(inlineContextTap)
         bodyView.onOpenLink = { [weak self] destination in self?.current.onOpenLink?(destination) }
+        bodyView.inlineBodyHosts = { [weak self] in self?.linkLabels ?? [] }
         bodyView.onTextSelectionChange = { [weak self] in
             guard let self else { return }
             updateAccessibility(for: current)
@@ -438,7 +472,9 @@ final class PostContentView: UIView, UIContentView {
         authorInteraction = ObjectInteraction(on: avatarView, tapsSelf: false, lift: .shape)
         for view in [contextAvatarView, contextLabel] as [UIView] {
             view.isUserInteractionEnabled = true
-            view.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(contextTapped)))
+            let tap = UITapGestureRecognizer(target: self, action: #selector(contextTapped))
+            tap.delegate = self
+            view.addGestureRecognizer(tap)
             contextInteractions.append(ObjectInteraction(on: view, tapsSelf: false, lift: view === contextLabel ? .none : .shape))
         }
         apply(configuration)
@@ -483,9 +519,15 @@ final class PostContentView: UIView, UIContentView {
         contextAvatarOverflowView.addSubview(contextAvatarView)
         for label in nameLabels + [contextLabel, spoilerTextLabel] {
             label.followsLayoutOverflow = true
+            // 本文をインラインの子にしたときは、本文のリンクもこのラベルの中にある。
+            label.enableLinks()
+        }
+        for label in nameLabels + [contextLabel, spoilerTextLabel, spoilerTextWrappingLabel] as [EmojiLabel] {
+            label.onTapLink = { [weak self] destination in self?.current.onOpenLink?(destination) }
         }
         spoilerTextWrappingLabel.numberOfLines = 0
-        for view in [avatarOverflowView, contextIcon, contextAvatarOverflowView, contextLabel, nameLabels[0], nameLabels[1], visibilityLabel, editedLabel, timeLabel, spoilerTextLabel, spoilerTextWrappingLabel, attachmentSymbolsLabel, bodyView] as [UIView] {
+        spoilerTextWrappingLabel.onExpand = { [weak self] in self?.current.onExpandText?(.spoilerText) }
+        for view in [avatarOverflowView, contextIcon, contextAvatarOverflowView, contextLabel, nameLabels[0], nameLabels[1], visibilityLabel, editedLabel, timeLabel, spoilerTextLabel, spoilerTextWrappingLabel, attachmentSymbolsLabel, bodyView, translationMarkView] as [UIView] {
             addSubview(view)
         }
         for line in [replyLineAbove, replyLineBelow] {
@@ -498,6 +540,7 @@ final class PostContentView: UIView, UIContentView {
 
     private func apply(_ configuration: PostContentConfiguration) {
         let isSameStatus = current.statusID == configuration.statusID
+        let wasTranslating = isSameStatus && current.isTranslating
         let translationChanged = isSameStatus && current.isTranslated != configuration.isTranslated
         let embedTranslationChanged = isSameStatus && current.embed?.id == configuration.embed?.id
             && (current.embed?.translation?.isTranslated ?? false) != (configuration.embed?.translation?.isTranslated ?? false)
@@ -512,11 +555,17 @@ final class PostContentView: UIView, UIContentView {
             interaction.target = configuration.context?.opensAccount == true ? configuration.contextTarget : nil
         }
         let context = configuration.context
-        contextLabel.isUserInteractionEnabled = context?.opensAccount ?? false
+        contextLabel.receivesTouchesOutsideLinks = context?.opensAccount ?? false
         contextAvatarView.isUserInteractionEnabled = context?.opensAccount ?? false
         contextAvatarView.apply(context?.avatar)
         contextLabel.emojiImages = configuration.emojiImages(for: .contextText)
-        contextLabel.attributedText = context?.text
+        let now = now()
+        setText(composedText(.contextText, own: context?.text, configuration, now: now), of: .contextText, singleLine: contextLabel, configuration)
+        wrappingLabels[.contextText]?.label.receivesTouchesOutsideLinks = context?.opensAccount ?? false
+        for label in linkLabels {
+            label.hashtagAccount = configuration.hashtagAccount
+            label.opensLinksOnTapOnly = configuration.opensLinksOnTapOnly
+        }
         let symbolConfiguration = if let font = context?.notificationSymbolFont {
             UIImage.SymbolConfiguration(font: font)
         } else {
@@ -527,33 +576,30 @@ final class PostContentView: UIView, UIContentView {
         contextIcon.tintColor = context?.symbolColor ?? .secondaryLabel
 
         for (index, label) in nameLabels.enumerated() {
-            let text = index == 0 ? configuration.name : configuration.handle
+            let part: PostLayoutPart = index == 0 ? .name : .handle
+            let text = composedText(part, own: index == 0 ? configuration.name : configuration.handle, configuration, now: now)
             label.emojiImages = configuration.emojiImages(for: .name)
-            label.attributedText = text
-            label.isHidden = text == nil || !configuration.showsNameRow
+            setText(text, of: part, singleLine: label, configuration)
+            label.isHidden = label.attributedText == nil || !configuration.showsNameRow
         }
         timeLabel.font = metrics.timeFont
         editedLabel.font = metrics.editedFont
         for label in [spoilerTextLabel, spoilerTextWrappingLabel] {
             label.emojiImages = configuration.emojiImages(for: .spoilerText)
         }
-        spoilerTextLabel.attributedText = configuration.spoilerTextIsSingleLine ? configuration.spoilerText : nil
-        spoilerTextWrappingLabel.attributedText = configuration.spoilerTextIsSingleLine ? nil : configuration.spoilerText
+        let spoilerText = composedText(.spoilerText, own: configuration.spoilerText, configuration, now: now)
+        spoilerTextLabel.attributedText = configuration.spoilerTextIsSingleLine ? spoilerText : nil
+        spoilerTextWrappingLabel.truncationEnding = configuration.textEndings[.spoilerText] ?? .readMore
+        spoilerTextWrappingLabel.truncationFadeWidth = configuration.textFadeWidths[.spoilerText] ?? CGFloat(LayoutOverflow.defaultFadeWidth)
+        spoilerTextWrappingLabel.truncation = configuration.spoilerTextIsSingleLine ? nil : configuration.textTruncations[.spoilerText]
+        spoilerTextWrappingLabel.setText(containingInlineBody: configuration.spoilerTextIsSingleLine ? nil : spoilerText)
         attachmentSymbolsLabel.attributedText = Self.attachmentSymbolsText(configuration.attachmentSymbols, font: metrics.attachmentSymbolsFont)
         // 測るときに隠れたラベルは測らないので、出すかは中身で決める。置かれなかったときは、並べたあとに隠す。
         attachmentSymbolsLabel.isHidden = configuration.attachmentSymbols.isEmpty
-        timeText = configuration.timeText(now: now())
-        timeLabel.text = configuration.timeOnlyText(now: now())
+        timeText = configuration.timeText(now: now)
+        setTimeLabels(configuration, now: now)
         timeLabel.isHidden = !configuration.showsTime || !configuration.showsNameRow
-        visibilityLabel.attributedText = configuration.visibilitySymbolName.flatMap { name in
-            UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(font: metrics.visibilityFont, scale: .small)).map { image in
-                NSAttributedString(attachment: NSTextAttachment(image: image))
-            }
-        }.map { symbol in
-            let text = NSMutableAttributedString(attributedString: symbol)
-            text.addAttributes([.font: metrics.visibilityFont, .foregroundColor: UIColor.secondaryLabel], range: NSRange(location: 0, length: text.length))
-            return text
-        }
+        visibilityLabel.attributedText = configuration.visibilitySymbolName.flatMap { Self.visibilitySymbolText($0, font: metrics.visibilityFont) }
         visibilityLabel.isHidden = visibilityLabel.attributedText == nil || !configuration.showsNameRow
         editedLabel.isHidden = !configuration.showsEditedMarkInTime || !configuration.showsNameRow
 
@@ -572,14 +618,20 @@ final class PostContentView: UIView, UIContentView {
             bodyView.prepareEmbedTextReplacement(shiftDuration: configuration.translationFadeDuration)
         }
         bodyView.animatesTextEdit = configuration.animatesTextEdit
+        // ほかの文字のコンテナの中に置いた本文は、その文字の中に描く。
+        let bodyText = configuration.inlineParts.contains(.body) ? NSAttributedString() : composedBody(configuration, now: now)
+        let bodyIsLimited = !configuration.inlineParts.contains(.body) && configuration.characterLimits[.body].flatMap(configuration.body.limitingCharacters) != nil
         bodyView.apply(PostBodyContent(
             filterWarning: configuration.filterWarning,
             spoiler: configuration.spoiler,
-            text: configuration.body,
+            text: bodyText,
+            untruncatedText: bodyIsLimited ? configuration.body : nil,
             translationMarkPulses: configuration.isTranslated ? false : configuration.isTranslating ? true : nil,
-            preparedLayout: configuration.preparedBodyLayout,
+            // 先に並べた結果は切る前の本文のものなので、切ったときは使わない。
+            preparedLayout: bodyIsLimited ? nil : configuration.preparedBodyLayout,
             truncation: configuration.bodyTruncation,
-            showsReadMore: configuration.showsReadMore,
+            truncationEnding: configuration.truncationEnding,
+            truncationFadeWidth: configuration.truncationFadeWidth,
             media: configuration.media,
             mediaSpacing: metrics.bodyMediaSpacing,
             poll: configuration.poll,
@@ -594,7 +646,9 @@ final class PostContentView: UIView, UIContentView {
             reactionsSpacing: metrics.reactionsSpacing,
             reactionsStyle: metrics.reactionStyle,
             reactionsTransitionDuration: configuration.reactionTransitionDuration,
-            filterNote: configuration.filterNote,
+            // ほかの文字のコンテナの中に置いた注記は、その文字の中に描く。
+            filterNote: configuration.inlineParts.contains(.filterNote) ? nil : Self.limited(configuration.filterNote, .filterNote, configuration),
+            untruncatedFilterNote: configuration.inlineParts.contains(.filterNote) ? nil : configuration.filterNote,
             // リンクカードと同じく、本文から少し離した補足として置く。
             filterNoteSpacing: metrics.filterNoteSpacing,
             actionBar: configuration.actionBar,
@@ -603,6 +657,11 @@ final class PostContentView: UIView, UIContentView {
             isSingleLine: configuration.bodyIsSingleLine
         ))
         reactionGlowView.apply(configuration.reactionGlow)
+        let placesMarkOutsideBody = configuration.translationMarkPiece != nil && (configuration.layoutNode.contains(.translationMark) || translationMarkHost != nil)
+        translationMarkView.apply(
+            pulses: placesMarkOutsideBody ? (configuration.isTranslated ? false : configuration.isTranslating ? true : nil) : nil,
+            keepsPulse: wasTranslating
+        )
         // アイコンの下を空けないときは、線の通る場所に本文などが入るので、線を出さない。
         // アイコンを出さないときも、つなぐアイコンがないので出さない。
         let drawsReplyLines = configuration.showsReplyLines && !configuration.wrapsBelowAvatar && configuration.avatar != nil
@@ -634,8 +693,8 @@ final class PostContentView: UIView, UIContentView {
             .replyLineBelow: replyLineBelow.previewFrame(in: self),
             .nameRow: nameRowFrame.map { [$0] },
             .nameGlyphs: nameGlyphsFrame(),
-            .namePrimary: current.showsNameRow && !current.nameParts.isEmpty ? textExtent(of: nameLabels[0]) : nil,
-            .nameSecondary: textExtent(of: nameLabels[1]),
+            .namePrimary: current.showsNameRow && !current.nameParts.isEmpty ? textExtent(of: displayedNameLabels[0]) : nil,
+            .nameSecondary: textExtent(of: displayedNameLabels[1]),
             .time: timeGroupFrame.map { [$0] },
             .visibilityTime: current.visibility == .public ? nil : timeGroupFrame.map { [$0] },
             .editedTime: current.isEdited ? timeGroupFrame.map { [$0] } : nil,
@@ -658,6 +717,10 @@ final class PostContentView: UIView, UIContentView {
         }
         frames.merge(contextTextPreviewFrames()) { $1 }
         frames.merge(bodyView.previewFrames(in: self)) { $1 }
+        // 本文の外に置いた翻訳のアイコンは、行のビューが描いている。
+        if !translationMarkView.isHidden {
+            frames[.translationMark] = [translationMarkView.frame]
+        }
         frames.merge(reactionGlowView.previewFrames(in: self)) { $1 }
         return frames
     }
@@ -706,8 +769,8 @@ final class PostContentView: UIView, UIContentView {
     }
 
     /// 出している、名前の行のラベルと前置きのラベル。
-    private var shownNameLabels: [FadingLabel] {
-        ((current.showsNameRow ? nameLabels : []) + [contextLabel]).filter { !$0.isHidden }
+    private var shownNameLabels: [EmojiLabel] {
+        ((current.showsNameRow ? displayedNameLabels : []) + [displayedContextLabel as? EmojiLabel ?? contextLabel]).filter { !$0.isHidden }
     }
 
     /// 消せる部品の場所。出ていればその部品の枠を、消していれば部品があった位置に細い枠を返す。消したときに、どこから消えたかを示すため。
@@ -751,8 +814,8 @@ final class PostContentView: UIView, UIContentView {
 
     /// 時刻の前の、公開範囲の記号と「*」と、それぞれと時刻のすき間。記号や「*」を出していなければ、置く場所に細い枠を返す。
     private func timePreviewFrames() -> AppearancePreviewFrames {
-        let time = timeLabel.isHidden ? nil : timeLabel.frame
-        let edited = editedLabel.isHidden ? nil : editedLabel.frame
+        let time = displayedTimeLabel.isHidden ? nil : displayedTimeLabel.frame
+        let edited = displayedEditedLabel.isHidden ? nil : displayedEditedLabel.frame
         let visibility = visibilityLabel.isHidden ? nil : visibilityLabel.frame
         let row = nameRowFrame ?? .zero
         let start = visibility ?? edited ?? time ?? CGRect(x: row.maxX, y: row.minY, width: 0, height: row.height)
@@ -797,7 +860,7 @@ final class PostContentView: UIView, UIContentView {
 
     /// 公開範囲の記号、“*”、時刻を合わせた枠。どれも出していなければnil。
     private var timeGroupFrame: CGRect? {
-        [visibilityLabel, editedLabel, timeLabel].filter { !$0.isHidden }.map(\.frame).reduce(nil) { (result: CGRect?, frame) in result.map { $0.union(frame) } ?? frame }
+        [visibilityLabel, displayedEditedLabel, displayedTimeLabel].filter { !$0.isHidden }.map(\.frame).reduce(nil) { (result: CGRect?, frame) in result.map { $0.union(frame) } ?? frame }
     }
 
     /// 文字の列の枠。行の左右の余白の内側から、置いたアイコンの列とそのあいだを、アイコンのある側から除いたもの。アイコンのある側は、ほかの部品との位置で決める。
@@ -818,9 +881,25 @@ final class PostContentView: UIView, UIContentView {
     }
 
     /// 名前の1段目（名前、ハンドル、時刻、公開範囲の記号、“*”）を並べた枠。左右は文字の列いっぱい。名前の行を出していなければnil。
+    /// 名前とハンドルを描いているラベル。折り返すときは、折り返すラベル（`wrappingLabels`）。
+    private var displayedNameLabels: [EmojiLabel] {
+        [displayedLabel(of: .name) as? EmojiLabel ?? nameLabels[0], displayedLabel(of: .handle) as? EmojiLabel ?? nameLabels[1]]
+    }
+
+    /// 時刻、“*”、前置きの文字を描いているラベル。折り返すときは、折り返すラベル。
+    private var displayedTimeLabel: UILabel { displayedLabel(of: .time) ?? timeLabel }
+    private var displayedEditedLabel: UILabel { displayedLabel(of: .edited) ?? editedLabel }
+    private var displayedContextLabel: UILabel { displayedLabel(of: .contextText) ?? contextLabel }
+
+    /// 部品を描いているラベル。折り返すときは折り返すラベル、そうでなければ1行で描くラベル。
+    private func displayedLabel(of part: PostLayoutPart) -> UILabel? {
+        if current.wrappingTextParts.contains(part), let label = wrappingLabels[part]?.label { return label }
+        return singleLineLabel(of: part)
+    }
+
     private var nameRowFrame: CGRect? {
         guard current.showsNameRow else { return nil }
-        let firstLine = (current.isNameStacked ? [nameLabels[0]] : nameLabels) + [visibilityLabel, editedLabel, timeLabel]
+        let firstLine = (current.isNameStacked ? [displayedNameLabels[0]] : displayedNameLabels) + [visibilityLabel, displayedEditedLabel, displayedTimeLabel]
         let frames = firstLine.filter { !$0.isHidden }.map(\.frame)
         guard let union = frames.reduce(nil, { (result: CGRect?, frame) in result.map { $0.union(frame) } ?? frame }) else { return nil }
         let column = textColumn
@@ -830,18 +909,19 @@ final class PostContentView: UIView, UIContentView {
     /// 名前の1段目と、最後の段のベースラインの位置。名前を置いていなければ、ハンドル、時刻の順に、出している部品のベースライン。
     private var nameBaselines: (first: CGFloat, last: CGFloat)? {
         guard current.showsNameRow else { return nil }
-        guard !nameLabels[0].isHidden else {
-            if !nameLabels[1].isHidden, !current.isNameStacked {
-                let baseline = nameLabels[1].frame.minY + nameLabels[1].textKitBaselines(width: max(nameLabels[1].bounds.width, 1)).first
+        let names = displayedNameLabels
+        guard !names[0].isHidden else {
+            if !names[1].isHidden, !current.isNameStacked {
+                let baseline = names[1].frame.minY + names[1].textKitBaselines(width: max(names[1].bounds.width, 1)).first
                 return (baseline, baseline)
             }
-            guard let time = [visibilityLabel, editedLabel, timeLabel].first(where: { !$0.isHidden }) else { return nil }
+            guard let time = [visibilityLabel, displayedEditedLabel, displayedTimeLabel].first(where: { !$0.isHidden }) else { return nil }
             let baseline = time.frame.minY + current.metrics.timeFont.ascender
             return (baseline, baseline)
         }
-        let first = nameLabels[0].frame.minY + nameLabels[0].textKitBaselines(width: max(nameLabels[0].bounds.width, 1)).first
-        guard current.isNameStacked, !nameLabels[1].isHidden else { return (first, first) }
-        return (first, nameLabels[1].frame.minY + nameLabels[1].textKitBaselines(width: max(nameLabels[1].bounds.width, 1)).first)
+        let first = names[0].frame.minY + names[0].textKitBaselines(width: max(names[0].bounds.width, 1)).first
+        guard current.isNameStacked, !names[1].isHidden else { return (first, first) }
+        return (first, names[1].frame.minY + names[1].textKitBaselines(width: max(names[1].bounds.width, 1)).first)
     }
 
     /// 名前の段の字面の枠。上端と下端は、ベースラインからem枠で測る。大きくした絵文字が上や下へ伸びていれば、その端にする。並びも同じ測り方で、アイコンの上端を揃え、本文やメディアとのgapを取っている。
@@ -862,7 +942,7 @@ final class PostContentView: UIView, UIContentView {
     /// 2段に分けた名前の、1段目と2段目の字面の枠と、アイコンの下を空けないときの見出しの枠。
     private func headerPreviewFrames() -> AppearancePreviewFrames {
         var frames: AppearancePreviewFrames = [:]
-        if current.isNameStacked, let first = nameFirstLineGlyphs(), let second = nameLabels[1].previewFrame(in: self)?.first {
+        if current.isNameStacked, let first = nameFirstLineGlyphs(), let second = displayedNameLabels[1].previewFrame(in: self)?.first {
             let baseline = nameBaselines?.last ?? second.minY
             let top = baseline - GlyphMetrics.textTopInset(of: current.nameParts[1])
             frames[.nameFirstLineGlyphs] = [first]
@@ -896,6 +976,143 @@ final class PostContentView: UIView, UIContentView {
         ]
     }
 
+    /// 折り返して描く部品`part`のラベル。初めて使うときに作る。
+    private func wrappingLabel(for part: PostLayoutPart) -> LinkLabel {
+        if let label = wrappingLabels[part]?.label { return label }
+        let label = LinkLabel()
+        label.numberOfLines = 0
+        label.isHidden = true
+        label.onExpand = { [weak self] in self?.current.onExpandText?(part) }
+        // 本文をインラインの子にしたときは、本文のリンクもこのラベルの中にある。
+        label.onTapLink = { [weak self] destination in self?.current.onOpenLink?(destination) }
+        label.hashtagAccount = current.hashtagAccount
+        label.opensLinksOnTapOnly = current.opensLinksOnTapOnly
+        if part == .contextText {
+            label.receivesTouchesOutsideLinks = current.context?.opensAccount ?? false
+            let tap = UITapGestureRecognizer(target: self, action: #selector(contextTapped))
+            tap.delegate = self
+            label.addGestureRecognizer(tap)
+            let interaction = ObjectInteraction(on: label, tapsSelf: false, lift: .none)
+            interaction.target = current.context?.opensAccount == true ? current.contextTarget : nil
+            contextInteractions.append(interaction)
+        }
+        insertSubview(label, belowSubview: bodyView)
+        wrappingLabels[part] = (label, CAGradientLayer())
+        return label
+    }
+
+    /// 本文のほかの文字のコンテナのラベル。本文をインラインの子にしたときは、本文のリンクもこの中にある。
+    private var linkLabels: [EmojiLabel] {
+        nameLabels + [contextLabel, spoilerTextLabel, spoilerTextWrappingLabel] + wrappingLabels.values.map(\.label)
+    }
+
+    /// 1行で描くラベルか、折り返して描くラベルの片方に`text`を入れ、もう片方を空にする。
+    private func setText(_ text: NSAttributedString?, of part: PostLayoutPart, singleLine: UILabel, _ configuration: PostContentConfiguration) {
+        guard configuration.wrappingTextParts.contains(part) else {
+            singleLine.attributedText = text
+            wrappingLabels[part]?.label.attributedText = nil
+            return
+        }
+        singleLine.attributedText = nil
+        let label = wrappingLabel(for: part)
+        label.emojiImages = configuration.emojiImages(for: part == .handle ? .name : part)
+        label.truncationEnding = configuration.textEndings[part] ?? .readMore
+        label.truncationFadeWidth = configuration.textFadeWidths[part] ?? CGFloat(LayoutOverflow.defaultFadeWidth)
+        label.truncation = configuration.textTruncations[part]
+        label.setText(containingInlineBody: text)
+    }
+
+    /// 時刻と編集済みの“*”のラベルの文字。インラインの子を持てば、つないだ文字にする。
+    private func setTimeLabels(_ configuration: PostContentConfiguration, now: Date) {
+        let metrics = configuration.metrics
+        for (part, label, own) in [(PostLayoutPart.time, timeLabel, configuration.timeOnlyText(now: now)), (.edited, editedLabel, "*")] {
+            if configuration.wrappingTextParts.contains(part) {
+                setText(composedText(part, own: Self.secondaryText(own, font: part == .time ? metrics.timeFont : metrics.editedFont), configuration, now: now), of: part, singleLine: label, configuration)
+            } else if configuration.textInlines[part] != nil || configuration.characterLimits[part] != nil {
+                label.attributedText = composedText(part, own: Self.secondaryText(own, font: part == .time ? metrics.timeFont : metrics.editedFont), configuration, now: now, marksWithSymbol: true)
+                wrappingLabels[part]?.label.attributedText = nil
+            } else {
+                label.text = own
+                wrappingLabels[part]?.label.attributedText = nil
+            }
+        }
+    }
+
+    /// 本文に、先頭と末尾のインラインの子をつないだ文字。子の文字は、名前の行や前置きのラベルと同じ書体と色で作る。
+    private func composedBody(_ configuration: PostContentConfiguration, now: Date) -> NSAttributedString {
+        let own = Self.limited(configuration.body, .body, configuration) ?? configuration.body
+        guard let inline = configuration.bodyInline else { return own }
+        return inline.composed(own: own) { Self.inlinePiece($0, of: configuration, now: now) } ?? own
+    }
+
+    /// 本文のほかの文字のコンテナ`part`の文字`own`に、インラインの子をつないだ文字。インラインの子を置いていなければ`own`のまま。
+    /// - Parameter marksWithSymbol: 自動翻訳のマークを、空きではなく記号の文字で描く。空きに重ねるマークの位置を読めないラベル（`UILabel`）に置くときに立てる。訳を待つ間もパルスしない。
+    private func composedText(_ part: PostLayoutPart, own unlimited: NSAttributedString?, _ configuration: PostContentConfiguration, now: Date, marksWithSymbol: Bool = false) -> NSAttributedString? {
+        let own = Self.limited(unlimited, part, configuration)
+        guard let inline = configuration.textInlines[part] else { return own }
+        return inline.composed(own: own) { child in
+            if child == .translationMark, marksWithSymbol, configuration.translationMarkPiece != nil {
+                return Self.symbolText("translate", font: configuration.metrics.timeFont)
+            }
+            return Self.inlinePiece(child, of: configuration, now: now)
+        }
+    }
+
+    /// 自動翻訳のマークの空きを持つ、本文のほかの文字のコンテナのラベル。
+    private var translationMarkHost: EmojiLabel? {
+        ([contextLabel, nameLabels[0], nameLabels[1], spoilerTextLabel, spoilerTextWrappingLabel] + wrappingLabels.values.map(\.label) as [EmojiLabel]).first { $0.attributedText?.hasTranslationMark == true }
+    }
+
+    /// インラインの子として、文字のコンテナにつなぐ部品の文字。名前の行や前置きのラベルと同じ書体と色で作る。
+    private static func inlinePiece(_ part: PostLayoutPart, of configuration: PostContentConfiguration, now: Date) -> NSAttributedString? {
+        limited(unlimitedInlinePiece(part, of: configuration, now: now), part, configuration)
+    }
+
+    /// 最大文字数で切った文字（docs/text-container.mdの「文字のコンテナ」）。切らなければ`text`のまま。渡すのは部品の自分の文字だけにする。
+    private static func limited(_ text: NSAttributedString?, _ part: PostLayoutPart, _ configuration: PostContentConfiguration) -> NSAttributedString? {
+        guard let text, let limit = configuration.characterLimits[part] else { return text }
+        return text.limitingCharacters(limit) ?? text
+    }
+
+    private static func unlimitedInlinePiece(_ part: PostLayoutPart, of configuration: PostContentConfiguration, now: Date) -> NSAttributedString? {
+        let metrics = configuration.metrics
+        return switch part {
+        case .body: configuration.body.markingInlineBody
+        case .name: configuration.name
+        case .handle: configuration.handle
+        case .time: secondaryText(configuration.timeOnlyText(now: now), font: metrics.timeFont)
+        case .edited: configuration.showsEditedMarkInTime ? secondaryText("*", font: metrics.editedFont) : nil
+        case .visibility: configuration.visibilitySymbolName.flatMap { visibilitySymbolText($0, font: metrics.visibilityFont) }
+        case .attachmentSymbols: configuration.attachmentSymbols.isEmpty ? nil : attachmentSymbolsText(configuration.attachmentSymbols, font: metrics.attachmentSymbolsFont)
+        case .contextText: configuration.context?.text
+        case .contextSymbol: configuration.context.flatMap { symbolText($0.symbolName, font: metrics.contextSymbolFont) }
+        case .spoilerText: configuration.spoilerText
+        case .translationMark: configuration.translationMarkPiece
+        case .boosterAvatar: configuration.context?.avatar == nil ? nil : inlineOverlayPiece(part: part.rawValue, side: metrics.boosterAvatarSize, font: metrics.contextSymbolFont)
+        case .filterNote: configuration.filterNote
+        case .avatar, .filterWarning, .spoiler, .poll, .media, .linkCard, .quote, .reactions, .actionBar: nil
+        }
+    }
+
+    /// 時刻と編集済みの“*”の文字。
+    private static func secondaryText(_ text: String, font: UIFont) -> NSAttributedString? {
+        text.isEmpty ? nil : NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: UIColor.secondaryLabel])
+    }
+
+    /// 公開範囲の記号の文字。名前の行のラベルと同じく、小さい記号にする。
+    static func visibilitySymbolText(_ name: String, font: UIFont) -> NSAttributedString? {
+        symbolText(name, font: font)
+    }
+
+    /// SF Symbolsの記号を、`font`の文字として描く文字。
+    static func symbolText(_ name: String, font: UIFont) -> NSAttributedString? {
+        UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(font: font, scale: .small)).map { image in
+            let text = NSMutableAttributedString(attachment: NSTextAttachment(image: image))
+            text.addAttributes([.font: font, .foregroundColor: UIColor.secondaryLabel], range: NSRange(location: 0, length: text.length))
+            return text
+        }
+    }
+
     /// 時刻の表記だけを今の時刻で書き直す。行の高さが変わったらtrueを返す。
     /// 時刻と本文を横に並べたレイアウトのように、時刻の幅でほかの部品の折り返しが変わると、行の高さも変わる。高さは呼ぶ側が行を描き直して合わせる。
     @discardableResult
@@ -906,7 +1123,13 @@ final class PostContentView: UIView, UIContentView {
             let width = bounds.width
             let before = width > 0 ? fittingHeight(width: width) : nil
             timeText = text
-            timeLabel.text = current.timeOnlyText(now: now)
+            // 文字のコンテナの中に置いた時刻は、つないだ文字ごと描き直す。
+            if current.inlineParts.contains(.time) {
+                apply(current)
+            } else {
+                setTimeLabels(current, now: now)
+                bodyView.refreshHostTextSelection()
+            }
             // 時刻の長さが変わると、ほかの部品に回す幅が変わるので並べ直す。
             cachedLayout = nil
             setNeedsLayout()
@@ -987,12 +1210,20 @@ final class PostContentView: UIView, UIContentView {
             parts.append(spoilerText.string)
         }
         parts.append(bodyView.accessibilityText)
+        // ほかの文字のコンテナの中に置いた本文と注記は、本文のビューにはないので、それぞれの部品として読む。
+        if configuration.inlineParts.contains(.body) {
+            parts.append(configuration.body.stringWithoutTranslationMark)
+        }
+        if configuration.inlineParts.contains(.filterNote), let note = configuration.filterNote {
+            parts.append(note.string.trimmingCharacters(in: CharacterSet(charactersIn: "\u{FFFC}").union(.whitespaces)))
+        }
         parts.append(AttachmentSymbol.spokenText(configuration.attachmentSymbols))
         parts += [configuration.reactionGlow?.accessibilityText].compactMap(\.self)
         textAccessibilityElement.accessibilityLabel = parts.filter { !$0.isEmpty }.joinedAsTextList
         // 本文を切っているかは並べるまで分からないので、並べたあとに変わったら作り直す（`layoutContents`）。
         accessibilityReflectsTruncation = bodyView.isBodyTruncated
-        textAccessibilityElement.accessibilityCustomActions = bodyView.spoilerAccessibilityActions() + [bodyView.readMoreAccessibilityAction()].compactMap(\.self) + bodyView.linkAccessibilityActions()
+        accessibilityReflectedTextTruncations = truncatedTextParts
+        textAccessibilityElement.accessibilityCustomActions = bodyView.spoilerAccessibilityActions() + [bodyView.readMoreAccessibilityAction()].compactMap(\.self) + textReadMoreAccessibilityActions() + bodyView.linkAccessibilityActions()
             + profileAccessibilityActions(for: configuration)
         // 枠はlayoutSubviewsで決める。大きさの変わらない再描画（絵文字の画像が届いたときなど）では並べ直しが起きないため、枠を空にせず、並べ直しを頼む。
         // 空にすると、次に並べ直すまで、VoiceOverで指でなぞってもこの行に止まらない。
@@ -1005,6 +1236,23 @@ final class PostContentView: UIView, UIContentView {
     private lazy var textAccessibilityElement = UIAccessibilityElement(accessibilityContainer: self)
     /// 読み上げの要素を作ったときに、本文を切っていたか。
     private var accessibilityReflectsTruncation = false
+    /// 読み上げの要素を作ったときに、切っていた本文のほかの文字の部品。
+    private var accessibilityReflectedTextTruncations: Set<PostLayoutPart> = []
+
+    /// 切って「続きを読む」を出している、本文のほかの文字の部品。
+    private var truncatedTextParts: Set<PostLayoutPart> {
+        Set(textReadMoreLabels.filter { $0.label.readMoreAccessibilityAction(partTitle: nil) != nil }.map(\.part))
+    }
+
+    /// 「続きを読む」を出せる、本文のほかの文字のラベル。
+    private var textReadMoreLabels: [(part: PostLayoutPart, label: LinkLabel)] {
+        [(PostLayoutPart.spoilerText, spoilerTextWrappingLabel)] + wrappingLabels.map { ($0.key, $0.value.label) }.sorted { $0.part.rawValue < $1.part.rawValue }
+    }
+
+    /// 読み上げで、本文のほかの文字の「続きを読む」を押す操作。
+    private func textReadMoreAccessibilityActions() -> [UIAccessibilityCustomAction] {
+        textReadMoreLabels.compactMap { $0.label.readMoreAccessibilityAction(partTitle: PostLayoutEditorTexts.title(of: $0.part)) }
+    }
 
     /// アイコンと前置きのタップで開くプロフィールを、VoiceOverでは操作として開く。
     private func profileAccessibilityActions(for configuration: PostContentConfiguration) -> [UIAccessibilityCustomAction] {
@@ -1029,6 +1277,26 @@ final class PostContentView: UIView, UIContentView {
         current.onTapBody?()
     }
 
+    @objc private func inlineContextTapped(_ recognizer: UITapGestureRecognizer) {
+        guard let label = inlineContextLabel(at: recognizer.location(in: self)) else { return }
+        guard let target = current.contextTarget else {
+            openContextAccount()
+            return
+        }
+        target.perform(.tap, in: label, at: recognizer.location(in: label))
+    }
+
+    /// `point`にある、ほかの文字のコンテナの中に置いた前置きの文字を描いているラベル。押してプロフィールを開けないか、前置きの文字の上でなければnil。
+    private func inlineContextLabel(at point: CGPoint) -> UIView? {
+        guard current.context?.opensAccount == true, current.inlineParts.contains(.contextText) else { return nil }
+        let contextPart = PostLayoutPart.contextText.rawValue
+        if let hit = bodyView.inlineChild(at: point, in: self), hit.part == contextPart {
+            return hit.label
+        }
+        let labels: [EmojiLabel] = nameLabels + [spoilerTextLabel, spoilerTextWrappingLabel] + wrappingLabels.values.map(\.label)
+        return labels.first { $0.inlineChild(at: convert(point, to: $0)) == contextPart }
+    }
+
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
         guard hit === self || hit === bodyView else { return hit }
@@ -1042,17 +1310,18 @@ final class PostContentView: UIView, UIContentView {
     private func layoutContents() {
         super.layoutSubviews()
         placeParts()
+        bodyView.layoutTextSelection()
         reactionGlowView.layout(in: bounds, bottomMargin: current.metrics.margins.bottom)
         layoutReplyLines()
         bodyView.layoutIfNeeded()
         if let bar = bodyView.actionBar, let frame = placedFrames[.actionBar] {
             bar.hitSpace = Self.hitSpace(around: frame, among: placedFrames.filter { $0.key != .actionBar }.map(\.value), in: bounds)
         }
-        if bodyView.isBodyTruncated != accessibilityReflectsTruncation {
+        if bodyView.isBodyTruncated != accessibilityReflectsTruncation || truncatedTextParts != accessibilityReflectedTextTruncations {
             updateAccessibility(for: current)
         }
         let bodyTextFrame = bodyView.convert(bodyView.textFrame, to: self)
-        let textFrame = ([contextLabel, visibilityLabel, editedLabel, timeLabel] + nameLabels).filter { !$0.isHidden }.map(\.frame).reduce(bodyTextFrame) { $0.union($1) }
+        let textFrame = ([displayedContextLabel, visibilityLabel, displayedEditedLabel, displayedTimeLabel] + displayedNameLabels).filter { !$0.isHidden }.map(\.frame).reduce(bodyTextFrame) { $0.union($1) }
         textAccessibilityElement.accessibilityFrameInContainerSpace = textFrame.union(avatarFrame)
     }
 
@@ -1084,7 +1353,12 @@ final class PostContentView: UIView, UIContentView {
 extension PostContentView: UIGestureRecognizerDelegate {
     /// 本文のタップは、本文の文字の上で、リンクや部品の上でないタッチだけで受ける。受けたタップはほかのタッチを取り消すので、決める前に外す。
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        guard gestureRecognizer === bodyTap else { return true }
+        // 前置きの文字の中に置いた本文のリンクの押下は、リンクが受ける。
+        if gestureRecognizer === inlineContextTap {
+            return !(touch.view is LinkHitArea) && inlineContextLabel(at: touch.location(in: self)) != nil
+        }
+        // 前置きの文字の中に置いた本文のリンクの押下は、リンクが受ける。
+        guard gestureRecognizer === bodyTap else { return !(touch.view is LinkHitArea) }
         let view = touch.view
         guard view === self || view === bodyView else { return false }
         return bodyView.isBodyTextOutsideLinks(at: touch.location(in: self), in: self)
@@ -1138,6 +1412,9 @@ extension PostContentView {
 
     private func measure(_ part: PostLayoutPart, width: CGFloat) -> StackLayoutMeasure? {
         let metrics = current.metrics
+        if current.wrappingTextParts.contains(part), let label = wrappingLabels[part]?.label {
+            return Self.measureWrapping(label, width: width, fitsText: true)
+        }
         switch part {
         case .contextSymbol:
             return measureContextSymbol()
@@ -1159,6 +1436,12 @@ extension PostContentView {
             return measureSpoilerText(width: width)
         case .attachmentSymbols:
             return Self.measureTimeLabel(attachmentSymbolsLabel, font: metrics.attachmentSymbolsFont, width: width)
+        case .translationMark:
+            // インラインに置かず、箱として置いたときだけ測る。
+            guard !current.inlineParts.contains(.translationMark), let piece = current.translationMarkPiece, piece.length > 0,
+                  let attachment = piece.attribute(.attachment, at: 0, effectiveRange: nil) as? NSTextAttachment else { return nil }
+            // 文字の中に置いたときと同じく、ベースラインからの高さで、ほかの文字の部品と揃える。
+            return StackLayoutMeasure(size: attachment.bounds.size, firstBaseline: attachment.bounds.maxY)
         case .filterWarning, .spoiler, .body, .poll, .media, .linkCard, .quote, .reactions, .filterNote, .actionBar:
             return bodyView.measure(part, width: width)
         }
@@ -1177,20 +1460,69 @@ extension PostContentView {
         )
     }
 
+    /// 折り返して描く文字。本文と同じく、渡された幅で折り返す。
+    /// - Parameter fitsText: 幅を、渡された幅ではなく、折り返した文字の幅にする。中身の幅で並べる子（名前、時刻など）が、短い文字でも渡された幅をすべて取らないようにする。
+    private static func measureWrapping(_ label: EmojiLabel, width: CGFloat, fitsText: Bool = false) -> StackLayoutMeasure? {
+        guard let text = label.attributedText, text.length > 0 else { return nil }
+        let fitted = label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+        let measuredWidth = fitsText ? min(ceil(fitted.width), width) : width
+        let height = fitted.height
+        let baselines = label.textKitBaselines(width: max(measuredWidth, 1))
+        return StackLayoutMeasure(
+            size: CGSize(width: measuredWidth, height: height),
+            visualTop: baselines.first - GlyphMetrics.textTopInset(of: text),
+            visualBottom: baselines.lastFromBottom - max(GlyphMetrics.textBottomInset(of: text), pointSize(of: text) * GlyphMetrics.emBoxDescent),
+            firstBaseline: baselines.first
+        )
+    }
+
+    /// 文字のコンテナの中の、`part`のビューを重ねる空きの枠。このビューの座標で返す。
+    private func inlineOverlayFrame(of part: PostLayoutPart) -> CGRect? {
+        if let frame = bodyView.inlineOverlayFrame(of: part.rawValue, in: self) { return frame }
+        let labels: [EmojiLabel] = [contextLabel] + nameLabels + [spoilerTextLabel, spoilerTextWrappingLabel] + wrappingLabels.values.map(\.label)
+        return labels.lazy.compactMap { label in label.inlineOverlayFrame(of: part.rawValue).map { label.convert($0, to: self) } }.first
+    }
+
+    /// 引用の囲みの文字のコンテナ`part`の、インラインのすき間の枠。このビューの座標で返す。
+    func quoteInlineGapFrames(of part: QuoteLayoutPart) -> [CGRect] {
+        bodyView.quoteInlineGapFrames(of: part, in: self)
+    }
+
+    /// 文字のコンテナ`part`の、インラインのすき間の枠。このビューの座標で返す。見本で、インラインのすき間を帯で示すのに使う。
+    func inlineGapFrames(of part: PostLayoutPart) -> [CGRect] {
+        if part == .body { return bodyView.inlineGapFrames(in: self) }
+        let labels: [EmojiLabel] = switch part {
+        case .name: [nameLabels[0]]
+        case .handle: [nameLabels[1]]
+        case .contextText: [contextLabel]
+        case .spoilerText: [spoilerTextLabel, spoilerTextWrappingLabel]
+        default: []
+        }
+        return (labels + [wrappingLabels[part]?.label].compactMap { $0 }).flatMap { label in
+            label.inlineGapFrames().map { label.convert($0, to: self) }
+        }
+    }
+
+    /// 部品を1行で描くラベル。
+    private func singleLineLabel(of part: PostLayoutPart) -> UILabel? {
+        switch part {
+        case .name: nameLabels[0]
+        case .handle: nameLabels[1]
+        case .contextText: contextLabel
+        case .time: timeLabel
+        case .edited: editedLabel
+        default: nil
+        }
+    }
+
     /// 注意書きの文字。1行で描くときは名前と同じく中身の幅で測り、はみ出させる。折り返すときは本文と同じく渡された幅で測る。
+    /// 注意書きのない投稿でも、インラインの子に中身があれば、子だけを描く。
     private func measureSpoilerText(width: CGFloat) -> StackLayoutMeasure? {
-        guard let text = current.spoilerText, text.length > 0 else { return nil }
+        guard let text = (current.spoilerTextIsSingleLine ? spoilerTextLabel : spoilerTextWrappingLabel).attributedText, text.length > 0 else { return nil }
         if current.spoilerTextIsSingleLine {
             return Self.measureName(spoilerTextLabel, text: text, width: width)
         }
-        let height = spoilerTextWrappingLabel.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-        let baselines = spoilerTextWrappingLabel.textKitBaselines(width: max(width, 1))
-        return StackLayoutMeasure(
-            size: CGSize(width: width, height: height),
-            visualTop: baselines.first - GlyphMetrics.textTopInset(of: text),
-            visualBottom: baselines.lastFromBottom - max(GlyphMetrics.textBottomInset(of: text), Self.pointSize(of: text) * GlyphMetrics.emBoxDescent),
-            firstBaseline: baselines.first
-        )
+        return Self.measureWrapping(spoilerTextWrappingLabel, width: width)
     }
 
     /// 添付の記号を、時刻の文字の大きさと色で並べる。並べるものがなければnil。
@@ -1247,8 +1579,9 @@ extension PostContentView {
     }
 
     /// 前置きの文字。中身の幅で測り、はみ出させる。上下の端は、字面ではなくラベルの枠にする。前置きを部品に分ける前と、行の上の余白と名前の行とのあいだを変えないため。
+    /// 前置きのない投稿でも、インラインの子に中身があれば、子だけを描く。
     private func measureContextText() -> StackLayoutMeasure? {
-        guard current.context != nil else { return nil }
+        guard (contextLabel.attributedText?.length ?? 0) > 0 else { return nil }
         let metrics = contextTextMetrics()
         return StackLayoutMeasure(size: CGSize(width: ceil(contextLabel.intrinsicContentSize.width), height: metrics.height), firstBaseline: metrics.baseline, alignmentTop: contextAlignmentTop(baseline: metrics.baseline))
     }
@@ -1324,6 +1657,9 @@ extension PostContentView {
         for (part, view) in [(PostLayoutPart.name, nameLabels[0]), (.handle, nameLabels[1]), (.visibility, visibilityLabel), (.edited, editedLabel), (.time, timeLabel), (.attachmentSymbols, attachmentSymbolsLabel)] as [(PostLayoutPart, UIView)] {
             if let frame = frames[part] {
                 view.frame = aligned(frame)
+            } else if current.inlineParts.contains(part) {
+                // インラインの子としてほかの文字の中に描く部品は、自分のラベルでは描かない。
+                view.isHidden = true
             }
         }
         if frames[.attachmentSymbols] == nil {
@@ -1339,7 +1675,7 @@ extension PostContentView {
                 spoilerTextLabel.layoutOverflow = overflow(of: .spoilerText, in: spoilerFrame)
             } else {
                 spoilerTextWrappingLabel.frame = spoilerFrame
-                LayoutOverflowMask.apply(overflow(of: .spoilerText, in: spoilerFrame), to: spoilerTextWrappingLabel.layer, using: spoilerTextOverflowMask)
+                spoilerTextWrappingLabel.applyLayoutOverflow(overflow(of: .spoilerText, in: spoilerFrame), using: spoilerTextOverflowMask)
             }
         }
         for (part, label) in [(PostLayoutPart.name, nameLabels[0]), (.handle, nameLabels[1])] {
@@ -1348,7 +1684,31 @@ extension PostContentView {
         for ((part, label), mask) in zip([(PostLayoutPart.visibility, visibilityLabel), (.time, timeLabel), (.edited, editedLabel)], timeOverflowMasks) {
             LayoutOverflowMask.apply(frames[part].flatMap { overflow(of: part, in: aligned($0)) }, to: label.layer, using: mask)
         }
+        for (part, (label, mask)) in wrappingLabels {
+            let frame = current.wrappingTextParts.contains(part) ? frames[part].map(aligned) : nil
+            label.isHidden = frame == nil
+            if let frame {
+                label.frame = frame
+                label.applyLayoutOverflow(overflow(of: part, in: frame), using: mask)
+                // 1行で描くラベルは使わない。
+                singleLineLabel(of: part)?.isHidden = true
+            }
+        }
+        if let frame = frames[.translationMark] {
+            translationMarkView.frame = aligned(frame)
+        } else if let host = translationMarkHost {
+            translationMarkView.layout(over: host, in: self)
+        }
         bodyView.frame = bounds
         bodyView.place(frames.filter { PostBodyView.ownedParts.contains($0.key) }, bodyOverflow: frames[.body].flatMap { overflow(of: .body, in: aligned($0)) })
+        // ほかの文字のコンテナの中に置いたアイコンは、文字の中の空きに重ねる。空きの位置は、文字を描くラベルと本文を置き終えてから読む。
+        if frames[.boosterAvatar] == nil, current.inlineParts.contains(.boosterAvatar), let frame = inlineOverlayFrame(of: .boosterAvatar) {
+            contextAvatarView.isHidden = false
+            contextAvatarOverflowView.isHidden = false
+            contextAvatarOverflowView.frame = aligned(frame)
+            contextAvatarView.frame = contextAvatarOverflowView.bounds
+            contextAvatarOverflowView.layer.mask = nil
+            contextAvatarOverflowView.visibleBounds = nil
+        }
     }
 }

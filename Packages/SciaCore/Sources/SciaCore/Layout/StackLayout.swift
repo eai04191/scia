@@ -522,7 +522,8 @@ public enum StackLayout {
             result.guides += placed.guides
             result.overflowExempt.formUnion(placed.frames.keys)
             if let ownGuide {
-                result.guides[ownGuide].slots.insert(.init(frame: slot, content: StackLayoutGuide.content(of: child.node), index: index, cell: nil, parts: StackLayoutGuide.untaggedParts(of: child.node)), at: 0)
+                let drawn: CGRect? = if case .part(let part) = child.node { placed.frames[part] } else { nil }
+                result.guides[ownGuide].slots.insert(.init(frame: slot, content: StackLayoutGuide.content(of: child.node), index: index, cell: nil, parts: StackLayoutGuide.untaggedParts(of: child.node), drawnFrame: drawn), at: 0)
             }
         }
         return result

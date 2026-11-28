@@ -20,7 +20,7 @@ struct HeldSettingsChangeTests {
         harness.setStatuses(statuses)
         let before = try #require(bodyPointSize(harness, statuses[0].id))
 
-        harness.settings.setValue(3, for: AppearanceCatalog.bodyText)
+        harness.settings.setValue(3, for: AppearanceTexts.body.size)
 
         try await waitUntil { bodyPointSize(harness, statuses[0].id) != before }
         #expect(!harness.viewController.hasHeldSettingsChange)
@@ -29,7 +29,7 @@ struct HeldSettingsChangeTests {
     @Test func shownTimelineAppliesShortcutPresetAtOnce() async throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
-        harness.settings.setValue(6, for: AppearanceCatalog.bodyText)
+        harness.settings.setValue(6, for: AppearanceTexts.body.size)
         let statuses = StatusFactory.make(count: 5, startingAt: 100)
         harness.setStatuses(statuses)
         let before = try #require(bodyPointSize(harness, statuses[0].id))
@@ -49,7 +49,7 @@ struct HeldSettingsChangeTests {
         let before = try #require(bodyPointSize(harness, statuses[0].id))
         harness.viewController.holdsSettingsChanges = true
 
-        harness.settings.setValue(3, for: AppearanceCatalog.bodyText)
+        harness.settings.setValue(3, for: AppearanceTexts.body.size)
         try await waitUntil { harness.viewController.hasHeldSettingsChange }
         #expect(bodyPointSize(harness, statuses[0].id) == before, "設定の画面が手前にあるのに再描画しました")
 
@@ -68,7 +68,7 @@ struct HeldSettingsChangeTests {
         harness.window.layoutIfNeeded()
         #expect(harness.viewController.view.window == nil)
 
-        harness.settings.setValue(3, for: AppearanceCatalog.bodyText)
+        harness.settings.setValue(3, for: AppearanceTexts.body.size)
         try await waitUntil { harness.viewController.hasHeldSettingsChange }
         #expect(bodyPointSize(harness, statuses[0].id) == before, "見えていないタイムラインを再描画しました")
 

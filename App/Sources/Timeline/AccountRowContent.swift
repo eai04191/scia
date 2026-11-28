@@ -119,7 +119,7 @@ final class AccountRowView: UIView, UIContentView {
 }
 
 extension TimelineViewController {
-    /// 人のリストの行。名前は、投稿のセルの名前と同じ太さと絵文字で描く。
+    /// 人のリストの行。名前とハンドルは、「投稿の見た目」の項目ではなく、システムのリストの文字で描き、名前を太字にする。
     func accountConfiguration(for account: Account, base: UIListContentConfiguration) -> AccountRowConfiguration {
         let language = settings.glyphLanguageIdentifier()
         let nameFont = base.textProperties.font.fontDescriptor.withSymbolicTraits(.traitBold).map { UIFont(descriptor: $0, size: 0) } ?? base.textProperties.font

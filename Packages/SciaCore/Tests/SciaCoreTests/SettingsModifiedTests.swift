@@ -70,7 +70,7 @@ struct SettingsModifiedTests {
     /// 「投稿の見た目」の値は、表示の分類に点を付ける。分類を戻すと、中の画面の値もすべて親に従う。
     @Test func resettingCategoryResetsNestedPages() throws {
         let settings = try makeSettings()
-        settings.appearance.showsReadMore = false
+        settings.appearance[showsCustomEmojis: AppearanceTexts.body.id] = false
         settings.postLayout = .compact
         settings.mediaDynamicRange = .high
         #expect(settings.isModified(.display))
@@ -78,7 +78,7 @@ struct SettingsModifiedTests {
         settings.reset(.display)
 
         #expect(!settings.isModified(.display))
-        #expect(settings.appearance.showsReadMore)
+        #expect(settings.appearance[showsCustomEmojis: AppearanceTexts.body.id])
         #expect(settings.postLayout == .standard)
         #expect(settings.mediaDynamicRange == .standard)
     }

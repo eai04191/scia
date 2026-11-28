@@ -16,7 +16,8 @@ public enum NotificationLayoutPart: String, LayoutPart {
     /// 引用のある投稿を示す行。
     case quoteNote
 
-    public static let singleLineParts: Set<NotificationLayoutPart> = []
+    public static let textParts: Set<NotificationLayoutPart> = [.header, .handle, .body]
+    public static let inlineSymbolParts: Set<NotificationLayoutPart> = [.symbol]
     public static let emptyFallbackPart = NotificationLayoutPart.header
     public static let fileKind: String? = "notification"
 }
@@ -35,7 +36,7 @@ enum NotificationLayoutShape {
         let quoted = Child.stack(.vertical, gap: .level(.s2), length: .fit, [
             .part(.spoiler, length: .fit),
             .stack(.vertical, gap: .level(.s3), length: .fit, [
-                .part(.body, length: .fit, visibility: .spoilerOpened),
+                .part(.body, length: .fit, visibility: .spoilerOpened, lineLimit: LayoutLineLimit(threshold: 2, truncatedLines: 2, ending: .ellipsis)),
                 .part(.thumbnails, length: .fit, visibility: .spoilerOpened),
                 .part(.quoteNote, length: .fit, visibility: .spoilerOpened),
             ]),

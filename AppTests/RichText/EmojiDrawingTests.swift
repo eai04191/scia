@@ -115,12 +115,12 @@ struct EmojiDrawingTests {
         let (red, store) = try await redEmoji()
         let settings = AppSettings.isolated()
         settings.appearance.emojiStyle = .system
-        for item in [AppearanceCatalog.nameCustomEmojiScale, AppearanceCatalog.nameUnicodeEmojiScale, AppearanceCatalog.customEmojiScale, AppearanceCatalog.unicodeEmojiScale] {
+        for item in [try #require(AppearanceTexts.name.customEmojiScale), try #require(AppearanceTexts.name.emojiScale), try #require(AppearanceTexts.body.customEmojiScale), try #require(AppearanceTexts.body.emojiScale)] {
             settings.setValue(scale, for: item)
         }
         if largeTimeAndHandle {
-            settings.setValue(40, for: AppearanceCatalog.timeText)
-            settings.setValue(40, for: AppearanceCatalog.nameSecondaryText)
+            settings.setValue(40, for: AppearanceTexts.time.size)
+            settings.setValue(40, for: AppearanceTexts.handle.size)
         }
         let base = try #require(StatusFactory.make(count: 1, startingAt: 100).first)
         let author = Account(id: "3", username: "carol", acct: "carol", displayName: ":red:名前😀", avatar: nil, emojis: [red])

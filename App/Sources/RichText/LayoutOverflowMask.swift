@@ -1,6 +1,14 @@
 import SciaCore
 import UIKit
 
+extension EmojiLabel {
+    /// レイアウトでコンテナの枠からはみ出したときの見せ方`overflow`（ラベルの座標で書く）をマスクにし、見せない先のリンクを押せなくする（`visibleBounds`）。nilなら外す。
+    func applyLayoutOverflow(_ overflow: StackLayoutOverflow?, using mask: CAGradientLayer) {
+        LayoutOverflowMask.apply(overflow, to: layer, using: mask)
+        visibleBounds = overflow?.visible
+    }
+}
+
 /// レイアウトでコンテナの枠からはみ出した部品に、コンテナの扱い（切る、ぼかす）をかけるマスク。決まりはdocs/post-layout.mdの「並べ方」にある。
 enum LayoutOverflowMask {
     /// `overflow`（`layer`の座標で書いた見せ方）を`layer`のマスクにする。nilなら外す。

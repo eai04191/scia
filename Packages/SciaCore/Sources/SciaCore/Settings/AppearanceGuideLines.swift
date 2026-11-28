@@ -15,7 +15,11 @@ public enum AppearanceGuideFocus: Equatable, Sendable {
     /// 木の項目から決める。置いていない部品ではnil。
     public init?<Part>(id: PartLayoutTree<Part>.ID, in tree: PartLayoutTree<Part>) {
         guard let path = tree.path(of: id) else { return nil }
+        // インラインの子は、文字のコンテナの文字の流れの中にあり、並べ方の枠を持たない。
+        if let location = tree.location(of: id), tree.item(location.parent)?.isTextContainer == true { return nil }
         switch id {
+        case .text:
+            return nil
         case .box:
             self = .container(path)
         case .part(let part):
@@ -155,6 +159,8 @@ public enum AppearanceLayoutMark: Equatable, Sendable {
     case gap(Gap)
     /// 子を揃える基準線。
     case alignment
+    /// 文字のコンテナのインラインのすき間。インラインの子は並べ方の枠を持たないので、ガイド線からは塗らず、見本が文字の中のすき間の枠から塗る。
+    case inlineGap
 
     public enum Gap: Equatable, Sendable {
         /// 横並びと縦並びの「中のすき間」。グリッドでは「列のすき間」と同じ。
@@ -166,20 +172,55 @@ public enum AppearanceLayoutMark: Equatable, Sendable {
     public func rects(in guides: [AppearanceGuide], path: [Int], minimumThickness: CGFloat) -> [CGRect] {
         guides.filter { $0.tag == path }.flatMap { guide in
             switch self {
-            case .gap(let gap): Self.gaps(in: guide, gap: gap, minimumThickness: minimumThickness)
+            case .gap(let gap): Self.gaps(in: guide, gap: gap, minimumThickness: minimumThickness, parts: Self.partFrames(in: guides, under: path))
             case .alignment: Self.alignmentLines(in: guide, thickness: minimumThickness)
+            case .inlineGap: [CGRect]()
             }
         }
     }
 
-    private static func gaps(in guide: AppearanceGuide, gap: Gap, minimumThickness: CGFloat) -> [CGRect] {
+    /// グリッドで、`upper`と`lower`の列（行のすき間なら行）の境をまたぐ子の枠。
+    private static func spanningFrames(in guide: AppearanceGuide, gap: Gap, between upper: Int, and lower: Int) -> [CGRect] {
+        guide.slots.compactMap { slot in
+            guard let cell = slot.cell else { return nil }
+            let (first, span) = gap == .main ? (cell.column, cell.columnSpan) : (cell.row, cell.rowSpan)
+            return first <= upper && first + span - 1 >= lower ? slot.frame : nil
+        }
+    }
+
+    /// `path`のコンテナとその中のコンテナで、部品の枠がそのコンテナの枠の外へはみ出した部分。揃える基準から外した記号など。
+    /// 枠の中の部品は使わない。縦のすき間は字面の端どうしで取るので、となりの部品の枠が帯にかかるため。
+    private static func partFrames(in guides: [AppearanceGuide], under path: [Int]) -> [CGRect] {
+        guides.filter { $0.tag.starts(with: path) }.flatMap { guide in
+            guide.slots.flatMap { slot -> [CGRect] in
+                guard case .part = slot.content else { return [] }
+                let inside = guide.frame
+                let part = slot.drawnFrame ?? slot.frame
+                // `CGRect`は負の幅を正に直すので、作る前の長さで、はみ出していない向きを外す。
+                let outside: [(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat)] = [
+                    (part.minX, part.minY, min(part.maxX, inside.minX) - part.minX, part.height),
+                    (max(part.minX, inside.maxX), part.minY, part.maxX - max(part.minX, inside.maxX), part.height),
+                    (part.minX, part.minY, part.width, min(part.maxY, inside.minY) - part.minY),
+                    (part.minX, max(part.minY, inside.maxY), part.width, part.maxY - max(part.minY, inside.maxY)),
+                ]
+                return outside.filter { $0.width > 0 && $0.height > 0 }.map { CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height) }
+            }
+        }
+    }
+
+    private static func gaps(in guide: AppearanceGuide, gap: Gap, minimumThickness: CGFloat, parts: [CGRect]) -> [CGRect] {
         let frame = guide.frame
-        // 並んだ区間のあいだ。
-        func between(_ spans: [(start: CGFloat, end: CGFloat)]) -> [(start: CGFloat, length: CGFloat)] {
+        // 0のすき間は、`minimumThickness`の太さで位置だけを示す。
+        func thickened(_ start: CGFloat, _ length: CGFloat) -> (start: CGFloat, length: CGFloat) {
+            length >= minimumThickness ? (start, length) : (start + length / 2 - minimumThickness / 2, minimumThickness)
+        }
+        // 並んだ区間のあいだ。グリッドでは、両側の列か行の番号も添える。
+        typealias Space = (start: CGFloat, length: CGFloat, lines: (upper: Int, lower: Int)?)
+        func between(_ spans: [(start: CGFloat, end: CGFloat, index: Int?)]) -> [Space] {
             let sorted = spans.sorted { $0.start < $1.start }
             return zip(sorted, sorted.dropFirst()).map { upper, lower in
-                let length = lower.start - upper.end
-                return length >= minimumThickness ? (upper.end, length) : (upper.end + length / 2 - minimumThickness / 2, minimumThickness)
+                let space = thickened(upper.end, lower.start - upper.end)
+                return (space.start, space.length, upper.index.flatMap { u in lower.index.map { (u, $0) } })
             }
         }
         let horizontal: Bool = switch (guide.kind, gap) {
@@ -189,17 +230,47 @@ public enum AppearanceLayoutMark: Equatable, Sendable {
         case (.grid, .row): false
         }
         // 縦のすき間は、エンジンが字面の端どうしで取った区間をそのまま塗る。横のすき間は、枠どうしの間。
-        let spaces: [(start: CGFloat, length: CGFloat)] = horizontal
-            ? between(guide.kind == .grid ? guide.columns.map { ($0.start, $0.end) } : guide.slots.map { ($0.frame.minX, $0.frame.maxX) })
+        let rows = guide.rows.map(\.index).sorted()
+        let spaces: [Space] = horizontal
+            ? between(guide.kind == .grid ? guide.columns.map { ($0.start, $0.end, $0.index) } : guide.slots.map { ($0.frame.minX, $0.frame.maxX, nil) })
             : guide.verticalGaps.map { gap in
-                let length = gap.end - gap.start
-                return length >= minimumThickness ? (gap.start, length) : (gap.start + length / 2 - minimumThickness / 2, minimumThickness)
+                let space = thickened(gap.start, gap.end - gap.start)
+                let lower = guide.kind == .grid ? rows.first { $0 > gap.index } : nil
+                return (space.start, space.length, lower.map { (gap.index, $0) })
             }
-        return spaces.map { space in
-            horizontal
+        // またぐ子や、コンテナの枠からはみ出してすき間に載った部品の区間は、すき間ではないので塗らない。またぐ子は、その境をまたぐものだけを使う。
+        // 0のすき間の細い帯も同じく抜く。すき間の値で帯の本数が変わると、値を変えたときの動きで補えないため。
+        return spaces.flatMap { space in
+            let band = horizontal
                 ? CGRect(x: space.start, y: frame.minY, width: space.length, height: frame.height)
                 : CGRect(x: frame.minX, y: space.start, width: frame.width, height: space.length)
+            let spanning = space.lines.map { spanningFrames(in: guide, gap: gap, between: $0.upper, and: $0.lower) } ?? []
+            return cutting(band, by: spanning + parts, horizontal: horizontal)
         }
+    }
+
+    /// `band`から、重なる部品の区間を、帯の長い向き（横のすき間なら縦）に沿って抜いた帯。
+    private static func cutting(_ band: CGRect, by parts: [CGRect], horizontal: Bool) -> [CGRect] {
+        let cuts = parts.map { band.intersection($0) }.filter { !$0.isNull && $0.width > 0 && $0.height > 0 }
+            .map { horizontal ? ($0.minY, $0.maxY) : ($0.minX, $0.maxX) }
+            .sorted { $0.0 < $1.0 }
+        var pieces: [CGRect] = []
+        var start = horizontal ? band.minY : band.minX
+        for (cutStart, cutEnd) in cuts {
+            if cutStart > start {
+                pieces.append(horizontal
+                    ? CGRect(x: band.minX, y: start, width: band.width, height: cutStart - start)
+                    : CGRect(x: start, y: band.minY, width: cutStart - start, height: band.height))
+            }
+            start = max(start, cutEnd)
+        }
+        let end = horizontal ? band.maxY : band.maxX
+        if end > start {
+            pieces.append(horizontal
+                ? CGRect(x: band.minX, y: start, width: band.width, height: end - start)
+                : CGRect(x: start, y: band.minY, width: end - start, height: band.height))
+        }
+        return pieces
     }
 
     private static func alignmentLines(in guide: AppearanceGuide, thickness: CGFloat) -> [CGRect] {

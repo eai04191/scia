@@ -22,8 +22,12 @@ extension TimelineViewController {
             let media = embedMediaContent(of: quoted.mediaAttachments, cover: mediaCover(for: quoted), seed: quoted.id, appearance: appearance, layout: quoteLayout)
             let translation = translatesBody ? embedTranslation(of: TranslationSource(quoted)) : nil
             let spoiler = quoteLayout.parts.contains(.spoiler) ? spoiler(of: quoted, base: base, builder: builder, followsPostLayout: false) : nil
-            var content = builder.quote(quoted, layout: quoteLayout, translation: translation, filterWarning: filterWarning(of: quoted, base: base), spoiler: spoiler, media: media, base: base)
-            content.truncation = longBodyExpansion.truncation(forBodyOf: quoted, isThreadFocus: status.displayed.id == threadFocusID, rule: bodyTruncationRule)
+            var content = builder.quote(quoted, layout: quoteLayout, translation: translation, filterWarning: filterWarning(of: quoted, base: base), spoiler: spoiler, media: media, limitsCharacters: status.displayed.id != threadFocusID, base: base)
+            content.truncation = longBodyExpansion.truncation(forBodyOf: quoted, isThreadFocus: status.displayed.id == threadFocusID, rule: quoteBodyTruncationRule)
+            for part in content.wrappingParts {
+                let limit = quoteLayout.lineLimit(of: part)
+                content.textTruncations[part] = longBodyExpansion.truncation(forText: Self.quoteTextPartName(part), of: quoted, isThreadFocus: status.displayed.id == threadFocusID, rule: BodyTruncation(threshold: limit.threshold, lines: limit.truncatedLines))
+            }
             var actions = EmbedActions()
             actions.open = { [weak self] view in
                 guard let self else { return }
@@ -55,6 +59,7 @@ extension TimelineViewController {
             actions.openAccount = { [weak self] in self?.onOpenProfile?(quoted.account) }
             actions.toggleSpoiler = { [weak self] kind in self?.toggleSpoiler(kind, of: quoted, keeping: itemID) }
             actions.expandBody = { [weak self] in self?.expandBody(.status(quoted.id), keeping: itemID) }
+            actions.expandText = { [weak self] part in self?.expandBody(.text(quoted.id, part: Self.quoteTextPartName(part)), keeping: itemID) }
             if case .link(let nestedID) = NestedQuote(quoted.quote) {
                 actions.selectNote = { [weak self] _ in
                     guard let self else { return }
@@ -74,6 +79,11 @@ extension TimelineViewController {
         case .filtered:
             return (postContentBuilder.quotePlaceholder(id: shown.id, message: PostTexts.quoteFiltered, revealTitle: nil, layout: placeholderQuoteLayout, base: base), EmbedActions())
         }
+    }
+
+    /// 引用の囲みの文字のコンテナを広げた状態を覚えるときの、部品の名前。投稿のレイアウトの同じ名前の部品（名前、ハンドル）と分ける。
+    static func quoteTextPartName(_ part: QuoteLayoutPart) -> String {
+        "quote." + part.rawValue
     }
 
     /// 引用の囲みとXの投稿の囲みのレイアウト。注意書きを開いているかで、出さない子を外す（docs/quote-layout.mdの「出すかどうか」）。

@@ -22,7 +22,7 @@ public enum AppearanceHighlight: Equatable, Sendable {
 
     /// 項目に対応する場所。プレビューで示せない項目はnil。
     public init?(_ item: AppearanceValue) {
-        guard let highlight = Self.highlights[item.id] else { return nil }
+        guard let highlight = AppearanceTexts.highlight(of: item) ?? Self.highlights[item.id] else { return nil }
         self = highlight
     }
 
@@ -36,9 +36,6 @@ public enum AppearanceHighlight: Equatable, Sendable {
             (C.rowPaddingLeading, .part(.rowPaddingLeading)),
             (C.rowPaddingTrailing, .part(.rowPaddingTrailing)),
 
-            (C.contextText, .part(.contextText)),
-            (C.contextLabelText, .firstOf([.part(.replyLabel), .part(.replyLabelSlot)])),
-            (C.contextSecondaryText, .firstPart([.contextSecondary, .contextLine])),
             (C.contextPartsSpacing, .firstOf([.horizontalGap(leading: [.contextText], trailing: [.contextSecondary]), .part(.contextLine)])),
             (C.boosterAvatarSize, .part(.contextAvatar)),
 
@@ -47,48 +44,22 @@ public enum AppearanceHighlight: Equatable, Sendable {
             (C.replyLineWidth, .firstOf([.part(.replyLineBelow), .part(.replyLineSlot)])),
             (C.replyLineGap, .firstOf([.verticalGap(above: [.avatar], below: [.replyLineBelow]), .part(.replyLineSlot)])),
 
-            (C.namePrimaryText, .part(.namePrimary)),
-            (C.nameSecondaryText, .firstPart([.nameSecondary, .nameRow])),
-            (C.timeText, .firstOf([.part(.time), .part(.timeSlot)])),
-            (C.nameUnicodeEmojiScale, .firstOf([.part(.nameUnicodeEmojis), .part(.nameRow)])),
-            (C.nameCustomEmojiScale, .firstOf([.part(.nameCustomEmojis), .part(.nameRow)])),
 
-            (C.bodyText, .part(.bodyText)),
+            // 翻訳のアイコンは本文の文字の中に描くので、本文を示す。
+            (C.translationMarkScale, .part(.translationMark)),
             (C.bodyLineSpacing, .firstOf([.part(.bodyLineGaps), .part(.bodyText)])),
             (C.paragraphSpacing, .firstOf([.part(.bodyParagraphGaps), .part(.bodyText)])),
             (C.quoteIndent, .firstOf([.part(.quoteIndent), .part(.bodyText)])),
             (C.quoteBarWidth, .firstOf([.part(.quoteBars), .part(.bodyText)])),
-            (C.unicodeEmojiScale, .firstOf([.part(.unicodeEmojis), .part(.bodyText)])),
-            (C.customEmojiScale, .firstOf([.part(.customEmojis), .part(.bodyText)])),
             (C.emojiOnlyScale, .firstOf([.part(.emojiOnlyEmojis), .part(.emojiOnlyBody)])),
             (C.emojiOnlyLimit, .part(.emojiOnlyBody)),
-            (C.bodyTruncationThreshold, .part(.truncatedBody)),
-            (C.bodyTruncatedLines, .part(.truncatedBody)),
-            (C.filterNoteText, .part(.filterNote)),
             (C.contextSymbolText, .part(.contextSymbol)),
-            (C.contextUnicodeEmojiScale, .part(.contextLine)),
-            (C.contextCustomEmojiScale, .part(.contextLine)),
             (C.visibilityText, .firstOf([.part(.visibilitySymbol), .part(.timeSlot)])),
-            (C.editedText, .firstOf([.part(.editedMark), .part(.timeSlot)])),
             (C.attachmentSymbolsText, .part(.media)),
-            (C.spoilerBoxText, .part(.spoilerText)),
-            (C.spoilerUnicodeEmojiScale, .part(.spoilerText)),
-            (C.spoilerCustomEmojiScale, .part(.spoilerText)),
-            (C.spoilerTextText, .part(.spoilerText)),
-            (C.spoilerTextUnicodeEmojiScale, .part(.spoilerText)),
-            (C.spoilerTextCustomEmojiScale, .part(.spoilerText)),
-            (C.filterWarningText, .part(.filterWarning)),
-            (C.filterWarningButtonText, .part(.filterWarningButton)),
             (C.filterWarningButtonSpacing, .part(.filterWarning)),
             (C.filterWarningPadding, .part(.filterWarning)),
             (C.filterWarningCornerRadius, .part(.filterWarning)),
-            (C.pollOptionText, .part(.pollOptions)),
-            (C.pollUnicodeEmojiScale, .part(.pollOptions)),
-            (C.pollCustomEmojiScale, .part(.pollOptions)),
-            (C.quoteUnicodeEmojiScale, .part(.xPostBody)),
-            (C.quoteCustomEmojiScale, .part(.xPostBody)),
 
-            (C.spoilerButtonText, .part(.spoilerButton)),
             (C.spoilerButtonSpacing, .verticalGap(above: [.spoilerText], below: [.spoilerButton])),
             (C.spoilerPadding, .part(.spoilerPaddingBands)),
             (C.spoilerCornerRadius, .part(.spoilerCorners)),
@@ -100,27 +71,22 @@ public enum AppearanceHighlight: Equatable, Sendable {
             // 引用とXの投稿だけを本文の右に出すときは、大きさの効くカードの中のメディアを示す。
             (C.mediaBesideSide, .firstOf([.part(.besideMedia), .part(.xPostBesideMedia), .part(.media)])),
 
-            (C.linkCardTitleText, .part(.cardTitle)),
-            (C.linkCardDetailText, .firstOf([.part(.cardDetail), .part(.card)])),
             (C.linkCardTitleLines, .part(.cardTitle)),
             (C.linkCardImageWidthRatio, .firstOf([.part(.cardImage), .part(.cardImageSlot)])),
             (C.linkCardDescriptionLines, .firstPart([.cardDescription, .card])),
             (C.linkCardLineSpacing, .firstOf([.part(.cardLineGaps), .part(.card)])),
             (C.linkCardPadding, .part(.cardPaddingBands)),
 
-            (C.xPostNameText, .part(.xPostName)),
-            (C.xPostBodyText, .part(.xPostBody)),
+            (C.quoteTranslationMarkScale, .part(.xPostTranslationMark)),
             (C.xPostAvatarSize, .part(.xPostAvatar)),
             (C.xPostPadding, .part(.xPostPaddingBands)),
 
-            (C.pollFooterText, .part(.pollSummary)),
             (C.pollOptionSpacing, .part(.pollOptionGaps)),
             (C.pollOptionPadding, .part(.pollOptionPadding)),
             (C.pollOptionHorizontalPadding, .part(.pollOptionSidePadding)),
             (C.pollOptionCornerRadius, .part(.pollOptionCorners)),
             (C.pollFooterSpacing, .verticalGap(above: [.pollOptions], below: [.pollFooter])),
 
-            (C.reactionText, .part(.reactionChips)),
             (C.reactionSpacing, .part(.reactionGaps)),
             (C.reactionPadding, .part(.reactionPaddingBands)),
             (C.reactionHorizontalPadding, .part(.reactionSidePaddingBands)),
@@ -141,7 +107,6 @@ public enum AppearanceHighlight: Equatable, Sendable {
             (N.groupAvatarSize, .part(.groupAvatars)),
             (N.groupAvatarSpacing, .part(.groupAvatarGaps)),
 
-            (N.headerText, .part(.notificationHeader)),
             (N.headerAvatarSize, .firstOf([.part(.notificationHeaderAvatar), .part(.notificationHeader)])),
             (N.headerAvatarNameSpacing, .firstOf([.part(.notificationHeaderAvatarGap), .part(.notificationHeader)])),
 
@@ -152,15 +117,10 @@ public enum AppearanceHighlight: Equatable, Sendable {
                 .horizontalGap(leading: [.contextSymbol], trailing: [.contextText]),
             ])),
 
-            (N.accountText, .part(.notificationAccount)),
 
-            (N.quotedBodyText, .part(.quotedBodyText)),
-            (N.quotedBodyLines, .part(.quotedBodyText)),
             (N.quotedThumbnailSize, .part(.quotedThumbnails)),
             (N.quotedThumbnailSpacing, .part(.quotedThumbnailGaps)),
-            (N.quotedNoteText, .part(.quotedNote)),
 
-            (N.contextText, .part(.contextLine)),
         ]
         return Dictionary(uniqueKeysWithValues: (pairs + notificationPairs).map { ($0.0.id, $0.1) })
     }()
@@ -187,6 +147,8 @@ public enum AppearanceHighlight: Equatable, Sendable {
         case enclose
         /// その場所を塗る。gapや余白のように、塗る場所に部品がない項目に使う。
         case fill
+        /// その場所に斜線の網をかける。レイアウトのコンテナのすき間に使う。
+        case hatch
     }
 
     private func rects(in frames: AppearancePreviewFrames) -> (rects: [CGRect], style: Style)? {

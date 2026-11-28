@@ -219,6 +219,8 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
     private var tree: Tree
     /// 閉じたコンテナ。並べ直しても閉じたままにする。
     private var collapsed: Set<Tree.ID> = []
+    /// 開いた、インラインの子のない文字のコンテナ。インラインの子のない文字のコンテナは、閉じた行から始める。
+    private var expandedTexts: Set<Tree.ID> = []
     private var dataSource: UICollectionViewDiffableDataSource<Section, Cell>?
     private lazy var collectionView = UICollectionView(frame: .zero, collectionViewLayout: makeLayout())
     /// MacのDesigned for iPadでは、一覧の並べ替えのドラッグがボタンを離しても終わらないため、ドラッグせず行のメニューで動かす（docs/menus.md）。
@@ -341,16 +343,20 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
         dataSource.sectionSnapshotHandlers.willCollapseItem = { [weak self] cell in
             guard case .node(let id) = cell else { return }
             self?.collapsed.insert(id)
+            self?.expandedTexts.remove(id)
             self?.redrawRow(of: id)
         }
         dataSource.sectionSnapshotHandlers.willExpandItem = { [weak self] cell in
             guard case .node(let id) = cell else { return }
             self?.collapsed.remove(id)
+            self?.expandedTexts.insert(id)
             self?.redrawRow(of: id)
         }
         dataSource.reorderingHandlers.canReorderItem = { [weak self] cell in
             guard let self else { return false }
             switch cell {
+            // 文字のコンテナの自分の文字の行は、先頭と末尾の境なので動かさない。
+            case .node(.text): return false
             case .node(let id): return id != tree.root.id
             case .unplaced, .unplacedSpacer: return true
             case .empty, .page, .revealsAllPartsInThread, .exportLayout, .importLayout, .resetAll: return false
@@ -379,6 +385,19 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
                 cell.accessibilityLabel = nil
             }
         }
+        // 文字のコンテナの自分の文字の行は、部品の行と見分けるため、コンテナの行と同じく小さく薄くする。
+        if item.isOwnText {
+            content.text = PostLayoutEditorTexts.ownText(of: Self.title(of: item))
+            content.textProperties.font = UIFont.preferredFont(forTextStyle: .subheadline)
+            content.textProperties.color = .secondaryLabel
+        }
+        // インラインの子には、先頭か末尾かを薄い文字で添え、箱の子と見分ける（docs/text-container.mdの「編集画面」）。
+        if !item.isOwnText, let location = tree.location(of: id), let parent = tree.item(location.parent), parent.isTextContainer {
+            let isLeading = parent.inlineChildren.leading.contains { $0.id == id }
+            content.secondaryText = isLeading ? PostLayoutEditorTexts.inlineLeading : PostLayoutEditorTexts.inlineTrailing
+            content.secondaryTextProperties.color = .secondaryLabel
+            content.prefersSideBySideTextAndSecondaryText = true
+        }
         // グリッドの子には、詰めた結果のマスを薄い文字で添える。
         if let place = tree.cell(of: id) {
             content.secondaryText = PostLayoutEditorTexts.cell(row: place.row, rowSpan: place.rowSpan, column: place.column, columnSpan: place.columnSpan)
@@ -389,13 +408,13 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
         }
         cell.contentConfiguration = content
         var accessories: [UICellAccessory] = []
-        if item.box != nil {
+        if item.box != nil || item.isTextContainer {
             accessories.append(.outlineDisclosure(options: .init(style: .cell)))
         }
         if case .part(let part) = id, footer.modifiedPages.contains(Kind.page(of: part)) {
             accessories.append(Self.modifiedAccessory())
         }
-        if id != tree.root.id, !movesWithMenu {
+        if id != tree.root.id, !item.isOwnText, !movesWithMenu {
             accessories.append(.reorder(displayed: .always))
         }
         cell.accessories = accessories
@@ -420,7 +439,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
 
     private static func title(of item: Tree.Item) -> String {
         switch item.id {
-        case .part(let part): Kind.title(of: part)
+        case .part(let part), .text(let part): Kind.title(of: part)
         case .box: PostLayoutEditorTexts.title(of: item.box?.kind ?? .vertical)
         case .spacer: PostLayoutEditorTexts.spacer
         }
@@ -443,11 +462,13 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
         func append(_ item: Tree.Item, to parent: Cell?) {
             let cell = Cell.node(item.id)
             outline.append([cell], to: parent)
-            guard item.box != nil else { return }
+            guard item.box != nil || item.isTextContainer else { return }
             for child in item.children {
                 append(child, to: cell)
             }
-            if !collapsed.contains(item.id) {
+            let hasInline = item.children.count > 1
+            let expanded = item.box != nil || hasInline ? !collapsed.contains(item.id) : expandedTexts.contains(item.id)
+            if expanded {
                 outline.expand([cell])
             }
         }
@@ -606,6 +627,8 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         collectionView.deselectItem(at: indexPath, animated: true)
         switch dataSource?.itemIdentifier(for: indexPath) {
+        // 文字のコンテナの自分の文字の行は、その部品の画面を開く。
+        case .node(.text(let part)): actions.select(.part(part))
         case .node(let id): actions.select(id)
         case .unplaced(let part): actions.select(.part(part))
         case .page(let page): actions.openPage(page)
@@ -677,6 +700,8 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
             return [action(PostLayoutEditorTexts.place, "plus") { $0.placing(part) }, followParent(Kind.page(of: part))]
         case .unplacedSpacer:
             return [action(PostLayoutEditorTexts.place, "plus") { $0.placingSpacer() }]
+        case .node(.text):
+            return []
         case .node(let id):
             let boxes: [UIMenuElement] = [
                 action(PostLayoutEditorTexts.wrapInHorizontal, Self.symbolName(of: .horizontal)) { $0.wrapping(id, in: .horizontal) },

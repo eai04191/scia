@@ -398,10 +398,15 @@ public final class AppSettings {
         reset(keys: Self.postAppearanceKeys + [Keys.postLayout])
     }
 
-    /// 「投稿の見た目」に並べる数値と選択肢の保存の名前。「引用の見た目」に並べる項目は除く。
+    /// 「投稿の見た目」に並べる数値と選択肢の保存の名前。「引用の見た目」と「通知の見た目」に並べる項目は除く。
     static var postAppearanceKeys: [String] {
-        let quoteKeys = Set(quoteAppearanceKeys)
-        return (AppearanceCatalog.values.map(appearanceKey) + AppearanceStorage.fieldNames.map(AppearanceStorage.key)).filter { !quoteKeys.contains($0) }
+        let otherKeys = Set(quoteAppearanceKeys + notificationChoiceKeys)
+        return (AppearanceCatalog.values.map(appearanceKey) + AppearanceStorage.fieldNames.map(AppearanceStorage.key)).filter { !otherKeys.contains($0) }
+    }
+
+    /// 「通知の見た目」に並べる選択肢の保存の名前。
+    static var notificationChoiceKeys: [String] {
+        NotificationAppearancePage.all.flatMap(\.choices).map { AppearanceStorage.key($0.field) }
     }
 
     /// 「引用の見た目」に並べる数値と選択肢の保存の名前。
@@ -429,15 +434,21 @@ public final class AppSettings {
         reset(keys: [Keys.postLayout])
     }
 
-    /// 「通知の見た目」の数値のどれかを、読んでいるプリセットが変えたか。
+    /// 「通知の見た目」の数値と選択肢のどれかを、読んでいるプリセットが変えたか。
     public var isNotificationAppearanceModified: Bool {
-        NotificationAppearanceCatalog.values.contains(where: isModified) || isNotificationLayoutModified
+        NotificationAppearanceCatalog.values.contains(where: isModified) || Self.notificationChoiceKeys.contains { isModified(key: $0) } || isNotificationLayoutModified
     }
 
-    /// 「通知の見た目」の数値とレイアウトを、すべて親のプリセットの値に従わせる。
+    /// 「通知の見た目」の数値と選択肢とレイアウトを、すべて親のプリセットの値に従わせる。
     public func resetNotificationAppearance() {
         reset(NotificationAppearanceCatalog.values)
-        reset(keys: [Keys.notificationLayout])
+        reset(keys: Self.notificationChoiceKeys + [Keys.notificationLayout])
+    }
+
+    /// 「通知の見た目」の画面の数値と選択肢を、親のプリセットの値に従わせる。
+    public func reset(_ page: NotificationAppearancePage) {
+        reset(page.values)
+        reset(keys: page.choices.map { AppearanceStorage.key($0.field) })
     }
 
     /// 引用のレイアウトを、読んでいるプリセットが変えたか。
@@ -509,20 +520,23 @@ public final class AppSettings {
         set { appearance.animatesCustomEmojis = newValue }
     }
 
-    /// 投稿の部品の、アニメーションするカスタム絵文字を動かすか。部品ごとの選択肢で、選んでいなければサーバーの設定に従う。カスタム絵文字を描かない部品ではfalse。
+    /// 投稿の部品の、アニメーションするカスタム絵文字を動かすか。部品のテキストのどれかが動かすなら動かす。カスタム絵文字を描かない部品ではfalse。
+    /// 引用の囲みの中のテキストは「引用の見た目」の部品が持つので、部品「引用」は、囲みの名前と本文で決める。
     public func animatesCustomEmojis(in part: PostLayoutPart) -> Bool {
-        let chosen: Bool?? = switch part {
-        case .name, .handle: appearance.animatesNameCustomEmojis
-        case .contextText: appearance.animatesContextCustomEmojis
-        case .body: appearance.animatesBodyCustomEmojis
-        case .spoiler: appearance.animatesSpoilerCustomEmojis
-        case .spoilerText: appearance.animatesSpoilerTextCustomEmojis
-        case .poll: appearance.animatesPollCustomEmojis
-        case .quote: appearance.animatesQuoteCustomEmojis
-        case .reactions: appearance.animatesReactionCustomEmojis
-        default: .some(false)
-        }
-        return chosen.map { $0 ?? serverAutoplaysAnimations } ?? false
+        let texts = part == .quote ? [AppearanceTexts.quoteName, AppearanceTexts.quoteBody] : AppearancePage.texts(of: part)
+        return texts.contains { emojis(of: $0).animatesCustom }
+    }
+
+    /// テキストの絵文字の設定（docs/appearance.mdの「テキスト」）。入りえない絵文字の倍率は1にし、カスタム絵文字の入りえないテキストでは、カスタム絵文字を動かさない。
+    /// - Parameter appearance: 設定の代わりに読む選択肢。スレッドで開いた投稿のように、選択肢を置き換えて組むときに渡す。
+    public func emojis(of text: AppearanceText, appearance: AppearanceChoices? = nil) -> TextEmojiSettings {
+        let appearance = appearance ?? self.appearance
+        return TextEmojiSettings(
+            customScale: text.customEmojiScale.map(value(of:)) ?? 1,
+            unicodeScale: text.emojiScale.map(value(of:)) ?? 1,
+            showsCustom: text.emojis == .custom && text.hasShowsCustomEmojisSwitch ? appearance[showsCustomEmojis: text.id] : true,
+            animatesCustom: text.emojis == .custom ? appearance[animatesCustomEmojis: text.id] ?? serverAutoplaysAnimations : false
+        )
     }
 
     /// 表示しているアカウントの、サーバーの設定「アニメーションGIFを自動再生する」（`reading:autoplay:gifs`）。
@@ -1527,7 +1541,35 @@ enum AppearanceStorage {
     static let revealsAllPartsInThread = "revealsAllPartsInThread"
 
     /// 選択肢の名前。既定ではnilの項目は既定の値のJSONに出ないので、プロパティの名前で決める。
-    static let fieldNames: [String] = Mirror(reflecting: AppearanceChoices()).children.compactMap(\.label)
+    /// テキストごとのカスタム絵文字の選択（`textCustomEmojis`）は、テキストと選択肢ごとの名前に分ける（`textFields`）。
+    static let fieldNames: [String] = Mirror(reflecting: AppearanceChoices()).children.compactMap(\.label).filter { $0 != textCustomEmojisField } + textFields.map(\.name)
+
+    private static let textCustomEmojisField = "textCustomEmojis"
+
+    /// テキストごとのカスタム絵文字の選択の名前と、`AppearanceChoices`の中の値の読み書き。
+    private struct TextField: Sendable {
+        let name: String
+        let read: @Sendable (AppearanceChoices) -> PresetValue
+        let write: @Sendable (inout AppearanceChoices, PresetValue) -> Void
+    }
+
+    private static let textFields: [TextField] = AppearanceTexts.all.flatMap { text in
+        text.emojiChoices.map { choice in
+            switch choice {
+            case .showsTextCustomEmojis:
+                TextField(name: showsField(text.id), read: { .bool($0[showsCustomEmojis: text.id]) }, write: { choices, value in
+                    if case .bool(let shows) = value { choices[showsCustomEmojis: text.id] = shows }
+                })
+            default:
+                TextField(name: animatesField(text.id), read: { $0[animatesCustomEmojis: text.id].map(PresetValue.bool) ?? .null }, write: { choices, value in
+                    if case .bool(let animates) = value { choices[animatesCustomEmojis: text.id] = animates }
+                })
+            }
+        }
+    }
+
+    static func showsField(_ text: String) -> String { "text.\(text).showsCustomEmojis" }
+    static func animatesField(_ text: String) -> String { "text.\(text).animatesCustomEmojis" }
 
     static func key(_ field: String) -> String {
         "appearanceChoice.\(field)"
@@ -1540,14 +1582,24 @@ enum AppearanceStorage {
         for name in fieldNames {
             fields[name] = encoded[name].flatMap(presetValue) ?? .null
         }
+        for field in textFields {
+            fields[field.name] = field.read(choices)
+        }
         return fields
     }
 
     /// 持っていない項目は既定値に、読めない値の項目も既定値にする（`AppearanceChoices(stored:)`）。
     static func choices(from values: [String: PresetValue]) -> AppearanceChoices {
-        let object = values.mapValues(jsonValue)
+        let names = Set(textFields.map(\.name))
+        let object = values.filter { !names.contains($0.key) }.mapValues(jsonValue)
         guard let data = try? JSONSerialization.data(withJSONObject: object) else { return AppearanceChoices() }
-        return AppearanceChoices(stored: data)
+        var choices = AppearanceChoices(stored: data)
+        for field in textFields {
+            if let value = values[field.name] {
+                field.write(&choices, value)
+            }
+        }
+        return choices
     }
 
     private static func presetValue(_ value: Any) -> PresetValue? {
@@ -1576,6 +1628,8 @@ extension AppearanceChoice {
     var field: String {
         switch self {
         case .timeStyle: "statusTimeStyle"
+        case .showsTextCustomEmojis(let text): AppearanceStorage.showsField(text)
+        case .animatesTextCustomEmojis(let text): AppearanceStorage.animatesField(text)
         default: "\(self)"
         }
     }
@@ -1590,10 +1644,8 @@ private enum AppearanceDefaults {
     static let mediaArrangement: MediaArrangement = .belowBody
     static let tiltsStackedPhotos = true
     static let showsLinkCardSite = true
-    static let boldsName = true
     static let showsAvatarBorder = true
     static let showsMediaBadges = true
-    static let boldsLinkCardTitle = true
     static let showsSeparators = true
     static let showsReplyLabel = true
     static let showsReplyLines = true

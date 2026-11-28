@@ -31,6 +31,47 @@ class EmojiLabel: TextKitLabel {
         }
     }
 
+    /// 窓に開いたアカウントの設定。ラベルは投稿の本文などの中で何段も親から作られるので、窓から読む。
+    var settings: AppSettings { traitCollection.appSettings }
+    /// リンクのタップで、タップと長押しの設定によらず、いつも開く。メニューも出さない。「投稿の見た目」のプレビューの見本で使う。
+    var opensLinksOnTapOnly = false
+    /// リンクがタップされたときと、メンションのメニューでプロフィールを、ハッシュタグのメニューでタイムラインを選んだときに、その行き先を渡して呼ぶ。
+    var onTapLink: ((RichText.LinkDestination) -> Void)?
+    /// ハッシュタグのメニューの「ユーザーの投稿」で開くユーザー。投稿の本文なら投稿した人、プロフィールならその人。nilなら項目を出さない。
+    var hashtagAccount: Account?
+    /// 見せている範囲。ラベルの座標で書く。レイアウトでコンテナの枠からはみ出して切るかぼかした先のリンクを、押せないようにする。nilなら絞らない。
+    var visibleBounds: CGRect?
+    /// リンクの外の文字への押下も受ける。ラベルに付けたタップのジェスチャーで、文字全体の押下を受けるときに立てる（通知の見出しなど）。
+    var receivesTouchesOutsideLinks = false
+    /// リンクの上の押下だけを受ける、ラベルと同じ大きさの透明な部品。`enableLinks()`で置く。
+    /// MacのDesigned for iPadでは、アクティブでないウィンドウへの最初のクリックを、押された場所のビューが`UIControl`のときだけアプリに渡し、
+    /// それ以外はウィンドウを前に出すだけで捨てる。ラベルにタップのジェスチャーを付けるだけだと、リンクを押してもまずウィンドウが前に出るだけになるため、
+    /// リンクの上で押されたビューが`UIControl`になるようにする。
+    private var linkHitArea: LinkHitArea?
+
+    /// 文字の中のリンクを押せるようにする。
+    final func enableLinks() {
+        guard linkHitArea == nil else { return }
+        isUserInteractionEnabled = true
+        let hitArea = LinkHitArea(label: self)
+        hitArea.frame = bounds
+        hitArea.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(hitArea)
+        linkHitArea = hitArea
+    }
+
+    /// リンクを押せるようにしたラベルは、リンクの外では当たりにならず、押下は後ろのビューに渡る。リンクの上では、重ねた`linkHitArea`が当たりになる。
+    /// ラベル自身が当たりになると、Xの投稿の囲みのようにボタンの中に置いたとき、リンクの外を押してもボタンが反応しない。
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let view = super.hitTest(point, with: event)
+        guard linkHitArea != nil else { return view }
+        return view === self && !receivesTouchesOutsideLinks ? nil : view
+    }
+
+    final func openLink(_ destination: RichText.LinkDestination) {
+        onTapLink?(destination)
+    }
+
     /// 置く側が前に渡したものと中身が同じなら、入れ替えない。行を組み直すたびに文字列は作り直されるが、
     /// 入れ替えるとUILabelがベースラインや大きさを測り直し、長い本文では組み直しの大半をそこに使うため。
     override var attributedText: NSAttributedString? {
@@ -447,10 +488,12 @@ class EmojiLabel: TextKitLabel {
         guard let sourceText else { return [] }
         let visible = bounds.insetBy(dx: -1, dy: -1)
         var indices: Set<Int> = []
+        // 最大文字数で切って薄くする範囲にかかる絵文字も、層は文字と一緒に薄くならないので、静止画のまま描く。
+        let fades = characterLimitFades(in: layout).map(\.rect)
         sourceText.enumerateAttribute(.customEmoji, in: NSRange(location: 0, length: sourceText.length)) { value, range, _ in
             guard value != nil else { return }
             for index in range.location..<NSMaxRange(range) {
-                guard let frame = attachmentFrame(at: index, in: layout), visible.contains(frame), !(obscuredTextRect?.intersects(frame) ?? false) else {
+                guard let frame = attachmentFrame(at: index, in: layout), visible.contains(frame), !(obscuredTextRect?.intersects(frame) ?? false), !fades.contains(where: { $0.intersects(frame) }) else {
                     indices.insert(index)
                     continue
                 }
@@ -577,6 +620,7 @@ class EmojiLabel: TextKitLabel {
     override func drawText(in rect: CGRect) {
         drawQuoteBars()
         super.drawText(in: rect)
+        fadeCharacterLimitEnds()
     }
 
     /// 引用の段落の頭の縦線を、文字の下に描く。文字と同じ描画の中で描くので、文字と一緒に薄くなり、「続きを読む」の手前でも文字と同じく消える。

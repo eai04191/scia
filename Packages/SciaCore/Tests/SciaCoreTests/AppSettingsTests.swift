@@ -431,11 +431,11 @@ struct AppSettingsTests {
         #expect(settings.value(of: item) == item.defaultValue)
         #expect(!settings.isModified(item))
         settings.setValue(8, for: item)
-        settings.setValue(1_000, for: AppearanceCatalog.bodyText)
+        settings.setValue(1_000, for: AppearanceTexts.body.size)
         let relaunched = AppSettings(defaults: defaults)
         #expect(relaunched.value(of: item) == 8)
         #expect(relaunched.isModified(item))
-        #expect(relaunched.value(of: AppearanceCatalog.bodyText) == AppearanceCatalog.bodyText.range.upperBound)
+        #expect(relaunched.value(of: AppearanceTexts.body.size) == AppearanceTexts.body.size.range.upperBound)
     }
 
     /// ＋−で刻みずつ足し引きして既定値に戻したら、既定値と同じ値にする。0.1のような刻みは2進数で表せず、足すたびに誤差が溜まるため。
@@ -451,7 +451,7 @@ struct AppSettingsTests {
             settings.setValue(value, for: item)
             #expect(settings.value(of: item) == item.defaultValue, "\(item.id) \(value)")
         }
-        let item = AppearanceCatalog.nameUnicodeEmojiScale
+        let item = try #require(AppearanceTexts.name.emojiScale)
         settings.setValue(1.23, for: item)
         #expect(settings.value(of: item) == 1.23)
     }
@@ -460,11 +460,11 @@ struct AppSettingsTests {
         let defaults = try makeDefaults()
         let settings = AppSettings(defaults: defaults)
         settings.setValue(8, for: AppearanceCatalog.replyLineGap)
-        settings.setValue(4, for: AppearanceCatalog.bodyText)
+        settings.setValue(4, for: AppearanceTexts.body.size)
         settings.reset([AppearanceCatalog.replyLineGap])
         let relaunched = AppSettings(defaults: defaults)
         #expect(relaunched.value(of: AppearanceCatalog.replyLineGap) == AppearanceCatalog.replyLineGap.defaultValue)
-        #expect(relaunched.value(of: AppearanceCatalog.bodyText) == 4)
+        #expect(relaunched.value(of: AppearanceTexts.body.size) == 4)
     }
 
     /// 保存のキーが重なると、別の項目の値を読んでしまう。
@@ -478,14 +478,14 @@ struct AppSettingsTests {
         let defaults = try makeDefaults()
         let settings = AppSettings(defaults: defaults)
         settings.setValue(37, for: NotificationAppearanceCatalog.quotedThumbnailSpacing)
-        settings.setValue(4, for: AppearanceCatalog.bodyText)
+        settings.setValue(4, for: AppearanceTexts.body.size)
         let relaunched = AppSettings(defaults: defaults)
         #expect(relaunched.value(of: NotificationAppearanceCatalog.quotedThumbnailSpacing) == 37)
         #expect(relaunched.isNotificationAppearanceModified)
         relaunched.resetNotificationAppearance()
         #expect(!relaunched.isNotificationAppearanceModified)
         #expect(AppSettings(defaults: defaults).value(of: NotificationAppearanceCatalog.quotedThumbnailSpacing) == NotificationAppearanceCatalog.quotedThumbnailSpacing.defaultValue)
-        #expect(AppSettings(defaults: defaults).value(of: AppearanceCatalog.bodyText) == 4)
+        #expect(AppSettings(defaults: defaults).value(of: AppearanceTexts.body.size) == 4)
     }
 
     /// 前置きは狭いので、ブーストした人は名前だけを既定にする。
@@ -511,24 +511,24 @@ struct AppSettingsTests {
         let defaults = try makeDefaults()
         let settings = AppSettings(defaults: defaults)
         #expect(!settings.isAppearanceModified)
-        settings.appearance.showsReadMore = false
+        settings.appearance[showsCustomEmojis: AppearanceTexts.body.id] = false
         #expect(settings.isAppearanceModified)
         settings.appearance.contextNameStyle = .acctOnly
         settings.setValue(30, for: AppearanceCatalog.avatarSize)
         settings.resetAppearance()
         #expect(!settings.isAppearanceModified)
         let relaunched = AppSettings(defaults: defaults)
-        #expect(relaunched.appearance.showsReadMore)
+        #expect(relaunched.appearance[showsCustomEmojis: AppearanceTexts.body.id])
         #expect(relaunched.appearance.contextNameStyle == .nameOnly)
         #expect(relaunched.value(of: AppearanceCatalog.avatarSize) == AppearanceCatalog.avatarSize.defaultValue)
     }
 
     /// 保存したあとに選択肢を足しても、保存にない項目だけを既定値にし、保存した項目は残す。
     @Test func appearanceChoicesKeepSavedValuesWhenFieldsAreMissing() throws {
-        let data = Data(#"{"showsReadMore":false}"#.utf8)
+        let data = Data(#"{"showsLinkCardSite":false}"#.utf8)
         let choices = AppearanceChoices(stored: data)
 
-        #expect(!choices.showsReadMore)
+        #expect(!choices.showsLinkCardSite)
         #expect(choices.contextNameStyle == AppearanceChoices().contextNameStyle)
     }
 
@@ -543,7 +543,7 @@ struct AppSettingsTests {
         dictionary["contextNameStyle"] = "none"
         dictionary["linkCardThumbnailSide"] = "right"
         let hidden = AppearanceChoices(stored: try JSONSerialization.data(withJSONObject: dictionary))
-        #expect(!hidden.showsCustomEmojis)
+        #expect(!hidden.showsLinkCardSite)
         let revealed = hidden.revealingAllParts
 
         for child in Mirror(reflecting: revealed).children {
@@ -559,10 +559,10 @@ struct AppSettingsTests {
 
     /// 読めない値（名前を変えた選択肢など）がある項目だけを既定値に戻し、ほかの項目は保存した値のまま読む。
     @Test func appearanceChoicesDropOnlyUnreadableFields() throws {
-        let data = Data(#"{"showsReadMore":false,"contextNameStyle":"removedStyle","linkCardThumbnailSide":"right"}"#.utf8)
+        let data = Data(#"{"showsLinkCardSite":false,"contextNameStyle":"removedStyle","linkCardThumbnailSide":"right"}"#.utf8)
         let choices = AppearanceChoices(stored: data)
 
-        #expect(!choices.showsReadMore)
+        #expect(!choices.showsLinkCardSite)
         #expect(choices.linkCardThumbnailSide == .right)
         #expect(choices.contextNameStyle == AppearanceChoices().contextNameStyle)
     }

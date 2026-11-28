@@ -1313,6 +1313,15 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         }
     }
 
+    /// 「投稿の見た目」のプレビューで、本文を訳文で描く見本の投稿と引用元のID。翻訳のアイコンを見せる見本で渡す。訳文は本文と同じ文字にする（`translatedBody(of:)`）。
+    /// 変わったら、並んでいる行を描き直す。理由は`showsActionBarInPreview`と同じ。
+    var previewTranslatedStatusIDs: Set<Status.ID> = [] {
+        didSet {
+            guard previewTranslatedStatusIDs != oldValue, isViewLoaded else { return }
+            reconfigure(Set(dataSource.snapshot().itemIdentifiers))
+        }
+    }
+
     /// 表示中の要素を、新しい順に並んだ`newEntries`で置き換える。
     ///
     /// 読んでいる位置の要素が画面上で動かないようにする。基準は表示領域の上端にかかっている要素で、`anchorID`を渡せばその要素にする。
@@ -2626,7 +2635,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         let statuses = rows.compactMap { item -> Status? in
             guard let id = dataSource.itemIdentifier(for: IndexPath(item: item, section: 0)), let status = entries[id]?.postStatus else { return nil }
             let shown = status.displayed
-            truncations[shown.id] = longBodyExpansion.truncation(forBodyOf: status, isThreadFocus: shown.id == threadFocusID, rule: bodyTruncationRule)
+            truncations[shown.id] = longBodyExpansion.truncation(forBodyOf: status, isThreadFocus: shown.id == threadFocusID, rule: bodyTruncationRule(for: status))
             return shown
         }
         if viewIfLoaded?.window != nil {
@@ -2725,7 +2734,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         } else if let xPost = xPostContent(for: shown, itemID: itemID, translatesBody: translatesBody, base: base) {
             configuration.embed = xPost.content
             if let id = XPostLink.postID(of: shown) {
-                configuration.embed?.truncation = longBodyExpansion.truncation(forXPost: id, isThreadFocus: shown.id == threadFocusID, rule: bodyTruncationRule)
+                configuration.embed?.truncation = longBodyExpansion.truncation(forXPost: id, isThreadFocus: shown.id == threadFocusID, rule: quoteBodyTruncationRule)
                 configuration.embedActions.expandBody = { [weak self] in self?.expandBody(.xPost(id), keeping: itemID) }
             }
             configuration.embedActions.open = { [weak self] _ in self?.onOpenLink?(.url(xPost.url), shown) }
@@ -2768,8 +2777,20 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         configuration.onToggleSpoiler = { [weak self] kind in self?.toggleSpoiler(kind, of: status, keeping: itemID) }
         configuration.animatesTextEdit = isShiftingRows
         // 1行で描く本文は、長さで切らない。入りきらない分は、コンテナのはみ出しの扱いで決まる。
-        configuration.bodyTruncation = configuration.bodyIsSingleLine ? nil : longBodyExpansion.truncation(forBodyOf: status, isThreadFocus: shown.id == threadFocusID, rule: bodyTruncationRule)
+        configuration.bodyTruncation = configuration.bodyIsSingleLine ? nil : longBodyExpansion.truncation(forBodyOf: status, isThreadFocus: shown.id == threadFocusID, rule: bodyTruncationRule(for: status))
         configuration.onExpandBody = { [weak self] in self?.expandBody(.status(shown.id), keeping: itemID) }
+        let layout = baseLayout(for: status)
+        for part in configuration.wrappingTextParts.union(configuration.spoilerTextIsSingleLine ? [] : [.spoilerText]) {
+            let limit = layout.lineLimit(of: part)
+            configuration.textTruncations[part] = longBodyExpansion.truncation(forText: part.rawValue, of: status, isThreadFocus: shown.id == threadFocusID, rule: BodyTruncation(threshold: limit.threshold, lines: limit.truncatedLines))
+        }
+        // 最大文字数は、行数と同じく、スレッドの画面で開いている投稿と注意書きのある投稿では切らない（docs/text-container.mdの「文字のコンテナ」）。
+        if shown.id != threadFocusID, shown.spoilerText.isEmpty {
+            for part in PostLayoutPart.textParts where layout.characterLimit(of: part).limitsCharacters {
+                configuration.characterLimits[part] = layout.characterLimit(of: part)
+            }
+        }
+        configuration.onExpandText = { [weak self] part in self?.expandBody(.text(shown.id, part: part.rawValue), keeping: itemID) }
         if capabilities.supportsEmojiReactions {
             configuration.reactionTransitionDuration = tuning.value(of: TuningCatalog.reactionTransitionDuration)
         }
@@ -3000,12 +3021,16 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     /// 縮む前のスナップショットを縮める切り抜きの動きの名前。
     static let shrinkName = "rowShrink"
 
-    /// 長い本文を切る行数。「投稿の見た目」の値で決める。
-    var bodyTruncationRule: BodyTruncation? {
-        BodyTruncation(
-            threshold: Int(settings.value(of: AppearanceCatalog.bodyTruncationThreshold)),
-            lines: Int(settings.value(of: AppearanceCatalog.bodyTruncatedLines))
-        )
+    /// `status`の行の、長い本文を切る行数。行のレイアウトの本文の指定で決める（docs/text-container.mdの「文字のコンテナ」）。
+    func bodyTruncationRule(for status: Status) -> BodyTruncation? {
+        let limit = baseLayout(for: status).lineLimit(of: .body)
+        return BodyTruncation(threshold: limit.threshold, lines: limit.truncatedLines)
+    }
+
+    /// 引用とXの投稿の囲みの、長い本文を切る行数。引用のレイアウトの本文の指定で決める。
+    var quoteBodyTruncationRule: BodyTruncation? {
+        let limit = settings.quoteLayout.lineLimit(of: .body)
+        return BodyTruncation(threshold: limit.threshold, lines: limit.truncatedLines)
     }
 
     /// 切った本文を「続きを読む」で広げる。同じ投稿を出している行（ブースト、通知、引用のカード）もまとめて再描画する。
@@ -3036,10 +3061,16 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     /// 広げた本文を出している行。
     private func itemIDs(expanding key: LongBodyExpansion.Key) -> [ItemID] {
         displayedItemIDs.filter { id in
+            if case .notificationText(let notificationID, _) = key {
+                guard case .notification(let notification) = entry(for: id) else { return false }
+                return notification.id == notificationID
+            }
             guard let displayed = status(for: id)?.displayed else { return false }
             return switch key {
             case .status(let statusID): displayed.id == statusID || displayed.quote?.quotedStatus?.id == statusID
+            case .text(let statusID, _): displayed.id == statusID || displayed.quote?.quotedStatus?.id == statusID
             case .xPost(let postID): XPostLink.postID(of: displayed) == postID
+            case .notificationText: false
             }
         }
     }
@@ -3093,8 +3124,9 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     /// - Parameter font: 注意書きの文字の書体。nilなら本文の文字で描く。
     /// - Parameter builder: 組み立てに使う部品。渡さなければ設定の見た目の選択肢で組む。
     /// - Parameter followsPostLayout: 投稿のレイアウトに注意書きを置いているときだけ作る。囲みと通知の行は、それぞれのレイアウトで決めるので、falseにする。
-    func spoiler(of status: Status, base: UIListContentConfiguration, color: UIColor = .label, font: UIFont? = nil, builder: PostContentBuilder? = nil, followsPostLayout: Bool = true) -> PostBodyContent.Spoiler? {
-        var spoiler = (builder ?? postContentBuilder).spoiler(of: status.displayed, base: base, color: color, font: font, followsPostLayout: followsPostLayout)
+    /// - Parameter text: 絵文字の設定を読むテキスト。
+    func spoiler(of status: Status, base: UIListContentConfiguration, color: UIColor = .label, font: UIFont? = nil, text: AppearanceText = AppearanceTexts.spoiler, builder: PostContentBuilder? = nil, followsPostLayout: Bool = true) -> PostBodyContent.Spoiler? {
+        var spoiler = (builder ?? postContentBuilder).spoiler(of: status.displayed, base: base, color: color, font: font, text: text, followsPostLayout: followsPostLayout)
         spoiler?.isCollapsed = spoilerExpansion.isCollapsed(status)
         return spoiler
     }

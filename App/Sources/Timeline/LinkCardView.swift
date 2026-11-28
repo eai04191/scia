@@ -29,8 +29,6 @@ final class LinkCardView: UIButton {
         var lineSpacing: CGFloat = 2
         /// タイトルの行数。
         var titleLines = 1
-        /// タイトルを太字にする。URLを出しているときは、この設定にかかわらず太字にしない。
-        var boldsTitle = true
         /// 画像の幅の上限の、カードの幅に対する割合。
         var imageWidthRatio: CGFloat = 0.3
         /// 画像を閲覧注意でぼかす。画像のないカードとリンク先だけのカードでは、ぼかす画像がないため使わない。
@@ -324,10 +322,13 @@ final class LinkCardView: UIButton {
 
     /// 文字列を、ラベルの書体と色と、文字の書く方向の揃えを付けて入れる。
     /// TextKit 2で描くラベルは、入れた時点の書体と色を文字列に持ち、`textAlignment`も読まないので、書体や色を変えたら入れ直す。
-    private static func setDisplayedText(_ string: String, of label: TextKitLabel) {
+    /// - Parameter emojiScale: 文字の中の絵文字の倍率（「リンクカード」のテキストの「絵文字の倍率」）。
+    private static func setDisplayedText(_ string: String, of label: TextKitLabel, emojiScale: CGFloat) {
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = alignment(of: string)
-        label.attributedText = NSAttributedString(string: string, attributes: [.font: label.font as UIFont, .foregroundColor: label.textColor as UIColor, .paragraphStyle: paragraph])
+        let text = NSMutableAttributedString(string: string, attributes: [.font: label.font as UIFont, .foregroundColor: label.textColor as UIColor, .paragraphStyle: paragraph])
+        RichTextRenderer.scaleUnicodeEmojis(in: text, range: NSRange(location: 0, length: text.length), scale: emojiScale)
+        label.attributedText = text
     }
 
     /// 文字を、その言語の書く方向に寄せる。サムネイルの位置にも、アプリの言語の方向にもよらない。
@@ -372,13 +373,15 @@ final class LinkCardView: UIButton {
     /// 見出しの行の高さを決める文字。見出しの代わりにURLを出すときは、太字にせず控えめにする。
     private var titleFont: UIFont { typography.font(.linkCardTitle, compatibleWith: traitCollection) }
     /// 縦に並べる文字の行と、それぞれの文字と行数。出さない行は含めない。
-    private var textRows: [(label: TextKitLabel, font: UIFont, lines: Int)] {
+    /// `emojiScale`は、行の文字の中の絵文字の倍率。
+    private var textRows: [(label: TextKitLabel, font: UIFont, lines: Int, emojiScale: CGFloat)] {
         let descriptionLines = content?.descriptionLines ?? 1
+        let detailScale = typography.unicodeEmojiScale(.linkCardDetail)
         return [
-            content?.showsSite == false ? nil : (siteLabel, siteFont, 1),
+            content?.showsSite == false ? nil : (siteLabel, siteFont, 1, detailScale),
             // 見出しは太字にすることがあるので、ラベルに入れた書体で測る。
-            (headlineLabel, headlineLabel.font, max(content?.titleLines ?? 1, 1)),
-            descriptionLines > 0 ? (descriptionLabel, siteFont, descriptionLines) : nil,
+            (headlineLabel, headlineLabel.font, max(content?.titleLines ?? 1, 1), typography.unicodeEmojiScale(.linkCardTitle)),
+            descriptionLines > 0 ? (descriptionLabel, siteFont, descriptionLines, detailScale) : nil,
         ].compactMap(\.self)
     }
 
@@ -387,22 +390,35 @@ final class LinkCardView: UIButton {
     private var textHeight: CGFloat {
         let rows = textRows
         let spacing = content?.lineSpacing ?? 0
-        return rows.reduce(0) { $0 + Self.glyphsHeight(font: $1.font, lines: $1.lines) } + spacing * CGFloat(max(rows.count - 1, 0))
+        return rows.reduce(0) { $0 + Self.glyphsHeight(font: $1.font, lines: $1.lines, emojiScale: $1.emojiScale) } + spacing * CGFloat(max(rows.count - 1, 0))
+    }
+
+    /// 倍率を上げた絵文字が、字面（em枠）の上と下へそれぞれはみ出す長さ。倍率1の絵文字のはみ出しは、今までどおり取らない。
+    /// 説明が短くても、カードの高さを揃えるため、絵文字がなくても取る。
+    private static func emojiOverhang(font: UIFont, emojiScale: CGFloat) -> CGFloat {
+        guard emojiScale > 1 else { return 0 }
+        let emoji = EmojiFont.glyphHeight(of: font)
+        return max(emoji * emojiScale - max(emoji, font.pointSize), 0) / 2
     }
 
     /// `lines`行ぶんの文字の、最初の行の字面の上端から最後の行の字面の下端まで。日本語を含めて改行した見本を、描くのと同じTextKit 2で並べたベースラインから、em枠で測る。
-    private static func glyphsHeight(font: UIFont, lines: Int) -> CGFloat {
-        let key = GlyphsHeightKey(font: font, lines: lines)
+    /// 絵文字の倍率が1でなければ、各行に倍率を当てた絵文字を入れて測り、最初と最後の行の外へはみ出す分も足す。
+    private static func glyphsHeight(font: UIFont, lines: Int, emojiScale: CGFloat) -> CGFloat {
+        let key = GlyphsHeightKey(font: font, lines: lines, emojiScale: emojiScale)
         if let height = glyphsHeights[key] { return height }
         let sampler = TextKitLabel()
         sampler.drawsWithTextKit = true
         sampler.numberOfLines = 0
         sampler.font = font
-        sampler.text = Array(repeating: PostTexts.lineHeightSample, count: lines).joined(separator: "\n")
+        let sample = Array(repeating: PostTexts.lineHeightSample + (emojiScale == 1 ? "" : "😀"), count: lines).joined(separator: "\n")
+        let text = NSMutableAttributedString(string: sample, attributes: [.font: font])
+        RichTextRenderer.scaleUnicodeEmojis(in: text, range: NSRange(location: 0, length: text.length), scale: emojiScale)
+        sampler.attributedText = text
         let width = CGFloat(10_000)
         let height = sampler.textRect(forBounds: CGRect(x: 0, y: 0, width: width, height: .greatestFiniteMagnitude), limitedToNumberOfLines: 0).height
         let baselines = sampler.textKitBaselines(width: width)
         let result = (height - baselines.lastFromBottom) - baselines.first + font.pointSize * (GlyphMetrics.emBoxAscent + GlyphMetrics.emBoxDescent)
+            + emojiOverhang(font: font, emojiScale: emojiScale) * 2
         glyphsHeights[key] = result
         return result
     }
@@ -410,6 +426,7 @@ final class LinkCardView: UIButton {
     private struct GlyphsHeightKey: Hashable {
         let font: UIFont
         let lines: Int
+        let emojiScale: CGFloat
     }
 
     /// 書体と行数ごとの`glyphsHeight`。見本は変わらないので、一度測ったら使い回す。
@@ -474,10 +491,11 @@ final class LinkCardView: UIButton {
         headlineLabel.numberOfLines = max(content?.titleLines ?? 1, 1)
         siteLabel.font = siteFont
         let showsURL = content.map { Self.text(of: $0.card).titleIsURL } ?? false
-        headlineLabel.font = showsURL || content?.boldsTitle == false ? titleFont : titleFont.bold
+        // URLを出しているときは、タイトルの太さにかかわらず太くしない。
+        headlineLabel.font = showsURL ? typography.font(.linkCardTitle, weight: .regular, compatibleWith: traitCollection) : titleFont
         descriptionLabel.font = siteFont
         for (label, string) in texts ?? [siteLabel, headlineLabel, descriptionLabel].map({ ($0, $0.text ?? "") }) {
-            Self.setDisplayedText(string, of: label)
+            Self.setDisplayedText(string, of: label, emojiScale: typography.unicodeEmojiScale(label === headlineLabel ? .linkCardTitle : .linkCardDetail))
         }
     }
 
@@ -527,14 +545,15 @@ final class LinkCardView: UIButton {
         let textWidth = max(bounds.width - thumbnailWidth - padding * 2, 0)
         // 各行の字面の上端。
         var y = (bounds.height - textHeight) / 2
-        for (label, font, lines) in textRows {
+        for (label, font, lines, emojiScale) in textRows {
+            let overhang = Self.emojiOverhang(font: font, emojiScale: emojiScale)
             // 行数より短い説明は、上に詰めて置く。UILabelは枠の上下中央に描くため、枠を文字の高さに合わせる。
             // 枠は文字の高さちょうどにし、ベースラインを並べたとおりの位置に置く。
             let fitted = label.textRect(forBounds: CGRect(x: 0, y: 0, width: textWidth, height: .greatestFiniteMagnitude), limitedToNumberOfLines: lines).height
             // 字面の上端が行の上端に来るよう、出す文字の最初のベースラインから、ラベルの上端を決める。
             let firstBaseline = label.textKitBaselines(width: textWidth).first
-            label.frame = CGRect(x: textX, y: y - (firstBaseline - font.pointSize * GlyphMetrics.emBoxAscent), width: textWidth, height: fitted)
-            y += Self.glyphsHeight(font: font, lines: lines) + (content?.lineSpacing ?? 0)
+            label.frame = CGRect(x: textX, y: y + overhang - (firstBaseline - font.pointSize * GlyphMetrics.emBoxAscent), width: textWidth, height: fitted)
+            y += Self.glyphsHeight(font: font, lines: lines, emojiScale: emojiScale) + (content?.lineSpacing ?? 0)
         }
         updateThumbnail()
     }

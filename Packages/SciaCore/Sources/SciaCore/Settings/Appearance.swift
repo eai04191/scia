@@ -15,6 +15,8 @@ public struct AppearanceValue: Sendable, Identifiable, Hashable {
         case lines
         /// 個数。
         case count
+        /// 文字の太さ。`TextWeight`の`rawValue`。
+        case fontWeight
     }
 
     /// 保存に使うキー。項目ごとに一意にする。
@@ -35,8 +37,8 @@ public struct AppearanceValue: Sendable, Identifiable, Hashable {
 
     public struct NamedValues: Sendable, Hashable {
         public let options: [Option]
-        /// 「カスタム」で出す、数値を打つ行の名前。
-        public let customValueTitle: String
+        /// 「カスタム」で出す、数値を打つ行の名前。nilなら「カスタム」を出さず、名前の付いた値だけから選ばせる。
+        public let customValueTitle: String?
 
         public struct Option: Sendable, Hashable {
             public let value: Double
@@ -48,7 +50,7 @@ public struct AppearanceValue: Sendable, Identifiable, Hashable {
             }
         }
 
-        public init(_ options: [Option], customValueTitle: String) {
+        public init(_ options: [Option], customValueTitle: String?) {
             self.options = options
             self.customValueTitle = customValueTitle
         }
@@ -120,37 +122,6 @@ public struct AppearanceGroup: Sendable, Identifiable {
 /// 縦長の比率は幅÷高さなので、0では高さが無限になる。0.1を下限にする。
 /// 範囲の両端でも落ちたり並べ直しが止まらなくなったりしないことは、アプリのテスト（`AppearanceEditorTests`）で確かめる。
 public enum AppearanceCatalog {
-    // MARK: 文字
-
-    /// 本文の文字の大きさ。ほかの文字は、ここからの差で決める。
-    public static let bodyText = AppearanceValue(id: "text.body", title: "本文の文字", range: -14...57, step: 1, defaultValue: 0, unit: .bodyTextOffset)
-    /// 名前の行で、太字で描く前の部分。名前の表記によって、名前かハンドルになる。
-    public static let namePrimaryText = AppearanceValue(id: "text.namePrimary", title: "太字の部分の文字", range: -40...40, step: 1, defaultValue: 0, unit: .textOffset)
-    /// 名前の行で、太字の後ろに添える部分。
-    public static let nameSecondaryText = AppearanceValue(id: "text.nameSecondary", title: "添える部分の文字", range: -40...40, step: 1, defaultValue: 0, unit: .textOffset)
-    public static let timeText = AppearanceValue(id: "text.time", title: "時刻の文字", range: -40...40, step: 1, defaultValue: 0, unit: .textOffset)
-    /// 前置きの、ブーストした人の名前の文字。
-    public static let contextText = AppearanceValue(id: "text.context", title: "ブーストした人の名前の文字", range: -40...40, step: 1, defaultValue: 0, unit: .textOffset)
-    public static let spoilerButtonText = AppearanceValue(id: "text.spoilerButton", title: "開くボタンの文字", range: -40...40, step: 1, defaultValue: -2, unit: .textOffset)
-    public static let linkCardTitleText = AppearanceValue(id: "text.linkCardTitle", title: "タイトルの文字", range: -40...40, step: 1, defaultValue: 0, unit: .textOffset)
-    /// リンクカードのサイト名と説明の文字。
-    public static let linkCardDetailText = AppearanceValue(id: "text.linkCardDetail", title: "サイト名と説明の文字", range: -40...40, step: 1, defaultValue: -3, unit: .textOffset)
-    /// 投票の票数や締め切りと、その横のボタンの文字。
-    public static let pollFooterText = AppearanceValue(id: "text.pollFooter", title: "票数と締め切りの文字", range: -40...40, step: 1, defaultValue: -2, unit: .textOffset)
-    /// 絵文字のリアクションのボタンの、絵文字と数の文字。
-    public static let reactionText = AppearanceValue(id: "text.reaction", title: "絵文字と数の文字", range: -40...40, step: 1, defaultValue: 0, unit: .textOffset)
-
-    /// 自分の投稿が自分のフィルターに一致したことを示す、本文の下の注記の文字。
-    public static let filterNoteText = AppearanceValue(id: "text.filterNote", title: "注記の文字", range: -40...40, step: 1, defaultValue: -2, unit: .textOffset)
-    /// 引用とXの投稿のカードの、作者の行の文字。名前は太字で、ハンドルは控えめに描く。
-    public static let xPostNameText = AppearanceValue(id: "text.xPostName", title: "作者の行の文字", range: -40...40, step: 1, defaultValue: 0, unit: .textOffset)
-    /// 引用とXの投稿のカードの、本文の文字。
-    public static let xPostBodyText = AppearanceValue(id: "text.xPostBody", title: "本文の文字", range: -40...40, step: 1, defaultValue: 0, unit: .textOffset)
-    /// 前置きの、返信先と固定された投稿を示すラベルの文字。
-    public static let contextLabelText = AppearanceValue(id: "text.contextLabel", title: "返信と固定のラベルの文字", range: -40...40, step: 1, defaultValue: 0, unit: .textOffset)
-    /// 前置きで、ブーストした人の名前の後ろに添える部分の文字。
-    public static let contextSecondaryText = AppearanceValue(id: "text.contextSecondary", title: "ブーストした人の添える部分の文字", range: -40...40, step: 1, defaultValue: 0, unit: .textOffset)
-
     // MARK: 大きさと余白
 
     // 行の上下の余白は行の外周のgapの段にする。左右は画面の端からの余白で、投稿の中のgapとは役割が違うので、段によらず、組み込みのプリセットでも変えない。
@@ -175,24 +146,10 @@ public enum AppearanceCatalog {
     public static let quoteIndent = AppearanceValue(id: "timeline.quoteIndentRatio", title: "引用とリストの字下げ", range: 0...10, step: 0.1, defaultValue: 1, unit: .ratio, isDetail: true)
     /// 本文の引用の段落の頭に、深さの数だけ引く縦線の太さ。0なら引かない。
     public static let quoteBarWidth = AppearanceValue(id: "timeline.quoteBarWidth", title: "引用の縦線の太さ", range: 0...100, step: 1, defaultValue: 3, role: .free, isDetail: true)
-    /// 本文と注意書きのカスタム絵文字の高さの、絵文字の標準の大きさ（絵文字を文字の大きさのまま描いたときの絵の高さ）に対する割合。
-    /// 絵文字の大きさと同じ割合なら、同じ高さに描く。
-    public static let customEmojiScale = AppearanceValue(id: "timeline.customEmojiScale", title: "カスタム絵文字の倍率", range: 0...4, step: 0.1, defaultValue: 1, unit: .ratio)
-    /// 名前の行と前置きのカスタム絵文字の高さの、絵文字の標準の大きさに対する割合。
-    public static let nameCustomEmojiScale = AppearanceValue(id: "timeline.nameCustomEmojiScale", title: "カスタム絵文字の倍率", range: 0...4, step: 0.1, defaultValue: 1, unit: .ratio)
-    /// 本文と注意書きの、カスタム絵文字でない絵文字の絵の高さの、標準の大きさ（文字の大きさのまま描いたときの絵の高さ）に対する割合。
-    /// 0にすると書体の大きさが0ptになり、書体の標準の大きさで描かれるため、下限を0より上にする。
-    public static let unicodeEmojiScale = AppearanceValue(id: "timeline.unicodeEmojiScale", title: "絵文字の倍率", range: 0.5...4, step: 0.1, defaultValue: 1, unit: .ratio)
-    /// 名前の行と前置きの、カスタム絵文字でない絵文字の絵の高さの、標準の大きさに対する割合。
-    public static let nameUnicodeEmojiScale = AppearanceValue(id: "timeline.nameUnicodeEmojiScale", title: "絵文字の倍率", range: 0.5...4, step: 0.1, defaultValue: 1, unit: .ratio)
     /// 本文が、先頭のメンションを除いて絵文字だけのとき、本文の絵文字の大きさ（`unicodeEmojiScale`と`customEmojiScale`）に掛ける倍率。1なら大きくしない。
     public static let emojiOnlyScale = AppearanceValue(id: "timeline.emojiOnlyScale", title: "絵文字だけのときの絵文字の倍率", range: 1...4, step: 0.1, defaultValue: 2, unit: .ratio)
     /// 絵文字だけの本文を大きくする、絵文字の数の上限。これより多ければ大きくしない。0なら大きくしない。
     public static let emojiOnlyLimit = AppearanceValue(id: "timeline.emojiOnlyLimit", title: "大きくする絵文字の数", range: 0...500, step: 1, defaultValue: 10, unit: .count, isDetail: true)
-    /// 本文を切り始める行数。折り返した行数がこれを超えたら切って「続きを読む」を出す。0なら切らない。決まりはdocs/long-post.mdにある。
-    public static let bodyTruncationThreshold = AppearanceValue(id: "timeline.bodyTruncationThreshold", title: "この行数を超えたら切る", range: 0...200, step: 1, defaultValue: 32, unit: .lines)
-    /// 本文を切ったときに出す行数。切り始める行数より多ければ、切り始める行数まで出す。
-    public static let bodyTruncatedLines = AppearanceValue(id: "timeline.bodyTruncatedLines", title: "切ったときの行数", range: 1...200, step: 1, defaultValue: 15, unit: .lines)
     /// アイコンを四角にしたときの、radiusの一辺に対する割合。0.5で円になる。
     public static let avatarCornerRatio = AppearanceValue(id: "timeline.avatarCornerRatio", title: "アイコンの角の丸み", range: AvatarShape.cornerRatioRange, step: 0.05, defaultValue: AvatarShape.roundedSquare.cornerRatio, unit: .ratio, namedValues: .init([.init(AvatarShape.circle.cornerRatio, "円"), .init(AvatarShape.roundedSquare.cornerRatio, "角丸の四角")], customValueTitle: "一辺に対する割合"))
     /// 注意書きのボックスのradius。
@@ -233,6 +190,10 @@ public enum AppearanceCatalog {
     /// 引用とXの投稿のカードの内側の余白。
     public static let xPostPadding = AppearanceValue(id: "timeline.xPostPadding", title: "内側の余白", range: 0...100, step: 1, spacing: .s2, isDetail: true)
     /// 引用とXの投稿のカードの、作者の行に出すアイコンの一辺。
+    /// 翻訳のアイコンの大きさの、本文の文字の大きさに対する倍率（docs/text-container.mdの「翻訳のアイコン」）。
+    public static let translationMarkScale = AppearanceValue(id: "timeline.translationMarkScale", title: "大きさ", range: 0.5...4, step: 0.1, defaultValue: 1, unit: .ratio)
+    /// 引用とXの投稿の囲みの翻訳のアイコンの、囲みの本文の文字の大きさに対する倍率。
+    public static let quoteTranslationMarkScale = AppearanceValue(id: "timeline.quoteTranslationMarkScale", title: "大きさ", range: 0.5...4, step: 0.1, defaultValue: 1, unit: .ratio)
     public static let xPostAvatarSize = AppearanceValue(id: "timeline.xPostAvatarSize", title: "アイコンの大きさ", range: 0...200, step: 1, defaultValue: 18, role: .free)
     /// 投票の選択肢どうしのあいだ。
     public static let pollOptionSpacing = AppearanceValue(id: "timeline.pollOptionSpacing", title: "選択肢のあいだ", range: 0...100, step: 1, spacing: .s2, isDetail: true)
@@ -272,49 +233,35 @@ public enum AppearanceCatalog {
     // ほかの部品の値を借りていた部品が、自分で持つ項目。既定値は、借りていた値の既定値と同じにする（docs/appearance.mdの「項目の並び」）。
 
     public static let contextSymbolText = AppearanceValue(id: "text.contextSymbol", title: "記号の大きさ", range: -40...40, step: 1, defaultValue: 0, unit: .textOffset)
-    public static let contextUnicodeEmojiScale = AppearanceValue(id: "timeline.contextUnicodeEmojiScale", title: "絵文字の倍率", range: 0.5...4, step: 0.1, defaultValue: 1, unit: .ratio)
-    public static let contextCustomEmojiScale = AppearanceValue(id: "timeline.contextCustomEmojiScale", title: "カスタム絵文字の倍率", range: 0...4, step: 0.1, defaultValue: 1, unit: .ratio)
     public static let visibilityText = AppearanceValue(id: "text.visibility", title: "記号の大きさ", range: -40...40, step: 1, defaultValue: 0, unit: .textOffset)
-    public static let editedText = AppearanceValue(id: "text.edited", title: "“*”の文字", range: -40...40, step: 1, defaultValue: 0, unit: .textOffset)
     public static let attachmentSymbolsText = AppearanceValue(id: "text.attachmentSymbols", title: "記号の大きさ", range: -40...40, step: 1, defaultValue: 0, unit: .textOffset)
-    public static let spoilerBoxText = AppearanceValue(id: "text.spoiler", title: "注意書きの文字", range: -40...40, step: 1, defaultValue: 0, unit: .textOffset)
-    public static let spoilerUnicodeEmojiScale = AppearanceValue(id: "timeline.spoilerUnicodeEmojiScale", title: "絵文字の倍率", range: 0.5...4, step: 0.1, defaultValue: 1, unit: .ratio)
-    public static let spoilerCustomEmojiScale = AppearanceValue(id: "timeline.spoilerCustomEmojiScale", title: "カスタム絵文字の倍率", range: 0...4, step: 0.1, defaultValue: 1, unit: .ratio)
-    public static let spoilerTextText = AppearanceValue(id: "text.spoilerText", title: "注意書きの文字", range: -40...40, step: 1, defaultValue: 0, unit: .textOffset)
-    public static let spoilerTextUnicodeEmojiScale = AppearanceValue(id: "timeline.spoilerTextUnicodeEmojiScale", title: "絵文字の倍率", range: 0.5...4, step: 0.1, defaultValue: 1, unit: .ratio)
-    public static let spoilerTextCustomEmojiScale = AppearanceValue(id: "timeline.spoilerTextCustomEmojiScale", title: "カスタム絵文字の倍率", range: 0...4, step: 0.1, defaultValue: 1, unit: .ratio)
-    public static let filterWarningText = AppearanceValue(id: "text.filterWarning", title: "警告の文字", range: -40...40, step: 1, defaultValue: 0, unit: .textOffset)
-    public static let filterWarningButtonText = AppearanceValue(id: "text.filterWarningButton", title: "開くボタンの文字", range: -40...40, step: 1, defaultValue: -2, unit: .textOffset)
     public static let filterWarningButtonSpacing = AppearanceValue(id: "timeline.filterWarningButtonSpacing", title: "文字と開くボタンのあいだ", range: 0...100, step: 1, spacing: .s1, isDetail: true)
     public static let filterWarningPadding = AppearanceValue(id: "timeline.filterWarningPadding", title: "ボックスの内側の余白", range: 0...100, step: 1, spacing: .s2, isDetail: true)
     public static let filterWarningCornerRadius = AppearanceValue(id: "timeline.filterWarningCornerRadius", title: "ボックスの角の丸み", range: 0...100, step: 1, defaultValue: 8, role: .free, isDetail: true)
-    public static let pollOptionText = AppearanceValue(id: "text.pollOption", title: "選択肢の文字", range: -40...40, step: 1, defaultValue: 0, unit: .textOffset)
-    public static let pollUnicodeEmojiScale = AppearanceValue(id: "timeline.pollUnicodeEmojiScale", title: "絵文字の倍率", range: 0.5...4, step: 0.1, defaultValue: 1, unit: .ratio)
-    public static let pollCustomEmojiScale = AppearanceValue(id: "timeline.pollCustomEmojiScale", title: "カスタム絵文字の倍率", range: 0...4, step: 0.1, defaultValue: 1, unit: .ratio)
-    public static let quoteUnicodeEmojiScale = AppearanceValue(id: "timeline.quoteUnicodeEmojiScale", title: "絵文字の倍率", range: 0.5...4, step: 0.1, defaultValue: 1, unit: .ratio)
-    public static let quoteCustomEmojiScale = AppearanceValue(id: "timeline.quoteCustomEmojiScale", title: "カスタム絵文字の倍率", range: 0...4, step: 0.1, defaultValue: 1, unit: .ratio)
 
+    /// 部品に結び付かない分類と、部品の画面に並べる、テキストの項目のほかの項目。テキストの項目は`AppearanceTexts`の宣言から作る。
     public static let groups: [AppearanceGroup] = [
         AppearanceGroup(id: "row", title: "余白", values: [rowPaddingTop, rowPaddingBottom, rowPaddingLeading, rowPaddingTrailing]),
-        AppearanceGroup(id: "context", title: "前置き", values: [contextSymbolText, contextText, contextSecondaryText, contextPartsSpacing, contextLabelText, contextUnicodeEmojiScale, contextCustomEmojiScale, boosterAvatarSize]),
+        AppearanceGroup(id: "context", title: "前置き", values: [contextSymbolText, contextPartsSpacing, boosterAvatarSize]),
         AppearanceGroup(id: "avatar", title: "アイコン", values: [avatarSize, replyLineWidth, replyLineGap]),
-        AppearanceGroup(id: "name", title: "名前の行", values: [namePrimaryText, nameSecondaryText, timeText, visibilityText, editedText, nameUnicodeEmojiScale, nameCustomEmojiScale]),
-        AppearanceGroup(id: "body", title: "本文", values: [bodyText, bodyLineSpacing, paragraphSpacing, quoteIndent, quoteBarWidth, unicodeEmojiScale, customEmojiScale, emojiOnlyScale, emojiOnlyLimit, bodyTruncationThreshold, bodyTruncatedLines, filterNoteText]),
-        AppearanceGroup(id: "spoiler", title: "注意書き", values: [spoilerBoxText, spoilerUnicodeEmojiScale, spoilerCustomEmojiScale, spoilerButtonText, spoilerButtonSpacing, spoilerPadding, spoilerCornerRadius, spoilerTextText, spoilerTextUnicodeEmojiScale, spoilerTextCustomEmojiScale, filterWarningText, filterWarningButtonText, filterWarningButtonSpacing, filterWarningPadding, filterWarningCornerRadius]),
+        AppearanceGroup(id: "name", title: "名前の行", values: [visibilityText]),
+        AppearanceGroup(id: "body", title: "本文", values: [bodyLineSpacing, paragraphSpacing, quoteIndent, quoteBarWidth, emojiOnlyScale, emojiOnlyLimit, translationMarkScale]),
+        AppearanceGroup(id: "spoiler", title: "注意書き", values: [spoilerButtonSpacing, spoilerPadding, spoilerCornerRadius, filterWarningButtonSpacing, filterWarningPadding, filterWarningCornerRadius]),
         AppearanceGroup(id: Self.mediaGroupID, title: Self.mediaGroupTitle, values: [mediaTileSpacing, mediaTallestAspectRatio, mediaWidestAspectRatio, mediaBesideSide, attachmentSymbolsText]),
-        AppearanceGroup(id: "linkCard", title: "リンクカード", values: [linkCardTitleText, linkCardDetailText, linkCardTitleLines, linkCardDescriptionLines, linkCardLineSpacing, linkCardImageWidthRatio, linkCardPadding]),
+        AppearanceGroup(id: "linkCard", title: "リンクカード", values: [linkCardTitleLines, linkCardDescriptionLines, linkCardLineSpacing, linkCardImageWidthRatio, linkCardPadding]),
         // Xの投稿のカードも同じ値を使うが、Xの投稿は設定でオンにしたときだけ出すため、名前には書かない。
-        AppearanceGroup(id: Self.xPostGroupID, title: "引用", values: [xPostNameText, xPostBodyText, quoteUnicodeEmojiScale, quoteCustomEmojiScale, xPostAvatarSize, xPostPadding]),
-        AppearanceGroup(id: "poll", title: "投票", values: [pollOptionText, pollUnicodeEmojiScale, pollCustomEmojiScale, pollFooterText, pollOptionSpacing, pollOptionPadding, pollOptionHorizontalPadding, pollOptionCornerRadius, pollFooterSpacing]),
+        AppearanceGroup(id: Self.xPostGroupID, title: "引用", values: [xPostAvatarSize, xPostPadding, quoteTranslationMarkScale]),
+        AppearanceGroup(id: "poll", title: "投票", values: [pollOptionSpacing, pollOptionPadding, pollOptionHorizontalPadding, pollOptionCornerRadius, pollFooterSpacing]),
         // 列はサーバーが絵文字のリアクションに対応しているときだけ出るが、設定はアカウントによらないので、いつも並べる。
-        AppearanceGroup(id: "reactions", title: "絵文字のリアクション", values: [reactionText, reactionSpacing, reactionPadding, reactionHorizontalPadding]),
+        AppearanceGroup(id: "reactions", title: "絵文字のリアクション", values: [reactionSpacing, reactionPadding, reactionHorizontalPadding]),
         AppearanceGroup(id: Self.actionBarGroupID, title: "アクションバー", values: [actionBarIconSize, actionBarPadding]),
         AppearanceGroup(id: "reactionGlow", title: "お気に入りとブーストの光", values: [reactionGlowHeight, reactionGlowDarkOpacity, reactionGlowLightOpacity, reactionGlowBlendWidth, reactionGlowIconSize, reactionGlowIconOpacity]),
         // 投稿の部品の外（お知らせ、プロフィール、入力欄など）にも効く選択肢だけの分類。数値の項目はない。
         AppearanceGroup(id: Self.appGroupID, title: "アプリ全体", values: [avatarCornerRatio]),
     ]
 
-    public static let values: [AppearanceValue] = groups.flatMap(\.values)
+    /// 「投稿の見た目」と「引用の見た目」の数値の項目。テキストの項目を含む。
+    public static let values: [AppearanceValue] = AppearanceTexts.post.flatMap(\.values) + groups.flatMap(\.values)
 
     /// 引用とXの投稿のカードの部品の区画。
     public static let xPostGroupID = "xPost"

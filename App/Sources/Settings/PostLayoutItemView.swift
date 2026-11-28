@@ -36,7 +36,7 @@ extension LayoutEditorKind {
     /// 木の子の画面の名前。
     static func title(of id: PartLayoutTree<Part>.ID, in tree: PartLayoutTree<Part>) -> String {
         switch id {
-        case .part(let part): title(of: part)
+        case .part(let part), .text(let part): title(of: part)
         case .box: PostLayoutEditorTexts.title(of: tree.item(id)?.box?.kind ?? .vertical)
         case .spacer: PostLayoutEditorTexts.spacer
         }
@@ -298,20 +298,98 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
 
     @ViewBuilder
     private func childSection(_ item: PostLayoutTree.Item) -> some View {
-        let parent = tree.location(of: id).flatMap { tree.item($0.parent)?.box }
-        if parent?.grid != nil {
+        let parentItem = tree.location(of: id).flatMap { tree.item($0.parent) }
+        let parent = parentItem?.box
+        // インラインの子は、表示だけを持つ（docs/text-container.mdの「インラインの子」）。
+        if parentItem?.isTextContainer == true {
+            visibilitySection(item, isInline: true)
+            // 最大文字数は、インラインの子にも効く（docs/text-container.mdの「インラインの子」）。
+            if item.isTextContainer {
+                Section {
+                    characterLimitRows(item) { tree.setting(lineLimit: $0, inlineGap: item.inlineGap, of: id).map(onChange) }
+                }
+            }
+        } else if parent?.grid != nil {
             gridChildSection(item)
         } else {
             stackChildSection(item, parentAxis: parent?.axis ?? .vertical)
         }
-        if !item.isSpacer {
-            visibilitySection(item)
+        if !item.isSpacer, parentItem?.isTextContainer != true {
+            visibilitySection(item, isInline: false)
+            if item.isTextContainer {
+                textContainerSection(item)
+            }
+        }
+    }
+
+    /// 文字のコンテナの、切る行数と末尾の扱い、インラインのすき間（docs/text-container.mdの「編集画面」）。
+    @ViewBuilder
+    private func textContainerSection(_ item: PostLayoutTree.Item) -> some View {
+        let limit = item.lineLimit
+        let set = { (limit: PostLayout.LineLimit, gap: PostLayout.Spacing) in tree.setting(lineLimit: limit, inlineGap: gap, of: id).map(onChange) }
+        Section {
+            countRow(PostLayoutEditorTexts.truncationThreshold, value: limit.threshold, range: 0...PostLayoutFile.maximumLines) { threshold in
+                var changed = limit
+                changed.threshold = threshold
+                // 切り始めたときの行数は、切り始める行数から始める。
+                if limit.threshold == 0 { changed.truncatedLines = threshold }
+                set(changed, item.inlineGap)
+            }
+            if limit.truncates {
+                countRow(PostLayoutEditorTexts.truncatedLines, value: limit.truncatedLines, range: 1...PostLayoutFile.maximumLines) { lines in
+                    var changed = limit
+                    changed.truncatedLines = lines
+                    set(changed, item.inlineGap)
+                }
+                Picker(PostLayoutEditorTexts.truncationEnding, selection: Binding { limit.ending } set: { ending in
+                    var changed = limit
+                    changed.ending = ending
+                    set(changed, item.inlineGap)
+                }) {
+                    ForEach(LayoutTextEnding.allCases, id: \.self) { ending in
+                        Text(PostLayoutEditorTexts.title(of: ending)).tag(ending)
+                    }
+                }
+            }
+            characterLimitRows(item) { set($0, item.inlineGap) }
+            spacingPicker(PostLayoutEditorTexts.inlineGap, value: item.inlineGap, mark: .inlineGap) { gap in
+                set(limit, gap)
+            }
+        }
+    }
+
+    /// 文字のコンテナの、最大文字数と切ったときの末尾、ぼかす幅（docs/text-container.mdの「文字のコンテナ」）。ぼかす幅は、行数か最大文字数で「ぼかす」を選んだときだけ並べる。
+    @ViewBuilder
+    private func characterLimitRows(_ item: PostLayoutTree.Item, set: @escaping (PostLayout.LineLimit) -> Void) -> some View {
+        let limit = item.lineLimit
+        countRow(PostLayoutEditorTexts.maximumCharacters, value: limit.maximumCharacters, range: 0...PostLayoutFile.maximumCharacters) { count in
+            var changed = limit
+            changed.maximumCharacters = count
+            set(changed)
+        }
+        if limit.limitsCharacters {
+            Picker(PostLayoutEditorTexts.characterEnding, selection: Binding { limit.characterEnding } set: { ending in
+                var changed = limit
+                changed.characterEnding = ending
+                set(changed)
+            }) {
+                ForEach(LayoutLineLimit.characterEndings, id: \.self) { ending in
+                    Text(PostLayoutEditorTexts.title(of: ending)).tag(ending)
+                }
+            }
+        }
+        if limit.usesFade {
+            numberRow(PostLayoutEditorTexts.fadeWidth, value: limit.fadeWidth, range: Self.spacingRange) { width in
+                var changed = limit
+                changed.fadeWidth = width
+                set(changed)
+            }
         }
     }
 
     /// 子を出す条件と、本文と注意書きの文字を折り返さないか。
     @ViewBuilder
-    private func visibilitySection(_ item: PostLayoutTree.Item) -> some View {
+    private func visibilitySection(_ item: PostLayoutTree.Item, isInline: Bool) -> some View {
         Section {
             Picker(PostLayoutEditorTexts.visibility, selection: Binding {
                 item.visibility
@@ -322,7 +400,7 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
                     Text(PostLayoutEditorTexts.title(of: visibility)).tag(visibility)
                 }
             }
-            if case .part(let part) = id, Kind.Part.singleLineParts.contains(part) {
+            if item.isTextContainer, !isInline {
                 Toggle(PostLayoutEditorTexts.singleLine, isOn: Binding {
                     item.isSingleLine
                 } set: { isSingleLine in

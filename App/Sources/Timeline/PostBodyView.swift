@@ -47,6 +47,8 @@ struct PostBodyContent {
         ([filterWarning] + (filterWarning?.isCollapsed == true ? [] : [spoiler])).compactMap(\.self)
     }
     var text: NSAttributedString
+    /// 最大文字数で切った本文の、切る前の全文。読み上げで読む（docs/text-container.mdの「インラインの子」）。切っていなければnil。
+    var untruncatedText: NSAttributedString?
     /// 本文が訳文ならfalse、訳文を待っている原文ならtrue。`text`の先頭の空き（`RichTextRenderer.marksTranslation`）に、翻訳のマークを重ねる。出さなければnil。
     var translationMarkPulses: Bool?
     /// `text`を先に並べた結果。先に並べていなければnil。
@@ -55,8 +57,10 @@ struct PostBodyContent {
     var maximumLines = 0
     /// 長い本文を切って「続きを読む」を出す行数。nilなら切らない。`maximumLines`とは一緒に使わない。
     var truncation: BodyTruncation?
-    /// 切った本文の末尾に「続きを読む」を出す。出さなければ、その場では広げられない。
-    var showsReadMore = true
+    /// 切った本文の最後の行の末尾の扱い。「続きを読む」のときだけ、その場で広げられる。
+    var truncationEnding = LayoutTextEnding.readMore
+    /// 「ぼかす」で切ったときの、最後の行の文字の末尾を薄くする幅。
+    var truncationFadeWidth = CGFloat(LayoutOverflow.defaultFadeWidth)
     /// 添付ファイルがなければnil。
     var media: MediaGridView.Content?
     /// 本文と添付ファイルのあいだの余白。本文がなければ取らない。
@@ -86,6 +90,8 @@ struct PostBodyContent {
     var reactionsTransitionDuration: TimeInterval = 0
     /// 一番下に置く補足の1行。自分の投稿が自分のフィルターに一致していることか、通知で再掲する投稿に引用があることを示す。なければnil。
     var filterNote: NSAttributedString?
+    /// 最大文字数で切った注記の、切る前の全文。読み上げで読む。切っていなければnil。
+    var untruncatedFilterNote: NSAttributedString?
     /// 上の部品と、フィルターの注記のあいだ。
     var filterNoteSpacing: CGFloat = 0
     /// 一番下に置くアクションバー。出さなければnil（docs/post-action-bar.md）。
@@ -121,6 +127,8 @@ struct EmbedActions {
     var selectNote: ((Int) -> Void)?
     /// カードの切った本文の「続きを読む」が選択されたときに呼ぶ。
     var expandBody: (() -> Void)?
+    /// 囲みの名前とハンドルの「続きを読む」が押されたときに、部品を渡して呼ぶ。
+    var expandText: ((QuoteLayoutPart) -> Void)?
 }
 
 final class PostBodyView: UIView {
@@ -289,6 +297,7 @@ final class PostBodyView: UIView {
             .bodyText: content?.text.length == 0 ? nil : textLabel.previewFrame(in: space),
             .truncatedBody: textLabel.isTruncatedByLength ? textLabel.previewFrame(in: space) : nil,
             .readMore: textLabel.readMoreFrame.map { [textLabel.convert($0, to: space)] },
+            .translationMark: translationMark.isHidden ? nil : [translationMark.convert(translationMark.bounds, to: space)],
             .bodyGlyphs: content?.text.length == 0 ? nil : textGlyphsFrame(in: space),
             .card: linkCard?.previewFrame(in: space),
             .poll: poll?.previewFrame(in: space),
@@ -461,6 +470,30 @@ final class PostBodyView: UIView {
     func isBodyTextOutsideLinks(at point: CGPoint, in view: UIView) -> Bool {
         let local = view.convert(point, to: textLabel)
         return Self.shown(textLabel) != nil && textLabel.bounds.contains(local) && textLabel.link(at: local) == nil
+    }
+
+    /// 引用の囲みの文字のコンテナ`part`の、インラインのすき間の枠。`view`の座標で返す。
+    func quoteInlineGapFrames(of part: QuoteLayoutPart, in view: UIView) -> [CGRect] {
+        guard let embedView = Self.shown(embedView) else { return [] }
+        return embedView.inlineGapFrames(of: part).map { embedView.convert($0, to: view) }
+    }
+
+    /// 本文の文字の中の、インラインのすき間の枠。`view`の座標で返す。
+    func inlineGapFrames(in view: UIView) -> [CGRect] {
+        guard Self.shown(textLabel) != nil else { return [] }
+        return textLabel.inlineGapFrames().map { textLabel.convert($0, to: view) }
+    }
+
+    /// 本文の文字の中の、`part`のビューを重ねる空きの枠。`view`の座標で返す。空きがなければnil。
+    func inlineOverlayFrame(of part: String, in view: UIView) -> CGRect? {
+        guard Self.shown(textLabel) != nil else { return nil }
+        return textLabel.inlineOverlayFrame(of: part).map { textLabel.convert($0, to: view) }
+    }
+
+    /// 本文の文字の、`view`の座標`point`にあるインラインの子の部品の名前と、本文のラベル。インラインの子の上でなければnil。
+    func inlineChild(at point: CGPoint, in view: UIView) -> (part: String, label: EmojiLabel)? {
+        guard Self.shown(textLabel) != nil else { return nil }
+        return textLabel.inlineChild(at: view.convert(point, to: textLabel)).map { ($0, textLabel) }
     }
 
     private static func shown<View: UIView>(_ view: View?) -> View? {
@@ -636,6 +669,7 @@ final class PostBodyView: UIView {
         view.onOpenLink = { [weak self] destination in self?.embedActions.openLink?(destination) }
         view.onOpenAccount = { [weak self] in self?.embedActions.openAccount?() }
         view.onToggleSpoiler = { [weak self] kind in self?.embedActions.toggleSpoiler?(kind) }
+        view.onExpandText = { [weak self] part in self?.embedActions.expandText?(part) }
         view.onSelectNote = { [weak self] index in self?.embedActions.selectNote?(index) }
         view.onExpandBody = { [weak self] in self?.embedActions.expandBody?() }
         let interaction = ObjectInteraction(on: view, tapsSelf: false)
@@ -666,7 +700,8 @@ final class PostBodyView: UIView {
 
     private func loadedFilterNoteLabel() -> UILabel {
         if let filterNoteLabel { return filterNoteLabel }
-        let label = UILabel()
+        // 最大文字数で切って「ぼかす」注記を描けるよう、EmojiLabelにする。
+        let label = EmojiLabel()
         label.numberOfLines = 0
         install(label)
         filterNoteLabel = label
@@ -678,10 +713,27 @@ final class PostBodyView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    /// 本文をほかの文字のコンテナのインラインの子にしたときに、本文を描いているかもしれないラベル。置く側が渡す（docs/text-container.mdの「インラインの子」）。
+    var inlineBodyHosts: (() -> [EmojiLabel])?
+    /// 本文を選んでいる間の、本文をインラインの子として描いているラベルと、選ぶ前のその文字と切る決まり。本文を自分のラベルに描いていればnil。
+    private var selectionHost: (label: EmojiLabel, text: NSAttributedString?, truncation: BodyTruncation?)?
+
+    /// 本文をインラインの子として描いているラベル。本文を自分のラベルに描いていればnil。
+    private var inlineBodyHost: EmojiLabel? {
+        inlineBodyHosts?().first { !$0.isHidden && $0.attributedText?.inlineBodyRange != nil }
+    }
+
     /// 「テキストを選択」で本文を選べる状態にできるか。本文を表示していて、行数で切っていないときだけできる。
-    /// 切った本文は、切った部分を選べず、高さを変えずに全文を出せないため。
+    /// 切った本文は、切った部分を選べず、高さを変えずに全文を出せないため。本文をほかの文字のコンテナのインラインの子にしたときは、そのコンテナで決める。
+    /// 1行で描くコンテナは、入りきらない分を見せずにはみ出させるので、切った本文と同じく選べない。
     var canSelectText: Bool {
-        guard let content, !textLabel.isHidden, content.maximumLines == 0, !textLabel.isTruncatedByLength else { return false }
+        guard let content else { return false }
+        if let host = inlineBodyHost {
+            guard host.numberOfLines == 0, (host as? LinkLabel)?.isTruncatedByLength != true, let text = host.attributedText,
+                  !text.containsCharacterLimitedText(isOwn: { $0[.inlineBody] != nil }) else { return false }
+            return !text.selectingInlineBodyOnly.stringWithoutTranslationMark.allSatisfy(\.isWhitespace)
+        }
+        guard !textLabel.isHidden, content.maximumLines == 0, !textLabel.isTruncatedByLength, !content.text.containsCharacterLimitedText(isOwn: { $0[.inlineChild] == nil }) else { return false }
         return !content.text.stringWithoutTranslationMark.allSatisfy(\.isWhitespace)
     }
 
@@ -695,26 +747,56 @@ final class PostBodyView: UIView {
 
     /// 本文の上に重ねた選べるテキストビューの、自分の座標での枠。選んでいなければnil。
     var textSelectionFrame: CGRect? {
-        selectionTextView?.frame
+        guard let selectionTextView, let superview = selectionTextView.superview else { return nil }
+        return superview.convert(selectionTextView.frame, to: self)
     }
 
     /// 本文のラベルを、同じ文字列を同じ位置に並べる選べるテキストビューに差し替え、全体を選ぶ。決まりはdocs/menus.mdの「本文の文字を選ぶ」にある。
     /// ラベルは並べ方の基準に使っているので外さず、透明にして残す。透明なラベルは選択も受けないため、リンクは開かない。
     /// サーバーが縮めて見せるURLは、先にラベルを元の文字に戻した本文にしてから差し替える。
+    /// 本文をほかの文字のコンテナのインラインの子にしたときは、そのラベルを差し替え、本文の部分だけを選べるようにする。
     func beginTextSelection() {
         guard canSelectText, selectionTextView == nil, let content else { return }
-        showExpandedText(content.text.expandingCopiedLinks)
-        guard let text = textLabel.textForTextKit else { return }
+        let label: EmojiLabel
+        let text: NSAttributedString
+        if let host = inlineBodyHost {
+            selectionHost = (host, host.attributedText, (host as? LinkLabel)?.truncation)
+            showExpandedHostText(host.attributedText?.expandingCopiedLinks, in: host)
+            guard let hostText = host.textForTextKit else {
+                endHostTextSelection()
+                return
+            }
+            label = host
+            text = hostText.selectingInlineBodyOnly
+        } else {
+            showExpandedText(content.text.expandingCopiedLinks)
+            guard let bodyText = textLabel.textForTextKit else { return }
+            label = textLabel
+            text = bodyText
+        }
         let view = SelectableTextView(text: text)
-        addSubview(view)
-        view.touchableHeight = { [weak textLabel] in textLabel?.bounds.height }
-        textLabel.alpha = 0
+        if label === textLabel {
+            addSubview(view)
+        } else {
+            (label.superview ?? self).insertSubview(view, aboveSubview: label)
+        }
+        view.touchableHeight = { [weak label] in label?.bounds.height }
+        label.alpha = 0
         selectionTextView = view
         layoutIfNeeded()
+        layoutTextSelection()
         view.beginSelectingAll()
         // 選び始めるときにテキストビューの選択が一度空になることがあるため、選んでから終わりを受け取る。
         view.onEnd = { [weak self] in self?.endTextSelection() }
         onTextSelectionChange?()
+    }
+
+    /// 選べるテキストビューを、差し替えたラベルの位置に置く。本文をほかの文字のコンテナのインラインの子にしたときは、そのラベルを置く側が、置いたあとに呼ぶ。
+    func layoutTextSelection() {
+        guard let selectionTextView, let superview = selectionTextView.superview else { return }
+        let label = selectionHost?.label ?? textLabel
+        let frame = label.superview === superview ? label.frame : label.convert(label.bounds, to: superview)
+        selectionTextView.frame = CGRect(origin: frame.origin, size: CGSize(width: frame.width, height: selectionTextView.sizeThatFits(CGSize(width: frame.width, height: .greatestFiniteMagnitude)).height))
     }
 
     /// 本文を選べる状態をやめ、ラベルに戻す。
@@ -723,15 +805,62 @@ final class PostBodyView: UIView {
         selectionTextView = nil
         view.onEnd = nil
         view.removeFromSuperview()
-        textLabel.alpha = 1
-        if expandedText != nil, let content {
-            expandedText = nil
-            textLabel.attributedText = content.text
-            textLabel.truncation = content.truncation
-            textLabel.usePreparedLayout(content.preparedLayout)
-            invalidateRowHeight()
+        if selectionHost != nil {
+            endHostTextSelection()
+        } else {
+            textLabel.alpha = 1
+            if expandedText != nil, let content {
+                expandedText = nil
+                textLabel.attributedText = content.text
+                textLabel.truncation = content.truncation
+                textLabel.usePreparedLayout(content.preparedLayout)
+                invalidateRowHeight()
+            }
         }
         onTextSelectionChange?()
+    }
+
+    /// 本文を描いているほかの文字のコンテナのラベルを、選ぶ前の文字と切る決まりに戻す。
+    private func endHostTextSelection() {
+        guard let host = selectionHost else { return }
+        selectionHost = nil
+        host.label.alpha = 1
+        guard expandedText != nil else { return }
+        expandedText = nil
+        host.label.attributedText = host.text
+        (host.label as? LinkLabel)?.truncation = host.truncation
+        invalidateRowHeight()
+    }
+
+    /// 縮めたURLを元の文字に戻した文字があれば、本文を描いているほかの文字のコンテナのラベルをその文字にして、行の高さを測り直させる。
+    private func showExpandedHostText(_ expanded: NSAttributedString?, in label: EmojiLabel) {
+        guard let expanded else { return }
+        expandedText = expanded
+        label.attributedText = expanded
+        (label as? LinkLabel)?.truncation = nil
+        invalidateRowHeight()
+    }
+
+    /// 本文を選んでいる間に、置く側が、本文を描いているほかの文字のコンテナのラベルに文字を入れ直したあとに呼ぶ。
+    /// 同じ文字なら選んだままにし、違う文字になったか、選べなくなったときはやめる。本文を描き直すとき（`apply`）は自分で呼ぶので、置く側は、本文を描き直さずにラベルだけを描き直したとき（時刻の更新など）に呼ぶ。
+    /// - Parameter labelsRedrawn: 置く側が、本文を描くラベルを描き直した。立てなければ、ラベルが広げた文字のままのときは、描き直していないとみなして何もしない。
+    func refreshHostTextSelection(statusChanged: Bool = false, labelsRedrawn: Bool = false) {
+        guard let host = selectionHost else { return }
+        // 時刻の更新で時刻だけを描き直したときは、本文を描くラベルは広げた文字のまま残る。
+        if !labelsRedrawn, let expandedText, host.label.attributedText?.string == expandedText.string { return }
+        let fresh = host.label.attributedText
+        let expanded = fresh?.expandingCopiedLinks
+        // 入れ直した文字に戻すため、選ぶ前の文字を今の文字にする。
+        selectionHost = (host.label, fresh, (host.label as? LinkLabel)?.truncation)
+        let unchanged = !statusChanged && fresh?.string == host.text?.string && expanded?.string == expandedText?.string
+        guard unchanged, inlineBodyHost === host.label, canSelectText else {
+            endTextSelection()
+            return
+        }
+        showExpandedHostText(expanded, in: host.label)
+        if let text = host.label.textForTextKit {
+            selectionTextView?.replaceText(text.selectingInlineBodyOnly)
+        }
     }
 
     /// 縮めたURLを元の文字に戻した本文があれば、ラベルをその本文にして、行の高さを測り直させる。
@@ -805,7 +934,9 @@ final class PostBodyView: UIView {
             // 同じ投稿の再描画（画像が届いた、数が変わったなど）では選んだままにし、別の投稿に替わったときと、本文が変わったか選べなくなったときにやめる。
             // 選んだままにするときも、絵文字の画像や絵文字そのものは替わりうるので、ラベルと同じ中身にそろえる。
             // 縮めたURLの隠した部分だけが編集されたときも、元のURLに戻して出している文字が変わり、選んだ範囲がずれるのでやめる。
-            if isSelectingText {
+            if isSelectingText, selectionHost != nil {
+                refreshHostTextSelection(statusChanged: previous?.statusID != content.statusID, labelsRedrawn: true)
+            } else if isSelectingText {
                 let expanded = content.text.expandingCopiedLinks
                 if previous?.statusID != content.statusID || previous?.text.string != content.text.string || expanded?.string != expandedText?.string || !canSelectText {
                     endTextSelection()
@@ -833,7 +964,8 @@ final class PostBodyView: UIView {
             textLabel.numberOfLines = content.isSingleLine ? 1 : content.maximumLines
         }
         textLabel.truncation = content.truncation
-        textLabel.showsReadMore = content.showsReadMore
+        textLabel.truncationEnding = content.truncationEnding
+        textLabel.truncationFadeWidth = content.truncationFadeWidth
         // ベースラインを置く前に、先に並べた結果を渡す。渡さないと、ベースラインを置くために、ここで並べることになる。
         textLabel.usePreparedLayout(content.preparedLayout)
         let shownWarning = applyBox(content.filterWarning, to: content.filterWarning.map { _ in loadedFilterWarningView() } ?? filterWarningView)
@@ -868,7 +1000,7 @@ final class PostBodyView: UIView {
         let keepsEmbedFade = isSameStatus && previous?.embed != nil && !(previous?.isCollapsed ?? false)
         applyEmbed(embed, fadesIn: fadesInEmbed, keepsFade: keepsEmbedFade, leavingCard: leavingCard)
         applyReactions(content.reactions, style: content.reactionsStyle)
-        applyFilterNote(content.filterNote)
+        applyFilterNote(content.filterNote, spoken: content.untruncatedFilterNote ?? content.filterNote)
         applyActionBar(content.actionBar)
         invalidateIntrinsicContentSize()
         setNeedsLayout()
@@ -901,9 +1033,8 @@ final class PostBodyView: UIView {
             // 投稿の行と同じく、上の端は中身の見た目の上端（本文の字面など）にそろえる。ラベルの枠は、その分だけ上にはみ出す。
             place(result.frames.mapValues { $0.offsetBy(dx: 0, dy: -result.measure.visualTop) })
         }
-        if let selectionTextView {
-            let frame = textLabel.frame
-            selectionTextView.frame = CGRect(origin: frame.origin, size: CGSize(width: frame.width, height: selectionTextView.sizeThatFits(CGSize(width: frame.width, height: .greatestFiniteMagnitude)).height))
+        if selectionHost == nil {
+            layoutTextSelection()
         }
         translationMark.layout(over: textLabel, in: self)
         startPendingReactionsFadeOut()
@@ -1020,7 +1151,7 @@ final class PostBodyView: UIView {
         leavingCardSnapshot = nil
     }
 
-    private func applyFilterNote(_ note: NSAttributedString?) {
+    private func applyFilterNote(_ note: NSAttributedString?, spoken: NSAttributedString?) {
         guard let note else {
             filterNoteLabel?.isHidden = true
             return
@@ -1029,7 +1160,7 @@ final class PostBodyView: UIView {
         filterNoteLabel.isHidden = false
         filterNoteLabel.attributedText = note
         // 先頭の記号は画像の文字なので、読み上げでは除く。
-        filterNoteLabel.accessibilityLabel = note.string.trimmingCharacters(in: CharacterSet(charactersIn: "\u{FFFC}").union(.whitespaces))
+        filterNoteLabel.accessibilityLabel = (spoken ?? note).string.trimmingCharacters(in: CharacterSet(charactersIn: "\u{FFFC}").union(.whitespaces))
     }
 
     /// アクションバーに中身を入れる。注意書きで折りたたんでいても出す。投稿への操作で、中身を開かなくても使えるため。
@@ -1056,7 +1187,7 @@ final class PostBodyView: UIView {
 
     /// 読み上げで、切った本文を広げる操作。切っていなければnil。
     func readMoreAccessibilityAction() -> UIAccessibilityCustomAction? {
-        guard isBodyTruncated, content?.showsReadMore != false else { return nil }
+        guard isBodyTruncated, content?.truncationEnding == .readMore else { return nil }
         return UIAccessibilityCustomAction(name: ReadMoreButton.title) { [weak self] _ in
             self?.onExpandBody?()
             return true
@@ -1083,7 +1214,7 @@ final class PostBodyView: UIView {
             case .filter: [box.text.stringSpeakingListSeparators]
             }
         }
-        let parts = boxes + (content.isCollapsed ? [] : [content.text.stringWithoutTranslationMark])
+        let parts = boxes + (content.isCollapsed ? [] : [(content.untruncatedText ?? content.text).stringWithoutTranslationMark])
         return parts.filter { !$0.isEmpty }.joinedAsTextList
     }
 
@@ -1142,7 +1273,7 @@ extension PostBodyView {
         case .reactions: measureReactions(width: width)
         case .filterNote: measureFilterNote(width: width)
         case .actionBar: Self.shown(actionBarView).map { Self.box($0, width: width) }
-        case .contextSymbol, .boosterAvatar, .contextText, .avatar, .name, .handle, .time, .visibility, .edited, .spoilerText, .attachmentSymbols: nil
+        case .contextSymbol, .boosterAvatar, .contextText, .avatar, .name, .handle, .time, .visibility, .edited, .spoilerText, .attachmentSymbols, .translationMark: nil
         }
     }
 

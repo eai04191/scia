@@ -43,7 +43,7 @@ struct AppearanceEditorTests {
         let traits = UITraitCollection(preferredContentSizeCategory: category)
         var sizes: [CGFloat] = []
         for offset in -2...2 {
-            settings.setValue(Double(offset), for: NotificationAppearanceCatalog.headerText)
+            settings.setValue(Double(offset), for: AppearanceTexts.notificationHeader.size)
             sizes.append(PostTypography(settings: settings).font(.notificationHeader, compatibleWith: traits).pointSize)
         }
         #expect(Set(sizes).count == sizes.count, "\(category.rawValue)で、1ptずつ変えた大きさ\(sizes)に同じものがあります")
@@ -52,7 +52,7 @@ struct AppearanceEditorTests {
     @Test func bodyOffsetMovesEveryRole() throws {
         let settings = try makeSettings()
         let before = PostTypography(settings: settings)
-        settings.setValue(3, for: AppearanceCatalog.bodyText)
+        settings.setValue(3, for: AppearanceTexts.body.size)
         let after = PostTypography(settings: settings)
         for role in PostTypography.Role.allCases {
             #expect(after.standardPointSize(role) == before.standardPointSize(role) + 3)
@@ -62,7 +62,7 @@ struct AppearanceEditorTests {
     /// iPhoneの文字サイズを大きくすると、設定の差を付けた文字も大きくなる。
     @Test func typographyFollowsContentSizeCategory() throws {
         let settings = try makeSettings()
-        settings.setValue(2, for: AppearanceCatalog.namePrimaryText)
+        settings.setValue(2, for: AppearanceTexts.name.size)
         let typography = PostTypography(settings: settings)
         let larger = UITraitCollection(preferredContentSizeCategory: .accessibilityLarge)
         #expect(typography.font(.namePrimary, compatibleWith: larger).pointSize > typography.font(.namePrimary, compatibleWith: large).pointSize)
@@ -71,7 +71,7 @@ struct AppearanceEditorTests {
     /// 投稿の組み立ては、設定の文字の大きさで本文を描く。
     @Test func builderUsesBodyText() throws {
         let settings = try makeSettings()
-        settings.setValue(4, for: AppearanceCatalog.bodyText)
+        settings.setValue(4, for: AppearanceTexts.body.size)
         let timeline = TimelineViewController(settings: settings, refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
         let status = try #require(StatusFactory.make(count: 1, startingAt: 100).first)
         let configuration = timeline.contentConfiguration(for: status, base: .cell())
@@ -131,7 +131,9 @@ struct AppearanceEditorTests {
             let highlight = try #require(AppearanceHighlight(item), "\(item.id)に示す場所がありません")
             #expect(highlight.locate(in: rows) != nil, "\(item.id)の場所が見本にありません")
         }
-        for choice in AppearanceChoice.allCases {
+        // 「通知の見た目」のテキストの選択肢は、通知の見本で確かめる（`NotificationAppearanceEditorTests`）。
+        let notificationChoices = Set(NotificationAppearancePage.all.flatMap(\.choices))
+        for choice in AppearanceChoice.allCases where !notificationChoices.contains(choice) {
             #expect(choice.highlight.locate(in: rows) != nil, "\(choice)の場所が見本にありません")
         }
     }
@@ -241,9 +243,9 @@ struct AppearanceEditorTests {
             preview.view.layoutIfNeeded()
         }
         apply(fitRevision: 0)
-        settings.setValue(40, for: AppearanceCatalog.bodyText)
+        settings.setValue(40, for: AppearanceTexts.body.size)
         apply(fitRevision: 0)
-        settings.setValue(20, for: AppearanceCatalog.bodyText)
+        settings.setValue(20, for: AppearanceTexts.body.size)
         apply(fitRevision: 1)
         // 渡すのは並べ終えたあとなので、2回目が届くまで待つ。値を変えたときに渡していれば、3回渡る。
         try await waitUntil { heights.count >= 2 }
@@ -525,7 +527,7 @@ struct AppearanceEditorTests {
     /// 名前の後ろに添える部分を名前より大きくしても、本文はその文字の字面の下から始まる。
     @Test func largeSecondaryNameDoesNotOverlapBody() throws {
         let settings = try makeSettings()
-        settings.setValue(30, for: AppearanceCatalog.nameSecondaryText)
+        settings.setValue(30, for: AppearanceTexts.handle.size)
         let row = try #require(layOutSamples(settings).first { $0[.nameSecondary] != nil && $0[.bodyGlyphs] != nil })
         let secondary = try #require(row[.nameSecondary]?.first)
         let body = try #require(row[.bodyGlyphs]?.first)

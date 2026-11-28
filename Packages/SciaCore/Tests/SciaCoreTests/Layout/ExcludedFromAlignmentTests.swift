@@ -55,6 +55,66 @@ struct ExcludedFromAlignmentTests {
         #expect(bands == [CGRect(x: 0, y: -8, width: 300, height: 8)])
     }
 
+    /// グリッドの列のすき間の帯は、すき間に載る区間を抜く。右の列の子で付けた記号がすき間へはみ出した区間と、2列にまたがる子の区間。
+    /// 抜かないと、記号やまたぐ子の上に網がかかり、そこもすき間に見える。
+    /// 0のすき間の細い帯でも同じく抜く。すき間の値で帯の本数が変わると、値を変えたときの動きで補えない。
+    @Test(arguments: [20.0, 0.0]) func columnGapSkipsHangingSymbolAndSpanningChild(spacing: CGFloat) throws {
+        var row = StackLayoutStack<PostLayoutPart>(axis: .horizontal, overflow: .visible, children: [
+            StackLayoutChild(.part(.contextSymbol), length: .fit, excludedFromAlignment: true),
+            StackLayoutChild(.part(.contextText), length: .fit, spacingBefore: 4),
+        ])
+        row.guideTag = [1]
+        var grid = StackLayoutGrid<PostLayoutPart>(columns: [.fit, .fill], columnSpacing: spacing, children: [
+            StackLayoutChild(.spacer),
+            StackLayoutChild(.stack(row)),
+            StackLayoutChild(.part(.avatar)),
+            StackLayoutChild(.part(.name)),
+            StackLayoutChild(.part(.body), columnSpan: 2),
+        ])
+        grid.guideTag = []
+        let result = try #require(StackLayout.layout(Node.grid(grid), width: 300) { part, _ in
+            StackLayoutMeasure(size: CGSize(width: part == .avatar ? 40 : 10, height: part == .avatar ? 40 : 10))
+        })
+        let symbol = try #require(result.frames[.contextSymbol])
+        let avatar = try #require(result.frames[.avatar])
+        #expect(symbol.maxX == 40 + spacing - 4)
+        let bands = AppearanceLayoutMark.gap(.main).rects(in: result.guides.map { $0.namingParts() }, path: [], minimumThickness: 2)
+        // 0のすき間では、記号は左の列に収まり、帯にかからない。
+        let expected = spacing > 0
+            ? CGRect(x: 40, y: symbol.maxY, width: 20, height: avatar.maxY - symbol.maxY)
+            : CGRect(x: 39, y: 0, width: 2, height: avatar.maxY)
+        #expect(bands == [expected])
+    }
+
+    /// 記号が前置きの文字より小さいとき、抜くのは記号を描く区間だけにする。並びの高さいっぱいの枠で抜くと、記号の上下のすき間まで消える。
+    @Test func columnGapSkipsOnlyDrawnSymbol() throws {
+        var row = StackLayoutStack<PostLayoutPart>(axis: .horizontal, alignment: .firstBaseline, overflow: .visible, children: [
+            StackLayoutChild(.part(.contextSymbol), length: .fit, excludedFromAlignment: true),
+            StackLayoutChild(.part(.contextText), length: .fit, spacingBefore: 4),
+        ])
+        row.guideTag = [1]
+        var grid = StackLayoutGrid<PostLayoutPart>(columns: [.fit, .fill], columnSpacing: 20, children: [
+            StackLayoutChild(.spacer),
+            StackLayoutChild(.stack(row)),
+            StackLayoutChild(.part(.avatar)),
+            StackLayoutChild(.part(.name)),
+        ])
+        grid.guideTag = []
+        let result = try #require(StackLayout.layout(Node.grid(grid), width: 300) { part, _ in
+            let size = switch part {
+            case .avatar: CGSize(width: 40, height: 40)
+            case .contextSymbol: CGSize(width: 10, height: 10)
+            default: CGSize(width: 10, height: 30)
+            }
+            return StackLayoutMeasure(size: size, firstBaseline: size.height * 0.8)
+        })
+        let symbol = try #require(result.frames[.contextSymbol])
+        #expect(symbol.minY > 0)
+        let bands = AppearanceLayoutMark.gap(.main).rects(in: result.guides.map { $0.namingParts() }, path: [], minimumThickness: 2)
+        #expect(bands.map(\.minY) == [0, symbol.maxY])
+        #expect(bands.first?.maxY == symbol.minY)
+    }
+
     /// 付けた子はその並びのはみ出しの扱いを受けないが、祖先のはみ出しの扱いは受ける。
     @Test func skipsOwnClipButNotAncestorClip() throws {
         let row = Node.stack(StackLayoutStack(axis: .horizontal, overflow: .clip, children: [

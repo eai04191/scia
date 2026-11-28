@@ -69,17 +69,18 @@ struct TimelineContentTests {
         #expect(content.body.string == makeViewController().body(of: status, base: .cell()).string)
     }
 
-    /// 再掲する本文は、「通知の見た目」の行数で切る。
+    /// 再掲する本文は、通知のレイアウトの本文の行数で切る（docs/text-container.mdの「文字のコンテナ」）。
     @Test func quotedBodyIsTruncatedBySetting() throws {
         let status = try #require(StatusFactory.make(count: 1, startingAt: 100).first)
         let notification = MastodonNotification(id: "1", type: .reblog, createdAt: Date(timeIntervalSince1970: 0), account: status.account, status: status)
         let settings = AppSettings.isolated()
-        settings.setValue(5, for: NotificationAppearanceCatalog.quotedBodyLines)
+        settings.notificationLayout = try #require(PartLayoutTree(NotificationLayout.standard).setting(lineLimit: LayoutLineLimit(threshold: 5, truncatedLines: 5, ending: .ellipsis), inlineGap: .none, of: .part(.body))).layout
         let vc = TimelineViewController(settings: settings, refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
 
         let content = try #require(vc.contentConfiguration(for: notification, base: .cell()) as? NotificationContentConfiguration)
 
-        #expect(content.body.maximumLines == 5)
+        #expect(content.body.truncation == BodyTruncation(threshold: 5, lines: 5))
+        #expect(content.body.truncationEnding == .ellipsis)
     }
 
     @Test func followNotificationShowsAccountAddress() throws {

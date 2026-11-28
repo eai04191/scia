@@ -209,7 +209,7 @@ struct AppearancePageEditorView<Placement: View>: View {
         _samples = State(initialValue: AppearanceSamples(settings: settings, tuning: tuning, now: now()))
         // 開いたときに名前のない値なら、「カスタム」を選んだ状態で始める。値が名前の付いた値になっても、数値の行を消さないため。
         _customValueItems = State(initialValue: Set((page?.values ?? []).filter { item in
-            item.namedValues.map { $0.option(for: settings.value(of: item)) == nil } ?? false
+            item.namedValues.map { $0.customValueTitle != nil && $0.option(for: settings.value(of: item)) == nil } ?? false
         }.map(\.id)))
     }
 
@@ -241,6 +241,10 @@ struct AppearancePageEditorView<Placement: View>: View {
                         ForEach(choices, id: \.self) { choice in
                             choiceRow(choice)
                         }
+                    }
+                    let texts = page?.texts ?? []
+                    ForEach(texts) { text in
+                        textSections(text, isNamed: texts.count > 1)
                     }
                     Section {
                         ForEach(page?.mainValues ?? []) { item in
@@ -338,10 +342,10 @@ struct AppearancePageEditorView<Placement: View>: View {
     @ViewBuilder
     private func valueRows(_ item: AppearanceValue) -> some View {
         Group {
-            if let namedValues = item.namedValues {
+            if let namedValues = item.namedValues, namedValues.customValueTitle != nil {
                 namedValueRow(item, namedValues)
-                if choosesCustom(item, namedValues) {
-                    valueRow(item, title: namedValues.customValueTitle)
+                if choosesCustom(item, namedValues), let customValueTitle = namedValues.customValueTitle {
+                    valueRow(item, title: customValueTitle)
                 }
             } else {
                 valueRow(item)
@@ -407,13 +411,50 @@ struct AppearancePageEditorView<Placement: View>: View {
         focused = focused == focus ? nil : focus
     }
 
-    /// 数値ではなく選んで決める項目。その画面の項目の先頭に置く。何を、どの順で、どんな名前で並べるかは`AppearancePage`にある。
+    /// 数値ではなく選んで決める項目のうち、テキストの選択肢のほか。その画面の項目の先頭に置く。何を、どの順で、どんな名前で並べるかは`AppearancePage`にある。
     private var choices: [AppearanceChoice] {
-        (page?.choices ?? []).filter { $0 != .drawsReactionGlowInHDR || ReactionGlowView.mayDrawInHDR }
+        (page?.otherChoices ?? []).filter { $0 != .drawsReactionGlowInHDR || ReactionGlowView.mayDrawInHDR }
     }
 
-    @ViewBuilder
     private func choiceRow(_ choice: AppearanceChoice) -> some View {
+        AppearanceChoiceRow(choice: choice, settings: settings, onFocus: { focused = .choice(choice) }, onToggleFocus: { toggleFocus(.choice(choice)) })
+    }
+
+    /// テキストの「文字」と「絵文字」のセクション（docs/appearance.mdの「テキスト」）。
+    @ViewBuilder
+    private func textSections(_ text: AppearanceText, isNamed: Bool) -> some View {
+        Section {
+            ForEach(text.textValues) { item in
+                valueRows(item)
+            }
+        } header: {
+            Text(SettingsTexts.Appearance.textSection(of: text, isNamed: isNamed))
+        }
+        if !text.emojiValues.isEmpty || !text.emojiChoices.isEmpty {
+            Section {
+                ForEach(text.emojiChoices, id: \.self) { choice in
+                    choiceRow(choice)
+                }
+                ForEach(text.emojiValues) { item in
+                    valueRows(item)
+                }
+            } header: {
+                Text(SettingsTexts.Appearance.emojiSection(of: text, isNamed: isNamed))
+            }
+        }
+    }
+}
+
+/// 選んで決める項目の1行。スイッチか、名前の付いた選択肢から選ぶ行で描く。
+struct AppearanceChoiceRow: View {
+    let choice: AppearanceChoice
+    @Bindable var settings: AppSettings
+    /// 値を変えたときと、メニューを開いたときに呼ぶ。
+    let onFocus: () -> Void
+    /// 名前をタップしたときに呼ぶ。示していれば、示すのをやめる。
+    let onToggleFocus: () -> Void
+
+    var body: some View {
         switch choice.control {
         case .toggle(let keyPath):
             // スイッチは選択するとすぐ切り替わるので、切り替えたときに触っている項目にする。メニューで選ぶ項目は、メニューを開いたときにする。
@@ -422,10 +463,10 @@ struct AppearancePageEditorView<Placement: View>: View {
             } set: { newValue in
                 guard settings[keyPath: keyPath] != newValue else { return }
                 settings[keyPath: keyPath] = newValue
-                focused = .choice(choice)
+                onFocus()
             }
-            TitledToggleRow(title: choice.title, isOn: isOn, isModified: settings.isModified(choice)) { toggleFocus(.choice(choice)) }
-                .contextMenu { resetButton(choice) }
+            TitledToggleRow(title: choice.title, isOn: isOn, isModified: settings.isModified(choice), onTapTitle: onToggleFocus)
+                .contextMenu { resetButton }
                 .disabled(!choice.isEnabled(in: settings.appearance, layout: settings.postLayout))
         case .options(let options):
             PopUpChoiceRow(
@@ -433,25 +474,20 @@ struct AppearancePageEditorView<Placement: View>: View {
                 selection: Binding { options.selectedIndex(settings) } set: { options.select($0, settings) },
                 options: zip(options.titles, options.subtitles(settings)).enumerated().map { (value: $0.offset, title: $0.element.0, subtitle: $0.element.1) },
                 isModified: settings.isModified(choice),
-                onOpen: { focus(choice) },
-                onTapTitle: { toggleFocus(.choice(choice)) }
+                onOpen: onFocus,
+                onTapTitle: onToggleFocus
             )
-            .contextMenu { resetButton(choice) }
+            .contextMenu { resetButton }
             .disabled(!choice.isEnabled(in: settings.appearance, layout: settings.postLayout))
         }
     }
 
-    private func resetButton(_ choice: AppearanceChoice) -> some View {
+    private var resetButton: some View {
         Button(SettingsTexts.Appearance.followParent(name: settings.parentPresetName), systemImage: "arrow.uturn.backward") {
             settings.reset(choice)
-            focused = .choice(choice)
+            onFocus()
         }
         .disabled(!settings.isModified(choice))
-    }
-
-    /// 選択肢のメニューを開いたときに、その場所を示す。選んで閉じても示したままにする。
-    private func focus(_ choice: AppearanceChoice) {
-        focused = .choice(choice)
     }
 }
 
@@ -503,6 +539,33 @@ struct AppearanceValueRow: View {
     var title: String?
 
     var body: some View {
+        Group {
+            // 名前の付いた値だけから選ぶ項目（文字の太さ）は、選択の行で描く。「カスタム」の数値の行は出さない。
+            if let namedValues = item.namedValues, namedValues.customValueTitle == nil {
+                PopUpChoiceRow(
+                    title: title ?? item.title,
+                    selection: value,
+                    options: namedValues.options.map { (value: $0.value, title: $0.title, subtitle: nil) },
+                    isModified: settings.isModified(item),
+                    onOpen: onFocus,
+                    onTapTitle: onToggleFocus,
+                    // 値を変えても行の高さを変えない。押している部品が指の下から動かないようにするため。
+                    reservesWidestOption: true
+                )
+            } else {
+                numberRow
+            }
+        }
+        .contextMenu {
+            Button(SettingsTexts.Appearance.followParent(name: settings.parentPresetName), systemImage: "arrow.uturn.backward") {
+                settings.reset([item])
+                onFocus()
+            }
+            .disabled(!settings.isModified(item))
+        }
+    }
+
+    private var numberRow: some View {
         HStack {
             // 数値の欄とステッパーのほかの、行の空いている所から横にドラッグして値を変える（docs/appearance.mdの「スクラブ」）。
             ScrubArea(range: item.range, step: item.step, value: { settings.value(of: item) }, set: { settings.setValue($0, for: item) }, onBegin: onFocus) {
@@ -533,13 +596,6 @@ struct AppearanceValueRow: View {
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: onToggleFocus)
-        .contextMenu {
-            Button(SettingsTexts.Appearance.followParent(name: settings.parentPresetName), systemImage: "arrow.uturn.backward") {
-                settings.reset([item])
-                onFocus()
-            }
-            .disabled(!settings.isModified(item))
-        }
     }
 
     private var value: Binding<Double> {
@@ -681,6 +737,7 @@ final class AppearanceSamples {
     ///   - focus: 触っている項目。`elements`を渡したとき、その項目にしか要らない見本を足す。
     func entries(colorScheme: ColorScheme, elements: Set<AppearanceSampleElement>? = nil, focus: AppearanceFocus? = nil) -> [TimelineEntry] {
         timeline.showsActionBarInPreview = AppearancePreviewSamples.showsActionBar(with: elements)
+        timeline.previewTranslatedStatusIDs = samples.translatedStatusIDs(isDark: colorScheme == .dark, elements: elements)
         return samples.statuses(isDark: colorScheme == .dark, elements: elements, focus: focus, appearance: settings.appearance).map { .status($0) }
     }
 

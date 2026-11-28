@@ -18,14 +18,18 @@ public struct BodyTruncation: Sendable, Equatable {
     }
 }
 
-/// 「続きを読む」で広げた本文。
+/// 「続きを読む」で広げた本文と、本文のほかの文字のコンテナ（docs/text-container.mdの「文字のコンテナ」）。
 ///
-/// 投稿は元の投稿のIDで保持し、同じ投稿のブーストや通知の行、引用のカードもそろえる。Xの投稿は投稿のIDで保持する。保持するのはアプリを起動している間だけ。
+/// 投稿は元の投稿のIDで覚え、同じ投稿のブーストや通知の行、引用の囲みもそろえる。Xの投稿は投稿のIDで覚える。本文のほかの文字のコンテナは、投稿と部品の組で覚え、投稿のない通知の行では、通知と部品の組で覚える。覚えるのはアプリを起動している間だけ。
 public struct LongBodyExpansion: Sendable, Equatable {
     /// 広げたものを見分けるキー。
     public enum Key: Hashable, Sendable {
         case status(Status.ID)
         case xPost(String)
+        /// 投稿の、本文のほかの文字のコンテナ。部品は名前（`rawValue`）で持つ。
+        case text(Status.ID, part: String)
+        /// 投稿のない通知の行の、文字のコンテナ。
+        case notificationText(String, part: String)
     }
 
     private var expanded: Set<Key> = []
@@ -50,6 +54,13 @@ public struct LongBodyExpansion: Sendable, Equatable {
     public func truncation(forBodyOf status: Status, isThreadFocus: Bool, rule: BodyTruncation?) -> BodyTruncation? {
         let shown = status.displayed
         guard !isThreadFocus, shown.spoilerText.isEmpty, !isExpanded(.status(shown.id)) else { return nil }
+        return rule
+    }
+
+    /// 投稿の、本文のほかの文字のコンテナ`part`に当てる行数。切らないならnil。本文と同じく、スレッドの画面で開いている投稿、注意書きのある投稿、広げた部品は切らない。ブーストなら元の投稿で決める。
+    public func truncation(forText part: String, of status: Status, isThreadFocus: Bool, rule: BodyTruncation?) -> BodyTruncation? {
+        let shown = status.displayed
+        guard !isThreadFocus, shown.spoilerText.isEmpty, !isExpanded(.text(shown.id, part: part)) else { return nil }
         return rule
     }
 

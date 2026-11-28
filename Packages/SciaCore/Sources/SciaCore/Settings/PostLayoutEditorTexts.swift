@@ -29,6 +29,7 @@ public enum PostLayoutEditorTexts {
         case .reactionGlow: "お気に入りとブーストの光"
         case .visibility: title(of: PostLayoutPart.visibility)
         case .edited: title(of: PostLayoutPart.edited)
+        case .translation: "自動翻訳"
         case .filterWarning: "フィルターの警告"
         case .filterNote: "フィルターの注記"
         case .actionBar: "アクションバー"
@@ -62,6 +63,7 @@ public enum PostLayoutEditorTexts {
         case .reactions: "絵文字のリアクション"
         case .filterNote: "フィルターの注記"
         case .actionBar: "アクションバー"
+        case .translationMark: "翻訳のアイコン"
         }
     }
 
@@ -176,6 +178,29 @@ public enum PostLayoutEditorTexts {
     public static let excludedFromAlignment = "整列の基準にしない"
     public static let visibility = "表示"
     public static let singleLine = "折り返さない"
+    public static let truncationThreshold = "この行数を超えたら切る"
+    public static let truncatedLines = "切ったときの行数"
+    public static let truncationEnding = "切ったときの末尾"
+    public static let maximumCharacters = "最大文字数"
+    public static let characterEnding = "文字数で切ったときの末尾"
+    public static let inlineGap = "インラインのすき間"
+    /// インラインの子の行に添える、文字の先頭か末尾か。
+    public static let inlineLeading = "先頭"
+    public static let inlineTrailing = "末尾"
+
+    /// 文字のコンテナの、自分の文字の行。インラインの子の先頭と末尾の境に並べる。
+    public static func ownText(of partTitle: String) -> String {
+        "\(partTitle)の文字"
+    }
+
+    public static func title(of ending: LayoutTextEnding) -> String {
+        switch ending {
+        case .clip: "切る"
+        case .fade: "ぼかす"
+        case .ellipsis: "“…”を付ける"
+        case .readMore: "続きを読む"
+        }
+    }
 
     public static func title(of visibility: PostLayout.Visibility) -> String {
         switch visibility {

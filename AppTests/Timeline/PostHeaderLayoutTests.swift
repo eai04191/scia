@@ -143,9 +143,10 @@ struct PostHeaderLayoutTests {
         }
         let plain = try frames(displayName: "名前") { _ in }
         // 大きくした絵文字と大きな時刻は、名前の行のラベルの上の空きと字面の上端を、名前だけのときと違う高さにする。
+        let nameEmojiScale = try #require(AppearanceTexts.name.emojiScale)
         let large = try frames(displayName: "名前😀") {
-            $0.setValue(2, for: AppearanceCatalog.nameUnicodeEmojiScale)
-            $0.setValue(30, for: AppearanceCatalog.timeText)
+            $0.setValue(2, for: nameEmojiScale)
+            $0.setValue(30, for: AppearanceTexts.time.size)
         }
 
         for frames in [plain, large] {
@@ -236,7 +237,7 @@ struct PostHeaderLayoutTests {
     @Test func bodyBesideNameAlignsByBaseline() throws {
         let configuration = try configuration(displayName: "名前") {
             $0.postLayout = PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, alignment: .firstBaseline, gap: .level(.s2), children: [.part(.name), .part(.body)])))
-            $0.setValue(30, for: AppearanceCatalog.bodyText)
+            $0.setValue(30, for: AppearanceTexts.body.size)
         }
         let view = frames(of: configuration).view
         func baseline(of text: String) throws -> CGFloat {

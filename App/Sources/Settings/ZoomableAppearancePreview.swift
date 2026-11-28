@@ -19,6 +19,8 @@ struct AppearanceLayoutBandKey: Equatable {
     enum Kind: Equatable {
         case padding(PaddingBoxEditor.Side)
         case mark(AppearanceLayoutMark)
+        /// コンテナの画面で、項目を触っていないときに示す、そのコンテナのすき間のすべて。列のあいだと行のあいだの数が違えば、補わない。
+        case containerGaps(columns: Int, rows: Int)
     }
 
     var kind: Kind
@@ -617,7 +619,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         let bandKind: AppearanceLayoutBandKey.Kind? = switch layoutBand {
         case .padding(let padding)?: .padding(padding.side)
         case .mark(let mark)?: .mark(mark)
-        case nil: nil
+        case nil: containerGapRects(in: guides).map { .containerGaps(columns: $0.columns.count, rows: $0.rows.count) }
         }
         return GuideGeometry(guides: guides, highlight: highlightGeometry(), band: band, bandKey: band == nil ? nil : bandKind.map { AppearanceLayoutBandKey(kind: $0, focus: guideFocus) })
     }
@@ -679,19 +681,40 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
     /// 値の変更で部品を新しい位置へ動かすときに、層に付く動き。
     private static let partMotionKeyPaths: Set<String> = ["position", "bounds", "bounds.size", "bounds.origin"]
 
+    /// コンテナの画面で開いているコンテナの、すき間の帯。横並びと縦並びは子のあいだを`columns`に、グリッドは列のあいだを`columns`に、行のあいだを`rows`に入れる。
+    /// コンテナの画面でなければnil。
+    private func containerGapRects(in guides: [AppearanceGuideFrame]) -> (columns: [CGRect], rows: [CGRect])? {
+        guard case .container(let path) = guideFocus else { return nil }
+        let containers = guides.map(\.guide)
+        let thin = AppearanceHighlight.minimumGapThickness
+        return (
+            AppearanceLayoutMark.gap(.main).rects(in: containers, path: path, minimumThickness: thin),
+            // 行のすき間はグリッドにだけ塗る。抜く部品を探すため、入れ子のコンテナのガイドも渡す。
+            containers.contains { $0.tag == path && $0.kind == .grid } ? AppearanceLayoutMark.gap(.row).rects(in: containers, path: path, minimumThickness: thin) : []
+        )
+    }
+
     /// 余白のボックスの図で選んだ辺の、見本の座標での帯。指定の画面の子（入れ子のコンテナなら、そのコンテナ）の、親が割り当てた枠のその辺の内側に、余白の太さで取る。
     /// 0の辺は細い線で位置だけを示す。
     private func layoutBandRects(in guides: [AppearanceGuideFrame]) -> [CGRect]? {
         switch layoutBand {
         case .padding(let band)?:
             return paddingBandRects(band, in: guides)
+        case .mark(.inlineGap)?:
+            // インラインのすき間は、文字のコンテナの部品の画面で、文字の中のすき間に塗る。
+            guard case .child(_, let part?, _) = guideFocus else { return nil }
+            let rects = rows.flatMap { row in row.inlineGapFrames(of: part, for: guideRows).map { row.convert($0, to: contentView) } }
+            return rects.isEmpty ? nil : rects
         case .mark(let mark)?:
             // すき間と揃え方は、コンテナの指定の画面で、そのコンテナの中に塗る。
             guard case .container(let path) = guideFocus else { return nil }
             let rects = mark.rects(in: guides.map(\.guide), path: path, minimumThickness: AppearanceHighlight.minimumGapThickness)
             return rects.isEmpty ? nil : rects
         case nil:
-            return nil
+            // コンテナの画面では、項目を触っていなくても、すき間を示す。グリッドは列と行のすき間の両方。
+            guard let gaps = containerGapRects(in: guides) else { return nil }
+            let rects = gaps.columns + gaps.rows
+            return rects.isEmpty ? nil : rects
         }
     }
 
@@ -742,9 +765,19 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         return .init(
             lines: AppearanceGuideLines(guides: geometry.guides.map(\.guide), focus: guideFocus),
             convert: toOverlay,
-            highlight: geometry.band.map { ($0.map(toOverlay), AppearanceHighlight.Style.fill) } ?? geometry.highlight.map { ($0.rects.map(toOverlay), $0.style) },
+            highlight: geometry.band.map { ($0.map(toOverlay), Self.bandStyle(geometry.bandKey)) } ?? geometry.highlight.map { ($0.rects.map(toOverlay), $0.style) },
             accent: view.tintColor
         )
+    }
+}
+
+extension ZoomableAppearancePreviewController {
+    /// 帯の描き方。コンテナのすき間とインラインのすき間は網にし、余白と揃え方は塗る。
+    fileprivate static func bandStyle(_ key: AppearanceLayoutBandKey?) -> AppearanceHighlight.Style {
+        switch key?.kind {
+        case .mark(.gap)?, .mark(.inlineGap)?, .containerGaps?: .hatch
+        case .mark(.alignment)?, .padding?, nil: .fill
+        }
     }
 }
 
@@ -892,6 +925,25 @@ final class AppearanceGuideOverlayView: UIView {
         (text as NSString).draw(at: CGPoint(x: rect.minX + 3, y: rect.minY + 1), withAttributes: Self.labelAttributes)
     }
 
+    /// `path`の中に、右上がりの斜線を並べた網を引く。
+    private func drawHatch(in path: UIBezierPath, frame: CGRect, color: UIColor) {
+        guard let context = UIGraphicsGetCurrentContext() else { return }
+        context.saveGState()
+        path.addClip()
+        let lines = UIBezierPath()
+        let spacing: CGFloat = 4
+        var x = frame.minX - frame.height
+        while x < frame.maxX {
+            lines.move(to: CGPoint(x: x, y: frame.maxY))
+            lines.addLine(to: CGPoint(x: x + frame.height, y: frame.minY))
+            x += spacing
+        }
+        lines.lineWidth = 1
+        color.setStroke()
+        lines.stroke()
+        context.restoreGState()
+    }
+
     /// 触っている項目の場所。大きさや文字の項目は部品の少し外側に枠を引き、すき間や余白の項目は塗る。
     private func drawHighlight(_ highlight: (rects: [CGRect], style: AppearanceHighlight.Style), accent: UIColor) {
         for rect in highlight.rects {
@@ -907,10 +959,19 @@ final class AppearanceGuideOverlayView: UIView {
                 frame = rect.insetBy(dx: -1, dy: -1)
                 fill = 0.25
                 lineWidth = 1
+            case .hatch:
+                frame = rect
+                fill = 0.08
+                lineWidth = 0
             }
             let path = UIBezierPath(roundedRect: frame, cornerRadius: min(4, frame.height / 2, frame.width / 2))
             accent.withAlphaComponent(fill).setFill()
             path.fill()
+            // 網には、まわりの線を引かない。
+            if highlight.style == .hatch {
+                drawHatch(in: path, frame: frame, color: accent.withAlphaComponent(0.6))
+                continue
+            }
             path.lineWidth = lineWidth
             accent.setStroke()
             path.stroke()
@@ -1108,6 +1169,8 @@ protocol AppearancePreviewRow: UIView {
     func previewFrames() -> AppearancePreviewFrames
     /// `rows`のレイアウトで組んだ部分の、見本のガイド線（docs/appearance.mdの「ガイド線」）。行の座標で返す。組んでいなければ空。
     func layoutGuides(for rows: AppearanceGuideRows) -> [AppearanceGuide]
+    /// `rows`のレイアウトで組んだ部分の、文字のコンテナ（部品の名前`part`）の、インラインのすき間の枠。行の座標で返す。
+    func inlineGapFrames(of part: String, for rows: AppearanceGuideRows) -> [CGRect]
 }
 
 extension PostContentView: AppearancePreviewRow {
@@ -1118,10 +1181,23 @@ extension PostContentView: AppearancePreviewRow {
         case .notifications: []
         }
     }
+
+    func inlineGapFrames(of part: String, for rows: AppearanceGuideRows) -> [CGRect] {
+        switch rows {
+        case .posts: PostLayoutPart(rawValue: part).map(inlineGapFrames(of:)) ?? []
+        case .quotes: QuoteLayoutPart(rawValue: part).map(quoteInlineGapFrames(of:)) ?? []
+        case .notifications: []
+        }
+    }
 }
 
 extension NotificationContentView: AppearancePreviewRow {
     func layoutGuides(for rows: AppearanceGuideRows) -> [AppearanceGuide] {
         rows == .notifications ? stackLayoutGuides : []
+    }
+
+    func inlineGapFrames(of part: String, for rows: AppearanceGuideRows) -> [CGRect] {
+        guard rows == .notifications, let part = NotificationLayoutPart(rawValue: part) else { return [] }
+        return inlineGapFrames(of: part)
     }
 }

@@ -20,14 +20,10 @@ public struct AppearanceChoices: Codable, Hashable, Sendable {
     public var embedMediaArrangement: EmbedMediaArrangement = .sameAsPost
     /// リンクカードの一番上に、サイト名を出す。
     public var showsLinkCardSite = true
-    /// 名前の行の先頭の部分を太字にする。
-    public var boldsName = true
     /// アイコンの縁に細い線を引く。
     public var showsAvatarBorder = true
     /// サムネイルに、代替テキストやGIFなどを示すバッジを出す。
     public var showsMediaBadges = true
-    /// リンクカードのタイトルを太字にする。
-    public var boldsLinkCardTitle = true
     /// タイムラインの投稿と投稿のあいだに区切り線を引く。
     public var showsSeparators = true
     /// 返信の前置きに、返信先を示すラベルを出す。
@@ -52,27 +48,9 @@ public struct AppearanceChoices: Codable, Hashable, Sendable {
     public var reactionGlowLightFavouriteColor: ReactionGlowLightFavouriteColor = .orange
     /// アクションバーの返信、ブースト、お気に入りのボタンに件数を添える。
     public var showsActionBarCounts = true
-    /// 本文のカスタム絵文字を出す。出さなければ、ショートコードの文字も出さない。
-    public var showsCustomEmojis = true
-    /// 名前のカスタム絵文字を出す。出さなければ、ショートコードの文字も出さない。
-    public var showsNameCustomEmojis = true
-    /// 前置き、注意書き、注意書きの文字、投票の選択肢、引用とXの投稿の囲みのカスタム絵文字を出す。部品ごとに持つ（docs/appearance.mdの「項目の並び」）。
-    public var showsContextCustomEmojis = true
-    public var showsSpoilerCustomEmojis = true
-    public var showsSpoilerTextCustomEmojis = true
-    public var showsPollCustomEmojis = true
-    public var showsQuoteCustomEmojis = true
-    /// 部品ごとの、アニメーションするカスタム絵文字を動かすか。選んでいなければnilで、サーバーの設定に従う。`animatesCustomEmojis`は、投稿の部品の外に効く。
-    public var animatesNameCustomEmojis: Bool?
-    public var animatesContextCustomEmojis: Bool?
-    public var animatesBodyCustomEmojis: Bool?
-    public var animatesSpoilerCustomEmojis: Bool?
-    public var animatesSpoilerTextCustomEmojis: Bool?
-    public var animatesPollCustomEmojis: Bool?
-    public var animatesQuoteCustomEmojis: Bool?
-    public var animatesReactionCustomEmojis: Bool?
-    /// 切った本文の末尾に「続きを読む」を出す。出さなくても本文は切り、その場では広げられない。
-    public var showsReadMore = true
+    /// テキストごとの、カスタム絵文字を出すかと、アニメーションするカスタム絵文字を動かすか。キーは`AppearanceText.id`で、既定から変えたテキストだけを持つ。
+    /// 項目は宣言から作るので、テキストごとのプロパティにしない（docs/appearance.mdの「テキスト」）。
+    public var textCustomEmojis: [String: TextCustomEmojiChoice] = [:]
     /// 添付ファイルを、開く前にぼかすか。選んでいなければnilで、サーバーの設定に従う（`AppSettings.mediaDisplay`）。
     public var mediaDisplay: MediaDisplay?
     /// お気に入りとブーストの光を出す。
@@ -81,6 +59,24 @@ public struct AppearanceChoices: Codable, Hashable, Sendable {
     public var revealsAllPartsInThread = true
 
     public init() {}
+
+    /// テキストのカスタム絵文字を出すか。出さなければ、ショートコードの文字も出さない。
+    public subscript(showsCustomEmojis text: String) -> Bool {
+        get { textCustomEmojis[text]?.shows ?? true }
+        set { update(text) { $0.shows = newValue } }
+    }
+
+    /// テキストのアニメーションするカスタム絵文字を動かすか。選んでいなければnilで、サーバーの設定に従う。`animatesCustomEmojis`は、投稿の部品の外に効く。
+    public subscript(animatesCustomEmojis text: String) -> Bool? {
+        get { textCustomEmojis[text]?.animates }
+        set { update(text) { $0.animates = newValue } }
+    }
+
+    private mutating func update(_ text: String, _ change: (inout TextCustomEmojiChoice) -> Void) {
+        var choice = textCustomEmojis[text] ?? TextCustomEmojiChoice()
+        change(&choice)
+        textCustomEmojis[text] = choice == TextCustomEmojiChoice() ? nil : choice
+    }
 
     /// 引用とXの投稿のカードの中で使う並べ方。
     public var resolvedEmbedMediaArrangement: MediaArrangement {
@@ -102,6 +98,9 @@ public struct AppearanceChoices: Codable, Hashable, Sendable {
             dictionary[label] = true
         }
         var revealed = Self.decode(dictionary) ?? self
+        for text in AppearanceTexts.all where text.emojis == .custom {
+            revealed[showsCustomEmojis: text.id] = true
+        }
         if revealed.contextNameStyle == .none {
             revealed.contextNameStyle = fallback.contextNameStyle
         }
@@ -154,4 +153,12 @@ public struct AppearanceChoices: Codable, Hashable, Sendable {
         guard let data = try? JSONSerialization.data(withJSONObject: dictionary) else { return nil }
         return try? JSONDecoder().decode(Self.self, from: data)
     }
+}
+
+/// テキストの、カスタム絵文字の選択。
+public struct TextCustomEmojiChoice: Codable, Hashable, Sendable {
+    public var shows = true
+    public var animates: Bool?
+
+    public init() {}
 }

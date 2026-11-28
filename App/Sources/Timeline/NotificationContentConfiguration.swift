@@ -12,6 +12,16 @@ struct NotificationContentConfiguration: UIContentConfiguration {
     var symbolColor: UIColor
     /// 誰が何をしたかの行。名前の前に、文字と同じ高さのアイコンを差し込んである。
     var header: NSAttributedString
+    /// 誰が何をしたかの行を1行で描き、中身の幅で測る（レイアウトの「折り返さない」）。
+    var headerIsSingleLine = false
+    /// 誰が何をしたかの行を切る行数。切らないならnil。
+    var headerTruncation: BodyTruncation?
+    /// 誰が何をしたかの行を切った、最後の行の末尾の扱い。
+    var headerTruncationEnding = LayoutTextEnding.readMore
+    /// 見出しを「ぼかす」で切ったときの、最後の行の文字の末尾を薄くする幅。
+    var headerTruncationFadeWidth = CGFloat(LayoutOverflow.defaultFadeWidth)
+    /// 文字のコンテナの「続きを読む」が押されたときに、部品を渡して呼ぶ。広げた状態を持つのは置く側。
+    var onExpandText: ((NotificationLayoutPart) -> Void)?
     /// 見出しの代わりに読み上げる文。見出しにある画像の文字（カスタム絵文字）を、読める文字にして読むときに渡す。nilなら見出しの文字を読む。
     var headerAccessibilityText: String?
     /// まとめた行で、誰が何をしたかの行の上に並べるアイコン。新しい人から。まとめない行では空。
@@ -106,7 +116,7 @@ final class NotificationContentView: UIView, UIContentView {
     private var groupAvatarInteractions: [ObjectInteraction] = []
     /// 誰が何をしたかの行の、メニューと長押しの操作。
     private var headerInteraction: ObjectInteraction?
-    private let headerLabel = EmojiLabel()
+    private let headerLabel = LinkLabel()
     private let bodyView: PostBodyView
     let reactionGlowView = ReactionGlowView()
     private var current: NotificationContentConfiguration
@@ -174,6 +184,12 @@ final class NotificationContentView: UIView, UIContentView {
         bodyView.onRevealMedia = { [weak self] in self?.current.onRevealMedia?() }
         bodyView.onToggleSpoiler = { [weak self] kind in self?.current.onToggleSpoiler?(kind) }
         bodyView.onOpenLink = { [weak self] destination in self?.current.onOpenLink?(destination) }
+        bodyView.onExpandBody = { [weak self] in
+            guard let self else { return }
+            current.onExpandText?(current.bodyKind == .account ? .handle : .body)
+        }
+        headerLabel.onExpand = { [weak self] in self?.current.onExpandText?(.header) }
+        bodyView.inlineBodyHosts = { [weak self] in [self?.headerLabel].compactMap(\.self) }
         bodyView.onTextSelectionChange = { [weak self] in
             guard let self else { return }
             updateAccessibility(for: current)
@@ -182,7 +198,12 @@ final class NotificationContentView: UIView, UIContentView {
             }
         }
         headerLabel.isUserInteractionEnabled = true
-        headerLabel.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(headerTapped)))
+        headerLabel.receivesTouchesOutsideLinks = true
+        // 本文を見出しのインラインの子にしたときは、本文のリンクも見出しの中にある。
+        headerLabel.onTapLink = { [weak self] destination in self?.current.onOpenLink?(destination) }
+        let headerTap = UITapGestureRecognizer(target: self, action: #selector(headerTapped))
+        headerTap.delegate = self
+        headerLabel.addGestureRecognizer(headerTap)
         headerInteraction = ObjectInteraction(on: headerLabel, tapsSelf: false)
         apply(configuration)
     }
@@ -251,7 +272,11 @@ final class NotificationContentView: UIView, UIContentView {
         symbolView.image = UIImage(systemName: configuration.symbolName, withConfiguration: UIImage.SymbolConfiguration(font: metrics.symbolFont))
         symbolView.tintColor = configuration.symbolColor
         headerLabel.emojiImages = configuration.emojiImages
-        headerLabel.attributedText = configuration.header
+        headerLabel.numberOfLines = configuration.headerIsSingleLine ? 1 : 0
+        headerLabel.truncationEnding = configuration.headerTruncationEnding
+        headerLabel.truncationFadeWidth = configuration.headerTruncationFadeWidth
+        headerLabel.truncation = configuration.headerIsSingleLine ? nil : configuration.headerTruncation
+        headerLabel.setText(containingInlineBody: configuration.header)
         applyGroupAvatars(configuration.groupAvatars, metrics: metrics)
         bodyView.emojiImages = configuration.emojiImages
         bodyView.animatesTextEdit = configuration.animatesTextEdit
@@ -279,8 +304,9 @@ final class NotificationContentView: UIView, UIContentView {
                 return true
             }
         }
-        textAccessibilityElement.accessibilityCustomActions = [groupAccountsAction].compactMap(\.self) + bodyView.spoilerAccessibilityActions() + bodyView.linkAccessibilityActions()
-            + profileAccessibilityActions(for: configuration)
+        textAccessibilityElement.accessibilityCustomActions = [groupAccountsAction].compactMap(\.self) + bodyView.spoilerAccessibilityActions()
+            + readMoreAccessibilityActions(for: configuration) + bodyView.linkAccessibilityActions() + profileAccessibilityActions(for: configuration)
+        accessibilityReflectedTruncations = truncatedParts
         // 枠はlayoutSubviewsで決める。大きさの変わらない再描画（絵文字の画像が届いたときなど）では並べ直しが起きないため、枠を空にせず、並べ直しを頼む。
         // 空にすると、次に並べ直すまで、VoiceOverで指でなぞってもこの行に止まらない。
         setNeedsLayout()
@@ -289,6 +315,26 @@ final class NotificationContentView: UIView, UIContentView {
     }
 
     private lazy var textAccessibilityElement = UIAccessibilityElement(accessibilityContainer: self)
+    /// 読み上げの要素を作ったときに、切って「続きを読む」を出していた部品。
+    private var accessibilityReflectedTruncations: Set<NotificationLayoutPart> = []
+
+    /// 切って「続きを読む」を出している部品。切っているかは並べるまで分からないので、並べたあとに変わったら読み上げを作り直す。
+    private var truncatedParts: Set<NotificationLayoutPart> {
+        var parts: Set<NotificationLayoutPart> = []
+        if headerLabel.readMoreAccessibilityAction(partTitle: nil) != nil { parts.insert(.header) }
+        if bodyView.readMoreAccessibilityAction() != nil { parts.insert(current.bodyKind == .account ? .handle : .body) }
+        return parts
+    }
+
+    /// 読み上げで、誰が何をしたかの行と、本文かハンドルの「続きを読む」を押す操作。
+    private func readMoreAccessibilityActions(for configuration: NotificationContentConfiguration) -> [UIAccessibilityCustomAction] {
+        let body = configuration.bodyKind == .account
+            ? bodyView.readMoreAccessibilityAction().map { action in
+                UIAccessibilityCustomAction(name: PostTexts.readMore(of: NotificationLayoutEditorTexts.title(of: .handle)), actionHandler: action.actionHandler ?? { _ in false })
+            }
+            : bodyView.readMoreAccessibilityAction()
+        return [headerLabel.readMoreAccessibilityAction(partTitle: NotificationLayoutEditorTexts.title(of: .header)), body].compactMap(\.self)
+    }
 
     /// 誰が何をしたかの行と、まとめた行のアイコンのタップで開くプロフィールを、VoiceOverでは操作として開く。
     /// まとめた行では、並べたアイコンの人ごとに出す。行のタップで開く人は、アイコンの先頭の人と同じなので重ねない。
@@ -334,6 +380,10 @@ final class NotificationContentView: UIView, UIContentView {
         let result = layoutResult(width: bounds.width)
         let origin = CGPoint(x: margins.leading, y: margins.top - (result?.measure.visualTop ?? 0))
         place((result?.frames ?? [:]).mapValues { $0.offsetBy(dx: origin.x, dy: origin.y) }, overflows: result?.overflows ?? [:], origin: origin)
+        bodyView.layoutTextSelection()
+        if truncatedParts != accessibilityReflectedTruncations {
+            updateAccessibility(for: current)
+        }
         let bodyTextFrame = bodyView.convert(bodyView.textFrame, to: self)
         textAccessibilityElement.accessibilityFrameInContainerSpace = headerLabel.frame.union(bodyTextFrame).union(symbolView.frame)
     }
@@ -385,6 +435,15 @@ extension NotificationContentView {
         }
     }
 
+    /// 文字のコンテナ`part`の、インラインのすき間の枠。このビューの座標で返す。
+    func inlineGapFrames(of part: NotificationLayoutPart) -> [CGRect] {
+        switch part {
+        case .header: headerLabel.inlineGapFrames().map { headerLabel.convert($0, to: self) }
+        case .handle, .body: bodyView.inlineGapFrames(in: self)
+        case .symbol, .groupAvatars, .spoiler, .thumbnails, .quoteNote: []
+        }
+    }
+
     /// 部品を`width`の中で測る。出さない部品はnil。
     private func measure(_ part: NotificationLayoutPart, width: CGFloat) -> StackLayoutMeasure? {
         switch part {
@@ -420,10 +479,12 @@ extension NotificationContentView {
     /// 誰が何をしたかの行。折り返して、見た目の上端と下端は字面で測る。
     private func measureHeader(width: CGFloat) -> StackLayoutMeasure? {
         guard let text = headerLabel.attributedText, text.length > 0 else { return nil }
-        let height = headerLabel.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-        let baselines = headerLabel.textKitBaselines(width: max(width, 1))
+        // 1行で描くときは、投稿の行の名前と同じく中身の幅で測り、入りきらない分はコンテナのはみ出しの扱いに任せる。
+        let measuredWidth = current.headerIsSingleLine ? ceil(headerLabel.intrinsicContentSize.width) : width
+        let height = headerLabel.sizeThatFits(CGSize(width: measuredWidth, height: .greatestFiniteMagnitude)).height
+        let baselines = headerLabel.textKitBaselines(width: max(measuredWidth, 1))
         return StackLayoutMeasure(
-            size: CGSize(width: width, height: height),
+            size: CGSize(width: measuredWidth, height: height),
             visualTop: baselines.first - headerLabel.glyphsTopInset,
             visualBottom: baselines.lastFromBottom - current.metrics.headerFont.pointSize * GlyphMetrics.emBoxDescent,
             firstBaseline: baselines.first
@@ -575,4 +636,11 @@ extension NotificationContentView: ReactionGlowHosting {
     var isShowingReactionGlow: Bool { reactionGlowView.isShowing }
     func setReactionGlowSeparator(leading: CGFloat?) { reactionGlowView.setSeparator(leading: leading) }
     var reactionGlowSeparatorFrame: CGRect? { reactionGlowView.separatorLineFrame }
+}
+
+extension NotificationContentView: UIGestureRecognizerDelegate {
+    /// 誰が何をしたかの行のタップは、「続きを読む」の上では受けない。
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        !(touch.view is UIControl)
+    }
 }

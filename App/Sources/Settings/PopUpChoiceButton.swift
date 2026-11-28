@@ -8,6 +8,8 @@ struct PopUpChoiceButton<Value: Hashable>: UIViewRepresentable {
     @Binding var selection: Value
     let options: [(value: Value, title: String, subtitle: String?)]
     let onOpen: () -> Void
+    /// 選んでいる値によらず、いちばん広い選択肢の幅を取る。選び直すたびに幅が変わって、隣の名前の折り返しと行の高さが変わらないようにする。
+    var reservesWidestOption = false
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -21,6 +23,7 @@ struct PopUpChoiceButton<Value: Hashable>: UIViewRepresentable {
         button.showsMenuAsPrimaryAction = true
         button.changesSelectionAsPrimaryAction = true
         button.setContentHuggingPriority(.required, for: .horizontal)
+        button.contentHorizontalAlignment = .trailing
         button.addAction(UIAction { [weak coordinator = context.coordinator] _ in coordinator?.onOpen?() }, for: .menuActionTriggered)
         return button
     }
@@ -35,7 +38,14 @@ struct PopUpChoiceButton<Value: Hashable>: UIViewRepresentable {
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIButton, context: Context) -> CGSize? {
-        uiView.intrinsicContentSize
+        let size = uiView.intrinsicContentSize
+        guard reservesWidestOption, var configuration = uiView.configuration else { return size }
+        configuration.indicator = .popup
+        let widest = options.map { option in
+            configuration.title = option.title
+            return UIButton(configuration: configuration).intrinsicContentSize.width
+        }.max() ?? size.width
+        return CGSize(width: max(size.width, ceil(widest)), height: size.height)
     }
 
     @MainActor
@@ -54,11 +64,13 @@ struct PopUpChoiceRow<Value: Hashable>: View {
     let onOpen: () -> Void
     /// ボタンのほかの場所をタップしたときに呼ぶ。
     let onTapTitle: () -> Void
+    /// ボタンに、いちばん広い選択肢の幅を取る（`PopUpChoiceButton.reservesWidestOption`）。
+    var reservesWidestOption = false
 
     var body: some View {
         HStack {
             ModifiedTitle(title: title, isModified: isModified)
-            PopUpChoiceButton(selection: $selection, options: options, onOpen: onOpen)
+            PopUpChoiceButton(selection: $selection, options: options, onOpen: onOpen, reservesWidestOption: reservesWidestOption)
                 .accessibilityLabel(title)
         }
         // 数値の行と同じく、行のどこをタップしても示す。ボタンの上のタップはボタンが受ける。

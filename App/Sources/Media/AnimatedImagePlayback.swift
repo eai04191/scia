@@ -18,9 +18,14 @@ enum AnimatedImagePlayback {
         settings.animatesCustomEmojis && isAllowed
     }
 
-    /// 投稿の部品の文字列が、カスタム絵文字を動かすか。投稿の部品は、部品ごとの選択に従う（`AppSettings.animatesCustomEmojis(in:)`）。
+    /// 投稿の部品の文字列が、カスタム絵文字を動かすか。投稿の部品は、部品のテキストの選択に従う（`AppSettings.animatesCustomEmojis(in:)`）。
     static func animatesCustomEmojis(_ settings: AppSettings, in part: PostLayoutPart) -> Bool {
         settings.animatesCustomEmojis(in: part) && isAllowed
+    }
+
+    /// テキストの文字列が、カスタム絵文字を動かすか。テキストの選択に従う（`AppSettings.emojis(of:)`）。
+    static func animatesCustomEmojis(_ settings: AppSettings, in text: AppearanceText) -> Bool {
+        settings.emojis(of: text).animatesCustom && isAllowed
     }
 
     /// `isAllowed`が変わりうるときの通知。

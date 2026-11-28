@@ -108,7 +108,7 @@ final class SelectableTextView: UITextView, UITextViewDelegate, @MainActor UIEdi
     /// 本文の全体を選び、編集メニューを出す。Macでは出さない。右クリックやキー操作でコピーなどを行えるため。
     func beginSelectingAll() {
         becomeFirstResponder()
-        selectedRange = NSRange(location: translationMarkLength, length: attributedText.length - translationMarkLength)
+        selectedRange = ownTextRange
         if !ProcessInfo.processInfo.isiOSAppOnMac {
             presentEditMenu()
         }
@@ -151,17 +151,24 @@ final class SelectableTextView: UITextView, UITextViewDelegate, @MainActor UIEdi
         return point.y <= height
     }
 
-    /// 先頭の自動翻訳のマークの空きの文字数。なければ0。
-    private var translationMarkLength: Int {
-        attributedText.length - attributedText.withoutTranslationMark.length
+    /// 自動翻訳のマークの空きと、先頭と末尾のインラインの子を除いた、本文の範囲（docs/text-container.mdの「インラインの子」）。
+    private var ownTextRange: NSRange {
+        let text = attributedText ?? NSAttributedString()
+        var owned: [NSRange] = []
+        text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attributes, range, _ in
+            if attributes[.translationMark] == nil, attributes[.inlineChild] == nil { owned.append(range) }
+        }
+        guard let first = owned.first, let last = owned.last else { return NSRange(location: 0, length: 0) }
+        return NSRange(location: first.location, length: NSMaxRange(last) - first.location)
     }
 
     func textViewDidChangeSelection(_ textView: UITextView) {
-        // 自動翻訳のマークの空きは本文ではないので、選んだ範囲に入れない。
-        let markLength = translationMarkLength
-        if selectedRange.length > 0, selectedRange.location < markLength {
-            let end = max(NSMaxRange(selectedRange), markLength)
-            selectedRange = NSRange(location: markLength, length: end - markLength)
+        // 自動翻訳のマークの空きとインラインの子は本文ではないので、選んだ範囲に入れない。
+        let owned = ownTextRange
+        if selectedRange.length > 0, selectedRange.location < owned.location || NSMaxRange(selectedRange) > NSMaxRange(owned) {
+            let start = min(max(selectedRange.location, owned.location), NSMaxRange(owned))
+            let end = max(min(NSMaxRange(selectedRange), NSMaxRange(owned)), start)
+            selectedRange = NSRange(location: start, length: end - start)
             return
         }
         // マウスやトラックパッドのクリックとドラッグは、語や範囲に広げる前に一度選択を空にするので、空になってもやめない。
@@ -200,7 +207,7 @@ extension NSAttributedString {
     var copiedPlainText: String {
         var result = ""
         enumerateAttributes(in: NSRange(location: 0, length: length)) { attributes, range, _ in
-            if attributes[.leadingEmojiGuard] != nil || attributes[.overlaidGlyphFiller] != nil || attributes[.translationMark] != nil {
+            if attributes[.leadingEmojiGuard] != nil || attributes[.overlaidGlyphFiller] != nil || attributes[.translationMark] != nil || attributes[.inlineChild] != nil {
                 return
             }
             if let glyph = attributes[.overlaidGlyph] as? OverlaidGlyph {

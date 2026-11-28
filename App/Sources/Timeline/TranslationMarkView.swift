@@ -32,9 +32,14 @@ final class TranslationMarkView: UIImageView {
         pulses = newPulses
     }
 
-    /// `label`の先頭の空きに合わせて置く。`container`はこのビューを載せているビュー。
+    /// `label`の文字の中の空きに合わせて置く。`container`はこのビューを載せているビュー。
     func layout(over label: EmojiLabel, in container: UIView) {
-        guard !isHidden, let frame = label.attachmentFrame(at: 0) else { return }
+        guard !isHidden, let location = label.attributedText?.translationMarkLocation, let frame = label.attachmentFrame(at: location) else { return }
+        // 行数で切って見えなくなった空きには重ねない。
+        guard frame.maxY <= label.bounds.maxY + 0.5 else {
+            isHidden = true
+            return
+        }
         self.frame = label.convert(frame, to: container)
     }
 }

@@ -76,6 +76,29 @@ struct LongBodyExpansionTests {
         #expect(expansion.truncation(forBodyOf: status(id: "10"), isThreadFocus: false, rule: rule) == rule)
     }
 
+    /// 本文のほかの文字のコンテナは、投稿と部品の組で広げる。本文や同じ投稿のほかの部品は広げない。ブーストでは元の投稿で決める。
+    @Test func expandsTextPartsPerStatusAndPart() {
+        var expansion = LongBodyExpansion()
+        let original = status()
+        let boost = status(id: "11", reblog: original)
+
+        expansion.expand(.text(original.id, part: "name"))
+
+        #expect(expansion.truncation(forText: "name", of: boost, isThreadFocus: false, rule: rule) == nil)
+        #expect(expansion.truncation(forText: "contextText", of: original, isThreadFocus: false, rule: rule) == rule)
+        #expect(expansion.truncation(forBodyOf: original, isThreadFocus: false, rule: rule) == rule)
+        #expect(expansion.truncation(forText: "name", of: original, isThreadFocus: true, rule: rule) == nil)
+    }
+
+    /// 注意書きのある投稿では、本文と同じく、ほかの文字のコンテナも切らない。ブーストでは元の投稿の注意書きで決める。
+    @Test func keepsTextPartsOfStatusWithSpoilerWhole() {
+        let original = status(spoilerText: "注意")
+        let boost = status(id: "11", reblog: original)
+
+        #expect(LongBodyExpansion().truncation(forText: "spoilerText", of: boost, isThreadFocus: false, rule: rule) == nil)
+        #expect(LongBodyExpansion().truncation(forText: "name", of: status(), isThreadFocus: false, rule: rule) == rule)
+    }
+
     @Test func passesNoRuleThrough() {
         #expect(LongBodyExpansion().truncation(forBodyOf: status(), isThreadFocus: false, rule: nil) == nil)
     }

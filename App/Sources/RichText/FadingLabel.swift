@@ -17,8 +17,13 @@ final class FadingLabel: EmojiLabel {
     }
 
     /// レイアウトでコンテナの枠からはみ出したときの見せ方。ラベルの座標で書く。はみ出していなければnil。
+    /// 見せる範囲の外のリンクは押せない（`visibleBounds`）。
     var layoutOverflow: StackLayoutOverflow? {
-        didSet { if layoutOverflow != oldValue { setNeedsLayout() } }
+        didSet {
+            guard layoutOverflow != oldValue else { return }
+            visibleBounds = layoutOverflow?.visible
+            setNeedsLayout()
+        }
     }
 
     override init(frame: CGRect) {

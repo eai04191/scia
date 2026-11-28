@@ -5,11 +5,14 @@ import UIKit
 extension TimelineViewController {
     /// 本文を訳文で出す投稿なら、その訳文。ブーストなら元の投稿で決める。
     func translatedBody(of status: Status) -> RichText? {
-        translations?.translation(for: TranslationSource(status.displayed))
+        // 見本は訳さずに、本文と同じ文字を訳文として描く。見せたいのは翻訳のアイコンの置き場所と大きさで、見本の本文を訳すと翻訳の速さや言語の有無で見本が変わるため。
+        if isAppearancePreview, previewTranslatedStatusIDs.contains(status.displayed.id) { return .status(status.displayed) }
+        return translations?.translation(for: TranslationSource(status.displayed))
     }
 
     /// カードの本文の自動翻訳の状態。訳文も出さず、待ってもいなければnil。
     func embedTranslation(of source: TranslationSource) -> PostContentBuilder.EmbedTranslation? {
+        if isAppearancePreview, case .status(let id) = source.id, previewTranslatedStatusIDs.contains(id) { return PostContentBuilder.EmbedTranslation(text: source.text) }
         guard let translations else { return nil }
         if let text = translations.translation(for: source) {
             return PostContentBuilder.EmbedTranslation(text: text)

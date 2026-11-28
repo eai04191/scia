@@ -30,6 +30,8 @@ struct RichTextRenderer: Sendable {
     /// カスタム絵文字の2つの画像のどちらで描くか。描いた文字列を出すラベルが絵文字を動かすなら元の画像、動かさないなら動かない版（docs/animated-custom-emoji.mdの「コマの読み方」）。
     /// 描く場所ごとに渡さず、設定から読む。設定がオンでも絵文字を動かさないラベルに出す文字列だけ、初期化で`animatesEmojis`にfalseを渡す。
     let emojiChoice: EmojiImageChoice
+    /// 動かさない絵文字に、動かさない印を付けるか。テキストの設定で描くとき（`init(font:textColor:settings:text:...)`）だけ付ける。
+    var marksStillEmojis = false
     /// カスタム絵文字ごとの描き方（docs/animated-custom-emoji.mdの「絵文字ごとの描き方」）。描く場所ごとに渡さず、設定から読む。
     /// 絵文字ごとの描き方を効かせない場所（絵文字ピッカーなど）は、描き手を使わずに絵文字を描く。
     let emojiDisplays: CustomEmojiDisplays
@@ -39,6 +41,10 @@ struct RichTextRenderer: Sendable {
     var originalLanguage: String?
     /// 先頭に、自動翻訳のマークの空きを足す。訳文か、訳文を待っている原文で使う。決まりはdocs/auto-translation.mdの「見せ方」にある。
     var marksTranslation = false
+    /// 自動翻訳のマークの大きさの、文字の大きさに対する倍率。
+    var translationMarkScale: CGFloat = 1
+    /// 自動翻訳のマークと文字のあいだ。nilなら空白を1つ置く。投稿の本文では、レイアウトのインラインのすき間にする（docs/text-container.mdの「インラインの子」）。
+    var translationMarkGap: CGFloat?
     /// Unicodeの絵文字を描く絵。描く場所ごとに渡さず、設定から読む。
     var emojiStyle: EmojiStyle
     /// カスタム絵文字を描く画面の、1ptあたりのピクセル数。読む画像の高さを決めるのに使う。
@@ -87,6 +93,32 @@ struct RichTextRenderer: Sendable {
         self.language = language
         self.emojiStyle = emojiStyle ?? settings.appearance.emojiStyle
         self.displayScale = displayScale
+    }
+
+    /// テキストの絵文字の設定（`AppSettings.emojis(of:)`）で描く。決まりはdocs/appearance.mdの「テキスト」にある。
+    /// - Parameter appearance: 設定の代わりに読む選択肢。スレッドで開いた投稿のように、組み立てが選択肢を置き換えるときに渡す。
+    @MainActor
+    init(
+        font: UIFont,
+        textColor: UIColor,
+        settings: AppSettings,
+        text: AppearanceText,
+        paragraphSpacing: CGFloat = 0,
+        lineSpacing: CGFloat = 0,
+        indentPerLevel: CGFloat? = nil,
+        quoteBarWidth: CGFloat? = nil,
+        emojiOnly: EmojiOnlyEnlargement? = nil,
+        emojiImages: EmojiImageStore<UIImage>,
+        language: String,
+        appearance: AppearanceChoices? = nil
+    ) {
+        let emojis = settings.emojis(of: text, appearance: appearance)
+        self.init(
+            font: font, textColor: textColor, settings: settings, paragraphSpacing: paragraphSpacing, lineSpacing: lineSpacing, indentPerLevel: indentPerLevel,
+            quoteBarWidth: quoteBarWidth, emojiScale: emojis.customScale, unicodeEmojiScale: emojis.unicodeScale, emojiOnly: emojiOnly, showsCustomEmojis: emojis.showsCustom,
+            emojiImages: emojiImages, animatesEmojis: emojis.animatesCustom && AnimatedImagePlayback.isAllowed, language: language
+        )
+        marksStillEmojis = true
     }
 
     /// カスタム絵文字の画像の求め先。
@@ -157,14 +189,14 @@ struct RichTextRenderer: Sendable {
             && underlinesLinks == other.underlinesLinks && paragraphSpacing == other.paragraphSpacing && lineSpacing == other.lineSpacing
             && indentPerLevel == other.indentPerLevel && quoteBarWidth == other.quoteBarWidth && showsCustomEmojis == other.showsCustomEmojis && emojiScale == other.emojiScale && unicodeEmojiScale == other.unicodeEmojiScale
             && emojiOnly == other.emojiOnly && language == other.language && originalLanguage == other.originalLanguage && emojiStyle == other.emojiStyle && displayScale == other.displayScale
-            && marksTranslation == other.marksTranslation && emojiChoice.animates == other.emojiChoice.animates && emojiDisplays == other.emojiDisplays
+            && marksTranslation == other.marksTranslation && translationMarkScale == other.translationMarkScale && translationMarkGap == other.translationMarkGap && emojiChoice.animates == other.emojiChoice.animates && marksStillEmojis == other.marksStillEmojis && emojiDisplays == other.emojiDisplays
     }
 
     func render(_ text: RichText) -> NSAttributedString {
         let body = renderBody(text)
         // 絵文字だけの本文には訳す語がなく、訳文にならないので、訳せないと分かるまでの間もマークを出さない。
         guard marksTranslation, text.emojiOnlyCount(isEmoji: { Self.isUnicodeEmoji($0, in: font(for: $1, block: $2)) }) == nil else { return body }
-        return Self.reservingTranslationMark(in: body, font: font)
+        return Self.reservingTranslationMark(in: body, font: font, scale: translationMarkScale, gap: translationMarkGap)
     }
 
     /// `text`の先頭に、自動翻訳のマークの空きと空白を足す。空きは文字の大きさにし、カスタム絵文字と同じ高さに置く。マークは、描く部品が空きに重ねる。
@@ -172,23 +204,44 @@ struct RichTextRenderer: Sendable {
     /// 先頭の文字からは、行の形を決める属性だけを引き継ぐ。リンクや絵文字の属性を引き継ぐと、マークがその一部として扱われる。
     /// 引用の段落の縦線は行の先頭の文字の属性で決まるので、その属性は引き継ぐ。
     /// - Parameter font: 大きさの基準にする文字の書体。nilなら先頭の文字の書体。先頭がコードのように別の書体でも、本文の文字の大きさで置くために渡す。
-    static func reservingTranslationMark(in text: NSAttributedString, font: UIFont? = nil) -> NSAttributedString {
+    /// - Parameter gap: マークと文字のあいだ。nilなら空白を1つ置く。
+    static func reservingTranslationMark(in text: NSAttributedString, font: UIFont? = nil, scale: CGFloat = 1, gap: CGFloat? = nil) -> NSAttributedString {
         guard text.length > 0 else { return text }
         let first = text.attributes(at: 0, effectiveRange: nil)
         guard let font = font ?? first[.font] as? UIFont else { return text }
         var attributes = first.filter { [.paragraphStyle, .languageIdentifier, .foregroundColor, .quoteBars].contains($0.key) }
         attributes[.font] = font
         attributes[.translationMark] = true
-        let side = EmojiFont.glyphHeight(of: font)
+        let side = EmojiFont.glyphHeight(of: font) * scale
         // カスタム絵文字と同じく、行より広ければ行の幅まで縮めて置く。`NSTextAttachment(image:)`で作ると、`bounds`を入れても大きさが変わらない。
         let attachment = LineFittingAttachment()
         attachment.image = translationMarkPlaceholder
         attachment.bounds = CGRect(x: 0, y: emojiCenterHeight * font.pointSize - side / 2, width: side, height: side)
         let result = NSMutableAttributedString(attachment: attachment)
-        result.append(NSAttributedString(string: " "))
+        if let gap {
+            attributes[.kern] = gap
+        } else {
+            result.append(NSAttributedString(string: " "))
+        }
         result.addAttributes(attributes, range: NSRange(location: 0, length: result.length))
         result.append(text)
         return result
+    }
+
+    /// インラインの子として置く、自動翻訳のマークの空き。大きさは`font`の文字の大きさに`scale`を掛け、カスタム絵文字と同じ高さに置く。マークは、描く部品が空きに重ねる。
+    static func translationMarkPiece(font: UIFont, scale: CGFloat) -> NSAttributedString {
+        let side = EmojiFont.glyphHeight(of: font) * scale
+        let attachment = LineFittingAttachment()
+        attachment.image = translationMarkPlaceholder
+        attachment.bounds = CGRect(x: 0, y: emojiCenterHeight * font.pointSize - side / 2, width: side, height: side)
+        let piece = NSMutableAttributedString(attachment: attachment)
+        piece.addAttributes([.font: font, .translationMark: true], range: NSRange(location: 0, length: piece.length))
+        return piece
+    }
+
+    /// `text`を訳すときに、翻訳のマークを出すか。絵文字だけの本文には訳す語がないので出さない。
+    func marksTranslation(of text: RichText) -> Bool {
+        text.emojiOnlyCount(isEmoji: { Self.isUnicodeEmoji($0, in: font(for: $1, block: $2)) }) == nil
     }
 
     /// 自動翻訳のマークの空きに置く、透明な画像。読み込み中のカスタム絵文字の空き（`emojiPlaceholder`）と見分けるため、別の画像にする。
@@ -462,6 +515,11 @@ struct RichTextRenderer: Sendable {
         } else {
             string.addAttribute(.emojiPlaybackRate, value: 0.0, range: NSRange(location: 0, length: string.length))
         }
+        // 1つのラベルに、動かすテキストと動かさないテキストが並ぶことがある（前置き、引用の作者の行、通知の行など）。ラベルのストアは
+        // どれかが動かせば渡すので、このテキストで動かさない絵文字には、動かさない印を付ける。
+        if marksStillEmojis, !emojiChoice.animates {
+            string.addAttribute(.emojiPlaybackRate, value: 0.0, range: NSRange(location: 0, length: string.length))
+        }
         return string
     }
 
@@ -512,15 +570,19 @@ struct RichTextRenderer: Sendable {
 
     private func textFont(for style: RichText.Style, block: RichText.Block) -> UIFont {
         if block.isCode || style.contains(.code) {
-            let weight: UIFont.Weight = style.contains(.bold) ? .bold : .regular
-            return UIFontMetrics.default.scaledFont(for: .monospacedSystemFont(ofSize: font.pointSize, weight: weight))
+            // コードも本文の太さで描き、太字の部分は本文の太さの2つ後ろにする（docs/appearance.mdの「文字の太さ」）。
+            let weight = style.contains(.bold) ? TextWeight(font: font).emphasized : TextWeight(font: font)
+            return UIFontMetrics.default.scaledFont(for: .monospacedSystemFont(ofSize: font.pointSize, weight: weight.fontWeight))
         }
-        var traits = font.fontDescriptor.symbolicTraits
-        if style.contains(.bold) { traits.insert(.traitBold) }
-        if style.contains(.italic) { traits.insert(.traitItalic) }
-        guard traits != font.fontDescriptor.symbolicTraits,
-              let descriptor = font.fontDescriptor.withSymbolicTraits(traits)
-        else { return font }
+        var descriptor = font.fontDescriptor
+        if style.contains(.italic), let italic = descriptor.withSymbolicTraits(descriptor.symbolicTraits.union(.traitItalic)) {
+            descriptor = italic
+        }
+        // 太字の部分は、9段の並びで本文の太さの2つ後ろの太さで描く（docs/appearance.mdの「文字の太さ」）。`traitBold`では、Regular以外の本文で太くならないため。
+        if style.contains(.bold) {
+            descriptor = descriptor.withWeight(TextWeight(font: font).emphasized)
+        }
+        guard descriptor != font.fontDescriptor else { return font }
         return UIFont(descriptor: descriptor, size: font.pointSize)
     }
 
@@ -607,6 +669,11 @@ struct RichTextRenderer: Sendable {
     /// 大きくしたときにカスタム絵文字より小さくなる。
     /// 大きさを変えたことを示す属性には、変える前の書体を入れる。絵文字だけの段落でも、余白を文字の書体から測るため。
     private func scaleUnicodeEmojis(in string: NSMutableAttributedString, range: NSRange) {
+        Self.scaleUnicodeEmojis(in: string, range: range, scale: unicodeEmojiScale)
+    }
+
+    /// `RichTextRenderer`で描かない文字列の、Unicodeの絵文字を`scale`の割合の大きさにする。描き方は`scaleUnicodeEmojis(in:range:)`と同じ。
+    static func scaleUnicodeEmojis(in string: NSMutableAttributedString, range: NSRange, scale unicodeEmojiScale: CGFloat) {
         guard unicodeEmojiScale != 1 else { return }
         let text = string.string as NSString
         var location = range.location
@@ -763,19 +830,37 @@ struct EmojiOnlyEnlargement: Equatable, Sendable {
 }
 
 extension NSAttributedString {
-    /// 先頭に自動翻訳のマークの空きがあるか。
+    /// 自動翻訳のマークの空きがあるか。
     var hasTranslationMark: Bool {
-        length > 0 && attribute(.translationMark, at: 0, effectiveRange: nil) != nil
+        translationMarkLocation != nil
     }
 
-    /// 自動翻訳のマークの空きを除いた文字列。
+    /// 自動翻訳のマークの空きの位置。
+    var translationMarkLocation: Int? {
+        var location: Int?
+        enumerateAttribute(.translationMark, in: NSRange(location: 0, length: length)) { value, range, stop in
+            guard value != nil else { return }
+            location = range.location
+            stop.pointee = true
+        }
+        return location
+    }
+
+    /// 自動翻訳のマークの空きと、インラインの子を除いた文字列。
     var withoutTranslationMark: NSAttributedString {
-        var range = NSRange()
-        guard length > 0, attribute(.translationMark, at: 0, longestEffectiveRange: &range, in: NSRange(location: 0, length: length)) != nil else { return self }
-        return attributedSubstring(from: NSRange(location: NSMaxRange(range), length: length - NSMaxRange(range)))
+        let result = NSMutableAttributedString(attributedString: self)
+        var removed: [NSRange] = []
+        enumerateAttributes(in: NSRange(location: 0, length: length)) { attributes, range, _ in
+            if attributes[.translationMark] != nil || attributes[.inlineChild] != nil { removed.append(range) }
+        }
+        // 空きのうしろの空白（`reservingTranslationMark`）にも、空きと同じ属性を付けてあるので、一緒に除く。
+        for range in removed.reversed() {
+            result.deleteCharacters(in: range)
+        }
+        return result
     }
 
-    /// 自動翻訳のマークの空きを除いた文字。読み上げに渡す。
+    /// 自動翻訳のマークの空きと、インラインの子を除いた文字。読み上げに渡す。
     var stringWithoutTranslationMark: String {
         withoutTranslationMark.string
     }

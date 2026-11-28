@@ -42,6 +42,9 @@ struct NotificationAppearanceEditorTests {
             let highlight = try #require(AppearanceHighlight(item), "\(item.id)に示す場所がありません")
             #expect(highlight.locate(in: rows) != nil, "\(item.id)の場所が見本にありません")
         }
+        for choice in NotificationAppearancePage.all.flatMap(\.choices) {
+            #expect(choice.highlight.locate(in: rows) != nil, "\(choice)の場所が見本にありません")
+        }
     }
 
     /// 分類の画面の見本で、その分類のどの項目も、触っている間は場所を示せる。

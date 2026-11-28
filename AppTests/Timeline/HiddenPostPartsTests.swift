@@ -282,11 +282,12 @@ struct HiddenPostPartsTests {
         #expect(frames[.bodyText] != nil)
     }
 
-    /// 「続きを読む」を出さなくても、長い本文は切る。その場で広げる操作は、読み上げにも出さない。
+    /// 本文の入りきらない分の扱いを「ぼかす」にしても、長い本文は切る。その場で広げる操作は、読み上げにも出さない。
     @Test func hiddenReadMoreKeepsBodyTruncated() throws {
         let long = try status(content: (1...40).map { "<p>\($0)行目</p>" }.joined())
         let shown = laidOut(timeline { _ in }.contentConfiguration(for: long, base: .cell()))
-        let view = laidOut(timeline { $0.appearance.showsReadMore = false }.contentConfiguration(for: long, base: .cell()))
+        let fading = try #require(PostLayoutTree(.standard).setting(lineLimit: LayoutLineLimit(threshold: 32, truncatedLines: 15, ending: .fade), inlineGap: .level(.s1), of: .part(.body))).layout
+        let view = laidOut(timeline { $0.postLayout = fading }.contentConfiguration(for: long, base: .cell()))
 
         #expect(shown.previewFrames()[.readMore] != nil)
         #expect(view.previewFrames()[.readMore] == nil)
@@ -360,17 +361,17 @@ struct HiddenPostPartsTests {
         let account = Account(id: base.account.id, username: base.account.username, acct: base.account.acct, displayName: "名前:blob:", avatar: base.account.avatar, emojis: [emoji])
         let post = Status(id: base.id, createdAt: base.createdAt, account: account, content: "<p>前:blob:後</p>", spoilerText: "", url: nil, emojis: [emoji])
         let shown = timeline { _ in }.contentConfiguration(for: post, base: .cell())
-        let hidden = timeline { $0.appearance.showsCustomEmojis = false }.contentConfiguration(for: post, base: .cell())
+        let hidden = timeline { $0.appearance[showsCustomEmojis: AppearanceTexts.body.id] = false }.contentConfiguration(for: post, base: .cell())
 
         #expect(shown.body.length == 3)
         #expect(hidden.body.string == "前後")
         #expect(hidden.nameParts.first?.length == shown.nameParts.first?.length)
-        let hiddenName = timeline { $0.appearance.showsNameCustomEmojis = false }.contentConfiguration(for: post, base: .cell())
+        let hiddenName = timeline { $0.appearance[showsCustomEmojis: AppearanceTexts.name.id] = false }.contentConfiguration(for: post, base: .cell())
         #expect(hiddenName.nameParts.first?.string == "名前")
         #expect(hiddenName.body.length == shown.body.length)
         // 絵文字だけの本文は、あいだの空白や改行を残さず空にする。
         let emojiOnly = Status(id: base.id, createdAt: base.createdAt, account: account, content: "<p>:blob: :blob:</p><p>:blob:</p>", spoilerText: "", url: nil, emojis: [emoji])
-        #expect(timeline { $0.appearance.showsCustomEmojis = false }.contentConfiguration(for: emojiOnly, base: .cell()).body.length == 0)
+        #expect(timeline { $0.appearance[showsCustomEmojis: AppearanceTexts.body.id] = false }.contentConfiguration(for: emojiOnly, base: .cell()).body.length == 0)
     }
 
     /// 本文の絵文字を絵文字ごとに「表示しない」にしたときも、絵文字だけの本文は、あいだの空白や改行を残さず空にする。
@@ -459,6 +460,28 @@ struct HiddenPostPartsTests {
         #expect(replied.avatar == nil)
         // 隣の投稿にアイコンがないので、開いた投稿でも返信をつなぐ線を引かない。
         #expect(!focused.showsReplyLines)
+    }
+
+    /// スレッドで開いた投稿は、カスタム絵文字を出さない設定にした名前と本文でも、カスタム絵文字を出す。ほかの投稿は設定どおり出さない。
+    @Test func threadFocusRevealsHiddenCustomEmojis() throws {
+        let base = try status()
+        let url = try #require(URL(string: "https://files.example.social/blob.png"))
+        let emoji = CustomEmoji(shortcode: "blob", url: url, staticUrl: url)
+        let account = Account(id: base.account.id, username: base.account.username, acct: base.account.acct, displayName: "名前:blob:", avatar: base.account.avatar, emojis: [emoji])
+        let focus = Status(id: base.id, createdAt: base.createdAt, account: account, content: "<p>前:blob:後</p>", spoilerText: "", url: nil, emojis: [emoji])
+        let other = Status(id: "999", createdAt: base.createdAt, account: account, content: "<p>前:blob:後</p>", spoilerText: "", url: nil, emojis: [emoji])
+        let controller = timeline {
+            $0.appearance[showsCustomEmojis: AppearanceTexts.body.id] = false
+            $0.appearance[showsCustomEmojis: AppearanceTexts.name.id] = false
+        }
+        controller.threadFocusID = focus.id
+        let focused = controller.contentConfiguration(for: focus, base: .cell())
+        let replied = controller.contentConfiguration(for: other, base: .cell())
+
+        #expect(focused.body.length == 3)
+        #expect(focused.nameParts.first?.string != "名前")
+        #expect(replied.body.string == "前後")
+        #expect(replied.nameParts.first?.string == "名前")
     }
 
     /// スレッドで開いた投稿は、アクションバーの件数を出さない設定でも件数を出す。ほかの投稿は設定どおり出さない。

@@ -1,6 +1,7 @@
 import SciaCore
 import Testing
 import SciaTesting
+import TextKit2Label
 import UIKit
 @testable import Scia
 
@@ -33,6 +34,37 @@ struct LinkCardViewTests {
         view.frame = CGRect(origin: .zero, size: CGSize(width: 328, height: view.intrinsicContentSize.height))
         view.layoutIfNeeded()
         return (view, view.textPreviewFrames(in: view))
+    }
+
+    /// タイトルの絵文字の倍率を上げると、カードはその分だけ背が高くなり、大きくした絵文字の行がサイト名と説明の行に重ならない。
+    @Test func scaledTitleEmojisDoNotOverlapOtherRows() throws {
+        let url = try #require(URL(string: "https://example.com/article"))
+        let card = PreviewCard(url: url, title: "記事😀のタイトル", description: "説明😀", type: .link, providerName: "Example😀", image: nil)
+        func laidOut(scale: Double) throws -> LinkCardView {
+            let settings = AppSettings.isolated()
+            settings.setValue(scale, for: try #require(AppearanceTexts.linkCardTitle.emojiScale))
+            let view = LinkCardView(store: .offline)
+            view.apply(LinkCardView.Content(card: .card(card), padding: 10, transitionDuration: 0, thumbnailSide: .left, typography: PostTypography(settings: settings), lineSpacing: 2))
+            view.frame = CGRect(origin: .zero, size: CGSize(width: 328, height: view.intrinsicContentSize.height))
+            view.layoutIfNeeded()
+            return view
+        }
+        let plain = try laidOut(scale: 1)
+        let scaled = try laidOut(scale: 3)
+        #expect(scaled.intrinsicContentSize.height > plain.intrinsicContentSize.height)
+        // 行の並び（サイト名、タイトル、説明）。ラベルの枠は書体の上下の余白を含むので、描く絵と字面で比べる。
+        let rows = scaled.subviews.compactMap { $0 as? TextKitLabel }.filter { !$0.isHidden }.sorted { $0.frame.minY < $1.frame.minY }
+        try #require(rows.count == 3)
+        let (site, title, description) = (rows[0], rows[1], rows[2])
+        let titleFont = try #require(title.font)
+        let titleBaseline = title.frame.minY + title.textKitBaselines(width: title.bounds.width).first
+        // 絵文字は、描く絵の縦の中心を字面の中心に揃える（docs/appearance.mdの「絵文字の大きさ」）。
+        let emojiCenter = titleBaseline - RichTextRenderer.emojiCenterHeight * titleFont.pointSize
+        let emojiHalf = EmojiFont.glyphHeight(of: titleFont) * 3 / 2
+        let siteBottom = site.frame.minY + site.textKitBaselines(width: site.bounds.width).first + (site.font?.pointSize ?? 0) * GlyphMetrics.emBoxDescent
+        let descriptionTop = description.frame.minY + description.textKitBaselines(width: description.bounds.width).first - (description.font?.pointSize ?? 0) * GlyphMetrics.emBoxAscent
+        #expect(emojiCenter - emojiHalf >= siteBottom - 0.5, "絵の上端=\(emojiCenter - emojiHalf) サイト名の字面の下端=\(siteBottom)")
+        #expect(emojiCenter + emojiHalf <= descriptionTop + 0.5, "絵の下端=\(emojiCenter + emojiHalf) 説明の字面の上端=\(descriptionTop)")
     }
 
     /// 説明を2行にすると、長い説明は2行で描き、1行のときより背が高い。

@@ -12,8 +12,10 @@ struct AppearancePageTests {
         }
     }
 
+    /// 「通知の見た目」のテキストの選択肢は、通知の画面に並ぶ（`AppearanceTextTests`）。
     @Test func everyChoiceBelongsToExactlyOnePage() {
-        for choice in AppearanceChoice.allCases {
+        let notificationChoices = Set(AppearanceTexts.notification.flatMap(\.emojiChoices))
+        for choice in AppearanceChoice.allCases where !notificationChoices.contains(choice) {
             let pages = (AppearancePage.all + AppearancePage.quoteAll).filter { $0.choices.contains(choice) }
             #expect(pages.count == 1, "\(choice): \(pages)")
         }
@@ -29,7 +31,7 @@ struct AppearancePageTests {
     @Test(arguments: AppearancePage.all)
     func noPageHasOnlyDetailItems(page: AppearancePage) {
         guard !page.detailValues.isEmpty else { return }
-        #expect(!page.mainValues.isEmpty || !page.choices.isEmpty, "\(page)")
+        #expect(!page.mainValues.isEmpty || !page.choices.isEmpty || !page.texts.isEmpty, "\(page)")
     }
 
     /// アイコンの形は「アプリ全体」の角の丸みの1つの値で決まる。ほかの場所で形を持つと、場所ごとに角の丸さが食い違うため。

@@ -115,7 +115,7 @@ extension AppSettings {
         let own: [String] = switch page {
         case .appearance: postAppearanceKeys + [Keys.postLayout]
         case .quoteAppearance: quoteAppearanceKeys + [Keys.quoteLayout]
-        case .notificationAppearance: NotificationAppearanceCatalog.values.map(appearanceKey) + [Keys.notificationLayout]
+        case .notificationAppearance: NotificationAppearanceCatalog.values.map(appearanceKey) + notificationChoiceKeys + [Keys.notificationLayout]
         case .autoTranslation: AutoTranslationSetting.allCases.map(key(of:))
         case .statusMenu: [Keys.statusMenuLayout]
         case .statusActionBar: [Keys.postActionBarLayout]

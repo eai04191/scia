@@ -121,7 +121,7 @@ struct EmbeddedPostTextTests {
         let layout = TextKitLabelLayout.layout(of: TextKitLabelLayout.filled(text, style: style), width: textWidth, maximumLines: 0, style: style)
         let firstBaseline = try #require(TextKitLabelLayout.metrics(of: layout, displayScale: view.traitCollection.displayScale)).firstBaseline
 
-        let label = try #require(view.subviews.compactMap { $0 as? LinkLabel }.first)
+        let label = try #require(view.bodyLabelForTesting)
         #expect(abs(grid.frame.minY - (label.frame.minY + firstBaseline - GlyphMetrics.textTopInset(of: text))) < 0.5)
         #expect(abs(grid.frame.minY - padding) < 0.5)
     }
@@ -152,7 +152,7 @@ struct EmbeddedPostTextTests {
         let metrics = try #require(TextKitLabelLayout.metrics(of: layout, displayScale: view.traitCollection.displayScale))
 
         try #require(metrics.lineCount > 1)
-        let label = try #require(view.subviews.compactMap { $0 as? LinkLabel }.first)
+        let label = try #require(view.bodyLabelForTesting)
         #expect(abs(grid.frame.minY - (label.frame.minY + metrics.firstBaseline - font.pointSize * GlyphMetrics.emBoxAscent)) < 0.5)
         #expect(abs(grid.frame.minY - padding) < 0.5)
     }
@@ -185,7 +185,7 @@ struct EmbeddedPostLayoutTests {
     @Test func alwaysBodyIsShownAndReadUnderClosedSpoiler() throws {
         let layout = QuoteLayout(root: .stack(QuoteLayout.Stack(axis: .vertical, children: [.part(.spoiler, length: .fit), .part(.body, length: .fit)])))
         let view = laidOut(content(layout: layout))
-        let body = try #require(view.subviews.first { $0 is LinkLabel })
+        let body = try #require(view.bodyLabelForTesting)
         #expect(!body.isHidden)
         let summary = try #require(view.accessibilityElements?.first as? UIAccessibilityElement)
         #expect(summary.accessibilityLabel?.contains("本文です") == true)
@@ -195,9 +195,16 @@ struct EmbeddedPostLayoutTests {
     @Test func unplacedBodyIsNeitherShownNorRead() throws {
         let layout = QuoteLayout(root: .stack(QuoteLayout.Stack(axis: .vertical, children: [.part(.spoiler, length: .fit)])))
         let view = laidOut(content(layout: layout, spoilerCollapsed: false))
-        let body = try #require(view.subviews.first { $0 is LinkLabel })
+        let body = try #require(view.bodyLabelForTesting)
         #expect(body.isHidden)
         let summary = try #require(view.accessibilityElements?.first as? UIAccessibilityElement)
         #expect(summary.accessibilityLabel?.contains("本文です") != true)
+    }
+}
+
+extension EmbeddedPostView {
+    /// 本文のラベル。名前とハンドルも`LinkLabel`で、本文のラベルはそのあとに足してある。
+    var bodyLabelForTesting: LinkLabel? {
+        subviews.compactMap { $0 as? LinkLabel }.last
     }
 }

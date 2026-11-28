@@ -34,22 +34,40 @@ public enum NotificationAppearancePage: Hashable, Sendable {
         }
     }
 
-    /// 数値の項目。並べる順。
-    public var values: [AppearanceValue] {
-        typealias N = NotificationAppearanceCatalog
-        switch self {
-        case .part(.symbol): return [N.symbolText, N.symbolSpacing]
-        case .part(.groupAvatars): return [N.groupAvatarSize, N.groupAvatarSpacing]
-        case .part(.header): return [N.headerText, N.headerAvatarSize, N.headerAvatarNameSpacing]
-        case .part(.handle): return [N.accountText]
-        case .part(.body): return [N.quotedBodyText, N.quotedBodyLines]
-        case .part(.thumbnails): return [N.quotedThumbnailSize, N.quotedThumbnailSpacing]
-        case .part(.quoteNote): return [N.quotedNoteText]
+    /// 部品が表示するテキスト。テキストごとに「文字」と「絵文字」のセクションを作る（docs/appearance.mdの「テキスト」）。
+    public var texts: [AppearanceText] {
+        typealias T = AppearanceTexts
+        return switch self {
+        case .part(.header): [T.notificationHeader]
+        case .part(.handle): [T.notificationAccount]
+        case .part(.body): [T.notificationQuotedBody]
+        case .part(.quoteNote): [T.notificationQuotedNote]
+        case .group("context"): [T.notificationContext]
         // 注意書きは、投稿と同じ部品で描き、見た目は「投稿の見た目」で決める。
-        case .part(.spoiler): return []
-        case .group(let id): return N.groups.first { $0.id == id }?.values ?? []
+        case .part(.symbol), .part(.groupAvatars), .part(.thumbnails), .part(.spoiler), .group: []
         }
     }
+
+    /// 数値の項目。テキストの項目のあとに、ほかの項目を並べる。
+    public var values: [AppearanceValue] {
+        texts.flatMap(\.values) + otherValues
+    }
+
+    /// テキストの項目のほかの、数値の項目。
+    public var otherValues: [AppearanceValue] {
+        typealias N = NotificationAppearanceCatalog
+        return switch self {
+        case .part(.symbol): [N.symbolText, N.symbolSpacing]
+        case .part(.groupAvatars): [N.groupAvatarSize, N.groupAvatarSpacing]
+        case .part(.header): [N.headerAvatarSize, N.headerAvatarNameSpacing]
+        case .part(.thumbnails): [N.quotedThumbnailSize, N.quotedThumbnailSpacing]
+        case .part(.handle), .part(.body), .part(.quoteNote), .part(.spoiler): []
+        case .group(let id): N.groups.first { $0.id == id }?.values ?? []
+        }
+    }
+
+    /// 選んで決める項目。テキストの選択肢。
+    public var choices: [AppearanceChoice] { texts.flatMap(\.emojiChoices) }
 
     /// 見本に出す通知の分類（`NotificationAppearancePreviewSamples.sampleIDs(for:)`）。その画面の部品か項目が出る通知にする。
     public var sampleGroups: Set<AppearanceGroup.ID> {

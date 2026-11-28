@@ -60,8 +60,17 @@ public enum AppearancePage: Hashable, Sendable {
         }
     }
 
-    /// 数値の項目。並べる順。
-    public var values: [AppearanceValue] { items.values }
+    /// 部品が表示するテキスト。テキストごとに「文字」と「絵文字」のセクションを作る（docs/appearance.mdの「テキスト」）。
+    public var texts: [AppearanceText] { items.texts }
+
+    /// 数値の項目。テキストの項目のあとに、ほかの項目を並べる。
+    public var values: [AppearanceValue] {
+        texts.flatMap(\.values) + otherValues
+    }
+
+    /// テキストの項目のほかの、数値の項目。並べる順。
+    public var otherValues: [AppearanceValue] { items.values }
+
     /// 4辺の余白のボックスの図で決める項目。
     public var paddingBoxes: [AppearancePaddingBox] {
         AppearanceCatalog.paddingBoxes.filter { box in box.values.allSatisfy(values.contains) }
@@ -70,77 +79,85 @@ public enum AppearancePage: Hashable, Sendable {
     /// いつも並べる数値の項目。ボックスの図で決める余白は除く。
     public var mainValues: [AppearanceValue] {
         let boxed = Set(paddingBoxes.flatMap(\.values))
-        return values.filter { !$0.isDetail && !boxed.contains($0) }
+        return otherValues.filter { !$0.isDetail && !boxed.contains($0) }
     }
     /// 画面の最後の「詳しい項目」に畳む数値の項目。
-    public var detailValues: [AppearanceValue] { values.filter(\.isDetail) }
-    /// 選んで決める項目。数値の項目より上に、この順に並べる。
-    public var choices: [AppearanceChoice] { items.choices }
+    public var detailValues: [AppearanceValue] { otherValues.filter(\.isDetail) }
+    /// テキストの選択肢のほかの、選んで決める項目。テキストのセクションより上に、この順に並べる。
+    public var otherChoices: [AppearanceChoice] { items.choices }
+    /// 選んで決める項目。テキストの選択肢を含む。
+    public var choices: [AppearanceChoice] { otherChoices + texts.flatMap(\.emojiChoices) }
     /// この画面を開いている間だけ、見本に足す要素。画面の項目が効く部品を見本に出すため（docs/appearance.mdの「見本の選び方」）。
     public var sampleElements: Set<AppearanceSampleElement> { items.sampleElements }
 
-    private var items: (values: [AppearanceValue], choices: [AppearanceChoice], sampleElements: Set<AppearanceSampleElement>) {
+    private typealias Items = (texts: [AppearanceText], values: [AppearanceValue], choices: [AppearanceChoice], sampleElements: Set<AppearanceSampleElement>)
+
+    private var items: Items {
         typealias C = AppearanceCatalog
         return switch self {
         case .group(let id):
-            (AppearanceCatalog.groups.first { $0.id == id }?.values ?? [], AppearanceChoice.choices(inGroup: id), Self.groupSampleElements[id] ?? [])
+            ([], AppearanceCatalog.groups.first { $0.id == id }?.values ?? [], AppearanceChoice.choices(inGroup: id), Self.groupSampleElements[id] ?? [])
         case .part(let part):
             Self.items(of: part)
         case .quotePart(let part):
             Self.items(of: part)
         case .quoteBox:
-            ([C.quoteUnicodeEmojiScale, C.quoteCustomEmojiScale, C.xPostPadding], [.showsQuoteCustomEmojis, .animatesQuoteCustomEmojis], [.quote])
+            ([], [C.xPostPadding], [], [.quote])
         }
     }
 
     /// 引用のレイアウトの部品の項目（docs/quote-layout.mdの「「引用の見た目」」）。
-    private static func items(of part: QuoteLayoutPart) -> (values: [AppearanceValue], choices: [AppearanceChoice], sampleElements: Set<AppearanceSampleElement>) {
+    private static func items(of part: QuoteLayoutPart) -> Items {
         typealias C = AppearanceCatalog
+        typealias T = AppearanceTexts
         return switch part {
-        case .avatar: ([C.xPostAvatarSize], [], [.quote])
-        // 名前の文字の大きさは、ハンドルにも効く。
-        case .name: ([C.xPostNameText], [], [.quote])
-        case .handle: ([], [], [.quote])
-        case .filterWarning: ([], [], [.quote, .quoteFilterWarning])
-        case .spoiler: ([], [], [.quote, .quoteSpoiler])
-        case .body: ([C.xPostBodyText], [], [.quote])
-        case .media: ([], [.embedMediaArrangement], [.quote])
-        case .note: ([], [], [.quote, .quoteNote])
+        case .avatar: ([], [C.xPostAvatarSize], [], [.quote])
+        case .name: ([T.quoteName], [], [], [.quote])
+        case .handle: ([T.quoteHandle], [], [], [.quote])
+        case .filterWarning: ([], [], [], [.quote, .quoteFilterWarning])
+        case .spoiler: ([], [], [], [.quote, .quoteSpoiler])
+        case .body: ([T.quoteBody], [], [], [.quote])
+        case .media: ([], [], [.embedMediaArrangement], [.quote])
+        case .note: ([], [], [], [.quote, .quoteNote])
+        case .translationMark: ([], [C.quoteTranslationMarkScale], [], [.quote, .translation])
         }
     }
 
+    /// 投稿のレイアウトの部品が表示するテキスト。
+    public static func texts(of part: PostLayoutPart) -> [AppearanceText] {
+        items(of: part).texts
+    }
+
     /// 部品の項目。どの項目も、1つの部品か、部品に結び付かない1つの分類だけに属する。
-    private static func items(of part: PostLayoutPart) -> (values: [AppearanceValue], choices: [AppearanceChoice], sampleElements: Set<AppearanceSampleElement>) {
+    private static func items(of part: PostLayoutPart) -> Items {
         typealias C = AppearanceCatalog
+        typealias T = AppearanceTexts
         func group(_ id: AppearanceGroup.ID) -> [AppearanceValue] { C.groups.first { $0.id == id }?.values ?? [] }
         return switch part {
-        case .contextSymbol: ([C.contextSymbolText], [], [.boost])
-        case .boosterAvatar: ([C.boosterAvatarSize], [], [.boost])
+        case .contextSymbol: ([], [C.contextSymbolText], [], [.boost])
+        case .boosterAvatar: ([], [C.boosterAvatarSize], [], [.boost])
         case .contextText:
-            ([C.contextText, C.contextSecondaryText, C.contextPartsSpacing, C.contextLabelText, C.contextUnicodeEmojiScale, C.contextCustomEmojiScale],
-             [.contextNameStyle, .showsReplyLabel, .showsContextCustomEmojis, .animatesContextCustomEmojis], [.boost, .reply])
-        case .avatar: (group("avatar"), AppearanceChoice.choices(inGroup: "avatar"), [.nextPosts])
-        case .name: ([C.namePrimaryText, C.nameUnicodeEmojiScale, C.nameCustomEmojiScale], [.boldsName, .showsNameCustomEmojis, .animatesNameCustomEmojis], [])
-        case .handle: ([C.nameSecondaryText], [], [])
-        case .time: ([C.timeText], [.timeStyle], [])
-        case .visibility: ([C.visibilityText], [], [.visibility])
-        case .edited: ([C.editedText], [], [.edited])
-        case .filterWarning: ([C.filterWarningText, C.filterWarningButtonText, C.filterWarningButtonSpacing, C.filterWarningPadding, C.filterWarningCornerRadius], [], [.filterWarning])
-        case .spoiler:
-            ([C.spoilerBoxText, C.spoilerUnicodeEmojiScale, C.spoilerCustomEmojiScale, C.spoilerButtonText, C.spoilerButtonSpacing, C.spoilerPadding, C.spoilerCornerRadius],
-             [.showsSpoilerCustomEmojis, .animatesSpoilerCustomEmojis], [.spoiler])
-        case .spoilerText:
-            ([C.spoilerTextText, C.spoilerTextUnicodeEmojiScale, C.spoilerTextCustomEmojiScale], [.showsSpoilerTextCustomEmojis, .animatesSpoilerTextCustomEmojis], [.spoiler])
-        case .body: (group("body").filter { $0 != C.filterNoteText }, AppearanceChoice.choices(inGroup: "body"), [.longBody])
-        case .poll: (group("poll"), AppearanceChoice.choices(inGroup: "poll"), [.poll])
-        case .media: (group(C.mediaGroupID).filter { $0 != C.attachmentSymbolsText }, AppearanceChoice.choices(inGroup: C.mediaGroupID), [.media])
-        case .linkCard: (group("linkCard"), AppearanceChoice.choices(inGroup: "linkCard"), [.linkCard])
+            ([T.contextName, T.contextSecondary, T.contextLabel], [C.contextPartsSpacing], [.contextNameStyle, .showsReplyLabel], [.boost, .reply])
+        case .avatar: ([], group("avatar"), AppearanceChoice.choices(inGroup: "avatar"), [.nextPosts])
+        case .name: ([T.name], [], [], [])
+        case .handle: ([T.handle], [], [], [])
+        case .time: ([T.time], [], [.timeStyle], [])
+        case .visibility: ([], [C.visibilityText], [], [.visibility])
+        case .edited: ([T.edited], [], [], [.edited])
+        case .filterWarning: ([T.filterWarning, T.filterWarningButton], [C.filterWarningButtonSpacing, C.filterWarningPadding, C.filterWarningCornerRadius], [], [.filterWarning])
+        case .spoiler: ([T.spoiler, T.spoilerButton], [C.spoilerButtonSpacing, C.spoilerPadding, C.spoilerCornerRadius], [], [.spoiler])
+        case .spoilerText: ([T.spoilerText], [], [], [.spoiler])
+        case .body: ([T.body], group("body").filter { $0 != C.translationMarkScale }, AppearanceChoice.choices(inGroup: "body"), [.longBody])
+        case .poll: ([T.pollOption, T.pollFooter], group("poll"), AppearanceChoice.choices(inGroup: "poll"), [.poll])
+        case .media: ([], group(C.mediaGroupID).filter { $0 != C.attachmentSymbolsText }, AppearanceChoice.choices(inGroup: C.mediaGroupID), [.media])
+        case .linkCard: ([T.linkCardTitle, T.linkCardDetail], group("linkCard"), AppearanceChoice.choices(inGroup: "linkCard"), [.linkCard])
         // 囲みの中の見た目は「引用の見た目」で決める。
-        case .quote: ([], [], [.quote])
-        case .attachmentSymbols: ([C.attachmentSymbolsText], [], [.media])
-        case .reactions: (group("reactions"), AppearanceChoice.choices(inGroup: "reactions"), [.reactions])
-        case .filterNote: ([C.filterNoteText], [], [.filterNote])
-        case .actionBar: (group(C.actionBarGroupID), AppearanceChoice.choices(inGroup: C.actionBarGroupID), [.actionBar])
+        case .quote: ([], [], [], [.quote])
+        case .attachmentSymbols: ([], [C.attachmentSymbolsText], [], [.media])
+        case .reactions: ([T.reaction], group("reactions"), AppearanceChoice.choices(inGroup: "reactions"), [.reactions])
+        case .filterNote: ([T.filterNote], [], [], [.filterNote])
+        case .actionBar: ([], group(C.actionBarGroupID), AppearanceChoice.choices(inGroup: C.actionBarGroupID), [.actionBar])
+        case .translationMark: ([], [C.translationMarkScale], [], [.translation])
         }
     }
 

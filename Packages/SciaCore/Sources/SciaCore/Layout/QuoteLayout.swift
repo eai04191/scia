@@ -10,8 +10,11 @@ public enum QuoteLayoutPart: String, LayoutPart {
     case media
     /// 補足の1行（投票があること、引用の中の引用）。
     case note
+    /// 自動翻訳のアイコン。
+    case translationMark
 
-    public static let singleLineParts: Set<QuoteLayoutPart> = []
+    public static let textParts: Set<QuoteLayoutPart> = [.name, .handle, .body]
+    public static let inlineSymbolParts: Set<QuoteLayoutPart> = [.translationMark]
     public static let emptyFallbackPart = QuoteLayoutPart.body
     public static let fileKind: String? = "quote"
 }
@@ -35,13 +38,13 @@ enum QuoteLayoutShape {
             // 名前とハンドルは、投稿の名前の行と同じく、入りきらなければ行末をぼかす。
             .stack(.horizontal, alignment: .center, gap: .level(.s1), overflow: .fade(LayoutOverflow.defaultFadeWidth), length: .fit, [
                 .part(.avatar, length: .fit),
-                .part(.name, length: .fit),
-                .part(.handle, length: .fill),
+                .part(.name, length: .fit, isSingleLine: true),
+                .part(.handle, length: .fill, isSingleLine: true),
             ]),
             .part(.filterWarning, length: .fit),
             .part(.spoiler, length: .fit),
             .stack(.vertical, gap: .level(.s3), length: .fit, [
-                .part(.body, length: .fit, visibility: .spoilerOpened),
+                .part(.body, length: .fit, visibility: .spoilerOpened, lineLimit: .standardBody, inlineGap: .level(.s1), leadingInline: [.part(.translationMark)]),
                 .part(.media, length: .fit, visibility: .spoilerOpened),
                 .part(.note, length: .fit, visibility: .spoilerOpened),
             ]),
@@ -61,6 +64,7 @@ public enum QuoteLayoutEditorTexts {
         case .body: PostLayoutEditorTexts.title(of: PostLayoutPart.body)
         case .media: PostLayoutEditorTexts.title(of: PostLayoutPart.media)
         case .note: "補足の1行"
+        case .translationMark: PostLayoutEditorTexts.title(of: PostLayoutPart.translationMark)
         }
     }
 

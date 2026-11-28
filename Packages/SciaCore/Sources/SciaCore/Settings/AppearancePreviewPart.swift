@@ -103,6 +103,8 @@ public enum AppearancePreviewPart: Hashable, CaseIterable, Sendable {
     case emojiOnlyEmojis
     /// 絵文字だけの本文。大きくしていないときも示す。
     case emojiOnlyBody
+    /// 自動翻訳のアイコン。
+    case translationMark
     /// 行数で切った本文。
     case truncatedBody
     /// 切った本文の「続きを読む」。
@@ -136,6 +138,8 @@ public enum AppearancePreviewPart: Hashable, CaseIterable, Sendable {
     /// Xの投稿のカードの、作者のアイコンと名前を並べた行。
     case xPostHeader
     case xPostBody
+    /// 引用の囲みの、自動翻訳のアイコン。
+    case xPostTranslationMark
     case xPostMedia
     /// カードの本文の右に小さく出した添付ファイル。本文の下に並べたときの`xPostMedia`とは示す項目が違うため分ける。
     case xPostBesideMedia

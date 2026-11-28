@@ -100,8 +100,9 @@ struct SettingsScreensTests {
     }
 
     /// 選んで決める項目は、どれか1つの分類にだけ並べる。
+    /// テキストの選択肢は分類に並べず、テキストの宣言から作る（docs/appearance.mdの「テキスト」）。
     @Test func everyAppearanceChoiceBelongsToOneGroup() {
-        let listed = AppearanceCatalog.groups.flatMap { AppearanceChoice.choices(inGroup: $0.id) }
+        let listed = AppearanceCatalog.groups.flatMap { AppearanceChoice.choices(inGroup: $0.id) } + AppearanceTexts.all.flatMap(\.emojiChoices)
 
         #expect(listed.count == AppearanceChoice.allCases.count)
         #expect(Set(listed) == Set(AppearanceChoice.allCases))
@@ -135,10 +136,12 @@ struct SettingsScreensTests {
         }
 
         #expect(AppearanceChoice.allCases.filter(settings.isModified) == [choice])
-        // 「引用の見た目」に並べる選択肢は、「投稿の見た目」ではなく「引用の見た目」を変えたことになる。
+        // 「引用の見た目」と「通知の見た目」に並べる選択肢は、「投稿の見た目」ではなく、並べた画面の見た目を変えたことになる。
         let isQuoteChoice = AppearancePage.quoteChoices.contains(choice)
-        #expect(settings.isAppearanceModified == !isQuoteChoice)
+        let isNotificationChoice = NotificationAppearancePage.all.contains { $0.choices.contains(choice) }
+        #expect(settings.isAppearanceModified == !(isQuoteChoice || isNotificationChoice))
         #expect(settings.isQuoteAppearanceModified == isQuoteChoice)
+        #expect(settings.isNotificationAppearanceModified == isNotificationChoice)
 
         settings.reset(choice)
 
@@ -148,12 +151,12 @@ struct SettingsScreensTests {
     /// 分類は、選んで決める項目だけを変えても、変わったことになる。
     @Test func groupIsModifiedByChoiceAlone() throws {
         let settings = AppSettings(defaults: TestScratch.defaults("SettingsScreensTests.modifiedGroup"))
-        let body = try #require(AppearanceCatalog.groups.first { $0.id == "body" })
+        let linkCard = try #require(AppearanceCatalog.groups.first { $0.id == "linkCard" })
         let media = try #require(AppearanceCatalog.groups.first { $0.id == "media" })
 
-        settings.appearance.showsReadMore = false
+        settings.appearance.showsLinkCardImage = false
 
-        #expect(settings.isAppearanceGroupModified(body))
+        #expect(settings.isAppearanceGroupModified(linkCard))
         #expect(!settings.isAppearanceGroupModified(media))
     }
 

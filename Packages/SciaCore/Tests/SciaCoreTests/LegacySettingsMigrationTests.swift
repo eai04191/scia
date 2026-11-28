@@ -41,7 +41,7 @@ struct LegacySettingsMigrationTests {
         defaults.set(true, forKey: "settings.keepsComposeBarOpen")
         defaults.set(ImageUploadSize.original.rawValue, forKey: "settings.imageUploadSize")
         defaults.set(MediaDynamicRange.high.rawValue, forKey: "settings.mediaDynamicRange")
-        defaults.set(3.0, forKey: "settings.appearance.\(AppearanceCatalog.bodyText.id)")
+        defaults.set(3.0, forKey: "settings.appearance.\(AppearanceTexts.body.size.id)")
     }
 
     /// 前の版の値を「移行した設定」に移し、アプリのプリセットにする。移したキーは消す。
@@ -83,9 +83,9 @@ struct LegacySettingsMigrationTests {
         #expect(app.keepsComposeBarOpen)
         #expect(app.imageUploadSize == .original)
         #expect(app.mediaDynamicRange == .high)
-        #expect(app.value(of: AppearanceCatalog.bodyText) == 3)
+        #expect(app.value(of: AppearanceTexts.body.size) == 3)
         #expect(defaults.object(forKey: "settings.accentColor") == nil)
-        #expect(defaults.object(forKey: "settings.appearance.\(AppearanceCatalog.bodyText.id)") == nil)
+        #expect(defaults.object(forKey: "settings.appearance.\(AppearanceTexts.body.size.id)") == nil)
     }
 
     /// プリセットは、移す値を揃えてから1回で保存する。途中で保存すると、そこでアプリが終わったとき、次の起動ではプリセットがあって移行を飛ばし、残りの値が移らないため。

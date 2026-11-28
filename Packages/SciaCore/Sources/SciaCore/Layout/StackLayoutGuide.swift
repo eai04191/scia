@@ -27,6 +27,8 @@ public struct StackLayoutGuide<Part: Hashable & Sendable>: Sendable, Equatable {
         public var cell: StackLayoutGrid<Part>.Cell?
         /// 子が`guideTag`を付けていないコンテナなら、その中の部品。表示するときに足したコンテナ（フィルターの警告など）に入った部品を、そのコンテナの枠で示すのに使う。
         public var parts: Set<Part> = []
+        /// 揃える基準から外した部品なら、部品を描く枠。枠（`frame`）は並びの高さいっぱいなので、すき間の網から抜く区間には、こちらを使う。
+        public var drawnFrame: CGRect?
     }
 
     /// グリッドの列か行の、始まりと終わりの位置。`index`は0から数えた列か行の番号。
@@ -56,6 +58,7 @@ public struct StackLayoutGuide<Part: Hashable & Sendable>: Sendable, Equatable {
         guide.slots = slots.map { slot in
             var slot = slot
             slot.frame = slot.frame.offsetBy(dx: dx, dy: dy)
+            slot.drawnFrame = slot.drawnFrame?.offsetBy(dx: dx, dy: dy)
             return slot
         }
         guide.columns = columns.map { Line(index: $0.index, start: $0.start + dx, end: $0.end + dx) }
@@ -76,6 +79,7 @@ public struct StackLayoutGuide<Part: Hashable & Sendable>: Sendable, Equatable {
         guide.slots = slots.map { slot in
             var slot = slot
             slot.frame = clip(slot.frame)
+            slot.drawnFrame = slot.drawnFrame.map(clip)
             return slot
         }
         guide.columns = columns.map { line in
@@ -142,7 +146,8 @@ extension StackLayoutGuide where Part: LayoutPart {
                     content: content(slot.content),
                     index: slot.index,
                     cell: slot.cell.map { StackLayoutGrid<String>.Cell(row: $0.row, column: $0.column, rowSpan: $0.rowSpan, columnSpan: $0.columnSpan) },
-                    parts: Set(slot.parts.map(\.rawValue))
+                    parts: Set(slot.parts.map(\.rawValue)),
+                    drawnFrame: slot.drawnFrame
                 )
             },
             columns: columns.map { AppearanceGuide.Line(index: $0.index, start: $0.start, end: $0.end) },

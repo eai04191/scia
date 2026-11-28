@@ -7,8 +7,10 @@ import UIKit
 @Suite(.scratch, .failureState)
 @MainActor
 struct PostLayoutTreeListTests {
+    /// リストに並ぶ行の数。コンテナの子と、インラインの子のある文字のコンテナの子を並べる。インラインの子のない文字のコンテナは閉じた行から始める。
     private static func nodeCount(_ item: PostLayoutTree.Item) -> Int {
-        1 + item.children.map(nodeCount).reduce(0, +)
+        let listsChildren = item.box != nil || item.isTextContainer && item.children.count > 1
+        return 1 + (listsChildren ? item.children.map(nodeCount).reduce(0, +) : 0)
     }
 
     private func laidOut(_ tree: PostLayoutTree) throws -> (UIWindow, PostLayoutTreeViewController, UICollectionView) {

@@ -52,7 +52,7 @@ struct NotificationAppearanceEditorView: View {
                         change: apply,
                         select: { id in opened = if case .part(let part) = id { .page(.part(part)) } else { .node(id) } },
                         openPage: { opened = .page($0) },
-                        resetPage: { settings.reset($0.values) },
+                        resetPage: { settings.reset($0) },
                         exportedLayout: { settings.notificationLayoutFileData },
                         importLayout: { importsLayout = true },
                         resetLayout: {
@@ -123,7 +123,7 @@ struct NotificationAppearanceEditorView: View {
     /// 木の下の節に出す状態。変えた項目の点もここで決める。
     private var footer: LayoutTreeFooter<NotificationAppearancePage> {
         LayoutTreeFooter(
-            modifiedPages: Set(NotificationAppearancePage.all.filter { $0.values.contains(where: settings.isModified) }),
+            modifiedPages: Set(NotificationAppearancePage.all.filter { $0.values.contains(where: settings.isModified) || $0.choices.contains(where: settings.isModified) }),
             isLayoutModified: settings.isNotificationLayoutModified,
             isAppearanceModified: settings.isNotificationAppearanceModified,
             parentName: settings.parentPresetName
@@ -172,7 +172,7 @@ struct NotificationAppearancePageView: View {
     let onChange: (Tree) -> Void
     @State private var samples: NotificationAppearanceSamples
     /// 最後に触った項目。
-    @State private var focused: AppearanceValue?
+    @State private var focused: AppearanceFocus?
     /// 余白のボックスの図で選んでいる辺。
     @State private var paddingSide = PaddingBoxEditor.Side.top
     /// コンテナの揃え方とすき間のうち、見本に塗っている印。nilなら、余白の帯を塗る。
@@ -197,7 +197,7 @@ struct NotificationAppearancePageView: View {
                     timeline: samples.timeline,
                     entries: samples.entries(groups: page?.sampleGroups ?? NotificationAppearancePage.overviewSampleGroups),
                     settingsRevision: revision,
-                    highlight: focused.flatMap(AppearanceHighlight.init),
+                    highlight: highlight,
                     guideFocus: id.flatMap { AppearanceGuideFocus(id: $0, in: tree) },
                     layoutBand: editing.showsLayoutBand ? layoutBand : nil,
                     isScrubbing: editing.isScrubbing,
@@ -208,17 +208,27 @@ struct NotificationAppearancePageView: View {
                     if let id {
                         LayoutItemSections<NotificationLayoutEditing>(id: id, tree: tree, settings: settings, onChange: onChange, paddingSide: $paddingSide, layoutMark: $layoutMark)
                     }
-                    if let values = page?.values, !values.isEmpty {
+                    let texts = page?.texts ?? []
+                    ForEach(texts) { text in
                         Section {
-                            ForEach(values) { item in
-                                AppearanceValueRow(
-                                    item: item,
-                                    settings: settings,
-                                    isFocused: focused == item,
-                                    onFocus: { focused = item },
-                                    onToggleFocus: { focused = focused == item ? nil : item }
-                                )
+                            ForEach(text.textValues) { valueRow($0) }
+                        } header: {
+                            Text(SettingsTexts.Appearance.textSection(of: text, isNamed: texts.count > 1))
+                        }
+                        if !text.emojiValues.isEmpty || !text.emojiChoices.isEmpty {
+                            Section {
+                                ForEach(text.emojiChoices, id: \.self) { choice in
+                                    AppearanceChoiceRow(choice: choice, settings: settings, onFocus: { focused = .choice(choice) }, onToggleFocus: { toggleFocus(.choice(choice)) })
+                                }
+                                ForEach(text.emojiValues) { valueRow($0) }
+                            } header: {
+                                Text(SettingsTexts.Appearance.emojiSection(of: text, isNamed: texts.count > 1))
                             }
+                        }
+                    }
+                    if let values = page?.otherValues, !values.isEmpty {
+                        Section {
+                            ForEach(values) { valueRow($0) }
                         }
                     }
                 }
@@ -236,6 +246,29 @@ struct NotificationAppearancePageView: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .presetEditingSubtitle(settings)
+    }
+
+    private func valueRow(_ item: AppearanceValue) -> some View {
+        AppearanceValueRow(
+            item: item,
+            settings: settings,
+            isFocused: focused == .value(item),
+            onFocus: { focused = .value(item) },
+            onToggleFocus: { toggleFocus(.value(item)) }
+        )
+    }
+
+    private func toggleFocus(_ focus: AppearanceFocus) {
+        focused = focused == focus ? nil : focus
+    }
+
+    /// 触っている項目の、見本の中で示す場所。
+    private var highlight: AppearanceHighlight? {
+        switch focused {
+        case .value(let item): AppearanceHighlight(item)
+        case .choice(let choice): choice.highlight
+        case nil: nil
+        }
     }
 
     /// 見本で帯にするもの。コンテナの揃え方とすき間を選んでいればその印、ほかは子の余白の辺。

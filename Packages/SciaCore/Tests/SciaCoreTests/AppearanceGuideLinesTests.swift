@@ -88,6 +88,30 @@ struct AppearanceGuideLinesTests {
         #expect(rows == [CGRect(x: 0, y: 26, width: 100, height: 4)])
     }
 
+    /// 2行にまたがる子は、またいだ行のすき間だけを抜く。子の枠は字面の端どうしで取った次の行のすき間にもかかるが、そこはまたいでいない。
+    @Test func rowSpanCutsOnlyCrossedRowGap() throws {
+        var grid = StackLayoutGrid<PostLayoutPart>(columns: [.fixed(40), .fill], rowSpacing: 10, children: [
+            StackLayoutChild(.part(.body), rowSpan: 2),
+            StackLayoutChild(.part(.name)),
+            StackLayoutChild(.part(.handle)),
+            StackLayoutChild(.part(.spoiler)),
+            StackLayoutChild(.part(.time)),
+        ])
+        grid.guideTag = []
+        let result = try #require(StackLayout.layout(StackLayoutNode.grid(grid), width: 300) { part, _ in
+            StackLayoutMeasure(size: CGSize(width: 40, height: part == .body ? 25 : 20), visualTop: 4, visualBottom: 4)
+        })
+        let guide = try #require(result.guides.first)
+        #expect(guide.verticalGaps.count == 2)
+        let crossed = try #require(guide.verticalGaps.first)
+        let following = try #require(guide.verticalGaps.last)
+        let bands = AppearanceLayoutMark.gap(.row).rects(in: result.guides.map { $0.namingParts() }, path: [], minimumThickness: 2)
+        #expect(bands == [
+            CGRect(x: 40, y: crossed.start, width: 260, height: crossed.end - crossed.start),
+            CGRect(x: 0, y: following.start, width: 300, height: following.end - following.start),
+        ])
+    }
+
     /// 縦のすき間は、エンジンが残した字面の端どうしの区間を塗る。
     @Test func verticalGapUsesGlyphEdges() {
         var guide = guides[0]

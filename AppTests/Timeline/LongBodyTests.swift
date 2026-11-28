@@ -120,6 +120,28 @@ struct LongBodyTests {
         #expect(abs(try #require(harness.windowMinY(of: .status(original.id))) - y) < 0.01)
     }
 
+    /// 通知の行の本文を「続きを読む」で広げると、同じ投稿を再掲する上の行も伸びるが、押した行の位置は動かさない。
+    @Test func expandingNotificationBodyKeepsPressedRow() throws {
+        let harness = try TimelineHarness()
+        defer { harness.tearDown() }
+        let statuses = StatusFactory.make(count: 30, startingAt: 1_000)
+        let original = long(statuses[2])
+        let upper = MastodonNotification(id: "n1", type: .favourite, createdAt: statuses[0].createdAt, account: statuses[0].account, status: original)
+        let lower = MastodonNotification(id: "n2", type: .reblog, createdAt: statuses[1].createdAt, account: statuses[1].account, status: original)
+        harness.viewController.setEntries([.notification(upper), .notification(lower)] + statuses.dropFirst(3).map(TimelineEntry.status))
+        try harness.scroll(to: .notification(upper.id), at: .top)
+        let y = try #require(harness.windowMinY(of: .notification(lower.id)))
+        let pressed = try #require(harness.visibleCell(of: .notification(lower.id))?.contentConfiguration as? NotificationContentConfiguration)
+        #expect(pressed.body.truncation != nil)
+
+        pressed.onExpandText?(.body)
+
+        let expanded = try #require(harness.visibleCell(of: .notification(lower.id))?.contentConfiguration as? NotificationContentConfiguration)
+        #expect(expanded.body.truncation == nil)
+        // 位置を当て直す計算で、浮動小数の誤差だけずれる。
+        #expect(abs(try #require(harness.windowMinY(of: .notification(lower.id))) - y) < 0.01)
+    }
+
     /// 広げると、ほかのタイムラインにそろえるために、広げたあとの状態を知らせる。ほかのタイムラインから受け取ると、動かさずに全文にする。
     @Test func sharesExpansionWithOtherTimelines() throws {
         let harness = try TimelineHarness()

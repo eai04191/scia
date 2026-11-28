@@ -87,13 +87,13 @@ struct AppSettingsPresetTests {
         let baseSettings = app.editing(base)
         let homeSettings = app.editing(home)
 
-        homeSettings.appearance.showsReadMore = false
+        homeSettings.appearance[showsCustomEmojis: AppearanceTexts.body.id] = false
         baseSettings.appearance.linkCardThumbnailSide = .right
 
-        #expect(homeSettings.isModified(.showsReadMore))
+        #expect(homeSettings.isModified(.showsTextCustomEmojis(AppearanceTexts.body.id)))
         #expect(!homeSettings.isModified(.linkCardThumbnailSide))
         #expect(homeSettings.appearance.linkCardThumbnailSide == .right)
-        #expect(homeSettings.appearance.showsReadMore == false)
+        #expect(homeSettings.appearance[showsCustomEmojis: AppearanceTexts.body.id] == false)
     }
 
     /// 親と同じ値にしても変えた項目のまま残り、親がそのあと変わっても子は変わらない。戻すと親に従う。
@@ -105,7 +105,7 @@ struct AppSettingsPresetTests {
             base = try library.create(parent: .builtIn(.standard), name: "自分用")
             home = try library.create(parent: base, name: "家")
         }
-        let item = AppearanceCatalog.bodyText
+        let item = AppearanceTexts.body.size
         let homeSettings = app.editing(home)
         homeSettings.setValue(item.defaultValue, for: item)
         #expect(homeSettings.isModified(item))
@@ -254,7 +254,7 @@ struct AppSettingsPresetTests {
         withObservationTracking {
             _ = account.effectiveAutoTranslationLanguages
             _ = account.appearance.showsMediaBadges
-            _ = account.value(of: AppearanceCatalog.bodyText)
+            _ = account.value(of: AppearanceTexts.body.size)
         } onChange: {
             changed.open()
         }
@@ -386,10 +386,10 @@ struct AppSettingsPresetTests {
         let defaults = TestScratch.defaults("AppSettingsPresetTests")
         let settings = AppSettings(defaults: defaults)
         settings.forAccount("a@example.social").postActionBarLayout = MenuLayout(tokens: ["item:reply"])
-        settings.appearance.showsReadMore = false
+        settings.appearance[showsCustomEmojis: AppearanceTexts.body.id] = false
 
         let relaunched = AppSettings(defaults: defaults)
-        #expect(relaunched.appearance.showsReadMore == false)
+        #expect(relaunched.appearance[showsCustomEmojis: AppearanceTexts.body.id] == false)
         #expect(relaunched.forAccount("a@example.social").postActionBarLayout == MenuLayout(tokens: ["item:reply"]))
     }
 
@@ -456,7 +456,7 @@ struct AppSettingsPresetTests {
         }
         let editor = app.editing(parent)
         let fixed = app.editing(child)
-        let item = AppearanceCatalog.bodyText
+        let item = AppearanceTexts.body.size
         #expect(app.value(of: item) == item.defaultValue)
         #expect(fixed.value(of: item) == item.defaultValue)
         for value in [2.0, 3.0] {

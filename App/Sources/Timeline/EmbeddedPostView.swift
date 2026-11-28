@@ -34,6 +34,18 @@ final class EmbeddedPostView: UIButton {
         /// 作者の名前とハンドル。出さないか、出せない引用ではnil。
         var name: NSAttributedString?
         var handle: NSAttributedString?
+        /// 読み上げる名前、ハンドル、本文。ほかの文字のコンテナのインラインの子にしても、それぞれの部品として読むため、つなぐ前の文字を持つ。nilなら描く文字を読む。
+        var spokenName: String?
+        var spokenHandle: String?
+        var spokenBody: String?
+        /// 折り返して描く名前とハンドル（レイアウトの「折り返さない」を外したもの）。
+        var wrappingParts: Set<QuoteLayoutPart> = []
+        /// 名前とハンドルを切る行数。切らない部品は入れない。
+        var textTruncations: [QuoteLayoutPart: BodyTruncation] = [:]
+        /// 名前とハンドルを切った、最後の行の末尾の扱い。
+        var textEndings: [QuoteLayoutPart: LayoutTextEnding] = [:]
+        /// 名前とハンドルを「ぼかす」で切ったときの、最後の行の文字の末尾を薄くする幅。
+        var textFadeWidths: [QuoteLayoutPart: CGFloat] = [:]
         /// アイコンを押してプロフィールを開けるか。
         var opensAccount = false
         var avatarSize: CGFloat
@@ -46,12 +58,17 @@ final class EmbeddedPostView: UIButton {
             filterWarning?.isCollapsed == true
         }
         var text: NSAttributedString
+        /// 翻訳のアイコンを箱として置いたときの大きさを決める、本文の書体と倍率。
+        var translationMarkFont: UIFont?
+        var translationMarkScale: CGFloat = 1
         /// 本文が訳文か、訳文を待っているなら、その状態。`text`の先頭の空き（`RichTextRenderer.marksTranslation`）に、翻訳のマークを重ねる。
         var translation: Translation?
         /// 長い本文を切って「続きを読む」を出す行数。nilなら切らない。
         var truncation: BodyTruncation?
-        /// 切った本文の末尾に「続きを読む」を出す。
-        var showsReadMore = true
+        /// 切った本文の最後の行の末尾の扱い。「続きを読む」のときだけ、その場で広げられる。
+        var truncationEnding = LayoutTextEnding.readMore
+        /// 本文を「ぼかす」で切ったときの、最後の行の文字の末尾を薄くする幅。
+        var truncationFadeWidth = CGFloat(LayoutOverflow.defaultFadeWidth)
         /// 添付ファイルがなければnil。
         var media: MediaGridView.Content?
         var notes: [Note] = []
@@ -96,12 +113,14 @@ final class EmbeddedPostView: UIButton {
     var onSelectNote: ((Int) -> Void)?
     /// 切った本文の「続きを読む」が選択されたときに呼ぶ。広げた状態を持つのは置く側で、適用し直すまで見た目は変わらない。
     var onExpandBody: (() -> Void)?
+    /// 名前とハンドルの「続きを読む」が押されたときに、部品を渡して呼ぶ。
+    var onExpandText: ((QuoteLayoutPart) -> Void)?
 
     private let avatarView: AvatarView
     /// アイコンを入れる枠。コンテナからはみ出して切ったところを、押下からも外す。
     private let avatarOverflowView = LayoutOverflowView()
-    private let nameLabel = EmojiLabel()
-    private let handleLabel = EmojiLabel()
+    private let nameLabel = LinkLabel()
+    private let handleLabel = LinkLabel()
     private let filterWarningView = SpoilerView()
     private let spoilerView = SpoilerView()
     private let textLabel = LinkLabel()
@@ -126,6 +145,7 @@ final class EmbeddedPostView: UIButton {
         set {
             textLabel.emojiImages = newValue
             nameLabel.emojiImages = newValue
+            handleLabel.emojiImages = newValue
             spoilerView.emojiImages = newValue
         }
     }
@@ -138,7 +158,11 @@ final class EmbeddedPostView: UIButton {
     /// 本文のリンクのタップで、タップと長押しの設定によらず、いつも開く（`LinkLabel.opensLinksOnTapOnly`）。
     var opensLinksOnTapOnly: Bool {
         get { textLabel.opensLinksOnTapOnly }
-        set { textLabel.opensLinksOnTapOnly = newValue }
+        set {
+            for label in [textLabel, nameLabel, handleLabel] {
+                label.opensLinksOnTapOnly = newValue
+            }
+        }
     }
 
     init(store: MediaImageStore<UIImage>, avatarImages: AvatarImageStore<UIImage>) {
@@ -150,9 +174,12 @@ final class EmbeddedPostView: UIButton {
         clipsToBounds = true
         // 読み上げでは、カードそのものではなく、まとめた要素とサムネイル、選択できる補足の行を読む。
         isAccessibilityElement = false
-        for label in [nameLabel, handleLabel] {
-            label.lineBreakMode = .byClipping
-            label.isUserInteractionEnabled = false
+        for (label, part) in [(nameLabel, QuoteLayoutPart.name), (handleLabel, .handle)] {
+            // 本文と同じく、切った行の“…”と、文字の中の翻訳のアイコンの空きの位置を、並べた行数のまま描く。
+            label.drawsWithTextKit = true
+            label.onExpand = { [weak self] in self?.onExpandText?(part) }
+            // 本文をインラインの子にしたときは、本文のリンクもこのラベルの中にある。リンクと「続きを読む」の外の押下は、囲みのボタンが受ける。
+            label.onTapLink = { [weak self] destination in self?.onOpenLink?(destination) }
         }
         // 投稿の本文と同じくTextKit 2で描き、大きくした絵文字の行を絵の高さにする。文字列を入れる前に切り替える。
         textLabel.drawsWithTextKit = true
@@ -224,8 +251,14 @@ final class EmbeddedPostView: UIButton {
             avatarView.apply(avatar)
         }
         avatarView.isUserInteractionEnabled = content.opensAccount
-        nameLabel.attributedText = content.name
-        handleLabel.attributedText = content.handle
+        for (label, part, text) in [(nameLabel, QuoteLayoutPart.name, content.name), (handleLabel, .handle, content.handle)] {
+            let wraps = content.wrappingParts.contains(part)
+            label.numberOfLines = wraps ? 0 : 1
+            label.truncationEnding = wraps ? content.textEndings[part] ?? .readMore : .clip
+            label.truncationFadeWidth = content.textFadeWidths[part] ?? CGFloat(LayoutOverflow.defaultFadeWidth)
+            label.truncation = wraps ? content.textTruncations[part] : nil
+            label.attributedText = text
+        }
         if let box = content.filterWarning {
             filterWarningView.apply(box)
         }
@@ -240,10 +273,12 @@ final class EmbeddedPostView: UIButton {
         }
         textLabel.attributedText = content.text
         textLabel.truncation = content.truncation
-        textLabel.showsReadMore = content.showsReadMore
+        textLabel.truncationEnding = content.truncationEnding
+        textLabel.truncationFadeWidth = content.truncationFadeWidth
         measuringLabel.attributedText = content.text
         measuringLabel.truncation = content.truncation
-        measuringLabel.showsReadMore = content.showsReadMore
+        measuringLabel.truncationEnding = content.truncationEnding
+        measuringLabel.truncationFadeWidth = content.truncationFadeWidth
         while noteViews.count < content.notes.count {
             let row = NoteRow()
             let index = noteViews.count
@@ -256,7 +291,8 @@ final class EmbeddedPostView: UIButton {
         }
         // 本文を出さないレイアウトでは、翻訳のマークも出さない。
         let showsBody = !content.isCollapsedByFilter && content.layout.parts.contains(.body)
-        let pulses: Bool? = !showsBody || content.text.length == 0 || !content.text.hasTranslationMark ? nil : content.translation.map { !$0.isTranslated }
+        let marksText = (showsBody && content.text.hasTranslationMark) || content.name?.hasTranslationMark == true || content.handle?.hasTranslationMark == true
+        let pulses: Bool? = !marksText && !placesTranslationMarkBox(content) ? nil : content.translation.map { !$0.isTranslated }
         translationMark.apply(pulses: pulses, keepsPulse: previousTranslation?.isTranslated == false)
         // 置き換えの動きの準備（`prepareTextReplacement`）は、窓に載っているとき並べ直しを起こし、前の本文で測った結果を残すので、当て終えてから捨てる。
         cachedLayout = nil
@@ -283,12 +319,12 @@ final class EmbeddedPostView: UIButton {
         let readsBody = !content.isCollapsedByFilter && placed.contains(.body)
         let readsNotes = !content.isCollapsedByFilter && placed.contains(.note)
         let boxes = [content.filterWarning, content.isCollapsedByFilter ? nil : content.spoiler].compactMap(\.self)
-        var parts = [content.name?.string, content.handle?.string]
+        var parts = [content.spokenName ?? content.name?.string, content.spokenHandle ?? content.handle?.string]
         for box in boxes {
             parts += [box.kind == .contentWarning ? PostTexts.contentWarningLabel : nil, box.text.stringSpeakingListSeparators]
         }
         if readsBody {
-            parts.append(content.text.stringWithoutTranslationMark)
+            parts.append(content.spokenBody ?? content.text.stringWithoutTranslationMark)
         }
         if readsNotes {
             parts += content.notes.filter { !$0.isPressable }.map(\.text.string)
@@ -301,8 +337,8 @@ final class EmbeddedPostView: UIButton {
                 return true
             })
         }
-        if let name = content.name, content.opensAccount {
-            actions.append(UIAccessibilityCustomAction(name: PostTexts.openProfile(name: name.string)) { [weak self] _ in
+        if let name = content.spokenName ?? content.name?.string, content.opensAccount {
+            actions.append(UIAccessibilityCustomAction(name: PostTexts.openProfile(name: name)) { [weak self] _ in
                 self?.openAccount()
                 return true
             })
@@ -321,14 +357,18 @@ final class EmbeddedPostView: UIButton {
                 }
             }
         }
-        if !textLabel.isHidden, textLabel.isTruncatedByLength, textLabel.showsReadMore {
+        if !textLabel.isHidden, textLabel.isTruncatedByLength, textLabel.truncationEnding == .readMore {
             actions.append(UIAccessibilityCustomAction(name: ReadMoreButton.title) { [weak self] _ in
                 self?.onExpandBody?()
                 return true
             })
         }
+        actions += [(nameLabel, QuoteLayoutPart.name), (handleLabel, .handle)].compactMap { label, part in
+            label.readMoreAccessibilityAction(partTitle: QuoteLayoutEditorTexts.title(of: part))
+        }
         // 本文を切っているかと、サムネイルと補足の行を出すかは並べるまで分からないので、並べたあとに変わったら作り直す（`layoutSubviews`）。
         accessibilityReflectsTruncation = !textLabel.isHidden && textLabel.isTruncatedByLength
+        accessibilityReflectedTextTruncations = truncatedTextLabels
         summaryElement.accessibilityCustomActions = actions
         setNeedsLayout()
         let elements: [UIView] = [mediaGrid].compactMap(\.self) + noteViews.filter { !$0.isHidden && $0.isUserInteractionEnabled }
@@ -346,6 +386,13 @@ final class EmbeddedPostView: UIButton {
 
     /// 読み上げの要素を作ったときに、本文を切っていたか。
     private var accessibilityReflectsTruncation = false
+    /// 読み上げの要素を作ったときに、名前とハンドルのどれを切って「続きを読む」を出していたか。
+    private var accessibilityReflectedTextTruncations: [Bool] = []
+
+    /// 名前とハンドルを、切って「続きを読む」を出しているか。
+    private var truncatedTextLabels: [Bool] {
+        [nameLabel, handleLabel].map { $0.readMoreAccessibilityAction(partTitle: nil) != nil }
+    }
     /// 最後に高さを求め直した幅。幅が変わったら、制約で置かれたときの高さを求め直させる。
     private var intrinsicWidth: CGFloat = 0
 
@@ -359,11 +406,17 @@ final class EmbeddedPostView: UIButton {
         let result = layoutResult(width: bounds.width)
         let origin = CGPoint(x: padding, y: padding - (result?.measure.visualTop ?? 0))
         place((result?.frames ?? [:]).mapValues { $0.offsetBy(dx: origin.x, dy: origin.y) }, overflows: result?.overflows ?? [:], origin: origin)
-        if let content, (!textLabel.isHidden && textLabel.isTruncatedByLength != accessibilityReflectsTruncation) || shownAccessibilityElements != accessibilityReflectedElements {
+        if let content, (!textLabel.isHidden && textLabel.isTruncatedByLength != accessibilityReflectsTruncation) || shownAccessibilityElements != accessibilityReflectedElements
+            || truncatedTextLabels != accessibilityReflectedTextTruncations {
             updateAccessibility(for: content)
         }
         summaryElement.accessibilityFrameInContainerSpace = bounds
-        translationMark.layout(over: textLabel, in: self)
+        // 翻訳のアイコンは、箱として置いていればその枠に、文字の中に置いていれば、その空きを持つラベルの上に重ねる。
+        if let frame = result?.frames[.translationMark] {
+            translationMark.frame = frame.offsetBy(dx: origin.x, dy: origin.y).pixelAligned(scale: displayScale)
+        } else if let host = [textLabel, nameLabel, handleLabel].first(where: { !$0.isHidden && $0.attributedText?.hasTranslationMark == true }) {
+            translationMark.layout(over: host, in: self)
+        }
         // 中身を当てている途中の並べ直しでは、まだ前の中身で並べているので、待っている動きを始めない。
         if !isApplying {
             startPendingShiftBelowText()
@@ -436,6 +489,7 @@ final class EmbeddedPostView: UIButton {
             .xPostAvatar: avatarOverflowView.isHidden ? nil : avatarView.previewFrame(in: space),
             .xPostName: nameGlyphsFrame(in: space),
             .xPostBody: textGlyphsFrame(in: space),
+            .xPostTranslationMark: translationMark.isHidden ? nil : [translationMark.convert(translationMark.bounds, to: space)],
         ].compactMapValues(\.self)
         // 本文の右に重ねたサムネイルには、本文とのあいだが横のgapとして効くので、別の部品として示す。
         if let grid = mediaGrid {
@@ -545,8 +599,9 @@ extension EmbeddedPostView {
         case .avatar:
             guard content.avatar != nil, content.avatarSize > 0 else { return nil }
             return StackLayoutMeasure(size: CGSize(width: content.avatarSize, height: content.avatarSize))
-        case .name: return Self.measureLine(nameLabel)
-        case .handle: return Self.measureLine(handleLabel)
+        case .name, .handle:
+            let label = part == .name ? nameLabel : handleLabel
+            return content.wrappingParts.contains(part) ? Self.measureWrapping(label, width: width) : Self.measureLine(label)
         case .filterWarning:
             return content.filterWarning == nil ? nil : Self.box(filterWarningView, width: width)
         case .spoiler:
@@ -554,7 +609,43 @@ extension EmbeddedPostView {
         case .body: return collapsed ? nil : measureBody(width: width)
         case .media: return collapsed ? nil : measureMedia(width: width)
         case .note: return collapsed ? nil : measureNotes(width: width)
+        case .translationMark:
+            guard placesTranslationMarkBox(content), let font = content.translationMarkFont else { return nil }
+            let piece = RichTextRenderer.translationMarkPiece(font: font, scale: content.translationMarkScale)
+            guard let attachment = piece.attribute(.attachment, at: 0, effectiveRange: nil) as? NSTextAttachment else { return nil }
+            return StackLayoutMeasure(size: attachment.bounds.size, firstBaseline: attachment.bounds.maxY)
         }
+    }
+
+    /// 文字のコンテナ`part`の、インラインのすき間の枠。このビューの座標で返す。
+    func inlineGapFrames(of part: QuoteLayoutPart) -> [CGRect] {
+        let label: LinkLabel? = switch part {
+        case .name: nameLabel
+        case .handle: handleLabel
+        case .body: textLabel
+        default: nil
+        }
+        return label.map { label in label.inlineGapFrames().map { label.convert($0, to: self) } } ?? []
+    }
+
+    /// 翻訳のアイコンを、文字の中ではなく箱として置いていて、訳文か訳文を待っている本文を出しているか。
+    private func placesTranslationMarkBox(_ content: Content) -> Bool {
+        content.translation != nil && !content.isCollapsedByFilter && content.layout.parts.contains(.body)
+            && content.layout.parts.contains(.translationMark) && !content.layout.placesInline(.translationMark)
+    }
+
+    /// 折り返す名前とハンドル。渡された幅で折り返し、幅は折り返した文字の幅にする。中身の幅で並べる子が、短い文字でも渡された幅をすべて取らないようにする。
+    private static func measureWrapping(_ label: EmojiLabel, width: CGFloat) -> StackLayoutMeasure? {
+        guard let text = label.attributedText, text.length > 0 else { return nil }
+        let fitted = label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+        let measuredWidth = min(ceil(fitted.width), width)
+        let baselines = label.textKitBaselines(width: max(measuredWidth, 1))
+        return StackLayoutMeasure(
+            size: CGSize(width: measuredWidth, height: fitted.height),
+            visualTop: baselines.first - label.glyphsTopInset,
+            visualBottom: baselines.lastFromBottom - label.glyphsBottomInset,
+            firstBaseline: baselines.first
+        )
     }
 
     /// 1行の文字（名前、ハンドル）。中身の幅で測り、入りきらなければコンテナのはみ出しの扱いで決まる。
@@ -666,7 +757,12 @@ extension EmbeddedPostView {
                 view.frame = aligned(frame)
             }
             if let mask = overflowMasks[part] {
-                LayoutOverflowMask.apply(view.isHidden ? nil : overflow(of: part, in: view.frame), to: view.layer, using: mask)
+                let shown = view.isHidden ? nil : overflow(of: part, in: view.frame)
+                if let label = view as? EmojiLabel {
+                    label.applyLayoutOverflow(shown, using: mask)
+                } else {
+                    LayoutOverflowMask.apply(shown, to: view.layer, using: mask)
+                }
             }
         }
         put(avatarOverflowView, .avatar)
@@ -695,7 +791,7 @@ extension EmbeddedPostView {
         let bodyOverflow = textLabel.isHidden ? nil : overflow(of: .body, in: textLabel.frame)
         LayoutOverflowMask.apply(bodyOverflow, to: textLabel.layer, using: overflowMasks[.body] ?? CAGradientLayer())
         textLabel.visibleBounds = bodyOverflow?.visible
-        if textLabel.isHidden {
+        if textLabel.isHidden, frames[.translationMark] == nil, !(nameLabel.attributedText?.hasTranslationMark ?? false), !(handleLabel.attributedText?.hasTranslationMark ?? false) {
             translationMark.isHidden = true
         }
         if let frame = frames[.media] {

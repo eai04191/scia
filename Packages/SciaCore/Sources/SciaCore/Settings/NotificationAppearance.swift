@@ -13,9 +13,6 @@ public enum NotificationAppearanceCatalog {
     public static let groupAvatarSpacing = AppearanceValue(id: "notification.groupAvatarSpacing", title: "アイコン同士の間隔", range: 0...100, step: 1, spacing: .s1)
 
     // MARK: 誰が何をしたかの行
-
-    /// お気に入りやフォローなどの通知の、誰が何をしたかの行の文字。種類の記号もこの大きさで描く。
-    public static let headerText = AppearanceValue(id: "notification.text.header", title: "文字", range: -40...40, step: 1, defaultValue: 2, unit: .textOffset)
     /// 名前の前に差し込むアイコンの一辺。投稿の前置きの、ブーストした人のアイコンと同じく、文字の大きさでは変えない。
     public static let headerAvatarSize = AppearanceValue(id: "notification.headerAvatarSize", title: "名前の前のアイコンの大きさ", range: 0...200, step: 1, defaultValue: 18, role: .free)
     /// 名前の前に差し込むアイコンと、名前のgap。
@@ -29,39 +26,23 @@ public enum NotificationAppearanceCatalog {
     /// メンションなどの前置きの記号も同じ幅で置き、通知のタイムラインの記号を縦に揃える。
     public static let symbolSpacing = AppearanceValue(id: "notification.symbolSpacing", title: "文字の列との間隔", range: 0...100, step: 1, spacing: .s1)
 
-    // MARK: ハンドル
-
-    /// フォローなどの、誰が何をしたかの行だけの通知で、行の下に添えるハンドルの文字。
-    public static let accountText = AppearanceValue(id: "notification.text.account", title: "文字", range: -40...40, step: 1, defaultValue: 0, unit: .textOffset)
-
     // MARK: 再掲する投稿
-
-    /// 再掲する投稿の本文と注意書きの文字。
-    public static let quotedBodyText = AppearanceValue(id: "notification.text.quotedBody", title: "本文の文字", range: -40...40, step: 1, defaultValue: 0, unit: .textOffset)
-    /// 再掲する投稿の本文を切る行数。誰が何をしたかの行を主役にするため、本文は短く切る。
-    public static let quotedBodyLines = AppearanceValue(id: "notification.quotedBodyLines", title: "本文の行数", range: 1...10, step: 1, defaultValue: 2, unit: .lines)
     /// 再掲する投稿の添付ファイルを1列に並べるサムネイルの一辺。行の幅に収まらない分は横にスクロールして見せる。
     public static let quotedThumbnailSize = AppearanceValue(id: "notification.quotedThumbnailSize", title: "サムネイルの大きさ", range: 0...200, step: 1, defaultValue: 40, role: .free)
     /// 1列に並べるサムネイル同士のgap。
     public static let quotedThumbnailSpacing = AppearanceValue(id: "notification.quotedThumbnailSpacing", title: "サムネイル同士の間隔", range: 0...100, step: 1, spacing: .s1)
-    /// 再掲する本文と、結果の形で足す投票のあいだ。
-    /// 引用のある投稿を再掲するときに、カードの代わりに一番下に置く1行の文字。
-    public static let quotedNoteText = AppearanceValue(id: "notification.text.quotedNote", title: "引用のある投稿を示す行の文字", range: -40...40, step: 1, defaultValue: -2, unit: .textOffset)
-
-    // MARK: メンションなどの前置き
-
-    /// メンションなどの投稿として出す通知で、誰が何をしたかの前置きの文字。
-    public static let contextText = AppearanceValue(id: "notification.text.context", title: "文字", range: -40...40, step: 1, defaultValue: 0, unit: .textOffset)
 
     /// 通知の行の上から下への並びで並べる。IDは`scia://settings/notification-appearance/<ID>`で分類の画面を開くときの名前。
+    /// テキストの項目は`AppearanceTexts`の宣言から作り、ここには持たない。
     public static let groups: [AppearanceGroup] = [
         AppearanceGroup(id: "group", title: "まとめた通知", values: [groupAvatarSize, groupAvatarSpacing]),
-        AppearanceGroup(id: "header", title: "誰が何をしたかの行", values: [headerText, headerAvatarSize, headerAvatarNameSpacing]),
+        AppearanceGroup(id: "header", title: "誰が何をしたかの行", values: [headerAvatarSize, headerAvatarNameSpacing]),
         AppearanceGroup(id: "symbol", title: "種類の記号", values: [symbolText, symbolSpacing]),
-        AppearanceGroup(id: "account", title: "フォローなどのハンドル", values: [accountText]),
-        AppearanceGroup(id: "quoted", title: "お気に入りやブーストで再掲する投稿", values: [quotedBodyText, quotedBodyLines, quotedThumbnailSize, quotedThumbnailSpacing, quotedNoteText]),
-        AppearanceGroup(id: "context", title: "メンションなどの前置き", values: [contextText]),
+        AppearanceGroup(id: "account", title: "フォローなどのハンドル", values: []),
+        AppearanceGroup(id: "quoted", title: "お気に入りやブーストで再掲する投稿", values: [quotedThumbnailSize, quotedThumbnailSpacing]),
+        AppearanceGroup(id: "context", title: "メンションなどの前置き", values: []),
     ]
 
-    public static let values: [AppearanceValue] = groups.flatMap(\.values)
+    /// 「通知の見た目」の数値の項目。テキストの項目を含む。
+    public static let values: [AppearanceValue] = AppearanceTexts.notification.flatMap(\.values) + groups.flatMap(\.values)
 }

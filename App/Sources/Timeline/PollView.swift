@@ -225,7 +225,7 @@ final class PollView: UIView {
             emptyLabel.font = content.titleFont
             summaryLabel.font = content.footerFont
             secondaryButton.configuration?.titleTextAttributesTransformer = Self.fontTransformer(content.footerFont)
-            voteButton.configuration?.titleTextAttributesTransformer = Self.fontTransformer(content.titleFont.withWeight(.semibold))
+            voteButton.configuration?.titleTextAttributesTransformer = Self.fontTransformer(content.titleFont.emphasizedInPoll)
         }
         summaryLabel.text = display.summary
         summaryText.setStyle(font: content.footerFont, color: .secondaryLabel)
@@ -524,7 +524,7 @@ final class PollOptionView: UIControl {
         isUserInteractionEnabled = !showsResults
 
         // 先頭の記号を戻す動きは、割合を消すのを待つかで変わるので、割合を先に決める。
-        let percentFont = font.withWeight(option.isLeading ? .semibold : .regular)
+        let percentFont = option.isLeading ? font.emphasizedInPoll : font.withWeight(TextWeight(font: font).fontWeight)
         applyPercent(option, font: percentFont, showsResults: showsResults, transition: transition)
         applyIndicator(option, font: font, multiple: multiple, showsResults: showsResults, change: change)
         applyBorder(selected: !showsResults && option.isSelected, change: change, duration: transition.modeChangeDuration)
@@ -535,7 +535,7 @@ final class PollOptionView: UIControl {
         }
 
         // 先頭の場所は、どちらの形でも「100%」が入る幅を取る。投票すると形が替わっても、選択肢の文字の折り返しを変えないため。
-        let leadingWidth = ceil(("100%" as NSString).size(withAttributes: [.font: font.withWeight(.semibold)]).width)
+        let leadingWidth = ceil(("100%" as NSString).size(withAttributes: [.font: font.emphasizedInPoll]).width)
         let trailingWidth = ceil(font.pointSize)
         NSLayoutConstraint.deactivate(variableConstraints)
         variableConstraints = [
@@ -687,7 +687,7 @@ final class PollOptionView: UIControl {
 
     /// 自分が票を入れたチェックマーク。結果の形へ替わるときは、現す動きで出す。
     private func applyOwnVote(_ option: PollDisplay.Option, font: UIFont, showsResults: Bool, change: ModeChange?) {
-        ownVoteView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(font: font.withWeight(.semibold), scale: .small)
+        ownVoteView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(font: font.emphasizedInPoll, scale: .small)
         let shown = showsResults && option.isOwnVote
         if change == .toResults, shown, ownVoteView.isHidden {
             ownVoteView.removeAllSymbolEffects(animated: false)
@@ -817,6 +817,11 @@ final class PollOptionView: UIControl {
     var percentTextView: NumericTextOverlay { percentText }
     /// 割合の棒を出している。テストで使う。
     var showsBar: Bool { !barView.isHidden }
+}
+
+extension UIFont {
+    /// 投票の強調する所（いちばん票の多い選択肢の割合、「投票」ボタン、チェックマーク）の書体。本文の太字の部分と同じく、選択肢の太さの2段後ろにする。
+    var emphasizedInPoll: UIFont { withWeight(TextWeight(font: self).emphasized.fontWeight) }
 }
 
 private extension UIFont {

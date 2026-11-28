@@ -26,6 +26,11 @@ public struct TranslationSource: Sendable {
     let omissions: Status.BodyOmissions?
     let richText: @Sendable () -> RichText
 
+    /// 訳す本文。
+    public var text: RichText {
+        richText()
+    }
+
     /// ブーストなら元の投稿を渡す。
     public init(_ status: Status) {
         id = .status(status.id)

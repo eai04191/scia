@@ -42,6 +42,18 @@ struct SettingsDirectAccessTests {
         #expect(entry.value == .bool(false))
     }
 
+    /// 「投稿の見た目」「引用の見た目」「通知の見た目」のテキストの項目は、部品の画面とテキストの名前で場所を示す。
+    /// 画面の中では「大きさ」のように呼ぶので、テキストの名前がないと、同じ画面のテキストを見分けられない。
+    @Test func textItemsNameTheirPageAndText() throws {
+        let entries = makeSettings().directEntries(account: "me@example.com")
+        for text in AppearanceTexts.all {
+            for value in text.values {
+                let entry = try #require(entries.first { $0.key == "appearanceValue.\(value.id)" }, "\(value.id)")
+                #expect(entry.place.hasSuffix(" > \(text.qualifiedTitle(value.title))"), "\(entry.place)")
+            }
+        }
+    }
+
     /// 対象の操作の画面のどのキーも、一覧に1回ずつ出る。
     @Test func listsEachKeyOnce() {
         let keys = makeSettings().directEntries(account: "me@example.com").map(\.key)

@@ -3,8 +3,10 @@ public import Foundation
 
 /// レイアウトに置ける部品の種類。`rawValue`はファイルに書く。
 public protocol LayoutPart: RawRepresentable<String>, CaseIterable, Hashable, Sendable {
-    /// 「折り返さない」を付けられる部品。
-    static var singleLineParts: Set<Self> { get }
+    /// 文字のコンテナにする、文字を描く部品。「折り返さない」と行数の指定を持ち、インラインの子を持てる（docs/text-container.md）。
+    static var textParts: Set<Self> { get }
+    /// 文字のコンテナのほかに、インラインに置ける記号の部品。
+    static var inlineSymbolParts: Set<Self> { get }
     /// 何も置いていないまま保存するときに、横並びのコンテナに置く部品。
     static var emptyFallbackPart: Self { get }
     /// ファイルに書く、レイアウトの種類。投稿のレイアウトはnilで、種類を書かない。
@@ -43,11 +45,13 @@ public enum PostLayoutPart: String, LayoutPart {
     case reactions
     case filterNote
     case actionBar
+    /// 自動翻訳のアイコン。
+    case translationMark
 
     /// 前置きの部品。
     public static let contextParts: Set<PostLayoutPart> = [.contextSymbol, .boosterAvatar, .contextText]
-    /// 「折り返さない」を付けられる部品。
-    public static let singleLineParts: Set<PostLayoutPart> = [.body, .spoilerText]
+    public static let textParts: Set<PostLayoutPart> = [.contextText, .name, .handle, .time, .edited, .spoilerText, .body, .filterNote]
+    public static let inlineSymbolParts: Set<PostLayoutPart> = [.contextSymbol, .boosterAvatar, .visibility, .attachmentSymbols, .translationMark]
     public static let emptyFallbackPart = PostLayoutPart.body
     public static let fileKind: String? = nil
 }
@@ -123,6 +127,56 @@ public struct LayoutPadding: Hashable, Sendable {
         self.bottom = bottom
         self.trailing = trailing
     }
+}
+
+/// 文字のコンテナを切る行数と最大文字数、切ったときの末尾の扱い。決まりはdocs/text-container.mdの「文字のコンテナ」にある。
+public struct LayoutLineLimit: Hashable, Sendable {
+    /// 折り返した行数がこれを超えたら切る。0なら切らない。
+    public var threshold: Int
+    /// 切ったときに描く行数。
+    public var truncatedLines: Int
+    public var ending: LayoutTextEnding
+    /// 自分の文字を見た目の1文字で数え、これを超えたら切る。0なら切らない。
+    public var maximumCharacters: Int
+    /// 最大文字数で切ったところの扱い。「続きを読む」は選べない。
+    public var characterEnding: LayoutTextEnding
+    /// 行数か最大文字数で切ったときの「ぼかす」の幅。
+    public var fadeWidth: Double
+
+    public static let none = LayoutLineLimit(threshold: 0, truncatedLines: 0, ending: .fade)
+    /// 最大文字数で切ったところの扱いに選べるもの。
+    public static let characterEndings: [LayoutTextEnding] = [.ellipsis, .clip, .fade]
+
+    public init(threshold: Int, truncatedLines: Int, ending: LayoutTextEnding, maximumCharacters: Int = 0, characterEnding: LayoutTextEnding = .ellipsis, fadeWidth: Double = LayoutOverflow.defaultFadeWidth) {
+        self.threshold = threshold
+        self.truncatedLines = truncatedLines
+        self.ending = ending
+        self.maximumCharacters = maximumCharacters
+        self.characterEnding = characterEnding
+        self.fadeWidth = fadeWidth
+    }
+
+    public var truncates: Bool { threshold > 0 }
+    /// 最大文字数で切る。
+    public var limitsCharacters: Bool { maximumCharacters > 0 }
+    /// 行数か最大文字数のどちらかで「ぼかす」を使う。ぼかす幅は、このときだけ効く。
+    public var usesFade: Bool { (truncates && ending == .fade) || (limitsCharacters && characterEnding == .fade) }
+
+    /// 組み込みのレイアウトの本文。公式のWebクライアントに合わせて、32行を超えたら15行に切る（docs/long-post.mdの「切る」）。
+    public static let standardBody = LayoutLineLimit(threshold: 32, truncatedLines: 15, ending: .readMore)
+
+    /// 切ったときに描く行数。切ったときの行数が切り始める行数より多ければ、切り始める行数まで描く（docs/long-post.mdの「切る」）。
+    public var drawnLines: Int { min(max(truncatedLines, 1), threshold) }
+}
+
+/// 文字のコンテナを切ったときの、最後の行の末尾の扱い。`rawValue`はファイルに書く。
+public enum LayoutTextEnding: String, CaseIterable, Sendable {
+    case clip
+    case fade
+    /// 末尾に“…”を付ける。
+    case ellipsis
+    /// 「続きを読む」を出し、押すとその場で全文に広げる。
+    case readMore
 }
 
 /// 子を出す条件。決まりはdocs/post-layout.mdの「表示」にある。`rawValue`はファイルに書く。
@@ -207,6 +261,7 @@ public struct PartLayout<Part: LayoutPart>: Hashable, Sendable {
     public typealias Spacing = LayoutSpacing
     public typealias Padding = LayoutPadding
     public typealias Visibility = LayoutVisibility
+    public typealias LineLimit = LayoutLineLimit
 
     public struct Child: Hashable, Sendable {
         public var node: Node
@@ -218,10 +273,17 @@ public struct PartLayout<Part: LayoutPart>: Hashable, Sendable {
         public var rowSpan: Int
         public var columnSpan: Int
         public var visibility: Visibility
-        /// 改行を空白に替えて1行で描き、中身の幅で測る。`Part.singleLineParts`の部品でだけ効く。
+        /// 改行を空白に替えて1行で描き、中身の幅で測る。`Part.textParts`の部品でだけ効く。
         public var isSingleLine: Bool
+        /// 切る行数。`Part.textParts`の部品でだけ効く。
+        public var lineLimit: LineLimit
+        /// インラインの子のあいだと、子と文字のあいだのすき間。
+        public var inlineGap: Spacing
+        /// 文字の先頭と末尾に並べるインラインの子。`Part.textParts`の部品だけが持つ（docs/text-container.mdの「インラインの子」）。
+        public var leadingInline: [Child]
+        public var trailingInline: [Child]
 
-        public init(_ node: Node, length: Length = .fill, padding: Padding = .zero, priority: Int = 0, excludedFromAlignment: Bool = false, rowSpan: Int = 1, columnSpan: Int = 1, visibility: Visibility = .always, isSingleLine: Bool = false) {
+        public init(_ node: Node, length: Length = .fill, padding: Padding = .zero, priority: Int = 0, excludedFromAlignment: Bool = false, rowSpan: Int = 1, columnSpan: Int = 1, visibility: Visibility = .always, isSingleLine: Bool = false, lineLimit: LineLimit = .none, inlineGap: Spacing = .none, leadingInline: [Child] = [], trailingInline: [Child] = []) {
             self.node = node
             self.length = length
             self.padding = padding
@@ -231,10 +293,24 @@ public struct PartLayout<Part: LayoutPart>: Hashable, Sendable {
             self.columnSpan = columnSpan
             self.visibility = visibility
             self.isSingleLine = isSingleLine
+            self.lineLimit = lineLimit
+            self.inlineGap = inlineGap
+            self.leadingInline = leadingInline
+            self.trailingInline = trailingInline
         }
 
-        public static func part(_ part: Part, length: Length = .fill, padding: Padding = .zero, priority: Int = 0, excludedFromAlignment: Bool = false, visibility: Visibility = .always) -> Child {
-            Child(.part(part), length: length, padding: padding, priority: priority, excludedFromAlignment: excludedFromAlignment, visibility: visibility)
+        /// 中の部品。インラインの子も含め、並びの順。
+        public var parts: [Part] {
+            leadingInline.flatMap(\.parts) + node.parts + trailingInline.flatMap(\.parts)
+        }
+
+        /// インラインの子。先頭、末尾の順。
+        public var inlineChildren: [Child] {
+            leadingInline + trailingInline
+        }
+
+        public static func part(_ part: Part, length: Length = .fill, padding: Padding = .zero, priority: Int = 0, excludedFromAlignment: Bool = false, visibility: Visibility = .always, isSingleLine: Bool = false, lineLimit: LineLimit = .none, inlineGap: Spacing = .none, leadingInline: [Child] = []) -> Child {
+            Child(.part(part), length: length, padding: padding, priority: priority, excludedFromAlignment: excludedFromAlignment, visibility: visibility, isSingleLine: isSingleLine, lineLimit: lineLimit, inlineGap: inlineGap, leadingInline: leadingInline)
         }
 
         public static func stack(_ axis: Axis, alignment: Alignment = .start, justification: Justification = .start, gap: Spacing = .none, overflow: Overflow = .standard, length: Length = .fill, priority: Int = 0, _ children: [Child]) -> Child {
@@ -328,8 +404,8 @@ extension PartLayout where Part == PostLayoutPart {
     private var avatarPlacement: Bool? {
         guard parts.contains(.avatar), let box = Self.innermostBox(containing: Set(parts), in: root) else { return nil }
         let children = box.children
-        guard let avatar = children.firstIndex(where: { $0.node.parts.contains(.avatar) }), children[avatar].node.parts == [.avatar] else { return nil }
-        let text = children.firstIndex { child in child.node.parts.contains { $0 != .avatar && !PostLayoutPart.contextParts.contains($0) } }
+        guard let avatar = children.firstIndex(where: { $0.parts.contains(.avatar) }), children[avatar].parts == [.avatar] else { return nil }
+        let text = children.firstIndex { child in child.parts.contains { $0 != .avatar && !PostLayoutPart.contextParts.contains($0) } }
         switch box {
         case .stack(let stack):
             guard stack.axis == .horizontal else { return nil }
@@ -337,7 +413,7 @@ extension PartLayout where Part == PostLayoutPart {
         case .grid(let grid):
             let cells = grid.cells
             let below = children.indices.contains { index in
-                index != avatar && !children[index].node.parts.isEmpty
+                index != avatar && !children[index].parts.isEmpty
                     && cells[index].row >= cells[avatar].row + cells[avatar].rowSpan
                     && cells[index].column < cells[avatar].column + cells[avatar].columnSpan
                     && cells[avatar].column < cells[index].column + cells[index].columnSpan
@@ -357,8 +433,8 @@ extension PartLayout where Part == PostLayoutPart {
             return stack.axis == .horizontal
         case .grid(let grid):
             let cells = grid.cells
-            guard let first = grid.children.firstIndex(where: { $0.node.parts.contains(a) }),
-                  let second = grid.children.firstIndex(where: { $0.node.parts.contains(b) }) else { return false }
+            guard let first = grid.children.firstIndex(where: { $0.parts.contains(a) }),
+                  let second = grid.children.firstIndex(where: { $0.parts.contains(b) }) else { return false }
             return cells[first].row < cells[second].row + cells[second].rowSpan && cells[second].row < cells[first].row + cells[first].rowSpan
         case .part, .spacer, nil:
             return false
@@ -421,7 +497,7 @@ extension PartLayout.Node {
         switch self {
         case .part(let part): [part]
         case .spacer: []
-        case .stack, .grid: children.flatMap(\.node.parts)
+        case .stack, .grid: children.flatMap(\.parts)
         }
     }
 }
@@ -494,13 +570,26 @@ extension PartLayout {
         let pair = Node.stack(Stack(axis: .vertical, gap: .level(.s3), children: [.part(part, length: .fit), .part(target, length: .fit)]))
         guard node.isBox else { return node == .part(target) ? pair : node }
         var children = node.children
-        guard let index = children.firstIndex(where: { $0.node.parts.contains(target) }) else { return node }
-        if children[index].node == .part(target) {
+        guard let index = children.firstIndex(where: { $0.parts.contains(target) }) else { return node }
+        // 文字のコンテナのインラインの子は、文字のコンテナの子の前に差し込む。
+        if children[index].node == .part(target) || !children[index].node.parts.contains(target) {
             if case .stack(let stack) = node {
                 // 縦並びの子は中身の高さにする。余りを使うと、伸ばされた並びの余りを受け取ってしまう。
                 children.insert(.part(part, length: stack.axis == .vertical ? .fit : .fill), at: index)
             } else {
-                children[index].node = pair
+                // グリッドの子は、元の子をインラインの子や行数の指定ごと縦並びに入れ、マスの取り方と大きさは外側の縦並びに移す。
+                let original = children[index]
+                var inner = original
+                inner.length = .fit
+                inner.padding = .zero
+                inner.rowSpan = 1
+                inner.columnSpan = 1
+                var wrapper = Child(.stack(Stack(axis: .vertical, gap: .level(.s3), children: [.part(part, length: .fit), inner])))
+                wrapper.length = original.length
+                wrapper.padding = original.padding
+                wrapper.rowSpan = original.rowSpan
+                wrapper.columnSpan = original.columnSpan
+                children[index] = wrapper
             }
         } else {
             children[index].node = inserting(part, before: target, in: children[index].node)
@@ -556,15 +645,62 @@ extension PartLayout {
     public var singleLineParts: Set<Part> {
         func collect(_ node: Node) -> [Part] {
             node.children.flatMap { child -> [Part] in
-                if child.isSingleLine, case .part(let part) = child.node, Part.singleLineParts.contains(part) { return [part] }
+                if child.isSingleLine, case .part(let part) = child.node, Part.textParts.contains(part) { return [part] }
                 return collect(child.node)
             }
         }
         return Set(collect(root))
     }
 
+    /// `part`を置いた子。インラインの子も探す。置いていなければnil。
+    public func child(of part: Part) -> Child? {
+        func find(in children: [Child]) -> Child? {
+            for child in children {
+                if child.node == .part(part) { return child }
+                if let found = find(in: child.inlineChildren) ?? find(in: child.node.children) { return found }
+            }
+            return nil
+        }
+        return find(in: [Child(root)])
+    }
+
+    /// `part`を、文字のコンテナ`container`の先頭のインラインの子として置いているか。
+    public func placesInline(_ part: Part, atStartOf container: Part) -> Bool {
+        child(of: container)?.leadingInline.contains { $0.node == .part(part) } ?? false
+    }
+
+    /// `part`を、ほかの文字のコンテナのインラインの子として置いているか。
+    public func placesInline(_ part: Part) -> Bool {
+        Self.contains(root) { child in child.inlineChildren.contains { $0.node == .part(part) } }
+    }
+
+    /// `part`が文字のコンテナとして持つ最大文字数の決まり（`maximumCharacters`、`characterEnding`、`fadeWidth`）。最大文字数は、インラインの子として置いた部品にも効く（docs/text-container.mdの「インラインの子」）。
+    /// 置いていない部品は切らない。
+    public func characterLimit(of part: Part) -> LineLimit {
+        guard Part.textParts.contains(part), let child = child(of: part) else { return .none }
+        return child.lineLimit
+    }
+
+    /// `part`が文字のコンテナとして持つ、切る行数。置いていない部品と、インラインの子として置いた部品は、外側の文字のコンテナの決まりに従うので切らない（docs/text-container.mdの「インラインの子」）。
+    public func lineLimit(of part: Part) -> LineLimit {
+        guard Part.textParts.contains(part), !placesInline(part), let child = child(of: part) else { return .none }
+        return child.lineLimit
+    }
+
     static func contains(_ node: Node, where predicate: (Child) -> Bool) -> Bool {
-        node.children.contains { predicate($0) || contains($0.node, where: predicate) }
+        node.children.contains { contains($0, where: predicate) }
+    }
+
+    private static func contains(_ child: Child, where predicate: (Child) -> Bool) -> Bool {
+        predicate(child) || child.inlineChildren.contains { contains($0, where: predicate) } || contains(child.node, where: predicate)
+    }
+
+    /// `removes`を満たすインラインの子を、入れ子の奥まで外した子。
+    private static func pruningInline(_ child: Child, where removes: (Child) -> Bool) -> Child {
+        var child = child
+        child.leadingInline = child.leadingInline.filter { !removes($0) }.map { pruningInline($0, where: removes) }
+        child.trailingInline = child.trailingInline.filter { !removes($0) }.map { pruningInline($0, where: removes) }
+        return child
     }
 
     /// `removes`を満たす子を外す。中身のなくなったコンテナも外す。グリッドの直接の子は、空白にして残す。部品が残らなければnil。
@@ -576,16 +712,18 @@ extension PartLayout {
             let keepsPlace = if case .grid = node { true } else { false }
             let children: [Child] = node.children.compactMap { child in
                 if !removes(child), let removed = removing(from: child.node, where: removes) {
-                    var child = child
+                    var child = pruningInline(child, where: removes)
                     child.node = removed
                     return child
                 }
                 guard keepsPlace else { return nil }
                 var spacer = child
                 spacer.node = .spacer
+                spacer.leadingInline = []
+                spacer.trailingInline = []
                 return spacer
             }
-            return children.contains(where: { !$0.node.parts.isEmpty }) ? node.replacingChildren(children) : nil
+            return children.contains(where: { !$0.parts.isEmpty }) ? node.replacingChildren(children) : nil
         }
     }
 }
@@ -601,8 +739,9 @@ enum PostLayoutShape {
     ///   - stacksNames: 名前とハンドルを2段に分ける。
     static func layout(wrapsBelowAvatar: Bool, stacksNames: Bool, placesActionBar: Bool) -> PostLayout {
         // 名前を2段に分けるときも、ハンドルは別の縦並びに入れず、まとまりに直接並べる。縦並びに入れると、まとまりが縦並びを含んで段3になるため。
-        let names: [PostLayout.Child] = stacksNames ? [nameTimeRow, .part(.handle)] : [nameRow]
-        let text: [PostLayout.Child] = [.part(.filterWarning), .part(.spoiler), .part(.body, visibility: .spoilerOpened)]
+        let names: [PostLayout.Child] = stacksNames ? [nameTimeRow, .part(.handle, isSingleLine: true)] : [nameRow]
+        let body = PostLayout.Child.part(.body, visibility: .spoilerOpened, lineLimit: .standardBody, inlineGap: .level(.s1), leadingInline: [.part(.translationMark)])
+        let text: [PostLayout.Child] = [.part(.filterWarning), .part(.spoiler), body]
         // 名前を2段に分けるときのハンドルは、投稿者と本文のまとまりに直接並べるので、まとまりのコンテナでぼかす。
         let covered: Set<PostLayoutPart> = [.poll, .media, .linkCard, .quote]
         let below: [PostLayout.Child] = [.poll, .media, .linkCard, .quote, .reactions, .filterNote].map { .part($0, visibility: covered.contains($0) ? .spoilerOpened : .always) } + (placesActionBar ? [.part(.actionBar)] : [])
@@ -639,28 +778,28 @@ enum PostLayoutShape {
     private static let contextRow = PostLayout.Child.stack(.horizontal, alignment: .firstBaseline, gap: .level(.s1), overflow: textFade, [
         .part(.contextSymbol, length: .fit, excludedFromAlignment: true),
         .part(.boosterAvatar, length: .fit),
-        .part(.contextText, length: .fit),
+        .part(.contextText, length: .fit, isSingleLine: true),
     ])
 
     /// 公開範囲の記号、“*”、時刻。今の行と同じく、長い名前より先に幅を取る。
     private static let timeParts = PostLayout.Child.stack(.horizontal, alignment: .firstBaseline, gap: .level(.s1), length: .fit, priority: 1, [
         .part(.visibility, length: .fit),
-        .part(.edited, length: .fit),
-        .part(.time, length: .fit),
+        .part(.edited, length: .fit, isSingleLine: true),
+        .part(.time, length: .fit, isSingleLine: true),
     ])
 
     /// 名前、ハンドル、時刻を1段に並べる。名前とハンドルが余りを使い、どちらも置かなくても右に寄せるので、時刻は右端に寄る。
     private static let nameRow = PostLayout.Child.stack(.horizontal, alignment: .firstBaseline, justification: .end, gap: .level(.s2), [
         .stack(.horizontal, alignment: .firstBaseline, gap: .level(.s1), overflow: textFade, [
-            .part(.name, length: .fit),
-            .part(.handle, length: .fill),
+            .part(.name, length: .fit, isSingleLine: true),
+            .part(.handle, length: .fill, isSingleLine: true),
         ]),
         timeParts,
     ])
 
     /// 名前を2段に分けるときの1段目。名前と時刻を置く。名前はコンテナに入れ、入りきらなければそのコンテナの枠でぼかす。横並びの中の子の幅からはみ出しても、時刻に重なるだけでぼかさないため。
     private static let nameTimeRow = PostLayout.Child.stack(.horizontal, alignment: .firstBaseline, justification: .end, gap: .level(.s2), [
-        .stack(.horizontal, alignment: .firstBaseline, gap: .level(.s1), overflow: textFade, [.part(.name, length: .fit)]),
+        .stack(.horizontal, alignment: .firstBaseline, gap: .level(.s1), overflow: textFade, [.part(.name, length: .fit, isSingleLine: true)]),
         timeParts,
     ])
 }
@@ -674,6 +813,10 @@ public enum PostLayoutFile {
     public static let maximumNodes = 64
     /// グリッドの列の数と、子が結合する行数と列数の上限。
     public static let maximumColumns = 8
+    /// 切る行数の上限。
+    public static let maximumLines = 200
+    /// 最大文字数の上限。
+    public static let maximumCharacters = 1000
     /// ファイルの大きさの上限。部品とコンテナが上限の数でも収まり、展開する前に断れるようにする。
     public static let maximumBytes = 1_048_576
 
@@ -812,6 +955,27 @@ public enum PostLayoutFile {
         if child.isSingleLine {
             object["singleLine"] = true
         }
+        if child.lineLimit != .none {
+            let limit = child.lineLimit
+            var lineLimit: [String: Any] = ["threshold": limit.threshold, "truncated": limit.truncatedLines, "ending": limit.ending.rawValue]
+            if limit.maximumCharacters != LayoutLineLimit.none.maximumCharacters {
+                lineLimit["maximumCharacters"] = limit.maximumCharacters
+            }
+            if limit.characterEnding != LayoutLineLimit.none.characterEnding {
+                lineLimit["characterEnding"] = limit.characterEnding.rawValue
+            }
+            if limit.fadeWidth != LayoutLineLimit.none.fadeWidth {
+                lineLimit["fadeWidth"] = limit.fadeWidth
+            }
+            object["lineLimit"] = lineLimit
+        }
+        object["inlineGap"] = json(child.inlineGap)
+        if !child.leadingInline.isEmpty {
+            object["leading"] = child.leadingInline.map { json($0) }
+        }
+        if !child.trailingInline.isEmpty {
+            object["trailing"] = child.trailingInline.map { json($0) }
+        }
         return object
     }
 
@@ -864,7 +1028,7 @@ public enum PostLayoutFile {
                 return alignment
             } ?? .start
             let read = try children.compactMap { try child($0, depth: depth + 1, inGrid: true) }
-            guard read.contains(where: { !$0.node.parts.isEmpty }) else { return nil }
+            guard read.contains(where: { !$0.parts.isEmpty }) else { return nil }
             return .grid(PartLayout<Part>.Grid(
                 columns: columns, columnGap: try spacing(grid["columnGap"]), rowGap: try spacing(grid["rowGap"]),
                 alignment: alignment, overflow: try overflow(grid["overflow"]), children: read
@@ -874,6 +1038,10 @@ public enum PostLayoutFile {
         /// グリッドの直接の子は、読めなかったコンテナも空白にする。後ろの子の詰まるマスをずらさないため。
         private mutating func child(_ object: [String: Any], depth: Int, inGrid: Bool = false) throws -> PartLayout<Part>.Child? {
             guard let node = try node(object, depth: depth, inGrid: inGrid) ?? (inGrid ? .spacer : nil) else { return nil }
+            // インラインの子は、文字のコンテナだけが持つ。ほかの子に書いてあれば読み飛ばす。
+            let isText = if case .part(let part) = node { Part.textParts.contains(part) } else { false }
+            let leading = isText ? try inline(object["leading"], depth: depth) : []
+            let trailing = isText ? try inline(object["trailing"], depth: depth) : []
             return PartLayout<Part>.Child(
                 node,
                 length: try length(object["length"]),
@@ -883,8 +1051,46 @@ public enum PostLayoutFile {
                 rowSpan: try span(object["rowSpan"]),
                 columnSpan: try span(object["columnSpan"]),
                 visibility: try visibility(object["visibility"]),
-                isSingleLine: object["singleLine"] as? Bool ?? false
+                isSingleLine: object["singleLine"] as? Bool ?? false,
+                lineLimit: try lineLimit(object["lineLimit"]),
+                inlineGap: try spacing(object["inlineGap"]),
+                leadingInline: leading,
+                trailingInline: trailing
             )
+        }
+
+        /// インラインの子の並び。文字のコンテナと記号の部品だけを読み、ほかの部品とコンテナは読み飛ばす（docs/text-container.mdの「インラインの子」）。
+        /// インラインの子の並びは、コンテナと同じく入れ子の深さを1段使う。`depth`は、インラインの子を持つ文字のコンテナの深さ。編集画面の木の深さの数え方（`PartLayoutTree.validated`）と揃える。
+        private mutating func inline(_ value: Any?, depth: Int) throws -> [PartLayout<Part>.Child] {
+            guard let value else { return [] }
+            guard let objects = value as? [[String: Any]] else { throw ReadError.malformed }
+            guard depth < PostLayoutFile.maximumDepth else { throw ReadError.tooDeep }
+            return try objects.compactMap { object in
+                guard let name = object["part"] as? String, let part = Part(rawValue: name),
+                      Part.textParts.contains(part) || Part.inlineSymbolParts.contains(part) else {
+                    nodes += 1
+                    guard nodes <= PostLayoutFile.maximumNodes else { throw ReadError.tooManyNodes }
+                    return nil
+                }
+                return try child(object, depth: depth + 1)
+            }
+        }
+
+        private func lineLimit(_ value: Any?) throws -> LayoutLineLimit {
+            guard let value else { return .none }
+            guard let object = value as? [String: Any],
+                  let threshold = object["threshold"] as? Int, let truncated = object["truncated"] as? Int,
+                  let ending = (object["ending"] as? String).flatMap(LayoutTextEnding.init(rawValue:)),
+                  (0...PostLayoutFile.maximumLines).contains(threshold), (0...PostLayoutFile.maximumLines).contains(truncated) else { throw ReadError.malformed }
+            let none = LayoutLineLimit.none
+            let characters = object["maximumCharacters"] as? Int ?? none.maximumCharacters
+            let characterEnding = try (object["characterEnding"] as? String).map { name in
+                guard let ending = LayoutTextEnding(rawValue: name), LayoutLineLimit.characterEndings.contains(ending) else { throw ReadError.malformed }
+                return ending
+            } ?? none.characterEnding
+            let fadeWidth = try Self.number(object["fadeWidth"]) ?? none.fadeWidth
+            guard (0...PostLayoutFile.maximumCharacters).contains(characters) else { throw ReadError.malformed }
+            return LayoutLineLimit(threshold: threshold, truncatedLines: truncated, ending: ending, maximumCharacters: characters, characterEnding: characterEnding, fadeWidth: fadeWidth)
         }
 
         private func visibility(_ value: Any?) throws -> PartLayout<Part>.Visibility {

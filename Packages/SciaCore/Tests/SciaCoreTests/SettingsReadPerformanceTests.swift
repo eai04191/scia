@@ -19,7 +19,7 @@ struct SettingsReadPerformanceTests {
         }
         let account = app.forAccount("a@example.social")
         func readRow() -> Double {
-            var sum = account.appearance.showsReadMore ? 1.0 : 0.0
+            var sum = account.appearance[showsCustomEmojis: AppearanceTexts.body.id] ? 1.0 : 0.0
             for item in AppearanceCatalog.values { sum += account.value(of: item) }
             sum += account.statusActions == .standard ? 1 : 0
             sum += account.accentColor == .blue ? 1 : 0

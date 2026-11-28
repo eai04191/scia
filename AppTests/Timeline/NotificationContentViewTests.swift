@@ -361,7 +361,7 @@ struct NotificationAppearanceTests {
     /// 再掲する本文と引用を示す行は「通知の見た目」の文字で描き、投稿の本文の文字との差を保つ。
     @Test func quotedTextFollowsNotificationTypography() throws {
         let settings = AppSettings.isolated()
-        settings.setValue(-3, for: NotificationAppearanceCatalog.quotedBodyText)
+        settings.setValue(-3, for: AppearanceTexts.notificationQuotedBody.size)
         let typography = PostTypography(settings: settings)
         let notification = try #require(notifications().first)
         let configuration = try #require(spoilerOpened(notification, settings: settings))
@@ -391,9 +391,9 @@ struct NotificationAppearanceTests {
     @Test func mentionContextFollowsNotificationSettings() throws {
         typealias N = NotificationAppearanceCatalog
         let settings = AppSettings.isolated()
-        settings.setValue(3, for: N.contextText)
+        settings.setValue(3, for: AppearanceTexts.notificationContext.size)
         // 再掲する投稿の文字を変えても、メンションの本文は変わらない。
-        settings.setValue(-5, for: N.quotedBodyText)
+        settings.setValue(-5, for: AppearanceTexts.notificationQuotedBody.size)
         let vc = makeViewController(settings)
         let notification = try #require(notifications().first { $0.type == .mention })
         let configuration = try #require(vc.contentConfiguration(for: notification, base: .cell()) as? PostContentConfiguration)
@@ -403,6 +403,34 @@ struct NotificationAppearanceTests {
         #expect(configuration.context?.notificationSymbolFont?.pointSize == typography.font(.notificationHeader).pointSize)
         let bodyFont = try #require(configuration.body.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
         #expect(bodyFont.pointSize == typography.font(.body).pointSize)
+    }
+
+    /// 誰が何をしたかの行と再掲する本文のカスタム絵文字は、「通知の見た目」のそれぞれのテキストの設定に従い、投稿の名前と本文の設定には従わない。
+    @Test(arguments: [false, true])
+    func notificationTextsFollowTheirOwnCustomEmojiSwitches(shows: Bool) throws {
+        let settings = AppSettings.isolated()
+        settings.appearance[showsCustomEmojis: AppearanceTexts.notificationHeader.id] = shows
+        settings.appearance[showsCustomEmojis: AppearanceTexts.notificationQuotedBody.id] = shows
+        settings.appearance[showsCustomEmojis: AppearanceTexts.name.id] = !shows
+        settings.appearance[showsCustomEmojis: AppearanceTexts.body.id] = !shows
+        let url = try #require(URL(string: "https://example.com/blob.png"))
+        let blob = CustomEmoji(shortcode: "blob", url: url, staticUrl: url)
+        let date = Date(timeIntervalSince1970: 0)
+        let bob = Account(id: "2", username: "bob", acct: "bob", displayName: ":blob:Bob", avatar: nil, emojis: [blob])
+        let me = Account(id: "1", username: "me", acct: "me", displayName: "Me", avatar: nil)
+        let mine = Status(id: "s", createdAt: date, account: me, content: "<p>本文:blob:</p>", spoilerText: "", url: nil, emojis: [blob])
+        let favourite = MastodonNotification(id: "1", type: .favourite, createdAt: date, account: bob, status: mine)
+        let configuration = try #require(makeViewController(settings).contentConfiguration(for: favourite, base: .cell()) as? NotificationContentConfiguration)
+        func attachments(in text: NSAttributedString) -> Int {
+            var count = 0
+            text.enumerateAttribute(.attachment, in: NSRange(location: 0, length: text.length)) { value, _, _ in
+                if value != nil { count += 1 }
+            }
+            return count
+        }
+        // 誰が何をしたかの行の先頭には、名前の前のアイコンがある。
+        #expect(attachments(in: configuration.header) == (shows ? 2 : 1))
+        #expect(attachments(in: configuration.body.text) == (shows ? 1 : 0))
     }
 
     /// 名前の前のアイコンと名前の間隔は、設定の値だけ広がる。添付ファイルの文字には字送りが効かないため、効く文字で空ける。
@@ -464,7 +492,7 @@ struct NotificationAppearanceTests {
     @Test func headerAvatarKeepsSizeAcrossTextSizes() throws {
         let settings = AppSettings.isolated()
         settings.setValue(20, for: NotificationAppearanceCatalog.headerAvatarSize)
-        settings.setValue(10, for: NotificationAppearanceCatalog.headerText)
+        settings.setValue(10, for: AppearanceTexts.notificationHeader.size)
         let notification = try #require(notifications().first { $0.type == .follow })
         let configuration = try #require(makeViewController(settings).contentConfiguration(for: notification, base: .cell()) as? NotificationContentConfiguration)
         let header = configuration.header

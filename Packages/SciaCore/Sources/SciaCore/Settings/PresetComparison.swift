@@ -112,6 +112,7 @@ extension PresetComparison {
         case .percent: return SettingsTexts.Presets.percent(numberText(item.displayNumber(for: value), step: item.displayNumber(for: item.step)))
         case .bodyTextOffset, .textOffset, .count: return item.note(for: value) ?? number
         case .lines: return item.note(for: value) ?? SettingsTexts.Presets.lines(number)
+        case .fontWeight: return TextWeight(value: value).title
         }
     }
 
@@ -199,8 +200,9 @@ private struct CatalogBuilder {
                     return .differs
                 }, same: { $0.notificationLayout == $1.notificationLayout }),
             ], to: here)
-            for group in NotificationAppearanceCatalog.groups {
-                add(group.values.map(valueEntry), to: here + [group.title])
+            // 投稿と引用と同じく、部品の画面ごとにまとめる。項目の名前は画面の中で見分けられる名前（「文字の大きさ」など）なので、分類でまとめると見分けられない。
+            for page in NotificationAppearancePage.all {
+                add(page.choices.map(choiceEntry) + page.values.map(valueEntry), to: here + [page.title])
             }
         case .autoTranslation:
             add(AutoTranslationSetting.allCases.map(autoTranslationEntry), to: here)
@@ -247,14 +249,15 @@ private struct CatalogBuilder {
         }
     }
 
+    /// テキストの項目は、画面の中ではセクションの見出しで何の文字かが分かるので「大きさ」のように呼ぶ。比較では、テキストの名前を頭に付ける。
     private func valueEntry(_ item: AppearanceValue) -> Entry {
-        Entry(title: item.title, keys: [AppSettings.appearanceKey(item)], read: { settings in
+        Entry(title: AppearanceTexts.text(of: item).map { $0.qualifiedTitle(item.title) } ?? item.title, keys: [AppSettings.appearanceKey(item)], read: { settings in
             PresetComparison.text(PresetComparison.valueText(settings.value(of: item), item))
         }, same: { $0.value(of: item) == $1.value(of: item) })
     }
 
     private func choiceEntry(_ choice: AppearanceChoice) -> Entry {
-        Entry(title: choice.title, keys: [AppearanceStorage.key(choice.field)]) { settings in
+        Entry(title: choice.text.map { $0.qualifiedTitle(choice.title) } ?? choice.title, keys: [AppearanceStorage.key(choice.field)]) { settings in
             switch choice.control {
             case .toggle(let keyPath): PresetComparison.on(settings[keyPath: keyPath])
             case .options(let options): PresetComparison.text(options.titles[options.selectedIndex(settings)])

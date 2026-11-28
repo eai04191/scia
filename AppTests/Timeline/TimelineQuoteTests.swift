@@ -1,6 +1,7 @@
 import SciaCore
 import Testing
 import SciaTesting
+import TextKit2Label
 import UIKit
 @testable import Scia
 
@@ -162,7 +163,7 @@ struct TimelineQuoteTests {
         let embed = try #require(post(in: harness, of: status.id)?.embed)
         embed.layoutIfNeeded()
         let grid = try #require(embed.mediaGrid)
-        let body = try #require(embed.subviews.first { $0 is LinkLabel && !$0.isHidden })
+        let body = try #require(embed.subviews.compactMap { $0 as? LinkLabel }.last { !$0.isHidden })
         #expect(grid.frame.size == CGSize(width: side, height: side))
         #expect(abs(grid.frame.maxX - (embed.bounds.width - content.padding)) < 0.5)
         #expect(body.frame.maxX <= grid.frame.minX - content.innerSpacing + 0.5, "本文がサムネイルの分をあけていません")
@@ -182,7 +183,7 @@ struct TimelineQuoteTests {
         let embed = try #require(post(in: harness, of: status.id)?.embed)
         embed.layoutIfNeeded()
         let grid = try #require(embed.mediaGrid)
-        let body = try #require(embed.subviews.first { $0 is LinkLabel && !$0.isHidden })
+        let body = try #require(embed.subviews.compactMap { $0 as? LinkLabel }.last { !$0.isHidden })
         let inner = embed.bounds.width - content.padding * 2
         #expect(grid.frame.width == grid.frame.height)
         #expect(grid.frame.width + content.innerSpacing <= inner / 2 + 0.5, "サムネイルとすき間が囲みの内側の半分を超えています")
@@ -207,10 +208,49 @@ struct TimelineQuoteTests {
         #expect(content.media != nil)
         let embed = try #require(post(in: harness, of: status.id)?.embed)
         embed.layoutIfNeeded()
-        let body = try #require(embed.subviews.first { $0 is LinkLabel && !$0.isHidden })
+        let body = try #require(embed.subviews.compactMap { $0 as? LinkLabel }.last { !$0.isHidden })
         let name = try #require(embed.subviews.first { ($0 as? EmojiLabel)?.attributedText?.string.contains("Bob") == true && !$0.isHidden })
         #expect(body.frame.maxY <= name.frame.minY, "本文を名前より上に置いていません")
         #expect(try #require(embed.mediaGrid).frame.minY >= name.frame.maxY)
+    }
+
+    /// 引用の名前の中に置いた本文のリンクは押せる。リンクの外の押下は、今までどおり囲みが受ける（docs/text-container.mdの「インラインの子」）。
+    @Test func linkInBodyInQuoteNameOpens() throws {
+        let harness = try TimelineHarness()
+        defer { harness.tearDown() }
+        harness.settings.quoteLayout = QuoteLayout(root: .stack(QuoteLayout.Stack(axis: .vertical, children: [
+            QuoteLayout.Child(.part(.name), length: .fit, inlineGap: .level(.s1), trailingInline: [.part(.body)]),
+        ])))
+        let statuses = StatusFactory.make(count: 10, startingAt: 1_000)
+        let source = Status(id: "q1", createdAt: Date(timeIntervalSince1970: 0), account: quotedAccount, content: #"<p>見て <a href="https://example.com/a">example.com/a</a></p>"#, spoilerText: "", url: nil)
+        let status = quoting(statuses[0], Quote(state: "accepted", quotedStatus: source))
+        harness.setStatuses([status] + statuses.dropFirst())
+        let embed = try #require(post(in: harness, of: status.id)?.embed)
+        embed.layoutIfNeeded()
+        var opened: [RichText.LinkDestination] = []
+        embed.onOpenLink = { opened.append($0) }
+        let name = try #require(embed.subviews.compactMap { $0 as? LinkLabel }.first { !$0.isHidden && $0.attributedText?.string.contains("Bob") == true })
+        let text = try #require(name.attributedText)
+        let layout = name.textLayout(of: text)
+        let storage = layout.contentStorage
+        func center(of substring: String) throws -> CGPoint {
+            let range = (text.string as NSString).range(of: substring)
+            let start = try #require(storage.location(storage.documentRange.location, offsetBy: range.location))
+            let end = try #require(storage.location(start, offsetBy: range.length))
+            var segment: CGRect?
+            layout.layoutManager.enumerateTextSegments(in: try #require(NSTextRange(location: start, end: end)), type: .standard, options: []) { _, frame, _, _ in
+                segment = frame
+                return false
+            }
+            let frame = try #require(segment)
+            return CGPoint(x: frame.midX, y: frame.midY)
+        }
+
+        let link = try center(of: "example.com/a")
+        #expect(embed.hitTest(name.convert(link, to: embed), with: nil) is LinkHitArea)
+        name.openLink(try #require(name.link(at: link)))
+        #expect(opened == [.url(try #require(URL(string: "https://example.com/a")))])
+        #expect(embed.hitTest(name.convert(try center(of: "見て"), to: embed), with: nil) === embed)
     }
 
     /// 外側の投稿のレイアウトに注意書きを置かなくても、引用のレイアウトに置けば、囲みの注意書きを出す。

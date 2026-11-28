@@ -179,14 +179,15 @@ extension AppSettings {
         for choice in AppearanceChoice.allCases {
             titles[AppearanceStorage.key(choice.field)] = choice.title
         }
-        for page in AppearancePage.all {
-            for value in page.values { titles[appearanceKey(value)] = "\(page.title) > \(value.title)" }
-            for choice in page.choices {
-                titles[AppearanceStorage.key(choice.field)] = "\(page.title) > \(choice.title)"
+        // テキストの項目は、画面の中ではセクションの見出しで見分けるので、テキストの名前を付ける。
+        func valueTitle(_ value: AppearanceValue) -> String { AppearanceTexts.text(of: value).map { $0.qualifiedTitle(value.title) } ?? value.title }
+        func choiceTitle(_ choice: AppearanceChoice) -> String { choice.text.map { $0.qualifiedTitle(choice.title) } ?? choice.title }
+        let pages = (AppearancePage.all + AppearancePage.quoteAll).map { ($0.title, $0.values, $0.choices) } + NotificationAppearancePage.all.map { ($0.title, $0.values, $0.choices) }
+        for (title, values, choices) in pages {
+            for value in values { titles[appearanceKey(value)] = "\(title) > \(valueTitle(value))" }
+            for choice in choices {
+                titles[AppearanceStorage.key(choice.field)] = "\(title) > \(choiceTitle(choice))"
             }
-        }
-        for group in NotificationAppearanceCatalog.groups {
-            for value in group.values { titles[appearanceKey(value)] = "\(group.title) > \(value.title)" }
         }
         for page in SettingsPage.allCases {
             guard let actionsKey = actionsKey(of: page) else { continue }

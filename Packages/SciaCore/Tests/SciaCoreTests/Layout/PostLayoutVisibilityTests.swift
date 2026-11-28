@@ -42,10 +42,10 @@ struct PostLayoutVisibilityTests {
         #expect(layout.showing(spoilerOpened: true, actionBarOpened: true).parts == [.body, .time, .edited])
     }
 
-    /// 組み込みのレイアウトは、注意書きを閉じている間、本文と、その下の中身（投票、メディア、リンクカード、引用）を出さない。
+    /// 組み込みのレイアウトは、注意書きを閉じている間、本文と本文の先頭の翻訳のアイコン、その下の中身（投票、メディア、リンクカード、引用）を出さない。
     @Test func standardLayoutHidesContentUntilTheSpoilerOpens() {
         let closed = Set(PostLayout.standard.showing(spoilerOpened: false, actionBarOpened: false).parts)
-        #expect(Set(PostLayout.standard.parts).subtracting(closed) == [.body, .poll, .media, .linkCard, .quote])
+        #expect(Set(PostLayout.standard.parts).subtracting(closed) == [.translationMark, .body, .poll, .media, .linkCard, .quote])
         #expect(PostLayout.standard.showing(spoilerOpened: true, actionBarOpened: false) == .standard)
     }
 
@@ -70,12 +70,12 @@ struct PostLayoutVisibilityTests {
         #expect(throws: (any Error).self) { try PostLayoutFile.read(data).get() }
     }
 
-    /// 折り返さないは、本文と注意書きの文字にだけ付けられる。
+    /// 折り返さないは、文字のコンテナにだけ付けられる（docs/text-container.mdの「文字のコンテナ」）。
     @Test func singleLineIsOnlyForTextParts() throws {
-        let tree = PostLayoutTree(Self.layout)
+        let tree = try #require(PostLayoutTree(Self.layout).placing(.media))
         #expect(tree.setting(visibility: .always, isSingleLine: true, of: .part(.body)) != nil)
-        #expect(tree.setting(visibility: .always, isSingleLine: true, of: .part(.spoilerText)) != nil)
-        #expect(tree.setting(visibility: .always, isSingleLine: true, of: .part(.handle)) == nil)
+        #expect(tree.setting(visibility: .always, isSingleLine: true, of: .part(.handle)) != nil)
+        #expect(tree.setting(visibility: .always, isSingleLine: true, of: .part(.media)) == nil)
     }
 
     /// 囲んでも解除しても、子の表示と折り返さないかは変わらない。

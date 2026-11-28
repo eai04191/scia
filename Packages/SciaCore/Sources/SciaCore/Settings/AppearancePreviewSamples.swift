@@ -112,6 +112,8 @@ public enum AppearanceSampleElement: String, CaseIterable, Hashable, Sendable {
     case reactionGlow
     case visibility
     case edited
+    /// 本文と引用元の本文を訳文で描き、翻訳のアイコンを出す。
+    case translation
     case filterWarning
     case filterNote
     case actionBar
@@ -133,7 +135,7 @@ public enum AppearanceSampleElement: String, CaseIterable, Hashable, Sendable {
     public static let sections: [[Self]] = [
         [.boost, .reply],
         [.spoiler, .longBody, .media, .linkCard, .poll, .quote, .reactions],
-        [.visibility, .edited, .filterWarning, .filterNote, .reactionGlow, .actionBar],
+        [.visibility, .edited, .translation, .filterWarning, .filterNote, .reactionGlow, .actionBar],
         [.nextPosts],
     ]
 }
@@ -169,6 +171,19 @@ public struct AppearancePreviewSamples: Sendable {
         let composed = kit.compose(elements, id: Kit.mainID)
         let shown = Set(composed.map(\.id))
         return composed + kit.focusSamples(focus, elements: elements, appearance: appearance).filter { !shown.contains($0.id) }
+    }
+
+    /// 訳文で描く見本の投稿と引用元のID（`AppearanceSampleElement.translation`）。引数は`statuses(isDark:elements:focus:appearance:)`と同じ。
+    public func translatedStatusIDs(isDark: Bool, elements: Set<AppearanceSampleElement>?) -> Set<Status.ID> {
+        let kit = isDark ? dark : light
+        let statuses: [Status]
+        if let elements {
+            guard elements.contains(.translation) else { return [] }
+            statuses = kit.compose(elements, id: Kit.mainID)
+        } else {
+            statuses = kit.compose(Kit.elementsShowing(.translation), id: "preview-only-\(AppearanceSampleElement.translation.rawValue)")
+        }
+        return Set(statuses.flatMap { [$0.displayed.id, $0.displayed.quote?.quotedStatus?.id].compactMap(\.self) })
     }
 
     /// 見本にアクションバーを足すと、いつも出す設定でなくても、見本にアクションバーを出す。
@@ -267,10 +282,15 @@ public struct AppearancePreviewSamples: Sendable {
         }
 
         /// 要素を1つずつ足した見本と、項目を触っている間だけ足す見本のすべて。
+        /// 要素を1つずつ足した見本で、`element`を見せるために足す要素。自動翻訳は、引用元の本文の翻訳のアイコンも見せるため、引用も足す。
+        static func elementsShowing(_ element: AppearanceSampleElement) -> Set<AppearanceSampleElement> {
+            element == .translation ? [.translation, .quote] : [element]
+        }
+
         var all: [Status] {
             var result = compose([], id: Self.mainID)
             for element in AppearanceSampleElement.allCases {
-                result += compose([element], id: "preview-only-\(element.rawValue)")
+                result += compose(Self.elementsShowing(element), id: "preview-only-\(element.rawValue)")
             }
             result += [long, emojiOnly, tall, wide, quote(id: "preview-quote")]
             var seen: Set<Status.ID> = []
@@ -335,12 +355,10 @@ public struct AppearancePreviewSamples: Sendable {
             let onlyEmbedIsBeside = appearance.mediaArrangement == .belowBody && appearance.resolvedEmbedMediaArrangement == .besideBody
             let quoteSample = elements.contains(.quote) ? [] : [quote(id: "preview-quote")]
             return switch focus {
-            case .value(AppearanceCatalog.bodyTruncationThreshold), .value(AppearanceCatalog.bodyTruncatedLines): [long]
             case .value(AppearanceCatalog.emojiOnlyScale), .value(AppearanceCatalog.emojiOnlyLimit): [emojiOnly]
             case .value(AppearanceCatalog.mediaTallestAspectRatio): [tall]
             case .value(AppearanceCatalog.mediaWidestAspectRatio): [wide]
             case .choice(.embedMediaArrangement): quoteSample
-            case .choice(.showsReadMore): [long]
             // 基本の投稿はお気に入りとブーストの両方をしているので、片方だけのときの光は、お気に入りだけをした投稿で見せる。
             case .choice(.reactionGlowFillsWidthWhenAlone): [wide]
             case .value(AppearanceCatalog.mediaBesideSide), .choice(.tiltsStackedPhotos): onlyEmbedIsBeside ? quoteSample : []
@@ -369,7 +387,8 @@ public struct AppearancePreviewSamples: Sendable {
 
         /// 引用元。「引用の見た目」の部品の画面では、その部品が出るよう、注意書き、フィルターの警告、投票を付ける。
         private func quoted(_ elements: Set<AppearanceSampleElement>) -> Status {
-            guard !elements.isDisjoint(with: [.quoteSpoiler, .quoteFilterWarning, .quoteNote]) else { return quoted }
+            // 訳文で描く引用元は、ほかの見本の引用元まで訳文にしないよう、別のIDにする。
+            guard !elements.isDisjoint(with: [.quoteSpoiler, .quoteFilterWarning, .quoteNote, .translation]) else { return quoted }
             // フィルターは自分の投稿に警告を出さないので、警告を見せるときはほかの人の投稿にする。
             let filters = elements.contains(.quoteFilterWarning)
             return Status(

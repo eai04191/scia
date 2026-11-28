@@ -200,12 +200,12 @@ struct PostContentViewTests {
         #expect(label.link(at: drawn) == .url(url), "label=\(label.bounds) drawn=\(drawn)")
     }
 
-    /// 本文のラベル。本文は投稿の中身の部品の中にあるため、子孫のビューから探す。
+    /// 本文のラベル。本文は投稿の中身の部品（`PostBodyView`）の中にあるため、子孫のビューから探す。注意書きの文字のような、ほかの`LinkLabel`は見ない。
     private func linkLabel(in view: UIView) -> LinkLabel? {
-        for subview in view.subviews {
-            if let label = subview as? LinkLabel ?? linkLabel(in: subview) { return label }
+        if let body = view as? PostBodyView {
+            return body.subviews.lazy.compactMap { $0 as? LinkLabel }.first
         }
-        return nil
+        return view.subviews.lazy.compactMap(linkLabel(in:)).first
     }
 
     /// 右から左へ書く文字のリンクも、描いた位置で選択できる。文字の端の位置は書く向きで左右が入れ替わる。
@@ -445,10 +445,10 @@ extension PostContentViewTests {
         _ = store.image(for: url)
         try await waitUntil { store.image(for: url) != nil }
         let settings = AppSettings.isolated()
-        settings.setValue(nameScale, for: AppearanceCatalog.nameCustomEmojiScale)
-        settings.setValue(bodyScale, for: AppearanceCatalog.customEmojiScale)
-        settings.setValue(nameUnicodeScale, for: AppearanceCatalog.nameUnicodeEmojiScale)
-        settings.setValue(bodyUnicodeScale, for: AppearanceCatalog.unicodeEmojiScale)
+        settings.setValue(nameScale, for: try #require(AppearanceTexts.name.customEmojiScale))
+        settings.setValue(bodyScale, for: try #require(AppearanceTexts.body.customEmojiScale))
+        settings.setValue(nameUnicodeScale, for: try #require(AppearanceTexts.name.emojiScale))
+        settings.setValue(bodyUnicodeScale, for: try #require(AppearanceTexts.body.emojiScale))
         let base = try status(content: "")
         let author = Account(id: "3", username: "carol", acct: "carol", displayName: "名前 :blobcat: 😀", avatar: nil, emojis: [blobcat])
         let post = Status(id: base.id, createdAt: base.createdAt, account: author, content: "<p>本文 :blobcat: の絵文字 😀</p><p>最後の段落 :blobcat: 😀</p>", spoilerText: "", url: nil, emojis: [blobcat])

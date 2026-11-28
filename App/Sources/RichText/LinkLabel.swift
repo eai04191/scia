@@ -4,23 +4,6 @@ import UIKit
 
 /// RichTextRendererで描いた本文の、リンクの部分をタップできるラベル。リンクの外のタップは受けず、セルなど後ろのビューに渡す。
 final class LinkLabel: EmojiLabel {
-    /// メニューの並び。
-    /// ウィンドウに開いたアカウントの設定。ラベルは投稿の本文などの中で何段も親から作られるので、ウィンドウから読む。
-    var settings: AppSettings { traitCollection.appSettings }
-    /// リンクのタップで、タップと長押しの設定によらず、いつも開く。メニューも出さない。「投稿の見た目」のプレビューの見本で使う。
-    var opensLinksOnTapOnly = false
-
-    /// リンクがタップされたときと、メンションのメニューでプロフィールを、ハッシュタグのメニューでタイムラインを選んだときに、その行き先を渡して呼ぶ。
-    var onTapLink: ((RichText.LinkDestination) -> Void)?
-    /// ハッシュタグのメニューの「ユーザーの投稿」で開くユーザー。投稿の本文なら投稿した人、プロフィールならその人。nilなら項目を出さない。
-    var hashtagAccount: Account?
-
-    /// リンクの上の選択だけを受ける、ラベルと同じ大きさの透明な部品。
-    /// MacのDesigned for iPadでは、アクティブでないウィンドウへの最初のクリックを、クリックされた場所のビューが`UIControl`のときだけアプリに渡し、
-    /// それ以外はウィンドウを前に出すだけで捨てる。ラベルにタップのジェスチャーを付けるだけだと、リンクをクリックしてもまずウィンドウが前に出るだけになるため、
-    /// リンクの上で選択されたビューが`UIControl`になるようにする。
-    private lazy var hitArea = LinkHitArea(label: self)
-
     /// 長い本文を切る行数。nilなら切らない。決まりはdocs/long-post.mdにある。
     /// 切り始める行数を超えるかは並べる幅で変わるため、高さを測るときにその幅で決め、並べるときに行数（`numberOfLines`）を合わせる。
     /// 渡している間は、置く側は行数を決めない。
@@ -35,12 +18,19 @@ final class LinkLabel: EmojiLabel {
             setNeedsLayout()
         }
     }
-    /// 切った本文の末尾に「続きを読む」を出す。出さなければ、最後の行の末尾を薄くするだけにする。
-    var showsReadMore = true {
+    /// 切った本文の最後の行の末尾の扱い（docs/text-container.mdの「文字のコンテナ」）。
+    /// 行数で切ると、ラベルの切り方（`lineBreakMode`）で最後の行の末尾に“…”が付く。「切る」と「ぼかす」では“…”を付けない切り方にする。
+    /// 「ぼかす」は、“…”を付けずに最後の行の文字の末尾を薄くする（docs/text-container.mdの「文字のコンテナ」）。「続きを読む」では、“…”はボタンの下に隠れる。
+    var truncationEnding = LayoutTextEnding.readMore {
         didSet {
-            guard showsReadMore != oldValue else { return }
+            guard truncationEnding != oldValue else { return }
+            lineBreakMode = truncationEnding == .clip || truncationEnding == .fade ? .byClipping : .byTruncatingTail
             setNeedsLayout()
         }
+    }
+    /// 「ぼかす」で切ったときに、最後の行の文字の末尾を薄くする幅。
+    var truncationFadeWidth: CGFloat = CGFloat(LayoutOverflow.defaultFadeWidth) {
+        didSet { if truncationFadeWidth != oldValue { setNeedsLayout() } }
     }
     /// 「続きを読む」が選択されたときに呼ぶ。広げた状態を持つのは置く側で、`truncation`をnilにするまで見た目は変わらない。
     var onExpand: (() -> Void)?
@@ -61,10 +51,7 @@ final class LinkLabel: EmojiLabel {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        isUserInteractionEnabled = true
-        hitArea.frame = bounds
-        hitArea.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        addSubview(hitArea)
+        enableLinks()
     }
 
     @available(*, unavailable)
@@ -134,7 +121,7 @@ final class LinkLabel: EmojiLabel {
 
     /// 切っていれば、最後の行の末尾に「続きを読む」を置き、その手前の文字を薄くする。
     private func layoutReadMore() {
-        guard truncation != nil, numberOfLines > 0, let attributedText, attributedText.length > 0, let line = lastLine(in: textLayout(of: attributedText)) else {
+        guard truncation != nil, truncationEnding == .readMore || truncationEnding == .fade, numberOfLines > 0, let attributedText, attributedText.length > 0, let line = lastLine(in: textLayout(of: attributedText)) else {
             readMoreButton?.isHidden = true
             if readMoreFade != nil {
                 readMoreFade = nil
@@ -143,9 +130,9 @@ final class LinkLabel: EmojiLabel {
         }
         let font = attributedText.attribute(.font, at: 0, effectiveRange: nil) as? UIFont ?? self.font ?? .preferredFont(forTextStyle: .body)
         let isRightToLeft = effectiveUserInterfaceLayoutDirection == .rightToLeft
-        let fadeWidth = font.pointSize * 2
+        let fadeWidth = truncationEnding == .fade ? truncationFadeWidth : font.pointSize * 2
         let end: CGFloat
-        if showsReadMore {
+        if truncationEnding == .readMore {
             let button = loadedReadMoreButton()
             button.isHidden = false
             button.font = font
@@ -155,9 +142,9 @@ final class LinkLabel: EmojiLabel {
             let gap = font.pointSize * 0.5
             end = isRightToLeft ? button.frame.maxX + gap : button.frame.minX - gap
         } else {
-            // ボタンを出さないときは、行の端で消えるように薄くする。
+            // ボタンを出さないときは、最後の行の文字の末尾で消えるように薄くする。
             readMoreButton?.isHidden = true
-            end = isRightToLeft ? 0 : bounds.width
+            end = isRightToLeft ? line.frame.minX : line.frame.maxX
         }
         let start = isRightToLeft ? end + fadeWidth : end - fadeWidth
         let lineFrame = CGRect(x: 0, y: line.frame.minY, width: bounds.width, height: line.frame.height)
@@ -204,15 +191,14 @@ final class LinkLabel: EmojiLabel {
         context.restoreGState()
     }
 
-    /// リンクの外では当たりにならず、選択は後ろのビューに渡る。リンクの上では、重ねた`hitArea`が当たりになる。
-    /// ラベル自身が当たりになると、Xの投稿のカードのようにボタンの中に置いたとき、リンクの外を選択してもボタンが反応しない。
-    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        let view = super.hitTest(point, with: event)
-        return view === self ? nil : view
-    }
-
-    fileprivate func open(_ destination: RichText.LinkDestination) {
-        onTapLink?(destination)
+    /// 読み上げで、「続きを読む」を押す操作。切って「続きを読む」を出していなければnil。
+    /// - Parameter partTitle: 本文のほかの文字の部品の名前。本文ならnil。
+    func readMoreAccessibilityAction(partTitle: String?) -> UIAccessibilityCustomAction? {
+        guard !isHidden, isTruncatedByLength, truncationEnding == .readMore else { return nil }
+        return UIAccessibilityCustomAction(name: partTitle.map(PostTexts.readMore(of:)) ?? PostTexts.readMore) { [weak self] _ in
+            self?.onExpand?()
+            return true
+        }
     }
 
     /// 本文のリンクを、文字と行き先の組で順に返す。書式で分かれた同じリンクはつなげる。
@@ -229,10 +215,9 @@ final class LinkLabel: EmojiLabel {
         }
         return result.map { ($0.text, $0.destination) }
     }
+}
 
-    /// 見せている範囲。ラベルの座標で書く。レイアウトでコンテナの枠からはみ出して切るかぼかした先のリンクを、押せないようにする。nilなら絞らない。
-    var visibleBounds: CGRect?
-
+extension EmojiLabel {
     /// ラベルの座標`point`にある文字のリンクの行き先。リンクでなければnil。
     /// UILabelは文字の配置を公開しないため、同じ文字列と幅でTextKit 2に並べ直して文字を探す。
     /// TextKit 1（NSLayoutManager）で並べると、空行や行区切り文字のたびに行の位置がUILabelの描画から数ptずつずれ、
@@ -261,10 +246,7 @@ final class LinkLabel: EmojiLabel {
         }
         return frames
     }
-
 }
-
-
 
 /// 切った本文の最後の行の末尾に重ねる「続きを読む」。ヒット領域は、文字の周りに少し広げる。
 /// 読み上げでは、本文の要素の操作で広げるので、要素にしない。
@@ -404,11 +386,11 @@ protocol LinkMenuHost: AnyObject {
 /// メニューは、コントロールに組み込まれたメニュー（`isContextMenuInteractionEnabled`）ではなく、別に付けた`UIContextMenuInteraction`で出す。
 /// 組み込まれたメニューでは、長押しで開いてもハプティクスが出ないため。
 final class LinkHitArea: UIControl {
-    private weak var label: LinkLabel?
+    private weak var label: EmojiLabel?
     private var longPress: ObjectLongPress?
     private lazy var menuInteraction = LinkMenuInteraction(hitArea: self)
 
-    init(label: LinkLabel) {
+    init(label: EmojiLabel) {
         self.label = label
         super.init(frame: .zero)
         isAccessibilityElement = false
@@ -431,7 +413,7 @@ final class LinkHitArea: UIControl {
         guard let touch, isTouchInside else { return }
         let point = touch.location(in: self)
         if let label, label.opensLinksOnTapOnly {
-            label.link(at: convert(point, to: label)).map(label.open)
+            label.link(at: convert(point, to: label)).map(label.openLink)
             return
         }
         target(at: point)?.perform(.tap, in: self, at: point)
@@ -444,7 +426,7 @@ final class LinkHitArea: UIControl {
         let host = nearest((any LinkMenuHost).self)
         let lifecycle = MenuLifecycle(willShow: { host?.linkMenuWillShow() }, didHide: { host?.linkMenuDidHide() })
         let notify: (Notice) -> Void = { host?.showNotice($0) }
-        let open: (UIView) -> Void = { [weak label] _ in label?.open(destination) }
+        let open: (UIView) -> Void = { [weak label] _ in label?.openLink(destination) }
         switch destination {
         case .url(let url):
             return ObjectTarget(entity: .link, settings: label.settings, primary: open, buildMenu: { [weak self] in
@@ -561,7 +543,7 @@ final class LinkHitArea: UIControl {
         let host = nearest((any LinkMenuHost).self)
         var menu = UserMenu(subject: subject, actions: host?.userMenuActions, handlers: urlHandlers(at: point, linkBrowser: settings.linkBrowser), host: host)
         menu.otherAccountGroups = settings.userMenuLayout.submenuGroups(actions: settings.userActions)
-        return menu.built(groups: groups ?? settings.userMenuLayout.groups, openProfile: { [weak self] in self?.label?.open(destination) }, avatar: subject.url.map(MenuAvatar.mentionLink)) { avatar in
+        return menu.built(groups: groups ?? settings.userMenuLayout.groups, openProfile: { [weak self] in self?.label?.openLink(destination) }, avatar: subject.url.map(MenuAvatar.mentionLink)) { avatar in
             switch avatar {
             case .otherAccount(let account): host?.menuIcon(ofOtherAccount: account)
             case .mentionLink(let url): host?.mentionMenuIcon(for: url)
@@ -579,7 +561,7 @@ final class LinkHitArea: UIControl {
             account: label.hashtagAccount,
             handlers: urlHandlers(at: point, linkBrowser: settings.linkBrowser),
             actions: nearest((any LinkMenuHost).self)?.hashtagMenuActions,
-            openTimeline: { [weak self] in self?.label?.open(destination) },
+            openTimeline: { [weak self] in self?.label?.openLink(destination) },
             openAccountStatuses: { [weak self] account in self?.nearest((any LinkMenuHost).self)?.openHashtag(name, of: account) }
         )
         return menu.built(groups: groups ?? settings.hashtagMenuLayout.groups)

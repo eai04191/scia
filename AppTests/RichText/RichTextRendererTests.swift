@@ -22,6 +22,21 @@ struct RichTextRendererTests {
         RichTextRenderer(font: font, textColor: .label, settings: AppDependencies.settings, paragraphSpacing: paragraphSpacing, emojiImages: store, language: "ja")
     }
 
+    /// 1つのラベルに並ぶテキストで、アニメーションを再生しないテキストの絵文字には、動かさない印（再生の速さ0）を付ける。
+    /// ラベルのストアは、並ぶテキストのどれかが動かせば渡すため、印がないと、止めたテキストの絵文字も動く。
+    @Test(.scratch) func stoppedTextMarksItsEmojisStill() throws {
+        let settings = AppSettings.isolated()
+        settings.appearance[animatesCustomEmojis: AppearanceTexts.quoteName.id] = false
+        settings.appearance[animatesCustomEmojis: AppearanceTexts.quoteBody.id] = true
+        let blob = try emoji("blob")
+        func rate(_ text: AppearanceText) -> Double? {
+            let rendered = RichTextRenderer(font: font, textColor: .label, settings: settings, text: text, emojiImages: .offline, language: "ja").render(.plain(":blob:", emojis: [blob]))
+            return rendered.attribute(.emojiPlaybackRate, at: 0, effectiveRange: nil) as? Double
+        }
+        #expect(rate(AppearanceTexts.quoteName) == 0)
+        #expect(rate(AppearanceTexts.quoteBody) == (AnimatedImagePlayback.isAllowed ? nil : 0))
+    }
+
     /// 訳文の中に残した原文の部分には原文の言語を付け、ほかには訳文の言語を付ける。原文の言語を渡さなければ、どれにも同じ言語を付ける。
     @Test func originalPartsGetTheOriginalLanguage() throws {
         let url = try #require(URL(string: "https://example.social/tags/a"))

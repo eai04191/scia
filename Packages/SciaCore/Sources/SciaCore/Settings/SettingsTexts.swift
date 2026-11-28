@@ -233,6 +233,16 @@ public enum SettingsTexts {
 
     /// 投稿の見た目と通知の見た目の画面。
     public enum Appearance {
+        /// テキストの「文字」のセクションの見出し。テキストを複数持つ部品では、テキストの名前を付ける（docs/appearance.mdの「テキスト」）。
+        public static func textSection(of text: AppearanceText, isNamed: Bool) -> String {
+            isNamed ? "\(text.name)の文字" : "文字"
+        }
+
+        /// テキストの「絵文字」のセクションの見出し。
+        public static func emojiSection(of text: AppearanceText, isNamed: Bool) -> String {
+            isNamed ? "\(text.name)の絵文字" : "絵文字"
+        }
+
         /// 「投稿の見た目」のトップの、レイアウトの節。決まりはdocs/post-layout.mdの「プリセットとの関係」にある。
         public static let layoutSection = "レイアウト"
         public static let editLayout = "レイアウトを編集"
@@ -542,8 +552,7 @@ extension AppearanceValue.Unit {
     /// 値の欄の数に添える単位。割合には添えない。
     public var title: String? {
         switch self {
-        case .ratio: nil
-        case .percent: "%"
+        case .ratio, .fontWeight: nil
         case .lines: "行"
         case .count: "個"
         case .point, .bodyTextOffset, .textOffset: "pt"
@@ -560,16 +569,15 @@ extension AppearanceValue {
         case AppearanceCatalog.quoteIndent.id: "1で本文の1文字分"
         case AppearanceCatalog.linkCardImageWidthRatio.id: "画像はカードの高さの正方形より広くならない"
         // カスタム絵文字の割合の基準（普通の絵文字を文字の大きさのまま描いたときの大きさ）は見出しに書かず、1がどの大きさかで伝える。普通の絵文字は、1でいつもの大きさなのが倍率から分かるので添えない。
-        case AppearanceCatalog.customEmojiScale.id, AppearanceCatalog.nameCustomEmojiScale.id: "1で絵文字と同じ大きさ"
-        default: nil
+        default: AppearanceTexts.text(of: self)?.customEmojiScale == self ? "1で絵文字と同じ大きさ" : nil
         }
     }
 
     /// 項目の名前の下に出す、今の値の説明。
     public func note(for value: Double) -> String? {
         switch unit {
-        case .point: nil
-        case .lines: value == 0 ? (self == AppearanceCatalog.bodyTruncationThreshold ? "切らない" : "表示しない") : nil
+        case .point, .fontWeight: nil
+        case .lines: value == 0 ? "表示しない" : nil
         case .count: self == AppearanceCatalog.emojiOnlyLimit && value == 0 ? "大きくしない" : nil
         case .ratio, .percent: ratioNote
         case .bodyTextOffset: value == 0 ? "標準" : "標準\(Self.signedNumberText(value))"

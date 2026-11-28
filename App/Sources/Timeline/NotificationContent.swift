@@ -18,13 +18,13 @@ extension TimelineViewController {
     private func fullContentConfiguration(for notification: MastodonNotification, itemID: ItemID?, base: UIListContentConfiguration) -> any UIContentConfiguration {
         switch notification.layout {
         case .post:
-            guard let status = notification.status else { return headerOnlyConfiguration(for: notification, base: base) }
+            guard let status = notification.status else { return headerOnlyConfiguration(for: notification, itemID: itemID, base: base) }
             return postConfiguration(for: notification, status: status, itemID: itemID, base: base)
         case .quoted:
-            guard let status = notification.status else { return headerOnlyConfiguration(for: notification, base: base) }
+            guard let status = notification.status else { return headerOnlyConfiguration(for: notification, itemID: itemID, base: base) }
             return quotedConfiguration(for: notification, status: status, itemID: itemID, base: base)
         case .headerOnly:
-            return headerOnlyConfiguration(for: notification, base: base)
+            return headerOnlyConfiguration(for: notification, itemID: itemID, base: base)
         }
     }
 
@@ -50,7 +50,7 @@ extension TimelineViewController {
         var configuration = contentConfiguration(for: status, itemID: itemID, translatesBody: false, base: base)
         let appearance = NotificationAppearance(notification.type)
         let typography = PostTypography(settings: settings)
-        let renderer = RichTextRenderer(font: typography.font(.notificationContext), textColor: .secondaryLabel, settings: settings, emojiImages: emojiImages, language: settings.glyphLanguageIdentifier())
+        let renderer = RichTextRenderer(font: typography.font(.notificationContext), textColor: .secondaryLabel, settings: settings, text: AppearanceTexts.notificationContext, emojiImages: emojiImages, language: settings.glyphLanguageIdentifier())
         // 言い回しはアプリの文言なので、言語を外し、ウィンドウに付けたアプリの言語で描く。
         func phrase(_ string: String) -> NSAttributedString {
             let rendered = NSMutableAttributedString(attributedString: renderer.render(.plain(string, emojis: [])))
@@ -71,6 +71,12 @@ extension TimelineViewController {
             accessibilityText: text.string,
             accountName: settings.userDisplays.display(of: notification.account, in: settings).name
         )
+        // 前置きは投稿の部品「前置きの文字」に描くが、カスタム絵文字を動かすかは「通知の見た目」の前置きのテキストで決める。
+        if settings.emojis(of: AppearanceTexts.notificationContext).animatesCustom {
+            configuration.animatedEmojiParts.insert(.contextText)
+        } else {
+            configuration.animatedEmojiParts.remove(.contextText)
+        }
         postContentBuilder(for: status, itemID: itemID).placeLayout(in: &configuration, placesActionBar: configuration.actionBar != nil)
         configuration.onOpenContextAccount = { [weak self] in self?.onOpenProfile?(notification.account) }
         configuration.contextTarget = userTarget(for: notification.account, id: .notification(notification.id))
@@ -95,9 +101,9 @@ extension TimelineViewController {
         media?.spacing = settings.value(of: N.quotedThumbnailSpacing)
         var body = PostBodyContent(
                 // 再掲するのは自分の投稿で、フィルターは自分の投稿に警告を出さない（`StatusFiltering.verdict`）ので、警告は組み立てない。
-                spoiler: placed.contains(.spoiler) ? spoiler(of: status, base: base, color: .secondaryLabel, font: bodyFont, followsPostLayout: false) : nil,
-                text: placed.contains(.body) ? postContentBuilder.body(of: shown, base: base, color: .secondaryLabel, font: bodyFont, joinsLines: true) : NSAttributedString(),
-                maximumLines: Int(settings.value(of: N.quotedBodyLines)),
+                spoiler: placed.contains(.spoiler) ? spoiler(of: status, base: base, color: .secondaryLabel, font: bodyFont, text: AppearanceTexts.notificationQuotedBody, followsPostLayout: false) : nil,
+                text: placed.contains(.body) ? postContentBuilder.body(of: shown, base: base, color: .secondaryLabel, font: bodyFont, text: AppearanceTexts.notificationQuotedBody, joinsLines: true) : NSAttributedString(),
+                truncation: longBodyExpansion.truncation(forBodyOf: status, isThreadFocus: false, rule: BodyTruncation(threshold: layout.lineLimit(of: .body).threshold, lines: layout.lineLimit(of: .body).truncatedLines)),
                 media: media,
                 mediaSpacing: 0,
                 statusID: shown.id,
@@ -105,10 +111,17 @@ extension TimelineViewController {
                 // 再掲では引用のカードを出さず、引用のある投稿であることだけを、一番下の1行で示す。
                 filterNote: shown.quote == nil || !placed.contains(.quoteNote) ? nil : postContentBuilder.quoteNote(font: typography.font(.notificationQuotedNote))
             )
+        body.truncationEnding = layout.lineLimit(of: .body).ending
+        body.truncationFadeWidth = CGFloat(layout.lineLimit(of: .body).fadeWidth)
+        body.isSingleLine = layout.singleLineParts.contains(.body)
+        if body.isSingleLine {
+            body.truncation = nil
+        }
         // 閉じた注意書きで隠すものは、注意書きの開閉を当てたレイアウトで外してある。投稿の行と同じく、レイアウトの「表示」に任せる。
         body.spoilerHidesContent = false
         var configuration = headerConfiguration(for: notification, body: body, layout: layout, base: base)
         configuration.bodyKind = .quotedPost
+        placeTextContainers(in: &configuration, for: notification, itemID: itemID, layout: layout)
         configuration.reactionGlow = postContentBuilder.reactionGlow(for: shown)
         configuration.onOpenLink = { [weak self] destination in self?.onOpenLink?(destination, shown) }
         configuration.onToggleSpoiler = { [weak self] kind in self?.toggleSpoiler(kind, of: status, keeping: itemID) }
@@ -127,15 +140,17 @@ extension TimelineViewController {
     /// フォローなど、誰が何をしたかの行だけの通知。誰からかが分かるよう、名前の下にハンドルを添える。
     /// ハンドルは誰が何をしたかの行の続きなので、再掲する投稿より詰めて置く。
     /// まとめた行では、並べたアイコンで誰からかが分かるため、ハンドルを添えない。
-    private func headerOnlyConfiguration(for notification: MastodonNotification, base: UIListContentConfiguration) -> NotificationContentConfiguration {
+    private func headerOnlyConfiguration(for notification: MastodonNotification, itemID: ItemID?, base: UIListContentConfiguration) -> NotificationContentConfiguration {
         let layout = notificationLayout(spoilerOpened: true)
         if notification.isGroup || !layout.parts.contains(.handle) {
-            return headerConfiguration(for: notification, body: PostBodyContent(text: NSAttributedString(), mediaSpacing: 0), layout: layout, base: base)
+            var configuration = headerConfiguration(for: notification, body: PostBodyContent(text: NSAttributedString(), mediaSpacing: 0), layout: layout, base: base)
+            placeTextContainers(in: &configuration, for: notification, itemID: itemID, layout: layout)
+            return configuration
         }
-        let acct = NSAttributedString(string: "@\(notification.account.acct)", attributes: [
-            .font: PostTypography(settings: settings).font(.notificationAccount),
-            .foregroundColor: UIColor.secondaryLabel,
-        ])
+        let acct = RichTextRenderer(
+            font: PostTypography(settings: settings).font(.notificationAccount), textColor: .secondaryLabel, settings: settings, text: AppearanceTexts.notificationAccount,
+            emojiImages: emojiImages, language: settings.glyphLanguageIdentifier()
+        ).render(.plain("@\(notification.account.acct)", emojis: []))
         var configuration = headerConfiguration(
             for: notification,
             // ハンドルの下には添付ファイルを置かないため、本文と添付ファイルのあいだの余白は使われない。
@@ -144,7 +159,112 @@ extension TimelineViewController {
             base: base
         )
         configuration.bodyKind = .account
+        let limit = layout.lineLimit(of: .handle)
+        configuration.body.isSingleLine = layout.singleLineParts.contains(.handle)
+        configuration.body.truncationEnding = limit.ending
+        configuration.body.truncationFadeWidth = CGFloat(limit.fadeWidth)
+        configuration.body.truncation = configuration.body.isSingleLine || longBodyExpansion.isExpanded(.notificationText(notification.id, part: NotificationLayoutPart.handle.rawValue))
+            ? nil : BodyTruncation(threshold: limit.threshold, lines: limit.truncatedLines)
+        placeTextContainers(in: &configuration, for: notification, itemID: itemID, layout: layout)
         return configuration
+    }
+
+    /// 文字のコンテナ（誰が何をしたかの行、ハンドル、本文）に、インラインの子をつなぎ、行数の決まりを当てる（docs/text-container.md）。
+    /// 広げた状態は、投稿を再掲する行では投稿と部品の組で、投稿のない行では通知と部品の組で覚える。本文は投稿の本文と同じく投稿で覚える。
+    /// - Parameter itemID: この中身を置く行。「続きを読む」で広げたときに、この行の画面上の位置を保つ。
+    private func placeTextContainers(in configuration: inout NotificationContentConfiguration, for notification: MastodonNotification, itemID: ItemID?, layout: NotificationLayout) {
+        let headerLimit = layout.lineLimit(of: .header)
+        let headerKey: LongBodyExpansion.Key = notification.status.map { .text($0.displayed.id, part: NotificationLayoutPart.header.rawValue) }
+            ?? .notificationText(notification.id, part: NotificationLayoutPart.header.rawValue)
+        configuration.headerIsSingleLine = layout.singleLineParts.contains(.header)
+        configuration.headerTruncationEnding = headerLimit.ending
+        configuration.headerTruncationFadeWidth = CGFloat(headerLimit.fadeWidth)
+        let headerRule = BodyTruncation(threshold: headerLimit.threshold, lines: headerLimit.truncatedLines)
+        configuration.headerTruncation = if let status = notification.status {
+            longBodyExpansion.truncation(forText: NotificationLayoutPart.header.rawValue, of: status, isThreadFocus: false, rule: headerRule)
+        } else {
+            longBodyExpansion.isExpanded(headerKey) ? nil : headerRule
+        }
+        let statusID = notification.status?.displayed.id
+        configuration.onExpandText = { [weak self] part in
+            switch part {
+            case .header: self?.expandBody(headerKey, keeping: itemID)
+            case .body: if let statusID { self?.expandBody(.status(statusID), keeping: itemID) }
+            case .handle: self?.expandBody(.notificationText(notification.id, part: part.rawValue), keeping: itemID)
+            case .symbol, .groupAvatars, .spoiler, .thumbnails, .quoteNote: break
+            }
+        }
+        let textPart: NotificationLayoutPart? = switch configuration.bodyKind {
+        case .account: .handle
+        case .quotedPost: .body
+        case .none: nil
+        }
+        let symbol = UIImage(systemName: configuration.symbolName, withConfiguration: UIImage.SymbolConfiguration(font: configuration.metrics.symbolFont)).map { image in
+            let text = NSMutableAttributedString(attachment: NSTextAttachment(image: image.withRenderingMode(.alwaysTemplate)))
+            text.addAttributes([.font: configuration.metrics.symbolFont, .foregroundColor: configuration.symbolColor], range: NSRange(location: 0, length: text.length))
+            return text as NSAttributedString
+        }
+        // つなぐ前の文字。子の文字は、親につないだ文字ではなく、部品のもとの文字から作る。
+        let header = configuration.header
+        let bodyText = configuration.body.text
+        func own(_ part: NotificationLayoutPart) -> NSAttributedString? {
+            switch part {
+            case .header: header
+            case .symbol: symbol
+            case .handle, .body: part == textPart && bodyText.length > 0 ? bodyText : nil
+            case .groupAvatars, .spoiler, .thumbnails, .quoteNote: nil
+            }
+        }
+        let spacing = { [settings] (level: SpacingScale.Level) in CGFloat(settings.layoutSpacing(level)) }
+        let inlineParts = Set(layout.parts).intersection(NotificationLayoutPart.textParts).flatMap { parent in
+            layout.child(of: parent).flatMap { InlineItem($0, spacing: spacing) }?.parts ?? []
+        }
+        // 最大文字数は、行数と同じく、注意書きのある投稿では切らない（docs/text-container.mdの「文字のコンテナ」）。
+        let limitsCharacters = notification.status?.displayed.spoilerText.isEmpty ?? true
+        var setsHeaderSpokenText = false
+        func limited(_ part: NotificationLayoutPart) -> NSAttributedString? {
+            let limit = layout.characterLimit(of: part)
+            guard let text = own(part), limitsCharacters, limit.limitsCharacters else { return own(part) }
+            return text.limitingCharacters(limit) ?? text
+        }
+        for parent in [NotificationLayoutPart.header] + [textPart].compactMap({ $0 }) {
+            let item = layout.child(of: parent).flatMap { InlineItem($0, spacing: spacing) }
+            guard item != nil || (limitsCharacters && layout.characterLimit(of: parent).limitsCharacters) else { continue }
+            // 本文をインラインの子にしたときは、「テキストを選択」で本文の部分だけを選べるよう、印を付ける。
+            func compose(_ text: (NotificationLayoutPart) -> NSAttributedString?) -> NSAttributedString {
+                let composed = item.map { item in
+                    item.composed(own: text(parent)) { part in part == .body && textPart == .body ? text(part)?.markingInlineBody : text(part) }
+                } ?? text(parent)
+                return composed ?? NSAttributedString()
+            }
+            let composed = compose(limited)
+            // 読み上げでは、最大文字数で切る前の全文を読む。
+            let whole = compose(own)
+            if parent == .header {
+                configuration.header = composed
+                if configuration.headerAccessibilityText == nil, whole.string != composed.string {
+                    configuration.headerAccessibilityText = whole.string
+                    setsHeaderSpokenText = true
+                }
+            } else {
+                configuration.body.text = composed
+                if whole.string != composed.string {
+                    configuration.body.untruncatedText = whole
+                }
+            }
+        }
+        // ほかの文字のコンテナの中に置いた部品は、自分の場所には描かない。
+        // ほかの文字のコンテナの中に置いた部品の全文は、置いた先の読み上げで読むので、自分の場所では読まない。
+        if inlineParts.contains(.header) {
+            configuration.header = NSAttributedString()
+            if setsHeaderSpokenText {
+                configuration.headerAccessibilityText = nil
+            }
+        }
+        if let textPart, inlineParts.contains(textPart) {
+            configuration.body.text = NSAttributedString()
+            configuration.body.untruncatedText = nil
+        }
     }
 
     private func headerConfiguration(
@@ -156,7 +276,7 @@ extension TimelineViewController {
         typealias N = NotificationAppearanceCatalog
         let appearance = NotificationAppearance(notification.type)
         let font = PostTypography(settings: settings).font(.notificationHeader)
-        let nameRenderer = RichTextRenderer(font: font, textColor: base.textProperties.color, settings: settings, emojiImages: emojiImages, language: settings.glyphLanguageIdentifier())
+        let nameRenderer = RichTextRenderer(font: font, textColor: base.textProperties.color, settings: settings, text: AppearanceTexts.notificationHeader, emojiImages: emojiImages, language: settings.glyphLanguageIdentifier())
         // 言い回しはアプリの文言なので、言語を付けず、ウィンドウに付けたアプリの言語で描く。
         let phraseAttributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor.secondaryLabel]
         let reactionEmoji = notification.type == .emojiReaction ? notification.reactionEmoji : nil
@@ -217,7 +337,8 @@ extension TimelineViewController {
             ),
             mediaImages: mediaImages,
             avatarImages: avatarImages,
-            emojiImages: settings.animatesCustomEmojis ? emojiImages : nil
+            // 誰が何をしたかの行と再掲する本文で同じストアを使う。どちらかが動かせば渡し、動かさないテキストの絵文字は、描き手が動かさない印を付ける。
+            emojiImages: [AppearanceTexts.notificationHeader, AppearanceTexts.notificationQuotedBody].contains { settings.emojis(of: $0).animatesCustom } ? emojiImages : nil
         )
         configuration.layoutNode = layout.stackNode { CGFloat(settings.layoutSpacing($0)) }
         if let emoji = reactionEmoji {

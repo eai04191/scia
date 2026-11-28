@@ -115,7 +115,7 @@ struct AppearanceSheets {
     }
 
     private static let layoutVariants: [(String, PostLayout, [AppearanceValue])] = [
-        ("名前を2段", .standard(wrapsBelowAvatar: false, stacksNames: true), [AppearanceCatalog.namePrimaryText, AppearanceCatalog.nameSecondaryText]),
+        ("名前を2段", .standard(wrapsBelowAvatar: false, stacksNames: true), [AppearanceTexts.name.size, AppearanceTexts.handle.size]),
         ("アイコンの下を空けない", .standard(wrapsBelowAvatar: true, stacksNames: false), [AppearanceCatalog.avatarSize, AppearanceCatalog.rowPaddingLeading]),
     ]
 
@@ -141,6 +141,8 @@ struct AppearanceSheets {
         case .lines: 2.0
         // 上限の項目は、既定より少なくして見本の絵文字を大きくしないほうが、違いが分かる。
         case .count: -item.defaultValue
+        // 太さは3段動かす。RegularならBold、SemiboldならBlackになり、日本語でも違いが分かる。
+        case .fontWeight: 3.0
         }
         let raised = item.defaultValue + delta
         return raised <= item.range.upperBound ? raised : max(item.defaultValue - delta, item.range.lowerBound)
@@ -156,49 +158,19 @@ struct AppearanceSheets {
         case .contextNameStyle:
             settings.appearance.contextNameStyle = .acctOnly
             return "→ ハンドル"
-        case .boldsName: return flip(\.appearance.boldsName)
         case .showsAvatarBorder: return flip(\.appearance.showsAvatarBorder)
         case .showsMediaBadges: return flip(\.appearance.showsMediaBadges)
-        case .boldsLinkCardTitle: return flip(\.appearance.boldsLinkCardTitle)
         case .showsSeparators: return flip(\.appearance.showsSeparators)
         case .showsReplyLabel: return flip(\.appearance.showsReplyLabel)
         case .showsReplyLines: return flip(\.appearance.showsReplyLines)
-        case .showsReadMore: return flip(\.appearance.showsReadMore)
         case .mediaDisplay:
             settings.mediaDisplay = .hidesAll
             return "→ 常に隠す"
         case .showsReactionGlow: return flip(\.appearance.showsReactionGlow)
-        case .showsCustomEmojis: return flip(\.appearance.showsCustomEmojis)
-        case .showsNameCustomEmojis: return flip(\.appearance.showsNameCustomEmojis)
-        case .showsContextCustomEmojis: return flip(\.appearance.showsContextCustomEmojis)
-        case .showsSpoilerCustomEmojis: return flip(\.appearance.showsSpoilerCustomEmojis)
-        case .showsSpoilerTextCustomEmojis: return flip(\.appearance.showsSpoilerTextCustomEmojis)
-        case .showsPollCustomEmojis: return flip(\.appearance.showsPollCustomEmojis)
-        case .showsQuoteCustomEmojis: return flip(\.appearance.showsQuoteCustomEmojis)
-        case .animatesNameCustomEmojis:
-            settings.appearance.animatesNameCustomEmojis = !(settings.appearance.animatesNameCustomEmojis ?? true)
-            return "→ \(settings.appearance.animatesNameCustomEmojis ?? true)"
-        case .animatesContextCustomEmojis:
-            settings.appearance.animatesContextCustomEmojis = !(settings.appearance.animatesContextCustomEmojis ?? true)
-            return "→ \(settings.appearance.animatesContextCustomEmojis ?? true)"
-        case .animatesBodyCustomEmojis:
-            settings.appearance.animatesBodyCustomEmojis = !(settings.appearance.animatesBodyCustomEmojis ?? true)
-            return "→ \(settings.appearance.animatesBodyCustomEmojis ?? true)"
-        case .animatesSpoilerCustomEmojis:
-            settings.appearance.animatesSpoilerCustomEmojis = !(settings.appearance.animatesSpoilerCustomEmojis ?? true)
-            return "→ \(settings.appearance.animatesSpoilerCustomEmojis ?? true)"
-        case .animatesSpoilerTextCustomEmojis:
-            settings.appearance.animatesSpoilerTextCustomEmojis = !(settings.appearance.animatesSpoilerTextCustomEmojis ?? true)
-            return "→ \(settings.appearance.animatesSpoilerTextCustomEmojis ?? true)"
-        case .animatesPollCustomEmojis:
-            settings.appearance.animatesPollCustomEmojis = !(settings.appearance.animatesPollCustomEmojis ?? true)
-            return "→ \(settings.appearance.animatesPollCustomEmojis ?? true)"
-        case .animatesQuoteCustomEmojis:
-            settings.appearance.animatesQuoteCustomEmojis = !(settings.appearance.animatesQuoteCustomEmojis ?? true)
-            return "→ \(settings.appearance.animatesQuoteCustomEmojis ?? true)"
-        case .animatesReactionCustomEmojis:
-            settings.appearance.animatesReactionCustomEmojis = !(settings.appearance.animatesReactionCustomEmojis ?? true)
-            return "→ \(settings.appearance.animatesReactionCustomEmojis ?? true)"
+        case .showsTextCustomEmojis(let text): return flip(\.appearance[showsCustomEmojis: text])
+        case .animatesTextCustomEmojis(let text):
+            settings.appearance[animatesCustomEmojis: text] = !(settings.appearance[animatesCustomEmojis: text] ?? true)
+            return "→ \(settings.appearance[animatesCustomEmojis: text] ?? true)"
         case .showsLinkCardImage: return flip(\.appearance.showsLinkCardImage)
         case .showsLinkCardSite: return flip(\.appearance.showsLinkCardSite)
         case .animatesAvatars: return flip(\.animatesAvatars)

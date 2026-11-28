@@ -18,6 +18,11 @@ public enum PostTexts {
     /// 長い本文を切ったときに、末尾に出すボタン。
     public static let readMore = "続きを読む"
 
+    /// 本文のほかの文字（名前、見出しなど）の「続きを読む」の、読み上げの操作の名前。本文の「続きを読む」と見分けるため、部品の名前を添える。
+    public static func readMore(of partTitle: String) -> String {
+        "\(partTitle)の続きを読む"
+    }
+
     /// 注意書きの読み上げで、注意書きの文の前に読む語。
     public static let contentWarningLabel = "注意書き"
 

@@ -966,8 +966,10 @@ final class SessionController {
         } onChange: { [weak self] in
             Task(.withoutRequests) { @MainActor in
                 guard let self, !self.tasks.isClosed else { return }
-                if let id = self.composer.model.otherAccount?.id, let account = self.otherAccounts.account(id: id) {
-                    self.loadWritingAccountAvatar(of: account)
+                // ほかのアカウントで書いているときだけ、書いているアカウントのアイコンを出している。
+                let id = self.composer.model.writingAccountID
+                if id != self.credential.id, let source = self.composeSource(for: id) {
+                    self.loadWritingAccountAvatar(of: source)
                 }
                 self.observeAvatarShape()
             }
