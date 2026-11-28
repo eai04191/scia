@@ -40,6 +40,11 @@ public struct LongBodyExpansion: Sendable, Equatable {
         expanded.insert(key)
     }
 
+    /// 広げたものを、切った長さに戻す。
+    public mutating func collapse(_ key: Key) {
+        expanded.remove(key)
+    }
+
     /// 投稿の本文（引用のカードに出す引用元の本文も）に当てる行数。切らないならnil。
     /// スレッドの画面で開いている投稿、注意書きのある投稿、広げた投稿は切らない。ブーストなら元の投稿で決める。
     public func truncation(forBodyOf status: Status, isThreadFocus: Bool, rule: BodyTruncation?) -> BodyTruncation? {

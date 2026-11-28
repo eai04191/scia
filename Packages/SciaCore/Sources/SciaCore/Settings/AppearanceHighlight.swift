@@ -65,6 +65,28 @@ public enum AppearanceHighlight: Equatable, Sendable {
             (C.bodyTruncationThreshold, .part(.truncatedBody)),
             (C.bodyTruncatedLines, .part(.truncatedBody)),
             (C.filterNoteText, .part(.filterNote)),
+            (C.contextSymbolText, .part(.contextSymbol)),
+            (C.contextUnicodeEmojiScale, .part(.contextLine)),
+            (C.contextCustomEmojiScale, .part(.contextLine)),
+            (C.visibilityText, .firstOf([.part(.visibilitySymbol), .part(.timeSlot)])),
+            (C.editedText, .firstOf([.part(.editedMark), .part(.timeSlot)])),
+            (C.attachmentSymbolsText, .part(.media)),
+            (C.spoilerBoxText, .part(.spoilerText)),
+            (C.spoilerUnicodeEmojiScale, .part(.spoilerText)),
+            (C.spoilerCustomEmojiScale, .part(.spoilerText)),
+            (C.spoilerTextText, .part(.spoilerText)),
+            (C.spoilerTextUnicodeEmojiScale, .part(.spoilerText)),
+            (C.spoilerTextCustomEmojiScale, .part(.spoilerText)),
+            (C.filterWarningText, .part(.filterWarning)),
+            (C.filterWarningButtonText, .part(.filterWarningButton)),
+            (C.filterWarningButtonSpacing, .part(.filterWarning)),
+            (C.filterWarningPadding, .part(.filterWarning)),
+            (C.filterWarningCornerRadius, .part(.filterWarning)),
+            (C.pollOptionText, .part(.pollOptions)),
+            (C.pollUnicodeEmojiScale, .part(.pollOptions)),
+            (C.pollCustomEmojiScale, .part(.pollOptions)),
+            (C.quoteUnicodeEmojiScale, .part(.xPostBody)),
+            (C.quoteCustomEmojiScale, .part(.xPostBody)),
 
             (C.spoilerButtonText, .part(.spoilerButton)),
             (C.spoilerButtonSpacing, .verticalGap(above: [.spoilerText], below: [.spoilerButton])),
@@ -128,7 +150,7 @@ public enum AppearanceHighlight: Equatable, Sendable {
             (N.headerAvatarNameSpacing, .firstOf([.part(.notificationHeaderAvatarGap), .part(.notificationHeader)])),
 
             (N.symbolText, .firstOf([.part(.notificationSymbol), .part(.contextSymbol)])),
-            // メンションなどの名前の上の行の記号も同じ幅で置くので、誰が何をしたかの行がなければ、そちらで示す。
+            // メンションなどの前置きの記号も同じ幅で置くので、誰が何をしたかの行がなければ、そちらで示す。
             (N.symbolSpacing, .firstOf([
                 .horizontalGap(leading: [.notificationSymbol], trailing: [.notificationHeader]),
                 .horizontalGap(leading: [.contextSymbol], trailing: [.contextText]),

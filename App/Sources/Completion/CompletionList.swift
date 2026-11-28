@@ -398,7 +398,7 @@ private struct CompletionRowView: View {
         switch candidate {
         case .account(let account):
             CandidateRowLayout {
-                AvatarImage(url: (model.userDisplaySettings ?? model.settings).userDisplays.display(of: account, in: (model.userDisplaySettings ?? model.settings)).avatarStatic, shape: model.settings.appearance.avatarShape)
+                AvatarImage(url: (model.userDisplaySettings ?? model.settings).userDisplays.display(of: account, in: (model.userDisplaySettings ?? model.settings)).avatarStatic, shape: model.settings.avatarShape)
             } title: {
                 RichTextLabel(numberOfLines: 1, emojiImages: model.emojiImages, animatesEmojis: model.settings.animatesCustomEmojis, fadesTail: true) { [model] in
                     RichTextRenderer(font: .preferredFont(forTextStyle: .subheadline), textColor: .label, settings: model.settings, emojiImages: model.emojiImages, language: model.settings.glyphLanguageIdentifier())
@@ -413,7 +413,7 @@ private struct CompletionRowView: View {
             // 検索の結果より上に出る理由が分かるよう、どこから出した人かを添える。
             let subtitle = CompletionTexts.localAccountSubtitle(acct: mention.acct, source: source)
             CandidateRowLayout {
-                AvatarImage(url: (model.userDisplaySettings ?? model.settings).userDisplays.display(of: mention, in: (model.userDisplaySettings ?? model.settings)).avatarStatic, shape: model.settings.appearance.avatarShape)
+                AvatarImage(url: (model.userDisplaySettings ?? model.settings).userDisplays.display(of: mention, in: (model.userDisplaySettings ?? model.settings)).avatarStatic, shape: model.settings.avatarShape)
             } title: {
                 RichTextLabel(numberOfLines: 1, emojiImages: model.emojiImages, animatesEmojis: model.settings.animatesCustomEmojis, fadesTail: true) { [model] in
                     RichTextRenderer(font: .preferredFont(forTextStyle: .subheadline), textColor: .label, settings: model.settings, emojiImages: model.emojiImages, language: model.settings.glyphLanguageIdentifier())

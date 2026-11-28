@@ -54,7 +54,7 @@ struct PresetComparisonView: View {
                 FittedAppearancePreview(
                     timeline: samples.timeline,
                     entries: samples.entries(colorScheme: colorScheme),
-                    heightLimit: geometry.size.height * AppearanceGroupEditorView.previewHeightLimit
+                    heightLimit: geometry.size.height * AppearancePreview.heightLimit
                 )
                 // 比べるプリセットを替えると見本のタイムラインが替わるので、置いたプレビューも作り直す。
                 .id(ObjectIdentifier(samples.timeline))

@@ -177,8 +177,8 @@ private struct CatalogBuilder {
                 }, same: { $0.postLayout == $1.postLayout }),
                 choiceEntry(title: SettingsTexts.Appearance.revealsAllPartsInThread, field: AppearanceStorage.revealsAllPartsInThread) { $0.appearance.revealsAllPartsInThread },
             ], to: here)
-            for group in AppearanceCatalog.groups {
-                add(AppearanceChoice.choices(inGroup: group.id).map(choiceEntry) + group.values.map(valueEntry), to: here + [group.title])
+            for page in AppearancePage.all {
+                add(page.choices.map(choiceEntry) + page.values.map(valueEntry), to: here + [page.title])
             }
         case .notificationAppearance:
             for group in NotificationAppearanceCatalog.groups {

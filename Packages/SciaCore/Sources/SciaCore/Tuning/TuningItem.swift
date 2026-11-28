@@ -1645,6 +1645,96 @@ public enum TuningCatalog {
         defaultValue: 0.3
     )
 
+    /// 「投稿の見た目」の見本の拡大と移動（docs/appearance.mdの「拡大と移動」）で、指で縮められる倍率の下限。
+    public static let appearancePreviewMinimumZoom = NumberTuning(
+        id: "settings.appearancePreviewMinimumZoom",
+        title: "「投稿の見た目」の見本の倍率の下限",
+        range: 0.05...1,
+        step: 0.05,
+        defaultValue: 0.25
+    )
+
+    /// 「投稿の見た目」の見本で、指で広げられる倍率の上限。
+    public static let appearancePreviewMaximumZoom = NumberTuning(
+        id: "settings.appearancePreviewMaximumZoom",
+        title: "「投稿の見た目」の見本の倍率の上限",
+        range: 2...20,
+        step: 0.5,
+        defaultValue: 8
+    )
+
+    /// 「投稿の見た目」の見本をダブルタップして拡大する倍率。
+    public static let appearancePreviewDoubleTapZoom = NumberTuning(
+        id: "settings.appearancePreviewDoubleTapZoom",
+        title: "「投稿の見た目」の見本をダブルタップして拡大する倍率",
+        range: 1.5...8,
+        step: 0.5,
+        defaultValue: 2.5
+    )
+
+    /// 「投稿の見た目」の見本の場所を、つまみで低くできる下限（pt）。隅のボタンが収まる高さ。
+    public static let appearancePreviewMinimumHeight = NumberTuning(
+        id: "settings.appearancePreviewMinimumHeight",
+        title: "「投稿の見た目」の見本の場所の高さの下限（pt）",
+        range: 60...300,
+        step: 4,
+        defaultValue: 96
+    )
+
+    /// 「投稿の見た目」の見本の場所を、つまみで高くしても、項目のリストに残す高さ（pt）。リストが数行見えるようにする。
+    public static let appearancePreviewListMinimumHeight = NumberTuning(
+        id: "settings.appearancePreviewListMinimumHeight",
+        title: "「投稿の見た目」の見本の場所を高くしても項目のリストに残す高さ（pt）",
+        range: 80...500,
+        step: 4,
+        defaultValue: 200
+    )
+
+    /// 「投稿の見た目」の見本の方眼で、4ptのマスが画面上でこれより小さくなったら、16ptの線だけにする（pt）。
+    public static let appearancePreviewFineGridThreshold = NumberTuning(
+        id: "settings.appearancePreviewFineGridThreshold",
+        title: "「投稿の見た目」の見本の方眼で、細かいマスを消す画面上の大きさ（pt）",
+        range: 1...20,
+        step: 1,
+        defaultValue: 6
+    )
+
+    /// 「投稿の見た目」の見本を開いて等倍で描いてから、全体の表示へ縮め始めるまでの時間（秒）。
+    public static let appearancePreviewFitDelay = NumberTuning(
+        id: "settings.appearancePreviewFitDelay",
+        title: "「投稿の見た目」の見本を開いてから全体の表示へ縮めるまでの時間（秒）",
+        range: 0...2,
+        step: 0.05,
+        defaultValue: 0.45
+    )
+
+    /// 数値の行やボックスの図の辺を横にドラッグして値を変える（docs/appearance.mdの「スクラブ」）ときの、1刻み進める横の動き（pt）。
+    public static let scrubPointsPerStep = NumberTuning(
+        id: "settings.scrubPointsPerStep",
+        title: "横のドラッグで値を1刻み変える動き（pt）",
+        range: 1...30,
+        step: 1,
+        defaultValue: 6
+    )
+
+    /// 横のドラッグで値を変え始めるか、スクロールに任せるかを決めるまでの動き（pt）。
+    public static let scrubStartDistance = NumberTuning(
+        id: "settings.scrubStartDistance",
+        title: "横のドラッグかスクロールかを決めるまでの動き（pt）",
+        range: 4...40,
+        step: 1,
+        defaultValue: 12
+    )
+
+    /// 横のドラッグで値を変え始める、水平からの角度の上限（度）。これより縦に近い動きはスクロールにする。
+    public static let scrubMaximumAngle = NumberTuning(
+        id: "settings.scrubMaximumAngle",
+        title: "横のドラッグで値を変え始める、水平からの角度の上限（度）",
+        range: 5...60,
+        step: 5,
+        defaultValue: 30
+    )
+
     /// 投稿欄を展開ボタンで本文に合わせた高さまで広げる時間と、5行の高さに戻す時間（秒）。
     public static let composeExpandDuration = NumberTuning(
         id: "compose.expandDuration",
@@ -2339,6 +2429,16 @@ public enum TuningCatalog {
         TuningSection(id: "settings", title: "設定画面", items: [
             .number(menuLayoutIndentDuration),
             .number(appearancePreviewAnimatedAvatarFadeDuration),
+            .number(appearancePreviewMinimumZoom),
+            .number(appearancePreviewMaximumZoom),
+            .number(appearancePreviewDoubleTapZoom),
+            .number(appearancePreviewMinimumHeight),
+            .number(appearancePreviewListMinimumHeight),
+            .number(appearancePreviewFineGridThreshold),
+            .number(appearancePreviewFitDelay),
+            .number(scrubPointsPerStep),
+            .number(scrubStartDistance),
+            .number(scrubMaximumAngle),
         ]),
     ]
 }

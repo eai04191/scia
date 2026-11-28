@@ -125,7 +125,7 @@ struct AppearanceSheets {
 
     private static let besideBodyItems = [AppearanceCatalog.mediaBesideSide]
 
-    /// 既定値の設定。名前の上の行の添える部分の項目も確かめられるよう、ブーストした人の表記は名前とハンドルにする。
+    /// 既定値の設定。前置きの添える部分の項目も確かめられるよう、ブーストした人の表記は名前とハンドルにする。
     private static func makeSettings() throws -> AppSettings {
         let settings = AppSettings.isolated()
         settings.appearance.contextNameStyle = .nameAndAcct
@@ -171,11 +171,37 @@ struct AppearanceSheets {
         case .showsReactionGlow: return flip(\.appearance.showsReactionGlow)
         case .showsCustomEmojis: return flip(\.appearance.showsCustomEmojis)
         case .showsNameCustomEmojis: return flip(\.appearance.showsNameCustomEmojis)
+        case .showsContextCustomEmojis: return flip(\.appearance.showsContextCustomEmojis)
+        case .showsSpoilerCustomEmojis: return flip(\.appearance.showsSpoilerCustomEmojis)
+        case .showsSpoilerTextCustomEmojis: return flip(\.appearance.showsSpoilerTextCustomEmojis)
+        case .showsPollCustomEmojis: return flip(\.appearance.showsPollCustomEmojis)
+        case .showsQuoteCustomEmojis: return flip(\.appearance.showsQuoteCustomEmojis)
+        case .animatesNameCustomEmojis:
+            settings.appearance.animatesNameCustomEmojis = !(settings.appearance.animatesNameCustomEmojis ?? true)
+            return "→ \(settings.appearance.animatesNameCustomEmojis ?? true)"
+        case .animatesContextCustomEmojis:
+            settings.appearance.animatesContextCustomEmojis = !(settings.appearance.animatesContextCustomEmojis ?? true)
+            return "→ \(settings.appearance.animatesContextCustomEmojis ?? true)"
+        case .animatesBodyCustomEmojis:
+            settings.appearance.animatesBodyCustomEmojis = !(settings.appearance.animatesBodyCustomEmojis ?? true)
+            return "→ \(settings.appearance.animatesBodyCustomEmojis ?? true)"
+        case .animatesSpoilerCustomEmojis:
+            settings.appearance.animatesSpoilerCustomEmojis = !(settings.appearance.animatesSpoilerCustomEmojis ?? true)
+            return "→ \(settings.appearance.animatesSpoilerCustomEmojis ?? true)"
+        case .animatesSpoilerTextCustomEmojis:
+            settings.appearance.animatesSpoilerTextCustomEmojis = !(settings.appearance.animatesSpoilerTextCustomEmojis ?? true)
+            return "→ \(settings.appearance.animatesSpoilerTextCustomEmojis ?? true)"
+        case .animatesPollCustomEmojis:
+            settings.appearance.animatesPollCustomEmojis = !(settings.appearance.animatesPollCustomEmojis ?? true)
+            return "→ \(settings.appearance.animatesPollCustomEmojis ?? true)"
+        case .animatesQuoteCustomEmojis:
+            settings.appearance.animatesQuoteCustomEmojis = !(settings.appearance.animatesQuoteCustomEmojis ?? true)
+            return "→ \(settings.appearance.animatesQuoteCustomEmojis ?? true)"
+        case .animatesReactionCustomEmojis:
+            settings.appearance.animatesReactionCustomEmojis = !(settings.appearance.animatesReactionCustomEmojis ?? true)
+            return "→ \(settings.appearance.animatesReactionCustomEmojis ?? true)"
         case .showsLinkCardImage: return flip(\.appearance.showsLinkCardImage)
         case .showsLinkCardSite: return flip(\.appearance.showsLinkCardSite)
-        case .avatarShape:
-            settings.appearance.avatarShape = settings.appearance.avatarShape == .circle ? .roundedSquare : .circle
-            return "→ \(settings.appearance.avatarShape)"
         case .animatesAvatars: return flip(\.animatesAvatars)
         case .timeStyle:
             settings.appearance.statusTimeStyle = .absolute

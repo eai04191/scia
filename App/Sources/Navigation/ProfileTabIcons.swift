@@ -73,7 +73,7 @@ final class ProfileTabIcons {
     /// 項目に出すアイコン。プロフィールでないか、アイコンをまだ読んでいなければnil。
     func icon(for item: TabItem) -> Icon? {
         guard case .profile(let accountID, _, _) = item, let avatar = avatars[accountID] else { return nil }
-        let shape = settings.appearance.avatarShape
+        let shape = settings.avatarShape
         guard let tab = AvatarIcon.image(avatar, side: Self.tabSide, shape: shape),
               let selectedTab = Self.ringed(avatar, shape: shape, color: settings.accentColor.uiColor),
               let menu = AvatarIcon.image(avatar, side: AvatarIcon.menuSide, shape: shape) else { return nil }
@@ -88,18 +88,22 @@ final class ProfileTabIcons {
         let bounds = CGRect(x: 0, y: 0, width: tabSide, height: tabSide)
         let format = UIGraphicsImageRendererFormat.preferred()
         format.opaque = false
-        return UIGraphicsImageRenderer(bounds: bounds, format: format).image { _ in
+        // 縁はアイコンと同じ角の曲線で描くため、層の枠線に描かせる（`AvatarIcon.shapeImage`）。
+        let ring = CALayer()
+        ring.bounds = bounds
+        ring.borderWidth = ringWidth
+        ring.borderColor = color.cgColor
+        ring.cornerRadius = shape.cornerRadius(side: tabSide)
+        ring.cornerCurve = .continuous
+        return UIGraphicsImageRenderer(bounds: bounds, format: format).image { context in
             inner.draw(at: CGPoint(x: gap, y: gap))
-            let ring = AvatarIcon.path(in: bounds.insetBy(dx: ringWidth / 2, dy: ringWidth / 2), shape: shape)
-            ring.lineWidth = ringWidth
-            color.setStroke()
-            ring.stroke()
+            ring.render(in: context.cgContext)
         }.withRenderingMode(.alwaysOriginal)
     }
 
     private func observeAppearance() {
         withObservationTracking {
-            _ = settings.appearance.avatarShape
+            _ = settings.avatarShape
         } onChange: { [weak self] in
             Task(.withoutRequests) { @MainActor [weak self] in
                 guard let self else { return }

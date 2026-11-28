@@ -17,8 +17,8 @@ struct SettingsDirectAccessTests {
         try settings.setDirectly(PresetValue(json: "false"), forKey: AppSettings.Keys.usesOriginalThumbnailsOnExpensiveNetwork, account: "me@example.com")
         #expect(!settings.usesOriginalThumbnailsOnExpensiveNetwork)
 
-        try settings.setDirectly(PresetValue(json: "\"circle\""), forKey: AppearanceStorage.key(AppearanceChoice.avatarShape.field), account: "me@example.com")
-        #expect(settings.appearance.avatarShape == .circle)
+        try settings.setDirectly(PresetValue(json: "\"right\""), forKey: AppearanceStorage.key(AppearanceChoice.linkCardThumbnailSide.field), account: "me@example.com")
+        #expect(settings.appearance.linkCardThumbnailSide == .right)
 
         try settings.setDirectly(.text("item:openThread"), forKey: "objectActions.status.longPress", account: "me@example.com")
         #expect(settings.statusActions.longPress == .item(.openThread))
@@ -61,9 +61,9 @@ struct SettingsDirectAccessTests {
         #expect(throws: SettingsDirectAccessError.unreadable(key: thumbnails, value: .text("off"))) {
             try settings.setDirectly(.text("off"), forKey: thumbnails, account: account)
         }
-        let avatarShape = AppearanceStorage.key(AppearanceChoice.avatarShape.field)
-        #expect(throws: SettingsDirectAccessError.unreadable(key: avatarShape, value: .text("not-a-shape"))) {
-            try settings.setDirectly(.text("not-a-shape"), forKey: avatarShape, account: account)
+        let thumbnailSide = AppearanceStorage.key(AppearanceChoice.linkCardThumbnailSide.field)
+        #expect(throws: SettingsDirectAccessError.unreadable(key: thumbnailSide, value: .text("not-a-side"))) {
+            try settings.setDirectly(.text("not-a-side"), forKey: thumbnailSide, account: account)
         }
         let padding = AppSettings.appearanceKey(AppearanceCatalog.rowPaddingTop)
         #expect(throws: SettingsDirectAccessError.unreadable(key: padding, value: .number(1000))) {

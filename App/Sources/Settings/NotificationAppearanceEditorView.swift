@@ -27,7 +27,7 @@ struct NotificationAppearanceEditorView: View {
                 FittedAppearancePreview(
                     timeline: samples.timeline,
                     entries: samples.entries(groups: []),
-                    heightLimit: geometry.size.height * AppearanceGroupEditorView.previewHeightLimit,
+                    heightLimit: geometry.size.height * AppearancePreview.heightLimit,
                     fitRevision: resets
                 )
                 Divider()
@@ -97,7 +97,7 @@ struct NotificationAppearanceGroupEditorView: View {
                 FittedAppearancePreview(
                     timeline: samples.timeline,
                     entries: samples.entries(groups: [group.id]),
-                    heightLimit: geometry.size.height * AppearanceGroupEditorView.previewHeightLimit
+                    heightLimit: geometry.size.height * AppearancePreview.heightLimit
                 )
                 Divider()
                 Form {
@@ -113,15 +113,7 @@ struct NotificationAppearanceGroupEditorView: View {
                 }
             }
         }
-        .toolbar {
-            // 数字のキーボードには確定のキーがないため、閉じて打った値を確定するボタンを置く。
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button(SettingsTexts.done) {
-                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                }
-            }
-        }
+        .numberFieldDoneButton()
         .navigationTitle(group.title)
         .navigationBarTitleDisplayMode(.inline)
         .presetEditingSubtitle(settings)

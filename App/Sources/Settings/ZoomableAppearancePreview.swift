@@ -1,0 +1,1088 @@
+import SciaCore
+import SwiftUI
+import UIKit
+
+/// 見本で帯にする、レイアウトの子の余白の辺（docs/appearance.mdの「余白のボックスの図」）。帯は、ガイド線で濃くする子（`AppearanceGuideFocus.child`）の枠の中に描く。
+struct AppearancePaddingBand: Equatable {
+    var side: PaddingBoxEditor.Side
+    var padding: PostLayout.Padding
+}
+
+/// レイアウトの指定の画面で、見本に塗る帯。余白は子の枠の辺の内側に、すき間と揃え方はコンテナの中に塗る。
+enum AppearanceLayoutBand: Equatable {
+    case padding(AppearancePaddingBand)
+    case mark(AppearanceLayoutMark)
+}
+
+/// 帯の対象。帯を補うのは、同じ対象どうしだけにする。
+struct AppearanceLayoutBandKey: Equatable {
+    enum Kind: Equatable {
+        case padding(PaddingBoxEditor.Side)
+        case mark(AppearanceLayoutMark)
+    }
+
+    var kind: Kind
+    var focus: AppearanceGuideFocus?
+}
+
+/// 「投稿の見た目」の見本。見本を並べたタイムラインを全部の高さで並べ、見本の場所の中で拡大と移動をする。
+/// ガイド線、強調表示、方眼を重ねる。決まりはdocs/appearance.mdの「プレビュー」にある。
+final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewDelegate {
+    let timeline: TimelineViewController
+    private let tuning: TuningStore
+    private let frameSource: any FrameSource
+    private let gridView = AppearanceCanvasGridView()
+    private let scrollView = UIScrollView()
+    private let contentView = UIView()
+    private let overlay = AppearanceGuideOverlayView()
+    private let zoomButton = UIButton(configuration: .glass())
+    private let percentBackground = UIVisualEffectView(effect: UIGlassEffect())
+    private let percentLabel = UILabel()
+    private var entries: [TimelineEntry] = []
+    private var settingsRevision: Int?
+    private var openKey: Int?
+    private var sampleKey: AnyHashable?
+    /// 見本を選び直した。並べ直して高さが決まったら、等倍に戻さず、今の倍率と位置から全体の表示へ動かす。
+    private var refitsOnNextMeasure = false
+    /// 全部の高さで並べた見本の大きさ。等倍のとき。
+    private var contentSize: CGSize = .zero
+    private var contentSizeObservation: NSKeyValueObservation?
+    /// 開いてから全体の表示へ縮める前の待ち。
+    private var fitDelayTask: Task<Void, Never>?
+    private var driver: SpringDriver?
+    /// 最後に描いたガイド線と強調表示。見本の座標。
+    private var displayedGeometry: GuideGeometry?
+    /// 値の変更で部品が動いているあいだの、動き始めのガイド線と強調表示と進み具合。
+    private var geometryTransition: (from: GuideGeometry, progress: CGFloat)?
+    private var geometryTicker: FrameTicker?
+    /// 全体の表示へ動かしている。動いている途中に値を変えても、新しい高さの全体の表示へ動かし直す。
+    private var isMovingToFit = false
+
+    /// ガイド線と強調表示の位置。見本の座標。
+    private struct GuideGeometry {
+        var guides: [AppearanceGuideFrame]
+        var highlight: HighlightGeometry?
+        /// 余白のボックスの図で選んだ辺の帯。あれば、強調表示の代わりに描く。
+        var band: [CGRect]?
+        /// 帯の対象（どの子のどの辺か）。違う対象の帯どうしは補わない。
+        var bandKey: AppearanceLayoutBandKey?
+    }
+
+    /// 強調表示の位置。どの項目の、どの行の場所かも持つ。触る項目が変わったら補わないため。
+    private struct HighlightGeometry {
+        var highlight: AppearanceHighlight
+        var row: Int
+        var rects: [CGRect]
+        var style: AppearanceHighlight.Style
+    }
+    /// 指で拡大や縮小をしている。
+    private var isZooming = false
+    /// 見本の文字を描き直した倍率。
+    private var renderedScale: CGFloat = 1
+    /// 開き直して、まだ見本の大きさを測っていない。測ったら、等倍で描いてから全体の表示へ縮める。
+    private var opensOnNextMeasure = true
+    private var lastViewportSize: CGSize = .zero
+    /// 見本に渡したプリセットのアクセントカラーと設定を、見本に当て続ける（`AppearanceTimelinePreviewController`と同じ）。
+    private var previewSettings: WindowSettings?
+
+    /// ガイド線を描くか。今は消す操作を置かないが、あとで足せるよう1か所で切り替える。
+    var showsGuides = true {
+        didSet { overlay.setNeedsDisplay() }
+    }
+
+    /// 触っている項目の、見本の中で示す場所。
+    var highlight: AppearanceHighlight? {
+        didSet {
+            guard highlight != oldValue else { return }
+            overlay.setNeedsDisplay()
+        }
+    }
+
+    var guideFocus: AppearanceGuideFocus? {
+        didSet {
+            guard guideFocus != oldValue else { return }
+            // 見出しを出すかで、見本を並べる幅が変わる。
+            if (guideFocus == .overview) != (oldValue == .overview) { view.setNeedsLayout() }
+            overlay.setNeedsDisplay()
+        }
+    }
+
+    var layoutBand: AppearanceLayoutBand? {
+        didSet {
+            guard layoutBand != oldValue else { return }
+            overlay.setNeedsDisplay()
+        }
+    }
+
+    /// 横のドラッグで値を変えている。している間は、見本を変えた項目の所へ動かさず、離したら動かす。
+    var isScrubbing = false {
+        didSet {
+            guard isScrubbing != oldValue, !isScrubbing, isViewLoaded else { return }
+            // 見本が動いている途中なら、動き終えてから動かす。
+            if driver != nil {
+                revealsAfterMotion = true
+            } else {
+                revealHighlight()
+            }
+        }
+    }
+
+    /// 動き終えたら、強調する場所が見える所へ動かす。
+    private var revealsAfterMotion = false
+
+    private func revealHighlight() {
+        guard let target = highlightRect() else { return }
+        let revealed = zoom.revealing(target, viewport: scrollView.bounds.size, margin: Self.revealMargin)
+        if revealed != zoom { set(revealed, animated: true) }
+    }
+
+    /// 全体の表示の上下に空ける長さ。
+    private static let fitMargin: CGFloat = 16
+    /// 値を変えて強調する場所を見せるときに、見本の場所の縁から空ける長さ。
+    private static let revealMargin: CGFloat = 12
+
+    init(timeline: TimelineViewController, tuning: TuningStore, frameSource: any FrameSource = DisplayLinkFrameSource.shared) {
+        self.timeline = timeline
+        self.tuning = tuning
+        self.frameSource = frameSource
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    isolated deinit {
+        fitDelayTask?.cancel()
+        driver?.stop()
+        geometryTicker?.stop()
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .secondarySystemBackground
+        view.clipsToBounds = true
+        gridView.frame = view.bounds
+        gridView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(gridView)
+
+        scrollView.frame = view.bounds
+        scrollView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        scrollView.delegate = self
+        scrollView.backgroundColor = .clear
+        scrollView.contentInsetAdjustmentBehavior = .never
+        scrollView.showsVerticalScrollIndicator = false
+        scrollView.showsHorizontalScrollIndicator = false
+        scrollView.bouncesZoom = true
+        scrollView.decelerationRate = .fast
+        view.addSubview(scrollView)
+        // 見本のタイムラインの大きさは`layoutContent`で置く。中身のビューの大きさに合わせて伸び縮みさせると、置いた高さが変わる。
+        contentView.autoresizesSubviews = false
+        scrollView.addSubview(contentView)
+
+        timeline.showsLayoutGuides = true
+        timeline.onPreviewSettingsChange = { [weak self] animates in
+            if animates {
+                self?.beginGeometryTransition()
+            } else {
+                self?.endGeometryTransition()
+            }
+        }
+        addChild(timeline)
+        contentView.addSubview(timeline.view)
+        timeline.didMove(toParent: self)
+        timeline.collectionView.isScrollEnabled = false
+        // 縮む行の下の部分を、見本の枠で切らない。見本の枠は新しい高さに一度に縮むが、行は前の高さからスプリングで縮むため、切ると縮む途中の中身が消える。
+        timeline.view.clipsToBounds = false
+        timeline.collectionView.clipsToBounds = false
+        contentSizeObservation = timeline.collectionView.observe(\.contentSize, options: [.new]) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.scheduleContentResize() }
+        }
+
+        overlay.frame = view.bounds
+        overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        overlay.isUserInteractionEnabled = false
+        overlay.drawGuides = { [weak self] in self?.guideDrawing() }
+        view.addSubview(overlay)
+
+        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTapped(_:)))
+        doubleTap.numberOfTapsRequired = 2
+        scrollView.addGestureRecognizer(doubleTap)
+
+        zoomButton.addAction(UIAction { [weak self] _ in self?.zoomButtonTapped() }, for: .primaryActionTriggered)
+        zoomButton.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(zoomButton)
+        percentBackground.translatesAutoresizingMaskIntoConstraints = false
+        percentBackground.cornerConfiguration = .capsule()
+        percentBackground.isUserInteractionEnabled = false
+        percentLabel.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(for: .monospacedDigitSystemFont(ofSize: 12, weight: .semibold))
+        percentLabel.adjustsFontForContentSizeCategory = true
+        percentLabel.translatesAutoresizingMaskIntoConstraints = false
+        percentBackground.contentView.addSubview(percentLabel)
+        view.addSubview(percentBackground)
+        NSLayoutConstraint.activate([
+            zoomButton.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -10),
+            zoomButton.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -10),
+            percentBackground.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 10),
+            percentBackground.centerYAnchor.constraint(equalTo: zoomButton.centerYAnchor),
+            percentLabel.leadingAnchor.constraint(equalTo: percentBackground.contentView.leadingAnchor, constant: 10),
+            percentLabel.trailingAnchor.constraint(equalTo: percentBackground.contentView.trailingAnchor, constant: -10),
+            percentLabel.topAnchor.constraint(equalTo: percentBackground.contentView.topAnchor, constant: 6),
+            percentLabel.bottomAnchor.constraint(equalTo: percentBackground.contentView.bottomAnchor, constant: -6),
+        ])
+
+        let previewSettings = WindowSettings(view: view)
+        previewSettings.use(timeline.settings)
+        self.previewSettings = previewSettings
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (controller: Self, _) in
+            controller.gridView.setNeedsDisplay()
+            controller.overlay.setNeedsDisplay()
+        }
+        updateControls()
+    }
+
+    /// 見本を並べる。
+    /// - Parameters:
+    ///   - settingsRevision: 値がまとめて変わったとき（レイアウトを変えた、すべて戻したなど）に変わる。変わったら、変えた値で並べ直す。倍率と位置は変えない。
+    ///   - openKey: 画面に出たときに変わる。変わったら、等倍で描いてから全体の表示へ縮め直す。
+    ///   - sampleKey: 選んだ見本。変わったら、等倍に戻さず、今の倍率と位置から全体の表示へ動かす。
+    func apply(entries: [TimelineEntry], settingsRevision: Int, openKey: Int, sampleKey: AnyHashable?) {
+        loadViewIfNeeded()
+        if self.settingsRevision != settingsRevision {
+            self.settingsRevision = settingsRevision
+            timeline.applyPendingSettingsChange()
+        }
+        if self.openKey != openKey {
+            self.openKey = openKey
+            opensOnNextMeasure = true
+            // 見本が同じで大きさが変わらなくても、開き直す。
+            view.setNeedsLayout()
+        } else if self.sampleKey != sampleKey {
+            refitsOnNextMeasure = true
+        }
+        self.sampleKey = sampleKey
+        guard entries != self.entries else { return }
+        self.entries = entries
+        timeline.setEntries(entries)
+        view.setNeedsLayout()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let viewport = scrollView.bounds.size
+        guard viewport.width > 0, viewport.height > 0 else { return }
+        if timeline.view.bounds.width != contentWidth {
+            // 見本は等倍で見本の場所の幅（見出しの場所を除く）に並べる。高さは、並べてから全部の高さにする。
+            contentSize = .zero
+            layoutContent(height: max(timeline.view.bounds.height, viewport.height))
+        }
+        scrollView.contentInset = UIEdgeInsets(top: viewport.height / 2, left: viewport.width / 2, bottom: viewport.height / 2, right: viewport.width / 2)
+        if lastViewportSize != viewport {
+            let old = lastViewportSize
+            lastViewportSize = viewport
+            if old != .zero, !opensOnNextMeasure {
+                if fitDelayTask != nil {
+                    // 開いて全体の表示へ縮める前に、見本の場所の大きさが決まり直した。等倍で上端に合わせたまま待つ。
+                    apply(actualSizeAtTop)
+                } else {
+                    // 見本の場所の高さを変えたら、倍率と真ん中に見えていた点を保つ。
+                    set(zoom.keepingCenter(from: old, to: viewport))
+                }
+            }
+        }
+        timeline.collectionView.layoutIfNeeded()
+        // 見本の場所の大きさが変わっただけでは、強調する場所へは動かさない。真ん中に見えていた点を保つため。
+        let revealsHighlight = resizePending
+        resizePending = false
+        contentDidResize(revealsHighlight: revealsHighlight)
+    }
+
+    // MARK: 見本の大きさ
+
+    /// 見本の高さが変わり、まだ位置を決め直していない。
+    private var resizePending = false
+
+    /// 見本の高さの変化は、そのコマの並べ直し（`viewDidLayoutSubviews`）で受け取る。値を変えて並べ直す途中に、リストが一度だけ途中の高さを出すため。
+    /// 次の実行ループまで待つと、変わった高さのまま古い位置で1コマ描かれ、次のコマで位置が飛ぶ。
+    private func scheduleContentResize() {
+        resizePending = true
+        view.setNeedsLayout()
+    }
+
+    /// 並べた見本の高さが変わった。見本の場所の中の位置を決め直し、ガイド線を描き直す。
+    /// - Parameter revealsHighlight: 値を変えて並べ直したとき。拡大していれば、強調する場所が見えるまで動かす。
+    private func contentDidResize(revealsHighlight: Bool) {
+        let viewport = scrollView.bounds.size
+        guard viewport.width > 0 else { return }
+        let height = timeline.collectionView.collectionViewLayout.collectionViewContentSize.height
+        let size = CGSize(width: contentWidth, height: height)
+        guard height > 0 else { return }
+        // 選び直しても高さが変わらなければ、全体の表示へは動かさない。残すと、あとで値を変えたときに全体の表示へ戻ってしまう。
+        if refitsOnNextMeasure, size == contentSize { refitsOnNextMeasure = false }
+        if opensOnNextMeasure, size == contentSize {
+            open()
+        } else if size != contentSize {
+            let previous = zoom
+            let previousCenter = contentSize == .zero ? nil : previous.point(at: CGPoint(x: viewport.width / 2, y: viewport.height / 2))
+            // 全体の表示にいたら、高さが変わっても全体の表示のままにする。
+            let wasFitted = contentSize != .zero && (isMovingToFit || driver == nil && isFitted)
+            contentSize = size
+            layoutContent(height: size.height)
+            if opensOnNextMeasure {
+                open()
+            } else if refitsOnNextMeasure {
+                refitsOnNextMeasure = false
+                fitDelayTask?.cancel()
+                fitDelayTask = nil
+                // 全体の表示の倍率が今の下限より小さいことがあるので、下限を先に決め直す。
+                updateZoomLimits()
+                set(fitted, animated: true, toFit: true)
+            } else if fitDelayTask != nil {
+                // 開いて全体の表示へ縮める前に、画像が届くなどして高さが変わった。等倍で上端に合わせたまま待ち、縮める倍率は縮めるときの高さで決める。
+                apply(actualSizeAtTop)
+            } else if wasFitted {
+                // 値を変えて並べ直したときは、行の高さが部品と同じスプリングで変わるので、見本の位置も同じ動きで置き直す。
+                set(fitted, animated: revealsHighlight, toFit: true)
+            } else if revealsHighlight, !isScrubbing, let target = highlightRect() {
+                set(previous.revealing(target, viewport: viewport, margin: Self.revealMargin), animated: true)
+            } else if let previousCenter {
+                set(previous.keepingCenterPoint(previousCenter, viewport: viewport), animated: revealsHighlight)
+            }
+        } else if revealsHighlight, !isScrubbing, driver == nil, !isZooming, let target = highlightRect() {
+            let revealed = zoom.revealing(target, viewport: viewport, margin: Self.revealMargin)
+            if revealed != zoom { set(revealed, animated: true) }
+        }
+        updateZoomLimits()
+        updateControls()
+        // 並べ直した行には、描き直した倍率がかかっていない。
+        renderedScale = 0
+        renderContentAtZoom()
+        overlay.setNeedsDisplay()
+        gridView.setNeedsDisplay()
+    }
+
+    /// 見本のタイムラインを、等倍で幅`見本の場所の幅`、高さ`height`に置く。タイムラインの枠の外の行は描かれないので、全部の高さにする。
+    /// 中身のビューには拡大の変形がかかっているので、枠ではなく大きさと中心で置く。
+    private func layoutContent(height: CGFloat) {
+        let width = contentWidth
+        let scale = scrollView.zoomScale
+        timeline.view.frame = CGRect(x: 0, y: 0, width: width, height: height)
+        contentView.bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        contentView.center = CGPoint(x: width * scale / 2, y: height * scale / 2)
+        scrollView.contentSize = CGSize(width: width * scale, height: height * scale)
+    }
+
+    // MARK: 倍率と位置
+
+    /// 今の倍率と位置。
+    private var zoom: AppearancePreviewZoom {
+        AppearancePreviewZoom(scale: scrollView.zoomScale, origin: CGPoint(x: -scrollView.contentOffset.x, y: -scrollView.contentOffset.y))
+    }
+
+    private var fitted: AppearancePreviewZoom {
+        AppearancePreviewZoom.fitted(content: contentSize, viewport: scrollView.bounds.size, margin: Self.fitMargin, labelSpace: labelSpace)
+    }
+
+    private func updateZoomLimits() {
+        scrollView.minimumZoomScale = min(tuning.value(of: TuningCatalog.appearancePreviewMinimumZoom), fitted.scale)
+        scrollView.maximumZoomScale = tuning.value(of: TuningCatalog.appearancePreviewMaximumZoom)
+    }
+
+    /// 等倍で描き、少し待ってから、全体を表示する倍率が1を下回るときだけ全体の表示へ縮める。
+    private func open() {
+        opensOnNextMeasure = false
+        stopAnimating()
+        updateZoomLimits()
+        set(actualSizeAtTop)
+        // 行の高さは見積もりから決まり直し、画像が届くと伸びるので、縮めるかは待ち終えたときの高さで決める。
+        let delay = tuning.value(of: TuningCatalog.appearancePreviewFitDelay)
+        fitDelayTask = Task(.withoutRequests) { @MainActor [weak self] in
+            try? await AppDependencies.clock.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self else { return }
+            fitDelayTask = nil
+            let target = fitted
+            set(target, animated: target.scale < 0.999, toFit: true)
+        }
+    }
+
+    /// 等倍で、見本の上端と左端を見本の場所に合わせた位置。見本の場所に収まれば、上下の真ん中に置く。
+    private var actualSizeAtTop: AppearancePreviewZoom {
+        let viewport = scrollView.bounds.size
+        // 収まる見本は、全体の表示と同じ位置にする。上に置いてから真ん中へ置き直すと、1コマで位置が飛ぶため。
+        let margin = max(Self.fitMargin, labelSpace.height)
+        let fitsHeight = contentSize.height <= viewport.height - margin * 2
+        return AppearancePreviewZoom(scale: 1, origin: CGPoint(x: labelSpace.width, y: fitsHeight ? (viewport.height - contentSize.height) / 2 : margin))
+    }
+
+    /// 見本を並べる幅。見出しを出す画面では、等倍でも左右に見出しの場所が残るよう、その分だけ狭く並べる。
+    private var contentWidth: CGFloat {
+        max(scrollView.bounds.width - labelSpace.width * 2, 1)
+    }
+
+    /// グリッドの見出しを見本の外側に置くために空ける場所。見出しを出す画面でだけ空ける。
+    private var labelSpace: CGSize {
+        guideFocus == .overview ? AppearanceGuideOverlayView.outsideLabelSpace : .zero
+    }
+
+    /// - Parameter toFit: 全体の表示へ動かす。動いている途中に見本の高さが変わったら、新しい高さの全体の表示へ動かし直す。
+    private func set(_ target: AppearancePreviewZoom, animated: Bool = false, toFit: Bool = false) {
+        // 視差効果を減らす設定では、動かさずにその場で替える。
+        guard animated, !UIAccessibility.isReduceMotionEnabled else {
+            stopAnimating()
+            apply(target)
+            renderContentAtZoom()
+            return
+        }
+        animate(to: target)
+        isMovingToFit = toFit
+    }
+
+    private func apply(_ target: AppearancePreviewZoom) {
+        scrollView.zoomScale = target.scale
+        scrollView.contentOffset = CGPoint(x: -target.origin.x, y: -target.origin.y)
+        updateControls()
+        overlay.setNeedsDisplay()
+        gridView.setNeedsDisplay()
+    }
+
+    /// スプリング（`.smooth`と同じ0.5秒、バウンスなし）で動かす。毎フレーム倍率と位置を置くので、途中で触られても、そのときの倍率と位置から手の操作が続く。
+    private func animate(to target: AppearancePreviewZoom) {
+        stopAnimating()
+        let start = zoom
+        let driver = SpringDriver(spring: SpringCurve(duration: 0.5, bounce: 0), source: frameSource) { [weak self] progress in
+            let scale = start.scale + (target.scale - start.scale) * progress
+            let origin = CGPoint(x: start.origin.x + (target.origin.x - start.origin.x) * progress, y: start.origin.y + (target.origin.y - start.origin.y) * progress)
+            self?.apply(AppearancePreviewZoom(scale: scale, origin: origin))
+        } completion: { [weak self] in
+            guard let self else { return }
+            driver = nil
+            isMovingToFit = false
+            apply(target)
+            renderContentAtZoom()
+            if revealsAfterMotion, !isScrubbing {
+                revealsAfterMotion = false
+                revealHighlight()
+            }
+        }
+        self.driver = driver
+        driver.start()
+    }
+
+    private func stopAnimating() {
+        isMovingToFit = false
+        fitDelayTask?.cancel()
+        fitDelayTask = nil
+        driver?.stop()
+        driver = nil
+    }
+
+    /// 見本の文字を、今の倍率で描き直す。拡大の変形は描いた画像を引き伸ばすので、そのままでは等倍で描いた文字が荒く見えるため。
+    /// 大きい本文を8倍で描くと層の画像が大きくなりすぎるので、描き直す倍率は`maximumRenderScale`までにする。指で拡大している間は描き直さない。
+    private func renderContentAtZoom() {
+        guard !isZooming, driver == nil else { return }
+        let scale = min(max(scrollView.zoomScale, 1), Self.maximumRenderScale)
+        guard abs(scale - renderedScale) > 0.01 else { return }
+        renderedScale = scale
+        let factor = scale * max(traitCollection.displayScale, 1)
+        // 描き直すのは文字のラベルだけにする。アクションバーのアイコンのように、描画の倍率から大きさを決める部品は、倍率を変えると小さく描かれるため。
+        func render(_ view: UIView) {
+            if let label = view as? UILabel {
+                label.contentScaleFactor = factor
+            }
+            view.subviews.forEach(render)
+        }
+        render(timeline.view)
+    }
+
+    /// 見本の文字を描き直す倍率の上限。
+    private static let maximumRenderScale: CGFloat = 4
+
+    // MARK: 操作
+
+    /// 全体の表示にいるか。
+    private var isFitted: Bool {
+        let fitted = fitted
+        return abs(zoom.scale - fitted.scale) < 0.005 && abs(zoom.origin.x - fitted.origin.x) < 1 && abs(zoom.origin.y - fitted.origin.y) < 1
+    }
+
+    @objc private func doubleTapped(_ recognizer: UITapGestureRecognizer) {
+        revealsAfterMotion = false
+        let fitted = fitted
+        guard zoom.scale <= fitted.scale + 0.01 else {
+            set(fitted, animated: true, toFit: true)
+            return
+        }
+        let scale = min(tuning.value(of: TuningCatalog.appearancePreviewDoubleTapZoom), scrollView.maximumZoomScale)
+        let location = recognizer.location(in: scrollView.superview)
+        let point = zoom.point(at: CGPoint(x: location.x - scrollView.frame.minX, y: location.y - scrollView.frame.minY))
+        set(AppearancePreviewZoom(scale: scale, origin: CGPoint(x: location.x - point.x * scale, y: location.y - point.y * scale)), animated: true)
+    }
+
+    private func zoomButtonTapped() {
+        revealsAfterMotion = false
+        if isFitted {
+            // 真ん中に見えている点を保って等倍にする。
+            let viewport = scrollView.bounds.size
+            let center = zoom.point(at: CGPoint(x: viewport.width / 2, y: viewport.height / 2))
+            set(AppearancePreviewZoom(scale: 1, origin: .zero).keepingCenterPoint(center, viewport: viewport), animated: true)
+        } else {
+            set(fitted, animated: true, toFit: true)
+        }
+    }
+
+    private func updateControls() {
+        guard isViewLoaded else { return }
+        let fitted = isFitted
+        let title = fitted ? SettingsTexts.Appearance.actualSize : SettingsTexts.Appearance.fitAll
+        zoomButton.configuration?.image = UIImage(systemName: fitted ? "1.magnifyingglass" : "arrow.up.left.and.down.right.magnifyingglass")
+        zoomButton.accessibilityLabel = title
+        // 全体の表示と等倍が同じ見本では、全体の表示のときに押しても変わらない。
+        zoomButton.isEnabled = !(fitted && abs(self.fitted.scale - 1) < 0.005)
+        let scale = zoom.scale
+        percentLabel.text = SettingsTexts.Appearance.zoomPercent(Double(scale))
+        percentBackground.alpha = abs(scale - 1) < 0.005 ? 0.45 : 1
+    }
+
+    // MARK: UIScrollViewDelegate
+
+    func viewForZooming(in scrollView: UIScrollView) -> UIView? {
+        contentView
+    }
+
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        stopAnimating()
+        revealsAfterMotion = false
+    }
+
+    func scrollViewWillBeginZooming(_ scrollView: UIScrollView, with view: UIView?) {
+        stopAnimating()
+        revealsAfterMotion = false
+        isZooming = true
+    }
+
+    func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
+        isZooming = false
+        renderContentAtZoom()
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        updateControls()
+        overlay.setNeedsDisplay()
+        gridView.setNeedsDisplay()
+    }
+
+    func scrollViewDidZoom(_ scrollView: UIScrollView) {
+        updateControls()
+        overlay.setNeedsDisplay()
+        gridView.setNeedsDisplay()
+    }
+
+    // MARK: 描くもの
+
+    /// 見本の行の中身。上から順。
+    private var rows: [PostContentView] {
+        timeline.collectionView.visibleCells
+            .sorted { $0.frame.minY < $1.frame.minY }
+            .compactMap { $0.contentView as? PostContentView }
+    }
+
+    /// 触っている項目の、見本の座標での場所。
+    private func highlightRect() -> CGRect? {
+        let geometry = currentGeometry()
+        return (geometry.band ?? geometry.highlight?.rects)?.reduce(CGRect.null) { $0.union($1) }.nonNull
+    }
+
+    /// 触っている項目の場所を、見本の座標で返す。
+    private func highlightGeometry() -> HighlightGeometry? {
+        guard let highlight else { return nil }
+        let rows = rows
+        guard let found = highlight.locate(in: rows.map { $0.previewFrames() }) else { return nil }
+        let row = rows[found.row]
+        return HighlightGeometry(highlight: highlight, row: found.row, rects: found.rects.map { row.convert($0, to: contentView) }, style: found.style)
+    }
+
+    /// 今の並びでの、ガイド線と強調表示の位置。
+    private func currentGeometry() -> GuideGeometry {
+        var guides: [AppearanceGuideFrame] = []
+        if showsGuides {
+            for (index, row) in rows.enumerated() {
+                let origin = row.convert(CGPoint.zero, to: contentView)
+                guides += row.stackLayoutGuides.map { AppearanceGuideFrame(row: index, guide: $0.offsetBy(dx: origin.x, dy: origin.y)) }
+            }
+        }
+        let band = layoutBandRects(in: guides)
+        let bandKind: AppearanceLayoutBandKey.Kind? = switch layoutBand {
+        case .padding(let padding)?: .padding(padding.side)
+        case .mark(let mark)?: .mark(mark)
+        case nil: nil
+        }
+        return GuideGeometry(guides: guides, highlight: highlightGeometry(), band: band, bandKey: band == nil ? nil : bandKind.map { AppearanceLayoutBandKey(kind: $0, focus: guideFocus) })
+    }
+
+    /// 値の変更で見本の部品が新しい位置へ動き始める。ガイド線と強調表示も、いま描いている位置から、部品と同じスプリング（`.smooth`）で動かす。
+    /// 部品の動きは、並べ直してから描き始めるので、進み具合は部品の層の動きが描き始めた時刻から数える（`StatusBarTickerView.motionStartTime`と同じ考え）。
+    private func beginGeometryTransition() {
+        geometryTicker?.stop()
+        guard let from = displayedGeometry else { return }
+        geometryTransition = (from, 0)
+        let requestedAt = AppDependencies.mediaTime()
+        let spring = SpringCurve(duration: 0.5, bounce: 0)
+        var elapsed: CFTimeInterval?
+        var waited = 0
+        let ticker = FrameTicker(source: frameSource, longestElapsed: nil) { [weak self] frame in
+            guard let self, geometryTransition != nil else { return false }
+            if let started = elapsed {
+                elapsed = started + frame
+            } else if let begin = partMotionStartTime(after: requestedAt) {
+                elapsed = max(AppDependencies.mediaTime() - begin, 0)
+            } else {
+                // 動く部品がなければ、数フレーム待って、待ち始めから数える。
+                waited += 1
+                if waited > 3 { elapsed = 0 }
+            }
+            let time = elapsed ?? 0
+            geometryTransition?.progress = CGFloat(spring.value(at: time))
+            overlay.setNeedsDisplay()
+            guard spring.isSettled(at: time) else { return true }
+            endGeometryTransition()
+            return false
+        }
+        geometryTicker = ticker
+        ticker.start()
+    }
+
+    private func endGeometryTransition() {
+        geometryTicker?.stop()
+        geometryTicker = nil
+        geometryTransition = nil
+        overlay.setNeedsDisplay()
+    }
+
+    /// 見本の行の部品を新しい位置へ動かす動きを描き始めた時刻。まだ描いていないか、動く部品がなければnil。
+    /// 位置と大きさの動きのうち、`requestedAt`より後に始まったものだけを見る。動くカスタム絵文字のように、前から続いている動きの時刻を拾わないため。
+    private func partMotionStartTime(after requestedAt: CFTimeInterval) -> CFTimeInterval? {
+        func find(_ layer: CALayer) -> CFTimeInterval? {
+            for key in layer.animationKeys() ?? [] {
+                guard let animation = layer.animation(forKey: key) as? CAPropertyAnimation, animation.beginTime > 0,
+                      let keyPath = animation.keyPath, Self.partMotionKeyPaths.contains(keyPath) else { continue }
+                let begin = layer.convertTime(animation.beginTime, to: nil)
+                if begin >= requestedAt { return begin }
+            }
+            return layer.sublayers?.lazy.compactMap(find).first
+        }
+        return timeline.collectionView.visibleCells.lazy.compactMap { find($0.layer) }.first
+    }
+
+    /// 値の変更で部品を新しい位置へ動かすときに、層に付く動き。
+    private static let partMotionKeyPaths: Set<String> = ["position", "bounds", "bounds.size", "bounds.origin"]
+
+    /// 余白のボックスの図で選んだ辺の、見本の座標での帯。指定の画面の子（入れ子のコンテナなら、そのコンテナ）の、親が割り当てた枠のその辺の内側に、余白の太さで取る。
+    /// 0の辺は細い線で位置だけを示す。
+    private func layoutBandRects(in guides: [AppearanceGuideFrame]) -> [CGRect]? {
+        switch layoutBand {
+        case .padding(let band)?:
+            return paddingBandRects(band, in: guides)
+        case .mark(let mark)?:
+            // すき間と揃え方は、コンテナの指定の画面で、そのコンテナの中に塗る。
+            guard case .container(let path) = guideFocus else { return nil }
+            let rects = mark.rects(in: guides.map(\.guide), path: path, minimumThickness: AppearanceHighlight.minimumGapThickness)
+            return rects.isEmpty ? nil : rects
+        case nil:
+            return nil
+        }
+    }
+
+    private func paddingBandRects(_ paddingBand: AppearancePaddingBand, in guides: [AppearanceGuideFrame]) -> [CGRect]? {
+        let slots: [StackLayoutGuide<PostLayoutPart>.Slot]
+        switch guideFocus {
+        case .child?:
+            slots = guideFocus?.childSlots(in: guides.map(\.guide)) ?? []
+        case .container(let path) where !path.isEmpty:
+            slots = guides.filter { $0.guide.tag == Array(path.dropLast()) }.flatMap(\.guide.slots).filter { $0.content == .box(path) }
+        case .container, .overview, nil:
+            return nil
+        }
+        let thin = AppearanceHighlight.minimumGapThickness
+        let rects = slots.map { slot -> CGRect in
+            let frame = slot.frame
+            let padding = paddingBand.padding
+            switch paddingBand.side {
+            case .top: return CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: max(CGFloat(padding.top), thin))
+            case .bottom: return CGRect(x: frame.minX, y: frame.maxY - max(CGFloat(padding.bottom), thin), width: frame.width, height: max(CGFloat(padding.bottom), thin))
+            case .leading: return CGRect(x: frame.minX, y: frame.minY, width: max(CGFloat(padding.leading), thin), height: frame.height)
+            case .trailing: return CGRect(x: frame.maxX - max(CGFloat(padding.trailing), thin), y: frame.minY, width: max(CGFloat(padding.trailing), thin), height: frame.height)
+            }
+        }
+        return rects.isEmpty ? nil : rects
+    }
+
+    private func guideDrawing() -> AppearanceGuideOverlayView.Drawing {
+        var geometry = currentGeometry()
+        if let transition = geometryTransition {
+            geometry.guides = AppearanceGuideTransition.interpolate(from: transition.from.guides, to: geometry.guides, progress: transition.progress)
+            // 同じ項目の同じ行の場所どうしだけを補う。触る項目が変わったら、新しい場所にすぐ描く。
+            if var target = geometry.highlight, let start = transition.from.highlight,
+               start.highlight == target.highlight, start.row == target.row, start.style == target.style {
+                target.rects = AppearanceGuideTransition.interpolate(from: start.rects, to: target.rects, progress: transition.progress)
+                geometry.highlight = target
+            }
+            // 余白の帯も、太さと位置を部品と同じ進み具合で補う。
+            if let target = geometry.band, let start = transition.from.band, transition.from.bandKey == geometry.bandKey {
+                geometry.band = AppearanceGuideTransition.interpolate(from: start, to: target, progress: transition.progress)
+            }
+        }
+        displayedGeometry = geometry
+        gridView.drawing = .init(zoom: zoom, contentSize: contentSize, fineThreshold: tuning.value(of: TuningCatalog.appearancePreviewFineGridThreshold))
+        let contentView = contentView
+        let overlay = overlay
+        let toOverlay: (CGRect) -> CGRect = { contentView.convert($0, to: overlay) }
+        return .init(
+            lines: AppearanceGuideLines(guides: geometry.guides.map(\.guide), focus: guideFocus),
+            convert: toOverlay,
+            highlight: geometry.band.map { ($0.map(toOverlay), AppearanceHighlight.Style.fill) } ?? geometry.highlight.map { ($0.rects.map(toOverlay), $0.style) },
+            accent: view.tintColor
+        )
+    }
+}
+
+private extension CGRect {
+    var nonNull: CGRect? { isNull ? nil : self }
+}
+
+// MARK: - 重ねる層
+
+/// ガイド線と強調表示を、見本の場所の座標で描く。拡大率によらず、線と見出しを画面上で同じ太さと大きさにするため。
+final class AppearanceGuideOverlayView: UIView {
+    struct Drawing {
+        var lines: AppearanceGuideLines
+        /// 見本の座標から、この層の座標へ。
+        var convert: (CGRect) -> CGRect
+        var highlight: (rects: [CGRect], style: AppearanceHighlight.Style)?
+        var accent: UIColor
+    }
+
+    var drawGuides: (() -> Drawing?)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isOpaque = false
+        contentMode = .redraw
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    /// 線の色の候補。アクセントカラーの色相に近いものは外す（`AppearanceGuidePalette`）。
+    private static let candidates: [UIColor] = [.systemPurple, .systemTeal, .systemOrange, .systemIndigo, .systemGreen, .systemPink]
+
+    private func lineColor(accent: UIColor) -> UIColor {
+        let resolved = Self.candidates.map { $0.resolvedColor(with: traitCollection) }
+        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
+        accent.resolvedColor(with: traitCollection).getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
+        let hues = resolved.map { color -> CGFloat in
+            var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            color.getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+            return h
+        }
+        let indices = AppearanceGuidePalette.indices(candidateHues: hues, accentHue: hue, accentSaturation: saturation, count: 1)
+        return indices.first.map { resolved[$0] } ?? .secondaryLabel
+    }
+
+    /// 等倍以上での線の太さ。どの線も同じにする。
+    private static let lineWidth: CGFloat = 1
+
+    override func draw(_ rect: CGRect) {
+        guard let drawing = drawGuides?() else { return }
+        let lines = drawing.lines
+        // 線は不透明な1色で描く。同じ位置に重なっても濃く太く見えないため。
+        let color = lineColor(accent: drawing.accent)
+        color.setStroke()
+        let solid = path(of: lines.segments, convert: drawing.convert)
+        solid.stroke()
+        let dashed = path(of: lines.dashedSegments, convert: drawing.convert)
+        dashed.setLineDash([4, 3], count: 2, phase: 0)
+        dashed.stroke()
+        for grid in lines.labeledGrids {
+            drawLabels(of: grid, convert: drawing.convert, color: color)
+        }
+        if let highlight = drawing.highlight {
+            drawHighlight(highlight, accent: drawing.accent)
+        }
+    }
+
+    private func path(of segments: [AppearanceGuideLines.Segment], convert: (CGRect) -> CGRect) -> UIBezierPath {
+        let path = UIBezierPath()
+        for segment in segments {
+            switch segment.axis {
+            case .vertical:
+                let line = convert(CGRect(x: segment.position, y: segment.start, width: 0, height: segment.end - segment.start))
+                path.move(to: CGPoint(x: line.minX, y: line.minY))
+                path.addLine(to: CGPoint(x: line.minX, y: line.maxY))
+            case .horizontal:
+                let line = convert(CGRect(x: segment.start, y: segment.position, width: segment.end - segment.start, height: 0))
+                path.move(to: CGPoint(x: line.minX, y: line.minY))
+                path.addLine(to: CGPoint(x: line.maxX, y: line.minY))
+            }
+        }
+        // 等倍より小さいときは、倍率に合わせて細くする。画面の1ピクセルより細くはしない。
+        let scale = convert(CGRect(x: 0, y: 0, width: 1, height: 0)).width
+        path.lineWidth = max(1 / max(traitCollection.displayScale, 1), Self.lineWidth * min(scale, 1))
+        return path
+    }
+
+    /// 見出しとグリッドの線のあいだ。
+    private static let labelGap: CGFloat = 3
+
+    /// 見出しを見本の外側に置くために、見本の左右と上下に空ける場所。2桁の見出しが入る大きさ。
+    static var outsideLabelSpace: CGSize {
+        let size = labelBox("00")
+        return CGSize(width: size.width + labelGap, height: size.height + labelGap)
+    }
+
+    /// 列と行の見出しを、グリッドの外側に出す。見出しは、列や行の見えている部分の真ん中に置く。グリッドの外側が見本の場所の外に出ていれば、見本の場所の縁に寄せる。
+    private func drawLabels(of grid: AppearanceGuideLines.Grid, convert: (CGRect) -> CGRect, color: UIColor) {
+        let frame = convert(grid.frame)
+        for column in grid.columns {
+            let text = PostLayoutEditorTexts.columnName(column.index)
+            let labelSize = Self.labelBox(text)
+            let span = convert(CGRect(x: column.start, y: grid.frame.minY, width: column.end - column.start, height: 0))
+            let lower = max(span.minX, bounds.minX + labelSize.width / 2)
+            let upper = min(span.maxX, bounds.maxX - labelSize.width / 2)
+            guard lower <= upper else { continue }
+            drawLabel(text, at: CGPoint(x: (lower + upper) / 2, y: max(frame.minY - Self.labelGap, bounds.minY + labelSize.height)), anchor: .bottom, color: color)
+        }
+        for row in grid.rows {
+            let text = PostLayoutEditorTexts.rowName(row.index)
+            let labelSize = Self.labelBox(text)
+            let span = convert(CGRect(x: grid.frame.minX, y: row.start, width: 0, height: row.end - row.start))
+            let lower = max(span.minY, bounds.minY + labelSize.height / 2)
+            let upper = min(span.maxY, bounds.maxY - labelSize.height / 2)
+            guard lower <= upper else { continue }
+            drawLabel(text, at: CGPoint(x: max(frame.minX - Self.labelGap, bounds.minX + labelSize.width), y: (lower + upper) / 2), anchor: .trailing, color: color)
+        }
+    }
+
+    private enum Anchor {
+        case bottom, trailing
+    }
+
+    private static var labelAttributes: [NSAttributedString.Key: Any] {
+        [.font: UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .monospacedDigitSystemFont(ofSize: 9, weight: .bold)), .foregroundColor: UIColor.white]
+    }
+
+    private static func labelBox(_ text: String) -> CGSize {
+        let size = (text as NSString).size(withAttributes: labelAttributes)
+        return CGSize(width: size.width + 6, height: size.height + 2)
+    }
+
+    private func drawLabel(_ text: String, at point: CGPoint, anchor: Anchor, color: UIColor) {
+        let box = Self.labelBox(text)
+        let origin: CGPoint = switch anchor {
+        case .bottom: CGPoint(x: point.x - box.width / 2, y: point.y - box.height)
+        case .trailing: CGPoint(x: point.x - box.width, y: point.y - box.height / 2)
+        }
+        let rect = CGRect(origin: origin, size: box)
+        color.setFill()
+        UIBezierPath(roundedRect: rect, cornerRadius: 2).fill()
+        (text as NSString).draw(at: CGPoint(x: rect.minX + 3, y: rect.minY + 1), withAttributes: Self.labelAttributes)
+    }
+
+    /// 触っている項目の場所。大きさや文字の項目は部品の少し外側に枠を引き、すき間や余白の項目は塗る。
+    private func drawHighlight(_ highlight: (rects: [CGRect], style: AppearanceHighlight.Style), accent: UIColor) {
+        for rect in highlight.rects {
+            let frame: CGRect
+            let fill: CGFloat
+            let lineWidth: CGFloat
+            switch highlight.style {
+            case .enclose:
+                frame = rect.insetBy(dx: -3, dy: -3)
+                fill = 0.06
+                lineWidth = 1.5
+            case .fill:
+                frame = rect.insetBy(dx: -1, dy: -1)
+                fill = 0.25
+                lineWidth = 1
+            }
+            let path = UIBezierPath(roundedRect: frame, cornerRadius: min(4, frame.height / 2, frame.width / 2))
+            accent.withAlphaComponent(fill).setFill()
+            path.fill()
+            path.lineWidth = lineWidth
+            accent.setStroke()
+            path.stroke()
+        }
+    }
+}
+
+// MARK: - 方眼
+
+/// 見本の外側のキャンバスの方眼。4ptのマスで、16ptごとに少し濃い線を引く。投稿の上には描かない（投稿の地が覆う）。
+final class AppearanceCanvasGridView: UIView {
+    struct Drawing {
+        var zoom: AppearancePreviewZoom
+        var contentSize: CGSize
+        /// 4ptのマスが画面上でこれより小さければ、16ptの線だけにする。
+        var fineThreshold: CGFloat
+    }
+
+    var drawing: Drawing? {
+        didSet { setNeedsDisplay() }
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isOpaque = false
+        contentMode = .redraw
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    private static let cell: CGFloat = 4
+    private static let majorEvery = 4
+
+    override func draw(_ rect: CGRect) {
+        guard let drawing, drawing.zoom.scale > 0 else { return }
+        let zoom = drawing.zoom
+        let showsFine = Self.cell * zoom.scale >= drawing.fineThreshold
+        let onePixel = 1 / max(traitCollection.displayScale, 1)
+        let start = zoom.point(at: bounds.origin)
+        let end = zoom.point(at: CGPoint(x: bounds.maxX, y: bounds.maxY))
+        let first = (x: Int((start.x / Self.cell).rounded(.down)), y: Int((start.y / Self.cell).rounded(.down)))
+        let last = (x: Int((end.x / Self.cell).rounded(.up)), y: Int((end.y / Self.cell).rounded(.up)))
+        let fine = UIBezierPath()
+        let major = UIBezierPath()
+        for index in first.x...max(first.x, last.x) {
+            let isMajor = index % Self.majorEvery == 0
+            guard isMajor || showsFine else { continue }
+            let x = (zoom.position(of: CGPoint(x: CGFloat(index) * Self.cell, y: 0)).x / onePixel).rounded() * onePixel + onePixel / 2
+            let path = isMajor ? major : fine
+            path.move(to: CGPoint(x: x, y: bounds.minY))
+            path.addLine(to: CGPoint(x: x, y: bounds.maxY))
+        }
+        for index in first.y...max(first.y, last.y) {
+            let isMajor = index % Self.majorEvery == 0
+            guard isMajor || showsFine else { continue }
+            let y = (zoom.position(of: CGPoint(x: 0, y: CGFloat(index) * Self.cell)).y / onePixel).rounded() * onePixel + onePixel / 2
+            let path = isMajor ? major : fine
+            path.move(to: CGPoint(x: bounds.minX, y: y))
+            path.addLine(to: CGPoint(x: bounds.maxX, y: y))
+        }
+        fine.lineWidth = onePixel
+        major.lineWidth = onePixel
+        UIColor.label.withAlphaComponent(0.06).setStroke()
+        fine.stroke()
+        UIColor.label.withAlphaComponent(0.13).setStroke()
+        major.stroke()
+    }
+}
+
+// MARK: - SwiftUI
+
+struct ZoomableAppearancePreview: UIViewControllerRepresentable {
+    let timeline: TimelineViewController
+    let entries: [TimelineEntry]
+    var interfaceStyle: UIUserInterfaceStyle = .unspecified
+    var settingsRevision = 0
+    var openKey = 0
+    var sampleKey: AnyHashable?
+    var highlight: AppearanceHighlight?
+    var guideFocus: AppearanceGuideFocus?
+    var layoutBand: AppearanceLayoutBand?
+    var isScrubbing = false
+    var tuning: TuningStore = AppDependencies.tuning
+
+    func makeUIViewController(context: Context) -> ZoomableAppearancePreviewController {
+        ZoomableAppearancePreviewController(timeline: timeline, tuning: tuning)
+    }
+
+    func updateUIViewController(_ controller: ZoomableAppearancePreviewController, context: Context) {
+        controller.timeline.overrideUserInterfaceStyle = interfaceStyle
+        controller.highlight = highlight
+        controller.guideFocus = guideFocus
+        controller.layoutBand = layoutBand
+        controller.isScrubbing = isScrubbing
+        controller.apply(entries: entries, settingsRevision: settingsRevision, openKey: openKey, sampleKey: sampleKey)
+    }
+}
+
+/// 「投稿の見た目」の見本の場所。高さは画面の高さの42%から始め、下のつまみで変えられる。覚えない（docs/appearance.mdの「見本の場所の高さ」）。
+struct ZoomableAppearancePreviewArea: View {
+    let timeline: TimelineViewController
+    let entries: [TimelineEntry]
+    var interfaceStyle: UIUserInterfaceStyle = .unspecified
+    /// 値がまとめて変わった回数。倍率と位置は変えずに並べ直す。
+    var settingsRevision = 0
+    /// 選んだ見本。変わったら、等倍に戻さず、今の倍率と位置から全体の表示へ動かす。
+    var sampleKey: AnyHashable?
+    var highlight: AppearanceHighlight?
+    var guideFocus: AppearanceGuideFocus?
+    var layoutBand: AppearanceLayoutBand?
+    var isScrubbing = false
+    /// 見本の場所と項目のリストを合わせた高さ。
+    let availableHeight: CGFloat
+    var tuning: TuningStore = AppDependencies.tuning
+    @State private var height: CGFloat?
+    @State private var dragStartHeight: CGFloat?
+    /// 画面に出た回数。重ねた画面から戻ったときは、そこで変えた値で見本が変わっているので、開き直す。
+    @State private var appearances = 0
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ZoomableAppearancePreview(
+                timeline: timeline, entries: entries, interfaceStyle: interfaceStyle, settingsRevision: settingsRevision, openKey: appearances, sampleKey: sampleKey,
+                highlight: highlight, guideFocus: guideFocus, layoutBand: layoutBand, isScrubbing: isScrubbing, tuning: tuning
+            )
+            .frame(height: clamped(height ?? availableHeight * AppearancePreview.heightLimit))
+            handle
+        }
+        .onAppear { appearances += 1 }
+    }
+
+    private var range: ClosedRange<CGFloat> {
+        let lower = CGFloat(tuning.value(of: TuningCatalog.appearancePreviewMinimumHeight))
+        let upper = max(availableHeight - CGFloat(tuning.value(of: TuningCatalog.appearancePreviewListMinimumHeight)), lower)
+        return lower...upper
+    }
+
+    private func clamped(_ value: CGFloat) -> CGFloat {
+        min(max(value, range.lowerBound), range.upperBound)
+    }
+
+    /// 見本と項目のリストの境目のつまみ。
+    private var handle: some View {
+        ZStack {
+            Rectangle().fill(.bar)
+            Capsule()
+                .fill(.secondary)
+                .frame(width: 36, height: 5)
+        }
+        .frame(height: 18)
+        .overlay(alignment: .bottom) { Divider() }
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .onChanged { value in
+                    let start = dragStartHeight ?? clamped(height ?? availableHeight * AppearancePreview.heightLimit)
+                    dragStartHeight = start
+                    height = clamped(start + value.translation.height)
+                }
+                .onEnded { _ in dragStartHeight = nil }
+        )
+        .accessibilityElement()
+        .accessibilityLabel(SettingsTexts.Appearance.previewHeight)
+        .accessibilityValue(SettingsTexts.Appearance.zoomPercent(Double(clamped(height ?? availableHeight * AppearancePreview.heightLimit) / max(availableHeight, 1))))
+        .accessibilityAdjustableAction { direction in
+            let current = clamped(height ?? availableHeight * AppearancePreview.heightLimit)
+            switch direction {
+            case .increment: height = clamped(current + 32)
+            case .decrement: height = clamped(current - 32)
+            @unknown default: break
+            }
+        }
+    }
+}

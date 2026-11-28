@@ -311,6 +311,11 @@ public final class AppSettings {
         write(AppearanceStorage.fields(of: appearance)[field] ?? .null, AppearanceStorage.key(field))
     }
 
+    /// アイコンの形。アプリのどのアイコンもこれで描く。
+    public var avatarShape: AvatarShape {
+        AvatarShape(cornerRatio: value(of: AppearanceCatalog.avatarCornerRatio))
+    }
+
     /// 「投稿の見た目」と「通知の見た目」の数値。キーは`AppearanceValue.id`。購読のために読む。
     public var appearanceValues: [String: Double] {
         Dictionary(uniqueKeysWithValues: Self.appearanceItems.map { ($0.id, value(of: $0)) })
@@ -357,6 +362,17 @@ public final class AppSettings {
     /// 変えたことを取り消し、親のプリセットの値に従わせる。
     public func reset(_ choice: AppearanceChoice) {
         reset(keys: [AppearanceStorage.key(choice.field)])
+    }
+
+    /// 「投稿の見た目」の画面の、数値か選択肢のどれかを、読んでいるプリセットが変えたか。
+    public func isModified(_ page: AppearancePage) -> Bool {
+        page.values.contains(where: isModified) || page.choices.contains(where: isModified)
+    }
+
+    /// 「投稿の見た目」の画面の数値と選択肢を、まとめて親のプリセットの値に従わせる。
+    public func reset(_ page: AppearancePage) {
+        reset(page.values)
+        reset(keys: page.choices.map { AppearanceStorage.key($0.field) })
     }
 
     /// 「投稿の見た目」の分類の、数値か選択肢のどれかを、読んでいるプリセットが変えたか。
@@ -450,6 +466,22 @@ public final class AppSettings {
     public var animatesCustomEmojis: Bool {
         get { appearance.animatesCustomEmojis ?? serverAutoplaysAnimations }
         set { appearance.animatesCustomEmojis = newValue }
+    }
+
+    /// 投稿の部品の、アニメーションするカスタム絵文字を動かすか。部品ごとの選択肢で、選んでいなければサーバーの設定に従う。カスタム絵文字を描かない部品ではfalse。
+    public func animatesCustomEmojis(in part: PostLayoutPart) -> Bool {
+        let chosen: Bool?? = switch part {
+        case .name, .handle: appearance.animatesNameCustomEmojis
+        case .contextText: appearance.animatesContextCustomEmojis
+        case .body: appearance.animatesBodyCustomEmojis
+        case .spoiler: appearance.animatesSpoilerCustomEmojis
+        case .spoilerText: appearance.animatesSpoilerTextCustomEmojis
+        case .poll: appearance.animatesPollCustomEmojis
+        case .quote: appearance.animatesQuoteCustomEmojis
+        case .reactions: appearance.animatesReactionCustomEmojis
+        default: .some(false)
+        }
+        return chosen.map { $0 ?? serverAutoplaysAnimations } ?? false
     }
 
     /// 表示しているアカウントの、サーバーの設定「アニメーションGIFを自動再生する」（`reading:autoplay:gifs`）。
@@ -708,6 +740,12 @@ public final class AppSettings {
     public var showsTabMenuCustomize: Bool {
         get { store.showsTabMenuCustomize }
         set { store.showsTabMenuCustomize = newValue }
+    }
+
+    /// 「投稿の見た目」の見本で、基本の投稿に足す要素。プリセットに含めず、アプリ全体で1つ覚える（docs/appearance.mdの「見本の選び方」）。
+    public var appearanceSampleElements: Set<AppearanceSampleElement> {
+        get { store.appearanceSampleElements }
+        set { store.appearanceSampleElements = newValue }
     }
 
     /// 書いていないときに、空の投稿欄を隠す。書くときは、タイムラインの右上のボタンで出す。
@@ -1089,6 +1127,10 @@ public final class SettingsStore {
         didSet { defaults.set(showsTabMenuCustomize, forKey: Keys.showsTabMenuCustomize) }
     }
 
+    var appearanceSampleElements: Set<AppearanceSampleElement> {
+        didSet { defaults.set(appearanceSampleElements.map(\.rawValue).sorted(), forKey: Keys.appearanceSampleElements) }
+    }
+
     /// ログアウトで消せるよう、アカウントごとのキー（`AccountScopedDefaults`）に1つずつ保存する。
     private(set) var tabLayouts: [String: MenuLayout<TabItem>]
 
@@ -1130,6 +1172,7 @@ public final class SettingsStore {
         )
         emojiSkinTone = (defaults.object(forKey: Keys.emojiSkinTone) as? Int).flatMap(EmojiSkinTone.init(rawValue:)) ?? .none
         showsTabMenuCustomize = defaults.object(forKey: Keys.showsTabMenuCustomize) as? Bool ?? true
+        appearanceSampleElements = defaults.stringArray(forKey: Keys.appearanceSampleElements).map { Set($0.compactMap(AppearanceSampleElement.init(rawValue:))) } ?? AppearanceSampleElement.defaultSelection
         tabLayouts = AccountScopedDefaults.accountValues(named: Keys.tabLayout, in: defaults).compactMapValues { ($0 as? [String]).map { MenuLayout(tokens: $0).keepingVisibleTab } }
         switchTabItems = AccountScopedDefaults.accountValues(named: Keys.switchTabItem, in: defaults).compactMapValues { ($0 as? String).flatMap(TabItem.init(rawValue:)) }
         shownTabItems = AccountScopedDefaults.accountValues(named: Keys.shownTabItem, in: defaults).compactMapValues { ($0 as? String).flatMap(TabItem.init(rawValue:)) }
@@ -1365,6 +1408,7 @@ public final class SettingsStore {
         static let profileShowsBoosts = "settings.profileShowsBoosts"
         static let emojiSkinTone = "settings.emojiSkinTone"
         static let showsTabMenuCustomize = "settings.showsTabMenuCustomize"
+        static let appearanceSampleElements = "settings.appearanceSampleElements"
         /// `AccountScopedDefaults`で、アカウントごとのキーにする名前。
         static let tabLayout = "tabLayout"
         static let switchTabItem = "switchTabItem"
@@ -1445,7 +1489,6 @@ private enum AppearanceDefaults {
     static let contextNameStyle: StatusNameStyle = .nameOnly
     static let glyphLanguage: GlyphLanguage = .automatic
     static let emojiStyle: EmojiStyle = .system
-    static let avatarShape: AvatarShape = .roundedSquare
     static let linkCardThumbnailSide: LinkCardThumbnailSide = .left
     static let mediaArrangement: MediaArrangement = .belowBody
     static let tiltsStackedPhotos = true

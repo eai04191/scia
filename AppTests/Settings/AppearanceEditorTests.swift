@@ -136,19 +136,19 @@ struct AppearanceEditorTests {
         }
     }
 
-    /// 分類の画面の見本で、その分類のどの項目も、触っている間は場所を示せる。
-    @Test(arguments: AppearanceCatalog.groups.map(\.id))
-    func groupSamplesShowTheirItems(group: AppearanceGroup.ID) throws {
+    /// 部品と分類の画面の見本で、その画面のどの項目も、触っている間は場所を示せる。見本は、既定の選んだ要素に、その画面で足す要素を足したもの。
+    @Test(arguments: AppearancePage.all)
+    func pageSamplesShowTheirItems(page: AppearancePage) throws {
         let settings = try makeSettings()
-        let values = try #require(AppearanceCatalog.groups.first { $0.id == group }).values
-        for item in values {
+        let elements = AppearanceSampleElement.defaultSelection.union(page.sampleElements)
+        for item in page.values {
             let highlight = try #require(AppearanceHighlight(item), "\(item.id)に示す場所がありません")
-            let rows = layOutSamples(settings, groups: [group], focus: .value(item))
-            #expect(highlight.locate(in: rows) != nil, "\(item.id)の場所が\(group)の見本にありません")
+            let rows = layOutSamples(settings, elements: elements, focus: .value(item))
+            #expect(highlight.locate(in: rows) != nil, "\(item.id)の場所が\(page.title)の見本にありません")
         }
-        for choice in Self.choices[group] ?? [] {
-            let rows = layOutSamples(settings, groups: [group], focus: .choice(choice))
-            #expect(choice.highlight.locate(in: rows) != nil, "\(choice)の場所が\(group)の見本にありません")
+        for choice in page.choices {
+            let rows = layOutSamples(settings, elements: elements, focus: .choice(choice))
+            #expect(choice.highlight.locate(in: rows) != nil, "\(choice)の場所が\(page.title)の見本にありません")
         }
     }
 
@@ -159,36 +159,35 @@ struct AppearanceEditorTests {
         settings.appearance.embedMediaArrangement = .besideBody
         // 項目の場所は、右に並べた写真がなければ下に並べた写真で示すので、右に並べた写真が見本にあるかを直接確かめる。
         func showsBesideMedia(_ focus: AppearanceFocus) -> Bool {
-            layOutSamples(settings, groups: ["media"], focus: focus).contains { $0[.besideMedia] != nil || $0[.xPostBesideMedia] != nil }
+            layOutSamples(settings, elements: AppearancePage.part(.media).sampleElements, focus: focus).contains { $0[.besideMedia] != nil || $0[.xPostBesideMedia] != nil }
         }
         #expect(showsBesideMedia(.value(AppearanceCatalog.mediaBesideSide)))
         #expect(showsBesideMedia(.choice(.tiltsStackedPhotos)))
     }
 
-    /// 分類の画面の見本に、要らない見本がない。どの見本も、除くとその分類のどれかの項目の場所を示せなくなる。
-    /// 既定の設定のほか、その分類の選ぶ項目を1つずつ変えた設定でも確かめる。設定によって、その見本にしか出ない部品があるため（片方だけの光を全幅にすると、真ん中の境目は両方をした投稿にしか出ない、など）。
+    /// 画面で見本に足す要素は、どれも要る。除くと、その画面のどれかの項目の場所を示せなくなる。
+    /// 既定の設定のほか、その画面の選ぶ項目を1つずつ変えた設定と、アクションバーを置かないレイアウトでも確かめる。設定によって、その要素でしか出ない部品があるため。
     /// 場所は、項目が効く本来の部品で確かめる（`primary`）。投稿のあいだに出る項目は、隣り合う投稿があるときだけ示せたことにする（`betweenPosts`）。
-    /// 確かめるのは、どの見本もどれかの項目に要ることだけで、見本の中身が小さいかは確かめられない。触っている間だけ足す見本は、その項目のための見本なので見ない。
-    @Test(arguments: AppearanceCatalog.groups.map(\.id))
-    func groupSamplesAreAllNeeded(group: AppearanceGroup.ID) throws {
-        let values = try #require(AppearanceCatalog.groups.first { $0.id == group }).values
-        let choices = Self.choices[group] ?? []
-        let focuses = values.map { AppearanceFocus.value($0) } + choices.map { AppearanceFocus.choice($0) }
+    @Test(arguments: AppearancePage.all)
+    func pageSampleElementsAreAllNeeded(page: AppearancePage) throws {
+        let focuses = page.values.map { AppearanceFocus.value($0) } + page.choices.map { AppearanceFocus.choice($0) }
         var variants = [AppSettings(defaults: TestScratch.defaults("AppearanceEditorTests-needed"))]
-        for choice in choices {
+        for choice in page.choices {
             let settings = AppSettings(defaults: TestScratch.defaults("AppearanceEditorTests-needed-\(choice)"))
             _ = AppearanceSheets.change(choice, in: settings)
             variants.append(settings)
         }
-        let sampleIDs = AppearancePreviewSamples.sampleIDs(for: [group], focus: nil, appearance: try #require(variants.first).appearance)
-        for sampleID in sampleIDs.sorted() {
+        let compact = AppSettings(defaults: TestScratch.defaults("AppearanceEditorTests-needed-compact"))
+        compact.postLayout = .compact
+        variants.append(compact)
+        for element in page.sampleElements.sorted(by: { $0.rawValue < $1.rawValue }) {
             let needed = variants.contains { settings in
                 focuses.contains { focus in
-                    Self.locates(focus, in: layOutSamples(settings, groups: [group], focus: focus))
-                        && !Self.locates(focus, in: layOutSamples(settings, groups: [group], focus: focus, excluding: sampleID))
+                    Self.locates(focus, in: layOutSamples(settings, elements: page.sampleElements, focus: focus))
+                        && !Self.locates(focus, in: layOutSamples(settings, elements: page.sampleElements.subtracting([element]), focus: focus))
                 }
             }
-            #expect(needed, "\(group)の見本\(sampleID)は、除いてもその分類のすべての項目の場所を示せます")
+            #expect(needed, "\(page.title)の画面で足す\(element.title)は、除いてもその画面のすべての項目の場所を示せます")
         }
     }
 
@@ -218,13 +217,13 @@ struct AppearanceEditorTests {
         .choice(.showsSeparators),
     ]
 
-    /// 分類ごとの、選んで決める項目。
-    private static let choices: [AppearanceGroup.ID: [AppearanceChoice]] = Dictionary(uniqueKeysWithValues: AppearanceCatalog.groups.map { ($0.id, AppearanceChoice.choices(inGroup: $0.id)) })
-
-    /// どの分類も開いていなければ、見本は1件だけにする。
-    @Test func closedGroupsShowOneSample() throws {
+    /// 要素を選んでいなければ、見本は基本の投稿1件だけにする。2件に分かれる要素を選ばない限り、選んだ要素も同じ1件に足す。
+    @Test func elementsAreAddedToOneSample() throws {
         let samples = AppearanceSamples(settings: try makeSettings(), tuning: TuningStore(defaults: nil), now: Date(timeIntervalSince1970: 1_800_000_000))
-        #expect(samples.configurations(colorScheme: .light, revision: 0, groups: []).count == 1)
+        #expect(samples.configurations(colorScheme: .light, revision: 0, elements: []).count == 1)
+        #expect(samples.configurations(colorScheme: .light, revision: 0, elements: [.boost, .media, .linkCard, .poll, .reactions]).count == 1)
+        #expect(samples.configurations(colorScheme: .light, revision: 0, elements: [.boost, .reply]).count == 2)
+        #expect(samples.configurations(colorScheme: .light, revision: 0, elements: [.nextPosts]).count == 3)
     }
 
     /// 見本の高さは、高さを合わせ直すきっかけが変わったときに渡し直し、値を変えて高さが変わっても渡さない。
@@ -236,7 +235,7 @@ struct AppearanceEditorTests {
         var heights: [CGFloat] = []
         preview.onFitHeight = { heights.append($0) }
         func apply(fitRevision: Int) {
-            preview.apply(entries: samples.entries(colorScheme: .light, groups: ["body"]), fitRevision: fitRevision)
+            preview.apply(entries: samples.entries(colorScheme: .light, elements: [.longBody]), fitRevision: fitRevision)
             preview.view.layoutIfNeeded()
         }
         apply(fitRevision: 0)
@@ -264,7 +263,7 @@ struct AppearanceEditorTests {
         var heights: [CGFloat] = []
         preview.onFitHeight = { heights.append($0) }
         func apply(fitRevision: Int) {
-            preview.apply(entries: samples.entries(colorScheme: .light, groups: []), fitRevision: fitRevision)
+            preview.apply(entries: samples.entries(colorScheme: .light, elements: []), fitRevision: fitRevision)
             preview.view.layoutIfNeeded()
         }
         apply(fitRevision: 0)
@@ -276,8 +275,8 @@ struct AppearanceEditorTests {
         #expect(heights[1] == samples.timeline.collectionView.collectionViewLayout.collectionViewContentSize.height)
     }
 
-    /// アクションバーを置かないレイアウトで、見本をアクションバーの分類と別の分類のあいだで切り替えると、両方に出る見本の投稿も、アクションバーを出し入れして描き直す。
-    @Test func switchingSampleGroupsRedrawsTheActionBarOfSharedSamples() async throws {
+    /// アクションバーを置かないレイアウトで、見本にアクションバーを足したり外したりすると、同じ見本の投稿も、アクションバーを出し入れして描き直す。
+    @Test func togglingActionBarElementRedrawsTheSample() async throws {
         let settings = try makeSettings()
         settings.postLayout = .compact
         let samples = AppearanceSamples(settings: settings, tuning: TuningStore(defaults: nil), now: Date(timeIntervalSince1970: 1_800_000_000))
@@ -288,15 +287,15 @@ struct AppearanceEditorTests {
         window.rootViewController = preview
         window.isHidden = false
         defer { window.isHidden = true }
-        func showsActionBar(groups: Set<AppearanceGroup.ID>) -> Bool {
-            preview.apply(entries: samples.entries(colorScheme: .light, groups: groups), fitRevision: 0)
+        func showsActionBar(elements: Set<AppearanceSampleElement>) -> Bool {
+            preview.apply(entries: samples.entries(colorScheme: .light, elements: elements), fitRevision: 0)
             preview.view.layoutIfNeeded()
             samples.timeline.collectionView.layoutIfNeeded()
             return samples.timeline.collectionView.visibleCells.contains { ($0.contentView as? PostContentView)?.postBody.actionBar != nil }
         }
-        #expect(!showsActionBar(groups: ["context"]))
-        #expect(showsActionBar(groups: [AppearanceCatalog.actionBarGroupID]))
-        #expect(!showsActionBar(groups: ["context"]))
+        #expect(!showsActionBar(elements: [.boost]))
+        #expect(showsActionBar(elements: [.boost, .actionBar]))
+        #expect(!showsActionBar(elements: [.boost]))
     }
 
     /// 同梱した見本の写真は、どれも読めて、比率の上限を見せる写真は既定の上限を超えている。上限ちょうどでは、値を変えても見本が変わらないため。
@@ -474,7 +473,7 @@ struct AppearanceEditorTests {
     })
     func gapBandMatchesValue(item: AppearanceValue) throws {
         let settings = try makeSettings()
-        // 名前の後ろに添える部分がないと、その間隔を示せないため、名前の上の行にもハンドルを出す。
+        // 名前の後ろに添える部分がないと、そのすき間を示せないため、前置きにもハンドルを出す。
         settings.appearance.contextNameStyle = .nameAndAcct
         let value = item.defaultValue + 3
         settings.setValue(value, for: item)
@@ -502,29 +501,15 @@ struct AppearanceEditorTests {
     }
 
     /// 見本の行を幅402で並べ、行ごとの部品の枠を返す。
-    /// - Parameter excluding: 除く見本の投稿のID。
-    private func layOutSamples(_ settings: AppSettings, groups: Set<AppearanceGroup.ID>? = nil, focus: AppearanceFocus? = nil, excluding excluded: String? = nil) -> [AppearancePreviewFrames] {
+    private func layOutSamples(_ settings: AppSettings, elements: Set<AppearanceSampleElement>? = nil, focus: AppearanceFocus? = nil) -> [AppearancePreviewFrames] {
         let preview = AppearancePreviewView(frame: CGRect(x: 0, y: 0, width: 402, height: 6_000))
         let samples = AppearanceSamples(settings: settings, tuning: TuningStore(defaults: nil), now: Date(timeIntervalSince1970: 1_800_000_000))
-        // 見本の中身は、見本の投稿と同じ順に並ぶ。
-        let entries = samples.entries(colorScheme: .light, groups: groups, focus: focus)
-        let configurations = samples.configurations(colorScheme: .light, revision: 0, groups: groups, focus: focus)
-        let kept = zip(entries, configurations).filter { entry, _ in
-            guard let excluded, case .status(let status) = entry else { return true }
-            return status.id != excluded
-        }
-        // 返信でつながった隣の投稿を除いたら線を引かないよう、残した見本だけでつながりを決め直す。
-        let connections = ReplyConnection.connections(in: kept.map(\.0))
-        preview.apply(kept.map { entry, configuration in
-            var configuration = configuration
-            configuration.replyConnection = connections[entry.id] ?? ReplyConnection()
-            return configuration
-        })
+        preview.apply(samples.configurations(colorScheme: .light, revision: 0, elements: elements, focus: focus))
         preview.layoutIfNeeded()
         return preview.rowFrames()
     }
 
-    /// ブーストした人のアイコンを文字より大きくしても、名前の上の行がアイコンの高さまで広がり、名前の行に重ならない。
+    /// ブーストした人のアイコンを文字より大きくしても、前置きがアイコンの高さまで広がり、名前の行に重ならない。
     @Test func largeBoosterAvatarDoesNotOverlapNameRow() throws {
         let settings = try makeSettings()
         settings.setValue(60, for: AppearanceCatalog.boosterAvatarSize)
@@ -558,3 +543,4 @@ private extension AppearanceHighlight {
         }
     }
 }
+

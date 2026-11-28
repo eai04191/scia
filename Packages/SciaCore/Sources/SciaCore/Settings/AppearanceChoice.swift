@@ -11,7 +11,6 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
     case showsReplyLines
     case showsLinkCardImage
     case showsLinkCardSite
-    case avatarShape
     case animatesAvatars
     case timeStyle
     case glyphLanguage
@@ -32,24 +31,38 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
     case showsReactionGlow
     case showsCustomEmojis
     case showsNameCustomEmojis
+    case showsContextCustomEmojis
+    case showsSpoilerCustomEmojis
+    case showsSpoilerTextCustomEmojis
+    case showsPollCustomEmojis
+    case showsQuoteCustomEmojis
+    case animatesNameCustomEmojis
+    case animatesContextCustomEmojis
+    case animatesBodyCustomEmojis
+    case animatesSpoilerCustomEmojis
+    case animatesSpoilerTextCustomEmojis
+    case animatesPollCustomEmojis
+    case animatesQuoteCustomEmojis
+    case animatesReactionCustomEmojis
 
     /// `group`の分類の画面に並べる項目。上から並べる順。選んで決める項目のない分類では空。
     /// 白より明るく描けない画面のUIは、`drawsReactionGlowInHDR`を除く。
     public static func choices(inGroup group: AppearanceGroup.ID) -> [AppearanceChoice] {
         switch group {
         case "row": [.showsSeparators]
-        case "context": [.contextNameStyle, .showsReplyLabel]
-        case "avatar": [.avatarShape, .showsAvatarBorder, .animatesAvatars, .showsReplyLines]
-        case "name": [.timeStyle, .showsNameCustomEmojis, .boldsName]
-        case "body": [.showsReadMore, .glyphLanguage, .emojiStyle, .showsCustomEmojis, .animatesCustomEmojis]
-        case "spoiler": []
+        case "context": [.contextNameStyle, .showsReplyLabel, .showsContextCustomEmojis, .animatesContextCustomEmojis]
+        case "avatar": [.showsAvatarBorder, .showsReplyLines]
+        case "name": [.timeStyle, .showsNameCustomEmojis, .animatesNameCustomEmojis, .boldsName]
+        case "body": [.showsReadMore, .showsCustomEmojis, .animatesBodyCustomEmojis]
+        case "spoiler": [.showsSpoilerCustomEmojis, .animatesSpoilerCustomEmojis, .showsSpoilerTextCustomEmojis, .animatesSpoilerTextCustomEmojis]
         case "media": [.mediaDisplay, .mediaArrangement, .embedMediaArrangement, .tiltsStackedPhotos, .showsMediaBadges]
         case "linkCard": [.boldsLinkCardTitle, .showsLinkCardImage, .linkCardThumbnailSide, .showsLinkCardSite]
-        case AppearanceCatalog.xPostGroupID: [.showsEmbedAvatar]
-        case "poll": []
-        case "reactions": []
+        case AppearanceCatalog.xPostGroupID: [.showsEmbedAvatar, .showsQuoteCustomEmojis, .animatesQuoteCustomEmojis]
+        case "poll": [.showsPollCustomEmojis, .animatesPollCustomEmojis]
+        case "reactions": [.animatesReactionCustomEmojis]
         case AppearanceCatalog.actionBarGroupID: [.showsActionBarCounts]
         // HDRのメディアの明るさの設定はメディアに対するものなので、光はそれに従わせず、ここで別に選ぶ。
+        case AppearanceCatalog.appGroupID: [.glyphLanguage, .emojiStyle, .animatesCustomEmojis, .animatesAvatars]
         case "reactionGlow": [.showsReactionGlow, .drawsReactionGlowInHDR, .reactionGlowIcons, .reactionGlowFillsWidthWhenAlone, .reactionGlowLightFavouriteColor]
         default: []
         }
@@ -60,9 +73,8 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
         case .showsSeparators: "投稿のあいだに区切り線を引く"
         case .contextNameStyle: "ブーストした人の表記"
         case .showsReplyLabel: "返信のラベルを表示"
-        case .avatarShape: "形"
         case .showsAvatarBorder: "縁取りを表示"
-        case .animatesAvatars: "アニメーションを再生する"
+        case .animatesAvatars: "アイコンのアニメーションを再生する"
         case .showsReplyLines: "返信をつなぐ線を表示"
         case .timeStyle: "時刻の表記"
         case .boldsName: "名前を太字にする"
@@ -86,7 +98,8 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
         case .mediaDisplay: "表示"
         case .showsEmbedAvatar: "アイコンを表示"
         case .showsReactionGlow: "光を表示"
-        case .showsCustomEmojis, .showsNameCustomEmojis: "カスタム絵文字を表示"
+        case .showsCustomEmojis, .showsNameCustomEmojis, .showsContextCustomEmojis, .showsSpoilerCustomEmojis, .showsSpoilerTextCustomEmojis, .showsPollCustomEmojis, .showsQuoteCustomEmojis: "カスタム絵文字を表示"
+        case .animatesNameCustomEmojis, .animatesContextCustomEmojis, .animatesBodyCustomEmojis, .animatesSpoilerCustomEmojis, .animatesSpoilerTextCustomEmojis, .animatesPollCustomEmojis, .animatesQuoteCustomEmojis, .animatesReactionCustomEmojis: "カスタム絵文字のアニメーションを再生する"
         }
     }
 
@@ -115,9 +128,9 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
         case .showsReplyLines: .part(.replyLineSlot)
         case .showsLinkCardImage: .part(.cardImageSlot)
         case .showsLinkCardSite: .part(.cardSiteSlot)
-        case .avatarShape, .animatesAvatars: .part(.avatar)
+        case .animatesAvatars: .part(.avatar)
         case .timeStyle: .firstOf([.part(.time), .part(.timeSlot)])
-        // 字形と絵文字は、名前、名前の上の行、注意書き、本文のどれにも効くので、行の中のそれらをすべて示す。
+        // 字形と絵文字は、名前、前置き、注意書き、本文のどれにも効くので、行の中のそれらをすべて示す。
         case .glyphLanguage, .emojiStyle: .allParts([.contextLine, .namePrimary, .nameSecondary, .spoilerText, .bodyText])
         case .animatesCustomEmojis: .firstOf([.part(.customEmojis), .part(.bodyText)])
         case .linkCardThumbnailSide: .part(.card)
@@ -135,6 +148,19 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
         case .showsReactionGlow: .part(.reactionGlow)
         case .showsCustomEmojis: .firstOf([.part(.customEmojis), .part(.bodyText)])
         case .showsNameCustomEmojis: .firstOf([.part(.nameCustomEmojis), .part(.nameRow)])
+        case .showsContextCustomEmojis: .part(.contextLine)
+        case .showsSpoilerCustomEmojis: .part(.spoilerText)
+        case .showsSpoilerTextCustomEmojis: .part(.spoilerText)
+        case .showsPollCustomEmojis: .part(.pollOptions)
+        case .showsQuoteCustomEmojis: .part(.xPost)
+        case .animatesNameCustomEmojis: .firstOf([.part(.nameCustomEmojis), .part(.nameRow)])
+        case .animatesContextCustomEmojis: .part(.contextLine)
+        case .animatesBodyCustomEmojis: .firstOf([.part(.customEmojis), .part(.bodyText)])
+        case .animatesSpoilerCustomEmojis: .part(.spoilerText)
+        case .animatesSpoilerTextCustomEmojis: .part(.spoilerText)
+        case .animatesPollCustomEmojis: .part(.pollOptions)
+        case .animatesQuoteCustomEmojis: .part(.xPost)
+        case .animatesReactionCustomEmojis: .part(.reactionChips)
         }
     }
 
@@ -252,7 +278,6 @@ extension AppearanceChoice {
         case .showsSeparators: .toggle(\.showsSeparators)
         case .contextNameStyle: .options(\.contextNameStyle, Self.nameStyles)
         case .showsReplyLabel: .toggle(\.showsReplyLabel)
-        case .avatarShape: .options(\.avatarShape, [(.circle, "円"), (.roundedSquare, "四角")])
         case .showsAvatarBorder: .toggle(\.showsAvatarBorder)
         // 選ぶまではサーバーの設定に従うので、今の値は`AppSettings`から読む。
         case .animatesAvatars: .options(\.animatesAvatars, Self.animationChoices, subtitle: Self.serverAnimationSubtitle)
@@ -290,6 +315,19 @@ extension AppearanceChoice {
         case .showsReactionGlow: .toggle(\.showsReactionGlow)
         case .showsCustomEmojis: .toggle(\.showsCustomEmojis)
         case .showsNameCustomEmojis: .toggle(\.showsNameCustomEmojis)
+        case .showsContextCustomEmojis: .toggle(\.showsContextCustomEmojis)
+        case .showsSpoilerCustomEmojis: .toggle(\.showsSpoilerCustomEmojis)
+        case .showsSpoilerTextCustomEmojis: .toggle(\.showsSpoilerTextCustomEmojis)
+        case .showsPollCustomEmojis: .toggle(\.showsPollCustomEmojis)
+        case .showsQuoteCustomEmojis: .toggle(\.showsQuoteCustomEmojis)
+        case .animatesNameCustomEmojis: .options(\.animatesNameCustomEmojis, Self.animationChoices, subtitle: Self.serverAnimationSubtitle)
+        case .animatesContextCustomEmojis: .options(\.animatesContextCustomEmojis, Self.animationChoices, subtitle: Self.serverAnimationSubtitle)
+        case .animatesBodyCustomEmojis: .options(\.animatesBodyCustomEmojis, Self.animationChoices, subtitle: Self.serverAnimationSubtitle)
+        case .animatesSpoilerCustomEmojis: .options(\.animatesSpoilerCustomEmojis, Self.animationChoices, subtitle: Self.serverAnimationSubtitle)
+        case .animatesSpoilerTextCustomEmojis: .options(\.animatesSpoilerTextCustomEmojis, Self.animationChoices, subtitle: Self.serverAnimationSubtitle)
+        case .animatesPollCustomEmojis: .options(\.animatesPollCustomEmojis, Self.animationChoices, subtitle: Self.serverAnimationSubtitle)
+        case .animatesQuoteCustomEmojis: .options(\.animatesQuoteCustomEmojis, Self.animationChoices, subtitle: Self.serverAnimationSubtitle)
+        case .animatesReactionCustomEmojis: .options(\.animatesReactionCustomEmojis, Self.animationChoices, subtitle: Self.serverAnimationSubtitle)
         }
     }
 

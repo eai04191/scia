@@ -110,17 +110,17 @@ struct SettingsScreensTests {
     /// 選択肢は、並べた番号で読み書きする。選んだ値は設定に入る。
     @Test func appearanceOptionsReadAndWriteSettings() throws {
         let settings = AppSettings(defaults: TestScratch.defaults("SettingsScreensTests.options"))
-        guard case .options(let options) = AppearanceChoice.avatarShape.control else {
-            Issue.record("アイコンの形が、選択肢から選ぶ項目になっていません")
+        guard case .options(let options) = AppearanceChoice.linkCardThumbnailSide.control else {
+            Issue.record("リンクカードの画像の位置が、選択肢から選ぶ項目になっていません")
             return
         }
-        #expect(options.titles == ["円", "四角"])
-        #expect(options.selectedIndex(settings) == 1)
-
-        options.select(0, settings)
-
-        #expect(settings.appearance.avatarShape == .circle)
+        #expect(options.titles == ["左", "右"])
         #expect(options.selectedIndex(settings) == 0)
+
+        options.select(1, settings)
+
+        #expect(settings.appearance.linkCardThumbnailSide == .right)
+        #expect(options.selectedIndex(settings) == 1)
     }
 
     /// 選んで決める項目は、部品で変えると、その項目だけが既定から変わったことになり、戻すと既定の値に戻る。

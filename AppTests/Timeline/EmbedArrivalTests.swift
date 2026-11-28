@@ -296,8 +296,8 @@ struct XPostArrivalScrollTests {
         // 0.1秒進めたところを動きの途中として見るため、開閉の時間をそれより長くする。
         harness.tuning.setValue(0.4, for: TuningCatalog.longBodyExpandDuration)
         harness.settings.postLayout = PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, gap: .level(.s2), children: [
-            .part(.linkCard, length: .fixed(120)),
-            .stack(.vertical, gap: .level(.s3), [.stack(.vertical, gap: .level(.s2), [.part(.name), .part(.spoiler)]), .part(.body), .part(.quote)]),
+            .part(.linkCard, length: .fixed(120), visibility: .spoilerOpened),
+            .stack(.vertical, gap: .level(.s3), [.stack(.vertical, gap: .level(.s2), [.part(.name), .part(.spoiler)]), .part(.body, visibility: .spoilerOpened), .part(.quote, visibility: .spoilerOpened)]),
         ])))
         let store = XPostStore(retryPolicy: { RetrySchedule.Policy(initialDelay: .seconds(5), maxDelay: .seconds(60)) }) { _ in throw URLError(.notConnectedToInternet) }
         store.reserve(id: "7")

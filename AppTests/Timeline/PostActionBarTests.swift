@@ -465,7 +465,7 @@ struct PostActionBarTests {
         #expect(try hasRowShift(#require(harness.visibleCell(of: .status(statuses[11].id)))), "下のアイテムを動かしていません")
     }
 
-    /// アクションバーを出した投稿の中身と、1つ目のボタン。`spacing`と`bottom`は、レイアウトのアクションバーを並べる箱の中のすき間と「下の余白」。
+    /// アクションバーを出した投稿の中身と、1つ目のボタン。`spacing`と`bottom`は、レイアウトのアクションバーを並べるコンテナの中のすき間と「下の余白」。
     private func laidOutBar(spacing: CGFloat, bottom: CGFloat) throws -> (harness: TimelineHarness, content: PostContentView, button: PostActionBarButtonView) {
         let harness = try TimelineHarness()
         harness.settings.postLayout = .standard
@@ -597,7 +597,7 @@ struct PostActionBarTests {
     /// 「投稿の見た目」のプレビューの見本のボタンは、選択しても何もしない。
     @Test func previewButtonsDoNothing() throws {
         let configuration = PostContentConfiguration.withActionBarPress()
-        #expect(TimelineViewController.keepingOnlyLinks(configuration).onActionBarPress == nil)
+        #expect(TimelineViewController.keepingPreviewActions(configuration).onActionBarPress == nil)
     }
 
     /// 閉じる途中に同じ投稿を再描画したら、閉じる前のスナップショットを外す。残すと、新しい中身の手前に古い中身が見える。

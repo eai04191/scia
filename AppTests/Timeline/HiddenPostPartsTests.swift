@@ -170,7 +170,7 @@ struct HiddenPostPartsTests {
         #expect(abs((view.bounds.maxY - body.maxY) - (shown.bounds.maxY - shownBody.maxY)) < 0.5, "\(body) \(view.bounds)")
     }
 
-    /// 標準のレイアウトでアイコンを置かないと、文字の列は行の左の余白から始まり、名前の上の行の記号は文字の左に置く。記号はグリッドの枠の外に出るので、見えるかはグリッドのはみ出しの扱いで決まる。
+    /// 標準のレイアウトでアイコンを置かないと、文字の列は行の左の余白から始まり、前置きの記号は文字の左に置く。記号はグリッドの枠の外に出るので、見えるかはグリッドのはみ出しの扱いで決まる。
     @Test func hiddenAvatarPlacesContextSymbolLeftOfText() throws {
         let original = try status()
         let booster = Account(id: "2", username: "bob", acct: "bob", displayName: "Bob", avatar: original.account.avatar)
@@ -222,13 +222,55 @@ struct HiddenPostPartsTests {
         #expect(frames[.media] != nil)
     }
 
-    /// 注意書きを置かないと、注意書きのある投稿の本文を、注意書きのない投稿と同じく出す。
-    @Test func hiddenSpoilerShowsBody() throws {
+    /// 注意書きを置かないと、開く手段がないので、「注意書きを開いたとき」の本文は、注意書きのある投稿では出さない（docs/post-layout.mdの「部品を置かないとき」）。
+    @Test func hiddenSpoilerKeepsSpoilerOpenedBodyHidden() throws {
         let frames = laidOut(timeline { $0.removeFromLayout(.spoiler) }.contentConfiguration(for: try status(spoilerText: "ネタバレ"), base: .cell())).previewFrames()
 
         #expect(frames[.spoiler] == nil)
         #expect(frames[.spoilerSlot] != nil)
+        #expect(frames[.bodyText] == nil)
+    }
+
+    /// 本文を「表示: いつも」にすれば、注意書きを閉じていても本文を出す（docs/post-layout.mdの「表示」）。
+    @Test func alwaysVisibleBodyShowsUnderClosedSpoiler() throws {
+        let timeline = timeline { settings in
+            settings.postLayout = PostLayoutTree(settings.postLayout).setting(visibility: .always, isSingleLine: false, of: .part(.body))?.layout ?? settings.postLayout
+        }
+        let frames = laidOut(timeline.contentConfiguration(for: try status(spoilerText: "ネタバレ"), base: .cell())).previewFrames()
+
+        #expect(frames[.spoiler] != nil)
         #expect(frames[.bodyText] != nil)
+    }
+
+    /// 注意書きの文字と添付の記号は、注意書きの文字と、記号の代わりの種類の名前を読み上げる。
+    @Test func spoilerTextAndAttachmentSymbolsAreSpoken() throws {
+        let timeline = timeline { settings in
+            settings.postLayout = PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, children: [
+                .part(.handle, length: .fit), .part(.spoilerText), .part(.attachmentSymbols, length: .fit),
+            ])))
+        }
+        let spoken = try spokenLabel(of: laidOut(timeline.contentConfiguration(for: try status(spoilerText: "ネタバレ", media: true), base: .cell())))
+
+        #expect(spoken.contains("ネタバレ"))
+        #expect(spoken.contains(AttachmentSymbol.image.title))
+    }
+
+    /// 折り返さない本文は、改行をつないで1行で描き、渡した幅より長ければはみ出させる。
+    @Test func singleLineBodyStaysOnOneLineAndOverflows() throws {
+        var body = PostLayout.Child.part(.body, length: .fit)
+        body.isSingleLine = true
+        let timeline = timeline { settings in
+            settings.postLayout = PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, overflow: .fade(20), children: [body])))
+        }
+        let content = "<p>" + String(repeating: "長い本文の1行目です。", count: 10) + "</p><p>2段落目です。</p>"
+        let view = laidOut(timeline.contentConfiguration(for: try status(content: content), base: .cell()))
+        let frames = try #require(view.previewFrames()[.bodyText])
+        #expect(frames.count == 1)
+        let frame = try #require(frames.first)
+
+        #expect(frame.maxX > view.bounds.width)
+        // 折り返せば10行を超える長さなので、2行分より低ければ1行で描いている。
+        #expect(frame.height < UIFont.preferredFont(forTextStyle: .body).lineHeight * 2)
     }
 
     /// メディアを置かないと、添付ファイルのサムネイルを並べない。

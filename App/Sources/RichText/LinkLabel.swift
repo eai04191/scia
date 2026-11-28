@@ -230,13 +230,16 @@ final class LinkLabel: EmojiLabel {
         return result.map { ($0.text, $0.destination) }
     }
 
+    /// 見せている範囲。ラベルの座標で書く。レイアウトでコンテナの枠からはみ出して切るかぼかした先のリンクを、押せないようにする。nilなら絞らない。
+    var visibleBounds: CGRect?
+
     /// ラベルの座標`point`にある文字のリンクの行き先。リンクでなければnil。
     /// UILabelは文字の配置を公開しないため、同じ文字列と幅でTextKit 2に並べ直して文字を探す。
     /// TextKit 1（NSLayoutManager）で並べると、空行や行区切り文字のたびに行の位置がUILabelの描画から数ptずつずれ、
     /// 空行の多い本文では末尾のリンクを外していた。TextKit 2の行の位置は、UILabelが描いた位置と一致することを確かめている。
     /// ラベルは本文の高さに合わせて置くため、UILabelが余った高さで文字を縦に中央へ寄せる分はずれとして扱わない。
     func link(at point: CGPoint) -> RichText.LinkDestination? {
-        guard let attributedText, let index = characterIndex(at: point) else { return nil }
+        guard visibleBounds?.contains(point) ?? true, let attributedText, let index = characterIndex(at: point) else { return nil }
         return attributedText.attribute(.linkDestination, at: index, effectiveRange: nil) as? RichText.LinkDestination
     }
 

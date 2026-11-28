@@ -21,11 +21,22 @@ struct PostTypography: Equatable {
         case filterNote
         case xPostName
         case xPostBody
+        case contextSymbol
+        case visibility
+        case edited
+        case attachmentSymbols
+        /// 注意書きのボックスの文字。
+        case spoiler
+        /// 部品「注意書きの文字」。
+        case spoilerText
+        case filterWarning
+        case filterWarningButton
+        case pollOption
         /// 通知の、誰が何をしたかの行。
         case notificationHeader
         /// 通知の種類を示す記号。
         case notificationSymbol
-        /// メンションなどの投稿として出す通知の、名前の上の行。
+        /// メンションなどの投稿として出す通知の、前置き。
         case notificationContext
         /// フォローなどの通知で、誰が何をしたかの行の下に添えるハンドル。
         case notificationAccount
@@ -51,6 +62,15 @@ struct PostTypography: Equatable {
             case .filterNote: AppearanceCatalog.filterNoteText
             case .xPostName: AppearanceCatalog.xPostNameText
             case .xPostBody: AppearanceCatalog.xPostBodyText
+            case .contextSymbol: AppearanceCatalog.contextSymbolText
+            case .visibility: AppearanceCatalog.visibilityText
+            case .edited: AppearanceCatalog.editedText
+            case .attachmentSymbols: AppearanceCatalog.attachmentSymbolsText
+            case .spoiler: AppearanceCatalog.spoilerBoxText
+            case .spoilerText: AppearanceCatalog.spoilerTextText
+            case .filterWarning: AppearanceCatalog.filterWarningText
+            case .filterWarningButton: AppearanceCatalog.filterWarningButtonText
+            case .pollOption: AppearanceCatalog.pollOptionText
             case .notificationHeader: NotificationAppearanceCatalog.headerText
             case .notificationSymbol: NotificationAppearanceCatalog.symbolText
             case .notificationContext: NotificationAppearanceCatalog.contextText
@@ -93,7 +113,7 @@ struct PostTypography: Equatable {
     private func isBold(_ role: Role) -> Bool {
         switch role {
         case .namePrimary: boldsName
-        case .spoilerButton: true
+        case .spoilerButton, .filterWarningButton: true
         default: false
         }
     }

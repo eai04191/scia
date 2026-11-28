@@ -16,7 +16,7 @@ final class FadingLabel: EmojiLabel {
         didSet { setNeedsLayout() }
     }
 
-    /// レイアウトで箱の枠からはみ出したときの見せ方。ラベルの座標で書く。はみ出していなければnil。
+    /// レイアウトでコンテナの枠からはみ出したときの見せ方。ラベルの座標で書く。はみ出していなければnil。
     var layoutOverflow: StackLayoutOverflow? {
         didSet { if layoutOverflow != oldValue { setNeedsLayout() } }
     }

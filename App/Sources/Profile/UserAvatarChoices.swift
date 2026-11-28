@@ -16,7 +16,7 @@ struct UserAvatarPreview: View {
     var body: some View {
         UserAvatarContent(symbol: selection.symbol, color: selection.color)
             .frame(width: 64, height: 64)
-            .clipShape(RoundedRectangle(cornerRadius: shape == .circle ? 32 : 64 * 0.2))
+            .clipShape(RoundedRectangle(cornerRadius: shape.cornerRadius(side: 64), style: .continuous))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(UserDisplayTexts.avatar)
             .frame(maxWidth: .infinity, alignment: .leading)

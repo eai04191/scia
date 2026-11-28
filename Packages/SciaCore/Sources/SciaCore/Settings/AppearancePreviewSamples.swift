@@ -97,171 +97,285 @@ public enum AppearanceFocus: Hashable, Sendable {
     }
 }
 
-/// 「投稿の見た目」のプレビューに並べる見本の投稿。調整できる部品がどれかの投稿に出るように組む。決まりはdocs/appearance.mdの「プレビュー」にある。
-/// 注意書きの開閉と本文のあいだを見せるため、注意書きのある見本（`spoilerStatuses`）は、UIが開いておく。
+/// 「投稿の見た目」の見本で、基本の投稿に足す要素。決まりはdocs/appearance.mdの「見本の選び方」にある。
+public enum AppearanceSampleElement: String, CaseIterable, Hashable, Sendable {
+    case boost
+    case reply
+    case spoiler
+    case longBody
+    case media
+    case linkCard
+    case poll
+    case quote
+    case reactions
+    /// お気に入りとブーストをした状態にして、光を出す。
+    case reactionGlow
+    case visibility
+    case edited
+    case filterWarning
+    case filterNote
+    case actionBar
+    /// 基本の投稿の下に、返信でつながった2件を並べる。
+    case nextPosts
+
+    public var title: String { PostLayoutEditorTexts.title(of: self) }
+
+    /// 何も選び直していないときの要素。標準のレイアウトの最初の部品の前置きは、ブーストでない投稿には出ないため。
+    public static let defaultSelection: Set<Self> = [.boost]
+
+    /// 「見本」のメニューの節。
+    public static let sections: [[Self]] = [
+        [.boost, .reply],
+        [.spoiler, .longBody, .media, .linkCard, .poll, .quote, .reactions],
+        [.visibility, .edited, .filterWarning, .filterNote, .reactionGlow, .actionBar],
+        [.nextPosts],
+    ]
+}
+
+/// 「投稿の見た目」のプレビューに並べる見本の投稿。選んだ要素を1件の基本の投稿に足して組む。決まりはdocs/appearance.mdの「プレビュー」と「見本の選び方」にある。
+/// 注意書きのある見本（`spoilerStatuses`）は、注意書きの開閉と本文のあいだを見せるため、UIが開いておく。
 public struct AppearancePreviewSamples: Sendable {
     /// 見本の投稿を書いた、自分のアカウントのID。見本を並べる一覧に、自分のアカウントとして渡す。
     public static let myAccountID = "preview-scia"
 
-    private let posts: [Status]
-    private let lightPosts: [Status]
-    private let quote: Status
+    private let dark: Kit
+    private let light: Kit
 
     public init(now: Date, sources: PreviewSampleSources) {
-        posts = Self.posts(now: now, cardImage: sources.darkCard, sources: sources)
-        lightPosts = Self.posts(now: now, cardImage: sources.lightCard, sources: sources)
-        quote = Self.quote(now: now, sources: sources)
+        dark = Kit(now: now, sources: sources, cardImage: sources.darkCard)
+        light = Kit(now: now, sources: sources, cardImage: sources.lightCard)
     }
 
-    /// 注意書きのある見本。開いた状態は投稿のIDで持つので、外観ごとの見本で同じIDを1回だけ開く。
+    /// 注意書きのある見本。開いた状態は表示する投稿のIDで持つので、外観ごとの見本で同じIDを1回だけ開く。
+    /// 基本の投稿は、要素を選び直しても表示する投稿のIDを変えないので、注意書きを足した形で1回だけ開いておく。
     public var spoilerStatuses: [Status] {
-        posts.filter { !$0.displayed.spoilerText.isEmpty }
+        (dark.compose([.spoiler], id: Kit.mainID) + dark.all).filter { !$0.displayed.spoilerText.isEmpty }
     }
 
-    /// プレビューに並べる見本。引用のカードを出した投稿は、いつも最後に並べる。Xの投稿のカードも同じ値で描くが、Xの投稿は設定でオンにしたときだけ出すため、見本には出さない。
+    /// プレビューに並べる見本。
     /// - Parameters:
     ///   - isDark: ダークの外観で描く。リンクカードの画像を外観に合わせる。
-    ///   - groups: 見本を出す分類。渡すと、その分類の見本（`sampleIDs(for:focus:appearance:)`）だけを返す。nilならすべての見本を返す。
-    ///   - focus: 触っている項目。`groups`を渡したとき、その項目にしか要らない見本を足す。
-    public func statuses(isDark: Bool, groups: Set<AppearanceGroup.ID>? = nil, focus: AppearanceFocus? = nil, appearance: AppearanceChoices) -> [Status] {
-        let shown = groups.map { Self.sampleIDs(for: $0, focus: focus, appearance: appearance) }
-        return ((isDark ? posts : lightPosts) + [quote]).filter { shown?.contains($0.id) ?? true }
+    ///   - elements: 基本の投稿に足す要素。nilなら、要素を1つずつ足した見本をすべて返す（プリセットの比較などで、どの部品も見られるように）。
+    ///   - focus: 触っている項目。`elements`を渡したとき、その項目にしか要らない見本を下に足す。
+    public func statuses(isDark: Bool, elements: Set<AppearanceSampleElement>? = nil, focus: AppearanceFocus? = nil, appearance: AppearanceChoices) -> [Status] {
+        let kit = isDark ? dark : light
+        guard let elements else { return kit.all }
+        let composed = kit.compose(elements, id: Kit.mainID)
+        let shown = Set(composed.map(\.id))
+        return composed + kit.focusSamples(focus, elements: elements, appearance: appearance).filter { !shown.contains($0.id) }
     }
 
-    /// アクションバーの分類の見本では、いつも出す設定でなくても、見本にアクションバーを出す。
-    public static func showsActionBar(inGroups groups: Set<AppearanceGroup.ID>?) -> Bool {
-        groups?.contains(AppearanceCatalog.actionBarGroupID) == true
+    /// 見本にアクションバーを足すと、いつも出す設定でなくても、見本にアクションバーを出す。
+    public static func showsActionBar(with elements: Set<AppearanceSampleElement>?) -> Bool {
+        elements?.contains(.actionBar) == true
     }
 
-    /// 分類の見本の投稿のID。分類ごとの見本に、触っている項目にしか要らない見本を足す。分類が空なら、分類を並べた画面に出す部品の少ない投稿を1件だけにする。
-    public static func sampleIDs(for groups: Set<AppearanceGroup.ID>, focus: AppearanceFocus?, appearance: AppearanceChoices) -> Set<String> {
-        let names = groups.isEmpty ? ["basic"] : groups.flatMap { groupSamples[$0] ?? [] } + focusSamples(focus, appearance: appearance)
-        return Set(names.map { "preview-\($0)" })
-    }
+    /// 見本の投稿の材料と、組み方。
+    private struct Kit: Sendable {
+        static let mainID = "preview-main"
 
-    /// 分類ごとに出す見本。その分類の項目の場所を示せる、なるべく小さい投稿を選ぶ。どの見本も、その分類のどれかの項目に要るものにする。
-    /// 行の余白と区切り線は投稿のあいだの見た目なので、行には2件を出す。
-    private static let groupSamples: [AppearanceGroup.ID: [String]] = [
-        "row": ["basic", "next"],
-        "context": ["boost-plain", "emoji-only"],
-        "avatar": ["parent", "child"],
-        "name": ["name"],
-        "body": ["paragraphs"],
-        "spoiler": ["reply"],
-        "media": ["thread"],
-        "linkCard": ["boost"],
-        AppearanceCatalog.xPostGroupID: ["quote"],
-        "poll": ["poll"],
-        "reactions": ["reactions"],
-        "reactionGlow": ["boost-plain", "wide"],
-        // 件数を表示する項目があるので、件数の付いた見本にする。
-        AppearanceCatalog.actionBarGroupID: ["boost-plain"],
-    ]
+        let now: Date
+        let scia: Account
+        let friend: Account
+        let booster: Account
+        let emojis: [CustomEmoji]
+        let squareImages: [MediaAttachment]
+        let tallImage: MediaAttachment
+        let wideImage: MediaAttachment
+        let card: PreviewCard?
+        let poll: Poll
+        let reactions: [EmojiReaction]
+        let ownFilter: FilterResult
+        let quoted: Status
 
-    /// 分類のうち一部の項目にしか要らない見本。上限を見せる大きい見本などは、ふだん出すと見本の枠からはみ出すので、その項目を触っている間だけ出す。
-    /// 右に並べる写真にだけ効く項目は、投稿の添付ファイルを本文の下に並べ、カードの添付ファイルだけを右に並べるときは、引用の見本で見せる。
-    private static func focusSamples(_ focus: AppearanceFocus?, appearance: AppearanceChoices) -> [String] {
-        let onlyEmbedIsBeside = appearance.mediaArrangement == .belowBody && appearance.resolvedEmbedMediaArrangement == .besideBody
-        return switch focus {
-        case .value(AppearanceCatalog.bodyTruncationThreshold), .value(AppearanceCatalog.bodyTruncatedLines): ["long"]
-        case .value(AppearanceCatalog.emojiOnlyScale), .value(AppearanceCatalog.emojiOnlyLimit): ["emoji-only"]
-        case .value(AppearanceCatalog.filterNoteText): ["filtered"]
-        case .value(AppearanceCatalog.mediaTallestAspectRatio): ["media"]
-        case .value(AppearanceCatalog.mediaWidestAspectRatio): ["wide"]
-        case .choice(.embedMediaArrangement): ["quote"]
-        case .choice(.showsReadMore): ["long"]
-        case .value(AppearanceCatalog.mediaBesideSide), .choice(.tiltsStackedPhotos): onlyEmbedIsBeside ? ["quote"] : []
-        default: []
-        }
-    }
-
-    private static let quoteID = "preview-quote"
-
-    /// 投稿を引用した投稿。引用元には、カードの中の部品が出るよう、本文と画像を付ける。
-    private static func quote(now: Date, sources: PreviewSampleSources) -> Status {
-        let image = sources.photos[.wide]
-        let avatar = sources.avatar
-        let friend = Account(id: "preview-friend", username: "friend", acct: "friend@example.com", displayName: "ともだち", avatar: avatar)
-        let scia = Account(id: myAccountID, username: "scia", acct: "scia", displayName: "Scia", avatar: avatar)
-        let attachment = MediaAttachment(
-            id: "preview-quote-image",
-            type: .image,
-            url: image,
-            previewUrl: image,
-            // 見本の枠に収まるよう、横長の写真にする。
-            meta: MediaAttachment.Meta(original: MediaAttachment.Size(width: 1_600, height: 400))
-        )
-        let quoted = Status(
-            id: "preview-quoted",
-            createdAt: now.addingTimeInterval(-3_600),
-            account: scia,
-            content: PreviewPhoto.credit([.wide]),
-            spoilerText: "",
-            url: nil,
-            mediaAttachments: [attachment]
-        )
-        return Status(
-            id: quoteID,
-            createdAt: now.addingTimeInterval(-60),
-            account: friend,
-            content: "<p>投稿を引用した投稿です。</p>",
-            spoilerText: "",
-            url: nil,
-            quote: Quote(state: "accepted", quotedStatus: quoted)
-        )
-    }
-
-    private static func posts(now: Date, cardImage: URL?, sources: PreviewSampleSources) -> [Status] {
-        let avatar = sources.avatar
-        // アニメーションを再生する設定の違いを見せるため、アイコンと絵文字には色相の回るアニメーション版を付ける。
-        let animated = sources.animatedAvatar ?? avatar
-        let scia = Account(id: myAccountID, username: "scia", acct: "scia", displayName: "Scia", avatar: animated, avatarStatic: avatar)
-        // カスタム絵文字の大きさを見せるため、アプリのアイコンを絵文字にする。
-        let emojis = avatar.map { [CustomEmoji(shortcode: "scia", url: animated ?? $0, staticUrl: $0)] } ?? []
-        // 名前の絵文字とカスタム絵文字の大きさを見せるため、名前にも絵文字と本文と同じカスタム絵文字を付ける。
-        let friend = Account(id: "preview-friend", username: "friend", acct: "friend@example.com", displayName: "ともだち🌱:scia:", avatar: animated, avatarStatic: avatar, emojis: emojis)
-        // 入りきらない名前の行末のぼかしを見せるため、名前の長いアカウントも用意する。
-        // 名前の絵文字の大きさも同じ投稿で見せるため、名前に絵文字とカスタム絵文字を入れる。
-        let longNamed = Account(id: "preview-long", username: "long", acct: "long@example.com", displayName: "とても長い名前🌱:scia:のアカウントで、名前の行に入りきりません", avatar: animated, avatarStatic: avatar, emojis: emojis)
-        func photo(_ photo: PreviewPhoto, width: Int, height: Int, description: String? = nil) -> MediaAttachment {
-            let url = sources.photos[photo]
-            return MediaAttachment(
-                id: photo.rawValue,
-                type: .image,
-                url: url,
-                previewUrl: url,
-                description: description,
-                meta: MediaAttachment.Meta(original: MediaAttachment.Size(width: width, height: height))
+        init(now: Date, sources: PreviewSampleSources, cardImage: URL?) {
+            self.now = now
+            let avatar = sources.avatar
+            // アニメーションを再生する設定の違いを見せるため、アイコンと絵文字には色相の回るアニメーション版を付ける。
+            let animated = sources.animatedAvatar ?? avatar
+            scia = Account(id: AppearancePreviewSamples.myAccountID, username: "scia", acct: "scia", displayName: "Scia", avatar: animated, avatarStatic: avatar)
+            // カスタム絵文字の大きさを見せるため、アプリのアイコンを絵文字にする。
+            let emojis = avatar.map { [CustomEmoji(shortcode: "scia", url: animated ?? $0, staticUrl: $0)] } ?? []
+            self.emojis = emojis
+            // 名前の絵文字とカスタム絵文字の大きさを見せるため、名前にも絵文字と本文と同じカスタム絵文字を付ける。
+            friend = Account(id: "preview-friend", username: "friend", acct: "friend@example.com", displayName: "ともだち🌱:scia:", avatar: animated, avatarStatic: avatar, emojis: emojis)
+            // 前置きの文字の絵文字を見せるため、ブーストした人の名前にカスタム絵文字を付ける。
+            booster = Account(id: "preview-booster", username: "booster", acct: "booster@example.com", displayName: "ブーストした人:scia:", avatar: animated, avatarStatic: avatar, emojis: emojis)
+            func photo(_ photo: PreviewPhoto, width: Int, height: Int, description: String? = nil) -> MediaAttachment {
+                let url = sources.photos[photo]
+                return MediaAttachment(
+                    id: photo.rawValue,
+                    type: .image,
+                    url: url,
+                    previewUrl: url,
+                    description: description,
+                    meta: MediaAttachment.Meta(original: MediaAttachment.Size(width: width, height: height))
+                )
+            }
+            // 代替テキストのバッジを見せるため、1枚には代替テキストを付ける。
+            squareImages = [photo(.gridFirst, width: 800, height: 800, description: "窓辺の猫"), photo(.gridSecond, width: 800, height: 800)]
+            // 縦長と横長の比率の上限を見せる写真。
+            tallImage = photo(.tall, width: 1_200, height: 1_800)
+            wideImage = photo(.wide, width: 1_600, height: 400)
+            card = sources.linkCardURL.map {
+                PreviewCard(
+                    url: $0,
+                    // 行数を増やしたときの折り返しを見せるため、タイトルも説明も1行に入りきらない長さにする。
+                    title: "eai04191/scia: ストリーミングAPIに対応した、手触りの良いiOS向けMastodonクライアント",
+                    description: "ストリーミングAPIで新着が流れてくる、手触りの良いiOS向けMastodonクライアントです。読んでいる最中に新着が来ても視点が動きません。",
+                    type: .link,
+                    providerName: "GitHub",
+                    image: cardImage
+                )
+            }
+            poll = Poll(
+                id: "preview-poll",
+                expiresAt: now.addingTimeInterval(86_400),
+                expired: false,
+                multiple: false,
+                votesCount: 12,
+                options: [Poll.Option(title: "円:scia:", votesCount: nil), Poll.Option(title: "角丸の四角", votesCount: nil)],
+                // 投票の絵文字の倍率と表示を見せるため、選択肢にカスタム絵文字を付ける。
+                emojis: emojis
+            )
+            // 絵文字のリアクションのボタンのあいだと折り返しを見せるため、Unicodeの絵文字とカスタム絵文字のリアクションを、見本の枠で2行に折り返す数だけ付ける。
+            reactions = [("👍", 12, true), ("🎉", 5, false)].map { EmojiReaction(emoji: ReactionEmoji(name: $0.0), count: $0.1, me: $0.2) }
+                + emojis.map { EmojiReaction(emoji: ReactionEmoji(customEmoji: $0), count: 3, me: false) }
+                + [("😂", 2), ("🙏", 1), ("❤️", 128), ("👀", 1)].map { EmojiReaction(emoji: ReactionEmoji(name: $0.0), count: $0.1, me: false) }
+            ownFilter = FilterResult(
+                filter: FilterResult.Filter(id: "preview-filter", title: "見本", context: [.home], filterAction: .warn),
+                keywordMatches: ["見本"]
+            )
+            // 引用元には、囲みの中の部品が出るよう、本文と画像を付ける。引用の絵文字の倍率と表示を見せるため、囲みの作者の名前と本文にカスタム絵文字を付ける。
+            let quotedAuthor = Account(id: AppearancePreviewSamples.myAccountID, username: "scia", acct: "scia", displayName: "Scia:scia:", avatar: avatar, emojis: emojis)
+            quoted = Status(
+                id: "preview-quoted",
+                createdAt: now.addingTimeInterval(-3_600),
+                account: quotedAuthor,
+                content: "<p>引用された投稿です:scia:</p>" + PreviewPhoto.credit([.wide]),
+                spoilerText: "",
+                url: nil,
+                emojis: emojis,
+                mediaAttachments: [wideImage]
             )
         }
-        // 縦長と横長の比率の上限を見せるため、縦長の写真と横長の写真を1枚ずつ出す投稿を用意する。
-        let tallImage = photo(.tall, width: 1_200, height: 1_800)
-        let wideImage = photo(.wide, width: 1_600, height: 400)
-        // 代替テキストのバッジを見せるため、1枚には代替テキストを付ける。
-        let describedImage = photo(.gridFirst, width: 800, height: 800, description: "窓辺の猫")
-        let image = photo(.gridSecond, width: 800, height: 800)
-        let ownFilter = FilterResult(
-            filter: FilterResult.Filter(id: "preview-filter", title: "見本", context: [.home], filterAction: .warn),
-            keywordMatches: ["見本"]
-        )
-        let card = sources.linkCardURL.map {
-            PreviewCard(
-                url: $0,
-                // 行数を増やしたときの折り返しを見せるため、タイトルも説明も1行に入りきらない長さにする。
-                title: "eai04191/scia: ストリーミングAPIに対応した、手触りの良いiOS向けMastodonクライアント",
-                description: "ストリーミングAPIで新着が流れてくる、手触りの良いiOS向けMastodonクライアントです。読んでいる最中に新着が来ても視点が動きません。",
-                type: .link,
-                providerName: "GitHub",
-                image: cardImage
-            )
+
+        /// 要素を1つずつ足した見本と、項目を触っている間だけ足す見本のすべて。
+        var all: [Status] {
+            var result = compose([], id: Self.mainID)
+            for element in AppearanceSampleElement.allCases {
+                result += compose([element], id: "preview-only-\(element.rawValue)")
+            }
+            result += [long, emojiOnly, tall, wide, quote(id: "preview-quote")]
+            var seen: Set<Status.ID> = []
+            return result.filter { seen.insert($0.id).inserted }
         }
-        // 絵文字のリアクションのボタンのあいだと折り返しを見せるため、Unicodeの絵文字とカスタム絵文字のリアクションを、見本の枠で2行に折り返す数だけ付ける。
-        let reactions = [("👍", 12, true), ("🎉", 5, false)].map { EmojiReaction(emoji: ReactionEmoji(name: $0.0), count: $0.1, me: $0.2) }
-            + emojis.map { EmojiReaction(emoji: ReactionEmoji(customEmoji: $0), count: 3, me: false) }
-            + [("😂", 2), ("🙏", 1), ("❤️", 128), ("👀", 1)].map { EmojiReaction(emoji: ReactionEmoji(name: $0.0), count: $0.1, me: false) }
-        func status(_ id: String, minutes: Double, account: Account, content: String, spoiler: String = "", media: [MediaAttachment] = [], poll: Poll? = nil, card: PreviewCard? = nil, replyingTo: Account? = nil, inReplyTo: Status.ID = "preview-thread", visibility: Status.Visibility = .public, edited: Bool = false, emojis: [CustomEmoji] = [], filtered: [FilterResult] = [], favourited: Bool = false, reblogged: Bool = false, emojiReactions: [EmojiReaction] = [], counts: (replies: Int, reblogs: Int, favourites: Int) = (0, 0, 0)) -> Status {
+
+        /// 基本の投稿に`elements`を足した見本。要素は、その要素を見るのに要るものだけを足す。
+        /// 1件に同時に出ない要素（ブーストと返信の前置き、リンクカードと引用）は、あとの要素をもう1件に分けて並べる。リンクカードと引用は、引用の囲みのある投稿にはリンクカードを出さないため。
+        /// フィルターの注記は自分の投稿にしか出ないので、基本の投稿の書き手を替えずに、自分の投稿を1件足す。
+        func compose(_ elements: Set<AppearanceSampleElement>, id: Status.ID) -> [Status] {
+            let repliesSeparately = elements.contains(.boost) && elements.contains(.reply)
+            let quotesSeparately = elements.contains(.linkCard) && elements.contains(.quote)
+            // 本文にリンクを入れない。リンクカードを選んでいなくても、本文のリンクからカードを作るため。
+            var content = elements.contains(.longBody)
+                ? "<p>段落の1つ目です。設定を変えるとタイムラインの投稿がこのように表示されます🎉:scia:</p><blockquote><p>引用した文です。</p></blockquote><p>段落の2つ目です。</p>"
+                : "<p>設定を変えるとタイムラインの投稿がこのように表示されます🎉:scia:</p>"
+            if elements.contains(.media) {
+                content += PreviewPhoto.credit([.gridFirst, .gridSecond])
+            }
+            let replies = elements.contains(.reply) && !repliesSeparately
+            let boosts = elements.contains(.boost)
+            let main = status(
+                id,
+                minutes: 30,
+                account: friend,
+                content: content,
+                spoiler: elements.contains(.spoiler) ? "注意書き:scia:" : "",
+                media: elements.contains(.media) ? squareImages : [],
+                poll: elements.contains(.poll) ? poll : nil,
+                card: elements.contains(.linkCard) ? card : nil,
+                quote: elements.contains(.quote) && !quotesSeparately ? Quote(state: "accepted", quotedStatus: quoted) : nil,
+                replyingTo: replies ? scia : nil,
+                visibility: elements.contains(.visibility) ? .unlisted : .public,
+                edited: elements.contains(.edited),
+                filtered: elements.contains(.filterWarning) ? [ownFilter] : [],
+                favourited: elements.contains(.reactionGlow),
+                reblogged: elements.contains(.reactionGlow),
+                emojiReactions: elements.contains(.reactions) ? reactions : [],
+                counts: (2, 12, 34)
+            )
+            var result = [boosts ? Status(id: "\(id)-boost", createdAt: now.addingTimeInterval(-60), account: booster, content: "", spoilerText: "", url: nil, reblog: main) : main]
+            if repliesSeparately {
+                result.append(status("\(id)-reply", minutes: 20, account: friend, content: "<p>返信です。</p>", replyingTo: scia))
+            }
+            if quotesSeparately {
+                result.append(quote(id: "\(id)-quote"))
+            }
+            if elements.contains(.filterNote) {
+                result.append(status("\(id)-note", minutes: 15, account: scia, content: "<p>自分のフィルターに一致した自分の投稿です。</p>", filtered: [ownFilter]))
+            }
+            if elements.contains(.nextPosts) {
+                // 基本の投稿とのあいだに区切り線と行の余白を、2件のあいだに返信の線を出す。ブーストの行は返信の線でつながないので、2件を足す。
+                result.append(status("parent", minutes: 1.1, account: scia, content: "<p>次の投稿です。</p>"))
+                result.append(status("child", minutes: 1, account: friend, content: "<p>返信です。</p>", replyingTo: scia, inReplyTo: "preview-parent"))
+            }
+            return result
+        }
+
+        /// 項目を触っている間だけ足す見本。上限を見せる大きい見本などは、ふだん出すと見本の枠からはみ出すので、その項目を触っている間だけ出す。
+        /// 右に並べる写真にだけ効く項目は、投稿の添付ファイルを本文の下に並べ、囲みの添付ファイルだけを右に並べるときは、引用の見本で見せる。
+        func focusSamples(_ focus: AppearanceFocus?, elements: Set<AppearanceSampleElement>, appearance: AppearanceChoices) -> [Status] {
+            let onlyEmbedIsBeside = appearance.mediaArrangement == .belowBody && appearance.resolvedEmbedMediaArrangement == .besideBody
+            let quoteSample = elements.contains(.quote) ? [] : [quote(id: "preview-quote")]
+            return switch focus {
+            case .value(AppearanceCatalog.bodyTruncationThreshold), .value(AppearanceCatalog.bodyTruncatedLines): [long]
+            case .value(AppearanceCatalog.emojiOnlyScale), .value(AppearanceCatalog.emojiOnlyLimit): [emojiOnly]
+            case .value(AppearanceCatalog.mediaTallestAspectRatio): [tall]
+            case .value(AppearanceCatalog.mediaWidestAspectRatio): [wide]
+            case .choice(.embedMediaArrangement): quoteSample
+            case .choice(.showsReadMore): [long]
+            // 基本の投稿はお気に入りとブーストの両方をしているので、片方だけのときの光は、お気に入りだけをした投稿で見せる。
+            case .choice(.reactionGlowFillsWidthWhenAlone): [wide]
+            case .value(AppearanceCatalog.mediaBesideSide), .choice(.tiltsStackedPhotos): onlyEmbedIsBeside ? quoteSample : []
+            default: []
+            }
+        }
+
+        /// 長い本文を切って「続きを読む」を出すところを見せるため、1行ずつの段落を、既定の切り始める行数より1行だけ多く並べる。切り始める行数を少し増やすと切らなくなり、値の違いが見本に出る。
+        private var long: Status {
+            status("long", minutes: 7.2, account: scia, content: (1...33).map { "<p>長い本文の\($0)行目です。</p>" }.joined())
+        }
+
+        /// 絵文字だけの本文を見せるため、先頭にメンションの付いた、絵文字だけの返信。メンションは大きくしない。
+        private var emojiOnly: Status {
+            status("emoji-only", minutes: 7.5, account: friend, content: #"<p><span class="h-card"><a href="https://example.com/@scia" class="u-url mention">@<span>scia</span></a></span> 👍:scia:🎉</p>"#, replyingTo: scia)
+        }
+
+        private var tall: Status {
+            status("media", minutes: 8, account: scia, content: PreviewPhoto.credit([.tall]), media: [tallImage])
+        }
+
+        /// 片方だけのときの光の幅も見せるため、お気に入りだけをした投稿にする。
+        private var wide: Status {
+            status("wide", minutes: 7, account: friend, content: PreviewPhoto.credit([.wide]), media: [wideImage], favourited: true)
+        }
+
+        private func quote(id: Status.ID) -> Status {
             Status(
-                id: "preview-\(id)",
+                id: id,
+                createdAt: now.addingTimeInterval(-60),
+                account: friend,
+                content: "<p>投稿を引用した投稿です。</p>",
+                spoilerText: "",
+                url: nil,
+                quote: Quote(state: "accepted", quotedStatus: quoted)
+            )
+        }
+
+        private func status(_ id: String, minutes: Double, account: Account, content: String, spoiler: String = "", media: [MediaAttachment] = [], poll: Poll? = nil, card: PreviewCard? = nil, quote: Quote? = nil, replyingTo: Account? = nil, inReplyTo: Status.ID = "preview-thread", visibility: Status.Visibility = .public, edited: Bool = false, filtered: [FilterResult] = [], favourited: Bool = false, reblogged: Bool = false, emojiReactions: [EmojiReaction] = [], counts: (replies: Int, reblogs: Int, favourites: Int) = (0, 0, 0)) -> Status {
+            Status(
+                id: id.hasPrefix("preview-") ? id : "preview-\(id)",
                 createdAt: now.addingTimeInterval(-minutes * 60),
                 account: account,
                 content: content,
@@ -275,6 +389,7 @@ public struct AppearancePreviewSamples: Sendable {
                 inReplyToAccountId: replyingTo?.id,
                 poll: poll,
                 card: card,
+                quote: quote,
                 filtered: filtered,
                 editedAt: edited ? now : nil,
                 favourited: favourited,
@@ -285,51 +400,6 @@ public struct AppearancePreviewSamples: Sendable {
                 repliesCount: counts.replies
             )
         }
-        // お気に入りとブーストの光を見せるため、ブーストした投稿は、お気に入りとブーストをした投稿にする。
-        let boosted = status("boosted", minutes: 30, account: friend, content: #"<p>段落の1つ目です。設定を変えるとタイムラインの投稿がこのように表示されます🎉:scia:</p><p>段落の2つ目です。<a href="https://github.com/eai04191/scia">github.com/eai04191/scia</a></p>"#, card: card, emojis: emojis, favourited: true, reblogged: true)
-        let boost = Status(id: "preview-boost", createdAt: now.addingTimeInterval(-180), account: scia, content: "", spoilerText: "", url: nil, reblog: boosted)
-        // 名前の上の行と光の分類の画面に出す、リンクカードのないブースト。アクションバーの分類の画面にも出すので、件数を付ける。
-        let plainBoosted = status("boosted-plain", minutes: 40, account: friend, content: "<p>ブーストされた投稿です。</p>", emojis: emojis, favourited: true, reblogged: true, counts: (2, 12, 34))
-        let plainBoost = Status(id: "preview-boost-plain", createdAt: now.addingTimeInterval(-240), account: scia, content: "", spoilerText: "", url: nil, reblog: plainBoosted)
-        let poll = Poll(
-            id: "preview-poll",
-            expiresAt: now.addingTimeInterval(86_400),
-            expired: false,
-            multiple: false,
-            votesCount: 12,
-            options: [Poll.Option(title: "円", votesCount: nil), Poll.Option(title: "四角", votesCount: nil)]
-        )
-        return [
-            // 分類を並べた画面に出す、部品の少ない投稿。
-            status("basic", minutes: 1, account: scia, content: "<p>設定を変えるとタイムラインの投稿がこのように表示されます。</p>"),
-            boost,
-            // 注意書きのある投稿の画像はぼかされ、サムネイル同士のgapが見えないため、画像は注意書きのない投稿に付ける。
-            status("thread", minutes: 20, account: scia, content: PreviewPhoto.credit([.gridFirst, .gridSecond]), media: [describedImage, image]),
-            // 公開範囲の記号と編集済みの「*」を見せるため、未収載で編集した投稿にする。
-            status("reply", minutes: 12, account: friend, content: "<p>注意書きの下の本文です。</p>", spoiler: "注意書き", replyingTo: scia, visibility: .unlisted, edited: true),
-            status("media", minutes: 8, account: scia, content: PreviewPhoto.credit([.tall]), media: [tallImage]),
-            // 絵文字だけの本文を見せるため、先頭にメンションの付いた、絵文字だけの返信を用意する。メンションは大きくしない。
-            status("emoji-only", minutes: 7.5, account: friend, content: #"<p><span class="h-card"><a href="https://example.com/@scia" class="u-url mention">@<span>scia</span></a></span> 👍:scia:🎉</p>"#, replyingTo: scia, emojis: emojis),
-            // 長い本文を切って「続きを読む」を出すところを見せるため、1行ずつの段落を、既定の切り始める行数より1行だけ多く並べる。
-            // 切り始める行数を少し増やすと切らなくなり、値の違いが見本に出る。
-            status("long", minutes: 7.2, account: scia, content: (1...33).map { "<p>長い本文の\($0)行目です。</p>" }.joined()),
-            // 片方だけのときの光の幅を見せるため、お気に入りだけをした投稿にする。
-            status("wide", minutes: 7, account: friend, content: PreviewPhoto.credit([.wide]), media: [wideImage], favourited: true),
-            status("poll", minutes: 5, account: longNamed, content: "<p>アイコンの形はどちらが好きですか？</p>", poll: poll),
-            status("reactions", minutes: 4, account: friend, content: "<p>絵文字のリアクションが付いた投稿です。</p>", emojiReactions: reactions),
-            status("filtered", minutes: 2, account: scia, content: "<p>自分のフィルターに一致した自分の投稿です。</p>", filtered: [ownFilter]),
-            // 名前の行の部品を1件で見せる投稿。入りきらない名前、公開範囲の記号、編集済みの「*」を出し、名前と画像のあいだを見せるため本文を付けないので、写真のクレジットは書かない。
-            // 画像は、見本の枠に収まるよう横長にする。
-            status("name", minutes: 1.5, account: longNamed, content: "", media: [wideImage], visibility: .unlisted, edited: true),
-            // 段落のあいだ、引用のインデント、本文の絵文字を見せる投稿。
-            status("paragraphs", minutes: 1.2, account: friend, content: "<p>段落の1つ目です🎉:scia:</p><blockquote><p>引用した文です。</p></blockquote><p>段落の2つ目です。</p>", emojis: emojis),
-            plainBoost,
-            // 行の余白と区切り線を見せる、部品の少ない投稿の次に並べる1行の投稿。
-            status("next", minutes: 0.5, account: scia, content: "<p>次の投稿です。</p>"),
-            // 返信をつなぐ線を見せる、本文だけの2件。タイムラインと同じく、すぐ上の投稿への返信は線でつなぎ、返信のラベルを出さない。
-            status("parent", minutes: 1.1, account: scia, content: "<p>返信でつながった投稿の最初の投稿です。</p>"),
-            status("child", minutes: 1, account: friend, content: "<p>返信です。</p>", replyingTo: scia, inReplyTo: "preview-parent"),
-        ]
     }
 }
 
@@ -362,7 +432,7 @@ public struct NotificationAppearancePreviewSamples: Sendable {
     }
 
     /// 分類ごとに出す見本。その分類の項目が効く部品の出る、なるべく小さい通知を選び、既定の設定では見本の枠に収まるようにする。
-    /// 種類の記号の文字の列とのgapは、メンションなどの名前の上の行の記号にも効くので、メンションも出す。
+    /// 種類の記号の文字の列とのすき間は、メンションなどの前置きの記号にも効くので、メンションも出す。
     private static let groupSamples: [AppearanceGroup.ID: [String]] = [
         "group": ["group"],
         "header": ["follow"],

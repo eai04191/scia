@@ -75,14 +75,15 @@ extension TimelineViewController {
     /// 囲みは引用の部品の場所に置くので、引用の部品を置かないレイアウトでは作らず、リンクカードのまま出す。
     /// `text`は、コピーや翻訳に渡す本文。本文が空白だけならnil。
     /// - Parameter translatesBody: 本文を自動翻訳の訳文で出してよい。
-    func xPostContent(for status: Status, translatesBody: Bool = true, base: UIListContentConfiguration) -> (content: EmbeddedPostView.Content, post: XPost, media: [MediaAttachment], url: URL, text: String?)? {
-        guard settings.expandsXPosts, layout(for: status).parts.contains(.quote), let xPosts, let id = XPostLink.postID(of: status) else { return nil }
+    func xPostContent(for status: Status, itemID: ItemID? = nil, translatesBody: Bool = true, base: UIListContentConfiguration) -> (content: EmbeddedPostView.Content, post: XPost, media: [MediaAttachment], url: URL, text: String?)? {
+        let layout = layout(for: status, itemID: itemID)
+        guard settings.expandsXPosts, layout.parts.contains(.quote), let xPosts, let id = XPostLink.postID(of: status) else { return nil }
         guard let post = xPosts.post(id: id) else {
             xPosts.request(id: id)
             return nil
         }
         // 投稿した人が閲覧注意を付けていれば、Xの添付ファイルもぼかす。ぼかしを外すと、投稿の添付ファイルと同じくそろって外れる。
-        let media = embedMediaContent(of: post.media, cover: mediaCover(for: status), seed: post.id, appearance: appearance(for: status), layout: layout(for: status))
+        let media = embedMediaContent(of: post.media, cover: mediaCover(for: status), seed: post.id, appearance: appearance(for: status), layout: layout)
         let text = post.text.plainText
         let translation = translatesBody ? embedTranslation(of: TranslationSource(post)) : nil
         return (postContentBuilder(for: status).xPost(post, translation: translation, media: media, base: base), post, media?.attachments ?? [], post.url, text.allSatisfy(\.isWhitespace) ? nil : text)

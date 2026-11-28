@@ -13,8 +13,6 @@ final class AvatarView: UIView {
         let url: URL?
         let shape: AvatarShape
         let animates: Bool
-        /// 四角の、radiusの一辺に対する割合。
-        var cornerRatio: CGFloat = 0.2
         /// 縁に細い線を引く。
         var showsBorder = true
     }
@@ -80,10 +78,7 @@ final class AvatarView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let side = min(bounds.width, bounds.height)
-        layer.cornerRadius = switch content?.shape {
-        case .roundedSquare: side * (content?.cornerRatio ?? 0.2)
-        case .circle, nil: side / 2
-        }
+        layer.cornerRadius = (content?.shape ?? .circle).cornerRadius(side: side)
         updateImage()
     }
 

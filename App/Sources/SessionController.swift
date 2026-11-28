@@ -754,6 +754,7 @@ final class SessionController {
         observeTabLayout()
         observeUserDisplays()
         observeHidesEmptyComposeBar()
+        observeAvatarShape()
         // 投稿欄を置くとタブバーの画面を読み込むため、各タイムラインの設定を終えてから置く。
         composer.install(in: tabBarController)
     }
@@ -954,6 +955,21 @@ final class SessionController {
                 guard let self, !self.tasks.isClosed else { return }
                 self.applyShowsFocusInlineCompose()
                 self.observeHidesEmptyComposeBar()
+            }
+        }
+    }
+
+    /// 投稿欄の書いているアカウントのアイコンは切り抜いた画像で持つので、アイコンの角の丸みが変わったら切り抜き直す。
+    private func observeAvatarShape() {
+        withObservationTracking {
+            _ = settings.avatarShape
+        } onChange: { [weak self] in
+            Task(.withoutRequests) { @MainActor in
+                guard let self, !self.tasks.isClosed else { return }
+                if let id = self.composer.model.otherAccount?.id, let account = self.otherAccounts.account(id: id) {
+                    self.loadWritingAccountAvatar(of: account)
+                }
+                self.observeAvatarShape()
             }
         }
     }
@@ -1393,7 +1409,7 @@ final class SessionController {
               let destination = tabs.switchTabButton, destination.window === window,
               let source = barItem.frame(in: window), !source.isNull, !source.isEmpty else { return }
         let symbol = TabAddFlight.symbolImage(item.symbolName, tint: window.tintColor, traits: window.traitCollection)
-        let shape = settings.appearance.avatarShape
+        let shape = settings.avatarShape
         guard let avatarURL else {
             TabAddFlight.fly(symbol, from: source, to: destination, in: window)
             return
@@ -2498,7 +2514,7 @@ final class SessionController {
             do {
                 let image = try await AppDependencies.avatarImages.image(for: AvatarView.key(url: url, animates: false, side: side, scale: scale))
                 guard let self, composer.model.writingAccountID == source.id else { return }
-                let icon = AvatarIcon.image(image, side: side, shape: settings.appearance.avatarShape)
+                let icon = AvatarIcon.image(image, side: side, shape: settings.avatarShape)
                 composer.writingAccount = InlineComposeController.WritingAccount(username: source.credential.username, avatar: icon)
             } catch {
                 self?.logger.error("writing account avatar load failed: \(SciaLog.describe(error), privacy: .public)")

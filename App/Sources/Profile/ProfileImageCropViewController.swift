@@ -31,8 +31,9 @@ final class ProfileImageCropViewController: UIViewController, StaysForSharedCont
     private lazy var cropElement = CropAccessibilityElement(accessibilityContainer: touchArea)
     private let scrollView = UIScrollView()
     private let imageView = UIImageView()
-    private let dimming = CAShapeLayer()
-    private let outline = CAShapeLayer()
+    private let dimming = CALayer()
+    private let dimmingMask = CALayer()
+    private let outline = CALayer()
     /// 最初に枠を置いたときだけ、画像を枠に収めて中央に置く。回転などで置き直すときは、選んでいた位置を保つ。
     private var placedFrameSize: CGSize?
     private let logger = SciaLog.logger(category: "profile")
@@ -80,11 +81,11 @@ final class ProfileImageCropViewController: UIViewController, StaysForSharedCont
         scrollView.decelerationRate = .fast
         touchArea.addSubview(scrollView)
 
-        dimming.fillRule = .evenOdd
-        dimming.fillColor = UIColor.black.withAlphaComponent(0.6).cgColor
-        outline.fillColor = nil
-        outline.strokeColor = UIColor.white.withAlphaComponent(0.8).cgColor
-        outline.lineWidth = 1
+        dimming.backgroundColor = UIColor.black.withAlphaComponent(0.6).cgColor
+        dimming.mask = dimmingMask
+        outline.borderColor = UIColor.white.withAlphaComponent(0.8).cgColor
+        outline.borderWidth = 1
+        outline.cornerCurve = .continuous
         touchArea.layer.addSublayer(dimming)
         touchArea.layer.addSublayer(outline)
         // ピンチとドラッグの代わりに、VoiceOverでは拡大縮小と範囲を動かす操作で選ぶ。
@@ -184,22 +185,31 @@ final class ProfileImageCropViewController: UIViewController, StaysForSharedCont
         )
     }
 
-    /// 枠の外を暗くし、枠を細い線で示す。アイコンは、タイムラインで見せる形（丸か角の丸い四角）で示す。
+    /// 枠の外を暗くし、枠を細い線で示す。アイコンは、タイムラインで見せる角の丸みで示す。
+    /// 枠の角はアイコンと同じ曲線にするため、輪郭の線ではなく層の角で描く（`AvatarIcon.shapeImage`）。
     private func updateMask() {
         let frame = scrollView.frame
-        let hole: UIBezierPath = switch (kind, avatarShape) {
-        case (.avatar, .circle): UIBezierPath(ovalIn: frame)
-        case (.avatar, .roundedSquare): UIBezierPath(roundedRect: frame, cornerRadius: frame.width * 0.2)
-        case (.header, _): UIBezierPath(rect: frame)
+        let bounds = touchArea.bounds
+        let cornerRadius = switch kind {
+        case .avatar: avatarShape.cornerRadius(side: min(frame.width, frame.height))
+        case .header: CGFloat(0)
         }
-        let path = UIBezierPath(rect: touchArea.bounds)
-        path.append(hole)
+        let format = UIGraphicsImageRendererFormat.preferred()
+        format.opaque = false
+        let hole = AvatarIcon.shapeImage(size: frame.size, cornerRadius: cornerRadius, format: format)
+        let mask = UIGraphicsImageRenderer(bounds: bounds, format: format).image { _ in
+            UIColor.black.setFill()
+            UIRectFill(bounds)
+            hole.draw(in: frame, blendMode: .destinationOut, alpha: 1)
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        dimming.frame = touchArea.bounds
-        dimming.path = path.cgPath
-        outline.frame = touchArea.bounds
-        outline.path = hole.cgPath
+        dimming.frame = bounds
+        dimmingMask.frame = dimming.bounds
+        dimmingMask.contents = mask.cgImage
+        dimmingMask.contentsScale = mask.scale
+        outline.frame = frame
+        outline.cornerRadius = cornerRadius
         CATransaction.commit()
     }
 

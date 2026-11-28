@@ -34,10 +34,23 @@ public enum StatusTimeStyle: String, Codable, CaseIterable, Sendable {
     case absolute
 }
 
-/// アイコンの形。
-public enum AvatarShape: String, Codable, CaseIterable, Sendable {
-    case circle
-    case roundedSquare
+/// アイコンの形。角の丸みを一辺に対する割合で持ち、0.5で円になる。
+public struct AvatarShape: Hashable, Sendable {
+    public static let cornerRatioRange: ClosedRange<Double> = 0...0.5
+    public static let circle = AvatarShape(cornerRatio: 0.5)
+    public static let roundedSquare = AvatarShape(cornerRatio: 0.2)
+
+    public let cornerRatio: Double
+
+    /// 範囲の外の値は、範囲に収める。
+    public init(cornerRatio: Double) {
+        self.cornerRatio = cornerRatio.isFinite ? min(max(cornerRatio, Self.cornerRatioRange.lowerBound), Self.cornerRatioRange.upperBound) : Self.roundedSquare.cornerRatio
+    }
+
+    /// 一辺が`side`のアイコンの角の半径。
+    public func cornerRadius(side: Double) -> Double {
+        side * cornerRatio
+    }
 }
 
 /// リンクカードのサムネイルを、カードのどちらの端に置くか。画面の向きによらず、左右をそのまま指す。

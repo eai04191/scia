@@ -3,11 +3,11 @@ public import Foundation
 
 /// 投稿の行のレイアウトに置ける部品。決まりはdocs/post-layout.mdの「部品」にある。`rawValue`はファイルに書くので、一度使った値は変えない。
 public enum PostLayoutPart: String, CaseIterable, Sendable {
-    /// 名前の上の行の記号（ブースト、返信、固定）。
+    /// 前置きの記号（ブースト、返信、固定）。
     case contextSymbol
     /// ブーストした人のアイコン。
     case boosterAvatar
-    /// 名前の上の行の文字（ブーストした人の名前、返信と固定のラベル）。
+    /// 前置きの文字（ブーストした人の名前、返信と固定のラベル）。
     case contextText
     case avatar
     case name
@@ -19,18 +19,24 @@ public enum PostLayoutPart: String, CaseIterable, Sendable {
     case edited
     case filterWarning
     case spoiler
+    /// 注意書きの文字だけ。ボックスも開閉のボタンも持たない。
+    case spoilerText
     case body
     case poll
     case media
     case linkCard
     /// 引用とXの投稿の囲み。
     case quote
+    /// 投稿にあるメディア、投票、リンクカード、引用を、種類ごとに1つずつ並べた記号。
+    case attachmentSymbols
     case reactions
     case filterNote
     case actionBar
 
-    /// 名前の上の行の部品。
+    /// 前置きの部品。
     public static let contextParts: Set<PostLayoutPart> = [.contextSymbol, .boosterAvatar, .contextText]
+    /// 「折り返さない」を付けられる部品。
+    public static let singleLineParts: Set<PostLayoutPart> = [.body, .spoilerText]
 }
 
 /// 投稿の行の、部品の並べ方。決まりはdocs/post-layout.mdにある。
@@ -53,6 +59,8 @@ public struct PostLayout: Hashable, Sendable {
         /// 子が、割り当てた幅からはみ出したときの扱い。
         public var overflow: Overflow
         public var children: [Child]
+        /// 見本でガイド線を描くときだけ入れる、元のレイアウトでのルートからの子の番号の並び（`taggingGuides()`）。ファイルには書かない。
+        public var guideTag: [Int]?
 
         public init(axis: Axis, alignment: Alignment = .start, justification: Justification = .start, gap: Spacing = .none, overflow: Overflow = .standard, children: [Child]) {
             self.axis = axis
@@ -64,7 +72,7 @@ public struct PostLayout: Hashable, Sendable {
         }
     }
 
-    /// 列と行を持つ箱。決まりはdocs/post-layout.mdの「グリッド」にある。
+    /// 列と行を持つコンテナ。決まりはdocs/post-layout.mdの「グリッド」にある。
     public struct Grid: Hashable, Sendable {
         /// 列ごとの幅の決め方。
         public var columns: [Length]
@@ -74,6 +82,8 @@ public struct PostLayout: Hashable, Sendable {
         public var alignment: Alignment
         public var overflow: Overflow
         public var children: [Child]
+        /// `Stack.guideTag`と同じ。
+        public var guideTag: [Int]?
 
         public init(columns: [Length], columnGap: Spacing = .none, rowGap: Spacing = .none, alignment: Alignment = .start, overflow: Overflow = .standard, children: [Child]) {
             self.columns = columns
@@ -90,7 +100,7 @@ public struct PostLayout: Hashable, Sendable {
         }
     }
 
-    /// 箱の種類。
+    /// コンテナの種類。
     public enum BoxKind: Hashable, Sendable {
         case horizontal
         case vertical
@@ -108,11 +118,14 @@ public struct PostLayout: Hashable, Sendable {
         case vertical
     }
 
+    /// 揃え方。横並びとグリッドの「上」「下」は枠の端、「文字の上端」「文字の下端」は見た目の端（字面）で揃える（docs/post-layout.mdの「並べ方」）。
     public enum Alignment: String, Sendable {
         case start
         case center
         case end
         case firstBaseline
+        case textTop
+        case textBottom
     }
 
     public enum Length: Hashable, Sendable {
@@ -121,20 +134,20 @@ public struct PostLayout: Hashable, Sendable {
         case fixed(Double)
     }
 
-    /// 子が、箱が割り当てた幅からはみ出したときの扱い。決まりはdocs/post-layout.mdの「並べ方」にある。
+    /// 子が、コンテナが割り当てた幅からはみ出したときの扱い。決まりはdocs/post-layout.mdの「並べ方」にある。
     public enum Overflow: Hashable, Sendable {
         case clip
         /// 端の内側の、この長さで透明にしていく。
         case fade(Double)
         case visible
 
-        /// 箱の既定。箱という種類の既定で、プリセットや箱ごとには持たない（docs/post-layout.mdの「並べ方」）。
+        /// コンテナの既定。コンテナという種類の既定で、プリセットやコンテナごとには持たない（docs/post-layout.mdの「並べ方」）。
         public static let standard = Overflow.visible
         /// 「ぼかす」を選んだときに始める、ぼかす幅。
-        public static let defaultFadeWidth: Double = 20
+        public static let defaultFadeWidth: Double = 10
     }
 
-    /// 箱の中の、隣り合う子の見た目の端どうしのすき間。
+    /// コンテナの中の、隣り合う子の見た目の端どうしのすき間。
     public enum Spacing: Hashable, Sendable {
         case none
         /// 段で決める。プリセットが段の長さを変えると一緒に変わる。
@@ -160,17 +173,29 @@ public struct PostLayout: Hashable, Sendable {
         }
     }
 
+    /// 子を出す条件。決まりはdocs/post-layout.mdの「表示」にある。`rawValue`はファイルに書く。
+    public enum Visibility: String, CaseIterable, Sendable {
+        case always
+        /// 注意書きのある投稿では、注意書きを開いている間だけ出す。
+        case spoilerOpened
+        /// アクションバーを開いている間だけ出す。
+        case actionBarOpened
+    }
+
     public struct Child: Hashable, Sendable {
         public var node: Node
         public var length: Length
         public var padding: Padding
         public var priority: Int
         public var excludedFromAlignment: Bool
-        /// グリッドの子が、またぐ行の数と列の数。
+        /// グリッドの子が、結合する行数と列数。
         public var rowSpan: Int
         public var columnSpan: Int
+        public var visibility: Visibility
+        /// 改行を空白に替えて1行で描き、中身の幅で測る。`PostLayoutPart.singleLineParts`の部品でだけ効く。
+        public var isSingleLine: Bool
 
-        public init(_ node: Node, length: Length = .fill, padding: Padding = .zero, priority: Int = 0, excludedFromAlignment: Bool = false, rowSpan: Int = 1, columnSpan: Int = 1) {
+        public init(_ node: Node, length: Length = .fill, padding: Padding = .zero, priority: Int = 0, excludedFromAlignment: Bool = false, rowSpan: Int = 1, columnSpan: Int = 1, visibility: Visibility = .always, isSingleLine: Bool = false) {
             self.node = node
             self.length = length
             self.padding = padding
@@ -178,10 +203,12 @@ public struct PostLayout: Hashable, Sendable {
             self.excludedFromAlignment = excludedFromAlignment
             self.rowSpan = rowSpan
             self.columnSpan = columnSpan
+            self.visibility = visibility
+            self.isSingleLine = isSingleLine
         }
 
-        public static func part(_ part: PostLayoutPart, length: Length = .fill, padding: Padding = .zero, priority: Int = 0, excludedFromAlignment: Bool = false) -> Child {
-            Child(.part(part), length: length, padding: padding, priority: priority, excludedFromAlignment: excludedFromAlignment)
+        public static func part(_ part: PostLayoutPart, length: Length = .fill, padding: Padding = .zero, priority: Int = 0, excludedFromAlignment: Bool = false, visibility: Visibility = .always) -> Child {
+            Child(.part(part), length: length, padding: padding, priority: priority, excludedFromAlignment: excludedFromAlignment, visibility: visibility)
         }
 
         public static func stack(_ axis: Axis, alignment: Alignment = .start, justification: Justification = .start, gap: Spacing = .none, overflow: Overflow = .standard, length: Length = .fill, priority: Int = 0, _ children: [Child]) -> Child {
@@ -205,15 +232,15 @@ public struct PostLayout: Hashable, Sendable {
         root.parts
     }
 
-    /// アイコンの下を空けているか。すべての部品を含むいちばん内側の箱で、アイコンを含む子にほかの部品がなく、その下に何も置いていなければ、アイコンの下は空いている。
+    /// アイコンの下を空けているか。すべての部品を含むいちばん内側のコンテナで、アイコンを含む子にほかの部品がなく、その下に何も置いていなければ、アイコンの下は空いている。
     /// 横並びでは、アイコンを含む子にほかの部品がなければ空いている。グリッドでは、アイコンのマスより下の行で、アイコンと同じ列にほかの部品がなければ空いている。
-    /// アイコンを箱で包んでも同じに見る。返信をつなぐ線は、アイコンの下を通るので、このときだけ引く（docs/post-layout.mdの「区切り線と返信をつなぐ線」）。
+    /// アイコンをコンテナで包んでも同じに見る。返信をつなぐ線は、アイコンの下を通るので、このときだけ引く（docs/post-layout.mdの「区切り線と返信をつなぐ線」）。
     public var leavesSpaceBelowAvatar: Bool {
         avatarPlacement != nil
     }
 
-    /// アイコンを、文字の列より左に置いているか。アイコンの下を空け、名前の上の行のほかの部品を含む最初の子より左にアイコンがあるとき。
-    /// 名前の上の行は出ない投稿が多いので、アイコンより左にあっても見ない。区切り線を文字の列の左端から引くのに使う（docs/post-layout.mdの「区切り線と返信をつなぐ線」）。
+    /// アイコンを、文字の列より左に置いているか。アイコンの下を空け、前置きのほかの部品を含む最初の子より左にアイコンがあるとき。
+    /// 前置きは出ない投稿が多いので、アイコンより左にあっても見ない。区切り線を文字の列の左端から引くのに使う（docs/post-layout.mdの「区切り線と返信をつなぐ線」）。
     public var placesAvatarBeforeText: Bool {
         avatarPlacement ?? false
     }
@@ -243,7 +270,7 @@ public struct PostLayout: Hashable, Sendable {
         }
     }
 
-    /// `a`と`b`を同じ段に置いているか。2つを含むいちばん内側の箱が横並びか、グリッドで同じ行にかかれば、同じ段にある。どちらかを置いていなければfalse。
+    /// `a`と`b`を同じ段に置いているか。2つを含むいちばん内側のコンテナが横並びか、グリッドで同じ行にかかれば、同じ段にある。どちらかを置いていなければfalse。
     /// 名前とハンドルを2段に分けているかを、これで見る。
     public func sharesRow(_ a: PostLayoutPart, _ b: PostLayoutPart) -> Bool {
         switch Self.innermostBox(containing: [a, b], in: root) {
@@ -281,7 +308,7 @@ public struct PostLayout: Hashable, Sendable {
         return PostLayout(name: name, root: .stack(Stack(axis: .vertical, gap: .level(.s3), children: [Child(root, length: .fit), .part(.actionBar, length: .fit)])))
     }
 
-    /// `target`を含む箱の中で、`target`の子の前に`part`を差し込む。`target`だけのレイアウトと、`target`がグリッドの直接の子のときは、2つを段3の縦並びに入れる。
+    /// `target`を含むコンテナの中で、`target`の子の前に`part`を差し込む。`target`だけのレイアウトと、`target`がグリッドの直接の子のときは、2つを段3の縦並びに入れる。
     /// グリッドに子を足すと、後ろの子の詰まるマスがずれるため。
     private static func inserting(_ part: PostLayoutPart, before target: PostLayoutPart, in node: Node) -> Node {
         let pair = Node.stack(Stack(axis: .vertical, gap: .level(.s3), children: [.part(part, length: .fit), .part(target, length: .fit)]))
@@ -337,18 +364,22 @@ public struct PostLayout: Hashable, Sendable {
             case .end: .end
             }
             let gap = length(stack.gap)
-            return .stack(StackLayoutStack(axis: axis, alignment: stack.alignment.engine, justification: justification, overflow: stack.overflow.engine, children: stack.children.map { child($0, gap: gap) }))
+            var engine = StackLayoutStack(axis: axis, alignment: stack.alignment.engine, justification: justification, overflow: stack.overflow.engine, children: stack.children.map { child($0, gap: gap) })
+            engine.guideTag = stack.guideTag
+            return .stack(engine)
         case .grid(let grid):
-            return .grid(StackLayoutGrid(
+            var engine = StackLayoutGrid(
                 columns: grid.columns.map(\.engine), columnSpacing: length(grid.columnGap), rowSpacing: length(grid.rowGap),
                 alignment: grid.alignment.engine, overflow: grid.overflow.engine, children: grid.children.map { child($0, gap: 0) }
-            ))
+            )
+            engine.guideTag = grid.guideTag
+            return .grid(engine)
         }
     }
 }
 
 extension PostLayout.Node {
-    /// 子を持つ箱か。
+    /// 子を持つコンテナか。
     public var isBox: Bool {
         switch self {
         case .stack, .grid: true
@@ -356,7 +387,7 @@ extension PostLayout.Node {
         }
     }
 
-    /// 箱の子。部品と空白では空。
+    /// コンテナの子。部品と空白では空。
     public var children: [PostLayout.Child] {
         switch self {
         case .stack(let stack): stack.children
@@ -365,7 +396,7 @@ extension PostLayout.Node {
         }
     }
 
-    /// 子を入れ替えた箱。部品と空白はそのまま返す。
+    /// 子を入れ替えたコンテナ。部品と空白はそのまま返す。
     public func replacingChildren(_ children: [PostLayout.Child]) -> PostLayout.Node {
         switch self {
         case .stack(var stack):
@@ -406,6 +437,8 @@ extension PostLayout.Alignment {
         case .center: .center
         case .end: .end
         case .firstBaseline: .firstBaseline
+        case .textTop: .textTop
+        case .textBottom: .textBottom
         }
     }
 }
@@ -432,15 +465,15 @@ extension PostLayout {
         PostLayoutShape.layout(wrapsBelowAvatar: wrapsBelowAvatar, stacksNames: stacksNames, placesActionBar: true)
     }
 
-    /// `part`を含む子と、そのすぐ後ろの子のあいだを`gap`にしたレイアウト。通知のメンションの行で、名前の上の行と名前の行のあいだを、通知の見た目の値にするのに使う。
-    /// 後ろに子のある箱のうち、いちばん内側のもので変える。横並びと縦並びで、親の箱がその2つだけなら親の中のすき間を変え、ほかにも子があれば、2つを中のすき間が`gap`の同じ向きの箱に入れる。
-    /// グリッドでは、2つが別の行にあれば行のあいだを、同じ行にあれば列のあいだを変える。グリッドの子を箱に入れると、後ろの子の詰まるマスがずれるため。
+    /// `part`を含む子と、そのすぐ後ろの子のあいだを`gap`にしたレイアウト。通知のメンションの行で、前置きと名前の行のあいだを、通知の見た目の値にするのに使う。
+    /// 後ろに子のあるコンテナのうち、いちばん内側のもので変える。横並びと縦並びで、親のコンテナがその2つだけなら親の中のすき間を変え、ほかにも子があれば、2つを中のすき間が`gap`の同じ向きのコンテナに入れる。
+    /// グリッドでは、2つが別の行にあれば行のすき間を、同じ行にあれば列のすき間を変える。グリッドの子をコンテナに入れると、後ろの子の詰まるマスがずれるため。
     public func settingGap(after part: PostLayoutPart, to gap: Spacing) -> PostLayout {
         PostLayout(name: name, root: Self.settingGap(after: part, to: gap, in: root)?.node ?? root)
     }
 
-    /// 名前の上の行と名前の行のあいだを`gap`にしたレイアウト。名前の上の行の部品のうち、レイアウトの中で最後に置いたもののあとで変える。
-    /// 名前の上の行の文字を置かず、記号だけを置いたレイアウトでも、上書きを効かせるため。名前の上の行の部品を置いていなければ、そのまま返す。
+    /// 前置きと名前の行のあいだを`gap`にしたレイアウト。前置きの部品のうち、レイアウトの中で最後に置いたもののあとで変える。
+    /// 前置きの文字を置かず、記号だけを置いたレイアウトでも、上書きを効かせるため。前置きの部品を置いていなければ、そのまま返す。
     public func settingGapAfterContext(to gap: Spacing) -> PostLayout {
         guard let last = parts.last(where: PostLayoutPart.contextParts.contains) else { return self }
         return settingGap(after: last, to: gap)
@@ -462,7 +495,7 @@ extension PostLayout {
             } else {
                 let wrapped = Array(children[index...index + 1])
                 let pair = Stack(axis: stack.axis, alignment: stack.alignment, justification: stack.justification, gap: gap, overflow: stack.overflow, children: wrapped)
-                // 横並びでは、どちらも余りを使わなければ、箱も中身の幅にする。余りを使うと、2つの後ろの子の位置が変わるため。
+                // 横並びでは、どちらも余りを使わなければ、コンテナも中身の幅にする。余りを使うと、2つの後ろの子の位置が変わるため。
                 let length: Length = stack.axis == .vertical || !wrapped.contains { $0.length == .fill } ? .fit : .fill
                 let priority = wrapped.map(\.priority).max() ?? 0
                 stack.children.replaceSubrange(index...index + 1, with: [Child(.stack(pair), length: length, priority: priority)])
@@ -481,22 +514,80 @@ extension PostLayout {
         }
     }
 
-    /// `parts`を外したレイアウト。中身のなくなった箱も外す。グリッドの直接の子が外れたら、その場所に空白を残す。後ろの子の詰まるマスをずらさないため。
+    /// `parts`を外したレイアウト。中身のなくなったコンテナも外す。グリッドの直接の子が外れたら、その場所に空白を残す。後ろの子の詰まるマスをずらさないため。
     /// どの部品も外れたら、そのまま返す。
     public func removing(_ parts: Set<PostLayoutPart>) -> PostLayout {
-        Self.removing(parts, from: root).map { PostLayout(name: name, root: $0) } ?? self
+        Self.removing(from: root) { child in
+            if case .part(let part) = child.node { parts.contains(part) } else { false }
+        }.map { PostLayout(name: name, root: $0) } ?? self
     }
 
-    private static func removing(_ parts: Set<PostLayoutPart>, from node: Node) -> Node? {
+    /// コンテナに、ルートからの子の番号の並びを`guideTag`として付けたレイアウト。見本でガイド線を描くときに、子を外す前に付ける。
+    /// 子を外したあとも、残ったコンテナは外す前の番号の並びを持つので、編集画面の木の項目（`PostLayoutTree.path(of:)`）と対応がとれる。
+    public func taggingGuides() -> PostLayout {
+        func tagged(_ node: Node, path: [Int]) -> Node {
+            let children = node.children.enumerated().map { index, child in
+                var child = child
+                child.node = tagged(child.node, path: path + [index])
+                return child
+            }
+            switch node.replacingChildren(children) {
+            case .stack(var stack):
+                stack.guideTag = path
+                return .stack(stack)
+            case .grid(var grid):
+                grid.guideTag = path
+                return .grid(grid)
+            case let other:
+                return other
+            }
+        }
+        return PostLayout(name: name, root: tagged(root, path: []))
+    }
+
+    /// 投稿の状態で「表示」を満たさない子を外したレイアウト。外し方は`removing(_:)`と同じ。決まりはdocs/post-layout.mdの「表示」にある。
+    /// - Parameter spoilerOpened: 注意書きを開いている。注意書きのない投稿ではtrue。
+    public func showing(spoilerOpened: Bool, actionBarOpened: Bool) -> PostLayout {
+        guard Self.contains(root, where: { $0.visibility != .always }) else { return self }
+        let root = Self.removing(from: root) { child in
+            switch child.visibility {
+            case .always: false
+            case .spoilerOpened: !spoilerOpened
+            case .actionBarOpened: !actionBarOpened
+            }
+        }
+        return PostLayout(name: name, root: root ?? .stack(Stack(axis: .vertical, children: [])))
+    }
+
+    /// アクションバーを開くと見え方が変わるか。アクションバーを置いていないか、「アクションバーを開いたとき」の子があるとき（docs/post-action-bar.mdの「引き出し」）。
+    public var opensActionBar: Bool {
+        !parts.contains(.actionBar) || Self.contains(root) { $0.visibility == .actionBarOpened }
+    }
+
+    /// 「折り返さない」を付けた子の部品。
+    public var singleLineParts: Set<PostLayoutPart> {
+        func collect(_ node: Node) -> [PostLayoutPart] {
+            node.children.flatMap { child -> [PostLayoutPart] in
+                if child.isSingleLine, case .part(let part) = child.node, PostLayoutPart.singleLineParts.contains(part) { return [part] }
+                return collect(child.node)
+            }
+        }
+        return Set(collect(root))
+    }
+
+    private static func contains(_ node: Node, where predicate: (Child) -> Bool) -> Bool {
+        node.children.contains { predicate($0) || contains($0.node, where: predicate) }
+    }
+
+    /// `removes`を満たす子を外す。中身のなくなったコンテナも外す。グリッドの直接の子は、空白にして残す。部品が残らなければnil。
+    private static func removing(from node: Node, where removes: (Child) -> Bool) -> Node? {
         switch node {
-        case .part(let part):
-            return parts.contains(part) ? nil : node
-        case .spacer:
+        case .part, .spacer:
             return node
         case .stack, .grid:
             let keepsPlace = if case .grid = node { true } else { false }
             let children: [Child] = node.children.compactMap { child in
-                if let removed = removing(parts, from: child.node) {
+                if !removes(child), let removed = removing(from: child.node, where: removes) {
                     var child = child
                     child.node = removed
                     return child
@@ -520,9 +611,10 @@ enum PostLayoutShape {
     static func layout(wrapsBelowAvatar: Bool, stacksNames: Bool, placesActionBar: Bool) -> PostLayout {
         // 名前を2段に分けるときも、ハンドルは別の縦並びに入れず、まとまりに直接並べる。縦並びに入れると、まとまりが縦並びを含んで段3になるため。
         let names: [PostLayout.Child] = stacksNames ? [nameTimeRow, .part(.handle)] : [nameRow]
-        let text: [PostLayout.Child] = [.part(.filterWarning), .part(.spoiler), .part(.body)]
-        // 名前を2段に分けるときのハンドルは、投稿者と本文のまとまりに直接並べるので、まとまりの箱でぼかす。
-        let below: [PostLayout.Child] = [.poll, .media, .linkCard, .quote, .reactions, .filterNote].map { .part($0) } + (placesActionBar ? [.part(.actionBar)] : [])
+        let text: [PostLayout.Child] = [.part(.filterWarning), .part(.spoiler), .part(.body, visibility: .spoilerOpened)]
+        // 名前を2段に分けるときのハンドルは、投稿者と本文のまとまりに直接並べるので、まとまりのコンテナでぼかす。
+        let covered: Set<PostLayoutPart> = [.poll, .media, .linkCard, .quote]
+        let below: [PostLayout.Child] = [.poll, .media, .linkCard, .quote, .reactions, .filterNote].map { .part($0, visibility: covered.contains($0) ? .spoilerOpened : .always) } + (placesActionBar ? [.part(.actionBar)] : [])
         let children: [PostLayout.Child]
         if wrapsBelowAvatar {
             var content = PostLayout.Child.stack(.vertical, gap: .level(.s3), [.stack(.vertical, gap: .level(.s2), overflow: textFade, text)] + below)
@@ -531,7 +623,7 @@ enum PostLayoutShape {
         } else {
             children = [.spacer, contextRow, .part(.avatar, length: .fit), .stack(.vertical, gap: .level(.s3), [.stack(.vertical, gap: .level(.s2), overflow: textFade, names + text)] + below)]
         }
-        return fittingVerticalChildren(PostLayout(root: .grid(PostLayout.Grid(columns: [.fit, .fill], columnGap: .level(.s2), rowGap: .level(.s2), children: children))))
+        return fittingVerticalChildren(PostLayout(root: .grid(PostLayout.Grid(columns: [.fit, .fill], columnGap: .level(.s2), rowGap: .level(.s2), alignment: .textTop, children: children))))
     }
 
     /// 縦並びの子を、中身の高さにする。組み立てでは長さを書かない子が多く、そのままだと余りを使い、伸ばされた並びの余りを受け取るため。
@@ -549,10 +641,10 @@ enum PostLayoutShape {
         return PostLayout(name: layout.name, root: fit(layout.root))
     }
 
-    /// 1行の文字の部品を入れた箱の、はみ出しの扱い。入りきらない文字の行末をぼかす。
+    /// 1行の文字の部品を入れたコンテナの、はみ出しの扱い。入りきらない文字の行末をぼかす。
     private static let textFade = PostLayout.Overflow.fade(PostLayout.Overflow.defaultFadeWidth)
 
-    /// 名前の上の行。記号は左端の基準から外し、文字の列の左へはみ出させる。外した記号は箱の枠の中として扱うので、箱のぼかしは右へはみ出した文字にだけかかる。
+    /// 前置き。記号は左端の基準から外し、文字の列の左へはみ出させる。外した記号はコンテナの枠の中として扱うので、コンテナのぼかしは右へはみ出した文字にだけかかる。
     private static let contextRow = PostLayout.Child.stack(.horizontal, alignment: .firstBaseline, gap: .level(.s1), overflow: textFade, [
         .part(.contextSymbol, length: .fit, excludedFromAlignment: true),
         .part(.boosterAvatar, length: .fit),
@@ -575,7 +667,7 @@ enum PostLayoutShape {
         timeParts,
     ])
 
-    /// 名前を2段に分けるときの1段目。名前と時刻を置く。名前は箱に入れ、入りきらなければその箱の枠でぼかす。横並びの中の子の幅からはみ出しても、時刻に重なるだけでぼかさないため。
+    /// 名前を2段に分けるときの1段目。名前と時刻を置く。名前はコンテナに入れ、入りきらなければそのコンテナの枠でぼかす。横並びの中の子の幅からはみ出しても、時刻に重なるだけでぼかさないため。
     private static let nameTimeRow = PostLayout.Child.stack(.horizontal, alignment: .firstBaseline, justification: .end, gap: .level(.s2), [
         .stack(.horizontal, alignment: .firstBaseline, gap: .level(.s1), overflow: textFade, [.part(.name, length: .fit)]),
         timeParts,
@@ -585,13 +677,13 @@ enum PostLayoutShape {
 /// レイアウトのファイル（JSON）の読み書き。ほかの人のファイルを読むので、読むときに確かめる。決まりはdocs/post-layout.mdの「ファイル」にある。
 public enum PostLayoutFile {
     public static let version = 2
-    /// 箱の入れ子の深さの上限。
+    /// コンテナの入れ子の深さの上限。
     public static let maximumDepth = 8
-    /// 部品と箱を合わせた数の上限。
+    /// 部品とコンテナを合わせた数の上限。
     public static let maximumNodes = 64
-    /// グリッドの列の数と、子がまたぐ行と列の数の上限。
+    /// グリッドの列の数と、子が結合する行数と列数の上限。
     public static let maximumColumns = 8
-    /// ファイルの大きさの上限。部品と箱が上限の数でも収まり、展開する前に断れるようにする。
+    /// ファイルの大きさの上限。部品とコンテナが上限の数でも収まり、展開する前に断れるようにする。
     public static let maximumBytes = 1_048_576
 
     public enum ReadError: Error, Equatable, Sendable {
@@ -711,10 +803,16 @@ public enum PostLayoutFile {
         if child.columnSpan != 1 {
             object["columnSpan"] = child.columnSpan
         }
+        if child.visibility != .always {
+            object["visibility"] = child.visibility.rawValue
+        }
+        if child.isSingleLine {
+            object["singleLine"] = true
+        }
         return object
     }
 
-    /// 読むあいだの、数えた部品と箱の数と、置いた部品。
+    /// 読むあいだの、数えた部品とコンテナの数と、置いた部品。
     private struct Reader {
         var nodes = 0
         var seen: Set<PostLayoutPart> = []
@@ -770,7 +868,7 @@ public enum PostLayoutFile {
             ))
         }
 
-        /// グリッドの直接の子は、読めなかった箱も空白にする。後ろの子の詰まるマスをずらさないため。
+        /// グリッドの直接の子は、読めなかったコンテナも空白にする。後ろの子の詰まるマスをずらさないため。
         private mutating func child(_ object: [String: Any], depth: Int, inGrid: Bool = false) throws -> PostLayout.Child? {
             guard let node = try node(object, depth: depth, inGrid: inGrid) ?? (inGrid ? .spacer : nil) else { return nil }
             return PostLayout.Child(
@@ -780,8 +878,16 @@ public enum PostLayoutFile {
                 priority: try priority(object["priority"]),
                 excludedFromAlignment: object["excludedFromAlignment"] as? Bool ?? false,
                 rowSpan: try span(object["rowSpan"]),
-                columnSpan: try span(object["columnSpan"])
+                columnSpan: try span(object["columnSpan"]),
+                visibility: try visibility(object["visibility"]),
+                isSingleLine: object["singleLine"] as? Bool ?? false
             )
+        }
+
+        private func visibility(_ value: Any?) throws -> PostLayout.Visibility {
+            guard let value else { return .always }
+            guard let name = value as? String, let visibility = PostLayout.Visibility(rawValue: name) else { throw ReadError.malformed }
+            return visibility
         }
 
         private func span(_ value: Any?) throws -> Int {

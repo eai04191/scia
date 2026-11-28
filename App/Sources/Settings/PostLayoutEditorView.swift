@@ -2,127 +2,132 @@ import SciaCore
 import SwiftUI
 import UIKit
 
-/// レイアウトの木をリストで直す画面。上に見本、下に木のリストを置く。決まりはdocs/post-layout.mdの「編集画面」にある。
-/// リストは`PostLayoutTreeViewController`で、UIKitのアウトラインのリストで作る。つまみをつかんで、別の箱へもドラッグで移すため。
-struct PostLayoutEditorView: View {
-    @Bindable var settings: AppSettings
-    @State private var samples: AppearanceSamples
-    @State private var tree: PostLayoutTree
-    /// 木を変えた回数。変えるたびに見本の高さを合わせ直す。並び方が変わると、見本の高さも大きく変わるため。
-    @State private var revision = 0
-    @State private var selected: PostLayoutTree.ID?
-    /// 見本に出す分類。nilなら、部品の少ない投稿1件だけ。メディアやリンクカードを置いた場所は、その分類の見本で確かめる。
-    @State private var sampleGroup: AppearanceGroup.ID?
-    @State private var confirmsTidy = false
-    @Environment(\.colorScheme) private var colorScheme
-
-    init(settings: AppSettings, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now) {
-        self.settings = settings
-        _samples = State(initialValue: AppearanceSamples(settings: settings, tuning: tuning, now: now()))
-        _tree = State(initialValue: PostLayoutTree(settings.postLayout))
-    }
+/// 見本の基本の投稿に足す要素を選ぶボタン。押すと、要素を並べたリストをポップオーバーで出す。いくつでも選べる。
+/// メニューにしないのは、メニューは開いたまま項目を変えると、全体をクロスフェードで入れ替え、スクロールの位置もずらすため。
+struct PostLayoutSamplePicker: View {
+    @Binding var selection: Set<AppearanceSampleElement>
+    @State private var isPresented = false
 
     var body: some View {
-        GeometryReader { geometry in
-            VStack(spacing: 0) {
-                FittedAppearancePreview(
-                    timeline: samples.timeline,
-                    entries: samples.entries(colorScheme: colorScheme, groups: Set([sampleGroup].compactMap(\.self))),
-                    heightLimit: geometry.size.height * AppearanceGroupEditorView.previewHeightLimit,
-                    fitRevision: revision
-                )
-                Divider()
-                PostLayoutTreeList(tree: tree, onChange: apply, onSelect: { selected = $0 })
-                    .ignoresSafeArea(edges: .bottom)
-            }
-        }
-        .navigationTitle(PostLayoutEditorTexts.title)
-        .navigationBarTitleDisplayMode(.inline)
-        .presetEditingSubtitle(settings)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                PostLayoutSamplePicker(selection: $sampleGroup)
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    confirmsTidy = true
-                } label: {
-                    Label(PostLayoutEditorTexts.tidySpacing, systemImage: "ruler")
-                }
-                .disabled(tree.isEmpty)
-                .confirmationDialog(PostLayoutEditorTexts.tidyConfirmation, isPresented: $confirmsTidy, titleVisibility: .visible) {
-                    Button(PostLayoutEditorTexts.tidy) {
-                        tree.tidyingSpacing(in: tree.root.id).map(apply)
-                    }
-                }
-            }
-        }
-        .onChange(of: sampleGroup) {
-            revision += 1
-        }
-        .navigationDestination(item: $selected) { id in
-            PostLayoutItemView(id: id, tree: tree, revision: revision, settings: settings, sampleGroup: sampleGroup, onChange: apply)
-        }
-        .onChange(of: settings.postLayout) { _, layout in
-            // 親に従わせたときのように、この画面の外で変わったら、木を作り直す。
-            guard layout != tree.layout else { return }
-            tree = PostLayoutTree(layout)
-            revision += 1
-            // 作り直した木では箱のIDが振り直されるので、開いている指定の画面は閉じる。開いたままだと、別の箱を指す。
-            selected = nil
-        }
-    }
-
-    private func apply(_ changed: PostLayoutTree) {
-        guard changed != tree else { return }
-        tree = changed
-        revision += 1
-        settings.postLayout = changed.layout
-    }
-}
-
-/// 見本に出す分類を選ぶメニュー。
-private struct PostLayoutSamplePicker: View {
-    @Binding var selection: AppearanceGroup.ID?
-
-    var body: some View {
-        Menu {
-            Picker(PostLayoutEditorTexts.sample, selection: $selection) {
-                Text(PostLayoutEditorTexts.basicSample).tag(AppearanceGroup.ID?.none)
-                ForEach(AppearanceCatalog.groups) { group in
-                    Text(group.title).tag(AppearanceGroup.ID?.some(group.id))
-                }
-            }
+        Button {
+            isPresented = true
         } label: {
             Label(PostLayoutEditorTexts.sample, systemImage: "rectangle.stack")
         }
+        .accessibilityValue(PostLayoutEditorTexts.sampleAccessibilityValue(selection))
+        .popover(isPresented: $isPresented) {
+            // メニューと同じ見た目にするため、リストの箱は使わず、行を詰めて並べ、節のあいだに区切り線を引く。
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(AppearanceSampleElement.sections.enumerated()), id: \.offset) { index, section in
+                        if index > 0 {
+                            Divider()
+                                .padding(.vertical, 6)
+                        }
+                        ForEach(section, id: \.self) { element in
+                            row(element)
+                        }
+                    }
+                }
+                .padding(.vertical, 8)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(width: 280)
+            .presentationCompactAdaptation(.popover)
+        }
+    }
+
+    /// 行。チェックマークはメニューと同じく左の列に出し、選んでいない行でも列を空けておく。
+    private func row(_ element: AppearanceSampleElement) -> some View {
+        let isSelected = selection.contains(element)
+        return Button {
+            if isSelected { selection.remove(element) } else { selection.insert(element) }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark")
+                    .imageScale(.small)
+                    .fontWeight(.semibold)
+                    .opacity(isSelected ? 1 : 0)
+                    .frame(width: 20)
+                Text(element.title)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(Color.primary)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 11)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(SampleRowButtonStyle())
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
-private struct PostLayoutTreeList: UIViewControllerRepresentable {
+/// 見本の要素の行の押した見た目。押している間だけ、メニューの行と同じく地を薄く付ける。
+private struct SampleRowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(configuration.isPressed ? AnyShapeStyle(.fill.tertiary) : AnyShapeStyle(.clear))
+    }
+}
+
+/// 木の下の節に出す状態。
+struct PostLayoutTreeFooter: Equatable {
+    /// 既定から変えた項目のある画面。部品の行と分類の行に点を添える。
+    var modifiedPages: Set<AppearancePage> = []
+    var revealsAllPartsInThread = true
+    var isRevealsAllPartsInThreadModified = false
+    var isLayoutModified = false
+    var isAppearanceModified = false
+    var parentName = ""
+}
+
+/// 木のリストから呼ぶ操作。
+struct PostLayoutTreeActions {
+    var change: (PostLayoutTree) -> Void = { _ in }
+    /// 木の行か、置いていない部品の行を押したとき。
+    var select: (PostLayoutTree.ID) -> Void = { _ in }
+    /// 部品に結び付かない分類の行を押したとき。
+    var openPage: (AppearancePage) -> Void = { _ in }
+    /// 部品か分類の画面の項目を、まとめて親のプリセットに従わせる。
+    var resetPage: (AppearancePage) -> Void = { _ in }
+    var setRevealsAllPartsInThread: (Bool) -> Void = { _ in }
+    var resetRevealsAllPartsInThread: () -> Void = {}
+    /// 書き出すレイアウトのファイルの中身。
+    var exportedLayout: () -> Data = { Data() }
+    var importLayout: () -> Void = {}
+    var resetLayout: () -> Void = {}
+    /// 確かめたあとに、すべての項目を親のプリセットに従わせる。
+    var resetAll: () -> Void = {}
+}
+
+struct PostLayoutTreeList: UIViewControllerRepresentable {
     let tree: PostLayoutTree
-    let onChange: (PostLayoutTree) -> Void
-    let onSelect: (PostLayoutTree.ID) -> Void
+    var footer = PostLayoutTreeFooter()
+    let actions: PostLayoutTreeActions
 
     func makeUIViewController(context: Context) -> PostLayoutTreeViewController {
         PostLayoutTreeViewController(tree: tree)
     }
 
     func updateUIViewController(_ controller: PostLayoutTreeViewController, context: Context) {
-        controller.onChange = onChange
-        controller.onSelect = onSelect
+        controller.actions = actions
         controller.update(tree)
+        controller.update(footer)
     }
 }
 
-/// レイアウトの木のリスト。ルートの箱を1行目に置き、中の子を字下げして並べる。最後の節に置いていない部品を並べる。
+/// レイアウトの木のリスト。ルートのコンテナを1行目に置き、中の子を字下げして並べる。最後の節に置いていない部品を並べる。
 final class PostLayoutTreeViewController: UIViewController, UICollectionViewDelegate {
-    var onChange: (PostLayoutTree) -> Void = { _ in }
-    var onSelect: (PostLayoutTree.ID) -> Void = { _ in }
+    var actions = PostLayoutTreeActions()
 
     private enum Section: Hashable {
         case tree
         case unplaced
+        /// 部品に結び付かない分類。
+        case groups
+        case revealsAllPartsInThread
+        case layoutFile
+        case resetAll
     }
 
     private enum Cell: Hashable {
@@ -132,10 +137,17 @@ final class PostLayoutTreeViewController: UIViewController, UICollectionViewDele
         case unplacedSpacer
         /// 何も置いていないときの木の節の行。空の節には指を離せる場所がなく、置いていない部品をドラッグで置けないため、置く場所にする。
         case empty
+        case page(AppearancePage)
+        case revealsAllPartsInThread
+        case exportLayout
+        case importLayout
+        case resetAll
     }
 
+    private var footer = PostLayoutTreeFooter()
+
     private var tree: PostLayoutTree
-    /// 閉じた箱。並べ直しても閉じたままにする。
+    /// 閉じたコンテナ。並べ直しても閉じたままにする。
     private var collapsed: Set<PostLayoutTree.ID> = []
     private var dataSource: UICollectionViewDiffableDataSource<Section, Cell>?
     private lazy var collectionView = UICollectionView(frame: .zero, collectionViewLayout: makeLayout())
@@ -171,12 +183,25 @@ final class PostLayoutTreeViewController: UIViewController, UICollectionViewDele
         applySnapshots(animated: true)
     }
 
+    /// 木の下の節と、変えた項目の点を描き直す。
+    func update(_ footer: PostLayoutTreeFooter) {
+        guard footer != self.footer else { return }
+        self.footer = footer
+        guard let dataSource else { return }
+        var snapshot = dataSource.snapshot()
+        let footerCells = snapshot.itemIdentifiers.filter { if case .node = $0 { false } else { true } }
+        snapshot.reconfigureItems(footerCells)
+        dataSource.apply(snapshot, animatingDifferences: false)
+        redrawVisibleNodes()
+    }
+
     private func makeLayout() -> UICollectionViewLayout {
         UICollectionViewCompositionalLayout { [weak self] index, environment in
             var configuration = UICollectionLayoutListConfiguration(appearance: .insetGrouped)
             // 置いていない部品の節には、空白をいつも並べるので、見出しもいつも出す。
-            let showsHeader = self?.dataSource?.sectionIdentifier(for: index) == .unplaced
-            configuration.headerMode = showsHeader ? .supplementary : .none
+            let section = self?.dataSource?.sectionIdentifier(for: index)
+            configuration.headerMode = section == .unplaced ? .supplementary : .none
+            configuration.footerMode = section == .revealsAllPartsInThread ? .supplementary : .none
             return NSCollectionLayoutSection.list(using: configuration, layoutEnvironment: environment)
         }
     }
@@ -190,6 +215,9 @@ final class PostLayoutTreeViewController: UIViewController, UICollectionViewDele
             content.text = PostLayoutEditorTexts.title(of: part)
             cell.contentConfiguration = content
             var accessories: [UICellAccessory] = [.insert(displayed: .always) { [weak self] in self?.place(part) }]
+            if self?.footer.modifiedPages.contains(.part(part)) == true {
+                accessories.append(Self.modifiedAccessory())
+            }
             if self?.movesWithMenu == false {
                 accessories.append(.reorder(displayed: .always))
             }
@@ -205,6 +233,9 @@ final class PostLayoutTreeViewController: UIViewController, UICollectionViewDele
             }
             cell.accessories = accessories
         }
+        let footerCell = UICollectionView.CellRegistration<UICollectionViewListCell, Cell> { [weak self] cell, _, item in
+            self?.configureFooter(cell, for: item)
+        }
         let emptyCell = UICollectionView.CellRegistration<UICollectionViewListCell, Cell> { cell, _, _ in
             var content = cell.defaultContentConfiguration()
             content.text = PostLayoutEditorTexts.emptyTree
@@ -216,18 +247,27 @@ final class PostLayoutTreeViewController: UIViewController, UICollectionViewDele
             content.text = PostLayoutEditorTexts.unplacedSection
             header.contentConfiguration = content
         }
+        let sectionFooter = UICollectionView.SupplementaryRegistration<UICollectionViewListCell>(elementKind: UICollectionView.elementKindSectionFooter) { footer, _, _ in
+            var content = UIListContentConfiguration.footer()
+            content.text = SettingsTexts.Appearance.revealsAllPartsInThreadFooter
+            footer.contentConfiguration = content
+        }
         let dataSource = UICollectionViewDiffableDataSource<Section, Cell>(collectionView: collectionView) { collectionView, indexPath, cell in
             switch cell {
             case .node(let id): collectionView.dequeueConfiguredReusableCell(using: nodeCell, for: indexPath, item: id)
             case .unplaced(let part): collectionView.dequeueConfiguredReusableCell(using: unplacedCell, for: indexPath, item: part)
             case .empty: collectionView.dequeueConfiguredReusableCell(using: emptyCell, for: indexPath, item: cell)
             case .unplacedSpacer: collectionView.dequeueConfiguredReusableCell(using: spacerCell, for: indexPath, item: cell)
+            case .page, .revealsAllPartsInThread, .exportLayout, .importLayout, .resetAll:
+                collectionView.dequeueConfiguredReusableCell(using: footerCell, for: indexPath, item: cell)
             }
         }
-        dataSource.supplementaryViewProvider = { collectionView, _, indexPath in
-            collectionView.dequeueConfiguredReusableSupplementary(using: header, for: indexPath)
+        dataSource.supplementaryViewProvider = { collectionView, kind, indexPath in
+            kind == UICollectionView.elementKindSectionFooter
+                ? collectionView.dequeueConfiguredReusableSupplementary(using: sectionFooter, for: indexPath)
+                : collectionView.dequeueConfiguredReusableSupplementary(using: header, for: indexPath)
         }
-        // 閉じた箱の行には中の部品を添えるので、開閉したら行の名前を描き直す。
+        // 閉じたコンテナの行には中の部品を添えるので、開閉したら行の名前を描き直す。
         dataSource.sectionSnapshotHandlers.willCollapseItem = { [weak self] cell in
             guard case .node(let id) = cell else { return }
             self?.collapsed.insert(id)
@@ -240,7 +280,11 @@ final class PostLayoutTreeViewController: UIViewController, UICollectionViewDele
         }
         dataSource.reorderingHandlers.canReorderItem = { [weak self] cell in
             guard let self else { return false }
-            return cell != .node(tree.root.id) && cell != .empty
+            switch cell {
+            case .node(let id): return id != tree.root.id
+            case .unplaced, .unplacedSpacer: return true
+            case .empty, .page, .revealsAllPartsInThread, .exportLayout, .importLayout, .resetAll: return false
+            }
         }
         dataSource.reorderingHandlers.didReorder = { [weak self] transaction in
             self?.reorder(transaction)
@@ -252,7 +296,7 @@ final class PostLayoutTreeViewController: UIViewController, UICollectionViewDele
         guard let item = tree.item(id) else { return }
         var content = cell.defaultContentConfiguration()
         content.text = Self.title(of: item)
-        // 箱の行は、文字を小さく薄くして、部品の行と見分ける。アイコンで見分けると、深い段ほど名前の幅が足りなくなるため。
+        // コンテナの行は、文字を小さく薄くして、部品の行と見分ける。アイコンで見分けると、深い段ほど名前の幅が足りなくなるため。
         if let box = item.box {
             let font = UIFont.preferredFont(forTextStyle: .subheadline)
             content.textProperties.font = font
@@ -269,6 +313,8 @@ final class PostLayoutTreeViewController: UIViewController, UICollectionViewDele
         if let place = tree.cell(of: id) {
             content.secondaryText = PostLayoutEditorTexts.cell(row: place.row, rowSpan: place.rowSpan, column: place.column, columnSpan: place.columnSpan)
             content.secondaryTextProperties.color = .secondaryLabel
+            // 位置の数字は等幅にし、桁を揃える（docs/appearance.mdの「数字」）。
+            content.secondaryTextProperties.font = Self.monospacedDigits(content.secondaryTextProperties.font)
             content.prefersSideBySideTextAndSecondaryText = true
         }
         cell.contentConfiguration = content
@@ -276,13 +322,16 @@ final class PostLayoutTreeViewController: UIViewController, UICollectionViewDele
         if item.box != nil {
             accessories.append(.outlineDisclosure(options: .init(style: .cell)))
         }
+        if case .part(let part) = id, footer.modifiedPages.contains(.part(part)) {
+            accessories.append(Self.modifiedAccessory())
+        }
         if id != tree.root.id, !movesWithMenu {
             accessories.append(.reorder(displayed: .always))
         }
         cell.accessories = accessories
     }
 
-    /// 箱の種類のアイコン。行のメニューの「横並びで囲む」「縦並びで囲む」「グリッドで囲む」と同じもの。
+    /// コンテナの種類のアイコン。行のメニューの「横並びで囲む」「縦並びで囲む」「グリッドで囲む」と同じもの。
     static func symbolName(of kind: PostLayout.BoxKind) -> String {
         switch kind {
         case .horizontal: "rectangle.split.2x1"
@@ -311,7 +360,11 @@ final class PostLayoutTreeViewController: UIViewController, UICollectionViewDele
         guard let dataSource else { return }
         if dataSource.snapshot().sectionIdentifiers.isEmpty {
             var sections = NSDiffableDataSourceSnapshot<Section, Cell>()
-            sections.appendSections([.tree, .unplaced])
+            sections.appendSections([.tree, .unplaced, .groups, .revealsAllPartsInThread, .layoutFile, .resetAll])
+            sections.appendItems(AppearancePage.unboundGroupIDs.map { .page(.group($0)) }, toSection: .groups)
+            sections.appendItems([.revealsAllPartsInThread], toSection: .revealsAllPartsInThread)
+            sections.appendItems([.exportLayout, .importLayout], toSection: .layoutFile)
+            sections.appendItems([.resetAll], toSection: .resetAll)
             dataSource.apply(sections, animatingDifferences: false)
         }
         var outline = NSDiffableDataSourceSectionSnapshot<Cell>()
@@ -327,25 +380,113 @@ final class PostLayoutTreeViewController: UIViewController, UICollectionViewDele
             }
         }
         // 何も置いていなければ、ルートの行も出さない。部品は、置いていない部品の節から置く。
+        // ルートに2つ以上並べているときは、囲んだ縦並びの行は出さず、その並びを一番外側に並べる。
         if tree.isEmpty {
             outline.append([.empty])
         } else {
-            append(tree.root, to: nil)
+            for item in tree.topLevelItems {
+                append(item, to: nil)
+            }
         }
         dataSource.apply(outline, to: .tree, animatingDifferences: animated)
         var unplaced = NSDiffableDataSourceSectionSnapshot<Cell>()
         unplaced.append(tree.unplacedParts.map(Cell.unplaced) + [.unplacedSpacer])
         dataSource.apply(unplaced, to: .unplaced, animatingDifferences: animated)
         collectionView.collectionViewLayout.invalidateLayout()
-        // 行の名前は木から読むので、IDの変わらない行も描き直す（箱の向きを変えたときなど）。見えていない行は、出るときに描く。
-        // diffable data sourceのリストでは`reconfigureItems(at:)`を呼べず、階層を持つ節の中身を通常のスナップショットで当て直すと開閉が崩れるため、セルを直接描き直す。
+        redrawVisibleNodes()
+    }
+
+    /// 行の名前は木から読むので、IDの変わらない行も描き直す（コンテナの種類を変えたときなど）。見えていない行は、出るときに描く。
+    /// diffable data sourceのリストでは`reconfigureItems(at:)`を呼べず、階層を持つ節の中身を通常のスナップショットで当て直すと開閉が崩れるため、セルを直接描き直す。
+    private func redrawVisibleNodes() {
+        guard let dataSource else { return }
         for indexPath in collectionView.indexPathsForVisibleItems {
             guard case .node(let id) = dataSource.itemIdentifier(for: indexPath), let cell = collectionView.cellForItem(at: indexPath) as? UICollectionViewListCell else { continue }
             configure(cell, for: id)
         }
     }
 
-    /// ドラッグで並べ替えた並びで木を作り直す。作り直せない並び（ルートの外へ出した、部品の下に入れた、上限を超えた）なら、前の並びに戻す。
+    /// 木の下の節の行。
+    private func configureFooter(_ cell: UICollectionViewListCell, for item: Cell) {
+        var content = cell.defaultContentConfiguration()
+        var accessories: [UICellAccessory] = []
+        switch item {
+        case .page(let page):
+            content.text = page.title
+            if footer.modifiedPages.contains(page) {
+                accessories.append(Self.modifiedAccessory())
+            }
+            accessories.append(.disclosureIndicator())
+        case .revealsAllPartsInThread:
+            content.text = SettingsTexts.Appearance.revealsAllPartsInThread
+            if footer.isRevealsAllPartsInThreadModified {
+                accessories.append(Self.modifiedAccessory())
+            }
+            let toggle = UISwitch()
+            toggle.isOn = footer.revealsAllPartsInThread
+            toggle.addAction(UIAction { [weak self, weak toggle] _ in
+                guard let toggle else { return }
+                self?.actions.setRevealsAllPartsInThread(toggle.isOn)
+            }, for: .valueChanged)
+            accessories.append(.customView(configuration: .init(customView: toggle, placement: .trailing())))
+        case .exportLayout:
+            content.text = SettingsTexts.Appearance.exportLayout
+            content.textProperties.color = .tintColor
+        case .importLayout:
+            content.text = SettingsTexts.Appearance.importLayout
+            content.textProperties.color = .tintColor
+            if footer.isLayoutModified {
+                accessories.append(Self.modifiedAccessory())
+            }
+        case .resetAll:
+            content.text = AppearanceCatalog.resetAllTitle(parentName: footer.parentName)
+            content.textProperties.color = footer.isAppearanceModified ? .systemRed : .tertiaryLabel
+        case .node, .unplaced, .unplacedSpacer, .empty:
+            break
+        }
+        cell.contentConfiguration = content
+        cell.accessories = accessories
+    }
+
+    /// 既定から変えた項目があることを示す点。「投稿の見た目」のほかの行と同じく、アプリの色の小さな丸にする。
+    private static func modifiedAccessory() -> UICellAccessory {
+        let dot = UIView(frame: CGRect(x: 0, y: 0, width: 6, height: 6))
+        // 上に何も載せない点なので、ティントカラーをそのまま塗る。
+        // scialint:disable:next raw_tint_background
+        dot.backgroundColor = .tintColor
+        dot.layer.cornerRadius = 3
+        dot.isAccessibilityElement = true
+        dot.accessibilityLabel = SettingsTexts.Appearance.modified
+        return .customView(configuration: .init(customView: dot, placement: .trailing(displayed: .always), reservedLayoutWidth: .actual, maintainsFixedSize: true))
+    }
+
+    /// すべての項目を親のプリセットに従わせるかを、押した行から確かめる。
+    private func confirmResetAll(from sourceView: UIView) {
+        let alert = UIAlertController(title: AppearanceCatalog.resetAllConfirmation(parentName: footer.parentName), message: nil, preferredStyle: .actionSheet)
+        alert.addAction(UIAlertAction(title: AppearanceCatalog.resetTitle(parentName: footer.parentName), style: .destructive) { [weak self] _ in
+            self?.actions.resetAll()
+        })
+        alert.addAction(UIAlertAction(title: SettingsTexts.cancel, style: .cancel))
+        alert.popoverPresentationController?.sourceView = sourceView
+        alert.popoverPresentationController?.sourceRect = sourceView.bounds
+        present(alert, animated: true)
+    }
+
+    /// 書き出すレイアウトを、共有シートでJSONのファイルとして渡す。
+    private func exportLayout(from sourceView: UIView) {
+        let url = FileManager.default.temporaryDirectory.appending(fileName: SafeFileName("\(SettingsTexts.Appearance.layoutFileName).json"))
+        do {
+            try actions.exportedLayout().write(to: url, options: .atomic)
+        } catch {
+            return
+        }
+        let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        controller.popoverPresentationController?.sourceView = sourceView
+        controller.popoverPresentationController?.sourceRect = sourceView.bounds
+        present(controller, animated: true)
+    }
+
+    /// ドラッグで並べ替えた並びで木を作り直す。一番外側に2つ以上並べたら、ルートに並べた木にする。作り直せない並び（部品の下に入れた、上限を超えた）なら、前の並びに戻す。
     private func reorder(_ transaction: NSDiffableDataSourceTransaction<Section, Cell>) {
         guard let outline = transaction.sectionTransactions.first(where: { $0.sectionIdentifier == .tree })?.finalSnapshot
             ?? dataSource?.snapshot(for: .tree) else { return }
@@ -354,19 +495,22 @@ final class PostLayoutTreeViewController: UIViewController, UICollectionViewDele
             case .node(let id): id
             case .unplaced(let part): .part(part)
             case .unplacedSpacer: .newSpacer
-            case .empty: nil
+            case .empty, .page, .revealsAllPartsInThread, .exportLayout, .importLayout, .resetAll: nil
             }
         }
-        // 何も置いていない木ではルートの行を出していないので、一番上の段に置いた部品をルートの箱の子にする。
-        // 何も置いていない木ではルートの行を出していないので、置く場所の行のまわりに置いた部品をルートの箱の子にする。
-        let rootChildren: [Cell]? = tree.isEmpty ? outline.rootItems.filter { $0 != .empty } : outline.rootItems == [.node(tree.root.id)] ? nil : []
-        let changed: PostLayoutTree? = rootChildren == [] ? nil : tree.rearranged { parent in
-            if parent == tree.root.id, let rootChildren { return rootChildren.compactMap(id(of:)) }
-            return outline.items.filter { outline.parent(of: $0) == .node(parent) }.compactMap(id(of:))
+        func children(of parent: PostLayoutTree.ID) -> [PostLayoutTree.ID] {
+            outline.items.filter { outline.parent(of: $0) == .node(parent) }.compactMap(id(of:))
+        }
+        let topLevel = outline.rootItems.filter { $0 != .empty }.compactMap(id(of:))
+        // 何も置いていない木ではルートの行を出していないので、置く場所の行のまわりに置いた部品をルートのコンテナの子にする。
+        let changed: PostLayoutTree? = if tree.isEmpty {
+            tree.rearranged { $0 == tree.root.id ? topLevel : children(of: $0) }
+        } else {
+            tree.rearranged(topLevel: topLevel, children: children(of:))
         }
         if let changed {
             tree = changed
-            onChange(changed)
+            actions.change(changed)
         }
         // 並べ替えの受け口は、リストがスナップショットを当てている途中に呼ばれ、その中で当て直すと止まるため、当て終えてから当て直す。
         DispatchQueue.main.async { [weak self] in
@@ -381,7 +525,7 @@ final class PostLayoutTreeViewController: UIViewController, UICollectionViewDele
     private func change(_ changed: PostLayoutTree?) {
         guard let changed else { return }
         tree = changed
-        onChange(changed)
+        actions.change(changed)
         applySnapshots(animated: true)
     }
 
@@ -389,21 +533,49 @@ final class PostLayoutTreeViewController: UIViewController, UICollectionViewDele
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         collectionView.deselectItem(at: indexPath, animated: true)
-        guard case .node(let id) = dataSource?.itemIdentifier(for: indexPath) else { return }
-        onSelect(id)
+        switch dataSource?.itemIdentifier(for: indexPath) {
+        case .node(let id): actions.select(id)
+        case .unplaced(let part): actions.select(.part(part))
+        case .page(let page): actions.openPage(page)
+        case .exportLayout:
+            guard let cell = collectionView.cellForItem(at: indexPath) else { return }
+            exportLayout(from: cell)
+        case .importLayout: actions.importLayout()
+        case .resetAll:
+            guard let cell = collectionView.cellForItem(at: indexPath) else { return }
+            confirmResetAll(from: cell)
+        case .unplacedSpacer, .empty, .revealsAllPartsInThread, nil: break
+        }
+    }
+
+    /// ドラッグで動かせるのは、木と置いていない部品の節の中だけにする。木の下の節は並べ替えないため。
+    func collectionView(_ collectionView: UICollectionView, targetIndexPathForMoveOfItemFromOriginalIndexPath originalIndexPath: IndexPath, atCurrentIndexPath currentIndexPath: IndexPath, toProposedIndexPath proposedIndexPath: IndexPath) -> IndexPath {
+        let section = dataSource?.sectionIdentifier(for: proposedIndexPath.section)
+        return section == .tree || section == .unplaced ? proposedIndexPath : currentIndexPath
     }
 
     func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
-        if case .node = dataSource?.itemIdentifier(for: indexPath) { true } else { false }
+        switch dataSource?.itemIdentifier(for: indexPath) {
+        case .node, .unplaced, .page, .exportLayout, .importLayout: true
+        case .resetAll: footer.isAppearanceModified
+        case .unplacedSpacer, .empty, .revealsAllPartsInThread, nil: false
+        }
     }
 
     func collectionView(_ collectionView: UICollectionView, contextMenuConfigurationForItemsAt indexPaths: [IndexPath], point: CGPoint) -> UIContextMenuConfiguration? {
         // 置く場所の行には、できる操作がない。
-        guard indexPaths.count == 1, let cell = dataSource?.itemIdentifier(for: indexPaths[0]), cell != .empty else { return nil }
+        guard indexPaths.count == 1, let cell = dataSource?.itemIdentifier(for: indexPaths[0]), !menuElements(for: cell).isEmpty else { return nil }
         return UIContextMenuConfiguration(actionProvider: { [weak self] _ in
             guard let self else { return nil }
             return UIMenu(children: menuElements(for: cell))
         })
+    }
+
+    /// `font`と同じ大きさと太さの、数字を等幅にした書体。
+    static func monospacedDigits(_ font: UIFont) -> UIFont {
+        UIFont(descriptor: font.fontDescriptor.addingAttributes([
+            .featureSettings: [[UIFontDescriptor.FeatureKey.type: kNumberSpacingType, UIFontDescriptor.FeatureKey.selector: kMonospacedNumbersSelector]],
+        ]), size: font.pointSize)
     }
 
     private func menuElements(for cell: Cell) -> [UIMenuElement] {
@@ -414,11 +586,23 @@ final class PostLayoutTreeViewController: UIViewController, UICollectionViewDele
                 change(operation(tree))
             }
         }
+        func followParent(isModified: Bool, _ reset: @escaping () -> Void) -> [UIMenuElement] {
+            [UIAction(title: SettingsTexts.Appearance.followParent(name: footer.parentName), image: UIImage(systemName: "arrow.uturn.backward"), attributes: isModified ? [] : .disabled) { _ in reset() }]
+        }
+        func followParent(_ page: AppearancePage) -> UIMenu {
+            UIMenu(options: .displayInline, children: followParent(isModified: footer.modifiedPages.contains(page)) { [weak self] in self?.actions.resetPage(page) })
+        }
         switch cell {
-        case .empty:
+        case .empty, .exportLayout, .resetAll:
             return []
+        case .page(let page):
+            return [followParent(page)]
+        case .revealsAllPartsInThread:
+            return followParent(isModified: footer.isRevealsAllPartsInThreadModified) { [weak self] in self?.actions.resetRevealsAllPartsInThread() }
+        case .importLayout:
+            return followParent(isModified: footer.isLayoutModified) { [weak self] in self?.actions.resetLayout() }
         case .unplaced(let part):
-            return [action(PostLayoutEditorTexts.place, "plus") { $0.placing(part) }]
+            return [action(PostLayoutEditorTexts.place, "plus") { $0.placing(part) }, followParent(.part(part))]
         case .unplacedSpacer:
             return [action(PostLayoutEditorTexts.place, "plus") { $0.placingSpacer() }]
         case .node(let id):
@@ -427,7 +611,7 @@ final class PostLayoutTreeViewController: UIViewController, UICollectionViewDele
                 action(PostLayoutEditorTexts.wrapInVertical, Self.symbolName(of: .vertical)) { $0.wrapping(id, in: .vertical) },
                 action(PostLayoutEditorTexts.wrapInGrid, Self.symbolName(of: .grid)) { $0.wrapping(id, in: .grid) },
             ]
-            // ルートの箱は動かせず、ほどけないので、囲むのと外すだけを出す。
+            // ルートのコンテナは動かせず、解除できないので、囲むのと外すだけを出す。
             guard id != tree.root.id else {
                 return boxes + [action(PostLayoutEditorTexts.remove, "minus.circle", attributes: .destructive) { $0.removing(id) }]
             }
@@ -442,8 +626,11 @@ final class PostLayoutTreeViewController: UIViewController, UICollectionViewDele
                 wrap.append(action(PostLayoutEditorTexts.unwrap, "rectangle.dashed") { $0.unwrapping(id) })
             }
             var elements: [UIMenuElement] = [move, UIMenu(options: .displayInline, children: wrap)]
-            // 箱は中の部品ごと外し、中の部品は置いていない部品に並ぶ。
+            // コンテナは中の部品ごと外し、中の部品は置いていない部品に並ぶ。
             elements.append(action(PostLayoutEditorTexts.remove, "minus.circle", attributes: .destructive) { $0.removing(id) })
+            if case .part(let part) = id {
+                elements.append(followParent(.part(part)))
+            }
             return elements
         }
     }

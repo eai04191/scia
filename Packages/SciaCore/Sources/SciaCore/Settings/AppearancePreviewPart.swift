@@ -8,11 +8,11 @@ public enum AppearancePreviewPart: Hashable, CaseIterable, Sendable {
     case rowPaddingTrailing
     case contextSymbol
     case contextAvatar
-    /// 名前の上の行の文字の全体。
+    /// 前置きの文字の全体。
     case contextLine
-    /// 名前の上の行の文字の、名前の部分。添える部分がなければ全体。
+    /// 前置きの文字の、名前の部分。添える部分がなければ全体。
     case contextText
-    /// 名前の上の行の文字の、名前の後ろに添える部分。
+    /// 前置きの文字の、名前の後ろに添える部分。
     case contextSecondary
     case avatar
     /// アイコンの四隅。
@@ -37,9 +37,9 @@ public enum AppearancePreviewPart: Hashable, CaseIterable, Sendable {
     /// 編集済みの「*」。消していれば、「*」があった位置。
     case editedMark
     case editedMarkGap
-    /// 名前の行と名前の上の行のカスタム絵文字。
+    /// 名前の行と前置きのカスタム絵文字。
     case nameCustomEmojis
-    /// 名前の行と名前の上の行の、大きさを変えた絵文字。等倍のときは示さない。
+    /// 名前の行と前置きの、大きさを変えた絵文字。等倍のときは示さない。
     case nameUnicodeEmojis
     /// 名前が入りきらず時刻に詰まった投稿の、名前と時刻のgap。最小のgapがそのまま空く。
     case nameTimeMinGap
@@ -81,6 +81,9 @@ public enum AppearancePreviewPart: Hashable, CaseIterable, Sendable {
     /// 注意書きのボックスの四隅。
     case spoilerCorners
     case spoilerButton
+    /// フィルターの警告のボックス。
+    case filterWarning
+    case filterWarningButton
     case bodyText
     /// 本文の字面。最初と最後のベースラインからem枠で測った上端と下端。
     case bodyGlyphs
@@ -183,7 +186,7 @@ public enum AppearancePreviewPart: Hashable, CaseIterable, Sendable {
 
     // MARK: 通知の行
 
-    /// 通知の種類を示す記号。メンションなどの投稿として出す通知では、名前の上の行の記号（`contextSymbol`）になる。
+    /// 通知の種類を示す記号。メンションなどの投稿として出す通知では、前置きの記号（`contextSymbol`）になる。
     case notificationSymbol
     /// 誰が何をしたかの行。
     case notificationHeader

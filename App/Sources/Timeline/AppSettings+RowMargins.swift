@@ -24,8 +24,8 @@ extension AppSettings {
         postSeparatorLeading(postLayout)
     }
 
-    /// レイアウトをエンジンで並べ、本文の左端を求める。本文を置かなければ、アイコンと名前の上の行のほかの部品のうち、いちばん左のもの。
-    /// 部品の大きさは、アイコンだけ設定の一辺にし、ほかは渡した幅いっぱいにする。左端はすき間、余白、決まった長さで決まり、部品の中身によらないため。
+    /// レイアウトをエンジンで並べ、本文の左端を求める。本文を置かなければ、アイコンと前置きのほかの部品のうち、いちばん左のもの。
+    /// 部品の大きさは、アイコンだけ設定の一辺にし、ほかは渡した幅いっぱいにする。左端はすき間、余白、固定値で決まり、部品の中身によらないため。
     /// - Parameter layout: 投稿を組むときのレイアウト。スレッドで開いた投稿は、設定と違うことがある。
     func postSeparatorLeading(_ layout: PostLayout) -> CGFloat {
         let avatar = value(of: AppearanceCatalog.avatarSize)

@@ -92,7 +92,7 @@ final class UserDisplayViewController: UITableViewController, PHPickerViewContro
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         if indexPath.section == 0, indexPath.row == 0 {
             let cell = ProfileEditAccountCell(style: .default, reuseIdentifier: nil)
-            cell.configure(account: account, avatarShape: settings.appearance.avatarShape, language: settings.glyphLanguageIdentifier(), settings: settings)
+            cell.configure(account: account, avatarShape: settings.avatarShape, language: settings.glyphLanguageIdentifier(), settings: settings)
             cell.selectionStyle = .none
             return cell
         }
@@ -163,7 +163,7 @@ final class UserDisplayViewController: UITableViewController, PHPickerViewContro
         previewCell.selectionStyle = .none
         if choosingSymbol {
             previewCell.contentConfiguration = UIHostingConfiguration {
-                UserAvatarPreview(selection: symbolSelection, shape: settings.appearance.avatarShape)
+                UserAvatarPreview(selection: symbolSelection, shape: settings.avatarShape)
             }.margins(.vertical, 16)
             return
         }
@@ -180,14 +180,14 @@ final class UserDisplayViewController: UITableViewController, PHPickerViewContro
             avatar.heightAnchor.constraint(equalToConstant: 64),
         ])
         if let preview {
-            avatar.apply(.init(url: nil, shape: settings.appearance.avatarShape, animates: false))
+            avatar.apply(.init(url: nil, shape: settings.avatarShape, animates: false))
             let image = UIImageView(image: preview)
             image.frame = CGRect(x: 0, y: 0, width: 64, height: 64)
             image.contentMode = .scaleAspectFill
             avatar.addSubview(image)
         } else {
             let url = draft.avatarFile.map { settings.store.userDisplayImageDirectory.appending(fileName: SafeFileName($0)) } ?? account.avatarStatic
-            avatar.apply(.init(url: url, shape: settings.appearance.avatarShape, animates: false))
+            avatar.apply(.init(url: url, shape: settings.avatarShape, animates: false))
         }
         avatar.isAccessibilityElement = true
         avatar.accessibilityLabel = UserDisplayTexts.avatar
@@ -280,7 +280,7 @@ final class UserDisplayViewController: UITableViewController, PHPickerViewContro
     }
 
     private func presentCrop(_ image: CGImage) {
-        let crop = ProfileImageCropViewController(image: image, kind: .avatar, avatarShape: settings.appearance.avatarShape)
+        let crop = ProfileImageCropViewController(image: image, kind: .avatar, avatarShape: settings.avatarShape)
         let navigation = UINavigationController(rootViewController: crop)
         navigation.modalPresentationStyle = .fullScreen
         crop.onCancel = { [weak navigation] in navigation?.dismiss(animated: true) }

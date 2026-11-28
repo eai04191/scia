@@ -247,8 +247,8 @@ public enum SettingsTexts {
             switch error {
             case .malformed: "レイアウトのファイルとして読めませんでした。"
             case .unsupportedVersion: "このSciaでは読めない版のレイアウトです。"
-            case .tooDeep: "箱の入れ子が\(PostLayoutFile.maximumDepth)段より深いレイアウトは読み込めません。"
-            case .tooManyNodes: "部品と箱が合わせて\(PostLayoutFile.maximumNodes)個より多いレイアウトは読み込めません。"
+            case .tooDeep: "コンテナの入れ子が\(PostLayoutFile.maximumDepth)段より深いレイアウトは読み込めません。"
+            case .tooManyNodes: "部品とコンテナが合わせて\(PostLayoutFile.maximumNodes)個より多いレイアウトは読み込めません。"
             case .tooLarge: "\(PostLayoutFile.maximumBytes / 1_048_576)MBより大きいファイルは読み込めません。"
             case .noParts: "Sciaで置ける部品が1つもないレイアウトです。"
             }
@@ -260,6 +260,32 @@ public enum SettingsTexts {
         public static let notificationFooter = "メンションなどの投稿の見た目と行の余白やアイコンの列の幅は、“表示”の“投稿”に従います。文字の大きさは投稿の本文との差を保ちます。"
         /// デフォルトから変えた項目に添えるインジケーターの読み上げ。
         public static let modified = "変更あり"
+        /// 見本の右下のボタン。全体の表示から等倍にする。
+        public static let actualSize = "等倍"
+        /// 見本の右下のボタン。見本の全体を見本の場所に収める。
+        public static let fitAll = "全体を表示"
+        /// 見本と項目のリストの境目のつまみ。
+        public static let previewHeight = "見本の場所の高さ"
+
+        /// 余白のボックスの図を閉じているときに並べる、4辺の値。辺の名前と値の組を、上、左、下、右の順に渡す。
+        public static func paddingSummary(_ sides: [(name: String, value: Double)]) -> TextLists.ItemList {
+            TextLists.items(sides.map { "\($0.name) \(AppearanceValue.numberText($0.value))" })
+        }
+
+        /// 余白のボックスの図の辺の読み上げ。辺の名前（`side`）と値。
+        public static func paddingSide(_ side: String, value: Double) -> String {
+            "\(side)、\(AppearanceValue.numberText(value))pt"
+        }
+
+        /// 見本の左下に出す倍率。
+        public static func zoomPercent(_ scale: Double) -> String {
+            "\(Int((scale * 100).rounded()))%"
+        }
+
+        /// 画面の最後に置く、普通は触らない細部の項目を開く行。決まりはdocs/appearance.mdの「詳しい項目」にある。
+        public static let detailItems = "詳しい項目"
+        /// 名前を付けた値から選ぶ項目で、数値を打つ選択肢。
+        public static let customValue = "カスタム"
         /// 読んでいるプリセットが変えた項目を、親のプリセット（`name`）の値に従わせるメニューの項目。選択したあとも、親を変えれば一緒に変わる。
         public static func followParent(name: String) -> String {
             "“\(name)”に従う"

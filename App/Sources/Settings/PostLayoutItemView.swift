@@ -1,61 +1,61 @@
 import SciaCore
 import SwiftUI
 
-/// レイアウトの木の1つの子の指定の画面。上に見本を置き、箱なら向き、揃え方、中のすき間を、ルートのほかの子なら長さ、余白、優先度を選ぶ。決まりはdocs/post-layout.mdの「編集画面」にある。
+/// レイアウトの木の1つの子の画面。コンテナなら種類、揃え方、中のすき間を、ルートのほかの子なら長さ、余白、優先度などの指定を選ぶ。決まりはdocs/post-layout.mdの「編集画面」にある。
+/// 部品の画面では、指定の下にその部品の見た目の項目を並べる。置いていない部品では、見た目の項目だけを並べる（docs/appearance.mdの「プレビュー」）。
 struct PostLayoutItemView: View {
     let id: PostLayoutTree.ID
     let tree: PostLayoutTree
     /// 編集画面で木を変えた回数。変えるたびに見本の高さを合わせ直す。
     let revision: Int
     @Bindable var settings: AppSettings
-    /// 見本に出す分類。編集画面で選んだもののまま出す。
-    let sampleGroup: AppearanceGroup.ID?
     let onChange: (PostLayoutTree) -> Void
-    /// 見本のタイムラインは1つの画面にしか置けないので、編集画面とは別に持つ。
-    @State private var samples: AppearanceSamples
-    @Environment(\.colorScheme) private var colorScheme
     @State private var confirmsTidy = false
+    /// 余白のボックスの図で選んでいる辺。
+    @State private var paddingSide = PaddingBoxEditor.Side.top
+    /// コンテナの揃え方とすき間のうち、見本に塗っている印。nilなら、余白の帯を塗る。
+    @State private var layoutMark: AppearanceLayoutMark?
 
-    init(id: PostLayoutTree.ID, tree: PostLayoutTree, revision: Int, settings: AppSettings, sampleGroup: AppearanceGroup.ID?, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now, onChange: @escaping (PostLayoutTree) -> Void) {
+    init(id: PostLayoutTree.ID, tree: PostLayoutTree, revision: Int, settings: AppSettings, onChange: @escaping (PostLayoutTree) -> Void) {
         self.id = id
         self.tree = tree
         self.revision = revision
         self.settings = settings
-        self.sampleGroup = sampleGroup
         self.onChange = onChange
-        _samples = State(initialValue: AppearanceSamples(settings: settings, tuning: tuning, now: now()))
     }
 
     /// ステッパーで選べる範囲。ファイルではもっと広く書けるが、行の幅とすき間に収まる長さと、ほかの子と比べるのに足りる優先度にする。余白はすき間と同じ範囲にする。
     private static let lengthRange: ClosedRange<Double> = 0...400
     private static let spacingRange: ClosedRange<Double> = 0...100
     private static let priorityRange = -10...10
+    private static let spanRange = 1...PostLayoutFile.maximumColumns
 
     var body: some View {
-        GeometryReader { geometry in
-            VStack(spacing: 0) {
-                FittedAppearancePreview(
-                    timeline: samples.timeline,
-                    entries: samples.entries(colorScheme: colorScheme, groups: Set([sampleGroup].compactMap(\.self))),
-                    heightLimit: geometry.size.height * AppearanceGroupEditorView.previewHeightLimit,
-                    fitRevision: revision
-                )
-                Divider()
-                if let item = tree.item(id) {
-                    Form {
-                        if let box = item.box {
-                            boxSection(box)
-                        }
-                        if id != tree.root.id {
-                            childSection(item)
-                        }
-                    }
+        AppearancePageEditorView(title: title, page: page, revision: revision, guideFocus: AppearanceGuideFocus(id: id, in: tree), layoutBand: layoutBand, settings: settings) {
+            if let item = tree.item(id) {
+                if let box = item.box {
+                    boxSection(box)
+                        .background(LayoutBandReset(trigger: Self.bandResetTrigger(item)))
+                }
+                if id != tree.root.id {
+                    childSection(item)
                 }
             }
         }
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
-        .presetEditingSubtitle(settings)
+    }
+
+    /// 揃え方、すき間、余白のほかの値。変わったら、見本の揃え方とすき間の帯をやめる（ほかの項目を触った）。
+    private static func bandResetTrigger(_ item: PostLayoutTree.Item) -> PostLayoutTree.Item {
+        var item = item
+        item.box?.alignment = .start
+        item.box?.gap = .none
+        item.box?.grid?.rowGap = .none
+        item.padding = .zero
+        return item
+    }
+
+    private var page: AppearancePage? {
+        if case .part(let part) = id { .part(part) } else { nil }
     }
 
     private var title: String {
@@ -66,7 +66,7 @@ struct PostLayoutItemView: View {
         }
     }
 
-    // MARK: 箱
+    // MARK: コンテナ
 
     @ViewBuilder
     private func boxSection(_ box: PostLayoutTree.Box) -> some View {
@@ -78,11 +78,13 @@ struct PostLayoutItemView: View {
                     Text(PostLayoutEditorTexts.title(of: kind)).tag(kind)
                 }
             }
-            Picker(PostLayoutEditorTexts.alignment, selection: boxBinding(box, \.alignment)) {
-                ForEach(alignmentAxis == .horizontal ? [.start, .center, .end, .firstBaseline] : [PostLayout.Alignment.start, .center, .end], id: \.self) { alignment in
-                    Text(PostLayoutEditorTexts.title(of: alignment, in: alignmentAxis)).tag(alignment)
-                }
-            }
+            LayoutMarkChoiceRow(
+                title: PostLayoutEditorTexts.alignment,
+                selection: boxBinding(box, \.alignment),
+                options: (alignmentAxis == .horizontal ? [.start, .textTop, .center, .end, .textBottom, .firstBaseline] : [PostLayout.Alignment.start, .center, .end]).map { ($0, PostLayoutEditorTexts.title(of: $0, in: alignmentAxis)) },
+                mark: .alignment,
+                shownMark: $layoutMark
+            )
             if box.grid == nil {
                 Picker(PostLayoutEditorTexts.justification, selection: boxBinding(box, \.justification)) {
                     ForEach([PostLayout.Justification.start, .center, .end], id: \.self) { justification in
@@ -110,13 +112,13 @@ struct PostLayoutItemView: View {
             }
         }
         Section {
-            spacingPicker(box.grid == nil ? PostLayoutEditorTexts.gap : PostLayoutEditorTexts.columnGap, value: box.gap) { gap in
+            spacingPicker(box.grid == nil ? PostLayoutEditorTexts.gap : PostLayoutEditorTexts.columnGap, value: box.gap, mark: .gap(.main)) { gap in
                 var changed = box
                 changed.gap = gap
                 tree.setting(changed, of: id).map(onChange)
             }
             if let grid = box.grid {
-                spacingPicker(PostLayoutEditorTexts.rowGap, value: grid.rowGap) { gap in
+                spacingPicker(PostLayoutEditorTexts.rowGap, value: grid.rowGap, mark: .gap(.row)) { gap in
                     var changed = box
                     changed.grid?.rowGap = gap
                     tree.setting(changed, of: id).map(onChange)
@@ -128,12 +130,10 @@ struct PostLayoutItemView: View {
                 Text(PostLayoutEditorTexts.overflowVisible).tag(OverflowKind.visible)
             }
             if case .fade(let width) = box.overflow {
-                Stepper(value: Binding { width } set: { value in
+                numberRow(PostLayoutEditorTexts.fadeWidth, value: width, range: Self.spacingRange) { value in
                     var changed = box
                     changed.overflow = .fade(value)
                     tree.setting(changed, of: id).map(onChange)
-                }, in: Self.spacingRange) {
-                    LabeledContent(PostLayoutEditorTexts.fadeWidth, value: PostLayoutEditorTexts.points(width))
                 }
             }
             // 確認のポップオーバーを行の真ん中から出すため、ボタンを行の幅に広げる。
@@ -166,18 +166,16 @@ struct PostLayoutItemView: View {
             switch kind {
             case .fit: set(.fit)
             case .fill: set(.fill)
-            // 決まった幅は、アイコンの大きさから始める。
+            // 固定値は、アイコンの大きさから始める。
             case .fixed: set(.fixed(Double(settings.value(of: AppearanceCatalog.avatarSize))))
             }
         }) {
             Text(PostLayoutEditorTexts.lengthFit).tag(LengthKind.fit)
             Text(PostLayoutEditorTexts.lengthFill).tag(LengthKind.fill)
-            Text(PostLayoutEditorTexts.fixedLength(in: .horizontal)).tag(LengthKind.fixed)
+            Text(PostLayoutEditorTexts.fixedLength).tag(LengthKind.fixed)
         }
         if case .fixed(let value) = length {
-            Stepper(value: Binding { value } set: { set(.fixed($0)) }, in: Self.lengthRange) {
-                LabeledContent(PostLayoutEditorTexts.fixedLength(in: .horizontal), value: PostLayoutEditorTexts.points(value))
-            }
+            numberRow(PostLayoutEditorTexts.fixedLength, value: value, range: Self.lengthRange) { set(.fixed($0)) }
         }
     }
 
@@ -187,7 +185,7 @@ struct PostLayoutItemView: View {
         tree.setting(changed, of: id).map(onChange)
     }
 
-    /// 箱の種類を変える。グリッドにするときは、横並びなら子の数だけ中身に合わせる列を、縦並びなら余りを使う列1つを作り、並び方を変えない。
+    /// コンテナの種類を変える。グリッドにするときは、横並びなら子の数だけ中身に合わせる列を、縦並びなら余りを使う列1つを作り、並び方を変えない。
     private func kindBinding(_ box: PostLayoutTree.Box) -> Binding<PostLayout.BoxKind> {
         Binding { box.kind } set: { kind in
             guard kind != box.kind else { return }
@@ -207,32 +205,28 @@ struct PostLayoutItemView: View {
         }
     }
 
-    /// すき間（なし、段、決まった長さ）を選ぶ。
+    /// すき間（なし、段、固定値）を選ぶ。メニューを開くか名前を押したときに、見本でそのすき間（`mark`）を塗る。
     @ViewBuilder
-    private func spacingPicker(_ title: String, value: PostLayout.Spacing, set: @escaping (PostLayout.Spacing) -> Void) -> some View {
-        Picker(title, selection: Binding {
+    private func spacingPicker(_ title: String, value: PostLayout.Spacing, mark: AppearanceLayoutMark, set: @escaping (PostLayout.Spacing) -> Void) -> some View {
+        let selection = Binding {
             switch value {
             case .none: SpacingKind.none
             case .level(let level): SpacingKind.level(level)
             case .length: SpacingKind.length
             }
-        } set: { kind in
+        } set: { (kind: SpacingKind) in
             switch kind {
             case .none: set(.none)
             case .level(let level): set(.level(level))
             case .length: set(.length(Double(settings.layoutSpacing(.s2))))
             }
-        }) {
-            Text(PostLayoutEditorTexts.spacingNone).tag(SpacingKind.none)
-            ForEach(SpacingScale.Level.allCases, id: \.self) { level in
-                Text(PostLayoutEditorTexts.spacingLevel(level)).tag(SpacingKind.level(level))
-            }
-            Text(PostLayoutEditorTexts.fixedSpacing).tag(SpacingKind.length)
         }
+        let options: [(SpacingKind, String)] = [(.none, PostLayoutEditorTexts.spacingNone)]
+            + SpacingScale.Level.allCases.map { (.level($0), PostLayoutEditorTexts.spacingLevel($0)) }
+            + [(.length, PostLayoutEditorTexts.fixedSpacing)]
+        LayoutMarkChoiceRow(title: title, selection: selection, options: options, mark: mark, shownMark: $layoutMark)
         if case .length(let length) = value {
-            Stepper(value: Binding { length } set: { set(.length($0)) }, in: Self.spacingRange) {
-                LabeledContent(PostLayoutEditorTexts.spacingLength, value: PostLayoutEditorTexts.points(length))
-            }
+            numberRow(PostLayoutEditorTexts.spacingLength, value: length, range: Self.spacingRange) { set(.length($0)) }
         }
     }
 
@@ -271,7 +265,7 @@ struct PostLayoutItemView: View {
 
     // MARK: 子
 
-    /// 長さの決め方。決まった長さの値は、選び直しても前の値から始められるよう、選択肢と分けて持つ。
+    /// 長さの決め方。固定値の値は、選び直しても前の値から始められるよう、選択肢と分けて持つ。
     private enum LengthKind: Hashable {
         case fit, fill, fixed
     }
@@ -290,31 +284,84 @@ struct PostLayoutItemView: View {
         } else {
             stackChildSection(item, parentAxis: parent?.axis ?? .vertical)
         }
+        if !item.isSpacer {
+            visibilitySection(item)
+        }
     }
 
-    /// グリッドの子では、余白と、またぐ行と列の数を選ぶ。長さはグリッドの列で、揃えはグリッドの行で決まる。
+    /// 子を出す条件と、本文と注意書きの文字を折り返さないか。
     @ViewBuilder
-    private func gridChildSection(_ item: PostLayoutTree.Item) -> some View {
-        paddingSection(item)
+    private func visibilitySection(_ item: PostLayoutTree.Item) -> some View {
         Section {
-            Stepper(value: Binding { item.rowSpan } set: { tree.setting(rowSpan: $0, columnSpan: item.columnSpan, of: id).map(onChange) }, in: 1...PostLayoutFile.maximumColumns) {
-                LabeledContent(PostLayoutEditorTexts.rowSpan, value: "\(item.rowSpan)")
+            Picker(PostLayoutEditorTexts.visibility, selection: Binding {
+                item.visibility
+            } set: { visibility in
+                tree.setting(visibility: visibility, isSingleLine: item.isSingleLine, of: id).map(onChange)
+            }) {
+                ForEach(PostLayout.Visibility.allCases, id: \.self) { visibility in
+                    Text(PostLayoutEditorTexts.title(of: visibility)).tag(visibility)
+                }
             }
-            Stepper(value: Binding { item.columnSpan } set: { tree.setting(rowSpan: item.rowSpan, columnSpan: $0, of: id).map(onChange) }, in: 1...PostLayoutFile.maximumColumns) {
-                LabeledContent(PostLayoutEditorTexts.columnSpan, value: "\(item.columnSpan)")
+            if case .part(let part) = id, PostLayoutPart.singleLineParts.contains(part) {
+                Toggle(PostLayoutEditorTexts.singleLine, isOn: Binding {
+                    item.isSingleLine
+                } set: { isSingleLine in
+                    tree.setting(visibility: item.visibility, isSingleLine: isSingleLine, of: id).map(onChange)
+                })
             }
         }
     }
 
+    /// グリッドの子では、余白と、結合する行数と列数を選ぶ。長さはグリッドの列で、揃えはグリッドの行で決まる。
     @ViewBuilder
-    private func paddingSection(_ item: PostLayoutTree.Item) -> some View {
-        Section(PostLayoutEditorTexts.padding) {
-            ForEach(Self.paddingSides, id: \.title) { side in
-                let value = item.padding[keyPath: side.keyPath]
-                Stepper(value: childBinding(item, value: value) { $0.padding[keyPath: side.keyPath] = $1 }, in: Self.spacingRange) {
-                    LabeledContent(side.title, value: PostLayoutEditorTexts.points(value))
-                }
+    private func gridChildSection(_ item: PostLayoutTree.Item) -> some View {
+        paddingSection(item)
+        Section {
+            countRow(PostLayoutEditorTexts.rowSpan, value: item.rowSpan, range: Self.spanRange) {
+                tree.setting(rowSpan: $0, columnSpan: item.columnSpan, of: id).map(onChange)
             }
+            countRow(PostLayoutEditorTexts.columnSpan, value: item.columnSpan, range: Self.spanRange) {
+                tree.setting(rowSpan: item.rowSpan, columnSpan: $0, of: id).map(onChange)
+            }
+        }
+    }
+
+    /// 余白は、4辺をボックスの図で決める（docs/appearance.mdの「余白のボックスの図」）。
+    private func paddingSection(_ item: PostLayoutTree.Item) -> some View {
+        Section {
+            paddingEditor(item)
+        }
+    }
+
+    private func paddingEditor(_ item: PostLayoutTree.Item) -> some View {
+        PaddingBoxEditor(
+            contentTitle: title,
+            range: Self.spacingRange,
+            value: { item.padding[keyPath: Self.paddingKeyPath($0)] },
+            set: { side, newValue in
+                // ドラッグのあいだに木が変わっても、今の木の子に当てる。
+                guard var changed = tree.item(id) else { return }
+                changed.padding[keyPath: Self.paddingKeyPath(side)] = newValue
+                set(changed)
+            },
+            selection: $paddingSide,
+            onFocus: { _ in layoutMark = nil },
+            marksPaddingBand: true
+        )
+    }
+
+    private var layoutBand: AppearanceLayoutBand? {
+        if let layoutMark { return .mark(layoutMark) }
+        guard let item = tree.item(id) else { return nil }
+        return .padding(AppearancePaddingBand(side: paddingSide, padding: item.padding))
+    }
+
+    private static func paddingKeyPath(_ side: PaddingBoxEditor.Side) -> WritableKeyPath<PostLayout.Padding, Double> {
+        switch side {
+        case .top: \.top
+        case .leading: \.leading
+        case .bottom: \.bottom
+        case .trailing: \.trailing
         }
     }
 
@@ -324,18 +371,22 @@ struct PostLayoutItemView: View {
             Picker(PostLayoutEditorTexts.length(in: axis), selection: lengthKindBinding(item)) {
                 Text(PostLayoutEditorTexts.lengthFit).tag(LengthKind.fit)
                 Text(PostLayoutEditorTexts.lengthFill).tag(LengthKind.fill)
-                Text(PostLayoutEditorTexts.fixedLength(in: axis)).tag(LengthKind.fixed)
+                Text(PostLayoutEditorTexts.fixedLength).tag(LengthKind.fixed)
             }
             if case .fixed(let value) = item.length {
-                Stepper(value: childBinding(item, value: value) { $0.length = .fixed($1) }, in: Self.lengthRange) {
-                    LabeledContent(PostLayoutEditorTexts.fixedLength(in: axis), value: PostLayoutEditorTexts.points(value))
+                numberRow(PostLayoutEditorTexts.fixedLength, value: value, range: Self.lengthRange) { newValue in
+                    var changed = item
+                    changed.length = .fixed(newValue)
+                    set(changed)
                 }
             }
+            paddingEditor(item)
         }
-        paddingSection(item)
         Section {
-            Stepper(value: childBinding(item, value: Double(item.priority)) { $0.priority = Int($1) }, in: Double(Self.priorityRange.lowerBound)...Double(Self.priorityRange.upperBound)) {
-                LabeledContent(PostLayoutEditorTexts.priority, value: "\(item.priority)")
+            countRow(PostLayoutEditorTexts.priority, value: item.priority, range: Self.priorityRange) { priority in
+                var changed = item
+                changed.priority = priority
+                set(changed)
             }
             if !item.isSpacer {
                 Toggle(PostLayoutEditorTexts.excludedFromAlignment, isOn: Binding {
@@ -358,7 +409,7 @@ struct PostLayoutItemView: View {
             }
         } set: { kind in
             var changed = item
-            // 決まった長さは、アイコンの大きさから始める。
+            // 固定値は、アイコンの大きさから始める。
             changed.length = switch kind {
             case .fit: .fit
             case .fill: .fill
@@ -368,22 +419,83 @@ struct PostLayoutItemView: View {
         }
     }
 
-    private static let paddingSides: [(title: String, keyPath: WritableKeyPath<PostLayout.Padding, Double>)] = [
-        (PostLayoutEditorTexts.paddingTop, \.top),
-        (PostLayoutEditorTexts.paddingLeading, \.leading),
-        (PostLayoutEditorTexts.paddingBottom, \.bottom),
-        (PostLayoutEditorTexts.paddingTrailing, \.trailing),
-    ]
 
-    private func childBinding(_ item: PostLayoutTree.Item, value: Double, _ apply: @escaping (inout PostLayoutTree.Item, Double) -> Void) -> Binding<Double> {
-        Binding { value } set: { value in
-            var changed = item
-            apply(&changed, value)
-            set(changed)
+    /// 長さの値の行。「投稿の見た目」と同じく、数字を直接打つ欄と＋−で変える。
+    private func numberRow(_ title: String, value: Double, range: ClosedRange<Double>, set: @escaping (Double) -> Void) -> some View {
+        HStack {
+            ScrubArea(range: range, value: { value }, set: set) {
+                Text(title)
+            }
+            NumberField(
+                title: title,
+                value: Binding { value } set: { set($0) },
+                range: range,
+                text: AppearanceValue.numberText(value),
+                unit: AppearanceValue.Unit.point.title
+            )
+        }
+    }
+
+    /// 数の値の行。打った数は整数に丸める。
+    private func countRow(_ title: String, value: Int, range: ClosedRange<Int>, set: @escaping (Int) -> Void) -> some View {
+        HStack {
+            ScrubArea(range: Double(range.lowerBound)...Double(range.upperBound), value: { Double(value) }, set: { set(Int($0.rounded())) }) {
+                Text(title)
+            }
+            NumberField(
+                title: title,
+                value: Binding { Double(value) } set: { set(Int($0.rounded())) },
+                range: Double(range.lowerBound)...Double(range.upperBound),
+                text: "\(value)"
+            )
         }
     }
 
     private func set(_ item: PostLayoutTree.Item) {
         tree.setting(length: item.length, padding: item.padding, priority: item.priority, excludedFromAlignment: item.excludedFromAlignment, of: id).map(onChange)
+    }
+}
+
+/// コンテナの画面の、見本に印を塗る選択肢の行（揃え方とすき間）。メニューを開くか名前を押すと、見本でその印を塗る。名前をもう一度押すとやめる。
+private struct LayoutMarkChoiceRow<Value: Hashable>: View {
+    let title: String
+    @Binding var selection: Value
+    let options: [(Value, String)]
+    let mark: AppearanceLayoutMark
+    @Binding var shownMark: AppearanceLayoutMark?
+    @Environment(\.appearanceEditing) private var appearanceEditing
+
+    var body: some View {
+        PopUpChoiceRow(
+            title: title,
+            selection: $selection,
+            options: options.map { (value: $0.0, title: $0.1, subtitle: nil) },
+            onOpen: show,
+            onTapTitle: {
+                if appearanceEditing?.showsLayoutBand == true, shownMark == mark {
+                    appearanceEditing?.showsLayoutBand = false
+                } else {
+                    show()
+                }
+            }
+        )
+    }
+
+    private func show() {
+        shownMark = mark
+        appearanceEditing?.showsLayoutBand = true
+    }
+}
+
+/// `trigger`が変わったら、見本に塗っている揃え方とすき間の帯をやめる。余白の帯は、余白のボックスの図が出し入れする。
+private struct LayoutBandReset<Trigger: Equatable>: View {
+    let trigger: Trigger
+    @Environment(\.appearanceEditing) private var appearanceEditing
+
+    var body: some View {
+        Color.clear
+            .onChange(of: trigger) {
+                appearanceEditing?.showsLayoutBand = false
+            }
     }
 }

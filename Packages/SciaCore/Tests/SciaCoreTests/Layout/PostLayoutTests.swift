@@ -27,12 +27,13 @@ struct PostLayoutTests {
         #expect(read == layout)
     }
 
-    /// 標準のレイアウトは、どの部品も1つずつ置く。コンパクトは、アクションバーだけを置かない。
+    /// 標準のレイアウトは、1行に並べるための部品（注意書きの文字、添付の記号）のほかを1つずつ置く。コンパクトは、さらにアクションバーを置かない。
     @Test func builtInLayoutsPlaceEveryPartOnce() {
         let standard = PostLayout.standard.parts
+        let compactOnly: Set<PostLayoutPart> = [.spoilerText, .attachmentSymbols]
         #expect(standard.count == Set(standard).count)
-        #expect(Set(standard) == Set(PostLayoutPart.allCases))
-        #expect(Set(PostLayout.compact.parts) == Set(PostLayoutPart.allCases).subtracting([.actionBar]))
+        #expect(Set(standard) == Set(PostLayoutPart.allCases).subtracting(compactOnly))
+        #expect(Set(PostLayout.compact.parts) == Set(PostLayoutPart.allCases).subtracting(compactOnly).subtracting([.actionBar]))
     }
 
     @Test func unknownPartsAreSkipped() throws {
@@ -49,7 +50,7 @@ struct PostLayoutTests {
         let layout = try PostLayoutFile.read(data).get()
         #expect(layout.parts == [.time, .body])
         guard case .stack(let root) = layout.root else {
-            Issue.record("箱が読めていない")
+            Issue.record("コンテナが読めていない")
             return
         }
         #expect(root.children.first?.length == .fit)
@@ -59,7 +60,7 @@ struct PostLayoutTests {
         let data = try Self.file(root: Self.stack([Self.stack([["part": "sparkles"]]), ["part": "body"]]))
         let layout = try PostLayoutFile.read(data).get()
         guard case .stack(let root) = layout.root else {
-            Issue.record("箱が読めていない")
+            Issue.record("コンテナが読めていない")
             return
         }
         #expect(root.children.count == 1)
@@ -128,7 +129,7 @@ struct PostLayoutTests {
         #expect(try PostLayoutFile.read(data).get().name == "1行")
     }
 
-    /// 標準のレイアウトを並べると、今の行と同じく、アイコンの上端は名前の字面の上端に揃い、名前の上の行はその上に、時刻は右端に来る。
+    /// 標準のレイアウトを並べると、今の行と同じく、アイコンの上端は名前の字面の上端に揃い、前置きはその上に、時刻は右端に来る。
     @Test func standardLayoutMatchesTheCurrentHeader() throws {
         let node = PostLayout.standard.stackNode { $0 == .s1 ? 4 : $0 == .s2 ? 8 : 12 }
         let shown: Set<PostLayoutPart> = [.contextText, .avatar, .name, .handle, .time, .body]
@@ -205,7 +206,7 @@ struct PostLayoutTests {
         #expect(right.leavesSpaceBelowAvatar)
         #expect(!right.placesAvatarBeforeText)
         #expect(!PostLayoutShape.layout(wrapsBelowAvatar: true, stacksNames: false, placesActionBar: true).placesAvatarBeforeText)
-        // 名前の上の行は出ない投稿が多いので、アイコンより前に置いても、文字の列より前にアイコンがあれば左に置いたと見る。
+        // 前置きは出ない投稿が多いので、アイコンより前に置いても、文字の列より前にアイコンがあれば左に置いたと見る。
         let contextFirst = PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, children: [
             .part(.contextText, length: .fit),
             .part(.avatar, length: .fit),
@@ -223,7 +224,7 @@ struct PostLayoutTests {
         let ensured = layout.ensuringFilterWarning()
         #expect(ensured.parts == [.name, .filterWarning, .media, .body])
         guard case .stack(let root) = ensured.root, case .stack(let inner) = root.children[1].node else {
-            Issue.record("箱が崩れている")
+            Issue.record("コンテナが崩れている")
             return
         }
         #expect(inner.children[0] == .part(.filterWarning, length: .fit))
@@ -244,12 +245,12 @@ struct PostLayoutTests {
 
     @Test func removingPartsDropsEmptyStacks() {
         let layout = PostLayout.standard.removing([.name, .handle, .time, .visibility, .edited])
-        #expect(Set(layout.parts) == Set(PostLayoutPart.allCases).subtracting([.name, .handle, .time, .visibility, .edited]))
+        #expect(Set(layout.parts) == Set(PostLayout.standard.parts).subtracting([.name, .handle, .time, .visibility, .edited]))
         #expect(PostLayout.standard.removing([.actionBar]) == .compact)
     }
 
-    /// 名前の上の行と名前の行のあいだだけを変え、名前の行と本文のあいだは変えない。
-    /// アイコンの下を空けない並べ方では、グリッドの行のあいだを変えるので、名前の行と本文のあいだも変わる。その並べ方は組み込みのプリセットにないので、ここでは確かめない。
+    /// 前置きと名前の行のあいだだけを変え、名前の行と本文のあいだは変えない。
+    /// アイコンの下を空けない並べ方では、グリッドの行のすき間を変えるので、名前の行と本文のあいだも変わる。その並べ方は組み込みのプリセットにないので、ここでは確かめない。
     @Test(arguments: shapes.filter(\.leavesSpaceBelowAvatar))
     func gapAfterContextChangesOnlyThatPair(layout: PostLayout) throws {
         let changed = layout.settingGap(after: .contextText, to: .length(3))
@@ -275,7 +276,7 @@ struct PostLayoutTests {
         }
     }
 
-    /// アイコンを箱で包んでも、部品の位置が同じなら、アイコンの下を空けているかと、文字の左に置いているかは変わらない。
+    /// アイコンをコンテナで包んでも、部品の位置が同じなら、アイコンの下を空けているかと、文字の左に置いているかは変わらない。
     @Test(arguments: [PostLayout.BoxKind.horizontal, .vertical, .grid])
     func wrappingTheAvatarKeepsTheSpaceBelowIt(axis: PostLayout.BoxKind) throws {
         let changed = try #require(PostLayoutTree(.standard).wrapping(.part(.avatar), in: axis)).layout
@@ -286,7 +287,7 @@ struct PostLayoutTests {
         #expect(changed.placesAvatarBeforeText)
     }
 
-    /// 横並びで名前の上の行と次の子のあいだを変えても、ほかの子の幅の割り当ては変えない。
+    /// 横並びで前置きと次の子のあいだを変えても、ほかの子の幅の割り当ては変えない。
     @Test func gapAfterContextKeepsOtherSlotsInARow() throws {
         let original = PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, gap: .length(8), children: [
             .part(.contextText, length: .fixed(50)),
@@ -299,13 +300,13 @@ struct PostLayoutTests {
         #expect(before.frames == after.frames)
     }
 
-    /// 箱のはみ出しの扱いは、書き出して読み戻しても変わらない。書いていなければ既定（表示する）にする。
+    /// コンテナのはみ出しの扱いは、書き出して読み戻しても変わらない。書いていなければ既定（表示する）にする。
     @Test(arguments: [PostLayout.Overflow.clip, .visible, .fade(8), .standard])
     func overflowSurvivesWritingAndReading(overflow: PostLayout.Overflow) throws {
         let layout = PostLayout(root: .stack(PostLayout.Stack(axis: .vertical, overflow: overflow, children: [.part(.body)])))
         #expect(try PostLayoutFile.read(PostLayoutFile.write(layout)).get() == layout)
         let unwritten = try PostLayoutFile.read(Self.file(root: Self.stack([["part": "body"]]))).get()
-        guard case .stack(let stack) = unwritten.root else { Issue.record("箱がない"); return }
+        guard case .stack(let stack) = unwritten.root else { Issue.record("コンテナがない"); return }
         #expect(stack.overflow == .visible)
     }
 }

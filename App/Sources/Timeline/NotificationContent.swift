@@ -9,7 +9,7 @@ extension TimelineViewController {
         guard isAppearancePreview else { return configuration }
         // プレビューの見本では、投稿と同じくリンクを選択する操作だけを残す。決まりはdocs/appearance.mdの「プレビュー」にある。
         switch configuration {
-        case let post as PostContentConfiguration: return Self.keepingOnlyLinks(post)
+        case let post as PostContentConfiguration: return Self.keepingPreviewActions(post)
         case let header as NotificationContentConfiguration: return Self.keepingOnlyLinks(header)
         default: return configuration
         }
@@ -44,7 +44,7 @@ extension TimelineViewController {
     }
 
     /// メンションや投票の終了など、投稿を読む通知。投稿として扱い、投稿の部品は「投稿の見た目」で描く。
-    /// 名前の上に足す、誰が何をしたかの行だけは、通知のための部品なので「通知の見た目」で描く。
+    /// 誰が何をしたかの前置きだけは、通知のための部品なので「通知の見た目」で描く。
     /// 投稿した人は通知を送った人と同じで、下の名前の行にアイコンが出るため、上の行にはアイコンを出さない。
     private func postConfiguration(for notification: MastodonNotification, status: Status, itemID: ItemID?, base: UIListContentConfiguration) -> PostContentConfiguration {
         var configuration = contentConfiguration(for: status, itemID: itemID, translatesBody: false, base: base)
@@ -72,8 +72,8 @@ extension TimelineViewController {
             accountName: settings.userDisplays.display(of: notification.account, in: settings).name
         )
         configuration.metrics.contextSpacing = settings.value(of: NotificationAppearanceCatalog.contextSpacing)
-        // 名前の上の行と名前の行のあいだは、通知の見た目で決める。投稿のレイアウトのすき間を、その値にする。
-        postContentBuilder(for: status).placeLayout(in: &configuration, placesActionBar: configuration.actionBar != nil, contextSpacing: configuration.metrics.contextSpacing)
+        // 前置きと名前の行のあいだは、通知の見た目で決める。投稿のレイアウトのすき間を、その値にする。
+        postContentBuilder(for: status, itemID: itemID).placeLayout(in: &configuration, placesActionBar: configuration.actionBar != nil, contextSpacing: configuration.metrics.contextSpacing)
         configuration.onOpenContextAccount = { [weak self] in self?.onOpenProfile?(notification.account) }
         configuration.contextTarget = userTarget(for: notification.account, id: .notification(notification.id))
         return configuration
@@ -261,7 +261,7 @@ extension TimelineViewController {
         let image = notificationAvatarKey(of: account, side: side).flatMap(avatarImages.requestImage(for:))
         let attachment = AvatarTextAttachment()
         attachment.source = image
-        attachment.image = Self.shapedAvatar(image, side: side, shape: content.shape, cornerRatio: content.cornerRatio)
+        attachment.image = Self.shapedAvatar(image, side: side, shape: content.shape)
         attachment.bounds = CGRect(x: 0, y: max((font.ascender + font.descender - side) / 2, -font.pointSize * GlyphMetrics.emBoxDescent), width: side, height: side)
         let string = NSMutableAttributedString(attachment: attachment)
         // 行の上の余白は、最初の文字の書体と絵文字の上端から測る（`GlyphMetrics.textTopInset(of:)`）。文はアイコンから始まることがあるので、書体を付けておく。
@@ -305,14 +305,11 @@ extension TimelineViewController {
         }
     }
 
-    private static func shapedAvatar(_ image: UIImage?, side: CGFloat, shape: AvatarShape, cornerRatio: CGFloat) -> UIImage {
+    private static func shapedAvatar(_ image: UIImage?, side: CGFloat, shape: AvatarShape) -> UIImage {
         let rect = CGRect(x: 0, y: 0, width: side, height: side)
-        return UIGraphicsImageRenderer(size: rect.size).image { _ in
-            let radius = switch shape {
-            case .circle: side / 2
-            case .roundedSquare: side * cornerRatio
-            }
-            UIBezierPath(roundedRect: rect, cornerRadius: radius).addClip()
+        let format = UIGraphicsImageRendererFormat.preferred()
+        let mask = AvatarIcon.shapeImage(size: rect.size, cornerRadius: shape.cornerRadius(side: side), format: format)
+        return UIGraphicsImageRenderer(size: rect.size, format: format).image { _ in
             if let image, image.size.width > 0, image.size.height > 0 {
                 // 正方形でない画像は、短い辺に合わせて中央を切り抜く。
                 let scale = side / min(image.size.width, image.size.height)
@@ -322,6 +319,7 @@ extension TimelineViewController {
                 UIColor.secondarySystemFill.setFill()
                 UIRectFill(rect)
             }
+            mask.draw(in: rect, blendMode: .destinationIn, alpha: 1)
         }
     }
 }

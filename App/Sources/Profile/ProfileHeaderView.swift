@@ -765,10 +765,7 @@ final class ProfileHeaderView: UIView {
             shape: content.avatarShape,
             animates: avatar.animates
         ))
-        avatarRingView.layer.cornerRadius = switch content.avatarShape {
-        case .circle: (Self.avatarSize + Self.avatarRing * 2) / 2
-        case .roundedSquare: Self.avatarSize * 0.2 + Self.avatarRing
-        }
+        avatarRingView.layer.cornerRadius = content.avatarShape.cornerRadius(side: Self.avatarSize) + Self.avatarRing
         loadBanner(account.headerStatic)
         avatarView.accessibilityValue = content.avatarDescription
         bannerView.accessibilityValue = content.headerDescription
@@ -1031,12 +1028,12 @@ final class ProfileHeaderView: UIView {
     }
 
     private func filterMenu(_ filter: ProfilePostsFilter) -> UIMenu {
-        let replies = UIAction(title: ProfileTexts.PostsFilter.showReplies, image: Self.checkImage(filter.showsReplies), attributes: .keepsMenuPresented) { [weak self] _ in
+        let replies = UIAction(title: ProfileTexts.PostsFilter.showReplies, image: MenuCheckImage.image(isOn: filter.showsReplies), attributes: .keepsMenuPresented) { [weak self] _ in
             var changed = filter
             changed.showsReplies.toggle()
             self?.onChangePostsFilter?(changed)
         }
-        let boosts = UIAction(title: ProfileTexts.PostsFilter.showBoosts, image: Self.checkImage(filter.showsBoosts), attributes: .keepsMenuPresented) { [weak self] _ in
+        let boosts = UIAction(title: ProfileTexts.PostsFilter.showBoosts, image: MenuCheckImage.image(isOn: filter.showsBoosts), attributes: .keepsMenuPresented) { [weak self] _ in
             var changed = filter
             changed.showsBoosts.toggle()
             self?.onChangePostsFilter?(changed)
@@ -1044,13 +1041,6 @@ final class ProfileHeaderView: UIView {
         return UIMenu(title: ProfileTexts.PostsFilter.menuTitle, children: [replies, boosts])
     }
 
-    /// メニューのチェック。UIActionのstateを使うと、どちらもオフにしたときにメニューがチェックの列を詰め、文字が左へ動く。
-    /// そのためチェックを画像として描き、オフでも同じ大きさの透明な画像で列を残す。
-    /// stateを使わないため、読み上げではメニューの各項目が選択済みと読まれない。いまの絞り込みは、ボタンのaccessibilityValueで伝える。
-    private static func checkImage(_ isOn: Bool) -> UIImage? {
-        let image = UIImage(systemName: "checkmark")
-        return isOn ? image : image?.withTintColor(.clear, renderingMode: .alwaysOriginal)
-    }
 
     /// URLがなければ、ヘッダー画像を出さずに下地の色のままにする。
     private func loadBanner(_ url: URL?) {

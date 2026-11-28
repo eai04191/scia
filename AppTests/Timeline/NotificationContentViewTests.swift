@@ -111,10 +111,9 @@ struct NotificationContentViewTests {
         #expect(element.accessibilityLabel?.hasPrefix(custom ? "Bobとほか2人が:blobcat:でリアクションしました" : "Bobとほか2人が👍でリアクションしました") == true)
     }
 
-    /// 名前の前に差し込むアイコンも、四角の角の丸さを「投稿の見た目」の設定に従わせる。角の丸さを0にすると、四隅も中央と同じ不透明度で塗る。
+    /// 名前の前に差し込むアイコンも、角の丸みを「投稿の見た目」の設定に従わせる。丸みを0にすると、四隅も中央と同じ濃さで塗る。
     @Test func headerAvatarFollowsCornerRatio() throws {
         let settings = AppSettings.isolated()
-        settings.appearance.avatarShape = .roundedSquare
         settings.setValue(0, for: AppearanceCatalog.avatarCornerRatio)
         let vc = TimelineViewController(settings: settings, refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, mediaImages: .offline, avatarImages: .offline)
         let bob = Account(id: "2", username: "bob", acct: "bob", displayName: "Bob", avatar: nil)
@@ -286,7 +285,7 @@ struct NotificationAppearanceTests {
         #expect(post.body.string.contains("\n"))
     }
 
-    /// メンションは投稿として描き、名前の上に足す誰が何をしたかの行だけを「通知の見た目」で描く。記号と文字のあいだは、投稿のレイアウトのすき間で並べる。
+    /// メンションは投稿として描き、誰が何をしたかの前置きだけを「通知の見た目」で描く。記号と文字のあいだは、投稿のレイアウトのすき間で並べる。
     @Test func mentionContextFollowsNotificationSettings() throws {
         typealias N = NotificationAppearanceCatalog
         let settings = AppSettings.isolated()

@@ -18,6 +18,11 @@ enum AnimatedImagePlayback {
         settings.animatesCustomEmojis && isAllowed
     }
 
+    /// 投稿の部品の文字列が、カスタム絵文字を動かすか。投稿の部品は、部品ごとの選択に従う（`AppSettings.animatesCustomEmojis(in:)`）。
+    static func animatesCustomEmojis(_ settings: AppSettings, in part: PostLayoutPart) -> Bool {
+        settings.animatesCustomEmojis(in: part) && isAllowed
+    }
+
     /// `isAllowed`が変わりうるときの通知。
     static let changeNotifications: [Notification.Name] = [
         UIAccessibility.reduceMotionStatusDidChangeNotification,

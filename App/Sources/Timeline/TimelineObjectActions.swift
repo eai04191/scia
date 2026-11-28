@@ -229,7 +229,7 @@ extension TimelineViewController {
             guard tree.menu(groups: defaultStatusMenuGroups(for: id, status: entry.targetStatus), includesFollowRequest: false).root != nil else { return nil }
             return PostSwipeButton(title: TimelineScreenTexts.swipeMenu, symbolName: item.symbolName)
         case .actionBar:
-            guard !settings.postLayout.parts.contains(.actionBar), canShowActionBar(in: entry) else { return nil }
+            guard settings.postLayout.opensActionBar, canShowActionBar(in: entry) else { return nil }
             let title = openActionBarItemID == id ? TimelineScreenTexts.closeActionBar : item.title
             return PostSwipeButton(title: title, symbolName: item.symbolName)
         case .status(let statusItem):

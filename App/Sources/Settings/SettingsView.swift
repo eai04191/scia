@@ -237,7 +237,7 @@ struct SettingsView: View {
                     .id(id)
             }
         case .appearance:
-            AppearanceEditorView(settings: current, opening: appearanceGroup)
+            AppearanceEditorView(settings: current, opening: appearanceGroup.flatMap(AppearancePage.init(urlName:)))
                 .onAppear { appearanceGroup = nil }
         case .notificationAppearance:
             NotificationAppearanceEditorView(settings: current, opening: appearanceGroup)

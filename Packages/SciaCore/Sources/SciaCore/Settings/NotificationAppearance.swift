@@ -18,17 +18,17 @@ public enum NotificationAppearanceCatalog {
 
     /// お気に入りやフォローなどの通知の、誰が何をしたかの行の文字。種類の記号もこの大きさで描く。
     public static let headerText = AppearanceValue(id: "notification.text.header", title: "文字", range: -40...40, step: 1, defaultValue: 2, unit: .textOffset)
-    /// 名前の前に差し込むアイコンの一辺。投稿の名前の上の行の、ブーストした人のアイコンと同じく、文字の大きさでは変えない。
+    /// 名前の前に差し込むアイコンの一辺。投稿の前置きの、ブーストした人のアイコンと同じく、文字の大きさでは変えない。
     public static let headerAvatarSize = AppearanceValue(id: "notification.headerAvatarSize", title: "名前の前のアイコンの大きさ", range: 0...200, step: 1, defaultValue: 18, role: .free)
     /// 名前の前に差し込むアイコンと、名前のgap。
     public static let headerAvatarNameSpacing = AppearanceValue(id: "notification.headerAvatarNameSpacing", title: "名前の前のアイコンと名前の間隔", range: 0...100, step: 1, spacing: .s1)
 
     // MARK: 種類の記号
 
-    /// 通知の種類を示す記号の大きさ。文字と同じく本文との差で持ち、iPhoneの文字サイズで一緒に大きくなる。メンションなどの名前の上の行の記号も同じ大きさにする。
+    /// 通知の種類を示す記号の大きさ。文字と同じく本文との差で持ち、iPhoneの文字サイズで一緒に大きくなる。メンションなどの前置きの記号も同じ大きさにする。
     public static let symbolText = AppearanceValue(id: "notification.text.symbol", title: "大きさ", range: -40...40, step: 1, defaultValue: 2, unit: .textOffset)
     /// 通知の種類を示す記号と、文字の列のあいだ。記号はアイコンの列の右端に揃えず、文字の列からこの幅だけ離して置く。
-    /// メンションなどの名前の上の行の記号も同じ幅で置き、通知のタイムラインの記号を縦に揃える。
+    /// メンションなどの前置きの記号も同じ幅で置き、通知のタイムラインの記号を縦に揃える。
     public static let symbolSpacing = AppearanceValue(id: "notification.symbolSpacing", title: "文字の列との間隔", range: 0...100, step: 1, spacing: .s1)
 
     // MARK: ハンドル
@@ -58,11 +58,11 @@ public enum NotificationAppearanceCatalog {
     /// 本文などと、引用のある投稿を示す1行のあいだ。
     public static let quotedNoteSpacing = AppearanceValue(id: "notification.quotedNoteSpacing", title: "引用のある投稿を示す行とのあいだ", range: 0...100, step: 1, spacing: .s3)
 
-    // MARK: メンションなどの名前の上の行
+    // MARK: メンションなどの前置き
 
-    /// メンションなどの投稿として出す通知で、名前の上に足す、誰が何をしたかの行の文字。
+    /// メンションなどの投稿として出す通知で、誰が何をしたかの前置きの文字。
     public static let contextText = AppearanceValue(id: "notification.text.context", title: "文字", range: -40...40, step: 1, defaultValue: 0, unit: .textOffset)
-    /// メンションなどの名前の上の行と、投稿の名前の行のあいだ。
+    /// メンションなどの前置きと、投稿の名前の行のあいだ。
     public static let contextSpacing = AppearanceValue(id: "notification.contextSpacing", title: "名前の行とのあいだ", range: 0...100, step: 1, spacing: .s2)
 
     /// 通知の行の上から下への並びで並べる。IDは`scia://settings/notification-appearance/<ID>`で分類の画面を開くときの名前。
@@ -72,7 +72,7 @@ public enum NotificationAppearanceCatalog {
         AppearanceGroup(id: "symbol", title: "種類の記号", values: [symbolText, symbolSpacing]),
         AppearanceGroup(id: "account", title: "フォローなどのハンドル", values: [accountText, accountSpacing]),
         AppearanceGroup(id: "quoted", title: "お気に入りやブーストで再掲する投稿", values: [quotedSpacing, quotedBodyText, quotedBodyLines, quotedMediaSpacing, quotedThumbnailSize, quotedThumbnailSpacing, quotedNoteText, quotedNoteSpacing]),
-        AppearanceGroup(id: "context", title: "メンションなどの名前の上の行", values: [contextText, contextSpacing]),
+        AppearanceGroup(id: "context", title: "メンションなどの前置き", values: [contextText, contextSpacing]),
     ]
 
     public static let values: [AppearanceValue] = groups.flatMap(\.values)

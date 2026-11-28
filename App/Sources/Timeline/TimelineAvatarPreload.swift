@@ -33,7 +33,7 @@ extension TimelineViewController {
         return [AvatarView.key(url: url, animates: content.animates, side: settings.value(of: AppearanceCatalog.avatarSize), scale: traitCollection.displayScale)]
     }
 
-    /// 投稿した人のアイコンと、ブーストなら名前の上の行に出すブーストした人のアイコン。
+    /// 投稿した人のアイコンと、ブーストなら前置きに出すブーストした人のアイコン。
     func avatarKeys(for status: Status) -> [AvatarImageKey] {
         let scale = traitCollection.displayScale
         var keys: [AvatarImageKey] = []

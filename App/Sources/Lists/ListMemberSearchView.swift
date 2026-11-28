@@ -88,7 +88,7 @@ struct ListMemberSearchView: View {
             toggle(account)
         } label: {
             CandidateRowLayout {
-                AvatarImage(url: display.avatarStatic, shape: settings.appearance.avatarShape)
+                AvatarImage(url: display.avatarStatic, shape: settings.avatarShape)
             } title: {
                 RichTextLabel(numberOfLines: 1, emojiImages: emojiImages, animatesEmojis: settings.animatesCustomEmojis, fadesTail: true) {
                     RichTextRenderer(font: .preferredFont(forTextStyle: .subheadline), textColor: .label, settings: settings, emojiImages: emojiImages, language: settings.glyphLanguageIdentifier())

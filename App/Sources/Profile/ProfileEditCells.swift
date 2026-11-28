@@ -502,15 +502,9 @@ final class ProfileEditImagesCell: UITableViewCell {
     private func refresh(fadesImages: Bool = false) {
         guard let shown else { return }
         let fades = fadesImages && imageFadeDuration > 0 && window != nil
-        avatarImageView.layer.cornerRadius = switch avatarShape {
-        case .circle: Self.avatarSize / 2
-        case .roundedSquare: Self.avatarSize * 0.2
-        }
+        avatarImageView.layer.cornerRadius = avatarShape.cornerRadius(side: Self.avatarSize)
         avatarImageView.layer.cornerCurve = .continuous
-        avatarRing.layer.cornerRadius = switch avatarShape {
-        case .circle: (Self.avatarSize + Self.ring * 2) / 2
-        case .roundedSquare: Self.avatarSize * 0.2 + Self.ring
-        }
+        avatarRing.layer.cornerRadius = avatarShape.cornerRadius(side: Self.avatarSize) + Self.ring
         avatarRing.layer.cornerCurve = .continuous
         let avatar = image(for: .avatar, change: shown.avatar, replaced: shown.replaced, has: shown.hasAvatar)
         let header = image(for: .header, change: shown.header, replaced: shown.replaced, has: shown.hasHeader)

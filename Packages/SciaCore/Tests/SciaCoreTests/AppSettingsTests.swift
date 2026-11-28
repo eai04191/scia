@@ -227,7 +227,6 @@ struct AppSettingsTests {
         let settings = AppSettings(defaults: try makeDefaults())
         #expect(settings.appearance.contextNameStyle == .nameOnly)
         #expect(settings.appearance.statusTimeStyle == .relative)
-        #expect(settings.appearance.avatarShape == .roundedSquare)
         #expect(settings.appearance.linkCardThumbnailSide == .left)
         #expect(settings.appearance.glyphLanguage == .automatic)
         #expect(settings.appearance.emojiStyle == .system)
@@ -321,7 +320,6 @@ struct AppSettingsTests {
         let settings = AppSettings(defaults: defaults)
         settings.appearance.contextNameStyle = .acctOnly
         settings.appearance.statusTimeStyle = .absolute
-        settings.appearance.avatarShape = .circle
         settings.appearance.linkCardThumbnailSide = .right
         settings.appearance.glyphLanguage = .traditionalChinese
         settings.appearance.emojiStyle = .twemoji
@@ -331,7 +329,6 @@ struct AppSettingsTests {
         let restored = AppSettings(defaults: defaults)
         #expect(restored.appearance.contextNameStyle == .acctOnly)
         #expect(restored.appearance.statusTimeStyle == .absolute)
-        #expect(restored.appearance.avatarShape == .circle)
         #expect(restored.appearance.linkCardThumbnailSide == .right)
         #expect(restored.appearance.glyphLanguage == .traditionalChinese)
         #expect(restored.appearance.emojiStyle == .twemoji)
@@ -491,7 +488,7 @@ struct AppSettingsTests {
         #expect(AppSettings(defaults: defaults).value(of: AppearanceCatalog.bodyText) == 4)
     }
 
-    /// 名前の上の行は狭いので、ブーストした人は名前だけを既定にする。
+    /// 前置きは狭いので、ブーストした人は名前だけを既定にする。
     @Test func contextNameStyleDefaultsToNameOnly() throws {
         let defaults = try makeDefaults()
         #expect(AppSettings(defaults: defaults).appearance.contextNameStyle == .nameOnly)
@@ -544,7 +541,7 @@ struct AppSettingsTests {
         }
         dictionary["contextNameStyle"] = "none"
         dictionary["contextNameStyle"] = "none"
-        dictionary["avatarShape"] = "circle"
+        dictionary["linkCardThumbnailSide"] = "right"
         let hidden = AppearanceChoices(stored: try JSONSerialization.data(withJSONObject: dictionary))
         #expect(!hidden.showsCustomEmojis)
         let revealed = hidden.revealingAllParts
@@ -557,16 +554,16 @@ struct AppSettingsTests {
         #expect(!revealed.showsSeparators)
         #expect(revealed.contextNameStyle == AppearanceChoices().contextNameStyle)
         #expect(revealed.contextNameStyle == AppearanceChoices().contextNameStyle)
-        #expect(revealed.avatarShape == .circle)
+        #expect(revealed.linkCardThumbnailSide == .right)
     }
 
     /// 読めない値（名前を変えた選択肢など）がある項目だけを既定値に戻し、ほかの項目は保存した値のまま読む。
     @Test func appearanceChoicesDropOnlyUnreadableFields() throws {
-        let data = Data(#"{"showsReadMore":false,"contextNameStyle":"removedStyle","avatarShape":"circle"}"#.utf8)
+        let data = Data(#"{"showsReadMore":false,"contextNameStyle":"removedStyle","linkCardThumbnailSide":"right"}"#.utf8)
         let choices = AppearanceChoices(stored: data)
 
         #expect(!choices.showsReadMore)
-        #expect(choices.avatarShape == .circle)
+        #expect(choices.linkCardThumbnailSide == .right)
         #expect(choices.contextNameStyle == AppearanceChoices().contextNameStyle)
     }
 

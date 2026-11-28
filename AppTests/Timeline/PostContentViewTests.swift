@@ -394,7 +394,7 @@ struct PostContentViewTests {
 }
 
 extension PostContentViewTests {
-    /// アイコンと名前の上の行のタップで開くプロフィールは、VoiceOverでは投稿の要素の操作で開く。
+    /// アイコンと前置きのタップで開くプロフィールは、VoiceOverでは投稿の要素の操作で開く。
     @Test func profilesOpenFromVoiceOverActions() throws {
         let original = try status(content: "<p>元の投稿</p>")
         let base = try status(content: "")
@@ -416,7 +416,7 @@ extension PostContentViewTests {
         #expect(opened == ["author", "booster"])
     }
 
-    /// 返信のラベルのように選択できない名前の上の行には、プロフィールを開く操作を付けない。
+    /// 返信のラベルのように押せない前置きには、プロフィールを開く操作を付けない。
     @Test func contextWithoutAccountHasNoProfileAction() throws {
         var configuration = makeViewController().contentConfiguration(for: try status(content: "<p>短い</p>"), base: .cell())
         configuration.onOpenAccount = {}

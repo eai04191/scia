@@ -493,7 +493,7 @@ final class ProfileController {
             showsRelationshipActivity: isRelationshipSlow,
             tab: store.tab,
             postsFilter: store.postsFilter,
-            avatarShape: settings.appearance.avatarShape,
+            avatarShape: settings.avatarShape,
             animatesAvatar: settings.animatesAvatars,
             animatesCustomEmojis: settings.animatesCustomEmojis,
             glyphLanguage: settings.glyphLanguageIdentifier(),
@@ -521,7 +521,7 @@ final class ProfileController {
             endorsements: ProfileEndorsementsShelfView.Content(
                 accounts: isRevealed && settings.showsProfileEndorsements ? store.endorsements : [],
                 hasMore: store.hasMoreEndorsements,
-                avatarShape: settings.appearance.avatarShape,
+                avatarShape: settings.avatarShape,
                 animatesAvatars: settings.animatesAvatars,
                 animatesCustomEmojis: settings.animatesCustomEmojis,
                 glyphLanguage: settings.glyphLanguageIdentifier(),

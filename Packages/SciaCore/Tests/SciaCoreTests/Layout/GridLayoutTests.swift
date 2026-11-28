@@ -58,8 +58,8 @@ struct GridLayoutTests {
         #expect(withoutAvatar.frames[.body] == CGRect(x: 0, y: 0, width: 300, height: 60))
     }
 
-    /// 横並びで先頭の子を左端の基準から外すと、グリッドのマスでは外れなかった子の左端をマスの左端にそろえ、外した子を左へはみ出させる。
-    /// はみ出した子はグリッドの枠の中なので、はみ出しの扱いを受けない。
+    /// 「整列の基準にしない」子は横並びの幅に数えず、残りの最初の子の左に置く。マスでは、残りの最初の子の左端がマスの左端に来て、付けた子はマスの外に出る。
+    /// 外に出た子はグリッドの枠の中なので、グリッドのはみ出しの扱いを受けない。
     @Test func excludedLeadingChildHangsOutOfTheCell() throws {
         let contextRow = Node.stack(StackLayoutStack(axis: .horizontal, alignment: .firstBaseline, overflow: .visible, children: [
             StackLayoutChild(.part(.contextSymbol), length: .fit, excludedFromAlignment: true),
@@ -81,7 +81,7 @@ struct GridLayoutTests {
         #expect(result.overflows[.contextSymbol] == nil)
     }
 
-    /// 縦並びでも、左に揃える並びなら、左端の基準から外した子を左へはみ出させる。外れなかった子に渡す幅は変えない。
+    /// 縦並びの中の横並びでも、「整列の基準にしない」子は残りの最初の子の左に出る。残りの子に渡す幅は変えない。
     @Test func excludedLeadingChildHangsInVerticalStack() throws {
         let row = Node.stack(StackLayoutStack(axis: .horizontal, alignment: .firstBaseline, overflow: .visible, children: [
             StackLayoutChild(.part(.contextSymbol), length: .fit, excludedFromAlignment: true),
@@ -110,7 +110,7 @@ struct GridLayoutTests {
 
     // MARK: レイアウトとファイル
 
-    /// グリッド、空白、またぐ数は、書き出して読み戻しても変わらない。
+    /// グリッド、空白、結合する数は、書き出して読み戻しても変わらない。
     @Test(arguments: [PostLayout.standard, .compact] + [(true, false), (false, true), (true, true)].map { PostLayout.standard(wrapsBelowAvatar: $0.0, stacksNames: $0.1) })
     func gridSurvivesWritingAndReading(layout: PostLayout) throws {
         #expect(try PostLayoutFile.read(PostLayoutFile.write(layout)).get() == layout)
@@ -195,7 +195,7 @@ struct GridLayoutTests {
         #expect(PostLayoutEditorTexts.cell(row: 2, rowSpan: 1, column: 0, columnSpan: 2) == "A3:B3")
     }
 
-    /// グリッドの列のあいだは、子が部品と空白だけなら段1、箱を含めば段2。行のあいだは段2。
+    /// グリッドの列のすき間は、子が部品と空白だけなら段1、コンテナを含めば段2。行のすき間は段2。
     @Test func tidyingGrid() throws {
         let tree = PostLayoutTree(PostLayout(root: .grid(PostLayout.Grid(columns: [.fit, .fill], columnGap: .length(9), rowGap: .length(9), children: [.spacer, .part(.avatar), .part(.body)]))))
         let tidied = try #require(tree.tidyingSpacing(in: tree.root.id))
@@ -205,7 +205,7 @@ struct GridLayoutTests {
 
     // MARK: 指摘への対応
 
-    /// 名前の上の行の部品をすべて外して箱が空になっても、箱のあったマスに空白を残し、アイコンのマスをずらさない。
+    /// 前置きの部品をすべて外してコンテナが空になっても、コンテナのあったマスに空白を残し、アイコンのマスをずらさない。
     @Test func removingAllContextPartsKeepsAvatarCell() throws {
         var tree = PostLayoutTree(.standard)
         let before = try #require(tree.cell(of: .part(.avatar)))
@@ -215,7 +215,7 @@ struct GridLayoutTests {
         #expect(tree.cell(of: .part(.avatar)) == before)
     }
 
-    /// グリッドの子を囲んでほどくと、またぐ数も子に戻る。
+    /// グリッドの子を囲んで解除すると、結合する数も子に戻る。
     @Test func unwrappingRestoresSpans() throws {
         let layout = PostLayout(root: .grid(PostLayout.Grid(columns: [.fit, .fill], children: [
             PostLayout.Child(.part(.avatar), rowSpan: 2, columnSpan: 2), .part(.body),
@@ -245,7 +245,7 @@ struct GridLayoutTests {
         #expect(try #require(result.frames[.body]).minY >= #require(result.frames[.avatar]).maxY)
     }
 
-    /// グリッドの子の箱が読めずに空になっても、空白にしてマスを残す。
+    /// グリッドの子のコンテナが読めずに空になっても、空白にしてマスを残す。
     @Test func unreadableBoxInGridKeepsItsCell() throws {
         let text = #"{"version":2,"root":{"grid":{"columns":["fit","fill"],"children":[{"stack":{"axis":"vertical","children":[{"part":"futurePart"}]}},{"part":"body"},{"part":"avatar"}]}}}"#
         let layout = try PostLayoutFile.read(Data(text.utf8)).get()
@@ -267,7 +267,7 @@ struct GridLayoutTests {
         #expect(calls == 1)
     }
 
-    /// 出ていない列の決まった幅とすき間は、中身に合わせる列の幅から引かない。
+    /// 出ていない列の固定幅とすき間は、中身に合わせる列の幅から引かない。
     @Test func hiddenFixedColumnDoesNotNarrowFitColumn() throws {
         let node = Node.grid(StackLayoutGrid(columns: [.fixed(200), .fit], columnSpacing: 8, children: [
             StackLayoutChild(.part(.name)), StackLayoutChild(.part(.body)),
@@ -279,7 +279,7 @@ struct GridLayoutTests {
     }
 
     /// 標準のレイアウトからアイコンを外すと、記号は行の左の余白へはみ出すが、ルートのグリッドは既定の表示するなので、記号を切らずに見せる。
-    /// 名前の上の行の箱はぼかすが、左へはみ出させた記号は箱の枠の中として扱うので、右へはみ出した文字にだけかかる。
+    /// 前置きのコンテナはぼかすが、左へはみ出させた記号はコンテナの枠の中として扱うので、右へはみ出した文字にだけかかる。
     @Test func contextSymbolStaysVisibleWithoutAvatar() throws {
         let layout = PostLayout.standard.removing([.avatar])
         let result = try #require(StackLayout.layout(layout.stackNode { _ in 4 }, width: 100) { part, width in
@@ -299,7 +299,7 @@ struct GridLayoutTests {
     /// ベースラインで揃えるグリッドを、上端で揃える横並びに置いても、外へ返す上端の基準は最初の行の子の上端にする。
     @Test func baselineGridReportsVisualTopToParent() throws {
         let grid = Node.grid(StackLayoutGrid(columns: [.fill], alignment: .firstBaseline, children: [StackLayoutChild(.part(.name))]))
-        let root = Node.stack(StackLayoutStack(axis: .horizontal, alignment: .start, children: [StackLayoutChild(grid), StackLayoutChild(.part(.avatar), length: .fit)]))
+        let root = Node.stack(StackLayoutStack(axis: .horizontal, alignment: .textTop, children: [StackLayoutChild(grid), StackLayoutChild(.part(.avatar), length: .fit)]))
         let result = try #require(StackLayout.layout(root, width: 300) { part, width in
             part == .avatar ? StackLayoutMeasure(size: CGSize(width: 40, height: 40)) : StackLayoutMeasure(size: CGSize(width: width, height: 20), visualTop: 3, visualBottom: 4, firstBaseline: 16)
         })
@@ -324,7 +324,7 @@ struct GridLayoutTests {
         #expect(bodyCalls == bodyWidths.count)
     }
 
-    /// 名前の上の行の文字を置かず、記号だけを置いたレイアウトでも、通知の行で名前の上の行と名前の行のあいだを変えられる。
+    /// 前置きの文字を置かず、記号だけを置いたレイアウトでも、通知の行で前置きと名前の行のあいだを変えられる。
     @Test func contextGapWithoutContextText() throws {
         let layout = PostLayout.standard.removing([.contextText, .boosterAvatar]).settingGapAfterContext(to: .length(30))
         let result = try #require(StackLayout.layout(layout.stackNode { _ in 4 }, width: 300) { part, _ in
@@ -337,7 +337,7 @@ struct GridLayoutTests {
         #expect(try #require(result.frames[.name]).minY - #require(result.frames[.contextSymbol]).maxY == 30)
     }
 
-    /// ドラッグで並べ替えて空白しか残らなくなった箱は、メニューで外したときと同じく消す。
+    /// ドラッグで並べ替えて空白しか残らなくなったコンテナは、メニューで外したときと同じく消す。
     @Test func rearrangingPrunesSpacerOnlyBox() throws {
         let layout = PostLayout(root: .stack(PostLayout.Stack(axis: .vertical, children: [
             PostLayout.Child(.grid(PostLayout.Grid(columns: [.fit, .fill], children: [.spacer, .part(.name)]))),
@@ -354,9 +354,10 @@ struct GridLayoutTests {
         #expect(try PostLayoutFile.read(PostLayoutFile.write(changed.layout)).get() == changed.layout)
     }
 
-    /// 右に寄せた横並びで先頭の子を左端の基準から外しても、隣に合わせて伸ばしたときに、外れなかった子の左端をマスの左端にそろえたままにする。
-    @Test func stretchedHangingRowKeepsItsAlignment() throws {
-        let row = Node.stack(StackLayoutStack(axis: .horizontal, justification: .end, overflow: .visible, children: [
+    /// 右に寄せた横並びでは、「整列の基準にしない」子を除いた中身を右に寄せ、付けた子はその左に置く。付けた子は寄せる幅に数えない。
+    @Test(arguments: [(StackLayoutStack<PostLayoutPart>.Justification.end, CGFloat(200)), (.center, 100)])
+    func justifiedRowPlacesExcludedChildBeforeContent(justification: StackLayoutStack<PostLayoutPart>.Justification, nameX: CGFloat) throws {
+        let row = Node.stack(StackLayoutStack(axis: .horizontal, justification: justification, overflow: .visible, children: [
             StackLayoutChild(.part(.contextSymbol), length: .fit, excludedFromAlignment: true),
             StackLayoutChild(.part(.name), length: .fit, spacingBefore: 4),
         ]))
@@ -368,10 +369,28 @@ struct GridLayoutTests {
             default: StackLayoutMeasure(size: CGSize(width: 40, height: 100))
             }
         })
-        #expect(result.frames[.name]?.minX == 0)
+        #expect(result.frames[.name]?.minX == nameX)
+        #expect(result.frames[.contextSymbol]?.maxX == nameX - 4)
     }
 
-    /// ドラッグで名前の上の行の部品をすべてほかの箱へ移しても、箱のあったマスに空白を残し、アイコンのマスをずらさない。
+    /// 「整列の基準にしない」子は、横並びの外に出ても、その横並びのはみ出しの扱い（切る・ぼかす）を受けない。
+    @Test func excludedChildIsNotClippedByItsRow() throws {
+        let row = Node.stack(StackLayoutStack(axis: .horizontal, overflow: .fade(20), children: [
+            StackLayoutChild(.part(.contextSymbol), length: .fit, excludedFromAlignment: true),
+            StackLayoutChild(.part(.contextText), length: .fit, spacingBefore: 4),
+        ]))
+        let node = Node.grid(StackLayoutGrid(columns: [.fit, .fill], overflow: .visible, children: [
+            StackLayoutChild(.part(.avatar)),
+            StackLayoutChild(row),
+        ]))
+        let result = try #require(StackLayout.layout(node, width: 300, measure: Self.measure))
+        let symbol = try #require(result.frames[.contextSymbol])
+        let text = try #require(result.frames[.contextText])
+        #expect(symbol.maxX == text.minX - 4)
+        #expect(result.overflows[.contextSymbol] == nil)
+    }
+
+    /// ドラッグで前置きの部品をすべてほかのコンテナへ移しても、コンテナのあったマスに空白を残し、アイコンのマスをずらさない。
     @Test func draggingAllContextPartsKeepsAvatarCell() throws {
         var tree = PostLayoutTree(.standard)
         let before = try #require(tree.cell(of: .part(.avatar)))
@@ -389,7 +408,7 @@ struct GridLayoutTests {
         #expect(tree.cell(of: .part(.avatar)) == before)
     }
 
-    /// またいで伸ばした箱の中身を下に寄せても、次の行と重ねない。
+    /// またいで伸ばしたコンテナの中身を下に寄せても、次の行と重ねない。
     @Test func stretchedSpanningBoxDoesNotOverlapNextRow() throws {
         let box = Node.stack(StackLayoutStack(axis: .vertical, justification: .end, children: [StackLayoutChild(.part(.time), length: .fit)]))
         let node = Node.grid(StackLayoutGrid(columns: [.fit, .fill], children: [

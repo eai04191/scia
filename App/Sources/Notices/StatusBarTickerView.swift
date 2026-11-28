@@ -901,7 +901,7 @@ final class StatusBarTickerView: UIView, UILargeContentViewerInteractionDelegate
                 avatar.widthAnchor.constraint(equalToConstant: metrics.avatarSide),
                 avatar.heightAnchor.constraint(equalToConstant: metrics.avatarSide),
             ])
-            avatar.apply(AvatarView.Content(url: settings.userDisplays.display(of: item.account, in: settings).avatarStatic, shape: settings.appearance.avatarShape, animates: false))
+            avatar.apply(AvatarView.Content(url: settings.userDisplays.display(of: item.account, in: settings).avatarStatic, shape: settings.avatarShape, animates: false))
             if metrics.badgesSymbol {
                 left.addArrangedSubview(Self.badged(avatar, with: symbol, side: metrics.avatarSide))
                 // 右下にはみ出す記号の分を空ける。

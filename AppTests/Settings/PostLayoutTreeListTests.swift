@@ -24,14 +24,14 @@ struct PostLayoutTreeListTests {
         return (window, controller, list)
     }
 
-    /// 木の箱と部品を、開いた状態で1行ずつ並べ、置いていない部品と空白は最後の節に並べる。
+    /// 木のコンテナと部品を、開いた状態で1行ずつ並べ、置いていない部品と空白は最後の節に並べる。
     @Test func listsEveryNodeAndUnplacedParts() throws {
         let tree = PostLayoutTree(.compact)
         let (window, _, list) = try laidOut(tree)
         defer { window.isHidden = true }
         #expect(list.numberOfItems(inSection: 0) == Self.nodeCount(tree.root))
         #expect(list.numberOfItems(inSection: 1) == tree.unplacedParts.count + 1)
-        #expect(tree.unplacedParts == [.actionBar])
+        #expect(tree.unplacedParts == [.spoilerText, .attachmentSymbols, .actionBar])
     }
 
     /// 木が変わったら並べ直す。部品を外すと木の節から消え、置いていない部品の節に出る。
@@ -43,6 +43,7 @@ struct PostLayoutTreeListTests {
         controller.update(removed)
         list.layoutIfNeeded()
         #expect(list.numberOfItems(inSection: 0) == Self.nodeCount(removed.root))
-        #expect(list.numberOfItems(inSection: 1) == 2)
+        #expect(list.numberOfItems(inSection: 1) == removed.unplacedParts.count + 1)
+        #expect(removed.unplacedParts.contains(.time))
     }
 }

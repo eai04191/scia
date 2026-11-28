@@ -161,7 +161,7 @@ struct PostHeaderLayoutTests {
         #expect(abs(plainGap - largeGap) < 0.5, "名前だけ \(plainGap) 絵文字と時刻 \(largeGap)")
     }
 
-    /// 名前の上の行の高さは、その行があるときとないときの、中身の位置の差。アイコンを置かないレイアウトでも同じ。スレッドを開くときに中身の位置を合わせるのに使う。
+    /// 前置きの高さは、その行があるときとないときの、中身の位置の差。アイコンを置かないレイアウトでも同じ。スレッドを開くときに中身の位置を合わせるのに使う。
     @Test(arguments: [false, true])
     func contextHeightIsTheShiftOfTheContent(removesAvatar: Bool) throws {
         let settings = AppSettings.isolated()
@@ -177,7 +177,7 @@ struct PostHeaderLayoutTests {
         #expect(abs(boosted.view.contextHeight - (boostedName.minY - plainName.minY)) < 0.5, "\(boosted.view.contextHeight)")
     }
 
-    /// アイコンを、アイコンより狭い決まった幅の箱に入れると、アイコンは縮めずに箱の扱いではみ出した分を見せる。本文は箱のすぐ右から始める。
+    /// アイコンを、アイコンより狭い固定幅のコンテナに入れると、アイコンは縮めずにコンテナの扱いではみ出した分を見せる。本文はコンテナのすぐ右から始める。
     @Test(arguments: [(PostLayout.Overflow.fade(20), [0, 0, 40, 60, 60] as [Double]), (.clip, [0, 0, 60, 60]), (.visible, [])])
     func avatarWiderThanFixedBoxFollowsTheBox(overflow: PostLayout.Overflow, locations: [Double]) throws {
         let configuration = try configuration {
@@ -201,7 +201,7 @@ struct PostHeaderLayoutTests {
         #expect((view.hitTest(hidden, with: nil) === avatar) == locations.isEmpty)
     }
 
-    /// 入りきらない名前は、標準のレイアウトの箱の扱い（ぼかす、20pt）で、名前とハンドルの箱の枠の手前20ptからぼかす。名前と時刻のあいだは、今までと同じく最小のすき間を取る。
+    /// 入りきらない名前は、標準のレイアウトのコンテナの扱い（ぼかす、既定のぼかす幅）で、名前とハンドルのコンテナの枠の手前、その幅からぼかす。名前と時刻のあいだは、今までと同じく最小のすき間を取る。
     @Test(arguments: [false, true])
     func longNameFadesAtTheBoxEdge(stacksNames: Bool) throws {
         let configuration = try configuration(displayName: String(repeating: "とても長い名前", count: 10)) { $0.useStandardLayout(stacksNames: stacksNames) }
@@ -212,7 +212,7 @@ struct PostHeaderLayoutTests {
         let visibleEnd = name.convert(CGPoint(x: locations[3], y: 0), to: view).x
         let time = try #require(view.previewFrames()[.time]?.first)
 
-        #expect(abs(locations[3] - locations[2] - 20) < 0.5, "\(locations)")
+        #expect(abs(locations[3] - locations[2] - PostLayout.Overflow.defaultFadeWidth) < 0.5, "\(locations)")
         #expect(abs(time.minX - visibleEnd - configuration.metrics.nameTimeSpacing) < 0.5, "\(visibleEnd) \(time)")
     }
 
@@ -248,7 +248,7 @@ struct PostHeaderLayoutTests {
         #expect(abs(name - body) < 0.5, "名前 \(name) 本文 \(body)")
     }
 
-    /// アイコンを右に置くと、名前の上の行の記号は行の左の余白の内側の先頭に置き、名前の行の枠は文字の列（アイコンの左）に収める。
+    /// アイコンを右に置くと、前置きの記号は行の左の余白の内側の先頭に置き、名前の行の枠は文字の列（アイコンの左）に収める。
     /// アイコンが左にある前提で求めると、記号は左の余白の外へはみ出し、枠はアイコンの下まで伸びる。
     @Test func avatarOnTheRightKeepsHeaderInsideTheTextColumn() throws {
         let settings = AppSettings.isolated()

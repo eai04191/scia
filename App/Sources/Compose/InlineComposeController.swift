@@ -1631,7 +1631,7 @@ final class InlineComposeController: NSObject {
     private func accountIcon(for choice: AccountChoice) -> UIImage {
         let side = AvatarIcon.menuSide
         let scale = bar.traitCollection.displayScale
-        let shape = settings.appearance.avatarShape
+        let shape = settings.avatarShape
         if let url = choice.avatarURL,
            let cached = avatarImages.cachedImage(for: AvatarView.key(url: url, animates: false, side: side, scale: scale)),
            let icon = AvatarIcon.image(cached, side: side, shape: shape) {

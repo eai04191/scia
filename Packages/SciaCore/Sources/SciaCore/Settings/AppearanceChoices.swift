@@ -4,13 +4,12 @@ public import Foundation
 /// 変わったかは既定の値（`AppearanceChoices()`）と比べ、既定に戻すときは既定の値を入れる。項目を並べ直さずに済むよう、1つの値にまとめている。
 public struct AppearanceChoices: Codable, Hashable, Sendable {
     public var statusTimeStyle: StatusTimeStyle = .relative
-    /// 名前の上の行で、ブーストした人の表示名とacctをどう並べるか。
+    /// 前置きで、ブーストした人の表示名とacctをどう並べるか。
     public var contextNameStyle: StatusNameStyle = .nameOnly
     /// 漢字とかなを描く字形。投稿に日本語・中国語・韓国語の言語が付いていれば、そちらを優先する。
     public var glyphLanguage: GlyphLanguage = .automatic
     /// 本文や名前のUnicodeの絵文字を描く絵。
     public var emojiStyle: EmojiStyle = .system
-    public var avatarShape: AvatarShape = .roundedSquare
     /// リンクカードのサムネイルを置く端。
     public var linkCardThumbnailSide: LinkCardThumbnailSide = .left
     /// タイムラインの投稿の添付ファイルを、本文の下に並べるか、本文の右に小さく出すか。
@@ -31,7 +30,7 @@ public struct AppearanceChoices: Codable, Hashable, Sendable {
     public var boldsLinkCardTitle = true
     /// タイムラインの投稿と投稿のあいだに区切り線を引く。
     public var showsSeparators = true
-    /// 返信の名前の上に、返信先を示すラベルを出す。
+    /// 返信の前置きに、返信先を示すラベルを出す。
     public var showsReplyLabel = true
     /// 返信と返信先の行のアイコンを、線でつなぐ。
     public var showsReplyLines = true
@@ -53,10 +52,25 @@ public struct AppearanceChoices: Codable, Hashable, Sendable {
     public var reactionGlowLightFavouriteColor: ReactionGlowLightFavouriteColor = .orange
     /// アクションバーの返信、ブースト、お気に入りのボタンに件数を添える。
     public var showsActionBarCounts = true
-    /// 本文、注意書き、投票の選択肢、引用とXの投稿のカードの本文のカスタム絵文字を出す。出さなければ、ショートコードの文字も出さない。絵文字のリアクションのボタンは変えない。
+    /// 本文のカスタム絵文字を出す。出さなければ、ショートコードの文字も出さない。
     public var showsCustomEmojis = true
-    /// 名前、名前の上の行、引用のカードの作者の名前のカスタム絵文字を出す。出さなければ、ショートコードの文字も出さない。
+    /// 名前のカスタム絵文字を出す。出さなければ、ショートコードの文字も出さない。
     public var showsNameCustomEmojis = true
+    /// 前置き、注意書き、注意書きの文字、投票の選択肢、引用とXの投稿の囲みのカスタム絵文字を出す。部品ごとに持つ（docs/appearance.mdの「項目の並び」）。
+    public var showsContextCustomEmojis = true
+    public var showsSpoilerCustomEmojis = true
+    public var showsSpoilerTextCustomEmojis = true
+    public var showsPollCustomEmojis = true
+    public var showsQuoteCustomEmojis = true
+    /// 部品ごとの、アニメーションするカスタム絵文字を動かすか。選んでいなければnilで、サーバーの設定に従う。`animatesCustomEmojis`は、投稿の部品の外に効く。
+    public var animatesNameCustomEmojis: Bool?
+    public var animatesContextCustomEmojis: Bool?
+    public var animatesBodyCustomEmojis: Bool?
+    public var animatesSpoilerCustomEmojis: Bool?
+    public var animatesSpoilerTextCustomEmojis: Bool?
+    public var animatesPollCustomEmojis: Bool?
+    public var animatesQuoteCustomEmojis: Bool?
+    public var animatesReactionCustomEmojis: Bool?
     /// 切った本文の末尾に「続きを読む」を出す。出さなくても本文は切り、その場では広げられない。
     public var showsReadMore = true
     /// 添付ファイルを、開く前にぼかすか。選んでいなければnilで、サーバーの設定に従う（`AppSettings.mediaDisplay`）。

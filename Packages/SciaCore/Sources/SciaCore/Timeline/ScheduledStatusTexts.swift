@@ -18,7 +18,7 @@ public enum ScheduledStatusTexts {
     /// 選んでから決めるまでの間に、予約の日時が今から5分を切ったときの理由。
     public static let tooSoon = "予約の日時は今から5分より後にしてください。"
 
-    /// 名前の上の行に書く、予約の中身の種類。
+    /// 前置きに書く、予約の中身の種類。
     public enum ContextPart: Sendable {
         case reply
         case quote
@@ -33,7 +33,7 @@ public enum ScheduledStatusTexts {
         }
     }
 
-    /// 名前の上の行の文。返信、引用、投票の予約なら、そのことを並べて書く。
+    /// 前置きの文。返信、引用、投票の予約なら、そのことを並べて書く。
     public static func context(_ parts: [ContextPart]) -> String {
         parts.map(\.title).joined(separator: "・")
     }

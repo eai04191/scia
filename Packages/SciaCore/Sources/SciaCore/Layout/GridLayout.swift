@@ -1,6 +1,6 @@
 public import CoreGraphics
 
-/// 列と行を持つ箱。子は並び順に、1行目の左のマスから右へ詰める。決まりはdocs/post-layout.mdの「グリッド」にある。
+/// 列と行を持つコンテナ。子は並び順に、1行目の左のマスから右へ詰める。決まりはdocs/post-layout.mdの「グリッド」にある。
 public struct StackLayoutGrid<Part: Hashable & Sendable>: Sendable {
     /// 列ごとの幅の決め方。
     public var columns: [StackLayoutChild<Part>.Length]
@@ -10,6 +10,8 @@ public struct StackLayoutGrid<Part: Hashable & Sendable>: Sendable {
     public var alignment: StackLayoutStack<Part>.Alignment
     public var overflow: StackLayoutStack<Part>.Overflow
     public var children: [StackLayoutChild<Part>]
+    /// 付けると、並べた結果にこのグリッドのガイド線を入れる。`StackLayoutStack.guideTag`と同じ。
+    public var guideTag: [Int]?
 
     public init(columns: [StackLayoutChild<Part>.Length], columnSpacing: CGFloat = 0, rowSpacing: CGFloat = 0, alignment: StackLayoutStack<Part>.Alignment = .start, overflow: StackLayoutStack<Part>.Overflow = .clip, children: [StackLayoutChild<Part>]) {
         self.columns = columns
@@ -64,7 +66,7 @@ public struct StackLayoutGrid<Part: Hashable & Sendable>: Sendable {
 
 extension StackLayout {
     /// 出ている子と、そのマスと、測った結果と、左へはみ出させる幅と、測るときに広げた幅。
-    private typealias GridItem<Part: Hashable & Sendable> = (index: Int, cell: StackLayoutGrid<Part>.Cell, result: StackLayoutResult<Part>, hang: CGFloat, extra: CGFloat)
+    private typealias GridItem<Part: Hashable & Sendable> = (index: Int, cell: StackLayoutGrid<Part>.Cell, result: StackLayoutResult<Part>)
 
     static func grid<Part>(_ grid: StackLayoutGrid<Part>, width: CGFloat, height: CGFloat?, measure: Measurer<Part>, replaying: Bool) -> StackLayoutResult<Part>? {
         let cells = grid.placement()
@@ -76,8 +78,7 @@ extension StackLayout {
             measuredChildren[index, default: [:]][width] = result
             return result
         }
-        let hangs = grid.alignment == .start || grid.alignment == .firstBaseline
-        guard let (columnWidths, items) = gridColumns(grid, cells: cells, width: width, hangs: hangs, measure: measureChild) else { return nil }
+        guard let (columnWidths, items) = gridColumns(grid, cells: cells, width: width, measure: measureChild) else { return nil }
         var columnX: [CGFloat] = []
         var x: CGFloat = 0
         for (column, columnWidth) in columnWidths.enumerated() {
@@ -87,15 +88,10 @@ extension StackLayout {
         }
         let totalWidth = x
         let cellWidth = { (cell: StackLayoutGrid<Part>.Cell) in gridCellWidth(cell, columnWidths: columnWidths, spacing: grid.columnSpacing) }
-        let anchor: (StackLayoutMeasure) -> CGFloat = switch grid.alignment {
-        case .start: { $0.resolvedAlignmentTop }
-        case .center: { ($0.visualTop + $0.size.height - $0.visualBottom) / 2 }
-        case .end: { $0.size.height - $0.visualBottom }
-        case .firstBaseline: { $0.firstBaseline ?? $0.resolvedAlignmentTop }
-        }
+        let anchor = grid.alignment.anchor
         let rowCount = (cells.map { $0.row + $0.rowSpan }.max() ?? 0)
-        // 行ごとの、揃えの基準線と、高さと、行の上端から見た目の上端と下端まで。
-        // 揃えの基準線と見た目の上端は、その行から始まる子で決める。高さと見た目の下端は、1行だけを取る子で決め、またぐ子は最後にまたいだ行に足す。
+        // 行ごとの、整列の基準線と、高さと、行の上端から見た目の上端と下端まで。
+        // 整列の基準線と見た目の上端は、その行から始まる子で決める。高さと見た目の下端は、1行だけを取る子で決め、またぐ子は最後にまたいだ行に足す。
         var lines: [CGFloat] = Array(repeating: 0, count: rowCount)
         var heights: [CGFloat] = Array(repeating: 0, count: rowCount)
         var visualTops: [CGFloat] = Array(repeating: 0, count: rowCount)
@@ -141,7 +137,7 @@ extension StackLayout {
                 tops = rowTops()
             }
         }
-        // 最後にまたいだ行の下端まで伸ばす箱は、縦並びで伸ばした箱と同じく、枠の下端を見た目の下端にする。伸ばした箱は中身を寄せた分だけ見た目の端が動くため。
+        // 最後にまたいだ行の下端まで伸ばすコンテナは、縦並びで伸ばしたコンテナと同じく、枠の下端を見た目の下端にする。伸ばしたコンテナは中身を寄せた分だけ見た目の端が動くため。
         var stretchedRows = Set<Int>()
         for item in items where grid.children[item.index].node.isBox {
             let lastRow = lastShownRow(of: item.cell)
@@ -154,22 +150,33 @@ extension StackLayout {
         }
         var frames: [Part: CGRect] = [:]
         var overflows: [Part: StackLayoutOverflow] = [:]
+        var guides: [StackLayoutGuide<Part>] = []
+        var slotGuides: [StackLayoutGuide<Part>.Slot] = []
         for item in items {
             let child = grid.children[item.index]
             let top = tops[item.cell.row] + lines[item.cell.row] - anchor(item.result.measure)
             var result = item.result
-            // 箱は、最後にまたいだ行の下端まで伸ばす。測ったときと同じ幅で並べ直し、伸ばすのは高さだけにする。
+            // コンテナは、最後にまたいだ行の下端まで伸ばす。測ったときと同じ幅で並べ直し、伸ばすのは高さだけにする。
             if child.node.isBox {
                 let lastRow = lastShownRow(of: item.cell)
                 let target = tops[lastRow] + heights[lastRow] - top
                 if target > result.measure.size.height + 0.5,
-                   let stretched = layout(child, width: cellWidth(item.cell) + item.extra, height: target, measure: measure, replaying: true) {
+                   let stretched = layout(child, width: cellWidth(item.cell), height: target, measure: measure, replaying: true) {
                     result = stretched
                 }
             }
-            let placed = fittingBox(result, of: child, slot: cellWidth(item.cell) + item.hang).offsetBy(dx: columnX[item.cell.column] - item.hang, dy: top)
+            let placed = fittingBox(result, of: child, slot: cellWidth(item.cell)).offsetBy(dx: columnX[item.cell.column], dy: top)
             frames.merge(placed.frames) { $1 }
             overflows.merge(placed.overflows) { $1 }
+            if !placed.guides.isEmpty { guides += placed.guides }
+            if grid.guideTag != nil {
+                let lastRow = lastShownRow(of: item.cell)
+                let slotTop = tops[item.cell.row]
+                slotGuides.append(.init(
+                    frame: CGRect(x: columnX[item.cell.column], y: slotTop, width: cellWidth(item.cell), height: tops[lastRow] + heights[lastRow] - slotTop),
+                    content: StackLayoutGuide.content(of: child.node), index: item.index, cell: item.cell, parts: StackLayoutGuide.untaggedParts(of: child.node)
+                ))
+            }
         }
         guard let firstRow = shownRows.first else { return nil }
         let lastRow = shownRows.last ?? firstRow
@@ -184,7 +191,29 @@ extension StackLayout {
             firstBaseline: firstItems.lazy.compactMap { item in item.result.measure.firstBaseline.map { tops[firstRow] + lines[firstRow] - anchor(item.result.measure) + $0 } }.first,
             alignmentTop: alignmentTop
         )
-        return StackLayoutResult(measure: measured, frames: frames, overflows: overflows)
+        if let tag = grid.guideTag {
+            // 空白は測らないので`items`にないが、子として置いたマスなので、行と列が出ていれば枠を返す。
+            for (index, child) in grid.children.enumerated() where isSpacer(child.node) {
+                let cell = cells[index]
+                let lastRow = lastShownRow(of: cell)
+                guard shownRows.contains(cell.row), let width = columnWidths[cell.column] else { continue }
+                slotGuides.append(.init(
+                    frame: CGRect(x: columnX[cell.column], y: tops[cell.row], width: max(cellWidth(cell), width), height: tops[lastRow] + heights[lastRow] - tops[cell.row]),
+                    content: .spacer, index: index, cell: cell
+                ))
+            }
+            let columns = columnWidths.enumerated().compactMap { column, columnWidth in
+                columnWidth.map { StackLayoutGuide<Part>.Line(index: column, start: columnX[column], end: columnX[column] + $0) }
+            }
+            let rows = shownRows.map { StackLayoutGuide<Part>.Line(index: $0, start: tops[$0], end: tops[$0] + heights[$0]) }
+            var guide = StackLayoutGuide(tag: tag, kind: .grid, frame: CGRect(x: 0, y: 0, width: width, height: totalHeight), slots: slotGuides, columns: columns, rows: rows)
+            guide.alignmentLines = shownRows.map { tops[$0] + lines[$0] }
+            guide.verticalGaps = zip(shownRows, shownRows.dropFirst()).map { upper, lower in
+                StackLayoutGuide<Part>.Line(index: upper, start: tops[upper] + bottomEdges[upper], end: tops[lower] + visualTops[lower])
+            }
+            guides.insert(guide, at: 0)
+        }
+        return StackLayoutResult(measure: measured, frames: frames, overflows: overflows, guides: guides)
     }
 
     private static func isSpacer<Part>(_ node: StackLayoutNode<Part>) -> Bool {
@@ -197,11 +226,11 @@ extension StackLayout {
     }
 
     /// 列の幅と、出ている子をマスの幅で測った結果。出ている子のない列の幅はnil。
-    /// 中身に合わせる列は、1列だけを取る子を、ほかの出ている列の決まった長さとすき間を除いた幅で測り、いちばん広い幅にする。余りを使う列は残りを等分する。
+    /// 中身に合わせる列は、1列だけを取る子を、ほかの出ている列の固定値とすき間を除いた幅で測り、いちばん広い幅にする。余りを使う列は残りを等分する。
     /// ほかの子は、決まった列の幅で一度だけ測る。中身に合わせる列で先に測った子は、測った幅がマスの幅と同じか、部品で、マスに収まっていれば使い直す。
     /// グリッドを入れ子にしたときに、同じ部品を入れ子の深さに対して倍々の回数だけ測らないため。
     /// 出ている列は測るまで分からないので、まず中身のある列が出ているものとして決め、外れた列があれば決め直す。
-    private static func gridColumns<Part>(_ grid: StackLayoutGrid<Part>, cells: [StackLayoutGrid<Part>.Cell], width: CGFloat, hangs: Bool, measure: (Int, CGFloat) -> StackLayoutResult<Part>?) -> (widths: [CGFloat?], items: [GridItem<Part>])? {
+    private static func gridColumns<Part>(_ grid: StackLayoutGrid<Part>, cells: [StackLayoutGrid<Part>.Cell], width: CGFloat, measure: (Int, CGFloat) -> StackLayoutResult<Part>?) -> (widths: [CGFloat?], items: [GridItem<Part>])? {
         let columnCount = grid.columns.count
         guard columnCount > 0 else { return nil }
         let measurable = grid.children.indices.filter { !isSpacer(grid.children[$0].node) }
@@ -247,12 +276,7 @@ extension StackLayout {
                     fitted = measure(index, cellWidth)
                 }
                 guard let result = fitted else { continue }
-                // 左に揃える行では、左端の基準から外した子を持つ箱を、外した幅だけ広く測り直してはみ出させる。
-                if hangs, let hang = result.measure.alignmentLeading, hang > 0.5, let wider = measure(index, cellWidth + hang) {
-                    items.append((index, cell, wider, wider.measure.alignmentLeading ?? hang, hang))
-                } else {
-                    items.append((index, cell, result, 0, 0))
-                }
+                items.append((index, cell, result))
             }
             var actual = Set<Int>()
             for item in items {

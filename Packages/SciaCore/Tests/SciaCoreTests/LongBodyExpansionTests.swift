@@ -33,6 +33,15 @@ struct LongBodyExpansionTests {
         #expect(rule.visibleLines == 1)
     }
 
+    /// 広げた本文を戻すと、また切る。
+    @Test func collapsingCutsAgain() {
+        var expansion = LongBodyExpansion()
+        expansion.expand(.status(status().id))
+        #expect(expansion.truncation(forBodyOf: status(), isThreadFocus: false, rule: rule) == nil)
+        expansion.collapse(.status(status().id))
+        #expect(expansion.truncation(forBodyOf: status(), isThreadFocus: false, rule: rule) == rule)
+    }
+
     @Test func cutsPlainStatus() {
         #expect(LongBodyExpansion().truncation(forBodyOf: status(), isThreadFocus: false, rule: rule) == rule)
     }

@@ -40,7 +40,7 @@ struct PostBodyContent {
     var spoiler: Spoiler?
     /// 警告か注意書きで、本文から下を折りたたんでいる。
     var isCollapsed: Bool {
-        filterWarning?.isCollapsed == true || spoiler?.isCollapsed == true
+        filterWarning?.isCollapsed == true || (spoilerHidesContent && spoiler?.isCollapsed == true)
     }
     /// 出すボックス。上から警告、注意書きの順。警告で折りたたんでいる間は、注意書きを出さない。
     var shownBoxes: [Spoiler] {
@@ -92,6 +92,10 @@ struct PostBodyContent {
     var actionBar: PostActionBarContent?
     /// 上の部品と、アクションバーのあいだ。
     var actionBarSpacing: CGFloat = 0
+    /// 閉じた注意書きで、本文から下を隠す。投稿の行では、注意書きで隠すものをレイアウトの「表示」で決めるので、falseにする（docs/post-layout.mdの「表示」）。
+    var spoilerHidesContent = true
+    /// 本文を、折り返さず1行で描き、中身の幅で測る。
+    var isSingleLine = false
 }
 
 /// カードの選択と、カードの中の部品の選択で呼ぶ処理。引用とXの投稿で開く先が違うため、置く側が決める。
@@ -166,6 +170,8 @@ final class PostBodyView: UIView {
     private let mediaImages: MediaImageStore<UIImage>
     private let avatarImages: AvatarImageStore<UIImage>
     private let textLabel = LinkLabel()
+    /// 本文がコンテナの枠からはみ出したときのマスク。
+    private let textOverflowMask = CAGradientLayer()
     /// 本文の先頭の空きに重ねる、翻訳のマーク。
     private let translationMark = TranslationMarkView()
     /// 本文を最後に測ったときの、ラベルの上端から字面の上端までと、ラベルの下端から字面の下端までの距離。本文の上下のすき間は字面から測るので、プレビューで字面の枠を求めるのに使う。
@@ -270,6 +276,8 @@ final class PostBodyView: UIView {
             .spoiler: Self.shown(spoilerView)?.previewFrame(in: space),
             .spoilerButton: Self.shown(spoilerView)?.buttonPreviewFrame(in: space),
             .spoilerText: Self.shown(spoilerView)?.textPreviewFrame(in: space),
+            .filterWarning: Self.shown(filterWarningView)?.previewFrame(in: space),
+            .filterWarningButton: Self.shown(filterWarningView)?.buttonPreviewFrame(in: space),
             // 本文のない投稿は、ほかの部品がなければ空のラベルを置いているが、本文としては示さない。
             .bodyText: content?.text.length == 0 ? nil : textLabel.previewFrame(in: space),
             .truncatedBody: textLabel.isTruncatedByLength ? textLabel.previewFrame(in: space) : nil,
@@ -408,16 +416,26 @@ final class PostBodyView: UIView {
         [Self.shown(filterWarningView), Self.shown(spoilerView), Self.shown(textLabel)].compactMap(\.self).map(\.frame).reduce(CGRect.null) { $0.union($1) }
     }
 
-    /// 注意書きと本文のアニメーションするカスタム絵文字を動かすときに、アニメーション版を読み込むストア。nilなら動かさない。
+    /// 部品ごとの、アニメーションするカスタム絵文字を動かすときにアニメーション版を読み込むストア。ない部品は動かさない。
+    private var emojiImagesByPart: [PostLayoutPart: EmojiImageStore<UIImage>] = [:]
+
+    /// 持つ部品のどれでも、アニメーションするカスタム絵文字を動かす。nilなら動かさない。
     var emojiImages: EmojiImageStore<UIImage>? {
         get { textLabel.emojiImages }
-        set {
-            textLabel.emojiImages = newValue
-            spoilerView?.emojiImages = newValue
-            pollView?.emojiImages = newValue
-            embedView?.emojiImages = newValue
-        }
+        set { setEmojiImages(newValue, animating: Self.emojiParts) }
     }
+
+    /// `parts`の部品だけ、アニメーションするカスタム絵文字を動かす（docs/appearance.mdの「項目の並び」）。
+    func setEmojiImages(_ store: EmojiImageStore<UIImage>?, animating parts: Set<PostLayoutPart>) {
+        emojiImagesByPart = Dictionary(uniqueKeysWithValues: Self.emojiParts.intersection(parts).compactMap { part in store.map { (part, $0) } })
+        textLabel.emojiImages = emojiImagesByPart[.body]
+        spoilerView?.emojiImages = emojiImagesByPart[.spoiler]
+        pollView?.emojiImages = emojiImagesByPart[.poll]
+        embedView?.emojiImages = emojiImagesByPart[.quote]
+    }
+
+    /// カスタム絵文字を描く、持つ部品。
+    private static let emojiParts: Set<PostLayoutPart> = [.body, .spoiler, .poll, .quote, .reactions]
 
     init(mediaImages: MediaImageStore<UIImage>, avatarImages: AvatarImageStore<UIImage>) {
         self.mediaImages = mediaImages
@@ -432,6 +450,12 @@ final class PostBodyView: UIView {
         textLabel.onExpand = { [weak self] in self?.onExpandBody?() }
     }
 
+    /// `point`（`view`の座標）が、本文の文字の上で、リンクの外か。
+    func isBodyTextOutsideLinks(at point: CGPoint, in view: UIView) -> Bool {
+        let local = view.convert(point, to: textLabel)
+        return Self.shown(textLabel) != nil && textLabel.bounds.contains(local) && textLabel.link(at: local) == nil
+    }
+
     private static func shown<View: UIView>(_ view: View?) -> View? {
         view?.isHidden == false ? view : nil
     }
@@ -444,7 +468,7 @@ final class PostBodyView: UIView {
     private func loadedSpoilerView() -> SpoilerView {
         if let spoilerView { return spoilerView }
         let view = makeBoxView(kind: .contentWarning)
-        view.emojiImages = textLabel.emojiImages
+        view.emojiImages = emojiImagesByPart[.spoiler]
         spoilerView = view
         return view
     }
@@ -466,7 +490,7 @@ final class PostBodyView: UIView {
     private func loadedPollView() -> PollView {
         if let pollView { return pollView }
         let view = PollView()
-        view.emojiImages = textLabel.emojiImages
+        view.emojiImages = emojiImagesByPart[.poll]
         install(view)
         view.onAction = { [weak self] action in self?.onPollAction?(action) }
         pollView = view
@@ -598,7 +622,7 @@ final class PostBodyView: UIView {
     private func loadedEmbedView() -> EmbeddedPostView {
         if let embedView { return embedView }
         let view = EmbeddedPostView(store: mediaImages, avatarImages: avatarImages)
-        view.emojiImages = textLabel.emojiImages
+        view.emojiImages = emojiImagesByPart[.quote]
         view.opensLinksOnTapOnly = opensLinksOnTapOnly
         install(view)
         view.onSelectMedia = { [weak self] index, grid in self?.embedActions.selectMedia?(index, grid) }
@@ -764,7 +788,9 @@ final class PostBodyView: UIView {
 
     /// 同じ投稿の本文が編集で変わるなら、変わらない文字を前の位置から動かす準備をする。訳文との入れ替えは、先に呼ばれた`prepareTextReplacement`が動かす。
     private func prepareTextEditIfNeeded(from previous: PostBodyContent?, to content: PostBodyContent) {
-        guard animatesTextEdit, let previous, previous.statusID == content.statusID, previous.text.string != content.text.string, !textLabel.isPreparingTextReplacement else { return }
+        // 本文が出入りするとき（注意書きの開閉で、レイアウトから本文を外したり置いたりしたときなど）は、編集ではないので動かさない。
+        guard animatesTextEdit, let previous, previous.statusID == content.statusID, previous.text.string != content.text.string,
+              previous.text.length > 0, content.text.length > 0, !textLabel.isHidden, !textLabel.isPreparingTextReplacement else { return }
         textLabel.prepareTextEdit()
     }
 
@@ -799,7 +825,7 @@ final class PostBodyView: UIView {
         textLabel.hashtagAccount = content.hashtagAccount
         // 長い本文を切るときは、行数をラベルが幅から決める。
         if content.truncation == nil {
-            textLabel.numberOfLines = content.maximumLines
+            textLabel.numberOfLines = content.isSingleLine ? 1 : content.maximumLines
         }
         textLabel.truncation = content.truncation
         textLabel.showsReadMore = content.showsReadMore
@@ -859,7 +885,7 @@ final class PostBodyView: UIView {
         }
         let view = loadedReactionsView()
         view.isHidden = false
-        view.animatedEmojis = emojiImages
+        view.animatedEmojis = emojiImagesByPart[.reactions]
         view.transitionDuration = duration
         view.apply(reactions, style: style, animated: animatesReactionChange)
     }
@@ -1095,7 +1121,7 @@ extension PostBodyView {
 
     /// 本文の右に小さく出す添付ファイルを、本文と一緒に置くか。本文を置かないレイアウトでは、添付ファイルの場所に置く。
     private var placesBesideMediaWithBody: Bool {
-        !isPlacedByHost || layoutPlacesBody
+        (!isPlacedByHost || layoutPlacesBody) && content?.isSingleLine != true
     }
 
     /// 部品を`width`の中で測る。出さない部品はnil。決まりはdocs/post-layout.mdにある。
@@ -1111,7 +1137,7 @@ extension PostBodyView {
         case .reactions: measureReactions(width: width)
         case .filterNote: measureFilterNote(width: width)
         case .actionBar: Self.shown(actionBarView).map { Self.box($0, width: width) }
-        case .contextSymbol, .boosterAvatar, .contextText, .avatar, .name, .handle, .time, .visibility, .edited: nil
+        case .contextSymbol, .boosterAvatar, .contextText, .avatar, .name, .handle, .time, .visibility, .edited, .spoilerText, .attachmentSymbols: nil
         }
     }
 
@@ -1140,6 +1166,14 @@ extension PostBodyView {
     /// 本文。本文の右に小さく出す添付ファイルは、本文と一緒に測る。サムネイルの上端は、本文の1行目の字面の上端にそろえる。
     /// 下のすき間は、本文の字面とサムネイルの下端のうち下にあるほうから取り、自分の下端は、本文のラベルとサムネイルの下端のうち下にあるほうにする。
     private func measureBody(width: CGFloat) -> StackLayoutMeasure? {
+        if content?.isSingleLine == true {
+            guard !textLabel.isHidden else { return nil }
+            // 名前と同じく中身の幅で測り、はみ出させる。入りきらない分は、コンテナのはみ出しの扱いで決まる。
+            let textWidth = ceil(textLabel.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)).width)
+            let text = measureText(width: max(textWidth, 1))
+            textGlyphsInsets = (text.top, text.bottom)
+            return StackLayoutMeasure(size: CGSize(width: textWidth, height: text.height), visualTop: text.top, visualBottom: text.bottom, firstBaseline: text.baseline)
+        }
         let side = placesBesideMediaWithBody ? besideMediaSide : nil
         guard !textLabel.isHidden || side != nil else { return nil }
         let textWidth = side.map { max(width - $0 - (content?.mediaSpacing ?? 0), 0) } ?? width
@@ -1185,7 +1219,8 @@ extension PostBodyView {
     }
 
     /// 部品を、自分の座標の枠に置く。枠のない部品は動かさない。
-    func place(_ frames: [PostLayoutPart: CGRect]) {
+    /// - Parameter bodyOverflow: 本文がコンテナの枠からはみ出したときの見せ方。本文のラベルの座標で書く。
+    func place(_ frames: [PostLayoutPart: CGRect], bodyOverflow: StackLayoutOverflow? = nil) {
         let scale = traitCollection.displayScale > 0 ? traitCollection.displayScale : 1
         func aligned(_ rect: CGRect) -> CGRect {
             rect.pixelAligned(scale: scale)
@@ -1216,6 +1251,8 @@ extension PostBodyView {
                 let height = textLabel.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height
                 textLabel.frame = aligned(CGRect(x: frame.minX, y: frame.minY, width: textWidth, height: height))
             }
+            LayoutOverflowMask.apply(bodyOverflow, to: textLabel.layer, using: textOverflowMask)
+            textLabel.visibleBounds = bodyOverflow?.visible
             if let side, let mediaView = Self.shown(mediaView) {
                 let top = textLabel.isHidden ? 0 : textGlyphsInsets.top
                 mediaView.frame = aligned(CGRect(x: frame.maxX - side, y: frame.minY + top, width: side, height: side))

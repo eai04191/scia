@@ -179,10 +179,10 @@ extension AppSettings {
         for choice in AppearanceChoice.allCases {
             titles[AppearanceStorage.key(choice.field)] = choice.title
         }
-        for group in AppearanceCatalog.groups {
-            for value in group.values { titles[appearanceKey(value)] = "\(group.title) > \(value.title)" }
-            for choice in AppearanceChoice.choices(inGroup: group.id) {
-                titles[AppearanceStorage.key(choice.field)] = "\(group.title) > \(choice.title)"
+        for page in AppearancePage.all {
+            for value in page.values { titles[appearanceKey(value)] = "\(page.title) > \(value.title)" }
+            for choice in page.choices {
+                titles[AppearanceStorage.key(choice.field)] = "\(page.title) > \(choice.title)"
             }
         }
         for group in NotificationAppearanceCatalog.groups {

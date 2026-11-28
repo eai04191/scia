@@ -3,100 +3,117 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// 「投稿の見た目」。上にプレビューを固定し、下に投稿の部品ごとの分類を、投稿の上から下への並びで置く。
-/// 分類を選択すると、その分類の画面（`AppearanceGroupEditorView`）をプッシュする。決まりはdocs/appearance.mdにある。
+/// 「投稿の見た目」のトップの画面。上に見本、下にレイアウトの木を置き、木の下に部品に結び付かない分類と、レイアウトのファイルなどの節を置く。
+/// 木の部品の行を押すと、置き方と見た目を並べた部品の画面を開く。決まりはdocs/appearance.mdの「プレビュー」と、docs/post-layout.mdの「編集画面」にある。
 struct AppearanceEditorView: View {
     @Bindable var settings: AppSettings
     @State private var samples: AppearanceSamples
-    /// 開いたときにプッシュしておく分類の画面。
-    @State private var opened: AppearanceGroup.ID?
-    @State private var confirmsReset = false
-    /// すべて既定に戻した回数と、レイアウトを読み込んだ回数。値がまとめて変わるので、プレビューの高さを合わせ直す。
-    @State private var resets = 0
+    @State private var tree: PostLayoutTree
+    /// 木を変えた回数と、値がまとめて変わった回数。変えるたびに見本の高さを合わせ直す。
+    @State private var revision = 0
+    @State private var opened: Destination?
+    @State private var confirmsTidy = false
     /// レイアウトのファイルのピッカーを出している。
     @State private var importsLayout = false
     /// 読み込めなかったレイアウトのファイルの理由。
     @State private var layoutImportFailure: PostLayoutFile.ReadError?
     @Environment(\.colorScheme) private var colorScheme
 
-    /// - Parameter group: 開いたときに重ねておく分類の画面。
-    init(settings: AppSettings, opening group: AppearanceGroup.ID? = nil, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now) {
+    /// 重ねて開く画面。部品は置いていてもいなくても部品の画面、コンテナと空白は指定の画面にする。
+    enum Destination: Hashable {
+        case page(AppearancePage)
+        case node(PostLayoutTree.ID)
+    }
+
+    /// - Parameter page: 開いたときに重ねておく画面。
+    init(settings: AppSettings, opening page: AppearancePage? = nil, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now) {
         self.settings = settings
         _samples = State(initialValue: AppearanceSamples(settings: settings, tuning: tuning, now: now()))
-        _opened = State(initialValue: group)
+        _tree = State(initialValue: PostLayoutTree(settings.postLayout))
+        _opened = State(initialValue: page.map(Destination.page))
     }
 
     var body: some View {
         GeometryReader { geometry in
             VStack(spacing: 0) {
-                FittedAppearancePreview(
+                ZoomableAppearancePreviewArea(
                     timeline: samples.timeline,
-                    entries: samples.entries(colorScheme: colorScheme, groups: []),
-                    heightLimit: geometry.size.height * AppearanceGroupEditorView.previewHeightLimit,
-                    fitRevision: resets
+                    entries: samples.entries(colorScheme: colorScheme, elements: settings.appearanceSampleElements),
+                    settingsRevision: revision,
+                    sampleKey: settings.appearanceSampleElements,
+                    guideFocus: .overview,
+                    availableHeight: geometry.size.height
                 )
-                Divider()
-                Form {
-                    layoutSection
-                    Section {
-                        // どの分類の「〜を表示」にも効くので、分類の中には置かない。
-                        Toggle(isOn: $settings.appearance.revealsAllPartsInThread) {
-                            // インジケーターは名前の幅に足さない。足すと、変えていなくても名前が2行に折り返すため。
-                            Text(SettingsTexts.Appearance.revealsAllPartsInThread)
-                                .overlay(alignment: .trailing) {
-                                    ModifiedIndicator(isModified: settings.isRevealsAllPartsInThreadModified)
-                                        .offset(x: 10)
-                                }
+                PostLayoutTreeList(
+                    tree: tree,
+                    footer: footer,
+                    actions: PostLayoutTreeActions(
+                        change: apply,
+                        select: { id in opened = if case .part(let part) = id { .page(.part(part)) } else { .node(id) } },
+                        openPage: { opened = .page($0) },
+                        resetPage: { settings.reset($0) },
+                        setRevealsAllPartsInThread: { settings.appearance.revealsAllPartsInThread = $0 },
+                        resetRevealsAllPartsInThread: { settings.resetRevealsAllPartsInThread() },
+                        exportedLayout: { settings.postLayoutFileData },
+                        importLayout: { importsLayout = true },
+                        resetLayout: {
+                            settings.resetPostLayout()
+                            revision += 1
+                        },
+                        resetAll: {
+                            settings.resetAppearance()
+                            revision += 1
                         }
-                        .contextMenu {
-                            Button(SettingsTexts.Appearance.followParent(name: settings.parentPresetName), systemImage: "arrow.uturn.backward") {
-                                settings.resetRevealsAllPartsInThread()
-                            }
-                            .disabled(!settings.isRevealsAllPartsInThreadModified)
-                        }
-                    } footer: {
-                        Text(SettingsTexts.Appearance.revealsAllPartsInThreadFooter)
-                    }
-                    Section {
-                        ForEach(groups) { group in
-                            NavigationLink {
-                                AppearanceGroupEditorView(group: group, settings: settings)
-                            } label: {
-                                GroupLabel(title: group.title, isModified: settings.isAppearanceGroupModified(group))
-                            }
-                        }
-                    }
-                    Section {
-                        // 確認のポップオーバーを行の真ん中から出すため、ボタンを行の幅に広げる。
-                        Button(role: .destructive) {
-                            confirmsReset = true
-                        } label: {
-                            Text(AppearanceCatalog.resetAllTitle(parentName: settings.parentPresetName))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                            .disabled(!settings.isAppearanceModified)
-                            .confirmationDialog(AppearanceCatalog.resetAllConfirmation(parentName: settings.parentPresetName), isPresented: $confirmsReset, titleVisibility: .visible) {
-                                Button(AppearanceCatalog.resetTitle(parentName: settings.parentPresetName), role: .destructive) {
-                                    settings.resetAppearance()
-                                    resets += 1
-                                }
-                            }
-                    } footer: {
-                        Text(SettingsTexts.Appearance.footer)
-                    }
-                }
-            }
-        }
-        .navigationDestination(item: $opened) { id in
-            if id == AppearanceCatalog.layoutEditorID {
-                PostLayoutEditorView(settings: settings)
-            } else if let group = groups.first(where: { $0.id == id }) {
-                AppearanceGroupEditorView(group: group, settings: settings)
+                    )
+                )
+                .ignoresSafeArea(edges: .bottom)
             }
         }
         .navigationTitle(SettingsPage.appearance.title)
         .navigationBarTitleDisplayMode(.inline)
-        .task(.withoutRequests) { await samples.showAnimatedAvatarWhenReady(colorScheme: colorScheme, groups: []) }
+        .presetEditingSubtitle(settings)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                PostLayoutSamplePicker(selection: $settings.appearanceSampleElements)
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    confirmsTidy = true
+                } label: {
+                    Label(PostLayoutEditorTexts.tidySpacing, systemImage: "ruler")
+                }
+                .disabled(tree.isEmpty)
+                .confirmationDialog(PostLayoutEditorTexts.tidyConfirmation, isPresented: $confirmsTidy, titleVisibility: .visible) {
+                    Button(PostLayoutEditorTexts.tidy) {
+                        tree.tidyingSpacing(in: tree.root.id).map(apply)
+                    }
+                }
+            }
+        }
+        .onChange(of: settings.appearanceSampleElements) {
+            revision += 1
+        }
+        .navigationDestination(item: $opened) { destination in
+            switch destination {
+            case .page(.part(let part)):
+                PostLayoutItemView(id: .part(part), tree: tree, revision: revision, settings: settings, onChange: apply)
+            case .page(let page):
+                AppearancePageEditorView(title: page.title, page: page, settings: settings) { EmptyView() }
+            case .node(let id):
+                PostLayoutItemView(id: id, tree: tree, revision: revision, settings: settings, onChange: apply)
+            }
+        }
+        .onChange(of: settings.postLayout) { _, layout in
+            // 親に従わせたときや読み込んだときのように、この画面の外で変わったら、木を作り直す。
+            guard layout != tree.layout else { return }
+            tree = PostLayoutTree(layout)
+            revision += 1
+            // 作り直した木ではコンテナのIDが振り直されるので、開いているコンテナの指定の画面は閉じる。開いたままだと、別のコンテナを指す。
+            if case .node = opened {
+                opened = nil
+            }
+        }
+        .task(.withoutRequests) { await samples.showAnimatedAvatarWhenReady(colorScheme: colorScheme, elements: settings.appearanceSampleElements) }
         .fileImporter(isPresented: $importsLayout, allowedContentTypes: [.json]) { result in
             importLayout(result)
         }
@@ -111,37 +128,23 @@ struct AppearanceEditorView: View {
         }
     }
 
-    private var groups: [AppearanceGroup] {
-        AppearanceCatalog.groups
+    /// 木の下の節に出す状態。変えた項目の点もここで決める。
+    private var footer: PostLayoutTreeFooter {
+        PostLayoutTreeFooter(
+            modifiedPages: Set(AppearancePage.all.filter { settings.isModified($0) }),
+            revealsAllPartsInThread: settings.appearance.revealsAllPartsInThread,
+            isRevealsAllPartsInThreadModified: settings.isRevealsAllPartsInThreadModified,
+            isLayoutModified: settings.isPostLayoutModified,
+            isAppearanceModified: settings.isAppearanceModified,
+            parentName: settings.parentPresetName
+        )
     }
 
-    /// レイアウトの書き出しと読み込み。決まりはdocs/post-layout.mdの「プリセットとの関係」にある。
-    private var layoutSection: some View {
-        Section(SettingsTexts.Appearance.layoutSection) {
-            NavigationLink(SettingsTexts.Appearance.editLayout) {
-                PostLayoutEditorView(settings: settings)
-            }
-            ShareLink(item: PostLayoutFileItem(data: settings.postLayoutFileData), preview: SharePreview(SettingsTexts.Appearance.layoutFileName)) {
-                Text(SettingsTexts.Appearance.exportLayout)
-            }
-            Button {
-                importsLayout = true
-            } label: {
-                // インジケーターは名前の幅に足さない。足すと、変えていなくても名前が折り返すことがあるため。
-                Text(SettingsTexts.Appearance.importLayout)
-                    .overlay(alignment: .trailing) {
-                        ModifiedIndicator(isModified: settings.isPostLayoutModified)
-                            .offset(x: 10)
-                    }
-            }
-            .contextMenu {
-                Button(SettingsTexts.Appearance.followParent(name: settings.parentPresetName), systemImage: "arrow.uturn.backward") {
-                    settings.resetPostLayout()
-                    resets += 1
-                }
-                .disabled(!settings.isPostLayoutModified)
-            }
-        }
+    private func apply(_ changed: PostLayoutTree) {
+        guard changed != tree else { return }
+        tree = changed
+        revision += 1
+        settings.postLayout = changed.layout
     }
 
     /// 選んだファイルを読み込み、編集しているプリセットのレイアウトにする。読めなければ、レイアウトを変えずに理由を出す。
@@ -160,80 +163,235 @@ struct AppearanceEditorView: View {
         if let failure = settings.importPostLayout(data) {
             layoutImportFailure = failure
         } else {
-            resets += 1
+            revision += 1
         }
     }
 }
 
-/// 「投稿の見た目」の、1つの分類の画面。上にその分類の見本を固定し、下にその分類の項目を置く。
+/// 「投稿の見た目」の、1つの部品か分類の画面。上に見本を固定し、下に置き方の節（`placement`）と、その画面の項目を置く。決まりはdocs/appearance.mdの「プレビュー」にある。
 /// 最後に触った項目にしか要らない見本は、触っている間だけプレビューに足す。
-struct AppearanceGroupEditorView: View {
-    let group: AppearanceGroup
+struct AppearancePageEditorView<Placement: View>: View {
+    let title: String
+    /// 項目を並べる画面。コンテナと空白の指定の画面のように、見た目の項目を持たない画面ではnil。
+    let page: AppearancePage?
+    /// レイアウトを変えた回数。変えるたびに見本の高さを合わせ直す。
+    let revision: Int
+    /// ガイド線で濃くする対象。部品とコンテナの指定の画面で渡す。
+    let guideFocus: AppearanceGuideFocus?
+    /// 見本で帯にする、レイアウトの子の余白の辺。子の指定の画面で、余白のボックスの図の辺を選んだときに渡す。
+    let layoutBand: AppearanceLayoutBand?
     @Bindable var settings: AppSettings
+    let placement: Placement
     @State private var samples: AppearanceSamples
     /// 最後に触った項目。
     @State private var focused: AppearanceFocus?
+    /// 「詳しい項目」を開いたか。開いたら、画面を閉じるまで開いたままにする。
+    @State private var showsDetails = false
+    /// 名前を付けた値から選ぶ項目のうち、この画面で「カスタム」を選んだ項目。値が名前の付いた値になっても数値の行を出し続けるため、値からは決めない。
+    @State private var customValueItems: Set<AppearanceValue.ID> = []
+    /// 横のドラッグで値を変えている。見本を、変えた項目の所へ動かすのは離してからにする。
+    @State private var editing = AppearanceEditingState()
+    /// 余白のボックスの図で選んでいる辺。
+    @State private var paddingSide = PaddingBoxEditor.Side.top
     @Environment(\.colorScheme) private var colorScheme
 
-    init(group: AppearanceGroup, settings: AppSettings, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now) {
-        self.group = group
+    init(title: String, page: AppearancePage?, revision: Int = 0, guideFocus: AppearanceGuideFocus? = nil, layoutBand: AppearanceLayoutBand? = nil, settings: AppSettings, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now, @ViewBuilder placement: () -> Placement) {
+        self.title = title
+        self.page = page
+        self.revision = revision
+        self.guideFocus = guideFocus
+        self.layoutBand = layoutBand
         self.settings = settings
+        self.placement = placement()
         _samples = State(initialValue: AppearanceSamples(settings: settings, tuning: tuning, now: now()))
+        // 開いたときに名前のない値なら、「カスタム」を選んだ状態で始める。値が名前の付いた値になっても、数値の行を消さないため。
+        _customValueItems = State(initialValue: Set((page?.values ?? []).filter { item in
+            item.namedValues.map { $0.option(for: settings.value(of: item)) == nil } ?? false
+        }.map(\.id)))
     }
 
     var body: some View {
         GeometryReader { geometry in
             VStack(spacing: 0) {
-                FittedAppearancePreview(
+                ZoomableAppearancePreviewArea(
                     timeline: samples.timeline,
-                    entries: samples.entries(colorScheme: previewColorScheme, groups: [group.id], focus: focused),
+                    entries: samples.entries(colorScheme: previewColorScheme, elements: sampleElements, focus: focused),
                     interfaceStyle: focused?.colorScheme.map { $0 == .dark ? .dark : .light } ?? .unspecified,
-                    heightLimit: geometry.size.height * Self.previewHeightLimit
+                    settingsRevision: revision,
+                    sampleKey: sampleElements,
+                    highlight: highlight,
+                    guideFocus: guideFocus,
+                    layoutBand: editing.showsLayoutBand ? layoutBand : nil,
+                    isScrubbing: editing.isScrubbing,
+                    availableHeight: geometry.size.height
                 )
-                Divider()
                 Form {
-                    // 選んで決める項目のない分類では、中身のないセクションは描かれない。
+                    placement
+                    ForEach(page?.paddingBoxes ?? [], id: \.self) { box in
+                        Section {
+                            paddingBoxEditor(box)
+                        }
+                    }
+                    // 選んで決める項目のない画面では、中身のないセクションは描かれない。
                     Section {
                         ForEach(choices, id: \.self) { choice in
                             choiceRow(choice)
                         }
                     }
                     Section {
-                        ForEach(group.values) { item in
-                            AppearanceValueRow(
-                                item: item,
-                                settings: settings,
-                                isFocused: focused == .value(item),
-                                onFocus: { focused = .value(item) },
-                                onToggleFocus: { toggleFocus(.value(item)) }
-                            )
-                            .disabled(!AppearanceCatalog.isUsed(item, in: settings.appearance, layout: settings.postLayout))
+                        ForEach(page?.mainValues ?? []) { item in
+                            valueRows(item)
+                        }
+                    }
+                    if let detailValues = page?.detailValues, !detailValues.isEmpty {
+                        Section {
+                            if showsDetails {
+                                ForEach(detailValues) { item in
+                                    valueRows(item)
+                                }
+                            } else {
+                                Button {
+                                    showsDetails = true
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Text(SettingsTexts.Appearance.detailItems)
+                                        ModifiedIndicator(isModified: detailValues.contains(where: settings.isModified))
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+        .numberFieldDoneButton()
+        .environment(\.appearanceEditing, editing)
+        // 余白の帯と、ほかの項目の強調表示は、どちらか一方だけを出す。
+        .onChange(of: focused) { _, focus in
+            if focus != nil { editing.showsLayoutBand = false }
+        }
+        .onChange(of: editing.showsLayoutBand) { _, shows in
+            if shows { focused = nil }
+        }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            // 数字のキーボードには確定のキーがないため、閉じて打った値を確定するボタンを置く。
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button(SettingsTexts.done) {
-                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                }
+            ToolbarItem(placement: .topBarTrailing) {
+                PostLayoutSamplePicker(selection: $settings.appearanceSampleElements)
             }
         }
-        .navigationTitle(group.title)
-        .navigationBarTitleDisplayMode(.inline)
-        .task(.withoutRequests) { await samples.showAnimatedAvatarWhenReady(colorScheme: previewColorScheme, groups: [group.id], focus: focused) }
+        .task(.withoutRequests) { await samples.showAnimatedAvatarWhenReady(colorScheme: previewColorScheme, elements: sampleElements, focus: focused) }
         .presetEditingSubtitle(settings)
     }
 
-    /// 見本の高さの上限。画面の高さに対する割合。
-    static let previewHeightLimit: CGFloat = 0.42
+    /// 見本に足す要素。選んだ要素に、この画面を開いている間だけ、画面の項目に要る要素を足す（docs/appearance.mdの「見本の選び方」）。
+    private var sampleElements: Set<AppearanceSampleElement> {
+        settings.appearanceSampleElements.union(page?.sampleElements ?? [])
+    }
+
+    /// 触っている項目の、見本の中で示す場所（docs/appearance.mdの「強調表示」）。
+    private var highlight: AppearanceHighlight? {
+        switch focused {
+        case .value(let item): AppearanceHighlight(item)
+        case .choice(let choice): choice.highlight
+        case nil: nil
+        }
+    }
 
     /// 見本を描く外観。外観ごとにしか効かない項目を触っている間は、その外観で描く。端末と違う外観の項目では、値を変えても見た目が変わらないため。
     private var previewColorScheme: ColorScheme {
         focused?.colorScheme ?? colorScheme
+    }
+
+    /// 4辺の余白の項目を、ボックスの図で決める。辺を選ぶと、見本でその辺の余白を示す。
+    private func paddingBoxEditor(_ box: AppearancePaddingBox) -> some View {
+        func item(_ side: PaddingBoxEditor.Side) -> AppearanceValue {
+            switch side {
+            case .top: box.top
+            case .leading: box.leading
+            case .bottom: box.bottom
+            case .trailing: box.trailing
+            }
+        }
+        return PaddingBoxEditor(
+            contentTitle: box.contentTitle,
+            range: box.top.range,
+            step: box.top.step,
+            value: { settings.value(of: item($0)) },
+            set: { settings.setValue($1, for: item($0)) },
+            selection: $paddingSide,
+            onFocus: { focused = .value(item($0)) },
+            isModified: { settings.isModified(item($0)) },
+            onReset: { settings.reset([item($0)]) },
+            parentName: settings.parentPresetName
+        )
+    }
+
+    @ViewBuilder
+    private func valueRows(_ item: AppearanceValue) -> some View {
+        Group {
+            if let namedValues = item.namedValues {
+                namedValueRow(item, namedValues)
+                if choosesCustom(item, namedValues) {
+                    valueRow(item, title: namedValues.customValueTitle)
+                }
+            } else {
+                valueRow(item)
+            }
+        }
+        .disabled(!AppearanceCatalog.isUsed(item, in: settings.appearance, layout: settings.postLayout))
+    }
+
+    private func valueRow(_ item: AppearanceValue, title: String? = nil) -> some View {
+        AppearanceValueRow(
+            item: item,
+            settings: settings,
+            isFocused: focused == .value(item),
+            onFocus: { focused = .value(item) },
+            onToggleFocus: { toggleFocus(.value(item)) },
+            title: title
+        )
+    }
+
+    /// 値に名前が付いていなければ、選んでいなくても「カスタム」にする。親のプリセットに従わせて、名前のない値になったときなど。
+    private func choosesCustom(_ item: AppearanceValue, _ namedValues: AppearanceValue.NamedValues) -> Bool {
+        customValueItems.contains(item.id) || namedValues.option(for: settings.value(of: item)) == nil
+    }
+
+    private func namedValueRow(_ item: AppearanceValue, _ namedValues: AppearanceValue.NamedValues) -> some View {
+        let options = namedValues.options
+        let selection = Binding {
+            choosesCustom(item, namedValues) ? options.count : options.firstIndex { $0.value == settings.value(of: item) } ?? options.count
+        } set: { index in
+            if options.indices.contains(index) {
+                customValueItems.remove(item.id)
+                settings.setValue(options[index].value, for: item)
+            } else {
+                customValueItems.insert(item.id)
+            }
+            focused = .value(item)
+        }
+        let titles = options.map(\.title) + [SettingsTexts.Appearance.customValue]
+        return PopUpChoiceRow(
+            title: item.title,
+            selection: selection,
+            options: titles.enumerated().map { (value: $0.offset, title: $0.element, subtitle: nil) },
+            isModified: settings.isModified(item),
+            onOpen: { focused = .value(item) },
+            onTapTitle: { toggleFocus(.value(item)) }
+        )
+        .contextMenu {
+            Button(SettingsTexts.Appearance.followParent(name: settings.parentPresetName), systemImage: "arrow.uturn.backward") {
+                settings.reset([item])
+                if namedValues.option(for: settings.value(of: item)) == nil {
+                    customValueItems.insert(item.id)
+                } else {
+                    customValueItems.remove(item.id)
+                }
+                focused = .value(item)
+            }
+            .disabled(!settings.isModified(item))
+        }
     }
 
     /// 項目の名前をタップしたとき、その項目を触っている項目にする。触っている項目なら、やめる。
@@ -241,9 +399,9 @@ struct AppearanceGroupEditorView: View {
         focused = focused == focus ? nil : focus
     }
 
-    /// 数値ではなく選んで決める項目。その部品の項目の先頭に置く。何を、どの順で、どんな名前で並べるかは`AppearanceChoice`にある。
+    /// 数値ではなく選んで決める項目。その画面の項目の先頭に置く。何を、どの順で、どんな名前で並べるかは`AppearancePage`にある。
     private var choices: [AppearanceChoice] {
-        AppearanceChoice.choices(inGroup: group.id).filter { $0 != .drawsReactionGlowInHDR || ReactionGlowView.mayDrawInHDR }
+        (page?.choices ?? []).filter { $0 != .drawsReactionGlowInHDR || ReactionGlowView.mayDrawInHDR }
     }
 
     @ViewBuilder
@@ -289,6 +447,12 @@ struct AppearanceGroupEditorView: View {
     }
 }
 
+/// 「投稿の見た目」と「通知の見た目」の見本の枠。
+enum AppearancePreview {
+    /// 見本の高さの上限。画面の高さに対する割合。
+    static let heightLimit: CGFloat = 0.42
+}
+
 extension AppearanceFocus {
     /// この項目が効く外観。どちらの外観でも効く項目はnil。
     var colorScheme: ColorScheme? {
@@ -327,50 +491,37 @@ struct AppearanceValueRow: View {
     let onFocus: () -> Void
     /// 名前をタップしたときに呼ぶ。示していれば、示すのをやめる。
     let onToggleFocus: () -> Void
-    /// 値を入力している。入力している間は、打っている文字を値の欄に出す。
-    @FocusState private var isEditing: Bool
-    @State private var draft = ""
+    /// 行に出す名前。nilなら項目の名前。
+    var title: String?
 
     var body: some View {
         HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(item.title)
-                    ModifiedIndicator(isModified: settings.isModified(item))
-                }
-                if let note {
-                    Text(note)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            Spacer()
-            // ＋−では遠い値まで届きにくいので、値の欄に数字を直接打てるようにする。
-            HStack(spacing: 2) {
-                TextField(item.title, text: Binding { isEditing ? draft : numberText } set: { draft = $0 })
-                    .keyboardType(.decimalPad)
-                    .multilineTextAlignment(.trailing)
-                    .monospacedDigit()
-                    .foregroundStyle(isFocused ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                    .frame(width: 52)
-                    .focused($isEditing)
-                    .accessibilityLabel(item.title)
-                    .onChange(of: isEditing) { _, editing in
-                        if editing {
-                            draft = numberText
-                            onFocus()
-                        } else {
-                            commit()
-                        }
+            // 数値の欄とステッパーのほかの、行の空いている所から横にドラッグして値を変える（docs/appearance.mdの「スクラブ」）。
+            ScrubArea(range: item.range, step: item.step, value: { settings.value(of: item) }, set: { settings.setValue($0, for: item) }, onBegin: onFocus) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(title ?? item.title)
+                        ModifiedIndicator(isModified: settings.isModified(item))
                     }
-                if let unitText {
-                    Text(unitText)
-                        .foregroundStyle(.secondary)
+                    if let note {
+                        Text(note)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
-            Stepper(item.title, value: value, in: item.range, step: item.step)
-                .labelsHidden()
-                .modifier(StepperPercentValue(text: item.unit == .percent ? "\(numberText)%" : nil))
+            NumberField(
+                title: title ?? item.title,
+                value: value,
+                range: item.range,
+                step: item.step,
+                text: numberText,
+                unit: unitText,
+                isHighlighted: isFocused,
+                // 文字の大きさは実際の大きさで打つので、本文との差に直す。
+                valueFromInput: { number in role.map { Double(typography.offset(for: $0, standardPointSize: CGFloat(number))) } ?? number },
+                onBeginEditing: onFocus
+            )
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: onToggleFocus)
@@ -411,16 +562,6 @@ struct AppearanceValueRow: View {
 
     private var unitText: String? {
         item.unit.title
-    }
-
-    /// 打った数を値にする。文字の大きさは実際の大きさで打つので、本文との差に直す。範囲の外は範囲に収め、数でなければ元のままにする。
-    private func commit() {
-        guard let number = Double(draft.replacingOccurrences(of: ",", with: ".")) else { return }
-        let newValue = role.map { Double(typography.offset(for: $0, standardPointSize: CGFloat(number))) } ?? item.storedValue(fromDisplayNumber: number)
-        // 打ち直さずに閉じたときは、何もしない。名前のタップで示すのをやめたのを、閉じたことで示し直さないため。
-        guard newValue != settings.value(of: item) else { return }
-        settings.setValue(newValue, for: item)
-        onFocus()
     }
 
     private var note: String? {
@@ -467,11 +608,11 @@ final class AppearanceSamples {
     /// 見本のアイコンと絵文字のアニメーション版（`PreviewImages.animatedAvatarURL()`）を作り終えたら、静止画から替える。
     /// 替える前に、替えたあとのアイコンと絵文字の画像を読み込んでおく。読み込む前に替えると、届くまでの間、アイコンが灰色に、絵文字が空白になるため。
     /// アイコンは、引数の見本（`entries`と同じ）に出す分だけを読む。出さない見本のアイコンまで読むと、大きさの設定によっては、使わない大きな画像でアイコンのキャッシュを埋めるため。
-    func showAnimatedAvatarWhenReady(colorScheme: ColorScheme, groups: Set<AppearanceGroup.ID>? = nil, focus: AppearanceFocus? = nil) async {
+    func showAnimatedAvatarWhenReady(colorScheme: ColorScheme, elements: Set<AppearanceSampleElement>? = nil, focus: AppearanceFocus? = nil) async {
         guard !hasAnimatedAvatar, let animated = await PreviewImages.animatedAvatarWhenReady(), !Task.isCancelled else { return }
         let next = AppearancePreviewSamples(now: now, sources: PreviewImages.sampleSources())
         let elapsed = stopwatch(on: AppDependencies.clock)
-        await timeline.waitForAvatars(of: { next.statuses(isDark: colorScheme == .dark, groups: groups, focus: focus, appearance: settings.appearance).map { .status($0) } }, within: Self.animatedAvatarLoadWait)
+        await timeline.waitForAvatars(of: { next.statuses(isDark: colorScheme == .dark, elements: elements, focus: focus, appearance: settings.appearance).map { .status($0) } }, within: Self.animatedAvatarLoadWait)
         await Self.loadEmoji(animated, within: Self.animatedAvatarLoadWait - elapsed())
         guard !Task.isCancelled else { return }
         hasAnimatedAvatar = true
@@ -528,17 +669,17 @@ final class AppearanceSamples {
 
     /// プレビューのタイムラインに並べる見本。
     /// - Parameters:
-    ///   - groups: 見本を出す分類。nilならすべての見本を返す。
-    ///   - focus: 触っている項目。`groups`を渡したとき、その項目にしか要らない見本を足す。
-    func entries(colorScheme: ColorScheme, groups: Set<AppearanceGroup.ID>? = nil, focus: AppearanceFocus? = nil) -> [TimelineEntry] {
-        timeline.showsActionBarInPreview = AppearancePreviewSamples.showsActionBar(inGroups: groups)
-        return samples.statuses(isDark: colorScheme == .dark, groups: groups, focus: focus, appearance: settings.appearance).map { .status($0) }
+    ///   - elements: 基本の投稿に足す要素。nilなら、要素を1つずつ足した見本をすべて返す。
+    ///   - focus: 触っている項目。`elements`を渡したとき、その項目にしか要らない見本を足す。
+    func entries(colorScheme: ColorScheme, elements: Set<AppearanceSampleElement>? = nil, focus: AppearanceFocus? = nil) -> [TimelineEntry] {
+        timeline.showsActionBarInPreview = AppearancePreviewSamples.showsActionBar(with: elements)
+        return samples.statuses(isDark: colorScheme == .dark, elements: elements, focus: focus, appearance: settings.appearance).map { .status($0) }
     }
 
     /// 見本の行の中身。タイムラインに並べたときと同じく、返信でつながった隣の行と線でつなぐ。テストで、見本の部品の位置を測るのに使う。
     /// - Parameter revision: 再描画のきっかけ。中身は使わない。
-    func configurations(colorScheme: ColorScheme, revision _: Int, groups: Set<AppearanceGroup.ID>? = nil, focus: AppearanceFocus? = nil) -> [PostContentConfiguration] {
-        let entries = entries(colorScheme: colorScheme, groups: groups, focus: focus)
+    func configurations(colorScheme: ColorScheme, revision _: Int, elements: Set<AppearanceSampleElement>? = nil, focus: AppearanceFocus? = nil) -> [PostContentConfiguration] {
+        let entries = entries(colorScheme: colorScheme, elements: elements, focus: focus)
         let connections = ReplyConnection.connections(in: entries)
         return entries.compactMap { entry in
             guard case .status(let status) = entry else { return nil }
@@ -546,28 +687,5 @@ final class AppearanceSamples {
             configuration.replyConnection = connections[entry.id] ?? ReplyConnection()
             return configuration
         }
-    }
-}
-
-/// %で表示する項目の＋−の読み上げを、値の欄と同じ数にする。Stepperは、そのままでは保存している割合を読む。
-private struct StepperPercentValue: ViewModifier {
-    let text: String?
-
-    func body(content: Content) -> some View {
-        if let text {
-            content.accessibilityValue(text)
-        } else {
-            content
-        }
-    }
-}
-
-/// 書き出すレイアウトのファイル。共有シートで、JSONのファイルとして渡す。
-private struct PostLayoutFileItem: Transferable {
-    let data: Data
-
-    static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(exportedContentType: .json) { $0.data }
-            .suggestedFileName("\(SettingsTexts.Appearance.layoutFileName).json")
     }
 }

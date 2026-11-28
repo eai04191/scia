@@ -9,7 +9,7 @@ public enum AppDestination: Equatable, Sendable {
     case userTab(UserTab)
     /// `settings`で設定を、`settings/<SettingsPage.rawValue>`で設定のトップの画面から入るその画面まで重ねて開く。
     case settings(SettingsPage?)
-    /// `settings/appearance/<分類のID>`。「投稿の見た目」の、その分類（`AppearanceCatalog.groups`）の画面まで重ねて開く。IDが`layout`なら、レイアウトの編集画面を開く。
+    /// `settings/appearance/<名前>`。「投稿の見た目」の、その部品か分類の画面（`AppearancePage`の`urlName`）まで重ねて開く。
     case appearanceGroup(AppearanceGroup.ID)
     /// `settings/notification-appearance/<分類のID>`。「通知の見た目」の、その分類（`NotificationAppearanceCatalog.groups`）の画面まで重ねて開く。
     case notificationAppearanceGroup(AppearanceGroup.ID)
@@ -331,7 +331,7 @@ public enum AppDestination: Equatable, Sendable {
 
     /// 分類のIDが「投稿の見た目」の分類なら、その画面。
     private static func appearanceGroup(id: String) -> AppDestination? {
-        id == AppearanceCatalog.layoutEditorID || AppearanceCatalog.groups.contains { $0.id == id } ? .appearanceGroup(id) : nil
+        AppearancePage(urlName: id) == nil ? nil : .appearanceGroup(id)
     }
 
     private static let notificationAppearanceGroupPrefix = "\(SettingsPage.notificationAppearance.rawValue)/"

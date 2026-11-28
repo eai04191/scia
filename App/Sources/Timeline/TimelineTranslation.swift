@@ -20,14 +20,15 @@ extension TimelineViewController {
     /// `status`の行で訳すもの。投稿の本文、カードで出している引用元かXの投稿の本文の順。`status`はブーストなら元の投稿。
     func translationSources(of status: Status) -> [TranslationSource] {
         // レイアウトに置いていない本文と引用は訳さない。
-        (layout(for: status).parts.contains(.body) ? [TranslationSource(status)] : []) + [embedTranslationSource(of: status)].compactMap(\.self)
+        // 注意書きの開閉では翻訳を頼み直さないので、閉じていても、レイアウトに置いた本文は訳しておく。
+        (baseLayout(for: status).parts.contains(.body) ? [TranslationSource(status)] : []) + [embedTranslationSource(of: status)].compactMap(\.self)
     }
 
     /// `status`の行にカードで出している、引用元かXの投稿。読み終えていないXの投稿はnil。`status`はブーストなら元の投稿。
     func embedTranslationSource(of status: Status) -> TranslationSource? {
         let shown = quoteSourceChanges.applying(to: status)
         let filterWarnings = filterWarnings
-        if layout(for: status).parts.contains(.quote), let display = QuoteDisplay(quoting: shown, isRevealed: quoteReveals.isRevealed(shown), verdict: { filterWarnings.verdict(for: $0) }) {
+        if baseLayout(for: status).parts.contains(.quote), let display = QuoteDisplay(quoting: shown, isRevealed: quoteReveals.isRevealed(shown), verdict: { filterWarnings.verdict(for: $0) }) {
             guard case .post(let quoted) = display else { return nil }
             return TranslationSource(quoted)
         }

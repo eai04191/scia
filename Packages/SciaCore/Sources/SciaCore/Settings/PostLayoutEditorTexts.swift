@@ -6,16 +6,41 @@ public enum PostLayoutEditorTexts {
     public static let unplacedSection = "置いていない部品"
     /// 何も置いていないときの、木の節の行。
     public static let emptyTree = "なし"
-    /// 見本を選ぶメニュー。選べるのは、「投稿の見た目」の分類ごとの見本。
+    /// 見本の基本の投稿に足す要素を選ぶメニュー。
     public static let sample = "見本"
-    /// 分類を選んでいないときの、部品の少ない投稿1件の見本。
-    public static let basicSample = "1件だけ"
+
+    /// 「見本」のメニューのボタンの読み上げの値。選んでいる要素を、メニューの順に並べる。
+    public static func sampleAccessibilityValue(_ elements: Set<AppearanceSampleElement>) -> String {
+        let titles = AppearanceSampleElement.allCases.filter(elements.contains).map(\.title)
+        return titles.isEmpty ? "なし" : TextLists.joined(titles)
+    }
+
+    public static func title(of element: AppearanceSampleElement) -> String {
+        switch element {
+        case .boost: "ブースト"
+        case .reply: "返信"
+        case .spoiler: "注意書き"
+        case .longBody: "長い本文"
+        case .media: "メディア"
+        case .linkCard: "リンクカード"
+        case .poll: "投票"
+        case .quote: "引用"
+        case .reactions: "絵文字のリアクション"
+        case .reactionGlow: "お気に入りとブーストの光"
+        case .visibility: title(of: PostLayoutPart.visibility)
+        case .edited: title(of: PostLayoutPart.edited)
+        case .filterWarning: "フィルターの警告"
+        case .filterNote: "フィルターの注記"
+        case .actionBar: "アクションバー"
+        case .nextPosts: "次の投稿を並べる"
+        }
+    }
 
     public static func title(of part: PostLayoutPart) -> String {
         switch part {
-        case .contextSymbol: "名前の上の行の記号"
+        case .contextSymbol: "前置きの記号"
         case .boosterAvatar: "ブーストした人のアイコン"
-        case .contextText: "名前の上の行の文字"
+        case .contextText: "前置きの文字"
         case .avatar: "アイコン"
         case .name: "名前"
         case .handle: "ハンドル"
@@ -24,18 +49,20 @@ public enum PostLayoutEditorTexts {
         case .edited: "編集済みの“*”"
         case .filterWarning: "フィルターの警告"
         case .spoiler: "注意書き"
+        case .spoilerText: "注意書きの文字"
         case .body: "本文"
         case .poll: "投票"
         case .media: "メディア"
         case .linkCard: "リンクカード"
         case .quote: "引用"
+        case .attachmentSymbols: "添付の記号"
         case .reactions: "絵文字のリアクション"
         case .filterNote: "フィルターの注記"
         case .actionBar: "アクションバー"
         }
     }
 
-    /// 閉じた箱の行の名前。中の部品を、入れ子の中まで並びの順に、かっこで添える。
+    /// 閉じたコンテナの行の名前。中の部品を、入れ子の中まで並びの順に、かっこで添える。
     public static func collapsedTitle(of kind: PostLayout.BoxKind, parts: [PostLayoutPart]) -> TextLists.ItemList {
         TextLists.ItemList(prefix: "\(title(of: kind))（", TextLists.items(parts.map(title(of:))), suffix: "）")
     }
@@ -58,30 +85,40 @@ public enum PostLayoutEditorTexts {
     /// グリッドの子を置いたマス。表計算と同じく、列を英字、行を数字で書き、またぐ子は左上と右下を“:”でつなぐ（「B1」「A2:A4」）。
     public static func cell(row: Int, rowSpan: Int, column: Int, columnSpan: Int) -> String {
         func name(row: Int, column: Int) -> String {
-            // 列はPostLayoutFile.maximumColumnsまでなので、1文字で書ける。
-            "\(Character(UnicodeScalar(UInt8(ascii: "A") + UInt8(column))))\(row + 1)"
+            "\(columnName(column))\(rowName(row))"
         }
         let start = name(row: row, column: column)
         guard rowSpan > 1 || columnSpan > 1 else { return start }
         return "\(start):\(name(row: row + rowSpan - 1, column: column + columnSpan - 1))"
     }
 
+    /// 0から数えた列の番号の見出し（「A」）。見本のガイド線で、グリッドの外側に出す。
+    public static func columnName(_ column: Int) -> String {
+        // 列はPostLayoutFile.maximumColumnsまでなので、1文字で書ける。
+        String(Character(UnicodeScalar(UInt8(ascii: "A") + UInt8(clamping: column))))
+    }
+
+    /// 0から数えた行の番号の見出し（「1」）。
+    public static func rowName(_ row: Int) -> String {
+        "\(row + 1)"
+    }
+
     // MARK: 行のメニュー
 
     public static let moveUp = "上へ移動"
     public static let moveDown = "下へ移動"
-    public static let moveIntoPrevious = "前の箱に入れる"
-    public static let moveOut = "箱から出す"
+    public static let moveIntoPrevious = "前のコンテナに入れる"
+    public static let moveOut = "コンテナから出す"
     public static let wrapInHorizontal = "横並びで囲む"
     public static let wrapInVertical = "縦並びで囲む"
     public static let wrapInGrid = "グリッドで囲む"
-    public static let unwrap = "箱をほどく"
+    public static let unwrap = "コンテナを解除"
 
     // MARK: すき間を整える（docs/post-layout.mdの「すき間を整える」）
 
     /// 編集画面の右上のボタン。レイアウト全体を整える。
     public static let tidySpacing = "すき間を整える"
-    /// 箱の指定の画面の行。その箱の中を整える。
+    /// コンテナの指定の画面の行。そのコンテナの中を整える。
     public static let tidyInnerSpacing = "中のすき間を整える"
     public static let tidyConfirmation = "手で変えたすき間は上書きされます。"
     public static let tidy = "整える"
@@ -90,16 +127,16 @@ public enum PostLayoutEditorTexts {
 
     // MARK: 指定の画面
 
-    public static let axis = "向き"
+    public static let axis = "種類"
     public static let columns = "列"
     public static let addColumn = "列を追加"
     public static func columnTitle(_ index: Int) -> String {
         "\(index + 1)列目"
     }
-    public static let columnGap = "列のあいだ"
-    public static let rowGap = "行のあいだ"
-    public static let rowSpan = "またぐ行の数"
-    public static let columnSpan = "またぐ列の数"
+    public static let columnGap = "列のすき間"
+    public static let rowGap = "行のすき間"
+    public static let rowSpan = "結合する行数"
+    public static let columnSpan = "結合する列数"
     public static let alignment = "揃え方"
     public static let justification = "寄せ方"
     /// 子の並ぶ向きの長さ。横並びの子では幅、縦並びの子では高さ。
@@ -110,15 +147,11 @@ public enum PostLayoutEditorTexts {
         }
     }
 
-    public static func fixedLength(in axis: PostLayout.Axis) -> String {
-        switch axis {
-        case .horizontal: "決まった幅"
-        case .vertical: "決まった高さ"
-        }
-    }
+    /// 長さを中身によらない値で決める選択肢と、その値の行。
+    public static let fixedLength = "固定値"
 
     /// すき間を段によらない長さで決める選択肢。
-    public static let fixedSpacing = "決まった長さ"
+    public static let fixedSpacing = "固定値"
     public static let gap = "中のすき間"
     public static let spacingLength = "すき間の長さ"
     public static let overflow = "はみ出し"
@@ -132,7 +165,17 @@ public enum PostLayoutEditorTexts {
     public static let paddingBottom = "下"
     public static let paddingTrailing = "右"
     public static let priority = "優先度"
-    public static let excludedFromAlignment = "揃えの基準にしない"
+    public static let excludedFromAlignment = "整列の基準にしない"
+    public static let visibility = "表示"
+    public static let singleLine = "折り返さない"
+
+    public static func title(of visibility: PostLayout.Visibility) -> String {
+        switch visibility {
+        case .always: "いつも"
+        case .spoilerOpened: "注意書きを開いたとき"
+        case .actionBarOpened: "アクションバーを開いたとき"
+        }
+    }
 
     /// 揃え方の選択肢。横並びでは縦の位置を、縦並びでは横の位置を揃えるので、向きで名前を変える。
     public static func title(of alignment: PostLayout.Alignment, in axis: PostLayout.Axis) -> String {
@@ -143,6 +186,10 @@ public enum PostLayoutEditorTexts {
         case (.end, .horizontal): "下"
         case (.end, .vertical): "右"
         case (.firstBaseline, _): "ベースライン"
+        case (.textTop, .horizontal): "文字の上端"
+        case (.textTop, .vertical): "左"
+        case (.textBottom, .horizontal): "文字の下端"
+        case (.textBottom, .vertical): "右"
         }
     }
 
@@ -164,9 +211,5 @@ public enum PostLayoutEditorTexts {
 
     public static func spacingLevel(_ level: SpacingScale.Level) -> String {
         "段\(level.rawValue)"
-    }
-
-    public static func points(_ value: Double) -> String {
-        "\(value.formatted(.number.precision(.fractionLength(0...1))))pt"
     }
 }

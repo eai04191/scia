@@ -73,14 +73,14 @@ struct ProfileTabIconsTests {
         #expect(try Self.color(of: icon.selectedTab, at: CGPoint(x: side / 2, y: side / 2)).isClose(to: UIColor.red.resolvedRGBA))
     }
 
-    /// アイコンの形の設定を変えたら、出し直させる。
+    /// アイコンの角の丸みの設定を変えたら、出し直させる。
     @Test func shapeChangeAsksToRefresh() async throws {
         let settings = AppSettings.isolated()
         let icons = ProfileTabIcons(settings: settings)
         var changes = 0
         icons.onChange = { changes += 1 }
 
-        settings.appearance.avatarShape = settings.appearance.avatarShape == .circle ? .roundedSquare : .circle
+        settings.setValue(0.5, for: AppearanceCatalog.avatarCornerRatio)
 
         try await waitUntil { changes == 1 }
     }

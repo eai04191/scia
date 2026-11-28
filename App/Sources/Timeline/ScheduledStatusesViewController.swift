@@ -275,7 +275,7 @@ final class ScheduledStatusesViewController: UICollectionViewController {
         return configuration
     }
 
-    /// 名前の上の行。返信、引用、投票の予約なら、そのことを書く。どれでもなければnil。
+    /// 前置き。返信、引用、投票の予約なら、そのことを書く。どれでもなければnil。
     private func context(for params: ScheduledStatus.Params, font: UIFont) -> PostContentConfiguration.Context? {
         let parts: [(symbol: String, part: ScheduledStatusTexts.ContextPart)] = [
             params.inReplyToID != nil ? ("arrowshape.turn.up.left", .reply) : nil,

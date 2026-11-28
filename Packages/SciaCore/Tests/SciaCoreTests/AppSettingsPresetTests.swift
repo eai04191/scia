@@ -88,11 +88,11 @@ struct AppSettingsPresetTests {
         let homeSettings = app.editing(home)
 
         homeSettings.appearance.showsReadMore = false
-        baseSettings.appearance.avatarShape = .circle
+        baseSettings.appearance.linkCardThumbnailSide = .right
 
         #expect(homeSettings.isModified(.showsReadMore))
-        #expect(!homeSettings.isModified(.avatarShape))
-        #expect(homeSettings.appearance.avatarShape == .circle)
+        #expect(!homeSettings.isModified(.linkCardThumbnailSide))
+        #expect(homeSettings.appearance.linkCardThumbnailSide == .right)
         #expect(homeSettings.appearance.showsReadMore == false)
     }
 

@@ -277,9 +277,9 @@ final class NotificationContentView: UIView, UIContentView {
             groupAvatarClip.topAnchor.constraint(equalTo: topAnchor, constant: margins.top),
             groupAvatarClip.leadingAnchor.constraint(equalTo: leadingAnchor, constant: textLeading),
             groupAvatarClip.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -margins.trailing),
-            // 記号は、投稿のセルの名前の上の行と同じく、文字の列から決まった幅だけ離して置く。
+            // 記号は、投稿のセルの前置きと同じく、文字の列から決まった幅だけ離して置く。
             symbolView.trailingAnchor.constraint(equalTo: leadingAnchor, constant: textLeading - metrics.symbolSpacing),
-            // 記号は、メンションなどの名前の上の行の記号と同じく、文字の1行目のベースラインに乗せる。
+            // 記号は、メンションなどの前置きの記号と同じく、文字の1行目のベースラインに乗せる。
             PostContentView.symbolVerticalConstraint(symbolView, beside: headerLabel, onBaseline: true),
             headerTop,
             headerLabel.firstBaselineAnchor.constraint(greaterThanOrEqualTo: contentTop, constant: contentTopSpacing + headerTopInset),

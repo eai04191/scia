@@ -1,7 +1,7 @@
 import SciaCore
 import UIKit
 
-/// レイアウトで箱の枠からはみ出した部品に、箱の扱い（切る、ぼかす）をかけるマスク。決まりはdocs/post-layout.mdの「並べ方」にある。
+/// レイアウトでコンテナの枠からはみ出した部品に、コンテナの扱い（切る、ぼかす）をかけるマスク。決まりはdocs/post-layout.mdの「並べ方」にある。
 enum LayoutOverflowMask {
     /// `overflow`（`layer`の座標で書いた見せ方）を`layer`のマスクにする。nilなら外す。
     static func apply(_ overflow: StackLayoutOverflow?, to layer: CALayer, using mask: CAGradientLayer) {

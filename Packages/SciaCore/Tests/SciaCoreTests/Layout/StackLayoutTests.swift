@@ -25,7 +25,7 @@ struct StackLayoutTests {
         }
     }
 
-    /// 2つの部品を含むいちばん内側の箱が横並びで、前の子に置いた部品だけを、前に置いたと見る。入れ子の中の部品も、それを含む子の位置で比べる。
+    /// 2つの部品を含むいちばん内側のコンテナが横並びで、前の子に置いた部品だけを、前に置いたと見る。入れ子の中の部品も、それを含む子の位置で比べる。
     @Test func placesBeforeComparesChildrenOfTheRow() {
         let left = Node.stack(StackLayoutStack(axis: .horizontal, children: [
             StackLayoutChild(.part(.avatar)),
@@ -40,7 +40,7 @@ struct StackLayoutTests {
         #expect(!right.places(.avatar, before: .name))
         #expect(!stacked.places(.avatar, before: .name))
         #expect(!left.places(.avatar, before: .media))
-        // アイコンを箱で包んでも、名前を含む子より前にあれば、前に置いたと見る。
+        // アイコンをコンテナで包んでも、名前を含む子より前にあれば、前に置いたと見る。
         let wrapped = Node.stack(StackLayoutStack(axis: .horizontal, children: [
             StackLayoutChild(.stack(StackLayoutStack(axis: .horizontal, children: [StackLayoutChild(.part(.avatar))]))),
             StackLayoutChild(.stack(StackLayoutStack(axis: .vertical, children: [StackLayoutChild(.part(.name)), StackLayoutChild(.part(.body))]))),
@@ -48,14 +48,14 @@ struct StackLayoutTests {
         #expect(wrapped.places(.avatar, before: .name))
     }
 
-    /// 横並びの箱は並びの高さまで伸び、伸びた縦並びの余りは余りを使う子が受け取る。左の列の時刻の箱に余りを使わせて下に揃えると、時刻は右の列の下端に来て、アイコンは上に残る。
+    /// 横並びのコンテナは並びの高さまで伸び、伸びた縦並びの余りは余りを使う子が受け取る。左の列の時刻のコンテナに余りを使わせて下に揃えると、時刻は右の列の下端に来て、アイコンは上に残る。
     @Test func stretchedColumnGivesItsExtraHeightToTheFillChild() throws {
-        let timeBox = StackLayoutNode<Part>.stack(StackLayoutStack(axis: .horizontal, alignment: .end, children: [StackLayoutChild(.part(.time), length: .fit)]))
+        let timeBox = StackLayoutNode<Part>.stack(StackLayoutStack(axis: .horizontal, alignment: .textBottom, children: [StackLayoutChild(.part(.time), length: .fit)]))
         let left = StackLayoutNode<Part>.stack(StackLayoutStack(axis: .vertical, children: [
             StackLayoutChild(.part(.avatar), length: .fit),
             StackLayoutChild(timeBox, length: .fill, spacingBefore: 4),
         ]))
-        let node = Node.stack(StackLayoutStack(axis: .horizontal, children: [
+        let node = Node.stack(StackLayoutStack(axis: .horizontal, alignment: .textTop, children: [
             StackLayoutChild(left, length: .fit),
             StackLayoutChild(.part(.body), spacingBefore: 8),
         ]))
@@ -69,7 +69,7 @@ struct StackLayoutTests {
         #expect(result.measure.size.height == body.height)
     }
 
-    /// 伸ばした箱は、最初に測った幅のまま並べ直す。伸ばすのは高さだけで、横の割り当ては変えない。
+    /// 伸ばしたコンテナは、最初に測った幅のまま並べ直す。伸ばすのは高さだけで、横の割り当ては変えない。
     @Test func stretchingKeepsTheProposedWidth() throws {
         let column = StackLayoutNode<Part>.stack(StackLayoutStack(axis: .vertical, alignment: .center, children: [StackLayoutChild(.part(.avatar), length: .fit)]))
         let node = Node.stack(StackLayoutStack(axis: .horizontal, children: [
@@ -100,7 +100,7 @@ struct StackLayoutTests {
 
     /// 部品は伸ばさず、並びの揃え方で置く。
     @Test func partsAreNotStretched() throws {
-        let node = Node.stack(StackLayoutStack(axis: .horizontal, alignment: .end, children: [
+        let node = Node.stack(StackLayoutStack(axis: .horizontal, alignment: .textBottom, children: [
             StackLayoutChild(.part(.avatar), length: .fit),
             StackLayoutChild(.part(.body), spacingBefore: 8),
         ]))
@@ -124,7 +124,7 @@ struct StackLayoutTests {
         #expect(try #require(result.frames[.avatar]).maxY == 60)
     }
 
-    /// 縦並びの決まった長さは高さに効き、中身がそれより高ければ中身の高さにする。
+    /// 縦並びの固定値は高さに効き、中身がそれより高ければ中身の高さにする。
     @Test func fixedLengthInAColumnIsAHeight() throws {
         let node = Node.stack(StackLayoutStack(axis: .vertical, children: [
             StackLayoutChild(.part(.avatar), length: .fixed(100)),
@@ -171,7 +171,7 @@ struct StackLayoutTests {
 
     /// 横並びでは、余白をすき間に足す。上の余白は、上端で揃えたときに中身を下げる。
     @Test func horizontalPaddingAddsToTheGapAndShiftsTheAlignment() throws {
-        let node = Node.stack(StackLayoutStack(axis: .horizontal, children: [
+        let node = Node.stack(StackLayoutStack(axis: .horizontal, alignment: .textTop, children: [
             StackLayoutChild(.part(.name), length: .fit, padding: StackLayoutInsets(top: 0, leading: 0, bottom: 0, trailing: 3)),
             StackLayoutChild(.part(.time), length: .fit, spacingBefore: 4, padding: StackLayoutInsets(top: 6, leading: 2, bottom: 0, trailing: 0)),
         ]))
@@ -183,7 +183,7 @@ struct StackLayoutTests {
         #expect(result.measure.size.width == time.maxX)
     }
 
-    /// 決まった長さは余白を含まない。
+    /// 固定値は余白を含まない。
     @Test func fixedLengthExcludesPadding() throws {
         let node = Node.stack(StackLayoutStack(axis: .horizontal, children: [
             StackLayoutChild(.part(.media), length: .fixed(80), padding: StackLayoutInsets(top: 0, leading: 10, bottom: 0, trailing: 10)),
@@ -196,7 +196,7 @@ struct StackLayoutTests {
         #expect(body.minX == 100)
     }
 
-    /// 残りの幅で縮めた決まった長さの子も、後ろの子が出ないと分かったら、取っておいたすき間の分だけ広く測り直す。
+    /// 残りの幅で縮めた固定値の子も、後ろの子が出ないと分かったら、取っておいたすき間の分だけ広く測り直す。
     @Test func clampedFixedSlotIsRemeasuredWhenALaterChildIsHidden() throws {
         let inner = Node.stack(StackLayoutStack(axis: .horizontal, children: [
             StackLayoutChild(.part(.name), length: .fixed(100)),
@@ -210,7 +210,7 @@ struct StackLayoutTests {
         #expect(try #require(result.frames[.time]).minX == 100)
     }
 
-    /// 決まった幅より大きさの決まった部品が広ければ、部品は縮めずにその幅の外を切り、後ろの子は決まった幅のすぐ後ろに置く。
+    /// 固定幅より大きさの決まった部品が広ければ、部品は縮めずにその幅の外を切り、後ろの子は固定幅のすぐ後ろに置く。
     @Test func partWiderThanFixedSlotIsClipped() throws {
         let node = Node.stack(StackLayoutStack(axis: .horizontal, children: [
             StackLayoutChild(.stack(StackLayoutStack(axis: .vertical, children: [StackLayoutChild(.part(.avatar), length: .fit)])), length: .fixed(25)),
@@ -224,7 +224,7 @@ struct StackLayoutTests {
         #expect(result.overflows[.body] == nil)
     }
 
-    /// 横並びの中で子に割り当てた幅は箱の枠ではないので、はみ出しても扱わず、後ろの子は割り当てた幅のすぐ後ろに置いて重ねる。箱の枠からはみ出したら、その箱の扱いをかける。
+    /// 横並びの中で子に割り当てた幅はコンテナの枠ではないので、はみ出しても扱わず、後ろの子は割り当てた幅のすぐ後ろに置いて重ねる。コンテナの枠からはみ出したら、そのコンテナの扱いをかける。
     @Test func slotInsideARowIsNotTheBoxEdge() throws {
         let node = Node.stack(StackLayoutStack(axis: .horizontal, children: [
             StackLayoutChild(.part(.avatar), length: .fixed(30), padding: StackLayoutInsets(top: 0, leading: 5, bottom: 0, trailing: 0)),
@@ -249,7 +249,7 @@ struct StackLayoutTests {
         #expect(result.measure.size.width == 25)
     }
 
-    /// はみ出しの扱いは箱が決める。ぼかす箱では、はみ出した側の端の内側をぼかし、見せる箱では見せる範囲を返さない。後ろの子の位置はどちらも同じ。
+    /// はみ出しの扱いはコンテナが決める。ぼかすコンテナでは、はみ出した側の端の内側をぼかし、見せるコンテナでは見せる範囲を返さない。後ろの子の位置はどちらも同じ。
     @Test func overflowFollowsTheBox() throws {
         func layout(_ overflow: StackLayoutStack<Part>.Overflow) throws -> StackLayoutResult<Part> {
             let node = Node.stack(StackLayoutStack(axis: .horizontal, children: [
@@ -267,14 +267,14 @@ struct StackLayoutTests {
         #expect(try #require(shown.frames[.body]).minX == 33)
     }
 
-    /// 入れ子の箱では、それぞれの箱の端で、その箱の扱いをかける。内側の見せる箱からはみ出した中身は、外側の箱の端で外側の扱いにする。
+    /// 入れ子のコンテナでは、それぞれのコンテナの端で、そのコンテナの扱いをかける。内側の見せるコンテナからはみ出した中身は、外側のコンテナの端で外側の扱いにする。
     @Test func nestedBoxesApplyTheirOwnOverflow() throws {
         let fading = Node.stack(StackLayoutStack(axis: .vertical, overflow: .fade(10), children: [StackLayoutChild(.part(.avatar), length: .fit)]))
         let row = Node.stack(StackLayoutStack(axis: .horizontal, overflow: .clip, children: [StackLayoutChild(fading, length: .fixed(30))]))
         let faded = try #require(StackLayout.layout(row, width: 200, measure: measure()))
         #expect(faded.overflows[.avatar]?.visible.width == 30)
         #expect(faded.overflows[.avatar]?.trailingFades == [20...30])
-        // 内側の見せる箱は幅10を割り当てられてもはみ出させ、外側の切る箱が自分の端（幅30）で切る。
+        // 内側の見せるコンテナは幅10を割り当てられてもはみ出させ、外側の切るコンテナが自分の端（幅30）で切る。
         let showing = Node.stack(StackLayoutStack(axis: .vertical, overflow: .visible, children: [StackLayoutChild(.part(.avatar), length: .fit)]))
         let outer = Node.stack(StackLayoutStack(axis: .horizontal, overflow: .clip, children: [StackLayoutChild(showing, length: .fixed(10))]))
         let cut = try #require(StackLayout.layout(Node.stack(StackLayoutStack(axis: .vertical, overflow: .clip, children: [StackLayoutChild(outer, length: .fit)])), width: 30, measure: measure()))
@@ -282,7 +282,7 @@ struct StackLayoutTests {
         #expect(cut.overflows[.avatar]?.trailingFades == [])
     }
 
-    /// 中身に合わせる箱の枠は、測るときに渡した幅ではなく、箱が占める幅にする。
+    /// 中身に合わせるコンテナの枠は、測るときに渡した幅ではなく、コンテナが占める幅にする。
     @Test func fittingBoxUsesItsOccupiedWidth() throws {
         let box = Node.stack(StackLayoutStack(axis: .horizontal, overflow: .clip, children: [StackLayoutChild(.part(.avatar), length: .fixed(30))]))
         let node = Node.stack(StackLayoutStack(axis: .horizontal, overflow: .visible, children: [
@@ -294,7 +294,7 @@ struct StackLayoutTests {
         #expect(try #require(result.frames[.body]).minX == 38)
     }
 
-    /// 外側の箱が、内側の箱のぼかしの途中で切っても、内側のぼかしは残す。
+    /// 外側のコンテナが、内側のコンテナのぼかしの途中で切っても、内側のぼかしは残す。
     @Test func outerClipKeepsInnerFade() {
         var overflow = StackLayoutOverflow(visible: CGRect(x: 0, y: 0, width: 100, height: 10), trailingFade: 40)
         overflow.visible.size.width = 80
@@ -352,9 +352,23 @@ struct StackLayoutTests {
         #expect(result.measure.size.width == 76)
     }
 
+    /// 「上」と「下」は、字面ではなく枠の上端と下端で揃える。
+    @Test func startAndEndAlignFrameEdges() throws {
+        for (alignment, edge) in [(StackLayoutStack<Part>.Alignment.start, \CGRect.minY), (.end, \CGRect.maxY)] {
+            let node = Node.stack(StackLayoutStack(axis: .horizontal, alignment: alignment, children: [
+                StackLayoutChild(.part(.avatar), length: .fit),
+                StackLayoutChild(.part(.name), length: .fill, spacingBefore: 8),
+            ]))
+            let result = try #require(StackLayout.layout(node, width: 300, measure: measure()))
+            let avatar = try #require(result.frames[.avatar])
+            let name = try #require(result.frames[.name])
+            #expect(avatar[keyPath: edge] == name[keyPath: edge], "\(alignment)")
+        }
+    }
+
     /// アイコンの上端を、隣の縦並びの最初の文字の字面の上端に揃える（今の投稿の行の決まり）。
-    @Test func startAlignmentAlignsVisualTopsAcrossNesting() throws {
-        let node = Node.stack(StackLayoutStack(axis: .horizontal, alignment: .start, children: [
+    @Test func textTopAlignsVisualTopsAcrossNesting() throws {
+        let node = Node.stack(StackLayoutStack(axis: .horizontal, alignment: .textTop, children: [
             StackLayoutChild(.part(.avatar), length: .fixed(40)),
             StackLayoutChild(.stack(StackLayoutStack(axis: .vertical, children: [
                 StackLayoutChild(.part(.name)),
@@ -443,13 +457,13 @@ struct StackLayoutAlignmentTests {
         case context, avatar, name
     }
 
-    /// 名前の上の行を揃えの基準から外すと、アイコンの上端は名前の字面の上端に揃い、名前の上の行には揃わない。
+    /// 縦並びで前置きを整列の基準から外すと、前置きは並びの高さに数えず名前の上に置き、アイコンの上端は名前の字面の上端に揃う。
     @Test func excludedChildDoesNotAnchorAlignment() throws {
         let column = StackLayoutNode<Part>.stack(StackLayoutStack(axis: .vertical, children: [
             StackLayoutChild(.part(.context), length: .fit, excludedFromAlignment: true),
             StackLayoutChild(.part(.name), length: .fit, spacingBefore: 8),
         ]))
-        let node = StackLayoutNode<Part>.stack(StackLayoutStack(axis: .horizontal, alignment: .start, children: [
+        let node = StackLayoutNode<Part>.stack(StackLayoutStack(axis: .horizontal, alignment: .textTop, children: [
             StackLayoutChild(.part(.avatar), length: .fit),
             StackLayoutChild(column, spacingBefore: 10),
         ]))
@@ -463,7 +477,7 @@ struct StackLayoutAlignmentTests {
         let context = try #require(result.frames[.context])
         let avatar = try #require(result.frames[.avatar])
         let name = try #require(result.frames[.name])
-        #expect(context.minY == 0)
+        #expect(context.maxY - 3 == name.minY + 3 - 8)
         #expect(avatar.minY == name.minY + 3)
         #expect(avatar.minY > context.maxY)
         #expect(result.measure.firstBaseline == name.minY + 16)
@@ -489,7 +503,7 @@ struct StackLayoutFillTests {
         #expect(result.measure.size.width == 300)
     }
 
-    /// 決まった長さの子は、中身が短くても、その長さを占める。後ろの子の位置が中身の長さで変わらない。
+    /// 固定値の子は、中身が短くても、その長さを占める。後ろの子の位置が中身の長さで変わらない。
     @Test func fixedOccupiesItsLengthEvenWhenContentIsShorter() throws {
         let node = StackLayoutNode<Part>.stack(StackLayoutStack(axis: .horizontal, children: [
             StackLayoutChild(.part(.name), length: .fixed(100)),
