@@ -467,7 +467,7 @@ private struct CompletionRowView: View {
         case .aliasEmoji(let emoji, let alias):
             // ショートコードと打った語が違うので、なぜ出てきたかが分かるよう、合ったエイリアスを名前の位置に置く。
             CandidateRowLayout {
-                EmojiImage(emoji, choice: model.emojiImages.choice(animates: model.settings.animatesCustomEmojis), store: model.emojiImages)
+                EmojiImage(emoji, choice: model.emojiImages.choice(animates: model.reads.text.emojis.animatesCustom), store: model.emojiImages)
             } title: {
                 Text(alias).fadingTail(of: alias)
             } subtitle: {
