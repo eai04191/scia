@@ -246,42 +246,6 @@ public enum SettingsTexts {
         /// 「外観」の「投稿」のトップの、レイアウトのセクション。決まりはdocs/post-layout.mdの「プリセットとの関係」にある。
         public static let layoutSection = "レイアウト"
         public static let editLayout = "レイアウトを編集"
-        public static let exportLayout = "レイアウトを書き出す"
-        public static let importLayout = "レイアウトを読み込む"
-        public static let importLayoutFailed = "レイアウトを読み込めませんでした"
-        /// 書き出すファイルの名前。拡張子は付けない。
-        public static let layoutFileName = "Sciaのレイアウト"
-
-        /// 読み込めなかった理由。
-        public static func importLayoutFailure(_ error: PostLayoutFile.ReadError) -> String {
-            switch error {
-            case .malformed: "レイアウトのファイルとして読めませんでした。"
-            case .unsupportedVersion: "このSciaでは読めない版のレイアウトです。"
-            case .tooDeep: "コンテナの入れ子が\(PostLayoutFile.maximumDepth)段より深いレイアウトは読み込めません。"
-            case .tooManyNodes: "部品とコンテナが合わせて\(PostLayoutFile.maximumNodes)個より多いレイアウトは読み込めません。"
-            case .tooLarge: "\(PostLayoutFile.maximumBytes / 1_048_576)MBより大きいファイルは読み込めません。"
-            case .noParts: "Sciaで置ける部品が1つもないレイアウトです。"
-            case .otherKind(nil): "投稿のレイアウトのファイルです。"
-            case .otherKind(NotificationLayoutPart.fileKind): "通知のレイアウトのファイルです。"
-            case .otherKind(QuoteLayoutPart.fileKind): "引用のレイアウトのファイルです。"
-            case .otherKind: "このSciaでは読めない種類のレイアウトです。"
-            }
-        }
-
-        /// 別の種類のレイアウトのファイルを読み込もうとしたときに、そのファイルを読み込める画面。ほかの理由ではnil。
-        public static func importLayoutScreen(_ error: PostLayoutFile.ReadError) -> SettingsPage? {
-            switch error {
-            case .otherKind(nil): .appearance
-            case .otherKind(NotificationLayoutPart.fileKind): .notificationAppearance
-            case .otherKind(QuoteLayoutPart.fileKind): .quoteAppearance
-            default: nil
-            }
-        }
-
-        /// 別の種類のレイアウトのファイルを読み込める画面（`page`）を開くボタン。
-        public static func openImportLayoutScreen(_ page: SettingsPage) -> String {
-            "“\(page.title())”を開く"
-        }
 
         /// 投稿の外観の、すべてを戻すボタンの下に出す説明。
         public static let footer = "文字の大きさはiPhoneの文字サイズが標準のときの大きさです。本文はiPhoneの文字サイズに合わせて伸び縮みし、ほかの文字は本文との差を保ちます。"

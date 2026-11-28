@@ -75,7 +75,4 @@ public enum QuoteLayoutEditorTexts {
 
     /// 部品に結び付かない、カードの余白の画面の名前。
     public static let boxTitle = "余白"
-
-    /// 書き出すファイルの名前。拡張子は付けない。
-    public static let layoutFileName = "Sciaの引用のレイアウト"
 }

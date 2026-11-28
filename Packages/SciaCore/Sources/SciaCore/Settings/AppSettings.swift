@@ -882,48 +882,6 @@ public final class AppSettings {
         String(decoding: PostLayoutFile.write(layout), as: UTF8.self)
     }
 
-    /// レイアウトのファイルを読み込み、編集しているプリセットのレイアウトにする。読めなければ、レイアウトを変えずに理由を返す。
-    public func importPostLayout(_ data: Data) -> PostLayoutFile.ReadError? {
-        importLayout(data, as: PostLayoutPart.self) { postLayout = $0 }
-    }
-
-    /// 引用のレイアウトのファイルを読み込み、編集しているプリセットの引用のレイアウトにする。読めなければ、変えずに理由を返す。
-    public func importQuoteLayout(_ data: Data) -> PostLayoutFile.ReadError? {
-        importLayout(data, as: QuoteLayoutPart.self) { quoteLayout = $0 }
-    }
-
-    /// 通知のレイアウトのファイルを読み込み、編集しているプリセットの通知のレイアウトにする。読めなければ、変えずに理由を返す。
-    public func importNotificationLayout(_ data: Data) -> PostLayoutFile.ReadError? {
-        importLayout(data, as: NotificationLayoutPart.self) { notificationLayout = $0 }
-    }
-
-    private func importLayout<Part>(_ data: Data, as part: Part.Type, store: (PartLayout<Part>) -> Void) -> PostLayoutFile.ReadError? {
-        switch PostLayoutFile.read(data, as: part) {
-        case .success(let layout):
-            // 保存する形は読み込んだファイルより大きくなることがある（インデントなど）。保存したあとに読み戻せなければ、標準に戻ってしまうので、読み込まない。
-            guard case .success = PostLayoutFile.read(Data(Self.storedText(of: layout).utf8), as: part) else { return .tooLarge }
-            store(layout)
-            return nil
-        case .failure(let error):
-            return error
-        }
-    }
-
-    /// 編集しているプリセットのレイアウトを、ファイルに書き出す形にする。
-    public var postLayoutFileData: Data {
-        PostLayoutFile.write(postLayout)
-    }
-
-    /// 編集しているプリセットの引用のレイアウトを、ファイルに書き出す形にする。
-    public var quoteLayoutFileData: Data {
-        PostLayoutFile.write(quoteLayout)
-    }
-
-    /// 編集しているプリセットの通知のレイアウトを、ファイルに書き出す形にする。
-    public var notificationLayoutFileData: Data {
-        PostLayoutFile.write(notificationLayout)
-    }
-
     /// レイアウトの間隔の段の長さ。プリセットの親をたどった先の組み込みのプリセットの段に従う（docs/post-layout.md）。
     public func layoutSpacing(_ level: SpacingScale.Level) -> Double {
         let preset = presetID

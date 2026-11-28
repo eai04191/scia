@@ -15,29 +15,32 @@ struct PostLayoutSettingsTests {
         #expect(settings("default").postLayout == .standard)
     }
 
-    /// 読み込むと、編集しているプリセットのレイアウトになり、ほかの値と同じく変えた項目になる。組み込みのプリセットを使っていれば、それを親にしたプリセットを作って切り替える。
-    /// 上限に近いファイルは、読めても保存する形で上限を超えるなら読み込まない。読み込むと、保存したあとに読み戻せず標準に戻るため。
-    @Test func importRejectsALayoutThatCannotBeReadBackAfterSaving() throws {
-        let settings = settings("import-too-large")
+    /// 書いた文字列は読めても、保存する形で上限を超えるなら書かない。書くと、保存したあとに読み戻せず標準に戻るため。
+    @Test func layoutThatCannotBeReadBackAfterSavingIsRejected() throws {
+        let settings = settings("too-large")
         let before = settings.postLayout
-        let compact = { (name: String) in Data(#"{"version":2,"name":"\#(name)","root":{"part":"body"}}"#.utf8) }
-        let overhead = compact("").count
-        let data = compact(String(repeating: "a", count: PostLayoutFile.maximumBytes - overhead))
-        #expect(data.count == PostLayoutFile.maximumBytes)
-        #expect(PostLayoutFile.read(data).map(\.name.count) == .success(PostLayoutFile.maximumBytes - overhead))
-        #expect(settings.importPostLayout(data) == .tooLarge)
+        let compact = { (name: String) in #"{"version":2,"name":"\#(name)","root":{"part":"body"}}"# }
+        let overhead = compact("").utf8.count
+        let text = compact(String(repeating: "a", count: PostLayoutFile.maximumBytes - overhead))
+        #expect(text.utf8.count == PostLayoutFile.maximumBytes)
+        #expect(PostLayoutFile.read(Data(text.utf8)).map(\.name.count) == .success(PostLayoutFile.maximumBytes - overhead))
+        #expect(!settings.setLayoutText(text, as: PostLayoutPart.self))
         #expect(settings.postLayout == before)
     }
 
-    @Test func importReplacesTheLayoutOfTheEditedPreset() throws {
-        let settings = settings("import")
+    /// 書くと、編集しているプリセットのレイアウトになり、ほかの値と同じく変えた項目になる。組み込みのプリセットを使っていれば、それを親にしたプリセットを作って切り替える。
+    @Test func writingReplacesTheLayoutOfTheEditedPreset() throws {
+        let settings = settings("write")
         let layout = PostLayout(name: "1行", root: .stack(PostLayout.Stack(axis: .horizontal, alignment: .firstBaseline, gap: .level(.s1), children: [
             .part(.handle, length: .fixed(40), padding: PostLayout.Padding(leading: 2)),
             .part(.body),
             .part(.time, length: .fit, priority: 1),
         ])))
-        #expect(settings.importPostLayout(PostLayoutFile.write(layout)) == nil)
-        #expect(settings.postLayout == layout)
+        #expect(settings.setLayoutText(String(decoding: PostLayoutFile.write(layout), as: UTF8.self), as: PostLayoutPart.self))
+        #expect(settings.postLayout.parts == layout.parts)
+        let handle = try #require(settings.layoutTree(PostLayoutPart.self).item(.part(.handle)))
+        #expect(handle.length == .fixed(40))
+        #expect(handle.padding == PostLayout.Padding(leading: 2))
         guard case .user = settings.presetID else {
             Issue.record("組み込みのプリセットのまま")
             return
@@ -45,17 +48,15 @@ struct PostLayoutSettingsTests {
         #expect(settings.isModified(.appearance))
     }
 
-    @Test func unreadableFileLeavesTheLayout() {
+    @Test func unreadableTextLeavesTheLayout() {
         let settings = settings("unreadable")
-        #expect(settings.importPostLayout(Data("{}".utf8)) == .malformed)
+        #expect(!settings.setLayoutText("{}", as: PostLayoutPart.self))
         #expect(settings.postLayout == .standard)
     }
 
-    /// 書き出したファイルを読み込むと、同じレイアウトになる。
-    @Test func exportedFileReadsBack() throws {
-        let settings = settings("export")
-        settings.postLayout = .compact
-        #expect(try PostLayoutFile.read(settings.postLayoutFileData).get() == .compact)
+    /// ファイルの形に書いて読み戻すと、同じレイアウトになる。
+    @Test func writtenFileReadsBack() throws {
+        #expect(try PostLayoutFile.read(PostLayoutFile.write(.compact)).get() == .compact)
     }
 
     /// 読めない値を持っていたら、持っていないときと同じく標準のレイアウトにする。

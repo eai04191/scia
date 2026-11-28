@@ -1,7 +1,6 @@
 import SciaCore
 import SwiftUI
 import UIKit
-import UniformTypeIdentifiers
 
 /// 「外観」の「通知」のトップの画面。上に見本、下に置いた部品の行を置き、その下に部品に結び付かない分類と、レイアウトのファイルなどのセクションを置く。
 /// 部品の行を選択すると、その部品のアイテムの画面を、「レイアウト」の行を選択するとレイアウトの画面を開く。決まりはdocs/notification-layout.mdの「編集画面」にある。
@@ -18,10 +17,6 @@ struct NotificationAppearanceEditorView: View {
     @State private var opened: Destination?
     /// 開いたときにレイアウトの画面の上に重ねておく、文字のコンテナの自分の文字の項目。一度重ねたら、戻ってまた開いても重ねないよう、消す。
     @State private var openingTreeItem: Tree.ID?
-    /// レイアウトのファイルのピッカーを出している。
-    @State private var importsLayout = false
-    /// 読み込めなかったレイアウトのファイルの理由。
-    @State private var layoutImportFailure: PostLayoutFile.ReadError?
 
     /// 重ねて開く画面。
     enum Destination: Hashable {
@@ -77,16 +72,12 @@ struct NotificationAppearanceEditorView: View {
             }
         }
         .onChange(of: settings.layoutStoredValue(NotificationLayoutPart.self)) {
-            // 親に従わせたときや読み込んだときのように、この画面の外で変わったら、ツリーを再読み込みする。
+            // 親に従わせたときのように、この画面の外で変わったら、ツリーを再読み込みする。
             guard let refreshed = tree.refreshed(to: settings.layoutTree(NotificationLayoutPart.self)) else { return }
             tree = refreshed.tree
             revision += 1
             if refreshed.isRebuilt { treeGeneration += 1 }
         }
-        .fileImporter(isPresented: $importsLayout, allowedContentTypes: [.json]) { result in
-            importLayout(result)
-        }
-        .layoutImportFailureAlert($layoutImportFailure)
     }
 
     /// トップの画面とレイアウトの画面のリストから呼ぶ操作。
@@ -103,8 +94,6 @@ struct NotificationAppearanceEditorView: View {
                 settings.resetLayoutValues(of: NotificationLayoutEditing.parts(of: page))
             },
             resetNode: { settings.resetLayoutValues(of: [LayoutNodeRef<NotificationLayoutPart>.key($0)]) },
-            exportedLayout: { settings.notificationLayoutFileData },
-            importLayout: { importsLayout = true },
             resetLayout: {
                 settings.resetNotificationLayout()
                 revision += 1
@@ -127,25 +116,6 @@ struct NotificationAppearanceEditorView: View {
         tree = settings.setLayoutTree(changed)
     }
 
-    /// 選んだファイルを読み込み、編集しているプリセットの通知のレイアウトにする。読めなければ、レイアウトを変えずに理由を出す。
-    private func importLayout(_ result: Result<URL, any Error>) {
-        guard case .success(let url) = result else { return }
-        let accessing = url.startAccessingSecurityScopedResource()
-        defer {
-            if accessing { url.stopAccessingSecurityScopedResource() }
-        }
-        // 上限を1バイト超える分だけ読み、大きすぎるファイルを全部は読まない。
-        guard let handle = try? FileHandle(forReadingFrom: url), let data = try? handle.read(upToCount: PostLayoutFile.maximumBytes + 1) else {
-            layoutImportFailure = .malformed
-            return
-        }
-        try? handle.close()
-        if let failure = settings.importNotificationLayout(data) {
-            layoutImportFailure = failure
-        } else {
-            revision += 1
-        }
-    }
 }
 
 /// 「外観」の「通知」のレイアウトの画面。

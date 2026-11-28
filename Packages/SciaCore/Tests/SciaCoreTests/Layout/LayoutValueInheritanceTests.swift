@@ -230,22 +230,14 @@ struct LayoutValueInheritanceTests {
         #expect(family.child.layoutValueModifications(PostLayoutPart.self).isModified(LayoutValueRef<PostLayoutPart>(node: .part(.media), field: .paddingTop)))
     }
 
-    /// 読み込んだレイアウトは、部品の値をすべて変えた値にする。親の値に替わらず、読み込んだとおりに出すため。
-    @Test func importedLayoutsKeepTheirValues() throws {
-        let family = try family("import")
+    /// 丸ごと置き換えたレイアウトは、値をすべて変えた値にする。親の値に替わらず、置き換えたとおりに出すため。
+    @Test func replacedLayoutsKeepTheirValues() throws {
+        let family = try family("replace")
         try setPadding(PostLayout.Padding(top: 4), of: .body, in: family.parent)
         let layout = PostLayout(root: .stack(PostLayout.Stack(axis: .vertical, children: [.part(.name), .part(.body)])))
-        #expect(family.child.importPostLayout(PostLayoutFile.write(layout)) == nil)
+        family.child.postLayout = layout
         #expect(family.child.postLayout == layout)
         #expect(family.child.layoutValueModifications(PostLayoutPart.self).isModified(LayoutValueRef<PostLayoutPart>(node: .part(.body), field: .paddingTop)))
-    }
-
-    /// 書き出すファイルには、コンテナのIDを書かない。
-    @Test func exportedFilesHaveNoKeys() throws {
-        let family = try family("export")
-        family.child.setLayoutTree(try #require(family.child.layoutTree(PostLayoutPart.self).wrapping(.part(.body), in: .horizontal)))
-        let text = try #require(String(data: family.child.postLayoutFileData, encoding: .utf8))
-        #expect(!text.contains("\"key\""))
     }
 
     /// 通知と引用のレイアウトも、投稿と同じく受け継ぐ。

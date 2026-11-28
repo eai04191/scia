@@ -1,7 +1,6 @@
 import SciaCore
 import SwiftUI
 import UIKit
-import UniformTypeIdentifiers
 
 /// 「外観」の「投稿」のトップの画面。上に見本、下に置いた部品の行を置き、その下に部品に結び付かない分類と、レイアウトのファイルなどのセクションを置く。
 /// 部品の行を選択すると、その部品のアイテムの画面を、「レイアウト」の行を選択するとレイアウトの画面を開く。決まりはdocs/appearance.mdの「プレビュー」と、docs/post-layout.mdの「編集画面」にある。
@@ -16,10 +15,6 @@ struct AppearanceEditorView: View {
     @State private var opened: Destination?
     /// 開いたときにレイアウトの画面の上に重ねておく、文字のコンテナの自分の文字の項目。一度重ねたら、戻ってまた開いても重ねないよう、消す。
     @State private var openingTreeItem: PostLayoutTree.ID?
-    /// レイアウトのファイルのピッカーを出している。
-    @State private var importsLayout = false
-    /// 読み込めなかったレイアウトのファイルの理由。
-    @State private var layoutImportFailure: PostLayoutFile.ReadError?
     @Environment(\.colorScheme) private var colorScheme
 
     /// 重ねて開く画面。
@@ -85,17 +80,13 @@ struct AppearanceEditorView: View {
             }
         }
         .onChange(of: settings.layoutStoredValue(PostLayoutPart.self)) {
-            // 親に従わせたときや読み込んだときのように、この画面の外で変わったら、ツリーを再読み込みする。
+            // 親に従わせたときのように、この画面の外で変わったら、ツリーを再読み込みする。
             guard let refreshed = tree.refreshed(to: settings.layoutTree(PostLayoutPart.self)) else { return }
             tree = refreshed.tree
             revision += 1
             if refreshed.isRebuilt { treeGeneration += 1 }
         }
         .task(.withoutRequests) { await samples.showAnimatedAvatarWhenReady(colorScheme: colorScheme, elements: settings.appearanceSampleElements) }
-        .fileImporter(isPresented: $importsLayout, allowedContentTypes: [.json]) { result in
-            importLayout(result)
-        }
-        .layoutImportFailureAlert($layoutImportFailure)
     }
 
     /// トップの画面とレイアウトの画面のリストから呼ぶ操作。
@@ -114,8 +105,6 @@ struct AppearanceEditorView: View {
             resetNode: { settings.resetLayoutValues(of: [LayoutNodeRef<PostLayoutPart>.key($0)]) },
             setRevealsAllPartsInThread: { settings.appearance.revealsAllPartsInThread = $0 },
             resetRevealsAllPartsInThread: { settings.resetRevealsAllPartsInThread() },
-            exportedLayout: { settings.postLayoutFileData },
-            importLayout: { importsLayout = true },
             resetLayout: {
                 settings.resetPostLayout()
                 revision += 1
@@ -141,25 +130,6 @@ struct AppearanceEditorView: View {
         tree = settings.setLayoutTree(changed)
     }
 
-    /// 選んだファイルを読み込み、編集しているプリセットのレイアウトにする。読めなければ、レイアウトを変えずに理由を出す。
-    private func importLayout(_ result: Result<URL, any Error>) {
-        guard case .success(let url) = result else { return }
-        let accessing = url.startAccessingSecurityScopedResource()
-        defer {
-            if accessing { url.stopAccessingSecurityScopedResource() }
-        }
-        // 上限を1バイト超える分だけ読み、大きすぎるファイルを全部は読まない。
-        guard let handle = try? FileHandle(forReadingFrom: url), let data = try? handle.read(upToCount: PostLayoutFile.maximumBytes + 1) else {
-            layoutImportFailure = .malformed
-            return
-        }
-        try? handle.close()
-        if let failure = settings.importPostLayout(data) {
-            layoutImportFailure = failure
-        } else {
-            revision += 1
-        }
-    }
 }
 
 /// 「外観」の「投稿」のレイアウトの画面。見本は、トップの画面と同じく選んだ要素で組む。
@@ -753,34 +723,6 @@ struct AppearanceValueRow: View {
 
     private static func format(_ value: CGFloat) -> String {
         format(Double(value))
-    }
-}
-
-extension View {
-    /// レイアウトのファイルを読み込めなかった理由のアラート。別の種類のレイアウトのファイルなら、それを読み込める画面を開くボタンも出す。
-    /// アラートの本文には文字しか書けないので、読み込める画面のパスは本文に書かずに、ボタンで開く。
-    func layoutImportFailureAlert(_ failure: Binding<PostLayoutFile.ReadError?>) -> some View {
-        modifier(LayoutImportFailureAlert(failure: failure))
-    }
-}
-
-private struct LayoutImportFailureAlert: ViewModifier {
-    @Binding var failure: PostLayoutFile.ReadError?
-    @Environment(\.openSettingsDestination) private var openDestination
-
-    func body(content: Content) -> some View {
-        content.alert(
-            SettingsTexts.Appearance.importLayoutFailed,
-            isPresented: Binding { failure != nil } set: { if !$0 { failure = nil } },
-            presenting: failure
-        ) { failure in
-            if let page = SettingsTexts.Appearance.importLayoutScreen(failure), let openDestination {
-                Button(SettingsTexts.Appearance.openImportLayoutScreen(page)) { openDestination(.settings(page)) }
-            }
-            Button(SettingsTexts.Presets.ok, role: .cancel) {}
-        } message: { failure in
-            Text(SettingsTexts.Appearance.importLayoutFailure(failure))
-        }
     }
 }
 

@@ -20,10 +20,10 @@ struct NotificationLayoutSettingsTests {
         #expect(settings("default").notificationLayout == .standard)
     }
 
-    /// 読み込むと、投稿のレイアウトは変えずに、編集しているプリセットの通知のレイアウトだけが変わり、「外観」の「通知」を変えた項目になる。
-    @Test func importReplacesOnlyTheNotificationLayout() throws {
-        let settings = settings("import")
-        #expect(settings.importNotificationLayout(PostLayoutFile.write(Self.layout)) == nil)
+    /// 置き換えると、投稿のレイアウトは変えずに、編集しているプリセットの通知のレイアウトだけが変わり、「外観」の「通知」を変えた項目になる。
+    @Test func replacingChangesOnlyTheNotificationLayout() throws {
+        let settings = settings("replace")
+        settings.notificationLayout = Self.layout
         #expect(settings.notificationLayout == Self.layout)
         #expect(settings.postLayout == .standard)
         #expect(settings.isNotificationLayoutModified)
@@ -33,21 +33,19 @@ struct NotificationLayoutSettingsTests {
         #expect(settings.notificationLayout == .standard)
     }
 
-    /// 書き出したファイルには通知のレイアウトであることを書き、読み戻すと同じレイアウトになる。
-    @Test func exportedFileReadsBack() throws {
-        let settings = settings("export")
-        settings.notificationLayout = Self.layout
-        let data = settings.notificationLayoutFileData
+    /// ファイルの形には通知のレイアウトであることを書き、読み戻すと同じレイアウトになる。
+    @Test func writtenFileReadsBack() throws {
+        let data = PostLayoutFile.write(Self.layout)
         #expect(try PostLayoutFile.read(data, as: NotificationLayoutPart.self).get() == Self.layout)
         let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         #expect(object["kind"] as? String == "notification")
     }
 
-    /// 投稿のレイアウトのファイルを通知のレイアウトとして、通知のレイアウトのファイルを投稿のレイアウトとして読み込もうとすると、どちらも変えずに理由を返す。
-    @Test func fileOfTheOtherKindIsRejected() {
+    /// 投稿のレイアウトを通知のレイアウトとして、通知のレイアウトを投稿のレイアウトとして書こうとすると、どちらも変えずに失敗する。
+    @Test func layoutOfTheOtherKindIsRejected() {
         let settings = settings("kind")
-        #expect(settings.importNotificationLayout(PostLayoutFile.write(PostLayout.compact)) == .otherKind(nil))
-        #expect(settings.importPostLayout(PostLayoutFile.write(Self.layout)) == .otherKind("notification"))
+        #expect(!settings.setLayoutText(String(decoding: PostLayoutFile.write(PostLayout.compact), as: UTF8.self), as: NotificationLayoutPart.self))
+        #expect(!settings.setLayoutText(String(decoding: PostLayoutFile.write(Self.layout), as: UTF8.self), as: PostLayoutPart.self))
         #expect(settings.notificationLayout == .standard)
         #expect(settings.postLayout == .standard)
     }

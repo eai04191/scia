@@ -114,7 +114,4 @@ public enum NotificationLayoutEditorTexts {
         case .quoteNote: "引用のある投稿を示す行"
         }
     }
-
-    /// 書き出すファイルの名前。拡張子は付けない。
-    public static let layoutFileName = "Sciaの通知のレイアウト"
 }

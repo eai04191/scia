@@ -63,9 +63,9 @@ struct PostLayoutTreeListTests {
             }
         }
         #expect(!titles.joined().contains(PostLayoutEditorTexts.unplacedSection))
-        let layoutFile = try #require(titles.firstIndex { $0.contains(SettingsTexts.Appearance.exportLayout) })
-        #expect(titles[layoutFile] == [PostLayoutEditorTexts.title, SettingsTexts.Appearance.exportLayout, SettingsTexts.Appearance.importLayout])
-        let indexPath = IndexPath(item: 0, section: layoutFile + 1)
+        let layout = try #require(titles.firstIndex { $0.contains(PostLayoutEditorTexts.title) })
+        #expect(titles[layout] == [PostLayoutEditorTexts.title])
+        let indexPath = IndexPath(item: 0, section: layout + 1)
         controller.collectionView(list, didSelectItemAt: indexPath)
         #expect(opensLayout)
     }

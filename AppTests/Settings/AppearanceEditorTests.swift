@@ -291,8 +291,8 @@ struct AppearanceEditorTests {
         #expect(heights[1] == samples.timeline.collectionView.collectionViewLayout.collectionViewContentSize.height)
     }
 
-    /// レイアウトを読み込んで合わせ直すと、読み込んだレイアウトで並べた高さを渡す。再描画は値が変わったあとで走るので、待たずに測ると前の高さを渡す。
-    @Test func fitsHeightOfImportedLayout() async throws {
+    /// レイアウトを置き換えて合わせ直すと、置き換えたレイアウトで並べた高さを渡す。再描画は値が変わったあとで走るので、待たずに測ると前の高さを渡す。
+    @Test func fitsHeightOfReplacedLayout() async throws {
         let settings = try makeSettings()
         let samples = AppearanceSamples(settings: settings, tuning: TuningStore(defaults: nil), now: Date(timeIntervalSince1970: 1_800_000_000))
         let preview = AppearanceTimelinePreviewController(timeline: samples.timeline)
@@ -310,7 +310,7 @@ struct AppearanceEditorTests {
         }
         apply(fitRevision: 0)
         try await waitUntil { heights.count >= 1 }
-        #expect(settings.importPostLayout(PostLayoutFile.write(.compact)) == nil)
+        settings.postLayout = .compact
         apply(fitRevision: 1)
         try await waitUntil { heights.count >= 2 }
         #expect(heights[1] < heights[0])

@@ -88,8 +88,6 @@ nonisolated protocol LayoutEditorKind: SendableMetatype {
     /// 「スレッドで開いた投稿はすべて表示」の行を出すか。
     static var showsRevealsAllPartsInThread: Bool { get }
     static func resetAllConfirmation(parentName: String) -> String
-    /// 書き出すファイルの名前。拡張子は付けない。
-    static var layoutFileName: String { get }
     /// 子の「表示」の選択肢。
     static var visibilities: [LayoutVisibility] { get }
     /// すべてを戻す行の下に出す説明。なければnil。
@@ -106,7 +104,6 @@ nonisolated enum PostLayoutEditing: LayoutEditorKind {
     static var unboundPages: [AppearancePage] { AppearancePage.unboundGroupIDs.map { .group($0) } }
     static let showsRevealsAllPartsInThread = true
     static func resetAllConfirmation(parentName: String) -> String { AppearanceCatalog.resetAllConfirmation(parentName: parentName) }
-    static var layoutFileName: String { SettingsTexts.Appearance.layoutFileName }
     static var visibilities: [LayoutVisibility] { LayoutVisibility.allCases }
     static var resetAllFooter: PathText? { nil }
 }
@@ -121,7 +118,6 @@ nonisolated enum QuoteLayoutEditing: LayoutEditorKind {
     static var unboundPages: [AppearancePage] { [.quoteBox] }
     static let showsRevealsAllPartsInThread = false
     static func resetAllConfirmation(parentName: String) -> String { QuoteLayoutEditorTexts.resetAllConfirmation(parentName: parentName) }
-    static var layoutFileName: String { QuoteLayoutEditorTexts.layoutFileName }
     /// カードにはアクションバーがないので、「アクションバーを開いたとき」は選べない。
     static var visibilities: [LayoutVisibility] { [.always, .spoilerOpened] }
     static var resetAllFooter: PathText? { nil }
@@ -137,7 +133,6 @@ nonisolated enum NotificationLayoutEditing: LayoutEditorKind {
     static var unboundPages: [NotificationAppearancePage] { NotificationAppearancePage.unboundGroupIDs.map { .group($0) } }
     static let showsRevealsAllPartsInThread = false
     static func resetAllConfirmation(parentName: String) -> String { NotificationAppearanceCatalog.resetAllConfirmation(parentName: parentName) }
-    static var layoutFileName: String { NotificationLayoutEditorTexts.layoutFileName }
     /// 通知の行にはアクションバーがないので、「アクションバーを開いたとき」は選べない。
     static var visibilities: [LayoutVisibility] { [.always, .spoilerOpened] }
     static var resetAllFooter: PathText? { SettingsTexts.Appearance.notificationFooter }
@@ -198,16 +193,13 @@ struct LayoutTreeActions<Kind: LayoutEditorKind> {
     var resetNode: (String) -> Void = { _ in }
     var setRevealsAllPartsInThread: (Bool) -> Void = { _ in }
     var resetRevealsAllPartsInThread: () -> Void = {}
-    /// 書き出すレイアウトのファイルの中身。
-    var exportedLayout: () -> Data = { Data() }
-    var importLayout: () -> Void = {}
     var resetLayout: () -> Void = {}
     /// 確かめたあとに、すべての項目を親のプリセットに従わせる。
     var resetAll: () -> Void = {}
 }
 
 /// レイアウトのツリーのリスト（docs/post-layout.mdの「編集画面」）。
-/// トップの画面では、置いた部品の行だけをツリーの順にスイッチ付きで並べ、その下に分類の行と、レイアウトのファイルなどのセクションを並べる。
+/// トップの画面では、置いた部品の行だけをツリーの順にスイッチ付きで並べ、その下に分類の行と、レイアウトの画面を開く行などのセクションを並べる。
 /// レイアウトの画面では、ルートのコンテナを1行目に置き、中の子をインデントして並べ、最後のセクションに置いていない部品を並べる。
 final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, UICollectionViewDelegate {
     typealias Part = Kind.Part
@@ -228,7 +220,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
         /// 部品に結び付かない分類。
         case groups
         case revealsAllPartsInThread
-        case layoutFile
+        case layout
         case resetAll
     }
 
@@ -243,8 +235,6 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
         case revealsAllPartsInThread
         /// レイアウトの画面を開く行。
         case layout
-        case exportLayout
-        case importLayout
         case resetAll
     }
 
@@ -389,7 +379,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
             case .unplaced(let part): collectionView.dequeueConfiguredReusableCell(using: unplacedCell, for: indexPath, item: part)
             case .empty: collectionView.dequeueConfiguredReusableCell(using: emptyCell, for: indexPath, item: cell)
             case .unplacedSpacer: collectionView.dequeueConfiguredReusableCell(using: spacerCell, for: indexPath, item: cell)
-            case .page, .revealsAllPartsInThread, .layout, .exportLayout, .importLayout, .resetAll:
+            case .page, .revealsAllPartsInThread, .layout, .resetAll:
                 collectionView.dequeueConfiguredReusableCell(using: footerCell, for: indexPath, item: cell)
             }
         }
@@ -418,7 +408,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
             case .node(.text): return false
             case .node(let id): return id != tree.root.id
             case .unplaced, .unplacedSpacer: return true
-            case .empty, .page, .revealsAllPartsInThread, .layout, .exportLayout, .importLayout, .resetAll: return false
+            case .empty, .page, .revealsAllPartsInThread, .layout, .resetAll: return false
             }
         }
         dataSource.reorderingHandlers.didReorder = { [weak self] transaction in
@@ -569,12 +559,12 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
             var sections = NSDiffableDataSourceSnapshot<Section, Cell>()
             switch mode {
             case .overview:
-                sections.appendSections([.tree, .groups] + (Kind.showsRevealsAllPartsInThread ? [.revealsAllPartsInThread] : []) + [.layoutFile, .resetAll])
+                sections.appendSections([.tree, .groups] + (Kind.showsRevealsAllPartsInThread ? [.revealsAllPartsInThread] : []) + [.layout, .resetAll])
                 sections.appendItems(Kind.unboundPages.map(Cell.page), toSection: .groups)
                 if Kind.showsRevealsAllPartsInThread {
                     sections.appendItems([.revealsAllPartsInThread], toSection: .revealsAllPartsInThread)
                 }
-                sections.appendItems([.layout, .exportLayout, .importLayout], toSection: .layoutFile)
+                sections.appendItems([.layout], toSection: .layout)
                 sections.appendItems([.resetAll], toSection: .resetAll)
             case .tree:
                 sections.appendSections([.tree, .unplaced])
@@ -677,12 +667,6 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
                 accessories.append(Self.modifiedAccessory())
             }
             accessories.append(.disclosureIndicator())
-        case .exportLayout:
-            content.text = SettingsTexts.Appearance.exportLayout
-            content.textProperties.color = .tintColor
-        case .importLayout:
-            content.text = SettingsTexts.Appearance.importLayout
-            content.textProperties.color = .tintColor
         case .resetAll:
             content.text = AppearanceCatalog.resetAllTitle(parentName: footer.parentName)
             content.textProperties.color = footer.isAppearanceModified ? .systemRed : .tertiaryLabel
@@ -718,20 +702,6 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
         present(alert, as: .transient, animated: true)
     }
 
-    /// 書き出すレイアウトを、共有シートでJSONのファイルとして渡す。
-    private func exportLayout(from sourceView: UIView) {
-        let url = FileManager.default.temporaryDirectory.appending(fileName: SafeFileName("\(Kind.layoutFileName).json"))
-        do {
-            try actions.exportedLayout().write(to: url, options: .atomic)
-        } catch {
-            return
-        }
-        let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-        controller.popoverPresentationController?.sourceView = sourceView
-        controller.popoverPresentationController?.sourceRect = sourceView.bounds
-        present(controller, as: .transient, animated: true)
-    }
-
     /// ドラッグで並べ替えた並びでツリーを作り直す。一番外側に2つ以上並べたら、ルートに並べたツリーにする。作り直せない並び（部品の下に入れた、上限を超えた）なら、前の並びに戻す。
     private func reorder(_ transaction: NSDiffableDataSourceTransaction<Section, Cell>) {
         guard let outline = transaction.sectionTransactions.first(where: { $0.sectionIdentifier == .tree })?.finalSnapshot
@@ -741,7 +711,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
             case .node(let id): id
             case .unplaced(let part): .part(part)
             case .unplacedSpacer: .newSpacer
-            case .empty, .page, .revealsAllPartsInThread, .layout, .exportLayout, .importLayout, .resetAll: nil
+            case .empty, .page, .revealsAllPartsInThread, .layout, .resetAll: nil
             }
         }
         func children(of parent: Tree.ID) -> [Tree.ID] {
@@ -786,10 +756,6 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
         case .unplaced(let part): actions.select(.part(part))
         case .page(let page): actions.openPage(page)
         case .layout: actions.openLayout()
-        case .exportLayout:
-            guard let cell = collectionView.cellForItem(at: indexPath) else { return }
-            exportLayout(from: cell)
-        case .importLayout: actions.importLayout()
         case .resetAll:
             guard let cell = collectionView.cellForItem(at: indexPath) else { return }
             confirmResetAll(from: cell)
@@ -805,7 +771,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
 
     func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
         switch dataSource?.itemIdentifier(for: indexPath) {
-        case .node, .unplaced, .page, .layout, .exportLayout, .importLayout: true
+        case .node, .unplaced, .page, .layout: true
         case .resetAll: footer.isAppearanceModified
         case .unplacedSpacer, .empty, .revealsAllPartsInThread, nil: false
         }
@@ -842,7 +808,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
             UIMenu(options: .displayInline, children: followParent(isModified: footer.modifiedPages.contains(page)) { [weak self] in self?.actions.resetPage(page) })
         }
         switch cell {
-        case .empty, .exportLayout, .importLayout, .resetAll:
+        case .empty, .resetAll:
             return []
         case .page(let page):
             return [followParent(page)]
