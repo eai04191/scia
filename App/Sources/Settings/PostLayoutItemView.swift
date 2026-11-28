@@ -419,7 +419,7 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
         }
     }
 
-    /// 子の「表示」と、「表示」がオンのときの「表示する条件」と、本文と注意書きの文字を折り返さないか。
+    /// 子の「表示」と「表示する条件」と、本文と注意書きの文字を折り返さないか。
     @ViewBuilder
     private func visibilitySection(_ item: PostLayoutTree.Item, isInline: Bool) -> some View {
         Section {
@@ -431,20 +431,18 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
                 ModifiedLabel(title: PostLayoutEditorTexts.visibility, isModified: isModified(.isHidden))
             }
             .modifier(followable(.isHidden))
-            if !item.isHidden {
-                Picker(selection: Binding {
-                    item.visibility
-                } set: { visibility in
-                    tree.setting(visibility: visibility, isSingleLine: item.isSingleLine, of: id).map(onChange)
-                }) {
-                    ForEach(Kind.visibilities, id: \.self) { visibility in
-                        Text(PostLayoutEditorTexts.title(of: visibility)).tag(visibility)
-                    }
-                } label: {
-                    ModifiedLabel(title: PostLayoutEditorTexts.visibilityCondition, isModified: isModified(.visibility))
+            Picker(selection: Binding {
+                item.visibility
+            } set: { visibility in
+                tree.setting(visibility: visibility, isSingleLine: item.isSingleLine, of: id).map(onChange)
+            }) {
+                ForEach(Kind.visibilities, id: \.self) { visibility in
+                    Text(PostLayoutEditorTexts.title(of: visibility)).tag(visibility)
                 }
-                .modifier(followable(.visibility))
+            } label: {
+                ModifiedLabel(title: PostLayoutEditorTexts.visibilityCondition, isModified: isModified(.visibility))
             }
+            .modifier(followable(.visibility))
             if item.isTextContainer, !isInline {
                 Toggle(isOn: Binding {
                     item.isSingleLine

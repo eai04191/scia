@@ -449,7 +449,6 @@ struct AppearancePageEditorView<Placement: View>: View {
                 valueRow(item)
             }
         }
-        .disabled(!AppearanceCatalog.isUsed(item, in: settings.appearance, layout: settings.postLayout))
     }
 
     private func valueRow(_ item: AppearanceValue, title: String? = nil) -> some View {
@@ -570,7 +569,6 @@ struct AppearanceChoiceRow: View {
             }
             TitledToggleRow(title: choice.title, isOn: isOn, isModified: settings.isModified(choice), onTapTitle: onToggleFocus)
                 .contextMenu { resetButton }
-                .disabled(!choice.isEnabled(in: settings.appearance, layout: settings.postLayout))
         case .options(let options):
             PopUpChoiceRow(
                 title: choice.title,
@@ -581,7 +579,6 @@ struct AppearanceChoiceRow: View {
                 onTapTitle: onToggleFocus
             )
             .contextMenu { resetButton }
-            .disabled(!choice.isEnabled(in: settings.appearance, layout: settings.postLayout))
         case .text(let keyPath):
             TitledTextFieldRow(
                 title: choice.title,

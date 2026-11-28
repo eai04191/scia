@@ -113,18 +113,6 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
         }
     }
 
-    /// 今の選択とレイアウトで、この項目を変えられるか。ほかの選択やレイアウトのために見た目に効かない項目は、変えられなくする。
-    /// 分類の部品をレイアウトに置いていなくても、変えられる。字形のように分類の外の部品にも効く項目や、アクションバーを置かないレイアウトでも引き出しで使う項目があるため。
-    public func isEnabled(in appearance: AppearanceChoices, layout: PostLayout) -> Bool {
-        switch self {
-        // アバターの下に部品を置くレイアウトでは、線の通る場所に本文などが入るので、線を出さない。
-        case .showsReplyLines: layout.leavesSpaceBelowAvatar
-        case .tiltsStackedPhotos: appearance.stacksMediaBesideBody
-        case .linkCardThumbnailSide: appearance.showsLinkCardImage
-        default: true
-        }
-    }
-
     /// 今の選択で、この項目を画面に並べるか。文字とアイコンの中身は、選んでいる種類のほうだけを並べる。
     public func isShown(in appearance: AppearanceChoices) -> Bool {
         switch self {
@@ -346,12 +334,6 @@ extension AppearanceChoice {
 }
 
 extension AppearanceCatalog {
-    /// 今の選択とレイアウトで、数値の項目が見た目に効くか。光のアイコンを出さないときの、アイコンの大きさと濃さは効かない。効かない項目は、変えられなくする。
-    public static func isUsed(_ value: AppearanceValue, in appearance: AppearanceChoices, layout: PostLayout) -> Bool {
-        if [replyLineWidth, replyLineGap].contains(value), !layout.leavesSpaceBelowAvatar { return false }
-        return !(appearance.reactionGlowIcons == .none && [reactionGlowIconSize, reactionGlowIconOpacity].contains(value))
-    }
-
     /// 「投稿の見た目」の、分類を並べる画面の文言。すべての項目を、親のプリセット（`parentName`）の値に従わせる。
     public static func resetAllTitle(parentName: String) -> String {
         "すべて“\(parentName)”に従う"
