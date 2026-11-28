@@ -1,7 +1,7 @@
 import Testing
 @testable import SciaCore
 
-/// アバターの下を空けない並べ方と、名前とハンドルを2段に分ける並べ方（docs/post-header-layout.md）は、レイアウトの画面の操作だけで標準のレイアウトから組める。
+/// アバターの下を空けない並べ方と、名前とハンドルを2段に分ける並べ方は、レイアウトの画面の操作だけで標準のレイアウトから組める。
 struct PostHeaderLayoutEditingTests {
     private static func parent(of part: PostLayoutPart, in tree: PostLayoutTree) throws -> PostLayoutTree.ID {
         try #require(tree.location(of: .part(part))).parent

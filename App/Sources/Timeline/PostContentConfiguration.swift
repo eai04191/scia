@@ -42,7 +42,7 @@ struct PostContentConfiguration: UIContentConfiguration {
     var hiddenSlots: [AppearancePreviewPart] = []
     /// 名前の行に2つ並べるとき、2つ目を2段目に置く。時刻は1段目の右端に残す。
     var stacksNameParts = false
-    /// アバターと名前の段を見出しにし、その下から本文やメディアを行の幅いっぱいに置く。決まりはdocs/post-header-layout.mdにある。
+    /// アバターと名前の段を見出しにし、その下から本文やメディアを行の幅いっぱいに置く。
     var wrapsBelowAvatar = false
     /// ブーストされた投稿。「外観」の「投稿」のプレビューで、ブーストした人の行を探すのに使う。
     var isBoost = false

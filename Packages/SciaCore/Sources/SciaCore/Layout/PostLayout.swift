@@ -556,7 +556,7 @@ extension PartLayout where Part == PostLayoutPart {
     /// 組み込みのプリセット「コンパクト」のレイアウト。標準からアクションバーを外す。
     public static var compact: PostLayout { PostLayoutShape.compact }
 
-    /// 標準のレイアウトを、アバターの下を空けない並べ方（docs/post-header-layout.md）や、名前とハンドルを2段に分ける並べ方にしたもの。
+    /// 標準のレイアウトを、アバターの下を空けない並べ方や、名前とハンドルを2段に分ける並べ方にしたもの。
     /// 組み込みのプリセットには置かず、レイアウトの画面で作る並べ方の見本にする。
     public static func standard(wrapsBelowAvatar: Bool, stacksNames: Bool) -> PostLayout {
         PostLayoutShape.layout(wrapsBelowAvatar: wrapsBelowAvatar, stacksNames: stacksNames, placesActionBar: true)
@@ -760,7 +760,7 @@ enum PostLayoutShape {
     static let compact = layout(wrapsBelowAvatar: false, stacksNames: false, placesActionBar: false)
 
     /// - Parameters:
-    ///   - wrapsBelowAvatar: アバターの下を空けない（docs/post-header-layout.md）。
+    ///   - wrapsBelowAvatar: アバターの下を空けない。
     ///   - stacksNames: 名前とハンドルを2段に分ける。
     static func layout(wrapsBelowAvatar: Bool, stacksNames: Bool, placesActionBar: Bool) -> PostLayout {
         // 名前を2段に分けるときも、ハンドルは別の縦並びに入れず、グループに直接並べる。縦並びに入れると、グループが縦並びを含んで段3になるため。

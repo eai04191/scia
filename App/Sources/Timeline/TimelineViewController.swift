@@ -2266,7 +2266,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         // 線で下の行とつながっている行も、区切り線を出さない。つながった行を1つの会話として見せるため。
         configuration.itemSeparatorHandler = { [weak self] indexPath, separator in
             guard let self, let id = self.dataSource.itemIdentifier(for: indexPath) else { return separator }
-            // 線は本文の左端から引く。アバターの下を空けるときは、アバターの列に線を入れない。決まりはdocs/post-header-layout.mdにある。
+            // 線は本文の左端から引く。アバターの下を空けるときは、アバターの列に線を入れない。決まりはdocs/post-layout.mdの「区切り線と返信をつなぐ線」にある。
             var separator = self.listStyle.separator(
                 separator,
                 isFirst: indexPath.item == 0,

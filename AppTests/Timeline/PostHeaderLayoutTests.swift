@@ -5,7 +5,7 @@ import TextKit2Label
 import UIKit
 @testable import Scia
 
-/// 名前とハンドルを2段に分ける並べ方と、アバターの下を空けない並べ方。決まりはdocs/post-header-layout.mdにある。
+/// 名前とハンドルを2段に分ける並べ方と、アバターの下を空けない並べ方。
 @Suite(.scratch, .failureState)
 @MainActor
 struct PostHeaderLayoutTests {
