@@ -92,6 +92,9 @@ extension AppSettings {
     /// 画面で変えたときと同じく、読んでいるプリセットへ書く。タブの設定は`account`のものを書く。
     public func setDirectly(_ value: PresetValue, forKey key: String, account: String) throws(SettingsDirectAccessError) {
         switch key {
+        case PostLayoutPart.presetKey: try setLayoutDirectly(value, forKey: key, as: PostLayoutPart.self)
+        case QuoteLayoutPart.presetKey: try setLayoutDirectly(value, forKey: key, as: QuoteLayoutPart.self)
+        case NotificationLayoutPart.presetKey: try setLayoutDirectly(value, forKey: key, as: NotificationLayoutPart.self)
         case Self.tabLayoutDirectKey:
             guard case .list(let tokens) = value else { throw .unreadable(key: key, value: value) }
             let layout = MenuLayout<TabItem>(tokens: tokens)
@@ -115,6 +118,11 @@ extension AppSettings {
             guard canReadDirectly(value, forKey: key) else { throw .unreadable(key: key, value: value) }
             write(value, key)
         }
+    }
+
+    /// レイアウトは、書いた値がこのプリセットの変えた値になり、書いていない値は親のプリセットに従う（`setLayoutText`）。
+    private func setLayoutDirectly<Part: LayoutPart>(_ value: PresetValue, forKey key: String, as part: Part.Type) throws(SettingsDirectAccessError) {
+        guard case .text(let text) = value, setLayoutText(text, as: part) else { throw .unreadable(key: key, value: value) }
     }
 
     /// 「外観」の「投稿」の選んで決める項目は、項目ごとに読まず、まとめて`AppearanceChoices`に読むので、そこを通して戻るかで確かめる。

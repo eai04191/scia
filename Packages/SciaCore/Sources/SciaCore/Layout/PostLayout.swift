@@ -829,7 +829,7 @@ enum PostLayoutShape {
     ])
 }
 
-/// レイアウトのファイル（JSON）の読み書き。ほかの人のファイルを読むので、読むときに確かめる。決まりはdocs/post-layout.mdの「ファイル」にある。
+/// レイアウトの保存の形（JSON）の読み書き。agentがデバッグ用のURLで書いた文字列も読むので、読むときに確かめる。決まりはdocs/post-layout.mdの「保存の形」にある。
 public enum PostLayoutFile {
     public static let version = 2
     /// コンテナの入れ子の深さの上限。
@@ -864,7 +864,13 @@ public enum PostLayoutFile {
     }
 
     /// `Part`の部品のレイアウトとして読む。
-    public static func read<Part: LayoutPart>(_ data: Data, as _: Part.Type) -> Result<PartLayout<Part>, ReadError> {
+    public static func read<Part: LayoutPart>(_ data: Data, as part: Part.Type) -> Result<PartLayout<Part>, ReadError> {
+        readWithWrittenFields(data, as: part).map(\.layout)
+    }
+
+    /// `Part`の部品のレイアウトとして読み、子ごとに書いてあった値も返す。子は、レイアウトのツリー（`PartLayoutTree`）で項目の並ぶ順（ルートから、コンテナの中の子とインラインの子を先に）に並べる。
+    /// 書いていない値は既定の値で読む。プリセットでは、書いてある値がそのプリセットの変えた値になる（`LayoutStoredValue`）。
+    static func readWithWrittenFields<Part: LayoutPart>(_ data: Data, as _: Part.Type) -> Result<(layout: PartLayout<Part>, written: [Set<LayoutValueField>]), ReadError> {
         guard data.count <= maximumBytes else { return .failure(.tooLarge) }
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return .failure(.malformed) }
         guard let version = object["version"] as? Int else { return .failure(.malformed) }
@@ -874,9 +880,10 @@ public enum PostLayoutFile {
         guard let root = object["root"] as? [String: Any] else { return .failure(.malformed) }
         var reader = Reader<Part>()
         do {
-            guard let node = try reader.node(root, depth: 0) else { return .failure(.noParts) }
+            reader.written.append([])
+            guard let node = try reader.node(root, depth: 0, slot: 0) else { return .failure(.noParts) }
             let name = (object["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return .success(PartLayout(name: name, root: node, rootKey: node.isBox ? reader.key(root["key"]) : nil))
+            return .success((PartLayout(name: name, root: node, rootKey: node.isBox ? reader.key(root["key"]) : nil), reader.written))
         } catch let error as ReadError {
             return .failure(error)
         } catch {
@@ -884,17 +891,21 @@ public enum PostLayoutFile {
         }
     }
 
+    /// 既定と違う値と、読むのに要る値（コンテナの種類と揃え方、グリッドの列）を書く。
     public static func write<Part>(_ layout: PartLayout<Part>) -> Data {
-        write(layout, extra: [:])
+        write(layout, fields: nil)
     }
 
-    /// `extra`をファイルの一番外側に足して書く。プリセットに保存するとき、変えた値を一緒に書くため（`LayoutStoredValue`）。
-    static func write<Part>(_ layout: PartLayout<Part>, extra: [String: Any]) -> Data {
-        var root = json(layout.root)
+    /// `fields`が返す値だけを書く。返す値は、既定と同じでも書く。プリセットに保存するとき、そのプリセットが変えた値だけを書くため（`LayoutStoredValue`）。
+    /// `fields`がnilなら、`write(_:)`と同じく書く。
+    static func write<Part>(_ layout: PartLayout<Part>, fields: ((LayoutNodeRef<Part>?) -> Set<LayoutValueField>)?) -> Data {
+        let writer = Writer<Part>(fields: fields)
+        let rootRef: LayoutNodeRef<Part>? = if case .part(let part) = layout.root { .part(part) } else { layout.rootKey.map(LayoutNodeRef.key) }
+        var root = writer.node(layout.root, written: writer.written(rootRef) { Writer<Part>.changedBoxFields(of: layout.root) })
         if let key = layout.rootKey {
             root["key"] = key
         }
-        var object: [String: Any] = extra.merging(["version": version, "root": root]) { _, new in new }
+        var object: [String: Any] = ["version": version, "root": root]
         if let kind = Part.fileKind {
             object["kind"] = kind
         }
@@ -905,118 +916,153 @@ public enum PostLayoutFile {
         return (try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])) ?? Data()
     }
 
-    private static func json<Part>(_ node: PartLayout<Part>.Node) -> [String: Any] {
-        switch node {
-        case .part(let part):
-            return ["part": part.rawValue]
-        case .stack(let stack):
-            var object: [String: Any] = [
-                "axis": stack.axis.rawValue,
-                "alignment": stack.alignment.rawValue,
-                "children": stack.children.map { json($0) },
-            ]
-            if stack.justification != .start {
-                object["justify"] = stack.justification.rawValue
+    private struct Writer<Part: LayoutPart> {
+        let fields: ((LayoutNodeRef<Part>?) -> Set<LayoutValueField>)?
+
+        func written(_ ref: LayoutNodeRef<Part>?, changed: () -> Set<LayoutValueField>) -> Set<LayoutValueField> {
+            fields.map { $0(ref) } ?? changed()
+        }
+
+        /// 部品、コンテナ、空白と、コンテナの値。コンテナの種類を書かないときは、横並びと縦並びは`axis`を書かず、グリッドは`kindFollowsParent`を書く。
+        /// 種類を書かなくても`stack`と`grid`を書き分けるのは、空白をグリッドの中にだけ読むため。
+        func node(_ node: PartLayout<Part>.Node, written: Set<LayoutValueField>) -> [String: Any] {
+            switch node {
+            case .part(let part):
+                return ["part": part.rawValue]
+            case .spacer:
+                return ["spacer": true]
+            case .stack(let stack):
+                var object: [String: Any] = ["children": stack.children.map(child)]
+                if written.contains(.kind) { object["axis"] = stack.axis.rawValue }
+                if written.contains(.alignment) { object["alignment"] = stack.alignment.rawValue }
+                if written.contains(.justification) { object["justify"] = stack.justification.rawValue }
+                if written.contains(.gap) { object["gap"] = Self.json(stack.gap) }
+                if written.contains(.overflow) { object["overflow"] = Self.json(stack.overflow) }
+                return ["stack": object]
+            case .grid(let grid):
+                var object: [String: Any] = ["children": grid.children.map(child)]
+                if !written.contains(.kind) { object["kindFollowsParent"] = true }
+                if written.contains(.columns) { object["columns"] = grid.columns.map(Self.json) }
+                if written.contains(.alignment) { object["alignment"] = grid.alignment.rawValue }
+                if written.contains(.gap) { object["columnGap"] = Self.json(grid.columnGap) }
+                if written.contains(.rowGap) { object["rowGap"] = Self.json(grid.rowGap) }
+                if written.contains(.overflow) { object["overflow"] = Self.json(grid.overflow) }
+                return ["grid": object]
             }
-            object["gap"] = json(stack.gap)
-            object["overflow"] = json(stack.overflow)
-            return ["stack": object]
-        case .grid(let grid):
-            var object: [String: Any] = [
-                "columns": grid.columns.map { json($0) },
-                "alignment": grid.alignment.rawValue,
-                "children": grid.children.map { json($0) },
-            ]
-            object["columnGap"] = json(grid.columnGap)
-            object["rowGap"] = json(grid.rowGap)
-            object["overflow"] = json(grid.overflow)
-            return ["grid": object]
-        case .spacer:
-            return ["spacer": true]
         }
-    }
 
-    private static func json(_ spacing: LayoutSpacing) -> Any? {
-        switch spacing {
-        case .none: nil
-        case .level(let level): ["level": level.rawValue]
-        case .length(let value): ["length": value]
-        }
-    }
-
-    private static func json(_ overflow: LayoutOverflow) -> Any? {
-        switch overflow {
-        case .standard: nil
-        case .clip: "clip"
-        case .visible: "visible"
-        case .fade(let width): ["fade": width]
-        }
-    }
-
-    private static func json(_ length: LayoutLength) -> Any {
-        switch length {
-        case .fill: "fill"
-        case .fit: "fit"
-        case .fixed(let value): ["fixed": value]
-        }
-    }
-
-    private static func json<Part>(_ child: PartLayout<Part>.Child) -> [String: Any] {
-        var object = json(child.node)
-        switch child.length {
-        case .fill: break
-        case .fit: object["length"] = "fit"
-        case .fixed(let value): object["length"] = ["fixed": value]
-        }
-        if child.padding != .zero {
-            object["padding"] = ["top": child.padding.top, "leading": child.padding.leading, "bottom": child.padding.bottom, "trailing": child.padding.trailing]
-        }
-        if child.priority != 0 {
-            object["priority"] = child.priority
-        }
-        if child.excludedFromAlignment {
-            object["excludedFromAlignment"] = true
-        }
-        if child.rowSpan != 1 {
-            object["rowSpan"] = child.rowSpan
-        }
-        if child.columnSpan != 1 {
-            object["columnSpan"] = child.columnSpan
-        }
-        if child.visibility != .always {
-            object["visibility"] = child.visibility.rawValue
-        }
-        if child.isHidden {
-            object["hidden"] = true
-        }
-        if child.isSingleLine {
-            object["singleLine"] = true
-        }
-        if child.lineLimit != .none {
+        func child(_ child: PartLayout<Part>.Child) -> [String: Any] {
+            let ref: LayoutNodeRef<Part>? = if case .part(let part) = child.node { .part(part) } else { child.key.map(LayoutNodeRef.key) }
+            let written = written(ref) { Self.changedBoxFields(of: child.node).union(Self.changedChildFields(of: child)) }
+            var object = node(child.node, written: written)
+            if written.contains(.length) { object["length"] = Self.json(child.length) }
+            var padding: [String: Any] = [:]
+            if written.contains(.paddingTop) { padding["top"] = child.padding.top }
+            if written.contains(.paddingLeading) { padding["leading"] = child.padding.leading }
+            if written.contains(.paddingBottom) { padding["bottom"] = child.padding.bottom }
+            if written.contains(.paddingTrailing) { padding["trailing"] = child.padding.trailing }
+            if !padding.isEmpty { object["padding"] = padding }
+            if written.contains(.priority) { object["priority"] = child.priority }
+            if written.contains(.excludedFromAlignment) { object["excludedFromAlignment"] = child.excludedFromAlignment }
+            if written.contains(.rowSpan) { object["rowSpan"] = child.rowSpan }
+            if written.contains(.columnSpan) { object["columnSpan"] = child.columnSpan }
+            if written.contains(.visibility) { object["visibility"] = child.visibility.rawValue }
+            if written.contains(.isHidden) { object["hidden"] = child.isHidden }
+            if written.contains(.isSingleLine) { object["singleLine"] = child.isSingleLine }
             let limit = child.lineLimit
-            var lineLimit: [String: Any] = ["threshold": limit.threshold, "truncated": limit.truncatedLines, "ending": limit.ending.rawValue]
-            if limit.maximumCharacters != LayoutLineLimit.none.maximumCharacters {
-                lineLimit["maximumCharacters"] = limit.maximumCharacters
+            var lineLimit: [String: Any] = [:]
+            if written.contains(.lineThreshold) { lineLimit["threshold"] = limit.threshold }
+            if written.contains(.truncatedLines) { lineLimit["truncated"] = limit.truncatedLines }
+            if written.contains(.truncationEnding) { lineLimit["ending"] = limit.ending.rawValue }
+            if written.contains(.maximumCharacters) { lineLimit["maximumCharacters"] = limit.maximumCharacters }
+            if written.contains(.characterEnding) { lineLimit["characterEnding"] = limit.characterEnding.rawValue }
+            if written.contains(.lineFadeWidth) { lineLimit["fadeWidth"] = limit.fadeWidth }
+            if !lineLimit.isEmpty { object["lineLimit"] = lineLimit }
+            if written.contains(.inlineGap) { object["inlineGap"] = Self.json(child.inlineGap) }
+            if !child.leadingInline.isEmpty {
+                object["leading"] = child.leadingInline.map(self.child)
             }
-            if limit.characterEnding != LayoutLineLimit.none.characterEnding {
-                lineLimit["characterEnding"] = limit.characterEnding.rawValue
+            if !child.trailingInline.isEmpty {
+                object["trailing"] = child.trailingInline.map(self.child)
             }
-            if limit.fadeWidth != LayoutLineLimit.none.fadeWidth {
-                lineLimit["fadeWidth"] = limit.fadeWidth
+            if let key = child.key {
+                object["key"] = key
             }
-            object["lineLimit"] = lineLimit
+            return object
         }
-        object["inlineGap"] = json(child.inlineGap)
-        if !child.leadingInline.isEmpty {
-            object["leading"] = child.leadingInline.map { json($0) }
+
+        /// 既定と違うコンテナの値と、読むのに要る値（種類と揃え方、グリッドの列）。
+        static func changedBoxFields(of node: PartLayout<Part>.Node) -> Set<LayoutValueField> {
+            switch node {
+            case .stack(let stack):
+                var fields: Set<LayoutValueField> = [.kind, .alignment]
+                if stack.justification != .start { fields.insert(.justification) }
+                if stack.gap != .none { fields.insert(.gap) }
+                if stack.overflow != .standard { fields.insert(.overflow) }
+                return fields
+            case .grid(let grid):
+                var fields: Set<LayoutValueField> = [.kind, .alignment, .columns]
+                if grid.columnGap != .none { fields.insert(.gap) }
+                if grid.rowGap != .none { fields.insert(.rowGap) }
+                if grid.overflow != .standard { fields.insert(.overflow) }
+                return fields
+            case .part, .spacer:
+                return []
+            }
         }
-        if !child.trailingInline.isEmpty {
-            object["trailing"] = child.trailingInline.map { json($0) }
+
+        /// 既定と違う子の値。
+        static func changedChildFields(of child: PartLayout<Part>.Child) -> Set<LayoutValueField> {
+            let none = LayoutLineLimit.none
+            let changes: [(LayoutValueField, Bool)] = [
+                (.length, child.length != .fill),
+                (.paddingTop, child.padding.top != 0),
+                (.paddingLeading, child.padding.leading != 0),
+                (.paddingBottom, child.padding.bottom != 0),
+                (.paddingTrailing, child.padding.trailing != 0),
+                (.priority, child.priority != 0),
+                (.excludedFromAlignment, child.excludedFromAlignment),
+                (.rowSpan, child.rowSpan != 1),
+                (.columnSpan, child.columnSpan != 1),
+                (.visibility, child.visibility != .always),
+                (.isHidden, child.isHidden),
+                (.isSingleLine, child.isSingleLine),
+                (.lineThreshold, child.lineLimit.threshold != none.threshold),
+                (.truncatedLines, child.lineLimit.truncatedLines != none.truncatedLines),
+                (.truncationEnding, child.lineLimit.ending != none.ending),
+                (.maximumCharacters, child.lineLimit.maximumCharacters != none.maximumCharacters),
+                (.characterEnding, child.lineLimit.characterEnding != none.characterEnding),
+                (.lineFadeWidth, child.lineLimit.fadeWidth != none.fadeWidth),
+                (.inlineGap, child.inlineGap != .none),
+            ]
+            return Set(changes.filter(\.1).map(\.0))
         }
-        if let key = child.key {
-            object["key"] = key
+
+        /// 書いた値は、既定と同じでも読めるように、間隔の「なし」とはみ出しの既定も名前で書く。
+        static func json(_ spacing: LayoutSpacing) -> Any {
+            switch spacing {
+            case .none: "none"
+            case .level(let level): ["level": level.rawValue]
+            case .length(let value): ["length": value]
+            }
         }
-        return object
+
+        static func json(_ overflow: LayoutOverflow) -> Any {
+            switch overflow {
+            case .standard: "standard"
+            case .clip: "clip"
+            case .visible: "visible"
+            case .fade(let width): ["fade": width]
+            }
+        }
+
+        static func json(_ length: LayoutLength) -> Any {
+            switch length {
+            case .fill: "fill"
+            case .fit: "fit"
+            case .fixed(let value): ["fixed": value]
+            }
+        }
     }
 
     /// 読むあいだの、数えた部品とコンテナの数と、置いた部品。
@@ -1024,6 +1070,8 @@ public enum PostLayoutFile {
         var nodes = 0
         var seen: Set<Part> = []
         var seenKeys: Set<String> = []
+        /// 子ごとの、書いてあった値。`readWithWrittenFields`の並びの順。
+        var written: [Set<LayoutValueField>] = []
 
         /// コンテナと空白のID。読めない値と、前に読んだIDは読み飛ばす。IDは親の同じものを指すだけなので、読めなくても並べ方は変わらない。
         mutating func key(_ value: Any?) -> String? {
@@ -1032,8 +1080,10 @@ public enum PostLayoutFile {
         }
 
         /// 出せる部品のないノードはnil。知らない部品と、前に置いた部品は読み飛ばす。
-        /// - Parameter inGrid: グリッドの直接の子か。空白はグリッドの中でだけ読み、グリッドの中で読めない部品は空白にする。後ろの子の詰まるマスをずらさないため。
-        mutating func node(_ object: [String: Any], depth: Int, inGrid: Bool = false) throws -> PartLayout<Part>.Node? {
+        /// - Parameters:
+        ///   - inGrid: グリッドの直接の子か。空白はグリッドの中でだけ読み、グリッドの中で読めない部品は空白にする。後ろの子の詰まるマスをずらさないため。
+        ///   - slot: このノードの書いてあった値を入れる、`written`の位置。
+        mutating func node(_ object: [String: Any], depth: Int, inGrid: Bool = false, slot: Int) throws -> PartLayout<Part>.Node? {
             nodes += 1
             guard nodes <= PostLayoutFile.maximumNodes else { throw ReadError.tooManyNodes }
             if let name = object["part"] as? String {
@@ -1044,12 +1094,17 @@ public enum PostLayoutFile {
                 return inGrid ? .spacer : nil
             }
             if let grid = object["grid"] as? [String: Any] {
-                return try self.grid(grid, depth: depth)
+                return try self.grid(grid, depth: depth, slot: slot)
             }
             guard let stack = object["stack"] as? [String: Any] else { throw ReadError.malformed }
             guard depth < PostLayoutFile.maximumDepth else { throw ReadError.tooDeep }
-            guard let axis = (stack["axis"] as? String).flatMap(PartLayout<Part>.Axis.init(rawValue:)),
-                  let children = stack["children"] as? [[String: Any]] else { throw ReadError.malformed }
+            guard let children = stack["children"] as? [[String: Any]] else { throw ReadError.malformed }
+            // 種類を書いていない並びは、縦並びとして読む。プリセットでは、種類は親のプリセットの同じコンテナに従う。
+            let axis = try (stack["axis"] as? String).map { name in
+                guard let axis = PartLayout<Part>.Axis(rawValue: name) else { throw ReadError.malformed }
+                return axis
+            }
+            if stack["axis"] != nil, axis == nil { throw ReadError.malformed }
             let alignment = try (stack["alignment"] as? String).map { name in
                 guard let alignment = PartLayout<Part>.Alignment(rawValue: name) else { throw ReadError.malformed }
                 return alignment
@@ -1060,20 +1115,29 @@ public enum PostLayoutFile {
             } ?? .start
             let gap = try spacing(stack["gap"])
             let overflow = try overflow(stack["overflow"])
+            let fields: [(LayoutValueField, String)] = [(.kind, "axis"), (.alignment, "alignment"), (.justification, "justify"), (.gap, "gap"), (.overflow, "overflow")]
+            written[slot].formUnion(fields.filter { stack[$0.1] != nil }.map(\.0))
             // 部品のないコンテナも、そのまま読む。何も置いていないレイアウトは、中身のない縦並びをルートにして保存するため。
             let read = try children.compactMap { try child($0, depth: depth + 1) }
-            return .stack(PartLayout<Part>.Stack(axis: axis, alignment: alignment, justification: justification, gap: gap, overflow: overflow, children: read))
+            return .stack(PartLayout<Part>.Stack(axis: axis ?? .vertical, alignment: alignment, justification: justification, gap: gap, overflow: overflow, children: read))
         }
 
-        private mutating func grid(_ grid: [String: Any], depth: Int) throws -> PartLayout<Part>.Node? {
+        private mutating func grid(_ grid: [String: Any], depth: Int, slot: Int) throws -> PartLayout<Part>.Node? {
             guard depth < PostLayoutFile.maximumDepth else { throw ReadError.tooDeep }
-            guard let columnValues = grid["columns"] as? [Any], (1...PostLayoutFile.maximumColumns).contains(columnValues.count),
-                  let children = grid["children"] as? [[String: Any]] else { throw ReadError.malformed }
-            let columns = try columnValues.map(length)
+            guard let children = grid["children"] as? [[String: Any]] else { throw ReadError.malformed }
+            // 列を書いていないグリッドは、余りを使う列1つとして読む。プリセットでは、列は親のプリセットの同じコンテナに従う。
+            let columns: [PartLayout<Part>.Length] = try grid["columns"].map { value in
+                guard let values = value as? [Any], (1...PostLayoutFile.maximumColumns).contains(values.count) else { throw ReadError.malformed }
+                return try values.map(length)
+            } ?? [.fill]
             let alignment = try (grid["alignment"] as? String).map { name in
                 guard let alignment = PartLayout<Part>.Alignment(rawValue: name) else { throw ReadError.malformed }
                 return alignment
             } ?? .start
+            var fields: Set<LayoutValueField> = grid["kindFollowsParent"] as? Bool == true ? [] : [.kind]
+            let keys: [(LayoutValueField, String)] = [(.columns, "columns"), (.alignment, "alignment"), (.gap, "columnGap"), (.rowGap, "rowGap"), (.overflow, "overflow")]
+            fields.formUnion(keys.filter { grid[$0.1] != nil }.map(\.0))
+            written[slot].formUnion(fields)
             let read = try children.compactMap { try child($0, depth: depth + 1, inGrid: true) }
             return .grid(PartLayout<Part>.Grid(
                 columns: columns, columnGap: try spacing(grid["columnGap"]), rowGap: try spacing(grid["rowGap"]),
@@ -1083,15 +1147,45 @@ public enum PostLayoutFile {
 
         /// グリッドの直接の子は、読めなかったコンテナも空白にする。後ろの子の詰まるマスをずらさないため。
         private mutating func child(_ object: [String: Any], depth: Int, inGrid: Bool = false) throws -> PartLayout<Part>.Child? {
-            guard let node = try node(object, depth: depth, inGrid: inGrid) ?? (inGrid ? .spacer : nil) else { return nil }
+            // 中の子より先に場所を取り、ツリーの項目の並ぶ順にする。
+            let slot = written.count
+            written.append([])
+            guard let node = try node(object, depth: depth, inGrid: inGrid, slot: slot) ?? (inGrid ? .spacer : nil) else {
+                written.removeLast(written.count - slot)
+                return nil
+            }
             // インラインの子は、文字のコンテナだけが持つ。ほかの子に書いてあれば読み飛ばす。
             let isText = if case .part(let part) = node { Part.textParts.contains(part) } else { false }
             let leading = isText ? try inline(object["leading"], depth: depth) : []
             let trailing = isText ? try inline(object["trailing"], depth: depth) : []
+            let padding = object["padding"] as? [String: Any] ?? [:]
+            let lineLimit = object["lineLimit"] as? [String: Any] ?? [:]
+            let fields: [(LayoutValueField, Bool)] = [
+                (.length, object["length"] != nil),
+                (.paddingTop, padding["top"] != nil),
+                (.paddingLeading, padding["leading"] != nil),
+                (.paddingBottom, padding["bottom"] != nil),
+                (.paddingTrailing, padding["trailing"] != nil),
+                (.priority, object["priority"] != nil),
+                (.excludedFromAlignment, object["excludedFromAlignment"] != nil),
+                (.rowSpan, object["rowSpan"] != nil),
+                (.columnSpan, object["columnSpan"] != nil),
+                (.visibility, object["visibility"] != nil),
+                (.isHidden, object["hidden"] != nil),
+                (.isSingleLine, object["singleLine"] != nil),
+                (.lineThreshold, lineLimit["threshold"] != nil),
+                (.truncatedLines, lineLimit["truncated"] != nil),
+                (.truncationEnding, lineLimit["ending"] != nil),
+                (.maximumCharacters, lineLimit["maximumCharacters"] != nil),
+                (.characterEnding, lineLimit["characterEnding"] != nil),
+                (.lineFadeWidth, lineLimit["fadeWidth"] != nil),
+                (.inlineGap, object["inlineGap"] != nil),
+            ]
+            written[slot].formUnion(fields.filter(\.1).map(\.0))
             return PartLayout<Part>.Child(
                 node,
                 length: try length(object["length"]),
-                padding: try padding(object["padding"]),
+                padding: try self.padding(object["padding"]),
                 priority: try priority(object["priority"]),
                 excludedFromAlignment: object["excludedFromAlignment"] as? Bool ?? false,
                 rowSpan: try span(object["rowSpan"]),
@@ -1099,7 +1193,7 @@ public enum PostLayoutFile {
                 visibility: try visibility(object["visibility"]),
                 isHidden: object["hidden"] as? Bool ?? false,
                 isSingleLine: object["singleLine"] as? Bool ?? false,
-                lineLimit: try lineLimit(object["lineLimit"]),
+                lineLimit: try self.lineLimit(object["lineLimit"]),
                 inlineGap: try spacing(object["inlineGap"]),
                 leadingInline: leading,
                 trailingInline: trailing,
@@ -1132,21 +1226,30 @@ public enum PostLayoutFile {
             }
         }
 
+        /// 書いていない項目は、切らないときの値にする。
         private func lineLimit(_ value: Any?) throws -> LayoutLineLimit {
             guard let value else { return .none }
-            guard let object = value as? [String: Any],
-                  let threshold = object["threshold"] as? Int, let truncated = object["truncated"] as? Int,
-                  let ending = (object["ending"] as? String).flatMap(LayoutTextEnding.init(rawValue:)),
-                  (0...PostLayoutFile.maximumLines).contains(threshold), (0...PostLayoutFile.maximumLines).contains(truncated) else { throw ReadError.malformed }
+            guard let object = value as? [String: Any] else { throw ReadError.malformed }
             let none = LayoutLineLimit.none
-            let characters = object["maximumCharacters"] as? Int ?? none.maximumCharacters
-            let characterEnding = try (object["characterEnding"] as? String).map { name in
-                guard let ending = LayoutTextEnding(rawValue: name), LayoutLineLimit.characterEndings.contains(ending) else { throw ReadError.malformed }
+            func lines(_ key: String, _ fallback: Int) throws -> Int {
+                guard let raw = object[key] else { return fallback }
+                guard let lines = raw as? Int, (0...PostLayoutFile.maximumLines).contains(lines) else { throw ReadError.malformed }
+                return lines
+            }
+            let ending = try (object["ending"]).map { raw in
+                guard let name = raw as? String, let ending = LayoutTextEnding(rawValue: name) else { throw ReadError.malformed }
+                return ending
+            } ?? none.ending
+            let characters = try (object["maximumCharacters"]).map { raw in
+                guard let characters = raw as? Int, (0...PostLayoutFile.maximumCharacters).contains(characters) else { throw ReadError.malformed }
+                return characters
+            } ?? none.maximumCharacters
+            let characterEnding = try (object["characterEnding"]).map { raw in
+                guard let name = raw as? String, let ending = LayoutTextEnding(rawValue: name), LayoutLineLimit.characterEndings.contains(ending) else { throw ReadError.malformed }
                 return ending
             } ?? none.characterEnding
             let fadeWidth = try Self.number(object["fadeWidth"]) ?? none.fadeWidth
-            guard (0...PostLayoutFile.maximumCharacters).contains(characters) else { throw ReadError.malformed }
-            return LayoutLineLimit(threshold: threshold, truncatedLines: truncated, ending: ending, maximumCharacters: characters, characterEnding: characterEnding, fadeWidth: fadeWidth)
+            return LayoutLineLimit(threshold: try lines("threshold", none.threshold), truncatedLines: try lines("truncated", none.truncatedLines), ending: ending, maximumCharacters: characters, characterEnding: characterEnding, fadeWidth: fadeWidth)
         }
 
         private func visibility(_ value: Any?) throws -> PartLayout<Part>.Visibility {
@@ -1174,7 +1277,7 @@ public enum PostLayoutFile {
         }
 
         private func spacing(_ value: Any?) throws -> PartLayout<Part>.Spacing {
-            guard let value else { return .none }
+            guard let value, value as? String != "none" else { return .none }
             guard let object = value as? [String: Any] else { throw ReadError.malformed }
             if let level = object["level"] {
                 guard let raw = level as? Int, let level = SpacingScale.Level(rawValue: raw) else { throw ReadError.malformed }
@@ -1188,6 +1291,7 @@ public enum PostLayoutFile {
         private func overflow(_ value: Any?) throws -> PartLayout<Part>.Overflow {
             switch value {
             case nil: return .standard
+            case let name as String where name == "standard": return .standard
             case let name as String where name == "clip": return .clip
             case let name as String where name == "visible": return .visible
             case let object as [String: Any]:

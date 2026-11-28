@@ -11,7 +11,7 @@ enum SettingsDump {
         save(list(settings: settings, account: account))
     }
 
-    static func set(key: String, json: String, settings: AppSettings, account: String) {
+    private static func set(key: String, json: String, settings: AppSettings, account: String) {
         let result: String
         do {
             try settings.setDirectly(PresetValue(json: json), forKey: key, account: account)
@@ -20,6 +20,26 @@ enum SettingsDump {
             result = "set \(key): failed \(error)"
         }
         save([result] + list(settings: settings, account: account))
+    }
+
+    static func set(key: String, value: SettingsSetValue, settings: AppSettings, account: String) {
+        switch value {
+        case .json(let json): set(key: key, json: json, settings: settings, account: account)
+        case .file(let file): set(key: key, file: file, settings: settings, account: account)
+        }
+    }
+
+    /// `inject`と同じDocuments/DebugInjectに置いた`file`の中身を値にして書く。読めなければ、書かずに1行目に理由を出す。
+    private static func set(key: String, file: String, settings: AppSettings, account: String) {
+        let url = URL.documentsDirectory.appending(path: "DebugInject").appending(fileName: SafeFileName(file))
+        let json: String
+        do {
+            json = String(decoding: try Data(contentsOf: url), as: UTF8.self)
+        } catch {
+            save(["set \(key): failed DebugInject/\(file) \(error)"] + list(settings: settings, account: account))
+            return
+        }
+        set(key: key, json: json, settings: settings, account: account)
     }
 
     private static func list(settings: AppSettings, account: String) -> [String] {

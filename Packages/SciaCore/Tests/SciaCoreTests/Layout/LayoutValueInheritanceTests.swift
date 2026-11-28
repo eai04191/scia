@@ -186,8 +186,8 @@ struct LayoutValueInheritanceTests {
         #expect(try padding(of: .media, in: family.child).top == 6)
     }
 
-    /// グリッドにしたコンテナの種類だけを親に戻しても、列のインジケーターが残る間は、コンテナの行に点と戻す操作を出し、行から戻せる。
-    @Test func nodeStaysResettableWhileOnlyValuesTheParentDoesNotHoldRemain() throws {
+    /// グリッドにしたコンテナの種類だけを親に戻すと、列は並びでは持たない値なので残らず、ほかに変えた値がなければレイアウトを変えていない状態に戻る。
+    @Test func resettingTheKindDropsGridValues() throws {
         let family = try family("reset-kind-only")
         let tree = family.child.layoutTree(PostLayoutPart.self)
         let stackID = try #require(tree.location(of: .part(.body))).parent
@@ -196,10 +196,9 @@ struct LayoutValueInheritanceTests {
         let changed = family.child.setLayoutTree(try #require(tree.setting(box, of: stackID)))
         let ref = try #require(changed.item(stackID)?.ref)
         guard case .key(let key) = ref else { Issue.record("コンテナのIDがない"); return }
+        #expect(family.child.layoutValueModifications(PostLayoutPart.self).modifiedKeys.contains(key))
         family.child.resetLayoutValues([LayoutValueRef(node: ref, field: .kind)])
-        let modifications = family.child.layoutValueModifications(PostLayoutPart.self)
-        #expect(modifications.modifiedKeys.contains(key))
-        family.child.resetLayoutValues(of: [ref])
+        #expect(!family.child.layoutValueModifications(PostLayoutPart.self).modifiedKeys.contains(key))
         #expect(!family.child.isPostLayoutModified)
     }
 

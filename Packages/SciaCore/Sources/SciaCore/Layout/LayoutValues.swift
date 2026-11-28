@@ -157,6 +157,12 @@ extension PartLayoutTree {
         return refs
     }
 
+    /// `value`の子がツリーにあり、その値を持つか。グリッドの列は、グリッドのコンテナだけが持つ。
+    func holds(_ value: LayoutValueRef<Part>) -> Bool {
+        guard let item = item(ref: value.node) else { return false }
+        return Self.access(value.field).isHeld(item)
+    }
+
     /// `include`の子が持つ値のすべて。
     func values(where include: (Item) -> Bool) -> Set<LayoutValueRef<Part>> {
         var values: Set<LayoutValueRef<Part>> = []
@@ -197,7 +203,8 @@ extension PartLayoutTree {
         return tree
     }
 
-    /// `self`から`new`へ変わった値。外して置き直した部品は、値をすべて変えたものにする（docs/post-layout.mdの「レイアウトの値の受け継ぎ」）。
+    /// `self`から`new`へ変わった値。`self`にない子（外して置き直した部品、足したコンテナと空白）は、値をすべて変えたものにする（docs/post-layout.mdの「レイアウトの値の受け継ぎ」）。
+    /// 変えていない値は保存せず、読むときに親の同じ子の値にするので、親にない子の値は変えた値として書いておく。
     public func changedValues(to new: PartLayoutTree) -> Set<LayoutValueRef<Part>> {
         var changed: Set<LayoutValueRef<Part>> = []
         func visit(_ item: Item, isRoot: Bool) {
@@ -207,7 +214,7 @@ extension PartLayoutTree {
                     for field in fields where !item.hasSameValue(field, as: old) {
                         changed.insert(LayoutValueRef(node: ref, field: field))
                     }
-                } else if case .part = ref {
+                } else {
                     changed.formUnion(fields.map { LayoutValueRef(node: ref, field: $0) })
                 }
             }
@@ -363,7 +370,7 @@ extension PartLayoutTree {
 // MARK: 保存する形
 
 /// プリセットに保存するレイアウトの値。コンテナと空白のIDを含むツリーと、そのプリセットが変えた子ごとの値（docs/post-layout.mdの「レイアウトの値の受け継ぎ」）。
-/// 書く形は、レイアウトのファイルに、IDと変えた値を足したもの。ファイルとして読むと、足したものは読み飛ばす。
+/// 書く形はレイアウトのファイルと同じで、変えた値だけを書く。書いてある値が変えた値で、書いていない値は親のプリセットの同じ子に従う。
 public struct LayoutStoredValue<Part: LayoutPart>: Sendable {
     public var tree: PartLayoutTree<Part>
     public var modified: Set<LayoutValueRef<Part>>
@@ -373,12 +380,28 @@ public struct LayoutStoredValue<Part: LayoutPart>: Sendable {
         self.modified = modified
     }
 
-    /// 保存した文字列を読む。IDのないコンテナと空白（組み込みのプリセットのレイアウト）には、ツリーの並び順でIDを振る。読めなければnil。
-    public init?(text: String) {
-        let data = Data(text.utf8)
-        guard case .success(let layout) = PostLayoutFile.read(data, as: Part.self) else { return nil }
-        tree = PartLayoutTree(layout).assigningKeys(prefix: "")
-        modified = Self.modified(in: data)
+    /// 保存した文字列を読む。書いてある値を変えた値にする。読めなければnil。
+    /// IDのないコンテナと空白には、`prefix`と番号でIDを振る（`PartLayoutTree.assigningKeys`）。組み込みのプリセットのレイアウトは、空の`prefix`でツリーの並び順に振る。
+    public init?(text: String, keyPrefix prefix: String = "", usedKeyNumber used: Int = 0) {
+        guard case .success(let read) = PostLayoutFile.readWithWrittenFields(Data(text.utf8), as: Part.self) else { return nil }
+        tree = PartLayoutTree(read.layout).assigningKeys(prefix: prefix, used: used)
+        // 部品か空白をルートに書いたレイアウトは、ツリーで縦並びに入れるので、その縦並びの分を先頭に足す。
+        let written = read.layout.root.isBox ? read.written : [[]] + read.written
+        var items: [(item: PartLayoutTree<Part>.Item, isRoot: Bool)] = []
+        func collect(_ item: PartLayoutTree<Part>.Item, isRoot: Bool) {
+            if !item.isOwnText { items.append((item, isRoot)) }
+            item.children.forEach { collect($0, isRoot: false) }
+        }
+        collect(tree.root, isRoot: true)
+        guard items.count == written.count else { return nil }
+        var modified: Set<LayoutValueRef<Part>> = []
+        for ((item, isRoot), fields) in zip(items, written) {
+            guard let ref = item.ref else { continue }
+            for field in PartLayoutTree<Part>.fields(of: item, isRoot: isRoot) where fields.contains(field) {
+                modified.insert(LayoutValueRef(node: ref, field: field))
+            }
+        }
+        self.modified = modified
     }
 
     /// どのプリセットも値を持たないときのレイアウト。
@@ -386,38 +409,10 @@ public struct LayoutStoredValue<Part: LayoutPart>: Sendable {
         Self(tree: PartLayoutTree(Part.standardLayout).assigningKeys(prefix: ""), modified: [])
     }
 
+    /// 変えた値だけを書いた文字列。
     public var text: String {
-        let entries = Dictionary(grouping: modified, by: \.node).map { node, values -> [String: Any] in
-            var entry: [String: Any] = ["fields": values.map(\.field.rawValue).sorted()]
-            switch node {
-            case .part(let part): entry["part"] = part.rawValue
-            case .key(let key): entry["key"] = key
-            }
-            return entry
-        }
-        .sorted { ($0["part"] as? String ?? "") + ($0["key"] as? String ?? "") < ($1["part"] as? String ?? "") + ($1["key"] as? String ?? "") }
-        let extra: [String: Any] = entries.isEmpty ? [:] : ["modified": entries]
-        return String(decoding: PostLayoutFile.write(tree.layout, extra: extra), as: UTF8.self)
-    }
-
-    /// 書いてある変えた値。知らない部品と値は読み飛ばす。
-    private static func modified(in data: Data) -> Set<LayoutValueRef<Part>> {
-        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let entries = object["modified"] as? [[String: Any]] else { return [] }
-        var modified: Set<LayoutValueRef<Part>> = []
-        for entry in entries {
-            let node: LayoutNodeRef<Part>
-            if let name = entry["part"] as? String, let part = Part(rawValue: name) {
-                node = .part(part)
-            } else if let key = entry["key"] as? String {
-                node = .key(key)
-            } else {
-                continue
-            }
-            for field in (entry["fields"] as? [String] ?? []).compactMap(LayoutValueField.init(rawValue:)) {
-                modified.insert(LayoutValueRef(node: node, field: field))
-            }
-        }
-        return modified
+        let fields = Dictionary(grouping: modified, by: \.node).mapValues { Set($0.map(\.field)) }
+        return String(decoding: PostLayoutFile.write(tree.layout) { ref in ref.flatMap { fields[$0] } ?? [] }, as: UTF8.self)
     }
 
     /// 親のプリセットのレイアウトに従わせた、読むツリー。
@@ -447,7 +442,8 @@ struct LayeredLayoutValue: Sendable {
         resolve = { own, parent in
             guard case .text(let text) = own, let stored = LayoutStoredValue<Part>(text: text) else { return own }
             let resolved = stored.resolved(over: Self.tree(parent, as: Part.self))
-            return .text(LayoutStoredValue(tree: resolved, modified: []).text)
+            // 読む値は親をたどったあとの値なので、変えた値だけでなく、すべての値を書く。
+            return .text(String(decoding: PostLayoutFile.write(resolved.layout), as: UTF8.self))
         }
         mergeDeleted = { child, removed, removedResolved in
             guard case .text(let childText) = child, let childStored = LayoutStoredValue<Part>(text: childText) else { return child }

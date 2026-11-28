@@ -760,11 +760,24 @@ public final class AppSettings {
         return saved
     }
 
-    /// レイアウトを丸ごと置き換える。部品の値は、すべてこのプリセットが変えた値にする。読み込んだレイアウトを、親の値に替えずに出すため。
+    /// レイアウトを丸ごと置き換える。値は、すべてこのプリセットが変えた値にする。置き換えたレイアウトを、親の値に替えずに出すため。
     private func replaceLayout<Part: LayoutPart>(_ layout: PartLayout<Part>) {
         writeLayout(Part.self) { id, library in
             let tree = PartLayoutTree(layout.withoutKeys).assigningKeys(prefix: Self.layoutKeyPrefix(of: id), used: Self.lastLayoutKeyNumber(Part.self, of: id, in: library))
-            return LayoutStoredValue(tree: tree, modified: tree.values { $0.id.isPart })
+            return LayoutStoredValue(tree: tree, modified: tree.values { _ in true })
+        }
+    }
+
+    /// 保存の形の文字列（`LayoutStoredValue`）を、読んでいるプリセットのレイアウトにする。書いてある値がこのプリセットの変えた値になり、書いていない値は親のプリセットに従う。
+    /// IDのないコンテナと空白には、このプリセットのIDを振るので、親のプリセットのコンテナには従わない。読めなければfalseを返し、何も変えない。
+    /// 保存する形と、親の値で埋めた読む形は、書いた文字列より大きくなることがある（インデント、ID、親から埋めた値など）。どちらかが上限を超えて読み戻せなければ標準に戻ってしまうので、そのときも書かない。
+    func setLayoutText<Part: LayoutPart>(_ text: String, as _: Part.Type) -> Bool {
+        writeLayout(Part.self) { id, library throws(PresetError) in
+            guard let stored = LayoutStoredValue<Part>(text: text, keyPrefix: Self.layoutKeyPrefix(of: id), usedKeyNumber: Self.lastLayoutKeyNumber(Part.self, of: id, in: library)),
+                  LayoutStoredValue<Part>(text: stored.text) != nil else { throw .invalidValue }
+            let resolved = stored.resolved(over: Self.layoutLayers(Part.self, in: id, library: library).parent)
+            guard case .success = PostLayoutFile.read(PostLayoutFile.write(resolved.layout), as: Part.self) else { throw .invalidValue }
+            return stored
         }
     }
 
@@ -792,8 +805,10 @@ public final class AppSettings {
         guard case .user = preset, !values.isEmpty else { return }
         let (own, parent) = Self.layoutLayers(Part.self, in: preset, library: store.library)
         guard let own else { return }
-        let modified = own.modified.subtracting(values)
-        let tree = own.tree.resetting(values, to: parent)
+        // 保存したツリーは、書いていない値（種類など）が既定のままなので、親に従わせてから戻す。既定の種類のまま戻すと、値をコピーするときに種類に合わせて直され、ほかの変えた値まで変わるため。
+        let tree = own.resolved(over: parent).resetting(values, to: parent)
+        // 種類を戻してグリッドでなくなったコンテナの列のように、持たなくなった値は書けないので、変えた値から外す。
+        let modified = own.modified.subtracting(values).filter(tree.holds)
         if modified.isEmpty, tree.hasSameShape(as: parent) {
             reset(keys: [Part.presetKey])
         } else {
@@ -840,8 +855,11 @@ public final class AppSettings {
 
     /// レイアウトの値を、編集するプリセットに保存する。組み込みのプリセットを使っていれば、ほかの値と同じく、それを親にしたプリセットを作って切り替える。
     /// `make`は、保存するプリセットと、作ったあとのライブラリから、保存する値を作る。IDの頭と、変えた値を決めるのに、保存するプリセットが要るため。
-    private func writeLayout<Part: LayoutPart>(_: Part.Type, _ make: (PresetID, PresetLibrary) -> LayoutStoredValue<Part>) {
+    /// - Returns: 書いたか。`make`が投げたら、プリセットを作ることも含めて何も変えない。
+    @discardableResult
+    private func writeLayout<Part: LayoutPart>(_: Part.Type, _ make: (PresetID, PresetLibrary) throws(PresetError) -> LayoutStoredValue<Part>) -> Bool {
         var created: PresetID?
+        var written = false
         store.updateLibrary { library throws(PresetError) in
             let id: PresetID
             switch target {
@@ -853,8 +871,10 @@ public final class AppSettings {
                 id = preset
             }
             try library.setValue(.text(make(id, library).text), forKey: Part.presetKey, in: id)
+            written = true
         }
-        if let created { onPresetCreated?(created) }
+        if written, let created { onPresetCreated?(created) }
+        return written
     }
 
     /// プリセットに持つ、レイアウトの文字列。

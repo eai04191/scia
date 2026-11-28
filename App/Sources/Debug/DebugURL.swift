@@ -2,6 +2,12 @@
 import Foundation
 import SciaCore
 
+/// `scia-debug://settings/set`で書く値。URLに書いたJSONか、Documents/DebugInjectのファイルの名前。
+enum SettingsSetValue: Equatable {
+    case json(String)
+    case file(String)
+}
+
 /// デバッグメニューと同じ操作を、`Tools/sim.sh ctl '<端末>' openurl 'scia-debug://dummy/images'`のようにURLで呼ぶ。
 /// agentがメニューを開いてタップせずに、コマンドで確認の準備をするため。
 enum DebugURL: Equatable {
@@ -81,7 +87,8 @@ enum DebugURL: Equatable {
     /// agentが、確かめの準備で設定を変えるときに、画面をたどらずにキーを探すため。
     case settingsList
     /// `scia-debug://settings/set?key=<キー>&value=<JSONの値>`。画面で変えたときと同じく、開いているアカウントが読むプリセットに書き、結果と一覧をsettings.txtに書き出す。
-    case settingsSet(key: String, json: String)
+    /// `value`の代わりに`file=<ファイル名>`で、`inject`と同じDocuments/DebugInjectに置いたファイルの中身を値にする。`simctl openurl`は2047文字ほどでURLを切るので、長い値（レイアウトなど）はファイルで渡す。
+    case settingsSet(key: String, value: SettingsSetValue)
     /// `scia-debug://storage-probe`。ストレージの画面が測る置き場所を、読めるかを含めて、アプリのDocuments/AgentDump/storage.txtに書き出す（`StorageProbe`）。
     case storageProbe
     /// `scia-debug://translation-probe`。翻訳の言語の状態、速度、本文の保持を測り、アプリのDocuments/AgentDump/translation.txtに書き足す（`TranslationProbe`）。
@@ -293,8 +300,10 @@ enum DebugURL: Equatable {
     }
 
     private static func settingsSet(_ url: URL) -> DebugURL? {
-        guard url.lastPathComponent == "set", let key = query("key", in: url), let json = query("value", in: url) else { return nil }
-        return .settingsSet(key: key, json: json)
+        guard url.lastPathComponent == "set", let key = query("key", in: url) else { return nil }
+        if let json = query("value", in: url) { return .settingsSet(key: key, value: .json(json)) }
+        if let file = query("file", in: url) { return .settingsSet(key: key, value: .file(file)) }
+        return nil
     }
 
     private static func lists(_ url: URL) -> DebugURL? {

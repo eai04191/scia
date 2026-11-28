@@ -188,7 +188,7 @@ struct PostLayoutTreeInlineTests {
     }
 }
 
-/// グリッドの中の文字のコンテナと、編集画面とファイルの上限（docs/text-container.mdの「インラインの子」、docs/post-layout.mdの「ファイル」）。
+/// グリッドの中の文字のコンテナと、編集画面とファイルの上限（docs/text-container.mdの「インラインの子」、docs/post-layout.mdの「保存の形」）。
 @Suite(.scratch)
 @MainActor
 struct PostLayoutInlineEdgeTests {
