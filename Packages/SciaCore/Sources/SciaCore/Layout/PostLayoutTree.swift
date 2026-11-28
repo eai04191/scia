@@ -15,6 +15,10 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
 
         /// 置いていない部品の節に並べる空白。置くたびに、新しい番号の空白を作る。
         public static var newSpacer: ID { .spacer(-1) }
+
+        var isPart: Bool {
+            if case .part = self { true } else { false }
+        }
     }
 
     public struct Box: Hashable, Sendable {
@@ -63,6 +67,17 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         public var isSingleLine = false
         public var lineLimit = PartLayout<Part>.LineLimit.none
         public var inlineGap = PartLayout<Part>.Spacing.none
+        /// コンテナと空白の、プリセットに保存するID（`PartLayout.Child.key`）。作ったばかりでまだ保存していなければnil。
+        public var key: String?
+
+        /// 親のプリセットのレイアウトの同じ子を指す名前。文字のコンテナの自分の文字と、IDのないコンテナと空白はnil。
+        public var ref: LayoutNodeRef<Part>? {
+            switch id {
+            case .part(let part): .part(part)
+            case .box, .spacer: key.map(LayoutNodeRef.key)
+            case .text: nil
+            }
+        }
 
         public var isSpacer: Bool {
             if case .spacer = id { true } else { false }
@@ -137,14 +152,14 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
                 id: id, box: box, children: items,
                 length: child.length, padding: child.padding, priority: child.priority, excludedFromAlignment: child.excludedFromAlignment,
                 rowSpan: child.rowSpan, columnSpan: child.columnSpan, visibility: child.visibility, isHidden: child.isHidden, isSingleLine: child.isSingleLine,
-                lineLimit: child.lineLimit, inlineGap: child.inlineGap
+                lineLimit: child.lineLimit, inlineGap: child.inlineGap, key: id.isPart ? nil : child.key
             )
         }
         let root = switch layout.root {
         case .stack, .grid: layout.root
         case .part, .spacer: PartLayout<Part>.Node.stack(PartLayout<Part>.Stack(axis: .vertical, children: [PartLayout<Part>.Child(layout.root)]))
         }
-        var rootItem = item(PartLayout<Part>.Child(root))
+        var rootItem = item(PartLayout<Part>.Child(root, key: layout.root.isBox ? layout.rootKey : nil))
         // 何も置いていないルートは、読み込み元によらず、ルートの並びを囲む縦並びにする。次に置く部品の入るコンテナを揃えるため。
         if rootItem.children.isEmpty {
             rootItem.box = Self.looseRootBox
@@ -176,10 +191,11 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
             return PartLayout<Part>.Child(
                 node, length: item.length, padding: item.padding, priority: item.priority, excludedFromAlignment: item.excludedFromAlignment,
                 rowSpan: item.rowSpan, columnSpan: item.columnSpan, visibility: item.visibility, isHidden: item.isHidden, isSingleLine: item.isSingleLine,
-                lineLimit: item.lineLimit, inlineGap: item.inlineGap, leadingInline: inline.leading.map(child), trailingInline: inline.trailing.map(child)
+                lineLimit: item.lineLimit, inlineGap: item.inlineGap, leadingInline: inline.leading.map(child), trailingInline: inline.trailing.map(child),
+                key: item.key
             )
         }
-        return PartLayout<Part>(name: name, root: child(root).node)
+        return PartLayout<Part>(name: name, root: child(root).node, rootKey: root.key)
     }
 
     /// 保存するレイアウトに入れる子。ルートの並びの空白は、囲んだ縦並びの中では何もしないので入れない。
@@ -488,7 +504,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         var box = Item(
             id: .box(tree.nextBoxID),
             box: newBox,
-            children: [Item(id: inner.id, box: inner.box, children: inner.children, length: innerLength, padding: .zero, priority: 0, excludedFromAlignment: false, visibility: inner.visibility, isHidden: inner.isHidden, isSingleLine: inner.isSingleLine, lineLimit: inner.lineLimit, inlineGap: inner.inlineGap)],
+            children: [Item(id: inner.id, box: inner.box, children: inner.children, length: innerLength, padding: .zero, priority: 0, excludedFromAlignment: false, visibility: inner.visibility, isHidden: inner.isHidden, isSingleLine: inner.isSingleLine, lineLimit: inner.lineLimit, inlineGap: inner.inlineGap, key: inner.key)],
             length: inner.length, padding: inner.padding, priority: inner.priority, excludedFromAlignment: inner.excludedFromAlignment,
             rowSpan: inner.rowSpan, columnSpan: inner.columnSpan
         )
@@ -537,14 +553,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
     /// グリッドを横並びか縦並びにしたら、空白を外す。部品が残らなければnil。
     public func setting(_ box: Box, of id: ID) -> PartLayoutTree? {
         guard var item = item(id), item.box != nil else { return nil }
-        var box = box
-        if box.kind == .vertical {
-            switch box.alignment {
-            case .firstBaseline, .textTop: box.alignment = .start
-            case .textBottom: box.alignment = .end
-            case .start, .center, .end: break
-            }
-        }
+        let box = Self.normalized(box)
         if box.grid == nil {
             item.children.removeAll(where: \.isSpacer)
             guard !item.children.isEmpty else { return nil }
@@ -555,6 +564,18 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         var tree = self
         tree.replace(item)
         return tree
+    }
+
+    /// 縦並びでは、横並びとグリッドでしか使わない揃え方（ベースライン、文字の上端と下端）を、左か右に戻す。
+    static func normalized(_ box: Box) -> Box {
+        guard box.kind == .vertical else { return box }
+        var box = box
+        switch box.alignment {
+        case .firstBaseline, .textTop: box.alignment = .start
+        case .textBottom: box.alignment = .end
+        case .start, .center, .end: break
+        }
+        return box
     }
 
     /// グリッドの子が、結合する行数と列数を変える。
@@ -691,6 +712,11 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
 
     // MARK: 中で使う
 
+    /// ルートからの子を直す。子の値だけを直し、木の形を変えないところ（`LayoutValues.swift`）で使う。
+    mutating func updateRoot(_ update: (inout Item) -> Void) {
+        update(&root)
+    }
+
     private static func find(_ id: ID, in item: Item) -> Item? {
         if item.id == id { return item }
         return item.children.lazy.compactMap { find(id, in: $0) }.first
@@ -777,9 +803,9 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
             if let only = tree.root.children.first {
                 if only.box != nil {
                     // 子のときの指定（余白、表示の条件など）は、ルートでは使わず保存もしないので外す。残すと、また外へ並べたときに戻ってしまう。
-                    tree.root = Item(id: only.id, box: only.box, children: only.children, length: .fill, padding: .zero, priority: 0, excludedFromAlignment: false)
+                    tree.root = Item(id: only.id, box: only.box, children: only.children, length: .fill, padding: .zero, priority: 0, excludedFromAlignment: false, key: only.key)
                 } else if !only.isSpacer {
-                    tree.root = Item(id: tree.root.id, box: Self.looseRootBox, children: [only], length: .fill, padding: .zero, priority: 0, excludedFromAlignment: false)
+                    tree.root = Item(id: tree.root.id, box: Self.looseRootBox, children: [only], length: .fill, padding: .zero, priority: 0, excludedFromAlignment: false, key: tree.root.key)
                 }
             }
             return tree.validated()

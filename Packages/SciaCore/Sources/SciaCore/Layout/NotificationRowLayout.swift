@@ -19,6 +19,8 @@ public enum NotificationLayoutPart: String, LayoutPart {
     public static let textParts: Set<NotificationLayoutPart> = [.header, .handle, .body]
     public static let inlineSymbolParts: Set<NotificationLayoutPart> = [.symbol]
     public static let fileKind: String? = "notification"
+    public static var standardLayout: NotificationLayout { .standard }
+    public static var presetKey: String { AppSettings.Keys.notificationLayout }
 }
 
 /// 通知の行の、部品の並べ方。決まりはdocs/notification-layout.mdにある。

@@ -41,7 +41,7 @@ struct QuoteAppearanceEditorView: View {
     init(settings: AppSettings, opening name: String? = nil, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now) {
         self.settings = settings
         _samples = State(initialValue: AppearanceSamples(settings: settings, tuning: tuning, now: now()))
-        let tree = Tree(settings.quoteLayout)
+        let tree = settings.layoutTree(QuoteLayoutPart.self)
         _tree = State(initialValue: tree)
         if let part = name.flatMap({ LayoutEditorScreen.ownTextPart(urlName: $0) as QuoteLayoutPart? }) {
             // 置いていない項目は開けないので、レイアウトの画面だけを開く。
@@ -77,12 +77,12 @@ struct QuoteAppearanceEditorView: View {
                     .onAppear { openingTreeItem = nil }
             }
         }
-        .onChange(of: settings.quoteLayout) { _, layout in
-            // 親に従わせたときや読み込んだときのように、この画面の外で変わったら、木を作り直す。
-            guard layout != tree.layout else { return }
-            tree = Tree(layout)
+        .onChange(of: settings.quoteLayout) {
+            // 親に従わせたときや読み込んだときのように、この画面の外で変わったら、木を読み直す。
+            guard let refreshed = tree.refreshed(to: settings.layoutTree(QuoteLayoutPart.self)) else { return }
+            tree = refreshed.tree
             revision += 1
-            treeGeneration += 1
+            if refreshed.isRebuilt { treeGeneration += 1 }
         }
         .fileImporter(isPresented: $importsLayout, allowedContentTypes: [.json]) { result in
             importLayout(result)
@@ -99,7 +99,11 @@ struct QuoteAppearanceEditorView: View {
             },
             openPage: { opened = .page($0) },
             openLayout: { opened = .layout },
-            resetPage: { settings.reset($0) },
+            resetPage: { page in
+                settings.reset(page)
+                settings.resetLayoutValues(of: QuoteLayoutEditing.parts(of: page))
+            },
+            resetNode: { settings.resetLayoutValues(of: [LayoutNodeRef<QuoteLayoutPart>.key($0)]) },
             exportedLayout: { settings.quoteLayoutFileData },
             importLayout: { importsLayout = true },
             resetLayout: {
@@ -118,19 +122,13 @@ struct QuoteAppearanceEditorView: View {
 
     /// 木の下の節に出す状態。変えた項目の点もここで決める。
     private var footer: LayoutTreeFooter<AppearancePage> {
-        LayoutTreeFooter(
-            modifiedPages: Set(AppearancePage.quoteAll.filter { settings.isModified($0) }),
-            isLayoutModified: settings.isQuoteLayoutModified,
-            isAppearanceModified: settings.isQuoteAppearanceModified,
-            parentName: settings.parentPresetName
-        )
+        QuoteLayoutEditing.footer(appearance: Set(AppearancePage.quoteAll.filter { settings.isModified($0) }), settings: settings, isLayoutModified: settings.isQuoteLayoutModified, isAppearanceModified: settings.isQuoteAppearanceModified)
     }
 
     private func apply(_ changed: Tree) {
         guard changed != tree else { return }
-        tree = changed
         revision += 1
-        settings.quoteLayout = changed.layout
+        tree = settings.setLayoutTree(changed)
     }
 
     /// 選んだファイルを読み込み、編集しているプリセットの引用のレイアウトにする。読めなければ、レイアウトを変えずに理由を出す。

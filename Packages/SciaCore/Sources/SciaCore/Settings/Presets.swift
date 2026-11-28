@@ -194,6 +194,9 @@ public struct PresetLibrary: Codable, Equatable, Sendable {
 
     /// プリセットが決めている値。どの層も値を持たなければ`nil`で、アプリの既定値を使う。
     public func value(forKey key: String, in id: PresetID) -> PresetValue? {
+        if let layered = LayeredLayoutValue.of(key) {
+            return layeredValue(layered, forKey: key, in: id)
+        }
         var current = id
         while case .user(let number) = current {
             guard let preset = userPreset(number) else { return nil }
@@ -202,6 +205,25 @@ public struct PresetLibrary: Codable, Equatable, Sendable {
         }
         guard case .builtIn(let builtIn) = current else { return nil }
         return builtIn.values[key]
+    }
+
+    /// 子ごとの値に分けて受け継ぐレイアウトの読む値。値を持つプリセットごとに、親の読む値に重ねる（docs/post-layout.mdの「レイアウトの値の受け継ぎ」）。
+    private func layeredValue(_ layered: LayeredLayoutValue, forKey key: String, in id: PresetID) -> PresetValue? {
+        switch id {
+        case .builtIn(let builtIn):
+            return builtIn.values[key]
+        case .user(let number):
+            guard let preset = userPreset(number) else { return nil }
+            let parent = layeredValue(layered, forKey: key, in: preset.parent)
+            guard let own = preset.values[key] else { return parent }
+            return layered.resolve(own, parent)
+        }
+    }
+
+    /// そのプリセットが保存した値。親から受け継いだ値は含めない。
+    public func ownValue(forKey key: String, in id: PresetID) -> PresetValue? {
+        guard case .user(let number) = id else { return nil }
+        return userPreset(number)?.values[key]
     }
 
     /// そのプリセットが変えた項目か。値が親と同じでも、変えたものとして扱う。
@@ -299,8 +321,15 @@ public struct PresetLibrary: Codable, Equatable, Sendable {
     public mutating func delete(_ id: PresetID) throws(PresetError) {
         guard case .user(let number) = id else { throw .builtInIsReadOnly }
         guard let index = userPresets.firstIndex(where: { $0.id == number }) else { throw .presetNotFound }
+        // 子ごとの値に分けて受け継ぐレイアウトは、子が変えていない値を、削除したプリセットの読む値から子に移す。子の見た目を変えないため。
+        let layeredKeys = userPresets[index].values.keys.compactMap { key in LayeredLayoutValue.of(key).map { (key, $0) } }
+        let resolved = Dictionary(uniqueKeysWithValues: layeredKeys.map { ($0.0, value(forKey: $0.0, in: id)) })
         let removed = userPresets.remove(at: index)
         for childIndex in userPresets.indices where userPresets[childIndex].parent == id {
+            for (key, layered) in layeredKeys {
+                guard let child = userPresets[childIndex].values[key], let own = removed.values[key] else { continue }
+                userPresets[childIndex].values[key] = layered.mergeDeleted(child, own, resolved[key] ?? nil)
+            }
             userPresets[childIndex].values.merge(removed.values) { child, _ in child }
             userPresets[childIndex].parent = removed.parent
         }
@@ -313,7 +342,7 @@ public struct PresetLibrary: Codable, Equatable, Sendable {
     // MARK: 内側
 
     /// 割り当てていないアカウントは、アプリのプリセットを使っているので、アプリのプリセットを変える。
-    private mutating func editableTarget(for scope: PresetScope) throws(PresetError) -> PresetID {
+    mutating func editableTarget(for scope: PresetScope) throws(PresetError) -> PresetID {
         var owner = scope
         if case .account(let handle) = scope, accountPresets[handle] == nil {
             owner = .app

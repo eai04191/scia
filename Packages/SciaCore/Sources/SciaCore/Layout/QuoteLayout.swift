@@ -16,6 +16,8 @@ public enum QuoteLayoutPart: String, LayoutPart {
     public static let textParts: Set<QuoteLayoutPart> = [.name, .handle, .body]
     public static let inlineSymbolParts: Set<QuoteLayoutPart> = [.translationMark]
     public static let fileKind: String? = "quote"
+    public static var standardLayout: QuoteLayout { .standard }
+    public static var presetKey: String { AppSettings.Keys.quoteLayout }
 }
 
 /// 引用の囲みとXの投稿の囲みの中の、部品の並べ方。決まりはdocs/quote-layout.mdにある。

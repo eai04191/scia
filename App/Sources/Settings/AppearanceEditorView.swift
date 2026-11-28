@@ -40,7 +40,7 @@ struct AppearanceEditorView: View {
     init(settings: AppSettings, opening name: String? = nil, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now) {
         self.settings = settings
         _samples = State(initialValue: AppearanceSamples(settings: settings, tuning: tuning, now: now()))
-        let tree = PostLayoutTree(settings.postLayout)
+        let tree = settings.layoutTree(PostLayoutPart.self)
         _tree = State(initialValue: tree)
         if let part = name.flatMap({ LayoutEditorScreen.ownTextPart(urlName: $0) as PostLayoutPart? }) {
             // 置いていない項目は開けないので、レイアウトの画面だけを開く。
@@ -84,12 +84,12 @@ struct AppearanceEditorView: View {
                     .onAppear { openingTreeItem = nil }
             }
         }
-        .onChange(of: settings.postLayout) { _, layout in
-            // 親に従わせたときや読み込んだときのように、この画面の外で変わったら、木を作り直す。
-            guard layout != tree.layout else { return }
-            tree = PostLayoutTree(layout)
+        .onChange(of: settings.postLayout) {
+            // 親に従わせたときや読み込んだときのように、この画面の外で変わったら、木を読み直す。
+            guard let refreshed = tree.refreshed(to: settings.layoutTree(PostLayoutPart.self)) else { return }
+            tree = refreshed.tree
             revision += 1
-            treeGeneration += 1
+            if refreshed.isRebuilt { treeGeneration += 1 }
         }
         .task(.withoutRequests) { await samples.showAnimatedAvatarWhenReady(colorScheme: colorScheme, elements: settings.appearanceSampleElements) }
         .fileImporter(isPresented: $importsLayout, allowedContentTypes: [.json]) { result in
@@ -107,7 +107,11 @@ struct AppearanceEditorView: View {
             },
             openPage: { opened = .page($0) },
             openLayout: { opened = .layout },
-            resetPage: { settings.reset($0) },
+            resetPage: { page in
+                settings.reset(page)
+                settings.resetLayoutValues(of: PostLayoutEditing.parts(of: page))
+            },
+            resetNode: { settings.resetLayoutValues(of: [LayoutNodeRef<PostLayoutPart>.key($0)]) },
             setRevealsAllPartsInThread: { settings.appearance.revealsAllPartsInThread = $0 },
             resetRevealsAllPartsInThread: { settings.resetRevealsAllPartsInThread() },
             exportedLayout: { settings.postLayoutFileData },
@@ -125,21 +129,16 @@ struct AppearanceEditorView: View {
 
     /// 木の下の節に出す状態。変えた項目の点もここで決める。
     private var footer: PostLayoutTreeFooter {
-        PostLayoutTreeFooter(
-            modifiedPages: Set(AppearancePage.all.filter { settings.isModified($0) }),
-            revealsAllPartsInThread: settings.appearance.revealsAllPartsInThread,
-            isRevealsAllPartsInThreadModified: settings.isRevealsAllPartsInThreadModified,
-            isLayoutModified: settings.isPostLayoutModified,
-            isAppearanceModified: settings.isAppearanceModified,
-            parentName: settings.parentPresetName
-        )
+        var footer = PostLayoutEditing.footer(appearance: Set(AppearancePage.all.filter { settings.isModified($0) }), settings: settings, isLayoutModified: settings.isPostLayoutModified, isAppearanceModified: settings.isAppearanceModified)
+        footer.revealsAllPartsInThread = settings.appearance.revealsAllPartsInThread
+        footer.isRevealsAllPartsInThreadModified = settings.isRevealsAllPartsInThreadModified
+        return footer
     }
 
     private func apply(_ changed: PostLayoutTree) {
         guard changed != tree else { return }
-        tree = changed
         revision += 1
-        settings.postLayout = changed.layout
+        tree = settings.setLayoutTree(changed)
     }
 
     /// 選んだファイルを読み込み、編集しているプリセットのレイアウトにする。読めなければ、レイアウトを変えずに理由を出す。

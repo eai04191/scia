@@ -1,0 +1,442 @@
+import Foundation
+
+/// 親のプリセットのレイアウトの同じ子を指す名前。部品は部品の種類で、コンテナと空白はプリセットに保存するIDで指す（docs/post-layout.mdの「レイアウトの値の受け継ぎ」）。
+public enum LayoutNodeRef<Part: LayoutPart>: Hashable, Sendable {
+    case part(Part)
+    case key(String)
+}
+
+/// レイアウトの子ごとの値のうち、プリセットで変える1つの値。アイテムの画面のレイアウトの側の行に当たる（docs/post-layout.mdの「レイアウトの値の受け継ぎ」）。
+/// `rawValue`はプリセットに保存するので、一度使った値は変えない。
+public enum LayoutValueField: String, CaseIterable, Sendable {
+    // コンテナ
+    /// 横並び、縦並び、グリッドの種類。
+    case kind
+    case alignment
+    case justification
+    /// グリッドの列の並び（列の数と列ごとの幅の決め方）。
+    case columns
+    case gap
+    case rowGap
+    /// はみ出しの扱いと、ぼかす幅。
+    case overflow
+    // 子
+    /// 長さの決め方と、固定値の長さ。
+    case length
+    case paddingTop
+    case paddingLeading
+    case paddingBottom
+    case paddingTrailing
+    case priority
+    case excludedFromAlignment
+    case rowSpan
+    case columnSpan
+    case isHidden
+    case visibility
+    case isSingleLine
+    // 文字のコンテナ
+    case lineThreshold
+    case truncatedLines
+    case truncationEnding
+    case maximumCharacters
+    case characterEnding
+    case lineFadeWidth
+    case inlineGap
+
+    /// コンテナが持つ値。
+    public static let boxFields: [Self] = [.kind, .alignment, .justification, .columns, .gap, .rowGap, .overflow]
+    /// ルートのほかの子が持つ値。
+    public static let childFields: [Self] = allCases.filter { !boxFields.contains($0) }
+}
+
+/// プリセットで変える1つのレイアウトの値。どの子の、どの値か。
+public struct LayoutValueRef<Part: LayoutPart>: Hashable, Sendable {
+    public let node: LayoutNodeRef<Part>
+    public let field: LayoutValueField
+
+    public init(node: LayoutNodeRef<Part>, field: LayoutValueField) {
+        self.node = node
+        self.field = field
+    }
+}
+
+/// 読んでいるプリセットが変えたレイアウトの値。親のレイアウトにない子の値は、戻す先がないので含めない（docs/post-layout.mdの「レイアウトの値の受け継ぎ」）。
+public struct LayoutValueModifications<Part: LayoutPart>: Sendable {
+    public let modified: Set<LayoutValueRef<Part>>
+    /// 親のプリセットのレイアウトにある子。組み込みのプリセットを読んでいるときは空で、どの子も戻せない。
+    public let inherited: Set<LayoutNodeRef<Part>>
+
+    public static var none: Self { Self(modified: [], inherited: []) }
+
+    public func isModified(_ value: LayoutValueRef<Part>) -> Bool {
+        modified.contains(value)
+    }
+
+    /// `node`の値を1つでも変えたか。
+    public func isModified(node: LayoutNodeRef<Part>) -> Bool {
+        modified.contains { $0.node == node }
+    }
+
+    /// `node`の、変えた値。
+    public func modifiedValues(of node: LayoutNodeRef<Part>) -> Set<LayoutValueRef<Part>> {
+        modified.filter { $0.node == node }
+    }
+
+    /// 親のレイアウトに同じ子があり、戻す操作を出すか。
+    public func canFollowParent(_ node: LayoutNodeRef<Part>) -> Bool {
+        inherited.contains(node)
+    }
+    /// 値を変えた部品。部品の行に点を添える（docs/appearance.mdの「既定値から変えた項目」）。
+    public var modifiedParts: Set<Part> {
+        Set(modified.compactMap { if case .part(let part) = $0.node { part } else { nil } })
+    }
+
+    /// 値を変えたコンテナと空白のID。行に点を添える。
+    public var modifiedKeys: Set<String> {
+        Self.keys(modified.map(\.node))
+    }
+
+    /// 親のレイアウトにあるコンテナと空白のID。行の長押しに、親に従わせる操作を出す。
+    public var inheritedKeys: Set<String> {
+        Self.keys(inherited)
+    }
+
+    private static func keys(_ nodes: some Sequence<LayoutNodeRef<Part>>) -> Set<String> {
+        Set(nodes.compactMap { if case .key(let key) = $0 { key } else { nil } })
+    }
+}
+
+// MARK: 木
+
+extension PartLayoutTree {
+    /// `ref`の子。
+    public func item(ref: LayoutNodeRef<Part>) -> Item? {
+        func find(_ item: Item) -> Item? {
+            if item.ref == ref { return item }
+            return item.children.lazy.compactMap(find).first
+        }
+        return find(root)
+    }
+
+    /// 木の中の子の名前。
+    var refs: Set<LayoutNodeRef<Part>> {
+        var refs: Set<LayoutNodeRef<Part>> = []
+        func visit(_ item: Item) {
+            if let ref = item.ref { refs.insert(ref) }
+            item.children.forEach(visit)
+        }
+        visit(root)
+        return refs
+    }
+
+    /// `include`の子が持つ値のすべて。
+    func values(where include: (Item) -> Bool) -> Set<LayoutValueRef<Part>> {
+        var values: Set<LayoutValueRef<Part>> = []
+        func visit(_ item: Item, isRoot: Bool) {
+            if let ref = item.ref, include(item) {
+                values.formUnion(Self.fields(of: item, isRoot: isRoot).map { LayoutValueRef(node: ref, field: $0) })
+            }
+            for child in item.children {
+                visit(child, isRoot: false)
+            }
+        }
+        visit(root, isRoot: true)
+        return values
+    }
+
+    /// 子が持つ値。コンテナは種類や揃え方を、ルートのほかの子は長さや余白を持つ。文字のコンテナの自分の文字は持たない。
+    static func fields(of item: Item, isRoot: Bool) -> [LayoutValueField] {
+        guard !item.isOwnText else { return [] }
+        return (item.box == nil ? [] : LayoutValueField.boxFields) + (isRoot ? [] : LayoutValueField.childFields)
+    }
+
+    /// IDのないコンテナと空白に、`prefix`と番号でIDを振る。番号は、木の中で`prefix`の付いたIDの番号のいちばん大きいものに続ける。
+    /// 組み込みのプリセットのレイアウトには、空の`prefix`で木の並び順に番号を振る。読むたびに同じIDになるため。
+    public func assigningKeys(prefix: String) -> PartLayoutTree {
+        var used = 0
+        func scan(_ item: Item) {
+            if let key = item.key, key.hasPrefix(prefix), let number = Int(key.dropFirst(prefix.count)) {
+                used = max(used, number)
+            }
+            item.children.forEach(scan)
+        }
+        scan(root)
+        func assign(_ item: inout Item) {
+            if item.key == nil, item.box != nil || item.isSpacer {
+                used += 1
+                item.key = "\(prefix)\(used)"
+            }
+            for index in item.children.indices {
+                assign(&item.children[index])
+            }
+        }
+        var tree = self
+        tree.updateRoot(assign)
+        return tree
+    }
+
+    /// `self`から`new`へ変わった値。外して置き直した部品は、値をすべて変えたものにする（docs/post-layout.mdの「レイアウトの値の受け継ぎ」）。
+    public func changedValues(to new: PartLayoutTree) -> Set<LayoutValueRef<Part>> {
+        var changed: Set<LayoutValueRef<Part>> = []
+        func visit(_ item: Item, isRoot: Bool) {
+            if let ref = item.ref {
+                let fields = Self.fields(of: item, isRoot: isRoot)
+                if let old = self.item(ref: ref) {
+                    for field in fields where !item.hasSameValue(field, as: old) {
+                        changed.insert(LayoutValueRef(node: ref, field: field))
+                    }
+                } else if case .part = ref {
+                    changed.formUnion(fields.map { LayoutValueRef(node: ref, field: $0) })
+                }
+            }
+            for child in item.children {
+                visit(child, isRoot: false)
+            }
+        }
+        visit(new.root, isRoot: true)
+        return changed
+    }
+
+    /// `parent`の同じ子の値に従わせた木。`modified`の値と、`parent`にない子の値は、そのまま残す。
+    public func following(_ parent: PartLayoutTree, except modified: Set<LayoutValueRef<Part>>) -> PartLayoutTree {
+        copyingValues(from: parent) { !modified.contains($0) }
+    }
+
+    /// `values`を、`parent`の同じ子の値にした木。
+    public func resetting(_ values: Set<LayoutValueRef<Part>>, to parent: PartLayoutTree) -> PartLayoutTree {
+        copyingValues(from: parent, where: values.contains)
+    }
+
+    private func copyingValues(from parent: PartLayoutTree, where copies: (LayoutValueRef<Part>) -> Bool) -> PartLayoutTree {
+        var tree = self
+        func visit(_ item: inout Item, isRoot: Bool) {
+            if let ref = item.ref, let source = parent.item(ref: ref) {
+                // 親のプリセットでルートのコンテナだった子からは、子の値を受け継がない。ルートは子の値を保存しないため。
+                let sourceIsRoot = source.id == parent.root.id
+                for field in Self.fields(of: item, isRoot: isRoot) where copies(LayoutValueRef(node: ref, field: field)) {
+                    if sourceIsRoot, !LayoutValueField.boxFields.contains(field) { continue }
+                    item.copyValue(field, from: source)
+                }
+            }
+            for index in item.children.indices {
+                visit(&item.children[index], isRoot: false)
+            }
+        }
+        tree.updateRoot { visit(&$0, isRoot: true) }
+        return tree
+    }
+
+    /// 編集画面の外でレイアウトが変わったときに、編集画面が持つ木。木の形が同じなら値だけを`fresh`から読み直し、子の番号（`ID`）を保つ。開いているアイテムの画面が、同じ子を指したままにするため。
+    /// `isRebuilt`は、木の形が変わり、`fresh`に替えたか。替えたら子の番号が変わる。描くレイアウトが変わっていなければnil。
+    public func refreshed(to fresh: PartLayoutTree) -> (tree: PartLayoutTree, isRebuilt: Bool)? {
+        guard fresh.layout.withoutKeys != layout.withoutKeys else { return nil }
+        return hasSameShape(as: fresh) ? (following(fresh, except: []), false) : (fresh, true)
+    }
+
+    /// 木の形（どの子がどこに並ぶか）が同じか。値は比べない。
+    public func hasSameShape(as other: PartLayoutTree) -> Bool {
+        func shape(_ item: Item) -> [String] {
+            let name = switch item.id {
+            case .part(let part): "part:\(part.rawValue)"
+            case .text(let part): "text:\(part.rawValue)"
+            case .box, .spacer: "key:\(item.key ?? "")"
+            }
+            return ["(", name] + item.children.flatMap(shape) + [")"]
+        }
+        return shape(root) == shape(other.root)
+    }
+}
+
+extension PartLayoutTree.Item {
+    /// `field`の値が`other`と同じか。
+    func hasSameValue(_ field: LayoutValueField, as other: Self) -> Bool {
+        PartLayoutTree.access(field).isSame(self, other)
+    }
+
+    /// `field`の値を`source`の値にする。
+    mutating func copyValue(_ field: LayoutValueField, from source: Self) {
+        PartLayoutTree.access(field).copy(&self, source)
+    }
+}
+
+extension PartLayoutTree {
+    /// 1つの値の比べ方と写し方。
+    struct ValueAccess {
+        let isSame: (Item, Item) -> Bool
+        let copy: (inout Item, Item) -> Void
+
+        /// 子の値。
+        static func child<Value: Equatable>(_ path: WritableKeyPath<Item, Value>) -> Self {
+            Self(isSame: { $0[keyPath: path] == $1[keyPath: path] }, copy: { $0[keyPath: path] = $1[keyPath: path] })
+        }
+
+        /// コンテナの値。両方がコンテナのときだけ写す。縦並びで使わない揃え方は戻す（`normalized`）。
+        static func box<Value: Equatable>(_ path: WritableKeyPath<Box, Value>) -> Self {
+            Self(isSame: { $0.box?[keyPath: path] == $1.box?[keyPath: path] }, copy: { item, source in
+                guard var box = item.box, let other = source.box else { return }
+                box[keyPath: path] = other[keyPath: path]
+                item.box = PartLayoutTree.normalized(box)
+            })
+        }
+
+        /// グリッドの値。両方がグリッドのときだけ写す。
+        static func grid<Value: Equatable>(_ path: WritableKeyPath<Box.Grid, Value>) -> Self {
+            Self(isSame: { $0.box?.grid?[keyPath: path] == $1.box?.grid?[keyPath: path] }, copy: { item, source in
+                guard item.box?.grid != nil, let other = source.box?.grid else { return }
+                item.box?.grid?[keyPath: path] = other[keyPath: path]
+            })
+        }
+
+        /// コンテナの種類。グリッドから横並びか縦並びにしたら、空白を外す。空白はグリッドの中にだけ置くため。
+        static var kind: Self {
+            Self(isSame: { $0.box?.kind == $1.box?.kind }, copy: { item, source in
+                guard var box = item.box, let other = source.box else { return }
+                box.axis = other.axis
+                if other.grid == nil {
+                    box.grid = nil
+                    item.children.removeAll(where: \.isSpacer)
+                } else if box.grid == nil {
+                    box.grid = other.grid
+                }
+                item.box = PartLayoutTree.normalized(box)
+            })
+        }
+    }
+
+    static func access(_ field: LayoutValueField) -> ValueAccess {
+        switch field {
+        case .kind: .kind
+        case .alignment: .box(\.alignment)
+        case .justification: .box(\.justification)
+        case .columns: .grid(\.columns)
+        case .gap: .box(\.gap)
+        case .rowGap: .grid(\.rowGap)
+        case .overflow: .box(\.overflow)
+        case .length: .child(\.length)
+        case .paddingTop: .child(\.padding.top)
+        case .paddingLeading: .child(\.padding.leading)
+        case .paddingBottom: .child(\.padding.bottom)
+        case .paddingTrailing: .child(\.padding.trailing)
+        case .priority: .child(\.priority)
+        case .excludedFromAlignment: .child(\.excludedFromAlignment)
+        case .rowSpan: .child(\.rowSpan)
+        case .columnSpan: .child(\.columnSpan)
+        case .isHidden: .child(\.isHidden)
+        case .visibility: .child(\.visibility)
+        case .isSingleLine: .child(\.isSingleLine)
+        case .lineThreshold: .child(\.lineLimit.threshold)
+        case .truncatedLines: .child(\.lineLimit.truncatedLines)
+        case .truncationEnding: .child(\.lineLimit.ending)
+        case .maximumCharacters: .child(\.lineLimit.maximumCharacters)
+        case .characterEnding: .child(\.lineLimit.characterEnding)
+        case .lineFadeWidth: .child(\.lineLimit.fadeWidth)
+        case .inlineGap: .child(\.inlineGap)
+        }
+    }
+}
+
+// MARK: 保存する形
+
+/// プリセットに保存するレイアウトの値。コンテナと空白のIDを含む木と、そのプリセットが変えた子ごとの値（docs/post-layout.mdの「レイアウトの値の受け継ぎ」）。
+/// 書く形は、レイアウトのファイルに、IDと変えた値を足したもの。ファイルとして読むと、足したものは読み飛ばす。
+public struct LayoutStoredValue<Part: LayoutPart>: Sendable {
+    public var tree: PartLayoutTree<Part>
+    public var modified: Set<LayoutValueRef<Part>>
+
+    public init(tree: PartLayoutTree<Part>, modified: Set<LayoutValueRef<Part>>) {
+        self.tree = tree
+        self.modified = modified
+    }
+
+    /// 保存した文字列を読む。IDのないコンテナと空白（組み込みのプリセットのレイアウト）には、木の並び順でIDを振る。読めなければnil。
+    public init?(text: String) {
+        let data = Data(text.utf8)
+        guard case .success(let layout) = PostLayoutFile.read(data, as: Part.self) else { return nil }
+        tree = PartLayoutTree(layout).assigningKeys(prefix: "")
+        modified = Self.modified(in: data)
+    }
+
+    /// どのプリセットも値を持たないときのレイアウト。
+    public static var standard: Self {
+        Self(tree: PartLayoutTree(Part.standardLayout).assigningKeys(prefix: ""), modified: [])
+    }
+
+    public var text: String {
+        let entries = Dictionary(grouping: modified, by: \.node).map { node, values -> [String: Any] in
+            var entry: [String: Any] = ["fields": values.map(\.field.rawValue).sorted()]
+            switch node {
+            case .part(let part): entry["part"] = part.rawValue
+            case .key(let key): entry["key"] = key
+            }
+            return entry
+        }
+        .sorted { ($0["part"] as? String ?? "") + ($0["key"] as? String ?? "") < ($1["part"] as? String ?? "") + ($1["key"] as? String ?? "") }
+        let extra: [String: Any] = entries.isEmpty ? [:] : ["modified": entries]
+        return String(decoding: PostLayoutFile.write(tree.layout, extra: extra), as: UTF8.self)
+    }
+
+    /// 書いてある変えた値。知らない部品と値は読み飛ばす。
+    private static func modified(in data: Data) -> Set<LayoutValueRef<Part>> {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let entries = object["modified"] as? [[String: Any]] else { return [] }
+        var modified: Set<LayoutValueRef<Part>> = []
+        for entry in entries {
+            let node: LayoutNodeRef<Part>
+            if let name = entry["part"] as? String, let part = Part(rawValue: name) {
+                node = .part(part)
+            } else if let key = entry["key"] as? String {
+                node = .key(key)
+            } else {
+                continue
+            }
+            for field in (entry["fields"] as? [String] ?? []).compactMap(LayoutValueField.init(rawValue:)) {
+                modified.insert(LayoutValueRef(node: node, field: field))
+            }
+        }
+        return modified
+    }
+
+    /// 親のプリセットのレイアウトに従わせた、読む木。
+    public func resolved(over parent: PartLayoutTree<Part>) -> PartLayoutTree<Part> {
+        tree.following(parent, except: modified)
+    }
+}
+
+/// プリセットの、子ごとの値に分けて受け継ぐレイアウトの値（docs/post-layout.mdの「レイアウトの値の受け継ぎ」）。`PresetLibrary`が読むときと、プリセットを削除するときに使う。
+struct LayeredLayoutValue: Sendable {
+    /// 自分の保存した値と、親の読む値から、読む値を作る。読めない値は、そのまま返す。
+    let resolve: @Sendable (_ own: PresetValue, _ parent: PresetValue?) -> PresetValue
+    /// 親を削除したときに子に残す値。子の保存した値、削除した親の保存した値、削除した親の読む値から作る。
+    let mergeDeleted: @Sendable (_ child: PresetValue, _ removed: PresetValue, _ removedResolved: PresetValue?) -> PresetValue
+
+    static func of(_ key: String) -> LayeredLayoutValue? {
+        all[key]
+    }
+
+    private static let all: [String: LayeredLayoutValue] = [
+        PostLayoutPart.presetKey: LayeredLayoutValue(PostLayoutPart.self),
+        NotificationLayoutPart.presetKey: LayeredLayoutValue(NotificationLayoutPart.self),
+        QuoteLayoutPart.presetKey: LayeredLayoutValue(QuoteLayoutPart.self),
+    ]
+
+    private init<Part: LayoutPart>(_: Part.Type) {
+        resolve = { own, parent in
+            guard case .text(let text) = own, let stored = LayoutStoredValue<Part>(text: text) else { return own }
+            let resolved = stored.resolved(over: Self.tree(parent, as: Part.self))
+            return .text(LayoutStoredValue(tree: resolved, modified: []).text)
+        }
+        mergeDeleted = { child, removed, removedResolved in
+            guard case .text(let childText) = child, let childStored = LayoutStoredValue<Part>(text: childText) else { return child }
+            let removedModified = if case .text(let text) = removed { LayoutStoredValue<Part>(text: text)?.modified ?? [] } else { Set<LayoutValueRef<Part>>() }
+            let tree = childStored.resolved(over: Self.tree(removedResolved, as: Part.self))
+            let refs = tree.refs
+            let modified = childStored.modified.union(removedModified).filter { refs.contains($0.node) }
+            return .text(LayoutStoredValue(tree: tree, modified: modified).text)
+        }
+    }
+
+    /// 読む値の木。値がなければ、どのプリセットも値を持たないときのレイアウト。
+    static func tree<Part: LayoutPart>(_ value: PresetValue?, as _: Part.Type) -> PartLayoutTree<Part> {
+        guard case .text(let text)? = value, let stored = LayoutStoredValue<Part>(text: text) else { return LayoutStoredValue<Part>.standard.tree }
+        return stored.tree
+    }
+}

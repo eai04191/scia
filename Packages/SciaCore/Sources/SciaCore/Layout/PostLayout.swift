@@ -9,6 +9,10 @@ public protocol LayoutPart: RawRepresentable<String>, CaseIterable, Hashable, Se
     static var inlineSymbolParts: Set<Self> { get }
     /// ファイルに書く、レイアウトの種類。投稿のレイアウトはnilで、種類を書かない。
     static var fileKind: String? { get }
+    /// どのプリセットも値を持たないときのレイアウト。
+    static var standardLayout: PartLayout<Self> { get }
+    /// プリセットに持つ値のキー。
+    static var presetKey: String { get }
 }
 
 
@@ -51,6 +55,8 @@ public enum PostLayoutPart: String, LayoutPart {
     public static let textParts: Set<PostLayoutPart> = [.contextText, .name, .handle, .time, .edited, .spoilerText, .body, .filterNote]
     public static let inlineSymbolParts: Set<PostLayoutPart> = [.contextSymbol, .contextAvatar, .visibility, .attachmentSymbols, .translationMark]
     public static let fileKind: String? = nil
+    public static var standardLayout: PostLayout { .standard }
+    public static var presetKey: String { AppSettings.Keys.postLayout }
 }
 
 /// コンテナの種類。
@@ -283,8 +289,10 @@ public struct PartLayout<Part: LayoutPart>: Hashable, Sendable {
         /// 文字の先頭と末尾に並べるインラインの子。`Part.textParts`の部品だけが持つ（docs/text-container.mdの「インラインの子」）。
         public var leadingInline: [Child]
         public var trailingInline: [Child]
+        /// コンテナと空白の、親のプリセットのレイアウトの同じものを指すID（docs/post-layout.mdの「レイアウトの値の受け継ぎ」）。プリセットに保存し、ファイルには書かない。部品ではnil。
+        public var key: String?
 
-        public init(_ node: Node, length: Length = .fill, padding: Padding = .zero, priority: Int = 0, excludedFromAlignment: Bool = false, rowSpan: Int = 1, columnSpan: Int = 1, visibility: Visibility = .always, isHidden: Bool = false, isSingleLine: Bool = false, lineLimit: LineLimit = .none, inlineGap: Spacing = .none, leadingInline: [Child] = [], trailingInline: [Child] = []) {
+        public init(_ node: Node, length: Length = .fill, padding: Padding = .zero, priority: Int = 0, excludedFromAlignment: Bool = false, rowSpan: Int = 1, columnSpan: Int = 1, visibility: Visibility = .always, isHidden: Bool = false, isSingleLine: Bool = false, lineLimit: LineLimit = .none, inlineGap: Spacing = .none, leadingInline: [Child] = [], trailingInline: [Child] = [], key: String? = nil) {
             self.node = node
             self.length = length
             self.padding = padding
@@ -299,6 +307,7 @@ public struct PartLayout<Part: LayoutPart>: Hashable, Sendable {
             self.inlineGap = inlineGap
             self.leadingInline = leadingInline
             self.trailingInline = trailingInline
+            self.key = key
         }
 
         /// 中の部品。インラインの子も含め、並びの順。
@@ -325,10 +334,29 @@ public struct PartLayout<Part: LayoutPart>: Hashable, Sendable {
     /// 読み込んだレイアウトの名前。組み込みのレイアウトでは空。
     public var name: String
     public var root: Node
+    /// ルートのコンテナの`Child.key`。
+    public var rootKey: String?
 
-    public init(name: String = "", root: Node) {
+    public init(name: String = "", root: Node, rootKey: String? = nil) {
         self.name = name
         self.root = root
+        self.rootKey = rootKey
+    }
+
+    /// コンテナと空白のIDを外したレイアウト。IDは親のプリセットの同じものを指すだけで、描き方を変えないので、描くときと比べるときはこれを使う。
+    public var withoutKeys: PartLayout {
+        func strip(_ child: Child) -> Child {
+            var child = child
+            child.key = nil
+            child.node = strip(child.node)
+            child.leadingInline = child.leadingInline.map(strip)
+            child.trailingInline = child.trailingInline.map(strip)
+            return child
+        }
+        func strip(_ node: Node) -> Node {
+            node.isBox ? node.replacingChildren(node.children.map(strip)) : node
+        }
+        return PartLayout(name: name, root: strip(root))
     }
 
     /// 置いた部品。レイアウトの中の順。
@@ -863,7 +891,7 @@ public enum PostLayoutFile {
         do {
             guard let node = try reader.node(root, depth: 0) else { return .failure(.noParts) }
             let name = (object["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return .success(PartLayout(name: name, root: node))
+            return .success(PartLayout(name: name, root: node, rootKey: node.isBox ? reader.key(root["key"]) : nil))
         } catch let error as ReadError {
             return .failure(error)
         } catch {
@@ -872,7 +900,16 @@ public enum PostLayoutFile {
     }
 
     public static func write<Part>(_ layout: PartLayout<Part>) -> Data {
-        var object: [String: Any] = ["version": version, "root": json(layout.root)]
+        write(layout, extra: [:])
+    }
+
+    /// `extra`をファイルの一番外側に足して書く。プリセットに保存するとき、変えた値を一緒に書くため（`LayoutStoredValue`）。
+    static func write<Part>(_ layout: PartLayout<Part>, extra: [String: Any]) -> Data {
+        var root = json(layout.root)
+        if let key = layout.rootKey {
+            root["key"] = key
+        }
+        var object: [String: Any] = extra.merging(["version": version, "root": root]) { _, new in new }
         if let kind = Part.fileKind {
             object["kind"] = kind
         }
@@ -991,6 +1028,9 @@ public enum PostLayoutFile {
         if !child.trailingInline.isEmpty {
             object["trailing"] = child.trailingInline.map { json($0) }
         }
+        if let key = child.key {
+            object["key"] = key
+        }
         return object
     }
 
@@ -998,6 +1038,13 @@ public enum PostLayoutFile {
     private struct Reader<Part: LayoutPart> {
         var nodes = 0
         var seen: Set<Part> = []
+        var seenKeys: Set<String> = []
+
+        /// コンテナと空白のID。読めない値と、前に読んだIDは読み飛ばす。IDは親の同じものを指すだけなので、読めなくても並べ方は変わらない。
+        mutating func key(_ value: Any?) -> String? {
+            guard let key = value as? String, !key.isEmpty, key.count <= 64, seenKeys.insert(key).inserted else { return nil }
+            return key
+        }
 
         /// 出せる部品のない節はnil。知らない部品と、前に置いた部品は読み飛ばす。
         /// - Parameter inGrid: グリッドの直接の子か。空白はグリッドの中でだけ読み、グリッドの中で読めない部品は空白にする。後ろの子の詰まるマスをずらさないため。
@@ -1070,7 +1117,8 @@ public enum PostLayoutFile {
                 lineLimit: try lineLimit(object["lineLimit"]),
                 inlineGap: try spacing(object["inlineGap"]),
                 leadingInline: leading,
-                trailingInline: trailing
+                trailingInline: trailing,
+                key: Self.hasKey(node) ? key(object["key"]) : nil
             )
         }
 
@@ -1088,6 +1136,14 @@ public enum PostLayoutFile {
                     return nil
                 }
                 return try child(object, depth: depth + 1)
+            }
+        }
+
+        /// IDを持つのは、コンテナと空白だけ。
+        private static func hasKey(_ node: PartLayout<Part>.Node) -> Bool {
+            switch node {
+            case .stack, .grid, .spacer: true
+            case .part: false
             }
         }
 

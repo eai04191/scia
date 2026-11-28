@@ -41,7 +41,7 @@ struct NotificationAppearanceEditorView: View {
     init(settings: AppSettings, opening name: String? = nil, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now) {
         self.settings = settings
         _samples = State(initialValue: NotificationAppearanceSamples(settings: settings, tuning: tuning, now: now()))
-        let tree = Tree(settings.notificationLayout)
+        let tree = settings.layoutTree(NotificationLayoutPart.self)
         _tree = State(initialValue: tree)
         if let part = name.flatMap({ LayoutEditorScreen.ownTextPart(urlName: $0) as NotificationLayoutPart? }) {
             // 置いていない項目は開けないので、レイアウトの画面だけを開く。
@@ -76,12 +76,12 @@ struct NotificationAppearanceEditorView: View {
                     .onAppear { openingTreeItem = nil }
             }
         }
-        .onChange(of: settings.notificationLayout) { _, layout in
-            // 親に従わせたときや読み込んだときのように、この画面の外で変わったら、木を作り直す。
-            guard layout != tree.layout else { return }
-            tree = Tree(layout)
+        .onChange(of: settings.notificationLayout) {
+            // 親に従わせたときや読み込んだときのように、この画面の外で変わったら、木を読み直す。
+            guard let refreshed = tree.refreshed(to: settings.layoutTree(NotificationLayoutPart.self)) else { return }
+            tree = refreshed.tree
             revision += 1
-            treeGeneration += 1
+            if refreshed.isRebuilt { treeGeneration += 1 }
         }
         .fileImporter(isPresented: $importsLayout, allowedContentTypes: [.json]) { result in
             importLayout(result)
@@ -98,7 +98,11 @@ struct NotificationAppearanceEditorView: View {
             },
             openPage: { opened = .page($0) },
             openLayout: { opened = .layout },
-            resetPage: { settings.reset($0) },
+            resetPage: { page in
+                settings.reset(page)
+                settings.resetLayoutValues(of: NotificationLayoutEditing.parts(of: page))
+            },
+            resetNode: { settings.resetLayoutValues(of: [LayoutNodeRef<NotificationLayoutPart>.key($0)]) },
             exportedLayout: { settings.notificationLayoutFileData },
             importLayout: { importsLayout = true },
             resetLayout: {
@@ -114,19 +118,13 @@ struct NotificationAppearanceEditorView: View {
 
     /// 木の下の節に出す状態。変えた項目の点もここで決める。
     private var footer: LayoutTreeFooter<NotificationAppearancePage> {
-        LayoutTreeFooter(
-            modifiedPages: Set(NotificationAppearancePage.all.filter { $0.values.contains(where: settings.isModified) || $0.choices.contains(where: settings.isModified) }),
-            isLayoutModified: settings.isNotificationLayoutModified,
-            isAppearanceModified: settings.isNotificationAppearanceModified,
-            parentName: settings.parentPresetName
-        )
+        NotificationLayoutEditing.footer(appearance: Set(NotificationAppearancePage.all.filter { $0.values.contains(where: settings.isModified) || $0.choices.contains(where: settings.isModified) }), settings: settings, isLayoutModified: settings.isNotificationLayoutModified, isAppearanceModified: settings.isNotificationAppearanceModified)
     }
 
     private func apply(_ changed: Tree) {
         guard changed != tree else { return }
-        tree = changed
         revision += 1
-        settings.notificationLayout = changed.layout
+        tree = settings.setLayoutTree(changed)
     }
 
     /// 選んだファイルを読み込み、編集しているプリセットの通知のレイアウトにする。読めなければ、レイアウトを変えずに理由を出す。

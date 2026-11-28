@@ -86,6 +86,29 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
         Kind.title(of: id, in: tree)
     }
 
+    // MARK: 親のプリセットに従わせる（docs/appearance.mdの「既定値から変えた項目」）
+
+    /// 親のプリセットのレイアウトの同じ子。親のレイアウトにない子ではnilで、点も戻す操作も出さない。
+    private var inheritedRef: LayoutNodeRef<Kind.Part>? {
+        guard let ref = tree.item(id)?.ref, settings.layoutValueModifications(Kind.Part.self).canFollowParent(ref) else { return nil }
+        return ref
+    }
+
+    private func isModified(_ fields: LayoutValueField...) -> Bool {
+        isModified(fields)
+    }
+
+    private func isModified(_ fields: [LayoutValueField]) -> Bool {
+        guard let ref = inheritedRef else { return false }
+        let modifications = settings.layoutValueModifications(Kind.Part.self)
+        return fields.contains { modifications.isModified(LayoutValueRef(node: ref, field: $0)) }
+    }
+
+    /// 長押しのメニューで、`fields`を親のプリセットの値に従わせる行。
+    private func followable(_ fields: LayoutValueField...) -> LayoutValueFollowMenu<Kind.Part> {
+        LayoutValueFollowMenu(ref: inheritedRef, fields: fields, parentName: settings.parentPresetName, isModified: isModified(fields), settings: settings)
+    }
+
     // MARK: コンテナ
 
     @ViewBuilder
@@ -93,30 +116,39 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
         // 横並びとグリッドは縦の位置を、縦並びは横の位置を揃えるので、揃え方の名前は向きで決める。
         let alignmentAxis: PostLayout.Axis = box.kind == .vertical ? .vertical : .horizontal
         Section {
-            Picker(PostLayoutEditorTexts.axis, selection: kindBinding(box)) {
+            Picker(selection: kindBinding(box)) {
                 ForEach([PostLayout.BoxKind.horizontal, .vertical, .grid], id: \.self) { kind in
                     Text(PostLayoutEditorTexts.title(of: kind)).tag(kind)
                 }
+            } label: {
+                ModifiedLabel(title: PostLayoutEditorTexts.axis, isModified: isModified(.kind))
             }
+            .modifier(followable(.kind))
             LayoutMarkChoiceRow(
                 title: PostLayoutEditorTexts.alignment,
                 selection: boxBinding(box, \.alignment),
                 options: (alignmentAxis == .horizontal ? [.start, .textTop, .center, .end, .textBottom, .firstBaseline] : [PostLayout.Alignment.start, .center, .end]).map { ($0, PostLayoutEditorTexts.title(of: $0, in: alignmentAxis)) },
                 mark: .alignment,
-                shownMark: $layoutMark
+                shownMark: $layoutMark,
+                isModified: isModified(.alignment)
             )
+            .modifier(followable(.alignment))
             if box.grid == nil {
-                Picker(PostLayoutEditorTexts.justification, selection: boxBinding(box, \.justification)) {
+                Picker(selection: boxBinding(box, \.justification)) {
                     ForEach([PostLayout.Justification.start, .center, .end], id: \.self) { justification in
                         Text(PostLayoutEditorTexts.title(of: justification, in: box.axis)).tag(justification)
                     }
+                } label: {
+                    ModifiedLabel(title: PostLayoutEditorTexts.justification, isModified: isModified(.justification))
                 }
+                .modifier(followable(.justification))
             }
         }
         if let grid = box.grid {
             Section(PostLayoutEditorTexts.columns) {
                 ForEach(grid.columns.indices, id: \.self) { column in
                     columnRow(box, grid: grid, column: column)
+                        .modifier(followable(.columns))
                 }
                 .onDelete { offsets in
                     var changed = box
@@ -132,25 +164,28 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
             }
         }
         Section {
-            spacingPicker(box.grid == nil ? PostLayoutEditorTexts.gap : PostLayoutEditorTexts.columnGap, value: box.gap, mark: .gap(.main)) { gap in
+            spacingPicker(box.grid == nil ? PostLayoutEditorTexts.gap : PostLayoutEditorTexts.columnGap, value: box.gap, mark: .gap(.main), field: .gap) { gap in
                 var changed = box
                 changed.gap = gap
                 tree.setting(changed, of: id).map(onChange)
             }
             if let grid = box.grid {
-                spacingPicker(PostLayoutEditorTexts.rowGap, value: grid.rowGap, mark: .gap(.row)) { gap in
+                spacingPicker(PostLayoutEditorTexts.rowGap, value: grid.rowGap, mark: .gap(.row), field: .rowGap) { gap in
                     var changed = box
                     changed.grid?.rowGap = gap
                     tree.setting(changed, of: id).map(onChange)
                 }
             }
-            Picker(PostLayoutEditorTexts.overflow, selection: overflowKindBinding(box)) {
+            Picker(selection: overflowKindBinding(box)) {
                 Text(PostLayoutEditorTexts.overflowClip).tag(OverflowKind.clip)
                 Text(PostLayoutEditorTexts.overflowFade).tag(OverflowKind.fade)
                 Text(PostLayoutEditorTexts.overflowVisible).tag(OverflowKind.visible)
+            } label: {
+                ModifiedLabel(title: PostLayoutEditorTexts.overflow, isModified: isModified(.overflow))
             }
+            .modifier(followable(.overflow))
             if case .fade(let width) = box.overflow {
-                numberRow(PostLayoutEditorTexts.fadeWidth, value: width, range: Self.spacingRange) { value in
+                numberRow(PostLayoutEditorTexts.fadeWidth, value: width, range: Self.spacingRange, field: .overflow) { value in
                     var changed = box
                     changed.overflow = .fade(value)
                     tree.setting(changed, of: id).map(onChange)
@@ -164,7 +199,7 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
     private func columnRow(_ box: PostLayoutTree.Box, grid: PostLayoutTree.Box.Grid, column: Int) -> some View {
         let length = grid.columns[column]
         let set = { (length: PostLayout.Length) in setColumn(box, column: column, to: length) }
-        Picker(PostLayoutEditorTexts.columnTitle(column), selection: Binding {
+        Picker(selection: Binding {
             switch length {
             case .fit: LengthKind.fit
             case .fill: LengthKind.fill
@@ -181,9 +216,11 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
             Text(PostLayoutEditorTexts.lengthFit).tag(LengthKind.fit)
             Text(PostLayoutEditorTexts.lengthFill).tag(LengthKind.fill)
             Text(PostLayoutEditorTexts.fixedLength).tag(LengthKind.fixed)
+        } label: {
+            ModifiedLabel(title: PostLayoutEditorTexts.columnTitle(column), isModified: isModified(.columns))
         }
         if case .fixed(let value) = length {
-            numberRow(PostLayoutEditorTexts.fixedLength, value: value, range: Self.lengthRange) { set(.fixed($0)) }
+            numberRow(PostLayoutEditorTexts.fixedLength, value: value, range: Self.lengthRange, field: .columns) { set(.fixed($0)) }
         }
     }
 
@@ -215,7 +252,7 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
 
     /// すき間（なし、段、固定値）を選ぶ。メニューを開くか名前を押したときに、見本でそのすき間（`mark`）を塗る。
     @ViewBuilder
-    private func spacingPicker(_ title: String, value: PostLayout.Spacing, mark: AppearanceLayoutMark, set: @escaping (PostLayout.Spacing) -> Void) -> some View {
+    private func spacingPicker(_ title: String, value: PostLayout.Spacing, mark: AppearanceLayoutMark, field: LayoutValueField, set: @escaping (PostLayout.Spacing) -> Void) -> some View {
         let selection = Binding {
             switch value {
             case .none: SpacingKind.none
@@ -232,9 +269,10 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
         let options: [(SpacingKind, String)] = [(.none, PostLayoutEditorTexts.spacingNone)]
             + SpacingScale.Level.allCases.map { (.level($0), PostLayoutEditorTexts.spacingLevel($0)) }
             + [(.length, PostLayoutEditorTexts.fixedSpacing)]
-        LayoutMarkChoiceRow(title: title, selection: selection, options: options, mark: mark, shownMark: $layoutMark)
+        LayoutMarkChoiceRow(title: title, selection: selection, options: options, mark: mark, shownMark: $layoutMark, isModified: isModified(field))
+            .modifier(followable(field))
         if case .length(let length) = value {
-            numberRow(PostLayoutEditorTexts.spacingLength, value: length, range: Self.spacingRange) { set(.length($0)) }
+            numberRow(PostLayoutEditorTexts.spacingLength, value: length, range: Self.spacingRange, field: field) { set(.length($0)) }
         }
     }
 
@@ -316,7 +354,7 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
         let limit = item.lineLimit
         let set = { (limit: PostLayout.LineLimit, gap: PostLayout.Spacing) in tree.setting(lineLimit: limit, inlineGap: gap, of: id).map(onChange) }
         Section {
-            countRow(PostLayoutEditorTexts.truncationThreshold, value: limit.threshold, range: 0...PostLayoutFile.maximumLines) { threshold in
+            countRow(PostLayoutEditorTexts.truncationThreshold, value: limit.threshold, range: 0...PostLayoutFile.maximumLines, field: .lineThreshold) { threshold in
                 var changed = limit
                 changed.threshold = threshold
                 // 切り始めたときの行数は、切り始める行数から始める。
@@ -324,12 +362,12 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
                 set(changed, item.inlineGap)
             }
             if limit.truncates {
-                countRow(PostLayoutEditorTexts.truncatedLines, value: limit.truncatedLines, range: 1...PostLayoutFile.maximumLines) { lines in
+                countRow(PostLayoutEditorTexts.truncatedLines, value: limit.truncatedLines, range: 1...PostLayoutFile.maximumLines, field: .truncatedLines) { lines in
                     var changed = limit
                     changed.truncatedLines = lines
                     set(changed, item.inlineGap)
                 }
-                Picker(PostLayoutEditorTexts.truncationEnding, selection: Binding { limit.ending } set: { ending in
+                Picker(selection: Binding { limit.ending } set: { ending in
                     var changed = limit
                     changed.ending = ending
                     set(changed, item.inlineGap)
@@ -337,10 +375,13 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
                     ForEach(LayoutTextEnding.allCases, id: \.self) { ending in
                         Text(PostLayoutEditorTexts.title(of: ending)).tag(ending)
                     }
+                } label: {
+                    ModifiedLabel(title: PostLayoutEditorTexts.truncationEnding, isModified: isModified(.truncationEnding))
                 }
+                .modifier(followable(.truncationEnding))
             }
             characterLimitRows(item) { set($0, item.inlineGap) }
-            spacingPicker(PostLayoutEditorTexts.inlineGap, value: item.inlineGap, mark: .inlineGap) { gap in
+            spacingPicker(PostLayoutEditorTexts.inlineGap, value: item.inlineGap, mark: .inlineGap, field: .inlineGap) { gap in
                 set(limit, gap)
             }
         }
@@ -350,13 +391,13 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
     @ViewBuilder
     private func characterLimitRows(_ item: PostLayoutTree.Item, set: @escaping (PostLayout.LineLimit) -> Void) -> some View {
         let limit = item.lineLimit
-        countRow(PostLayoutEditorTexts.maximumCharacters, value: limit.maximumCharacters, range: 0...PostLayoutFile.maximumCharacters) { count in
+        countRow(PostLayoutEditorTexts.maximumCharacters, value: limit.maximumCharacters, range: 0...PostLayoutFile.maximumCharacters, field: .maximumCharacters) { count in
             var changed = limit
             changed.maximumCharacters = count
             set(changed)
         }
         if limit.limitsCharacters {
-            Picker(PostLayoutEditorTexts.characterEnding, selection: Binding { limit.characterEnding } set: { ending in
+            Picker(selection: Binding { limit.characterEnding } set: { ending in
                 var changed = limit
                 changed.characterEnding = ending
                 set(changed)
@@ -364,10 +405,13 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
                 ForEach(LayoutLineLimit.characterEndings, id: \.self) { ending in
                     Text(PostLayoutEditorTexts.title(of: ending)).tag(ending)
                 }
+            } label: {
+                ModifiedLabel(title: PostLayoutEditorTexts.characterEnding, isModified: isModified(.characterEnding))
             }
+            .modifier(followable(.characterEnding))
         }
         if limit.usesFade {
-            numberRow(PostLayoutEditorTexts.fadeWidth, value: limit.fadeWidth, range: Self.spacingRange) { width in
+            numberRow(PostLayoutEditorTexts.fadeWidth, value: limit.fadeWidth, range: Self.spacingRange, field: .lineFadeWidth) { width in
                 var changed = limit
                 changed.fadeWidth = width
                 set(changed)
@@ -379,13 +423,16 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
     @ViewBuilder
     private func visibilitySection(_ item: PostLayoutTree.Item, isInline: Bool) -> some View {
         Section {
-            Toggle(PostLayoutEditorTexts.visibility, isOn: Binding {
+            Toggle(isOn: Binding {
                 !item.isHidden
             } set: { isOn in
                 tree.setting(isHidden: !isOn, of: id).map(onChange)
-            })
+            }) {
+                ModifiedLabel(title: PostLayoutEditorTexts.visibility, isModified: isModified(.isHidden))
+            }
+            .modifier(followable(.isHidden))
             if !item.isHidden {
-                Picker(PostLayoutEditorTexts.visibilityCondition, selection: Binding {
+                Picker(selection: Binding {
                     item.visibility
                 } set: { visibility in
                     tree.setting(visibility: visibility, isSingleLine: item.isSingleLine, of: id).map(onChange)
@@ -393,14 +440,20 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
                     ForEach(Kind.visibilities, id: \.self) { visibility in
                         Text(PostLayoutEditorTexts.title(of: visibility)).tag(visibility)
                     }
+                } label: {
+                    ModifiedLabel(title: PostLayoutEditorTexts.visibilityCondition, isModified: isModified(.visibility))
                 }
+                .modifier(followable(.visibility))
             }
             if item.isTextContainer, !isInline {
-                Toggle(PostLayoutEditorTexts.singleLine, isOn: Binding {
+                Toggle(isOn: Binding {
                     item.isSingleLine
                 } set: { isSingleLine in
                     tree.setting(visibility: item.visibility, isSingleLine: isSingleLine, of: id).map(onChange)
-                })
+                }) {
+                    ModifiedLabel(title: PostLayoutEditorTexts.singleLine, isModified: isModified(.isSingleLine))
+                }
+                .modifier(followable(.isSingleLine))
             }
         }
     }
@@ -410,10 +463,10 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
     private func gridChildSection(_ item: PostLayoutTree.Item) -> some View {
         paddingSection(item)
         Section {
-            countRow(PostLayoutEditorTexts.rowSpan, value: item.rowSpan, range: Self.spanRange) {
+            countRow(PostLayoutEditorTexts.rowSpan, value: item.rowSpan, range: Self.spanRange, field: .rowSpan) {
                 tree.setting(rowSpan: $0, columnSpan: item.columnSpan, of: id).map(onChange)
             }
-            countRow(PostLayoutEditorTexts.columnSpan, value: item.columnSpan, range: Self.spanRange) {
+            countRow(PostLayoutEditorTexts.columnSpan, value: item.columnSpan, range: Self.spanRange, field: .columnSpan) {
                 tree.setting(rowSpan: item.rowSpan, columnSpan: $0, of: id).map(onChange)
             }
         }
@@ -439,8 +492,22 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
             },
             selection: $paddingSide,
             onFocus: { _ in layoutMark = nil },
+            isModified: { isModified(Self.paddingField($0)) },
+            onReset: inheritedRef.map { ref in
+                { side in settings.resetLayoutValues([LayoutValueRef(node: ref, field: Self.paddingField(side))]) }
+            },
+            parentName: settings.parentPresetName,
             marksPaddingBand: true
         )
+    }
+
+    private static func paddingField(_ side: PaddingBoxEditor.Side) -> LayoutValueField {
+        switch side {
+        case .top: .paddingTop
+        case .leading: .paddingLeading
+        case .bottom: .paddingBottom
+        case .trailing: .paddingTrailing
+        }
     }
 
     private static func paddingKeyPath(_ side: PaddingBoxEditor.Side) -> WritableKeyPath<PostLayout.Padding, Double> {
@@ -455,13 +522,16 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
     @ViewBuilder
     private func stackChildSection(_ item: PostLayoutTree.Item, parentAxis axis: PostLayout.Axis) -> some View {
         Section {
-            Picker(PostLayoutEditorTexts.length(in: axis), selection: lengthKindBinding(item)) {
+            Picker(selection: lengthKindBinding(item)) {
                 Text(PostLayoutEditorTexts.lengthFit).tag(LengthKind.fit)
                 Text(PostLayoutEditorTexts.lengthFill).tag(LengthKind.fill)
                 Text(PostLayoutEditorTexts.fixedLength).tag(LengthKind.fixed)
+            } label: {
+                ModifiedLabel(title: PostLayoutEditorTexts.length(in: axis), isModified: isModified(.length))
             }
+            .modifier(followable(.length))
             if case .fixed(let value) = item.length {
-                numberRow(PostLayoutEditorTexts.fixedLength, value: value, range: Self.lengthRange) { newValue in
+                numberRow(PostLayoutEditorTexts.fixedLength, value: value, range: Self.lengthRange, field: .length) { newValue in
                     var changed = item
                     changed.length = .fixed(newValue)
                     set(changed)
@@ -470,19 +540,22 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
             paddingEditor(item)
         }
         Section {
-            countRow(PostLayoutEditorTexts.priority, value: item.priority, range: Self.priorityRange) { priority in
+            countRow(PostLayoutEditorTexts.priority, value: item.priority, range: Self.priorityRange, field: .priority) { priority in
                 var changed = item
                 changed.priority = priority
                 set(changed)
             }
             if !item.isSpacer {
-                Toggle(PostLayoutEditorTexts.excludedFromAlignment, isOn: Binding {
+                Toggle(isOn: Binding {
                     item.excludedFromAlignment
                 } set: { excluded in
                     var changed = item
                     changed.excludedFromAlignment = excluded
                     set(changed)
-                })
+                }) {
+                    ModifiedLabel(title: PostLayoutEditorTexts.excludedFromAlignment, isModified: isModified(.excludedFromAlignment))
+                }
+                .modifier(followable(.excludedFromAlignment))
             }
         }
     }
@@ -508,10 +581,10 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
 
 
     /// 長さの値の行。「投稿の見た目」と同じく、数字を直接打つ欄と＋−で変える。
-    private func numberRow(_ title: String, value: Double, range: ClosedRange<Double>, set: @escaping (Double) -> Void) -> some View {
+    private func numberRow(_ title: String, value: Double, range: ClosedRange<Double>, field: LayoutValueField, set: @escaping (Double) -> Void) -> some View {
         HStack {
             ScrubArea(range: range, value: { value }, set: set) {
-                Text(title)
+                ModifiedLabel(title: title, isModified: isModified(field))
             }
             NumberField(
                 title: title,
@@ -521,13 +594,14 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
                 unit: AppearanceValue.Unit.point.title
             )
         }
+        .modifier(followable(field))
     }
 
     /// 数の値の行。打った数は整数に丸める。
-    private func countRow(_ title: String, value: Int, range: ClosedRange<Int>, set: @escaping (Int) -> Void) -> some View {
+    private func countRow(_ title: String, value: Int, range: ClosedRange<Int>, field: LayoutValueField, set: @escaping (Int) -> Void) -> some View {
         HStack {
             ScrubArea(range: Double(range.lowerBound)...Double(range.upperBound), value: { Double(value) }, set: { set(Int($0.rounded())) }) {
-                Text(title)
+                ModifiedLabel(title: title, isModified: isModified(field))
             }
             NumberField(
                 title: title,
@@ -536,6 +610,7 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
                 text: "\(value)"
             )
         }
+        .modifier(followable(field))
     }
 
     private func set(_ item: PostLayoutTree.Item) {
@@ -550,6 +625,7 @@ private struct LayoutMarkChoiceRow<Value: Hashable>: View {
     let options: [(Value, String)]
     let mark: AppearanceLayoutMark
     @Binding var shownMark: AppearanceLayoutMark?
+    var isModified = false
     @Environment(\.appearanceEditing) private var appearanceEditing
 
     var body: some View {
@@ -557,6 +633,7 @@ private struct LayoutMarkChoiceRow<Value: Hashable>: View {
             title: title,
             selection: $selection,
             options: options.map { (value: $0.0, title: $0.1, subtitle: nil) },
+            isModified: isModified,
             onOpen: show,
             onTapTitle: {
                 if appearanceEditing?.showsLayoutBand == true, shownMark == mark {
@@ -571,6 +648,28 @@ private struct LayoutMarkChoiceRow<Value: Hashable>: View {
     private func show() {
         shownMark = mark
         appearanceEditing?.showsLayoutBand = true
+    }
+}
+
+/// レイアウトの値の行の長押しのメニュー。「“親のプリセット”に従う」で、行の値を親のプリセットのレイアウトの同じ子の値に従わせる。
+/// 親のレイアウトにない子（`ref`がnil）では、戻す先がないので、メニューを出さない。
+struct LayoutValueFollowMenu<Part: LayoutPart>: ViewModifier {
+    let ref: LayoutNodeRef<Part>?
+    let fields: [LayoutValueField]
+    let parentName: String
+    let isModified: Bool
+    let settings: AppSettings
+
+    func body(content: Content) -> some View {
+        if let ref {
+            content.contextMenu {
+                ResetButton(parentName: parentName, isModified: isModified) {
+                    settings.resetLayoutValues(Set(fields.map { LayoutValueRef(node: ref, field: $0) }))
+                }
+            }
+        } else {
+            content
+        }
     }
 }
 

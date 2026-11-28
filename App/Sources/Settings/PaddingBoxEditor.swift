@@ -32,7 +32,7 @@ struct PaddingBoxEditor: View {
     /// 辺を選んだときと、値を変え始めたときに呼ぶ。見本でその辺を示すため。
     var onFocus: (Side) -> Void = { _ in }
     var isModified: (Side) -> Bool = { _ in false }
-    /// その辺を親のプリセットの値に従わせる。nilなら、長押しのメニューを出さない（レイアウトの子の余白は、辺ごとに親を持たないため）。
+    /// その辺を親のプリセットの値に従わせる。nilなら、長押しのメニューを出さない（親のプリセットのレイアウトにない子の余白は、戻す先がないため）。
     var onReset: ((Side) -> Void)?
     var parentName = ""
     /// 辺を選んだら、見本でその辺の余白を帯にする（レイアウトの子の余白）。

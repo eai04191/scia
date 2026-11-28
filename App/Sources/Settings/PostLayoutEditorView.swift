@@ -143,6 +143,27 @@ nonisolated enum NotificationLayoutEditing: LayoutEditorKind {
     static var resetAllFooter: PathText? { SettingsTexts.Appearance.notificationFooter }
 }
 
+extension LayoutEditorKind {
+    /// 部品の画面と一緒に戻す、その画面の部品。
+    static func parts(of page: Page) -> Set<LayoutNodeRef<Part>> {
+        Set(Part.allCases.filter { Self.page(of: $0) == page }.map(LayoutNodeRef.part))
+    }
+
+    /// 木の下の節に出す状態。部品の行の点は、外観の値を変えた画面に、レイアウトの値を変えた部品の画面を足して添える。
+    @MainActor
+    static func footer(appearance modifiedPages: Set<Page>, settings: AppSettings, isLayoutModified: Bool, isAppearanceModified: Bool) -> LayoutTreeFooter<Page> {
+        let layout = settings.layoutValueModifications(Part.self)
+        return LayoutTreeFooter(
+            modifiedPages: modifiedPages.union(layout.modifiedParts.map(Self.page(of:))),
+            modifiedKeys: layout.modifiedKeys,
+            inheritedKeys: layout.inheritedKeys,
+            isLayoutModified: isLayoutModified,
+            isAppearanceModified: isAppearanceModified,
+            parentName: settings.parentPresetName
+        )
+    }
+}
+
 typealias PostLayoutTreeFooter = LayoutTreeFooter<AppearancePage>
 typealias PostLayoutTreeActions = LayoutTreeActions<PostLayoutEditing>
 typealias PostLayoutTreeViewController = LayoutTreeViewController<PostLayoutEditing>
@@ -151,6 +172,10 @@ typealias PostLayoutTreeViewController = LayoutTreeViewController<PostLayoutEdit
 struct LayoutTreeFooter<Page: Hashable>: Equatable {
     /// 既定から変えた項目のある画面。部品の行と分類の行に点を添える。
     var modifiedPages: Set<Page> = []
+    /// レイアウトの値を変えたコンテナと空白のID。行に点を添える。
+    var modifiedKeys: Set<String> = []
+    /// 親のプリセットのレイアウトにあるコンテナと空白のID。行の長押しに、親に従わせる操作を出す。
+    var inheritedKeys: Set<String> = []
     var revealsAllPartsInThread = true
     var isRevealsAllPartsInThreadModified = false
     var isLayoutModified = false
@@ -169,6 +194,8 @@ struct LayoutTreeActions<Kind: LayoutEditorKind> {
     var openLayout: () -> Void = {}
     /// 部品かグループの画面の項目を、まとめて親のプリセットに従わせる。
     var resetPage: (Kind.Page) -> Void = { _ in }
+    /// コンテナか空白のレイアウトの値を、まとめて親のプリセットに従わせる。IDで指す。
+    var resetNode: (String) -> Void = { _ in }
     var setRevealsAllPartsInThread: (Bool) -> Void = { _ in }
     var resetRevealsAllPartsInThread: () -> Void = {}
     /// 書き出すレイアウトのファイルの中身。
@@ -445,6 +472,9 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
             accessories.append(.label(text: position, options: .init(tintColor: .secondaryLabel, font: font)))
         }
         if case .part(let part) = id, footer.modifiedPages.contains(Kind.page(of: part)) {
+            accessories.append(Self.modifiedAccessory())
+        }
+        if let key = item.key, footer.modifiedKeys.contains(key) {
             accessories.append(Self.modifiedAccessory())
         }
         if id != tree.root.id, !item.isOwnText, !movesWithMenu {
@@ -835,8 +865,13 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
                 action(PostLayoutEditorTexts.wrapInGrid, Self.symbolName(of: .grid)) { $0.wrapping(id, in: .grid) },
             ]
             // ルートのコンテナは動かせず、解除できないので、囲むのと外すだけを出す。
+            // 親のレイアウトにあるコンテナと空白は、レイアウトの値をまとめて親に従わせられる。自分で足したものは、戻す先がないので出さない。
+            var follow: [UIMenuElement] = []
+            if let key = tree.item(id)?.key, footer.inheritedKeys.contains(key) {
+                follow = [UIMenu(options: .displayInline, children: followParent(isModified: footer.modifiedKeys.contains(key)) { [weak self] in self?.actions.resetNode(key) })]
+            }
             guard id != tree.root.id else {
-                return boxes + [action(PostLayoutEditorTexts.remove, "minus.circle", attributes: .destructive) { $0.removing(id) }]
+                return boxes + [action(PostLayoutEditorTexts.remove, "minus.circle", attributes: .destructive) { $0.removing(id) }] + follow
             }
             let move = UIMenu(options: .displayInline, children: [
                 action(PostLayoutEditorTexts.moveUp, "arrow.up") { $0.movingUp(id) },
@@ -854,7 +889,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
             if case .part(let part) = id {
                 elements.append(followParent(Kind.page(of: part)))
             }
-            return elements
+            return elements + follow
         }
     }
 }
