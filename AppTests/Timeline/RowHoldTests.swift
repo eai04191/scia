@@ -109,8 +109,8 @@ struct RowHoldTests {
 
         Self.startSwipeClose(on: swiped)
         let afterStream = statuses.map(TimelineEntry.status).filter { $0.id != streamed }
-        harness.viewController.setEntries(afterStream)
-        harness.viewController.setEntries(afterStream.filter { $0.id != removed }, animatesRemoval: true)
+        harness.viewController.setEntries(afterStream, cause: .background)
+        harness.viewController.setEntries(afterStream.filter { $0.id != removed }, cause: .userAction)
         Self.finishSwipeClose(on: swiped)
         harness.frames.step()
 

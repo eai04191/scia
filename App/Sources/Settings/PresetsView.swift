@@ -13,14 +13,14 @@ struct PresetsView: View {
     var body: some View {
         Form {
             Section {
-                NavigationLink(value: SettingsPage.appPreset) {
+                NavigationLink(page: .appPreset) {
                     LabeledContent(SettingsTexts.Presets.app, value: library.name(of: library.appPreset) ?? "")
                 }
             }
             if accounts.count > 1 {
                 Section(SettingsTexts.Presets.accountsHeader) {
                     ForEach(accounts, id: \.self) { account in
-                        NavigationLink {
+                        NavigationLink(as: .screen(.accountPreset(acct: account))) {
                             AccountPresetView(settings: settings, account: account)
                         } label: {
                             accountLabel(account)
@@ -29,7 +29,7 @@ struct PresetsView: View {
                 }
             }
             Section {
-                NavigationLink(SettingsTexts.Presets.manage, value: SettingsPage.presetManagement)
+                NavigationLink(SettingsTexts.Presets.manage, page: .presetManagement)
             }
         }
         .navigationTitle(SettingsPage.presets.title)
@@ -216,7 +216,7 @@ struct PresetEditorView: View {
         }
         Section {
             ForEach([SettingsPage.display, .interaction, .compose], id: \.self) { page in
-                NavigationLink(value: page) {
+                NavigationLink(page: page) {
                     if let icon = page.categoryIcon {
                         SettingsCategoryLabel(page.rowTitle, systemImage: icon.systemImage, color: icon.color)
                     }
@@ -357,7 +357,7 @@ enum PresetNameInput {
                 // もとのプリセットがほかのウィンドウで消されたときなど。名前を変えても作れないので、聞き直さずに知らせて終える。
                 let failure = UIAlertController(title: PresetTexts.presetNotFound, message: nil, preferredStyle: .alert)
                 failure.addAction(UIAlertAction(title: SettingsTexts.Presets.ok, style: .default))
-                presenter.presentOnFrontmost(failure)
+                presenter.presentOnFrontmost(failure, as: .transient)
             }
         }
         alert.addTextField { [weak action] field in
@@ -373,7 +373,7 @@ enum PresetNameInput {
         alert.addAction(UIAlertAction(title: SettingsTexts.cancel, style: .cancel))
         alert.addAction(action)
         alert.preferredAction = action
-        presenter.presentOnFrontmost(alert)
+        presenter.presentOnFrontmost(alert, as: .transient)
     }
 }
 

@@ -106,7 +106,7 @@ struct ProfileShelfItemTests {
         settings.setValue(AppearanceCatalog.mediaBesideSide.range.upperBound, for: AppearanceCatalog.mediaBesideSide)
         let shelf = ProfilePinnedShelfView(emojiImages: AppDependencies.emojiImages, mediaImages: AppDependencies.mediaImages, settings: settings)
         shelf.frame = CGRect(x: 0, y: 0, width: 320, height: 300)
-        shelf.setItems([try item(settings: settings)], glyphLanguage: "ja")
+        shelf.setItems([try item(settings: settings)], text: AppearanceSource.defaults().plainText(at: nil))
         shelf.layoutIfNeeded()
         let body = try #require(shelf.firstSubview(of: EmojiLabel.self))
         #expect(body.bounds.width >= 80)

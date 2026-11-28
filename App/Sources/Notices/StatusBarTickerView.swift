@@ -901,7 +901,7 @@ final class StatusBarTickerView: UIView, UILargeContentViewerInteractionDelegate
                 avatar.widthAnchor.constraint(equalToConstant: metrics.avatarSide),
                 avatar.heightAnchor.constraint(equalToConstant: metrics.avatarSide),
             ])
-            avatar.apply(AvatarView.Content(url: settings.userDisplays.display(of: item.account, in: settings).avatarStatic, shape: settings.avatarShape, animates: false))
+            avatar.apply(AvatarView.Content(url: settings.userDisplays.display(of: item.account, in: settings).avatarStatic, shape: settings.global.avatar.shape, animates: false))
             if metrics.badgesSymbol {
                 left.addArrangedSubview(Self.badged(avatar, with: symbol, side: metrics.avatarSide))
                 // 右下にはみ出すアイコンの分を空ける。
@@ -934,28 +934,29 @@ final class StatusBarTickerView: UIView, UILargeContentViewerInteractionDelegate
             let fadeWidth = AppDependencies.tuning.value(of: TuningCatalog.statusBarTickerFadeWidth)
             nameLabel.fadeWidth = fadeWidth
             subjectLabel.fadeWidth = fadeWidth
-            let animatedEmojis = settings.animatesCustomEmojis ? AppDependencies.emojiImages : nil
+            let animatedEmojis = settings.global.animatesCustomEmojis ? AppDependencies.emojiImages : nil
             nameLabel.emojiImages = animatedEmojis
             subjectLabel.emojiImages = animatedEmojis
             // 文字はステータスバーの高さに収めるため、大きさを決め打ちする。文字を大きくする設定では、拡大表示で読む。
             // scialint:disable:next fixed_font_size
             let font = UIFont.systemFont(ofSize: metrics.fontSize, weight: .semibold)
-            let nameRenderer = RichTextRenderer(font: font, textColor: .label, settings: settings, emojiImages: AppDependencies.emojiImages, language: settings.glyphLanguageIdentifier())
+            let text = AccountLabelAppearance(AppearanceSource(settings: settings)).text
+            let nameRenderer = RichTextRenderer(font: font, textColor: .label, settings: settings, text: text, emojiImages: AppDependencies.emojiImages)
             nameLabel.attributedText = nameRenderer.render(.plain(settings.userDisplays.display(of: item.account, in: settings).name, emojis: settings.userDisplays.display(of: item.account, in: settings).emojis))
             let subjectColor = UIColor.secondaryLabel
             var renderer = RichTextRenderer(
                 // scialint:disable:next fixed_font_size
                 font: .systemFont(ofSize: metrics.fontSize),
                 textColor: subjectColor, settings: settings,
-                emojiImages: AppDependencies.emojiImages,
-                language: settings.glyphLanguageIdentifier()
+                text: text,
+                emojiImages: AppDependencies.emojiImages
             )
             renderer.linkColor = subjectColor
             renderer.secondaryColor = subjectColor
             if let (view, emoji, fallback) = reactionImage {
                 // 読み込みの途中は空けておき、読めなかったらアイコンにする。
                 let store = AppDependencies.emojiImages
-                let choice = store.choice(animates: settings.animatesCustomEmojis)
+                let choice = store.choice(animates: settings.global.animatesCustomEmojis)
                 let url = choice.url(of: emoji)
                 let failed = store.hasFailed(url)
                 view.stillImage = failed ? nil : store.image(for: url)

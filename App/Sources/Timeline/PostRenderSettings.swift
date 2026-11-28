@@ -27,29 +27,34 @@ final class PostRenderSettings {
     /// UIFontは保持せず、文字サイズの差だけを保持する。Dynamic Typeの変更は、フォントを作るときのtraitで反映する。
     @MainActor
     final class Values {
-        let appearance: AppearanceChoices
+        /// 投稿の行の部品ごとの、読む見た目の項目（docs/appearance.mdの「設定の画面の作り方」）。
+        let post: PostRowAppearance
+        /// 引用の囲みの部品ごとの、読む見た目の項目。
+        let quote: QuoteRowAppearance
+        /// 通知の行の部品ごとの、読む見た目の項目。
+        let notification: NotificationRowAppearance
+        /// 人の行の、読む見た目の項目。
+        let account: AccountRowAppearance
+        /// 投稿の外にも効く項目（メニューの絵文字など）。
+        let global: GlobalAppearance
         /// 投稿の行のレイアウト（docs/post-layout.md）。
         let layout: PostLayout
         /// レイアウトのすき間の段の長さ。
         let spacing: [SpacingScale.Level: Double]
         let typography: PostTypography
         let rowMargins: NSDirectionalEdgeInsets
-        private let numericValues: [String: Double]
 
         fileprivate init(settings: AppSettings) {
-            appearance = settings.appearance
+            let source = AppearanceSource(settings: settings)
+            post = PostRowAppearance(source)
+            quote = QuoteRowAppearance(source)
+            notification = NotificationRowAppearance(source)
+            account = AccountRowAppearance(source)
+            global = GlobalAppearance(source)
             layout = settings.postLayout
             spacing = Dictionary(uniqueKeysWithValues: SpacingScale.Level.allCases.map { ($0, settings.layoutSpacing($0)) })
-            typography = PostTypography(settings: settings)
-            rowMargins = settings.rowMargins
-            numericValues = Dictionary(uniqueKeysWithValues: AppearanceCatalog.values.map { ($0.id, settings.value(of: $0)) })
-        }
-
-        func value(of item: AppearanceValue) -> Double {
-            guard let value = numericValues[item.id] else {
-                preconditionFailure("投稿の描画設定にない項目: \(item.id)")
-            }
-            return value
+            typography = PostTypography(post: post, quote: quote, notification: notification)
+            rowMargins = Self.margins(post.row)
         }
     }
 }

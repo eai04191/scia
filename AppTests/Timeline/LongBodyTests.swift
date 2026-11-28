@@ -128,7 +128,7 @@ struct LongBodyTests {
         let original = long(statuses[2])
         let upper = MastodonNotification(id: "n1", type: .favourite, createdAt: statuses[0].createdAt, account: statuses[0].account, status: original)
         let lower = MastodonNotification(id: "n2", type: .reblog, createdAt: statuses[1].createdAt, account: statuses[1].account, status: original)
-        harness.viewController.setEntries([.notification(upper), .notification(lower)] + statuses.dropFirst(3).map(TimelineEntry.status))
+        harness.viewController.setEntries([.notification(upper), .notification(lower)] + statuses.dropFirst(3).map(TimelineEntry.status), cause: .background)
         try harness.scroll(to: .notification(upper.id), at: .top)
         let y = try #require(harness.windowMinY(of: .notification(lower.id)))
         let pressed = try #require(harness.visibleCell(of: .notification(lower.id))?.contentConfiguration as? NotificationContentConfiguration)

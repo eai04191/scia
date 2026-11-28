@@ -157,6 +157,15 @@ extension SettingsPage {
     }
 
     /// 画面の題。
+    /// この画面のコンポーネントが読む見た目の項目。持ち主に従う項目の行を出す（docs/appearance.mdの「設定の画面の作り方」）。
+    @MainActor
+    public var appearanceReads: (any AppearanceReads.Type)? {
+        switch self {
+        case .profile: ProfileAppearance.self
+        default: nil
+        }
+    }
+
     /// - Parameter isRightToLeft: 右から左へ書く言語で描いている。スワイプの向きの名前を入れ替える。
     public func title(isRightToLeft: Bool = false) -> String {
         switch self {
@@ -174,6 +183,7 @@ extension SettingsPage {
         case .presetComparison: SettingsTexts.Presets.compare
         case .presetManagement: SettingsTexts.Presets.manage
         case .appearance: "投稿"
+        case .globalAppearance: "全体"
         case .notificationAppearance: "通知"
         case .quoteAppearance: "引用"
         case .linkLoading: "リンク先の読み込み"
@@ -245,7 +255,7 @@ extension SettingsPage {
         switch self {
         case .display:
             [
-                SettingsSection(header: "外観", rows: [.page(.appearance), .page(.notificationAppearance), .page(.quoteAppearance), .page(.media), .page(.profile), .item(.accentColor)]),
+                SettingsSection(header: "外観", rows: [.page(.globalAppearance), .page(.appearance), .page(.notificationAppearance), .page(.quoteAppearance), .page(.media), .page(.profile), .item(.accentColor)]),
                 SettingsSection(footer: "“自動”では“視差効果を減らす”がオンのときはアニメーションしません。", rows: [.item(.insertionMotion)]),
                 SettingsSection(rows: [.item(.statusBarTicker)]),
                 SettingsSection(rows: [.page(.linkLoading), .page(.autoTranslation)]),
@@ -292,7 +302,7 @@ extension SettingsPage {
                 SettingsSection(rows: [.page(.connection), .page(.licenses), .page(.acknowledgments)]),
                 SettingsSection(rows: [.item(.sourceCode), .item(.privacyPolicy)]),
             ]
-        case .appIcon, .appearance, .notificationAppearance, .quoteAppearance, .autoTranslation, .customEmojis, .userDisplays, .tabs, .account, .accountManagement, .statusActions, .quotedStatusActions, .notificationActions,
+        case .appIcon, .appearance, .globalAppearance, .notificationAppearance, .quoteAppearance, .autoTranslation, .customEmojis, .userDisplays, .tabs, .account, .accountManagement, .statusActions, .quotedStatusActions, .notificationActions,
              .userActions, .linkActions, .externalPostActions, .hashtagActions, .mediaActions, .reactionActions, .statusMenu, .statusActionBar,
              .statusLeadingSwipe, .statusTrailingSwipe, .userMenu, .linkMenu, .externalPostMenu, .profileTextMenu, .customEmojiMenu, .hashtagMenu, .mediaMenu, .reactionMenu,
              .composeTools, .connection, .connectionTimelines, .storage, .viewedMediaCache, .prefetchedMediaCache, .licenses, .acknowledgments,

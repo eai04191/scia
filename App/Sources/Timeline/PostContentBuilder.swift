@@ -14,15 +14,29 @@ struct PostContentBuilder {
     /// タイムラインの投稿の本文を先に作っておく部品。あれば、作っておいた本文を使う。
     var preparedBodies: BodyTextPreparer?
     /// 設定と違う見た目の選択肢で組むときに渡す。スレッドで開いた投稿は、表示しない設定にした部品も出すため。
-    var appearanceOverride: AppearanceChoices?
+    var appearanceOverride: AppearanceChoices? {
+        didSet {
+            let source = appearanceOverride.map { AppearanceSource(settings: settings, choices: $0) }
+            overridePost = source.map(PostRowAppearance.init)
+            overrideQuote = source.map(QuoteRowAppearance.init)
+        }
+    }
+    /// 選択肢を置き換えたときの、部品ごとの読む型。
+    private var overridePost: PostRowAppearance?
+    private var overrideQuote: QuoteRowAppearance?
+
+    /// 組むときの、引用の囲みの部品ごとの読む型。
+    var quote: QuoteRowAppearance {
+        overrideQuote ?? values.quote
+    }
+
+    /// 組むときの、部品ごとの読む型（docs/appearance.mdの「設定の画面の作り方」）。
+    var post: PostRowAppearance {
+        overridePost ?? values.post
+    }
 
     /// 設定と違うレイアウトで組むときに渡す。スレッドで開いた投稿は、選んでいれば標準のレイアウトで組む（docs/post-layout.md）。
     var layoutOverride: PostLayout?
-
-    /// 組むときの見た目の選択肢。
-    var appearance: AppearanceChoices {
-        appearanceOverride ?? values.appearance
-    }
 
     /// 組むときのレイアウト。
     var layout: PostLayout {
@@ -51,11 +65,11 @@ struct PostContentBuilder {
         let placed = placed
         let metrics = PostContentConfiguration.Metrics(
             margins: values.rowMargins,
-            avatarSize: (placed.contains(.avatar) ? values.value(of: AppearanceCatalog.avatarSize) : 0),
-            contextAvatarSize: values.value(of: AppearanceCatalog.contextAvatarSize),
+            avatarSize: (placed.contains(.avatar) ? post.avatar.size : 0),
+            contextAvatarSize: post.contextAvatar.size,
             avatarSpacing: (placed.contains(.avatar) ? spacing(.s2) : 0),
-            replyLineWidth: values.value(of: AppearanceCatalog.replyLineWidth),
-            replyLineGap: values.value(of: AppearanceCatalog.replyLineGap),
+            replyLineWidth: post.avatar.replyLineWidth,
+            replyLineGap: post.avatar.replyLineGap,
             nameBodySpacing: spacing(.s2),
             bodyMediaSpacing: spacing(.s3),
             nameMediaSpacing: spacing(.s2),
@@ -79,16 +93,16 @@ struct PostContentBuilder {
             reactionStyle: reactionStyle(typography: typography),
             actionBarSpacing: spacing(.s3)
         )
-        let language = settings.glyphLanguageIdentifier()
-        let primaryRenderer = RichTextRenderer(font: metrics.nameFont, textColor: base.textProperties.color, settings: settings, text: AppearanceTexts.name, emojiImages: emojiImages, language: language, appearance: appearance)
-        let secondaryRenderer = RichTextRenderer(font: typography.font(.nameSecondary), textColor: .secondaryLabel, settings: settings, text: AppearanceTexts.handle, emojiImages: emojiImages, language: language, appearance: appearance)
+        let post = post
+        let primaryRenderer = RichTextRenderer(font: metrics.nameFont, textColor: base.textProperties.color, settings: settings, text: post.name.text, emojiImages: emojiImages)
+        let secondaryRenderer = RichTextRenderer(font: typography.font(.nameSecondary), textColor: .secondaryLabel, settings: settings, text: post.handle.text, emojiImages: emojiImages)
         // 投稿のコンテキストは、ブーストならブーストした人の名前、返信と固定ならラベルのテキストで描く。
-        let contextRenderer = RichTextRenderer(font: metrics.contextFont, textColor: .secondaryLabel, settings: settings, text: status.reblog != nil ? AppearanceTexts.contextName : AppearanceTexts.contextLabel, emojiImages: emojiImages, language: language, appearance: appearance)
-        let contextSecondaryRenderer = RichTextRenderer(font: typography.font(.contextSecondary), textColor: .secondaryLabel, settings: settings, text: AppearanceTexts.contextSecondary, emojiImages: emojiImages, language: language, appearance: appearance)
+        let contextRenderer = RichTextRenderer(font: metrics.contextFont, textColor: .secondaryLabel, settings: settings, text: status.reblog != nil ? post.contextText.name : post.contextText.label, emojiImages: emojiImages)
+        let contextSecondaryRenderer = RichTextRenderer(font: typography.font(.contextSecondary), textColor: .secondaryLabel, settings: settings, text: post.contextText.secondary, emojiImages: emojiImages)
         // 投稿のコンテキストの文字を置かないレイアウトでは、ブーストした人の名前を組み立てない。組み立てると、名前のカスタム絵文字の画像を読む。
         let boosterContext = {
             let booster = settings.userDisplays.display(of: status.account, in: settings)
-            let boosterName = placed.contains(.contextText) ? Self.joined(spacing: values.value(of: AppearanceCatalog.contextPartsSpacing), appearance.contextNameStyle.parts.enumerated().map { index, part in
+            let boosterName = placed.contains(.contextText) ? Self.joined(spacing: post.contextText.partsSpacing, post.contextText.nameStyle.parts.enumerated().map { index, part in
                 let renderer = index == 0 ? contextRenderer : contextSecondaryRenderer
                 return switch part {
                 case .displayName: renderer.render(.plain(booster.name, emojis: booster.emojis))
@@ -97,7 +111,7 @@ struct PostContentBuilder {
             }) : (text: NSAttributedString(), secondaryRange: nil)
             return PostContentConfiguration.Context(
                 symbolName: "arrow.2.squarepath",
-                avatar: placed.contains(.contextAvatar) ? avatarContent(of: status.account) : nil,
+                avatar: placed.contains(.contextAvatar) ? avatarContent(of: status.account, appearance: post.contextAvatar.avatar) : nil,
                 text: boosterName.text,
                 secondaryRange: boosterName.secondaryRange,
                 accessibilityText: PostTexts.boosted(by: booster.name),
@@ -129,24 +143,24 @@ struct PostContentBuilder {
             )
         } else if status.reblog != nil {
             boosterContext()
-        } else if let replyLabel, appearance.showsReplyLabel {
-            replyContext(replyLabel, font: metrics.contextFont, language: language)
+        } else if let replyLabel, post.contextText.showsReplyLabel {
+            replyContext(replyLabel, font: metrics.contextFont)
         } else {
             nil
         }
         var configuration = PostContentConfiguration(
             context: context,
-            avatar: placed.contains(.avatar) ? avatarContent(of: shown.account) : nil,
+            avatar: placed.contains(.avatar) ? avatarContent(of: shown.account, appearance: post.avatar.avatar) : nil,
             name: name,
             handle: handle,
             authorName: display.name,
             createdAt: shown.createdAt,
             isEdited: shown.editedAt != nil,
             visibility: shown.visibility,
-            showsVisibilitySymbol: placed.contains(.visibility) && appearance.showsVisibilitySymbol(for: shown.visibility),
+            showsVisibilitySymbol: placed.contains(.visibility) && post.visibility.shows(for: shown.visibility),
             showsEditedMark: placed.contains(.edited),
-            editedMark: appearance.editedMark,
-            timeStyle: appearance.statusTimeStyle,
+            editedMark: post.edited.mark,
+            timeStyle: post.time.style,
             body: body,
             spoiler: spoiler(of: shown, base: base),
             metrics: metrics,
@@ -156,17 +170,17 @@ struct PostContentBuilder {
             avatarImages: avatarImages,
             emojiImages: emojiImages
         )
-        configuration.animatedEmojiParts = Set(PostLayoutPart.allCases.filter(settings.animatesCustomEmojis(in:)))
+        configuration.animatedEmojiParts = post.animatedEmojiParts.union(quote.animatesCustomEmojis ? [.quote] : [])
         let marksTranslation = translation != nil || isTranslating
         if marksTranslation, showsBody, bodyRenderer.marksTranslation(of: translation ?? .status(shown)), !bodyRenderer.marksTranslation {
-            configuration.translationMarkPiece = RichTextRenderer.translationMarkPiece(font: typography.font(.body), scale: CGFloat(values.value(of: AppearanceCatalog.translationMarkScale)))
+            configuration.translationMarkPiece = RichTextRenderer.translationMarkPiece(font: typography.font(.body), scale: CGFloat(post.translationMark.scale))
         }
         configuration.preparedBodyLayout = body.length > 0 ? preparedBody?.layout : nil
         configuration.bodyIsSingleLine = bodyIsSingleLine
         configuration.spoilerTextIsSingleLine = singleLineParts.contains(.spoilerText)
         if placed.contains(.spoilerText), !shown.spoilerText.isEmpty {
             let text = RichText.plain(shown.spoilerText, emojis: shown.emojis)
-            configuration.spoilerText = self.bodyRenderer(of: shown, font: typography.font(.spoilerText), color: .label, text: AppearanceTexts.spoilerText).render(configuration.spoilerTextIsSingleLine ? text.joiningLines() : text)
+            configuration.spoilerText = self.bodyRenderer(of: shown, font: typography.font(.spoilerText), color: .label, text: post.spoilerText.text).render(configuration.spoilerTextIsSingleLine ? text.joiningLines() : text)
         }
         if placed.contains(.attachmentSymbols) {
             configuration.attachmentSymbols = AttachmentSymbol.symbols(of: shown)
@@ -197,7 +211,7 @@ struct PostContentBuilder {
         configuration.translationWordDuration = tuning.value(of: TuningCatalog.translationWordDuration)
         configuration.translationFadeWidth = tuning.value(of: TuningCatalog.translationFadeWidth)
         configuration.reactionGlow = reactionGlow(for: shown)
-        configuration.showsReplyLines = appearance.showsReplyLines
+        configuration.showsReplyLines = post.avatar.showsReplyLines
         configuration.showsTime = placed.contains(.time)
         configuration.showsNameRow = !placed.isDisjoint(with: [.name, .handle, .time, .visibility, .edited])
         configuration.truncationEnding = layout.lineLimit(of: .body).ending
@@ -222,21 +236,21 @@ struct PostContentBuilder {
 
     /// `shown`は表示している投稿。ブーストなら、ブーストされた投稿。
     func reactionGlow(for shown: Status) -> ReactionGlow {
-        ReactionGlow(statusID: shown.id, isReblogged: shown.reblogged, isFavourited: shown.favourited, style: ReactionGlow.Style(tuning: tuning, settings: settings, appearance: appearance))
+        ReactionGlow(statusID: shown.id, isReblogged: shown.reblogged, isFavourited: shown.favourited, style: ReactionGlow.Style(tuning: tuning, glow: post.reactionGlow))
     }
 
     /// アクションバーの中身。ボタンの並びと件数は設定から、した状態は投稿から決める。
     /// - Parameter countFont: 件数の文字。時刻と同じ文字で描くので、投稿を組んだときの時刻の文字を渡す。書体を組み直すと重いため。
     /// - Parameter isAvailable: 投稿のメニューの項目を、いま選択して行えるか。
     func actionBar(for shown: Status, countFont: UIFont, isAvailable: (StatusMenuItem) -> Bool) -> PostActionBarContent {
-        let values = values
+        let post = post
         return PostActionBarContent(
-            buttons: PostActionBarButton.buttons(for: shown, items: settings.postActionBarLayout.actionBarItems, showsCounts: appearance.showsActionBarCounts, isAvailable: isAvailable),
-            iconSize: values.value(of: AppearanceCatalog.actionBarIconSize),
-            padding: values.value(of: AppearanceCatalog.actionBarPadding),
+            buttons: PostActionBarButton.buttons(for: shown, items: settings.postActionBarLayout.actionBarItems, showsCounts: post.actionBar.showsCounts, isAvailable: isAvailable),
+            iconSize: post.actionBar.iconSize,
+            padding: post.actionBar.padding,
             countFont: countFont,
-            lightFavouriteIsYellow: appearance.reactionGlowLightFavouriteColor == .yellow,
-            leadingHitReach: values.value(of: AppearanceCatalog.actionBarIconSize) * tuning.value(of: TuningCatalog.actionBarLeadingHitReach),
+            lightFavouriteIsYellow: post.actionBar.lightFavouriteColor == .yellow,
+            leadingHitReach: post.actionBar.iconSize * tuning.value(of: TuningCatalog.actionBarLeadingHitReach),
             statusID: shown.id
         )
     }
@@ -256,7 +270,7 @@ struct PostContentBuilder {
     /// ボタンは、絵文字の名前で見分ける。Fedibirdは名前でまとめるため、同じ名前のリアクションは1つしか並ばない。
     func reactionChips(for shown: Status, localEmojis: [String: CustomEmoji]) -> [ReactionChipsView.Reaction]? {
         guard !shown.emojiReactions.isEmpty, placed.contains(.reactions) else { return nil }
-        let renderer = RichTextRenderer(font: values.typography.font(.reaction), textColor: .label, settings: settings, text: AppearanceTexts.reaction, emojiImages: emojiImages, language: settings.glyphLanguageIdentifier(), appearance: appearance)
+        let renderer = RichTextRenderer(font: values.typography.font(.reaction), textColor: .label, settings: settings, text: post.reactions.text, emojiImages: emojiImages)
         let chips: [ReactionChipsView.Reaction] = shown.emojiReactions.compactMap { reaction in
             let emoji = reaction.emoji.resolvingImage(in: localEmojis)
             if let source = emoji.customSource, renderer.hidesReaction(shortcode: source.shortcode, domain: source.domain) { return nil }
@@ -277,21 +291,20 @@ struct PostContentBuilder {
 
     /// 絵文字のリアクションのボタンの文字と大きさ。
     private func reactionStyle(typography: PostTypography) -> ReactionChipsView.Style {
-        let values = values
-        let vertical = values.value(of: AppearanceCatalog.reactionPadding)
-        let horizontal = values.value(of: AppearanceCatalog.reactionHorizontalPadding)
+        let vertical = post.reactions.padding
+        let horizontal = post.reactions.horizontalPadding
         return ReactionChipsView.Style(
             font: typography.font(.reaction),
-            spacing: values.value(of: AppearanceCatalog.reactionSpacing),
+            spacing: post.reactions.spacing,
             padding: NSDirectionalEdgeInsets(top: vertical, leading: horizontal, bottom: vertical, trailing: horizontal)
         )
     }
 
     /// 返信のラベル。自分への返信は、タイムラインの中で気づけるよう、アイコンと文字をアプリの色で描く。
-    private func replyContext(_ label: ReplyLabel, font: UIFont, language: String) -> PostContentConfiguration.Context {
+    private func replyContext(_ label: ReplyLabel, font: UIFont) -> PostContentConfiguration.Context {
         let text = label.title
         let color: UIColor = label == .toMe ? .tintColor : .secondaryLabel
-        let renderer = RichTextRenderer(font: font, textColor: color, settings: settings, text: AppearanceTexts.contextLabel, emojiImages: emojiImages, language: language, appearance: appearance)
+        let renderer = RichTextRenderer(font: font, textColor: color, settings: settings, text: post.contextText.label, emojiImages: emojiImages)
         return PostContentConfiguration.Context(
             symbolName: "arrowshape.turn.up.left",
             symbolColor: color,
@@ -302,28 +315,33 @@ struct PostContentBuilder {
         )
     }
 
-    private var avatarShape: AvatarShape {
-        AvatarShape(cornerRatio: values.value(of: AppearanceCatalog.avatarCornerRatio))
-    }
-
-    func avatarContent(of account: Account) -> AvatarView.Content {
-        let avatar = settings.userDisplays.display(of: account, in: settings).avatar(animates: settings.animatesAvatars)
+    /// - Parameter appearance: そのアバターを描く部品の読む型が読んだ、アバターの形とアニメーション。
+    func avatarContent(of account: Account, appearance: AvatarAppearance) -> AvatarView.Content {
+        let avatar = settings.userDisplays.display(of: account, in: settings).avatar(animates: appearance.animates)
         return AvatarView.Content(
             url: avatar.url,
-            shape: avatarShape,
+            shape: appearance.shape,
             animates: avatar.animates,
-            showsBorder: appearance.showsAvatarBorder
+            showsBorder: post.avatar.showsBorder
         )
     }
 
     /// 投稿のコンテキストの、ブーストした人の名前の部分をつなぐ。2つ目の部分があれば、その範囲も返す。
     /// gapは空白ではなく、前の部分の最後の文字の後ろに足す字送りで取る。空白の幅は文字の大きさで変わり、gapだけを決められないため。
-    private static func joined(spacing: CGFloat, _ parts: [NSAttributedString]) -> (text: NSAttributedString, secondaryRange: NSRange?) {
+    /// 最後の文字がカスタム絵文字（添付の画像）のときは、その文字に付けた字送りが効かないので、ゼロ幅接合子（U+200D）を足してそれに付ける。
+    /// U+200Dは前の文字と1文字につながり、後ろで改行させないので、文字数で切るときに別に数えず、ハンドルだけが次の行へ移ることもない。
+    static func joined(spacing: CGFloat, _ parts: [NSAttributedString]) -> (text: NSAttributedString, secondaryRange: NSRange?) {
         let text = NSMutableAttributedString()
         var secondaryRange: NSRange?
         for part in parts where part.length > 0 {
             if text.length > 0 {
-                text.addAttribute(.kern, value: spacing, range: NSRange(location: text.length - 1, length: 1))
+                let last = NSRange(location: text.length - 1, length: 1)
+                if text.attribute(.attachment, at: last.location, effectiveRange: nil) != nil {
+                    let attributes = text.attributes(at: last.location, effectiveRange: nil).filter { $0.key == .font || $0.key == .foregroundColor }
+                    text.append(NSAttributedString(string: "\u{200D}", attributes: attributes.merging([.kern: spacing]) { $1 }))
+                } else {
+                    text.addAttribute(.kern, value: spacing, range: last)
+                }
                 secondaryRange = NSRange(location: text.length, length: part.length)
             }
             text.append(part)
@@ -338,8 +356,8 @@ struct PostContentBuilder {
     /// - Parameter enlargesEmojiOnly: 本文が絵文字だけなら、絵文字を大きく描く。タイムラインの投稿の本文だけで使い、縮めた見た目の再掲では使わない。
     /// - Parameter joinsLines: 段落と改行を詰めて1続きに描く。通知で再掲する投稿で使う（docs/notification-display.mdの「再掲する投稿の本文」）。
     /// - Parameter text: 絵文字の設定を読むテキスト。通知で再掲する投稿は「通知の見た目」の本文のテキストで描く。
-    func body(of status: Status, base: UIListContentConfiguration, color: UIColor = .label, font: UIFont? = nil, text appearanceText: AppearanceText = AppearanceTexts.body, enlargesEmojiOnly: Bool = false, joinsLines: Bool = false) -> NSAttributedString {
-        var renderer = bodyRenderer(of: status, font: font ?? values.typography.font(.body), color: color, text: appearanceText)
+    func body(of status: Status, base: UIListContentConfiguration, color: UIColor = .label, font: UIFont? = nil, text appearanceText: TextAppearance? = nil, enlargesEmojiOnly: Bool = false, joinsLines: Bool = false) -> NSAttributedString {
+        var renderer = bodyRenderer(of: status, font: font ?? values.typography.font(.body), color: color, text: appearanceText ?? post.body.text, isBody: appearanceText == nil)
         if enlargesEmojiOnly {
             renderer.emojiOnly = emojiOnlyEnlargement
         }
@@ -387,31 +405,31 @@ struct PostContentBuilder {
     /// - Parameter translation: 本文を原文の代わりに描く訳文。訳文は翻訳先の言語の字形で描き、訳文の中に残した原文の部分は投稿の言語の字形で描く。
     /// - Parameter isTranslating: 本文の訳文を待っている。訳文か、待っている原文には、先頭に翻訳のマークの空きを足す。
     func postBodyRenderer(of status: Status, translation: RichText? = nil, isTranslating: Bool = false) -> RichTextRenderer {
-        var renderer = bodyRenderer(of: status, font: values.typography.font(.body), color: .label)
+        var renderer = bodyRenderer(of: status, font: values.typography.font(.body), color: .label, text: post.body.text, isBody: true)
         renderer.emojiOnly = emojiOnlyEnlargement
         // 翻訳のアイコンを本文の最初のインラインの子に置いたときは、本文を描くときに先頭に空きを作る。先に作っておいた本文の並びを使えるようにするため。
         // ほかの場所に置いたときは、描く前にインラインの子としてつなぐ（`bodyInline(for:translationMark:)`）。
         let inline = bodyInlineItem
         renderer.marksTranslation = (translation != nil || isTranslating) && inline?.leading.first?.part == .translationMark
-        renderer.translationMarkScale = CGFloat(values.value(of: AppearanceCatalog.translationMarkScale))
+        renderer.translationMarkScale = CGFloat(post.translationMark.scale)
         renderer.translationMarkGap = inline?.gap
         if translation != nil {
             renderer.originalLanguage = renderer.language
-            renderer.language = settings.glyphLanguageIdentifier(for: settings.resolvedTranslationTarget.minimalIdentifier)
+            renderer.language = TimelineViewController.glyphIdentifier(post.body.text, textLanguage: settings.resolvedTranslationTarget.minimalIdentifier)
         }
         return renderer
     }
 
     private var emojiOnlyEnlargement: EmojiOnlyEnlargement {
         EmojiOnlyEnlargement(
-            scale: values.value(of: AppearanceCatalog.emojiOnlyScale),
-            limit: Int(values.value(of: AppearanceCatalog.emojiOnlyLimit))
+            scale: post.body.emojiOnlyScale,
+            limit: Int(post.body.emojiOnlyLimit)
         )
     }
 
     /// HTMLではない文字（予約した投稿のソースなど）を、投稿の本文と同じ文字の大きさと行間で描く。空白と改行は書いたまま残す。
     func body(plain text: String, of status: Status, base: UIListContentConfiguration) -> NSAttributedString {
-        bodyRenderer(of: status, font: values.typography.font(.body), color: .label).render(.plain(text, emojis: status.emojis))
+        bodyRenderer(of: status, font: values.typography.font(.body), color: .label, text: post.body.text, isBody: true).render(.plain(text, emojis: status.emojis))
     }
 
     /// 投稿のリンクカード。出さない投稿ならnil。
@@ -421,16 +439,18 @@ struct PostContentBuilder {
         return LinkCard(status: status).map {
             LinkCardView.Content(
                 card: $0,
-                padding: values.value(of: AppearanceCatalog.linkCardPadding),
+                padding: post.linkCard.padding,
                 transitionDuration: tuning.value(of: TuningCatalog.linkCardTransitionDuration),
-                thumbnailSide: appearance.linkCardThumbnailSide,
+                thumbnailSide: post.linkCard.thumbnailSide,
                 typography: values.typography,
-                showsSite: appearance.showsLinkCardSite,
-                showsImage: appearance.showsLinkCardImage,
-                descriptionLines: Int(values.value(of: AppearanceCatalog.linkCardDescriptionLines)),
-                lineSpacing: values.value(of: AppearanceCatalog.linkCardLineSpacing),
-                titleLines: Int(values.value(of: AppearanceCatalog.linkCardTitleLines)),
-                imageWidthRatio: values.value(of: AppearanceCatalog.linkCardImageWidthRatio)
+                titleText: post.linkCard.title,
+                detailText: post.linkCard.detail,
+                showsSite: post.linkCard.showsSite,
+                showsImage: post.linkCard.showsImage,
+                descriptionLines: Int(post.linkCard.descriptionLines),
+                lineSpacing: post.linkCard.lineSpacing,
+                titleLines: Int(post.linkCard.titleLines),
+                imageWidthRatio: post.linkCard.imageWidthRatio
             )
         }
     }
@@ -440,9 +460,8 @@ struct PostContentBuilder {
     /// - Parameter translation: 本文の自動翻訳の状態。訳さない投稿ではnil。
     func xPost(_ post: XPost, layout: QuoteLayout, translation: EmbedTranslation? = nil, media: MediaGridView.Content?, base: UIListContentConfiguration) -> EmbeddedPostView.Content {
         let typography = values.typography
-        let language = settings.glyphLanguageIdentifier(for: post.language)
         // Xの投稿にカスタム絵文字はないが、翻訳のマークを引用の囲みと同じ大きさにするため、囲みの本文と同じ倍率で描く。
-        let body = translated(RichTextRenderer(font: typography.font(.xPostBody), textColor: .label, settings: settings, text: AppearanceTexts.quoteBody, emojiImages: emojiImages, language: language, appearance: appearance), by: translation, layout: layout)
+        let body = translated(RichTextRenderer(font: typography.font(.xPostBody), textColor: .label, settings: settings, text: quote.body.text, emojiImages: emojiImages, textLanguage: post.language), by: translation, layout: layout)
         let font = typography.font(.xPostBody)
         let notes: [EmbeddedPostView.Content.Note] = switch post.quote {
         case .link:
@@ -457,7 +476,7 @@ struct PostContentBuilder {
             id: "x:\(post.id)",
             layout: layout,
             // Xの投稿者のアバターは静止画なので、アニメーションの設定によらず動かさない。
-            avatar: placed.contains(.avatar) ? AvatarView.Content(url: post.authorAvatar, shape: avatarShape, animates: false) : nil,
+            avatar: placed.contains(.avatar) ? AvatarView.Content(url: post.authorAvatar, shape: quote.avatar.avatar.shape, animates: false) : nil,
             name: placed.contains(.name) ? embedName(.plain(post.authorName, emojis: []), base: base) : nil,
             handle: placed.contains(.handle) ? embedHandle(post.authorScreenName) : nil,
             opensAccount: false,
@@ -493,12 +512,12 @@ struct PostContentBuilder {
         }
         let placed = Set(layout.parts)
         let display = settings.userDisplays.display(of: quoted.account, in: settings)
-        let renderer = translated(bodyRenderer(of: quoted, font: font, color: .label, text: AppearanceTexts.quoteBody), by: translation, layout: layout)
-        let markScale = CGFloat(values.value(of: AppearanceCatalog.quoteTranslationMarkScale))
+        let renderer = translated(bodyRenderer(of: quoted, font: font, color: .label, text: quote.body.text), by: translation, layout: layout)
+        let markScale = CGFloat(quote.translationMark.scale)
         var texts: [QuoteLayoutPart: NSAttributedString] = [:]
         texts[.name] = placed.contains(.name) ? embedName(.plain(display.name, emojis: display.emojis), base: base) : nil
         texts[.handle] = placed.contains(.handle) ? embedHandle(quoted.account.acct) : nil
-        texts[.body] = withoutBlankLeftByHiddenEmojis(renderer.render(translation?.text ?? .status(quoted)), of: quoted, appearanceText: AppearanceTexts.quoteBody)
+        texts[.body] = withoutBlankLeftByHiddenEmojis(renderer.render(translation?.text ?? .status(quoted)), of: quoted, appearanceText: quote.body.text)
         // 本文を描くときに先頭に空きを作らなかったときは、インラインの子としてつなぐ空きを作る。
         if translation != nil, !renderer.marksTranslation, renderer.marksTranslation(of: translation?.text ?? .status(quoted)) {
             texts[.translationMark] = RichTextRenderer.translationMarkPiece(font: font, scale: markScale)
@@ -516,7 +535,7 @@ struct PostContentBuilder {
         var content = embed(
             id: "quote:\(quoted.id)",
             layout: layout,
-            avatar: placed.contains(.avatar) ? avatarContent(of: quoted.account) : nil,
+            avatar: placed.contains(.avatar) ? avatarContent(of: quoted.account, appearance: quote.avatar.avatar) : nil,
             name: texts[.name],
             handle: texts[.handle],
             opensAccount: true,
@@ -584,8 +603,8 @@ struct PostContentBuilder {
 
     /// カスタム絵文字を出さない設定か、本文の絵文字のどれかを「表示しない」にしていて、絵文字を除いた本文に空白と改行しか残らなければ、本文のない投稿と同じく空にする。
     /// 残すと、絵文字だけの本文のあった場所に、空の行と本文とのgapが残る。
-    private func withoutBlankLeftByHiddenEmojis(_ text: NSAttributedString, of status: Status, appearanceText: AppearanceText = AppearanceTexts.body) -> NSAttributedString {
-        let hidesEmojis = !settings.emojis(of: appearanceText, appearance: appearance).showsCustom || status.emojis.contains { settings.customEmojiDisplay(of: $0) == .hidden }
+    private func withoutBlankLeftByHiddenEmojis(_ text: NSAttributedString, of status: Status, appearanceText: TextAppearance? = nil) -> NSAttributedString {
+        let hidesEmojis = !(appearanceText ?? post.body.text).emojis.showsCustom || status.emojis.contains { settings.customEmojiDisplay(of: $0) == .hidden }
         guard hidesEmojis, text.string.unicodeScalars.allSatisfy({ CharacterSet.whitespacesAndNewlines.contains($0) }) else { return text }
         return NSAttributedString()
     }
@@ -605,14 +624,13 @@ struct PostContentBuilder {
         notes: [EmbeddedPostView.Content.Note] = [],
         openActionName: String
     ) -> EmbeddedPostView.Content {
-        let values = values
         var content = EmbeddedPostView.Content(
             id: id,
             avatar: avatar,
             name: name,
             handle: handle,
             opensAccount: opensAccount,
-            avatarSize: values.value(of: AppearanceCatalog.xPostAvatarSize),
+            avatarSize: quote.avatar.size,
             filterWarning: filterWarning,
             spoiler: spoiler,
             text: text,
@@ -620,7 +638,7 @@ struct PostContentBuilder {
             media: media,
             notes: notes,
             openActionName: openActionName,
-            padding: values.value(of: AppearanceCatalog.xPostPadding),
+            padding: quote.box.padding,
             innerSpacing: spacing(.s3),
             layout: layout,
             levelSpacing: Dictionary(uniqueKeysWithValues: SpacingScale.Level.allCases.map { ($0, spacing($0)) }),
@@ -644,11 +662,11 @@ struct PostContentBuilder {
         // 翻訳のアイコンを本文の最初のインラインの子に置いたときは、本文を描くときに先頭に空きを作る。ほかの場所に置いたときは、インラインの子としてつなぐか、箱として描く。
         let inline = layout.child(of: .body).flatMap { InlineItem($0, spacing: spacing) }
         renderer.marksTranslation = translation != nil && inline?.leading.first?.part == .translationMark
-        renderer.translationMarkScale = CGFloat(values.value(of: AppearanceCatalog.quoteTranslationMarkScale))
+        renderer.translationMarkScale = CGFloat(quote.translationMark.scale)
         renderer.translationMarkGap = inline?.gap
         guard translation?.text != nil else { return renderer }
         renderer.originalLanguage = renderer.language
-        renderer.language = settings.glyphLanguageIdentifier(for: settings.resolvedTranslationTarget.minimalIdentifier)
+        renderer.language = TimelineViewController.glyphIdentifier(quote.body.text, textLanguage: settings.resolvedTranslationTarget.minimalIdentifier)
         return renderer
     }
 
@@ -667,13 +685,13 @@ struct PostContentBuilder {
     /// 囲みの作者の名前。作者の行の太さで描く。
     private func embedName(_ name: RichText, base: UIListContentConfiguration) -> NSAttributedString {
         let nameFont = values.typography.font(.xPostName)
-        let primary = RichTextRenderer(font: nameFont, textColor: base.textProperties.color, settings: settings, text: AppearanceTexts.quoteName, emojiImages: emojiImages, language: settings.glyphLanguageIdentifier(), appearance: appearance)
+        let primary = RichTextRenderer(font: nameFont, textColor: base.textProperties.color, settings: settings, text: quote.name.text, emojiImages: emojiImages)
         return primary.render(name)
     }
 
     /// 囲みの作者のハンドル。控えめな色で描く。
     private func embedHandle(_ handle: String) -> NSAttributedString {
-        let secondary = RichTextRenderer(font: values.typography.font(.xPostHandle), textColor: .secondaryLabel, settings: settings, text: AppearanceTexts.quoteHandle, emojiImages: emojiImages, language: settings.glyphLanguageIdentifier(), appearance: appearance)
+        let secondary = RichTextRenderer(font: values.typography.font(.xPostHandle), textColor: .secondaryLabel, settings: settings, text: quote.handle.text, emojiImages: emojiImages)
         return secondary.render(.plain("@\(handle)", emojis: []))
     }
 
@@ -693,17 +711,17 @@ struct PostContentBuilder {
     /// - Parameter font: 注意書きの文字の書体。nilなら注意書きのボックスの文字で描く。
     /// - Parameter followsPostLayout: 投稿のレイアウトに注意書きを置いているときだけ作る。囲みと通知の行は、それぞれのレイアウトで決めるので、falseにする。
     /// - Parameter text: 絵文字の設定を読むテキスト。nilなら注意書きのボックスのテキスト。
-    func spoiler(of status: Status, base: UIListContentConfiguration, color: UIColor = .label, font: UIFont? = nil, text appearanceText: AppearanceText = AppearanceTexts.spoiler, followsPostLayout: Bool = true) -> PostBodyContent.Spoiler? {
+    func spoiler(of status: Status, base: UIListContentConfiguration, color: UIColor = .label, font: UIFont? = nil, text appearanceText: TextAppearance? = nil, followsPostLayout: Bool = true) -> PostBodyContent.Spoiler? {
         let values = values
         guard !status.spoilerText.isEmpty, !followsPostLayout || placed.contains(.spoiler) else { return nil }
         return PostBodyContent.Spoiler(
-            text: bodyRenderer(of: status, font: font ?? values.typography.font(.spoiler), color: color, text: appearanceText).render(.plain(status.spoilerText, emojis: status.emojis)),
+            text: bodyRenderer(of: status, font: font ?? values.typography.font(.spoiler), color: color, text: appearanceText ?? post.spoiler.spoiler).render(.plain(status.spoilerText, emojis: status.emojis)),
             isCollapsed: true,
-            padding: values.value(of: AppearanceCatalog.spoilerPadding),
+            padding: post.spoiler.padding,
             bodySpacing: spacing(.s3),
             buttonFont: values.typography.font(.spoilerButton),
-            buttonSpacing: values.value(of: AppearanceCatalog.spoilerButtonSpacing),
-            cornerRadius: values.value(of: AppearanceCatalog.spoilerCornerRadius)
+            buttonSpacing: post.spoiler.buttonSpacing,
+            cornerRadius: post.spoiler.cornerRadius
         )
     }
 
@@ -716,16 +734,17 @@ struct PostContentBuilder {
         let text = NSMutableAttributedString(string: warning.text, attributes: [.font: font, .foregroundColor: UIColor.secondaryLabel])
         text.addAttribute(.foregroundColor, value: UIColor.label, range: NSRange(warning.emphasis, in: warning.text))
         ListSeparator.replaceSeparators(warning.separators, of: warning.text, in: text, font: font)
+        RichTextRenderer.apply(post.filterWarning.warning, to: text)
         RichTextRenderer.scaleUnicodeEmojis(in: text, range: NSRange(location: 0, length: text.length), scale: values.typography.unicodeEmojiScale(.filterWarning))
         return PostBodyContent.Spoiler(
             text: text,
             isCollapsed: true,
             kind: .filter,
-            padding: values.value(of: AppearanceCatalog.filterWarningPadding),
+            padding: post.filterWarning.padding,
             bodySpacing: spacing(.s3),
             buttonFont: values.typography.font(.filterWarningButton),
-            buttonSpacing: values.value(of: AppearanceCatalog.filterWarningButtonSpacing),
-            cornerRadius: values.value(of: AppearanceCatalog.filterWarningCornerRadius)
+            buttonSpacing: post.filterWarning.buttonSpacing,
+            cornerRadius: post.filterWarning.cornerRadius
         )
     }
 
@@ -739,25 +758,28 @@ struct PostContentBuilder {
         }
         text.append(NSAttributedString(string: PostTexts.ownFilterNote(titles: titles)))
         text.addAttributes([.font: font, .foregroundColor: UIColor.secondaryLabel], range: NSRange(location: 0, length: text.length))
+        RichTextRenderer.apply(post.filterNote.text, to: text)
         RichTextRenderer.scaleUnicodeEmojis(in: text, range: NSRange(location: 0, length: text.length), scale: values.typography.unicodeEmojiScale(.filterNote))
         return text
     }
 
     /// 本文と注意書きは投稿した人が書いたものなので、投稿の言語で描く。
+    /// 行間、段落のあいだ、引用の字下げと縦線は、本文だけが本文の部品の値を読む。注意書きや引用の本文は本文の値を借りず、項目の既定の値で描く（docs/appearance.mdの「設定の画面の作り方」）。
     /// - Parameter text: 絵文字の倍率とカスタム絵文字の設定を読むテキスト。
-    private func bodyRenderer(of status: Status, font: UIFont, color: UIColor, text: AppearanceText = AppearanceTexts.body) -> RichTextRenderer {
-        let values = values
+    /// - Parameter isBody: 投稿の本文を描く。本文だけが、本文の部品の行間などを読む。
+    private func bodyRenderer(of status: Status, font: UIFont, color: UIColor, text: TextAppearance, isBody: Bool = false) -> RichTextRenderer {
+        typealias C = AppearanceCatalog
+        let body = isBody ? post.body : nil
         return RichTextRenderer(
             font: font,
             textColor: color, settings: settings,
             text: text,
-            paragraphSpacing: values.value(of: AppearanceCatalog.paragraphSpacing),
-            lineSpacing: values.value(of: AppearanceCatalog.bodyLineSpacing),
-            indentPerLevel: font.pointSize * values.value(of: AppearanceCatalog.quoteIndent),
-            quoteBarWidth: values.value(of: AppearanceCatalog.quoteBarWidth),
+            paragraphSpacing: body?.paragraphSpacing ?? C.paragraphSpacing.defaultValue,
+            lineSpacing: body?.lineSpacing ?? C.bodyLineSpacing.defaultValue,
+            indentPerLevel: font.pointSize * (body?.quoteIndent ?? C.quoteIndent.defaultValue),
+            quoteBarWidth: body?.quoteBarWidth ?? C.quoteBarWidth.defaultValue,
             emojiImages: emojiImages,
-            language: settings.glyphLanguageIdentifier(for: status.language),
-            appearance: appearance
+            textLanguage: status.language
         )
     }
 }

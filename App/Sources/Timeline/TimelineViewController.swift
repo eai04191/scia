@@ -603,7 +603,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     private func refreshVisibleTimes() {
         let now = now()
         refreshVisiblePolls(now: now)
-        guard settings.appearance.statusTimeStyle == .relative else { return }
+        guard renderValues.post.time.style == .relative else { return }
         var resized: Set<ItemID> = []
         for indexPath in collectionView.indexPathsForVisibleItems {
             guard let content = collectionView.cellForItem(at: indexPath)?.contentView as? PostContentView,
@@ -1259,7 +1259,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     private func avatarImageDidLoad(_ key: AvatarImageKey) {
         let ids = dataSource.snapshot().itemIdentifiers.filter { id in
             guard case .notification(let notification) = entries[id] else { return false }
-            return avatarContent(of: notification.account).url == key.url
+            return avatarContent(of: notification.account, appearance: renderValues.notification.header.avatar).url == key.url
         }
         reconfigure(Set(ids))
     }
@@ -1332,12 +1332,12 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     /// - Parameter keepsOffset: タイムラインの中身を取り替える。要素を基準にせず、スクロール位置をそのまま保つ。
     ///   プロフィールのタブの切り替えのように、ヘッダーを選択した場所に残し、その下の中身だけを入れ替えたいときに使う。
     ///   新しいタイムラインが短くていまの位置までスクロールできなければ、末尾までスクロールしたところで止める。
-    /// - Parameter animatesRemoval: 使う人の操作（フォローリクエストの承認、投稿の削除など）で行を消す。
+    /// - Parameter cause: 並びを変える原因（docs/vision.mdの「タイムラインの動き」）。使う人の操作（フォローリクエストの承認、投稿の削除など）の結果なら、
     ///   操作の結果が分かるよう、消える行を閉じ、下の行を詰める動きで消す。消せないときは、ほかの更新と同じく動かさずに位置を保つ。
     /// - Parameter base: `newEntries`は、この並びに行を足すか除くかしただけで、残る行の中身を変えていない。
     ///   前回並べた配列と同じものなら、再描画する行を探すために行の中身を比べるのを省く。タイムラインが長いと、比べるだけで重くなるため。
-    func setEntries(_ newEntries: [TimelineEntry], keeping anchorID: ItemID? = nil, placingAtTop topID: ItemID? = nil, keepsOffset: Bool = false, animatesRemoval: Bool = false, keepingRowContentsOf base: [TimelineEntry]? = nil) {
-        updateEntries(newEntries, keeping: anchorID, placingAtTop: topID, keepsOffset: keepsOffset, animatesRemoval: animatesRemoval, animatesChanges: false, keepingRowContentsOf: base)
+    func setEntries(_ newEntries: [TimelineEntry], keeping anchorID: ItemID? = nil, placingAtTop topID: ItemID? = nil, keepsOffset: Bool = false, cause: TimelineChangeCause, keepingRowContentsOf base: [TimelineEntry]? = nil) {
+        updateEntries(newEntries, keeping: anchorID, placingAtTop: topID, keepsOffset: keepsOffset, animatesRemoval: cause.animatesRemoval, animatesChanges: false, keepingRowContentsOf: base)
         // 画面を出したときに、まだ並べる投稿がなかったら、並べたときに組んでおく。
         if viewIfLoaded?.window != nil {
             prepareActionBarIfNeeded()
@@ -2274,13 +2274,13 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
                 leading: self.entries[id].map { self.separatorLeadingInset(for: $0) },
                 joinsNext: self.replyConnections[id]?.below == true
             )
-            guard self.settings.appearance.showsSeparators else {
+            guard self.renderValues.post.row.showsSeparators else {
                 self.drawSeparatorUnderReactionGlow(&separator, id: id, at: indexPath)
                 return separator
             }
             // 検索の結果の見出しは、連絡先アプリの見出しと同じく、上に線を引かず、下に左右の余白を空けた線を引く。
             // 見出しの上は空きで区切るため、直前の行の下の線も消す。
-            let headingInsets = NSDirectionalEdgeInsets(top: 0, leading: self.settings.rowMargins.leading, bottom: 0, trailing: self.settings.rowMargins.trailing)
+            let headingInsets = NSDirectionalEdgeInsets(top: 0, leading: self.renderValues.rowMargins.leading, bottom: 0, trailing: self.renderValues.rowMargins.trailing)
             if self.isSearchHeading(id) {
                 separator.topSeparatorVisibility = .hidden
                 separator.bottomSeparatorInsets = headingInsets
@@ -2382,14 +2382,15 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
 
     /// 区切り線を引き始める、行の左端からの長さ。行の本文の左端にする。
     func separatorLeadingInset(for entry: TimelineEntry) -> CGFloat {
-        let textColumn = settings.textColumnLeading
+        let values = renderValues
+        let textColumn = values.textColumnLeading
         switch entry {
         case .status(let status), .pinned(let status):
             // 注意書きの開閉で本文の有無が変わっても、区切り線の位置は変えない。
-            return settings.postSeparatorLeading(baseLayout(for: status))
+            return values.postSeparatorLeading(baseLayout(for: status))
         case .notification(let notification):
             // メンションなどは投稿の行として描くので、投稿と同じ。ほかの通知の行は、アバターの列の右に文字を置く。
-            return notification.layout == .post && notification.status != nil ? settings.postSeparatorLeading : textColumn
+            return notification.layout == .post && notification.status != nil ? values.postSeparatorLeading : textColumn
         case .account, .notificationRequest:
             return textColumn
         case .search:
@@ -2587,6 +2588,11 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     }
 
     /// `status`の行を組むときの見た目の選択肢。スレッドで開いた投稿は、選んでいれば、表示しない設定にした部品もすべて出す（docs/appearance.md）。
+    /// 行を組むときの、部品ごとの読む型と書体（docs/appearance.mdの「設定の画面の作り方」）。
+    var renderValues: PostRenderSettings.Values {
+        listStyle.renderSettings.read()
+    }
+
     func appearance(for status: Status) -> AppearanceChoices {
         let appearance = settings.appearance
         guard appearance.revealsAllPartsInThread, let threadFocusID, status.displayed.id == threadFocusID else { return appearance }
@@ -2614,7 +2620,11 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     /// `status`の行の中身を組み立てる。見た目の選択肢は`appearance(for:)`に、レイアウトは`layout(for:itemID:)`に従う。
     func postContentBuilder(for status: Status, itemID: ItemID? = nil) -> PostContentBuilder {
         var builder = postContentBuilder
-        builder.appearanceOverride = appearance(for: status)
+        // 置き換えると部品ごとの読む型を作り直すので、設定と違うとき（スレッドで開いた投稿）だけ置き換える。
+        let appearance = appearance(for: status)
+        if appearance != settings.appearance {
+            builder.appearanceOverride = appearance
+        }
         builder.layoutOverride = layout(for: status, itemID: itemID)
         return builder
     }
@@ -2726,7 +2736,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
             configuration.hiddenSlots.append(.pollSlot)
         }
         configuration.onPollAction = { [weak self] action in self?.handlePollAction(action, on: status, keeping: itemID) }
-        configuration.card?.coversImage = mediaCovers.linkCardImageCover(for: shown, display: settings.mediaDisplay) != nil
+        configuration.card?.coversImage = mediaCovers.linkCardImageCover(for: shown, display: renderValues.post.media.display) != nil
         if let itemID, let url = configuration.card?.card.url {
             configuration.linkCardTarget = linkTarget(for: url, id: itemID) { [weak self] in self?.onOpenLink?(.url(url), shown) }
         }
@@ -2975,7 +2985,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
                 hasPreparedActionBar = false
                 return
             }
-            let content = actionBarContent(for: status, itemID: id, countFont: PostTypography(settings: settings).font(.time), canSelectText: false)
+            let content = actionBarContent(for: status, itemID: id, countFont: renderValues.typography.font(.time), canSelectText: false)
             let width = collectionView.bounds.width
             let bar = PostActionBarView(frame: CGRect(x: 0, y: 0, width: width, height: 0))
             bar.apply(content)
@@ -2991,9 +3001,10 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     /// アクションバーを開閉して投稿が伸び縮みする長さの上限。本文とのあいだ、上下の余白、アイコンの大きさから、件数の文字の高さを見込んで大きめに決める。
     /// タイムラインの外へ出うるアイテムのスナップショットを取るのに使う。少なく見込むと、外へ出るアイテムがスナップショットなしで一度に消えるため、大きめにする。
     private var actionBarHeightUpperBound: CGFloat {
-        let icon = settings.value(of: AppearanceCatalog.actionBarIconSize)
-        let lineHeight = max(icon * 2, PostTypography(settings: settings).font(.time).lineHeight * 2)
-        return settings.layoutSpacing(.s3) + settings.value(of: AppearanceCatalog.actionBarPadding) * 2 + lineHeight
+        let actionBar = renderValues.post.actionBar
+        let icon = actionBar.iconSize
+        let lineHeight = max(icon * 2, renderValues.typography.font(.time).lineHeight * 2)
+        return settings.layoutSpacing(.s3) + actionBar.padding * 2 + lineHeight
     }
 
     /// 開いたアクションバーを、上の端から下へ、まわりのアイテムと同じスプリングで切り抜いて現す。
@@ -3110,8 +3121,9 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         }
     }
 
-    func avatarContent(of account: Account) -> AvatarView.Content {
-        postContentBuilder.avatarContent(of: account)
+    /// - Parameter appearance: そのアバターを描く部品の読む型が読んだ、アバターの形とアニメーション。
+    func avatarContent(of account: Account, appearance: AvatarAppearance) -> AvatarView.Content {
+        postContentBuilder.avatarContent(of: account, appearance: appearance)
     }
 
     func body(of status: Status, base: UIListContentConfiguration, color: UIColor = .label) -> NSAttributedString {
@@ -3131,7 +3143,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     /// - Parameter builder: 組み立てに使う部品。渡さなければ設定の見た目の選択肢で組む。
     /// - Parameter followsPostLayout: 投稿のレイアウトに注意書きを置いているときだけ作る。囲みと通知の行は、それぞれのレイアウトで決めるので、falseにする。
     /// - Parameter text: 絵文字の設定を読むテキスト。
-    func spoiler(of status: Status, base: UIListContentConfiguration, color: UIColor = .label, font: UIFont? = nil, text: AppearanceText = AppearanceTexts.spoiler, builder: PostContentBuilder? = nil, followsPostLayout: Bool = true) -> PostBodyContent.Spoiler? {
+    func spoiler(of status: Status, base: UIListContentConfiguration, color: UIColor = .label, font: UIFont? = nil, text: TextAppearance? = nil, builder: PostContentBuilder? = nil, followsPostLayout: Bool = true) -> PostBodyContent.Spoiler? {
         var spoiler = (builder ?? postContentBuilder).spoiler(of: status.displayed, base: base, color: color, font: font, text: text, followsPostLayout: followsPostLayout)
         spoiler?.isCollapsed = spoilerExpansion.isCollapsed(status)
         return spoiler

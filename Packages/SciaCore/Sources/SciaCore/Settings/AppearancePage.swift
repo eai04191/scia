@@ -7,12 +7,14 @@ public enum AppearancePage: Hashable, Sendable {
     case quotePart(QuoteLayoutPart)
     /// 「引用の見た目」の、部品に結び付かない囲み全体の画面。
     case quoteBox
+    /// 投稿の外にも効く項目の画面（「表示」の「全体」）。決まりはdocs/appearance.mdの「設定の画面の作り方」にある。
+    case global
 
     /// 「引用の見た目」のすべての画面。部品の並び（`QuoteLayoutPart.allCases`）のあとに、囲み全体。
     public static let quoteAll: [AppearancePage] = QuoteLayoutPart.allCases.map(AppearancePage.quotePart) + [.quoteBox]
 
     /// 部品に結び付かない分類。トップの木の下に、この順に並べる。
-    public static let unboundGroupIDs: [AppearanceGroup.ID] = ["row", "reactionGlow", AppearanceCatalog.appGroupID]
+    public static let unboundGroupIDs: [AppearanceGroup.ID] = ["row", "reactionGlow"]
 
     /// すべての画面。部品の並び（`PostLayoutPart.allCases`）のあとに、部品に結び付かない分類。
     public static let all: [AppearancePage] = PostLayoutPart.allCases.map(AppearancePage.part) + unboundGroupIDs.map(AppearancePage.group)
@@ -23,6 +25,7 @@ public enum AppearancePage: Hashable, Sendable {
         case .group(let id): AppearanceCatalog.groups.first { $0.id == id }?.title ?? id
         case .quotePart(let part): QuoteLayoutEditorTexts.title(of: part)
         case .quoteBox: QuoteLayoutEditorTexts.boxTitle
+        case .global: SettingsPage.globalAppearance.title()
         }
     }
 
@@ -33,6 +36,7 @@ public enum AppearancePage: Hashable, Sendable {
         case .group(let id): id
         case .quotePart(let part): part.rawValue
         case .quoteBox: Self.quoteBoxURLName
+        case .global: SettingsPage.globalAppearance.rawValue
         }
     }
 
@@ -60,104 +64,104 @@ public enum AppearancePage: Hashable, Sendable {
         }
     }
 
+    /// 画面の項目を読む型。画面に並べる項目は、この型がじかに読む項目から求める（docs/appearance.mdの「設定の画面の作り方」）。
+    @MainActor
+    public var reads: any AppearanceReads.Type {
+        switch self {
+        case .part(let part): PostPartAppearance.reads(of: part)
+        case .group(let id):
+            if let reads = PostPartAppearance.reads(ofGroup: id) { reads } else { preconditionFailure("読む型のない分類: \(id)") }
+        case .global: GlobalAppearance.self
+        case .quotePart(let part): QuotePartAppearance.reads(of: part)
+        case .quoteBox: QuotePartAppearance.Box.self
+        }
+    }
+
+    @MainActor
+    private var items: AppearancePageItems { AppearancePageItems(reads) }
+
     /// 部品が表示するテキスト。テキストごとに「文字」と「絵文字」のセクションを作る（docs/appearance.mdの「テキスト」）。
+    @MainActor
     public var texts: [AppearanceText] { items.texts }
 
     /// 数値の項目。テキストの項目のあとに、ほかの項目を並べる。
+    @MainActor
     public var values: [AppearanceValue] {
-        texts.flatMap(\.values) + otherValues
+        let items = items
+        return items.texts.flatMap(\.values) + items.otherValues
     }
 
     /// テキストの項目のほかの、数値の項目。並べる順。
-    public var otherValues: [AppearanceValue] { items.values }
+    @MainActor
+    public var otherValues: [AppearanceValue] { items.otherValues }
 
     /// 4辺の余白のボックスの図で決める項目。
+    @MainActor
     public var paddingBoxes: [AppearancePaddingBox] {
-        AppearanceCatalog.paddingBoxes.filter { box in box.values.allSatisfy(values.contains) }
+        let values = values
+        return AppearanceCatalog.paddingBoxes.filter { box in box.values.allSatisfy(values.contains) }
     }
 
     /// いつも並べる数値の項目。ボックスの図で決める余白は除く。
+    @MainActor
     public var mainValues: [AppearanceValue] {
         let boxed = Set(paddingBoxes.flatMap(\.values))
         return otherValues.filter { !$0.isDetail && !boxed.contains($0) }
     }
     /// 画面の最後の「詳しい項目」に畳む数値の項目。
+    @MainActor
     public var detailValues: [AppearanceValue] { otherValues.filter(\.isDetail) }
     /// テキストの選択肢のほかの、選んで決める項目。テキストのセクションより上に、この順に並べる。
-    public var otherChoices: [AppearanceChoice] { items.choices }
+    @MainActor
+    public var otherChoices: [AppearanceChoice] { items.otherChoices }
     /// 選んで決める項目。テキストの選択肢を含む。
-    public var choices: [AppearanceChoice] { otherChoices + texts.flatMap(\.emojiChoices) }
+    @MainActor
+    public var choices: [AppearanceChoice] {
+        let items = items
+        return items.otherChoices + items.texts.flatMap(\.emojiChoices)
+    }
+
     /// この画面を開いている間だけ、見本に足す要素。画面の項目が効く部品を見本に出すため（docs/appearance.mdの「見本の選び方」）。
-    public var sampleElements: Set<AppearanceSampleElement> { items.sampleElements }
-
-    private typealias Items = (texts: [AppearanceText], values: [AppearanceValue], choices: [AppearanceChoice], sampleElements: Set<AppearanceSampleElement>)
-
-    private var items: Items {
-        typealias C = AppearanceCatalog
-        return switch self {
-        case .group(let id):
-            ([], AppearanceCatalog.groups.first { $0.id == id }?.values ?? [], AppearanceChoice.choices(inGroup: id), Self.groupSampleElements[id] ?? [])
-        case .part(let part):
-            Self.items(of: part)
-        case .quotePart(let part):
-            Self.items(of: part)
-        case .quoteBox:
-            ([], [C.xPostPadding], [], [.quote])
+    public var sampleElements: Set<AppearanceSampleElement> {
+        switch self {
+        case .group(let id): Self.groupSampleElements[id] ?? []
+        case .part(let part): Self.sampleElements(of: part)
+        case .quotePart(let part): Self.sampleElements(of: part)
+        case .quoteBox: [.quote]
+        // アバターと文字は投稿に、カスタム絵文字のアニメーションは投稿の外の文字（人の行）に効く。
+        case .global: [.accountRow]
         }
     }
 
-    /// 引用のレイアウトの部品の項目（docs/quote-layout.mdの「「引用の見た目」」）。
-    private static func items(of part: QuoteLayoutPart) -> Items {
-        typealias C = AppearanceCatalog
-        typealias T = AppearanceTexts
-        return switch part {
-        case .avatar: ([], [C.xPostAvatarSize], [], [.quote])
-        case .name: ([T.quoteName], [], [], [.quote])
-        case .handle: ([T.quoteHandle], [], [], [.quote])
-        case .filterWarning: ([], [], [], [.quote, .quoteFilterWarning])
-        case .spoiler: ([], [], [], [.quote, .quoteSpoiler])
-        case .body: ([T.quoteBody], [], [], [.quote])
-        case .media: ([], [], [.embedMediaArrangement], [.quote])
-        case .note: ([], [], [], [.quote, .quoteNote])
-        case .translationMark: ([], [C.quoteTranslationMarkScale], [], [.quote, .translation])
+    private static func sampleElements(of part: QuoteLayoutPart) -> Set<AppearanceSampleElement> {
+        switch part {
+        case .avatar, .name, .handle, .body, .media: [.quote]
+        case .filterWarning: [.quote, .quoteFilterWarning]
+        case .spoiler: [.quote, .quoteSpoiler]
+        case .note: [.quote, .quoteNote]
+        case .translationMark: [.quote, .translation]
         }
     }
 
-    /// 投稿のレイアウトの部品が表示するテキスト。
-    public static func texts(of part: PostLayoutPart) -> [AppearanceText] {
-        items(of: part).texts
-    }
-
-    /// 部品の項目。どの項目も、1つの部品か、部品に結び付かない1つの分類だけに属する。
-    private static func items(of part: PostLayoutPart) -> Items {
-        typealias C = AppearanceCatalog
-        typealias T = AppearanceTexts
-        func group(_ id: AppearanceGroup.ID) -> [AppearanceValue] { C.groups.first { $0.id == id }?.values ?? [] }
-        return switch part {
-        case .contextSymbol: ([], [C.contextSymbolText], [], [.boost])
-        case .contextAvatar: ([], [C.contextAvatarSize], [], [.boost])
-        case .contextText:
-            ([T.contextName, T.contextSecondary, T.contextLabel], [C.contextPartsSpacing], [.contextNameStyle, .showsReplyLabel], [.boost, .reply])
-        case .avatar: ([], group("avatar"), AppearanceChoice.choices(inGroup: "avatar"), [.nextPosts])
-        case .name: ([T.name], [], [], [])
-        case .handle: ([T.handle], [], [], [])
-        case .time: ([T.time], [], [.timeStyle], [])
-        case .visibility: ([], [C.visibilityText], AppearanceChoice.visibilitySymbolChoices, [.visibility])
-        case .edited: ([T.edited], [], AppearanceChoice.editedMarkChoices, [.edited])
-        case .filterWarning: ([T.filterWarning, T.filterWarningButton], [C.filterWarningButtonSpacing, C.filterWarningPadding, C.filterWarningCornerRadius], [], [.filterWarning])
-        case .spoiler: ([T.spoiler, T.spoilerButton], [C.spoilerButtonSpacing, C.spoilerPadding, C.spoilerCornerRadius], [], [.spoiler])
-        case .spoilerText: ([T.spoilerText], [], [], [.spoiler])
-        case .body: ([T.body], group("body").filter { $0 != C.translationMarkScale }, AppearanceChoice.choices(inGroup: "body"), [.longBody])
-        case .poll: ([T.pollOption, T.pollFooter], group("poll"), AppearanceChoice.choices(inGroup: "poll"), [.poll])
-        case .media: ([], group(C.mediaGroupID).filter { $0 != C.attachmentSymbolsText }, AppearanceChoice.choices(inGroup: C.mediaGroupID), [.media])
-        case .linkCard: ([T.linkCardTitle, T.linkCardDetail], group("linkCard"), AppearanceChoice.choices(inGroup: "linkCard"), [.linkCard])
-        // 囲みの中の見た目は「引用の見た目」で決める。
-        case .quote: ([], [], [], [.quote])
-        case .attachmentSymbols: ([], [C.attachmentSymbolsText], [], [.media])
-        case .reactions: ([T.reaction], group("reactions"), AppearanceChoice.choices(inGroup: "reactions"), [.reactions])
-        case .filterNote: ([T.filterNote], [], [], [.filterNote])
-        case .actionBar: ([], group(C.actionBarGroupID), AppearanceChoice.choices(inGroup: C.actionBarGroupID), [.actionBar])
-        case .translationMark: ([], [C.translationMarkScale], [], [.translation])
+    private static func sampleElements(of part: PostLayoutPart) -> Set<AppearanceSampleElement> {
+        switch part {
+        case .contextSymbol, .contextAvatar: [.boost]
+        case .contextText: [.boost, .reply]
+        case .avatar: [.nextPosts]
+        case .name, .handle, .time: []
+        case .visibility: [.visibility]
+        case .edited: [.edited]
+        case .filterWarning: [.filterWarning]
+        case .spoiler, .spoilerText: [.spoiler]
+        case .body: [.longBody]
+        case .poll: [.poll]
+        case .media, .attachmentSymbols: [.media]
+        case .linkCard: [.linkCard]
+        case .quote: [.quote]
+        case .reactions: [.reactions]
+        case .filterNote: [.filterNote]
+        case .actionBar: [.actionBar]
+        case .translationMark: [.translation]
         }
     }
 
@@ -168,15 +172,20 @@ public enum AppearancePage: Hashable, Sendable {
     ]
 
     /// 項目を並べる画面。
+    @MainActor
     public static func home(of value: AppearanceValue) -> AppearancePage? {
-        (all + quoteAll).first { $0.values.contains(value) }
+        owners.first { $0.values.contains(value) }
     }
 
+    @MainActor
     public static func home(of choice: AppearanceChoice) -> AppearancePage? {
-        (all + quoteAll).first { $0.choices.contains(choice) }
+        owners.first { $0.choices.contains(choice) }
     }
+
+    /// 値を変える行を置く画面のすべて。「投稿の見た目」「引用の見た目」「全体」。
+    public static let owners: [AppearancePage] = all + quoteAll + [.global]
 
     /// 「引用の見た目」に並べる数値の項目と選択肢。「投稿の見た目」の変えた項目とすべてを戻すには数えない。
-    public static let quoteValues: [AppearanceValue] = quoteAll.flatMap(\.values)
-    public static let quoteChoices: [AppearanceChoice] = quoteAll.flatMap(\.choices)
+    @MainActor public static var quoteValues: [AppearanceValue] { quoteAll.flatMap(\.values) }
+    @MainActor public static var quoteChoices: [AppearanceChoice] { quoteAll.flatMap(\.choices) }
 }

@@ -10,7 +10,7 @@ import UIKit
 struct EmbedArrivalTests {
     private func card() throws -> LinkCardView.Content {
         let url = try #require(URL(string: "https://x.com/dummy/status/1"))
-        return LinkCardView.Content(card: .link(url), padding: 10, transitionDuration: 0.4, thumbnailSide: .left, typography: .standard)
+        return LinkCardView.Content(card: .link(url), padding: 10, transitionDuration: 0.4, thumbnailSide: .left, typography: .standard, titleText: AppearanceSource.defaults().text(AppearanceTexts.linkCardTitle), detailText: AppearanceSource.defaults().text(AppearanceTexts.linkCardDetail))
     }
 
     private func embed() -> EmbeddedPostView.Content {

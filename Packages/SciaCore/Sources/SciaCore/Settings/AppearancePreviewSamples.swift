@@ -125,6 +125,8 @@ public enum AppearanceSampleElement: String, CaseIterable, Hashable, Sendable {
     case quoteFilterWarning
     /// 引用元に投票を付け、補足の1行を出す。「引用の見た目」の補足の1行の部品の画面で使う。
     case quoteNote
+    /// 投稿の下に、フォロー一覧などの人の行を並べる。「全体」の画面で、投稿の外の文字に効く項目を見せるのに使い、「見本」のメニューには並べない。
+    case accountRow
 
     public var title: String { PostLayoutEditorTexts.title(of: self) }
 
@@ -171,6 +173,12 @@ public struct AppearancePreviewSamples: Sendable {
         let composed = kit.compose(elements, id: Kit.mainID)
         let shown = Set(composed.map(\.id))
         return composed + kit.focusSamples(focus, elements: elements, appearance: appearance).filter { !shown.contains($0.id) }
+    }
+
+    /// 見本の人の行（`AppearanceSampleElement.accountRow`）に出すアカウント。名前にカスタム絵文字を付けた、ほかの人。
+    public func accounts(isDark: Bool, elements: Set<AppearanceSampleElement>?) -> [Account] {
+        guard elements?.contains(.accountRow) == true else { return [] }
+        return [(isDark ? dark : light).friend]
     }
 
     /// 訳文で描く見本の投稿と引用元のID（`AppearanceSampleElement.translation`）。引数は`statuses(isDark:elements:focus:appearance:)`と同じ。
@@ -487,6 +495,7 @@ public struct NotificationAppearancePreviewSamples: Sendable {
         "account": ["follow"],
         "quoted": ["reblog"],
         "context": ["mention"],
+        "row": ["follow", "mention"],
         // 通知のレイアウトの部品の画面（`NotificationAppearancePage.sampleGroups`）で、その部品が出る通知。
         "spoiler": ["reblog-spoiler"],
     ]

@@ -58,7 +58,7 @@ final class MediaPickerSheet: NSObject, TrackedSheet {
     }
 
     func present(from host: UIViewController) {
-        lifecycle.present(from: host)
+        lifecycle.present(from: host, as: .screen(.compose(.mediaPicker)))
     }
 
     /// 投稿欄で外したメディアを、ピッカーの選択からも外す。外さないと、ピッカーの枚数の上限に数えられたままになる。

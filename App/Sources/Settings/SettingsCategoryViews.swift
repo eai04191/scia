@@ -47,7 +47,7 @@ struct SettingsScreenForm: View {
                         ForEach(section.rows, id: \.self) { row in
                             switch row {
                             case .page(let page):
-                                NavigationLink(value: page) {
+                                NavigationLink(page: page) {
                                     ModifiedLabel(title: page.rowTitle, isModified: settings.isModified(page))
                                 }
                                 .contextMenu { ResetButton(parentName: settings.parentPresetName, isModified: settings.isModified(page)) { settings.reset(page) } }
@@ -58,6 +58,9 @@ struct SettingsScreenForm: View {
                         }
                     }
                 }
+            }
+            if let reads = page.appearanceReads {
+                AppearanceFollowSection(reads: reads, settings: settings, header: SettingsTexts.Appearance.followSection)
             }
         }
         .topEdgeEffectHiddenOnMac()
@@ -332,7 +335,7 @@ struct NotInPresetInfoButton: View {
         }
         .buttonStyle(.borderless)
         .accessibilityLabel(SettingsTexts.Presets.notInPresetInfo)
-        .popover(isPresented: $isShown) {
+        .popover(isPresented: $isShown, as: .transient) {
             Text(SettingsTexts.Presets.notInPreset)
                 .font(.subheadline)
                 .fixedSize(horizontal: false, vertical: true)

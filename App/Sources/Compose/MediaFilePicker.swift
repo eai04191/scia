@@ -24,7 +24,7 @@ final class MediaFilePicker: NSObject {
     }
 
     func present(from host: UIViewController) {
-        host.present(picker, animated: true)
+        host.present(picker, as: .transient, animated: true)
     }
 }
 

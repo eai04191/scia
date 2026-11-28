@@ -8,9 +8,12 @@ let package = Package(
     platforms: [.macOS(.v15)],
     products: [
         .executable(name: "scia-lint", targets: ["scia-lint"]),
+        .executable(name: "scia-index-lint", targets: ["scia-index-lint"]),
     ],
     dependencies: [
         .package(url: "https://github.com/swiftlang/swift-syntax.git", exact: "604.0.0"),
+        // ビルドが書いたインデックスを読む。インデックスの形を書いたコンパイラーに合わせ、Xcodeと同じSwift 6.4.2の版にする
+        .package(url: "https://github.com/swiftlang/indexstore-db.git", revision: "64aa0b26913249c4e7c21d351a215fba02702003"),
     ],
     targets: [
         .target(
@@ -23,6 +26,10 @@ let package = Package(
         .executableTarget(
             name: "scia-lint",
             dependencies: ["SciaLintRules"]
+        ),
+        .executableTarget(
+            name: "scia-index-lint",
+            dependencies: [.product(name: "IndexStore", package: "indexstore-db")]
         ),
         .testTarget(
             name: "SciaLintRulesTests",

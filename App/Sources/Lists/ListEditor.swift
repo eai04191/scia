@@ -121,7 +121,7 @@ final class ListEditor {
         let alert = UIAlertController(Confirmation.deletingList(title: title), preferredStyle: .alert) { [weak self] _ in
             self?.delete(listID: listID)
         }
-        host?.listPresenter.presentOnFrontmost(alert)
+        host?.listPresenter.presentOnFrontmost(alert, as: .transient)
     }
 
     private func delete(listID: String) {
@@ -203,7 +203,7 @@ final class ListEditor {
                     let failure = UIAlertController.failure(title: failureTitle, reason: reason) { [weak self] in
                         self?.presentNameInput(title: title, text: entered, actionTitle: actionTitle, failureTitle: failureTitle, isOwnAccount: isOwnAccount, submit: submit)
                     }
-                    host.listPresenter.presentOnFrontmost(failure)
+                    host.listPresenter.presentOnFrontmost(failure, as: .transient)
                 }
             }
         }
@@ -220,7 +220,7 @@ final class ListEditor {
         alert.addAction(UIAlertAction(title: ListTexts.cancel, style: .cancel))
         alert.addAction(action)
         alert.preferredAction = action
-        presenter.presentOnFrontmost(alert)
+        presenter.presentOnFrontmost(alert, as: .transient)
     }
 
     private func reportFailure(_ error: any Error, title: String, during operation: String) async {

@@ -142,7 +142,8 @@ final class ProfileEndorsementsShelfView: ProfileShelfView {
         let avatarShape: AvatarShape
         let animatesAvatars: Bool
         let animatesCustomEmojis: Bool
-        let glyphLanguage: String
+        /// 名前の文字。
+        let text: TextAppearance
         /// 表示名のカスタム絵文字ごとの描き方。変わったらカードを再描画する。
         var emojiDisplays = CustomEmojiDisplays.none
     }
@@ -263,7 +264,7 @@ final class ProfileEndorsedCard: UIControl {
         nameLabel.lineBreakMode = .byTruncatingTail
         nameLabel.textAlignment = .center
         nameLabel.emojiImages = content.animatesCustomEmojis ? emojiImages : nil
-        nameLabel.attributedText = RichTextRenderer(font: bold, textColor: .label, settings: settings, emojiImages: emojiImages, language: content.glyphLanguage)
+        nameLabel.attributedText = RichTextRenderer(font: bold, textColor: .label, settings: settings, text: content.text, emojiImages: emojiImages)
             .render(.plain(settings.userDisplays.display(of: account, in: settings).name, emojis: settings.userDisplays.display(of: account, in: settings).emojis))
             .truncatingTail(alignment: .center)
         handleLabel.text = "@\(account.acct)"

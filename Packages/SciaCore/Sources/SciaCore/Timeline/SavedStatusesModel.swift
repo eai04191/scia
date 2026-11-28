@@ -61,7 +61,7 @@ public final class SavedStatusesModel {
             model.logger.info("\(model.name, privacy: .public) loadInitial start")
             do {
                 guard try await model.store.loadInitial(), !model.isStopped else { return }
-                model.display?.show(model.store.entries)
+                model.display?.show(model.store.entries, cause: .background)
                 model.setContentState(.loaded)
                 model.setFooterState(model.store.reachedEnd ? .reachedEnd : .idle)
                 model.logger.info("\(model.name, privacy: .public) loadInitial done count=\(model.store.entries.count, privacy: .public)")
@@ -89,7 +89,7 @@ public final class SavedStatusesModel {
             refreshNewest(purpose: .display)
         } else if !isStopped, store.pruneUnsaved() {
             logger.info("\(self.name, privacy: .public) pruned unsaved")
-            showEntries()
+            showEntries(cause: .background)
         }
     }
 
@@ -177,7 +177,7 @@ public final class SavedStatusesModel {
                 let added = try await model.store.loadOlder()
                 guard !model.isStopped else { return }
                 model.setFooterState(model.store.reachedEnd ? .reachedEnd : .idle)
-                model.showEntries()
+                model.showEntries(cause: .background)
                 model.logger.info("\(model.name, privacy: .public) loadOlder done added=\(added, privacy: .public) reachedEnd=\(model.store.reachedEnd, privacy: .public)")
             } catch {
                 model.handle(error, during: "loadOlder") { model.setFooterState(.failed($0)) }
@@ -194,7 +194,7 @@ public final class SavedStatusesModel {
             do {
                 guard try await model.store.refreshNewest(), !model.isStopped else { return }
                 model.setFooterState(model.store.reachedEnd ? .reachedEnd : .idle)
-                model.showEntries()
+                model.showEntries(cause: .background)
                 model.logger.info("\(model.name, privacy: .public) refresh done count=\(model.store.entries.count, privacy: .public)")
             } catch {
                 model.handle(error, during: "refresh") { _ in }
@@ -215,7 +215,7 @@ public final class SavedStatusesModel {
                 guard !model.isStopped else { return }
                 model.showGapStates()
                 guard changed != nil else { return }
-                model.display?.show(model.store.entries, keeping: anchorID)
+                model.display?.show(model.store.entries, keeping: anchorID, cause: .background)
                 model.logger.info("\(model.name, privacy: .public) loadGap done count=\(model.store.entries.count, privacy: .public)")
             } catch {
                 model.showGapStates()
@@ -235,19 +235,19 @@ public final class SavedStatusesModel {
         if kind.isSaved(status.displayed) {
             guard store.insertSaved(status) else { return }
             logger.info("\(self.name, privacy: .public) inserted saved status=\(status.displayed.id, privacy: .public)")
-            showEntries()
+            showEntries(cause: .background)
         } else {
             store.markUnsaved(status)
             guard !isShown, store.pruneUnsaved() else { return }
             logger.info("\(self.name, privacy: .public) pruned unsaved while hidden")
-            showEntries()
+            showEntries(cause: .background)
         }
     }
 
     /// 投稿の中身を変える。ブックマークやお気に入りを外しても行は残し、外すのをサーバーが受け付けてタイムラインから離れたときに消す。
     public func updateStatus(_ id: Status.ID, _ transform: (Status) -> Status) {
         guard !isStopped, store.updateStatus(id, transform) else { return }
-        showEntries()
+        showEntries(cause: .background)
     }
 
     /// `quotingID`の投稿による引用が取り消された。その投稿を引用した投稿のタイムラインから、使う人の操作の結果なので、閉じる動きで除く。
@@ -256,13 +256,13 @@ public final class SavedStatusesModel {
         guard !isStopped, case .quotes = kind else { return }
         guard store.removeStatus(quotingID) else { return }
         logger.info("\(self.name, privacy: .public) removed revoked quote")
-        showEntries(animatesRemoval: true)
+        showEntries(cause: .userAction)
     }
 
     /// 削除した投稿を除く。使う人の操作の結果なので、閉じる動きで消す。
     public func removeStatus(_ id: Status.ID) {
         guard !isStopped, store.removeStatus(id) else { return }
-        showEntries(animatesRemoval: true)
+        showEntries(cause: .userAction)
     }
 
     /// ミュートかブロックした相手の投稿を除き、あとから読んでも足さない。使う人の操作の結果なので、閉じる動きで消す。
@@ -273,20 +273,20 @@ public final class SavedStatusesModel {
             return
         }
         guard store.excludeAccount(id) else { return }
-        showEntries(animatesRemoval: true)
+        showEntries(cause: .userAction)
     }
 
     /// 並びを再描画する。フッターの文は、行がないときとあるときで変わるため、一緒に再描画する。
     ///
     /// 先頭に足したときは、最上部にいても新着のように追従せず、表示領域の上端にかかっている行の位置を保つ。
     /// 付けた投稿や、ほかの端末で付けた投稿は、読んでいる行を動かしてまで見せるものではないため。
-    /// - Parameter animatesRemoval: 使う人の操作で行を消した。消える行を閉じる動きで消す。
-    private func showEntries(animatesRemoval: Bool = false) {
+    /// - Parameter cause: 並びを変える原因。使う人の操作の結果なら、消える行を閉じる動きで消す。
+    private func showEntries(cause: TimelineChangeCause) {
         showGapStates()
-        if animatesRemoval {
-            display?.show(store.entries, animatesRemoval: true)
+        if cause.animatesRemoval {
+            display?.show(store.entries, cause: .userAction)
         } else {
-            display?.show(store.entries, keeping: display?.currentAnchorID())
+            display?.show(store.entries, keeping: display?.currentAnchorID(), cause: .background)
         }
         setFooterState(footerState)
     }

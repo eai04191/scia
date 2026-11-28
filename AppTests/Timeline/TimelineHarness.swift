@@ -71,7 +71,7 @@ final class TimelineHarness {
     }
 
     func setStatuses(_ statuses: [Status]) {
-        viewController.setEntries(statuses.map(TimelineEntry.status))
+        viewController.setEntries(statuses.map(TimelineEntry.status), cause: .background)
     }
 
     /// 要素が表示領域の`position`に来るまでスクロールし、セルを確定させる。

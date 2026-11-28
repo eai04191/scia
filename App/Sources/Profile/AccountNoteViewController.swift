@@ -151,7 +151,7 @@ final class AccountNoteViewController: UIViewController {
             self?.isConfirmingDiscard = false
         })
         sheet.popoverPresentationController?.barButtonItem = navigationItem.leftBarButtonItem
-        present(sheet, animated: true)
+        present(sheet, as: .transient, animated: true)
     }
 }
 

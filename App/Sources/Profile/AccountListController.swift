@@ -81,7 +81,7 @@ final class AccountListController {
         let isShown = store.accounts.contains { $0.id == relationship.id }
         store.remove(accountID: relationship.id)
         guard isShown else { return }
-        showMemberChange(animatesRemoval: true)
+        showMemberChange(cause: .userAction)
         logger.info("accountList removed by relation change")
     }
 
@@ -101,11 +101,11 @@ final class AccountListController {
                 if adds {
                     try await client.addAccounts([account.id], toList: listID)
                     controller.store.prepend(account)
-                    controller.showMemberChange()
+                    controller.showMemberChange(cause: .background)
                 } else {
                     try await client.removeAccounts([account.id], fromList: listID)
                     controller.store.remove(accountID: account.id)
-                    controller.showMemberChange(animatesRemoval: true)
+                    controller.showMemberChange(cause: .userAction)
                 }
                 controller.logger.info("accountList member \(adds ? "added" : "removed", privacy: .public) list=\(listID, privacy: .public)")
                 completion(true)
@@ -125,7 +125,7 @@ final class AccountListController {
         return run(purpose) { controller in
             do {
                 guard let accounts = try await controller.store.loadInitial() else { return }
-                controller.showEntries()
+                controller.showEntries(cause: .background)
                 controller.viewController?.setContentState(.loaded)
                 controller.viewController?.setFooterState(controller.store.reachedEnd ? .reachedEnd : .idle)
                 controller.onLoadedChange?(true)
@@ -146,7 +146,7 @@ final class AccountListController {
         }
         do {
             guard let accounts = try await store.loadInitial() else { return }
-            showEntries()
+            showEntries(cause: .background)
             viewController?.setFooterState(store.reachedEnd ? .reachedEnd : .idle)
             logger.info("accountList refresh done count=\(accounts.count, privacy: .public)")
         } catch {
@@ -168,7 +168,7 @@ final class AccountListController {
         run(purpose) { controller in
             do {
                 guard let added = try await controller.store.loadOlder() else { return }
-                controller.showEntries()
+                controller.showEntries(cause: .background)
                 controller.viewController?.setFooterState(controller.store.reachedEnd ? .reachedEnd : .idle)
                 controller.logger.info("accountList loadOlder done added=\(added.count, privacy: .public)")
             } catch {
@@ -186,14 +186,14 @@ final class AccountListController {
     }
 
     /// 人を足したり外したりしたあとに再描画する。末尾の「メンバーはいません」などは、行の有無で出し分けるので、再描画させる。
-    private func showMemberChange(animatesRemoval: Bool = false) {
-        showEntries(animatesRemoval: animatesRemoval)
+    private func showMemberChange(cause: TimelineChangeCause) {
+        showEntries(cause: cause)
         viewController?.setContentState(.loaded)
         viewController?.setFooterState(store.reachedEnd ? .reachedEnd : .idle)
     }
 
-    private func showEntries(animatesRemoval: Bool = false) {
-        viewController?.setEntries(store.accounts.map(TimelineEntry.account), animatesRemoval: animatesRemoval)
+    private func showEntries(cause: TimelineChangeCause) {
+        viewController?.setEntries(store.accounts.map(TimelineEntry.account), cause: cause)
     }
 
     private func handle(_ error: any Error, during operation: String, show: (ErrorPresentation) -> Void) {

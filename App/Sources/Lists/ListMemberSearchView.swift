@@ -82,16 +82,17 @@ struct ListMemberSearchView: View {
     /// 行は、検索の候補の人の行と同じ部品で描く。
     private func row(_ account: Account) -> some View {
         let display = settings.userDisplays.display(of: account, in: settings)
+        let reads = AccountLabelAppearance(AppearanceSource(settings: settings))
         let isMember = memberIDs.contains(account.id)
         let emojiImages = AppDependencies.emojiImages
         return Button {
             toggle(account)
         } label: {
             CandidateRowLayout {
-                AvatarImage(url: display.avatarStatic, shape: settings.avatarShape)
+                AvatarImage(url: display.avatarStatic, shape: reads.avatar.shape)
             } title: {
-                RichTextLabel(numberOfLines: 1, emojiImages: emojiImages, animatesEmojis: settings.animatesCustomEmojis, fadesTail: true) {
-                    RichTextRenderer(font: .preferredFont(forTextStyle: .subheadline), textColor: .label, settings: settings, emojiImages: emojiImages, language: settings.glyphLanguageIdentifier())
+                RichTextLabel(numberOfLines: 1, emojiImages: emojiImages, animatesEmojis: reads.text.emojis.animatesCustom, fadesTail: true) {
+                    RichTextRenderer(font: .preferredFont(forTextStyle: .subheadline), textColor: .label, settings: settings, text: reads.text, emojiImages: emojiImages)
                         .render(.plain(display.name, emojis: display.emojis))
                 }
             } subtitle: {

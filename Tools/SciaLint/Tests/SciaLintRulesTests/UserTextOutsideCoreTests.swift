@@ -29,6 +29,7 @@ import Testing
         // 使う人に見えない文字列は見ない
         #"preconditionFailure("消せない項目を消そうとした")"#,
         #"logger.error("サーバーの版を読めない")"#,
+        #"NavigationLink(as: .withoutURL(reason: "比べるプリセットを画面が持つため")) { Detail() }"#,
         // デバッグ版だけに入るものは見ない
         "#if DEBUG\nlet title = \"ダミーの投稿\"\n#endif",
         // コメントは見ない

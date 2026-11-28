@@ -97,13 +97,13 @@ struct StorageView: View {
         let total: Int64? = if let viewedBytes = viewed.bytes, let prefetchedBytes = prefetched?.bytes { viewedBytes + prefetchedBytes } else { nil }
         LabeledContent(StorageBreakdown.mediaCacheTitle, value: Self.text(total))
         // 中身を見返して、共有や保存をできるようにする。
-        NavigationLink {
+        NavigationLink(as: .screen(.settings(.viewedMediaCache))) {
             MediaCacheView(category: .mediaFiles, actions: actions.mediaFiles)
         } label: {
             LabeledContent(SettingsPage.viewedMediaCache.rowTitle, value: Self.text(viewed.bytes))
                 .padding(.leading, Self.subrowIndent)
         }
-        NavigationLink {
+        NavigationLink(as: .screen(.settings(.prefetchedMediaCache))) {
             MediaCacheView(category: .mediaPrefetch, actions: actions.mediaPrefetch)
         } label: {
             LabeledContent(SettingsPage.prefetchedMediaCache.rowTitle, value: Self.text(prefetched?.bytes))

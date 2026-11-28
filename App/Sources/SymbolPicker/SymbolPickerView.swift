@@ -187,7 +187,7 @@ enum SymbolPickerSheet {
         let id = ObjectIdentifier(sheet)
         openSheets[id] = sheet
         sheet.lifecycle.onDidClose = { openSheets[id] = nil }
-        sheet.present(from: host)
+        sheet.present(from: host, as: .transient)
     }
 
     private static var openSheets: [ObjectIdentifier: PalettePickerSheet] = [:]

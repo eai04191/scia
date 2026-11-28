@@ -10,11 +10,16 @@ public enum AppDestination: Equatable, Sendable {
     /// `settings`で設定を、`settings/<SettingsPage.rawValue>`で設定のトップの画面から入るその画面まで重ねて開く。
     case settings(SettingsPage?)
     /// `settings/appearance/<名前>`。「投稿の見た目」の、その部品か分類の画面（`AppearancePage`の`urlName`）か、レイアウトの画面（`LayoutEditorScreen.layoutURLName`）まで重ねて開く。
+    /// `settings/appearance/layout/text/<部品>`で、レイアウトの画面の上に、文字のコンテナの自分の文字の項目（`LayoutEditorScreen.ownTextURLName(of:)`）を重ねて開く。通知と引用の見た目も同じ。
     case appearanceGroup(AppearanceGroup.ID)
     /// `settings/notification-appearance/<名前>`。「通知の見た目」の、その部品か分類の画面（`NotificationAppearancePage`の`urlName`）か、レイアウトの画面まで重ねて開く。
     case notificationAppearanceGroup(AppearanceGroup.ID)
     /// 「引用の見た目」の部品の画面（`AppearancePage.init(quoteURLName:)`）か、レイアウトの画面。
     case quoteAppearancePage(String)
+    /// `settings/account-preset?acct=<ハンドル>`。ログインしているそのアカウントに、プリセットを割り当てる画面まで重ねて開く。`acct`のない`settings/account-preset`は、開いているアカウントの画面。
+    case accountPreset(acct: String)
+    /// `settings/custom-emojis?shortcode=<ショートコード>&domain=<サーバー>`。描き方を変えたカスタム絵文字の一覧から、その絵文字の詳細まで重ねて開く。
+    case customEmojiDisplay(CustomEmojiID)
     /// `profile/<user@domain>`。ローカルのアカウントは`<user>`だけでもよい。ホームのタブにプロフィールを開く。
     case profile(acct: String)
     /// `my-profile`。選んでいるタブに、自分のプロフィールを開く。
@@ -33,6 +38,7 @@ public enum AppDestination: Equatable, Sendable {
     /// `crash-report?id=<投稿のID>`。隔離した投稿について、開発者に送る内容の画面を手前に重ねて開く。
     case crashReport(statusID: String)
     /// `accounts/<followers|following>`で自分の、`?id=<アカウントのID>`でその人のフォロワーかフォローしている人のリストを開く。
+    /// `accounts/endorsements?id=<アカウントのID>`で、その人がプロフィールで紹介している人のリストを開く。
     /// `accounts/<favourited|reblogged>?id=<投稿のID>`で、その投稿をお気に入りした人、ブーストした人のリストを開く。
     /// `accounts/emoji-reactioned?id=<投稿のID>&name=<絵文字>`で、その投稿にその絵文字でリアクションした人のリストを開く。
     /// `accounts/<muted|blocked>`で、自分がミュートした人、ブロックした人のリストを開く。
@@ -43,6 +49,8 @@ public enum AppDestination: Equatable, Sendable {
     case accountHashtag(acct: String, name: String)
     /// `search?q=<語>`。検索のタブに語を入れて確定する。`q`がなければ、検索のタブを開くだけにする。検索を無効にしていれば、選んでいるタブに検索の画面を開く。
     case search(query: String?)
+    /// `search/<accounts|hashtags|statuses>?q=<語>`。選んでいるタブに、その語の検索の、その種類だけの結果を開く。
+    case searchCategory(query: String, category: SearchCategory)
     /// `scheduled`。予約投稿のタイムラインを開く。タブに並べていればそのタブを、無効にしていれば手前に重ねて開く。
     case scheduled
     /// `operation-status`。「操作の状況」の画面を開く。
@@ -55,6 +63,8 @@ public enum AppDestination: Equatable, Sendable {
     case notificationPolicy
     /// `filters`。自分のフィルターを並べた画面を開く。
     case filters
+    /// `filter-editor`でフィルターを作る画面を、`filter-editor?id=<フィルターのID>`でそのフィルターを変える画面を開く。
+    case filterEditor(id: String?)
     /// `domain-blocks`。自分がブロックしたドメインを並べた画面を開く。
     case domainBlocks
     /// `posting-defaults`。新しく投稿するときの既定の画面を開く。
@@ -65,6 +75,8 @@ public enum AppDestination: Equatable, Sendable {
     case announcements
     /// アカウントの画面。サーバーにあるものの入口を並べる。決まりはdocs/account-screen.mdにある。
     case account
+    /// `lists`。タブの並びにあるリストを並べた、アカウントの画面の「リスト」の画面を開く。
+    case lists
     /// `in-app-browser-height`。モーダルビューを閉じてホームのタブを出し、その上にアプリ内のSafariの高さを選ぶシートを出す。
     /// `?return=<SettingsPage.rawValue>`で、シートを閉じたときにその設定の画面を開き直す。
     case inAppBrowserHeight(returningTo: SettingsPage?)
@@ -72,6 +84,10 @@ public enum AppDestination: Equatable, Sendable {
     case note(acct: String)
     /// `report?acct=<ハンドル>`。その人を通報する画面を開く。送らない限りサーバーに届かない。
     case report(acct: String)
+    /// `list-membership?acct=<ハンドル>`。その人を入れるリストを選ぶ画面を開く。
+    case listMembership(acct: String)
+    /// `list-members?id=<リストのID>`。選んでいるタブに、そのリストのメンバーの画面を開く。
+    case listMembers(id: String)
     /// `compose/<画面>`。投稿欄で書き始め、投稿欄から開く画面を開く。
     case compose(ComposeScreen)
 
@@ -104,12 +120,38 @@ public enum AppDestination: Equatable, Sendable {
         /// nilなら自分。
         case followers(accountID: String?)
         case following(accountID: String?)
+        /// その人がプロフィールで紹介している人。
+        case endorsements(accountID: String)
         case favourited(statusID: String)
         /// その投稿にその絵文字でリアクションした人。`name`は絵文字の名前（Unicodeの絵文字か、カスタム絵文字のショートコード）。
         case emojiReactioned(statusID: String, name: String)
         case reblogged(statusID: String)
         case muted
         case blocked
+    }
+
+    /// 人のリストの画面の開く先。
+    public init(accountList kind: AccountListKind) {
+        self = switch kind {
+        case .favouritedBy(let statusID): .accounts(.favourited(statusID: statusID))
+        case .rebloggedBy(let statusID): .accounts(.reblogged(statusID: statusID))
+        case .emojiReactionedBy(let statusID, let name): .accounts(.emojiReactioned(statusID: statusID, name: name))
+        case .followers(let accountID): .accounts(.followers(accountID: accountID))
+        case .following(let accountID): .accounts(.following(accountID: accountID))
+        case .endorsements(let accountID): .accounts(.endorsements(accountID: accountID))
+        case .listMembers(let listID): .listMembers(id: listID)
+        case .mutes: .accounts(.muted)
+        case .blocks: .accounts(.blocked)
+        }
+    }
+
+    /// 「投稿の見た目」と「引用の見た目」の部品と分類の画面と、投稿の外にも効く見た目の項目の画面の開く先。
+    public init(appearancePage page: AppearancePage) {
+        self = switch page {
+        case .part, .group: .appearanceGroup(page.urlName)
+        case .quotePart, .quoteBox: .quoteAppearancePage(page.urlName)
+        case .global: .settings(.globalAppearance)
+        }
     }
 
     public enum ComposeScreen: Equatable, Sendable {
@@ -136,13 +178,14 @@ public enum AppDestination: Equatable, Sendable {
     /// 予約投稿は、タブを無効にしていれば手前に重ねるが、タブに並べていればタブを見せるので、こちらに入れる。
     public var showsTab: Bool {
         switch self {
-        case .tab, .userTab, .profile, .myProfile, .thread, .quotes, .editHistory, .apiResponse, .hashtag, .accountHashtag, .search, .scheduled,
-             .notificationRequests, .notificationRequest:
+        case .tab, .userTab, .profile, .myProfile, .thread, .quotes, .editHistory, .apiResponse, .hashtag, .accountHashtag, .search, .searchCategory, .scheduled,
+             .notificationRequests, .notificationRequest, .listMembers:
             true
         // ミュートとブロックのリストは、アカウントの画面のサーバーでの設定の項目なので、フィルターと同じく単独のシートで出す（docs/account-screen.md）。
         case .accounts(let list):
             list != .muted && list != .blocked
-        case .settings, .appearanceGroup, .notificationAppearanceGroup, .quoteAppearancePage, .profileEdit, .userDisplay, .operationStatus, .notificationPolicy, .filters, .domainBlocks, .postingDefaults, .accountAppearance, .announcements, .account, .inAppBrowserHeight, .note, .report, .compose, .crashReport:
+        case .settings, .appearanceGroup, .notificationAppearanceGroup, .quoteAppearancePage, .accountPreset, .customEmojiDisplay, .profileEdit, .userDisplay, .operationStatus, .notificationPolicy, .filters, .filterEditor,
+             .domainBlocks, .postingDefaults, .accountAppearance, .announcements, .account, .lists, .inAppBrowserHeight, .note, .report, .compose, .crashReport, .listMembership:
             false
         }
     }
@@ -156,6 +199,8 @@ public enum AppDestination: Equatable, Sendable {
         case .appearanceGroup(let id): "settings appearance/\(id)"
         case .notificationAppearanceGroup(let id): "settings notification-appearance/\(id)"
         case .quoteAppearancePage(let id): "settings quote-appearance/\(id)"
+        case .accountPreset: "settings account-preset of account"
+        case .customEmojiDisplay: "settings custom-emoji"
         case .profile: "profile"
         case .myProfile: "my profile"
         case .profileEdit: "profile edit"
@@ -169,17 +214,22 @@ public enum AppDestination: Equatable, Sendable {
         case .hashtag: "hashtag"
         case .accountHashtag: "account hashtag"
         case .search: "search"
+        case .searchCategory(_, let category): "search \(category.rawValue)"
+        case .listMembership: "list membership"
+        case .listMembers: "list members"
         case .scheduled: "scheduled"
         case .operationStatus: "operation status"
         case .notificationRequests: "notification requests"
         case .notificationRequest: "notification request"
         case .notificationPolicy: "notification policy"
         case .filters: "filters"
+        case .filterEditor(let id): id == nil ? "filter editor new" : "filter editor"
         case .domainBlocks: "domain blocks"
         case .postingDefaults: "posting defaults"
         case .accountAppearance: "account appearance"
         case .announcements: "announcements"
         case .account: "account"
+        case .lists: "lists"
         case .inAppBrowserHeight: "in-app browser height"
         case .note: "note"
         case .report: "report"
@@ -212,6 +262,9 @@ public enum AppDestination: Equatable, Sendable {
             Self.notificationAppearanceGroup(id: String(path.dropFirst(Self.notificationAppearanceGroupPrefix.count)))
         case ("settings", _) where path.hasPrefix(Self.quoteAppearancePagePrefix):
             Self.quoteAppearancePage(id: String(path.dropFirst(Self.quoteAppearancePagePrefix.count)))
+        case ("settings", SettingsPage.accountPreset.rawValue) where query("acct") != nil: query("acct").map { .accountPreset(acct: $0) }
+        case ("settings", SettingsPage.customEmojis.rawValue) where query("shortcode") != nil || query("domain") != nil:
+            query("shortcode").flatMap { shortcode in query("domain").map { .customEmojiDisplay(CustomEmojiID(shortcode: shortcode, domain: $0)) } }
         // プリセットの編集は、どのプリセットかを画面が持つので、URLでは開かない。
         case ("settings", _): SettingsPage(rawValue: path).flatMap { $0 == .presetEditor ? nil : .settings($0) }
         case ("profile", _):
@@ -227,6 +280,7 @@ public enum AppDestination: Equatable, Sendable {
         case ("crash-report", ""): query("id").map { .crashReport(statusID: $0) }
         case ("accounts", "followers"): .accounts(.followers(accountID: query("id")))
         case ("accounts", "following"): .accounts(.following(accountID: query("id")))
+        case ("accounts", "endorsements"): query("id").map { .accounts(.endorsements(accountID: $0)) }
         case ("accounts", "favourited"): query("id").map { .accounts(.favourited(statusID: $0)) }
         case ("accounts", "emoji-reactioned"): query("id").flatMap { id in query("name").map { .accounts(.emojiReactioned(statusID: id, name: $0)) } }
         case ("accounts", "reblogged"): query("id").map { .accounts(.reblogged(statusID: $0)) }
@@ -235,17 +289,22 @@ public enum AppDestination: Equatable, Sendable {
         case ("hashtag", ""): query("name").map { .hashtag(name: $0) }
         case ("account-hashtag", ""): query("acct").flatMap { acct in query("name").map { .accountHashtag(acct: acct, name: $0) } }
         case ("search", ""): .search(query: query("q"))
+        case ("search", _): SearchCategory(rawValue: path).flatMap { category in query("q").map { .searchCategory(query: $0, category: category) } }
+        case ("list-membership", ""): query("acct").map { .listMembership(acct: $0) }
+        case ("list-members", ""): query("id").map { .listMembers(id: $0) }
         case ("scheduled", ""): .scheduled
         case ("operation-status", ""): .operationStatus
         case ("notification-requests", ""): .notificationRequests
         case ("notification-request", ""): query("id").map { .notificationRequest(id: $0) }
         case ("notification-policy", ""): .notificationPolicy
         case ("filters", ""): .filters
+        case ("filter-editor", ""): .filterEditor(id: query("id"))
         case ("domain-blocks", ""): .domainBlocks
         case ("posting-defaults", ""): .postingDefaults
         case ("account-appearance", ""): .accountAppearance
         case ("announcements", ""): .announcements
         case ("account", ""): .account
+        case ("lists", ""): .lists
         case ("in-app-browser-height", ""):
             if let page = query("return") {
                 SettingsPage(rawValue: page).flatMap { $0 == .presetEditor ? nil : .inAppBrowserHeight(returningTo: $0) }
@@ -281,6 +340,8 @@ public enum AppDestination: Equatable, Sendable {
         case .appearanceGroup(let id): ("settings", Self.appearanceGroupPrefix + id, [])
         case .notificationAppearanceGroup(let id): ("settings", Self.notificationAppearanceGroupPrefix + id, [])
         case .quoteAppearancePage(let id): ("settings", Self.quoteAppearancePagePrefix + id, [])
+        case .accountPreset(let acct): ("settings", SettingsPage.accountPreset.rawValue, [("acct", acct)])
+        case .customEmojiDisplay(let id): ("settings", SettingsPage.customEmojis.rawValue, [("shortcode", id.shortcode), ("domain", id.domain)])
         case .profile(let acct): ("profile", acct, [])
         case .myProfile: ("my-profile", nil, [])
         case .profileEdit: ("profile-edit", nil, [])
@@ -292,6 +353,7 @@ public enum AppDestination: Equatable, Sendable {
         case .crashReport(let statusID): ("crash-report", nil, [("id", statusID)])
         case .accounts(.followers(let accountID)): ("accounts", "followers", accountID.map { [("id", $0)] } ?? [])
         case .accounts(.following(let accountID)): ("accounts", "following", accountID.map { [("id", $0)] } ?? [])
+        case .accounts(.endorsements(let accountID)): ("accounts", "endorsements", [("id", accountID)])
         case .accounts(.favourited(let statusID)): ("accounts", "favourited", [("id", statusID)])
         case .accounts(.emojiReactioned(let statusID, let name)): ("accounts", "emoji-reactioned", [("id", statusID), ("name", name)])
         case .accounts(.reblogged(let statusID)): ("accounts", "reblogged", [("id", statusID)])
@@ -300,17 +362,22 @@ public enum AppDestination: Equatable, Sendable {
         case .hashtag(let name): ("hashtag", nil, [("name", name)])
         case .accountHashtag(let acct, let name): ("account-hashtag", nil, [("acct", acct), ("name", name)])
         case .search(let query): ("search", nil, query.map { [("q", $0)] } ?? [])
+        case .searchCategory(let query, let category): ("search", category.rawValue, [("q", query)])
+        case .listMembership(let acct): ("list-membership", nil, [("acct", acct)])
+        case .listMembers(let id): ("list-members", nil, [("id", id)])
         case .scheduled: ("scheduled", nil, [])
         case .operationStatus: ("operation-status", nil, [])
         case .notificationRequests: ("notification-requests", nil, [])
         case .notificationRequest(let id): ("notification-request", nil, [("id", id)])
         case .notificationPolicy: ("notification-policy", nil, [])
         case .filters: ("filters", nil, [])
+        case .filterEditor(let id): ("filter-editor", nil, id.map { [("id", $0)] } ?? [])
         case .domainBlocks: ("domain-blocks", nil, [])
         case .postingDefaults: ("posting-defaults", nil, [])
         case .accountAppearance: ("account-appearance", nil, [])
         case .announcements: ("announcements", nil, [])
         case .account: ("account", nil, [])
+        case .lists: ("lists", nil, [])
         case .inAppBrowserHeight(let page): ("in-app-browser-height", nil, page.map { [("return", $0.rawValue)] } ?? [])
         case .note(let acct): ("note", nil, [("acct", acct)])
         case .report(let acct): ("report", nil, [("acct", acct)])
@@ -337,7 +404,7 @@ public enum AppDestination: Equatable, Sendable {
 
     /// 分類のIDが「投稿の見た目」の分類なら、その画面。
     private static func appearanceGroup(id: String) -> AppDestination? {
-        id == LayoutEditorScreen.layoutURLName || AppearancePage(urlName: id) != nil ? .appearanceGroup(id) : nil
+        id == LayoutEditorScreen.layoutURLName || AppearancePage(urlName: id) != nil || LayoutEditorScreen.ownTextPart(urlName: id) as PostLayoutPart? != nil ? .appearanceGroup(id) : nil
     }
 
     private static let notificationAppearanceGroupPrefix = "\(SettingsPage.notificationAppearance.rawValue)/"
@@ -345,12 +412,13 @@ public enum AppDestination: Equatable, Sendable {
 
     /// 分類のIDが「通知の見た目」の分類なら、その画面。
     private static func notificationAppearanceGroup(id: String) -> AppDestination? {
-        id == LayoutEditorScreen.layoutURLName || NotificationAppearancePage(urlName: id) != nil ? .notificationAppearanceGroup(id) : nil
+        id == LayoutEditorScreen.layoutURLName || NotificationAppearancePage(urlName: id) != nil || LayoutEditorScreen.ownTextPart(urlName: id) as NotificationLayoutPart? != nil
+            ? .notificationAppearanceGroup(id) : nil
     }
 
     /// 名前が「引用の見た目」の画面なら、その画面。
     private static func quoteAppearancePage(id: String) -> AppDestination? {
-        id == LayoutEditorScreen.layoutURLName || AppearancePage(quoteURLName: id) != nil ? .quoteAppearancePage(id) : nil
+        id == LayoutEditorScreen.layoutURLName || AppearancePage(quoteURLName: id) != nil || LayoutEditorScreen.ownTextPart(urlName: id) as QuoteLayoutPart? != nil ? .quoteAppearancePage(id) : nil
     }
 
     /// 最初からあるタブ。足したタブは`userTab`で選ぶ。
@@ -373,6 +441,8 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
     case about
     case appIcon = "app-icon"
     case appearance
+    /// 投稿の外にも効く見た目の項目（アバターの角の丸み、漢字の字形など）の画面。決まりはdocs/appearance.mdの「設定の画面の作り方」にある。
+    case globalAppearance = "global-appearance"
     case notificationAppearance = "notification-appearance"
     /// 引用の囲みとXの投稿の囲みの見た目。トップの画面を引用のレイアウトの編集画面にする（docs/quote-layout.md）。
     case quoteAppearance = "quote-appearance"
@@ -437,7 +507,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
     /// 設定のトップの画面からこの画面までに重ねる画面。
     public var path: [SettingsPage] {
         switch self {
-        case .appearance, .notificationAppearance, .quoteAppearance, .media, .profile, .customEmojis, .userDisplays, .linkLoading, .autoTranslation: [.display, self]
+        case .appearance, .globalAppearance, .notificationAppearance, .quoteAppearance, .media, .profile, .customEmojis, .userDisplays, .linkLoading, .autoTranslation: [.display, self]
         case .statusActions, .quotedStatusActions, .notificationActions, .userActions, .linkActions, .externalPostActions, .hashtagActions, .mediaActions,
              .reactionActions, .profileTextMenu, .customEmojiMenu:
             [.interaction, self]

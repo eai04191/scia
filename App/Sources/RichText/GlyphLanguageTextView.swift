@@ -18,7 +18,7 @@ class GlyphLanguageTextView: UITextView, NSTextStorageDelegate {
         self.settings = settings
         textStorage.delegate = self
         withObservationTracking {
-            let language = settings.glyphLanguageIdentifier()
+            let language = settings.global.glyphLanguageIdentifier()
             textStorage.addAttribute(.languageIdentifier, value: language, range: NSRange(location: 0, length: textStorage.length))
             textStorage.separateFallbackSymbols(in: NSRange(location: 0, length: textStorage.length))
         } onChange: { [weak self] in
@@ -35,7 +35,7 @@ class GlyphLanguageTextView: UITextView, NSTextStorageDelegate {
         let key = LineHeightKey(
             lines: lines,
             font: font ?? .preferredFont(forTextStyle: .body),
-            language: settings?.glyphLanguageIdentifier(),
+            language: settings?.global.glyphLanguageIdentifier(),
             insetTop: textContainerInset.top,
             insetBottom: textContainerInset.bottom
         )
@@ -70,7 +70,7 @@ class GlyphLanguageTextView: UITextView, NSTextStorageDelegate {
         guard editedMask.contains(.editedCharacters) else { return }
         MainActor.assumeIsolated {
             guard let settings else { return }
-            self.textStorage.addAttribute(.languageIdentifier, value: settings.glyphLanguageIdentifier(), range: editedRange)
+            self.textStorage.addAttribute(.languageIdentifier, value: settings.global.glyphLanguageIdentifier(), range: editedRange)
             self.textStorage.separateFallbackSymbols(in: editedRange)
         }
     }

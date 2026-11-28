@@ -15,6 +15,8 @@ struct QuoteAppearanceEditorView: View {
     /// この画面の外でレイアウトが変わり、木を作り直した回数。
     @State private var treeGeneration = 0
     @State private var opened: Destination?
+    /// 開いたときにレイアウトの画面の上に重ねておく、文字のコンテナの自分の文字の項目。一度重ねたら、戻ってまた開いても重ねないよう、消す。
+    @State private var openingTreeItem: Tree.ID?
     /// レイアウトのファイルのピッカーを出している。
     @State private var importsLayout = false
     /// 読み込めなかったレイアウトのファイルの理由。
@@ -26,14 +28,28 @@ struct QuoteAppearanceEditorView: View {
         /// 部品のアイテムの画面か、囲み全体の画面。
         case page(AppearancePage)
         case layout
+
+        var appDestination: AppDestination {
+            switch self {
+            case .page(let page): AppDestination(appearancePage: page)
+            case .layout: .quoteAppearancePage(LayoutEditorScreen.layoutURLName)
+            }
+        }
     }
 
-    /// - Parameter name: 開いたときに重ねておく画面のURLでの名前（`AppearancePage.init(quoteURLName:)`か、`LayoutEditorScreen.layoutURLName`）。
+    /// - Parameter name: 開いたときに重ねておく画面のURLでの名前（`AppearancePage.init(quoteURLName:)`、`LayoutEditorScreen.layoutURLName`、`LayoutEditorScreen.ownTextURLName(of:)`のどれか）。
     init(settings: AppSettings, opening name: String? = nil, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now) {
         self.settings = settings
         _samples = State(initialValue: AppearanceSamples(settings: settings, tuning: tuning, now: now()))
-        _tree = State(initialValue: Tree(settings.quoteLayout))
-        _opened = State(initialValue: name == LayoutEditorScreen.layoutURLName ? .layout : name.flatMap(AppearancePage.init(quoteURLName:)).map(Destination.page))
+        let tree = Tree(settings.quoteLayout)
+        _tree = State(initialValue: tree)
+        if let part = name.flatMap({ LayoutEditorScreen.ownTextPart(urlName: $0) as QuoteLayoutPart? }) {
+            // 置いていない項目は開けないので、レイアウトの画面だけを開く。
+            _opened = State(initialValue: .layout)
+            _openingTreeItem = State(initialValue: tree.item(.text(part)) == nil ? nil : .text(part))
+        } else {
+            _opened = State(initialValue: name == LayoutEditorScreen.layoutURLName ? .layout : name.flatMap(AppearancePage.init(quoteURLName:)).map(Destination.page))
+        }
     }
 
     var body: some View {
@@ -50,14 +66,15 @@ struct QuoteAppearanceEditorView: View {
         .navigationTitle(SettingsPage.quoteAppearance.title)
         .navigationBarTitleDisplayMode(.inline)
         .presetEditingSubtitle(settings)
-        .navigationDestination(item: $opened) { destination in
+        .navigationDestination(item: $opened, as: { .screen($0.appDestination) }) { destination in
             switch destination {
             case .page(.quotePart(let part)):
                 QuoteLayoutItemView(id: .part(part), tree: tree, origin: .overview, revision: revision, settings: settings, onChange: apply)
             case .page(let page):
                 AppearancePageEditorView(title: page.title, page: page, revision: revision, guideRows: .quotes, settings: settings) { EmptyView() }
             case .layout:
-                QuoteLayoutTreeView(settings: settings, tree: tree, treeGeneration: treeGeneration, revision: revision, footer: footer, actions: actions, onChange: apply)
+                QuoteLayoutTreeView(settings: settings, tree: tree, treeGeneration: treeGeneration, revision: revision, footer: footer, actions: actions, onChange: apply, opening: openingTreeItem)
+                    .onAppear { openingTreeItem = nil }
             }
         }
         .onChange(of: settings.quoteLayout) { _, layout in
@@ -155,10 +172,11 @@ private struct QuoteLayoutTreeView: View {
     let footer: LayoutTreeFooter<AppearancePage>
     let actions: LayoutTreeActions<QuoteLayoutEditing>
     let onChange: (Tree) -> Void
+    let opening: Tree.ID?
     @State private var samples: AppearanceSamples
     @Environment(\.colorScheme) private var colorScheme
 
-    init(settings: AppSettings, tree: Tree, treeGeneration: Int, revision: Int, footer: LayoutTreeFooter<AppearancePage>, actions: LayoutTreeActions<QuoteLayoutEditing>, onChange: @escaping (Tree) -> Void, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now) {
+    init(settings: AppSettings, tree: Tree, treeGeneration: Int, revision: Int, footer: LayoutTreeFooter<AppearancePage>, actions: LayoutTreeActions<QuoteLayoutEditing>, onChange: @escaping (Tree) -> Void, opening: Tree.ID? = nil, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now) {
         self.settings = settings
         self.tree = tree
         self.treeGeneration = treeGeneration
@@ -166,6 +184,7 @@ private struct QuoteLayoutTreeView: View {
         self.footer = footer
         self.actions = actions
         self.onChange = onChange
+        self.opening = opening
         _samples = State(initialValue: AppearanceSamples(settings: settings, tuning: tuning, now: now()))
     }
 
@@ -178,7 +197,8 @@ private struct QuoteLayoutTreeView: View {
             tree: tree,
             treeGeneration: treeGeneration,
             footer: footer,
-            actions: actions
+            actions: actions,
+            opening: opening
         ) { id in
             QuoteLayoutItemView(id: id, tree: tree, origin: .layoutTree, revision: revision, settings: settings, onChange: onChange)
         }

@@ -63,8 +63,8 @@ final class ProfilePrivateNoteView: UIView {
     }
 
     /// メモを出す。サーバーはメモを整形しないので、書いたままの平文で出す。
-    func apply(note: String, glyphLanguage: String, emojiImages: EmojiImageStore<UIImage>) {
-        bodyLabel.attributedText = RichTextRenderer(font: .preferredFont(forTextStyle: .subheadline), textColor: .label, settings: settings, emojiImages: emojiImages, language: glyphLanguage)
+    func apply(note: String, text: TextAppearance, emojiImages: EmojiImageStore<UIImage>) {
+        bodyLabel.attributedText = RichTextRenderer(font: .preferredFont(forTextStyle: .subheadline), textColor: .label, settings: settings, text: text, emojiImages: emojiImages)
             .render(.plain(note, emojis: []))
         accessibilityLabel = AccountNoteTexts.accessibilityLabel(note: note)
     }

@@ -67,6 +67,16 @@ final class AccountRowView: UIView, UIContentView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    /// 見本で示す、アバターの枠（docs/appearance.mdの「強調表示」）。
+    var avatarPreviewFrame: [CGRect]? { avatarView.previewFrame(in: self) }
+
+    /// 見本で示す、名前の文字のある部分の枠。ラベルは余った幅を受け持つので、文字の幅までにする。
+    var namePreviewFrame: [CGRect]? {
+        guard var frame = nameLabel.previewFrame(in: self)?.first else { return nil }
+        frame.size.width = min(frame.width, ceil(nameLabel.intrinsicContentSize.width))
+        return [frame]
+    }
+
     private func apply(_ configuration: AccountRowConfiguration) {
         current = configuration
         avatarView.apply(configuration.avatar)
@@ -121,22 +131,22 @@ final class AccountRowView: UIView, UIContentView {
 extension TimelineViewController {
     /// 人のリストの行。名前とハンドルは、「投稿の見た目」の項目ではなく、システムのリストの文字で描き、名前を太字にする。
     func accountConfiguration(for account: Account, base: UIListContentConfiguration) -> AccountRowConfiguration {
-        let language = settings.glyphLanguageIdentifier()
+        let reads = renderValues.account
         let nameFont = base.textProperties.font.fontDescriptor.withSymbolicTraits(.traitBold).map { UIFont(descriptor: $0, size: 0) } ?? base.textProperties.font
-        let nameRenderer = RichTextRenderer(font: nameFont, textColor: base.textProperties.color, settings: settings, emojiImages: emojiImages, language: language)
+        let nameRenderer = RichTextRenderer(font: nameFont, textColor: base.textProperties.color, settings: settings, text: reads.text, emojiImages: emojiImages)
         let handle = NSAttributedString(string: "@\(account.acct)", attributes: [
             .font: base.secondaryTextProperties.font,
             .foregroundColor: UIColor.secondaryLabel,
         ])
         return AccountRowConfiguration(
-            avatar: avatarContent(of: account),
+            avatar: avatarContent(of: account, appearance: reads.avatar),
             name: nameRenderer.render(.plain(settings.userDisplays.display(of: account, in: settings).name, emojis: settings.userDisplays.display(of: account, in: settings).emojis)),
             handle: handle,
-            margins: settings.rowMargins,
-            avatarSize: settings.value(of: AppearanceCatalog.avatarSize),
+            margins: PostRenderSettings.Values.margins(reads.margins),
+            avatarSize: reads.avatarSize,
             avatarSpacing: settings.layoutSpacing(.s2),
             avatarImages: avatarImages,
-            emojiImages: settings.animatesCustomEmojis ? emojiImages : nil
+            emojiImages: reads.text.emojis.animatesCustom ? emojiImages : nil
         )
     }
 

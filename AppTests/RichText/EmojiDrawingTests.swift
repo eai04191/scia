@@ -69,7 +69,7 @@ struct EmojiDrawingTests {
     @Test(arguments: [2.5, 4.0], Kind.allCases)
     func labelDrawsTextOnTheReportedBaseline(scale: Double, kind: Kind) async throws {
         let (red, store) = try await redEmoji()
-        var renderer = RichTextRenderer(font: font, textColor: .black, settings: AppDependencies.settings, emojiImages: store, language: "ja")
+        var renderer = RichTextRenderer(font: font, textColor: .black, settings: AppDependencies.settings, emojiImages: store, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: "ja", emojiStyle: AppDependencies.settings.global.emojiStyle)
         renderer.emojiStyle = .system
         renderer.emojiScale = scale
         renderer.unicodeEmojiScale = scale
@@ -165,7 +165,7 @@ struct EmojiDrawingTests {
         let (red, store) = try await redEmoji()
         var previous: CGFloat = 0
         for scale in [0.5, 1.0, 1.1, 1.5, 2.0, 3.0] {
-            var renderer = RichTextRenderer(font: font, textColor: .black, settings: AppDependencies.settings, emojiImages: store, language: "ja")
+            var renderer = RichTextRenderer(font: font, textColor: .black, settings: AppDependencies.settings, emojiImages: store, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: "ja", emojiStyle: AppDependencies.settings.global.emojiStyle)
             renderer.emojiStyle = style
             renderer.emojiScale = scale
             renderer.unicodeEmojiScale = scale

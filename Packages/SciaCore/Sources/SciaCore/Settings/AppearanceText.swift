@@ -28,13 +28,17 @@ public struct AppearanceText: Sendable, Hashable, Identifiable {
     public let customEmojiHighlight: AppearanceHighlight
     /// カスタム絵文字を表示するかのスイッチを持つか。カスタム絵文字の入るテキストで、絵文字が中身そのもののもの（絵文字のリアクション）だけが持たない。
     public let hasShowsCustomEmojisSwitch: Bool
+    /// 漢字とかなが入りうるか。入らない文字（アプリが作る文字と、英数字だけのハンドル）は、漢字の字形の項目を読まない（docs/appearance.mdの「設定の画面の作り方」）。
+    public let mayContainCJK: Bool
 
     /// - Parameter isBody: 投稿の本文。大きさを、iPhoneの文字サイズが標準のときの大きさとの差で持つ。ほかの文字は本文との差で持つ。
     init(
         id: String, name: String, size: Double = 0, isBody: Bool = false, weight: TextWeight = .regular, emojis: Emojis,
-        highlight: AppearanceHighlight, emojiHighlight: AppearanceHighlight? = nil, customEmojiHighlight: AppearanceHighlight? = nil, hasShowsCustomEmojisSwitch: Bool = true
+        highlight: AppearanceHighlight, emojiHighlight: AppearanceHighlight? = nil, customEmojiHighlight: AppearanceHighlight? = nil, hasShowsCustomEmojisSwitch: Bool = true,
+        isLatinOnly: Bool = false
     ) {
         self.hasShowsCustomEmojisSwitch = hasShowsCustomEmojisSwitch
+        mayContainCJK = emojis != .none && !isLatinOnly
         self.id = id
         self.name = name
         self.emojis = emojis
@@ -87,7 +91,7 @@ public enum AppearanceTexts {
         emojiHighlight: .firstOf([.part(.nameUnicodeEmojis), .part(.nameRow)]), customEmojiHighlight: .firstOf([.part(.nameCustomEmojis), .part(.nameRow)])
     )
     /// 名前の行で、太字の後ろに添える部分。
-    public static let handle = AppearanceText(id: "handle", name: "ハンドル", emojis: .unicode, highlight: .firstPart([.nameSecondary, .nameRow]))
+    public static let handle = AppearanceText(id: "handle", name: "ハンドル", emojis: .unicode, highlight: .firstPart([.nameSecondary, .nameRow]), isLatinOnly: true)
     public static let time = AppearanceText(id: "time", name: "時刻", emojis: .none, highlight: .firstOf([.part(.time), .part(.timeSlot)]))
     public static let edited = AppearanceText(id: "edited", name: "編集済みのアイコン", emojis: .none, highlight: .firstOf([.part(.editedMark), .part(.timeSlot)]))
     /// 投稿のコンテキストの、ブーストした人の名前。
@@ -122,7 +126,7 @@ public enum AppearanceTexts {
     // MARK: 引用とXの投稿の囲み
 
     public static let quoteName = AppearanceText(id: "quoteName", name: "名前", weight: .semibold, emojis: .custom, highlight: .part(.xPostName))
-    public static let quoteHandle = AppearanceText(id: "quoteHandle", name: "ハンドル", emojis: .unicode, highlight: .part(.xPostHeader))
+    public static let quoteHandle = AppearanceText(id: "quoteHandle", name: "ハンドル", emojis: .unicode, highlight: .part(.xPostHeader), isLatinOnly: true)
     public static let quoteBody = AppearanceText(id: "quoteBody", name: "本文", emojis: .custom, highlight: .part(.xPostBody))
 
     // MARK: 通知
@@ -130,7 +134,7 @@ public enum AppearanceTexts {
     /// 誰が何をしたかの行。名前と、絵文字のリアクションの通知の文に出るリアクションの絵文字が入る。
     public static let notificationHeader = AppearanceText(id: "notificationHeader", name: "誰が何をしたかの行", size: 2, emojis: .custom, highlight: .part(.notificationHeader))
     /// フォローなどの、誰が何をしたかの行だけの通知で、行の下に添えるハンドル。
-    public static let notificationAccount = AppearanceText(id: "notificationAccount", name: "ハンドル", emojis: .unicode, highlight: .part(.notificationAccount))
+    public static let notificationAccount = AppearanceText(id: "notificationAccount", name: "ハンドル", emojis: .unicode, highlight: .part(.notificationAccount), isLatinOnly: true)
     /// お気に入りやブーストで再掲する投稿の本文と注意書き。
     public static let notificationQuotedBody = AppearanceText(id: "notificationQuotedBody", name: "本文", emojis: .custom, highlight: .part(.quotedBodyText))
     /// 引用のある投稿を再掲するときに、囲みの代わりに一番下に置く1行。

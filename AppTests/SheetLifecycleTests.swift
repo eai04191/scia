@@ -35,7 +35,7 @@ struct SheetLifecycleTests {
     }
 
     private func presentAndWait(_ lifecycle: SheetLifecycle, _ controller: UIViewController, from host: UIViewController, recorder: Recorder) async throws {
-        lifecycle.present(from: host)
+        lifecycle.present(from: host, as: .transient)
         try await waitUntil { recorder.didAppear > 0 }
         #expect(controller.presentingViewController === host)
     }
@@ -96,7 +96,7 @@ struct SheetLifecycleTests {
         try await host.presentForTesting(previous)
         previous.dismiss(animated: true)
         let (lifecycle, controller, recorder) = makeLifecycle()
-        lifecycle.present(from: host)
+        lifecycle.present(from: host, as: .transient)
         #expect(lifecycle.isPresentedOrPending, "出すのを待っている間に、出していないことになりました")
 
         lifecycle.close(notifiesWillClose: false)

@@ -43,7 +43,8 @@ final class PostListStyle {
     ///   - joinsNext: 下の行と線でつながっている行。1つの会話として見せるため、下の区切り線を出さない。
     func separator(_ base: UIListSeparatorConfiguration, isFirst: Bool, isLast: Bool, leading: CGFloat? = nil, joinsNext: Bool = false) -> UIListSeparatorConfiguration {
         var separator = base
-        guard settings.appearance.showsSeparators else {
+        let values = renderSettings.read()
+        guard values.post.row.showsSeparators else {
             separator.topSeparatorVisibility = .hidden
             separator.bottomSeparatorVisibility = .hidden
             return separator
@@ -54,7 +55,7 @@ final class PostListStyle {
         if isLast || joinsNext {
             separator.bottomSeparatorVisibility = .hidden
         }
-        let insets = NSDirectionalEdgeInsets(top: 0, leading: leading ?? settings.postSeparatorLeading, bottom: 0, trailing: 0)
+        let insets = NSDirectionalEdgeInsets(top: 0, leading: leading ?? values.postSeparatorLeading, bottom: 0, trailing: 0)
         separator.topSeparatorInsets = insets
         separator.bottomSeparatorInsets = insets
         return separator
@@ -82,7 +83,8 @@ final class PostListStyle {
             _ = settings.postActionBarLayout
             // アニメーションを再生するかは、選ぶまでサーバーの値に従うため、読めた値が変わったときも再描画する。
             _ = settings.serverAutoplaysAnimations
-            // メディアの表示も、選ぶまでサーバーの値に従う。
+            // メディアの表示も、選ぶまでサーバーの値に従う。値は読まず、変わったら描き直すために見張るだけ。
+            // scialint:disable:next appearance_read_outside_reads
             _ = settings.mediaDisplay
             _ = settings.accentColor.underlinesLinks
             _ = settings.customEmojiDisplays

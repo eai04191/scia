@@ -108,7 +108,7 @@ public final class SearchModel {
     public func attach(_ display: any TimelineDisplay) {
         self.display = display
         guard !isStopped else { return }
-        render(arrived: true)
+        render(arrived: true, cause: .background)
     }
 
     /// 結果のリストでpull to refreshしたときに、同じ語でもう一度探す。読めるまでは、前の結果を残す。
@@ -140,7 +140,7 @@ public final class SearchModel {
             states[category] = .loading
             loadInitial(category, generation: generation, isRefresh: false, purpose: .action)
         }
-        render(arrived: true)
+        render(arrived: true, cause: .background)
     }
 
     /// 末尾が近づいたときに呼ぶ（どこまで近づいたらかは`TimelineLoadTrigger.isApproachingEnd(displaying:count:)`）。続きを読む。
@@ -162,7 +162,7 @@ public final class SearchModel {
             for category in categories {
                 states[category] = .loading
             }
-            render(arrived: true)
+            render(arrived: true, cause: .background)
         }
         if isResolvingURL {
             let task = run(purpose) { model in
@@ -174,7 +174,7 @@ public final class SearchModel {
                         model.states[category] = .loaded
                         model.nextFailures[category] = nil
                     }
-                    model.render(arrived: true)
+                    model.render(arrived: true, cause: .background)
                     model.logger.info("resolve url done accounts=\(results.accounts.count, privacy: .public) statuses=\(results.statuses.count, privacy: .public)")
                     if !isRefresh {
                         model.reportFound(in: results)
@@ -186,7 +186,7 @@ public final class SearchModel {
                             model.states[category] = .failed(presentation)
                         }
                     }
-                    model.render()
+                    model.render(cause: .background)
                 }
             }
             return task.map { [$0] } ?? []
@@ -203,7 +203,7 @@ public final class SearchModel {
                 model.states[category] = .loaded
                 // 先頭から再読み込みしたので、前の続きの読み込みの失敗はもう関係しない。
                 model.nextFailures[category] = nil
-                model.render(arrived: true)
+                model.render(arrived: true, cause: .background)
                 model.logger.info("loadInitial done category=\(category.rawValue, privacy: .public) count=\(pager.count, privacy: .public)")
                 if !isRefresh, category == .accounts, case .handle = model.input,
                    let account = pager.accounts.first(where: { model.input.names($0, on: model.credential) }) {
@@ -217,7 +217,7 @@ public final class SearchModel {
                         model.states[category] = .failed(presentation)
                     }
                 }
-                model.render(arrived: true)
+                model.render(arrived: true, cause: .background)
             }
         }
     }
@@ -244,12 +244,12 @@ public final class SearchModel {
         run(purpose) { model in
             do {
                 guard let added = try await pager.loadNext(), generation == model.generation, !model.isStopped else { return }
-                model.render()
+                model.render(cause: .background)
                 model.logger.info("loadNext done category=\(category.rawValue, privacy: .public) added=\(added, privacy: .public) reachedEnd=\(pager.reachedEnd, privacy: .public)")
             } catch {
                 guard generation == model.generation else { return }
                 model.handle(error, during: "loadNext \(category.rawValue)") { model.nextFailures[category] = $0 }
-                model.render()
+                model.render(cause: .background)
             }
         }
     }
@@ -270,13 +270,13 @@ public final class SearchModel {
     /// 投稿の中身を変える。
     public func updateStatus(_ id: Status.ID, _ transform: (Status) -> Status) {
         guard !isStopped, pagers[.statuses]?.updateStatus(id, transform) == true else { return }
-        render()
+        render(cause: .background)
     }
 
     /// 削除した投稿を除く。使う人の操作の結果なので、閉じる動きで消す。
     public func removeStatus(_ id: Status.ID) {
         guard !isStopped, pagers[.statuses]?.removeStatuses(where: { $0.id == .status(id) || $0.id == .unreadable(id) }) == true else { return }
-        render(animatesRemoval: true)
+        render(cause: .userAction)
     }
 
     /// ミュートかブロックした相手の投稿を除く。使う人の操作の結果なので、閉じる動きで消す。再読み込みすれば、サーバーが除いた結果に戻る。
@@ -285,12 +285,12 @@ public final class SearchModel {
             guard case .status(let status) = entry else { return false }
             return status.account.id == id || status.reblog?.account.id == id
         }) == true else { return }
-        render(animatesRemoval: true)
+        render(cause: .userAction)
     }
 
     /// 今の状態から並びと、リスト全体とフッターの状態を作って伝える。
     /// - Parameter arrived: 種類の結果が届いた。届いた種類はほかの種類の上に入ることがあり、行を基準に保つと、最上部にいても先に届いた種類の位置に留まって、上に入った結果が画面の外に出るため、スクロール位置をそのまま保つ。
-    private func render(arrived: Bool = false, animatesRemoval: Bool = false) {
+    private func render(arrived: Bool = false, cause: TimelineChangeCause) {
         var entries: [TimelineEntry] = []
         for category in categories {
             guard let pager = pagers[category] else { continue }
@@ -312,17 +312,17 @@ public final class SearchModel {
             // 結果が届くか失敗したら、引き継いだ行はもう出さない。
             carried[category] = nil
         }
-        if animatesRemoval {
-            display?.show(entries, animatesRemoval: true)
+        if cause.animatesRemoval {
+            display?.show(entries, cause: .userAction)
         } else if isSettlingSubmission {
             display?.transition(to: entries)
             if !categories.contains(where: { states[$0] == .loading || states[$0] == nil }) {
                 isSettlingSubmission = false
             }
         } else if arrived {
-            display?.setEntries(entries, keeping: nil, placingAtTop: nil, keepsOffset: true, animatesRemoval: false, keepingRowContentsOf: nil)
+            display?.setEntries(entries, keeping: nil, placingAtTop: nil, keepsOffset: true, cause: .background, keepingRowContentsOf: nil)
         } else {
-            display?.show(entries, keeping: display?.currentAnchorID())
+            display?.show(entries, keeping: display?.currentAnchorID(), cause: .background)
         }
         display?.setContentState(contentState(isEmpty: entries.isEmpty))
         // 行がないときは、見つからなかったことをリストの全面に出す。フッターの終わりの文にも同じ文が出て重なるため、終わりを出さない。

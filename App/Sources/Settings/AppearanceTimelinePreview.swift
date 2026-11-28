@@ -53,7 +53,7 @@ final class AppearanceTimelinePreviewController: UIViewController {
         let added = entries.filter { entry in !self.entries.contains { $0.id == entry.id } }
         let isFirst = self.entries.isEmpty
         self.entries = entries
-        timeline.setEntries(entries)
+        timeline.setEntries(entries, cause: .background)
         guard !isFirst else { return }
         switch added.first {
         case .status(let status)?: timeline.scrollToStatus(status.id, at: .top)

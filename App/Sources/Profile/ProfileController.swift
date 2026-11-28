@@ -260,7 +260,7 @@ final class ProfileController {
                 self?.afterTransition { controller in
                     controller.observeHeaderContent()
                     controller.applyFeaturedShelvesSetting()
-                    controller.showEntries()
+                    controller.showEntries(cause: .background)
                     controller.revealListIfReady()
                 }
             }
@@ -284,7 +284,7 @@ final class ProfileController {
     func start() {
         // ヘッダーはタイムラインの区切りに載るため、空のタイムラインを入れて区切りを作り、画面が移り始める前から出しておく。
         // 読み込みの結果は移り終わるまで待たせるので、ここで入れないと、移る間は何もない画面が流れてくる。
-        showEntries()
+        showEntries(cause: .background)
         loadProfile()
         loadInitial()
         waitForRelationship()
@@ -318,13 +318,13 @@ final class ProfileController {
     /// 投稿への操作の結果を、固定された投稿とタイムラインに反映する。
     func updateStatus(_ id: Status.ID, _ transform: (Status) -> Status) {
         guard store.updateStatus(id, transform) else { return }
-        showEntries()
+        showEntries(cause: .background)
     }
 
     /// 削除した投稿を、固定された投稿とタイムラインから除く。
     func removeStatus(_ id: Status.ID) {
         guard store.removeStatus(id) else { return }
-        showEntries(animatesRemoval: true)
+        showEntries(cause: .userAction)
     }
 
     /// ユーザーのメニューで変えた関係を反映する。フォローを変えたら、フォロワー数のためにアカウントを再読み込みする。
@@ -413,7 +413,7 @@ final class ProfileController {
             logger.error("profile read new failed: \(SciaLog.describe(error), privacy: .public)")
         }
         showGapStates()
-        showEntries()
+        showEntries(cause: .background)
     }
 
     /// 固定を変えたあとに、固定された投稿を再読み込みする。外した投稿は、使う人の操作の結果なので、閉じて詰める動きで消す。
@@ -422,7 +422,7 @@ final class ProfileController {
         run(.action) { controller in
             do {
                 try await controller.store.reloadPinned()
-                controller.afterTransition { $0.showEntries(animatesRemoval: true) }
+                controller.afterTransition { $0.showEntries(cause: .userAction) }
             } catch {
                 controller.logger.error("profile pinned reload failed: \(SciaLog.describe(error), privacy: .public)")
             }
@@ -452,7 +452,7 @@ final class ProfileController {
         run(.action) { controller in
             do {
                 try await controller.store.reloadFeatured()
-                controller.afterTransition { $0.showEntries() }
+                controller.afterTransition { $0.showEntries(cause: .background) }
             } catch {
                 controller.logger.error("profile featured reload failed: \(SciaLog.describe(error), privacy: .public)")
             }
@@ -493,10 +493,10 @@ final class ProfileController {
             showsRelationshipActivity: isRelationshipSlow,
             tab: store.tab,
             postsFilter: store.postsFilter,
-            avatarShape: settings.avatarShape,
-            animatesAvatar: settings.animatesAvatars,
-            animatesCustomEmojis: settings.animatesCustomEmojis,
-            glyphLanguage: settings.glyphLanguageIdentifier(),
+            avatarShape: reads.avatar.shape,
+            animatesAvatar: reads.avatar.animates,
+            animatesCustomEmojis: reads.text.emojis.animatesCustom,
+            text: reads.text,
             // ローカルのアカウントのacctには@以降が付かない。
             isRemote: account.acct.contains("@"),
             privateNote: store.relationship?.note ?? "",
@@ -509,8 +509,8 @@ final class ProfileController {
     }
 
     /// - Parameter replacing: タイムラインを切り替えた。タブを選択した場所に残し、その下の中身だけを差し替える。
-    /// - Parameter animatesRemoval: 使う人の操作で行を消した。消える行を閉じる動きで消す。
-    private func showEntries(replacing: Bool = false, animatesRemoval: Bool = false) {
+    /// - Parameter cause: 並びを変える原因。使う人の操作の結果なら、消える行を閉じる動きで消す。
+    private func showEntries(replacing: Bool = false, cause: TimelineChangeCause) {
         // 固定された投稿の棚とその下のタブは、タイムラインと一緒に出す。棚はタブより上にあるので、どちらのタブでも出す。
         let isRevealed = listReveal == .revealed
         // 一度出したら隠し直さない。最初のタイムラインを読めなかったときは、タイムラインより先にタブを出している（`showListFailure`）。
@@ -521,17 +521,17 @@ final class ProfileController {
             endorsements: ProfileEndorsementsShelfView.Content(
                 accounts: isRevealed && settings.showsProfileEndorsements ? store.endorsements : [],
                 hasMore: store.hasMoreEndorsements,
-                avatarShape: settings.avatarShape,
-                animatesAvatars: settings.animatesAvatars,
-                animatesCustomEmojis: settings.animatesCustomEmojis,
-                glyphLanguage: settings.glyphLanguageIdentifier(),
+                avatarShape: reads.avatar.shape,
+                animatesAvatars: reads.avatar.animates,
+                animatesCustomEmojis: reads.text.emojis.animatesCustom,
+                text: reads.text,
                 emojiDisplays: settings.customEmojiDisplays
             )
         )
         if changesSections || changesPinned || changesFeatured {
             viewController?.headerDidChangeSize()
         }
-        viewController?.setEntries(listReveal == .revealed ? shownEntries() : [], keepsOffset: replacing, animatesRemoval: animatesRemoval)
+        viewController?.setEntries(listReveal == .revealed ? shownEntries() : [], keepsOffset: replacing, cause: cause)
     }
 
     /// 固定された投稿の棚を今の状態にする。棚にも、タイムラインの行と同じサーバーのフィルターの警告とぼかしを当てる。
@@ -541,7 +541,7 @@ final class ProfileController {
         let items = listReveal == .revealed && settings.separatesProfilePinned
             ? store.pinned.map { ProfileShelfItem(status: $0, verdict: store.filtering.verdict(for: $0), covers: viewController.mediaCovers, settings: settings, tuning: viewController.tuning, network: viewController.network) }
             : []
-        return header.setPinned(items, glyphLanguage: settings.glyphLanguageIdentifier())
+        return header.setPinned(items, text: reads.text)
     }
 
     /// 固定された投稿を棚に分けないときは、「投稿」のタイムラインの先頭に並べる。同じ投稿が下にも並ぶので、IDの違う行にする。
@@ -568,7 +568,7 @@ final class ProfileController {
                 }
                 controller.listReveal = .revealed
                 controller.shelvesWaitTask?.cancel()
-                controller.showEntries(replacing: true)
+                controller.showEntries(replacing: true, cause: .background)
                 // 待つ間に別のタイムラインへ切り替えていたら、フッターはそのタイムラインの読み込み中や失敗の表示のまま残す。
                 if controller.shownTimeline === controller.store.timeline {
                     controller.viewController?.setFooterState(controller.shownTimeline.reachedEnd ? .reachedEnd : .idle)
@@ -691,7 +691,7 @@ final class ProfileController {
                         controller.revealListIfReady()
                         return
                     }
-                    controller.showEntries(replacing: true)
+                    controller.showEntries(replacing: true, cause: .background)
                     controller.viewController?.setFooterState(timeline.reachedEnd ? .reachedEnd : .idle)
                 }
             } catch {
@@ -710,7 +710,7 @@ final class ProfileController {
         run(purpose) { controller in
             do {
                 guard try await timeline.loadOlder() != nil, timeline === controller.store.timeline else { return }
-                controller.showEntries()
+                controller.showEntries(cause: .background)
                 controller.viewController?.setFooterState(timeline.reachedEnd ? .reachedEnd : .idle)
             } catch {
                 guard timeline === controller.store.timeline else { return }
@@ -748,7 +748,7 @@ final class ProfileController {
         }
         await profile
         showGapStates()
-        showEntries()
+        showEntries(cause: .background)
     }
 
     private func refreshProfile() async {
@@ -772,7 +772,7 @@ final class ProfileController {
                 guard timeline === controller.store.timeline else { return }
                 controller.showGapStates()
                 guard added != nil else { return }
-                controller.viewController?.setEntries(controller.shownEntries(), keeping: anchorID)
+                controller.viewController?.setEntries(controller.shownEntries(), keeping: anchorID, cause: .background)
             } catch {
                 guard timeline === controller.store.timeline else { return }
                 controller.logger.error("profile gap failed: \(SciaLog.describe(error), privacy: .public)")
@@ -833,7 +833,7 @@ final class ProfileController {
         if let button = source as? ProfileFollowButton {
             sheet.popoverPresentationController?.sourceRect = button.capsuleFrame
         }
-        viewController?.presentOnFrontmost(sheet)
+        viewController?.presentOnFrontmost(sheet, as: .transient)
     }
 
     private func toggleFollow() {
@@ -861,3 +861,10 @@ final class ProfileController {
 
 /// プロフィールの投稿はSciaCoreのモデルを持たず、ここで`ProfileStore`を描くので、このコントローラーを一覧として登録する。
 extension ProfileController: SessionStatusList {}
+
+extension ProfileController {
+    /// プロフィールの画面の、読む見た目の項目（docs/appearance.mdの「設定の画面の作り方」）。
+    var reads: ProfileAppearance {
+        ProfileAppearance(AppearanceSource(settings: settings))
+    }
+}

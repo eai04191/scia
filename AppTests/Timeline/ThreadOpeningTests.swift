@@ -18,7 +18,7 @@ struct ThreadOpeningTests {
     private func openThread(atWindowY windowY: CGFloat) throws -> TimelineHarness {
         try TimelineHarness { [focus] viewController in
             viewController.threadFocusID = focus.id
-            viewController.setEntries([.status(focus)])
+            viewController.setEntries([.status(focus)], cause: .background)
             viewController.placeOnAppearing(.status(focus.id), atWindowY: windowY)
         }
     }
@@ -27,7 +27,7 @@ struct ThreadOpeningTests {
     private func loadContext(into harness: TimelineHarness, ancestorCount: Int) {
         let ancestors = StatusFactory.make(count: ancestorCount, startingAt: 900).reversed()
         let replies = StatusFactory.make(count: 5, startingAt: 1_100).reversed()
-        harness.viewController.setEntries((ancestors + [focus] + replies).map(TimelineEntry.status), keeping: focusID)
+        harness.viewController.setEntries((ancestors + [focus] + replies).map(TimelineEntry.status), keeping: focusID, cause: .background)
         harness.viewController.releaseOpeningInset()
         harness.collectionView.layoutIfNeeded()
     }
@@ -106,7 +106,7 @@ struct ThreadOpeningTests {
         let harness = try TimelineHarness { viewController in
             viewController.threadFocusID = reply.id
             viewController.hidesReplyLabelBelowParent = true
-            viewController.setEntries([.status(reply)])
+            viewController.setEntries([.status(reply)], cause: .background)
             viewController.placeOnAppearing(.status(reply.id), atWindowY: 500)
         }
         defer { harness.tearDown() }
@@ -114,7 +114,7 @@ struct ThreadOpeningTests {
         let openedHeight = opened.bounds.height
         #expect((opened.contentConfiguration as? PostContentConfiguration)?.context != nil)
 
-        harness.viewController.setEntries([parent, reply, replyToFocus].map(TimelineEntry.status), keeping: focusID)
+        harness.viewController.setEntries([parent, reply, replyToFocus].map(TimelineEntry.status), keeping: focusID, cause: .background)
         harness.viewController.releaseOpeningInset()
         harness.collectionView.layoutIfNeeded()
 
@@ -133,7 +133,7 @@ struct ThreadOpeningTests {
         harness.viewController.reconfigure([focusID])
         harness.viewController.toggleActionBar(for: focusID)
         let ancestors = StatusFactory.make(count: 30, startingAt: 900).reversed()
-        harness.viewController.setEntries((ancestors + [focus]).map(TimelineEntry.status), keeping: focusID)
+        harness.viewController.setEntries((ancestors + [focus]).map(TimelineEntry.status), keeping: focusID, cause: .background)
         harness.viewController.releaseOpeningInset()
 
         harness.viewController.toggleActionBar(for: focusID)

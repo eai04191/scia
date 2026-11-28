@@ -81,9 +81,6 @@ struct PostTypography: Equatable {
             }
         }
 
-        /// 太さの項目。アイコンの大きさの項目のように、太さを持たない役割ではnil。
-        var weightSetting: AppearanceValue? { text?.weight }
-
         /// 大きさの項目。
         var setting: AppearanceValue {
             switch self {
@@ -115,17 +112,84 @@ struct PostTypography: Equatable {
 
     @MainActor
     init(settings: AppSettings) {
-        self.init { settings.value(of: $0) }
+        self.init(AppearanceSource(settings: settings))
     }
 
-    private init(value: (AppearanceValue) -> Double) {
-        offsets = Dictionary(uniqueKeysWithValues: Role.allCases.map { ($0, CGFloat(value($0.setting))) })
-        weights = Dictionary(uniqueKeysWithValues: Role.allCases.compactMap { role in role.weightSetting.map { (role, TextWeight(value: value($0))) } })
-        unicodeEmojiScales = Dictionary(uniqueKeysWithValues: Role.allCases.compactMap { role in role.text?.emojiScale.map { (role, CGFloat(value($0))) } })
+    @MainActor
+    private init(_ source: AppearanceSource) {
+        self.init(post: PostRowAppearance(source), quote: QuoteRowAppearance(source), notification: NotificationRowAppearance(source))
+    }
+
+    /// 部品ごとの読む型から作る（docs/appearance.mdの「設定の画面の作り方」）。役割ごとに、その文字を持つ部品の読む型から読む。
+    @MainActor
+    init(post: PostRowAppearance, quote: QuoteRowAppearance, notification: NotificationRowAppearance) {
+        var offsets: [Role: CGFloat] = [:]
+        var weights: [Role: TextWeight] = [:]
+        var unicodeEmojiScales: [Role: CGFloat] = [:]
+        for role in Role.allCases {
+            switch Self.source(of: role, post: post, quote: quote, notification: notification) {
+            case .text(let text):
+                offsets[role] = CGFloat(text.size)
+                weights[role] = TextWeight(value: text.weight)
+                if role.text?.emojiScale != nil {
+                    unicodeEmojiScales[role] = CGFloat(text.emojis.unicodeScale)
+                }
+            case .symbol(let size):
+                offsets[role] = CGFloat(size)
+            }
+        }
+        // 本文のほかの役割の大きさは本文との差なので、本文の大きさは本文の部品から読む。
+        offsets[.body] = CGFloat(post.body.text.size)
+        self.offsets = offsets
+        self.weights = weights
+        self.unicodeEmojiScales = unicodeEmojiScales
+    }
+
+    private enum Source {
+        case text(TextAppearance)
+        /// アイコンの大きさ。本文との差。
+        case symbol(Double)
+    }
+
+    @MainActor
+    private static func source(of role: Role, post: PostRowAppearance, quote: QuoteRowAppearance, notification: NotificationRowAppearance) -> Source {
+        switch role {
+        case .body: .text(post.body.text)
+        case .namePrimary: .text(post.name.text)
+        case .nameSecondary: .text(post.handle.text)
+        case .time: .text(post.time.text)
+        case .context: .text(post.contextText.name)
+        case .contextSecondary: .text(post.contextText.secondary)
+        case .contextLabel: .text(post.contextText.label)
+        case .spoilerButton: .text(post.spoiler.button)
+        case .linkCardTitle: .text(post.linkCard.title)
+        case .linkCardDetail: .text(post.linkCard.detail)
+        case .pollFooter: .text(post.poll.footer)
+        case .reaction: .text(post.reactions.text)
+        case .filterNote: .text(post.filterNote.text)
+        case .xPostName: .text(quote.name.text)
+        case .xPostHandle: .text(quote.handle.text)
+        case .xPostBody: .text(quote.body.text)
+        case .contextSymbol: .symbol(post.contextSymbol.symbolSize)
+        case .visibility: .symbol(post.visibility.symbolSize)
+        case .edited: .text(post.edited.text)
+        case .attachmentSymbols: .symbol(post.attachmentSymbols.symbolSize)
+        case .spoiler: .text(post.spoiler.spoiler)
+        case .spoilerText: .text(post.spoilerText.text)
+        case .filterWarning: .text(post.filterWarning.warning)
+        case .filterWarningButton: .text(post.filterWarning.button)
+        case .pollOption: .text(post.poll.option)
+        case .notificationHeader: .text(notification.header.text)
+        case .notificationSymbol: .symbol(notification.symbol.size)
+        case .notificationContext: .text(notification.context.text)
+        case .notificationAccount: .text(notification.handle.text)
+        case .notificationQuotedBody: .text(notification.body.text)
+        case .notificationQuotedNote: .text(notification.quoteNote.text)
+        }
     }
 
     /// どの値も既定値の文字。
-    static let standard = PostTypography { $0.defaultValue }
+    @MainActor static let standard = PostTypography(AppearanceSource.defaults())
 
     /// 役割の、カスタム絵文字でない絵文字の倍率。絵文字の入りえない役割は1。
     /// `RichTextRenderer`で描かない文字（リンクカードなど）に使う。`RichTextRenderer`で描く文字は、テキストの絵文字の設定で描き手が当てる。

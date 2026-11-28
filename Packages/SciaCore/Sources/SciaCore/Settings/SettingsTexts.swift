@@ -298,6 +298,25 @@ public enum SettingsTexts {
 
         /// 画面の最後に置く、普通は触らない細部の項目を開く行。決まりはdocs/appearance.mdの「詳しい項目」にある。
         public static let detailItems = "詳しい項目"
+        /// 投稿のメディアをそのまま描く部品の名前。投稿のメディアに従う行の名前にする。
+        public static let pinnedStatusMedia = "固定された投稿のメディア"
+        public static let quoteMedia = "引用のメディア"
+        public static let editHistoryMedia = "編集履歴のメディア"
+        public static let scheduledStatusMedia = "予約投稿のメディア"
+
+        /// 設定の分類の画面（プロフィールなど）で、持ち主に従う見た目の項目の行を並べるセクションの見出し。
+        public static let followSection = "見た目"
+
+        /// 持ち主に従う項目の行の、名前の下に添える、値を変える画面への経路。設定の分類から始め、名前は括弧で囲まない（プリセットの比較の見出しと同じ書き方）。
+        public static func followPath(_ owner: AppearancePage) -> PathText {
+            let display = SettingsPage.display.title()
+            let path = switch owner {
+            case .global: [display, owner.title]
+            case .part, .group: [display, SettingsPage.appearance.title(), owner.title]
+            case .quotePart, .quoteBox: [display, SettingsPage.quoteAppearance.title(), owner.title]
+            }
+            return PathText(before: "", path: path, after: "")
+        }
         /// 名前を付けた値から選ぶ項目で、数値を打つ選択肢。
         public static let customValue = "カスタム"
         /// 読んでいるプリセットが変えた項目を、親のプリセット（`name`）の値に従わせるメニューの項目。選択したあとも、親を変えれば一緒に変わる。

@@ -181,6 +181,8 @@ private struct CatalogBuilder {
             for page in AppearancePage.all {
                 add(page.choices.map(choiceEntry) + page.values.map(valueEntry), to: here + [page.title])
             }
+        case .globalAppearance:
+            add(AppearancePage.global.choices.map(choiceEntry) + AppearancePage.global.values.map(valueEntry), to: here)
         case .quoteAppearance:
             add([
                 Entry(title: SettingsTexts.Appearance.layoutSection, keys: [AppSettings.Keys.quoteLayout], read: { settings in

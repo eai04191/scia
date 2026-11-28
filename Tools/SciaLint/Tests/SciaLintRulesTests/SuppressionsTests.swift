@@ -3,6 +3,11 @@ import Testing
 
 @Suite struct SuppressionsTests {
     private let path = "App/Sources/SessionController.swift"
+    /// 処理を始める行を、セッションの持ち物の型の関数の中に置く。行の番号は、`source`の行の番号に2を足したものになる。
+    private func lint(_ source: String) -> [Violation] {
+        let wrapped = "extension Owner {\nfunc start() {\n\(source)\n}\n}"
+        return Linter.lint(source: wrapped, path: path, rules: [.sessionTaskOutsideScope(owners: ["Owner"])])
+    }
 
     @Test func disablesTheNextLine() {
         let source = """
@@ -10,7 +15,7 @@ import Testing
         Task {}
         Task {}
         """
-        #expect(Linter.lint(source: source, path: path, rules: [.sessionTaskOutsideScope]).map(\.line) == [3])
+        #expect(lint(source).map(\.line) == [5])
     }
 
     @Test func disablesARegion() {
@@ -20,14 +25,14 @@ import Testing
         // scialint:enable session_task_outside_scope
         Task {}
         """
-        #expect(Linter.lint(source: source, path: path, rules: [.sessionTaskOutsideScope]).map(\.line) == [4])
+        #expect(lint(source).map(\.line) == [6])
     }
 
     @Test func disablesTheSameLine() {
         let source = """
         Task {} // scialint:disable:this session_task_outside_scope
         """
-        #expect(Linter.lint(source: source, path: path, rules: [.sessionTaskOutsideScope]).isEmpty)
+        #expect(lint(source).isEmpty)
     }
 
     @Test func reportsUnknownRules() {
@@ -35,6 +40,6 @@ import Testing
         // scialint:disable:next session_task_outside_scop
         Task {}
         """
-        #expect(Linter.lint(source: source, path: path, rules: [.sessionTaskOutsideScope]).map(\.rule) == ["scialint", "session_task_outside_scope"])
+        #expect(lint(source).map(\.rule) == ["scialint", "session_task_outside_scope"])
     }
 }

@@ -16,13 +16,13 @@ struct ModerationLinks: View {
     let context: ModerationScreenContext
 
     var body: some View {
-        NavigationLink(ModerationTexts.mutedAccounts) {
+        NavigationLink(ModerationTexts.mutedAccounts, as: .screen(.accounts(.muted))) {
             accountList(.mutes, title: ModerationTexts.mutedAccounts)
         }
-        NavigationLink(ModerationTexts.blockedAccounts) {
+        NavigationLink(ModerationTexts.blockedAccounts, as: .screen(.accounts(.blocked))) {
             accountList(.blocks, title: ModerationTexts.blockedAccounts)
         }
-        NavigationLink(ModerationTexts.blockedDomains) {
+        NavigationLink(ModerationTexts.blockedDomains, as: .screen(.domainBlocks)) {
             DomainBlocksView(model: context.domainBlocks, blockDomain: context.blockDomain)
         }
     }

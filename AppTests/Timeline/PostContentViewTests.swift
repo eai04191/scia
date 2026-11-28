@@ -558,7 +558,7 @@ extension PostContentViewTests {
     /// 行数で切って描く本文（通知の再掲など）は、最後に見える行の段落が分からないため、最後の段落でなくても大きい絵文字の分を下の余白に含める。
     @Test func truncatedBodyReservesEmojiBelowFromAnyParagraph() {
         let font = UIFont.preferredFont(forTextStyle: .body)
-        var renderer = RichTextRenderer(font: font, textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, language: "ja")
+        var renderer = RichTextRenderer(font: font, textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: "ja", emojiStyle: AppDependencies.settings.global.emojiStyle)
         renderer.unicodeEmojiScale = 4
         let text = renderer.render(RichText(blocks: [
             RichText.Block(inlines: [.text("文😀", [])]),

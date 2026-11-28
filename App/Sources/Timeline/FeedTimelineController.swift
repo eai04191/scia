@@ -6,7 +6,7 @@ import UIKit
 /// ホームや公開タイムラインの画面を組み立て、読み込みとストリーミングを受け持つ`FeedTimelineModel`とTimelineViewControllerをつなぐ。
 /// タブのタイムラインのほか、開いたタイムラインにプッシュするハッシュタグのタイムラインにも使う。
 @MainActor
-final class FeedTimelineController {
+final class FeedTimelineController: SessionOwned {
     private(set) lazy var viewController = TimelineViewController(texts: texts, settings: settings) { [weak model] in await model?.refresh() }
     private let texts: TimelineViewController.Texts
     private let settings: AppSettings

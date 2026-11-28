@@ -239,11 +239,11 @@ final class BatchActionCenter {
                 popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 0, height: 0)
                 popover.permittedArrowDirections = []
             }
-            presenter.present(activity, animated: true)
+            presenter.present(activity, as: .transient, animated: true)
         }
     }
 
     private func present(_ alert: UIAlertController) {
-        notices.presenter?.presentOnFrontmost(alert)
+        notices.presenter?.presentOnFrontmost(alert, as: .transient)
     }
 }

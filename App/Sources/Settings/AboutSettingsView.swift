@@ -16,7 +16,7 @@ struct AboutSettingsView: View {
                 Section {
                     ForEach(section.rows, id: \.self) { row in
                         switch row {
-                        case .page(let page): NavigationLink(page.rowTitle, value: page)
+                        case .page(let page): NavigationLink(page.rowTitle, page: page)
                         case .item(let item): itemRow(item)
                         }
                     }

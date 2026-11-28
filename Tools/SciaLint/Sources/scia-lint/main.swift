@@ -30,6 +30,9 @@ guard unreadable.isEmpty else {
     exit(2)
 }
 paths = paths.filter { path in Linter.rules.contains { $0.appliesTo(path) } }.sorted()
+let sources = Dictionary(uniqueKeysWithValues: paths.compactMap { path in (try? String(contentsOf: root.appending(path: path), encoding: .utf8)).map { (path, $0) } })
+// セッションの持ち物の型は、ファイルをまたいで型の宣言から決める
+let rules = Linter.rules(sessionOwners: SessionOwnership.ownerTypes(in: Array(sources.values)))
 
 // SwiftPMが使うビルド済みのswift-syntaxは、パーサーが遅く、1つずつ読むと全体で10秒かかるので、ファイルごとに並べて調べる
 let reports = Mutex([String?](repeating: nil, count: paths.count))
@@ -39,7 +42,7 @@ DispatchQueue.concurrentPerform(iterations: paths.count) { index in
     let url = root.appending(path: path)
     do {
         let source = try String(contentsOf: url, encoding: .utf8)
-        let lines = Linter.lint(source: source, path: path).map { violation in
+        let lines = Linter.lint(source: source, path: path, rules: rules).map { violation in
             "\(url.path):\(violation.line):\(violation.column): error: \(violation.message) (\(violation.rule))"
         }
         reports.withLock { $0[index] = lines.joined(separator: "\n") }
@@ -48,11 +51,24 @@ DispatchQueue.concurrentPerform(iterations: paths.count) { index in
     }
 }
 
+// docs/app-url.mdの書き漏れは、行き先と設定の画面と見た目の分類の宣言から集めて調べる
+let destinationPath = "Packages/SciaCore/Sources/SciaCore/Navigation/AppDestination.swift"
+let groupPaths = ["Packages/SciaCore/Sources/SciaCore/Settings/AppearancePage.swift", "Packages/SciaCore/Sources/SciaCore/Settings/NotificationAppearancePage.swift"]
+let docsURL = root.appending(path: "docs/app-url.md")
+var appURLDocs: [String] = []
+if let destination = sources[destinationPath], let docs = try? String(contentsOf: docsURL, encoding: .utf8) {
+    appURLDocs = AppURLDocs.missingNames(destination: destination, groupSources: groupPaths.compactMap { sources[$0] }, docs: docs).map { name in
+        "\(docsURL.path):1:1: error: 開ける画面の\(name)を、docs/app-url.mdの「開ける画面」に書いていない (\(AppURLDocs.id))"
+    }
+} else {
+    failures.withLock { $0.append("error: \(destinationPath)かdocs/app-url.mdを読めない") }
+}
+
 let failed = failures.withLock { $0 }
 for failure in failed {
     FileHandle.standardError.write(Data((failure + "\n").utf8))
 }
-let output = reports.withLock { $0.compactMap { $0 }.filter { !$0.isEmpty } }
+let output = reports.withLock { $0.compactMap { $0 }.filter { !$0.isEmpty } } + appURLDocs
 for report in output {
     print(report)
 }

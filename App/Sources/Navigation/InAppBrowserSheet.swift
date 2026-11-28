@@ -144,7 +144,7 @@ final class InAppBrowserSheet: UIViewController {
 
     /// シートを出し始めたあとに呼んで、帯の下にSafariを重ね、その上にSafariのバーの引ける範囲を重ねる。シートと一緒に上がってくるよう、Safariは動かさずに出す。
     func presentSafari() {
-        if let safari { area.present(safari, animated: false) }
+        if let safari { area.present(safari, as: .transient, animated: false) }
         // 待ってから動かすと、出したあとにSafariが下がって見えるため、すぐ置く。
         if let height = sheetPresentation?.safariSheetHeight { placeSafari(sheetHeight: height) }
         let width = view.bounds.width

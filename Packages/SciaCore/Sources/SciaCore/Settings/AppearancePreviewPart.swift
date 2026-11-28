@@ -8,6 +8,10 @@ public enum AppearancePreviewPart: Hashable, CaseIterable, Sendable {
     case rowPaddingTrailing
     case contextSymbol
     case contextAvatar
+    /// フォロー一覧などの人の行のアバター。
+    case accountRowAvatar
+    /// フォロー一覧などの人の行の名前。
+    case accountRowName
     /// 投稿のコンテキストの文字の全体。
     case contextLine
     /// 投稿のコンテキストの文字の、名前の部分。添える部分がなければ全体。

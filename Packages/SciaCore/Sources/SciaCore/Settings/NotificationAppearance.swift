@@ -41,6 +41,7 @@ public enum NotificationAppearanceCatalog {
         AppearanceGroup(id: "account", title: "フォローなどのハンドル", values: []),
         AppearanceGroup(id: "quoted", title: "お気に入りやブーストで再掲する投稿", values: [quotedThumbnailSize, quotedThumbnailSpacing]),
         AppearanceGroup(id: "context", title: "メンションなどのコンテキスト", values: []),
+        AppearanceGroup(id: "row", title: "余白", values: []),
     ]
 
     /// 「通知の見た目」の数値の項目。テキストの項目を含む。

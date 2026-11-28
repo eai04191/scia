@@ -48,7 +48,7 @@ struct FrontmostPresenterTests {
         try #require(sheet.isBeingDismissed)
 
         let alert = makeAlert()
-        root.presentOnFrontmost(alert)
+        root.presentOnFrontmost(alert, as: .transient)
         #expect(alert.presentingViewController == nil, "閉じている途中に出しました")
 
         try await clock.runUntilIdle()
@@ -67,7 +67,7 @@ struct FrontmostPresenterTests {
         try #require(upper.isBeingDismissed)
 
         let alert = makeAlert()
-        root.presentOnFrontmost(alert)
+        root.presentOnFrontmost(alert, as: .transient)
 
         try await clock.runUntilIdle()
         #expect(isShown(alert))
@@ -85,8 +85,8 @@ struct FrontmostPresenterTests {
 
         let first = UIViewController()
         let second = makeAlert()
-        root.presentOnFrontmost(first)
-        root.presentOnFrontmost(second)
+        root.presentOnFrontmost(first, as: .transient)
+        root.presentOnFrontmost(second, as: .transient)
 
         try await clock.runUntilIdle()
         #expect(isShown(first))
@@ -102,7 +102,7 @@ struct FrontmostPresenterTests {
         try await root.presentForTesting(sheet, advancing: clock)
 
         let alert = makeAlert()
-        root.presentOnFrontmost(alert)
+        root.presentOnFrontmost(alert, as: .transient)
         #expect(alert.presentingViewController === sheet)
 
         try await clock.runUntilIdle()

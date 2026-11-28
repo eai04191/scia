@@ -42,6 +42,7 @@ public enum PostLayoutEditorTexts {
         case .quoteSpoiler: "引用元の注意書き"
         case .quoteFilterWarning: "引用元のフィルターの警告"
         case .quoteNote: "引用元の投票"
+        case .accountRow: "ユーザーの一覧"
         }
     }
 

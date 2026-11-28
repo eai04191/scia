@@ -962,7 +962,7 @@ final class SessionController {
     /// 投稿欄の書いているアカウントのアバターは切り抜いた画像で持つので、アバターの角の丸みが変わったら切り抜き直す。
     private func observeAvatarShape() {
         withObservationTracking {
-            _ = settings.avatarShape
+            _ = settings.global.avatar.shape
         } onChange: { [weak self] in
             Task(.withoutRequests) { @MainActor in
                 guard let self, !self.tasks.isClosed else { return }
@@ -1088,7 +1088,7 @@ final class SessionController {
             // 差し替えると画面が出始めて読み始めるので、その前にバックグラウンドかどうかを伝える。
             profileTabs.setController(controller, for: item)
             // 読んでいる間に奥の画面をプッシュすることはないので、一番下の画面だけを差し替える。
-            navigation.setViewControllers([viewController] + navigation.viewControllers.dropFirst(), animated: false)
+            navigation.replaceRoot(with: viewController, as: .profile(acct: account.acct))
             controller.start()
         }
     }
@@ -1270,7 +1270,7 @@ final class SessionController {
         }
         viewController.onOpenHashtag = { [weak self, weak viewController] name in
             guard let viewController else { return }
-            self?.openFeed(.hashtag(name: name), from: viewController)
+            self?.openFeed(.hashtag(name: name), as: .hashtag(name: name), from: viewController)
         }
         viewController.onOpenThread = { [weak self, weak viewController] status, rowFrame in
             guard let viewController else { return }
@@ -1334,7 +1334,7 @@ final class SessionController {
         case .handle(let acct):
             openProfile(resolvingHandle: acct, from: source)
         case .hashtag(let name, _):
-            openFeed(.hashtag(name: name), from: source)
+            openFeed(.hashtag(name: name), as: .hashtag(name: name), from: source)
         }
     }
 
@@ -1349,7 +1349,7 @@ final class SessionController {
         case .handle(let acct):
             openProfile(resolvingHandle: acct, from: source)
         case .hashtag(let name, _):
-            openFeed(.hashtag(name: name), from: source)
+            openFeed(.hashtag(name: name), as: .hashtag(name: name), from: source)
         }
     }
 
@@ -1358,7 +1358,7 @@ final class SessionController {
     /// ハッシュタグのメニューの「ユーザーの投稿」で、`account`の投稿のうち、ハッシュタグ`name`の付いたものを開いたタイムラインにプッシュする。
     private func openAccountHashtag(_ name: String, of account: Account, from source: UIViewController) {
         let item = TabItem.accountHashtag(accountID: account.id, acct: account.acct, name: name)
-        openFeed(.accountHashtag(accountID: account.id, name: name), texts: .accountHashtag(name: name, acct: account.acct), barItems: [tabToggleItem(for: item)], from: source)
+        openFeed(.accountHashtag(accountID: account.id, name: name), as: .accountHashtag(acct: account.acct, name: name), texts: .accountHashtag(name: name, acct: account.acct), barItems: [tabToggleItem(for: item)], from: source)
     }
 
     /// ハッシュタグのタイムラインの右上に置くボタン。プロフィール画面と同じく、そのハッシュタグのメニューと、タブに足し外しするボタンを並べる。
@@ -1411,7 +1411,7 @@ final class SessionController {
               let destination = tabs.switchTabButton, destination.window === window,
               let source = barItem.frame(in: window), !source.isNull, !source.isEmpty else { return }
         let symbol = TabAddFlight.symbolImage(item.symbolName, tint: window.tintColor, traits: window.traitCollection)
-        let shape = settings.avatarShape
+        let shape = settings.global.avatar.shape
         guard let avatarURL else {
             TabAddFlight.fly(symbol, from: source, to: destination, in: window)
             return
@@ -1444,7 +1444,7 @@ final class SessionController {
             let renamed = item.renamed(text.trimmingCharacters(in: .whitespacesAndNewlines))
             self?.setTabLayout(settings.tabLayout(for: handle).replacing(renamed))
         })
-        presentOnTop(alert, animated: true)
+        presentOnTop(alert, as: .transient, animated: true)
     }
 
     private func showTabLayoutNotice(_ title: String) {
@@ -1453,7 +1453,7 @@ final class SessionController {
 
     /// タイムラインを開いた画面にプッシュし、すぐ読み始めてストリームを購読する。ナビゲーションから外されたら止める。
     @discardableResult
-    private func openFeed(_ feed: TimelineFeed, texts: TimelineViewController.Texts? = nil, barItems: [UIBarButtonItem] = [], from source: UIViewController) -> UIViewController? {
+    private func openFeed(_ feed: TimelineFeed, as destination: AppDestination, texts: TimelineViewController.Texts? = nil, barItems: [UIBarButtonItem] = [], from source: UIViewController) -> UIViewController? {
         guard let navigation = source.navigationController else { return nil }
         let controller = FeedTimelineController(feed: feed, texts: texts, session: session)
         let viewController = controller.viewController
@@ -1467,7 +1467,7 @@ final class SessionController {
         viewController.onRemovedFromParent = { [weak controller] in controller?.stop() }
         controller.showStreamingState(streamingHub.state)
         pushedFeeds.add(controller)
-        navigation.pushViewController(viewController, animated: true)
+        navigation.push(viewController, as: destination)
         controller.start(purpose: .action)
         return viewController
     }
@@ -1631,7 +1631,7 @@ final class SessionController {
         let (controller, viewController) = makeProfile(account, tasks: tasks.child())
         viewController.screenBarItems.append(tabToggleItem(for: .profile(accountID: account.id, acct: account.acct), avatarURL: settings.userDisplays.display(of: account, in: settings).avatarStatic))
         UserAction.openProfile.record()
-        source.navigationController?.pushViewController(viewController, animated: true)
+        source.navigationController?.push(viewController, as: .profile(acct: account.acct))
         controller.start()
     }
 
@@ -1684,7 +1684,7 @@ final class SessionController {
         viewController.navigationItem.subtitle = ownerAcct.map { "@\($0)" }
         UserAction.openAccountList.record()
         configure(viewController)
-        source.navigationController?.pushViewController(viewController, animated: true)
+        source.navigationController?.push(viewController, as: AppDestination(accountList: kind))
         controller.start(purpose: .action)
     }
 
@@ -1720,7 +1720,7 @@ final class SessionController {
         viewController.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak navigation] _ in
             navigation?.dismiss(animated: true)
         })
-        rootViewController.presentOnFrontmost(navigation, animated: true)
+        rootViewController.presentOnFrontmost(navigation, as: .screen(AppDestination(accountList: kind)), animated: true)
     }
 
     private func presentBlockDomain() {
@@ -1803,7 +1803,7 @@ final class SessionController {
             openAccountNotifications(of: request, in: controller.model, from: viewController)
         }
         configure(viewController)
-        source.navigationController?.pushViewController(viewController, animated: true)
+        source.navigationController?.push(viewController, as: .notificationRequests)
         controller.model.start(purpose: .action)
         return (controller, viewController)
     }
@@ -1818,7 +1818,7 @@ final class SessionController {
         notifications.track(controller)
         session.statuses.register(controller.model)
         configure(viewController)
-        source.navigationController?.pushViewController(viewController, animated: true)
+        source.navigationController?.push(viewController, as: .notificationRequest(id: request.id))
         controller.model.start(purpose: .action)
     }
 
@@ -1833,7 +1833,7 @@ final class SessionController {
         shown = controller
         let navigation = AnnouncementsNavigationController(rootViewController: controller)
         presentedAnnouncements = navigation
-        (presenter ?? rootViewController).presentOnFrontmost(navigation, animated: true)
+        (presenter ?? rootViewController).presentOnFrontmost(navigation, as: .screen(.announcements), animated: true)
     }
 
     /// お知らせの画面を、単独のシートかアカウントの画面の中で出している。
@@ -1897,7 +1897,7 @@ final class SessionController {
         case .handle(let acct):
             openProfile(resolvingHandle: acct, from: source)
         case .hashtag(let name, _):
-            openFeed(.hashtag(name: name), from: source)
+            openFeed(.hashtag(name: name), as: .hashtag(name: name), from: source)
         }
     }
 
@@ -1916,16 +1916,21 @@ final class SessionController {
 
     /// 新しく投稿するときの既定の画面をシートで開く。決まりはdocs/account-screen.mdの「投稿のデフォルト」にある。
     func showPostingDefaults() {
-        rootViewController.presentOnFrontmost(PostingDefaultsView.makeSheet(model: postingDefaults, languages: postingDefaultLanguages), animated: true)
+        rootViewController.presentOnFrontmost(PostingDefaultsView.makeSheet(model: postingDefaults, languages: postingDefaultLanguages), as: .screen(.postingDefaults), animated: true)
     }
 
     /// 通知のフィルタリングの設定をシートで開く。
     func showFilters() {
-        rootViewController.presentOnFrontmost(FiltersView.makeSheet(model: filters, now: now, settings: settings), animated: true)
+        rootViewController.presentOnFrontmost(FiltersView.makeSheet(model: filters, now: now, settings: settings), as: .screen(.filters), animated: true)
+    }
+
+    /// `filter`を変えるか、nilなら新しく作るフィルターの編集をシートで開く。
+    private func presentFilterEditor(_ filter: ServerFilter?) {
+        rootViewController.presentOnFrontmost(FiltersView.makeEditorSheet(model: filters, now: now, settings: settings, filter: filter), as: .screen(.filterEditor(id: filter?.id)), animated: true)
     }
 
     func showNotificationPolicy(from presenter: UIViewController? = nil) {
-        (presenter ?? rootViewController).presentOnFrontmost(NotificationPolicyView.makeSheet(model: notificationPolicy), animated: true)
+        (presenter ?? rootViewController).presentOnFrontmost(NotificationPolicyView.makeSheet(model: notificationPolicy), as: .screen(.notificationPolicy), animated: true)
     }
 
     // MARK: - 検索
@@ -1940,7 +1945,7 @@ final class SessionController {
             self?.configure(list)
             return list
         }
-        search.onOpenHashtag = { [weak self] name, source in self?.openFeed(.hashtag(name: name), from: source) }
+        search.onOpenHashtag = { [weak self] name, source in self?.openFeed(.hashtag(name: name), as: .hashtag(name: name), from: source) }
         search.onResultRowSelect = { [weak self] row, model, source in self?.selectSearchResultRow(row, of: model, from: source) }
         search.suggestions = SearchSuggestions(
             client: client,
@@ -1966,7 +1971,7 @@ final class SessionController {
         if let query {
             search.submit(query)
         }
-        navigation.pushViewController(search, animated: true)
+        navigation.push(search, as: .search(query: query))
     }
 
     /// 確定した語の結果のリストを作り、探し始める。「すべて見る」でプッシュする、1つの種類だけの結果に使う。決まりはdocs/search.mdにある。
@@ -1996,10 +2001,10 @@ final class SessionController {
     private func selectSearchResultRow(_ row: SearchRow, of model: SearchModel?, from source: UIViewController) {
         switch row {
         case .hashtag(let hashtag):
-            openFeed(.hashtag(name: hashtag.name), from: source)
+            openFeed(.hashtag(name: hashtag.name), as: .hashtag(name: hashtag.name), from: source)
         case .showAll(let category):
             guard let model else { return }
-            source.navigationController?.pushViewController(makeSearchResults(model.input, scope: .only(category)), animated: true)
+            source.navigationController?.push(makeSearchResults(model.input, scope: .only(category)), as: .searchCategory(query: model.input.query, category: category))
         case .failed(let category, _):
             model?.retry(category)
         case .heading, .action, .recentsHeading, .recent:
@@ -2049,7 +2054,7 @@ final class SessionController {
         controller.start()
         viewController.placeOnAppearing(.status(focus.id), atWindowY: rowFrame.minY)
         guard let navigation = source.navigationController else { return }
-        ThreadPushDelegate.push(viewController, on: navigation, duration: viewController.tuning.value(of: TuningCatalog.threadOpenDuration))
+        ThreadPushDelegate.push(viewController, on: navigation, as: .thread(statusID: focus.id), duration: viewController.tuning.value(of: TuningCatalog.threadOpenDuration))
     }
 
     /// IDしか分からない投稿を読んでから、そのスレッドを開く。待つ間にタブを移ったり、戻ったり、別の画面を開いたりしたら、読めても開かず、失敗も表示しない。
@@ -2108,7 +2113,7 @@ final class SessionController {
         controller.debugField = debugField
         controller.debugCrop = debugCrop
         #endif
-        rootViewController.presentOnFrontmost(controller.wrappedInNavigation())
+        rootViewController.presentOnFrontmost(controller.wrappedInNavigation(), as: .screen(.profileEdit))
     }
 
     /// ログイン中のアカウント。手元にはCredentialしかないため、一度読んだら使い回す。読んでいる途中なら、再送せずにそれを待つ。
@@ -2186,7 +2191,7 @@ final class SessionController {
             }
         }
         sheet = controller
-        (presenter ?? rootViewController).presentOnFrontmost(controller, animated: true)
+        (presenter ?? rootViewController).presentOnFrontmost(controller, as: .screen(.operationStatus), animated: true)
     }
 
     /// 投稿の詳細の画面はまだないため、今見えているタイムライン（ホーム、通知、開いているプロフィール）にあればそこへ動かし、なければ投稿のページを開く。
@@ -2516,7 +2521,7 @@ final class SessionController {
             do {
                 let image = try await AppDependencies.avatarImages.image(for: AvatarView.key(url: url, animates: false, side: side, scale: scale))
                 guard let self, composer.model.writingAccountID == source.id else { return }
-                let icon = AvatarIcon.image(image, side: side, shape: settings.avatarShape)
+                let icon = AvatarIcon.image(image, side: side, shape: settings.global.avatar.shape)
                 composer.writingAccount = InlineComposeController.WritingAccount(username: source.credential.username, avatar: icon)
             } catch {
                 self?.logger.error("writing account avatar load failed: \(SciaLog.describe(error), privacy: .public)")
@@ -2618,7 +2623,7 @@ final class SessionController {
     private func confirmDeleting(_ status: Status, as account: OtherAccount, original: Status) {
         presentOnTop(UIAlertController(Confirmation.deleting(actor: "@\(account.credential.username)"), preferredStyle: .alert) { [weak self] _ in
             self?.delete(status, as: account, original: original)
-        }, animated: true)
+        }, as: .transient, animated: true)
     }
 
     /// 今のアカウントのタイムラインには、ほかのアカウントの投稿として残るので、どのアカウントで消したかを知らせる。
@@ -2653,7 +2658,7 @@ final class SessionController {
         }
         presentOnTop(UIAlertController(confirmation, preferredStyle: .alert) { [weak self] _ in
             self?.send(change, to: relation, as: account)
-        }, animated: true)
+        }, as: .transient, animated: true)
     }
 
     /// ほかのアカウントとして関係の変更を送る。今のアカウントのタイムラインやプロフィール、キャッシュしている関係は変えないので、どのアカウントで何をしたかを知らせる。
@@ -2716,7 +2721,7 @@ final class SessionController {
         } sendByMastodon: { [weak self] text, host in
             self?.sendCrashReportByMastodon(text, from: host)
         }
-        presenter.presentOnFrontmost(controller)
+        presenter.presentOnFrontmost(controller, as: .screen(.crashReport(statusID: statusID)))
     }
 
     private func sendCrashReportByMail(_ text: String, from host: UIViewController) {
@@ -2731,7 +2736,7 @@ final class SessionController {
     private static func presentCrashReportAlert(title: String, message: String, on host: UIViewController) {
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .cancel))
-        host.present(alert, animated: true)
+        host.present(alert, as: .transient, animated: true)
     }
 
     private func sendCrashReportByMastodon(_ text: String, from host: UIViewController) {
@@ -2751,7 +2756,7 @@ final class SessionController {
             await self?.failureReason(for: error) ?? ErrorPresentation(error)
         }
         viewController.notices = notices
-        source?.navigationController?.pushViewController(viewController, animated: true)
+        source?.navigationController?.push(viewController, as: .apiResponse(statusID: statusID))
     }
 
     /// 編集履歴を、操作したタイムラインの上に重ねて開く。履歴は開いた画面が読む。
@@ -2792,7 +2797,7 @@ final class SessionController {
                 open(destination, in: status, from: viewController)
             }
         }
-        source?.navigationController?.pushViewController(viewController, animated: true)
+        source?.navigationController?.push(viewController, as: .editHistory(statusID: status.id))
     }
 
     /// ハッシュタグのメニューの、自分の状態を読んで変える項目と「投稿欄に追加」。投稿欄に入れるのは、編集の途中なら編集中の本文に入れ、ほかのアカウントで書いていればそのアカウントの下書きに入れる。
@@ -3173,7 +3178,7 @@ final class SessionController {
         }
         presentOnTop(UIAlertController(confirmation, preferredStyle: .alert) { [weak self] _ in
             self?.send(change, to: relation)
-        }, animated: true)
+        }, as: .transient, animated: true)
     }
 
     /// 関係の変更を送り、結果を開いているプロフィールに反映する。ミュートとブロックは、Mastodonのドキュメントに従い、ホームと通知のタイムラインからも相手を除く。
@@ -3268,7 +3273,7 @@ final class SessionController {
                 self?.handle(error, title: title)
             }
         }
-        presentOnTop(controller.wrappedInNavigation(), animated: true)
+        presentOnTop(controller.wrappedInNavigation(), as: .screen(.note(acct: relation.acct)), animated: true)
     }
 
     /// 通報のシートを開く。送れたら、シートを閉じて知らせる。
@@ -3285,7 +3290,7 @@ final class SessionController {
             self?.logger.info("report submitted")
             self?.notices.showTransient(Notice(id: "user.reported", kind: .success, title: OtherAccountTexts.title(SessionTexts.reported, handle: actorHandle)), duration: AppDependencies.tuning.value(of: TuningCatalog.mediaSavedChipDuration))
         }
-        presentOnTop(sheet, animated: true)
+        presentOnTop(sheet, as: .screen(.report(acct: acct)), animated: true)
     }
 
     // MARK: - リスト
@@ -3314,7 +3319,7 @@ final class SessionController {
             guard let model else { return }
             self?.listEditor.presentCreate(create: { try await model.create(title: $0) }, otherAccount: otherAccount.map { "@\($0.credential.username)" }, onCreate: onCreate)
         }
-        presentOnTop(sheet, animated: true)
+        presentOnTop(sheet, as: .screen(.listMembership(acct: acct)), animated: true)
         model.load()
     }
 
@@ -3337,7 +3342,7 @@ final class SessionController {
         viewController.screenBarItems = [add]
         UserAction.openAccountList.record()
         configure(viewController)
-        source.navigationController?.pushViewController(viewController, animated: true)
+        source.navigationController?.push(viewController, as: .listMembers(id: listID))
         controller.start(purpose: .action)
     }
 
@@ -3352,12 +3357,12 @@ final class SessionController {
             guard let members else { return completion(false) }
             members.changeMember(account, adds: adds, completion: completion)
         }
-        presentOnTop(sheet, animated: true)
+        presentOnTop(sheet, as: .transient, animated: true)
     }
 
     /// 設定の画面を、いちばん手前の画面に重ねて出す。
     /// - Parameter appearanceGroup: `page`が「投稿の見た目」か「通知の見た目」のとき、その上に重ねておく分類の画面。
-    private func presentSettings(opening page: SettingsPage?, appearanceGroup: AppearanceGroup.ID? = nil) {
+    private func presentSettings(opening page: SettingsPage?, appearanceGroup: AppearanceGroup.ID? = nil, presetAccount: String? = nil, customEmoji: CustomEmojiID? = nil) {
         // アプリ内のSafariの高さのシートから戻るときは、シートを開く前に設定の画面で選んでいたプリセットを変え続ける。
         let editing = settingsReturnTarget
         settingsReturnTarget = nil
@@ -3383,6 +3388,8 @@ final class SessionController {
             },
             opening: page,
             appearanceGroup: appearanceGroup,
+            presetAccount: presetAccount,
+            customEmoji: customEmoji,
             editing: editing,
             onShownChange: { [weak self] in self?.settingsShownChanged($0) }
         )
@@ -3425,7 +3432,7 @@ final class SessionController {
             guard let self else { return }
             let editor = UserDisplayViewController(account: account, settings: settings, tasks: tasks)
             editor.onError = { [weak self] error, title in self?.handle(error, title: title) }
-            rootViewController.presentOnFrontmost(UINavigationController(rootViewController: editor), animated: true)
+            rootViewController.presentOnFrontmost(UINavigationController(rootViewController: editor), as: .screen(.userDisplay(acct: account.acct)), animated: true)
         }
     }
 
@@ -3517,7 +3524,7 @@ final class SessionController {
 
     /// ブックマークかお気に入りを開く。タブを無効にしていれば、選んでいるタブにプッシュする。プッシュしたものは、ナビゲーションから外されたら止める。
     private func showSavedStatuses(_ kind: SavedStatusesKind) {
-        guard !(TabItem(kind).map(showTabIfEnabled) ?? false), let navigation = tabs.selectedNavigation else { return }
+        guard let item = TabItem(kind), !showTabIfEnabled(item), let navigation = tabs.selectedNavigation else { return }
         let controller = SavedStatusesController(kind: kind, session: session)
         let viewController = controller.viewController
         configure(viewController)
@@ -3525,7 +3532,7 @@ final class SessionController {
         viewController.onRemovedFromParent = { [weak controller] in controller?.model.stop() }
         releaseOnClose(viewController)
         pushedSavedLists.add(controller)
-        navigation.pushViewController(viewController, animated: true)
+        navigation.push(viewController, as: .tab(item))
         controller.setShown(true)
     }
 
@@ -3539,7 +3546,7 @@ final class SessionController {
         viewController.onRemovedFromParent = { [weak controller] in controller?.model.stop() }
         releaseOnClose(viewController)
         pushedSavedLists.add(controller)
-        source.navigationController?.pushViewController(viewController, animated: true)
+        source.navigationController?.push(viewController, as: .quotes(statusID: statusID))
         controller.setShown(true)
     }
 
@@ -3562,8 +3569,19 @@ final class SessionController {
         viewController.onRemovedFromParent = { [weak controller] in controller?.stop() }
         releaseOnClose(viewController)
         pushedFollowedTags.add(controller)
-        navigation.pushViewController(viewController, animated: true)
+        navigation.push(viewController, as: .tab(.followedTags))
         controller.setShown(true)
+    }
+
+    /// 並びにないリストのタイムラインを、名前を読んでから選んでいるタブに積む。
+    private func showList(id: String) {
+        let client = client
+        push("list", {
+            guard let list = try await client.lists().first(where: { $0.id == id }) else { throw ListNotFound() }
+            return list
+        }) { [weak self] list, _ in
+            self?.showList(id: list.id, title: list.title)
+        }
     }
 
     /// リストのタイムラインを開く。タブを無効にしていれば、タブのタイムラインと同じ右上のメニューを付けて、選んでいるタブにプッシュする。
@@ -3574,7 +3592,7 @@ final class SessionController {
             guard let pushed else { return }
             self?.openListMembers(listID: id, title: title, from: pushed)
         }
-        pushed = openFeed(.list(id: id), texts: .list(title: title), barItems: [item], from: source)
+        pushed = openFeed(.list(id: id), as: .userTab(.list(id: id)), texts: .list(title: title), barItems: [item], from: source)
     }
 
     /// 設定の画面が1枚でも出ている間は、タイムラインが設定の変更で再描画するのを溜め、すべて閉じたときにまとめて再描画させる。
@@ -3631,7 +3649,7 @@ final class SessionController {
             self?.heightPickerObscuredHeight = height
             self?.applyObscuredBottomHeight()
         }
-        rootViewController.present(sheet, animated: true)
+        rootViewController.present(sheet, as: .screen(.inAppBrowserHeight(returningTo: page)), animated: true)
     }
 
     /// タブの並びの画面で、リストを作る、消す。
@@ -3698,7 +3716,7 @@ final class SessionController {
                     guard self?.composer.cancelStatusEdit() == true else { return }
                 }
                 proceed()
-            }, animated: true)
+            }, as: .transient, animated: true)
         }
     }
 
@@ -3861,7 +3879,7 @@ final class SessionController {
         session.statuses.register(list.model)
         pushedScheduled.append(list)
         list.viewController.listStyle.holdsChanges = shownSettingsCount > 0
-        navigation.pushViewController(list.viewController, animated: true)
+        navigation.push(list.viewController, as: .scheduled)
     }
 
     /// 書きかけの下書きがあれば捨ててよいかを聞いてから、予約した投稿の書き直しを始める。
@@ -3888,7 +3906,7 @@ final class SessionController {
                 logger.error("rewritten schedule cancel failed: \(SciaLog.describe(error), privacy: .public)")
                 let reason = ErrorPresentation(error).leading(SessionTexts.RewrittenSchedule.reasonLead)
                 let openList = UIAlertAction(title: SessionTexts.RewrittenSchedule.openScheduled, style: .default) { [weak self] _ in self?.open(.scheduled) }
-                presentOnTop(UIAlertController.failure(title: SessionTexts.RewrittenSchedule.cancelFailure, reason: reason, actions: [openList], cancelTitle: SessionTexts.RewrittenSchedule.close), animated: true)
+                presentOnTop(UIAlertController.failure(title: SessionTexts.RewrittenSchedule.cancelFailure, reason: reason, actions: [openList], cancelTitle: SessionTexts.RewrittenSchedule.close), as: .transient, animated: true)
                 return
             }
             self?.logger.info("rewritten schedule cancel done")
@@ -3937,7 +3955,7 @@ final class SessionController {
     private func confirmRevokingQuote(by quoting: Status) {
         presentOnTop(UIAlertController(Confirmation.revokingQuote(by: quoting.displayed.account.acct), preferredStyle: .alert) { [weak self] _ in
             self?.revokeQuote(by: quoting)
-        }, animated: true)
+        }, as: .transient, animated: true)
     }
 
     private func revokeQuote(by quoting: Status) {
@@ -3964,7 +3982,7 @@ final class SessionController {
     private func confirmDeleting(_ status: Status) {
         presentOnTop(UIAlertController(Confirmation.deleting, preferredStyle: .alert) { [weak self] _ in
             self?.delete(status)
-        }, animated: true)
+        }, as: .transient, animated: true)
     }
 
     /// 消えたらどの一覧からも除き、編集か削除して書き直している投稿なら、それもやめる（`StatusDeletion`）。
@@ -4252,13 +4270,13 @@ final class SessionController {
 
     /// 失敗の理由を出す。ログアウトされたアカウントがあれば、そのアカウントでログインし直すボタンが付く。
     private func presentAlert(title: String, reason: ErrorPresentation) {
-        presentOnTop(UIAlertController.failure(title: title, reason: reason), animated: true)
+        presentOnTop(UIAlertController.failure(title: title, reason: reason), as: .transient, animated: true)
     }
 
     private func presentAlert(title: String, message: String) {
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .cancel))
-        presentOnTop(alert, animated: true)
+        presentOnTop(alert, as: .transient, animated: true)
     }
 
     private func presentRefusal(_ refusal: RefusalText) {
@@ -4266,8 +4284,8 @@ final class SessionController {
     }
 
     /// いちばん手前の画面に出す。モーダルビューを閉じている途中なら、閉じ終えてから、そのとき手前にある画面に出す。
-    private func presentOnTop(_ viewController: UIViewController, animated: Bool) {
-        rootViewController.presentOnFrontmost(viewController, animated: animated)
+    private func presentOnTop(_ viewController: UIViewController, as presented: Presented, animated: Bool) {
+        rootViewController.presentOnFrontmost(viewController, as: presented, animated: animated)
     }
 
     // MARK: - 投稿
@@ -4527,7 +4545,7 @@ final class SessionController {
                 case .cancel:
                     break
                 }
-            }, animated: true)
+            }, as: .transient, animated: true)
         }
     }
 
@@ -4602,7 +4620,7 @@ final class SessionController {
                 case .cancel:
                     discardSharedMedia(media)
                 }
-            }, animated: true)
+            }, as: .transient, animated: true)
         }
     }
 
@@ -4716,11 +4734,13 @@ final class SessionController {
     }
 
     /// 決まったタブに開く行き先（`.tab`、`.userTab`、保留中の通知）なら、そのタブが並びにあって有効か。ほかの行き先はtrue。
-    /// 検索と予約投稿は、タブを無効にしていても選んでいるタブにプッシュするので、true。
+    /// 検索、ブックマーク、お気に入り、予約投稿、フォロー中のハッシュタグ、リストは、タブを無効にしていても選んでいるタブに積んで開くので、true。
     private func canShowTab(of destination: AppDestination) -> Bool {
         let item: TabItem?
         switch destination {
+        case .tab(let tab) where tab.pushesWhenDisabled: return true
         case .tab(let tab): item = tab
+        case .userTab(.list): return true
         case .userTab(let tab): item = layoutItem(for: tab)
         case .notificationRequests, .notificationRequest: item = .notifications
         default: return true
@@ -4741,13 +4761,23 @@ final class SessionController {
     private func show(_ destination: AppDestination) {
         switch destination {
         case .tab(let item):
-            tabs.show(item)
-        case .userTab(let tab):
-            guard let item = layoutItem(for: tab) else {
-                logger.error("open tab: no matching tab in layout")
-                return
+            switch item {
+            case .bookmarks: showSavedStatuses(.bookmarks)
+            case .favourites: showSavedStatuses(.favourites)
+            case .followedTags: showFollowedTags()
+            case .scheduled: showScheduledStatuses()
+            case .list(let id, let title): showList(id: id, title: title)
+            default: tabs.show(item)
             }
-            tabs.show(item)
+        case .userTab(let tab):
+            let item = layoutItem(for: tab)
+            if case .list(let id) = tab {
+                if case .list(_, let title)? = item { showList(id: id, title: title) } else { showList(id: id) }
+            } else if let item {
+                tabs.show(item)
+            } else {
+                logger.error("open tab: no matching tab in layout")
+            }
         case .settings(let page):
             presentSettings(opening: page)
         case .appearanceGroup(let id):
@@ -4756,6 +4786,17 @@ final class SessionController {
             presentSettings(opening: .notificationAppearance, appearanceGroup: id)
         case .quoteAppearancePage(let id):
             presentSettings(opening: .quoteAppearance, appearanceGroup: id)
+        case .accountPreset(let acct):
+            // ログインしていないアカウントに割り当てると、使われない割り当てが残るので開かない。
+            // ハンドルは先頭の@があってもなくても読む。
+            func normalized(_ handle: String) -> String { handle.trimmingPrefix("@").lowercased() }
+            guard let handle = (try? AppDependencies.accounts.get())?.accounts.map(\.handle).first(where: { normalized($0) == normalized(acct) }) else {
+                logger.error("open account preset: not signed in")
+                return
+            }
+            presentSettings(opening: .accountPreset, presetAccount: handle)
+        case .customEmojiDisplay(let id):
+            presentSettings(opening: .customEmojis, customEmoji: id)
         case .profile(let acct):
             openProfile(acct: acct)
         case .myProfile:
@@ -4792,6 +4833,8 @@ final class SessionController {
                 openAccountList(.rebloggedBy(statusID), from: source)
             case .emojiReactioned(let statusID, let name):
                 openAccountList(.emojiReactionedBy(statusID, name: name), from: source)
+            case .endorsements(let accountID):
+                openAccountList(.endorsements(accountID: accountID), from: source)
             case .muted:
                 presentModerationList(.mutes)
             case .blocked:
@@ -4799,7 +4842,7 @@ final class SessionController {
             }
         case .hashtag(let name):
             if let source = tabs.selectedNavigation?.topViewController {
-                openFeed(.hashtag(name: name), from: source)
+                openFeed(.hashtag(name: name), as: .hashtag(name: name), from: source)
             }
         case .accountHashtag(let acct, let name):
             push("account hashtag", resolvingAccount(acct)) { [weak self] account, source in
@@ -4829,12 +4872,22 @@ final class SessionController {
             showNotificationPolicy()
         case .filters:
             showFilters()
+        case .filterEditor(nil):
+            presentFilterEditor(nil)
+        case .filterEditor(let id?):
+            let client = client
+            lookUp("filter editor", {
+                guard let filter = try await client.filters().first(where: { $0.id == id }) else { throw FilterNotFound() }
+                return filter
+            }) { [weak self] filter in
+                self?.presentFilterEditor(filter)
+            }
         case .domainBlocks:
-            rootViewController.presentOnFrontmost(DomainBlocksView.makeSheet(model: moderation.domainBlocks) { [weak self] in self?.presentBlockDomain() }, animated: true)
+            rootViewController.presentOnFrontmost(DomainBlocksView.makeSheet(model: moderation.domainBlocks) { [weak self] in self?.presentBlockDomain() }, as: .screen(.domainBlocks), animated: true)
         case .postingDefaults:
             showPostingDefaults()
         case .accountAppearance:
-            rootViewController.presentOnFrontmost(AccountAppearanceView.makeSheet(model: accountAppearance, webURL: accountAppearanceWebURL), animated: true)
+            rootViewController.presentOnFrontmost(AccountAppearanceView.makeSheet(model: accountAppearance, webURL: accountAppearanceWebURL), as: .screen(.accountAppearance), animated: true)
         case .quotes(let statusID):
             if let source = tabs.selectedNavigation?.topViewController {
                 openQuotes(of: statusID, from: source)
@@ -4843,6 +4896,8 @@ final class SessionController {
             showAnnouncements()
         case .account:
             rootViewController.presentAccountScreen(settings: settings, account: credential.handle, context: accountScreenContext)
+        case .lists:
+            rootViewController.presentAccountLists(settings: settings, account: credential.handle, context: accountScreenContext)
         case .inAppBrowserHeight(let page):
             showInAppBrowserHeight(returningTo: page)
         case .note(let acct):
@@ -4861,6 +4916,21 @@ final class SessionController {
             }
         case .compose(let screen):
             composer.present(screen)
+        case .searchCategory(let query, let category):
+            guard let input = SearchInput(query), let navigation = tabs.selectedNavigation else { return }
+            navigation.push(makeSearchResults(input, scope: .only(category)), as: destination)
+        case .listMembership(let acct):
+            lookUp("list membership", resolvingAccount(acct)) { [weak self] account in
+                self?.presentListMembership(accountID: account.id, acct: account.acct)
+            }
+        case .listMembers(let id):
+            let client = client
+            push("list members", {
+                guard let list = try await client.lists().first(where: { $0.id == id }) else { throw ListNotFound() }
+                return list
+            }) { [weak self] list, source in
+                self?.openListMembers(listID: list.id, title: list.title, from: source)
+            }
         }
     }
 
@@ -4940,6 +5010,14 @@ final class SessionController {
 /// リンクのメニューの「プロフィールとして開く」で、リンク先がプロフィールとして見つからなかった。プロフィールでないページのリンクでも起きる。
 private struct LinkProfileNotFound: LocalizedError {
     var errorDescription: String? { SessionTexts.linkProfileNotFound }
+}
+
+private struct ListNotFound: LocalizedError {
+    var errorDescription: String? { SessionTexts.listNotFound }
+}
+
+private struct FilterNotFound: LocalizedError {
+    var errorDescription: String? { SessionTexts.filterNotFound }
 }
 
 /// リストとハッシュタグのタイムラインと、そのナビゲーション。使う人ごとに数が違うため、タブの並びに出たときに作る。
@@ -5348,5 +5426,15 @@ private final class LocalReactionEmojiRelay {
 
     func didLoad(_ emojis: [ServerEmoji]) {
         onLoad?(emojis)
+    }
+}
+
+private extension TabItem {
+    /// タブを無効にしていても、選んでいるタブに積んで開ける項目か。
+    var pushesWhenDisabled: Bool {
+        switch self {
+        case .bookmarks, .favourites, .scheduled, .followedTags, .list: true
+        case .home, .local, .federated, .notifications, .search, .hashtag, .accountHashtag, .profile: false
+        }
     }
 }

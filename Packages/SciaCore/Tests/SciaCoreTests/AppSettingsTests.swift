@@ -250,8 +250,8 @@ struct AppSettingsTests {
         #expect(!settings.animatesCustomEmojis)
         #expect(settings.animatesAvatars)
 
-        // 既定に戻すと、選んだ値を忘れてサーバーの値に戻る。
-        settings.resetAppearance()
+        // 「全体」を既定に戻すと、選んだ値を忘れてサーバーの値に戻る。
+        settings.reset(.global)
         #expect(settings.animatesCustomEmojis)
     }
 

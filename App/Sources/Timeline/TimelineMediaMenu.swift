@@ -144,7 +144,7 @@ extension TimelineViewController {
             mediaTransfers?.start(.save, MediaTransfers.Target(url: fileURL, kind: attachment.type, subject: subject), from: source, preview: source?.loadedThumbnail ?? target.preview)
         case .showAltText:
             guard let description = attachment.description, !description.isEmpty else { return }
-            presentOnFrontmost(AltTextViewController.sheet(text: description, settings: settings))
+            presentOnFrontmost(AltTextViewController.sheet(text: description, settings: settings), as: .transient)
         case .url(let command):
             mediaURLHandlers(source: source).perform(command)
         case .copyValue(let value):
@@ -205,7 +205,7 @@ final class CustomEmojiMenus {
 
     /// メニューのアイコンに読む画像。動かす設定なら元の画像だけを読む。
     private func choice(in timeline: TimelineViewController) -> EmojiImageChoice {
-        timeline.emojiImages.choice(animates: AnimatedImagePlayback.animatesCustomEmojis(timeline.settings))
+        timeline.emojiImages.choice(animates: AnimatedImagePlayback.animatesCustomEmojis(timeline.renderValues.global.animatesCustomEmojis))
     }
 
     /// 開く、共有、保存、URLの項目は、絵文字の画像のメディアとして、メディアのメニューと同じ処理で行う。

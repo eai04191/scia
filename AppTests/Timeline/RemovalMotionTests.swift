@@ -32,7 +32,7 @@ struct RemovalMotionTests {
 
         harness.viewController.setEntries(
             statuses.map(TimelineEntry.status).filter { $0.id != removed },
-            animatesRemoval: true
+            cause: .userAction
         )
 
         let cell = try #require(harness.visibleCell(of: below))
@@ -68,7 +68,7 @@ struct RemovalMotionTests {
         let removed = ids[anchorIndex + 1]
         let below = ids[anchorIndex + 2]
 
-        harness.viewController.setEntries(statuses.map(TimelineEntry.status).filter { $0.id != removed })
+        harness.viewController.setEntries(statuses.map(TimelineEntry.status).filter { $0.id != removed }, cause: .background)
 
         let cell = try #require(harness.visibleCell(of: below))
         #expect(!isAnimating(cell), "使う人の操作によらない削除で行が動きました")
@@ -88,7 +88,7 @@ struct RemovalMotionTests {
 
         harness.viewController.setEntries(
             statuses.map(TimelineEntry.status).filter { $0.id != removed },
-            animatesRemoval: true
+            cause: .userAction
         )
 
         let after = try #require(harness.windowMinY(of: anchor.id))
@@ -126,7 +126,7 @@ struct RemovalMotionTests {
                 url: nil
             ))
         }
-        harness.viewController.setEntries(entries, animatesRemoval: true)
+        harness.viewController.setEntries(entries, cause: .userAction)
 
         let after = try #require(harness.windowMinY(of: kept))
         #expect(abs(after - (before - removedHeight)) <= tolerance, "下に残る行が、消えた行の分のほかに\(after - (before - removedHeight))pt動きました")

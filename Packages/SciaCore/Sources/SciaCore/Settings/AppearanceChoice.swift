@@ -134,39 +134,6 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
         }
     }
 
-    /// 見本の中で、この項目が効く場所。
-    public var highlight: AppearanceHighlight {
-        switch self {
-        case .contextNameStyle: .part(.boostLine)
-        case .showsAvatarBorder: .part(.avatar)
-        case .showsMediaBadges: .part(.mediaBadgeSlot)
-        case .showsSeparators: .part(.separatorLine)
-        case .showsReplyLabel: .part(.replyLabelSlot)
-        case .showsReplyLines: .part(.replyLineSlot)
-        case .showsLinkCardImage: .part(.cardImageSlot)
-        case .showsLinkCardSite: .part(.cardSiteSlot)
-        case .animatesAvatars: .part(.avatar)
-        case .timeStyle: .firstOf([.part(.time), .part(.timeSlot)])
-        // 字形と絵文字は、名前、投稿のコンテキスト、注意書き、本文のどれにも効くので、行の中のそれらをすべて示す。
-        case .glyphLanguage, .emojiStyle: .allParts([.contextLine, .namePrimary, .nameSecondary, .spoilerText, .bodyText])
-        case .animatesCustomEmojis: .firstOf([.part(.customEmojis), .part(.bodyText)])
-        case .linkCardThumbnailSide: .part(.card)
-        case .mediaArrangement: .firstOf([.part(.besideMedia), .part(.media)])
-        // 引用とXの投稿だけを右に出すときは、カードの中の写真を示す。
-        case .tiltsStackedPhotos: .firstOf([.part(.besideMedia), .part(.xPostBesideMedia), .part(.media)])
-        case .embedMediaArrangement: .firstOf([.part(.xPostBesideMedia), .part(.xPostMedia)])
-        case .drawsReactionGlowInHDR, .reactionGlowLightFavouriteColor: .part(.reactionGlow)
-        case .reactionGlowFillsWidthWhenAlone: .firstOf([.part(.reactionGlowAlone), .part(.reactionGlow)])
-        case .reactionGlowIcons: .firstOf([.part(.reactionGlowIcons), .part(.reactionGlow)])
-        case .showsActionBarCounts: .firstOf([.part(.actionBarCounts), .part(.actionBar)])
-        case .mediaDisplay: .firstOf([.part(.media), .part(.besideMedia)])
-        case .showsReactionGlow: .part(.reactionGlow)
-        case .showsVisibilitySymbol: .firstOf([.part(.visibilitySymbol), .part(.timeSlot)])
-        case .editedMarkStyle, .editedMarkText, .editedMarkSymbol: .firstOf([.part(.editedMark), .part(.timeSlot)])
-        case .showsTextCustomEmojis(let text), .animatesTextCustomEmojis(let text): AppearanceTexts.text(id: text)?.customEmojiHighlight ?? .part(.bodyText)
-        }
-    }
-
     /// ライトの外観でだけ効く項目か。見本をライトで描いて見せる。
     public var appliesOnlyInLightAppearance: Bool {
         self == .reactionGlowLightFavouriteColor
@@ -228,11 +195,14 @@ public struct AppearanceChoiceOptions {
 @MainActor
 struct AppearanceChoiceDefinition {
     let control: AppearanceChoiceControl
+    /// 保存先。
+    let stored: AnyKeyPath
     let isModified: (AppearanceChoices) -> Bool
     let reset: (inout AppearanceChoices) -> Void
 
     private init<Stored: Equatable>(control: AppearanceChoiceControl, stored: WritableKeyPath<AppearanceChoices, Stored>) {
         self.control = control
+        self.stored = stored
         isModified = { $0[keyPath: stored] != AppearanceChoices()[keyPath: stored] }
         reset = { $0[keyPath: stored] = AppearanceChoices()[keyPath: stored] }
     }
@@ -276,6 +246,15 @@ extension AppearanceChoice {
         case .symbol(let keyPath): .symbol(keyPath)
         }
     }
+
+    /// 保存先（`AppearanceChoices`のプロパティ）から、その項目。
+    @MainActor
+    static func stored(at keyPath: AnyKeyPath) -> AppearanceChoice? {
+        storedChoices[keyPath]
+    }
+
+    @MainActor
+    private static let storedChoices: [AnyKeyPath: AppearanceChoice] = Dictionary(allCases.map { ($0.definition.stored, $0) }, uniquingKeysWith: { first, _ in first })
 
     /// 既定の値から変わっているか。
     @MainActor

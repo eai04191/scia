@@ -33,7 +33,7 @@ final class FollowedTagsController {
     /// 再読み込みした結果を受け取れるのは1つだけなので、画面を組むセッションが受け取って、開いている画面すべてに渡す。
     func cacheDidLoad(_ tags: [Hashtag]) {
         guard store.receive(tags) else { return }
-        show()
+        show(cause: .background)
     }
 
     /// タブで見せ始めたか、見せなくなったかを伝える。見せ始めたら、ほかの端末やwebで変えたフォローを拾うため再読み込みする。
@@ -52,13 +52,13 @@ final class FollowedTagsController {
     /// アプリの中でフォローしたタグを、再読み込みするのを待たずに先頭に入れる。
     func didFollow(_ tag: Hashtag) {
         store.didFollow(tag)
-        if store.isLoaded { show() }
+        if store.isLoaded { show(cause: .background) }
     }
 
     /// アプリの中でフォローを外したタグを、再読み込みするのを待たずに除く。使う人の操作で消えるので、閉じる動きで消す。
     func didUnfollow(_ name: String) {
         store.didUnfollow(name)
-        if store.isLoaded { show(animatesRemoval: true) }
+        if store.isLoaded { show(cause: .userAction) }
     }
 
     /// まだ読めていなければ読み込み中の表示を出して読む。読めていれば、前に読んだハッシュタグを出したまま再読み込みする。
@@ -83,7 +83,7 @@ final class FollowedTagsController {
         followedTags.reload(purpose: purpose)
         do {
             guard try await store.load() else { return }
-            show()
+            show(cause: .background)
             logger.info("followedTags \(operation, privacy: .public) done count=\(self.store.tags.count, privacy: .public)")
         } catch {
             guard !(error is CancellationError), (error as? URLError)?.code != .cancelled else { return }
@@ -96,8 +96,8 @@ final class FollowedTagsController {
     }
 
     /// 末尾の「フォローしているハッシュタグはありません」は、行の有無で出し分けるので、行を変えたら終わりまで読んだことも伝え直す。
-    private func show(animatesRemoval: Bool = false) {
-        viewController.setEntries(store.tags.map { .search(.hashtag($0)) }, animatesRemoval: animatesRemoval)
+    private func show(cause: TimelineChangeCause) {
+        viewController.setEntries(store.tags.map { .search(.hashtag($0)) }, cause: cause)
         viewController.setContentState(.loaded)
         viewController.setFooterState(.reachedEnd)
     }

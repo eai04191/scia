@@ -103,3 +103,4 @@ extension NotificationContentConfiguration: AppearancePreviewConfiguration {
 }
 
 extension NotificationContentView: AppearancePreviewRow {}
+extension AccountRowView: AppearancePreviewRow {}

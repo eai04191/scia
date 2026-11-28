@@ -7,6 +7,12 @@ struct CustomEmojiDisplaySettingsView: View {
     /// 詳細の画面で開いている絵文字。描き方を選び直すと行が別のセクションへ移ったり一覧から外れたりするので、行の遷移に持たせず、一覧と別に持つ。
     @State private var opened: CustomEmojiDisplayRule?
 
+    /// - Parameter id: 開いたときに詳細を重ねておく絵文字。描き方を変えていない絵文字なら、一覧だけを出す。
+    init(settings: AppSettings, opening id: CustomEmojiID? = nil) {
+        self.settings = settings
+        _opened = State(initialValue: id.flatMap { id in settings.customEmojiDisplayRules.first { $0.id == id } })
+    }
+
     var body: some View {
         Form {
             // 画面のどの値もプリセットに含まれないので、セクションごとの情報ボタンではなく、一覧の上に1行で書く。
@@ -37,7 +43,7 @@ struct CustomEmojiDisplaySettingsView: View {
                 }
             }
         }
-        .navigationDestination(item: $opened) { rule in
+        .navigationDestination(item: $opened, as: { .screen(.customEmojiDisplay($0.id)) }) { rule in
             CustomEmojiDisplayDetailView(settings: settings, rule: rule, choice: choice)
         }
         .navigationTitle(SettingsPage.customEmojis.title)
@@ -55,7 +61,7 @@ struct CustomEmojiDisplaySettingsView: View {
 
     /// 一覧の画像は、選んだ描き方によらず、ほかの絵文字と同じく設定に従って描く。端末の設定で止めるかは、画像のビューが従う。
     private var choice: EmojiImageChoice {
-        AppDependencies.emojiImages.choice(animates: settings.animatesCustomEmojis)
+        AppDependencies.emojiImages.choice(animates: settings.global.animatesCustomEmojis)
     }
 }
 

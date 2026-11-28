@@ -15,7 +15,7 @@ final class ProfilePinnedShelfView: UIView, UIScrollViewDelegate {
     private let cardStack = UIStackView()
     /// 並べている投稿と、それぞれに当てたフィルターの判定。同じなら作り直さない。
     private(set) var items: [ProfileShelfItem] = []
-    private var glyphLanguage = ""
+    private var text: TextAppearance?
     /// カードに付ける色。
     var accent: ProfileAccentAppearance? {
         didSet {
@@ -90,14 +90,15 @@ final class ProfilePinnedShelfView: UIView, UIScrollViewDelegate {
 
     /// 並べる投稿を変える。中身が同じなら作り直さない。編集や操作で中身が変われば、同じ投稿の並びでも再描画し、選択したときに渡す投稿も新しくする。
     /// 同じ投稿の並びのままなら、横のスクロール位置は残す。
-    func setItems(_ items: [ProfileShelfItem], glyphLanguage: String) {
-        guard items != self.items || glyphLanguage != self.glyphLanguage else { return }
-        rebuild(items, glyphLanguage: glyphLanguage)
+    func setItems(_ items: [ProfileShelfItem], text: TextAppearance) {
+        guard items != self.items || text != self.text else { return }
+        rebuild(items, text: text)
     }
 
     /// 並べている投稿のカードを再描画する。本文のカスタム絵文字が読み込まれたときに呼ぶ。読み込む前は、絵文字の場所が空白で描かれているため。
     func redraw() {
-        rebuild(items, glyphLanguage: glyphLanguage)
+        guard let text else { return }
+        rebuild(items, text: text)
     }
 
     /// 本文に、`urls`のどれかのカスタム絵文字を使っている投稿がある。
@@ -107,17 +108,17 @@ final class ProfilePinnedShelfView: UIView, UIScrollViewDelegate {
         }
     }
 
-    private func rebuild(_ items: [ProfileShelfItem], glyphLanguage: String) {
+    private func rebuild(_ items: [ProfileShelfItem], text: TextAppearance) {
         let keepsOffset = items.map(\.status.id) == self.items.map(\.status.id)
         let offset = scrollView.contentOffset
         self.items = items
-        self.glyphLanguage = glyphLanguage
+        self.text = text
         for card in cardStack.arrangedSubviews {
             card.removeFromSuperview()
         }
         for item in items {
             let status = item.status
-            let card = ProfilePinnedCard(item: item, emojiImages: emojiImages, mediaImages: mediaImages, glyphLanguage: glyphLanguage, settings: settings)
+            let card = ProfilePinnedCard(item: item, emojiImages: emojiImages, mediaImages: mediaImages, textAppearance: text, settings: settings)
             card.onTap = { [weak self, weak card] in
                 guard let card else { return }
                 self?.onOpen?(status, card.convert(card.bounds, to: nil))
@@ -156,7 +157,7 @@ private final class ProfilePinnedCard: UIControl {
     private let dateLabel = UILabel()
     private let mediaView: MediaGridView
 
-    init(item: ProfileShelfItem, emojiImages: EmojiImageStore<UIImage>, mediaImages: MediaImageStore<UIImage>, glyphLanguage: String, settings: AppSettings) {
+    init(item: ProfileShelfItem, emojiImages: EmojiImageStore<UIImage>, mediaImages: MediaImageStore<UIImage>, textAppearance: TextAppearance, settings: AppSettings) {
         let status = item.status
         let verdict = item.verdict
         mediaView = MediaGridView(store: mediaImages)
@@ -179,7 +180,7 @@ private final class ProfilePinnedCard: UIControl {
             bodyLabel.attributedText = text
         } else {
             let text: RichText = hasWarning ? .plain(status.spoilerText, emojis: status.emojis) : .html(status.content, emojis: status.emojis)
-            bodyLabel.attributedText = RichTextRenderer(font: font, textColor: hasWarning ? .secondaryLabel : .label, settings: settings, emojiImages: emojiImages, animatesEmojis: false, language: glyphLanguage)
+            bodyLabel.attributedText = RichTextRenderer(font: font, textColor: hasWarning ? .secondaryLabel : .label, settings: settings, emojiImages: emojiImages, animatesEmojis: false, language: TimelineViewController.glyphIdentifier(textAppearance), emojiStyle: textAppearance.emojiStyle ?? .system)
                 .render(text)
         }
         bodyLabel.numberOfLines = 5
@@ -285,8 +286,9 @@ struct ProfileShelfItem: Equatable {
             media = nil
             return
         }
-        var media = MediaGridView.Content.make(of: status.mediaAttachments, cover: covers.cover(for: status, filterTitles: verdict.mediaTitles, display: settings.mediaDisplay), settings: settings, tuning: tuning, network: network)
-        media?.arrange(.besideBody, seed: status.id, settings: settings)
+        let reads = ProfileAppearance(AppearanceSource(settings: settings)).media
+        var media = MediaGridView.Content.make(of: status.mediaAttachments, cover: covers.cover(for: status, filterTitles: verdict.mediaTitles, display: reads.display), media: reads, settings: settings, tuning: tuning, network: network)
+        media?.arrange(.besideBody, seed: status.id, media: reads)
         self.media = media
     }
 

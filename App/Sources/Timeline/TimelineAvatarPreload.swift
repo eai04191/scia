@@ -28,26 +28,26 @@ extension TimelineViewController {
 
     /// 人のリストの行と保留中の通知の行に出す、その人のアバター。
     private func rowAvatarKeys(of account: Account) -> Set<AvatarImageKey> {
-        let content = avatarContent(of: account)
+        let content = avatarContent(of: account, appearance: renderValues.account.avatar)
         guard let url = content.url else { return [] }
-        return [AvatarView.key(url: url, animates: content.animates, side: settings.value(of: AppearanceCatalog.avatarSize), scale: traitCollection.displayScale)]
+        return [AvatarView.key(url: url, animates: content.animates, side: renderValues.account.avatarSize, scale: traitCollection.displayScale)]
     }
 
     /// 投稿した人のアバターと、ブーストなら投稿のコンテキストのアバター。
     func avatarKeys(for status: Status) -> [AvatarImageKey] {
         let scale = traitCollection.displayScale
         var keys: [AvatarImageKey] = []
-        let shown = avatarContent(of: status.displayed.account)
+        let shown = avatarContent(of: status.displayed.account, appearance: renderValues.post.avatar.avatar)
         // アバターを置かないレイアウトでは読まない。
         let parts = layout(for: status).parts
         if let url = shown.url, parts.contains(.avatar) {
-            keys.append(AvatarView.key(url: url, animates: shown.animates, side: settings.value(of: AppearanceCatalog.avatarSize), scale: scale))
+            keys.append(AvatarView.key(url: url, animates: shown.animates, side: renderValues.post.avatar.size, scale: scale))
         }
         // 投稿のコンテキストのアバターを置かないレイアウトでは読まない。新着の挿入は、ここで並べたアバターを待つため。
         if status.reblog != nil, parts.contains(.contextAvatar) {
-            let booster = avatarContent(of: status.account)
+            let booster = avatarContent(of: status.account, appearance: renderValues.post.contextAvatar.avatar)
             if let url = booster.url {
-                keys.append(AvatarView.key(url: url, animates: booster.animates, side: settings.value(of: AppearanceCatalog.contextAvatarSize), scale: scale))
+                keys.append(AvatarView.key(url: url, animates: booster.animates, side: renderValues.post.contextAvatar.size, scale: scale))
             }
         }
         return keys

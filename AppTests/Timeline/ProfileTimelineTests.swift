@@ -137,14 +137,14 @@ struct ProfileTimelineTests {
         let posts = StatusFactory.make(count: 40, startingAt: 1_000)
         let media = Array(posts.prefix(20))
         let pinned = StatusFactory.make(count: 3, startingAt: 2_000)
-        harness.viewController.setEntries(media.map(TimelineEntry.status))
+        harness.viewController.setEntries(media.map(TimelineEntry.status), cause: .background)
         harness.collectionView.layoutIfNeeded()
         // ヘッダーの下端が画面の半分あたりに来るまでスクロールする。
         harness.collectionView.contentOffset.y = -harness.collectionView.adjustedContentInset.top + 300
         harness.collectionView.layoutIfNeeded()
         let before = header.convert(header.bounds, to: nil).minY
 
-        harness.viewController.setEntries(pinned.map(TimelineEntry.pinned) + posts.map(TimelineEntry.status), keepsOffset: true)
+        harness.viewController.setEntries(pinned.map(TimelineEntry.pinned) + posts.map(TimelineEntry.status), keepsOffset: true, cause: .background)
         harness.collectionView.layoutIfNeeded()
 
         let after = header.convert(header.bounds, to: nil).minY
@@ -160,7 +160,7 @@ struct ProfileTimelineTests {
         let harness = try TimelineHarness(headerView: header)
         defer { harness.tearDown() }
         let posts = StatusFactory.make(count: 40, startingAt: 1_000)
-        harness.viewController.setEntries(posts.map(TimelineEntry.status))
+        harness.viewController.setEntries(posts.map(TimelineEntry.status), cause: .background)
         harness.collectionView.layoutIfNeeded()
         // ヘッダーの下端が画面の半分あたりに来るまでスクロールする。
         harness.collectionView.contentOffset.y = -harness.collectionView.adjustedContentInset.top + 300
@@ -172,7 +172,7 @@ struct ProfileTimelineTests {
         harness.viewController.headerDidChangeSize()
         let middle = header.convert(header.bounds, to: nil).minY
         #expect(abs(middle - before) <= tolerance, "高さを測り直した時点でヘッダーが\(middle - before)pt動きました")
-        harness.viewController.setEntries(Array(posts.prefix(20)).map(TimelineEntry.status), keepsOffset: true)
+        harness.viewController.setEntries(Array(posts.prefix(20)).map(TimelineEntry.status), keepsOffset: true, cause: .background)
         harness.collectionView.layoutIfNeeded()
 
         let after = header.convert(header.bounds, to: nil).minY

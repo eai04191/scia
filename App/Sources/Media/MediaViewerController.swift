@@ -852,7 +852,7 @@ final class MediaViewerController: UIViewController {
     /// 代替テキストの全文をシートで出す。
     func showAltText() {
         guard let description = currentItem.description, !description.isEmpty else { return }
-        present(AltTextViewController.sheet(text: description, settings: settings), animated: true)
+        present(AltTextViewController.sheet(text: description, settings: settings), as: .transient, animated: true)
     }
 
     // MARK: 投稿欄から開いたとき
@@ -1009,7 +1009,7 @@ final class MediaViewerController: UIViewController {
 
     /// 保存やダウンロードを待つ間に、代替テキストや共有のシートを開いていることがある。ビューアから出すと拒否されるため、いちばん手前の画面から出す。
     private func presentOnTop(_ viewController: UIViewController) {
-        presentOnFrontmost(viewController)
+        presentOnFrontmost(viewController, as: .transient)
     }
 
     private func share() {
@@ -1858,7 +1858,7 @@ extension MediaViewerController {
         viewer.onOpenURL = openURL
         viewer.frameSource = frameSource
         // 開く動きはビューアの中で描く。
-        presenter.present(viewer, animated: false)
+        presenter.present(viewer, as: .transient, animated: false)
     }
 }
 
@@ -3283,7 +3283,7 @@ final class CaptionView: UIView {
             label.text = MediaViewerTexts.AltText.placeholder
         } else {
             // 人が書いた代替テキストは言語が分からないため、設定の字形で描く。書き始めを促す文言は、ウィンドウに付けたアプリの言語で描く。
-            label.attributedText = NSAttributedString(string: text, attributes: [.languageIdentifier: settings.glyphLanguageIdentifier()])
+            label.attributedText = NSAttributedString(string: text, attributes: [.languageIdentifier: settings.global.glyphLanguageIdentifier()])
         }
         label.textColor = isPlaceholder ? .dimmedWhiteText(alpha: 0.6) : .white
         accessibilityLabel = isPlaceholder ? MediaViewerTexts.AltText.placeholder : text

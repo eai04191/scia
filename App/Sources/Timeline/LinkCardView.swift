@@ -19,6 +19,9 @@ final class LinkCardView: UIButton {
         /// サムネイルを置く端。
         var thumbnailSide: LinkCardThumbnailSide
         var typography: PostTypography
+        /// タイトルと、サイト名と説明の文字の、漢字の字形と絵文字の字形。
+        var titleText: TextAppearance
+        var detailText: TextAppearance
         /// 一番上にサイト名の行を出す。
         var showsSite = true
         /// 画像を出す。出さなければ、画像のあるカードも文字だけで描く。
@@ -323,10 +326,14 @@ final class LinkCardView: UIButton {
     /// 文字列を、ラベルの書体と色と、文字の書く方向の揃えを付けて入れる。
     /// TextKit 2で描くラベルは、入れた時点の書体と色を文字列に持ち、`textAlignment`も読まないので、書体や色を変えたら入れ直す。
     /// - Parameter emojiScale: 文字の中の絵文字の倍率（「リンクカード」のテキストの「絵文字の倍率」）。
-    private static func setDisplayedText(_ string: String, of label: TextKitLabel, emojiScale: CGFloat) {
+    /// - Parameter appearance: 漢字の字形と絵文字の字形。カードを受け取る前はnilで、システムの字形で描く。
+    private static func setDisplayedText(_ string: String, of label: TextKitLabel, appearance: TextAppearance?, emojiScale: CGFloat) {
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = alignment(of: string)
         let text = NSMutableAttributedString(string: string, attributes: [.font: label.font as UIFont, .foregroundColor: label.textColor as UIColor, .paragraphStyle: paragraph])
+        if let appearance {
+            RichTextRenderer.apply(appearance, to: text)
+        }
         RichTextRenderer.scaleUnicodeEmojis(in: text, range: NSRange(location: 0, length: text.length), scale: emojiScale)
         label.attributedText = text
     }
@@ -495,7 +502,8 @@ final class LinkCardView: UIButton {
         headlineLabel.font = showsURL ? typography.font(.linkCardTitle, weight: .regular, compatibleWith: traitCollection) : titleFont
         descriptionLabel.font = siteFont
         for (label, string) in texts ?? [siteLabel, headlineLabel, descriptionLabel].map({ ($0, $0.text ?? "") }) {
-            Self.setDisplayedText(string, of: label, emojiScale: typography.unicodeEmojiScale(label === headlineLabel ? .linkCardTitle : .linkCardDetail))
+            let isTitle = label === headlineLabel
+            Self.setDisplayedText(string, of: label, appearance: isTitle ? content?.titleText : content?.detailText, emojiScale: typography.unicodeEmojiScale(isTitle ? .linkCardTitle : .linkCardDetail))
         }
     }
 

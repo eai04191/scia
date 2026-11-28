@@ -35,7 +35,7 @@ final class EmojiReactionPicker {
             self?.onChoose = nil
         }
         self.sheet = sheet
-        sheet.present(from: host)
+        sheet.present(from: host, as: .transient)
     }
 
     private func makePalette() -> EmojiPaletteView {

@@ -15,7 +15,7 @@ struct PostLayoutSamplePicker: View {
             Label(PostLayoutEditorTexts.sample, systemImage: "rectangle.stack")
         }
         .accessibilityValue(PostLayoutEditorTexts.sampleAccessibilityValue(selection))
-        .popover(isPresented: $isPresented) {
+        .popover(isPresented: $isPresented, as: .transient) {
             // メニューと同じ見た目にするため、リストの箱は使わず、行を詰めて並べ、節のあいだに区切り線を引く。
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -79,6 +79,10 @@ nonisolated protocol LayoutEditorKind: SendableMetatype {
     /// 部品の見た目の項目を並べた画面。変えた項目があれば、部品の行に点を添える。
     static func page(of part: Part) -> Page
     static func title(of page: Page) -> String
+    /// 部品の行と分類の行が開く画面を、`scia://`で開く先。
+    static func destination(of page: Page) -> AppDestination
+    /// 文字のコンテナにする部品の、レイアウトの画面に積む自分の文字の項目を、`scia://`で開く先。
+    static func ownTextDestination(of part: Part) -> AppDestination
     /// 木の下に並べる、部品に結び付かない分類。
     static var unboundPages: [Page] { get }
     /// 「スレッドで開いた投稿はすべて表示」の行を出すか。
@@ -97,6 +101,8 @@ nonisolated enum PostLayoutEditing: LayoutEditorKind {
     static func title(of part: PostLayoutPart) -> String { PostLayoutEditorTexts.title(of: part) }
     static func page(of part: PostLayoutPart) -> AppearancePage { .part(part) }
     static func title(of page: AppearancePage) -> String { page.title }
+    static func destination(of page: AppearancePage) -> AppDestination { AppDestination(appearancePage: page) }
+    static func ownTextDestination(of part: PostLayoutPart) -> AppDestination { .appearanceGroup(LayoutEditorScreen.ownTextURLName(of: part)) }
     static var unboundPages: [AppearancePage] { AppearancePage.unboundGroupIDs.map { .group($0) } }
     static let showsRevealsAllPartsInThread = true
     static func resetAllConfirmation(parentName: String) -> String { AppearanceCatalog.resetAllConfirmation(parentName: parentName) }
@@ -110,6 +116,8 @@ nonisolated enum QuoteLayoutEditing: LayoutEditorKind {
     static func title(of part: QuoteLayoutPart) -> String { QuoteLayoutEditorTexts.title(of: part) }
     static func page(of part: QuoteLayoutPart) -> AppearancePage { .quotePart(part) }
     static func title(of page: AppearancePage) -> String { page.title }
+    static func destination(of page: AppearancePage) -> AppDestination { AppDestination(appearancePage: page) }
+    static func ownTextDestination(of part: QuoteLayoutPart) -> AppDestination { .quoteAppearancePage(LayoutEditorScreen.ownTextURLName(of: part)) }
     static var unboundPages: [AppearancePage] { [.quoteBox] }
     static let showsRevealsAllPartsInThread = false
     static func resetAllConfirmation(parentName: String) -> String { QuoteLayoutEditorTexts.resetAllConfirmation(parentName: parentName) }
@@ -124,6 +132,8 @@ nonisolated enum NotificationLayoutEditing: LayoutEditorKind {
     static func title(of part: NotificationLayoutPart) -> String { NotificationLayoutEditorTexts.title(of: part) }
     static func page(of part: NotificationLayoutPart) -> NotificationAppearancePage { .part(part) }
     static func title(of page: NotificationAppearancePage) -> String { page.title }
+    static func destination(of page: NotificationAppearancePage) -> AppDestination { .notificationAppearanceGroup(page.urlName) }
+    static func ownTextDestination(of part: NotificationLayoutPart) -> AppDestination { .notificationAppearanceGroup(LayoutEditorScreen.ownTextURLName(of: part)) }
     static var unboundPages: [NotificationAppearancePage] { NotificationAppearancePage.unboundGroupIDs.map { .group($0) } }
     static let showsRevealsAllPartsInThread = false
     static func resetAllConfirmation(parentName: String) -> String { NotificationAppearanceCatalog.resetAllConfirmation(parentName: parentName) }
@@ -656,7 +666,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
         alert.addAction(UIAlertAction(title: SettingsTexts.cancel, style: .cancel))
         alert.popoverPresentationController?.sourceView = sourceView
         alert.popoverPresentationController?.sourceRect = sourceView.bounds
-        present(alert, animated: true)
+        present(alert, as: .transient, animated: true)
     }
 
     /// 書き出すレイアウトを、共有シートでJSONのファイルとして渡す。
@@ -670,7 +680,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
         let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
         controller.popoverPresentationController?.sourceView = sourceView
         controller.popoverPresentationController?.sourceRect = sourceView.bounds
-        present(controller, animated: true)
+        present(controller, as: .transient, animated: true)
     }
 
     /// ドラッグで並べ替えた並びで木を作り直す。一番外側に2つ以上並べたら、ルートに並べた木にする。作り直せない並び（部品の下に入れた、上限を超えた）なら、前の並びに戻す。

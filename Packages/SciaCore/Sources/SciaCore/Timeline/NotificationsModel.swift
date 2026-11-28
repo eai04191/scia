@@ -258,7 +258,7 @@ public final class NotificationsModel {
             if let markerID {
                 store.applySavedMarker(markerID)
             }
-            showEntries()
+            showEntries(cause: .background)
             hasLoadedInitial = true
             updateCatchUp { $0.finish(at: now()) }
             setContentState(.loaded)
@@ -282,7 +282,7 @@ public final class NotificationsModel {
         run(purpose) { model in
             do {
                 guard let added = try await model.store.loadOlder(), !model.isStopped else { return }
-                model.showEntries()
+                model.showEntries(cause: .background)
                 model.setFooterState(model.store.reachedEnd ? .reachedEnd : .idle)
                 model.logger.info("notifications loadOlder done added=\(added.count, privacy: .public)")
             } catch {
@@ -305,7 +305,7 @@ public final class NotificationsModel {
                 guard !model.isStopped else { return }
                 model.showGapStates()
                 guard let added else { return }
-                model.display?.show(model.store.entries, keeping: anchorID)
+                model.display?.show(model.store.entries, keeping: anchorID, cause: .background)
                 model.updateUnreadCount()
                 model.logger.info("notifications loadGap done added=\(added.count, privacy: .public)")
             } catch {
@@ -420,7 +420,7 @@ public final class NotificationsModel {
                     return
                 }
                 guard !model.isStopped else { return }
-                model.showEntries(placingAtTop: model.store.entries.first?.id)
+                model.showEntries(cause: .background, placingAtTop: model.store.entries.first?.id)
                 model.setFooterState(model.store.reachedEnd ? .reachedEnd : .idle)
                 model.onReload()
             } catch {
@@ -472,11 +472,11 @@ public final class NotificationsModel {
             mergeDidFinish()
         case .event(.statusUpdate(let edited)):
             guard store.updateStatus(edited.id, { _ in edited }) else { return }
-            showEntries()
+            showEntries(cause: .background)
         case .event(.delete(let id)):
             // 使う人の操作によらない削除なので、閉じる動きは付けない。
             guard store.removeStatus(id) else { return }
-            showEntries()
+            showEntries(cause: .background)
         case .event:
             break
         case .poll:
@@ -566,7 +566,7 @@ public final class NotificationsModel {
         // 待っている間に同じ通知がストリーミングで挿入されていても、ギャップを置いていることがある。
         // 読めなかった通知だけが増えたときも再描画するよう、表示する並びで比べる。
         guard store.entries != before else { return }
-        showEntries()
+        showEntries(cause: .background)
         setFooterState(store.reachedEnd ? .reachedEnd : .idle)
     }
 
@@ -615,13 +615,13 @@ public final class NotificationsModel {
     /// 通知の対象の投稿の中身を変え、表示に関わる変化があれば再描画する。お気に入りなどの操作の結果を反映する。
     public func updateStatus(_ id: Status.ID, _ transform: (Status) -> Status) {
         guard !isStopped, store.updateStatus(id, transform) else { return }
-        showEntries()
+        showEntries(cause: .background)
     }
 
     /// 削除した投稿についての通知を除く。
     public func removeStatus(_ id: Status.ID) {
         guard !isStopped, store.removeStatus(id) else { return }
-        showEntries(animatesRemoval: true)
+        showEntries(cause: .userAction)
     }
 
     /// ミュートしたハッシュタグの付いた投稿の通知を除き、あとから届いても足さない。使う人の操作の結果なので、閉じる動きで消す。
@@ -632,7 +632,7 @@ public final class NotificationsModel {
             return
         }
         guard store.excludeTag(name) else { return }
-        showEntries(animatesRemoval: true)
+        showEntries(cause: .userAction)
     }
 
     /// 通知を隠すミュートか、ブロックをした相手からの通知を除き、あとから届いても足さない。使う人の操作の結果なので、閉じる動きで消す。
@@ -644,19 +644,19 @@ public final class NotificationsModel {
             return
         }
         guard store.excludeAccount(id) else { return }
-        showEntries(animatesRemoval: true)
+        showEntries(cause: .userAction)
     }
 
     /// 使う人が削除した通知を除く。グループなら、キーでグループごと除く。
     public func removeNotification(_ notification: MastodonNotification) {
         guard !isStopped, store.removeNotification(notification.id, groupKey: notification.groupKey) else { return }
-        showEntries(animatesRemoval: true)
+        showEntries(cause: .userAction)
     }
 
     /// 片づけたフォローリクエストの通知と、同じユーザーからのリクエストの通知を除く。承認か却下が済んだときに呼ぶ。
     public func removeFollowRequests(answering request: MastodonNotification) {
         guard !isStopped, store.removeFollowRequests(answering: request) else { return }
-        showEntries(animatesRemoval: true)
+        showEntries(cause: .userAction)
     }
 
     private func insertPending() {
@@ -673,7 +673,7 @@ public final class NotificationsModel {
         defer { endResumeIfSettled() }
         logger.info("notifications insert pending added=\(added.count, privacy: .public)")
         guard !added.isEmpty else { return }
-        showEntries()
+        showEntries(cause: .background)
     }
 
     // MARK: - 既読位置
@@ -725,10 +725,10 @@ public final class NotificationsModel {
         await readPosition?.saveAndWait()
     }
 
-    /// - Parameter animatesRemoval: 使う人の操作で行を消した。消える行を閉じる動きで消す。
-    private func showEntries(animatesRemoval: Bool = false, placingAtTop topID: TimelineEntry.ID? = nil) {
+    /// - Parameter cause: 並びを変える原因。使う人の操作の結果なら、消える行を閉じる動きで消す。
+    private func showEntries(cause: TimelineChangeCause, placingAtTop topID: TimelineEntry.ID? = nil) {
         showGapStates()
-        display?.show(store.entries, keeping: resumeAnchorID, placingAtTop: topID, animatesRemoval: animatesRemoval)
+        display?.show(store.entries, keeping: resumeAnchorID, placingAtTop: topID, cause: cause)
         updateUnreadCount()
     }
 

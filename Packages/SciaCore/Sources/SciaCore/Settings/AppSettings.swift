@@ -311,11 +311,6 @@ public final class AppSettings {
         write(AppearanceStorage.fields(of: appearance)[field] ?? .null, AppearanceStorage.key(field))
     }
 
-    /// アバターの形。アプリのどのアバターもこれで描く。
-    public var avatarShape: AvatarShape {
-        AvatarShape(cornerRatio: value(of: AppearanceCatalog.avatarCornerRatio))
-    }
-
     /// 「投稿の見た目」と「通知の見た目」の数値。キーは`AppearanceValue.id`。購読のために読む。
     public var appearanceValues: [String: Double] {
         Dictionary(uniqueKeysWithValues: Self.appearanceItems.map { ($0.id, value(of: $0)) })
@@ -400,13 +395,18 @@ public final class AppSettings {
 
     /// 「投稿の見た目」に並べる数値と選択肢の保存の名前。「引用の見た目」と「通知の見た目」に並べる項目は除く。
     static var postAppearanceKeys: [String] {
-        let otherKeys = Set(quoteAppearanceKeys + notificationChoiceKeys)
+        let otherKeys = Set(quoteAppearanceKeys + notificationChoiceKeys + globalAppearanceKeys)
         return (AppearanceCatalog.values.map(appearanceKey) + AppearanceStorage.fieldNames.map(AppearanceStorage.key)).filter { !otherKeys.contains($0) }
     }
 
     /// 「通知の見た目」に並べる選択肢の保存の名前。
     static var notificationChoiceKeys: [String] {
         NotificationAppearancePage.all.flatMap(\.choices).map { AppearanceStorage.key($0.field) }
+    }
+
+    /// 「全体」に並べる数値と選択肢の保存の名前。
+    static var globalAppearanceKeys: [String] {
+        AppearancePage.global.values.map(appearanceKey) + AppearancePage.global.choices.map { AppearanceStorage.key($0.field) }
     }
 
     /// 「引用の見た目」に並べる数値と選択肢の保存の名前。
@@ -518,25 +518,6 @@ public final class AppSettings {
     public var animatesCustomEmojis: Bool {
         get { appearance.animatesCustomEmojis ?? serverAutoplaysAnimations }
         set { appearance.animatesCustomEmojis = newValue }
-    }
-
-    /// 投稿の部品の、アニメーションするカスタム絵文字を動かすか。部品のテキストのどれかが動かすなら動かす。カスタム絵文字を描かない部品ではfalse。
-    /// 引用の囲みの中のテキストは「引用の見た目」の部品が持つので、部品「引用」は、囲みの名前と本文で決める。
-    public func animatesCustomEmojis(in part: PostLayoutPart) -> Bool {
-        let texts = part == .quote ? [AppearanceTexts.quoteName, AppearanceTexts.quoteBody] : AppearancePage.texts(of: part)
-        return texts.contains { emojis(of: $0).animatesCustom }
-    }
-
-    /// テキストの絵文字の設定（docs/appearance.mdの「テキスト」）。入りえない絵文字の倍率は1にし、カスタム絵文字の入りえないテキストでは、カスタム絵文字を動かさない。
-    /// - Parameter appearance: 設定の代わりに読む選択肢。スレッドで開いた投稿のように、選択肢を置き換えて組むときに渡す。
-    public func emojis(of text: AppearanceText, appearance: AppearanceChoices? = nil) -> TextEmojiSettings {
-        let appearance = appearance ?? self.appearance
-        return TextEmojiSettings(
-            customScale: text.customEmojiScale.map(value(of:)) ?? 1,
-            unicodeScale: text.emojiScale.map(value(of:)) ?? 1,
-            showsCustom: text.emojis == .custom && text.hasShowsCustomEmojisSwitch ? appearance[showsCustomEmojis: text.id] : true,
-            animatesCustom: text.emojis == .custom ? appearance[animatesCustomEmojis: text.id] ?? serverAutoplaysAnimations : false
-        )
     }
 
     /// 表示しているアカウントの、サーバーの設定「アニメーションGIFを自動再生する」（`reading:autoplay:gifs`）。

@@ -152,7 +152,7 @@ struct PostContentConfiguration: UIContentConfiguration {
     let avatarImages: AvatarImageStore<UIImage>
     /// アニメーションするカスタム絵文字を動かすときに、アニメーション版を読み込むストア。nilなら動かさない。
     var emojiImages: EmojiImageStore<UIImage>?
-    /// アニメーションするカスタム絵文字を動かす部品（`AppSettings.animatesCustomEmojis(in:)`）。
+    /// アニメーションするカスタム絵文字を動かす部品（`PostRowAppearance.animatedEmojiParts`）。
     var animatedEmojiParts: Set<PostLayoutPart> = []
 
     /// `part`の部品のラベルに渡すストア。動かさない部品ではnil。

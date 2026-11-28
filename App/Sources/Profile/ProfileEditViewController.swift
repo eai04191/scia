@@ -158,7 +158,7 @@ final class ProfileEditViewController: UIViewController {
         await editor.load()
         // プロフィールを開くときと同じく、アバターとヘッダー画像を上限まで待ってから表を出す。表を出したあとに画像が1コマで入らないようにするため。
         if case .loaded(let source) = editor.source {
-            imagesCell.apply(account: source.account, mediaImages: mediaImages, avatarShape: settings.avatarShape)
+            imagesCell.apply(account: source.account, mediaImages: mediaImages, avatarShape: settings.global.avatar.shape)
             await imagesCell.waitForImages(within: .seconds(tuning.value(of: TuningCatalog.profileAvatarWait)), clock: clock)
         }
         showDraft()
@@ -204,7 +204,7 @@ final class ProfileEditViewController: UIViewController {
         lockedSwitch.isOn = draft.locked
         botSwitch.isOn = draft.bot
         if case .loaded(let source) = editor.source {
-            imagesCell.apply(account: source.account, mediaImages: mediaImages, avatarShape: settings.avatarShape)
+            imagesCell.apply(account: source.account, mediaImages: mediaImages, avatarShape: settings.global.avatar.shape)
         }
         updateImages()
         showsAddFieldRow = canAddField
@@ -404,7 +404,7 @@ final class ProfileEditViewController: UIViewController {
             self?.isConfirmingDiscard = false
         })
         sheet.popoverPresentationController?.barButtonItem = navigationItem.leftBarButtonItem
-        present(sheet, animated: true)
+        present(sheet, as: .transient, animated: true)
     }
 
     // MARK: - 部品
@@ -539,13 +539,13 @@ final class ProfileEditViewController: UIViewController {
         let picker = PHPickerViewController(configuration: configuration)
         picker.delegate = self
         pickingImage = image
-        present(picker, animated: true)
+        present(picker, as: .transient, animated: true)
     }
 
     private var pickingImage: ProfileImage?
 
     private func presentCrop(_ cgImage: CGImage, for image: ProfileImage) {
-        let crop = ProfileImageCropViewController(image: cgImage, kind: image, avatarShape: settings.avatarShape)
+        let crop = ProfileImageCropViewController(image: cgImage, kind: image, avatarShape: settings.global.avatar.shape)
         let navigation = UINavigationController(rootViewController: crop)
         navigation.modalPresentationStyle = .fullScreen
         // 画像を見やすいよう黒地にし、バーの文字とボタンも暗い見た目にそろえる。
@@ -555,7 +555,7 @@ final class ProfileEditViewController: UIViewController {
             self?.replaceImage(image, upload: upload, preview: preview)
             navigation?.dismiss(animated: true)
         }
-        present(navigation, animated: true)
+        present(navigation, as: .transient, animated: true)
     }
 
     /// 切り抜いた画像に替える。保存するまで、元の画像の代わりに`preview`を見せる。
@@ -1029,7 +1029,7 @@ final class ProfileEditViewController: UIViewController {
         emojiSheet = sheet
         logger.info("profile edit emoji palette: presenting (height=\(height))")
         input.resignFirstResponder()
-        sheet.present(from: navigationController ?? self)
+        sheet.present(from: navigationController ?? self, as: .transient)
         scrollToCaret()
     }
 
@@ -1146,7 +1146,7 @@ extension ProfileEditViewController: UITableViewDataSource, UITableViewDelegate 
             guard editor.endorsementsSource.value != nil else { return sectionLoadingCell() }
             guard let account = editor.endorsedAccounts[safe: indexPath.row] else { return endorsementAddCell }
             let cell = tableView.dequeueReusableCell(withIdentifier: ProfileEditAccountCell.reuseIdentifier, for: indexPath)
-            (cell as? ProfileEditAccountCell)?.configure(account: account, avatarShape: settings.avatarShape, language: settings.glyphLanguageIdentifier(), settings: settings)
+            (cell as? ProfileEditAccountCell)?.configure(account: account, avatarShape: settings.global.avatar.shape, language: settings.global.glyphLanguageIdentifier(), settings: settings)
             return cell
         case .flags:
             let cell = UITableViewCell()

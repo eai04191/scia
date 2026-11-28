@@ -24,7 +24,7 @@ struct LinkCardViewTests {
             padding: 10,
             transitionDuration: 0,
             thumbnailSide: .left,
-            typography: .standard,
+            typography: .standard, titleText: AppearanceSource.defaults().text(AppearanceTexts.linkCardTitle), detailText: AppearanceSource.defaults().text(AppearanceTexts.linkCardDetail),
             showsSite: showsSite,
             descriptionLines: descriptionLines,
             lineSpacing: 2
@@ -44,7 +44,7 @@ struct LinkCardViewTests {
             let settings = AppSettings.isolated()
             settings.setValue(scale, for: try #require(AppearanceTexts.linkCardTitle.emojiScale))
             let view = LinkCardView(store: .offline)
-            view.apply(LinkCardView.Content(card: .card(card), padding: 10, transitionDuration: 0, thumbnailSide: .left, typography: PostTypography(settings: settings), lineSpacing: 2))
+            view.apply(LinkCardView.Content(card: .card(card), padding: 10, transitionDuration: 0, thumbnailSide: .left, typography: PostTypography(settings: settings), titleText: AppearanceSource.defaults().text(AppearanceTexts.linkCardTitle), detailText: AppearanceSource.defaults().text(AppearanceTexts.linkCardDetail), lineSpacing: 2))
             view.frame = CGRect(origin: .zero, size: CGSize(width: 328, height: view.intrinsicContentSize.height))
             view.layoutIfNeeded()
             return view
@@ -111,7 +111,7 @@ struct LinkCardViewTests {
             padding: 10,
             transitionDuration: 0,
             thumbnailSide: .left,
-            typography: .standard,
+            typography: .standard, titleText: AppearanceSource.defaults().text(AppearanceTexts.linkCardTitle), detailText: AppearanceSource.defaults().text(AppearanceTexts.linkCardDetail),
             showsSite: true,
             descriptionLines: 1,
             lineSpacing: 2

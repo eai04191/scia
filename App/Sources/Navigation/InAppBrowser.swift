@@ -69,7 +69,7 @@ final class InAppBrowser: NSObject, @MainActor SFSafariViewControllerDelegate, U
             // 同じ位置に同じ大きさで出し直すので、動かさずに入れ替える。
             // 上のモーダルビュー（投稿欄のシートなど）があれば一緒に閉じ、閉じたことを知らせる。`current`の`dismiss`では、上の画面だけが閉じてシートが残る。
             presenter.dismissPresentedScreens(animated: false) {
-                presenter.present(browserSheet, animated: false)
+                presenter.present(browserSheet, as: .transient, animated: false)
                 browserSheet.presentSafari()
             }
             return
@@ -82,7 +82,7 @@ final class InAppBrowser: NSObject, @MainActor SFSafariViewControllerDelegate, U
         logger.info("in-app browser open grows=\(grows, privacy: .public)")
         onPresenceChange?(true)
         let opening = openingDetent
-        root.frontmostPresented.present(browserSheet, animated: true) { [weak self, weak browserSheet] in
+        root.frontmostPresented.present(browserSheet, as: .transient, animated: true) { [weak self, weak browserSheet] in
             guard let self, let browserSheet, self.current === browserSheet, let presentation = browserSheet.sheetPresentation else { return }
             guard grows else {
                 // 全画面で開いたときに、タイムラインを覆ったことを知らせる。
@@ -160,7 +160,7 @@ final class InAppBrowser: NSObject, @MainActor SFSafariViewControllerDelegate, U
             session.awaitsFirstExpansion = false
             overlay.isHidden = false
             onCoverageChange?(true)
-            overlay.presenter?.present(safari, animated: true)
+            overlay.presenter?.present(safari, as: .transient, animated: true)
             return
         }
         logger.info("in-app browser open full screen from collapsed sheet")
@@ -171,7 +171,7 @@ final class InAppBrowser: NSObject, @MainActor SFSafariViewControllerDelegate, U
         detentBeforeCompose = nil
         isGrowingFromCollapsed = false
         onPresenceChange?(true)
-        root.frontmostPresented.present(browserSheet, animated: true)
+        root.frontmostPresented.present(browserSheet, as: .transient, animated: true)
         // 手で伏せた高さまで下げたときと同じく、後ろの画面をシートの上に縮める。シートが動き始めるのと同じコマで縮め始めるよう、シートを出す動きに載せる。
         // `present`を呼んだ時点で縮めると、シートが動き始めるより先に縮み、空いたところにタイムラインの端が見える（iOS 27のシミュレーターで録って確かめた）。
         let dock = { [weak self, weak browserSheet] in
@@ -187,7 +187,7 @@ final class InAppBrowser: NSObject, @MainActor SFSafariViewControllerDelegate, U
         // シートが上がってくる間も、Safariのバーがシートと一緒に動くよう、出し始めから重ねる。
         overlay.alpha = 0
         overlay.isHidden = false
-        overlay.presenter?.present(safari, animated: false)
+        overlay.presenter?.present(safari, as: .transient, animated: false)
         startFollowing(session)
         _ = follow(session)
     }
@@ -231,7 +231,7 @@ final class InAppBrowser: NSObject, @MainActor SFSafariViewControllerDelegate, U
         isGrowingFromCollapsed = false
         onPresenceChange?(true)
         // 全画面のSafariの裏で出すので、動かさない。Safariが縮むのに合わせて、後ろの画面を縮める。
-        root.frontmostPresented.present(browserSheet, animated: false) { [weak self, weak browserSheet, weak session] in
+        root.frontmostPresented.present(browserSheet, as: .transient, animated: false) { [weak self, weak browserSheet, weak session] in
             guard let self, let browserSheet, let session, session.collapsedSheet === browserSheet, let presentation = browserSheet.sheetPresentation else { return }
             browserSheet.presentSafari()
             browserSheet.view.layoutIfNeeded()

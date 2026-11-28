@@ -122,7 +122,7 @@ final class APIResponseViewController: UIViewController {
         guard let loaded else { return }
         let activity = UIActivityViewController(activityItems: [loaded.text], applicationActivities: nil)
         activity.popoverPresentationController?.sourceItem = sender
-        present(activity, animated: true)
+        present(activity, as: .transient, animated: true)
     }
 
     override func updateContentUnavailableConfiguration(using state: UIContentUnavailableConfigurationState) {

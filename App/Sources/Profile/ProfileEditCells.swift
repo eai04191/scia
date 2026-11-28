@@ -614,7 +614,7 @@ final class ProfileEditAccountCell: UITableViewCell {
 
     func configure(account: Account, avatarShape: AvatarShape, language: String, settings: AppSettings) {
         avatarView.apply(AvatarView.Content(url: account.avatarStatic, shape: avatarShape, animates: false))
-        nameLabel.attributedText = RichTextRenderer(font: .preferredFont(forTextStyle: .body), textColor: .label, settings: settings, emojiImages: AppDependencies.emojiImages, animatesEmojis: false, language: language)
+        nameLabel.attributedText = RichTextRenderer(font: .preferredFont(forTextStyle: .body), textColor: .label, settings: settings, emojiImages: AppDependencies.emojiImages, animatesEmojis: false, language: language, emojiStyle: AccountLabelAppearance(AppearanceSource(settings: settings)).text.emojiStyle ?? .system)
             .render(.plain(account.displayNameOrUsername, emojis: account.emojis))
             .truncatingTail(alignment: .natural)
         handleLabel.text = "@\(account.acct)"

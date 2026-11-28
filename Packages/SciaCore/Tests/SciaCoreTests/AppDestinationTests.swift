@@ -48,6 +48,14 @@ struct AppDestinationTests {
             ("scia://notification-request", nil),
             ("scia://notification-policy", .notificationPolicy),
             ("scia://filters", .filters),
+            ("scia://filter-editor", .filterEditor(id: nil)),
+            ("scia://filter-editor?id=5", .filterEditor(id: "5")),
+            ("scia://lists", .lists),
+            ("scia://settings/account-preset", .settings(.accountPreset)),
+            ("scia://settings/account-preset?acct=bob%40example.com", .accountPreset(acct: "bob@example.com")),
+            ("scia://settings/custom-emojis", .settings(.customEmojis)),
+            ("scia://settings/custom-emojis?shortcode=blob_cat&domain=Example.com", .customEmojiDisplay(CustomEmojiID(shortcode: "blob_cat", domain: "example.com"))),
+            ("scia://settings/custom-emojis?shortcode=blob_cat", nil),
             ("scia://posting-defaults", .postingDefaults),
             ("scia://account-appearance", .accountAppearance),
             ("scia://quotes?id=123", .quotes(statusID: "123")),
@@ -115,6 +123,26 @@ struct AppDestinationTests {
         #expect(AppDestination(try #require(URL(string: "scia://settings/quote-appearance/\(name)"))) == .quoteAppearancePage(name))
     }
 
+    /// 文字のコンテナの自分の文字の項目は、どのレイアウトでも、文字のコンテナにする部品ごとにURLで開け、読み戻すと同じ画面になる。
+    @Test func readsOwnTextItems() throws {
+        let destinations = PostLayoutPart.textParts.map { AppDestination.appearanceGroup(LayoutEditorScreen.ownTextURLName(of: $0)) }
+            + NotificationLayoutPart.textParts.map { AppDestination.notificationAppearanceGroup(LayoutEditorScreen.ownTextURLName(of: $0)) }
+            + QuoteLayoutPart.textParts.map { AppDestination.quoteAppearancePage(LayoutEditorScreen.ownTextURLName(of: $0)) }
+        for destination in destinations {
+            let url = try #require(destination.url(scheme: "scia"))
+            #expect(AppDestination(url) == destination, "\(url.absoluteString)")
+        }
+        #expect(AppDestination(try #require(URL(string: "scia://settings/appearance/layout/text/body"))) == .appearanceGroup("layout/text/body"))
+        #expect(AppDestination(try #require(URL(string: "scia://settings/notification-appearance/layout/text/header"))) == .notificationAppearanceGroup("layout/text/header"))
+        #expect(AppDestination(try #require(URL(string: "scia://settings/quote-appearance/layout/text/name"))) == .quoteAppearancePage("layout/text/name"))
+    }
+
+    /// 文字のコンテナにしない部品と、ほかのレイアウトの部品は、自分の文字の項目として読まない。
+    @Test(arguments: ["scia://settings/appearance/layout/text/avatar", "scia://settings/appearance/layout/text/header", "scia://settings/notification-appearance/layout/text/time", "scia://settings/appearance/layout/text/"])
+    func ignoresOwnTextOfOtherParts(_ string: String) throws {
+        #expect(AppDestination(try #require(URL(string: string))) == nil)
+    }
+
     @Test func ignoresPostGroupAsNotificationAppearanceGroup() throws {
         #expect(AppDestination(try #require(URL(string: "scia://settings/notification-appearance/name"))) == nil)
     }
@@ -123,13 +151,15 @@ struct AppDestinationTests {
     static let samples: [AppDestination] = [.tab(.home), .tab(.scheduled)]
         + [.userTab(.list(id: "12")), .userTab(.hashtag(name: "日本語")), .userTab(.profile(acct: "bob@example.com")), .userTab(.accountHashtag(acct: "bob", name: "scia"))]
         + [.settings(nil)] + SettingsPage.allCases.filter { $0 != .presetEditor }.map { .settings($0) } + [.appearanceGroup("name"), .notificationAppearanceGroup("header"), .quoteAppearancePage("name")]
+        + [.accountPreset(acct: "bob@example.com"), .customEmojiDisplay(CustomEmojiID(shortcode: "blob_cat", domain: "example.com"))]
         + [.profile(acct: "bob@example.com"), .profile(acct: "bob"), .myProfile, .profileEdit, .userDisplay(acct: "bob@example.com")]
         + [.thread(statusID: "123"), .editHistory(statusID: "123"), .apiResponse(statusID: "123"), .crashReport(statusID: "123")]
         + [.accounts(.followers(accountID: nil)), .accounts(.followers(accountID: "9")), .accounts(.following(accountID: nil)), .accounts(.following(accountID: "9"))]
         + [.accounts(.favourited(statusID: "123")), .accounts(.reblogged(statusID: "123")), .accounts(.emojiReactioned(statusID: "123", name: "👍")), .accounts(.emojiReactioned(statusID: "123", name: "blob_cat")), .accounts(.muted), .accounts(.blocked)]
         + [.hashtag(name: "日本語 & tag"), .accountHashtag(acct: "bob@example.com", name: "scia"), .search(query: nil), .search(query: "https://example.com/@bob/1"), .scheduled, .operationStatus]
-        + [.notificationRequests, .notificationRequest(id: "7"), .notificationPolicy, .filters, .domainBlocks, .postingDefaults, .accountAppearance, .quotes(statusID: "123"), .announcements, .account, .inAppBrowserHeight(returningTo: nil), .inAppBrowserHeight(returningTo: .interaction)]
-        + [.note(acct: "bob@example.com"), .report(acct: "bob+1@example.com")]
+        + [.notificationRequests, .notificationRequest(id: "7"), .notificationPolicy, .filters, .filterEditor(id: nil), .filterEditor(id: "5"), .domainBlocks, .postingDefaults, .accountAppearance, .quotes(statusID: "123"), .announcements, .account, .lists, .inAppBrowserHeight(returningTo: nil), .inAppBrowserHeight(returningTo: .interaction)]
+        + [.note(acct: "bob@example.com"), .report(acct: "bob+1@example.com"), .listMembership(acct: "bob@example.com"), .listMembers(id: "12"), .accounts(.endorsements(accountID: "9"))]
+        + SearchCategory.allCases.map { .searchCategory(query: "日本語 & tag", category: $0) }
         + [.compose(.tools), .compose(.language), .compose(.schedule), .compose(.emoji), .compose(.mediaPicker)]
         + [.compose(.attachment(index: 0)), .compose(.altText(index: 2)), .compose(.crop(index: 3))]
 
@@ -161,16 +191,19 @@ struct AppDestinationTests {
         .accounts(.followers(accountID: "")),
         .compose(.crop(index: -1)),
         .userTab(.accountHashtag(acct: "bob", name: "")),
+        .filterEditor(id: ""),
+        .accountPreset(acct: ""),
+        .customEmojiDisplay(CustomEmojiID(shortcode: "", domain: "example.com")),
     ])
     func refusesValuesThatDoNotReadBack(_ destination: AppDestination) {
         #expect(destination.url(scheme: "scia") == nil)
     }
 
     enum Kind: CaseIterable {
-        case tab, userTabList, userTabHashtag, userTabProfile, userTabAccountHashtag, settings, appearanceGroup, notificationAppearanceGroup, quoteAppearancePage, profile, myProfile, profileEdit, userDisplay
+        case tab, userTabList, userTabHashtag, userTabProfile, userTabAccountHashtag, settings, appearanceGroup, notificationAppearanceGroup, quoteAppearancePage, accountPreset, customEmojiDisplay, profile, myProfile, profileEdit, userDisplay
         case thread, editHistory, apiResponse, crashReport, followers, following, favourited, reblogged, emojiReactioned, muted, blocked, hashtag, accountHashtag, search, scheduled, operationStatus
-        case notificationRequests, notificationRequest, notificationPolicy, filters, domainBlocks, postingDefaults, accountAppearance, quotes, announcements, account, inAppBrowserHeight
-        case note, report, composeTools, composeLanguage, composeSchedule, composeEmoji, composeMediaPicker, composeAttachment, composeAltText, composeCrop
+        case notificationRequests, notificationRequest, notificationPolicy, filters, filterEditor, domainBlocks, postingDefaults, accountAppearance, quotes, announcements, account, lists, inAppBrowserHeight
+        case note, report, endorsements, listMembership, listMembers, searchCategory, composeTools, composeLanguage, composeSchedule, composeEmoji, composeMediaPicker, composeAttachment, composeAltText, composeCrop
     }
 
     static func kind(of destination: AppDestination) -> Kind {
@@ -184,6 +217,8 @@ struct AppDestinationTests {
         case .appearanceGroup: .appearanceGroup
         case .notificationAppearanceGroup: .notificationAppearanceGroup
         case .quoteAppearancePage: .quoteAppearancePage
+        case .accountPreset: .accountPreset
+        case .customEmojiDisplay: .customEmojiDisplay
         case .profile: .profile
         case .myProfile: .myProfile
         case .profileEdit: .profileEdit
@@ -197,6 +232,10 @@ struct AppDestinationTests {
         case .accounts(.favourited): .favourited
         case .accounts(.reblogged): .reblogged
         case .accounts(.emojiReactioned): .emojiReactioned
+        case .accounts(.endorsements): .endorsements
+        case .listMembership: .listMembership
+        case .listMembers: .listMembers
+        case .searchCategory: .searchCategory
         case .accounts(.muted): .muted
         case .accounts(.blocked): .blocked
         case .hashtag: .hashtag
@@ -208,12 +247,14 @@ struct AppDestinationTests {
         case .notificationRequest: .notificationRequest
         case .notificationPolicy: .notificationPolicy
         case .filters: .filters
+        case .filterEditor: .filterEditor
         case .domainBlocks: .domainBlocks
         case .postingDefaults: .postingDefaults
         case .accountAppearance: .accountAppearance
         case .quotes: .quotes
         case .announcements: .announcements
         case .account: .account
+        case .lists: .lists
         case .inAppBrowserHeight: .inAppBrowserHeight
         case .note: .note
         case .report: .report
@@ -226,6 +267,15 @@ struct AppDestinationTests {
         case .compose(.altText): .composeAltText
         case .compose(.crop): .composeCrop
         }
+    }
+
+    /// 「投稿の見た目」と「引用の見た目」の画面と、投稿の外にも効く見た目の項目の画面は、どれもURLで開け、読み戻すと同じ画面になる。
+    /// 項目の行から持ち主の画面へ進むとき（`AppearanceFollowSection`）に、開く先がURLで開けない値にならないようにする。
+    @Test(arguments: AppearancePage.owners)
+    func opensEveryAppearancePage(_ page: AppearancePage) throws {
+        let destination = AppDestination(appearancePage: page)
+        let url = try #require(destination.url(scheme: "scia"))
+        #expect(AppDestination(url) == destination)
     }
 
     @Test func pushesStorageBeforeMediaCache() {

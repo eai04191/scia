@@ -27,7 +27,7 @@ struct ObjectActionsSettingsView<Item: MenuItemKind & MenuItemPresentable>: View
             if screen.menu != nil || screen.actionBar != nil {
                 Section {
                     ForEach([screen.menu, screen.actionBar].compactMap(\.self), id: \.self) { page in
-                        NavigationLink(value: page) {
+                        NavigationLink(page: page) {
                             ModifiedLabel(title: page.rowTitle, isModified: settings.isModified(page))
                         }
                         .contextMenu { ResetButton(parentName: settings.parentPresetName, isModified: settings.isModified(page)) { settings.reset(page) } }
@@ -101,7 +101,7 @@ struct ObjectActionsSettingsView<Item: MenuItemKind & MenuItemPresentable>: View
 
     /// iOSの設定アプリと同じく、名前と今の値を並べ、シェブロンで並びの画面へ入る。
     private func swipeRow(_ side: PostSwipeSide) -> some View {
-        NavigationLink(value: side.page) {
+        NavigationLink(page: side.page) {
             // 値が長くても、名前の右の1行に収めて末尾を省く。`LabeledContent`は値が長いと名前の下へ回すため、並べて組む。
             HStack {
                 ModifiedLabel(title: side.title(isRightToLeft: layoutDirection == .rightToLeft), isModified: settings.isModified(side.page))

@@ -21,7 +21,8 @@ final class ProfileHeaderView: UIView {
         /// 名前、自己紹介、補足情報のアニメーションするカスタム絵文字を動かす。
         let animatesCustomEmojis: Bool
         /// 名前や自己紹介に付ける言語。言語が分からないため、設定から決める。
-        let glyphLanguage: String
+        /// 名前、自己紹介、項目、メモの文字。
+        let text: TextAppearance
         /// 自分のサーバーのアカウントではない。投稿や数が実際と合わないことを知らせる。
         let isRemote: Bool
         /// 相手のプロフィールに書いた、自分にしか見えないメモ。空なら欄を出さない。
@@ -774,12 +775,12 @@ final class ProfileHeaderView: UIView {
         let boldTitle = title.fontDescriptor.withSymbolicTraits(.traitBold).map { UIFont(descriptor: $0, size: 0) } ?? title
         let animatedEmojis = content.animatesCustomEmojis ? emojiImages : nil
         nameLabel.emojiImages = animatedEmojis
-        nameLabel.attributedText = RichTextRenderer(font: boldTitle, textColor: .label, settings: settings, emojiImages: emojiImages, language: content.glyphLanguage)
+        nameLabel.attributedText = RichTextRenderer(font: boldTitle, textColor: .label, settings: settings, text: content.text, emojiImages: emojiImages)
             .render(.plain(settings.userDisplays.display(of: account, in: settings).name, emojis: settings.userDisplays.display(of: account, in: settings).emojis))
         acctButton.configuration?.attributedTitle = AttributedString(acctText(of: account))
 
         let body = UIFont.preferredFont(forTextStyle: .body)
-        let note = RichTextRenderer(font: body, textColor: .label, settings: settings, paragraphSpacing: 6, emojiImages: emojiImages, language: content.glyphLanguage).render(.profileNote(account.note, emojis: account.emojis))
+        let note = RichTextRenderer(font: body, textColor: .label, settings: settings, text: content.text, paragraphSpacing: 6, emojiImages: emojiImages).render(.profileNote(account.note, emojis: account.emojis))
         noteLabel.emojiImages = animatedEmojis
         noteLabel.attributedText = note
         noteMeasuredWidth = nil
@@ -794,9 +795,9 @@ final class ProfileHeaderView: UIView {
             noteMeasuredWidth = nil
         }
         noteLabel.numberOfLines = isNoteExpanded ? 0 : content.noteLineLimit ?? 0
-        privateNoteView.apply(note: content.privateNote, glyphLanguage: content.glyphLanguage, emojiImages: emojiImages)
+        privateNoteView.apply(note: content.privateNote, text: content.text, emojiImages: emojiImages)
         privateNoteContainer?.isHidden = content.privateNote.isEmpty
-        applyFields(account, language: content.glyphLanguage, animatedEmojis: animatedEmojis)
+        applyFields(account, text: content.text, animatedEmojis: animatedEmojis)
         countsLabel.attributedText = Self.countsText(of: account)
         remoteStack.isHidden = !content.isRemote
         applySectionsVisibility()
@@ -892,7 +893,7 @@ final class ProfileHeaderView: UIView {
     }
 
     /// - Parameter animatedEmojis: アニメーションするカスタム絵文字を動かすときに、アニメーション版を読み込むストア。nilなら動かさない。
-    private func applyFields(_ account: Account, language: String, animatedEmojis: EmojiImageStore<UIImage>?) {
+    private func applyFields(_ account: Account, text: TextAppearance, animatedEmojis: EmojiImageStore<UIImage>?) {
         fieldsStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         fieldRowDividers = []
         fieldMenuInteractions = []
@@ -905,14 +906,14 @@ final class ProfileHeaderView: UIView {
             let nameLabel = EmojiLabel()
             nameLabel.numberOfLines = 0
             nameLabel.emojiImages = animatedEmojis
-            nameLabel.attributedText = RichTextRenderer(font: nameFont, textColor: .secondaryLabel, settings: settings, emojiImages: emojiImages, language: language)
+            nameLabel.attributedText = RichTextRenderer(font: nameFont, textColor: .secondaryLabel, settings: settings, text: text, emojiImages: emojiImages)
                 .render(.plain(field.name, emojis: account.emojis))
             let valueLabel = LinkLabel()
             valueLabel.numberOfLines = 0
             valueLabel.emojiImages = animatedEmojis
             valueLabel.onTapLink = { [weak self] destination in self?.onOpenLink?(destination) }
             valueLabel.hashtagAccount = account
-            let value = NSMutableAttributedString(attributedString: RichTextRenderer(font: valueFont, textColor: .label, settings: settings, emojiImages: emojiImages, language: language)
+            let value = NSMutableAttributedString(attributedString: RichTextRenderer(font: valueFont, textColor: .label, settings: settings, text: text, emojiImages: emojiImages)
                 .render(.profileField(field.value, emojis: account.emojis)))
             if field.verifiedAt != nil,
                let check = UIImage(systemName: "checkmark.seal.fill", withConfiguration: UIImage.SymbolConfiguration(font: valueFont, scale: .small)) {
@@ -1139,10 +1140,10 @@ final class ProfileHeaderView: UIView {
 
     /// 固定された投稿の棚に並べる投稿を変える。空なら棚を見出しごと隠す。中身が変わって高さが変わりうるならtrue。
     @discardableResult
-    func setPinned(_ items: [ProfileShelfItem], glyphLanguage: String) -> Bool {
+    func setPinned(_ items: [ProfileShelfItem], text: TextAppearance) -> Bool {
         let wasHidden = pinnedShelf.isHidden
         let previous = pinnedShelf.items
-        pinnedShelf.setItems(items, glyphLanguage: glyphLanguage)
+        pinnedShelf.setItems(items, text: text)
         pinnedShelf.isHidden = items.isEmpty
         return wasHidden != pinnedShelf.isHidden || previous != items
     }

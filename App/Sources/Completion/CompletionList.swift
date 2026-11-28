@@ -206,6 +206,10 @@ private final class CompletionListModel {
     @ObservationIgnored var rowFadeDuration: TimeInterval = 0.25
     var userDisplaySettings: AppSettings?
     @ObservationIgnored var settings = AppDependencies.settings
+    /// 候補の、読む見た目の項目（docs/appearance.mdの「設定の画面の作り方」）。
+    var reads: AccountLabelAppearance {
+        AccountLabelAppearance(AppearanceSource(settings: settings))
+    }
     @ObservationIgnored var emojiImages = AppDependencies.emojiImages
     @ObservationIgnored var onSelect: (CompletionCandidate) -> Void = { _ in }
     @ObservationIgnored var onRetry: () -> Void = {}
@@ -398,10 +402,10 @@ private struct CompletionRowView: View {
         switch candidate {
         case .account(let account):
             CandidateRowLayout {
-                AvatarImage(url: (model.userDisplaySettings ?? model.settings).userDisplays.display(of: account, in: (model.userDisplaySettings ?? model.settings)).avatarStatic, shape: model.settings.avatarShape)
+                AvatarImage(url: (model.userDisplaySettings ?? model.settings).userDisplays.display(of: account, in: (model.userDisplaySettings ?? model.settings)).avatarStatic, shape: model.reads.avatar.shape)
             } title: {
-                RichTextLabel(numberOfLines: 1, emojiImages: model.emojiImages, animatesEmojis: model.settings.animatesCustomEmojis, fadesTail: true) { [model] in
-                    RichTextRenderer(font: .preferredFont(forTextStyle: .subheadline), textColor: .label, settings: model.settings, emojiImages: model.emojiImages, language: model.settings.glyphLanguageIdentifier())
+                RichTextLabel(numberOfLines: 1, emojiImages: model.emojiImages, animatesEmojis: model.reads.text.emojis.animatesCustom, fadesTail: true) { [model] in
+                    RichTextRenderer(font: .preferredFont(forTextStyle: .subheadline), textColor: .label, settings: model.settings, text: model.reads.text, emojiImages: model.emojiImages)
                         .render(.plain((model.userDisplaySettings ?? model.settings).userDisplays.display(of: account, in: (model.userDisplaySettings ?? model.settings)).name, emojis: (model.userDisplaySettings ?? model.settings).userDisplays.display(of: account, in: (model.userDisplaySettings ?? model.settings)).emojis))
                 }
             } subtitle: {
@@ -413,10 +417,10 @@ private struct CompletionRowView: View {
             // 検索の結果より上に出る理由が分かるよう、どこから出した人かを添える。
             let subtitle = CompletionTexts.localAccountSubtitle(acct: mention.acct, source: source)
             CandidateRowLayout {
-                AvatarImage(url: (model.userDisplaySettings ?? model.settings).userDisplays.display(of: mention, in: (model.userDisplaySettings ?? model.settings)).avatarStatic, shape: model.settings.avatarShape)
+                AvatarImage(url: (model.userDisplaySettings ?? model.settings).userDisplays.display(of: mention, in: (model.userDisplaySettings ?? model.settings)).avatarStatic, shape: model.reads.avatar.shape)
             } title: {
-                RichTextLabel(numberOfLines: 1, emojiImages: model.emojiImages, animatesEmojis: model.settings.animatesCustomEmojis, fadesTail: true) { [model] in
-                    RichTextRenderer(font: .preferredFont(forTextStyle: .subheadline), textColor: .label, settings: model.settings, emojiImages: model.emojiImages, language: model.settings.glyphLanguageIdentifier())
+                RichTextLabel(numberOfLines: 1, emojiImages: model.emojiImages, animatesEmojis: model.reads.text.emojis.animatesCustom, fadesTail: true) { [model] in
+                    RichTextRenderer(font: .preferredFont(forTextStyle: .subheadline), textColor: .label, settings: model.settings, text: model.reads.text, emojiImages: model.emojiImages)
                         .render(.plain((model.userDisplaySettings ?? model.settings).userDisplays.display(of: mention, in: (model.userDisplaySettings ?? model.settings)).name, emojis: (model.userDisplaySettings ?? model.settings).userDisplays.display(of: mention, in: (model.userDisplaySettings ?? model.settings)).emojis))
                 }
             } subtitle: {
@@ -454,7 +458,7 @@ private struct CompletionRowView: View {
             .accessibilityLabel(CompletionTexts.hashtagAccessibilityLabel(name: hashtag.name, note: note))
         case .emoji(let emoji):
             CandidateRowLayout {
-                EmojiImage(emoji, choice: model.emojiImages.choice(animates: model.settings.animatesCustomEmojis), store: model.emojiImages)
+                EmojiImage(emoji, choice: model.emojiImages.choice(animates: model.reads.text.emojis.animatesCustom), store: model.emojiImages)
             } title: {
                 Text(":\(emoji.shortcode):").fadingTail(of: emoji.shortcode)
             }
@@ -476,7 +480,7 @@ private struct CompletionRowView: View {
             // 文字ではなく画像と並べる絵なので、端末のDynamic Typeの設定ではなく枠の大きさで決める。
             CandidateRowLayout {
                 // scialint:disable:next fixed_font_size
-                Text(emoji.emoji).font(Font(EmojiFont.font(.systemFont(ofSize: 24), style: model.settings.appearance.emojiStyle)))
+                Text(emoji.emoji).font(Font(EmojiFont.font(.systemFont(ofSize: 24), style: model.reads.text.emojiStyle ?? .system)))
             } title: {
                 Text(emoji.name).fadingTail(of: emoji.name)
             } subtitle: {

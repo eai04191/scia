@@ -265,8 +265,9 @@ final class ScheduledStatusesViewController: UICollectionViewController {
         configuration.onToggleSpoiler = { [weak self] _ in self?.toggleSpoiler(of: scheduled.id) }
         configuration.onRevealMedia = { [weak self] in self?.revealMedia(of: preview) }
         // 投稿されたときと同じく、閲覧注意と注意書きのある予約の添付はぼかす。
-        if var media = MediaGridView.Content.make(of: scheduled.mediaAttachments, cover: mediaCovers.cover(for: preview, filterTitles: [], display: settings.mediaDisplay), settings: settings, tuning: tuning, network: AppDependencies.network) {
-            media.arrange(settings.appearance.mediaArrangement, seed: scheduled.id, settings: settings)
+        let reads = ScheduledStatusAppearance(AppearanceSource(settings: settings)).media
+        if var media = MediaGridView.Content.make(of: scheduled.mediaAttachments, cover: mediaCovers.cover(for: preview, filterTitles: [], display: reads.display), media: reads, settings: settings, tuning: tuning, network: AppDependencies.network) {
+            media.arrange(reads.arrangement, seed: scheduled.id, media: reads)
             configuration.media = media
             configuration.onSelectMedia = { [weak self] index, grid in
                 self?.openMedia(media.attachments, at: index, from: grid)

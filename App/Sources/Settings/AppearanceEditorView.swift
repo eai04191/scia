@@ -14,6 +14,8 @@ struct AppearanceEditorView: View {
     /// この画面の外でレイアウトが変わり、木を作り直した回数。
     @State private var treeGeneration = 0
     @State private var opened: Destination?
+    /// 開いたときにレイアウトの画面の上に重ねておく、文字のコンテナの自分の文字の項目。一度重ねたら、戻ってまた開いても重ねないよう、消す。
+    @State private var openingTreeItem: PostLayoutTree.ID?
     /// レイアウトのファイルのピッカーを出している。
     @State private var importsLayout = false
     /// 読み込めなかったレイアウトのファイルの理由。
@@ -25,14 +27,28 @@ struct AppearanceEditorView: View {
         /// 部品のアイテムの画面か、分類の画面。
         case page(AppearancePage)
         case layout
+
+        var appDestination: AppDestination {
+            switch self {
+            case .page(let page): AppDestination(appearancePage: page)
+            case .layout: .appearanceGroup(LayoutEditorScreen.layoutURLName)
+            }
+        }
     }
 
-    /// - Parameter name: 開いたときに重ねておく画面のURLでの名前（`AppearancePage`の`urlName`か、`LayoutEditorScreen.layoutURLName`）。
+    /// - Parameter name: 開いたときに重ねておく画面のURLでの名前（`AppearancePage`の`urlName`、`LayoutEditorScreen.layoutURLName`、`LayoutEditorScreen.ownTextURLName(of:)`のどれか）。
     init(settings: AppSettings, opening name: String? = nil, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now) {
         self.settings = settings
         _samples = State(initialValue: AppearanceSamples(settings: settings, tuning: tuning, now: now()))
-        _tree = State(initialValue: PostLayoutTree(settings.postLayout))
-        _opened = State(initialValue: name == LayoutEditorScreen.layoutURLName ? .layout : name.flatMap(AppearancePage.init(urlName:)).map(Destination.page))
+        let tree = PostLayoutTree(settings.postLayout)
+        _tree = State(initialValue: tree)
+        if let part = name.flatMap({ LayoutEditorScreen.ownTextPart(urlName: $0) as PostLayoutPart? }) {
+            // 置いていない項目は開けないので、レイアウトの画面だけを開く。
+            _opened = State(initialValue: .layout)
+            _openingTreeItem = State(initialValue: tree.item(.text(part)) == nil ? nil : .text(part))
+        } else {
+            _opened = State(initialValue: name == LayoutEditorScreen.layoutURLName ? .layout : name.flatMap(AppearancePage.init(urlName:)).map(Destination.page))
+        }
     }
 
     var body: some View {
@@ -57,14 +73,15 @@ struct AppearanceEditorView: View {
         .onChange(of: settings.appearanceSampleElements) {
             revision += 1
         }
-        .navigationDestination(item: $opened) { destination in
+        .navigationDestination(item: $opened, as: { .screen($0.appDestination) }) { destination in
             switch destination {
             case .page(.part(let part)):
                 PostLayoutItemView(id: .part(part), tree: tree, origin: .overview, revision: revision, settings: settings, onChange: apply)
             case .page(let page):
                 AppearancePageEditorView(title: page.title, page: page, settings: settings) { EmptyView() }
             case .layout:
-                PostLayoutTreeView(settings: settings, tree: tree, treeGeneration: treeGeneration, revision: revision, footer: footer, actions: actions, onChange: apply)
+                PostLayoutTreeView(settings: settings, tree: tree, treeGeneration: treeGeneration, revision: revision, footer: footer, actions: actions, onChange: apply, opening: openingTreeItem)
+                    .onAppear { openingTreeItem = nil }
             }
         }
         .onChange(of: settings.postLayout) { _, layout in
@@ -163,10 +180,11 @@ private struct PostLayoutTreeView: View {
     let footer: PostLayoutTreeFooter
     let actions: PostLayoutTreeActions
     let onChange: (PostLayoutTree) -> Void
+    let opening: PostLayoutTree.ID?
     @State private var samples: AppearanceSamples
     @Environment(\.colorScheme) private var colorScheme
 
-    init(settings: AppSettings, tree: PostLayoutTree, treeGeneration: Int, revision: Int, footer: PostLayoutTreeFooter, actions: PostLayoutTreeActions, onChange: @escaping (PostLayoutTree) -> Void, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now) {
+    init(settings: AppSettings, tree: PostLayoutTree, treeGeneration: Int, revision: Int, footer: PostLayoutTreeFooter, actions: PostLayoutTreeActions, onChange: @escaping (PostLayoutTree) -> Void, opening: PostLayoutTree.ID? = nil, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now) {
         self.settings = settings
         self.tree = tree
         self.treeGeneration = treeGeneration
@@ -174,6 +192,7 @@ private struct PostLayoutTreeView: View {
         self.footer = footer
         self.actions = actions
         self.onChange = onChange
+        self.opening = opening
         _samples = State(initialValue: AppearanceSamples(settings: settings, tuning: tuning, now: now()))
     }
 
@@ -186,7 +205,8 @@ private struct PostLayoutTreeView: View {
             tree: tree,
             treeGeneration: treeGeneration,
             footer: footer,
-            actions: actions
+            actions: actions,
+            opening: opening
         ) { id in
             PostLayoutItemView(id: id, tree: tree, origin: .layoutTree, revision: revision, settings: settings, onChange: onChange)
         }
@@ -281,6 +301,13 @@ struct AppearancePageEditorView<Placement: View>: View {
         .onChange(of: editing.showsLayoutBand) { _, shows in
             if shows { focused = nil }
         }
+        // 親のプリセットの値に戻した項目は、どこから戻しても、戻した値から選び直す。名前のない値なら「カスタム」のまま。
+        .onChange(of: modifiedCustomValueItems) { old, new in
+            for id in old.subtracting(new) {
+                guard let item = page?.values.first(where: { $0.id == id }), item.namedValues?.option(for: settings.value(of: item)) != nil else { continue }
+                customValueItems.remove(id)
+            }
+        }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -318,6 +345,9 @@ struct AppearancePageEditorView<Placement: View>: View {
                 valueRows(item)
             }
         }
+        if let page {
+            AppearanceFollowSection(reads: page.reads, settings: settings)
+        }
         if let detailValues = page?.detailValues, !detailValues.isEmpty {
             Section {
                 if showsDetails {
@@ -342,7 +372,7 @@ struct AppearancePageEditorView<Placement: View>: View {
     private var isItem: Bool {
         switch page {
         case .part, .quotePart: true
-        case .group, .quoteBox: false
+        case .group, .quoteBox, .global: false
         case nil: hasPlacement
         }
     }
@@ -351,6 +381,7 @@ struct AppearancePageEditorView<Placement: View>: View {
     private var hasAppearanceItems: Bool {
         guard let page else { return false }
         return !page.paddingBoxes.isEmpty || !choices.isEmpty || !page.texts.isEmpty || !page.mainValues.isEmpty || !page.detailValues.isEmpty
+            || !AppearanceFollow.follows(of: page.reads).isEmpty
     }
 
     /// 見本に足す要素。選んだ要素に、この画面を開いている間だけ、画面の項目に要る要素を足す（docs/appearance.mdの「見本の選び方」）。
@@ -363,7 +394,7 @@ struct AppearancePageEditorView<Placement: View>: View {
     private var highlight: AppearanceHighlight? {
         switch focused {
         case .value(let item): AppearanceHighlight(item)
-        case .choice(let choice): choice.highlight
+        case .choice(let choice): AppearanceHighlight(choice)
         case nil: nil
         }
     }
@@ -423,6 +454,11 @@ struct AppearancePageEditorView<Placement: View>: View {
         )
     }
 
+    /// 「カスタム」を選んだ項目のうち、読んでいるプリセットが変えた項目。
+    private var modifiedCustomValueItems: Set<AppearanceValue.ID> {
+        Set((page?.values ?? []).filter { customValueItems.contains($0.id) && settings.isModified($0) }.map(\.id))
+    }
+
     /// 値に名前が付いていなければ、選んでいなくても「カスタム」にする。親のプリセットに従わせて、名前のない値になったときなど。
     private func choosesCustom(_ item: AppearanceValue, _ namedValues: AppearanceValue.NamedValues) -> Bool {
         customValueItems.contains(item.id) || namedValues.option(for: settings.value(of: item)) == nil
@@ -453,11 +489,6 @@ struct AppearancePageEditorView<Placement: View>: View {
         .contextMenu {
             Button(SettingsTexts.Appearance.followParent(name: settings.parentPresetName), systemImage: "arrow.uturn.backward") {
                 settings.reset([item])
-                if namedValues.option(for: settings.value(of: item)) == nil {
-                    customValueItems.insert(item.id)
-                } else {
-                    customValueItems.remove(item.id)
-                }
                 focused = .value(item)
             }
             .disabled(!settings.isModified(item))
@@ -557,7 +588,7 @@ struct AppearanceChoiceRow: View {
                 isPickingSymbol = true
             }
             .contextMenu { resetButton }
-            .sheet(isPresented: $isPickingSymbol) {
+            .sheet(isPresented: $isPickingSymbol, as: .transient) {
                 NavigationStack {
                     SymbolPicker { name in
                         settings[keyPath: keyPath] = name
@@ -828,6 +859,7 @@ final class AppearanceSamples {
     ///   - focus: 触っている項目。`elements`を渡したとき、その項目にしか要らない見本を足す。
     func entries(colorScheme: ColorScheme, elements: Set<AppearanceSampleElement>? = nil, focus: AppearanceFocus? = nil) -> [TimelineEntry] {
         samples.statuses(isDark: colorScheme == .dark, elements: elements, focus: focus, appearance: settings.appearance).map { .status($0) }
+            + samples.accounts(isDark: colorScheme == .dark, elements: elements).map { .account($0) }
     }
 
     /// 見本の並びに合わせた、見本のタイムラインでの見せ方。

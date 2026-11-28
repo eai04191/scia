@@ -59,6 +59,7 @@ struct NotificationLayoutSettingsTests {
 }
 
 /// 「通知の見た目」の部品と分類の画面（docs/notification-layout.mdの「「通知の見た目」の項目」）。
+@MainActor
 struct NotificationAppearancePageTests {
     /// どの項目も、どれか1つの画面にだけ並ぶ。部品の画面に分けたときに、どこにも並ばない項目を作らないため。
     @Test func everyValueAppearsOnExactlyOnePage() {

@@ -51,7 +51,9 @@ struct RichTextRenderer: Sendable {
     /// 文字列は描くビューより先に組むので、ビューのtraitではなく、組むときのtraitから読む。iPhoneの画面は1つなので、どのビューでも同じ値になる。
     var displayScale: CGFloat
 
-    /// - Parameter settings: 描くウィンドウに開いたアカウントの設定。リンクの下線、引用の線、絵文字の書体とアニメーションの既定を、ここから決める。
+    /// - Parameter settings: 描く窓に開いたアカウントの設定。リンクの下線とカスタム絵文字ごとの描き方を、ここから決める。
+    /// 見た目の項目（絵文字の字形、カスタム絵文字を動かすか）は、使い手が自分の読む型から読んで渡す（docs/appearance.mdの「設定の画面の作り方」）。
+    /// 引用の字下げと縦線は、渡さなければ項目の既定の値にする。本文のほかの文字は、本文の値を借りないため。
     @MainActor
     init(
         font: UIFont,
@@ -69,9 +71,9 @@ struct RichTextRenderer: Sendable {
         emojiOnly: EmojiOnlyEnlargement? = nil,
         showsCustomEmojis: Bool = true,
         emojiImages: EmojiImageStore<UIImage>,
-        animatesEmojis: Bool? = nil,
+        animatesEmojis: Bool,
         language: String,
-        emojiStyle: EmojiStyle? = nil,
+        emojiStyle: EmojiStyle,
         displayScale: CGFloat = UITraitCollection.current.displayScale
     ) {
         self.font = font
@@ -81,42 +83,43 @@ struct RichTextRenderer: Sendable {
         self.underlinesLinks = underlinesLinks ?? settings.accentColor.underlinesLinks
         self.paragraphSpacing = paragraphSpacing
         self.lineSpacing = lineSpacing
-        self.indentPerLevel = indentPerLevel ?? font.pointSize * settings.value(of: AppearanceCatalog.quoteIndent)
-        self.quoteBarWidth = quoteBarWidth ?? settings.value(of: AppearanceCatalog.quoteBarWidth)
+        self.indentPerLevel = indentPerLevel ?? font.pointSize * AppearanceCatalog.quoteIndent.defaultValue
+        self.quoteBarWidth = quoteBarWidth ?? AppearanceCatalog.quoteBarWidth.defaultValue
         self.emojiScale = emojiScale
         self.unicodeEmojiScale = unicodeEmojiScale
         self.emojiOnly = emojiOnly
         self.showsCustomEmojis = showsCustomEmojis
         self.emojiImages = .store(emojiImages)
-        emojiChoice = emojiImages.choice(animates: animatesEmojis ?? AnimatedImagePlayback.animatesCustomEmojis(settings))
+        emojiChoice = emojiImages.choice(animates: animatesEmojis)
         emojiDisplays = settings.customEmojiDisplays
         self.language = language
-        self.emojiStyle = emojiStyle ?? settings.appearance.emojiStyle
+        self.emojiStyle = emojiStyle
         self.displayScale = displayScale
     }
 
-    /// テキストの絵文字の設定（`AppSettings.emojis(of:)`）で描く。決まりはdocs/appearance.mdの「テキスト」にある。
-    /// - Parameter appearance: 設定の代わりに読む選択肢。スレッドで開いた投稿のように、組み立てが選択肢を置き換えるときに渡す。
+    /// テキストの、読んだ書体と絵文字（`TextAppearance`）で描く。決まりはdocs/appearance.mdの「テキスト」にある。
+    /// - Parameter language: 文字に付ける言語。nilなら、テキストの漢字の字形と`textLanguage`から決める。
     @MainActor
     init(
         font: UIFont,
         textColor: UIColor,
         settings: AppSettings,
-        text: AppearanceText,
+        text: TextAppearance,
         paragraphSpacing: CGFloat = 0,
         lineSpacing: CGFloat = 0,
         indentPerLevel: CGFloat? = nil,
         quoteBarWidth: CGFloat? = nil,
         emojiOnly: EmojiOnlyEnlargement? = nil,
         emojiImages: EmojiImageStore<UIImage>,
-        language: String,
-        appearance: AppearanceChoices? = nil
+        language: String? = nil,
+        textLanguage: String? = nil
     ) {
-        let emojis = settings.emojis(of: text, appearance: appearance)
+        let emojis = text.emojis
+        let language = language ?? (text.glyphLanguage ?? .automatic).identifier(textLanguage: textLanguage, preferredLanguages: Locale.preferredLanguages)
         self.init(
             font: font, textColor: textColor, settings: settings, paragraphSpacing: paragraphSpacing, lineSpacing: lineSpacing, indentPerLevel: indentPerLevel,
             quoteBarWidth: quoteBarWidth, emojiScale: emojis.customScale, unicodeEmojiScale: emojis.unicodeScale, emojiOnly: emojiOnly, showsCustomEmojis: emojis.showsCustom,
-            emojiImages: emojiImages, animatesEmojis: emojis.animatesCustom && AnimatedImagePlayback.isAllowed, language: language
+            emojiImages: emojiImages, animatesEmojis: emojis.animatesCustom && AnimatedImagePlayback.isAllowed, language: language, emojiStyle: text.emojiStyle ?? .system
         )
         marksStillEmojis = true
     }
@@ -673,6 +676,22 @@ struct RichTextRenderer: Sendable {
     }
 
     /// `RichTextRenderer`で描かない文字列の、Unicodeの絵文字を`scale`の割合の大きさにする。描き方は`scaleUnicodeEmojis(in:range:)`と同じ。
+    /// `RichText`で描かない文字（リンクカード、フィルターの名前など）に、テキストの漢字の字形と絵文字の字形を当てる。
+    /// 絵文字の倍率を当てる前に呼ぶ。倍率は、当てた書体の大きさを変えるため。
+    @MainActor
+    static func apply(_ text: TextAppearance, to string: NSMutableAttributedString) {
+        let range = NSRange(location: 0, length: string.length)
+        let language = text.glyphLanguage == nil ? nil : TimelineViewController.glyphIdentifier(text)
+        if let language {
+            string.addAttribute(.languageIdentifier, value: language, range: range)
+        }
+        guard let style = text.emojiStyle else { return }
+        string.enumerateAttribute(.font, in: range) { value, range, _ in
+            guard let font = value as? UIFont else { return }
+            string.addAttribute(.font, value: EmojiFont.font(font, style: style, language: language), range: range)
+        }
+    }
+
     static func scaleUnicodeEmojis(in string: NSMutableAttributedString, range: NSRange, scale unicodeEmojiScale: CGFloat) {
         guard unicodeEmojiScale != 1 else { return }
         let text = string.string as NSString

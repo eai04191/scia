@@ -394,7 +394,7 @@ extension TimelineViewController {
         case .account(let account): account
         case .mention(let mention): account(withID: mention.id) ?? userMenuActions?.accounts.account(mention.id)
         }
-        if let account, let image = cachedAvatar(of: account, id: id), let icon = Self.userMenuIcon(image, shape: settings.avatarShape) {
+        if let account, let image = cachedAvatar(of: account, id: id), let icon = Self.userMenuIcon(image, shape: renderValues.global.avatar.shape) {
             return icon
         }
         return pendingMenuIcon(account.map { .account($0) } ?? .mention(id: user.id))
@@ -404,7 +404,7 @@ extension TimelineViewController {
     func otherAccountMenuIcon(for account: OtherAccount) -> UIImage {
         let displaySettings = settings.forAccount(account.credential.handle)
         if let profile = account.profile, let key = userMenuIconKey(of: profile, displaySettings: displaySettings),
-           let image = avatarImages.cachedImage(for: key), let icon = Self.userMenuIcon(image, shape: settings.avatarShape) {
+           let image = avatarImages.cachedImage(for: key), let icon = Self.userMenuIcon(image, shape: renderValues.global.avatar.shape) {
             return icon
         }
         return pendingMenuIcon(.otherAccount(account))
@@ -488,7 +488,7 @@ extension TimelineViewController {
         Task(.action) { [weak self] in
             // 使う人が開いたメニューなので、前に読めなかったアバターも間隔を待たずに読み直す。
             guard let self, let image = try? await avatarImages.image(for: key, retriesNow: true),
-                  let icon = Self.userMenuIcon(image, shape: settings.avatarShape) else { return }
+                  let icon = Self.userMenuIcon(image, shape: renderValues.global.avatar.shape) else { return }
             contextMenuIcons.setIcon(icon, for: placeholder)
         }
     }

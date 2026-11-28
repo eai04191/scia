@@ -411,7 +411,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         self.sampleKey = sampleKey
         guard entries != self.entries else { return }
         self.entries = entries
-        timeline.setEntries(entries)
+        timeline.setEntries(entries, cause: .background)
         view.setNeedsLayout()
     }
 
@@ -1449,4 +1449,17 @@ extension NotificationContentView: AppearancePreviewRow {
         guard rows == .notifications, let part = NotificationLayoutPart(rawValue: part) else { return [] }
         return inlineGapFrames(of: part)
     }
+}
+
+extension AccountRowView: AppearancePreviewRow {
+    func previewFrames() -> AppearancePreviewFrames {
+        [
+            .accountRowAvatar: avatarPreviewFrame,
+            .accountRowName: namePreviewFrame,
+        ].compactMapValues(\.self)
+    }
+
+    func layoutGuides(for rows: AppearanceGuideRows) -> [AppearanceGuide] { [] }
+
+    func inlineGapFrames(of part: String, for rows: AppearanceGuideRows) -> [CGRect] { [] }
 }

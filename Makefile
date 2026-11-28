@@ -248,6 +248,12 @@ CHECK_LOGS := $(DERIVED_DATA)/check-logs
 check-steps: lint
 	@rm -rf $(CHECK_LOGS)
 	@$(MAKE) --no-print-directory -j4 $(addprefix logged-,$(CHECK_TESTS)) warnings; status=$$?; cat $(CHECK_LOGS)/*.failed 2>/dev/null; exit $$status
+	@$(MAKE) --no-print-directory index-lint
+
+## アプリのビルドが書いたインデックスで、読む型（AppearanceReads）の使わないプロパティを、型まで突き合わせて探す（Tools/SciaLintのscia-index-lint）。
+## ビルドしてから走らせる。make checkとmake check-testは、アプリのビルドのあとに走らせる
+index-lint:
+	swift run --package-path Tools/SciaLint --quiet scia-index-lint . $(DERIVED_DATA)/Index.noindex/DataStore
 
 logged-%:
 	@Tools/check-logged.sh $(CHECK_LOGS) $* $(MAKE) --no-print-directory $*
@@ -268,6 +274,7 @@ check-test:
 check-test-here: generate
 	@mkdir -p $(DERIVED_DATA) && Tools/check-stamp.sh tree > $(CHECK_TREE)
 	@Tools/step-time.sh run warnings $(MAKE) --no-print-directory warnings
+	@$(MAKE) --no-print-directory index-lint
 	@rm -rf $(CHECK_REST_STATUS) $(TEST_STATUS) $(CHECK_LOGS); \
 	stop() { kill -TERM -- -$$rest -$$tests 2>/dev/null; wait; exit $$1; }; \
 	trap 'stop 129' HUP; trap 'stop 130' INT; trap 'stop 143' TERM; \

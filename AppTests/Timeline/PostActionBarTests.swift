@@ -244,7 +244,7 @@ struct PostActionBarTests {
         let mention = notification("n1", .mention)
         let poll = notification("n2", .poll)
         let favourite = notification("n3", .favourite)
-        harness.viewController.setEntries([.notification(mention), .notification(poll), .notification(favourite)])
+        harness.viewController.setEntries([.notification(mention), .notification(poll), .notification(favourite)], cause: .background)
         harness.scroll(toFraction: 0)
 
         #expect(harness.viewController.canShowActionBar(in: .status(status)))
@@ -419,7 +419,7 @@ struct PostActionBarTests {
         let status = StatusFactory.make(count: 1, startingAt: 1_000)[0]
         let mention = MastodonNotification(id: "n1", type: .mention, createdAt: status.createdAt, account: status.account, status: status)
         let favourite = MastodonNotification(id: "n2", type: .favourite, createdAt: status.createdAt, account: status.account, status: status)
-        harness.viewController.setEntries([.notification(mention), .notification(favourite)])
+        harness.viewController.setEntries([.notification(mention), .notification(favourite)], cause: .background)
         harness.scroll(toFraction: 0)
 
         harness.viewController.rowTarget(at: IndexPath(item: 1, section: 0))?.perform(.tap, in: harness.viewController.view, at: .zero)

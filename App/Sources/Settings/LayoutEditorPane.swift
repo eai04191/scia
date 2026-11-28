@@ -374,6 +374,33 @@ struct LayoutTreeScreen<Kind: LayoutEditorKind, Item: View>: View {
     @ViewBuilder let item: (PartLayoutTree<Kind.Part>.ID) -> Item
     @State private var opened: PartLayoutTree<Kind.Part>.ID?
 
+    /// - Parameter opening: 開いたときに重ねておく項目の画面。
+    init(
+        timeline: TimelineViewController,
+        entries: [TimelineEntry],
+        settingsRevision: Int = 0,
+        sampleKey: AnyHashable? = nil,
+        guideRows: AppearanceGuideRows = .posts,
+        tree: PartLayoutTree<Kind.Part>,
+        treeGeneration: Int,
+        footer: LayoutTreeFooter<Kind.Page> = LayoutTreeFooter<Kind.Page>(),
+        actions: LayoutTreeActions<Kind>,
+        opening: PartLayoutTree<Kind.Part>.ID? = nil,
+        @ViewBuilder item: @escaping (PartLayoutTree<Kind.Part>.ID) -> Item
+    ) {
+        self.timeline = timeline
+        self.entries = entries
+        self.settingsRevision = settingsRevision
+        self.sampleKey = sampleKey
+        self.guideRows = guideRows
+        self.tree = tree
+        self.treeGeneration = treeGeneration
+        self.footer = footer
+        self.actions = actions
+        self.item = item
+        _opened = State(initialValue: opening)
+    }
+
     var body: some View {
         GeometryReader { geometry in
             VStack(spacing: 0) {
@@ -387,12 +414,21 @@ struct LayoutTreeScreen<Kind: LayoutEditorKind, Item: View>: View {
         }
         .navigationTitle(PostLayoutEditorTexts.title)
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(item: $opened) { id in
+        .navigationDestination(item: $opened, as: Self.pushed) { id in
             item(id)
         }
         .onChange(of: treeGeneration) {
             if case .part = opened { return }
             opened = nil
+        }
+    }
+
+    /// 部品の画面は、トップの画面から開く部品の画面と同じもので、開いたときにレイアウトの側を開いているだけなので、同じ開く先にする。
+    private static func pushed(_ id: PartLayoutTree<Kind.Part>.ID) -> Pushed {
+        switch id {
+        case .part(let part): .screen(Kind.destination(of: Kind.page(of: part)))
+        case .text(let part): .screen(Kind.ownTextDestination(of: part))
+        case .box, .spacer: .withoutURL(reason: "コンテナと空白の番号は、木を作り直すたびに振り直すので、URLに書いても同じ項目を指せないため")
         }
     }
 

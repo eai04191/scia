@@ -174,7 +174,7 @@ final class AnnouncementsViewController: UIViewController {
         let anchor = readingAnchor(keeping: Set(items.compactMap { item in
             if case .announcement(let announcement, _) = item { announcement.id } else { nil }
         }))
-        let animatedEmojis = settings.animatesCustomEmojis ? emojiImages : nil
+        let animatedEmojis = settings.global.animatesCustomEmojis ? emojiImages : nil
         var views: [UIView] = []
         var used: [Announcement.ID: AnnouncementEntryView] = [:]
         for item in items {
@@ -237,10 +237,10 @@ final class AnnouncementsViewController: UIViewController {
     }
 
     private func content(for announcement: Announcement, showsUnreadMark: Bool, animatedEmojis: EmojiImageStore<UIImage>?) -> AnnouncementEntryView.Content {
-        let language = settings.glyphLanguageIdentifier()
-        let bodyRenderer = RichTextRenderer(font: .preferredFont(forTextStyle: .body), textColor: .label, settings: settings, paragraphSpacing: 6, emojiImages: emojiImages, language: language)
+        let text = AccountLabelAppearance(AppearanceSource(settings: settings)).text
+        let bodyRenderer = RichTextRenderer(font: .preferredFont(forTextStyle: .body), textColor: .label, settings: settings, text: text, paragraphSpacing: 6, emojiImages: emojiImages)
         let parser = MastodonHTMLParser(mentions: announcement.mentions, tags: announcement.tags, emojis: announcement.emojis)
-        let reactionRenderer = RichTextRenderer(font: .preferredFont(forTextStyle: .subheadline), textColor: .label, settings: settings, emojiImages: emojiImages, language: language)
+        let reactionRenderer = RichTextRenderer(font: .preferredFont(forTextStyle: .subheadline), textColor: .label, settings: settings, text: text, emojiImages: emojiImages)
         let reactions: [ReactionChipsView.Reaction] = announcement.reactions.compactMap { reaction in
             let customEmoji = reaction.customEmoji
             // お知らせのリアクションの絵文字は、ログインしているサーバーのもの。
@@ -375,7 +375,7 @@ final class AnnouncementsViewController: UIViewController {
             self?.reactingAnnouncementID = nil
         }
         emojiSheet = sheet
-        sheet.present(from: navigationController ?? self)
+        sheet.present(from: navigationController ?? self, as: .transient)
     }
 
     /// 選んだ絵文字でリアクションして、シートを閉じる。

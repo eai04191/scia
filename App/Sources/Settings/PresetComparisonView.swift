@@ -148,7 +148,7 @@ struct PresetComparisonRow: View {
             .accessibilityLabel(row.title)
             .accessibilityValue(SettingsTexts.Presets.comparedValues(base: base.spoken, compared: compared.spoken))
         case (.layout(let base), .layout(let compared)):
-            NavigationLink {
+            NavigationLink(as: .withoutURL(reason: "比べている2つのプリセットは比較の画面が持つので、URLで開くと別の比較になるため")) {
                 PresetLayoutComparisonView(title: row.detailTitle, columns: [(baseName, base), (targetName, compared)])
             } label: {
                 LabeledContent(row.title, value: SettingsTexts.Presets.layoutDiffers)

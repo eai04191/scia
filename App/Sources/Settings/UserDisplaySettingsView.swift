@@ -47,7 +47,7 @@ private struct UserDisplaySettingsRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            AvatarImage(url: display.avatarStatic, shape: settings.avatarShape)
+            AvatarImage(url: display.avatarStatic, shape: settings.global.avatar.shape)
                 .frame(width: 28, height: 28)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
@@ -81,8 +81,9 @@ struct AccountNameText: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
         } else {
-            RichTextLabel(numberOfLines: 1, animatesEmojis: settings.animatesCustomEmojis) {
-                RichTextRenderer(font: .preferredFont(forTextStyle: .body), textColor: .label, settings: settings, emojiImages: AppDependencies.emojiImages, language: settings.glyphLanguageIdentifier())
+            let text = AppearanceSource(settings: settings).plainText(at: nil)
+            RichTextLabel(numberOfLines: 1, animatesEmojis: text.emojis.animatesCustom) {
+                RichTextRenderer(font: .preferredFont(forTextStyle: .body), textColor: .label, settings: settings, text: text, emojiImages: AppDependencies.emojiImages)
                     .render(.plain(name, emojis: emojis))
             }
         }

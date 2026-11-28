@@ -118,12 +118,12 @@ public final class NotificationRequestsModel {
         nextMaxID = page.nextMaxID
         reachedEnd = page.nextMaxID == nil || page.nextMaxID == maxID || page.requests.isEmpty
         // 読み込みで増える行は、操作によらない変化なので動かさない。
-        show(animatesRemoval: false)
+        show(cause: .background)
         display?.setFooterState(reachedEnd ? .reachedEnd : .idle)
     }
 
-    private func show(animatesRemoval: Bool) {
-        display?.show(requests.map(TimelineEntry.notificationRequest), animatesRemoval: animatesRemoval)
+    private func show(cause: TimelineChangeCause) {
+        display?.show(requests.map(TimelineEntry.notificationRequest), cause: cause)
     }
 
     // MARK: - 答える
@@ -151,7 +151,7 @@ public final class NotificationRequestsModel {
             answeredIDs.insert(request.id)
             requests.removeAll { $0.id == request.id }
             // 使う人の操作で消える行なので、閉じる動きで消す。
-            show(animatesRemoval: true)
+            show(cause: .userAction)
             onAnswered(decision)
         }
         if task != nil {
@@ -239,7 +239,7 @@ public final class AccountNotificationsModel {
 
     private func loadFirstPage() async throws -> Bool {
         guard let notifications = try await store.loadInitial(), !tasks.isClosed else { return false }
-        display?.show(store.entries)
+        display?.show(store.entries, cause: .background)
         display?.setFooterState(store.reachedEnd ? .reachedEnd : .idle)
         logger.info("accountNotifications load done count=\(notifications.count, privacy: .public)")
         return true
@@ -252,7 +252,7 @@ public final class AccountNotificationsModel {
             guard let self else { return }
             do {
                 guard try await store.loadOlder() != nil, !tasks.isClosed else { return }
-                display?.show(store.entries)
+                display?.show(store.entries, cause: .background)
                 display?.setFooterState(store.reachedEnd ? .reachedEnd : .idle)
             } catch {
                 handle(error, during: "loadOlder") { self.display?.setFooterState(.failed($0)) }
@@ -263,13 +263,13 @@ public final class AccountNotificationsModel {
     /// 投稿の操作（お気に入りなど）の結果を、並べている通知の投稿に当てる。
     public func updateStatus(_ id: Status.ID, _ transform: (Status) -> Status) {
         guard store.updateStatus(id, transform) else { return }
-        display?.show(store.entries)
+        display?.show(store.entries, cause: .background)
     }
 
     /// 削除された投稿の通知を除く。
     public func removeStatus(_ id: Status.ID) {
         guard store.removeStatus(id) else { return }
-        display?.show(store.entries, animatesRemoval: true)
+        display?.show(store.entries, cause: .userAction)
     }
 
     /// ミュートしたハッシュタグの付いた投稿の通知を除く。通知のタイムラインと同じく、解除しても再読み込みするまで戻さない。
@@ -279,7 +279,7 @@ public final class AccountNotificationsModel {
             return
         }
         guard store.excludeTag(name) else { return }
-        display?.show(store.entries, animatesRemoval: true)
+        display?.show(store.entries, cause: .userAction)
     }
 
     /// 通知を隠すミュートか、ブロックをした相手からの通知を除く。通知のタイムラインと同じく、解除しても再読み込みするまで戻さない。
@@ -289,19 +289,19 @@ public final class AccountNotificationsModel {
             return
         }
         guard store.excludeAccount(id) else { return }
-        display?.show(store.entries, animatesRemoval: true)
+        display?.show(store.entries, cause: .userAction)
     }
 
     /// 片づけたフォローリクエストの通知と、同じユーザーからのリクエストの通知を除く。
     public func removeFollowRequests(answering request: MastodonNotification) {
         guard store.removeFollowRequests(answering: request) else { return }
-        display?.show(store.entries, animatesRemoval: true)
+        display?.show(store.entries, cause: .userAction)
     }
 
     /// 通知のメニューで削除した通知を除く。
     public func removeNotification(_ notification: MastodonNotification) {
         guard store.removeNotification(notification.id, groupKey: notification.groupKey) else { return }
-        display?.show(store.entries, animatesRemoval: true)
+        display?.show(store.entries, cause: .userAction)
     }
 
     private func handle(_ error: any Error, during operation: String, show: (ErrorPresentation) -> Void) {

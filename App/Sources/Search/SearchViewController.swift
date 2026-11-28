@@ -252,7 +252,7 @@ final class SearchViewController: UIViewController, UISearchBarDelegate, UISearc
     private func show(_ content: SearchSuggestions.Content) {
         guard showsSuggestions, let list else { return }
         // 打つたびに中身が入れ替わるので、行を基準にせず、スクロール位置をそのまま保つ。
-        list.setEntries(content.entries, keeping: nil, placingAtTop: nil, keepsOffset: true, animatesRemoval: false, keepingRowContentsOf: nil)
+        list.setEntries(content.entries, keeping: nil, placingAtTop: nil, keepsOffset: true, cause: .background, keepingRowContentsOf: nil)
         list.setContentState(.loaded)
         list.setFooterState(.idle)
         updateListVisibility()

@@ -159,6 +159,23 @@ struct FiltersTests {
         #expect(transport.requests.map { $0.url?.path() } == ["/api/v2/filters", "/api/v2/filters", "/api/v2/filters/1"])
     }
 
+    /// リストを読む前に保存しても、保存した1件だけをリストにしない。サーバーにあるほかのフィルターが、読み直すまで見えなくなるため。
+    @Test func savingBeforeLoadKeepsListUnloaded() async throws {
+        let transport = RoutedTransport { _ in (200, Self.body(id: "3", title: "ab")) }
+        let model = FiltersModel(api: FiltersModel.API(client: client(transport)), tasks: TaskScope())
+        var changes = 0
+        model.onChange = { changes += 1 }
+
+        var draft = FilterDraft()
+        draft.title = "ab"
+        var results: [ErrorPresentation?] = []
+        await model.save(draft) { results.append($0) }?.value
+
+        #expect(results == [nil])
+        #expect(model.filters == nil)
+        #expect(changes == 1)
+    }
+
     /// 保存できなかったら、理由を返し、リストは変えない。
     @Test func failedSaveReportsReasonAndKeepsList() async throws {
         let transport = RoutedTransport { request in
@@ -232,11 +249,16 @@ struct FiltersTests {
         #expect(!transport.requests.contains { $0.httpMethod == "DELETE" })
     }
 
-    /// 読んでいる間に保存したら、保存する前の応答で古いリストに戻さない。
+    /// 読んでいる間に保存したら、保存する前の応答で古いリストに戻さず、読み直す。
     @Test func loadStartedBeforeSaveDoesNotOverwrite() async throws {
         let gate = Gate()
+        let saved = SavedFlag()
         let transport = RoutedTransport { request in
-            guard request.httpMethod == "GET" else { return (200, Self.body(id: "3", title: "新しい")) }
+            guard request.httpMethod == "GET" else {
+                saved.set()
+                return (200, Self.body(id: "3", title: "新しい"))
+            }
+            if saved.isSet { return (200, Data("[\(String(decoding: Self.body(id: "3", title: "新しい"), as: UTF8.self))]".utf8)) }
             try await gate.wait()
             return (200, Data("[]".utf8))
         }
@@ -252,4 +274,11 @@ struct FiltersTests {
 
         #expect(model.filters?.map(\.id) == ["3"])
     }
+}
+
+/// 保存を受け付けたか。読み直したときの応答を、保存の前と後で変えるため。
+private final class SavedFlag: Sendable {
+    private let state = Mutex(false)
+    var isSet: Bool { state.withLock { $0 } }
+    func set() { state.withLock { $0 = true } }
 }

@@ -31,31 +31,39 @@ struct EditHistoryContentBuilder {
             isHidden: isHidden,
             filterTitles: filterTitles,
             revealedEditNumbers: revealedEditNumbers,
-            display: settings.mediaDisplay
+            display: reads.media.display
         ).map { content(for: $0, language: language, now: now) }
+    }
+
+    /// 読む見た目の項目（docs/appearance.mdの「設定の画面の作り方」）。
+    var reads: EditHistoryAppearance {
+        EditHistoryAppearance(AppearanceSource(settings: settings))
     }
 
     private func content(for entry: EditHistoryPresentation.Entry, language: String?, now: Date) -> EditHistoryEntryView.Content {
         let revision = entry.revision
         let base = UIListContentConfiguration.cell()
+        let reads = reads
         let renderer = RichTextRenderer(
             font: base.secondaryTextProperties.font,
             textColor: .label, settings: settings,
-            paragraphSpacing: settings.value(of: AppearanceCatalog.paragraphSpacing),
+            text: reads.text,
+            paragraphSpacing: reads.paragraphSpacing,
             emojiImages: emojiImages,
-            language: settings.glyphLanguageIdentifier(for: language)
+            textLanguage: language
         )
         let small = RichTextRenderer(
             font: .preferredFont(forTextStyle: .footnote),
             textColor: .label, settings: settings,
+            text: reads.text,
             emojiImages: emojiImages,
-            language: settings.glyphLanguageIdentifier(for: language)
+            textLanguage: language
         )
         func text(_ diff: RichTextDiff, renderer: RichTextRenderer) -> EditHistoryEntryView.Text {
             EditHistoryEntryView.Text(attributed: renderer.render(diff), accessibilityText: RichTextRenderer.accessibilityText(of: diff))
         }
         func media(_ attachments: [MediaAttachment], cover: MediaCover?) -> MediaGridView.Content? {
-            MediaGridView.Content.make(of: attachments, cover: cover, settings: settings, tuning: tuning, network: network)
+            MediaGridView.Content.make(of: attachments, cover: cover, media: reads.media, settings: settings, tuning: tuning, network: network)
         }
         return EditHistoryEntryView.Content(
             title: entry.title,
@@ -76,7 +84,7 @@ struct EditHistoryContentBuilder {
                 }
             },
             spacing: settings.layoutSpacing(.s3),
-            animatedEmojis: settings.animatesCustomEmojis ? emojiImages : nil
+            animatedEmojis: reads.text.emojis.animatesCustom ? emojiImages : nil
         )
     }
 

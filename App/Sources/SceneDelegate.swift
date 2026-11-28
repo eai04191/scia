@@ -459,7 +459,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             logger.info("reauthentication cancelled with session")
         } catch {
             logger.error("reauthentication failed: \(SciaLog.describe(error), privacy: .public)")
-            window.rootViewController?.presentOnFrontmost(UIAlertController.failure(title: AccountSwitchTexts.reauthenticationFailure, reason: ErrorPresentation(error)))
+            window.rootViewController?.presentOnFrontmost(UIAlertController.failure(title: AccountSwitchTexts.reauthenticationFailure, reason: ErrorPresentation(error)), as: .transient)
         }
     }
 
@@ -487,7 +487,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // 下へのスワイプで閉じると、キャンセルとして扱えないため、閉じるのはキャンセルボタンだけにする。
         hosting.isModalInPresentation = true
         sheet = hosting
-        root.presentOnFrontmost(hosting)
+        root.presentOnFrontmost(hosting, as: .transient)
     }
 
     /// ダミーを選んでいる間は、ログアウトさせない。ログアウトすると、ダミーではなく、裏で選んだままの本物のアカウントが消えるため。
@@ -516,7 +516,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         alert.addAction(UIAlertAction(title: AccountSwitchTexts.LoggingOut.confirm, style: .destructive) { [weak self] _ in
             self?.logOut(account)
         })
-        root.presentOnFrontmost(alert)
+        root.presentOnFrontmost(alert, as: .transient)
     }
 
     /// アカウントの情報を端末から消す。ほかにアカウントがあればそちらに切り替え、なければログイン画面に戻る。
@@ -532,7 +532,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             // 消せなければ、アカウントはアカウントのリストにも端末にも残っているので、今の画面のまま知らせる。
             // ログイン画面に替えると、残っているほかのアカウントにも、起動し直すまで戻れなくなるため。
             logger.error("account removal failed: \(SciaLog.describe(error), privacy: .public)")
-            window?.rootViewController?.presentOnFrontmost(UIAlertController.failure(title: AccountSwitchTexts.logOutFailure, reason: ErrorPresentation(error)))
+            window?.rootViewController?.presentOnFrontmost(UIAlertController.failure(title: AccountSwitchTexts.logOutFailure, reason: ErrorPresentation(error)), as: .transient)
             return
         }
         logger.info("account removed")

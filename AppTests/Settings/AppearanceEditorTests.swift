@@ -126,7 +126,8 @@ struct AppearanceEditorTests {
         let samples = AppearanceSamples(settings: settings, tuning: TuningStore(defaults: nil), now: Date(timeIntervalSince1970: 1_800_000_000))
         preview.apply(samples.configurations(colorScheme: .light, revision: 0))
         preview.layoutIfNeeded()
-        let rows = preview.rowFrames()
+        // 「全体」の項目には、投稿の外の文字だけに効くもの（カスタム絵文字のアニメーション）があるので、人の行も並べる。
+        let rows = preview.rowFrames() + accountRowFrames(samples, elements: [.accountRow])
         for item in AppearanceCatalog.values {
             let highlight = try #require(AppearanceHighlight(item), "\(item.id)に示す場所がありません")
             #expect(highlight.locate(in: rows) != nil, "\(item.id)の場所が見本にありません")
@@ -134,12 +135,12 @@ struct AppearanceEditorTests {
         // 「通知の見た目」のテキストの選択肢は、通知の見本で確かめる（`NotificationAppearanceEditorTests`）。
         let notificationChoices = Set(NotificationAppearancePage.all.flatMap(\.choices))
         for choice in AppearanceChoice.allCases where !notificationChoices.contains(choice) {
-            #expect(choice.highlight.locate(in: rows) != nil, "\(choice)の場所が見本にありません")
+            #expect(AppearanceHighlight(choice)?.locate(in: rows) != nil, "\(choice)の場所が見本にありません")
         }
     }
 
     /// 部品と分類の画面の見本で、その画面のどの項目も、触っている間は場所を示せる。見本は、既定の選んだ要素に、その画面で足す要素を足したもの。
-    @Test(arguments: AppearancePage.all)
+    @Test(arguments: AppearancePage.all + [.global])
     func pageSamplesShowTheirItems(page: AppearancePage) throws {
         let settings = try makeSettings()
         let elements = AppearanceSampleElement.defaultSelection.union(page.sampleElements)
@@ -150,7 +151,7 @@ struct AppearanceEditorTests {
         }
         for choice in page.choices {
             let rows = layOutSamples(settings, elements: elements, focus: .choice(choice))
-            #expect(choice.highlight.locate(in: rows) != nil, "\(choice)の場所が\(page.title)の見本にありません")
+            #expect(AppearanceHighlight(choice)?.locate(in: rows) != nil, "\(choice)の場所が\(page.title)の見本にありません")
         }
     }
 
@@ -200,7 +201,7 @@ struct AppearanceEditorTests {
         if betweenPosts.contains(focus), rows.count < 2 { return false }
         let highlight: AppearanceHighlight? = switch focus {
         case .value(let item): AppearanceHighlight(item)
-        case .choice(let choice): choice.highlight
+        case .choice(let choice): AppearanceHighlight(choice)
         }
         return highlight.map { primary($0).locate(in: rows) != nil } ?? false
     }
@@ -392,7 +393,7 @@ struct AppearanceEditorTests {
     @Test func reactionGlowStyleScalesLightSDR() throws {
         let settings = try makeSettings()
         let tuning = TuningStore(defaults: nil)
-        let standard = ReactionGlow.Style(tuning: tuning, settings: settings)
+        let standard = ReactionGlow.Style(tuning: tuning, glow: PostPartAppearance.ReactionGlow(AppearanceSource(settings: settings)))
         #expect(standard.height == 64)
         #expect(abs(standard.lightSDRHeight - 38) < 0.001)
         #expect(standard.lightHDROpacity == 0.95)
@@ -401,7 +402,7 @@ struct AppearanceEditorTests {
         settings.setValue(0.5, for: AppearanceCatalog.reactionGlowLightOpacity)
         settings.appearance.reactionGlowIcons = .scattered
         settings.appearance.reactionGlowLightFavouriteColor = .yellow
-        let changed = ReactionGlow.Style(tuning: tuning, settings: settings)
+        let changed = ReactionGlow.Style(tuning: tuning, glow: PostPartAppearance.ReactionGlow(AppearanceSource(settings: settings)))
         #expect(changed.height == 100)
         #expect(abs(changed.lightSDRHeight - 100 * 38 / 64) < 0.001)
         #expect(changed.lightHDROpacity == 0.5)
@@ -427,7 +428,7 @@ struct AppearanceEditorTests {
     /// 「片方だけのときは全幅を光らせる」は、片方だけをした見本の投稿の光を示す。両方をした投稿では、切り替えても見た目が変わらないため。
     @Test func fillsWidthChoiceShowsGlowOfSingleReaction() throws {
         let rows = layOutSamples(try makeSettings())
-        let found = try #require(AppearanceChoice.reactionGlowFillsWidthWhenAlone.highlight.locate(in: rows))
+        let found = try #require(AppearanceHighlight(AppearanceChoice.reactionGlowFillsWidthWhenAlone)?.locate(in: rows))
         #expect(rows[found.row][.reactionGlowAlone] != nil)
     }
 
@@ -453,7 +454,7 @@ struct AppearanceEditorTests {
         let rows = layOutSamples(try makeSettings())
         let lit = try #require(rows.first { $0[.reactionGlow] != nil })
         #expect(lit[.separatorLine] != nil)
-        #expect(AppearanceChoice.showsSeparators.highlight.locate(in: rows) != nil)
+        #expect(AppearanceHighlight(AppearanceChoice.showsSeparators)?.locate(in: rows) != nil)
     }
 
     /// 外観ごとにしか効かない項目を触っている間は、プレビューをその外観で描く。ほかの項目では、端末の外観のまま描く。
@@ -499,10 +500,10 @@ struct AppearanceEditorTests {
 
     /// 間隔を示す帯の太さは、その項目の値と同じになる。帯がラベルの枠から測られていると、文字の上下の余白の分だけずれる。
     /// 名前と時刻の最小の間隔は、名前が時刻に詰まった投稿で測る。
-    @Test(arguments: AppearanceCatalog.values.filter { item in
-        item.unit == .point && AppearanceHighlight(item)?.measuresGap == true
-    })
+    @Test(arguments: AppearanceCatalog.values.filter { $0.unit == .point })
     func gapBandMatchesValue(item: AppearanceValue) throws {
+        // 強調表示の場所は描画が読んだところから求めるので、メインアクターで求めてから、すき間を示す項目に絞る。
+        guard AppearanceHighlight(item)?.measuresGap == true else { return }
         let settings = try makeSettings()
         // 名前の後ろに添える部分がないと、そのすき間を示せないため、投稿のコンテキストにもハンドルを出す。
         settings.appearance.contextNameStyle = .nameAndAcct
@@ -537,7 +538,19 @@ struct AppearanceEditorTests {
         let samples = AppearanceSamples(settings: settings, tuning: TuningStore(defaults: nil), now: Date(timeIntervalSince1970: 1_800_000_000))
         preview.apply(samples.configurations(colorScheme: .light, revision: 0, elements: elements, focus: focus))
         preview.layoutIfNeeded()
-        return preview.rowFrames()
+        return preview.rowFrames() + accountRowFrames(samples, elements: elements)
+    }
+
+    /// 見本に並べる人の行（`AppearanceSampleElement.accountRow`）の、部品の場所。
+    private func accountRowFrames(_ samples: AppearanceSamples, elements: Set<AppearanceSampleElement>?) -> [AppearancePreviewFrames] {
+        samples.entries(colorScheme: .light, elements: elements).compactMap { entry in
+            guard case .account(let account) = entry else { return nil }
+            let view = samples.timeline.accountConfiguration(for: account, base: .cell()).makeContentView()
+            let size = view.systemLayoutSizeFitting(CGSize(width: 402, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
+            view.frame = CGRect(origin: .zero, size: size)
+            view.layoutIfNeeded()
+            return (view as? AccountRowView)?.previewFrames()
+        }
     }
 
     /// 投稿のコンテキストのアバターを文字より大きくしても、投稿のコンテキストがアバターの高さまで広がり、名前の行に重ならない。
@@ -570,7 +583,7 @@ private extension AppearanceHighlight {
         case .verticalGap, .horizontalGap: true
         case .part(let part): [.mediaTileGaps, .pollOptionGaps, .cardLineGaps, .bodyLineGaps, .bodyParagraphGaps, .visibilitySymbolGap, .editedMarkGap, .nameTimeMinGap].contains(part)
         case .firstOf(let candidates): candidates.first?.measuresGap ?? false
-        case .firstPart, .allParts: false
+        case .firstPart, .union: false
         }
     }
 }

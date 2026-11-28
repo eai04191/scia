@@ -30,7 +30,7 @@ class GlyphLanguageTextField: UITextField {
     /// 設定の字形の言語を付け始める。設定を選び直すと、書いてある文字も付け直す。
     func followGlyphLanguage(of settings: AppSettings) {
         withObservationTracking {
-            language = settings.glyphLanguageIdentifier()
+            language = settings.global.glyphLanguageIdentifier()
         } onChange: { [weak self] in
             Task(.withoutRequests) { @MainActor in
                 self?.followGlyphLanguage(of: settings)

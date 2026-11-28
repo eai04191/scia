@@ -301,7 +301,7 @@ struct HiddenPostPartsTests {
         let settings = AppSettings.isolated()
         settings.appearance.showsReactionGlow = false
 
-        #expect(ReactionGlow.Style(tuning: TuningStore(defaults: nil), settings: settings).height == 0)
+        #expect(ReactionGlow.Style(tuning: TuningStore(defaults: nil), glow: PostPartAppearance.ReactionGlow(AppearanceSource(settings: settings))).height == 0)
     }
 
     // MARK: 指摘への対応

@@ -8,18 +8,19 @@ extension TimelineViewController {
     func mediaContent(for status: Status) -> MediaGridView.Content? {
         var content = mediaContent(of: status.displayed.mediaAttachments, cover: mediaCover(for: status))
         // ブーストでも元の投稿のIDでばらつかせ、同じ投稿はどの行でも同じ形にする。
-        content?.arrange(settings.appearance.mediaArrangement, seed: status.displayed.id, settings: settings)
+        let media = renderValues.post.media
+        content?.arrange(media.arrangement, seed: status.displayed.id, media: media)
         return content
     }
 
     /// 添付ファイルをぼかす理由。ぼかさなければnil。
     func mediaCover(for status: Status) -> MediaCover? {
-        mediaCovers.cover(for: status, filterTitles: filterWarnings.verdict(for: status).mediaTitles, display: settings.mediaDisplay)
+        mediaCovers.cover(for: status, filterTitles: filterWarnings.verdict(for: status).mediaTitles, display: renderValues.post.media.display)
     }
 
     /// `attachments`を並べる中身。引用とXの投稿のカードの添付ファイルにも使う。
     func mediaContent(of attachments: [MediaAttachment], cover: MediaCover?) -> MediaGridView.Content? {
-        MediaGridView.Content.make(of: attachments, cover: cover, settings: settings, tuning: tuning, network: network)
+        MediaGridView.Content.make(of: attachments, cover: cover, media: renderValues.post.media, settings: settings, tuning: tuning, network: network)
     }
 
     /// 引用とXの投稿のカードの添付ファイルを並べる中身。カードの並べ方が本文の右に小さく出す設定なら、重ねて出す。
@@ -29,8 +30,9 @@ extension TimelineViewController {
     func embedMediaContent(of attachments: [MediaAttachment], cover: MediaCover?, seed: String, appearance: AppearanceChoices, layout: QuoteLayout) -> MediaGridView.Content? {
         guard layout.parts.contains(.media) else { return nil }
         var content = mediaContent(of: attachments, cover: cover)
+        let media = renderValues.quote.media
         content?.showsBadges = appearance.showsMediaBadges
-        content?.arrange(settings.appearance.resolvedEmbedMediaArrangement, seed: seed, settings: settings)
+        content?.arrange(media.resolvedArrangement, seed: seed, media: media.post)
         return content
     }
 
@@ -150,26 +152,27 @@ extension TimelineViewController {
 extension MediaGridView.Content {
     /// `chosen`が本文の右に小さく出す並べ方なら、重ねて出す。重ね方は`seed`でばらつかせ、同じ投稿はどの行でも同じ形にする。
     @MainActor
-    mutating func arrange(_ chosen: MediaArrangement, seed: String, settings: AppSettings) {
+    mutating func arrange(_ chosen: MediaArrangement, seed: String, media: PostPartAppearance.Media) {
         guard chosen == .besideBody else { return }
-        arrangement = .stack(side: settings.value(of: AppearanceCatalog.mediaBesideSide))
+        arrangement = .stack(side: media.besideSide)
         stackSeed = seed
-        tiltsStack = settings.appearance.tiltsStackedPhotos
+        tiltsStack = media.tiltsStackedPhotos
     }
 
     /// `attachments`を、今の設定とチューニングで並べる中身。添付ファイルがなければnil。タイムラインの外（編集履歴など）でも同じ見た目にする。
     /// 説明にならない代替テキストは、ALTの目印にもビューアにも読み上げにも出さないよう、ここで除いておく。
     @MainActor
-    static func make(of attachments: [MediaAttachment], cover: MediaCover?, settings: AppSettings, tuning: TuningStore, network: NetworkConditionsMonitor) -> Self? {
+    /// - Parameter media: 並べる部品の、読むメディアの項目。投稿の行のほかの画面も、投稿のメディアに従って読んだ値を渡す。
+    static func make(of attachments: [MediaAttachment], cover: MediaCover?, media: PostPartAppearance.Media, settings: AppSettings, tuning: TuningStore, network: NetworkConditionsMonitor) -> Self? {
         guard !attachments.isEmpty else { return nil }
         return MediaGridView.Content(
             attachments: attachments.map { $0.filteringAltText(ignoresUseless: settings.ignoresUselessAltText) },
             cover: cover,
-            tallestAspectRatio: settings.value(of: AppearanceCatalog.mediaTallestAspectRatio),
+            tallestAspectRatio: media.tallestAspectRatio,
             thumbnailPolicy: network.thumbnailPolicy(settings: settings, tuning: tuning),
-            spacing: settings.value(of: AppearanceCatalog.mediaTileSpacing),
-            widestAspectRatio: settings.value(of: AppearanceCatalog.mediaWidestAspectRatio),
-            showsBadges: settings.appearance.showsMediaBadges
+            spacing: media.tileSpacing,
+            widestAspectRatio: media.widestAspectRatio,
+            showsBadges: media.showsBadges
         )
     }
 }

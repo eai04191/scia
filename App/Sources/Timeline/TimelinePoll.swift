@@ -5,21 +5,22 @@ extension TimelineViewController {
     /// 投稿の投票。投票がなければnil。ブーストなら、元の投稿を渡す。
     func pollContent(for shown: Status, base: UIListContentConfiguration) -> PollView.Content? {
         guard let poll = shown.poll else { return nil }
-        let typography = PostTypography(settings: settings)
+        let typography = renderValues.typography
+        let reads = renderValues.post.poll
         let font = typography.font(.pollOption)
         // 選択肢は投稿した人が書いたものなので、本文と同じく投稿の言語で描く。
-        let renderer = RichTextRenderer(font: font, textColor: .label, settings: settings, text: AppearanceTexts.pollOption, emojiImages: emojiImages, language: settings.glyphLanguageIdentifier(for: shown.language))
+        let renderer = RichTextRenderer(font: font, textColor: .label, settings: settings, text: reads.option, emojiImages: emojiImages, textLanguage: shown.language)
         return PollView.Content(
             pollID: poll.id,
             display: PollDisplay(poll: poll, choices: pollChoices, now: now()),
             titles: poll.options.map { renderer.render(.plain($0.title, emojis: poll.emojis)) },
             titleFont: font,
             footerFont: typography.font(.pollFooter),
-            footerSpacing: settings.value(of: AppearanceCatalog.pollFooterSpacing),
-            optionSpacing: settings.value(of: AppearanceCatalog.pollOptionSpacing),
-            optionPadding: settings.value(of: AppearanceCatalog.pollOptionPadding),
-            optionHorizontalPadding: settings.value(of: AppearanceCatalog.pollOptionHorizontalPadding),
-            optionCornerRadius: settings.value(of: AppearanceCatalog.pollOptionCornerRadius),
+            footerSpacing: reads.footerSpacing,
+            optionSpacing: reads.optionSpacing,
+            optionPadding: reads.optionPadding,
+            optionHorizontalPadding: reads.optionHorizontalPadding,
+            optionCornerRadius: reads.optionCornerRadius,
             barDuration: tuning.value(of: TuningCatalog.pollBarDuration),
             modeChangeDuration: tuning.value(of: TuningCatalog.pollModeChangeDuration)
         )

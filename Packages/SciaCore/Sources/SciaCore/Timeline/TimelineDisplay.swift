@@ -28,9 +28,9 @@ public protocol TimelineDisplay: AnyObject {
     /// - Parameter anchorID: 位置を保つ行。nilなら、表示領域の上端にかかっている行。最上部にいれば、最上部に留まって新着を見せる。
     /// - Parameter topID: 表示領域の上端に置く行。既読位置から読み始めるときに使う。
     /// - Parameter keepsOffset: 行を基準にせず、スクロール位置をそのまま保つ。
-    /// - Parameter animatesRemoval: 使う人の操作で行を消した。消える行を閉じる動きで消す。
+    /// - Parameter cause: 並びを変える原因。使う人の操作の結果なら、消える行を閉じる動きで消す。
     /// - Parameter base: `entries`は、この並びに行を足すか除くかしただけで、残る行の中身を変えていない。
-    func setEntries(_ entries: [TimelineEntry], keeping anchorID: TimelineEntry.ID?, placingAtTop topID: TimelineEntry.ID?, keepsOffset: Bool, animatesRemoval: Bool, keepingRowContentsOf base: [TimelineEntry]?)
+    func setEntries(_ entries: [TimelineEntry], keeping anchorID: TimelineEntry.ID?, placingAtTop topID: TimelineEntry.ID?, keepsOffset: Bool, cause: TimelineChangeCause, keepingRowContentsOf base: [TimelineEntry]?)
     /// 使う人の操作の結果として、表示中の行を`entries`で置き換える。足す、消す、並べ替えるをどれも動きで見せ、スクロール位置はそのまま保つ。
     /// 検索の確定のように、操作のすぐあとに届く結果も操作の結果として見せるときに使う。動かせなければ、スクロール位置を保って置き換える。
     func transition(to entries: [TimelineEntry])
@@ -65,7 +65,7 @@ public protocol StreamingStatusDisplay: AnyObject {
 
 extension TimelineDisplay {
     /// 並びを渡す命令を、指定しない項目を既定にして送る。
-    func show(_ entries: [TimelineEntry], keeping anchorID: TimelineEntry.ID? = nil, placingAtTop topID: TimelineEntry.ID? = nil, animatesRemoval: Bool = false, keepingRowContentsOf base: [TimelineEntry]? = nil) {
-        setEntries(entries, keeping: anchorID, placingAtTop: topID, keepsOffset: false, animatesRemoval: animatesRemoval, keepingRowContentsOf: base)
+    func show(_ entries: [TimelineEntry], keeping anchorID: TimelineEntry.ID? = nil, placingAtTop topID: TimelineEntry.ID? = nil, cause: TimelineChangeCause, keepingRowContentsOf base: [TimelineEntry]? = nil) {
+        setEntries(entries, keeping: anchorID, placingAtTop: topID, keepsOffset: false, cause: cause, keepingRowContentsOf: base)
     }
 }

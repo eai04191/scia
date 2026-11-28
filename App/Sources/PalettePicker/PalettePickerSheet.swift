@@ -51,8 +51,9 @@ final class PalettePickerSheet: NSObject, TrackedSheet {
         set { controller.title = newValue }
     }
 
-    func present(from host: UIViewController) {
-        lifecycle.present(from: host)
+    /// - Parameter presented: 出すものが、開く先を持つ画面か、画面でないものか（`Presented`）。
+    func present(from host: UIViewController, as presented: Presented) {
+        lifecycle.present(from: host, as: presented)
     }
 
     /// 検索をやめて、キーボードを下げ、低い段に戻す。

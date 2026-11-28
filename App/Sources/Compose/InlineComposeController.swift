@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 /// 書くときは同じバーが広がり、キーボードの上へ上がる。タブバーのアクセサリー（`bottomAccessory`）は高さをシステムが決めていて細くできず、
 /// キーボードにも隠れるため使わない。
 @MainActor
-final class InlineComposeController: NSObject {
+final class InlineComposeController: NSObject, SessionOwned {
     /// 画面の描き換えと同じ時間。テストでは差し替える。
     var mediaTime: () -> CFTimeInterval = AppDependencies.mediaTime
     /// 編集できるかを決める今の日付。テストでは決まった日付に差し替える。
@@ -936,7 +936,7 @@ final class InlineComposeController: NSObject {
         let sheet = ComposeToolLayoutSheet(settings: settings) { [weak self] in
             self?.toolLayoutSettingsDidClose(resumesEditing: resumesEditing)
         }
-        presenter.present(sheet, animated: true)
+        presenter.present(sheet, as: .screen(.compose(.tools)), animated: true)
         // それでも出せなかったら、開いた扱いを取り消してキーボードを戻す。
         guard presenter.presentedViewController !== sheet else { return }
         logger.error("compose: tool layout settings could not be presented")
@@ -1163,7 +1163,7 @@ final class InlineComposeController: NSObject {
         } onClose: { [weak self] in
             self?.scheduleDatePickerDidClose(resumesEditing: resumesEditing)
         }
-        presenter.present(sheet, animated: true)
+        presenter.present(sheet, as: .screen(.compose(.schedule)), animated: true)
         guard presenter.presentedViewController !== sheet else { return }
         logger.error("compose: schedule date picker could not be presented")
         isShowingScheduleDatePicker = false
@@ -1203,7 +1203,7 @@ final class InlineComposeController: NSObject {
         } onClose: { [weak self] in
             self?.languagePickerDidClose(resumesEditing: resumesEditing)
         }
-        presenter.present(sheet, animated: true)
+        presenter.present(sheet, as: .screen(.compose(.language)), animated: true)
         guard presenter.presentedViewController !== sheet else { return }
         logger.error("compose: language picker could not be presented")
         isShowingLanguagePicker = false
@@ -1631,7 +1631,7 @@ final class InlineComposeController: NSObject {
     private func accountIcon(for choice: AccountChoice) -> UIImage {
         let side = AvatarIcon.menuSide
         let scale = bar.traitCollection.displayScale
-        let shape = settings.avatarShape
+        let shape = settings.global.avatar.shape
         if let url = choice.avatarURL,
            let cached = avatarImages.cachedImage(for: AvatarView.key(url: url, animates: false, side: side, scale: scale)),
            let icon = AvatarIcon.image(cached, side: side, shape: shape) {
@@ -1922,7 +1922,7 @@ final class InlineComposeController: NSObject {
         updateToolButtons()
         logger.info("emoji palette sheet: presenting (height=\(height), keyboardHeight=\(self.lastKeyboardHeight ?? -1))")
         resignInput()
-        sheet.present(from: presenterAboveInlineCompose?() ?? host)
+        sheet.present(from: presenterAboveInlineCompose?() ?? host, as: .screen(.compose(.emoji)))
     }
 
     private func emojiPaletteDidClose() {
@@ -3232,7 +3232,7 @@ final class InlineComposeController: NSObject {
             }
             resignInput()
         }
-        presenter.present(alert, animated: true)
+        presenter.present(alert, as: .transient, animated: true)
     }
 
     private func alertDidClose() {
@@ -3301,7 +3301,7 @@ final class InlineComposeController: NSObject {
         mediaViewer = viewer
         // Macで動かしていても別ウィンドウにはせず、その場で開く。別のシーンと下書きをつながずに済ませるため。
         // ピッカーのシートを出していれば、その上に開き、閉じるとシートと投稿欄はそのまま残る。
-        topPresenter(from: host).present(viewer, animated: false)
+        topPresenter(from: host).present(viewer, as: .screen(.compose(.attachment(index: index))), animated: false)
     }
 
     /// 閉じる動きが終わったら、入力欄にキーボードを戻す。ピッカーのシートを出していれば、シートの上に戻ったのでキーボードは出さない。
@@ -3349,13 +3349,14 @@ final class InlineComposeController: NSObject {
 
     /// ビューアの上に、添付の画像を切り抜く画面を出す。前に切り抜いていれば、その範囲から始める。
     private func presentCrop(_ id: DraftAttachment.ID) {
-        guard let host, let local = model.localMedia[id], let file = local.file, let size = ImageReencoder.size(of: file.url) else { return }
+        guard let host, let local = model.localMedia[id], let file = local.file, let size = ImageReencoder.size(of: file.url),
+              let index = model.attachments.firstIndex(where: { $0.id == id }) else { return }
         logger.info("present crop (cropped=\(local.crop != nil, privacy: .public))")
         let crop = ImageCropViewController(file: file, originalSize: size, crop: local.crop)
         crop.onFinish = { [weak self] result, preview in
             self?.model.setCrop(result, preview: preview, of: id)
         }
-        topPresenter(from: host).present(crop, animated: true)
+        topPresenter(from: host).present(crop, as: .screen(.compose(.crop(index: index))), animated: true)
     }
 
     /// 失敗の理由と、再送するか外すかを、`presenter`の上に出す。
@@ -3372,10 +3373,10 @@ final class InlineComposeController: NSObject {
             let alert = UIAlertController(title: title, message: nil, preferredStyle: .alert)
             actions.forEach(alert.addAction)
             alert.addAction(UIAlertAction(title: ComposeTexts.cancel, style: .cancel))
-            presenter.present(alert, animated: true)
+            presenter.present(alert, as: .transient, animated: true)
             return
         }
-        presenter.present(UIAlertController.failure(title: title, reason: ErrorPresentation(failure), actions: actions, cancelTitle: ComposeTexts.cancel), animated: true)
+        presenter.present(UIAlertController.failure(title: title, reason: ErrorPresentation(failure), actions: actions, cancelTitle: ComposeTexts.cancel), as: .transient, animated: true)
     }
 
     /// 添付を外す。ピッカーを出していれば、その選択からも外す。

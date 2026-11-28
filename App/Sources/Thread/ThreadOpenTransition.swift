@@ -1,3 +1,4 @@
+import SciaCore
 import UIKit
 
 /// スレッドを開く動き。スレッドの画面を、タイムラインの上に重ねて薄く出していく。
@@ -55,12 +56,12 @@ final class ThreadPushDelegate: NSObject, UINavigationControllerDelegate {
     }
 
     /// `viewController`を、タイムラインの上に重ねて薄く出す動きでプッシュする。
-    static func push(_ viewController: UIViewController, on navigation: UINavigationController, duration: TimeInterval) {
+    static func push(_ viewController: UIViewController, on navigation: UINavigationController, as destination: AppDestination, duration: TimeInterval) {
         let delegate = ThreadPushDelegate(base: navigation.delegate, duration: duration)
         delegate.pushed = viewController
         delegate.retainSelf = delegate
         navigation.delegate = delegate
-        navigation.pushViewController(viewController, animated: true)
+        navigation.push(viewController, as: destination)
     }
 
     func navigationController(_ navigationController: UINavigationController, willShow viewController: UIViewController, animated: Bool) {

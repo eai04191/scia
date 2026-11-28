@@ -35,7 +35,7 @@ struct PostSwipeButtonTests {
         harness.viewController.setEntries([
             .notification(MastodonNotification(id: "n1", type: .mention, createdAt: status.createdAt, account: status.account, status: status)),
             .notification(MastodonNotification(id: "n2", type: .favourite, createdAt: status.createdAt, account: status.account, status: status)),
-        ])
+        ], cause: .background)
         harness.scroll(toFraction: 0)
 
         let configuration = try #require(harness.viewController.postSwipe(at: IndexPath(item: 0, section: 0), side: .trailing))

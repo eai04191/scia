@@ -36,6 +36,10 @@ struct SettingsView: View {
     @State private var path: [SettingsPage]
     /// 開いたときに「投稿の見た目」か「通知の見た目」の上に重ねておく分類の画面。一度重ねたら、戻ってまた開いても重ねないよう、消す。
     @State private var appearanceGroup: AppearanceGroup.ID?
+    /// 開いたときに「アカウントのプリセット」で割り当てる先にする、ログインしているアカウントのハンドル。nilなら開いているアカウント。その画面から戻ったら消す。
+    @State private var presetAccount: String?
+    /// 開いたときに描き方を変えたカスタム絵文字の一覧の上に重ねておく、その絵文字の詳細。一度重ねたら、戻ってまた開いても重ねないよう、消す。
+    @State private var customEmoji: CustomEmojiID?
     /// 開いているアカウントが使っているプリセットを読み書きする設定。設定のトップの分類からは、これの値を変える（docs/preset.md）。
     let windowSettings: AppSettings
     /// 「プリセットを管理」から開いたプリセットの値を書く設定。nilなら`windowSettings`。プリセットの画面から戻ったらnilに戻す。
@@ -59,6 +63,8 @@ struct SettingsView: View {
         navigation: SettingsNavigationState,
         opening page: SettingsPage? = nil,
         appearanceGroup: AppearanceGroup.ID? = nil,
+        presetAccount: String? = nil,
+        customEmoji: CustomEmojiID? = nil,
         editing: AppSettings? = nil
     ) {
         self.settings = settings
@@ -85,6 +91,8 @@ struct SettingsView: View {
             _path = State(initialValue: page?.path ?? [])
         }
         _appearanceGroup = State(initialValue: page == .appearance || page == .notificationAppearance || page == .quoteAppearance ? appearanceGroup : nil)
+        _presetAccount = State(initialValue: page == .accountPreset ? presetAccount : nil)
+        _customEmoji = State(initialValue: page == .customEmojis ? customEmoji : nil)
     }
 
     private var tabLayoutBinding: Binding<MenuLayout<TabItem>> {
@@ -118,7 +126,9 @@ struct SettingsView: View {
                 }
             }
             .topEdgeEffectHiddenOnMac()
-            .navigationDestination(for: SettingsPage.self) { destination($0) }
+            // 設定の画面は、どれも`NavigationLink(page:)`からここへ積む。
+            // scialint:disable:next screen_presentation
+            .navigationDestination(for: SettingsPage.self) { destination($0).settingsPageLog($0) }
             .navigationTitle(SettingsPage.rootTitle)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -135,6 +145,9 @@ struct SettingsView: View {
             if !path.contains(.presetEditor) {
                 editingSettings = nil
             }
+            if !path.contains(.accountPreset) {
+                presetAccount = nil
+            }
         }
         .onChange(of: settings.store.observedLibrary) { _, library in
             // 編集しているプリセットが消されたら、書く先がないので、編集をやめて管理の画面に戻る。
@@ -148,7 +161,7 @@ struct SettingsView: View {
     private var current: AppSettings { editingSettings ?? windowSettings }
 
     private func rootRow(_ page: SettingsPage) -> some View {
-        NavigationLink(value: page) {
+        NavigationLink(page: page) {
             HStack {
                 rootLabel(of: page)
                 if let value = rootValue(of: page) {
@@ -230,7 +243,7 @@ struct SettingsView: View {
             }
         case .presetComparison: PresetComparisonView(settings: settings)
         case .appPreset: AppPresetView(settings: settings)
-        case .accountPreset: AccountPresetView(settings: settings, account: account)
+        case .accountPreset: AccountPresetView(settings: settings, account: presetAccount ?? account)
         case .presetEditor:
             if let editingSettings, case .preset(let id) = editingSettings.target {
                 PresetEditorView(settings: editingSettings, preset: id, openPreset: openPreset)
@@ -239,13 +252,17 @@ struct SettingsView: View {
         case .appearance:
             AppearanceEditorView(settings: current, opening: appearanceGroup)
                 .onAppear { appearanceGroup = nil }
+        case .globalAppearance:
+            AppearancePageEditorView(title: page.title, page: .global, settings: current) { EmptyView() }
         case .notificationAppearance:
             NotificationAppearanceEditorView(settings: current, opening: appearanceGroup)
                 .onAppear { appearanceGroup = nil }
         case .quoteAppearance:
             QuoteAppearanceEditorView(settings: current, opening: appearanceGroup)
                 .onAppear { appearanceGroup = nil }
-        case .customEmojis: CustomEmojiDisplaySettingsView(settings: current)
+        case .customEmojis:
+            CustomEmojiDisplaySettingsView(settings: current, opening: customEmoji)
+                .onAppear { customEmoji = nil }
         case .userDisplays: UserDisplaySettingsView(settings: current, open: openUserDisplay, loader: userDisplayLoader)
         case .autoTranslation:
             if #available(iOS 26.4, *) {
@@ -346,11 +363,13 @@ extension UIViewController {
     ///   - openProfile: 謝辞の画面で、設定の画面を閉じて、ハンドルの人のプロフィールを開く。
     ///   - page: 設定のトップの画面から重ねて開いておく画面。
     ///   - appearanceGroup: `page`が「投稿の見た目」か「通知の見た目」のとき、その上に重ねておく分類の画面。
+    ///   - presetAccount: `page`が「アカウントのプリセット」のとき、割り当てる先にするログインしているアカウント。nilなら開いているアカウント。
+    ///   - customEmoji: `page`が描き方を変えたカスタム絵文字の一覧のとき、その上に重ねておく絵文字の詳細。
     ///   - onShownChange: 設定の画面が出たときにtrue、消えたときにfalseで呼ぶ。
-    func presentSettings(windowSettings: AppSettings, instance: URL, account: String, diagnostics: ConnectionDiagnostics, tabIcons: ProfileTabIcons, tabSources: SettingsTabSourceActions, tabBarShape: TabBarShapeModel, accountScreen: AccountScreenContext, signedInAccounts: SignedInAccountsContext?, openInAppBrowserHeight: @escaping @MainActor (AppSettings) -> Void, openProfile: @escaping @MainActor (_ acct: String) -> Void, openUserDisplay: @escaping @MainActor (String, @escaping @MainActor () -> Bool) -> Void, userDisplayLoader: UserDisplayLoader, opening page: SettingsPage? = nil, appearanceGroup: AppearanceGroup.ID? = nil, editing: AppSettings? = nil, onShownChange: @escaping (Bool) -> Void) {
+    func presentSettings(windowSettings: AppSettings, instance: URL, account: String, diagnostics: ConnectionDiagnostics, tabIcons: ProfileTabIcons, tabSources: SettingsTabSourceActions, tabBarShape: TabBarShapeModel, accountScreen: AccountScreenContext, signedInAccounts: SignedInAccountsContext?, openInAppBrowserHeight: @escaping @MainActor (AppSettings) -> Void, openProfile: @escaping @MainActor (_ acct: String) -> Void, openUserDisplay: @escaping @MainActor (String, @escaping @MainActor () -> Bool) -> Void, userDisplayLoader: UserDisplayLoader, opening page: SettingsPage? = nil, appearanceGroup: AppearanceGroup.ID? = nil, presetAccount: String? = nil, customEmoji: CustomEmojiID? = nil, editing: AppSettings? = nil, onShownChange: @escaping (Bool) -> Void) {
         let navigation = SettingsNavigationState()
-        let view = SettingsView(settings: AppDependencies.settings, windowSettings: windowSettings, instance: instance, account: account, diagnostics: diagnostics, tabIcons: tabIcons, tabSources: tabSources, tabBarShape: tabBarShape, accountScreen: accountScreen, signedInAccounts: signedInAccounts, openInAppBrowserHeight: openInAppBrowserHeight, openProfile: openProfile, openUserDisplay: { acct in openUserDisplay(acct, { navigation.page == .userDisplays }) }, userDisplayLoader: userDisplayLoader, navigation: navigation, opening: page, appearanceGroup: appearanceGroup, editing: editing)
-        presentOnFrontmost(SettingsHostingController(rootView: view, navigation: navigation, onShownChange: onShownChange))
+        let view = SettingsView(settings: AppDependencies.settings, windowSettings: windowSettings, instance: instance, account: account, diagnostics: diagnostics, tabIcons: tabIcons, tabSources: tabSources, tabBarShape: tabBarShape, accountScreen: accountScreen, signedInAccounts: signedInAccounts, openInAppBrowserHeight: openInAppBrowserHeight, openProfile: openProfile, openUserDisplay: { acct in openUserDisplay(acct, { navigation.page == .userDisplays }) }, userDisplayLoader: userDisplayLoader, navigation: navigation, opening: page, appearanceGroup: appearanceGroup, presetAccount: presetAccount, customEmoji: customEmoji, editing: editing)
+        presentOnFrontmost(SettingsHostingController(rootView: view, navigation: navigation, onShownChange: onShownChange), as: .screen(.settings(page)))
     }
 
     /// メニューの「カスタマイズ」から、その並びの設定の画面を、設定のトップの画面に重ねて開く。決まりはdocs/menus.mdの「並びの設定」にある。

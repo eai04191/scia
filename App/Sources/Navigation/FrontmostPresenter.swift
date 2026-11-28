@@ -36,7 +36,8 @@ extension UIViewController {
     }
 
     /// いちばん手前の画面に`viewController`を出す。モーダルビューのどれかを閉じている途中なら、閉じ終えてから、そのとき手前にある画面に出す。
-    func presentOnFrontmost(_ viewController: UIViewController, animated: Bool = true, completion: (() -> Void)? = nil) {
-        withFrontmostPresented { $0.present(viewController, animated: animated, completion: completion) }
+    /// - Parameter presented: 出すものが、開く先を持つ画面か、画面でないものか（`Presented`）。
+    func presentOnFrontmost(_ viewController: UIViewController, as presented: Presented, animated: Bool = true, completion: (() -> Void)? = nil) {
+        withFrontmostPresented { $0.present(viewController, as: presented, animated: animated, completion: completion) }
     }
 }

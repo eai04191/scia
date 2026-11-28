@@ -26,7 +26,7 @@ struct ConnectionStatusView: View {
                     }
                 }
                 if !diagnostics.streamingSubscriptions.isEmpty {
-                    NavigationLink(value: SettingsPage.connectionTimelines) {
+                    NavigationLink(page: .connectionTimelines) {
                         LabeledContent(SettingsPage.connectionTimelines.title, value: "\(diagnostics.streamingSubscriptions.count)")
                     }
                 }

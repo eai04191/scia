@@ -276,7 +276,7 @@ final class MediaTransferCenter {
                     popover.permittedArrowDirections = []
                 }
             }
-            presenter.present(activity, animated: true)
+            presenter.present(activity, as: .transient, animated: true)
         }
     }
 
@@ -297,7 +297,7 @@ final class MediaTransferCenter {
 
     /// `presenter`の上に代替テキストや共有のシートを開いていれば、その上に出す。
     private func present(_ viewController: UIViewController, onTopOf presenter: UIViewController?) {
-        presenter?.presentOnFrontmost(viewController)
+        presenter?.presentOnFrontmost(viewController, as: .transient)
     }
 
     // MARK: 止めるかの確認
@@ -314,7 +314,7 @@ final class MediaTransferCenter {
         presenter.withFrontmostPresented { [weak self] top in
             // 閉じ終えるのを待つ間に、対象が済んで確認を取り下げていたら、出さない。
             guard self?.stopConfirmation === alert else { return }
-            top.present(alert, animated: true)
+            top.present(alert, as: .transient, animated: true)
         }
     }
 

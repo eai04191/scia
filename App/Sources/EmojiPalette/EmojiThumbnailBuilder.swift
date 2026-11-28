@@ -93,7 +93,7 @@ final class EmojiThumbnailBuilder {
         let tuning = AppDependencies.tuning
         return {
             let (style, texts, geometry, accountStyles) = await MainActor.run {
-                let style = settings.appearance.emojiStyle
+                let style = settings.global.emojiStyle
                 let side = tuning.value(of: TuningCatalog.composeEmojiPaletteCellSize)
                 let geometry = displayScale().map { EmojiPaletteCell.glyphGeometry(cellSize: CGSize(width: side, height: side), scale: $0, style: style) }
                 // 絵文字ピッカーは既定の肌の色で並べるので、その色の画像を作る。

@@ -16,6 +16,8 @@ struct NotificationAppearanceEditorView: View {
     /// この画面の外でレイアウトが変わり、木を作り直した回数。
     @State private var treeGeneration = 0
     @State private var opened: Destination?
+    /// 開いたときにレイアウトの画面の上に重ねておく、文字のコンテナの自分の文字の項目。一度重ねたら、戻ってまた開いても重ねないよう、消す。
+    @State private var openingTreeItem: Tree.ID?
     /// レイアウトのファイルのピッカーを出している。
     @State private var importsLayout = false
     /// 読み込めなかったレイアウトのファイルの理由。
@@ -26,14 +28,28 @@ struct NotificationAppearanceEditorView: View {
         /// 部品のアイテムの画面か、分類の画面。
         case page(NotificationAppearancePage)
         case layout
+
+        var appDestination: AppDestination {
+            switch self {
+            case .page(let page): .notificationAppearanceGroup(page.urlName)
+            case .layout: .notificationAppearanceGroup(LayoutEditorScreen.layoutURLName)
+            }
+        }
     }
 
-    /// - Parameter name: 開いたときに重ねておく画面のURLでの名前（`NotificationAppearancePage.urlName`か、`LayoutEditorScreen.layoutURLName`）。
+    /// - Parameter name: 開いたときに重ねておく画面のURLでの名前（`NotificationAppearancePage.urlName`、`LayoutEditorScreen.layoutURLName`、`LayoutEditorScreen.ownTextURLName(of:)`のどれか）。
     init(settings: AppSettings, opening name: String? = nil, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now) {
         self.settings = settings
         _samples = State(initialValue: NotificationAppearanceSamples(settings: settings, tuning: tuning, now: now()))
-        _tree = State(initialValue: Tree(settings.notificationLayout))
-        _opened = State(initialValue: name == LayoutEditorScreen.layoutURLName ? .layout : name.flatMap(NotificationAppearancePage.init(urlName:)).map(Destination.page))
+        let tree = Tree(settings.notificationLayout)
+        _tree = State(initialValue: tree)
+        if let part = name.flatMap({ LayoutEditorScreen.ownTextPart(urlName: $0) as NotificationLayoutPart? }) {
+            // 置いていない項目は開けないので、レイアウトの画面だけを開く。
+            _opened = State(initialValue: .layout)
+            _openingTreeItem = State(initialValue: tree.item(.text(part)) == nil ? nil : .text(part))
+        } else {
+            _opened = State(initialValue: name == LayoutEditorScreen.layoutURLName ? .layout : name.flatMap(NotificationAppearancePage.init(urlName:)).map(Destination.page))
+        }
     }
 
     var body: some View {
@@ -49,14 +65,15 @@ struct NotificationAppearanceEditorView: View {
         .navigationTitle(SettingsPage.notificationAppearance.title)
         .navigationBarTitleDisplayMode(.inline)
         .presetEditingSubtitle(settings)
-        .navigationDestination(item: $opened) { destination in
+        .navigationDestination(item: $opened, as: { .screen($0.appDestination) }) { destination in
             switch destination {
             case .page(.part(let part)):
                 NotificationAppearancePageView(page: .part(part), id: .part(part), tree: tree, revision: revision, origin: .overview, settings: settings, onChange: apply)
             case .page(let page):
                 NotificationAppearancePageView(page: page, id: nil, tree: tree, revision: revision, origin: .overview, settings: settings, onChange: apply)
             case .layout:
-                NotificationLayoutTreeView(settings: settings, tree: tree, treeGeneration: treeGeneration, revision: revision, footer: footer, actions: actions, onChange: apply)
+                NotificationLayoutTreeView(settings: settings, tree: tree, treeGeneration: treeGeneration, revision: revision, footer: footer, actions: actions, onChange: apply, opening: openingTreeItem)
+                    .onAppear { openingTreeItem = nil }
             }
         }
         .onChange(of: settings.notificationLayout) { _, layout in
@@ -151,9 +168,10 @@ private struct NotificationLayoutTreeView: View {
     let footer: LayoutTreeFooter<NotificationAppearancePage>
     let actions: LayoutTreeActions<NotificationLayoutEditing>
     let onChange: (Tree) -> Void
+    let opening: Tree.ID?
     @State private var samples: NotificationAppearanceSamples
 
-    init(settings: AppSettings, tree: Tree, treeGeneration: Int, revision: Int, footer: LayoutTreeFooter<NotificationAppearancePage>, actions: LayoutTreeActions<NotificationLayoutEditing>, onChange: @escaping (Tree) -> Void, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now) {
+    init(settings: AppSettings, tree: Tree, treeGeneration: Int, revision: Int, footer: LayoutTreeFooter<NotificationAppearancePage>, actions: LayoutTreeActions<NotificationLayoutEditing>, onChange: @escaping (Tree) -> Void, opening: Tree.ID? = nil, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now) {
         self.settings = settings
         self.tree = tree
         self.treeGeneration = treeGeneration
@@ -161,6 +179,7 @@ private struct NotificationLayoutTreeView: View {
         self.footer = footer
         self.actions = actions
         self.onChange = onChange
+        self.opening = opening
         _samples = State(initialValue: NotificationAppearanceSamples(settings: settings, tuning: tuning, now: now()))
     }
 
@@ -173,7 +192,8 @@ private struct NotificationLayoutTreeView: View {
             tree: tree,
             treeGeneration: treeGeneration,
             footer: footer,
-            actions: actions
+            actions: actions,
+            opening: opening
         ) { id in
             NotificationAppearancePageView(page: Self.page(of: id), id: id, tree: tree, revision: revision, origin: .layoutTree, settings: settings, onChange: onChange)
         }
@@ -280,11 +300,14 @@ struct NotificationAppearancePageView: View {
                 ForEach(values) { valueRow($0) }
             }
         }
+        if let page {
+            AppearanceFollowSection(reads: page.reads, settings: settings)
+        }
     }
 
     /// 見た目の項目があるか。注意書きのように、置き方だけを選ぶ部品ではない。
     private var hasAppearanceItems: Bool {
-        !(page?.texts ?? []).isEmpty || !(page?.otherValues ?? []).isEmpty
+        !(page?.texts ?? []).isEmpty || !(page?.otherValues ?? []).isEmpty || page.map { !AppearanceFollow.follows(of: $0.reads).isEmpty } == true
     }
 
     private func valueRow(_ item: AppearanceValue) -> some View {
@@ -305,7 +328,7 @@ struct NotificationAppearancePageView: View {
     private var highlight: AppearanceHighlight? {
         switch focused {
         case .value(let item): AppearanceHighlight(item)
-        case .choice(let choice): choice.highlight
+        case .choice(let choice): AppearanceHighlight(choice)
         case nil: nil
         }
     }

@@ -4,7 +4,7 @@ import UIKit
 
 /// 通知の画面を組み立て、読み込みとストリーミングを受け持つ`NotificationsModel`とTimelineViewControllerをつなぐ。
 @MainActor
-final class NotificationsController {
+final class NotificationsController: SessionOwned {
     private(set) lazy var viewController = TimelineViewController(texts: .notifications, settings: settings) { [weak model] in await model?.refresh() }
     /// 読み込み、ストリーミング、既読位置を受け持つ。
     let model: NotificationsModel

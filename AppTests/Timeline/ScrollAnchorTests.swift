@@ -540,7 +540,7 @@ struct ScrollAnchorTests {
         var remaining = existing
         remaining.remove(at: index)
         let inserted = StatusFactory.make(count: 3, startingAt: 1_003)
-        harness.viewController.setEntries((inserted + remaining).map(TimelineEntry.status), keeping: anchor.id)
+        harness.viewController.setEntries((inserted + remaining).map(TimelineEntry.status), keeping: anchor.id, cause: .background)
 
         let after = try #require(harness.windowMinY(of: next), "消えた行の次の行が画面外へ出ました")
         #expect(abs(after - before) <= tolerance, "消えた行の次の行が\(after - before)pt動きました")
@@ -563,12 +563,12 @@ struct ScrollAnchorTests {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
         let (entries, gap, _, below) = entriesWithGap()
-        harness.viewController.setEntries(entries)
+        harness.viewController.setEntries(entries, cause: .background)
         try harness.scroll(to: .gap(gap.id), at: .top)
         let before = try #require(harness.windowMinY(of: .status(below.id)))
 
         let loaded = StatusFactory.make(count: loadedCount, startingAt: 1_500)
-        harness.viewController.setEntries(entriesWithGap(loadedInGap: loaded).entries, keeping: .status(below.id))
+        harness.viewController.setEntries(entriesWithGap(loadedInGap: loaded).entries, keeping: .status(below.id), cause: .background)
 
         let after = try #require(harness.windowMinY(of: .status(below.id)), "読み込み後にギャップの下の投稿が画面外へ出ました")
         #expect(abs(after - before) <= tolerance, "ギャップの下の投稿が\(after - before)pt動きました")
@@ -580,7 +580,7 @@ struct ScrollAnchorTests {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
         let (entries, gap, above, below) = entriesWithGap()
-        harness.viewController.setEntries(entries)
+        harness.viewController.setEntries(entries, cause: .background)
         try harness.scroll(to: .gap(gap.id), at: .top)
         let loadingAnchor = TimelineEntry.ID.status(below.id)
         try harness.scroll(to: .status(above.id), at: .bottom)
@@ -591,7 +591,8 @@ struct ScrollAnchorTests {
         let loaded = StatusFactory.make(count: loadedCount, startingAt: 1_500)
         harness.viewController.setEntries(
             entriesWithGap(loadedInGap: loaded).entries,
-            keeping: loadingAnchor
+            keeping: loadingAnchor,
+            cause: .background
         )
 
         let after = harness.windowMinY(of: reading.id)
@@ -604,12 +605,12 @@ struct ScrollAnchorTests {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
         let (entries, gap, above, _) = entriesWithGap()
-        harness.viewController.setEntries(entries)
+        harness.viewController.setEntries(entries, cause: .background)
         try harness.scroll(to: .gap(gap.id), at: .bottom)
         let before = try #require(harness.windowMinY(of: .status(above.id)))
 
         let loaded = StatusFactory.make(count: loadedCount, startingAt: 1_500)
-        harness.viewController.setEntries(entriesWithGap(loadedInGap: loaded, remainingGap: false).entries, keeping: .status(above.id))
+        harness.viewController.setEntries(entriesWithGap(loadedInGap: loaded, remainingGap: false).entries, keeping: .status(above.id), cause: .background)
 
         let after = try #require(harness.windowMinY(of: .status(above.id)), "読み込み後にギャップの上の投稿が画面外へ出ました")
         #expect(abs(after - before) <= tolerance, "ギャップの上の投稿が\(after - before)pt動きました")
@@ -623,7 +624,7 @@ struct ScrollAnchorTests {
         var approached: [(String, TimelineStore.GapDirection)] = []
         harness.viewController.onGapApproach = { approached.append(($0, $1)) }
         let (entries, gap, _, _) = entriesWithGap()
-        harness.viewController.setEntries(entries)
+        harness.viewController.setEntries(entries, cause: .background)
         harness.scroll(toFraction: 1)
         approached.removeAll()
         #expect(approached.isEmpty)
@@ -644,7 +645,7 @@ struct ScrollAnchorTests {
         let newer = StatusFactory.make(count: 40, startingAt: 2_000)
         let older = StatusFactory.make(count: 60, startingAt: 1_000)
         let gap = TimelineGap(newerID: newer[newer.count - 1].id, olderID: older[0].id)
-        harness.viewController.setEntries(newer.map(TimelineEntry.status) + [.gap(gap)] + older.map(TimelineEntry.status))
+        harness.viewController.setEntries(newer.map(TimelineEntry.status) + [.gap(gap)] + older.map(TimelineEntry.status), cause: .background)
         #expect(approached.isEmpty, "まだ遠いギャップを知らせました")
 
         try harness.scroll(to: .gap(gap.id), at: .bottom)
@@ -664,7 +665,7 @@ struct ScrollAnchorTests {
         let statuses = StatusFactory.make(count: 60, startingAt: 1_000)
         let marker = statuses[index]
 
-        harness.viewController.setEntries(statuses.map(TimelineEntry.status), placingAtTop: .status(marker.id))
+        harness.viewController.setEntries(statuses.map(TimelineEntry.status), placingAtTop: .status(marker.id), cause: .background)
 
         let newer = Set(statuses[..<index].map(\.id))
         #expect(reported.allSatisfy { newer.isDisjoint(with: $0) }, "既読位置より新しい投稿を見たと報告しました")

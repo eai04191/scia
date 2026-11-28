@@ -47,7 +47,7 @@ final class TimelineMotionLabViewController: UIViewController {
         timeline.setContentState(.loaded)
         timeline.setFooterState(.reachedEnd)
         entries = makeEntries()
-        timeline.setEntries(entries)
+        timeline.setEntries(entries, cause: .background)
         installPanel()
     }
 
@@ -147,7 +147,7 @@ final class TimelineMotionLabViewController: UIViewController {
     private func apply(_ number: Int, by lines: Int) {
         extraLines[number] = max(0, (extraLines[number] ?? 0) + lines)
         entries = makeEntries()
-        timeline.setEntries(entries)
+        timeline.setEntries(entries, cause: .background)
     }
 
     // MARK: - ベンチマーク
@@ -208,7 +208,7 @@ final class TimelineMotionLabViewController: UIViewController {
             measure(carded.contains(number) ? "カードを外す" : "カードを付ける") {
                 carded.formSymmetricDifference([number])
                 entries = makeEntries()
-                timeline.setEntries(entries)
+                timeline.setEntries(entries, cause: .background)
             }
         }
     }
@@ -227,7 +227,7 @@ final class TimelineMotionLabViewController: UIViewController {
             arrivalCount += 1
             numbers.insert(-arrivalCount, at: 0)
             entries = makeEntries()
-            measure("新着") { timeline.setEntries(entries) }
+            measure("新着") { timeline.setEntries(entries, cause: .background) }
         }
     }
 
@@ -246,7 +246,7 @@ final class TimelineMotionLabViewController: UIViewController {
         extraLines[number] = Self.autoEditLines[autoEditStep % Self.autoEditLines.count]
         autoEditStep += 1
         entries = makeEntries()
-        timeline.setEntries(entries)
+        timeline.setEntries(entries, cause: .background)
     }
 
     private func setMenuFlag(_ isOn: Bool) {

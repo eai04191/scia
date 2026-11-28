@@ -190,3 +190,7 @@ private final class RunningCounter {
 private struct WeakScope {
     weak var scope: TaskScope?
 }
+
+/// セッションの持ち物（各タイムライン、開いた画面、投稿欄）。`TaskScope`を直接持たずに、持ち主の`TaskScope`で処理を始める型が宣言する。
+/// この型と`TaskScope`を持つ型の中で始める処理は、持ち主の子で始めることを`Tools/SciaLint`の`session_task_outside_scope`が確かめる。
+public protocol SessionOwned: AnyObject {}

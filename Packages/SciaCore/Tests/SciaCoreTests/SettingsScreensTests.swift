@@ -137,10 +137,12 @@ struct SettingsScreensTests {
         }
 
         #expect(AppearanceChoice.allCases.filter(settings.isModified) == [choice])
-        // 「引用の見た目」と「通知の見た目」に並べる選択肢は、「投稿の見た目」ではなく、並べた画面の見た目を変えたことになる。
+        // 「引用の見た目」「通知の見た目」「全体」に並べる選択肢は、「投稿の見た目」ではなく、並べた画面の見た目を変えたことになる。
         let isQuoteChoice = AppearancePage.quoteChoices.contains(choice)
         let isNotificationChoice = NotificationAppearancePage.all.contains { $0.choices.contains(choice) }
-        #expect(settings.isAppearanceModified == !(isQuoteChoice || isNotificationChoice))
+        let isGlobalChoice = AppearancePage.global.choices.contains(choice)
+        #expect(settings.isAppearanceModified == !(isQuoteChoice || isNotificationChoice || isGlobalChoice))
+        #expect(settings.isModified(.global) == isGlobalChoice)
         #expect(settings.isQuoteAppearanceModified == isQuoteChoice)
         #expect(settings.isNotificationAppearanceModified == isNotificationChoice)
 

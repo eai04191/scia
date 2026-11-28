@@ -49,8 +49,8 @@ extension TimelineViewController {
     private func postConfiguration(for notification: MastodonNotification, status: Status, itemID: ItemID?, base: UIListContentConfiguration) -> PostContentConfiguration {
         var configuration = contentConfiguration(for: status, itemID: itemID, translatesBody: false, base: base)
         let appearance = NotificationAppearance(notification.type)
-        let typography = PostTypography(settings: settings)
-        let renderer = RichTextRenderer(font: typography.font(.notificationContext), textColor: .secondaryLabel, settings: settings, text: AppearanceTexts.notificationContext, emojiImages: emojiImages, language: settings.glyphLanguageIdentifier())
+        let typography = renderValues.typography
+        let renderer = RichTextRenderer(font: typography.font(.notificationContext), textColor: .secondaryLabel, settings: settings, text: renderValues.notification.context.text, emojiImages: emojiImages)
         // 言い回しはアプリの文言なので、言語を外し、ウィンドウに付けたアプリの言語で描く。
         func phrase(_ string: String) -> NSAttributedString {
             let rendered = NSMutableAttributedString(attributedString: renderer.render(.plain(string, emojis: [])))
@@ -72,7 +72,7 @@ extension TimelineViewController {
             accountName: settings.userDisplays.display(of: notification.account, in: settings).name
         )
         // 通知のコンテキストは投稿の部品「コンテキストの文字」に描くが、カスタム絵文字を動かすかは「通知の見た目」の「コンテキスト」のテキストで決める。
-        if settings.emojis(of: AppearanceTexts.notificationContext).animatesCustom {
+        if renderValues.notification.context.text.emojis.animatesCustom {
             configuration.animatedEmojiParts.insert(.contextText)
         } else {
             configuration.animatedEmojiParts.remove(.contextText)
@@ -87,9 +87,8 @@ extension TimelineViewController {
     /// 添付ファイルは小さなサムネイルを1列だけ並べる。引用はカードを出さず、引用のある投稿であることを示す1行にする。
     /// 再掲の縮めた形は通知のためのものなので、大きさと余白は「通知の見た目」で決める。注意書きのボックスは、投稿と同じ部品を使う。
     private func quotedConfiguration(for notification: MastodonNotification, status: Status, itemID: ItemID?, base: UIListContentConfiguration) -> NotificationContentConfiguration {
-        typealias N = NotificationAppearanceCatalog
         let shown = status.displayed
-        let typography = PostTypography(settings: settings)
+        let typography = renderValues.typography
         let bodyFont = typography.font(.notificationQuotedBody)
         // 注意書きを置いていなければ開く手段がないので、注意書きのある投稿では「注意書きを開いたとき」の子を出さない（docs/post-layout.mdの「部品を置かないとき」と同じ）。
         let placesSpoiler = settings.notificationLayout.parts.contains(.spoiler)
@@ -97,12 +96,13 @@ extension TimelineViewController {
         // レイアウトに置いた部品だけを組み立てる。置いていない部品は、画像も読まない。
         let placed = Set(layout.parts)
         var media = placed.contains(.thumbnails) ? mediaContent(for: status) : nil
-        media?.arrangement = .strip(side: settings.value(of: N.quotedThumbnailSize))
-        media?.spacing = settings.value(of: N.quotedThumbnailSpacing)
+        let thumbnails = renderValues.notification.thumbnails
+        media?.arrangement = .strip(side: thumbnails.size)
+        media?.spacing = thumbnails.spacing
         var body = PostBodyContent(
                 // 再掲するのは自分の投稿で、フィルターは自分の投稿に警告を出さない（`StatusFiltering.verdict`）ので、警告は組み立てない。
-                spoiler: placed.contains(.spoiler) ? spoiler(of: status, base: base, color: .secondaryLabel, font: bodyFont, text: AppearanceTexts.notificationQuotedBody, followsPostLayout: false) : nil,
-                text: placed.contains(.body) ? postContentBuilder.body(of: shown, base: base, color: .secondaryLabel, font: bodyFont, text: AppearanceTexts.notificationQuotedBody, joinsLines: true) : NSAttributedString(),
+                spoiler: placed.contains(.spoiler) ? spoiler(of: status, base: base, color: .secondaryLabel, font: bodyFont, text: renderValues.notification.body.text, followsPostLayout: false) : nil,
+                text: placed.contains(.body) ? postContentBuilder.body(of: shown, base: base, color: .secondaryLabel, font: bodyFont, text: renderValues.notification.body.text, joinsLines: true) : NSAttributedString(),
                 truncation: longBodyExpansion.truncation(forBodyOf: status, isThreadFocus: false, rule: BodyTruncation(threshold: layout.lineLimit(of: .body).threshold, lines: layout.lineLimit(of: .body).truncatedLines)),
                 media: media,
                 mediaSpacing: 0,
@@ -148,8 +148,8 @@ extension TimelineViewController {
             return configuration
         }
         let acct = RichTextRenderer(
-            font: PostTypography(settings: settings).font(.notificationAccount), textColor: .secondaryLabel, settings: settings, text: AppearanceTexts.notificationAccount,
-            emojiImages: emojiImages, language: settings.glyphLanguageIdentifier()
+            font: renderValues.typography.font(.notificationAccount), textColor: .secondaryLabel, settings: settings, text: renderValues.notification.handle.text,
+            emojiImages: emojiImages
         ).render(.plain("@\(notification.account.acct)", emojis: []))
         var configuration = headerConfiguration(
             for: notification,
@@ -273,10 +273,10 @@ extension TimelineViewController {
         layout: NotificationLayout,
         base: UIListContentConfiguration
     ) -> NotificationContentConfiguration {
-        typealias N = NotificationAppearanceCatalog
+        let reads = renderValues.notification
         let appearance = NotificationAppearance(notification.type)
-        let font = PostTypography(settings: settings).font(.notificationHeader)
-        let nameRenderer = RichTextRenderer(font: font, textColor: base.textProperties.color, settings: settings, text: AppearanceTexts.notificationHeader, emojiImages: emojiImages, language: settings.glyphLanguageIdentifier())
+        let font = renderValues.typography.font(.notificationHeader)
+        let nameRenderer = RichTextRenderer(font: font, textColor: base.textProperties.color, settings: settings, text: reads.header.text, emojiImages: emojiImages)
         // 言い回しはアプリの文言なので、言語を付けず、ウィンドウに付けたアプリの言語で描く。
         let phraseAttributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor.secondaryLabel]
         let reactionEmoji = notification.type == .emojiReaction ? notification.reactionEmoji : nil
@@ -326,19 +326,19 @@ extension TimelineViewController {
             body: body,
             metrics: NotificationContentConfiguration.Metrics(
                 // 行の余白とアバターの列は、同じタイムラインに並ぶメンションなどの投稿の行と文字の列を揃えるため、「投稿の見た目」に従う。
-                margins: settings.rowMargins,
-                avatarSize: settings.value(of: AppearanceCatalog.avatarSize),
+                margins: PostRenderSettings.Values.margins(reads.row.margins),
+                avatarSize: reads.row.avatarSize,
                 headerFont: font,
-                symbolFont: PostTypography(settings: settings).font(.notificationSymbol),
-                symbolSpacing: settings.value(of: N.symbolSpacing),
+                symbolFont: renderValues.typography.font(.notificationSymbol),
+                symbolSpacing: reads.symbol.spacing,
                 avatarSpacing: settings.layoutSpacing(.s2),
-                groupAvatarSize: settings.value(of: N.groupAvatarSize),
-                groupAvatarSpacing: settings.value(of: N.groupAvatarSpacing)
+                groupAvatarSize: reads.groupAvatars.size,
+                groupAvatarSpacing: reads.groupAvatars.spacing
             ),
             mediaImages: mediaImages,
             avatarImages: avatarImages,
             // 誰が何をしたかの行と再掲する本文で同じストアを使う。どちらかが動かせば渡し、動かさないテキストの絵文字は、描き手が動かさない印を付ける。
-            emojiImages: [AppearanceTexts.notificationHeader, AppearanceTexts.notificationQuotedBody].contains { settings.emojis(of: $0).animatesCustom } ? emojiImages : nil
+            emojiImages: [reads.header.text, reads.body.text].contains { $0.emojis.animatesCustom } ? emojiImages : nil
         )
         configuration.layoutNode = layout.stackNode { CGFloat(settings.layoutSpacing($0)) }
         if let emoji = reactionEmoji {
@@ -357,7 +357,7 @@ extension TimelineViewController {
         }
         if notification.isGroup {
             let accounts = notification.sampleAccounts
-            configuration.groupAvatars = layout.parts.contains(.groupAvatars) ? accounts.map(avatarContent(of:)) : []
+            configuration.groupAvatars = layout.parts.contains(.groupAvatars) ? accounts.map { avatarContent(of: $0, appearance: renderValues.notification.groupAvatars.avatar) } : []
             configuration.groupAccountNames = accounts.map { settings.userDisplays.display(of: $0, in: settings).name }
             configuration.onOpenGroupAccount = { [weak self] index in
                 guard accounts.indices.contains(index) else { return }
@@ -385,7 +385,7 @@ extension TimelineViewController {
     private func avatarAttachment(of account: Account, font: UIFont) -> NSAttributedString {
         let side = headerAvatarSide
         guard side > 0 else { return NSAttributedString() }
-        let content = avatarContent(of: account)
+        let content = avatarContent(of: account, appearance: renderValues.notification.header.avatar)
         let image = notificationAvatarKey(of: account, side: side).flatMap(avatarImages.requestImage(for:))
         let attachment = AvatarTextAttachment()
         attachment.source = image
@@ -396,14 +396,14 @@ extension TimelineViewController {
         string.addAttribute(.font, value: font, range: NSRange(location: 0, length: string.length))
         // 画像の添付の文字には字送りが効かないので、後ろに空白を置き、空白の幅を差し引いた字送りで、gapを設定の値にする。
         let spaceWidth = (" " as NSString).size(withAttributes: [.font: font]).width
-        let spacing = settings.value(of: NotificationAppearanceCatalog.headerAvatarNameSpacing)
+        let spacing = renderValues.notification.header.avatarNameSpacing
         string.append(NSAttributedString(string: " ", attributes: [.font: font, .kern: spacing - spaceWidth]))
         return string
     }
 
     /// 名前の前に置くアバターの一辺。
     private var headerAvatarSide: CGFloat {
-        settings.value(of: NotificationAppearanceCatalog.headerAvatarSize)
+        renderValues.notification.header.avatarSize
     }
 
     /// 通知の組み方ごとに、`contentConfiguration(for:itemID:base:)`が描くアバター。
@@ -417,10 +417,10 @@ extension TimelineViewController {
         let placed = Set(settings.notificationLayout.parts)
         if notification.isGroup {
             guard placed.contains(.groupAvatars) else { return [] }
-            let side = settings.value(of: NotificationAppearanceCatalog.groupAvatarSize)
+            let side = renderValues.notification.groupAvatars.size
             guard side > 0 else { return [] }
             return notification.sampleAccounts.compactMap { account in
-                let content = avatarContent(of: account)
+                let content = avatarContent(of: account, appearance: renderValues.notification.groupAvatars.avatar)
                 return content.url.map { AvatarView.key(url: $0, animates: content.animates, side: side, scale: traitCollection.displayScale) }
             }
         }
@@ -431,7 +431,7 @@ extension TimelineViewController {
 
     /// 名前の前に差し込むアバターの画像。文字に描き込むため、動くアバターでも先頭のコマで止める。URLがなければnil。
     private func notificationAvatarKey(of account: Account, side: CGFloat) -> AvatarImageKey? {
-        avatarContent(of: account).url.map { url in
+        avatarContent(of: account, appearance: renderValues.notification.header.avatar).url.map { url in
             AvatarView.key(url: url, animates: false, side: side, scale: traitCollection.displayScale)
         }
     }
@@ -472,4 +472,12 @@ extension NotificationAppearance {
 /// メモリ警告で手放したあと、行を組み直すたびに灰色に戻して再読み込みするため（docs/image-loading.mdの「メモリに持つ画像」）。
 private final class AvatarTextAttachment: NSTextAttachment {
     var source: UIImage?
+}
+
+extension TimelineViewController {
+    /// 文字に付ける言語。人が書いた文字は、選んだ漢字の字形で描く。ほかの文字は端末の言語で描く（docs/appearance.mdの「設定の画面の作り方」）。
+    /// - Parameter textLanguage: 文字に付いた言語（投稿の言語など）。
+    static func glyphIdentifier(_ text: TextAppearance, textLanguage: String? = nil) -> String {
+        (text.glyphLanguage ?? .automatic).identifier(textLanguage: textLanguage, preferredLanguages: Locale.preferredLanguages)
+    }
 }

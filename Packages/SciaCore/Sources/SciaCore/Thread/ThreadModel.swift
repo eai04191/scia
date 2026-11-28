@@ -55,7 +55,7 @@ public final class ThreadModel {
 
     /// 画面にプッシュする前に呼ぶ。選択した投稿だけを並べ、会話を読み始める。
     public func start() {
-        display?.show(store.entries)
+        display?.show(store.entries, cause: .background)
         load(purpose: .action)
         startStreaming()
     }
@@ -116,7 +116,7 @@ public final class ThreadModel {
         guard let display else { return }
         let focus = TimelineEntry.ID.status(store.focusID)
         // 再読み込みでは、読んでいる位置を保つ。
-        display.show(store.entries, keeping: isFirstLoad ? focus : nil)
+        display.show(store.entries, keeping: isFirstLoad ? focus : nil, cause: .background)
         setFooterState(.idle)
         guard isFirstLoad else { return }
         onFirstLoadShown?()
@@ -125,19 +125,19 @@ public final class ThreadModel {
     /// 投稿への操作の結果を反映する。
     public func updateStatus(_ id: Status.ID, _ transform: (Status) -> Status) {
         guard store.updateStatus(id, transform) else { return }
-        display?.show(store.entries)
+        display?.show(store.entries, cause: .background)
     }
 
     /// 削除した投稿を除く。使う人の操作の結果なので、閉じて詰める動きで消す。
     public func removeStatus(_ id: Status.ID) {
         guard store.removeStatus(id) else { return }
-        display?.show(store.entries, animatesRemoval: true)
+        display?.show(store.entries, cause: .userAction)
     }
 
     /// 投稿欄から送った投稿を、ストリーミングで届くのを待たずに足す。スレッドへの返信でなければ何もしない。
     public func receivePosted(_ status: Status) {
         guard store.receive(.update(status)) else { return }
-        display?.show(store.entries)
+        display?.show(store.entries, cause: .background)
     }
 
     // MARK: - ストリーミング
@@ -171,7 +171,7 @@ public final class ThreadModel {
         case .event(let event):
             // 使う人の操作によらない変化なので、削除も閉じる動きにせず、読んでいる行を動かさない。
             guard store.receive(event) else { return }
-            display?.show(store.entries)
+            display?.show(store.entries, cause: .background)
         case .outage:
             break
         }

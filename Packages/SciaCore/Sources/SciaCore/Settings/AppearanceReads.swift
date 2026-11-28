@@ -1,0 +1,317 @@
+/// 見た目の項目1つ。数値の項目、選んで決める項目、テキストの書体（大きさ、太さ、絵文字）のどれか。
+public enum AppearanceItem: Hashable, Sendable {
+    case value(AppearanceValue.ID)
+    case choice(AppearanceChoice)
+    case text(AppearanceText.ID)
+}
+
+/// 見た目の項目を読むコンポーネントが、読む項目をまとめた型。決まりはdocs/appearance.mdの「設定の画面の作り方」にある。
+/// 読む項目は`init`で`AppearanceSource`から読み、プロパティに持つ。コンポーネントはこの型だけを受け取り、項目をほかの口から読まない。
+/// どの項目を読むかは、`init`が実際に読んだものを記録して求める（`items`）。宣言と読み方を別に書いて合わせずに済むようにするため。
+@MainActor
+public protocol AppearanceReads {
+    init(_ source: AppearanceSource)
+}
+
+extension AppearanceReads {
+    /// この型がじかに読む項目。この型の画面が持ち主になる。既定の値で`init`を走らせ、読んだ項目を記録して求める。
+    public static var items: [AppearanceItem] {
+        recorded.readItems
+    }
+
+    /// この型が持ち主に従って読む項目と、その持ち主の読む型。
+    public static var followedItems: [AppearanceSource.Followed] {
+        recorded.followedItems
+    }
+
+    private static var recorded: AppearanceSource {
+        let source = AppearanceSource.defaults()
+        _ = Self(source)
+        return source
+    }
+}
+
+/// 読む型がじかに読む項目を、設定の画面に並べる形に分けたもの。画面の項目は、これで読む型から求める（docs/appearance.mdの「設定の画面の作り方」）。
+public struct AppearancePageItems: Sendable {
+    /// テキスト。テキストごとに「文字」と「絵文字」のセクションを作る。
+    public let texts: [AppearanceText]
+    /// テキストの項目のほかの、数値の項目。読んだ順。
+    public let otherValues: [AppearanceValue]
+    /// テキストの選択肢のほかの、選んで決める項目。読んだ順。
+    public let otherChoices: [AppearanceChoice]
+
+    @MainActor
+    public init(_ reads: any AppearanceReads.Type) {
+        let items = reads.items
+        let texts = items.compactMap { item -> AppearanceText? in
+            guard case .text(let id) = item else { return nil }
+            guard let text = AppearanceTexts.all.first(where: { $0.id == id }) else { preconditionFailure("テキストの一覧にない: \(id)") }
+            return text
+        }
+        let textValues = Set(texts.flatMap(\.values).map(\.id))
+        let textChoices = Set(texts.flatMap(\.emojiChoices))
+        self.texts = texts
+        otherValues = items.compactMap { item in
+            guard case .value(let id) = item, !textValues.contains(id) else { return nil }
+            guard let value = Self.valuesByID[id] else { preconditionFailure("数値の項目の一覧にない: \(id)") }
+            return value
+        }
+        otherChoices = items.compactMap { item in
+            guard case .choice(let choice) = item, !textChoices.contains(choice) else { return nil }
+            return choice
+        }
+    }
+
+    private static let valuesByID = Dictionary(uniqueKeysWithValues: (AppearanceCatalog.values + NotificationAppearanceCatalog.values).map { ($0.id, $0) })
+}
+
+/// 投稿の外にも効く項目。「全体」の画面が持ち主になる（docs/appearance.mdの「設定の画面の作り方」）。ほかの読む型は、これに従って読む。
+public struct GlobalAppearance: AppearanceReads {
+    public let avatar: AvatarAppearance
+    public let glyphLanguage: GlyphLanguage
+    public let emojiStyle: EmojiStyle
+    public let animatesCustomEmojis: Bool
+
+    public init(_ s: AppearanceSource) {
+        // 「全体」の項目は、投稿の外のコンポーネント（メニュー、ステータスバーの通知など）もじかに読む。見本の場所は、従って読む部品が記録する。
+        glyphLanguage = s.choice(\.glyphLanguage, at: nil)
+        emojiStyle = s.choice(\.emojiStyle, at: nil)
+        animatesCustomEmojis = s.animatesCustomEmojis
+        avatar = AvatarAppearance(shape: AvatarShape(cornerRatio: s.value(AppearanceCatalog.avatarCornerRatio, at: nil)), animates: s.animatesAvatars)
+    }
+}
+
+/// 見た目の項目の値を読む口。`AppearanceReads`の`init`にだけ渡す。読んだ項目を記録する。
+@MainActor
+public final class AppearanceSource {
+    private let numbers: (AppearanceValue) -> Double
+    private let choices: AppearanceChoices
+    /// 選ぶまではサーバーの設定に従う項目の、今の値。
+    private let resolved: Resolved
+    public private(set) var readItems: [AppearanceItem] = []
+    public private(set) var followedItems: [Followed] = []
+    /// 項目ごとの、値を当てた見本の場所。じかに読んだところと従って読んだところの両方。強調表示は、これを合わせて示す（`AppearanceHighlight.init(_:)`）。
+    public private(set) var places: [AppearanceItem: [AppearanceHighlight]] = [:]
+    /// 読んだテキストのうち、カスタム絵文字を動かすものの数。部品がカスタム絵文字を動かすかを、部品を読む前後の差で求める（`animatesCustomEmojis(reading:)`）。
+    private var animatingTextCount = 0
+
+    /// 持ち主に従って読んだ項目。
+    public struct Followed: Equatable {
+        public let item: AppearanceItem
+        public let owner: any AppearanceReads.Type
+        /// 持ち主の読む型をまるごと作って従ったときの、従う側の部品の名前（`follow(_:as:)`）。持ち主の部品をそのまま描くので、従う行を項目ごとに出さず、この名前の1行にまとめる。
+        /// 項目を1つずつ従ったときはnil。
+        public let wholeName: String?
+
+        public static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.item == rhs.item && lhs.owner == rhs.owner && lhs.wholeName == rhs.wholeName
+        }
+    }
+
+    /// 持ち主に従って読んでいる間。読んだ項目を、じかに読んだ項目ではなく、従った項目として記録する。
+    private var followingOwner: (any AppearanceReads.Type)?
+    /// 持ち主の読む型をまるごと作って従っている間の、従う側の部品の名前。
+    private var wholeName: String?
+
+    /// 選ぶまではサーバーの設定に従う項目の、今の値。
+    public struct Resolved: Sendable {
+        public var animatesAvatars: Bool
+        public var animatesCustomEmojis: Bool
+        public var mediaDisplay: MediaDisplay
+        /// サーバーの設定「アニメーションGIFを自動再生する」。文字ごとのカスタム絵文字のアニメーションを選ぶまでは、これに従う。
+        public var serverAutoplaysAnimations: Bool
+
+        public init(animatesAvatars: Bool, animatesCustomEmojis: Bool, mediaDisplay: MediaDisplay, serverAutoplaysAnimations: Bool) {
+            self.animatesAvatars = animatesAvatars
+            self.animatesCustomEmojis = animatesCustomEmojis
+            self.mediaDisplay = mediaDisplay
+            self.serverAutoplaysAnimations = serverAutoplaysAnimations
+        }
+    }
+
+    public init(numbers: @escaping (AppearanceValue) -> Double, choices: AppearanceChoices, resolved: Resolved) {
+        self.numbers = numbers
+        self.choices = choices
+        self.resolved = resolved
+    }
+
+    /// 設定から読む口。
+    /// - Parameter choices: 設定の代わりに読む選択肢。スレッドで開いた投稿のように、組み立てが選択肢を置き換えるときに渡す。
+    public convenience init(settings: AppSettings, choices: AppearanceChoices? = nil) {
+        self.init(
+            numbers: settings.value(of:),
+            choices: choices ?? settings.appearance,
+            resolved: Resolved(
+                animatesAvatars: settings.animatesAvatars,
+                animatesCustomEmojis: settings.appearance.animatesCustomEmojis ?? settings.serverAutoplaysAnimations,
+                mediaDisplay: settings.mediaDisplay,
+                serverAutoplaysAnimations: settings.serverAutoplaysAnimations
+            )
+        )
+    }
+
+    /// 既定の値を返す口。読んだ項目を記録するのにも使う。
+    public static func defaults() -> AppearanceSource {
+        AppearanceSource(numbers: \.defaultValue, choices: AppearanceChoices(), resolved: Resolved(animatesAvatars: false, animatesCustomEmojis: false, mediaDisplay: .hidesSensitive, serverAutoplaysAnimations: false))
+    }
+
+    private func record(_ item: AppearanceItem, at place: AppearanceHighlight?) {
+        if let place, !places[item, default: []].contains(place) {
+            places[item, default: []].append(place)
+        }
+        if let owner = followingOwner {
+            let followed = Followed(item: item, owner: owner, wholeName: wholeName)
+            if !followedItems.contains(followed) { followedItems.append(followed) }
+        } else if !readItems.contains(item) {
+            readItems.append(item)
+        }
+    }
+
+    /// 持ち主（`owner`）に従って読む。持ち主の画面にだけ値を変える行を置き、読んだ型の画面には持ち主へ進む行を出す。
+    /// 同じ値を見せる決まりがあるときだけ使う（docs/appearance.mdの「設定の画面の作り方」）。
+    public func follow<Owner: AppearanceReads, Value>(_ owner: Owner.Type, _ read: (AppearanceSource) -> Value) -> Value {
+        let previous = followingOwner
+        followingOwner = owner
+        defer { followingOwner = previous }
+        return read(self)
+    }
+
+    /// 持ち主の読む型をまるごと作って従う。持ち主の部品をそのまま描くとき（プロフィールの固定した投稿のメディアなど）に使う。
+    /// - Parameter name: 従う側の部品の名前（「固定された投稿のメディア」）。従う行の名前にし、その部品がどこで変わるかを添え書きにする。
+    public func follow<Owner: AppearanceReads>(_ owner: Owner.Type, as name: String) -> Owner {
+        let previous = wholeName
+        wholeName = name
+        defer { wholeName = previous }
+        return follow(owner) { Owner($0) }
+    }
+
+    /// `read`で読むテキストのどれかが、カスタム絵文字を動かすか。
+    public func animatesCustomEmojis<Value>(reading read: (AppearanceSource) -> Value) -> (Value, animates: Bool) {
+        let before = animatingTextCount
+        let value = read(self)
+        return (value, animatingTextCount > before)
+    }
+
+    /// - Parameter place: 値を当てる見本の場所。見本に出ないコンポーネント（プロフィール、補完の候補など）ではnil。
+    public func value(_ item: AppearanceValue, at place: AppearanceHighlight?) -> Double {
+        record(.value(item.id), at: place)
+        return numbers(item)
+    }
+
+    /// 選んで決める項目の、保存した値。`stored`は項目の保存先（`AppearanceChoices`のプロパティ）。
+    /// - Parameter place: 値を当てる見本の場所。見本に出ないコンポーネントではnil。
+    public func choice<Value>(_ stored: KeyPath<AppearanceChoices, Value>, at place: AppearanceHighlight?) -> Value {
+        guard let item = AppearanceChoice.stored(at: stored) else {
+            preconditionFailure("選んで決める項目の保存先ではない: \(stored)")
+        }
+        record(.choice(item), at: place)
+        return choices[keyPath: stored]
+    }
+
+    /// テキストの書体と絵文字。文字の出どころ（`AppearanceText.emojis`）に応じて、アプリ全体の項目も読む。
+    /// 漢字の字形は漢字の入りうる文字（`mayContainCJK`）だけが、カスタム絵文字は人が書いた文字（`.custom`）だけが、絵文字の字形は絵文字の入りうる文字（`.none`でない）だけが読む。
+    /// 参照しても見た目の変わらない文字に、その項目の行を出さないため（docs/appearance.mdの「設定の画面の作り方」）。
+    public func text(_ text: AppearanceText) -> TextAppearance {
+        record(.text(text.id), at: text.highlight)
+        // 本文のほかの文字の大きさは、本文の大きさとの差で決める（docs/appearance.mdの「文字の大きさ」）。本文の大きさに従って読む。
+        let bodySize: Double
+        if text == AppearanceTexts.body {
+            bodySize = value(text.size, at: text.highlight)
+        } else {
+            bodySize = follow(PostPartAppearance.Body.self) { $0.value(AppearanceTexts.body.size, at: text.highlight) }
+        }
+        let isWritten = text.emojis == .custom
+        let showsCustom: Bool
+        let animatesCustom: Bool
+        if isWritten {
+            showsCustom = text.hasShowsCustomEmojisSwitch ? choice(\.[showsCustomEmojis: text.id], at: text.customEmojiHighlight) : true
+            record(.choice(.animatesTextCustomEmojis(text.id)), at: text.customEmojiHighlight)
+            // 選ぶまでは、サーバーの設定に従う。
+            animatesCustom = choices[animatesCustomEmojis: text.id] ?? resolved.serverAutoplaysAnimations
+        } else {
+            showsCustom = true
+            animatesCustom = false
+        }
+        if animatesCustom { animatingTextCount += 1 }
+        return TextAppearance(
+            size: text == AppearanceTexts.body ? bodySize : numbers(text.size),
+            bodySize: bodySize,
+            weight: numbers(text.weight),
+            emojis: TextEmojiSettings(
+                customScale: text.customEmojiScale.map(numbers) ?? 1,
+                unicodeScale: text.emojiScale.map(numbers) ?? 1,
+                showsCustom: showsCustom,
+                animatesCustom: animatesCustom
+            ),
+            glyphLanguage: text.mayContainCJK ? follow(GlobalAppearance.self) { $0.choice(\.glyphLanguage, at: text.highlight) } : nil,
+            emojiStyle: text.emojis == .none ? nil : follow(GlobalAppearance.self) { $0.choice(\.emojiStyle, at: text.emojiHighlight) }
+        )
+    }
+
+    /// 見た目の項目のテキストを持たない、人が書いた文字（プロフィール、補完の候補、お知らせなど）の書体と絵文字。
+    /// 大きさと太さは持たず、漢字の字形、絵文字の字形、カスタム絵文字のアニメーションを「全体」に従って読む。
+    /// - Parameter place: 文字を描く見本の場所。見本に出ないコンポーネントではnil。
+    public func plainText(at place: AppearanceHighlight?) -> TextAppearance {
+        follow(GlobalAppearance.self) { s in
+            s.record(.choice(.animatesCustomEmojis), at: place)
+            return TextAppearance(
+                size: 0,
+                bodySize: 0,
+                weight: Double(TextWeight.regular.rawValue),
+                emojis: TextEmojiSettings(customScale: 1, unicodeScale: 1, showsCustom: true, animatesCustom: s.resolved.animatesCustomEmojis),
+                glyphLanguage: s.choice(\.glyphLanguage, at: place),
+                emojiStyle: s.choice(\.emojiStyle, at: place)
+            )
+        }
+    }
+
+    /// アバターの形とアニメーション。アバターを描くコンポーネントは、どれも「全体」に従ってこれを読む。
+    /// - Parameter corners: 角の丸みを当てる見本の場所。
+    /// - Parameter image: アバターの画像を描く見本の場所。アニメーションを当てる。
+    public func avatar(corners: AppearanceHighlight?, image: AppearanceHighlight?) -> AvatarAppearance {
+        follow(GlobalAppearance.self) { s in
+            let shape = AvatarShape(cornerRatio: s.value(AppearanceCatalog.avatarCornerRatio, at: corners))
+            s.record(.choice(.animatesAvatars), at: image)
+            return AvatarAppearance(shape: shape, animates: s.resolved.animatesAvatars)
+        }
+    }
+
+    /// 添付ファイルを開く前にぼかすか。選ぶまではサーバーの設定に従う。
+    public func mediaDisplay(at place: AppearanceHighlight?) -> MediaDisplay {
+        record(.choice(.mediaDisplay), at: place)
+        return resolved.mediaDisplay
+    }
+
+    /// カスタム絵文字のアニメーションを再生するか。選ぶまではサーバーの設定に従う。
+    public var animatesCustomEmojis: Bool {
+        record(.choice(.animatesCustomEmojis), at: nil)
+        return resolved.animatesCustomEmojis
+    }
+
+    /// アバターのアニメーションを再生するか。選ぶまではサーバーの設定に従う。
+    public var animatesAvatars: Bool {
+        record(.choice(.animatesAvatars), at: nil)
+        return resolved.animatesAvatars
+    }
+}
+
+/// テキストの書体と絵文字の、読んだ値。
+public struct TextAppearance: Sendable, Equatable {
+    /// 大きさ。本文はiPhoneの文字サイズが標準のときとの差、ほかの文字は本文との差（`AppearanceValue.Unit`）。
+    public var size: Double
+    /// 本文の大きさ。iPhoneの文字サイズが標準のときとの差。ほかの文字の大きさは、これに`size`を足して決まる。
+    public var bodySize: Double
+    /// 太さ（`TextWeight`の`rawValue`）。
+    public var weight: Double
+    public var emojis: TextEmojiSettings
+    /// 漢字とかなの字形。人が書いた文字だけが持ち、ほかは端末の言語で描く。
+    public var glyphLanguage: GlyphLanguage?
+    /// 絵文字の字形。絵文字の入らない文字ではnil。
+    public var emojiStyle: EmojiStyle?
+}
+
+/// アバターの形とアニメーションの、読んだ値。
+public struct AvatarAppearance: Sendable, Equatable {
+    public var shape: AvatarShape
+    public var animates: Bool
+}

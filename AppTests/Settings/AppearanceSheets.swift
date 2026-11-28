@@ -103,8 +103,8 @@ struct AppearanceSheets {
             let description = Self.change(choice, in: after)
             pairs.append((
                 "選択肢 \(choice) \(description)",
-                Self.render(settings: before, highlight: choice.highlight),
-                Self.render(settings: after, highlight: choice.highlight)
+                Self.render(settings: before, highlight: AppearanceHighlight(choice)),
+                Self.render(settings: after, highlight: AppearanceHighlight(choice))
             ))
         }
         for (index, start) in stride(from: 0, to: pairs.count, by: Self.pairsPerSheet).enumerated() {
@@ -225,10 +225,14 @@ struct AppearanceSheets {
         let samples = AppearanceSamples(settings: settings, tuning: TuningStore(defaults: nil), now: Date(timeIntervalSince1970: 1_800_000_000))
         preview.apply(samples.configurations(colorScheme: .light, revision: 0), showsSeparators: settings.appearance.showsSeparators)
         preview.layoutIfNeeded()
-        guard let highlight, let found = highlight.locate(in: preview.rowFrames()) else {
+        // 「全体」の画面の見本と同じく、投稿の下にユーザーの一覧の行を並べる。投稿の外の文字にだけ効く項目（カスタム絵文字のアニメーション）を示すため。
+        let accountRows = accountRowViews(samples)
+        let rowViews = preview.rowViews + accountRows
+        let frames = preview.rowFrames() + accountRows.map { $0.previewFrames() }
+        guard let highlight, let found = highlight.locate(in: frames) else {
             return label("示す場所が見本にない", size: CGSize(width: width, height: 40))
         }
-        let row = preview.rowViews[found.row]
+        let row = rowViews[found.row]
         return UIGraphicsImageRenderer(bounds: row.bounds).image { context in
             UIColor.systemBackground.setFill()
             context.fill(row.bounds)
@@ -246,6 +250,18 @@ struct AppearanceSheets {
                 UIColor.systemRed.setStroke()
                 context.stroke(band)
             }
+        }
+    }
+
+    /// 見本のユーザーの一覧の行（`AppearanceSampleElement.accountRow`）。
+    private static func accountRowViews(_ samples: AppearanceSamples) -> [any AppearancePreviewRow] {
+        samples.entries(colorScheme: .light, elements: [.accountRow]).compactMap { entry in
+            guard case .account(let account) = entry else { return nil }
+            let view = samples.timeline.accountConfiguration(for: account, base: .cell()).makeContentView()
+            let size = view.systemLayoutSizeFitting(CGSize(width: width, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
+            view.frame = CGRect(origin: .zero, size: size)
+            view.layoutIfNeeded()
+            return view as? AccountRowView
         }
     }
 

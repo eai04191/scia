@@ -19,7 +19,7 @@ struct PostingDefaultsView: View {
             .navigationTitle(SettingsTexts.PostingDefaults.title)
             .navigationBarTitleDisplayMode(.inline)
             .task(.action) { model.reload(purpose: .action) }
-        .sheet(item: $languagePicker) { picker in
+        .sheet(item: $languagePicker, as: { _ in .transient }) { picker in
             PostingLanguageView(
                 picker: picker,
                 onSelect: { row in

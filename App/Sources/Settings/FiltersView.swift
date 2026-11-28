@@ -28,7 +28,7 @@ struct FiltersView: View {
                         .disabled(model.filters == nil)
                 }
             }
-        .sheet(item: $editing) { edited in
+        .sheet(item: $editing, as: { .screen(.filterEditor(id: $0.draft.original?.id)) }) { edited in
             FilterEditorView(model: model, now: now, settings: settings, draft: edited.draft)
         }
         .filterDeletion(of: $deleting, model: model)
@@ -74,6 +74,11 @@ struct FiltersView: View {
     /// `scia://filters`で開く、単独のシート。アカウントの画面からは、その中で進むので使わない。
     static func makeSheet(model: FiltersModel, now: @escaping () -> Date, settings: AppSettings) -> UIViewController {
         UIHostingController(rootView: FiltersSheet(model: model, now: now, settings: settings))
+    }
+
+    /// `scia://filter-editor`で開く、フィルターを作るか`filter`を変える単独のシート。
+    static func makeEditorSheet(model: FiltersModel, now: @escaping () -> Date, settings: AppSettings, filter: ServerFilter?) -> UIViewController {
+        UIHostingController(rootView: FilterEditorView(model: model, now: now, settings: settings, draft: filter.map(FilterDraft.init(editing:)) ?? FilterDraft()))
     }
 }
 

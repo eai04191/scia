@@ -62,7 +62,7 @@ final class ScheduledStatusesController {
         ) { [weak self] date in
             self?.reschedule(scheduled, to: date)
         } onClose: {}
-        viewController.present(sheet, animated: true)
+        viewController.present(sheet, as: .transient, animated: true)
     }
 
     private func reschedule(_ scheduled: ScheduledStatus, to date: Date) {
@@ -81,11 +81,11 @@ final class ScheduledStatusesController {
         let alert = UIAlertController(Confirmation.cancelingSchedule, preferredStyle: .alert) { [weak model] _ in
             model?.cancel(scheduled)
         }
-        viewController.present(alert, animated: true)
+        viewController.present(alert, as: .transient, animated: true)
     }
 
     private func presentFailure(title: String, reason: ErrorPresentation) {
-        viewController.presentOnFrontmost(UIAlertController.failure(title: title, reason: reason))
+        viewController.presentOnFrontmost(UIAlertController.failure(title: title, reason: reason), as: .transient)
     }
 }
 

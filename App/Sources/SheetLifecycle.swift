@@ -47,8 +47,9 @@ final class SheetLifecycle {
     }
 
     /// 前のシートが閉じ終わるのを待つ間は、UIKitが出すのを遅らせ、閉じ終わってから出す。
-    func present(from host: UIViewController) {
-        host.present(controller, animated: true) { [weak self] in self?.presentationDidFinish() }
+    /// - Parameter presented: 出すものが、開く先を持つ画面か、画面でないものか（`Presented`）。
+    func present(from host: UIViewController, as presented: Presented) {
+        host.present(controller, as: presented, animated: true) { [weak self] in self?.presentationDidFinish() }
     }
 
     /// プログラムから閉じる。`notifiesWillClose`なら、閉じることが決まったコールバック（キーボードを戻す）を出す。

@@ -7,6 +7,10 @@ import UIKit
 @Suite(.scratch, .failureState)
 @MainActor
 struct PostRenderSettingsTests {
+    private static func margins(_ settings: AppSettings) -> NSDirectionalEdgeInsets {
+        PostRenderSettings.Values.margins(PostPartAppearance.Row(AppearanceSource(settings: settings)))
+    }
+
     @Test func reusesValuesUntilSettingsChange() {
         let settings = AppSettings.isolated()
         let cache = PostRenderSettings(settings: settings)
@@ -17,22 +21,22 @@ struct PostRenderSettingsTests {
         settings.setValue(5, for: AppearanceTexts.body.size)
         let changed = cache.read()
         #expect(changed !== first)
-        #expect(changed.value(of: AppearanceTexts.body.size) == 5)
+        #expect(changed.post.body.text.size == 5)
         #expect(changed.typography == PostTypography(settings: settings))
         #expect(changed === cache.read())
 
         settings.appearance.showsSeparators.toggle()
-        #expect(cache.read().appearance == settings.appearance)
+        #expect(cache.read().post.row.showsSeparators == settings.appearance.showsSeparators)
         #expect(cache.read() !== changed)
         let beforeLayout = cache.read()
         settings.removeFromLayout(.avatar)
         #expect(cache.read().layout == settings.postLayout)
         #expect(cache.read() !== beforeLayout)
         settings.setValue(8, for: AppearanceCatalog.rowPaddingTop)
-        #expect(cache.read().rowMargins == settings.rowMargins)
+        #expect(cache.read().rowMargins == Self.margins(settings))
         settings.reset([AppearanceTexts.body.size, AppearanceCatalog.rowPaddingTop])
         #expect(cache.read().typography == PostTypography(settings: settings))
-        #expect(cache.read().rowMargins == settings.rowMargins)
+        #expect(cache.read().rowMargins == Self.margins(settings))
     }
 
     @Test func followsParentEditsDeletionAndShortcutSelection() throws {
@@ -52,7 +56,7 @@ struct PostRenderSettingsTests {
         _ = cache.read()
         _ = preview.read()
         app.editing(parent).setValue(6, for: AppearanceTexts.body.size)
-        #expect(cache.read().value(of: AppearanceTexts.body.size) == 6)
+        #expect(cache.read().post.body.text.size == 6)
         #expect(preview.read().typography == cache.read().typography)
         #expect(other.read().typography == otherTypography)
 
@@ -63,7 +67,7 @@ struct PostRenderSettingsTests {
         #expect(preview.read().typography == cache.read().typography)
 
         try app.store.applyShortcut(selecting: .builtIn(.compact), for: .account("one@example.com"), signedInAccounts: ["one@example.com", "two@example.com"])
-        #expect(cache.read().appearance == settings.appearance)
+        #expect(cache.read().post.row.showsSeparators == settings.appearance.showsSeparators)
         #expect(cache.read().typography == PostTypography(settings: settings))
         #expect(preview.read().typography == PostTypography(settings: settings.editing(child)))
         #expect(other.read().typography == otherTypography)

@@ -6,7 +6,7 @@ import UIKit
 ///
 /// 画面はナビゲーションにプッシュされて閉じられるまで生きるため、画面の方がこのコントローラーを持つ。
 @MainActor
-final class ThreadController {
+final class ThreadController: SessionOwned {
     private(set) weak var viewController: TimelineViewController?
     let model: ThreadModel
 

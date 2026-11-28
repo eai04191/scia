@@ -57,7 +57,7 @@ struct AccountView: View {
         Form {
             Section {
                 // タブの画面に開くものがないので、アカウントの画面を閉じずに、この中で進む。リンクを選択したときだけ、閉じてから開く。
-                NavigationLink {
+                NavigationLink(as: .screen(.announcements)) {
                     EmbeddedViewController(make: context.makeAnnouncements)
                         .ignoresSafeArea()
                         .navigationTitle(SettingsTexts.Account.announcements)
@@ -78,7 +78,7 @@ struct AccountView: View {
                 row(TabItem.favourites.title, opens: .favourites)
                 row(TabItem.followedTags.title, opens: .followedTags)
                 row(TabItem.scheduled.title, opens: .scheduled)
-                NavigationLink(SettingsTexts.Account.lists) {
+                NavigationLink(SettingsTexts.Account.lists, as: .screen(.lists)) {
                     AccountListsView(settings: settings, account: account, context: context)
                 }
             } header: {
@@ -87,18 +87,18 @@ struct AccountView: View {
             Section {
                 // このセクションの画面は投稿やリンクを出さないので、アカウントの画面を閉じずに、この中で進む。
                 // Mastodonのウェブの設定と同じ順に並べる。
-                NavigationLink(SettingsTexts.AccountAppearance.title) {
+                NavigationLink(SettingsTexts.AccountAppearance.title, as: .screen(.accountAppearance)) {
                     AccountAppearanceView(model: context.appearance.model, webURL: context.appearance.webURL)
                 }
-                NavigationLink(SettingsTexts.PostingDefaults.title) {
+                NavigationLink(SettingsTexts.PostingDefaults.title, as: .screen(.postingDefaults)) {
                     PostingDefaultsView(model: context.postingDefaults.model, languages: context.postingDefaults.languages)
                 }
-                NavigationLink(SettingsTexts.Filters.title) {
+                NavigationLink(SettingsTexts.Filters.title, as: .screen(.filters)) {
                     FiltersView(model: context.filters.model, now: context.filters.now, settings: settings)
                 }
                 ModerationLinks(context: context.moderation)
                 if context.showsNotificationPolicy() {
-                    NavigationLink(SettingsTexts.NotificationFiltering.title) {
+                    NavigationLink(SettingsTexts.NotificationFiltering.title, as: .screen(.notificationPolicy)) {
                         NotificationPolicyView(model: context.notificationPolicy)
                     }
                 }
@@ -185,11 +185,36 @@ private struct AccountListsView: View {
     }
 }
 
+/// `scia://lists`で開く、リストの画面の単独のシート。アカウントの画面からは、その中で進むので使わない。
+private struct AccountListsSheet: View {
+    let settings: AppSettings
+    let account: String
+    let context: AccountScreenContext
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            AccountListsView(settings: settings, account: account, context: context)
+                .toolbar {
+                    // 右上は「リストを作成」に使うので、閉じるボタンは左に置く。
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(SettingsTexts.done) { dismiss() }
+                    }
+                }
+        }
+    }
+}
+
 extension UIViewController {
+    /// リストの画面を、いちばん手前の画面にシートで重ねて出す。
+    func presentAccountLists(settings: AppSettings, account: String, context: AccountScreenContext) {
+        presentOnFrontmost(UIHostingController(rootView: AccountListsSheet(settings: settings, account: account, context: context)), as: .screen(.lists))
+    }
+
     /// アカウントの画面を、いちばん手前の画面にシートで重ねて出す。
     func presentAccountScreen(settings: AppSettings, account: String, context: AccountScreenContext) {
         let hosting = UIHostingController(rootView: AccountSheet(settings: settings, account: account, context: context))
-        presentOnFrontmost(hosting)
+        presentOnFrontmost(hosting, as: .screen(.account))
     }
 }
 

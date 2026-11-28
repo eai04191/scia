@@ -378,7 +378,7 @@ enum ProfileHeaderCatalog {
             avatarShape: avatarShape,
             animatesAvatar: false,
             animatesCustomEmojis: false,
-            glyphLanguage: AppDependencies.settings.glyphLanguageIdentifier(),
+            text: AppearanceSource(settings: AppDependencies.settings).plainText(at: nil),
             isRemote: account.acct.contains("@"),
             privateNote: privateNote,
             avatarDescription: account.avatarDescription,
@@ -394,14 +394,14 @@ enum ProfileHeaderCatalog {
         func items(_ statuses: [Status]) -> [ProfileShelfItem] {
             statuses.map { ProfileShelfItem(status: $0, verdict: filtering.verdict(for: $0), covers: MediaCovers()) }
         }
-        header.setPinned(items(pinned), glyphLanguage: content.glyphLanguage)
+        header.setPinned(items(pinned), text: content.text)
         _ = header.setFeatured(tags: featuredTags, endorsements: ProfileEndorsementsShelfView.Content(
             accounts: endorsements,
             hasMore: hasMoreEndorsements,
             avatarShape: avatarShape,
             animatesAvatars: false,
             animatesCustomEmojis: false,
-            glyphLanguage: content.glyphLanguage
+            text: content.text
         ))
         header.onToggleFollow = { [weak header] _ in
             content = content.replacing(followState: nextFollowState(after: content.followState, locked: account.locked))
@@ -453,7 +453,7 @@ private extension ProfileHeaderView.Content {
             avatarShape: avatarShape,
             animatesAvatar: animatesAvatar,
             animatesCustomEmojis: animatesCustomEmojis,
-            glyphLanguage: glyphLanguage,
+            text: text,
             isRemote: isRemote,
             privateNote: privateNote,
             avatarDescription: avatarDescription,

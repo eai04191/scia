@@ -50,6 +50,7 @@ enum HDREmojiCatalog {
         let renderer = RichTextRenderer(
             font: .preferredFont(forTextStyle: .largeTitle),
             textColor: .label, settings: AppDependencies.settings,
+            text: AppearanceSource(settings: AppDependencies.settings).plainText(at: nil),
             emojiImages: AppDependencies.emojiImages,
             language: "ja"
         )

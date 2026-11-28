@@ -67,8 +67,10 @@ import Testing
 }
 
 @Suite struct SessionTaskOutsideScopeTests {
-    private func violations(_ statement: String, path: String = "App/Sources/SessionController.swift") -> Int {
-        Linter.lint(source: statement, path: path, rules: [.sessionTaskOutsideScope]).count
+    /// `statement`を、セッションの持ち物の型`Owner`の関数の中に置いて調べる。
+    private func violations(_ statement: String, in type: String = "Owner", path: String = "App/Sources/Foo.swift") -> Int {
+        let source = "final class \(type) {\n    func start() {\n        \(statement)\n    }\n}"
+        return Linter.lint(source: source, path: path, rules: [.sessionTaskOutsideScope(owners: ["Owner"])]).count
     }
 
     @Test(arguments: [
@@ -97,9 +99,22 @@ import Testing
         #expect(violations(statement) == 0)
     }
 
-    @Test func checksOnlySessionOwnedFiles() {
-        #expect(violations("Task { }", path: "App/Sources/Timeline/FeedTimelineController.swift") == 1)
+    /// 持ち物の型の中で始める処理だけを調べる。持ち物の型は、どのファイルにあっても、拡張の中でも調べる。
+    @Test func checksOnlySessionOwnedTypes() {
+        #expect(violations("Task { }", in: "Other") == 0)
         #expect(violations("Task { }", path: "Packages/SciaCore/Sources/SciaCore/Thread/ThreadModel.swift") == 1)
-        #expect(violations("Task { }", path: "App/Sources/Foo.swift") == 0)
+        let source = "extension Owner {\n    func more() { Task { } }\n}"
+        #expect(Linter.lint(source: source, path: "App/Sources/Debug/Owner+Debug.swift", rules: [.sessionTaskOutsideScope(owners: ["Owner"])]).count == 1)
+    }
+
+    /// 持ち物の型は、`TaskScope`を持つ型と、`SessionOwned`を宣言した型。拡張で宣言してもよい。
+    @Test func ownersAreDeclaredByType() {
+        let owners = SessionOwnership.ownerTypes(in: [
+            "final class Model {\n    private let tasks: TaskScope\n}",
+            "final class Controller: NSObject, SessionOwned {}",
+            "final class Later {}\nextension Later: SessionOwned {}",
+            "final class Plain {\n    let name: String\n}",
+        ])
+        #expect(owners == ["Model", "Controller", "Later"])
     }
 }

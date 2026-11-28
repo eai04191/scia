@@ -11,21 +11,11 @@ enum AnimatedImagePlayback {
         !UIAccessibility.isReduceMotionEnabled && AccessibilitySettings.animatedImagesEnabled
     }
 
-    /// 描くときに組み立て直すもの（文字列、メニュー）が、カスタム絵文字を動かすか。アプリの設定と端末の設定の両方が許すときだけ動かす。
+    /// 描くときに組み立て直すもの（文字列、メニュー）が、カスタム絵文字を動かすか。アプリの設定（`animates`）と端末の設定の両方が許すときだけ動かす。
     /// 動かす場所は元の画像を読み、動かさない場所は動かない版を読むので、どちらを読むかもこれで決める（`EmojiImageStore.choice(animates:)`）。
     /// `EmojiImageView`に描く場所は、端末の設定が変わったときに組み立て直さないので、アプリの設定だけで決め、端末の設定は`EmojiImageView`が見る。
-    static func animatesCustomEmojis(_ settings: AppSettings) -> Bool {
-        settings.animatesCustomEmojis && isAllowed
-    }
-
-    /// 投稿の部品の文字列が、カスタム絵文字を動かすか。投稿の部品は、部品のテキストの選択に従う（`AppSettings.animatesCustomEmojis(in:)`）。
-    static func animatesCustomEmojis(_ settings: AppSettings, in part: PostLayoutPart) -> Bool {
-        settings.animatesCustomEmojis(in: part) && isAllowed
-    }
-
-    /// テキストの文字列が、カスタム絵文字を動かすか。テキストの選択に従う（`AppSettings.emojis(of:)`）。
-    static func animatesCustomEmojis(_ settings: AppSettings, in text: AppearanceText) -> Bool {
-        settings.emojis(of: text).animatesCustom && isAllowed
+    static func animatesCustomEmojis(_ animates: Bool) -> Bool {
+        animates && isAllowed
     }
 
     /// `isAllowed`が変わりうるときの通知。

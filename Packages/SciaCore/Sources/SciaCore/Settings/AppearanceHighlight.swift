@@ -14,115 +14,43 @@ public enum AppearanceHighlight: Equatable, Sendable {
     case horizontalGap(leading: [AppearancePreviewPart], trailing: [AppearancePreviewPart])
     /// 候補を順に試し、見本のどこかで示せた最初のもの。名前の表記によって出ない部品のあいだを、出ないときは行全体で示すのに使う。
     indirect case firstOf([AppearanceHighlight])
-    /// 1つの行の中で、候補のうち出ている部品のすべて。字形や絵文字のように、行の中のいくつもの部品に効く選択肢に使う。
-    case allParts([AppearancePreviewPart])
+    /// 1つの行の中で、候補のうち示せるもののすべて。字形や絵文字のように、いくつもの部品が読む項目に使う。
+    indirect case union([AppearanceHighlight])
 
     /// 余白が0でも見えるよう、あいだを示す帯をこれより細くしない。
     public static let minimumGapThickness: CGFloat = 2
 
-    /// 項目に対応する場所。プレビューで示せない項目はnil。
+    /// 数値の項目が見本で効く場所。テキストの項目はテキストの宣言から、ほかは描画が値を当てた場所（`AppearanceSource.places`）から求める。見本で示せない項目はnil。
+    @MainActor
     public init?(_ item: AppearanceValue) {
-        guard let highlight = AppearanceTexts.highlight(of: item) ?? Self.highlights[item.id] else { return nil }
+        guard let highlight = AppearanceTexts.highlight(of: item) ?? Self.recorded(.value(item.id)) else { return nil }
         self = highlight
     }
 
-    /// 項目ごとの、プレビューで示す場所。項目は投稿の部品ごとの並びで書く。
-    /// 名前の表記で出ないことのある「添える部分」は、出ていなければその行全体を示す。
-    private static let highlights: [AppearanceValue.ID: AppearanceHighlight] = {
-        typealias C = AppearanceCatalog
-        let pairs: [(AppearanceValue, AppearanceHighlight)] = [
-            (C.rowPaddingTop, .part(.rowPaddingTop)),
-            (C.rowPaddingBottom, .part(.rowPaddingBottom)),
-            (C.rowPaddingLeading, .part(.rowPaddingLeading)),
-            (C.rowPaddingTrailing, .part(.rowPaddingTrailing)),
+    /// 選んで決める項目が見本で効く場所。描画が値を当てた場所から求める。見本で示せない項目はnil。
+    @MainActor
+    public init?(_ choice: AppearanceChoice) {
+        guard let highlight = Self.recorded(.choice(choice)) else { return nil }
+        self = highlight
+    }
 
-            (C.contextPartsSpacing, .firstOf([.horizontalGap(leading: [.contextText], trailing: [.contextSecondary]), .part(.contextLine)])),
-            (C.contextAvatarSize, .part(.contextAvatar)),
+    /// 値を当てた場所が2つ以上あれば、行の中のそのすべてを示す。
+    @MainActor
+    private static func recorded(_ item: AppearanceItem) -> AppearanceHighlight? {
+        guard let places = recordedPlaces[item], let first = places.first else { return nil }
+        return places.count == 1 ? first : .union(places)
+    }
 
-            (C.avatarSize, .part(.avatar)),
-            (C.avatarCornerRatio, .part(.avatarCorners)),
-            (C.replyLineWidth, .firstOf([.part(.replyLineBelow), .part(.replyLineSlot)])),
-            (C.replyLineGap, .firstOf([.verticalGap(above: [.avatar], below: [.replyLineBelow]), .part(.replyLineSlot)])),
-
-
-            // 翻訳のアイコンは本文の文字の中に描くので、本文を示す。
-            (C.translationMarkScale, .part(.translationMark)),
-            (C.bodyLineSpacing, .firstOf([.part(.bodyLineGaps), .part(.bodyText)])),
-            (C.paragraphSpacing, .firstOf([.part(.bodyParagraphGaps), .part(.bodyText)])),
-            (C.quoteIndent, .firstOf([.part(.quoteIndent), .part(.bodyText)])),
-            (C.quoteBarWidth, .firstOf([.part(.quoteBars), .part(.bodyText)])),
-            (C.emojiOnlyScale, .firstOf([.part(.emojiOnlyEmojis), .part(.emojiOnlyBody)])),
-            (C.emojiOnlyLimit, .part(.emojiOnlyBody)),
-            (C.contextSymbolText, .part(.contextSymbol)),
-            (C.visibilityText, .firstOf([.part(.visibilitySymbol), .part(.timeSlot)])),
-            (C.attachmentSymbolsText, .part(.media)),
-            (C.filterWarningButtonSpacing, .part(.filterWarning)),
-            (C.filterWarningPadding, .part(.filterWarning)),
-            (C.filterWarningCornerRadius, .part(.filterWarning)),
-
-            (C.spoilerButtonSpacing, .verticalGap(above: [.spoilerText], below: [.spoilerButton])),
-            (C.spoilerPadding, .part(.spoilerPaddingBands)),
-            (C.spoilerCornerRadius, .part(.spoilerCorners)),
-
-            (C.mediaTileSpacing, .part(.mediaTileGaps)),
-            (C.mediaTallestAspectRatio, .firstOf([.part(.singleTallMedia), .part(.singleMedia)])),
-            (C.mediaWidestAspectRatio, .firstOf([.part(.singleWideMedia), .part(.singleMedia)])),
-            // 本文の下に並べているときは効かないが、何の大きさかが分かるよう、並べた添付ファイルを示す。
-            // 引用とXの投稿だけを本文の右に出すときは、大きさの効くカードの中のメディアを示す。
-            (C.mediaBesideSide, .firstOf([.part(.besideMedia), .part(.xPostBesideMedia), .part(.media)])),
-
-            (C.linkCardTitleLines, .part(.cardTitle)),
-            (C.linkCardImageWidthRatio, .firstOf([.part(.cardImage), .part(.cardImageSlot)])),
-            (C.linkCardDescriptionLines, .firstPart([.cardDescription, .card])),
-            (C.linkCardLineSpacing, .firstOf([.part(.cardLineGaps), .part(.card)])),
-            (C.linkCardPadding, .part(.cardPaddingBands)),
-
-            (C.quoteTranslationMarkScale, .part(.xPostTranslationMark)),
-            (C.xPostAvatarSize, .part(.xPostAvatar)),
-            (C.xPostPadding, .part(.xPostPaddingBands)),
-
-            (C.pollOptionSpacing, .part(.pollOptionGaps)),
-            (C.pollOptionPadding, .part(.pollOptionPadding)),
-            (C.pollOptionHorizontalPadding, .part(.pollOptionSidePadding)),
-            (C.pollOptionCornerRadius, .part(.pollOptionCorners)),
-            (C.pollFooterSpacing, .verticalGap(above: [.pollOptions], below: [.pollFooter])),
-
-            (C.reactionSpacing, .part(.reactionGaps)),
-            (C.reactionPadding, .part(.reactionPaddingBands)),
-            (C.reactionHorizontalPadding, .part(.reactionSidePaddingBands)),
-
-            (C.actionBarIconSize, .part(.actionBarIcons)),
-            (C.actionBarPadding, .part(.actionBarPaddingBands)),
-
-            (C.reactionGlowHeight, .part(.reactionGlow)),
-            (C.reactionGlowDarkOpacity, .part(.reactionGlow)),
-            (C.reactionGlowLightOpacity, .part(.reactionGlow)),
-            (C.reactionGlowBlendWidth, .part(.reactionGlowBlend)),
-            // アイコンを出さない設定では、アイコンが出る光を示す。
-            (C.reactionGlowIconSize, .firstOf([.part(.reactionGlowIcons), .part(.reactionGlow)])),
-            (C.reactionGlowIconOpacity, .firstOf([.part(.reactionGlowIcons), .part(.reactionGlow)])),
-        ]
-        typealias N = NotificationAppearanceCatalog
-        let notificationPairs: [(AppearanceValue, AppearanceHighlight)] = [
-            (N.groupAvatarSize, .part(.groupAvatars)),
-            (N.groupAvatarSpacing, .part(.groupAvatarGaps)),
-
-            (N.headerAvatarSize, .firstOf([.part(.notificationHeaderAvatar), .part(.notificationHeader)])),
-            (N.headerAvatarNameSpacing, .firstOf([.part(.notificationHeaderAvatarGap), .part(.notificationHeader)])),
-
-            (N.symbolText, .firstOf([.part(.notificationSymbol), .part(.contextSymbol)])),
-            // メンションなどの通知のコンテキストのアイコンも同じ幅で置くので、誰が何をしたかの行がなければ、そちらで示す。
-            (N.symbolSpacing, .firstOf([
-                .horizontalGap(leading: [.notificationSymbol], trailing: [.notificationHeader]),
-                .horizontalGap(leading: [.contextSymbol], trailing: [.contextText]),
-            ])),
-
-
-            (N.quotedThumbnailSize, .part(.quotedThumbnails)),
-            (N.quotedThumbnailSpacing, .part(.quotedThumbnailGaps)),
-
-        ]
-        return Dictionary(uniqueKeysWithValues: (pairs + notificationPairs).map { ($0.0.id, $0.1) })
+    /// 行を組むときに作る読む型をすべて既定の値で作り、項目ごとに値を当てた場所を集める。
+    @MainActor
+    private static let recordedPlaces: [AppearanceItem: [AppearanceHighlight]] = {
+        let source = AppearanceSource.defaults()
+        _ = PostRowAppearance(source)
+        _ = QuoteRowAppearance(source)
+        _ = NotificationRowAppearance(source)
+        _ = AccountRowAppearance(source)
+        _ = GlobalAppearance(source)
+        return source.places
     }()
 
     /// プレビューの行を上から順に見て、示せる最初の行と、その行の座標での枠を返す。
@@ -132,6 +60,16 @@ public enum AppearanceHighlight: Equatable, Sendable {
         }
         if case .firstPart(let parts) = self {
             return parts.lazy.compactMap { AppearanceHighlight.part($0).locate(in: rows) }.first
+        }
+        // 並びの先の場所（じかに読む部品が値を当てる場所）が見つかる行を選び、その行の中のほかの場所も一緒に示す。
+        // 行ごとに試すと、従って読む部品（光と同じ色で描くアクションバーなど）だけが出ている上の行を選び、じかに読む部品を示せないため。
+        if case .union(let members) = self {
+            for (index, member) in members.enumerated() {
+                guard let anchor = member.locate(in: rows) else { continue }
+                let others = members.enumerated().filter { $0.offset != index }.compactMap { $0.element.rects(in: rows[anchor.row]) }
+                return (anchor.row, anchor.rects + others.flatMap(\.rects), anchor.style)
+            }
+            return nil
         }
         for (index, frames) in rows.enumerated() {
             if let found = rects(in: frames) {
@@ -158,9 +96,10 @@ public enum AppearanceHighlight: Equatable, Sendable {
         switch self {
         case .firstOf(let candidates):
             return candidates.lazy.compactMap { $0.rects(in: frames) }.first
-        case .allParts(let parts):
-            let rects = parts.compactMap { frames[$0] }.flatMap(\.self)
-            return rects.isEmpty ? nil : (rects, .enclose)
+        case .union(let members):
+            let found = members.compactMap { $0.rects(in: frames) }
+            guard let first = found.first else { return nil }
+            return (found.flatMap(\.rects), first.style)
         case .part(let part):
             return frames[part].map { ($0, part.isArea ? .fill : .enclose) }
         case .firstPart(let parts):

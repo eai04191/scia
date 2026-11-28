@@ -20,7 +20,8 @@ struct QuoteBarsTests {
     ) -> LinkLabel {
         let text = RichTextRenderer(
             font: .preferredFont(forTextStyle: .body), textColor: .label, settings: AppDependencies.settings, indentPerLevel: indent, quoteBarWidth: barWidth ?? self.barWidth,
-            emojiImages: .offline, language: "ja"
+            emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: "ja",
+            emojiStyle: AppDependencies.settings.global.emojiStyle
         ).render(RichText(blocks: blocks))
         let label = LinkLabel()
         label.semanticContentAttribute = direction
@@ -112,7 +113,7 @@ struct QuoteBarsTests {
     /// インデントは、本文の文字の大きさに合わせて伸び縮みする。文字を大きくしても、線と間隔が文字に比べて詰まらない。
     @Test func indentScalesWithFontSize() throws {
         func indent(fontSize: CGFloat) throws -> CGFloat {
-            let text = RichTextRenderer(font: .systemFont(ofSize: fontSize), textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, language: "ja")
+            let text = RichTextRenderer(font: .systemFont(ofSize: fontSize), textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: "ja", emojiStyle: AppDependencies.settings.global.emojiStyle)
                 .render(RichText(blocks: [block("引用", quoteLevel: 1)]))
             return try #require(text.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle).headIndent
         }

@@ -80,7 +80,7 @@ enum TimelineOverlayCatalog {
             // 中のタイムラインがスクロールすると、カタログのページを上下に送れなくなるため止める。
             timeline.collectionView.isScrollEnabled = false
             timeline.setContentState(.loaded)
-            timeline.setEntries(statuses())
+            timeline.setEntries(statuses(), cause: .background)
             let column = NoticeCatalog.makeColumn(reauthentication: nil)
             apply(timeline, column)
             let host = CatalogControllerHost(UINavigationController(rootViewController: timeline), height: 360)

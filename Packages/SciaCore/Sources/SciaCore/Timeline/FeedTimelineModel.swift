@@ -405,7 +405,7 @@ public final class FeedTimelineModel {
             guard !isStopped else { return }
             // 前回読んだところから続きを読めるよう、既読位置の投稿を最上部に置く。新しい投稿はその上にある。
             let topID = markerID.flatMap { id in store.statuses.contains { $0.id == id } ? TimelineEntry.ID.status(id) : nil }
-            display?.show(store.entries, placingAtTop: topID)
+            display?.show(store.entries, placingAtTop: topID, cause: .background)
             updateUnreadCount()
             hasLoadedInitial = true
             updateCatchUp { $0.finish(at: now(), isRegenerating: store.isRegenerating) }
@@ -437,7 +437,7 @@ public final class FeedTimelineModel {
             model.logger.info("\(model.feed.name, privacy: .public) loadOlder start")
             do {
                 guard let added = try await model.store.loadOlder(), !model.isStopped else { return }
-                model.display?.show(model.store.entries, keeping: model.resumeAnchorID)
+                model.display?.show(model.store.entries, keeping: model.resumeAnchorID, cause: .background)
                 // 並べ直すとフィルターの期限が切れた投稿が戻り、未読の数が変わることがある。既読の報告は位置が進まないと数え直さない。
                 model.updateUnreadCount()
                 model.setFooterState(model.store.reachedEnd ? .reachedEnd : .idle)
@@ -534,7 +534,7 @@ public final class FeedTimelineModel {
     private func showFilledEntries(since before: [TimelineEntry]) {
         // 待っている間に同じ投稿がストリーミングで挿入されていても、ギャップだけが増えていることがある。
         guard store.entries != before else { return }
-        showEntries()
+        showEntries(cause: .background)
         if before.isEmpty {
             // 空のホームへ最新のページを読んだ。その先に古い投稿が残っているかもしれない。
             setFooterState(store.reachedEnd ? .reachedEnd : .idle)
@@ -618,7 +618,7 @@ public final class FeedTimelineModel {
                 }
                 model.showGapStates()
                 guard let added else { return }
-                model.display?.show(model.store.entries, keeping: anchorID)
+                model.display?.show(model.store.entries, keeping: anchorID, cause: .background)
                 model.updateUnreadCount()
                 model.logger.info("\(model.feed.name, privacy: .public) loadGap done added=\(added.count, privacy: .public)")
             } catch {
@@ -664,7 +664,7 @@ public final class FeedTimelineModel {
         case .pendingStarted:
             scheduleInsertion()
         case .entriesChanged:
-            showEntries()
+            showEntries(cause: .background)
         }
         // 挿入までに読み終えられるよう、届いたらすぐアバターを読み始める。
         display?.prefetchAvatars(of: store.pending.map(TimelineEntry.status))
@@ -747,7 +747,7 @@ public final class FeedTimelineModel {
     /// 投稿とそれをブーストした投稿の中身を変え、表示に関わる変化があれば再描画する。お気に入りなどの操作の結果を反映する。
     public func updateStatus(_ id: Status.ID, _ transform: (Status) -> Status) {
         guard !isStopped, store.updateStatus(id, transform) else { return }
-        showEntries()
+        showEntries(cause: .background)
     }
 
     /// 削除した投稿と、それをブーストした投稿を除く。ストリーミングの削除のイベントを待たずに消す。
@@ -755,7 +755,7 @@ public final class FeedTimelineModel {
     /// Mastodonは削除のイベントを応答の後に別のジョブで配るので、まれな競合として、削除中の投稿を記録してイベントを見分ける仕組みは足さない。
     public func removeStatus(_ id: Status.ID) {
         guard !isStopped, store.removeStatus(id) else { return }
-        showEntries(animatesRemoval: true)
+        showEntries(cause: .userAction)
     }
 
     /// ミュートしたハッシュタグの付いた投稿とブーストを除き、あとから届いても足さない。使う人の操作の結果なので、閉じる動きで消す。
@@ -766,7 +766,7 @@ public final class FeedTimelineModel {
             return
         }
         guard store.excludeTag(name) else { return }
-        showEntries(animatesRemoval: true)
+        showEntries(cause: .userAction)
     }
 
     /// ミュートかブロックした相手の投稿とブーストを除き、あとから届いても足さない。使う人の操作の結果なので、閉じる動きで消す。
@@ -778,7 +778,7 @@ public final class FeedTimelineModel {
             return
         }
         guard store.excludeAccount(id) else { return }
-        showEntries(animatesRemoval: true)
+        showEntries(cause: .userAction)
     }
 
     private func insertPending() {
@@ -798,15 +798,15 @@ public final class FeedTimelineModel {
         // フィルターで隠す投稿は足さないが、同じIDの読めなかった行は消えるため、並びの変化で見る。
         guard store.entries != before else { return }
         // 挿入は行を足すか除くだけで、残る行の中身は変えない。
-        showEntries(keepingRowContentsOf: before)
+        showEntries(cause: .background, keepingRowContentsOf: before)
     }
 
     /// 自動の補完の中でギャップを読めなかったときも、並びと一緒に読めなかった表示にする。
-    /// - Parameter animatesRemoval: 使う人の操作で行を消した。消える行を閉じる動きで消す。
+    /// - Parameter cause: 並びを変える原因。使う人の操作の結果なら、消える行を閉じる動きで消す。
     /// - Parameter base: タイムラインはこの並びに行を足すか除くかしただけで、残る行の中身を変えていない。
-    private func showEntries(animatesRemoval: Bool = false, keepingRowContentsOf base: [TimelineEntry]? = nil) {
+    private func showEntries(cause: TimelineChangeCause, keepingRowContentsOf base: [TimelineEntry]? = nil) {
         showGapStates()
-        display?.show(store.entries, keeping: resumeAnchorID, animatesRemoval: animatesRemoval, keepingRowContentsOf: base)
+        display?.show(store.entries, keeping: resumeAnchorID, cause: cause, keepingRowContentsOf: base)
         updateUnreadCount()
     }
 
@@ -878,7 +878,7 @@ extension FeedTimelineModel {
         logger.info("debug forget newest count=\(count, privacy: .public)")
         stopStreaming()
         store.debugForgetNewest(count)
-        showEntries()
+        showEntries(cause: .background)
         startStreaming()
     }
 }

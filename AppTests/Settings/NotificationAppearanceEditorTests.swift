@@ -43,7 +43,7 @@ struct NotificationAppearanceEditorTests {
             #expect(highlight.locate(in: rows) != nil, "\(item.id)の場所が見本にありません")
         }
         for choice in NotificationAppearancePage.all.flatMap(\.choices) {
-            #expect(choice.highlight.locate(in: rows) != nil, "\(choice)の場所が見本にありません")
+            #expect(AppearanceHighlight(choice)?.locate(in: rows) != nil, "\(choice)の場所が見本にありません")
         }
     }
 
@@ -88,10 +88,10 @@ struct NotificationAppearanceEditorTests {
     }
 
     /// 間隔を示す帯の太さは、その項目の値と同じになる。帯がラベルの枠から測られていると、文字の上下の余白の分だけずれる。
-    @Test(arguments: NotificationAppearanceCatalog.values.filter { item in
-        item.unit == .point && AppearanceHighlight(item)?.measuresNotificationGap == true
-    })
+    @Test(arguments: NotificationAppearanceCatalog.values.filter { $0.unit == .point })
     func gapBandMatchesValue(item: AppearanceValue) throws {
+        // 強調表示の場所は描画が読んだところから求めるので、メインアクターで求めてから、すき間を示す項目に絞る。
+        guard AppearanceHighlight(item)?.measuresNotificationGap == true else { return }
         let settings = AppSettings.isolated()
         let value = item.defaultValue + 3
         settings.setValue(value, for: item)
@@ -149,7 +149,7 @@ private extension AppearanceHighlight {
         case .verticalGap, .horizontalGap: true
         case .part(let part): [.groupAvatarGaps, .quotedThumbnailGaps, .notificationHeaderAvatarGap].contains(part)
         case .firstOf(let candidates): candidates.first?.measuresNotificationGap ?? false
-        case .firstPart, .allParts: false
+        case .firstPart, .union: false
         }
     }
 }

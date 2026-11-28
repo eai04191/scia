@@ -24,7 +24,7 @@ struct ProfileHeaderNoteTests {
             avatarShape: .circle,
             animatesAvatar: false,
             animatesCustomEmojis: false,
-            glyphLanguage: "ja",
+            text: AppearanceSource.defaults().plainText(at: nil),
             isRemote: false,
             privateNote: "",
             avatarDescription: nil,

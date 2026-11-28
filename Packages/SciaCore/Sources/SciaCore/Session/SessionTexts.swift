@@ -77,6 +77,10 @@ public enum SessionTexts {
     public static let reauthenticationListMessage = "ログインし直すと読み込めます。"
     /// リンクのメニューの「プロフィールとして開く」で、リンク先がプロフィールとして見つからなかった理由。
     public static let linkProfileNotFound = "リンク先のプロフィールが見つかりませんでした。"
+    /// `scia://list-members`で開いたリストが、自分のリストの中に見つからなかった。
+    public static let listNotFound = "リストが見つかりませんでした。"
+    /// `scia://filter-editor?id=`で開こうとしたフィルターが、自分のフィルターにない。
+    public static let filterNotFound = "フィルターが見つかりませんでした。"
 
     /// 投稿欄で投稿するアカウントを替えたとき、替えた先のアカウントで返信先か引用元を引用できない理由。
     public static func cannotQuote(username: String) -> String {

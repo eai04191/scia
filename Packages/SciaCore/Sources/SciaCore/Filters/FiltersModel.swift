@@ -61,9 +61,14 @@ public final class FiltersModel {
             guard let self else { return }
             defer { loading = nil }
             do {
-                let changesBefore = changeCount
-                let loaded = try await api.load()
-                guard !tasks.isClosed, changeCount == changesBefore else { return }
+                // 読んでいる間に保存か削除をしたら、その前の応答なので、読み直す。
+                var loaded: [ServerFilter]
+                repeat {
+                    let changesBefore = changeCount
+                    loaded = try await api.load()
+                    guard !tasks.isClosed else { return }
+                    if changeCount == changesBefore { break }
+                } while true
                 filters = Self.sorted(loaded)
                 loadFailure = nil
                 logger.info("filters load done count=\(loaded.count, privacy: .public)")
@@ -91,7 +96,7 @@ public final class FiltersModel {
                 let saved = try await api.save(draft)
                 guard !tasks.isClosed else { return }
                 changeCount += 1
-                filters = Self.sorted((filters ?? []).filter { $0.id != saved.id } + [saved])
+                filters = filters.map { Self.sorted($0.filter { $0.id != saved.id } + [saved]) }
                 onChange()
                 completion(nil)
             } catch {

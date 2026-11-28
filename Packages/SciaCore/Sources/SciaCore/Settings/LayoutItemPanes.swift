@@ -68,4 +68,18 @@ public enum LayoutItemPaneStyle: String, TuningChoice {
 public enum LayoutEditorScreen {
     /// URL（`settings/appearance/layout`など）に書く、レイアウトの画面の名前。
     public static let layoutURLName = "layout"
+
+    /// URL（`settings/appearance/layout/text/<部品>`など）に書く、レイアウトの画面に積む、文字のコンテナの自分の文字の項目の名前の前。
+    private static let ownTextURLPrefix = "\(layoutURLName)/text/"
+
+    /// 文字のコンテナにする部品`part`の、自分の文字の項目の名前。
+    public static func ownTextURLName<Part: LayoutPart>(of part: Part) -> String {
+        ownTextURLPrefix + part.rawValue
+    }
+
+    /// 名前が文字のコンテナにする部品の自分の文字の項目なら、その部品。
+    public static func ownTextPart<Part: LayoutPart>(urlName: String) -> Part? {
+        guard urlName.hasPrefix(ownTextURLPrefix), let part = Part(rawValue: String(urlName.dropFirst(ownTextURLPrefix.count))), Part.textParts.contains(part) else { return nil }
+        return part
+    }
 }

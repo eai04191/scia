@@ -33,9 +33,9 @@ final class RecordingTimelineDisplay: TimelineDisplay, StreamingStatusDisplay {
     var isUserInteracting = false
     var anchorID: TimelineEntry.ID?
 
-    func setEntries(_ entries: [TimelineEntry], keeping anchorID: TimelineEntry.ID?, placingAtTop topID: TimelineEntry.ID?, keepsOffset: Bool, animatesRemoval: Bool, keepingRowContentsOf base: [TimelineEntry]?) {
+    func setEntries(_ entries: [TimelineEntry], keeping anchorID: TimelineEntry.ID?, placingAtTop topID: TimelineEntry.ID?, keepsOffset: Bool, cause: TimelineChangeCause, keepingRowContentsOf base: [TimelineEntry]?) {
         commandCount += 1
-        entriesCalls.append(EntriesCall(entries: entries, anchorID: anchorID, topID: topID, keepsOffset: keepsOffset, animatesRemoval: animatesRemoval, base: base))
+        entriesCalls.append(EntriesCall(entries: entries, anchorID: anchorID, topID: topID, keepsOffset: keepsOffset, animatesRemoval: cause.animatesRemoval, base: base))
     }
 
     func transition(to entries: [TimelineEntry]) {

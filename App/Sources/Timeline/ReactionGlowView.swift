@@ -75,30 +75,28 @@ extension ReactionGlow.Style {
     static let lightSDROpacityRatio: CGFloat = 0.3 / 0.95
 
     @MainActor
-    /// - Parameter appearance: 投稿を組むときの見た目の選択肢。渡さなければ設定のもの。
-    init(tuning: TuningStore, settings: AppSettings, appearance: AppearanceChoices? = nil) {
-        typealias C = AppearanceCatalog
+    init(tuning: TuningStore, glow: PostPartAppearance.ReactionGlow) {
         // 光を出さない設定では、高さを0にして描かない。
-        let height = (appearance ?? settings.appearance).showsReactionGlow ? settings.value(of: C.reactionGlowHeight) : 0
-        let lightOpacity = settings.value(of: C.reactionGlowLightOpacity)
+        let height = glow.shows ? glow.height : 0
+        let lightOpacity = glow.lightOpacity
         self.init(
             height: height,
             lightSDRHeight: height * Self.lightSDRHeightRatio,
-            darkOpacity: settings.value(of: C.reactionGlowDarkOpacity),
+            darkOpacity: glow.darkOpacity,
             lightOpacity: lightOpacity * Self.lightSDROpacityRatio,
             hdrExposure: tuning.value(of: TuningCatalog.reactionGlowHDRExposure),
-            allowsHDR: settings.appearance.drawsReactionGlowInHDR,
+            allowsHDR: glow.drawsInHDR,
             lightHDROpacity: lightOpacity,
             lightBloomIntensityRatio: tuning.value(of: TuningCatalog.reactionGlowLightBloomIntensityRatio),
             darkGlowHDRExposure: tuning.value(of: TuningCatalog.reactionGlowDarkGlowHDRExposure),
-            lightFavouriteIsYellow: settings.appearance.reactionGlowLightFavouriteColor == .yellow,
+            lightFavouriteIsYellow: glow.lightFavouriteColor == .yellow,
             lightIntensity: tuning.value(of: TuningCatalog.reactionGlowLightIntensity),
-            fillsWidthWhenAlone: settings.appearance.reactionGlowFillsWidthWhenAlone,
-            iconStyle: ReactionGlow.IconStyle(settings.appearance.reactionGlowIcons),
-            iconSize: settings.value(of: C.reactionGlowIconSize),
-            iconOpacity: settings.value(of: C.reactionGlowIconOpacity),
+            fillsWidthWhenAlone: glow.fillsWidthWhenAlone,
+            iconStyle: ReactionGlow.IconStyle(glow.icons),
+            iconSize: glow.iconSize,
+            iconOpacity: glow.iconOpacity,
             iconRiseDelay: tuning.value(of: TuningCatalog.reactionGlowIconRiseDelay),
-            blendWidth: settings.value(of: C.reactionGlowBlendWidth),
+            blendWidth: glow.blendWidth,
             mixSpace: tuning.value(of: TuningCatalog.reactionGlowMixesInOKLab) ? .oklab : .linear,
             duration: tuning.value(of: TuningCatalog.reactionGlowDuration)
         )

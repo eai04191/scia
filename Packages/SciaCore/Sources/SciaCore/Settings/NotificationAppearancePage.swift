@@ -4,7 +4,7 @@ public enum NotificationAppearancePage: Hashable, Sendable {
     case group(AppearanceGroup.ID)
 
     /// 部品に結び付かない分類。トップの木の下に、この順に並べる。
-    public static let unboundGroupIDs: [AppearanceGroup.ID] = ["context"]
+    public static let unboundGroupIDs: [AppearanceGroup.ID] = ["context", "row"]
 
     /// すべての画面。部品の並び（`NotificationLayoutPart.allCases`）のあとに、部品に結び付かない分類。
     public static let all: [NotificationAppearancePage] = NotificationLayoutPart.allCases.map(NotificationAppearancePage.part) + unboundGroupIDs.map(NotificationAppearancePage.group)
@@ -34,40 +34,40 @@ public enum NotificationAppearancePage: Hashable, Sendable {
         }
     }
 
-    /// 部品が表示するテキスト。テキストごとに「文字」と「絵文字」のセクションを作る（docs/appearance.mdの「テキスト」）。
-    public var texts: [AppearanceText] {
-        typealias T = AppearanceTexts
-        return switch self {
-        case .part(.header): [T.notificationHeader]
-        case .part(.handle): [T.notificationAccount]
-        case .part(.body): [T.notificationQuotedBody]
-        case .part(.quoteNote): [T.notificationQuotedNote]
-        case .group("context"): [T.notificationContext]
-        // 注意書きは、投稿と同じ部品で描き、見た目は「投稿の見た目」で決める。
-        case .part(.symbol), .part(.groupAvatars), .part(.thumbnails), .part(.spoiler), .group: []
+    /// 画面の項目を読む型。画面に並べる項目は、この型がじかに読む項目から求める（docs/appearance.mdの「設定の画面の作り方」）。
+    @MainActor
+    public var reads: any AppearanceReads.Type {
+        switch self {
+        case .part(let part): NotificationPartAppearance.reads(of: part)
+        case .group(let id):
+            if let reads = NotificationPartAppearance.reads(ofGroup: id) { reads } else { preconditionFailure("読む型のない分類: \(id)") }
         }
     }
 
+    @MainActor
+    private var items: AppearancePageItems { AppearancePageItems(reads) }
+
+    /// 部品が表示するテキスト。テキストごとに「文字」と「絵文字」のセクションを作る（docs/appearance.mdの「テキスト」）。
+    @MainActor
+    public var texts: [AppearanceText] { items.texts }
+
     /// 数値の項目。テキストの項目のあとに、ほかの項目を並べる。
+    @MainActor
     public var values: [AppearanceValue] {
-        texts.flatMap(\.values) + otherValues
+        let items = items
+        return items.texts.flatMap(\.values) + items.otherValues
     }
 
     /// テキストの項目のほかの、数値の項目。
-    public var otherValues: [AppearanceValue] {
-        typealias N = NotificationAppearanceCatalog
-        return switch self {
-        case .part(.symbol): [N.symbolText, N.symbolSpacing]
-        case .part(.groupAvatars): [N.groupAvatarSize, N.groupAvatarSpacing]
-        case .part(.header): [N.headerAvatarSize, N.headerAvatarNameSpacing]
-        case .part(.thumbnails): [N.quotedThumbnailSize, N.quotedThumbnailSpacing]
-        case .part(.handle), .part(.body), .part(.quoteNote), .part(.spoiler): []
-        case .group(let id): N.groups.first { $0.id == id }?.values ?? []
-        }
-    }
+    @MainActor
+    public var otherValues: [AppearanceValue] { items.otherValues }
 
-    /// 選んで決める項目。テキストの選択肢。
-    public var choices: [AppearanceChoice] { texts.flatMap(\.emojiChoices) }
+    /// 選んで決める項目。
+    @MainActor
+    public var choices: [AppearanceChoice] {
+        let items = items
+        return items.otherChoices + items.texts.flatMap(\.emojiChoices)
+    }
 
     /// 見本に出す通知の分類（`NotificationAppearancePreviewSamples.sampleIDs(for:)`）。その画面の部品か項目が出る通知にする。
     public var sampleGroups: Set<AppearanceGroup.ID> {

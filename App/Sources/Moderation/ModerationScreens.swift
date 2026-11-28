@@ -86,7 +86,7 @@ final class ModerationScreens {
                 presenter.presentOnFrontmost(UIAlertController.failure(title: ModerationTexts.blockFailed, reason: failure) { [weak self, weak presenter] in
                     guard let presenter else { return }
                     self?.presentBlockDomain(on: presenter, text: entered)
-                })
+                }, as: .transient)
             }
         }
         alert.addTextField { [weak action] field in
@@ -104,7 +104,7 @@ final class ModerationScreens {
         action.isEnabled = !DomainInput.normalize(text).isEmpty
         alert.addAction(UIAlertAction(title: SettingsTexts.cancel, style: .cancel))
         alert.addAction(action)
-        presenter.presentOnFrontmost(alert)
+        presenter.presentOnFrontmost(alert, as: .transient)
     }
 }
 

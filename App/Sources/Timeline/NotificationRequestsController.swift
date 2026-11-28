@@ -61,6 +61,8 @@ final class AccountNotificationsController {
                     if navigation.topViewController === viewController {
                         navigation.popViewController(animated: true)
                     } else {
+                        // 画面を外すだけで、新しい画面は出さない。
+                        // scialint:disable:next screen_presentation
                         navigation.setViewControllers(navigation.viewControllers.filter { $0 !== viewController }, animated: false)
                     }
                 }

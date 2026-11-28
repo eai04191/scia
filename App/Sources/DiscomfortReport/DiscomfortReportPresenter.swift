@@ -16,7 +16,7 @@ enum DiscomfortReportPresenter {
         )
         root.withFrontmostPresented { top in
             guard !(top is DiscomfortReportHostingController) else { return }
-            top.present(DiscomfortReportHostingController(draft: draft), animated: true)
+            top.present(DiscomfortReportHostingController(draft: draft), as: .transient, animated: true)
         }
     }
 }
