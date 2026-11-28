@@ -153,7 +153,7 @@ public enum AppearanceCatalog {
     /// リンクカードの、サイト名・タイトル・説明の行どうしのあいだ。
     public static let linkCardLineSpacing = AppearanceValue(id: "timeline.linkCardLineSpacing", title: "行のあいだ", range: 0...100, step: 1, spacing: .s1, isDetail: true)
     /// 本文の引用とリストの、1段あたりのインデントの、本文の文字の大きさに対する割合。1で1文字分。引用の縦線も、この中に引く。
-    public static let quoteIndent = AppearanceValue(id: "timeline.quoteIndentRatio", title: "引用とリストの字下げ", range: 0...10, step: 0.1, defaultValue: 1, unit: .ratio, isDetail: true)
+    public static let quoteIndent = AppearanceValue(id: "timeline.quoteIndentRatio", title: "引用とリストのインデント", range: 0...10, step: 0.1, defaultValue: 1, unit: .ratio, isDetail: true)
     /// 本文の引用の段落の頭に、深さの数だけ引く縦線の太さ。0なら引かない。
     public static let quoteBarWidth = AppearanceValue(id: "timeline.quoteBarWidth", title: "引用の縦線の太さ", range: 0...100, step: 1, defaultValue: 3, role: .free, isDetail: true)
     /// 本文が、先頭のメンションを除いて絵文字だけのとき、本文の絵文字の大きさ（`unicodeEmojiScale`と`customEmojiScale`）に掛ける倍率。1なら大きくしない。
@@ -161,9 +161,9 @@ public enum AppearanceCatalog {
     /// 絵文字だけの本文を大きくする、絵文字の数の上限。これより多ければ大きくしない。0なら大きくしない。
     public static let emojiOnlyLimit = AppearanceValue(id: "timeline.emojiOnlyLimit", title: "大きくする絵文字の数", range: 0...500, step: 1, defaultValue: 10, unit: .count, isDetail: true)
     /// アバターを角丸の四角にしたときの、角の丸みの一辺に対する割合。0.5で円になる。
-    public static let avatarCornerRatio = AppearanceValue(id: "timeline.avatarCornerRatio", title: "アバターの角の丸み", range: AvatarShape.cornerRatioRange, step: 0.05, defaultValue: AvatarShape.roundedSquare.cornerRatio, unit: .percent, namedValues: .init([.init(AvatarShape.circle.cornerRatio, "円"), .init(AvatarShape.roundedSquare.cornerRatio, "角丸の四角")], customValueTitle: "角の丸さ"))
+    public static let avatarCornerRatio = AppearanceValue(id: "timeline.avatarCornerRatio", title: "アバターの角の丸さ", range: AvatarShape.cornerRatioRange, step: 0.05, defaultValue: AvatarShape.roundedSquare.cornerRatio, unit: .percent, namedValues: .init([.init(AvatarShape.circle.cornerRatio, "円"), .init(AvatarShape.roundedSquare.cornerRatio, "四角")], customValueTitle: "角の丸さ"))
     /// 注意書きのボックスのradius。
-    public static let spoilerCornerRadius = AppearanceValue(id: "timeline.spoilerCornerRadius", title: "ボックスの角の丸み", range: 0...100, step: 1, defaultValue: 8, role: .free, isDetail: true)
+    public static let spoilerCornerRadius = AppearanceValue(id: "timeline.spoilerCornerRadius", title: "ボックスの角の半径", range: 0...100, step: 1, defaultValue: 8, role: .free, isDetail: true)
     /// 添付ファイルが1つの投稿で、横長の画像をどこまで横長のまま出すか（幅÷高さ）。これより横長なものは左右を切り落とす。
     public static let mediaWidestAspectRatio = AppearanceValue(id: "timeline.mediaWidestAspectRatio", title: "1枚の画像の最も横長な比率（幅÷高さ）", range: 1...10, step: 0.1, defaultValue: 3, unit: .ratio, isDetail: true)
     /// 添付ファイルを本文の右に並べるときの、正方形の一辺。2つ以上を重ねるときも、重なり全体をこの正方形に収める。
@@ -175,7 +175,7 @@ public enum AppearanceCatalog {
     /// 投票の選択肢の、枠とアイコンや割合のあいだの左右の余白。
     public static let pollOptionHorizontalPadding = AppearanceValue(id: "timeline.pollOptionHorizontalPadding", title: "選択肢の左右の余白", range: 0...100, step: 1, spacing: .s2, isDetail: true)
     /// 投票の選択肢の枠のradius。
-    public static let pollOptionCornerRadius = AppearanceValue(id: "timeline.pollOptionCornerRadius", title: "選択肢の角の丸み", range: 0...100, step: 1, defaultValue: 8, role: .free, isDetail: true)
+    public static let pollOptionCornerRadius = AppearanceValue(id: "timeline.pollOptionCornerRadius", title: "選択肢の角の半径", range: 0...100, step: 1, defaultValue: 8, role: .free, isDetail: true)
     /// 投票の最後の選択肢と、票数と締め切りの行のあいだ。
     public static let pollFooterSpacing = AppearanceValue(id: "timeline.pollFooterSpacing", title: "選択肢と票数のあいだ", range: 0...100, step: 1, spacing: .s2, isDetail: true)
 
@@ -188,9 +188,9 @@ public enum AppearanceCatalog {
     /// 返信と返信先の行のアバター同士をつなぐ線の太さ。
     public static let replyLineWidth = AppearanceValue(id: "timeline.replyLineWidth", title: "返信をつなぐ線の太さ", range: 0...20, step: 0.5, defaultValue: 2, role: .free, isDetail: true)
     /// 返信をつなぐ線と、アバターのあいだのすき間。
-    public static let replyLineGap = AppearanceValue(id: "timeline.replyLineGap", title: "返信をつなぐ線とのすき間", range: 0...100, step: 1, spacing: .s1, isDetail: true)
+    public static let replyLineGap = AppearanceValue(id: "timeline.replyLineGap", title: "返信をつなぐ線との間隔", range: 0...100, step: 1, spacing: .s1, isDetail: true)
     /// 投稿のコンテキストで、ブーストした人の名前の部分と、後ろに添える部分のすき間。
-    public static let contextPartsSpacing = AppearanceValue(id: "timeline.contextPartsSpacing", title: "ブーストした人の名前と添える部分のすき間", range: 0...100, step: 1, spacing: .s1, isDetail: true)
+    public static let contextPartsSpacing = AppearanceValue(id: "timeline.contextPartsSpacing", title: "ブーストした人の名前と添える部分の間隔", range: 0...100, step: 1, spacing: .s1, isDetail: true)
     /// 注意書き（CW）のボックスの内側の余白。
     public static let spoilerPadding = AppearanceValue(id: "timeline.spoilerPadding", title: "ボックスの内側の余白", range: 0...100, step: 1, spacing: .s2, isDetail: true)
     /// 添付ファイルのサムネイルを並べるときの、サムネイル同士のgap。
@@ -252,7 +252,7 @@ public enum AppearanceCatalog {
     public static let attachmentSymbolsText = AppearanceValue(id: "text.attachmentSymbols", title: "アイコンの大きさ", range: -40...40, step: 1, defaultValue: 0, unit: .textOffset)
     public static let filterWarningButtonSpacing = AppearanceValue(id: "timeline.filterWarningButtonSpacing", title: "文字と開くボタンのあいだ", range: 0...100, step: 1, spacing: .s1, isDetail: true)
     public static let filterWarningPadding = AppearanceValue(id: "timeline.filterWarningPadding", title: "ボックスの内側の余白", range: 0...100, step: 1, spacing: .s2, isDetail: true)
-    public static let filterWarningCornerRadius = AppearanceValue(id: "timeline.filterWarningCornerRadius", title: "ボックスの角の丸み", range: 0...100, step: 1, defaultValue: 8, role: .free, isDetail: true)
+    public static let filterWarningCornerRadius = AppearanceValue(id: "timeline.filterWarningCornerRadius", title: "ボックスの角の半径", range: 0...100, step: 1, defaultValue: 8, role: .free, isDetail: true)
 
     /// 部品に結び付かない分類と、部品の画面に並べる、テキストの項目のほかの項目。テキストの項目は`AppearanceTexts`の宣言から作る。
     public static let groups: [AppearanceGroup] = [

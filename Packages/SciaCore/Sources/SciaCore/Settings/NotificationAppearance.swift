@@ -21,13 +21,13 @@ public enum NotificationAppearanceCatalog {
     /// まとめた通知で、誰が何をしたかの行の上に並べるアバターの一辺。
     public static let groupAvatarSize = AppearanceValue(id: "notification.groupAvatarSize", title: "アバターの大きさ", range: 0...200, step: 1, defaultValue: 28, role: .free)
     /// まとめた通知で、並べるアバター同士のすき間。
-    public static let groupAvatarSpacing = AppearanceValue(id: "notification.groupAvatarSpacing", title: "アバター同士のすき間", range: 0...100, step: 1, spacing: .s1)
+    public static let groupAvatarSpacing = AppearanceValue(id: "notification.groupAvatarSpacing", title: "アバター同士の間隔", range: 0...100, step: 1, spacing: .s1)
 
     // MARK: 誰が何をしたかの行
     /// 名前の前に差し込むアバターの一辺。投稿のコンテキストのアバターと同じく、文字の大きさでは変えない。
     public static let headerAvatarSize = AppearanceValue(id: "notification.headerAvatarSize", title: "名前の前のアバターの大きさ", range: 0...200, step: 1, defaultValue: 18, role: .free)
     /// 名前の前に差し込むアバターと、名前のすき間。
-    public static let headerAvatarNameSpacing = AppearanceValue(id: "notification.headerAvatarNameSpacing", title: "名前の前のアバターと名前のすき間", range: 0...100, step: 1, spacing: .s1)
+    public static let headerAvatarNameSpacing = AppearanceValue(id: "notification.headerAvatarNameSpacing", title: "名前の前のアバターと名前の間隔", range: 0...100, step: 1, spacing: .s1)
 
     // MARK: 種類のアイコン
 

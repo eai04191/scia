@@ -284,7 +284,7 @@ public struct AppearancePreviewSamples: Sendable {
                 expired: false,
                 multiple: false,
                 votesCount: 12,
-                options: [Poll.Option(title: "円:scia:", votesCount: nil), Poll.Option(title: "角丸の四角🟦", votesCount: nil)],
+                options: [Poll.Option(title: "円:scia:", votesCount: nil), Poll.Option(title: "四角🟦", votesCount: nil)],
                 // 投票の絵文字の倍率と表示を見せるため、選択肢にカスタム絵文字を付ける。
                 emojis: emojis
             )

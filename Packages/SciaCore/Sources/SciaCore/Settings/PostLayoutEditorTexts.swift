@@ -141,8 +141,8 @@ public enum PostLayoutEditorTexts {
     public static func columnTitle(_ index: Int) -> String {
         "\(index + 1)列目"
     }
-    public static let columnGap = "列のすき間"
-    public static let rowGap = "行のすき間"
+    public static let columnGap = "列の間隔"
+    public static let rowGap = "行の間隔"
     public static let rowSpan = "結合する行数"
     public static let columnSpan = "結合する列数"
     public static let alignment = "揃え方"
@@ -160,8 +160,8 @@ public enum PostLayoutEditorTexts {
 
     /// すき間を段によらない長さで決める選択肢。
     public static let fixedSpacing = "固定値"
-    public static let gap = "中のすき間"
-    public static let spacingLength = "すき間の長さ"
+    public static let gap = "中の間隔"
+    public static let spacingLength = "間隔の長さ"
     public static let overflow = "はみ出し"
     public static let overflowClip = "切る"
     public static let overflowFade = "ぼかす"
@@ -182,7 +182,7 @@ public enum PostLayoutEditorTexts {
     public static let truncationEnding = "切ったときの末尾"
     public static let maximumCharacters = "最大文字数"
     public static let characterEnding = "文字数で切ったときの末尾"
-    public static let inlineGap = "インラインのすき間"
+    public static let inlineGap = "インラインの間隔"
     /// インラインの子の行に添える、文字の先頭か末尾か。
     public static let inlineLeading = "先頭"
     public static let inlineTrailing = "末尾"
