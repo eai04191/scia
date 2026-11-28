@@ -481,7 +481,7 @@ final class PollOptionView: UIControl {
         }
         percentText.overlay(on: percentLabel)
         _ = titleBaselines
-        // 枠の色はCGColorで、ライトモードとダークモードやティントカラーが変わっても描き直されないため、変わったら当て直す。
+        // 枠の色はCGColorで、外観モードやティントカラーが変わっても描き直されないため、変わったら当て直す。
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
             self.layer.borderColor = UIColor.tintColor.cgColor
         }

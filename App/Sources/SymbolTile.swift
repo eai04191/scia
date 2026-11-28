@@ -128,7 +128,7 @@ struct SymbolTile: View {
         )
     }
 
-    /// 四角の色は、ライトモードとダークモードで変えない。設定アプリの四角は、どちらのモードでもライトモードの版のシステムカラーで、「コントラストを上げる」ではライトモードの高コントラスト版になる。ダークモードの高コントラスト版は暗い背景との差を広げるために明るくなり、白いアイコンが見えにくくなる。
+    /// 四角の色は、外観モードで変えない。設定アプリの四角は、どちらのモードでもライトモードの版のシステムカラーで、「コントラストを上げる」ではライトモードの高コントラスト版になる。ダークモードの高コントラスト版は暗い背景との差を広げるために明るくなり、白いアイコンが見えにくくなる。
     private static func tileTraits(contrast: ColorSchemeContrast) -> UITraitCollection {
         UITraitCollection { traits in
             traits.userInterfaceStyle = .light

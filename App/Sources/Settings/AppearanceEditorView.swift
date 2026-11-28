@@ -432,7 +432,7 @@ struct AppearancePageEditorView<Placement: View>: View {
         }
     }
 
-    /// 見本を描くモード（ダークモードかライトモード）。片方のモードにしか効かない項目を触っている間は、そのモードで描く。端末と違うモードの項目では、値を変えても見た目が変わらないため。
+    /// 見本を描く外観モード。片方のモードにしか効かない項目を触っている間は、そのモードで描く。端末と違うモードの項目では、値を変えても見た目が変わらないため。
     private var previewColorScheme: ColorScheme {
         focused?.colorScheme ?? colorScheme
     }
@@ -630,7 +630,7 @@ enum AppearancePreview {
 }
 
 extension AppearanceFocus {
-    /// この項目が効くモード（ダークモードかライトモード）。どちらのモードでも効く項目はnil。
+    /// この項目が効く外観モード。どちらのモードでも効く項目はnil。
     var colorScheme: ColorScheme? {
         switch scheme {
         case .light: .light

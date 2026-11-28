@@ -15,7 +15,7 @@ final class EmojiGlyphImageStore {
         var width: CGFloat
         var height: CGFloat
         var scale: CGFloat
-        /// twemojiでは「©」のように文字のまま描く絵文字があり、文字の色はライトモードとダークモードで変わる。
+        /// twemojiでは「©」のように文字のまま描く絵文字があり、文字の色は外観モードで変わる。
         var userInterfaceStyle: UIUserInterfaceStyle
     }
 

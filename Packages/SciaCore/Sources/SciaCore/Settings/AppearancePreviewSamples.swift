@@ -80,13 +80,13 @@ public enum AppearanceFocus: Hashable, Sendable {
     case value(AppearanceValue)
     case choice(AppearanceChoice)
 
-    /// 見本を描くモードを決める、この項目が効くモード（ダークモードかライトモード）。
+    /// 見本を描く外観モードを決める、この項目が効く外観モード。
     public enum Scheme: Sendable {
         case light
         case dark
     }
 
-    /// この項目が効くモード（ダークモードかライトモード）。どちらのモードでも効く項目はnil。片方のモードにしか効かない項目を触っている間は、見本をそのモードで描く。
+    /// この項目が効く外観モード。どちらのモードでも効く項目はnil。片方のモードにしか効かない項目を触っている間は、見本をそのモードで描く。
     public var scheme: Scheme? {
         switch self {
         case .value(AppearanceCatalog.reactionGlowDarkOpacity): .dark

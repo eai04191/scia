@@ -61,7 +61,7 @@ enum PreviewImages {
         }
     }
 
-    /// リンクカードの画像。灰色の四角の中央に、アイコンを小さく置く。灰色はライトモードとダークモードに合わせる。作れなければnil。
+    /// リンクカードの画像。灰色の四角の中央に、アイコンを小さく置く。灰色は外観モードに合わせる。作れなければnil。
     static func cardURL(for style: UIUserInterfaceStyle) -> URL? {
         image(named: "card-\(style == .dark ? "dark" : "light")") {
             guard let icon = appIcon() else { return nil }

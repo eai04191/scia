@@ -230,7 +230,7 @@ final class ReactionGlowView: UIView {
         bloomFalloff.colors = [0, 0.3, 0.8, 1].map { UIColor(white: 0, alpha: $0).cgColor }
         bloom.mask = bloomFalloff
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _: UITraitCollection) in
-            // ライトとダークで光の高さが変わるため、行の中身に並べ直してもらう。
+            // 外観モードで光の高さが変わるため、行の中身に並べ直してもらう。
             self.superview?.setNeedsLayout()
             self.render()
         }

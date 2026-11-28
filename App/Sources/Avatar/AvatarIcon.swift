@@ -28,7 +28,7 @@ enum AvatarIcon {
     }
 
     /// `image`の縁に、`AvatarView`と同じ細い線（区切り線の色、1ピクセル）を引く。角の曲線を層と同じにするため、層の枠線に描かせる（`shapeImage`）。
-    /// 線の色はライトモードとダークモードで違い、画像に描き込むとモードが変わっても描き直されないので、両方を描いて、表示する側のモードで選ばせる。
+    /// 線の色は外観モードで違い、画像に描き込むとモードが変わっても描き直されないので、両方を描いて、表示する側のモードで選ばせる。
     @MainActor
     static func bordered(_ image: UIImage, cornerRadius: CGFloat) -> UIImage {
         let bounds = CGRect(origin: .zero, size: image.size)

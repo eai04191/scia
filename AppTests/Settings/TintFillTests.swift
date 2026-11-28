@@ -6,7 +6,7 @@ import UIKit
 @MainActor
 @Suite(.failureState)
 struct TintFillTests {
-    /// `style`（ライトモードかダークモード）と`contrast`のウインドウに載せたビューで決めた色と、そのtrait。traitの上書きは、ウインドウに載せたビューにだけ効く。
+    /// `style`（外観モード）と`contrast`のウインドウに載せたビューで決めた色と、そのtrait。traitの上書きは、ウインドウに載せたビューにだけ効く。
     private func colors(tint: UIColor, style: UIUserInterfaceStyle, contrast: UIAccessibilityContrast, on surface: TintFill.Surface) throws -> (fill: UIColor, foreground: UIColor, traits: UITraitCollection) {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)

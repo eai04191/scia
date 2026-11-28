@@ -120,7 +120,7 @@ final class EmojiPaletteView: PalettePickerView {
         glyphImages.addListener(owner: self) { [weak self] request, image in
             self?.glyphDidLoad(request, image)
         }
-        // 文字のまま描く絵文字の色は、ライトモードとダークモードで変わる。
+        // 文字のまま描く絵文字の色は、外観モードで変わる。
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
             self.reconfigureAllCells()
             self.updateSkinToneButton()
@@ -409,7 +409,7 @@ final class EmojiPaletteView: PalettePickerView {
     /// アイコンの画像が届いたグループのボタンに、アイコンを入れる。
     private func updateSectionIcons(matching urls: Set<URL>?) {
         for (index, section) in sections.enumerated() {
-            // Unicodeの絵文字の見出しは、ライトモードとダークモードが変わったときに、文字で描かれる絵文字の色を合わせ直す。
+            // Unicodeの絵文字の見出しは、外観モードが変わったときに、文字で描かれる絵文字の色を合わせ直す。
             if urls == nil, case .emoji(.standard) = section.heading {
                 reloadSectionIcon(at: index)
                 continue
