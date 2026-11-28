@@ -72,9 +72,10 @@ extension StackLayout {
         let cells = grid.placement()
         // 子を測った結果を、子と幅ごとに覚え、同じ幅では使い直す。
         var measuredChildren: [Int: [CGFloat: StackLayoutResult<Part>?]] = [:]
-        func measureChild(_ index: Int, width: CGFloat) -> StackLayoutResult<Part>? {
+        // `remeasuring`は、同じ子を別の幅で測った後に、マスの幅で測り直すか。中の部品は、覚えた結果を使う。入れ子で同じ部品を同じ幅で測り直さないため。
+        func measureChild(_ index: Int, width: CGFloat, remeasuring: Bool) -> StackLayoutResult<Part>? {
             if let cached = measuredChildren[index]?[width] { return cached }
-            let result = layout(grid.children[index], width: width, height: nil, measure: measure, replaying: replaying)
+            let result = layout(grid.children[index], width: width, height: nil, measure: measure, replaying: replaying || remeasuring)
             measuredChildren[index, default: [:]][width] = result
             return result
         }
@@ -231,7 +232,7 @@ extension StackLayout {
     /// ほかの子は、決まった列の幅で一度だけ測る。中身に合わせる列で先に測った子は、測った幅がマスの幅と同じか、部品で、マスに収まっていれば使い直す。
     /// グリッドを入れ子にしたときに、同じ部品を入れ子の深さに対して倍々の回数だけ測らないため。
     /// 出ている列は測るまで分からないので、まず中身のある列が出ているものとして決め、外れた列があれば決め直す。
-    private static func gridColumns<Part>(_ grid: StackLayoutGrid<Part>, cells: [StackLayoutGrid<Part>.Cell], width: CGFloat, measure: (Int, CGFloat) -> StackLayoutResult<Part>?) -> (widths: [CGFloat?], items: [GridItem<Part>])? {
+    private static func gridColumns<Part>(_ grid: StackLayoutGrid<Part>, cells: [StackLayoutGrid<Part>.Cell], width: CGFloat, measure: (Int, CGFloat, Bool) -> StackLayoutResult<Part>?) -> (widths: [CGFloat?], items: [GridItem<Part>])? {
         let columnCount = grid.columns.count
         guard columnCount > 0 else { return nil }
         let measurable = grid.children.indices.filter { !isSpacer(grid.children[$0].node) }
@@ -256,7 +257,7 @@ extension StackLayout {
             }
             for index in measurable {
                 let cell = cells[index]
-                guard cell.columnSpan == 1, case .fit = grid.columns[cell.column], let result = measure(index, proposal) else { continue }
+                guard cell.columnSpan == 1, case .fit = grid.columns[cell.column], let result = measure(index, proposal, false) else { continue }
                 widths[cell.column] = max(widths[cell.column] ?? 0, min(result.measure.size.width, proposal))
             }
             let fills = shown.filter { if case .fill = grid.columns[$0] { true } else { false } }
@@ -270,11 +271,13 @@ extension StackLayout {
                 let cell = cells[index]
                 let cellWidth = gridCellWidth(cell, columnWidths: widths, spacing: grid.columnSpacing)
                 let fitted: StackLayoutResult<Part>?
-                if cell.columnSpan == 1, case .fit = grid.columns[cell.column], let early = measure(index, proposal),
-                   abs(early.measure.size.width - cellWidth) < 0.5 || (!grid.children[index].node.isBox && early.measure.size.width <= cellWidth + 0.5) {
+                // コンテナは、マスの幅で測った結果だけを使う。広い幅で測ったコンテナは、その幅で中身を寄せていて、幅が同じでもマスの外に中身が残るため。
+                let measuredEarly = if cell.columnSpan == 1, case .fit = grid.columns[cell.column] { true } else { false }
+                if cell.columnSpan == 1, case .fit = grid.columns[cell.column], let early = measure(index, proposal, false),
+                   grid.children[index].node.isBox ? abs(proposal - cellWidth) < 0.5 : early.measure.size.width <= cellWidth + 0.5 {
                     fitted = early
                 } else {
-                    fitted = measure(index, cellWidth)
+                    fitted = measure(index, cellWidth, measuredEarly)
                 }
                 guard let result = fitted else { continue }
                 items.append((index, cell, result))

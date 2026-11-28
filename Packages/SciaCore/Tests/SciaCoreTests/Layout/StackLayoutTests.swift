@@ -555,6 +555,7 @@ struct StackLayoutJustificationTests {
     }
 
     /// 右に寄せる横並びは、余りを使う子が出ていなければ、子を右端に寄せる（名前を置かずに、時刻を右端に置く）。
+    /// 並びの幅は中身の幅で返す。中身に合わせる長さで置いたときに、寄せた分まで幅を取らないため。
     @Test func endJustifiedRowPacksToTheTrailingEdge() throws {
         let node = StackLayoutNode<Part>.stack(StackLayoutStack(axis: .horizontal, alignment: .firstBaseline, justification: .end, children: [
             StackLayoutChild(.part(.name), length: .fill),
@@ -566,6 +567,87 @@ struct StackLayoutJustificationTests {
         })
         let time = try #require(result.frames[.time])
         #expect(time.maxX == 300)
-        #expect(result.measure.size.width == 300)
+        #expect(result.measure.size.width == 30)
+    }
+
+    /// 「整列の基準にしない」を付けた、寄せた横並びは、中身の幅だけを取り、残りの最初の子の手前に置く。
+    @Test(arguments: [StackLayoutStack<Part>.Justification.center, .end])
+    func excludedJustifiedBoxTakesItsContentWidth(justification: StackLayoutStack<Part>.Justification) throws {
+        let box = StackLayoutNode<Part>.stack(StackLayoutStack(axis: .horizontal, justification: justification, children: [StackLayoutChild(.part(.time), length: .fit)]))
+        let node = StackLayoutNode<Part>.stack(StackLayoutStack(axis: .horizontal, children: [
+            StackLayoutChild(box, length: .fit, excludedFromAlignment: true),
+            StackLayoutChild(.part(.name), length: .fit),
+        ]))
+        let result = try #require(StackLayout.layout(node, width: 300) { part, width in
+            StackLayoutMeasure(size: CGSize(width: min(part == .name ? 50 : 40, width), height: 20))
+        })
+        let time = try #require(result.frames[.time])
+        let name = try #require(result.frames[.name])
+        #expect(time.maxX <= name.minX + 0.5)
+        #expect(time.width == 40)
+    }
+
+    /// 寄せた横並びを縦並びで囲み、それを中身に合わせる長さで置いても、中の部品は置いた枠の中に寄る。
+    @Test(arguments: [StackLayoutStack<Part>.Justification.center, .end])
+    func nestedJustifiedBoxStaysInItsFitSlot(justification: StackLayoutStack<Part>.Justification) throws {
+        let row = StackLayoutNode<Part>.stack(StackLayoutStack(axis: .horizontal, justification: justification, children: [StackLayoutChild(.part(.time), length: .fit)]))
+        let column = StackLayoutNode<Part>.stack(StackLayoutStack(axis: .vertical, children: [StackLayoutChild(row)]))
+        let node = StackLayoutNode<Part>.stack(StackLayoutStack(axis: .horizontal, children: [
+            StackLayoutChild(column, length: .fit),
+            StackLayoutChild(.part(.name), length: .fill, spacingBefore: 8),
+        ]))
+        let result = try #require(StackLayout.layout(node, width: 300) { part, width in
+            StackLayoutMeasure(size: CGSize(width: min(part == .name ? 50 : 30, width), height: 20))
+        })
+        let time = try #require(result.frames[.time])
+        #expect(time.minX == 0)
+        #expect(time.maxX == 30)
+        #expect(try #require(result.frames[.name]).minX == 38)
+    }
+
+    /// 右の余白のある、右に寄せた横並びを中身に合わせる長さで置いても、中の部品は余白の内側に収まる。
+    @Test func justifiedBoxWithTrailingPaddingKeepsItsContentInside() throws {
+        let box = StackLayoutNode<Part>.stack(StackLayoutStack(axis: .horizontal, justification: .end, children: [StackLayoutChild(.part(.time), length: .fit)]))
+        let node = StackLayoutNode<Part>.stack(StackLayoutStack(axis: .horizontal, children: [
+            StackLayoutChild(box, length: .fit, padding: StackLayoutInsets(top: 0, leading: 0, bottom: 0, trailing: 20)),
+            StackLayoutChild(.part(.name), length: .fill),
+        ]))
+        let result = try #require(StackLayout.layout(node, width: 100) { part, width in
+            StackLayoutMeasure(size: CGSize(width: min(part == .name ? 10 : 60, width), height: 20))
+        })
+        let time = try #require(result.frames[.time])
+        #expect(time.minX == 0)
+        #expect(time.maxX == 60)
+    }
+
+    /// 中央に揃えて伸ばした、寄せた横並びを狭い枠で並べ直しても、中の部品は伸ばした高さの中央に置く。
+    @Test func relaidStretchedBoxKeepsItsVerticalCenter() throws {
+        let box = StackLayoutNode<Part>.stack(StackLayoutStack(axis: .horizontal, alignment: .center, justification: .end, children: [StackLayoutChild(.part(.time), length: .fit)]))
+        let node = StackLayoutNode<Part>.stack(StackLayoutStack(axis: .horizontal, children: [
+            StackLayoutChild(box, length: .fit),
+            StackLayoutChild(.part(.name), length: .fill),
+        ]))
+        let result = try #require(StackLayout.layout(node, width: 300) { part, width in
+            part == .name ? StackLayoutMeasure(size: CGSize(width: width, height: 100)) : StackLayoutMeasure(size: CGSize(width: min(30, width), height: 20))
+        })
+        let time = try #require(result.frames[.time])
+        #expect(time.minX == 0)
+        #expect(time.midY == 50)
+    }
+
+    /// 中の部品に右の余白がある、右に寄せた横並びを中身に合わせる長さで置いても、部品は置いた枠の左から並ぶ。
+    @Test func justifiedBoxWithInnerPaddingIsRelaidInItsSlot() throws {
+        let box = StackLayoutNode<Part>.stack(StackLayoutStack(axis: .horizontal, justification: .end, children: [
+            StackLayoutChild(.part(.time), length: .fit, padding: StackLayoutInsets(top: 0, leading: 0, bottom: 0, trailing: 40)),
+        ]))
+        let node = StackLayoutNode<Part>.stack(StackLayoutStack(axis: .horizontal, children: [
+            StackLayoutChild(box, length: .fit),
+            StackLayoutChild(.part(.name), length: .fill),
+        ]))
+        let result = try #require(StackLayout.layout(node, width: 100) { part, width in
+            StackLayoutMeasure(size: CGSize(width: min(part == .name ? 10 : 30, width), height: 20))
+        })
+        let time = try #require(result.frames[.time])
+        #expect(time.minX == 0)
     }
 }

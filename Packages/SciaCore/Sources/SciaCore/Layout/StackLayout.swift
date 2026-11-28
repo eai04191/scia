@@ -34,6 +34,21 @@ public indirect enum StackLayoutNode<Part: Hashable & Sendable>: Sendable {
         case .part, .spacer: nil
         }
     }
+
+    /// 並べた幅で横の位置を決める子を、中に持つか。横並びの中央か右への寄せと、縦並びの中央か右への揃えが当たる。
+    /// これらは、測ったときより狭い枠に置くと、寄せた位置が測ったときの幅のまま残るので、置く幅で並べ直す（`StackLayout.relaid`）。
+    var placesByWidth: Bool {
+        switch self {
+        case .stack(let stack):
+            let own = switch stack.axis {
+            case .horizontal: stack.justification != .start
+            case .vertical: [.center, .end, .textBottom].contains(stack.alignment)
+            }
+            return own || stack.children.contains { $0.node.placesByWidth }
+        case .grid(let grid): return grid.children.contains { $0.node.placesByWidth }
+        case .part, .spacer: return false
+        }
+    }
 }
 
 extension StackLayoutNode {
@@ -475,6 +490,7 @@ public enum StackLayout {
                 natural = measured
                 let length = fixed.map { $0 + child.padding.horizontal } ?? natural.measure.size.width
                 var y = leading.line - stack.alignment.anchor(natural.measure)
+                var stretchTarget: CGFloat?
                 // コンテナは、残りの子のコンテナと同じく、並びの高さまで伸ばして並べ直す。
                 if child.node.isBox {
                     let top: CGFloat = stack.alignment.isLeading ? y : 0
@@ -482,8 +498,10 @@ public enum StackLayout {
                     if target > natural.measure.size.height + 0.5, let stretched = layout(child, width: proposed, height: target, measure: measure, replaying: true) {
                         natural = stretched
                         y = top
+                        stretchTarget = target
                     }
                 }
+                natural = relaid(natural, of: child, measuredWidth: proposed, slot: length, height: stretchTarget, measure: measure)
                 origin = CGPoint(x: cursor - length, y: y)
                 slot = CGRect(x: origin.x, y: 0, width: length, height: rowHeight)
                 cursor = origin.x - child.spacingBefore
@@ -641,6 +659,16 @@ public enum StackLayout {
 
     /// 子がコンテナなら、親が割り当てた幅`slot`（余白を除く）をコンテナの枠にして、コンテナのはみ出しの扱いをかける。コンテナの枠は、コンテナが自分で決めた幅ではなく、親が割り当てた幅で決まるため。
     /// 左端の基準から外した子を左へはみ出させて置いたコンテナでは、`slot`にはみ出させた幅を含めて渡す。外した子もコンテナの枠の中にあるものとして扱うため。
+    /// 測ったときの幅`measuredWidth`より狭い枠`slot`に置く、並べた幅で横の位置を決める子を持つコンテナ（`placesByWidth`）を、その幅で並べ直したもの。
+    /// 並べた結果は、測ったときに渡した幅で寄せ（横並びの寄せ方、縦並びの揃え方）を決めている。中身に合わせる長さで、測ったときより狭い枠に置くと、
+    /// 入れ子の中まで寄せた位置が測ったときの幅のまま残るため。寄せる子のないコンテナと、同じ幅で置くコンテナは、並べ直さない。結果が変わらないのに、入れ子で並べる回数と部品を測る回数が増えるため。
+    /// - Parameter height: 伸ばして並べたときに渡した高さ。伸ばしていなければnil。
+    static func relaid<Part>(_ result: StackLayoutResult<Part>, of child: StackLayoutChild<Part>, measuredWidth: CGFloat, slot: CGFloat, height: CGFloat?, measure: Measurer<Part>) -> StackLayoutResult<Part> {
+        guard child.node.placesByWidth, slot < measuredWidth - 0.5,
+              let relaid = layout(child, width: slot, height: height, measure: measure, replaying: true) else { return result }
+        return relaid
+    }
+
     static func fittingBox<Part>(_ result: StackLayoutResult<Part>, of child: StackLayoutChild<Part>, slot: CGFloat) -> StackLayoutResult<Part> {
         guard let overflow = child.node.overflow else { return result }
         var fitted = result.fitted(from: child.padding.leading, width: max(slot - child.padding.horizontal, 0), overflow: overflow)
@@ -737,6 +765,8 @@ public enum StackLayout {
             0
         }
         ys = ys.map { $0 + alignmentShift }
+        // 伸ばして並べ直した子に渡した高さ。狭い枠で並べ直すときも、同じ高さで伸ばす。
+        var stretchTargets: [Int: CGFloat] = [:]
         for position in shown.indices {
             let (index, result) = shown[position]
             let child = stack.children[index]
@@ -749,6 +779,7 @@ public enum StackLayout {
             if let stretched = layout(child, width: proposed[index] ?? result.measure.size.width, height: target, measure: measure, replaying: true) {
                 shown[position].1 = stretched
                 ys[position] = top
+                stretchTargets[index] = target
             }
         }
         var frames: [Part: CGRect] = [:]
@@ -766,7 +797,7 @@ public enum StackLayout {
             }
             // 割り当てた幅からはみ出した子も、後ろの子は割り当てた幅のすぐ後ろに置く。はみ出した中身は、コンテナの枠に届くまで後ろの子に重なる。
             let slot = stack.children[index].length.isFill ? fillWidth : assigned[index] ?? min(measured.measure.size.width, proposed[index] ?? measured.measure.size.width)
-            let result = fittingBox(measured, of: stack.children[index], slot: slot)
+            let result = fittingBox(relaid(measured, of: stack.children[index], measuredWidth: proposed[index] ?? slot, slot: slot, height: stretchTargets[index], measure: measure), of: stack.children[index], slot: slot)
             let placed = result.offsetBy(dx: x, dy: y)
             frames.merge(placed.frames) { $1 }
             overflows.merge(placed.overflows) { $1 }
@@ -797,7 +828,6 @@ public enum StackLayout {
                 slot.frame = slot.frame.offsetBy(dx: offset, dy: 0)
                 return slot
             }
-            x += offset * (stack.justification == .center ? 2 : 1)
         }
         // ベースラインで揃えた並びは、最初の子の字面を並びの上端にする。後ろの子の文字が大きくても、上の部品とのすき間と隣との揃えは最初の子で決め、大きい文字は上へはみ出させる。
         let firstTop = shown.first.map { first in ys[0] + first.1.measure.resolvedAlignmentTop }

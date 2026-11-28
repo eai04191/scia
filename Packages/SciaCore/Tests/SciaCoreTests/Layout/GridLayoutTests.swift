@@ -405,4 +405,48 @@ struct GridLayoutTests {
         })
         #expect(try #require(result.frames[.body]).minY >= #require(result.frames[.time]).maxY)
     }
+
+    /// 中身に合わせる列に置いた、寄せ方を中央にした横並びは、中身の幅だけを取る。渡された幅いっぱいを取ると、ほかの列の幅がなくなり、名前や本文が出ない。
+    @Test(arguments: [PostLayout.Justification.start, .center, .end])
+    func justifiedBoxInAFitColumnTakesItsContentWidth(justification: PostLayout.Justification) throws {
+        let wrapped = try #require(PostLayoutTree(.standard).wrapping(.part(.avatar), in: .horizontal))
+        let boxID = try #require(wrapped.location(of: .part(.avatar))).parent
+        var box = try #require(wrapped.item(boxID)?.box)
+        box.justification = justification
+        let layout = try #require(wrapped.setting(box, of: boxID)).layout
+        let result = try #require(StackLayout.layout(layout.stackNode { _ in 8 }, width: 300, measure: Self.measure))
+        let avatar = try #require(result.frames[.avatar])
+        #expect(avatar.minX == 0)
+        #expect(avatar.width == 40)
+        #expect(try #require(result.frames[.body]).width == 252)
+    }
+
+    /// 隣の子がアバターより低く、行の高さで伸ばし直さないときも、中身に合わせる列の寄せた横並びは、列の中に収まる。
+    @Test(arguments: [StackLayoutStack<PostLayoutPart>.Justification.center, .end])
+    func justifiedBoxBesideAShorterChildStaysInItsColumn(justification: StackLayoutStack<PostLayoutPart>.Justification) throws {
+        let box = Node.stack(StackLayoutStack(axis: .horizontal, justification: justification, children: [StackLayoutChild(.part(.avatar), length: .fit)]))
+        let grid = StackLayoutGrid<PostLayoutPart>(columns: [.fit, .fill], columnSpacing: 8, children: [
+            StackLayoutChild(box, length: .fit),
+            StackLayoutChild(.part(.name)),
+        ])
+        let result = try #require(StackLayout.layout(.grid(grid), width: 300, measure: Self.measure))
+        let avatar = try #require(result.frames[.avatar])
+        #expect(avatar.minX == 0)
+        #expect(avatar.maxX == 40)
+        #expect(try #require(result.frames[.name]).minX == 48)
+    }
+
+    /// 中身に合わせる列のコンテナをマスの幅で測り直しても、中の部品は、同じ幅では測り直さない。入れ子にすると、測る回数が段ごとに増えるため。
+    @Test func nestedFitGridsDoNotRemeasureParts() throws {
+        var node = Node.part(.avatar)
+        for _ in 0..<7 {
+            node = .grid(StackLayoutGrid(columns: [.fit], children: [StackLayoutChild(node)]))
+        }
+        var widths: [CGFloat] = []
+        _ = StackLayout.layout(node, width: 300) { part, width in
+            widths.append(width)
+            return StackLayoutMeasure(size: CGSize(width: min(width, 40), height: 40))
+        }
+        #expect(widths.count == Set(widths).count, "同じ幅で測り直した: \(widths)")
+    }
 }
