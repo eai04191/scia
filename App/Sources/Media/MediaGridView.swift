@@ -308,10 +308,14 @@ final class MediaTileView: UIButton, MediaViewerSource {
     private var settings: AppSettings { traitCollection.appSettings }
     private var dynamicRangeGeneration = 0
     private let tuning: TuningStore
+    private let unfetchedMemory: UnfetchedMediaMemory
     private let thumbnailView = FocusCroppedImageView()
     private let decorationView = MediaTileDecorationView()
     private var loadTask: Task<Void, Never>?
     private var attachment: MediaAttachment?
+    /// 渡された添付ファイル。自分のサーバーにないもので読めた先を記録していれば、`attachment`はその先にしたもの。
+    private var appliedAttachment: MediaAttachment?
+    private var unfetchedGeneration = 0
     /// メディアのメニュー。サムネイルはボタンで、タイムラインの行のコンテキストメニューが届かないため、自分で受ける。
     private var menuInteraction: MediaMenuInteraction?
     private var isCovered = false
@@ -334,9 +338,10 @@ final class MediaTileView: UIButton, MediaViewerSource {
         let aspectRatio: Double?
     }
 
-    init(store: MediaImageStore<UIImage>, tuning: TuningStore = AppDependencies.tuning) {
+    init(store: MediaImageStore<UIImage>, tuning: TuningStore = AppDependencies.tuning, unfetchedMemory: UnfetchedMediaMemory = AppDependencies.unfetchedMediaMemory) {
         self.store = store
         self.tuning = tuning
+        self.unfetchedMemory = unfetchedMemory
         super.init(frame: .zero)
         backgroundColor = .secondarySystemFill
         layer.cornerRadius = MediaGridView.cornerRadius
@@ -355,6 +360,7 @@ final class MediaTileView: UIButton, MediaViewerSource {
         followDynamicRanges()
         registerForTraitChanges([AppSettingsTrait.self]) { (self: Self, _) in
             self.followDynamicRanges()
+            self.followUnfetchedMemory()
         }
         followSymbolSizing()
         menuInteraction = MediaMenuInteraction(on: self, wholeImage: { [weak self] in self?.loadedThumbnail }, open: { [weak self] in
@@ -543,9 +549,36 @@ final class MediaTileView: UIButton, MediaViewerSource {
     }
 
     func apply(_ attachment: MediaAttachment?, hiddenCount: Int, isCovered: Bool, policy: MediaThumbnailPolicy) {
-        self.attachment = attachment
+        appliedAttachment = attachment
         self.isCovered = isCovered
         self.policy = policy
+        self.hiddenCount = hiddenCount
+        followUnfetchedMemory(showsAnyway: true)
+    }
+
+    /// 自分のサーバーにない添付ファイルは、読めた先を記録していればその種類で描く。ビューアで読めたら、出ているタイルもすぐ再描画する。
+    /// 元のサーバーから読めた先は、設定の「元のサーバーから読み込む」がオンの間だけ使う。設定が替わっても再描画する。
+    /// - Parameter showsAnyway: 読めた先が変わらなくても再描画する。ぼかしや隠した枚数が替わったときのため。
+    private func followUnfetchedMemory(showsAnyway: Bool = false) {
+        unfetchedGeneration += 1
+        followUnfetchedMemory(of: settings, generation: unfetchedGeneration, showsAnyway: showsAnyway)
+    }
+
+    private func followUnfetchedMemory(of settings: AppSettings, generation: Int, showsAnyway: Bool) {
+        guard generation == unfetchedGeneration else { return }
+        let resolved = withObservationTracking {
+            appliedAttachment.map { unfetchedMemory.resolving($0, asksOrigin: settings.loadsUnfetchedMediaFromOrigin) }
+        } onChange: { [weak self] in
+            Task(.withoutRequests) { @MainActor in
+                self?.followUnfetchedMemory(of: settings, generation: generation, showsAnyway: false)
+            }
+        }
+        guard showsAnyway || resolved != attachment else { return }
+        show(resolved)
+    }
+
+    private func show(_ attachment: MediaAttachment?) {
+        self.attachment = attachment
         showsMovingImage = attachment?.type == .video || attachment?.type == .gifv
         thumbnailView.focus = attachment?.meta?.focus
         setNeedsLayout()
@@ -553,7 +586,6 @@ final class MediaTileView: UIButton, MediaViewerSource {
         let isOverImage = (!isCovered && Self.hasThumbnail(attachment)) || attachment.blurhash != nil
         symbol = Self.symbolName(of: attachment.type).map { MediaTileDecoration.Symbol(name: $0, isOverImage: isOverImage) }
         showsPlay = attachment.type == .video
-        self.hiddenCount = hiddenCount
         accessibilityParts = (attachment.type.displayName, attachment.description)
         marks = MediaBadgeView.marks(hasDescription: !(attachment.description?.isEmpty ?? true), kind: attachment.type)
         updateDecoration()
@@ -566,6 +598,8 @@ final class MediaTileView: UIButton, MediaViewerSource {
     func applyLocal(thumbnail: UIImage?, kind: MediaAttachment.Kind?, description: String) {
         loadTask?.cancel()
         loadTask = nil
+        unfetchedGeneration += 1
+        appliedAttachment = nil
         attachment = nil
         source = nil
         showsMovingImage = kind == .video

@@ -1,4 +1,5 @@
 public import Foundation
+import Observation
 import os
 
 /// 自分のサーバーがコピーを持っていない、ほかのサーバーの添付ファイル（種類が`unknown`）を、ビューアで開けるようにする（docs/unfetched-media.md）。
@@ -120,8 +121,8 @@ public struct UnfetchedMediaState: Equatable, Sendable {
     }
 
     public enum Presentation: Equatable, Sendable {
-        /// この添付ファイルとして、その種類のページで開く。
-        case open(MediaAttachment)
+        /// 読めた先で、その種類のページで開く。
+        case open(UnfetchedMediaFile)
         case status(Status)
     }
 
@@ -141,11 +142,11 @@ public struct UnfetchedMediaState: Equatable, Sendable {
 
     public var presentation: Presentation {
         if loadsFromOrigin, case .displayable(let head) = origin {
-            return .open(attachment.replacingFile(with: head))
+            return .open(UnfetchedMediaFile(head: head, source: .origin))
         }
         // 「元のサーバーから読み込む」が選択されたあとは、元のサーバーの応答を待っている間は自分のサーバーで開かない。元のサーバーが読めなければ開く。
         if case .displayable(let head) = ownServer, !loadsFromOrigin || originButton.isEnabled == false {
-            return .open(attachment.replacingFile(with: head))
+            return .open(UnfetchedMediaFile(head: head, source: .ownServer))
         }
         let message: String? = switch ownServer {
         // 自分のサーバーから読めていれば、上で開いている。
@@ -162,6 +163,50 @@ public struct UnfetchedMediaState: Equatable, Sendable {
         case .displayable(let head): OriginButton(title: MediaViewerTexts.loadFromOrigin(head), isWaiting: false, isEnabled: true)
         case .undisplayable, .unreachable: OriginButton(title: MediaViewerTexts.originLoadFailed, isWaiting: false, isEnabled: false)
         }
+    }
+}
+
+/// 自分のサーバーにない添付ファイルを読めた先。
+public struct UnfetchedMediaFile: Equatable, Sendable {
+    public enum Source: Equatable, Sendable {
+        case ownServer
+        case origin
+    }
+
+    public let head: MediaFileHead
+    public let source: Source
+
+    public init(head: MediaFileHead, source: Source) {
+        self.head = head
+        self.source = source
+    }
+}
+
+/// 自分のサーバーにない添付ファイルを読めた先を、アプリを起動している間だけ記録する。次にビューアで開くときは問い合わせずにその先で開き、タイムラインのタイルもその種類で描く（docs/unfetched-media.md）。
+/// 自分のサーバーにあるかどうかは時間で変わるので、起動し直したら問い合わせ直す。
+@MainActor
+@Observable
+public final class UnfetchedMediaMemory {
+    private var files: [URL: UnfetchedMediaFile] = [:]
+
+    public init() {}
+
+    public func remember(_ file: UnfetchedMediaFile, for attachment: MediaAttachment) {
+        guard let key = Self.key(of: attachment) else { return }
+        files[key] = file
+    }
+
+    /// 記録した先で読む添付ファイル。記録していなければ、そのまま返す。
+    /// - Parameter asksOrigin: 設定の「元のサーバーから読み込む」。オフなら、元のサーバーから読めた先は使わず、元のサーバーへ通信しない。
+    public func resolving(_ attachment: MediaAttachment, asksOrigin: Bool) -> MediaAttachment {
+        guard let key = Self.key(of: attachment), let file = files[key], asksOrigin || file.source == .ownServer else { return attachment }
+        return attachment.replacingFile(with: file.head)
+    }
+
+    /// 自分のサーバーの`url`はホストと添付ファイルのIDを含むので、別のサーバーのアカウントの添付ファイルと取り違えない。
+    private static func key(of attachment: MediaAttachment) -> URL? {
+        guard case .unknown = attachment.type else { return nil }
+        return attachment.url ?? attachment.remoteUrl
     }
 }
 

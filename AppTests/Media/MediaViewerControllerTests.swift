@@ -897,11 +897,12 @@ struct MediaViewerControllerTests {
         let proxy = try #require(URL(string: "https://home.example/media_proxy/1/original"))
         let transport = HeadTransport([proxy: (200, "audio/mpeg")])
         let page = UnsupportedPageController(item: MediaViewerItem(Self.unfetched(url: proxy)), resolver: UnfetchedMediaResolver(client: HTTPClient(transport: transport)), asksOrigin: false)
-        var resolved: [MediaAttachment] = []
-        page.onResolve = { resolved.append($0) }
+        var resolved: [UnfetchedMediaFile] = []
+        page.onResolve = { resolved.append($1) }
         page.loadViewIfNeeded()
         try await waitUntil { !resolved.isEmpty }
-        #expect(resolved.map(\.type) == [.audio])
+        #expect(resolved.map(\.head.kind) == [.audio])
+        #expect(resolved.map(\.source) == [.ownServer])
         #expect(transport.requestedURLs == [proxy])
     }
 
@@ -911,16 +912,30 @@ struct MediaViewerControllerTests {
         let origin = try #require(URL(string: "https://origin.example/1.mp3"))
         let transport = HeadTransport([proxy: (404, "text/html"), origin: (200, "audio/mpeg")])
         let page = UnsupportedPageController(item: MediaViewerItem(Self.unfetched(url: proxy, remote: origin)), resolver: UnfetchedMediaResolver(client: HTTPClient(transport: transport)), asksOrigin: true)
-        var resolved: [MediaAttachment] = []
-        page.onResolve = { resolved.append($0) }
+        var resolved: [UnfetchedMediaFile] = []
+        page.onResolve = { resolved.append($1) }
         page.loadViewIfNeeded()
         #expect(button(titled: "元のサーバーから読み込む", in: page.view)?.isHidden == false)
         let load = "元のサーバーから読み込む（音声）"
         try await waitUntil { self.button(titled: load, in: page.view) != nil }
         #expect(resolved.isEmpty)
         try #require(button(titled: load, in: page.view)).sendActions(for: .primaryActionTriggered)
-        #expect(resolved.map(\.type) == [.audio])
-        #expect(resolved.map(\.url) == [origin])
+        #expect(resolved.map(\.head.kind) == [.audio])
+        #expect(resolved.map(\.head.url) == [origin])
+        #expect(resolved.map(\.source) == [.origin])
+    }
+
+    /// 前に読めた先を記録していれば、もう一度開いたときは問い合わせずにその種類のページで開く。元のサーバーから読めた先は、設定がオフなら使わない。
+    @Test(arguments: [(true, MediaAttachment.Kind.audio), (false, .unknown("unknown"))])
+    func rememberedUnfetchedFileOpensDirectly(asksOrigin: Bool, expected: MediaAttachment.Kind) throws {
+        let proxy = try #require(URL(string: "https://home.example/media_proxy/1/original"))
+        let origin = try #require(URL(string: "https://origin.example/1.mp3"))
+        let attachment = Self.unfetched(url: proxy, remote: origin)
+        let memory = UnfetchedMediaMemory()
+        memory.remember(UnfetchedMediaFile(head: MediaFileHead(url: origin, kind: .audio, byteCount: nil), source: .origin), for: attachment)
+        settings.loadsUnfetchedMediaFromOrigin = asksOrigin
+        let viewer = MediaViewerController(attachments: [attachment], startIndex: 0, store: .offline, dragToDismiss: drag, timing: timing, settings: settings, unfetchedMemory: memory, sourceTile: { _ in nil })
+        #expect(viewer.currentItem.kind == expected)
     }
 
     /// 投稿欄から開いた添付ファイルは、項目のIDが下書きのIDで、差し替えても当たらないため、問い合わせない。

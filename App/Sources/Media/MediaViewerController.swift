@@ -22,6 +22,7 @@ final class MediaViewerController: UIViewController {
     private let store: MediaImageStore<UIImage>
     /// 自分のサーバーにない添付ファイルの、読める先を問い合わせる。
     private let unfetchedMedia = AppDependencies.unfetchedMedia
+    private let unfetchedMemory: UnfetchedMediaMemory
     /// HDRのメディアを描く明るさを読む設定。
     private let settings: AppSettings
     private let pageController = UIPageViewController(transitionStyle: .scroll, navigationOrientation: .horizontal, options: [.interPageSpacing: 16])
@@ -173,11 +174,13 @@ final class MediaViewerController: UIViewController {
         transfers: MediaTransferCenter? = nil,
         subject: OperationStatus.Subject? = nil,
         settings: AppSettings,
+        unfetchedMemory: UnfetchedMediaMemory = AppDependencies.unfetchedMediaMemory,
         sourceTile: @escaping @MainActor (String) -> (any MediaViewerSource)?
     ) {
         precondition(items.indices.contains(startIndex), "開く添付ファイルの位置が範囲外です")
         self.items = items
         self.settings = settings
+        self.unfetchedMemory = unfetchedMemory
         self.draftEditing = editing
         self.store = store
         self.transfers = transfers
@@ -204,10 +207,12 @@ final class MediaViewerController: UIViewController {
         transfers: MediaTransferCenter? = nil,
         subject: OperationStatus.Subject? = nil,
         settings: AppSettings,
+        unfetchedMemory: UnfetchedMediaMemory = AppDependencies.unfetchedMediaMemory,
         sourceTile: @escaping @MainActor (MediaAttachment.ID) -> (any MediaViewerSource)?
     ) {
         self.init(
-            items: attachments.map(MediaViewerItem.init),
+            // 自分のサーバーにない添付ファイルで、前に読めた先を記録していれば、問い合わせずにその先で開く。
+            items: attachments.map { MediaViewerItem(unfetchedMemory.resolving($0, asksOrigin: settings.loadsUnfetchedMediaFromOrigin)) },
             startIndex: startIndex,
             store: store,
             dragToDismiss: dragToDismiss,
@@ -215,6 +220,7 @@ final class MediaViewerController: UIViewController {
             transfers: transfers,
             subject: subject,
             settings: settings,
+            unfetchedMemory: unfetchedMemory,
             sourceTile: sourceTile
         )
     }
@@ -672,7 +678,7 @@ final class MediaViewerController: UIViewController {
             UnsupportedPageController(item: item, resolver: unfetchedMedia, asksOrigin: settings.loadsUnfetchedMediaFromOrigin)
         }
         if let unsupported = page as? UnsupportedPageController {
-            unsupported.onResolve = { [weak self] attachment in self?.openUnfetched(attachment) }
+            unsupported.onResolve = { [weak self] attachment, file in self?.openUnfetched(attachment, at: file) }
         }
         page.index = index
         page.onSingleTap = { [weak self] in self?.toggleChrome() }
@@ -717,10 +723,18 @@ final class MediaViewerController: UIViewController {
         close()
     }
 
-    /// 自分のサーバーにない添付ファイルの読める先が分かったので、その種類のページで開き直す。
-    private func openUnfetched(_ attachment: MediaAttachment) {
+    /// 自分のサーバーにない添付ファイルの読める先が分かったので、記録してから、その種類のページで開き直す。
+    private func openUnfetched(_ attachment: MediaAttachment, at file: UnfetchedMediaFile) {
+        unfetchedMemory.remember(file, for: attachment)
         resolvedUnfetchedIDs.insert(attachment.id)
-        update(items: [MediaViewerItem(attachment)])
+        update(items: [MediaViewerItem(attachment.replacingFile(with: file.head))])
+        // 開く動きやドラッグから戻す動きの途中なら、複製は作り直す前のページに合わせて画像を追わないままなので、作り直したページの画像を追わせる。
+        // 追わないと、動き終えてページを出したところで画像に1コマで替わる。
+        guard !morph.isHidden, let page = pages[currentIndex] else { return }
+        morphFollowsPage = page.drawsImage
+        if morphFollowsPage, let image = page.transitionImage {
+            morph.setImage(image, crossfadeDuration: timing.closeDuration)
+        }
     }
 
     /// 中身を描くページの種類。
@@ -1682,17 +1696,19 @@ extension MediaViewerController {
             page.stopResolving()
         }
         let tile = currentTile
+        let resolvedWhileOpen = resolvedUnfetchedIDs.contains(currentItem.id)
         if morph.isHidden {
             showMorph(frame: presentedContentFrame(in: view), cornerRadius: 0, tile: tile, decorationAlpha: 0, copiesPageOverlay: true)
         } else {
-            if tile !== hiddenTile?.source {
-                // 左右の切り替えで戻り先が変わっていたら、重ねた表示をその戻り先のものに載せ直す。
+            // 左右の切り替えで戻り先が変わっていたら、重ねた表示をその戻り先のものに載せ直す。
+            // 開いている間に読めた先が分かった添付ファイルは、タイルがファイルのアイコンからその種類の表示で再描画しているので、載せ直す。
+            if tile !== hiddenTile?.source || resolvedWhileOpen {
                 attachDecoration(from: tile, alpha: morphDecoration?.alpha ?? 0)
             }
             hide(tile)
         }
-        if resolvedUnfetchedIDs.contains(currentItem.id), let tile, tile.showsAttachment(currentItem.id) {
-            // タイルは読み込んだ画像ではなく、ぼかしとファイルのアイコンを描いている。戻るあいだに複製もタイルの画像へ薄く入れ替え、着地で1コマで替わらないようにする。
+        if resolvedWhileOpen, let tile, tile.showsAttachment(currentItem.id) {
+            // タイルはサムネイルを読み終えていなければぼかしを描いている。戻るあいだに複製もタイルの画像へ薄く入れ替え、着地で1コマで替わらないようにする。
             morph.setImage(tile.thumbnailImage, crossfadeDuration: timing.closeDuration)
         }
         guard let window = view.window else {
@@ -3272,8 +3288,8 @@ final class UnsupportedPageController: MediaPageController {
     private let asksOrigin: Bool
     private var probeTasks: [Task<Void, Never>] = []
     private var unfetched: UnfetchedMediaState?
-    /// 開ける添付ファイルが分かった。ビューアが、その種類のページに作り直す。
-    var onResolve: ((MediaAttachment) -> Void)?
+    /// 開ける先が分かった。ビューアが、その種類のページに作り直す。
+    var onResolve: ((MediaAttachment, UnfetchedMediaFile) -> Void)?
 
     /// - Parameters:
     ///   - resolver: nilなら問い合わせず、表示できないことだけを出す。
@@ -3319,9 +3335,9 @@ final class UnsupportedPageController: MediaPageController {
     private func render(animated: Bool) {
         guard let unfetched else { return }
         switch unfetched.presentation {
-        case .open(let resolved):
+        case .open(let file):
             stopResolving()
-            onResolve?(resolved)
+            onResolve?(unfetched.attachment, file)
         case .status(let status):
             let originButton = status.originButton.map { button in
                 MediaStatusView.OriginButton(title: button.title, isWaiting: button.isWaiting, isEnabled: button.isEnabled) { [weak self] in

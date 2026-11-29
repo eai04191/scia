@@ -64,8 +64,8 @@ struct UnfetchedMediaTests {
         (nil, .displayable(originHead), status(nil, button: readyButton)),
         (nil, .unreachable, status(nil, button: failedButton)),
         (nil, .undisplayable, status(nil, button: failedButton)),
-        (.displayable(ownHead), nil, .open(attachment.replacingFile(with: ownHead))),
-        (.displayable(ownHead), .displayable(originHead), .open(attachment.replacingFile(with: ownHead))),
+        (.displayable(ownHead), nil, .open(UnfetchedMediaFile(head: ownHead, source: .ownServer))),
+        (.displayable(ownHead), .displayable(originHead), .open(UnfetchedMediaFile(head: ownHead, source: .ownServer))),
         (.undisplayable, .displayable(originHead), status("このファイルはアプリで表示できません", button: readyButton)),
         (.unreachable, nil, status("このサーバーで読み込めませんでした", button: waitingButton)),
         (.unreachable, .displayable(originHead), status("このサーバーで読み込めませんでした", button: readyButton)),
@@ -80,7 +80,7 @@ struct UnfetchedMediaTests {
 
     @Test(arguments: [
         (nil, status(nil, button: nil)),
-        (.displayable(ownHead), .open(attachment.replacingFile(with: ownHead))),
+        (.displayable(ownHead), .open(UnfetchedMediaFile(head: ownHead, source: .ownServer))),
         (.undisplayable, status("このファイルはアプリで表示できません", button: nil)),
         (.unreachable, status("このサーバーで読み込めませんでした", button: nil)),
     ] as [(UnfetchedMediaResolver.Probe?, UnfetchedMediaState.Presentation)])
@@ -98,7 +98,7 @@ struct UnfetchedMediaTests {
         state.receiveOwnServer(.displayable(Self.ownHead))
         #expect(state.presentation == Self.status(nil, button: Self.waitingButton))
         state.receiveOrigin(.displayable(Self.originHead))
-        #expect(state.presentation == .open(Self.attachment.replacingFile(with: Self.originHead)))
+        #expect(state.presentation == .open(UnfetchedMediaFile(head: Self.originHead, source: .origin)))
     }
 
     /// 選択したあとに元のサーバーが読めないと分かったら、選択する前に分かったときと同じく、選択できないボタンにする。
@@ -125,7 +125,41 @@ struct UnfetchedMediaTests {
         state.loadFromOrigin()
         state.receiveOwnServer(.displayable(Self.ownHead))
         state.receiveOrigin(.unreachable)
-        #expect(state.presentation == .open(Self.attachment.replacingFile(with: Self.ownHead)))
+        #expect(state.presentation == .open(UnfetchedMediaFile(head: Self.ownHead, source: .ownServer)))
+    }
+
+    // MARK: 読めた先を記録する
+
+    /// 記録した先で読み、元のサーバーから読めた先は設定がオフなら使わない。オフで元のサーバーへ通信しないため。
+    @Test(arguments: [
+        (UnfetchedMediaFile.Source.ownServer, false, true),
+        (.ownServer, true, true),
+        (.origin, true, true),
+        (.origin, false, false),
+    ])
+    @MainActor
+    func memoryResolvesRememberedFile(source: UnfetchedMediaFile.Source, asksOrigin: Bool, resolves: Bool) {
+        let memory = UnfetchedMediaMemory()
+        let head = source == .origin ? Self.originHead : Self.ownHead
+        memory.remember(UnfetchedMediaFile(head: head, source: source), for: Self.attachment)
+        let resolved = memory.resolving(Self.attachment, asksOrigin: asksOrigin)
+        #expect(resolved == (resolves ? Self.attachment.replacingFile(with: head) : Self.attachment))
+    }
+
+    /// 同じIDでも、別のサーバーの添付ファイルには使わない。IDはサーバーごとに振られるため。
+    @Test @MainActor func memoryKeepsServersApart() {
+        let memory = UnfetchedMediaMemory()
+        memory.remember(UnfetchedMediaFile(head: Self.ownHead, source: .ownServer), for: Self.attachment)
+        let other = MediaAttachment(id: "1", type: .unknown("unknown"), url: URL(string: "https://other.example/media_proxy/1/original")!, previewUrl: nil, remoteUrl: Self.origin)
+        #expect(memory.resolving(other, asksOrigin: true) == other)
+    }
+
+    /// 自分のサーバーから読めたら、前に元のサーバーから読めた先より優先する。設定をオフにしても開けるため。
+    @Test @MainActor func memoryPrefersLatestFile() {
+        let memory = UnfetchedMediaMemory()
+        memory.remember(UnfetchedMediaFile(head: Self.originHead, source: .origin), for: Self.attachment)
+        memory.remember(UnfetchedMediaFile(head: Self.ownHead, source: .ownServer), for: Self.attachment)
+        #expect(memory.resolving(Self.attachment, asksOrigin: false) == Self.attachment.replacingFile(with: Self.ownHead))
     }
 
     @Test func leavesSizeOutWithoutContentLength() {
