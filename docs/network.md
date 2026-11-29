@@ -8,6 +8,7 @@
 - URLSessionを使うのは`URLSessionTransport`だけにする。ほかの場所でURLSessionを直接使う書き方は、`make lint`の`url_session_outside_network_layer`で止める
 - httpとhttps（WebSocketはwsとwssも）以外のURLは送らない。URLSessionは`file:`や`data:`も読めるため、サーバーが返したURLで端末のファイルを読みに行かないようにする。デバッグのダミー投稿の`data:`のURLは、デバッグ用の障害の差し込み（`FaultInjectingTransport`）が返す
 - 動画の再生（`AVPlayerItem(url:)`）だけは、この入口に通さない。AVFoundationが、範囲を区切って読む長さやプリフェッチの量を自分で決めて読むため。通すには独自のスキームで受けて中身をすべてこちらで返す仕組み（`AVAssetResourceLoader`）が要り、シークやプリフェッチを作り直すことになる。再生は使う人が開いたときだけの通信なので、外れるのは自動の通信を止める決まりだけで済む
+- HEADは転送先でもHEADのまま送る。URLSessionは303の転送先へGETに変えて送り、本文まで受け取るため
 
 ## 通信の目的
 

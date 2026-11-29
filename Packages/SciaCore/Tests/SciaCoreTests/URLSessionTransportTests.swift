@@ -144,6 +144,21 @@ struct URLSessionTransportTests {
         await #expect(throws: URLError(.unsupportedURL)) { _ = try await URLSessionTransport().download(request, limit: 1_024) { _ in } }
     }
 
+    /// 303で転送されても、HEADのまま送る。URLSessionは転送先へGETに変えて送り、本文まで受け取る。
+    @Test func keepsHeadAcrossSeeOther() async throws {
+        let file = try await LocalHTTPServer(response: Self.response(status: 200, headers: "Content-Type: image/jpeg\r\n", body: "", length: true))
+        defer { file.stop() }
+        let redirect = try await LocalHTTPServer(response: Self.response(status: 303, headers: "Location: \(file.url.absoluteString)\r\n", body: "", length: true))
+        defer { redirect.stop() }
+        var request = URLRequest(url: redirect.url)
+        request.httpMethod = "HEAD"
+
+        let (_, response) = try await URLSessionTransport().open(request, limit: 0)
+
+        #expect(response.url == file.url)
+        #expect(file.methods == ["HEAD"])
+    }
+
     /// - Parameter length: falseなら`Content-Length`を付けず、接続を閉じて本文の終わりを知らせる。
     private static func response(status: Int, headers: String = "", body: String, length: Bool) -> Data {
         let lengthHeader = length ? "Content-Length: \(body.utf8.count)\r\n" : ""
@@ -165,7 +180,11 @@ struct URLSessionTransportTests {
 private final class LocalHTTPServer: Sendable {
     private let listener: NWListener
     private let connections = HTTPConnections()
+    private let receivedMethods = ReceivedMethods()
     let url: URL
+
+    /// 受け取ったリクエストのメソッド。受け取った順。
+    var methods: [String] { receivedMethods.value.withLock { $0 } }
 
     init(response: Data, closesAfterResponse: Bool = true) async throws {
         let queue = DispatchQueue(label: "LocalHTTPServer")
@@ -174,10 +193,13 @@ private final class LocalHTTPServer: Sendable {
         let listener = try NWListener(using: parameters)
         self.listener = listener
         let connections = connections
+        let receivedMethods = receivedMethods
         listener.newConnectionHandler = { connection in
             connections.value.withLock { $0.append(connection) }
             connection.start(queue: queue)
-            connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { _, _, _, _ in
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, _, _ in
+                let method = String(decoding: data ?? Data(), as: UTF8.self).prefix { $0 != " " }
+                receivedMethods.value.withLock { $0.append(String(method)) }
                 connection.send(content: response, completion: .contentProcessed { _ in
                     if closesAfterResponse { connection.cancel() }
                 })
@@ -216,4 +238,8 @@ private final class LocalHTTPServer: Sendable {
 
 private final class HTTPConnections: Sendable {
     let value = Mutex<[NWConnection]>([])
+}
+
+private final class ReceivedMethods: Sendable {
+    let value = Mutex<[String]>([])
 }

@@ -74,6 +74,7 @@ enum SettingKeyRegistry {
             Keys.usesDynamicProfileAccent: .bool,
             Keys.isAutoTranslationEnabled: .bool,
             Keys.ignoresUselessAltText: .bool,
+            Keys.loadsUnfetchedMediaFromOrigin: .bool,
             // 言語の識別子。選べる言語は端末で変わるので、選べる値を決めない。
             Keys.autoTranslationTarget: SettingKeySpec(kinds: [.text, .none], values: nil),
             Keys.insertionMotion: .choice(InsertionMotion.self),

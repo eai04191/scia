@@ -87,6 +87,9 @@ enum AppDependencies {
     /// APIの外の通信（画像、ファイル、fxtwitter、リンク先のページ）とログインの入口。ホストごとに止める門を、アプリで共有する。
     nonisolated static let http = HTTPClient(transport: transport)
 
+    /// 自分のサーバーにない添付ファイルの、読める先を問い合わせる（docs/unfetched-media.md）。
+    nonisolated static let unfetchedMedia = UnfetchedMediaResolver(client: http)
+
     /// 画像を、APIの外のURLから取得する。2xx以外の応答の本文を、画像として渡さない。
     nonisolated static let remoteFetch = RemoteFetch(client: http)
 

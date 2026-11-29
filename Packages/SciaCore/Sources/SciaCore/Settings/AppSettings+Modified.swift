@@ -122,6 +122,7 @@ extension AppSettings {
         case .viewerMediaDynamicRange: [Keys.viewerMediaDynamicRange]
         case .originalThumbnailsOnExpensiveNetwork: [Keys.usesOriginalThumbnailsOnExpensiveNetwork]
         case .expandsXPosts: [Keys.expandsXPosts]
+        case .unfetchedMediaFromOrigin: [Keys.loadsUnfetchedMediaFromOrigin]
         case .profilePinned: [Keys.separatesProfilePinned]
         case .profileFeaturedTags: [Keys.showsProfileFeaturedTags]
         case .profileEndorsements: [Keys.showsProfileEndorsements]

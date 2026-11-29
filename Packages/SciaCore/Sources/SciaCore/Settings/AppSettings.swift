@@ -130,6 +130,13 @@ public final class AppSettings {
         set { write(.bool(newValue), Keys.expandsXPosts) }
     }
 
+    /// 自分のサーバーにない添付ファイルを、ビューアで開いたときに元のサーバーへ問い合わせ、読み込むボタンを出す（docs/unfetched-media.md）。
+    /// 元のサーバーに通信するので、既定はオフにし、組み込みのプリセットはこの値を持たない（docs/preset.md）。
+    public var loadsUnfetchedMediaFromOrigin: Bool {
+        get { bool(Keys.loadsUnfetchedMediaFromOrigin, default: false) }
+        set { write(.bool(newValue), Keys.loadsUnfetchedMediaFromOrigin) }
+    }
+
     /// タイムラインの本文を自動で訳す（docs/auto-translation.md）。
     public var isAutoTranslationEnabled: Bool {
         get { bool(Keys.isAutoTranslationEnabled, default: false) }
@@ -1220,6 +1227,7 @@ public final class AppSettings {
         static let usesOriginalThumbnailsOnExpensiveNetwork = "usesOriginalThumbnailsOnExpensiveNetwork"
         static let showsStatusBarTicker = "showsStatusBarTicker"
         static let expandsXPosts = "expandsXPosts"
+        static let loadsUnfetchedMediaFromOrigin = "loadsUnfetchedMediaFromOrigin"
         static let profileNoteLength = "profileNoteLength"
         static let separatesProfilePinned = "separatesProfilePinned"
         static let showsProfileFeaturedTags = "showsProfileFeaturedTags"

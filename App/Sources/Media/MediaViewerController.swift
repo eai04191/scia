@@ -20,6 +20,8 @@ final class MediaViewerController: UIViewController {
     /// 投稿欄で選んだメディアを開いたときの操作。投稿の添付ファイルを見るときはnil。
     private let draftEditing: Editing?
     private let store: MediaImageStore<UIImage>
+    /// 自分のサーバーにない添付ファイルの、読める先を問い合わせる。
+    private let unfetchedMedia = AppDependencies.unfetchedMedia
     /// HDRのメディアを描く明るさを読む設定。
     private let settings: AppSettings
     private let pageController = UIPageViewController(transitionStyle: .scroll, navigationOrientation: .horizontal, options: [.interPageSpacing: 16])
@@ -84,6 +86,8 @@ final class MediaViewerController: UIViewController {
     private var motion = Motion.idle
     private let timing: Timing
     private let sourceTile: @MainActor (String) -> (any MediaViewerSource)?
+    /// 自分のサーバーにないため、開いてから読める先が分かった添付ファイル。タイムラインのタイルはファイルのアイコンのまま画像を描かない。
+    private var resolvedUnfetchedIDs: Set<MediaAttachment.ID> = []
     /// 複製を動かしている間、タイムラインのサムネイルを隠している取り分。画像がそこへ戻っていく途中で消えて見えないよう、動かし始めから隠す。
     private var hiddenTile: ViewerConcealment?
     /// 開く途中と、開く途中でつかんでから複製を手前へ寄せ終えるまで、複製をタイムラインのバーの手前と奥に描き分ける。
@@ -664,7 +668,11 @@ final class MediaViewerController: UIViewController {
         let page: MediaPageController = switch Self.pageKind(of: item) {
         case .image: ImagePageController(item: item, store: store, preview: imageSource(of: item.id)?.loadedThumbnail ?? item.localThumbnail)
         case .player: PlayerPageController(item: item, preview: imageSource(of: item.id)?.loadedThumbnail ?? item.localThumbnail)
-        case .unsupported: UnsupportedPageController(item: item)
+        case .unsupported:
+            UnsupportedPageController(item: item, resolver: unfetchedMedia, asksOrigin: settings.loadsUnfetchedMediaFromOrigin)
+        }
+        if let unsupported = page as? UnsupportedPageController {
+            unsupported.onResolve = { [weak self] attachment in self?.openUnfetched(attachment) }
         }
         page.index = index
         page.onSingleTap = { [weak self] in self?.toggleChrome() }
@@ -707,6 +715,12 @@ final class MediaViewerController: UIViewController {
         // アプリ内のSafariはhttpとhttps以外で落ちる。添付のURLにはdataなども来るので、それらは外で開く。
         urlToOpenAfterDismiss = (url, settings.linkBrowser.browser(for: url))
         close()
+    }
+
+    /// 自分のサーバーにない添付ファイルの読める先が分かったので、その種類のページで開き直す。
+    private func openUnfetched(_ attachment: MediaAttachment) {
+        resolvedUnfetchedIDs.insert(attachment.id)
+        update(items: [MediaViewerItem(attachment)])
     }
 
     /// 中身を描くページの種類。
@@ -857,7 +871,7 @@ final class MediaViewerController: UIViewController {
 
     // MARK: 投稿欄から開いたとき
 
-    /// 開いている間に、投稿欄の添付の状態や代替テキストが変わった。並びは変わらない前提で、同じIDのものだけ差し替える。
+    /// 開いている間に、投稿欄の添付の状態や代替テキストが変わったか、自分のサーバーにない添付ファイルの読める先が分かった。並びは変わらない前提で、同じIDのものだけ差し替える。
     /// 外された添付は、外した側がビューアを閉じるため、ここでは並びから除かない。
     func update(items newItems: [MediaViewerItem]) {
         let updated = Dictionary(newItems.map { ($0.id, $0) }) { first, _ in first }
@@ -1664,6 +1678,9 @@ extension MediaViewerController {
         let startOverlapOpacity = barLayering == nil ? 1 : barSwap.overlapOpacity
         endBarLayering()
         motion = .closing
+        for case let page as UnsupportedPageController in pages.values {
+            page.stopResolving()
+        }
         let tile = currentTile
         if morph.isHidden {
             showMorph(frame: presentedContentFrame(in: view), cornerRadius: 0, tile: tile, decorationAlpha: 0, copiesPageOverlay: true)
@@ -1673,6 +1690,10 @@ extension MediaViewerController {
                 attachDecoration(from: tile, alpha: morphDecoration?.alpha ?? 0)
             }
             hide(tile)
+        }
+        if resolvedUnfetchedIDs.contains(currentItem.id), let tile, tile.showsAttachment(currentItem.id) {
+            // タイルは読み込んだ画像ではなく、ぼかしとファイルのアイコンを描いている。戻るあいだに複製もタイルの画像へ薄く入れ替え、着地で1コマで替わらないようにする。
+            morph.setImage(tile.thumbnailImage, crossfadeDuration: timing.closeDuration)
         }
         guard let window = view.window else {
             dismiss(animated: false)
@@ -3227,7 +3248,7 @@ extension PlayerPageController: UIGestureRecognizerDelegate {
     /// 操作の部品の上のタッチは、部品に任せ、動画のタップや長押しにしない。
     /// 「ブラウザで開く」のタッチも、ボタンに任せる。
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        if loadStatusView.isOpenButtonTouch(touch) { return false }
+        if loadStatusView.isButtonTouch(touch) { return false }
         guard let controls, let touched = touch.view else { return true }
         return !touched.isDescendant(of: controls)
     }
@@ -3244,16 +3265,78 @@ extension PlayerPageController: UIScrollViewDelegate {
 }
 
 /// アプリで表示できない種類のファイルのページ。画像や動画を読み込めなかったときと同じ表示で、ブラウザで開けるようにする。
+/// 自分のサーバーがダウンロードできなかった添付ファイル（種類が`unknown`）は、開いたときに読める先を問い合わせる（docs/unfetched-media.md）。
 final class UnsupportedPageController: MediaPageController {
     private let statusView = MediaStatusView()
+    private let resolver: UnfetchedMediaResolver?
+    private let asksOrigin: Bool
+    private var probeTasks: [Task<Void, Never>] = []
+    private var unfetched: UnfetchedMediaState?
+    /// 開ける添付ファイルが分かった。ビューアが、その種類のページに作り直す。
+    var onResolve: ((MediaAttachment) -> Void)?
+
+    /// - Parameters:
+    ///   - resolver: nilなら問い合わせず、表示できないことだけを出す。
+    ///   - asksOrigin: 元のサーバーへ問い合わせてよいか。
+    init(item: MediaViewerItem, resolver: UnfetchedMediaResolver? = nil, asksOrigin: Bool = false) {
+        self.resolver = resolver
+        self.asksOrigin = asksOrigin
+        super.init(item: item)
+    }
+
+    deinit {
+        probeTasks.forEach { $0.cancel() }
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         statusView.frame = view.bounds
         statusView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         statusView.onOpen = browserFallbackAction()
-        statusView.setState(.failed(MediaViewerTexts.unsupportedFile), animated: false)
         view.addSubview(statusView)
+        // 投稿欄から開いた添付ファイルは、自分のサーバーにアップロードしたものなので問い合わせない。
+        guard let resolver, item.draftStatus == nil, let attachment = item.serverAttachment, case .unknown = attachment.type else {
+            statusView.setState(.failed(MediaViewerTexts.unsupportedFile), animated: false)
+            return
+        }
+        let unfetched = UnfetchedMediaState(attachment: attachment, asksOrigin: asksOrigin)
+        self.unfetched = unfetched
+        statusView.reservedTexts = unfetched.reservedTexts
+        render(animated: false)
+        probeTasks.append(Task(.action) { [weak self] in
+            guard let probe = try? await resolver.probeOwnServer(attachment), !Task.isCancelled else { return }
+            self?.unfetched?.receiveOwnServer(probe)
+            self?.render(animated: true)
+        })
+        guard asksOrigin else { return }
+        probeTasks.append(Task(.action) { [weak self] in
+            guard let probe = try? await resolver.probeOrigin(attachment), !Task.isCancelled else { return }
+            self?.unfetched?.receiveOrigin(probe)
+            self?.render(animated: true)
+        })
+    }
+
+    private func render(animated: Bool) {
+        guard let unfetched else { return }
+        switch unfetched.presentation {
+        case .open(let resolved):
+            stopResolving()
+            onResolve?(resolved)
+        case .status(let status):
+            let originButton = status.originButton.map { button in
+                MediaStatusView.OriginButton(title: button.title, isWaiting: button.isWaiting, isEnabled: button.isEnabled) { [weak self] in
+                    self?.unfetched?.loadFromOrigin()
+                    self?.render(animated: true)
+                }
+            }
+            statusView.update(state: status.message.map(MediaStatusView.State.failed) ?? .waiting, originButton: originButton, animated: animated)
+        }
+    }
+
+    /// ビューアを閉じ始めた。閉じたあとに結果が届いて、ページを作り直したりファイルを読み始めたりしないよう、問い合わせを止める。
+    func stopResolving() {
+        probeTasks.forEach { $0.cancel() }
+        probeTasks = []
     }
 
     override var transitionOverlay: UIView? { statusView }

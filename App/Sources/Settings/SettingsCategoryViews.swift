@@ -126,6 +126,7 @@ struct SettingsScreenForm: View {
         case .viewerMediaDynamicRange: choicePicker(item, selection: $settings.viewerMediaDynamicRange, title: \.title)
         case .originalThumbnailsOnExpensiveNetwork: toggle(item, isOn: $settings.usesOriginalThumbnailsOnExpensiveNetwork)
         case .ignoresUselessAltText: toggle(item, isOn: $settings.ignoresUselessAltText)
+        case .unfetchedMediaFromOrigin: toggle(item, isOn: $settings.loadsUnfetchedMediaFromOrigin)
         case .profilePinned: toggle(item, isOn: $settings.separatesProfilePinned)
         case .profileFeaturedTags: toggle(item, isOn: $settings.showsProfileFeaturedTags)
         case .profileEndorsements: toggle(item, isOn: $settings.showsProfileEndorsements)

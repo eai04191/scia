@@ -1,3 +1,5 @@
+public import Foundation
+
 /// 添付ファイルのビューアと、その中の代替テキスト、動画の操作、共有や保存の確認に出す文言。
 /// チップの文言は`Notice`（MediaNotices.swift）にある。
 public enum MediaViewerTexts {
@@ -14,6 +16,17 @@ public enum MediaViewerTexts {
     public static let openInBrowser = "ブラウザで開く"
     public static let imageLoadFailure = "画像を読み込めませんでした"
     public static let unsupportedFile = "このファイルはアプリで表示できません"
+    /// 自分のサーバーにない添付ファイルを、自分のサーバーから読めなかった（docs/unfetched-media.md）。
+    public static let notLoadedOnServer = "このサーバーで読み込めませんでした"
+    public static let originLoadFailed = "元のサーバーから読み込めませんでした"
+
+    /// 元のサーバーから読み込むボタン。元のサーバーが答えたら、種類と、分かれば大きさを添える。
+    public static func loadFromOrigin(_ head: MediaFileHead?, locale: Locale = .autoupdatingCurrent) -> String {
+        guard let head else { return "元のサーバーから読み込む" }
+        let size = head.byteCount.map { $0.formatted(.byteCount(style: .file).locale(locale)) }
+        let details = [head.kind.displayName, size].compactMap(\.self).joined(separator: "・")
+        return "元のサーバーから読み込む（\(details)）"
+    }
 
     /// 動画やGIFを読み込めなかったときの文。画像の「画像を読み込めませんでした」と揃え、種類の名前で言う。
     public static func playbackFailure(of kind: MediaAttachment.Kind) -> String {

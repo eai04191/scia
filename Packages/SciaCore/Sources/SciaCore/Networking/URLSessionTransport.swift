@@ -190,6 +190,14 @@ private final class ResponseReceiver: NSObject, URLSessionDataDelegate, Sendable
         uploadProgress(Double(totalBytesSent) / Double(totalBytesExpectedToSend))
     }
 
+    /// URLSessionは303の転送先へHEADをGETに変えて送る。HEADは本文を受け取らないための問い合わせなので、転送先でもHEADのまま送る。
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? {
+        guard task.originalRequest?.httpMethod == "HEAD" else { return request }
+        var request = request
+        request.httpMethod = "HEAD"
+        return request
+    }
+
     /// 終わりのコールバック（`didCompleteWithError`）より先に届く。リダイレクトをたどったときは、最後の応答で見る。
     func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
         guard let source, let fetchType = metrics.transactionMetrics.last?.resourceFetchType else { return }

@@ -318,6 +318,7 @@ private struct CatalogBuilder {
             case .profileEndorsements: PresetComparison.on(settings.showsProfileEndorsements)
             case .dynamicProfileAccent: PresetComparison.on(settings.usesDynamicProfileAccent)
             case .ignoresUselessAltText: PresetComparison.on(settings.ignoresUselessAltText)
+            case .unfetchedMediaFromOrigin: PresetComparison.on(settings.loadsUnfetchedMediaFromOrigin)
             case .version, .build, .branch, .commit, .builtAt, .sourceCode, .privacyPolicy:
                 preconditionFailure("\(item)はプリセットに値を持たない")
             }

@@ -892,6 +892,52 @@ struct MediaViewerControllerTests {
         #expect(opened == [remote])
     }
 
+    /// 自分のサーバーがダウンロードし直せたファイルは、ボタンを待たずに、分かった種類のページへ作り直させる。
+    @Test func unfetchedFileOpensFromOwnServer() async throws {
+        let proxy = try #require(URL(string: "https://home.example/media_proxy/1/original"))
+        let transport = HeadTransport([proxy: (200, "audio/mpeg")])
+        let page = UnsupportedPageController(item: MediaViewerItem(Self.unfetched(url: proxy)), resolver: UnfetchedMediaResolver(client: HTTPClient(transport: transport)), asksOrigin: false)
+        var resolved: [MediaAttachment] = []
+        page.onResolve = { resolved.append($0) }
+        page.loadViewIfNeeded()
+        try await waitUntil { !resolved.isEmpty }
+        #expect(resolved.map(\.type) == [.audio])
+        #expect(transport.requestedURLs == [proxy])
+    }
+
+    /// 設定がオンなら、元のサーバーの応答を待たずにボタンを出し、応答が来たら種類と大きさを足す。選択されるまで読み込まず、選択されたら元のサーバーのURLで作り直させる。
+    @Test func unfetchedFileOffersOriginFromStart() async throws {
+        let proxy = try #require(URL(string: "https://home.example/media_proxy/1/original"))
+        let origin = try #require(URL(string: "https://origin.example/1.mp3"))
+        let transport = HeadTransport([proxy: (404, "text/html"), origin: (200, "audio/mpeg")])
+        let page = UnsupportedPageController(item: MediaViewerItem(Self.unfetched(url: proxy, remote: origin)), resolver: UnfetchedMediaResolver(client: HTTPClient(transport: transport)), asksOrigin: true)
+        var resolved: [MediaAttachment] = []
+        page.onResolve = { resolved.append($0) }
+        page.loadViewIfNeeded()
+        #expect(button(titled: "元のサーバーから読み込む", in: page.view)?.isHidden == false)
+        let load = "元のサーバーから読み込む（音声）"
+        try await waitUntil { self.button(titled: load, in: page.view) != nil }
+        #expect(resolved.isEmpty)
+        try #require(button(titled: load, in: page.view)).sendActions(for: .primaryActionTriggered)
+        #expect(resolved.map(\.type) == [.audio])
+        #expect(resolved.map(\.url) == [origin])
+    }
+
+    /// 投稿欄から開いた添付ファイルは、項目のIDが下書きのIDで、差し替えても当たらないため、問い合わせない。
+    @Test func draftAttachmentIsNotResolved() throws {
+        let proxy = try #require(URL(string: "https://home.example/media_proxy/1/original"))
+        let transport = HeadTransport([proxy: (200, "audio/mpeg")])
+        let item = MediaViewerItem(id: "draft", attached: Self.unfetched(url: proxy), description: "", status: .ready)
+        let page = UnsupportedPageController(item: item, resolver: UnfetchedMediaResolver(client: HTTPClient(transport: transport)), asksOrigin: true)
+        page.loadViewIfNeeded()
+        #expect(button(titled: "ブラウザで開く", in: page.view) != nil)
+        #expect(transport.requestedURLs.isEmpty)
+    }
+
+    private static func unfetched(url: URL, remote: URL? = nil) -> MediaAttachment {
+        MediaAttachment(id: "1", type: .unknown("unknown"), url: url, previewUrl: nil, remoteUrl: remote)
+    }
+
     private func button(titled title: String, in view: UIView) -> UIButton? {
         if let button = view as? UIButton, button.configuration?.title == title { return button }
         return view.subviews.lazy.compactMap { button(titled: title, in: $0) }.first
@@ -2072,4 +2118,23 @@ private final class Flag: Sendable {
 @MainActor
 private final class OpenedLists {
     var presenters: [UIViewController] = []
+}
+
+/// URLごとに決めたステータスと`Content-Type`を、本文なしで返す。
+private final class HeadTransport: HTTPTransport {
+    private let responses: [URL: (Int, String)]
+    private let requested = Mutex<[URL]>([])
+
+    var requestedURLs: [URL] { requested.withLock { $0 } }
+
+    init(_ responses: [URL: (Int, String)]) {
+        self.responses = responses
+    }
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let url = try #require(request.url)
+        requested.withLock { $0.append(url) }
+        let (status, type) = try #require(responses[url], "想定していないURLへの通信: \(url)")
+        return (Data(), try #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": type])))
+    }
 }
