@@ -84,7 +84,7 @@ enum DebugURL: Equatable {
     /// agentがスクリーンショットを読まずに、タップする座標や今の画面を文字で知るため。
     case dump
     /// `scia-debug://settings/list`。設定のキー、設定の画面での場所、今の値を、アプリのDocuments/AgentDump/settings.txtに書き出す（`SettingsDump`）。
-    /// agentが、確かめの準備で設定を変えるときに、画面をたどらずにキーを探すため。
+    /// agentが、確認の準備で設定を変えるときに、画面をたどらずにキーを探すため。
     case settingsList
     /// `scia-debug://settings/set?key=<キー>&value=<JSONの値>`。画面で変えたときと同じく、開いているアカウントが読むプリセットに書き、結果と一覧をsettings.txtに書き出す。
     /// `value`の代わりに`file=<ファイル名>`で、`inject`と同じDocuments/DebugInjectに置いたファイルの中身を値にする。`simctl openurl`は2047文字ほどでURLを切るので、長い値（レイアウトなど）はファイルで渡す。

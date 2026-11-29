@@ -182,7 +182,7 @@ ensure_root_cert() {
 verify_reach() {
     local udid="$1" probe="$SCENARIO_HOME/bin/reach"
     if [ ! -x "$probe" ] || [ "$SCENARIO_DIR/reach.swift" -nt "$probe" ]; then
-        log "確かめのプログラムをビルドする"
+        log "確認のプログラムをビルドする"
         mkdir -p "$SCENARIO_HOME/bin"
         xcrun -sdk iphonesimulator swiftc -target "$(uname -m)-apple-ios$(xcrun --sdk iphonesimulator --show-sdk-version)-simulator" -o "$probe" "$SCENARIO_DIR/reach.swift"
     fi

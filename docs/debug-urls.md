@@ -11,7 +11,7 @@
 
 ## 設定
 
-- 確かめの準備で設定を変えるときは、設定の画面をタップでたどらずに、`scia-debug://settings/list`で項目を探し、`scia-debug://settings/set?key=<キー>&value=<パーセントエンコードしたJSONの値>`で入れる。`list`はキー、今の値（アプリの既定値を使っていれば`default`）、設定の画面での場所（「表示 > メディア > 高画質のサムネイル」）を、タブで区切って1行ずつ、アプリのDocuments/AgentDump/settings.txtに書き出す。`set`は画面で変えたときと同じく、開いているアカウントが読むプリセットに書き、開いている画面にもすぐ効く。1行目に`set <キー>: ok`か失敗の理由を出し、2行目から一覧を書き出す。値は真偽値、数、文字列、文字列の配列、nullで書く。`simctl openurl`は2047文字ほどでURLを切るので、長い値は`value`の代わりに`file=<ファイル名>`で、`inject`と同じDocuments/DebugInjectに置いたファイルの中身を値にする。アプリが読めない値（種類の違い、知らない選択肢、範囲の外の数、知らない並びの項目）は、読む側が既定値に戻して効かないので、書かずに失敗する。並びの値は一覧に出る形（`["item:home","more",...]`）で書く。タブの並び（`tabLayout`）は開いているアカウントのものを書く。並ぶのはプリセットに含める値と、タブと自動翻訳の画面のプリセットに含めない値
+- 確認の準備で設定を変えるときは、設定の画面をタップでたどらずに、`scia-debug://settings/list`で項目を探し、`scia-debug://settings/set?key=<キー>&value=<パーセントエンコードしたJSONの値>`で入れる。`list`はキー、今の値（アプリの既定値を使っていれば`default`）、設定の画面での場所（「表示 > メディア > 高画質のサムネイル」）を、タブで区切って1行ずつ、アプリのDocuments/AgentDump/settings.txtに書き出す。`set`は画面で変えたときと同じく、開いているアカウントが読むプリセットに書き、開いている画面にもすぐ効く。1行目に`set <キー>: ok`か失敗の理由を出し、2行目から一覧を書き出す。値は真偽値、数、文字列、文字列の配列、nullで書く。`simctl openurl`は2047文字ほどでURLを切るので、長い値は`value`の代わりに`file=<ファイル名>`で、`inject`と同じDocuments/DebugInjectに置いたファイルの中身を値にする。アプリが読めない値（種類の違い、知らない選択肢、範囲の外の数、知らない並びの項目）は、読む側が既定値に戻して効かないので、書かずに失敗する。並びの値は一覧に出る形（`["item:home","more",...]`）で書く。タブの並び（`tabLayout`）は開いているアカウントのものを書く。並ぶのはプリセットに含める値と、タブと自動翻訳の画面のプリセットに含めない値
 - レイアウト（`postLayout`、`quoteLayout`、`notificationLayout`）は、`set`の値にレイアウトのJSON（[post-layout.md](post-layout.md)の「保存の形」）を文字列で書く。URLに収まらないことが多いので、JSONの文字列にした値をファイルに置き、`file=`で渡す。書いた値がそのプリセットの変えた値になり、書いていない値は親のプリセットに従う（[post-layout.md](post-layout.md)の「レイアウトの値の受け継ぎ」）。親によらず書いたとおりにするなら、既定の値も含めてすべての値を書く。IDのないコンテナと空白は親のコンテナに従わない。投稿のレイアウトを引用や通知のキーに書くような、ほかの種類のレイアウトは書かずに失敗する
 - 設定の画面をタップで変えるのは、設定の画面そのものを確かめるときだけにする
 
@@ -45,7 +45,7 @@
 - プロフィールを開くのを待つ間の確認（選択し直す、タブを移る、「取得中」のチップ）には、`Tools/sim.sh open '<使う端末>' 'scia-debug://lookup/slow'`で、以後のプロフィールを開く操作と、ユーザーのメニューのメンションとハンドルのコピーで、相手を探すのを3秒遅らせる。`?seconds=<秒>`で時間を変え、`scia-debug://lookup/normal`か起動し直すと戻る
 - 投稿ボタンを選択してからメディアの準備を待つ間の確認（待つのをやめる、折りたたむ、待つ間の失敗）には、`Tools/sim.sh open '<使う端末>' 'scia-debug://upload/slow'`で、以後の投稿欄のメディアのアップロードを5秒遅らせる。`?seconds=<秒>`で時間を変え、`scia-debug://upload/normal`か起動し直すと戻る
 
-## 機能ごとの確かめ
+## 機能ごとの確認
 
 - 自動翻訳は、シミュレーターでは言語が`unsupported`になるので、`scia-debug://translation/fake`で本文を2回つないだダミーの訳文に替えて確かめる。`?delay=<ミリ秒>`で1段落にかける時間を変える（既定は70）。設定の「自動翻訳」にもダミーの言語が並ぶ。`scia-debug://translation/system`か起動し直すと戻る。訳す言語は`scia-debug://translation/languages?set=en,ko`で置き換える。流れの速いタブでは新着で投稿が流れるので、動きは`scia-debug://dummy-session`のホームに`language`が`en`の投稿を`inject`して撮る。置き換えの動きはチューニングパネルの「自動翻訳の置き換え」を開くか、`scia-debug://catalog/translation-transition`で、繰り返し見られる
 - 設定のストレージの画面が測る置き場所の確認には、`scia-debug://storage-probe`で、画面と同じ内訳と、置き場所ごとにアプリから読めるか（読めないときのエラー）を、アプリのDocuments/AgentDump/storage.txtに書き出す。実機ではアプリ内のSafariのデータ（SystemData）をアプリから読めず、シミュレーターでは読めるので、実機の値は検証用の実機で`xcrun devicectl device process launch --payload-url`で送り、`xcrun devicectl device copy from`で取り出して読む。アプリ内のSafariのデータを溜めるには、`scia-debug://browser?url=<パーセントエンコードしたURL>`でアプリ内のSafariでhttpかhttpsのURLを開く（設定の開く場所が「アプリ内のSafari（全画面）」なら全画面、ほかはシートで開く。`&style=fullScreen`か`&style=sheet`を付けると、設定によらずその出し方で開く。指で設定を切り替えられない実機で使う）

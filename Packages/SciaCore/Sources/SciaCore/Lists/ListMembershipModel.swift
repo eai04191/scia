@@ -210,7 +210,7 @@ public final class ListMembershipModel {
     }
 
     /// リストを作り、シートの並びに足す。作れなければ投げる。入れた名前を残して入力に戻すのと、タブの並びに足すのは、呼んだ側が行う。
-    /// 作ったリストにその人を足すのは、呼んだ側が`toggle`で行う。フォローの確かめも、ふだんと同じ道を通すため。
+    /// 作ったリストにその人を足すのは、呼んだ側が`toggle`で行う。フォローの確認も、ふだんと同じ道を通すため。
     public func create(title: String) async throws -> MastodonList {
         do {
             let list = try await api.create(title)

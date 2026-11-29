@@ -19,7 +19,7 @@
 #     起動した直後のアプリは、届いたURLを受け取らずに捨てることがあるため。上限（OPEN_TIMEOUT、既定30秒）を過ぎても応えなければ失敗する。
 #   Tools/sim.sh reset '<端末>'
 #     アプリを終了し、アプリの設定（設定、チューニング、デバッグ用の値）を既定に戻す。端末を割り当てられたときに走らせ、
-#     前に使ったスレッドが確かめのために変えた値を持ち込まない。アカウントの並びと使うアカウント、アカウントやサーバーごとに保存した値は残す。
+#     前に使ったスレッドが確認のために変えた値を持ち込まない。アカウントの並びと使うアカウント、アカウントやサーバーごとに保存した値は残す。
 #   Tools/sim.sh busy '<端末>'
 #     その端末の名前かUDIDをコマンドラインに含む処理（make test、xcodebuild、simctl、録画など）を探し、どのworktreeのスレッドが起動したかを出す。
 #     ターンを返したあともバックグラウンドの処理は走り続けるので、止まっているスレッドの端末を取る前に、使っている処理が残っていないかを確かめる。
@@ -309,7 +309,7 @@ command_open() {
     xcrun simctl openurl "$sim" "$url"
 }
 
-# 既定に戻す設定のキーの頭。アカウントの並び（accounts.）や、アカウントとサーバーごとに保存した値（account.、server.）は、確かめのために変える設定ではないので残す。
+# 既定に戻す設定のキーの頭。アカウントの並び（accounts.）や、アカウントとサーバーごとに保存した値（account.、server.）は、確認のために変える設定ではないので残す。
 RESET_KEY_PREFIXES='settings. tuning. tuningPanel. debug.'
 
 command_reset() {
@@ -515,7 +515,7 @@ command___acquire_try() {
     root=$(lock_root)
     # すでに借りていれば、同じ端末を延ばす。別の端末を指定されたら、借りていたものを返す。
     # 端末を省いたときは、番号の端末だけを見る。名指しで借りた端末（Scia iPad 1など）はそのまま持たせ、延ばす端末にもしない。
-    # make testが、このworktreeが確かめのために借りている機種の違う端末で走らないようにするため。
+    # make testが、このworktreeが確認のために借りている機種の違う端末で走らないようにするため。
     while IFS= read -r sim; do
         [ -n "$sim" ] && [ "$(lease_holder "$sim")" = "$me" ] || continue
         if [ -z "$want" ] || [ "$want" = "$sim" ]; then
@@ -578,7 +578,7 @@ command___ready() {
     echo "$me ready" > "$(lock_root)/$sim.build"
 }
 
-# 端末を受け取るほかの操作の前に、このworktreeが借りているかを確かめる。借りずに触ると、ほかのスレッドの確かめを乱すため。
+# 端末を受け取るほかの操作の前に、このworktreeが借りているかを確かめる。借りずに触ると、ほかのスレッドの確認を乱すため。
 require_lease() {
     local sim=$1 holder tests
     holder=$(lease_holder "$sim")
@@ -603,7 +603,7 @@ for devices in json.load(sys.stdin)["devices"].values():
 
 # 端末の使わないサービスを、simslimで写真のほかすべて止めた状態にする。メモリを減らすため。
 # simslimの設定は、作り直した端末やxcrun simctl cloneで作った端末には引き継がれず、外れていても端末は動くので気づけない。
-# 外れているか、前の借り手が確かめのために分類を残していれば、入れ直す。入れ直すと端末が再起動する。
+# 外れているか、前の借り手が確認のために分類を残していれば、入れ直す。入れ直すと端末が再起動する。
 ensure_slim() {
     local sim=$1 udid
     command -v simslim > /dev/null || fail "simslimがない。brew install mobai-app/tap/simslimで入れる"

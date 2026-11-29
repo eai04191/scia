@@ -103,7 +103,7 @@ SciaはストリーミングAPIでタイムラインが流れる、手触りの�
 - 動きを確かめる前に、[docs/motion-verification.md](docs/motion-verification.md)を読む
 - 実物で出しにくい状態は検証のための`scia-debug://`のURLで作る。確かめる前に[docs/debug-urls.md](docs/debug-urls.md)を読み、同じ仕組みを作らない。検証の機能やデバッグメニューの項目を足したら、そこに足す
 - コンポーネントの描き方を足したり変えたりしたら、[docs/component-catalog.md](docs/component-catalog.md)に従って、コンポーネントカタログの状態を合わせ、報告に書く
-- 「外観」の「投稿」の項目や見本、投稿の行の描き方を変えたら、[docs/appearance.md](docs/appearance.md)の「変えたときの確かめ」で、すべての項目と選択肢の前後を並べた画像を全部見る
+- 「外観」の「投稿」の項目や見本、投稿の行の描き方を変えたら、[docs/appearance.md](docs/appearance.md)の「変えたときの確認」で、すべての項目と選択肢の前後を並べた画像を全部見る
 - 画面は実データに近いfixtureを使って確かめる
 - 好みで決まる値はハードコードで決め打ちしない。余白や文字の大きさのような投稿の外観の値は、設定の「外観」の「投稿」（`AppearanceCatalog`）に項目を足す。アニメーションの時間や新着をまとめて挿入する間隔のような、動きや間合いの値は、`TuningCatalog`に項目を足してデバッグ用のチューニングパネルから調整できるようにする。値はReleaseでも`TuningStore`から読むので、SciaCoreのモデルには、どのUIも`TuningStore`を作って渡す。どちらも、ユーザーに選んでもらう
 - 状態を追いたい画面は`AppDependencies.stateDumps`に状態ダンプを登録し、調査に必要なイベントはinfo以上のレベルで`SciaLog`に出す。debugレベルは違和感レポートに残らない
