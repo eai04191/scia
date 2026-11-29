@@ -235,6 +235,17 @@ struct EmojiReactionTests {
         #expect(notification.layout == .quoted)
     }
 
+    /// kmyblueのv2の通知は、付けた絵文字をグループの`emoji_reaction_groups`の`emoji_reaction`に入れる。
+    /// リアクションは`grouped_types[]`に入れないので、1件ずつのグループで、組は1つだけ届く。fixtureはDockerで立てたkmyblue 25.7-ltsの応答。
+    @Test func decodesKmyblueGroupedReactionNotification() throws {
+        let page = try MastodonDecoder.make().decode(GroupedNotificationsResults.self, from: fixture("kmyblue_grouped_notifications_reactions")).page
+
+        #expect(page.notifications.map(\.type) == [.emojiReaction, .emojiReaction])
+        #expect(page.notifications.map(\.reactionEmoji?.name) == ["probe_cat", "👍"])
+        #expect(page.notifications.first?.reactionEmoji?.customEmoji?.url == URL(string: "https://kmyblue.localhost/system/custom_emojis/images/000/000/001/original/e317ac790896c1de.png"))
+        #expect(page.notifications.last?.reactionEmoji?.url == nil)
+    }
+
     /// PleromaとAkkomaの通知は、種類が`pleroma:emoji_reaction`で、絵文字を`emoji`（`:shortcode:`かUnicodeの絵文字）と`emoji_url`に入れる。
     /// ほかの種類の通知の`emoji`（Catodonが`favourite`に付ける）は、付けた絵文字として読まない。
     @Test func decodesPleromaReactionNotification() throws {

@@ -90,9 +90,17 @@ struct GroupedNotificationsResults: Decodable {
         let latestPageNotificationAt: Date
         let sampleAccountIDs: [String]
         let statusID: String?
+        let reactionEmoji: ReactionEmoji?
 
         private enum CodingKeys: String, CodingKey {
             case groupKey, notificationsCount, type, mostRecentNotificationId, pageMinId, pageMaxId, latestPageNotificationAt, sampleAccountIds, statusId
+            case emojiReactionGroups
+        }
+
+        /// kmyblueの拡張で、リアクションのグループに、絵文字ごとの組を並べる。
+        /// リアクションは`grouped_types[]`に入れず1件ずつのグループで届くので、組は1つだけになる（docs/emoji-reaction.md）。
+        private struct EmojiReactionGroup: Decodable {
+            let emojiReaction: ReactionEmoji
         }
 
         init(from decoder: any Decoder) throws {
@@ -105,6 +113,10 @@ struct GroupedNotificationsResults: Decodable {
             latestPageNotificationAt = try container.decode(Date.self, forKey: .latestPageNotificationAt)
             sampleAccountIDs = try container.decode([String].self, forKey: .sampleAccountIds)
             statusID = try container.decodeIfPresent(String.self, forKey: .statusId)
+            // 絵文字が読めなくても、通知そのものは読む。行には絵文字なしで出す。
+            reactionEmoji = type == .emojiReaction
+                ? container.decodeLossyIfPresent([EmojiReactionGroup].self, forKey: .emojiReactionGroups)?.first?.emojiReaction
+                : nil
         }
 
         static func decodePageMinID(from decoder: any Decoder) throws -> String? {
@@ -141,7 +153,8 @@ struct GroupedNotificationsResults: Decodable {
                 groupKey: groupKey,
                 notificationsCount: max(notificationsCount, samples.count),
                 sampleAccounts: Array(samples.prefix(MastodonNotification.maxSampleAccounts)),
-                pageMinID: pageMinID
+                pageMinID: pageMinID,
+                reactionEmoji: reactionEmoji
             )
         }
     }
