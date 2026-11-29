@@ -1,0 +1,447 @@
+[
+  {
+    "name": "押す",
+    "pattern": "押[すしせさそ下]",
+    "replacement": "画面の部品の操作は、docsとコメントでは選択、画面の文言とテストの文字列ではタップ。押せる・押せないは有効・無効、押せる範囲はヒット領域、押している間は押されている状態",
+    "allowed": [
+      "長押",
+      "押し(出|潰|縮|上げ|下げ|のけ|寄せ|込|付け|戻)",
+      "(もの|絵文字|入力欄)に押され",
+      "下へ押され",
+      "押されている状態",
+      "(キー|Return|Delete|Esc|Tab|Space|Shift|Option|Command|Control|⌘)を?押",
+      "(何度も|続けて)押す"
+    ]
+  },
+  {
+    "name": "引っぱる",
+    "pattern": "引っぱ",
+    "replacement": "pull to refresh、引っぱった分はオーバースクロール",
+    "allowed": [
+      "に引っぱられ"
+    ]
+  },
+  {
+    "name": "重ねた画面",
+    "pattern": "重ねた画面|画面を重ね|重ねて積",
+    "replacement": "モーダルビュー、プッシュ",
+    "allowed": []
+  },
+  {
+    "name": "引き出し",
+    "pattern": "引き出し",
+    "replacement": "開閉、アクションバー",
+    "allowed": []
+  },
+  {
+    "name": "まとまり",
+    "pattern": "まとまり",
+    "replacement": "グループ",
+    "allowed": [
+      "ひとまとまり"
+    ],
+    "display": "グループ"
+  },
+  {
+    "name": "すき間",
+    "pattern": "すき間|隙間",
+    "replacement": "gap、間隔",
+    "allowed": [],
+    "display": "間隔"
+  },
+  {
+    "name": "濃さ",
+    "pattern": "濃さ|濃く|濃淡",
+    "replacement": "不透明度、不透明度を上げる",
+    "allowed": [
+      "色が濃く",
+      "色の濃淡",
+      "(二重に|重なって(そこだけ)?)濃く",
+      "濃く見え",
+      "(?<!下)地を濃く",
+      "本文は濃く",
+      "タブより濃く"
+    ]
+  },
+  {
+    "name": "丸み",
+    "pattern": "丸み",
+    "replacement": "radius、角の丸さ",
+    "allowed": []
+  },
+  {
+    "name": "描き直す",
+    "pattern": "描き直",
+    "replacement": "再描画",
+    "allowed": []
+  },
+  {
+    "name": "読み直す",
+    "pattern": "読み直|読み込み直|送り直|つなぎ直",
+    "replacement": "再読み込み、再送、再接続",
+    "allowed": [
+      "送る前に(自分の文を)?読み直"
+    ]
+  },
+  {
+    "name": "覚える",
+    "pattern": "覚え",
+    "replacement": "保持、記録、保存、キャッシュ",
+    "allowed": [
+      "違和感を覚え",
+      "身に覚え",
+      "覚えのない",
+      "(自分が|ために)覚えている"
+    ]
+  },
+  {
+    "name": "浮かび上がる",
+    "pattern": "浮かび上が",
+    "replacement": "フェードイン",
+    "allowed": []
+  },
+  {
+    "name": "触覚",
+    "pattern": "触覚",
+    "replacement": "ハプティクス",
+    "allowed": [],
+    "display": "ハプティクス"
+  },
+  {
+    "name": "字下げ",
+    "pattern": "字下げ",
+    "replacement": "インデント",
+    "allowed": [],
+    "display": "インデント"
+  },
+  {
+    "name": "囲み",
+    "pattern": "囲み",
+    "replacement": "カード",
+    "allowed": [
+      "で囲み"
+    ]
+  },
+  {
+    "name": "節",
+    "pattern": "節",
+    "replacement": "セクション",
+    "allowed": [
+      "季節",
+      "調節",
+      "関節",
+      "節約",
+      "節目"
+    ],
+    "display": "セクション"
+  },
+  {
+    "name": "窓",
+    "pattern": "窓",
+    "replacement": "ウィンドウ",
+    "allowed": [
+      "窓辺",
+      "窓口"
+    ],
+    "display": "ウィンドウ"
+  },
+  {
+    "name": "札",
+    "pattern": "札",
+    "replacement": "バッジ、ラベル、チケット",
+    "allowed": [
+      "札幌"
+    ]
+  },
+  {
+    "name": "知らせ",
+    "pattern": "(?<=の)知らせ|知らせ(?=[がをのはもにへと方先。」）（でかや]|なら|なし|まで|$)",
+    "replacement": "チップ、アラート、コールバック、イベントなど、出すものや届くものの名前",
+    "allowed": [
+      "お知らせ"
+    ]
+  },
+  {
+    "name": "写す",
+    "pattern": "写[しすさせ](?!真)|写し取|描き写",
+    "replacement": "コピー、複製、スナップショット、対応付ける",
+    "allowed": [
+      "書き写"
+    ]
+  },
+  {
+    "name": "根",
+    "pattern": "根(?!拠|本|気|強|底|幹|付|回し)",
+    "replacement": "ルート",
+    "allowed": [
+      "垣根",
+      "屋根",
+      "大根"
+    ],
+    "display": "ルート"
+  },
+  {
+    "name": "印",
+    "pattern": "印",
+    "replacement": "アイコン、インジケーター、マーカー、フラグ、ハイライトなど",
+    "allowed": [
+      "矢印",
+      "目印",
+      "印象",
+      "印刷",
+      "刻印",
+      "封印",
+      "調印",
+      "押印"
+    ]
+  },
+  {
+    "name": "画面の移り変わり",
+    "pattern": "画面の移り|画面を移",
+    "replacement": "画面遷移、トランジション",
+    "allowed": []
+  },
+  {
+    "name": "絵文字のシート",
+    "pattern": "絵文字(のパレット)?の(シート|パレットのシート)|絵文字を(選ぶ|並べた)シート",
+    "replacement": "絵文字ピッカー",
+    "allowed": [],
+    "display": "絵文字ピッカー"
+  },
+  {
+    "name": "最初の応答者",
+    "pattern": "最初の応答者",
+    "replacement": "ファーストレスポンダー",
+    "allowed": [],
+    "display": "ファーストレスポンダー"
+  },
+  {
+    "name": "安全領域",
+    "pattern": "安全領域",
+    "replacement": "セーフエリア",
+    "allowed": [],
+    "display": "セーフエリア"
+  },
+  {
+    "name": "回る表示",
+    "pattern": "回る表示|回り続ける表示",
+    "replacement": "アクティビティインジケーター",
+    "allowed": [],
+    "display": "アクティビティインジケーター"
+  },
+  {
+    "name": "積む",
+    "pattern": "積[むんまみめ]",
+    "replacement": "画面はプッシュ、ナビゲーションのスタック。それ以外は挿入する、並べる、キューに入れるなど",
+    "allowed": [
+      "見積",
+      "面積",
+      "蓄積",
+      "累積",
+      "積極",
+      "積算",
+      "積み木",
+      "積み重",
+      "山積"
+    ]
+  },
+  {
+    "name": "文字の大きさの設定",
+    "pattern": "文字の大きさの設定|端末の文字の大きさ",
+    "replacement": "Dynamic Type",
+    "allowed": [],
+    "display": "Dynamic Type"
+  },
+  {
+    "name": "小さい静止画",
+    "pattern": "小さい静止画",
+    "replacement": "サムネイル",
+    "allowed": [],
+    "display": "サムネイル"
+  },
+  {
+    "name": "格子",
+    "pattern": "格子",
+    "replacement": "グリッド（並べ方のこと）",
+    "allowed": [
+      "白い格子"
+    ],
+    "display": "グリッド"
+  },
+  {
+    "name": "面",
+    "pattern": "面",
+    "replacement": "プレビュー、背景、カード、ビューなど、指すものの名前",
+    "allowed": [
+      "(画|表|場|正|側|前|背|全|平|当|断|紙|書|局|方|対|文|路|地|両|片|一|多|曲|水|内|外|仮|顔|盤|譜|帳|額|満|洗|反|直|鉄|海|月|四|二|各|誌|図|版|新|半|矢|字|球|斜|凹|凸|液|画)面",
+      "面(積|白|倒|談|会|目|識|接|子|持ち|食ら|と向か|取り|取る)"
+    ]
+  },
+  {
+    "name": "角丸の四角",
+    "pattern": "角丸の四角",
+    "replacement": "四角",
+    "allowed": [],
+    "display": "四角"
+  },
+  {
+    "name": "像",
+    "pattern": "像",
+    "replacement": "スナップショット、複製",
+    "allowed": [
+      "画像",
+      "映像",
+      "解像",
+      "想像",
+      "肖像",
+      "実像",
+      "虚像",
+      "残像",
+      "鏡像",
+      "偶像",
+      "仏像"
+    ]
+  },
+  {
+    "name": "木",
+    "pattern": "木",
+    "replacement": "ツリー",
+    "allowed": [
+      "構文木",
+      "並木",
+      "植木",
+      "材木",
+      "樹木",
+      "木曜",
+      "木製",
+      "木材",
+      "積み木"
+    ],
+    "display": "ツリー"
+  },
+  {
+    "name": "畳む",
+    "pattern": "(折り)?畳",
+    "replacement": "折りたたむ",
+    "allowed": [],
+    "display": "折りたた"
+  },
+  {
+    "name": "弾む",
+    "pattern": "弾[みまむん]|ばね",
+    "replacement": "バウンス、スプリング",
+    "allowed": []
+  },
+  {
+    "name": "払う",
+    "pattern": "払[うっわい]",
+    "replacement": "スワイプ",
+    "allowed": [
+      "支払",
+      "振り払",
+      "取り払"
+    ]
+  },
+  {
+    "name": "台本",
+    "pattern": "台本",
+    "replacement": "シナリオ",
+    "allowed": [],
+    "display": "シナリオ"
+  },
+  {
+    "name": "覆い",
+    "pattern": "覆い(?![、隠])",
+    "replacement": "ぼかし",
+    "allowed": [
+      "覆い(直|き)"
+    ],
+    "display": "ぼかし"
+  },
+  {
+    "name": "鍵",
+    "pattern": "鍵",
+    "replacement": "キー、鍵のアイコンはロックのアイコン",
+    "allowed": [
+      "公開鍵",
+      "秘密鍵",
+      "合鍵",
+      "(VAPID|SSH)の鍵",
+      "<鍵>"
+    ]
+  },
+  {
+    "name": "受け口",
+    "pattern": "受け口|窓口",
+    "replacement": "API、エンドポイント、ハンドラー",
+    "allowed": []
+  },
+  {
+    "name": "種",
+    "pattern": "(?<![各一機品業職同別人多特変亜])種(?![類別目々子])",
+    "replacement": "seed",
+    "allowed": []
+  },
+  {
+    "name": "指紋",
+    "pattern": "指紋",
+    "replacement": "fingerprint",
+    "allowed": [],
+    "display": "fingerprint"
+  },
+  {
+    "name": "鍵束",
+    "pattern": "鍵束",
+    "replacement": "キーチェーン",
+    "allowed": [],
+    "display": "キーチェーン"
+  },
+  {
+    "name": "見た目",
+    "pattern": "見た目",
+    "replacement": "設定の名前（「外観」のセクションとその項目）なら外観、それ以外は見え方、描かれ方、画面など、指すものの名前",
+    "allowed": []
+  },
+  {
+    "name": "直し",
+    "pattern": "(?<![㐀-鿿いきぎしじちぢにひびぴみりゐえけげせぜてでねへべぺめれゑお])直し(?=[のをがはもでとへや。，．」』）・\\s]|まで|だけ|など|より|$)",
+    "replacement": "修正、変更、fix",
+    "allowed": [],
+    "display": "修正"
+  },
+  {
+    "name": "試し",
+    "pattern": "(?<![㐀-鿿いきぎしじちぢにひびぴみりゐえけげせぜてでねへべぺめれゑお])試し(?=[のをがはもでとへや。，．」』）・\\s]|まで|だけ|など|より|$)",
+    "replacement": "試作、試験、検証",
+    "allowed": [],
+    "display": "試行"
+  },
+  {
+    "name": "島",
+    "pattern": "島",
+    "replacement": "アイランド（Dynamic Island）",
+    "allowed": [],
+    "display": "アイランド"
+  },
+  {
+    "name": "束",
+    "pattern": "(?<![約花結拘鍵])束(?![縛ね])",
+    "replacement": "バンドル（Bundle）、まとめ",
+    "allowed": [],
+    "display": "バンドル"
+  },
+  {
+    "name": "部品",
+    "pattern": "部品(?=カタログ)|(?:(?<=共通)|(?<=共通の)|(?<=同じ)|(?<=内部)|(?<=独自の)|(?<=自前の)|(?<=標準の)|(?<=既存の)|(?<=汎用の)|(?<=依存しない))部品",
+    "replacement": "コンポーネント。並べるものはアイテム",
+    "allowed": [],
+    "display": "コンポーネント"
+  },
+  {
+    "name": "確かめ",
+    "pattern": "(?<![㐀-鿿])確かめ(?=[のをがはもでとへ。」）・\\s]|まで|だけ|など|より|$)",
+    "replacement": "確認、検証",
+    "allowed": [],
+    "display": "確認"
+  }
+]

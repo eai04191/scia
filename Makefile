@@ -26,7 +26,7 @@ check-app-info:
 ## .swiftlint.ymlとTools/SciaLintの規則に反する書き方を検出する。swiftlintはbrew install swiftlintで入れる
 ## 設定を明示しないと、worktreeでは親のディレクトリにある元のcheckoutの.swiftlint.ymlも重ねて読み、そちらにない規則が外れる
 ## 呼び出しや文字列の補間の形で決まる規則は、構文木で調べるTools/SciaLintで検出する。規則はTools/SciaLint/Sources/SciaLintRules/Rule.swiftのLinter.rulesにある
-## 書き直した造語は、Tools/check-coined-words.pyで検出する。語と、同じ綴りで別の意味の語は、同じファイルのRULESにある
+## 書き直した造語は、Tools/check-coined-words.pyで検出する。語と、同じ綴りで別の意味の語は、Tools/coined-words.jsonにある
 ## Markdownの文の頭の短い主題のすぐあとの読点（「成功は、」）は、Tools/check-pause-comma.pyで検出する
 lint:
 	swiftlint lint --quiet --config .swiftlint.yml
@@ -50,9 +50,10 @@ test-sim-guard:
 test-what-to-test:
 	python3 Tools/what-to-test.py --self-test
 
-## 造語の検査（Tools/check-coined-words.py）の、書き直した言い方を見つけ、同じ綴りで別の意味の語を見逃すことのテスト
+## 造語の検査（Tools/check-coined-words.py）と表示の置き換え（.claude/skills/display-word-filter）の、書き直した言い方を見つけ、同じ綴りで別の意味の語を見逃すことのテスト
 test-coined-words:
 	python3 Tools/check-coined-words.py --self-test
+	node --test Tools/tests/display-word-filter.test.mjs
 
 ## 読点の検査（Tools/check-pause-comma.py）の、間を作るだけの読点を見つけ、残す読点を見逃すことのテスト
 test-pause-comma:

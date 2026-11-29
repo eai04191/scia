@@ -257,7 +257,7 @@ class CheckStampTests(unittest.TestCase):
         self.git('config', 'user.name', 'Workflow test')
         self.git('config', 'user.email', 'workflow@example.invalid')
         (self.root / 'Tools').mkdir()
-        for name in ('check-stamp.sh', 'check-coined-words.py', 'check-pause-comma.py'):
+        for name in ('check-stamp.sh', 'check-coined-words.py', 'coined-words.json', 'check-pause-comma.py'):
             shutil.copy2(ROOT / 'Tools' / name, self.root / 'Tools' / name)
         (self.root / 'notes.md').write_text('再読み込みする\n')
         self.git('add', '.')

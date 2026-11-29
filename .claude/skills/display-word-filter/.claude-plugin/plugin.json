@@ -1,0 +1,1 @@
+{ "name": "display-word-filter", "version": "0.1.0", "description": "Tools/coined-words.jsonのうち置き換え先が1つに決まる言い方を、Claudeの応答の本文の表示だけ置き換える" }
