@@ -20,6 +20,8 @@ struct MediaViewerItem {
     let draftProgress: Double?
     /// 手元のメディアを、サーバーの上限のために縮めたときの前と後。
     let draftReduction: MediaReduction?
+    /// 自分のサーバーにない添付ファイルを、記録した読み先で開いたときの、記録を当てる前の添付ファイル。読めなかったら、これで問い合わせから開き直す。
+    let rememberedUnfetched: MediaAttachment?
 
     enum Source {
         case server(MediaAttachment)
@@ -27,7 +29,7 @@ struct MediaViewerItem {
         case local(file: LocalMediaFile?, thumbnail: UIImage?)
     }
 
-    init(_ attachment: MediaAttachment) {
+    init(_ attachment: MediaAttachment, rememberedUnfetched: MediaAttachment? = nil) {
         id = attachment.id
         kind = attachment.type
         aspectRatio = attachment.aspectRatio
@@ -36,6 +38,7 @@ struct MediaViewerItem {
         draftStatus = nil
         draftProgress = nil
         draftReduction = nil
+        self.rememberedUnfetched = rememberedUnfetched
     }
 
     /// 投稿欄で選んだメディア。縦横比はサムネイルから決め、サムネイルを作る前はnilにする。
@@ -48,6 +51,7 @@ struct MediaViewerItem {
         draftStatus = status
         draftProgress = progress
         draftReduction = reduction
+        rememberedUnfetched = nil
     }
 
     /// 投稿欄で編集している投稿に、もう付いている添付ファイル。開閉の起点は投稿欄のサムネイルなので、IDは下書きの添付のIDにする。
@@ -61,6 +65,7 @@ struct MediaViewerItem {
         draftStatus = status
         draftProgress = nil
         draftReduction = nil
+        rememberedUnfetched = nil
     }
 
     /// 投稿の添付ファイル。手元のメディアではnil。

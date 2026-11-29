@@ -196,6 +196,11 @@ public final class UnfetchedMediaMemory {
         files[key] = file
     }
 
+    public func forget(_ attachment: MediaAttachment) {
+        guard let key = Self.key(of: attachment) else { return }
+        files[key] = nil
+    }
+
     /// 記録した先で読む添付ファイル。記録していなければ、そのまま返す。
     /// - Parameter asksOrigin: 設定の「元のサーバーから読み込む」。オフなら、元のサーバーから読めた先は使わず、元のサーバーへ通信しない。
     public func resolving(_ attachment: MediaAttachment, asksOrigin: Bool) -> MediaAttachment {

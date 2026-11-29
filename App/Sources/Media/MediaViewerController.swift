@@ -21,7 +21,7 @@ final class MediaViewerController: UIViewController {
     private let draftEditing: Editing?
     private let store: MediaImageStore<UIImage>
     /// 自分のサーバーにない添付ファイルの、読める先を問い合わせる。
-    private let unfetchedMedia = AppDependencies.unfetchedMedia
+    private let unfetchedMedia: UnfetchedMediaResolver
     private let unfetchedMemory: UnfetchedMediaMemory
     /// HDRのメディアを描く明るさを読む設定。
     private let settings: AppSettings
@@ -87,7 +87,7 @@ final class MediaViewerController: UIViewController {
     private var motion = Motion.idle
     private let timing: Timing
     private let sourceTile: @MainActor (String) -> (any MediaViewerSource)?
-    /// 自分のサーバーにないため、開いてから読める先が分かった添付ファイル。タイムラインのタイルはファイルのアイコンのまま画像を描かない。
+    /// 自分のサーバーにない添付ファイルのうち、開いている間に記録した読み先が変わったもの。タイムラインのタイルが表示を再描画しているので、閉じるときに重ねた表示を載せ直す。
     private var resolvedUnfetchedIDs: Set<MediaAttachment.ID> = []
     /// 複製を動かしている間、タイムラインのサムネイルを隠している取り分。画像がそこへ戻っていく途中で消えて見えないよう、動かし始めから隠す。
     private var hiddenTile: ViewerConcealment?
@@ -175,12 +175,14 @@ final class MediaViewerController: UIViewController {
         subject: OperationStatus.Subject? = nil,
         settings: AppSettings,
         unfetchedMemory: UnfetchedMediaMemory = AppDependencies.unfetchedMediaMemory,
+        unfetchedMedia: UnfetchedMediaResolver = AppDependencies.unfetchedMedia,
         sourceTile: @escaping @MainActor (String) -> (any MediaViewerSource)?
     ) {
         precondition(items.indices.contains(startIndex), "開く添付ファイルの位置が範囲外です")
         self.items = items
         self.settings = settings
         self.unfetchedMemory = unfetchedMemory
+        self.unfetchedMedia = unfetchedMedia
         self.draftEditing = editing
         self.store = store
         self.transfers = transfers
@@ -208,11 +210,15 @@ final class MediaViewerController: UIViewController {
         subject: OperationStatus.Subject? = nil,
         settings: AppSettings,
         unfetchedMemory: UnfetchedMediaMemory = AppDependencies.unfetchedMediaMemory,
+        unfetchedMedia: UnfetchedMediaResolver = AppDependencies.unfetchedMedia,
         sourceTile: @escaping @MainActor (MediaAttachment.ID) -> (any MediaViewerSource)?
     ) {
         self.init(
             // 自分のサーバーにない添付ファイルで、前に読めた先を記録していれば、問い合わせずにその先で開く。
-            items: attachments.map { MediaViewerItem(unfetchedMemory.resolving($0, asksOrigin: settings.loadsUnfetchedMediaFromOrigin)) },
+            items: attachments.map { attachment in
+                let resolved = unfetchedMemory.resolving(attachment, asksOrigin: settings.loadsUnfetchedMediaFromOrigin)
+                return MediaViewerItem(resolved, rememberedUnfetched: resolved == attachment ? nil : attachment)
+            },
             startIndex: startIndex,
             store: store,
             dragToDismiss: dragToDismiss,
@@ -221,6 +227,7 @@ final class MediaViewerController: UIViewController {
             subject: subject,
             settings: settings,
             unfetchedMemory: unfetchedMemory,
+            unfetchedMedia: unfetchedMedia,
             sourceTile: sourceTile
         )
     }
@@ -680,6 +687,9 @@ final class MediaViewerController: UIViewController {
         if let unsupported = page as? UnsupportedPageController {
             unsupported.onResolve = { [weak self] attachment, file in self?.openUnfetched(attachment, at: file) }
         }
+        if let unfetched = item.rememberedUnfetched {
+            page.onLoadFailure = { [weak self] in self?.reaskUnfetched(unfetched) }
+        }
         page.index = index
         page.onSingleTap = { [weak self] in self?.toggleChrome() }
         page.menuElements = { [weak self] in self?.menuElements() ?? [] }
@@ -726,8 +736,21 @@ final class MediaViewerController: UIViewController {
     /// 自分のサーバーにない添付ファイルの読める先が分かったので、記録してから、その種類のページで開き直す。
     private func openUnfetched(_ attachment: MediaAttachment, at file: UnfetchedMediaFile) {
         unfetchedMemory.remember(file, for: attachment)
-        resolvedUnfetchedIDs.insert(attachment.id)
-        update(items: [MediaViewerItem(attachment.replacingFile(with: file.head))])
+        replaceUnfetchedPage(with: MediaViewerItem(attachment.replacingFile(with: file.head)))
+    }
+
+    /// 記録した読み先で読めなかったので、記録を消して問い合わせから開き直す。
+    /// 問い合わせて読めた先で開いたページは`rememberedUnfetched`を持たないので、そこでも読めなければ失敗の表示のままにし、問い合わせをくり返さない。
+    private func reaskUnfetched(_ attachment: MediaAttachment) {
+        unfetchedMemory.forget(attachment)
+        // 閉じ始めたら問い合わせを止めているので、ページは替えない。
+        if case .closing = motion { return }
+        replaceUnfetchedPage(with: MediaViewerItem(attachment))
+    }
+
+    private func replaceUnfetchedPage(with item: MediaViewerItem) {
+        resolvedUnfetchedIDs.insert(item.id)
+        update(items: [item])
         // 開く動きやドラッグから戻す動きの途中なら、複製は作り直す前のページに合わせて画像を追わないままなので、作り直したページの画像を追わせる。
         // 追わないと、動き終えてページを出したところで画像に1コマで替わる。
         guard !morph.isHidden, let page = pages[currentIndex] else { return }
@@ -1913,6 +1936,8 @@ class MediaPageController: UIViewController {
     var fileDetails: MediaFileDetails?
     /// 見せられないときに、URLをブラウザで開く。
     var onOpenInBrowser: ((URL) -> Void)?
+    /// 中身を読み込めなかった。読み込めなかったことの表示を出したあとに呼ぶ。
+    var onLoadFailure: (() -> Void)?
 
     /// 見せられないときの「ブラウザで開く」の操作。ブラウザで開けるURLがなければnil。
     func browserFallbackAction() -> (() -> Void)? {
@@ -2388,6 +2413,7 @@ final class ImagePageController: MediaPageController {
     private func showFailure() {
         statusView.onOpen = browserFallbackAction()
         statusView.setState(.failed(MediaViewerTexts.imageLoadFailure), animated: true)
+        onLoadFailure?()
     }
 
     /// 出している、読み込めなかったことの文言。出していなければnil。
@@ -2504,6 +2530,7 @@ final class PlayerPageController: MediaPageController {
 
     /// 最初のコマを描くのを待っている。音声は映像を描かないので待たない。
     private(set) var isWaitingForDisplay = false
+    private var hasFailedAudio = false
     /// 読み込み中のインジケーターを回している。
     var isShowingLoadingIndicator: Bool { loadStatusView.state == .loading && loadStatusView.alpha > 0 }
     /// 読み込めなかったことを出している。出していなければnil。
@@ -2706,10 +2733,13 @@ final class PlayerPageController: MediaPageController {
     }
 
     /// 読み込めずに終わったら、インジケーターの代わりに読み込めなかったことを出す。サムネイルは、出せていればそのまま見せる。
+    /// 音声は最初のコマを待たないが、読み込めなかったことは同じく出す。
     func playbackDidFail() {
-        guard isWaitingForDisplay else { return }
+        guard isWaitingForDisplay || (item.kind == .audio && !hasFailedAudio) else { return }
+        hasFailedAudio = item.kind == .audio
         loadStatusView.onOpen = browserFallbackAction()
         stopWaitingForDisplay(showing: .failed(Self.failureText(of: item.kind)))
+        onLoadFailure?()
     }
 
     /// 画像のページの「画像を読み込めませんでした」と揃え、種類の名前で言う。
@@ -2810,7 +2840,8 @@ final class PlayerPageController: MediaPageController {
             player = AVPlayer(playerItem: playerItem)
             playerController.player = player
         }
-        if isWaitingForDisplay {
+        hasFailedAudio = false
+        if isWaitingForDisplay || item.kind == .audio {
             itemStatusObservation = playerItem.publisher(for: \.status)
                 .filter { $0 == .failed }
                 .receive(on: DispatchQueue.main)

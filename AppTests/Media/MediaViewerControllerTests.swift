@@ -938,6 +938,40 @@ struct MediaViewerControllerTests {
         #expect(viewer.currentItem.kind == expected)
     }
 
+    /// 記録した読み先で読めなかったら、記録を消して問い合わせのページに戻す。問い合わせて読めた先でも読めなければ、失敗の表示のままにして問い合わせをくり返さない。
+    @Test func failedRememberedFileAsksAgain() async throws {
+        let proxy = try #require(URL(string: "https://home.example/media_proxy/1/original"))
+        let cached = try #require(URL(string: "https://home.example/cache/1.png"))
+        let attachment = Self.unfetched(url: proxy)
+        let memory = UnfetchedMediaMemory()
+        let head = MediaFileHead(url: cached, kind: .image, byteCount: nil)
+        memory.remember(UnfetchedMediaFile(head: head, source: .ownServer), for: attachment)
+        let store = MediaImageStore<UIImage>(files: .temporary()) { _, _ in throw URLError(.fileDoesNotExist) }
+        let transport = HeadTransport([proxy: (200, "image/png")])
+        let viewer = MediaViewerController(attachments: [attachment], startIndex: 0, store: store, dragToDismiss: drag, timing: timing, settings: settings, unfetchedMemory: memory, unfetchedMedia: UnfetchedMediaResolver(client: HTTPClient(transport: transport)), sourceTile: { _ in nil })
+        viewer.loadViewIfNeeded()
+        #expect(viewer.currentItem.serverAttachment?.url == cached)
+        // 記録した先で読めず、問い合わせて読めた先（自分のサーバーの`url`）で開き直し、そこでも読めずに失敗の表示で止まる。
+        try await waitUntil { viewer.currentItem.serverAttachment?.url == proxy && viewer.currentImagePage?.shownFailure != nil }
+        #expect(memory.resolving(attachment, asksOrigin: false).url == proxy)
+        #expect(transport.requestedURLs == [proxy])
+    }
+
+    /// 音声は最初のコマを待たないが、記録した読み先で読めなければ同じく問い合わせのページに戻す。
+    @Test func failedRememberedAudioAsksAgain() async throws {
+        let proxy = try #require(URL(string: "https://home.example/media_proxy/1/original"))
+        let attachment = Self.unfetched(url: proxy)
+        let memory = UnfetchedMediaMemory()
+        let missing = URL(filePath: "/nonexistent/\(UUID().uuidString).mp3")
+        memory.remember(UnfetchedMediaFile(head: MediaFileHead(url: missing, kind: .audio, byteCount: nil), source: .ownServer), for: attachment)
+        let transport = HeadTransport([proxy: (404, "text/html")])
+        let viewer = MediaViewerController(attachments: [attachment], startIndex: 0, store: .offline, dragToDismiss: drag, timing: timing, settings: settings, unfetchedMemory: memory, unfetchedMedia: UnfetchedMediaResolver(client: HTTPClient(transport: transport)), sourceTile: { _ in nil })
+        viewer.loadViewIfNeeded()
+        #expect(viewer.currentItem.kind == .audio)
+        try await waitUntil { viewer.currentItem.kind == .unknown("unknown") && transport.requestedURLs == [proxy] }
+        #expect(memory.resolving(attachment, asksOrigin: false) == attachment)
+    }
+
     /// 投稿欄から開いた添付ファイルは、項目のIDが下書きのIDで、差し替えても当たらないため、問い合わせない。
     @Test func draftAttachmentIsNotResolved() throws {
         let proxy = try #require(URL(string: "https://home.example/media_proxy/1/original"))
