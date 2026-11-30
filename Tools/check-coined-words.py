@@ -33,10 +33,15 @@ class Rule:
         self.pattern = re.compile(pattern)
         self.replacement = replacement
         self.allowed = [re.compile(a) for a in allowed]
+        # 行ごとに調べる前に、ファイル全体で当たる規則を絞るためのもの。行の終わりを`$`で見る規則があるので、MULTILINEで`$`を行の終わりに当てる
+        self.anywhere = re.compile(pattern, re.MULTILINE)
 
     def find(self, line):
+        matches = list(self.pattern.finditer(line))
+        if not matches:
+            return
         spans = [m.span() for a in self.allowed for m in a.finditer(line)]
-        for m in self.pattern.finditer(line):
+        for m in matches:
             if not any(start <= m.start() < end for start, end in spans):
                 yield m
 
@@ -74,6 +79,9 @@ def tracked_files():
 
 
 def violations(text, rules=RULES):
+    rules = [rule for rule in rules if rule.anywhere.search(text)]
+    if not rules:
+        return
     for number, line in enumerate(text.split('\n'), 1):
         if SUPPRESS in line:
             continue
