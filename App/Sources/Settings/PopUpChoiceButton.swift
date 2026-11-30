@@ -18,7 +18,7 @@ struct PopUpChoiceButton<Value: Hashable>: UIViewRepresentable {
     func makeUIView(context: Context) -> UIButton {
         var configuration = UIButton.Configuration.plain()
         configuration.baseForegroundColor = .secondaryLabel
-        configuration.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0)
+        configuration.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0)
         let button = UIButton(configuration: configuration)
         button.showsMenuAsPrimaryAction = true
         button.changesSelectionAsPrimaryAction = true
