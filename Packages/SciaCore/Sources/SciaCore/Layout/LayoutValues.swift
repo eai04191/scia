@@ -427,6 +427,8 @@ struct LayeredLayoutValue: Sendable {
     let resolve: @Sendable (_ own: PresetValue, _ parent: PresetValue?) -> PresetValue
     /// 親を削除したときに子に残す値。子の保存した値、削除した親の保存した値、削除した親の読む値から作る。
     let mergeDeleted: @Sendable (_ child: PresetValue, _ removed: PresetValue, _ removedResolved: PresetValue?) -> PresetValue
+    /// レイアウトのファイルの`kind`。投稿のレイアウトはnil。
+    let fileKind: String?
 
     static func of(_ key: String) -> LayeredLayoutValue? {
         all[key]
@@ -439,6 +441,7 @@ struct LayeredLayoutValue: Sendable {
     ]
 
     private init<Part: LayoutPart>(_: Part.Type) {
+        fileKind = Part.fileKind
         resolve = { own, parent in
             guard case .text(let text) = own, let stored = LayoutStoredValue<Part>(text: text) else { return own }
             let resolved = stored.resolved(over: Self.tree(parent, as: Part.self))

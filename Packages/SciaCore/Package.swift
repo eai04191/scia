@@ -39,7 +39,7 @@ let package = Package(
         ),
         .testTarget(
             name: "SciaCoreTests",
-            dependencies: ["SciaCore", "SciaTesting", "CCrashMarkTesting"],
+            dependencies: ["SciaCore", "SciaTesting", "CCrashMarkTesting", .product(name: "SwiftProtobuf", package: "swift-protobuf")],
             resources: [.copy("Fixtures")],
             swiftSettings: swiftSettings
         ),

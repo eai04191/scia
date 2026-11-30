@@ -5,7 +5,7 @@ import Foundation
 @MainActor
 enum LegacySettingsMigration {
     static func migrate(into app: AppSettings, defaults: UserDefaults) {
-        guard defaults.object(forKey: presetsKey) == nil, Keys.all.contains(where: { defaults.object(forKey: $0) != nil }) else { return }
+        guard defaults.object(forKey: presetsKey) == nil, defaults.object(forKey: SettingsDocumentStorage.key) == nil, Keys.all.contains(where: { defaults.object(forKey: $0) != nil }) else { return }
         // 値を1つ書くたびにプリセットを保存するので、途中で終わると、次の起動ではプリセットがあって移行を飛ばし、残りの値が移らない。
         // そのため、保存しない一時の保存先で値を揃えてから、プリセットを1回で書く。
         // 一時の保存先は、同時に移す別の保存先（並べて走るテスト）と重ならないよう、保存先ごとに分ける。

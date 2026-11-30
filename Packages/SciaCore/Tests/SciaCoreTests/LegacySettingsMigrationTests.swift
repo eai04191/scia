@@ -97,8 +97,9 @@ struct LegacySettingsMigrationTests {
 
         #expect(defaults.saves.count == 1)
         let first = try #require(defaults.saves.first)
-        let restarted = AppSettings(defaults: TestScratch.defaults("LegacySettingsMigrationTests.restarted"))
-        restarted.store.updateLibrary { $0 = PresetLibrary(stored: first) }
+        let restartedDefaults = TestScratch.defaults("LegacySettingsMigrationTests.restarted")
+        restartedDefaults.set(first, forKey: SettingsDocumentStorage.key)
+        let restarted = AppSettings(defaults: restartedDefaults)
         #expect(restarted.accentColor == .orange)
         #expect(restarted.expandsXPosts)
     }
@@ -165,12 +166,12 @@ struct LegacySettingsMigrationTests {
     }
 }
 
-/// 保存先の`settings.presets`に書かれた値を、書かれた順に記録する保存先。
+/// 設定の保存先のドキュメントに書かれた値を、書かれた順に記録する保存先。
 private final class PresetsSaveRecorder: UserDefaults {
     private(set) var saves: [Data] = []
 
     override func set(_ value: Any?, forKey defaultName: String) {
-        if defaultName == "settings.presets", let data = value as? Data {
+        if defaultName == SettingsDocumentStorage.key, let data = value as? Data {
             saves.append(data)
         }
         super.set(value, forKey: defaultName)

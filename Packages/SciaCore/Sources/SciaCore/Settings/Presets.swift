@@ -1,4 +1,5 @@
-public import Foundation
+import Foundation
+internal import SwiftProtobuf
 
 /// 作者が用意するプリセット。使う人は値を変えられない（docs/preset.md）。
 public enum BuiltInPreset: String, CaseIterable, Codable, Sendable {
@@ -136,52 +137,88 @@ public enum PresetError: Error, Equatable {
 }
 
 /// プリセットと、アプリとアカウントが使うプリセット。値の重ね方は、アプリの既定値、組み込みのプリセット、使う人のプリセット（親から子へ）の順（docs/preset.md）。
-public struct PresetLibrary: Codable, Equatable, Sendable {
-    /// 使う人のプリセット。作った順。
-    public private(set) var userPresets: [UserPreset] = []
-    public private(set) var appPreset: PresetID = .builtIn(.standard)
-    /// プリセットを割り当てたアカウント。キーは`Credential.handle`。割り当てていないアカウントは、アプリのプリセットに従う。
-    public private(set) var accountPresets: [String: PresetID] = [:]
-    private var nextUserID = 1
+/// 保存の形のメッセージを元にし、読み書きはそのメッセージに対して行う。このバージョンが知らないキー、値、フィールドを、保存し直しても残すため（docs/settings-storage.md）。
+public struct PresetLibrary: Equatable, Sendable {
+    private(set) var message: Scia_Settings_V1_PresetLibrary
 
-    public init() {}
-
-    /// 保存した形から読む。読めないときは、何も作っていない状態にする。
-    public init(stored data: Data?) {
-        guard let data, let library = try? JSONDecoder().decode(Self.self, from: data), library.isConsistent else {
-            self.init()
-            return
-        }
-        self = library
+    public init() {
+        message = Scia_Settings_V1_PresetLibrary()
+        message.nextUserID = 1
     }
 
-    public var storedData: Data {
-        (try? JSONEncoder().encode(self)) ?? Data()
+    /// 保存の形から読む。どのプリセットも組み込みのプリセットへ行き着かない、指す先がない、などの形ならnil。
+    init?(message: Scia_Settings_V1_PresetLibrary) {
+        self.message = message
+        guard isConsistent else { return nil }
+    }
+
+    /// プリセットより前の、Protocol Buffersにする前の版が保存したJSONを読む。形が合わなければnil。
+    init?(legacyJSON data: Data) {
+        guard let legacy = try? JSONDecoder().decode(LegacyPresetLibrary.self, from: data) else { return nil }
+        var message = Scia_Settings_V1_PresetLibrary()
+        message.nextUserID = Int64(legacy.nextUserID)
+        message.appPreset = Self.ref(legacy.appPreset)
+        message.accountPresets = legacy.accountPresets.mapValues(Self.ref)
+        message.userPresets = legacy.userPresets.map { preset in
+            Scia_Settings_V1_UserPreset.with {
+                $0.id = Int64(preset.id)
+                $0.name = preset.name
+                $0.parent = Self.ref(preset.parent)
+                // 読めないレイアウトの文字列も、前の版と同じく、文字列のまま持つ。
+                $0.values = preset.values.reduce(into: [:]) { values, entry in
+                    values[entry.key] = SettingsValueCoding.storedValue(entry.value, forKey: entry.key, previous: nil)
+                        ?? Scia_Settings_V1_Value.with { value in if case .text(let text) = entry.value { value.text = text } }
+                }
+            }
+        }
+        self.init(message: message)
+    }
+
+    /// Protocol Buffersにする前の版の、保存したJSONの形。
+    private struct LegacyPresetLibrary: Decodable {
+        let userPresets: [UserPreset]
+        let appPreset: PresetID
+        let accountPresets: [String: PresetID]
+        let nextUserID: Int
     }
 
     // MARK: 読む
 
+    /// 使う人のプリセット。作った順。
+    public var userPresets: [UserPreset] {
+        message.userPresets.map(snapshot)
+    }
+
+    public var appPreset: PresetID {
+        Self.id(message.appPreset)
+    }
+
+    /// プリセットを割り当てたアカウント。キーは`Credential.handle`。割り当てていないアカウントは、アプリのプリセットに従う。
+    public var accountPresets: [String: PresetID] {
+        message.accountPresets.mapValues(Self.id)
+    }
+
     public func userPreset(_ id: Int) -> UserPreset? {
-        userPresets.first { $0.id == id }
+        stored(id).map(snapshot)
     }
 
     public func contains(_ id: PresetID) -> Bool {
         switch id {
         case .builtIn: true
-        case .user(let number): userPreset(number) != nil
+        case .user(let number): stored(number) != nil
         }
     }
 
     public func name(of id: PresetID) -> String? {
         switch id {
         case .builtIn(let preset): preset.title
-        case .user(let number): userPreset(number)?.name
+        case .user(let number): stored(number)?.name
         }
     }
 
     /// アカウントが使うプリセット。割り当てがなければアプリのプリセット。
     public func preset(forAccount handle: String) -> PresetID {
-        accountPresets[handle] ?? appPreset
+        message.accountPresets[handle].map(Self.id) ?? appPreset
     }
 
     /// 割り当てがあるアカウントは、そのプリセット。
@@ -199,9 +236,9 @@ public struct PresetLibrary: Codable, Equatable, Sendable {
         }
         var current = id
         while case .user(let number) = current {
-            guard let preset = userPreset(number) else { return nil }
-            if let value = preset.values[key] { return value }
-            current = preset.parent
+            guard let preset = stored(number) else { return nil }
+            if let value = preset.values[key] { return SettingsValueCoding.presetValue(value, forKey: key) }
+            current = Self.id(preset.parent)
         }
         guard case .builtIn(let builtIn) = current else { return nil }
         return builtIn.values[key]
@@ -213,9 +250,9 @@ public struct PresetLibrary: Codable, Equatable, Sendable {
         case .builtIn(let builtIn):
             return builtIn.values[key]
         case .user(let number):
-            guard let preset = userPreset(number) else { return nil }
-            let parent = layeredValue(layered, forKey: key, in: preset.parent)
-            guard let own = preset.values[key] else { return parent }
+            guard let preset = stored(number) else { return nil }
+            let parent = layeredValue(layered, forKey: key, in: Self.id(preset.parent))
+            guard let own = preset.values[key].flatMap({ SettingsValueCoding.presetValue($0, forKey: key) }) else { return parent }
             return layered.resolve(own, parent)
         }
     }
@@ -223,22 +260,23 @@ public struct PresetLibrary: Codable, Equatable, Sendable {
     /// そのプリセットが保存した値。親から受け継いだ値は含めない。
     public func ownValue(forKey key: String, in id: PresetID) -> PresetValue? {
         guard case .user(let number) = id else { return nil }
-        return userPreset(number)?.values[key]
+        return stored(number)?.values[key].flatMap { SettingsValueCoding.presetValue($0, forKey: key) }
     }
 
     /// そのプリセットが変えた項目か。値が親と同じでも、変えたものとして扱う。
     public func isModified(_ key: String, in id: PresetID) -> Bool {
         guard case .user(let number) = id else { return false }
-        return userPreset(number)?.values[key] != nil
+        return stored(number)?.values[key] != nil
     }
 
     /// `id`の先祖（親から順に、組み込みのプリセットまで）。
     public func ancestors(of id: PresetID) -> [PresetID] {
         var result: [PresetID] = []
         var current = id
-        while case .user(let number) = current, let preset = userPreset(number) {
-            result.append(preset.parent)
-            current = preset.parent
+        while case .user(let number) = current, let preset = stored(number) {
+            let parent = Self.id(preset.parent)
+            result.append(parent)
+            current = parent
         }
         return result
     }
@@ -248,19 +286,19 @@ public struct PresetLibrary: Codable, Equatable, Sendable {
     public mutating func select(_ id: PresetID, for scope: PresetScope) throws(PresetError) {
         guard contains(id) else { throw .presetNotFound }
         switch scope {
-        case .app: appPreset = id
-        case .account(let handle): accountPresets[handle] = id
+        case .app: message.appPreset = Self.ref(id)
+        case .account(let handle): message.accountPresets[handle] = Self.ref(id)
         }
     }
 
     /// アカウントの割り当てを外し、アプリのプリセットに従わせる。
     public mutating func unassign(account handle: String) {
-        accountPresets[handle] = nil
+        message.accountPresets[handle] = nil
     }
 
     /// ログアウトしたアカウントの割り当てを忘れる。
     public mutating func forgetAccount(_ handle: String) {
-        accountPresets[handle] = nil
+        message.accountPresets[handle] = nil
     }
 
     // MARK: 作る、変える、消す
@@ -270,7 +308,7 @@ public struct PresetLibrary: Codable, Equatable, Sendable {
     public mutating func create(parent: PresetID, name: String? = nil) throws(PresetError) -> PresetID {
         guard let parentName = self.name(of: parent) else { throw .presetNotFound }
         if let name, isTaken(name, except: nil) { throw .nameTaken }
-        return add(UserPreset(id: 0, name: name ?? numberedName(from: parentName), parent: parent, values: [:]))
+        return add(name: name ?? numberedName(from: parentName), parent: Self.ref(parent), values: [:])
     }
 
     /// 同じ親と同じ変えた項目を持つ別のプリセットを作る。名前は、元の名前に番号を付ける。
@@ -278,10 +316,10 @@ public struct PresetLibrary: Codable, Equatable, Sendable {
     public mutating func duplicate(_ id: PresetID) throws(PresetError) -> PresetID {
         switch id {
         case .builtIn(let builtIn):
-            return add(UserPreset(id: 0, name: numberedName(from: builtIn.title), parent: .builtIn(builtIn), values: [:]))
+            return add(name: numberedName(from: builtIn.title), parent: Self.ref(id), values: [:])
         case .user(let number):
-            guard let source = userPreset(number) else { throw .presetNotFound }
-            return add(UserPreset(id: 0, name: numberedName(from: source.name), parent: source.parent, values: source.values))
+            guard let source = stored(number) else { throw .presetNotFound }
+            return add(name: numberedName(from: source.name), parent: source.parent, values: source.values)
         }
     }
 
@@ -292,7 +330,7 @@ public struct PresetLibrary: Codable, Equatable, Sendable {
 
     /// 名前が、`except`のほかの使う人のプリセットに使われているか。組み込みのプリセットとは重なってもよい（docs/preset.md）。
     private func isTaken(_ name: String, except: PresetID?) -> Bool {
-        userPresets.contains { $0.name == name && PresetID.user($0.id) != except }
+        message.userPresets.contains { $0.name == name && PresetID.user(Int($0.id)) != except }
     }
 
     /// `scope`が使うプリセットの値を変える。組み込みのプリセットを使っていたら、それを親にしたプリセットを作り、そのプリセットを使っていた側（割り当てていないアカウントならアプリ）をそちらに切り替えてから変える。
@@ -308,7 +346,10 @@ public struct PresetLibrary: Codable, Equatable, Sendable {
     /// プリセットを選ぶ画面から開いた、使っていないプリセットの値を変える。
     public mutating func setValue(_ value: PresetValue, forKey key: String, in id: PresetID) throws(PresetError) {
         guard value.isStorable else { throw .invalidValue }
-        try update(id) { $0.values[key] = value }
+        guard case .user(let number) = id else { throw .builtInIsReadOnly }
+        guard let previous = stored(number) else { throw .presetNotFound }
+        guard let stored = SettingsValueCoding.storedValue(value, forKey: key, previous: previous.values[key]) else { throw .invalidValue }
+        try update(id) { $0.values[key] = stored }
     }
 
     /// 変えたことを取り消し、親の値に従わせる。
@@ -318,24 +359,35 @@ public struct PresetLibrary: Codable, Equatable, Sendable {
 
     /// プリセットを消す。変えた項目は子に引き継ぎ（子も変えていればその値を残す）、子の親を消したプリセットの親に付け替える。
     /// 消したプリセットを使っていたアプリとアカウントは、その親に切り替える。
+    /// このバージョンが知らないキーと値も、そのまま子に引き継ぐ。
     public mutating func delete(_ id: PresetID) throws(PresetError) {
         guard case .user(let number) = id else { throw .builtInIsReadOnly }
-        guard let index = userPresets.firstIndex(where: { $0.id == number }) else { throw .presetNotFound }
+        guard let index = message.userPresets.firstIndex(where: { $0.id == Int64(number) }) else { throw .presetNotFound }
         // 子ごとの値に分けて受け継ぐレイアウトは、子が変えていない値を、削除したプリセットの読む値から子に移す。子の表示を変えないため。
-        let layeredKeys = userPresets[index].values.keys.compactMap { key in LayeredLayoutValue.of(key).map { (key, $0) } }
+        let layeredKeys = message.userPresets[index].values.keys.compactMap { key in LayeredLayoutValue.of(key).map { (key, $0) } }
         let resolved = Dictionary(uniqueKeysWithValues: layeredKeys.map { ($0.0, value(forKey: $0.0, in: id)) })
-        let removed = userPresets.remove(at: index)
-        for childIndex in userPresets.indices where userPresets[childIndex].parent == id {
+        let removed = message.userPresets.remove(at: index)
+        for childIndex in message.userPresets.indices where Self.id(message.userPresets[childIndex].parent) == id {
             for (key, layered) in layeredKeys {
-                guard let child = userPresets[childIndex].values[key], let own = removed.values[key] else { continue }
-                userPresets[childIndex].values[key] = layered.mergeDeleted(child, own, resolved[key] ?? nil)
+                guard let childStored = message.userPresets[childIndex].values[key], let removedStored = removed.values[key],
+                      let child = SettingsValueCoding.presetValue(childStored, forKey: key),
+                      let own = SettingsValueCoding.presetValue(removedStored, forKey: key) else { continue }
+                let merged = layered.mergeDeleted(child, own, resolved[key] ?? nil)
+                var carried = SettingsValueCoding.storedValue(merged, forKey: key, previous: removedStored)
+                if case .layout(let childFile) = childStored.kind, case .layout(var file)? = carried?.kind {
+                    LayoutFileCoding.carryUnknownFields(into: &file, from: childFile)
+                    carried?.layout = file
+                }
+                if let carried {
+                    message.userPresets[childIndex].values[key] = carried
+                }
             }
-            userPresets[childIndex].values.merge(removed.values) { child, _ in child }
-            userPresets[childIndex].parent = removed.parent
+            message.userPresets[childIndex].values.merge(removed.values) { child, _ in child }
+            message.userPresets[childIndex].parent = removed.parent
         }
-        if appPreset == id { appPreset = removed.parent }
-        for (handle, assigned) in accountPresets where assigned == id {
-            accountPresets[handle] = removed.parent
+        if appPreset == id { message.appPreset = removed.parent }
+        for (handle, assigned) in message.accountPresets where Self.id(assigned) == id {
+            message.accountPresets[handle] = removed.parent
         }
     }
 
@@ -344,7 +396,7 @@ public struct PresetLibrary: Codable, Equatable, Sendable {
     /// 割り当てていないアカウントは、アプリのプリセットを使っているので、アプリのプリセットを変える。
     mutating func editableTarget(for scope: PresetScope) throws(PresetError) -> PresetID {
         var owner = scope
-        if case .account(let handle) = scope, accountPresets[handle] == nil {
+        if case .account(let handle) = scope, message.accountPresets[handle] == nil {
             owner = .app
         }
         let current = preset(for: owner)
@@ -354,22 +406,42 @@ public struct PresetLibrary: Codable, Equatable, Sendable {
         return created
     }
 
-    private mutating func add(_ preset: UserPreset) -> PresetID {
-        let preset = UserPreset(id: nextUserID, name: preset.name, parent: preset.parent, values: preset.values)
-        nextUserID += 1
-        userPresets.append(preset)
-        return .user(preset.id)
+    private func stored(_ number: Int) -> Scia_Settings_V1_UserPreset? {
+        message.userPresets.first { $0.id == Int64(number) }
     }
 
-    private mutating func update(_ id: PresetID, _ change: (inout UserPreset) -> Void) throws(PresetError) {
+    private func snapshot(_ preset: Scia_Settings_V1_UserPreset) -> UserPreset {
+        UserPreset(
+            id: Int(preset.id),
+            name: preset.name,
+            parent: Self.id(preset.parent),
+            values: preset.values.reduce(into: [:]) { values, entry in
+                values[entry.key] = SettingsValueCoding.presetValue(entry.value, forKey: entry.key)
+            }
+        )
+    }
+
+    private mutating func add(name: String, parent: Scia_Settings_V1_PresetRef, values: [String: Scia_Settings_V1_Value]) -> PresetID {
+        let id = message.nextUserID
+        message.nextUserID += 1
+        message.userPresets.append(Scia_Settings_V1_UserPreset.with {
+            $0.id = id
+            $0.name = name
+            $0.parent = parent
+            $0.values = values
+        })
+        return .user(Int(id))
+    }
+
+    private mutating func update(_ id: PresetID, _ change: (inout Scia_Settings_V1_UserPreset) -> Void) throws(PresetError) {
         guard case .user(let number) = id else { throw .builtInIsReadOnly }
-        guard let index = userPresets.firstIndex(where: { $0.id == number }) else { throw .presetNotFound }
-        change(&userPresets[index])
+        guard let index = message.userPresets.firstIndex(where: { $0.id == Int64(number) }) else { throw .presetNotFound }
+        change(&message.userPresets[index])
     }
 
     /// 「コンパクト 2」のように、使っていない最小の番号を付ける。
     private func numberedName(from base: String) -> String {
-        let names = Set(userPresets.map(\.name))
+        let names = Set(message.userPresets.map(\.name))
         var number = 2
         while names.contains(PresetTexts.numberedName(base, number: number)) {
             number += 1
@@ -377,16 +449,31 @@ public struct PresetLibrary: Codable, Equatable, Sendable {
         return PresetTexts.numberedName(base, number: number)
     }
 
+    /// 保存の形のプリセットの指し方を読む。このバージョンが知らない組み込みのプリセットと指し方は、標準として読む。
+    /// 保存の形は変えないので、そのプリセットを知っているバージョンでは、元のプリセットを指したまま読める。
+    static func id(_ ref: Scia_Settings_V1_PresetRef) -> PresetID {
+        if !ref.builtIn.isEmpty { return .builtIn(BuiltInPreset(rawValue: ref.builtIn) ?? .standard) }
+        if ref.userID > 0 { return .user(Int(ref.userID)) }
+        return .builtIn(.standard)
+    }
+
+    static func ref(_ id: PresetID) -> Scia_Settings_V1_PresetRef {
+        switch id {
+        case .builtIn(let preset): Scia_Settings_V1_PresetRef.with { $0.builtIn = preset.rawValue }
+        case .user(let number): Scia_Settings_V1_PresetRef.with { $0.userID = Int64(number) }
+        }
+    }
+
     /// 保存した形が、どのプリセットも組み込みのプリセットへ行き着き、指す先がすべてあり、次の番号を振れるか。
     private var isConsistent: Bool {
-        let ids = Set(userPresets.map(\.id))
-        guard ids.count == userPresets.count, ids.allSatisfy({ $0 > 0 && $0 < nextUserID }), nextUserID < .max else { return false }
-        for preset in userPresets {
-            var visited: Set<Int> = [preset.id]
-            var current = preset.parent
+        let ids = Set(message.userPresets.map(\.id))
+        guard ids.count == message.userPresets.count, ids.allSatisfy({ $0 > 0 && $0 < message.nextUserID }), message.nextUserID < .max else { return false }
+        for preset in message.userPresets {
+            var visited: Set<Int64> = [preset.id]
+            var current = Self.id(preset.parent)
             while case .user(let number) = current {
-                guard ids.contains(number), visited.insert(number).inserted, let next = userPreset(number) else { return false }
-                current = next.parent
+                guard ids.contains(Int64(number)), visited.insert(Int64(number)).inserted, let next = stored(number) else { return false }
+                current = Self.id(next.parent)
             }
         }
         return ([appPreset] + Array(accountPresets.values)).allSatisfy(contains)

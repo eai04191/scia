@@ -211,8 +211,13 @@ struct TabLayoutSettingsTests {
     @Test func loadingLayoutWithoutVisibleTabShowsHome() throws {
         let defaults = try makeDefaults()
         AppSettings(defaults: defaults).setTabLayout(MenuLayout<TabItem>.fixture([.item(.local, isVisible: true), .more]), for: "@alice@example.social")
-        let key = try #require(defaults.dictionaryRepresentation().keys.first { $0.hasSuffix("tabLayout") && $0.contains("@alice@example.social") })
-        defaults.set((defaults.stringArray(forKey: key) ?? []).map { $0.replacingOccurrences(of: "item:", with: "hidden:") }, forKey: key)
+        guard case .document(var document, _) = SettingsDocumentStorage.load(from: defaults) else {
+            Issue.record("設定の保存先が読めない")
+            return
+        }
+        let tokens = try #require(document.synced.tabLayouts["@alice@example.social"]).tokens
+        document.synced.tabLayouts["@alice@example.social"]?.tokens = tokens.map { $0.replacingOccurrences(of: "item:", with: "hidden:") }
+        SettingsDocumentStorage.save(document, to: defaults)
 
         let relaunched = AppSettings(defaults: defaults)
 

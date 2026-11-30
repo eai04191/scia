@@ -1,4 +1,5 @@
 import Foundation
+import SwiftProtobuf
 import Testing
 @testable import SciaCore
 
@@ -199,25 +200,24 @@ struct PresetLibraryTests {
         try library.setValue(.text("inApp"), forKey: "linkBrowser", in: home)
         try library.select(home, for: .account("a@example.social"))
 
-        let restored = PresetLibrary(stored: library.storedData)
+        let restored = try #require(try PresetLibrary(message: Scia_Settings_V1_PresetLibrary(serializedBytes: library.message.serializedBytes() as Data)))
         #expect(restored == library)
         // 番号の続きも読み戻し、作り直しても前のプリセットと重ならない。
         var relaunched = restored
         #expect(try relaunched.create(parent: .builtIn(.standard)) != home)
     }
 
-    /// 親が循環した保存の形は、読まずに何も作っていない状態にする。値をたどる処理が止まらなくなるため。
-    @Test func cyclicStorageIsDiscarded() throws {
+    /// 親が循環した保存の形は読まない。値をたどる処理が止まらなくなるため。
+    @Test func cyclicStorageIsNotRead() throws {
         let json = """
         {"userPresets":[{"id":1,"name":"A","parent":{"user":{"_0":2}},"values":{}},{"id":2,"name":"B","parent":{"user":{"_0":1}},"values":{}}],
          "appPreset":{"builtIn":{"_0":"standard"}},"accountPresets":{},"nextUserID":3}
         """
-        let library = PresetLibrary(stored: Data(json.utf8))
-        #expect(library == PresetLibrary())
+        #expect(PresetLibrary(legacyJSON: Data(json.utf8)) == nil)
 
         // 同じ形で循環していなければ読む。上で読まなかったのが、形が違うせいではないことを確かめる。
         let acyclic = json.replacingOccurrences(of: #""parent":{"user":{"_0":1}}"#, with: #""parent":{"builtIn":{"_0":"standard"}}"#)
-        #expect(PresetLibrary(stored: Data(acyclic.utf8)).userPresets.count == 2)
+        #expect(PresetLibrary(legacyJSON: Data(acyclic.utf8))?.userPresets.count == 2)
     }
 
     /// 数でない値（NaNや無限）は保存の形に書けず、ほかのプリセットまで読み戻せなくなるので、何も変えずに断る。
@@ -226,7 +226,7 @@ struct PresetLibraryTests {
     func rejectsNonFiniteNumbers(_ number: Double) throws {
         var library = PresetLibrary()
         let home = try library.create(parent: .builtIn(.standard), name: "家")
-        library = PresetLibrary(stored: library.storedData)
+        library = try #require(try PresetLibrary(message: Scia_Settings_V1_PresetLibrary(serializedBytes: library.message.serializedBytes() as Data)))
         let before = library
 
         #expect(throws: PresetError.invalidValue) { try library.setValue(.number(number), forKey: "bodySize", in: home) }
@@ -234,17 +234,15 @@ struct PresetLibraryTests {
         let selected = library
         #expect(throws: PresetError.invalidValue) { try library.setValue(.number(number), forKey: "bodySize", for: .app) }
         #expect(library == selected)
-        #expect(PresetLibrary(stored: library.storedData).userPreset(1) == before.userPreset(1))
+        #expect(try PresetLibrary(message: Scia_Settings_V1_PresetLibrary(serializedBytes: library.message.serializedBytes() as Data))?.userPreset(1) == before.userPreset(1))
     }
 
-    /// 次の番号が振れない保存の形は、読まずに何も作っていない状態にする。作るときに数があふれて落ちるため。
-    @Test func storageWithExhaustedNumberIsDiscarded() throws {
+    /// 次の番号が振れない保存の形は読まない。作るときに数があふれて落ちるため。
+    @Test func storageWithExhaustedNumberIsNotRead() throws {
         let json = """
         {"userPresets":[],"appPreset":{"builtIn":{"_0":"standard"}},"accountPresets":{},"nextUserID":\(Int.max)}
         """
-        var library = PresetLibrary(stored: Data(json.utf8))
-        #expect(library == PresetLibrary())
-        #expect(try library.create(parent: .builtIn(.standard)) == .user(1))
+        #expect(PresetLibrary(legacyJSON: Data(json.utf8)) == nil)
     }
 
     /// ログアウトしたアカウントの割り当ては忘れ、同じハンドルでログインし直しても、アプリのプリセットに従う。

@@ -1,4 +1,5 @@
 public import Foundation
+internal import SwiftProtobuf
 public import Observation
 
 /// 使う人が設定画面で選ぶ値。変更はObservationで購読できる。
@@ -1206,7 +1207,8 @@ public final class SettingsStore {
         didSet {
             appearanceCache = [:]
             for entry in reads.values { entry.value = nil }
-            defaults.set(library.storedData, forKey: Keys.presets)
+            document.presets = library.message
+            saveDocument()
             notifyChanges(from: oldValue)
         }
     }
@@ -1270,21 +1272,31 @@ public final class SettingsStore {
         didSet { defaults.set(userDisplayDomains, forKey: "settings.userDisplayDomains") }
     }
     var userDisplayRules: [String: UserDisplayRule] {
-        didSet { defaults.set(try? JSONEncoder().encode(userDisplayRules), forKey: "settings.userDisplayRules") }
+        didSet {
+            document.synced.userDisplayRules = SettingsDocumentFields.stored(userDisplayRules, previous: document.synced.userDisplayRules)
+            saveDocument()
+        }
     }
 
     var autoTranslationExcludedHandles: [String] {
-        didSet { defaults.set(autoTranslationExcludedHandles, forKey: Keys.autoTranslationExcludedHandles) }
+        didSet {
+            document.synced.autoTranslationExcludedHandles = autoTranslationExcludedHandles
+            saveDocument()
+        }
     }
 
     var autoTranslationLanguages: [String] {
-        didSet { defaults.set(autoTranslationLanguages, forKey: Keys.autoTranslationLanguages) }
+        didSet {
+            document.device.autoTranslationLanguages = autoTranslationLanguages
+            saveDocument()
+        }
     }
 
     var customEmojiDisplayRules: [CustomEmojiDisplayRule] {
         didSet {
             customEmojiDisplays = [:]
-            defaults.set(try? JSONEncoder().encode(customEmojiDisplayRules), forKey: Keys.customEmojiDisplayRules)
+            document.synced.customEmojiDisplayRules = SettingsDocumentFields.stored(customEmojiDisplayRules, previous: document.synced.customEmojiDisplayRules)
+            saveDocument()
         }
     }
 
@@ -1305,7 +1317,10 @@ public final class SettingsStore {
     var lastPreferenceAccount: String? { preferenceAccount }
 
     var autoTranslationStrategy: TranslationStrategy {
-        didSet { defaults.set(autoTranslationStrategy.rawValue, forKey: Keys.autoTranslationStrategy) }
+        didSet {
+            document.device.autoTranslationStrategy = autoTranslationStrategy.rawValue
+            saveDocument()
+        }
     }
 
     var autoTranslationModelRevision = 0
@@ -1318,18 +1333,24 @@ public final class SettingsStore {
     }
 
     var emojiSkinTone: EmojiSkinTone {
-        didSet { defaults.set(emojiSkinTone.rawValue, forKey: Keys.emojiSkinTone) }
+        didSet {
+            document.synced.emojiSkinTone = Int32(emojiSkinTone.rawValue)
+            saveDocument()
+        }
     }
 
     var showsTabMenuCustomize: Bool {
-        didSet { defaults.set(showsTabMenuCustomize, forKey: Keys.showsTabMenuCustomize) }
+        didSet {
+            document.synced.showsTabMenuCustomize = showsTabMenuCustomize
+            saveDocument()
+        }
     }
 
     var appearanceSampleElements: Set<AppearanceSampleElement> {
         didSet { defaults.set(appearanceSampleElements.map(\.rawValue).sorted(), forKey: Keys.appearanceSampleElements) }
     }
 
-    /// ログアウトで消せるよう、アカウントごとのキー（`AccountScopedDefaults`）に1つずつ保存する。
+    /// キーはアカウントのハンドル。ログアウトで`forgetAccount(_:)`が消す。
     private(set) var tabLayouts: [String: MenuLayout<TabItem>]
 
     /// アカウントごとの、切り替えタブで最後に開いた項目。開くたびに書くので、ほかの設定と違って変更を購読させない。
@@ -1351,27 +1372,53 @@ public final class SettingsStore {
     private(set) var lastServerMediaDisplay = MediaDisplay.hidesSensitive
     @ObservationIgnored private var preferenceAccount: String?
 
+    /// 保存先に書く設定（docs/settings-storage.md）。読んだものを元にし、変えた値のフィールドだけを書き換えて保存する。
+    /// このバージョンが知らないフィールドを、保存し直しても残すため。
+    @ObservationIgnored private var document: Scia_Settings_V1_SettingsDocument
+    /// 保存先が読めなかった。元のデータを上書きしないよう、保存しない。
+    @ObservationIgnored private let isDocumentReadOnly: Bool
+
+    private func saveDocument() {
+        guard !isDocumentReadOnly else { return }
+        SettingsDocumentStorage.save(document, to: defaults)
+    }
+
     public init(defaults: UserDefaults, keepsComposeBarOpenByDefault: Bool = false, userDisplayImageDirectory: URL = .applicationSupportDirectory.appending(path: "UserDisplayImages")) {
         self.userDisplayImageDirectory = userDisplayImageDirectory
         userDisplayDomains = defaults.dictionary(forKey: "settings.userDisplayDomains") as? [String: String] ?? [:]
-        userDisplayRules = defaults.data(forKey: "settings.userDisplayRules").flatMap { try? JSONDecoder().decode([String: UserDisplayRule].self, from: $0) } ?? [:]
         self.defaults = defaults
         self.keepsComposeBarOpenByDefault = keepsComposeBarOpenByDefault
-        library = PresetLibrary(stored: defaults.data(forKey: Keys.presets))
-        autoTranslationExcludedHandles = defaults.stringArray(forKey: Keys.autoTranslationExcludedHandles) ?? []
-        autoTranslationLanguages = defaults.stringArray(forKey: Keys.autoTranslationLanguages) ?? []
-        // 読めない値は、持っていないときと同じく、どの絵文字も既定で描く。
-        customEmojiDisplayRules = defaults.data(forKey: Keys.customEmojiDisplayRules).flatMap { try? JSONDecoder().decode([CustomEmojiDisplayRule].self, from: $0) } ?? []
-        // 読めない値（名前を変えた方式など）は、持っていないときと同じく既定値にする。
-        autoTranslationStrategy = defaults.string(forKey: Keys.autoTranslationStrategy).flatMap(TranslationStrategy.init(rawValue:)) ?? .lowLatency
+        let document: Scia_Settings_V1_SettingsDocument
+        switch SettingsDocumentStorage.load(from: defaults) {
+        case .document(let stored, let storedLibrary):
+            document = stored
+            library = storedLibrary
+            isDocumentReadOnly = false
+        case .absent:
+            document = SettingsDocumentFields.legacyDocument(in: defaults)
+            library = PresetLibrary(message: document.presets) ?? PresetLibrary()
+            isDocumentReadOnly = false
+        case .unreadable:
+            document = Scia_Settings_V1_SettingsDocument()
+            library = PresetLibrary()
+            isDocumentReadOnly = true
+        }
+        self.document = document
+        userDisplayRules = SettingsDocumentFields.userDisplayRules(document.synced.userDisplayRules)
+        autoTranslationExcludedHandles = document.synced.autoTranslationExcludedHandles
+        autoTranslationLanguages = document.device.autoTranslationLanguages
+        // このバージョンが知らない描き方のルールは読まずに、保存先には残す（SettingsDocumentFields）。
+        customEmojiDisplayRules = SettingsDocumentFields.customEmojiDisplayRules(document.synced.customEmojiDisplayRules)
+        // 知らない方式は、持っていないときと同じく既定値で読む。保存先の値は、方式を選び直すまで変えない。
+        autoTranslationStrategy = (document.device.hasAutoTranslationStrategy ? TranslationStrategy(rawValue: document.device.autoTranslationStrategy) : nil) ?? .lowLatency
         profilePostsFilter = ProfilePostsFilter(
             showsReplies: defaults.object(forKey: Keys.profileShowsReplies) as? Bool ?? ProfilePostsFilter.standard.showsReplies,
             showsBoosts: defaults.object(forKey: Keys.profileShowsBoosts) as? Bool ?? ProfilePostsFilter.standard.showsBoosts
         )
-        emojiSkinTone = (defaults.object(forKey: Keys.emojiSkinTone) as? Int).flatMap(EmojiSkinTone.init(rawValue:)) ?? .none
-        showsTabMenuCustomize = defaults.object(forKey: Keys.showsTabMenuCustomize) as? Bool ?? true
+        emojiSkinTone = (document.synced.hasEmojiSkinTone ? EmojiSkinTone(rawValue: Int(document.synced.emojiSkinTone)) : nil) ?? .none
+        showsTabMenuCustomize = document.synced.hasShowsTabMenuCustomize ? document.synced.showsTabMenuCustomize : true
         appearanceSampleElements = defaults.stringArray(forKey: Keys.appearanceSampleElements).map { Set($0.compactMap(AppearanceSampleElement.init(rawValue:))) } ?? AppearanceSampleElement.defaultSelection
-        tabLayouts = AccountScopedDefaults.accountValues(named: Keys.tabLayout, in: defaults).compactMapValues { ($0 as? [String]).map { MenuLayout(tokens: $0).keepingVisibleTab } }
+        tabLayouts = document.synced.tabLayouts.mapValues { MenuLayout(tokens: $0.tokens).keepingVisibleTab }
         switchTabItems = AccountScopedDefaults.accountValues(named: Keys.switchTabItem, in: defaults).compactMapValues { ($0 as? String).flatMap(TabItem.init(rawValue:)) }
         shownTabItems = AccountScopedDefaults.accountValues(named: Keys.shownTabItem, in: defaults).compactMapValues { ($0 as? String).flatMap(TabItem.init(rawValue:)) }
         serverAnimationAutoplays = AccountScopedDefaults.accountValues(named: Keys.serverAutoplaysAnimations, in: defaults).compactMapValues { $0 as? Bool }
@@ -1536,7 +1583,8 @@ public final class SettingsStore {
     func setTabLayout(_ layout: MenuLayout<TabItem>, for account: String) {
         let layout = layout.keepingVisibleTab
         tabLayouts[account] = layout
-        defaults.set(layout.tokens, forKey: AccountScopedDefaults.key(Keys.tabLayout, account: account))
+        document.synced.tabLayouts[account] = Scia_Settings_V1_TokenList.with { $0.tokens = layout.tokens }
+        saveDocument()
     }
 
     func setSwitchTabItem(_ item: TabItem, for account: String) {
@@ -1585,6 +1633,9 @@ public final class SettingsStore {
 
     func forgetAccount(_ account: String) {
         tabLayouts[account] = nil
+        if document.synced.tabLayouts.removeValue(forKey: account) != nil {
+            saveDocument()
+        }
         switchTabItems[account] = nil
         shownTabItems[account] = nil
         serverAnimationAutoplays[account] = nil
@@ -1597,18 +1648,10 @@ public final class SettingsStore {
     }
 
     private enum Keys {
-        static let presets = "settings.presets"
-        static let autoTranslationExcludedHandles = "settings.autoTranslationExcludedHandles"
-        static let autoTranslationLanguages = "settings.autoTranslationLanguages"
-        static let autoTranslationStrategy = "settings.autoTranslationStrategy"
-        static let customEmojiDisplayRules = "settings.customEmojiDisplayRules"
         static let profileShowsReplies = "settings.profileShowsReplies"
         static let profileShowsBoosts = "settings.profileShowsBoosts"
-        static let emojiSkinTone = "settings.emojiSkinTone"
-        static let showsTabMenuCustomize = "settings.showsTabMenuCustomize"
         static let appearanceSampleElements = "settings.appearanceSampleElements"
         /// `AccountScopedDefaults`で、アカウントごとのキーにする名前。
-        static let tabLayout = "tabLayout"
         static let switchTabItem = "switchTabItem"
         static let shownTabItem = "shownTabItem"
         static let serverAutoplaysAnimations = "serverAutoplaysAnimations"

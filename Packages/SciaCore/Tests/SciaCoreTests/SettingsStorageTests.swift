@@ -1,0 +1,162 @@
+import Foundation
+import SwiftProtobuf
+import Testing
+import SciaTesting
+@testable import SciaCore
+
+/// 設定の保存先（docs/settings-storage.md）。新しいバージョンが保存したものを、このバージョンが読んで別の値を変えても、知らないものが残る。
+@Suite(.scratch)
+@MainActor
+struct SettingsStorageTests {
+    private func makeDefaults(_ name: String = "SettingsStorageTests") -> UserDefaults {
+        TestScratch.defaults(name)
+    }
+
+    private func document(in defaults: UserDefaults) throws -> Scia_Settings_V1_SettingsDocument {
+        guard case .document(let document, _) = SettingsDocumentStorage.load(from: defaults) else {
+            throw StorageError.notReadable
+        }
+        return document
+    }
+
+    private enum StorageError: Error {
+        case notReadable
+    }
+
+    /// 番号111の、このバージョンが知らないフィールドを足す。新しいバージョンが足したフィールドの代わり。
+    private func addingUnknownField<M: SwiftProtobuf.Message>(_ message: M) throws -> M {
+        var data: Data = try message.serializedBytes()
+        data.append(contentsOf: [0xF8, 0x06, 0x2A])
+        return try M(serializedBytes: data)
+    }
+
+    /// 前の版の保存先から読み、値を変えたときに保存先のドキュメントに書く。前の版のキーは消さない。
+    @Test func readsLegacyKeysAndWritesDocumentOnChange() throws {
+        let defaults = makeDefaults()
+        let legacy = AppSettings(defaults: defaults)
+        legacy.accentColor = .orange
+        let presets = try document(in: defaults).presets
+        // 前の版の保存の形（JSON）で保存し直し、ドキュメントを消して、前の版の端末を作る。
+        let json = try JSONSerialization.data(withJSONObject: [
+            "userPresets": [["id": 1, "name": "家", "parent": ["builtIn": ["_0": "standard"]], "values": ["accentColor": ["text": ["_0": "orange"]]]]],
+            "appPreset": ["user": ["_0": 1]],
+            "accountPresets": [String: Any](),
+            "nextUserID": Int(presets.nextUserID),
+        ])
+        defaults.removeObject(forKey: SettingsDocumentStorage.key)
+        defaults.set(json, forKey: SettingsDocumentFields.LegacyKeys.presets)
+        defaults.set(["en"], forKey: SettingsDocumentFields.LegacyKeys.autoTranslationLanguages)
+
+        let settings = AppSettings(defaults: defaults)
+
+        #expect(settings.accentColor == .orange)
+        #expect(settings.autoTranslationLanguages == ["en"])
+        #expect(defaults.object(forKey: SettingsDocumentStorage.key) == nil)
+        settings.expandsXPosts = true
+        let saved = try document(in: defaults)
+        #expect(saved.device.autoTranslationLanguages == ["en"])
+        #expect(AppSettings(defaults: defaults).accentColor == .orange)
+        #expect(defaults.data(forKey: SettingsDocumentFields.LegacyKeys.presets) == json)
+    }
+
+    /// 新しいバージョンが足したフィールド、キー、値の種類、選択肢を、別の値を変えても残す。
+    @Test func keepsUnknownDataWhenChangingAnotherValue() throws {
+        let defaults = makeDefaults()
+        let writer = AppSettings(defaults: defaults)
+        writer.accentColor = .orange
+        writer.setCustomEmojiDisplay(.still, of: CustomEmoji(shortcode: "known", url: URL(filePath: "/known.png"), staticUrl: URL(filePath: "/known.png"), domain: "example.social"))
+        var document = try document(in: defaults)
+        document = try addingUnknownField(document)
+        document.synced = try addingUnknownField(document.synced)
+        document.device.autoTranslationStrategy = "futureStrategy"
+        document.synced.emojiSkinTone = 99
+        let presetIndex = try #require(document.presets.userPresets.indices.first)
+        document.presets.userPresets[presetIndex].values["futureKey"] = try addingUnknownField(Scia_Settings_V1_Value())
+        var futureValue = Scia_Settings_V1_Value()
+        futureValue.text = "futureChoice"
+        document.presets.userPresets[presetIndex].values["linkBrowser"] = futureValue
+        var futureRule = Scia_Settings_V1_CustomEmojiDisplayRule()
+        futureRule.shortcode = "future"
+        futureRule.domain = "example.social"
+        futureRule.display = "futureDisplay"
+        futureRule.url = "file:///future.png"
+        futureRule.staticURL = "file:///future.png"
+        document.synced.customEmojiDisplayRules.append(futureRule)
+        SettingsDocumentStorage.save(document, to: defaults)
+
+        let reader = AppSettings(defaults: defaults)
+        #expect(reader.emojiSkinTone == .none)
+        #expect(reader.autoTranslationStrategy == .lowLatency)
+        #expect(reader.customEmojiDisplayRules.map(\.id.shortcode) == ["known"])
+        reader.expandsXPosts = true
+        reader.autoTranslationExcludedHandles = ["someone@example.social"]
+        reader.setCustomEmojiDisplay(.playsSlowly, of: CustomEmoji(shortcode: "known", url: URL(filePath: "/known.png"), staticUrl: URL(filePath: "/known.png"), domain: "example.social"))
+
+        let saved = try self.document(in: defaults)
+        #expect(saved.unknownFields == document.unknownFields)
+        #expect(saved.synced.unknownFields == document.synced.unknownFields)
+        #expect(saved.device.autoTranslationStrategy == "futureStrategy")
+        #expect(saved.synced.emojiSkinTone == 99)
+        let preset = try #require(saved.presets.userPresets.first)
+        #expect(preset.values["futureKey"] == document.presets.userPresets[presetIndex].values["futureKey"])
+        #expect(preset.values["linkBrowser"]?.text == "futureChoice")
+        #expect(saved.synced.customEmojiDisplayRules.map(\.shortcode) == ["known", "future"])
+        #expect(saved.synced.customEmojiDisplayRules.last?.display == "futureDisplay")
+    }
+
+    /// 読めない保存先は上書きしない。値を変えても保存しない。
+    @Test func doesNotOverwriteUnreadableDocument() throws {
+        let defaults = makeDefaults()
+        let broken = Data([0xFF, 0xFF, 0xFF])
+        defaults.set(broken, forKey: SettingsDocumentStorage.key)
+
+        let settings = AppSettings(defaults: defaults)
+        settings.accentColor = .orange
+        settings.autoTranslationLanguages = ["en"]
+
+        #expect(defaults.data(forKey: SettingsDocumentStorage.key) == broken)
+    }
+
+    /// レイアウトを編集しても、編集した部品とコンテナの、このバージョンが知らないフィールドを残す。
+    @Test func keepsUnknownLayoutFieldsWhenEditingLayout() throws {
+        let defaults = makeDefaults()
+        let writer = AppSettings(defaults: defaults)
+        writer.accentColor = .orange
+        let id = writer.presetID
+        let standard = LayoutStoredValue<PostLayoutPart>.standard
+        try writer.store.tryUpdateLibrary { library throws(PresetError) in
+            try library.setValue(.text(standard.text), forKey: PostLayoutPart.presetKey, in: id)
+        }
+        var document = try document(in: defaults)
+        let index = try #require(document.presets.userPresets.indices.first)
+        guard case .layout(var file)? = document.presets.userPresets[index].values[PostLayoutPart.presetKey]?.kind else {
+            Issue.record("レイアウトの値が保存されていない")
+            return
+        }
+        file.root = try addingUnknownField(file.root)
+        let firstChild = try #require(file.root.grid.children.indices.first)
+        file.root.grid.children[firstChild] = try addingUnknownField(file.root.grid.children[firstChild])
+        var value = Scia_Settings_V1_Value()
+        value.layout = file
+        document.presets.userPresets[index].values[PostLayoutPart.presetKey] = value
+        SettingsDocumentStorage.save(document, to: defaults)
+
+        let reader = AppSettings(defaults: defaults)
+        let stored = try #require(reader.store.library.ownValue(forKey: PostLayoutPart.presetKey, in: id))
+        guard case .text(let text) = stored, let edited = LayoutStoredValue<PostLayoutPart>(text: text) else {
+            Issue.record("レイアウトが読めない")
+            return
+        }
+        try reader.store.tryUpdateLibrary { library throws(PresetError) in
+            try library.setValue(.text(edited.text), forKey: PostLayoutPart.presetKey, in: id)
+        }
+
+        let saved = try self.document(in: defaults)
+        guard case .layout(let savedFile)? = saved.presets.userPresets.first?.values[PostLayoutPart.presetKey]?.kind else {
+            Issue.record("レイアウトの値が保存されていない")
+            return
+        }
+        #expect(savedFile.root.unknownFields == file.root.unknownFields)
+        #expect(savedFile.root.grid.children.first?.unknownFields == file.root.grid.children[firstChild].unknownFields)
+    }
+}
