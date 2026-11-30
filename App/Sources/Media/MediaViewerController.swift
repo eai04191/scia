@@ -750,7 +750,23 @@ final class MediaViewerController: UIViewController {
 
     private func replaceUnfetchedPage(with item: MediaViewerItem) {
         resolvedUnfetchedIDs.insert(item.id)
+        // 作り直す前のページの見え方を、ページを並べるビューの手前に残して薄くする。どちらのページも同じ枠に同じblurhashを描くので、状態のカードや読み込みの表示だけが入れ替わって見える。
+        // 作り直したページのビューには足さない。並べる前に読み込ませると、開閉の複製がその枠を追って1コマ跳ぶため。
+        let previous = pages[currentIndex].flatMap { page -> UIView? in
+            guard page.view.window != nil, let snapshot = page.view.snapshotView(afterScreenUpdates: false) else { return nil }
+            snapshot.frame = page.view.convert(page.view.bounds, to: pageController.view)
+            return snapshot
+        }
         update(items: [item])
+        if let previous {
+            previous.isUserInteractionEnabled = false
+            pageController.view.addSubview(previous)
+            UIView.animateSpring(duration: Self.chromeFadeDuration, in: previous) {
+                previous.alpha = 0
+            } completion: {
+                previous.removeFromSuperview()
+            }
+        }
         // 開く動きやドラッグから戻す動きの途中なら、複製は作り直す前のページに合わせて画像を追わないままなので、作り直したページの画像を追わせる。
         // 追わないと、動き終えてページを出したところで画像に1コマで替わる。
         guard !morph.isHidden, let page = pages[currentIndex] else { return }
@@ -3365,8 +3381,6 @@ final class UnsupportedPageController: MediaPageController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        // タイルと同じく、blurhashがなければ地の色だけにする。
-        placeholderView.backgroundColor = .secondarySystemFill
         placeholderView.contentMode = .scaleAspectFill
         placeholderView.clipsToBounds = true
         placeholderView.image = item.serverAttachment?.blurhash.flatMap { store.placeholder(for: $0, aspectRatio: aspectRatio) }
