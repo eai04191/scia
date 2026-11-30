@@ -653,7 +653,7 @@ final class MediaTileView: UIButton, MediaViewerSource {
         if !keepsCurrentImage {
             loadedThumbnail = nil
             thumbnailView.image = attachment.flatMap { attachment in
-                attachment.blurhash.flatMap { store.placeholder(for: $0, aspectRatio: attachment.aspectRatio) }
+                attachment.blurhash.flatMap { store.placeholder(for: $0, aspectRatio: attachment.aspectRatio ?? MediaGridLayout.fallbackAspectRatio) }
             }
         }
         if let prefetch = source?.prefetchRequest, store.cachedThumbnail(for: prefetch) == nil {

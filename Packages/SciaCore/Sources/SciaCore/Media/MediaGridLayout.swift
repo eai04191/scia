@@ -9,7 +9,7 @@ public struct MediaGridLayout: Equatable, Sendable {
     /// 2つ以上を並べるときの、全体の幅と高さの比。
     static let gridAspectRatio = 16.0 / 9.0
     /// 大きさの分からない添付ファイルを1つだけ出すときの、幅と高さの比。
-    static let fallbackAspectRatio = 16.0 / 9.0
+    public static let fallbackAspectRatio = 16.0 / 9.0
 
     /// 全体の幅を高さで割った値。高さは幅だけで決まるため、幅に対する制約にできる。添付ファイルがなければnil。
     public let aspectRatio: Double?

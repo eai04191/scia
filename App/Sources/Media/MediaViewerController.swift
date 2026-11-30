@@ -682,7 +682,7 @@ final class MediaViewerController: UIViewController {
         case .image: ImagePageController(item: item, store: store, preview: imageSource(of: item.id)?.loadedThumbnail ?? item.localThumbnail)
         case .player: PlayerPageController(item: item, preview: imageSource(of: item.id)?.loadedThumbnail ?? item.localThumbnail)
         case .unsupported:
-            UnsupportedPageController(item: item, resolver: unfetchedMedia, asksOrigin: settings.loadsUnfetchedMediaFromOrigin)
+            UnsupportedPageController(item: item, store: store, resolver: unfetchedMedia, asksOrigin: settings.loadsUnfetchedMediaFromOrigin)
         }
         if let unsupported = page as? UnsupportedPageController {
             unsupported.onResolve = { [weak self] attachment, file in self?.openUnfetched(attachment, at: file) }
@@ -3315,6 +3315,9 @@ extension PlayerPageController: UIScrollViewDelegate {
 /// 自分のサーバーがダウンロードできなかった添付ファイル（種類が`unknown`）は、開いたときに読める先を問い合わせる（docs/unfetched-media.md）。
 final class UnsupportedPageController: MediaPageController {
     private let statusView = MediaStatusView()
+    /// タイムラインのタイルと同じblurhashの地。開閉の複製の行き先にする。大きさが分からないので、タイルと同じ比で描く。
+    private let placeholderView = UIImageView()
+    private let store: MediaImageStore<UIImage>
     private let resolver: UnfetchedMediaResolver?
     private let asksOrigin: Bool
     private var probeTasks: [Task<Void, Never>] = []
@@ -3325,7 +3328,8 @@ final class UnsupportedPageController: MediaPageController {
     /// - Parameters:
     ///   - resolver: nilなら問い合わせず、表示できないことだけを出す。
     ///   - asksOrigin: 元のサーバーへ問い合わせてよいか。
-    init(item: MediaViewerItem, resolver: UnfetchedMediaResolver? = nil, asksOrigin: Bool = false) {
+    init(item: MediaViewerItem, store: MediaImageStore<UIImage>, resolver: UnfetchedMediaResolver? = nil, asksOrigin: Bool = false) {
+        self.store = store
         self.resolver = resolver
         self.asksOrigin = asksOrigin
         super.init(item: item)
@@ -3335,8 +3339,38 @@ final class UnsupportedPageController: MediaPageController {
         probeTasks.forEach { $0.cancel() }
     }
 
+    private var aspectRatio: Double {
+        item.aspectRatio ?? MediaGridLayout.fallbackAspectRatio
+    }
+
+    override var contentFrame: CGRect {
+        let content = CGSize(width: aspectRatio, height: 1)
+        let edges = MediaViewerFit.edges(for: content, avoiding: reservedRegions, in: view.bounds.size)
+        return MediaViewerFit.frame(contentSize: content, in: view.bounds.size, avoiding: edges)
+    }
+
+    /// blurhashがなければ透明な画像を渡す。渡さないと開閉の複製はページのスナップショットを描き、その縁の半透明な行で、開く途中の下地に細い線が出る。
+    override var transitionImage: UIImage? { placeholderView.image ?? Self.clearImage }
+
+    private static let clearImage: UIImage = {
+        let format = UIGraphicsImageRendererFormat()
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1), format: format).image { _ in }
+    }()
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        placeholderView.frame = contentFrame
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
+        // タイルと同じく、blurhashがなければ地の色だけにする。
+        placeholderView.backgroundColor = .secondarySystemFill
+        placeholderView.contentMode = .scaleAspectFill
+        placeholderView.clipsToBounds = true
+        placeholderView.image = item.serverAttachment?.blurhash.flatMap { store.placeholder(for: $0, aspectRatio: aspectRatio) }
+        view.addSubview(placeholderView)
         statusView.frame = view.bounds
         statusView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         statusView.onOpen = browserFallbackAction()

@@ -884,7 +884,7 @@ struct MediaViewerControllerTests {
     /// アプリで表示できない種類のファイルも、読み込めなかったときと同じ表示で、ブラウザで開けるようにする。
     @Test func unsupportedFileOffersBrowser() throws {
         let remote = try #require(URL(string: "https://remote.example/1.bin"))
-        let page = UnsupportedPageController(item: MediaViewerItem(MediaAttachment(id: "1", type: .unknown("unknown"), url: nil, previewUrl: nil, remoteUrl: remote)))
+        let page = UnsupportedPageController(item: MediaViewerItem(MediaAttachment(id: "1", type: .unknown("unknown"), url: nil, previewUrl: nil, remoteUrl: remote)), store: .offline)
         var opened: [URL] = []
         page.onOpenInBrowser = { opened.append($0) }
         page.loadViewIfNeeded()
@@ -896,7 +896,7 @@ struct MediaViewerControllerTests {
     @Test func unfetchedFileOpensFromOwnServer() async throws {
         let proxy = try #require(URL(string: "https://home.example/media_proxy/1/original"))
         let transport = HeadTransport([proxy: (200, "audio/mpeg")])
-        let page = UnsupportedPageController(item: MediaViewerItem(Self.unfetched(url: proxy)), resolver: UnfetchedMediaResolver(client: HTTPClient(transport: transport)), asksOrigin: false)
+        let page = UnsupportedPageController(item: MediaViewerItem(Self.unfetched(url: proxy)), store: .offline, resolver: UnfetchedMediaResolver(client: HTTPClient(transport: transport)), asksOrigin: false)
         var resolved: [UnfetchedMediaFile] = []
         page.onResolve = { resolved.append($1) }
         page.loadViewIfNeeded()
@@ -911,7 +911,7 @@ struct MediaViewerControllerTests {
         let proxy = try #require(URL(string: "https://home.example/media_proxy/1/original"))
         let origin = try #require(URL(string: "https://origin.example/1.mp3"))
         let transport = HeadTransport([proxy: (404, "text/html"), origin: (200, "audio/mpeg")])
-        let page = UnsupportedPageController(item: MediaViewerItem(Self.unfetched(url: proxy, remote: origin)), resolver: UnfetchedMediaResolver(client: HTTPClient(transport: transport)), asksOrigin: true)
+        let page = UnsupportedPageController(item: MediaViewerItem(Self.unfetched(url: proxy, remote: origin)), store: .offline, resolver: UnfetchedMediaResolver(client: HTTPClient(transport: transport)), asksOrigin: true)
         var resolved: [UnfetchedMediaFile] = []
         page.onResolve = { resolved.append($1) }
         page.loadViewIfNeeded()
@@ -977,7 +977,7 @@ struct MediaViewerControllerTests {
         let proxy = try #require(URL(string: "https://home.example/media_proxy/1/original"))
         let transport = HeadTransport([proxy: (200, "audio/mpeg")])
         let item = MediaViewerItem(id: "draft", attached: Self.unfetched(url: proxy), description: "", status: .ready)
-        let page = UnsupportedPageController(item: item, resolver: UnfetchedMediaResolver(client: HTTPClient(transport: transport)), asksOrigin: true)
+        let page = UnsupportedPageController(item: item, store: .offline, resolver: UnfetchedMediaResolver(client: HTTPClient(transport: transport)), asksOrigin: true)
         page.loadViewIfNeeded()
         #expect(button(titled: "ブラウザで開く", in: page.view) != nil)
         #expect(transport.requestedURLs.isEmpty)
