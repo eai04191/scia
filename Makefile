@@ -244,13 +244,13 @@ check-here:
 	@Tools/check-stamp.sh record check "$$(cat $(CHECK_TREE))"
 	@Tools/keep-checked-app.sh "$$(cat $(CHECK_TREE))" $(DERIVED_DATA)
 
-## SciaCoreのテスト、キャッシュのパッケージのテスト、lintの規則のテスト、アプリのビルドは互いを待たないので、並べて走らせる。
-## 出力が混ざるので、テストは対象ごとのログに書き、全部終わってから、落ちた対象だけ見出しを付けてその出力を出す（Tools/check-logged.sh）
+## lint、SciaCoreのテスト、キャッシュのパッケージのテスト、lintの規則のテスト、アプリのビルドは互いを待たないので、並べて走らせる。いちばん長いアプリのビルドを先に始める。
+## 出力が混ざるので、lintとテストは対象ごとのログに書き、全部終わってから、落ちた対象だけ見出しを付けてその出力を出す（Tools/check-logged.sh）
 CHECK_TESTS := test-core test-memory-cache test-lint test-sim-guard test-what-to-test test-coined-words test-pause-comma test-agent-workflow check-app-info
 CHECK_LOGS := $(DERIVED_DATA)/check-logs
-check-steps: lint
+check-steps:
 	@rm -rf $(CHECK_LOGS)
-	@$(MAKE) --no-print-directory -j4 $(addprefix logged-,$(CHECK_TESTS)) warnings; status=$$?; cat $(CHECK_LOGS)/*.failed 2>/dev/null; exit $$status
+	@$(MAKE) --no-print-directory -j4 warnings logged-lint $(addprefix logged-,$(CHECK_TESTS)); status=$$?; cat $(CHECK_LOGS)/*.failed 2>/dev/null; exit $$status
 	@$(MAKE) --no-print-directory index-lint
 
 ## アプリのビルドが書いたインデックスで、読む型（AppearanceReads）の使わないプロパティを、型まで突き合わせて探す（Tools/SciaLintのscia-index-lint）。
