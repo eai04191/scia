@@ -60,6 +60,73 @@ final class ZoomingImageView: UIScrollView, UIScrollViewDelegate {
         updateZoomScales(resetting: wasAtRest)
     }
 
+    /// 縦横比の違う画像に差し替えたら、前の画像の枠から新しい枠へ`resizeDuration`秒かけて動かす。開いたときの倍率のままのときだけ動かし、拡大していれば`setImage(_:crossfadeDuration:)`と同じく見ている大きさを保つ。
+    /// 新しい画像は伸ばさず、動いていく枠で切り抜いて描く。開閉の複製と同じ見え方にするため。
+    /// 画像のビューは新しい枠に置いたまま隠し、手前に重ねたビューを動かす。動いている途中にピンチやスクロールを始めたら、重ねたビューを薄くして外す。
+    func setImage(_ newImage: UIImage?, crossfadeDuration: TimeInterval, resizeDuration: TimeInterval) {
+        let previousImage = imageView.image
+        let previousAspect = previousImage.flatMap { $0.size.height > 0 ? $0.size.width / $0.size.height : nil }
+        guard resizeDuration > 0, isAtRest, let container = superview, window != nil, let previousImage, let previousAspect,
+              let newImage, newImage.size.height > 0, abs(newImage.size.width / newImage.size.height - previousAspect) > 0.01
+        else {
+            setImage(newImage, crossfadeDuration: crossfadeDuration)
+            return
+        }
+        let from = imageView.convert(imageView.bounds, to: container)
+        cancelResize()
+        setImage(newImage, crossfadeDuration: 0)
+        let to = imageView.convert(imageView.bounds, to: container)
+        let overlay = UIView(frame: from)
+        overlay.clipsToBounds = true
+        overlay.isUserInteractionEnabled = false
+        for image in [newImage, previousImage] {
+            let view = UIImageView(image: image)
+            view.contentMode = .scaleAspectFill
+            view.frame = overlay.bounds
+            view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            overlay.addSubview(view)
+        }
+        let fading = overlay.subviews[1]
+        container.insertSubview(overlay, aboveSubview: self)
+        imageView.alpha = 0
+        resizeOverlay = overlay
+        resizeStartFrame = from
+        UIView.animateSpring(duration: crossfadeDuration, in: fading) {
+            fading.alpha = 0
+        }
+        UIView.animateSpring(duration: resizeDuration, in: overlay) {
+            overlay.frame = to
+        } completion: { [weak self] in
+            guard let self, self.resizeOverlay === overlay else { return }
+            self.resizeOverlay = nil
+            self.imageView.alpha = 1
+            overlay.removeFromSuperview()
+        }
+    }
+
+    /// 縦横比の違う画像へ枠を動かしている間、画像のビューの代わりに見せている、手前に重ねたビュー。
+    private var resizeOverlay: UIView?
+    /// 枠を動かし始めたときの、前の画像の枠。重ねたビューの親の座標。
+    private var resizeStartFrame: CGRect = .zero
+
+    /// 枠を動かしている途中なら、画像のビューを見せ、重ねたビューを薄くして外す。止めた位置から新しい枠へ1コマで跳ばないよう、薄くして入れ替える。
+    private func cancelResize() {
+        guard let overlay = resizeOverlay else { return }
+        resizeOverlay = nil
+        imageView.alpha = 1
+        if let presented = overlay.layer.presentation() {
+            overlay.layer.removeAllAnimations()
+            overlay.frame = presented.frame
+        }
+        UIView.animateSpring(duration: Self.resizeCancelFadeDuration, in: overlay) {
+            overlay.alpha = 0
+        } completion: {
+            overlay.removeFromSuperview()
+        }
+    }
+
+    private static let resizeCancelFadeDuration: TimeInterval = 0.15
+
     /// コマを送っている動く画像。`image`を差し替えると止める。
     private(set) var animation: AnimatedImage?
 
@@ -114,6 +181,10 @@ final class ZoomingImageView: UIScrollView, UIScrollViewDelegate {
     /// 画像を描いている枠の、いま見えている位置。自身の座標。等倍へ縮めている途中は、動いている途中の枠を返す。
     var presentedImageFrame: CGRect? {
         guard imageView.image != nil else { return nil }
+        if let overlay = resizeOverlay, let container = overlay.superview {
+            // 動きを足した直後のコマでは、まだ見えている値がなく、行き先の値しか読めないため、動き始めの枠を返す。
+            return convert(overlay.layer.presentation()?.frame ?? resizeStartFrame, from: container)
+        }
         guard let image = imageView.layer.presentation(), let scroll = layer.presentation() else { return imageView.frame }
         // 自身の座標は境界の原点（スクロールの位置）からの位置なので、見えている原点に合わせて直す。
         return image.frame.offsetBy(dx: bounds.minX - scroll.bounds.minX, dy: bounds.minY - scroll.bounds.minY)
@@ -195,6 +266,7 @@ final class ZoomingImageView: UIScrollView, UIScrollViewDelegate {
     override func layoutSubviews() {
         super.layoutSubviews()
         if bounds.size != fittedBoundsSize || reservedRegions != fittedRegions {
+            cancelResize()
             updateZoomScales(resetting: true)
         }
         centerImage()
@@ -324,6 +396,7 @@ final class ZoomingImageView: UIScrollView, UIScrollViewDelegate {
 
     /// 動いている拡大か縮小を、いま見えている倍率と位置で止める。動いている途中にピンチやスクロールを始めたとき、行き先の倍率から始まって画像が跳ばないようにする。
     private func stopZoomAnimation() {
+        cancelResize()
         guard isAnimatingZoom else { return }
         isAnimatingZoom = false
         let presentedScale = imageView.layer.presentation()?.transform.m11

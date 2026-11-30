@@ -2197,7 +2197,7 @@ final class ImagePageController: MediaPageController {
         view.addSubview(statusView)
         // タイムラインのサムネイルが手元にあればそれを、なければblurhashのぼかしを、元の画像が届くまでの下地にする。
         let attachment = item.serverAttachment
-        let placeholder = preview == nil ? attachment?.blurhash.flatMap { store.placeholder(for: $0, aspectRatio: attachment?.aspectRatio) } : nil
+        let placeholder = preview == nil ? attachment?.blurhash.flatMap { store.placeholder(for: $0, aspectRatio: attachment?.aspectRatio ?? MediaGridLayout.fallbackAspectRatio) } : nil
         imageSource = preview != nil ? "thumbnail" : placeholder != nil ? "blurhash" : "none"
         if let width = attachment?.meta?.original?.width, let height = attachment?.meta?.original?.height {
             zoomView.naturalSize = CGSize(width: width, height: height)
@@ -2389,7 +2389,7 @@ final class ImagePageController: MediaPageController {
                 self.imageSource = "full"
                 // ぼかしからは、タイムラインのサムネイルが届いたときと同じく、薄くして入れ替える。中身の分かるサムネイルからは、細部が増えるだけなので差し替える。
                 let crossfadeDuration = replacesPlaceholder ? self.placeholderFadeDuration : 0
-                self.zoomView.setImage(image, crossfadeDuration: crossfadeDuration)
+                self.zoomView.setImage(image, crossfadeDuration: crossfadeDuration, resizeDuration: replacesPlaceholder && !UIAccessibility.isReduceMotionEnabled ? self.naturalSizeDuration : 0)
                 // サーバーが元の大きさを返さなければ、届いた画像の大きさを等倍にする。サムネイルを出していた間は画面に収めていたため、ここで大きさが変わる。
                 // 画面に収めたまま差し替えてから、等倍へ縮めていく。視差効果を減らす設定では、開閉と同じく動かさずに縮める。
                 if self.zoomView.naturalSize == nil {

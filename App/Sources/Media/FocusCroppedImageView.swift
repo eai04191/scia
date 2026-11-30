@@ -164,5 +164,13 @@ final class FocusCroppedImageView: UIView {
         let inner = bounds.insetBy(dx: paperBorder, dy: paperBorder)
         imageView.frame = MediaFocus.fillFrame(imageSize: imageView.image?.size ?? inner.size, in: inner, focus: focus)
         blendView.frame = imageView.frame
+        // 縦横比の違う画像へ差し替えたとき、薄くしている前の画像が新しい画像の枠に伸びないよう、前の画像の比で枠を埋める位置に置く。
+        for view in [imageView, blendView] {
+            for copy in view.fadingCopies {
+                guard let size = (copy as? UIImageView)?.image?.size else { continue }
+                copy.autoresizingMask = []
+                copy.frame = view.convert(MediaFocus.fillFrame(imageSize: size, in: inner, focus: focus), from: self)
+            }
+        }
     }
 }

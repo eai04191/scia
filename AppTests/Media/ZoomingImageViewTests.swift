@@ -135,3 +135,75 @@ struct ZoomingImageViewTests {
         #expect(ran)
     }
 }
+
+/// 縦横比の違う画像が届いたときに、前の枠から新しい枠へ動かす。
+@MainActor
+@Suite(.failureState)
+struct ZoomingImageViewResizeTests {
+    private func image(width: CGFloat, height: CGFloat) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).image { _ in }
+    }
+
+    private func makeView() throws -> (UIWindow, UIView, ZoomingImageView, LayerClock) {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 400, height: 800)
+        let clock = LayerClock(freezing: window.layer)
+        let container = UIView(frame: window.bounds)
+        let view = ZoomingImageView(frame: container.bounds)
+        container.addSubview(view)
+        window.addSubview(container)
+        window.isHidden = false
+        view.image = image(width: 32, height: 18)
+        view.layoutIfNeeded()
+        CATransaction.flush()
+        return (window, container, view, clock)
+    }
+
+    /// 見えている画像の枠を、並べている側のビューの座標で表したもの。差し替えで自身の原点が動くため、並べている側で比べる。
+    private func shown(_ view: ZoomingImageView, in container: UIView) -> CGRect? {
+        view.presentedImageFrame.map { view.convert($0, to: container) }
+    }
+
+    private func placed(_ view: ZoomingImageView, in container: UIView) -> CGRect? {
+        view.imageFrame.map { view.convert($0, to: container) }
+    }
+
+    private func isClose(_ a: CGRect?, _ b: CGRect?) -> Bool {
+        guard let a, let b else { return false }
+        return abs(a.minX - b.minX) < 0.5 && abs(a.minY - b.minY) < 0.5 && abs(a.width - b.width) < 0.5 && abs(a.height - b.height) < 0.5
+    }
+
+    /// 16:9のblurhashから縦長の画像へ替わると、見えている枠は前の枠から始まり、動き終えると新しい枠になる。1コマで新しい枠へ跳ばない。
+    @Test func movesFromPreviousFrame() async throws {
+        let (window, container, view, clock) = try makeView()
+        defer { window.isHidden = true }
+        let start = view.convert(try #require(view.imageFrame), to: container)
+
+        view.setImage(image(width: 1_000, height: 1_500), crossfadeDuration: 0.15, resizeDuration: 0.3)
+
+        #expect(isClose(shown(view, in: container), start), "前の枠から始まりません: \(String(describing: shown(view, in: container))) 前: \(start)")
+        try await clock.advance(by: LayerClock.frame * 6)
+        let middle = try #require(shown(view, in: container))
+        #expect(!isClose(middle, start) && !isClose(middle, placed(view, in: container)), "途中の枠になっていません: \(middle)")
+        try await clock.advance(by: 1)
+        try await waitUntil { container.subviews.count <= 1 }
+        #expect(isClose(shown(view, in: container), placed(view, in: container)))
+    }
+
+    /// 枠を動かしている途中にピンチを始めたら、画像のビューの枠を見せ、重ねたビューは薄くして外す。ピンチを動きが止めない。
+    @Test func pinchDuringResizeHandsOverToImage() async throws {
+        let (window, container, view, clock) = try makeView()
+        defer { window.isHidden = true }
+        view.setImage(image(width: 1_000, height: 1_500), crossfadeDuration: 0.15, resizeDuration: 0.3)
+        try await clock.advance(by: LayerClock.frame * 6)
+
+        view.scrollViewWillBeginZooming(view, with: nil)
+
+        #expect(isClose(shown(view, in: container), placed(view, in: container)), "ピンチを始めても重ねたビューの枠のままです")
+        try await clock.advance(by: 1)
+        try await waitUntil { container.subviews.count <= 1 }
+    }
+}
