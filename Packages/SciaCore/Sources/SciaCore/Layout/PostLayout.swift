@@ -66,19 +66,19 @@ public enum LayoutBoxKind: Hashable, Sendable {
     case grid
 }
 
-public enum LayoutJustification: String, Sendable {
+public enum LayoutJustification: String, CaseIterable, Sendable {
     case start
     case center
     case end
 }
 
-public enum LayoutAxis: String, Sendable {
+public enum LayoutAxis: String, CaseIterable, Sendable {
     case horizontal
     case vertical
 }
 
 /// 揃え方。横並びとグリッドの「上」「下」は枠の端、「文字の上端」「文字の下端」は視覚上の端（字面）で揃える（docs/post-layout.mdの「並べ方」）。
-public enum LayoutAlignment: String, Sendable {
+public enum LayoutAlignment: String, CaseIterable, Sendable {
     case start
     case center
     case end

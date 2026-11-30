@@ -9,7 +9,7 @@ SIM_ARCH ?= $(shell uname -m)
 # 値はXcodeがStringListとして空白で分けるので、二重引用符で囲み、シェルが分けないよう一重引用符で囲む
 CACHE_XCCONFIG := -xcconfig Config/Cache.xcconfig 'SWIFT_OTHER_PREFIX_MAPPINGS="$(CURDIR)=/^wt"' 'CLANG_OTHER_PREFIX_MAPPINGS="$(CURDIR)=/^wt"'
 
-.PHONY: generate app-info check-app-info proto check-proto lint test-lint test-sim-guard test-what-to-test test-coined-words test-pause-comma test-agent-workflow test-core test-memory-cache test-release build-release-strict build warnings test test-here test-on-sim sim-keyboard scenario-build scenario-setup scenario-reset scenario-run archive testflight testflight-external promo readme-screenshots readme-icons update-known-servers check check-here check-steps check-test check-test-here hooks scheduled-push scheduled-push-uninstall menu-editor clean
+.PHONY: generate app-info check-app-info proto check-proto setting-keys check-settings-compat test-settings-compat lint test-lint test-sim-guard test-what-to-test test-coined-words test-pause-comma test-agent-workflow test-core test-memory-cache test-release build-release-strict build warnings test test-here test-on-sim sim-keyboard scenario-build scenario-setup scenario-reset scenario-run archive testflight testflight-external promo readme-screenshots readme-icons update-known-servers check check-here check-steps check-test check-test-here hooks scheduled-push scheduled-push-uninstall menu-editor clean
 
 ## project.ymlからXcodeプロジェクトを生成する
 generate:
@@ -35,6 +35,18 @@ proto:
 ## .protoの書き方と、生成したコードが.protoと合っているかを調べる
 check-proto:
 	@Tools/proto.sh check $(PROTO_DIR) $(PROTO_OUT)
+
+## プリセットの設定のキーの登録（SettingKeyRegistry）から、キーと種類と選べる値の一覧（Packages/SciaCore/Tests/SciaCoreTests/Fixtures/setting-keys.json）を書き出す。登録を変えたら走らせてcommitする
+setting-keys:
+	cd Packages/SciaCore && SCIA_WRITE_SETTING_KEYS=1 swift test --quiet --filter SettingKeyListTests
+
+## 設定の保存の形をローカルのmainと比べ、互換を壊す変更を落とす。make check、make check-testの入口（Tools/test-dispatch.sh）が手元で走らせる
+check-settings-compat:
+	@Tools/check-settings-compat.sh
+
+## mainと比べる検査（Tools/check-settings-compat.py）の、壊す変更を見つけ、足すだけの変更を通すことのテスト
+test-settings-compat:
+	python3 Tools/check-settings-compat.py --self-test
 
 ## .swiftlint.ymlとTools/SciaLintの規則に反する書き方を検出する。swiftlintはbrew install swiftlintで入れる
 ## 設定を明示しないと、worktreeでは親のディレクトリにある元のcheckoutの.swiftlint.ymlも重ねて読み、そちらにない規則が外れる
@@ -257,7 +269,7 @@ check-here:
 
 ## lint、SciaCoreのテスト、キャッシュのパッケージのテスト、lintの規則のテスト、アプリのビルドは互いを待たないので、並べて走らせる。いちばん長いアプリのビルドを先に始める。
 ## 出力が混ざるので、lintとテストは対象ごとのログに書き、全部終わってから、落ちた対象だけ見出しを付けてその出力を出す（Tools/check-logged.sh）
-CHECK_TESTS := test-core test-memory-cache test-lint test-sim-guard test-what-to-test test-coined-words test-pause-comma test-agent-workflow check-app-info check-proto
+CHECK_TESTS := test-core test-memory-cache test-lint test-sim-guard test-what-to-test test-coined-words test-pause-comma test-agent-workflow check-app-info check-proto test-settings-compat
 CHECK_LOGS := $(DERIVED_DATA)/check-logs
 check-steps:
 	@rm -rf $(CHECK_LOGS)

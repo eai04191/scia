@@ -988,6 +988,7 @@ public final class AppSettings {
     // MARK: 読み書き
 
     func value(_ key: String) -> PresetValue? {
+        assert(SettingKeyRegistry.isRegistered(key), "設定のキーを登録していない（SettingKeyRegistry）: \(key)")
         if let readProbe, readProbe.key == key { return readProbe.value }
         let entry = reads[key] ?? {
             let entry = store.readEntry(key, for: target)
@@ -1097,6 +1098,7 @@ public final class AppSettings {
     /// 読んでいるプリセットへ書く。組み込みのプリセットを使っていれば、それを親にしたプリセットを作って切り替える。
     /// 書く先のプリセットが消えていたら（開いていた編集の画面のプリセットを、ほかで消したときなど）、書く先がないので書かない。
     func write(_ value: PresetValue, _ key: String) {
+        assert(SettingKeyRegistry.isRegistered(key), "設定のキーを登録していない（SettingKeyRegistry）: \(key)")
         var created: PresetID?
         store.updateLibrary { library throws(PresetError) in
             switch target {

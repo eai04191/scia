@@ -132,7 +132,7 @@ nonisolated struct Scia_Settings_V1_UserPreset: Sendable {
   /// Clears the value of `parent`. Subsequent reads from it will return its default value.
   mutating func clearParent() {self._parent = nil}
 
-  /// 親から変えた項目。キーは設定のキーの一覧（Proto/setting-keys.json）にある。ない項目は親に従う。
+  /// 親から変えた項目。キーは設定のキーの一覧（Tests/SciaCoreTests/Fixtures/setting-keys.json）にある。ない項目は親に従う。
   var values: Dictionary<String,Scia_Settings_V1_Value> = [:]
 
   var unknownFields = SwiftProtobuf.UnknownStorage()

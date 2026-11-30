@@ -35,7 +35,7 @@ message UserPreset {
   int64 id = 1;
   string name = 2;
   PresetRef parent = 3;
-  // 親から変えた項目。キーは設定のキーの一覧（Proto/setting-keys.json）にある。ない項目は親に従う。
+  // 親から変えた項目。キーは設定のキーの一覧（Tests/SciaCoreTests/Fixtures/setting-keys.json）にある。ない項目は親に従う。
   map<string, Value> values = 4;
 }
 

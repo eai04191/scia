@@ -8,6 +8,8 @@
 
 ## 流れ
 
+`make check`と`make check-test`は、最初に手元で、設定の保存の形をローカルのmainと比べる（`make check-settings-compat`、docs/settings-storage.md）。別のMacの作業コピーにはmainがないため。
+
 1. 順番待ちのチケットを取る。`Tools/merge-queue.sh`は、待たせるとmainへ入れる処理の全体が止まるので、列の先頭に並ぶ
 2. チケットが先頭になるまで待つ
 3. 別のMacに依頼する。受け付けられたらチケットを外し、次の依頼に番を譲る

@@ -15,6 +15,10 @@ POLL_SECONDS=5
 dispatch() {
     local target=$1 sim=${2:-} only=${3:-} front=${4:-}
     valid_target "$target"
+    # 設定の保存の形をmainと比べる検査は、mainのある手元でしか走らせられないので、枠を取る前にここで走らせる
+    if [[ "$target" != test ]]; then
+        make --no-print-directory check-settings-compat
+    fi
     # 端末やテストを指定したときは、その端末で確かめたいので、枠を取らずに手元で走らせる
     if [[ -n "$sim$only" ]]; then
         exec make --no-print-directory "$target-here"
