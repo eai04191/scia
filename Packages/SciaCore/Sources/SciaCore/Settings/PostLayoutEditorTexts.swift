@@ -145,8 +145,20 @@ public enum PostLayoutEditorTexts {
     public static let rowGap = "行の間隔"
     public static let rowSpan = "結合する行数"
     public static let columnSpan = "結合する列数"
-    public static let alignment = "揃え方"
-    public static let justification = "寄せ方"
+    /// 揃え方の見出し。横並びとグリッドでは縦の位置を、縦並びでは横の位置を揃えるので、向きで名前を変える。
+    public static func alignment(in axis: PostLayout.Axis) -> String {
+        switch axis {
+        case .horizontal: "縦の位置"
+        case .vertical: "横の位置"
+        }
+    }
+    /// 寄せ方の見出し。横並びでは左右に、縦並びでは上下に寄せるので、向きで名前を変える。
+    public static func justification(in axis: PostLayout.Axis) -> String {
+        switch axis {
+        case .horizontal: "横の位置"
+        case .vertical: "縦の位置"
+        }
+    }
     /// 子の並ぶ向きの長さ。横並びの子では幅、縦並びの子では高さ。
     public static func length(in axis: PostLayout.Axis) -> String {
         switch axis {

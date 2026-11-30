@@ -165,7 +165,6 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
 
     @ViewBuilder
     private func boxSection(_ box: PostLayoutTree.Box) -> some View {
-        // 横並びとグリッドは縦の位置を、縦並びは横の位置を揃えるので、揃え方の名前は向きで決める。
         let alignmentAxis: PostLayout.Axis = box.kind == .vertical ? .vertical : .horizontal
         Section {
             Picker(selection: choice(kindBinding(box), .kind)) {
@@ -178,7 +177,7 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
             }
             .modifier(followable(.kind))
             LayoutMarkChoiceRow(
-                title: PostLayoutEditorTexts.alignment,
+                title: PostLayoutEditorTexts.alignment(in: alignmentAxis),
                 selection: choice(boxBinding(box, \.alignment), .alignment),
                 options: unavailableOptions(.alignment, PostLayout.Alignment.self)
                     + (alignmentAxis == .horizontal ? [.start, .textTop, .center, .end, .textBottom, .firstBaseline] : [PostLayout.Alignment.start, .center, .end]).map { (PostLayout.Alignment?.some($0), PostLayoutEditorTexts.title(of: $0, in: alignmentAxis)) },
@@ -194,7 +193,7 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
                         Text(PostLayoutEditorTexts.title(of: justification, in: box.axis)).tag(PostLayout.Justification?.some(justification))
                     }
                 } label: {
-                    ModifiedLabel(title: PostLayoutEditorTexts.justification, isModified: isModified(.justification))
+                    ModifiedLabel(title: PostLayoutEditorTexts.justification(in: box.axis), isModified: isModified(.justification))
                 }
                 .modifier(followable(.justification))
             }
