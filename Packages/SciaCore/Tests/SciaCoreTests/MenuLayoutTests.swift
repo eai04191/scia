@@ -154,13 +154,13 @@ struct MenuLayoutTests {
         #expect(groups == TestMenuItem.defaultLayout.groups)
     }
 
-    /// アイコンだけの横並びは`row:small`で保存し、前からある`row`はアイコンと名前の横並びとして読む。知らない大きさは捨てる。
+    /// アイコンだけの横並びは`row:small`で保存し、前からある`row`はアイコンと名前の横並びとして読む。知らない大きさは、新しいバージョンが足したものとして保存した形のまま持つ。
     @Test func rowSeparatorTokensKeepSize() {
         let layout = MenuLayout<TestMenuItem>(elements: [.rowSeparator(.small), .item(.a, isVisible: true), .rowSeparator(.medium), .item(.b, isVisible: true)])
 
         #expect(layout.tokens.filter { $0.hasPrefix("row") } == ["row:small", "row"])
         #expect(MenuLayout<TestMenuItem>(tokens: layout.tokens) == layout)
-        #expect(MenuLayout<TestMenuItem>.element(from: "row:huge") == nil)
+        #expect(MenuLayout<TestMenuItem>.element(from: "row:huge") == .unavailable("row:huge"))
     }
 
     @Test func tokensRoundTripIncludingHiddenItemsAndSeparators() {
@@ -281,11 +281,23 @@ struct MenuLayoutTests {
         #expect(layout.elements.contains(.item(.hiddenByDefault, isVisible: false)))
     }
 
-    /// なくなった項目と、読めない値は捨てる。重なった項目は先に出たほうを残す。
-    @Test func unknownAndDuplicateTokensAreDropped() {
-        let layout = MenuLayout<TestMenuItem>(tokens: ["item:a", "item:removed", "bogus", "hidden:a", "item:b", "item:c", "hidden:hiddenByDefault", "more", "more", "item:delete"])
+    /// 知らないトークンは、新しいバージョンが足した項目や区切りとして、位置ごと持ってメニューには出さない（docs/settings-storage.md）。
+    /// 重なった項目は先に出たほうを残す。
+    @Test func unknownTokensStayInPlaceAndDuplicatesAreDropped() {
+        let layout = MenuLayout<TestMenuItem>(tokens: ["item:a", "item:added", "bogus", "hidden:a", "item:b", "item:c", "hidden:hiddenByDefault", "more", "more", "item:delete"])
 
-        #expect(layout == TestMenuItem.defaultLayout.withoutSeparators)
+        #expect(layout.tokens == ["item:a", "item:added", "bogus", "item:b", "item:c", "hidden:hiddenByDefault", "more", "item:delete"])
+        #expect(layout.groups == TestMenuItem.defaultLayout.withoutSeparators.groups)
+    }
+
+    /// 知っている項目を並べ替えても、知らないトークンは並びの中の位置のまま残る。
+    @Test func reorderingKeepsUnknownTokens() {
+        var elements = MenuLayout<TestMenuItem>(tokens: ["item:a", "item:added", "item:b", "item:c", "hidden:hiddenByDefault", "more", "item:delete"]).elements
+        elements.swapAt(0, 2)
+
+        let reordered = MenuLayout<TestMenuItem>(elements: elements)
+
+        #expect(reordered.tokens == ["item:b", "item:added", "item:a", "item:c", "hidden:hiddenByDefault", "more", "item:delete"])
     }
 
     /// 既定の並びで先頭の項目が足りなければ、並びの先頭に入る。

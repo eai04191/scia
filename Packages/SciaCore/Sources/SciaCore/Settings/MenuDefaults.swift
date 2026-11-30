@@ -29,7 +29,8 @@ extension MenuLayout where Item: BundledMenuDefaults {
             preconditionFailure("menu-defaults.jsonに\(Item.defaultsKey)がない")
         }
         return MenuLayout(defaultElements: tokens.map { token in
-            guard let element = element(from: token) else {
+            let element = element(from: token)
+            if case .unavailable = element {
                 preconditionFailure("menu-defaults.jsonの\(Item.defaultsKey)に読めない項目がある: \(token)")
             }
             return element

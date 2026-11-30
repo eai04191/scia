@@ -14,6 +14,10 @@ public enum SettingsTexts {
     public static let reload = "再読み込み"
     /// リストを作るボタン。タブの並びの画面とアカウントの画面のリストで使う。
     public static let createList = "リストを作成"
+    /// 新しいバージョンが足した項目を、このバージョンの編集の画面に出すときの名前（docs/settings-storage.md）。
+    public static let unavailableItem = "このバージョンでは使えない項目"
+    /// 新しいバージョンが足した選択肢が選ばれている設定を、このバージョンの選択肢に出すときの名前。
+    public static let unavailableValue = "このバージョンでは使えない値"
 
     /// 件数の値。
     public static func count(_ count: Int) -> String {

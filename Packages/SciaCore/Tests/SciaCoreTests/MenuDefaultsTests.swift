@@ -87,7 +87,7 @@ private extension MenuLayout.Element {
     var isSeparatorForTest: Bool {
         switch self {
         case .separator, .rowSeparator: true
-        case .item, .more: false
+        case .item, .more, .unavailable: false
         }
     }
 }

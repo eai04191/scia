@@ -37,6 +37,8 @@ public struct MenuLayout<Item: MenuItemKind>: Equatable, Sendable {
         case rowSeparator(MenuRowSize)
         /// これより下の項目は「その他」のサブメニューに入る。並びに1つだけある。
         case more
+        /// このバージョンが知らない項目や区切り。新しいバージョンが足したもので、保存した形のまま位置ごと持つ。メニューには出さない（docs/settings-storage.md）。
+        case unavailable(String)
     }
 
     /// 区切り線で分けたメニューの1つのグループ。
@@ -129,6 +131,8 @@ public struct MenuLayout<Item: MenuItemKind>: Equatable, Sendable {
             case .more:
                 close(startingRow: nil)
                 inMore = true
+            case .unavailable:
+                break
             }
         }
         close(startingRow: nil)
@@ -152,31 +156,33 @@ public struct MenuLayout<Item: MenuItemKind>: Equatable, Sendable {
             case .rowSeparator(.medium): "row"
             case .rowSeparator(let size): "row:\(size.rawValue)"
             case .more: "more"
+            case .unavailable(let token): token
             }
         }
     }
 
-    /// 保存した並びを読む。知らない項目（なくなった項目）は捨て、まだ知らない新しい項目は既定の位置に差し込む。
+    /// 保存した並びを読む。保存していない項目は既定の位置に差し込む。
+    /// このバージョンが知らないトークンは、新しいバージョンが足した項目や区切りなので、捨てずに位置ごと持つ（docs/settings-storage.md）。
     public init(tokens: [String]) {
-        self.init(elements: tokens.compactMap(Self.element(from:)))
+        self.init(elements: tokens.map(Self.element(from:)))
     }
 
-    static func element(from token: String) -> Element? {
+    static func element(from token: String) -> Element {
         switch token {
         case "separator": return .separator
         case "row": return .rowSeparator(.medium)
         case "more": return .more
         default:
             let parts = token.split(separator: ":", maxSplits: 1).map(String.init)
-            guard parts.count == 2 else { return nil }
+            guard parts.count == 2 else { return .unavailable(token) }
             if parts[0] == "row" {
-                return MenuRowSize(rawValue: parts[1]).map(Element.rowSeparator)
+                return MenuRowSize(rawValue: parts[1]).map(Element.rowSeparator) ?? .unavailable(token)
             }
-            guard let item = Item(rawValue: parts[1]) else { return nil }
+            guard let item = Item(rawValue: parts[1]) else { return .unavailable(token) }
             switch parts[0] {
             case "item": return .item(item, isVisible: true)
             case "hidden": return .item(item, isVisible: false)
-            default: return nil
+            default: return .unavailable(token)
             }
         }
     }
@@ -193,7 +199,7 @@ public struct MenuLayout<Item: MenuItemKind>: Equatable, Sendable {
         switch element {
         case .item(let item, _): .item(item)
         case .more: .more
-        case .separator, .rowSeparator: nil
+        case .separator, .rowSeparator, .unavailable: nil
         }
     }
 
@@ -245,7 +251,7 @@ public struct MenuLayout<Item: MenuItemKind>: Equatable, Sendable {
     private static func separator(_ element: Element) -> Element? {
         switch element {
         case .separator, .rowSeparator: element
-        case .item, .more: nil
+        case .item, .more, .unavailable: nil
         }
     }
 }

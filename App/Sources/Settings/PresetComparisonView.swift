@@ -254,6 +254,14 @@ private struct LayoutColumn: View {
                 .padding(.horizontal, 12)
                 .padding(.top, 14)
                 .padding(.bottom, 2)
+        case .unavailable:
+            Text(SettingsTexts.unavailableItem)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
         }
     }
 }

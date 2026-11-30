@@ -44,6 +44,8 @@ public struct PresetComparison {
         case rowSeparator(title: String)
         /// これより下は「その他」などの、境目の後ろのセクション。
         case more(title: String)
+        /// このバージョンが知らない項目や区切り（`MenuLayout.Element.unavailable`）。
+        case unavailable
     }
 
     /// 読む値が違う項目のあるセクション。
@@ -134,6 +136,7 @@ extension PresetComparison {
             case .separator: .separator
             case .rowSeparator(let size): .rowSeparator(title: size.title)
             case .more: Item.hasMoreSection ? .more(title: Item.moreSectionTitle) : nil
+            case .unavailable: .unavailable
             }
         })
     }

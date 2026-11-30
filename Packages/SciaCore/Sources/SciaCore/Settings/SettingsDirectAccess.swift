@@ -97,10 +97,10 @@ extension AppSettings {
         case NotificationLayoutPart.presetKey: try setLayoutDirectly(value, forKey: key, as: NotificationLayoutPart.self)
         case Self.tabLayoutDirectKey:
             guard case .list(let tokens) = value else { throw .unreadable(key: key, value: value) }
-            let layout = MenuLayout<TabItem>(tokens: tokens)
-            let unknown = tokens.filter { !layout.tokens.contains($0) }
+            let vocabulary = Set(MenuLayout<TabItem>.vocabulary)
+            let unknown = tokens.filter { !vocabulary.contains($0) }
             guard unknown.isEmpty else { throw .unknownTabItems(unknown) }
-            setTabLayout(layout, for: account)
+            setTabLayout(MenuLayout<TabItem>(tokens: tokens), for: account)
         case Self.showsTabMenuCustomizeDirectKey:
             guard case .bool(let isOn) = value else { throw .unreadable(key: key, value: value) }
             showsTabMenuCustomize = isOn
@@ -115,7 +115,8 @@ extension AppSettings {
             autoTranslationExcludedHandles = handles
         default:
             guard Self.directPlaces.contains(where: { $0.key == key }) else { throw .unknownKey(key) }
-            guard canReadDirectly(value, forKey: key) else { throw .unreadable(key: key, value: value) }
+            // 並びは知らないトークンも、新しいバージョンが足したものとして読めるので、登録した選べる値でも確かめる。
+            guard SettingKeyRegistry.spec(key)?.accepts(value) == true, canReadDirectly(value, forKey: key) else { throw .unreadable(key: key, value: value) }
             write(value, key)
         }
     }

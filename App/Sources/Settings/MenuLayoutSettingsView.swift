@@ -440,6 +440,16 @@ final class MenuLayoutViewController<Item: MenuItemKind & MenuItemPresentable>: 
         case .more:
             // 境目は行として出さず、セクションの分かれ目にする。
             break
+        case .unavailable:
+            // 新しいバージョンが足した項目。動かせるが、表示を切り替えたり消したりはできない（docs/settings-storage.md）。
+            // ほかの項目と名前の頭をそろえるため、アイコンの列に、何の項目か分からないことを表すアイコンを置く。
+            var content = UIListContentConfiguration.subtitleCell()
+            content.text = SettingsTexts.unavailableItem
+            content.textProperties.color = .secondaryLabel
+            content.image = UIImage(systemName: "questionmark.circle")
+            content.imageProperties.tintColor = .secondaryLabel
+            cell.contentConfiguration = content
+            cell.accessories = [reorder]
         }
     }
 
@@ -612,6 +622,9 @@ final class MenuLayoutViewController<Item: MenuItemKind & MenuItemPresentable>: 
                 guard remaining > 0 else { continue }
                 indices.insert(index)
                 if isVisible { remaining -= 1 }
+            case .unavailable:
+                // メニューに出さないので、横に並べる数に数えない。
+                continue
             }
         }
         return indices
@@ -810,7 +823,7 @@ private extension MenuLayout.Element {
     var isSeparator: Bool {
         switch self {
         case .separator, .rowSeparator: true
-        case .item, .more: false
+        case .item, .more, .unavailable: false
         }
     }
 }
