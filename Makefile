@@ -9,7 +9,7 @@ SIM_ARCH ?= $(shell uname -m)
 # 値はXcodeがStringListとして空白で分けるので、二重引用符で囲み、シェルが分けないよう一重引用符で囲む
 CACHE_XCCONFIG := -xcconfig Config/Cache.xcconfig 'SWIFT_OTHER_PREFIX_MAPPINGS="$(CURDIR)=/^wt"' 'CLANG_OTHER_PREFIX_MAPPINGS="$(CURDIR)=/^wt"'
 
-.PHONY: generate app-info check-app-info lint test-lint test-sim-guard test-what-to-test test-coined-words test-pause-comma test-agent-workflow test-core test-memory-cache test-release build-release-strict build warnings test test-here test-on-sim sim-keyboard scenario-build scenario-setup scenario-reset scenario-run archive testflight testflight-external promo readme-screenshots readme-icons update-known-servers check check-here check-steps check-test check-test-here hooks scheduled-push scheduled-push-uninstall menu-editor clean
+.PHONY: generate app-info check-app-info proto check-proto lint test-lint test-sim-guard test-what-to-test test-coined-words test-pause-comma test-agent-workflow test-core test-memory-cache test-release build-release-strict build warnings test test-here test-on-sim sim-keyboard scenario-build scenario-setup scenario-reset scenario-run archive testflight testflight-external promo readme-screenshots readme-icons update-known-servers check check-here check-steps check-test check-test-here hooks scheduled-push scheduled-push-uninstall menu-editor clean
 
 ## project.ymlからXcodeプロジェクトを生成する
 generate:
@@ -24,6 +24,17 @@ app-info:
 ## 書き出したものがConfig/app-info.jsonと合っているかを調べる
 check-app-info:
 	python3 Tools/generate-app-info.py --check
+
+## 設定の保存の形（Packages/SciaCore/Proto）からSwiftのコードを生成する。.protoを変えたら走らせ、生成したコードと一緒にcommitする（docs/settings-storage.md）
+## 生成のプラグインは、SciaCoreが固定した版のswift-protobufからビルドする
+PROTO_DIR := Packages/SciaCore/Proto
+PROTO_OUT := Packages/SciaCore/Sources/SciaCore/Settings/Generated
+proto:
+	@Tools/proto.sh generate $(PROTO_DIR) $(PROTO_OUT)
+
+## .protoの書き方と、生成したコードが.protoと合っているかを調べる
+check-proto:
+	@Tools/proto.sh check $(PROTO_DIR) $(PROTO_OUT)
 
 ## .swiftlint.ymlとTools/SciaLintの規則に反する書き方を検出する。swiftlintはbrew install swiftlintで入れる
 ## 設定を明示しないと、worktreeでは親のディレクトリにある元のcheckoutの.swiftlint.ymlも重ねて読み、そちらにない規則が外れる
@@ -246,7 +257,7 @@ check-here:
 
 ## lint、SciaCoreのテスト、キャッシュのパッケージのテスト、lintの規則のテスト、アプリのビルドは互いを待たないので、並べて走らせる。いちばん長いアプリのビルドを先に始める。
 ## 出力が混ざるので、lintとテストは対象ごとのログに書き、全部終わってから、落ちた対象だけ見出しを付けてその出力を出す（Tools/check-logged.sh）
-CHECK_TESTS := test-core test-memory-cache test-lint test-sim-guard test-what-to-test test-coined-words test-pause-comma test-agent-workflow check-app-info
+CHECK_TESTS := test-core test-memory-cache test-lint test-sim-guard test-what-to-test test-coined-words test-pause-comma test-agent-workflow check-app-info check-proto
 CHECK_LOGS := $(DERIVED_DATA)/check-logs
 check-steps:
 	@rm -rf $(CHECK_LOGS)

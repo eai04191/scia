@@ -1,0 +1,181 @@
+// 端末に保存する、使う人が選んだ設定の形。決まりはdocs/settings-storage.mdにある。
+// 足すことだけをする。フィールドや列挙の値を消したり、名前や種類や意味を変えたりしない。
+syntax = "proto3";
+
+package scia.settings.v1;
+
+// UserDefaultsの1つのキーに、まとめて保存する。
+message SettingsDocument {
+  PresetLibrary presets = 1;
+  SyncedSettings synced = 2;
+  DeviceSettings device = 3;
+}
+
+// プリセットと、アプリとアカウントが使うプリセット（docs/preset.md）。
+message PresetLibrary {
+  // 作った順。
+  repeated UserPreset user_presets = 1;
+  PresetRef app_preset = 2;
+  // キーはアカウントのハンドル。
+  map<string, PresetRef> account_presets = 3;
+  // 次に作るプリセットの番号。番号は使い回さない。
+  int64 next_user_id = 4;
+}
+
+// プリセットを指す。built_inとuser_idのどちらか1つだけを持つ。
+// どちらも持たないものは、このバージョンでは知らない指し方として、元のまま残す。
+message PresetRef {
+  // 組み込みのプリセットの名前。
+  string built_in = 1;
+  // 使う人のプリセットの番号。1から振る。
+  int64 user_id = 2;
+}
+
+message UserPreset {
+  int64 id = 1;
+  string name = 2;
+  PresetRef parent = 3;
+  // 親から変えた項目。キーは設定のキーの一覧（Proto/setting-keys.json）にある。ない項目は親に従う。
+  map<string, Value> values = 4;
+}
+
+// 設定の値。種類を足すのは新しいキーのためだけで、既存のキーの種類は変えない（docs/settings-storage.md）。
+message Value {
+  oneof kind {
+    bool bool_value = 1;
+    double number = 2;
+    string text = 3;
+    TokenList tokens = 4;
+    // 値がないことを選んだ。項目を持たない（親に従う）こととは別。
+    Empty none = 5;
+    LayoutFile layout = 6;
+  }
+}
+
+message TokenList {
+  repeated string tokens = 1;
+}
+
+message Empty {}
+
+// レイアウトのファイル（PostLayoutFile）と同じ中身。プリセットでは、書いてある値がそのプリセットの変えた値。
+message LayoutFile {
+  LayoutNode root = 1;
+  string name = 2;
+}
+
+// 部品、空白、コンテナのどれか1つと、子としての値。
+// part、spacer、stack、gridのどれも持たないノードは、このバージョンでは知らない種類として、元のまま残す。
+message LayoutNode {
+  string part = 1;
+  bool spacer = 2;
+  LayoutStack stack = 3;
+  LayoutGrid grid = 4;
+  // コンテナと空白のID。
+  string key = 5;
+  LayoutLength length = 6;
+  LayoutPadding padding = 7;
+  optional int32 priority = 8;
+  optional bool excluded_from_alignment = 9;
+  optional int32 row_span = 10;
+  optional int32 column_span = 11;
+  optional string visibility = 12;
+  optional bool hidden = 13;
+  optional bool single_line = 14;
+  LayoutLineLimit line_limit = 15;
+  LayoutSpacing inline_gap = 16;
+  repeated LayoutNode leading = 17;
+  repeated LayoutNode trailing = 18;
+}
+
+message LayoutStack {
+  repeated LayoutNode children = 1;
+  optional string axis = 2;
+  optional string alignment = 3;
+  optional string justify = 4;
+  LayoutSpacing gap = 5;
+  LayoutOverflow overflow = 6;
+}
+
+message LayoutGrid {
+  repeated LayoutNode children = 1;
+  // 種類を親のプリセットの同じコンテナに従わせる。
+  bool kind_follows_parent = 2;
+  LayoutColumns columns = 3;
+  optional string alignment = 4;
+  LayoutSpacing column_gap = 5;
+  LayoutSpacing row_gap = 6;
+  LayoutOverflow overflow = 7;
+}
+
+message LayoutColumns {
+  repeated LayoutLength lengths = 1;
+}
+
+// keyword（fill、fit）とfixedのどちらか1つ。
+message LayoutLength {
+  optional string keyword = 1;
+  optional double fixed = 2;
+}
+
+// keyword（none）、level、lengthのどれか1つ。
+message LayoutSpacing {
+  optional string keyword = 1;
+  optional int32 level = 2;
+  optional double length = 3;
+}
+
+// keyword（standard、clip、visible）とfadeのどちらか1つ。
+message LayoutOverflow {
+  optional string keyword = 1;
+  optional double fade = 2;
+}
+
+message LayoutPadding {
+  optional double top = 1;
+  optional double leading = 2;
+  optional double bottom = 3;
+  optional double trailing = 4;
+}
+
+message LayoutLineLimit {
+  optional int32 threshold = 1;
+  optional int32 truncated = 2;
+  optional string ending = 3;
+  optional int32 maximum_characters = 4;
+  optional string character_ending = 5;
+  optional double fade_width = 6;
+}
+
+// プリセットの外の、ほかの端末と同期する設定。
+message SyncedSettings {
+  repeated CustomEmojiDisplayRule custom_emoji_display_rules = 1;
+  // キーはユーザーのハンドル（UserDisplayStoreのキー）。
+  map<string, UserDisplayRule> user_display_rules = 2;
+  repeated string auto_translation_excluded_handles = 3;
+  optional int32 emoji_skin_tone = 4;
+  optional bool shows_tab_menu_customize = 5;
+  // キーはアカウントのハンドル。
+  map<string, TokenList> tab_layouts = 6;
+}
+
+message CustomEmojiDisplayRule {
+  string shortcode = 1;
+  string domain = 2;
+  string display = 3;
+  string url = 4;
+  string static_url = 5;
+}
+
+message UserDisplayRule {
+  optional string name = 1;
+  // 端末に保存した画像のファイルの名前。中身のSHA-256。
+  optional string avatar_file = 2;
+  bool stops_animation = 3;
+}
+
+// プリセットの外の、端末ごとに持つ設定。端末によって選べる値が違うので、同期しない。
+message DeviceSettings {
+  repeated string auto_translation_languages = 1;
+  optional string auto_translation_strategy = 2;
+}

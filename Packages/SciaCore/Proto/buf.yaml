@@ -1,0 +1,8 @@
+# 設定の保存の形のスキーマ。変えてよいことはdocs/settings-storage.mdにある
+version: v2
+lint:
+  use:
+    - STANDARD
+breaking:
+  use:
+    - FILE

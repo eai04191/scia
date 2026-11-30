@@ -19,6 +19,8 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../MemoryCache"),
+        // 設定の保存の形（docs/settings-storage.md）。版を固定し、生成したコードとProto/の.protoをこの版で作る
+        .package(url: "https://github.com/apple/swift-protobuf.git", exact: "1.41.0"),
     ],
     targets: [
         // シグナルハンドラーから触るクラッシュの記録。docs/crash-quarantine.md
@@ -27,7 +29,7 @@ let package = Package(
         .target(name: "CCrashMarkTesting", dependencies: ["CCrashMark"]),
         .target(
             name: "SciaCore",
-            dependencies: ["MemoryCache", "CCrashMark"],
+            dependencies: ["MemoryCache", "CCrashMark", .product(name: "SwiftProtobuf", package: "swift-protobuf")],
             resources: [.copy("Auth/Resources/known-servers.txt"), .copy("EmojiPalette/Resources/standard-emoji.json"), .copy("SymbolPalette/Resources/symbols.json"), .copy("Settings/Resources/menu-defaults.json")],
             swiftSettings: swiftSettings
         ),
