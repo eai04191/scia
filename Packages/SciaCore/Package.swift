@@ -22,6 +22,7 @@ let package = Package(
     ],
     targets: [
         // シグナルハンドラーから触るクラッシュの記録。docs/crash-quarantine.md
+        // Cのターゲットのmodulemapは、includeに手書きで置く。SwiftPMが生成するとDerivedDataに置かれ、そのパスがコンパイルキャッシュのキーに入るので、DerivedDataが替わると依存するターゲットのコンパイルがキャッシュに当たらない
         .target(name: "CCrashMark"),
         .target(name: "CCrashMarkTesting", dependencies: ["CCrashMark"]),
         .target(
