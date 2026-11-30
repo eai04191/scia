@@ -5,6 +5,7 @@
 // 同じDerivedDataを使うビルドには、すべてこのファイルを渡す。渡さないビルドが混ざると、設定の違いで作り直しになる。
 // worktreeとDerivedDataの場所が違っても当たるよう、ソースとビルドの場所を置き換えてからキーを作る（PROJECT_PREFIX_MAPPING）。パッケージのターゲットはworktreeのScia.xcodeprojをカレントにしてコンパイルし、ここでは置き換わらないので、worktreeのルートはMakefileのCACHE_XCCONFIGで置き換える。
 // キャッシュから戻したコンパイルも診断ファイル（.dia）を残すので、Tools/check-warnings.shは警告を拾える。
+// デバッグ情報のソースのパスも置き換えたまま残るので、lldbはTools/lldb.shで起動して戻す。
 // 置き場所は、人ごとのConfig/CacheLocal.xcconfigに`COMPILATION_CACHE_CAS_PATH = <フォルダー>`で書く。なければXcodeの既定（~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex）に置く。
 // Config/Local.xcconfigには書かない。Local.xcconfigはXcodeで開いたときのビルドやReleaseのビルドも読み、キャッシュを使わないビルドでも置き場所のフォルダーを作ろうとするため、外付けのディスクを外していると、それらのビルドも止まる。
 // 大きさは、指定しなければディスクの空きの50%までで、超えるとXcodeが古いものから消す。
