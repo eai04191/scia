@@ -3,6 +3,7 @@
 # 固まったら、このworktreeのテストのプロセスと、その子のプロセス（テストがforkしたもの）のスタックを出力に出し、止めて124で終わる。
 # GitHub Actionsでは、jobの上限まで待たずに、どこで止まったかをjobのログに残すために使う。
 # テストのプロセスが落ちたら、そのクラッシュレポートをDerivedData/test-logsにコピーする。
+# 失敗したら、走らせている間の動画のデコードとエンコードのシステムログをDerivedData/test-logsに書き出す。
 # テストの出力は、パイプやファイルに流すと溜めてから書かれ、少ないうちは出てこないので、出力が増えるかでは判断しない。
 # 使い方: Tools/watch-release-test.sh <コマンド> [引数...]
 set -u
@@ -14,6 +15,7 @@ log=$(mktemp "$root/DerivedData/test-logs/release.log.XXXXXX") || exit $?
 sw_vers > "$log.environment.txt"
 xcodebuild -version >> "$log.environment.txt"
 uname -m >> "$log.environment.txt"
+started_at=$(date '+%Y-%m-%d %H:%M:%S')
 
 "$@" > "$log" 2>&1 &
 command_pid=$!
@@ -68,6 +70,14 @@ copy_crash_reports() {
     done
 }
 
+# CIで、VideoToolboxが-12911（kVTVideoDecoderMalfunctionErr）を返して動画のテストが落ちたことがあり、テストの出力からはデコーダー側で何が起きたかが分からないため。
+save_media_system_log() {
+    log show --start "$started_at" --info --style compact \
+        --predicate 'subsystem BEGINSWITH "com.apple.videotoolbox" OR subsystem BEGINSWITH "com.apple.coremedia" OR subsystem BEGINSWITH "com.apple.mediatoolbox" OR process BEGINSWITH "VTDecoderXPCService" OR process BEGINSWITH "VTEncoderXPCService"' \
+        > "$log.media-system.log" 2>&1
+    echo "動画のデコードとエンコードのシステムログを保存しました: $(basename "$log").media-system.log"
+}
+
 # パッケージごとにテストのプロセスが現れてから測る。ビルドの間は測らない。
 # 見張りの間隔のうちに次のパッケージのテストへ替わっても測り直すよう、テストのプロセスのIDが替わったら測り直す。
 running=
@@ -89,6 +99,7 @@ while kill -0 "$command_pid" 2>/dev/null; do
         echo "テストを動かすプロセスが${limit}秒たっても終わらないので、固まったとみなしてスタックを出します"
         dump_and_stop
         wait "$command_pid" 2>/dev/null
+        save_media_system_log
         exit 124
     fi
 done
@@ -99,5 +110,8 @@ sleep 1
 kill "$tail_pid" 2>/dev/null
 if grep -q "exited with unexpected signal" "$log"; then
     copy_crash_reports
+fi
+if [ "$status" -ne 0 ]; then
+    save_media_system_log
 fi
 exit "$status"
