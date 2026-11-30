@@ -240,15 +240,33 @@ final class MediaBarLayering {
         // 画像は白いフチ（不透明）の内側に描くので、透明な部分に下地を残す範囲も、フチの内側の枠にする。中心は同じなので、同じ角度で回す。
         let border = morph.paperBorder
         let imageFrame = hole.insetBy(dx: border, dy: border)
+        // 穴の縁と下地を残す範囲の縁はどちらもアンチエイリアスで半透明になり、重ねても縁の下地が薄くなる。透明な部分の多い画像ではそこからタイムラインが細い線で透けるため、
+        // 残す範囲を穴より外側まで広げ、広げた部分には画像の縁の画素を引き延ばして使う（範囲の外を指す`contentsRect`は縁の画素を引き延ばす）。画像の中の位置の対応は変えない。
+        // 白いフチがあれば、不透明なフチが穴の縁を覆うので広げない。広げるとフチの内側に下地が重なる。
+        let fill = Self.holeFill(imageFrame: imageFrame, border: border, imageSize: morph.image?.size, focus: morph.focus)
         backdropHoleFill.setAffineTransform(.identity)
-        backdropHoleFill.frame = imageFrame
+        backdropHoleFill.frame = fill.frame
         backdropHoleFill.setAffineTransform(CGAffineTransform(rotationAngle: holeRotation))
-        backdropHoleFill.contentsRect = morph.image.map { MediaFocus.contentsRect(imageSize: $0.size, boundsSize: imageFrame.size, focus: morph.focus) } ?? CGRect(x: 0, y: 0, width: 1, height: 1)
-        backdropHoleFill.cornerRadius = max(radius - border, 0)
+        backdropHoleFill.contentsRect = fill.contentsRect
+        backdropHoleFill.cornerRadius = max(radius - border, 0) + fill.outset
         backdropHoleFill.cornerCurve = morph.layer.cornerCurve
         backdropHoleFill.maskedCorners = morph.layer.maskedCorners
         backdropHoleFill.opacity = Float(1 - (morph.backgroundColor?.cgColor.alpha ?? 0))
         CATransaction.commit()
+    }
+
+    /// 下地を残す範囲を、穴より外側へ広げる幅。
+    static let holeFillOutset: CGFloat = 1
+
+    /// 下地を残す層の枠と、層に描く画像の範囲（`contentsRect`）。画像を描く枠`imageFrame`と画像の中の位置の対応は保ったまま、白いフチがなければ外側へ広げる。
+    static func holeFill(imageFrame: CGRect, border: CGFloat, imageSize: CGSize?, focus: MediaFocus?) -> (frame: CGRect, contentsRect: CGRect, outset: CGFloat) {
+        let outset = border > 0 ? 0 : holeFillOutset
+        let frame = imageFrame.insetBy(dx: -outset, dy: -outset)
+        guard let imageSize else { return (frame, CGRect(x: 0, y: 0, width: 1, height: 1), outset) }
+        let shown = MediaFocus.contentsRect(imageSize: imageSize, boundsSize: imageFrame.size, focus: focus)
+        guard imageFrame.width > 0, imageFrame.height > 0 else { return (frame, shown, outset) }
+        let contentsRect = shown.insetBy(dx: -outset * shown.width / imageFrame.width, dy: -outset * shown.height / imageFrame.height)
+        return (frame, contentsRect, outset)
     }
 
     /// ウィンドウ座標の`rect`を、`view`の座標に移した形。`view`が回っていれば回った四角になる。`rect`が空ならnil。
