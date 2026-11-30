@@ -27,12 +27,12 @@ check-app-info:
 
 ## .swiftlint.ymlとTools/SciaLintの規則に反する書き方を検出する。swiftlintはbrew install swiftlintで入れる
 ## 設定を明示しないと、worktreeでは親のディレクトリにある元のcheckoutの.swiftlint.ymlも重ねて読み、そちらにない規則が外れる
-## 呼び出しや文字列の補間の形で決まる規則は、構文木で調べるTools/SciaLintで検出する。規則はTools/SciaLint/Sources/SciaLintRules/Rule.swiftのLinter.rulesにある
+## 呼び出しや文字列の補間の形で決まる規則は、構文木で調べるTools/SciaLintで検出する。規則はTools/SciaLint/Sources/SciaLintRules/Rule.swiftのLinter.rulesにある。Releaseでビルドしたものを使い回す（Tools/scia-lint-tool.sh）
 ## 書き直した造語は、Tools/check-coined-words.pyで検出する。語と、同じ綴りで別の意味の語は、Tools/coined-words.jsonにある
 ## Markdownの文の頭の短い主題のすぐあとの読点（「成功は、」）は、Tools/check-pause-comma.pyで検出する
 lint:
 	swiftlint lint --quiet --config .swiftlint.yml
-	swift run --package-path Tools/SciaLint --quiet scia-lint .
+	Tools/scia-lint-tool.sh run scia-lint .
 	python3 Tools/check-device-cutouts.py
 	python3 Tools/check-coined-words.py
 	python3 Tools/check-pause-comma.py
@@ -40,9 +40,9 @@ lint:
 	@# macOSのbashは、UTF-8のロケールで変数名の直後の非ASCII文字を変数名の続きと読むので、${name}の形で区切る
 	@git ls-files -z -- '*.sh' Makefile Tools/git-hooks | xargs -0 perl -Mutf8 -CSD -ne 'next if /^\s*@?#/; if (/(?<![\\\$$])\$$\$$?[A-Za-z_][A-Za-z0-9_]*[^\x00-\x7F]/) { print "$$ARGV:$$.: error: 変数名を波括弧で区切る: $$_"; $$bad = 1 } close ARGV if eof; END { exit($$bad // 0) }'
 
-## Tools/SciaLintの規則のテストを実行する
+## Tools/SciaLintの規則のテストを実行する。Tools/SciaLintの中身とSwiftの版が前に通ったときと同じなら飛ばす（Tools/scia-lint-tool.sh）
 test-lint:
-	swift test --package-path Tools/SciaLint --quiet
+	Tools/scia-lint-tool.sh test
 
 ## 借りていない端末への命令を止めるhook（Tools/sim-lease-guard.py）の、コマンドから端末を読み取る部分のテスト
 test-sim-guard:
@@ -256,7 +256,7 @@ check-steps: lint
 ## アプリのビルドが書いたインデックスで、読む型（AppearanceReads）の使わないプロパティを、型まで突き合わせて探す（Tools/SciaLintのscia-index-lint）。
 ## ビルドしてから走らせる。make checkとmake check-testは、アプリのビルドのあとに走らせる
 index-lint:
-	swift run --package-path Tools/SciaLint --quiet scia-index-lint . $(DERIVED_DATA)/Index.noindex/DataStore
+	Tools/scia-lint-tool.sh run scia-index-lint . $(DERIVED_DATA)/Index.noindex/DataStore
 
 logged-%:
 	@Tools/check-logged.sh $(CHECK_LOGS) $* $(MAKE) --no-print-directory $*
