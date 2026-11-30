@@ -35,6 +35,7 @@ struct PopUpChoiceButton<Value: Hashable>: UIViewRepresentable {
                 selection = option.value
             }
         })
+        button.accessibilityValue = options.first { $0.value == selection }?.title
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIButton, context: Context) -> CGSize? {
