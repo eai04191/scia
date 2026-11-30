@@ -28,15 +28,22 @@ func indexStoreLibraryPath() throws -> URL {
     return URL(filePath: swift).deletingLastPathComponent().deletingLastPathComponent().appending(path: "lib/libIndexStore.dylib")
 }
 
-/// コンパイルのキャッシュを使うビルドは、インデックスに書くファイルの場所の頭を`/^src/`に置き換える。アプリはリポジトリのルート、パッケージはそのフォルダーに当たる。
+/// コンパイルのキャッシュを使うビルドは、インデックスに書くファイルの場所の頭を置き換える。
+/// `/^src/`はアプリならリポジトリのルート、パッケージならそのフォルダー、`/^wt/`はリポジトリのルート（MakefileのCACHE_XCCONFIG）に当たる。
 /// 置き換えた場所を、実際にあるファイルの場所に戻す。どこにも当たらなければnil。
 /// 消したり移したりしたファイルの単位もインデックスに残るので、今はないファイルの単位もnilにする。その古い単位の読み取りで、使わなくなったプロパティを使ったことにしないため
 let packageDirectories = ((try? FileManager.default.contentsOfDirectory(atPath: root + "/Packages")) ?? []).map { root + "/Packages/" + $0 }
 func resolve(_ path: String) -> String? {
-    let prefix = "/^src/"
-    guard path.hasPrefix(prefix) else { return FileManager.default.fileExists(atPath: path) ? path : nil }
-    let rest = String(path.dropFirst(prefix.count))
-    return ([root] + packageDirectories).map { $0 + "/" + rest }.first { FileManager.default.fileExists(atPath: $0) }
+    let candidates: [String]
+    if path.hasPrefix("/^src/") {
+        let rest = path.dropFirst("/^src/".count)
+        candidates = ([root] + packageDirectories).map { $0 + "/" + rest }
+    } else if path.hasPrefix("/^wt/") {
+        candidates = [root + "/" + path.dropFirst("/^wt/".count)]
+    } else {
+        candidates = [path]
+    }
+    return candidates.first { FileManager.default.fileExists(atPath: $0) }
 }
 
 struct Property {

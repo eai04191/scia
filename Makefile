@@ -4,8 +4,10 @@ DERIVED_DATA := DerivedData
 SIM_DESTINATION ?= generic/platform=iOS Simulator
 # 端末を決めないビルドは、既定ではシミュレーターの全アーキテクチャ（arm64とx86_64）を作る。このMacで動く分だけにして、コンパイルを半分にする
 SIM_ARCH ?= $(shell uname -m)
-# 同じDerivedDataを使うDebugのビルドには、すべてコンパイルキャッシュの設定を渡す（Config/Cache.xcconfig）。Tools/system-ui-check.shも同じものを渡す
-CACHE_XCCONFIG := -xcconfig Config/Cache.xcconfig
+# 同じDerivedDataを使うDebugのビルドには、すべてコンパイルキャッシュの設定を渡す（Config/Cache.xcconfig）。Tools/system-ui-check.shにも渡す
+# パッケージのターゲットはworktreeのScia.xcodeprojをカレントにしてコンパイルし、Cache.xcconfigのprefix mappingはその場所を置き換えないので、worktreeのルートも置き換える。置き換えないと、ほかのworktreeが溜めたパッケージのコンパイルに当たらない。xcconfigにはパッケージのターゲットからworktreeのルートを指す設定がないので、ここで渡す
+# 値はXcodeがStringListとして空白で分けるので、二重引用符で囲み、シェルが分けないよう一重引用符で囲む
+CACHE_XCCONFIG := -xcconfig Config/Cache.xcconfig 'SWIFT_OTHER_PREFIX_MAPPINGS="$(CURDIR)=/^wt"' 'CLANG_OTHER_PREFIX_MAPPINGS="$(CURDIR)=/^wt"'
 
 .PHONY: generate app-info check-app-info lint test-lint test-sim-guard test-what-to-test test-coined-words test-pause-comma test-agent-workflow test-core test-memory-cache test-release build-release-strict build warnings test test-here test-on-sim sim-keyboard scenario-build scenario-setup scenario-reset scenario-run archive testflight testflight-external promo readme-screenshots readme-icons update-known-servers check check-here check-steps check-test check-test-here hooks scheduled-push scheduled-push-uninstall menu-editor clean
 
@@ -148,7 +150,7 @@ else
 	if [ $$app -ne 0 ] || [ $$core_status -ne 0 ]; then failed=$(DERIVED_DATA)/test-logs/failed-$$stamp; mkdir -p "$$failed"; cp -R "$(DERIVED_DATA)/Logs/Test/SciaCore-$$stamp.xcresult" "$(DERIVED_DATA)/Logs/Test/Scia-$$stamp.xcresult" "$(DERIVED_DATA)/test-logs/watch-$$stamp" "$$failed/" 2>/dev/null; echo "失敗した回のxcresultと実行中の負荷の記録は$${failed}に残しました"; fi; \
 	if [ $$core_status -ne 0 ]; then grep -aE '✘|error:' "$$core_log" | tail -40; echo "SciaCoreTestsかTextKit2LabelTestsが落ちました。出力は$$core_log"; else grep -a 'Test run with' "$$core_log"; fi; \
 	[ $$app -eq 0 ] && [ $$core_status -eq 0 ]
-	Tools/step-time.sh run system-ui Tools/system-ui-check.sh '$(SIM)' $(DERIVED_DATA)
+	Tools/step-time.sh run system-ui Tools/system-ui-check.sh '$(SIM)' $(DERIVED_DATA) $(CACHE_XCCONFIG)
 	@Tools/check-stamp.sh record test "$$(cat $(TEST_TREE))"
 	@Tools/keep-checked-app.sh "$$(cat $(TEST_TREE))" $(DERIVED_DATA)
 endif
