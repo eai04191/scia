@@ -75,13 +75,27 @@ struct ObjectActionsSettingsView<Item: MenuItemKind & MenuItemPresentable>: View
     }
 
     /// 行の右端の今の値は、iPhoneの設定アプリと同じく、アイコンを付けない灰色の名前だけにする。アイコンは選ぶリストにだけ出す。
+    /// 新しいバージョンが足した操作が割り当ててあれば、「このバージョンでは使えない値」を選ばれた状態で出す。ほかの操作を選び直せる（docs/settings-storage.md）。
     private func picker(_ label: String, selection: Binding<ObjectAction<Item>>, trigger: ObjectTrigger) -> some View {
-        Picker(selection: selection) {
+        let isUnavailable = settings.hasUnavailableValue(trigger, on: screen.page)
+        return Picker(selection: Binding<ObjectAction<Item>?> {
+            isUnavailable ? nil : selection.wrappedValue
+        } set: { action in
+            if let action { selection.wrappedValue = action }
+        }) {
             Section {
-                Label(ObjectActionsScreen.openMenuTitle, systemImage: ObjectActionsScreen.openMenuSymbolName).tag(ObjectAction<Item>.menu)
+                if isUnavailable {
+                    Label {
+                        Text(SettingsTexts.unavailableValue)
+                    } icon: {
+                        Image(systemName: "questionmark.circle").foregroundStyle(.secondary)
+                    }
+                    .tag(ObjectAction<Item>?.none)
+                }
+                Label(ObjectActionsScreen.openMenuTitle, systemImage: ObjectActionsScreen.openMenuSymbolName).tag(ObjectAction<Item>?.some(.menu))
                 option(primary)
                 if screen.actionBar != nil {
-                    Label(ObjectAction<Item>.openActionBarTitle, systemImage: ObjectAction<Item>.openActionBarSymbolName).tag(ObjectAction<Item>.actionBar)
+                    Label(ObjectAction<Item>.openActionBarTitle, systemImage: ObjectAction<Item>.openActionBarSymbolName).tag(ObjectAction<Item>?.some(.actionBar))
                 }
             }
             Section {
@@ -92,7 +106,7 @@ struct ObjectActionsSettingsView<Item: MenuItemKind & MenuItemPresentable>: View
         } label: {
             ModifiedLabel(title: label, isModified: settings.isModified(trigger, on: screen.page))
         } currentValueLabel: {
-            Text(name(of: selection.wrappedValue))
+            Text(isUnavailable ? SettingsTexts.unavailableValue : name(of: selection.wrappedValue))
                 .foregroundStyle(.secondary)
         }
         .pickerStyle(.navigationLink)
@@ -116,7 +130,7 @@ struct ObjectActionsSettingsView<Item: MenuItemKind & MenuItemPresentable>: View
     }
 
     private func option(_ item: Item) -> some View {
-        Label(item.title, systemImage: item.symbolName).tag(ObjectAction<Item>.item(item))
+        Label(item.title, systemImage: item.symbolName).tag(ObjectAction<Item>?.some(.item(item)))
     }
 
     private func name(of action: ObjectAction<Item>) -> String {

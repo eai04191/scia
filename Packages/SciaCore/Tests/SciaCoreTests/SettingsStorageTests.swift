@@ -159,4 +159,25 @@ struct SettingsStorageTests {
         #expect(savedFile.root.unknownFields == file.root.unknownFields)
         #expect(savedFile.root.grid.children.first?.unknownFields == file.root.grid.children[firstChild].unknownFields)
     }
+
+    /// 新しいバージョンが足した選択肢が選ばれていれば、知らない値として扱い、ほかの選択肢を選び直すと置き換わる。
+    @Test func unavailableChoiceIsReportedUntilAnotherIsPicked() throws {
+        let defaults = makeDefaults()
+        let writer = AppSettings(defaults: defaults)
+        writer.linkBrowser = .external
+        writer.statusActions = ObjectActions(tokens: ["menu", "item:reply"], default: .standard)
+        var document = try document(in: defaults)
+        let index = try #require(document.presets.userPresets.indices.first)
+        document.presets.userPresets[index].values["linkBrowser"]?.text = "futureBrowser"
+        document.presets.userPresets[index].values["objectActions.status.tap"]?.text = "item:futureItem"
+        SettingsDocumentStorage.save(document, to: defaults)
+
+        let reader = AppSettings(defaults: defaults)
+        #expect(reader.hasUnavailableValue(.linkBrowser))
+        #expect(reader.hasUnavailableValue(.tap, on: .statusActions))
+        #expect(!reader.hasUnavailableValue(.longPress, on: .statusActions))
+        reader.linkBrowser = .inApp
+        #expect(!reader.hasUnavailableValue(.linkBrowser))
+        #expect(try self.document(in: defaults).presets.userPresets.first?.values["linkBrowser"]?.text == "inApp")
+    }
 }

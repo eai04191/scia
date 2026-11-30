@@ -14,6 +14,28 @@ extension AppSettings {
         Self.keys(of: item).contains(where: isModified(key:))
     }
 
+    /// 行の値のどれかが、新しいバージョンが足した、このバージョンの知らない選択肢か（docs/settings-storage.md）。
+    /// 選択肢に「このバージョンでは使えない値」を選ばれた状態で出すのに使う。
+    public func hasUnavailableValue(_ item: SettingsItem) -> Bool {
+        Self.keys(of: item).contains(where: hasUnavailableValue(forKey:))
+    }
+
+    /// 対象の操作の画面のタップか長押しに、このバージョンの知らない操作が割り当ててあるか。
+    public func hasUnavailableValue(_ trigger: ObjectTrigger, on page: SettingsPage) -> Bool {
+        Self.actionsKey(of: page).map { hasUnavailableValue(forKey: Self.key(of: trigger, in: $0)) } ?? false
+    }
+
+    /// 「外観」の選択肢に、このバージョンの知らない値が選ばれているか。
+    public func hasUnavailableValue(_ choice: AppearanceChoice) -> Bool {
+        hasUnavailableValue(forKey: AppearanceStorage.key(choice.field))
+    }
+
+    /// 読んでいるプリセットのキーの値が、登録した種類と選べる値のどれでもないか。
+    func hasUnavailableValue(forKey key: String) -> Bool {
+        guard let value = value(key), let spec = SettingKeyRegistry.spec(key) else { return false }
+        return !spec.accepts(value)
+    }
+
     /// 行が変える値を、親のプリセットの値に従わせる。
     public func reset(_ item: SettingsItem) {
         reset(keys: Self.keys(of: item))

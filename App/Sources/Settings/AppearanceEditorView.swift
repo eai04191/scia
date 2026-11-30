@@ -525,6 +525,8 @@ struct AppearanceChoiceRow: View {
     /// 名前をタップしたときに呼ぶ。示していれば、示すのをやめる。
     let onToggleFocus: () -> Void
     @State private var isPickingSymbol = false
+    /// 「このバージョンでは使えない値」の行の番号。選択肢の番号（0から）と重ならない。
+    private static let unavailableIndex = -1
 
     var body: some View {
         switch choice.control {
@@ -540,10 +542,16 @@ struct AppearanceChoiceRow: View {
             TitledToggleRow(title: choice.title, isOn: isOn, isModified: settings.isModified(choice), onTapTitle: onToggleFocus)
                 .contextMenu { resetButton }
         case .options(let options):
+            // 新しいバージョンが足した選択肢が選ばれていれば、「このバージョンでは使えない値」を選ばれた状態で出す（docs/settings-storage.md）。
+            let isUnavailable = settings.hasUnavailableValue(choice)
+            let unavailable = isUnavailable ? [(value: Self.unavailableIndex, title: SettingsTexts.unavailableValue, subtitle: String?.none)] : []
             PopUpChoiceRow(
                 title: choice.title,
-                selection: Binding { options.selectedIndex(settings) } set: { options.select($0, settings) },
-                options: zip(options.titles, options.subtitles(settings)).enumerated().map { (value: $0.offset, title: $0.element.0, subtitle: $0.element.1) },
+                selection: Binding { isUnavailable ? Self.unavailableIndex : options.selectedIndex(settings) } set: { index in
+                    guard index != Self.unavailableIndex else { return }
+                    options.select(index, settings)
+                },
+                options: unavailable + zip(options.titles, options.subtitles(settings)).enumerated().map { (value: $0.offset, title: $0.element.0, subtitle: $0.element.1) },
                 isModified: settings.isModified(choice),
                 onOpen: onFocus,
                 onTapTitle: onToggleFocus

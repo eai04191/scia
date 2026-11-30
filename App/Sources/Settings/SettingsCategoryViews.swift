@@ -98,7 +98,7 @@ struct SettingsScreenForm: View {
     @ViewBuilder
     private func itemRow(_ item: SettingsItem) -> some View {
         switch item {
-        case .accentColor: AccentColorPicker(selection: $settings.accentColor, isModified: settings.isModified(.accentColor))
+        case .accentColor: AccentColorPicker(selection: $settings.accentColor, isModified: settings.isModified(.accentColor), isUnavailable: settings.hasUnavailableValue(.accentColor))
         case .insertionMotion: choicePicker(item, selection: $settings.insertionMotion, title: \.title)
         case .statusBarTicker: StatusBarTickerToggle(isOn: $settings.showsStatusBarTicker, isAvailable: StatusBarCutout.isAvailable, isModified: settings.isModified(.statusBarTicker))
         case .linkBrowser: choicePicker(item, selection: $settings.linkBrowser, title: \.title)
@@ -138,10 +138,19 @@ struct SettingsScreenForm: View {
         }
     }
 
+    /// 新しいバージョンが足した選択肢が選ばれていれば、「このバージョンでは使えない値」を選ばれた状態で出す。ほかの選択肢を選び直せる（docs/settings-storage.md）。
     private func choicePicker<Choice: CaseIterable & Hashable>(_ item: SettingsItem, selection: Binding<Choice>, title: KeyPath<Choice, String>) -> some View where Choice.AllCases: RandomAccessCollection {
-        Picker(selection: selection) {
+        let isUnavailable = settings.hasUnavailableValue(item)
+        return Picker(selection: Binding<Choice?> {
+            isUnavailable ? nil : selection.wrappedValue
+        } set: { choice in
+            if let choice { selection.wrappedValue = choice }
+        }) {
+            if isUnavailable {
+                Text(SettingsTexts.unavailableValue).tag(Choice?.none)
+            }
             ForEach(Choice.allCases, id: \.self) { choice in
-                Text(choice[keyPath: title]).tag(choice)
+                Text(choice[keyPath: title]).tag(Choice?.some(choice))
             }
         } label: {
             ModifiedLabel(title: item.title, isModified: settings.isModified(item))

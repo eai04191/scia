@@ -89,9 +89,23 @@ struct AccentColorPicker: View {
     @Binding var selection: AccentColorChoice
     /// 読んでいるプリセットが変えたか。
     var isModified = false
+    /// 新しいバージョンが足した色が選ばれているか。選ばれていれば、「このバージョンでは使えない値」を選ばれた状態で出す（docs/settings-storage.md）。
+    var isUnavailable = false
 
     var body: some View {
-        Picker(selection: $selection) {
+        Picker(selection: Binding<AccentColorChoice?> {
+            isUnavailable ? nil : selection
+        } set: { choice in
+            if let choice { selection = choice }
+        }) {
+            if isUnavailable {
+                Label {
+                    Text(SettingsTexts.unavailableValue)
+                } icon: {
+                    Image(systemName: "questionmark.circle").foregroundStyle(.secondary)
+                }
+                .tag(AccentColorChoice?.none)
+            }
             ForEach(AccentColorChoice.allCases, id: \.self) { choice in
                 Label {
                     Text(choice.title)
@@ -99,7 +113,7 @@ struct AccentColorPicker: View {
                     Image(systemName: "circle.fill")
                         .foregroundStyle(Color(uiColor: choice.uiColor))
                 }
-                .tag(choice)
+                .tag(AccentColorChoice?.some(choice))
             }
         } label: {
             ModifiedLabel(title: SettingsItem.accentColor.title, isModified: isModified)
