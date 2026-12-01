@@ -7,12 +7,48 @@ import os
 @MainActor
 @Observable
 public final class ComposeModel<Thumbnail: Sendable> {
-    public var text: String
-    public var spoilerText: String
+    /// 投稿の中身。送るときは、この値を送る。返信先や編集の元から書き始めるときは、項目を1つずつ移さず値ごと入れ替える（`load(_:)`）。
+    /// 注意書きの欄を隠している間の注意書きは、送らないので`hiddenSpoilerText`に持ち、ここには入れない。
+    public private(set) var draft: StatusDraft {
+        didSet { settleMediaWait() }
+    }
+    /// 注意書きの欄を隠している間も残す、書いた注意書き。欄を出し直したら戻す。
+    private var hiddenSpoilerText = ""
+
+    public var text: String {
+        get { draft.text }
+        set { draft.text = newValue }
+    }
+
+    /// 注意書きの欄の文。欄を隠している間は、隠す前に書いていた文。
+    public var spoilerText: String {
+        get { draft.hasSpoiler ? draft.spoilerText : hiddenSpoilerText }
+        set {
+            if draft.hasSpoiler {
+                draft.spoilerText = newValue
+            } else {
+                hiddenSpoilerText = newValue
+            }
+        }
+    }
+
     /// 注意書きの欄を出している。隠しているときは注意書きなしで投稿する。
     /// 出していれば、注意書きが空でも、添付を閲覧注意にする。
-    public var showsSpoiler: Bool
-    public private(set) var visibility: Status.Visibility
+    public var showsSpoiler: Bool {
+        get { draft.hasSpoiler }
+        set {
+            guard newValue != draft.hasSpoiler else { return }
+            let written = spoilerText
+            draft.hasSpoiler = newValue
+            draft.spoilerText = newValue ? written : ""
+            hiddenSpoilerText = newValue ? "" : written
+        }
+    }
+
+    public private(set) var visibility: Status.Visibility {
+        get { draft.visibility }
+        set { draft.visibility = newValue }
+    }
     /// 返信先。新しい投稿と、編集ならnil。
     public private(set) var replyTo: Status?
     /// 引用する投稿。引用しなければnil。返信先とは一緒に付けない。決まりはdocs/quote.mdの「引用して投稿する」にある。
@@ -35,11 +71,15 @@ public final class ComposeModel<Thumbnail: Sendable> {
     /// 送れなかった理由。投稿欄がアラートで出し、ログアウトされたアカウントがあればログインし直すボタンを添える。
     public var postError: ErrorPresentation?
     /// 添付したメディア。この順で投稿に並ぶ。
-    public private(set) var attachments: [DraftAttachment] = [] {
-        didSet { settleMediaWait() }
+    public private(set) var attachments: [DraftAttachment] {
+        get { draft.attachments }
+        set { draft.attachments = newValue }
     }
     /// 付ける投票。投票の欄を出していなければnil。添付とは一緒に付けられないため、添付があるときは足せない。
-    public var poll: PollDraft?
+    public var poll: PollDraft? {
+        get { draft.poll }
+        set { draft.poll = newValue }
+    }
     /// サーバーが受け付ける投票の上限。読めるまではMastodonの既定値にする。
     public private(set) var pollLimits = InstanceConfiguration.beforeLoading.pollLimits
     /// 添付したメディアごとの、端末の側だけで持つもの。
@@ -47,18 +87,27 @@ public final class ComposeModel<Thumbnail: Sendable> {
         didSet { settleMediaWait() }
     }
     /// 予約する日時。予約の行を出していなければnil。決まりはdocs/compose.mdの「予約投稿」にある。
-    public private(set) var scheduledAt: Date?
+    public private(set) var scheduledAt: Date? {
+        get { draft.scheduledAt }
+        set { draft.scheduledAt = newValue }
+    }
     /// 書き直している予約。送れたら`onScheduleRewritten`で取り消させる。決まりはdocs/compose.mdの「書き直す」にある。
     public private(set) var rewritingSchedule: ScheduledStatus?
     /// 削除して書き直している自分の投稿。元の投稿は、送るときに削除する。決まりはdocs/compose.mdの「自分の投稿を削除して書き直す」にある。
     public private(set) var redraft: StatusRedraft?
     /// 投稿の言語のコード。nilなら送らず、サーバーに任せる。決まりはdocs/compose.mdの「投稿の言語」にある。
-    public private(set) var language: String?
+    public private(set) var language: String? {
+        get { draft.language }
+        set { draft.language = newValue }
+    }
     /// アカウントの既定の言語。決めていないか、まだ読めていなければnil。
     public private(set) var defaultLanguage: String?
     /// この投稿を引用できる人として選んでいる値。引用に対応していないサーバーか、まだ既定を読めていなければnilで、送らない。
     /// 公開範囲で決まる分は含めない。見せる値は`shownQuotePolicy`。決まりはdocs/quote.mdの「引用できる人を決める」にある。
-    public private(set) var quotePolicy: QuotePolicy?
+    public private(set) var quotePolicy: QuotePolicy? {
+        get { draft.quotePolicy }
+        set { draft.quotePolicy = newValue }
+    }
     /// アカウントの既定の引用できる人。引用に対応していないサーバーか、まだ読めていなければnil。
     public private(set) var defaultQuotePolicy: QuotePolicy?
 
@@ -157,27 +206,9 @@ public final class ComposeModel<Thumbnail: Sendable> {
         self.backgroundTime = backgroundTime
         let draft = replyTo.map { StatusDraft.reply(to: $0, myAccountID: home.myAccountID) } ?? StatusDraft()
         initialDraft = draft
-        text = draft.text
-        spoilerText = draft.spoilerText
-        showsSpoiler = !draft.spoilerText.isEmpty
-        visibility = draft.visibility
+        self.draft = Self.showingWrittenSpoiler(draft)
         self.replyTo = replyTo
         homeAccount = home
-    }
-
-    /// 送る内容。注意書きの欄を隠していれば、注意書きは送らない。
-    private var draftToPost: StatusDraft {
-        var draft = initialDraft
-        draft.text = text
-        draft.spoilerText = showsSpoiler ? spoilerText : ""
-        draft.hasSpoiler = showsSpoiler
-        draft.visibility = visibility
-        draft.attachments = attachments
-        draft.poll = poll
-        draft.scheduledAt = scheduledAt
-        draft.language = language
-        draft.quotePolicy = quotePolicy
-        return draft
     }
 
     /// 今の公開範囲で投稿したときに付く、引用できる人。フォロワーのみとメンションした相手のみでは、選んだ値によらず「自分のみ」。
@@ -221,7 +252,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
 
     /// 添付を閲覧注意にして投稿する。
     public var isSensitive: Bool {
-        draftToPost.sensitive
+        draft.sensitive
     }
 
     /// 添付のメニューの、閲覧注意を付け外しする項目。
@@ -244,19 +275,19 @@ public final class ComposeModel<Thumbnail: Sendable> {
     }
 
     public var remainingCharacters: Int {
-        maxCharacters - draftToPost.length(charactersReservedPerURL: charactersReservedPerURL)
+        maxCharacters - draft.length(charactersReservedPerURL: charactersReservedPerURL)
     }
 
     /// 投稿ボタンを選択できる。添付の準備が済んでいなくても、失敗したものがなければ選択でき、済むのを待ってから送る。
     public var canPost: Bool {
         !isPosting && pendingRetarget == nil && (hasResolvedDefaults || hasChosenVisibility || editedStatus != nil)
-            && draftToPost.canSubmit(maxCharacters: maxCharacters, charactersReservedPerURL: charactersReservedPerURL, maxMediaAttachments: maxMediaAttachments, pollLimits: pollLimits)
+            && draft.canSubmit(maxCharacters: maxCharacters, charactersReservedPerURL: charactersReservedPerURL, maxMediaAttachments: maxMediaAttachments, pollLimits: pollLimits)
             && !attachments.contains { attachmentStatus(of: $0.id) == .descriptionFailed }
     }
 
     /// 添付のアップロードと代替テキストの送信が全部済み、待たずに送れる。
     public var isMediaReady: Bool {
-        descriptionTasks.isEmpty && draftToPost.mediaIDs != nil
+        descriptionTasks.isEmpty && draft.mediaIDs != nil
     }
 
     /// メディアを選べる。枚数の上限をサーバーの値で読むまでは、ピッカーを開かない。
@@ -493,15 +524,27 @@ public final class ComposeModel<Thumbnail: Sendable> {
         let typed = typedText
         let isRewriting = rewritingSchedule != nil
         let keepsSpoiler = isRewriting || (showsSpoiler && (spoilerText != initialDraft.spoilerText || initialDraft.spoilerText.isEmpty))
-        let currentVisibility = visibility
+        let current = self.draft
         initialDraft = draft
         self.replyTo = replyTo
         self.quoteTarget = quoteTarget
-        text = initialDraft.text + typed
-        if !keepsSpoiler {
-            spoilerText = initialDraft.spoilerText
-            showsSpoiler = !spoilerText.isEmpty
+        // 返信先と引用元のID、Idempotency-Keyは新しい下書きのものにし、書いたものは今のまま残す。
+        var next = draft
+        next.text = draft.text + typed
+        next.visibility = current.visibility
+        next.attachments = current.attachments
+        next.poll = current.poll
+        next.scheduledAt = current.scheduledAt
+        next.language = current.language
+        next.quotePolicy = current.quotePolicy
+        if keepsSpoiler {
+            next.spoilerText = current.spoilerText
+            next.hasSpoiler = current.hasSpoiler
+            self.draft = next
+        } else {
+            load(next)
         }
+        let currentVisibility = current.visibility
         lastSubmitted = nil
         if isRewriting {
             guard hasChosenVisibility || hasResolvedDefaults else { return }
@@ -605,18 +648,10 @@ public final class ComposeModel<Thumbnail: Sendable> {
         editedStatus = status
         replyTo = nil
         quoteTarget = nil
-        text = draft.text
-        spoilerText = draft.spoilerText
-        showsSpoiler = draft.hasSpoiler
-        visibility = draft.visibility
-        attachments = draft.attachments
-        poll = nil
-        scheduledAt = nil
+        load(draft)
         rewritingSchedule = nil
         redraft = nil
-        language = draft.language
         hasChosenLanguage = true
-        quotePolicy = draft.quotePolicy
         hasChosenQuotePolicy = true
         forgetInsertedURLs()
         lastSubmitted = nil
@@ -637,22 +672,15 @@ public final class ComposeModel<Thumbnail: Sendable> {
         editedStatus = nil
         replyTo = nil
         quoteTarget = nil
-        text = draft.text
-        spoilerText = draft.spoilerText
-        showsSpoiler = draft.hasSpoiler
-        visibility = draft.visibility
-        attachments = draft.attachments
+        load(draft)
         // 予約から戻した添付は端末にファイルがなく、サーバーのメディアで描く。代替テキストを送れなかったことは、ほかの添付と同じくここに持つ。
         // 再読み込みするファイルがないので、読み込みを再送することはない。
         for attachment in draft.attachments {
             localMedia[attachment.id] = LocalMedia(assetIdentifier: nil) { _ in throw CocoaError(.fileNoSuchFile) }
         }
-        poll = draft.poll
-        scheduledAt = draft.scheduledAt
         rewritingSchedule = scheduled
         redraft = nil
         // 言語を送っていない予約は、送らずにサーバーに任せたままにする。
-        language = draft.language
         hasChosenLanguage = true
         // 引用できる人を送っていない予約は、既定にする。まだ届いていなければ、届いたときに`apply`が入れる。
         quotePolicy = draft.quotePolicy ?? defaultQuotePolicy
@@ -683,22 +711,14 @@ public final class ComposeModel<Thumbnail: Sendable> {
         editedStatus = nil
         replyTo = nil
         quoteTarget = nil
-        text = draft.text
-        spoilerText = draft.spoilerText
-        showsSpoiler = draft.hasSpoiler
-        visibility = draft.visibility
-        attachments = draft.attachments
+        load(draft)
         // 元の投稿の添付は端末にファイルがなく、サーバーのメディアで描く。予約の書き直しと同じく、再読み込みするファイルはない。
         for attachment in draft.attachments {
             localMedia[attachment.id] = LocalMedia(assetIdentifier: nil) { _ in throw CancellationError() }
         }
-        poll = draft.poll
-        scheduledAt = nil
         rewritingSchedule = nil
         redraft = StatusRedraft(status: status)
-        language = draft.language
         hasChosenLanguage = true
-        quotePolicy = draft.quotePolicy
         hasChosenQuotePolicy = true
         forgetInsertedURLs()
         lastSubmitted = nil
@@ -707,23 +727,32 @@ public final class ComposeModel<Thumbnail: Sendable> {
         return true
     }
 
+    /// 下書きを値ごと入れ替える。項目を1つずつ移すと、`StatusDraft`に項目が足されたときに移し忘れるため。
+    private func load(_ draft: StatusDraft) {
+        hiddenSpoilerText = ""
+        self.draft = Self.showingWrittenSpoiler(draft)
+    }
+
+    /// 注意書きに文があれば、欄を出しているものにする（`StatusDraft.hasSpoiler`）。
+    private static func showingWrittenSpoiler(_ draft: StatusDraft) -> StatusDraft {
+        var draft = draft
+        draft.hasSpoiler = draft.hasSpoiler || !draft.spoilerText.isEmpty
+        return draft
+    }
+
     /// 下書きを空にして、返信先のない新しい投稿に戻す。編集していれば、編集をやめる。
     /// ほかのアカウントで書いていれば、今のアカウントに戻す。決まりはdocs/compose.mdの「ほかのアカウントで書く」にある。
     public func reset() {
         pendingRetarget = nil
         leaveOtherAccount()
-        initialDraft = StatusDraft()
         replyTo = nil
         quoteTarget = nil
         editedStatus = nil
-        text = ""
-        spoilerText = ""
-        showsSpoiler = false
-        poll = nil
-        scheduledAt = nil
         rewritingSchedule = nil
         redraft = nil
         removeAllAttachments()
+        initialDraft = StatusDraft()
+        load(initialDraft)
         forgetInsertedURLs()
         lastSubmitted = nil
         hasChosenVisibility = false
@@ -960,7 +989,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
             startReleasingRedraftMedia()
             guard await waitForMediaToPost(), acceptsSchedule() else { return }
         }
-        let draft = submission(of: draftToPost)
+        let draft = submission(of: self.draft)
         lastSubmitted = draft
         // 送っている間にウィンドウのアカウントを替えても、送り終えたときに知らせる先を、送ったアカウントに決めておく。
         let account = writingAccount
