@@ -31,7 +31,7 @@ func waitUntilMainRunLoopIsIdle(limit: Duration = hangLimit, sourceLocation: Sou
 
 @MainActor
 private final class MainRunLoopIdleWaiter {
-    private static let quietLength: CFTimeInterval = 0.001
+    private static let quietLength: CFTimeInterval = 0.0002
     private static let quietTimesNeeded = 2
     /// 起こすタイマーを掛けていないときの、次に鳴る時刻と鳴る間隔。1回鳴ると止まるタイマーは掛け直せないので、繰り返し鳴るタイマーを遠い先に置いておく。
     private static let farFuture: CFTimeInterval = 60 * 60 * 24 * 365
