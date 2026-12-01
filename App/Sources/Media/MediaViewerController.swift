@@ -750,29 +750,31 @@ final class MediaViewerController: UIViewController {
 
     private func replaceUnfetchedPage(with item: MediaViewerItem) {
         resolvedUnfetchedIDs.insert(item.id)
-        // 作り直す前のページの見え方を、ページを並べるビューの手前に残して薄くする。どちらのページも同じ枠に同じblurhashを描くので、状態のカードや読み込みの表示だけが入れ替わって見える。
-        // 作り直したページのビューには足さない。並べる前に読み込ませると、開閉の複製がその枠を追って1コマ跳ぶため。
-        let previous = pages[currentIndex].flatMap { page -> UIView? in
-            guard page.view.window != nil, let snapshot = page.view.snapshotView(afterScreenUpdates: false) else { return nil }
-            snapshot.frame = page.view.convert(page.view.bounds, to: pageController.view)
-            return snapshot
+        // 左右へ切り替えている途中なら、作り直すページは切り替えを終えてから差し替えるので、そこで薄くする。
+        if let page = pages[currentIndex], page.item.id == item.id {
+            fadeOutSnapshot(of: page)
         }
         update(items: [item])
-        if let previous {
-            previous.isUserInteractionEnabled = false
-            pageController.view.addSubview(previous)
-            UIView.animateSpring(duration: Self.chromeFadeDuration, in: previous) {
-                previous.alpha = 0
-            } completion: {
-                previous.removeFromSuperview()
-            }
-        }
         // 開く動きやドラッグから戻す動きの途中なら、複製は作り直す前のページに合わせて画像を追わないままなので、作り直したページの画像を追わせる。
         // 追わないと、動き終えてページを出したところで画像に1コマで替わる。
         guard !morph.isHidden, let page = pages[currentIndex] else { return }
         morphFollowsPage = page.drawsImage
         if morphFollowsPage, let image = page.transitionImage {
             morph.setImage(image, crossfadeDuration: timing.closeDuration)
+        }
+    }
+
+    /// 作り直す前のページの見え方を、ページを並べるビューの手前に残して薄くする。どちらのページも同じ枠に同じblurhashを描くので、状態のカードや読み込みの表示だけが入れ替わって見える。
+    /// 作り直したページのビューには足さない。並べる前に読み込ませると、開閉の複製がその枠を追って1コマ跳ぶため。
+    private func fadeOutSnapshot(of page: MediaPageController) {
+        guard page.view.window != nil, let snapshot = page.view.snapshotView(afterScreenUpdates: false) else { return }
+        snapshot.frame = page.view.convert(page.view.bounds, to: pageController.view)
+        snapshot.isUserInteractionEnabled = false
+        pageController.view.addSubview(snapshot)
+        UIView.animateSpring(duration: Self.chromeFadeDuration, in: snapshot) {
+            snapshot.alpha = 0
+        } completion: {
+            snapshot.removeFromSuperview()
         }
     }
 
@@ -1895,8 +1897,15 @@ extension MediaViewerController: UIPageViewControllerDataSource, UIPageViewContr
         guard completed, let page = pageViewController.viewControllers?.first as? MediaPageController else { return }
         currentIndex = page.index
         // 切り替えの途中で種類が分かって作り直したページは、切り替えを終えてから差し替える。途中では古いページを見せている。
+        // このメソッドの中で差し替えると、ページを並べるスクロールビューが位置を戻す前に置くため、新しいページが1ページ分ずれて置かれ、隣のページが見えたままになる。次の順番に回す。
         if pages[page.index] !== page {
-            self.pageController.setViewControllers([self.page(at: page.index)], direction: .forward, animated: false)
+            DispatchQueue.main.async { [weak self] in
+                guard let self, pageViewController.viewControllers?.first === page, pages[page.index] !== page else { return }
+                if resolvedUnfetchedIDs.contains(page.item.id) {
+                    fadeOutSnapshot(of: page)
+                }
+                pageController.setViewControllers([self.page(at: page.index)], direction: .forward, animated: false)
+            }
         }
         updateChrome(animatingCaption: true)
     }

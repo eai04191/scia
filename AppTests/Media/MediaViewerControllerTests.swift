@@ -513,7 +513,7 @@ struct MediaViewerControllerTests {
         viewer.pageViewController(swiping, didFinishAnimating: true, previousViewControllers: [current], transitionCompleted: true)
 
         #expect(viewer.currentIndex == 1)
-        #expect(viewer.displayedPage is PlayerPageController)
+        try await waitUntil { viewer.displayedPage is PlayerPageController }
     }
 
     /// 画面下の説明は1行で見せ、全文はそこからシートで読む。VoiceOverではスワイプできないため、実行しても開く。
