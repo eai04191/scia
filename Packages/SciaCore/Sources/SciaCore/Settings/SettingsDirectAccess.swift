@@ -90,6 +90,14 @@ extension AppSettings {
     }
 
     /// 画面で変えたときと同じく、読んでいるプリセットへ書く。タブの設定は`account`のものを書く。
+    /// 新しいバージョンが保存した値の代わりに、このバージョンが読めない値も、確かめずにプリセットに書く。古いバージョンで知らない値を表示し、編集し、残すかを確かめるため（docs/settings-storage.md）。
+    /// キーは登録したプリセットのキーに限る。
+    public func setAsNewerVersion(_ value: PresetValue, forKey key: String) throws(SettingsDirectAccessError) {
+        guard SettingKeyRegistry.isRegistered(key) else { throw .unknownKey(key) }
+        guard value.isStorable else { throw .unreadable(key: key, value: value) }
+        write(value, key)
+    }
+
     public func setDirectly(_ value: PresetValue, forKey key: String, account: String) throws(SettingsDirectAccessError) {
         switch key {
         case PostLayoutPart.presetKey: try setLayoutDirectly(value, forKey: key, as: PostLayoutPart.self)

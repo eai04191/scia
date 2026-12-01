@@ -133,6 +133,8 @@ extension SessionController {
             SettingsDump.write(settings: settings, account: credential.handle)
         case .settingsSet(let key, let value):
             SettingsDump.set(key: key, value: value, settings: settings, account: credential.handle)
+        case .settingsSetUnavailable(let key, let value):
+            SettingsDump.set(key: key, value: value, settings: settings, account: credential.handle, asNewerVersion: true)
         case .fakeTranslation(let delay):
             DebugStatusTranslator.setFakeDelay(delay)
             settings.noteAutoTranslationModelInstalled()

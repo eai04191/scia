@@ -11,10 +11,14 @@ enum SettingsDump {
         save(list(settings: settings, account: account))
     }
 
-    private static func set(key: String, json: String, settings: AppSettings, account: String) {
+    private static func set(key: String, json: String, settings: AppSettings, account: String, asNewerVersion: Bool) {
         let result: String
         do {
-            try settings.setDirectly(PresetValue(json: json), forKey: key, account: account)
+            if asNewerVersion {
+                try settings.setAsNewerVersion(PresetValue(json: json), forKey: key)
+            } else {
+                try settings.setDirectly(PresetValue(json: json), forKey: key, account: account)
+            }
             result = "set \(key): ok"
         } catch {
             result = "set \(key): failed \(error)"
@@ -22,15 +26,16 @@ enum SettingsDump {
         save([result] + list(settings: settings, account: account))
     }
 
-    static func set(key: String, value: SettingsSetValue, settings: AppSettings, account: String) {
+    /// - Parameter asNewerVersion: 新しいバージョンが保存した値の代わりに、アプリが読めない値も確かめずに書く（`settings/set-unavailable`）。
+    static func set(key: String, value: SettingsSetValue, settings: AppSettings, account: String, asNewerVersion: Bool = false) {
         switch value {
-        case .json(let json): set(key: key, json: json, settings: settings, account: account)
-        case .file(let file): set(key: key, file: file, settings: settings, account: account)
+        case .json(let json): set(key: key, json: json, settings: settings, account: account, asNewerVersion: asNewerVersion)
+        case .file(let file): set(key: key, file: file, settings: settings, account: account, asNewerVersion: asNewerVersion)
         }
     }
 
     /// `inject`と同じDocuments/DebugInjectに置いた`file`の中身を値にして書く。読めなければ、書かずに1行目に理由を出す。
-    private static func set(key: String, file: String, settings: AppSettings, account: String) {
+    private static func set(key: String, file: String, settings: AppSettings, account: String, asNewerVersion: Bool) {
         let url = URL.documentsDirectory.appending(path: "DebugInject").appending(fileName: SafeFileName(file))
         let json: String
         do {
@@ -39,7 +44,7 @@ enum SettingsDump {
             save(["set \(key): failed DebugInject/\(file) \(error)"] + list(settings: settings, account: account))
             return
         }
-        set(key: key, json: json, settings: settings, account: account)
+        set(key: key, json: json, settings: settings, account: account, asNewerVersion: asNewerVersion)
     }
 
     private static func list(settings: AppSettings, account: String) -> [String] {
