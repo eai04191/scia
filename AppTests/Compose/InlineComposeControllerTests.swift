@@ -1267,6 +1267,7 @@ final class InlineComposeControllerTests {
         let source: UIView = try opening ? capsule() : strip()
 
         let sourceRect = compared(source, failing: failing)
+        let sourceGlyph = playGlyphRegion(of: source)
         let before = try drawWindow()
         if opening {
             composer.beginEditing()
@@ -1275,7 +1276,7 @@ final class InlineComposeControllerTests {
         }
         try await clock.advance(by: 0)
         #expect(source.alpha == 0, "動き始めのコマで、本物を隠していません")
-        try expectSameDrawing(drawWindow(), before, in: sourceRect, "動き始めのコマの複製が、起点の本物と違って見えます")
+        try expectSameDrawing(drawWindow(), before, in: sourceRect, playGlyph: sourceGlyph, "動き始めのコマの複製が、起点の本物と違って見えます")
         progress.note("動き始めのコマを比べた")
 
         // 本物を隠している間は、複製が動いている。隠すのをやめる直前のコマを着地のコマとして残し、本物に替えた最初のコマと比べる。
@@ -1300,7 +1301,7 @@ final class InlineComposeControllerTests {
         let landed = try #require(target, "動かす間、行き先の本物を隠していません")
         let last = try #require(landing)
         let first = try #require(revealed, "動き終えても、行き先の本物を隠したままです")
-        try expectSameDrawing(last.image, first, in: compared(landed, failing: failing), "着地のコマ（\(last.at)秒）の複製が、行き先の本物と違って見えます")
+        try expectSameDrawing(last.image, first, in: compared(landed, failing: failing), playGlyph: playGlyphRegion(of: landed), "着地のコマ（\(last.at)秒）の複製が、行き先の本物と違って見えます")
         try await waitUntilSettled()
     }
 
@@ -1308,6 +1309,21 @@ final class InlineComposeControllerTests {
     private func compared(_ end: UIView, failing: Bool) -> CGRect {
         guard failing, let photo = end as? StackedPhotoView else { return region(of: end) }
         return region(of: photo).union(region(of: photo.failureMarkView))
+    }
+
+    /// `end`（列のサムネイルかカプセルの写真）に見えている再生アイコンの三角を囲む、ウィンドウの中の範囲。再生アイコンを出していなければnil。
+    private func playGlyphRegion(of end: UIView) -> CGRect? {
+        func decorations(in view: UIView) -> [MediaTileDecorationView] {
+            (view as? MediaTileDecorationView).map { [$0] } ?? view.subviews.flatMap(decorations(in:))
+        }
+        guard let decoration = decorations(in: end).first(where: { $0.decoration.showsPlay && $0.view(for: .play).alpha > 0 }) else { return nil }
+        // 三角は入れ物の真ん中に、記号の大きさで描かれる。
+        let glyph = decoration.playGlyph
+        let size = glyph.intrinsicContentSize
+        let drawn = CGRect(x: glyph.bounds.midX - size.width / 2, y: glyph.bounds.midY - size.height / 2, width: size.width, height: size.height)
+        return [CGPoint(x: drawn.minX, y: drawn.minY), CGPoint(x: drawn.maxX, y: drawn.minY), CGPoint(x: drawn.minX, y: drawn.maxY), CGPoint(x: drawn.maxX, y: drawn.maxY)]
+            .map { CGRect(origin: glyph.convert($0, to: window), size: .zero) }
+            .reduce(CGRect.null) { $0.union($1) }
     }
 
     /// 画面に出ている見え方のまま、ウィンドウを描く。動いている途中のコマも、止めた時間の見え方で描かれる。
@@ -1325,23 +1341,30 @@ final class InlineComposeControllerTests {
 
     /// `rect`（ウィンドウの中の座標）の中で、2枚の画像が同じに見えるかを確かめる。
     /// 傾けた写真の縁や記号の輪郭は、複製と本物で画素の境目への載り方が1画素に満たない幅だけ違い、縁の画素の色の混ざり方が変わる。目で見て分からないこの違いは許すため、
-    /// `actual`の画素の色が、`expected`の同じ位置のまわり3×3の画素の色の範囲（成分ごと）に入っていれば、同じとみなす。
+    /// `actual`の画素の色が、`expected`の同じ位置のまわり3×3の画素の色の範囲（成分ごと）に入っていれば、同じとみなす。`playGlyph`（再生アイコンの三角を囲む範囲）の中は、まわり5×5で見る。
     /// 縁の混ざった色は両側の色のあいだに入る。再生アイコンやバッジの有無、角の丸さの違いは、一様な色の中に別の色として現れるので、範囲に入らない。
-    private func expectSameDrawing(_ actual: CGImage, _ expected: CGImage, in rect: CGRect, _ message: String, sourceLocation: SourceLocation = #_sourceLocation) throws {
+    /// 複製の三角は、列の大きな記号を縮めて描き、カプセルの本物は小さな記号をそのまま描く。記号は大きさごとに形が比例しないので、頂点の形が1画素ほど違い、
+    /// カプセルの写真が画素の境目に載る位置（端末によって1画素に満たない幅だけ変わる）によっては、頂点の画素がまわり3×3の範囲を外れる。
+    /// どこでも5×5で見ると、カプセルの写真の角の丸さの違いが範囲に入ってしまうので、三角の中だけ広げる。
+    private func expectSameDrawing(_ actual: CGImage, _ expected: CGImage, in rect: CGRect, playGlyph: CGRect?, _ message: String, sourceLocation: SourceLocation = #_sourceLocation) throws {
         let scale = window.screen.scale
         let pixelRect = CGRect(x: rect.minX * scale, y: rect.minY * scale, width: rect.width * scale, height: rect.height * scale).integral
         let (a, width, height) = try pixels(of: actual, in: pixelRect, sourceLocation: sourceLocation)
-        // 範囲の端の画素も、範囲の外の隣り合う画素と比べられるよう、1画素広く切り出す。
-        let (b, expectedWidth, expectedHeight) = try pixels(of: expected, in: pixelRect.insetBy(dx: -1, dy: -1), sourceLocation: sourceLocation)
-        try #require(width + 2 == expectedWidth && height + 2 == expectedHeight, "範囲がウィンドウの端にかかっています", sourceLocation: sourceLocation)
+        // 範囲の端の画素も、範囲の外のまわりの画素と比べられるよう、まわりの分だけ広く切り出す。
+        let margin = 2
+        let (b, expectedWidth, expectedHeight) = try pixels(of: expected, in: pixelRect.insetBy(dx: -CGFloat(margin), dy: -CGFloat(margin)), sourceLocation: sourceLocation)
+        try #require(width + margin * 2 == expectedWidth && height + margin * 2 == expectedHeight, "範囲がウィンドウの端にかかっています", sourceLocation: sourceLocation)
+        // 三角を囲む範囲の、切り出した範囲の左上からの画素。
+        let glyphPixels = playGlyph.map { CGRect(x: $0.minX * scale - pixelRect.minX, y: $0.minY * scale - pixelRect.minY, width: $0.width * scale, height: $0.height * scale) }
         var differing = 0
         // 外れた画素の位置（範囲の左上からの画素）と、色と、許した色の範囲。範囲の端の画素は範囲の外の画素とも比べるので、残す画像だけでは読めない。
         var samples: [String] = []
         func allowed(x: Int, y: Int, channel: Int) -> (low: Int, high: Int) {
+            let reach = glyphPixels?.contains(CGPoint(x: Double(x) + 0.5, y: Double(y) + 0.5)) == true ? 2 : 1
             var low = 255
             var high = 0
-            for ny in y ... y + 2 {
-                for nx in x ... x + 2 {
+            for ny in y + margin - reach ... y + margin + reach {
+                for nx in x + margin - reach ... x + margin + reach {
                     let value = Int(b[(ny * expectedWidth + nx) * 4 + channel])
                     low = min(low, value)
                     high = max(high, value)
@@ -1353,7 +1376,7 @@ final class InlineComposeControllerTests {
             for x in 0 ..< width {
                 let index = (y * width + x) * 4
                 // まわりの画素に同じ位置の画素も入るので、同じ位置の画素と余裕の中で一致すれば、範囲に入る。ほとんどの画素はこれで済み、まわりを見ずに済む。
-                let center = ((y + 1) * expectedWidth + x + 1) * 4
+                let center = ((y + margin) * expectedWidth + x + margin) * 4
                 if abs(Int(a[index]) - Int(b[center])) <= Self.drawingTolerance,
                    abs(Int(a[index + 1]) - Int(b[center + 1])) <= Self.drawingTolerance,
                    abs(Int(a[index + 2]) - Int(b[center + 2])) <= Self.drawingTolerance {
