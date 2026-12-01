@@ -1283,6 +1283,8 @@ public final class SettingsStore {
         return displayStore
     }
     @ObservationIgnored private let defaults: UserDefaults
+    /// アプリが保持しておくだけの値の保存先。
+    @ObservationIgnored private let retained: AppRetainedValues
     @ObservationIgnored let keepsComposeBarOpenByDefault: Bool
 
     /// プリセット。読んでも購読にならない。値は`AppSettings`から読み、プリセットの一覧を出す画面は`observedLibrary`を読む。
@@ -1353,7 +1355,7 @@ public final class SettingsStore {
 
     public let userDisplayImageDirectory: URL
     var userDisplayDomains: [String: String] {
-        didSet { defaults.set(userDisplayDomains, forKey: "settings.userDisplayDomains") }
+        didSet { retained.userDisplayDomains = userDisplayDomains }
     }
     var userDisplayRules: [String: UserDisplayRule] {
         didSet {
@@ -1426,10 +1428,7 @@ public final class SettingsStore {
     var autoTranslationModelRevision = 0
 
     var profilePostsFilter: ProfilePostsFilter {
-        didSet {
-            defaults.set(profilePostsFilter.showsReplies, forKey: Keys.profileShowsReplies)
-            defaults.set(profilePostsFilter.showsBoosts, forKey: Keys.profileShowsBoosts)
-        }
+        didSet { retained.profilePostsFilter = profilePostsFilter }
     }
 
     var emojiSkinTone: EmojiSkinTone {
@@ -1447,7 +1446,7 @@ public final class SettingsStore {
     }
 
     var appearanceSampleElements: Set<AppearanceSampleElement> {
-        didSet { defaults.set(appearanceSampleElements.map(\.rawValue).sorted(), forKey: Keys.appearanceSampleElements) }
+        didSet { retained.appearanceSampleElements = appearanceSampleElements }
     }
 
     /// キーはアカウントのハンドル。ログアウトで`forgetAccount(_:)`が消す。
@@ -1500,7 +1499,9 @@ public final class SettingsStore {
 
     public init(defaults: UserDefaults, keepsComposeBarOpenByDefault: Bool = false, userDisplayImageDirectory: URL = .applicationSupportDirectory.appending(path: "UserDisplayImages"), settingsStorage: String? = nil) {
         self.userDisplayImageDirectory = userDisplayImageDirectory
-        userDisplayDomains = defaults.dictionary(forKey: "settings.userDisplayDomains") as? [String: String] ?? [:]
+        let retained = AppRetainedValues(defaults: defaults)
+        self.retained = retained
+        userDisplayDomains = retained.userDisplayDomains
         self.defaults = defaults
         self.keepsComposeBarOpenByDefault = keepsComposeBarOpenByDefault
         documentKey = SettingsDocumentStorage.key(storage: settingsStorage)
@@ -1528,18 +1529,15 @@ public final class SettingsStore {
         customEmojiDisplayRules = SettingsDocumentFields.customEmojiDisplayRules(document.synced.customEmojiDisplayRules)
         // 知らない方式は、持っていないときと同じく既定値で読む。保存先の値は、方式を選び直すまで変えない。
         autoTranslationStrategy = (document.device.hasAutoTranslationStrategy ? TranslationStrategy(rawValue: document.device.autoTranslationStrategy) : nil) ?? .lowLatency
-        profilePostsFilter = ProfilePostsFilter(
-            showsReplies: defaults.object(forKey: Keys.profileShowsReplies) as? Bool ?? ProfilePostsFilter.standard.showsReplies,
-            showsBoosts: defaults.object(forKey: Keys.profileShowsBoosts) as? Bool ?? ProfilePostsFilter.standard.showsBoosts
-        )
+        profilePostsFilter = retained.profilePostsFilter
         emojiSkinTone = (document.synced.hasEmojiSkinTone ? EmojiSkinTone(rawValue: Int(document.synced.emojiSkinTone)) : nil) ?? .none
         showsTabMenuCustomize = document.synced.hasShowsTabMenuCustomize ? document.synced.showsTabMenuCustomize : true
-        appearanceSampleElements = defaults.stringArray(forKey: Keys.appearanceSampleElements).map { Set($0.compactMap(AppearanceSampleElement.init(rawValue:))) } ?? AppearanceSampleElement.defaultSelection
+        appearanceSampleElements = retained.appearanceSampleElements
         tabLayouts = document.synced.tabLayouts.mapValues { MenuLayout(tokens: $0.tokens).keepingVisibleTab }
-        switchTabItems = AccountScopedDefaults.accountValues(named: Keys.switchTabItem, in: defaults).compactMapValues { ($0 as? String).flatMap(TabItem.init(rawValue:)) }
-        shownTabItems = AccountScopedDefaults.accountValues(named: Keys.shownTabItem, in: defaults).compactMapValues { ($0 as? String).flatMap(TabItem.init(rawValue:)) }
-        serverAnimationAutoplays = AccountScopedDefaults.accountValues(named: Keys.serverAutoplaysAnimations, in: defaults).compactMapValues { $0 as? Bool }
-        serverMediaDisplays = AccountScopedDefaults.accountValues(named: Keys.serverMediaDisplay, in: defaults).compactMapValues { ($0 as? String).flatMap(MediaDisplay.init(rawValue:)) }
+        switchTabItems = retained.switchTabItems
+        shownTabItems = retained.shownTabItems
+        serverAnimationAutoplays = retained.serverAnimationAutoplays
+        serverMediaDisplays = retained.serverMediaDisplays
     }
 
     /// プリセットを変える。変えられなかったとき（消えたプリセットを指したなど）は、何も変えない。
@@ -1717,13 +1715,13 @@ public final class SettingsStore {
     func setSwitchTabItem(_ item: TabItem, for account: String) {
         guard switchTabItems[account] != item else { return }
         switchTabItems[account] = item
-        defaults.set(item.rawValue, forKey: AccountScopedDefaults.key(Keys.switchTabItem, account: account))
+        retained.setSwitchTabItem(item, for: account)
     }
 
     func setShownTabItem(_ item: TabItem, for account: String) {
         guard shownTabItems[account] != item else { return }
         shownTabItems[account] = item
-        defaults.set(item.rawValue, forKey: AccountScopedDefaults.key(Keys.shownTabItem, account: account))
+        retained.setShownTabItem(item, for: account)
     }
 
     func followServerPreferences(of account: String) {
@@ -1741,7 +1739,7 @@ public final class SettingsStore {
     func rememberServerMediaDisplay(_ display: MediaDisplay, of account: String) {
         if serverMediaDisplays[account] != display {
             serverMediaDisplays[account] = display
-            defaults.set(display.rawValue, forKey: AccountScopedDefaults.key(Keys.serverMediaDisplay, account: account))
+            retained.setServerMediaDisplay(display, of: account)
         }
         if preferenceAccount == account, lastServerMediaDisplay != display {
             lastServerMediaDisplay = display
@@ -1751,7 +1749,7 @@ public final class SettingsStore {
     func rememberServerAnimations(_ autoplays: Bool, of account: String) {
         if serverAnimationAutoplays[account] != autoplays {
             serverAnimationAutoplays[account] = autoplays
-            defaults.set(autoplays, forKey: AccountScopedDefaults.key(Keys.serverAutoplaysAnimations, account: account))
+            retained.setServerAnimationAutoplays(autoplays, of: account)
         }
         if preferenceAccount == account, lastServerAutoplaysAnimations != autoplays {
             lastServerAutoplaysAnimations = autoplays
@@ -1772,17 +1770,6 @@ public final class SettingsStore {
             lastServerMediaDisplay = .hidesSensitive
         }
         updateLibrary { $0.forgetAccount(account) }
-    }
-
-    private enum Keys {
-        static let profileShowsReplies = "settings.profileShowsReplies"
-        static let profileShowsBoosts = "settings.profileShowsBoosts"
-        static let appearanceSampleElements = "settings.appearanceSampleElements"
-        /// `AccountScopedDefaults`で、アカウントごとのキーにする名前。
-        static let switchTabItem = "switchTabItem"
-        static let shownTabItem = "shownTabItem"
-        static let serverAutoplaysAnimations = "serverAutoplaysAnimations"
-        static let serverMediaDisplay = "serverMediaDisplay"
     }
 }
 
