@@ -61,7 +61,7 @@ public enum UserDisplayTexts {
     public static let chooseImage = "画像を選択"
     public static let resetName = "元の表示名を使用"
     public static let resetAvatar = "元のアバターを使用"
-    public static let scope = "変更はこのデバイスのSciaにのみ適用されます。"
+    public static let scope = "変更はこのデバイスの\(AppName.display)にのみ適用されます。"
     public static let stopsAnimation = "アバターのアニメーションを停止"
     public static let save = "保存"
     public static let saveFailure = "変更を保存できませんでした"

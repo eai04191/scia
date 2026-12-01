@@ -2,7 +2,7 @@
 public enum CrashReportTexts {
     /// 開発者に送る内容に書く、アプリの版とデバイスとOSの版。
     public static func environment(version: String, build: String, device: String, systemVersion: String) -> String {
-        TextLists.plain(["Scia \(version) (\(build))", device, "iOS \(systemVersion)"])
+        TextLists.plain(["\(AppName.display) \(version) (\(build))", device, "iOS \(systemVersion)"])
     }
 
     /// 表示できない投稿があったことを伝えるチップ。
@@ -10,14 +10,14 @@ public enum CrashReportTexts {
     public static let quarantinedChipHint = "隠した投稿の詳細を表示します。"
 
     /// 報告のメールの件名。
-    public static let mailSubject = "Scia クラッシュレポート"
+    public static let mailSubject = "\(AppName.display) クラッシュレポート"
 
     /// 報告の画面。
     public enum Screen {
         public static let title = "表示できない投稿"
         public static let close = "閉じる"
         public static let apology = "以前この投稿を読み込んだ際に問題が発生したため表示を中止しました。ご不便をおかけして申し訳ありません。"
-        public static let request = "この投稿にはSciaが想定していないデータが含まれている可能性があります。原因を特定して修正するために開発者に情報を提供していただけませんか？"
+        public static let request = "この投稿には\(AppName.display)が想定していないデータが含まれている可能性があります。原因を特定して修正するために開発者に情報を提供していただけませんか？"
         /// 報告する内容を読めなかった理由の前に添える文。
         public static let loadFailureLead = "報告する内容を読み込めませんでした。"
         public static let retry = "再試行"

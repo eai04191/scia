@@ -4,7 +4,7 @@ public import Foundation
 /// チップの文言は`Notice`（MediaNotices.swift）にある。
 public enum MediaViewerTexts {
     /// Macのウィンドウのタイトル。AeroSpaceなどがタイムラインのウィンドウと見分けるために使う。
-    public static let windowTitle = "Scia メディア"
+    public static let windowTitle = "\(AppName.display) メディア"
     /// 閉じるキーコマンドの名前。
     public static let close = "閉じる"
     /// 右上のメニューのボタンの読み上げ。
@@ -81,7 +81,7 @@ public enum MediaViewerTexts {
     /// 写真に保存できなかったときの文言。
     public enum PhotoLibrary {
         public static let notAuthorizedTitle = "写真に保存できません"
-        public static let notAuthorizedMessage = "写真への追加が許可されていません。設定でSciaに写真の追加を許可してください。"
+        public static let notAuthorizedMessage = "写真への追加が許可されていません。設定で\(AppName.display)に写真の追加を許可してください。"
         public static let openSettings = "設定を開く"
         public static let cancel = "キャンセル"
         public static let unsupportedFile = "写真に入らない形式のファイルです。"

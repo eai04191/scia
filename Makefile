@@ -15,8 +15,8 @@ CACHE_XCCONFIG := -xcconfig Config/Cache.xcconfig 'SWIFT_OTHER_PREFIX_MAPPINGS="
 generate:
 	xcodegen generate
 
-## Config/app-info.jsonから、App/Sources/Settings/AppInfo.generated.swiftとREADME.mdの生成のセクションを書き出す
-## 謝辞、第三者のライセンス、Scia自身のリンクは、JSONだけを編集する。書き出したものは直接編集せず、JSONと一緒にcommitする。合っているかはmake checkが調べる
+## Config/app-info.jsonから、App/Sources/Settings/AppInfo.generated.swift、Packages/SciaCore/Sources/SciaCore/AppName.generated.swift、README.mdの生成のセクションを書き出す
+## アプリの名前、謝辞、第三者のライセンス、Scia自身のリンクは、JSONだけを編集する。書き出したものは直接編集せず、JSONと一緒にcommitする。合っているかはmake checkが調べる
 ## JSONのcontactは、クラッシュした投稿の報告の宛先（メールとMastodonのハンドル）
 app-info:
 	python3 Tools/generate-app-info.py

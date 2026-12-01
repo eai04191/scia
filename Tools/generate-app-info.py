@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Config/app-info.jsonから、アプリのAppInfo.generated.swiftとREADME.mdのマーカーの中を書き出す。
+"""Config/app-info.jsonから、アプリのAppInfo.generated.swift、SciaCoreのAppName.generated.swift、README.mdのマーカーの中を書き出す。
 
 --checkを付けると書き出さず、今のファイルと違えば失敗する。
 """
@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "Config/app-info.json"
 SWIFT = ROOT / "App/Sources/Settings/AppInfo.generated.swift"
+CORE_SWIFT = ROOT / "Packages/SciaCore/Sources/SciaCore/AppName.generated.swift"
 README = ROOT / "README.md"
 
 ITEM_KEYS = {"name", "site", "github", "handle"}
@@ -40,6 +41,8 @@ def checked_keys(entry, allowed, required, where):
 
 
 def validate(info):
+    if not isinstance(info.get("name"), str) or not info["name"].strip():
+        fail("nameがありません")
     checked_keys(info["contact"], {"email", "mastodon"}, {"email", "mastodon"}, "contact")
     if not re.fullmatch(r"[^@\s]+@[^@\s]+", info["contact"]["mastodon"]):
         fail(f"contact.mastodonがuser@domainの形ではありません: {info['contact']['mastodon']}")
@@ -192,6 +195,18 @@ def render_readme(info, text):
     return replace_block(text, "licenses", render_licenses(info))
 
 
+def render_core_swift(info):
+    return "\n".join([
+        "// Config/app-info.jsonからTools/generate-app-info.pyで書き出す。直接編集しない。",
+        "",
+        "/// 使う人に見える文言に入れるアプリの名前。ホーム画面の名前（`project.yml`の`SCIA_DISPLAY_NAME`）は宣伝の動画を撮るビルドで変えるため、そちらは読まない。",
+        "public enum AppName {",
+        f"    public static let display = {swift_string(info['name'])}",
+        "}",
+        "",
+    ])
+
+
 def read_text(path):
     return path.read_text(encoding="utf-8") if path.exists() else None
 
@@ -203,7 +218,7 @@ def main():
     info = json.loads(SOURCE.read_text(encoding="utf-8"))
     validate(info)
     info["licenses"].sort(key=lambda item: item["name"].casefold())
-    outputs = {SWIFT: render_swift(info), README: render_readme(info, README.read_text(encoding="utf-8"))}
+    outputs = {SWIFT: render_swift(info), CORE_SWIFT: render_core_swift(info), README: render_readme(info, README.read_text(encoding="utf-8"))}
     stale = [path for path, text in outputs.items() if read_text(path) != text]
     if mode and stale:
         names = "、".join(str(path.relative_to(ROOT)) for path in stale)

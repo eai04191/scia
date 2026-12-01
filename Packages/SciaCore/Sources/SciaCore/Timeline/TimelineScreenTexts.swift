@@ -29,7 +29,7 @@ public enum TimelineScreenTexts {
     /// - Parameter opensInBrowser: 選択するとブラウザで開ける。
     public static func unreadableDetail(isCrashQuarantined: Bool, opensInBrowser: Bool) -> String {
         if isCrashQuarantined {
-            "表示中にSciaが終了したため隠しています。タップすると詳細を表示します。"
+            "表示中に\(AppName.display)が終了したため隠しています。タップすると詳細を表示します。"
         } else if opensInBrowser {
             "サーバーから届いた内容を読めませんでした。タップするとブラウザで開きます。"
         } else {
