@@ -76,15 +76,18 @@ public final class LayerClock {
         }
     }
 
-    /// `condition`を満たすまで、1コマずつ進める。画面を出し終える、閉じ終えるのように、動きの終わりで変わる状態を待つのに使う。
+    /// `condition`を満たすまで進める。画面を出し終える、閉じ終えるのように、動きの終わりで変わる状態を待つのに使う。
+    /// `advance(by:)`と同じく、何も終わらないコマは飛ばし（`framesUntilNextEnd`）、1コマずつ進めたときと同じコマで条件を確かめる。
     public func advance(until condition: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
         let limit = now + 600
+        var first = true
         while !condition() {
             guard now < limit else {
                 Issue.record("条件を満たさないまま、固まったとみなす上限を過ぎました", sourceLocation: sourceLocation)
                 throw WaitHang()
             }
-            try await step(by: Self.frame)
+            try await step(by: Self.frame * Double(first ? 1 : framesUntilNextEnd()))
+            first = false
         }
     }
 
