@@ -14,6 +14,14 @@ enum SettingsDocumentFields {
         }
     }
 
+    /// 知らない描き方のルールの絵文字。URLとして読めないルールは出さない。
+    static func unavailableCustomEmojis(_ stored: [Scia_Settings_V1_CustomEmojiDisplayRule]) -> [CustomEmoji] {
+        stored.compactMap { rule in
+            guard CustomEmojiDisplay(rawValue: rule.display) == nil, let url = URL(string: rule.url), let staticURL = URL(string: rule.staticURL) else { return nil }
+            return CustomEmoji(shortcode: rule.shortcode, url: url, staticUrl: staticURL, domain: rule.domain)
+        }
+    }
+
     /// 読まなかったルールは、同じ絵文字のルールを選び直していなければ残す。
     static func stored(_ rules: [CustomEmojiDisplayRule], previous: [Scia_Settings_V1_CustomEmojiDisplayRule]) -> [Scia_Settings_V1_CustomEmojiDisplayRule] {
         func id(_ rule: Scia_Settings_V1_CustomEmojiDisplayRule) -> CustomEmojiID {

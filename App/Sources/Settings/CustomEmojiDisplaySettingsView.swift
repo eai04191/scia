@@ -18,10 +18,25 @@ struct CustomEmojiDisplaySettingsView: View {
             // 画面のどの値もプリセットに含まれないので、セクションごとの情報ボタンではなく、一覧の上に1行で書く。
             Text(SettingsTexts.Presets.notInPreset)
                 .foregroundStyle(.secondary)
-            if settings.customEmojiDisplayRules.isEmpty {
+            if settings.customEmojiDisplayRules.isEmpty, settings.unavailableCustomEmojiDisplays.isEmpty {
                 Text(SettingsTexts.CustomEmojis.empty)
                     .foregroundStyle(.secondary)
             } else {
+                // 新しいバージョンが足した描き方の絵文字。選び直せるように出し、消す操作は出さない（docs/settings-storage.md）。
+                if !unavailableRules.isEmpty {
+                    Section {
+                        ForEach(unavailableRules) { rule in
+                            Button {
+                                opened = rule
+                            } label: {
+                                CustomEmojiDisplayRow(rule: rule, choice: choice)
+                            }
+                            .foregroundStyle(.primary)
+                        }
+                    } header: {
+                        Text(SettingsTexts.unavailableValue)
+                    }
+                }
                 // 行はショートコードとサーバー名の2行を使うので、選んだ描き方は行に置かず、描き方ごとのセクションの見出しにする。
                 ForEach(displaySections, id: \.display) { section in
                     Section {
@@ -48,6 +63,13 @@ struct CustomEmojiDisplaySettingsView: View {
         }
         .navigationTitle(SettingsPage.customEmojis.title)
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// 新しいバージョンが足した描き方の絵文字を、詳細の画面に渡すルールにしたもの。描き方は詳細の画面が設定から読むので、何を入れてもよい。
+    private var unavailableRules: [CustomEmojiDisplayRule] {
+        settings.unavailableCustomEmojiDisplays.compactMap { emoji in
+            emoji.domain.map { CustomEmojiDisplayRule(id: CustomEmojiID(shortcode: emoji.shortcode, domain: $0), display: .plays, url: emoji.url, staticUrl: emoji.staticUrl) }
+        }
     }
 
     /// 描き方ごとのセクション。選択肢の順に並べ、セクションの中は描き方を変えた順。変えた絵文字のない描き方のセクションは出さない。
@@ -116,6 +138,16 @@ private struct CustomEmojiDisplayDetailView: View {
                 }
             }
             Section {
+                if isUnavailable {
+                    HStack {
+                        Text(SettingsTexts.unavailableValue)
+                        Spacer()
+                        Image(systemName: "checkmark")
+                            .foregroundStyle(.tint)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isSelected)
+                }
                 ForEach(CustomEmojiDisplay.choices(isKnownStill: still.isKnownStill, current: current), id: \.self) { display in
                     Button {
                         settings.setCustomEmojiDisplay(display, of: rule.emoji)
@@ -124,19 +156,24 @@ private struct CustomEmojiDisplayDetailView: View {
                             Text(display.title)
                                 .foregroundStyle(Color.primary)
                             Spacer()
-                            if display == current {
+                            if display == current, !isUnavailable {
                                 Image(systemName: "checkmark")
                                     .foregroundStyle(.tint)
                             }
                         }
                     }
-                    .accessibilityAddTraits(display == current ? .isSelected : [])
+                    .accessibilityAddTraits(display == current && !isUnavailable ? .isSelected : [])
                 }
             }
         }
         .navigationTitle(Text(verbatim: ":\(rule.id.shortcode):"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { still.watch(rule.url, in: AppDependencies.emojiImages) }
+    }
+
+    /// 新しいバージョンが足した描き方が選ばれているか。
+    private var isUnavailable: Bool {
+        !settings.customEmojiDisplayRules.contains { $0.id == rule.id } && settings.unavailableCustomEmojiDisplays.contains { $0.shortcode == rule.id.shortcode && $0.domain == rule.id.domain }
     }
 
     /// 「表示する」を選ぶと一覧から外れるので、一覧になければ既定の描き方。

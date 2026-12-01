@@ -197,12 +197,19 @@ public final class AppSettings {
     }
 
     /// `emoji`の描き方を変える。既定（`plays`）にしたら、一覧から外す。ほかの描き方から変えたときは、一覧の位置を変えない。
+    /// 新しいバージョンが足した描き方を選んだカスタム絵文字。一覧と詳細の画面で「このバージョンでは使えない値」として出し、選び直せるようにする（docs/settings-storage.md）。
+    public var unavailableCustomEmojiDisplays: [CustomEmoji] {
+        store.unavailableCustomEmojiDisplays
+    }
+
     public func setCustomEmojiDisplay(_ display: CustomEmojiDisplay, of emoji: CustomEmoji) {
         guard let domain = emoji.domain ?? emojiLocalServer else { return }
         let id = CustomEmojiID(shortcode: emoji.shortcode, domain: domain)
         var rules = customEmojiDisplayRules
         if display == .plays {
             rules.removeAll { $0.id == id }
+            // このバージョンが知らない描き方を選び直したときは、既定の描き方でもルールを外す（docs/settings-storage.md）。
+            store.removeUnavailableCustomEmojiDisplay(of: id)
         } else if let index = rules.firstIndex(where: { $0.id == id }) {
             rules[index].display = display
             rules[index].url = emoji.url
@@ -1340,6 +1347,22 @@ public final class SettingsStore {
             document.synced.customEmojiDisplayRules = SettingsDocumentFields.stored(customEmojiDisplayRules, previous: document.synced.customEmojiDisplayRules)
             saveDocument()
         }
+    }
+
+    /// 新しいバージョンが足した描き方のルールの絵文字。ルールを変えると変わるので、`customEmojiDisplayRules`を読んで購読させる。
+    var unavailableCustomEmojiDisplays: [CustomEmoji] {
+        _ = customEmojiDisplayRules
+        return SettingsDocumentFields.unavailableCustomEmojis(document.synced.customEmojiDisplayRules)
+    }
+
+    func removeUnavailableCustomEmojiDisplay(of id: CustomEmojiID) {
+        let rules = document.synced.customEmojiDisplayRules
+        let kept = rules.filter { CustomEmojiID(shortcode: $0.shortcode, domain: $0.domain) != id || CustomEmojiDisplay(rawValue: $0.display) != nil }
+        guard kept.count != rules.count else { return }
+        document.synced.customEmojiDisplayRules = kept
+        saveDocument()
+        // 読んでいるルールは変わらないが、知らないルールの一覧を読む側に変化を知らせる。
+        customEmojiDisplayRules = customEmojiDisplayRules
     }
 
     /// サーバーごとの、`customEmojiDisplayRules`から作った描き方。文字を描くたびに引くので、決まりが変わるまでキャッシュする。

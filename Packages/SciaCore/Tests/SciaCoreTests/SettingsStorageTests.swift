@@ -509,4 +509,30 @@ struct SettingsStorageTests {
         #expect(branch.store.isAvatarReferencedByOtherStorages("abc"))
         #expect(!shared.store.isAvatarReferencedByOtherStorages("abc"))
     }
+
+    /// 知らない描き方のルールの絵文字は、選び直せるように一覧に出し、既定の描き方を選ぶとルールが外れる。
+    @Test(arguments: [CustomEmojiDisplay.plays, .still])
+    func unavailableCustomEmojiDisplayCanBeRepicked(_ display: CustomEmojiDisplay) throws {
+        let defaults = makeDefaults()
+        let writer = AppSettings(defaults: defaults)
+        writer.accentColor = .orange
+        var document = try document(in: defaults)
+        var rule = Scia_Settings_V1_CustomEmojiDisplayRule()
+        rule.shortcode = "future"
+        rule.domain = "example.social"
+        rule.display = "futureDisplay"
+        rule.url = "file:///future.png"
+        rule.staticURL = "file:///future.png"
+        document.synced.customEmojiDisplayRules = [rule]
+        SettingsDocumentStorage.save(document, to: defaults)
+
+        let reader = AppSettings(defaults: defaults)
+        let emoji = try #require(reader.unavailableCustomEmojiDisplays.first)
+        #expect(emoji.shortcode == "future")
+        reader.setCustomEmojiDisplay(display, of: emoji)
+
+        #expect(reader.unavailableCustomEmojiDisplays.isEmpty)
+        let saved = try self.document(in: defaults).synced.customEmojiDisplayRules
+        #expect(saved.map(\.display) == (display == .plays ? [] : [display.rawValue]))
+    }
 }
