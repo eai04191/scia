@@ -24,3 +24,6 @@ plutil -replace SciaGitBranch -string "$branch" "$plist"
 plutil -replace SciaGitCommit -string "$commit" "$plist"
 # 同じcommitから作り直したビルドも見分けられるよう、このスクリプトが走った日時をUTCのISO 8601で書く
 plutil -replace SciaBuildDate -string "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$plist"
+# 設定のbranchごとの保存先の名前。Scia Tryで、設定の保存の形がmainと違うbranchのビルドだけに、scia-tryがTools/settings-storage-id.shで決めて渡す。
+# 渡さなければ空にし、アプリは共有の保存先を使う（docs/settings-storage.md）
+plutil -replace SciaSettingsStorage -string "${SCIA_SETTINGS_STORAGE:-}" "$plist"

@@ -23,8 +23,9 @@ public final class AppSettings {
     @ObservationIgnored public var onPresetCreated: (@MainActor (PresetID) -> Void)?
 
     /// - Parameter keepsComposeBarOpenByDefault: 使う人が選んでいないときの`keepsComposeBarOpen`。端末で決まるので、アプリが渡す。
-    public convenience init(defaults: UserDefaults, keepsComposeBarOpenByDefault: Bool = false) {
-        self.init(store: SettingsStore(defaults: defaults, keepsComposeBarOpenByDefault: keepsComposeBarOpenByDefault), target: .scope(.app))
+    /// - Parameter settingsStorage: branchごとの保存先の名前。Scia Tryで、`.proto`か設定のキーの一覧がmainと違うbranchのビルドだけが渡す（docs/settings-storage.md）。
+    public convenience init(defaults: UserDefaults, keepsComposeBarOpenByDefault: Bool = false, settingsStorage: String? = nil) {
+        self.init(store: SettingsStore(defaults: defaults, keepsComposeBarOpenByDefault: keepsComposeBarOpenByDefault, settingsStorage: settingsStorage), target: .scope(.app))
         LegacySettingsMigration.migrate(into: self, defaults: defaults)
     }
 
@@ -1411,18 +1412,23 @@ public final class SettingsStore {
     /// 保存先が読めなかった。元のデータを上書きしないよう、保存しない。
     @ObservationIgnored private let isDocumentReadOnly: Bool
 
+    /// 保存先のキー（`SettingsDocumentStorage.key(storage:)`）。
+    @ObservationIgnored private let documentKey: String
+
     private func saveDocument() {
         guard !isDocumentReadOnly else { return }
-        SettingsDocumentStorage.save(document, to: defaults)
+        SettingsDocumentStorage.save(document, to: defaults, key: documentKey)
     }
 
-    public init(defaults: UserDefaults, keepsComposeBarOpenByDefault: Bool = false, userDisplayImageDirectory: URL = .applicationSupportDirectory.appending(path: "UserDisplayImages")) {
+    public init(defaults: UserDefaults, keepsComposeBarOpenByDefault: Bool = false, userDisplayImageDirectory: URL = .applicationSupportDirectory.appending(path: "UserDisplayImages"), settingsStorage: String? = nil) {
         self.userDisplayImageDirectory = userDisplayImageDirectory
         userDisplayDomains = defaults.dictionary(forKey: "settings.userDisplayDomains") as? [String: String] ?? [:]
         self.defaults = defaults
         self.keepsComposeBarOpenByDefault = keepsComposeBarOpenByDefault
+        documentKey = SettingsDocumentStorage.key(storage: settingsStorage)
+        SettingsDocumentStorage.prepare(storage: settingsStorage, in: defaults)
         let document: Scia_Settings_V1_SettingsDocument
-        switch SettingsDocumentStorage.load(from: defaults) {
+        switch SettingsDocumentStorage.load(from: defaults, key: documentKey) {
         case .document(let stored, let storedLibrary):
             document = stored
             library = storedLibrary

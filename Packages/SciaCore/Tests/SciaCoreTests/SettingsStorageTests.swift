@@ -340,4 +340,21 @@ struct SettingsStorageTests {
         #expect(reset.root.grid.alignment != "futureAlignment")
         #expect(reset.root.grid.children[0].visibility == "futureVisibility")
     }
+
+    /// branchごとの保存先は、初めて使うときに共有の保存先をコピーし、そのあとは共有の保存先を変えない。
+    @Test func branchStorageStartsFromSharedAndLeavesItAlone() throws {
+        let defaults = makeDefaults()
+        let shared = AppSettings(defaults: defaults)
+        shared.accentColor = .orange
+        let sharedData = defaults.data(forKey: SettingsDocumentStorage.key)
+
+        let branch = AppSettings(defaults: defaults, settingsStorage: "feature#1")
+        #expect(branch.accentColor == .orange)
+        branch.accentColor = .green
+
+        #expect(defaults.data(forKey: SettingsDocumentStorage.key) == sharedData)
+        #expect(AppSettings(defaults: defaults).accentColor == .orange)
+        #expect(AppSettings(defaults: defaults, settingsStorage: "feature#1").accentColor == .green)
+        #expect(AppSettings(defaults: defaults, settingsStorage: "feature#2").accentColor == .orange)
+    }
 }

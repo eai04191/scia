@@ -6,6 +6,18 @@ internal import os
 enum SettingsDocumentStorage {
     static let key = "settings.document"
 
+    /// 保存先のキー。Scia Tryで`.proto`か設定のキーの一覧がmainと違うbranchのビルドは、branchごとの保存先を使う（docs/settings-storage.md）。
+    static func key(storage: String?) -> String {
+        storage.map { "\(key).\($0)" } ?? key
+    }
+
+    /// branchごとの保存先がまだなければ、共有の保存先をコピーする。共有の保存先もなければ、前の版のキーから読む。
+    static func prepare(storage: String?, in defaults: UserDefaults) {
+        let branchKey = key(storage: storage)
+        guard branchKey != key, defaults.object(forKey: branchKey) == nil, let shared = defaults.object(forKey: key) else { return }
+        defaults.set(shared, forKey: branchKey)
+    }
+
     enum Loaded {
         /// まだ保存していない。前の版の保存先から読む。
         case absent
@@ -14,7 +26,7 @@ enum SettingsDocumentStorage {
         case unreadable
     }
 
-    static func load(from defaults: UserDefaults) -> Loaded {
+    static func load(from defaults: UserDefaults, key: String = key) -> Loaded {
         guard let data = defaults.object(forKey: key) else { return .absent }
         guard let data = data as? Data, let document = try? Scia_Settings_V1_SettingsDocument(serializedBytes: data) else {
             logger.error("settings document is not decodable")
@@ -27,7 +39,7 @@ enum SettingsDocumentStorage {
         return .document(document, library)
     }
 
-    static func save(_ document: Scia_Settings_V1_SettingsDocument, to defaults: UserDefaults) {
+    static func save(_ document: Scia_Settings_V1_SettingsDocument, to defaults: UserDefaults, key: String = key) {
         do {
             let data: Data = try document.serializedBytes()
             defaults.set(data, forKey: key)

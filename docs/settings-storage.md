@@ -14,7 +14,7 @@
 
 - 保存データはProtocol Buffers（proto3、`swift-protobuf`）のバイナリーで、スキーマは`Packages/SciaCore/Proto/`の`.proto`。生成したSwiftはcommitし、生成のツールと`swift-protobuf`と`buf`の版を固定する
 - プリセットの値は「キー→値」の辞書で持つ。`.proto`には入れ物と値の種類（真偽、数、文字列、トークンの並び、レイアウトのツリー、なし）を書き、個々の設定は書かない。外観のカタログから組み立てるキーを、カタログに項目を足すたびに`.proto`にも書かずに済むようにするため
-- 個々の設定のキーと、値の種類、選べる値（選択肢の文字列、並びのトークン、ツリーの部品の種類）は、設定のキーの登録から一覧に書き出してcommitする。画面の構成（`keys(of:)`）からは作らない。画面を整理しただけでキーが消えたことにならないようにするため。設定の読み書きは登録したキーだけで行う
+- 個々の設定のキーと、値の種類、選べる値（選択肢の文字列、並びのトークン、ツリーの部品の種類）は、設定のキーの登録（`SettingKeyRegistry`）から一覧（`Packages/SciaCore/Tests/SciaCoreTests/Fixtures/setting-keys.json`）に`make setting-keys`で書き出してcommitする。画面の構成（`keys(of:)`）からは作らない。画面を整理しただけでキーが消えたことにならないようにするため。設定の読み書きは登録したキーだけで行う
 - プリセットの外の設定は型のあるメッセージとして`.proto`に書く
 - 「親から受け継ぐ」「親と同じ値を選んだ」「なしを選んだ」を区別する。値のないことは辞書にキーがないことで、なしを選んだことは`none`で表す。空の`Value`をなしとは扱わない。プリセットの外の設定で、0や空と、選んでいないことの区別が要る値には`optional`を付ける
 
@@ -50,6 +50,7 @@
 
 ## Scia Try
 
-- `.proto`か設定のキーの一覧がmainと違うbranchのビルドは、branchごとの保存先を使う。そのbranchを初めて入れたときに、共有の保存先からコピーする。違わないbranchは共有の保存先を使う
-- `scia-try`はbranchごとに最後に入れたビルドの`.proto`とキーの一覧を記録し、次に入れるときに比べる。branchの中で互換を壊していれば、そのbranchの保存先を捨てて共有の保存先からコピーし直す
+- `.proto`（`Packages/SciaCore/Proto`）か設定のキーの一覧（`Packages/SciaCore/Tests/SciaCoreTests/Fixtures/setting-keys.json`）がローカルのmainと違うbranchのビルドは、branchごとの保存先を使う。そのbranchを初めて入れたときに、共有の保存先からコピーする。違わないbranchは共有の保存先を使う
+- 保存先の名前は`Tools/settings-storage-id.sh`が決め、`scia-try`がビルド設定の`SCIA_SETTINGS_STORAGE`で渡す。ビルド（`Tools/embed-build-info.sh`）がInfo.plistの`SciaSettingsStorage`に書き、アプリはそれを読む
+- `Tools/settings-storage-id.sh`は、branchごとに前に入れたビルドの保存の形を共通のgitディレクトリの`scia-settings-storage/`に記録し、次に入れるときに比べる。branchの中で互換を壊していれば番号を進め、共有の保存先からコピーし直させる
 - branchがmainに入ったあとは共有の保存先を使い、branchの保存先で変えた値は共有の保存先に移さない
