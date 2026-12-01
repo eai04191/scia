@@ -45,6 +45,7 @@ open class TextKitLabel: UILabel {
 
     override open var numberOfLines: Int {
         didSet {
+            guard numberOfLines != oldValue else { return }
             invalidateTextLayout()
             setNeedsLayout()
         }
@@ -52,6 +53,7 @@ open class TextKitLabel: UILabel {
 
     override open var lineBreakMode: NSLineBreakMode {
         didSet {
+            guard lineBreakMode != oldValue else { return }
             preparedLayout = nil
             invalidateTextLayout()
             setNeedsLayout()

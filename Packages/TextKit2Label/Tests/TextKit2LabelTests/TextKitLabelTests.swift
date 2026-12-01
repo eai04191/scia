@@ -16,6 +16,30 @@ struct TextKitLabelTests {
         return label
     }
 
+    @Test func unchangedLineSettingsKeepTextLayout() throws {
+        let label = label("同じ設定なら文字の配置を使い回す")
+        label.bounds.size.width = width
+        let text = try #require(label.attributedText)
+        let before = label.textLayout(of: text)
+        let lines = label.numberOfLines
+        label.numberOfLines = lines
+        #expect(label.textLayout(of: text).layoutManager === before.layoutManager)
+        let mode = label.lineBreakMode
+        label.lineBreakMode = mode
+        #expect(label.textLayout(of: text).layoutManager === before.layoutManager)
+    }
+
+    @Test func changedLineLimitRebuildsTextLayout() throws {
+        let label = label(String(repeating: "長い本文です。", count: 20))
+        label.bounds.size.width = width
+        let text = try #require(label.attributedText)
+        let before = label.textLayout(of: text)
+        label.numberOfLines = 1
+        let after = label.textLayout(of: text)
+        #expect(after.layoutManager !== before.layoutManager)
+        #expect(label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height < (try #require(TextKitLabelLayout.metrics(of: before, displayScale: 2))).size.height)
+    }
+
     /// 大きさは、TextKit 2で並べた結果と同じにする。フォントのない文字列も、ラベルのフォントで並べる。
     @Test func sizeMatchesTextKitLayout() throws {
         let label = label(String(repeating: "長い本文です。", count: 20))
