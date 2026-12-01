@@ -9,7 +9,7 @@ SIM_ARCH ?= $(shell uname -m)
 # 値はXcodeがStringListとして空白で分けるので、二重引用符で囲み、シェルが分けないよう一重引用符で囲む
 CACHE_XCCONFIG := -xcconfig Config/Cache.xcconfig 'SWIFT_OTHER_PREFIX_MAPPINGS="$(CURDIR)=/^wt"' 'CLANG_OTHER_PREFIX_MAPPINGS="$(CURDIR)=/^wt"'
 
-.PHONY: generate app-info check-app-info proto check-proto setting-keys check-settings-compat test-settings-compat lint test-lint test-sim-guard test-what-to-test test-coined-words test-pause-comma test-agent-workflow test-core test-memory-cache test-release build-release-strict build warnings test test-here test-on-sim sim-keyboard scenario-build scenario-setup scenario-reset scenario-run archive testflight testflight-external promo readme-screenshots readme-icons update-known-servers check check-here check-steps check-test check-test-here hooks scheduled-push scheduled-push-uninstall menu-editor clean
+.PHONY: generate app-info check-app-info proto check-proto setting-keys check-settings-compat test-settings-compat lint test-lint test-sim-guard test-report-image-guard test-what-to-test test-coined-words test-pause-comma test-agent-workflow test-core test-memory-cache test-release build-release-strict build warnings test test-here test-on-sim sim-keyboard scenario-build scenario-setup scenario-reset scenario-run archive testflight testflight-external promo readme-screenshots readme-icons update-known-servers check check-here check-steps check-test check-test-here hooks scheduled-push scheduled-push-uninstall menu-editor clean
 
 ## project.ymlからXcodeプロジェクトを生成する
 generate:
@@ -70,6 +70,10 @@ test-lint:
 ## 借りていない端末への命令を止めるhook（Tools/sim-lease-guard.py）の、コマンドから端末を読み取る部分のテスト
 test-sim-guard:
 	python3 Tools/sim-lease-guard.py --self-test
+
+## 画像を送らずに終えるターンを止めるhook（Tools/report-image-guard.py）の、ターンの読み方と止める条件のテスト
+test-report-image-guard:
+	python3 Tools/report-image-guard.py --self-test
 
 ## TestFlightのWhat to Testを書き出す部分（Tools/what-to-test.py）の、件名の選び方と文字数の収め方のテスト
 test-what-to-test:
@@ -272,7 +276,7 @@ check-here:
 
 ## lint、SciaCoreのテスト、キャッシュのパッケージのテスト、lintの規則のテスト、アプリのビルドは互いを待たないので、並べて走らせる。いちばん長いアプリのビルドを先に始める。
 ## 出力が混ざるので、lintとテストは対象ごとのログに書き、全部終わってから、落ちた対象だけ見出しを付けてその出力を出す（Tools/check-logged.sh）
-CHECK_TESTS := test-core test-memory-cache test-lint test-sim-guard test-what-to-test test-coined-words test-pause-comma test-agent-workflow check-app-info check-proto test-settings-compat
+CHECK_TESTS := test-core test-memory-cache test-lint test-sim-guard test-report-image-guard test-what-to-test test-coined-words test-pause-comma test-agent-workflow check-app-info check-proto test-settings-compat
 CHECK_LOGS := $(DERIVED_DATA)/check-logs
 check-steps:
 	@rm -rf $(CHECK_LOGS)

@@ -44,6 +44,7 @@ SciaはストリーミングAPIでタイムラインが流れる、手触りの�
 
 - 動作確認とテストには`Scia 1`、`Scia 2`、`Scia 3`、`Scia 4`のどれかのシミュレーターを使う。どれもログイン済みで、ログインし直さずに済む
 - シミュレーターを触る直前に、`sim`のskillで端末を借り、触り終えたら返す。端末の操作の決まりはそのskillにある
+- 画面に関わる作業（`App/Sources`の変更、シミュレーターでの操作）を報告するときは、画像を送る（原寸のPNGを`SendUserFile`で送り、動きのある変更は録画の絶対パスを書く）。画面に出ない変更やシミュレーターを使えないときのように送らないなら、報告に`画像なし: <理由>`の行を書く。どちらもない報告はStop hook（`Tools/report-image-guard.py`）が止める
 - iPadだけ、`Scia Duo`だけ、ダークモードだけのように、起きる端末や表示の条件が限られた不具合は、その中だけを変えて直す。ほかの端末や表示の条件にも効かせるときは、理由をcommit messageに書く。直したら、ほかの端末で見え方が変わっていないことも確かめる
 - 並行して作業するスレッドはworktreeも分ける。`make build`・`make test`はworktree直下の`DerivedData`、`make test-core`は`Packages/SciaCore/.build`を使うため、同じworktreeで同時に走らせると、ロック待ちで失敗したり成果物を上書きし合ったりする
 - subagentを別のworktreeで動かし、そのcommitを作業branchへ取り込んだら、取り込んだ直後に`git cherry HEAD <subagentのbranch>`の行がすべて`-`（同じ変更が作業branchにある）であることと、そのworktreeの`git status --short --untracked-files=all`が空であることを確かめて、`--force`を付けない`git worktree remove`と`git branch -D`で消す。どちらかが違えば消さずに報告する。Agentツールが消すのは変更のないworktreeだけで、commitしたworktreeは残るため。取り込んだcommitをまとめ直すと対応が確かめられなくなるので、まとめる前に確かめる
