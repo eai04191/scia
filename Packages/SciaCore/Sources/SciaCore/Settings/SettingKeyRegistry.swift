@@ -15,6 +15,8 @@ struct SettingKeySpec: Equatable, Sendable {
     let kinds: Set<Kind>
     /// 選べる値。文字列なら選択肢、トークンの並びならトークン、レイアウトなら部品と値の名前。nilなら自由に持てる。
     let values: Set<String>?
+    /// トークンの並びの、どのプリセットも値を持たないときの並び。
+    var defaultTokens: [String]?
 
     static let bool = SettingKeySpec(kinds: [.bool], values: nil)
     static let number = SettingKeySpec(kinds: [.number], values: nil)
@@ -24,7 +26,7 @@ struct SettingKeySpec: Equatable, Sendable {
     }
 
     static func menu<Item: MenuItemKind>(_: Item.Type) -> SettingKeySpec {
-        SettingKeySpec(kinds: [.tokens], values: Set(MenuLayout<Item>.vocabulary))
+        SettingKeySpec(kinds: [.tokens], values: Set(MenuLayout<Item>.vocabulary), defaultTokens: Item.defaultLayout.tokens)
     }
 
     static func action<Item: MenuItemKind>(_: Item.Type) -> SettingKeySpec {
@@ -200,5 +202,41 @@ extension PostLayoutFile {
         let spacings = ["spacing:none"] + SpacingScale.Level.allCases.map { "level:\($0.rawValue)" }
         let overflows = ["standard", "clip", "visible"].map { "overflow:\($0)" }
         return parts + axes + alignments + justifications + visibilities + endings + lengths + spacings + overflows
+    }
+}
+
+/// 知らないトークンを含む並びを、ほかの並びに戻すときに、知らないトークンを残す（docs/settings-storage.md）。
+enum UnavailableTokens {
+    /// `base`に、`tokens`の知らないトークンを入れた並び。知らないトークンは、`tokens`でその前にある一番近い項目か「その他」の後ろに、元の順のまま入れる。
+    /// その項目が`base`になければ、並びの先頭に入れる。`base`にすでにある知らないトークンは入れない。
+    static func keeping(_ tokens: [String], in base: [String], isKnown: (String) -> Bool) -> [String] {
+        var runs: [(anchor: String?, tokens: [String])] = []
+        var anchor: String?
+        for token in tokens {
+            if isKnown(token) {
+                if let identity = identity(of: token) { anchor = identity }
+                continue
+            }
+            guard !base.contains(token) else { continue }
+            if let last = runs.last, last.anchor == anchor {
+                runs[runs.count - 1].tokens.append(token)
+            } else {
+                runs.append((anchor, [token]))
+            }
+        }
+        var result = base
+        for run in runs.reversed() {
+            let index = run.anchor.flatMap { anchor in result.firstIndex { identity(of: $0) == anchor } }.map { $0 + 1 } ?? 0
+            result.insert(contentsOf: run.tokens, at: index)
+        }
+        return result
+    }
+
+    /// 並びの中で同じものを指すトークンの見分け方。表示と非表示の項目は同じ項目。区切り線は並びに何本もあるので見分けない。
+    private static func identity(of token: String) -> String? {
+        if token == "more" { return token }
+        let parts = token.split(separator: ":", maxSplits: 1)
+        guard parts.count == 2, parts[0] == "item" || parts[0] == "hidden" else { return nil }
+        return "item:\(parts[1])"
     }
 }

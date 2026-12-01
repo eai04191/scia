@@ -180,4 +180,37 @@ struct SettingsStorageTests {
         #expect(!reader.hasUnavailableValue(.linkBrowser))
         #expect(try self.document(in: defaults).presets.userPresets.first?.values["linkBrowser"]?.text == "inApp")
     }
+
+    /// 並びを戻すとき、知らないトークンは、戻す前の並びで前にある一番近い項目の後ろに、元の順のまま残す。その項目が戻した並びになければ先頭に置く。
+    @Test(arguments: [
+        (["item:c", "item:a", "item:b"], ["item:c", "item:x", "item:y", "item:z", "item:a", "item:b"]),
+        (["item:b", "item:a", "item:c"], ["item:b", "item:a", "item:c", "item:x", "item:y", "item:z"]),
+        (["item:a", "item:b"], ["item:x", "item:y", "item:z", "item:a", "item:b"]),
+        (["item:a", "item:b", "hidden:c"], ["item:a", "item:b", "hidden:c", "item:x", "item:y", "item:z"]),
+    ])
+    func keepsUnavailableTokensAfterNearestKnownItem(base: [String], expected: [String]) {
+        let known: Set<String> = ["item:a", "item:b", "item:c", "hidden:c"]
+        let kept = UnavailableTokens.keeping(["item:a", "item:b", "item:c", "item:x", "item:y", "item:z"], in: base, isKnown: known.contains)
+        #expect(kept == expected)
+    }
+
+    /// 知らないトークンを含むメニューの並びを「デフォルトに戻す」と、既定の並びに戻し、知らないトークンを残す。
+    @Test func resettingMenuKeepsUnavailableTokens() throws {
+        let defaults = makeDefaults()
+        let settings = AppSettings(defaults: defaults)
+        let tokens = StatusMenuItem.defaultLayout.tokens
+        let anchor = try #require(tokens.first { $0.hasPrefix("item:") })
+        var edited = tokens.filter { $0 != anchor }
+        edited.append(anchor)
+        edited.append("item:futureItem")
+        try settings.store.tryUpdateLibrary { library throws(PresetError) in
+            try library.setValue(.list(edited), forKey: "statusMenuLayout", for: .app)
+        }
+
+        settings.reset(SettingsPage.statusMenu)
+
+        var expected = tokens
+        expected.insert("item:futureItem", at: (expected.firstIndex(of: anchor) ?? 0) + 1)
+        #expect(settings.store.library.ownValue(forKey: "statusMenuLayout", in: settings.presetID) == .list(expected))
+    }
 }

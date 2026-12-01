@@ -1124,9 +1124,23 @@ public final class AppSettings {
         guard case .user = id else { return }
         store.updateLibrary { library throws(PresetError) in
             for key in keys {
-                try library.resetValue(forKey: key, in: id)
+                if let kept = Self.parentTokensKeepingUnavailable(forKey: key, in: id, library: library) {
+                    try library.setValue(.list(kept), forKey: key, in: id)
+                } else {
+                    try library.resetValue(forKey: key, in: id)
+                }
             }
         }
+    }
+
+    /// 知らないトークンを含む並びを戻すときの、親の並びに知らないトークンを残した並び。戻すと知らないトークンが消えるため（docs/settings-storage.md）。
+    /// 知らないトークンがなければnil。
+    private static func parentTokensKeepingUnavailable(forKey key: String, in id: PresetID, library: PresetLibrary) -> [String]? {
+        guard case .list(let tokens)? = library.ownValue(forKey: key, in: id), let spec = SettingKeyRegistry.spec(key), let known = spec.values,
+              tokens.contains(where: { !known.contains($0) }), case .user(let number) = id, let preset = library.userPreset(number) else { return nil }
+        let parent: [String]? = if case .list(let parentTokens)? = library.value(forKey: key, in: preset.parent) { parentTokens } else { spec.defaultTokens }
+        guard let parent else { return nil }
+        return UnavailableTokens.keeping(tokens, in: parent, isKnown: known.contains)
     }
 
     static func appearanceKey(_ item: AppearanceValue) -> String {
