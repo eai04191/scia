@@ -10,6 +10,7 @@ extension TimelineViewController {
         // ブーストでも元の投稿のIDでばらつかせ、同じ投稿はどの行でも同じ形にする。
         let media = renderValues.post.media
         content?.arrange(media.arrangement, seed: status.displayed.id, media: media)
+        content?.originServer = UserHandle.domain(ofAcct: status.displayed.account.acct)
         return content
     }
 

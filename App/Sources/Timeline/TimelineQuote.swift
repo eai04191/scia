@@ -18,7 +18,8 @@ extension TimelineViewController {
             // 注意書きを置いていなければ開く手段がないので、注意書きのある投稿では「注意書きを開いたとき」の子を出さない（docs/post-layout.mdの「部品を置かないとき」と同じ）。
             let placesSpoiler = settings.quoteLayout.parts.contains(.spoiler)
             let quoteLayout = quoteLayout(spoilerOpened: quoted.spoilerText.isEmpty || (placesSpoiler && !spoilerExpansion.isCollapsed(quoted)))
-            let media = embedMediaContent(of: quoted.mediaAttachments, cover: mediaCover(for: quoted), seed: quoted.id, layout: quoteLayout)
+            var media = embedMediaContent(of: quoted.mediaAttachments, cover: mediaCover(for: quoted), seed: quoted.id, layout: quoteLayout)
+            media?.originServer = UserHandle.domain(ofAcct: quoted.account.acct)
             let translation = translatesBody ? embedTranslation(of: TranslationSource(quoted)) : nil
             let spoiler = quoteLayout.parts.contains(.spoiler) ? spoiler(of: quoted, base: base, builder: builder, followsPostLayout: false) : nil
             var content = builder.quote(quoted, layout: quoteLayout, translation: translation, filterWarning: filterWarning(of: quoted, base: base), spoiler: spoiler, media: media, limitsCharacters: status.displayed.id != threadFocusID, base: base)

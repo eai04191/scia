@@ -2228,13 +2228,13 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
             mediaPrefetcher.prefetch([])
             return
         }
-        let attachments = ids.flatMap { id -> [MediaAttachment] in
+        let groups = ids.flatMap { id -> [(attachments: [MediaAttachment], originServer: String?)] in
             guard let indexPath = dataSource.indexPath(for: id), let contentView = collectionView.cellForItem(at: indexPath)?.contentView else { return [] }
             let post = contentView as? PostContentView
             let grids = [post?.mediaGrid, post?.embedMediaGrid, (contentView as? NotificationContentView)?.mediaGrid]
-            return grids.compactMap { $0?.content?.attachments }.flatMap { $0 }
+            return grids.compactMap { $0?.content }.map { (attachments: $0.attachments, originServer: $0.originServer) }
         }
-        mediaPrefetcher.prefetch(attachments)
+        mediaPrefetcher.prefetch(groups)
     }
 
     /// `ids`の行のうち、取り直す理由のある投稿。理由は、その行に出している部品のものだけを数える。

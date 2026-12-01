@@ -89,7 +89,7 @@ public struct UnfetchedMediaResolver: Sendable {
         return probe
     }
 
-    /// 元のサーバーの`remoteUrl`にHEADで種類と大きさを問い合わせる。設定の「元のサーバーから読み込む」がオンのときだけ呼ぶ。
+    /// 元のサーバーの`remoteUrl`にHEADで種類と大きさを問い合わせる。設定の「投稿元から自動で読み込む」がオンのときだけ呼ぶ。
     public func probeOrigin(_ attachment: MediaAttachment) async throws(CancellationError) -> Probe {
         guard let url = attachment.remoteUrl else { return .unreachable }
         let probe = try await head(of: url)
@@ -97,17 +97,99 @@ public struct UnfetchedMediaResolver: Sendable {
         return probe
     }
 
+    /// タイムラインで問い合わせた結果。
+    enum SilentResolution: Equatable, Sendable {
+        /// ビューアで何も聞かずに開ける先。
+        case open(UnfetchedMediaFile)
+        /// ビューアでボタンを出して聞くか、見せられないことを出す。
+        case needsAsking
+        /// 待てば直る失敗（通信の失敗、429、5xx）で決められなかった。`/media_proxy`が再開までの長さを示していれば、その長さ。
+        case retryLater(mediaProxyPause: Duration?)
+    }
+
+    /// 自分のサーバーと、設定の「投稿元から自動で読み込む」がオンのときと同じく元のサーバーにも問い合わせ、何も聞かずに開けるかを返す。タイムラインのタイルを描くために使う。
+    /// - Returns: 取り消されたらnil。
+    func resolveWithoutAsking(_ attachment: MediaAttachment, originServerName: String?) async -> SilentResolution? {
+        enum Answer: Sendable {
+            case info(UnfetchedMediaServer?)
+            case own(ProbeOutcome)
+            case origin(ProbeOutcome)
+        }
+        let resolver = self
+        var state = UnfetchedMediaState(attachment: attachment, asksOrigin: true, originServerName: originServerName)
+        return await withTaskGroup(of: Answer?.self) { group in
+            group.addTask {
+                do { return .info(try await resolver.ownServer(of: attachment)) } catch { return nil }
+            }
+            group.addTask {
+                do { return .own(try await resolver.headOutcome(of: attachment.url, side: "own server")) } catch { return nil }
+            }
+            if state.queriesOrigin {
+                group.addTask {
+                    do { return .origin(try await resolver.headOutcome(of: attachment.remoteUrl, side: "origin")) } catch { return nil }
+                }
+            }
+            var pending = state.queriesOrigin ? 3 : 2
+            var retriesLater = false
+            var mediaProxyPause: Duration?
+            for await answer in group {
+                guard let answer else { return nil }
+                pending -= 1
+                switch answer {
+                case .info(let info):
+                    state.receiveOwnServerInfo(info)
+                case .own(let outcome):
+                    state.receiveOwnServer(outcome.probe)
+                    if case .temporary(let retryAfter) = outcome.failure {
+                        retriesLater = true
+                        if let url = attachment.url, RetrySchedule.isMediaProxy(url) {
+                            mediaProxyPause = retryAfter
+                        }
+                    }
+                case .origin(let outcome):
+                    state.receiveOrigin(outcome.probe)
+                    if outcome.failure?.isTemporary == true {
+                        retriesLater = true
+                    }
+                }
+                if case .open(let file) = state.presentation {
+                    group.cancelAll()
+                    return .open(file)
+                }
+            }
+            guard pending == 0 else { return nil }
+            return retriesLater ? .retryLater(mediaProxyPause: mediaProxyPause) : .needsAsking
+        }
+    }
+
+    struct ProbeOutcome: Sendable {
+        let probe: Probe
+        /// 応答が2xxでなかったか、通信に失敗したときの分け方。
+        let failure: HTTPFailure?
+    }
+
+    private func headOutcome(of url: URL?, side: String) async throws(CancellationError) -> ProbeOutcome {
+        guard let url else { return ProbeOutcome(probe: .unreachable, failure: nil) }
+        let outcome = try await headOutcome(of: url)
+        Self.logger.info("unfetched media \(side, privacy: .public) \(outcome.probe.logValue, privacy: .public)")
+        return outcome
+    }
+
     private func head(of url: URL) async throws(CancellationError) -> Probe {
+        try await headOutcome(of: url).probe
+    }
+
+    private func headOutcome(of url: URL) async throws(CancellationError) -> ProbeOutcome {
         var request = URLRequest(url: url)
         request.httpMethod = "HEAD"
         do {
             // 頭だけを使い、本文の列は読まずに捨てて通信を止める。HEADの頭の`Content-Length`はファイルの大きさなので、本文を集める`data`では上限で断られる。
             let (_, response) = try await client.open(request, limit: 0, scope: .host)
-            return MediaFileHead(response: response).map(Probe.displayable) ?? .undisplayable(mimeType: response.mimeType)
+            return ProbeOutcome(probe: MediaFileHead(response: response).map(Probe.displayable) ?? .undisplayable(mimeType: response.mimeType), failure: nil)
         } catch {
             if Task.isCancelled { throw CancellationError() }
             Self.logger.info("unfetched media head failed \(String(describing: type(of: error)), privacy: .public)")
-            return .unreachable
+            return ProbeOutcome(probe: .unreachable, failure: HTTPFailure(error))
         }
     }
 }
@@ -156,7 +238,7 @@ public struct UnfetchedMediaState: Equatable, Sendable {
     public typealias Probe = UnfetchedMediaResolver.Probe
 
     public let attachment: MediaAttachment
-    /// 設定の「元のサーバーから読み込む」。オンなら開いたときに元のサーバーへも問い合わせる。
+    /// 設定の「投稿元から自動で読み込む」。オンなら開いたときに元のサーバーへも問い合わせる。
     public let asksOrigin: Bool
     /// 投稿者のハンドルのサーバー。分からなければ、元のサーバーからは読まない。
     public let originServerName: String?
@@ -325,7 +407,7 @@ public final class UnfetchedMediaMemory {
     }
 
     /// 記録した先で読む添付ファイル。記録していなければ、そのまま返す。
-    /// - Parameter asksOrigin: 設定の「元のサーバーから読み込む」。オフなら、元のサーバーから読めた先は使わず、元のサーバーへ通信しない。
+    /// - Parameter asksOrigin: 設定の「投稿元から自動で読み込む」。オフなら、元のサーバーから読めた先は使わず、元のサーバーへ通信しない。
     public func resolving(_ attachment: MediaAttachment, asksOrigin: Bool) -> MediaAttachment {
         guard let key = Self.key(of: attachment), let file = files[key], asksOrigin || file.source == .ownServer else { return attachment }
         return attachment.replacingFile(with: file.head)
@@ -338,9 +420,83 @@ public final class UnfetchedMediaMemory {
     }
 
     /// 自分のサーバーの`url`はホストと添付ファイルのIDを含むので、別のサーバーのアカウントの添付ファイルと取り違えない。
-    private static func key(of attachment: MediaAttachment) -> URL? {
+    static func key(of attachment: MediaAttachment) -> URL? {
         guard case .unknown = attachment.type else { return nil }
         return attachment.url ?? attachment.remoteUrl
+    }
+}
+
+/// 設定の「投稿元から自動で読み込む」がオンのときに、タイムラインに出た自分のサーバーにない添付ファイルを、ビューアで開いたときと同じように問い合わせる（docs/unfetched-media.md）。
+/// 何も聞かずに開ける先が分かったら記録し、タイルをその種類で再描画する。ボタンで聞くことになる応答なら記録せず、ビューアで開いたときに聞く。
+/// `/media_proxy`はIPごとに制限するため、1つずつ問い合わせ、429を受けたら再開の時刻まで同じサーバーの`/media_proxy`には問い合わせない。
+/// 問い合わせ終えた添付ファイルは、記録できなくても、アプリを起動している間は問い合わせ直さない。待てば直る失敗で決められなかったものは、次に画面に出たときに問い合わせ直す。
+@MainActor
+public final class UnfetchedMediaPreresolver {
+    public struct Request: Hashable, Sendable {
+        public let attachment: MediaAttachment
+        /// 投稿者のハンドルのサーバー。nilなら元のサーバーには問い合わせない。
+        public let originServerName: String?
+
+        public init(attachment: MediaAttachment, originServerName: String?) {
+            self.attachment = attachment
+            self.originServerName = originServerName
+        }
+    }
+
+    private let memory: UnfetchedMediaMemory
+    private let elapsed: @Sendable () -> Duration
+    private var asked: Set<URL> = []
+    /// 429で止めている、サーバーごとの`/media_proxy`（`RetrySchedule.rateLimitScope`）と、問い合わせてよくなる時刻。
+    /// 止めないと、残りの添付ファイルもそれぞれ429を受けに行き、同じ制限を数えるタイムラインのサムネイルまで読めなくなる。
+    private var pausedScopes: [String: Duration] = [:]
+    /// 初期化の終わりに作る。読み終えたときに自分へ記録させるため、自分を作ってからでないと作れない。
+    private var queue: PrefetchQueue<Request>?
+
+    /// - Parameter scope: 問い合わせの持ち主。セッションの持ち主を渡し、ログアウトしたら止める。
+    public init(resolver: UnfetchedMediaResolver, memory: UnfetchedMediaMemory, scope: TaskScope, clock: any Clock<Duration>) {
+        self.memory = memory
+        elapsed = stopwatch(on: clock)
+        // タイルに何を描くかを決めるための問い合わせなので、行に描く画像と同じ目的で送る。
+        queue = PrefetchQueue(scope: scope, purpose: .display) { [weak self] request in
+            // 同じ添付ファイルが投稿とそのブーストや引用に並ぶと、並びに重なって入る。前のものが問い合わせ終えていれば問い合わせない。
+            guard let self, self.isWaiting(request.attachment) else { return }
+            guard let resolution = await resolver.resolveWithoutAsking(request.attachment, originServerName: request.originServerName), !Task.isCancelled else { return }
+            self.finish(request.attachment, with: resolution)
+        }
+    }
+
+    /// 問い合わせ終えておらず、`/media_proxy`を止めてもいない。
+    private func isWaiting(_ attachment: MediaAttachment) -> Bool {
+        guard let key = UnfetchedMediaMemory.key(of: attachment), !asked.contains(key) else { return false }
+        guard let url = attachment.url, let scope = RetrySchedule.rateLimitScope(of: url), let until = pausedScopes[scope] else { return true }
+        return elapsed() >= until
+    }
+
+    private func finish(_ attachment: MediaAttachment, with resolution: UnfetchedMediaResolver.SilentResolution) {
+        switch resolution {
+        case .open(let file):
+            memory.remember(file, for: attachment)
+        case .needsAsking:
+            break
+        case .retryLater(let pause):
+            // 待てば直るので、問い合わせ終えたことにせず、次に画面に出たときに問い合わせ直す。
+            if let pause, let url = attachment.url, let scope = RetrySchedule.rateLimitScope(of: url) {
+                pausedScopes[scope] = max(pausedScopes[scope] ?? .zero, elapsed() + pause)
+            }
+            return
+        }
+        if let key = UnfetchedMediaMemory.key(of: attachment) {
+            asked.insert(key)
+        }
+    }
+
+    /// 問い合わせる添付ファイルを差し替える。外れた添付ファイルの問い合わせは止め、次に出たときに問い合わせ直す。
+    public func replace(with requests: some Sequence<Request>) {
+        var seen: Set<URL> = []
+        queue?.replace(with: requests.filter { request in
+            guard isWaiting(request.attachment), let key = UnfetchedMediaMemory.key(of: request.attachment), seen.insert(key).inserted else { return false }
+            return memory.resolving(request.attachment, asksOrigin: true) == request.attachment
+        })
     }
 }
 

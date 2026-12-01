@@ -32,6 +32,8 @@ final class MediaGridView: UIView {
         var stackSeed: String?
         /// 重ねるときに、写真を傾ける。falseなら、どの写真もまっすぐに置く。
         var tiltsStack = true
+        /// 添付ファイルの付いた投稿の投稿者のハンドルのサーバー。自分のサーバーにない添付ファイルを、タイムラインで元のサーバーに問い合わせるときに使う（docs/unfetched-media.md）。
+        var originServer: String?
 
         var isCovered: Bool { cover != nil }
 
@@ -557,7 +559,7 @@ final class MediaTileView: UIButton, MediaViewerSource {
     }
 
     /// 自分のサーバーにない添付ファイルは、読めた先を記録していればその種類で描く。ビューアで読めたら、出ているタイルもすぐ再描画する。
-    /// 元のサーバーから読めた先は、設定の「元のサーバーから読み込む」がオンの間だけ使う。設定が替わっても再描画する。
+    /// 元のサーバーから読めた先は、設定の「投稿元から自動で読み込む」がオンの間だけ使う。設定が替わっても再描画する。
     /// - Parameter showsAnyway: 読めた先が変わらなくても再描画する。ぼかしや隠した枚数が替わったときのため。
     private func followUnfetchedMemory(showsAnyway: Bool = false) {
         unfetchedGeneration += 1
