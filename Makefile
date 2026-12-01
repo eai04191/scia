@@ -215,7 +215,10 @@ archive: generate
 	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -configuration Release -destination 'generic/platform=iOS' -derivedDataPath $(DERIVED_DATA) -archivePath $(ARCHIVE) -allowProvisioningUpdates $(APPLE_AUTH) CURRENT_PROJECT_VERSION=$$(date -u +%Y%m%d.%H%M%S | sed -E 's/\.0+([0-9])/.\1/') archive
 
 ## アーカイブしてApp Store Connectへ上げる。処理が終わるとTestFlightに出る
-testflight: archive
+## 出せるのは、ローカルのmainの先端で、作業ツリーに変更がないときだけ（Tools/testflight-guard.sh）
+testflight:
+	@Tools/testflight-guard.sh
+	@$(MAKE) --no-print-directory archive
 	xcodebuild -exportArchive -archivePath $(ARCHIVE) -exportOptionsPlist Config/ExportOptions.plist -exportPath $(DERIVED_DATA)/export -allowProvisioningUpdates $(APPLE_AUTH)
 
 ## make testflightで上げたビルドを、処理が終わるのを待って外部テストのグループに足し、TestFlight App Reviewに出す（Tools/testflight-external.swift）
