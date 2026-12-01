@@ -743,7 +743,7 @@ extension PartLayout {
         func find(in children: [Child]) -> Child? {
             for child in children {
                 if child.node == .part(part) { return child }
-                if let found = find(in: child.inlineChildren) ?? find(in: child.node.children) { return found }
+                if let found = find(in: child.leadingInline) ?? find(in: child.trailingInline) ?? find(in: child.node.children) { return found }
             }
             return nil
         }
@@ -757,7 +757,7 @@ extension PartLayout {
 
     /// `part`を、ほかの文字のコンテナのインラインの子として置いているか。
     public func placesInline(_ part: Part) -> Bool {
-        Self.contains(root) { child in child.inlineChildren.contains { $0.node == .part(part) } }
+        Self.contains(root) { child in child.leadingInline.contains { $0.node == .part(part) } || child.trailingInline.contains { $0.node == .part(part) } }
     }
 
     /// `part`が文字のコンテナとして持つ最大文字数の決まり（`maximumCharacters`、`characterEnding`、`fadeWidth`）。最大文字数は、インラインの子として置いた部品にも効く（docs/text-container.mdの「インラインの子」）。
@@ -778,7 +778,8 @@ extension PartLayout {
     }
 
     private static func contains(_ child: Child, where predicate: (Child) -> Bool) -> Bool {
-        predicate(child) || child.inlineChildren.contains { contains($0, where: predicate) } || contains(child.node, where: predicate)
+        predicate(child) || child.leadingInline.contains { contains($0, where: predicate) } || child.trailingInline.contains { contains($0, where: predicate) }
+            || contains(child.node, where: predicate)
     }
 
     /// `removes`を満たすインラインの子を、入れ子の奥まで外した子。
