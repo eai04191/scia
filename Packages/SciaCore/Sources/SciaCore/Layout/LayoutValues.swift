@@ -375,6 +375,8 @@ extension PartLayoutTree {
 public struct LayoutStoredValue<Part: LayoutPart>: Sendable {
     public var tree: PartLayoutTree<Part>
     public var modified: Set<LayoutValueRef<Part>>
+    /// このバージョンが読めない値。読むときは既定の値にし、書くときに元の場所へ戻す（`LayoutUnavailableValues`）。
+    public var unavailableValues = LayoutUnavailableValues<Part>()
 
     public init(tree: PartLayoutTree<Part>, modified: Set<LayoutValueRef<Part>>) {
         self.tree = tree
@@ -384,7 +386,12 @@ public struct LayoutStoredValue<Part: LayoutPart>: Sendable {
     /// 保存した文字列を読む。書いてある値を変えた値にする。読めなければnil。
     /// IDのないコンテナと空白には、`prefix`と番号でIDを振る（`PartLayoutTree.assigningKeys`）。組み込みのプリセットのレイアウトは、空の`prefix`でツリーの並び順に振る。
     public init?(text: String, keyPrefix prefix: String = "", usedKeyNumber used: Int = 0) {
-        guard case .success(let read) = PostLayoutFile.readWithWrittenFields(Data(text.utf8), as: Part.self) else { return nil }
+        var source = text
+        if case .failure = PostLayoutFile.readWithWrittenFields(Data(text.utf8), as: Part.self), let separated = LayoutUnavailableValues<Part>.separating(text) {
+            source = separated.text
+            unavailableValues = separated.values
+        }
+        guard case .success(let read) = PostLayoutFile.readWithWrittenFields(Data(source.utf8), as: Part.self) else { return nil }
         tree = PartLayoutTree(read.layout).assigningKeys(prefix: prefix, used: used)
         // 部品か空白をルートに書いたレイアウトは、ツリーで縦並びに入れるので、その縦並びの分を先頭に足す。
         let written = read.layout.root.isBox ? read.written : [[]] + read.written
@@ -413,7 +420,8 @@ public struct LayoutStoredValue<Part: LayoutPart>: Sendable {
     /// 変えた値だけを書いた文字列。
     public var text: String {
         let fields = Dictionary(grouping: modified, by: \.node).mapValues { Set($0.map(\.field)) }
-        return String(decoding: PostLayoutFile.write(tree.layout) { ref in ref.flatMap { fields[$0] } ?? [] }, as: UTF8.self)
+        let written = String(decoding: PostLayoutFile.write(tree.layout) { ref in ref.flatMap { fields[$0] } ?? [] }, as: UTF8.self)
+        return unavailableValues.restoring(into: written)
     }
 
     /// 親のプリセットのレイアウトに従わせた、読むツリー。
@@ -446,9 +454,14 @@ struct LayeredLayoutValue: Sendable {
     private init<Part: LayoutPart>(_: Part.Type) {
         fileKind = Part.fileKind
         keepingUnavailable = { own, parent in
-            guard case .text(let text) = own, let stored = LayoutStoredValue<Part>(text: text),
-                  let kept = stored.tree.keepingUnavailable(in: Self.tree(parent, as: Part.self)) else { return nil }
-            return .text(LayoutStoredValue(tree: kept, modified: []).text)
+            guard case .text(let text) = own, let stored = LayoutStoredValue<Part>(text: text) else { return nil }
+            let parentTree = Self.tree(parent, as: Part.self)
+            let kept = stored.tree.keepingUnavailable(in: parentTree)
+            guard kept != nil || !stored.unavailableValues.isEmpty else { return nil }
+            let tree = kept ?? parentTree
+            var value = LayoutStoredValue(tree: tree, modified: [])
+            value.unavailableValues = stored.unavailableValues.keeping(nodes: tree.refs)
+            return .text(value.text)
         }
         resolve = { own, parent in
             guard case .text(let text) = own, let stored = LayoutStoredValue<Part>(text: text) else { return own }
@@ -462,7 +475,10 @@ struct LayeredLayoutValue: Sendable {
             let tree = childStored.resolved(over: Self.tree(removedResolved, as: Part.self))
             let refs = tree.refs
             let modified = childStored.modified.union(removedModified).filter { refs.contains($0.node) }
-            return .text(LayoutStoredValue(tree: tree, modified: modified).text)
+            var merged = LayoutStoredValue(tree: tree, modified: modified)
+            let removedUnavailable = if case .text(let text) = removed { LayoutStoredValue<Part>(text: text)?.unavailableValues ?? .init() } else { LayoutUnavailableValues<Part>() }
+            merged.unavailableValues = childStored.unavailableValues.merging(removedUnavailable).keeping(nodes: refs)
+            return .text(merged.text)
         }
     }
 

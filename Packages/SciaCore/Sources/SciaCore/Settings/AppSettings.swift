@@ -755,8 +755,12 @@ public final class AppSettings {
             saved = keyed
             let stored = PartLayoutTree(keyed.layout)
             let refs = stored.refs
-            let modified = (own?.modified ?? []).union(old.changedValues(to: keyed)).filter { refs.contains($0.node) }
-            return LayoutStoredValue(tree: stored, modified: modified)
+            let changed = old.changedValues(to: keyed)
+            let modified = (own?.modified ?? []).union(changed).filter { refs.contains($0.node) }
+            var value = LayoutStoredValue(tree: stored, modified: modified)
+            // 読めない値は、使う人が変えたものを外し、残った子の分を持ち続ける。
+            value.unavailableValues = (own?.unavailableValues ?? .init()).removing(changed).keeping(nodes: refs)
+            return value
         }
         return saved
     }
@@ -810,10 +814,13 @@ public final class AppSettings {
         let tree = own.resolved(over: parent).resetting(values, to: parent)
         // 種類を戻してグリッドでなくなったコンテナの列のように、持たなくなった値は書けないので、変えた値から外す。
         let modified = own.modified.subtracting(values).filter(tree.holds)
-        if modified.isEmpty, tree.hasSameShape(as: parent) {
+        let unavailable = own.unavailableValues.removing(values).keeping(nodes: tree.refs)
+        if modified.isEmpty, unavailable.isEmpty, tree.hasSameShape(as: parent) {
             reset(keys: [Part.presetKey])
         } else {
-            write(.text(LayoutStoredValue(tree: tree, modified: modified).text), Part.presetKey)
+            var value = LayoutStoredValue(tree: tree, modified: modified)
+            value.unavailableValues = unavailable
+            write(.text(value.text), Part.presetKey)
         }
     }
 

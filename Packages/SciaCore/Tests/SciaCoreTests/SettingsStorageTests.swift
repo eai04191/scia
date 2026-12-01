@@ -293,4 +293,51 @@ struct SettingsStorageTests {
         }
         #expect(node.object[LayoutFileCoding.unavailableNodeKey] as? String == unknownBytes.base64EncodedString())
     }
+
+    /// 知っているノードの、このバージョンが読めない値（新しいバージョンが足した揃え方など）は、既定の値で読み、保存し直しても残す。
+    /// レイアウトの全体を読めないものとして標準に戻すと、編集したときに、ほかの値まで消えるため。
+    @Test func keepsUnreadableLayoutValues() throws {
+        let defaults = makeDefaults()
+        let writer = AppSettings(defaults: defaults)
+        writer.accentColor = .orange
+        let id = writer.presetID
+        try writer.store.tryUpdateLibrary { library throws(PresetError) in
+            try library.setValue(.text(LayoutStoredValue<PostLayoutPart>.standard.text), forKey: PostLayoutPart.presetKey, in: id)
+        }
+        var document = try document(in: defaults)
+        let index = try #require(document.presets.userPresets.indices.first)
+        guard case .layout(var file)? = document.presets.userPresets[index].values[PostLayoutPart.presetKey]?.kind else {
+            Issue.record("レイアウトの値が保存されていない")
+            return
+        }
+        file.root.grid.alignment = "futureAlignment"
+        file.root.grid.children[0].visibility = "futureVisibility"
+        var value = Scia_Settings_V1_Value()
+        value.layout = file
+        document.presets.userPresets[index].values[PostLayoutPart.presetKey] = value
+        SettingsDocumentStorage.save(document, to: defaults)
+
+        let reader = AppSettings(defaults: defaults)
+        let tree = reader.layoutTree(PostLayoutPart.self)
+        #expect(tree.root.box?.alignment == LayoutStoredValue<PostLayoutPart>.standard.tree.root.box?.alignment)
+        #expect(tree.root.children.count == LayoutStoredValue<PostLayoutPart>.standard.tree.root.children.count)
+        reader.setLayoutTree(tree)
+        var saved = try self.document(in: defaults)
+        guard case .layout(let kept)? = saved.presets.userPresets.first?.values[PostLayoutPart.presetKey]?.kind else {
+            Issue.record("レイアウトの値が保存されていない")
+            return
+        }
+        #expect(kept.root.grid.alignment == "futureAlignment")
+        #expect(kept.root.grid.children[0].visibility == "futureVisibility")
+
+        let rootRef = try #require(tree.root.ref)
+        reader.resetLayoutValues([LayoutValueRef(node: rootRef, field: .alignment)])
+        saved = try self.document(in: defaults)
+        guard case .layout(let reset)? = saved.presets.userPresets.first?.values[PostLayoutPart.presetKey]?.kind else {
+            Issue.record("レイアウトの値が保存されていない")
+            return
+        }
+        #expect(reset.root.grid.alignment != "futureAlignment")
+        #expect(reset.root.grid.children[0].visibility == "futureVisibility")
+    }
 }
