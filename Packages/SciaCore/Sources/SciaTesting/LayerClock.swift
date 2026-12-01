@@ -19,6 +19,8 @@ public final class LayerClock {
     private static let endedMargin: TimeInterval = 1e-6
 
     private let layer: CALayer
+    /// 最後に進めたコマで、RunLoopを流し終えたあとに数えた動き。続けて進めるときに、層を数え直さずに使う。
+    private var census = Census()
 
     /// `layer`とその中の動きの時間を止める。
     public init(freezing layer: CALayer) {
@@ -37,7 +39,7 @@ public final class LayerClock {
         var remaining = seconds
         var first = true
         repeat {
-            let length = min(Self.frame * Double(first ? 1 : framesUntilNextEnd()), remaining)
+            let length = min(Self.frame * Double(first ? 1 : framesUntilNextEnd(census)), remaining)
             first = false
             try await step(by: length)
             remaining -= length
@@ -70,9 +72,9 @@ public final class LayerClock {
                 Issue.record("動きが止まらないまま、固まったとみなす上限を過ぎました: \(Self.finiteAnimations(in: layer))", sourceLocation: sourceLocation)
                 throw WaitHang()
             }
-            try await step(by: Self.frame * Double(first ? 1 : framesUntilNextEnd()))
+            try await step(by: Self.frame * Double(first ? 1 : framesUntilNextEnd(census)))
             first = false
-            quietFrames = Self.finiteAnimations(in: layer).isEmpty ? quietFrames + 1 : 0
+            quietFrames = census.hasFinite ? 0 : quietFrames + 1
         }
     }
 
@@ -86,7 +88,7 @@ public final class LayerClock {
                 Issue.record("条件を満たさないまま、固まったとみなす上限を過ぎました", sourceLocation: sourceLocation)
                 throw WaitHang()
             }
-            try await step(by: Self.frame * Double(first ? 1 : framesUntilNextEnd()))
+            try await step(by: Self.frame * Double(first ? 1 : framesUntilNextEnd(Self.census(of: layer, at: now))))
             first = false
         }
     }
@@ -98,21 +100,9 @@ public final class LayerClock {
     /// 呼び出しの最初のコマは飛ばさない。呼ぶ前にメインキューに入った処理は、最初のコマで流れるまで動きを始めておらず、飛ばすと始まりがずれるため。
     /// 足したばかりの動きは、次にCATransactionをコミットした時点から始まり、それまで始まりの時間（`beginTime`）が0のままになる。
     /// そのまま飛ばすと、動きの始まりが飛んだ先にずれるので、始まりの決まっていない動きがあるうちは、1コマずつ進めたときと同じく1コマだけ進めて始まりを決める。
-    private func framesUntilNextEnd() -> Int {
-        guard !Self.hasUnstartedAnimations(in: layer), let remaining = Self.timeUntilEnd(in: layer, at: now, root: layer, latest: false) else { return 1 }
+    private func framesUntilNextEnd(_ census: Census) -> Int {
+        guard !census.hasUnstarted, let remaining = census.nextEnd else { return 1 }
         return max(1, Int(((remaining + Self.endedMargin) / Self.frame).rounded(.up)))
-    }
-
-    /// 始まりの時間が0の、終わりのある動きがあるか。止めた直後の時間0にコミットした動きも含むが、そのときは1コマずつ進めるだけで、結果は変わらない。
-    private static func hasUnstartedAnimations(in layer: CALayer) -> Bool {
-        #if canImport(UIKit)
-        if layer.delegate is UIActivityIndicatorView || layer.delegate is UIRefreshControl { return false }
-        #endif
-        let own = (layer.animationKeys() ?? []).contains { key in
-            guard let animation = layer.animation(forKey: key) else { return false }
-            return isFinite(animation) && animation.beginTime == 0
-        }
-        return own || (layer.sublayers ?? []).contains(where: hasUnstartedAnimations(in:))
     }
 
     /// `time`（止めた層の時間）のあとに終わる、終わりのある動きのうち、いちばん早く終わるもの（`latest`なら、いちばん遅く終わるもの）までの長さ。終わるのを待たない動き（`finiteAnimations`に含めないもの）は見ない。
@@ -151,7 +141,11 @@ public final class LayerClock {
         do {
             try await waitUntil {
                 try await waitUntilMainRunLoopIsIdle()
-                guard !Self.endedAnimations(in: layer, at: now).isEmpty else { return true }
+                let census = Self.census(of: layer, at: now)
+                guard census.hasEnded else {
+                    self.census = census
+                    return true
+                }
                 deliverEndedAnimations()
                 return false
             }
@@ -191,6 +185,41 @@ public final class LayerClock {
             return isFinite(animation)
         }
         return own.map { "\(ownerName(of: layer)).\($0)" } + (layer.sublayers ?? []).flatMap(finiteAnimations(in:))
+    }
+
+    /// 層の中の動きを1回たどって数えたもの。コマごとに、終わったのに外れていない動きがあるか、終わりのある動きがあるか、次の終わりまでの長さを、別々にたどらずに見る。
+    /// 終わったかは`endedAnimations`、終わりのある動きは`finiteAnimations`、始まりの決まっていない動きは`framesUntilNextEnd`、次の終わりは`timeUntilEnd`と同じ決まりで数える。
+    private struct Census {
+        var hasEnded = false
+        var hasFinite = false
+        var hasUnstarted = false
+        var nextEnd: TimeInterval?
+    }
+
+    private static func census(of layer: CALayer, at time: TimeInterval) -> Census {
+        var census = Census()
+        count(layer, at: time, root: layer, waitsForEnd: true, into: &census)
+        return census
+    }
+
+    /// `waitsForEnd`がfalseの層（`finiteAnimations`に含めない層とその中）では、終わったのに外れていない動きだけを数える。
+    private static func count(_ layer: CALayer, at time: TimeInterval, root: CALayer, waitsForEnd: Bool, into census: inout Census) {
+        var waitsForEnd = waitsForEnd
+        #if canImport(UIKit)
+        if layer.delegate is UIActivityIndicatorView || layer.delegate is UIRefreshControl { waitsForEnd = false }
+        #endif
+        let local = layer.convertTime(time, from: root)
+        for key in layer.animationKeys() ?? [] {
+            guard let animation = layer.animation(forKey: key), isFinite(animation) else { continue }
+            let end = animation.beginTime + activeDuration(of: animation)
+            if animation.isRemovedOnCompletion, end <= local - endedMargin { census.hasEnded = true }
+            guard waitsForEnd else { continue }
+            census.hasFinite = true
+            if animation.beginTime == 0 { census.hasUnstarted = true }
+            let remaining = end - local
+            if remaining > 0 || animation.isRemovedOnCompletion { census.nextEnd = min(census.nextEnd ?? remaining, remaining) }
+        }
+        for sublayer in layer.sublayers ?? [] { count(sublayer, at: time, root: root, waitsForEnd: waitsForEnd, into: &census) }
     }
 
     /// `time`（止めた層の時間）より`endedMargin`以上前に終わったのに、まだ外れていない動きと、その始まりと終わりの時間。終わりの処理が呼ばれると外れる。終わっても残す動き（`isRemovedOnCompletion`がfalse）は含めない。
