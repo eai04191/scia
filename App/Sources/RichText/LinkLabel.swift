@@ -68,11 +68,12 @@ final class LinkLabel: EmojiLabel {
     }
 
     /// 今の幅で、長い本文を切っている。
-    /// 幅が決まる前（新しく作った行に中身を入れたとき）は、先に並べた幅で決める。幅0のコンテナは幅を限らずに並べるため、
-    /// 1段落の長い本文を1行と数えて切らないと決めるうえ、並べ直す分だけメインスレッドで時間がかかる。先に並べていなければ、今までどおり幅0で決める。
+    /// 幅が決まる前（新しく作った行に中身を入れたとき）は、先に並べた幅で決め、先に並べてもいなければ切っていないとみなす。
+    /// 幅0のコンテナは幅を限らずに並べるため、1段落の長い本文を1行と数えて切らないと決めるうえ、並べ直す分だけメインスレッドで時間がかかる。
+    /// 読み上げの要素を作る行（投稿、通知、引用のカード）は、並べたあとに今の幅でもう一度確かめる。
     var isTruncatedByLength: Bool {
-        let width = bounds.width > 0 ? bounds.width : preparedLayoutWidth ?? bounds.width
-        return truncation != nil && lineLimit(forWidth: width) > 0
+        guard truncation != nil, let width = bounds.width > 0 ? bounds.width : preparedLayoutWidth else { return false }
+        return lineLimit(forWidth: width) > 0
     }
 
     /// 「続きを読む」の枠。ラベルの座標で返す。切っていなければnil。「外観」の「投稿」のプレビューで示すのに使う。

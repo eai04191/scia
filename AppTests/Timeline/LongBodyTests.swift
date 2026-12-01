@@ -44,6 +44,27 @@ struct LongBodyTests {
         #expect(post(in: harness, of: exact.id)?.postBody.isBodyTruncated == false)
     }
 
+    /// 新しく作った行に切る本文を入れても、並べたあとの読み上げで「続きを読む」を選べる。
+    /// 幅が決まる前は、切っているかを測らずに切っていないとみなすので、並べたあとに今の幅でもう一度確かめないと、読み上げに出ない。
+    @Test func newRowOffersReadMoreToVoiceOverAfterLayout() throws {
+        let harness = try TimelineHarness()
+        defer { harness.tearDown() }
+        let statuses = StatusFactory.make(count: 10, startingAt: 1_000)
+        let status = long(statuses[0])
+        harness.setStatuses([status] + statuses.dropFirst())
+        let view = try #require(configuration(in: harness, of: status.id)?.makeContentView() as? PostContentView)
+        func offersReadMore() -> Bool {
+            (view.accessibilityElements?.first as? UIAccessibilityElement)?.accessibilityCustomActions?.contains { $0.name == ReadMoreButton.title } == true
+        }
+        #expect(!offersReadMore(), "幅が決まる前に、切っているかを測っています")
+
+        view.frame = CGRect(x: 0, y: 0, width: harness.collectionView.bounds.width, height: 2_000)
+        view.layoutIfNeeded()
+
+        #expect(view.postBody.isBodyTruncated)
+        #expect(offersReadMore(), "並べたあとの読み上げに「続きを読む」がありません")
+    }
+
     /// 広げると全文になり、選択した行の画面上の位置は動かず、下の行が下がる。
     @Test func expandingKeepsRowPositionAndPushesRowsBelow() throws {
         let harness = try TimelineHarness()
