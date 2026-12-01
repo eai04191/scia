@@ -28,7 +28,11 @@ enum SettingsValueCoding {
         switch value {
         case .bool(let bool): stored.boolValue = bool
         case .number(let number): stored.number = number
-        case .list(let list): stored.tokens = Scia_Settings_V1_TokenList.with { $0.tokens = list }
+        case .list(let list):
+            // 前の並びの知らないフィールドを残すため、前のメッセージのトークンだけを変える。
+            var tokens = if case .tokens(let previous)? = previous?.kind { previous } else { Scia_Settings_V1_TokenList() }
+            tokens.tokens = list
+            stored.tokens = tokens
         case .null: stored.none = Scia_Settings_V1_Empty()
         case .text(let text):
             guard LayeredLayoutValue.of(key) != nil else {

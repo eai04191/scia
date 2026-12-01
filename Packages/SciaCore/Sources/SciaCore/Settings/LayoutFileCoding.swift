@@ -308,9 +308,10 @@ enum LayoutFileCoding {
     // MARK: 知らないフィールドを移す
 
     /// 前に保存していたレイアウトの、このバージョンが知らないフィールドを、新しいレイアウトの、対応する部品とコンテナに移す。
+    /// 移す先がすでに知らないフィールドを持っていれば、両方を残し、同じ番号のフィールドは`old`のものを後ろに置いて優先させる。
     /// 部品は種類の名前、コンテナと空白はIDで、同じものとみなす。どちらもレイアウトの中で重ならない。
     static func carryUnknownFields(into file: inout Scia_Settings_V1_LayoutFile, from old: Scia_Settings_V1_LayoutFile) {
-        file.unknownFields = old.unknownFields
+        file.unknownFields = merged(file.unknownFields, old.unknownFields)
         var olds: [String: Scia_Settings_V1_LayoutNode] = [:]
         func collect(_ node: Scia_Settings_V1_LayoutNode) {
             if let identity = identity(of: node) { olds[identity] = node }
@@ -319,13 +320,13 @@ enum LayoutFileCoding {
         collect(old.root)
         func carry(_ node: inout Scia_Settings_V1_LayoutNode) {
             if let identity = identity(of: node), let old = olds[identity] {
-                node.unknownFields = old.unknownFields
+                node.unknownFields = merged(node.unknownFields, old.unknownFields)
                 if node.hasStack, old.hasStack { carryStack(&node.stack, from: old.stack) }
                 if node.hasGrid, old.hasGrid { carryGrid(&node.grid, from: old.grid) }
-                if node.hasLength, old.hasLength { node.length.unknownFields = old.length.unknownFields }
-                if node.hasPadding, old.hasPadding { node.padding.unknownFields = old.padding.unknownFields }
-                if node.hasLineLimit, old.hasLineLimit { node.lineLimit.unknownFields = old.lineLimit.unknownFields }
-                if node.hasInlineGap, old.hasInlineGap { node.inlineGap.unknownFields = old.inlineGap.unknownFields }
+                if node.hasLength, old.hasLength { node.length.unknownFields = merged(node.length.unknownFields, old.length.unknownFields) }
+                if node.hasPadding, old.hasPadding { node.padding.unknownFields = merged(node.padding.unknownFields, old.padding.unknownFields) }
+                if node.hasLineLimit, old.hasLineLimit { node.lineLimit.unknownFields = merged(node.lineLimit.unknownFields, old.lineLimit.unknownFields) }
+                if node.hasInlineGap, old.hasInlineGap { node.inlineGap.unknownFields = merged(node.inlineGap.unknownFields, old.inlineGap.unknownFields) }
             }
             for index in node.stack.children.indices { carry(&node.stack.children[index]) }
             for index in node.grid.children.indices { carry(&node.grid.children[index]) }
@@ -336,22 +337,42 @@ enum LayoutFileCoding {
     }
 
     private static func carryStack(_ stack: inout Scia_Settings_V1_LayoutStack, from old: Scia_Settings_V1_LayoutStack) {
-        stack.unknownFields = old.unknownFields
-        if stack.hasGap, old.hasGap { stack.gap.unknownFields = old.gap.unknownFields }
-        if stack.hasOverflow, old.hasOverflow { stack.overflow.unknownFields = old.overflow.unknownFields }
+        stack.unknownFields = merged(stack.unknownFields, old.unknownFields)
+        if stack.hasGap, old.hasGap { stack.gap.unknownFields = merged(stack.gap.unknownFields, old.gap.unknownFields) }
+        if stack.hasOverflow, old.hasOverflow { stack.overflow.unknownFields = merged(stack.overflow.unknownFields, old.overflow.unknownFields) }
     }
 
     private static func carryGrid(_ grid: inout Scia_Settings_V1_LayoutGrid, from old: Scia_Settings_V1_LayoutGrid) {
-        grid.unknownFields = old.unknownFields
+        grid.unknownFields = merged(grid.unknownFields, old.unknownFields)
         if grid.hasColumns, old.hasColumns {
-            grid.columns.unknownFields = old.columns.unknownFields
+            grid.columns.unknownFields = merged(grid.columns.unknownFields, old.columns.unknownFields)
             for index in grid.columns.lengths.indices where old.columns.lengths.indices.contains(index) {
-                grid.columns.lengths[index].unknownFields = old.columns.lengths[index].unknownFields
+                grid.columns.lengths[index].unknownFields = merged(grid.columns.lengths[index].unknownFields, old.columns.lengths[index].unknownFields)
             }
         }
-        if grid.hasColumnGap, old.hasColumnGap { grid.columnGap.unknownFields = old.columnGap.unknownFields }
-        if grid.hasRowGap, old.hasRowGap { grid.rowGap.unknownFields = old.rowGap.unknownFields }
-        if grid.hasOverflow, old.hasOverflow { grid.overflow.unknownFields = old.overflow.unknownFields }
+        if grid.hasColumnGap, old.hasColumnGap { grid.columnGap.unknownFields = merged(grid.columnGap.unknownFields, old.columnGap.unknownFields) }
+        if grid.hasRowGap, old.hasRowGap { grid.rowGap.unknownFields = merged(grid.rowGap.unknownFields, old.rowGap.unknownFields) }
+        if grid.hasOverflow, old.hasOverflow { grid.overflow.unknownFields = merged(grid.overflow.unknownFields, old.overflow.unknownFields) }
+    }
+
+    /// 2つの知らないフィールドを合わせる。同じ番号のフィールドは、読むときに後ろが優先されるので、`second`を後ろに置く。
+    private static func merged(_ first: UnknownStorage, _ second: UnknownStorage) -> UnknownStorage {
+        guard !first.data.isEmpty else { return second }
+        guard !second.data.isEmpty, first != second else { return first }
+        return (try? Scia_Settings_V1_Empty(serializedBytes: first.data + second.data))?.unknownFields ?? second
+    }
+
+    /// レイアウトのどこかに、このバージョンが知らないフィールドがあるか。
+    static func hasUnknownFields(_ file: Scia_Settings_V1_LayoutFile) -> Bool {
+        func hasUnknown(_ node: Scia_Settings_V1_LayoutNode) -> Bool {
+            let parts: [UnknownStorage] = [
+                node.unknownFields, node.stack.unknownFields, node.stack.gap.unknownFields, node.stack.overflow.unknownFields,
+                node.grid.unknownFields, node.grid.columns.unknownFields, node.grid.columnGap.unknownFields, node.grid.rowGap.unknownFields,
+                node.grid.overflow.unknownFields, node.length.unknownFields, node.padding.unknownFields, node.lineLimit.unknownFields, node.inlineGap.unknownFields,
+            ] + node.grid.columns.lengths.map(\.unknownFields)
+            return parts.contains { !$0.data.isEmpty } || (node.stack.children + node.grid.children + node.leading + node.trailing).contains(where: hasUnknown)
+        }
+        return !file.unknownFields.data.isEmpty || hasUnknown(file.root)
     }
 
     private static func identity(of node: Scia_Settings_V1_LayoutNode) -> String? {

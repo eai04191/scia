@@ -359,7 +359,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
             tree.replace(parent)
             // 部品のなくなったグリッドは、ほかのコンテナと同じく残さない。
             tree.pruneEmptyBoxes()
-            if Self.parts(in: tree.root).isEmpty { tree.root.children = [] }
+            if Self.parts(in: tree.root).isEmpty, !Self.containsUnavailable(tree.root) { tree.root.children = [] }
             return tree.validated()
         }
         guard tree.take(id) != nil else { return nil }
@@ -367,24 +367,26 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
     }
 
     /// 親のレイアウトに戻すときに、このツリーの知らないノードを`parent`に残したツリー（docs/settings-storage.md）。知らないノードがなければnil。
-    /// 知らないノードは、このツリーでその前（ルートから並びの順にたどった順）にある一番近い知っているノードの後ろに、元の順のまま入れる。
-    /// そのノードが`parent`になければ、ルートの先頭に入れる。`parent`にすでにある知らないノードは入れない。
+    /// 知らないノードは、このツリーで同じコンテナの中のその前にある一番近い知っているノードの後ろに、元の順のまま入れる。前に知っているノードがなければ、同じコンテナの先頭に入れる。
+    /// そのノードかコンテナが`parent`になければ、ルートの先頭に入れる。`parent`にすでにある知らないノードは入れない。
     func keepingUnavailable(in parent: PartLayoutTree) -> PartLayoutTree? {
-        var runs: [(anchor: LayoutNodeRef<Part>?, nodes: [LayoutUnavailableNode])] = []
-        var anchor: LayoutNodeRef<Part>?
-        func collect(_ item: Item) {
-            if case .unavailable(_, let node) = item.id {
-                if let last = runs.last, last.anchor == anchor {
-                    runs[runs.count - 1].nodes.append(node)
-                } else {
-                    runs.append((anchor, [node]))
+        var runs: [(anchor: Anchor, nodes: [LayoutUnavailableNode])] = []
+        func collect(_ item: Item, isRoot: Bool) {
+            var anchor = Anchor.start(of: isRoot ? nil : item.ref)
+            for child in item.children {
+                if case .unavailable(_, let node) = child.id {
+                    if let last = runs.last, last.anchor == anchor {
+                        runs[runs.count - 1].nodes.append(node)
+                    } else {
+                        runs.append((anchor, [node]))
+                    }
+                    continue
                 }
-                return
+                if let ref = child.ref { anchor = .after(ref) }
+                collect(child, isRoot: false)
             }
-            if let ref = item.ref { anchor = ref }
-            item.children.forEach(collect)
         }
-        collect(root)
+        collect(root, isRoot: true)
         guard !runs.isEmpty else { return nil }
         var tree = parent
         let existing = Set(Self.unavailableIDs(in: parent.root).compactMap { id -> LayoutUnavailableNode? in
@@ -396,16 +398,31 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
                 defer { tree.nextBoxID += 1 }
                 return Item(id: .unavailable(tree.nextBoxID, node), box: nil, children: [], length: .fill, padding: .zero, priority: 0, excludedFromAlignment: false)
             }
-            let target = run.anchor.flatMap { anchor in Self.find(in: tree.root) { $0.ref == anchor } }
-            let location = target.flatMap { tree.location(of: $0.id) }
-            let parentID = location?.parent ?? tree.root.id
-            var index = location.map { $0.index + 1 } ?? 0
+            var parentID = tree.root.id
+            var index = 0
+            switch run.anchor {
+            case .after(let ref):
+                if let target = Self.find(in: tree.root, where: { $0.ref == ref }), let location = tree.location(of: target.id) {
+                    parentID = location.parent
+                    index = location.index + 1
+                }
+            case .start(let container):
+                if let container, let target = Self.find(in: tree.root, where: { $0.ref == container && $0.box != nil }) {
+                    parentID = target.id
+                }
+            }
             for item in items {
                 _ = tree.insert(item, into: parentID, at: index)
                 index += 1
             }
         }
         return tree
+    }
+
+    /// 知らないノードを残す場所。同じコンテナの中の、知っているノードの後ろか、コンテナの先頭。
+    private enum Anchor: Equatable {
+        case after(LayoutNodeRef<Part>)
+        case start(of: LayoutNodeRef<Part>?)
     }
 
     private static func find(in item: Item, where matches: (Item) -> Bool) -> Item? {

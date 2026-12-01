@@ -263,6 +263,23 @@ public struct PresetLibrary: Equatable, Sendable {
         return stored(number)?.values[key].flatMap { SettingsValueCoding.presetValue($0, forKey: key) }
     }
 
+    /// 読む値の保存の形に、このバージョンが知らないフィールドがあるか。あれば、知っている部分が読めても、知らない値として扱う（docs/settings-storage.md）。
+    func readValueHasUnknownFields(forKey key: String, in id: PresetID) -> Bool {
+        var current = id
+        while case .user(let number) = current {
+            guard let preset = stored(number) else { return false }
+            if let value = preset.values[key] { return !value.unknownFields.data.isEmpty }
+            current = Self.id(preset.parent)
+        }
+        return false
+    }
+
+    /// 保存したレイアウトのどこかに、このバージョンが知らないフィールドがあるか。
+    func ownLayoutHasUnknownFields(forKey key: String, in id: PresetID) -> Bool {
+        guard case .user(let number) = id, case .layout(let file)? = stored(number)?.values[key]?.kind else { return false }
+        return LayoutFileCoding.hasUnknownFields(file)
+    }
+
     /// そのプリセットが変えた項目か。値が親と同じでも、変えたものとして扱う。
     public func isModified(_ key: String, in id: PresetID) -> Bool {
         guard case .user(let number) = id else { return false }
@@ -401,7 +418,17 @@ public struct PresetLibrary: Equatable, Sendable {
         }
         let current = preset(for: owner)
         guard case .builtIn = current else { return current }
-        let created = try create(parent: current)
+        // このバージョンが知らない組み込みのプリセットを使っていれば、標準として読んでいても、作るプリセットの親はその指し方のままにする。
+        let raw: Scia_Settings_V1_PresetRef? = switch owner {
+        case .app: message.appPreset
+        case .account(let handle): message.accountPresets[handle]
+        }
+        let created: PresetID
+        if let raw, !raw.builtIn.isEmpty, BuiltInPreset(rawValue: raw.builtIn) == nil {
+            created = add(name: numberedName(from: name(of: current) ?? ""), parent: raw, values: [:])
+        } else {
+            created = try create(parent: current)
+        }
         try select(created, for: owner)
         return created
     }

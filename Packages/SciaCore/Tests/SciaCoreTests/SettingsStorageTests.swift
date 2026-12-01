@@ -357,4 +357,156 @@ struct SettingsStorageTests {
         #expect(AppSettings(defaults: defaults, settingsStorage: "feature#1").accentColor == .green)
         #expect(AppSettings(defaults: defaults, settingsStorage: "feature#2").accentColor == .orange)
     }
+
+    /// 標準のレイアウトを保存したプリセットを作り、保存したレイアウトのメッセージを返す。
+    private func savedStandardLayout(in defaults: UserDefaults) throws -> (settings: AppSettings, id: PresetID, document: Scia_Settings_V1_SettingsDocument, file: Scia_Settings_V1_LayoutFile) {
+        let settings = AppSettings(defaults: defaults)
+        settings.accentColor = .orange
+        let id = settings.presetID
+        try settings.store.tryUpdateLibrary { library throws(PresetError) in
+            try library.setValue(.text(LayoutStoredValue<PostLayoutPart>.standard.text), forKey: PostLayoutPart.presetKey, in: id)
+        }
+        let document = try document(in: defaults)
+        guard case .layout(let file)? = document.presets.userPresets.first?.values[PostLayoutPart.presetKey]?.kind else { throw StorageError.notReadable }
+        return (settings, id, document, file)
+    }
+
+    private func storedLayout(in defaults: UserDefaults, preset index: Int = 0) throws -> Scia_Settings_V1_LayoutFile {
+        guard case .layout(let file)? = try document(in: defaults).presets.userPresets[index].values[PostLayoutPart.presetKey]?.kind else { throw StorageError.notReadable }
+        return file
+    }
+
+    /// 知っているノードの中の知らないフィールドは、レイアウトを「デフォルトに戻す」ても、親のレイアウトの同じノードに残る。
+    @Test func resettingLayoutKeepsUnknownFieldsOfKnownNodes() throws {
+        let defaults = makeDefaults()
+        var (_, _, document, file) = try savedStandardLayout(in: defaults)
+        file.root = try addingUnknownField(file.root)
+        document.presets.userPresets[0].values[PostLayoutPart.presetKey]?.layout = file
+        SettingsDocumentStorage.save(document, to: defaults)
+
+        AppSettings(defaults: defaults).resetPostLayout()
+
+        #expect(try storedLayout(in: defaults).root.unknownFields == file.root.unknownFields)
+    }
+
+    /// 親のプリセットを消すと、親の知らないノードと、親子が同じノードに持つ知らないフィールドを、子のレイアウトに残す。
+    @Test func deletingParentKeepsItsUnknownLayoutData() throws {
+        let defaults = makeDefaults()
+        var (settings, parent, document, file) = try savedStandardLayout(in: defaults)
+        try settings.store.tryUpdateLibrary { library throws(PresetError) in
+            let child = try library.create(parent: parent)
+            try library.setValue(.text(LayoutStoredValue<PostLayoutPart>.standard.text), forKey: PostLayoutPart.presetKey, in: child)
+        }
+        document = try self.document(in: defaults)
+        let unknownNode = try addingUnknownField(Scia_Settings_V1_LayoutNode())
+        file.root = try addingUnknownField(file.root)
+        file.root.grid.children.append(unknownNode)
+        document.presets.userPresets[0].values[PostLayoutPart.presetKey]?.layout = file
+        SettingsDocumentStorage.save(document, to: defaults)
+
+        let reader = AppSettings(defaults: defaults)
+        try reader.store.tryUpdateLibrary { library throws(PresetError) in try library.delete(parent) }
+
+        let childFile = try storedLayout(in: defaults)
+        #expect(childFile.root.unknownFields == file.root.unknownFields)
+        #expect(childFile.root.grid.children.contains(unknownNode))
+    }
+
+    /// 並びの値の知らないフィールドは、並べ替えても残る。
+    @Test func reorderingKeepsUnknownFieldsOfTokenList() throws {
+        let defaults = makeDefaults()
+        let writer = AppSettings(defaults: defaults)
+        writer.statusMenuLayout = StatusMenuItem.defaultLayout
+        var document = try document(in: defaults)
+        let tokens = try addingUnknownField(try #require(document.presets.userPresets[0].values["statusMenuLayout"]?.tokens))
+        document.presets.userPresets[0].values["statusMenuLayout"]?.tokens = tokens
+        SettingsDocumentStorage.save(document, to: defaults)
+
+        let reader = AppSettings(defaults: defaults)
+        var elements = reader.statusMenuLayout.elements
+        elements.swapAt(0, 1)
+        reader.statusMenuLayout = MenuLayout(elements: elements)
+
+        #expect(try self.document(in: defaults).presets.userPresets[0].values["statusMenuLayout"]?.tokens.unknownFields == tokens.unknownFields)
+    }
+
+    /// 知っている値でも、保存の形に知らないフィールドがあれば、知らない値として選び直せるように出す。
+    @Test func valueWithUnknownFieldsIsUnavailable() throws {
+        let defaults = makeDefaults()
+        let writer = AppSettings(defaults: defaults)
+        writer.linkBrowser = .external
+        var document = try document(in: defaults)
+        document.presets.userPresets[0].values["linkBrowser"] = try addingUnknownField(try #require(document.presets.userPresets[0].values["linkBrowser"]))
+        SettingsDocumentStorage.save(document, to: defaults)
+
+        #expect(AppSettings(defaults: defaults).hasUnavailableValue(.linkBrowser))
+    }
+
+    /// このバージョンが知らない組み込みのプリセットを使っているときに値を変えても、作るプリセットの親はその組み込みのプリセットのまま。
+    @Test func editingKeepsUnknownBuiltInParent() throws {
+        let defaults = makeDefaults()
+        let writer = AppSettings(defaults: defaults)
+        writer.accentColor = .orange
+        var document = try document(in: defaults)
+        document.presets.appPreset.builtIn = "futurePreset"
+        document.presets.appPreset.userID = 0
+        SettingsDocumentStorage.save(document, to: defaults)
+
+        AppSettings(defaults: defaults).expandsXPosts = true
+
+        let saved = try self.document(in: defaults)
+        let created = try #require(saved.presets.userPresets.last)
+        #expect(created.parent.builtIn == "futurePreset")
+        #expect(saved.presets.appPreset.userID == created.id)
+    }
+
+    /// ユーザーの表示のルールを空にしても、知らないフィールドは残す。画面の一覧には出さない。
+    @Test func clearingUserDisplayRuleKeepsUnknownFields() throws {
+        let defaults = makeDefaults()
+        let writer = AppSettings(defaults: defaults)
+        writer.store.userDisplayRules = ["someone@example.social": UserDisplayRule(name: "名前")]
+        var document = try document(in: defaults)
+        let rule = try addingUnknownField(try #require(document.synced.userDisplayRules["someone@example.social"]))
+        document.synced.userDisplayRules["someone@example.social"] = rule
+        SettingsDocumentStorage.save(document, to: defaults)
+
+        let reader = AppSettings(defaults: defaults)
+        reader.store.userDisplayRules["someone@example.social"] = nil
+
+        #expect(try self.document(in: defaults).synced.userDisplayRules["someone@example.social"]?.unknownFields == rule.unknownFields)
+        #expect(AppSettings(defaults: defaults).store.userDisplayRules.isEmpty)
+    }
+
+    /// 知らないタブを含むタブの並びを最初の並びに戻しても、知らないタブを残す。
+    @Test func resettingTabsKeepsUnavailableTabs() throws {
+        let defaults = makeDefaults()
+        let account = "me@example.social"
+        let settings = AppSettings(defaults: defaults)
+        settings.setTabLayout(MenuLayout<TabItem>(tokens: TabItem.defaultLayout.tokens + ["item:futureTab"]), for: account)
+
+        settings.setTabLayout(TabItem.defaultLayout, for: account)
+
+        #expect(try document(in: defaults).synced.tabLayouts[account]?.tokens.contains("item:futureTab") == true)
+    }
+
+    /// グリッドの最後の部品を外しても、知らないノードは残る。
+    @Test func removingLastPartKeepsUnknownNode() throws {
+        let unknown = try addingUnknownField(Scia_Settings_V1_LayoutNode())
+        let unknownBytes: Data = try unknown.serializedBytes()
+        let text = #"{"version": 2, "root": {"grid": {"columns": ["fit"], "children": [{"part": "body"}, {"unavailable": "\#(unknownBytes.base64EncodedString())"}]}}}"#
+        let tree = try #require(LayoutStoredValue<PostLayoutPart>(text: text)).tree
+        let removed = try #require(tree.removing(.part(.body)))
+        #expect(PostLayoutTree.containsUnavailable(removed.root))
+    }
+
+    /// branchごとの保存先でアバターを外しても、共有の保存先のルールが使う画像は消さない。
+    @Test func avatarUsedByOtherStorageIsKept() throws {
+        let defaults = makeDefaults()
+        let shared = AppSettings(defaults: defaults)
+        shared.store.userDisplayRules = ["someone@example.social": UserDisplayRule(avatarFile: "abc")]
+        let branch = AppSettings(defaults: defaults, settingsStorage: "feature#1")
+        branch.store.userDisplayRules = [:]
+        #expect(branch.store.isAvatarReferencedByOtherStorages("abc"))
+        #expect(!shared.store.isAvatarReferencedByOtherStorages("abc"))
+    }
 }

@@ -152,7 +152,7 @@ public final class UserDisplayStore {
 
     private func removeUnusedUserAvatar(_ previous: String?) {
         let directory = store.userDisplayImageDirectory
-        if let previous, !store.userDisplayRules.values.contains(where: { $0.avatarFile == previous }) {
+        if let previous, !store.userDisplayRules.values.contains(where: { $0.avatarFile == previous }), !store.isAvatarReferencedByOtherStorages(previous) {
             do {
                 try FileManager.default.removeItem(at: directory.appending(fileName: SafeFileName(previous)))
             } catch {

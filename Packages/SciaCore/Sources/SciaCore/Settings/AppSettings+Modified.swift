@@ -33,7 +33,7 @@ extension AppSettings {
     /// 読んでいるプリセットのキーの値が、登録した種類と選べる値のどれでもないか。
     func hasUnavailableValue(forKey key: String) -> Bool {
         guard let value = value(key), let spec = SettingKeyRegistry.spec(key) else { return false }
-        return !spec.accepts(value)
+        return !spec.accepts(value) || store.library.readValueHasUnknownFields(forKey: key, in: presetID)
     }
 
     /// 行が変える値を、親のプリセットの値に従わせる。

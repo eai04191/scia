@@ -105,8 +105,8 @@ extension AppSettings {
         case NotificationLayoutPart.presetKey: try setLayoutDirectly(value, forKey: key, as: NotificationLayoutPart.self)
         case Self.tabLayoutDirectKey:
             guard case .list(let tokens) = value else { throw .unreadable(key: key, value: value) }
-            let vocabulary = Set(MenuLayout<TabItem>.vocabulary)
-            let unknown = tokens.filter { !vocabulary.contains($0) }
+            // タブにはリストやハッシュタグのような名前を含む項目があり、決まった語の一覧では見分けられないので、読み方で見分ける。
+            let unknown = tokens.filter { if case .unavailable = MenuLayout<TabItem>.element(from: $0) { true } else { false } }
             guard unknown.isEmpty else { throw .unknownTabItems(unknown) }
             setTabLayout(MenuLayout<TabItem>(tokens: tokens), for: account)
         case Self.showsTabMenuCustomizeDirectKey:

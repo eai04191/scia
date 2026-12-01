@@ -440,6 +440,8 @@ struct LayeredLayoutValue: Sendable {
     let fileKind: String?
     /// 自分の保存した値を親の読む値に戻すときに、知らないノードを残した値。知らないノードがなければnil（`PartLayoutTree.keepingUnavailable(in:)`）。
     let keepingUnavailable: @Sendable (_ own: PresetValue, _ parent: PresetValue?) -> PresetValue?
+    /// 親の読む値と同じレイアウトを、自分の保存する値にしたもの。保存する値の知らないフィールドを、親に戻すときにも残すのに使う。
+    let followingParent: @Sendable (_ parent: PresetValue?) -> PresetValue
 
     static func of(_ key: String) -> LayeredLayoutValue? {
         all[key]
@@ -453,6 +455,9 @@ struct LayeredLayoutValue: Sendable {
 
     private init<Part: LayoutPart>(_: Part.Type) {
         fileKind = Part.fileKind
+        followingParent = { parent in
+            .text(LayoutStoredValue(tree: Self.tree(parent, as: Part.self), modified: []).text)
+        }
         keepingUnavailable = { own, parent in
             guard case .text(let text) = own, let stored = LayoutStoredValue<Part>(text: text) else { return nil }
             let parentTree = Self.tree(parent, as: Part.self)
@@ -475,9 +480,11 @@ struct LayeredLayoutValue: Sendable {
             let tree = childStored.resolved(over: Self.tree(removedResolved, as: Part.self))
             let refs = tree.refs
             let modified = childStored.modified.union(removedModified).filter { refs.contains($0.node) }
-            var merged = LayoutStoredValue(tree: tree, modified: modified)
-            let removedUnavailable = if case .text(let text) = removed { LayoutStoredValue<Part>(text: text)?.unavailableValues ?? .init() } else { LayoutUnavailableValues<Part>() }
-            merged.unavailableValues = childStored.unavailableValues.merging(removedUnavailable).keeping(nodes: refs)
+            let removedStored: LayoutStoredValue<Part>? = if case .text(let text) = removed { LayoutStoredValue<Part>(text: text) } else { nil }
+            // 削除した親だけが持つ知らないノードは、子のレイアウトにも残す（docs/settings-storage.md）。
+            let kept = removedStored?.tree.keepingUnavailable(in: tree) ?? tree
+            var merged = LayoutStoredValue(tree: kept, modified: modified)
+            merged.unavailableValues = childStored.unavailableValues.merging(removedStored?.unavailableValues ?? .init()).keeping(nodes: kept.refs)
             return .text(merged.text)
         }
     }

@@ -37,14 +37,24 @@ enum SettingsDocumentFields {
 
     // MARK: ユーザーの表示のルール
 
+    /// 知らないフィールドだけを残したルール（`stored(_:previous:)`）は、知っている値がないので読まない。
     static func userDisplayRules(_ stored: [String: Scia_Settings_V1_UserDisplayRule]) -> [String: UserDisplayRule] {
-        stored.mapValues { rule in
-            UserDisplayRule(name: rule.hasName ? rule.name : nil, avatarFile: rule.hasAvatarFile ? rule.avatarFile : nil, stopsAnimation: rule.stopsAnimation)
+        stored.compactMapValues { rule in
+            let read = UserDisplayRule(name: rule.hasName ? rule.name : nil, avatarFile: rule.hasAvatarFile ? rule.avatarFile : nil, stopsAnimation: rule.stopsAnimation)
+            return read.isEmpty ? nil : read
         }
     }
 
+    /// ルールを外しても、このバージョンが知らないフィールドを持つルールは、知っているフィールドだけを消して残す。
     static func stored(_ rules: [String: UserDisplayRule], previous: [String: Scia_Settings_V1_UserDisplayRule]) -> [String: Scia_Settings_V1_UserDisplayRule] {
-        rules.reduce(into: [:]) { stored, entry in
+        let removed = previous.filter { rules[$0.key] == nil && !$0.value.unknownFields.data.isEmpty }.mapValues { rule in
+            var cleared = rule
+            cleared.clearName()
+            cleared.clearAvatarFile()
+            cleared.stopsAnimation = false
+            return cleared
+        }
+        return rules.reduce(into: removed) { stored, entry in
             var rule = previous[entry.key] ?? Scia_Settings_V1_UserDisplayRule()
             if let name = entry.value.name { rule.name = name } else { rule.clearName() }
             if let file = entry.value.avatarFile { rule.avatarFile = file } else { rule.clearAvatarFile() }

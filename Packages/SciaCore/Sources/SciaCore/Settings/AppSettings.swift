@@ -1153,7 +1153,10 @@ public final class AppSettings {
     private static func parentLayoutKeepingUnavailable(forKey key: String, in id: PresetID, library: PresetLibrary) -> PresetValue? {
         guard let layered = LayeredLayoutValue.of(key), let own = library.ownValue(forKey: key, in: id),
               case .user(let number) = id, let preset = library.userPreset(number) else { return nil }
-        return layered.keepingUnavailable(own, library.value(forKey: key, in: preset.parent))
+        let parent = library.value(forKey: key, in: preset.parent)
+        if let kept = layered.keepingUnavailable(own, parent) { return kept }
+        // 知っているノードの中の知らないフィールドは、親と同じレイアウトを保存して、対応するノードに移して残す（SettingsValueCoding）。
+        return library.ownLayoutHasUnknownFields(forKey: key, in: id) ? layered.followingParent(parent) : nil
     }
 
     /// 知らないトークンを含む並びを戻すときの、親の並びに知らないトークンを残した並び。戻すと知らないトークンが消えるため（docs/settings-storage.md）。
@@ -1637,9 +1640,19 @@ public final class SettingsStore {
     }
 
     func setTabLayout(_ layout: MenuLayout<TabItem>, for account: String) {
-        let layout = layout.keepingVisibleTab
+        var layout = layout.keepingVisibleTab
+        // 最初の並びに戻すときのように、知らないタブを持たない並びを書くときも、保存していた知らないタブを残す（docs/settings-storage.md）。
+        let previous = document.synced.tabLayouts[account] ?? Scia_Settings_V1_TokenList()
+        let isKnown = { (token: String) in
+            if case .unavailable = MenuLayout<TabItem>.element(from: token) { false } else { true }
+        }
+        if previous.tokens.contains(where: { !isKnown($0) }) {
+            layout = MenuLayout(tokens: UnavailableTokens.keeping(previous.tokens, in: layout.tokens, isKnown: isKnown))
+        }
         tabLayouts[account] = layout
-        document.synced.tabLayouts[account] = Scia_Settings_V1_TokenList.with { $0.tokens = layout.tokens }
+        var tokens = previous
+        tokens.tokens = layout.tokens
+        document.synced.tabLayouts[account] = tokens
         saveDocument()
     }
 
