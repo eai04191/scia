@@ -1126,11 +1126,21 @@ public final class AppSettings {
             for key in keys {
                 if let kept = Self.parentTokensKeepingUnavailable(forKey: key, in: id, library: library) {
                     try library.setValue(.list(kept), forKey: key, in: id)
+                } else if let kept = Self.parentLayoutKeepingUnavailable(forKey: key, in: id, library: library) {
+                    try library.setValue(kept, forKey: key, in: id)
                 } else {
                     try library.resetValue(forKey: key, in: id)
                 }
             }
         }
+    }
+
+    /// 知らないノードを含むレイアウトを戻すときの、親のレイアウトに知らないノードを残した値。戻すと知らないノードが消えるため（docs/settings-storage.md）。
+    /// 知らないノードがなければnil。
+    private static func parentLayoutKeepingUnavailable(forKey key: String, in id: PresetID, library: PresetLibrary) -> PresetValue? {
+        guard let layered = LayeredLayoutValue.of(key), let own = library.ownValue(forKey: key, in: id),
+              case .user(let number) = id, let preset = library.userPreset(number) else { return nil }
+        return layered.keepingUnavailable(own, library.value(forKey: key, in: preset.parent))
     }
 
     /// 知らないトークンを含む並びを戻すときの、親の並びに知らないトークンを残した並び。戻すと知らないトークンが消えるため（docs/settings-storage.md）。

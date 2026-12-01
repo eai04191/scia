@@ -430,6 +430,8 @@ struct LayeredLayoutValue: Sendable {
     let mergeDeleted: @Sendable (_ child: PresetValue, _ removed: PresetValue, _ removedResolved: PresetValue?) -> PresetValue
     /// レイアウトのファイルの`kind`。投稿のレイアウトはnil。
     let fileKind: String?
+    /// 自分の保存した値を親の読む値に戻すときに、知らないノードを残した値。知らないノードがなければnil（`PartLayoutTree.keepingUnavailable(in:)`）。
+    let keepingUnavailable: @Sendable (_ own: PresetValue, _ parent: PresetValue?) -> PresetValue?
 
     static func of(_ key: String) -> LayeredLayoutValue? {
         all[key]
@@ -443,6 +445,11 @@ struct LayeredLayoutValue: Sendable {
 
     private init<Part: LayoutPart>(_: Part.Type) {
         fileKind = Part.fileKind
+        keepingUnavailable = { own, parent in
+            guard case .text(let text) = own, let stored = LayoutStoredValue<Part>(text: text),
+                  let kept = stored.tree.keepingUnavailable(in: Self.tree(parent, as: Part.self)) else { return nil }
+            return .text(LayoutStoredValue(tree: kept, modified: []).text)
+        }
         resolve = { own, parent in
             guard case .text(let text) = own, let stored = LayoutStoredValue<Part>(text: text) else { return own }
             let resolved = stored.resolved(over: Self.tree(parent, as: Part.self))

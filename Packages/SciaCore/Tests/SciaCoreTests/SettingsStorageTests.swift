@@ -255,4 +255,42 @@ struct SettingsStorageTests {
         }
         #expect(saved.root.grid.children[1] == unknown)
     }
+
+    /// 知らないノードを含むレイアウトを「デフォルトに戻す」と、親のレイアウトに戻し、知らないノードを、前にある一番近い知っているノードの後ろに残す。
+    @Test func resettingLayoutKeepsUnknownNodeAfterNearestKnownNode() throws {
+        let standard = LayoutStoredValue<PostLayoutPart>.standard
+        // 最初の2つの子を入れ替え、知らないノードを、入れ替えた後ろの子（もとの最初の子）の後ろに置く。戻すと、知らないノードはもとの最初の子の後ろへ付いていく。
+        var object = try #require(try JSONSerialization.jsonObject(with: Data(standard.text.utf8)) as? [String: Any])
+        var root = try #require(object["root"] as? [String: Any])
+        var grid = try #require(root["grid"] as? [String: Any])
+        var children = try #require(grid["children"] as? [[String: Any]])
+        children.swapAt(0, 1)
+        let unknown = try addingUnknownField(Scia_Settings_V1_LayoutNode())
+        let unknownBytes: Data = try unknown.serializedBytes()
+        children.insert([LayoutFileCoding.unavailableNodeKey: unknownBytes.base64EncodedString()], at: 2)
+        grid["children"] = children
+        root["grid"] = grid
+        object["root"] = root
+        let edited = String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self)
+        let settings = AppSettings(defaults: makeDefaults())
+        settings.accentColor = .orange
+        let id = settings.presetID
+        try settings.store.tryUpdateLibrary { library throws(PresetError) in
+            try library.setValue(.text(edited), forKey: PostLayoutPart.presetKey, in: id)
+        }
+
+        settings.resetPostLayout()
+
+        guard case .text(let text)? = settings.store.library.ownValue(forKey: PostLayoutPart.presetKey, in: id), let kept = LayoutStoredValue<PostLayoutPart>(text: text) else {
+            Issue.record("知らないノードが残っていない")
+            return
+        }
+        let firstRef = standard.tree.root.children.first?.ref
+        #expect(kept.tree.root.children.first?.ref == firstRef)
+        guard case .unavailable(_, let node) = kept.tree.root.children[1].id else {
+            Issue.record("知らないノードが、前にあった子の後ろにない")
+            return
+        }
+        #expect(node.object[LayoutFileCoding.unavailableNodeKey] as? String == unknownBytes.base64EncodedString())
+    }
 }

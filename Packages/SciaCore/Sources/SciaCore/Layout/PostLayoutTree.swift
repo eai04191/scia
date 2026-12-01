@@ -366,6 +366,56 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         return tree.validated()
     }
 
+    /// 親のレイアウトに戻すときに、このツリーの知らないノードを`parent`に残したツリー（docs/settings-storage.md）。知らないノードがなければnil。
+    /// 知らないノードは、このツリーでその前（ルートから並びの順にたどった順）にある一番近い知っているノードの後ろに、元の順のまま入れる。
+    /// そのノードが`parent`になければ、ルートの先頭に入れる。`parent`にすでにある知らないノードは入れない。
+    func keepingUnavailable(in parent: PartLayoutTree) -> PartLayoutTree? {
+        var runs: [(anchor: LayoutNodeRef<Part>?, nodes: [LayoutUnavailableNode])] = []
+        var anchor: LayoutNodeRef<Part>?
+        func collect(_ item: Item) {
+            if case .unavailable(_, let node) = item.id {
+                if let last = runs.last, last.anchor == anchor {
+                    runs[runs.count - 1].nodes.append(node)
+                } else {
+                    runs.append((anchor, [node]))
+                }
+                return
+            }
+            if let ref = item.ref { anchor = ref }
+            item.children.forEach(collect)
+        }
+        collect(root)
+        guard !runs.isEmpty else { return nil }
+        var tree = parent
+        let existing = Set(Self.unavailableIDs(in: parent.root).compactMap { id -> LayoutUnavailableNode? in
+            if case .unavailable(_, let node) = id { node } else { nil }
+        })
+        for run in runs.reversed() {
+            let nodes = run.nodes.filter { !existing.contains($0) }
+            let items = nodes.map { node in
+                defer { tree.nextBoxID += 1 }
+                return Item(id: .unavailable(tree.nextBoxID, node), box: nil, children: [], length: .fill, padding: .zero, priority: 0, excludedFromAlignment: false)
+            }
+            let target = run.anchor.flatMap { anchor in Self.find(in: tree.root) { $0.ref == anchor } }
+            let location = target.flatMap { tree.location(of: $0.id) }
+            let parentID = location?.parent ?? tree.root.id
+            var index = location.map { $0.index + 1 } ?? 0
+            for item in items {
+                _ = tree.insert(item, into: parentID, at: index)
+                index += 1
+            }
+        }
+        return tree
+    }
+
+    private static func find(in item: Item, where matches: (Item) -> Bool) -> Item? {
+        if matches(item) { return item }
+        for child in item.children {
+            if let found = find(in: child, where: matches) { return found }
+        }
+        return nil
+    }
+
     /// `item`とその中の、このバージョンが知らないノード。
     static func unavailableIDs(in item: Item) -> Set<ID> {
         var ids: Set<ID> = []
