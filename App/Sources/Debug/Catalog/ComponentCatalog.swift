@@ -74,6 +74,7 @@ enum CatalogComponent: String, CaseIterable {
     case customEmojiDisplays = "custom-emoji-displays"
     case userDisplays = "user-displays"
     case mediaCache = "media-cache"
+    case popUpChoiceRow = "pop-up-choice-row"
 
     /// 検索の語が、名前かURLの名前（`rawValue`）に含まれるか。
     func matches(_ query: String) -> Bool {
@@ -135,6 +136,7 @@ enum CatalogComponent: String, CaseIterable {
         case .storage: "設定のストレージ"
         case .customEmojiDisplays: "設定の表示を変更したカスタム絵文字"
         case .userDisplays: "設定の表示を変更したユーザー"
+        case .popUpChoiceRow: "設定のメニューで選ぶ行"
         case .mediaCache: "ストレージのメディアのキャッシュ"
         }
     }
@@ -194,6 +196,7 @@ enum CatalogComponent: String, CaseIterable {
         case .storage: StorageCatalog.states()
         case .customEmojiDisplays: CustomEmojiDisplaysCatalog.states()
         case .userDisplays: UserDisplaysCatalog.states()
+        case .popUpChoiceRow: PopUpChoiceRowCatalog.states()
         case .mediaCache: StorageCatalog.mediaCacheStates()
         }
     }
@@ -246,7 +249,7 @@ enum CatalogSection: CaseIterable {
         case .profile: [.profileHeader, .profileAccent, .profileEdit]
         case .appWide: [.notices, .noticeLayout, .statusBarTicker, .operationStatus, .hdrHeadroom, .login]
         case .sheets: [.announcements, .reportSheet, .crashReport, .listMembership, .filters]
-        case .settings: [.storage, .mediaCache, .customEmojiDisplays, .userDisplays, .symbolPicker]
+        case .settings: [.storage, .mediaCache, .customEmojiDisplays, .userDisplays, .symbolPicker, .popUpChoiceRow]
         }
     }
 
