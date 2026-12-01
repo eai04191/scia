@@ -397,9 +397,9 @@ extension DraftMergeObstacle {
         case .editingTarget: "編集では返信先や引用元を変更できません。"
         case .editingPoll: "編集では投票を追加できません。"
         case .editingSchedule: "編集では予約できません。"
-        case .replyAndQuote: "返信と引用は一緒にできません。"
+        case .replyAndQuote: "返信と引用は同時にできません。"
         case .quoteWithMediaOrPoll: "引用する投稿にはメディアや投票を付けられません。"
-        case .mediaAndPoll: "メディアと投票は一緒に付けられません。"
+        case .mediaAndPoll: "メディアと投票は同時に付けられません。"
         case .differs(let item): "\(current)と\(item.title)が違います。"
         }
     }

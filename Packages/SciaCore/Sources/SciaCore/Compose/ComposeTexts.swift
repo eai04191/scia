@@ -114,9 +114,9 @@ public enum ComposeTexts {
     }
 
     /// 無効の項目に添える理由。
-    public static let unavailableWithQuote = "引用とは一緒に付けられません"
-    public static let unavailableWithPoll = "投票とは一緒に付けられません"
-    public static let unavailableWithMedia = "メディアとは一緒に付けられません"
+    public static let unavailableWithQuote = "引用とは同時に付けられません"
+    public static let unavailableWithPoll = "投票とは同時に付けられません"
+    public static let unavailableWithMedia = "メディアとは同時に付けられません"
     public static let unavailableInEdit = "編集では付けられません"
     /// リンクにタイトルを付ける項目の、本文にURLがないときの理由。
     public static let noURLInText = "本文にURLがありません"
