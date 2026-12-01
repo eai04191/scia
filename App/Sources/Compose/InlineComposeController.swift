@@ -743,12 +743,16 @@ final class InlineComposeController: NSObject, SessionOwned {
         return true
     }
 
-    /// 共有された本文を後ろに足して書き始める。本文が上限の行数に収まらなければ広げる。
-    /// 共有した本文は自分で打ったものではないので、送る前に全体を見て確かめられるようにするため。
-    /// 本文の上限は打っている途中にタイムラインを隠さないためのもので、別のアプリから戻ってきたところでは当てはまらない。
-    func beginEditing(appendingShared shared: String) {
-        model.text = SharedQuote.appending(shared, to: model.text)
-        model.noteInsertedText(shared)
+    /// 渡された下書きを入れて書き始める。足せないときと送っている間は、何もせずfalseを返す。決まりはdocs/compose.mdの「下書きを入れる」にある。
+    /// 本文が上限の行数に収まらなければ広げる。入れた本文は自分で打ったものではないので、送る前に全体を見て確かめられるようにするため。
+    /// 本文の上限は打っている途中にタイムラインを隠さないためのもので、別のアプリや別の画面から来たところでは当てはまらない。
+    /// - Parameter replacing: 今の下書きを捨ててから入れる。開いているピッカーは、`discardDraft()`と同じく閉じる。
+    func beginEditing(inserting incoming: StatusDraft, replacing: Bool) -> Bool {
+        guard !model.isPosting else { return false }
+        if replacing {
+            mediaPicker?.close(notifiesWillClose: true)
+        }
+        guard model.insert(incoming, replacing: replacing) else { return false }
         // モデルの変更が画面に届くのは少しあとなので、本文の高さを測る前に、本文をここで入れておく。
         update()
         let overflows = !isExpanded && textView.bounds.width > 0
@@ -760,6 +764,7 @@ final class InlineComposeController: NSObject, SessionOwned {
             opensExpanded = false
             toggleExpanded(byUser: false)
         }
+        return true
     }
 
     /// 返信先を付けて書き始める。
@@ -784,18 +789,6 @@ final class InlineComposeController: NSObject, SessionOwned {
         model.setQuoteTarget(status)
         update()
         beginEditing()
-    }
-
-    /// 公開範囲をダイレクトにして、`text`を本文に入れて書き始める。投稿ボタンを選択するのは使う人。
-    /// 書きかけを上書きしないよう、下書きを空に戻せる状態（書きかけがある）なら何もせずfalseを返す。
-    func startDirectMessage(_ text: String) -> Bool {
-        guard !model.isPosting, !model.canDiscardDraft, model.switchAccount(to: nil) else { return false }
-        model.choose(.direct)
-        textView.text = text
-        textViewDidChange(textView)
-        update()
-        beginEditing()
-        return true
     }
 
     /// 本文の5行の上限を外して、本文に合わせた高さまで広げる。広げていれば、本文の5行の上限がある高さに戻す。
@@ -1657,6 +1650,12 @@ final class InlineComposeController: NSObject, SessionOwned {
     /// ログアウトで外した返信先か引用元を探し終えたら、見つかった投稿を付け直すか、外したままにして投稿できるようにする。
     func resolvePendingRetarget(_ found: Status?) {
         model.resolvePendingRetarget(found)
+        update()
+    }
+
+    /// 入れた下書きの返信先か引用元を読み込み終えたら、読み込めた投稿を付けるか、外して投稿できるようにする。
+    func resolveInsertedTarget(_ found: Status?, for target: ComposeModel<UIImage>.InsertedTarget) {
+        model.resolveInsertedTarget(found, for: target)
         update()
     }
 

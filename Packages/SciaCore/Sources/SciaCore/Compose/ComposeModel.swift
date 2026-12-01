@@ -147,6 +147,16 @@ public final class ComposeModel<Thumbnail: Sendable> {
         public let isReply: Bool
     }
 
+    /// 入れた下書き（`insert`）の返信先か引用元で、IDから投稿を読み込んでいるもの。読み終えるまで投稿させない（`resolveInsertedTarget(_:for:)`）。
+    /// 読み込めるまでは、投稿欄にラベルが出ず、×で外せないため。
+    public private(set) var pendingInsertedTarget: InsertedTarget?
+
+    /// 入れた下書きの、投稿を読み込む返信先か引用元。
+    public struct InsertedTarget: Sendable, Equatable {
+        public let id: String
+        public let isReply: Bool
+    }
+
     /// 書いているアカウント。
     private var writingAccount: ComposeAccount<Thumbnail> { otherAccount ?? homeAccount }
     /// 書いているアカウントの`ComposeAccount.id`。
@@ -280,7 +290,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
 
     /// 投稿ボタンを選択できる。添付の準備が済んでいなくても、失敗したものがなければ選択でき、済むのを待ってから送る。
     public var canPost: Bool {
-        !isPosting && pendingRetarget == nil && (hasResolvedDefaults || hasChosenVisibility || editedStatus != nil)
+        !isPosting && pendingRetarget == nil && pendingInsertedTarget == nil && (hasResolvedDefaults || hasChosenVisibility || editedStatus != nil)
             && draft.canSubmit(maxCharacters: maxCharacters, charactersReservedPerURL: charactersReservedPerURL, maxMediaAttachments: maxMediaAttachments, pollLimits: pollLimits)
             && !attachments.contains { attachmentStatus(of: $0.id) == .descriptionFailed }
     }
@@ -310,14 +320,14 @@ public final class ComposeModel<Thumbnail: Sendable> {
         !isPosting && attachments.isEmpty && editedStatus == nil && !isQuoting
     }
 
-    /// 引用している。書き直している予約の引用は、引用元の投稿を持たずIDだけを持つ。
+    /// 引用している。書き直している予約の引用は、引用元の投稿を持たずIDだけを持つ。入れた下書き（`insert`）の引用も、読み込み終えるまではIDだけを持つ。
     public var isQuoting: Bool {
-        quoteTarget != nil || initialDraft.quotedStatusID != nil
+        quoteTarget != nil || draft.quotedStatusID != nil
     }
 
-    /// 返信している。書き直している予約の返信は、返信先の投稿を持たずIDだけを持つ。
+    /// 返信している。書き直している予約の返信は、返信先の投稿を持たずIDだけを持つ。入れた下書き（`insert`）の返信も、読み込み終えるまではIDだけを持つ。
     public var isReplying: Bool {
-        replyTo != nil || initialDraft.inReplyToID != nil
+        replyTo != nil || draft.inReplyToID != nil
     }
 
     /// 予約の行を足せる。Mastodonは編集の予約を受け付けないため、編集では足せない。
@@ -521,6 +531,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
     /// 保つ範囲がないので、届いた既定と新しい相手から決める。
     private func retarget(to draft: StatusDraft, replyTo: Status?, quoteTarget: Status?) {
         pendingRetarget = nil
+        pendingInsertedTarget = nil
         let typed = typedText
         let isRewriting = rewritingSchedule != nil
         let keepsSpoiler = isRewriting || (showsSpoiler && (spoilerText != initialDraft.spoilerText || initialDraft.spoilerText.isEmpty))
@@ -595,8 +606,8 @@ public final class ComposeModel<Thumbnail: Sendable> {
         return hasWrittenContent
             || !text.isEmpty
             || !spoilerText.isEmpty
-            || replyTo != nil
-            || quoteTarget != nil
+            || isReplying
+            || isQuoting
             || showsSpoiler
             || poll != nil
             || scheduledAt != nil
@@ -727,8 +738,105 @@ public final class ComposeModel<Thumbnail: Sendable> {
         return true
     }
 
+    /// `incoming`を今の下書きの後ろに足せない理由。足せればnil。決まりはdocs/compose.mdの「下書きを入れる」にある。
+    public func appendingObstacle(_ incoming: StatusDraft) -> DraftMergeObstacle? {
+        do {
+            _ = try StatusDraft(appending: incoming, to: draft)
+            return nil
+        } catch {
+            return error
+        }
+    }
+
+    /// `incoming`を下書きに入れる。決まりはdocs/compose.mdの「下書きを入れる」にある。送っている間と、足せないときは何もせずfalseを返す。
+    /// - Parameter replacing: 今の下書きを捨ててから入れる。
+    /// - Parameter media: `incoming`の添付の、端末の側で持つもの。アップロードが済んでいない添付は、これを読み込んで送る。
+    /// 返信先と引用元はIDだけを受け取る。新しく付いたら`pendingInsertedTarget`に置き、呼ぶ側が投稿を読み込んで`resolveInsertedTarget(_:for:)`に渡す。
+    @discardableResult
+    public func insert(_ incoming: StatusDraft, media: [DraftAttachment.ID: LocalMedia<Thumbnail>] = [:], replacing: Bool) -> Bool {
+        guard !isPosting else { return false }
+        if replacing {
+            // 空の下書きにも入れられない下書きなら、今の下書きを捨てずに断る。
+            guard (try? StatusDraft(appending: incoming, to: StatusDraft(), prefersIncoming: true)) != nil else { return false }
+            reset()
+        }
+        guard let merged = try? StatusDraft(appending: incoming, to: draft, prefersIncoming: replacing) else { return false }
+        let base = draft
+        let previousVisibility = visibility
+        let shown = Self.showingWrittenSpoiler(merged)
+        if shown.hasSpoiler {
+            hiddenSpoilerText = ""
+        }
+        draft = shown
+        for attachment in incoming.attachments {
+            // 端末にファイルのない添付は、予約の書き直しと同じく、サーバーのメディアで描き、再読み込みしない。
+            localMedia[attachment.id] = media[attachment.id] ?? LocalMedia(assetIdentifier: nil) { _ in throw CocoaError(.fileNoSuchFile) }
+            switch attachment.state {
+            case .uploading: startUpload(attachment.id)
+            case .processing(let serverID): startAwaitingProcessing(attachment.id, serverID: serverID)
+            case .uploaded: sendDescriptionIfNeeded(attachment.id)
+            case .failed: break
+            }
+        }
+        // 渡された公開範囲、言語、引用できる人を、あとから届く既定の値で上書きしない。
+        // 公開の範囲は狭めないので、選んだものとして扱わない。
+        if visibility != previousVisibility || incoming.visibility != .public {
+            hasChosenVisibility = true
+        }
+        if incoming.language != nil {
+            hasChosenLanguage = true
+        }
+        if incoming.quotePolicy != nil {
+            hasChosenQuotePolicy = true
+        }
+        if let id = merged.inReplyToID, id != base.inReplyToID {
+            pendingInsertedTarget = InsertedTarget(id: id, isReply: true)
+        } else if let id = merged.quotedStatusID, id != base.quotedStatusID {
+            pendingInsertedTarget = InsertedTarget(id: id, isReply: false)
+        }
+        // ログアウトで外した返信先か引用元は、入れたものに替わるので、もう探さない。
+        if pendingInsertedTarget != nil {
+            pendingRetarget = nil
+        }
+        noteInsertedText(incoming.text)
+        // 返信先と引用元が変わっても、本文が同じなら前に送った内容を再送してしまう（`submission(of:)`）ので、前に送った内容を忘れる。
+        lastSubmitted = nil
+        return true
+    }
+
+    /// 入れた下書きの返信先か引用元を読み込み終えたら呼ぶ。読み込めた投稿を付け、読み込めなければ外して、投稿できるようにする。
+    /// 読み込んでいる間に返信先を付け替えるか下書きを捨てていたら、もう待っていないので何もしない。
+    /// - Parameter found: 書いているアカウントのサーバーで読み込んだ投稿。読み込めないか引用できなければnil。
+    public func resolveInsertedTarget(_ found: Status?, for target: InsertedTarget) {
+        guard pendingInsertedTarget == target else { return }
+        pendingInsertedTarget = nil
+        if let found {
+            if target.isReply {
+                replyTo = found
+            } else {
+                quoteTarget = found
+                if let limit = StatusDraft.maxVisibility(quoting: found) {
+                    visibility = visibility.narrower(limit)
+                }
+            }
+            return
+        }
+        // 入れた公開範囲は、外したあとも広げない。書いて隠した注意書きも残す。
+        let kept = hasChosenVisibility ? visibility : nil
+        let hidden = hiddenSpoilerText
+        retarget(to: StatusDraft(), replyTo: nil, quoteTarget: nil)
+        if let kept {
+            visibility = kept
+            hasChosenVisibility = true
+        }
+        if !showsSpoiler {
+            hiddenSpoilerText = hidden
+        }
+    }
+
     /// 下書きを値ごと入れ替える。項目を1つずつ移すと、`StatusDraft`に項目が足されたときに移し忘れるため。
     private func load(_ draft: StatusDraft) {
+        pendingInsertedTarget = nil
         hiddenSpoilerText = ""
         self.draft = Self.showingWrittenSpoiler(draft)
     }
@@ -795,7 +903,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
     private func moveToAnotherServer(_ account: ComposeAccount<Thumbnail>?) {
         pendingRetarget = nil
         otherAccount = account
-        if replyTo != nil || quoteTarget != nil {
+        if isReplying || isQuoting {
             retarget(to: StatusDraft(), replyTo: nil, quoteTarget: nil)
         }
         lastSubmitted = nil

@@ -1924,7 +1924,7 @@ final class InlineComposeControllerTests {
     @Test func sharedTextFittingFiveLinesDoesNotExpand() async throws {
         defer { window.isHidden = true }
         settings.appearance.glyphLanguage = .japanese
-        composer.beginEditing(appendingShared: (1...4).map { "\($0)行目" }.joined(separator: "\n") + "\n")
+        _ = composer.beginEditing(inserting: StatusDraft(text: (1...4).map { "\($0)行目" }.joined(separator: "\n") + "\n"), replacing: false)
         try await waitUntilSettled()
 
         #expect(buttons(in: window).contains { $0.accessibilityLabel == "広げて書く" }, "5行に収まる共有の本文で広げています\n\(composer.stateDump())")
@@ -1949,7 +1949,7 @@ final class InlineComposeControllerTests {
         composer.model.text = "下書き"
         try await waitUntilSettled()
         composer.discardDraft()
-        composer.beginEditing(appendingShared: lines.joined(separator: "\n") + "\n")
+        _ = composer.beginEditing(inserting: StatusDraft(text: lines.joined(separator: "\n") + "\n"), replacing: false)
         try await clock.advance(by: 0)
         // かたまりを外す直前のコマの、最初の行の位置。
         var landing: CGPoint?
@@ -1991,7 +1991,7 @@ final class InlineComposeControllerTests {
 
         composer.endEditing()
         try await clock.advance(by: LayerClock.frame * 3)
-        composer.beginEditing(appendingShared: lines.joined(separator: "\n") + "\n")
+        _ = composer.beginEditing(inserting: StatusDraft(text: lines.joined(separator: "\n") + "\n"), replacing: false)
         try await clock.advance(by: 0)
         // かたまりを外す直前のコマの、最初の行の位置。
         var landing: CGPoint?

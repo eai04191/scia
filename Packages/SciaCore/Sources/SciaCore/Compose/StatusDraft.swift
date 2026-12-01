@@ -57,6 +57,58 @@ public struct StatusDraft: Sendable, Equatable {
         self.quotePolicy = quotePolicy
     }
 
+    /// `base`の後ろに`incoming`を足した下書き。1つの投稿にまとめられなければ、その理由を投げる。決まりはdocs/compose.mdの「下書きを入れる」にある。
+    /// どの項目もここで1つずつ入れる。構造体の中の初期化子は、すべての項目を入れないとビルドできないので、項目を足したらまとめ方も決めることになる。
+    /// 理由が複数あれば、編集の制約、組み合わせの制約、両方にあって違う項目の順に1つを投げる。
+    /// - Parameter prefersIncoming: 両方にあって違う項目は、`incoming`のほうを使う。空に戻した下書きに入れるとき、既定の言語などを渡された値で置き換えるために使う。
+    public init(appending incoming: StatusDraft, to base: StatusDraft, prefersIncoming: Bool = false) throws(DraftMergeObstacle) {
+        precondition(incoming.editing == nil, "編集はComposeModel.beginEditingで始める")
+        var differing: DraftMergeObstacle.Item?
+        // 違う項目は、ほかの制約を先に確かめるため、ひとまず`base`のほうを使う。
+        func combined<Value: Equatable>(_ base: Value?, _ incoming: Value?, _ item: DraftMergeObstacle.Item) -> Value? {
+            guard let base, let incoming, base != incoming else { return base ?? incoming }
+            if prefersIncoming { return incoming }
+            if differing == nil { differing = item }
+            return base
+        }
+        let spoilerText = combined(base.spoilerText.isEmpty ? nil : base.spoilerText, incoming.spoilerText.isEmpty ? nil : incoming.spoilerText, .spoilerText)
+        let inReplyToID = combined(base.inReplyToID, incoming.inReplyToID, .inReplyTo)
+        let quotedStatusID = combined(base.quotedStatusID, incoming.quotedStatusID, .quotedStatus)
+        let poll = combined(base.poll, incoming.poll, .poll)
+        let scheduledAt = combined(base.scheduledAt, incoming.scheduledAt, .scheduledAt)
+        let language = combined(base.language, incoming.language, .language)
+        let quotePolicy = combined(base.quotePolicy, incoming.quotePolicy, .quotePolicy)
+        let visibility = base.visibility.narrower(incoming.visibility)
+        let attachments = base.attachments + incoming.attachments
+        // 編集では、公開範囲、返信先、引用元を変えられず、予約もできない。投票は元の投票をそのまま再送するので（`StatusEditTarget.poll`）、足せない。
+        if base.editing != nil {
+            if visibility != base.visibility { throw .editingVisibility }
+            if (incoming.inReplyToID ?? base.inReplyToID) != base.inReplyToID || (incoming.quotedStatusID ?? base.quotedStatusID) != base.quotedStatusID {
+                throw .editingTarget
+            }
+            if (incoming.poll ?? base.poll) != base.poll { throw .editingPoll }
+            if scheduledAt != nil { throw .editingSchedule }
+        }
+        // Mastodonは、返信と引用、引用と添付・投票、添付と投票を一緒に付けられない。
+        if inReplyToID != nil && quotedStatusID != nil { throw .replyAndQuote }
+        if quotedStatusID != nil && (!attachments.isEmpty || poll != nil) { throw .quoteWithMediaOrPoll }
+        if !attachments.isEmpty && poll != nil { throw .mediaAndPoll }
+        if let differing { throw .differs(differing) }
+        self.text = incoming.text.isEmpty ? base.text : SharedQuote.appending(incoming.text, to: base.text)
+        self.spoilerText = spoilerText ?? ""
+        self.hasSpoiler = base.hasSpoiler || incoming.hasSpoiler
+        self.visibility = visibility
+        self.inReplyToID = inReplyToID
+        self.quotedStatusID = quotedStatusID
+        self.attachments = attachments
+        self.poll = poll
+        self.idempotencyKey = base.idempotencyKey
+        self.editing = base.editing
+        self.scheduledAt = scheduledAt
+        self.language = language
+        self.quotePolicy = quotePolicy
+    }
+
     /// 返信の下書き。返信先の投稿者と、その投稿でメンションされた相手を宛先に入れる。自分は入れない。
     /// 公開範囲は、Mastodonのweb UIと同じく、返信先と`defaultVisibility`のうち届く範囲が狭い方にする。
     /// 返信先がサーバー独自の公開範囲なら、投稿できるとは限らないため、フォロワー限定にする。
@@ -251,5 +303,27 @@ private func regex(_ pattern: String, options: NSRegularExpression.Options = [])
         return try NSRegularExpression(pattern: pattern, options: options)
     } catch {
         preconditionFailure("正規表現が不正です: \(pattern)")
+    }
+}
+
+/// 2つの下書きを1つの投稿にまとめられない理由（`StatusDraft.init(appending:to:prefersIncoming:)`）。
+public enum DraftMergeObstacle: Error, Equatable, Sendable {
+    /// 編集している投稿の公開範囲が変わる。
+    case editingVisibility
+    /// 編集している投稿の返信先か引用元が変わる。
+    case editingTarget
+    /// 編集している投稿に投票を足す。
+    case editingPoll
+    /// 編集している投稿を予約する。
+    case editingSchedule
+    case replyAndQuote
+    case quoteWithMediaOrPoll
+    case mediaAndPoll
+    /// 両方にあって違う項目。
+    case differs(Item)
+
+    /// 両方にあると、1つにまとめられない項目。
+    public enum Item: Equatable, Sendable {
+        case spoilerText, inReplyTo, quotedStatus, poll, scheduledAt, language, quotePolicy
     }
 }

@@ -130,19 +130,4 @@ struct ConfirmationTests {
         #expect(RefusalText.sharedMediaUnattachable(draft: model).message == "引用する投稿には添付できません。引用をやめてからもう一度共有してください。")
         #expect(RefusalText.droppedMediaUnattachable(draft: model).message == "引用する投稿には添付できません。引用をやめてからもう一度ドロップしてください。")
     }
-
-    @Test func sharedContentAsksWhetherToAppendOrDiscard() {
-        #expect(Confirmation.shared(.text, draft: draft()) == .proceed)
-        guard case .confirm(let text) = Confirmation.shared(.text, draft: draft(text: "書きかけ")),
-              case .confirm(let images) = Confirmation.shared(.media(allImages: true), draft: draft(text: "書きかけ"))
-        else {
-            Issue.record("確かめない")
-            return
-        }
-        #expect(text.title == "書きかけの下書きがあります")
-        #expect(text.message == "共有された文を下書きの後ろに追加するか、下書きを破棄して新しく書くかを選んでください。")
-        #expect(images.message == "共有された画像を下書きに追加するか、下書きを破棄して新しく書くかを選んでください。")
-        #expect(text.buttons.map(\.choice) == [.append, .discardAndWrite, .cancel])
-        #expect(text.buttons.map(\.title) == ["下書きに追加", "下書きを破棄して新しく書く", "キャンセル"])
-    }
 }

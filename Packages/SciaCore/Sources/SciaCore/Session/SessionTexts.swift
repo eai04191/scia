@@ -82,7 +82,7 @@ public enum SessionTexts {
     /// `scia://filter-editor?id=`で開こうとしたフィルターが、自分のフィルターにない。
     public static let filterNotFound = "フィルターが見つかりませんでした。"
 
-    /// 投稿欄で投稿するアカウントを替えたとき、替えた先のアカウントで返信先か引用元を引用できない理由。
+    /// 投稿欄で投稿するアカウントを替えたときか、入れた下書きの引用元を読み込んだときに、そのアカウントで引用元を引用できない理由。
     public static func cannotQuote(username: String) -> String {
         "@\(username)では引用元の投稿を引用できません。"
     }
@@ -100,7 +100,7 @@ public enum SessionTexts {
         public static let notificationPolicy = "通知のフィルタリングを変更できませんでした"
         public static let openStatus = "投稿を開けませんでした"
         public static let switchWritingAccount = "投稿するアカウントを替えられませんでした"
-        /// 書いていたアカウントからログアウトして投稿欄を今のアカウントに戻したとき、返信先か引用元を付け直せなかった。
+        /// 書いていたアカウントからログアウトして投稿欄を今のアカウントに戻したときか、入れた下書きの返信先か引用元を読み込んだときに、返信先か引用元を付けられなかった。
         public static func droppedTarget(isReply: Bool) -> String {
             isReply ? "返信先を外しました" : "引用元を外しました"
         }

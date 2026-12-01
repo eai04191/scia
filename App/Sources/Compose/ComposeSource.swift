@@ -27,4 +27,6 @@ struct ComposeSource {
     let quoteRules: @MainActor () -> QuoteRules
     /// ほかのサーバーの投稿を、このアカウントのサーバーでURIで探す。
     let lookup: @MainActor (Status) async -> OtherAccount.Lookup
+    /// このアカウントのサーバーの投稿を、IDで読み込む。
+    let loadStatus: @Sendable (String) async throws -> Status
 }

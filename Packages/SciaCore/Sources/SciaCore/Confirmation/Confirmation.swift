@@ -202,7 +202,7 @@ extension Confirmation where Choice == Proceed {
     /// 書きかけの投稿欄で`start`を始める前に、そのまま進むか、確かめるか、断るかを決める。
     /// 始める操作と下書きの状態の組み合わせは、ここだけで決める。画面は結果に従い、投稿欄のモデルの入口（`setReplyTarget`や`beginEditing`など）は、
     /// ここで進むと決めたものを受け付ける。別々に決めると、確かめずに進めたのにモデルが受け付けず、選択しても何も起きなくなるため。
-    /// 共有されたもので書き始めるときは、下書きに足すかも選ぶので、`shared(_:draft:)`で決める。
+    /// 下書き（共有されたものやクラッシュの報告）を入れるときは、下書きに足すかも選ぶので、`inserting(_:into:)`で決める。
     /// - Parameter now: 編集で、投票の締め切りまでの残りを見る今の日付。
     @MainActor
     public static func starting<Thumbnail>(_ start: ComposeStart, draft: ComposeModel<Thumbnail>, now: Date) -> ComposeStartDecision {
@@ -349,45 +349,73 @@ extension Confirmation where Choice == Proceed {
     }
 }
 
-/// 共有拡張から受け取ったもの。
-public enum SharedContent: Sendable {
-    /// Safariのページのタイトル、URL、選んだ文の引用など。
-    case text
-    /// 画像や動画。`allImages`なら、文言で「画像」と書く。
-    case media(allImages: Bool)
-}
-
-/// 共有されたものを、書きかけの下書きにどう入れるか。
-public enum SharedContentChoice: Hashable, Sendable {
-    /// 下書きに足す。
+/// 渡された下書きを、投稿欄の下書きにどう入れるか。
+public enum DraftInsertionChoice: Hashable, Sendable {
+    /// 下書きの後ろに足す。
     case append
-    /// 下書きを捨てて、新しく書く。
+    /// 下書きを捨てて、渡された下書きで書き始める。
     case discardAndWrite
-    /// 足さずに閉じる。受け取ったメディアを片付けるため、キャンセルでも選ぶ。
+    /// 入れずに閉じる。受け取ったメディアを片付けるため、キャンセルでも選ぶ。
     case cancel
 }
 
-extension Confirmation where Choice == SharedContentChoice {
-    /// 共有されたもので書き始める前に、書きかけの下書きがあれば、足すか、捨てて新しく書くかを聞く。
+extension Confirmation where Choice == DraftInsertionChoice {
+    /// 下書き（共有された文やメディア、クラッシュの報告など）を投稿欄に入れる前に、投稿欄が空の状態でなければ、足すか、捨てて書き始めるかを聞く。
+    /// 足せない組み合わせなら、理由を添えて、捨てて書き始めるかだけを聞く。空の状態で足せるなら聞かずに足す。決まりはdocs/compose.mdの「下書きを入れる」にある。
     /// 投稿を送っている間は、送り終えて下書きを空に戻すときに一緒に消えるので、書き始めない。
     @MainActor
-    public static func shared<Thumbnail>(_ content: SharedContent, draft: ComposeModel<Thumbnail>) -> ConfirmationDecision<SharedContentChoice> {
-        guard !draft.isPosting else { return .refuse(.sharedWhilePosting(content)) }
-        guard draft.hasWrittenContent else { return .proceed }
+    public static func inserting<Thumbnail>(_ incoming: StatusDraft, into draft: ComposeModel<Thumbnail>) -> ConfirmationDecision<DraftInsertionChoice> {
+        guard !draft.isPosting else { return .refuse(.insertingWhilePosting) }
+        let obstacle = draft.appendingObstacle(incoming)
+        guard draft.canDiscardDraft || obstacle != nil else { return .proceed }
         let isEditing = draft.editedStatus != nil
-        let destination = switch content {
-        case .text: "共有された文を\(isEditing ? "編集中の投稿" : "下書き")の後ろに追加するか"
-        case .media(let allImages): "共有された\(allImages ? "画像" : "メディア")を\(isEditing ? "編集中の投稿" : "下書き")に追加するか"
+        let current = isEditing ? "編集中の投稿" : "下書き"
+        let discard = isEditing ? "編集をやめて" : "下書きを破棄して"
+        let discardButton = Button("\(discard)書き始める", role: .destructive, choice: .discardAndWrite)
+        let cancelButton = Button("キャンセル", role: .cancel, choice: .cancel)
+        let title = isEditing ? "編集中の投稿があります" : "投稿欄に下書きがあります"
+        guard let obstacle else {
+            return .confirm(Confirmation(
+                title: title,
+                message: "\(current)に追加するか、\(discard)書き始めるかを選んでください。",
+                buttons: [Button("\(current)に追加", role: .default, choice: .append), discardButton, cancelButton]
+            ))
         }
         return .confirm(Confirmation(
-            title: isEditing ? "編集中の投稿があります" : "書きかけの下書きがあります",
-            message: "\(destination)、\(isEditing ? "編集をやめて" : "下書きを破棄して")新しく書くかを選んでください。",
-            buttons: [
-                Button(isEditing ? "編集中の投稿に追加" : "下書きに追加", role: .default, choice: .append),
-                Button(isEditing ? "編集をやめて新しく書く" : "下書きを破棄して新しく書く", role: .destructive, choice: .discardAndWrite),
-                Button("キャンセル", role: .cancel, choice: .cancel),
-            ]
+            title: title,
+            message: "\(obstacle.reason(current: current))\(discard)書き始めますか？",
+            buttons: [discardButton, cancelButton]
         ))
+    }
+}
+
+extension DraftMergeObstacle {
+    /// 足せない理由。`current`は足す先の呼び方（「下書き」「編集中の投稿」）。
+    func reason(current: String) -> String {
+        switch self {
+        case .editingVisibility: "編集では公開範囲を変更できません。"
+        case .editingTarget: "編集では返信先や引用元を変更できません。"
+        case .editingPoll: "編集では投票を追加できません。"
+        case .editingSchedule: "編集では予約できません。"
+        case .replyAndQuote: "返信と引用は一緒にできません。"
+        case .quoteWithMediaOrPoll: "引用する投稿にはメディアや投票を付けられません。"
+        case .mediaAndPoll: "メディアと投票は一緒に付けられません。"
+        case .differs(let item): "\(current)と\(item.title)が違います。"
+        }
+    }
+}
+
+extension DraftMergeObstacle.Item {
+    var title: String {
+        switch self {
+        case .spoilerText: "注意書き"
+        case .inReplyTo: "返信先"
+        case .quotedStatus: "引用元"
+        case .poll: "投票"
+        case .scheduledAt: "予約の日時"
+        case .language: "言語"
+        case .quotePolicy: "引用できる人"
+        }
     }
 }
 
@@ -432,15 +460,8 @@ extension RefusalText {
         return RefusalText(title: title, message: message)
     }
 
-    /// 投稿を送っている間に、共有されたものを受け取ったとき。
-    public static func sharedWhilePosting(_ content: SharedContent) -> RefusalText {
-        switch content {
-        case .text:
-            RefusalText(title: "共有された文で書き始められませんでした", message: "投稿を送っている間は書き始められません。送り終えてからもう一度共有してください。")
-        case .media:
-            RefusalText(title: sharedMediaFailureTitle, message: "投稿を送っている間は添付できません。送り終えてからもう一度共有してください。")
-        }
-    }
+    /// 投稿を送っている間に、下書きを入れようとしたとき。
+    public static let insertingWhilePosting = RefusalText(title: "書き始められませんでした", message: "投稿を送っている間は書き始められません。送り終えてからもう一度お試しください。")
 
     /// 再読み込みして確かめたら、引用できない投稿だったとき。
     /// - Parameter followersOnly: フォロワーだけが引用できる投稿。そうでなければ、投稿者が引用を許していない。

@@ -476,6 +476,24 @@ struct ComposeModelAccountTests {
         #expect(model.replyTo == nil)
     }
 
+    /// ログアウトで外した返信先を探している間に、返信先の付いた下書きを入れたら、探していた返信先は待たず、入れた返信先を読み込めたら投稿できる。
+    @Test func insertedTargetReplacesDroppedReplyTarget() {
+        let posted = Posted()
+        let uploads = Uploads()
+        let model = ComposeModel(tasks: TaskScope(), home: home("a", myAccountID: "1", uploads: uploads, posted: posted))
+        model.switchAccount(to: home("c", myAccountID: "3", uploads: uploads, posted: posted))
+        model.setReplyTarget(status(id: "10"))
+        model.rebind(home: home("a", myAccountID: "1", uploads: uploads, posted: posted), writing: nil)
+        model.apply(configuration: configuration, defaultVisibility: .public, defaultSensitive: nil)
+        #expect(model.pendingRetarget != nil)
+
+        #expect(model.insert(StatusDraft(text: "返信", inReplyToID: "20"), replacing: false))
+        #expect(model.pendingRetarget == nil)
+        model.resolveInsertedTarget(status(id: "20"), for: ComposeModel.InsertedTarget(id: "20", isReply: true))
+        #expect(model.replyTo?.id == "20")
+        #expect(model.canPost)
+    }
+
     /// 前の画面一式が読んでいたウィンドウのアカウントの上限と既定値は、切り替えたあとに届いても使わない。切り替えた先の既定の公開範囲を読む前に投稿させないため。
     @Test func ignoresDefaultsOfPreviousWindowAccount() async throws {
         let gate = Gate()

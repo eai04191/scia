@@ -33,7 +33,5 @@ public enum CrashReportTexts {
     public enum SendFailure {
         public static let mailTitle = "メールを開けませんでした"
         public static let mailMessage = "メールアプリを設定するかMastodonで報告してください。"
-        public static let composeTitle = "投稿欄を開けませんでした"
-        public static let composeMessage = "書きかけの投稿を投稿するか削除してください。"
     }
 }

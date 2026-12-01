@@ -2404,7 +2404,8 @@ final class SessionController {
             loadAvatarURL: { [weak self] in try? await self?.myAccount(purpose: .display).avatarStatic },
             loadCapabilities: { [session] in _ = try? await session.loadedCapabilities() },
             quoteRules: { [session] in session.capabilities.quotes },
-            lookup: { [weak self] status in await self?.lookUpOnHome(status) ?? .notFound }
+            lookup: { [weak self] status in await self?.lookUpOnHome(status) ?? .notFound },
+            loadStatus: { [client] id in try await client.status(id) }
         )
     }
 
@@ -2435,7 +2436,8 @@ final class SessionController {
             loadAvatarURL: { await account.loadedProfile()?.avatarStatic },
             loadCapabilities: { _ = try? await account.loadedCapabilities() },
             quoteRules: { account.capabilities.quotes },
-            lookup: { status in await account.lookup(status) }
+            lookup: { status in await account.lookup(status) },
+            loadStatus: { id in try await client.status(id) }
         )
     }
 
@@ -2740,11 +2742,9 @@ final class SessionController {
     }
 
     private func sendCrashReportByMastodon(_ text: String, from host: UIViewController) {
-        guard composer.startDirectMessage("@\(AppInfo.contactMastodon)\n\n\(text)") else {
-            Self.presentCrashReportAlert(title: CrashReportTexts.SendFailure.composeTitle, message: CrashReportTexts.SendFailure.composeMessage, on: host)
-            return
+        insertIntoComposer(StatusDraft(text: "@\(AppInfo.contactMastodon)\n\n\(text)", visibility: .direct)) { [weak host] in
+            host?.dismiss(animated: true)
         }
-        host.dismiss(animated: true)
     }
 
     /// 投稿をサーバーから再読み込みしたAPIの応答を、操作した画面にプッシュする。
@@ -4305,6 +4305,10 @@ final class SessionController {
         case .returned(nil, _), .kept, .followed, .discarded:
             break
         }
+        // 前の画面一式で読み込み始めた、入れた下書きの返信先か引用元は、画面一式を閉じたときに止まっているので、再読み込みする。
+        if let target = model.pendingInsertedTarget {
+            loadInsertedTarget(target)
+        }
     }
 
     /// 書いていたアカウントからログアウトして外した返信先か引用元を、このアカウントのサーバーで探して付け直す。見つからないか引用できなければ、外したことを知らせる。
@@ -4334,6 +4338,45 @@ final class SessionController {
                 reason = ErrorPresentation(error)
             }
             composer.resolvePendingRetarget(nil)
+            showFailureNotice(.interactionFailure(title: title) { [weak self] in
+                self?.presentAlert(title: title, reason: reason)
+            })
+        }
+    }
+
+    /// 入れた下書きの返信先か引用元を、書いているアカウントのサーバーでIDから読み込んで付ける。読み込めないか引用できなければ、外したことを知らせる。
+    /// 読み込み終えるまで投稿欄は投稿させない（`ComposeModel.pendingInsertedTarget`）。読み込んでいる間に返信先を付け替えるか下書きを捨てていたら、何もしない。
+    private func loadInsertedTarget(_ target: ComposeModel<UIImage>.InsertedTarget) {
+        let isReply = target.isReply
+        guard let source = composeSource(for: composer.model.writingAccountID) else {
+            composer.resolveInsertedTarget(nil, for: target)
+            return
+        }
+        writingAccountLookup.start(.action) { () -> Status in
+            // 引用できるかは、このアカウントのサーバーの引用の決まりで決めるので、読み終えてから読み込む。
+            if !isReply { await source.loadCapabilities() }
+            return try await source.loadStatus(target.id)
+        } isStillWanted: { [weak self] in
+            self?.composer.model.pendingInsertedTarget == target
+        } completion: { [weak self] result in
+            guard let self else { return }
+            let reason: ErrorPresentation
+            switch result {
+            case .success(let found):
+                if isReply {
+                    composer.resolveInsertedTarget(found, for: target)
+                    return
+                }
+                if source.quoteRules().availability(of: found)?.canQuote == true {
+                    composer.resolveInsertedTarget(found, for: target)
+                    return
+                }
+                reason = ErrorPresentation(message: SessionTexts.cannotQuote(username: source.credential.username), code: nil)
+            case .failure(let error):
+                reason = ErrorPresentation(error)
+            }
+            composer.resolveInsertedTarget(nil, for: target)
+            let title = SessionTexts.Failure.droppedTarget(isReply: isReply)
             showFailureNotice(.interactionFailure(title: title) { [weak self] in
                 self?.presentAlert(title: title, reason: reason)
             })
@@ -4523,44 +4566,52 @@ final class SessionController {
         }
     }
 
-    /// 共有拡張が作った本文（Safariのページのタイトル、URL、選んだ文の引用）で書き始める。書きかけの下書きがあれば、後ろに足すか、捨てて新しく書くかを聞く。
+    /// 共有拡張が作った本文（Safariのページのタイトル、URL、選んだ文の引用）で書き始める。投稿欄が空の状態でなければ、後ろに足すか、捨てて書き始めるかを聞く。
     /// タイムラインの上のモーダルビューを閉じる範囲は、`receiveSharedMedia(id:unreadableCount:)`と同じ。
     private func receiveSharedText(_ text: String) {
         logger.info("shared text received length=\(text.count, privacy: .public)")
-        switch Confirmation.shared(.text, draft: composer.model) {
+        insertIntoComposer(StatusDraft(text: text))
+    }
+
+    /// 渡された下書きを投稿欄に入れて書き始める。投稿欄が空の状態でなければ、足すか、捨てて書き始めるかを聞く。決まりはdocs/compose.mdの「下書きを入れる」にある。
+    /// - Parameter onInserted: 入れたあとに呼ぶ。
+    private func insertIntoComposer(_ incoming: StatusDraft, onInserted: @escaping () -> Void = {}) {
+        confirmInsertion(of: incoming) { [weak self] replacing in
+            guard let self else { return }
+            // 聞いている間に、送り始めていることがある。
+            guard composer.beginEditing(inserting: incoming, replacing: replacing) else {
+                presentRefusal(.insertingWhilePosting)
+                return
+            }
+            if let target = composer.model.pendingInsertedTarget {
+                loadInsertedTarget(target)
+            }
+            onInserted()
+        } cancel: {}
+    }
+
+    /// 下書きを投稿欄に入れる前に、投稿欄が空の状態でなければ、足すか、捨てて書き始めるかを、いちばん手前の画面で聞く。
+    /// - Parameter write: 入れるときに呼ぶ。`replacing`なら、今の下書きを捨ててから入れる。
+    /// - Parameter cancel: 入れないときに呼ぶ。送っている間で断ったときも呼ぶ。
+    private func confirmInsertion(of incoming: StatusDraft, write: @escaping (_ replacing: Bool) -> Void, cancel: @escaping () -> Void) {
+        switch Confirmation.inserting(incoming, into: composer.model) {
         case .proceed:
-            appendSharedText(text)
+            write(false)
         case .refuse(let refusal):
+            cancel()
             presentRefusal(refusal)
         case .confirm(let confirmation):
-            presentOnTop(UIAlertController(confirmation, preferredStyle: .alert) { [weak self] choice in
-                guard let self else { return }
+            presentOnTop(UIAlertController(confirmation, preferredStyle: .alert) { choice in
                 switch choice {
-                case .append:
-                    appendSharedText(text)
-                case .discardAndWrite:
-                    // 聞いている間に送り始めていたら、捨てずに、受け取った文を足さない。
-                    guard composer.discardDraft() else { return }
-                    appendSharedText(text)
-                case .cancel:
-                    break
+                case .append: write(false)
+                case .discardAndWrite: write(true)
+                case .cancel: cancel()
                 }
             }, as: .transient, animated: true)
         }
     }
 
-    /// 書き始めて、本文の後ろに足す。下書きがなくても置き換えずに足すのは、返信の宛先のように自動で入れた本文を残すため。
-    /// 足した本文が上限の行数に収まらなければ、投稿欄を広げる。
-    private func appendSharedText(_ text: String) {
-        // 下書きがあるかを聞いている間に、送り始めていることがある。
-        guard !composer.model.isPosting else {
-            presentRefusal(.sharedWhilePosting(.text))
-            return
-        }
-        composer.beginEditing(appendingShared: text)
-    }
-
-    /// 共有拡張が受け取ったメディアを、投稿欄に添付して書き始める。書きかけの下書きがあれば、足すか、捨てて新しく書くかを聞く。
+    /// 共有拡張が受け取ったメディアを、投稿欄に添付して書き始める。投稿欄が空の状態でなければ、足すか、捨てて書き始めるかを聞く。
     /// タイムラインの上のモーダルビューは、呼ぶ前に閉じて、投稿欄を見せる（`closeScreensForSharedContent(completion:)`）。
     /// 閉じると失うものがある画面（`StaysForSharedContent`や、書きかけのある画面）は閉じずにその上で聞き、投稿欄はモーダルビューの下で開く。
     /// - Parameter unreadableCount: 共有拡張が受け取れなかった件数。1件も受け取れなかったときは、受け渡しのフォルダーを作らずに開かれる。
@@ -4597,30 +4648,18 @@ final class SessionController {
             inbox.remove(id: id)
         }
         guard !media.isEmpty else { return }
-        let decision = Confirmation.shared(.media(allImages: media.allSatisfy { $0.kind == .image }), draft: composer.model)
-        switch decision {
-        case .proceed:
+        // 共有されたメディアは、サーバーの上限を読み終えてから足すので（`attachSharedMedia`）、ここでは足せるかを決めるためだけに添付を並べる。
+        let incoming = StatusDraft(attachments: media.map { _ in DraftAttachment() })
+        confirmInsertion(of: incoming) { [weak self] replacing in
+            guard let self else { return }
+            // 聞いている間に送り始めていたら、捨てずに、受け取ったものを足さない。
+            if replacing, !composer.discardDraft() {
+                discardSharedMedia(media)
+                return
+            }
             attachSharedMedia(media, unattachable: RefusalText.sharedMediaUnattachable(draft:))
-        case .refuse(let refusal):
-            discardSharedMedia(media)
-            presentRefusal(refusal)
-        case .confirm(let confirmation):
-            presentOnTop(UIAlertController(confirmation, preferredStyle: .alert) { [weak self] choice in
-                guard let self else { return }
-                switch choice {
-                case .append:
-                    attachSharedMedia(media, unattachable: RefusalText.sharedMediaUnattachable(draft:))
-                case .discardAndWrite:
-                    // 聞いている間に送り始めていたら、捨てずに、受け取ったものを足さない。
-                    guard composer.discardDraft() else {
-                        discardSharedMedia(media)
-                        return
-                    }
-                    attachSharedMedia(media, unattachable: RefusalText.sharedMediaUnattachable(draft:))
-                case .cancel:
-                    discardSharedMedia(media)
-                }
-            }, as: .transient, animated: true)
+        } cancel: { [weak self] in
+            self?.discardSharedMedia(media)
         }
     }
 
