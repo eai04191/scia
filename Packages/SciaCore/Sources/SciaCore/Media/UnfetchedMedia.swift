@@ -13,17 +13,72 @@ public struct UnfetchedMediaResolver: Sendable {
     public enum Probe: Equatable, Sendable {
         /// 2xxで、画像・動画・音声。
         case displayable(MediaFileHead)
-        /// 2xxで、それ以外の種類。
-        case undisplayable
+        /// 2xxで、それ以外の種類。値は`Content-Type`のMIMEタイプ。
+        case undisplayable(mimeType: String?)
         /// 2xx以外か、通信の失敗。
         case unreachable
     }
 
     private let client: HTTPClient
+    private let servers = ServerCache()
     private static let logger = SciaLog.logger(category: "media")
 
     public init(client: HTTPClient) {
         self.client = client
+    }
+
+    /// 自分のサーバーの名前と上限を、`url`のホストの`api/v2/instance`から読む。ホストごとに、アプリを起動している間だけキャッシュする。
+    /// 読めなければ、上限は分からないものとし、名前は`url`のホストにする。そのときは自分のサーバーも応答していないので、画面に出すのは読めなかったことだけになる。
+    public func ownServer(of attachment: MediaAttachment) async throws(CancellationError) -> UnfetchedMediaServer? {
+        guard let url = attachment.url, let host = url.host() else { return nil }
+        if let cached = await servers.server(for: host) { return cached }
+        var components = URLComponents()
+        components.scheme = url.scheme
+        components.host = host
+        components.port = url.port
+        components.path = "/api/v2/instance"
+        guard let instanceURL = components.url else { return nil }
+        do {
+            let (data, _) = try await client.data(for: URLRequest(url: instanceURL), limit: ResponseLimit.api, scope: .host)
+            let instance = try MastodonDecoder.make().decode(InstanceDocument.self, from: data)
+            let server = UnfetchedMediaServer(
+                name: instance.domain,
+                imageSizeLimit: instance.configuration?.mediaAttachments?.imageSizeLimit?.value,
+                videoSizeLimit: instance.configuration?.mediaAttachments?.videoSizeLimit?.value
+            )
+            await servers.remember(server, for: host)
+            return server
+        } catch {
+            if Task.isCancelled { throw CancellationError() }
+            Self.logger.info("unfetched media instance failed \(String(describing: type(of: error)), privacy: .public)")
+            return UnfetchedMediaServer(name: host, imageSizeLimit: nil, videoSizeLimit: nil)
+        }
+    }
+
+    private struct InstanceDocument: Decodable {
+        let domain: String
+        let configuration: Configuration?
+
+        struct Configuration: Decodable {
+            let mediaAttachments: MediaAttachments?
+        }
+
+        struct MediaAttachments: Decodable {
+            let imageSizeLimit: ServerLimit?
+            let videoSizeLimit: ServerLimit?
+        }
+    }
+
+    private actor ServerCache {
+        private var servers: [String: UnfetchedMediaServer] = [:]
+
+        func server(for host: String) -> UnfetchedMediaServer? {
+            servers[host.lowercased()]
+        }
+
+        func remember(_ server: UnfetchedMediaServer, for host: String) {
+            servers[host.lowercased()] = server
+        }
     }
 
     /// 自分のサーバーの`url`にHEADで種類と大きさを問い合わせる。`/media_proxy`は、問い合わせたときにサーバーがダウンロードし直す。
@@ -48,7 +103,7 @@ public struct UnfetchedMediaResolver: Sendable {
         do {
             // 頭だけを使い、本文の列は読まずに捨てて通信を止める。HEADの頭の`Content-Length`はファイルの大きさなので、本文を集める`data`では上限で断られる。
             let (_, response) = try await client.open(request, limit: 0, scope: .host)
-            return MediaFileHead(response: response).map(Probe.displayable) ?? .undisplayable
+            return MediaFileHead(response: response).map(Probe.displayable) ?? .undisplayable(mimeType: response.mimeType)
         } catch {
             if Task.isCancelled { throw CancellationError() }
             Self.logger.info("unfetched media head failed \(String(describing: type(of: error)), privacy: .public)")
@@ -61,29 +116,76 @@ extension UnfetchedMediaResolver.Probe {
     fileprivate var logValue: String {
         switch self {
         case .displayable(let head): "displayable kind=\(head.kind.rawValue)"
-        case .undisplayable: "undisplayable"
+        case .undisplayable(let mimeType): "undisplayable type=\(mimeType ?? "none")"
         case .unreachable: "unreachable"
         }
     }
 }
 
-/// 自分のサーバーにない添付ファイルのページに出すもの。2つの問い合わせの応答と、使う人の操作から決める（docs/unfetched-media.mdの「画面」）。
+/// 自分のサーバーの名前と、添付ファイルを受け入れる大きさの上限（docs/unfetched-media.mdの「上限」）。
+public struct UnfetchedMediaServer: Equatable, Sendable {
+    /// ログインしているアカウントのハンドルのサーバー（`api/v2/instance`の`domain`）。自分のサーバーの`url`がなければnil。
+    public let name: String?
+    public let imageSizeLimit: Int?
+    /// Mastodonは動画・GIF・音声を、同じ上限で受け入れる。
+    public let videoSizeLimit: Int?
+
+    public init(name: String?, imageSizeLimit: Int?, videoSizeLimit: Int?) {
+        self.name = name
+        self.imageSizeLimit = imageSizeLimit
+        self.videoSizeLimit = videoSizeLimit
+    }
+
+    public func sizeLimit(of kind: MediaAttachment.Kind) -> Int? {
+        switch kind {
+        case .image: imageSizeLimit
+        case .video, .gifv, .audio: videoSizeLimit
+        case .unknown: nil
+        }
+    }
+
+    /// 自分のサーバーなら受け入れていた大きさだと確かめられた。大きさか上限が分からなければ確かめられない。
+    func accepts(_ head: MediaFileHead) -> Bool {
+        guard let byteCount = head.byteCount, let limit = sizeLimit(of: head.kind) else { return false }
+        return byteCount <= Int64(limit)
+    }
+}
+
+/// 自分のサーバーにない添付ファイルのページに出すもの。問い合わせの応答と、使う人の操作から決める（docs/unfetched-media.mdの「画面」）。
 public struct UnfetchedMediaState: Equatable, Sendable {
     public typealias Probe = UnfetchedMediaResolver.Probe
 
     public let attachment: MediaAttachment
-    /// 元のサーバーへ問い合わせるか。設定の「元のサーバーから読み込む」。
+    /// 設定の「元のサーバーから読み込む」。オンなら開いたときに元のサーバーへも問い合わせる。
     public let asksOrigin: Bool
+    /// 投稿者のハンドルのサーバー。分からなければ、元のサーバーからは読まない。
+    public let originServerName: String?
+    /// 自分のサーバーの名前と上限。読み終えるまでnil。
+    public private(set) var ownServerInfo: UnfetchedMediaServer?
     /// 自分のサーバーの応答。待っている間はnil。
     public private(set) var ownServer: Probe?
-    /// 元のサーバーの応答。待っている間と、問い合わせないときはnil。
+    /// 元のサーバーの応答。待っている間と、問い合わせていないときはnil。
     public private(set) var origin: Probe?
-    /// 「元のサーバーから読み込む」が選択された。
+    /// 設定がオフのときに、ボタンで元のサーバーへの問い合わせを頼まれた。
+    public private(set) var requestedOrigin = false
+    /// 上限を超えるか大きさの分からない元のサーバーのファイルを、ボタンで読むと選ばれた。
     public private(set) var loadsFromOrigin = false
 
-    public init(attachment: MediaAttachment, asksOrigin: Bool) {
+    public init(attachment: MediaAttachment, asksOrigin: Bool, originServerName: String?) {
         self.attachment = attachment
         self.asksOrigin = asksOrigin
+        self.originServerName = originServerName
+    }
+
+    /// 元のサーバーから読める添付ファイルか。
+    public var hasOrigin: Bool { attachment.remoteUrl != nil && originServerName != nil }
+
+    /// 元のサーバーへ問い合わせる。設定がオンなら開いたときから、オフならボタンを選択してから。
+    public var queriesOrigin: Bool { hasOrigin && (asksOrigin || requestedOrigin) }
+
+    /// 自分のサーバーの`url`がなければ`info`はnilで、名前も上限も分からない。
+    public mutating func receiveOwnServerInfo(_ info: UnfetchedMediaServer?) {
+        ownServerInfo = info ?? UnfetchedMediaServer(name: nil, imageSizeLimit: nil, videoSizeLimit: nil)
     }
 
     public mutating func receiveOwnServer(_ probe: Probe) {
@@ -94,74 +196,92 @@ public struct UnfetchedMediaState: Equatable, Sendable {
         origin = probe
     }
 
-    /// 「元のサーバーから読み込む」が選択された。元のサーバーが読めないと分かっていれば選択できないので、何もしない。
-    public mutating func loadFromOrigin() {
-        guard asksOrigin, originButton.isEnabled else { return }
-        loadsFromOrigin = true
-    }
-
-    /// このページに出しうる文と「元のサーバーから読み込む」の文言。画面はそれぞれ一番大きいものに合わせて大きさを固定し、応答が来て中身が替わっても大きさを変えない。
-    /// 大きさの付いた文言は、応答が来るまで分からないため、桁の多い値で見積もる。
-    public var reservedTexts: ReservedTexts {
-        let estimate = MediaFileHead(url: attachment.remoteUrl ?? attachment.url ?? URL(filePath: "/"), kind: .video, byteCount: 888_800_000)
-        return ReservedTexts(
-            messages: [MediaViewerTexts.notLoadedOnServer, MediaViewerTexts.unsupportedFile],
-            originTitles: asksOrigin ? [MediaViewerTexts.loadFromOrigin(nil), MediaViewerTexts.loadFromOrigin(estimate), MediaViewerTexts.originLoadFailed] : []
-        )
-    }
-
-    public struct ReservedTexts: Equatable, Sendable {
-        public var messages: [String]
-        public var originTitles: [String]
-
-        public init(messages: [String], originTitles: [String]) {
-            self.messages = messages
-            self.originTitles = originTitles
+    /// 元のサーバーのボタンが選択された。
+    /// - Returns: 元のサーバーへの問い合わせを、いま始める。
+    public mutating func selectOriginButton() -> Bool {
+        guard hasOrigin else { return false }
+        if !queriesOrigin {
+            requestedOrigin = true
+            return true
         }
+        if case .displayable = origin {
+            loadsFromOrigin = true
+        }
+        return false
     }
 
     public enum Presentation: Equatable, Sendable {
         /// 読めた先で、その種類のページで開く。
         case open(UnfetchedMediaFile)
+        /// 応答を待っているので、スピナーだけを出す。
+        case waiting
         case status(Status)
     }
 
     public struct Status: Equatable, Sendable {
-        /// 中央に出す文。nilなら、自分のサーバーの応答を待っているのでスピナーを出す。
-        public var message: String?
-        /// 「元のサーバーから読み込む」のボタン。設定がオフならnil。
-        public var originButton: OriginButton?
+        public var message: String
+        public var button: Button
     }
 
-    public struct OriginButton: Equatable, Sendable {
+    public struct Button: Equatable, Sendable {
+        public enum Action: Equatable, Sendable {
+            case loadFromOrigin
+            case openInBrowser
+        }
+
+        public var action: Action
         public var title: String
-        /// 元のサーバーの応答を待っているので、ボタンの中にスピナーを出す。
-        public var isWaiting: Bool
-        public var isEnabled: Bool
+        /// 種類と大きさ。
+        public var subtitle: String?
+        /// 応答を待っているので、ボタンの中にスピナーを出す。
+        public var isWaiting = false
+
+        static let openInBrowser = Button(action: .openInBrowser, title: MediaViewerTexts.openInBrowser)
     }
 
     public var presentation: Presentation {
-        if loadsFromOrigin, case .displayable(let head) = origin {
-            return .open(UnfetchedMediaFile(head: head, source: .origin))
-        }
-        // 「元のサーバーから読み込む」が選択されたあとは、元のサーバーの応答を待っている間は自分のサーバーで開かない。元のサーバーが読めなければ開く。
-        if case .displayable(let head) = ownServer, !loadsFromOrigin || originButton.isEnabled == false {
+        if case .displayable(let head) = ownServer {
             return .open(UnfetchedMediaFile(head: head, source: .ownServer))
         }
-        let message: String? = switch ownServer {
-        // 自分のサーバーから読めていれば、上で開いている。
-        case nil, .displayable: nil
-        case .unreachable: MediaViewerTexts.notLoadedOnServer
-        case .undisplayable: MediaViewerTexts.unsupportedFile
+        // 自分のサーバーの応答を待っている間でも、元のサーバーから聞かずに開けると分かれば、先に開く。
+        if case .displayable(let head) = origin {
+            if loadsFromOrigin {
+                return .open(UnfetchedMediaFile(head: head, source: .origin))
+            }
+            if let info = ownServerInfo, info.accepts(head) {
+                // ボタンで読むと選んだあとなら、使う人が選んだので、ほかの画像と同じ打ち切りで読む。
+                let readLimit = head.kind == .image && !requestedOrigin ? info.sizeLimit(of: .image) : nil
+                return .open(UnfetchedMediaFile(head: head, source: .origin, readLimit: readLimit))
+            }
         }
-        return .status(Status(message: message, originButton: asksOrigin ? originButton : nil))
-    }
-
-    private var originButton: OriginButton {
+        guard let ownServer, let info = ownServerInfo else { return .waiting }
+        let notLoaded = info.name.map(MediaViewerTexts.notLoaded(from:)) ?? MediaViewerTexts.notLoaded
+        switch ownServer {
+        case .displayable: return .waiting
+        case .undisplayable(let mimeType):
+            return .status(Status(message: MediaViewerTexts.unsupportedFile(mimeType: mimeType), button: .openInBrowser))
+        case .unreachable:
+            break
+        }
+        guard hasOrigin, let originServerName else {
+            return .status(Status(message: notLoaded, button: .openInBrowser))
+        }
+        let load = MediaViewerTexts.load(from: originServerName)
+        guard queriesOrigin else {
+            return .status(Status(message: notLoaded, button: Button(action: .loadFromOrigin, title: load)))
+        }
         switch origin {
-        case nil: OriginButton(title: MediaViewerTexts.loadFromOrigin(nil), isWaiting: true, isEnabled: true)
-        case .displayable(let head): OriginButton(title: MediaViewerTexts.loadFromOrigin(head), isWaiting: false, isEnabled: true)
-        case .undisplayable, .unreachable: OriginButton(title: MediaViewerTexts.originLoadFailed, isWaiting: false, isEnabled: false)
+        case nil:
+            // 設定がオンなら、元のサーバーから聞かずに開けるかもしれないので、スピナーだけで待つ。
+            guard requestedOrigin else { return .waiting }
+            return .status(Status(message: notLoaded, button: Button(action: .loadFromOrigin, title: load, isWaiting: true)))
+        case .displayable(let head):
+            return .status(Status(message: notLoaded, button: Button(action: .loadFromOrigin, title: load, subtitle: MediaViewerTexts.fileDetails(head))))
+        case .undisplayable(let mimeType):
+            return .status(Status(message: MediaViewerTexts.unsupportedFile(mimeType: mimeType), button: .openInBrowser))
+        case .unreachable:
+            let message = info.name.map { MediaViewerTexts.notLoaded(from: $0, or: originServerName) } ?? MediaViewerTexts.notLoaded(from: originServerName)
+            return .status(Status(message: message, button: .openInBrowser))
         }
     }
 }
@@ -175,10 +295,13 @@ public struct UnfetchedMediaFile: Equatable, Sendable {
 
     public let head: MediaFileHead
     public let source: Source
+    /// 画像の読み込みを打ち切る大きさ。何も聞かずに元のサーバーから開く画像だけに付け、HEADの応答と違う大きさを読ませない。記録から開き直すときとタイルのサムネイルにも当てる。
+    public let readLimit: Int?
 
-    public init(head: MediaFileHead, source: Source) {
+    public init(head: MediaFileHead, source: Source, readLimit: Int? = nil) {
         self.head = head
         self.source = source
+        self.readLimit = readLimit
     }
 }
 
@@ -206,6 +329,12 @@ public final class UnfetchedMediaMemory {
     public func resolving(_ attachment: MediaAttachment, asksOrigin: Bool) -> MediaAttachment {
         guard let key = Self.key(of: attachment), let file = files[key], asksOrigin || file.source == .ownServer else { return attachment }
         return attachment.replacingFile(with: file.head)
+    }
+
+    /// 記録した先で読むときに、画像の読み込みを打ち切る大きさ。
+    public func readLimit(for attachment: MediaAttachment, asksOrigin: Bool) -> Int? {
+        guard let key = Self.key(of: attachment), let file = files[key], asksOrigin || file.source == .ownServer else { return nil }
+        return file.readLimit
     }
 
     /// 自分のサーバーの`url`はホストと添付ファイルのIDを含むので、別のサーバーのアカウントの添付ファイルと取り違えない。

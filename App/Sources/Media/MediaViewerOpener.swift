@@ -17,6 +17,7 @@ struct MediaViewerOpener {
     ///   - presenter: ビューアを重ねる画面。手前に重ねている画面（アプリ内のSafariのシートなど）があれば、その上に重ねる。
     ///   - sourceTile: 開閉の起点にするビューを返す。見つからなければnilを返し、画像を動かさずに薄くして開閉する。
     ///   - onDismiss: 同じウィンドウで開いたビューアを閉じ終えたときに呼ぶ。Macの別のウィンドウでは呼ばない。
+    ///   - originServer: 添付ファイルの付いた投稿の投稿者のハンドルのサーバー。自分のサーバーにない添付ファイルを元のサーバーから読むときに名前を出す。
     ///   - openURL: メニューの開く項目で、ファイルのURLを開く。ビューアを閉じ終えてから呼ぶ。Macの別のウィンドウでは使わず、開く項目を出さない。
     func open(
         _ attachments: [MediaAttachment],
@@ -25,7 +26,8 @@ struct MediaViewerOpener {
         from presenter: UIViewController,
         sourceTile: @escaping @MainActor (MediaAttachment.ID) -> (any MediaViewerSource)?,
         onDismiss: @escaping @MainActor () -> Void = {},
-        openURL: (@MainActor (URL, LinkBrowser) -> Void)? = nil
+        openURL: (@MainActor (URL, LinkBrowser) -> Void)? = nil,
+        originServer: String? = nil
     ) {
         UserAction.openViewer(count: attachments.count, index: index).record()
         SciaLog.logger(category: "media").info("open viewer count=\(attachments.count, privacy: .public) index=\(index, privacy: .public)")
@@ -41,6 +43,7 @@ struct MediaViewerOpener {
                 transfers: transfers,
                 notices: notices,
                 subject: subject,
+                originServer: originServer,
                 settings: presenter.traitCollection.appSettings
             )
             MediaWindow.open(request, from: presenter.view.window?.windowScene)
@@ -58,7 +61,8 @@ struct MediaViewerOpener {
                 subject: subject,
                 sourceTile: sourceTile,
                 onDismiss: onDismiss,
-                openURL: openURL
+                openURL: openURL,
+                originServer: originServer
             )
         }
     }

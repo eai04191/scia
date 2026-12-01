@@ -89,6 +89,8 @@ final class MediaViewerController: UIViewController {
     private let sourceTile: @MainActor (String) -> (any MediaViewerSource)?
     /// 自分のサーバーにない添付ファイルのうち、開いている間に記録した読み先が変わったもの。タイムラインのタイルが表示を再描画しているので、閉じるときに重ねた表示を載せ直す。
     private var resolvedUnfetchedIDs: Set<MediaAttachment.ID> = []
+    /// 添付ファイルの付いた投稿の投稿者のハンドルのサーバー。自分のサーバーにない添付ファイルを、元のサーバーから読むときに名前を出す（docs/unfetched-media.md）。
+    var unfetchedOriginServer: String?
     /// 複製を動かしている間、タイムラインのサムネイルを隠している取り分。画像がそこへ戻っていく途中で消えて見えないよう、動かし始めから隠す。
     private var hiddenTile: ViewerConcealment?
     /// 開く途中と、開く途中でつかんでから複製を手前へ寄せ終えるまで、複製をタイムラインのバーの手前と奥に描き分ける。
@@ -217,7 +219,9 @@ final class MediaViewerController: UIViewController {
             // 自分のサーバーにない添付ファイルで、前に読めた先を記録していれば、問い合わせずにその先で開く。
             items: attachments.map { attachment in
                 let resolved = unfetchedMemory.resolving(attachment, asksOrigin: settings.loadsUnfetchedMediaFromOrigin)
-                return MediaViewerItem(resolved, rememberedUnfetched: resolved == attachment ? nil : attachment)
+                var item = MediaViewerItem(resolved, rememberedUnfetched: resolved == attachment ? nil : attachment)
+                item.readLimit = unfetchedMemory.readLimit(for: attachment, asksOrigin: settings.loadsUnfetchedMediaFromOrigin)
+                return item
             },
             startIndex: startIndex,
             store: store,
@@ -682,7 +686,7 @@ final class MediaViewerController: UIViewController {
         case .image: ImagePageController(item: item, store: store, preview: imageSource(of: item.id)?.loadedThumbnail ?? item.localThumbnail)
         case .player: PlayerPageController(item: item, preview: imageSource(of: item.id)?.loadedThumbnail ?? item.localThumbnail)
         case .unsupported:
-            UnsupportedPageController(item: item, store: store, resolver: unfetchedMedia, asksOrigin: settings.loadsUnfetchedMediaFromOrigin)
+            UnsupportedPageController(item: item, store: store, resolver: unfetchedMedia, asksOrigin: settings.loadsUnfetchedMediaFromOrigin, originServerName: unfetchedOriginServer)
         }
         if let unsupported = page as? UnsupportedPageController {
             unsupported.onResolve = { [weak self] attachment, file in self?.openUnfetched(attachment, at: file) }
@@ -736,7 +740,9 @@ final class MediaViewerController: UIViewController {
     /// 自分のサーバーにない添付ファイルの読める先が分かったので、記録してから、その種類のページで開き直す。
     private func openUnfetched(_ attachment: MediaAttachment, at file: UnfetchedMediaFile) {
         unfetchedMemory.remember(file, for: attachment)
-        replaceUnfetchedPage(with: MediaViewerItem(attachment.replacingFile(with: file.head)))
+        var item = MediaViewerItem(attachment.replacingFile(with: file.head))
+        item.readLimit = file.readLimit
+        replaceUnfetchedPage(with: item)
     }
 
     /// 記録した読み先で読めなかったので、記録を消して問い合わせから開き直す。
@@ -1926,6 +1932,7 @@ extension MediaViewerController {
         sourceTile: @escaping @MainActor (MediaAttachment.ID) -> (any MediaViewerSource)?,
         onDismiss: @escaping @MainActor () -> Void,
         openURL: (@MainActor (URL, LinkBrowser) -> Void)? = nil,
+        originServer: String? = nil,
         frameSource: any FrameSource = DisplayLinkFrameSource.shared
     ) {
         let viewer = MediaViewerController(
@@ -1941,6 +1948,7 @@ extension MediaViewerController {
         )
         viewer.onDismiss = onDismiss
         viewer.onOpenURL = openURL
+        viewer.unfetchedOriginServer = originServer
         viewer.frameSource = frameSource
         // 開く動きはビューアの中で描く。
         presenter.present(viewer, as: .transient, animated: false)
@@ -2403,9 +2411,12 @@ final class ImagePageController: MediaPageController {
             guard await store.hasOriginal(for: url), let self, !Task.isCancelled else { return }
             self.originalURL = url
         }
+        let readLimit = item.readLimit
         loadTask = Task(.action) { [weak self, store] in
             // ビューアは使う人が開いたものなので、前に読めなかった画像も間隔を待たずに再読み込みする。
-            let image = try? await store.image(for: url, maxPixelSize: MediaImagePixelSize.full, keepsOriginal: true, retriesNow: true, purpose: .action)
+            let image = try? await ResponseLimit.$imageOverride.withValue(readLimit) {
+                try await store.image(for: url, maxPixelSize: MediaImagePixelSize.full, keepsOriginal: true, retriesNow: true, purpose: .action)
+            }
             guard let self, !Task.isCancelled else { return }
             if let image {
                 self.statusView.setState(.hidden, animated: true)
@@ -3345,6 +3356,7 @@ final class UnsupportedPageController: MediaPageController {
     private let store: MediaImageStore<UIImage>
     private let resolver: UnfetchedMediaResolver?
     private let asksOrigin: Bool
+    private let originServerName: String?
     private var probeTasks: [Task<Void, Never>] = []
     private var unfetched: UnfetchedMediaState?
     /// 開ける先が分かった。ビューアが、その種類のページに作り直す。
@@ -3352,11 +3364,13 @@ final class UnsupportedPageController: MediaPageController {
 
     /// - Parameters:
     ///   - resolver: nilなら問い合わせず、表示できないことだけを出す。
-    ///   - asksOrigin: 元のサーバーへ問い合わせてよいか。
-    init(item: MediaViewerItem, store: MediaImageStore<UIImage>, resolver: UnfetchedMediaResolver? = nil, asksOrigin: Bool = false) {
+    ///   - asksOrigin: 開いたときから元のサーバーへ問い合わせるか。
+    ///   - originServerName: 投稿者のハンドルのサーバー。nilなら元のサーバーからは読まない。
+    init(item: MediaViewerItem, store: MediaImageStore<UIImage>, resolver: UnfetchedMediaResolver? = nil, asksOrigin: Bool = false, originServerName: String? = nil) {
         self.store = store
         self.resolver = resolver
         self.asksOrigin = asksOrigin
+        self.originServerName = originServerName
         super.init(item: item)
     }
 
@@ -3403,16 +3417,31 @@ final class UnsupportedPageController: MediaPageController {
             statusView.setState(.failed(MediaViewerTexts.unsupportedFile), animated: false)
             return
         }
-        let unfetched = UnfetchedMediaState(attachment: attachment, asksOrigin: asksOrigin)
-        self.unfetched = unfetched
-        statusView.reservedTexts = unfetched.reservedTexts
+        unfetched = UnfetchedMediaState(attachment: attachment, asksOrigin: asksOrigin, originServerName: originServerName)
         render(animated: false)
+        probeTasks.append(Task(.action) { [weak self] in
+            let info: UnfetchedMediaServer?
+            do {
+                info = try await resolver.ownServer(of: attachment)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            self?.unfetched?.receiveOwnServerInfo(info)
+            self?.render(animated: true)
+        })
         probeTasks.append(Task(.action) { [weak self] in
             guard let probe = try? await resolver.probeOwnServer(attachment), !Task.isCancelled else { return }
             self?.unfetched?.receiveOwnServer(probe)
             self?.render(animated: true)
         })
-        guard asksOrigin else { return }
+        if unfetched?.queriesOrigin == true {
+            probeOrigin()
+        }
+    }
+
+    private func probeOrigin() {
+        guard let resolver, let attachment = unfetched?.attachment else { return }
         probeTasks.append(Task(.action) { [weak self] in
             guard let probe = try? await resolver.probeOrigin(attachment), !Task.isCancelled else { return }
             self?.unfetched?.receiveOrigin(probe)
@@ -3426,14 +3455,23 @@ final class UnsupportedPageController: MediaPageController {
         case .open(let file):
             stopResolving()
             onResolve?(unfetched.attachment, file)
+        case .waiting:
+            statusView.setState(.loading, animated: animated)
         case .status(let status):
-            let originButton = status.originButton.map { button in
-                MediaStatusView.OriginButton(title: button.title, isWaiting: button.isWaiting, isEnabled: button.isEnabled) { [weak self] in
-                    self?.unfetched?.loadFromOrigin()
-                    self?.render(animated: true)
+            statusView.button = switch status.button.action {
+            case .openInBrowser: nil
+            case .loadFromOrigin:
+                MediaStatusView.Button(title: status.button.title, subtitle: status.button.subtitle, isWaiting: status.button.isWaiting) { [weak self] in
+                    guard let self, var state = self.unfetched else { return }
+                    let startsQuery = state.selectOriginButton()
+                    self.unfetched = state
+                    if startsQuery {
+                        self.probeOrigin()
+                    }
+                    self.render(animated: true)
                 }
             }
-            statusView.update(state: status.message.map(MediaStatusView.State.failed) ?? .waiting, originButton: originButton, animated: animated)
+            statusView.setState(.failed(status.message), animated: animated)
         }
     }
 

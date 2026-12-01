@@ -111,15 +111,16 @@ extension TimelineViewController {
     /// 開いている間にその行が再利用されたら、表示中の別の行から探す。
     /// - Parameter status: 添付ファイルの投稿。共有や保存の失敗を「最近の失敗」に残すときに添える。
     func openMedia(_ attachments: [MediaAttachment], at index: Int, of status: Status, from grid: MediaGridView) {
-        openMedia(attachments, at: index, subject: OperationStatus.Subject(status)) { [weak self, weak grid] attachmentID in
+        openMedia(attachments, at: index, subject: OperationStatus.Subject(status), originServer: UserHandle.domain(ofAcct: status.account.acct)) { [weak self, weak grid] attachmentID in
             grid?.tile(for: attachmentID) ?? self?.visibleMediaTile(for: attachmentID)
         }
     }
 
     /// - Parameters:
     ///   - subject: 添付ファイルの投稿。プロフィールの画像ならnil。
+    ///   - originServer: 投稿者のハンドルのサーバー。同じサーバーのユーザーならnil。
     ///   - sourceTile: 開閉の起点にするビューを返す。見つからなければnilを返し、画像を動かさずに薄くして開閉する。
-    func openMedia(_ attachments: [MediaAttachment], at index: Int, subject: OperationStatus.Subject?, sourceTile: @escaping @MainActor (MediaAttachment.ID) -> (any MediaViewerSource)?) {
+    func openMedia(_ attachments: [MediaAttachment], at index: Int, subject: OperationStatus.Subject?, originServer: String? = nil, sourceTile: @escaping @MainActor (MediaAttachment.ID) -> (any MediaViewerSource)?) {
         // ビューアはタイムラインを残したまま覆うため、覆っている間は、取り直す投稿として見えていないことにする。閉じたら報告し直す。
         onVisibleUnsettledStatusesChange?([])
         MediaViewerOpener(store: mediaImages, tuning: tuning, transfers: mediaTransfers, notices: notices).open(
@@ -131,7 +132,8 @@ extension TimelineViewController {
             sourceTile: sourceTile,
             // タイムラインは残したままなので表示し直しの通知が来ない。開いている間に届いた新着を、閉じたところで報告する。
             onDismiss: { [weak self] in self?.reportVisibleItems() },
-            openURL: { [weak self] url, browser in self?.openURL(url, in: browser) }
+            openURL: { [weak self] url, browser in self?.openURL(url, in: browser) },
+            originServer: originServer
         )
     }
 

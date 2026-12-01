@@ -35,8 +35,8 @@ struct UnfetchedMediaTests {
 
     /// 2xxでも画像・動画・音声でなければ表示できない種類、2xx以外は読めない、と分ける。画面の文言が変わるため。
     @Test(arguments: [
-        (StubTransport.Response(statusCode: 200, body: Data(), headers: ["Content-Type": "application/pdf"]), UnfetchedMediaResolver.Probe.undisplayable),
-        (StubTransport.Response(statusCode: 200, body: Data(), headers: ["Content-Type": "image/svg+xml"]), .undisplayable),
+        (StubTransport.Response(statusCode: 200, body: Data(), headers: ["Content-Type": "application/pdf"]), UnfetchedMediaResolver.Probe.undisplayable(mimeType: "application/pdf")),
+        (StubTransport.Response(statusCode: 200, body: Data(), headers: ["Content-Type": "image/svg+xml"]), .undisplayable(mimeType: "image/svg+xml")),
         (StubTransport.Response(statusCode: 404, body: Data(), headers: ["Content-Type": "text/html"]), .unreachable),
         (.failure(.timedOut), .unreachable),
     ])
@@ -46,86 +46,112 @@ struct UnfetchedMediaTests {
         #expect(probe == expected)
     }
 
+    /// 自分のサーバーの名前と上限は、`url`のホストの`api/v2/instance`から読み、ホストごとにキャッシュする。
+    @Test func ownServerReadsDomainAndLimits() async throws {
+        let body = Data(#"{"domain":"home.social","configuration":{"media_attachments":{"image_size_limit":16777216,"video_size_limit":103809024}}}"#.utf8)
+        let transport = StubTransport([StubTransport.Response(statusCode: 200, body: body, headers: ["Content-Type": "application/json"])])
+        let resolver = UnfetchedMediaResolver(client: HTTPClient(transport: transport))
+        let server = try await resolver.ownServer(of: Self.attachment)
+        #expect(server == UnfetchedMediaServer(name: "home.social", imageSizeLimit: 16_777_216, videoSizeLimit: 103_809_024))
+        #expect(try await resolver.ownServer(of: Self.attachment) == server)
+        #expect(await transport.requests.map(\.url) == [URL(string: "https://home.example/api/v2/instance")!])
+    }
+
     // MARK: 画面（docs/unfetched-media.mdの「画面」の表）
 
-    private static let originHead = MediaFileHead(url: origin, kind: .image, byteCount: 233_469)
+    private static let server = UnfetchedMediaServer(name: "home.social", imageSizeLimit: 1_000, videoSizeLimit: 5_000)
+    private static let smallImage = MediaFileHead(url: origin, kind: .image, byteCount: 800)
+    private static let largeImage = MediaFileHead(url: origin, kind: .image, byteCount: 20_000_000)
+    private static let unknownSizeImage = MediaFileHead(url: origin, kind: .image, byteCount: nil)
     private static let ownHead = MediaFileHead(url: proxy, kind: .audio, byteCount: nil)
+    private static let originHead = smallImage
 
-    private static func status(_ message: String?, button: UnfetchedMediaState.OriginButton?) -> UnfetchedMediaState.Presentation {
-        .status(UnfetchedMediaState.Status(message: message, originButton: button))
-    }
-
-    private static let waitingButton = UnfetchedMediaState.OriginButton(title: "元のサーバーから読み込む", isWaiting: true, isEnabled: true)
-    private static let readyButton = UnfetchedMediaState.OriginButton(title: MediaViewerTexts.loadFromOrigin(originHead), isWaiting: false, isEnabled: true)
-    private static let failedButton = UnfetchedMediaState.OriginButton(title: "元のサーバーから読み込めませんでした", isWaiting: false, isEnabled: false)
-
-    @Test(arguments: [
-        (nil, nil, status(nil, button: waitingButton)),
-        (nil, .displayable(originHead), status(nil, button: readyButton)),
-        (nil, .unreachable, status(nil, button: failedButton)),
-        (nil, .undisplayable, status(nil, button: failedButton)),
-        (.displayable(ownHead), nil, .open(UnfetchedMediaFile(head: ownHead, source: .ownServer))),
-        (.displayable(ownHead), .displayable(originHead), .open(UnfetchedMediaFile(head: ownHead, source: .ownServer))),
-        (.undisplayable, .displayable(originHead), status("このファイルはアプリで表示できません", button: readyButton)),
-        (.unreachable, nil, status("このサーバーで読み込めませんでした", button: waitingButton)),
-        (.unreachable, .displayable(originHead), status("このサーバーで読み込めませんでした", button: readyButton)),
-        (.unreachable, .unreachable, status("このサーバーで読み込めませんでした", button: failedButton)),
-    ] as [(UnfetchedMediaResolver.Probe?, UnfetchedMediaResolver.Probe?, UnfetchedMediaState.Presentation)])
-    func presentsBeforeLoadingFromOrigin(ownServer: UnfetchedMediaResolver.Probe?, origin: UnfetchedMediaResolver.Probe?, expected: UnfetchedMediaState.Presentation) {
-        var state = UnfetchedMediaState(attachment: Self.attachment, asksOrigin: true)
-        if let ownServer { state.receiveOwnServer(ownServer) }
+    private static func state(asksOrigin: Bool = true, own: UnfetchedMediaResolver.Probe? = nil, origin: UnfetchedMediaResolver.Probe? = nil) -> UnfetchedMediaState {
+        var state = UnfetchedMediaState(attachment: attachment, asksOrigin: asksOrigin, originServerName: "origin.social")
+        state.receiveOwnServerInfo(server)
+        if let own { state.receiveOwnServer(own) }
         if let origin { state.receiveOrigin(origin) }
-        #expect(state.presentation == expected)
+        return state
     }
 
+    private static func status(_ message: String, _ button: UnfetchedMediaState.Button) -> UnfetchedMediaState.Presentation {
+        .status(UnfetchedMediaState.Status(message: message, button: button))
+    }
+
+    private static let browser = UnfetchedMediaState.Button(action: .openInBrowser, title: "ブラウザで開く")
+    private static func load(subtitle: String? = nil, waiting: Bool = false) -> UnfetchedMediaState.Button {
+        UnfetchedMediaState.Button(action: .loadFromOrigin, title: "origin.socialから読み込む", subtitle: subtitle, isWaiting: waiting)
+    }
+
+    /// 元のサーバーのファイルが自分のサーバーの上限以下と分かれば、何も聞かずに開く。上限を超えるか大きさが分からなければ、大きさを添えたボタンで聞く。
     @Test(arguments: [
-        (nil, status(nil, button: nil)),
-        (.displayable(ownHead), .open(UnfetchedMediaFile(head: ownHead, source: .ownServer))),
-        (.undisplayable, status("このファイルはアプリで表示できません", button: nil)),
-        (.unreachable, status("このサーバーで読み込めませんでした", button: nil)),
-    ] as [(UnfetchedMediaResolver.Probe?, UnfetchedMediaState.Presentation)])
-    func presentsWithoutOrigin(ownServer: UnfetchedMediaResolver.Probe?, expected: UnfetchedMediaState.Presentation) {
-        var state = UnfetchedMediaState(attachment: Self.attachment, asksOrigin: false)
-        if let ownServer { state.receiveOwnServer(ownServer) }
-        #expect(state.presentation == expected)
+        (nil, nil, UnfetchedMediaState.Presentation.waiting),
+        (nil, .displayable(smallImage), .open(UnfetchedMediaFile(head: smallImage, source: .origin, readLimit: 1_000))),
+        (nil, .displayable(largeImage), .waiting),
+        (.displayable(ownHead), .displayable(smallImage), .open(UnfetchedMediaFile(head: ownHead, source: .ownServer))),
+        (.undisplayable(mimeType: "application/pdf"), nil, status("PDFファイルはSciaで表示できません", browser)),
+        (.unreachable, nil, .waiting),
+        (.unreachable, .displayable(smallImage), .open(UnfetchedMediaFile(head: smallImage, source: .origin, readLimit: 1_000))),
+        (.unreachable, .displayable(largeImage), status("home.socialから読み込めませんでした", load(subtitle: "画像・20 MB"))),
+        (.unreachable, .displayable(unknownSizeImage), status("home.socialから読み込めませんでした", load(subtitle: "画像・サイズ不明"))),
+        (.unreachable, .undisplayable(mimeType: "application/x-unknown-sample"), status("このファイル（application/x-unknown-sample）はSciaで表示できません", browser)),
+        (.unreachable, .unreachable, status("home.socialとorigin.socialのどちらからも読み込めませんでした", browser)),
+    ] as [(UnfetchedMediaResolver.Probe?, UnfetchedMediaResolver.Probe?, UnfetchedMediaState.Presentation)])
+    func presentsWithOriginSetting(own: UnfetchedMediaResolver.Probe?, origin: UnfetchedMediaResolver.Probe?, expected: UnfetchedMediaState.Presentation) {
+        #expect(Self.state(own: own, origin: origin).presentation == expected)
     }
 
-    /// 応答を待っている間に選択したら、ボタンの中のスピナーのまま待ち、応答が来たら元のサーバーで開く。選択したあとの自分のサーバーの応答は使わない。
-    @Test func loadingBeforeOriginAnswersWaitsForIt() {
-        var state = UnfetchedMediaState(attachment: Self.attachment, asksOrigin: true)
-        state.loadFromOrigin()
-        #expect(state.presentation == Self.status(nil, button: Self.waitingButton))
-        state.receiveOwnServer(.displayable(Self.ownHead))
-        #expect(state.presentation == Self.status(nil, button: Self.waitingButton))
-        state.receiveOrigin(.displayable(Self.originHead))
-        #expect(state.presentation == .open(UnfetchedMediaFile(head: Self.originHead, source: .origin)))
+    /// 動画は、再生で読み進めるので打ち切る大きさを付けない。動画の上限で比べる。
+    @Test func opensVideoWithinVideoLimit() {
+        let video = MediaFileHead(url: Self.origin, kind: .video, byteCount: 4_000)
+        #expect(Self.state(own: .unreachable, origin: .displayable(video)).presentation == .open(UnfetchedMediaFile(head: video, source: .origin)))
     }
 
-    /// 選択したあとに元のサーバーが読めないと分かったら、選択する前に分かったときと同じく、選択できないボタンにする。
-    @Test func loadingThenOriginFailsDisablesButton() {
-        var state = UnfetchedMediaState(attachment: Self.attachment, asksOrigin: true)
+    /// 自分のサーバーが上限を返さなければ、比べられないので聞く。
+    @Test func asksWhenServerHasNoLimit() {
+        var state = UnfetchedMediaState(attachment: Self.attachment, asksOrigin: true, originServerName: "origin.social")
+        state.receiveOwnServerInfo(UnfetchedMediaServer(name: "home.social", imageSizeLimit: nil, videoSizeLimit: nil))
         state.receiveOwnServer(.unreachable)
-        state.loadFromOrigin()
-        state.receiveOrigin(.unreachable)
-        #expect(state.presentation == Self.status("このサーバーで読み込めませんでした", button: Self.failedButton))
+        state.receiveOrigin(.displayable(Self.largeImage))
+        #expect(state.presentation == Self.status("home.socialから読み込めませんでした", Self.load(subtitle: "画像・20 MB")))
     }
 
-    /// 両方の応答を待っている間に選択し、どちらも読めなかったら、待つものがないのでスピナーを消す。
-    @Test func loadingThenBothFailStopsWaiting() {
-        var state = UnfetchedMediaState(attachment: Self.attachment, asksOrigin: true)
-        state.loadFromOrigin()
+    /// 設定がオフなら、ボタンを選択するまで元のサーバーへ問い合わせない。選択したら、応答を待つ間はボタンの中にスピナーを出し、上限以下なら開く。
+    @Test func asksOriginOnlyAfterSelectingWhenSettingIsOff() {
+        var state = Self.state(asksOrigin: false, own: .unreachable)
+        #expect(!state.queriesOrigin)
+        #expect(state.presentation == Self.status("home.socialから読み込めませんでした", Self.load()))
+        let startsQuery = state.selectOriginButton()
+        #expect(startsQuery)
+        #expect(state.presentation == Self.status("home.socialから読み込めませんでした", Self.load(waiting: true)))
+        state.receiveOrigin(.displayable(Self.smallImage))
+        #expect(state.presentation == .open(UnfetchedMediaFile(head: Self.smallImage, source: .origin)))
+    }
+
+    /// 自分のサーバーの`url`がなければ、名前も上限も分からないが、待ったままにせず元のサーバーを選べるようにする。
+    @Test func withoutOwnURLStillOffersOrigin() {
+        let attachment = MediaAttachment(id: "1", type: .unknown("unknown"), url: nil, previewUrl: nil, remoteUrl: Self.origin)
+        var state = UnfetchedMediaState(attachment: attachment, asksOrigin: false, originServerName: "origin.social")
+        state.receiveOwnServerInfo(nil)
         state.receiveOwnServer(.unreachable)
-        state.receiveOrigin(.unreachable)
-        #expect(state.presentation == Self.status("このサーバーで読み込めませんでした", button: Self.failedButton))
+        #expect(state.presentation == Self.status("読み込めませんでした", Self.load()))
     }
 
-    /// 選択したあと元のサーバーが読めず、自分のサーバーからは読めていたら、自分のサーバーで開く。
-    @Test func loadingThenOriginFailsOpensOwnServer() {
-        var state = UnfetchedMediaState(attachment: Self.attachment, asksOrigin: true)
-        state.loadFromOrigin()
-        state.receiveOwnServer(.displayable(Self.ownHead))
-        state.receiveOrigin(.unreachable)
-        #expect(state.presentation == .open(UnfetchedMediaFile(head: Self.ownHead, source: .ownServer)))
+    /// 上限を超えるファイルは、ボタンを選択したら開く。選んだので、打ち切る大きさは付けない。
+    @Test func selectingLargeFileOpensIt() {
+        var state = Self.state(own: .unreachable, origin: .displayable(Self.largeImage))
+        let startsQuery = state.selectOriginButton()
+        #expect(!startsQuery)
+        #expect(state.presentation == .open(UnfetchedMediaFile(head: Self.largeImage, source: .origin)))
+    }
+
+    /// 投稿者のサーバーが分からないか、`remote_url`がなければ、元のサーバーからは読まない。
+    @Test func withoutOriginOffersBrowserOnly() {
+        var state = UnfetchedMediaState(attachment: Self.attachment, asksOrigin: true, originServerName: nil)
+        state.receiveOwnServerInfo(Self.server)
+        state.receiveOwnServer(.unreachable)
+        #expect(!state.queriesOrigin)
+        #expect(state.presentation == Self.status("home.socialから読み込めませんでした", Self.browser))
     }
 
     // MARK: 読めた先を記録する
@@ -146,6 +172,13 @@ struct UnfetchedMediaTests {
         #expect(resolved == (resolves ? Self.attachment.replacingFile(with: head) : Self.attachment))
     }
 
+    /// 何も聞かずに開いた画像の打ち切りの大きさは、記録から開き直すときとタイルにも当てる。HEADの応答より大きいファイルを、開き直して読ませないため。
+    @Test @MainActor func memoryKeepsReadLimit() {
+        let memory = UnfetchedMediaMemory()
+        memory.remember(UnfetchedMediaFile(head: Self.originHead, source: .origin, readLimit: 1_000), for: Self.attachment)
+        #expect(memory.readLimit(for: Self.attachment, asksOrigin: true) == 1_000)
+    }
+
     /// 同じIDでも、別のサーバーの添付ファイルには使わない。IDはサーバーごとに振られるため。
     @Test @MainActor func memoryKeepsServersApart() {
         let memory = UnfetchedMediaMemory()
@@ -162,7 +195,11 @@ struct UnfetchedMediaTests {
         #expect(memory.resolving(Self.attachment, asksOrigin: false) == Self.attachment.replacingFile(with: Self.ownHead))
     }
 
-    @Test func leavesSizeOutWithoutContentLength() {
-        #expect(MediaViewerTexts.loadFromOrigin(MediaFileHead(url: Self.origin, kind: .image, byteCount: nil)) == "元のサーバーから読み込む（画像）")
+    @Test(arguments: [
+        ("application/pdf", "PDFファイルはSciaで表示できません"),
+        ("application/x-unknown-sample", "このファイル（application/x-unknown-sample）はSciaで表示できません"),
+    ])
+    func namesUnsupportedFileType(mimeType: String, expected: String) {
+        #expect(MediaViewerTexts.unsupportedFile(mimeType: mimeType) == expected)
     }
 }

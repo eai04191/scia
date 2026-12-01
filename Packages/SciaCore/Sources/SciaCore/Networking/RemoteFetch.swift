@@ -12,6 +12,6 @@ public struct RemoteFetch: Sendable {
     }
 
     public func data(from url: URL) async throws -> Data {
-        try await client.data(for: URLRequest(url: url), limit: ResponseLimit.image, scope: .host).0
+        try await client.data(for: URLRequest(url: url), limit: ResponseLimit.imageOverride ?? ResponseLimit.image, scope: .host).0
     }
 }

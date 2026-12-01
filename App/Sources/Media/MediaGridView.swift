@@ -656,9 +656,13 @@ final class MediaTileView: UIButton, MediaViewerSource {
                 attachment.blurhash.flatMap { store.placeholder(for: $0, aspectRatio: attachment.aspectRatio ?? MediaGridLayout.fallbackAspectRatio) }
             }
         }
+        // 自分のサーバーにない画像を何も聞かずに元のサーバーから開いたときは、ビューアと同じく自分のサーバーの上限で読み込みを打ち切る（docs/unfetched-media.mdの「上限」）。
+        let readLimit = appliedAttachment.flatMap { unfetchedMemory.readLimit(for: $0, asksOrigin: settings.loadsUnfetchedMediaFromOrigin) }
         if let prefetch = source?.prefetchRequest, store.cachedThumbnail(for: prefetch) == nil {
-            loadTask = Task(.prefetch) { [store] in
-                _ = try? await store.thumbnail(for: prefetch)
+            loadTask = ResponseLimit.$imageOverride.withValue(readLimit) {
+                Task(.prefetch) { [store] in
+                    _ = try? await store.thumbnail(for: prefetch)
+                }
             }
         }
         guard let request = source?.request else { return }
@@ -667,13 +671,15 @@ final class MediaTileView: UIButton, MediaViewerSource {
             thumbnailView.image = cached
             return
         }
-        loadTask = Task(.display) { [weak self, store] in
-            guard let image = await store.shownThumbnail(for: request, while: { [weak self] in self?.source?.request == request }, visible: { [weak self] in self?.isInVisibleHierarchy ?? false }),
-                  let self, !Task.isCancelled, self.source?.request == request
-            else { return }
-            self.loadedThumbnail = image
-            UIView.transition(with: self.thumbnailView, duration: 0.15, options: .transitionCrossDissolve) {
-                self.thumbnailView.image = image
+        loadTask = ResponseLimit.$imageOverride.withValue(readLimit) {
+            Task(.display) { [weak self, store] in
+                guard let image = await store.shownThumbnail(for: request, while: { [weak self] in self?.source?.request == request }, visible: { [weak self] in self?.isInVisibleHierarchy ?? false }),
+                      let self, !Task.isCancelled, self.source?.request == request
+                else { return }
+                self.loadedThumbnail = image
+                UIView.transition(with: self.thumbnailView, duration: 0.15, options: .transitionCrossDissolve) {
+                    self.thumbnailView.image = image
+                }
             }
         }
     }

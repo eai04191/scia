@@ -220,6 +220,9 @@ public enum ResponseLimit {
     /// 画像（絵文字、アバター、添付ファイル、リンクのカード）。Mastodonの添付の画像の上限は16MB（`MediaAttachment::IMAGE_LIMIT`）で、
     /// ほかの実装のサーバーの画像を直接読むこともあるため、その倍にする。
     public static let image = 32 * 1_024 * 1_024
+    /// 画像の読み込みを、`image`の代わりにこの値で打ち切る。何も聞かずに元のサーバーから開く、自分のサーバーにない画像で、自分のサーバーの上限に合わせる（docs/unfetched-media.mdの「上限」）。
+    /// 自分のサーバーが受け入れる大きさなので、`image`より大きくても読む。
+    @TaskLocal public static var imageOverride: Int?
     /// fxtwitterの投稿。4枚の画像の付いた投稿でも数十KB。
     public static let xPost = 2 * 1_024 * 1_024
     /// 共有と保存で落とすファイル。Mastodonの動画の上限は99MB（`MediaAttachment::VIDEO_LIMIT`）。ほかの実装の長い動画も落とせるよう大きく取り、

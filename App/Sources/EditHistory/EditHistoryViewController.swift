@@ -198,10 +198,12 @@ final class EditHistoryViewController: UIViewController {
             attachments,
             at: index,
             subject: OperationStatus.Subject(status),
-            from: self
-        ) { [weak self] attachmentID in
-            self?.entryViews[editNumber]?.mediaGrid(at: place)?.tile(for: attachmentID)
-        }
+            from: self,
+            sourceTile: { [weak self] attachmentID in
+                self?.entryViews[editNumber]?.mediaGrid(at: place)?.tile(for: attachmentID)
+            },
+            originServer: UserHandle.domain(ofAcct: status.account.acct)
+        )
     }
 
     private func separator() -> UIView {

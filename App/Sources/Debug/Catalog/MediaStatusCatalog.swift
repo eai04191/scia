@@ -11,28 +11,20 @@ enum MediaStatusCatalog {
             CatalogState(title: "読み込み中") { status(.loading) },
             CatalogState(title: "GIFを読み込めなかった") { status(.failed(PlayerPageController.failureText(of: .gifv))) },
             CatalogState(title: "動画を読み込めなかった") { status(.failed(PlayerPageController.failureText(of: .video))) },
-            CatalogState(title: "画像を読み込めなかった") { status(.failed("画像を読み込めませんでした")) },
-            CatalogState(title: "アプリで表示できない種類のファイル") { status(.failed("このファイルはアプリで表示できません")) },
-            CatalogState(title: "自分のサーバーにないファイル（両方のサーバーの応答を待っている）") {
-                status(.waiting, origin: (MediaViewerTexts.loadFromOrigin(nil), isWaiting: true, isEnabled: true))
-            },
-            CatalogState(title: "自分のサーバーにないファイル（元のサーバーが答えた）") {
-                status(.waiting, origin: (MediaViewerTexts.loadFromOrigin(Self.videoHead), isWaiting: false, isEnabled: true))
-            },
-            CatalogState(title: "自分のサーバーにないファイル（自分のサーバーで読めず、元のサーバーから読める）") {
-                status(.failed(MediaViewerTexts.notLoadedOnServer), origin: (MediaViewerTexts.loadFromOrigin(Self.videoHead), isWaiting: false, isEnabled: true))
-            },
-            CatalogState(title: "自分のサーバーにないファイル（どちらからも読めない）") {
-                status(.failed(MediaViewerTexts.notLoadedOnServer), origin: (MediaViewerTexts.originLoadFailed, isWaiting: false, isEnabled: false))
-            },
-            CatalogState(title: "自分のサーバーにないファイル（設定オフで応答を待っている）") {
-                status(.waiting)
-            },
+            CatalogState(title: "画像を読み込めなかった") { status(.failed(MediaViewerTexts.imageLoadFailure)) },
+            CatalogState(title: "アプリで表示できない種類のファイル") { status(.failed(MediaViewerTexts.unsupportedFile)) },
+            CatalogState(title: "自分のサーバーにないファイル（自分のサーバーで表示できない種類）") { unfetched(own: .undisplayable(mimeType: "application/pdf")) },
+            CatalogState(title: "自分のサーバーにないファイル（種類の名前が分からない）") { unfetched(own: .undisplayable(mimeType: "application/octet-stream")) },
+            CatalogState(title: "自分のサーバーにないファイル（元のサーバーのファイルが上限を超える）") { unfetched(own: .unreachable, origin: .displayable(Self.largeVideo)) },
+            CatalogState(title: "自分のサーバーにないファイル（元のサーバーが大きさを返さない）") { unfetched(own: .unreachable, origin: .displayable(Self.unknownSizeImage)) },
+            CatalogState(title: "自分のサーバーにないファイル（どちらからも読めない）") { unfetched(own: .unreachable, origin: .unreachable) },
+            CatalogState(title: "自分のサーバーにないファイル（設定オフで、自分のサーバーで読めない）") { unfetched(asksOrigin: false, own: .unreachable) },
+            CatalogState(title: "自分のサーバーにないファイル（ボタンを選択して応答を待っている）") { unfetched(asksOrigin: false, own: .unreachable, selects: true) },
             CatalogState(title: "自分のサーバーにないファイル（文字を最大にしている）") {
-                status(.failed(MediaViewerTexts.notLoadedOnServer), origin: (MediaViewerTexts.loadFromOrigin(Self.videoHead), isWaiting: false, isEnabled: true), contentSize: .accessibilityExtraExtraExtraLarge)
+                unfetched(own: .unreachable, origin: .displayable(Self.largeVideo), contentSize: .accessibilityExtraExtraExtraLarge)
             },
             CatalogState(title: "投稿欄で選んだメディアを読み込めなかった（ブラウザで開くURLがない）") {
-                status(.failed("画像を読み込めませんでした"), opens: false)
+                status(.failed(MediaViewerTexts.imageLoadFailure), opens: false)
             },
             CatalogState(title: "読み込めなかった（文字を最大にしている）") {
                 status(.failed(PlayerPageController.failureText(of: .video)), contentSize: .accessibilityExtraExtraExtraLarge)
@@ -40,20 +32,43 @@ enum MediaStatusCatalog {
         ]
     }
 
-    private static let videoHead = MediaFileHead(url: URL(filePath: "/"), kind: .video, byteCount: 180_000_000)
+    private static let largeVideo = MediaFileHead(url: URL(filePath: "/"), kind: .video, byteCount: 180_000_000)
+    private static let unknownSizeImage = MediaFileHead(url: URL(filePath: "/"), kind: .image, byteCount: nil)
+
+    /// 自分のサーバーにないファイルのページと同じく、問い合わせの応答から出すものを決める。
+    @MainActor
+    private static func unfetched(
+        asksOrigin: Bool = true,
+        own: UnfetchedMediaResolver.Probe,
+        origin: UnfetchedMediaResolver.Probe? = nil,
+        selects: Bool = false,
+        contentSize: UIContentSizeCategory? = nil
+    ) -> UIView {
+        let attachment = MediaAttachment(id: "catalog", type: .unknown("unknown"), url: URL(string: "https://stellaria.network/media_proxy/1/original"), previewUrl: nil, remoteUrl: URL(string: "https://files.mastodon.social/1.jpg"))
+        var state = UnfetchedMediaState(attachment: attachment, asksOrigin: asksOrigin, originServerName: "mastodon.social")
+        state.receiveOwnServerInfo(UnfetchedMediaServer(name: "stellaria.network", imageSizeLimit: 16_777_216, videoSizeLimit: 103_809_024))
+        state.receiveOwnServer(own)
+        if selects {
+            _ = state.selectOriginButton()
+        }
+        if let origin {
+            state.receiveOrigin(origin)
+        }
+        guard case .status(let presented) = state.presentation else { return status(.loading) }
+        let button = switch presented.button.action {
+        case .openInBrowser: nil as MediaStatusView.Button?
+        case .loadFromOrigin: MediaStatusView.Button(title: presented.button.title, subtitle: presented.button.subtitle, isWaiting: presented.button.isWaiting) {}
+        }
+        return status(.failed(presented.message), button: button, contentSize: contentSize)
+    }
 
     @MainActor
-    private static func status(_ state: MediaStatusView.State, opens: Bool = true, origin: (title: String, isWaiting: Bool, isEnabled: Bool)? = nil, contentSize: UIContentSizeCategory? = nil) -> UIView {
+    private static func status(_ state: MediaStatusView.State, opens: Bool = true, button: MediaStatusView.Button? = nil, contentSize: UIContentSizeCategory? = nil) -> UIView {
         let view = MediaStatusView()
         if opens {
             view.onOpen = {}
         }
-        view.originButton = origin.map { MediaStatusView.OriginButton(title: $0.title, isWaiting: $0.isWaiting, isEnabled: $0.isEnabled) {} }
-        // 自分のサーバーにないファイルのページと同じく、出しうる文言で大きさを固定する。応答の前後で大きさが変わらないことを並べて見る。
-        if origin != nil || state == .waiting {
-            let attachment = MediaAttachment(id: "catalog", type: .unknown("unknown"), url: nil, previewUrl: nil)
-            view.reservedTexts = UnfetchedMediaState(attachment: attachment, asksOrigin: origin != nil).reservedTexts
-        }
+        view.button = button
         view.setState(state, animated: false)
         if let contentSize {
             view.traitOverrides.preferredContentSizeCategory = contentSize

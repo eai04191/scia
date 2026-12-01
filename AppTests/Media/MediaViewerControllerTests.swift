@@ -898,7 +898,7 @@ struct MediaViewerControllerTests {
         let transport = HeadTransport([proxy: (200, "audio/mpeg")])
         let page = UnsupportedPageController(item: MediaViewerItem(Self.unfetched(url: proxy)), store: .offline, resolver: UnfetchedMediaResolver(client: HTTPClient(transport: transport)), asksOrigin: false)
         var resolved: [UnfetchedMediaFile] = []
-        page.onResolve = { resolved.append($1) }
+        page.onResolve = { _, file in resolved.append(file) }
         page.loadViewIfNeeded()
         try await waitUntil { !resolved.isEmpty }
         #expect(resolved.map(\.head.kind) == [.audio])
@@ -906,23 +906,52 @@ struct MediaViewerControllerTests {
         #expect(transport.requestedURLs == [proxy])
     }
 
-    /// 設定がオンなら、元のサーバーの応答を待たずにボタンを出し、応答が来たら種類と大きさを足す。選択されるまで読み込まず、選択されたら元のサーバーのURLで作り直させる。
-    @Test func unfetchedFileOffersOriginFromStart() async throws {
+    /// 設定がオンで、元のサーバーのファイルが自分のサーバーの上限以下なら、何も聞かずに元のサーバーのURLで作り直させる。画像は上限で読み込みを打ち切らせる。
+    @Test func unfetchedFileOpensFromOriginWithinLimit() async throws {
         let proxy = try #require(URL(string: "https://home.example/media_proxy/1/original"))
-        let origin = try #require(URL(string: "https://origin.example/1.mp3"))
-        let transport = HeadTransport([proxy: (404, "text/html"), origin: (200, "audio/mpeg")])
-        let page = UnsupportedPageController(item: MediaViewerItem(Self.unfetched(url: proxy, remote: origin)), store: .offline, resolver: UnfetchedMediaResolver(client: HTTPClient(transport: transport)), asksOrigin: true)
-        var resolved: [UnfetchedMediaFile] = []
-        page.onResolve = { resolved.append($1) }
+        let origin = try #require(URL(string: "https://files.origin.example/1.png"))
+        let transport = HeadTransport([proxy: (404, "text/html"), origin: (200, "image/png")], lengths: [origin: 2_000])
+        let page = UnsupportedPageController(item: MediaViewerItem(Self.unfetched(url: proxy, remote: origin)), store: .offline, resolver: UnfetchedMediaResolver(client: HTTPClient(transport: transport)), asksOrigin: true, originServerName: "origin.example")
+        var resolved: [(UnfetchedMediaFile, Int?)] = []
+        page.onResolve = { _, file in resolved.append((file, file.readLimit)) }
         page.loadViewIfNeeded()
-        #expect(button(titled: "元のサーバーから読み込む", in: page.view)?.isHidden == false)
-        let load = "元のサーバーから読み込む（音声）"
-        try await waitUntil { self.button(titled: load, in: page.view) != nil }
+        try await waitUntil { !resolved.isEmpty }
+        #expect(resolved.map(\.0.head.url) == [origin])
+        #expect(resolved.map(\.1) == [16_777_216])
+    }
+
+    /// 大きさが分からなければ、投稿者のサーバーの名前と、種類とサイズ不明を添えたボタンで聞き、選択されたら元のサーバーのURLで作り直させる。
+    @Test func unfetchedFileAsksWhenSizeIsUnknown() async throws {
+        let proxy = try #require(URL(string: "https://home.example/media_proxy/1/original"))
+        let origin = try #require(URL(string: "https://files.origin.example/1.mp3"))
+        let transport = HeadTransport([proxy: (404, "text/html"), origin: (200, "audio/mpeg")])
+        let page = UnsupportedPageController(item: MediaViewerItem(Self.unfetched(url: proxy, remote: origin)), store: .offline, resolver: UnfetchedMediaResolver(client: HTTPClient(transport: transport)), asksOrigin: true, originServerName: "origin.example")
+        var resolved: [UnfetchedMediaFile] = []
+        page.onResolve = { _, file in resolved.append(file) }
+        page.loadViewIfNeeded()
+        let load = "origin.exampleから読み込む"
+        try await waitUntil { self.button(titled: load, in: page.view)?.configuration?.subtitle == "音声・サイズ不明" }
         #expect(resolved.isEmpty)
         try #require(button(titled: load, in: page.view)).sendActions(for: .primaryActionTriggered)
-        #expect(resolved.map(\.head.kind) == [.audio])
         #expect(resolved.map(\.head.url) == [origin])
         #expect(resolved.map(\.source) == [.origin])
+    }
+
+    /// 設定がオフなら、ボタンを選択するまで元のサーバーへ通信しない。
+    @Test func unfetchedFileAsksOriginOnlyAfterSelecting() async throws {
+        let proxy = try #require(URL(string: "https://home.example/media_proxy/1/original"))
+        let origin = try #require(URL(string: "https://files.origin.example/1.png"))
+        let transport = HeadTransport([proxy: (404, "text/html"), origin: (200, "image/png")], lengths: [origin: 2_000])
+        let page = UnsupportedPageController(item: MediaViewerItem(Self.unfetched(url: proxy, remote: origin)), store: .offline, resolver: UnfetchedMediaResolver(client: HTTPClient(transport: transport)), asksOrigin: false, originServerName: "origin.example")
+        var resolved: [UnfetchedMediaFile] = []
+        page.onResolve = { _, file in resolved.append(file) }
+        page.loadViewIfNeeded()
+        let load = "origin.exampleから読み込む"
+        try await waitUntil { self.button(titled: load, in: page.view) != nil }
+        #expect(transport.requestedURLs == [proxy])
+        try #require(button(titled: load, in: page.view)).sendActions(for: .primaryActionTriggered)
+        try await waitUntil { !resolved.isEmpty }
+        #expect(transport.requestedURLs == [proxy, origin])
     }
 
     /// 前に読めた先を記録していれば、もう一度開いたときは問い合わせずにその種類のページで開く。元のサーバーから読めた先は、設定がオフなら使わない。
@@ -2169,21 +2198,29 @@ private final class OpenedLists {
     var presenters: [UIViewController] = []
 }
 
-/// URLごとに決めたステータスと`Content-Type`を、本文なしで返す。
+/// URLごとに決めたステータスと`Content-Type`を、本文なしで返す。自分のサーバーの名前と上限を読む`api/v2/instance`には、ホストの名前と上限を返し、通信の記録に入れない。
 private final class HeadTransport: HTTPTransport {
     private let responses: [URL: (Int, String)]
+    private let lengths: [URL: Int]
     private let requested = Mutex<[URL]>([])
 
     var requestedURLs: [URL] { requested.withLock { $0 } }
 
-    init(_ responses: [URL: (Int, String)]) {
+    init(_ responses: [URL: (Int, String)], lengths: [URL: Int] = [:]) {
         self.responses = responses
+        self.lengths = lengths
     }
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let url = try #require(request.url)
+        if url.path() == "/api/v2/instance" {
+            let body = Data(#"{"domain":"\#(url.host() ?? "")","configuration":{"media_attachments":{"image_size_limit":16777216,"video_size_limit":103809024}}}"#.utf8)
+            return (body, try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"])))
+        }
         requested.withLock { $0.append(url) }
         let (status, type) = try #require(responses[url], "想定していないURLへの通信: \(url)")
-        return (Data(), try #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": type])))
+        var headers = ["Content-Type": type]
+        headers["Content-Length"] = lengths[url].map(String.init)
+        return (Data(), try #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: headers)))
     }
 }

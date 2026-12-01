@@ -22,6 +22,8 @@ enum MediaWindow {
         /// アプリ全体のアプリ内通知。ビューアのウィンドウにもチップの列を重ね、全部のウィンドウに出す。
         let notices: NoticeCenter?
         let subject: OperationStatus.Subject?
+        /// 添付ファイルの付いた投稿の投稿者のハンドルのサーバー。
+        let originServer: String?
         /// 開いたウィンドウのアカウントの設定。ビューアのウィンドウも、同じ設定で描く。
         let settings: AppSettings
     }
@@ -129,7 +131,8 @@ private final class MediaWindowRootController: UIViewController {
             subject: request.subject,
             // 戻る先のサムネイルがないので、画像を動かさずに薄くして開閉する。
             sourceTile: { _ in nil },
-            onDismiss: onClose
+            onDismiss: onClose,
+            originServer: request.originServer
         )
     }
 }

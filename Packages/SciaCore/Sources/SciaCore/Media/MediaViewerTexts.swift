@@ -1,4 +1,5 @@
 public import Foundation
+import UniformTypeIdentifiers
 
 /// 添付ファイルのビューアと、その中の代替テキスト、動画の操作、共有や保存の確認に出す文言。
 /// チップの文言は`Notice`（MediaNotices.swift）にある。
@@ -15,17 +16,37 @@ public enum MediaViewerTexts {
     public static let loop = "ループ再生"
     public static let openInBrowser = "ブラウザで開く"
     public static let imageLoadFailure = "画像を読み込めませんでした"
-    public static let unsupportedFile = "このファイルはアプリで表示できません"
-    /// 自分のサーバーにない添付ファイルを、自分のサーバーから読めなかった（docs/unfetched-media.md）。
-    public static let notLoadedOnServer = "このサーバーで読み込めませんでした"
-    public static let originLoadFailed = "元のサーバーから読み込めませんでした"
+    public static let unsupportedFile = "このファイルは\(AppName.display)で表示できません"
 
-    /// 元のサーバーから読み込むボタン。元のサーバーが答えたら、種類と、分かれば大きさを添える。
-    public static func loadFromOrigin(_ head: MediaFileHead?, locale: Locale = .autoupdatingCurrent) -> String {
-        guard let head else { return "元のサーバーから読み込む" }
-        let size = head.byteCount.map { $0.formatted(.byteCount(style: .file).locale(locale)) }
-        let details = [head.kind.displayName, size].compactMap(\.self).joined(separator: "・")
-        return "元のサーバーから読み込む（\(details)）"
+    /// 表示できない種類のファイル。`Content-Type`から拡張子が引ければ「PDFファイル」、引けなければMIMEタイプを添える（docs/unfetched-media.md）。
+    public static func unsupportedFile(mimeType: String?) -> String {
+        guard let mimeType else { return unsupportedFile }
+        if let fileExtension = UTType(mimeType: mimeType)?.preferredFilenameExtension {
+            return "\(fileExtension.uppercased())ファイルは\(AppName.display)で表示できません"
+        }
+        return "このファイル（\(mimeType)）は\(AppName.display)で表示できません"
+    }
+
+    /// 自分のサーバーにない添付ファイルを、`server`から読めなかった。
+    public static func notLoaded(from server: String) -> String {
+        "\(server)から読み込めませんでした"
+    }
+
+    /// 自分のサーバーの`url`がなく、どこから読めなかったかを言えないとき。
+    public static let notLoaded = "読み込めませんでした"
+
+    public static func notLoaded(from ownServer: String, or originServer: String) -> String {
+        "\(ownServer)と\(originServer)のどちらからも読み込めませんでした"
+    }
+
+    public static func load(from server: String) -> String {
+        "\(server)から読み込む"
+    }
+
+    /// 元のサーバーから読み込むボタンのサブタイトル。種類と大きさ。
+    public static func fileDetails(_ head: MediaFileHead, locale: Locale = .autoupdatingCurrent) -> String {
+        let size = head.byteCount.map { $0.formatted(.byteCount(style: .file).locale(locale)) } ?? "サイズ不明"
+        return [head.kind.displayName, size].joined(separator: "・")
     }
 
     /// 動画やGIFを読み込めなかったときの文。画像の「画像を読み込めませんでした」と揃え、種類の名前で言う。

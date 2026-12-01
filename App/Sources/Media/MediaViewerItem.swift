@@ -22,6 +22,8 @@ struct MediaViewerItem {
     let draftReduction: MediaReduction?
     /// 自分のサーバーにない添付ファイルを、記録した読み先で開いたときの、記録を当てる前の添付ファイル。読めなかったら、これで問い合わせから開き直す。
     let rememberedUnfetched: MediaAttachment?
+    /// 画像の読み込みを打ち切る大きさ。何も聞かずに元のサーバーから開いた、自分のサーバーにない画像に付ける（docs/unfetched-media.mdの「上限」）。
+    var readLimit: Int?
 
     enum Source {
         case server(MediaAttachment)

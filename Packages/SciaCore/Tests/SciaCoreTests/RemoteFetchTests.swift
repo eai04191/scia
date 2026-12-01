@@ -21,6 +21,20 @@ struct RemoteFetchTests {
         #expect(try await fetch(StubTransport.Response(statusCode: 200, body: body)).data(from: try url()) == body)
     }
 
+    /// 打ち切りの大きさを渡されたら、既定より小さくても大きくもその値で打ち切る。自分のサーバーの上限が既定より大きいときに、上限以下の画像を読めるようにするため。
+    @Test func imageOverrideReplacesDefaultLimit() async throws {
+        let body = Data(count: ResponseLimit.image + 1)
+        let read = try await ResponseLimit.$imageOverride.withValue(ResponseLimit.image + 1) {
+            try await fetch(StubTransport.Response(statusCode: 200, body: body)).data(from: try url())
+        }
+        #expect(read.count == body.count)
+        await #expect(throws: ResponseTooLarge.self) {
+            try await ResponseLimit.$imageOverride.withValue(10) {
+                try await fetch(StubTransport.Response(statusCode: 200, body: Data(count: 11))).data(from: try url())
+            }
+        }
+    }
+
     /// サーバーの障害のページは、画像として読めないデータではなく、応答の失敗として返す。
     @Test(arguments: [404, 503])
     func errorPageIsNotReturnedAsData(statusCode: Int) async throws {

@@ -109,7 +109,7 @@ public enum SettingsItem: String, CaseIterable, Hashable, Sendable {
         case .viewerMediaDynamicRange: "ビューア"
         case .originalThumbnailsOnExpensiveNetwork: "高画質のサムネイル"
         case .ignoresUselessAltText: "仮の代替テキストを無視"
-        case .unfetchedMediaFromOrigin: "元のサーバーから読み込む"
+        case .unfetchedMediaFromOrigin: "元のサーバーから自動で読み込む"
         case .profileNoteLength: "自己紹介"
         case .profilePinned: "固定された投稿を分けて表示"
         case .profileFeaturedTags: "注目のハッシュタグを表示"
@@ -284,11 +284,10 @@ extension SettingsPage {
                 SettingsSection(header: "モバイル通信", rows: [.item(.originalThumbnailsOnExpensiveNetwork)]),
                 SettingsSection(footer: "投稿したアプリが自動で付けたと思われる説明にならない代替テキストをないものとして扱います。", rows: [.item(.ignoresUselessAltText)]),
                 // 送り先と通信のきっかけを、オンにする前に読めるように書く。「Xの投稿を展開」と同じく、オンにするときに確認は重ねない。
-                SettingsSection(footer: """
-                このサーバーにないメディアを、ビューアで元のサーバーから読み込めるようにします。
-
-                オンにすると、このサーバーにないメディアをビューアで開くたびに、投稿した人のサーバーへファイルの種類と大きさを問い合わせます。IPアドレスがそのサーバーに伝わります。
-                """, rows: [.item(.unfetchedMediaFromOrigin)]),
+                SettingsSection(
+                    footer: "ビューアで開いた、自分のサーバーにないメディアを、投稿した人のサーバーから読み込みます。IPアドレスや見たメディアがそのサーバーに伝わります。",
+                    rows: [.item(.unfetchedMediaFromOrigin)]
+                ),
             ]
         case .profile:
             [
