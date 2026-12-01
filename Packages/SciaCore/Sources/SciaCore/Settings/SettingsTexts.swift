@@ -14,6 +14,8 @@ public enum SettingsTexts {
     public static let reload = "再読み込み"
     /// リストを作るボタン。タブの並びの画面とアカウントの画面のリストで使う。
     public static let createList = "リストを作成"
+    /// 保存した設定が読めず、変えた値を保存しないとき（`AppSettings.isSavingDisabled`）に、設定のトップに出す。
+    public static let savingDisabled = "設定を読み込めなかったため、変更は保存されません。"
     /// 新しいバージョンが足した項目を、このバージョンの編集の画面に出すときの名前（docs/settings-storage.md）。
     public static let unavailableItem = "このバージョンでは使えない項目"
     /// 新しいバージョンが足した選択肢が選ばれている設定を、このバージョンの選択肢に出すときの名前。

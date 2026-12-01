@@ -115,6 +115,11 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack(path: $path) {
             Form {
+                if settings.isSavingDisabled {
+                    Section {
+                        Text(SettingsTexts.savingDisabled)
+                    }
+                }
                 ForEach(SettingsPage.rootSections(handle: account), id: \.self) { section in
                     SettingsFormSection(header: section.header, footer: section.footer) {
                         ForEach(section.rows, id: \.self) { row in

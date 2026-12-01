@@ -36,6 +36,11 @@ public final class AppSettings {
         if case .scope(.account(let handle)) = target { account = handle }
     }
 
+    /// 保存先が読めず、変えた値を保存しない（docs/settings-storage.md）。元のデータを上書きしないため。
+    public var isSavingDisabled: Bool {
+        store.isDocumentReadOnly
+    }
+
     /// 同じ保存先を共有し、アカウントが使うプリセットを読み書きする設定。
     public func forAccount(_ handle: String) -> AppSettings {
         AppSettings(store: store, target: .scope(.account(handle)))
@@ -1410,7 +1415,19 @@ public final class SettingsStore {
     /// このバージョンが知らないフィールドを、保存し直しても残すため。
     @ObservationIgnored private var document: Scia_Settings_V1_SettingsDocument
     /// 保存先が読めなかった。元のデータを上書きしないよう、保存しない。
-    @ObservationIgnored private let isDocumentReadOnly: Bool
+    @ObservationIgnored let isDocumentReadOnly: Bool
+
+    /// アバターの画像を、この保存先のほかの保存先（共有の保存先、ほかのbranchの保存先、前の版のキー）のルールが使っているか。
+    /// 画像はどの保存先も同じフォルダーに置くので、使っていない画像を消すときに、ほかの保存先の設定を壊さないために確かめる。
+    func isAvatarReferencedByOtherStorages(_ file: String) -> Bool {
+        let documents = defaults.dictionaryRepresentation().filter { $0.key.hasPrefix(SettingsDocumentStorage.key) && $0.key != documentKey }
+        for case let data as Data in documents.values {
+            guard let document = try? Scia_Settings_V1_SettingsDocument(serializedBytes: data) else { continue }
+            if document.synced.userDisplayRules.values.contains(where: { $0.hasAvatarFile && $0.avatarFile == file }) { return true }
+        }
+        let legacy = defaults.data(forKey: SettingsDocumentFields.LegacyKeys.userDisplayRules).flatMap { try? JSONDecoder().decode([String: UserDisplayRule].self, from: $0) } ?? [:]
+        return legacy.values.contains { $0.avatarFile == file }
+    }
 
     /// 保存先のキー（`SettingsDocumentStorage.key(storage:)`）。
     @ObservationIgnored private let documentKey: String
