@@ -244,6 +244,8 @@ extension SessionController {
             composer.beginEditing()
         case .composeReply(let file):
             replyForDebug(to: file)
+        case .composeInsert(let text, let inReplyToID, let quotedStatusID):
+            insertIntoComposer(StatusDraft(text: text, inReplyToID: inReplyToID, quotedStatusID: quotedStatusID))
         case .holdArrivals(let isOn):
             DebugFaults.setHoldingArrivals(isOn)
             if !isOn {

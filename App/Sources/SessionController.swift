@@ -4575,7 +4575,7 @@ final class SessionController {
 
     /// 渡された下書きを投稿欄に入れて書き始める。投稿欄が空の状態でなければ、足すか、捨てて書き始めるかを聞く。決まりはdocs/compose.mdの「下書きを入れる」にある。
     /// - Parameter onInserted: 入れたあとに呼ぶ。
-    private func insertIntoComposer(_ incoming: StatusDraft, onInserted: @escaping () -> Void = {}) {
+    func insertIntoComposer(_ incoming: StatusDraft, onInserted: @escaping () -> Void = {}) {
         confirmInsertion(of: incoming) { [weak self] replacing in
             guard let self else { return }
             // 聞いている間に、送り始めていることがある。
