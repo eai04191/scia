@@ -322,7 +322,25 @@ public struct PartLayout<Part: LayoutPart>: Hashable, Sendable {
 
         /// 中の部品。インラインの子も含め、並びの順。
         public var parts: [Part] {
-            leadingInline.flatMap(\.parts) + node.parts + trailingInline.flatMap(\.parts)
+            var parts: [Part] = []
+            appendParts(to: &parts)
+            return parts
+        }
+
+        func appendParts(to parts: inout [Part]) {
+            for child in leadingInline { child.appendParts(to: &parts) }
+            node.appendParts(to: &parts)
+            for child in trailingInline { child.appendParts(to: &parts) }
+        }
+
+        /// 中に`part`があるか。
+        func contains(_ part: Part) -> Bool {
+            node.contains(part) || leadingInline.contains { $0.contains(part) } || trailingInline.contains { $0.contains(part) }
+        }
+
+        /// 中に部品が1つでもあるか。
+        var hasParts: Bool {
+            node.hasParts || leadingInline.contains(where: \.hasParts) || trailingInline.contains(where: \.hasParts)
         }
 
         /// インラインの子。先頭、末尾の順。
@@ -436,14 +454,14 @@ extension PartLayout where Part == PostLayoutPart {
     public var leavesSpaceBelowAvatar: Bool {
         guard parts.contains(.avatar), let box = Self.innermostBox(containing: Set(parts), in: root) else { return false }
         let children = box.children
-        guard let avatar = children.firstIndex(where: { $0.parts.contains(.avatar) }), children[avatar].parts == [.avatar] else { return false }
+        guard let avatar = children.firstIndex(where: { $0.contains(.avatar) }), children[avatar].parts == [.avatar] else { return false }
         switch box {
         case .stack(let stack):
             return stack.axis == .horizontal
         case .grid(let grid):
             let cells = grid.cells
             return !children.indices.contains { index in
-                index != avatar && !children[index].parts.isEmpty
+                index != avatar && children[index].hasParts
                     && cells[index].row >= cells[avatar].row + cells[avatar].rowSpan
                     && cells[index].column < cells[avatar].column + cells[avatar].columnSpan
                     && cells[avatar].column < cells[index].column + cells[index].columnSpan
@@ -461,8 +479,8 @@ extension PartLayout where Part == PostLayoutPart {
             return stack.axis == .horizontal
         case .grid(let grid):
             let cells = grid.cells
-            guard let first = grid.children.firstIndex(where: { $0.parts.contains(a) }),
-                  let second = grid.children.firstIndex(where: { $0.parts.contains(b) }) else { return false }
+            guard let first = grid.children.firstIndex(where: { $0.contains(a) }),
+                  let second = grid.children.firstIndex(where: { $0.contains(b) }) else { return false }
             return cells[first].row < cells[second].row + cells[second].rowSpan && cells[second].row < cells[first].row + cells[first].rowSpan
         case .part, .spacer, .unavailable, nil:
             return false
@@ -470,7 +488,7 @@ extension PartLayout where Part == PostLayoutPart {
     }
 
     private static func innermostBox(containing parts: Set<PostLayoutPart>, in node: Node) -> Node? {
-        guard node.isBox, parts.isSubset(of: node.parts) else { return nil }
+        guard node.isBox, parts.allSatisfy(node.contains) else { return nil }
         return node.children.lazy.compactMap { innermostBox(containing: parts, in: $0.node) }.first ?? node
     }
 
@@ -527,10 +545,37 @@ extension PartLayout.Node {
 
     /// 中の部品。並びの順。
     public var parts: [Part] {
+        var parts: [Part] = []
+        appendParts(to: &parts)
+        return parts
+    }
+
+    func appendParts(to parts: inout [Part]) {
         switch self {
-        case .part(let part): [part]
-        case .spacer, .unavailable: []
-        case .stack, .grid: children.flatMap(\.parts)
+        case .part(let part): parts.append(part)
+        case .spacer, .unavailable: break
+        case .stack(let stack): for child in stack.children { child.appendParts(to: &parts) }
+        case .grid(let grid): for child in grid.children { child.appendParts(to: &parts) }
+        }
+    }
+
+    /// 中に`part`があるか。
+    func contains(_ part: Part) -> Bool {
+        switch self {
+        case .part(let own): own == part
+        case .spacer, .unavailable: false
+        case .stack(let stack): stack.children.contains { $0.contains(part) }
+        case .grid(let grid): grid.children.contains { $0.contains(part) }
+        }
+    }
+
+    /// 中に部品が1つでもあるか。
+    var hasParts: Bool {
+        switch self {
+        case .part: true
+        case .spacer, .unavailable: false
+        case .stack(let stack): stack.children.contains(where: \.hasParts)
+        case .grid(let grid): grid.children.contains(where: \.hasParts)
         }
     }
 }
@@ -605,9 +650,9 @@ extension PartLayout {
         let pair = Node.stack(Stack(axis: .vertical, gap: .level(.s3), children: [.part(part, length: .fit), .part(target, length: .fit)]))
         guard node.isBox else { return node == .part(target) ? pair : node }
         var children = node.children
-        guard let index = children.firstIndex(where: { $0.parts.contains(target) }) else { return node }
+        guard let index = children.firstIndex(where: { $0.contains(target) }) else { return node }
         // 文字のコンテナのインラインの子は、文字のコンテナの子の前に差し込む。
-        if children[index].node == .part(target) || !children[index].node.parts.contains(target) {
+        if children[index].node == .part(target) || !children[index].node.contains(target) {
             if case .stack(let stack) = node {
                 // 縦並びの子は中身の高さにする。余りを使うと、伸ばされた並びの余りを受け取ってしまう。
                 children.insert(.part(part, length: stack.axis == .vertical ? .fit : .fill), at: index)
@@ -767,7 +812,7 @@ extension PartLayout {
                 spacer.isHidden = false
                 return spacer
             }
-            return children.contains(where: { !$0.parts.isEmpty }) ? node.replacingChildren(children) : nil
+            return children.contains(where: \.hasParts) ? node.replacingChildren(children) : nil
         }
     }
 }
