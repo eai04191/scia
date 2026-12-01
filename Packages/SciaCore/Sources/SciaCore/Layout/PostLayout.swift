@@ -203,6 +203,9 @@ public struct PartLayout<Part: LayoutPart>: Hashable, Sendable {
         case grid(Grid)
         /// グリッドのマスを空けておく。グリッドの中にだけ置く。
         case spacer
+        /// このバージョンが知らない部品や種類のノード。新しいバージョンが足したもので、保存した形のまま持ち、表示には出さない（docs/settings-storage.md）。
+        /// グリッドの中では、新しいバージョンと同じマスに後ろの子が並ぶよう、空白と同じくマスを1つ取る。
+        case unavailable(LayoutUnavailableNode)
     }
 
     public struct Stack: Hashable, Sendable {
@@ -389,7 +392,7 @@ public struct PartLayout<Part: LayoutPart>: Hashable, Sendable {
         switch node {
         case .part(let part):
             return .part(part)
-        case .spacer:
+        case .spacer, .unavailable:
             return .spacer
         case .stack(let stack):
             let axis: StackLayoutStack<Part>.Axis = switch stack.axis {
@@ -402,7 +405,7 @@ public struct PartLayout<Part: LayoutPart>: Hashable, Sendable {
             case .end: .end
             }
             let gap = length(stack.gap)
-            var engine = StackLayoutStack(axis: axis, alignment: stack.alignment.engine(), justification: justification, overflow: stack.overflow.engine(), children: stack.children.map { child($0, gap: gap) })
+            var engine = StackLayoutStack(axis: axis, alignment: stack.alignment.engine(), justification: justification, overflow: stack.overflow.engine(), children: stack.children.filter { !$0.node.isUnavailable }.map { child($0, gap: gap) })
             engine.guideTag = stack.guideTag
             return .stack(engine)
         case .grid(let grid):
@@ -435,7 +438,7 @@ extension PartLayout where Part == PostLayoutPart {
                     && cells[index].column < cells[avatar].column + cells[avatar].columnSpan
                     && cells[avatar].column < cells[index].column + cells[index].columnSpan
             }
-        case .part, .spacer:
+        case .part, .spacer, .unavailable:
             return false
         }
     }
@@ -451,7 +454,7 @@ extension PartLayout where Part == PostLayoutPart {
             guard let first = grid.children.firstIndex(where: { $0.parts.contains(a) }),
                   let second = grid.children.firstIndex(where: { $0.parts.contains(b) }) else { return false }
             return cells[first].row < cells[second].row + cells[second].rowSpan && cells[second].row < cells[first].row + cells[first].rowSpan
-        case .part, .spacer, nil:
+        case .part, .spacer, .unavailable, nil:
             return false
         }
     }
@@ -476,11 +479,16 @@ extension PartLayout where Part == PostLayoutPart {
 }
 
 extension PartLayout.Node {
+    /// このバージョンが知らないノードか。
+    public var isUnavailable: Bool {
+        if case .unavailable = self { true } else { false }
+    }
+
     /// 子を持つコンテナか。
     public var isBox: Bool {
         switch self {
         case .stack, .grid: true
-        case .part, .spacer: false
+        case .part, .spacer, .unavailable: false
         }
     }
 
@@ -489,7 +497,7 @@ extension PartLayout.Node {
         switch self {
         case .stack(let stack): stack.children
         case .grid(let grid): grid.children
-        case .part, .spacer: []
+        case .part, .spacer, .unavailable: []
         }
     }
 
@@ -502,7 +510,7 @@ extension PartLayout.Node {
         case .grid(var grid):
             grid.children = children
             return .grid(grid)
-        case .part, .spacer:
+        case .part, .spacer, .unavailable:
             return self
         }
     }
@@ -511,7 +519,7 @@ extension PartLayout.Node {
     public var parts: [Part] {
         switch self {
         case .part(let part): [part]
-        case .spacer: []
+        case .spacer, .unavailable: []
         case .stack, .grid: children.flatMap(\.parts)
         }
     }
@@ -729,7 +737,7 @@ extension PartLayout {
     /// `removes`を満たす子を外す。中身のなくなったコンテナも外す。グリッドの直接の子は、空白にして残す。部品が残らなければnil。
     private static func removing(from node: Node, where removes: (Child) -> Bool) -> Node? {
         switch node {
-        case .part, .spacer:
+        case .part, .spacer, .unavailable:
             return node
         case .stack, .grid:
             let keepsPlace = if case .grid = node { true } else { false }
@@ -830,6 +838,20 @@ enum PostLayoutShape {
 }
 
 /// レイアウトの保存の形（JSON）の読み書き。agentがデバッグ用のURLで書いた文字列も読むので、読むときに確かめる。決まりはdocs/post-layout.mdの「保存の形」にある。
+/// このバージョンが知らない部品や種類のノード（`PartLayout.Node.unavailable`）。保存した形のJSONのオブジェクトを、書くときにそのまま書く。
+public struct LayoutUnavailableNode: Hashable, Sendable {
+    /// 保存した形のJSONのオブジェクトを、キーの順に並べて書いたもの。
+    let json: Data
+
+    init(object: [String: Any]) {
+        json = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data()
+    }
+
+    var object: [String: Any] {
+        (try? JSONSerialization.jsonObject(with: json)) as? [String: Any] ?? [:]
+    }
+}
+
 public enum PostLayoutFile {
     public static let version = 2
     /// コンテナの入れ子の深さの上限。
@@ -931,6 +953,8 @@ public enum PostLayoutFile {
                 return ["part": part.rawValue]
             case .spacer:
                 return ["spacer": true]
+            case .unavailable(let unavailable):
+                return unavailable.object
             case .stack(let stack):
                 var object: [String: Any] = ["children": stack.children.map(child)]
                 if written.contains(.kind) { object["axis"] = stack.axis.rawValue }
@@ -952,6 +976,7 @@ public enum PostLayoutFile {
         }
 
         func child(_ child: PartLayout<Part>.Child) -> [String: Any] {
+            if case .unavailable(let unavailable) = child.node { return unavailable.object }
             let ref: LayoutNodeRef<Part>? = if case .part(let part) = child.node { .part(part) } else { child.key.map(LayoutNodeRef.key) }
             let written = written(ref) { Self.changedBoxFields(of: child.node).union(Self.changedChildFields(of: child)) }
             var object = node(child.node, written: written)
@@ -1006,7 +1031,7 @@ public enum PostLayoutFile {
                 if grid.rowGap != .none { fields.insert(.rowGap) }
                 if grid.overflow != .standard { fields.insert(.overflow) }
                 return fields
-            case .part, .spacer:
+            case .part, .spacer, .unavailable:
                 return []
             }
         }
@@ -1086,8 +1111,13 @@ public enum PostLayoutFile {
         mutating func node(_ object: [String: Any], depth: Int, inGrid: Bool = false, slot: Int) throws -> PartLayout<Part>.Node? {
             nodes += 1
             guard nodes <= PostLayoutFile.maximumNodes else { throw ReadError.tooManyNodes }
+            // 知らない部品と、部品、空白、コンテナのどれでもないノードは、新しいバージョンが足したものなので、捨てずに保存した形のまま持つ（docs/settings-storage.md）。
+            if object[LayoutFileCoding.unavailableNodeKey] != nil {
+                return .unavailable(LayoutUnavailableNode(object: object))
+            }
             if let name = object["part"] as? String {
-                guard let part = Part(rawValue: name), seen.insert(part).inserted else { return inGrid ? .spacer : nil }
+                guard let part = Part(rawValue: name) else { return .unavailable(LayoutUnavailableNode(object: object)) }
+                guard seen.insert(part).inserted else { return inGrid ? .spacer : nil }
                 return .part(part)
             }
             if object["spacer"] != nil {
@@ -1096,7 +1126,7 @@ public enum PostLayoutFile {
             if let grid = object["grid"] as? [String: Any] {
                 return try self.grid(grid, depth: depth, slot: slot)
             }
-            guard let stack = object["stack"] as? [String: Any] else { throw ReadError.malformed }
+            guard let stack = object["stack"] as? [String: Any] else { return .unavailable(LayoutUnavailableNode(object: object)) }
             guard depth < PostLayoutFile.maximumDepth else { throw ReadError.tooDeep }
             guard let children = stack["children"] as? [[String: Any]] else { throw ReadError.malformed }
             // 種類を書いていない並びは、縦並びとして読む。プリセットでは、種類は親のプリセットの同じコンテナに従う。
@@ -1154,6 +1184,8 @@ public enum PostLayoutFile {
                 written.removeLast(written.count - slot)
                 return nil
             }
+            // 知らないノードの子としての値も、保存した形の中にあるので、ここでは読まない。
+            if case .unavailable = node { return PartLayout<Part>.Child(node) }
             // インラインの子は、文字のコンテナだけが持つ。ほかの子に書いてあれば読み飛ばす。
             let isText = if case .part(let part) = node { Part.textParts.contains(part) } else { false }
             let leading = isText ? try inline(object["leading"], depth: depth) : []
@@ -1208,6 +1240,11 @@ public enum PostLayoutFile {
             guard let objects = value as? [[String: Any]] else { throw ReadError.malformed }
             guard depth < PostLayoutFile.maximumDepth else { throw ReadError.tooDeep }
             return try objects.compactMap { object in
+                if object[LayoutFileCoding.unavailableNodeKey] != nil || (object["part"] as? String).map({ Part(rawValue: $0) == nil }) == true {
+                    nodes += 1
+                    guard nodes <= PostLayoutFile.maximumNodes else { throw ReadError.tooManyNodes }
+                    return PartLayout<Part>.Child(.unavailable(LayoutUnavailableNode(object: object)))
+                }
                 guard let name = object["part"] as? String, let part = Part(rawValue: name),
                       Part.textParts.contains(part) || Part.inlineSymbolParts.contains(part) else {
                     nodes += 1
@@ -1222,7 +1259,7 @@ public enum PostLayoutFile {
         private static func hasKey(_ node: PartLayout<Part>.Node) -> Bool {
             switch node {
             case .stack, .grid, .spacer: true
-            case .part: false
+            case .part, .unavailable: false
             }
         }
 

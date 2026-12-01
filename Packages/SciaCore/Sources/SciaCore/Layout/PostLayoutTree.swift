@@ -12,6 +12,9 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         case spacer(Int)
         /// 文字のコンテナの部品の、自分の文字。文字のコンテナの子に1つだけ置き、その前の子を先頭のインラインの子、後ろの子を末尾のインラインの子にする（docs/text-container.mdの「編集画面」）。
         case text(Part)
+        /// このバージョンが知らないノード（`PartLayout.Node.unavailable`）。番号は、このツリーの中で見分けるだけのもの。
+        /// 動かせるが、消したり値を変えたりはできない（docs/settings-storage.md）。
+        case unavailable(Int, LayoutUnavailableNode)
 
         /// 置いていない部品のセクションに並べる空白。置くたびに、新しい番号の空白を作る。
         public static var newSpacer: ID { .spacer(-1) }
@@ -75,7 +78,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
             switch id {
             case .part(let part): .part(part)
             case .box, .spacer: key.map(LayoutNodeRef.key)
-            case .text: nil
+            case .text, .unavailable: nil
             }
         }
 
@@ -138,6 +141,10 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
                 id = .box(nextBoxID)
                 nextBoxID += 1
                 box = Box(axis: .vertical, alignment: grid.alignment, justification: .start, gap: grid.columnGap, overflow: grid.overflow, grid: Box.Grid(columns: grid.columns, rowGap: grid.rowGap))
+            case .unavailable(let node):
+                id = .unavailable(nextBoxID, node)
+                nextBoxID += 1
+                box = nil
             }
             // 空白はグリッドの中にだけ置く。ルートに並べていた空白は、保存した縦並びの中に残るので、読むときに除く。
             let children = child.node.children.filter { child in
@@ -157,7 +164,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         }
         let root = switch layout.root {
         case .stack, .grid: layout.root
-        case .part, .spacer: PartLayout<Part>.Node.stack(PartLayout<Part>.Stack(axis: .vertical, children: [PartLayout<Part>.Child(layout.root)]))
+        case .part, .spacer, .unavailable: PartLayout<Part>.Node.stack(PartLayout<Part>.Stack(axis: .vertical, children: [PartLayout<Part>.Child(layout.root)]))
         }
         var rootItem = item(PartLayout<Part>.Child(root, key: layout.root.isBox ? layout.rootKey : nil))
         // 何も置いていないルートは、読み込み元によらず、ルートの並びを囲む縦並びにする。次に置く部品の入るコンテナを揃えるため。
@@ -182,6 +189,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
             let node: PartLayout<Part>.Node = switch (item.id, item.box) {
             case (.part(let part), _), (.text(let part), _): .part(part)
             case (.spacer, _): .spacer
+            case (.unavailable(_, let node), _): .unavailable(node)
             case (.box, let box?) where box.grid != nil:
                 .grid(PartLayout<Part>.Grid(columns: box.grid?.columns ?? [.fill], columnGap: box.gap, rowGap: box.grid?.rowGap ?? .none, alignment: box.alignment, overflow: box.overflow, children: children.map(child)))
             case (.box, let box):
@@ -222,6 +230,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         case .part(let part): item.children.isEmpty ? [part] : item.children.flatMap(parts(in:))
         case .text(let part): [part]
         case .box, .spacer: item.children.flatMap(parts(in:))
+        case .unavailable: []
         }
     }
 
@@ -327,8 +336,10 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
 
     /// 部品かコンテナをレイアウトから外す。コンテナは中の部品ごと外す。ルートのコンテナを外すと、すべての部品を外し、何も置いていないツリーになる。
     /// グリッドの直接の子を外したら、その場所に空白を残す。後ろの子の詰まるマスをずらさないため。空白を外したら、空白を消す。
+    /// このバージョンが知らないノードと、それを含むコンテナは外せない。外すと、新しいバージョンが足したものも消えるため（docs/settings-storage.md）。
     public func removing(_ id: ID) -> PartLayoutTree? {
         if case .text = id { return nil }
+        guard let removed = item(id), !Self.containsUnavailable(removed) else { return nil }
         var tree = self
         if id == root.id {
             guard !isEmpty else { return nil }
@@ -353,6 +364,20 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         }
         guard tree.take(id) != nil else { return nil }
         return tree.validated()
+    }
+
+    /// `item`とその中の、このバージョンが知らないノード。
+    static func unavailableIDs(in item: Item) -> Set<ID> {
+        var ids: Set<ID> = []
+        if case .unavailable = item.id { ids.insert(item.id) }
+        for child in item.children { ids.formUnion(unavailableIDs(in: child)) }
+        return ids
+    }
+
+    /// `item`かその中に、このバージョンが知らないノードがあるか。
+    public static func containsUnavailable(_ item: Item) -> Bool {
+        if case .unavailable = item.id { return true }
+        return item.children.contains(where: containsUnavailable)
     }
 
     /// 新しい番号の空白。
@@ -393,6 +418,8 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
                     switch child {
                     case .text(let part): part == own
                     case .part(let part): Part.textParts.contains(part) || Part.inlineSymbolParts.contains(part)
+                    // 新しいバージョンがインラインに置いたものなので、インラインのまま持つ。
+                    case .unavailable: true
                     case .box, .spacer: false
                     }
                 }
@@ -411,6 +438,8 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
             return item
         }
         guard let rebuilt = rebuild(root.id, inGrid: false), !invalid else { return nil }
+        // このバージョンが知らないノードは、並べ替えで外せない。
+        guard Self.unavailableIDs(in: rebuilt) == Self.unavailableIDs(in: root) else { return nil }
         tree.root = rebuilt
         // 子のなくなったコンテナと空白しか残っていないコンテナは、メニューで外したときと同じく、グリッドの中では空白にし、ほかでは消す。
         tree.pruneEmptyBoxes()
@@ -446,7 +475,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
     private static func part(of id: ID) -> Part? {
         switch id {
         case .part(let part), .text(let part): part
-        case .box, .spacer: nil
+        case .box, .spacer, .unavailable: nil
         }
     }
 
@@ -472,7 +501,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
     /// グリッドで囲むと、中身に合わせる列1つのグリッドにする。新しいコンテナの中の間隔は、子の形から決める（`wrappingGap`）。空白は囲めない。
     public func wrapping(_ id: ID, in kind: PartLayout<Part>.BoxKind) -> PartLayoutTree? {
         switch id {
-        case .spacer, .text: return nil
+        case .spacer, .text, .unavailable: return nil
         case .part, .box: break
         }
         // インラインの子は、箱に入れられない。
@@ -755,7 +784,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
             }
             let inGrid = item.box?.grid != nil
             item.children = item.children.compactMap { child in
-                guard child.box != nil, Self.parts(in: child).isEmpty else { return child }
+                guard child.box != nil, Self.parts(in: child).isEmpty, !Self.containsUnavailable(child) else { return child }
                 guard inGrid else { return nil }
                 defer { nextID += 1 }
                 return Item(id: .spacer(nextID), box: nil, children: [], length: .fit, padding: .zero, priority: 0, excludedFromAlignment: false, rowSpan: child.rowSpan, columnSpan: child.columnSpan)
@@ -810,7 +839,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
             }
             return tree.validated()
         }
-        if !root.children.isEmpty, placedParts.isEmpty {
+        if !root.children.isEmpty, placedParts.isEmpty, !Self.containsUnavailable(root) {
             var tree = self
             tree.root.children = []
             return tree.validated()

@@ -270,6 +270,7 @@ extension PartLayoutTree {
             case .part(let part): "part:\(part.rawValue)"
             case .text(let part): "text:\(part.rawValue)"
             case .box, .spacer: "key:\(item.key ?? "")"
+            case .unavailable(_, let node): "unavailable:\(node.json.base64EncodedString())"
             }
             return ["(", name] + item.children.flatMap(shape) + [")"]
         }

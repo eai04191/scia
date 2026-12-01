@@ -116,7 +116,8 @@ struct GridLayoutTests {
         #expect(try PostLayoutFile.read(PostLayoutFile.write(layout)).get() == layout)
     }
 
-    /// グリッドの中で読めない部品と、前に置いた部品は、空白にする。後ろの子の詰まるマスをずらさないため。グリッドの外の空白は読まない。
+    /// グリッドの中で前に置いた部品は、空白にする。知らない部品は、新しいバージョンが足したものとして元の形のまま持ち、空白と同じくマスを取る。
+    /// どちらも後ろの子の詰まるマスをずらさないため。グリッドの外の空白は読まない。
     @Test func unreadableGridChildrenBecomeSpacers() throws {
         let text = #"{"version": 2, "root": {"grid": {"columns": ["fit", "fill"], "children": [{"part": "sparkles"}, {"part": "body"}, {"stack": {"axis": "vertical", "children": [{"spacer": true}, {"part": "name"}]}}]}}}"#
         let layout = try PostLayoutFile.read(Data(text.utf8)).get()
@@ -124,7 +125,7 @@ struct GridLayoutTests {
             Issue.record("グリッドとして読めていない")
             return
         }
-        #expect(grid.children[0].node == .spacer)
+        #expect(grid.children[0].node.isUnavailable)
         #expect(inner.children.map(\.node) == [.part(.name)])
     }
 

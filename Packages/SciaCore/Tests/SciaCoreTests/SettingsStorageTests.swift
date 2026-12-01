@@ -213,4 +213,46 @@ struct SettingsStorageTests {
         expected.insert("item:futureItem", at: (expected.firstIndex(of: anchor) ?? 0) + 1)
         #expect(settings.store.library.ownValue(forKey: "statusMenuLayout", in: settings.presetID) == .list(expected))
     }
+
+    /// 新しいバージョンが足した種類のノードは、レイアウトを読んで編集し直しても、同じ位置に元の形のまま残り、外せない。
+    @Test func keepsUnknownLayoutNodeThroughEditing() throws {
+        let defaults = makeDefaults()
+        let writer = AppSettings(defaults: defaults)
+        writer.accentColor = .orange
+        let id = writer.presetID
+        try writer.store.tryUpdateLibrary { library throws(PresetError) in
+            try library.setValue(.text(LayoutStoredValue<PostLayoutPart>.standard.text), forKey: PostLayoutPart.presetKey, in: id)
+        }
+        var document = try document(in: defaults)
+        let index = try #require(document.presets.userPresets.indices.first)
+        guard case .layout(var file)? = document.presets.userPresets[index].values[PostLayoutPart.presetKey]?.kind else {
+            Issue.record("レイアウトの値が保存されていない")
+            return
+        }
+        let unknown = try addingUnknownField(Scia_Settings_V1_LayoutNode())
+        file.root.grid.children.insert(unknown, at: 1)
+        var value = Scia_Settings_V1_Value()
+        value.layout = file
+        document.presets.userPresets[index].values[PostLayoutPart.presetKey] = value
+        SettingsDocumentStorage.save(document, to: defaults)
+
+        let reader = AppSettings(defaults: defaults)
+        guard case .text(let text)? = reader.store.library.ownValue(forKey: PostLayoutPart.presetKey, in: id),
+              let stored = LayoutStoredValue<PostLayoutPart>(text: text) else {
+            Issue.record("レイアウトが読めない")
+            return
+        }
+        let unavailable = try #require(stored.tree.root.children.first { if case .unavailable = $0.id { true } else { false } })
+        #expect(stored.tree.removing(unavailable.id) == nil)
+        #expect(stored.tree.removing(stored.tree.root.id) == nil)
+        try reader.store.tryUpdateLibrary { library throws(PresetError) in
+            try library.setValue(.text(stored.text), forKey: PostLayoutPart.presetKey, in: id)
+        }
+
+        guard case .layout(let saved)? = try self.document(in: defaults).presets.userPresets.first?.values[PostLayoutPart.presetKey]?.kind else {
+            Issue.record("レイアウトの値が保存されていない")
+            return
+        }
+        #expect(saved.root.grid.children[1] == unknown)
+    }
 }

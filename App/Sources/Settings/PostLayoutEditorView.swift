@@ -550,6 +550,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
         case .part(let part), .text(let part): Kind.title(of: part)
         case .box: PostLayoutEditorTexts.title(of: item.box?.kind ?? .vertical)
         case .spacer: PostLayoutEditorTexts.spacer
+        case .unavailable: SettingsTexts.unavailableItem
         }
     }
 

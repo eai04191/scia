@@ -56,7 +56,8 @@ struct PostLayoutTests {
         #expect(root.children.first?.length == .fit)
     }
 
-    /// 部品のないコンテナも捨てずに読む。何も置いていないレイアウトは、中身のない縦並びをルートにして保存するため。知らない部品は読み飛ばす。
+    /// 部品のないコンテナも捨てずに読む。何も置いていないレイアウトは、中身のない縦並びをルートにして保存するため。
+    /// 知らない部品は、新しいバージョンが足したものとして保存した形のまま持ち、部品には数えない（docs/settings-storage.md）。
     @Test func emptyStacksAreKept() throws {
         let data = try Self.file(root: Self.stack([Self.stack([["part": "sparkles"]]), ["part": "body"]]))
         let layout = try PostLayoutFile.read(data).get()
@@ -65,7 +66,7 @@ struct PostLayoutTests {
             return
         }
         #expect(root.children.count == 2)
-        #expect(inner.children.isEmpty)
+        #expect(inner.children.map(\.node.isUnavailable) == [true])
         #expect(layout.parts == [.body])
     }
 
@@ -76,11 +77,26 @@ struct PostLayoutTests {
         #expect(StackLayout.layout(node, width: 300) { _, width in StackLayoutMeasure(size: CGSize(width: width, height: 20)) } == nil)
     }
 
-    /// 部品のないファイルは、空のレイアウトとして読む。ルートそのものが知らない部品なら、置ける部品がないとして断る。
-    @Test func layoutWithoutKnownPartsIsEmpty() throws {
+    /// 知っている部品のないファイルは、部品のないレイアウトとして読む。ルートそのものが知らない部品やノードでも、元の形のまま持つ。
+    @Test func layoutWithoutKnownPartsHasNoParts() throws {
         let empty = try PostLayoutFile.read(Self.file(root: Self.stack([["part": "sparkles"]]))).get()
         #expect(empty.parts.isEmpty)
-        #expect(PostLayoutFile.read(try Self.file(root: ["part": "sparkles"])) == .failure(.noParts))
+        let unknownRoot = try PostLayoutFile.read(Self.file(root: ["part": "sparkles"])).get()
+        #expect(unknownRoot.root.isUnavailable)
+        #expect(String(decoding: PostLayoutFile.write(unknownRoot), as: UTF8.self).contains("sparkles"))
+    }
+
+    /// 部品、空白、コンテナのどれでもないノードは、新しいバージョンが足した種類として、書き出しても元の形のまま残す。
+    @Test func unknownNodeKindIsKeptAsWritten() throws {
+        let data = try Self.file(root: Self.stack([["part": "body"], ["overlay": ["children": []], "key": "x"]]))
+        let layout = try PostLayoutFile.read(data).get()
+        guard case .stack(let root) = layout.root else {
+            Issue.record("コンテナが読めていない")
+            return
+        }
+        #expect(root.children.map(\.node.isUnavailable) == [false, true])
+        let written = try PostLayoutFile.read(PostLayoutFile.write(layout)).get()
+        #expect(written == layout)
     }
 
     @Test func newerVersionIsRejected() throws {
@@ -109,7 +125,6 @@ struct PostLayoutTests {
         #"{"version": 2, "root": {"stack": {"axis": "vertical", "overflow": {"fade": -1}, "children": [{"part": "body"}]}}}"#,
         #"{"version": 2, "root": {"stack": {"axis": "vertical", "children": [{"part": "body", "priority": 100000}]}}}"#,
         #"{"version": 2, "root": {"stack": {"axis": "vertical", "children": [{"part": "body", "priority": -9223372036854775808}]}}}"#,
-        #"{"version": 2, "root": {"neither": true}}"#,
         #"{"version": 2, "root": {"stack": {"axis": "horizontal", "justify": "around", "children": [{"part": "body"}]}}}"#,
     ])
     func malformedFileIsRejected(text: String) {

@@ -428,13 +428,17 @@ struct LayoutTreeScreen<Kind: LayoutEditorKind, Item: View>: View {
         switch id {
         case .part(let part): .screen(Kind.destination(of: Kind.page(of: part)))
         case .text(let part): .screen(Kind.ownTextDestination(of: part))
-        case .box, .spacer: .withoutURL(reason: "コンテナと空白の番号は、ツリーを作り直すたびに振り直すので、URLに書いても同じ項目を指せないため")
+        case .box, .spacer, .unavailable: .withoutURL(reason: "コンテナと空白の番号は、ツリーを作り直すたびに振り直すので、URLに書いても同じ項目を指せないため")
         }
     }
 
     private var listActions: LayoutTreeActions<Kind> {
         var actions = actions
-        actions.select = { opened = $0 }
+        actions.select = { id in
+            // このバージョンが知らないノードは、値を変えられないので開かない（docs/settings-storage.md）。
+            if case .unavailable = id { return }
+            opened = id
+        }
         return actions
     }
 }

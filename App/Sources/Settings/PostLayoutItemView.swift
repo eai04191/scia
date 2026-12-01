@@ -40,6 +40,7 @@ extension LayoutEditorKind {
         case .part(let part), .text(let part): title(of: part)
         case .box: PostLayoutEditorTexts.title(of: tree.item(id)?.box?.kind ?? .vertical)
         case .spacer: PostLayoutEditorTexts.spacer
+        case .unavailable: SettingsTexts.unavailableItem
         }
     }
 }

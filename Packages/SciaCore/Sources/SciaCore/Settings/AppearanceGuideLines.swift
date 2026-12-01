@@ -18,7 +18,7 @@ public enum AppearanceGuideFocus: Equatable, Sendable {
         // インラインの子は、文字のコンテナの文字の流れの中にあり、並べ方の枠を持たない。
         if let location = tree.location(of: id), tree.item(location.parent)?.isTextContainer == true { return nil }
         switch id {
-        case .text:
+        case .text, .unavailable:
             return nil
         case .box:
             self = .container(path)
