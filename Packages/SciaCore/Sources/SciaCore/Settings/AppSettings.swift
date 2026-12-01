@@ -1121,7 +1121,8 @@ public final class AppSettings {
     private func layout<Item>(_ key: String, default defaultValue: MenuLayout<Item>) -> MenuLayout<Item> {
         guard let tokens = list(key) else { return defaultValue }
         let layout = MenuLayout<Item>(tokens: tokens)
-        if tokens.contains(where: { !layout.tokens.contains($0) }) { noteUnreadable(key) }
+        let read = Set(layout.tokens)
+        if tokens.contains(where: { !read.contains($0) }) { noteUnreadable(key) }
         return layout
     }
 
