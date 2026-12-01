@@ -4,7 +4,7 @@ import Observation
 /// デバッグメニューを出すかどうか。Releaseのビルドでは、設定の「情報」の「ビルド」の行を続けて選択して切り替える。
 @MainActor
 @Observable
-public final class DeveloperMode {
+public final class DeveloperMode: UserDefaultsWriter {
     /// 切り替えるのに選択する回数。
     public static let requiredTaps = 7
 

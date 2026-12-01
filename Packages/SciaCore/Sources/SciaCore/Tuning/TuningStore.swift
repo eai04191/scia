@@ -7,7 +7,7 @@ public import Observation
 /// `AccountSession`や各モデルがここから読むため。どのUIもアプリで1つ作って渡す。パネルを持たないUIでは`defaults`をnilにして、既定値を使う。
 @MainActor
 @Observable
-public final class TuningStore {
+public final class TuningStore: UserDefaultsWriter {
     public let sections: [TuningSection]
     public let items: [TuningItem]
     private var numbers: [String: Double] = [:]

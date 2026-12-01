@@ -230,7 +230,7 @@ public enum SymbolPalette {
 /// 最近使ったアイコンを、新しい順に記録する。アイコンはサーバーによらないので、アプリ全体で1つ記録する。
 /// 複数のウィンドウで開けるので、手元に持たずに毎回UserDefaultsを読み書きする（`RecentEmojis`と同じ）。
 @MainActor
-public final class RecentSymbols {
+public final class RecentSymbols: UserDefaultsWriter {
     private let defaults: UserDefaults
     private static let key = "recentSymbols"
     public static let capacity = 100

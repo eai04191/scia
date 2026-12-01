@@ -19,11 +19,13 @@ public struct Violation: Equatable, Sendable {
 }
 
 public enum Linter {
-    /// 規則の名前を知るための並び。セッションの持ち物の型はファイルをまたいで決めるので、調べるときは`rules(sessionOwners:)`を使う。
-    public static let rules: [Rule] = rules(sessionOwners: [])
+    /// 規則の名前を知るための並び。セッションの持ち物の型とUserDefaultsに書く型はファイルをまたいで決めるので、調べるときは`rules(sessionOwners:defaultsWriters:)`を使う。
+    public static let rules: [Rule] = rules(sessionOwners: [], defaultsWriters: [])
 
-    /// - Parameter sessionOwners: セッションの持ち物の型（`SessionOwnership.ownerTypes(in:)`）。
-    public static func rules(sessionOwners: Set<String>) -> [Rule] { [
+    /// - Parameters:
+    ///   - sessionOwners: セッションの持ち物の型（`SessionOwnership.ownerTypes(in:)`）。
+    ///   - defaultsWriters: UserDefaultsに書く型（`UserDefaultsWriters.types(in:)`）。
+    public static func rules(sessionOwners: Set<String>, defaultsWriters: Set<String>) -> [Rule] { [
         .logPrivateValue,
         .sessionTaskOutsideScope(owners: sessionOwners),
         .taskWithoutRequestPurpose,
@@ -45,6 +47,7 @@ public enum Linter {
         .appearanceReadOutsideReads,
         .appearanceSourceOutsideReads,
         .screenPresentation,
+        .userDefaultsWriteOutsideWriter(writers: defaultsWriters),
     ] }
 
     /// `path`（リポジトリのルートからの相対パス）の`source`を、当てはまる規則で調べる。

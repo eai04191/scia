@@ -30,6 +30,8 @@ struct TypeDecl {
             self.init(name: type.name.text, inheritance: type.inheritanceClause, members: type.memberBlock.members)
         } else if let type = decl.as(StructDeclSyntax.self) {
             self.init(name: type.name.text, inheritance: type.inheritanceClause, members: type.memberBlock.members)
+        } else if let type = decl.as(EnumDeclSyntax.self) {
+            self.init(name: type.name.text, inheritance: type.inheritanceClause, members: type.memberBlock.members)
         } else if let type = decl.as(ActorDeclSyntax.self) {
             self.init(name: type.name.text, inheritance: type.inheritanceClause, members: type.memberBlock.members)
         } else if let type = decl.as(ExtensionDeclSyntax.self) {

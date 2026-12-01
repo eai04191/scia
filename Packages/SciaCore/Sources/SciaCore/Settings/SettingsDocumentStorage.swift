@@ -3,7 +3,7 @@ internal import SwiftProtobuf
 internal import os
 
 /// 使う人が選んだ設定の保存先（docs/settings-storage.md）。UserDefaultsの1つのキーに、`Scia_Settings_V1_SettingsDocument`のバイト列で保存する。
-enum SettingsDocumentStorage {
+enum SettingsDocumentStorage: UserDefaultsWriter {
     static let key = "settings.document"
 
     /// 保存先のキー。Scia Tryで`.proto`か設定のキーの一覧がmainと違うbranchのビルドは、branchごとの保存先を使う（docs/settings-storage.md）。

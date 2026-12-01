@@ -209,7 +209,7 @@ public enum EmojiPaletteGrid {
 /// 同じサーバーを複数のウィンドウで開くと、ウィンドウごとに作られるので、手元に持たずに毎回UserDefaultsを読み書きする。
 /// 持っていると、片方のウィンドウで選んだものを、もう片方が古い並びで上書きして消すため。
 @MainActor
-public final class RecentEmojis {
+public final class RecentEmojis: UserDefaultsWriter {
     private let defaults: UserDefaults
     private let key: String
     /// 保存しておく数。パレットに出す数はチューニングで、これより少なく選ぶ。

@@ -2,7 +2,7 @@ import Foundation
 
 /// `AppSettings`が持つ値のうち、アプリが保持しておくだけの値（docs/settings-storage.mdの「対象」が外したもの）を、保存先のドキュメントの外に読み書きする。
 /// 使う人が選んだ設定はここに足さず、保存先のドキュメントに書く。
-struct AppRetainedValues {
+struct AppRetainedValues: UserDefaultsWriter {
     let defaults: UserDefaults
 
     var userDisplayDomains: [String: String] {

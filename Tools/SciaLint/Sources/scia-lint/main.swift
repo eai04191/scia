@@ -31,8 +31,8 @@ guard unreadable.isEmpty else {
 }
 paths = paths.filter { path in Linter.rules.contains { $0.appliesTo(path) } }.sorted()
 let sources = Dictionary(uniqueKeysWithValues: paths.compactMap { path in (try? String(contentsOf: root.appending(path: path), encoding: .utf8)).map { (path, $0) } })
-// セッションの持ち物の型は、ファイルをまたいで型の宣言から決める
-let rules = Linter.rules(sessionOwners: SessionOwnership.ownerTypes(in: Array(sources.values)))
+// セッションの持ち物の型とUserDefaultsに書く型は、ファイルをまたいで型の宣言から決める
+let rules = Linter.rules(sessionOwners: SessionOwnership.ownerTypes(in: Array(sources.values)), defaultsWriters: UserDefaultsWriters.types(in: Array(sources.values)))
 
 // SwiftPMが使うビルド済みのswift-syntaxは、パーサーが遅く、1つずつ読むと全体で10秒かかるので、ファイルごとに並べて調べる
 let reports = Mutex([String?](repeating: nil, count: paths.count))

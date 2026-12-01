@@ -4,7 +4,7 @@ public import Foundation
 ///
 /// ビルドが変わると空にする。直ったあとも隠したままにしないため。
 @MainActor
-public final class PostQuarantine {
+public final class PostQuarantine: UserDefaultsWriter {
     private struct Post: Codable, Hashable {
         var accountID: String
         var statusID: String

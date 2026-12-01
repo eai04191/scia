@@ -62,7 +62,7 @@ public struct LocalMention: Codable, Hashable, Sendable, Identifiable {
 /// 補完で選んだアカウントを、ログインしているアカウントごとに新しい順で保存する。
 /// `RecentEmojis`と同じく、複数のウィンドウで開いても上書きし合わないよう、手元に持たずに毎回UserDefaultsを読み書きする。
 @MainActor
-public final class RecentMentions {
+public final class RecentMentions: UserDefaultsWriter {
     private let defaults: UserDefaults
     private let key: String
     /// 保存しておく人数。

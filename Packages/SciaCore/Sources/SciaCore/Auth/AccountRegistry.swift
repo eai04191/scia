@@ -6,7 +6,7 @@ public import Observation
 /// 一度に使うのは1アカウントだけで、切り替えて使う。リストと選択を分けて持つのは、将来は複数のアカウントを同時に使えるようにするため。
 @MainActor
 @Observable
-public final class AccountRegistry {
+public final class AccountRegistry: UserDefaultsWriter {
     /// 使う人が並べた順。並べ替えていなければ、追加した順。
     public private(set) var accounts: [Credential] = []
     public private(set) var current: Credential?

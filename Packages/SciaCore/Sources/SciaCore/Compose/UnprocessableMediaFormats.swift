@@ -7,7 +7,7 @@ public import Observation
 /// 一度失敗したら、同じ版の間はその形式を送らず、起動し直しても保存しておく。版が変われば、サーバーが直ったかもしれないので、もう一度試す。
 @MainActor
 @Observable
-public final class UnprocessableMediaFormats {
+public final class UnprocessableMediaFormats: UserDefaultsWriter {
     public struct Entry: Sendable, Equatable, Codable {
         public let mimeType: String
         /// 処理できなかったときのサーバーの版。版を読めていなかったときは空。
