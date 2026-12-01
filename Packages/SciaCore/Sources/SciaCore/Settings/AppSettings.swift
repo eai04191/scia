@@ -817,6 +817,40 @@ public final class AppSettings {
         )
     }
 
+    /// 読んでいるプリセットのレイアウトの、このバージョンが読めない値（docs/settings-storage.md）。編集画面は、その値を「このバージョンでは使えない値」として出す。
+    public func layoutUnavailableValues<Part: LayoutPart>(_: Part.Type) -> Set<LayoutValueRef<Part>> {
+        let preset = presetID
+        store.track(Part.presetKey, in: preset)
+        return Self.unavailableLayoutValues(Part.self, in: preset, library: store.library)
+    }
+
+    /// `id`のプリセットが読むレイアウトの、このバージョンが読めない値。親のプリセットの読めない値も、近いプリセットが変えていなければ受け継ぐ。
+    private static func unavailableLayoutValues<Part: LayoutPart>(_: Part.Type, in id: PresetID, library: PresetLibrary) -> Set<LayoutValueRef<Part>> {
+        var unavailable: Set<LayoutValueRef<Part>> = []
+        var overridden: Set<LayoutValueRef<Part>> = []
+        for preset in [id] + library.ancestors(of: id) {
+            guard case .user(let number) = preset, case .text(let text)? = library.userPreset(number)?.values[Part.presetKey],
+                  let stored = LayoutStoredValue<Part>(text: text) else { continue }
+            unavailable.formUnion(stored.unavailableValues.refs.subtracting(overridden))
+            overridden.formUnion(stored.modified.union(stored.unavailableValues.refs))
+        }
+        return unavailable
+    }
+
+    /// このバージョンが読めない値を、使う人が選び直した今のツリーの値にする。`setLayoutTree`で選んだ値を保存したあとに呼ぶ。
+    /// 選んだ値が親の値と同じだと、`setLayoutTree`は変えた値と見ないので、読めない値が残ってしまう。ここで変えた値にして書く。親のプリセットから受け継いだ読めない値も、このプリセットの変えた値にして上書きする。
+    public func replaceUnavailableLayoutValues<Part: LayoutPart>(_ values: Set<LayoutValueRef<Part>>) {
+        let preset = presetID
+        let library = store.library
+        let (own, parent) = Self.layoutLayers(Part.self, in: preset, library: library)
+        guard !values.isEmpty, let own, !Self.unavailableLayoutValues(Part.self, in: preset, library: library).isDisjoint(with: values) else { return }
+        // 保存したツリーは、書いていない値が既定のままなので、親に従わせて画面に出していた値にしてから書く。
+        let tree = own.resolved(over: parent)
+        var value = LayoutStoredValue(tree: tree, modified: own.modified.union(values).filter(tree.holds))
+        value.unavailableValues = own.unavailableValues.removing(values)
+        write(.text(value.text), Part.presetKey)
+    }
+
     /// レイアウトの値を、親のプリセットのレイアウトの同じ子の値に従わせる。変えた値がなくなり、ツリーの形も親と同じなら、レイアウトを変えていない状態に戻す。
     public func resetLayoutValues<Part: LayoutPart>(_ values: Set<LayoutValueRef<Part>>) {
         let preset = presetID

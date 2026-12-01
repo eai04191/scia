@@ -25,6 +25,8 @@ struct PaddingBoxEditor: View {
     /// 内側の四角に書く、中身の名前。
     let contentTitle: String
     let range: ClosedRange<Double>
+    /// 打った数を収める範囲。nilなら`range`に収める。
+    var inputRange: ClosedRange<Double>?
     var step: Double = 1
     let value: (Side) -> Double
     let set: (Side, Double) -> Void
@@ -49,7 +51,7 @@ struct PaddingBoxEditor: View {
                 .frame(maxWidth: 320)
                 .frame(maxWidth: .infinity)
             HStack {
-                ScrubArea(range: range, step: step, value: { value(selection) }, set: { set(selection, $0) }, onBegin: { focus(selection) }) {
+                ScrubArea(range: range.including(value(selection)), step: step, value: { value(selection) }, set: { set(selection, $0) }, onBegin: { focus(selection) }) {
                     HStack(spacing: 6) {
                         Text(selection.title)
                         ModifiedIndicator(isModified: isModified(selection))
@@ -91,6 +93,7 @@ struct PaddingBoxEditor: View {
                 set(side, newValue)
             },
             range: range,
+            inputRange: inputRange,
             step: step,
             text: AppearanceValue.numberText(value(side)),
             unit: AppearanceValue.Unit.point.title,
@@ -132,7 +135,7 @@ struct PaddingBoxEditor: View {
             }
             .contentShape(Rectangle())
             .gesture(ScrubGesture(
-                range: range,
+                range: Side.allCases.reduce(range) { $0.including(value($1)) },
                 step: step,
                 value: { value(scrubbing.side ?? selection) },
                 onBegin: { point in

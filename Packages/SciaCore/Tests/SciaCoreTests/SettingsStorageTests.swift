@@ -341,6 +341,46 @@ struct SettingsStorageTests {
         #expect(reset.root.grid.children[0].visibility == "futureVisibility")
     }
 
+    /// 読めない値を、親と同じ値に選び直しても、選んだ値を書いて読めない値を外す。親と同じ値は変えた値と見ないので、外さないと読めない値が残るため。
+    @Test func replacingUnreadableLayoutValueWithParentValueWritesIt() throws {
+        let defaults = makeDefaults()
+        let writer = AppSettings(defaults: defaults)
+        writer.accentColor = .orange
+        let id = writer.presetID
+        try writer.store.tryUpdateLibrary { library throws(PresetError) in
+            try library.setValue(.text(LayoutStoredValue<PostLayoutPart>.standard.text), forKey: PostLayoutPart.presetKey, in: id)
+        }
+        var document = try document(in: defaults)
+        let index = try #require(document.presets.userPresets.indices.first)
+        guard case .layout(var file)? = document.presets.userPresets[index].values[PostLayoutPart.presetKey]?.kind else {
+            Issue.record("レイアウトの値が保存されていない")
+            return
+        }
+        file.root.grid.alignment = "futureAlignment"
+        file.root.grid.children[0].visibility = "futureVisibility"
+        var value = Scia_Settings_V1_Value()
+        value.layout = file
+        document.presets.userPresets[index].values[PostLayoutPart.presetKey] = value
+        SettingsDocumentStorage.save(document, to: defaults)
+
+        let reader = AppSettings(defaults: defaults)
+        let tree = reader.layoutTree(PostLayoutPart.self)
+        let alignment = LayoutValueRef(node: try #require(tree.root.ref), field: .alignment)
+        #expect(reader.layoutUnavailableValues(PostLayoutPart.self).contains(alignment))
+        reader.setLayoutTree(tree)
+        reader.replaceUnavailableLayoutValues([alignment])
+
+        #expect(!reader.layoutUnavailableValues(PostLayoutPart.self).contains(alignment))
+        let saved = try self.document(in: defaults)
+        guard case .layout(let kept)? = saved.presets.userPresets.first?.values[PostLayoutPart.presetKey]?.kind else {
+            Issue.record("レイアウトの値が保存されていない")
+            return
+        }
+        #expect(kept.root.grid.hasAlignment && kept.root.grid.alignment != "futureAlignment")
+        #expect(AppSettings(defaults: defaults).layoutTree(PostLayoutPart.self).root.box?.alignment == tree.root.box?.alignment)
+        #expect(kept.root.grid.children[0].visibility == "futureVisibility")
+    }
+
     /// branchごとの保存先は、初めて使うときに共有の保存先をコピーし、そのあとは共有の保存先を変えない。
     @Test func branchStorageStartsFromSharedAndLeavesItAlone() throws {
         let defaults = makeDefaults()
@@ -387,6 +427,34 @@ struct SettingsStorageTests {
         AppSettings(defaults: defaults).resetPostLayout()
 
         #expect(try storedLayout(in: defaults).root.unknownFields == file.root.unknownFields)
+    }
+
+    /// 親のプリセットの読めない値は、子のプリセットでも読めない値として出し、子で選び直すと子の変えた値として書く。
+    /// 子の画面には親の値の代わりに読んだ既定の値が出るので、同じ値を選んでも変えた値と見ず、親の読めない値に従い続けてしまうため。
+    @Test func childPresetReplacesUnreadableValueInheritedFromParent() throws {
+        let defaults = makeDefaults()
+        var (settings, parent, document, file) = try savedStandardLayout(in: defaults)
+        try settings.store.tryUpdateLibrary { library throws(PresetError) in
+            let child = try library.create(parent: parent)
+            try library.select(child, for: .app)
+        }
+        document = try self.document(in: defaults)
+        file.root.grid.children[2].visibility = "futureVisibility"
+        document.presets.userPresets[0].values[PostLayoutPart.presetKey]?.layout = file
+        SettingsDocumentStorage.save(document, to: defaults)
+
+        let reader = AppSettings(defaults: defaults)
+        #expect(reader.presetID != parent)
+        let tree = reader.layoutTree(PostLayoutPart.self)
+        let visibility = LayoutValueRef(node: try #require(tree.root.children[2].ref), field: .visibility)
+        #expect(reader.layoutUnavailableValues(PostLayoutPart.self) == [visibility])
+
+        reader.setLayoutTree(tree)
+        reader.replaceUnavailableLayoutValues([visibility])
+
+        #expect(reader.layoutUnavailableValues(PostLayoutPart.self).isEmpty)
+        #expect(try storedLayout(in: defaults, preset: 0).root.grid.children[2].visibility == "futureVisibility")
+        #expect(try storedLayout(in: defaults, preset: 1).root.grid.children[2].hasVisibility)
     }
 
     /// 親のプリセットを消すと、親の知らないノードと、親子が同じノードに持つ知らないフィールドを、子のレイアウトに残す。

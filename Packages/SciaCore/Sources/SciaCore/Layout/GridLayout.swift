@@ -40,7 +40,8 @@ public struct StackLayoutGrid<Part: Hashable & Sendable>: Sendable {
         var row = 0
         var column = 0
         return children.map { child in
-            let rowSpan = max(child.rowSpan, 1)
+            // 結合する行数は範囲を確かめずに読むので、子の数までにする。子の数より多い行は、どの子も埋めないため。
+            let rowSpan = min(max(child.rowSpan, 1), max(children.count, 1))
             let columnSpan = min(max(child.columnSpan, 1), columnCount)
             while true {
                 if column + columnSpan > columnCount {

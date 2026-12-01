@@ -170,6 +170,13 @@ public struct LayoutLineLimit: Hashable, Sendable {
 
     /// 切ったときに描く行数。切ったときの行数が切り始める行数より多ければ、切り始める行数まで描く（docs/long-post.mdの「切る」）。
     public var drawnLines: Int { min(max(truncatedLines, 1), threshold) }
+
+    /// 描くときの決まり。ぼかす幅を描ける長さに収める（`PostLayoutFile.drawnLength`）。行数と文字数は、負の値も切らない値として読めるので収めない。
+    var drawn: LayoutLineLimit {
+        var limit = self
+        limit.fadeWidth = Double(PostLayoutFile.drawnLength(fadeWidth))
+        return limit
+    }
 }
 
 /// 文字のコンテナを切ったときの、最後の行の末尾の扱い。`rawValue`はファイルに書く。
@@ -379,11 +386,14 @@ public struct PartLayout<Part: LayoutPart>: Hashable, Sendable {
             switch spacingValue {
             case .none: 0
             case .level(let level): spacing(level)
-            case .length(let value): CGFloat(value)
+            case .length(let value): PostLayoutFile.drawnLength(value)
             }
         }
         func child(_ child: Child, gap: CGFloat) -> StackLayoutChild<Part> {
-            let padding = StackLayoutInsets(top: CGFloat(child.padding.top), leading: CGFloat(child.padding.leading), bottom: CGFloat(child.padding.bottom), trailing: CGFloat(child.padding.trailing))
+            let padding = StackLayoutInsets(
+                top: PostLayoutFile.drawnLength(child.padding.top), leading: PostLayoutFile.drawnLength(child.padding.leading),
+                bottom: PostLayoutFile.drawnLength(child.padding.bottom), trailing: PostLayoutFile.drawnLength(child.padding.trailing)
+            )
             return StackLayoutChild(
                 stackNode(child.node, spacing: spacing), length: child.length.engine(), spacingBefore: gap, padding: padding,
                 priority: child.priority, excludedFromAlignment: child.excludedFromAlignment, rowSpan: child.rowSpan, columnSpan: child.columnSpan
@@ -530,7 +540,7 @@ extension LayoutLength {
         switch self {
         case .fit: .fit
         case .fill: .fill
-        case .fixed(let value): .fixed(CGFloat(value))
+        case .fixed(let value): .fixed(PostLayoutFile.drawnLength(value))
         }
     }
 }
@@ -552,7 +562,7 @@ extension LayoutOverflow {
     func engine<Part>() -> StackLayoutStack<Part>.Overflow {
         switch self {
         case .clip: .clip
-        case .fade(let width): .fade(CGFloat(width))
+        case .fade(let width): .fade(PostLayoutFile.drawnLength(width))
         case .visible: .visible
         }
     }
@@ -709,13 +719,13 @@ extension PartLayout {
     /// 置いていない部品は切らない。
     public func characterLimit(of part: Part) -> LineLimit {
         guard Part.textParts.contains(part), let child = child(of: part) else { return .none }
-        return child.lineLimit
+        return child.lineLimit.drawn
     }
 
     /// `part`が文字のコンテナとして持つ、切る行数。置いていない部品と、インラインの子として置いた部品は、外側の文字のコンテナの決まりに従うので切らない（docs/text-container.mdの「インラインの子」）。
     public func lineLimit(of part: Part) -> LineLimit {
         guard Part.textParts.contains(part), !placesInline(part), let child = child(of: part) else { return .none }
-        return child.lineLimit
+        return child.lineLimit.drawn
     }
 
     static func contains(_ node: Node, where predicate: (Child) -> Bool) -> Bool {
@@ -858,12 +868,15 @@ public enum PostLayoutFile {
     public static let maximumDepth = 8
     /// 部品とコンテナを合わせた数の上限。
     public static let maximumNodes = 64
-    /// グリッドの列の数と、子が結合する行数と列数の上限。
+    /// グリッドの列の数の上限。
     public static let maximumColumns = 8
-    /// 切る行数の上限。
-    public static let maximumLines = 200
-    /// 最大文字数の上限。
-    public static let maximumCharacters = 1000
+    /// 描くときの長さ（固定の長さ、余白、間隔、ぼかす幅）の上限。保存した値は範囲を確かめずに読むので、描くときにこの範囲に収める。
+    public static let maximumDrawnLength: Double = 10_000
+
+    /// 描くときの長さ。負の値は0に、`maximumDrawnLength`を超える値はそこまでにする。
+    public static func drawnLength(_ value: Double) -> CGFloat {
+        CGFloat(min(max(value, 0), maximumDrawnLength))
+    }
     /// ファイルの大きさの上限。部品とコンテナが上限の数でも収まり、展開する前に断れるようにする。
     public static let maximumBytes = 1_048_576
 
@@ -1270,7 +1283,7 @@ public enum PostLayoutFile {
             let none = LayoutLineLimit.none
             func lines(_ key: String, _ fallback: Int) throws -> Int {
                 guard let raw = object[key] else { return fallback }
-                guard let lines = raw as? Int, (0...PostLayoutFile.maximumLines).contains(lines) else { throw ReadError.malformed }
+                guard let lines = Self.integer(raw) else { throw ReadError.malformed }
                 return lines
             }
             let ending = try (object["ending"]).map { raw in
@@ -1278,7 +1291,7 @@ public enum PostLayoutFile {
                 return ending
             } ?? none.ending
             let characters = try (object["maximumCharacters"]).map { raw in
-                guard let characters = raw as? Int, (0...PostLayoutFile.maximumCharacters).contains(characters) else { throw ReadError.malformed }
+                guard let characters = Self.integer(raw) else { throw ReadError.malformed }
                 return characters
             } ?? none.maximumCharacters
             let characterEnding = try (object["characterEnding"]).map { raw in
@@ -1297,7 +1310,7 @@ public enum PostLayoutFile {
 
         private func span(_ value: Any?) throws -> Int {
             guard let value else { return 1 }
-            guard let span = value as? Int, (1...PostLayoutFile.maximumColumns).contains(span) else { throw ReadError.malformed }
+            guard let span = Self.integer(value) else { throw ReadError.malformed }
             return span
         }
 
@@ -1352,16 +1365,22 @@ public enum PostLayoutFile {
 
         private func priority(_ value: Any?) throws -> Int {
             guard let value else { return 0 }
-            guard let priority = value as? Int, (-1000...1000).contains(priority) else { throw ReadError.malformed }
+            guard let priority = Self.integer(value) else { throw ReadError.malformed }
             return priority
         }
 
-        /// 長さとして読める値。負、無限、NaN、画面より大きい値は形が違うものとして扱う。
+        /// 長さとして読める値。範囲は確かめず、描くときに収める（`PostLayoutFile.drawnLength`）。新しいバージョンが範囲を広げた値も読むため（docs/settings-storage.md）。
         private static func number(_ value: Any?) throws -> Double? {
             guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
             let length = number.doubleValue
-            guard length.isFinite, length >= 0, length <= 10_000 else { throw ReadError.malformed }
+            guard length.isFinite else { throw ReadError.malformed }
             return length
+        }
+
+        /// 数として読める整数。範囲は確かめず、描くときに収める。保存の形（Protocol Buffersのint32）に書ける範囲だけを読む。
+        private static func integer(_ value: Any?) -> Int? {
+            guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(), let integer = Int32(exactly: number.doubleValue) else { return nil }
+            return Int(integer)
         }
     }
 }

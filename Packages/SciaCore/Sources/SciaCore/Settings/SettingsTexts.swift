@@ -593,7 +593,9 @@ extension AppearanceValue {
 
     /// 値の欄に出す数。整数なら小数点を付けず、そうでなければ小数点以下1桁で出す。
     public static func numberText(_ value: Double) -> String {
-        value.rounded() == value ? String(Int(value)) : String(format: "%.1f", value)
+        // Intに収まらない値は、Intに直すと止まるので、小数点以下を書かない書式で書く。レイアウトの長さは範囲を確かめずに読むため（docs/settings-storage.md）。
+        guard value.rounded() == value else { return String(format: "%.1f", value) }
+        return Int(exactly: value).map(String.init) ?? String(format: "%.0f", value)
     }
 
     private static func signedNumberText(_ value: Double) -> String {

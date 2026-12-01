@@ -132,11 +132,23 @@ struct GridLayoutTests {
     @Test(arguments: [
         #"{"version": 2, "root": {"grid": {"columns": [], "children": [{"part": "body"}]}}}"#,
         #"{"version": 2, "root": {"grid": {"columns": ["fit", "fit", "fit", "fit", "fit", "fit", "fit", "fit", "fit"], "children": [{"part": "body"}]}}}"#,
-        #"{"version": 2, "root": {"grid": {"columns": ["fit"], "children": [{"part": "body", "rowSpan": 0}]}}}"#,
         #"{"version": 2, "root": {"grid": {"columns": ["wide"], "children": [{"part": "body"}]}}}"#,
     ])
     func malformedGridIsRejected(text: String) {
         #expect(PostLayoutFile.read(Data(text.utf8)) == .failure(.malformed))
+    }
+
+    /// 結合する行数は範囲を確かめずに読み、詰めるときは1から子の数までにする。大きな行数でも詰め終わる。
+    @Test func rowSpanOutsideRangeIsReadAndClampedWhenPlaced() throws {
+        let text = #"{"version": 2, "root": {"grid": {"columns": ["fit", "fill"], "children": [{"part": "avatar", "rowSpan": 2000000000}, {"part": "name", "rowSpan": 0}, {"part": "body"}]}}}"#
+        let layout = try PostLayoutFile.read(Data(text.utf8)).get()
+        guard case .grid(let grid) = layout.root else {
+            Issue.record("グリッドとして読めていない")
+            return
+        }
+        #expect(grid.children.map(\.rowSpan) == [2_000_000_000, 0, 1])
+        let cells = StackLayoutGrid<PostLayoutPart>(columns: [.fit, .fill], children: grid.children.map { StackLayoutChild(.spacer, rowSpan: $0.rowSpan, columnSpan: $0.columnSpan) }).placement()
+        #expect(cells.map(\.rowSpan) == [3, 1, 1])
     }
 
     /// 組み込みのレイアウトは、アバターの下を空ける。アバターの下を空けない並べ方では、空けていない。

@@ -38,7 +38,7 @@ struct InlineItem<Part: LayoutPart>: Equatable, Sendable {
         gap = switch child.inlineGap {
         case .none: 0
         case .level(let level): spacing(level)
-        case .length(let length): CGFloat(length)
+        case .length(let length): PostLayoutFile.drawnLength(length)
         }
     }
 

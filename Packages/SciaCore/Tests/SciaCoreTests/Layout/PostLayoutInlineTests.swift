@@ -177,14 +177,16 @@ struct PostLayoutTreeInlineTests {
         #expect(layout.characterLimit(of: .handle) == .none)
     }
 
-    /// 編集画面から入れた最大文字数は、上限の内に収め、「続きを読む」は既定の末尾に替える。
-    @Test func settingCharacterLimitClampsValues() throws {
+    /// 編集画面から入れた数は、範囲に収めずに持ち、描くときに収める。「続きを読む」は既定の末尾に替える。
+    @Test func settingCharacterLimitKeepsNumbersAndClampsWhenDrawn() throws {
         let tree = PostLayoutTree(Self.layout)
-        let limit = LayoutLineLimit(threshold: 0, truncatedLines: 0, ending: .fade, maximumCharacters: PostLayoutFile.maximumCharacters + 5, characterEnding: .readMore, fadeWidth: -3)
-        let changed = try #require(tree.setting(lineLimit: limit, inlineGap: .none, of: .part(.name))?.layout.child(of: .name)?.lineLimit)
-        #expect(changed.maximumCharacters == PostLayoutFile.maximumCharacters)
-        #expect(changed.characterEnding == .ellipsis)
-        #expect(changed.fadeWidth == 0)
+        let limit = LayoutLineLimit(threshold: 0, truncatedLines: 0, ending: .fade, maximumCharacters: 5000, characterEnding: .readMore, fadeWidth: -3)
+        let changed = try #require(tree.setting(lineLimit: limit, inlineGap: .none, of: .part(.name)))
+        let stored = try #require(changed.layout.child(of: .name)?.lineLimit)
+        #expect(stored.maximumCharacters == 5000)
+        #expect(stored.characterEnding == .ellipsis)
+        #expect(stored.fadeWidth == -3)
+        #expect(changed.layout.characterLimit(of: .name).fadeWidth == 0)
     }
 }
 

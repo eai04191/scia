@@ -7,7 +7,10 @@ import UIKit
 struct NumberField: View {
     let title: String
     @Binding var value: Double
+    /// ＋−で動かせる範囲。今の値が範囲の外なら、今の値まで広げる。
     let range: ClosedRange<Double>
+    /// 打った数を収める範囲。nilなら`range`に収める。
+    var inputRange: ClosedRange<Double>?
     var step: Double = 1
     /// 打っていない間に欄に出す数。
     let text: String
@@ -25,7 +28,7 @@ struct NumberField: View {
         HStack(spacing: 2) {
             TextField(title, text: Binding { isEditing ? draft : text } set: { draft = $0 })
                 // 小数のキーボードには「−」がないので、負の値を取る欄では記号も打てるキーボードにする。
-                .keyboardType(range.lowerBound < 0 ? .numbersAndPunctuation : .decimalPad)
+                .keyboardType((inputRange ?? range).lowerBound < 0 ? .numbersAndPunctuation : .decimalPad)
                 .multilineTextAlignment(.trailing)
                 .monospacedDigit()
                 .foregroundStyle(isHighlighted ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
@@ -49,16 +52,18 @@ struct NumberField: View {
                     .foregroundStyle(.secondary)
             }
         }
-        Stepper(title, value: $value, in: range, step: step)
+        Stepper(title, value: $value, in: range.including(value), step: step)
             .labelsHidden()
             .modifier(StepperValueText(text: stepperValueText))
     }
 
     private func commit() {
+        // 打ち直さずに閉じたときは、値を書かない。範囲に収めると、範囲の外に保存した値を変えてしまうため。
+        guard draft != text else { return }
         let input = draft.replacingOccurrences(of: ",", with: ".").replacingOccurrences(of: "−", with: "-")
         guard let number = Double(input), number.isFinite else { return }
-        let newValue = min(max(valueFromInput(number), range.lowerBound), range.upperBound)
-        // 打ち直さずに閉じたときは、値を書かない。
+        let limit = inputRange ?? range
+        let newValue = min(max(valueFromInput(number), limit.lowerBound), limit.upperBound)
         guard newValue != value else { return }
         value = newValue
     }
@@ -88,5 +93,12 @@ extension View {
                 }
             }
         }
+    }
+}
+
+extension ClosedRange<Double> {
+    /// `value`まで広げた範囲。保存した値が＋−やドラッグの範囲の外にあるとき、動かし始めに範囲の端へ飛ばないようにする。
+    func including(_ value: Double) -> ClosedRange<Double> {
+        Swift.min(lowerBound, value)...Swift.max(upperBound, value)
     }
 }

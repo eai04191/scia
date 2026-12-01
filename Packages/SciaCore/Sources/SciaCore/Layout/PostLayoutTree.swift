@@ -677,8 +677,8 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
     /// グリッドの子が、結合する行数と列数を変える。
     public func setting(rowSpan: Int, columnSpan: Int, of id: ID) -> PartLayoutTree? {
         guard var item = item(id), cell(of: id) != nil else { return nil }
-        item.rowSpan = min(max(rowSpan, 1), PostLayoutFile.maximumColumns)
-        item.columnSpan = min(max(columnSpan, 1), PostLayoutFile.maximumColumns)
+        item.rowSpan = rowSpan
+        item.columnSpan = columnSpan
         var tree = self
         tree.replace(item)
         return tree
@@ -709,12 +709,12 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
     /// 文字のコンテナの、切る行数とインラインの間隔を変える。
     public func setting(lineLimit: PartLayout<Part>.LineLimit, inlineGap: PartLayout<Part>.Spacing, of id: ID) -> PartLayoutTree? {
         guard var item = item(id), item.isTextContainer else { return nil }
-        let maximum = PostLayoutFile.maximumLines
+        // 数は範囲を確かめずに持ち、描くときに収める。新しいバージョンが範囲を広げた値を、ほかの値を変えたときに変えないため（docs/settings-storage.md）。
         item.lineLimit = PartLayout<Part>.LineLimit(
-            threshold: min(max(lineLimit.threshold, 0), maximum), truncatedLines: min(max(lineLimit.truncatedLines, 0), maximum), ending: lineLimit.ending,
-            maximumCharacters: min(max(lineLimit.maximumCharacters, 0), PostLayoutFile.maximumCharacters),
+            threshold: lineLimit.threshold, truncatedLines: lineLimit.truncatedLines, ending: lineLimit.ending,
+            maximumCharacters: lineLimit.maximumCharacters,
             characterEnding: LayoutLineLimit.characterEndings.contains(lineLimit.characterEnding) ? lineLimit.characterEnding : LayoutLineLimit.none.characterEnding,
-            fadeWidth: max(lineLimit.fadeWidth, 0)
+            fadeWidth: lineLimit.fadeWidth
         )
         item.inlineGap = inlineGap
         var tree = self

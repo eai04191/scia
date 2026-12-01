@@ -114,21 +114,43 @@ struct PostLayoutTests {
         #"{"version": 2}"#,
         #"{"version": 2, "root": {"stack": {"axis": "diagonal", "children": []}}}"#,
         #"{"version": 2, "root": {"stack": {"axis": "vertical", "alignment": "middle", "children": [{"part": "body"}]}}}"#,
-        #"{"version": 2, "root": {"stack": {"axis": "vertical", "children": [{"part": "body", "length": {"fixed": -1}}]}}}"#,
         #"{"version": 2, "root": {"stack": {"axis": "vertical", "children": [{"part": "body", "length": {"fixed": true}}]}}}"#,
-        #"{"version": 2, "root": {"stack": {"axis": "vertical", "children": [{"part": "body", "length": {"fixed": 1e300}}]}}}"#,
         #"{"version": 2, "root": {"stack": {"axis": "vertical", "gap": {"level": 9}, "children": [{"part": "body"}]}}}"#,
         #"{"version": 2, "root": {"stack": {"axis": "vertical", "gap": 4, "children": [{"part": "body"}]}}}"#,
-        #"{"version": 2, "root": {"stack": {"axis": "vertical", "children": [{"part": "body", "padding": {"top": -1}}]}}}"#,
         #"{"version": 2, "root": {"stack": {"axis": "vertical", "children": [{"part": "body", "padding": 4}]}}}"#,
         #"{"version": 2, "root": {"stack": {"axis": "vertical", "overflow": "hidden", "children": [{"part": "body"}]}}}"#,
-        #"{"version": 2, "root": {"stack": {"axis": "vertical", "overflow": {"fade": -1}, "children": [{"part": "body"}]}}}"#,
-        #"{"version": 2, "root": {"stack": {"axis": "vertical", "children": [{"part": "body", "priority": 100000}]}}}"#,
         #"{"version": 2, "root": {"stack": {"axis": "vertical", "children": [{"part": "body", "priority": -9223372036854775808}]}}}"#,
         #"{"version": 2, "root": {"stack": {"axis": "horizontal", "justify": "around", "children": [{"part": "body"}]}}}"#,
     ])
     func malformedFileIsRejected(text: String) {
         #expect(PostLayoutFile.read(Data(text.utf8)) == .failure(.malformed))
+    }
+
+    /// 数は範囲を確かめずに読み、書き戻しても変えない。新しいバージョンが範囲を広げた値を読めるようにするため（docs/settings-storage.md）。描くときは描ける長さに収める。
+    @Test func numbersOutsideEditorRangeAreReadAndClampedWhenDrawn() throws {
+        let text = #"{"version": 2, "root": {"stack": {"axis": "vertical", "overflow": {"fade": -1}, "children": [{"part": "body", "length": {"fixed": 1e300}, "padding": {"top": -1}, "priority": 100000, "lineLimit": {"threshold": 5000, "truncated": -2, "maximumCharacters": 99999, "fadeWidth": 20000}}]}}}"#
+        let layout = try PostLayoutFile.read(Data(text.utf8)).get()
+        let child = try #require(layout.child(of: .body))
+        #expect(child.length == .fixed(1e300))
+        #expect(child.padding.top == -1)
+        #expect(child.priority == 100000)
+        #expect(child.lineLimit.threshold == 5000)
+        #expect(child.lineLimit.truncatedLines == -2)
+        #expect(child.lineLimit.maximumCharacters == 99999)
+        #expect(try PostLayoutFile.read(PostLayoutFile.write(layout)).get() == layout)
+
+        #expect(layout.lineLimit(of: .body).fadeWidth == PostLayoutFile.maximumDrawnLength)
+        guard case .stack(let stack) = layout.stackNode(spacing: { _ in 0 }) else {
+            Issue.record("縦並びとして描いていない")
+            return
+        }
+        #expect(stack.overflow == .fade(0))
+        guard case .fixed(let length)? = stack.children.first?.length else {
+            Issue.record("固定の長さとして描いていない")
+            return
+        }
+        #expect(length == CGFloat(PostLayoutFile.maximumDrawnLength))
+        #expect(stack.children.first?.padding.top == 0)
     }
 
     @Test func tooDeepNestingIsRejected() throws {

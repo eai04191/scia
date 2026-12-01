@@ -6,6 +6,13 @@ import Testing
 /// 部品のテキストの宣言から作る項目。決まりはdocs/appearance.mdの「テキスト」と「文字の太さ」にある。
 struct AppearanceTextTests {
     /// 絵文字の項目は、入りうる絵文字の分だけ作る。アプリが作る文字には置かず、カスタム絵文字の入らない文字には、カスタム絵文字の項目を置かない。
+    /// レイアウトの長さは範囲を確かめずに読むので、Intに収まらない値も数の欄に書ける。Intに直して止まらない。
+    @Test func numberTextWritesValuesOutsideInt() {
+        #expect(AppearanceValue.numberText(1e20) == "100000000000000000000")
+        #expect(AppearanceValue.numberText(-3) == "-3")
+        #expect(AppearanceValue.numberText(2.5) == "2.5")
+    }
+
     @Test func emojiItemsFollowDeclaredEmojis() {
         for text in AppearanceTexts.all {
             #expect(text.textValues == [text.size, text.weight], "\(text.id)")
