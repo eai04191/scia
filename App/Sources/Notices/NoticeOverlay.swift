@@ -140,7 +140,8 @@ final class NoticeOverlay: UIView {
     /// 列の位置を決めない画面では、上のセーフエリア（ナビゲーションバーを含む）のすぐ下に置く。
     static func defaultTop(of viewController: UIViewController) -> CGFloat {
         guard let view = viewController.viewIfLoaded else { return 0 }
-        return view.convert(CGPoint(x: 0, y: view.safeAreaInsets.top + 8), to: nil).y
+        // ビューがスクロールビュー（UITableViewController）なら、ビューの座標はスクロール位置だけずれるので、boundsの上端から測る。
+        return view.convert(CGPoint(x: 0, y: view.bounds.minY + view.safeAreaInsets.top + 8), to: nil).y
     }
 
     private func context(for placement: NoticePlacement) -> NoticeContext {
