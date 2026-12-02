@@ -27,7 +27,7 @@ public enum StatusAction: Sendable {
     case revokeQuote
     case edit
     case delete
-    /// 投稿欄に戻して書き直し、送るときに元の投稿を削除する。
+    /// 投稿欄に戻し、送るときに元の投稿を削除して再投稿する。
     case redraft
     /// 投稿をサーバーから再読み込みし、APIの応答のJSONを出す。
     case viewAPIResponse

@@ -138,7 +138,7 @@ struct ScheduledStatusTests {
         #expect(ScheduledPosting.defaultDate(now: try Self.date("2026-10-27T23:30:00Z"), calendar: Self.utc) == (try Self.date("2026-10-28T01:00:00Z")))
     }
 
-    /// 書き直す下書きには、予約したときの内容と日時を戻す。公開範囲を送っていない予約では、既定の公開範囲にする。
+    /// 再投稿する下書きには、予約したときの内容と日時を戻す。公開範囲を送っていない予約では、既定の公開範囲にする。
     @Test func rewriteRestoresScheduledContent() async throws {
         let transport = StubTransport([try .fixture("scheduled_statuses")])
         let statuses = try await makeClient(transport).scheduledStatuses()

@@ -228,7 +228,7 @@ public struct StatusDraft: Sendable, Equatable {
         return ids
     }
 
-    /// 予約した投稿を書き直す下書き。予約したときに送った内容を戻す。決まりはdocs/compose.mdの「書き直す」にある。
+    /// 予約した投稿を再投稿する下書き。予約したときに送った内容を戻す。決まりはdocs/compose.mdの「投稿欄に戻して再投稿する」にある。
     /// 添付は、アップロードの済んだ添付として並べる。元の予約に付いたまま新しい投稿に付け直せるので、元の予約は送れたあとに取り消す。
     /// 公開範囲を送っていない予約では、`defaultVisibility`にする。
     public static func rewrite(of scheduled: ScheduledStatus, defaultVisibility: Status.Visibility = .public) -> StatusDraft {

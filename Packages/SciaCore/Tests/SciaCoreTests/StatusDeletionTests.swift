@@ -119,7 +119,7 @@ struct StatusDeletionTests {
     }
 }
 
-/// 自分の投稿を消したときに、投稿欄で編集や書き直しをやめる。決まりはdocs/compose.mdにある。
+/// 自分の投稿を消したときに、投稿欄で編集や再投稿をやめる。決まりはdocs/compose.mdにある。
 @MainActor
 struct ComposeModelStatusDeletionTests {
     private func status(id: String) -> Status {
@@ -154,7 +154,7 @@ struct ComposeModelStatusDeletionTests {
         #expect(cleanedUp == 1)
     }
 
-    /// 削除して書き直している元の投稿を消したら、書き直しをやめる。
+    /// 削除して再投稿している元の投稿を消したら、再投稿をやめる。
     @Test func deletingRedraftedStatusStopsRedrafting() {
         let model = makeModel()
         #expect(model.beginRedrafting(status(id: "10"), source: StatusSource(id: "10", text: "前の本文", spoilerText: "")))

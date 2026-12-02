@@ -168,7 +168,7 @@ struct ComposeModelAccountTests {
         #expect(model.draft.destination == nil)
     }
 
-    /// メンションを入れる前の準備は、同じアカウントのままなら替えないので、編集と書き直しの途中でも通す。ほかのアカウントへは替えない。
+    /// メンションを入れる前の準備は、同じアカウントのままなら替えないので、編集と再投稿の途中でも通す。ほかのアカウントへは替えない。
     @Test func preparesInsertionWhileEditingOrRedraftingWithSameAccount() throws {
         let posted = Posted()
         let editing = ComposeModel(tasks: TaskScope(), myAccountID: "1") { _ in }
@@ -245,7 +245,7 @@ struct ComposeModelAccountTests {
         #expect(model.otherAccount == nil)
     }
 
-    /// ほかのアカウントの投稿を削除して書き直すときは、そのアカウントのサーバーで元の投稿を消し、消せたことはそのアカウントに伝える。今のアカウントには伝えない。
+    /// ほかのアカウントの投稿を削除して再投稿するときは、そのアカウントのサーバーで元の投稿を消し、消せたことはそのアカウントに伝える。今のアカウントには伝えない。
     /// 今のアカウントで同じIDの投稿が消えたというイベントは、別の投稿なので使わない。
     @Test func redraftsOtherAccountsStatus() async throws {
         let deleted = Posted()
@@ -273,7 +273,7 @@ struct ComposeModelAccountTests {
         #expect(homeDeleted.isEmpty)
     }
 
-    /// ほかのアカウントの投稿を書き直すときは、投票の締め切りを、そのアカウントのサーバーの上限で決める。
+    /// ほかのアカウントの投稿を削除して再投稿するときは、投票の締め切りを、そのアカウントのサーバーの上限で決める。
     /// 今のアカウントのサーバーの上限や、読む前の上限で決めると、そのサーバーで選べない締め切りになり、送れないため。
     @Test func redraftsPollWithinOtherAccountsLimits() throws {
         let limits = PollLimits(maxOptions: 4, maxCharactersPerOption: 50, expirationRange: 300...1500)

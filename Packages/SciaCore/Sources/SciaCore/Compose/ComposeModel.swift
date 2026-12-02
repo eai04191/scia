@@ -91,9 +91,9 @@ public final class ComposeModel<Thumbnail: Sendable> {
         get { draft.scheduledAt }
         set { draft.scheduledAt = newValue }
     }
-    /// 書き直している予約。送れたら`onScheduleRewritten`で取り消させる。決まりはdocs/compose.mdの「書き直す」にある。
+    /// 再投稿している予約。送れたら`onScheduleRewritten`で取り消させる。決まりはdocs/compose.mdの「投稿欄に戻して再投稿する」にある。
     public private(set) var rewritingSchedule: ScheduledStatus?
-    /// 削除して書き直している自分の投稿。元の投稿は、送るときに削除する。決まりはdocs/compose.mdの「自分の投稿を削除して書き直す」にある。
+    /// 削除して再投稿している自分の投稿。元の投稿は、送るときに削除する。決まりはdocs/compose.mdの「自分の投稿を削除して再投稿する」にある。
     public private(set) var redraft: StatusRedraft?
     /// 投稿の言語のコード。nilなら送らず、サーバーに任せる。決まりはdocs/compose.mdの「投稿の言語」にある。
     public private(set) var language: String? {
@@ -115,9 +115,9 @@ public final class ComposeModel<Thumbnail: Sendable> {
     @ObservationIgnored private var initialDraft: StatusDraft
     /// 公開範囲を自分で選んだ。後から既定値が届いても上書きしない。
     private var hasChosenVisibility = false
-    /// 言語を自分で選んだか、編集や予約の書き直しで元の言語を入れた。後から既定値が届いても上書きしない。
+    /// 言語を自分で選んだか、編集や予約の再投稿で元の言語を入れた。後から既定値が届いても上書きしない。
     @ObservationIgnored private var hasChosenLanguage = false
-    /// 引用できる人を自分で選んだか、編集や書き直しで元の値を入れた。後から既定値が届いても上書きしない。
+    /// 引用できる人を自分で選んだか、編集や再投稿で元の値を入れた。後から既定値が届いても上書きしない。
     @ObservationIgnored private var hasChosenQuotePolicy = false
     /// 既定の公開範囲を読み終えた、または読めなかった。読み終えるまでは、既定より広い範囲で投稿しないよう、選ばない限り投稿させない。
     private var hasResolvedDefaults = false
@@ -181,9 +181,9 @@ public final class ComposeModel<Thumbnail: Sendable> {
     private var releaseTasks: [DraftAttachment.ID: Task<Void, Never>] = [:] {
         didSet { settleMediaWait() }
     }
-    /// 書いているアカウントのサーバーで、削除して書き直す元の投稿を消す口。
+    /// 書いているアカウントのサーバーで、削除して再投稿する元の投稿を消す口。
     private var redraftService: ComposeRedraftService { writingAccount.redraft }
-    /// 送っている間に、書き直している元の投稿を「削除」で消した。送るのをやめられるところでやめ、送り終えたら空に戻す。
+    /// 送っている間に、再投稿している元の投稿を「削除」で消した。送るのをやめられるところでやめ、送り終えたら空に戻す。
     @ObservationIgnored private var stopsRedraftingAfterSubmit = false
     /// 代替テキストを送っている添付。送っている間は、書き戻してサーバーの値と同じになっても、送り終えるまで投稿させない。
     /// 送り終えた後のサーバーの値が、書き戻した値と違うことがあるため。投稿の可否が変わるので、変更を見張れるようにする。
@@ -320,12 +320,12 @@ public final class ComposeModel<Thumbnail: Sendable> {
         !isPosting && attachments.isEmpty && editedStatus == nil && !isQuoting
     }
 
-    /// 引用している。書き直している予約の引用は、引用元の投稿を持たずIDだけを持つ。入れた下書き（`insert`）の引用も、読み込み終えるまではIDだけを持つ。
+    /// 引用している。再投稿している予約の引用は、引用元の投稿を持たずIDだけを持つ。入れた下書き（`insert`）の引用も、読み込み終えるまではIDだけを持つ。
     public var isQuoting: Bool {
         quoteTarget != nil || draft.quotedStatusID != nil
     }
 
-    /// 返信している。書き直している予約の返信は、返信先の投稿を持たずIDだけを持つ。入れた下書き（`insert`）の返信も、読み込み終えるまではIDだけを持つ。
+    /// 返信している。再投稿している予約の返信は、返信先の投稿を持たずIDだけを持つ。入れた下書き（`insert`）の返信も、読み込み終えるまではIDだけを持つ。
     public var isReplying: Bool {
         replyTo != nil || draft.inReplyToID != nil
     }
@@ -573,7 +573,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
 
     /// 返信先と引用元を入れ替え、前の返信先から自動で入れた宛先と注意書きだけを入れ替える。
     ///
-    /// 予約の書き直しの間は、書き直しを続けたまま付け替える（docs/compose.mdの「書き直す」）。本文と注意書きは予約したもので、自動で入れたものではないので、丸ごと残す。
+    /// 予約の再投稿の間は、再投稿を続けたまま付け替える（docs/compose.mdの「投稿欄に戻して再投稿する」）。本文と注意書きは予約したもので、自動で入れたものではないので、丸ごと残す。
     /// 注意書きは、欄を隠していても、中身と出しているかを変えない。
     /// 公開範囲は、既定ではなく、今の範囲と新しい返信先や引用元の狭いほうにし、今の範囲より広げない。予約で選んだ範囲を黙って広げないため。
     /// 決まった範囲は選んだものとして扱い、あとから届く既定の公開範囲でも広げない。予約が公開範囲を送っておらず、既定もまだ届いていないときだけは、
@@ -630,8 +630,8 @@ public final class ComposeModel<Thumbnail: Sendable> {
         }
     }
 
-    /// 書き直しのラベルの文字。返信か引用の予約なら、そう書く。予約から戻した返信先と引用元は投稿を持たないので、相手は書かない。
-    /// 書き直している間に付け替えた返信先と引用元は、投稿を持っているので、相手を書く。
+    /// 予約の再投稿のラベルの文字。返信か引用の予約なら、そう書く。予約から戻した返信先と引用元は投稿を持たないので、相手は書かない。
+    /// 再投稿している間に付け替えた返信先と引用元は、投稿を持っているので、相手を書く。
     public var rewriteChipTitle: String? {
         guard rewritingSchedule != nil else { return nil }
         if let quoteTarget { return "@\(quoteTarget.displayed.account.acct)の投稿の引用の予約を再投稿中" }
@@ -641,7 +641,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
         return "予約を再投稿中"
     }
 
-    /// 削除して書き直すラベルの文字。返信か引用なら、そう書く。元の投稿を削除したあとは、もうないことが分かるように書く。
+    /// 削除して再投稿のラベルの文字。返信か引用なら、そう書く。元の投稿を削除したあとは、もうないことが分かるように書く。
     /// 返信先と引用元の投稿は持たないので、相手は書かない。
     public var redraftChipTitle: String? {
         guard let redraft else { return nil }
@@ -651,7 +651,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
         return "削除して再投稿中"
     }
 
-    /// 捨てると失われる、自分で書いたものがある。編集と予約の書き直しは書き換えていなくても、始めたこと自体を失うものとして扱う。
+    /// 捨てると失われる、自分で書いたものがある。編集と予約の再投稿は書き換えていなくても、始めたこと自体を失うものとして扱う。
     /// 返信先から自動で入れた宛先と注意書きは数えない。
     public var hasWrittenContent: Bool {
         editedStatus != nil
@@ -734,7 +734,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
         return true
     }
 
-    /// 予約した投稿を書き直し始める。今の下書きは捨てる。送っている間は始めずfalseを返す。
+    /// 予約した投稿を再投稿し始める。今の下書きは捨てる。送っている間は始めずfalseを返す。
     /// 予約したときの内容と日時を戻す。元の予約は、送れたあとに取り消させる。
     @discardableResult
     public func beginRewriting(_ scheduled: ScheduledStatus) -> Bool {
@@ -767,7 +767,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
         return true
     }
 
-    /// 自分の投稿を削除して書き直し始める。今の下書きは捨てる。送っている間は始めずfalseを返す。
+    /// 自分の投稿を削除して再投稿し始める。今の下書きは捨てる。送っている間は始めずfalseを返す。
     /// 元の投稿は、送るときに削除する。本文と注意書きは、HTMLの`content`ではなく、書いたときのソースから入れる。
     @discardableResult
     /// - Parameter account: 投稿を書いたアカウント。今のアカウントならnil。投稿するアカウントをそのアカウントにしてから始める。
@@ -787,7 +787,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
         replyTo = nil
         quoteTarget = nil
         load(draft)
-        // 元の投稿の添付は端末にファイルがなく、サーバーのメディアで描く。予約の書き直しと同じく、再読み込みするファイルはない。
+        // 元の投稿の添付は端末にファイルがなく、サーバーのメディアで描く。予約の再投稿と同じく、再読み込みするファイルはない。
         for attachment in draft.attachments {
             localMedia[attachment.id] = LocalMedia(assetIdentifier: nil) { _ in throw CancellationError() }
         }
@@ -833,7 +833,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
         }
         draft = shown
         for attachment in incoming.attachments {
-            // 端末にファイルのない添付は、予約の書き直しと同じく、サーバーのメディアで描き、再読み込みしない。
+            // 端末にファイルのない添付は、予約の再投稿と同じく、サーバーのメディアで描き、再読み込みしない。
             localMedia[attachment.id] = media[attachment.id] ?? LocalMedia(assetIdentifier: nil) { _ in throw CocoaError(.fileNoSuchFile) }
             switch attachment.state {
             case .uploading: startUpload(attachment.id)
@@ -943,9 +943,9 @@ public final class ComposeModel<Thumbnail: Sendable> {
     /// 投稿するアカウントを替える。nilなら今のアカウントに戻す。決まりはdocs/compose.mdの「ほかのアカウントで書く」にある。
     /// 書いた本文、注意書き、投票、予約、言語は残す。返信先と引用元は、前のアカウントのサーバーでのIDなので外す。
     /// 添付は、新しいサーバーの上限を`apply`で読んでから、そのサーバーへアップロードし直す。
-    /// 送っている間と、編集、削除して書き直す、予約の書き直しの間は替えずにfalseを返す。どれも前のアカウントのサーバーの投稿を指すため。
-    /// 予約の書き直しの間でも、同じアカウントのままならtrueを返す。返信先と引用元は付け替えられるため（`setReplyTarget`）。
-    /// 編集と書き直しを、そのアカウントの投稿で始めるときは、`beginEditing`と`beginRedrafting`にアカウントを渡す。
+    /// 送っている間と、編集、削除して再投稿、予約の再投稿の間は替えずにfalseを返す。どれも前のアカウントのサーバーの投稿を指すため。
+    /// 予約の再投稿の間でも、同じアカウントのままならtrueを返す。返信先と引用元は付け替えられるため（`setReplyTarget`）。
+    /// 編集と再投稿を、そのアカウントの投稿で始めるときは、`beginEditing`と`beginRedrafting`にアカウントを渡す。
     @discardableResult
     public func switchAccount(to account: ComposeAccount<Thumbnail>?) -> Bool {
         guard !isPosting, editedStatus == nil, redraft == nil else { return false }
@@ -968,10 +968,10 @@ public final class ComposeModel<Thumbnail: Sendable> {
         !isPosting && !pointsToServerPost
     }
 
-    /// 書いているアカウントのサーバーにある投稿（編集、削除して書き直す、書き直す予約）を指している。ほかのサーバーへは移せないので、
+    /// 書いているアカウントのサーバーにある投稿（編集、削除して再投稿、予約の再投稿）を指している。ほかのサーバーへは移せないので、
     /// 書いているアカウントからログアウトすると捨てる（`rebind(home:writing:)`）。
     public var pointsToServerPost: Bool {
-        // 添付はみな、端末のファイルから選んだかペーストしたもの。編集や書き直しの添付は、サーバーにしかないので移せない。
+        // 添付はみな、端末のファイルから選んだかペーストしたもの。編集や再投稿の添付は、サーバーにしかないので移せない。
         editedStatus != nil || redraft != nil || rewritingSchedule != nil || !attachments.allSatisfy { localMedia[$0.id] != nil }
     }
 
@@ -1007,7 +1007,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
         /// 書いていたアカウントからログアウトしていたので、ウィンドウのアカウントに戻した。返信先か引用元を外していたら`dropped`に入り、`pendingRetarget`にも残る。
         /// 呼ぶ側が探し、`resolvePendingRetarget(_:)`で付け直すか外す。
         case returned(dropped: Status?, isReply: Bool)
-        /// 書いていたアカウントからログアウトしていて、ウィンドウのアカウントでは続けられない下書き（その投稿の編集や書き直し）なので捨てた。
+        /// 書いていたアカウントからログアウトしていて、ウィンドウのアカウントでは続けられない下書き（その投稿の編集や再投稿）なので捨てた。
         case discarded
     }
 
@@ -1075,7 +1075,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
     }
 
     /// ユーザーのメニューの「メンション」で、本文に語を入れる前に、投稿するアカウントを`account`にする。入れてよければtrue。
-    /// 同じアカウントのままなら替えないので、編集や書き直しの途中でも入れられる。送っている間はfalse。ほかのアカウントへ替えられるかは`switchAccount`の決まりに従う。
+    /// 同じアカウントのままなら替えないので、編集や再投稿の途中でも入れられる。送っている間はfalse。ほかのアカウントへ替えられるかは`switchAccount`の決まりに従う。
     public func prepareInsertion(as account: ComposeAccount<Thumbnail>?) -> Bool {
         guard !isPosting else { return false }
         guard account?.id != otherAccount?.id else { return true }
@@ -1087,7 +1087,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
         enterAccount(nil)
     }
 
-    /// 投稿するアカウントを`account`にする。編集や書き直しを始めるときと、下書きを空にするときに呼ぶ。
+    /// 投稿するアカウントを`account`にする。編集や再投稿を始めるときと、下書きを空にするときに呼ぶ。
     /// どれも添付を捨てるので、`switchAccount`と違ってアップロードし直さない。
     private func enterAccount(_ account: ComposeAccount<Thumbnail>?) {
         guard account?.id != otherAccount?.id else { return }
@@ -1173,10 +1173,10 @@ public final class ComposeModel<Thumbnail: Sendable> {
                 reset()
             }
         }
-        // 削除したあとに送れなかった書き直しでは、元の投稿から外れたと分かっていない添付を、待ち直す。
+        // 削除したあとに送れなかった再投稿では、元の投稿から外れたと分かっていない添付を、待ち直す。
         startReleasingRedraftMedia()
         guard await waitForMediaToPost(), acceptsSchedule(), !stopsRedraftingAfterSubmit else { return }
-        // 削除して書き直すときは、新しく足した添付の準備が済んでから元の投稿を削除し、元の投稿から外れた添付を付けて送る。
+        // 削除して再投稿するときは、新しく足した添付の準備が済んでから元の投稿を削除し、元の投稿から外れた添付を付けて送る。
         // 準備に失敗して送れないまま、元の投稿だけが消えないようにするため。
         if let redraft, redraft.deletion != .done {
             guard await deleteRedraftedStatus(redraft.status.id), !stopsRedraftingAfterSubmit else { return }
@@ -1227,7 +1227,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
 
     /// この端末の「削除」で自分の投稿を消せたときに呼ぶ。今のアカウントで消したなら`StatusDeletion`が呼ぶ。
     /// 編集している投稿なら、編集をやめて空に戻す。送っている間は、再送できるよう下書きを残す。
-    /// 削除して書き直している元の投稿なら、添付も消え、書き直した投稿に付けられないので、書き直しをやめる（`redraftedStatusWasDeleted(_:stopsRedrafting:accountID:)`）。
+    /// 削除して再投稿している元の投稿なら、添付も消え、新しい投稿に付けられないので、再投稿をやめる（`redraftedStatusWasDeleted(_:stopsRedrafting:accountID:)`）。
     /// - Parameters:
     ///   - accountID: 消えた投稿のアカウントの`ComposeAccount.id`。今のアカウントならnil。書いているアカウントと違えば、IDが同じでも別の投稿なので何もしない。
     ///   - willReset: 空に戻す直前に呼ぶ。開いているピッカーを閉じるなど、画面の側の片づけをする。
@@ -1241,9 +1241,9 @@ public final class ComposeModel<Thumbnail: Sendable> {
         redraftedStatusWasDeleted(id, stopsRedrafting: true, accountID: accountID)
     }
 
-    /// 書き直している元の投稿が、書き直しの外で削除されたと分かったときに呼ぶ（ストリーミングで知った、この端末の「削除」で消したなど）。
+    /// 再投稿している元の投稿が、再投稿の外で削除されたと分かったときに呼ぶ（ストリーミングで知った、この端末の「削除」で消したなど）。
     /// 元の投稿はもうないので、やめる前に確かめ、送るときは削除せずに続ける。
-    /// - Parameter stopsRedrafting: この端末の「削除」で消したならtrue。添付も消え、書き直した投稿に付けられないので、書き直しをやめる。
+    /// - Parameter stopsRedrafting: この端末の「削除」で消したならtrue。添付も消え、新しい投稿に付けられないので、再投稿をやめる。
     ///   送るのを待っている間なら、待つのをやめ、送るのをやめてから空に戻す。もう投稿を送り始めていれば、送り終えてから空に戻す。
     /// - Parameter accountID: 消えた投稿のアカウントの`ComposeAccount.id`。今のアカウントならnil。書いているアカウントと違えば、IDが同じでも別の投稿なので何もしない。
     public func redraftedStatusWasDeleted(_ id: Status.ID, stopsRedrafting: Bool, accountID: String? = nil) {
@@ -1258,8 +1258,8 @@ public final class ComposeModel<Thumbnail: Sendable> {
         cancelWaitingForMedia()
     }
 
-    /// 削除して書き直す元の投稿を、添付を残して削除する。削除できたら（もう消えていたときを含む）trueを返す。
-    /// サーバーが断ったら元の投稿は残っているので、書き直しを続けられる。応答を受け取れなかったら、届いたか分からないものとして、再送するときに削除から再送する。
+    /// 削除して再投稿する元の投稿を、添付を残して削除する。削除できたら（もう消えていたときを含む）trueを返す。
+    /// サーバーが断ったら元の投稿は残っているので、再投稿を続けられる。応答を受け取れなかったら、届いたか分からないものとして、再送するときに削除から再送する。
     /// 削除が届かなかったと分かる失敗。サーバーが断った（5xxでない応答）か、ログアウトしたアカウントなので送らなかった。
     private static func deletionDidNotHappen(_ error: any Error) -> Bool {
         if let error = error as? MastodonAPIError { return error.statusCode < 500 }
@@ -1355,7 +1355,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
         return areAttachmentsPrepared ? .ready : nil
     }
 
-    /// 送る前に済ませる添付の準備が済んでいる。削除して書き直す元の投稿に付いている添付は、元の投稿を削除するまでは済んだものとし、
+    /// 送る前に済ませる添付の準備が済んでいる。削除して再投稿する元の投稿に付いている添付は、元の投稿を削除するまでは済んだものとし、
     /// 削除したあとは、元の投稿から外れて、書き換えた代替テキストを送るまで待つ。
     private var areAttachmentsPrepared: Bool {
         descriptionTasks.isEmpty && attachments.allSatisfy { attachment in

@@ -14,7 +14,7 @@ final class ScheduledStatusesController {
         didSet { viewController.now = now }
     }
     private let calendar = Calendar.autoupdatingCurrent
-    /// 「投稿欄に戻して書き直す」を選んだときに呼ぶ。下書きを捨ててよいか聞くのも、投稿欄に戻すのも、呼ぶ側。
+    /// 「投稿欄に戻して再投稿」を選んだときに呼ぶ。下書きを捨ててよいか聞くのも、投稿欄に戻すのも、呼ぶ側。
     var onRewrite: (ScheduledStatus) -> Void = { _ in }
     /// 走り終えていない処理の数。止めたあとに何も起きないことを、テストが確かめるのに使う。
     var runningTaskCount: Int { model.runningTaskCount }
@@ -46,7 +46,7 @@ final class ScheduledStatusesController {
         model.enterForeground()
     }
 
-    /// 書き直した投稿を送れて、元の予約を取り消した。
+    /// 予約の再投稿を送れて、元の予約を取り消した。
     func didCancel(_ id: ScheduledStatus.ID) {
         model.didCancel(id)
     }

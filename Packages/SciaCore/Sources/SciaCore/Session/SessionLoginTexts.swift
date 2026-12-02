@@ -27,7 +27,7 @@ public enum AccountSwitchTexts {
             "\(handle)からログアウトしますか？"
         }
 
-        /// - Parameter discardsDraft: ログアウトするアカウントのサーバーの投稿の編集、削除して書き直す、予約の書き直しを書いている。ほかのアカウントでは続けられず、下書きを捨てるため、添える。
+        /// - Parameter discardsDraft: ログアウトするアカウントのサーバーの投稿の編集、削除して再投稿、予約の再投稿を書いている。ほかのアカウントでは続けられず、下書きを捨てるため、添える。
         public static func message(discardsDraft: Bool) -> String {
             "アカウントの情報はこのデバイスから削除されます。もう一度使うにはログインし直す必要があります。"
                 + (discardsDraft ? "書きかけの投稿も破棄されます。" : "")

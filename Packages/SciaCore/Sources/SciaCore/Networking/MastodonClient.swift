@@ -714,7 +714,7 @@ public struct MastodonClient: Sendable {
     }
 
     /// 自分の投稿を削除する。応答の中身は使わない。
-    /// `deleteMedia`なら添付もすぐ消す。送らないと、サーバーは削除して書き直すために、添付を1日ほど残す。
+    /// `deleteMedia`なら添付もすぐ消す。送らないと、サーバーは削除して再投稿するために、添付を1日ほど残す。
     /// https://docs.joinmastodon.org/methods/statuses/#delete
     public func deleteStatus(_ statusID: Status.ID, deleteMedia: Bool) async throws {
         var url = credential.instance.appending(path: "api/v1/statuses/\(statusID)")
@@ -788,7 +788,7 @@ public struct MastodonClient: Sendable {
         }
     }
 
-    /// 削除した投稿の添付を、新しい投稿に付けられるようになるまで待つ。決まりはdocs/compose.mdの「自分の投稿を削除して書き直す」にある。
+    /// 削除した投稿の添付を、新しい投稿に付けられるようになるまで待つ。決まりはdocs/compose.mdの「自分の投稿を削除して再投稿する」にある。
     /// サーバーは、削除した投稿を後ろの処理で消し終えるまで添付を投稿に付けたままにし、その間は404を返すので、1秒おきに再読み込みする。
     /// `timeout`を過ぎても付けられなければ`RedraftMediaError.notReleased`を投げる。通報された投稿は、サーバーが消さずに残すため、いつまでも付けられない。
     public func waitUntilReleased(_ id: String, timeout: Duration = .seconds(60)) async throws -> MediaAttachment {

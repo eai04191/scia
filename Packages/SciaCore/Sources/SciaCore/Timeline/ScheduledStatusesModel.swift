@@ -96,7 +96,7 @@ public final class ScheduledStatusesModel {
         setStatuses(statuses.filter { $0.id != scheduled.id } + [scheduled], animatingChanges: false)
     }
 
-    /// 書き直した投稿を送れて、元の予約を取り消した。
+    /// 予約の再投稿を送れて、元の予約を取り消した。
     public func didCancel(_ id: ScheduledStatus.ID) {
         changeCount += 1
         guard hasLoaded else { return }

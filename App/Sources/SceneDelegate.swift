@@ -364,7 +364,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     /// `id`のアカウントからログアウトすると、どれかのウィンドウの下書きが捨てられるか。
-    /// そのアカウントのサーバーの投稿（編集、削除して書き直す、書き直す予約）を書いている下書きは、ほかのアカウントでは続けられないため（docs/compose.mdの「アカウントを変えるとき」）。
+    /// そのアカウントのサーバーの投稿（編集、削除して再投稿、予約の再投稿）を書いている下書きは、ほかのアカウントでは続けられないため（docs/compose.mdの「アカウントを変えるとき」）。
     private static func discardsDraft(loggingOut id: Credential.ID) -> Bool {
         UIApplication.shared.connectedScenes.contains { scene in
             guard let draft = (scene.delegate as? SceneDelegate)?.draft else { return false }
@@ -547,7 +547,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func showLogin(errorMessage: String?) {
         // ログイン画面に替えたら、出していたアカウントの処理を止める。
         session = nil
-        // ログアウトしたアカウントの投稿の編集や書き直しは、ほかのアカウントでは続けられないので捨てる（docs/compose.mdの「アカウントを変えるとき」）。
+        // ログアウトしたアカウントの投稿の編集や再投稿は、ほかのアカウントでは続けられないので捨てる（docs/compose.mdの「アカウントを変えるとき」）。
         // 開けるアカウントがなく、新しい画面一式への再接続を通らないため、ここで捨てる。同じアカウントにログインし直しても戻さない。
         if let draft, let accounts, draft.pointsToServerPost, !accounts.accounts.contains(where: { $0.id == draft.writingAccountID }) {
             draft.reset()

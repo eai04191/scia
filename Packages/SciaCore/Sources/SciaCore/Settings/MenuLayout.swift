@@ -306,7 +306,7 @@ public enum StatusMenuItem: String, BundledMenuDefaults {
     case edit
     /// 自分の投稿を削除する。自分の投稿でだけ出る。
     case delete
-    /// 自分の投稿を投稿欄に戻して書き直し、送るときに元の投稿を削除する。自分の投稿でだけ出る。
+    /// 自分の投稿を投稿欄に戻し、送るときに元の投稿を削除して再投稿する。自分の投稿でだけ出る。
     case redraft
     /// 通知を削除する。通知でだけ出る。
     case dismissNotification

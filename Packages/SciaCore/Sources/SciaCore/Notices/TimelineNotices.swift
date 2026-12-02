@@ -9,7 +9,7 @@ extension Notice {
     /// リンクのメニューの「プロフィールとして開く」で、リンク先を探している途中。サーバーが相手のページを取りに行くため、時間がかかることがある。
     public static let profileLookup = Notice(id: "timeline.profileLookup", kind: .progress, title: "取得中")
 
-    /// 選択しても応答が届くまで画面が変わらない操作（IDで開くスレッド、編集や書き直しの開始、引用の開始、替えたアカウントでの返信先の検索）で、読むのが長引いている。
+    /// 選択しても応答が届くまで画面が変わらない操作（IDで開くスレッド、編集や再投稿の開始、引用の開始、替えたアカウントでの返信先の検索）で、読むのが長引いている。
     public static let slowFetch = Notice(id: "timeline.slowFetch", kind: .progress, title: "取得中")
 
     /// 投稿の削除の応答が長引いている。
@@ -53,7 +53,7 @@ extension Notice {
     /// 投稿の本文をコピーした。
     public static let textCopied = Notice(id: "timeline.textCopied", kind: .success, title: "テキストをコピーしました")
 
-    /// 投稿を送っている間に、返信、引用、編集、書き直しを選んだ。送り終えれば始められるので、待ってもらう。
+    /// 投稿を送っている間に、返信、引用、編集、再投稿を選んだ。送り終えれば始められるので、待ってもらう。
     /// 選択した直後で何の操作かは分かるため、操作の名前は付けない。
     public static let startWhilePosting = Notice(id: "compose.startWhilePosting", kind: .info, title: "投稿が完了するまでお待ちください")
 

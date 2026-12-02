@@ -106,7 +106,7 @@ struct ComposeModelQuotePolicyTests {
         #expect(sent.map(\.sentQuotePolicy) == [.nobody])
     }
 
-    /// 編集と削除して書き直すでは、元の投稿の値を戻し、既定が届いても上書きしない。
+    /// 編集と削除して再投稿では、元の投稿の値を戻し、既定が届いても上書きしない。
     @Test func editingAndRedraftingRestorePolicy() throws {
         let source = StatusSource(id: "10", text: "hello", spoilerText: "")
         let editing = makeModel()
@@ -126,7 +126,7 @@ struct ComposeModelQuotePolicyTests {
         #expect(unsupported.quotePolicy == nil)
     }
 
-    /// 予約の書き直しでは、予約したときの値を戻す。値を送っていない予約は、既定にする。
+    /// 予約の再投稿では、予約したときの値を戻す。値を送っていない予約は、既定にする。
     @Test func rewritingScheduleRestoresPolicy() {
         func scheduled(_ policy: QuotePolicy?) -> ScheduledStatus {
             ScheduledStatus(id: "1", scheduledAt: Self.now.addingTimeInterval(3_600), params: .init(text: "hello", quotePolicy: policy), mediaAttachments: [])

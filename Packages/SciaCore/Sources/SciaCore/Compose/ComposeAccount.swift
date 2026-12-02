@@ -10,12 +10,12 @@ public struct ComposeAccount<Thumbnail> {
     /// そのアカウントで送れたとき、下書きを空に戻す前に、送った結果を渡して呼ぶ。投稿、予約、編集のどれだったかと、サーバーが返したものが入る。
     /// 送り始めたときのアカウントのものを呼ぶ。送っている間にウィンドウのアカウントを替えても、替えた先の一覧に反映しないため。
     public let onSubmitted: (SubmittedDraft) -> Void
-    /// 予約を書き直した投稿をそのアカウントで送れて、下書きを空に戻したあとに、元の予約のIDを渡して呼ぶ。元の予約を取り消すのは呼ぶ側。
+    /// 予約の再投稿をそのアカウントで送れて、下書きを空に戻したあとに、元の予約のIDを渡して呼ぶ。元の予約を取り消すのは呼ぶ側。
     public let onScheduleRewritten: (ScheduledStatus.ID) -> Void
     public let media: ComposeMediaService<Thumbnail>
-    /// そのアカウントの投稿を削除して書き直すときに、元の投稿を消して添付が外れるのを待つ口。
+    /// そのアカウントの投稿を削除して再投稿するときに、元の投稿を消して添付が外れるのを待つ口。
     public let redraft: ComposeRedraftService
-    /// 削除して書き直す元の投稿を消せたときに、そのサーバーでのIDを渡して呼ぶ（もう消えていたときを含む）。ほかのアカウントのものは、今のアカウントのタイムラインからは除かない。IDがサーバーごとに違うため。
+    /// 削除して再投稿する元の投稿を消せたときに、そのサーバーでのIDを渡して呼ぶ（もう消えていたときを含む）。ほかのアカウントのものは、今のアカウントのタイムラインからは除かない。IDがサーバーごとに違うため。
     public let onRedraftDeleted: (Status.ID) -> Void
     /// そのアカウントのサーバーで使える独自の公開範囲。読めていないうちは`.none`で、使えると分からないものとして扱う。
     public let customVisibilities: () -> CustomVisibilities

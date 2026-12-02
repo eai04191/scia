@@ -100,7 +100,7 @@ struct ComposeModelLanguageTests {
         #expect(model.language == "ja")
     }
 
-    /// 予約を書き直すときは、予約したときの言語を戻し、あとから届く既定で上書きしない。
+    /// 予約を再投稿するときは、予約したときの言語を戻し、あとから届く既定で上書きしない。
     @Test func rewritingRestoresScheduledLanguage() {
         let model = ComposeModel(tasks: TaskScope(), myAccountID: "1") { _ in }
         let scheduled = ScheduledStatus(id: "70", scheduledAt: Self.now.addingTimeInterval(3 * 60 * 60), params: ScheduledStatus.Params(text: "hello", language: "en"))

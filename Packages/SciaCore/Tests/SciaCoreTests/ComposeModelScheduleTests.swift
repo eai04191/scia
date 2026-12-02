@@ -3,7 +3,7 @@ import Foundation
 import SciaTesting
 import Testing
 
-/// 投稿欄の予約と、予約した投稿の書き直し。決まりはdocs/compose.mdの「予約投稿」にある。
+/// 投稿欄の予約と、予約した投稿の再投稿。決まりはdocs/compose.mdの「予約投稿」にある。
 @MainActor
 struct ComposeModelScheduleTests {
     private static let now = Date(timeIntervalSince1970: 1_800_000_000)
@@ -112,7 +112,7 @@ struct ComposeModelScheduleTests {
         #expect(sent[1].idempotencyKey != sent[2].idempotencyKey)
     }
 
-    /// 書き直しでは、予約した内容と日時を戻し、送れたら元の予約のIDを渡す。元の予約は、送れるまで取り消させない。
+    /// 再投稿では、予約した内容と日時を戻し、送れたら元の予約のIDを渡す。元の予約は、送れるまで取り消させない。
     @Test func rewriteRestoresAndReportsOriginalAfterPosting() async {
         var sent: [StatusDraft] = []
         var rewritten: [ScheduledStatus.ID] = []
@@ -155,7 +155,7 @@ struct ComposeModelScheduleTests {
         )
     }
 
-    /// 予約の書き直し中に返信を選ぶと、書き直しを続けたまま、返信先を付け替える。Mastodonは新しい予約に返信先を自由に付けられるため。
+    /// 予約の再投稿中に返信を選ぶと、再投稿を続けたまま、返信先を付け替える。Mastodonは新しい予約に返信先を自由に付けられるため。
     /// 書いた本文は残し、新しい返信先の宛先を頭に足す。公開範囲は、今の範囲と返信先の狭いほうにする。ラベルには相手を書く。
     @Test func replyingWhileRewritingSwapsReplyTarget() async {
         var sent: [StatusDraft] = []
@@ -232,7 +232,7 @@ struct ComposeModelScheduleTests {
         #expect(model.spoilerText == "予約した注意書き")
     }
 
-    /// 予約の書き直し中に引用を選ぶと、返信先を外して引用元を付け替える。
+    /// 予約の再投稿中に引用を選ぶと、返信先を外して引用元を付け替える。
     @Test func quotingWhileRewritingSwapsQuoteTarget() async {
         var sent: [StatusDraft] = []
         let model = makeModel { sent.append($0) }
@@ -248,7 +248,7 @@ struct ComposeModelScheduleTests {
         #expect(sent.last?.inReplyToID == nil)
     }
 
-    /// 書き直しをやめたら、元の予約は取り消させない。
+    /// 再投稿をやめたら、元の予約は取り消させない。
     @Test func resetStopsRewritingWithoutCancelling() async {
         var rewritten: [ScheduledStatus.ID] = []
         let model = makeModel { _ in }
@@ -263,7 +263,7 @@ struct ComposeModelScheduleTests {
         #expect(model.rewriteChipTitle == nil)
     }
 
-    /// 引用の予約を書き直している間は、引用元の投稿を持たなくても、添付と投票を足させない。Mastodonは引用と一緒に付けられないため。
+    /// 引用の予約を再投稿している間は、引用元の投稿を持たなくても、添付と投票を足させない。Mastodonは引用と一緒に付けられないため。
     @Test func rewritingQuoteBlocksMediaAndPoll() {
         let model = makeModel { _ in }
         model.beginRewriting(scheduled(quotedStatusID: "9"))

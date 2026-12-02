@@ -90,7 +90,7 @@ final class SessionController {
     /// `scia-debug://autoscroll`で動かしている間に、落ちたフレームを数える。
     let debugScrollHitches = ScrollHitchMonitor()
     #endif
-    /// 今のアカウントでの投稿の削除。消せたら、どの一覧からも除き、投稿欄の編集や書き直しもやめる。
+    /// 今のアカウントでの投稿の削除。消せたら、どの一覧からも除き、投稿欄の編集や再投稿もやめる。
     /// サーバーが受け付ける言語。投稿欄の言語のシートと「投稿のデフォルト」で使う。
     private let postingLanguages: PostingLanguageCache
     private lazy var quoteControl = QuoteControl(session: session, tasks: tasks)
@@ -127,7 +127,7 @@ final class SessionController {
         deletion.slowActivity = slowDeletion
         return deletion
     }()
-    /// 選択しても応答が届くまで画面が変わらない操作のうち、後から選択したものに譲らないもの（編集や書き直しの元の本文、引用できるかの確認）を待つ間。
+    /// 選択しても応答が届くまで画面が変わらない操作のうち、後から選択したものに譲らないもの（編集や再投稿の元の本文、引用できるかの確認）を待つ間。
     /// 長引いたら、プロフィールを探すときと同じ時間で「取得中」のチップを出す。後から選択したものに譲る操作（IDで開くスレッド、替えたアカウントでの返信先の検索）は、
     /// 止めた分を数えないよう`LatestLookup`が測り、同じチップを出す（`showSlowFetchProgress`）。
     private lazy var slowFetch: SlowActivity = {
@@ -590,7 +590,7 @@ final class SessionController {
             redraft: redraft,
             onRedraftDeleted: { [weak statuses = session.statuses] id in statuses?.removeStatus(id) },
             onSubmitted: { submitted in myAccountReference.session?.didSubmit(submitted) },
-            // 書き直した予約を送っている間にウィンドウのアカウントを切り替えると、送り終えたときにはこの画面一式は止まっていて、元の予約を取り消さずに残る。
+            // 予約の再投稿を送っている間にウィンドウのアカウントを切り替えると、送り終えたときにはこの画面一式は止まっていて、元の予約を取り消さずに残る。
             // 取り消しの失敗を出す画面一式がないため。送っている間の短い切り替えに限られるので、ここでは扱わない。
             onScheduleRewritten: { id in myAccountReference.session?.cancelRewrittenSchedule(id) },
             customVisibilities: { [weak session] in session?.capabilities.customVisibilities ?? .none },
@@ -723,7 +723,7 @@ final class SessionController {
             case .statusUpdate(let edited): self?.session.statuses.changeQuoteSources(.status(edited.id)) { $0.edit(edited) }
             case .delete(let id):
                 self?.session.statuses.changeQuoteSources(.status(id)) { $0.delete(id) }
-                // 書き直している元の投稿がほかの端末で消えたら、やめる前に確かめるようにする。
+                // 再投稿している元の投稿がほかの端末で消えたら、やめる前に確かめるようにする。
                 self?.composer.model.redraftedStatusWasDeleted(id, stopsRedrafting: false)
             case .emojiReaction(let update):
                 // 同じイベントがストリームごとに届いても、数を置き換えるだけなので結果は変わらない。
@@ -2316,7 +2316,7 @@ final class SessionController {
     // MARK: - ほかのアカウントで書く
 
     /// 投稿欄で`account`として書き始める。決まりはdocs/compose.mdの「ほかのアカウントで書く」にある。
-    /// 編集や書き直しの途中なら、今のアカウントで返信を始めるときと同じく、やめてよいか聞く。投稿するアカウントは、`proceed`に渡したものを投稿欄の入り口が替える。
+    /// 編集や再投稿の途中なら、今のアカウントで返信を始めるときと同じく、やめてよいか聞く。投稿するアカウントは、`proceed`に渡したものを投稿欄の入り口が替える。
     private func write(as account: OtherAccount, starting: ComposeStart, _ proceed: @escaping (ComposeAccount<UIImage>) -> Void) {
         startComposing(starting) { [weak self] in
             guard let self else { return }
@@ -2466,7 +2466,7 @@ final class SessionController {
         let media = ComposeMediaService<UIImage>(client: client, settings: settings, tuning: AppDependencies.tuning) { file in
             await LocalMediaThumbnail.make(for: file, maxPixelSize: ComposeAttachmentStrip.thumbnailPixelSize)
         }
-        // 新しい投稿に付け直すので、添付は残して削除する。今のアカウントで削除して書き直すときと同じ。
+        // 新しい投稿に付け直すので、添付は残して削除する。今のアカウントで削除して再投稿するときと同じ。
         let redraft = ComposeRedraftService(client: client)
         return ComposeAccount(id: account.credential.id, myAccountID: account.credential.accountID, media: media, redraft: redraft, onRedraftDeleted: { [weak account] id in
             account?.didDelete(id)
@@ -2647,7 +2647,7 @@ final class SessionController {
                 try await slowDeletion.track { try await account.delete(status) }
                 guard let self else { return }
                 showToggledNotice(OtherAccountTexts.title(OtherAccountTexts.deleted, handle: handle))
-                // そのアカウントで編集か書き直しをしている投稿なら、今のアカウントで消したときと同じくやめる。
+                // そのアカウントで編集か再投稿をしている投稿なら、今のアカウントで消したときと同じくやめる。
                 composer.model.statusWasDeleted(status.id, accountID: account.credential.id) { [weak composer] in composer?.willResetForDeletedStatus() }
             } catch {
                 guard let self else { return }
@@ -3706,7 +3706,7 @@ final class SessionController {
     }
 
     /// 書きかけの投稿欄で`start`を始める。そのまま始めるか、聞いてから始めるか、始められないと知らせるかは、`Confirmation.starting`が決める。
-    /// 返信、引用、編集、書き直しを始める入口は、どれもここを通す。
+    /// 返信、引用、編集、再投稿を始める入口は、どれもここを通す。
     private func startComposing(_ start: ComposeStart, _ proceed: @escaping () -> Void) {
         switch Confirmation.starting(start, draft: composer.model, now: now()) {
         case .proceed:
@@ -3763,7 +3763,7 @@ final class SessionController {
         }
     }
 
-    /// 編集や書き直しの途中ならやめてよいかを、下書きに添付か投票があれば外してよいかを、聞いてから引用を始める。
+    /// 編集や再投稿の途中ならやめてよいかを、下書きに添付か投票があれば外してよいかを、聞いてから引用を始める。
     private func beginQuoting(_ status: Status) {
         startComposing(.quote(switchesAccount: false)) { [weak self] in self?.composer.quote(status) }
     }
@@ -3802,9 +3802,9 @@ final class SessionController {
         }
     }
 
-    /// 書き直しの元にする本文をサーバーから取得し、取得できたら、送ると元の投稿を削除することを確かめてから、投稿欄で書き直しを始める。
-    /// 同じ投稿を書き直している途中なら、再読み込みせずに投稿欄を開く。読めなかったら、編集と同じく、チップの列に出す。
-    /// - Parameter account: 投稿を書いたほかのアカウント。今のアカウントならnil。`startEditing`と同じく、そのアカウントとして書き直す。
+    /// 再投稿の元にする本文をサーバーから取得し、取得できたら、送ると元の投稿を削除することを確かめてから、投稿欄で再投稿を始める。
+    /// 同じ投稿を再投稿している途中なら、再読み込みせずに投稿欄を開く。読めなかったら、編集と同じく、チップの列に出す。
+    /// - Parameter account: 投稿を書いたほかのアカウント。今のアカウントならnil。`startEditing`と同じく、そのアカウントとして再投稿する。
     private func startRedrafting(_ status: Status, as account: OtherAccount? = nil) {
         let target = status.displayed
         if composer.model.redraft?.status.id == target.id, composer.model.otherAccount?.id == account?.credential.id {
@@ -3888,17 +3888,17 @@ final class SessionController {
         navigation.push(list.viewController, as: .scheduled)
     }
 
-    /// 書きかけの下書きがあれば捨ててよいかを聞いてから、予約した投稿の書き直しを始める。
+    /// 書きかけの下書きがあれば捨ててよいかを聞いてから、予約した投稿の再投稿を始める。
     private func confirmRewriting(_ status: ScheduledStatus) {
         startComposing(.rewrite) { [weak self] in self?.composer.rewrite(status) }
     }
 
-    /// 書き直した投稿を送れたので、元の予約を取り消す。取り消せなければ、両方投稿されないよう知らせて予約投稿の画面を開く。
+    /// 予約の再投稿を送れたので、元の予約を取り消す。取り消せなければ、両方投稿されないよう知らせて予約投稿の画面を開く。
     /// もう投稿されていたら（404）、取り消すものはないので何もしない。
-    /// - Parameter other: 予約を書き直したのが、このウィンドウのほかのアカウントのとき、そのアカウントのクライアント。このアカウントの予約投稿の一覧は変えない。
+    /// - Parameter other: 予約を再投稿したのが、このウィンドウのほかのアカウントのとき、そのアカウントのクライアント。このアカウントの予約投稿の一覧は変えない。
     private func cancelRewrittenSchedule(_ id: ScheduledStatus.ID, as other: MastodonClient? = nil) {
         logger.info("rewritten schedule cancel start")
-        // 書き直した投稿を送ってすぐバックグラウンドへ移っても、取り消し終えるまでアプリを止めないよう頼む。取り消せないまま元の予約が投稿されないようにするため。
+        // 予約の再投稿を送ってすぐバックグラウンドへ移っても、取り消し終えるまでアプリを止めないよう頼む。取り消せないまま元の予約が投稿されないようにするため。
         let endBackgroundTime = BackgroundTime.request("cancel rewritten schedule")
         let client = other ?? client
         let task = tasks.run(.action) { [weak self, client] in
@@ -3991,7 +3991,7 @@ final class SessionController {
         }, as: .transient, animated: true)
     }
 
-    /// 消えたらどの一覧からも除き、編集か削除して書き直している投稿なら、それもやめる（`StatusDeletion`）。
+    /// 消えたらどの一覧からも除き、編集か削除して再投稿している投稿なら、それもやめる（`StatusDeletion`）。
     /// 失敗はもう一度選択すれば済むので、お気に入りの失敗と同じく、チップの列に出す。
     private func delete(_ status: Status) {
         UserAction.deleteStatus.record()

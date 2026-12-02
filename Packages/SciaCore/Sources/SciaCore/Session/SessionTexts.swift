@@ -38,7 +38,7 @@ public enum SessionTexts {
     /// 予約できたことのチップのヒント。
     public static let scheduledHint = "予約投稿を表示します。"
 
-    /// 予約を書き直した投稿を送れたが、元の予約を取り消せなかったときのアラート。
+    /// 予約の再投稿を送れたが、元の予約を取り消せなかったときのアラート。
     public enum RewrittenSchedule {
         public static let cancelFailure = "元の予約を取り消せませんでした"
         /// 理由の前に添える文。

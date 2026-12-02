@@ -70,7 +70,7 @@ public final class SessionStatuses {
     }
 
     /// 消えた自分の投稿を、どの一覧からも除き、引用元としても消えたことにする。
-    /// この端末で消したとき（`StatusDeletion`）と、削除して書き直すために消したとき（ウィンドウのアカウントの`ComposeAccount.onRedraftDeleted`）に呼ぶ。
+    /// この端末で消したとき（`StatusDeletion`）と、削除して再投稿するために消したとき（ウィンドウのアカウントの`ComposeAccount.onRedraftDeleted`）に呼ぶ。
     public func removeStatus(_ id: Status.ID) {
         for list in lists.compactMap(\.list) {
             list.removeStatus(id)

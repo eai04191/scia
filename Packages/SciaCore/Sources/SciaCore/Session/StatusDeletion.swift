@@ -1,5 +1,5 @@
 /// 今のアカウントで、自分の投稿を削除する。消せたら、セッションが持つどの一覧からも除き（`SessionStatuses.removeStatus(_:)`）、
-/// 投稿欄で編集か削除して書き直している投稿なら、それもやめる（`ComposeModel.statusWasDeleted(_:accountID:willReset:)`）。
+/// 投稿欄で編集か削除して再投稿している投稿なら、それもやめる（`ComposeModel.statusWasDeleted(_:accountID:willReset:)`）。
 /// 削除は元に戻せないので、呼ぶ前に`Confirmation.deleting`で確かめる。
 /// ほかのアカウントの投稿の削除は`OtherAccount.delete(_:)`で、そのあとに`ComposeModel.statusWasDeleted(_:accountID:willReset:)`をそのアカウントのIDで呼ぶ。
 @MainActor
@@ -13,7 +13,7 @@ public final class StatusDeletion {
 
     /// - Parameters:
     ///   - session: 削除を送るクライアントと、除く一覧。
-    ///   - composer: 編集や書き直しをやめさせる投稿欄。
+    ///   - composer: 編集や再投稿をやめさせる投稿欄。
     ///   - tasks: 削除を送る処理の持ち主。セッションの持ち主の子を渡す。
     ///   - willResetComposer: 投稿欄を空に戻す直前に呼ぶ。開いているピッカーを閉じるなど、画面の側の片づけをする。
     public convenience init<Thumbnail>(
@@ -31,7 +31,7 @@ public final class StatusDeletion {
     /// - Parameter didDelete: 消せて、どの一覧からも除いたあとに呼ぶ。消した投稿のIDを受け取り、`ComposeModel.statusWasDeleted(_:accountID:willReset:)`を呼ぶ。
     public convenience init(session: AccountSession, tasks: TaskScope, didDelete: @escaping @MainActor (Status.ID) -> Void) {
         let client = session.client
-        // web UIと同じく、添付もすぐ消す。送らないと、削除して書き直すために、サーバーが添付を1日ほど残すため。
+        // web UIと同じく、添付もすぐ消す。送らないと、削除して再投稿するために、サーバーが添付を1日ほど残すため。
         self.init(deleteStatus: { try await client.deleteStatus($0, deleteMedia: true) }, statuses: session.statuses, tasks: tasks, didDelete: didDelete)
     }
 

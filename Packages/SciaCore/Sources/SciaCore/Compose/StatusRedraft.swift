@@ -1,9 +1,9 @@
 import Foundation
 
-/// 削除して書き直している自分の投稿。元の投稿は、書き直した投稿を送るときに削除する。
-/// 決まりはdocs/compose.mdの「自分の投稿を削除して書き直す」にある。
+/// 削除して再投稿している自分の投稿。元の投稿は、再投稿を送るときに削除する。
+/// 決まりはdocs/compose.mdの「自分の投稿を削除して再投稿する」にある。
 public struct StatusRedraft: Sendable, Equatable {
-    /// 書き直している元の投稿。ブーストではなく、元の投稿そのもの。
+    /// 再投稿している元の投稿。ブーストではなく、元の投稿そのもの。
     public let status: Status
     public internal(set) var deletion: Deletion
 
@@ -14,7 +14,7 @@ public struct StatusRedraft: Sendable, Equatable {
 
     /// 元の投稿を削除したか。
     public enum Deletion: Sendable, Equatable {
-        /// まだ削除していない。書き直しをやめても、元の投稿は残る。
+        /// まだ削除していない。再投稿をやめても、元の投稿は残る。
         case pending
         /// 削除を送ったが、応答を受け取れず、届いたか分からない。再送するときは削除から再送する。
         case uncertain
@@ -22,13 +22,13 @@ public struct StatusRedraft: Sendable, Equatable {
         case done
     }
 
-    /// 元の投稿がもうないかもしれない。書き直しをやめると中身を失うので、やめる前に確かめる。
+    /// 元の投稿がもうないかもしれない。再投稿をやめると中身を失うので、やめる前に確かめる。
     public var mayHaveDeleted: Bool {
         deletion != .pending
     }
 }
 
-/// 削除して書き直す投稿を送るときに使うもの。
+/// 削除して再投稿する投稿を送るときに使うもの。
 public struct ComposeRedraftService {
     /// 元の投稿を、添付を残して削除する。
     public var deleteStatus: (Status.ID) async throws -> Void
@@ -51,14 +51,14 @@ public struct ComposeRedraftService {
         )
     }
 
-    /// 削除して書き直さない画面とテストで使う。
+    /// 削除して再投稿しない画面とテストで使う。
     public static var unavailable: ComposeRedraftService {
         ComposeRedraftService(deleteStatus: { _ in throw CancellationError() }, waitUntilReleased: { _ in throw CancellationError() })
     }
 }
 
 extension StatusDraft {
-    /// 自分の投稿を削除して書き直す下書き。本文と注意書きは、HTMLの`content`ではなく、書いたときのソースから入れる。
+    /// 自分の投稿を削除して再投稿する下書き。本文と注意書きは、HTMLの`content`ではなく、書いたときのソースから入れる。
     /// 添付は、元の投稿に付いたままの、アップロードの済んだ添付として並べる。元の投稿を削除してから、新しい投稿に付け直す。
     /// 投票は新しい投稿の投票になるので、締め切りは元の投票の長さにいちばん近い選択肢にする。
     /// サーバー独自の公開範囲の引き継ぎ方は`redraftedAudience(of:)`にある。
@@ -119,7 +119,7 @@ extension StatusDraft {
 }
 
 extension PollDraft {
-    /// 削除して書き直す投稿の投票。選択肢、複数選べるか、締め切るまで票数を隠すかを戻す。
+    /// 削除して再投稿する投稿の投票。選択肢、複数選べるか、締め切るまで票数を隠すかを戻す。
     /// 票数を隠すかはPoll entityが返さないので、締め切る前の投票で票数がnullかで見分ける（`Poll#show_totals_now?`）。
     /// 締め切った投票は見分けられないので、隠さないにする。
     /// 締め切りは、元の投票の長さ（投稿してから締め切りまで）にいちばん近い選択肢にする。締め切りが分からなければ1日にする。

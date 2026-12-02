@@ -61,8 +61,8 @@ struct ConfirmationTests {
         ScheduledStatus(id: "70", scheduledAt: Date(timeIntervalSince1970: 1_800_100_000), params: ScheduledStatus.Params(text: "予約した本文", visibility: .unlisted))
     }
 
-    /// 予約の書き直し中の返信と引用は、返信先や引用元を付け替えて書き直しを続けるので、確かめずに進める。
-    /// 投稿するアカウントを替えて始めるときは、書き直しを続けられないので、やめてよいか確かめる。選択しても何も起きないままにしない。
+    /// 予約の再投稿中の返信と引用は、返信先や引用元を付け替えて再投稿を続けるので、確かめずに進める。
+    /// 投稿するアカウントを替えて始めるときは、再投稿を続けられないので、やめてよいか確かめる。選択しても何も起きないままにしない。
     @Test func startingWhileRewritingScheduleAsksOnlyWhenSwitchingAccount() {
         let model = draft()
         model.beginRewriting(scheduled())
@@ -102,7 +102,7 @@ struct ConfirmationTests {
         #expect(confirmation?.message == "書きかけの下書きは破棄されます。")
     }
 
-    /// ＋の「下書きを捨てる」は、書いたものがあるときだけ確かめ、予約の書き直しの途中ならそれをやめることを聞く。
+    /// ＋の「下書きを捨てる」は、書いたものがあるときだけ確かめ、予約の再投稿の途中ならそれをやめることを聞く。
     @Test func discardingDraftConfirmsOnlyWithWrittenDraft() {
         #expect(Confirmation.discardingDraft(draft: draft(poll: true)) == nil)
         let confirmation = Confirmation.discardingDraft(draft: draft(text: "書きかけ"))
@@ -119,7 +119,7 @@ struct ConfirmationTests {
         #expect(Confirmation.discardingDraft(draft: rewriting)?.message == "再投稿の内容は破棄されます。元の予約は残ります。")
     }
 
-    /// 引用付きの予約投稿を書き直している間は、引用の投稿を再読み込みしていないので`quoteTarget`がない。それでも引用を理由に断る。
+    /// 引用付きの予約投稿を再投稿している間は、引用の投稿を再読み込みしていないので`quoteTarget`がない。それでも引用を理由に断る。
     @Test func unattachableRefusalExplainsQuoteWhileRewritingScheduledQuote() {
         let model = draft()
         model.beginRewriting(ScheduledStatus(

@@ -290,7 +290,7 @@ struct StatusEditClientTests {
         #expect(await sentRequests(transport) == ["PUT /api/v1/statuses/113000000000000001"])
     }
 
-    /// ふつうの削除では、web UIと同じく添付もすぐ消す。削除して書き直すときは、新しい投稿に付け直すので残す。
+    /// ふつうの削除では、web UIと同じく添付もすぐ消す。削除して再投稿するときは、新しい投稿に付け直すので残す。
     @Test func deleteSendsDelete() async throws {
         let transport = StubTransport([.json(Self.editedStatus, statusCode: 200), .json(Self.editedStatus, statusCode: 200)])
         let client = try makeClient(transport)

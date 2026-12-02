@@ -4,7 +4,7 @@ import SciaTesting
 import Synchronization
 import Testing
 
-/// 自分の投稿を削除して書き直す。決まりはdocs/compose.mdの「自分の投稿を削除して書き直す」にある。
+/// 自分の投稿を削除して再投稿する。決まりはdocs/compose.mdの「自分の投稿を削除して再投稿する」にある。
 @MainActor
 struct ComposeModelRedraftTests {
     private static let now = Date(timeIntervalSince1970: 1_800_000_000)
@@ -153,7 +153,7 @@ struct ComposeModelRedraftTests {
         #expect(model.text.isEmpty)
     }
 
-    /// 書き直している間に外した添付は待たない。通報された投稿のように、いつまでも外れない添付を外せば送れるようにするため。
+    /// 再投稿している間に外した添付は待たない。通報された投稿のように、いつまでも外れない添付を外せば送れるようにするため。
     @Test func removedAttachmentIsNotAwaited() async throws {
         let events = Events()
         let model = makeModel(events, redraft: redraftService(events) { _ in throw RedraftMediaError.notReleased }) { draft in
@@ -167,7 +167,7 @@ struct ComposeModelRedraftTests {
         #expect(events.all == ["delete 10", "post []"])
     }
 
-    /// サーバーが削除を断ったら（4xx）、元の投稿は残っているので、送らずに知らせ、書き直しを続けられるようにする。
+    /// サーバーが削除を断ったら（4xx）、元の投稿は残っているので、送らずに知らせ、再投稿を続けられるようにする。
     @Test func refusedDeletionKeepsOriginal() async {
         let events = Events()
         let model = makeModel(events, redraft: redraftService(events, delete: { throw MastodonAPIError(statusCode: 403, message: "") }) { Self.attachment($0) }) { _ in
@@ -183,7 +183,7 @@ struct ComposeModelRedraftTests {
         #expect(Confirmation.discardingRedraft(draft: model) == nil)
     }
 
-    /// ほかのウィンドウでログアウトしたアカウントで書き直していたら、削除は送っていないので、断られたときと同じく元の投稿は残っているものとして扱う。
+    /// ほかのウィンドウでログアウトしたアカウントで再投稿していたら、削除は送っていないので、断られたときと同じく元の投稿は残っているものとして扱う。
     @Test func deletionAsRemovedAccountKeepsOriginal() async {
         let events = Events()
         let model = makeModel(events, redraft: redraftService(events, delete: { throw RemovedAccount(handle: "@me@example.com") }) { Self.attachment($0) }) { _ in
@@ -255,7 +255,7 @@ struct ComposeModelRedraftTests {
         #expect(events.all == ["post"])
     }
 
-    /// この端末の「削除」で元の投稿を消したら、書き直しをやめる。送っている途中なら、送るのをやめてから空に戻す。
+    /// この端末の「削除」で元の投稿を消したら、再投稿をやめる。送っている途中なら、送るのをやめてから空に戻す。
     @Test func deletingOriginalStopsRedrafting() async throws {
         let events = Events()
         let gate = Gate()
@@ -429,7 +429,7 @@ struct ComposeModelRedraftTests {
         #expect(mutual.message?.contains("選び直す") == false)
     }
 
-    /// 書き直している途中で返信か引用を選んだら、書き直しをやめてよいか確かめる。返信先と引用元は変えられないため。
+    /// 再投稿している途中で返信か引用を選んだら、再投稿をやめてよいか確かめる。返信先と引用元は変えられないため。
     @Test func leavingRedraftIsConfirmed() {
         let events = Events()
         let model = makeModel(events, redraft: redraftService(events) { Self.attachment($0) }) { _ in }

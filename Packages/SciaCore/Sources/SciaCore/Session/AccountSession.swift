@@ -335,7 +335,7 @@ public final class AccountSession {
         ComposeMediaService(client: { [client] in client }, settings: settings, tuning: tuning, formats: mediaFormats, serverVersion: { [diagnostics] in diagnostics.serverVersion }, makeThumbnail: makeThumbnail)
     }
 
-    /// 投稿欄が「削除して書き直す」に使う口。
+    /// 投稿欄が「削除して再投稿」に使う口。
     public func composeRedraftService() -> ComposeRedraftService {
         ComposeRedraftService { [client] in client }
     }

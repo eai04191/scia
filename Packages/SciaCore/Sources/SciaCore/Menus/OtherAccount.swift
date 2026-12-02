@@ -410,7 +410,7 @@ public final class OtherAccount {
         didDelete(status.id)
     }
 
-    /// そのアカウントの投稿が消えたので、キャッシュした投稿から除く。削除して書き直す元の投稿を投稿欄が消したときにも呼ぶ。
+    /// そのアカウントの投稿が消えたので、キャッシュした投稿から除く。削除して再投稿する元の投稿を投稿欄が消したときにも呼ぶ。
     /// 探している途中の検索の結果で、消えた投稿を戻さない。
     public func didDelete(_ id: Status.ID) {
         for (uri, known) in statuses where known.id == id {

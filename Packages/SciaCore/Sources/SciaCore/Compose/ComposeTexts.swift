@@ -135,7 +135,7 @@ public enum ComposeTexts {
 
     /// 書いているほかのアカウントの行を消して、今のアカウントに戻すボタン。
     public static let switchToCurrentAccount = "今のアカウントで投稿する"
-    /// 編集や書き直しの間に、投稿するアカウントのメニューに添える、替えられない理由。
+    /// 編集や再投稿の間に、投稿するアカウントのメニューに添える、替えられない理由。
     public static let accountLocked = "編集や再投稿の間は替えられません"
 
     /// 書いているほかのアカウントの行。

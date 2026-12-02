@@ -66,9 +66,9 @@ public enum ComposeStart: Sendable {
     /// 自分の投稿を編集する。
     /// - Parameter actor: ほかのアカウントとして編集するときの、そのアカウントの`@username`。見出しの初めに「〜で」と入れる。
     case edit(Status, actor: String?)
-    /// 自分の投稿を削除して書き直す。
+    /// 自分の投稿を削除して再投稿する。
     case redraft(Status, actor: String?)
-    /// 予約した投稿を書き直す。
+    /// 予約した投稿を再投稿する。
     case rewrite
 
     /// 投稿するアカウントを替えて始める。
@@ -97,7 +97,7 @@ public enum ComposeStartDecision: Equatable, Sendable {
     /// 確かめずに始める。
     case proceed
     /// 確かめてから始める。
-    /// - Parameter leavesCurrentWork: 確かめたあと、始める前に、いまの編集や書き直しをやめて投稿欄を空に戻す。返信と引用は、編集や書き直しの本文を引き継がないため。
+    /// - Parameter leavesCurrentWork: 確かめたあと、始める前に、いまの編集や再投稿をやめて投稿欄を空に戻す。返信と引用は、編集や再投稿の本文を引き継がないため。
     case confirm(Confirmation<Proceed>, leavesCurrentWork: Bool)
     /// 始められない。理由をアラートで伝える。
     case refuse(RefusalText)
@@ -228,8 +228,8 @@ extension Confirmation where Choice == Proceed {
     }
 
     /// 返信、引用、メンションを始める前に、いましていることをやめてよいか確かめる。やめなくてよければ確かめない（nil）。
-    /// 予約の書き直しは、同じアカウントのままなら返信先や引用元を付け替えて続けられるので、投稿するアカウントを替えるときだけ確かめる。
-    /// 予約は書いたアカウントのサーバーにあり、ほかのアカウントでは書き直せないため。
+    /// 予約の再投稿は、同じアカウントのままなら返信先や引用元を付け替えて続けられるので、投稿するアカウントを替えるときだけ確かめる。
+    /// 予約は書いたアカウントのサーバーにあり、ほかのアカウントでは再投稿できないため。
     @MainActor
     private static func leaving<Thumbnail>(for start: ComposeStart, draft: ComposeModel<Thumbnail>) -> Confirmation? {
         if let confirmation = leavingEdit(starting: start.name, draft: draft) { return confirmation }
@@ -237,9 +237,9 @@ extension Confirmation where Choice == Proceed {
         return .destructive(title: "予約の再投稿をやめて\(start.name)しますか？", message: "再投稿の内容は破棄されます。元の予約は残ります。", action: "再投稿をやめる")
     }
 
-    /// 編集か削除して書き直している途中で返信か引用を選んだら、やめてよいか確かめる。どちらでもなければ確かめない（nil）。
-    /// 返信と引用は書いた本文を残して返信先や引用元を付け替えるが、編集と書き直しの本文は元の投稿のもので、
-    /// 書き直しでは返信先と引用元を変えられないため、引き継がない。
+    /// 編集か削除して再投稿している途中で返信か引用を選んだら、やめてよいか確かめる。どちらでもなければ確かめない（nil）。
+    /// 返信と引用は書いた本文を残して返信先や引用元を付け替えるが、編集と再投稿の本文は元の投稿のもので、
+    /// 再投稿では返信先と引用元を変えられないため、引き継がない。
     /// - Parameter starting: 「返信」「引用」のような、始める操作の名前。
     @MainActor
     private static func leavingEdit<Thumbnail>(starting: String, draft: ComposeModel<Thumbnail>) -> Confirmation? {
@@ -250,7 +250,7 @@ extension Confirmation where Choice == Proceed {
         return .destructive(title: "再投稿をやめて\(starting)しますか？", message: discardedDraftMessage(draft), action: "再投稿をやめる")
     }
 
-    /// 削除して書き直している途中でラベルの×を選択したとき、元の投稿を削除した（かもしれない）なら、捨ててよいか確かめる。
+    /// 削除して再投稿している途中でラベルの×を選択したとき、元の投稿を削除した（かもしれない）なら、捨ててよいか確かめる。
     /// 削除する前は、元の投稿が残るので確かめない（nil）。
     @MainActor
     public static func discardingRedraft<Thumbnail>(draft: ComposeModel<Thumbnail>) -> Confirmation? {
@@ -259,7 +259,7 @@ extension Confirmation where Choice == Proceed {
     }
 
     /// ＋の「下書きを捨てる」で、捨てると失われる書いたものがあれば確かめる。なければ確かめない（nil）。
-    /// 編集や書き直しの途中なら、それをやめることを題とボタンにする。
+    /// 編集や再投稿の途中なら、それをやめることを題とボタンにする。
     @MainActor
     public static func discardingDraft<Thumbnail>(draft: ComposeModel<Thumbnail>) -> Confirmation? {
         guard draft.hasWrittenContent else { return nil }
@@ -275,9 +275,9 @@ extension Confirmation where Choice == Proceed {
         return .destructive(title: "下書きを破棄しますか？", message: discardedDraftMessage(draft), action: "破棄")
     }
 
-    /// 送ると元の投稿を削除することを、書きかけの下書きがあれば捨ててよいかも、確かめてから削除して書き直し始める。
+    /// 送ると元の投稿を削除することを、書きかけの下書きがあれば捨ててよいかも、確かめてから削除して再投稿し始める。
     /// 投票の票は投票の付いた投稿でだけ、固定が外れることはプロフィールに固定している投稿でだけ書く。
-    /// - Parameter actor: ほかのアカウントとして書き直すときの、そのアカウントの`@username`。見出しの初めに「〜で」と入れる。
+    /// - Parameter actor: ほかのアカウントとして再投稿するときの、そのアカウントの`@username`。見出しの初めに「〜で」と入れる。
     @MainActor
     private static func redrafting<Thumbnail>(_ status: Status, draft: ComposeModel<Thumbnail>, actor: String?) -> Confirmation {
         let discards = draft.hasWrittenContent
@@ -309,7 +309,7 @@ extension Confirmation where Choice == Proceed {
         return .destructive(title: "\(removing)を外して引用しますか？", message: "引用する投稿には添付ファイルや投票を付けられません。書いた本文は残ります。", action: "外して引用")
     }
 
-    /// 書きかけの下書きがあれば、捨ててよいか確かめてから、予約した投稿の書き直しを始める。なければ確かめない（nil）。
+    /// 書きかけの下書きがあれば、捨ててよいか確かめてから、予約した投稿の再投稿を始める。なければ確かめない（nil）。
     @MainActor
     private static func rewriting<Thumbnail>(draft: ComposeModel<Thumbnail>) -> Confirmation? {
         guard draft.hasWrittenContent else { return nil }

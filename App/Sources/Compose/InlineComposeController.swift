@@ -47,7 +47,7 @@ final class InlineComposeController: NSObject, SessionOwned {
     var onShowReplyTarget: (Status) -> Void = { _ in }
     /// 投稿できたあとに呼ぶ。
     var onPosted: () -> Void = {}
-    /// 予約の書き直しのラベルを選択したときに呼ぶ。予約投稿のタイムラインを見せる。
+    /// 予約の再投稿のラベルを選択したときに呼ぶ。予約投稿のタイムラインを見せる。
     var onShowScheduledStatuses: () -> Void = {}
     /// 書いているほかのアカウントの、投稿欄に出す名前とアバター。決まりはdocs/compose.mdの「ほかのアカウントで書く」にある。
     struct WritingAccount: Equatable {
@@ -179,7 +179,7 @@ final class InlineComposeController: NSObject, SessionOwned {
     /// 書いているほかのアカウントの行。ほかのアカウントで書いているときだけ、返信や編集のラベルの上に出す。
     private lazy var accountRow = makeAccountRow()
     private let accountAvatarView = UIImageView()
-    /// 書いているアカウントの行の×。今のアカウントに戻す。編集と書き直しの間は、そのアカウントの投稿を指していて戻せないので隠す。
+    /// 書いているアカウントの行の×。今のアカウントに戻す。編集と再投稿の間は、そのアカウントの投稿を指していて戻せないので隠す。
     private lazy var accountClearButton: UIButton = {
         var configuration = UIButton.Configuration.plain()
         configuration.image = UIImage(systemName: "xmark.circle.fill")
@@ -192,7 +192,7 @@ final class InlineComposeController: NSObject, SessionOwned {
         return clear
     }()
     private let accountLabel = UILabel()
-    /// 予約の行。＋のメニューから足したときと、予約を書き直しているときだけ、返信や編集のラベルの下に出す。
+    /// 予約の行。＋のメニューから足したときと、予約を再投稿しているときだけ、返信や編集のラベルの下に出す。
     private lazy var scheduleRow = makeScheduleRow()
     /// 予約の時計と日時。選択すると日時を選ぶシートを出す。時計は、開閉でカプセルの時計とのあいだで動かす。
     private lazy var scheduleDateButton = UIButton(configuration: .tinted(), primaryAction: UIAction { [weak self] _ in
@@ -691,7 +691,7 @@ final class InlineComposeController: NSObject, SessionOwned {
         return true
     }
 
-    /// 予約した投稿の書き直しを始める。今の下書きは捨てるので、捨ててよいかは呼ぶ側で確かめておく。送っている間は始めずfalseを返す。
+    /// 予約した投稿の再投稿を始める。今の下書きは捨てるので、捨ててよいかは呼ぶ側で確かめておく。送っている間は始めずfalseを返す。
     /// 開いているピッカーは、`edit(_:source:)`と同じ理由で閉じる。
     @discardableResult
     func rewrite(_ scheduled: ScheduledStatus) -> Bool {
@@ -703,7 +703,7 @@ final class InlineComposeController: NSObject, SessionOwned {
         return true
     }
 
-    /// 自分の投稿を削除して書き直し始める。今の下書きは捨てるので、捨ててよいかは呼ぶ側で確かめておく。送っている間は始めずfalseを返す。
+    /// 自分の投稿を削除して再投稿し始める。今の下書きは捨てるので、捨ててよいかは呼ぶ側で確かめておく。送っている間は始めずfalseを返す。
     /// 開いているピッカーは、`edit(_:source:)`と同じ理由で閉じる。
     /// - Parameter account: 投稿を書いたアカウント。今のアカウントならnil。投稿するアカウントをそのアカウントにしてから始める。
     /// - Parameter configuration: `account`のサーバーの上限。投票の締め切りを、そのサーバーで選べるものにする。
@@ -717,7 +717,7 @@ final class InlineComposeController: NSObject, SessionOwned {
         return true
     }
 
-    /// 編集か削除して書き直すのをやめて、空の投稿欄に戻す。送っている間はやめない。失敗したときに再送できるよう、下書きを残すため。
+    /// 編集か削除して再投稿するのをやめて、空の投稿欄に戻す。送っている間はやめない。失敗したときに再送できるよう、下書きを残すため。
     /// 開いているピッカーは、`edit(_:source:)`と同じ理由で閉じる。
     @discardableResult
     func cancelStatusEdit() -> Bool {
@@ -727,7 +727,7 @@ final class InlineComposeController: NSObject, SessionOwned {
         return true
     }
 
-    /// 消した投稿の編集や書き直しをやめて空に戻す直前に呼ぶ（`ComposeModel.statusWasDeleted(_:accountID:willReset:)`）。
+    /// 消した投稿の編集や再投稿をやめて空に戻す直前に呼ぶ（`ComposeModel.statusWasDeleted(_:accountID:willReset:)`）。
     /// 開いているピッカーは、`edit(_:source:)`と同じ理由で閉じる。
     func willResetForDeletedStatus() {
         mediaPicker?.close(notifiesWillClose: true)
@@ -1644,7 +1644,7 @@ final class InlineComposeController: NSObject, SessionOwned {
     }
 
     /// 「投稿するアカウント」のサブメニュー。今書いているアカウントにチェックを付け、サーバー名を添える。
-    /// 送っている間と、編集、削除して書き直す、予約の書き直しの間は、どれも今のアカウントの投稿を指すので替えられない。
+    /// 送っている間と、編集、削除して再投稿、予約の再投稿の間は、どれも今のアカウントの投稿を指すので替えられない。
     private func accountMenu() -> UIMenu {
         let choices = writingAccountChoices()
         let current = choices.first(where: \.isCurrent)
@@ -3035,7 +3035,7 @@ final class InlineComposeController: NSObject, SessionOwned {
         }
         setRowShown(replyRow, isOpen && chip != nil)
         setRowShown(accountRow, isOpen && writingAccount != nil)
-        // 編集と書き直しの間は戻せないので、×を隠す。やめるのは編集のラベルの×で、やめると今のアカウントに戻る。
+        // 編集と再投稿の間は戻せないので、×を隠す。やめるのは編集のラベルの×で、やめると今のアカウントに戻る。
         // 隠しても場所は空けたままにし、行の高さと名前の位置を変えない。
         accountClearButton.alpha = model.editedStatus == nil && model.redraft == nil ? 1 : 0
         accountClearButton.isUserInteractionEnabled = accountClearButton.alpha > 0
@@ -3240,7 +3240,7 @@ final class InlineComposeController: NSObject, SessionOwned {
         presentKeepingInput(alert, from: presenter)
     }
 
-    /// 削除して書き直すのをやめる。元の投稿を削除した（かもしれない）なら、中身はもう下書きにしか残っていないので、捨ててよいか聞く。
+    /// 削除して再投稿するのをやめる。元の投稿を削除した（かもしれない）なら、中身はもう下書きにしか残っていないので、捨ててよいか聞く。
     private func cancelRedrafting() {
         guard let confirmation = Confirmation.discardingRedraft(draft: model) else {
             cancelStatusEdit()
