@@ -150,6 +150,24 @@ struct ComposeModelAccountTests {
         #expect(!model.draft.hasChosenAudience)
     }
 
+    /// 公開範囲のボタンには、送り先を選ぶまで送れないことと、選んだサークルの名前を出す。
+    @Test func visibilityOptionShowsDestination() {
+        let kmyblue = CustomVisibilities(dialect: .kmyblue, choices: [.circle], defaultChoices: [])
+        let home = ComposeAccount<Never>(id: "home", myAccountID: "1", media: .unavailable, customVisibilities: { kmyblue }) { _ in }
+        let model = ComposeModel(tasks: TaskScope(), home: home)
+        model.apply(configuration: configuration, defaultVisibility: .public, defaultSensitive: nil)
+
+        model.choose(.other("circle"), destinationKind: .circle)
+        #expect(model.visibilityOption.title == "サークルを選択")
+        #expect(!model.draft.hasChosenAudience)
+        model.chooseDestination(AudienceDestination(kind: .circle, id: "c1", name: "友達"))
+        #expect(model.visibilityOption.title == "友達")
+        #expect(model.visibilityOption.symbolName == "person.crop.circle")
+        #expect(model.draft.hasChosenAudience)
+        model.choose(.public)
+        #expect(model.draft.destination == nil)
+    }
+
     /// メンションを入れる前の準備は、同じアカウントのままなら替えないので、編集と書き直しの途中でも通す。ほかのアカウントへは替えない。
     @Test func preparesInsertionWhileEditingOrRedraftingWithSameAccount() throws {
         let posted = Posted()

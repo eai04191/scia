@@ -954,7 +954,7 @@ final class InlineComposeController: NSObject, SessionOwned {
             return accountMenu()
         case .visibility:
             // 選んでいる公開範囲が分かるよう、サブメニューの項目に今の値を添える。
-            return visibilityMenu(title: item.title, subtitle: VisibilityOption(model.visibility).title, image: UIImage(systemName: VisibilityOption(model.visibility).symbolName))
+            return visibilityMenu(title: item.title, subtitle: model.visibilityOption.title, image: UIImage(systemName: model.visibilityOption.symbolName))
         case .customize:
             return UIAction(title: item.title, image: UIImage(systemName: item.symbolName)) { [weak self] _ in
                 self?.presentToolLayoutSettings()
@@ -1040,16 +1040,60 @@ final class InlineComposeController: NSObject, SessionOwned {
     /// 編集では公開範囲を変えられないため、今の範囲にチェックマークを付けたまま、どれも無効にする。
     /// 編集中と、引用元より広い範囲は、選べない形で並べる。
     /// 引用できる人を選べるときは、選んでもメニューを閉じない。公開範囲と引用できる人を続けて選べるようにするため。
-    private func visibilityActions() -> [UIAction] {
+    /// サーバー独自の公開範囲は、Mastodonの4つの後ろに並べる。サークルやリストは、選ぶ送り先をサブメニューに並べる（docs/custom-visibility.md）。
+    private func visibilityActions() -> [UIMenuElement] {
         let keepsPresented = model.shownQuotePolicy != nil
-        return VisibilityOption.choices.map { choice in
+        let chosen = model.draft.needsVisibilityChoice ? nil : model.visibility
+        let standard: [UIMenuElement] = VisibilityOption.choices.map { choice in
             var attributes: UIMenuElement.Attributes = model.canChoose(choice.visibility) ? [] : .disabled
             if keepsPresented { attributes.insert(.keepsMenuPresented) }
-            return UIAction(title: choice.title, image: UIImage(systemName: choice.symbolName), attributes: attributes, state: choice.visibility == model.visibility ? .on : .off) { [weak self] _ in
+            return UIAction(title: choice.title, image: UIImage(systemName: choice.symbolName), attributes: attributes, state: choice.visibility == chosen ? .on : .off) { [weak self] _ in
                 self?.model.choose(choice.visibility)
                 self?.refreshVisibleVisibilityMenu()
             }
         }
+        let custom = model.customVisibilities
+        let extra: [UIMenuElement] = custom.choices.map { choice in
+            let option = VisibilityOption(choice, dialect: custom.dialect)
+            let isChosen = option.visibility == chosen
+            if let kind = choice.destinationKind {
+                return destinationMenu(kind: kind, option: option, isChosen: isChosen)
+            }
+            var attributes: UIMenuElement.Attributes = model.canChoose(option.visibility) ? [] : .disabled
+            if keepsPresented { attributes.insert(.keepsMenuPresented) }
+            return UIAction(title: option.title, image: UIImage(systemName: option.symbolName), attributes: attributes, state: isChosen ? .on : .off) { [weak self] _ in
+                self?.model.choose(option.visibility)
+                self?.refreshVisibleVisibilityMenu()
+            }
+        }
+        return standard + extra
+    }
+
+    /// サークルやリストを選ぶサブメニュー。開いたときに、書いているアカウントのサーバーから読む。
+    private func destinationMenu(kind: AudienceDestination.Kind, option: VisibilityOption, isChosen: Bool) -> UIMenu {
+        let chosenID = isChosen ? model.draft.destination?.id : nil
+        let canChoose = model.canChoose(option.visibility)
+        let loader = UIDeferredMenuElement.uncached { [weak self] completion in
+            guard let self else { return completion([]) }
+            Task { @MainActor [weak self] in
+                guard let self else { return completion([]) }
+                let destinations: [AudienceDestination]
+                do {
+                    destinations = try await model.audienceDestinations(kind)
+                } catch {
+                    return completion([UIAction(title: ComposeTexts.destinationsLoadFailed, attributes: .disabled) { _ in }])
+                }
+                completion(destinations.map { destination in
+                    UIAction(title: destination.name ?? "", attributes: canChoose ? [] : .disabled, state: destination.id == chosenID ? .on : .off) { [weak self] _ in
+                        guard let self else { return }
+                        model.choose(option.visibility, destinationKind: kind)
+                        model.chooseDestination(destination)
+                        update()
+                    }
+                })
+            }
+        }
+        return UIMenu(title: option.title, subtitle: isChosen ? model.draft.destination?.name : nil, image: UIImage(systemName: option.symbolName), children: [loader])
     }
 
     /// 公開範囲のメニュー。公開範囲の下に、引用できる人を区切って並べる。決まりはdocs/quote.mdの「投稿欄で選ぶ」にある。
@@ -3018,7 +3062,7 @@ final class InlineComposeController: NSObject, SessionOwned {
         applyPollTopLimit()
         updatePollFolding()
 
-        let option = VisibilityOption(model.visibility)
+        let option = model.visibilityOption
         visibilityButton.configuration?.image = UIImage(systemName: option.symbolName)
         visibilityButton.accessibilityLabel = ComposeToolItem.visibility.title
         visibilityButton.accessibilityValue = [option.title, model.shownQuotePolicy.map { ComposeTexts.quotePolicyValue($0.title) }].compactMap { $0 }.joinedAsTextList

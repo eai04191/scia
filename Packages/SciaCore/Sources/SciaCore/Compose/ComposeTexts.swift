@@ -84,6 +84,17 @@ public enum ComposeTexts {
         return "サーバーが送り先の\(name)の情報を返していないため、再投稿には\(name)を選び直す必要があります。"
     }
 
+    /// 公開範囲を選び直すまで送れないときの、公開範囲のボタンの名前。
+    public static let visibilityUnselected = "公開範囲を選択"
+
+    /// サークルやリストを選ぶまで送れないときの、公開範囲のボタンの名前。
+    public static func destinationUnselected(_ kind: AudienceDestination.Kind) -> String {
+        "\(destinationName(kind))を選択"
+    }
+
+    /// サークルやリストを読めなかったときの、メニューの項目。
+    public static let destinationsLoadFailed = "読み込めませんでした"
+
     /// サークルやリストの呼び方。
     public static func destinationName(_ kind: AudienceDestination.Kind) -> String {
         switch kind {

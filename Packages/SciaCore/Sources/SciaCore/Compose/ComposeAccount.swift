@@ -19,6 +19,8 @@ public struct ComposeAccount<Thumbnail> {
     public let onRedraftDeleted: (Status.ID) -> Void
     /// そのアカウントのサーバーで使える独自の公開範囲。読めていないうちは`.none`で、使えると分からないものとして扱う。
     public let customVisibilities: () -> CustomVisibilities
+    /// そのアカウントのサークルやリストを読む。送り先を選ぶときに使う。
+    public let loadAudienceDestinations: (AudienceDestination.Kind) async throws -> [AudienceDestination]
 
     public init(
         id: String,
@@ -29,6 +31,7 @@ public struct ComposeAccount<Thumbnail> {
         onSubmitted: @escaping (SubmittedDraft) -> Void = { _ in },
         onScheduleRewritten: @escaping (ScheduledStatus.ID) -> Void = { _ in },
         customVisibilities: @escaping () -> CustomVisibilities = { .none },
+        loadAudienceDestinations: @escaping (AudienceDestination.Kind) async throws -> [AudienceDestination] = { _ in [] },
         submit: @escaping (StatusDraft) async throws -> SubmittedDraft
     ) {
         self.id = id
@@ -39,6 +42,7 @@ public struct ComposeAccount<Thumbnail> {
         self.onSubmitted = onSubmitted
         self.onScheduleRewritten = onScheduleRewritten
         self.customVisibilities = customVisibilities
+        self.loadAudienceDestinations = loadAudienceDestinations
         self.submit = submit
     }
 }

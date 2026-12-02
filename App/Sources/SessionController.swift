@@ -593,7 +593,8 @@ final class SessionController {
             // 書き直した予約を送っている間にウィンドウのアカウントを切り替えると、送り終えたときにはこの画面一式は止まっていて、元の予約を取り消さずに残る。
             // 取り消しの失敗を出す画面一式がないため。送っている間の短い切り替えに限られるので、ここでは扱わない。
             onScheduleRewritten: { id in myAccountReference.session?.cancelRewrittenSchedule(id) },
-            customVisibilities: { [weak session] in session?.capabilities.customVisibilities ?? .none }
+            customVisibilities: { [weak session] in session?.capabilities.customVisibilities ?? .none },
+            loadAudienceDestinations: { kind in try await client.audienceDestinations(kind) }
         ) { [session] draft in try await session.submit(draft) }
         self.homeComposeAccount = homeComposeAccount
         composer = InlineComposeController(
@@ -2483,6 +2484,8 @@ final class SessionController {
             self?.cancelRewrittenSchedule(id, as: client())
         }, customVisibilities: { [weak account] in
             account?.capabilities.customVisibilities ?? .none
+        }, loadAudienceDestinations: { kind in
+            try await client().audienceDestinations(kind)
         }) { draft in
             try await client().submit(draft) { [weak account] in
                 guard let account else { throw CancellationError() }

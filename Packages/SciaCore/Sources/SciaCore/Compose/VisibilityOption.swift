@@ -20,6 +20,12 @@ public struct VisibilityOption: Hashable, Sendable {
         }
     }
 
+    init(visibility: Status.Visibility, title: String, symbolName: String) {
+        self.visibility = visibility
+        self.title = title
+        self.symbolName = symbolName
+    }
+
     public init(_ choice: CustomVisibilityChoice, dialect: VisibilityDialect) {
         self.init(choice.visibility(in: dialect), dialect: dialect)
     }

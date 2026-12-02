@@ -405,6 +405,30 @@ public final class ComposeModel<Thumbnail: Sendable> {
         draft.destination = nil
     }
 
+    /// 書いているアカウントのサーバーで使える独自の公開範囲（docs/custom-visibility.md）。
+    public var customVisibilities: CustomVisibilities {
+        writingAccount.customVisibilities()
+    }
+
+    /// 書いているアカウントのサークルやリストを読む。
+    public func audienceDestinations(_ kind: AudienceDestination.Kind) async throws -> [AudienceDestination] {
+        try await writingAccount.loadAudienceDestinations(kind)
+    }
+
+    /// 公開範囲のボタンに出す、今の公開範囲の名前とアイコン。選び直すまで送れなければ、そう分かる名前にする。
+    /// サークルやリストを選んでいれば、その名前にする。
+    public var visibilityOption: VisibilityOption {
+        if draft.needsVisibilityChoice {
+            return VisibilityOption(visibility: visibility, title: ComposeTexts.visibilityUnselected, symbolName: "circle.dashed")
+        }
+        // kmyblueの限定投稿への返信は、サーバーが返信先と同じ相手に届ける範囲にする。
+        let scope: String? = isReplying && visibility == .other("limited") ? "reply" : nil
+        let option = VisibilityOption(visibility, limitedScope: scope, dialect: customVisibilities.dialect)
+        guard let destination = draft.destination else { return option }
+        let title = destination.name ?? (destination.id == nil ? ComposeTexts.destinationUnselected(destination.kind) : option.title)
+        return VisibilityOption(visibility: visibility, title: title, symbolName: option.symbolName)
+    }
+
     /// 選べる公開範囲。引用元がフォロワー限定なら、それより広い範囲は選べない。サーバーが受け付けないため。
     /// Akkomaのローカルの投稿は、ローカルでしか引用できない。
     public func canChoose(_ visibility: Status.Visibility) -> Bool {
