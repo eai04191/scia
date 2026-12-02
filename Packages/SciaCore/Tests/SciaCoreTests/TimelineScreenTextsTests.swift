@@ -92,4 +92,9 @@ struct TimelineScreenTextsTests {
         #expect(StreamingStatusTexts.streaming(.loginRequired) == "ログインが必要")
         #expect(StreamingStatusTexts.streaming(nil) == "未接続")
     }
+
+    /// ローカル限定の投稿は、公開範囲の後ろにそのことを読む（docs/custom-visibility.md）。
+    @Test func localOnlyIsSpokenAfterVisibility() {
+        #expect(PostTexts.timeAccessibilityText("3分前", isEdited: false, isTranslated: false, isTranslating: false, visibility: VisibilityOption(.unlisted), isLocalOnly: true) == "ひかえめな公開、ローカル限定、3分前")
+    }
 }

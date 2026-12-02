@@ -174,6 +174,8 @@ struct PostContentBuilder {
             isEdited: shown.editedAt != nil,
             visibility: VisibilityOption(shown.visibility, limitedScope: shown.limitedScope, dialect: visibilityDialect),
             showsVisibilitySymbol: placed.contains(.visibility) && post.visibility.shows(for: shown.visibility),
+            isLocalOnly: shown.localOnly == true,
+            showsLocalOnlySymbol: placed.contains(.visibility),
             showsEditedMark: placed.contains(.edited),
             editedMark: post.edited.mark,
             timeStyle: post.time.style,
@@ -392,7 +394,7 @@ struct PostContentBuilder {
         case .handle: configuration.handle != nil
         case .time: true
         case .edited: configuration.showsEditedMarkInTime
-        case .visibility: configuration.visibilitySymbolName != nil
+        case .visibility: !configuration.visibilitySymbolNames.isEmpty
         case .attachmentSymbols: !configuration.attachmentSymbols.isEmpty
         case .contextText, .contextSymbol: configuration.context != nil
         case .spoilerText: configuration.spoilerText != nil

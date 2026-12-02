@@ -103,7 +103,7 @@ public enum PostTexts {
 
     /// 読み上げる時刻。アイコンは読まず、編集、翻訳、公開範囲を言葉にして前に付ける。
     /// - Parameter time: 投稿した時刻の読み上げ。
-    public static func timeAccessibilityText(_ time: String, isEdited: Bool, isTranslated: Bool, isTranslating: Bool, visibility: VisibilityOption) -> String {
+    public static func timeAccessibilityText(_ time: String, isEdited: Bool, isTranslated: Bool, isTranslating: Bool, visibility: VisibilityOption, isLocalOnly: Bool = false) -> String {
         var text = time
         if isEdited {
             text = "編集済み、\(text)"
@@ -112,6 +112,9 @@ public enum PostTexts {
             text = "翻訳済み、\(text)"
         } else if isTranslating {
             text = "翻訳中、\(text)"
+        }
+        if isLocalOnly {
+            text = "ローカル限定、\(text)"
         }
         if visibility.visibility != .public {
             text = "\(visibility.title)、\(text)"

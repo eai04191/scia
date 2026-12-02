@@ -82,6 +82,10 @@ struct PostContentConfiguration: UIContentConfiguration {
     var visibility = VisibilityOption(.public)
     /// 公開範囲のアイコンと、編集済みのアイコンを出すか。出さなくても、読み上げでは読む。
     var showsVisibilitySymbol = true
+    /// glitch-socとHometownのローカル限定の投稿か。公開範囲のアイコンの後ろに、ローカル限定のアイコンを付ける（docs/custom-visibility.md）。
+    var isLocalOnly = false
+    /// ローカル限定のアイコンを出すか。公開範囲のアイコンを置いていれば、公開範囲ごとのスイッチによらず出す。
+    var showsLocalOnlySymbol = false
     var showsEditedMark = true
     /// 編集済みのアイコン。何を選んでも、読み上げでは「編集済み」と読む。
     var editedMark: EditedMark = .text("*")
@@ -298,13 +302,15 @@ struct PostContentConfiguration: UIContentConfiguration {
 
     /// 時刻のラベルに描くものがある。時刻、公開範囲のアイコン、編集済みの「*」のどれか。
     var showsTimeLabel: Bool {
-        showsTime || visibilitySymbolName != nil || showsEditedMarkInTime
+        showsTime || !visibilitySymbolNames.isEmpty || showsEditedMarkInTime
     }
 
-    /// 時刻の前に付ける公開範囲のアイコン。公開ならnil。
-    var visibilitySymbolName: String? {
-        showsVisibilitySymbol ? visibility.symbolName : nil
+    /// 時刻の前に付ける公開範囲のアイコンと、ローカル限定のアイコン。公開なら公開範囲のアイコンは出さない。
+    var visibilitySymbolNames: [String] {
+        [showsVisibilitySymbol ? visibility.symbolName : nil, showsLocalOnlySymbol && isLocalOnly ? Self.localOnlySymbolName : nil].compactMap(\.self)
     }
+
+    static let localOnlySymbolName = "network.slash"
 
     /// 読み上げる時刻。アイコンは読まず、言葉にする。
     func timeAccessibilityText(now: Date) -> String {
@@ -313,7 +319,8 @@ struct PostContentConfiguration: UIContentConfiguration {
             isEdited: isEdited,
             isTranslated: isTranslated,
             isTranslating: isTranslating,
-            visibility: visibility
+            visibility: visibility,
+            isLocalOnly: isLocalOnly
         )
     }
 }
@@ -602,7 +609,7 @@ final class PostContentView: UIView, UIContentView {
         timeText = configuration.timeText(now: now)
         setTimeLabels(configuration, now: now)
         timeLabel.isHidden = !configuration.showsTime || !configuration.showsNameRow
-        visibilityLabel.attributedText = configuration.visibilitySymbolName.flatMap { Self.visibilitySymbolText($0, font: metrics.visibilityFont) }
+        visibilityLabel.attributedText = Self.visibilitySymbolText(configuration.visibilitySymbolNames, font: metrics.visibilityFont)
         visibilityLabel.isHidden = visibilityLabel.attributedText == nil || !configuration.showsNameRow
         editedLabel.isHidden = !configuration.showsEditedMarkInTime || !configuration.showsNameRow
 
@@ -1099,7 +1106,7 @@ final class PostContentView: UIView, UIContentView {
         case .handle: configuration.handle
         case .time: secondaryText(configuration.timeOnlyText(now: now), font: metrics.timeFont)
         case .edited: configuration.showsEditedMarkInTime ? editedMarkText(configuration.editedMark, font: metrics.editedFont) : nil
-        case .visibility: configuration.visibilitySymbolName.flatMap { visibilitySymbolText($0, font: metrics.visibilityFont) }
+        case .visibility: visibilitySymbolText(configuration.visibilitySymbolNames, font: metrics.visibilityFont)
         case .attachmentSymbols: configuration.attachmentSymbols.isEmpty ? nil : attachmentSymbolsText(configuration.attachmentSymbols, font: metrics.attachmentSymbolsFont)
         case .contextText: configuration.context?.text
         case .contextSymbol: configuration.context.flatMap { symbolText($0.symbolName, font: metrics.contextSymbolFont) }
@@ -1125,8 +1132,15 @@ final class PostContentView: UIView, UIContentView {
     }
 
     /// 公開範囲のアイコンの文字。名前の行のラベルと同じく、小さいアイコンにする。
-    static func visibilitySymbolText(_ name: String, font: UIFont) -> NSAttributedString? {
-        symbolText(name, font: font)
+    static func visibilitySymbolText(_ names: [String], font: UIFont) -> NSAttributedString? {
+        let symbols = names.compactMap { symbolText($0, font: font) }
+        guard !symbols.isEmpty else { return nil }
+        let text = NSMutableAttributedString()
+        for (index, symbol) in symbols.enumerated() {
+            if index > 0 { text.append(NSAttributedString(string: " ", attributes: [.font: font])) }
+            text.append(symbol)
+        }
+        return text
     }
 
     /// SF Symbolsのアイコンを、`font`の文字として描く文字。
