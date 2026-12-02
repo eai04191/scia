@@ -2441,6 +2441,8 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
                 cell.accessories = [.customView(configuration: .init(customView: removeAllRecentSearchesButton(), placement: .trailing()))]
             }
         }
+        // 投稿の設定はセルの選択状態で変わらない。標準のリスト行にはUIKitの状態更新を残す。
+        cell.automaticallyUpdatesContentConfiguration = !(cell.contentConfiguration is PostContentConfiguration)
     }
 
     private func makeDataSource() -> UICollectionViewDiffableDataSource<Section, ItemID> {
