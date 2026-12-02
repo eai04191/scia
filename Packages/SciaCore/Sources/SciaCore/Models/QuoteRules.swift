@@ -17,7 +17,7 @@ public enum QuoteRules: Hashable, Sendable {
         case .fedibird:
             switch target.visibility {
             case .public, .unlisted: return .automatic
-            case .private, .direct, .other: return .denied(followersOnly: false)
+            case .private, .direct, .custom, .unknown: return .denied(followersOnly: false)
             }
         }
     }

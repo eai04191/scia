@@ -46,7 +46,7 @@ struct AppearancePageTests {
         #expect(VisibilityOption.choices.map { defaults.showsVisibilitySymbol(for: $0.visibility) } == [false, true, true, true])
         var allOff = defaults
         for visibility in VisibilitySymbolSwitch.allCases { allOff[keyPath: visibility.stored] = false }
-        #expect(allOff.showsVisibilitySymbol(for: .other("limited")))
+        #expect(allOff.showsVisibilitySymbol(for: .custom(.limited)))
     }
 
     /// 編集済みのアイコンは、既定では今までと同じ「*」の文字。種類を替えても、文字とアイコンの中身はそれぞれ残し、画面には選んでいる種類の中身だけを並べる。

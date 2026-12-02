@@ -167,7 +167,7 @@ struct PostContentViewTests {
         #expect(!hidden.shown)
         #expect(hidden.spoken.contains("ひかえめな公開"))
         #expect(try symbol(.public) { $0.showsPublicVisibilitySymbol = true }.shown)
-        #expect(try symbol(.other("limited")) { appearance in
+        #expect(try symbol(.custom(.limited)) { appearance in
             appearance.showsPublicVisibilitySymbol = false
             appearance.showsUnlistedVisibilitySymbol = false
             appearance.showsPrivateVisibilitySymbol = false

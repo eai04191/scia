@@ -422,7 +422,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
             return VisibilityOption(visibility: visibility, title: ComposeTexts.visibilityUnselected, symbolName: "circle.dashed")
         }
         // 編集では元の投稿の中身で出す。kmyblueの限定投稿への返信は、サーバーが返信先と同じ相手に届ける範囲にする。
-        let scope: String? = editedStatus?.displayedLimitedScope ?? (isReplying && visibility == .other("limited") ? "reply" : nil)
+        let scope: Status.LimitedScope? = editedStatus?.displayedLimitedScope ?? (isReplying && visibility == .custom(.limited) ? .reply : nil)
         let option = VisibilityOption(visibility, limitedScope: scope, dialect: customVisibilities.dialect)
         guard let destination = draft.destination else { return option }
         let title = destination.name ?? (destination.id == nil ? ComposeTexts.destinationUnselected(destination.kind) : option.title)
@@ -434,7 +434,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
     public func canChoose(_ visibility: Status.Visibility) -> Bool {
         guard editedStatus == nil, !isPosting else { return false }
         guard let limit = quoteTarget.flatMap(StatusDraft.maxVisibility(quoting:)) else { return true }
-        if limit == .other("local") { return visibility == limit }
+        if limit == .custom(.local) { return visibility == limit }
         let reach = visibility.compareReach(to: limit)
         return reach == .same || reach == .narrower
     }
@@ -963,7 +963,11 @@ public final class ComposeModel<Thumbnail: Sendable> {
     /// 移す先のアカウントのサーバーで、今選んでいる公開範囲を使えるか（docs/custom-visibility.mdの「書きかけの投稿欄」）。
     /// 返信先か引用元があれば、移すと外して公開範囲を既定から決め直すので、使えるものとして扱う。
     private func audienceFits(_ account: ComposeAccount<Thumbnail>?) -> Bool {
-        guard !isReplying, !isQuoting, case .other = visibility else { return true }
+        guard !isReplying, !isQuoting else { return true }
+        switch visibility {
+        case .public, .unlisted, .private, .direct: return true
+        case .custom, .unknown: break
+        }
         let target = (account ?? homeAccount).customVisibilities()
         return target.choices.contains { $0.visibility(in: target.dialect) == visibility }
     }

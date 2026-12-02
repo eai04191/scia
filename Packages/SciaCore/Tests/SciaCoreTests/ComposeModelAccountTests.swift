@@ -135,7 +135,7 @@ struct ComposeModelAccountTests {
     @Test func switchingKeepsCustomVisibilityOnlyWhereItExists() {
         let model = ComposeModel(tasks: TaskScope(), myAccountID: "1") { _ in }
         model.apply(configuration: configuration, defaultVisibility: .public, defaultSensitive: nil)
-        model.choose(.other("circle"), destinationKind: .circle)
+        model.choose(.custom(.circle), destinationKind: .circle)
         model.chooseDestination(AudienceDestination(kind: .circle, id: "c1", name: "友達"))
 
         let mastodon = ComposeAccount<Never>(id: "mastodon", myAccountID: "50", media: .unavailable) { _ in }
@@ -145,7 +145,7 @@ struct ComposeModelAccountTests {
         let kmyblue = CustomVisibilities(dialect: .kmyblue, choices: [.mutual, .circle], defaultChoices: [])
         let other = ComposeAccount<Never>(id: "kmyblue", myAccountID: "60", media: .unavailable, customVisibilities: { kmyblue }) { _ in }
         #expect(model.switchAccount(to: other))
-        #expect(model.draft.visibility == .other("circle"))
+        #expect(model.draft.visibility == .custom(.circle))
         #expect(model.draft.destination == AudienceDestination(kind: .circle))
         #expect(!model.draft.hasChosenAudience)
     }
@@ -157,7 +157,7 @@ struct ComposeModelAccountTests {
         let model = ComposeModel(tasks: TaskScope(), home: home)
         model.apply(configuration: configuration, defaultVisibility: .public, defaultSensitive: nil)
 
-        model.choose(.other("circle"), destinationKind: .circle)
+        model.choose(.custom(.circle), destinationKind: .circle)
         #expect(model.visibilityOption.title == "サークルを選択")
         #expect(!model.draft.hasChosenAudience)
         model.chooseDestination(AudienceDestination(kind: .circle, id: "c1", name: "友達"))
@@ -176,9 +176,9 @@ struct ComposeModelAccountTests {
         let model = ComposeModel(tasks: TaskScope(), home: home)
         model.apply(configuration: configuration, defaultVisibility: .public, defaultSensitive: nil)
         #expect(model.switchAccount(to: other))
-        model.apply(configuration: configuration, defaultVisibility: .other("mutual"), defaultSensitive: nil, accountID: "kmyblue")
+        model.apply(configuration: configuration, defaultVisibility: .custom(.mutual), defaultSensitive: nil, accountID: "kmyblue")
         model.text = "本文"
-        #expect(model.draft.visibility == .other("mutual"))
+        #expect(model.draft.visibility == .custom(.mutual))
 
         model.rebind(home: home, writing: nil)
         model.apply(configuration: configuration, defaultVisibility: .public, defaultSensitive: nil)
@@ -193,7 +193,7 @@ struct ComposeModelAccountTests {
         let model = ComposeModel(tasks: TaskScope(), home: home)
         model.apply(configuration: configuration, defaultVisibility: .public, defaultSensitive: nil)
         let me = Account(id: "1", username: "me", acct: "me", displayName: "", avatar: nil)
-        let circle = Status(id: "10", createdAt: Date(timeIntervalSince1970: 0), account: me, content: "", spoilerText: "", url: nil, visibility: .other("limited"), limitedScope: "circle")
+        let circle = Status(id: "10", createdAt: Date(timeIntervalSince1970: 0), account: me, content: "", spoilerText: "", url: nil, visibility: .custom(.limited), limitedScope: .circle)
         #expect(model.beginEditing(circle, source: StatusSource(id: "10", text: "本文", spoilerText: "")))
         #expect(model.visibilityOption.title == "サークル (投稿時点)")
     }

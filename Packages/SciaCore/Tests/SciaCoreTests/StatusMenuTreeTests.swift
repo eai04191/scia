@@ -54,7 +54,7 @@ struct StatusMenuTreeTests {
     /// Fedibirdは外部コンテンツの投稿への返信、その投稿の編集、その公開範囲での投稿を断るので、返信、編集、削除して再投稿を出さない（docs/custom-visibility.md）。
     @Test func externalStatusHasNoReplyOrRewrite() {
         let mine = account("1", "me")
-        let items = titles(tree(status(account: mine, visibility: .other("external")), myAccountID: "1"))
+        let items = titles(tree(status(account: mine, visibility: .custom(.external)), myAccountID: "1"))
         #expect(!items.contains("返信"))
         #expect(!items.contains("編集"))
         #expect(!items.contains { $0.hasPrefix("削除して") })

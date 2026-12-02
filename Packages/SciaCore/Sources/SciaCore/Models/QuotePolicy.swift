@@ -30,20 +30,22 @@ public enum QuotePolicy: String, Sendable, Hashable, CaseIterable {
     public static func isFixed(by visibility: Status.Visibility) -> Bool {
         switch visibility {
         case .private, .direct: true
-        case .other(let rawValue): fixedCustomVisibilities.contains(rawValue)
-        case .public, .unlisted: false
+        case .public, .unlisted, .unknown: false
+        case .custom(let custom):
+            switch custom {
+            case .login, .mutual, .circle, .limited, .personal, .external, .unleakable, .list: true
+            case .publicUnlisted, .local: false
+            }
         }
     }
-
-    private static let fixedCustomVisibilities: Set<String> = ["login", "mutual", "circle", "limited", "personal", "external", "unleakable", "list"]
 
     /// 選べない理由。選べる公開範囲ではnil。
     public static func fixedReason(for visibility: Status.Visibility) -> String? {
         switch visibility {
         case .private: "フォロワーのみの投稿は、ほかの人が引用できません"
         case .direct: "メンションした相手のみの投稿は、ほかの人が引用できません"
-        case .other where isFixed(by: visibility): "この公開範囲の投稿は、ほかの人が引用できません"
-        case .public, .unlisted, .other: nil
+        case .custom where isFixed(by: visibility): "この公開範囲の投稿は、ほかの人が引用できません"
+        case .public, .unlisted, .custom, .unknown: nil
         }
     }
 

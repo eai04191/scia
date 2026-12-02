@@ -80,12 +80,12 @@ struct QuotePostingTests {
         #expect(StatusDraft.quote(of: status("1", visibility: .public), defaultVisibility: .public).visibility == .public)
         #expect(StatusDraft.quote(of: status("1", visibility: .public), defaultVisibility: .unlisted).visibility == .unlisted)
         #expect(StatusDraft.quote(of: status("1", visibility: .unlisted), defaultVisibility: .public).visibility == .unlisted)
-        #expect(StatusDraft.quote(of: status("1", visibility: .other("limited")), defaultVisibility: .public).visibility == .private)
+        #expect(StatusDraft.quote(of: status("1", visibility: .custom(.limited)), defaultVisibility: .public).visibility == .private)
         #expect(StatusDraft.quote(of: status("1", visibility: .private), defaultVisibility: .public).visibility == .private)
         #expect(StatusDraft.quote(of: status("1", visibility: .private), defaultVisibility: .direct).visibility == .direct)
         #expect(StatusDraft.maxVisibility(quoting: status("1", visibility: .unlisted)) == nil)
         #expect(StatusDraft.maxVisibility(quoting: status("1", visibility: .private)) == .private)
-        #expect(StatusDraft.maxVisibility(quoting: status("1", visibility: .other("limited"))) == .private)
+        #expect(StatusDraft.maxVisibility(quoting: status("1", visibility: .custom(.limited))) == .private)
     }
 
     /// Mastodonは引用と添付・投票を一緒に付けられない。

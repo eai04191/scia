@@ -82,14 +82,14 @@ extension CustomVisibilityChoice {
     /// サークルはkmyblueが`circle`、Fedibirdが`limited`で受け付ける。Pleromaのリストは、送るときに`list:<ID>`にする。
     public func visibility(in dialect: VisibilityDialect) -> Status.Visibility {
         switch self {
-        case .localPublic: .other("public_unlisted")
-        case .loginOnly: .other("login")
-        case .mutual: .other("mutual")
-        case .circle: .other(dialect == .kmyblue ? "circle" : "limited")
-        case .personal: .other("personal")
-        case .unleakable: .other("unleakable")
-        case .local: .other("local")
-        case .list: .other("list")
+        case .localPublic: .custom(.publicUnlisted)
+        case .loginOnly: .custom(.login)
+        case .mutual: .custom(.mutual)
+        case .circle: .custom(dialect == .kmyblue ? .circle : .limited)
+        case .personal: .custom(.personal)
+        case .unleakable: .custom(.unleakable)
+        case .local: .custom(.local)
+        case .list: .custom(.list)
         }
     }
 

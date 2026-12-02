@@ -18,9 +18,9 @@ struct PostingDefaultsModelTests {
         #expect(model.visibilityChoices.map(\.title) == ["公開", "ひかえめな公開", "フォロワーのみ", "ローカル公開", "ログインユーザーのみ"])
 
         var mutual = Self.initial
-        mutual.defaultVisibility = .other("mutual")
+        mutual.defaultVisibility = .custom(.mutual)
         let fedibird = PostingDefaultsModel(api: .init(load: { mutual }, save: { _ in nil }), initial: mutual, tasks: TaskScope())
-        #expect(fedibird.visibilityChoices.last?.visibility == .other("mutual"))
+        #expect(fedibird.visibilityChoices.last?.visibility == .custom(.mutual))
     }
 
     /// 選んだ値は保存を終える前から出し、保存できたらサーバーが返した既定にする。

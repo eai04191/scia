@@ -195,7 +195,7 @@ public enum VisibilitySymbolSwitch: CaseIterable, Hashable, Sendable {
         case .unlisted: self = .unlisted
         case .private: self = .private
         case .direct: self = .direct
-        case .other: return nil
+        case .custom, .unknown: return nil
         }
     }
 

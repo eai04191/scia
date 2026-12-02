@@ -22,8 +22,8 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
     public let sensitive: Bool
     /// 公開範囲。kmyblueとFedibirdは独自の公開範囲を`visibility`では置き換えて返し、本当の値を`visibility_ex`に入れるので、そちらを読む（docs/custom-visibility.md）。
     public let visibility: Visibility
-    /// kmyblueの限定投稿の中身（`limited_scope`。`mutual`、`circle`、`reply`、`personal`）。返さないサーバーと、限定投稿でない投稿ではnil。
-    public let limitedScope: String?
+    /// kmyblueの限定投稿の中身（`limited_scope`）。返さないサーバーと、限定投稿でない投稿ではnil。
+    public let limitedScope: LimitedScope?
     /// glitch-socとHometownの、ほかのサーバーへ配送しない投稿か（`local_only`）。返さないサーバーではnil。
     public let localOnly: Bool?
     /// Fedibirdの`circle_id`。項目がなければnil。
@@ -84,7 +84,7 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
         mediaAttachments: [MediaAttachment] = [],
         sensitive: Bool = false,
         visibility: Visibility = .public,
-        limitedScope: String? = nil,
+        limitedScope: LimitedScope? = nil,
         localOnly: Bool? = nil,
         circleID: CircleID? = nil,
         pleromaListID: String? = nil,
@@ -170,7 +170,7 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
         let extensionKeys = try decoder.container(keyedBy: VisibilityExtensionKeys.self)
         visibility = try extensionKeys.decodeIfPresent(Visibility.self, forKey: .visibilityEx)
             ?? container.decodeIfPresent(Visibility.self, forKey: .visibility) ?? .public
-        limitedScope = container.decodeLossyIfPresent(String.self, forKey: .limitedScope)
+        limitedScope = container.decodeLossyIfPresent(LimitedScope.self, forKey: .limitedScope)
         localOnly = container.decodeLossyIfPresent(Bool.self, forKey: .localOnly)
         circleID = container.contains(.circleID) ? CircleID(container: container, key: .circleID) : nil
         pleromaListID = (try? decoder.container(keyedBy: OtherReactionCodingKeys.self)
@@ -265,15 +265,15 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
 
     /// 名前とアイコンを決める、限定投稿の中身（docs/custom-visibility.mdの「読む」）。kmyblueは`limited_scope`で返す。
     /// Fedibirdは相互フォローの投稿を`limited`として保存し、`circle_id`に自分のアカウントのIDを入れるので、相互フォローとして扱う。
-    public var displayedLimitedScope: String? {
+    public var displayedLimitedScope: LimitedScope? {
         if let limitedScope { return limitedScope }
-        if visibility == .other("limited"), case .id(let id) = circleID, id == account.id { return "mutual" }
+        if visibility == .custom(.limited), case .id(let id) = circleID, id == account.id { return .mutual }
         return nil
     }
 
     /// 返信、編集、削除して再投稿を受け付ける投稿か。Fedibirdは外部コンテンツ（`external`）の投稿への返信、その公開範囲での投稿、その投稿の編集を断る。
     public var acceptsReplyAndRewrite: Bool {
-        displayed.visibility != .other("external")
+        displayed.visibility != .custom(.external)
     }
 
     /// `accountID`のアカウントがブーストできる。フォロワー限定は自分の投稿だけ、ダイレクトはできない。
@@ -281,9 +281,14 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
     public func canBeReblogged(by accountID: String) -> Bool {
         let target = displayed
         return switch target.visibility {
-        case .public, .unlisted, .other("public_unlisted"), .other("login"), .other("local"): true
+        case .public, .unlisted: true
         case .private: target.account.id == accountID
-        case .direct, .other: false
+        case .direct, .unknown: false
+        case .custom(let custom):
+            switch custom {
+            case .publicUnlisted, .login, .local: true
+            case .mutual, .circle, .limited, .personal, .external, .unleakable, .list: false
+            }
         }
     }
 
@@ -404,8 +409,12 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
         guard target.account.id == accountID else { return false }
         return switch target.visibility {
         case .public, .unlisted, .private: true
-        case .other("public_unlisted"), .other("login"), .other("mutual"), .other("limited"), .other("personal"), .other("local"): true
-        case .direct, .other: false
+        case .direct, .unknown: false
+        case .custom(let custom):
+            switch custom {
+            case .publicUnlisted, .login, .mutual, .limited, .personal, .local: true
+            case .circle, .external, .unleakable, .list: false
+            }
         }
     }
 
@@ -484,8 +493,11 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
         case `private`
         /// メンションした相手だけ。
         case direct
-        /// サーバー独自の公開範囲（Fedibirdの`limited`など）。
-        case other(String)
+        /// Sciaが意味を知っている、サーバー独自の公開範囲（docs/custom-visibility.md）。
+        case custom(CustomVisibility)
+        /// Sciaが意味を知らない値。名前を付けずに、値のまま出す。
+        /// Pleromaのリスト宛てを送る形（`list:<リストのID>`）も、予約から読み戻すとここに入る。
+        case unknown(String)
 
         /// 届く範囲の広さの順。サーバー独自の公開範囲は、どこまで届くか分からないため最も狭いものとして扱う。
         var openness: Int {
@@ -493,7 +505,7 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
             case .public: 3
             case .unlisted: 2
             case .private: 1
-            case .direct, .other: 0
+            case .direct, .custom, .unknown: 0
             }
         }
 
@@ -508,7 +520,7 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
             case "unlisted": .unlisted
             case "private": .private
             case "direct": .direct
-            default: .other(rawValue)
+            default: CustomVisibility(rawValue: rawValue).map(Self.custom) ?? .unknown(rawValue)
             }
         }
 
@@ -518,7 +530,73 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
             case .unlisted: "unlisted"
             case .private: "private"
             case .direct: "direct"
-            case .other(let rawValue): rawValue
+            case .custom(let custom): custom.rawValue
+            case .unknown(let rawValue): rawValue
+            }
+        }
+
+        public init(from decoder: any Decoder) throws {
+            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
+    }
+
+    /// Sciaが意味を知っている、サーバー独自の公開範囲の値（docs/custom-visibility.mdの「対象の実装と値」）。
+    /// 値を足したら、名前、届く範囲、ブースト、固定、引用できる人の`switch`がコンパイルエラーで足りない箇所を示す。
+    public enum CustomVisibility: String, Hashable, Sendable, CaseIterable {
+        /// kmyblueのローカル公開。
+        case publicUnlisted = "public_unlisted"
+        /// kmyblueのログインユーザーのみ。
+        case login
+        /// kmyblueとFedibirdの相互フォロー。kmyblueは`mutual`で受け付け、`limited`と`limited_scope: mutual`で返す。
+        case mutual
+        /// kmyblueのサークル。kmyblueは`circle`で受け付け、`limited`と`limited_scope: circle`で返す。
+        case circle
+        /// kmyblueの限定投稿と、Fedibirdのサークル。
+        case limited
+        /// Fedibirdの自分限定。
+        case personal
+        /// Fedibirdの外部コンテンツ。
+        case external
+        /// hexadonの限定公開。
+        case unleakable
+        /// AkkomaとPleromaのローカル。
+        case local
+        /// Pleromaのリスト宛て。
+        case list
+    }
+
+    /// kmyblueの限定投稿の中身（`limited_scope`）。
+    public enum LimitedScope: Hashable, Sendable, Codable {
+        case mutual
+        case circle
+        /// 限定投稿への返信。返信先と同じ相手に届く。
+        case reply
+        case personal
+        /// Sciaが意味を知らない値。
+        case unknown(String)
+
+        public init(rawValue: String) {
+            self = switch rawValue {
+            case "mutual": .mutual
+            case "circle": .circle
+            case "reply": .reply
+            case "personal": .personal
+            default: .unknown(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .mutual: "mutual"
+            case .circle: "circle"
+            case .reply: "reply"
+            case .personal: "personal"
+            case .unknown(let rawValue): rawValue
             }
         }
 

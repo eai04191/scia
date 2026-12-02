@@ -47,20 +47,20 @@ struct CustomVisibilitiesTests {
 
     /// 同じ値でも、ログインしているサーバーの実装の名前で出す。
     @Test func namesFollowDialect() {
-        #expect(VisibilityOption(.other("mutual"), dialect: .kmyblue).title == "相互 (投稿時点)")
-        #expect(VisibilityOption(.other("mutual"), dialect: .fedibird).title == "相互フォロー限定")
-        #expect(VisibilityOption(.other("local"), dialect: .akkoma).title == "ローカル")
-        #expect(VisibilityOption(.other("local"), dialect: .pleroma).title == "連合なし")
-        #expect(VisibilityOption(.other("limited"), dialect: .fedibird).title == "サークル")
-        #expect(VisibilityOption(.other("limited"), limitedScope: "circle", dialect: .kmyblue).title == "サークル (投稿時点)")
-        #expect(VisibilityOption(.other("limited"), limitedScope: "reply", dialect: .kmyblue).title == "限定投稿への返信")
-        #expect(VisibilityOption(.other("limited"), limitedScope: "personal", dialect: .kmyblue).title == "自分限定")
-        #expect(VisibilityOption(.other("limited"), dialect: .kmyblue).title == "限定投稿")
-        #expect(VisibilityOption(.other("something"), dialect: .kmyblue).title == "something")
+        #expect(VisibilityOption(.custom(.mutual), dialect: .kmyblue).title == "相互 (投稿時点)")
+        #expect(VisibilityOption(.custom(.mutual), dialect: .fedibird).title == "相互フォロー限定")
+        #expect(VisibilityOption(.custom(.local), dialect: .akkoma).title == "ローカル")
+        #expect(VisibilityOption(.custom(.local), dialect: .pleroma).title == "連合なし")
+        #expect(VisibilityOption(.custom(.limited), dialect: .fedibird).title == "サークル")
+        #expect(VisibilityOption(.custom(.limited), limitedScope: .circle, dialect: .kmyblue).title == "サークル (投稿時点)")
+        #expect(VisibilityOption(.custom(.limited), limitedScope: .reply, dialect: .kmyblue).title == "限定投稿への返信")
+        #expect(VisibilityOption(.custom(.limited), limitedScope: .personal, dialect: .kmyblue).title == "自分限定")
+        #expect(VisibilityOption(.custom(.limited), dialect: .kmyblue).title == "限定投稿")
+        #expect(VisibilityOption(.unknown("something"), dialect: .kmyblue).title == "something")
     }
 
     @Test func circleIsSentAsEachDialectAccepts() {
-        #expect(CustomVisibilityChoice.circle.visibility(in: .kmyblue) == .other("circle"))
-        #expect(CustomVisibilityChoice.circle.visibility(in: .fedibird) == .other("limited"))
+        #expect(CustomVisibilityChoice.circle.visibility(in: .kmyblue) == .custom(.circle))
+        #expect(CustomVisibilityChoice.circle.visibility(in: .fedibird) == .custom(.limited))
     }
 }

@@ -197,7 +197,7 @@ struct ComposeModelScheduleTests {
         model.beginRewriting(scheduled())
         model.choose(.direct)
 
-        model.setReplyTarget(post("9", by: "bob", accountID: "2", visibility: .other("limited")))
+        model.setReplyTarget(post("9", by: "bob", accountID: "2", visibility: .custom(.limited)))
 
         #expect(model.visibility == .direct)
     }

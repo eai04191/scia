@@ -159,7 +159,7 @@ public struct StatusDraft: Sendable, Equatable {
     /// - Pleromaのリスト宛ての投稿には、メンションした相手のみで返信する。Pleromaは返信で`list`を受け付けず、どのリストかは投稿した本人にしか返らないため
     /// - そのほかは、返信先と既定のうち狭いほう。どちらが狭いか決められなければnil
     static func replyVisibility(to target: Status, defaultVisibility: Status.Visibility) -> Status.Visibility? {
-        if target.visibility == .other("list") { return .direct }
+        if target.visibility == .custom(.list) { return .direct }
         let reach = defaultVisibility.compareReach(to: target.visibility)
         if target.visibility.keepsReplyAudience {
             return reach == .narrower ? defaultVisibility : target.visibility
@@ -179,7 +179,7 @@ public struct StatusDraft: Sendable, Equatable {
         let localOnly: Bool? = target.localOnly == true ? true : nil
         let ceiling = maxVisibility(quoting: target) ?? target.visibility
         // Akkomaは、ローカルの投稿の引用をローカルでしか受け付けない。
-        if ceiling == .other("local") {
+        if ceiling == .custom(.local) {
             return StatusDraft(visibility: ceiling, localOnly: localOnly, quotedStatusID: target.id)
         }
         // どちらが狭いか決められなければ、選び直すまで送れなくする（docs/custom-visibility.mdの「届く範囲を比べる」）。
@@ -200,9 +200,14 @@ public struct StatusDraft: Sendable, Equatable {
     /// https://docs.joinmastodon.org/client/quotes/#new-parameters-to-existing-endpoints
     public static func maxVisibility(quoting status: Status) -> Status.Visibility? {
         switch status.displayed.visibility {
-        case .public, .unlisted, .other("public_unlisted"), .other("login"): nil
-        case .other("local"): .other("local")
-        case .private, .direct, .other: .private
+        case .public, .unlisted: nil
+        case .private, .direct, .unknown: .private
+        case .custom(let custom):
+            switch custom {
+            case .publicUnlisted, .login: nil
+            case .local: .custom(.local)
+            case .mutual, .circle, .limited, .personal, .external, .unleakable, .list: .private
+            }
         }
     }
 
@@ -241,7 +246,7 @@ public struct StatusDraft: Sendable, Equatable {
         let params = scheduled.params
         // Pleromaは、リスト宛ての予約を送ったときの`list:<ID>`のまま返す。
         let listID = params.visibility.flatMap { visibility -> String? in
-            guard case .other(let rawValue) = visibility, rawValue.hasPrefix("list:") else { return nil }
+            guard case .unknown(let rawValue) = visibility, rawValue.hasPrefix("list:") else { return nil }
             return String(rawValue.dropFirst("list:".count))
         }
         let isMutual = params.circleID != nil && params.circleID == myAccountID
@@ -252,7 +257,7 @@ public struct StatusDraft: Sendable, Equatable {
             text: params.text,
             spoilerText: params.spoilerText,
             hasSpoiler: !params.spoilerText.isEmpty || (params.sensitive && !attachments.isEmpty),
-            visibility: listID.map { _ in .other("list") } ?? (isMutual ? .other("mutual") : nil) ?? params.visibility ?? defaultVisibility,
+            visibility: listID.map { _ in .custom(.list) } ?? (isMutual ? .custom(.mutual) : nil) ?? params.visibility ?? defaultVisibility,
             destination: listID.map { AudienceDestination(kind: .list, id: $0) } ?? (isMutual ? nil : params.circleID.map { AudienceDestination(kind: .circle, id: $0) }),
             localOnly: params.localOnly,
             inReplyToID: params.inReplyToID,
@@ -272,7 +277,7 @@ public struct StatusDraft: Sendable, Equatable {
 
     /// 送る`visibility`。Pleromaのリストは`list:<ID>`で送る。
     public var sentVisibility: Status.Visibility {
-        if visibility == .other("list"), let id = destination?.id { return .other("list:\(id)") }
+        if visibility == .custom(.list), let id = destination?.id { return .unknown("list:\(id)") }
         return visibility
     }
 

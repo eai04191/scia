@@ -38,7 +38,7 @@ struct ComposeModelRedraftTests {
         quote: Quote? = nil,
         poll: Poll? = nil,
         pinned: Bool = false,
-        limitedScope: String? = nil
+        limitedScope: Status.LimitedScope? = nil
     ) -> Status {
         Status(
             id: "10",
@@ -395,10 +395,10 @@ struct ComposeModelRedraftTests {
 
     /// 引用元はIDだけを持つ。サーバー独自の公開範囲は、フォロワーのみに置き換えず元の値のまま送る（docs/custom-visibility.mdの「削除して再投稿」）。
     @Test func quoteAndServerSpecificVisibility() {
-        let draft = StatusDraft.redraft(of: status(visibility: .other("local"), quote: Quote(state: "accepted", quotedStatusID: "30")), source: Self.source)
+        let draft = StatusDraft.redraft(of: status(visibility: .custom(.local), quote: Quote(state: "accepted", quotedStatusID: "30")), source: Self.source)
 
         #expect(draft.quotedStatusID == "30")
-        #expect(draft.visibility == .other("local"))
+        #expect(draft.visibility == .custom(.local))
     }
 
     /// 始める前の確認には、送ると削除すること、なくなるものを書く。投票の票と固定は、当てはまるときだけ書く。
@@ -421,11 +421,11 @@ struct ComposeModelRedraftTests {
     @Test func confirmationTellsCircleMustBeChosenAgain() throws {
         let events = Events()
         let model = makeModel(events, redraft: redraftService(events) { Self.attachment($0) }) { _ in }
-        let circle = status(visibility: .other("limited"), limitedScope: "circle")
+        let circle = status(visibility: .custom(.limited), limitedScope: .circle)
 
         let confirmation = try #require(Confirmation.starting(.redraft(circle, actor: nil), draft: model, now: Date(timeIntervalSince1970: 1_800_000_000)).confirmation)
         #expect(confirmation.message?.hasSuffix("\nサーバーが送り先のサークルの情報を返していないため、再投稿にはサークルを選び直す必要があります。") == true)
-        let mutual = try #require(Confirmation.starting(.redraft(status(visibility: .other("limited"), limitedScope: "mutual"), actor: nil), draft: model, now: Date(timeIntervalSince1970: 1_800_000_000)).confirmation)
+        let mutual = try #require(Confirmation.starting(.redraft(status(visibility: .custom(.limited), limitedScope: .mutual), actor: nil), draft: model, now: Date(timeIntervalSince1970: 1_800_000_000)).confirmation)
         #expect(mutual.message?.contains("選び直す") == false)
     }
 

@@ -88,31 +88,31 @@ extension StatusDraft {
     /// 削除して再投稿するときの公開範囲と送り先（docs/custom-visibility.mdの「削除して再投稿」）。
     /// 送り先を引き継げないサークル投稿とリスト宛ての投稿は、送り先を未選択にし、選び直すまで送れなくする。
     static func redraftedAudience(of status: Status) -> (visibility: Status.Visibility, destination: AudienceDestination?) {
-        guard case .other(let rawValue) = status.visibility else { return (status.visibility, nil) }
-        switch rawValue {
-        case "limited":
+        guard case .custom(let custom) = status.visibility else { return (status.visibility, nil) }
+        switch custom {
+        case .limited:
             // 返信の範囲の投稿は、返信先を付けて`limited`を送れば、サーバーが返信先と同じ相手に届ける。
-            if status.inReplyToId != nil, status.limitedScope == nil || status.limitedScope == "reply" {
+            if status.inReplyToId != nil, status.limitedScope == nil || status.limitedScope == .reply {
                 return (status.visibility, nil)
             }
             if let scope = status.limitedScope {
                 // kmyblue。相互フォローは`mutual`で、サークルは`circle`とサークルのIDで送る。投稿のデータにサークルのIDは入らない。
                 // 自分限定は作り直す方法がないので、メンションのないメンションした相手のみにして、本人にだけ届ける。
                 switch scope {
-                case "mutual": return (.other("mutual"), nil)
-                case "personal": return (.direct, nil)
-                default: return (.other("circle"), AudienceDestination(kind: .circle))
+                case .mutual: return (.custom(.mutual), nil)
+                case .personal: return (.direct, nil)
+                case .circle, .reply, .unknown: return (.custom(.circle), AudienceDestination(kind: .circle))
                 }
             }
             // Fedibird。相互フォローの投稿は、`circle_id`に自分のアカウントのIDが入る。
             switch status.circleID {
-            case .id(let id) where id == status.account.id: return (.other("mutual"), nil)
+            case .id(let id) where id == status.account.id: return (.custom(.mutual), nil)
             case .id(let id): return (status.visibility, AudienceDestination(kind: .circle, id: id))
             case .unknown, nil: return (status.visibility, AudienceDestination(kind: .circle))
             }
-        case "list":
+        case .list:
             return (status.visibility, AudienceDestination(kind: .list, id: status.pleromaListID))
-        default:
+        case .publicUnlisted, .login, .mutual, .circle, .personal, .external, .unleakable, .local:
             return (status.visibility, nil)
         }
     }

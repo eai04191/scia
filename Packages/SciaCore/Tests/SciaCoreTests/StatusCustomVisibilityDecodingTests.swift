@@ -20,13 +20,13 @@ struct StatusCustomVisibilityDecodingTests {
 
     @Test func kmyblueCircleReadsVisibilityExAndScope() throws {
         let status = try decode(#", "visibility": "private", "visibility_ex": "limited", "limited_scope": "circle""#)
-        #expect(status.visibility == .other("limited"))
-        #expect(status.limitedScope == "circle")
+        #expect(status.visibility == .custom(.limited))
+        #expect(status.limitedScope == .circle)
     }
 
     @Test func kmyblueLocalPublicIsNotReadAsPublic() throws {
         let status = try decode(#", "visibility": "public", "visibility_ex": "public_unlisted""#)
-        #expect(status.visibility == .other("public_unlisted"))
+        #expect(status.visibility == .custom(.publicUnlisted))
     }
 
     @Test func standardVisibilityWithoutExtension() throws {
@@ -55,7 +55,7 @@ struct StatusCustomVisibilityDecodingTests {
 
     @Test func pleromaListID() throws {
         let status = try decode(#", "visibility": "list", "pleroma": {"list_id": 7}"#)
-        #expect(status.visibility == .other("list"))
+        #expect(status.visibility == .custom(.list))
         #expect(status.pleromaListID == "7")
     }
 
@@ -68,8 +68,8 @@ struct StatusCustomVisibilityDecodingTests {
         encoder.keyEncodingStrategy = .convertToSnakeCase
         encoder.dateEncodingStrategy = .iso8601
         let decoded = try MastodonDecoder.make().decode(Status.self, from: encoder.encode(status))
-        #expect(decoded.visibility == .other("limited"))
-        #expect(decoded.limitedScope == "mutual")
+        #expect(decoded.visibility == .custom(.limited))
+        #expect(decoded.limitedScope == .mutual)
         #expect(decoded.localOnly == false)
         #expect(decoded.circleID == .unknown)
         #expect(decoded.pleromaListID == "3")

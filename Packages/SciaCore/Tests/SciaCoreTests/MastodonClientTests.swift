@@ -460,8 +460,8 @@ struct MastodonClientTests {
         let transport = StubTransport([.json(Self.interactedStatus, statusCode: 200), .json(Self.interactedStatus, statusCode: 200)])
         let client = try makeClient(transport)
 
-        _ = try await client.postStatus(StatusDraft(text: "a", visibility: .other("circle"), destination: AudienceDestination(kind: .circle, id: "5"), localOnly: true, idempotencyKey: "key-1"))
-        _ = try await client.postStatus(StatusDraft(text: "b", visibility: .other("list"), destination: AudienceDestination(kind: .list, id: "7"), idempotencyKey: "key-2"))
+        _ = try await client.postStatus(StatusDraft(text: "a", visibility: .custom(.circle), destination: AudienceDestination(kind: .circle, id: "5"), localOnly: true, idempotencyKey: "key-1"))
+        _ = try await client.postStatus(StatusDraft(text: "b", visibility: .custom(.list), destination: AudienceDestination(kind: .list, id: "7"), idempotencyKey: "key-2"))
 
         let requests = await transport.requests
         #expect(try Self.jsonBody(of: requests[0]) == #"{"circle_id":"5","local_only":true,"sensitive":false,"status":"a","visibility":"circle"}"#)

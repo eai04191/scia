@@ -91,12 +91,12 @@ struct StatusDraftTests {
 
     /// サーバー独自の公開範囲は、フォロワーのみに置き換えず、返信先と同じ相手に届くよう元の値のまま送る（docs/custom-visibility.mdの「返信」）。
     @Test func replyToOwnPostHasNoRecipientAndKeepsServerSpecificVisibility() throws {
-        let status = Status(id: "10", createdAt: Date(timeIntervalSince1970: 0), account: try account("1", "alice"), content: "", spoilerText: "", url: nil, visibility: .other("limited"))
+        let status = Status(id: "10", createdAt: Date(timeIntervalSince1970: 0), account: try account("1", "alice"), content: "", spoilerText: "", url: nil, visibility: .custom(.limited))
 
         let draft = StatusDraft.reply(to: status, myAccountID: "1")
 
         #expect(draft.text.isEmpty)
-        #expect(draft.visibility == .other("limited"))
+        #expect(draft.visibility == .custom(.limited))
     }
 
     @Test func replyIsNarrowedToDefaultVisibility() throws {
