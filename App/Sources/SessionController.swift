@@ -2371,7 +2371,7 @@ final class SessionController {
             switch lookup {
             case .found(let found):
                 // 引用に対応していないサーバーでも、引用できないものとして替えない。
-                if isReply || source.quoteRules().availability(of: found)?.canQuote == true {
+                if isReply || source.quoteRules().availability(of: found, myAccountID: source.credential.accountID)?.canQuote == true {
                     composer.switchWritingAccount(to: writing, replyTo: isReply ? found : nil, quoteTarget: isReply ? nil : found)
                     return
                 }
@@ -3731,7 +3731,7 @@ final class SessionController {
     /// 読めなかったら、編集を始められなかったときと同じく、チップの列に出す。
     private func startQuoting(_ status: Status) {
         let quotes = session.capabilities.quotes
-        guard quotes.availability(of: status) == .unverified else {
+        guard quotes.availability(of: status, myAccountID: credential.accountID) == .unverified else {
             beginQuoting(status)
             return
         }
@@ -3742,7 +3742,7 @@ final class SessionController {
             do {
                 let refetched = try await slowFetch.track { try await client.status(target.id) }
                 guard let self else { return }
-                switch quotes.availability(of: refetched) {
+                switch quotes.availability(of: refetched, myAccountID: credential.accountID) {
                 case .automatic, .manual:
                     beginQuoting(status)
                 case .denied(followersOnly: true):
@@ -4333,7 +4333,7 @@ final class SessionController {
             let reason: ErrorPresentation
             switch lookup {
             case .found(let found):
-                if isReply || source.quoteRules().availability(of: found)?.canQuote == true {
+                if isReply || source.quoteRules().availability(of: found, myAccountID: source.credential.accountID)?.canQuote == true {
                     composer.resolvePendingRetarget(found)
                     return
                 }
@@ -4373,7 +4373,7 @@ final class SessionController {
                     composer.resolveInsertedTarget(found, for: target)
                     return
                 }
-                if source.quoteRules().availability(of: found)?.canQuote == true {
+                if source.quoteRules().availability(of: found, myAccountID: source.credential.accountID)?.canQuote == true {
                     composer.resolveInsertedTarget(found, for: target)
                     return
                 }

@@ -331,6 +331,29 @@ struct StatusMenuTreeTests {
         #expect(followersOnly.subtitle == "引用できない投稿です")
     }
 
+    /// PleromaとAkkomaの形のサーバーでは、`quote_approval`がなくても、公開、未収載、ローカルの投稿と、自分のフォロワーのみの投稿に「引用」を有効にして出す。
+    /// ほかの人のフォロワーのみの投稿とダイレクトの投稿では、無効にして理由を添える。
+    @Test func quoteFollowsVisibilityOnPleroma() throws {
+        let title = "引用"
+        func pleroma(_ status: Status) -> StatusMenuTree {
+            var tree = tree(status, myAccountID: "9")
+            tree.capabilities.quotes = .pleroma
+            return tree
+        }
+
+        for visibility in [Status.Visibility.public, .unlisted, .custom(.local)] {
+            let quote = try #require(node(titled: title, in: pleroma(status(visibility: visibility))))
+            #expect(quote.isEnabled)
+            #expect(quote.subtitle == nil)
+        }
+        #expect(try #require(node(titled: title, in: pleroma(status(account: account("9", "me"), visibility: .private)))).isEnabled)
+        for denied in [status(visibility: .private), status(account: account("9", "me"), visibility: .direct)] {
+            let quote = try #require(node(titled: title, in: pleroma(denied)))
+            #expect(!quote.isEnabled)
+            #expect(quote.subtitle == "引用できない投稿です")
+        }
+    }
+
     /// Fedibirdには引用を取り消す仕組みがないので、自分の投稿の引用にも「引用を取り消す」を出さない。
     @Test func revokeQuoteIsHiddenOnFedibird() {
         let mine = Status(id: "50", createdAt: Date(timeIntervalSince1970: 50), account: account("9", "me"), content: "<p>元</p>", spoilerText: "", url: nil)

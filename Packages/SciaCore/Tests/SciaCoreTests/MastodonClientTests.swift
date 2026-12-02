@@ -516,6 +516,11 @@ struct MastodonClientTests {
         let fedibird = StubTransport([.json(#"{"feature_quote":true,"fedibird_capabilities":["emoji_reaction"]}"#, statusCode: 200)])
         #expect(try await makeClient(fedibird).serverCapabilities() == ServerCapabilities(supportsEmojiReactions: true, hasLocalTimeline: true, quotes: .fedibird))
 
+        let akkoma = StubTransport([.json(#"{"pleroma":{"metadata":{"features":["pleroma_api","akkoma_api","quote_posting"]}}}"#, statusCode: 200)])
+        #expect(try await makeClient(akkoma).serverCapabilities().quotes == .pleroma)
+        let pleroma = StubTransport([.json(#"{"pleroma":{"metadata":{"features":["pleroma_api","quote_posting"]}}}"#, statusCode: 200)])
+        #expect(try await makeClient(pleroma).serverCapabilities().quotes == .pleroma)
+
         let mastodon = StubTransport([.json(#"{"version":"4.5.0"}"#, statusCode: 200)])
         #expect(try await makeClient(mastodon).serverCapabilities() == .mastodon)
     }

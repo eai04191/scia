@@ -50,6 +50,7 @@ public enum PleromaFeature: String, Hashable, Sendable {
     case pleromaAPI = "pleroma_api"
     case akkomaAPI = "akkoma_api"
     case pleromaEmojiReactions = "pleroma_emoji_reactions"
+    case quotePosting = "quote_posting"
 
     /// サーバーが返した宣言のうち、Sciaが使うもの。
     static func parse(_ rawValues: [String]) -> Set<Self> {
@@ -91,7 +92,7 @@ public struct ServerCapabilities: Equatable, Sendable {
 
     /// - Parameters:
     ///   - featureQuote: `api/v1/instance`の`feature_quote`。Fedibirdの形の引用に対応しているサーバーがtrueを返す。
-    ///   - pleromaFeatures: `api/v1/instance`の`pleroma.metadata.features`。`pleroma_emoji_reactions`があればPleromaの形。
+    ///   - pleromaFeatures: `api/v1/instance`の`pleroma.metadata.features`。`pleroma_emoji_reactions`があればPleromaの形。`pleroma_api`と`quote_posting`があれば、引用はPleromaとAkkomaの形。
     ///     Iceshrimp.NETはこの値も`configuration.reactions`も返す。実物で確かめてある`react/:name`の形を優先する。
     ///   - reactEndpoints: `react/:name`と`unreact/:name`で付け外しするサーバーなら、その形。`api/v1/instance`に`configuration.reactions`があるサーバーで、
     ///     `api/v2/instance`の`api_versions`に`chuckya`があればChuckya、なければFirefishの形。Fedibirdは`configuration.emoji_reactions`で返すので、ここには入らない。
@@ -109,9 +110,15 @@ public struct ServerCapabilities: Equatable, Sendable {
         self.init(
             emojiReactions: emojiReactions,
             hasLocalTimeline: !fedibirdCapabilities.contains(.timelineNoLocal),
-            quotes: featureQuote ? .fedibird : .mastodon,
+            quotes: Self.quoteRules(featureQuote: featureQuote, pleromaFeatures: pleromaFeatures),
             supportsPersonalEmojiSets: fedibirdCapabilities.contains(.personalEmojiSets)
         )
         customVisibilities = CustomVisibilities(fedibirdCapabilities: fedibirdCapabilities, pleromaFeatures: pleromaFeatures, host: host)
+    }
+
+    private static func quoteRules(featureQuote: Bool, pleromaFeatures: Set<PleromaFeature>) -> QuoteRules {
+        if featureQuote { return .fedibird }
+        if pleromaFeatures.isSuperset(of: [.pleromaAPI, .quotePosting]) { return .pleroma }
+        return .mastodon
     }
 }

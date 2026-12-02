@@ -45,6 +45,19 @@ struct QuoteDisplayTests {
         #expect(NestedQuote(quoted.quote) == .link("150"))
     }
 
+    /// Pleromaは引用元を`quote`ではなく`pleroma.quote`に入れ、`state`を持たない。引用元の中の引用は、`pleroma.quote_id`だけが届く。
+    @Test func decodesPleromaQuote() throws {
+        let status = try MastodonDecoder.make().decode(Status.self, from: try fixture("pleroma_status_with_quote"))
+        let quote = try #require(status.quote)
+        let quoted = try #require(quote.quotedStatus)
+
+        #expect(quote.state == .accepted)
+        #expect(quoted.id == "BD2E0QJFTRVY3bPfg8")
+        #expect(display(status) == .post(quoted))
+        #expect(NestedQuote(quoted.quote) == .link("BD2DzgahSE8QGPDxUe"))
+        #expect(RichText.status(status).plainText == "引用した本文")
+    }
+
     /// Fedibirdの`quote_muted`は、引用元の人をミュートかブロックしていることを表す。選択して開くまで隠す。
     @Test func concealsFedibirdQuoteOfMutedAccount() throws {
         var json = try #require(JSONSerialization.jsonObject(with: try fixture("fedibird_status_with_quote")) as? [String: Any])

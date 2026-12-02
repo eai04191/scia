@@ -390,7 +390,7 @@ public struct StatusMenuTree {
     /// 引用の項目。引用に対応していないサーバー（Mastodonの形で`quote_approval`がない）では出さない。有効にするかを決められないため。
     /// 投稿者の承認が要るときと、引用できないときは、そのことをサブタイトルに添える。決まりはdocs/quote.mdの「引用して投稿する」にある。
     private func quoteNode(_ item: StatusMenuItem, on status: Status) -> MenuNode<StatusMenuCommand>? {
-        guard let availability = capabilities.quotes.availability(of: status) else { return nil }
+        guard let availability = capabilities.quotes.availability(of: status, myAccountID: myAccountID) else { return nil }
         let subtitle: String? = switch availability {
         // ログインしていない人向けに届いた投稿は、選択してから確かめる。
         case .automatic, .unverified: nil

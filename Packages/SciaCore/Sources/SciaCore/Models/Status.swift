@@ -173,17 +173,21 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
         limitedScope = container.decodeLossyIfPresent(LimitedScope.self, forKey: .limitedScope)
         localOnly = container.decodeLossyIfPresent(Bool.self, forKey: .localOnly)
         circleID = container.contains(.circleID) ? CircleID(container: container, key: .circleID) : nil
-        pleromaListID = (try? decoder.container(keyedBy: OtherReactionCodingKeys.self)
-            .nestedContainer(keyedBy: PleromaKeys.self, forKey: .pleroma))
-            .flatMap { CircleID.lossyString(in: $0, key: .listId) }
+        let pleromaKeys = try? decoder.container(keyedBy: OtherReactionCodingKeys.self)
+            .nestedContainer(keyedBy: PleromaKeys.self, forKey: .pleroma)
+        pleromaListID = pleromaKeys.flatMap { CircleID.lossyString(in: $0, key: .listId) }
             ?? CircleID.lossyString(in: container, key: .pleromaListID)
         inReplyToId = try container.decodeIfPresent(String.self, forKey: .inReplyToId)
         inReplyToAccountId = try container.decodeIfPresent(String.self, forKey: .inReplyToAccountId)
         poll = container.decodeLossyIfPresent(Poll.self, forKey: .poll)?.owned(by: account.emojiDomain)
         card = container.decodeLossyIfPresent(PreviewCard.self, forKey: .card)
         // Fedibirdは、引用元の投稿の`quote`をいつもnullにし、引用元のIDだけを`quote_id`に残す。
+        // Pleromaは同じ形を`pleroma.quote`と`pleroma.quote_id`で返す。
         quote = container.decodeLossyIfPresent(Quote.self, forKey: .quote)
             ?? (try? decoder.container(keyedBy: FedibirdKeys.self).decodeIfPresent(String.self, forKey: .quoteId))
+            .map { Quote(state: Quote.State.accepted.rawValue, quotedStatusID: $0) }
+            ?? pleromaKeys?.decodeLossyIfPresent(Quote.self, forKey: .quote)
+            ?? (try? pleromaKeys?.decodeIfPresent(String.self, forKey: .quoteId))
             .map { Quote(state: Quote.State.accepted.rawValue, quotedStatusID: $0) }
         // 自分の操作を表す項目がなければ、ログインしていない人向けの形（公開とハッシュタグのストリーミング）で届いたもので、
         // `current_user`が自分について決めた値ではない。
@@ -442,7 +446,7 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
     }
 
     private enum PleromaKeys: String, CodingKey {
-        case listId
+        case listId, quote, quoteId
     }
 
     /// Fedibirdの`circle_id`の値。Fedibirdは自分の、返信でない限定投稿にだけ項目を付け、値は投稿から3日だけ持つ。
