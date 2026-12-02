@@ -9,6 +9,28 @@ import UIKit
 @MainActor
 @Suite(.scratch, .failureState)
 struct PostActionBarTests {
+    @Test func measuredHeightMatchesAutoLayoutAfterReuse() {
+        let symbols = ["arrowshape.turn.up.left", "arrow.2.squarepath", "star", "bookmark", "ellipsis", "bubble.left.and.bubble.right", "heart.fill"]
+        let bar = PostActionBarView()
+        for count in [7, 1, 3, 0, 7] {
+            for iconSize in [10, 18, 28] as [CGFloat] {
+                for padding in [0, 6, 12] as [CGFloat] {
+                    for fontSize in [13, 30] as [CGFloat] {
+                        let orderedSymbols = fontSize == 13 ? symbols : Array(symbols.reversed())
+                        let buttons = orderedSymbols.prefix(count).map { PostActionBarButton(item: .status(.favourite), title: "", symbolName: $0, count: 999, isOn: false, tint: .none, isAvailable: true) }
+                        bar.apply(PostActionBarContent(buttons: buttons, iconSize: iconSize, padding: padding, countFont: .systemFont(ofSize: fontSize), lightFavouriteIsYellow: false, leadingHitReach: 9, statusID: nil))
+                        for width in [280, 402] as [CGFloat] {
+                            let expected = bar.systemLayoutSizeFitting(CGSize(width: width, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
+                            #expect(abs(bar.fittingHeight - expected) < 0.001, "count=\(count) icon=\(iconSize) padding=\(padding) font=\(fontSize) width=\(width)")
+                            bar.frame = CGRect(x: 0, y: 0, width: width, height: expected)
+                            bar.layoutIfNeeded()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private func harness() throws -> (harness: TimelineHarness, statuses: [Status]) {
         let harness = try TimelineHarness()
         // アクションバーの開閉を確かめるため、いつも出す設定を外す。

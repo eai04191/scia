@@ -160,6 +160,12 @@ final class PostActionBarView: UIView {
         buttonViews.filter { !$0.isHidden }
     }
 
+    var fittingHeight: CGFloat {
+        guard content?.buttons.isEmpty == false else { return 0 }
+        // 水平スタックは非表示の子の高さも揃えるため、再利用で隠したボタンも含める。
+        return buttonViews.map(\.fittingHeight).max() ?? 0
+    }
+
     /// バーの枠の外も含めて、`point`（`space`の座標）を受けるボタン。
     /// バーの枠の外の点は、親からの`hitTest`がボタンまで降りてこないので、投稿の中身の空きが選択されたときにこれで探す。
     func button(at point: CGPoint, in space: UIView, with event: UIEvent?) -> UIView? {
@@ -175,6 +181,7 @@ final class PostActionBarButtonView: UIControl {
     private let countLabel = UILabel()
     private var iconTop: NSLayoutConstraint?
     private var iconBottom: NSLayoutConstraint?
+    private(set) var fittingHeight: CGFloat = 0
     private(set) var button: PostActionBarButton?
     private var lightFavouriteIsYellow = false
     private var leadingHitReach: CGFloat = 0
@@ -331,6 +338,7 @@ final class PostActionBarButtonView: UIControl {
                 iconView.image = image
             }
         }
+        fittingHeight = iconView.intrinsicContentSize.height + style.padding * 2
         if countLabel.font != style.countFont { countLabel.font = style.countFont }
         let countText = button.count.map(PostActionBarButton.countText)
         if countLabel.text != countText { countLabel.text = countText }

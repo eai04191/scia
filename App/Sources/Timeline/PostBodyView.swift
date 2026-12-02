@@ -1272,7 +1272,7 @@ extension PostBodyView {
         case .quote: Self.shown(embedView).map { Self.box($0, width: width) }
         case .reactions: measureReactions(width: width)
         case .filterNote: measureFilterNote(width: width)
-        case .actionBar: Self.shown(actionBarView).map { Self.box($0, width: width) }
+        case .actionBar: Self.shown(actionBarView).map { StackLayoutMeasure(size: CGSize(width: width, height: $0.fittingHeight)) }
         case .contextSymbol, .contextAvatar, .contextText, .avatar, .name, .handle, .time, .visibility, .edited, .spoilerText, .attachmentSymbols, .translationMark: nil
         }
     }
