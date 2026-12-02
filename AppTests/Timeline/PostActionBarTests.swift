@@ -31,6 +31,37 @@ struct PostActionBarTests {
         }
     }
 
+    @Test func reusedButtonAppliesCountFontChangesLikeNewButton() throws {
+        let reused = PostActionBarButtonView()
+        let fonts = [
+            PostTypography.standard.font(.actionBarCounts),
+            UIFont.systemFont(ofSize: 30, weight: .bold),
+            UIFont.systemFont(ofSize: 13, weight: .light),
+            PostTypography.standard.font(.actionBarCounts),
+        ]
+        for font in fonts {
+            for count in [nil, 0, 999, 1000, nil] as [Int?] {
+                for width in [40, 100] as [CGFloat] {
+                    let fresh = PostActionBarButtonView()
+                    let style = PostActionBarContent(buttons: [], iconSize: 18, padding: 6, countFont: font, lightFavouriteIsYellow: false, leadingHitReach: 9, statusID: nil)
+                    let button = PostActionBarButton(item: .status(.favourite), title: "", symbolName: "star", count: count, isOn: false, tint: .none, isAvailable: true)
+                    for view in [reused, fresh] {
+                        view.apply(button, style: style, animatesSymbol: false)
+                        view.frame = CGRect(x: 0, y: 0, width: width, height: view.fittingHeight)
+                        view.layoutIfNeeded()
+                    }
+                    let actual = try #require(reused.subviews.compactMap { $0 as? UILabel }.first)
+                    let expected = try #require(fresh.subviews.compactMap { $0 as? UILabel }.first)
+                    #expect(actual.font == expected.font)
+                    #expect(actual.text == expected.text)
+                    #expect(actual.isHidden == expected.isHidden)
+                    #expect(actual.intrinsicContentSize == expected.intrinsicContentSize)
+                    #expect(actual.frame == expected.frame)
+                }
+            }
+        }
+    }
+
     private func harness() throws -> (harness: TimelineHarness, statuses: [Status]) {
         let harness = try TimelineHarness()
         // アクションバーの開閉を確かめるため、いつも出す設定を外す。

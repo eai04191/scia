@@ -322,6 +322,9 @@ final class PostActionBarButtonView: UIControl {
         didSet { alpha = isHighlighted ? 0.4 : 1 }
     }
 
+    // UILabelは言語属性を補って保持するため、設定後のfontと入力を比べても一致しない場合がある。
+    private var appliedCountFont: UIFont?
+
     func apply(_ button: PostActionBarButton, style: PostActionBarContent, animatesSymbol: Bool) {
         let previous = self.button
         self.button = button
@@ -339,7 +342,10 @@ final class PostActionBarButtonView: UIControl {
             }
         }
         fittingHeight = iconView.intrinsicContentSize.height + style.padding * 2
-        if countLabel.font != style.countFont { countLabel.font = style.countFont }
+        if appliedCountFont != style.countFont {
+            countLabel.font = style.countFont
+            appliedCountFont = style.countFont
+        }
         let countText = button.count.map(PostActionBarButton.countText)
         if countLabel.text != countText { countLabel.text = countText }
         countLabel.isHidden = button.count == nil
