@@ -25,6 +25,20 @@ struct PostContentViewTests {
         return Status(id: base.id, createdAt: base.createdAt, account: base.account, content: content, spoilerText: "", url: nil, reblog: original)
     }
 
+    @Test func retainedAccessibilityElementTracksContentChanges() throws {
+        let controller = makeViewController()
+        let initial = controller.contentConfiguration(for: try status(content: "<p>最初の本文</p>"), base: .cell())
+        let view = try #require(initial.makeContentView() as? PostContentView)
+        let beforeReading = controller.contentConfiguration(for: try status(content: "<p>読む前に更新した本文</p>"), base: .cell())
+        view.configuration = beforeReading
+        let element = try #require(view.accessibilityElements?.first as? UIAccessibilityElement)
+        #expect(element.accessibilityLabel?.contains("読む前に更新した本文") == true)
+        let afterReading = controller.contentConfiguration(for: try status(content: "<p>読んだあとに更新した本文</p>"), base: .cell())
+        view.configuration = afterReading
+        #expect(element.accessibilityLabel?.contains("読んだあとに更新した本文") == true)
+        #expect(element.accessibilityLabel?.contains("読む前に更新した本文") == false)
+    }
+
     /// 名前の行をベースラインで揃えたスタックは高さが決まらず、目安の高さまで伸びて、セルが落ちたことがある。
     @Test func heightFitsContentWhenMeasuredAgainstHugeTarget() throws {
         let short = makeViewController().contentConfiguration(for: try status(content: "<p>短い</p>"), base: .cell())

@@ -1233,8 +1233,23 @@ final class PostContentView: UIView, UIContentView {
         (image.baselineOffsetFromBottom ?? 0) - image.alignmentRectInsets.bottom
     }
 
+    private var hasRequestedAccessibilityElements = false
+
+    override var accessibilityElements: [Any]? {
+        get {
+            if !hasRequestedAccessibilityElements {
+                hasRequestedAccessibilityElements = true
+                updateAccessibility(for: current)
+            }
+            return super.accessibilityElements
+        }
+        set { super.accessibilityElements = newValue }
+    }
+
     /// 読み上げでは、投稿のコンテキスト、名前、時刻、本文の順に1つの要素として読む。投票、サムネイル、リンクカードは別の要素のまま残す。
     private func updateAccessibility(for configuration: PostContentConfiguration) {
+        // 一度渡した要素はVoiceOverが保持するため、その後は配列の再取得がなくても最新に保つ。
+        guard hasRequestedAccessibilityElements else { return }
         var parts: [String] = []
         if let context = configuration.context {
             parts.append(context.accessibilityText)
