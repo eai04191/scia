@@ -46,7 +46,6 @@ open class TextKitLabel: UILabel {
     override open var numberOfLines: Int {
         didSet {
             guard numberOfLines != oldValue else { return }
-            invalidateTextLayout()
             setNeedsLayout()
         }
     }

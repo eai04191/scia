@@ -40,6 +40,20 @@ struct TextKitLabelTests {
         #expect(label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height < (try #require(TextKitLabelLayout.metrics(of: before, displayScale: 2))).size.height)
     }
 
+    @Test func restoringLineLimitKeepsMatchingLayout() throws {
+        let label = label(String(repeating: "長い本文です。", count: 20))
+        label.bounds.size.width = width
+        let text = try #require(label.attributedText)
+        let unlimited = label.textLayout(of: text)
+        label.numberOfLines = 1
+        label.numberOfLines = 0
+        #expect(label.textLayout(of: text).layoutManager === unlimited.layoutManager)
+        label.numberOfLines = 1
+        let limited = label.textLayout(of: text)
+        #expect(limited.layoutManager !== unlimited.layoutManager)
+        #expect(try #require(TextKitLabelLayout.metrics(of: limited, displayScale: 2)).lineCount == 1)
+    }
+
     @Test func measuringUnlimitedLinesKeepsDrawingLineLimit() throws {
         let label = label(String(repeating: "長い本文です。", count: 20))
         label.numberOfLines = 1
