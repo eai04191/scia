@@ -47,10 +47,11 @@ TestFlight: https://testflight.apple.com/join/6g69MEf8
 - Xcode 26以降
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen)
 - [SwiftLint](https://github.com/realm/SwiftLint)（`make lint`と`make check`で使う）
+- [Go](https://go.dev/) 1.25以降（開発用ツールの実行で使う）
 - [WebP](https://developers.google.com/speed/webp)の`cwebp`（READMEのアイコンを描き出す`make readme-icons`と、スクリーンショットを撮る`make readme-screenshots`で使う）
 
 ```bash
-brew install xcodegen swiftlint webp
+brew install xcodegen swiftlint webp go
 ```
 
 `Scia.xcodeproj`はコミットしていないので、`project.yml`から生成します。

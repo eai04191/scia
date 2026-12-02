@@ -1,7 +1,7 @@
 import type { Register } from 'claude-code'
 import { compile, replaceText, type DisplayRule } from './replace'
 
-// 造語の検査（Tools/check-coined-words.py）と同じ一覧を読み、置き換え先が1つに決まる語（`display`のあるもの）だけを使う。
+// 造語の検査（Tools/run check-coined-words）と同じ一覧を読み、置き換え先が1つに決まる語（`display`のあるもの）だけを使う。
 // 描画だけを変え、保存される会話とモデルが読む文は変えない。
 // セッションの作業ディレクトリはリポジトリのサブフォルダーのことがあるので、modの置き場所（<リポジトリ>/.claude/skills/<mod>）から辿る
 let rules: ReturnType<typeof compile> = []

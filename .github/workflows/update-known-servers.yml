@@ -23,7 +23,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: Tools/update-known-servers.sh
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.25.x'
+          cache-dependency-path: Tools/go.sum
+      - run: Tools/run update-known-servers
       - name: Open or update the pull request
         env:
           GH_TOKEN: ${{ github.token }}
@@ -50,5 +54,5 @@ jobs:
             # 元にしたactionと同じく、checkoutした枝に向けてPRを作る
             gh pr create --head "$BRANCH" --base "$GITHUB_REF_NAME" \
               --title 'chore: ログイン画面の補完に使うサーバーのリストを更新する' \
-              --body 'FediDBのデータセット（https://fedidb.com/datasets 、CC BY 4.0）から、`Tools/update-known-servers.sh`で作り直しました。FediDBに載らないサーバーは、`Tools/known-servers-extra.txt`のものをNodeInfoから足しています。'
+              --body 'FediDBのデータセット（https://fedidb.com/datasets 、CC BY 4.0）から、`Tools/run update-known-servers`で作り直しました。FediDBに載らないサーバーは、`Tools/known-servers-extra.txt`のものをNodeInfoから足しています。'
           fi

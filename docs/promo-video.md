@@ -8,7 +8,7 @@
 make promo SIM='<シミュレーターの名前>'
 ```
 
-`Tools/promo-record.sh`が、シナリオのUIテストを走らせながら`simctl io recordVideo`で撮り、`DerivedData/promo.mp4`に出す。`SCENARIO=<テストのクラス>/<テストの名前>`でシナリオを、`OUT=<ファイル>`で出力先を変える。素材は1206×2622、一定の60fpsで、ステータスバーは9:41・電波と電池が満タン、ライトモードに固定される。
+`Tools/run promo-record`が、シナリオのUIテストを走らせながら`simctl io recordVideo`で撮り、`DerivedData/promo.mp4`に出す。`SCENARIO=<テストのクラス>/<テストの名前>`でシナリオを、`OUT=<ファイル>`で出力先を変える。素材は1206×2622、一定の60fpsで、ステータスバーは9:41・電波と電池が満タン、ライトモードに固定される。
 
 - 実機では撮らない。端末の画面全体を取り込むとXCUITestのオーバーレイ（Automation Running）が写り、アプリの中の録画（ReplayKit、`ScenarioRecorder`）は884×1920に縮んでステータスバーも写らない。実機の名前を渡すとReplayKitで撮る作りは残っている
 - 撮影用のビルドは`Config/Promo.xcconfig`で、バンドルID（`net.mizle.scia.promo`）、表示名（Scia Promo）、URLスキームを変え、いつものSciaと並べて入れる
@@ -37,7 +37,7 @@ READMEの3枚も同じ撮影モードとシナリオの仕組みで撮る。
 make readme-screenshots SIM='<シミュレーターの名前>'
 ```
 
-`Tools/readme-screenshots.sh`が、`ReadmeScreenshotsUITests`（アプリ側は`ReadmeScreenshotsScenario`）を走らせ、UIテストが撮って結果のバンドルに添付した画像を、添付の名前で`docs/images/screenshot-*.webp`に書き出す。ステータスバーとライトモードは動画と同じく固定し、ハードウェアキーボードをつないでソフトウェアキーボードを出さない。撮り直したらcommitする。
+`Tools/run readme-screenshots`が、`ReadmeScreenshotsUITests`（アプリ側は`ReadmeScreenshotsScenario`）を走らせ、UIテストが撮って結果のバンドルに添付した画像を、添付の名前で`docs/images/screenshot-*.webp`に書き出す。ステータスバーとライトモードは動画と同じく固定し、ハードウェアキーボードをつないでソフトウェアキーボードを出さない。撮り直したらcommitする。
 
 静止画で伝わる特徴だけを見せ、動きで伝わる特徴（アニメーションの途中でも操作できる、再接続でつながる）は動画に任せる。1枚目は投稿欄を空にしてタイムラインを見せ、2枚目で写真付きの下書きを書き、3枚目ではその下書きをカプセルに残して、カプセルと書いている欄が同じものだと分かるようにする。
 

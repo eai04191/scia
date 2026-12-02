@@ -111,7 +111,7 @@ private final class HitAreaWindow: UIWindow {
         }
     }
 
-    /// 前と同じ結果なら再描画しない。再描画するたびに画面が動いたことになり、`Tools/sim.sh`が画面が止まるのを待ち続けるため。
+    /// 前と同じ結果なら再描画しない。再描画するたびに画面が動いたことになり、`Tools/run sim`が画面が止まるのを待ち続けるため。
     /// 点ごとに受けるビューが同じでも、ビューが点の間で動いたときや、画面の大きさと倍率が変わったときは再描画する。境目を枠の縁で描くため。
     private func show(_ grid: HitGrid) {
         let map = HitAreaMap(views: grid.views, columns: grid.columns, rows: grid.rows, step: Self.step, in: self, windows: targetWindows())

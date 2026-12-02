@@ -18,7 +18,7 @@ public enum EmojiPaletteTexts {
 }
 
 extension StandardEmojiGroup {
-    /// グループの名前（`Tools/build-emoji-data.py`の`GROUP_TITLES`）と、グループのボタンのSF Symbolsの名前。
+    /// グループの名前（`Tools/internal/emojidata/emoji.go`の`groupTitles`）と、グループのボタンのSF Symbolsの名前。
     private static let symbolNames: [String: String] = [
         "顔と感情": "face.smiling",
         "人と体": "hand.raised",

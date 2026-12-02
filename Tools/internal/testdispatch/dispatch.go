@@ -1,0 +1,277 @@
+package testdispatch
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"scia.tools/internal/steptime"
+	"scia.tools/internal/tool"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+)
+
+type dispatcher struct {
+	ctx           context.Context
+	target, front string
+	queued        int64
+}
+
+func validTarget(target string) error {
+	switch target {
+	case "check", "test", "check-test":
+		return nil
+	}
+	return fmt.Errorf("error: 走らせられないターゲットです: %s", target)
+}
+func commonDir() (string, error) {
+	data, err := tool.Output("git", "rev-parse", "--path-format=absolute", "--git-common-dir")
+	return strings.TrimSpace(string(data)), err
+}
+func (d dispatcher) run(name string, args ...string) error {
+	cmd := exec.Command(name, args...)
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	return tool.WaitContext(d.ctx, cmd)
+}
+func (d dispatcher) step(name string, cmd *exec.Cmd) error {
+	start := time.Now().Unix()
+	err := tool.WaitContext(d.ctx, cmd)
+	logErr := steptime.Record(name, start, tool.Code(err), time.Now().Unix())
+	if err != nil {
+		return err
+	}
+	return logErr
+}
+func command(name string, args ...string) *exec.Cmd {
+	cmd := exec.Command(name, args...)
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	return cmd
+}
+func (d dispatcher) local() error {
+	if d.target == "check" {
+		fmt.Println("make check を手元で走らせます")
+		return d.step("check", command("make", "--no-print-directory", "check-here"))
+	}
+	if d.target == "check-test" {
+		if err := d.step("build", command("make", "--no-print-directory", "build")); err != nil {
+			return err
+		}
+	}
+	data, _ := exec.Command("Tools/run", "sim", "leased", "--numbered").Output()
+	held := strings.TrimSpace(string(data))
+	borrowed := held == ""
+	defer func() {
+		if borrowed {
+			cmd := exec.Command("Tools/run", "sim", "release", "--numbered")
+			cmd.Stderr = os.Stderr
+			_ = tool.WaitContext(context.Background(), cmd)
+		}
+	}()
+	var acquired strings.Builder
+	cmd := command("Tools/run", "sim", "acquire", "--wait", "0")
+	cmd.Stdout = &acquired
+	if err := d.step("sim-acquire", cmd); err != nil {
+		fmt.Fprintln(os.Stderr, "error: make test の端末を借りられませんでした")
+		return err
+	}
+	lines := strings.Split(strings.TrimSpace(acquired.String()), "\n")
+	lent := lines[len(lines)-1]
+	split := strings.LastIndex(lent, " ")
+	if split < 0 {
+		return fmt.Errorf("invalid simulator lease: %q", lent)
+	}
+	sim, state := lent[:split], lent[split+1:]
+	if sim != held {
+		held = ""
+		borrowed = true
+	}
+	if held == "" && state != "ready" {
+		if err := d.step("sim-reset", command("Tools/run", "sim", "reset", sim)); err != nil {
+			fmt.Fprintf(os.Stderr, "error: %s の設定を戻せませんでした\n", sim)
+			return err
+		}
+	}
+	fmt.Printf("make %s を %s で走らせます\n", d.target, sim)
+	return d.step(d.target, command("make", "--no-print-directory", d.target+"-here", "SIM="+sim))
+}
+func ticket(ctx context.Context, waiting string, front bool) (string, error) {
+	seq := 0
+	if !front {
+		lock, err := tool.Lock(ctx, filepath.Join(waiting, ".lock"), -1)
+		if err != nil {
+			return "", err
+		}
+		defer lock.Close()
+		data, err := os.ReadFile(filepath.Join(waiting, ".seq"))
+		if err == nil {
+			seq, err = strconv.Atoi(strings.TrimSpace(string(data)))
+		}
+		if err != nil && !os.IsNotExist(err) {
+			return "", err
+		}
+		seq++
+		if err := os.WriteFile(filepath.Join(waiting, ".seq"), []byte(fmt.Sprintln(seq)), 0644); err != nil {
+			return "", err
+		}
+	}
+	return filepath.Join(waiting, fmt.Sprintf("%010d-%d", seq, os.Getpid())), nil
+}
+func firstTicket(waiting string) (string, error) {
+	entries, err := os.ReadDir(waiting)
+	if err != nil {
+		return "", err
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if strings.HasPrefix(name, ".") {
+			continue
+		}
+		pid := name[strings.LastIndex(name, "-")+1:]
+		path := filepath.Join(waiting, name)
+		out, err := exec.Command("ps", "-p", pid, "-o", "command=").Output()
+		if err == nil && strings.Contains(string(out), "test-dispatch") {
+			return path, nil
+		}
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return "", err
+		}
+	}
+	return "", nil
+}
+func (d dispatcher) dispatch(sim, only string) error {
+	if d.target != "test" {
+		if err := d.run("make", "--no-print-directory", "check-settings-compat"); err != nil {
+			return err
+		}
+	}
+	if sim+only != "" {
+		return d.run("make", "--no-print-directory", d.target+"-here")
+	}
+	common, err := commonDir()
+	if err != nil {
+		return err
+	}
+	slots := filepath.Join(common, "scia-test-slots")
+	waiting := filepath.Join(slots, "waiting")
+	if err := os.MkdirAll(waiting, 0755); err != nil {
+		return err
+	}
+	path, err := ticket(d.ctx, waiting, d.front != "")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(path)
+	d.queued = time.Now().Unix()
+	quiet, shown, localOnly := false, false, false
+	for {
+		if d.ctx.Err() != nil {
+			return context.Cause(d.ctx)
+		}
+		if err := os.WriteFile(path, nil, 0644); err != nil {
+			return err
+		}
+		first, err := firstTicket(waiting)
+		if err != nil {
+			return err
+		}
+		if first == path {
+			if !localOnly {
+				err := d.remote(path, quiet)
+				code := tool.Code(err)
+				if code != 69 && code != 75 {
+					return err
+				}
+				quiet = true
+				if _, err := os.Stat(path); os.IsNotExist(err) {
+					localOnly = true
+				}
+			}
+			for i := 1; i <= 2; i++ {
+				lock, err := tool.Lock(d.ctx, filepath.Join(slots, fmt.Sprintf("local-%d.lock", i)), 0)
+				if tool.Code(err) == 75 {
+					continue
+				}
+				if err != nil {
+					return err
+				}
+				defer lock.Close()
+				if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+					return err
+				}
+				if err := steptime.Append(os.Getenv("SCIA_STEP_LOG"), fmt.Sprintf("place\tlocal-%d\n", i)); err != nil {
+					return err
+				}
+				if err := steptime.Record("wait-slot", d.queued, 0, time.Now().Unix()); err != nil {
+					return err
+				}
+				return d.local()
+			}
+		}
+		if !shown {
+			fmt.Fprintln(os.Stderr, "別のMacと手元の枠が空くのを待ちます")
+			shown = true
+		}
+		timer := time.NewTimer(5 * time.Second)
+		select {
+		case <-d.ctx.Done():
+			timer.Stop()
+			return context.Cause(d.ctx)
+		case <-timer.C:
+		}
+	}
+}
+func Run(args []string) error {
+	if len(args) < 2 {
+		return fmt.Errorf("使い方: Tools/run test-dispatch dispatch <target> '<SIM>' '<ONLY>' [front] | remote <target>")
+	}
+	if err := validTarget(args[1]); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
+	signals := make(chan os.Signal, 4)
+	signal.Notify(signals, syscall.SIGHUP, syscall.SIGINT, syscall.SIGTERM)
+	defer signal.Stop(signals)
+	go func() {
+		select {
+		case s := <-signals:
+			cancel(tool.ExitCode(128 + int(s.(syscall.Signal))))
+		case <-ctx.Done():
+		}
+	}()
+	d := dispatcher{ctx: ctx, target: args[1]}
+	switch args[0] {
+	case "remote":
+		d.front = os.Getenv("SCIA_REMOTE_COPY")
+		if v := os.Getenv("SCIA_SLOT_QUEUED_AT"); v != "" {
+			n, err := strconv.ParseInt(v, 10, 64)
+			if err != nil {
+				return err
+			}
+			d.queued = n
+		}
+		return d.remote(os.Getenv("SCIA_REMOTE_TICKET"), os.Getenv("SCIA_REMOTE_QUIET") != "")
+	case "dispatch":
+		sim, only := "", ""
+		if len(args) > 2 {
+			sim = args[2]
+		}
+		if len(args) > 3 {
+			only = args[3]
+		}
+		if len(args) > 4 {
+			d.front = args[4]
+		}
+		return d.dispatch(sim, only)
+	default:
+		return fmt.Errorf("使い方: Tools/run test-dispatch dispatch <target> '<SIM>' '<ONLY>' [front] | remote <target>")
+	}
+}

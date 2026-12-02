@@ -25,7 +25,7 @@
 
 ## データ
 
-- アイコンの名前、使えるOSの版、分類、並び順、検索の語は、macOSの`/System/Library/CoreServices/CoreGlyphs.bundle/Contents/Resources`から、`Tools/build-symbol-data.py`で作り、アプリに入れる
+- アイコンの名前、使えるOSの版、分類、並び順、検索の語は、macOSの`/System/Library/CoreServices/CoreGlyphs.bundle/Contents/Resources`から、`Tools/run build-symbol-data`で作り、アプリに入れる
 - 並べるのは、アプリが動くiOSの版で使えるアイコンだけ。データにはアイコンごとに使えるiOSの版を持ち、アプリが動くときに端末の版で絞る
 - `symbol_restrictions.strings`にあるアイコン（Appleの製品を指すときだけに使えるもの）は入れない
 - データは新しいアイコンを並べたくなったときに頼まれて作り直す。作ったJSONには取り出したmacOSの版を書く

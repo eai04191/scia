@@ -80,13 +80,17 @@ jobs:
     permissions:
       contents: read # mainをcheckoutする
     steps:
-      # 発火したあとにmainが進んでも、実行に記録されるSHAと同じcommitをビルドする。アプリに埋め込むブランチ名（Tools/embed-build-info.sh）のため、mainとしてcheckoutする
+      # 発火したあとにmainが進んでも、実行に記録されるSHAと同じcommitをビルドする。アプリに埋め込むブランチ名（Tools/run embed-build-info）のため、mainとしてcheckoutする
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           # What to Testに、前に上げたcommitからの変更を並べるため
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.25.x'
+          cache-dependency-path: Tools/go.sum
       - run: git checkout -B main
 
       - name: Select Xcode
@@ -124,7 +128,7 @@ jobs:
           ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
         run: make testflight APPLE_AUTH="-authenticationKeyPath $RUNNER_TEMP/AuthKey.p8 -authenticationKeyID $KEY_ID -authenticationKeyIssuerID $ISSUER_ID"
 
-      # 前に上げたcommitからの、使う人向けの変更（dev scopeのない feat・fix・perf）のcommitの件名を、比較ページのURLと件数のあとに並べる（Tools/what-to-test.py）。
+      # 前に上げたcommitからの、使う人向けの変更（dev scopeのない feat・fix・perf）のcommitの件名を、比較ページのURLと件数のあとに並べる（Tools/run what-to-test）。
       # 前に上げたcommitは、このworkflowの前の成功した実行のものなので、そのビルドを外部に出さなかった日（同じバージョンのほかのビルドが審査中だった日）の変更は、次のビルドのWhat to Testに入らない。
       # 外部に出したビルドとcommitの対応はApp Store Connectに残らず、対応を残すにはリポジトリへの書き込みが要るため、これは受け入れている。
       - name: Write What to Test
@@ -134,7 +138,7 @@ jobs:
           if [ -z "$LAST" ]; then
             echo 'Sciaのベータ版です。'
           else
-            python3 Tools/what-to-test.py "$LAST" "$(git rev-parse HEAD)" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+            Tools/run what-to-test "$LAST" "$(git rev-parse HEAD)" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           fi > "$RUNNER_TEMP/what-to-test.txt"
           cat "$RUNNER_TEMP/what-to-test.txt"
 

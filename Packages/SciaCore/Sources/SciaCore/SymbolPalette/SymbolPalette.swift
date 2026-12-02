@@ -1,6 +1,6 @@
 public import Foundation
 
-/// アイコンのピッカーに並べるアイコン1つ（docs/symbol-picker.md）。データは`Tools/build-symbol-data.py`でmacOSのCoreGlyphs.bundleから作る。
+/// アイコンのピッカーに並べるアイコン1つ（docs/symbol-picker.md）。データは`Tools/run build-symbol-data`でmacOSのCoreGlyphs.bundleから作る。
 public struct PaletteSymbol: Hashable, Sendable, Decodable {
     /// アイコンの名前。`UIImage(systemName:)`に渡す。
     public let name: String

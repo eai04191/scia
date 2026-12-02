@@ -53,12 +53,17 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
           persist-credentials: false
 
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.25.x'
+          cache-dependency-path: Tools/go.sum
+
       - name: Select Xcode
         run: sudo xcode-select -s /Applications/Xcode_27.2.app
 
       # テストが固まったら、jobの上限まで待たずに、テストのプロセスのスタックをログに出して止める
       - name: Test
-        run: Tools/watch-release-test.sh make test-release WARNINGS="$WARNINGS"
+        run: Tools/run watch-release-test make test-release WARNINGS="$WARNINGS"
 
       - name: Save test diagnostics
         if: failure()

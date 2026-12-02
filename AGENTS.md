@@ -18,7 +18,7 @@ SciaはストリーミングAPIでタイムラインが流れる、手触りの�
 
 - `docs/`はagentが読む文書で、人は読まない。人が読むのは`README.md`と`FEATURES.md`
 - 例外として、`docs/server-compatibility.md`は人も読む。ほかのMastodon互換の実装の開発者に見せるため、短く平易に書き、書き方はファイルの先頭のコメントに従う。ほかの実装のための手当てを足したり外したりしたら、合わせる
-- `README.md`と`FEATURES.md`の変更は、ユーザーが自分の端末で`Tools/human-review.sh approve <commit>`を走らせて承認するまで、mainに入らない。agentは承認を走らせず、`script`などで端末を作って入力を流し込むこともしない
+- `README.md`と`FEATURES.md`の変更は、ユーザーが自分の端末で`Tools/run human-review approve <commit>`を走らせて承認するまで、mainに入らない。agentは承認を走らせず、`script`などで端末を作って入力を流し込むこともしない
 - `FEATURES.md`: Sciaでできることのリスト。使う人に見える機能を足したり変えたりしたら、ファイルの先頭のコメントに従って合わせる
 - `docs/vision.md`: 何を作り、何を作らないかと、設計の判断の基準。作業が終わっても残す考え方を書く
 - `docs/roadmap.md`: これからの作業の単位と順序。1項目1行で、何をするかだけを書く。設計の判断や、作業を進めるための細かい合意・状態・調べて分かったことは書かない。済んだ項目は消す
@@ -28,6 +28,9 @@ SciaはストリーミングAPIでタイムラインが流れる、手触りの�
 - スキルの本文を共有しても、エージェント固有のツールやhookは共用されない。スキルに指定されたツールがないときは、その手順を実行できると判断しない
 
 ## コマンド
+
+- `Tools/`の汎用ツールはGoで実装し、`Tools/run <名前>`でビルドして実行する。AppleのAPIやSwiftSyntaxを使う処理はSwift、nanoemojiを使うフォント生成はPythonを使う。shellは起動処理だけにし、処理の途中にPythonを埋め込まない
+- `make test-tools`: Goのツールのテスト、整形の検査、`go vet`。`make check`でも走る
 
 - `make generate`: Xcodeプロジェクトを生成する
 - `make lint`: 決まりに反する書き方を検出する（`brew install swiftlint`が必要）。SciaLintの規則は`// scialint:disable:next <規則>`で、造語の検査はその行に`coined-words: allow`と書いて外す
@@ -44,7 +47,7 @@ SciaはストリーミングAPIでタイムラインが流れる、手触りの�
 
 - 動作確認とテストには`Scia 1`、`Scia 2`、`Scia 3`、`Scia 4`のどれかのシミュレーターを使う。どれもログイン済みで、ログインし直さずに済む
 - シミュレーターを触る直前に、`sim`のskillで端末を借り、触り終えたら返す。端末の操作の決まりはそのskillにある
-- 画面に関わる作業（`App/Sources`の変更、シミュレーターでの操作）を報告するときは、画像を送る（原寸のPNGを`SendUserFile`で送り、動きのある変更は録画の絶対パスを書く）。画面に出ない変更やシミュレーターを使えないときのように送らないなら、報告に`画像なし: <理由>`の行を書く。どちらもない報告はStop hook（`Tools/report-image-guard.py`）が止める
+- 画面に関わる作業（`App/Sources`の変更、シミュレーターでの操作）を報告するときは、画像を送る（原寸のPNGを`SendUserFile`で送り、動きのある変更は録画の絶対パスを書く）。画面に出ない変更やシミュレーターを使えないときのように送らないなら、報告に`画像なし: <理由>`の行を書く。どちらもない報告はStop hook（`Tools/run report-image-guard`）が止める
 - iPadだけ、`Scia Duo`だけ、ダークモードだけのように、起きる端末や表示の条件が限られた不具合は、その中だけを変えて直す。ほかの端末や表示の条件にも効かせるときは、理由をcommit messageに書く。直したら、ほかの端末で見え方が変わっていないことも確かめる
 - 並行して作業するスレッドはworktreeも分ける。`make build`・`make test`はworktree直下の`DerivedData`、`make test-core`は`Packages/SciaCore/.build`を使うため、同じworktreeで同時に走らせると、ロック待ちで失敗したり成果物を上書きし合ったりする
 - subagentを別のworktreeで動かし、そのcommitを作業branchへ取り込んだら、取り込んだ直後に`git cherry HEAD <subagentのbranch>`の行がすべて`-`（同じ変更が作業branchにある）であることと、そのworktreeの`git status --short --untracked-files=all`が空であることを確かめて、`--force`を付けない`git worktree remove`と`git branch -D`で消す。どちらかが違えば消さずに報告する。Agentツールが消すのは変更のないworktreeだけで、commitしたworktreeは残るため。取り込んだcommitをまとめ直すと対応が確かめられなくなるので、まとめる前に確かめる
@@ -89,7 +92,7 @@ SciaはストリーミングAPIでタイムラインが流れる、手触りの�
 - 「接続の状態」の画面（`ConnectionStatusView`）は開発者が見る画面なので、ポーリングなどの用語をそのまま使う
 - 投稿がサーバーのフィルターに該当することは、「当たる」ではなく「一致する」と書く。使う人に見える文言だけでなく、コメント、テストの説明、カタログの見出しも揃える
 - コメント、docs、テストの説明、カタログやチューニングの見出しでは、iOSやプログラミングで通じる用語を使い、和語に言い換えない。「払う」は「スワイプ」、「弾み」「ばね」は「バウンス」「スプリング」、「札」は添付ファイルなら「バッジ」・返信先や編集なら「ラベル」、閲覧注意の「覆い」は「ぼかし」、「畳む」は「折りたたむ」、「台本」は「シナリオ」、辞書の「鍵」は「キー」と書く。「印」は1語で済ませず、アイコン、チェックマーク、記号、インジケーターなど指すものの名前で書く <!-- coined-words: allow -->
-- ユーザーに言い方を指摘されたら、メモリに書くだけで済ませず、造語の一覧（`Tools/coined-words.json`）に足す。置き換え先が1つに決まる語は`display`も書くと、Claudeの応答の本文が画面では置き換わる（`.claude/skills/display-word-filter`）。会話の応答で指摘された語は`CHAT_RULE_NAMES`にも入れる。`check-coined-words.py --replies <日時>`で、会話の最終応答のうちその語を含むものの割合を<日時>の前後で比べれば、メモリや指示が効いたかをagentの判断を挟まずに確かめられる
+- ユーザーに言い方を指摘されたら、メモリに書くだけで済ませず、造語の一覧（`Tools/coined-words.json`）に足す。置き換え先が1つに決まる語は`display`も書くと、Claudeの応答の本文が画面では置き換わる（`.claude/skills/display-word-filter`）。会話の応答で指摘された語は`CHAT_RULE_NAMES`にも入れる。`Tools/run check-coined-words --replies <日時>`で、会話の最終応答のうちその語を含むものの割合を<日時>の前後で比べれば、メモリや指示が効いたかをagentの判断を挟まずに確かめられる
 - 画面の部品を指やポインタで操作することは、docsとコメントでは「選択」と書く。使う人に見える文言と、カタログの見出しやテストの文字列は、`ios_wording`に従って「タップ」と書く
 
 ## 手触りに関わる変更の検証

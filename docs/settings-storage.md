@@ -54,6 +54,6 @@
 ## Scia Try
 
 - `.proto`（`Packages/SciaCore/Proto`）か設定のキーの一覧（`Packages/SciaCore/Tests/SciaCoreTests/Fixtures/setting-keys.json`）がローカルのmainと違うbranchのビルドは、branchごとの保存先を使う。そのbranchを初めて入れたときに、共有の保存先からコピーする。違わないbranchは共有の保存先を使う
-- 保存先の名前は`Tools/settings-storage-id.sh`が決め、`scia-try`がビルド設定の`SCIA_SETTINGS_STORAGE`で渡す。ビルド（`Tools/embed-build-info.sh`）がInfo.plistの`SciaSettingsStorage`に書き、アプリはそれを読む
-- `Tools/settings-storage-id.sh`は、branchごとに前に入れたビルドの保存の形を共通のgitディレクトリの`scia-settings-storage/`に記録し、次に入れるときに比べる。branchの中で互換を壊していれば番号を進め、共有の保存先からコピーし直させる
+- 保存先の名前は`Tools/run settings-storage-id`が決め、`scia-try`がビルド設定の`SCIA_SETTINGS_STORAGE`で渡す。ビルド（`Tools/run embed-build-info`）がInfo.plistの`SciaSettingsStorage`に書き、アプリはそれを読む
+- `Tools/run settings-storage-id`は、branchごとに前に入れたビルドの保存の形を共通のgitディレクトリの`scia-settings-storage/`に記録し、次に入れるときに比べる。branchの中で互換を壊していれば番号を進め、共有の保存先からコピーし直させる
 - branchがmainに入ったあとは共有の保存先を使い、branchの保存先で変えた値は共有の保存先に移さない

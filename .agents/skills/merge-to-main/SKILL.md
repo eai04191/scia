@@ -1,6 +1,6 @@
 ---
 name: merge-to-main
-description: sciaの作業branchを、ほかのスレッドと1つずつ、ローカルのmainへ安全に入れる。残タスクや同意を取っていない項目がないかを確かめ、mergeに適切な単位かを判断してから、Tools/merge-queue.shの列に並べる。番が来たら最新のmainへrebaseし、まだ通っていないmake checkとmake testだけを走らせてfast-forwardで入れ、archiveしてよいかを伝える。ユーザーがmerge-to-mainスキルを明示的に起動したときだけ使う。
+description: sciaの作業branchを、ほかのスレッドと1つずつ、ローカルのmainへ安全に入れる。残タスクや同意を取っていない項目がないかを確かめ、mergeに適切な単位かを判断してから、Tools/run merge-queueの列に並べる。番が来たら最新のmainへrebaseし、まだ通っていないmake checkとmake testだけを走らせてfast-forwardで入れ、archiveしてよいかを伝える。ユーザーがmerge-to-mainスキルを明示的に起動したときだけ使う。
 argument-hint: "[after:<セッションID>... | after-branch:<branch>...]"
 disable-model-invocation: true
 ---
@@ -9,11 +9,11 @@ disable-model-invocation: true
 
 作業branchをローカルのdefault branch(以下target)へ入れるまでを、1回の依頼で済ませる。止まるのはユーザーに決めてもらうことがあるときと、安全に入れられないときだけにする。pushはしない。
 
-mainへ入れる処理（rebase、`make check`、`make test`、fast-forward）は、`Tools/merge-queue.sh`の列を通して、どのスレッドからでも1つずつ走らせる。順番は問わず、ユーザーが前提に指定したスレッドのbranchがmainに入るまでは、番を待つ。
+mainへ入れる処理（rebase、`make check`、`make test`、fast-forward）は、`Tools/run merge-queue`の列を通して、どのスレッドからでも1つずつ走らせる。順番は問わず、ユーザーが前提に指定したスレッドのbranchがmainに入るまでは、番を待つ。
 
 targetは、指定がなければ`git symbolic-ref --short refs/remotes/origin/HEAD`のbranch名(例: `main`)。比較にはremoteではなくローカルのtargetを使う。
 
-引数には前提のスレッドのID（`after:<ID>`）か、前提のローカルbranch（`after-branch:<branch>`）が入る。複数指定してよい。`make check`と`make test`は、列が`Tools/test-dispatch.sh`を通して、空いている枠で走らせる。
+引数には前提のスレッドのID（`after:<ID>`）か、前提のローカルbranch（`after-branch:<branch>`）が入る。複数指定してよい。`make check`と`make test`は、列が`Tools/run test-dispatch`を通して、空いている枠で走らせる。
 
 ## 実行環境の手順
 
@@ -59,7 +59,7 @@ targetは、指定がなければ`git symbolic-ref --short refs/remotes/origin/H
 ## 3. 列に並ぶ
 
 - 引数の`after:`のIDごとに、実行環境の参照に従って前提のbranchを解決する。引けなければ、並ばずに報告する
-- 作業ツリーに未commitの変更がないことを確かめてから、作業branchのworktreeで`Tools/merge-queue.sh run <前提のbranch>...`を実行環境の参照に従って起動し、終了を扱う。並んだことを伝える。待っている間と走っている間は、作業ツリーを変えない。列は`Tools/merge-queue.sh status`で見られる
+- 作業ツリーに未commitの変更がないことを確かめてから、作業branchのworktreeで`Tools/run merge-queue run <前提のbranch>...`を実行環境の参照に従って起動し、終了を扱う。並んだことを伝える。待っている間と走っている間は、作業ツリーを変えない。列は`Tools/run merge-queue status`で見られる
 
 ## 4. 終わったら
 
@@ -70,10 +70,10 @@ targetは、指定がなければ`git symbolic-ref --short refs/remotes/origin/H
 - 3（rebaseがconflictした）: 手順2の2のとおり、最新のtargetへrebaseして解決し、手順2の5からやり直してから、手順3で並び直す。どちらを優先するか決める必要がある場合は、並び直さずに報告する
 - 4（`make check`か`make test`が落ちた）: 落ちたテストと作業branchの変更を読んで、原因を決める
   - 作業branchの変更が原因なら、作業branchで直してcommitし、手順2の5からやり直して並び直す
-  - 作業branchの変更が触れていないテストなら、一度だけ並び直す。通れば、たまに落ちるテストとして報告に書く。また落ちたら報告する。`Tools/check-stamp.sh missing <targetのSHA>`で、targetの中身では通っていたかも添える
+  - 作業branchの変更が触れていないテストなら、一度だけ並び直す。通れば、たまに落ちるテストとして報告に書く。また落ちたら報告する。`Tools/run check-stamp missing <targetのSHA>`で、targetの中身では通っていたかも添える
   - 直すのに、仕様や挙動の判断が要るなら、報告する
 - 5（前提のbranchが、列にもmainにもないまま10分経った）: 実行環境の参照に従って前提のスレッドの状態を確認する。まだ作業中と確認できたら並び直す。止まっている場合や、`after-branch:`だけでスレッドが不明な場合は、どの前提が入らなかったかを報告する
-- 6（FEATURES.mdかREADME.mdの変更を人が承認していない）: ユーザーに、自分の端末で出力にある`Tools/human-review.sh approve <commit>`を走らせて承認してもらうよう頼み、ターンを終える。agentは承認を走らせない。承認されたと伝えられたら、手順3で並び直す
+- 6（FEATURES.mdかREADME.mdの変更を人が承認していない）: ユーザーに、自分の端末で出力にある`Tools/run human-review approve <commit>`を走らせて承認してもらうよう頼み、ターンを終える。agentは承認を走らせない。承認されたと伝えられたら、手順3で並び直す
 - 1（それ以外）: 出力を報告する
 
 入れたら、次を報告する。

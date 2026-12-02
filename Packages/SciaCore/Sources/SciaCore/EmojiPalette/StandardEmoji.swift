@@ -1,7 +1,7 @@
 import Foundation
 
 /// Unicodeの絵文字1つ。投稿欄の絵文字ピッカーで、カスタム絵文字の後ろに並べ、補完でも出す。
-/// データは`Tools/build-emoji-data.py`で、Unicodeの絵文字のリスト（emoji-test.txt）、CLDRの絵文字の注釈、gemojiの短縮名から作る。
+/// データは`Tools/run build-emoji-data`で、Unicodeの絵文字のリスト（emoji-test.txt）、CLDRの絵文字の注釈、gemojiの短縮名から作る。
 public struct StandardEmoji: Hashable, Sendable, Decodable {
     /// 絵文字そのもの。本文にはこの文字をそのまま入れる。
     public let emoji: String

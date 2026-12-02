@@ -1,4 +1,4 @@
-// Config/app-info.jsonからTools/generate-app-info.pyで書き出す。直接編集しない。
+// Config/app-info.jsonからmake app-infoで書き出す。直接編集しない。
 import Foundation
 
 enum AppInfo {

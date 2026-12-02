@@ -5,7 +5,7 @@
 
 ## 計測条件
 
-[prepare.py](prepare.py)が[RenderSettingsBenchmarkTests.swift](RenderSettingsBenchmarkTests.swift)をAppTestsへ配置する。
+`Tools/run render-bench-prepare`が[RenderSettingsBenchmarkTests.swift](RenderSettingsBenchmarkTests.swift)をAppTestsへ配置する。
 アプリ本体のPostContentBuilderとPostRenderSettingsを直接使い、ソースの複製や画像の生成は行わない。
 
 通信しない画像ストアと、日本語・英語・リンクを含む24投稿を使う。
@@ -14,9 +14,9 @@ BodyTextPreparerの事前生成は使わない。
 設定キャッシュが計測中に再生成されないことを検査し、時間は合否に使わない。
 設定変更やショートカットの反映は通常のPostRenderSettingsTestsとHeldSettingsChangeTestsが検査する。
 
-[summarize.py](summarize.py)は各モードの中央値と範囲を出力する。
+`Tools/run render-bench-summary`は各モードの中央値と範囲を出力する。
 テスト失敗・中断、計測テストの成功記録なし、計測の重複・不足・行数違いは集計しない。
-[test_summary.py](test_summary.py)はコード内で作る固定の入力を使い、実測ログには依存しない。
+[renderbench_test.go](../internal/renderbench/renderbench_test.go)はコード内で作る固定の入力を使い、実測ログには依存しない。
 
 ## 保存方針
 
@@ -27,12 +27,12 @@ BodyTextPreparerの事前生成は使わない。
 ## 実行手順
 
 リポジトリ直下で計測用テストを配置し、シミュレーターを借りる。
-端末がclaimedなら、借りた端末を`Tools/sim.sh reset '<端末>'`で初期化する。
+端末がclaimedなら、借りた端末を`Tools/run sim reset '<端末>'`で初期化する。
 
 ```sh
-python3 Tools/RenderSettingsBenchmark/prepare.py
+Tools/run render-bench-prepare
 make generate
-Tools/sim.sh acquire
+Tools/run sim acquire
 mkdir -p DerivedData/RenderSettingsBenchmark/results
 ```
 
@@ -43,20 +43,20 @@ AppIntentsの明示リンクは、最適化時に既存のPresetIntentsTestsが�
 
 ```sh
 rm -f DerivedData/RenderSettingsBenchmark/results/summary.json
-xcodebuild -project Scia.xcodeproj -scheme Scia -configuration Debug -destination 'platform=iOS Simulator,name=Scia 1' -derivedDataPath DerivedData/RenderSettingsBenchmark -collect-test-diagnostics never SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule 'OTHER_LDFLAGS=$(inherited) -framework AppIntents' -only-testing:SciaTests/RenderSettingsBenchmarkTests test > DerivedData/RenderSettingsBenchmark/results/run.log 2>&1 && python3 Tools/RenderSettingsBenchmark/summarize.py DerivedData/RenderSettingsBenchmark/results/run.log > DerivedData/RenderSettingsBenchmark/results/summary.json
+xcodebuild -project Scia.xcodeproj -scheme Scia -configuration Debug -destination 'platform=iOS Simulator,name=Scia 1' -derivedDataPath DerivedData/RenderSettingsBenchmark -collect-test-diagnostics never SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule 'OTHER_LDFLAGS=$(inherited) -framework AppIntents' -only-testing:SciaTests/RenderSettingsBenchmarkTests test > DerivedData/RenderSettingsBenchmark/results/run.log 2>&1 && Tools/run render-bench-summary DerivedData/RenderSettingsBenchmark/results/run.log > DerivedData/RenderSettingsBenchmark/results/summary.json
 ```
 
 同じビルドで再計測するときは`test`を`test-without-building`に変える。
 成否にかかわらず、計測を終えたら配置したテストを削除して端末を返す。
 
 ```sh
-python3 Tools/RenderSettingsBenchmark/prepare.py clean
+Tools/run render-bench-prepare clean
 make generate
-Tools/sim.sh release
+Tools/run sim release
 ```
 
 集計処理のテストだけならシミュレーターは不要。
 
 ```sh
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s Tools/RenderSettingsBenchmark -p 'test_*.py'
+go -C Tools test ./internal/renderbench
 ```

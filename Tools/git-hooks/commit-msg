@@ -1,5 +1,2 @@
-#!/bin/bash
-# main checkoutのスクリプトで調べる。worktreeのbranchが古く、--commit-msgを知らない版でもcommitできるようにするため
-set -euo pipefail
-
-exec python3 "$(git rev-parse --path-format=absolute --git-common-dir)/../Tools/check-pause-comma.py" --commit-msg "$1"
+#!/bin/sh
+exec "$(git rev-parse --path-format=absolute --git-common-dir)/../Tools/run" check-pause-comma --commit-msg "$1"

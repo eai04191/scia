@@ -144,7 +144,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                 }
                 continue
             }
-            // ログイン画面も読めるよう、セッションがなくても書き出す。`Tools/sim.sh open`は、起動したアプリが応えるのをこれで待つ。
+            // ログイン画面も読めるよう、セッションがなくても書き出す。`Tools/run sim open`は、起動したアプリが応えるのをこれで待つ。
             if case .dump = url {
                 logger.info("debug url: \(context.url.absoluteString, privacy: .public)")
                 AgentScreenDump.write(scene: window?.windowScene)

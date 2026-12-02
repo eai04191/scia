@@ -24,7 +24,7 @@ enum AppIconChoice: CaseIterable {
         }
     }
 
-    /// 選ぶ行に出す絵。ビルドのたびにTools/render-app-icon-previews.shが.iconから描き出してアプリに入れる。
+    /// 選ぶ行に出す絵。ビルドのたびにTools/run render-app-icon-previewsが.iconから描き出してアプリに入れる。
     var previewImage: UIImage? {
         UIImage(named: "\(alternateIconName ?? "AppIcon")Preview")
     }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// バージョン、ビルド番号、ビルド元のブランチとcommit、ビルドした日時。ブランチ、commit、日時は、Tools/embed-build-info.shがビルド時にInfo.plistへ書き込む。
+/// バージョン、ビルド番号、ビルド元のブランチとcommit、ビルドした日時。ブランチ、commit、日時は、Tools/run embed-build-infoがビルド時にInfo.plistへ書き込む。
 struct BuildInfo {
     let version: String
     /// App Store Connectに出るビルド番号。`make archive`ではアーカイブしたUTCの日時、ほかのビルドではproject.ymlの値になる。

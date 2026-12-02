@@ -172,7 +172,7 @@ enum AppDependencies {
     /// Macでは、ソフトウェアキーボードがなく、書き始めても投稿欄がその場で広がって選択した位置にボタンが来るので、既定で折りたたまない。
     static let settings: AppSettings = {
         let keepsComposeBarOpen = ProcessInfo.processInfo.isiOSAppOnMac
-        // Scia Tryで、設定の保存の形がmainと違うbranchのビルドだけが持つ（Tools/embed-build-info.sh、docs/settings-storage.md）。
+        // Scia Tryで、設定の保存の形がmainと違うbranchのビルドだけが持つ（Tools/run embed-build-info、docs/settings-storage.md）。
         let storage = (Bundle.main.object(forInfoDictionaryKey: "SciaSettingsStorage") as? String).flatMap { $0.isEmpty ? nil : $0 }
         #if DEBUG
         return AppSettings(defaults: isolatedDefaults ?? .standard, keepsComposeBarOpenByDefault: keepsComposeBarOpen, settingsStorage: storage)

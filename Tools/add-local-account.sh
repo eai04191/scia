@@ -74,5 +74,5 @@ import sys, urllib.parse
 instance, token, client_id, client_secret = sys.argv[1:5]
 print("scia-debug://add-account?" + urllib.parse.urlencode({"instance": instance, "token": token, "client_id": client_id, "client_secret": client_secret}))
 ' "$instance" "$token" "$client_id" "$client_secret")
-"$(dirname "$0")/sim.sh" open "$device" "$url"
+"$(dirname "$0")/run" sim open "$device" "$url"
 echo "add-local-account: $username を $device に送った"

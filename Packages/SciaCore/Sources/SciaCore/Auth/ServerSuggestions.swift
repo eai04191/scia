@@ -25,7 +25,7 @@ public struct ServerSuggestions: Sendable {
         return instance.port.map { "\(host):\($0)" } ?? host
     }
 
-    /// FediDBのデータセットから`Tools/update-known-servers.sh`で作ったサーバーのリストを読む。
+    /// FediDBのデータセットから`Tools/run update-known-servers`で作ったサーバーのリストを読む。
     public static func loadKnownDomains() throws -> [String] {
         guard let url = Bundle.module.url(forResource: "known-servers", withExtension: "txt") else {
             throw LoadError.missingResource

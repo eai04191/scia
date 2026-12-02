@@ -4,7 +4,7 @@ DERIVED_DATA := DerivedData
 SIM_DESTINATION ?= generic/platform=iOS Simulator
 # 端末を決めないビルドは、既定ではシミュレーターの全アーキテクチャ（arm64とx86_64）を作る。このMacで動く分だけにして、コンパイルを半分にする
 SIM_ARCH ?= $(shell uname -m)
-# 同じDerivedDataを使うDebugのビルドには、すべてコンパイルキャッシュの設定を渡す（Config/Cache.xcconfig）。Tools/system-ui-check.shにも渡す
+# 同じDerivedDataを使うDebugのビルドには、すべてコンパイルキャッシュの設定を渡す（Config/Cache.xcconfig）。Tools/run system-ui-checkにも渡す
 # パッケージのターゲットはworktreeのScia.xcodeprojをカレントにしてコンパイルし、Cache.xcconfigのprefix mappingはその場所を置き換えないので、worktreeのルートも置き換える。置き換えないと、ほかのworktreeが溜めたパッケージのコンパイルに当たらない。xcconfigにはパッケージのターゲットからworktreeのルートを指す設定がないので、ここで渡す
 # 値はXcodeがStringListとして空白で分けるので、二重引用符で囲み、シェルが分けないよう一重引用符で囲む
 CACHE_XCCONFIG := -xcconfig Config/Cache.xcconfig 'SWIFT_OTHER_PREFIX_MAPPINGS="$(CURDIR)=/^wt"' 'CLANG_OTHER_PREFIX_MAPPINGS="$(CURDIR)=/^wt"'
@@ -19,78 +19,86 @@ generate:
 ## アプリの名前、謝辞、第三者のライセンス、Scia自身のリンクは、JSONだけを編集する。書き出したものは直接編集せず、JSONと一緒にcommitする。合っているかはmake checkが調べる
 ## JSONのcontactは、クラッシュした投稿の報告の宛先（メールとMastodonのハンドル）
 app-info:
-	python3 Tools/generate-app-info.py
+	Tools/run generate-app-info
 
 ## 書き出したものがConfig/app-info.jsonと合っているかを調べる
 check-app-info:
-	python3 Tools/generate-app-info.py --check
+	Tools/run generate-app-info --check
 
 ## 設定の保存の形（Packages/SciaCore/Proto）からSwiftのコードを生成する。.protoを変えたら走らせ、生成したコードと一緒にcommitする（docs/settings-storage.md）
 ## 生成のプラグインは、SciaCoreが固定した版のswift-protobufからビルドする
 PROTO_DIR := Packages/SciaCore/Proto
 PROTO_OUT := Packages/SciaCore/Sources/SciaCore/Settings/Generated
 proto:
-	@Tools/proto.sh generate $(PROTO_DIR) $(PROTO_OUT)
+	@Tools/run proto generate $(PROTO_DIR) $(PROTO_OUT)
 
 ## .protoの書き方と、生成したコードが.protoと合っているかを調べる
 check-proto:
-	@Tools/proto.sh check $(PROTO_DIR) $(PROTO_OUT)
+	@Tools/run proto check $(PROTO_DIR) $(PROTO_OUT)
 
 ## プリセットの設定のキーの登録（SettingKeyRegistry）から、キーと種類と選べる値の一覧（Packages/SciaCore/Tests/SciaCoreTests/Fixtures/setting-keys.json）を書き出す。登録を変えたら走らせてcommitする
 setting-keys:
 	cd Packages/SciaCore && SCIA_WRITE_SETTING_KEYS=1 swift test --quiet --filter SettingKeyListTests
 
-## 設定の保存の形をローカルのmainと比べ、互換を壊す変更を落とす。make check、make check-testの入口（Tools/test-dispatch.sh）が手元で走らせる
+## 設定の保存の形をローカルのmainと比べ、互換を壊す変更を落とす。make check、make check-testの入口（Tools/run test-dispatch）が手元で走らせる
 check-settings-compat:
-	@Tools/check-settings-compat.sh
+	@Tools/run compare-settings-main
 
-## mainと比べる検査（Tools/check-settings-compat.py）の、壊す変更を見つけ、足すだけの変更を通すことのテスト
+## mainと比べる検査（Tools/run check-settings-compat）の、壊す変更を見つけ、足すだけの変更を通すことのテスト
 test-settings-compat:
-	python3 Tools/check-settings-compat.py --self-test
+	Tools/run check-settings-compat --self-test
 
 ## .swiftlint.ymlとTools/SciaLintの規則に反する書き方を検出する。swiftlintはbrew install swiftlintで入れる
 ## 設定を明示しないと、worktreeでは親のディレクトリにある元のcheckoutの.swiftlint.ymlも重ねて読み、そちらにない規則が外れる
-## 呼び出しや文字列の補間の形で決まる規則は、構文木で調べるTools/SciaLintで検出する。規則はTools/SciaLint/Sources/SciaLintRules/Rule.swiftのLinter.rulesにある。Releaseでビルドしたものを使い回す（Tools/scia-lint-tool.sh）
-## 書き直した造語は、Tools/check-coined-words.pyで検出する。語と、同じ綴りで別の意味の語は、Tools/coined-words.jsonにある
-## Markdownの文の頭の短い主題のすぐあとの読点（「成功は、」）は、Tools/check-pause-comma.pyで検出する
+## 呼び出しや文字列の補間の形で決まる規則は、構文木で調べるTools/SciaLintで検出する。規則はTools/SciaLint/Sources/SciaLintRules/Rule.swiftのLinter.rulesにある。Releaseでビルドしたものを使い回す（Tools/run scia-lint-tool）
+## 書き直した造語は、Tools/run check-coined-wordsで検出する。語と、同じ綴りで別の意味の語は、Tools/coined-words.jsonにある
+## Markdownの文の頭の短い主題のすぐあとの読点（「成功は、」）は、Tools/run check-pause-commaで検出する
 lint:
 	swiftlint lint --quiet --config .swiftlint.yml
-	Tools/scia-lint-tool.sh run scia-lint .
-	python3 Tools/check-device-cutouts.py
-	python3 Tools/check-coined-words.py
-	python3 Tools/check-pause-comma.py
-	python3 Tools/check-symbol-data.py
+	Tools/run scia-lint-tool run scia-lint .
+	Tools/run check-device-cutouts
+	Tools/run check-coined-words
+	Tools/run check-pause-comma
+	Tools/run check-symbol-data
 	@# macOSのbashは、UTF-8のロケールで変数名の直後の非ASCII文字を変数名の続きと読むので、${name}の形で区切る
 	@git ls-files -z -- '*.sh' Makefile Tools/git-hooks | xargs -0 perl -Mutf8 -CSD -ne 'next if /^\s*@?#/; if (/(?<![\\\$$])\$$\$$?[A-Za-z_][A-Za-z0-9_]*[^\x00-\x7F]/) { print "$$ARGV:$$.: error: 変数名を波括弧で区切る: $$_"; $$bad = 1 } close ARGV if eof; END { exit($$bad // 0) }'
 
-## Tools/SciaLintの規則のテストを実行する。Tools/SciaLintの中身とSwiftの版が前に通ったときと同じなら飛ばす（Tools/scia-lint-tool.sh）
+## Tools/SciaLintの規則のテストを実行する。Tools/SciaLintの中身とSwiftの版が前に通ったときと同じなら飛ばす（Tools/run scia-lint-tool）
 test-lint:
-	Tools/scia-lint-tool.sh test
+	Tools/run scia-lint-tool test
 
-## 借りていない端末への命令を止めるhook（Tools/sim-lease-guard.py）の、コマンドから端末を読み取る部分のテスト
+## 借りていない端末への命令を止めるhook（Tools/run sim-lease-guard）の、コマンドから端末を読み取る部分のテスト
 test-sim-guard:
-	python3 Tools/sim-lease-guard.py --self-test
+	Tools/run sim-lease-guard --self-test
 
-## 画像を送らずに終えるターンを止めるhook（Tools/report-image-guard.py）の、ターンの読み方と止める条件のテスト
+## 画像を送らずに終えるターンを止めるhook（Tools/run report-image-guard）の、ターンの読み方と止める条件のテスト
 test-report-image-guard:
-	python3 Tools/report-image-guard.py --self-test
+	Tools/run report-image-guard --self-test
 
-## TestFlightのWhat to Testを書き出す部分（Tools/what-to-test.py）の、件名の選び方と文字数の収め方のテスト
+## TestFlightのWhat to Testを書き出す部分（Tools/run what-to-test）の、件名の選び方と文字数の収め方のテスト
 test-what-to-test:
-	python3 Tools/what-to-test.py --self-test
+	Tools/run what-to-test --self-test
 
-## 造語の検査（Tools/check-coined-words.py）と表示の置き換え（.claude/skills/display-word-filter）の、書き直した言い方を見つけ、同じ綴りで別の意味の語を見逃すことのテスト
+## 造語の検査（Tools/run check-coined-words）と表示の置き換え（.claude/skills/display-word-filter）の、書き直した言い方を見つけ、同じ綴りで別の意味の語を見逃すことのテスト
 test-coined-words:
-	python3 Tools/check-coined-words.py --self-test
+	Tools/run check-coined-words --self-test
 	node --test Tools/tests/display-word-filter.test.mjs
 
-## 読点の検査（Tools/check-pause-comma.py）の、間を作るだけの読点を見つけ、残す読点を見逃すことのテスト
+## 読点の検査（Tools/run check-pause-comma）の、間を作るだけの読点を見つけ、残す読点を見逃すことのテスト
 test-pause-comma:
-	python3 Tools/check-pause-comma.py --self-test
+	Tools/run check-pause-comma --self-test
 
 ## ClaudeとCodexのsim操作のガード、端末の貸し借り、マージキューを一時リポジトリで検証する
 test-agent-workflow:
-	PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s Tools/tests -p 'test_agent_workflow.py'
+	go -C Tools test ./internal/sim ./internal/guards ./internal/mergequeue ./internal/checkstamp ./internal/checklogged ./internal/steptime ./internal/testdispatch ./internal/remoteworker
+
+.PHONY: test-tools
+## Goのツールを型検査・テストし、整形と静的検査を通す
+test-tools:
+	@test -z "$$(gofmt -l Tools/cmd Tools/internal)" || { gofmt -l Tools/cmd Tools/internal; exit 1; }
+	go -C Tools test ./...
+	go -C Tools vet ./...
+	node --test Tools/tests/display-word-filter.test.mjs
 
 ## SciaCoreのユニットテストをmacOS上で実行する（シミュレーター不要）
 TEST_LOGS := $(abspath $(DERIVED_DATA)/test-logs)
@@ -116,10 +124,10 @@ test-release:
 	swift test --package-path Packages/MemoryCache -c release -Xswiftc -enable-testing $(RELEASE_WARNING_FLAGS) --quiet
 
 ## アプリをシミュレーター向けに、Releaseで、警告をエラーとして扱ってビルドする。project.ymlはReleaseで警告を止めないので、Releaseにしかない警告はこれで見つける
-## 警告をエラーとして扱っても止まらない警告（Tools/check-warnings.shの冒頭）は、ビルドのあとに診断ファイルを読んで見つける
+## 警告をエラーとして扱っても止まらない警告（Tools/run check-warningsの冒頭）は、ビルドのあとに診断ファイルを読んで見つける
 build-release-strict: generate
 	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -configuration Release -destination '$(SIM_DESTINATION)' -derivedDataPath $(DERIVED_DATA) ARCHS=$(SIM_ARCH) SWIFT_TREAT_WARNINGS_AS_ERRORS=YES build
-	Tools/check-warnings.sh $(DERIVED_DATA) $(SIM_ARCH) Release
+	Tools/run check-warnings $(DERIVED_DATA) $(SIM_ARCH) Release
 
 ## アプリをシミュレーター向けにビルドする
 build: generate
@@ -127,32 +135,32 @@ build: generate
 
 ## make buildのあとに残ったアプリのSwiftの警告を、差分ビルドで作り直さなかったファイルの分も含めて検出する
 warnings: build
-	Tools/check-warnings.sh $(DERIVED_DATA) $(SIM_ARCH)
+	Tools/run check-warnings $(DERIVED_DATA) $(SIM_ARCH)
 
 ## シミュレーター上でschemeのテストを実行する
-## 貸し借りする端末（Scia 1〜、Scia iPad 1〜、Scia Duo）をSIMで指定するときは、このworktreeが借りている端末だけを受け付ける（Tools/sim.sh leased）
-## 端末のiOSの版で初めて走らせたときは、UIKitの公開されていない作りに頼る部分のUIテスト（SciaSystemUITests）も走らせる（Tools/system-ui-check.sh）
+## 貸し借りする端末（Scia 1〜、Scia iPad 1〜、Scia Duo）をSIMで指定するときは、このworktreeが借りている端末だけを受け付ける（Tools/run sim leased）
+## 端末のiOSの版で初めて走らせたときは、UIKitの公開されていない作りに頼る部分のUIテスト（SciaSystemUITests）も走らせる（Tools/run system-ui-check）
 ## 通ったら、確かめた作業ツリーの中身を記録する
-## ONLYにテストの識別子（空白区切りで複数）を渡すと、それだけを走らせる。手元で走り、SIMを省くとこのworktreeが借りている端末（Tools/sim.sh acquire）を使うので、先に借りる。全部は走らせていないので、SciaSystemUITestsも走らせず、通っても中身を記録しない
+## ONLYにテストの識別子（空白区切りで複数）を渡すと、それだけを走らせる。手元で走り、SIMを省くとこのworktreeが借りている端末（Tools/run sim acquire）を使うので、先に借りる。全部は走らせていないので、SciaSystemUITestsも走らせず、通っても中身を記録しない
 ## 失敗時の診断の収集は止める。集めると、simctl diagnoseが応答を待って600秒のタイムアウトまで止まるため
 ## 例: make test
 ## 例: make test ONLY='SciaTests/LinkLabelTests SciaTests/TimelineNoticeTests/progressGainingDigitWidensWithAnimation()'
 ## 例: make test SIM='iPhone 16 Pro'
 TEST_TREE := $(DERIVED_DATA)/test-tree
 TEST_ARGS = -project $(PROJECT) -scheme $(SCHEME) -destination 'platform=iOS Simulator,name=$(SIM)' -derivedDataPath $(DERIVED_DATA) $(CACHE_XCCONFIG) -collect-test-diagnostics never
-## 決めた端末をSIMに入れて呼び直す。テストの間ずっと、処理の引数に端末の名前が残り、Tools/sim.sh busyが使っている処理として見つけられるようにするため
+## 決めた端末をSIMに入れて呼び直す。テストの間ずっと、処理の引数に端末の名前が残り、Tools/run sim busyが使っている処理として見つけられるようにするため
 ## SIMもONLYもなければ、テストを任せる別のMacと手元の、空いている枠で走らせるので、端末は借りなくてよい（docs/test-dispatch.md）。手元ではtest-here
 test:
-	@Tools/test-dispatch.sh dispatch test '$(SIM)' '$(ONLY)'
+	@Tools/run test-dispatch dispatch test '$(SIM)' '$(ONLY)'
 
 ## 手元の端末で走らせる
 test-here: generate
-	@sim=$$(Tools/sim.sh leased '$(SIM)') && $(MAKE) --no-print-directory test-on-sim SIM="$$sim"
+	@sim=$$(Tools/run sim leased '$(SIM)') && $(MAKE) --no-print-directory test-on-sim SIM="$$sim"
 
 ## make testから、走らせる端末を決めたあとに呼ぶ。直接は走らせない
 test-on-sim:
-	@mkdir -p $(DERIVED_DATA) && Tools/check-stamp.sh tree > $(TEST_TREE)
-	@# アクセシビリティの要素を作る設定（Tools/sim.sh dumpが入れる）を切る。アプリは起動時にこの設定を読むので、端末の前の状態でテストの結果が変わらないよう、テストのアプリを起動する前に揃える
+	@mkdir -p $(DERIVED_DATA) && Tools/run check-stamp tree > $(TEST_TREE)
+	@# アクセシビリティの要素を作る設定（Tools/run sim dumpが入れる）を切る。アプリは起動時にこの設定を読むので、端末の前の状態でテストの結果が変わらないよう、テストのアプリを起動する前に揃える
 	xcrun simctl spawn '$(SIM)' defaults write com.apple.Accessibility ApplicationAccessibilityEnabled -bool false
 	@# キーボードの描画のログ（UIKBRenderingLog）だけを切る。全体を走らせると10万行ほど出て、テストの出力を埋めるため。
 	@# アプリのログは切らない。落ちた回のxcresultに標準出力として残り、テストの失敗の前後に何が起きたかを読めるようにするため
@@ -160,26 +168,26 @@ test-on-sim:
 ifneq ($(strip $(ONLY)),)
 	xcodebuild $(TEST_ARGS) test $(foreach t,$(ONLY),'-only-testing:$(t)')
 else
-	Tools/step-time.sh run build-for-testing xcodebuild $(TEST_ARGS) build-for-testing
+	Tools/run step-time run build-for-testing xcodebuild $(TEST_ARGS) build-for-testing
 	@# SciaCoreTestsとTextKit2LabelTestsはアプリの中で走らないので、まとめてSciaTestsと同じ端末で同時に走らせる。SciaTestsがアプリを入れて起動する15秒ほどの間に、ほぼ走り終える。
 	@# 止められたら、どちらのxcodebuildも止めて終わるのを待つ。前で走らせると、シェルはそれが終わるまで止める合図を扱わないので、どちらも後ろで走らせて待つ
-	@# Tools/watch-tests.shが、負荷と、なかなか終わらないSciaCoreのテストのスタックをtest-logs/watch-<時刻>に残す。Xcodeの結果のファイルは古いものから消えるので、落ちた回の分は、負荷の記録と一緒にtest-logs/failed-<時刻>にコピーする。取っている途中のスタックが欠けないよう、止めたあとに終わりを待ってからコピーする。別のMacで走った回は、このフォルダーだけが手元に届く
+	@# Tools/run watch-testsが、負荷と、なかなか終わらないSciaCoreのテストのスタックをtest-logs/watch-<時刻>に残す。Xcodeの結果のファイルは古いものから消えるので、落ちた回の分は、負荷の記録と一緒にtest-logs/failed-<時刻>にコピーする。取っている途中のスタックが欠けないよう、止めたあとに終わりを待ってからコピーする。別のMacで走った回は、このフォルダーだけが手元に届く
 	@# 結果のファイルの名前は始めた秒で決まり、同時に始めると重なるので、SciaCoreTestsの分は名前を決めて書く。出力は混ざらないよう、ファイルに書いて落ちたときだけ出す
 	@# SciaCoreTestsの分は、SciaTestsを待ってから待つので、終わった時刻を出力のファイルの更新日時から取って記録する
 	@stamp=$$(date +%Y.%m.%d_%H-%M-%S); mkdir -p $(DERIVED_DATA)/test-logs; core_log=$(DERIVED_DATA)/test-logs/SciaCore-$$stamp.log; started=$$(date +%s); \
 	stop() { kill $$core $$app $$watch 2>/dev/null; wait; echo "SciaCoreTestsとTextKit2LabelTestsの出力は$$core_log"; exit $$1; }; \
 	trap 'stop 129' HUP; trap 'stop 130' INT; trap 'stop 143' TERM; \
 	xcodebuild $(TEST_ARGS) -resultBundlePath "$(DERIVED_DATA)/Logs/Test/SciaCore-$$stamp.xcresult" -only-testing:SciaCoreTests -only-testing:TextKit2LabelTests test-without-building > "$$core_log" 2>&1 & core=$$!; \
-	Tools/watch-tests.sh "$$core_log" "$(DERIVED_DATA)/test-logs/watch-$$stamp" '$(SIM)' & watch=$$!; \
+	Tools/run watch-tests "$$core_log" "$(DERIVED_DATA)/test-logs/watch-$$stamp" '$(SIM)' & watch=$$!; \
 	xcodebuild $(TEST_ARGS) -resultBundlePath "$(DERIVED_DATA)/Logs/Test/Scia-$$stamp.xcresult" -only-testing:SciaTests test-without-building & app=$$!; \
-	wait $$app; app=$$?; Tools/step-time.sh record app-tests $$started $$app; wait $$core; core_status=$$?; Tools/step-time.sh record core-tests-on-sim $$started $$core_status $$(stat -f %m "$$core_log"); \
+	wait $$app; app=$$?; Tools/run step-time record app-tests $$started $$app; wait $$core; core_status=$$?; Tools/run step-time record core-tests-on-sim $$started $$core_status $$(stat -f %m "$$core_log"); \
 	kill $$watch 2>/dev/null; wait $$watch 2>/dev/null; \
 	if [ $$app -ne 0 ] || [ $$core_status -ne 0 ]; then failed=$(DERIVED_DATA)/test-logs/failed-$$stamp; mkdir -p "$$failed"; cp -R "$(DERIVED_DATA)/Logs/Test/SciaCore-$$stamp.xcresult" "$(DERIVED_DATA)/Logs/Test/Scia-$$stamp.xcresult" "$(DERIVED_DATA)/test-logs/watch-$$stamp" "$$failed/" 2>/dev/null; echo "失敗した回のxcresultと実行中の負荷の記録は$${failed}に残しました"; fi; \
 	if [ $$core_status -ne 0 ]; then grep -aE '✘|error:' "$$core_log" | tail -40; echo "SciaCoreTestsかTextKit2LabelTestsが落ちました。出力は$$core_log"; else grep -a 'Test run with' "$$core_log"; fi; \
 	[ $$app -eq 0 ] && [ $$core_status -eq 0 ]
-	Tools/step-time.sh run system-ui Tools/system-ui-check.sh '$(SIM)' $(DERIVED_DATA) $(CACHE_XCCONFIG)
-	@Tools/check-stamp.sh record test "$$(cat $(TEST_TREE))"
-	@Tools/keep-checked-app.sh "$$(cat $(TEST_TREE))" $(DERIVED_DATA)
+	Tools/run step-time run system-ui Tools/run system-ui-check '$(SIM)' $(DERIVED_DATA) $(CACHE_XCCONFIG)
+	@Tools/run check-stamp record test "$$(cat $(TEST_TREE))"
+	@Tools/run keep-checked-app "$$(cat $(TEST_TREE))" $(DERIVED_DATA)
 endif
 
 ## シミュレーターのハードウェアキーボードを外してソフトウェアキーボードを出す（KEYBOARD=hardwareで再接続する）
@@ -187,7 +195,7 @@ endif
 ## 例: make sim-keyboard
 KEYBOARD ?= software
 sim-keyboard:
-	@sim=$$(Tools/sim.sh leased '$(SIM)') && swift Tools/sim-keyboard.swift "$$sim" $(KEYBOARD)
+	@sim=$$(Tools/run sim leased '$(SIM)') && swift Tools/sim-keyboard.swift "$$sim" $(KEYBOARD)
 
 ## シナリオの端末に入れるSciaを、Release構成でビルドする。デバッグ版はホームにデバッグメニューのボタンを出し、使う人が触らない画面に入れてしまうため
 SCENARIO_APP := $(DERIVED_DATA)/Build/Products/Release-iphonesimulator/Scia.app
@@ -197,17 +205,17 @@ scenario-build: generate
 ## 初めて使う人として触るエージェントのための、外へ出ないMastodonと専用の端末（Scia Scenario）を用意する。何度走らせても同じ状態になる
 ## Mastodonのデータは毎回、流し込んでyouでログインした直後のスナップショットに戻す。DockerとAXe（brew install cameroncooke/axe/axe）が要る
 scenario-setup: scenario-build
-	Tools/scenario/setup.sh '$(SCENARIO_APP)'
+	Tools/run scenario-setup '$(SCENARIO_APP)'
 
 ## 1人分を始める前に、Mastodonのデータをスナップショットに戻し、専用の端末のSciaを入れ直す。Keychainは残すので、youでログインした状態から始まる
 scenario-reset: scenario-build
-	Tools/scenario/reset.sh '$(SCENARIO_APP)'
+	Tools/run scenario-reset '$(SCENARIO_APP)'
 
 ## 1人分を走らせる。リセットしてから、何も知らないエージェントをPERSONAの役で初めて使う人として触らせ、報告を~/scia-scenario/runs/に残す
 ## 役はTools/scenario/personas/にある。claude -pを使うので、利用枠を使う
 ## 例: make scenario-run PERSONA=literal
 scenario-run: scenario-build
-	Tools/scenario/run.sh '$(SCENARIO_APP)' '$(PERSONA)'
+	Tools/run scenario-run '$(SCENARIO_APP)' '$(PERSONA)'
 
 ## 実機向けのReleaseビルドをアーカイブする。署名のチームはConfig/Local.xcconfigのDEVELOPMENT_TEAMから読む
 ## App Store Connectは、同じバージョンで前に上げたものより大きいビルド番号しか受け付けないため、ビルド番号をアーカイブしたUTCの日時（例: 20261103.124500）にする
@@ -219,9 +227,9 @@ archive: generate
 	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -configuration Release -destination 'generic/platform=iOS' -derivedDataPath $(DERIVED_DATA) -archivePath $(ARCHIVE) -allowProvisioningUpdates $(APPLE_AUTH) CURRENT_PROJECT_VERSION=$$(date -u +%Y%m%d.%H%M%S | sed -E 's/\.0+([0-9])/.\1/') archive
 
 ## アーカイブしてApp Store Connectへ上げる。処理が終わるとTestFlightに出る
-## 出せるのは、ローカルのmainの先端で、作業ツリーに変更がないときだけ（Tools/testflight-guard.sh）
+## 出せるのは、ローカルのmainの先端で、作業ツリーに変更がないときだけ（Tools/run testflight-guard）
 testflight:
-	@Tools/testflight-guard.sh
+	@Tools/run testflight-guard
 	@$(MAKE) --no-print-directory archive
 	xcodebuild -exportArchive -archivePath $(ARCHIVE) -exportOptionsPlist Config/ExportOptions.plist -exportPath $(DERIVED_DATA)/export -allowProvisioningUpdates $(APPLE_AUTH)
 
@@ -235,12 +243,12 @@ testflight-external:
 SCENARIO ?= StreamingDemoUITests/testStreamingDemo
 OUT ?= $(DERIVED_DATA)/promo.mp4
 promo: generate
-	Tools/promo-record.sh '$(SIM)' $(SCENARIO) '$(OUT)'
+	Tools/run promo-record '$(SIM)' $(SCENARIO) '$(OUT)'
 
 ## READMEのスクリーンショットを、シナリオのUIテストを走らせて撮り、docs/imagesに書き出す（docs/promo-video.md）。撮り直したらcommitする
 ## 例: make readme-screenshots SIM='Scia 1'
 readme-screenshots: generate
-	Tools/readme-screenshots.sh '$(SIM)'
+	Tools/run readme-screenshots '$(SIM)'
 
 ## READMEに載せるアイコンの絵を、.iconから描き出す。アイコンを変えたら描き出し直してcommitする
 ## ライトはふだんの描き分け、ダークはホーム画面のダークモードと同じ描き分けにする。128ptで出すので、App Storeのアイコンと同じ1024pxで描き出し、劣化なしのWebPにする
@@ -257,7 +265,7 @@ readme-icons:
 
 ## ログイン画面の補完に使うサーバーのリストを、FediDBのデータセットから作り直す。GitHub Actionsが週1回走らせてPRにする
 update-known-servers:
-	Tools/update-known-servers.sh
+	Tools/run update-known-servers
 
 ## 変更を報告する前に通すべき検証
 ## 通ったら、確かめた作業ツリーの中身を記録する
@@ -266,17 +274,17 @@ update-known-servers:
 ## テストを任せる別のMacと手元の、空いている枠で走らせる（docs/test-dispatch.md）。手元ではcheck-here
 CHECK_TREE := $(DERIVED_DATA)/check-tree
 check:
-	@Tools/test-dispatch.sh dispatch check '' ''
+	@Tools/run test-dispatch dispatch check '' ''
 
 check-here:
-	@mkdir -p $(DERIVED_DATA) && Tools/check-stamp.sh tree > $(CHECK_TREE)
+	@mkdir -p $(DERIVED_DATA) && Tools/run check-stamp tree > $(CHECK_TREE)
 	@$(MAKE) --no-print-directory check-steps
-	@Tools/check-stamp.sh record check "$$(cat $(CHECK_TREE))"
-	@Tools/keep-checked-app.sh "$$(cat $(CHECK_TREE))" $(DERIVED_DATA)
+	@Tools/run check-stamp record check "$$(cat $(CHECK_TREE))"
+	@Tools/run keep-checked-app "$$(cat $(CHECK_TREE))" $(DERIVED_DATA)
 
 ## lint、SciaCoreのテスト、キャッシュのパッケージのテスト、lintの規則のテスト、アプリのビルドは互いを待たないので、並べて走らせる。いちばん長いアプリのビルドを先に始める。
-## 出力が混ざるので、lintとテストは対象ごとのログに書き、全部終わってから、落ちた対象だけ見出しを付けてその出力を出す（Tools/check-logged.sh）
-CHECK_TESTS := test-core test-memory-cache test-lint test-sim-guard test-report-image-guard test-what-to-test test-coined-words test-pause-comma test-agent-workflow check-app-info check-proto test-settings-compat
+## 出力が混ざるので、lintとテストは対象ごとのログに書き、全部終わってから、落ちた対象だけ見出しを付けてその出力を出す（Tools/run check-logged）
+CHECK_TESTS := test-core test-memory-cache test-lint test-tools check-app-info check-proto
 CHECK_LOGS := $(DERIVED_DATA)/check-logs
 check-steps:
 	@rm -rf $(CHECK_LOGS)
@@ -286,15 +294,15 @@ check-steps:
 ## アプリのビルドが書いたインデックスで、読む型（AppearanceReads）の使わないプロパティを、型まで突き合わせて探す（Tools/SciaLintのscia-index-lint）。
 ## ビルドしてから走らせる。make checkとmake check-testは、アプリのビルドのあとに走らせる
 index-lint:
-	Tools/scia-lint-tool.sh run scia-index-lint . $(DERIVED_DATA)/Index.noindex/DataStore
+	Tools/run scia-lint-tool run scia-index-lint . $(DERIVED_DATA)/Index.noindex/DataStore
 
 logged-%:
-	@Tools/check-logged.sh $(CHECK_LOGS) $* $(MAKE) --no-print-directory $*
+	@Tools/run check-logged $(CHECK_LOGS) $* $(MAKE) --no-print-directory $*
 
 ## make checkとmake testを両方走らせる。アプリのビルドと警告の検査を済ませてから、checkの残り（lintとmacOSのテスト）をmake testと同時に走らせる。
 ## 同時に走らせるとmake testは1割ほど遅くなるが、checkの残りの40〜50秒がmake testの裏に隠れるので、続けて走らせるより30秒ほど早く終わる。
 ## 端末の選び方はmake testと同じ。通ったものだけ、確かめた作業ツリーの中身を記録する（make testの分はmake testが記録する）。
-## checkの残りの出力は、make testの出力と混ざらないようファイルに書き、落ちたときだけ、落ちた対象の見出しの付いた出力（Tools/check-logged.sh）を出す。
+## checkの残りの出力は、make testの出力と混ざらないようファイルに書き、落ちたときだけ、落ちた対象の見出しの付いた出力（Tools/run check-logged）を出す。
 ## 止められたら、どちらも止めて終わるのを待つ。前で走らせると、シェルはそれが終わるまで止める合図を扱わないので、どちらも後ろで走らせて待つ。
 ## makeは止める合図を子に回さないので、どちらもset -mで別のプロセスグループにして起動し、グループごと止める。子のmakeだけを止めると、その先のmake test-on-simやxcodebuildが残る
 CHECK_REST_LOG := $(DERIVED_DATA)/check-rest.log
@@ -302,21 +310,21 @@ CHECK_REST_STATUS := $(DERIVED_DATA)/check-rest-status
 TEST_STATUS := $(DERIVED_DATA)/test-status
 ## SIMもONLYもなければ、テストを任せる別のMacと手元の、空いている枠で走らせる（docs/test-dispatch.md）。手元ではcheck-test-here
 check-test:
-	@Tools/test-dispatch.sh dispatch check-test '$(SIM)' '$(ONLY)'
+	@Tools/run test-dispatch dispatch check-test '$(SIM)' '$(ONLY)'
 
 check-test-here: generate
-	@mkdir -p $(DERIVED_DATA) && Tools/check-stamp.sh tree > $(CHECK_TREE)
-	@Tools/step-time.sh run warnings $(MAKE) --no-print-directory warnings
+	@mkdir -p $(DERIVED_DATA) && Tools/run check-stamp tree > $(CHECK_TREE)
+	@Tools/run step-time run warnings $(MAKE) --no-print-directory warnings
 	@$(MAKE) --no-print-directory index-lint
 	@rm -rf $(CHECK_REST_STATUS) $(TEST_STATUS) $(CHECK_LOGS); \
 	stop() { kill -TERM -- -$$rest -$$tests 2>/dev/null; wait; exit $$1; }; \
 	trap 'stop 129' HUP; trap 'stop 130' INT; trap 'stop 143' TERM; \
 	set -m; \
-	Tools/step-time.sh run check-rest $(MAKE) --no-print-directory -j4 logged-lint $(addprefix logged-,$(CHECK_TESTS)) > $(CHECK_REST_LOG) 2>&1 & rest=$$!; \
-	Tools/step-time.sh run test $(MAKE) --no-print-directory test-here SIM='$(SIM)' & tests=$$!; \
+	Tools/run step-time run check-rest $(MAKE) --no-print-directory -j4 logged-lint $(addprefix logged-,$(CHECK_TESTS)) > $(CHECK_REST_LOG) 2>&1 & rest=$$!; \
+	Tools/run step-time run test $(MAKE) --no-print-directory test-here SIM='$(SIM)' & tests=$$!; \
 	set +m; \
 	wait $$tests; echo $$? > $(TEST_STATUS); wait $$rest; echo $$? > $(CHECK_REST_STATUS)
-	@if [ "$$(cat $(CHECK_REST_STATUS))" = 0 ]; then Tools/check-stamp.sh record check "$$(cat $(CHECK_TREE))"; else cat $(CHECK_LOGS)/*.failed 2>/dev/null; echo "make checkのlintかmacOSのテストが落ちました。出力は$(CHECK_REST_LOG)"; fi
+	@if [ "$$(cat $(CHECK_REST_STATUS))" = 0 ]; then Tools/run check-stamp record check "$$(cat $(CHECK_TREE))"; else cat $(CHECK_LOGS)/*.failed 2>/dev/null; echo "make checkのlintかmacOSのテストが落ちました。出力は$(CHECK_REST_LOG)"; fi
 	@[ "$$(cat $(CHECK_REST_STATUS))" = 0 ] && [ "$$(cat $(TEST_STATUS))" = 0 ]
 
 hooks:
@@ -325,10 +333,10 @@ hooks:
 
 ## 毎朝4:50に、ローカルのmainをoriginへpushするLaunchAgentを入れる。外すのはscheduled-push-uninstall
 scheduled-push:
-	Tools/scheduled-push.sh install
+	Tools/run scheduled-push install
 
 scheduled-push-uninstall:
-	Tools/scheduled-push.sh uninstall
+	Tools/run scheduled-push uninstall
 
 ## メニューの既定の並びを編集するページを、今の項目の名前と既定の並びを入れてDerivedData/menu-editor.htmlに書き出す。書き出したJSONはPackages/SciaCore/Sources/SciaCore/Settings/Resources/menu-defaults.jsonに置く
 menu-editor:

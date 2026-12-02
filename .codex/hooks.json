@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/Tools/sim-lease-guard.py\"",
+            "command": "\"$(git rev-parse --show-toplevel)/Tools/run\" sim-lease-guard",
             "timeout": 20
           }
         ]

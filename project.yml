@@ -57,21 +57,21 @@ targets:
       - sdk: AppIntents.framework
     postBuildScripts:
       - name: Embed Build Info
-        script: '"$SRCROOT/Tools/embed-build-info.sh"'
+        script: '"$SRCROOT/Tools/run" embed-build-info'
         # 入力に指定しないと、Info.plistを作る処理より先に走り、書き込んだ値が上書きされる
         inputFiles:
           - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
         # ブランチの切り替えやcommitはXcodeの入力として追えないため、毎回走らせる
         basedOnDependencyAnalysis: false
       - name: Strip Debug URL Scheme
-        script: '"$SRCROOT/Tools/strip-debug-url-scheme.sh"'
+        script: '"$SRCROOT/Tools/run" strip-debug-url-scheme'
         # 入力に指定しないと、Info.plistを作る処理より先に走り、消した登録が書き戻される
         inputFiles:
           - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
         # 消したかどうかはビルドの設定で決まり、Xcodeの入力として追えないため、毎回走らせる
         basedOnDependencyAnalysis: false
       - name: Render App Icon Previews
-        script: '"$SRCROOT/Tools/render-app-icon-previews.sh"'
+        script: '"$SRCROOT/Tools/run" render-app-icon-previews'
         inputFiles:
           - $(SRCROOT)/App/Resources/AppIcon.icon/icon.json
           - $(SRCROOT)/App/Resources/AppIcon.icon/Assets/trail.svg
@@ -80,7 +80,14 @@ targets:
           - $(SRCROOT)/App/Resources/AppIconTry.icon/icon.json
           - $(SRCROOT)/App/Resources/AppIconTry.icon/Assets/trail.svg
           - $(SRCROOT)/App/Resources/AppIconTry.icon/Assets/grid.svg
-          - $(SRCROOT)/Tools/render-preview-avatar.py
+          - $(SRCROOT)/Tools/internal/previewavatar/avatar.go
+          - $(SRCROOT)/Tools/internal/buildsteps/icons.go
+          - $(SRCROOT)/Tools/internal/tool/tool.go
+          - $(SRCROOT)/Tools/internal/tool/process.go
+          - $(SRCROOT)/Tools/cmd/render-app-icon-previews/main.go
+          - $(SRCROOT)/Tools/run
+          - $(SRCROOT)/Tools/go.mod
+          - $(SRCROOT)/Tools/go.sum
           - $(SRCROOT)/Tools/encode-preview-avatar.swift
         outputFiles:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/AppIconPreview@3x.png
@@ -130,7 +137,7 @@ targets:
         # iPhoneでは、これがないとCADisplayLinkやCAAnimationで指定したフレームレートが60Hzに抑えられる
         CADisableMinimumFrameDurationOnPhone: true
         # agentが`xcrun simctl openurl`でデバッグメニューの操作を呼ぶためのスキーム（App/Sources/Debug/DebugURL.swift）。
-        # Info.plistは構成ごとに分けられないため、DEBUGでコンパイルしないビルドでは、ビルドしたあとにTools/strip-debug-url-scheme.shで消す。
+        # Info.plistは構成ごとに分けられないため、DEBUGでコンパイルしないビルドでは、ビルドしたあとにTools/run strip-debug-url-schemeで消す。
         CFBundleURLTypes:
           # 他のアプリやショートカットから画面を開くスキーム（App/Sources/Navigation/AppURL.swift）。
           # OAuthの戻り先のnet.mizle.sciaはASWebAuthenticationSessionが受け取るため、取り合わないよう別にする。
@@ -235,7 +242,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: net.mizle.scia.uitests
         GENERATE_INFOPLIST_FILE: YES
         TEST_TARGET_NAME: Scia
-  # UIKitの公開されていない作りに頼っている部分が、シミュレーターのiOSの今の版でも動くかを確かめる。版が変わったときだけmake testから走らせる（Tools/system-ui-check.sh）
+  # UIKitの公開されていない作りに頼っている部分が、シミュレーターのiOSの今の版でも動くかを確かめる。版が変わったときだけmake testから走らせる（Tools/run system-ui-check）
   SciaSystemUITests:
     type: bundle.ui-testing
     platform: iOS

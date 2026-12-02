@@ -1,22 +1,22 @@
 # テストの振り分け
 
-`make check`、`make test`、`make check-test`は、Tailscaleでつないだ別のMacと手元のMacの、空いている枠で走らせる。手元のMacの負荷を下げるため。`make`と`Tools/merge-queue.sh`の両方が、入口の`Tools/test-dispatch.sh`を通る。別のMacで動くのは`Tools/remote-test-worker.sh`。
+`make check`、`make test`、`make check-test`は、Tailscaleでつないだ別のMacと手元のMacの、空いている枠で走らせる。手元のMacの負荷を下げるため。`make`と`Tools/run merge-queue`の両方が、入口の`Tools/run test-dispatch`を通る。別のMacで動くのは`Tools/run remote-test-worker`。
 
 `make build`と、シミュレーターを触って確かめる作業は手元で行う。
 
-通った回はそのビルドのアプリを`DerivedData/checked/Scia.app`に、確かめたtreeを`DerivedData/checked/tree`に置く（`Tools/keep-checked-app.sh`）。別のMacで通った回は、別のMacが`~/scia/apps/<依頼のID>`に残したものを入口が受け取る。手元のビルドの成果物（`Build/Products`）とは分けて置き、別のMacでビルドした中身を手元の差分ビルドに混ぜない。入口は手元の`Config/Local.xcconfig`の`DEVELOPMENT_TEAM`を別のMacへ渡し、別のMacは作業コピーの`Config/Local.xcconfig`に書いてビルドする。`application-identifier`が手元のビルドと違うと、受け取ったアプリが手元のキーチェーンのログインを読めないため。
+通った回はそのビルドのアプリを`DerivedData/checked/Scia.app`に、確かめたtreeを`DerivedData/checked/tree`に置く（`Tools/run keep-checked-app`）。別のMacで通った回は、別のMacが`~/scia/apps/<依頼のID>`に残したものを入口が受け取る。手元のビルドの成果物（`Build/Products`）とは分けて置き、別のMacでビルドした中身を手元の差分ビルドに混ぜない。入口は手元の`Config/Local.xcconfig`の`DEVELOPMENT_TEAM`を別のMacへ渡し、別のMacは作業コピーの`Config/Local.xcconfig`に書いてビルドする。`application-identifier`が手元のビルドと違うと、受け取ったアプリが手元のキーチェーンのログインを読めないため。
 
 ## 流れ
 
 `make check`と`make check-test`は、最初に手元で、設定の保存の形をローカルのmainと比べる（`make check-settings-compat`、docs/settings-storage.md）。別のMacの作業コピーにはmainがないため。
 
-1. 順番待ちのチケットを取る。`Tools/merge-queue.sh`は、待たせるとmainへ入れる処理の全体が止まるので、列の先頭に並ぶ
+1. 順番待ちのチケットを取る。`Tools/run merge-queue`は、待たせるとmainへ入れる処理の全体が止まるので、列の先頭に並ぶ
 2. チケットが先頭になるまで待つ
 3. 別のMacに依頼する。受け付けられたらチケットを外し、次の依頼に番を譲る
 4. 断られたか届かなければ、手元の枠を取る。取れたらチケットを外して手元で走らせる
 5. どちらも空いていなければ、5秒おいて3から試し直す
 
-枠は、別のMacが`SCIA_REMOTE_SIMS`の端末の数、手元が2（`Tools/test-dispatch.sh`の`LOCAL_SLOTS`）。
+枠は、別のMacが`SCIA_REMOTE_SIMS`の端末の数、手元が2（`Tools/run test-dispatch`の`LOCAL_SLOTS`）。
 
 落ちたテストはもう一方の枠で走らせ直さない。
 
@@ -41,7 +41,7 @@
 
 落ちた回のxcresultと出力の全文は、別のMacの`~/scia/results/<依頼のID>`に移し、入口が手元の`DerivedData/test-logs`へ受け取って別のMacの分を消す。xcresultは`failed-<時刻>`、出力の全文は`remote-output-<依頼のID>`に入る。受け取れなければ別のMacに7日残る。
 
-`make check`で並べて走らせるlintとmacOSのテストは、対象ごとに`DerivedData/check-logs/<対象>.log`へ書く。落ちた対象は`==== 落ちた: <対象>`から`==== ここまで: <対象>`の間に、ログ全体から選んだ失敗の行とログの末尾を入れた区間を`<対象>.failed`に書き、並べた対象が全部終わってから出す（`Tools/check-logged.sh`）。別のMacもこの間の行をそのまま返す。
+`make check`で並べて走らせるlintとmacOSのテストは、対象ごとに`DerivedData/check-logs/<対象>.log`へ書く。落ちた対象は`==== 落ちた: <対象>`から`==== ここまで: <対象>`の間に、ログ全体から選んだ失敗の行とログの末尾を入れた区間を`<対象>.failed`に書き、並べた対象が全部終わってから出す（`Tools/run check-logged`）。別のMacもこの間の行をそのまま返す。
 
 ## 手元の端末
 
@@ -65,7 +65,7 @@ SCIA_REMOTE_SIMS=('Scia Remote 1' 'Scia Remote 2')
 
 ## 別のMacの準備
 
-- XcodeとiOSランタイムの版を手元と揃え、`brew install xcodegen swiftlint mobai-app/tap/simslim`で入れる
+- XcodeとiOSランタイムの版を手元と揃え、`brew install xcodegen swiftlint go mobai-app/tap/simslim`で入れる。Goは1.25以降を使う
 - テスト専用の通常ユーザー`runner`を作り、手元の公開鍵を`authorized_keys`に登録する
 - `/etc/ssh/sshd_config.d/000-scia.conf`を次の内容で置いてから、「リモートログイン」をオンにして`runner`だけを許可する
 

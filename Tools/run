@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+name=${1:?usage: Tools/run <name> [arguments...]}
+shift
+case "$name" in
+    ''|*[!a-z0-9-]*) echo "error: invalid tool name: $name" >&2; exit 1 ;;
+esac
+root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+export SCIA_TOOLS_ROOT="$root"
+export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+CGO_ENABLED=0 go -C "$root/Tools" build -o "$root/DerivedData/tools/$name" "./cmd/$name"
+exec "$root/DerivedData/tools/$name" "$@"

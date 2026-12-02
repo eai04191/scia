@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 import VideoToolbox
 
 /// 設定の見本の投稿に出す画像。アプリのアイコンの絵から作る。
-/// 見本のアバターと絵文字には、ビルドで書き出した角まで絵の詰まった四角の絵と、その軌跡がうねる動画（Tools/render-preview-avatar.py）を使う。
+/// 見本のアバターと絵文字には、ビルドで書き出した角まで絵の詰まった四角の絵と、その軌跡がうねる動画（Tools/run render-preview-avatar）を使う。
 /// ホーム画面と同じ角丸で切り抜かれたアイコンの絵（`AppIconPreview`）では、アバターの形と角の丸さの設定で切り抜いたときに、角に透明な部分と縁の線が残るため。
 /// 見本のアバターとカードは画像をURLから読むため、画像のPNGをメモリに持ち、このアプリだけのスキームのURLを渡す。
 /// 画像のストアは、このURLを通信に送らずに`data(for:)`から読む。通信の層はhttpとhttps以外を送らないため（docs/network.md）、ファイルに書いて`file:`のURLを渡すと読めない。
@@ -152,7 +152,7 @@ enum PreviewImages {
     }
 }
 
-/// 見本の投稿者のアバターと絵文字の、アニメーション版。アプリに入れた動画（Tools/render-preview-avatar.py）をコマに展開し、APNGにまとめる。
+/// 見本の投稿者のアバターと絵文字の、アニメーション版。アプリに入れた動画（Tools/run render-preview-avatar）をコマに展開し、APNGにまとめる。
 /// 見本の画像は、タイムラインのアバターと絵文字と同じ画像のストアで描くため、動く画像のデータにする必要がある。APNGのままアプリに入れると約4MBになるので、動画で入れる。
 /// SE3では展開に0.04秒、APNGにまとめるのに0.36秒ほどかかるため、メインスレッドの外で作る。
 enum AnimatedPreviewAvatar {
