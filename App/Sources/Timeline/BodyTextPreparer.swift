@@ -181,25 +181,37 @@ final class BodyTextPreparer {
         guard worker == nil else { return }
         // 作っている間は持ち主を持たない。タイムラインが閉じられたら、作り終えたものは捨てて止まる。
         worker = Task(.withoutRequests) { [weak self] in
-            work: while !Task.isCancelled, let work = self?.nextWork() {
-                switch work {
-                case .body(let request):
-                    let entry = await Self.make(request)
-                    guard !Task.isCancelled else { break work }
-                    self?.store(entry, for: request.id)
-                case .writingDirections(let status):
-                    await Self.guessLinkCardDirections(of: status)
+            await withTaskGroup(of: String.self) { group in
+                var running: Set<String> = []
+                while !Task.isCancelled {
+                    while running.count < 4, let work = self?.nextWork(excluding: running) {
+                        running.insert(work.key)
+                        group.addTask(priority: .utility) { [weak self] in
+                            switch work {
+                            case .body(let request):
+                                let entry = await Self.make(request)
+                                if !Task.isCancelled { await self?.store(entry, for: request.id) }
+                            case .writingDirections(let status):
+                                await Self.guessLinkCardDirections(of: status)
+                            }
+                            return work.key
+                        }
+                    }
+                    guard !running.isEmpty else { break }
+                    if let key = await group.next() { running.remove(key) }
                 }
+                group.cancelAll()
             }
             self?.worker = nil
         }
     }
 
-    private func nextWork() -> Work? {
-        pending.isEmpty ? nil : pending.removeFirst()
+    private func nextWork(excluding running: Set<String>) -> Work? {
+        guard let index = pending.firstIndex(where: { !running.contains($0.key) }) else { return nil }
+        return pending.remove(at: index)
     }
 
-    private func store(_ entry: Entry, for id: Status.ID) {
+    private func store(_ entry: sending Entry, for id: Status.ID) {
         if entries.updateValue(entry, forKey: id) != nil {
             order.removeAll { $0 == id }
         }
