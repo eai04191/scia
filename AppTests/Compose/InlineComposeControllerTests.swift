@@ -745,13 +745,20 @@ final class InlineComposeControllerTests {
         #expect(events == ["confirm", "close"])
     }
 
-    /// 予約の日時のシートの上のモーダルビュー（時刻のポップオーバー）を閉じても、シートは閉じたことにならない。
-    /// 閉じたことになると、シートが残ったまま投稿欄がキーボードを戻し、カレンダーが隠れる。
-    @Test func scheduleSheetStaysOpenWhenPresentedScreenCloses() async throws {
+    /// 予約の日時、言語、ボタンの並びのシートの上のモーダルビュー（時刻のポップオーバー、メニューなど）を閉じても、シートは閉じたことにならない。そのあとシートを閉じれば、1回だけ閉じたことになる。
+    /// シートの上のモーダルビューを閉じるときも、UIKitはシートの`dismiss`を呼ぶ。閉じたことになると、シートが残ったまま投稿欄がキーボードを戻し、シートの中身が隠れる。
+    @Test(arguments: [ComposeToolItem.schedule, .language, .customize])
+    func sheetStaysOpenWhenModalOverItCloses(item: ComposeToolItem) async throws {
         defer { window.isHidden = true }
-        var closed = false
-        let sheet = ScheduleDateSheet(title: "予約の日時", date: Date(timeIntervalSince1970: 1_800_000_000), minimumDate: Date(timeIntervalSince1970: 1_700_000_000), confirmTitle: "完了") { _ in } onClose: {
-            closed = true
+        var closeCount = 0
+        let onClose = { closeCount += 1 }
+        let sheet: UIViewController = switch item {
+        case .schedule:
+            ScheduleDateSheet(title: "予約の日時", date: Date(timeIntervalSince1970: 1_800_000_000), minimumDate: Date(timeIntervalSince1970: 1_700_000_000), confirmTitle: "完了", onConfirm: { _ in }, onClose: onClose)
+        case .language:
+            PostingLanguageSheet(picker: PostingLanguagePicker(defaultCode: nil, selectedCode: nil, recentCodes: []) { [] }, onSelect: { _ in }, onClose: onClose)
+        default:
+            ComposeToolLayoutSheet(settings: settings, onClose: onClose)
         }
         let host = try #require(window.rootViewController)
         try await host.presentForTesting(sheet, advancing: clock)
@@ -760,9 +767,13 @@ final class InlineComposeControllerTests {
         sheet.dismiss(animated: true)
         try await clock.advance { sheet.presentedViewController == nil }
         try await waitUntilSettled()
-
-        #expect(!closed, "シートの上のモーダルビューを閉じただけで、シートを閉じたことにしました")
+        #expect(closeCount == 0, "シートの上のモーダルビューを閉じただけで、シートを閉じたことにしました")
         #expect(host.presentedViewController === sheet)
+
+        sheet.dismiss(animated: true)
+        try await clock.advance { host.presentedViewController == nil }
+        try await waitUntilSettled()
+        #expect(closeCount == 1)
     }
 
     /// ほかの画面が閉じていく途中にカスタマイズを選択すると、その瞬間はモーダルビューを出せないので、閉じ終えてから出す。選択した操作を失わないため。

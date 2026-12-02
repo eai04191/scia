@@ -136,11 +136,10 @@ final class PostingLanguageCache {
 
 /// 投稿欄の項目「言語」から重ねる、言語を選ぶシート。選んでも、キャンセルしても、下へスワイプしても、出した側から`dismissPresentedScreens`で閉じられても、閉じたら`onClose`を1回呼ぶ。
 final class PostingLanguageSheet: UIHostingController<PostingLanguageView> {
-    private let onClose: () -> Void
-    private var hasClosed = false
+    private let closeReporter: SheetCloseReporter
 
     init(picker: PostingLanguagePicker, onSelect: @escaping @MainActor (PostingLanguageRow) -> Void, onClose: @escaping () -> Void) {
-        self.onClose = onClose
+        closeReporter = SheetCloseReporter(onClose: onClose)
         // 閉じる処理は自分を参照するため、作り終えてから入れ直す。
         super.init(rootView: PostingLanguageView(picker: picker, onSelect: onSelect, close: {}))
         rootView = PostingLanguageView(picker: picker, onSelect: onSelect) { [weak self] in self?.dismiss(animated: true) }
@@ -161,22 +160,13 @@ final class PostingLanguageSheet: UIHostingController<PostingLanguageView> {
 
     /// 選んだとき、キャンセルしたとき、コードから閉じたとき。閉じ終わってから知らせる。
     override func dismiss(animated flag: Bool, completion: (() -> Void)? = nil) {
-        super.dismiss(animated: flag) {
-            completion?()
-            self.notifyClosed()
-        }
-    }
-
-    private func notifyClosed() {
-        guard !hasClosed else { return }
-        hasClosed = true
-        onClose()
+        super.dismiss(animated: flag, completion: closeReporter.completion(for: self, completion))
     }
 }
 
 extension PostingLanguageSheet: UIAdaptivePresentationControllerDelegate {
     /// 下へスワイプして閉じたときと、出した側から`dismissPresentedScreens`でまとめて閉じたとき。
     func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
-        notifyClosed()
+        closeReporter.reportClosed()
     }
 }

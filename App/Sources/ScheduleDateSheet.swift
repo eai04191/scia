@@ -7,15 +7,14 @@ import UIKit
 final class ScheduleDateSheet: UINavigationController {
     private let picker = UIDatePicker()
     private let onConfirm: (Date) -> Void
-    private let onClose: () -> Void
-    private var hasClosed = false
+    private let closeReporter: SheetCloseReporter
 
     /// - Parameters:
     ///   - title: 見出し。
     ///   - confirmTitle: 決めるボタンの文字。
     init(title: String, date: Date, minimumDate: Date, confirmTitle: String, onConfirm: @escaping (Date) -> Void, onClose: @escaping () -> Void) {
         self.onConfirm = onConfirm
-        self.onClose = onClose
+        closeReporter = SheetCloseReporter(onClose: onClose)
         let content = UIViewController()
         super.init(rootViewController: content)
         picker.datePickerMode = .dateAndTime
@@ -64,28 +63,13 @@ final class ScheduleDateSheet: UINavigationController {
 
     /// 決めたとき、キャンセルしたとき、コードから閉じたとき。閉じ終わってから知らせる。
     override func dismiss(animated flag: Bool, completion: (() -> Void)? = nil) {
-        // シートの上にモーダルビューがあれば、閉じるのはそちらでシートは残る。時刻のポップオーバーを閉じるときにUIKitがここを呼ぶ。
-        guard presentedViewController == nil else {
-            super.dismiss(animated: flag, completion: completion)
-            return
-        }
-        // 閉じ終わるまでの間だけ自分を持つ。弱く持つと、閉じたあとに出していた画面が手放していて、知らせられないことがある。
-        super.dismiss(animated: flag) {
-            completion?()
-            self.notifyClosed()
-        }
-    }
-
-    private func notifyClosed() {
-        guard !hasClosed else { return }
-        hasClosed = true
-        onClose()
+        super.dismiss(animated: flag, completion: closeReporter.completion(for: self, completion))
     }
 }
 
 extension ScheduleDateSheet: UIAdaptivePresentationControllerDelegate {
     /// 下へスワイプして閉じたときと、出した側から`dismissPresentedScreens`でまとめて閉じたとき。
     func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
-        notifyClosed()
+        closeReporter.reportClosed()
     }
 }
