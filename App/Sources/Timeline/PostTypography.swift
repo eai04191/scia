@@ -102,6 +102,7 @@ struct PostTypography: Equatable {
         withTextStyle: textStyle,
         compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)
     )
+    private static let weightedDescriptors = TextWeight.allCases.map { standardDescriptor.withWeight($0) }
     /// 標準の文字サイズでの大きさの下限。差を足して0以下になると、UIKitは0ptを書体の標準の大きさとして扱い、小さくしたつもりが大きくなるため。
     static let minimumPointSize: CGFloat = 1
 
@@ -222,7 +223,7 @@ struct PostTypography: Equatable {
     /// この書体は文字サイズの変更に自動では付いてこないので、置く側は文字サイズが変わったら作り直す。
     /// - Parameter weight: 役割の太さの代わりに使う太さ。引用の作者の行のハンドルのように、役割の太さを名前にだけ当てるときに渡す。
     func font(_ role: Role, weight: TextWeight? = nil, compatibleWith traits: UITraitCollection? = nil) -> UIFont {
-        let descriptor = Self.standardDescriptor.withWeight(weight ?? self.weight(role))
+        let descriptor = Self.weightedDescriptors[(weight ?? self.weight(role)).rawValue]
         let size = UIFontMetrics(forTextStyle: Self.textStyle).scaledValue(for: standardPointSize(role), compatibleWith: traits)
         return UIFont(descriptor: descriptor, size: size)
     }
