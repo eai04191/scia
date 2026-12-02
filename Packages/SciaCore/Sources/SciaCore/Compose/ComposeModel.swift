@@ -926,9 +926,17 @@ public final class ComposeModel<Thumbnail: Sendable> {
     public func switchAccount(to account: ComposeAccount<Thumbnail>?) -> Bool {
         guard !isPosting, editedStatus == nil, redraft == nil else { return false }
         guard account?.id != otherAccount?.id else { return true }
-        guard canMoveToAnotherServer else { return false }
+        guard canMoveToAnotherServer, audienceFits(account) else { return false }
         moveToAnotherServer(account)
         return true
+    }
+
+    /// 移す先のアカウントのサーバーで、今選んでいる公開範囲を使えるか（docs/custom-visibility.mdの「書きかけの投稿欄」）。
+    /// 返信先か引用元があれば、移すと外して公開範囲を既定から決め直すので、使えるものとして扱う。
+    private func audienceFits(_ account: ComposeAccount<Thumbnail>?) -> Bool {
+        guard !isReplying, !isQuoting, case .other = visibility else { return true }
+        let target = (account ?? homeAccount).customVisibilities()
+        return target.choices.contains { $0.visibility(in: target.dialect) == visibility }
     }
 
     /// 送っていない下書きで、ほかのサーバーへ移せるか。
@@ -952,6 +960,10 @@ public final class ComposeModel<Thumbnail: Sendable> {
         }
         lastSubmitted = nil
         forgetServerDefaults()
+        // サークルやリストのIDはアカウントごとのものなので、持っていかずに選び直させる。
+        if let kind = draft.destination?.kind {
+            draft.destination = AudienceDestination(kind: kind)
+        }
         for attachment in attachments {
             prepareReupload(attachment.id)
         }
@@ -1002,12 +1014,17 @@ public final class ComposeModel<Thumbnail: Sendable> {
             let isReply = replyTo != nil
             // 添付の準備を待って送る途中なら、待つのをやめる。準備が済んだあとに、使う人が選んでいないウィンドウのアカウントで送らないため。
             cancelWaitingForMedia()
+            // ウィンドウのアカウントのサーバーで使えない公開範囲なら、選び直すまで送らせない。
+            let fits = audienceFits(nil)
             moveToAnotherServer(nil)
+            if !fits {
+                draft.needsVisibilityChoice = true
+            }
             pendingRetarget = dropped.map { PendingRetarget(status: $0, isReply: isReply) }
             return .returned(dropped: dropped, isReply: isReply)
         }
         otherAccount = writing
-        guard followsHome, canMoveToAnotherServer else {
+        guard followsHome, canMoveToAnotherServer, audienceFits(nil) else {
             onAccountChange(writing)
             return .kept
         }

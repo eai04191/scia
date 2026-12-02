@@ -131,6 +131,25 @@ struct ComposeModelAccountTests {
         #expect(model.otherAccount == nil)
     }
 
+    /// 移す先のサーバーで使えない独自の公開範囲なら、移さずに元のアカウントのまま残す。サークルのIDはアカウントごとなので、移したら選び直させる（docs/custom-visibility.md）。
+    @Test func switchingKeepsCustomVisibilityOnlyWhereItExists() {
+        let model = ComposeModel(tasks: TaskScope(), myAccountID: "1") { _ in }
+        model.apply(configuration: configuration, defaultVisibility: .public, defaultSensitive: nil)
+        model.choose(.other("circle"), destinationKind: .circle)
+        model.chooseDestination(AudienceDestination(kind: .circle, id: "c1", name: "友達"))
+
+        let mastodon = ComposeAccount<Never>(id: "mastodon", myAccountID: "50", media: .unavailable) { _ in }
+        #expect(!model.switchAccount(to: mastodon))
+        #expect(model.otherAccount == nil)
+
+        let kmyblue = CustomVisibilities(dialect: .kmyblue, choices: [.mutual, .circle], defaultChoices: [])
+        let other = ComposeAccount<Never>(id: "kmyblue", myAccountID: "60", media: .unavailable, customVisibilities: { kmyblue }) { _ in }
+        #expect(model.switchAccount(to: other))
+        #expect(model.draft.visibility == .other("circle"))
+        #expect(model.draft.destination == AudienceDestination(kind: .circle))
+        #expect(!model.draft.hasChosenAudience)
+    }
+
     /// メンションを入れる前の準備は、同じアカウントのままなら替えないので、編集と書き直しの途中でも通す。ほかのアカウントへは替えない。
     @Test func preparesInsertionWhileEditingOrRedraftingWithSameAccount() throws {
         let posted = Posted()

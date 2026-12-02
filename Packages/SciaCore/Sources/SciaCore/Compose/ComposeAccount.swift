@@ -17,6 +17,8 @@ public struct ComposeAccount<Thumbnail> {
     public let redraft: ComposeRedraftService
     /// 削除して書き直す元の投稿を消せたときに、そのサーバーでのIDを渡して呼ぶ（もう消えていたときを含む）。ほかのアカウントのものは、今のアカウントのタイムラインからは除かない。IDがサーバーごとに違うため。
     public let onRedraftDeleted: (Status.ID) -> Void
+    /// そのアカウントのサーバーで使える独自の公開範囲。読めていないうちは`.none`で、使えると分からないものとして扱う。
+    public let customVisibilities: () -> CustomVisibilities
 
     public init(
         id: String,
@@ -26,6 +28,7 @@ public struct ComposeAccount<Thumbnail> {
         onRedraftDeleted: @escaping (Status.ID) -> Void = { _ in },
         onSubmitted: @escaping (SubmittedDraft) -> Void = { _ in },
         onScheduleRewritten: @escaping (ScheduledStatus.ID) -> Void = { _ in },
+        customVisibilities: @escaping () -> CustomVisibilities = { .none },
         submit: @escaping (StatusDraft) async throws -> SubmittedDraft
     ) {
         self.id = id
@@ -35,6 +38,7 @@ public struct ComposeAccount<Thumbnail> {
         self.onRedraftDeleted = onRedraftDeleted
         self.onSubmitted = onSubmitted
         self.onScheduleRewritten = onScheduleRewritten
+        self.customVisibilities = customVisibilities
         self.submit = submit
     }
 }
