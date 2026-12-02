@@ -320,8 +320,8 @@ final class PostActionBarButtonView: UIControl {
         self.button = button
         lightFavouriteIsYellow = style.lightFavouriteIsYellow
         leadingHitReach = style.leadingHitReach
-        iconTop?.constant = style.padding
-        iconBottom?.constant = style.padding
+        if iconTop?.constant != style.padding { iconTop?.constant = style.padding }
+        if iconBottom?.constant != style.padding { iconBottom?.constant = style.padding }
         let configuration = UIImage.SymbolConfiguration(pointSize: style.iconSize)
         if let image = UIImage(systemName: button.symbolName, withConfiguration: configuration) {
             if animatesSymbol, previous?.symbolName != button.symbolName, !UIAccessibility.isReduceMotionEnabled {
@@ -331,8 +331,9 @@ final class PostActionBarButtonView: UIControl {
                 iconView.image = image
             }
         }
-        countLabel.font = style.countFont
-        countLabel.text = button.count.map(PostActionBarButton.countText)
+        if countLabel.font != style.countFont { countLabel.font = style.countFont }
+        let countText = button.count.map(PostActionBarButton.countText)
+        if countLabel.text != countText { countLabel.text = countText }
         countLabel.isHidden = button.count == nil
         setNeedsLayout()
         applyColor()
