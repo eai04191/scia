@@ -21,8 +21,8 @@ struct ComposeSource {
     /// 読めているアバター。
     let avatarURL: URL?
     let loadAvatarURL: @MainActor () async -> URL?
-    /// サーバーの機能（引用の決まりなど）を読み終えるまで待つ。
-    let loadCapabilities: @MainActor () async -> Void
+    /// サーバーの機能（引用の決まり、独自の公開範囲、ローカル限定など）を読み終えるまで待つ。読めなければ投げる。
+    let loadCapabilities: @MainActor () async throws -> Void
     /// 読めている引用の決まり。読む前は`ServerCapabilities.mastodon`の決まり。
     let quoteRules: @MainActor () -> QuoteRules
     /// ほかのサーバーの投稿を、このアカウントのサーバーでURIで探す。

@@ -131,16 +131,14 @@ struct ComposeModelAccountTests {
         #expect(model.otherAccount == nil)
     }
 
-    /// 移す先のサーバーで使えない独自の公開範囲なら、移さずに元のアカウントのまま残す。サークルのIDはアカウントごとなので、移したら選び直させる（docs/custom-visibility.md）。
-    @Test func switchingKeepsCustomVisibilityOnlyWhereItExists() {
+    /// 移す先のサーバーで使えない独自の公開範囲でも移し、公開範囲を未選択にして選び直すまで送らせない。あとから届く既定でも選んだことにしない。
+    /// サークルのIDはアカウントごとなので、使えるサーバーへ移しても選び直させる（docs/custom-visibility.md）。
+    @Test func switchingToServerWithoutVisibilityNeedsChoice() {
         let model = ComposeModel(tasks: TaskScope(), myAccountID: "1") { _ in }
         model.apply(configuration: configuration, defaultVisibility: .public, defaultSensitive: nil)
+        model.text = "本文"
         model.choose(.custom(.circle), destinationKind: .circle)
         model.chooseDestination(AudienceDestination(kind: .circle, id: "c1", name: "友達"))
-
-        let mastodon = ComposeAccount<Never>(id: "mastodon", myAccountID: "50", media: .unavailable) { _ in }
-        #expect(!model.switchAccount(to: mastodon))
-        #expect(model.otherAccount == nil)
 
         let kmyblue = CustomVisibilities(dialect: .kmyblue, choices: [.mutual, .circle], defaultChoices: [])
         let other = ComposeAccount<Never>(id: "kmyblue", myAccountID: "60", media: .unavailable, customVisibilities: { kmyblue }) { _ in }
@@ -148,6 +146,91 @@ struct ComposeModelAccountTests {
         #expect(model.draft.visibility == .custom(.circle))
         #expect(model.draft.destination == AudienceDestination(kind: .circle))
         #expect(!model.draft.hasChosenAudience)
+        #expect(!model.draft.needsVisibilityChoice)
+
+        let mastodon = ComposeAccount<Never>(id: "mastodon", myAccountID: "50", media: .unavailable) { _ in }
+        #expect(model.switchAccount(to: mastodon))
+        #expect(model.otherAccount?.id == "mastodon")
+        #expect(model.draft.needsVisibilityChoice)
+        #expect(!model.canPost)
+        model.apply(configuration: configuration, defaultVisibility: .public, defaultSensitive: nil, accountID: "mastodon")
+        #expect(model.draft.needsVisibilityChoice)
+        model.choose(.public)
+        #expect(model.canPost)
+    }
+
+    /// ウィンドウのアカウントを切り替えた直後は、新しいサーバーの機能をまだ読んでいないので、今の公開範囲を使えなく見えても、すぐには付いていかない。
+    /// 呼ぶ側が読んでから替え、それでも使えなければ、公開範囲を選び直させる。
+    @Test func followingWindowToServerWithoutVisibilityWaitsForCapabilities() {
+        let kmyblue = CustomVisibilities(dialect: .kmyblue, choices: [.mutual], defaultChoices: [])
+        let home = ComposeAccount<Never>(id: "home", myAccountID: "1", media: .unavailable, customVisibilities: { kmyblue }) { _ in }
+        let model = ComposeModel(tasks: TaskScope(), home: home)
+        model.apply(configuration: configuration, defaultVisibility: .public, defaultSensitive: nil)
+        model.text = "本文"
+        model.choose(.custom(.mutual))
+
+        let mastodon = ComposeAccount<Never>(id: "mastodon", myAccountID: "50", media: .unavailable) { _ in }
+        guard case .awaitingCapabilities = model.rebind(home: mastodon, writing: home) else {
+            Issue.record("サーバーの機能を読むのを待たなかった")
+            return
+        }
+        #expect(model.writingAccountID == "home")
+        #expect(!model.draft.needsVisibilityChoice)
+
+        let pending = model.beginAccountSwitch()
+        #expect(model.finishAccountSwitch(pending, to: nil))
+        #expect(model.writingAccountID == "mastodon")
+        #expect(model.draft.needsVisibilityChoice)
+    }
+
+    /// 「投稿するアカウント」で選んで、替えた先のサーバーの機能を読んでいる間は送らせない。選んだアカウントで送るつもりの投稿が、前のアカウントから送られないため。
+    @Test func waitingAccountSwitchBlocksPosting() {
+        let model = ComposeModel(tasks: TaskScope(), myAccountID: "1") { _ in }
+        model.apply(configuration: configuration, defaultVisibility: .public, defaultSensitive: nil)
+        model.text = "本文"
+        #expect(model.canPost)
+
+        let pending = model.beginAccountSwitch()
+        #expect(!model.canPost)
+        let other = ComposeAccount<Never>(id: "other", myAccountID: "50", media: .unavailable) { _ in }
+        #expect(model.finishAccountSwitch(pending, to: other))
+        #expect(model.otherAccount?.id == "other")
+        #expect(model.pendingAccountSwitch == nil)
+
+        let failed = model.beginAccountSwitch()
+        model.cancelAccountSwitch(failed)
+        #expect(model.pendingAccountSwitch == nil)
+        #expect(model.otherAccount?.id == "other")
+    }
+
+    /// 読んでいる間に下書きを空にするか、×や「別のアカウントで」のメンションなどほかの経路でアカウントを選んだら、今のアカウントのままでも、読み終えて替えない。後から届いた結果で、次の下書きのアカウントを変えないため。
+    @Test func accountSwitchIsDroppedWhenDraftOrAccountChanges() {
+        let model = ComposeModel(tasks: TaskScope(), myAccountID: "1") { _ in }
+        model.apply(configuration: configuration, defaultVisibility: .public, defaultSensitive: nil)
+        let first = ComposeAccount<Never>(id: "first", myAccountID: "50", media: .unavailable) { _ in }
+        let second = ComposeAccount<Never>(id: "second", myAccountID: "60", media: .unavailable) { _ in }
+
+        let discarded = model.beginAccountSwitch()
+        model.reset()
+        #expect(!model.finishAccountSwitch(discarded, to: first))
+        #expect(model.otherAccount == nil)
+
+        #expect(model.switchAccount(to: first))
+        let returned = model.beginAccountSwitch()
+        #expect(model.switchAccount(to: nil))
+        #expect(!model.finishAccountSwitch(returned, to: second))
+        #expect(model.otherAccount == nil)
+
+        let mentioning = model.beginAccountSwitch()
+        #expect(model.prepareInsertion(as: nil))
+        #expect(!model.finishAccountSwitch(mentioning, to: second))
+        #expect(model.otherAccount == nil)
+
+        let chosenAgain = model.beginAccountSwitch()
+        let latest = model.beginAccountSwitch()
+        #expect(!model.finishAccountSwitch(chosenAgain, to: first))
+        #expect(model.finishAccountSwitch(latest, to: second))
+        #expect(model.otherAccount?.id == "second")
     }
 
     /// 公開範囲のボタンには、送り先を選ぶまで送れないことと、選んだサークルの名前を出す。

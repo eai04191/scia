@@ -122,36 +122,59 @@ struct ComposeModelLocalOnlyTests {
         #expect(model.draft.localOnly == true)
     }
 
-    /// ローカル限定にした下書きは、ローカル限定を受け付けないサーバーのアカウントへ移さない。ほかのサーバーへ配送されるため。
-    @Test func switchingToUnsupportingServerKeepsLocalOnlyDraft() {
-        let mastodon = account("mastodon", supportsLocalOnly: false)
+    /// ローカル限定にした下書きを、ローカル限定を受け付けないサーバーのアカウントへ移すと、ローカル限定を外して公開範囲を選び直すまで送らせない。
+    /// 選び直さずに送ると、ほかのサーバーへ配送されるため。受け付けるサーバーへは、ローカル限定のまま移す。
+    @Test func switchingToUnsupportingServerDropsLocalOnlyAndNeedsChoice() {
         let model = ComposeModel(tasks: TaskScope(), home: account("glitch", supportsLocalOnly: true))
         model.apply(configuration: configuration, defaultVisibility: .public, defaultSensitive: nil)
+        model.text = "本文"
         model.setLocalOnly(true)
-        #expect(!model.switchAccount(to: mastodon))
-        #expect(model.otherAccount == nil)
-
         #expect(model.switchAccount(to: account("hometown", supportsLocalOnly: true)))
         #expect(model.draft.localOnly == true)
+        #expect(!model.draft.needsVisibilityChoice)
+
+        #expect(model.switchAccount(to: account("mastodon", supportsLocalOnly: false)))
+        #expect(model.otherAccount?.id == "mastodon")
+        #expect(model.draft.localOnly == nil)
+        #expect(model.draft.needsVisibilityChoice)
+        #expect(!model.canPost)
     }
 
-    /// アカウントの既定でローカル限定になる下書きも、自分で選んだときと同じく、受け付けないサーバーのアカウントへ移さない。
-    @Test func switchingDefaultLocalOnlyDraftToUnsupportingServerIsRefused() {
+    /// アカウントの既定でローカル限定になる下書きも、自分で選んだときと同じく、受け付けないサーバーへ移すと選び直させる。
+    @Test func switchingDefaultLocalOnlyDraftToUnsupportingServerNeedsChoice() {
         let model = ComposeModel(tasks: TaskScope(), home: account("hometown", supportsLocalOnly: true))
         model.apply(configuration: configuration, defaultVisibility: .public, defaultSensitive: nil, defaultLocalOnly: true)
         #expect(model.isLocalOnly)
-        #expect(!model.switchAccount(to: account("mastodon", supportsLocalOnly: false)))
-        #expect(model.otherAccount == nil)
+        #expect(model.switchAccount(to: account("mastodon", supportsLocalOnly: false)))
+        #expect(model.draft.needsVisibilityChoice)
     }
 
-    /// 返信や引用の途中でも、ローカル限定の下書きは受け付けないサーバーのアカウントへ移さない。移すと返信先を外して決め直し、ローカル限定が外れるため。
-    @Test func switchingWhileReplyingKeepsLocalOnlyDraft() {
+    /// 返信や引用の途中でも、ローカル限定の下書きを受け付けないサーバーへ移すと選び直させる。移すと返信先を外して決め直し、ローカル限定が外れるため。
+    @Test func switchingWhileReplyingWithLocalOnlyNeedsChoice() {
         let model = ComposeModel(tasks: TaskScope(), home: account("glitch", supportsLocalOnly: true))
         model.apply(configuration: configuration, defaultVisibility: .public, defaultSensitive: nil)
         model.setReplyTarget(status(id: "10", localOnly: false))
         model.setLocalOnly(true)
-        #expect(!model.switchAccount(to: account("mastodon", supportsLocalOnly: false)))
-        #expect(model.draft.localOnly == true)
+        #expect(model.switchAccount(to: account("mastodon", supportsLocalOnly: false)))
+        #expect(model.draft.localOnly == nil)
+        #expect(model.draft.needsVisibilityChoice)
+    }
+
+    /// 「投稿するアカウント」で返信先を付け直して替えても、ローカル限定を外したことで選び直させるのを保つ。付け直すと公開範囲を返信先から決め直すため。
+    @Test func finishingSwitchWithReplyKeepsChoiceNeeded() {
+        let model = ComposeModel(tasks: TaskScope(), home: account("glitch", supportsLocalOnly: true))
+        model.apply(configuration: configuration, defaultVisibility: .public, defaultSensitive: nil)
+        model.text = "本文"
+        model.setReplyTarget(status(id: "10", localOnly: false))
+        model.setLocalOnly(true)
+
+        let pending = model.beginAccountSwitch()
+        #expect(model.finishAccountSwitch(pending, to: account("mastodon", supportsLocalOnly: false), replyTo: status(id: "20", localOnly: false)))
+        model.apply(configuration: configuration, defaultVisibility: .public, defaultSensitive: nil, accountID: "mastodon")
+        #expect(model.replyTo?.id == "20")
+        #expect(model.draft.localOnly == nil)
+        #expect(model.draft.needsVisibilityChoice)
+        #expect(!model.canPost)
     }
 
     /// ローカル限定を外すと選んでいた下書きは、受け付けないサーバーへ移すと`local_only`を持っていかない。

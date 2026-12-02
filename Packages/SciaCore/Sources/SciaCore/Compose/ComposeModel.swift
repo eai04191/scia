@@ -157,6 +157,17 @@ public final class ComposeModel<Thumbnail: Sendable> {
     /// 読み込めるまでは、投稿欄にラベルが出ず、×で外せないため。
     public private(set) var pendingInsertedTarget: InsertedTarget?
 
+    /// 「投稿するアカウント」で選び、替えた先のサーバーの機能を読み終えるのを待っている切り替え。待っている間は投稿させない（`finishAccountSwitch`）。
+    /// 選んだアカウントで送るつもりの投稿が、読んでいる間に前のアカウントから送られないようにするため。
+    /// 下書きを空にするか入れ替えるか、ほかの経路でアカウントを替えたら、待つのをやめる。
+    public private(set) var pendingAccountSwitch: PendingAccountSwitch?
+    @ObservationIgnored private var accountSwitchGeneration = 0
+
+    /// 待っている、投稿するアカウントの切り替え。
+    public struct PendingAccountSwitch: Equatable, Sendable {
+        let generation: Int
+    }
+
     /// 入れた下書きの、投稿を読み込む返信先か引用元。
     public struct InsertedTarget: Sendable, Equatable {
         public let id: String
@@ -296,7 +307,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
 
     /// 投稿ボタンを選択できる。添付の準備が済んでいなくても、失敗したものがなければ選択でき、済むのを待ってから送る。
     public var canPost: Bool {
-        !isPosting && pendingRetarget == nil && pendingInsertedTarget == nil && (hasResolvedDefaults || hasChosenVisibility || editedStatus != nil)
+        !isPosting && pendingRetarget == nil && pendingInsertedTarget == nil && pendingAccountSwitch == nil && (hasResolvedDefaults || hasChosenVisibility || editedStatus != nil)
             && draft.canSubmit(maxCharacters: maxCharacters, charactersReservedPerURL: charactersReservedPerURL, maxMediaAttachments: maxMediaAttachments, pollLimits: pollLimits)
             && !attachments.contains { attachmentStatus(of: $0.id) == .descriptionFailed }
     }
@@ -874,6 +885,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
     @discardableResult
     public func insert(_ incoming: StatusDraft, media: [DraftAttachment.ID: LocalMedia<Thumbnail>] = [:], replacing: Bool) -> Bool {
         guard !isPosting else { return false }
+        pendingAccountSwitch = nil
         if replacing {
             // 空の下書きにも入れられない下書きなら、今の下書きを捨てずに断る。
             guard (try? StatusDraft(appending: incoming, to: StatusDraft(), prefersIncoming: true)) != nil else { return false }
@@ -1004,23 +1016,58 @@ public final class ComposeModel<Thumbnail: Sendable> {
     /// 投稿するアカウントを替える。nilなら今のアカウントに戻す。決まりはdocs/compose.mdの「ほかのアカウントで書く」にある。
     /// 書いた本文、注意書き、投票、予約、言語は残す。返信先と引用元は、前のアカウントのサーバーでのIDなので外す。
     /// 添付は、新しいサーバーの上限を`apply`で読んでから、そのサーバーへアップロードし直す。
+    /// 今の公開範囲かローカル限定を新しいサーバーで使えなければ、公開範囲を未選択にして、選び直すまで送らせない（docs/custom-visibility.mdの「書きかけの投稿欄」）。
     /// 送っている間と、編集、削除して再投稿、予約の再投稿の間は替えずにfalseを返す。どれも前のアカウントのサーバーの投稿を指すため。
     /// 予約の再投稿の間でも、同じアカウントのままならtrueを返す。返信先と引用元は付け替えられるため（`setReplyTarget`）。
     /// 編集と再投稿を、そのアカウントの投稿で始めるときは、`beginEditing`と`beginRedrafting`にアカウントを渡す。
     @discardableResult
     public func switchAccount(to account: ComposeAccount<Thumbnail>?) -> Bool {
+        pendingAccountSwitch = nil
         guard !isPosting, editedStatus == nil, redraft == nil else { return false }
         guard account?.id != otherAccount?.id else { return true }
-        guard canMoveToAnotherServer, audienceFits(account) else { return false }
+        guard canMoveToAnotherServer else { return false }
         moveToAnotherServer(account)
         return true
     }
 
-    /// 移す先のアカウントのサーバーで、今選んでいる公開範囲を使えるか（docs/custom-visibility.mdの「書きかけの投稿欄」）。
+    /// 「投稿するアカウント」で選んだアカウントへ、替えた先のサーバーの機能を読み終えてから替えるのを待ち始める。前に待っていたものはやめる。
+    public func beginAccountSwitch() -> PendingAccountSwitch {
+        accountSwitchGeneration += 1
+        let pending = PendingAccountSwitch(generation: accountSwitchGeneration)
+        pendingAccountSwitch = pending
+        return pending
+    }
+
+    /// 待っていた切り替えを、替えずにやめる。替えた先のサーバーの機能を読めなかったときなどに呼ぶ。ほかの切り替えを待っていれば何もしない。
+    public func cancelAccountSwitch(_ pending: PendingAccountSwitch) {
+        guard pendingAccountSwitch == pending else { return }
+        pendingAccountSwitch = nil
+    }
+
+    /// 待っていた切り替えで、`account`に替える。返信先か引用元を替えた先のサーバーで探し直していれば、`replyTo`か`quoteTarget`に渡して付け直す。
+    /// 替えたらtrue。待つのをやめていたら（下書きを空にした、入れ替えた、ほかの経路でアカウントを替えた、選び直した）、何もせずfalseを返す。
+    @discardableResult
+    public func finishAccountSwitch(_ pending: PendingAccountSwitch, to account: ComposeAccount<Thumbnail>?, replyTo: Status? = nil, quoteTarget: Status? = nil) -> Bool {
+        guard pendingAccountSwitch == pending, switchAccount(to: account) else { return false }
+        // 付け直すと公開範囲を返信先や引用元から決め直すので、替えた先で使えなかった公開範囲を選び直させるのを、付け直したあとも保つ。
+        let needsChoice = draft.needsVisibilityChoice
+        if let replyTo {
+            setReplyTarget(replyTo)
+        } else if let quoteTarget {
+            setQuoteTarget(quoteTarget)
+        }
+        if needsChoice {
+            draft.needsVisibilityChoice = true
+            hasChosenVisibility = true
+        }
+        return true
+    }
+
+    /// 移す先のアカウントのサーバーで、今選んでいる公開範囲とローカル限定を使えるか（docs/custom-visibility.mdの「書きかけの投稿欄」）。
     /// 返信先か引用元があれば、移すと外して公開範囲を既定から決め直すので、使えるものとして扱う。
     private func audienceFits(_ account: ComposeAccount<Thumbnail>?) -> Bool {
         // 返信先や引用元を外して決め直すとローカル限定が外れるので、返信と引用の途中でも先に確かめる。
-        // アカウントの既定でローカル限定になるだけの下書きも、自分で選んだときと同じく移さない。
+        // アカウントの既定でローカル限定になるだけの下書きも、自分で選んだときと同じく扱う。
         if isLocalOnly, !(account ?? homeAccount).supportsLocalOnly() { return false }
         guard !isReplying, !isQuoting else { return true }
         switch visibility {
@@ -1044,7 +1091,9 @@ public final class ComposeModel<Thumbnail: Sendable> {
     }
 
     /// 書いているアカウントを、ほかのサーバーのアカウントにする。返信先と引用元を外し、添付は新しいサーバーの上限を読んでからアップロードし直す。
+    /// 今の公開範囲かローカル限定を新しいサーバーで使えなければ、公開範囲を未選択にして、選び直すまで送らせない。
     private func moveToAnotherServer(_ account: ComposeAccount<Thumbnail>?) {
+        let fits = audienceFits(account)
         pendingRetarget = nil
         otherAccount = account
         if isReplying || isQuoting {
@@ -1063,6 +1112,11 @@ public final class ComposeModel<Thumbnail: Sendable> {
         for attachment in attachments {
             prepareReupload(attachment.id)
         }
+        if !fits {
+            draft.needsVisibilityChoice = true
+            // あとから届く既定の公開範囲で、選び直すまで送れない状態を外さない。
+            hasChosenVisibility = true
+        }
         onAccountChange(account)
     }
 
@@ -1076,6 +1130,10 @@ public final class ComposeModel<Thumbnail: Sendable> {
         /// ウィンドウのアカウントに付いていくには、返信先か引用元を新しいサーバーで探し直す必要がある。それまでは書いていたアカウントのまま残す。
         /// 呼ぶ側が探し、付け直せたら`switchAccount(to: nil)`と同じく替える。
         case awaitingRetarget(Status, isReply: Bool)
+        /// ウィンドウのアカウントに付いていくには、今の公開範囲かローカル限定をそのサーバーで使えるかを、サーバーの機能を読んでから決める必要がある。
+        /// 画面を作り直した直後は、新しいアカウントのサーバーの機能をまだ読んでいないため。それまでは書いていたアカウントのまま残す。
+        /// 呼ぶ側が読み、`switchAccount(to: nil)`と同じく替える。
+        case awaitingCapabilities
         /// 書いていたアカウントからログアウトしていたので、ウィンドウのアカウントに戻した。返信先か引用元を外していたら`dropped`に入り、`pendingRetarget`にも残る。
         /// 呼ぶ側が探し、`resolvePendingRetarget(_:)`で付け直すか外す。
         case returned(dropped: Status?, isReply: Bool)
@@ -1089,6 +1147,8 @@ public final class ComposeModel<Thumbnail: Sendable> {
     ///   - writing: 書いていたアカウントを、新しい画面で作り直したもの。そのアカウントからログアウトしていればnil。書いていたのが`home`と同じアカウントなら使わない。
     @discardableResult
     public func rebind(home: ComposeAccount<Thumbnail>, writing: ComposeAccount<Thumbnail>?) -> Rebinding {
+        // 画面を作り直すと、読んでいた処理は止まるので、待つのをやめる。
+        pendingAccountSwitch = nil
         let writingID = writingAccount.id
         let followsHome = otherAccount == nil
         homeAccount = home
@@ -1110,25 +1170,22 @@ public final class ComposeModel<Thumbnail: Sendable> {
             let isReply = replyTo != nil
             // 添付の準備を待って送る途中なら、待つのをやめる。準備が済んだあとに、使う人が選んでいないウィンドウのアカウントで送らないため。
             cancelWaitingForMedia()
-            // ウィンドウのアカウントのサーバーで使えない公開範囲なら、選び直すまで送らせない。
-            let fits = audienceFits(nil)
             moveToAnotherServer(nil)
-            if !fits {
-                draft.needsVisibilityChoice = true
-                // あとから届く既定の公開範囲で、選び直すまで送れない状態を外さない。
-                hasChosenVisibility = true
-            }
             pendingRetarget = dropped.map { PendingRetarget(status: $0, isReply: isReply) }
             return .returned(dropped: dropped, isReply: isReply)
         }
         otherAccount = writing
-        guard followsHome, canMoveToAnotherServer, audienceFits(nil) else {
+        guard followsHome, canMoveToAnotherServer else {
             onAccountChange(writing)
             return .kept
         }
         if let target = replyTo ?? quoteTarget {
             onAccountChange(writing)
             return .awaitingRetarget(target, isReply: replyTo != nil)
+        }
+        guard audienceFits(nil) else {
+            onAccountChange(writing)
+            return .awaitingCapabilities
         }
         moveToAnotherServer(nil)
         return .followed
@@ -1152,7 +1209,11 @@ public final class ComposeModel<Thumbnail: Sendable> {
     /// 同じアカウントのままなら替えないので、編集や再投稿の途中でも入れられる。送っている間はfalse。ほかのアカウントへ替えられるかは`switchAccount`の決まりに従う。
     public func prepareInsertion(as account: ComposeAccount<Thumbnail>?) -> Bool {
         guard !isPosting else { return false }
-        guard account?.id != otherAccount?.id else { return true }
+        guard account?.id != otherAccount?.id else {
+            // 使う人がこのアカウントを選んだので、前に選んで待っていた切り替えはやめる。
+            pendingAccountSwitch = nil
+            return true
+        }
         return switchAccount(to: account)
     }
 
@@ -1164,6 +1225,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
     /// 投稿するアカウントを`account`にする。編集や再投稿を始めるときと、下書きを空にするときに呼ぶ。
     /// どれも添付を捨てるので、`switchAccount`と違ってアップロードし直さない。
     private func enterAccount(_ account: ComposeAccount<Thumbnail>?) {
+        pendingAccountSwitch = nil
         guard account?.id != otherAccount?.id else { return }
         otherAccount = account
         forgetServerDefaults()

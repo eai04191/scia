@@ -1727,13 +1727,20 @@ final class InlineComposeController: NSObject, SessionOwned {
         update()
     }
 
-    func switchWritingAccount(to account: ComposeAccount<UIImage>?, replyTo: Status? = nil, quoteTarget: Status? = nil) {
-        guard model.switchAccount(to: account) else { return }
-        if let replyTo {
-            model.setReplyTarget(replyTo)
-        } else if let quoteTarget {
-            model.setQuoteTarget(quoteTarget)
-        }
+    /// 「投稿するアカウント」で選んだアカウントへ替えるのを待ち始める。待っている間は送らせない（`ComposeModel.pendingAccountSwitch`）。
+    func beginAccountSwitch() -> ComposeModel<UIImage>.PendingAccountSwitch {
+        let pending = model.beginAccountSwitch()
+        update()
+        return pending
+    }
+
+    func cancelAccountSwitch(_ pending: ComposeModel<UIImage>.PendingAccountSwitch) {
+        model.cancelAccountSwitch(pending)
+        update()
+    }
+
+    func finishAccountSwitch(_ pending: ComposeModel<UIImage>.PendingAccountSwitch, to account: ComposeAccount<UIImage>?, replyTo: Status? = nil, quoteTarget: Status? = nil) {
+        model.finishAccountSwitch(pending, to: account, replyTo: replyTo, quoteTarget: quoteTarget)
         update()
     }
 
