@@ -152,6 +152,27 @@ struct RichTextTranslationPlanTests {
             try plan.applying([[.text("見て")]])
         }
     }
+
+    /// 「instead of borrowing Bing's」を「Bingの#indexを借用する代わりに」と補うように、訳文が残す部分を繰り返しても、訳文を使う。
+    @Test func acceptsRepeatedPreservedPart() throws {
+        let tag = RichText.Inline.link("#index", .hashtag(name: "index", url: url), [])
+        let plan = try #require(RichTextTranslationPlan(RichText(blocks: [block(.text("builds its own ", []), tag, .text(" instead of borrowing Bing's.", []))])))
+
+        let result = try plan.applying([[.text("Bingの"), .preserved("#index", id: 0), .text("を借用する代わりに独自の"), .preserved("#index", id: 0), .text("を構築します。")]])
+
+        #expect(result.blocks[0].inlines == [
+            .text("Bingの", []), .link("#index", .hashtag(name: "index", url: url), .original), .text("を借用する代わりに独自の", []), .link("#index", .hashtag(name: "index", url: url), .original), .text("を構築します。", []),
+        ])
+    }
+
+    /// 段落にない残す部分が訳文に出たら、訳文を使わない。
+    @Test func rejectsUnknownPreservedPart() throws {
+        let plan = try #require(RichTextTranslationPlan(RichText(blocks: [block(.text("See ", []), .link("example.com", .url(url), []))])))
+
+        #expect(throws: StatusTranslationError.preservedPartsChanged) {
+            try plan.applying([[.text("見て"), .preserved("example.com", id: 0), .preserved("x", id: 5)]])
+        }
+    }
 }
 
 @MainActor

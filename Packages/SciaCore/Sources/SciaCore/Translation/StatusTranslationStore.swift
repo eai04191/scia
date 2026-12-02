@@ -264,7 +264,9 @@ public final class StatusTranslationStore {
             } catch is CancellationError {
                 return
             } catch {
-                Self.logger.error("translation skipped id=\(source.logID, privacy: .public): \(SciaLog.describe(error), privacy: .public)")
+                // `SciaLog.describe`は型の名前だけを書き、`StatusTranslationError`のどれかが分からないので、ケースの名前を書く。
+                let reason = (error as? StatusTranslationError).map { "StatusTranslationError.\($0)" } ?? SciaLog.describe(error)
+                Self.logger.error("translation skipped id=\(source.logID, privacy: .public): \(reason, privacy: .public)")
                 guard generation == targetGeneration else { continue }
                 skip(source)
             }

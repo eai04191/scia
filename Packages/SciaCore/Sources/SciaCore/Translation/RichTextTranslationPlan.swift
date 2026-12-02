@@ -8,7 +8,7 @@ public enum TranslationPart: Hashable, Sendable {
 public enum StatusTranslationError: Error, Equatable {
     /// 翻訳の言語モデルが入っていない。
     case notInstalled
-    /// 残すはずの部分が訳文から欠けたか、増えた。
+    /// 残すはずの部分が訳文から欠けたか、段落にない部分が訳文に出た。
     case preservedPartsChanged
 }
 
@@ -79,7 +79,7 @@ struct RichTextTranslationPlan: Sendable {
         self.richText = richText
     }
 
-    /// 訳文を当てた本文を返す。`translated`は`paragraphs`と同じ順と数。残す部分が欠けたり増えたりしていれば投げる。
+    /// 訳文を当てた本文を返す。`translated`は`paragraphs`と同じ順と数。残す部分が欠けたり、段落にない部分が出たりしていれば投げる。
     /// `hashtagSuffixes`は、ハッシュタグの名前ごとの、後ろに併記する文字。
     func applying(_ translated: [[TranslationPart]], hashtagSuffixes: [String: String] = [:]) throws -> RichText {
         guard translated.count == paragraphs.count else { throw StatusTranslationError.preservedPartsChanged }
@@ -90,7 +90,8 @@ struct RichTextTranslationPlan: Sendable {
         }
         for (position, blockIndex) in blockIndices.enumerated() {
             let expected = paragraphs[position].compactMap(Self.preservedID)
-            guard translated[position].compactMap(Self.preservedID).sorted() == expected.sorted() else {
+            // 訳文が残す部分を補って繰り返すことはある（「Bing's」を「Bingの#index」と訳すなど）ので、数は見ない。
+            guard Set(translated[position].compactMap(Self.preservedID)) == Set(expected) else {
                 throw StatusTranslationError.preservedPartsChanged
             }
             result.blocks[blockIndex].inlines = inlines(from: translated[position])
