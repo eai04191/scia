@@ -10,6 +10,8 @@ struct PopUpChoiceButton<Value: Hashable>: UIViewRepresentable {
     @Binding var selection: Value
     let options: [(value: Value, title: String, subtitle: String?)]
     let onOpen: () -> Void
+    var symbolPair: FavouriteIcon?
+    var optionSymbols: [Value: String] = [:]
     /// 選んでいる値によらず、いちばん広い選択肢の幅を取る。選び直すたびに幅が変わって、隣の名前の折り返しと行の高さが変わらないようにする。
     var reservesWidestOption = false
     /// タップを受ける幅の下限。値は右に寄せたまま、ボタンをこの幅まで広げる。
@@ -47,12 +49,26 @@ struct PopUpChoiceButton<Value: Hashable>: UIViewRepresentable {
         button.isEnabled = context.environment.isEnabled
         button.accessibilityLabel = title
         context.coordinator.onOpen = onOpen
+        button.changesSelectionAsPrimaryAction = symbolPair == nil
         button.menu = UIMenu(children: options.map { option in
-            UIAction(title: option.title, subtitle: option.subtitle, state: option.value == selection ? .on : .off) { _ in
+            UIAction(title: option.title, subtitle: option.subtitle, image: optionSymbols[option.value].flatMap { UIImage(systemName: $0) }, state: option.value == selection ? .on : .off) { _ in
                 selection = option.value
             }
         })
-        button.accessibilityValue = options.first { $0.value == selection }?.title
+        if let symbolPair {
+            var configuration = button.configuration ?? .plain()
+            configuration.indicator = .popup
+            let label = NSMutableAttributedString()
+            for name in [symbolPair.outline, symbolPair.fill] {
+                if label.length > 0 { label.append(NSAttributedString(string: " ")) }
+                if let image = UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(textStyle: .body)) {
+                    label.append(NSAttributedString(attachment: NSTextAttachment(image: image)))
+                }
+            }
+            configuration.attributedTitle = AttributedString(label)
+            button.configuration = configuration
+        }
+        button.accessibilityValue = symbolPair?.title ?? options.first { $0.value == selection }?.title
         button.contentHorizontalAlignment = alignment
     }
 
@@ -172,6 +188,8 @@ struct PopUpChoiceRow<Value: Hashable>: View {
     var isModified = false
     /// メニューを開いたときに呼ぶ。
     let onOpen: () -> Void
+    var symbolPair: FavouriteIcon?
+    var optionSymbols: [Value: String] = [:]
     /// ボタンのほかの場所をタップしたときに呼ぶ。
     let onTapTitle: () -> Void
     /// ボタンに、いちばん広い選択肢の幅を取る（`PopUpChoiceButton.reservesWidestOption`）。
@@ -205,7 +223,7 @@ struct PopUpChoiceRow<Value: Hashable>: View {
     }
 
     private func button(minWidth: CGFloat, alignment: UIControl.ContentHorizontalAlignment, wrapsToProposedWidth: Bool, hitExtensionAbove: CGFloat = 0) -> some View {
-        PopUpChoiceButton(selection: $selection, options: options, onOpen: onOpen, reservesWidestOption: reservesWidestOption, minWidth: minWidth, alignment: alignment, wrapsToProposedWidth: wrapsToProposedWidth, hitExtensionAbove: hitExtensionAbove, title: title)
+        PopUpChoiceButton(selection: $selection, options: options, onOpen: onOpen, symbolPair: symbolPair, optionSymbols: optionSymbols, reservesWidestOption: reservesWidestOption, minWidth: minWidth, alignment: alignment, wrapsToProposedWidth: wrapsToProposedWidth, hitExtensionAbove: hitExtensionAbove, title: title)
     }
 }
 

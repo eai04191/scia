@@ -152,6 +152,8 @@ public struct StatusMenuTree {
     /// 「別のアカウントで」の中身では、そのサーバーで探した人を入れる。
     var notifyingAccounts: [Account]
 
+    public var favouriteIcon: FavouriteIcon = .star
+
     public init(status: Status?, notification: MastodonNotification?, now: Date, linkBrowser: LinkBrowser) {
         self.status = status
         self.notification = notification
@@ -278,7 +280,7 @@ public struct StatusMenuTree {
     /// 投稿への操作。ユーザーの項目は`userNode(for:)`で組むため、nilを返す。
     private func statusNode(_ item: StatusMenuItem, on status: Status) -> MenuNode<StatusMenuCommand>? {
         let shown = status.displayed
-        let icon = MenuIcon.symbol(item.symbolName)
+        let icon = MenuIcon.symbol(item.symbolName(favouriteIcon: favouriteIcon))
         if let action = item.urlAction {
             // `url`はMastodonのAPIでnullを取りうるため、ないときは無効のまま並べる。`uri`はActivityPubのIDで、ブラウザで開けるページとは限らないため代わりにしない。
             // ブーストなら元の投稿のページを指す。
@@ -289,7 +291,7 @@ public struct StatusMenuTree {
             guard status.acceptsReplyAndRewrite else { return nil }
             return .action(item.title, icon: icon, .status(.reply))
         case .favourite:
-            return .action(shown.favourited ? "お気に入りを取り消す" : item.title, icon: shown.favourited ? .symbol("star.slash") : icon, .status(.favourite))
+            return .action(shown.favourited ? "お気に入りを取り消す" : item.title, icon: shown.favourited ? .symbol(favouriteIcon.fill) : icon, .status(.favourite))
         case .reblog:
             return .action(shown.reblogged ? "ブーストを取り消す" : item.title, icon: icon, isEnabled: canReblog(status), .status(.reblog))
         case .bookmark:
@@ -528,6 +530,7 @@ public struct StatusMenuTree {
     /// - Parameter status: メニューを出した、今のアカウントでの投稿。人のアバターを探すのに使う。
     private func otherAccountTree(for found: Status, original status: Status, as account: OtherAccount) -> StatusMenuTree {
         var tree = StatusMenuTree(status: found, notification: nil, now: now, linkBrowser: linkBrowser)
+        tree.favouriteIcon = favouriteIcon
         tree.myAccountID = account.credential.accountID
         tree.capabilities = account.capabilities
         tree.userActions = account.userActions

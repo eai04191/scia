@@ -48,7 +48,7 @@ extension TimelineViewController {
     /// 投稿した人は通知を送った人と同じで、下の名前の行にアバターが出るため、上の行にはアバターを出さない。
     private func postConfiguration(for notification: MastodonNotification, status: Status, itemID: ItemID?, base: UIListContentConfiguration) -> PostContentConfiguration {
         var configuration = contentConfiguration(for: status, itemID: itemID, translatesBody: false, base: base)
-        let appearance = NotificationAppearance(notification.type)
+        let appearance = NotificationAppearance(notification.type, favouriteIcon: renderValues.notification.symbol.favouriteIcon)
         let typography = renderValues.typography
         let renderer = RichTextRenderer(font: typography.font(.notificationContext), textColor: .secondaryLabel, settings: settings, text: renderValues.notification.context.text, emojiImages: emojiImages)
         // 言い回しはアプリの文言なので、言語を外し、ウィンドウに付けたアプリの言語で描く。
@@ -274,7 +274,7 @@ extension TimelineViewController {
         base: UIListContentConfiguration
     ) -> NotificationContentConfiguration {
         let reads = renderValues.notification
-        let appearance = NotificationAppearance(notification.type)
+        let appearance = NotificationAppearance(notification.type, favouriteIcon: renderValues.notification.symbol.favouriteIcon)
         let font = renderValues.typography.font(.notificationHeader)
         let nameRenderer = RichTextRenderer(font: font, textColor: base.textProperties.color, settings: settings, text: reads.header.text, emojiImages: emojiImages)
         // 言い回しはアプリの文言なので、言語を付けず、ウィンドウに付けたアプリの言語で描く。

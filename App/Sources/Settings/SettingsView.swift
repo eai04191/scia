@@ -289,6 +289,7 @@ struct SettingsView: View {
             MenuLayoutSettingsView(
                 title: page.title,
                 layout: tabLayoutBinding,
+                favouriteIcon: current.global.favouriteIcon,
                 image: { [tabIcons] in tabIcons.icon(for: $0)?.menu },
                 imageRevision: { [tabIcons] in tabIcons.revision },
                 options: [MenuLayoutOption(
@@ -316,10 +317,10 @@ struct SettingsView: View {
         case .hashtagActions: ObjectActionsSettingsView(entity: .hashtag, settings: current)
         case .reactionActions: ObjectActionsSettingsView(entity: .reaction, settings: current)
         case .mediaActions: ObjectActionsSettingsView(entity: .media, settings: current)
-        case .statusMenu: MenuLayoutSettingsView(title: page.title, layout: Bindable(current).statusMenuLayout, reset: { current.reset(page) })
-        case .statusActionBar: MenuLayoutSettingsView(title: page.title, layout: Bindable(current).postActionBarLayout, reset: { current.reset(page) })
-        case .statusLeadingSwipe: MenuLayoutSettingsView(title: page.title(isRightToLeft: layoutDirection == .rightToLeft), layout: Bindable(current).postLeadingSwipeLayout, reset: { current.reset(page) })
-        case .statusTrailingSwipe: MenuLayoutSettingsView(title: page.title(isRightToLeft: layoutDirection == .rightToLeft), layout: Bindable(current).postTrailingSwipeLayout, reset: { current.reset(page) })
+        case .statusMenu: MenuLayoutSettingsView(title: page.title, layout: Bindable(current).statusMenuLayout, favouriteIcon: current.global.favouriteIcon, reset: { current.reset(page) })
+        case .statusActionBar: MenuLayoutSettingsView(title: page.title, layout: Bindable(current).postActionBarLayout, favouriteIcon: current.global.favouriteIcon, reset: { current.reset(page) })
+        case .statusLeadingSwipe: MenuLayoutSettingsView(title: page.title(isRightToLeft: layoutDirection == .rightToLeft), layout: Bindable(current).postLeadingSwipeLayout, favouriteIcon: current.global.favouriteIcon, reset: { current.reset(page) })
+        case .statusTrailingSwipe: MenuLayoutSettingsView(title: page.title(isRightToLeft: layoutDirection == .rightToLeft), layout: Bindable(current).postTrailingSwipeLayout, favouriteIcon: current.global.favouriteIcon, reset: { current.reset(page) })
         case .userMenu: MenuLayoutSettingsView(title: page.title, layout: Bindable(current).userMenuLayout, reset: { current.reset(page) })
         case .linkMenu: MenuLayoutSettingsView(title: page.title, layout: Bindable(current).linkMenuLayout, reset: { current.reset(page) })
         case .externalPostMenu: MenuLayoutSettingsView(title: page.title, layout: Bindable(current).externalPostMenuLayout, reset: { current.reset(page) })

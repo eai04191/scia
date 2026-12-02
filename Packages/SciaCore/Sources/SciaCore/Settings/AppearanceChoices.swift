@@ -3,6 +3,7 @@ public import Foundation
 /// 「外観」の「投稿」で選ぶ選択肢。既定値はプロパティの初期値に書く。
 /// 変わったかは既定の値（`AppearanceChoices()`）と比べ、既定に戻すときは既定の値を入れる。項目を並べ直さずに済むよう、1つの値にまとめている。
 public struct AppearanceChoices: Codable, Hashable, Sendable {
+    public var favouriteSymbol = FavouriteIcon.star.outline
     public var statusTimeStyle: StatusTimeStyle = .relative
     /// 投稿のコンテキストで、ブーストした人の表示名とacctをどう並べるか。
     public var contextNameStyle: StatusNameStyle = .nameOnly

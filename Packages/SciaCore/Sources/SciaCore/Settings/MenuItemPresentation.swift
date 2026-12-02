@@ -6,6 +6,7 @@ public protocol MenuItemPresentable {
     /// 名前だけでは同じ並びのほかの項目と見分けられないときに、名前の下に添える文字。
     var detail: String? { get }
     var symbolName: String { get }
+    func symbolName(favouriteIcon: FavouriteIcon) -> String
     /// 並びの画面で、「その他」の境目の前と後ろに分けたセクションの見出しと、見出しだけでは伝わらないことを添える注記。
     /// 境目の前と後ろの項目をどこへ入れるかは、項目の種類ごとに違う。
     static var mainSectionTitle: String { get }
@@ -26,6 +27,7 @@ public protocol MenuItemPresentable {
 
 /// 対象のメニューでは、境目より下の項目は「その他」のサブメニューに入る。
 extension MenuItemPresentable {
+    public func symbolName(favouriteIcon: FavouriteIcon) -> String { symbolName }
     public var detail: String? { nil }
     public static var mainSectionTitle: String { "メニュー" }
     public static var mainSectionNote: String? { nil }
@@ -74,6 +76,14 @@ extension MenuItemContentProviding {
 }
 
 extension StatusMenuItem: MenuItemContentProviding {
+    public func symbolName(favouriteIcon: FavouriteIcon) -> String {
+        switch self {
+        case .favourite: favouriteIcon.outline
+        case .favouritedBy where favouriteIcon != .star: favouriteIcon.fill
+        default: symbolName
+        }
+    }
+
     public var content: MenuItemContent {
         switch self {
         case .openThread: .own(title: "スレッドを開く", symbolName: "text.bubble")
@@ -265,6 +275,10 @@ public enum URLMenuAction: Sendable {
 
 /// タブバーと、タブの並びの設定画面に出す名前とアイコン。
 extension TabItem: MenuItemPresentable {
+    public func symbolName(favouriteIcon: FavouriteIcon) -> String {
+        self == .favourites ? favouriteIcon.outline : symbolName
+    }
+
     public var title: String {
         switch self {
         case .home: "ホーム"

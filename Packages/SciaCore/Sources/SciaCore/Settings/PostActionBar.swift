@@ -53,6 +53,11 @@ public enum PostActionBarItem: Hashable, Sendable, MenuItemKind, MenuItemPresent
         }
     }
 
+    public func symbolName(favouriteIcon: FavouriteIcon) -> String {
+        if case .status(let item) = self { return item.symbolName(favouriteIcon: favouriteIcon) }
+        return symbolName
+    }
+
     public var symbolName: String {
         switch self {
         case .status(let item): item.symbolName
@@ -153,17 +158,18 @@ public struct PostActionBarButton: Equatable, Sendable {
     ///   - shown: 表示している投稿。ブーストなら、ブーストされた投稿。
     ///   - showsCounts: 返信、ブースト、お気に入りに件数を添えるか。
     ///   - isAvailable: 投稿のメニューの項目を、いま選択して行えるか。メニューと同じ組み方で決める。
-    public static func buttons(for shown: Status, items: [PostActionBarItem], showsCounts: Bool, isAvailable: (StatusMenuItem) -> Bool) -> [PostActionBarButton] {
+    public static func buttons(for shown: Status, items: [PostActionBarItem], showsCounts: Bool, favouriteIcon: FavouriteIcon = .star, isAvailable: (StatusMenuItem) -> Bool) -> [PostActionBarButton] {
         items.map { item in
             guard case .status(let statusItem) = item else {
                 return PostActionBarButton(item: item, title: item.title, symbolName: item.symbolName, count: nil, isOn: false, tint: .none, isAvailable: true)
             }
-            let state = State(statusItem, shown: shown)
+            let state = State(statusItem, shown: shown, favouriteIcon: favouriteIcon)
+            let symbol = statusItem.symbolName(favouriteIcon: favouriteIcon)
             let count = showsCounts ? state.count.flatMap { $0 > 0 ? $0 : nil } : nil
             return PostActionBarButton(
                 item: item,
                 title: item.title,
-                symbolName: state.isOn ? state.onSymbolName ?? item.symbolName : item.symbolName,
+                symbolName: state.isOn ? state.onSymbolName ?? symbol : symbol,
                 count: count,
                 isOn: state.isOn,
                 tint: state.isOn ? state.tint : .none,
@@ -180,7 +186,7 @@ public struct PostActionBarButton: Equatable, Sendable {
         /// した状態のアイコン。塗りのアイコンがなければnilで、アイコンはそのまま色だけで示す。
         var onSymbolName: String?
 
-        init(_ item: StatusMenuItem, shown: Status) {
+        init(_ item: StatusMenuItem, shown: Status, favouriteIcon: FavouriteIcon) {
             switch item {
             case .reply:
                 count = shown.repliesCount
@@ -192,7 +198,7 @@ public struct PostActionBarButton: Equatable, Sendable {
                 isOn = shown.favourited
                 count = shown.favouritesCount
                 tint = .favourite
-                onSymbolName = "star.fill"
+                onSymbolName = favouriteIcon.fill
             case .bookmark:
                 isOn = shown.bookmarked
                 tint = .bookmark

@@ -571,23 +571,59 @@ struct AppearanceChoiceRow: View {
             )
             .contextMenu { resetButton }
         case .symbol(let keyPath):
+            symbolRow(keyPath)
+                .contextMenu { resetButton }
+                .sheet(isPresented: $isPickingSymbol, as: .transient) {
+                    NavigationStack {
+                        SymbolPicker(pairedOnly: choice == .favouriteSymbol) { name in
+                            selectSymbol(name, keyPath)
+                            isPickingSymbol = false
+                        }
+                        .ignoresSafeArea(edges: .bottom)
+                        .navigationTitle(SymbolPaletteTexts.title)
+                        .navigationBarTitleDisplayMode(.inline)
+                    }
+                    .presentationDetents([.medium, .large])
+                }
+        }
+    }
+
+    private func selectSymbol(_ name: String, _ keyPath: ReferenceWritableKeyPath<AppSettings, String>) {
+        settings[keyPath: keyPath] = name
+        choice.pin(in: settings)
+        onFocus()
+    }
+
+    @ViewBuilder
+    private func symbolRow(_ keyPath: ReferenceWritableKeyPath<AppSettings, String>) -> some View {
+        if choice == .favouriteSymbol {
+            let selected = FavouriteIcon.named(settings[keyPath: keyPath])
+            let presets = [FavouriteIcon.star, .heart]
+            let unavailable = selected == nil || settings.hasUnavailableValue(choice)
+            let unknown = unavailable ? [(value: Self.unavailableIndex, title: SettingsTexts.unavailableValue, subtitle: String?.none)] : []
+            let options = presets.enumerated().map { (value: $0.offset, title: $0.element.title, subtitle: String?.none) }
+            PopUpChoiceRow(
+                title: choice.title,
+                selection: Binding {
+                    unavailable ? Self.unavailableIndex : presets.firstIndex { $0 == selected } ?? presets.count
+                } set: { index in
+                    if presets.indices.contains(index) {
+                        selectSymbol(presets[index].outline, keyPath)
+                    } else if index == presets.count {
+                        isPickingSymbol = true
+                    }
+                },
+                options: unknown + options + [(presets.count, FavouriteIcon.otherTitle, nil)],
+                isModified: settings.isModified(choice),
+                onOpen: onFocus,
+                symbolPair: unavailable ? nil : selected,
+                optionSymbols: Dictionary(uniqueKeysWithValues: presets.enumerated().map { ($0.offset, $0.element.outline) }),
+                onTapTitle: onToggleFocus
+            )
+        } else {
             TitledSymbolRow(title: choice.title, symbolName: settings[keyPath: keyPath], isModified: settings.isModified(choice)) {
                 onFocus()
                 isPickingSymbol = true
-            }
-            .contextMenu { resetButton }
-            .sheet(isPresented: $isPickingSymbol, as: .transient) {
-                NavigationStack {
-                    SymbolPicker { name in
-                        settings[keyPath: keyPath] = name
-                        choice.pin(in: settings)
-                        isPickingSymbol = false
-                    }
-                    .ignoresSafeArea(edges: .bottom)
-                    .navigationTitle(SymbolPaletteTexts.title)
-                    .navigationBarTitleDisplayMode(.inline)
-                }
-                .presentationDetents([.medium, .large])
             }
         }
     }

@@ -1,6 +1,7 @@
 /// 「外観」の「投稿」の、数値ではなく選んで決める項目。どのグループの画面に、どの順で、どんな名前で並べるかと、見本のどこを示すかを持つ。
 /// 数値の項目は`AppearanceCatalog.groups`にあり、グループの画面では、選んで決める項目を数値の項目より上に並べる。
 public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
+    case favouriteSymbol
     case contextNameStyle
     case showsAvatarBorder
     case showsMediaBadges
@@ -42,7 +43,7 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
         .contextNameStyle, .showsAvatarBorder, .showsMediaBadges, .showsSeparators, .showsReplyLabel, .showsReplyLines, .showsLinkCardImage, .showsLinkCardSite,
         .animatesAvatars, .timeStyle, .glyphLanguage, .emojiStyle, .animatesCustomEmojis, .linkCardThumbnailSide, .mediaArrangement, .embedMediaArrangement,
         .tiltsStackedPhotos, .drawsReactionGlowInHDR, .reactionGlowIcons, .reactionGlowFillsWidthWhenAlone, .reactionGlowLightFavouriteColor, .showsActionBarCounts,
-        .mediaDisplay, .showsReactionGlow,
+        .mediaDisplay, .showsReactionGlow, .favouriteSymbol,
     ] + editedMarkChoices + visibilitySymbolChoices + AppearanceTexts.all.flatMap(\.emojiChoices)
 
     /// 公開範囲のアイコンを出すかの選択肢。選べる公開範囲の順に並べる。
@@ -64,7 +65,7 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
         case AppearanceCatalog.xPostGroupID: [.embedMediaArrangement]
         case AppearanceCatalog.actionBarGroupID: [.showsActionBarCounts]
         // HDRのメディアの明るさの設定はメディアに対するものなので、光はそれに従わせず、ここで別に選ぶ。
-        case AppearanceCatalog.appGroupID: [.glyphLanguage, .emojiStyle, .animatesCustomEmojis, .animatesAvatars, .showsAvatarBorder]
+        case AppearanceCatalog.appGroupID: [.glyphLanguage, .emojiStyle, .animatesCustomEmojis, .animatesAvatars, .showsAvatarBorder, .favouriteSymbol]
         case "reactionGlow": [.showsReactionGlow, .drawsReactionGlowInHDR, .reactionGlowIcons, .reactionGlowFillsWidthWhenAlone, .reactionGlowLightFavouriteColor]
         default: []
         }
@@ -72,6 +73,7 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
+        case .favouriteSymbol: "お気に入りのアイコン"
         case .showsSeparators: "投稿のあいだに区切り線を引く"
         case .contextNameStyle: "ブーストした人の表記"
         case .showsReplyLabel: "返信のラベルを表示"
@@ -302,6 +304,7 @@ extension AppearanceChoice {
         case .showsVisibilitySymbol(let visibility): .toggle(\.[showsVisibilitySymbol: visibility])
         case .editedMarkStyle: .options(\.editedMarkStyle, [(.text, "文字"), (.symbol, "アイコン")])
         case .editedMarkText: .text(\.editedMarkText)
+        case .favouriteSymbol: .symbol(\.favouriteSymbol)
         case .editedMarkSymbol: .symbol(\.editedMarkSymbol)
         case .showsTextCustomEmojis(let text): .toggle(\.[showsCustomEmojis: text])
         case .animatesTextCustomEmojis(let text): .options(\.[animatesCustomEmojis: text], Self.animationChoices, subtitle: Self.serverAnimationSubtitle)

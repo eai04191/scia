@@ -67,7 +67,7 @@ final class TabArrangement {
         switchTab = Self.makeSwitchTab(for: .home, container: switchContainer)
         restoredSwitchSelection = restoring
         apply(placement)
-        observeAccentColor()
+        observeIconSettings()
         if #available(iOS 27.0, *) {
             switchTabMenu = SwitchTabMenuInteraction(on: tabBarController.tabBar, isPlaced: { [weak self] in self?.switchSelection != nil }, menuBottom: { [weak self] in self?.switchMenuBottom }, menu: { [weak self] in self?.switchMenu(from: .longPress) })
         }
@@ -318,7 +318,7 @@ final class TabArrangement {
     /// タイムラインの並びは、どちらでも設定の並びと同じ順にする。決まりはdocs/tabs.mdにある。
     private func switchMenu(from origin: SwitchMenuOrigin) -> UIMenu {
         let timelines = placement.switchable.map { candidate in
-            UIAction(title: candidate.title, image: icon?(candidate)?.menu ?? UIImage(systemName: candidate.symbolName), state: candidate == switchSelection ? .on : .off) { [weak self] _ in
+            UIAction(title: candidate.title, image: icon?(candidate)?.menu ?? UIImage(systemName: candidate.symbolName(favouriteIcon: settings.global.favouriteIcon)), state: candidate == switchSelection ? .on : .off) { [weak self] _ in
                 UserAction.selectTab(candidate.logName).record()
                 self?.show(candidate)
             }
@@ -345,33 +345,37 @@ final class TabArrangement {
 
     private func setImage(of tab: UITab, for item: TabItem) {
         let icon = icon?(item)
-        let symbol = UIImage(systemName: item.symbolName)
+        let favouriteIcon = settings.global.favouriteIcon
+        let name = item.symbolName(favouriteIcon: favouriteIcon)
+        let symbol = UIImage(systemName: name)
         // 選んでいるときの画像はiOS 26.1から渡せる。26.0では、選んでいるときも同じアイコンのままになり、名前の色だけが変わる。
         // 本文の色の濃淡で描くと、26.0では選んでいるタブも薄くなって見分けにくくなるので、26.1からにする。
         guard #available(iOS 26.1, *) else {
             tab.image = icon?.tab ?? symbol
             return
         }
-        let inTextColors = settings.accentColor.drawsTabsInTextColors
-        tab.image = icon?.tab ?? (inTextColors ? Self.coloredSymbol(item.symbolName, color: .secondaryLabel) : symbol)
-        tab.selectedImage = icon?.selectedTab ?? (inTextColors ? Self.coloredSymbol(item.symbolName, color: .label) : nil)
+        guard settings.accentColor.drawsTabsInTextColors else {
+            tab.image = icon?.tab ?? symbol
+            tab.selectedImage = icon?.selectedTab
+            return
+        }
+        // タブバーが塗りつぶし版に差し替えると付けた色が落ちるので、初めから塗りつぶし版に色を付ける。
+        let fill = item == .favourites ? favouriteIcon.fill : name + ".fill"
+        let tinted = UIImage(systemName: fill) ?? symbol
+        tab.image = icon?.tab ?? tinted?.withTintColor(.secondaryLabel, renderingMode: .alwaysOriginal)
+        tab.selectedImage = icon?.selectedTab ?? tinted?.withTintColor(.label, renderingMode: .alwaysOriginal)
     }
 
-    /// `drawsTabsInTextColors`で描くタブのアイコン。`unselectedItemTintColor`も`UITabBarAppearance`も効かないため、色を付けたアイコンで渡す。
-    /// 塗りつぶしの版があるアイコンは、タブバーが塗りつぶしの版に差し替えて付けた色を落とすので、初めから塗りつぶしの版を渡す。
-    private static func coloredSymbol(_ name: String, color: UIColor) -> UIImage? {
-        (UIImage(systemName: name + ".fill") ?? UIImage(systemName: name))?.withTintColor(color, renderingMode: .alwaysOriginal)
-    }
-
-    /// アクセントカラーを選び直したら、アイコンを出し直す。本文の色の濃淡で描くかと、プロフィールのアバターの、選んでいるときの縁の色が変わるため。
-    private func observeAccentColor() {
+    /// アイコンの形とアクセントカラーを選び直したら、作ってあるタブにも反映する。
+    private func observeIconSettings() {
         withObservationTracking {
+            _ = settings.global.favouriteIcon
             _ = settings.accentColor
         } onChange: { [weak self] in
             Task(.withoutRequests) { @MainActor [weak self] in
                 guard let self else { return }
                 refreshIcons()
-                observeAccentColor()
+                observeIconSettings()
             }
         }
     }

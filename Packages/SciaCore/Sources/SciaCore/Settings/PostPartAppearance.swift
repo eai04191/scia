@@ -69,6 +69,7 @@ public enum PostPartAppearance {
 
     /// お気に入りとブーストの光。
     public struct ReactionGlow: AppearanceReads {
+        public let favouriteIcon: FavouriteIcon
         public let shows: Bool
         public let drawsInHDR: Bool
         public let icons: ReactionGlowIcons
@@ -81,6 +82,7 @@ public enum PostPartAppearance {
         public let iconSize: Double
         public let iconOpacity: Double
         public init(_ s: AppearanceSource) {
+            favouriteIcon = s.follow(GlobalAppearance.self) { FavouriteIcon.named($0.choice(\.favouriteSymbol, at: .part(.reactionGlowIcons))) ?? .star }
             shows = s.choice(\.showsReactionGlow, at: .part(.reactionGlow))
             drawsInHDR = s.choice(\.drawsReactionGlowInHDR, at: .part(.reactionGlow))
             icons = s.choice(\.reactionGlowIcons, at: .firstOf([.part(.reactionGlowIcons), .part(.reactionGlow)]))
@@ -355,6 +357,7 @@ public enum PostPartAppearance {
     }
 
     public struct ActionBar: AppearanceReads {
+        public let favouriteIcon: FavouriteIcon
         public let showsCounts: Bool
         public let iconSize: Double
         public let padding: Double
@@ -362,6 +365,7 @@ public enum PostPartAppearance {
         public let lightFavouriteColor: ReactionGlowLightFavouriteColor
         public let counts: TextAppearance
         public init(_ s: AppearanceSource) {
+            favouriteIcon = s.follow(GlobalAppearance.self) { FavouriteIcon.named($0.choice(\.favouriteSymbol, at: .part(.actionBarIcons))) ?? .star }
             showsCounts = s.choice(\.showsActionBarCounts, at: .firstOf([.part(.actionBarCounts), .part(.actionBar)]))
             counts = s.text(T.actionBarCounts)
             iconSize = s.value(C.actionBarIconSize, at: .part(.actionBarIcons))

@@ -9,6 +9,7 @@
   "appearanceChoice.editedMarkText": {"kinds": ["text"]},
   "appearanceChoice.embedMediaArrangement": {"kinds": ["text"], "values": ["belowBody", "besideBody", "sameAsPost"]},
   "appearanceChoice.emojiStyle": {"kinds": ["text"], "values": ["system", "twemoji"]},
+  "appearanceChoice.favouriteSymbol": {"kinds": ["text"]},
   "appearanceChoice.glyphLanguage": {"kinds": ["text"], "values": ["automatic", "japanese", "korean", "simplifiedChinese", "traditionalChinese"]},
   "appearanceChoice.linkCardThumbnailSide": {"kinds": ["text"], "values": ["left", "right"]},
   "appearanceChoice.mediaArrangement": {"kinds": ["text"], "values": ["belowBody", "besideBody"]},

@@ -1421,7 +1421,7 @@ final class SessionController {
         guard !UIAccessibility.isReduceMotionEnabled, let barItem, let window = tabs.tabBarController.view.window,
               let destination = tabs.switchTabButton, destination.window === window,
               let source = barItem.frame(in: window), !source.isNull, !source.isEmpty else { return }
-        let symbol = TabAddFlight.symbolImage(item.symbolName, tint: window.tintColor, traits: window.traitCollection)
+        let symbol = TabAddFlight.symbolImage(item.symbolName(favouriteIcon: settings.global.favouriteIcon), tint: window.tintColor, traits: window.traitCollection)
         let appearance = settings.global.avatar
         guard let avatarURL else {
             TabAddFlight.fly(symbol, from: source, to: destination, in: window)

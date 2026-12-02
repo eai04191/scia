@@ -40,6 +40,20 @@ struct PostActionBarTests {
         #expect(PostActionBarItem(rawValue: "customize") == nil)
     }
 
+    @Test(arguments: [false, true])
+    func favouriteIconUsesSavedPair(registered: Bool) {
+        let defaults = TestScratch.defaults("FavouriteIcon")
+        let settings = AppSettings(defaults: defaults)
+        settings.appearance.favouriteSymbol = "bell"
+        let source = AppearanceSource(settings: AppSettings(defaults: defaults))
+        let bar = PostPartAppearance.ActionBar(source)
+        let status = Status.fixture(favourited: registered)
+        let buttons = PostActionBarButton.buttons(for: status, items: [.status(.favourite)], showsCounts: false, favouriteIcon: bar.favouriteIcon) { _ in true }
+        #expect(buttons.first?.symbolName == (registered ? "bell.fill" : "bell"))
+        #expect(NotificationAppearance(.favourite, favouriteIcon: NotificationPartAppearance.Symbol(source).favouriteIcon).symbolName == "bell.fill")
+        #expect(PostPartAppearance.ReactionGlow(source).favouriteIcon.fill == "bell.fill")
+    }
+
     @Test func readsActionBarToken() {
         let settings = AppSettings(defaults: TestScratch.defaults("PostActionBarTests"))
         settings.store.updateLibrary { library throws(PresetError) in

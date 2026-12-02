@@ -4,6 +4,7 @@ public import Foundation
 public struct PaletteSymbol: Hashable, Sendable, Decodable {
     /// アイコンの名前。`UIImage(systemName:)`に渡す。
     public let name: String
+    public let fillName: String?
     /// 使えるようになったiOSの版。
     public let iOSVersion: Version
     /// 属する分類の、`SymbolCatalog.categories`の中の番号。
@@ -11,8 +12,9 @@ public struct PaletteSymbol: Hashable, Sendable, Decodable {
     /// 英語の検索の語。
     public let searchTerms: [String]
 
-    public init(name: String, iOSVersion: Version = Version(major: 13, minor: 0), categories: [Int] = [], searchTerms: [String] = []) {
+    public init(name: String, fillName: String? = nil, iOSVersion: Version = Version(major: 13, minor: 0), categories: [Int] = [], searchTerms: [String] = []) {
         self.name = name
+        self.fillName = fillName
         self.iOSVersion = iOSVersion
         self.categories = categories
         self.searchTerms = searchTerms
@@ -23,6 +25,7 @@ public struct PaletteSymbol: Hashable, Sendable, Decodable {
         let version = try container.decode(String.self, forKey: .iOSVersion).split(separator: ".").compactMap { Int($0) }
         try self.init(
             name: container.decode(String.self, forKey: .name),
+            fillName: container.decodeIfPresent(String.self, forKey: .fillName),
             iOSVersion: Version(major: version.first ?? 0, minor: version.dropFirst().first ?? 0),
             categories: container.decodeIfPresent([Int].self, forKey: .categories) ?? [],
             searchTerms: container.decodeIfPresent([String].self, forKey: .searchTerms) ?? []
@@ -51,6 +54,7 @@ public struct PaletteSymbol: Hashable, Sendable, Decodable {
 
     private enum CodingKeys: String, CodingKey {
         case name = "n"
+        case fillName = "f"
         case iOSVersion = "i"
         case categories = "c"
         case searchTerms = "k"
@@ -160,6 +164,11 @@ public enum SymbolPaletteContent: Hashable, Sendable {
 
 /// アイコンのピッカーに並べるものを決める。
 public enum SymbolPalette {
+    public static func pairedOutlines(in available: [PaletteSymbol]) -> [PaletteSymbol] {
+        let names = Set(available.map(\.name))
+        return available.filter { $0.fillName.map(names.contains) == true }
+    }
+
     /// 検索語がなければグループごとに、あれば検索の結果だけを並べる。
     public static func content(query: String, symbols: [PaletteSymbol], categories: [SymbolCategory], recentNames: [String], recentLimit: Int) -> SymbolPaletteContent {
         guard query.contains(where: { !$0.isWhitespace }) else {

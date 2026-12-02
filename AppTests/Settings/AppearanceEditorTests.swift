@@ -172,7 +172,7 @@ struct AppearanceEditorTests {
         }
     }
 
-    /// 「全体」の画面を開いたときに並べるユーザーの一覧の行だけで、「全体」のどの項目も場所を示せる（docs/appearance.mdの「「全体」の画面のプレビュー」）。
+    /// 「全体」のユーザーの一覧ではアカウントの表示に効く項目の場所を示せる（docs/appearance.mdの「「全体」の画面のプレビュー」）。
     @Test func globalItemsShowInAccountRows() throws {
         let settings = try makeSettings()
         let samples = AppearanceSamples(settings: settings, tuning: TuningStore(defaults: nil), now: Date(timeIntervalSince1970: 1_800_000_000))
@@ -181,9 +181,16 @@ struct AppearanceEditorTests {
         for item in AppearancePage.global.values {
             #expect(AppearanceHighlight(item)?.locate(in: rows) != nil, "\(item.id)の場所がユーザーの一覧の行にありません")
         }
-        for choice in AppearancePage.global.choices {
+        for choice in AppearancePage.global.choices where choice != .favouriteSymbol {
             #expect(AppearanceHighlight(choice)?.locate(in: rows) != nil, "\(choice)の場所がユーザーの一覧の行にありません")
         }
+    }
+
+    @Test func favouriteIconHighlightsTheActionBar() throws {
+        let settings = try makeSettings()
+        settings.postLayout = .standard
+        let rows = layOutSamples(settings, elements: [.actionBar], focus: .choice(.favouriteSymbol))
+        #expect(AppearanceHighlight(AppearanceChoice.favouriteSymbol)?.locate(in: rows) != nil)
     }
 
     /// 投稿の添付ファイルは本文の下、カードの添付ファイルだけ本文の右に並べるときも、右に並べる写真にだけ効く項目を触っている間は、その場所を示せる。

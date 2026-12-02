@@ -101,7 +101,7 @@ struct AppearanceSheets {
                 after.appearance.mediaArrangement = .besideBody
             }
             // アクションバーにだけ効く選択肢は、アクションバーを出して比べる。
-            if choice == .showsActionBarCounts {
+            if choice == .showsActionBarCounts || choice == .favouriteSymbol {
                 before.postLayout = .standard
                 after.postLayout = .standard
             }
@@ -110,7 +110,7 @@ struct AppearanceSheets {
                 after.postLayout = Self.spoilerTextLayout
             }
             let description = Self.change(choice, in: after)
-            let rows = Self.rows(showing: AppearancePage.home(of: choice))
+            let rows: Rows = choice == .favouriteSymbol ? .posts([.actionBar, .reactionGlow]) : Self.rows(showing: AppearancePage.home(of: choice))
             let images = try await Self.renderPair(before: before, after: after, highlight: AppearanceHighlight(choice), rows: rows)
             pairs.append(("選択肢 \(choice) \(description)", images.before, images.after))
         }
@@ -184,6 +184,9 @@ struct AppearanceSheets {
         case .editedMarkText:
             settings.appearance.editedMarkText = "✏️"
             return "→ ✏️"
+        case .favouriteSymbol:
+            settings.appearance.favouriteSymbol = FavouriteIcon.heart.outline
+            return "→ ハート"
         case .editedMarkSymbol:
             // アイコンの中身は、アイコンを選んでいるときだけ効く。
             settings.appearance.editedMarkStyle = .symbol
@@ -232,7 +235,7 @@ struct AppearanceSheets {
     /// 画像に描く見本の行。
     enum Rows {
         /// 投稿の見本。
-        case posts
+        case posts(Set<AppearanceSampleElement>?)
         /// ユーザーの一覧の行。「全体」の画面を開いたときに並べる行。
         case accounts
         /// 通知の見本のうち、`groups`の分類のもの。
@@ -241,12 +244,12 @@ struct AppearanceSheets {
 
     /// 項目を並べる画面（`page`）のプレビューに合わせた見本の行。「全体」の項目はユーザーの一覧の行、ほかは投稿で描く。
     private static func rows(showing page: AppearancePage?) -> Rows {
-        page == .global ? .accounts : .posts
+        page == .global ? .accounts : .posts(nil)
     }
 
     /// 変える前と後の見本の、同じ行を描く。行は、前の見本で示す場所のある行にし、前になければ後で探す。
     /// 選択肢で部品が消えると、後の見本では示す場所が別の行で見つかり、別の見本どうしを並べて比べられなくなるため。
-    private static func renderPair(before: AppSettings, after: AppSettings, highlight: AppearanceHighlight?, rows: Rows = .posts) async throws -> (before: UIImage, after: UIImage) {
+    private static func renderPair(before: AppSettings, after: AppSettings, highlight: AppearanceHighlight?, rows: Rows = .posts(nil)) async throws -> (before: UIImage, after: UIImage) {
         let builtBefore = try await build(settings: before, rows: rows)
         let builtAfter = try await build(settings: after, rows: rows)
         defer {
@@ -286,8 +289,8 @@ struct AppearanceSheets {
         let rowViews: [any AppearancePreviewRow]
         let frames: [AppearancePreviewFrames]
         switch rows {
-        case .posts:
-            preview.apply(samples.configurations(colorScheme: .light, revision: 0), showsSeparators: settings.appearance.showsSeparators)
+        case .posts(let elements):
+            preview.apply(samples.configurations(colorScheme: .light, revision: 0, elements: elements), showsSeparators: settings.appearance.showsSeparators)
             preview.layoutIfNeeded()
             rowViews = preview.rowViews
             frames = preview.rowFrames()

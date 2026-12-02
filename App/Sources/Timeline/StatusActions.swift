@@ -117,6 +117,7 @@ extension TimelineViewController {
     /// 組むだけでは通信しない。メニューに出る人の関係を再読み込みするのは、メニューを出す側が行う。
     func statusMenuTree(status: Status?, notification: MastodonNotification?, id: ItemID, canSelectText: Bool) -> StatusMenuTree {
         var tree = StatusMenuTree(status: status, notification: notification, now: now(), linkBrowser: settings.linkBrowser)
+        tree.favouriteIcon = settings.global.favouriteIcon
         tree.rowStatus = self.status(for: id)
         tree.myAccountID = myAccountID
         tree.canOpenThread = status.map(canOpenThread(of:)) ?? false

@@ -119,6 +119,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - プレビューに並べる見本は`AppearancePreviewSamples`と`NotificationAppearancePreviewSamples`。「全体」の画面で並べる行の選択肢と、開いたときに選ぶ行は`GlobalAppearancePreviewRows`。UIは見本に使う画像を用意して場所を渡し（`PreviewSampleSources`）、`ImageStores`の`localData`で通信せずに返す
 - iOSのアプリの外観の設定で親のプリセットに従わせる操作は、トップの画面の「すべて“親のプリセットの名前”に従う」（`AppearanceCatalog.resetAllTitle(parentName:)`）、トップの画面とレイアウトの画面の部品とグループの行と「レイアウト」の行の長押しのメニューと、項目の行ごとの「“親のプリセットの名前”に従う」（`SettingsTexts.Appearance.followParent(name:)`）の3つ
 - 揃えて出すために応答を待つものは、`ResponseWait.limit`がたったら待つのをやめる（[vision.md](vision.md)の「想定外の応答への向き合い方」）
+- お気に入りのアイコンは「全体」の`GlobalAppearance.favouriteIcon`で読み、登録前は`outline`、登録済みは`fill`で描く。ピッカーの候補は端末で使えるアイコンを`SymbolPalette.pairedOutlines(in:)`に渡して求める。
 - アイコンのピッカー（[symbol-picker.md](symbol-picker.md)）に並べるものは`SymbolPalette.content(query:symbols:categories:recentNames:recentLimit:)`が、検索語の有無で、グループごとの並びか検索の結果を返す。データは`SymbolCatalog`、端末で使えて描けるアイコンへの絞り込みは`SymbolPalette.available(_:on:isDrawable:)`（描けるかの確かめ方だけをUIが渡す）、最近使ったアイコンは`RecentSymbols`、文言は`SymbolPaletteTexts`と`SymbolPaletteSection.Kind.title`
 
 ## SciaCoreにあるが、iOSの画面の作りに合わせた部品

@@ -58,6 +58,11 @@ public enum PostSwipeItem: Hashable, Sendable, MenuItemKind, MenuItemPresentable
         }
     }
 
+    public func symbolName(favouriteIcon: FavouriteIcon) -> String {
+        if case .status(let item) = self { return item.symbolName(favouriteIcon: favouriteIcon) }
+        return symbolName
+    }
+
     public var symbolName: String {
         switch self {
         case .status(let item): item.symbolName

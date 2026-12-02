@@ -151,7 +151,7 @@ public enum GlobalAppearancePreviewRows: CaseIterable, Hashable, Sendable {
     /// ユーザーの一覧の行。
     case accounts
 
-    /// 開いたときに選ぶ行。ユーザーの一覧の行なら、「全体」の項目のすべてで効く場所が見えるため。
+    /// 開いたときに選ぶ行。
     public static let initial = Self.accounts
 
     public var title: String {

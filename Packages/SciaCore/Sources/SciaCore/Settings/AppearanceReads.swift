@@ -107,6 +107,7 @@ public struct AppearanceItemSection: Hashable, Sendable {
 
 /// 投稿の外にも効く項目。「全体」の画面が持ち主になる（docs/appearance.mdの「設定の画面の作り方」）。ほかの読む型は、これに従って読む。
 public struct GlobalAppearance: AppearanceReads {
+    public let favouriteIcon: FavouriteIcon
     public let avatar: AvatarAppearance
     public let glyphLanguage: GlyphLanguage
     public let emojiStyle: EmojiStyle
@@ -117,6 +118,7 @@ public struct GlobalAppearance: AppearanceReads {
         glyphLanguage = s.choice(\.glyphLanguage, at: nil)
         emojiStyle = s.choice(\.emojiStyle, at: nil)
         animatesCustomEmojis = s.animatesCustomEmojis
+        favouriteIcon = FavouriteIcon.named(s.choice(\.favouriteSymbol, at: nil)) ?? .star
         avatar = s.section { s in
             AvatarAppearance(shape: AvatarShape(cornerRatio: s.value(AppearanceCatalog.avatarCornerRatio, at: nil)), showsBorder: s.choice(\.showsAvatarBorder, at: nil), animates: s.animatesAvatars)
         }

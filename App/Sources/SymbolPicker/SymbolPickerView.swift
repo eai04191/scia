@@ -14,8 +14,12 @@ final class SymbolPickerView: PalettePickerView {
     private let tuning: TuningStore
 
     /// - Parameter symbols: 並べるアイコン。nilなら、端末で描けるアイコン（`SymbolAvailability`）を並べる。
-    init(symbols: [PaletteSymbol]? = nil, recent: RecentSymbols = AppDependencies.recentSymbols, tuning: TuningStore = AppDependencies.tuning) {
-        self.symbols = symbols ?? SymbolAvailability.symbols
+    init(symbols: [PaletteSymbol]? = nil, pairedOnly: Bool = false, recent: RecentSymbols = AppDependencies.recentSymbols, tuning: TuningStore = AppDependencies.tuning) {
+        if pairedOnly {
+            self.symbols = SymbolPalette.pairedOutlines(in: symbols ?? [])
+        } else {
+            self.symbols = symbols ?? SymbolAvailability.symbols
+        }
         self.recent = recent
         self.tuning = tuning
         super.init(names: DiagnosticNames(view: "SymbolPickerView", list: "SymbolPickerCollectionView", scrollScreen: "symbolPicker", sectionJumpScreen: "symbolPickerSectionJump"))
@@ -28,12 +32,17 @@ final class SymbolPickerView: PalettePickerView {
         cellSize = tuning.value(of: TuningCatalog.composeEmojiPaletteCellSize)
         barHeight = tuning.value(of: TuningCatalog.composeEmojiPaletteBarHeight)
         hardEdgeEffect = tuning.value(of: TuningCatalog.composeEmojiPaletteHardEdgeEffect)
-        reload()
+        if pairedOnly && symbols == nil {
+            setSections([], statusText: TimelineScreenTexts.loading, isSearchResults: false)
+        } else {
+            reload()
+        }
         if symbols == nil {
-            // 描けるかを確かめ終える前は、端末のiOSの版で使えるアイコンを並べておき、描けないアイコンがあれば確かめ終えたときに除く。
+            // 対を選ぶときは、両方を描けると確かめてから選べるようにする。
             Task(.withoutRequests) { [weak self] in
-                let checked = await SymbolAvailability.checkedSymbols()
-                guard let self, checked != self.symbols else { return }
+                let available = await SymbolAvailability.checkedSymbols()
+                let checked = pairedOnly ? SymbolPalette.pairedOutlines(in: available) : available
+                guard let self, pairedOnly || checked != self.symbols else { return }
                 self.symbols = checked
                 reload()
             }
@@ -134,8 +143,8 @@ final class SymbolPickerCell: PalettePickerCell {
 final class SymbolPickerViewController: UIViewController {
     let picker: SymbolPickerView
 
-    init(onSelect: @escaping (String) -> Void) {
-        picker = SymbolPickerView()
+    init(pairedOnly: Bool, onSelect: @escaping (String) -> Void) {
+        picker = SymbolPickerView(pairedOnly: pairedOnly)
         super.init(nibName: nil, bundle: nil)
         picker.onSelect = onSelect
         title = SymbolPaletteTexts.title
@@ -161,10 +170,11 @@ final class SymbolPickerViewController: UIViewController {
 
 /// SwiftUIのシートに載せるアイコンのピッカー。選んだアイコンの名前を`onSelect`に渡す。シートを閉じるのは載せた側が行う。
 struct SymbolPicker: UIViewControllerRepresentable {
+    var pairedOnly = false
     var onSelect: (String) -> Void
 
     func makeUIViewController(context: Context) -> SymbolPickerViewController {
-        SymbolPickerViewController(onSelect: onSelect)
+        SymbolPickerViewController(pairedOnly: pairedOnly, onSelect: onSelect)
     }
 
     func updateUIViewController(_ controller: SymbolPickerViewController, context: Context) {

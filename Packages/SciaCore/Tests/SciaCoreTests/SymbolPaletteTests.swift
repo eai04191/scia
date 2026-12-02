@@ -5,6 +5,13 @@ import Testing
 
 /// アイコンのピッカーのデータと並べ方（docs/symbol-picker.md）。
 struct SymbolPaletteTests {
+    @Test func onlyOffersOutlinesWithAnAvailableFill() {
+        let names = ["heart", "star.fill", "heart.fill", "bell", "person.badge.plus", "person.fill.badge.plus"]
+        let available = SymbolCatalog.symbols.filter { names.contains($0.name) }
+        #expect(SymbolPalette.pairedOutlines(in: available).map(\.name) == ["heart", "person.badge.plus"])
+        #expect(FavouriteIcon.named("person.badge.plus")?.fill == "person.fill.badge.plus")
+    }
+
     /// アプリに入れたデータが読め、取り出したmacOSの版と、訳した分類の名前を持つ。「すべて」と「新規」の分類は持たない。
     @Test func catalogLoads() throws {
         #expect(SymbolCatalog.loadFailure == nil, "\(SymbolCatalog.loadFailure ?? "")")

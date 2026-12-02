@@ -31,6 +31,7 @@ struct ReactionGlow: Equatable {
         /// ライトモードでHDRで描くときの、照らす光の強さ。白い背景にこの強さで光を足し、白より明るくする。
         var lightIntensity: Double
         var fillsWidthWhenAlone: Bool
+        var favouriteIcon: FavouriteIcon = .star
         var iconStyle: IconStyle
         var iconSize: CGFloat
         var iconOpacity: Double
@@ -92,6 +93,7 @@ extension ReactionGlow.Style {
             lightFavouriteIsYellow: glow.lightFavouriteColor == .yellow,
             lightIntensity: tuning.value(of: TuningCatalog.reactionGlowLightIntensity),
             fillsWidthWhenAlone: glow.fillsWidthWhenAlone,
+            favouriteIcon: glow.favouriteIcon,
             iconStyle: ReactionGlow.IconStyle(glow.icons),
             iconSize: glow.iconSize,
             iconOpacity: glow.iconOpacity,
@@ -424,7 +426,7 @@ final class ReactionGlowView: UIView {
                 icon.alpha = 0
                 continue
             }
-            icon.apply(placements[index])
+            icon.apply(placements[index], favouriteIcon: style.favouriteIcon)
         }
     }
 
@@ -616,10 +618,10 @@ private struct IconPlacement {
         case boost
         case favourite
 
-        var symbolName: String {
+        func symbolName(favouriteIcon: FavouriteIcon) -> String {
             switch self {
             case .boost: "arrow.2.squarepath"
-            case .favourite: "star.fill"
+            case .favourite: favouriteIcon.fill
             }
         }
     }
@@ -638,7 +640,7 @@ private struct IconPlacement {
 
 /// 光に添えるアイコン。読み上げでは、行のラベルの「ブースト済み」「お気に入り済み」で伝えるため、読まない。
 private final class IconView: UIImageView {
-    private var shown: (kind: IconPlacement.Kind, size: CGFloat)?
+    private var shown: (symbol: String, size: CGFloat)?
 
     init() {
         super.init(frame: .zero)
@@ -651,10 +653,11 @@ private final class IconView: UIImageView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func apply(_ placement: IconPlacement) {
-        if shown?.kind != placement.kind || shown?.size != placement.size {
-            image = UIImage(systemName: placement.kind.symbolName, withConfiguration: UIImage.SymbolConfiguration(pointSize: placement.size, weight: .bold))
-            shown = (placement.kind, placement.size)
+    func apply(_ placement: IconPlacement, favouriteIcon: FavouriteIcon) {
+        let symbol = placement.kind.symbolName(favouriteIcon: favouriteIcon)
+        if shown?.symbol != symbol || shown?.size != placement.size {
+            image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: placement.size, weight: .bold))
+            shown = (symbol, placement.size)
         }
         sizeToFit()
         guard placement.maxHeight > 0, bounds.height > 0 else {

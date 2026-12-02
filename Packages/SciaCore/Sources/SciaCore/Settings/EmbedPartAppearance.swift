@@ -140,9 +140,11 @@ public enum NotificationPartAppearance {
     }
 
     public struct Symbol: AppearanceReads {
+        public let favouriteIcon: FavouriteIcon
         public let size: Double
         public let spacing: Double
         public init(_ s: AppearanceSource) {
+            favouriteIcon = s.follow(GlobalAppearance.self) { FavouriteIcon.named($0.choice(\.favouriteSymbol, at: .part(.notificationSymbol))) ?? .star }
             size = s.value(N.symbolText, at: .firstOf([.part(.notificationSymbol), .part(.contextSymbol)]))
             spacing = s.value(N.symbolSpacing, at: .firstOf([
                 .horizontalGap(leading: [.notificationSymbol], trailing: [.notificationHeader]),

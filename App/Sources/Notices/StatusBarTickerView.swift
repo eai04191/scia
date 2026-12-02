@@ -299,7 +299,7 @@ final class StatusBarTickerView: UIView, UILargeContentViewerInteractionDelegate
         capsule.addSubview(incoming.right)
         capsule.accessibilityLabel = incoming.accessibilityLabel
         capsule.largeContentTitle = incoming.accessibilityLabel
-        capsule.largeContentImage = UIImage(systemName: NotificationAppearance(item.kind).symbolName)
+        capsule.largeContentImage = UIImage(systemName: NotificationAppearance(item.kind, favouriteIcon: settings.global.favouriteIcon).symbolName)
         let outgoing = content
         content = incoming
         let wasExpanded = isExpanded
@@ -831,7 +831,7 @@ final class StatusBarTickerView: UIView, UILargeContentViewerInteractionDelegate
             self.item = item
             self.metrics = metrics
             self.settings = settings
-            let appearance = NotificationAppearance(item.kind)
+            let appearance = NotificationAppearance(item.kind, favouriteIcon: settings.global.favouriteIcon)
             accessibilityLabel = item.accessibilityLabel(name: settings.userDisplays.display(of: item.account, in: settings).name)
 
             for stack in [left, right] {

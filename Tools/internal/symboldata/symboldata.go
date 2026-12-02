@@ -17,6 +17,7 @@ type Category struct {
 }
 type Symbol struct {
 	Name       string   `json:"n"`
+	Fill       string   `json:"f,omitempty"`
 	IOS        string   `json:"i"`
 	Categories []int    `json:"c,omitempty"`
 	Keywords   []string `json:"k,omitempty"`
@@ -45,12 +46,12 @@ func Run(args []string) error {
 		Symbols  map[string]string            `json:"symbols"`
 	}
 	var symbolCategories, search map[string][]string
-	var restricted map[string]string
+	var restricted, fills map[string]string
 	var order []string
 	for _, item := range []struct {
 		name  string
 		value any
-	}{{"categories.plist", &categories}, {"name_availability.plist", &availability}, {"symbol_categories.plist", &symbolCategories}, {"symbol_search.plist", &search}, {"symbol_restrictions.strings", &restricted}, {"symbol_order.plist", &order}} {
+	}{{"categories.plist", &categories}, {"name_availability.plist", &availability}, {"symbol_categories.plist", &symbolCategories}, {"symbol_search.plist", &search}, {"symbol_restrictions.strings", &restricted}, {"symbol_order.plist", &order}, {"nofill_to_fill.strings", &fills}} {
 		if err := load(item.name, item.value); err != nil {
 			return err
 		}
@@ -58,6 +59,9 @@ func Run(args []string) error {
 	data, err := Build(categories, availability.Releases, availability.Symbols, symbolCategories, search, enhanced, restricted, order)
 	if err != nil {
 		return err
+	}
+	for i, symbol := range data.Symbols {
+		data.Symbols[i].Fill = fills[symbol.Name]
 	}
 	version, err := tool.Output("sw_vers", "-productVersion")
 	if err != nil {

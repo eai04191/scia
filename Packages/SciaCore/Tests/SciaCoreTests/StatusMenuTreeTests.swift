@@ -375,10 +375,12 @@ struct StatusMenuTreeTests {
 
     /// 状態で名前とアイコンを切り替える。お気に入りしていれば取り消し、無効のときは理由を添える。
     @Test func itemsFollowStatusState() throws {
-        let built = tree(status().settingFavourited(true), myAccountID: "9").menu(groups: .single(.favourite), includesFollowRequest: false)
+        var menu = tree(status().settingFavourited(true), myAccountID: "9")
+        menu.favouriteIcon = .heart
+        let built = menu.menu(groups: .single(.favourite), includesFollowRequest: false)
         let favourite = try #require(built.root?.flattenedChildren.first)
         #expect(favourite.title == "お気に入りを取り消す")
-        #expect(favourite.icon?.symbolName == "star.slash")
+        #expect(favourite.icon?.symbolName == "heart.fill")
 
         // 自分のアカウントが分からないタイムラインでは、ブーストできるかを決められないので無効にする。
         guard case .unavailable(let reason) = MenuItemOutcome(singleItemMenu: tree(status()).menu(groups: .single(.reblog), includesFollowRequest: false).root) else {

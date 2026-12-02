@@ -33,12 +33,12 @@ public struct NotificationAppearance: Sendable {
     public let tint: Tint
     public let phrase: Phrase
 
-    public init(_ kind: MastodonNotification.Kind) {
+    public init(_ kind: MastodonNotification.Kind, favouriteIcon: FavouriteIcon = .star) {
         (symbolName, tint, phrase) = switch kind {
         case .mention: ("at", .accent, .named("からのメンション"))
         case .status: ("bell.fill", .accent, .named("が投稿しました"))
         case .reblog: ("arrow.2.squarepath", .green, .named("がブーストしました"))
-        case .favourite: ("star.fill", .orange, .named("がお気に入りに登録しました"))
+        case .favourite: (favouriteIcon.fill, .orange, .named("がお気に入りに登録しました"))
         case .follow: ("person.fill.badge.plus", .accent, .named("にフォローされました"))
         case .followRequest: ("person.badge.clock.fill", .accent, .named("からフォローリクエストが届きました"))
         case .poll: ("chart.bar.fill", .accent, .unnamed("投票が終了しました"))

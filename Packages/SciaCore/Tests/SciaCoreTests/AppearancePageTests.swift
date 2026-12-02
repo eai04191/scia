@@ -26,14 +26,14 @@ struct AppearancePageTests {
     /// 投稿の部品の外にも効く選択肢は、部品の画面に置かず、分類「アプリ全体」に置く。
     @Test func appWideChoicesAreNotOnPartPages() {
         let appWide = AppearancePage.global.choices
-        #expect(Set(appWide) == [.glyphLanguage, .emojiStyle, .animatesCustomEmojis, .animatesAvatars, .showsAvatarBorder])
+        #expect(Set(appWide) == [.glyphLanguage, .emojiStyle, .animatesCustomEmojis, .animatesAvatars, .showsAvatarBorder, .favouriteSymbol])
     }
 
     /// 「全体」の画面では、アバターの3項目を、読んだ順に1つのセクションにまとめ、ほかの選択肢のセクションにも数値の項目のセクションにも重ねて並べない。
     @Test func globalPageGroupsAvatarItems() {
         let page = AppearancePage.global
         #expect(page.sections.map(\.items) == [[.value(AppearanceCatalog.avatarCornerRatio), .choice(.showsAvatarBorder), .choice(.animatesAvatars)]])
-        #expect(page.otherChoices == [.glyphLanguage, .emojiStyle, .animatesCustomEmojis])
+        #expect(page.otherChoices == [.glyphLanguage, .emojiStyle, .animatesCustomEmojis, .favouriteSymbol])
         #expect(page.mainValues.isEmpty && page.detailValues.isEmpty)
     }
 

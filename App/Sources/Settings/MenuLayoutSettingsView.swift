@@ -8,6 +8,7 @@ import UIKit
 struct MenuLayoutSettingsView<Item: MenuItemKind & MenuItemPresentable>: View {
     let title: String
     @Binding var layout: MenuLayout<Item>
+    var favouriteIcon: FavouriteIcon = .star
     /// 項目のアイコンの代わりに出す画像。タブに置いたプロフィールのその人のアバター。nilなら項目のアイコンを出す。
     var image: (Item) -> UIImage? = { _ in nil }
     /// `image`の返す画像が変わるたびに変わる値。変わったら行を再描画する。読んだ値の変化をSwiftUIが追えるよう、描くときに読む。
@@ -22,7 +23,7 @@ struct MenuLayoutSettingsView<Item: MenuItemKind & MenuItemPresentable>: View {
     var reset: (() -> Void)?
 
     var body: some View {
-        MenuLayoutList(layout: $layout, image: image, imageRevision: imageRevision(), options: options, actions: actions, itemDeletion: itemDeletion, reset: reset)
+        MenuLayoutList(layout: $layout, favouriteIcon: favouriteIcon, image: image, imageRevision: imageRevision(), options: options, actions: actions, itemDeletion: itemDeletion, reset: reset)
             .ignoresSafeArea()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
@@ -54,6 +55,7 @@ struct MenuLayoutOption {
 
 private struct MenuLayoutList<Item: MenuItemKind & MenuItemPresentable>: UIViewControllerRepresentable {
     @Binding var layout: MenuLayout<Item>
+    let favouriteIcon: FavouriteIcon
     let image: (Item) -> UIImage?
     let imageRevision: Int
     let options: [MenuLayoutOption]
@@ -69,7 +71,7 @@ private struct MenuLayoutList<Item: MenuItemKind & MenuItemPresentable>: UIViewC
         controller.onChange = { layout = $0 }
         controller.onReset = reset
         controller.update(layout)
-        controller.setImageRevision(imageRevision)
+        controller.setImageRevision(imageRevision, favouriteIcon: favouriteIcon)
     }
 }
 
@@ -116,6 +118,7 @@ final class MenuLayoutViewController<Item: MenuItemKind & MenuItemPresentable>: 
 
     /// 項目のアイコンの代わりに出す画像。nilなら項目のアイコンを出す。
     private let image: (Item) -> UIImage?
+    private var favouriteIcon: FavouriteIcon = .star
     private var imageRevision: Int
     private let options: [MenuLayoutOption]
     private let actions: [MenuLayoutAction]
@@ -208,8 +211,9 @@ final class MenuLayoutViewController<Item: MenuItemKind & MenuItemPresentable>: 
     var rowIDs: [UUID] { rows.map(\.id) }
 
     /// `image`の返す画像が変わったら、項目の行を再描画する。
-    func setImageRevision(_ revision: Int) {
-        guard revision != imageRevision else { return }
+    func setImageRevision(_ revision: Int, favouriteIcon: FavouriteIcon = .star) {
+        guard revision != imageRevision || self.favouriteIcon != favouriteIcon else { return }
+        self.favouriteIcon = favouriteIcon
         imageRevision = revision
         guard let dataSource else { return }
         var snapshot = dataSource.snapshot()
@@ -416,7 +420,7 @@ final class MenuLayoutViewController<Item: MenuItemKind & MenuItemPresentable>: 
             content.secondaryText = item.detail
             content.secondaryTextProperties.color = .secondaryLabel
             content.secondaryTextProperties.font = .preferredFont(forTextStyle: .footnote)
-            content.image = image(item) ?? UIImage(systemName: item.symbolName)
+            content.image = image(item) ?? UIImage(systemName: item.symbolName(favouriteIcon: favouriteIcon))
             cell.contentConfiguration = content
             let toggle = UISwitch()
             toggle.isOn = isVisible

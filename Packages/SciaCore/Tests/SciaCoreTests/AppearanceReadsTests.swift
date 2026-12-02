@@ -132,7 +132,7 @@ struct AppearanceFollowTests {
         #expect(follows.contains(AppearanceFollow(item: nil, owner: .part(.media), wholeName: SettingsTexts.Appearance.pinnedStatusMedia)))
         #expect(!follows.contains { $0.owner == .part(.media) && $0.item != nil })
         let global = follows.filter { $0.owner == .global }.compactMap(\.item)
-        #expect(Set(global) == Set(GlobalAppearance.items))
+        #expect(Set(global) == Set(GlobalAppearance.items).subtracting([.choice(.favouriteSymbol)]))
         #expect(!follows.contains { $0.owner == .global && $0.item == nil })
     }
 

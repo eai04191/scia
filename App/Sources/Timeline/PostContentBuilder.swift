@@ -263,7 +263,7 @@ struct PostContentBuilder {
     func actionBar(for shown: Status, countFont: UIFont, isAvailable: (StatusMenuItem) -> Bool) -> PostActionBarContent {
         let post = post
         return PostActionBarContent(
-            buttons: PostActionBarButton.buttons(for: shown, items: settings.postActionBarLayout.actionBarItems, showsCounts: post.actionBar.showsCounts, isAvailable: isAvailable),
+            buttons: PostActionBarButton.buttons(for: shown, items: settings.postActionBarLayout.actionBarItems, showsCounts: post.actionBar.showsCounts, favouriteIcon: post.actionBar.favouriteIcon, isAvailable: isAvailable),
             iconSize: post.actionBar.iconSize,
             padding: post.actionBar.padding,
             countFont: countFont,

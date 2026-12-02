@@ -130,7 +130,7 @@ struct ObjectActionsSettingsView<Item: MenuItemKind & MenuItemPresentable>: View
     }
 
     private func option(_ item: Item) -> some View {
-        Label(item.title, systemImage: item.symbolName).tag(ObjectAction<Item>?.some(.item(item)))
+        Label(item.title, systemImage: item.symbolName(favouriteIcon: settings.global.favouriteIcon)).tag(ObjectAction<Item>?.some(.item(item)))
     }
 
     private func name(of action: ObjectAction<Item>) -> String {
