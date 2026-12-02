@@ -151,3 +151,24 @@ Fedibirdの引用はMastodonの引用より前からあり、APIの形が違う�
 - 承認、引用できる人、引用の取り消しはない。「引用できる人」と「引用を取り消す」は出さない
 - 引用した投稿のタイムラインは出さない。`quotes_count`が届かず、`GET /api/v1/statuses/:id/referred_by`は引用でない参照も混ぜて返すため
 - 「引用」の通知は届かない。Fedibirdは引用を参照の通知（`status_reference`）で知らせる
+
+## PleromaとAkkomaの形
+
+PleromaとAkkomaは`quote_approval`を返さないが、承認のない引用を受け付ける。`instance`の`pleroma.metadata.features`に`pleroma_api`と`quote_posting`があるサーバーを、この形として扱う。Akkomaも`pleroma_api`を返す。形はpleroma/pleromaとAkkomaGang/akkomaの`lib/pleroma/web/common_api/activity_draft.ex`、`lib/pleroma/web/mastodon_api/views/status_view.ex`、`lib/pleroma/web/api_spec/operations/status_operation.ex`にある。
+
+### 読む
+
+- Akkomaは投稿の`quote`に引用元の投稿の中身と`state: "accepted"`と`quoted_status`を入れる。Mastodonの形として読める
+- Pleromaは引用元を`quote`ではなく`pleroma.quote`に入れ、`state`を持たない。Fedibirdの形と同じく、認められた引用として読む
+- 引用元を自分が見られないときと、引用元の中の引用は、引用元がnullでIDだけが入る（Akkomaは`quote_id`、Pleromaは`pleroma.quote_id`）。Fedibirdの入れ子と同じく、IDだけの引用として読む
+- 本文の末尾の`<span class="quote-inline">`（Akkomaは`RE: <リンク>`、Pleromaは`RT: <リンク>`）を、ほかの形と同じく引用のある投稿でだけ消す
+- Pleromaはミュートやブロックしている人の投稿も引用元として返し、そのことを示す値を付けない。サーバーが返したとおりに出し、Sciaで問い合わせて隠すことはしない
+
+### 引用して投稿する
+
+- 「引用」は公開、未収載、連合なし（Akkomaではローカル。`local`）の投稿と、自分のフォロワーのみの投稿では選択できる形で、ほかの人のフォロワーのみの投稿、ダイレクト、Pleromaのリスト宛ての投稿では無効にして理由を添えて出す。どちらもこの条件で引用を受け付けるため
+- 連合なしとフォロワーのみの投稿の引用は、引用元と同じ公開範囲で始め、それより広い範囲を選べなくする。Akkomaは引用元と同じ公開範囲でしか受け付けない。Pleromaは広い範囲でも受け付けるが、投稿欄の決まりをサーバーで分けない。フォロワーのみの投稿をメンションした相手のみで引用するのは投稿欄では止めず、Akkomaが断ったらサーバーの文言で知らせるに任せる
+- 引用元のIDは`quoted_status_id`で送る。Pleromaは`quote_id`を古い名前として残し、Akkomaは3.18からこれを受け付ける
+- 本文が空の引用は、Fedibirdの形と同じく送れる形にする。どちらも添付のない投稿に本文を求めるので断るが、投稿欄では止めず、サーバーの文言で知らせるに任せる
+- 承認、引用できる人、引用の取り消しは、Fedibirdの形と同じく出さない。どちらも`quote_approval`と取り消しのAPIを持たない
+- 引用した投稿のタイムラインは、Pleromaでは出す。Pleromaは`quotes_count`と`GET /api/v1/statuses/:id/quotes`を返し、続きを`Link`ヘッダーで返す。Akkomaは`quotes_count`を返さないので出ない
