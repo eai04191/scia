@@ -444,7 +444,7 @@ struct OtherAccountMenuTests {
         let gate = Gate()
         let fedibird = try account("bob", operations(search: { _ in [found] }, capabilities: {
             try await gate.wait()
-            return ServerCapabilities(fedibirdCapabilities: ["emoji_reaction"])
+            return ServerCapabilities(fedibirdCapabilities: [.emojiReaction])
         }))
         let mastodon = try account("carol", operations(search: { _ in [found] }, capabilities: { .mastodon }))
         let failing = try account("dave", operations(search: { _ in [found] }))
@@ -499,7 +499,7 @@ struct OtherAccountMenuTests {
         let bob = try account("bob", operations(search: { _ in [] }, capabilities: {
             let call = calls.withLock { $0 += 1; return $0 }
             guard call > 1 else { throw Failure() }
-            return ServerCapabilities(fedibirdCapabilities: ["emoji_reaction"])
+            return ServerCapabilities(fedibirdCapabilities: [.emojiReaction])
         }))
 
         bob.loadCapabilities()

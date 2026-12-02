@@ -271,16 +271,16 @@ public struct MastodonClient: Sendable {
             let pleroma: Pleroma?
         }
         let instance = try decode(Instance.self, from: try await instanceResponse())
-        let fedibirdCapabilities = instance.fedibirdCapabilities ?? []
+        let fedibirdCapabilities = FedibirdCapability.parse(instance.fedibirdCapabilities ?? [])
         var reactEndpoints: EmojiReactionStyle?
-        if instance.configuration?.reactions != nil, !fedibirdCapabilities.contains("emoji_reaction") {
+        if instance.configuration?.reactions != nil, !fedibirdCapabilities.contains(.emojiReaction) {
             reactEndpoints = instance.apiVersions?["chuckya"] != nil ? .chuckya : .firefish
         }
         return ServerCapabilities(
             fedibirdCapabilities: fedibirdCapabilities,
             featureQuote: instance.featureQuote ?? false,
             reactEndpoints: reactEndpoints,
-            pleromaFeatures: instance.pleroma?.metadata?.features ?? [],
+            pleromaFeatures: PleromaFeature.parse(instance.pleroma?.metadata?.features ?? []),
             host: credential.server
         )
     }

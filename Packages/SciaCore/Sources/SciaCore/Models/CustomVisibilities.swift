@@ -49,27 +49,26 @@ public struct CustomVisibilities: Equatable, Sendable {
     ///   - fedibirdCapabilities: `fedibird_capabilities`。kmyblueのローカル公開は、サーバーの設定で有効なときだけ入る。
     ///   - pleromaFeatures: `pleroma.metadata.features`。AkkomaもPleromaも`pleroma_api`を返し、Akkomaだけが`akkoma_api`を返す。
     ///   - host: サーバーのホスト名。hexadonは宣言を返さないので、ホスト名で見分ける。
-    public init(fedibirdCapabilities: [String], pleromaFeatures: [String], host: String) {
-        let capabilities = Set(fedibirdCapabilities)
-        if capabilities.contains("kmyblue_limited_scope") {
+    public init(fedibirdCapabilities capabilities: Set<FedibirdCapability>, pleromaFeatures: Set<PleromaFeature>, host: String) {
+        if capabilities.contains(.kmyblueLimitedScope) {
             var choices: [CustomVisibilityChoice] = []
-            if capabilities.contains("kmyblue_visibility_public_unlisted") { choices.append(.localPublic) }
-            if capabilities.contains("kmyblue_visibility_login") { choices.append(.loginOnly) }
+            if capabilities.contains(.kmyblueVisibilityPublicUnlisted) { choices.append(.localPublic) }
+            if capabilities.contains(.kmyblueVisibilityLogin) { choices.append(.loginOnly) }
             let defaults = choices
-            if capabilities.contains("visibility_mutual") { choices.append(.mutual) }
-            if capabilities.contains("kmyblue_circle_history") { choices.append(.circle) }
+            if capabilities.contains(.visibilityMutual) { choices.append(.mutual) }
+            if capabilities.contains(.kmyblueCircleHistory) { choices.append(.circle) }
             self.init(dialect: .kmyblue, choices: choices, defaultChoices: defaults)
-        } else if !capabilities.isDisjoint(with: ["visibility_mutual", "visibility_limited", "visibility_personal"]) {
+        } else if !capabilities.isDisjoint(with: [.visibilityMutual, .visibilityLimited, .visibilityPersonal]) {
             var choices: [CustomVisibilityChoice] = []
-            if capabilities.contains("visibility_mutual") { choices.append(.mutual) }
-            if capabilities.contains("visibility_limited") { choices.append(.circle) }
-            if capabilities.contains("visibility_personal") { choices.append(.personal) }
+            if capabilities.contains(.visibilityMutual) { choices.append(.mutual) }
+            if capabilities.contains(.visibilityLimited) { choices.append(.circle) }
+            if capabilities.contains(.visibilityPersonal) { choices.append(.personal) }
             self.init(dialect: .fedibird, choices: choices, defaultChoices: choices.filter { $0 != .circle })
         } else if host.lowercased() == "hexadon.net" {
             self.init(dialect: .hexadon, choices: [.unleakable], defaultChoices: [])
-        } else if pleromaFeatures.contains("akkoma_api") {
+        } else if pleromaFeatures.contains(.akkomaAPI) {
             self.init(dialect: .akkoma, choices: [.local], defaultChoices: [])
-        } else if pleromaFeatures.contains("pleroma_api") {
+        } else if pleromaFeatures.contains(.pleromaAPI) {
             self.init(dialect: .pleroma, choices: [.local, .list], defaultChoices: [])
         } else {
             self = .none

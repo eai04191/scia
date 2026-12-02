@@ -106,11 +106,11 @@ struct EmojiReactionTests {
         #expect(ServerCapabilities(fedibirdCapabilities: []).emojiReactions == nil)
         #expect(ServerCapabilities(fedibirdCapabilities: [], reactEndpoints: .firefish).emojiReactions == .firefish)
         #expect(ServerCapabilities(fedibirdCapabilities: [], reactEndpoints: .chuckya).emojiReactions == .chuckya)
-        #expect(ServerCapabilities(fedibirdCapabilities: ["emoji_reaction"], reactEndpoints: .firefish).emojiReactions == .fedibird)
-        #expect(ServerCapabilities(fedibirdCapabilities: [], pleromaFeatures: ["pleroma_api", "pleroma_emoji_reactions"]).emojiReactions == .pleroma)
-        #expect(ServerCapabilities(fedibirdCapabilities: [], pleromaFeatures: ["pleroma_api"]).emojiReactions == nil)
+        #expect(ServerCapabilities(fedibirdCapabilities: [.emojiReaction], reactEndpoints: .firefish).emojiReactions == .fedibird)
+        #expect(ServerCapabilities(fedibirdCapabilities: [], pleromaFeatures: [.pleromaAPI, .pleromaEmojiReactions]).emojiReactions == .pleroma)
+        #expect(ServerCapabilities(fedibirdCapabilities: [], pleromaFeatures: [.pleromaAPI]).emojiReactions == nil)
         // Iceshrimp.NETは、Pleromaの宣言と`configuration.reactions`の両方を返す。
-        #expect(ServerCapabilities(fedibirdCapabilities: [], reactEndpoints: .firefish, pleromaFeatures: ["pleroma_emoji_reactions"]).emojiReactions == .firefish)
+        #expect(ServerCapabilities(fedibirdCapabilities: [], reactEndpoints: .firefish, pleromaFeatures: [.pleromaEmojiReactions]).emojiReactions == .firefish)
     }
 
     @Test func statusWithoutReactionsHasNone() throws {

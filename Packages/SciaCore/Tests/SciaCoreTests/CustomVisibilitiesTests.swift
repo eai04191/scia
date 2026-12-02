@@ -5,7 +5,7 @@ import Testing
 struct CustomVisibilitiesTests {
     @Test func kmyblueReadsEachCapability() {
         let all = CustomVisibilities(
-            fedibirdCapabilities: ["kmyblue_limited_scope", "kmyblue_visibility_public_unlisted", "kmyblue_visibility_login", "visibility_mutual", "visibility_limited", "kmyblue_circle_history"],
+            fedibirdCapabilities: [.kmyblueLimitedScope, .kmyblueVisibilityPublicUnlisted, .kmyblueVisibilityLogin, .visibilityMutual, .visibilityLimited, .kmyblueCircleHistory],
             pleromaFeatures: [], host: "kmy.example"
         )
         #expect(all.dialect == .kmyblue)
@@ -14,7 +14,7 @@ struct CustomVisibilitiesTests {
 
         // ローカル公開はサーバーの設定で有効なときだけ宣言に入る。
         let withoutLocalPublic = CustomVisibilities(
-            fedibirdCapabilities: ["kmyblue_limited_scope", "kmyblue_visibility_login", "visibility_mutual"],
+            fedibirdCapabilities: [.kmyblueLimitedScope, .kmyblueVisibilityLogin, .visibilityMutual],
             pleromaFeatures: [], host: "kmy.example"
         )
         #expect(withoutLocalPublic.choices == [.loginOnly, .mutual])
@@ -23,7 +23,7 @@ struct CustomVisibilitiesTests {
     /// kmyblueもvisibility_limitedを返すので、Fedibirdと取り違えない。
     @Test func fedibirdIsNotKmyblue() {
         let fedibird = CustomVisibilities(
-            fedibirdCapabilities: ["visibility_mutual", "visibility_limited", "visibility_personal", "emoji_reaction"],
+            fedibirdCapabilities: [.visibilityMutual, .visibilityLimited, .visibilityPersonal, .emojiReaction],
             pleromaFeatures: [], host: "fedibird.com"
         )
         #expect(fedibird.dialect == .fedibird)
@@ -37,10 +37,10 @@ struct CustomVisibilitiesTests {
     }
 
     @Test func akkomaAndPleroma() {
-        let akkoma = CustomVisibilities(fedibirdCapabilities: [], pleromaFeatures: ["pleroma_api", "akkoma_api"], host: "akko.example")
+        let akkoma = CustomVisibilities(fedibirdCapabilities: [], pleromaFeatures: [.pleromaAPI, .akkomaAPI], host: "akko.example")
         #expect(akkoma.dialect == .akkoma)
         #expect(akkoma.choices == [.local])
-        let pleroma = CustomVisibilities(fedibirdCapabilities: [], pleromaFeatures: ["pleroma_api"], host: "pl.example")
+        let pleroma = CustomVisibilities(fedibirdCapabilities: [], pleromaFeatures: [.pleromaAPI], host: "pl.example")
         #expect(pleroma.dialect == .pleroma)
         #expect(pleroma.choices == [.local, .list])
     }

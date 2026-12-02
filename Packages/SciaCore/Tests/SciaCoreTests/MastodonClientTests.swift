@@ -611,6 +611,16 @@ struct MastodonClientTests {
         #expect(!ServerCapabilities.mastodon.supportsPersonalEmojiSets)
     }
 
+    /// 独自の公開範囲の宣言を、サーバーが返す名前で読む。Sciaが使わない宣言は読み捨てる。
+    @Test func readsCustomVisibilityDeclarationsFromInstance() async throws {
+        let kmyblue = StubTransport([.json(#"{"fedibird_capabilities":["kmyblue_limited_scope","kmyblue_visibility_public_unlisted","kmyblue_visibility_login","visibility_mutual","kmyblue_circle_history","kmyblue_unknown_extension"]}"#, statusCode: 200)])
+        #expect(try await makeClient(kmyblue).serverCapabilities().customVisibilities.choices == [.localPublic, .loginOnly, .mutual, .circle])
+        let fedibird = StubTransport([.json(#"{"fedibird_capabilities":["visibility_mutual","visibility_limited","visibility_personal"]}"#, statusCode: 200)])
+        #expect(try await makeClient(fedibird).serverCapabilities().customVisibilities.choices == [.mutual, .circle, .personal])
+        let akkoma = StubTransport([.json(#"{"pleroma":{"metadata":{"features":["pleroma_api","akkoma_api","mastodon_api"]}}}"#, statusCode: 200)])
+        #expect(try await makeClient(akkoma).serverCapabilities().customVisibilities.dialect == .akkoma)
+    }
+
     private func form(of request: URLRequest) throws -> [URLQueryItem] {
         var components = URLComponents()
         components.percentEncodedQuery = String(decoding: try #require(request.httpBody), as: UTF8.self)

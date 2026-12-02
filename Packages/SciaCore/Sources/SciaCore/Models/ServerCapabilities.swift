@@ -24,6 +24,39 @@ public enum EmojiReactionStyle: Hashable, Sendable {
     public var omitsLocalEmojiImages: Bool { self == .firefish }
 }
 
+/// Fedibirdの拡張の`fedibird_capabilities`のうち、Sciaが使う宣言。Fedibirdとkmyblueが返す。
+/// Sciaが使わない宣言は、読むところで捨てる。
+public enum FedibirdCapability: String, Hashable, Sendable {
+    case emojiReaction = "emoji_reaction"
+    case timelineNoLocal = "timeline_no_local"
+    case personalEmojiSets = "personal_emoji_sets"
+    case visibilityMutual = "visibility_mutual"
+    case visibilityLimited = "visibility_limited"
+    case visibilityPersonal = "visibility_personal"
+    case kmyblueLimitedScope = "kmyblue_limited_scope"
+    case kmyblueVisibilityPublicUnlisted = "kmyblue_visibility_public_unlisted"
+    case kmyblueVisibilityLogin = "kmyblue_visibility_login"
+    case kmyblueCircleHistory = "kmyblue_circle_history"
+
+    /// サーバーが返した宣言のうち、Sciaが使うもの。
+    static func parse(_ rawValues: [String]) -> Set<Self> {
+        Set(rawValues.compactMap(Self.init(rawValue:)))
+    }
+}
+
+/// Pleromaの`pleroma.metadata.features`のうち、Sciaが使う宣言。AkkomaとPleromaが返す。
+/// Sciaが使わない宣言は、読むところで捨てる。
+public enum PleromaFeature: String, Hashable, Sendable {
+    case pleromaAPI = "pleroma_api"
+    case akkomaAPI = "akkoma_api"
+    case pleromaEmojiReactions = "pleroma_emoji_reactions"
+
+    /// サーバーが返した宣言のうち、Sciaが使うもの。
+    static func parse(_ rawValues: [String]) -> Set<Self> {
+        Set(rawValues.compactMap(Self.init(rawValue:)))
+    }
+}
+
 /// サーバーの、Mastodonにない機能の有無。Fedibirdの拡張の`fedibird_capabilities`と`feature_quote`、`configuration.reactions`、Chuckyaの`api_versions`、Pleromaの`pleroma.metadata.features`から決める。
 public struct ServerCapabilities: Equatable, Sendable {
     /// 投稿への絵文字のリアクションのAPIの形。対応していなければnil（docs/emoji-reaction.md）。
@@ -63,21 +96,21 @@ public struct ServerCapabilities: Equatable, Sendable {
     ///   - reactEndpoints: `react/:name`と`unreact/:name`で付け外しするサーバーなら、その形。`api/v1/instance`に`configuration.reactions`があるサーバーで、
     ///     `api/v2/instance`の`api_versions`に`chuckya`があればChuckya、なければFirefishの形。Fedibirdは`configuration.emoji_reactions`で返すので、ここには入らない。
     ///   - host: サーバーのホスト名。独自の公開範囲を宣言しないサーバーを見分けるのに使う。
-    public init(fedibirdCapabilities: [String], featureQuote: Bool = false, reactEndpoints: EmojiReactionStyle? = nil, pleromaFeatures: [String] = [], host: String = "") {
-        let emojiReactions: EmojiReactionStyle? = if fedibirdCapabilities.contains("emoji_reaction") {
+    public init(fedibirdCapabilities: Set<FedibirdCapability>, featureQuote: Bool = false, reactEndpoints: EmojiReactionStyle? = nil, pleromaFeatures: Set<PleromaFeature> = [], host: String = "") {
+        let emojiReactions: EmojiReactionStyle? = if fedibirdCapabilities.contains(.emojiReaction) {
             .fedibird
         } else if let reactEndpoints {
             reactEndpoints
-        } else if pleromaFeatures.contains("pleroma_emoji_reactions") {
+        } else if pleromaFeatures.contains(.pleromaEmojiReactions) {
             .pleroma
         } else {
             nil
         }
         self.init(
             emojiReactions: emojiReactions,
-            hasLocalTimeline: !fedibirdCapabilities.contains("timeline_no_local"),
+            hasLocalTimeline: !fedibirdCapabilities.contains(.timelineNoLocal),
             quotes: featureQuote ? .fedibird : .mastodon,
-            supportsPersonalEmojiSets: fedibirdCapabilities.contains("personal_emoji_sets")
+            supportsPersonalEmojiSets: fedibirdCapabilities.contains(.personalEmojiSets)
         )
         customVisibilities = CustomVisibilities(fedibirdCapabilities: fedibirdCapabilities, pleromaFeatures: pleromaFeatures, host: host)
     }
