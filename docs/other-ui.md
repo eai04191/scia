@@ -68,7 +68,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - 行に出す文言はSciaCoreから読む。UIで書くと、同じ行がUIによって違う文言になる
   - 投稿と通知の行: `PostTexts`（固定された投稿、「続きを読む」、注意書きとフィルターの警告、ぼかしの文言、投票のボタン、まとめた通知の「ほかN人」）、`ReplyLabel.title`、`QuoteDisplay.Reason.title`、`MediaCover.title(of:)`
   - 通知の文は`NotificationAppearance.phrase`、投票の票数と期限は`PollDisplay.summary`、一覧の空と終わりの文は`TimelineTexts`
-  - 公開範囲の名前とアイコン: `VisibilityOption`の`title`と`symbolName`
+  - 公開範囲の名前とアイコン: `VisibilityOption`の`title`と`symbolName`。サーバー独自の公開範囲は、投稿の`limitedScope`と、ログインしているサーバーの`ServerCapabilities.customVisibilities.dialect`を渡して作る。投稿欄のボタンは`ComposeModel.visibilityOption`、選べる独自の公開範囲は`ComposeModel.customVisibilities`、サークルやリストの一覧は`ComposeModel.audienceDestinations(_:)`（docs/custom-visibility.md）
   - フォローのボタン: `FollowState.buttonTitle`。検索の種類と候補の行: `SearchCategory.title`、`SearchSuggestions.Action`の`title`と`symbolName`
   - 各画面: `NotificationPolicy.Item`と`Value`、`FilterResult.Context`と`Action`、`ReportCategory`、`StorageBreakdown.Category`、`ConnectionDiagnostics.StreamingState.title(of:)`の`title`など、値の型に文言がある
 - 値の型に結び付かない画面の文言は、画面ごとの`…Texts`にある。iOSのアプリは使う人に見える文言をすべてここか値の型から読む（`make lint`の`user_text_outside_core`で止めている）ので、iOSの画面にある文言はどれもSciaCoreで見つかる
