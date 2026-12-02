@@ -20,7 +20,16 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
     public let mediaAttachments: [MediaAttachment]
     /// 添付ファイルを閲覧注意として隠す。
     public let sensitive: Bool
+    /// 公開範囲。kmyblueとFedibirdは独自の公開範囲を`visibility`では置き換えて返し、本当の値を`visibility_ex`に入れるので、そちらを読む（docs/custom-visibility.md）。
     public let visibility: Visibility
+    /// kmyblueの限定投稿の中身（`limited_scope`。`mutual`、`circle`、`reply`、`personal`）。返さないサーバーと、限定投稿でない投稿ではnil。
+    public let limitedScope: String?
+    /// glitch-socとHometownの、ほかのサーバーへ配送しない投稿か（`local_only`）。返さないサーバーではnil。
+    public let localOnly: Bool?
+    /// Fedibirdの`circle_id`。項目がなければnil。
+    public let circleID: CircleID?
+    /// Pleromaの、リスト宛ての投稿のリストのID（`pleroma.list_id`）。自分の投稿でだけ返る。
+    public let pleromaListID: String?
     /// 返信先の投稿のID。
     public let inReplyToId: String?
     /// 返信先の投稿を書いた人のID。
@@ -75,6 +84,10 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
         mediaAttachments: [MediaAttachment] = [],
         sensitive: Bool = false,
         visibility: Visibility = .public,
+        limitedScope: String? = nil,
+        localOnly: Bool? = nil,
+        circleID: CircleID? = nil,
+        pleromaListID: String? = nil,
         inReplyToId: String? = nil,
         inReplyToAccountId: String? = nil,
         poll: Poll? = nil,
@@ -110,6 +123,10 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
         self.mediaAttachments = mediaAttachments
         self.sensitive = sensitive
         self.visibility = visibility
+        self.limitedScope = limitedScope
+        self.localOnly = localOnly
+        self.circleID = circleID
+        self.pleromaListID = pleromaListID
         self.inReplyToId = inReplyToId
         self.inReplyToAccountId = inReplyToAccountId
         self.poll = poll?.owned(by: account.emojiDomain)
@@ -150,7 +167,16 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
         emojis = try container.decodeLossyArray(CustomEmoji.self, forKey: .emojis).owned(by: account.emojiDomain)
         mediaAttachments = try container.decodeLossyArray(MediaAttachment.self, forKey: .mediaAttachments)
         sensitive = try container.decode(Bool.self, forKey: .sensitive)
-        visibility = try container.decodeIfPresent(Visibility.self, forKey: .visibility) ?? .public
+        let extensionKeys = try decoder.container(keyedBy: VisibilityExtensionKeys.self)
+        visibility = try extensionKeys.decodeIfPresent(Visibility.self, forKey: .visibilityEx)
+            ?? container.decodeIfPresent(Visibility.self, forKey: .visibility) ?? .public
+        limitedScope = container.decodeLossyIfPresent(String.self, forKey: .limitedScope)
+        localOnly = container.decodeLossyIfPresent(Bool.self, forKey: .localOnly)
+        circleID = container.contains(.circleID) ? CircleID(container: container, key: .circleID) : nil
+        pleromaListID = (try? decoder.container(keyedBy: OtherReactionCodingKeys.self)
+            .nestedContainer(keyedBy: PleromaKeys.self, forKey: .pleroma))
+            .flatMap { CircleID.lossyString(in: $0, key: .listId) }
+            ?? CircleID.lossyString(in: container, key: .pleromaListID)
         inReplyToId = try container.decodeIfPresent(String.self, forKey: .inReplyToId)
         inReplyToAccountId = try container.decodeIfPresent(String.self, forKey: .inReplyToAccountId)
         poll = container.decodeLossyIfPresent(Poll.self, forKey: .poll)?.owned(by: account.emojiDomain)
@@ -373,7 +399,10 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case id, createdAt, account, content, spoilerText, language, uri, url, mentions, tags, emojis, mediaAttachments, sensitive
-        case visibility, inReplyToId, inReplyToAccountId, poll, card, quote, quoteApproval, filtered, editedAt
+        case visibility, limitedScope, localOnly, inReplyToId, inReplyToAccountId, poll, card, quote, quoteApproval, filtered, editedAt
+        case circleID = "circleId"
+        // Pleromaは`pleroma.list_id`で返す。手元で書き出すときはここに置き、読み戻すときも読む。
+        case pleromaListID = "pleromaListId"
         case favourited, reblogged, bookmarked, muted, pinned, favouritesCount, reblogsCount, quotesCount, emojiReactions, repliesCount
         case reblogBox = "reblog"
         case referenceIDs = "statusReferenceIds"
@@ -381,6 +410,39 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
 
     private enum FedibirdKeys: String, CodingKey {
         case quoteId
+    }
+
+    private enum VisibilityExtensionKeys: String, CodingKey {
+        case visibilityEx
+    }
+
+    private enum PleromaKeys: String, CodingKey {
+        case listId
+    }
+
+    /// Fedibirdの`circle_id`の値。Fedibirdは自分の、返信でない限定投稿にだけ項目を付け、値は投稿から3日だけ持つ。
+    public enum CircleID: Hashable, Sendable, Encodable {
+        /// 項目はあるが`null`。送り先の分からないサークル投稿。
+        case unknown
+        case id(String)
+
+        init<Key: CodingKey>(container: KeyedDecodingContainer<Key>, key: Key) {
+            self = Self.lossyString(in: container, key: key).map(Self.id) ?? .unknown
+        }
+
+        /// 文字列か数で返る識別子を文字列で読む。
+        static func lossyString<Key: CodingKey>(in container: KeyedDecodingContainer<Key>, key: Key) -> String? {
+            if let string = try? container.decodeIfPresent(String.self, forKey: key) { return string }
+            return (try? container.decodeIfPresent(Int64.self, forKey: key)).flatMap { $0.map(String.init) }
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            var container = encoder.singleValueContainer()
+            switch self {
+            case .unknown: try container.encodeNil()
+            case .id(let id): try container.encode(id)
+            }
+        }
     }
 
     /// 本文から除く、サーバーが足した要素。本文の文字列を決めるので、本文から作ったものを使い回すときの見分けにも入れる。
