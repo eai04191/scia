@@ -47,7 +47,10 @@ extension Status.Visibility {
         "local": ["public_unlisted"],
         "private": ["unlisted", "login"],
         "mutual": ["private"],
-        "unleakable": ["local"],
+        // サークル、リスト、限定公開は、届く相手を絞った投稿で、ひかえめな公開（だれでも読め、公開タイムラインに出ない）より狭い。
+        "limited": ["unlisted"],
+        "list": ["unlisted"],
+        "unleakable": ["local", "unlisted"],
         "direct": ["mutual", "limited", "unleakable", "local", "list"],
         "personal": ["direct"],
         "external": ["direct"],

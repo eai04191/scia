@@ -168,6 +168,36 @@ struct ComposeModelAccountTests {
         #expect(model.draft.destination == nil)
     }
 
+    /// 書いていたアカウントからログアウトして、ウィンドウのアカウントで使えない公開範囲なら、あとから届く既定でも選び直すまで送らせない。
+    @Test func loggingOutKeepsUnusableVisibilityUnchosen() {
+        let kmyblue = CustomVisibilities(dialect: .kmyblue, choices: [.mutual], defaultChoices: [])
+        let home = ComposeAccount<Never>(id: "home", myAccountID: "1", media: .unavailable) { _ in }
+        let other = ComposeAccount<Never>(id: "kmyblue", myAccountID: "60", media: .unavailable, customVisibilities: { kmyblue }) { _ in }
+        let model = ComposeModel(tasks: TaskScope(), home: home)
+        model.apply(configuration: configuration, defaultVisibility: .public, defaultSensitive: nil)
+        #expect(model.switchAccount(to: other))
+        model.apply(configuration: configuration, defaultVisibility: .other("mutual"), defaultSensitive: nil, accountID: "kmyblue")
+        model.text = "本文"
+        #expect(model.draft.visibility == .other("mutual"))
+
+        model.rebind(home: home, writing: nil)
+        model.apply(configuration: configuration, defaultVisibility: .public, defaultSensitive: nil)
+        #expect(model.draft.needsVisibilityChoice)
+        #expect(!model.draft.hasChosenAudience)
+    }
+
+    /// 編集では、元の投稿の限定投稿の中身で名前とアイコンを出す。
+    @Test func editingShowsOriginalLimitedScope() {
+        let kmyblue = CustomVisibilities(dialect: .kmyblue, choices: [.circle], defaultChoices: [])
+        let home = ComposeAccount<Never>(id: "home", myAccountID: "1", media: .unavailable, customVisibilities: { kmyblue }) { _ in }
+        let model = ComposeModel(tasks: TaskScope(), home: home)
+        model.apply(configuration: configuration, defaultVisibility: .public, defaultSensitive: nil)
+        let me = Account(id: "1", username: "me", acct: "me", displayName: "", avatar: nil)
+        let circle = Status(id: "10", createdAt: Date(timeIntervalSince1970: 0), account: me, content: "", spoilerText: "", url: nil, visibility: .other("limited"), limitedScope: "circle")
+        #expect(model.beginEditing(circle, source: StatusSource(id: "10", text: "本文", spoilerText: "")))
+        #expect(model.visibilityOption.title == "サークル (投稿時点)")
+    }
+
     /// メンションを入れる前の準備は、同じアカウントのままなら替えないので、編集と再投稿の途中でも通す。ほかのアカウントへは替えない。
     @Test func preparesInsertionWhileEditingOrRedraftingWithSameAccount() throws {
         let posted = Posted()

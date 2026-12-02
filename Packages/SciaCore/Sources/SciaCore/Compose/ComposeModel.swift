@@ -421,8 +421,8 @@ public final class ComposeModel<Thumbnail: Sendable> {
         if draft.needsVisibilityChoice {
             return VisibilityOption(visibility: visibility, title: ComposeTexts.visibilityUnselected, symbolName: "circle.dashed")
         }
-        // kmyblueの限定投稿への返信は、サーバーが返信先と同じ相手に届ける範囲にする。
-        let scope: String? = isReplying && visibility == .other("limited") ? "reply" : nil
+        // 編集では元の投稿の中身で出す。kmyblueの限定投稿への返信は、サーバーが返信先と同じ相手に届ける範囲にする。
+        let scope: String? = editedStatus?.displayedLimitedScope ?? (isReplying && visibility == .other("limited") ? "reply" : nil)
         let option = VisibilityOption(visibility, limitedScope: scope, dialect: customVisibilities.dialect)
         guard let destination = draft.destination else { return option }
         let title = destination.name ?? (destination.id == nil ? ComposeTexts.destinationUnselected(destination.kind) : option.title)
@@ -741,7 +741,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
         guard !isPosting else { return false }
         leaveOtherAccount()
         // 公開範囲を送っていない予約は、既定の公開範囲にする。まだ届いていなければ、届いたときに`apply`が入れ直す。
-        let draft = StatusDraft.rewrite(of: scheduled, defaultVisibility: defaultVisibility ?? .public)
+        let draft = StatusDraft.rewrite(of: scheduled, defaultVisibility: defaultVisibility ?? .public, myAccountID: myAccountID)
         removeAllAttachments()
         initialDraft = draft
         editedStatus = nil
@@ -880,8 +880,13 @@ public final class ComposeModel<Thumbnail: Sendable> {
             } else {
                 quoteTarget = found
                 if let limit = StatusDraft.maxVisibility(quoting: found), !canChoose(visibility) {
-                    visibility = limit
-                    draft.destination = nil
+                    // どちらが狭いか決められなければ、勝手に変えずに選び直させる（docs/custom-visibility.mdの「届く範囲を比べる」）。
+                    if visibility.compareReach(to: limit) == .incomparable {
+                        draft.needsVisibilityChoice = true
+                    } else {
+                        visibility = limit
+                        draft.destination = nil
+                    }
                 }
                 if found.localOnly == true {
                     draft.localOnly = true
@@ -1043,6 +1048,8 @@ public final class ComposeModel<Thumbnail: Sendable> {
             moveToAnotherServer(nil)
             if !fits {
                 draft.needsVisibilityChoice = true
+                // あとから届く既定の公開範囲で、選び直すまで送れない状態を外さない。
+                hasChosenVisibility = true
             }
             pendingRetarget = dropped.map { PendingRetarget(status: $0, isReply: isReply) }
             return .returned(dropped: dropped, isReply: isReply)

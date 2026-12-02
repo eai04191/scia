@@ -90,10 +90,15 @@ public struct StatusDraft: Sendable, Equatable {
         let scheduledAt = combined(base.scheduledAt, incoming.scheduledAt, .scheduledAt)
         let language = combined(base.language, incoming.language, .language)
         let quotePolicy = combined(base.quotePolicy, incoming.quotePolicy, .quotePolicy)
-        let destination = combined(base.destination, incoming.destination, .destination)
         // どちらが狭いか決められなければ、選び直すまで送れなくする（docs/custom-visibility.mdの「届く範囲を比べる」）。
         let reach = base.visibility.compareReach(to: incoming.visibility)
         let visibility = reach == .wider ? incoming.visibility : base.visibility
+        // 送り先は、選んだ公開範囲の側のものにする。同じ公開範囲で送り先が違えば、まとめられない。
+        let destination: AudienceDestination? = switch reach {
+        case .same: combined(base.destination, incoming.destination, .destination)
+        case .wider: incoming.destination
+        case .narrower, .incomparable: base.destination
+        }
         let localOnly: Bool? = base.localOnly == true || incoming.localOnly == true ? true : base.localOnly ?? incoming.localOnly
         let attachments = base.attachments + incoming.attachments
         // 編集では、公開範囲、返信先、引用元を変えられず、予約もできない。投票は元の投票をそのまま再送するので（`StatusEditTarget.poll`）、足せない。
@@ -231,13 +236,15 @@ public struct StatusDraft: Sendable, Equatable {
     /// 予約した投稿を再投稿する下書き。予約したときに送った内容を戻す。決まりはdocs/compose.mdの「投稿欄に戻して再投稿する」にある。
     /// 添付は、アップロードの済んだ添付として並べる。元の予約に付いたまま新しい投稿に付け直せるので、元の予約は送れたあとに取り消す。
     /// 公開範囲を送っていない予約では、`defaultVisibility`にする。
-    public static func rewrite(of scheduled: ScheduledStatus, defaultVisibility: Status.Visibility = .public) -> StatusDraft {
+    /// - Parameter myAccountID: 予約したアカウントのID。Fedibirdは相互フォローの予約のサークルに、自分のアカウントを入れて返す。
+    public static func rewrite(of scheduled: ScheduledStatus, defaultVisibility: Status.Visibility = .public, myAccountID: String? = nil) -> StatusDraft {
         let params = scheduled.params
         // Pleromaは、リスト宛ての予約を送ったときの`list:<ID>`のまま返す。
         let listID = params.visibility.flatMap { visibility -> String? in
             guard case .other(let rawValue) = visibility, rawValue.hasPrefix("list:") else { return nil }
             return String(rawValue.dropFirst("list:".count))
         }
+        let isMutual = params.circleID != nil && params.circleID == myAccountID
         let attachments = scheduled.mediaAttachments.map { attachment in
             DraftAttachment(state: .uploaded(attachment), description: attachment.description ?? "")
         }
@@ -245,8 +252,8 @@ public struct StatusDraft: Sendable, Equatable {
             text: params.text,
             spoilerText: params.spoilerText,
             hasSpoiler: !params.spoilerText.isEmpty || (params.sensitive && !attachments.isEmpty),
-            visibility: listID.map { _ in .other("list") } ?? params.visibility ?? defaultVisibility,
-            destination: listID.map { AudienceDestination(kind: .list, id: $0) } ?? params.circleID.map { AudienceDestination(kind: .circle, id: $0) },
+            visibility: listID.map { _ in .other("list") } ?? (isMutual ? .other("mutual") : nil) ?? params.visibility ?? defaultVisibility,
+            destination: listID.map { AudienceDestination(kind: .list, id: $0) } ?? (isMutual ? nil : params.circleID.map { AudienceDestination(kind: .circle, id: $0) }),
             localOnly: params.localOnly,
             inReplyToID: params.inReplyToID,
             quotedStatusID: params.quotedStatusID,

@@ -172,7 +172,7 @@ struct PostContentBuilder {
             authorName: display.name,
             createdAt: shown.createdAt,
             isEdited: shown.editedAt != nil,
-            visibility: VisibilityOption(shown.visibility, limitedScope: shown.limitedScope, dialect: visibilityDialect),
+            visibility: VisibilityOption(shown.visibility, limitedScope: shown.displayedLimitedScope, dialect: visibilityDialect),
             showsVisibilitySymbol: placed.contains(.visibility) && post.visibility.shows(for: shown.visibility),
             isLocalOnly: shown.localOnly == true,
             showsLocalOnlySymbol: placed.contains(.visibility),

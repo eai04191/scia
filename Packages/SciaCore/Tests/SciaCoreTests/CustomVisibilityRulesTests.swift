@@ -144,4 +144,46 @@ struct CustomVisibilityRulesTests {
         #expect(QuotePolicy.isFixed(by: .other("login")))
         #expect(!QuotePolicy.isFixed(by: .other("something")))
     }
+
+    /// Fedibirdは予約に、送られたサークル（相互フォローなら自分のアカウント）をオブジェクトのまま保存して返す。
+    @Test func rewritingFedibirdScheduleKeepsAudience() throws {
+        func scheduled(_ circle: String) throws -> ScheduledStatus {
+            let json = #"{"id":"s","scheduled_at":"2026-01-01T00:00:00.000Z","params":{"text":"a","visibility":"limited","circle":"# + circle + #"},"media_attachments":[]}"#
+            return try MastodonDecoder.make().decode(ScheduledStatus.self, from: Data(json.utf8))
+        }
+        let circle = StatusDraft.rewrite(of: try scheduled(#"{"id":42,"title":"友達"}"#), myAccountID: "1")
+        #expect(circle.sentCircleID == "42")
+        let mutual = StatusDraft.rewrite(of: try scheduled(#"{"id":1,"username":"me"}"#), myAccountID: "1")
+        #expect(mutual.visibility == .other("mutual"))
+        #expect(mutual.sentCircleID == nil)
+    }
+
+    /// Fedibirdの相互フォローの投稿は、表示でも相互フォローとして出す。
+    @Test func fedibirdMutualIsShownAsMutual() {
+        let mutual = status(by: Self.me, visibility: .other("limited"), circleID: .id("1"))
+        #expect(VisibilityOption(mutual.visibility, limitedScope: mutual.displayedLimitedScope, dialect: .fedibird).title == "相互フォロー限定")
+        let circle = status(by: Self.me, visibility: .other("limited"), circleID: .id("42"))
+        #expect(VisibilityOption(circle.visibility, limitedScope: circle.displayedLimitedScope, dialect: .fedibird).title == "サークル")
+    }
+
+    /// まとめて狭いほうの公開範囲にしたら、送り先もその側のものにする。
+    @Test func mergingKeepsDestinationOfChosenVisibility() throws {
+        let circle = StatusDraft(visibility: .other("circle"), destination: AudienceDestination(kind: .circle, id: "a"))
+        let merged = try StatusDraft(appending: StatusDraft(text: "b", visibility: .direct), to: circle)
+        #expect(merged.visibility == .direct)
+        #expect(merged.destination == nil)
+        #expect(merged.hasChosenAudience)
+        // 公開の下書きを足しても、サークルのまま送れる。
+        let kept = try StatusDraft(appending: StatusDraft(text: "b"), to: circle)
+        #expect(kept.visibility == .other("circle"))
+        #expect(kept.destination?.id == "a")
+        #expect(kept.hasChosenAudience)
+    }
+
+    @Test func restrictedAudiencesAreNarrowerThanPublic() {
+        #expect(Status.Visibility.other("limited").compareReach(to: .public) == .narrower)
+        #expect(Status.Visibility.other("list").compareReach(to: .unlisted) == .narrower)
+        #expect(Status.Visibility.other("unleakable").compareReach(to: .public) == .narrower)
+        #expect(Status.Visibility.other("local").compareReach(to: .unlisted) == .incomparable)
+    }
 }

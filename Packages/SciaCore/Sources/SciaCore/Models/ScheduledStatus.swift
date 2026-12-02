@@ -94,7 +94,12 @@ public struct ScheduledStatus: Decodable, Hashable, Sendable, Identifiable {
             case quotedStatusID = "quotedStatusId"
             case quotePolicy = "quoteApprovalPolicy"
             case circleID = "circleId"
+            case circle
             case localOnly
+        }
+
+        private enum CircleKeys: String, CodingKey {
+            case id
         }
 
         private enum FedibirdKeys: String, CodingKey {
@@ -115,7 +120,9 @@ public struct ScheduledStatus: Decodable, Hashable, Sendable, Identifiable {
             mediaIDs = (try? container.decodeIfPresent([String].self, forKey: .mediaIDs)) ?? []
             language = (try? container.decodeIfPresent(String.self, forKey: .language)).flatMap { $0 }.flatMap { $0.isEmpty ? nil : $0 }
             quotePolicy = (try? container.decodeIfPresent(String.self, forKey: .quotePolicy)).flatMap { $0 }.flatMap(QuotePolicy.init(rawValue:))
-            circleID = try? container.decodeFlexibleString(forKey: .circleID)
+            // Fedibirdは送られたサークル（相互フォローなら自分のアカウント）を、オブジェクトのまま`circle`に保存して返す。
+            circleID = (try? container.decodeFlexibleString(forKey: .circleID))
+                ?? (try? container.nestedContainer(keyedBy: CircleKeys.self, forKey: .circle).decodeFlexibleString(forKey: .id))
             localOnly = container.decodeFlexibleBool(forKey: .localOnly)
         }
     }

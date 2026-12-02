@@ -263,6 +263,14 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
         return status
     }
 
+    /// 名前とアイコンを決める、限定投稿の中身（docs/custom-visibility.mdの「読む」）。kmyblueは`limited_scope`で返す。
+    /// Fedibirdは相互フォローの投稿を`limited`として保存し、`circle_id`に自分のアカウントのIDを入れるので、相互フォローとして扱う。
+    public var displayedLimitedScope: String? {
+        if let limitedScope { return limitedScope }
+        if visibility == .other("limited"), case .id(let id) = circleID, id == account.id { return "mutual" }
+        return nil
+    }
+
     /// 返信、編集、削除して再投稿を受け付ける投稿か。Fedibirdは外部コンテンツ（`external`）の投稿への返信、その公開範囲での投稿、その投稿の編集を断る。
     public var acceptsReplyAndRewrite: Bool {
         displayed.visibility != .other("external")
