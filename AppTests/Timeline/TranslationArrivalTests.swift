@@ -31,6 +31,26 @@ struct TranslationArrivalTests {
         }
     }
 
+    @Test func enablingTranslationRequestsVisibleRowsWithoutScrolling() async throws {
+        let scope = TaskScope()
+        defer { scope.close() }
+        let store = StatusTranslationStore(translator: ExpandingTranslator(), targetLanguage: "ja", strategy: .lowLatency, scope: scope, clock: TestClock(), applyInterval: { .zero })
+        let harness = try TimelineHarness { $0.translations = store }
+        defer { harness.tearDown() }
+        let all = statuses()
+        harness.setStatuses(all)
+        harness.viewController.prepareBodiesAroundVisibleRows()
+        #expect(scope.runningCount == 0)
+        let indices = harness.collectionView.indexPathsForVisibleItems.filter { $0.section == 0 }.map(\.item)
+        try #require(!indices.isEmpty)
+        store.setLanguages(["en"])
+        harness.viewController.applyTranslationLanguages()
+        await scope.waitForRunning()
+        for index in indices {
+            #expect(store.translation(for: TranslationSource(all[index])) != nil)
+        }
+    }
+
     @Test func fastScrollKeepsNearbyTranslationsPrepared() async throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }

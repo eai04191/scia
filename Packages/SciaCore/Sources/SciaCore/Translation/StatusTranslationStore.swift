@@ -88,6 +88,9 @@ public final class StatusTranslationStore {
 
     /// 訳す言語。地域や文字を除いた言語のコード。
     private var languages: Set<String> = []
+
+    /// 訳す言語が設定されているか。なければ、UIは先読みする翻訳候補を組み立てなくてよい。
+    public var hasTranslationLanguages: Bool { !languages.isEmpty }
     /// 訳さない人。小文字にした`username@domain`。
     private var excludedAuthors: Set<String> = []
     /// ログインしているサーバーの名前。同じサーバーの人の`acct`に補う。
@@ -216,6 +219,7 @@ public final class StatusTranslationStore {
     }
 
     private func isTranslatable(_ source: TranslationSource) -> Bool {
+        guard hasTranslationLanguages else { return false }
         guard let code = source.language.flatMap(Self.matchKey), languages.contains(code) else { return false }
         if !excludedAuthors.isEmpty, let acct = source.authorAcct, excludedAuthors.contains(UserHandle(acct: acct, localServer: localServer).fullAcct.lowercased()) {
             return false

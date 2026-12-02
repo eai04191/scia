@@ -2667,7 +2667,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
             truncations[shown.id] = longBodyExpansion.truncation(forBodyOf: status, isThreadFocus: shown.id == threadFocusID, rule: bodyTruncationRule(for: status))
             return shown
         }
-        if let translations, viewIfLoaded?.window != nil {
+        if let translations, translations.hasTranslationLanguages, viewIfLoaded?.window != nil {
             let nearby = TimelineTextPrefetch.indices(
                 visible: first...last, previous: nil, count: count,
                 distance: Self.preparedBodyRows, direction: lastScrollDirection

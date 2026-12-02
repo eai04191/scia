@@ -754,6 +754,30 @@ struct StatusTranslationStoreTests {
         #expect(!store.hasTranslation(of: post))
     }
 
+    @Test func requestsStartAfterEnablingLanguage() async throws {
+        let scope = TaskScope()
+        defer { scope.close() }
+        let translator = FakeTranslator()
+        let store = store(translator, clock: TestClock(), scope: scope, languages: [])
+        let post = status("1")
+        #expect(!store.hasTranslationLanguages)
+        store.request([post])
+        #expect(scope.runningCount == 0)
+        #expect(translator.requested.isEmpty)
+        #expect(!store.isTranslating(post))
+        store.setLanguages(["en"])
+        #expect(store.hasTranslationLanguages)
+        store.request([post])
+        try await waitUntil { store.hasTranslation(of: post) }
+        #expect(store.translation(for: post)?.plainText == "訳:post 1")
+        store.setLanguages([])
+        #expect(!store.hasTranslationLanguages)
+        #expect(store.translation(for: post) == nil)
+        store.setLanguages(["en"])
+        #expect(store.hasTranslationLanguages)
+        #expect(store.translation(for: post)?.plainText == "訳:post 1")
+    }
+
     /// 言語を外すと、持っている訳文を出さない。
     @Test func hidesTranslationAfterRemovingLanguage() async throws {
         let scope = TaskScope()
