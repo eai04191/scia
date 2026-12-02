@@ -7,6 +7,37 @@ import UIKit
 @Suite(.scratch, .failureState)
 @MainActor
 struct PostRenderSettingsTests {
+    @Test func textEndingsFollowLayoutEditsAndOverrides() throws {
+        let settings = AppSettings.isolated()
+        let cache = PostRenderSettings(settings: settings)
+        var builder = PostContentBuilder(tuning: TuningStore(defaults: nil), renderSettings: cache, emojiImages: .offline, mediaImages: .offline, avatarImages: .offline)
+        let status = try #require(StatusFactory.make(count: 1, startingAt: 100).first)
+        let custom = PostLayout(root: .stack(PostLayout.Stack(axis: .vertical, children: [
+            PostLayout.Child(.part(.name), lineLimit: LayoutLineLimit(threshold: 2, truncatedLines: 1, ending: .clip, fadeWidth: 7)),
+            PostLayout.Child(.part(.body), lineLimit: LayoutLineLimit(threshold: 5, truncatedLines: 3, ending: .fade, fadeWidth: 19)),
+        ])))
+        for _ in 0..<2 {
+            settings.postLayout = custom
+            builder.layoutOverride = nil
+            let changed = builder.configuration(for: status, base: .cell())
+            #expect(changed.textEndings[.name] == .clip)
+            #expect(changed.textFadeWidths[.name] == 7)
+            #expect(changed.truncationEnding == .fade)
+            #expect(changed.truncationFadeWidth == 19)
+            for override in [custom.removing([.name]), custom, custom.removing([.name])] {
+                builder.layoutOverride = override
+                let rendered = builder.configuration(for: status, base: .cell())
+                #expect(rendered.textEndings[.name] == override.lineLimit(of: .name).ending)
+                #expect(rendered.truncationEnding == .fade)
+            }
+            builder.layoutOverride = nil
+            settings.postLayout = .standard
+            let restored = builder.configuration(for: status, base: .cell())
+            #expect(restored.truncationEnding == PostLayout.standard.lineLimit(of: .body).ending)
+            #expect(restored.textEndings[.name] == PostLayout.standard.lineLimit(of: .name).ending)
+        }
+    }
+
     @Test func bodyLayoutCacheFollowsEditsAndThreadFocus() throws {
         let settings = AppSettings.isolated()
         let cache = PostRenderSettings(settings: settings)

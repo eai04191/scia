@@ -213,9 +213,10 @@ struct PostContentBuilder {
         }
         // 注意書きの文字は、1行で描くラベルと折り返すラベルを分けて持っている（`spoilerTextIsSingleLine`）。
         configuration.wrappingTextParts = placed.intersection([.name, .handle, .contextText, .time, .edited]).subtracting(singleLineParts)
-        for part in PostLayoutPart.textParts.subtracting([.body]) {
-            configuration.textEndings[part] = layout.lineLimit(of: part).ending
-            configuration.textFadeWidths[part] = CGFloat(layout.lineLimit(of: part).fadeWidth)
+        let lineLimits = values.lineLimits(for: layout)
+        for (part, limit) in lineLimits.otherText {
+            configuration.textEndings[part] = limit.ending
+            configuration.textFadeWidths[part] = CGFloat(limit.fadeWidth)
         }
         for part in PostLayoutPart.textParts.subtracting([.body]) where placed.contains(part) {
             if let inline = layout.child(of: part).flatMap({ InlineItem($0, spacing: spacing) }), inline.parts.contains(where: hasContent) {
@@ -232,8 +233,8 @@ struct PostContentBuilder {
         configuration.showsReplyLines = post.avatar.showsReplyLines
         configuration.showsTime = placed.contains(.time)
         configuration.showsNameRow = !placed.isDisjoint(with: [.name, .handle, .time, .visibility, .edited])
-        configuration.truncationEnding = layout.lineLimit(of: .body).ending
-        configuration.truncationFadeWidth = CGFloat(layout.lineLimit(of: .body).fadeWidth)
+        configuration.truncationEnding = lineLimits.body.ending
+        configuration.truncationFadeWidth = CGFloat(lineLimits.body.fadeWidth)
         if !placed.contains(.spoiler), !shown.spoilerText.isEmpty {
             configuration.hiddenSlots.append(.spoilerSlot)
         }

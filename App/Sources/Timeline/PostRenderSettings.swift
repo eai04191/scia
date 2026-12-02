@@ -46,6 +46,26 @@ final class PostRenderSettings {
         let typography: PostTypography
         let rowMargins: NSDirectionalEdgeInsets
         private var shownLayouts: [PostLayout?] = Array(repeating: nil, count: 4)
+        struct LineLimits {
+            let body: LayoutLineLimit
+            let otherText: [PostLayoutPart: LayoutLineLimit]
+
+            init(layout: PostLayout) {
+                body = layout.lineLimit(of: .body)
+                otherText = Dictionary(uniqueKeysWithValues: PostLayoutPart.textParts.subtracting([.body]).map { ($0, layout.lineLimit(of: $0)) })
+            }
+        }
+
+        private let baseLineLimits: LineLimits
+        private var overrideLineLimits: (layout: PostLayout, limits: LineLimits)?
+
+        func lineLimits(for layout: PostLayout) -> LineLimits {
+            if layout == self.layout { return baseLineLimits }
+            if let cached = overrideLineLimits, cached.layout == layout { return cached.limits }
+            let limits = LineLimits(layout: layout)
+            overrideLineLimits = (layout, limits)
+            return limits
+        }
 
         func shownLayout(spoilerOpened: Bool, actionBarOpened: Bool) -> PostLayout {
             let index = (spoilerOpened ? 2 : 0) + (actionBarOpened ? 1 : 0)
@@ -63,7 +83,8 @@ final class PostRenderSettings {
             account = AccountRowAppearance(source)
             global = GlobalAppearance(source)
             layout = settings.postLayout
-            bodyLineLimit = layout.lineLimit(of: .body)
+            baseLineLimits = LineLimits(layout: layout)
+            bodyLineLimit = baseLineLimits.body
             let spacing = Dictionary(uniqueKeysWithValues: SpacingScale.Level.allCases.map { ($0, settings.layoutSpacing($0)) })
             self.spacing = spacing
             bodyInlineItem = layout.child(of: .body).flatMap { child in
