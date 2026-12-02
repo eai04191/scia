@@ -78,6 +78,20 @@ extension ComposeAttachmentStatus {
 
 /// 投稿欄と、投稿欄から開く画面（補完の候補、投票の欄、絵文字のパレット、画像の切り抜き、投稿の言語）の文言。
 public enum ComposeTexts {
+    /// 削除して再投稿で、送り先のサークルやリストを引き継げないときに、始める前の確認に足す文（docs/custom-visibility.mdの「削除して再投稿」）。
+    public static func redraftDestinationLost(_ kind: AudienceDestination.Kind) -> String {
+        let name = destinationName(kind)
+        return "サーバーが送り先の\(name)の情報を返していないため、再投稿には\(name)を選び直す必要があります。"
+    }
+
+    /// サークルやリストの呼び方。
+    public static func destinationName(_ kind: AudienceDestination.Kind) -> String {
+        switch kind {
+        case .circle: "サークル"
+        case .list: "リスト"
+        }
+    }
+
     public static let cancel = "キャンセル"
     public static let done = "完了"
     public static let retry = "再試行"

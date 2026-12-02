@@ -290,6 +290,9 @@ extension Confirmation where Choice == Proceed {
         if status.pinned {
             lines.append("プロフィールへの固定も外れます。")
         }
+        if let destination = StatusDraft.redraftedAudience(of: status).destination, destination.id == nil {
+            lines.append(ComposeTexts.redraftDestinationLost(destination.kind))
+        }
         return .destructive(
             title: "\(actor.map { "\($0)で" } ?? "")\(discards ? "下書きを破棄して書き直しますか？" : "削除して書き直しますか？")",
             message: lines.joined(separator: "\n"),

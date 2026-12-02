@@ -37,7 +37,8 @@ struct ComposeModelRedraftTests {
         inReplyToID: String? = nil,
         quote: Quote? = nil,
         poll: Poll? = nil,
-        pinned: Bool = false
+        pinned: Bool = false,
+        limitedScope: String? = nil
     ) -> Status {
         Status(
             id: "10",
@@ -50,6 +51,7 @@ struct ComposeModelRedraftTests {
             mediaAttachments: media,
             sensitive: !media.isEmpty,
             visibility: visibility,
+            limitedScope: limitedScope,
             inReplyToId: inReplyToID,
             poll: poll,
             quote: quote,
@@ -413,6 +415,18 @@ struct ComposeModelRedraftTests {
         let full = try #require(Confirmation.starting(.redraft(status(poll: poll, pinned: true), actor: nil), draft: model, now: Date(timeIntervalSince1970: 1_800_000_000)).confirmation)
         #expect(full.title == "下書きを破棄して書き直しますか？")
         #expect(full.message == "書きかけの下書きは破棄されます。\n書き直した投稿を送ると元の投稿を削除します。お気に入り、ブースト、投票の票はなくなり、元の投稿への返信はつながりを失います。\nプロフィールへの固定も外れます。")
+    }
+
+    /// 送り先のサークルを引き継げない投稿では、選び直すことを同じ確認に足す（docs/custom-visibility.mdの「削除して再投稿」）。
+    @Test func confirmationTellsCircleMustBeChosenAgain() throws {
+        let events = Events()
+        let model = makeModel(events, redraft: redraftService(events) { Self.attachment($0) }) { _ in }
+        let circle = status(visibility: .other("limited"), limitedScope: "circle")
+
+        let confirmation = try #require(Confirmation.starting(.redraft(circle, actor: nil), draft: model, now: Date(timeIntervalSince1970: 1_800_000_000)).confirmation)
+        #expect(confirmation.message?.hasSuffix("\nサーバーが送り先のサークルの情報を返していないため、再投稿にはサークルを選び直す必要があります。") == true)
+        let mutual = try #require(Confirmation.starting(.redraft(status(visibility: .other("limited"), limitedScope: "mutual"), actor: nil), draft: model, now: Date(timeIntervalSince1970: 1_800_000_000)).confirmation)
+        #expect(mutual.message?.contains("選び直す") == false)
     }
 
     /// 書き直している途中で返信か引用を選んだら、書き直しをやめてよいか確かめる。返信先と引用元は変えられないため。
