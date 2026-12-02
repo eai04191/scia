@@ -11,6 +11,18 @@ struct PostingDefaultsModelTests {
 
     private struct Rejected: Error {}
 
+    /// kmyblueのローカル公開とログインユーザーのみは、既定にも選べる（docs/custom-visibility.md）。今の値が選択肢になければ足す。
+    @Test func visibilityChoicesIncludeServerDefaults() {
+        let kmyblue = CustomVisibilities(dialect: .kmyblue, choices: [.localPublic, .loginOnly, .mutual], defaultChoices: [.localPublic, .loginOnly])
+        let model = PostingDefaultsModel(api: .init(load: { Self.initial }, save: { _ in nil }, customVisibilities: { kmyblue }), initial: Self.initial, tasks: TaskScope())
+        #expect(model.visibilityChoices.map(\.title) == ["公開", "ひかえめな公開", "フォロワーのみ", "ローカル公開", "ログインユーザーのみ"])
+
+        var mutual = Self.initial
+        mutual.defaultVisibility = .other("mutual")
+        let fedibird = PostingDefaultsModel(api: .init(load: { mutual }, save: { _ in nil }), initial: mutual, tasks: TaskScope())
+        #expect(fedibird.visibilityChoices.last?.visibility == .other("mutual"))
+    }
+
     /// 選んだ値は保存を終える前から出し、保存できたらサーバーが返した既定にする。
     @Test func selectionShowsBeforeSavingAndAdoptsSavedValue() async throws {
         let gate = Gate()

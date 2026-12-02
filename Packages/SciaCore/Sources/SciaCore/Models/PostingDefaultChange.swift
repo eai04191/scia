@@ -3,7 +3,7 @@ import Foundation
 /// 新しく投稿するときの既定の、1つの変更。決まりはdocs/account-screen.mdの「投稿のデフォルト」にある。
 /// https://docs.joinmastodon.org/methods/accounts/#update_credentials
 public enum PostingDefaultChange: Sendable, Equatable {
-    /// サーバーが受け付けるのは、公開、ひかえめな公開、フォロワーのみ。
+    /// Mastodonが受け付けるのは、公開、ひかえめな公開、フォロワーのみ。kmyblueとFedibirdは、独自の公開範囲の一部も受け付ける（`CustomVisibilities.defaultChoices`）。
     case visibility(Status.Visibility)
     case sensitive(Bool)
     /// nilなら決めず、サーバーに任せる。

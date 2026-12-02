@@ -12,13 +12,17 @@ public final class PostingDefaultsModel {
         public var load: @MainActor @Sendable () async throws -> ServerPreferences
         /// 既定を1つ変え、変えたあとの既定を返す。
         public var save: @MainActor @Sendable (PostingDefaultChange) async throws -> ServerPreferences?
+        /// サーバーで使える独自の公開範囲。既定に選べるものを並べるのに使う。
+        public var customVisibilities: @MainActor @Sendable () -> CustomVisibilities
 
         public init(
             load: @escaping @MainActor @Sendable () async throws -> ServerPreferences,
-            save: @escaping @MainActor @Sendable (PostingDefaultChange) async throws -> ServerPreferences?
+            save: @escaping @MainActor @Sendable (PostingDefaultChange) async throws -> ServerPreferences?,
+            customVisibilities: @escaping @MainActor @Sendable () -> CustomVisibilities = { .none }
         ) {
             self.load = load
             self.save = save
+            self.customVisibilities = customVisibilities
         }
 
         public init(session: AccountSession) {
@@ -27,9 +31,22 @@ public final class PostingDefaultsModel {
                     guard let session else { throw CancellationError() }
                     return try await session.reloadPreferences()
                 },
-                save: { [weak session] change in try await session?.updatePostingDefault(change) }
+                save: { [weak session] change in try await session?.updatePostingDefault(change) },
+                customVisibilities: { [weak session] in session?.capabilities.customVisibilities ?? .none }
             )
         }
+    }
+
+    /// 既定の公開範囲に選べるもの。サーバーが受け付ける3つと、既定にできる独自の公開範囲（docs/custom-visibility.md）。
+    /// 今の値がそれ以外なら足す。選んでいる値が選択肢にないと、Pickerが何も選んでいない表示になるため。
+    public var visibilityChoices: [VisibilityOption] {
+        let custom = api.customVisibilities()
+        var choices = PostingDefaultChange.visibilityChoices.map { VisibilityOption($0) }
+            + custom.defaultChoices.map { VisibilityOption($0, dialect: custom.dialect) }
+        if let current = preferences?.defaultVisibility, !choices.contains(where: { $0.visibility == current }) {
+            choices.append(VisibilityOption(current, dialect: custom.dialect))
+        }
+        return choices
     }
 
     /// 画面に出す既定。選んだ値は、保存を終える前から入れる。まだ読めていなければnil。

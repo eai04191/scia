@@ -40,8 +40,8 @@ struct PostingDefaultsView: View {
             Form {
                 Section {
                     Picker(SettingsTexts.PostingDefaults.visibility, selection: Binding(get: { preferences.defaultVisibility }, set: { model.select(.visibility($0)) })) {
-                        ForEach(Self.visibilityChoices(including: preferences.defaultVisibility), id: \.self) { visibility in
-                            Text(VisibilityOption(visibility).title).tag(visibility)
+                        ForEach(model.visibilityChoices, id: \.self) { option in
+                            Text(option.title).tag(option.visibility)
                         }
                     }
                     if let quotePolicy = model.shownQuotePolicy {
@@ -90,12 +90,6 @@ struct PostingDefaultsView: View {
         } else {
             ProgressView()
         }
-    }
-
-    /// 選べる公開範囲。サーバーが受け付ける3つに、今の値がそれ以外なら今の値を足す。選んでいる値が選択肢にないと、Pickerが何も選んでいない表示になるため。
-    private static func visibilityChoices(including current: Status.Visibility) -> [Status.Visibility] {
-        let choices = PostingDefaultChange.visibilityChoices
-        return choices.contains(current) ? choices : choices + [current]
     }
 
     private func languageName(_ code: String?) -> String {
