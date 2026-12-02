@@ -73,7 +73,7 @@ extension SessionController {
         switch url {
         case .dummy(let post):
             home.streamDummy(post)
-        case .dummySession, .account, .hitAreas, .newWindow, .dump:
+        case .dummySession, .account, .addAccount, .hitAreas, .newWindow, .dump:
             // SceneDelegateが、セッションの有無にかかわらず先に受けるため、ここには来ない。
             break
         case .scenario(let event):

@@ -34,6 +34,9 @@ enum DebugURL: Equatable {
     /// `scia-debug://account?acct=<ハンドル>`で、保存してあるアカウントに切り替える。メニューを触らずに、ほかのサーバーのアカウントで確かめるため。
     /// ハンドルは`user@server`で、先頭の`@`はあってもなくてもよい。セッションがなくても受け付ける。
     case account(acct: String)
+    /// `scia-debug://add-account?instance=<サーバー>&token=<アクセストークン>&client_id=<…>&client_secret=<…>`で、サーバーで作ったトークンのアカウントを足して切り替える。
+    /// 検証用に手元で立てたサーバーのアカウントを、ログイン画面を通さずに足すため（`Tools/add-local-account.sh`）。セッションがなくても受け付ける。
+    case addAccount(instance: URL, token: String, clientID: String, clientSecret: String)
     /// `scia-debug://emoji-reaction?name=<絵文字>&count=<数>`で、絵文字のリアクションの数の変化を、ストリーミングの`emoji_reaction`のイベントと同じ経路で当てる。
     /// 対象は、`id=<投稿のID>`がなければ、選んでいるタブで一番上に見えている投稿。`me=1`で自分がしたものにする。`count=0`で、自分もしていなければなくなる。
     /// ほかの人のリアクションが付く、なくなる、数が変わるときの動きを、ほかのアカウントを使わずに確かめるため。サーバーには送らない。
@@ -240,6 +243,7 @@ enum DebugURL: Equatable {
         let parsed: DebugURL? = switch host {
         case "dummy": DebugDummyPost(rawValue: last).map { .dummy($0) }
         case "account": Self.query("acct", in: url).map { .account(acct: $0) }
+        case "add-account": Self.addAccount(url)
         case "emoji-reaction": Self.emojiReaction(url)
         case "scenario": .scenario(last)
         case "unsupported": OptionalFeature(rawValue: last).map { .unsupported($0) }
@@ -291,6 +295,20 @@ enum DebugURL: Equatable {
 
     private static func query(_ name: String, in url: URL) -> String? {
         URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == name }?.value
+    }
+
+    /// URLにトークンが入る種類か。読めないURLでも、ログに書かないために使う。
+    static func carriesSecrets(_ url: URL) -> Bool {
+        url.scheme == scheme && url.host() == "add-account"
+    }
+
+    private static func addAccount(_ url: URL) -> DebugURL? {
+        guard let instance = (try? InstanceAddress.parse(query("instance", in: url) ?? "")),
+              let token = query("token", in: url), !token.isEmpty,
+              let clientID = query("client_id", in: url), !clientID.isEmpty,
+              let clientSecret = query("client_secret", in: url), !clientSecret.isEmpty
+        else { return nil }
+        return .addAccount(instance: instance, token: token, clientID: clientID, clientSecret: clientSecret)
     }
 
     private static func status(_ url: URL) -> DebugURL? {

@@ -123,6 +123,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     private func openDebug(_ URLContexts: Set<UIOpenURLContext>) {
         for context in URLContexts where AppURL(context.url) == nil {
             guard let url = DebugURL(context.url) else {
+                // トークンをログに残さないよう、読めなかったときもURLは書かない。
+                if DebugURL.carriesSecrets(context.url) {
+                    logger.error("invalid debug url: add-account")
+                    continue
+                }
                 logger.error("unknown debug url: \(context.url.absoluteString, privacy: .public)")
                 continue
             }
@@ -152,6 +157,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                 }
                 continue
             }
+            // トークンをログに残さないよう、URLは書かない。
+            if case .addAccount(let instance, let token, let clientID, let clientSecret) = url {
+                logger.info("debug url: add-account instance=\(SciaLog.host(of: instance), privacy: .public)")
+                addAccount(instance: instance, token: token, clientID: clientID, clientSecret: clientSecret)
+                continue
+            }
             if case .account(let acct) = url {
                 logger.info("debug url: \(context.url.absoluteString, privacy: .public)")
                 switchAccount(toHandle: acct)
@@ -166,6 +177,19 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
     }
     // scialint:enable log_private_value
+
+    /// トークンのアカウントを確かめ、ログインしたときと同じく保存してこのウィンドウで開く。
+    private func addAccount(instance: URL, token: String, clientID: String, clientSecret: String) {
+        Task(.action) { [weak self] in
+            do {
+                let credential = try await AppDependencies.oauth.credential(instance: instance, accessToken: token, clientID: clientID, clientSecret: clientSecret)
+                try self?.addLoggedInAccount(credential)
+            } catch {
+                self?.logger.error("debug add account failed: \(SciaLog.describe(error), privacy: .public)")
+                self?.window?.rootViewController?.presentOnFrontmost(UIAlertController.failure(title: "アカウントを追加できませんでした", reason: ErrorPresentation(error)), as: .transient)
+            }
+        }
+    }
 
     /// 保存してあるアカウントのうち、ハンドルが`acct`のものに切り替える。
     private func switchAccount(toHandle acct: String) {
