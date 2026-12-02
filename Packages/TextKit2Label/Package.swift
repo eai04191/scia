@@ -4,8 +4,7 @@ import PackageDescription
 // Sciaに依存しない、TextKit 2で文字を並べて描くラベル（TextKitLabel）。アプリが使う。Sciaの型を使わないことを、パッケージを分けてコンパイラーで守る。
 // UIKitに依存するため、テストはmacOSの`swift test`では走らせず、アプリのスキームに並べてシミュレーターで走らせる（project.ymlのschemesを参照）
 let swiftSettings: [SwiftSetting] = [
-    // SciaCoreと同じく、警告を止めるのはDebugのビルドの役目にする（project.ymlのReleaseの設定を参照）
-    .treatAllWarnings(as: .error, .when(configuration: .debug)),
+    .treatAllWarnings(as: .error, Context.environment["SCIA_STRICT_WARNINGS"] == "YES" ? nil : .when(configuration: .debug)),
     .enableUpcomingFeature("ExistentialAny"),
     .enableUpcomingFeature("MemberImportVisibility"),
     .enableUpcomingFeature("InternalImportsByDefault"),

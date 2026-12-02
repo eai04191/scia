@@ -3,8 +3,7 @@ import PackageDescription
 
 // Sciaに依存しない、メモリに持つキャッシュ。SciaCoreとアプリが使う。SciaCoreに依存しないことを、パッケージを分けてコンパイラーで守る
 let swiftSettings: [SwiftSetting] = [
-    // SciaCoreと同じく、警告を止めるのはDebugのビルドの役目にする（project.ymlのReleaseの設定を参照）
-    .treatAllWarnings(as: .error, .when(configuration: .debug)),
+    .treatAllWarnings(as: .error, Context.environment["SCIA_STRICT_WARNINGS"] == "YES" ? nil : .when(configuration: .debug)),
     .enableUpcomingFeature("ExistentialAny"),
     .enableUpcomingFeature("MemberImportVisibility"),
     .enableUpcomingFeature("InternalImportsByDefault"),

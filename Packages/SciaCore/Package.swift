@@ -2,8 +2,7 @@
 import PackageDescription
 
 let swiftSettings: [SwiftSetting] = [
-    // アプリと同じく、警告を止めるのはDebugのビルドの役目にする（project.ymlのReleaseの設定を参照）
-    .treatAllWarnings(as: .error, .when(configuration: .debug)),
+    .treatAllWarnings(as: .error, Context.environment["SCIA_STRICT_WARNINGS"] == "YES" ? nil : .when(configuration: .debug)),
     .enableUpcomingFeature("ExistentialAny"),
     .enableUpcomingFeature("MemberImportVisibility"),
     .enableUpcomingFeature("InternalImportsByDefault"),

@@ -125,9 +125,13 @@ test-release:
 
 ## アプリをシミュレーター向けに、Releaseで、警告をエラーとして扱ってビルドする。project.ymlはReleaseで警告を止めないので、Releaseにしかない警告はこれで見つける
 ## 警告をエラーとして扱っても止まらない警告（Tools/run check-warningsの冒頭）は、ビルドのあとに診断ファイルを読んで見つける
+# SwiftPMのPackage.swiftには環境変数、アプリと共有拡張にはビルド設定で渡す。標準の警告設定を引数で上書きすると、外部パッケージの警告抑制と衝突する
+# Xcodeは環境変数だけを変えてもパッケージの設定を再評価しないため、通常のビルドとはキャッシュを分ける
+RELEASE_STRICT_DERIVED_DATA := $(DERIVED_DATA)/release-strict
+build-release-strict: export SCIA_STRICT_WARNINGS = YES
 build-release-strict: generate
-	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -configuration Release -destination '$(SIM_DESTINATION)' -derivedDataPath $(DERIVED_DATA) ARCHS=$(SIM_ARCH) SWIFT_TREAT_WARNINGS_AS_ERRORS=YES build
-	Tools/run check-warnings $(DERIVED_DATA) $(SIM_ARCH) Release
+	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -configuration Release -destination '$(SIM_DESTINATION)' -derivedDataPath $(RELEASE_STRICT_DERIVED_DATA) ARCHS=$(SIM_ARCH) SCIA_STRICT_WARNINGS=YES build
+	Tools/run check-warnings $(RELEASE_STRICT_DERIVED_DATA) $(SIM_ARCH) Release
 
 ## アプリをシミュレーター向けにビルドする
 build: generate

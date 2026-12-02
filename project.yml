@@ -14,6 +14,7 @@ settings:
     SWIFT_VERSION: "6.0"
     SWIFT_STRICT_CONCURRENCY: complete
     SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+    SCIA_STRICT_WARNINGS: NO
     SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY: YES
     SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY: YES
     SWIFT_UPCOMING_FEATURE_INTERNAL_IMPORTS_BY_DEFAULT: YES
@@ -29,10 +30,10 @@ settings:
     # 共有拡張が受け取ったメディアをアプリへ渡すためのApp Group（Packages/SciaCore/Sources/SciaCore/Compose/SharedMediaInbox.swift）
     SCIA_APP_GROUP: group.$(SCIA_BUNDLE_ID)
   configs:
-    # 警告を止めるのは、make checkで通すDebugのビルドの役目にする。Releaseはmake checkでもhookでも通らないため、
+    # 通常のReleaseは警告で止めず、make build-release-strictでだけエラーにする。Releaseはmake checkでもhookでも通らないため、
     # Releaseにしかない書き方の警告や、Xcodeを上げて増えた警告で、出すときに初めてビルドが止まるのを避ける
     Release:
-      SWIFT_TREAT_WARNINGS_AS_ERRORS: NO
+      SWIFT_TREAT_WARNINGS_AS_ERRORS: $(SCIA_STRICT_WARNINGS)
 packages:
   SciaCore:
     path: Packages/SciaCore
