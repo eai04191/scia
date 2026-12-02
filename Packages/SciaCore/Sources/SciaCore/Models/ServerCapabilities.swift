@@ -75,6 +75,8 @@ public struct ServerCapabilities: Equatable, Sendable {
     public var supportsPersonalEmojiSets: Bool
     /// サーバー独自の公開範囲（docs/custom-visibility.md）。
     public var customVisibilities: CustomVisibilities = .none
+    /// 新しい投稿をローカル限定（`local_only`）にできるか。glitch-socとHometown（docs/custom-visibility.md）。
+    public var supportsLocalOnly = false
 
     /// Mastodonと同じ。読めていないうちと、読めなかったときに使う。
     public static let mastodon = ServerCapabilities(supportsEmojiReactions: false, hasLocalTimeline: true)
@@ -97,7 +99,8 @@ public struct ServerCapabilities: Equatable, Sendable {
     ///   - reactEndpoints: `react/:name`と`unreact/:name`で付け外しするサーバーなら、その形。`api/v1/instance`に`configuration.reactions`があるサーバーで、
     ///     `api/v2/instance`の`api_versions`に`chuckya`があればChuckya、なければFirefishの形。Fedibirdは`configuration.emoji_reactions`で返すので、ここには入らない。
     ///   - host: サーバーのホスト名。独自の公開範囲を宣言しないサーバーを見分けるのに使う。
-    public init(fedibirdCapabilities: Set<FedibirdCapability>, featureQuote: Bool = false, reactEndpoints: EmojiReactionStyle? = nil, pleromaFeatures: Set<PleromaFeature> = [], host: String = "") {
+    ///   - supportsLocalOnly: ローカル限定を受け付けるか。`api/v2/instance`の`api_versions`に`glitch`があるか（glitch-soc）、版に`+hometown-`が付く（Hometown）とき。
+    public init(fedibirdCapabilities: Set<FedibirdCapability>, featureQuote: Bool = false, reactEndpoints: EmojiReactionStyle? = nil, pleromaFeatures: Set<PleromaFeature> = [], host: String = "", supportsLocalOnly: Bool = false) {
         let emojiReactions: EmojiReactionStyle? = if fedibirdCapabilities.contains(.emojiReaction) {
             .fedibird
         } else if let reactEndpoints {
@@ -114,6 +117,7 @@ public struct ServerCapabilities: Equatable, Sendable {
             supportsPersonalEmojiSets: fedibirdCapabilities.contains(.personalEmojiSets)
         )
         customVisibilities = CustomVisibilities(fedibirdCapabilities: fedibirdCapabilities, pleromaFeatures: pleromaFeatures, host: host)
+        self.supportsLocalOnly = supportsLocalOnly
     }
 
     private static func quoteRules(featureQuote: Bool, pleromaFeatures: Set<PleromaFeature>) -> QuoteRules {

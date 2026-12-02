@@ -64,8 +64,8 @@ extension SciaCore.ComposeModel where Thumbnail == Never {
 
 extension ComposeAccount where Thumbnail == Never {
     /// 送った結果を使わないテストのために、送った下書きだけを受け取って作る。結果は`SubmittedDraft.stub(for:)`にする。
-    init(id: String, myAccountID: String, media: ComposeMediaService, redraft: ComposeRedraftService = .unavailable, onRedraftDeleted: @escaping (Status.ID) -> Void = { _ in }, customVisibilities: @escaping () -> CustomVisibilities = { .none }, post: @escaping (StatusDraft) async throws -> Void) {
-        self.init(id: id, myAccountID: myAccountID, media: media, redraft: redraft, onRedraftDeleted: onRedraftDeleted, customVisibilities: customVisibilities) { draft in
+    init(id: String, myAccountID: String, media: ComposeMediaService, redraft: ComposeRedraftService = .unavailable, onRedraftDeleted: @escaping (Status.ID) -> Void = { _ in }, customVisibilities: @escaping () -> CustomVisibilities = { .none }, supportsLocalOnly: @escaping () -> Bool = { false }, post: @escaping (StatusDraft) async throws -> Void) {
+        self.init(id: id, myAccountID: myAccountID, media: media, redraft: redraft, onRedraftDeleted: onRedraftDeleted, customVisibilities: customVisibilities, supportsLocalOnly: supportsLocalOnly) { draft in
             try await post(draft)
             return .stub(for: draft)
         }

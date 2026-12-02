@@ -15,8 +15,10 @@ public struct ServerPreferences: Sendable, Equatable {
     public var autoplaysAnimations: Bool
     /// 新しく投稿するときの、引用できる人の既定値。引用に対応していないサーバーではnil。
     public var defaultQuotePolicy: QuotePolicy?
+    /// 新しく投稿するときに、ローカル限定にするか。Hometownで既定を連合しない設定（`posting:default:federation`がfalse）ならtrue。返さないサーバーではfalse。
+    public var defaultLocalOnly: Bool
 
-    public init(defaultVisibility: Status.Visibility, defaultSensitive: Bool, expandsSpoilers: Bool, mediaDisplay: MediaDisplay = .hidesSensitive, defaultLanguage: String? = nil, autoplaysAnimations: Bool = false, defaultQuotePolicy: QuotePolicy? = nil) {
+    public init(defaultVisibility: Status.Visibility, defaultSensitive: Bool, expandsSpoilers: Bool, mediaDisplay: MediaDisplay = .hidesSensitive, defaultLanguage: String? = nil, autoplaysAnimations: Bool = false, defaultQuotePolicy: QuotePolicy? = nil, defaultLocalOnly: Bool = false) {
         self.defaultVisibility = defaultVisibility
         self.defaultSensitive = defaultSensitive
         self.expandsSpoilers = expandsSpoilers
@@ -24,5 +26,6 @@ public struct ServerPreferences: Sendable, Equatable {
         self.defaultLanguage = defaultLanguage
         self.autoplaysAnimations = autoplaysAnimations
         self.defaultQuotePolicy = defaultQuotePolicy
+        self.defaultLocalOnly = defaultLocalOnly
     }
 }

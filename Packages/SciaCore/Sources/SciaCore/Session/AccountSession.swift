@@ -492,7 +492,7 @@ public final class AccountSession {
         let defaults = await composeDefaults()
         let loaded = adjustingConfiguration(defaults.configuration)
         let loadedPreferences = defaults.preferences
-        model.apply(configuration: loaded, defaultVisibility: loadedPreferences?.defaultVisibility, defaultSensitive: loadedPreferences?.defaultSensitive, defaultLanguage: loadedPreferences.map(\.defaultLanguage), defaultQuotePolicy: loadedPreferences.map(\.defaultQuotePolicy), accountID: credential.id)
+        model.apply(configuration: loaded, defaultVisibility: loadedPreferences?.defaultVisibility, defaultSensitive: loadedPreferences?.defaultSensitive, defaultLanguage: loadedPreferences.map(\.defaultLanguage), defaultQuotePolicy: loadedPreferences.map(\.defaultQuotePolicy), defaultLocalOnly: loadedPreferences?.defaultLocalOnly, accountID: credential.id)
     }
 }
 

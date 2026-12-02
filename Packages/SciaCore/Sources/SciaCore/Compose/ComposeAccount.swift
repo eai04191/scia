@@ -19,6 +19,8 @@ public struct ComposeAccount<Thumbnail> {
     public let onRedraftDeleted: (Status.ID) -> Void
     /// そのアカウントのサーバーで使える独自の公開範囲。読めていないうちは`.none`で、使えると分からないものとして扱う。
     public let customVisibilities: () -> CustomVisibilities
+    /// そのアカウントのサーバーが、ローカル限定を受け付けるか。読めていないうちはfalseで、受け付けると分からないものとして扱う。
+    public let supportsLocalOnly: () -> Bool
     /// そのアカウントのサークルやリストを読む。送り先を選ぶときに使う。
     public let loadAudienceDestinations: (AudienceDestination.Kind) async throws -> [AudienceDestination]
 
@@ -31,6 +33,7 @@ public struct ComposeAccount<Thumbnail> {
         onSubmitted: @escaping (SubmittedDraft) -> Void = { _ in },
         onScheduleRewritten: @escaping (ScheduledStatus.ID) -> Void = { _ in },
         customVisibilities: @escaping () -> CustomVisibilities = { .none },
+        supportsLocalOnly: @escaping () -> Bool = { false },
         loadAudienceDestinations: @escaping (AudienceDestination.Kind) async throws -> [AudienceDestination] = { _ in [] },
         submit: @escaping (StatusDraft) async throws -> SubmittedDraft
     ) {
@@ -42,6 +45,7 @@ public struct ComposeAccount<Thumbnail> {
         self.onSubmitted = onSubmitted
         self.onScheduleRewritten = onScheduleRewritten
         self.customVisibilities = customVisibilities
+        self.supportsLocalOnly = supportsLocalOnly
         self.loadAudienceDestinations = loadAudienceDestinations
         self.submit = submit
     }

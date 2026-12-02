@@ -626,6 +626,27 @@ struct MastodonClientTests {
         #expect(try await makeClient(akkoma).serverCapabilities().customVisibilities.dialect == .akkoma)
     }
 
+    /// ローカル限定は、glitch-socを`api_versions`の`glitch`で、Hometownを版の`+hometown-`で見分ける。
+    @Test(arguments: [
+        (#"{"version":"4.5.0","api_versions":{"mastodon":6,"glitch":1}}"#, true),
+        (#"{"version":"4.4.0+hometown-1.4.0","api_versions":{"mastodon":6}}"#, true),
+        (#"{"version":"4.5.0","api_versions":{"mastodon":6}}"#, false),
+    ])
+    func readsLocalOnlySupportFromInstance(instance: String, supportsLocalOnly: Bool) async throws {
+        let transport = StubTransport([.json(instance, statusCode: 200)])
+        #expect(try await makeClient(transport).serverCapabilities().supportsLocalOnly == supportsLocalOnly)
+    }
+
+    /// Hometownで`posting:default:federation`がfalseなら、既定でローカル限定にする。
+    @Test func readsDefaultLocalOnly() async throws {
+        let transport = StubTransport([.json(#"{"posting:default:federation":false}"#, statusCode: 200), .json(#"{"posting:default:federation":true}"#, statusCode: 200), .json("{}", statusCode: 200)])
+        let client = try makeClient(transport)
+
+        #expect(try await client.preferences().defaultLocalOnly)
+        #expect(try await !client.preferences().defaultLocalOnly)
+        #expect(try await !client.preferences().defaultLocalOnly)
+    }
+
     private func form(of request: URLRequest) throws -> [URLQueryItem] {
         var components = URLComponents()
         components.percentEncodedQuery = String(decoding: try #require(request.httpBody), as: UTF8.self)

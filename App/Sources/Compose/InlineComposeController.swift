@@ -1110,8 +1110,21 @@ final class InlineComposeController: NSObject, SessionOwned {
     /// 公開範囲のメニュー。公開範囲の下に、引用できる人を区切って並べる。決まりはdocs/quote.mdの「投稿欄で選ぶ」にある。
     private func visibilityMenu(title: String, subtitle: String? = nil, image: UIImage? = nil) -> UIMenu {
         let visibility = UIMenu(options: .displayInline, children: visibilityActions())
-        let menu = UIMenu(title: title, subtitle: subtitle, image: image, identifier: Self.visibilityMenuIdentifier, children: [visibility] + (quotePolicyMenu().map { [$0] } ?? []))
-        return menu
+        let sections = [visibility] + [localOnlyMenu(), quotePolicyMenu()].compactMap(\.self)
+        return UIMenu(title: title, subtitle: subtitle, image: image, identifier: Self.visibilityMenuIdentifier, children: sections)
+    }
+
+    /// ローカル限定のオン・オフ。受け付けるサーバーのアカウントでだけ、公開範囲の下に区切って並べる（docs/custom-visibility.mdの「ローカル限定」）。
+    /// 公開範囲と組み合わせて選ぶので、選んでもメニューを閉じない。
+    private func localOnlyMenu() -> UIMenu? {
+        guard model.showsLocalOnly else { return nil }
+        let isOn = model.isLocalOnly
+        let attributes: UIMenuElement.Attributes = model.canChooseLocalOnly ? .keepsMenuPresented : .disabled
+        let action = UIAction(title: ComposeTexts.localOnly, image: UIImage(systemName: VisibilityOption.localOnlySymbolName), attributes: attributes, state: isOn ? .on : .off) { [weak self] _ in
+            self?.model.setLocalOnly(!isOn)
+            self?.refreshVisibleVisibilityMenu()
+        }
+        return UIMenu(options: .displayInline, children: [action])
     }
 
     private static let visibilityMenuIdentifier = UIMenu.Identifier("net.mizle.scia.compose.visibility")
@@ -3076,7 +3089,7 @@ final class InlineComposeController: NSObject, SessionOwned {
         let option = model.visibilityOption
         visibilityButton.configuration?.image = UIImage(systemName: option.symbolName)
         visibilityButton.accessibilityLabel = ComposeToolItem.visibility.title
-        visibilityButton.accessibilityValue = [option.title, model.shownQuotePolicy.map { ComposeTexts.quotePolicyValue($0.title) }].compactMap { $0 }.joinedAsTextList
+        visibilityButton.accessibilityValue = [option.title, model.showsLocalOnly && model.isLocalOnly ? ComposeTexts.localOnly : nil, model.shownQuotePolicy.map { ComposeTexts.quotePolicyValue($0.title) }].compactMap { $0 }.joinedAsTextList
         visibilityButton.largeContentTitle = option.title
         visibilityButton.menu = visibilityMenu(title: ComposeToolItem.visibility.title)
 

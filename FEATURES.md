@@ -251,7 +251,7 @@ Sciaでできること
 
 ## glitch-soc・Hometown対応
 
-- ローカル限定の投稿の表示
+- ローカル限定の投稿（表示・投稿）
 
 ## hexadon対応
 

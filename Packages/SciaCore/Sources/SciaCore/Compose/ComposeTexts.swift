@@ -86,6 +86,8 @@ public enum ComposeTexts {
 
     /// 公開範囲を選び直すまで送れないときの、公開範囲のボタンの名前。
     public static let visibilityUnselected = "公開範囲を選択"
+    /// glitch-socとHometownの、ほかのサーバーへ配送しない投稿にするオン・オフ。名前はglitch-socのweb UIに合わせる。
+    public static let localOnly = "ローカル限定"
 
     /// サークルやリストを選ぶまで送れないときの、公開範囲のボタンの名前。
     public static func destinationUnselected(_ kind: AudienceDestination.Kind) -> String {

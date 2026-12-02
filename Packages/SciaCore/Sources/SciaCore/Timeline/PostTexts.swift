@@ -114,7 +114,7 @@ public enum PostTexts {
             text = "翻訳中、\(text)"
         }
         if isLocalOnly {
-            text = "ローカル限定、\(text)"
+            text = "\(ComposeTexts.localOnly)、\(text)"
         }
         if visibility.visibility != .public {
             text = "\(visibility.title)、\(text)"

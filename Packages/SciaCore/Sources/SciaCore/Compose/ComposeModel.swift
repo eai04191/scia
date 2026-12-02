@@ -115,6 +115,12 @@ public final class ComposeModel<Thumbnail: Sendable> {
     @ObservationIgnored private var initialDraft: StatusDraft
     /// 公開範囲を自分で選んだ。後から既定値が届いても上書きしない。
     private var hasChosenVisibility = false
+    /// ローカル限定を自分で選んだか、下書きや予約で値を入れた。返信先や引用元から決め直すまで、上書きしない。
+    @ObservationIgnored private var hasChosenLocalOnly = false
+    /// アカウントの既定で、新しい投稿をローカル限定にするか（Hometownの`posting:default:federation`）。送らなかったときにサーバーが使う値。
+    private var defaultLocalOnly = false
+    /// `defaultLocalOnly`を、書いているアカウントのサーバーから読めた。
+    @ObservationIgnored private var hasLoadedDefaultLocalOnly = false
     /// 言語を自分で選んだか、編集や予約の再投稿で元の言語を入れた。後から既定値が届いても上書きしない。
     @ObservationIgnored private var hasChosenLanguage = false
     /// 引用できる人を自分で選んだか、編集や再投稿で元の値を入れた。後から既定値が届いても上書きしない。
@@ -401,8 +407,51 @@ public final class ComposeModel<Thumbnail: Sendable> {
         let audience = resolvedAudience(from: defaultVisibility ?? .public)
         draft.visibility = audience.visibility
         draft.needsVisibilityChoice = audience.needsChoice
-        draft.localOnly = audience.localOnly
+        if !hasChosenLocalOnly {
+            draft.localOnly = audience.localOnly
+        }
         draft.destination = nil
+    }
+
+    /// 書いているアカウントのサーバーが、ローカル限定を受け付けるか（docs/custom-visibility.mdの「ローカル限定」）。
+    public var showsLocalOnly: Bool {
+        writingAccount.supportsLocalOnly()
+    }
+
+    /// 送るとローカル限定になるか。選んでいなければ、サーバーが決める値を出す。返信は返信先から、ほかはアカウントの既定から決まる。
+    /// 編集では、元の投稿の値を出す。
+    public var isLocalOnly: Bool {
+        if let editedStatus { return editedStatus.localOnly == true }
+        return draft.localOnly ?? (isReplying ? false : defaultLocalOnly)
+    }
+
+    /// ローカル限定を選べるか。編集では変えられない。
+    public var canChooseLocalOnly: Bool {
+        editedStatus == nil && !isPosting
+    }
+
+    /// 選んでいないときにサーバーが決めるローカル限定の値。返信は返信先から、ほかはアカウントの既定から決まる。分からなければnil。
+    private var serverDecidedLocalOnly: Bool? {
+        if let replyTo { return replyTo.localOnly == true }
+        if isReplying { return nil }
+        return hasLoadedDefaultLocalOnly ? defaultLocalOnly : nil
+    }
+
+    /// 送る下書き。ローカル限定を選んでいなくても、サーバーが決める値が分かれば、web UIと同じくその値をはっきり送る。
+    /// 前に送った内容の再送では、前に送った値のままにする。送ったあとに既定が届いて値が変わると、別の投稿として新しいIdempotency-Keyで送り、前の投稿が届いていれば二重になるため。
+    private var draftToSend: StatusDraft {
+        var draft = self.draft
+        if draft.localOnly == nil, editedStatus == nil, showsLocalOnly {
+            draft.localOnly = lastSubmitted.map(\.localOnly) ?? serverDecidedLocalOnly
+        }
+        return draft
+    }
+
+    /// ローカル限定にするかを選ぶ。既定と同じ値でも、選んだ値を送る。
+    public func setLocalOnly(_ isOn: Bool) {
+        guard canChooseLocalOnly, showsLocalOnly else { return }
+        draft.localOnly = isOn
+        hasChosenLocalOnly = true
     }
 
     /// 書いているアカウントのサーバーで使える独自の公開範囲（docs/custom-visibility.md）。
@@ -451,6 +500,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
         defaultSensitive: Bool?,
         defaultLanguage: String?? = nil,
         defaultQuotePolicy: QuotePolicy?? = nil,
+        defaultLocalOnly: Bool? = nil,
         accountID: String? = nil
     ) {
         guard (accountID ?? homeAccount.id) == writingAccount.id else { return }
@@ -478,6 +528,10 @@ public final class ComposeModel<Thumbnail: Sendable> {
         }
         if let defaultSensitive {
             self.defaultSensitive = defaultSensitive
+        }
+        if let defaultLocalOnly {
+            self.defaultLocalOnly = defaultLocalOnly
+            hasLoadedDefaultLocalOnly = true
         }
         guard let defaultVisibility else { return }
         self.defaultVisibility = defaultVisibility
@@ -626,6 +680,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
             hasChosenVisibility = true
         } else {
             hasChosenVisibility = false
+            hasChosenLocalOnly = false
             applyResolvedAudience()
         }
     }
@@ -912,6 +967,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
         pendingInsertedTarget = nil
         hiddenSpoilerText = ""
         self.draft = Self.showingWrittenSpoiler(draft)
+        hasChosenLocalOnly = draft.localOnly != nil
     }
 
     /// 注意書きに文があれば、欄を出しているものにする（`StatusDraft.hasSpoiler`）。
@@ -963,6 +1019,9 @@ public final class ComposeModel<Thumbnail: Sendable> {
     /// 移す先のアカウントのサーバーで、今選んでいる公開範囲を使えるか（docs/custom-visibility.mdの「書きかけの投稿欄」）。
     /// 返信先か引用元があれば、移すと外して公開範囲を既定から決め直すので、使えるものとして扱う。
     private func audienceFits(_ account: ComposeAccount<Thumbnail>?) -> Bool {
+        // 返信先や引用元を外して決め直すとローカル限定が外れるので、返信と引用の途中でも先に確かめる。
+        // アカウントの既定でローカル限定になるだけの下書きも、自分で選んだときと同じく移さない。
+        if isLocalOnly, !(account ?? homeAccount).supportsLocalOnly() { return false }
         guard !isReplying, !isQuoting else { return true }
         switch visibility {
         case .public, .unlisted, .private, .direct: return true
@@ -996,6 +1055,10 @@ public final class ComposeModel<Thumbnail: Sendable> {
         // サークルやリストのIDはアカウントごとのものなので、持っていかずに選び直させる。
         if let kind = draft.destination?.kind {
             draft.destination = AudienceDestination(kind: kind)
+        }
+        if !writingAccount.supportsLocalOnly() {
+            draft.localOnly = nil
+            hasChosenLocalOnly = false
         }
         for attachment in attachments {
             prepareReupload(attachment.id)
@@ -1114,6 +1177,8 @@ public final class ComposeModel<Thumbnail: Sendable> {
         hasResolvedDefaults = false
         hasLoadedConfiguration = false
         defaultVisibility = nil
+        defaultLocalOnly = false
+        hasLoadedDefaultLocalOnly = false
         applyLimits(.beforeLoading)
     }
 
@@ -1194,7 +1259,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
             startReleasingRedraftMedia()
             guard await waitForMediaToPost(), acceptsSchedule() else { return }
         }
-        let draft = submission(of: self.draft)
+        let draft = submission(of: draftToSend)
         lastSubmitted = draft
         // 送っている間にウィンドウのアカウントを替えても、送り終えたときに知らせる先を、送ったアカウントに決めておく。
         let account = writingAccount

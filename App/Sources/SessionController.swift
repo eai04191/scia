@@ -594,6 +594,7 @@ final class SessionController {
             // 取り消しの失敗を出す画面一式がないため。送っている間の短い切り替えに限られるので、ここでは扱わない。
             onScheduleRewritten: { id in myAccountReference.session?.cancelRewrittenSchedule(id) },
             customVisibilities: { [weak session] in session?.capabilities.customVisibilities ?? .none },
+            supportsLocalOnly: { [weak session] in session?.capabilities.supportsLocalOnly ?? false },
             loadAudienceDestinations: { kind in try await client.audienceDestinations(kind) }
         ) { [session] draft in try await session.submit(draft) }
         self.homeComposeAccount = homeComposeAccount
@@ -2484,6 +2485,8 @@ final class SessionController {
             self?.cancelRewrittenSchedule(id, as: client())
         }, customVisibilities: { [weak account] in
             account?.capabilities.customVisibilities ?? .none
+        }, supportsLocalOnly: { [weak account] in
+            account?.capabilities.supportsLocalOnly ?? false
         }, loadAudienceDestinations: { kind in
             try await client().audienceDestinations(kind)
         }) { draft in
@@ -4418,6 +4421,7 @@ final class SessionController {
                 defaultSensitive: preferences?.defaultSensitive,
                 defaultLanguage: preferences.map(\.defaultLanguage),
                 defaultQuotePolicy: preferences.map(\.defaultQuotePolicy),
+                defaultLocalOnly: preferences?.defaultLocalOnly,
                 accountID: source.id
             )
         }

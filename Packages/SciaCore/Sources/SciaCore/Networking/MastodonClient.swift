@@ -245,10 +245,11 @@ public struct MastodonClient: Sendable {
         return try decode(Instance.self, from: try await instanceResponse()).version
     }
 
-    /// サーバーの、Mastodonにない機能の有無。`instance`の、Fedibirdの拡張の`fedibird_capabilities`と`feature_quote`、`configuration.reactions`、`api_versions`のChuckyaの宣言、Pleromaの`pleroma.metadata.features`で決める。
+    /// サーバーの、Mastodonにない機能の有無。`instance`の、Fedibirdの拡張の`fedibird_capabilities`と`feature_quote`、`configuration.reactions`、`api_versions`のChuckyaとglitch-socの宣言、Pleromaの`pleroma.metadata.features`、版に付くHometownの名前で決める。
     /// 項目がないサーバーは、Mastodonと同じとみなす。
     public func serverCapabilities() async throws -> ServerCapabilities {
         struct Instance: Decodable {
+            let version: String?
             let fedibirdCapabilities: [String]?
             let featureQuote: Bool?
             let configuration: Configuration?
@@ -281,7 +282,8 @@ public struct MastodonClient: Sendable {
             featureQuote: instance.featureQuote ?? false,
             reactEndpoints: reactEndpoints,
             pleromaFeatures: PleromaFeature.parse(instance.pleroma?.metadata?.features ?? []),
-            host: credential.server
+            host: credential.server,
+            supportsLocalOnly: instance.apiVersions?["glitch"] != nil || instance.version?.contains("+hometown-") == true
         )
     }
 
@@ -414,6 +416,7 @@ public struct MastodonClient: Sendable {
             let language: String?
             let autoplaysAnimations: Bool?
             let quotePolicy: String?
+            let federation: Bool?
 
             private enum CodingKeys: String, CodingKey {
                 case visibility = "posting:default:visibility"
@@ -423,6 +426,7 @@ public struct MastodonClient: Sendable {
                 case mediaDisplay = "reading:expand:media"
                 case autoplaysAnimations = "reading:autoplay:gifs"
                 case quotePolicy = "posting:default:quote_policy"
+                case federation = "posting:default:federation"
             }
         }
         // キーにコロンを含むため、スネークケースからの変換を通さずに読む。
@@ -438,7 +442,8 @@ public struct MastodonClient: Sendable {
             mediaDisplay: preferences.mediaDisplay.flatMap(MediaDisplay.init(rawValue:)) ?? .hidesSensitive,
             defaultLanguage: preferences.language.flatMap { $0.isEmpty ? nil : $0 },
             autoplaysAnimations: preferences.autoplaysAnimations ?? false,
-            defaultQuotePolicy: preferences.quotePolicy.flatMap(QuotePolicy.init(rawValue:))
+            defaultQuotePolicy: preferences.quotePolicy.flatMap(QuotePolicy.init(rawValue:)),
+            defaultLocalOnly: preferences.federation == false
         )
     }
 

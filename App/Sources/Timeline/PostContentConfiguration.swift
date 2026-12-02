@@ -307,10 +307,8 @@ struct PostContentConfiguration: UIContentConfiguration {
 
     /// 時刻の前に付ける公開範囲のアイコンと、ローカル限定のアイコン。公開なら公開範囲のアイコンは出さない。
     var visibilitySymbolNames: [String] {
-        [showsVisibilitySymbol ? visibility.symbolName : nil, showsLocalOnlySymbol && isLocalOnly ? Self.localOnlySymbolName : nil].compactMap(\.self)
+        [showsVisibilitySymbol ? visibility.symbolName : nil, showsLocalOnlySymbol && isLocalOnly ? VisibilityOption.localOnlySymbolName : nil].compactMap(\.self)
     }
-
-    static let localOnlySymbolName = "network.slash"
 
     /// 読み上げる時刻。アイコンは読まず、言葉にする。
     func timeAccessibilityText(now: Date) -> String {
