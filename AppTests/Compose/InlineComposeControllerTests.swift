@@ -745,6 +745,26 @@ final class InlineComposeControllerTests {
         #expect(events == ["confirm", "close"])
     }
 
+    /// 予約の日時のシートの上のモーダルビュー（時刻のポップオーバー）を閉じても、シートは閉じたことにならない。
+    /// 閉じたことになると、シートが残ったまま投稿欄がキーボードを戻し、カレンダーが隠れる。
+    @Test func scheduleSheetStaysOpenWhenPresentedScreenCloses() async throws {
+        defer { window.isHidden = true }
+        var closed = false
+        let sheet = ScheduleDateSheet(title: "予約の日時", date: Date(timeIntervalSince1970: 1_800_000_000), minimumDate: Date(timeIntervalSince1970: 1_700_000_000), confirmTitle: "完了") { _ in } onClose: {
+            closed = true
+        }
+        let host = try #require(window.rootViewController)
+        try await host.presentForTesting(sheet, advancing: clock)
+        try await sheet.presentForTesting(UIViewController(), advancing: clock)
+
+        sheet.dismiss(animated: true)
+        try await clock.advance { sheet.presentedViewController == nil }
+        try await waitUntilSettled()
+
+        #expect(!closed, "シートの上のモーダルビューを閉じただけで、シートを閉じたことにしました")
+        #expect(host.presentedViewController === sheet)
+    }
+
     /// ほかの画面が閉じていく途中にカスタマイズを選択すると、その瞬間はモーダルビューを出せないので、閉じ終えてから出す。選択した操作を失わないため。
     /// 出せないまま開いた扱いだけが残ると、以後キーボードを閉じても欄がカプセルに戻らなくなるので、出した画面を閉じたあとに戻ることも確かめる。
     @Test func customizeWhileAnotherSheetClosingOpensAfterItCloses() async throws {
