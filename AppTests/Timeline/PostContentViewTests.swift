@@ -25,6 +25,44 @@ struct PostContentViewTests {
         return Status(id: base.id, createdAt: base.createdAt, account: base.account, content: content, spoilerText: "", url: nil, reblog: original)
     }
 
+    @Test func reusedTimeLabelsFollowFontsAndDisplayChanges() throws {
+        let controller = makeViewController()
+        let base = try status(content: "<p>本文</p>")
+        let post = Status(id: base.id, createdAt: base.createdAt, account: base.account, content: base.content, spoilerText: "", url: nil, editedAt: base.createdAt)
+        let initial = controller.contentConfiguration(for: post, base: .cell())
+        let reused = PostContentView(configuration: initial)
+        let fixedNow = base.createdAt.addingTimeInterval(120)
+        for size in [13, 30, 13] as [CGFloat] {
+            for mark in [EditedMark.text("*"), .symbol("pencil"), .text("")] {
+                for mode in 0..<4 {
+                    var configuration = initial
+                    configuration.metrics.timeFont = .systemFont(ofSize: size, weight: .bold)
+                    configuration.metrics.editedFont = .systemFont(ofSize: size + 2, weight: .light)
+                    configuration.editedMark = mark
+                    configuration.showsTime = mode != 1
+                    configuration.wrappingTextParts = mode == 2 ? [.time, .edited] : []
+                    let fresh = PostContentView(configuration: configuration)
+                    for view in [reused, fresh] {
+                        view.now = { fixedNow }
+                        view.configuration = configuration
+                        let size = view.systemLayoutSizeFitting(CGSize(width: 320, height: 0))
+                        view.frame = CGRect(origin: .zero, size: size)
+                        view.layoutIfNeeded()
+                    }
+                    #expect(reused.bounds.size == fresh.bounds.size)
+                    let actual = visibleLabels(in: reused)
+                    let expected = visibleLabels(in: fresh)
+                    #expect(actual.count == expected.count)
+                    for (actual, expected) in zip(actual, expected) {
+                        #expect(actual.attributedText?.string == expected.attributedText?.string)
+                        #expect(actual.font == expected.font)
+                        #expect(actual.frame == expected.frame)
+                    }
+                }
+            }
+        }
+    }
+
     @Test func retainedAccessibilityElementTracksContentChanges() throws {
         let controller = makeViewController()
         let initial = controller.contentConfiguration(for: try status(content: "<p>最初の本文</p>"), base: .cell())

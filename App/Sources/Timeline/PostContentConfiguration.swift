@@ -390,6 +390,8 @@ final class PostContentView: UIView, UIContentView {
     private let replyLineAbove = UIView()
     private let replyLineBelow = UIView()
     private var current: PostContentConfiguration
+    private var appliedTimeFont: UIFont?
+    private var appliedEditedFont: UIFont?
 
 
     var configuration: any UIContentConfiguration {
@@ -595,8 +597,14 @@ final class PostContentView: UIView, UIContentView {
             setText(text, of: part, singleLine: label, configuration)
             label.isHidden = label.attributedText == nil || !configuration.showsNameRow
         }
-        timeLabel.font = metrics.timeFont
-        editedLabel.font = metrics.editedFont
+        if appliedTimeFont != metrics.timeFont {
+            timeLabel.font = metrics.timeFont
+            appliedTimeFont = metrics.timeFont
+        }
+        if appliedEditedFont != metrics.editedFont {
+            editedLabel.font = metrics.editedFont
+            appliedEditedFont = metrics.editedFont
+        }
         for label in [spoilerTextLabel, spoilerTextWrappingLabel] {
             label.emojiImages = configuration.emojiImages(for: .spoilerText)
         }
