@@ -40,6 +40,31 @@ struct TextKitLabelTests {
         #expect(label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height < (try #require(TextKitLabelLayout.metrics(of: before, displayScale: 2))).size.height)
     }
 
+    @Test func measuringUnlimitedLinesKeepsDrawingLineLimit() throws {
+        let label = label(String(repeating: "長い本文です。", count: 20))
+        label.numberOfLines = 1
+        label.bounds.size.width = width
+        let text = try #require(label.attributedText)
+        #expect(label.textKitLineCount(width: width) > 1)
+        let drawn = label.textLayout(of: text)
+        let metrics = try #require(TextKitLabelLayout.metrics(of: drawn, displayScale: 2))
+        #expect(metrics.lineCount == 1)
+    }
+
+    @Test func measurementBeforePlacementMatchesDrawingAtFinalWidth() throws {
+        let label = label(String(repeating: "長い本文です。", count: 20))
+        let measured = label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+        #expect(label.bounds.width == 0)
+        label.bounds.size.width = width
+        let text = try #require(label.attributedText)
+        let drawn = label.textLayout(of: text)
+        let metrics = try #require(TextKitLabelLayout.metrics(of: drawn, displayScale: label.textKitStyle.displayScale))
+        #expect(measured.height == metrics.size.height)
+        _ = label.textKitLineCount(width: width / 2)
+        #expect(label.textLayout(of: text).width == width)
+        #expect(label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)) == measured)
+    }
+
     /// 大きさは、TextKit 2で並べた結果と同じにする。フォントのない文字列も、ラベルのフォントで並べる。
     @Test func sizeMatchesTextKitLayout() throws {
         let label = label(String(repeating: "長い本文です。", count: 20))

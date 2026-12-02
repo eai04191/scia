@@ -63,7 +63,7 @@ open class TextKitLabel: UILabel {
     // MARK: - 並び
 
     /// 並べ直した結果。文字を探すたびや、並べ直すたびに作らないよう、文字列と幅が変わるまで使い回す。
-    private var layoutCache: TextLayout? {
+    private var layoutCache: (maximumLines: Int, layout: TextLayout)? {
         didSet {
             // 並べ直すときは、測った大きさも捨てる。
             if layoutCache == nil { textKitMetrics = [:] }
@@ -81,13 +81,17 @@ open class TextKitLabel: UILabel {
 
     /// `attributedText`をラベルと同じ幅で並べた結果。幅か画面の向きが変わったときだけ並べ直す。
     public final func textLayout(of attributedText: NSAttributedString) -> TextLayout {
+        textLayout(of: attributedText, width: bounds.width, maximumLines: numberOfLines)
+    }
+
+    private func textLayout(of attributedText: NSAttributedString, width: CGFloat, maximumLines: Int) -> TextLayout {
         let direction = effectiveUserInterfaceLayoutDirection
-        if let layoutCache, layoutCache.width == bounds.width, layoutCache.direction == direction {
-            return layoutCache
+        if let layoutCache, layoutCache.maximumLines == maximumLines, layoutCache.layout.width == width, layoutCache.layout.direction == direction {
+            return layoutCache.layout
         }
-        let layout = (canDrawPreparedLayout ? preparedLayout?.entry(width: bounds.width, maximumLines: numberOfLines)?.layout : nil)
-            ?? makeTextLayout(of: attributedText, width: bounds.width, maximumLines: numberOfLines)
-        layoutCache = layout
+        let layout = (canDrawPreparedLayout ? preparedLayout?.entry(width: width, maximumLines: maximumLines)?.layout : nil)
+            ?? makeTextLayout(of: attributedText, width: width, maximumLines: maximumLines)
+        layoutCache = (maximumLines, layout)
         return layout
     }
 
@@ -205,10 +209,7 @@ open class TextKitLabel: UILabel {
             textKitMetrics[key] = prepared.metrics
             return prepared.metrics
         }
-        // 描くのと同じ幅と行数なら、描くときの並びを使い回す。並びは文字列を入れる前に捨てるので、前の文字列の並びは残らない。
-        let layout = width == bounds.width && maximumLines == numberOfLines
-            ? textLayout(of: attributedText)
-            : makeTextLayout(of: attributedText, width: width, maximumLines: maximumLines)
+        let layout = textLayout(of: attributedText, width: width, maximumLines: maximumLines)
         guard let metrics = TextKitLabelLayout.metrics(of: layout, displayScale: textKitStyle.displayScale) else { return nil }
         textKitMetrics[key] = metrics
         return metrics
