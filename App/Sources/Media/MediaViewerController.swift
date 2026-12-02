@@ -2115,7 +2115,15 @@ final class ImagePageController: MediaPageController {
     /// タイムラインで読み込んだサムネイル。
     private let preview: UIImage?
     /// 出している画像の取得元。違和感レポートに残す。
-    private var imageSource = "none"
+    private enum ImageSource: String {
+        case none
+        case thumbnail
+        case blurhash
+        case localThumbnail = "local thumbnail"
+        case local
+        case full
+    }
+    private var imageSource = ImageSource.none
 
     /// 元の画像を読み始めた。手元のメディアでは、ファイルを読み込み終えるまで読み始められない。
     private var hasStartedLoading = false
@@ -2208,7 +2216,7 @@ final class ImagePageController: MediaPageController {
 
     override func stateDump() -> String {
         """
-        imageSource: \(imageSource)
+        imageSource: \(imageSource.rawValue)
         \(zoomView.stateDump())
         """
     }
@@ -2231,7 +2239,7 @@ final class ImagePageController: MediaPageController {
         // タイムラインのサムネイルが手元にあればそれを、なければblurhashのぼかしを、元の画像が届くまでの下地にする。
         let attachment = item.serverAttachment
         let placeholder = preview == nil ? attachment?.blurhash.flatMap { store.placeholder(for: $0, aspectRatio: attachment?.aspectRatio ?? MediaGridLayout.fallbackAspectRatio) } : nil
-        imageSource = preview != nil ? "thumbnail" : placeholder != nil ? "blurhash" : "none"
+        imageSource = preview != nil ? .thumbnail : placeholder != nil ? .blurhash : .none
         if let width = attachment?.meta?.original?.width, let height = attachment?.meta?.original?.height {
             zoomView.naturalSize = CGSize(width: width, height: height)
         }
@@ -2327,7 +2335,7 @@ final class ImagePageController: MediaPageController {
             loadTask?.cancel()
             loadedLocalURL = nil
             shownLocalThumbnail = thumbnail
-            imageSource = "local thumbnail"
+            imageSource = .localThumbnail
             zoomView.naturalSize = thumbnail.size
             zoomView.image = thumbnail
             onImageChange?(0)
@@ -2371,7 +2379,7 @@ final class ImagePageController: MediaPageController {
             guard let self, !Task.isCancelled else { return }
             if let image {
                 self.statusView.setState(.hidden, animated: true)
-                self.imageSource = "local"
+                self.imageSource = .local
                 self.zoomView.naturalSize = image.size
                 self.zoomView.image = image
                 self.onImageChange?(0)
@@ -2421,8 +2429,8 @@ final class ImagePageController: MediaPageController {
             if let image {
                 self.statusView.setState(.hidden, animated: true)
                 self.originalURL = await store.hasOriginal(for: url) ? url : nil
-                let replacesPlaceholder = self.imageSource == "blurhash"
-                self.imageSource = "full"
+                let replacesPlaceholder = self.imageSource == .blurhash
+                self.imageSource = .full
                 // ぼかしからは、タイムラインのサムネイルが届いたときと同じく、薄くして入れ替える。中身の分かるサムネイルからは、細部が増えるだけなので差し替える。
                 let crossfadeDuration = replacesPlaceholder ? self.placeholderFadeDuration : 0
                 self.zoomView.setImage(image, crossfadeDuration: crossfadeDuration, resizeDuration: replacesPlaceholder && !UIAccessibility.isReduceMotionEnabled ? self.naturalSizeDuration : 0)
