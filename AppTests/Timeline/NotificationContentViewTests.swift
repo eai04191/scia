@@ -165,6 +165,50 @@ struct NotificationContentViewTests {
         withExtendedLifetime(shown) {}
     }
 
+    @Test(arguments: [false, true])
+    func avatarArrivalAfterReplacingEntries(startsWithNotification: Bool) async throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let png = try #require(UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8), format: format).image { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }.pngData())
+        let nextURL = try #require(URL(string: "https://example.com/next.png"))
+        let gate = Gate()
+        defer { gate.open() }
+        let avatars = AvatarImageStore { url in
+            if url == nextURL { try await gate.wait() }
+            return png
+        }
+        let harness = try TimelineHarness(avatarImages: avatars)
+        defer { harness.tearDown() }
+        let vc = harness.viewController
+        let firstURL = try #require(URL(string: "https://example.com/first.png"))
+        let firstAccount = Account(id: "first", username: "first", acct: "first", displayName: "First", avatar: firstURL)
+        if startsWithNotification {
+            let first = MastodonNotification(id: "first", type: .follow, createdAt: Date(timeIntervalSince1970: 0), account: firstAccount, status: nil)
+            vc.setEntries([.notification(first)], cause: .background)
+        }
+        _ = try await avatars.image(for: AvatarImageKey(url: firstURL, maxPixelSize: 32, animates: false))
+
+        let account = Account(id: "next", username: "next", acct: "next", displayName: "Next", avatar: nextURL)
+        let notification = MastodonNotification(id: "next", type: .follow, createdAt: Date(timeIntervalSince1970: 0), account: account, status: nil)
+        let entry = TimelineEntry.notification(notification)
+        vc.setEntries([entry], cause: .background)
+        harness.window.layoutIfNeeded()
+        func hasRedAvatar() -> Bool {
+            guard let configuration = (vc.cell(for: entry.id)?.contentView as? any UIContentView)?.configuration as? NotificationContentConfiguration,
+                  let attachment = configuration.header.attribute(.attachment, at: 0, effectiveRange: nil) as? NSTextAttachment,
+                  let image = attachment.image?.cgImage,
+                  let pixel = try? rgba(of: image, x: image.width / 2, y: image.height / 2) else { return false }
+            return pixel[0] > 200 && pixel[1] < 50
+        }
+        try await waitUntil { gate.waiterCount >= 1 }
+        #expect(!hasRedAvatar())
+        gate.open()
+        try await waitUntil { hasRedAvatar() }
+    }
+
     /// 上端から数えた位置の画素の不透明度。
     private func alpha(of image: CGImage, x: Int, y: Int) throws -> UInt8 {
         try rgba(of: image, x: x, y: y)[3]

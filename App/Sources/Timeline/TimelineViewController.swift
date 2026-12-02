@@ -144,8 +144,12 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         return dataSource
     }()
     private var entries: [ItemID: TimelineEntry] = [:] {
-        didSet { emojiURLIndex = nil }
+        didSet {
+            emojiURLIndex = nil
+            notificationIDs = nil
+        }
     }
+    private var notificationIDs: [ItemID]?
     /// 絵文字の画像のURLから、それを描く行を引く。画像が届くたびに全部の行の絵文字を集め直さないため、行か引用元の変更が変わったときだけ作り直す。
     /// 絵文字ピッカーを流す間は、ほぼ毎フレーム画像が届き、そのたびに集め直すと、行の数に比例してメインスレッドを使っていた。
     private var emojiURLIndex: [URL: [ItemID]]?
@@ -1260,9 +1264,14 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
 
     /// 通知のアバターは文字に差し込んでいるため、届いたらその人からの通知を再描画する。投稿のアバターはビューが自分で受け取る。
     private func avatarImageDidLoad(_ key: AvatarImageKey) {
-        let ids = dataSource.snapshot().itemIdentifiers.filter { id in
+        let notificationIDs = notificationIDs ?? entries.compactMap { id, entry in
+            if case .notification = entry { id } else { nil }
+        }
+        self.notificationIDs = notificationIDs
+        let ids = notificationIDs.filter { id in
             guard case .notification(let notification) = entries[id] else { return false }
             return avatarContent(of: notification.account, appearance: renderValues.notification.header.avatar).url == key.url
+                && dataSource.indexPath(for: id) != nil
         }
         reconfigure(Set(ids))
     }

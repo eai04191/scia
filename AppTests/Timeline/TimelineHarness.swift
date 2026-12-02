@@ -29,6 +29,7 @@ final class TimelineHarness {
         size: CGSize = CGSize(width: 393, height: 852),
         mediaImages: MediaImageStore<UIImage> = .offline,
         emojiImages: EmojiImageStore<UIImage> = .offline,
+        avatarImages: AvatarImageStore<UIImage> = .offline,
         headerView: UIView? = nil,
         notices: NoticeCenter = NoticeCenter(),
         crashGuard: PostCrashGuard = AppDependencies.postCrashGuard,
@@ -37,7 +38,7 @@ final class TimelineHarness {
         let defaults = TestScratch.defaults("TimelineHarness")
         settings = AppSettings(defaults: defaults)
         settings.useMenuFixtures()
-        viewController = TimelineViewController(settings: settings, refresh: {}, tuning: tuning, emojiImages: emojiImages, mediaImages: mediaImages, avatarImages: .offline, crashGuard: crashGuard)
+        viewController = TimelineViewController(settings: settings, refresh: {}, tuning: tuning, emojiImages: emojiImages, mediaImages: mediaImages, avatarImages: avatarImages, crashGuard: crashGuard)
         viewController.headerView = headerView
         viewController.notices = notices
         viewController.frameSource = frames
