@@ -71,12 +71,18 @@ public struct OAuthClient: Sendable {
         let callback = try await authenticate(request.url)
         let code = try authorizationCode(from: callback, expectedState: request.state)
         let token = try await exchangeToken(instance: instance, app: app, code: code, pkce: request.pkce)
-        let account = try await verifyCredentials(instance: instance, accessToken: token)
+        return try await credential(instance: instance, accessToken: token, clientID: app.clientId, clientSecret: app.clientSecret)
+    }
+
+    /// 取得したトークンで`verify_credentials`を読み、そのアカウントの認証情報を作る。
+    /// デバッグ版では、ログイン画面を通さずに検証用のサーバーで作ったトークンからアカウントを足すのにも使う。
+    public func credential(instance: URL, accessToken: String, clientID: String, clientSecret: String) async throws -> Credential {
+        let account = try await verifyCredentials(instance: instance, accessToken: accessToken)
         return Credential(
             instance: instance,
-            accessToken: token,
-            clientID: app.clientId,
-            clientSecret: app.clientSecret,
+            accessToken: accessToken,
+            clientID: clientID,
+            clientSecret: clientSecret,
             accountID: account.id,
             username: account.username
         )

@@ -539,6 +539,17 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         Self.syncAllScenes()
     }
 
+    /// ログインできたアカウントを保存し、このウィンドウで開く。
+    private func addLoggedInAccount(_ credential: Credential) throws {
+        guard let accounts else {
+            throw AccountsUnavailable()
+        }
+        try accounts.add(credential)
+        windowAccountID = credential.id
+        Self.leaveDummySession()
+        Self.syncAllScenes()
+    }
+
     /// ログイン画面の候補の上に出す、ログイン済みのアカウントのサーバー。
     private var accountDomains: [String] {
         accounts?.accounts.compactMap { ServerSuggestions.address(of: $0.instance) } ?? []
@@ -555,13 +566,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         windowSettings?.use(AppDependencies.settings)
         isShowingAccountsLoadFailure = false
         let model = LoginModel(oauth: AppDependencies.oauth, accountDomains: accountDomains) { [weak self] credential in
-            guard let accounts = self?.accounts else {
-                throw AccountsUnavailable()
-            }
-            try accounts.add(credential)
-            self?.windowAccountID = credential.id
-            Self.leaveDummySession()
-            Self.syncAllScenes()
+            try self?.addLoggedInAccount(credential)
         }
         #if DEBUG
         let onDummySession: (@MainActor () -> Void)? = { [weak self] in self?.openDummySession() }
