@@ -127,4 +127,19 @@ struct PostRenderSettingsTests {
         #expect(larger.pointSize > standard.pointSize)
         #expect(values === cache.read())
     }
+
+    @Test func shownLayoutsKeepVisibilityStatesSeparateAndFollowSettingsChanges() {
+        let settings = AppSettings.isolated()
+        settings.postLayout = .standard
+        let cache = PostRenderSettings(settings: settings)
+        for layout in [PostLayout.standard, PostLayout.standard.removing([.body])] {
+            settings.postLayout = layout
+            for spoilerOpened in [false, true, false] {
+                for actionBarOpened in [false, true, false] {
+                    let actual = cache.read().shownLayout(spoilerOpened: spoilerOpened, actionBarOpened: actionBarOpened)
+                    #expect(actual == layout.showing(spoilerOpened: spoilerOpened, actionBarOpened: actionBarOpened))
+                }
+            }
+        }
+    }
 }

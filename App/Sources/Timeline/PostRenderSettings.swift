@@ -45,6 +45,15 @@ final class PostRenderSettings {
         let spacing: [SpacingScale.Level: Double]
         let typography: PostTypography
         let rowMargins: NSDirectionalEdgeInsets
+        private var shownLayouts: [PostLayout?] = Array(repeating: nil, count: 4)
+
+        func shownLayout(spoilerOpened: Bool, actionBarOpened: Bool) -> PostLayout {
+            let index = (spoilerOpened ? 2 : 0) + (actionBarOpened ? 1 : 0)
+            if let cached = shownLayouts[index] { return cached }
+            let shown = layout.showing(spoilerOpened: spoilerOpened, actionBarOpened: actionBarOpened)
+            shownLayouts[index] = shown
+            return shown
+        }
 
         fileprivate init(settings: AppSettings) {
             let source = AppearanceSource(settings: settings)

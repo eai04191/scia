@@ -2624,10 +2624,13 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     func layout(for status: Status, itemID: ItemID? = nil) -> PostLayout {
         // 「外観」の「投稿」のアクションバーの見本は、開いた状態で組む。見本の行もIDを持つので、IDより先に見る。
         let actionBarOpened = (isAppearancePreview && showsActionBarInPreview) || itemID.map { openActionBarItemID == $0 } ?? false
-        return baseLayout(for: status).showing(
-            spoilerOpened: status.displayed.spoilerText.isEmpty || !spoilerExpansion.isCollapsed(status),
-            actionBarOpened: actionBarOpened
-        )
+        let spoilerOpened = status.displayed.spoilerText.isEmpty || !spoilerExpansion.isCollapsed(status)
+        let base = baseLayout(for: status)
+        let values = renderValues
+        if base == values.layout {
+            return values.shownLayout(spoilerOpened: spoilerOpened, actionBarOpened: actionBarOpened)
+        }
+        return base.showing(spoilerOpened: spoilerOpened, actionBarOpened: actionBarOpened)
     }
 
     /// `status`の行の中身を組み立てる。外観の選択肢は`appearance(for:)`に、レイアウトは`layout(for:itemID:)`に従う。
