@@ -128,17 +128,17 @@ struct ComposeModelScheduleTests {
         #expect(model.text == "予約した本文")
         #expect(model.visibility == .unlisted)
         #expect(model.scheduledAt == scheduled.scheduledAt)
-        #expect(model.rewriteChipTitle == "予約した返信を書き直し中")
+        #expect(model.rewriteChipTitle == "予約した返信を再投稿中")
         #expect(model.hasWrittenContent)
 
         await model.submit()
         #expect(rewritten.isEmpty)
 
         fails = false
-        model.text = "書き直した本文"
+        model.text = "再投稿た本文"
         await model.submit()
         #expect(rewritten == ["70"])
-        #expect(sent.last?.text == "書き直した本文")
+        #expect(sent.last?.text == "再投稿た本文")
         #expect(sent.last?.inReplyToID == "5")
         #expect(model.rewritingSchedule == nil)
     }
@@ -172,7 +172,7 @@ struct ComposeModelScheduleTests {
         #expect(model.text == "@bob 予約した本文")
         #expect(model.visibility == .private)
         #expect(model.scheduledAt == scheduled.scheduledAt)
-        #expect(model.rewriteChipTitle == "@bobへの返信の予約を書き直し中")
+        #expect(model.rewriteChipTitle == "@bobへの返信の予約を再投稿中")
 
         await model.submit()
         #expect(sent.last?.inReplyToID == "9")
@@ -242,7 +242,7 @@ struct ComposeModelScheduleTests {
 
         #expect(model.rewritingSchedule != nil)
         #expect(model.text == "予約した本文")
-        #expect(model.rewriteChipTitle == "@bobの投稿の引用の予約を書き直し中")
+        #expect(model.rewriteChipTitle == "@bobの投稿の引用の予約を再投稿中")
         await model.submit()
         #expect(sent.last?.quotedStatusID == "9")
         #expect(sent.last?.inReplyToID == nil)
@@ -271,7 +271,7 @@ struct ComposeModelScheduleTests {
         #expect(model.isQuoting)
         #expect(!model.canAddPoll)
         #expect(!model.canPasteMedia)
-        #expect(model.rewriteChipTitle == "予約した引用を書き直し中")
+        #expect(model.rewriteChipTitle == "予約した引用を再投稿中")
     }
 
     /// 公開範囲を送っていない予約は、既定の公開範囲が届くのを待ってから、その範囲で送る。届く前に公開で送ってしまわないため。

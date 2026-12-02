@@ -634,21 +634,21 @@ public final class ComposeModel<Thumbnail: Sendable> {
     /// 書き直している間に付け替えた返信先と引用元は、投稿を持っているので、相手を書く。
     public var rewriteChipTitle: String? {
         guard rewritingSchedule != nil else { return nil }
-        if let quoteTarget { return "@\(quoteTarget.displayed.account.acct)の投稿の引用の予約を書き直し中" }
-        if let replyTo { return "@\(replyTo.displayed.account.acct)への返信の予約を書き直し中" }
-        if initialDraft.quotedStatusID != nil { return "予約した引用を書き直し中" }
-        if initialDraft.inReplyToID != nil { return "予約した返信を書き直し中" }
-        return "予約を書き直し中"
+        if let quoteTarget { return "@\(quoteTarget.displayed.account.acct)の投稿の引用の予約を再投稿中" }
+        if let replyTo { return "@\(replyTo.displayed.account.acct)への返信の予約を再投稿中" }
+        if initialDraft.quotedStatusID != nil { return "予約した引用を再投稿中" }
+        if initialDraft.inReplyToID != nil { return "予約した返信を再投稿中" }
+        return "予約を再投稿中"
     }
 
     /// 削除して書き直すラベルの文字。返信か引用なら、そう書く。元の投稿を削除したあとは、もうないことが分かるように書く。
     /// 返信先と引用元の投稿は持たないので、相手は書かない。
     public var redraftChipTitle: String? {
         guard let redraft else { return nil }
-        if redraft.deletion == .done { return "削除した投稿を書き直し中" }
-        if initialDraft.quotedStatusID != nil { return "引用を削除して書き直し中" }
-        if initialDraft.inReplyToID != nil { return "返信を削除して書き直し中" }
-        return "削除して書き直し中"
+        if redraft.deletion == .done { return "削除した投稿を再投稿中" }
+        if initialDraft.quotedStatusID != nil { return "引用を削除して再投稿中" }
+        if initialDraft.inReplyToID != nil { return "返信を削除して再投稿中" }
+        return "削除して再投稿中"
     }
 
     /// 捨てると失われる、自分で書いたものがある。編集と予約の書き直しは書き換えていなくても、始めたこと自体を失うものとして扱う。

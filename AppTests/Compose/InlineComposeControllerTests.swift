@@ -315,7 +315,7 @@ final class InlineComposeControllerTests {
         #expect(sent.map(\.mediaIDs) == [["m-a.jpg"]])
     }
 
-    /// 予約の書き直し中に返信を選ぶと、何も起きないのではなく、書き直しを続けたまま返信先を付け替える。
+    /// 予約の再投稿中に返信を選ぶと、何も起きないのではなく、再投稿を続けたまま返信先を付け替える。
     @Test func replyingWhileRewritingScheduleSwapsTarget() async throws {
         defer { window.isHidden = true }
         let scheduled = ScheduledStatus(id: "70", scheduledAt: Date(timeIntervalSince1970: 2_000_000_000), params: ScheduledStatus.Params(text: "予約した本文"))
@@ -327,7 +327,7 @@ final class InlineComposeControllerTests {
 
         #expect(composer.model.rewritingSchedule == scheduled)
         #expect(composer.model.replyTo?.id == "9")
-        #expect(composer.model.rewriteChipTitle == "@\(target.account.acct)への返信の予約を書き直し中")
+        #expect(composer.model.rewriteChipTitle == "@\(target.account.acct)への返信の予約を再投稿中")
         #expect(composer.stateDump().contains("editing: true"))
     }
 

@@ -217,7 +217,7 @@ public enum UserAction: Sendable, Equatable {
         case .openQuotes: "投稿を引用した投稿のタイムラインを開いた"
         case .setQuotePolicy: "自分の投稿を引用できる人を変えた"
         case .revokeQuote: "自分の投稿への引用の取り消しを決めた"
-        case .redraftStatus: "自分の投稿の削除して書き直すを選んだ"
+        case .redraftStatus: "自分の投稿の削除して再投稿を選んだ"
         case .expandCompose: "投稿欄を広げた"
         case .submitPost: "投稿を送った"
         case .enterForeground: "アプリに戻った"

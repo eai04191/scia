@@ -114,7 +114,7 @@ struct ComposeModelRedraftTests {
         let restored = try #require(model.attachments.first)
         #expect(restored.isHeldByRedraftedStatus)
         #expect(model.attachmentStatus(of: restored.id) == .ready)
-        #expect(model.redraftChipTitle == "返信を削除して書き直し中")
+        #expect(model.redraftChipTitle == "返信を削除して再投稿中")
         #expect(model.hasWrittenContent)
         #expect(model.canPost)
         #expect(model.canChoose(.public))
@@ -137,7 +137,7 @@ struct ComposeModelRedraftTests {
         model.beginRedrafting(status(media: [Self.attachment("100"), Self.attachment("101")]), source: Self.source)
         let first = try #require(model.attachments.first?.id)
         // 元の投稿に付いている間は、代替テキストを送らない。サーバーが断るため。
-        model.setDescription("書き直した説明", of: first)
+        model.setDescription("再投稿た説明", of: first)
         #expect(model.attachmentStatus(of: first) == .ready)
         #expect(events.all.isEmpty)
 
@@ -147,7 +147,7 @@ struct ComposeModelRedraftTests {
         let all = events.all
         #expect(all.first == "delete 10")
         #expect(Set(all[1...2]) == ["release 100", "release 101"])
-        #expect(Array(all.dropFirst(3)) == ["describe 100 書き直した説明", "post [\"100\", \"101\"]"])
+        #expect(Array(all.dropFirst(3)) == ["describe 100 再投稿た説明", "post [\"100\", \"101\"]"])
         #expect(deleted == ["10"])
         #expect(model.redraft == nil)
         #expect(model.text.isEmpty)
@@ -248,7 +248,7 @@ struct ComposeModelRedraftTests {
         model.redraftedStatusWasDeleted("99", stopsRedrafting: false)
         #expect(model.redraft?.deletion == .pending)
         model.redraftedStatusWasDeleted("10", stopsRedrafting: false)
-        #expect(model.redraftChipTitle == "削除した投稿を書き直し中")
+        #expect(model.redraftChipTitle == "削除した投稿を再投稿中")
         #expect(Confirmation.discardingRedraft(draft: model) != nil)
 
         await model.submit()
@@ -301,7 +301,7 @@ struct ComposeModelRedraftTests {
 
         await model.submit()
         #expect(model.redraft?.deletion == .done)
-        #expect(model.redraftChipTitle == "削除した投稿を書き直し中")
+        #expect(model.redraftChipTitle == "削除した投稿を再投稿中")
         #expect(Confirmation.discardingRedraft(draft: model) != nil)
         #expect(model.attachments.first?.isHeldByRedraftedStatus == false)
 
@@ -359,7 +359,7 @@ struct ComposeModelRedraftTests {
         await submitting.value
 
         #expect(events.all == ["delete"])
-        #expect(model.redraftChipTitle == "削除した投稿を書き直し中")
+        #expect(model.redraftChipTitle == "削除した投稿を再投稿中")
         // やめても待つことは続け、外れたら次に送るときに待たずに済む。
         gate.open()
         try await waitUntil { model.attachments.first?.isHeldByRedraftedStatus == false }
@@ -408,13 +408,13 @@ struct ComposeModelRedraftTests {
         let poll = Poll(id: "p", expiresAt: nil, expired: false, multiple: false, votesCount: 0, options: [])
 
         let plain = try #require(Confirmation.starting(.redraft(status(), actor: nil), draft: model, now: Date(timeIntervalSince1970: 1_800_000_000)).confirmation)
-        #expect(plain.title == "削除して書き直しますか？")
-        #expect(plain.message == "書き直した投稿を送ると元の投稿を削除します。お気に入り、ブーストはなくなり、元の投稿への返信はつながりを失います。")
+        #expect(plain.title == "削除して再投稿しますか？")
+        #expect(plain.message == "再投稿すると元の投稿を削除します。お気に入り、ブーストはなくなり、元の投稿への返信はつながりを失います。")
 
         model.text = "書きかけ"
         let full = try #require(Confirmation.starting(.redraft(status(poll: poll, pinned: true), actor: nil), draft: model, now: Date(timeIntervalSince1970: 1_800_000_000)).confirmation)
-        #expect(full.title == "下書きを破棄して書き直しますか？")
-        #expect(full.message == "書きかけの下書きは破棄されます。\n書き直した投稿を送ると元の投稿を削除します。お気に入り、ブースト、投票の票はなくなり、元の投稿への返信はつながりを失います。\nプロフィールへの固定も外れます。")
+        #expect(full.title == "下書きを破棄して再投稿しますか？")
+        #expect(full.message == "書きかけの下書きは破棄されます。\n再投稿すると元の投稿を削除します。お気に入り、ブースト、投票の票はなくなり、元の投稿への返信はつながりを失います。\nプロフィールへの固定も外れます。")
     }
 
     /// 送り先のサークルを引き継げない投稿では、選び直すことを同じ確認に足す（docs/custom-visibility.mdの「削除して再投稿」）。
@@ -441,7 +441,7 @@ struct ComposeModelRedraftTests {
         let decision = Confirmation.starting(.reply(switchesAccount: false), draft: model, now: now)
         let confirmation = decision.confirmation
         #expect(decision == confirmation.map { .confirm($0, leavesCurrentWork: true) })
-        #expect(confirmation?.title == "書き直しをやめて返信しますか？")
-        #expect(confirmation?.message == "書き直し中の内容は破棄されます。元の投稿は残ります。")
+        #expect(confirmation?.title == "再投稿をやめて返信しますか？")
+        #expect(confirmation?.message == "再投稿の内容は破棄されます。元の投稿は残ります。")
     }
 }

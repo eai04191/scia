@@ -17,10 +17,10 @@ extension ComposeModel {
         if let title = redraftChipTitle {
             // 削除したあとは、選択しても見せる元の投稿がない。
             let deleted = redraft?.mayHaveDeleted == true
-            return ComposeContextChip(title: title, symbolName: "square.and.pencil", hint: deleted ? "" : "タイムラインの元の投稿を表示します。", clearLabel: "書き直しをやめる")
+            return ComposeContextChip(title: title, symbolName: "square.and.pencil", hint: deleted ? "" : "タイムラインの元の投稿を表示します。", clearLabel: "再投稿をやめる")
         }
         if let title = rewriteChipTitle {
-            return ComposeContextChip(title: title, symbolName: "pencil", hint: "予約投稿を表示します。", clearLabel: "書き直しをやめる")
+            return ComposeContextChip(title: title, symbolName: "pencil", hint: "予約投稿を表示します。", clearLabel: "再投稿をやめる")
         }
         if let title = editChipTitle {
             return ComposeContextChip(title: title, symbolName: "pencil", hint: "タイムラインの編集している投稿を表示します。", clearLabel: "編集をやめる")
@@ -131,7 +131,7 @@ public enum ComposeTexts {
     /// 書いているほかのアカウントの行を消して、今のアカウントに戻すボタン。
     public static let switchToCurrentAccount = "今のアカウントで投稿する"
     /// 編集や書き直しの間に、投稿するアカウントのメニューに添える、替えられない理由。
-    public static let accountLocked = "編集や書き直しの間は替えられません"
+    public static let accountLocked = "編集や再投稿の間は替えられません"
 
     /// 書いているほかのアカウントの行。
     public static func writingAs(username: String) -> String {

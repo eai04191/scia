@@ -87,7 +87,7 @@ public enum ComposeStart: Sendable {
         case .quote: "引用"
         case .mention: "メンション"
         case .edit: "編集"
-        case .redraft, .rewrite: "書き直し"
+        case .redraft, .rewrite: "再投稿"
         }
     }
 }
@@ -234,7 +234,7 @@ extension Confirmation where Choice == Proceed {
     private static func leaving<Thumbnail>(for start: ComposeStart, draft: ComposeModel<Thumbnail>) -> Confirmation? {
         if let confirmation = leavingEdit(starting: start.name, draft: draft) { return confirmation }
         guard draft.rewritingSchedule != nil, start.switchesAccount else { return nil }
-        return .destructive(title: "予約の書き直しをやめて\(start.name)しますか？", message: "書き直し中の内容は破棄されます。元の予約は残ります。", action: "書き直しをやめる")
+        return .destructive(title: "予約の再投稿をやめて\(start.name)しますか？", message: "再投稿の内容は破棄されます。元の予約は残ります。", action: "再投稿をやめる")
     }
 
     /// 編集か削除して書き直している途中で返信か引用を選んだら、やめてよいか確かめる。どちらでもなければ確かめない（nil）。
@@ -247,7 +247,7 @@ extension Confirmation where Choice == Proceed {
             return .destructive(title: "編集をやめて\(starting)しますか？", message: discardedDraftMessage(draft), action: "編集をやめる")
         }
         guard draft.redraft != nil else { return nil }
-        return .destructive(title: "書き直しをやめて\(starting)しますか？", message: discardedDraftMessage(draft), action: "書き直しをやめる")
+        return .destructive(title: "再投稿をやめて\(starting)しますか？", message: discardedDraftMessage(draft), action: "再投稿をやめる")
     }
 
     /// 削除して書き直している途中でラベルの×を選択したとき、元の投稿を削除した（かもしれない）なら、捨ててよいか確かめる。
@@ -255,7 +255,7 @@ extension Confirmation where Choice == Proceed {
     @MainActor
     public static func discardingRedraft<Thumbnail>(draft: ComposeModel<Thumbnail>) -> Confirmation? {
         guard draft.redraft?.mayHaveDeleted == true else { return nil }
-        return .destructive(title: "書き直しをやめますか？", message: discardedDraftMessage(draft), action: "書き直しをやめる")
+        return .destructive(title: "再投稿をやめますか？", message: discardedDraftMessage(draft), action: "再投稿をやめる")
     }
 
     /// ＋の「下書きを捨てる」で、捨てると失われる書いたものがあれば確かめる。なければ確かめない（nil）。
@@ -267,10 +267,10 @@ extension Confirmation where Choice == Proceed {
             return .destructive(title: "編集をやめますか？", message: discardedDraftMessage(draft), action: "編集をやめる")
         }
         if draft.redraft != nil {
-            return .destructive(title: "書き直しをやめますか？", message: discardedDraftMessage(draft), action: "書き直しをやめる")
+            return .destructive(title: "再投稿をやめますか？", message: discardedDraftMessage(draft), action: "再投稿をやめる")
         }
         if draft.rewritingSchedule != nil {
-            return .destructive(title: "予約の書き直しをやめますか？", message: "書き直し中の内容は破棄されます。元の予約は残ります。", action: "書き直しをやめる")
+            return .destructive(title: "予約の再投稿をやめますか？", message: "再投稿の内容は破棄されます。元の予約は残ります。", action: "再投稿をやめる")
         }
         return .destructive(title: "下書きを破棄しますか？", message: discardedDraftMessage(draft), action: "破棄")
     }
@@ -286,7 +286,7 @@ extension Confirmation where Choice == Proceed {
         if discards {
             lines.append(discardedDraftMessage(draft))
         }
-        lines.append("書き直した投稿を送ると元の投稿を削除します。\(lost)はなくなり、元の投稿への返信はつながりを失います。")
+        lines.append("再投稿すると元の投稿を削除します。\(lost)はなくなり、元の投稿への返信はつながりを失います。")
         if status.pinned {
             lines.append("プロフィールへの固定も外れます。")
         }
@@ -294,9 +294,9 @@ extension Confirmation where Choice == Proceed {
             lines.append(ComposeTexts.redraftDestinationLost(destination.kind))
         }
         return .destructive(
-            title: "\(actor.map { "\($0)で" } ?? "")\(discards ? "下書きを破棄して書き直しますか？" : "削除して書き直しますか？")",
+            title: "\(actor.map { "\($0)で" } ?? "")\(discards ? "下書きを破棄して再投稿しますか？" : "削除して再投稿しますか？")",
             message: lines.joined(separator: "\n"),
-            action: discards ? "破棄して書き直す" : "書き直す"
+            action: discards ? "破棄して再投稿" : "再投稿"
         )
     }
 
@@ -313,7 +313,7 @@ extension Confirmation where Choice == Proceed {
     @MainActor
     private static func rewriting<Thumbnail>(draft: ComposeModel<Thumbnail>) -> Confirmation? {
         guard draft.hasWrittenContent else { return nil }
-        return .destructive(title: "下書きを破棄して書き直しますか？", message: discardedDraftMessage(draft), action: "破棄して書き直す")
+        return .destructive(title: "下書きを破棄して再投稿しますか？", message: discardedDraftMessage(draft), action: "破棄して再投稿")
     }
 
     /// 書きかけの下書きがあれば捨ててよいかを、投票の付いた投稿なら締め切りがずれることを、確かめてから編集を始める。
@@ -344,9 +344,9 @@ extension Confirmation where Choice == Proceed {
     private static func discardedDraftMessage<Thumbnail>(_ draft: ComposeModel<Thumbnail>) -> String {
         if draft.editedStatus != nil { return "編集中の内容は破棄されます。" }
         switch draft.redraft?.deletion {
-        case .pending: return "書き直し中の内容は破棄されます。元の投稿は残ります。"
-        case .uncertain: return "書き直し中の内容は破棄されます。元の投稿は削除したかもしれず、その場合は戻せません。"
-        case .done: return "書き直し中の内容は破棄されます。元の投稿は削除したため戻せません。"
+        case .pending: return "再投稿の内容は破棄されます。元の投稿は残ります。"
+        case .uncertain: return "再投稿の内容は破棄されます。元の投稿は削除したかもしれず、その場合は戻せません。"
+        case .done: return "再投稿の内容は破棄されます。元の投稿は削除したため戻せません。"
         case nil: return "書きかけの下書きは破棄されます。"
         }
     }

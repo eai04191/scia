@@ -42,7 +42,7 @@ public enum SessionTexts {
     public enum RewrittenSchedule {
         public static let cancelFailure = "元の予約を取り消せませんでした"
         /// 理由の前に添える文。
-        public static let reasonLead = "書き直した投稿は送りましたが、元の予約が残っています。両方投稿されないよう、予約投稿の画面から取り消してください。"
+        public static let reasonLead = "再投稿は送りましたが、元の予約が残っています。両方投稿されないよう、予約投稿の画面から取り消してください。"
         public static let openScheduled = "予約投稿を開く"
         public static let close = "閉じる"
     }
@@ -108,7 +108,7 @@ public enum SessionTexts {
         public static let profileLink = "リンクを取得できませんでした"
         public static let startQuote = "引用を始められませんでした"
         public static let startEditing = "編集を始められませんでした"
-        public static let startRedrafting = "書き直しを始められませんでした"
+        public static let startRedrafting = "再投稿を始められませんでした"
         public static let dismissNotification = "通知を削除できませんでした"
         public static let vote = "投票できませんでした"
         public static let refreshPoll = "投票の結果を更新できませんでした"

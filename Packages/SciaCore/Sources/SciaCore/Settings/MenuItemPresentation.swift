@@ -103,7 +103,7 @@ extension StatusMenuItem: MenuItemContentProviding {
         case .revokeQuote: .own(title: "引用を取り消す", symbolName: "nosign")
         case .edit: .own(title: "編集", symbolName: "pencil")
         case .delete: .own(title: "削除", symbolName: "trash")
-        case .redraft: .own(title: "削除して書き直す", symbolName: "square.and.pencil")
+        case .redraft: .own(title: "削除して再投稿", symbolName: "square.and.pencil")
         case .dismissNotification: .own(title: "通知を削除", symbolName: "xmark.bin")
         case .hideMedia: .own(title: "メディアを隠す", symbolName: "eye.slash")
         case .systemTranslate: .own(title: "翻訳", symbolName: "translate")

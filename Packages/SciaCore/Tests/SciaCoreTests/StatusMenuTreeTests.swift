@@ -242,8 +242,8 @@ struct StatusMenuTreeTests {
         #expect(!titles(tree(status(), myAccountID: "9")).contains("プロフィールに固定"))
         #expect(titles(tree(status(account: me), myAccountID: "9")).contains("削除"))
         #expect(!titles(tree(status(), myAccountID: "9")).contains("削除"))
-        #expect(titles(tree(status(account: me), myAccountID: "9")).contains("削除して書き直す"))
-        #expect(!titles(tree(status(), myAccountID: "9")).contains("削除して書き直す"))
+        #expect(titles(tree(status(account: me), myAccountID: "9")).contains("削除して再投稿"))
+        #expect(!titles(tree(status(), myAccountID: "9")).contains("削除して再投稿"))
     }
 
     /// メニューの中から、名前が`title`の項目を探す。ユーザーの`@acct`のサブメニューの中は探さない。

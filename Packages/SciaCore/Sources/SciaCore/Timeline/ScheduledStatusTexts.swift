@@ -3,7 +3,7 @@ public enum ScheduledStatusTexts {
     public static let title = "予約投稿"
     /// 行の操作の名前。メニュー、スワイプ、VoiceOverの操作で同じ名前にする。
     public static let reschedule = "日時を変える"
-    public static let rewrite = "投稿欄に戻して書き直す"
+    public static let rewrite = "投稿欄に戻して再投稿"
     public static let cancel = "取り消す"
     /// 行を選択すると日時を変えることの、読み上げのヒント。
     public static let rescheduleHint = "日時を変えます。"

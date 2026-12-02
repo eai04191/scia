@@ -72,11 +72,11 @@ struct ConfirmationTests {
 
         let reply = Confirmation.starting(.reply(switchesAccount: true), draft: model, now: Self.now)
         #expect(reply == reply.confirmation.map { .confirm($0, leavesCurrentWork: true) })
-        #expect(reply.confirmation?.title == "予約の書き直しをやめて返信しますか？")
-        #expect(reply.confirmation?.message == "書き直し中の内容は破棄されます。元の予約は残ります。")
-        #expect(reply.confirmation?.buttons == [.cancel, .init("書き直しをやめる", role: .destructive, choice: .proceed)])
-        #expect(Confirmation.starting(.quote(switchesAccount: true), draft: model, now: Self.now).confirmation?.title == "予約の書き直しをやめて引用しますか？")
-        #expect(Confirmation.starting(.mention, draft: model, now: Self.now).confirmation?.title == "予約の書き直しをやめてメンションしますか？")
+        #expect(reply.confirmation?.title == "予約の再投稿をやめて返信しますか？")
+        #expect(reply.confirmation?.message == "再投稿の内容は破棄されます。元の予約は残ります。")
+        #expect(reply.confirmation?.buttons == [.cancel, .init("再投稿をやめる", role: .destructive, choice: .proceed)])
+        #expect(Confirmation.starting(.quote(switchesAccount: true), draft: model, now: Self.now).confirmation?.title == "予約の再投稿をやめて引用しますか？")
+        #expect(Confirmation.starting(.mention, draft: model, now: Self.now).confirmation?.title == "予約の再投稿をやめてメンションしますか？")
     }
 
     /// 投稿を送っている間は、どの操作も始めず、待ってもらう。待てば済むので、アラートではなくチップで伝える。
@@ -98,7 +98,7 @@ struct ConfirmationTests {
     @Test func rewritingConfirmsOnlyWithWrittenDraft() {
         #expect(Confirmation.starting(.rewrite, draft: draft(), now: Self.now) == .proceed)
         let confirmation = Confirmation.starting(.rewrite, draft: draft(text: "書きかけ"), now: Self.now).confirmation
-        #expect(confirmation?.title == "下書きを破棄して書き直しますか？")
+        #expect(confirmation?.title == "下書きを破棄して再投稿しますか？")
         #expect(confirmation?.message == "書きかけの下書きは破棄されます。")
     }
 
@@ -115,8 +115,8 @@ struct ConfirmationTests {
             id: "70", scheduledAt: Date(timeIntervalSince1970: 1_800_000_000),
             params: ScheduledStatus.Params(text: "予約した本文", visibility: .unlisted)
         ))
-        #expect(Confirmation.discardingDraft(draft: rewriting)?.title == "予約の書き直しをやめますか？")
-        #expect(Confirmation.discardingDraft(draft: rewriting)?.message == "書き直し中の内容は破棄されます。元の予約は残ります。")
+        #expect(Confirmation.discardingDraft(draft: rewriting)?.title == "予約の再投稿をやめますか？")
+        #expect(Confirmation.discardingDraft(draft: rewriting)?.message == "再投稿の内容は破棄されます。元の予約は残ります。")
     }
 
     /// 引用付きの予約投稿を書き直している間は、引用の投稿を再読み込みしていないので`quoteTarget`がない。それでも引用を理由に断る。
