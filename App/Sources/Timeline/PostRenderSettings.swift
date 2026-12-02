@@ -1,5 +1,6 @@
 import Observation
 import SciaCore
+import TextKit2Label
 import UIKit
 
 /// リストごとに、投稿の描画に使う設定を解決して保持する。行の生成時には購読を作り直さない。
@@ -24,11 +25,12 @@ final class PostRenderSettings {
         return values
     }
 
-    /// UIFontは保持せず、文字サイズの差だけを保持する。Dynamic Typeの変更は、フォントを作るときのtraitで反映する。
+    /// Dynamic Typeの変更は、フォントを作るときのtraitで反映する。
     @MainActor
     final class Values {
         /// 投稿の行の部品ごとの、読む外観の項目（docs/appearance.mdの「設定の画面の作り方」）。
         let post: PostRowAppearance
+        let nameLayouts = TextLayoutCache(totalCostLimit: 384 * 1024)
         /// 引用のカードの部品ごとの、読む外観の項目。
         let quote: QuoteRowAppearance
         /// 通知の行の部品ごとの、読む外観の項目。

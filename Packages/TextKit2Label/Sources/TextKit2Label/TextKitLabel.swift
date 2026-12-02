@@ -6,6 +6,14 @@ public import UIKit
 /// UILabelは文字の配置を公開しないため、同じ文字列と幅でTextKit 2に並べ直して位置を求める。
 /// 並べる手順は`TextKitLabelLayout`に置く。
 open class TextKitLabel: UILabel {
+    /// 同じ条件のほかのラベルと文字配置を共有する。共有した配置は、文字ストレージを含め読み取りだけに使う。
+    public var sharedLayoutCache: TextLayoutCache? {
+        didSet {
+            guard sharedLayoutCache !== oldValue else { return }
+            invalidateTextLayout()
+        }
+    }
+
     /// 置く側が最後に`attributedText`に入れた文字列そのもの。`text`を入れたらnil。先に並べた結果がこの文字列のものかを見分けるのに使う。
     public private(set) var assignedText: NSAttributedString?
 
@@ -89,9 +97,14 @@ open class TextKitLabel: UILabel {
             return layoutCache.layout
         }
         let layout = (canDrawPreparedLayout ? preparedLayout?.entry(width: width, maximumLines: maximumLines)?.layout : nil)
+            ?? sharedEntry(for: attributedText, width: width, maximumLines: maximumLines)?.layout
             ?? makeTextLayout(of: attributedText, width: width, maximumLines: maximumLines)
         layoutCache = (maximumLines, layout)
         return layout
+    }
+
+    private func sharedEntry(for text: NSAttributedString, width: CGFloat, maximumLines: Int) -> TextLayoutCache.Entry? {
+        sharedLayoutCache?.entry(for: text, width: width, maximumLines: maximumLines, style: textKitStyle, traits: traitCollection)
     }
 
     private func makeTextLayout(of attributedText: NSAttributedString, width: CGFloat, maximumLines: Int) -> TextLayout {
@@ -207,6 +220,11 @@ open class TextKitLabel: UILabel {
         if let prepared = preparedLayout?.entry(width: width, maximumLines: maximumLines) {
             textKitMetrics[key] = prepared.metrics
             return prepared.metrics
+        }
+        if let shared = sharedEntry(for: attributedText, width: width, maximumLines: maximumLines) {
+            layoutCache = (maximumLines, shared.layout)
+            textKitMetrics[key] = shared.metrics
+            return shared.metrics
         }
         let layout = textLayout(of: attributedText, width: width, maximumLines: maximumLines)
         guard let metrics = TextKitLabelLayout.metrics(of: layout, displayScale: textKitStyle.displayScale) else { return nil }

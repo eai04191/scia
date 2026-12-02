@@ -39,6 +39,30 @@ struct PostContentViewTests {
         #expect(element.accessibilityLabel?.contains("読む前に更新した本文") == false)
     }
 
+    @Test(arguments: ["日本語の名前", "مرحبا بالعالم", "名前 🐈‍⬛ 👨‍👩‍👧‍👦", String(repeating: "長い名前", count: 12)], [CGFloat(320), 402])
+    func sharedNameLayoutsPreservePostGeometry(name: String, width: CGFloat) throws {
+        let base = try status(content: "<p>本文の位置を確かめる。Body text.</p>")
+        let author = Account(id: "3", username: "carol", acct: "carol@example.social", displayName: name, avatar: nil)
+        let post = Status(id: base.id, createdAt: base.createdAt, account: author, content: base.content, spoilerText: "", url: nil)
+        let shared = makeViewController().contentConfiguration(for: post, base: .cell())
+        #expect(shared.nameLayouts != nil)
+        var original = shared
+        original.nameLayouts = nil
+        func geometry(_ configuration: PostContentConfiguration) throws -> (CGSize, AppearancePreviewFrames) {
+            let view = try #require(configuration.makeContentView() as? PostContentView)
+            let size = view.systemLayoutSizeFitting(CGSize(width: width, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
+            view.frame = CGRect(origin: .zero, size: size)
+            view.layoutIfNeeded()
+            return (size, view.previewFrames())
+        }
+        let expected = try geometry(original)
+        let actual = try geometry(shared)
+        #expect(actual.0 == expected.0)
+        for part in [.nameGlyphs, .namePrimary, .nameSecondary, .bodyGlyphs, .avatar] as [AppearancePreviewPart] {
+            #expect(actual.1[part] == expected.1[part], "\(part): shared=\(String(describing: actual.1[part])) original=\(String(describing: expected.1[part]))")
+        }
+    }
+
     /// 名前の行をベースラインで揃えたスタックは高さが決まらず、目安の高さまで伸びて、セルが落ちたことがある。
     @Test func heightFitsContentWhenMeasuredAgainstHugeTarget() throws {
         let short = makeViewController().contentConfiguration(for: try status(content: "<p>短い</p>"), base: .cell())

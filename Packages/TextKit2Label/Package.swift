@@ -16,9 +16,11 @@ let package = Package(
     products: [
         .library(name: "TextKit2Label", targets: ["TextKit2Label"]),
     ],
+    dependencies: [.package(path: "../MemoryCache")],
     targets: [
         .target(
             name: "TextKit2Label",
+            dependencies: ["MemoryCache"],
             swiftSettings: swiftSettings
         ),
         .testTarget(

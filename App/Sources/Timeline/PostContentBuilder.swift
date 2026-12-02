@@ -188,6 +188,7 @@ struct PostContentBuilder {
             avatarImages: avatarImages,
             emojiImages: emojiImages
         )
+        configuration.nameLayouts = values.nameLayouts
         configuration.animatedEmojiParts = post.animatedEmojiParts.union(quote.animatesCustomEmojis ? [.quote] : [])
         let marksTranslation = translation != nil || isTranslating
         if marksTranslation, showsBody, bodyRenderer.marksTranslation(of: translation ?? .status(shown)), !bodyRenderer.marksTranslation {

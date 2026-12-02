@@ -61,6 +61,7 @@ struct PostContentConfiguration: UIContentConfiguration {
     }
     /// 部品の並べ方。プリセットのレイアウトを、段の長さで長さにしたもの（docs/post-layout.md）。
     var layoutNode: StackLayoutNode<PostLayoutPart> = PostLayout.standard.stackNode { CGFloat($0.value()) }
+    var nameLayouts: TextLayoutCache?
     /// 投稿した人の名前。名前の行の書き方によらず、VoiceOverの、プロフィールを開く操作の名前に使う。
     var authorName: String
     var createdAt: Date
@@ -554,6 +555,10 @@ final class PostContentView: UIView, UIContentView {
             && (current.embed?.translation?.isTranslated ?? false) != (configuration.embed?.translation?.isTranslated ?? false)
         current = configuration
         let metrics = configuration.metrics
+        for label in nameLabels {
+            label.drawsWithTextKit = configuration.nameLayouts != nil
+            label.sharedLayoutCache = configuration.nameLayouts
+        }
 
         avatarView.apply(configuration.avatar)
         // 渡したときだけ本文のタップを受ける。いつも受けると、行のタップを本文が取ってしまう。
