@@ -51,6 +51,7 @@ type Section struct {
 	Items  []Item `json:"items"`
 }
 type License struct {
+	ID        string  `json:"id,omitempty"`
 	Name      string  `json:"name"`
 	License   string  `json:"license"`
 	Copyright string  `json:"copyright"`
@@ -60,9 +61,10 @@ type License struct {
 	App       bool    `json:"app"`
 }
 type Info struct {
-	Name    string `json:"name"`
-	Links   Links  `json:"links"`
-	Contact struct {
+	Dependencies []Dependency `json:"dependencies"`
+	Name         string       `json:"name"`
+	Links        Links        `json:"links"`
+	Contact      struct {
 		Email    string `json:"email"`
 		Mastodon string `json:"mastodon"`
 	} `json:"contact"`
@@ -115,6 +117,7 @@ func Read(data []byte) (Info, error) {
 		Contact         json.RawMessage
 		Acknowledgments []json.RawMessage
 		Licenses        []json.RawMessage
+		Dependencies    []json.RawMessage
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return info, err
@@ -170,7 +173,7 @@ func Read(data []byte) (Info, error) {
 		}
 	}
 	for i, item := range info.Licenses {
-		if err := checkKeys(raw.Licenses[i], []string{"name", "license", "copyright", "usage", "source", "licenseURL", "app"}, []string{"name", "license", "copyright", "usage", "app"}, "licensesの"+item.Name); err != nil {
+		if err := checkKeys(raw.Licenses[i], []string{"id", "name", "license", "copyright", "usage", "source", "licenseURL", "app"}, []string{"name", "license", "copyright", "usage", "app"}, "licensesの"+item.Name); err != nil {
 			return info, err
 		}
 		for _, v := range []struct {
@@ -183,6 +186,21 @@ func Read(data []byte) (Info, error) {
 				}
 			}
 		}
+	}
+	for i, d := range info.Dependencies {
+		if err := checkKeys(raw.Dependencies[i], []string{"identity", "source", "licenseFiles", "publication"}, []string{"identity", "source", "licenseFiles", "publication"}, "dependenciesの"+d.Identity); err != nil {
+			return info, err
+		}
+		var item struct{ Publication json.RawMessage }
+		if err := json.Unmarshal(raw.Dependencies[i], &item); err != nil {
+			return info, err
+		}
+		if err := checkKeys(item.Publication, []string{"kind", "licenseId", "reason", "evidenceURL"}, []string{"kind"}, d.Identity+"のpublication"); err != nil {
+			return info, err
+		}
+	}
+	if err := validateDependencies(info); err != nil {
+		return info, err
 	}
 	sort.SliceStable(info.Licenses, func(i, j int) bool {
 		return strings.ToLower(info.Licenses[i].Name) < strings.ToLower(info.Licenses[j].Name)
@@ -317,6 +335,13 @@ func Run(args []string) error {
 	info, err := Read(data)
 	if err != nil {
 		return fmt.Errorf("error: Config/app-info.json: %w", err)
+	}
+	pins, err := readDependencyPins(tool.Root())
+	if err != nil {
+		return err
+	}
+	if err := compareDependencies(info, pins); err != nil {
+		return err
 	}
 	data, err = os.ReadFile(tool.Path("README.md"))
 	if err != nil {
