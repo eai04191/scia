@@ -79,7 +79,7 @@ struct PostContentConfiguration: UIContentConfiguration {
     /// 自動翻訳で、不透明度を変える幅の、1行に対する割合。
     var translationFadeWidth: Double = 0
     /// 公開以外なら、時刻と編集済みのアイコンの前に、投稿欄で選ぶときと同じアイコンを付ける。
-    var visibility: Status.Visibility = .public
+    var visibility = VisibilityOption(.public)
     /// 公開範囲のアイコンと、編集済みのアイコンを出すか。出さなくても、読み上げでは読む。
     var showsVisibilitySymbol = true
     var showsEditedMark = true
@@ -303,7 +303,7 @@ struct PostContentConfiguration: UIContentConfiguration {
 
     /// 時刻の前に付ける公開範囲のアイコン。公開ならnil。
     var visibilitySymbolName: String? {
-        showsVisibilitySymbol ? VisibilityOption(visibility).symbolName : nil
+        showsVisibilitySymbol ? visibility.symbolName : nil
     }
 
     /// 読み上げる時刻。アイコンは読まず、言葉にする。
@@ -699,7 +699,7 @@ final class PostContentView: UIView, UIContentView {
             .namePrimary: current.showsNameRow && !current.nameParts.isEmpty ? textExtent(of: displayedNameLabels[0]) : nil,
             .nameSecondary: textExtent(of: displayedNameLabels[1]),
             .time: timeGroupFrame.map { [$0] },
-            .visibilityTime: current.visibility == .public && visibilityLabel.isHidden ? nil : timeGroupFrame.map { [$0] },
+            .visibilityTime: current.visibility.visibility == .public && visibilityLabel.isHidden ? nil : timeGroupFrame.map { [$0] },
             .editedTime: current.isEdited ? timeGroupFrame.map { [$0] } : nil,
             .nameRowSlot: current.showsNameRow ? nameRowFrame.map { [$0] } : nil,
             .boostLine: current.isBoost ? textExtent(of: contextLabel) : nil,
@@ -831,7 +831,7 @@ final class PostContentView: UIView, UIContentView {
             [CGRect(x: left.maxX, y: min(left.minY, right.minY), width: max(right.minX - left.maxX, 0), height: max(left.maxY, right.maxY) - min(left.minY, right.minY))]
         }
         var frames: AppearancePreviewFrames = [:]
-        if visibility != nil || current.visibility != .public {
+        if visibility != nil || current.visibility.visibility != .public {
             if let visibility {
                 frames[.visibilitySymbol] = [visibility]
                 if let next = edited ?? time {

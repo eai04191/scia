@@ -40,12 +40,12 @@ struct TimelineScreenTextsTests {
     }
 
     @Test func timeAccessibilityTextPutsStatesBeforeTime() {
-        #expect(PostTexts.timeAccessibilityText("3分前", isEdited: false, isTranslated: false, isTranslating: false, visibility: .public) == "3分前")
+        #expect(PostTexts.timeAccessibilityText("3分前", isEdited: false, isTranslated: false, isTranslating: false, visibility: VisibilityOption(.public)) == "3分前")
         #expect(
-            PostTexts.timeAccessibilityText("3分前", isEdited: true, isTranslated: true, isTranslating: true, visibility: .unlisted)
+            PostTexts.timeAccessibilityText("3分前", isEdited: true, isTranslated: true, isTranslating: true, visibility: VisibilityOption(.unlisted))
                 == "\(VisibilityOption(.unlisted).title)、翻訳済み、編集済み、3分前"
         )
-        #expect(PostTexts.timeAccessibilityText("3分前", isEdited: false, isTranslated: false, isTranslating: true, visibility: .public) == "翻訳中、3分前")
+        #expect(PostTexts.timeAccessibilityText("3分前", isEdited: false, isTranslated: false, isTranslating: true, visibility: VisibilityOption(.public)) == "翻訳中、3分前")
     }
 
     @Test func actionBarButtonValueSkipsMissingParts() {

@@ -280,7 +280,8 @@ public struct MastodonClient: Sendable {
             fedibirdCapabilities: fedibirdCapabilities,
             featureQuote: instance.featureQuote ?? false,
             reactEndpoints: reactEndpoints,
-            pleromaFeatures: instance.pleroma?.metadata?.features ?? []
+            pleromaFeatures: instance.pleroma?.metadata?.features ?? [],
+            host: credential.server
         )
     }
 

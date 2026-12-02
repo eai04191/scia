@@ -1,19 +1,55 @@
 /// 公開範囲の選択肢の名前とアイコン。
-public struct VisibilityOption: Sendable {
+public struct VisibilityOption: Hashable, Sendable {
     public let visibility: Status.Visibility
     public let title: String
     public let symbolName: String
 
-    public init(_ visibility: Status.Visibility) {
+    /// サーバー独自の公開範囲は、ログインしているサーバーの実装のweb UIの日本語の名前で出す（docs/custom-visibility.md）。
+    /// ほかのサーバーの投稿も、ログインしているサーバーが返した値で届くため。
+    /// - Parameters:
+    ///   - limitedScope: kmyblueの限定投稿の中身（`Status.limitedScope`）。
+    ///   - dialect: ログインしているサーバーの実装。
+    public init(_ visibility: Status.Visibility, limitedScope: String? = nil, dialect: VisibilityDialect = .mastodon) {
         self.visibility = visibility
         (title, symbolName) = switch visibility {
         case .public: ("公開", "globe")
         case .unlisted: ("ひかえめな公開", "moon")
         case .private: ("フォロワーのみ", "lock")
         case .direct: ("メンションした相手のみ", "at")
-        case .other(let rawValue): (rawValue, "questionmark.circle")
+        case .other(let rawValue): Self.custom(rawValue, limitedScope: limitedScope, dialect: dialect)
         }
     }
 
-    public static let choices: [VisibilityOption] = [.public, .unlisted, .private, .direct].map(VisibilityOption.init)
+    public init(_ choice: CustomVisibilityChoice, dialect: VisibilityDialect) {
+        self.init(choice.visibility(in: dialect), dialect: dialect)
+    }
+
+    private static func custom(_ rawValue: String, limitedScope: String?, dialect: VisibilityDialect) -> (String, String) {
+        switch rawValue {
+        case "public_unlisted": ("ローカル公開", "cloud")
+        case "login": ("ログインユーザーのみ", "key")
+        case "mutual": (dialect == .kmyblue ? "相互 (投稿時点)" : "相互フォロー限定", "arrow.left.arrow.right")
+        case "circle": circle(dialect)
+        case "limited":
+            switch limitedScope {
+            case "mutual": custom("mutual", limitedScope: nil, dialect: dialect)
+            case "circle": circle(dialect)
+            case "reply": ("限定投稿への返信", "arrowshape.turn.up.left")
+            case "personal": ("自分限定", "book")
+            default: dialect == .kmyblue ? ("限定投稿", "shield") : circle(dialect)
+            }
+        case "personal": ("自分限定", "book")
+        case "external": ("外部コンテンツ（自分専用）", "book")
+        case "unleakable": ("限定公開", "eye.slash")
+        case "local": (dialect == .akkoma ? "ローカル" : "連合なし", "person.2")
+        case "list": ("リスト", "list.bullet")
+        default: (rawValue, "questionmark.circle")
+        }
+    }
+
+    private static func circle(_ dialect: VisibilityDialect) -> (String, String) {
+        (dialect == .kmyblue ? "サークル (投稿時点)" : "サークル", "person.crop.circle")
+    }
+
+    public static let choices: [VisibilityOption] = [.public, .unlisted, .private, .direct].map { VisibilityOption($0) }
 }

@@ -303,6 +303,8 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     var capabilities = ServerCapabilities.mastodon {
         didSet {
             guard capabilities != oldValue, isViewLoaded else { return }
+            // 独自の公開範囲の名前とアイコンは、サーバーの実装で決まる。
+            guard capabilities.customVisibilities.dialect == oldValue.customVisibilities.dialect else { return reconfigure(Set(displayedItemIDs)) }
             // 引用の決まりは、アクションバーに並べた「引用」が有効かを変えるので、出しているすべてを再描画する。
             guard capabilities.quotes == oldValue.quotes else { return reconfigure(Set(displayedItemIDs)) }
             guard capabilities.supportsEmojiReactions != oldValue.supportsEmojiReactions else { return }
@@ -2586,6 +2588,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     var postContentBuilder: PostContentBuilder {
         var builder = PostContentBuilder(tuning: tuning, renderSettings: listStyle.renderSettings, emojiImages: emojiImages, mediaImages: mediaImages, avatarImages: avatarImages, preparedBodies: bodyTextPreparer)
         builder.drawsSampleAccounts = isAppearancePreview
+        builder.visibilityDialect = capabilities.customVisibilities.dialect
         return builder
     }
 

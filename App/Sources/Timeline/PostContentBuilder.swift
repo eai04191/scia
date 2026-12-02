@@ -38,6 +38,8 @@ struct PostContentBuilder {
 
     /// 外観の設定の見本を組む。人の名前、アバター、名前の絵文字を、見本のアカウントのまま描く（`UserDisplay.sample(of:in:)`）。
     var drawsSampleAccounts = false
+    /// ログインしているサーバーの実装。サーバー独自の公開範囲の名前とアイコンを決める（docs/custom-visibility.md）。
+    var visibilityDialect = VisibilityDialect.mastodon
 
     /// 人の名前、アバター、名前の絵文字を描く表示。
     func userDisplay(of account: Account) -> UserDisplay {
@@ -170,7 +172,7 @@ struct PostContentBuilder {
             authorName: display.name,
             createdAt: shown.createdAt,
             isEdited: shown.editedAt != nil,
-            visibility: shown.visibility,
+            visibility: VisibilityOption(shown.visibility, limitedScope: shown.limitedScope, dialect: visibilityDialect),
             showsVisibilitySymbol: placed.contains(.visibility) && post.visibility.shows(for: shown.visibility),
             showsEditedMark: placed.contains(.edited),
             editedMark: post.edited.mark,

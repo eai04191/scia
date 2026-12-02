@@ -39,6 +39,8 @@ public struct ServerCapabilities: Equatable, Sendable {
     public var quotes: QuoteRules
     /// 絵文字の個人セットを読めるか（docs/personal-emoji-set.md）。
     public var supportsPersonalEmojiSets: Bool
+    /// サーバー独自の公開範囲（docs/custom-visibility.md）。
+    public var customVisibilities: CustomVisibilities = .none
 
     /// Mastodonと同じ。読めていないうちと、読めなかったときに使う。
     public static let mastodon = ServerCapabilities(supportsEmojiReactions: false, hasLocalTimeline: true)
@@ -60,7 +62,8 @@ public struct ServerCapabilities: Equatable, Sendable {
     ///     Iceshrimp.NETはこの値も`configuration.reactions`も返す。実物で確かめてある`react/:name`の形を優先する。
     ///   - reactEndpoints: `react/:name`と`unreact/:name`で付け外しするサーバーなら、その形。`api/v1/instance`に`configuration.reactions`があるサーバーで、
     ///     `api/v2/instance`の`api_versions`に`chuckya`があればChuckya、なければFirefishの形。Fedibirdは`configuration.emoji_reactions`で返すので、ここには入らない。
-    public init(fedibirdCapabilities: [String], featureQuote: Bool = false, reactEndpoints: EmojiReactionStyle? = nil, pleromaFeatures: [String] = []) {
+    ///   - host: サーバーのホスト名。独自の公開範囲を宣言しないサーバーを見分けるのに使う。
+    public init(fedibirdCapabilities: [String], featureQuote: Bool = false, reactEndpoints: EmojiReactionStyle? = nil, pleromaFeatures: [String] = [], host: String = "") {
         let emojiReactions: EmojiReactionStyle? = if fedibirdCapabilities.contains("emoji_reaction") {
             .fedibird
         } else if let reactEndpoints {
@@ -76,5 +79,6 @@ public struct ServerCapabilities: Equatable, Sendable {
             quotes: featureQuote ? .fedibird : .mastodon,
             supportsPersonalEmojiSets: fedibirdCapabilities.contains("personal_emoji_sets")
         )
+        customVisibilities = CustomVisibilities(fedibirdCapabilities: fedibirdCapabilities, pleromaFeatures: pleromaFeatures, host: host)
     }
 }
