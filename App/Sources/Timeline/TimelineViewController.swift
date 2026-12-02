@@ -2943,7 +2943,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         return FrameWork.measure("actionBar") {
             let tree = offlineStatusMenuTree(for: status, id: itemID, canSelectText: canSelectText)
             return builder.actionBar(for: shown, countFont: countFont) { item in
-                MenuItemOutcome(singleItemMenu: tree.menu(groups: .single(item), includesFollowRequest: false).root).isAvailable
+                tree.isAvailable(item)
             }
         }
     }

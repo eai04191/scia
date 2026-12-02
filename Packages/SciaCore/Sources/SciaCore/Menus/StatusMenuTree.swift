@@ -218,6 +218,15 @@ public struct StatusMenuTree {
         )
     }
 
+    /// 1項目の操作可否。メニューを開くときの更新情報は組まず、項目の生成と判定はメニューと共有する。
+    public func isAvailable(_ item: StatusMenuItem) -> Bool {
+        var seenUserIDs: Set<String> = []
+        let children = nodes(for: item) { users in
+            users.filter { seenUserIDs.insert($0.id).inserted }.compactMap { userNode(for: $0) }
+        }
+        return MenuItemOutcome(singleItemMenu: MenuNode.group(children)).isAvailable
+    }
+
     /// 保留中の通知の行のメニュー。「受け入れる」と「無視」を1つのグループで置き、その下にその人のユーザーのメニューを並べる。
     /// 2つは並びの設定に載せない固定の項目。決まりはdocs/notification-filter.mdにある。
     /// - Parameter user: その人のユーザーのメニュー。出す項目がなければnil。

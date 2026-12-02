@@ -5,6 +5,24 @@ import Testing
 /// 投稿のメニューの出し分けを確かめる。決まりはdocs/menus.mdにある。
 @MainActor
 struct StatusMenuTreeTests {
+    @Test func singleItemAvailabilityMatchesMenu() {
+        for post in [nil, status(), status(visibility: .direct), status(reblog: status()), status(content: "")] {
+            for ownAccount in [nil, "1", "2"] {
+                var candidate = tree(post, myAccountID: ownAccount)
+                for enabled in [false, true] {
+                    candidate.canOpenThread = enabled
+                    candidate.canSelectText = enabled
+                    candidate.canSelectPosts = enabled
+                    candidate.mediaIsCovered = enabled
+                    for item in StatusMenuItem.allCases {
+                        let expected = MenuItemOutcome(singleItemMenu: candidate.menu(groups: .single(item), includesFollowRequest: false).root).isAvailable
+                        #expect(candidate.isAvailable(item) == expected, "item=\(item), status=\(post?.id ?? "nil"), own=\(ownAccount ?? "nil"), enabled=\(enabled)")
+                    }
+                }
+            }
+        }
+    }
+
     private let alice = Account(id: "1", username: "alice", acct: "alice", displayName: "Alice", avatar: URL(string: "https://example.social/avatars/alice.png"))
 
     private func status(url: URL? = nil, account: Account? = nil, content: String = "<p>こんにちは</p>", mentions: [Mention] = [], reblog: Status? = nil, visibility: Status.Visibility = .public, tags: [SciaCore.Tag] = [], emojis: [CustomEmoji] = []) -> Status {

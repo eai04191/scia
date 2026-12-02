@@ -98,7 +98,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 ## メニューと確認と失敗
 
 - ユーザーの表示の編集は共通の`UserMenuTree`が`editDisplay`命令を出し、`UserMenuActions.editDisplay`へ選んだ対象を渡す。UIは対象を解決し、既存の表示編集画面を開く。メニューの既定では非表示。
-- 何を出すかはSciaCoreが決め、UIは描くだけにする。確認は`Confirmation`、メニューは`MenuNode`（`StatusMenuTree`など）
+- 何を出すかはSciaCoreが決め、UIは描くだけにする。確認は`Confirmation`、メニューは`MenuNode`（`StatusMenuTree`など）。投稿のボタンの操作可否だけが要る場合は`StatusMenuTree.isAvailable(_:)`で、メニューを開くときの更新情報を組まずに判定する
 - 受け持たない項目を外した並びは、`MenuLayout(defaultElements:)`で作る
 - 失敗の文言は`ErrorPresentation`（`@_spi(FailureDisplay) import SciaCore`で読む）
 - 選択しても応答が届くまで画面が変わらない操作は、`SlowActivity.track(_:)`で囲み、`isSlow`の間は待っていることを知らせる。削除は`StatusDeletion.slowActivity`に渡す。待っていることを出すまでの長さ（`SlowActivity`と`LatestLookup(slowAfter:)`に渡す）は、`TuningCatalog.profileLookupChipDelay`から読む
