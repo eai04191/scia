@@ -920,6 +920,24 @@ public struct MastodonClient: Sendable {
         return TimelinePage(statuses: list.elements, unreadable: list.unreadable, isRegenerating: false)
     }
 
+    /// 公開範囲に付けて選ぶ送り先（kmyblueとFedibirdのサークル、Pleromaのリスト）を、すべて返す（docs/custom-visibility.md）。
+    /// Fedibirdはサークルを40件ずつのページに分けて返すので、続きを読み切る。kmyblueは分けずに返す。
+    public func audienceDestinations(_ kind: AudienceDestination.Kind) async throws -> [AudienceDestination] {
+        switch kind {
+        case .circle:
+            struct Circle: Decodable {
+                let id: String
+                let title: String
+            }
+            return try await allPages(path: "api/v1/circles", limit: 40) { path, query in
+                try await get([Circle].self, path: path, query: query)
+            }
+            .map { AudienceDestination(kind: .circle, id: $0.id, name: $0.title) }
+        case .list:
+            return try await lists().map { AudienceDestination(kind: .list, id: $0.id, name: $0.title) }
+        }
+    }
+
     /// 自分のリストをすべて返す。ページに分けずに返る。
     /// https://docs.joinmastodon.org/methods/lists/#get
     public func lists() async throws -> [MastodonList] {

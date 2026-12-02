@@ -468,6 +468,15 @@ struct MastodonClientTests {
         #expect(try Self.jsonBody(of: requests[1]) == #"{"sensitive":false,"status":"b","visibility":"list:7"}"#)
     }
 
+    @Test func readsCirclesAsDestinations() async throws {
+        let transport = StubTransport([.json(#"[{"id":"1","title":"友達"},{"id":"2","title":"仕事"}]"#, statusCode: 200)])
+
+        let circles = try await makeClient(transport).audienceDestinations(.circle)
+
+        #expect(await transport.requests.first?.url?.path() == "/api/v1/circles")
+        #expect(circles == [AudienceDestination(kind: .circle, id: "1", name: "友達"), AudienceDestination(kind: .circle, id: "2", name: "仕事")])
+    }
+
     /// 言語を選んでいれば送り、選んでいなければ送らずにサーバーに任せる。
     @Test(arguments: [("en", #"{"language":"en","sensitive":false,"status":"hello","visibility":"public"}"#), (nil, #"{"sensitive":false,"status":"hello","visibility":"public"}"#)] as [(String?, String)])
     func postStatusSendsLanguageOnlyWhenChosen(language: String?, expected: String) async throws {
