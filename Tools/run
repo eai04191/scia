@@ -8,5 +8,6 @@ esac
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 export SCIA_TOOLS_ROOT="$root"
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
-CGO_ENABLED=0 go -C "$root/Tools" build -o "$root/DerivedData/tools/$name" "./cmd/$name"
+# hookから継承したGIT_INDEX_FILEを、GoのVCS情報収集が別checkoutの値で更新しないようにする。
+CGO_ENABLED=0 go -C "$root/Tools" build -buildvcs=false -o "$root/DerivedData/tools/$name" "./cmd/$name"
 exec "$root/DerivedData/tools/$name" "$@"
