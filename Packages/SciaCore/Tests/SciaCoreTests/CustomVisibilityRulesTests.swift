@@ -132,4 +132,16 @@ struct CustomVisibilityRulesTests {
         #expect(draft.visibility == .other("list"))
         #expect(draft.sentVisibility == .other("list:3"))
     }
+
+    @Test func reblogPinAndQuotePolicyFollowServers() {
+        #expect(status(visibility: .other("public_unlisted")).canBeReblogged(by: "1"))
+        #expect(status(visibility: .other("local")).canBeReblogged(by: "1"))
+        #expect(!status(visibility: .other("limited"), limitedScope: "circle").canBeReblogged(by: "1"))
+        #expect(!status(visibility: .other("unleakable")).canBeReblogged(by: "1"))
+        #expect(status(by: Self.me, visibility: .other("mutual")).canBePinned(by: "1"))
+        #expect(!status(by: Self.me, visibility: .other("list")).canBePinned(by: "1"))
+        #expect(!QuotePolicy.isFixed(by: .other("public_unlisted")))
+        #expect(QuotePolicy.isFixed(by: .other("login")))
+        #expect(!QuotePolicy.isFixed(by: .other("something")))
+    }
 }

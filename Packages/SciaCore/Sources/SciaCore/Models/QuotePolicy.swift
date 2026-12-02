@@ -25,18 +25,24 @@ public enum QuotePolicy: String, Sendable, Hashable, CaseIterable {
     public static let badgeSymbolName = "quote.opening"
 
     /// この公開範囲の投稿では、選んだ値によらず、サーバーがいつも`nobody`にする。
+    /// Mastodonとkmyblueは、ほかのサーバーへ配送できる公開範囲（公開、ひかえめな公開、kmyblueのローカル公開）のほかを`nobody`にする（docs/custom-visibility.md）。
+    /// Sciaが意味を知らない値は、決めつけずに選ばせる。
     public static func isFixed(by visibility: Status.Visibility) -> Bool {
         switch visibility {
         case .private, .direct: true
-        case .public, .unlisted, .other: false
+        case .other(let rawValue): fixedCustomVisibilities.contains(rawValue)
+        case .public, .unlisted: false
         }
     }
+
+    private static let fixedCustomVisibilities: Set<String> = ["login", "mutual", "circle", "limited", "personal", "external", "unleakable", "list"]
 
     /// 選べない理由。選べる公開範囲ではnil。
     public static func fixedReason(for visibility: Status.Visibility) -> String? {
         switch visibility {
         case .private: "フォロワーのみの投稿は、ほかの人が引用できません"
         case .direct: "メンションした相手のみの投稿は、ほかの人が引用できません"
+        case .other where isFixed(by: visibility): "この公開範囲の投稿は、ほかの人が引用できません"
         case .public, .unlisted, .other: nil
         }
     }

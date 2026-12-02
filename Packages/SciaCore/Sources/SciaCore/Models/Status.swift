@@ -264,10 +264,11 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
     }
 
     /// `accountID`のアカウントがブーストできる。フォロワー限定は自分の投稿だけ、ダイレクトはできない。
+    /// kmyblueのローカル公開とログインユーザーのみ、AkkomaとPleromaのローカルは、だれでもブーストできる（docs/custom-visibility.md）。
     public func canBeReblogged(by accountID: String) -> Bool {
         let target = displayed
         return switch target.visibility {
-        case .public, .unlisted: true
+        case .public, .unlisted, .other("public_unlisted"), .other("login"), .other("local"): true
         case .private: target.account.id == accountID
         case .direct, .other: false
         }
@@ -383,12 +384,14 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
     }
 
     /// `accountID`のアカウントがプロフィールに固定できる。自分の投稿で、ダイレクトではないものだけ。ブーストなら元の投稿で決める。
+    /// kmyblueとFedibirdはダイレクトのほかを固定でき、AkkomaとPleromaは公開の投稿（ローカルを含む）だけを固定できる。
     /// https://docs.joinmastodon.org/methods/statuses/#pin
     public func canBePinned(by accountID: String) -> Bool {
         let target = displayed
         guard target.account.id == accountID else { return false }
         return switch target.visibility {
         case .public, .unlisted, .private: true
+        case .other("public_unlisted"), .other("login"), .other("mutual"), .other("limited"), .other("personal"), .other("local"): true
         case .direct, .other: false
         }
     }
