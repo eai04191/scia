@@ -12,6 +12,8 @@
 
 Scia（シア、/ˈʃi.a/）はストリーミングAPIに対応した、手触りの良いiOS向けMastodonクライアントです。
 
+[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/eai04191/scia)
+
 <!-- generated:testflight -->
 
 TestFlight: https://testflight.apple.com/join/6g69MEf8
