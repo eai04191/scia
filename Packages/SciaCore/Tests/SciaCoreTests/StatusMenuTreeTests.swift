@@ -51,6 +51,19 @@ struct StatusMenuTreeTests {
     }
 
     /// 投稿を選べるタイムラインの行でだけ「選択」を出し、既定では「その他」の先頭に置く。投稿のない通知では出さない。
+    /// Fedibirdは外部コンテンツの投稿への返信、その投稿の編集、その公開範囲での投稿を断るので、返信、編集、削除して再投稿を出さない（docs/custom-visibility.md）。
+    @Test func externalStatusHasNoReplyOrRewrite() {
+        let mine = account("1", "me")
+        let items = titles(tree(status(account: mine, visibility: .other("external")), myAccountID: "1"))
+        #expect(!items.contains("返信"))
+        #expect(!items.contains("編集"))
+        #expect(!items.contains { $0.hasPrefix("削除して") })
+        let usual = titles(tree(status(account: mine), myAccountID: "1"))
+        #expect(usual.contains("返信"))
+        #expect(usual.contains("編集"))
+        #expect(usual.contains { $0.hasPrefix("削除して") })
+    }
+
     @Test func selectItemAppearsOnlyWhereRowsCanBeSelected() {
         var selectable = tree(status())
         selectable.canSelectPosts = true

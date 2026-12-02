@@ -263,6 +263,11 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
         return status
     }
 
+    /// 返信、編集、削除して再投稿を受け付ける投稿か。Fedibirdは外部コンテンツ（`external`）の投稿への返信、その公開範囲での投稿、その投稿の編集を断る。
+    public var acceptsReplyAndRewrite: Bool {
+        displayed.visibility != .other("external")
+    }
+
     /// `accountID`のアカウントがブーストできる。フォロワー限定は自分の投稿だけ、ダイレクトはできない。
     /// kmyblueのローカル公開とログインユーザーのみ、AkkomaとPleromaのローカルは、だれでもブーストできる（docs/custom-visibility.md）。
     public func canBeReblogged(by accountID: String) -> Bool {

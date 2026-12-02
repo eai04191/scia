@@ -286,6 +286,7 @@ public struct StatusMenuTree {
         }
         switch item {
         case .reply:
+            guard status.acceptsReplyAndRewrite else { return nil }
             return .action(item.title, icon: icon, .status(.reply))
         case .favourite:
             return .action(shown.favourited ? "お気に入りを取り消す" : item.title, icon: shown.favourited ? .symbol("star.slash") : icon, .status(.favourite))
@@ -329,7 +330,7 @@ public struct StatusMenuTree {
             guard capabilities.quotes.canRevoke, let myAccountID, shown.quote?.state == .accepted, shown.quote?.quotedStatus?.account.id == myAccountID else { return nil }
             return .action(item.title, icon: icon, isDestructive: true, .status(.revokeQuote))
         case .edit:
-            guard let myAccountID, status.isAuthored(by: myAccountID) else { return nil }
+            guard let myAccountID, status.isAuthored(by: myAccountID), status.acceptsReplyAndRewrite else { return nil }
             // 投票の締め切りが近い投稿は、再送するとサーバーが拒むので、無効のまま理由を添える。
             let obstacle = status.editObstacle(now: now)
             return .action(item.title, subtitle: obstacle?.menuReason, icon: icon, isEnabled: obstacle == nil, .status(.edit))
@@ -338,7 +339,7 @@ public struct StatusMenuTree {
             return .action(item.title, icon: icon, isDestructive: true, .status(.delete))
         case .redraft:
             // 送ると元の投稿が消えるので、削除と同じく赤で出す。
-            guard let myAccountID, status.isAuthored(by: myAccountID) else { return nil }
+            guard let myAccountID, status.isAuthored(by: myAccountID), status.acceptsReplyAndRewrite else { return nil }
             return .action(item.title, icon: icon, isDestructive: true, .status(.redraft))
         case .hideMedia:
             // ぼかしている投稿では出さない。開くときは、閲覧注意と同じくぼかしをタップする。
