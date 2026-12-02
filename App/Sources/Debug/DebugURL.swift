@@ -35,7 +35,7 @@ enum DebugURL: Equatable {
     /// ハンドルは`user@server`で、先頭の`@`はあってもなくてもよい。セッションがなくても受け付ける。
     case account(acct: String)
     /// `scia-debug://add-account?instance=<サーバー>&token=<アクセストークン>&client_id=<…>&client_secret=<…>`で、サーバーで作ったトークンのアカウントを足して切り替える。
-    /// 検証用に手元で立てたサーバーのアカウントを、ログイン画面を通さずに足すため（`Tools/add-local-account.sh`）。セッションがなくても受け付ける。
+    /// 検証用に手元で立てたサーバーのアカウントを、ログイン画面を通さずに足すため（`Tools/run add-local-account`）。セッションがなくても受け付ける。
     case addAccount(instance: URL, token: String, clientID: String, clientSecret: String)
     /// `scia-debug://emoji-reaction?name=<絵文字>&count=<数>`で、絵文字のリアクションの数の変化を、ストリーミングの`emoji_reaction`のイベントと同じ経路で当てる。
     /// 対象は、`id=<投稿のID>`がなければ、選んでいるタブで一番上に見えている投稿。`me=1`で自分がしたものにする。`count=0`で、自分もしていなければなくなる。
