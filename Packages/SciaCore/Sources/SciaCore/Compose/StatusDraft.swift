@@ -9,6 +9,12 @@ public struct StatusDraft: Sendable, Equatable {
     /// Mastodonのweb UIと同じく、閲覧注意を注意書きの欄で兼ねるため。決まりはdocs/compose.mdの「閲覧注意」にある。
     public var hasSpoiler: Bool
     public var visibility: Status.Visibility
+    /// サークルやリストのように、公開範囲に付けて選ぶ送り先。送り先のない公開範囲ではnil（docs/custom-visibility.md）。
+    public var destination: AudienceDestination?
+    /// glitch-socとHometownの、ほかのサーバーへ配送しない投稿にするか。nilなら送らず、サーバーに任せる。
+    public var localOnly: Bool?
+    /// 公開範囲を選び直すまで送れない。どちらが狭いか決められない公開範囲どうしをまとめたときなど、Sciaが選ぶとどこかで範囲が広がるとき。
+    public var needsVisibilityChoice: Bool
     public let inReplyToID: String?
     /// 引用する投稿のID。Mastodonは引用と添付・投票を一緒に付けられない。
     public let quotedStatusID: String?
@@ -32,6 +38,9 @@ public struct StatusDraft: Sendable, Equatable {
         spoilerText: String = "",
         hasSpoiler: Bool = false,
         visibility: Status.Visibility = .public,
+        destination: AudienceDestination? = nil,
+        localOnly: Bool? = nil,
+        needsVisibilityChoice: Bool = false,
         inReplyToID: String? = nil,
         quotedStatusID: String? = nil,
         attachments: [DraftAttachment] = [],
@@ -46,6 +55,9 @@ public struct StatusDraft: Sendable, Equatable {
         self.spoilerText = spoilerText
         self.hasSpoiler = hasSpoiler
         self.visibility = visibility
+        self.destination = destination
+        self.localOnly = localOnly
+        self.needsVisibilityChoice = needsVisibilityChoice
         self.inReplyToID = inReplyToID
         self.quotedStatusID = quotedStatusID
         self.attachments = attachments
@@ -78,11 +90,15 @@ public struct StatusDraft: Sendable, Equatable {
         let scheduledAt = combined(base.scheduledAt, incoming.scheduledAt, .scheduledAt)
         let language = combined(base.language, incoming.language, .language)
         let quotePolicy = combined(base.quotePolicy, incoming.quotePolicy, .quotePolicy)
-        let visibility = base.visibility.narrower(incoming.visibility)
+        let destination = combined(base.destination, incoming.destination, .destination)
+        // どちらが狭いか決められなければ、選び直すまで送れなくする（docs/custom-visibility.mdの「届く範囲を比べる」）。
+        let reach = base.visibility.compareReach(to: incoming.visibility)
+        let visibility = reach == .wider ? incoming.visibility : base.visibility
+        let localOnly: Bool? = base.localOnly == true || incoming.localOnly == true ? true : base.localOnly ?? incoming.localOnly
         let attachments = base.attachments + incoming.attachments
         // 編集では、公開範囲、返信先、引用元を変えられず、予約もできない。投票は元の投票をそのまま再送するので（`StatusEditTarget.poll`）、足せない。
         if base.editing != nil {
-            if visibility != base.visibility { throw .editingVisibility }
+            if visibility != base.visibility || reach == .incomparable { throw .editingVisibility }
             if (incoming.inReplyToID ?? base.inReplyToID) != base.inReplyToID || (incoming.quotedStatusID ?? base.quotedStatusID) != base.quotedStatusID {
                 throw .editingTarget
             }
@@ -98,6 +114,9 @@ public struct StatusDraft: Sendable, Equatable {
         self.spoilerText = spoilerText ?? ""
         self.hasSpoiler = base.hasSpoiler || incoming.hasSpoiler
         self.visibility = visibility
+        self.destination = destination
+        self.localOnly = localOnly
+        self.needsVisibilityChoice = base.needsVisibilityChoice || incoming.needsVisibilityChoice || reach == .incomparable
         self.inReplyToID = inReplyToID
         self.quotedStatusID = quotedStatusID
         self.attachments = attachments
@@ -111,23 +130,40 @@ public struct StatusDraft: Sendable, Equatable {
 
     /// 返信の下書き。返信先の投稿者と、その投稿でメンションされた相手を宛先に入れる。自分は入れない。
     /// 公開範囲は、Mastodonのweb UIと同じく、返信先と`defaultVisibility`のうち届く範囲が狭い方にする。
-    /// 返信先がサーバー独自の公開範囲なら、投稿できるとは限らないため、フォロワー限定にする。
+    /// サーバー独自の公開範囲の決め方は`replyVisibility(to:defaultVisibility:)`にある。
     public static func reply(to status: Status, myAccountID: String, defaultVisibility: Status.Visibility = .public) -> StatusDraft {
         let target = status.displayed
         var seen: Set<String> = []
         let recipients = ([(target.account.id, target.account.acct)] + target.mentions.map { ($0.id, $0.acct) })
             .filter { id, acct in id != myAccountID && seen.insert(acct).inserted }
             .map { "@\($0.1)" }
-        let visibility: Status.Visibility = switch target.visibility {
-        case .other: .private
-        default: target.visibility.narrower(defaultVisibility)
-        }
+        let visibility = replyVisibility(to: target, defaultVisibility: defaultVisibility)
         return StatusDraft(
             text: recipients.isEmpty ? "" : recipients.joined(separator: " ") + " ",
             spoilerText: target.spoilerText,
-            visibility: visibility,
+            visibility: visibility ?? defaultVisibility,
+            localOnly: target.localOnly == true ? true : nil,
+            needsVisibilityChoice: visibility == nil,
             inReplyToID: target.id
         )
+    }
+
+    /// 返信を始めるときの公開範囲。選び直すまで送れないならnil（docs/custom-visibility.mdの「返信」）。
+    /// - 返信先と同じ相手に届けるための公開範囲（限定投稿、限定公開、ローカルなど）は、既定のほうが狭いときだけ既定にし、ほかは返信先の値のまま送る。
+    ///   Mastodonの4つに置き換えると、返信先と違う相手に届くため。kmyblueの限定投稿は`limited`のまま送ると、サーバーが返信先と同じ相手に届ける
+    /// - Pleromaのリスト宛ての投稿には、メンションした相手のみで返信する。Pleromaは返信で`list`を受け付けず、どのリストかは投稿した本人にしか返らないため
+    /// - そのほかは、返信先と既定のうち狭いほう。どちらが狭いか決められなければnil
+    static func replyVisibility(to target: Status, defaultVisibility: Status.Visibility) -> Status.Visibility? {
+        if target.visibility == .other("list") { return .direct }
+        let reach = defaultVisibility.compareReach(to: target.visibility)
+        if target.visibility.keepsReplyAudience {
+            return reach == .narrower ? defaultVisibility : target.visibility
+        }
+        switch reach {
+        case .same, .narrower: return defaultVisibility
+        case .wider: return target.visibility
+        case .incomparable: return nil
+        }
     }
 
     /// 引用の下書き。ブーストなら元の投稿を引用する。宛先と注意書きは入れない。
@@ -135,17 +171,32 @@ public struct StatusDraft: Sendable, Equatable {
     /// 引用元がフォロワー限定より狭いかサーバー独自の公開範囲なら、`maxVisibility(quoting:)`のフォロワー限定までにする。
     public static func quote(of status: Status, defaultVisibility: Status.Visibility = .public) -> StatusDraft {
         let target = status.displayed
+        let localOnly: Bool? = target.localOnly == true ? true : nil
         let ceiling = maxVisibility(quoting: target) ?? target.visibility
-        return StatusDraft(visibility: defaultVisibility.narrower(ceiling), quotedStatusID: target.id)
+        // Akkomaは、ローカルの投稿の引用をローカルでしか受け付けない。
+        if ceiling == .other("local") {
+            return StatusDraft(visibility: ceiling, localOnly: localOnly, quotedStatusID: target.id)
+        }
+        // どちらが狭いか決められなければ、選び直すまで送れなくする（docs/custom-visibility.mdの「届く範囲を比べる」）。
+        let reach = defaultVisibility.compareReach(to: ceiling)
+        return StatusDraft(
+            visibility: reach == .wider ? ceiling : defaultVisibility,
+            localOnly: localOnly,
+            needsVisibilityChoice: reach == .incomparable,
+            quotedStatusID: target.id
+        )
     }
 
     /// 引用するときに選べる、いちばん広い公開範囲。制限がなければnil。
     /// Mastodonは、フォロワー限定の投稿の引用を、フォロワー限定（かそれより狭い範囲）でしか受け付けない。
     /// サーバー独自の公開範囲の投稿も、どこまで届くか分からないため、同じくフォロワー限定までにする。
+    /// kmyblueのローカル公開とログインユーザーのみは、kmyblueがフォロワー限定の投稿の引用だけを狭めるので、制限しない。
+    /// Akkomaのローカルの投稿は、ローカルでしか引用できない。
     /// https://docs.joinmastodon.org/client/quotes/#new-parameters-to-existing-endpoints
     public static func maxVisibility(quoting status: Status) -> Status.Visibility? {
         switch status.displayed.visibility {
-        case .public, .unlisted: nil
+        case .public, .unlisted, .other("public_unlisted"), .other("login"): nil
+        case .other("local"): .other("local")
         case .private, .direct, .other: .private
         }
     }
@@ -182,6 +233,11 @@ public struct StatusDraft: Sendable, Equatable {
     /// 公開範囲を送っていない予約では、`defaultVisibility`にする。
     public static func rewrite(of scheduled: ScheduledStatus, defaultVisibility: Status.Visibility = .public) -> StatusDraft {
         let params = scheduled.params
+        // Pleromaは、リスト宛ての予約を送ったときの`list:<ID>`のまま返す。
+        let listID = params.visibility.flatMap { visibility -> String? in
+            guard case .other(let rawValue) = visibility, rawValue.hasPrefix("list:") else { return nil }
+            return String(rawValue.dropFirst("list:".count))
+        }
         let attachments = scheduled.mediaAttachments.map { attachment in
             DraftAttachment(state: .uploaded(attachment), description: attachment.description ?? "")
         }
@@ -189,7 +245,9 @@ public struct StatusDraft: Sendable, Equatable {
             text: params.text,
             spoilerText: params.spoilerText,
             hasSpoiler: !params.spoilerText.isEmpty || (params.sensitive && !attachments.isEmpty),
-            visibility: params.visibility ?? defaultVisibility,
+            visibility: listID.map { _ in .other("list") } ?? params.visibility ?? defaultVisibility,
+            destination: listID.map { AudienceDestination(kind: .list, id: $0) } ?? params.circleID.map { AudienceDestination(kind: .circle, id: $0) },
+            localOnly: params.localOnly,
             inReplyToID: params.inReplyToID,
             quotedStatusID: params.quotedStatusID,
             attachments: attachments,
@@ -198,6 +256,22 @@ public struct StatusDraft: Sendable, Equatable {
             language: params.language,
             quotePolicy: params.quotePolicy
         )
+    }
+
+    /// 公開範囲と、要るなら送り先を選んである。
+    public var hasChosenAudience: Bool {
+        !needsVisibilityChoice && (destination.map { $0.id != nil } ?? true)
+    }
+
+    /// 送る`visibility`。Pleromaのリストは`list:<ID>`で送る。
+    public var sentVisibility: Status.Visibility {
+        if visibility == .other("list"), let id = destination?.id { return .other("list:\(id)") }
+        return visibility
+    }
+
+    /// 送る`circle_id`。kmyblueもFedibirdも、サークルはこの名前で受け付ける。
+    public var sentCircleID: String? {
+        destination?.kind == .circle ? destination?.id : nil
     }
 
     /// 送れる内容になっている。`canSubmit`に加え、全部の添付のアップロードと代替テキストの送信が済んでいる。
@@ -212,7 +286,8 @@ public struct StatusDraft: Sendable, Equatable {
     /// 投票は、サーバーが受け付ける内容で、添付と一緒でないときだけ送れる。
     /// 引用は、添付も投票もないときだけ送れる。
     public func canSubmit(maxCharacters: Int, charactersReservedPerURL: Int, maxMediaAttachments: Int, pollLimits: PollLimits = .mastodonDefault) -> Bool {
-        (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty || quotedStatusID != nil)
+        hasChosenAudience
+            && (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty || quotedStatusID != nil)
             && (quotedStatusID == nil || (attachments.isEmpty && poll == nil))
             && length(charactersReservedPerURL: charactersReservedPerURL) <= maxCharacters
             && attachments.count <= maxMediaAttachments
@@ -324,6 +399,6 @@ public enum DraftMergeObstacle: Error, Equatable, Sendable {
 
     /// 両方にあると、1つにまとめられない項目。
     public enum Item: Equatable, Sendable {
-        case spoilerText, inReplyTo, quotedStatus, poll, scheduledAt, language, quotePolicy
+        case spoilerText, inReplyTo, quotedStatus, poll, scheduledAt, language, quotePolicy, destination
     }
 }

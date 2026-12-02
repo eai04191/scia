@@ -415,6 +415,7 @@ extension DraftMergeObstacle.Item {
         case .scheduledAt: "予約の日時"
         case .language: "言語"
         case .quotePolicy: "引用できる人"
+        case .destination: "送り先"
         }
     }
 }

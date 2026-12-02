@@ -54,6 +54,10 @@ public struct ScheduledStatus: Decodable, Hashable, Sendable, Identifiable {
         public let language: String?
         /// 送らなかったときはnilで、アカウントの既定の引用できる人で投稿される。
         public let quotePolicy: QuotePolicy?
+        /// kmyblueとFedibirdのサークルのID。サーバーは送られたフォームの値を持つので、送っていればここに入る。
+        public let circleID: String?
+        /// glitch-socとHometownの`local_only`。
+        public let localOnly: Bool?
 
         public init(
             text: String,
@@ -65,7 +69,9 @@ public struct ScheduledStatus: Decodable, Hashable, Sendable, Identifiable {
             poll: PollDraft? = nil,
             mediaIDs: [String] = [],
             language: String? = nil,
-            quotePolicy: QuotePolicy? = nil
+            quotePolicy: QuotePolicy? = nil,
+            circleID: String? = nil,
+            localOnly: Bool? = nil
         ) {
             self.text = text
             self.spoilerText = spoilerText
@@ -77,6 +83,8 @@ public struct ScheduledStatus: Decodable, Hashable, Sendable, Identifiable {
             self.mediaIDs = mediaIDs
             self.language = language
             self.quotePolicy = quotePolicy
+            self.circleID = circleID
+            self.localOnly = localOnly
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -85,6 +93,8 @@ public struct ScheduledStatus: Decodable, Hashable, Sendable, Identifiable {
             case inReplyToID = "inReplyToId"
             case quotedStatusID = "quotedStatusId"
             case quotePolicy = "quoteApprovalPolicy"
+            case circleID = "circleId"
+            case localOnly
         }
 
         private enum FedibirdKeys: String, CodingKey {
@@ -105,6 +115,8 @@ public struct ScheduledStatus: Decodable, Hashable, Sendable, Identifiable {
             mediaIDs = (try? container.decodeIfPresent([String].self, forKey: .mediaIDs)) ?? []
             language = (try? container.decodeIfPresent(String.self, forKey: .language)).flatMap { $0 }.flatMap { $0.isEmpty ? nil : $0 }
             quotePolicy = (try? container.decodeIfPresent(String.self, forKey: .quotePolicy)).flatMap { $0 }.flatMap(QuotePolicy.init(rawValue:))
+            circleID = try? container.decodeFlexibleString(forKey: .circleID)
+            localOnly = container.decodeFlexibleBool(forKey: .localOnly)
         }
     }
 }

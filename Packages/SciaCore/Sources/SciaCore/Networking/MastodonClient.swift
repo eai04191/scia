@@ -584,7 +584,9 @@ public struct MastodonClient: Sendable {
             spoilerText: draft.spoilerText.isEmpty ? nil : draft.spoilerText,
             // 付けないときも送る。送らなければ、サーバーはアカウントの「既定で閲覧注意にする」に従い、注意書きの欄を閉じた投稿まで閲覧注意にするため。
             sensitive: draft.sensitive,
-            visibility: draft.visibility,
+            visibility: draft.sentVisibility,
+            circleID: draft.sentCircleID,
+            localOnly: draft.localOnly,
             inReplyToID: draft.inReplyToID,
             quote: draft.quotedStatusID.map { StatusRequestBody.Quote(parameter: quotes.quotedStatusParameter, statusID: $0) },
             // 送らなければ、サーバーはアカウントの既定の言語、なければweb UIの表示言語にする。

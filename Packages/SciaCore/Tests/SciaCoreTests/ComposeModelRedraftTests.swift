@@ -391,12 +391,12 @@ struct ComposeModelRedraftTests {
         #expect(draft.poll?.expiresIn == 300)
     }
 
-    /// 引用元はIDだけを持つ。サーバー独自の公開範囲は、どこまで届くか分からないためフォロワー限定にする。
-    @Test func quoteAndUnknownVisibility() {
+    /// 引用元はIDだけを持つ。サーバー独自の公開範囲は、フォロワーのみに置き換えず元の値のまま送る（docs/custom-visibility.mdの「削除して再投稿」）。
+    @Test func quoteAndServerSpecificVisibility() {
         let draft = StatusDraft.redraft(of: status(visibility: .other("local"), quote: Quote(state: "accepted", quotedStatusID: "30")), source: Self.source)
 
         #expect(draft.quotedStatusID == "30")
-        #expect(draft.visibility == .private)
+        #expect(draft.visibility == .other("local"))
     }
 
     /// 始める前の確認には、送ると削除すること、なくなるものを書く。投票の票と固定は、当てはまるときだけ書く。

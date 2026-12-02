@@ -33,6 +33,10 @@ struct StatusRequestBody: Encodable, Equatable {
     var spoilerText: String?
     var sensitive: Bool
     var visibility: Status.Visibility?
+    /// kmyblueとFedibirdのサークルのID。
+    var circleID: String?
+    /// glitch-socとHometownの`local_only`。
+    var localOnly: Bool?
     var inReplyToID: String?
     var quote: Quote?
     var language: String?
@@ -47,6 +51,8 @@ struct StatusRequestBody: Encodable, Equatable {
         spoilerText: String? = nil,
         sensitive: Bool,
         visibility: Status.Visibility? = nil,
+        circleID: String? = nil,
+        localOnly: Bool? = nil,
         inReplyToID: String? = nil,
         quote: Quote? = nil,
         language: String? = nil,
@@ -60,6 +66,8 @@ struct StatusRequestBody: Encodable, Equatable {
         self.spoilerText = spoilerText
         self.sensitive = sensitive
         self.visibility = visibility
+        self.circleID = circleID
+        self.localOnly = localOnly
         self.inReplyToID = inReplyToID
         self.quote = quote
         self.language = language
@@ -84,6 +92,8 @@ struct StatusRequestBody: Encodable, Equatable {
         try container.encodeIfPresent(spoilerText, forKey: Key("spoiler_text"))
         try container.encode(sensitive, forKey: Key("sensitive"))
         try container.encodeIfPresent(visibility?.rawValue, forKey: Key("visibility"))
+        try container.encodeIfPresent(circleID, forKey: Key("circle_id"))
+        try container.encodeIfPresent(localOnly, forKey: Key("local_only"))
         try container.encodeIfPresent(inReplyToID, forKey: Key("in_reply_to_id"))
         if let quote {
             try container.encode(quote.statusID, forKey: Key(quote.parameter))

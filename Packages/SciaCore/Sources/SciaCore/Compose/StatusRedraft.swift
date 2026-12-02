@@ -61,20 +61,19 @@ extension StatusDraft {
     /// 自分の投稿を削除して書き直す下書き。本文と注意書きは、HTMLの`content`ではなく、書いたときのソースから入れる。
     /// 添付は、元の投稿に付いたままの、アップロードの済んだ添付として並べる。元の投稿を削除してから、新しい投稿に付け直す。
     /// 投票は新しい投稿の投票になるので、締め切りは元の投票の長さにいちばん近い選択肢にする。
-    /// サーバー独自の公開範囲は、どこまで届くか分からないため、返信と同じくフォロワー限定にする。
+    /// サーバー独自の公開範囲の引き継ぎ方は`redraftedAudience(of:)`にある。
     public static func redraft(of status: Status, source: StatusSource, pollLimits: PollLimits = .mastodonDefault) -> StatusDraft {
         let attachments = status.mediaAttachments.map { attachment in
             DraftAttachment(state: .uploaded(attachment), description: attachment.description ?? "", isHeldByRedraftedStatus: true)
         }
-        let visibility: Status.Visibility = switch status.visibility {
-        case .other: .private
-        default: status.visibility
-        }
+        let audience = redraftedAudience(of: status)
         return StatusDraft(
             text: source.text,
             spoilerText: source.spoilerText,
             hasSpoiler: !source.spoilerText.isEmpty || (status.sensitive && !attachments.isEmpty),
-            visibility: visibility,
+            visibility: audience.visibility,
+            destination: audience.destination,
+            localOnly: status.localOnly,
             inReplyToID: status.inReplyToId,
             quotedStatusID: status.quote?.quotedStatusID,
             attachments: attachments,
@@ -82,6 +81,40 @@ extension StatusDraft {
             language: status.language,
             quotePolicy: status.quoteApproval?.policy
         )
+    }
+}
+
+extension StatusDraft {
+    /// 削除して再投稿するときの公開範囲と送り先（docs/custom-visibility.mdの「削除して再投稿」）。
+    /// 送り先を引き継げないサークル投稿とリスト宛ての投稿は、送り先を未選択にし、選び直すまで送れなくする。
+    static func redraftedAudience(of status: Status) -> (visibility: Status.Visibility, destination: AudienceDestination?) {
+        guard case .other(let rawValue) = status.visibility else { return (status.visibility, nil) }
+        switch rawValue {
+        case "limited":
+            // 返信の範囲の投稿は、返信先を付けて`limited`を送れば、サーバーが返信先と同じ相手に届ける。
+            if status.inReplyToId != nil, status.limitedScope == nil || status.limitedScope == "reply" {
+                return (status.visibility, nil)
+            }
+            if let scope = status.limitedScope {
+                // kmyblue。相互フォローは`mutual`で、サークルは`circle`とサークルのIDで送る。投稿のデータにサークルのIDは入らない。
+                // 自分限定は作り直す方法がないので、メンションのないメンションした相手のみにして、本人にだけ届ける。
+                switch scope {
+                case "mutual": return (.other("mutual"), nil)
+                case "personal": return (.direct, nil)
+                default: return (.other("circle"), AudienceDestination(kind: .circle))
+                }
+            }
+            // Fedibird。相互フォローの投稿は、`circle_id`に自分のアカウントのIDが入る。
+            switch status.circleID {
+            case .id(let id) where id == status.account.id: return (.other("mutual"), nil)
+            case .id(let id): return (status.visibility, AudienceDestination(kind: .circle, id: id))
+            case .unknown, nil: return (status.visibility, AudienceDestination(kind: .circle))
+            }
+        case "list":
+            return (status.visibility, AudienceDestination(kind: .list, id: status.pleromaListID))
+        default:
+            return (status.visibility, nil)
+        }
     }
 }
 

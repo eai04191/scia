@@ -455,6 +455,19 @@ struct MastodonClientTests {
         #expect(try Self.jsonBody(of: request) == #"{"in_reply_to_id":"113000000000000000","sensitive":false,"spoiler_text":"注意","status":"@bob こんにちは + テスト","visibility":"private"}"#)
     }
 
+    /// サークルは`circle_id`、Pleromaのリストは`list:<ID>`、ローカル限定は`local_only`で送る（docs/custom-visibility.md）。
+    @Test func postStatusSendsAudienceExtensions() async throws {
+        let transport = StubTransport([.json(Self.interactedStatus, statusCode: 200), .json(Self.interactedStatus, statusCode: 200)])
+        let client = try makeClient(transport)
+
+        _ = try await client.postStatus(StatusDraft(text: "a", visibility: .other("circle"), destination: AudienceDestination(kind: .circle, id: "5"), localOnly: true, idempotencyKey: "key-1"))
+        _ = try await client.postStatus(StatusDraft(text: "b", visibility: .other("list"), destination: AudienceDestination(kind: .list, id: "7"), idempotencyKey: "key-2"))
+
+        let requests = await transport.requests
+        #expect(try Self.jsonBody(of: requests[0]) == #"{"circle_id":"5","local_only":true,"sensitive":false,"status":"a","visibility":"circle"}"#)
+        #expect(try Self.jsonBody(of: requests[1]) == #"{"sensitive":false,"status":"b","visibility":"list:7"}"#)
+    }
+
     /// 言語を選んでいれば送り、選んでいなければ送らずにサーバーに任せる。
     @Test(arguments: [("en", #"{"language":"en","sensitive":false,"status":"hello","visibility":"public"}"#), (nil, #"{"sensitive":false,"status":"hello","visibility":"public"}"#)] as [(String?, String)])
     func postStatusSendsLanguageOnlyWhenChosen(language: String?, expected: String) async throws {

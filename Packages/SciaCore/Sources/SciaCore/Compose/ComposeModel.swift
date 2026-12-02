@@ -380,25 +380,39 @@ public final class ComposeModel<Thumbnail: Sendable> {
 
     /// 返信先か引用元と、既定値から決まる公開範囲。
     private var resolvedVisibility: Status.Visibility {
-        resolvedVisibility(from: defaultVisibility ?? .public)
+        resolvedAudience(from: defaultVisibility ?? .public).visibility
     }
 
-    /// 返信先か引用元と`base`のうち、届く範囲が狭いほう。
-    private func resolvedVisibility(from base: Status.Visibility) -> Status.Visibility {
-        if let replyTo {
-            return StatusDraft.reply(to: replyTo, myAccountID: myAccountID, defaultVisibility: base).visibility
+    /// 返信先か引用元と`base`から決まる、公開範囲と、選び直すまで送れないか、ローカル限定。決め方は`StatusDraft.reply`と`StatusDraft.quote`にある。
+    private func resolvedAudience(from base: Status.Visibility) -> (visibility: Status.Visibility, needsChoice: Bool, localOnly: Bool?) {
+        let draft: StatusDraft? = if let replyTo {
+            StatusDraft.reply(to: replyTo, myAccountID: myAccountID, defaultVisibility: base)
+        } else if let quoteTarget {
+            StatusDraft.quote(of: quoteTarget, defaultVisibility: base)
+        } else {
+            nil
         }
-        if let quoteTarget {
-            return StatusDraft.quote(of: quoteTarget, defaultVisibility: base).visibility
-        }
-        return base
+        guard let draft else { return (base, false, nil) }
+        return (draft.visibility, draft.needsVisibilityChoice, draft.localOnly)
+    }
+
+    /// 返信先か引用元と、既定値から決まる公開範囲にする。送り先は選び直す。
+    private func applyResolvedAudience() {
+        let audience = resolvedAudience(from: defaultVisibility ?? .public)
+        draft.visibility = audience.visibility
+        draft.needsVisibilityChoice = audience.needsChoice
+        draft.localOnly = audience.localOnly
+        draft.destination = nil
     }
 
     /// 選べる公開範囲。引用元がフォロワー限定なら、それより広い範囲は選べない。サーバーが受け付けないため。
+    /// Akkomaのローカルの投稿は、ローカルでしか引用できない。
     public func canChoose(_ visibility: Status.Visibility) -> Bool {
         guard editedStatus == nil, !isPosting else { return false }
         guard let limit = quoteTarget.flatMap(StatusDraft.maxVisibility(quoting:)) else { return true }
-        return visibility.narrower(limit) == visibility
+        if limit == .other("local") { return visibility == limit }
+        let reach = visibility.compareReach(to: limit)
+        return reach == .same || reach == .narrower
     }
 
     /// インスタンスの上限と、ユーザーの既定の公開範囲、閲覧注意、言語、引用できる人を反映する。公開範囲、言語、引用できる人は、自分で選んでいたら変えない。
@@ -444,7 +458,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
         guard let defaultVisibility else { return }
         self.defaultVisibility = defaultVisibility
         guard !hasChosenVisibility, editedStatus == nil else { return }
-        visibility = resolvedVisibility
+        applyResolvedAudience()
     }
 
     private func applyLimits(_ configuration: InstanceConfiguration) {
@@ -458,10 +472,21 @@ public final class ComposeModel<Thumbnail: Sendable> {
     }
 
     /// 編集では公開範囲を変えられないため、選んでも変えない。引用元より広い範囲も変えない。
-    public func choose(_ visibility: Status.Visibility) {
+    /// - Parameter destinationKind: サークルやリストのように、送り先を選ぶ公開範囲ならその種類。選んであった同じ種類の送り先は残し、ほかは選び直させる。
+    public func choose(_ visibility: Status.Visibility, destinationKind: AudienceDestination.Kind? = nil) {
         guard canChoose(visibility) else { return }
         self.visibility = visibility
+        draft.needsVisibilityChoice = false
+        draft.destination = destinationKind.map { kind in
+            draft.destination.flatMap { $0.kind == kind ? $0 : nil } ?? AudienceDestination(kind: kind)
+        }
         hasChosenVisibility = true
+    }
+
+    /// サークルやリストの送り先を選ぶ。選んでいる公開範囲の送り先と種類が違えば何もしない。
+    public func chooseDestination(_ destination: AudienceDestination) {
+        guard !isPosting, editedStatus == nil, draft.destination?.kind == destination.kind else { return }
+        draft.destination = destination
     }
 
     /// 本文のうち、返信先から自動で入れた宛先を除いた、自分で書いた部分。宛先を書き換えていたら本文全体。
@@ -543,6 +568,9 @@ public final class ComposeModel<Thumbnail: Sendable> {
         var next = draft
         next.text = draft.text + typed
         next.visibility = current.visibility
+        next.destination = current.destination
+        next.localOnly = current.localOnly
+        next.needsVisibilityChoice = current.needsVisibilityChoice
         next.attachments = current.attachments
         next.poll = current.poll
         next.scheduledAt = current.scheduledAt
@@ -559,11 +587,22 @@ public final class ComposeModel<Thumbnail: Sendable> {
         lastSubmitted = nil
         if isRewriting {
             guard hasChosenVisibility || hasResolvedDefaults else { return }
-            visibility = currentVisibility.narrower(resolvedVisibility(from: currentVisibility))
+            // 予約で選んだ範囲は広げない。どちらが狭いか決められなければ、選び直すまで送れなくする（docs/custom-visibility.md）。
+            let resolved = resolvedAudience(from: currentVisibility)
+            let reach = currentVisibility.compareReach(to: resolved.visibility)
+            if resolved.needsChoice || reach == .incomparable {
+                self.draft.needsVisibilityChoice = true
+            } else if reach == .wider {
+                visibility = resolved.visibility
+                self.draft.destination = nil
+            }
+            if resolved.localOnly == true {
+                self.draft.localOnly = true
+            }
             hasChosenVisibility = true
         } else {
             hasChosenVisibility = false
-            visibility = resolvedVisibility
+            applyResolvedAudience()
         }
     }
 
@@ -612,6 +651,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
             || poll != nil
             || scheduledAt != nil
             || visibility != resolvedVisibility
+            || draft.destination != nil
             // 言語のバッジの判定（`choosesNonDefaultLanguage`）は、サーバーに任せる（nil）を既定扱いにするため使わない。
             || language != defaultLanguage
             || quotePolicy != defaultQuotePolicy
@@ -815,8 +855,12 @@ public final class ComposeModel<Thumbnail: Sendable> {
                 replyTo = found
             } else {
                 quoteTarget = found
-                if let limit = StatusDraft.maxVisibility(quoting: found) {
-                    visibility = visibility.narrower(limit)
+                if let limit = StatusDraft.maxVisibility(quoting: found), !canChoose(visibility) {
+                    visibility = limit
+                    draft.destination = nil
+                }
+                if found.localOnly == true {
+                    draft.localOnly = true
                 }
             }
             return
@@ -864,7 +908,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
         forgetInsertedURLs()
         lastSubmitted = nil
         hasChosenVisibility = false
-        visibility = resolvedVisibility
+        applyResolvedAudience()
         // 選んだ言語を次の投稿に残さない。たまに英語で書いたあとの投稿まで、英語として送らないため。
         hasChosenLanguage = false
         language = defaultLanguage
@@ -1063,11 +1107,12 @@ public final class ComposeModel<Thumbnail: Sendable> {
     private func submission(of draft: StatusDraft) -> StatusDraft {
         guard draft.editing == nil, let lastSubmitted else { return draft }
         if lastSubmitted.text == draft.text, lastSubmitted.spoilerText == draft.spoilerText, lastSubmitted.sensitive == draft.sensitive,
-           lastSubmitted.visibility == draft.visibility, lastSubmitted.mediaIDs == draft.mediaIDs, lastSubmitted.poll == draft.poll,
+           lastSubmitted.visibility == draft.visibility, lastSubmitted.destination == draft.destination, lastSubmitted.localOnly == draft.localOnly,
+           lastSubmitted.mediaIDs == draft.mediaIDs, lastSubmitted.poll == draft.poll,
            lastSubmitted.scheduledAt == draft.scheduledAt, lastSubmitted.language == draft.language, lastSubmitted.quotePolicy == draft.quotePolicy {
             return lastSubmitted
         }
-        return StatusDraft(text: draft.text, spoilerText: draft.spoilerText, hasSpoiler: draft.hasSpoiler, visibility: draft.visibility, inReplyToID: draft.inReplyToID, quotedStatusID: draft.quotedStatusID, attachments: draft.attachments, poll: draft.poll, scheduledAt: draft.scheduledAt, language: draft.language, quotePolicy: draft.quotePolicy)
+        return StatusDraft(text: draft.text, spoilerText: draft.spoilerText, hasSpoiler: draft.hasSpoiler, visibility: draft.visibility, destination: draft.destination, localOnly: draft.localOnly, inReplyToID: draft.inReplyToID, quotedStatusID: draft.quotedStatusID, attachments: draft.attachments, poll: draft.poll, scheduledAt: draft.scheduledAt, language: draft.language, quotePolicy: draft.quotePolicy)
     }
 
     /// 投稿し、成功したら下書きを空に戻す。失敗したら下書きを残し、同じ下書きで再送できるようにする。
