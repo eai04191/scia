@@ -1075,13 +1075,20 @@ final class InlineComposeController: NSObject, SessionOwned {
         let canChoose = model.canChoose(option.visibility)
         let loader = UIDeferredMenuElement.uncached { [weak self] completion in
             guard let self else { return completion([]) }
-            Task { @MainActor [weak self] in
+            logger.info("compose: loading audience destinations")
+            // サブメニューを開いた操作で読むので、使う人の操作として送る。
+            let started = model.tasks.run(.action) { [weak self] in
                 guard let self else { return completion([]) }
                 let destinations: [AudienceDestination]
                 do {
                     destinations = try await model.audienceDestinations(kind)
                 } catch {
+                    logger.error("compose: audience destinations load failed: \(SciaLog.describe(error), privacy: .public)")
                     return completion([UIAction(title: ComposeTexts.destinationsLoadFailed, attributes: .disabled) { _ in }])
+                }
+                logger.info("compose: audience destinations loaded: \(destinations.count, privacy: .public)")
+                guard !destinations.isEmpty else {
+                    return completion([UIAction(title: ComposeTexts.destinationsEmpty(kind), attributes: .disabled) { _ in }])
                 }
                 completion(destinations.map { destination in
                     UIAction(title: destination.name ?? "", attributes: canChoose ? [] : .disabled, state: destination.id == chosenID ? .on : .off) { [weak self] _ in
@@ -1091,6 +1098,10 @@ final class InlineComposeController: NSObject, SessionOwned {
                         update()
                     }
                 })
+            }
+            if started == nil {
+                logger.error("compose: audience destinations load not started")
+                completion([UIAction(title: ComposeTexts.destinationsLoadFailed, attributes: .disabled) { _ in }])
             }
         }
         return UIMenu(title: option.title, subtitle: isChosen ? model.draft.destination?.name : nil, image: UIImage(systemName: option.symbolName), children: [loader])

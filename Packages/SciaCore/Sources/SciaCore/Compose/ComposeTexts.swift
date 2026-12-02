@@ -92,6 +92,11 @@ public enum ComposeTexts {
         "\(destinationName(kind))を選択"
     }
 
+    /// サークルやリストが1つもないときの、メニューの項目。
+    public static func destinationsEmpty(_ kind: AudienceDestination.Kind) -> String {
+        "\(destinationName(kind))がありません"
+    }
+
     /// サークルやリストを読めなかったときの、メニューの項目。
     public static let destinationsLoadFailed = "読み込めませんでした"
 
