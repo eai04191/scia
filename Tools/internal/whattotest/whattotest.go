@@ -1,63 +1,134 @@
 package whattotest
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
-	"regexp"
-	"scia.tools/internal/tool"
+	"path/filepath"
 	"strings"
 	"unicode/utf16"
+
+	"scia.tools/internal/tool"
 )
 
-var userFacing = regexp.MustCompile(`^(feat|fix|perf)(\(([^)]*)\))?!?: `)
+const noChanges = "今回のアップデートでは、利用者向けの変更はありません。"
+const knownServers = "Packages/SciaCore/Sources/SciaCore/Auth/Resources/known-servers.txt"
+const excludeServers = ":(exclude,top,literal)" + knownServers
 
-func Compose(subjects []string, url string, limit int) (string, error) {
-	counts := map[string]int{}
+// 前後のソースはgitの履歴を含まない。変更一覧とパッチは、開発用の変更も含めて同じ範囲から取る。
+func prepare(base, head, dir string) error {
+	if err := os.Mkdir(dir, 0700); err != nil {
+		return err
+	}
+	for _, file := range []struct{ name, format string }{{"files.txt", "--name-status"}, {"changes.diff", "--patch"}} {
+		data, err := tool.Output("git", "diff", "--no-ext-diff", "--no-textconv", "--no-renames", file.format, base, head, "--", ".", excludeServers)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(dir, file.name), data, 0600); err != nil {
+			return err
+		}
+		if len(data) == 0 {
+			return nil
+		}
+	}
+	for _, snapshot := range []struct{ name, rev string }{{"before", base}, {"after", head}} {
+		if err := exportSnapshot(snapshot.rev, filepath.Join(dir, snapshot.name)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func exportSnapshot(rev, dir string) error {
+	names, err := tool.Output("git", "ls-tree", "-z", "--name-only", rev, "--", "App", "Packages", "ShareExtension", "AppTests", "AppUITests", "AppSystemUITests", "FEATURES.md", "docs")
+	if err != nil {
+		return err
+	}
+	if err := os.Mkdir(dir, 0700); err != nil || len(names) == 0 {
+		return err
+	}
+	archive := dir + ".tar"
+	defer os.Remove(archive)
+	args := []string{"archive", "--output=" + archive, rev, "--"}
+	args = append(args, strings.Split(strings.TrimSuffix(string(names), "\x00"), "\x00")...)
+	if err := tool.Run("git", append(args, excludeServers)...); err != nil {
+		return err
+	}
+	return tool.Run("tar", "-xf", archive, "-C", dir)
+}
+
+type notes struct {
+	Features []string `json:"features"`
+	Fixes    []string `json:"fixes"`
+}
+
+func render(raw []byte, url string, limit int) (string, error) {
+	var n notes
+	if err := json.Unmarshal(raw, &n); err != nil {
+		return "", err
+	}
+	if n.Features == nil || n.Fixes == nil {
+		return "", fmt.Errorf("What to Testの生成結果にfeaturesかfixesがない")
+	}
 	var lines []string
-	for _, s := range subjects {
-		m := userFacing.FindStringSubmatch(s)
-		if m != nil && m[3] != "dev" {
-			counts[m[1]]++
-			lines = append(lines, "* "+s+"\n")
+	for _, section := range []struct {
+		title   string
+		entries []string
+	}{{"新機能・改善", n.Features}, {"不具合修正", n.Fixes}} {
+		for i, entry := range section.entries {
+			entry = strings.TrimSpace(entry)
+			if entry == "" || strings.ContainsAny(entry, "\r\n") {
+				return "", fmt.Errorf("What to Testの項目が空か、改行を含んでいる")
+			}
+			line := "・" + entry
+			if i == 0 {
+				line = section.title + "\n" + line
+				if len(lines) > 0 {
+					line = "\n" + line
+				}
+			}
+			lines = append(lines, line)
 		}
 	}
 	if len(lines) == 0 {
-		return "GitHubで見る: " + url + "\n\n前回のリリースから、使う人に見える変更はありません。\n", nil
+		return noChanges, nil
 	}
-	var kinds []string
-	for _, k := range [][2]string{{"feat", "機能追加"}, {"fix", "修正"}, {"perf", "パフォーマンス改善"}} {
-		if n := counts[k[0]]; n > 0 {
-			kinds = append(kinds, fmt.Sprintf("%d件の%s", n, k[1]))
-		}
-	}
-	prefix := "GitHubで見る: " + url + "\n\n前回のリリースから、" + strings.Join(kinds, "、") + "が含まれています。\n\n"
+	footer := "GitHubで見る: " + url
 	for shown := len(lines); shown >= 0; shown-- {
-		tail := ""
-		if rest := len(lines) - shown; rest > 0 {
-			tail = fmt.Sprintf("* ほか%d件はGitHubで確認できます\n", rest)
+		var parts []string
+		if shown > 0 {
+			parts = append(parts, strings.Join(lines[:shown], "\n"))
 		}
-		result := prefix + strings.Join(lines[:shown], "") + tail
+		if rest := len(lines) - shown; rest > 0 {
+			parts = append(parts, fmt.Sprintf("ほか%d件はGitHubで確認できます。", rest))
+		}
+		result := strings.Join(append(parts, footer), "\n\n")
 		if len(utf16.Encode([]rune(result))) <= limit {
 			return result, nil
 		}
 	}
-	return "", fmt.Errorf("what-to-test: 比較ページのURLと件数だけで上限を超える")
+	return "", fmt.Errorf("What to Testの比較ページのURLが上限を超えている")
 }
+
 func Run(args []string) error {
 	if handled, err := tool.SelfTest(args, "whattotest", "self-test OK"); handled {
 		return err
 	}
-	if len(args) != 3 {
-		return fmt.Errorf("使い方: Tools/run what-to-test <前に上げたcommit> <今のcommit> <リポジトリのURL>")
+	if len(args) == 4 && args[0] == "prepare" {
+		return prepare(args[1], args[2], args[3])
 	}
-	log, err := tool.Output("git", "log", "--reverse", "--format=%s", args[0]+".."+args[1])
-	if err != nil {
+	if len(args) == 3 && args[0] == "render" {
+		raw, err := os.ReadFile(args[1])
+		if err != nil {
+			return err
+		}
+		result, err := render(raw, args[2], 4000)
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(os.Stdout, result)
 		return err
 	}
-	result, err := Compose(strings.Split(strings.TrimSuffix(string(log), "\n"), "\n"), args[2]+"/compare/"+args[0]+"..."+args[1], 4000)
-	if err != nil {
-		return err
-	}
-	_, err = fmt.Fprint(os.Stdout, result)
-	return err
+	return fmt.Errorf("使い方: what-to-test prepare <前回のSHA> <今回のSHA> <資料の保存先> | render <生成結果のJSON> <比較ページのURL>")
 }

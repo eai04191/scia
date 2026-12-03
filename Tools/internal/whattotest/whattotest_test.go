@@ -1,34 +1,108 @@
 package whattotest
 
 import (
-	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"unicode/utf16"
 )
 
-func TestCompose(t *testing.T) {
-	s, err := Compose([]string{"feat: A", "fix(dev): B", "chore: C", "fix(timeline): D", "perf!: E", "feat(dev): F", "feature: G"}, "URL", 4000)
-	if err != nil || s != "GitHubで見る: URL\n\n前回のリリースから、1件の機能追加、1件の修正、1件のパフォーマンス改善が含まれています。\n\n* feat: A\n* fix(timeline): D\n* perf!: E\n" {
-		t.Fatalf("%q %v", s, err)
+func TestRender(t *testing.T) {
+	for _, tc := range []struct{ raw, want string }{
+		{`{"features":["メディアを表示できます。"],"fixes":["チップの位置を修正しました。"]}`, "新機能・改善\n・メディアを表示できます。\n\n不具合修正\n・チップの位置を修正しました。\n\nGitHubで見る: URL"},
+		{`{"features":[],"fixes":["修正"]}`, "不具合修正\n・修正\n\nGitHubで見る: URL"},
+		{`{"features":[],"fixes":[]}`, noChanges},
+	} {
+		got, err := render([]byte(tc.raw), "URL", 4000)
+		if err != nil || got != tc.want {
+			t.Fatalf("render(%s) = %q, %v", tc.raw, got, err)
+		}
 	}
-	var subjects []string
-	for i := 0; i < 500; i++ {
-		subjects = append(subjects, fmt.Sprintf("feat: 😀項目%03d", i))
+	for _, raw := range []string{"", "{}", `{"features":null,"fixes":[]}`, `{"features":[""],"fixes":[]}`, `{"features":[],"fixes":["1\n2"]}`} {
+		if _, err := render([]byte(raw), "URL", 4000); err == nil {
+			t.Errorf("accepted %q", raw)
+		}
 	}
-	s, err = Compose(subjects, "URL", 4000)
-	if err != nil || len(utf16.Encode([]rune(s))) > 4000 {
-		t.Fatalf("limit: %v", err)
+}
+
+func TestLengthLimitKeepsWholeItemsAndCountsEmoji(t *testing.T) {
+	raw := []byte(`{"features":["😀😀"],"fixes":["` + strings.Repeat("😀", 1990) + `"]}`)
+	got, err := render(raw, "URL", 4000)
+	if err != nil || got != "新機能・改善\n・😀😀\n\nほか1件はGitHubで確認できます。\n\nGitHubで見る: URL" || len(utf16.Encode([]rune(got))) > 4000 {
+		t.Fatalf("got %q, %v", got, err)
 	}
-	shown := strings.Count(s, "* feat:")
-	if !strings.HasSuffix(s, fmt.Sprintf("* ほか%d件はGitHubで確認できます\n", 500-shown)) || !strings.Contains(s, "* feat: 😀項目000\n") {
-		t.Fatal(s)
+	if _, err := render(raw, strings.Repeat("a", 4000), 4000); err == nil {
+		t.Fatal("accepted an oversized footer")
 	}
-	if _, err = Compose(subjects, strings.Repeat("x", 4000), 4000); err == nil {
-		t.Fatal("oversized header accepted")
+}
+
+func TestPrepareUsesBuildSnapshotsAndExcludesServerList(t *testing.T) {
+	repo := t.TempDir()
+	t.Chdir(repo)
+	git := func(args ...string) string {
+		t.Helper()
+		out, err := exec.Command("git", args...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %s, %v", args, out, err)
+		}
+		return strings.TrimSpace(string(out))
 	}
-	s, err = Compose([]string{"chore: C"}, "URL", 4000)
-	if err != nil || !strings.Contains(s, "変更はありません") {
-		t.Fatalf("%q %v", s, err)
+	write := func(path, value string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(value), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	commit := func() string {
+		t.Helper()
+		git("add", ".")
+		git("-c", "user.name=Test", "-c", "user.email=test@example.org", "-c", "commit.gpgsign=false", "commit", "-m", "hidden-subject")
+		return git("rev-parse", "HEAD")
+	}
+	git("init")
+	write("App/Screen.swift", "before\n")
+	write(knownServers, "hidden-server-A\n")
+	base := commit()
+	write(knownServers, "hidden-server-B\n")
+	onlyServers := commit()
+	dir := filepath.Join(t.TempDir(), "only-servers")
+	if err := prepare(base, onlyServers, dir); err != nil {
+		t.Fatal(err)
+	}
+	read := func(path string) string {
+		t.Helper()
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	if read(filepath.Join(dir, "files.txt")) != "" {
+		t.Fatal("known-servers triggered generation")
+	}
+	write("App/Screen.swift", "after\n")
+	write("FEATURES.md", "機能一覧\n")
+	head := commit()
+	write("App/Screen.swift", "uncommitted\n")
+	dir = filepath.Join(t.TempDir(), "mixed")
+	if err := prepare(base, head, dir); err != nil {
+		t.Fatal(err)
+	}
+	diff := read(filepath.Join(dir, "changes.diff"))
+	if !strings.Contains(diff, "-before\n+after") || !strings.Contains(diff, "機能一覧") || strings.Contains(diff, "hidden-") || strings.Contains(read(filepath.Join(dir, "files.txt")), knownServers) {
+		t.Fatalf("unexpected build diff: %s", diff)
+	}
+	for snapshot, expected := range map[string]string{"before": "before\n", "after": "after\n"} {
+		if read(filepath.Join(dir, snapshot, "App/Screen.swift")) != expected {
+			t.Fatal(snapshot)
+		}
+		if _, err := os.Stat(filepath.Join(dir, snapshot, knownServers)); !os.IsNotExist(err) {
+			t.Fatalf("%s contains server list: %v", snapshot, err)
+		}
 	}
 }

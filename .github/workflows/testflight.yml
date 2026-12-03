@@ -13,6 +13,7 @@
 # - secrets.APP_STORE_CONNECT_KEY_ID / APP_STORE_CONNECT_ISSUER_ID: App Store ConnectのAPIキーのIDと発行者ID
 # - secrets.APP_STORE_CONNECT_KEY: APIキーの.p8の中身
 # - secrets.DEVELOPMENT_CERTIFICATE_P12: 開発用の証明書と秘密鍵を書き出した.p12をbase64にしたもの
+# - secrets.OPENAI_API_KEY: What to Testを生成するOpenAI APIキー
 # - secrets.DEVELOPMENT_CERTIFICATE_PASSWORD: .p12のパスワード
 name: TestFlight
 
@@ -24,6 +25,10 @@ on:
 
 permissions: {}
 
+defaults:
+  run:
+    shell: bash
+
 concurrency:
   group: testflight
 
@@ -31,7 +36,7 @@ jobs:
   changed:
     name: Check whether main has changed
     # 前回の判定は、実行に記録されるSHA（github.sha）を上げたcommitとして使う。ほかのbranchから手で走らせるとそれがmainでなくなるため、mainからだけ走らせる
-    if: github.ref == 'refs/heads/main'
+    if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -60,7 +65,7 @@ jobs:
   test:
     name: Release test
     needs: changed
-    if: needs.changed.outputs.upload == 'true'
+    if: ${{ needs.changed.outputs.upload == 'true' }}
     permissions:
       contents: read # テストするcommitをcheckoutする
     uses: $/.github/workflows/release-test.yml
@@ -69,10 +74,79 @@ jobs:
       # 警告で上げるのを止めない。警告は、release-test.ymlの定時の実行で見つける
       warnings: ignore
 
+  notes:
+    name: Generate What to Test
+    needs: [changed, test]
+    runs-on: xcode-27
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      body: ${{ steps.notes.outputs.body }}
+    env:
+      LAST: ${{ needs.changed.outputs.last }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.25.x'
+          cache-dependency-path: Tools/go.sum
+
+      # 外部審査の都合で配布されなかった回も、前回の成功したアップロードとして差分の起点にする。
+      - name: Prepare build differences and settings paths
+        id: prepare
+        if: ${{ env.LAST != '' }}
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+        run: |
+          inputs="$RUNNER_TEMP/what-to-test-inputs"
+          Tools/run what-to-test prepare "$LAST" "$GITHUB_SHA" "$inputs"
+          if [ -s "$inputs/files.txt" ]; then
+            swift run --package-path Tools/TestFlightSettings settings-paths > "$inputs/settings-paths.txt"
+            echo 'generate=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Generate Japanese release notes
+        if: ${{ steps.prepare.outputs.generate == 'true' }}
+        uses: openai/codex-action@306c6a196a99dcc6582530c396a19d2672d5e9ec # v1.14
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          model: gpt-6.2-sol
+          effort: medium
+          sandbox: read-only
+          working-directory: ${{ runner.temp }}/what-to-test-inputs
+          prompt-file: ${{ github.workspace }}/Tools/internal/whattotest/prompt.txt
+          output-schema-file: ${{ github.workspace }}/Tools/internal/whattotest/schema.json
+          output-file: ${{ runner.temp }}/what-to-test.json
+
+      - name: Format What to Test
+        id: notes
+        env:
+          GENERATE: ${{ steps.prepare.outputs.generate }}
+        run: |
+          file="$RUNNER_TEMP/what-to-test.txt"
+          if [ -z "$LAST" ]; then
+            echo 'Sciaのベータ版です。' > "$file"
+          else
+            if [ "$GENERATE" != true ]; then
+              printf '%s' '{"features":[],"fixes":[]}' > "$RUNNER_TEMP/what-to-test.json"
+            fi
+            Tools/run what-to-test render "$RUNNER_TEMP/what-to-test.json" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$LAST...$GITHUB_SHA" > "$file"
+          fi
+          delimiter=$(uuidgen)
+          {
+            echo "body<<$delimiter"
+            cat "$file"
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
+
   upload:
     name: Archive and upload to TestFlight
-    needs: [changed, test]
-    if: needs.changed.outputs.upload == 'true'
+    needs: [changed, notes]
+    if: ${{ needs.changed.outputs.upload == 'true' }}
     # Xcode 27は、macOS 27の`xcode-27`のイメージにしか入っていない
     runs-on: xcode-27
     # ビルドの処理を待つ時間（最大40分）を、アーカイブとアップロードに足している
@@ -84,7 +158,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
-          # What to Testに、前に上げたcommitからの変更を並べるため
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -92,6 +165,13 @@ jobs:
           go-version: '1.25.x'
           cache-dependency-path: Tools/go.sum
       - run: git checkout -B main
+
+      - name: Write What to Test
+        env:
+          NOTES: ${{ needs.notes.outputs.body }}
+        run: |
+          test -n "$NOTES"
+          printf '%s' "$NOTES" > "$RUNNER_TEMP/what-to-test.txt"
 
       - name: Select Xcode
         run: sudo xcode-select -s /Applications/Xcode_27.2.app
@@ -128,20 +208,6 @@ jobs:
           ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
         run: make testflight APPLE_AUTH="-authenticationKeyPath $RUNNER_TEMP/AuthKey.p8 -authenticationKeyID $KEY_ID -authenticationKeyIssuerID $ISSUER_ID"
 
-      # 前に上げたcommitからの、使う人向けの変更（dev scopeのない feat・fix・perf）のcommitの件名を、比較ページのURLと件数のあとに並べる（Tools/run what-to-test）。
-      # 前に上げたcommitは、このworkflowの前の成功した実行のものなので、そのビルドを外部に出さなかった日（同じバージョンのほかのビルドが審査中だった日）の変更は、次のビルドのWhat to Testに入らない。
-      # 外部に出したビルドとcommitの対応はApp Store Connectに残らず、対応を残すにはリポジトリへの書き込みが要るため、これは受け入れている。
-      - name: Write What to Test
-        env:
-          LAST: ${{ needs.changed.outputs.last }}
-        run: |
-          if [ -z "$LAST" ]; then
-            echo 'Sciaのベータ版です。'
-          else
-            Tools/run what-to-test "$LAST" "$(git rev-parse HEAD)" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          fi > "$RUNNER_TEMP/what-to-test.txt"
-          cat "$RUNNER_TEMP/what-to-test.txt"
-
       - name: Submit to external testing
         env:
           APP_STORE_CONNECT_KEY_PATH: ${{ runner.temp }}/AuthKey.p8
@@ -152,7 +218,7 @@ jobs:
         run: make testflight-external
 
       - name: Remove signing keychain
-        if: always()
+        if: ${{ always() }}
         run: |
           security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
           rm -f "$RUNNER_TEMP/development.p12" "$RUNNER_TEMP/AuthKey.p8"

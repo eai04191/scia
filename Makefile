@@ -75,7 +75,7 @@ test-sim-guard:
 test-report-image-guard:
 	Tools/run report-image-guard --self-test
 
-## TestFlightのWhat to Testを書き出す部分（Tools/run what-to-test）の、件名の選び方と文字数の収め方のテスト
+## TestFlightのWhat to Testを書き出す部分（Tools/run what-to-test）の、生成に渡す差分と本文の文字数の収め方のテスト
 test-what-to-test:
 	Tools/run what-to-test --self-test
 
