@@ -13,6 +13,33 @@ struct BodyTextPreparerTests {
     private let width: CGFloat = 300
     private let emoji = CustomEmoji(shortcode: "blob", url: URL(string: "https://example.com/blob.gif")!, staticUrl: URL(string: "https://example.com/blob.png")!)
 
+    @Test func timelinePreparesUpcomingBodiesBeforeAndAfterScrolling() async throws {
+        let harness = try TimelineHarness()
+        defer { harness.tearDown() }
+        let statuses = StatusFactory.make(count: 100, startingAt: 1_000)
+        harness.setStatuses(statuses)
+
+        func upcomingBody() throws -> Status {
+            let last = try #require(harness.collectionView.indexPathsForVisibleItems.map(\.item).max())
+            return statuses[last + 1]
+        }
+        func expectPrepared(_ status: Status) async throws {
+            let controller = harness.viewController
+            let builder = controller.postContentBuilder
+            let preparer = try #require(builder.preparedBodies)
+            let renderer = builder.postBodyRenderer(of: status)
+            try await waitUntil {
+                preparer.prepared(for: status, translation: nil, renderer: renderer)?.layout != nil
+            }
+            let prepared = try #require(preparer.prepared(for: status, translation: nil, renderer: renderer))
+            #expect(prepared.text.isEqual(to: renderer.render(.status(status))))
+        }
+
+        try await expectPrepared(upcomingBody())
+        try harness.scroll(to: .status(statuses[60].id), at: .top)
+        try await expectPrepared(upcomingBody())
+    }
+
     private func builder(emojiImages: EmojiImageStore<UIImage> = .offline, preparer: BodyTextPreparer? = nil) -> PostContentBuilder {
         PostContentBuilder(tuning: AppDependencies.tuning, renderSettings: PostRenderSettings(settings: AppDependencies.settings), emojiImages: emojiImages, mediaImages: .offline, avatarImages: .offline, preparedBodies: preparer)
     }

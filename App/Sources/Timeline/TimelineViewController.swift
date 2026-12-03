@@ -137,8 +137,9 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         let dataSource = makeDataSource()
         // 中身の高さが変わらなくても、選択した投稿より上の行の高さが変わると、選択した投稿から下の高さが変わるので、並べ直すたびに測る。
         (collectionView as? TimelineCollectionView)?.onLayout = { [weak self] in
-            guard let self, threadFocusID != nil else { return }
-            updateBottomInset(layingOut: false)
+            guard let self else { return }
+            if threadFocusID != nil { updateBottomInset(layingOut: false) }
+            prepareBodiesAroundVisibleRows()
         }
         return dataSource
     }()
@@ -3208,7 +3209,6 @@ extension TimelineViewController: UICollectionViewDelegate {
 
     private func handleScroll(_ scrollView: UIScrollView) {
         checkOffsetLeap()
-        prepareBodiesAroundVisibleRows()
         if scrollView.isTracking {
             // 指が下へ動いていれば、内容は上の新しい投稿の方へ動く。
             let velocity = scrollView.panGestureRecognizer.velocity(in: scrollView).y
@@ -3461,8 +3461,6 @@ extension TimelineViewController: UICollectionViewDelegate {
     }
 
     func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
-        // 最初にスクロールする前にも、画面の前後の本文を先に作っておく。スクロールのたびに頼むだけでは、起動して最初に流した数行に間に合わない。
-        prepareBodiesAroundVisibleRows()
         if TimelineLoadTrigger.isApproachingEnd(displaying: indexPath.item, count: dataSource.snapshot().numberOfItems) {
             onApproachingEnd?()
         }
