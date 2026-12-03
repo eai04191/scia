@@ -60,7 +60,8 @@ struct PostContentConfiguration: UIContentConfiguration {
         [name, handle].compactMap(\.self)
     }
     /// 部品の並べ方。プリセットのレイアウトを、段の長さで長さにしたもの（docs/post-layout.md）。
-    var layoutNode: StackLayoutNode<PostLayoutPart> = PostLayout.standard.stackNode { CGFloat($0.value()) }
+    private static let defaultLayoutNode = PostLayout.standard.stackNode { CGFloat($0.value()) }
+    var layoutNode: StackLayoutNode<PostLayoutPart> = defaultLayoutNode
     var nameLayouts: TextLayoutCache?
     /// 投稿した人の名前。名前の行の書き方によらず、VoiceOverの、プロフィールを開く操作の名前に使う。
     var authorName: String

@@ -2830,7 +2830,9 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         if showsActionBar(itemID: itemID, shown: shown) {
             configuration.actionBar = actionBarContent(for: status, itemID: itemID, countFont: configuration.metrics.actionBarCountFont, canSelectText: Self.showsSelectableBody(configuration))
             // アクションバーを置かないレイアウトでアクションバーを開いたときは、一番下に出す。
-            builder.placeLayout(in: &configuration, placesActionBar: true)
+            if !builder.layout.parts.contains(.actionBar) {
+                builder.placeLayout(in: &configuration, placesActionBar: true)
+            }
             if let itemID {
                 configuration.onActionBarPress = { [weak self] item, button in self?.performActionBarItem(item, id: itemID, from: button) }
                 configuration.actionBarLongPressTarget = { [weak self] item in self?.actionBarLongPressTarget(for: item, id: itemID) }
