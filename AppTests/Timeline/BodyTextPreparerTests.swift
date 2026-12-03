@@ -44,7 +44,7 @@ struct BodyTextPreparerTests {
         PostContentBuilder(tuning: AppDependencies.tuning, renderSettings: PostRenderSettings(settings: AppDependencies.settings), emojiImages: emojiImages, mediaImages: .offline, avatarImages: .offline, preparedBodies: preparer)
     }
 
-    @Test func preparesEveryQueuedBodyWithItsOwnText() async throws {
+    @Test(arguments: [false, true]) func preparesEveryQueuedBodyWithItsOwnText(guessesLinkCardDirections: Bool) async throws {
         let preparer = BodyTextPreparer()
         let builder = builder(preparer: preparer)
         let statuses = StatusFactory.make(count: 12, startingAt: 1_000)
@@ -52,7 +52,7 @@ struct BodyTextPreparerTests {
             statuses,
             renderer: { builder.postBodyRenderer(of: $0, translation: $1) },
             geometry: geometry(of: label()), truncation: { _ in nil },
-            translation: { _ in nil }, guessesLinkCardDirections: false
+            translation: { _ in nil }, guessesLinkCardDirections: guessesLinkCardDirections
         )
         try await waitUntil {
             statuses.allSatisfy { preparer.prepared(for: $0, translation: nil, renderer: builder.postBodyRenderer(of: $0)) != nil }

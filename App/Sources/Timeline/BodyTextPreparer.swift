@@ -44,6 +44,7 @@ final class BodyTextPreparer {
         let renderer: RichTextRenderer
         let geometry: Geometry?
         let truncation: BodyTruncation?
+        var guessesDirections = false
     }
 
     /// メインスレッドの外で行う仕事。
@@ -208,7 +209,14 @@ final class BodyTextPreparer {
 
     private func nextWork(excluding running: Set<String>) -> Work? {
         guard let index = pending.firstIndex(where: { !running.contains($0.key) }) else { return nil }
-        return pending.remove(at: index)
+        var work = pending.remove(at: index)
+        if case .body(var request) = work,
+           let directionIndex = pending.firstIndex(where: { $0.key == "directions \(request.id)" }) {
+            pending.remove(at: directionIndex)
+            request.guessesDirections = true
+            work = .body(request)
+        }
+        return work
     }
 
     private func store(_ entry: sending Entry, for id: Status.ID) {
@@ -229,6 +237,9 @@ final class BodyTextPreparer {
         let text = request.renderer.render(richText)
         let layout = request.geometry.map {
             PreparedTextLayout(source: text, style: $0.style, width: $0.width, truncation: request.truncation)
+        }
+        if request.guessesDirections {
+            await guessLinkCardDirections(of: request.status)
         }
         return Entry(
             source: request.source,
