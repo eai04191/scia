@@ -13,6 +13,49 @@ import UIKit
 struct RichTextRendererTests {
     private let font = UIFont.preferredFont(forTextStyle: .body)
 
+    @Test func resolvedLanguagesFollowEveryInputAfterReuseAndEviction() {
+        let cases: [(GlyphLanguage, String?, [String], TextLanguages)] = [
+            (.automatic, nil, ["ko", "ja"], .init(cjk: "ko", other: "und")),
+            (.automatic, nil, ["ja", "ko"], .init(cjk: "ja", other: "und")),
+            (.korean, nil, ["ja", "ko"], .init(cjk: "ko", other: "und")),
+            (.korean, "ja", ["ja", "ko"], .init(cjk: "ja", other: "ja")),
+            (.korean, "bg", ["ja", "ko"], .init(cjk: "ko", other: "bg")),
+            (.korean, "en", ["ja", "ko"], .init(cjk: "ko", other: "und")),
+            (.automatic, "zh-TW", [], .init(cjk: "zh-Hant", other: "zh-TW")),
+            (.automatic, "", [], .init(cjk: "ja", other: "und")),
+        ]
+        func check() {
+            for (glyph, text, preferred, expected) in cases + cases.reversed() {
+                #expect(RichTextRenderer.resolvedLanguage(glyph, text: text, preferred: preferred) == expected)
+            }
+        }
+        check()
+        for index in 0..<130 {
+            _ = RichTextRenderer.resolvedLanguage(.automatic, text: "en-x-\(index)", preferred: [])
+        }
+        check()
+    }
+
+    @Test(.scratch) func rendererLanguageChangesWithSettingsAndExplicitOverride() {
+        let settings = AppSettings.isolated()
+        func renderedLanguage(_ explicit: TextLanguages? = nil, textLanguage: String? = nil) -> String? {
+            let renderer = RichTextRenderer(
+                font: font, textColor: .label, settings: settings,
+                text: AppearanceSource(settings: settings).text(AppearanceTexts.linkCardTitle),
+                emojiImages: .offline, language: explicit, textLanguage: textLanguage
+            )
+            return renderer.render(.plain("世界", emojis: [])).attribute(.languageIdentifier, at: 0, effectiveRange: nil) as? String
+        }
+        for _ in 0..<2 {
+            settings.appearance.glyphLanguage = .korean
+            #expect(renderedLanguage() == "ko")
+            #expect(renderedLanguage(textLanguage: "ja") == "ja")
+            #expect(renderedLanguage(.uniform("zh-Hant")) == "zh-Hant")
+            settings.appearance.glyphLanguage = .japanese
+            #expect(renderedLanguage() == "ja")
+        }
+    }
+
     private func emoji(_ shortcode: String) throws -> CustomEmoji {
         let url = try #require(URL(string: "https://example.social/emoji/\(shortcode).png"))
         return CustomEmoji(shortcode: shortcode, url: url, staticUrl: url)

@@ -5,6 +5,23 @@ import UIKit
 /// RichTextを、UILabelに渡せるNSAttributedStringにする。
 /// メインスレッドで作り、タイムラインの本文を先に作るときは、カスタム絵文字の画像をコピーしたもの（`withEmojiSnapshot`）をメインスレッドの外で使う。
 struct RichTextRenderer: Sendable {
+    private struct LanguageKey: Hashable {
+        let glyph: GlyphLanguage
+        let text: String?
+        let preferred: [String]
+    }
+
+    @MainActor private static var resolvedLanguages: [LanguageKey: TextLanguages] = [:]
+
+    @MainActor static func resolvedLanguage(_ glyph: GlyphLanguage, text: String?, preferred: [String]) -> TextLanguages {
+        let key = LanguageKey(glyph: glyph, text: text, preferred: preferred)
+        if let cached = resolvedLanguages[key] { return cached }
+        let result = glyph.languages(textLanguage: text, preferredLanguages: preferred)
+        if resolvedLanguages.count >= 128 { resolvedLanguages.removeAll(keepingCapacity: true) }
+        resolvedLanguages[key] = result
+        return result
+    }
+
     var font: UIFont
     var textColor: UIColor
     var secondaryColor: UIColor
@@ -115,7 +132,7 @@ struct RichTextRenderer: Sendable {
         textLanguage: String? = nil
     ) {
         let emojis = text.emojis
-        let language = language ?? (text.glyphLanguage ?? .automatic).languages(textLanguage: textLanguage, preferredLanguages: Locale.preferredLanguages)
+        let language = language ?? Self.resolvedLanguage(text.glyphLanguage ?? .automatic, text: textLanguage, preferred: Locale.preferredLanguages)
         self.init(
             font: font, textColor: textColor, settings: settings, paragraphSpacing: paragraphSpacing, lineSpacing: lineSpacing, indentPerLevel: indentPerLevel,
             quoteBarWidth: quoteBarWidth, emojiScale: emojis.customScale, unicodeEmojiScale: emojis.unicodeScale, emojiOnly: emojiOnly, showsCustomEmojis: emojis.showsCustom,
