@@ -13,6 +13,40 @@ import UIKit
 struct GlyphLanguageTests {
     private let account = Account(id: "1", username: "alice", acct: "alice", displayName: "日本語の名前", avatar: nil)
 
+    @Test func removingKanaClearsOnlyEditedParagraphFallbackAttributes() {
+        let text = NSMutableAttributedString(string: "𝕏の\n𝕏の", attributes: [.font: UIFont.systemFont(ofSize: 17)])
+        text.separateFallbackSymbols(in: NSRange(location: 0, length: text.length))
+        #expect(text.attribute(.fallbackSymbol, at: 0, effectiveRange: nil) as? Bool == true)
+        #expect(text.attribute(.fallbackSymbol, at: 4, effectiveRange: nil) as? Bool == true)
+
+        text.deleteCharacters(in: NSRange(location: 2, length: 1))
+        text.separateFallbackSymbols(in: NSRange(location: 2, length: 0))
+        #expect(text.attribute(.fallbackSymbol, at: 0, effectiveRange: nil) == nil)
+        #expect(text.attribute(.fallbackSymbol, at: 3, effectiveRange: nil) as? Bool == true)
+
+        text.insert(NSAttributedString(string: "の", attributes: [.font: UIFont.systemFont(ofSize: 17)]), at: 2)
+        text.separateFallbackSymbols(in: NSRange(location: 2, length: 1))
+        #expect(text.attribute(.fallbackSymbol, at: 0, effectiveRange: nil) as? Bool == true)
+        #expect(text.attribute(.fallbackSymbol, at: 4, effectiveRange: nil) as? Bool == true)
+    }
+
+    @Test(arguments: ["𝕏abc", "𝕏🦐", "한국어", ""])
+    func textWithoutCJKClearsInheritedFallbackAttributes(_ value: String) {
+        let text = NSMutableAttributedString(string: value, attributes: [.font: UIFont.systemFont(ofSize: 17), .fallbackSymbol: true])
+        text.separateFallbackSymbols(in: NSRange(location: 0, length: text.length))
+        text.enumerateAttribute(.fallbackSymbol, in: NSRange(location: 0, length: text.length)) { value, _, _ in
+            #expect(value == nil)
+        }
+    }
+
+    @Test(arguments: ["の", "葛\u{E0100}", "\u{20000}"])
+    func partialRangeStillSeparatesSymbolBeforeCJK(_ suffix: String) {
+        let text = NSMutableAttributedString(string: "𝕏" + suffix, attributes: [.font: UIFont.systemFont(ofSize: 17)])
+        text.separateFallbackSymbols(in: NSRange(location: 2, length: 1))
+        #expect(text.attribute(.fallbackSymbol, at: 0, effectiveRange: nil) as? Bool == true)
+        #expect(text.attribute(.fallbackSymbol, at: 2, effectiveRange: nil) == nil)
+    }
+
     private func controller(glyphLanguage: GlyphLanguage) throws -> TimelineViewController {
         let defaults = TestScratch.defaults("GlyphLanguageTests")
         let settings = AppSettings(defaults: defaults)

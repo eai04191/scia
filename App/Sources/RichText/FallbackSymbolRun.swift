@@ -19,6 +19,7 @@ extension NSMutableAttributedString {
         let location = min(range.location, length)
         let paragraphs = string.paragraphRange(for: NSRange(location: location, length: min(range.length, length - location)))
         removeAttribute(.fallbackSymbol, range: paragraphs)
+        guard string.substring(with: paragraphs).unicodeScalars.contains(where: Self.isCJK) else { return }
         // 標準の書体にない記号が続いている範囲。漢字かかなに行き当たったら属性を付ける。
         var symbols: NSRange?
         var next = paragraphs.location
