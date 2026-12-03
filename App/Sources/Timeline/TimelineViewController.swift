@@ -2644,6 +2644,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     func prepareBodiesAroundVisibleRows() {
         let visible = collectionView.indexPathsForVisibleItems.filter { $0.section == 0 }.map(\.item)
         guard let first = visible.min(), let last = visible.max() else { return }
+        let previous = preparedBodyRange
         if let geometry = collectionView.visibleCells.lazy.compactMap({ ($0.contentView as? PostContentView)?.bodyTextGeometry }).first,
            geometry != bodyTextGeometry {
             bodyTextGeometry = geometry
@@ -2653,10 +2654,10 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         guard preparedBodyRange != first...last else { return }
         preparedBodyRange = first...last
         let count = collectionView.numberOfItems(inSection: 0)
-        // 流している向きの先を先に作る。
-        let ahead = Array(min(last + 1, count)..<min(last + 1 + Self.preparedBodyRows, count))
-        let behind = Array(max(first - Self.preparedBodyRows, 0)..<first).reversed()
-        let rows = lastScrollDirection == .towardNewer ? Array(behind) + ahead : ahead + behind
+        let rows = TimelineTextPrefetch.indices(
+            visible: first...last, previous: previous, count: count,
+            distance: Self.preparedBodyRows, direction: lastScrollDirection
+        )
         var truncations: [Status.ID: BodyTruncation] = [:]
         let statuses = rows.compactMap { item -> Status? in
             guard let id = dataSource.itemIdentifier(for: IndexPath(item: item, section: 0)), let status = entries[id]?.postStatus else { return nil }
@@ -2664,8 +2665,12 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
             truncations[shown.id] = longBodyExpansion.truncation(forBodyOf: status, isThreadFocus: shown.id == threadFocusID, rule: bodyTruncationRule(for: status))
             return shown
         }
-        if viewIfLoaded?.window != nil {
-            translations?.request(((first...last).compactMap(shownStatus(atItem:)) + statuses).flatMap(translationSources(of:)))
+        if let translations, viewIfLoaded?.window != nil {
+            let nearby = TimelineTextPrefetch.indices(
+                visible: first...last, previous: nil, count: count,
+                distance: Self.preparedBodyRows, direction: lastScrollDirection
+            )
+            translations.request((Array(first...last) + nearby).compactMap(shownStatus(atItem:)).flatMap(translationSources(of:)))
         }
         // 本文を置かないレイアウトでは、先に作らない。
         guard settings.postLayout.parts.contains(.body) else { return }

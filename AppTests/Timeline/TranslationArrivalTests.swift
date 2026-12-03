@@ -16,9 +16,9 @@ struct TranslationArrivalTests {
         }
     }
 
-    private func statuses() -> [Status] {
+    private func statuses(count: Int = 40) -> [Status] {
         let account = Account(id: "1", username: "a", acct: "a", displayName: "A", avatar: nil)
-        return (0..<40).map { index in
+        return (0..<count).map { index in
             Status(
                 id: String(9_000 - index),
                 createdAt: Date(timeIntervalSince1970: 0),
@@ -28,6 +28,29 @@ struct TranslationArrivalTests {
                 language: "en",
                 url: nil
             )
+        }
+    }
+
+    @Test func fastScrollKeepsNearbyTranslationsPrepared() async throws {
+        let harness = try TimelineHarness()
+        defer { harness.tearDown() }
+        let all = statuses(count: 200)
+        harness.setStatuses(all)
+        try harness.scroll(to: .status(all[100].id), at: .top)
+        let visible = harness.collectionView.indexPathsForVisibleItems.map(\.item)
+        let first = try #require(visible.min())
+        let last = try #require(visible.max())
+        let scope = TaskScope()
+        defer { scope.close() }
+        let store = StatusTranslationStore(translator: ExpandingTranslator(), targetLanguage: "ja", strategy: .lowLatency, scope: scope, clock: TestClock(), applyInterval: { .zero })
+        store.setLanguages(["en"])
+        harness.viewController.translations = store
+        harness.viewController.preparedBodyRange = (first - 50)...(last - 50)
+        harness.viewController.prepareBodiesAroundVisibleRows()
+        harness.viewController.translations = nil
+        await scope.waitForRunning()
+        for index in (first - 12)...(last + 12) {
+            #expect(store.translation(for: TranslationSource(all[index])) != nil, "近隣の投稿\(index)が翻訳されていません")
         }
     }
 
