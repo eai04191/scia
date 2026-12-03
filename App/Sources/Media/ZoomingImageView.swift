@@ -234,7 +234,8 @@ final class ZoomingImageView: UIScrollView, UIScrollViewDelegate {
         imageView.isAccessibilityElement = true
         imageView.accessibilityTraits = .image
         addSubview(imageView)
-        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTapped(_:)))
+        let doubleTap = ZoomDoubleTap(target: self, action: #selector(doubleTapped(_:)))
+        doubleTap.imageView = imageView
         doubleTap.numberOfTapsRequired = 2
         addGestureRecognizer(doubleTap)
         let singleTap = UITapGestureRecognizer(target: self, action: #selector(singleTapped))
@@ -447,5 +448,19 @@ final class ZoomingImageView: UIScrollView, UIScrollViewDelegate {
         defer { runActionsAfterZoom() }
         guard fitScale > minimumZoomScale + 0.01, scale > minimumZoomScale + 0.01, abs(scale - fitScale) > 0.001, abs(scale - fitScale) <= fitScale * Self.fitSnapTolerance else { return }
         setZoomScale(fitScale, animated: true)
+    }
+}
+
+private final class ZoomDoubleTap: UITapGestureRecognizer {
+    weak var imageView: UIView?
+
+    // Live Textが画像上で認識するダブルタップにはズームを優先する。長押しはそのまま文字選択に使う。
+    override func shouldBeRequiredToFail(by otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        if let imageView, let tap = otherGestureRecognizer as? UITapGestureRecognizer,
+           tap.numberOfTapsRequired == 2, tap.numberOfTouchesRequired == 1,
+           tap.view?.isDescendant(of: imageView) == true {
+            return true
+        }
+        return super.shouldBeRequiredToFail(by: otherGestureRecognizer)
     }
 }

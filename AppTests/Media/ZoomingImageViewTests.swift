@@ -12,6 +12,25 @@ struct ZoomingImageViewTests {
         return UIGraphicsImageRenderer(size: CGSize(width: width, height: height), format: format).image { _ in }
     }
 
+    @Test func zoomTakesPriorityOverImageDoubleTapOnly() throws {
+        let view = ZoomingImageView(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
+        let zoom = try #require(view.gestureRecognizers?.compactMap { $0 as? UITapGestureRecognizer }.first { $0.numberOfTapsRequired == 2 })
+        let imageView = try #require(view.viewForZooming(in: view))
+        let overlay = UIView()
+        imageView.addSubview(overlay)
+        let tap = UITapGestureRecognizer()
+        overlay.addGestureRecognizer(tap)
+        #expect(!zoom.shouldBeRequiredToFail(by: tap))
+        tap.numberOfTapsRequired = 2
+        #expect(zoom.shouldBeRequiredToFail(by: tap))
+
+        let longPress = UILongPressGestureRecognizer()
+        overlay.addGestureRecognizer(longPress)
+        #expect(!zoom.shouldBeRequiredToFail(by: longPress))
+        view.addGestureRecognizer(tap)
+        #expect(!zoom.shouldBeRequiredToFail(by: tap))
+    }
+
     /// 画面の中央に見えている点の、画像の中での位置。
     private func visibleCenter(of view: ZoomingImageView) throws -> CGPoint {
         let frame = try #require(view.imageFrame)
