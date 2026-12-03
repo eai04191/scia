@@ -373,4 +373,103 @@ struct EmojiArrivalTests {
         let shown = label.layer.sublayers?.last?.sublayers ?? []
         #expect(shown.contains { $0.frame == bar && !$0.isHidden && $0.opacity == 1 }, "動いている間に、引用の縦線を見せていません")
     }
+
+    @Test func hiddenTimelineRefreshesPreparedCellWhenShown() async throws {
+        let emoji = try emoji("wide")
+        let png = try widePNG()
+        let gate = Gate()
+        defer { gate.open() }
+        let store = EmojiImageStore<UIImage> { _ in
+            try await gate.wait()
+            return png
+        }
+        let harness = try TimelineHarness(emojiImages: store)
+        defer { harness.tearDown() }
+        let base = try #require(StatusFactory.make(count: 1, startingAt: 1_000).first)
+        let status = Status(id: base.id, createdAt: base.createdAt, account: base.account, content: "<p>:wide:</p>", spoilerText: "", url: nil, emojis: [emoji])
+        harness.setStatuses([status])
+        harness.window.layoutIfNeeded()
+        let id = TimelineEntry.status(status).id
+        func shownImage() -> UIImage? {
+            guard let view = harness.viewController.cell(for: id)?.contentView as? PostContentView,
+                  let content = view.configuration as? PostContentConfiguration,
+                  content.body.length > 0 else { return nil }
+            return (content.body.attribute(.attachment, at: 0, effectiveRange: nil) as? NSTextAttachment)?.image
+        }
+        #expect(shownImage() === RichTextRenderer.emojiPlaceholder)
+        try await waitUntil { gate.waiterCount >= 1 }
+        let observer = NSObject()
+        var delivered = false
+        store.addListener(owner: observer) { urls in
+            if urls.contains(emoji.staticUrl) { delivered = true }
+        }
+        harness.navigation.pushViewController(UIViewController(), animated: false)
+        harness.window.layoutIfNeeded()
+        try await waitUntil { harness.viewController.viewIfLoaded?.window == nil }
+        gate.open()
+        try await waitUntil { delivered }
+
+        harness.navigation.popViewController(animated: false)
+        harness.window.layoutIfNeeded()
+
+        try await waitUntil { shownImage().map { $0 !== RichTextRenderer.emojiPlaceholder } == true }
+        let image = try #require(shownImage())
+        #expect(image.size.width > image.size.height)
+        withExtendedLifetime(observer) {}
+    }
+
+    @Test(arguments: [false, true])
+    func offscreenRowUsesCurrentEmojiStateWhenShown(fails: Bool) async throws {
+        let emoji = try emoji("wide")
+        let png = try widePNG()
+        let gate = Gate()
+        defer { gate.open() }
+        let store = EmojiImageStore<UIImage> { _ in
+            try await gate.wait()
+            if fails { throw URLError(.notConnectedToInternet) }
+            return png
+        }
+        let harness = try TimelineHarness(emojiImages: store)
+        defer { harness.tearDown() }
+        let body = "<p>前 " + String(repeating: ":wide: ", count: 12) + "後</p>"
+        let statuses = StatusFactory.make(count: 40, startingAt: 1_000).map { base in
+            Status(id: base.id, createdAt: base.createdAt, account: base.account, content: body, spoilerText: "", url: nil, emojis: [emoji])
+        }
+        harness.setStatuses(statuses)
+        harness.window.layoutIfNeeded()
+        let first = try #require(statuses.first)
+        let last = try #require(statuses.last)
+        let firstID = TimelineEntry.status(first).id
+        let lastID = TimelineEntry.status(last).id
+        try harness.scroll(to: lastID, at: .top)
+        let placeholderHeight = try #require(harness.visibleCell(of: lastID)?.contentView.bounds.height)
+        try harness.scroll(to: firstID, at: .top)
+        #expect(harness.viewController.cell(for: lastID) == nil)
+        let before = try #require(harness.windowMinY(of: firstID))
+        func hasCurrentEmoji(_ id: TimelineViewController.ItemID) -> Bool {
+            guard let view = harness.viewController.cell(for: id)?.contentView as? PostContentView,
+                  let configuration = view.configuration as? PostContentConfiguration else { return false }
+            if fails { return configuration.body.string.contains(":wide:") }
+            var loaded = false
+            configuration.body.enumerateAttribute(.attachment, in: NSRange(location: 0, length: configuration.body.length)) { value, _, _ in
+                if let attachment = value as? NSTextAttachment, let image = attachment.image {
+                    loaded = image !== RichTextRenderer.emojiPlaceholder && image.size.width > image.size.height
+                }
+            }
+            return loaded
+        }
+        try await waitUntil { gate.waiterCount >= 1 }
+        #expect(!hasCurrentEmoji(firstID))
+        gate.open()
+        try await waitUntil { hasCurrentEmoji(firstID) }
+        harness.window.layoutIfNeeded()
+        #expect(abs(try #require(harness.windowMinY(of: firstID)) - before) <= 1)
+
+        try harness.scroll(to: lastID, at: .top)
+
+        #expect(hasCurrentEmoji(lastID))
+        let content = try #require(harness.visibleCell(of: lastID)?.contentView as? PostContentView)
+        #expect(content.bounds.height > placeholderHeight)
+        #expect(abs(content.bounds.height - content.fittingHeight(width: content.bounds.width)) <= 1)
+    }
 }

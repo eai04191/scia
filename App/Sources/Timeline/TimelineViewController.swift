@@ -144,15 +144,11 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         return dataSource
     }()
     private var entries: [ItemID: TimelineEntry] = [:] {
-        didSet {
-            emojiURLIndex = nil
-            notificationIDs = nil
-        }
+        didSet { notificationIDs = nil }
     }
     private var notificationIDs: [ItemID]?
-    /// 絵文字の画像のURLから、それを描く行を引く。画像が届くたびに全部の行の絵文字を集め直さないため、行か引用元の変更が変わったときだけ作り直す。
-    /// 絵文字ピッカーを流す間は、ほぼ毎フレーム画像が届き、そのたびに集め直すと、行の数に比例してメインスレッドを使っていた。
-    private var emojiURLIndex: [URL: [ItemID]]?
+    /// 画面外の先読み済みセルも含む。再利用待ちのセルは、画像到着時にcollectionViewへ問い合わせて除く。
+    private let registeredCells = NSHashTable<TimelineCell>.weakObjects()
     /// メニューを開いている間に届いたアバターを、メニューを組み直さずに差し替える。
     let contextMenuIcons = ContextMenuIconSwapper()
     /// 行を触れた位置。行のタップの処理は選択した位置を受け取らないため、タップでメニューを出す位置にする。
@@ -293,9 +289,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     /// ブロックかミュートしている人の引用元のうち、選択して開いたもの。
     var quoteReveals = QuoteReveals()
     /// 引用元の、受け取ったあとの変化。セッションがほかの画面とそろえる。
-    var quoteSourceChanges = QuoteSourceChanges() {
-        didSet { emojiURLIndex = nil }
-    }
+    var quoteSourceChanges = QuoteSourceChanges()
     /// 投票する前に選んでいる選択肢と、結果を見ると選んだ投票、送っている途中の投票。
     var pollChoices = PollChoices()
     /// 投票の「投票」が選択されたときに、選んだ選択肢と、選択した投稿（ブーストならブーストした投稿）を渡して呼ぶ。
@@ -320,7 +314,6 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     var localReactionEmojis: [String: CustomEmoji] = [:] {
         didSet {
             guard localReactionEmojis != oldValue else { return }
-            emojiURLIndex = nil
             guard isViewLoaded else { return }
             reconfigure(Set(displayedItemIDs.filter { status(for: $0)?.displayed.emojiReactions.contains { $0.emoji.url == nil && $0.emoji.isCustom } == true }))
         }
@@ -655,7 +648,6 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     }
 
     private func applySettingsChange() {
-        emojiURLIndex = nil
         if isAppearancePreview {
             applyPreviewSettingsChange()
             return
@@ -746,17 +738,14 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     }
 
     private func emojiImagesDidLoad(_ urls: Set<URL>) {
-        let index = emojiURLIndex ?? makeEmojiURLIndex()
-        emojiURLIndex = index
-        // 索引は`entries`から作るので、並びにない行も入る。並びにある行だけを再描画する。
-        let ids = Set(urls.flatMap { index[$0] ?? [] }).filter { dataSource.indexPath(for: $0) != nil }
-        reconfigureWhenShown(ids) { reconfigureShiftingRowsBelow($0, duration: tuning.value(of: TuningCatalog.customEmojiArrivalDuration)) }
+        reconfigureWhenShown(itemsUsingEmojis(urls)) { reconfigureShiftingRowsBelow($0, duration: tuning.value(of: TuningCatalog.customEmojiArrivalDuration)) }
     }
 
-    private func makeEmojiURLIndex() -> [URL: [ItemID]] {
-        var index: [URL: [ItemID]] = [:]
+    private func itemsUsingEmojis(_ arrived: Set<URL>) -> Set<ItemID> {
+        var ids: Set<ItemID> = []
         let accountEmojis: (Account) -> [CustomEmoji] = { [unowned self] in userDisplay(of: $0).emojis }
-        for (id, entry) in entries {
+        for cell in registeredCells.allObjects {
+            guard let id = cell.itemID, self.cell(for: id) === cell, let entry = entries[id] else { continue }
             let urls: Set<URL> = switch entry {
             case .status(let status), .pinned(let status): Self.emojiURLs(of: status, quoteSources: quoteSourceChanges, localReactionEmojis: localReactionEmojis, accountEmojis: accountEmojis)
             case .notification(let notification): Self.emojiURLs(of: notification, quoteSources: quoteSourceChanges, localReactionEmojis: localReactionEmojis, accountEmojis: accountEmojis)
@@ -764,11 +753,9 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
             case .notificationRequest(let request): Self.imageURLs(of: accountEmojis(request.account))
             case .gap, .unreadable, .search: []
             }
-            for url in urls {
-                index[url, default: []].append(id)
-            }
+            if !urls.isDisjoint(with: arrived) { ids.insert(id) }
         }
-        return index
+        return ids
     }
 
     /// 行の中身を、同じセルのまま動かさずに再描画し、高さが変わって位置がずれた見えている行と区切り線を、元の位置から新しい位置へ動かしてつなぐ。
@@ -1927,7 +1914,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         entries.values.mention(withURL: url)
     }
 
-    /// 要素の行。画面の外にあればnil。
+    /// 要素の行。表示中か先読みで準備済みのセルがなければnil。
     func cell(for id: ItemID) -> UICollectionViewCell? {
         dataSource.indexPath(for: id).flatMap(collectionView.cellForItem(at:))
     }
@@ -2457,6 +2444,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     private func makeDataSource() -> UICollectionViewDiffableDataSource<Section, ItemID> {
         let registration = UICollectionView.CellRegistration<TimelineCell, ItemID> { [weak self] cell, _, id in
             guard let self, let entry = self.entries[id] else { return }
+            registeredCells.add(cell)
             // 別の行を出し始めたセルは、中身を動きの外で並べる。Macでウインドウの幅を変えたときのように、タイムラインが動きの中で並べ直すと、
             // 初めて画面に入った行の写真やボタンまで動きに乗り、大きさ0の左上から滑ってきて見えるため。
             // 同じ行の再描画（リンクカードが届いたときなど）は、これまでどおり呼んだ側の動きに任せる。
