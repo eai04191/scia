@@ -107,7 +107,12 @@ final class StreamingStatusPullView: UIView {
     private func layoutInScrollView() {
         guard let scrollView = superview as? UIScrollView else { return }
         let pulled = -(scrollView.contentOffset.y + scrollView.adjustedContentInset.top)
-        if alpha == 0, pulled > 0 {
+        guard pulled > 0 else {
+            alpha = 0
+            accessibilityElementsHidden = true
+            return
+        }
+        if alpha == 0 {
             // 流速は時間とともに減り、読み終えた時刻に日付を添えるかは今日かどうかで決まるため、見え始めるたびに作り直す。
             updateText()
         }
