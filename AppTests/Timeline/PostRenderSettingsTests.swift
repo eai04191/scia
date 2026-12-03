@@ -7,6 +7,34 @@ import UIKit
 @Suite(.scratch, .failureState)
 @MainActor
 struct PostRenderSettingsTests {
+    @Test func bodyLayoutCacheFollowsEditsAndThreadFocus() throws {
+        let settings = AppSettings.isolated()
+        let cache = PostRenderSettings(settings: settings)
+        let builder = PostContentBuilder(tuning: TuningStore(defaults: nil), renderSettings: cache, emojiImages: .offline, mediaImages: .offline, avatarImages: .offline)
+        let controller = TimelineViewController(settings: settings, refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
+        let status = try #require(StatusFactory.make(count: 1, startingAt: 100).first)
+        _ = cache.read()
+        _ = controller.bodyTruncationRule(for: status)
+
+        settings.postLayout = PostLayout(root: .stack(PostLayout.Stack(axis: .vertical, children: [
+            PostLayout.Child(.part(.body), lineLimit: LayoutLineLimit(threshold: 7, truncatedLines: 3, ending: .ellipsis), inlineGap: .length(19), leadingInline: [.part(.translationMark)]),
+            .part(.time),
+        ])))
+        #expect(controller.bodyTruncationRule(for: status) == BodyTruncation(threshold: 7, lines: 3))
+        let renderer = builder.postBodyRenderer(of: status, isTranslating: true)
+        #expect(renderer.marksTranslation)
+        #expect(renderer.translationMarkGap == 19)
+
+        settings.appearance.revealsAllPartsInThread = true
+        controller.threadFocusID = status.id
+        #expect(controller.bodyTruncationRule(for: status) == BodyTruncation(threshold: 32, lines: 15))
+        controller.threadFocusID = nil
+
+        settings.postLayout = settings.postLayout.removing([.body])
+        #expect(controller.bodyTruncationRule(for: status) == nil)
+        #expect(!builder.postBodyRenderer(of: status, isTranslating: true).marksTranslation)
+    }
+
     private static func margins(_ settings: AppSettings) -> NSDirectionalEdgeInsets {
         PostRenderSettings.Values.margins(PostPartAppearance.Row(AppearanceSource(settings: settings)))
     }

@@ -383,7 +383,10 @@ struct PostContentBuilder {
 
     /// 本文のインラインの子の並び。インラインの子を置いていなければnil。
     private var bodyInlineItem: InlineItem<PostLayoutPart>? {
-        layout.child(of: .body).flatMap { InlineItem($0, spacing: spacing) }
+        if let layoutOverride {
+            return layoutOverride.child(of: .body).flatMap { InlineItem($0, spacing: spacing) }
+        }
+        return values.bodyInlineItem
     }
 
     /// `part`に、文字のコンテナにつなぐ中身があるか。

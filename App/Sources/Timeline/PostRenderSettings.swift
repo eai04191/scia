@@ -39,6 +39,8 @@ final class PostRenderSettings {
         let global: GlobalAppearance
         /// 投稿の行のレイアウト（docs/post-layout.md）。
         let layout: PostLayout
+        let bodyLineLimit: LayoutLineLimit
+        let bodyInlineItem: InlineItem<PostLayoutPart>?
         /// レイアウトの間隔の段の長さ。
         let spacing: [SpacingScale.Level: Double]
         let typography: PostTypography
@@ -52,7 +54,12 @@ final class PostRenderSettings {
             account = AccountRowAppearance(source)
             global = GlobalAppearance(source)
             layout = settings.postLayout
-            spacing = Dictionary(uniqueKeysWithValues: SpacingScale.Level.allCases.map { ($0, settings.layoutSpacing($0)) })
+            bodyLineLimit = layout.lineLimit(of: .body)
+            let spacing = Dictionary(uniqueKeysWithValues: SpacingScale.Level.allCases.map { ($0, settings.layoutSpacing($0)) })
+            self.spacing = spacing
+            bodyInlineItem = layout.child(of: .body).flatMap { child in
+                InlineItem(child, spacing: { CGFloat(spacing[$0] ?? $0.value()) })
+            }
             typography = PostTypography(post: post, quote: quote, notification: notification)
             rowMargins = Self.margins(post.row)
         }

@@ -3051,9 +3051,16 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
 
     /// `status`の行の、長い本文を切る行数。行のレイアウトの本文の指定で決める（docs/text-container.mdの「文字のコンテナ」）。
     func bodyTruncationRule(for status: Status) -> BodyTruncation? {
-        let limit = baseLayout(for: status).lineLimit(of: .body)
+        let limit: LayoutLineLimit
+        if settings.appearance.revealsAllPartsInThread, let threadFocusID, status.displayed.id == threadFocusID {
+            limit = Self.focusBodyLineLimit
+        } else {
+            limit = renderValues.bodyLineLimit
+        }
         return BodyTruncation(threshold: limit.threshold, lines: limit.truncatedLines)
     }
+
+    private static let focusBodyLineLimit = PostLayout.standard.lineLimit(of: .body)
 
     /// 引用とXの投稿のカードの、長い本文を切る行数。引用のレイアウトの本文の指定で決める。
     var quoteBodyTruncationRule: BodyTruncation? {
