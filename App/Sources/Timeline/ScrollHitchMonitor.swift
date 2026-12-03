@@ -1,5 +1,5 @@
-import QuartzCore
 import SciaCore
+import UIKit
 
 /// スクロールしている間だけ画面の更新ごとに呼ばれ、落ちたフレームを数える。違和感レポートで、どのスクロールがカクついたかを見分けるために使う。
 /// 常に動かすと、ProMotionの端末で画面を最高のリフレッシュレートに保ち続けて電池を使うため、スクロールの間に限る。
@@ -8,21 +8,34 @@ import SciaCore
 final class ScrollHitchMonitor {
     private var link: CADisplayLink?
     private var ledger = FrameWorkLedger()
+    private weak var overlay: ScrollHitchOverlayView?
 
-    func start() {
+    isolated deinit {
+        _ = finish()
+    }
+
+    func start(in window: UIWindow?) {
         link?.invalidate()
         ledger = FrameWorkLedger()
+        overlay = window.flatMap { ScrollHitchOverlay.view(in: $0) }
+        overlay?.begin(self)
         let target = DisplayLinkTarget { [weak self] link in
             guard let self else {
                 link.invalidate()
                 return
             }
-            ledger.frame(timestamp: link.timestamp, targetTimestamp: link.targetTimestamp)
+            recordFrame(timestamp: link.timestamp, targetTimestamp: link.targetTimestamp)
         }
         let link = CADisplayLink(target: target, selector: #selector(DisplayLinkTarget.tick(_:)))
         link.add(to: .main, forMode: .common)
         self.link = link
         FrameWork.monitor = self
+    }
+
+    func recordFrame(timestamp: Double, targetTimestamp: Double) {
+        guard link != nil else { return }
+        ledger.frame(timestamp: timestamp, targetTimestamp: targetTimestamp)
+        overlay?.update(timestamp: timestamp, targetTimestamp: targetTimestamp, from: self)
     }
 
     func stop() -> HitchCounter.Summary {
@@ -31,6 +44,8 @@ final class ScrollHitchMonitor {
 
     /// 止めて、落ちたフレームの数と、落ちたフレームに使った処理の集計を返す。
     func finish() -> (summary: HitchCounter.Summary, work: FrameWorkTally) {
+        if link != nil { overlay?.finish(from: self) }
+        overlay = nil
         link?.invalidate()
         link = nil
         if FrameWork.monitor === self {

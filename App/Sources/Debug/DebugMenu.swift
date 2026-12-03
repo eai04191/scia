@@ -46,6 +46,24 @@ extension UIViewController {
                     },
                 ])
             },
+            UIDeferredMenuElement.uncached { [weak self] completion in
+                guard let window = self?.view.window else {
+                    completion([])
+                    return
+                }
+                let overlay = ScrollHitchOverlay.view(in: window)
+                let shown = overlay.map { !$0.isHidden } ?? false
+                completion([
+                    UIAction(title: ScrollHitchTexts.menuTitle, image: UIImage(systemName: "waveform.path"), state: shown ? .on : .off) { [weak window] _ in
+                        guard let window else { return }
+                        ScrollHitchOverlay.setShown(!shown, in: window)
+                    },
+                    UIAction(title: ScrollHitchTexts.resetTitle, image: UIImage(systemName: "arrow.counterclockwise"), attributes: overlay == nil ? .disabled : []) { [weak window] _ in
+                        guard let window else { return }
+                        ScrollHitchOverlay.view(in: window)?.reset()
+                    },
+                ])
+            },
             UIDeferredMenuElement.uncached { completion in
                 let developerMode = AppDependencies.developerMode
                 completion([

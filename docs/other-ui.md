@@ -138,3 +138,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - ハンドルしかない一覧では`UserDisplayLoader`で共有モデルを取得する。独自のアカウントキャッシュは持たず、未取得の元情報の通信と取消を画面の`TaskScope`で管理する。取得処理には`AccountSession.resolveUserDisplayAccount(acct:sharesRequests:)`へ`sharesRequests: false`を渡す。共有キャッシュの検索を待つと行の取り消しが検索へ伝わらないため、行の通信は共有しない。
 - 選択画像は`SettingsStore.userDisplayImageDirectory`に置く。テストでは一時ディレクトリを渡す。アバターの読み込みは`ImageStores.avatars`を使う。
 - `UserAvatarSymbol`は自分用アバターに選べるアイコンと表示名を持つ。画像の描画は各UIで行い、`UserDisplayStore.save`の`imageData`に渡す。
+
+## スクロールの計測
+
+- スクロールの累計hitchと操作時間は`ScrollHitchAccumulator`で集計し、表示文言は`ScrollHitchTexts`から読む。時刻はUI側の単調増加する時計から渡す。

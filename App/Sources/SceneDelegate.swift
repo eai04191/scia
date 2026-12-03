@@ -248,6 +248,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         session?.enterForeground()
     }
 
+    func sceneWillResignActive(_ scene: UIScene) {
+        if let window { ScrollHitchOverlay.view(in: window)?.pause() }
+    }
+
     func sceneDidEnterBackground(_ scene: UIScene) {
         logger.info("scene didEnterBackground")
         UserAction.enterBackground.record()

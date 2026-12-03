@@ -563,7 +563,7 @@ class PalettePickerView: UIView, UIInputViewAudioFeedback {
         // 移る間の落ちたフレームも、指のスクロールと同じく数える。動かないときは、終わりの通知が来ない。
         if y != start {
             scrollStart = (start, mediaTime(), names.sectionJumpScreen)
-            scrollHitches.start()
+            scrollHitches.start(in: collectionView.window)
         }
         setSelectedSection(index)
     }
@@ -647,7 +647,7 @@ extension PalettePickerView: UICollectionViewDelegate {
         // 慣性で動いている途中で触れると、前のスクロールは止まりの通知を受けずに終わるため、ここで記録する。
         recordScroll()
         scrollStart = (scrollView.contentOffset.y, mediaTime(), names.scrollScreen)
-        scrollHitches.start()
+        scrollHitches.start(in: collectionView.window)
     }
 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {

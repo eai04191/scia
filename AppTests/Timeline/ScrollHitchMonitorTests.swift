@@ -10,7 +10,7 @@ struct ScrollHitchMonitorTests {
         weak var observed: ScrollHitchMonitor?
         do {
             let monitor = ScrollHitchMonitor()
-            monitor.start()
+            monitor.start(in: nil)
             observed = monitor
         }
         #expect(observed == nil)

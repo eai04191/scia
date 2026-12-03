@@ -368,7 +368,7 @@ extension SessionController {
     private func autoScroll(_ pace: AutoScrollPace, in list: UICollectionView) {
         debugScrollTicker?.stop()
         _ = debugScrollHitches.stop()
-        debugScrollHitches.start()
+        debugScrollHitches.start(in: list.window)
         let startedAt = AppDependencies.mediaTime()
         let label = "\(settings.appearance.mediaArrangement.rawValue) tilts=\(settings.appearance.tiltsStackedPhotos)"
         let (distance, speed, rowRate, duration): (CGFloat, CGFloat, Double?, Double) = switch pace {

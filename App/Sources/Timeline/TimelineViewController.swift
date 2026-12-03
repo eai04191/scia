@@ -3275,7 +3275,7 @@ extension TimelineViewController: UICollectionViewDelegate {
         // 慣性で動いている途中で触れると、前のスクロールは止まりの通知を受けずに終わるため、ここで記録する。
         recordScroll()
         scrollStart = (scrollView.contentOffset.y, mediaTime())
-        scrollHitches.start()
+        scrollHitches.start(in: scrollView.window)
     }
 
     /// スクロールの途中で新着の挿入などにより位置を補正すると、補正の分も動いた量に入る。

@@ -56,6 +56,7 @@ struct AboutSettingsView: View {
         guard developerMode.registerTap() else { return }
         if !developerMode.isEnabled {
             HitAreaOverlay.hideAll()
+            ScrollHitchOverlay.hideAll()
         }
         showsDeveloperModeChanged = true
     }
