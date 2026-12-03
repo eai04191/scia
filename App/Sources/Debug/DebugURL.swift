@@ -124,7 +124,8 @@ enum DebugURL: Equatable {
     case holdArrivals(Bool)
     /// `scia-debug://autoscroll?distance=<pt>&speed=<pt/秒>`。選んでいるタブのタイムラインを、決まった速さで決まった距離だけ動かす。distanceが負なら上へ戻す。
     /// 指で操作できない検証用の実機で、スクロールの重さ（hitch）を同じ条件で測るため。慣性のない一定の速さで動かすので、指のスクロールとは動きが違う。
-    case autoScroll(distance: CGFloat, speed: CGFloat)
+    /// `rate=<件/秒>&duration=<秒>`で行数による速さを指定し、`preload=<件数>`でホームの古い投稿を先に読む。
+    case autoScroll(AutoScrollPace, preload: Int?)
     /// `scia-debug://emoji-palette/section?index=<n>`。開いている絵文字ピッカーで、n番目（0から。負なら後ろから）のグループのボタンを選択したのと同じく移る。
     /// 指で操作できない検証用の実機で、遠くのグループへ移るときの重さ（hitch）を同じ条件で測るため。
     case emojiPaletteSection(index: Int)
@@ -445,10 +446,16 @@ enum DebugURL: Equatable {
     }
 
     private static func autoScroll(_ url: URL) -> DebugURL? {
-        guard let distance = query("distance", in: url).flatMap(Double.init),
-              let speed = Double(query("speed", in: url) ?? "2000"), speed > 0
+        let preload = query("preload", in: url).flatMap(Int.init)
+        if let value = query("preload", in: url), Int(value).map({ $0 > 0 }) != true { return nil }
+        if let rate = query("rate", in: url).flatMap(Double.init), rate.isFinite, rate > 0,
+           let duration = query("duration", in: url).flatMap(Double.init), duration.isFinite, duration > 0, rate * duration < Double(Int.max) / 2 {
+            return .autoScroll(.rows(perSecond: rate, duration: duration), preload: preload)
+        }
+        guard let distance = query("distance", in: url).flatMap(Double.init), distance.isFinite,
+              let speed = Double(query("speed", in: url) ?? "2000"), speed.isFinite, speed > 0, speed < Double(Int.max)
         else { return nil }
-        return .autoScroll(distance: distance, speed: speed)
+        return .autoScroll(.points(distance: distance, speed: speed), preload: preload)
     }
 
     private static func emojiReaction(_ url: URL) -> DebugURL? {
@@ -460,5 +467,12 @@ enum DebugURL: Equatable {
         guard let index = Int(query("index", in: url) ?? "0"), index >= 0 else { return nil }
         return .viewer(index: index)
     }
+}
+/// 自動スクロールの速さの決め方。
+enum AutoScrollPace: Equatable {
+    /// 決まった距離を、決まった速さ（pt/秒）で動かす。距離が負なら上へ。
+    case points(distance: CGFloat, speed: CGFloat)
+    /// 決まった秒数、1秒に決まった件数ずつ下へ動かす。
+    case rows(perSecond: Double, duration: Double)
 }
 #endif

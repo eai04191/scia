@@ -873,6 +873,32 @@ extension FeedTimelineModel {
         handle(error, during: operation) { _ in }
     }
 
+    /// 古い投稿を指定件数まで読み込む。通信の失敗や末尾への到達で件数を満たさなければfalseを返し、計測を始めない。
+    public func debugPreload(_ count: Int, completion: @escaping @MainActor (Bool) -> Void) {
+        run(.action) { model in
+            do {
+                while model.store.statuses.count < count, !model.store.reachedEnd {
+                    if model.store.isLoading {
+                        try await model.clock.sleep(for: .milliseconds(50))
+                        continue
+                    }
+                    let oldest = model.store.state.oldestLoadedID
+                    guard try await model.store.loadOlder() != nil else { break }
+                    guard model.store.state.oldestLoadedID != oldest else { break }
+                }
+            } catch {
+                guard !Task.isCancelled, !model.isStopped else { return }
+                model.handle(error, during: "debug preload") { _ in }
+                completion(false)
+                return
+            }
+            guard !Task.isCancelled, !model.isStopped else { return }
+            model.showEntries(cause: .background)
+            model.logger.info("debug preload done count=\(model.store.statuses.count, privacy: .public)")
+            completion(count > 0 && model.store.statuses.count >= count)
+        }
+    }
+
     /// 最新の投稿を`count`件忘れてから再接続し、実データで補完とギャップを起こす。
     public func debugForgetNewestAndReconnect(_ count: Int) {
         logger.info("debug forget newest count=\(count, privacy: .public)")

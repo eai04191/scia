@@ -1,5 +1,6 @@
 #if DEBUG
 import os
+import Synchronization
 import SciaCore
 import UIKit
 
@@ -34,6 +35,11 @@ enum DummyServer {
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         // 最初のページ以外（古い方と新しい方を読むとき）は空にする。
         let isFirstPage = !query.contains { ["max_id", "min_id", "since_id"].contains($0.name) }
+        if path == "/api/v1/timelines/home", let maxID = query.first(where: { $0.name == "max_id" })?.value,
+           let page = endlessOlderPage(below: maxID, limit: query.first { $0.name == "limit" }?.value) {
+            let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"]) ?? HTTPURLResponse()
+            return (page, response)
+        }
         let body: Data? = switch (request.httpMethod ?? "GET", path) {
         // ローカルと連合も、タブを開いたときに空振りしないよう、ホームと同じ投稿を返す。
         case ("GET", "/api/v1/timelines/home"), ("GET", "/api/v1/timelines/public"): isFirstPage ? Content.home : Data("[]".utf8)
@@ -63,6 +69,44 @@ enum DummyServer {
         let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": "application/json"])
             ?? HTTPURLResponse()
         return (body ?? Data(#"{"error":"Record not found"}"#.utf8), response)
+    }
+
+    /// 計測のブランチだけ。Documents/DebugInject/older.jsonがあれば、ホームの古い方のページを限りなく返す。
+    /// 中の投稿を順に型にして、IDと日時を`max_id`より古いものに付け替える。
+    private static let olderTemplates = Mutex<[Data]?>(nil)
+
+    private static func endlessOlderPage(below maxID: String, limit: String?) -> Data? {
+        let file = URL.documentsDirectory.appending(path: "DebugInject").appending(path: "older.json")
+        // 見本のファイルは最初に1回だけ読み、投稿ごとに分けて持つ。ページごとにファイル全体を読み込むと、計測でメインスレッドを埋めるため。
+        let templateData = olderTemplates.withLock { cached in
+            if cached == nil {
+                let all = (try? Data(contentsOf: file)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [[String: Any]] } ?? []
+                cached = all.compactMap { try? JSONSerialization.data(withJSONObject: $0) }
+            }
+            return cached ?? []
+        }
+        guard let max = UInt64(maxID), !templateData.isEmpty else { return nil }
+        let templateCount = templateData.count
+        let count = Swift.max(1, min(Int(limit ?? "") ?? 20, 40))
+        let second: UInt64 = 1000 << 16
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        var page: [[String: Any]] = []
+        for offset in 1...count {
+            guard max >= UInt64(offset) * second + 1 else { break }
+            let id = max - UInt64(offset) * second
+            guard var status = try? JSONSerialization.jsonObject(with: templateData[Int((id / second) % UInt64(templateCount))]) as? [String: Any] else { continue }
+            let created = formatter.string(from: Date(timeIntervalSince1970: Double(id >> 16) / 1000))
+            status["id"] = String(id)
+            status["created_at"] = created
+            if var reblog = status["reblog"] as? [String: Any] {
+                reblog["id"] = String(id - 1)
+                reblog["created_at"] = created
+                status["reblog"] = reblog
+            }
+            page.append(status)
+        }
+        return try? JSONSerialization.data(withJSONObject: page)
     }
 
     // MARK: - 中身

@@ -6,6 +6,16 @@ import Testing
 
 @Suite(.failureState)
 struct DebugURLTests {
+    @Test func readsScrollRateAndPreload() throws {
+        #expect(DebugURL(try #require(URL(string: "scia-debug://autoscroll?rate=1000&duration=20&preload=22000"))) == .autoScroll(.rows(perSecond: 1000, duration: 20), preload: 22000))
+        #expect(DebugURL(try #require(URL(string: "scia-debug://autoscroll?distance=-400&speed=200"))) == .autoScroll(.points(distance: -400, speed: 200), preload: nil))
+    }
+
+    @Test(arguments: ["rate=inf&duration=20", "rate=1000&duration=nan", "rate=-1&duration=20", "rate=1000&duration=0", "rate=1000&duration=20&preload=-1", "rate=1e300&duration=20", "distance=inf", "distance=20&speed=inf"])
+    func rejectsInvalidScrollPace(_ query: String) throws {
+        #expect(DebugURL(try #require(URL(string: "scia-debug://autoscroll?" + query))) == nil)
+    }
+
     @Test(arguments: DebugDummyPost.allCases)
     func readsEveryDummyPost(_ post: DebugDummyPost) throws {
         let url = try #require(URL(string: "scia-debug://dummy/\(post.rawValue)"))

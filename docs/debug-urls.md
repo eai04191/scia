@@ -72,3 +72,5 @@
 - デバッグメニューはデバッグ版では常に出す。Releaseでは設定の「情報」の「ビルド」の行を7回タップするとオンになり（同じ操作でオフに戻る）、チューニング、コンポーネントカタログ、ベンチマーク、違和感レポート、当たり判定の表示、HDRの余地の表示だけを出す。通信や既読位置を変える検証の項目と`scia-debug://`は、DEBUGのビルドだけに入れる
 - 実機で測って結果を貼ってもらう計測は、デバッグメニューの「ベンチマーク」に足す。`App/Sources/Debug/Benchmark/`に1つのファイルで`Benchmark`を作り、`Benchmark.all`に1行足す。結果の先頭にはビルド、端末、画面の最大フレームレート、低電力モードが付き、画面の「コピー」でまとめてコピーされる
 - 違和感レポートはデバッグメニューから開く。シェイクで開くのはデバッグ版だけ。ユーザーが残した違和感レポートは、アプリのDocuments/DiscomfortReportsにJSONで保存される。シミュレーターでは`xcrun simctl get_app_container '<使う端末>' net.mizle.scia data`で場所を調べられる
+
+- `scia-debug://autoscroll?rate=1000&duration=20&preload=22000`はホームに古い投稿を先に読み、20秒間、毎秒1000行の速さでスクロールする。ダミーのセッションでは`Documents/DebugInject/older.json`の投稿配列を繰り返して古いページを返す。計測結果は`Documents/DebugAutoscroll.log`に記録する。`lost`や`clamped`が0でない回は指定の速さを満たしていない。

@@ -201,8 +201,27 @@ extension SessionController {
             applyDebugEmojiReaction(statusID: statusID, name: name, count: count, me: me)
         case .appearance(let json):
             overrideAppearanceChoices(json: json)
-        case .autoScroll(let distance, let speed):
-            autoScroll(distance: distance, speed: speed)
+        case .autoScroll(let pace, let preload):
+            guard let selected = (rootViewController as? UITabBarController)?.selectedViewController,
+                  let list = Self.collectionViews(in: selected.view).max(by: { $0.contentSize.height < $1.contentSize.height }) else { return }
+            if let preload {
+                guard list === home.viewController.collectionView else {
+                    logger.error("debug preload requires home timeline")
+                    return
+                }
+                home.model.debugPreload(preload) { [weak self, weak selected, weak list] success in
+                    guard let self else { return }
+                    guard success else {
+                        Self.appendLine("preload failed requested=\(preload)\n", toDocument: "DebugAutoscroll.log")
+                        return
+                    }
+                    guard let list, list.window != nil,
+                          (self.rootViewController as? UITabBarController)?.selectedViewController === selected else { return }
+                    self.autoScroll(pace, in: list)
+                }
+            } else {
+                autoScroll(pace, in: list)
+            }
         case .emojiPaletteSection(let index):
             jumpEmojiPalette(toSection: index)
         case .createList(let title):
@@ -346,47 +365,108 @@ extension SessionController {
     /// タブの中には隠れたままのタイムラインもあるので、中身のいちばん長いコレクションビューをタイムラインとみなす。
     /// 動かしている間の落ちたフレームを指のスクロールと同じ仕組みで数え、Documents/DebugAutoscroll.logに1行ずつ書き足す。
     /// 指で操作できない実機ではログを読めないので、`devicectl device copy from`でファイルを取り出して読む。
-    private func autoScroll(distance: CGFloat, speed: CGFloat) {
-        guard let view = (rootViewController as? UITabBarController)?.selectedViewController?.view,
-              let list = Self.collectionViews(in: view).max(by: { $0.contentSize.height < $1.contentSize.height })
-        else {
-            logger.error("debug autoscroll: no list")
-            return
-        }
+    private func autoScroll(_ pace: AutoScrollPace, in list: UICollectionView) {
         debugScrollTicker?.stop()
         _ = debugScrollHitches.stop()
         debugScrollHitches.start()
         let startedAt = AppDependencies.mediaTime()
         let label = "\(settings.appearance.mediaArrangement.rawValue) tilts=\(settings.appearance.tiltsStackedPhotos)"
+        let (distance, speed, rowRate, duration): (CGFloat, CGFloat, Double?, Double) = switch pace {
+        case .points(let distance, let speed): (distance, speed, nil, .infinity)
+        case .rows(let perSecond, let duration): (.infinity, 0, perSecond, duration)
+        }
         var remaining = abs(distance)
+        var remainingTime = duration
+        /// 表示領域の上端の行の位置。整数部が上端にかかっている行、小数部がその行の中の割合。最初のコマで決める。
+        var rowPosition: Double?
+        var startRowPosition = 0.0
         let direction: CGFloat = distance < 0 ? -1 : 1
-        let ticker = FrameTicker(source: DisplayLinkFrameSource.shared, longestElapsed: nil) { [weak list, weak self] elapsed in
+        // 計測のブランチだけ。端に着いても止めず、古い投稿が届いて伸びるのを待って続ける。待ったコマを数える。
+        var clampedFrames = 0
+        /// 末尾に着いて、予定より流せなかった件数。
+        var lostRows = 0.0
+        var finishing = false
+        // 計測のブランチだけ。動かす処理そのものの重さも、記録に出す。
+        let ticker = FrameTicker(source: DisplayLinkFrameSource.shared, longestElapsed: nil) { [weak list, weak self] elapsed in FrameWork.measure("autoscroll.tick") {
             // 画面を閉じたり、タブを切り替えたりしてタイムラインが画面から外れたら、動かすのも数えるのもやめる。記録は残さない。
             // 選ばれていないタブのタイムラインはウィンドウから外れるので、ウィンドウにあるかで両方を見分ける。
             guard let list, list.window != nil else {
                 _ = self?.debugScrollHitches.stop()
                 return false
             }
-            let step = min(speed * CGFloat(elapsed), remaining)
-            remaining -= step
+            if finishing {
+                let actualRows = Self.rowPosition(in: list, atOffset: list.contentOffset.y) - startRowPosition
+                let pace = rowRate.map { String(format: "rate=%.0f rows=%.0f actualRows=%.1f", $0, (rowPosition ?? startRowPosition) - startRowPosition, actualRows) } ?? "speed=\(Int(speed))"
+                self?.finishAutoScroll(label: "\(label) clamped=\(clampedFrames) lost=\(Int(lostRows)) \(pace)", distance: distance, duration: AppDependencies.mediaTime() - startedAt)
+                return false
+            }
             let inset = list.adjustedContentInset
             let top = -inset.top
             let bottom = max(list.contentSize.height + inset.bottom - list.bounds.height, top)
-            let target = min(max(list.contentOffset.y + step * direction, top), bottom)
+            let target: CGFloat
+            if let rowRate {
+                // 件数の速さでは、経った時間から上端に来る行を決め、その行のレイアウトの位置まで動かす。
+                // 平均の高さで距離に直すと、まだ測っていない行を見積もりの高さで数え、レイアウトの見積もり次第で流れる件数が変わるため。
+                let stepTime = min(elapsed, remainingTime)
+                remainingTime -= stepTime
+                let current = rowPosition ?? Self.rowPosition(in: list, atOffset: list.contentOffset.y)
+                if rowPosition == nil { startRowPosition = current }
+                let wanted = current + rowRate * stepTime
+                target = min(max(Self.offset(in: list, atRowPosition: wanted) ?? bottom, top), bottom)
+                // 端で待ったときは、待った分を後で一度に流さないよう、着いた位置から続ける。
+                rowPosition = target < bottom ? wanted : Self.rowPosition(in: list, atOffset: target)
+                lostRows += wanted - (rowPosition ?? wanted)
+            } else {
+                let step = min(speed * CGFloat(elapsed), remaining)
+                remaining -= step
+                target = min(max(list.contentOffset.y + step * direction, top), bottom)
+            }
             list.contentOffset.y = target
             let reachedEnd = direction > 0 ? target >= bottom : target <= top
-            let continues = remaining > 0 && !reachedEnd
-            if !continues {
-                self?.finishAutoScroll(label: label, distance: distance, duration: AppDependencies.mediaTime() - startedAt)
-            }
-            return continues
-        }
+            if reachedEnd { clampedFrames += 1 }
+            let continues = remaining > 0 && remainingTime > 0 && (rowRate != nil || !reachedEnd) && clampedFrames < 600
+            finishing = !continues
+            return true
+        } }
         debugScrollTicker = ticker
         ticker.start()
     }
 
+    private static func rowCount(in list: UIScrollView) -> Int {
+        guard let list = list as? UICollectionView else { return 0 }
+        return list.numberOfSections > 0 ? list.numberOfItems(inSection: 0) : 0
+    }
+
+    private static func rowFrame(in list: UIScrollView, at item: Int) -> CGRect? {
+        return (list as? UICollectionView)?.layoutAttributesForItem(at: IndexPath(item: item, section: 0))?.frame
+    }
+
+    private static func rowPosition(in list: UIScrollView, atOffset offset: CGFloat) -> Double {
+        let y = offset + list.adjustedContentInset.top
+        let count = rowCount(in: list)
+        let frame = { (item: Int) in rowFrame(in: list, at: item) ?? .null }
+        guard count > 0 else { return 0 }
+        // 上端が`y`以下の最後の行を、二分探索で引く。行と行のあいだに上端が来ても、上の行を返す。
+        var low = 0, high = count - 1
+        while low < high {
+            let mid = (low + high + 1) / 2
+            if frame(mid).minY <= y { low = mid } else { high = mid - 1 }
+        }
+        let row = frame(low)
+        return Double(low) + (row.height > 0 ? min(max(Double((y - row.minY) / row.height), 0), 1) : 0)
+    }
+
+    /// 上端の行の位置が`position`になるスクロール位置。その行がまだなければnil。
+    private static func offset(in list: UIScrollView, atRowPosition position: Double) -> CGFloat? {
+        let item = Int(position)
+        guard item < rowCount(in: list), let frame = rowFrame(in: list, at: item) else { return nil }
+        return frame.minY + CGFloat(position - Double(item)) * frame.height - list.adjustedContentInset.top
+    }
+
     private func finishAutoScroll(label: String, distance: CGFloat, duration: CFTimeInterval) {
-        let hitches = debugScrollHitches.stop()
+        let (hitches, work) = debugScrollHitches.finish()
+        let breakdown = work.top(15).map { String(format: "%@=%.1fms/%d", $0.name, $0.entry.total * 1000, $0.entry.count) }.joined(separator: " ")
+        Self.appendLine("work: " + breakdown + "\n", toDocument: "DebugAutoscroll.log")
         // 低電力モード、温度、電池の残りでは端末が処理を遅くすることがあるため、比べる条件として一緒に書く。
         UIDevice.current.isBatteryMonitoringEnabled = true
         let device = String(

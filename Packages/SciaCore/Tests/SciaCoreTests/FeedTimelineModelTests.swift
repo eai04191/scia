@@ -33,6 +33,79 @@ struct FeedTimelineModelTests {
         return (model, display)
     }
 
+    #if DEBUG
+    @Test func preloadsOlderPagesBeforeStartingMeasurement() async throws {
+        let transport = RoutedTransport { request in
+            guard request.url?.path() == "/api/v1/timelines/home" else { return (200, Data("{}".utf8)) }
+            let query = URLComponents(url: try #require(request.url), resolvingAgainstBaseURL: false)?.queryItems ?? []
+            if query.contains(where: { $0.name == "min_id" || $0.name == "since_id" }) {
+                return (200, try TimelineModelFixtures.body([Int]()))
+            }
+            let oldest = query.first { $0.name == "max_id" }?.value.flatMap(Int.init) ?? 121
+            return (200, try TimelineModelFixtures.body(Array(max(oldest - 40, 1)..<oldest).reversed()))
+        }
+        let (model, display) = makeModel(transport: transport)
+        defer { model.stop() }
+        model.start(purpose: .action)
+        try await waitUntil { display.contentState == .loaded }
+        var completed = false
+        model.debugPreload(100) { success in
+            #expect(success)
+            completed = true
+        }
+        try await waitUntil { completed }
+        #expect(display.statusIDs.count >= 100)
+        #expect(display.statusIDs.first == "120")
+        #expect(display.statusIDs.last == "1")
+    }
+    @Test(arguments: [false, true])
+    func preloadTracksUnreadablePageProgress(repeatsPage: Bool) async throws {
+        let transport = RoutedTransport { request in
+            guard request.url?.path() == "/api/v1/timelines/home" else { return (200, Data("{}".utf8)) }
+            let query = URLComponents(url: try #require(request.url), resolvingAgainstBaseURL: false)?.queryItems ?? []
+            if query.contains(where: { $0.name == "min_id" || $0.name == "since_id" }) {
+                return (200, try TimelineModelFixtures.body([Int]()))
+            }
+            switch query.first(where: { $0.name == "max_id" })?.value {
+            case nil: return (200, try TimelineModelFixtures.body([100]))
+            case "100": return (200, Data(#"[{"id":"90","content":17}]"#.utf8))
+            case "90":
+                return repeatsPage ? (200, Data(#"[{"id":"90","content":17}]"#.utf8)) : (200, try TimelineModelFixtures.body([80, 70]))
+            default: return (200, try TimelineModelFixtures.body([Int]()))
+            }
+        }
+        let (model, display) = makeModel(transport: transport)
+        defer { model.stop() }
+        model.start(purpose: .action)
+        try await waitUntil { display.contentState == .loaded }
+        var outcome: Bool?
+        model.debugPreload(3) { outcome = $0 }
+        try await waitUntil { outcome != nil }
+        #expect(outcome == !repeatsPage)
+        #expect(display.statusIDs == (repeatsPage ? ["100"] : ["100", "80", "70"]))
+    }
+
+    @Test(arguments: [false, true])
+    func preloadDoesNotSucceedWithoutRequestedPosts(failsRequest: Bool) async throws {
+        let transport = RoutedTransport { request in
+            guard request.url?.path() == "/api/v1/timelines/home" else { return (200, Data("{}".utf8)) }
+            let query = request.url?.query() ?? ""
+            if query.contains("max_id") {
+                return failsRequest ? (500, Data("{}".utf8)) : (200, try TimelineModelFixtures.body([Int]()))
+            }
+            return (200, try TimelineModelFixtures.body(query.contains("min_id") || query.contains("since_id") ? [] : Array((81...120).reversed())))
+        }
+        let (model, display) = makeModel(transport: transport)
+        defer { model.stop() }
+        model.start(purpose: .action)
+        try await waitUntil { display.contentState == .loaded }
+        var outcome: Bool?
+        model.debugPreload(100) { outcome = $0 }
+        try await waitUntil { outcome != nil }
+        #expect(outcome == false)
+    }
+    #endif
+
     /// 最初の読み込みは、ホームの投稿を読み、既読位置を取り込む。補完など、それより新しい投稿を読む読み込みには何も返さない。
     private static func homeTransport(_ ids: [Int], marker: String? = nil) -> RoutedTransport {
         RoutedTransport { request in
