@@ -23,17 +23,17 @@ TestFlight: https://testflight.apple.com/join/6g69MEf8
 <p align="center">
   <img src="docs/images/screenshot-timeline.webp" width="260" alt="読んでいる途中に届いた新着が上に溜まっているホームのタイムライン">
   <img src="docs/images/screenshot-compose.webp" width="260" alt="タイムラインの上で写真を3枚添付し、ハッシュタグの候補を出した投稿欄">
-  <img src="docs/images/screenshot-ticker.webp" width="260" alt="ステータスバーの場所に流れたお気に入りの通知">
+  <img src="docs/images/screenshot-ticker.webp" width="260" alt="ステータスバーに表示されたお気に入りの通知">
 </p>
 
 ## 特徴
 
-- ストリーミングはもちろん、ストリーミングを見ながら投稿や反応、リンク先の閲覧ができる
-- 通知タブを開かなくても、自分への反応がステータスバーの場所に流れて気づける
+- ストリーミングに対応し、タイムラインを見ながら投稿やリアクション、リンク先の閲覧ができる
+- 通知タブを開かなくても、自分への反応がステータスバーに流れて気づける
 - バックグラウンドからの復帰や再接続のときも取りこぼしや重複なくタイムラインがつながる
 - HIGに沿った美しく滑らかなインターフェイス
-- アニメーションの途中でも操作を受け付けどこで止めても破綻しない
-- 必要なリクエストだけを送りスペックの低いサーバーでも快適に使える
+- アニメーションの途中でも操作を受け付け、どこで止めても破綻しない
+- 必要なリクエストだけを送り、スペックの低いサーバーでも快適に使える
 
 [すべての機能のリスト](FEATURES.md)
 
@@ -50,7 +50,7 @@ TestFlight: https://testflight.apple.com/join/6g69MEf8
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen)
 - [SwiftLint](https://github.com/realm/SwiftLint)（`make lint`と`make check`で使う）
 - [Go](https://go.dev/) 1.25以降（開発用ツールの実行で使う）
-- [WebP](https://developers.google.com/speed/webp)の`cwebp`（READMEのアイコンを描き出す`make readme-icons`と、スクリーンショットを撮る`make readme-screenshots`で使う）
+- [WebP](https://developers.google.com/speed/webp)の`cwebp`（READMEのアイコンを書き出す`make readme-icons`と、スクリーンショットを撮る`make readme-screenshots`で使う）
 
 ```bash
 brew install xcodegen swiftlint webp go
@@ -68,7 +68,7 @@ make generate
 make build
 ```
 
-実機で動かすときは、`Config/Local.xcconfig`に署名のチームを書きます。このファイルはコミットしません。
+実機で動かすときは、`Config/Local.xcconfig`に署名用のチームIDを設定します。このファイルはコミットしません。
 
 ```
 DEVELOPMENT_TEAM = <チームID>
@@ -86,7 +86,7 @@ DEVELOPMENT_TEAM = <チームID>
 make test-core
 ```
 
-SciaCoreのテストをmacOS上で走らせます。シミュレーターは要りませんが、macOS 26以降が必要です。
+SciaCoreのテストをmacOS上で走らせます。シミュレーターは不要ですが、macOS 26以降が必要です。
 
 ```bash
 make test SIM='iPhone 16 Pro'
@@ -123,7 +123,7 @@ Sciaは次のクライアントから多くの影響を受けています
 
 Copyright (c) 2021 boringdesigners
 
-撮影用のシナリオのアバターと写真の模様を描く`App/Sources/Debug/Scenario/ScenarioArtwork.swift`は、Boring Avatarsの描き方を移したもので、ファイルの頭に載せたMIT Licenseが適用されます。
+撮影用シナリオのアバターや写真の模様を描く`App/Sources/Debug/Scenario/ScenarioArtwork.swift`は、Boring Avatarsの描画処理を移植したもので、ファイルの先頭に記載したMIT Licenseが適用されます。
 
 - [配布元](https://github.com/boringdesigners/boring-avatars)
 
@@ -134,7 +134,7 @@ Copyright (c) 2021 boringdesigners
 
 FediDB
 
-ログイン画面で表示するサーバーの候補。FediDBのサーバーのデータセットからMastodonとその派生のサーバーを選び、月間のアクティブユーザーが多い順に並べて使っています。
+ログイン画面で表示するサーバーの候補。FediDBのサーバーデータセットからMastodonとその派生サーバーを抽出し、月間アクティブユーザー数が多い順に並べて使用しています。
 
 - [配布元](https://fedidb.com/datasets)
 - [ライセンス（CC BY 4.0）](https://creativecommons.org/licenses/by/4.0/)
@@ -146,7 +146,7 @@ FediDB
 
 Copyright (c) 2019 GitHub, Inc.
 
-投稿欄の補完でUnicodeの絵文字を“:+1”や“:thumbsup”のように打って探すための短縮名。
+投稿欄の入力補完でUnicode絵文字を“:+1”や“:thumbsup”のように入力して検索するためのショートコード。
 
 - [配布元](https://github.com/github/gemoji)
 - [ライセンス（MIT）](https://github.com/github/gemoji/blob/master/LICENSE)
@@ -158,7 +158,7 @@ Copyright (c) 2019 GitHub, Inc.
 
 Copyright Twitter, Inc and other contributors
 
-設定で“Twemoji”を選んだときの絵文字の絵。SVGをカラーフォント（TrueType、COLR形式）に変換して使っています。
+設定で“Twemoji”を選んだときに表示する絵文字の画像。SVGをカラーフォント（TrueType、COLR形式）に変換して使用しています。
 
 - [配布元](https://github.com/jdecked/twemoji)
 - [ライセンス（CC BY 4.0）](https://creativecommons.org/licenses/by/4.0/)
@@ -170,7 +170,7 @@ Copyright Twitter, Inc and other contributors
 
 Copyright © 2015-2024 Unicode, Inc.
 
-投稿欄の絵文字の検索に使う日本語と英語の名前と言葉（CLDRの絵文字の注釈）。
+投稿欄の絵文字検索に使う日本語・英語の名称とキーワード（CLDRの絵文字アノテーション）。
 
 - [配布元](https://github.com/unicode-org/cldr-json)
 - [ライセンス（Unicode License v3）](https://github.com/unicode-org/cldr-json/blob/48.2.3/LICENSE)
@@ -182,7 +182,7 @@ Copyright © 2015-2024 Unicode, Inc.
 
 Copyright © 1991-2026 Unicode, Inc.
 
-投稿欄の絵文字ピッカーに並べるUnicodeの絵文字のリストとグループ（emoji-test.txt）。
+投稿欄の絵文字ピッカーに並べるUnicode絵文字のリストとカテゴリ（emoji-test.txt）。
 
 - [配布元](https://www.unicode.org/emoji/)
 - [ライセンス（Unicode License v3）](https://www.unicode.org/license.txt)
@@ -193,6 +193,6 @@ Copyright © 1991-2026 Unicode, Inc.
 
 ## 名称とアイコン・ロゴ
 
-「Scia」という名称と、アプリアイコン・ロゴ（`App/Resources/AppIcon.icon`、`App/Resources/AppIconLight.icon`、そこから描き出した`docs/images/icon-*.webp`）は、MIT-0の対象に含めません。
+「Scia」という名称と、アプリアイコン・ロゴ（`App/Resources/AppIcon.icon`、`App/Resources/AppIconLight.icon`、そこから書き出した`docs/images/icon-*.webp`）は、MIT-0の対象に含めません。
 
 ソースコードは自由に改変・再配布できますが、改変したものやビルドしたものを配布するときは、Sciaとは別の名称とアイコン・ロゴに差し替えてください。作者が作ったものと見分けられるようにするためです。自分の端末で動かすためにビルドするだけなら、差し替えなくて構いません。

@@ -1,26 +1,26 @@
 # 別のUIからSciaCoreを使う
 
-SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitのMac版など）を作るときの入口。ほかの`docs/`はiOSの画面ごとの決まりで書いてあるので、何をSciaCoreの部品に任せ、何をUIで書くかをここから引く。ここに挙げた部品の決まりはUIで書き直さない。書き直すと、同じSciaCoreでも読み込みの間合いや既読の位置がUIによって変わる。
+SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitのMac版など）を作るときの入口。ほかの`docs/`はiOSの画面ごとの決まりで書いてあるので、何をSciaCoreのコンポーネントに任せ、何をUIで書くかをここから引く。ここに挙げたコンポーネントの決まりはUIで書き直さない。書き直すと、同じSciaCoreでも読み込みの間合いや既読の位置がUIによって変わる。
 
 ## 通信を始めるところで、目的を名乗る
 
 - 通信は始めるところで目的（`RequestPurpose`）を名乗る。名乗らずに送ると、通信の入口が送らずに失敗させる（`UndeclaredRequestPurpose`）。SwiftUIの`.task`や裸の`Task`は名乗らないので、そこから読み込みを始めると、どれも失敗する。決まりは[network.md](network.md)の「通信の目的」にある
-- 使う人の操作で始めるなら`Task(.action) { … }`、表示のために読むなら`Task(.display) { … }`、通信しない処理は`Task(.withoutRequests) { … }`と書く。セッションの持ち物で始める処理は、`TaskScope.run(_:_:)`に目的を渡す
+- 使う人の操作で始めるなら`Task(.action) { … }`、表示のために読むなら`Task(.display) { … }`、通信しない処理は`Task(.withoutRequests) { … }`と書く。セッションに所属するオブジェクトで始める処理は、`TaskScope.run(_:_:)`に目的を渡す
 - SwiftUIの`.task`は、中を`RequestPurpose.$current.withValue(.action) { … }`で囲む。SciaCoreはSwiftUIをimportしないので、囲んだ`.task(.action) { … }`の入口はUIが持つ（iOSは`App/Sources/RequestPurposeTask.swift`）
 
 ## アプリで1つ作るもの
 
 - `TuningStore`: Releaseでも値を読むので、どのUIも作る。パネルを持たないなら`TuningStore(defaults: nil)`で既定値を使う
 - `AppSettings`: 設定。サムネイルの回線の条件や、リンクを開く先もここから読む。アプリで1つ作るのはアプリのプリセットを読む設定で、ウィンドウに開いたアカウントの設定は`forAccount(_:)`で作り、そのアカウントのセッション（`AccountSession`）に渡す。ウィンドウの中の部品はそのアカウントの設定を読む（[preset.md](preset.md)）
-- `HTTPClient`: APIの外の通信の口。決まりは[network.md](network.md)
-- `NetworkConditionsMonitor`: 回線の見張り。サムネイルの条件（`thumbnailPolicy(settings:tuning:)`）と、電波が戻った回数（`recoveryCount`）を出す
+- `HTTPClient`: API以外の通信の入口。決まりは[network.md](network.md)
+- `NetworkConditionsMonitor`: 回線状態の監視。サムネイルの条件（`thumbnailPolicy(settings:tuning:)`）と、電波が戻った回数（`recoveryCount`）を出す
 - `ImageStores`: アバター、添付ファイル、カスタム絵文字の画像のストア（`avatars`、`media`、`emojis`）と、サーバーごとのカスタム絵文字のリスト（`customEmojis`）。置き場所、読み方、再読み込みの間隔まで組んである。UIは画像の型の作り方（`PlatformImageMaker`）だけを渡す。絵文字の画像のストアはアカウントごとに作らない
 - カスタム絵文字の画像は`ImageStores`が`emojiImageFiles`（`EmojiImageFiles`）に、端末に残した`api/v1/custom_emojis`の応答に載っている画像（A）とそれ以外（B）を分けて置く。応答が変わったら（`CustomEmojiCaches.onListsChanged`）、`EmojiImageFiles.updateListed(_:)`で分け直し、`EmojiPrefetch`でプリフェッチする。絵文字ピッカーのサムネイルは`emojiThumbnails`（`EmojiThumbnails`）。決まりは[animated-custom-emoji.md](animated-custom-emoji.md)
-- 絵文字の画像を、ほかの画面で描くより高く求めるとき（絵文字ピッカーのプレビューやマスなど）は、`EmojiImageStore`の`image(for:pixelHeight:retriesNow:requester:)`と`animation(for:pixelHeight:requester:)`に、`addListener`に渡した持ち主を渡す。再読み込みし終えたことはその持ち主にだけ知らせ、前の画像で描けているほかの画面を再描画させない。持ち主を渡さずに求めた画面があれば、すべてに知らせる
+- 絵文字の画像を、ほかの画面で描くより高く求めるとき（絵文字ピッカーのプレビューやマスなど）は、`EmojiImageStore`の`image(for:pixelHeight:retriesNow:requester:)`と`animation(for:pixelHeight:requester:)`に、`addListener`に渡した所有者を渡す。再読み込みし終えたことはその所有者にだけ知らせ、前の画像で描けているほかの画面を再描画させない。所有者を渡さずに求めた画面があれば、すべてに知らせる
 - 設定のストレージの「絵文字」の中の行は、`EmojiStorageRow.rows(_:)`で数える
 - `CrashMark`と`PostQuarantine`、`PostCrashReport`: クラッシュした投稿の隔離と、開発者に送る文章（[crash-quarantine.md](crash-quarantine.md)）。行の処理の前にマークを付け、隠すのと送る画面はUIで書く
 - `AccountRegistry`と`KeychainCredentialStore(service:)`: ログインしたアカウント。サービス名はUIで決める
-- ログインしているアカウントごとの、「別のアカウントで」の部品（`OtherAccount`、そのアカウントのクライアント、ハッシュタグの状態、投稿欄の上限と既定値）は、アプリに1つ持ち、ウィンドウごとに作らない。使われたアカウントの分だけ作り、アカウントごとの`TaskScope`の子で始める。`AccountRegistry.accounts`を購読し、ログアウトしたアカウントと、ログインし直してトークンが変わったアカウントの部品は、その`TaskScope`を閉じて捨てる。ストリーミングはつながない。ウィンドウごとに持つのは絵文字のパレットのメニュー、リアクションの絵文字ピッカー、ハッシュタグの操作の済んだことと失敗のチップの出し先だけ。ハッシュタグの操作は`StatusMenuTree.otherAccountHashtagActions`で、メニューを出すウィンドウが渡す（iOSは`App/Sources/SignedInAccounts.swift`と`OtherAccounts.swift`）
+- ログインしているアカウントごとの「別のアカウントで」用のコンポーネント（`OtherAccount`、そのアカウントのクライアント、ハッシュタグの状態、投稿欄の上限と既定値）は、アプリに1つ持ち、ウィンドウごとに作らない。使われたアカウントの分だけ作り、アカウントごとの`TaskScope`の子で始める。`AccountRegistry.accounts`を購読し、ログアウトしたアカウントと、ログインし直してトークンが変わったアカウントのコンポーネントは、その`TaskScope`を閉じて捨てる。ストリーミングはつながない。ウィンドウごとに持つのは絵文字のパレットのメニュー、リアクションの絵文字ピッカー、ハッシュタグ操作の完了・失敗チップの表示先だけ。ハッシュタグの操作は`StatusMenuTree.otherAccountHashtagActions`で、メニューを出すウィンドウが渡す（iOSは`App/Sources/SignedInAccounts.swift`と`OtherAccounts.swift`）
 - ログアウトは`AccountLogout.logOut(_:from:defaults:settings:images:)`。アカウントのリストから消し、そのアカウントのために保存した設定、メディアのキャッシュ、そのサーバーのカスタム絵文字のリストを消す。呼んだあと、そのアカウントのセッションを閉じ、残ったアカウントかログインの画面を出すのはUI。使う人がログアウトを選んだときだけ呼ぶ
 
 ## ログイン
@@ -32,17 +32,17 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 ## アカウント1つ分
 
 - `AccountSession`を作り、閉じるまで持つ。アカウントを切り替えるときは、前のセッションを`close()`してから、次のアカウントのセッションを作る
-- 画面を出すときに`start(networkRecoveryCount:)`を1度呼び、`NetworkConditionsMonitor.recoveryCount`を渡す。やり直しの見張りと、アニメーションの設定を始める。通信はしない
-- そのあと`loadServerInfo()`を1度呼び、サーバーの版、投稿欄の既定、サーバーの機能を読む。起動してすぐのタイムラインの読み込みと同時に送ると、サーバーで順番待ちになってタイムラインが遅れるので、最初のタイムラインを読み終えてから呼ぶ（iOSでは`FeedTimelineModel.onInitialLoadFinished`）。`onPreferencesLoad`、`onCapabilitiesLoad`、`onCredentialsInvalid`は、呼ぶ前に置く
+- 画面を出すときに`start(networkRecoveryCount:)`を1度呼び、`NetworkConditionsMonitor.recoveryCount`を渡す。リトライの監視と、アニメーションの設定を始める。通信はしない
+- そのあと`loadServerInfo()`を1度呼び、サーバーのバージョン、投稿欄の既定値、サーバーの機能を読む。起動してすぐのタイムラインの読み込みと同時に送ると、サーバーで順番待ちになってタイムラインが遅れるので、最初のタイムラインを読み終えてから呼ぶ（iOSでは`FeedTimelineModel.onInitialLoadFinished`）。`onPreferencesLoad`、`onCapabilitiesLoad`、`onCredentialsInvalid`は、呼ぶ前に置く
 - アカウントごとに1つ持つコンポーネントは、セッションが作って持つ。UIでは作らない
   - `accounts`（`AccountCache`）と`relationships`（`RelationshipCache`）: IDからアカウントと関係を引く。IDやハンドルしか持たない行き先（`AppDestination.profile(acct:)`など）は、ここから引く。`accounts`はセッションのクライアントとストリーミングが受け取ったアカウントを、読み始めた順で一番新しいものにして保持している。人のアバターや名前と、プロフィールを開くときに最初に出すアカウントは、ここから取る（[profile.md](profile.md)の「開いたときに出すアカウント」）
-  - `diagnostics`（`ConnectionDiagnostics`）: 接続の状態の画面に出す値。ストリーミングの状態とサーバーの版（`diagnostics.serverVersion`）は、セッションが入れる
+  - `diagnostics`（`ConnectionDiagnostics`）: 接続の状態の画面に出す値。ストリーミングの状態とサーバーのバージョン（`diagnostics.serverVersion`）は、セッションが入れる
   - `xPosts`（`XPostStore`）、`polls`（`PollVoting`）、`translations`（`StatusTranslationStore`）: Xの投稿、投票、自動翻訳。設定の変化（Xの投稿の展開、自動翻訳の言語など）は、セッションがストアへ流す。自動翻訳は訳すコンポーネント（`StatusTranslationSetup`）をセッションに渡したUIだけが持つ。`hasTranslationLanguages`がfalseなら、UIは先読みする翻訳候補の組み立てを省ける
   - 届いたものを再描画するのはUI。`xPosts.onChange`、`translations?.onChange`、`onTranslationSettingsChange`で受ける
 - ストリーミングの状態の変化は、`streamingHub.onChange`ではなく`onStreamingChange`で受ける。`streamingHub.onChange`は1つしか置けず、セッションが使う
 - 一覧のモデルは`init(…session:…)`で作る。`session`を受け取らない一覧（`ThreadModel`、`SearchModel`、`AccountNotificationsModel`、UIが持つ一覧）は、`session.statuses.register(_:)`で登録する。登録した一覧は削除、編集、お気に入りなどで変わった投稿を受け取る
 - アカウントの設定（`onPreferencesLoad`）は、注意書きを最初から開くか（`ServerPreferences.expandsSpoilers`を`SpoilerExpansion`へ）に使う。アニメーションを再生するかとメディアの表示は、セッションが設定（`AppSettings`）へ保存する。添付ファイルをぼかすかは`MediaCovers`に`AppSettings.mediaDisplay`を渡して決める
-- `tasks: TaskScope`を受け取るモデル（`ThreadModel`、`SearchModel`、`NotificationRequestsModel`、`AccountNotificationsModel`など）には、`session.tasks.child()`を渡す。`TaskScope`は手放すと閉じるので、画面を閉じたときに`close()`を呼ばなくてよい。モデルを持つものが捨てられれば、始めた処理も止まる
+- `tasks: TaskScope`を受け取るモデル（`ThreadModel`、`SearchModel`、`NotificationRequestsModel`、`AccountNotificationsModel`など）には、`session.tasks.child()`を渡す。`TaskScope`は手放すと閉じるので、画面を閉じたときに`close()`を呼ばなくてよい。モデルを所有するオブジェクトが解放されれば、始めた処理も止まる
 - `backgroundTime`の引数と`enterBackground()`、`enterForeground()`は、OSがバックグラウンドでアプリを止めるUIだけが使う
 
 ## タイムライン
@@ -53,7 +53,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - 本文を先に組み立てる行は`TimelineTextPrefetch.indices`。表示範囲と前回の表示範囲を渡すと、準備件数を増やさずに高速スクロールの移動先を優先する
 - 引用元のカードは`session.statuses.quoteSources`を当てて出し、`onQuoteSourcesChange`で再描画する
 - サムネイルにどの画像を読むかは`MediaThumbnailSelection`に、`NetworkConditionsMonitor.thumbnailPolicy(settings:tuning:)`の条件を渡して決める
-- 添付ファイルのビューアで画像や動画を画面に収める大きさと置き場所は`MediaViewerFit`。避ける辺は中身の大きさと予約領域（`UIView.ReservedRegion`の`occlusion`）の枠を`edges(for:avoiding:in:)`に渡して決める。収めた中身がかかる領域だけを避ける。拡大して画面より大きくなったら避けない
+- 添付ファイルのビューアで画像や動画を画面に収める大きさと置き場所は`MediaViewerFit`。避ける辺は中身の大きさと予約領域（`UIView.ReservedRegion`の`occlusion`）のフレームを`edges(for:avoiding:in:)`に渡して決める。収めた中身がかかる領域だけを避ける。拡大して画面より大きくなったら避けない
 
 - 一覧のモデルの始め方はモデルごとに違う
   - `FeedTimelineModel`、`NotificationsModel`: 起動のときに読むなら`start(purpose:)`、開くまで読まないなら、画面に出るたびに`startIfNeeded()`。`startIfNeeded()`は何度呼んでもよい
@@ -85,8 +85,8 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - 下書き（`ComposeModel`）は、アカウントの画面一式ではなくウィンドウが持つ。アカウントを替えて画面一式を作り直したら、新しい画面一式の`ComposeAccount`を`rebind(home:writing:)`に渡し、返った`Rebinding`に従って返信先を探し直す。ログアウトで外した返信先は`pendingRetarget`に残り、探し終えたら`resolvePendingRetarget(_:)`を呼ぶまで投稿させない。送った結果は送り始めたときの`ComposeAccount`の`onSubmitted`、`onScheduleRewritten`、`onRedraftDeleted`に渡る（[compose.md](compose.md)の「アカウントを変えるとき」）。書いているアカウント（`writingAccountID`）からログアウトしたときも同じ`rebind`を呼ぶ
 - 送れた結果（`onSubmitted`）は`session.statuses.reflect(_:usingTagsIn:)`に渡す。どの一覧へ配るかはそこで決まる
 - 書きかけの投稿欄で返信、引用、編集、再投稿を始める前に、進むか、確かめるか、断るかは`Confirmation.starting(_:draft:now:)`が決める（共有されたものやクラッシュの報告など、渡された下書きを入れるときは`Confirmation.inserting`）。後から選んだ投稿の読み込みだけを使うのは`LatestLookup`
-- 投稿欄の文言: 本文の上のラベル（返信先、引用元、編集、再投稿）は`ComposeModel.contextChip`、投稿ボタンの名前は`sendButtonTitle`、添付の状態は`ComposeAttachmentStatus.title`、絵文字のパレットの見出しは`EmojiPaletteSection.Kind.title`。添付を縮めた、ペーストした添付を足さなかった、ビューアでの添付の状態のチップは`Notice.mediaReduced(_:)`、`Notice.pastedMediaSkipped(_:)`、`Notice.draftStatus(_:progress:reduction:showFailure:)`
-- メディアの口は`session.composeMediaService(makeThumbnail:)`、削除して再投稿する口は`session.composeRedraftService()`。UIは添付のサムネイルの作り方だけを渡す。ほかのアカウントで書くときは、`ComposeMediaService(client:settings:tuning:makeThumbnail:)`と`ComposeRedraftService(client:)`にそのアカウントのクライアントを渡す
+- 投稿欄の文言: 本文の上のラベル（返信先、引用元、編集、再投稿）は`ComposeModel.contextChip`、投稿ボタンの名前は`sendButtonTitle`、添付の状態は`ComposeAttachmentStatus.title`、絵文字のパレットの見出しは`EmojiPaletteSection.Kind.title`。添付を縮小した、ペーストした添付を足さなかった、ビューアでの添付の状態のチップは`Notice.mediaReduced(_:)`、`Notice.pastedMediaSkipped(_:)`、`Notice.draftStatus(_:progress:reduction:showFailure:)`
+- メディアのサービスは`session.composeMediaService(makeThumbnail:)`、削除して再投稿するサービスは`session.composeRedraftService()`。UIは添付のサムネイルの作り方だけを渡す。ほかのアカウントで書くときは、`ComposeMediaService(client:settings:tuning:makeThumbnail:)`と`ComposeRedraftService(client:)`にそのアカウントのクライアントを渡す
 - 投稿欄に渡すファイル（`LocalMediaFile`）は、`init(copying:in:mimeType:kind:)`でコピーして作る。`remove()`はファイルを置いたフォルダーごと消すので、使う人のファイルの場所を`init(url:mimeType:kind:)`にそのまま渡すと、そのファイルのあるフォルダーが消える
 - リンクにタイトルを付けるときは、`PageTitleLoader`でページを読む。大きいページもog:titleを読み終えるか上限（`ResponseLimit.pageTitle`）まで読み進める。付けられなかった理由は`LinkTitleFailure`
 - 削除は`Confirmation.deleting`で確かめてから`StatusDeletion.delete(_:onFailure:)`。どの一覧からも除き、投稿欄の編集や再投稿もやめる。ほかのアカウントの投稿を消したら、`ComposeModel.statusWasDeleted(_:accountID:willReset:)`をそのアカウントのIDで呼ぶ
@@ -102,14 +102,14 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - 受け持たない項目を外した並びは、`MenuLayout(defaultElements:)`で作る
 - 失敗の文言は`ErrorPresentation`（`@_spi(FailureDisplay) import SciaCore`で読む）
 - 選択しても応答が届くまで画面が変わらない操作は、`SlowActivity.track(_:)`で囲み、`isSlow`の間は待っていることを知らせる。削除は`StatusDeletion.slowActivity`に渡す。待っていることを出すまでの長さ（`SlowActivity`と`LatestLookup(slowAfter:)`に渡す）は、`TuningCatalog.profileLookupChipDelay`から読む
-- 付け外しの操作（お気に入り、ブースト、ブックマーク、会話のミュート、固定、リアクション）の失敗の見出しと、済んだことのチップの文言は、`StatusInteractions.Action`の`failureTitle(addsOnly:)`と`doneTitle(wasOn:)`。どの操作で済んだことを知らせるかは[object-actions.md](object-actions.md)の「結果のチップ」にある。ほかのアカウントで行ったときは、`OtherAccountTexts.title(_:handle:)`でどのアカウントで行ったかを頭に付ける。相手との関係の変更は`UserRelationChange`の`doneTitle(_:)`と`failureTitle`、ミュートの期間の選択肢は`UserRelationChange.muteDurations`
+- 付け外しの操作（お気に入り、ブースト、ブックマーク、会話のミュート、固定、リアクション）の失敗の見出しと、済んだことのチップの文言は、`StatusInteractions.Action`の`failureTitle(addsOnly:)`と`doneTitle(wasOn:)`。どの操作で済んだことを知らせるかは[object-actions.md](object-actions.md)の「結果のチップ」にある。ほかのアカウントで行ったときは、`OtherAccountTexts.title(_:handle:)`でどのアカウントで行ったかを先頭に付ける。相手との関係の変更は`UserRelationChange`の`doneTitle(_:)`と`failureTitle`、ミュートの期間の選択肢は`UserRelationChange.muteDurations`
 - メニューをキャッシュした値でその場で組むためのキャッシュは`LatestValueCache`（自分のフィルターは`ServerFilterCache`）。読み込み中の行を出してから中身を差し替えずに済む
-- 「リストに追加」の通信の口は`session.listMembershipAPI(accountID:acct:)`
+- 「リストに追加」の通信の入口は`session.listMembershipAPI(accountID:acct:)`
 
 ## 設定
 
 - 設定の画面に何を、どの順で、どんな名前で並べるかは、SciaCoreから読む。UIはセクションと行を上から描き、行の部品（スイッチ、選択、値の行）を選ぶ
-  - トップの画面は`SettingsPage.rootSections(handle:)`、各画面の題は`SettingsPage.title`、親の画面の行に出す名前は`rowTitle`
+  - トップの画面は`SettingsPage.rootSections(handle:)`、各画面のタイトルは`SettingsPage.title`、親の画面の行に出す名前は`rowTitle`
   - 並びが決まっている画面（表示、操作、作成、メディア、リンク先の読み込み、情報）は`SettingsPage.sections`。行はほかの画面へ入る行（`.page`）か、その場で値を変える行（`.item`、`SettingsItem`）。UIが出せない行は除く
   - 対象の操作の画面（投稿、ユーザーなど）は`ObjectActionsScreen`。対象の名前と設定の場所は`ObjectEntity`
   - 選択肢の名前は値の型の`title`（`AccentColorChoice`、`InsertionMotion`、`LinkBrowser`、`ReblogVisibility`、`ComposeBarIdle`、`MediaDynamicRange`、`ImageUploadSize`、`VideoUploadSize`）

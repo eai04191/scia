@@ -1,6 +1,6 @@
 ---
 name: merge-to-main
-description: sciaの作業branchを、ほかのスレッドと1つずつ、ローカルのmainへ安全に入れる。残タスクや同意を取っていない項目がないかを確かめ、mergeに適切な単位かを判断してから、Tools/run merge-queueの列に並べる。番が来たら最新のmainへrebaseし、まだ通っていないmake checkとmake testだけを走らせてfast-forwardで入れ、archiveしてよいかを伝える。ユーザーがmerge-to-mainスキルを明示的に起動したときだけ使う。
+description: sciaの作業branchを、ほかのスレッドと順番に1つずつ、ローカルのmainへ安全に入れる。残タスクや同意を取っていない項目がないかを確かめ、mergeに適切な単位かを判断してから、Tools/run merge-queueの列に並べる。番が来たら最新のmainへrebaseし、まだ通っていないmake checkとmake testだけを走らせてfast-forwardで入れ、archiveしてよいかを伝える。ユーザーがmerge-to-mainスキルを明示的に起動したときだけ使う。
 argument-hint: "[after:<セッションID>... | after-branch:<branch>...]"
 disable-model-invocation: true
 ---
@@ -22,7 +22,7 @@ targetは、指定がなければ`git symbolic-ref --short refs/remotes/origin/H
 - Claude Code: [claude.md](references/claude.md)
 - Codex: [codex.md](references/codex.md)
 
-`after-branch:`は両方で使える。`git show-ref --verify refs/heads/<branch>`で存在を確かめてからキューに渡す。別のエージェントのチャットを参照するツールがない場合も、ユーザーが指定したbranchで依存関係を表せる。IDからbranchを確かめられなければ推測せず、解決できなかったIDを報告する。
+`after-branch:`は両方で使える。`git show-ref --verify refs/heads/<branch>`で存在を確かめてからキューに渡す。別のエージェントのチャットを参照するツールがない場合も、ユーザーが指定したbranchで依存関係を表せる。IDからbranchを特定できなければ推測せず、解決できなかったIDを報告する。
 
 ## 1. 残タスクと、同意を取っていない項目を確かめる
 
@@ -40,7 +40,7 @@ targetは、指定がなければ`git symbolic-ref --short refs/remotes/origin/H
 ## 2. mergeに適切な単位かを判断する
 
 1. `git symbolic-ref --quiet --short HEAD`で作業branchを確かめる。detached HEADなら、現在のHEADに変更目的の分かるbranchを作る（`git switch -c <種別>/<目的>`）。targetそのものにいる場合は、作業branchを入れる操作にならないので止めて報告する。`git worktree list`で、targetがどのworktreeでcheckoutされているかを調べる。そのworktreeに未commitの変更がある場合は、止めて報告する
-2. `git merge-base --is-ancestor <target> HEAD`でfast-forwardできるか調べる。できなければ、rebase前のHEADのSHAを控えてから`git rebase <target>`で載せ直す。conflictしたら、両側のcommitの意図を読んで両方の変更を残すよう解決し、`git rebase --continue`で続ける。両側が同じ規則や挙動を別の方向に変えていて、どちらを優先するか決める必要がある場合は、`git rebase --abort`で戻して報告する
+2. `git merge-base --is-ancestor <target> HEAD`でfast-forwardできるか調べる。できなければ、rebase前のHEADのSHAを控えてから`git rebase <target>`を実行する。conflictしたら、両側のcommitの意図を読んで両方の変更を残すよう解決し、`git rebase --continue`で続ける。両側が同じ規則や挙動を別の方向に変えていて、どちらを優先するか決める必要がある場合は、`git rebase --abort`で戻して報告する
 3. `git rev-parse <target>`でtargetのSHAを控える。以降はbranch名ではなくこのSHAを使う
 4. `git log --reverse --format='%h %s' <targetのSHA>..HEAD`と差分全体を読み、mainに入れる単位として次を満たすかを判断する
    - 目的がひとまとまりで、関係のない変更が混ざっていない
@@ -58,8 +58,8 @@ targetは、指定がなければ`git symbolic-ref --short refs/remotes/origin/H
 
 ## 3. 列に並ぶ
 
-- 引数の`after:`のIDごとに、実行環境の参照に従って前提のbranchを解決する。引けなければ、並ばずに報告する
-- 作業ツリーに未commitの変更がないことを確かめてから、作業branchのworktreeで`Tools/run merge-queue run <前提のbranch>...`を実行環境の参照に従って起動し、終了を扱う。並んだことを伝える。待っている間と走っている間は、作業ツリーを変えない。列は`Tools/run merge-queue status`で見られる
+- 引数の`after:`のIDごとに、実行環境の参照に従って前提のbranchを解決する。解決できなければ、並ばずに報告する
+- 作業ツリーに未commitの変更がないことを確かめてから、作業branchのworktreeで`Tools/run merge-queue run <前提のbranch>...`を実行環境の参照に従って起動し、終了コードを処理する。並んだことを伝える。待っている間と走っている間は、作業ツリーを変えない。列は`Tools/run merge-queue status`で見られる
 
 ## 4. 終わったら
 
@@ -68,9 +68,9 @@ targetは、指定がなければ`git symbolic-ref --short refs/remotes/origin/H
 - 0（入れた）: 下の報告をして、手順5へ進む
 - 2（未commitの変更がある）: 出力にあるworktreeの変更が何かを確かめて、報告する。片付けずに並び直さない
 - 3（rebaseがconflictした）: 手順2の2のとおり、最新のtargetへrebaseして解決し、手順2の5からやり直してから、手順3で並び直す。どちらを優先するか決める必要がある場合は、並び直さずに報告する
-- 4（`make check`か`make test`が落ちた）: 落ちたテストと作業branchの変更を読んで、原因を決める
+- 4（`make check`か`make test`が落ちた）: 落ちたテストと作業branchの変更を読んで、原因を特定する
   - 作業branchの変更が原因なら、作業branchで直してcommitし、手順2の5からやり直して並び直す
-  - 作業branchの変更が触れていないテストなら、一度だけ並び直す。通れば、たまに落ちるテストとして報告に書く。また落ちたら報告する。`Tools/run check-stamp missing <targetのSHA>`で、targetの中身では通っていたかも添える
+  - 作業branchの変更が触れていないテストなら、一度だけ並び直す。通れば、たまに落ちるテストとして報告に書く。また落ちたら報告する。`Tools/run check-stamp missing <targetのSHA>`で、targetの時点では通っていたかも添える
   - 直すのに、仕様や挙動の判断が要るなら、報告する
 - 5（前提のbranchが、列にもmainにもないまま10分経った）: 実行環境の参照に従って前提のスレッドの状態を確認する。まだ作業中と確認できたら並び直す。止まっている場合や、`after-branch:`だけでスレッドが不明な場合は、どの前提が入らなかったかを報告する
 - 6（FEATURES.mdかREADME.mdの変更を人が承認していない）: ユーザーに、自分の端末で出力にある`Tools/run human-review approve <commit>`を走らせて承認してもらうよう頼み、ターンを終える。agentは承認を走らせない。承認されたと伝えられたら、手順3で並び直す
@@ -80,7 +80,7 @@ targetは、指定がなければ`git symbolic-ref --short refs/remotes/origin/H
 
 - 入れたcommitのリスト（スクリプトの出力の最後にある）
 - pr-readinessの判定
-- `make check`と`make test`の結果と、使った端末（出力の「make test を <端末> で走らせます」）。出力に「走らせます」とあったものが走らせたもの、なかったものは前の結果を使ったもの。並び直して通ったテストと、直したもの
+- `make check`と`make test`の結果と、使った端末（出力の「make test を <端末> で走らせます」）。出力に「走らせます」とあるものが今回実行したもの、ないものが前回の結果を使ったもの。並び直して通ったテストと、直したもの
 - どのcommitをどれにまとめたか。まとめなかった場合はその旨。整理前後で差分がないこと
 - conflictを解決した場合は、どのファイルをどう解決したか
 - 元のHEADのSHA。rebaseした場合はrebase前のHEADのSHAも
@@ -90,7 +90,7 @@ targetは、指定がなければ`git symbolic-ref --short refs/remotes/origin/H
 手順1で確かめたことに加えて、手順2から4の間に出たものを見直す。
 
 - 報告だけして直していないこと（たまに落ちるテストなど）
-- 片付け: プロジェクトの指示が置き場所を決めている引き継ぎのメモ（`.handoff/`）で、消すべきものが残っていないか。このセッションが始めた別のセッションが、まだ動いていないか。このセッションのsubagentが作業したworktree（`git worktree list`の`.claude/worktrees/agent-*`のうち、このセッションが起動したもの）とそのbranchが残っていないか。残っていれば、archiveの前に片付けるものに入れ、未commitの変更がないことと中身がtargetにあることを確かめたうえで、消してよいかを同じ報告で聞く
+- 片付け: プロジェクトの指示が置き場所を決めている引き継ぎのメモ（`.handoff/`）で、消すべきものが残っていないか。このセッションが始めた別のセッションが、まだ動いていないか。このセッションのsubagentが作業したworktree（`git worktree list`の`.claude/worktrees/agent-*`のうち、このセッションが起動したもの）とそのbranchが残っていないか。残っていれば、archiveの前に片付けるものに入れ、未commitの変更がないことと変更がtargetに含まれていることを確かめたうえで、消してよいかを同じ報告で聞く
 - このmergeの外の変更: 別のリポジトリへのcommitなど、ユーザーが後で扱う必要があるもの
 
 見つけたものはarchiveの前に片付けるものと、閉じても困らないものに分けて挙げる。片付けるものがなければ（何も見つからないか、閉じても困らないものだけなら）「archiveしてよい」と書く。どちらも確認せずに直したりdocsに書き足したりしない。

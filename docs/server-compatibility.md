@@ -1,13 +1,13 @@
 <!--
 この文書は、ほかの文書と違い、人も読む。である調で書く。Mastodon互換の実装の開発者に見せて、直すきっかけにするため。
 短く平易に書く。1項目は、何が違うか、どこに原因があるか、Sciaが何をしているかの3つだけにし、長い箇条書きにしない。
-載せるのは、Sciaが話すサーバーのMastodon API（要求と応答）が、Mastodonと違うためにSciaが手当てしているものだけ。連合で届く投稿の中身（ほかのサーバーが配った本文のHTMLなど）の違いは、互換APIの違いではないので載せない。Mastodonが今も受け付ける古いAPI（v1）しかないことも、違いとして載せない。Mastodonにない拡張API（絵文字のリアクション、Fedibirdの引用など）の実装ごとの違いは載せない。
-リンクはcommitに固定したパーマリンクにする。確かめ直したら、確認日と版を更新する。直ったリリースが出て、Sciaの手当てを外したら、項目を消す。
+載せるのは、Sciaが話すサーバーのMastodon API（要求と応答）が、Mastodonと違うためにSciaが対応しているものだけ。連合で届く投稿の中身（ほかのサーバーが配った本文のHTMLなど）の違いは、互換APIの違いではないので載せない。Mastodonが今も受け付ける古いAPI（v1）しかないことも、違いとして載せない。Mastodonにない拡張API（絵文字のリアクション、Fedibirdの引用など）の実装ごとの違いは載せない。
+リンクはcommitに固定したパーマリンクにする。確かめ直したら、確認日とバージョンを更新する。直ったリリースが出て、Sciaの対応を外したら、項目を消す。
 -->
 
 # Mastodon互換の実装との違い
 
-SciaはMastodonのクライアントで、[Mastodonのドキュメント](https://docs.joinmastodon.org/)のとおりにAPIを使う。ここに並べるのはMastodon互換のAPIを持つ実装が、そのAPIでMastodonと違う振る舞いをするため、Sciaが手当てしている違いである。
+SciaはMastodonのクライアントで、[Mastodonのドキュメント](https://docs.joinmastodon.org/)のとおりにAPIを使う。ここに並べるのはMastodon互換のAPIを持つ実装が、そのAPIでMastodonと違う振る舞いをするため、Sciaが対応している違いである。
 
 | 違い | 実装 | 確認日 |
 |---|---|---|
@@ -85,4 +85,4 @@ Mastodonでは投稿に付いた添付の代替テキストを、編集の`media
 - Sharkey 2025.4.7: [status.ts#L216-L230](https://activitypub.software/TransFem-org/Sharkey/-/blob/a5d61c9394bb7a9c61d5ff19d17966b2d55f7b1f/packages/backend/src/server/api/mastodon/endpoints/status.ts#L216-L230)、[misskey.ts#L1189-L1250](https://activitypub.software/TransFem-org/Sharkey/-/blob/a5d61c9394bb7a9c61d5ff19d17966b2d55f7b1f/packages/megalodon/src/misskey.ts#L1189-L1250)
 - Catodon 26.11.1（developも同じ）: [status.ts#L553-L570](https://codefloe.com/catodon/catodon/src/commit/c7445fc10d94da08bb48f945123913cbfb45bcc5/packages/backend/src/server/api/mastodon/endpoints/status.ts#L553-L570)、[MastodonClientShim.ts#L1338-L1412](https://codefloe.com/catodon/catodon/src/commit/c7445fc10d94da08bb48f945123913cbfb45bcc5/packages/backend/src/server/api/mastodon/shim/MastodonClientShim.ts#L1338-L1412)
 
-SciaはまずMastodonの形で編集を送る。返った投稿で代替テキストが変わっていなければ、`PUT /api/v1/media/:id`を送り、同じ編集をもう一度送る。PleromaとAkkomaは編集し直すまで投稿に出さず、SharkeyとCatodonは`PUT`ではほかのサーバーへ送らないためである。そのため、これらの実装では編集の履歴に版が1つ多く残る（Dockerで確かめた）。
+SciaはまずMastodonの形で編集を送る。返った投稿で代替テキストが変わっていなければ、`PUT /api/v1/media/:id`を送り、同じ編集をもう一度送る。PleromaとAkkomaは編集し直すまで投稿に出さず、SharkeyとCatodonは`PUT`ではほかのサーバーへ送らないためである。そのため、これらの実装では編集履歴にバージョンが1つ多く残る（Dockerで確かめた）。

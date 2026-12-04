@@ -13,7 +13,7 @@
 
 ## TestFlight版
 
-TestFlightで配布する版ではAppleを通じてクラッシュ情報とフィードバックが開発者に提供される場合があります（[Appleのプライバシーポリシー](https://www.apple.com/legal/privacy/)）。
+TestFlightで配布するバージョンではAppleを通じてクラッシュ情報とフィードバックが開発者に提供される場合があります（[Appleのプライバシーポリシー](https://www.apple.com/legal/privacy/)）。
 
 ## 問い合わせ先
 

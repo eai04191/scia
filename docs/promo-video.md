@@ -10,7 +10,7 @@ make promo SIM='<シミュレーターの名前>'
 
 `Tools/run promo-record`が、シナリオのUIテストを走らせながら`simctl io recordVideo`で撮り、`DerivedData/promo.mp4`に出す。`SCENARIO=<テストのクラス>/<テストの名前>`でシナリオを、`OUT=<ファイル>`で出力先を変える。素材は1206×2622、一定の60fpsで、ステータスバーは9:41・電波と電池が満タン、ライトモードに固定される。
 
-- 実機では撮らない。端末の画面全体を取り込むとXCUITestのオーバーレイ（Automation Running）が写り、アプリの中の録画（ReplayKit、`ScenarioRecorder`）は884×1920に縮んでステータスバーも写らない。実機の名前を渡すとReplayKitで撮る作りは残っている
+- 実機では撮らない。端末の画面全体を取り込むとXCUITestのオーバーレイ（Automation Running）が写り、アプリの中の録画（ReplayKit、`ScenarioRecorder`）は884×1920に縮小され、ステータスバーも写らない。実機の名前を渡すとReplayKitで撮る作りは残っている
 - 撮影用のビルドは`Config/Promo.xcconfig`で、バンドルID（`net.mizle.scia.promo`）、表示名（Scia Promo）、URLスキームを変え、いつものSciaと並べて入れる
 - UIテストは`AppUITests`のターゲット`SciaUITests`にあり、scheme`SciaPromo`だけで走る。`make test`には混ぜない
 
@@ -26,7 +26,7 @@ make promo SIM='<シミュレーターの名前>'
 ### 滑らかさを確かめる
 
 - コマの変化の大きさで数えない。ゆっくりした動きは1コマの変化が小さく、止まっていると取り違える
-- タイムラインの部分を切り出して、連続するコマの縦のずれ（px）を、行ごとの明るさの並びを重ねて求める。ずれが一定なら滑らかで、倍になったコマは1コマ落ちている。速い動きは行の高さの半分を超えると取り違えるので、縮めすぎない
+- タイムラインの部分を切り出して、連続するコマの縦のずれ（px）を、行ごとの明るさの並びを重ねて求める。ずれが一定なら滑らかで、倍になったコマは1コマ落ちている。速い動きは行の高さの半分を超えると取り違えるので、縮小しすぎない
 - アプリ自身の記録（`scroll timeline`のログの、落ちたコマの数と遅れの合計）と突き合わせる
 
 ## READMEのスクリーンショット
@@ -50,7 +50,7 @@ make readme-screenshots SIM='<シミュレーターの名前>'
 - タブの並び: ホームと通知を並べ、リストと連合を右端の切り替えタブに入れる。通知の既読位置を一番新しい通知より前にして、通知のタブにバッジを出す
 - 下書き: `scia-debug://compose?text=...&media=3`と同じ経路で、シナリオの写真（`ScenarioScript.draftImages`）を添付する。シナリオからは本文を長いパスで送らずに済むよう、`scenario/draft`のような名前で送り、アプリがデバッグURLの操作（`ScenarioScript.actions`）に引き直す
 - 添付の送信: 架空のサーバーが`POST api/v2/media`に、変換を終えた添付で答える（`ScenarioScript.postResponses`）
-- ハッシュタグの補完: `featured_tags`と`featured_tags/suggestions`に答える。`#`だけでは問い合わせずに手元の候補を出すので、検索には答えない
+- ハッシュタグの補完: `featured_tags`と`featured_tags/suggestions`に答える。`#`だけでは問い合わせずにローカルの候補を出すので、検索には答えない
 
 ## シナリオ「流れても、動かない」
 

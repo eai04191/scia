@@ -31,17 +31,17 @@ description: SciaCoreの変更を、Codexに使い捨ての複製で実際に動
    .agents/skills/codex-proof-review/run-codex.sh "$dir" <prompt-file> <out-file> <log-file>
    ```
 
-   `run-codex.sh`は、Codexの権限プロファイルでファイルシステムを既定で読めなくし、複製、一時ディレクトリ、Xcodeなどの必要な場所だけを開ける。これでホームの資格情報のファイルとKeychainに届かなくなる。ファイルの権限では止まらない環境変数は、`shell_environment_policy`で最小限に絞る。外への通信は先を絞らずに開ける。SciaはOSSで、環境の秘密情報を読めなければ持ち出されるものがないため。`gh`はコマンドごと使えないので、Mastodonのソースは`curl`で読ませる
+   `run-codex.sh`は、Codexの権限プロファイルでファイルシステムを既定で読めなくし、複製、一時ディレクトリ、Xcodeなどの必要な場所だけへのアクセスを許可する。これでホームの資格情報ファイルとKeychainにアクセスできなくなる。ファイルの権限では止まらない環境変数は、`shell_environment_policy`で最小限に絞る。外部への通信は宛先を制限せずに許可する。SciaはOSSで、環境の秘密情報を読めなければ持ち出されるものがないため。`gh`はコマンドごと使えないので、Mastodonのソースは`curl`で読ませる
 
    pr-readinessと同じく、結果はstdoutの`<out-file>`だけを読み、`<log-file>`は失敗したときだけ見る。`codex`が失敗したら、ほかの手段で代わりをせず、エラーを示して未確認とする
 4. 指摘を扱う。pr-readinessのCodexレビューの指摘とまとめて、重なるものは1つにする
-   - 証明のテストが付いた指摘は、テストが依頼と作者の説明どおりの前提を試しているかを確かめる。正しければ確かめ済みとして扱い、テストは作業ツリーのテストに書き直して取り込む（複製のファイルをそのままコピーしない）
-   - 証明のない指摘はpr-readinessと同じく、手元で本当に起きると確かめたものだけ相手にする
+   - 証明のテストが付いた指摘は、テストが依頼と作者の説明どおりの前提を検証しているかを確かめる。正しければ確認済みとして扱い、テストは作業ツリーのテストに移植して取り込む（複製のファイルをそのままコピーしない）
+   - 証明のない指摘はpr-readinessと同じく、ローカルで実際に再現することを確認したものだけ対応する
 5. 複製を消す（`rm -rf "$(dirname "$dir")"`）。証明の出力は`<out-file>`に残っている
 
 ## Codexへの指示
 
-`<base>`、`<merge-base>`、`<review-from>`、ユーザーの依頼、作者の説明をうめて、そのまま渡す。依頼の文はpr-readinessと同じく要約せずに貼る。
+`<base>`、`<merge-base>`、`<review-from>`、ユーザーの依頼、作者の説明を埋めて、そのまま渡す。依頼の文はpr-readinessと同じく要約せずに貼る。
 
 ````markdown
 Review the code changes against the base branch '<base>'. The merge base commit is <merge-base>. Run `git diff <review-from>` and `git status --short` to inspect the changes to review, including uncommitted and untracked files. Changes before <review-from> were already reviewed; read them only as context. Provide prioritized, actionable findings.
@@ -66,5 +66,5 @@ Review the code changes against the base branch '<base>'. The merge base commit 
 4. 前提の事実を、実際のコードを呼ぶテストで確かめる。テストを走らせ、出力を貼る。反証できたら、それが指摘になる
 5. それぞれの事実をどこまで確かめたかを書く: 主張しただけ／行を示した／起こりえないことを順にたどって示した／テストで動かした
 
-各指摘には、壊れ方、`file:line`、起こりやすさと影響、証明のテストのファイル名と出力を書く。確かめて問題がなかったことは、別に短く並べる。呼び出し元やAPIを作り話にしない。探して何も見つからなかったことも答えになる。
+各指摘には、壊れ方、`file:line`、起こりやすさと影響、証明のテストのファイル名と出力を書く。確かめて問題がなかったことは、別に短く並べる。実在しない呼び出し元やAPIを捏造しない。探して何も見つからなかったことも答えになる。
 ````

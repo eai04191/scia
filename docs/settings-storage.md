@@ -1,6 +1,6 @@
 # 設定の保存
 
-使う人が選んだ設定を、どのビルドを、どの順に入れても失わないための決まり。TestFlightで古いビルドに戻すとき、Scia Tryでbranchを入れ替えるとき、将来のiCloudの同期で端末ごとにアプリの版が違うときに、同じ保存データを別の版のアプリが読み書きする。
+使う人が選んだ設定を、どのビルドを、どの順に入れても失わないための決まり。TestFlightで古いビルドに戻すとき、Scia Tryでbranchを入れ替えるとき、将来のiCloudの同期で端末ごとにアプリのバージョンが違うときに、同じ保存データを別のバージョンのアプリが読み書きする。
 
 保証するのはこの決まりで保存する最初のビルドから先。それより前のビルドは決まりを知らないので、戻したときに消える。
 
@@ -8,12 +8,12 @@
 
 - 対象にするのは、使う人が選んだ設定。プリセットと、プリセットの外の設定（カスタム絵文字の表示のルール、ユーザーの表示のルール、自動翻訳しないユーザー、絵文字の肌の色、タブの並びなど）
 - アプリが保持しておくだけの値は対象にしない。最後に開いたタブ、切り替えタブで最後に開いた項目、サーバーの値のキャッシュ、プロフィールの絞り込み、外観の見本に出す要素、サーバーとドメインの対応。消えても、次に使ったときに作り直すか、サーバーから再読み込みする
-- 対象の外の値を保存先のドキュメントの外のUserDefaultsに書く型は、`UserDefaultsWriter`を宣言する。`make lint`の`user_defaults_write_outside_writer`は、宣言していない型の中の書き込みを落とす。対象の設定を書く型には宣言しない
+- 対象外の値を保存先ドキュメント外のUserDefaultsに書く型は、`UserDefaultsWriter`を宣言する。`make lint`の`user_defaults_write_outside_writer`は、宣言していない型の中の書き込みを落とす。対象の設定を書く型には宣言しない
 - 同期するのは対象のうち、訳す言語と翻訳モードを除いたもの。この2つは端末によって選べる値が違う。差し替えたアバターの画像は設定の値ではなく別の経路で送る
 
 ## 保存の形
 
-- 保存データはProtocol Buffers（proto3、`swift-protobuf`）のバイナリーで、スキーマは`Packages/SciaCore/Proto/`の`.proto`。生成したSwiftはcommitし、生成のツールと`swift-protobuf`と`buf`の版を固定する
+- 保存データはProtocol Buffers（proto3、`swift-protobuf`）のバイナリーで、スキーマは`Packages/SciaCore/Proto/`の`.proto`。生成したSwiftはcommitし、生成ツールと`swift-protobuf`と`buf`のバージョンを固定する
 - プリセットの値は「キー→値」の辞書で持つ。`.proto`には入れ物と値の種類（真偽、数、文字列、トークンの並び、レイアウトのツリー、なし）を書き、個々の設定は書かない。外観のカタログから組み立てるキーを、カタログに項目を足すたびに`.proto`にも書かずに済むようにするため
 - 個々の設定のキーと、値の種類、選べる値（選択肢の文字列、並びのトークン、ツリーの部品の種類）は、設定のキーの登録（`SettingKeyRegistry`）から一覧（`Packages/SciaCore/Tests/SciaCoreTests/Fixtures/setting-keys.json`）に`make setting-keys`で書き出してcommitする。画面の構成（`keys(of:)`）からは作らない。画面を整理しただけでキーが消えたことにならないようにするため。設定の読み書きは登録したキーだけで行う
 - プリセットの外の設定は型のあるメッセージとして`.proto`に書く
@@ -49,7 +49,7 @@
 
 ## 配るビルド
 
-- TestFlightにはGitHub Actionsから、mainの先端だけを出す。手元の`make testflight`は、HEADがmainの先端と同じで、作業ツリーに変更がないときだけ走る
+- TestFlightにはGitHub Actionsから、mainの先端だけを出す。ローカルの`make testflight`は、HEADがmainの先端と同じで、作業ツリーに変更がないときだけ走る
 
 ## Scia Try
 

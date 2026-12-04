@@ -17,7 +17,7 @@ SciaはストリーミングAPIでタイムラインが流れる、手触りの�
 ## 文書の使い分け
 
 - `docs/`はagentが読む文書で、人は読まない。人が読むのは`README.md`と`FEATURES.md`
-- 例外として、`docs/server-compatibility.md`は人も読む。ほかのMastodon互換の実装の開発者に見せるため、短く平易に書き、書き方はファイルの先頭のコメントに従う。ほかの実装のための手当てを足したり外したりしたら、合わせる
+- 例外として、`docs/server-compatibility.md`は人も読む。ほかのMastodon互換実装の開発者に見せるため、短く平易に書き、書き方はファイルの先頭のコメントに従う。ほかの実装向けの対応を追加・削除したら、合わせる
 - `README.md`と`FEATURES.md`の変更は、ユーザーが自分の端末で`Tools/run human-review approve <commit>`を走らせて承認するまで、mainに入らない。agentは承認を走らせず、`script`などで端末を作って入力を流し込むこともしない
 - `FEATURES.md`: Sciaでできることのリスト。使う人に見える機能を足したり変えたりしたら、ファイルの先頭のコメントに従って合わせる
 - `docs/vision.md`: 何を作り、何を作らないかと、設計の判断の基準。作業が終わっても残す考え方を書く
@@ -36,7 +36,7 @@ SciaはストリーミングAPIでタイムラインが流れる、手触りの�
 - `make lint`: 決まりに反する書き方を検出する（`brew install swiftlint`が必要）。SciaLintの規則は`// scialint:disable:next <規則>`で、造語の検査はその行に`coined-words: allow`と書いて外す
 - `make test-core`: SciaCoreのテスト（macOS上、シミュレーター不要）
 - `make build`: シミュレーター向けにビルドする
-- `make test`: シミュレーターでテストする。`SIM='<端末>'`で指定もできるが、貸し借りする端末は借りているものしか受け付けない。端末のiOSの版で初めて走らせたときは、UIKitの公開されていない作りに頼る部分のUIテスト（`SciaSystemUITests`）も走らせる
+- `make test`: シミュレーターでテストする。`SIM='<端末>'`で指定もできるが、貸し借りする端末は借りているものしか受け付けない。端末のiOSバージョンで初めて走らせたときは、UIKitの公開されていない作りに頼る部分のUIテスト（`SciaSystemUITests`）も走らせる
 - `make test ONLY='SciaTests/LinkLabelTests'`: 一部のテストだけを走らせる。手元で走り、このworktreeが借りている端末を使うので、先に借りる。識別子は空白で区切って複数渡せる。`xcodebuild ... test`を直接走らせるときは、`-collect-test-diagnostics never`を付ける。付けないと、テストが失敗したときにシミュレーターの診断を集め、応答を待って10分止まる
 - `make check`: 変更を報告する前に必ず通す
 - `make check-test`: `make check`と`make test`を、続けて走らせるより早く両方走らせる
@@ -58,21 +58,21 @@ SciaはストリーミングAPIでタイムラインが流れる、手触りの�
 - 別の機能の画面や内部コンポーネントを、描画を再利用するためだけに直接参照しない。複数の機能で必要な描画は特定の機能に依存しない共通コンポーネントへ分離し、各機能から使う。
 - ロジックはできるだけSciaCoreに置き、`swift test`で検証できる形にする。アプリ側はSciaCoreの状態を描画するだけの薄い層に保つ
 - 非決定的な外部依存（今の時刻、時間の経過、乱数、UUID、通信、ファイル、OSの状態など）は、ロジックの内部で直接生成・取得せず、テストで差し替え可能な境界に集約する。時間をおく処理は標準の`Clock`（`any Clock<Duration>`）で受け取り、待つ関数や独自の時計の型で受け取らない。期限や残りの長さは`stopwatch(on:)`で測る。日付としての今が要るときは今の日付を返す関数を、Core Animationの時間が要るときはその時間を返す関数を受け取る
-- セッションの持ち物（各タイムライン、開いた画面、投稿欄）で始める処理は、セッションの持ち主（`TaskScope`）の子で始める。`make lint`の`session_task_outside_scope`は、`TaskScope`を持つ型と`SessionOwned`を宣言した型の中を調べるので、`TaskScope`を持たない持ち物の型を足したら`SessionOwned`を宣言する
+- セッションに所属するオブジェクト（各タイムライン、開いた画面、投稿欄）で始める処理は、セッションの所有者（`TaskScope`）の子として開始する。`make lint`の`session_task_outside_scope`は、`TaskScope`を持つ型と`SessionOwned`を宣言した型の中を調べるので、`TaskScope`を持たない所属型を追加したら`SessionOwned`を宣言する
 - タイムラインはUICollectionViewとdiffable data sourceで組む。スクロール位置を細かく制御する必要があるため、SwiftUIのListやScrollViewにはしない
 - 独自のアニメーションやジェスチャーを足す前に、UIKit標準のコンポーネントと挙動で実現できないか検討する
-- UIKitの動きは`UIView.animateSpring(duration:bounce:in:)`で書き、`UIViewPropertyAnimator`で動かすときは`UISpringTimingParameters(duration:bounce:)`で同じスプリングにする。`animateSpring`は、UIKitのスプリングを層のアニメーションで止まるところまで動かし、動いている間は120Hzを頼む。SwiftUIのスプリングを`UIView.animate(_:changes:completion:)`に渡す書き方は、アプリの中で毎コマ値を入れて動かすので、120Hzの画面でも60Hzで描かれる。`UIView.animate(withDuration:)`の既定の加減速や`usingSpringWithDamping`、`UIView.animate(springDuration:)`でも書かず、前の書き方で残っている動きは、その箇所に手を入れるときに置き換える。OSから渡る時間と曲線に合わせる動き（キーボードの出入りに付いて動く投稿欄など）は、渡された値のまま動かす
+- UIKitの動きは`UIView.animateSpring(duration:bounce:in:)`で書き、`UIViewPropertyAnimator`で動かすときは`UISpringTimingParameters(duration:bounce:)`で同じスプリングにする。`animateSpring`は、UIKitのスプリングをレイヤーのアニメーションで止まるところまで動かし、動いている間は120Hzを要求する。SwiftUIのスプリングを`UIView.animate(_:changes:completion:)`に渡す書き方は、アプリの中で毎フレーム値を入れて動かすので、120Hzの画面でも60Hzで描かれる。`UIView.animate(withDuration:)`の既定の加減速や`usingSpringWithDamping`、`UIView.animate(springDuration:)`でも書かず、前の書き方で残っている動きは、その箇所に手を入れるときに置き換える。OSから渡される時間と曲線に合わせる動き（キーボードの出入りに付いて動く投稿欄など）は、渡された値のまま動かす
 - 画面の骨格、スクロール位置の制御、入力（入力欄、変換、キー操作、フォーカス）、ジェスチャーはUIKitで作る。中に入力もスクロール位置の精密な制御も持たない表示のコンポーネントは、SwiftUIで作れないかを先に考え、UIKitの画面に`UIHostingController`で載せる。Liquid Glassの組み方（`glassEffect`、`ConcentricRectangle`、`.containerShape`）をそのまま使えるため。UIKitで作ったコンポーネントでLiquid Glassの不都合が出たら、SwiftUIへの置き換えを候補に入れる
 - `UIViewRepresentable`で包むコンポーネントは`sizeThatFits`で大きさを決める。中身が大きさの希望を変え続けて、並べ直しが止まらなくなることがあるため
 - 人が書く文字の入力欄は`GlyphLanguageTextView`か`GlyphLanguageTextField`で作り、ほかのUIKitの入力欄（検索欄、アラートの入力欄など）では`smartInsertDeleteType = .offOnMac`を入れる。スマート挿入は英字の後ろに「─」を貼ると「abc ─」のように、ペーストした文字の前に空白を足す。iOSでは設定のスマート句読点に従うので既定のままにし、Macで動くときだけ切る。SwiftUIの入力欄（`TextEditor`、`TextField`、`.searchable`）は、SwiftUIから切れない
 - 使う人が選んだ設定を保存するところを足したり変えたりするときは、[docs/settings-storage.md](docs/settings-storage.md)に従う。保存の形は足すことしか変えられない
 - `Form`や`List`で作る画面（設定、通報など）を作ったり変えたりするときは、[docs/form-list.md](docs/form-list.md)に従う
-- Mastodon APIの仕様は、公式ドキュメント（https://docs.joinmastodon.org/ ）で確認する。サーバー実装による差異は必要になった時点で個別に対応してテストに残す。要求はまずMastodonが想定している形で送り、ほかの実装への手当ては、その結果を見てから足す
+- Mastodon APIの仕様は、公式ドキュメント（https://docs.joinmastodon.org/ ）で確認する。サーバー実装による差異は必要になった時点で個別に対応してテストに残す。要求はまずMastodonが想定している形で送り、ほかの実装向けの対応は、その結果を見てから追加する
 - サーバー（ほかのサーバーの利用者が書いた投稿や、fxtwitterの応答を含む）から来る件数、上限、URLは、読むところで`decodeCount`、`ServerLimit`、`decodeURL`で確かめる。読んだあとの計算でも、サーバーの値から作った数（縦横比や割合）を整数に直す前に、範囲に収める
 - ファイルやフォルダーの名前は、文字列の決まった名前でなければ`SafeFileName`で作り、`appending(fileName:)`でつなげる
 - ログと状態ダンプに何を`privacy: .public`で出してよいかは、[docs/logging.md](docs/logging.md)に従う
-- ティントカラーで塗った地に文字や記号を載せるときは、地と中身の色を`TintFill.colors(for:on:)`から取る（バッジは`TintBadgeLabel`と`TintSymbolBadge`）
-- サーバーの上限のうち、APIで返らないもの（メモや通報のコメントの文字数など）は、Mastodonのソースにある値でも手元で固定しない。Mastodonはソースを変えて動かせるので、上限を変えたサーバーで、書ける長さを手元で止めたり、断られる長さを通したりするため。手元では止めず、サーバーが断って返す理由を、送れなかったときの表示で出す。文字数のような目安は上限を付けずに出してよい
+- ティントカラーで塗った背景に文字や記号を載せるときは、背景と前景の色を`TintFill.colors(for:on:)`から取る（バッジは`TintBadgeLabel`と`TintSymbolBadge`）
+- サーバーの上限のうち、APIで返らないもの（メモや通報のコメントの文字数など）は、Mastodonのソースにある値でもクライアント側で固定しない。Mastodonはソースを変えて動かせるので、上限を変えたサーバーで、書ける長さをクライアント側で止めたり、断られる長さを通したりするため。クライアント側では止めず、サーバーが断って返す理由を、送れなかったときの表示で出す。文字数のような目安は上限を付けずに出してよい
 - Swift 6のstrict concurrencyを有効にしている。`@unchecked Sendable`や`nonisolated(unsafe)`で警告を消さず、設計で解決する
 
 ## 文言
@@ -128,9 +128,9 @@ SciaはストリーミングAPIでタイムラインが流れる、手触りの�
 - 変更した処理を差し替え、差し替えたものの呼ばれ方や返した値を確かめるだけのテストは書かない。変更した処理そのものを通らないので、壊れても落ちないため
 - 決め打ちの文言を直すだけの修正には、直した文字列を書き写して比べるテストを足さない。テストを書く前に、どんな取り違えや退行を止めるかを一文で言えるか確かめ、言えなければ書かない。読み戻し、分岐、計算が絡む修正では、先に失敗するテストを書く
 - 落ちたときに要る状態が失敗のメッセージに出ない画面は、状態ダンプ（`AppDependencies.stateDumps`）を登録するか足す
-- テストは実際の時間や今の時刻に頼らせない。時間をおく処理には`SciaTesting`の手で進める`Clock`（`TestClock`）を渡し、`clock.advance(afterSleeping: 待ちの長さ)`で起こしたい待ちを長さで指す。ほかの処理は門（`Gate`）か条件（`waitUntil`）で待ち、`Task.yield`で譲って待たない。増えていく件数は`==`ではなく`>=`で待ってから`#expect`で確かめる。日時は決まった値で作る。アニメーションは層の時計（`LayerClock`）、毎フレーム進める動きは手で送るコマ（`ManualFrameSource`）で進める。止めたあとに何も起きないことは、時間を待たずに、走り終えていない処理の数や予約が残っていないことで確かめる
+- テストは実際の時間や今の時刻に頼らせない。時間をおく処理には`SciaTesting`の手動で進める`Clock`（`TestClock`）を渡し、`clock.advance(afterSleeping: 待ちの長さ)`で起こしたい待ちを長さで指す。ほかの処理は`Gate`か条件（`waitUntil`）で待ち、`Task.yield`で譲って待たない。増えていく件数は`==`ではなく`>=`で待ってから`#expect`で確かめる。日時は決まった値で作る。アニメーションはレイヤーの時計（`LayerClock`）、毎フレーム進める動きは手動で進めるフレーム（`ManualFrameSource`）で進める。止めたあとに何も起きないことは、時間を待たずに、走り終えていない処理の数や予約が残っていないことで確かめる
 - 実物のコーデックやファイルの書き出しのように、かかる時間を差し替えられない処理のテストは、`.timeLimit`ではなく`.stallLimit`を付け、段階が進むたびに`StallProgress.current`の`note`で伝える。テスト全体の時間で見ると、ほかのビルドと重なってシミュレーターのコーデックが100倍以上遅くなった回に、固まっていないのに落ちるため
-- テストで作る一時ファイルと設定の保存先（`UserDefaults(suiteName:)`）は、`SciaTesting`の`TestScratch`で作り、テストかスイートに`.scratch`を付ける。裏に回った状態は`whileInBackground`で囲んで作る
+- テストで作る一時ファイルと設定の保存先（`UserDefaults(suiteName:)`）は、`SciaTesting`の`TestScratch`で作り、テストかスイートに`.scratch`を付ける。バックグラウンド状態は`whileInBackground`で囲んで作る
 - `TimelineStore`に状態を足すときは、ストアのプロパティではなく`TimelineStore.State`に足す
 
 ## Git
