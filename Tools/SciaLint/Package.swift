@@ -12,7 +12,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/swiftlang/swift-syntax.git", exact: "604.0.0"),
-        // ビルドが書いたインデックスを読む。インデックスの形を書いたコンパイラーに合わせ、Xcodeと同じSwift 6.4.2の版にする
+        // ビルドが書いたインデックスを読む。インデックスの形を書いたコンパイラーに合わせ、Xcodeと同じSwift 6.4.2のバージョンにする
         .package(url: "https://github.com/swiftlang/indexstore-db.git", revision: "64aa0b26913249c4e7c21d351a215fba02702003"),
     ],
     targets: [

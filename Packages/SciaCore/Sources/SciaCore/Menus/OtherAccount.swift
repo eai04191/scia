@@ -7,7 +7,7 @@ public import Foundation
 /// 今のアカウントのタイムラインの投稿や、キャッシュした関係は変えない。
 @MainActor
 public final class OtherAccount {
-    /// APIを呼ぶ口。テストでは差し替える。
+    /// APIの呼び出し処理。テストでは差し替える。
     public struct Operations: Sendable {
         /// `resolve=true`で投稿を探す。
         public var search: @Sendable (String) async throws -> [Status]
@@ -104,7 +104,7 @@ public final class OtherAccount {
     public private(set) var profile: Account?
     private var profileLoad: Task<Void, Never>?
 
-    /// - Parameter tasks: 検索を始めるセッションの持ち主。ログアウトやアカウントの切り替えで止める。
+    /// - Parameter tasks: 検索を始めるセッションの所有者。ログアウトやアカウントの切り替えで止める。
     public init(credential: Credential, operations: Operations, tasks: TaskScope) {
         self.credential = credential
         self.operations = operations
@@ -277,7 +277,7 @@ public final class OtherAccount {
     }
 
     /// `accounts`のうちまだ見つけていない人を、そのサーバーでプロフィールのURLで探してキャッシュする。
-    /// 人のIDはサーバーごとに違い、見つけた投稿には投稿者とメンションのほかの人のIDが入っていないため。
+    /// 人のIDはサーバーごとに違い、見つけた投稿には投稿者とメンション以外の人のIDが含まれていないため。
     /// URLが同じ人だけを使う。違う人を操作しないため。見つからない、探せない人は、次に呼ばれたときに探し直す。
     public func resolve(_ accounts: [Account]) async {
         await resolve(lookups: Set(accounts.compactMap(\.url).map(AccountLookup.profileURL)))

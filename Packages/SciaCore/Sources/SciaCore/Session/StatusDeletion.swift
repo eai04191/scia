@@ -14,7 +14,7 @@ public final class StatusDeletion {
     /// - Parameters:
     ///   - session: 削除を送るクライアントと、除く一覧。
     ///   - composer: 編集や再投稿をやめさせる投稿欄。
-    ///   - tasks: 削除を送る処理の持ち主。セッションの持ち主の子を渡す。
+    ///   - tasks: 削除を送る処理の所有者。セッションの所有者の子を渡す。
     ///   - willResetComposer: 投稿欄を空に戻す直前に呼ぶ。開いているピッカーを閉じるなど、画面の側の片づけをする。
     public convenience init<Thumbnail>(
         session: AccountSession,

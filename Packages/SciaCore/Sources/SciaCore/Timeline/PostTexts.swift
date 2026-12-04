@@ -11,7 +11,7 @@ public enum PostTexts {
         "\(name)がブースト"
     }
 
-    /// 行の高さを測るためだけに組む1行の文字で、画面には出さない。日本語の代わりの書体の行の高さも測るため、日本語の文字を入れる。
+    /// 行の高さを測るためだけに組む1行の文字で、画面には出さない。日本語のフォールバックフォントの行の高さも測るため、日本語の文字を入れる。
     /// 訳すときも訳さない。
     public static let lineHeightSample = "あA"
 
@@ -131,7 +131,7 @@ public enum PostTexts {
     public static let unknownMediaKind = "メディア"
 
     /// リンクカードの読み上げ。空の部分は読まない。
-    /// - Parameter title: ページの題。題がURLのときはnilにして読まない。
+    /// - Parameter title: ページのタイトル。タイトルがURLのときはnilにして読まない。
     public static func linkCardAccessibilityLabel(title: String?, site: String?) -> String {
         ["リンク", title, site].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: "、")
     }

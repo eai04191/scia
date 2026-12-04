@@ -22,16 +22,16 @@ struct PostContentBuilder {
             overrideQuote = source.map(QuoteRowAppearance.init)
         }
     }
-    /// 選択肢を置き換えたときの、部品ごとの読む型。
+    /// 選択肢を置き換えたときの、部品ごとの外観設定。
     private var overridePost: PostRowAppearance?
     private var overrideQuote: QuoteRowAppearance?
 
-    /// 組むときの、引用のカードの部品ごとの読む型。
+    /// 組むときの、引用のカードの部品ごとの外観設定。
     var quote: QuoteRowAppearance {
         overrideQuote ?? values.quote
     }
 
-    /// 組むときの、部品ごとの読む型（docs/appearance.mdの「設定の画面の作り方」）。
+    /// 組むときの、部品ごとの外観設定（docs/appearance.mdの「設定の画面の作り方」）。
     var post: PostRowAppearance {
         overridePost ?? values.post
     }
@@ -259,9 +259,9 @@ struct PostContentBuilder {
         ReactionGlow(statusID: shown.id, isReblogged: shown.reblogged, isFavourited: shown.favourited, style: ReactionGlow.Style(tuning: tuning, glow: post.reactionGlow))
     }
 
-    /// アクションバーの中身。ボタンの並びと件数は設定から、した状態は投稿から決める。
-    /// - Parameter countFont: 件数の文字。書体を組み直すと重いため、投稿を組んだときの文字を渡す。
-    /// - Parameter isAvailable: 投稿のメニューの項目を、いま選択して行えるか。
+    /// アクションバーの中身。ボタンの並びと件数は設定から、操作済みの状態は投稿から決める。
+    /// - Parameter countFont: 件数の文字。フォントを組み直すと重いため、投稿を組んだときの文字を渡す。
+    /// - Parameter isAvailable: 投稿メニューの項目をいま実行できるか。
     func actionBar(for shown: Status, countFont: UIFont, isAvailable: (StatusMenuItem) -> Bool) -> PostActionBarContent {
         let post = post
         return PostActionBarContent(
@@ -336,7 +336,7 @@ struct PostContentBuilder {
         )
     }
 
-    /// - Parameter appearance: そのアバターを描く部品の読む型が読んだ、アバターの形とアニメーション。
+    /// - Parameter appearance: そのアバターを描画する部品の外観設定から読み込んだ、アバターの形とアニメーション設定。
     func avatarContent(of account: Account, appearance: AvatarAppearance) -> AvatarView.Content {
         let avatar = userDisplay(of: account).avatar(animates: appearance.animates)
         return AvatarView.Content(url: avatar.url, appearance: appearance, animates: avatar.animates)
@@ -373,7 +373,7 @@ struct PostContentBuilder {
     /// - Parameter font: 本文の文字と違う大きさで描くときの書体。通知で再掲する投稿は「外観」の「通知」の文字で描く。
     /// - Parameter enlargesEmojiOnly: 本文が絵文字だけなら、絵文字を大きく描く。タイムラインの投稿の本文だけで使い、縮めた形の再掲では使わない。
     /// - Parameter joinsLines: 段落と改行を詰めて1続きに描く。通知で再掲する投稿で使う（docs/notification-display.mdの「再掲する投稿の本文」）。
-    /// - Parameter text: 絵文字の設定を読むテキスト。通知で再掲する投稿は「外観」の「通知」の本文のテキストで描く。
+    /// - Parameter text: 絵文字の設定を参照するテキスト設定。通知で再掲する投稿は「外観」の「通知」の本文のテキスト設定で描く。
     func body(of status: Status, base: UIListContentConfiguration, color: UIColor = .label, font: UIFont? = nil, text appearanceText: TextAppearance? = nil, enlargesEmojiOnly: Bool = false, joinsLines: Bool = false) -> NSAttributedString {
         var renderer = bodyRenderer(of: status, font: font ?? values.typography.font(.body), color: color, text: appearanceText ?? post.body.text, isBody: appearanceText == nil)
         if enlargesEmojiOnly {
@@ -422,7 +422,7 @@ struct PostContentBuilder {
         return inline.parts.contains(where: hasContent) ? inline : nil
     }
 
-    /// タイムラインの投稿の本文（`configuration(for:isPinned:replyLabel:base:)`の本文）の描き手。本文を先に作るときも、同じ描き手で作る。
+    /// タイムラインの投稿の本文（`configuration(for:isPinned:replyLabel:base:)`の本文）用レンダラー。本文を事前に生成するときも同じレンダラーで作る。
     /// - Parameter translation: 本文を原文の代わりに描く訳文。訳文は翻訳先の言語の字形で描き、訳文の中に残した原文の部分は投稿の言語の字形で描く。
     /// - Parameter isTranslating: 本文の訳文を待っている。訳文か、待っている原文には、先頭に翻訳のマークの空きを足す。
     func postBodyRenderer(of status: Status, translation: RichText? = nil, isTranslating: Bool = false) -> RichTextRenderer {
@@ -448,7 +448,7 @@ struct PostContentBuilder {
         )
     }
 
-    /// HTMLではない文字（予約した投稿のソースなど）を、投稿の本文と同じ文字の大きさと行間で描く。空白と改行は書いたまま残す。
+    /// HTMLではないテキスト（予約投稿の元テキストなど）を、投稿の本文と同じフォントサイズと行間で描画する。空白と改行は書いたまま残す。
     func body(plain text: String, of status: Status, base: UIListContentConfiguration) -> NSAttributedString {
         bodyRenderer(of: status, font: values.typography.font(.body), color: .label, text: post.body.text, isBody: true).render(.plain(text, emojis: status.emojis))
     }
@@ -676,7 +676,7 @@ struct PostContentBuilder {
         var text: RichText?
     }
 
-    /// 訳文か、訳文を待っている原文なら、先頭に翻訳のマークの空きを足す描き手にする。
+    /// 訳文か、訳文を待っている原文なら、先頭に翻訳マーク用の空きを足すレンダラーにする。
     /// 訳文を描くなら、訳文は翻訳先の言語の字形で、訳文の中に残した原文の部分は元の言語の字形で描く。
     private func translated(_ renderer: RichTextRenderer, by translation: EmbedTranslation?, layout: QuoteLayout) -> RichTextRenderer {
         var renderer = renderer
@@ -731,7 +731,7 @@ struct PostContentBuilder {
     /// 投稿の注意書き。注意書きがなければnil。開いているかはタイムラインが保持しているため、ここでは折りたたんだ形で返す。
     /// - Parameter font: 注意書きの文字の書体。nilなら注意書きのボックスの文字で描く。
     /// - Parameter followsPostLayout: 投稿のレイアウトに注意書きを置いているときだけ作る。カードと通知の行は、それぞれのレイアウトで決めるので、falseにする。
-    /// - Parameter text: 絵文字の設定を読むテキスト。nilなら注意書きのボックスのテキスト。
+    /// - Parameter text: 絵文字の設定を参照するテキスト設定。nilなら注意書きのボックスのテキスト設定。
     func spoiler(of status: Status, base: UIListContentConfiguration, color: UIColor = .label, font: UIFont? = nil, text appearanceText: TextAppearance? = nil, followsPostLayout: Bool = true) -> PostBodyContent.Spoiler? {
         let values = values
         guard !status.spoilerText.isEmpty, !followsPostLayout || placed.contains(.spoiler) else { return nil }
@@ -786,8 +786,8 @@ struct PostContentBuilder {
 
     /// 本文と注意書きは投稿した人が書いたものなので、投稿の言語で描く。
     /// 行間、段落のあいだ、引用のインデントと縦線は、本文だけが本文の部品の値を読む。注意書きや引用の本文は本文の値を借りず、項目の既定の値で描く（docs/appearance.mdの「設定の画面の作り方」）。
-    /// - Parameter text: 絵文字の倍率とカスタム絵文字の設定を読むテキスト。
-    /// - Parameter isBody: 投稿の本文を描く。本文だけが、本文の部品の行間などを読む。
+    /// - Parameter text: 絵文字の倍率とカスタム絵文字の設定を参照するテキスト設定。
+    /// - Parameter isBody: 投稿の本文を描画するかどうか。本文だけが本文部品の行間などを参照する。
     private func bodyRenderer(of status: Status, font: UIFont, color: UIColor, text: TextAppearance, isBody: Bool = false) -> RichTextRenderer {
         typealias C = AppearanceCatalog
         let body = isBody ? post.body : nil

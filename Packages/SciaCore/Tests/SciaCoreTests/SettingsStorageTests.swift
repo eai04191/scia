@@ -4,7 +4,7 @@ import Testing
 import SciaTesting
 @testable import SciaCore
 
-/// 設定の保存先（docs/settings-storage.md）。新しいバージョンが保存したものを、このバージョンが読んで別の値を変えても、知らないものが残る。
+/// 設定の保存先（docs/settings-storage.md）。新しいバージョンが保存したものを、このバージョンが読んで別の値を変えても、未知のフィールドや値が保持される。
 @Suite(.scratch)
 @MainActor
 struct SettingsStorageTests {
@@ -23,20 +23,20 @@ struct SettingsStorageTests {
         case notReadable
     }
 
-    /// 番号111の、このバージョンが知らないフィールドを足す。新しいバージョンが足したフィールドの代わり。
+    /// このバージョンが知らないフィールド番号111を追加する。将来のバージョンで追加されたフィールドの代用。
     private func addingUnknownField<M: SwiftProtobuf.Message>(_ message: M) throws -> M {
         var data: Data = try message.serializedBytes()
         data.append(contentsOf: [0xF8, 0x06, 0x2A])
         return try M(serializedBytes: data)
     }
 
-    /// 前の版の保存先から読み、値を変えたときに保存先のドキュメントに書く。前の版のキーは消さない。
+    /// 前のバージョンの保存先から読み込み、値を変更した際に新しい保存先ドキュメントへ書き込む。前のバージョンのキーは削除しない。
     @Test func readsLegacyKeysAndWritesDocumentOnChange() throws {
         let defaults = makeDefaults()
         let legacy = AppSettings(defaults: defaults)
         legacy.accentColor = .orange
         let presets = try document(in: defaults).presets
-        // 前の版の保存の形（JSON）で保存し直し、ドキュメントを消して、前の版の端末を作る。
+        // 前のバージョンの保存形式（JSON）で保存し直し、ドキュメントを削除して、移行前の端末状態を再現する。
         let json = try JSONSerialization.data(withJSONObject: [
             "userPresets": [["id": 1, "name": "家", "parent": ["builtIn": ["_0": "standard"]], "values": ["accentColor": ["text": ["_0": "orange"]]]]],
             "appPreset": ["user": ["_0": 1]],
@@ -59,7 +59,7 @@ struct SettingsStorageTests {
         #expect(defaults.data(forKey: SettingsDocumentFields.LegacyKeys.presets) == json)
     }
 
-    /// 新しいバージョンが足したフィールド、キー、値の種類、選択肢を、別の値を変えても残す。
+    /// 将来のバージョンが追加したフィールド、キー、値型、選択肢を、別の設定を変更しても保持する。
     @Test func keepsUnknownDataWhenChangingAnotherValue() throws {
         let defaults = makeDefaults()
         let writer = AppSettings(defaults: defaults)
@@ -104,7 +104,7 @@ struct SettingsStorageTests {
         #expect(saved.synced.customEmojiDisplayRules.last?.display == "futureDisplay")
     }
 
-    /// 読めない保存先は上書きしない。値を変えても保存しない。
+    /// デコードできない破損した保存データは上書きしない。設定値を変更しても保存しない。
     @Test func doesNotOverwriteUnreadableDocument() throws {
         let defaults = makeDefaults()
         let broken = Data([0xFF, 0xFF, 0xFF])
@@ -117,7 +117,7 @@ struct SettingsStorageTests {
         #expect(defaults.data(forKey: SettingsDocumentStorage.key) == broken)
     }
 
-    /// レイアウトを編集しても、編集した部品とコンテナの、このバージョンが知らないフィールドを残す。
+    /// レイアウトを編集しても、編集対象のコンポーネントとコンテナにある未知のフィールドを保持する。
     @Test func keepsUnknownLayoutFieldsWhenEditingLayout() throws {
         let defaults = makeDefaults()
         let writer = AppSettings(defaults: defaults)
@@ -160,7 +160,7 @@ struct SettingsStorageTests {
         #expect(savedFile.root.grid.children.first?.unknownFields == file.root.grid.children[firstChild].unknownFields)
     }
 
-    /// 新しいバージョンが足した選択肢が選ばれていれば、知らない値として扱い、ほかの選択肢を選び直すと置き換わる。
+    /// 将来のバージョンが追加した選択肢が選ばれている場合は未対応値として扱い、ほかの選択肢を選び直すと置き換わる。
     @Test func unavailableChoiceIsReportedUntilAnotherIsPicked() throws {
         let defaults = makeDefaults()
         let writer = AppSettings(defaults: defaults)
@@ -181,7 +181,7 @@ struct SettingsStorageTests {
         #expect(try self.document(in: defaults).presets.userPresets.first?.values["linkBrowser"]?.text == "inApp")
     }
 
-    /// 並びを戻すとき、知らないトークンは、戻す前の並びで前にある一番近い項目の後ろに、元の順のまま残す。その項目が戻した並びになければ先頭に置く。
+    /// 順序をリセットする際、未知のトークンはリセット前の並びで直前にある既知項目の後ろに、元の順序のまま残す。該当項目がリセット後の並びになければ先頭に置く。
     @Test(arguments: [
         (["item:c", "item:a", "item:b"], ["item:c", "item:x", "item:y", "item:z", "item:a", "item:b"]),
         (["item:b", "item:a", "item:c"], ["item:b", "item:a", "item:c", "item:x", "item:y", "item:z"]),
@@ -194,7 +194,7 @@ struct SettingsStorageTests {
         #expect(kept == expected)
     }
 
-    /// 知らないトークンを含むメニューの並びを「デフォルトに戻す」と、既定の並びに戻し、知らないトークンを残す。
+    /// 未知のトークンを含むメニューの並びを「デフォルトに戻す」と、既定の並びに戻しつつ未知のトークンを保持する。
     @Test func resettingMenuKeepsUnavailableTokens() throws {
         let defaults = makeDefaults()
         let settings = AppSettings(defaults: defaults)
@@ -214,7 +214,7 @@ struct SettingsStorageTests {
         #expect(settings.store.library.ownValue(forKey: "statusMenuLayout", in: settings.presetID) == .list(expected))
     }
 
-    /// 新しいバージョンが足した種類のノードは、レイアウトを読んで編集し直しても、同じ位置に元の形のまま残り、外せない。
+    /// 将来のバージョンが追加した種類のノードは、レイアウトを読み込んで編集しても、同じ位置に元の構造のまま残り、削除できない。
     @Test func keepsUnknownLayoutNodeThroughEditing() throws {
         let defaults = makeDefaults()
         let writer = AppSettings(defaults: defaults)
@@ -256,10 +256,10 @@ struct SettingsStorageTests {
         #expect(saved.root.grid.children[1] == unknown)
     }
 
-    /// 知らないノードを含むレイアウトを「デフォルトに戻す」と、親のレイアウトに戻し、知らないノードを、前にある一番近い知っているノードの後ろに残す。
+    /// 未知のノードを含むレイアウトを「デフォルトに戻す」と、親のレイアウトに戻しつつ、未知のノードを直前にある既知のノードの後ろに残す。
     @Test func resettingLayoutKeepsUnknownNodeAfterNearestKnownNode() throws {
         let standard = LayoutStoredValue<PostLayoutPart>.standard
-        // 最初の2つの子を入れ替え、知らないノードを、入れ替えた後ろの子（もとの最初の子）の後ろに置く。戻すと、知らないノードはもとの最初の子の後ろへ付いていく。
+        // 最初の2つの子要素を入れ替え、未知のノードを後ろ側（元は先頭だった子要素）の後ろに置く。リセットすると、未知のノードは元の先頭要素の後ろに移動する。
         var object = try #require(try JSONSerialization.jsonObject(with: Data(standard.text.utf8)) as? [String: Any])
         var root = try #require(object["root"] as? [String: Any])
         var grid = try #require(root["grid"] as? [String: Any])
@@ -294,8 +294,8 @@ struct SettingsStorageTests {
         #expect(node.object[LayoutFileCoding.unavailableNodeKey] as? String == unknownBytes.base64EncodedString())
     }
 
-    /// 知っているノードの、このバージョンが読めない値（新しいバージョンが足した揃え方など）は、既定の値で読み、保存し直しても残す。
-    /// レイアウトの全体を読めないものとして標準に戻すと、編集したときに、ほかの値まで消えるため。
+    /// 既知のノードにある未対応の値（将来のバージョンで追加された配置方法など）は、既定値として読み込みつつ、再保存しても元の値を保持する。
+    /// レイアウト全体を未対応として標準に戻すと、編集時にほかの設定値まで消えてしまうため。
     @Test func keepsUnreadableLayoutValues() throws {
         let defaults = makeDefaults()
         let writer = AppSettings(defaults: defaults)
@@ -341,7 +341,7 @@ struct SettingsStorageTests {
         #expect(reset.root.grid.children[0].visibility == "futureVisibility")
     }
 
-    /// 読めない値を、親と同じ値に選び直しても、選んだ値を書いて読めない値を外す。親と同じ値は変えた値と見ないので、外さないと読めない値が残るため。
+    /// 未対応の値を親と同じ値に選び直した場合でも、選んだ値を明示的に書き込んで未対応の値を解消する。親と同じ値は変更とみなされないため、明示的に解除しないと未対応の値が残ってしまう。
     @Test func replacingUnreadableLayoutValueWithParentValueWritesIt() throws {
         let defaults = makeDefaults()
         let writer = AppSettings(defaults: defaults)
@@ -381,7 +381,7 @@ struct SettingsStorageTests {
         #expect(kept.root.grid.children[0].visibility == "futureVisibility")
     }
 
-    /// branchごとの保存先は、初めて使うときに共有の保存先をコピーし、そのあとは共有の保存先を変えない。
+    /// ブランチごとの保存先は、初回使用時に共有の保存先をコピーし、その後は共有の保存先に影響を与えない。
     @Test func branchStorageStartsFromSharedAndLeavesItAlone() throws {
         let defaults = makeDefaults()
         let shared = AppSettings(defaults: defaults)
@@ -416,7 +416,7 @@ struct SettingsStorageTests {
         return file
     }
 
-    /// 知っているノードの中の知らないフィールドは、レイアウトを「デフォルトに戻す」ても、親のレイアウトの同じノードに残る。
+    /// 既知のノード内の未知のフィールドは、レイアウトをデフォルトに戻しても、親のレイアウトの同じノードに引き継がれて残る。
     @Test func resettingLayoutKeepsUnknownFieldsOfKnownNodes() throws {
         let defaults = makeDefaults()
         var (_, _, document, file) = try savedStandardLayout(in: defaults)
@@ -429,8 +429,8 @@ struct SettingsStorageTests {
         #expect(try storedLayout(in: defaults).root.unknownFields == file.root.unknownFields)
     }
 
-    /// 親のプリセットの読めない値は、子のプリセットでも読めない値として出し、子で選び直すと子の変えた値として書く。
-    /// 子の画面には親の値の代わりに読んだ既定の値が出るので、同じ値を選んでも変えた値と見ず、親の読めない値に従い続けてしまうため。
+    /// 親プリセットの未対応値は、子プリセットでも未対応値として扱い、子で選び直すと子独自の値として書き込む。
+    /// 子の画面には親の値の代わりに既定値が表示されるため、同じ値を選んでも変更とみなされず、親の未対応値を継承し続けてしまうため。
     @Test func childPresetReplacesUnreadableValueInheritedFromParent() throws {
         let defaults = makeDefaults()
         var (settings, parent, document, file) = try savedStandardLayout(in: defaults)
@@ -457,7 +457,7 @@ struct SettingsStorageTests {
         #expect(try storedLayout(in: defaults, preset: 1).root.grid.children[2].hasVisibility)
     }
 
-    /// 親のプリセットを消すと、親の知らないノードと、親子が同じノードに持つ知らないフィールドを、子のレイアウトに残す。
+    /// 親プリセットを削除する際、親が持つ未知のノードと、親子が同一ノードに持つ未知のフィールドを、子のレイアウトに引き継いで残す。
     @Test func deletingParentKeepsItsUnknownLayoutData() throws {
         let defaults = makeDefaults()
         var (settings, parent, document, file) = try savedStandardLayout(in: defaults)
@@ -480,7 +480,7 @@ struct SettingsStorageTests {
         #expect(childFile.root.grid.children.contains(unknownNode))
     }
 
-    /// 並びの値の知らないフィールドは、並べ替えても残る。
+    /// トークン配列値に含まれる未知のフィールドは、並べ替えを行っても保持される。
     @Test func reorderingKeepsUnknownFieldsOfTokenList() throws {
         let defaults = makeDefaults()
         let writer = AppSettings(defaults: defaults)
@@ -498,7 +498,7 @@ struct SettingsStorageTests {
         #expect(try self.document(in: defaults).presets.userPresets[0].values["statusMenuLayout"]?.tokens.unknownFields == tokens.unknownFields)
     }
 
-    /// 知っている値でも、保存の形に知らないフィールドがあれば、知らない値として選び直せるように出す。
+    /// 既知の値であっても、保存形式に未知のフィールドが含まれていれば、未対応値として選び直せるように表示する。
     @Test func valueWithUnknownFieldsIsUnavailable() throws {
         let defaults = makeDefaults()
         let writer = AppSettings(defaults: defaults)
@@ -510,7 +510,7 @@ struct SettingsStorageTests {
         #expect(AppSettings(defaults: defaults).hasUnavailableValue(.linkBrowser))
     }
 
-    /// このバージョンが知らない組み込みのプリセットを使っているときに値を変えても、作るプリセットの親はその組み込みのプリセットのまま。
+    /// このバージョンが知らない組み込みプリセットを使用中に設定値を変更しても、新しく作られるプリセットの親はその組み込みプリセットのまま維持される。
     @Test func editingKeepsUnknownBuiltInParent() throws {
         let defaults = makeDefaults()
         let writer = AppSettings(defaults: defaults)
@@ -528,7 +528,7 @@ struct SettingsStorageTests {
         #expect(saved.presets.appPreset.userID == created.id)
     }
 
-    /// ユーザーの表示のルールを空にしても、知らないフィールドは残す。画面の一覧には出さない。
+    /// ユーザーの表示ルールを空にしても、未知のフィールドは保持する。ただし画面の一覧には表示しない。
     @Test func clearingUserDisplayRuleKeepsUnknownFields() throws {
         let defaults = makeDefaults()
         let writer = AppSettings(defaults: defaults)
@@ -545,7 +545,7 @@ struct SettingsStorageTests {
         #expect(AppSettings(defaults: defaults).store.userDisplayRules.isEmpty)
     }
 
-    /// 知らないタブを含むタブの並びを最初の並びに戻しても、知らないタブを残す。
+    /// 未知のタブを含むタブ並びを初期配置に戻しても、未知のタブは保持する。
     @Test func resettingTabsKeepsUnavailableTabs() throws {
         let defaults = makeDefaults()
         let account = "me@example.social"
@@ -557,7 +557,7 @@ struct SettingsStorageTests {
         #expect(try document(in: defaults).synced.tabLayouts[account]?.tokens.contains("item:futureTab") == true)
     }
 
-    /// グリッドの最後の部品を外しても、知らないノードは残る。
+    /// グリッドの最後のコンポーネントを削除しても、未知のノードは残る。
     @Test func removingLastPartKeepsUnknownNode() throws {
         let unknown = try addingUnknownField(Scia_Settings_V1_LayoutNode())
         let unknownBytes: Data = try unknown.serializedBytes()
@@ -567,7 +567,7 @@ struct SettingsStorageTests {
         #expect(PostLayoutTree.containsUnavailable(removed.root))
     }
 
-    /// branchごとの保存先でアバターを外しても、共有の保存先のルールが使う画像は消さない。
+    /// ブランチごとの保存先でアバターを削除しても、共有の保存先のルールが参照している画像は削除しない。
     @Test func avatarUsedByOtherStorageIsKept() throws {
         let defaults = makeDefaults()
         let shared = AppSettings(defaults: defaults)
@@ -578,7 +578,7 @@ struct SettingsStorageTests {
         #expect(!shared.store.isAvatarReferencedByOtherStorages("abc"))
     }
 
-    /// 知らない描き方のルールの絵文字は、選び直せるように一覧に出し、既定の描き方を選ぶとルールが外れる。
+    /// 未知の表示方法ルールが設定された絵文字は、選び直せるように一覧に表示し、既定の表示方法を選ぶとルールが解除される。
     @Test(arguments: [CustomEmojiDisplay.plays, .still])
     func unavailableCustomEmojiDisplayCanBeRepicked(_ display: CustomEmojiDisplay) throws {
         let defaults = makeDefaults()

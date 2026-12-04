@@ -3,9 +3,9 @@ import TextKit2Label
 import UIKit
 
 extension NSAttributedString {
-    /// 文字のコンテナの最大文字数（`LayoutLineLimit.maximumCharacters`）で切った文字。決まりはdocs/text-container.mdの「文字のコンテナ」にある。切らなければnil。
-    /// 画面に見える1文字（合字の絵文字、カスタム絵文字も1文字）で数える。絵文字の前に置いた幅のない文字と、自動翻訳のマークの空きは数えない。
-    /// 渡すのは自分の文字だけにする。自分のインラインの子は数えないため。
+    /// 文字のコンテナの最大文字数（`LayoutLineLimit.maximumCharacters`）で切り詰めた文字列。仕様はdocs/text-container.mdの「文字のコンテナ」にある。切り詰めなければnil。
+    /// 画面に見える1文字（合字絵文字、カスタム絵文字も1文字）単位で数える。絵文字の前に置いたゼロ幅文字と、自動翻訳マーク用の余白は数えない。
+    /// 渡すのは自身のテキストだけにする。自身のインラインの子要素は数えないため。
     func limitingCharacters(_ limit: LayoutLineLimit) -> NSAttributedString? {
         guard limit.limitsCharacters, length > 0 else { return nil }
         var counted = 0
@@ -43,7 +43,7 @@ extension NSAttributedString {
 }
 
 private extension NSMutableAttributedString {
-    /// 末尾の空白と改行と、絵文字の前に置いた幅のない文字を除く。切ったところの直前に残っても見えず、“…”やぼかしの位置が文字から離れるため。
+    /// 末尾の空白と改行と、絵文字の前に置いたゼロ幅文字を除く。切り詰め位置の直前に残っても見えず、“…”やぼかしの位置が文字から離れるため。
     func trimTrailingCharacters() {
         while length > 0 {
             let range = (string as NSString).rangeOfComposedCharacterSequence(at: length - 1)
@@ -56,7 +56,7 @@ private extension NSMutableAttributedString {
 }
 
 extension NSAttributedString {
-    /// 最大文字数で切った文字のうち、`isOwn`が書式から自分の文字と決めたものを含む。切った文字は、切った部分を選べないので、「テキストを選択」で選ばない。
+    /// 最大文字数で切り詰めたテキストのうち、`isOwn`が属性から自身のテキストと判定したものを含むか。切り詰めたテキストは省略部分を選択できないため、「テキストを選択」の対象にしない。
     func containsCharacterLimitedText(isOwn: ([NSAttributedString.Key: Any]) -> Bool) -> Bool {
         var found = false
         enumerateAttributes(in: NSRange(location: 0, length: length)) { attributes, _, stop in
@@ -70,15 +70,15 @@ extension NSAttributedString {
 }
 
 extension NSAttributedString.Key {
-    /// 最大文字数で切った文字。
+    /// 最大文字数で切り詰めたテキスト。
     static let characterLimited = NSAttributedString.Key("net.mizle.scia.characterLimited")
-    /// 最大文字数で切って「ぼかす」部品の文字。値は`CharacterLimitFade`。描くときに、最後の文字の端から幅の分だけ手前までを透明へ向けて薄くする。
+    /// 最大文字数で切り詰めてフェードアウトする要素のテキスト。値は`CharacterLimitFade`。描画時に、最後の文字の端から指定幅手前までを透明へ向けて薄くする。
     static let characterLimitFade = NSAttributedString.Key("net.mizle.scia.characterLimitFade")
 }
 
 extension EmojiLabel {
-    /// 最大文字数で切って「ぼかす」部品の、薄くする範囲（ラベルの座標）と、透明にしきる端、薄くし始める位置。
-    /// 範囲は、切った文字の最後の行の、その部品の文字の中だけにする。ぼかす幅が部品の文字より広くても、となりの部品の文字を薄くしないため。
+    /// 最大文字数で切り詰めてフェードアウトする要素の、薄くする範囲（ラベル座標）、透明にしきる端、薄くし始める位置。
+    /// 範囲は、切り詰めたテキストの最終行にある該当要素内に限定する。フェード幅がその要素の文字幅より広くても、隣接する要素の文字を薄くしないため。
     func characterLimitFades(in layout: TextLayout) -> [(rect: CGRect, edge: CGFloat, inner: CGFloat)] {
         guard let attributedText, attributedText.length > 0 else { return [] }
         let contentStorage = layout.contentStorage
@@ -103,7 +103,7 @@ extension EmojiLabel {
         return fades
     }
 
-    /// 最大文字数で切って「ぼかす」部品の末尾を、描いた文字ごと透明へ向けて薄くする。描いたあとに呼ぶ。
+    /// 最大文字数で切り詰めてフェードアウトする要素の末尾を、描画済みテキストごと透明へ向けて薄くする。描画後に呼ぶ。
     func fadeCharacterLimitEnds() {
         guard let attributedText, attributedText.length > 0, let context = UIGraphicsGetCurrentContext() else { return }
         let fades = characterLimitFades(in: textLayout(of: attributedText))
@@ -119,7 +119,7 @@ extension EmojiLabel {
     }
 }
 
-/// 最大文字数で切って「ぼかす」部品の文字に付ける値。部品ごとに別のものを付け、となり合う部品の文字が1つの範囲にまとまらないようにする。
+/// 最大文字数で切り詰めてフェードアウトする要素のテキストに付ける属性値。要素ごとに別インスタンスを付与し、隣接する要素のテキストが1つの範囲にまとまらないようにする。
 final class CharacterLimitFade: NSObject {
     let width: Double
 

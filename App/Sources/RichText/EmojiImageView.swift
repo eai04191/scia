@@ -1,15 +1,15 @@
 import SciaCore
 import UIKit
 
-/// カスタム絵文字の画像を1つ描くビュー。アニメーション版を渡すと、静止画の代わりにコマを送る層を描く。
-/// 投稿欄の補完の候補のように、文字の中ではなく、絵文字だけを並べる場所で使う。端末の設定が動く画像を許さなければ動かさない。
+/// カスタム絵文字の画像を1つ表示するビュー。アニメーション版を渡すと、静止画の代わりにフレームアニメーションのレイヤーを表示する。
+/// 投稿欄の補完候補のように、文字の中ではなく絵文字だけを並べる場所で使う。端末の設定で画像アニメーションが許可されていなければ動かさない。
 final class EmojiImageView: UIImageView {
-    /// 静止画。アニメーション版がないときと、動かさないときに描く。
+    /// 静止画。アニメーション版がないときと、動かさないときに表示する。
     var stillImage: UIImage? {
         didSet { update() }
     }
 
-    /// アニメーション版。nilなら静止画を描く。
+    /// アニメーション版。nilなら静止画を表示する。
     var animation: EmojiAnimation? {
         didSet {
             guard animation !== oldValue else { return }
@@ -26,7 +26,7 @@ final class EmojiImageView: UIImageView {
         super.init(frame: frame)
         contentMode = .scaleAspectFit
         let center = NotificationCenter.default
-        // 裏に回っている間に描画のサーバーがアニメーションを外していることがあるため、戻ったら作り直す。動く画像を許すかの設定が変わったら、動かすかを決め直す。
+        // バックグラウンドに移行している間にレンダーサーバーがアニメーションを外していることがあるため、戻ったら作り直す。アニメーション画像を許可する設定が変わったら、再生するかを判定し直す。
         observers = ([UIApplication.willEnterForegroundNotification] + AnimatedImagePlayback.changeNotifications).map { name in
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
@@ -62,7 +62,7 @@ final class EmojiImageView: UIImageView {
             image = stillImage
             return
         }
-        // 静止画を残すと、透明な部分から重なって見えるため、動かす間は描かない。
+        // 静止画を残すと、透明な部分から重なって見えるため、動かす間は表示しない。
         image = nil
         guard animatedLayer == nil else { return }
         let layer = AnimatedEmojiOverlay.makeLayer(animation.image, scale: traitCollection.displayScale)

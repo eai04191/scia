@@ -1,5 +1,5 @@
 /// 表示の時計が刻むたびに読んだ値から、刻みの間隔と、値が何刻みごとに変わったかをまとめる。
-/// 動きが毎コマ描かれているかを、ベンチマークで数えるため。
+/// 動きが毎フレーム描かれているかを、ベンチマークで計測するため。
 public struct FrameChangeSummary: Equatable, Sendable {
     public struct Sample: Equatable, Sendable {
         /// 刻みの時刻（秒）。
@@ -18,7 +18,7 @@ public struct FrameChangeSummary: Equatable, Sendable {
     public let changes: Int
     /// その範囲の刻みの間隔の中央値（秒）。
     public let medianTickInterval: Double
-    /// 値が変わってから次に変わるまでの刻みの数ごとの回数。毎コマ動けば1だけになる。
+    /// 値が変わってから次に変わるまでの刻みの数ごとの回数。毎フレーム動けば1だけになる。
     public let changeGaps: [Int: Int]
 
     /// 値が2回以上変わらなければ、範囲を決められないのでnil。

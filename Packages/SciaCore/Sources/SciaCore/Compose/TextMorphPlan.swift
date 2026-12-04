@@ -19,7 +19,7 @@ public import CoreGraphics
 /// かたまりを本文から切り出して描くと文字の並びが本文の中と変わり、動き始めと着地で文字が跳ぶ（証明のテストでは約36pt）。
 /// 直すには、計画と描画の両方を、文字の並ぶ向きがそろった区切りごとに組み直す必要があるので、今回は対応しない（docs/roadmap.mdに載せている）。
 public struct TextMorphPlan: Equatable, Sendable {
-    /// 動かすかたまりと、その場で出し入れするかたまりを見分ける。開閉を途中で逆にしたときに、同じかたまりを向かい直させるため。
+    /// 動かすかたまりと、その場で出し入れするかたまりを見分ける。開閉を途中で逆にしたときに、同じかたまりを逆向きに動かし直すため。
     public struct Key: Hashable, Sendable {
         public let content: TextMorphContent
         public let range: Range<Int>
@@ -28,7 +28,7 @@ public struct TextMorphPlan: Equatable, Sendable {
     /// AからBへ動かすかたまり。`range`は`content`の中の位置（UTF-16）。
     public struct Flight: Equatable, Sendable {
         public let key: Key
-        /// かたまりの頭の文字の、ベースラインの左の点。
+        /// かたまりの先頭の文字の、ベースラインの左端。
         public let originInA: CGPoint
         public let originInB: CGPoint
     }
@@ -118,15 +118,15 @@ public enum TextMorphContent: Hashable, Sendable {
     case placeholder
 }
 
-/// 開閉のどちらかの端での、文字の配置。座標は両方の端で同じ入れ物の中のもの。
+/// 開閉のどちらかの端での、文字の配置。座標は両方の端で共通のコンテナ内のもの。
 public struct TextMorphScene: Equatable, Sendable {
     public struct Line: Equatable, Sendable {
         public let content: TextMorphContent
         /// この行の文字の範囲（UTF-16）。
         public let range: Range<Int>
-        /// 行の頭の文字の、ベースラインの左の点。
+        /// 行の先頭の文字の、ベースラインの左端。
         public let origin: CGPoint
-        /// 行の頭から数えた、文字の境目ごとの横の位置。`range`の文字の数より1つ多く、最後は行の文字の終わり。
+        /// 行の先頭から数えた、文字の境目ごとの横の位置。`range`の文字の数より1つ多く、最後は行の文字の終わり。
         public let boundaries: [CGFloat]
         /// ベースラインから上と下の、行の高さ。
         public let ascent: CGFloat
@@ -168,7 +168,7 @@ public struct TextMorphScene: Equatable, Sendable {
     }
 
     /// `range`のどれかの文字が、薄くせずに見えているか。文字の全体が、端のぼかしより内側にあれば見えているとする。
-    /// ぼかしにかかる文字まで動かすと、短い宛先の返信のように、カプセルの行末のぼかしにかかった文字が入力欄の次の行の頭へ動き、前の行を横切ったため。
+    /// ぼかしにかかる文字まで動かすと、短い宛先の返信のように、カプセルの行末のぼかしにかかった文字が入力欄の次の行の先頭へ動き、前の行を横切ったため。
     func showsAnyCharacter(of range: Range<Int>, on line: Line) -> Bool {
         guard line.verticalRange.overlaps(window.minY ... window.maxY) else { return false }
         let visibleEnd = window.maxX - fade.right

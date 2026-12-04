@@ -83,7 +83,7 @@ private final class EDRHeadroomOverlayView: UIView {
         window.bringSubviewToFront(self)
         let current = screen.currentEDRHeadroom
         let potential = screen.potentialEDRHeadroom
-        // 光の描き方（`ReactionGlowView.render()`）と同じ条件で決める。ダークでは、照らされた側の倍率だけを上げてもHDRで描く。
+        // 光の描画方法（`ReactionGlowView.render()`）と同じ条件で決める。ダークモードでは、照らされた側の倍率だけを上げてもHDRで描く。
         let tuning = AppDependencies.tuning
         let isDark = window.traitCollection.userInterfaceStyle == .dark
         let requestsHDR = tuning.value(of: TuningCatalog.reactionGlowHDRExposure) > 1

@@ -6,10 +6,10 @@ public enum StatusNameStyle: String, Codable, CaseIterable, Sendable {
     case nameOnly
     case acctOnly
     case acctAndName
-    /// 名前もハンドルも出さない。
+    /// 名前もハンドルも表示しない。
     case none
 
-    /// 並べる順。先頭を目立たせ、2つ目は控えめに描く。
+    /// 表示する順序。先頭を強調し、2つ目は控えめに表示する。
     public var parts: [StatusNamePart] {
         switch self {
         case .nameAndAcct: [.displayName, .acct]
@@ -26,15 +26,15 @@ public enum StatusNamePart: Sendable {
     case acct
 }
 
-/// 投稿の時刻の書き方。
+/// 投稿時刻の表示形式。
 public enum StatusTimeStyle: String, Codable, CaseIterable, Sendable {
-    /// 「3分」のように、今からどれだけ前か。1週間より前は日付にする。
+    /// 「3分」のような相対時間表記。1週間以上前は日付表記にする。
     case relative
-    /// 「10/3 12:34」のような日時。
+    /// 「10/3 12:34」のような絶対日時表記。
     case absolute
 }
 
-/// アバターの形。角の丸さを一辺に対する割合で持ち、0.5で円になる。
+/// アバターの形状。角丸の度合いを一辺に対する比率で保持し、0.5で円形になる。
 public struct AvatarShape: Hashable, Sendable {
     public static let cornerRatioRange: ClosedRange<Double> = 0...0.5
     public static let circle = AvatarShape(cornerRatio: 0.5)
@@ -42,7 +42,7 @@ public struct AvatarShape: Hashable, Sendable {
 
     public let cornerRatio: Double
 
-    /// 範囲の外の値は、範囲に収める。
+    /// 範囲外の値は有効範囲内にクランプする。
     public init(cornerRatio: Double) {
         self.cornerRatio = cornerRatio.isFinite ? min(max(cornerRatio, Self.cornerRatioRange.lowerBound), Self.cornerRatioRange.upperBound) : Self.roundedSquare.cornerRatio
     }
@@ -53,29 +53,29 @@ public struct AvatarShape: Hashable, Sendable {
     }
 }
 
-/// リンクカードのサムネイルを、カードのどちらの端に置くか。画面の向きによらず、左右をそのまま指す。
-/// 文字はこれによらず、文字の言語の方向に寄せる。
+/// リンクカードのサムネイルをカードのどちらの端に配置するか。レイアウト方向（RTL等）によらず物理的な左右を指定する。
+/// テキストはこれに影響されず、言語の書字方向に合わせる。
 public enum LinkCardThumbnailSide: String, Codable, CaseIterable, Sendable {
     case left
     case right
 }
 
-/// タイムラインの投稿の添付ファイルの並べ方。
+/// タイムライン投稿の添付メディアの配置方法。
 public enum MediaArrangement: String, Codable, CaseIterable, Sendable {
-    /// 本文の下に、行の幅いっぱいで並べる。
+    /// 本文の下に行幅いっぱいで配置する。
     case belowBody
-    /// 本文の右に小さな正方形で出し、2つ以上なら重ねる。
+    /// 本文の右に小さな正方形で表示し、2件以上は重ねて表示する。
     case besideBody
 }
 
-/// 引用とXの投稿のカードの中の添付ファイルの並べ方。決まりはdocs/timeline-media.mdにある。
+/// 引用およびX投稿のカード内における添付メディアの配置方法。仕様はdocs/timeline-media.mdにある。
 public enum EmbedMediaArrangement: String, Codable, CaseIterable, Sendable {
-    /// 投稿の並べ方に従う。
+    /// 投稿本体の配置方法に従う。
     case sameAsPost
     case belowBody
     case besideBody
 
-    /// 投稿の並べ方が`post`のときに、カードの中で使う並べ方。
+    /// 投稿本体の配置方法が`post`のときに、カード内で使用する配置方法。
     public func resolved(post: MediaArrangement) -> MediaArrangement {
         switch self {
         case .sameAsPost: post
@@ -85,18 +85,18 @@ public enum EmbedMediaArrangement: String, Codable, CaseIterable, Sendable {
     }
 }
 
-/// お気に入りとブーストの光に、何を示すかのアイコンを添えるか。
+/// お気に入りとブーストのグロー表示にアイコンを添えるかどうか。
 public enum ReactionGlowIcons: String, Codable, CaseIterable, Sendable {
     case none
-    /// 下の端に、ブーストとお気に入りのアイコンを1つずつ置く。
+    /// 下端にブーストとお気に入りのアイコンを1つずつ配置する。
     case atBottom
-    /// 下の端に、小さなアイコンを大きさと不透明度を変えて散らす。
+    /// 下端に小さなアイコンをサイズと不透明度を変えて散りばめる。
     case scattered
 }
 
-/// ライトモードのお気に入りの光の色。ダークモードではいつも黄色にする。
+/// ライトモード時のお気に入りグロー色。ダークモードでは常に黄色にする。
 public enum ReactionGlowLightFavouriteColor: String, Codable, CaseIterable, Sendable {
-    /// 白い背景では黄色が見えにくいため、既定はこちら。
+    /// 白背景では黄色が視認しづらいため、デフォルトはオレンジとする。
     case orange
     case yellow
 }
@@ -105,9 +105,9 @@ public enum StatusTimestamp {
     /// 相対表記で、日付に切り替えるまでの日数。
     static let relativeDays = 7
 
-    /// `now`の時点での、`date`の表記。日付と時刻は`calendar`のタイムゾーンと暦で数える。
-    /// 日付と時刻の並べ方は、端末の地域と12時間制の設定（`locale`）に従う。日本の地域の24時間制なら「12:34」「10/3 12:34」「2025/10/3 12:34」。
-    /// 端末の時計が遅れていて`date`が未来になっても、0秒前として扱う。
+    /// `now`時点における`date`の表示文字列。日付と時刻は`calendar`のタイムゾーンと暦法で計算する。
+    /// 日時のフォーマット順は端末の地域と12時間制設定（`locale`）に従う（日本の24時間制なら「12:34」「10/3 12:34」「2025/10/3 12:34」）。
+    /// 端末の時計の遅れ等で`date`が未来になっても、0秒前として扱う。
     public static func text(
         for date: Date,
         now: Date,
@@ -118,7 +118,7 @@ public enum StatusTimestamp {
         format(date, now: now, style: style, calendar: calendar, locale: locale, month: .defaultDigits)
     }
 
-    /// VoiceOverで読む表記。「10/3」を分数のように読まないよう、月を言葉で書く（「10月3日」）。ほかは`text`と同じ。
+    /// VoiceOver用の読み上げ文字列。「10/3」を分数として読まないよう、月を名称で表記する（「10月3日」）。その他は`text`と同じ。
     public static func accessibilityText(
         for date: Date,
         now: Date,

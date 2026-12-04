@@ -1,23 +1,23 @@
 public import Foundation
 import os
 
-/// 通知の読み込み、ストリーミング、既読位置、補完、新着の挿入の予約を受け持ち、結果を通知のタイムラインの画面（`TimelineDisplay`）へ命令として伝える。
+/// 通知の読み込み、ストリーミング、既読位置、補完、新着の挿入スケジュールを担当し、結果を通知タイムライン画面（`TimelineDisplay`）へ通知する。
 @MainActor
 public final class NotificationsModel {
     /// 1回に読む件数。ホームと揃える。
     private static let pageSize = 40
 
-    /// 結果を伝えるタイムラインの画面。
+    /// 結果を通知するタイムライン画面。
     public weak var display: (any TimelineDisplay)?
-    /// タイムラインを最上部からpull to refreshしたときに見せる、ストリーミングの状態の表示。
+    /// タイムラインを最上部からpull to refreshしたときに表示する、ストリーミング状態の表示先。
     public weak var streamingStatus: (any StreamingStatusDisplay)?
-    /// 未読の数が変わったときに呼ぶ。タブのバッジに出す。2つめの値は、実際はもっと多いかもしれないこと。
+    /// 未読数が変化したときに呼ぶ（タブのバッジ表示用）。第2引数は実際の未読数がより多い可能性があるかどうか。
     public var onUnreadCountChange: ((Int, Bool) -> Void)?
-    /// ストリーミングで新しい通知が届いたときに呼ぶ。ステータスバーに流す。2つめの値は、通知の投稿に当てたサーバーのフィルターの判定。
+    /// ストリーミングで新しい通知を受信したときに呼ぶ（ステータスバー通知用）。第2引数は通知内の投稿に適用したサーバーフィルターの判定結果。
     public var onArrival: ((MastodonNotification, FilterVerdict) -> Void)?
-    /// タイムラインを最初から読み込んだとき、pull to refreshしたときに呼ぶ。保留中の通知の人数を再読み込みするのに使う。
+    /// タイムラインの初回読み込み時およびpull to refresh時に呼ぶ。保留中の通知リクエスト件数の再取得に使う。
     public var onReload: () -> Void = {}
-    /// 通知の投稿に当てるサーバーのフィルター。ステータスバーに流す通知にも、タイムラインと同じく当てる。
+    /// 通知内の投稿に適用するサーバーのフィルター。ステータスバーへ流す通知にもタイムラインと同様に適用する。
     public let filtering: StatusFiltering
     private let store: NotificationStore
     private let client: MastodonClient
@@ -25,22 +25,22 @@ public final class NotificationsModel {
     private let tuning: TuningStore
     private let backgroundTime: @MainActor (String, _ onExpire: @escaping @MainActor () -> Void) -> @MainActor () -> Void
     private let logger = SciaLog.logger(category: "notifications")
-    /// このタイムラインが始めた処理の持ち主。セッションの持ち主の子で、セッションを閉じたときにも閉じる。
+    /// このタイムラインで開始したタスクのスコープ。セッションの`TaskScope`の子であり、セッション終了時にも閉じる。
     private let tasks: TaskScope
     private var isStopped: Bool { tasks.isClosed }
-    /// 走り終えていない処理の数。止めたあとに何も起きないことを、テストが確かめるのに使う。
+    /// 実行中のタスク数。停止後に処理が走らないことをテストで確認するために使う。
     public var runningTaskCount: Int { tasks.runningCount }
-    /// タイムライン全体の状態。失敗したままなら、電波の回復やpull to refreshでやり直す。
+    /// タイムライン全体の状態。失敗状態のままなら、通信回復やpull to refreshで再試行する。
     public private(set) var contentState = TimelineContentState.loaded
-    /// 末尾の読み込みの状態。失敗したままなら、電波の回復でやり直す。
+    /// 末尾の読み込み状態。失敗状態のままなら、通信回復で再試行する。
     public private(set) var footerState = TimelineFooterState.idle
-    /// 設定で無効にしている。購読せず、有効に戻したら再接続して、無効だった間を補う。
+    /// 設定で無効化されているかどうか。購読せず、有効に戻したら再接続して無効期間を補完する。
     private var isDisabled = false
-    /// `user`ストリームの購読。読み込みが済んでから申し込み、止めるときやバックグラウンドではやめる。
+    /// `user`ストリームの購読。初回読み込み完了後に購読し、停止時やバックグラウンド移行時には解除する。
     private var streamingSubscription: StreamingHub.Subscription?
-    /// 切れていた間の通知を読む補完の状態。ストリーミングの状態と並べて、pull to refreshしたときに見せる。
+    /// 切断中の通知を取得する補完の状態。ストリーミングの状態と並べて、pull to refresh時に表示する。
     private var catchUp = CatchUpStatus()
-    /// ストリーミングで届いた通知の流れの速さ。pull to refreshしたときに見せる。
+    /// ストリーミングで届く通知の受信レート。pull to refresh時に表示する。
     private var arrivalRate = ArrivalRate()
     private var hasLoadedInitial = false
     private var isInForeground = true
@@ -49,34 +49,34 @@ public final class NotificationsModel {
     #if DEBUG
     /// 新着の挿入を保留しているか。デバッグURL（`scia-debug://arrivals/hold`）で切り替える。
     public var isHoldingArrivals: @MainActor () -> Bool = { false }
-    /// 新着の挿入を保留している間に、補完を見送った。保留を解いたときに補完する。
+    /// 新着の挿入を保留している間に補完を見送ったかどうか。保留解除時に補完を実行する。
     private var isFillHeld = false
     #endif
-    /// 保留中の通知を受け入れ、サーバーが取り込み終えたのをまだ見ていない。
+    /// 保留中の通知リクエストを受け入れたあと、サーバー側のマージ完了をまだ確認できていない状態。
     private var awaitsMerge = false
-    /// 取り込みが済んだが、ほかの読み込みの途中だったので、再読み込みするのを待っている。読み込みが終わったら再読み込みする。
+    /// マージは完了したが他の読み込みが実行中だったため、再読み込みを待機している状態。完了後に再読み込みする。
     private var needsMergeReload = false
-    /// 受け入れた保留中の通知が取り込まれるのを、問い合わせて待っている。ストリーミングにつながっていないときだけ待つ。
+    /// 受け入れた保留通知のマージ完了をポーリングで待っているタスク。ストリーミング未接続時のみ実行する。
     private var mergeWait: Task<Void, Never>?
-    /// 取り込みを問い合わせる間隔。だんだん延ばし、尽きたら待つのをやめる。
+    /// マージ完了を確認するポーリング間隔（段階的に延長し、配列の末尾まで到達したら終了する）。
     private static let mergeCheckDelays: [Duration] = [.seconds(2), .seconds(4), .seconds(8), .seconds(16), .seconds(32)]
-    /// 走っている補完の数と、すべて終わるのを待っているpull to refresh。
+    /// 実行中の補完数と、すべての完了を待っているpull to refreshの継続。
     private var activeFills = 0
-    /// バックグラウンドから戻ってから、切れていた間の補完を終えるまで。最上部にいても追従せず、一番上に見えていた行の位置を保つ。
-    /// 戻ってから始めた補完があり、走っている補完がすべて終わり、その間に届いた新着も挿入し終えたら解く。決まりはdocs/vision.mdの「タイムラインの動き」にある。
+    /// バックグラウンドから復帰後、切断中の補完が完了するまでのフラグ。最上部にいても自動追従せず、先頭に見えていた行の位置を保つ。
+    /// 復帰後に開始した補完があり、実行中の補完がすべて終わり、その間に届いた新着も挿入し終えたら解除する。仕様はdocs/vision.mdの「タイムラインの動き」にある。
     private var keepsPositionAfterResume = false
     private var hasStartedFillAfterResume = false
     private var fillWaiters: [CheckedContinuation<Void, Never>] = []
-    /// 走っている補完が終わるのを待っている、pull to refreshの数。テストで、待ち始めたことを時間を待たずに確かめる。
+    /// 実行中の補完の完了を待っているpull to refreshの数。待機開始を待たずにテストで検証するために使う。
     public var fillWaiterCount: Int { fillWaiters.count }
 
-    /// 新着をまとめて挿入する間隔を待つ時計。テストでは手で進める時計に替える。
+    /// 新着のバッチ挿入間隔の待機に使う`Clock`。テスト時は手動で進められる`Clock`に差し替える。
     private let clock: any Clock<Duration>
-    /// 補完を終えた日時と、通知の届いた日時に使う今の日付。
+    /// 補完完了日時と通知受信日時に使う現在日時のプロバイダ。
     private let now: () -> Date
 
-    /// - Parameter backgroundTime: バックグラウンドで既読位置を保存し終えるまで、アプリを止めないよう頼む。頼んで、終えるときに呼ぶものを返す。OSが与えた時間が尽きたら、頼みを終えて`onExpire`を呼ぶ。
-    ///   OSがバックグラウンドでアプリを止めるUI（iOS）が渡す。止めないUI（macOS）では省き、頼まない。
+    /// - Parameter backgroundTime: バックグラウンドで既読位置を保存し終えるまで、OSにバックグラウンド実行延長を要求するクロージャ。終了時に呼ぶ完了ハンドラーを返し、OSの許可時間が尽きたら延長を終了して`onExpire`を呼ぶ。
+    ///   バックグラウンドでアプリを一時停止するプラットフォーム（iOS）で渡し、停止しないプラットフォーム（macOS）では省略する。
     public init(
         client: MastodonClient,
         streamingHub: StreamingHub,
@@ -113,7 +113,7 @@ public final class NotificationsModel {
         tasks.onClose { [weak self] in self?.stopStreaming() }
     }
 
-    /// - Parameter purpose: 使う人が開いたり再試行を選択したりしたときは`.action`。電波の回復などでやり直すときは`.display`。レート制限で止められている間は送らない。
+    /// - Parameter purpose: ユーザーが画面を開いたときや再試行を選択したときは`.action`。通信回復などで再試行するときは`.display`（レート制限中の一時停止時は送信しない）。
     public func start(purpose: RequestPurpose) {
         guard !isStopped else { return }
         hasStarted = true
@@ -123,20 +123,20 @@ public final class NotificationsModel {
 
     private var hasStarted = false
 
-    /// まだ始めていなければ始める。無効にしていて起動のときに始めなかった通知を、有効にしたときに始めるのに使う。
+    /// 未開始であれば開始する。無効化されていたため起動時に開始しなかった通知を、有効化時に開始するために使う。
     public func startIfNeeded() {
         guard !hasStarted else { return }
         start(purpose: .action)
     }
 
-    /// 設定で有効か無効かを切り替える。無効にしたら購読をやめ、有効に戻したら、読み込み済みなら再接続する。
+    /// 設定の有効・無効を切り替える。無効時は購読を解除し、有効に戻した際は読み込み済みであれば再接続する。
     public func setEnabled(_ isEnabled: Bool) {
         guard isDisabled == isEnabled else { return }
         isDisabled = !isEnabled
         if isDisabled {
             stopStreaming()
         } else {
-            // 無効の間は、失敗した読み込みのやり直しを見送っているので、ここでやり直す。
+            // 無効中は失敗した読み込みの再試行を見送っているため、有効化時に再試行する。
             retryFailedLoads()
             if hasLoadedInitial {
                 startStreaming()
@@ -144,13 +144,13 @@ public final class NotificationsModel {
         }
     }
 
-    /// 読み込みを打ち切り、以後の結果を捨てる。セッションを閉じたときは、呼ばなくても持ち主が閉じて止まる。
+    /// 読み込みを中断し、以後の結果を破棄する。セッション終了時は、これを呼ばなくても親の`TaskScope`が閉じることで停止する。
     public func stop() {
         tasks.close()
     }
 
-    /// バックグラウンドに入るときに呼ぶ。接続を切り、既読位置を保存する。
-    /// OSがバックグラウンドで接続を止めるUI（iOS）が呼ぶ。止めないUI（macOS）では呼ばなくてよい。既読位置は、読み進めてから決まった時間が経てば保存する。
+    /// バックグラウンド移行時に呼ぶ。接続を切断し、既読位置を保存する。
+    /// バックグラウンドで接続を停止するプラットフォーム（iOS）から呼び、停止しないプラットフォーム（macOS）では呼ばなくてよい。既読位置は読み進めてから一定時間経過後に保存される。
     public func enterBackground() {
         isInForeground = false
         stopStreaming()
@@ -158,11 +158,11 @@ public final class NotificationsModel {
         readPosition?.saveNow(inBackground: true)
     }
 
-    /// バックグラウンドから戻ったときに呼ぶ。再接続して切れていた間の通知を補い、他の端末で読み進めた位置を取り込む。
+    /// フォアグラウンドに復帰したときに呼ぶ。再接続して切断中の通知を補完し、他の端末で読み進めた既読位置を同期する。
     public func enterForeground() {
         isInForeground = true
         guard !isStopped else { return }
-        // バックグラウンドにいる間に電波が戻ったり、レート制限が明けたりしても、その通知では読み込まない。戻ったここでやり直す。
+        // バックグラウンド中に通信が回復したりレート制限が解除されたりしても、その通知では読み込まない。復帰時のここで再試行する。
         retryFailedLoads()
         guard hasLoadedInitial else { return }
         keepsPositionAfterResume = true
@@ -171,13 +171,13 @@ public final class NotificationsModel {
         syncReadPosition()
     }
 
-    /// - Parameter purpose: 自動の読み込みなら`.display`。レート制限で止められている間は送らずに失敗させる。
+    /// - Parameter purpose: 自動読み込みなら`.display`。レート制限による一時停止中は送信せず失敗させる。
     @discardableResult
     private func run(_ purpose: RequestPurpose, _ operation: @escaping @MainActor (NotificationsModel) async -> Void) -> Task<Void, Never>? {
         tasks.run(purpose) { [weak self] in
             guard let self else { return }
             await operation(self)
-            // 取り込みの通知が読み込みの途中に届いていたら、終わったここで再読み込みする。
+            // マージ完了通知が読み込み中に届いていた場合は、読み込み終了後のここで再読み込みする。
             if needsMergeReload, !store.isLoading {
                 reloadAfterMerge()
             }
@@ -194,8 +194,8 @@ public final class NotificationsModel {
         display?.setFooterState(state)
     }
 
-    /// pull to refreshしたときに、最新の通知を読んで上に足す。足すのは一番新しい通知より新しいものだけで、読んでいる位置は動かさない。
-    /// 最初の読み込みに失敗したままなら、それをやり直す。溜めている新着は、間隔を待たずに入れる。
+    /// pull to refreshしたときに、最新の通知を取得して上に追加する。追加するのは先頭の通知より新しいもののみで、スクロール位置は維持する。
+    /// 初回読み込みが失敗状態のままなら再試行する。保留中の新着は待機間隔を待たずに挿入する。
     public func refresh() async {
         guard !isStopped, hasStarted, !isDisabled else { return }
         logger.info("notifications refresh")
@@ -206,7 +206,7 @@ public final class NotificationsModel {
             }
             return
         }
-        // 補完の最中なら、ストアはその補完の後に続けて読む。続きを読み終えるまで閉じないよう、走っている補完もすべて待つ。
+        // 補完実行中であれば、ストアはその補完の後に続けて読み込む。続きを読み終えるまでリフレッシュを完了させないよう、実行中の補完もすべて待つ。
         fillFromLatest(purpose: .action)
         if activeFills > 0 {
             await withCheckedContinuation { fillWaiters.append($0) }
@@ -216,14 +216,14 @@ public final class NotificationsModel {
         onReload()
     }
 
-    /// 戻ってから始めた補完がすべて終わり、その間に届いた新着も挿入し終えたら、最上部での追従に戻す。
+    /// 復帰後に開始した補完がすべて終わり、その間に受信した新着も挿入し終えたら、最上部での自動追従に戻す。
     private func endResumeIfSettled() {
         guard hasStartedFillAfterResume, activeFills == 0, store.pending.isEmpty else { return }
         keepsPositionAfterResume = false
         hasStartedFillAfterResume = false
     }
 
-    /// 戻ってから補完を終えるまでは、最上部にいても追従しないよう、表示領域の上端にかかっている行を保つ行として渡す。
+    /// 復帰後の補完が完了するまでは、最上部にいても自動追従しないよう、表示領域の上端にかかっている行を位置維持のアンカーとして渡す。
     private var resumeAnchorID: TimelineEntry.ID? {
         keepsPositionAfterResume ? display?.currentAnchorID() : nil
     }
@@ -237,7 +237,7 @@ public final class NotificationsModel {
         waiters.forEach { $0.resume() }
     }
 
-    /// 失敗の表示の再試行が選択されたときに呼ぶ。
+    /// エラー表示の再試行が選択されたときに呼ぶ。
     public func retry() {
         if store.isEmpty {
             start(purpose: .action)
@@ -249,11 +249,11 @@ public final class NotificationsModel {
     private func loadInitial() async {
         logger.info("notifications loadInitial start")
         do {
-            // 既読位置は最初のページを読むのに使わないので、並行に読む。
+            // 既読位置は先頭ページの取得には使わないため、並行して取得する。
             async let marker = loadMarker()
             guard let notifications = try await store.loadInitial(), !isStopped else { return }
             let markerID = try await marker
-            // 既読位置を待つ間に止められていたら、何も出さない。
+            // 既読位置の待機中に停止されていた場合は、何も表示しない。
             guard !isStopped else { return }
             if let markerID {
                 store.applySavedMarker(markerID)
@@ -271,7 +271,7 @@ public final class NotificationsModel {
         }
     }
 
-    /// 末尾が近づいたときに呼ぶ（どこまで近づいたらかは`TimelineLoadTrigger.isApproachingEnd(displaying:count:)`）。古い通知を自動で読む。
+    /// 末尾に近づいたときに呼ぶ（しきい値は`TimelineLoadTrigger.isApproachingEnd(displaying:count:)`）。古い通知を自動で読み込む。
     public func approachEnd() {
         loadOlder(purpose: .display)
     }
@@ -291,7 +291,7 @@ public final class NotificationsModel {
         }
     }
 
-    /// 選択したギャップを1ページ分読む。読んでいる側に続く行を基準にして、その位置を保つ。
+    /// 選択したギャップを1ページ分読み込む。閲覧側に隣接する行をアンカーにしてスクロール位置を保つ。
     public func selectGap(_ id: String, from direction: TimelineStore.GapDirection) {
         guard !isStopped, !store.loadingGapIDs.contains(id) else { return }
         let entries = store.entries
@@ -328,19 +328,19 @@ public final class NotificationsModel {
         }
     }
 
-    /// 電波が戻ったときや、レート制限が明けたときに呼ぶ。失敗したままの読み込みと、切れているストリーミングをすぐやり直す。
+    /// 通信が回復したときやレート制限が解除されたときに呼ぶ。失敗状態の読み込みと切断中のストリーミングを即座に再試行する。
     public func recover() {
         guard !isStopped, isInForeground else { return }
-        // 切れていれば、セッションが再接続させ、つながったところで切れていた間を補う。
+        // 切断中であればセッションが再接続し、接続完了時に切断期間を補完する。
         if hasLoadedInitial, !isDisabled, streamingHub.isConnected {
-            // つながったときの補完が、止められている間や電波のない間に失敗していることがある。
+            // 接続時の補完が、レート制限中やオフライン中に失敗していることがある。
             fillFromLatest(purpose: .display)
         }
         retryFailedLoads()
     }
 
-    /// 失敗したままの最初の読み込みか、末尾の読み込みをやり直す。最初の読み込みが済めば、そこでつなぐ。
-    /// 無効にした通知は、使わないタイムラインへの通信になるので読まない。有効に戻したときに`setEnabled`でやり直す。
+    /// 失敗状態の初回読み込みまたは末尾の読み込みを再試行する。初回読み込みが完了すれば、その時点でストリーミングに接続する。
+    /// 無効化中の通知は不要な通信を防ぐため読み込まず、有効に戻したときに`setEnabled`で再試行する。
     private func retryFailedLoads() {
         guard !isDisabled else { return }
         if case .failed = contentState {
@@ -350,10 +350,10 @@ public final class NotificationsModel {
         }
     }
 
-    // MARK: - 受け入れた保留中の通知の取り込み
+    // MARK: - 受け入れた保留通知のマージ
 
-    /// 保留中の通知を受け入れた。サーバーが取り込み終えたらタイムラインを再読み込みする。決まりはdocs/notification-filter.mdの「受け入れた通知の取り込み」にある。
-    /// つながっていれば`notifications_merged`を待ち、つながっていなければ間をあけて問い合わせる。待つ間に切れて再接続したときも、イベントを逃したかもしれないので問い合わせる。
+    /// 保留中の通知リクエストを受け入れた。サーバー側のマージが完了したらタイムラインを再読み込みする。仕様はdocs/notification-filter.mdの「受け入れた通知の取り込み」にある。
+    /// ストリーミング接続中であれば`notifications_merged`イベントを待ち、未接続なら一定間隔でポーリング確認する。待機中に切断して再接続した際も、イベントを取りこぼした可能性があるため確認する。
     public func didAcceptRequest() {
         guard !isStopped, hasLoadedInitial else { return }
         awaitsMerge = true
@@ -361,21 +361,21 @@ public final class NotificationsModel {
         startMergeChecks()
     }
 
-    /// つながっていない間、取り込みを間をあけて問い合わせる。問い合わせ尽きても待つのはやめず、次につながったときに問い合わせる。
+    /// 未接続の間、マージ完了を一定間隔で問い合わせる。規定回数確認し終えても待機状態は維持し、次回接続時に確認する。
     private func startMergeChecks() {
         guard awaitsMerge, mergeWait == nil, !streamingHub.isConnected else { return }
         mergeWait = run(.display) { model in
             defer { model.mergeWait = nil }
             for delay in Self.mergeCheckDelays {
                 try? await model.clock.sleep(for: delay)
-                // 待つ間につながったら、つながったときの問い合わせに任せる。
+                // 待機中に接続された場合は、接続時の確認処理に任せる。
                 guard !model.isStopped, !Task.isCancelled, model.awaitsMerge, !model.streamingHub.isConnected else { return }
                 if await model.checkMerged() { return }
             }
         }
     }
 
-    /// 取り込みが済んだかを1回問い合わせ、済んでいれば再読み込みする。済んだらtrue。
+    /// マージが完了したかを1回問い合わせ、完了していれば再読み込みする。完了時はtrueを返す。
     private func checkMerged() async -> Bool {
         do {
             guard try await client.notificationRequestsMerged(), !isStopped, awaitsMerge else { return false }
@@ -388,7 +388,7 @@ public final class NotificationsModel {
         return true
     }
 
-    /// つながったとき。待っている間にイベントを逃したかもしれないので、1回問い合わせる。
+    /// ストリーミング接続時に呼ぶ。待機中にイベントを取りこぼした可能性があるため1回問い合わせる。
     private func checkMergedAfterConnecting() {
         guard awaitsMerge else { return }
         mergeWait?.cancel()
@@ -403,8 +403,8 @@ public final class NotificationsModel {
         reloadAfterMerge()
     }
 
-    /// 取り込まれた通知は古い日時のものもあり、タイムラインの途中に入るため、一番上から再読み込みして置き換え、一番上に置く。読んでいた位置は保たない。
-    /// ほかの読み込みの途中なら、それが終わってから再読み込みする。
+    /// マージされた通知には過去日時のものも含まれタイムラインの途中に入るため、先頭から再読み込みして置き換え、最上部に移動する（スクロール位置は維持しない）。
+    /// 他の読み込みが実行中であれば、その完了後に再読み込みする。
     private func reloadAfterMerge() {
         guard !isStopped, hasLoadedInitial else { return }
         guard !store.isLoading else {
@@ -415,7 +415,7 @@ public final class NotificationsModel {
         run(.display) { model in
             do {
                 guard try await model.store.loadInitial() != nil else {
-                    // 始めるまでのあいだに、ほかの読み込みが始まった。
+                    // 開始までの間に他の読み込みが始まっていた。
                     model.needsMergeReload = true
                     return
                 }
@@ -424,18 +424,18 @@ public final class NotificationsModel {
                 model.setFooterState(model.store.reachedEnd ? .reachedEnd : .idle)
                 model.onReload()
             } catch {
-                // 読めなければ今のタイムラインを残す。次にpull to refreshしたときや起動し直したときに出る。
+                // 取得に失敗した場合は現在のタイムラインを維持する。次回のpull to refreshやアプリ再起動時に反映される。
                 model.handle(error, during: "reloadAfterMerge") { _ in }
             }
         }
     }
 
-    /// ストリーミングの接続の状態を、pull to refreshしたときに見せる表示へ伝える。
+    /// ストリーミングの接続状態を、pull to refresh時の状態表示へ反映する。
     public func showStreamingState(_ state: ConnectionDiagnostics.StreamingState?) {
         streamingStatus?.setState(state)
     }
 
-    /// 補完で429や503を受けて止められていたら、待機中と出す。補完の終わりの反映を待たせないよう、別に確かめる。
+    /// 補完で429や503により制限されていた場合は一時停止中として表示する。補完結果の反映をブロックしないよう別タスクで確認する。
     private func showPauseAfterFill() {
         let attempt = catchUp.attempt
         run(.display) { model in
@@ -454,7 +454,7 @@ public final class NotificationsModel {
         logger.info("notifications streaming unsubscribe")
         streamingSubscription.cancel()
         self.streamingSubscription = nil
-        // 購読をやめた後はイベントが届かないので、出していた表示を消す。
+        // 購読解除後はイベントが届かないため、障害通知の表示を消す。
         display?.setOutageNotice(false)
     }
 
@@ -474,7 +474,7 @@ public final class NotificationsModel {
             guard store.updateStatus(edited.id, { _ in edited }) else { return }
             showEntries(cause: .background)
         case .event(.delete(let id)):
-            // 使う人の操作によらない削除なので、閉じる動きは付けない。
+            // ユーザー操作によらない削除のため、閉じるアニメーションは付けない。
             guard store.removeStatus(id) else { return }
             showEntries(cause: .background)
         case .event:
@@ -491,7 +491,7 @@ public final class NotificationsModel {
     private func receive(_ notification: MastodonNotification) {
         arrivalRate.record(at: now())
         streamingStatus?.setArrivalRate(arrivalRate)
-        // receiveの戻り値は、保留が空から1件になったかで、受け取ったかではない。挿入を待つ間に続けて届いた通知も流すよう、保留が増えたかで見る。
+        // receiveの戻り値は保留キューが空から1件になったかどうかであり、受け入れたかではない。挿入待ち中に続けて届いた通知も流すため、保留数の増加で判定する。
         let pendingCount = store.pending.count
         if store.receive(notification) {
             scheduleInsertion()
@@ -499,12 +499,12 @@ public final class NotificationsModel {
         if store.pending.count > pendingCount {
             onArrival?(notification, notification.status.map { filtering.verdict(for: $0) } ?? .none)
         }
-        // 挿入までに読み終えられるよう、届いたらすぐアバターを読み始める。
+        // 挿入までに読み込みを終えられるよう、受信直後にアバター画像のプリフェッチを開始する。
         display?.prefetchAvatars(of: store.pending.map(TimelineEntry.notification))
     }
 
     #if DEBUG
-    /// `scia-debug://inject/notifications`で読んだ通知を、ストリーミングで届いた通知と同じ経路で流す。サーバーにない通知なので、既読位置と補完の基準には使わない。
+    /// `scia-debug://inject/notifications`で読み込んだ通知を、ストリーミング受信と同じ経路で流す。サーバーに存在しない通知のため、既読位置や補完の基準には使わない。
     public func inject(_ notifications: [MastodonNotification]) {
         guard !isStopped else { return }
         logger.info("debug inject notifications count=\(notifications.count, privacy: .public)")
@@ -515,19 +515,19 @@ public final class NotificationsModel {
     }
     #endif
 
-    /// つながるたびと、つながらない間のポーリングで、切れていた間の通知を読む。
-    /// - Parameter purpose: pull to refreshしたときは`.action`。つながったときやポーリングは`.display`。
+    /// 接続時および非接続時のポーリングで、切断中の通知を補完する。
+    /// - Parameter purpose: pull to refresh時は`.action`。接続時やポーリング時は`.display`。
     private func fillFromLatest(purpose: RequestPurpose) {
         #if DEBUG
-        // 補完で読んだ新着はストアへ直接合流し、insertPendingの保留を通らないため、保留中は補完を始めない。
-        // 保留を送る前に始まった補完は止めない。その結果は、保留中でもタイムラインに入る。
+        // 補完で取得した新着はストアへ直接マージされ、`insertPending`の保留を経由しないため、新着挿入の保留中は補完を開始しない。
+        // 保留開始前に走り始めた補完は中断せず、その結果は保留中でもタイムラインに反映する。
         if isHoldingArrivals() {
             isFillHeld = true
             logger.info("notifications fill held")
             return
         }
         #endif
-        // 読み始める前に数える。走り始める前にpull to refreshが待ち始めても、この補完を待つため。
+        // 実行開始前にカウントする。タスク起動前にpull to refreshが待機に入っても、この補完を待てるようにするため。
         activeFills += 1
         if keepsPositionAfterResume {
             hasStartedFillAfterResume = true
@@ -538,8 +538,8 @@ public final class NotificationsModel {
             do {
                 let maxPages = Int(model.tuning.value(of: TuningCatalog.fillPageLimit))
                 model.logger.info("notifications fill start")
-                // 呼んだ時点ではなく読み始める直前に変える。呼んでから読み始めるまでに前の補完が終わると、その終わりで戻ってしまうため。
-                // 補完の最中ならストアはnilを返し、今の補完が続けて読むので、その終わりで状態を戻す。
+                // メソッド呼び出し時ではなく読み込み開始直前に状態を更新する。開始待ちの間に前の補完が終わると、状態がリセットされてしまうため。
+                // 補完実行中ならストアはnilを返し、現在の補完が継続して読み込むため、その完了時に状態を戻す。
                 model.updateCatchUp { $0.begin() }
                 guard let added = try await model.store.fillFromLatest(maxPages: maxPages, progress: { count in
                     model.updateCatchUp { $0.progress(readCount: count) }
@@ -549,11 +549,11 @@ public final class NotificationsModel {
                 model.logger.info("notifications fill done added=\(added.count, privacy: .public)")
                 model.showFilledEntries(since: before)
             } catch {
-                // 失敗しても、次につながったときに同じ基準から再読み込みする。
+                // 失敗しても、次回接続時に同じ基準位置から再試行する。
                 model.updateCatchUp { $0.fail(error) }
                 model.showPauseAfterFill()
                 model.handle(error, during: "fill") { _ in }
-                // 補完の最中に頼まれた補完を続けて読んで失敗しても、先に読めた通知は、失敗する前にストアへ入っている。
+                // 補完中に追加で要求された補完の途中で失敗しても、先行して取得できた通知はエラー前にストアへ反映されている。
                 if !model.isStopped {
                     model.showFilledEntries(since: before)
                 }
@@ -561,17 +561,17 @@ public final class NotificationsModel {
         }
     }
 
-    /// 補完でタイムラインが変わっていれば画面に出す。
+    /// 補完によってタイムラインに変更があれば画面へ反映する。
     private func showFilledEntries(since before: [TimelineEntry]) {
-        // 待っている間に同じ通知がストリーミングで挿入されていても、ギャップを置いていることがある。
-        // 読めなかった通知だけが増えたときも再描画するよう、表示する並びで比べる。
+        // 待機中に同じ通知がストリーミングで挿入済みでも、ギャップが配置されていることがある。
+        // 読み取り不可通知だけが増えた場合も再描画されるよう、表示用のエントリー配列で比較する。
         guard store.entries != before else { return }
         showEntries(cause: .background)
         setFooterState(store.reachedEnd ? .reachedEnd : .idle)
     }
 
-    /// 最初の通知が届いてから間隔をおいて、溜まった通知をまとめて挿入する。ホームと同じ間隔を使う。
-    /// 挿入する前に、ホームと同じく、通知のアバターが読み込み終わるのを上限まで待つ。
+    /// 最初の通知を受信してから一定間隔をおいて、溜まった通知をバッチ挿入する（ホームと同じ間隔を使用）。
+    /// 挿入前に、ホームと同様にアバター画像の読み込み完了を上限時間まで待つ。
     private func scheduleInsertion() {
         let interval = tuning.value(of: TuningCatalog.insertionInterval)
         run(.display) { model in
@@ -589,7 +589,7 @@ public final class NotificationsModel {
     }
 
     #if DEBUG
-    /// `scia-debug://arrivals/release`で保留を解いたとき、見送った補完を始め、溜まった新着を挿入する。指で操作している最中なら、操作が終わってから挿入する。
+    /// `scia-debug://arrivals/release`で保留を解除したとき、見送っていた補完を開始し、溜まった新着を挿入する。操作中であれば操作完了後に挿入する。
     public func releaseHeldArrivals() {
         if isFillHeld {
             isFillHeld = false
@@ -603,8 +603,8 @@ public final class NotificationsModel {
     }
     #endif
 
-    /// 指によるスクロールが止まったとき、または行を選び終えたときに呼ぶ。待っている新着を挿入し、既読位置を待たずに保存する。
-    /// 呼ばなくても、既読位置は読み進めてから決まった時間が経てば保存する（`markRead(_:)`）。
+    /// スクロールが停止したとき、または行の選択操作が終わったときに呼ぶ。待機中の新着を挿入し、既読位置を即座に保存する。
+    /// 呼ばれなくても、既読位置は読み進めてから一定時間経過後に保存される（`markRead(_:)`）。
     public func interactionDidSettle() {
         readPosition?.saveNow()
         guard isWaitingForInteractionToSettle else { return }
@@ -612,19 +612,19 @@ public final class NotificationsModel {
         insertPending()
     }
 
-    /// 通知の対象の投稿の中身を変え、表示に関わる変化があれば再描画する。お気に入りなどの操作の結果を反映する。
+    /// 通知に含まれる投稿を更新し、表示に関わる変更があれば再描画する。お気に入り等の操作結果を反映する。
     public func updateStatus(_ id: Status.ID, _ transform: (Status) -> Status) {
         guard !isStopped, store.updateStatus(id, transform) else { return }
         showEntries(cause: .background)
     }
 
-    /// 削除した投稿についての通知を除く。
+    /// 削除された投稿に関する通知を除外する。
     public func removeStatus(_ id: Status.ID) {
         guard !isStopped, store.removeStatus(id) else { return }
         showEntries(cause: .userAction)
     }
 
-    /// ミュートしたハッシュタグの付いた投稿の通知を除き、あとから届いても足さない。使う人の操作の結果なので、閉じる動きで消す。
+    /// ミュートしたハッシュタグ付きの投稿の通知を除外し、以後届いても追加しない。ユーザー操作による結果なので、閉じるアニメーション付きで削除する。
     public func setTag(_ name: String, excluded: Bool) {
         guard !isStopped else { return }
         guard excluded else {
@@ -635,8 +635,8 @@ public final class NotificationsModel {
         showEntries(cause: .userAction)
     }
 
-    /// 通知を隠すミュートか、ブロックをした相手からの通知を除き、あとから届いても足さない。使う人の操作の結果なので、閉じる動きで消す。
-    /// 解除したら、また足すようにする。除いた通知は、再読み込みするまで戻さない。
+    /// 通知を非表示にするミュート、またはブロックした相手からの通知を除外し、以後届いても追加しない。ユーザー操作による結果なので、閉じるアニメーション付きで削除する。
+    /// 解除したら再び追加する。除外済みの通知は、再読み込みするまで復元しない。
     public func setAccount(_ id: String, excluded: Bool) {
         guard !isStopped else { return }
         guard excluded else {
@@ -647,13 +647,13 @@ public final class NotificationsModel {
         showEntries(cause: .userAction)
     }
 
-    /// 使う人が削除した通知を除く。グループなら、キーでグループごと除く。
+    /// ユーザーが削除した通知を除外する。グループの場合はキーでグループごと除外する。
     public func removeNotification(_ notification: MastodonNotification) {
         guard !isStopped, store.removeNotification(notification.id, groupKey: notification.groupKey) else { return }
         showEntries(cause: .userAction)
     }
 
-    /// 片づけたフォローリクエストの通知と、同じユーザーからのリクエストの通知を除く。承認か却下が済んだときに呼ぶ。
+    /// 処理済みのフォローリクエスト通知と、同一ユーザーからの他のフォローリクエスト通知を除外する。承認または却下の完了時に呼ぶ。
     public func removeFollowRequests(answering request: MastodonNotification) {
         guard !isStopped, store.removeFollowRequests(answering: request) else { return }
         showEntries(cause: .userAction)
@@ -662,14 +662,14 @@ public final class NotificationsModel {
     private func insertPending() {
         guard !isStopped else { return }
         #if DEBUG
-        // 保留を解いたときに、releaseHeldArrivalsから挿入する。
+        // 保留解除時にreleaseHeldArrivalsから挿入する。
         guard !isHoldingArrivals() else {
             logger.info("notifications insert pending held")
             return
         }
         #endif
         let added = store.flushPending()
-        // 挿入した新着を描いてから、追従に戻す。
+        // 挿入した新着を描画してから、自動追従に戻す。
         defer { endResumeIfSettled() }
         logger.info("notifications insert pending added=\(added.count, privacy: .public)")
         guard !added.isEmpty else { return }
@@ -678,7 +678,7 @@ public final class NotificationsModel {
 
     // MARK: - 既読位置
 
-    /// 既読位置は未読を数える助けで、読めなくても通知は表示できるため、トークンの失効以外の失敗では位置なしで進める。
+    /// 既読位置は未読カウントの補助であり、取得できなくても通知自体は表示できるため、認証失効以外のエラーでは既読位置なしで続行する。
     private func loadMarker() async throws -> String? {
         do {
             return try await client.marker(for: .notifications)
@@ -704,10 +704,10 @@ public final class NotificationsModel {
         }
     }
 
-    /// 画面に表示されている通知が変わったときに呼ぶ。どんな読み進め方でも呼ぶ。
-    /// どの行を渡すかと、どんな間は呼ばないかは`ReadVisibility`で決める。
-    /// 通知はタブを開いて見るだけのことが多いため、一覧を操作していなければ（`TimelineDisplay.isUserInteracting`）、待たずに既読位置を保存する。
-    /// 操作の最中は、`interactionDidSettle()`で保存するか、操作が止まってから`TuningCatalog.readPositionSaveDelay`が経ったら保存する。
+    /// 画面に表示されている通知が変わったときに呼ぶ。読み進め方を問わず呼ぶ。
+    /// 対象となる行と呼び出しを抑制する条件は`ReadVisibility`で決める。
+    /// 通知はタブを開いて閲覧するだけのことが多いため、一覧を操作中でなければ（`TimelineDisplay.isUserInteracting`）待機せず即座に既読位置を保存する。
+    /// 操作中の場合は、`interactionDidSettle()`で保存するか、操作終了から`TuningCatalog.readPositionSaveDelay`経過後に保存する。
     public func markRead(_ ids: [MastodonNotification.ID]) {
         store.markRead(ids)
         updateUnreadCount()
@@ -718,14 +718,14 @@ public final class NotificationsModel {
         }
     }
 
-    /// 既読位置を待たずに保存し、保存し終えるまで待つ。保存している途中なら、その分と続けて読み進めた分を保存し終えるまで待つ。
-    /// アプリを終了する前など、保存を待ってから進みたいときに呼ぶ。ストリーミングは切らない。保存するものがなければすぐ返る。
-    /// 失敗しても投げない。失敗は表示に出さず、次に読み進めたときに保存し直す。バックグラウンドに入るときは、`enterBackground()`が保存する。
+    /// 既読位置を遅延なく即座に保存し、完了まで待機する。保存中であれば、その保存と後続の進行分の保存が完了するまで待つ。
+    /// アプリ終了前など、保存完了を待ってから次へ進みたいときに呼ぶ。ストリーミングは切断せず、保存対象がなければ即座に返る。
+    /// 失敗してもエラーを投げず表示にも出さず、次回読み進めたときに再保存する。バックグラウンド移行時は`enterBackground()`が保存する。
     public func saveReadPosition() async {
         await readPosition?.saveAndWait()
     }
 
-    /// - Parameter cause: 並びを変える原因。使う人の操作の結果なら、消える行を閉じる動きで消す。
+    /// - Parameter cause: 変更の原因。ユーザー操作による結果なら、削除行を閉じるアニメーション付きで消す。
     private func showEntries(cause: TimelineChangeCause, placingAtTop topID: TimelineEntry.ID? = nil) {
         showGapStates()
         display?.show(store.entries, keeping: resumeAnchorID, placingAtTop: topID, cause: cause)
@@ -739,7 +739,7 @@ public final class NotificationsModel {
 
     private func handle(_ error: any Error, during operation: String, show: (ErrorPresentation) -> Void) {
         guard !isStopped, !(error is CancellationError), (error as? URLError)?.code != .cancelled else { return }
-        // 既読位置の保存など、このサーバーでは使えないと分かって止めた機能。止めたことは記録してあり、使う人に見せることもない。
+        // 既読位置の保存など、このサーバーで非対応と判明して停止した機能。停止済みであることは記録されており、ユーザーには表示しない。
         guard !(error is FeatureUnavailable) else { return }
         logger.error("notifications \(operation, privacy: .public) failed: \(SciaLog.describe(error), privacy: .public)")
         show(ErrorPresentation(error))
@@ -747,7 +747,7 @@ public final class NotificationsModel {
 }
 
 extension NotificationsModel: SessionList {
-    /// `session`の部品で作り、`session`と`session.statuses`に登録する。401は`session`へ流し、電波の回復などのやり直しと、トークンが無効と分かったときに止めるのを`session`から受け取る。
+    /// `session`の構成要素から初期化し、`session`と`session.statuses`に登録する。401は`session`へ通知し、通信回復時の再試行やトークン無効時の停止を`session`から受け取る。
     public convenience init(
         session: AccountSession,
         tuning: TuningStore,

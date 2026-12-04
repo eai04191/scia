@@ -8,7 +8,7 @@ import UIKit
 @Suite(.scratch, .failureState)
 @MainActor
 struct PresetComparisonRowTests {
-    /// 組み込みのプリセットを標準と比べた行は、どれも描ける。読み方の組に描き方がない行は、描くときに落ちる。
+    /// 組み込みプリセットを標準と比較した行はすべて描画できる。比較元と比較先の値の組み合わせに対応する分岐がない行は、描画時にクラッシュする。
     @Test(arguments: BuiltInPreset.allCases)
     func everyRowOfBuiltInComparisonRenders(_ preset: BuiltInPreset) {
         let settings = AppSettings(defaults: TestScratch.defaults("PresetComparisonRowTests"))

@@ -9,7 +9,7 @@ final class ScheduledStatusesViewController: UICollectionViewController {
 
     var onAppearing: () -> Void = {}
     var onDisappearing: () -> Void = {}
-    /// pull to refreshしたとき。読み終えるまで更新コントロールを回す。
+    /// pull to refreshしたとき。読み込み終えるまで`UIRefreshControl`を表示し続ける。
     var onRefresh: () async -> Void = {}
     var onRetry: () -> Void = {}
     var onReschedule: (ScheduledStatus) -> Void = { _ in }
@@ -192,7 +192,7 @@ final class ScheduledStatusesViewController: UICollectionViewController {
             var configuration = UIContentUnavailableConfiguration.empty()
             configuration.image = UIImage(systemName: "exclamationmark.triangle")
             configuration.text = ScheduledStatusTexts.loadFailure
-            // 1つしか置けないボタンは「再読み込み」に使う。予約投稿は今のアカウントのものなので、401ならログインし直しの段から行える。
+            // 1つしか置けないボタンは「再読み込み」に使う。予約投稿は現在のアカウントのものなので、401なら再ログイン手順からやり直せる。
             configuration.secondaryText = FailureText.withoutLogIn(presentation)
             var button = UIButton.Configuration.borderless()
             button.title = ScheduledStatusTexts.reload
@@ -254,7 +254,7 @@ final class ScheduledStatusesViewController: UICollectionViewController {
         )
         let builder = PostContentBuilder(tuning: tuning, renderSettings: listStyle.renderSettings, emojiImages: AppDependencies.emojiImages, mediaImages: AppDependencies.mediaImages, avatarImages: AppDependencies.avatarImages)
         var configuration = builder.configuration(for: preview, base: base)
-        // 本文は書いたときのソースの文字なので、HTMLとして読まずに、空白と改行を書いたまま描く。
+        // 本文は作成時のプレーンテキストなので、HTMLとしてパースせず、空白と改行をそのまま描画する。
         // メンションやハッシュタグはリンクにしない。予約はまだ投稿ではなく、サーバーがリンクを作っていないため。
         configuration.body = builder.body(plain: params.text, of: preview, base: base)
         configuration.timeStyle = .absolute

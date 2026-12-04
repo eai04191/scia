@@ -2,7 +2,7 @@ import Foundation
 import SciaCore
 import UIKit
 
-/// 投稿の絵文字のリアクションの列。タイムラインと同じく`TimelineViewController`の組み立てを通し、サーバーが対応しているタイムラインとして描く。
+/// 投稿の絵文字リアクション一覧。タイムラインと同じく`TimelineViewController`の組み立てを通し、サーバーが対応しているタイムラインとして描く。
 /// 付け外しの動きと失敗、ストリーミングで数が変わるところは、Fedibirdのアカウントと`scia-debug://dummy/reactions`の実物で確かめる。
 enum EmojiReactionCatalog {
     private typealias Fixtures = CatalogFixtures
@@ -58,7 +58,7 @@ enum EmojiReactionCatalog {
         ]
     }
 
-    /// `local`を“ショートコードで表示”、`remote`を“表示しない”にしたカタログ用の設定。描き方の一覧はアプリ全体で1つなので、アプリの設定には書かない。
+    /// `local`を“ショートコードで表示”、`remote`を“表示しない”にしたカタログ用の設定。表示設定の一覧はアプリ全体で1つなので、アプリの設定には書かない。
     /// ほかの状態と見比べられるよう、プリセット（「外観」の「投稿」など）はアプリのものをコピーする。
     @MainActor
     private static func hidingEmojis(_ local: ReactionEmoji, _ remote: ReactionEmoji) -> AppSettings {

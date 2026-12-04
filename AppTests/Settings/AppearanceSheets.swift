@@ -5,9 +5,9 @@ import SciaTesting
 import UIKit
 @testable import Scia
 
-/// 「外観」の「投稿」のすべての項目と選択肢について、変える前と後の見本の行を、示す場所の帯を重ねて画像に並べる。
-/// 示す場所が実際に変わった部分と合っているか、切り替えて表示が崩れないかを、人が目で確かめるためのもの。
-/// 確かめるときだけ、`TEST_RUNNER_SCIA_APPEARANCE_SHEETS=1`を付けて走らせる。画像はテストを走らせたアプリの一時フォルダーのAppearanceSheetsに書く。
+/// 「外観」の「投稿」のすべての項目と選択肢について、変更前後のサンプル行にハイライトバーを重ねて画像に並べる。
+/// ハイライト位置が実際に変わった部分と合っているか、切り替えて表示が崩れないかを、人が目視で確認するためのもの。
+/// 確認するときだけ、`TEST_RUNNER_SCIA_APPEARANCE_SHEETS=1`を付けて実行する。画像はテストを実行したアプリの一時ディレクトリのAppearanceSheetsに出力する。
 @Suite(.scratch, .failureState)
 @MainActor
 struct AppearanceSheets {
@@ -16,7 +16,7 @@ struct AppearanceSheets {
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["SCIA_APPEARANCE_SHEETS"] != nil))
     func writeSheets() async throws {
-        // 走らせたあとに人が見る画像なので、テストの終わりに消さない。決まった名前に毎回書き直すので溜まらない
+        // 実行後に人が見る画像なので、テストの終わりに消さない。決まった名前に毎回上書きするため溜まらない。
         // swiftlint:disable:next test_file_without_scratch
         let directory = URL.temporaryDirectory.appending(path: "AppearanceSheets", directoryHint: .isDirectory)
         try? FileManager.default.removeItem(at: directory)
@@ -25,7 +25,7 @@ struct AppearanceSheets {
         for item in AppearanceCatalog.values {
             let before = try Self.makeSettings()
             let after = try Self.makeSettings()
-            // アクションバーは、レイアウトに置いたときだけ見本に出るので、その項目は標準のレイアウトで比べる。
+            // アクションバーは、レイアウトに置いたときだけサンプルに出るため、その項目は標準のレイアウトで比べる。
             if Self.actionBarItems.contains(item) || AppearanceTexts.actionBarCounts.values.contains(item) {
                 before.postLayout = .standard
                 after.postLayout = .standard
@@ -90,7 +90,7 @@ struct AppearanceSheets {
                 pairs.append(("\(title) \(item.id)「\(item.title)」 \(item.defaultValue) → \(value)", images.before, images.after))
             }
         }
-        // 通知の文字の選択肢は、投稿の見本に出る場所がないので並べない。この画像は投稿の見本だけで描き、通知の見本の画像は作っていない。
+        // 通知の文字の選択肢は、投稿のサンプルに出る場所がないため並べない。この画像は投稿のサンプルだけで描画し、通知のサンプル画像は作っていない。
         let notificationTexts = Set(AppearanceTexts.notification.map(\.id))
         for choice in AppearanceChoice.allCases where !choice.isNotificationText(notificationTexts) {
             let before = try Self.makeSettings()
@@ -126,7 +126,7 @@ struct AppearanceSheets {
         ("アバターの下を空けない", .standard(wrapsBelowAvatar: true, stacksNames: false), [AppearanceCatalog.avatarSize, AppearanceCatalog.rowPaddingLeading]),
     ]
 
-    /// 部品「注意書きの文字」は組み込みのレイアウトに置いていないので、その文字の項目は、注意書きのボックスの代わりにこの部品を置いて比べる。
+    /// パーツ「注意書きの文字」は組み込みのレイアウトに置いていないため、その文字の項目は、注意書きのボックスの代わりにこのパーツを置いて比べる。
     private static let spoilerTextLayout = PostLayout.standard.ensuring(.spoilerText, before: [.spoiler]).removing([.spoiler])
 
     private static let actionBarItems = AppearanceCatalog.groups.first { $0.id == AppearanceCatalog.actionBarGroupID }?.values ?? []
@@ -135,23 +135,23 @@ struct AppearanceSheets {
 
     private static let besideBodyItems = [AppearanceCatalog.mediaBesideSide]
 
-    /// 既定値の設定。投稿のコンテキストの添える部分の項目も確かめられるよう、ブーストした人の表記は名前とハンドルにする。
+    /// デフォルト値の設定。投稿コンテキストの補足部分の項目も確認できるよう、ブーストしたアカウントの表記は名前とハンドルにする。
     private static func makeSettings() throws -> AppSettings {
         let settings = AppSettings.isolated()
         settings.appearance.contextNameStyle = .nameAndAcct
         return settings
     }
 
-    /// 変えた後の値。違いが目で分かるくらい、既定値から動かす。
+    /// 変更後の値。違いが目視で分かる程度に、デフォルト値から動かす。
     private static func changedValue(of item: AppearanceValue) -> Double {
         let delta = switch item.unit {
         case .point: 10.0
         case .bodyTextOffset, .textOffset: 6.0
         case .ratio, .percent: (item.range.upperBound - item.range.lowerBound) * 0.25
         case .lines: 2.0
-        // 上限の項目は、既定より少なくして見本の絵文字を大きくしないほうが、違いが分かる。
+        // 上限の項目は、デフォルトより少なくしてサンプルの絵文字を大きくしないほうが、違いが分かる。
         case .count: -item.defaultValue
-        // 太さは3段動かす。RegularならBold、SemiboldならBlackになり、日本語でも違いが分かる。
+        // 太さは3段階動かす。RegularならBold、SemiboldならBlackになり、日本語でも違いが分かる。
         case .fontWeight: 3.0
         }
         let raised = item.defaultValue + delta
@@ -232,23 +232,23 @@ struct AppearanceSheets {
         }
     }
 
-    /// 画像に描く見本の行。
+    /// 画像に描画するサンプル行。
     enum Rows {
-        /// 投稿の見本。
+        /// 投稿のサンプル。
         case posts(Set<AppearanceSampleElement>?)
-        /// ユーザーの一覧の行。「全体」の画面を開いたときに並べる行。
+        /// アカウント一覧の行。「全体」の画面を開いたときに並べる行。
         case accounts
-        /// 通知の見本のうち、`groups`の分類のもの。
+        /// 通知のサンプルのうち、`groups`に含まれる分類のもの。
         case notifications(Set<AppearanceGroup.ID>)
     }
 
-    /// 項目を並べる画面（`page`）のプレビューに合わせた見本の行。「全体」の項目はユーザーの一覧の行、ほかは投稿で描く。
+    /// 項目を並べる画面（`page`）のプレビューに合わせたサンプル行。「全体」の項目はアカウント一覧の行、ほかは投稿で描画する。
     private static func rows(showing page: AppearancePage?) -> Rows {
         page == .global ? .accounts : .posts(nil)
     }
 
-    /// 変える前と後の見本の、同じ行を描く。行は、前の見本で示す場所のある行にし、前になければ後で探す。
-    /// 選択肢で部品が消えると、後の見本では示す場所が別の行で見つかり、別の見本どうしを並べて比べられなくなるため。
+    /// 変更前後のサンプルの同じ行を描画する。行は、変更前のサンプルでハイライト位置のある行にし、前になければ後で探す。
+    /// 選択肢で要素が消えると、変更後のサンプルではハイライト位置が別の行で見つかり、別のサンプルどうしを並べて比べられなくなるため。
     private static func renderPair(before: AppSettings, after: AppSettings, highlight: AppearanceHighlight?, rows: Rows = .posts(nil)) async throws -> (before: UIImage, after: UIImage) {
         let builtBefore = try await build(settings: before, rows: rows)
         let builtAfter = try await build(settings: after, rows: rows)
@@ -260,16 +260,16 @@ struct AppearanceSheets {
         return (draw(builtBefore, highlight: highlight, row: row), draw(builtAfter, highlight: highlight, row: row))
     }
 
-    /// 並べた見本の行と、行ごとの部品の枠。行は並べたビューが持つので、描き終えるまでビューも持っておく。
+    /// 配置したサンプル行と、行ごとのコンポーネントのフレーム。行は配置先のビューが保持するため、描画完了までビューも保持する。
     private struct Built {
-        /// 見本を載せたウィンドウ。メディアのサムネイルは、画面に出ているときだけ画像を読むため、ウィンドウに載せて並べる。
+        /// サンプルを載せたウィンドウ。メディアのサムネイルは画面表示中のみ画像を読み込むため、ウィンドウに載せて配置する。
         let window: UIWindow
         let preview: AppearancePreviewView
         let rowViews: [any AppearancePreviewRow]
         let frames: [AppearancePreviewFrames]
     }
 
-    /// 見本を並べ、行の中の画像を読み終えるまで待ってから、並べ直す。並べたときに読み終えていない画像は、あとで届いても、作った見本の中身（絵文字の添付など）には入らないため。
+    /// サンプルを配置し、行内の画像を読み込み終えるまで待ってから再配置する。配置時点で未読み込みの画像は、あとから届いても生成済みのサンプル（絵文字アタッチメントなど）に反映されないため。
     private static func build(settings: AppSettings, rows: Rows) async throws -> Built {
         let first = try arrange(settings: settings, rows: rows)
         try await waitForImages(in: first.rowViews)
@@ -309,23 +309,23 @@ struct AppearanceSheets {
         return Built(window: window, preview: preview, rowViews: rowViews, frames: frames)
     }
 
-    /// `row`の行を、示す場所に帯を重ねて描く。その行に示す場所がなければ、帯を重ねずに描く。`row`がなければ、示す場所がないことを書いた画像にする。
+    /// `row`の行を、ハイライト位置にバーを重ねて描画する。その行にハイライト位置がなければそのまま描画し、`row`がなければハイライト位置がない旨を示す画像を返す。
     private static let drawer = HierarchyDrawer(limit: nil)
 
     private static func draw(_ built: Built, highlight: AppearanceHighlight?, row index: Int?) -> UIImage {
         guard let index, built.rowViews.indices.contains(index) else {
-            return label("示す場所が見本にない", size: CGSize(width: width, height: 40))
+            return label("ハイライト位置がサンプルにない", size: CGSize(width: width, height: 40))
         }
         let row = built.rowViews[index]
         let found = highlight?.locate(in: [built.frames[index]])
-        // `layer.render(in:)`では、SwiftUIで描く部分（リアクションの件数など）が描かれない。
+        // `layer.render(in:)`では、SwiftUIで描画する部分（リアクションの件数など）が描画されない。
         let rendered = drawer.image(of: row)
         return UIGraphicsImageRenderer(bounds: row.bounds).image { context in
             UIColor.systemBackground.setFill()
             context.fill(row.bounds)
             rendered.draw(in: row.bounds)
             guard let found else { return }
-            // 部品は中を隠さないよう外側に枠を引き、間隔や余白のような場所は塗る。
+            // コンポーネントは内部を隠さないよう外側に枠線を引き、間隔や余白のような領域は塗りつぶす。
             for rect in found.rects {
                 var band = rect.insetBy(dx: min((rect.width - 2) / 2, 0), dy: min((rect.height - 2) / 2, 0))
                 let encloses = found.style == .enclose
@@ -333,7 +333,7 @@ struct AppearanceSheets {
                     band = band.insetBy(dx: -3, dy: -3)
                 }
                 UIColor.systemRed.withAlphaComponent(encloses ? 0.06 : 0.25).setFill()
-                // fill(_:)は下の画素を置き換えるので、文字が隠れないよう重ねて塗る。
+                // fill(_:)は下のピクセルを置き換えるので、文字が隠れないよう重ねて塗る。
                 context.fill(band, blendMode: .normal)
                 UIColor.systemRed.setStroke()
                 context.stroke(band)
@@ -341,7 +341,7 @@ struct AppearanceSheets {
         }
     }
 
-    /// 行の中の画像（アバター、メディア、リンクカード）と、見本のカスタム絵文字の画像を読み終えるまで待つ。読み終える前に描くと、灰色の四角や空白になるため。
+    /// 行内の画像（アバター、メディア、リンクカード）と、サンプルのカスタム絵文字画像を読み込み終えるまで待つ。読み込み完了前に描画すると、灰色の四角や空白になるため。
     private static func waitForImages(in rows: [any AppearancePreviewRow]) async throws {
         let store = AppDependencies.emojiImages
         let sources = PreviewImages.sampleSources()
@@ -352,14 +352,14 @@ struct AppearanceSheets {
         try await waitUntil(state: {
             let emojiState = emojis.map { "\($0.lastPathComponent): still=\(store.image(for: $0) != nil) animation=\(store.hasFinishedLoadingAnimation(for: $0))" }
             let views = rows.flatMap { imageViews(in: $0) }.filter { !$0.hasLoadedImage }.map { "\(type(of: $0)) \($0.frame)" }
-            return (emojiState + ["読み終えていない部品:"] + views).joined(separator: "\n")
+            return (emojiState + ["未読み込みのコンポーネント:"] + views).joined(separator: "\n")
         }) {
             emojis.allSatisfy { store.image(for: $0) != nil && store.hasFinishedLoadingAnimation(for: $0) }
                 && rows.allSatisfy { imageViews(in: $0).allSatisfy(\.hasLoadedImage) }
         }
     }
 
-    /// 見えていて画像を読み込む部品。隠した部品（写真を重ねるときの、ふだんのタイルなど）と、URLのない（読み込まない）アバターは、読み込まないので除く。
+    /// 表示されていて画像を読み込むコンポーネント。非表示のコンポーネント（写真を重ねるときの通常のタイルなど）と、URLのない（読み込まない）アバターは対象外のため除く。
     private static func imageViews(in view: UIView) -> [any MediaViewerSource] {
         view.subviews.flatMap { subview -> [any MediaViewerSource] in
             guard subview.isInVisibleHierarchy else { return [] }
@@ -368,7 +368,7 @@ struct AppearanceSheets {
         }
     }
 
-    /// 見本のユーザーの一覧の行（`AppearanceSampleElement.accountRow`）。
+    /// サンプルのアカウント一覧の行（`AppearanceSampleElement.accountRow`）。
     private static func accountRowViews(_ samples: AppearanceSamples) -> [any AppearancePreviewRow] {
         samples.entries(colorScheme: .light, elements: [.accountRow]).compactMap { entry in
             guard case .account(let account) = entry else { return nil }
@@ -388,7 +388,7 @@ struct AppearanceSheets {
         }
     }
 
-    /// 組ごとに、題と、変える前と後の画像を左右に並べる。
+    /// ペアごとに、タイトルと変更前後の画像を左右に並べる。
     private static func sheet(_ pairs: [(title: String, before: UIImage, after: UIImage)]) -> UIImage {
         let gap: CGFloat = 12
         let titleHeight: CGFloat = 28
@@ -413,7 +413,7 @@ private extension AppearanceChoice {
         textID.map(ids.contains) ?? false
     }
 
-    /// 文字ごとの選択肢なら、その文字のid。
+    /// テキスト種別ごとの選択肢なら、そのテキストのID。
     var textID: String? {
         switch self {
         case .showsTextCustomEmojis(let text), .animatesTextCustomEmojis(let text): text
@@ -423,7 +423,7 @@ private extension AppearanceChoice {
 }
 
 private extension MediaViewerSource {
-    /// 読む画像を読み終えたか。メディアのタイルは、ぼかしている間のように表示する画像を読まないときもあるので、読む途中でないかで見る。
+    /// 読み込むべき画像を読み込み終えたか。メディアタイルは、ぼかし表示中など画像自体を読み込まない場合もあるため、読み込み中でないかで判定する。
     var hasLoadedImage: Bool {
         if let tile = self as? MediaTileView { return !tile.isLoadingThumbnail }
         return loadedThumbnail != nil

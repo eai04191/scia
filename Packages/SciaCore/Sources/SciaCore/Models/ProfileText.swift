@@ -1,20 +1,20 @@
 import Foundation
 
-/// プロフィール画面で長押ししてメニューを出す文章の部分。決まりはdocs/menus.mdの「プロフィールの文章のメニュー」にある。
+/// プロフィール画面で長押ししてメニューを出すテキスト領域。仕様はdocs/menus.mdの「プロフィールの文章のメニュー」にある。
 public enum ProfileTextPart: Hashable, Sendable {
     case displayName
     case note
-    /// `Account.fields`の何番目の補足情報か。
+    /// `Account.fields`の何番目の補足情報か（インデックス）。
     case field(Int)
 }
 
-/// 長押しした文章の、コピーと翻訳に渡す文字と、描いているカスタム絵文字。
+/// 長押しされたテキストから抽出した、コピー・翻訳用の文字列とカスタム絵文字一覧。
 public struct ProfileText: Equatable, Sendable {
-    /// 書式とリンクを落とした文字。カスタム絵文字は`:shortcode:`のまま残し、サーバーが縮めて見せるURLは元の文字に戻す。空白だけならnil。
+    /// 書式とリンクを取り除いたプレーンテキスト。カスタム絵文字は`:shortcode:`のまま残し、サーバーが省略表示したURLは元のURL文字列に戻す。空白だけならnil。
     public let text: String?
-    /// 補足情報のラベルを、`text`と同じ形にした文字。補足情報でないか、空白だけならnil。
+    /// 補足情報のラベルを`text`と同じ形式にした文字列。補足情報でないか、空白だけならnil。
     public let label: String?
-    /// 文章に描いているカスタム絵文字を、出てくる順に並べる。同じ画像の絵文字は1度だけ数える。
+    /// テキスト内に含まれるカスタム絵文字を出現順に並べる。同じURLの絵文字は1度だけ数える。
     public let emojis: [CustomEmoji]
 
     init(text: RichText, label: RichText? = nil, emojiSources: [RichText]) {
@@ -26,7 +26,7 @@ public struct ProfileText: Equatable, Sendable {
         }
     }
 
-    /// 相手のプロフィールに書いた、自分にしか見えないメモ。サーバーは整形しないので、書いたままの文字を渡す。`:`で囲んだ語も絵文字として読まない。
+    /// 相手のプロフィールに書いた、自分にしか見えないメモ。サーバーは整形しないので、書いたままの文字列を返す。`:`で囲まれた語も絵文字としては解釈しない。
     public static func privateNote(_ note: String) -> ProfileText {
         ProfileText(text: .plain(note, emojis: []), emojiSources: [])
     }
@@ -38,8 +38,8 @@ public struct ProfileText: Equatable, Sendable {
 }
 
 extension Account {
-    /// プロフィール画面に描いている`part`の文章。補足情報の番号が範囲の外ならnil。
-    /// 補足情報は、内容をコピーと翻訳に、ラベルをラベルのコピーに渡し、絵文字はラベルと内容の両方から集める。
+    /// プロフィール画面に表示する`part`のテキスト情報を返す。補足情報のインデックスが範囲外ならnil。
+    /// 補足情報では値をコピーと翻訳に、ラベルをラベルのコピーに渡し、絵文字はラベルと値の両方から収集する。
     public func profileText(_ part: ProfileTextPart) -> ProfileText? {
         switch part {
         case .displayName:

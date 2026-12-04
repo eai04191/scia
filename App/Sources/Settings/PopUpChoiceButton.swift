@@ -246,7 +246,7 @@ struct TitledToggleRow: View {
     }
 }
 
-/// 名前と、文字を入れる欄を並べた行。打つたびに`onEdit`を呼ぶ。
+/// 名前とテキスト入力欄を並べた行。入力のたびに`onEdit`を呼ぶ。
 struct TitledTextFieldRow: View {
     let title: String
     @Binding var text: String
@@ -310,7 +310,7 @@ private struct ModifiedTitle: View {
 
 /// 既定値から変えた項目に添えるインジケーター。変えていなくても幅を取る。
 struct ModifiedIndicator: View {
-    /// 点の直径。UIKitのセルの付属物に置く点（`PostLayoutEditorView`）も、この大きさで描く。
+    /// ドットの直径。UIKitのセルのアクセサリーに置くドット（`PostLayoutEditorView`）も、この大きさで描く。
     static let diameter: CGFloat = 6
 
     let isModified: Bool

@@ -16,7 +16,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
     /// ウィンドウの下書き。アカウントを替えて画面一式を作り直しても、次の画面一式に渡す（docs/compose.mdの「アカウントを変えるとき」）。
     private var draft: ComposeModel<UIImage>?
-    /// 下書きの送信とアップロードの持ち主。ウィンドウを閉じたときに閉じる。
+    /// 下書きの送信とアップロードのタスクの所有者。ウィンドウを閉じたときに閉じる。
     private let draftTasks = TaskScope()
     private let logger = SciaLog.logger(category: "lifecycle")
     /// このウィンドウのシーン。開いているアカウントを、ウィンドウを開き直しても使えるよう`userInfo`に残す。
@@ -222,7 +222,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         #endif
     }
 
-    /// ウィンドウを閉じたときや、OSが裏にいるウィンドウを手放したとき。ウィンドウの画面一式を捨て、そのセッションで始めた処理を止める。
+    /// ウィンドウを閉じたときや、OSがバックグラウンドのウィンドウを破棄したとき。ウィンドウの画面一式を捨て、そのセッションで始めた処理を止める。
     func sceneDidDisconnect(_ scene: UIScene) {
         logger.info("scene didDisconnect")
         session = nil
@@ -307,7 +307,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         let duration = replacesSession ? AppDependencies.tuning.value(of: TuningCatalog.accountSwitchDuration) : 0
         if let window, duration > 0 {
             UIView.transition(with: window, duration: duration, options: [.transitionCrossDissolve, .allowUserInteraction]) {
-                // 新しい画面の並べ方まで動きに乗ると、左上の小さな枠から広がって見えるため、差し替えは動かさずに行い、見え方だけを入れ替える。
+                // 新しい画面のレイアウトまでアニメーションに乗ると、左上の小さな枠から広がって見えるため、差し替えはアニメーションなしで行い、見え方だけを入れ替える。
                 UIView.performWithoutAnimation {
                     window.rootViewController = session.windowRootViewController
                     self.installNoticeOverlay()
@@ -319,7 +319,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             installNoticeOverlay()
         }
         session.start()
-        // 裏にいるウィンドウでアカウントを切り替えたときなど。始めた時点で裏なら、前に戻るまで接続しない。戻ったときに`sceneWillEnterForeground`で始め直す。
+        // バックグラウンドのウィンドウでアカウントを切り替えたときなど。開始時点でバックグラウンドなら、フォアグラウンドに戻るまで接続しない。戻ったときに`sceneWillEnterForeground`で始め直す。
         if window?.windowScene?.activationState == .background {
             session.enterBackground()
         }

@@ -2,7 +2,7 @@ import SciaCore
 import SwiftUI
 
 /// 2つのプリセットを比べる画面。決まりはdocs/preset.mdの「プリセットを比較」にある。
-/// 上に「外観」の「投稿」と同じ見本を固定し、セグメンテッドコントロールで比較元と比較先を切り替える。下の一覧には、読む値の違う項目だけを並べる。
+/// 上に「外観」の「投稿」と同じ見本を固定し、セグメンテッドコントロールで比較元と比較先を切り替える。下の一覧には、参照する値が異なる項目だけを並べる。
 struct PresetComparisonView: View {
     let settings: AppSettings
     @State private var base: PresetID
@@ -189,7 +189,7 @@ private struct PresetLayoutComparisonView: View {
     }
 }
 
-/// 1つの並び。区切り線で分けたグループを、角の丸い地に載せる。
+/// 1つの並び。区切り線で分けたグループを、角丸の背景に配置する。
 private struct LayoutColumn: View {
     let lines: [PresetComparison.LayoutLine]
 

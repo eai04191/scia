@@ -29,7 +29,7 @@ enum OperationStatusCatalog {
                 notices.update(.init(id: "download-3", title: "ダウンロード中", value: "100%", fraction: 1, subject: subject(6)))
                 notices.recordFailure(title: "動画を保存できませんでした", reason: ErrorPresentation(message: "インターネットに接続されていません。", code: "URLError -1009"), subject: subject(7))
             },
-            state("進み具合が動く（10秒で満ちて、写真に足す間は止められない）") { notices in
+            state("進捗が動く（10秒で100%になり、写真に保存する間は止められない）") { notices in
                 advance(notices, subject: subject(8))
             },
             state("進行中の長い文言") { notices in

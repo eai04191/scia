@@ -81,7 +81,7 @@ extension TimelineViewController {
         }
     }
 
-    /// 引用のカードの文字のコンテナを広げた状態を保持するときの、部品の名前。投稿のレイアウトの同じ名前の部品（名前、ハンドル）と分ける。
+    /// 引用カードのテキストコンテナを展開した状態を保持するときのパーツ名。投稿レイアウトの同じ名前のパーツ（名前、ハンドル）と区別する。
     static func quoteTextPartName(_ part: QuoteLayoutPart) -> String {
         "quote." + part.rawValue
     }
@@ -94,12 +94,12 @@ extension TimelineViewController {
         return layout.showing(spoilerOpened: spoilerOpened, actionBarOpened: false).ensuringFilterWarning()
     }
 
-    /// 出せない引用のカードのレイアウト。理由の文は本文の部品の場所に出し、本文を置いていなければ一番下に出す（docs/quote-layout.mdの「部品」）。
+    /// 表示できない引用カードのレイアウト。理由の文言は本文パーツの位置に出し、本文を置いていなければ一番下に出す（docs/quote-layout.mdの「部品」）。
     private var placeholderQuoteLayout: QuoteLayout {
         quoteLayout(spoilerOpened: true).ensuring(.body, before: [])
     }
 
-    /// ブロックかミュートしている人の引用元を開く。同じ投稿をブーストした行と通知の行もまとめて再描画し、選択した行の画面上の位置を保つ。
+    /// ブロックまたはミュートしているユーザーの引用元を開く。同じ投稿をブーストした行と通知の行もまとめて再描画し、選択した行の画面上の位置を保つ。
     func revealQuote(of status: Status, keeping anchorID: ItemID?) {
         quoteReveals.reveal(status)
         guard isViewLoaded else { return }
@@ -109,14 +109,14 @@ extension TimelineViewController {
         requestEmbedTranslations()
     }
 
-    /// カードで出す引用元が替わったので、見えている範囲が変わらなくても、訳すものを頼み直す。
+    /// カードに表示する引用元が替わったため、表示範囲が変わらなくても翻訳を再リクエストする。
     private func requestEmbedTranslations() {
         guard translations != nil, viewIfLoaded?.window != nil else { return }
         requestTranslationsAroundVisibleRows()
     }
 
-    /// 引用元の、受け取ったあとの変化を受け取り、その引用元を出している行を再描画する。
-    /// 使う人の操作によらない変化でも、見えている行の高さは下の行ごと動かしてつなぐ（docs/quote.md）。
+    /// 受信後の引用元の変化を受け取り、その引用元を表示している行を再描画する。
+    /// ユーザーの操作によらない変化でも、表示中の行の高さ変化は下の行ごとアニメーションでつなぐ（docs/quote.md）。
     func applyQuoteSourceChanges(_ changes: QuoteSourceChanges, affecting change: QuoteSourceChange) {
         quoteSourceChanges = changes
         // まだ開いていない画面は、開いたときにこの状態で描く。再描画のために画面を読み込ませない。

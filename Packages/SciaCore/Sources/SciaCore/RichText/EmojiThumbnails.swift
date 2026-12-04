@@ -46,7 +46,7 @@ public final class EmojiThumbnails: Sendable {
     /// サムネイルの高さのピクセル数。
     public let pixelHeight: Int
     private let state = Mutex(State())
-    /// ファイルに書くのと、画像を縮めるのを、1つずつ行う。
+    /// ファイルへの書き込みと画像の縮小を、1つずつ行う。
     private let writer = DispatchQueue(label: "net.mizle.scia.emoji-thumbnails", qos: .utility)
     private let logger = SciaLog.logger(category: "emoji")
 
@@ -107,7 +107,7 @@ public final class EmojiThumbnails: Sendable {
         state.withLock { state in Set(state.entries.keys).union(state.added.keys).count }
     }
 
-    /// `image`を縮めて、`url`のサムネイルとして足す。持っていれば何もしない。縮めるのと書くのは、裏で行う。
+    /// `image`を縮小して、`url`のサムネイルとして追加する。すでに持っていれば何もしない。縮小とファイル書き込みはバックグラウンドで行う。
     public func add(_ url: URL, image: CGImage) {
         guard !contains(url) else { return }
         writer.async { [self] in
@@ -207,8 +207,8 @@ public final class EmojiThumbnails: Sendable {
         return data
     }
 
-    /// 記録を`data`に足す。圧縮した画素が4バイト境界から始まるよう、前に詰め物を入れる。圧縮した長さは4の倍数とは限らないので、
-    /// 次の記録も4バイト境界から始まるよう、後ろにも詰め物を入れる。`data`の長さは4の倍数で渡す。
+    /// 記録を`data`に足す。圧縮した画素が4バイト境界から始まるよう、前にパディングを入れる。圧縮した長さは4の倍数とは限らないので、
+    /// 次の記録も4バイト境界から始まるよう、後ろにもパディングを入れる。`data`の長さは4の倍数で渡す。
     private static func appendRecord(to data: inout Data, url: URL, compressed: Data, width: Int, height: Int) {
         let name = Data(url.absoluteString.utf8)
         data.append(contentsOf: withUnsafeBytes(of: UInt32(name.count).littleEndian, Array.init))
@@ -306,8 +306,8 @@ public final class EmojiThumbnails: Sendable {
     private static var colorSpace: CGColorSpace? { CGColorSpace(name: CGColorSpace.sRGB) }
     private static var bitmapInfo: UInt32 { CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue }
 
-    /// 高さを`height`にそろえて縮めた画素。幅は縦横の比で決め、高さの`maxAspectRatio`倍で止める。
-    /// 幅で止めるときは、縦横の比を保つよう、高さも縮める。
+    /// 高さを`height`にそろえて縮小した画素。幅は縦横の比で決め、高さの`maxAspectRatio`倍で止める。
+    /// 幅で止めるときは、縦横の比を保つよう、高さも縮小する。
     private static func scale(_ image: CGImage, toHeight targetHeight: Int) -> (Data, Int, Int)? {
         guard image.width > 0, image.height > 0, let colorSpace else { return nil }
         let ratio = Double(image.width) / Double(image.height)

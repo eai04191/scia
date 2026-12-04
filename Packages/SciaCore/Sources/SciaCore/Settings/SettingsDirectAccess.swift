@@ -1,27 +1,27 @@
 import Foundation
 
-/// 設定の値を、画面をたどらずにキーで読み書きする。デバッグ版の`scia-debug://settings`が使う（docs/debug-urls.md）。
-/// 並べるキーは、設定の画面ごとのプリセットのキー（`AppSettings.keys(of:)`）と、タブの画面のプリセットに含めない値。
+/// 設定値を画面操作を経由せずキー指定で読み書きする。デバッグ版の`scia-debug://settings`で使用する（docs/debug-urls.md）。
+/// 対象となるキーは、設定画面ごとのプリセットキー（`AppSettings.keys(of:)`）およびタブ画面等のプリセット対象外の値。
 public struct SettingsDirectEntry: Hashable, Sendable {
     public let key: String
-    /// 設定の画面での場所と名前（「メディア > 高画質のサムネイル」）。
+    /// 設定画面上の階層と項目名（「メディア > 高画質のサムネイル」）。
     public let place: String
-    /// 今の値。持っていなければ（アプリの既定値を使っていれば）nil。
+    /// 現在の値。未設定（アプリの既定値を使用中）ならnil。
     public let value: PresetValue?
 }
 
 public enum SettingsDirectAccessError: Error, Equatable, Sendable {
     case unknownKey(String)
-    /// JSONの真偽値、数、文字列、文字列の配列、nullのどれでもない。
+    /// JSONの真偽値、数値、文字列、文字列配列、nullのいずれでもない。
     case unreadableValue(String)
-    /// アプリがその値を読めない（種類が違う、知らない選択肢、範囲の外など）。読む側が既定値に戻してしまい、書いたことにならないため。
+    /// アプリがその値を解釈できない（型不一致、未知の選択肢、範囲外など）。読み込み側が既定値へフォールバックし、書き込みが反映されないため。
     case unreadable(key: String, value: PresetValue)
-    /// タブの並びの項目に、知らない名前がある。
+    /// タブの並び項目に未知の名前が含まれている。
     case unknownTabItems([String])
 }
 
 extension PresetValue {
-    /// JSONの値から作る。nullは`.null`。
+    /// JSON文字列から生成する。nullは`.null`になる。
     public init(json: String) throws(SettingsDirectAccessError) {
         let decoder = JSONDecoder()
         let data = Data(json.utf8)
@@ -40,7 +40,7 @@ extension PresetValue {
         }
     }
 
-    /// JSONに書いた形。
+    /// JSONシリアライズ表現。
     public var json: String {
         let object: Any = switch self {
         case .bool(let value): value
@@ -64,16 +64,16 @@ private struct JSONNull: Decodable {
 }
 
 extension AppSettings {
-    /// タブの並び。`account`のアカウントのもの。
+    /// `account`アカウントにおけるタブの並び順。
     public static let tabLayoutDirectKey = "tabLayout"
-    /// 切り替えタブのメニューに「カスタマイズ」を出すか。アプリ全体で1つ。
+    /// タブ切り替えメニューに「カスタマイズ」を表示するか。アプリ全体で1つの設定。
     public static let showsTabMenuCustomizeDirectKey = "showsTabMenuCustomize"
-    /// 自動翻訳で訳す投稿の言語、翻訳モード、訳さない人のハンドル。プリセットに含めない値。
+    /// 自動翻訳の対象言語、翻訳モード、除外ユーザーのハンドル。プリセットに含まれない値。
     public static let autoTranslationLanguagesDirectKey = "autoTranslationLanguages"
     public static let autoTranslationStrategyDirectKey = "autoTranslationStrategy"
     public static let autoTranslationExcludedHandlesDirectKey = "autoTranslationExcludedHandles"
 
-    /// 読んでいるプリセットの値と、`account`のタブの設定を、設定の画面の順に並べる。
+    /// 参照中のプリセット値と`account`のタブ設定を、設定画面の並び順で列挙する。
     public func directEntries(account: String) -> [SettingsDirectEntry] {
         let presetEntries = Self.directPlaces.map { key, place in
             SettingsDirectEntry(key: key, place: place, value: value(key))
@@ -89,9 +89,9 @@ extension AppSettings {
         ]
     }
 
-    /// 画面で変えたときと同じく、読んでいるプリセットへ書く。タブの設定は`account`のものを書く。
-    /// 新しいバージョンが保存した値の代わりに、このバージョンが読めない値も、確かめずにプリセットに書く。古いバージョンで知らない値を表示し、編集し、残すかを確かめるため（docs/settings-storage.md）。
-    /// キーは登録したプリセットのキーに限る。
+    /// 画面操作時と同様に、参照中のプリセットへ書き込む。タブ設定は`account`のアカウントに対して書き込む。
+    /// 将来のバージョンが保存した値を模擬するため、現バージョンで解釈できない値も検証せずプリセットに書き込む。旧バージョンで未知の値を表示・編集・保持できるか検証する用途（docs/settings-storage.md）。
+    /// キーは登録済みのプリセットキーに限る。
     public func setAsNewerVersion(_ value: PresetValue, forKey key: String) throws(SettingsDirectAccessError) {
         guard SettingKeyRegistry.isRegistered(key) else { throw .unknownKey(key) }
         guard value.isStorable else { throw .unreadable(key: key, value: value) }
@@ -105,7 +105,7 @@ extension AppSettings {
         case NotificationLayoutPart.presetKey: try setLayoutDirectly(value, forKey: key, as: NotificationLayoutPart.self)
         case Self.tabLayoutDirectKey:
             guard case .list(let tokens) = value else { throw .unreadable(key: key, value: value) }
-            // タブにはリストやハッシュタグのような名前を含む項目があり、決まった語の一覧では見分けられないので、読み方で見分ける。
+            // タブにはリストやハッシュタグなど可変名を含む項目があり固定語彙のリストでは判定できないため、パーサー結果で判定する。
             let unknown = tokens.filter { if case .unavailable = MenuLayout<TabItem>.element(from: $0) { true } else { false } }
             guard unknown.isEmpty else { throw .unknownTabItems(unknown) }
             setTabLayout(MenuLayout<TabItem>(tokens: tokens), for: account)
@@ -123,19 +123,19 @@ extension AppSettings {
             autoTranslationExcludedHandles = handles
         default:
             guard Self.directPlaces.contains(where: { $0.key == key }) else { throw .unknownKey(key) }
-            // 並びは知らないトークンも、新しいバージョンが足したものとして読めるので、登録した選べる値でも確かめる。
+            // レイアウト並びは未知のトークンも将来のバージョンで追加されたものとして読み込めるため、登録済みの許容値定義でも検証する。
             guard SettingKeyRegistry.spec(key)?.accepts(value) == true, canReadDirectly(value, forKey: key) else { throw .unreadable(key: key, value: value) }
             write(value, key)
         }
     }
 
-    /// レイアウトは、書いた値がこのプリセットの変えた値になり、書いていない値は親のプリセットに従う（`setLayoutText`）。
+    /// レイアウトは、記述した値のみがこのプリセットのオーバーライド値となり、未記述の値は親プリセットに従う（`setLayoutText`）。
     private func setLayoutDirectly<Part: LayoutPart>(_ value: PresetValue, forKey key: String, as part: Part.Type) throws(SettingsDirectAccessError) {
         guard case .text(let text) = value, setLayoutText(text, as: part) else { throw .unreadable(key: key, value: value) }
     }
 
-    /// 「外観」の「投稿」の選んで決める項目は、項目ごとに読まず、まとめて`AppearanceChoices`に読むので、そこを通して戻るかで確かめる。
-    /// ほかの値は、プリセットの比較の画面と同じ読み方で、そのキーを読む設定の値を読ませる。
+    /// 「外観」の「投稿」の選択項目は個別ではなく`AppearanceChoices`として一括読み込みするため、往復変換で元に戻るかで検証する。
+    /// それ以外の値は、プリセット比較画面と同じ読み込み経路でそのキーを参照する設定値を評価して検証する。
     private func canReadDirectly(_ value: PresetValue, forKey key: String) -> Bool {
         if let field = AppearanceStorage.fieldNames.first(where: { AppearanceStorage.key($0) == key }) {
             return AppearanceStorage.fields(of: AppearanceStorage.choices(from: [field: value]))[field] == value
@@ -149,7 +149,7 @@ extension AppSettings {
 
     private static let comparisonEntries = PresetComparison.catalog(languageName: { $0 }, deviceLanguageName: "").flatMap(\.entries)
 
-    /// プリセットのキーと、設定の画面での場所。キーを持つ画面のうち、持つキーがいちばん少ない画面を場所にする。分類の画面は中の画面のキーも持つため。
+    /// プリセットのキーと設定画面上の階層パス。そのキーを含む画面のうち、保持キー数が最少の画面を所属場所とする（親カテゴリの画面は配下画面のキーも含むため）。
     private static let directPlaces: [(key: String, place: String)] = {
         let pages = SettingsPage.allCases.map { (page: $0, keys: keys(of: $0)) }
         var seen: Set<String> = []
@@ -164,7 +164,7 @@ extension AppSettings {
         return places
     }()
 
-    /// トップの画面から`page`までの画面の題。同じ題の画面（表示の「投稿」と操作の「投稿」）を見分けるため。
+    /// トップ画面から`page`までの画面タイトル列。同名画面（表示の「投稿」と操作の「投稿」）を区別するため。
     private static func pagePath(_ page: SettingsPage) -> [String] {
         var path = [page.title()]
         var current = page
@@ -175,7 +175,7 @@ extension AppSettings {
         return path
     }
 
-    /// 画面と、その画面へ入る行を並べた画面。
+    /// 各画面と、その画面への遷移行を持つ親画面の対応表。
     private static let parentPages: [SettingsPage: SettingsPage] = {
         var parents: [SettingsPage: SettingsPage] = [:]
         for page in SettingsPage.allCases {
@@ -187,7 +187,7 @@ extension AppSettings {
         return parents
     }()
 
-    /// 画面の中で、キーごとに付いている行の名前。外観の項目には、分類の名前を前に付ける。
+    /// 画面内で各キーに対応する行のタイトル。外観項目にはカテゴリ名を先頭に付ける。
     private static let itemTitles: [String: String] = {
         var titles: [String: String] = [:]
         for item in SettingsItem.allCases {
@@ -196,7 +196,7 @@ extension AppSettings {
         for choice in AppearanceChoice.allCases {
             titles[AppearanceStorage.key(choice.field)] = choice.title
         }
-        // テキストの項目は、画面の中ではセクションの見出しで見分けるので、テキストの名前を付ける。
+        // テキスト項目は画面内ではセクション見出しで区別するため、テキスト名も付与する。
         func valueTitle(_ value: AppearanceValue) -> String { AppearanceTexts.text(of: value).map { $0.qualifiedTitle(value.title) } ?? value.title }
         func choiceTitle(_ choice: AppearanceChoice) -> String { choice.text.map { $0.qualifiedTitle(choice.title) } ?? choice.title }
         let pages = (AppearancePage.all + AppearancePage.quoteAll).map { ($0.title, $0.values, $0.choices) } + NotificationAppearancePage.all.map { ($0.title, $0.values, $0.choices) }

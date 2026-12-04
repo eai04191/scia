@@ -103,20 +103,20 @@ public struct ProfileFieldDraft: Sendable, Equatable, Identifiable {
 /// アバターかヘッダー画像をどう変えるか。
 public enum ProfileImageChange: Sendable, Equatable {
     case keep
-    /// 切り抜いた画像に替える。
+    /// 切り抜いた画像に差し替える。
     case replace(MediaUpload)
-    /// 消して、サーバーの既定の画像に戻す。
+    /// 削除して、サーバーの既定の画像に戻す。
     case remove
 }
 
-/// 保存の前に見つけた、サーバーに拒まれる書き方。
+/// 保存前に検出した、サーバーに拒否される入力内容。
 public enum ProfileDraftProblem: Sendable, Equatable {
     case displayNameTooLong
     case noteTooLong
     case tooManyFields
     case fieldNameTooLong(ProfileFieldDraft.ID)
     case fieldValueTooLong(ProfileFieldDraft.ID)
-    /// 内容があるのにラベルが空。サーバーはラベルの空の行を拒む。
+    /// 内容があるのにラベルが空。サーバーはラベルが空の行を拒否する。
     case fieldNameMissing(ProfileFieldDraft.ID)
 }
 
@@ -157,7 +157,7 @@ public struct ProfileDraft: Sendable, Equatable {
     /// 表示名の長さ。Mastodonは文字列の長さ（Unicodeのコードポイントの数）で検証する。
     public var displayNameLength: Int { displayName.unicodeScalars.count }
 
-    /// 自己紹介の長さ。Mastodonは投稿の本文と同じく、URLを決まった長さ、メンションを`@ユーザー名`として、書記素の数で検証する。
+    /// 自己紹介の長さ。Mastodonは投稿の本文と同じく、URLを固定長、メンションを`@ユーザー名`として、書記素の数で検証する。
     public func noteLength(charactersReservedPerURL: Int) -> Int {
         StatusLength.count(text: note, spoilerText: "", charactersReservedPerURL: charactersReservedPerURL)
     }

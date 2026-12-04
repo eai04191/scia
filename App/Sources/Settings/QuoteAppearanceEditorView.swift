@@ -14,11 +14,11 @@ struct QuoteAppearanceEditorView: View {
     /// この画面の外でレイアウトが変わり、ツリーを作り直した回数。
     @State private var treeGeneration = 0
     @State private var opened: Destination?
-    /// 開いたときにレイアウトの画面の上に重ねておく、文字のコンテナの自分の文字の項目。一度重ねたら、戻ってまた開いても重ねないよう、消す。
+    /// 開いたときにレイアウトの画面から続けて開く、文字のコンテナ自身の文字の項目。一度開いたら、戻って再度開いても開かないようにクリアする。
     @State private var openingTreeItem: Tree.ID?
     @Environment(\.colorScheme) private var colorScheme
 
-    /// 重ねて開く画面。
+    /// プッシュ遷移で開く画面。
     enum Destination: Hashable {
         /// 部品のアイテムの画面か、カード全体の画面。
         case page(AppearancePage)
@@ -32,7 +32,7 @@ struct QuoteAppearanceEditorView: View {
         }
     }
 
-    /// - Parameter name: 開いたときに重ねておく画面のURLでの名前（`AppearancePage.init(quoteURLName:)`、`LayoutEditorScreen.layoutURLName`、`LayoutEditorScreen.ownTextURLName(of:)`のどれか）。
+    /// - Parameter name: 開いたときに続けて開く画面のURLでの名前（`AppearancePage.init(quoteURLName:)`、`LayoutEditorScreen.layoutURLName`、`LayoutEditorScreen.ownTextURLName(of:)`のどれか）。
     init(settings: AppSettings, opening name: String? = nil, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now) {
         self.settings = settings
         _samples = State(initialValue: AppearanceSamples(settings: settings, tuning: tuning, now: now()))
@@ -109,7 +109,7 @@ struct QuoteAppearanceEditorView: View {
     /// トップの画面の見本。引用のある投稿にする。
     static let sampleElements: Set<AppearanceSampleElement> = [.quote]
 
-    /// ツリーの下のセクションに出す状態。変えた項目の点もここで決める。
+    /// ツリーの下のセクションに出す状態。変更済みインジケーター（点）の表示もここで決める。
     private var footer: LayoutTreeFooter<AppearancePage> {
         QuoteLayoutEditing.footer(appearance: Set(AppearancePage.quoteAll.filter { settings.isModified($0) }), settings: settings, isLayoutModified: settings.isQuoteLayoutModified, isAppearanceModified: settings.isQuoteAppearanceModified)
     }

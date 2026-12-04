@@ -9,7 +9,7 @@ struct MediaAttachmentTests {
         return try MastodonDecoder.make().decode(Status.self, from: Data(contentsOf: url))
     }
 
-    /// 読み込めなかったときにブラウザで開くのは、元のサーバーのURLを先にし、なければ自分のサーバーのコピーにする。
+    /// 読み込み失敗時にブラウザで開くURLは、リモートサーバーの元URLを優先し、なければ自サーバーのキャッシュURLを使う。
     @Test func browserFallbackPrefersRemoteURL() throws {
         let local = try #require(URL(string: "https://local.example/original/1.mp4"))
         let remote = try #require(URL(string: "https://remote.example/1.gif"))
@@ -30,17 +30,17 @@ struct MediaAttachmentTests {
         // 音声などではnull。
         #expect(status.mediaAttachments[2].blurhash == nil)
         #expect(status.mediaAttachments[1].aspectRatio == 1280.0 / 720.0)
-        // 他のサーバーの投稿で、作者が動画にサムネイルを付けていれば、その元のURLが入る。
+        // 他サーバーの投稿で、投稿者が動画にサムネイルを設定していれば、その元URLが入る。
         #expect(status.mediaAttachments[1].previewRemoteUrl?.absoluteString == "https://remote.example/media_attachments/thumbnails/109/876/543/original/c3f0e9b2a1d4e5f6.png")
         #expect(status.mediaAttachments[0].previewRemoteUrl == nil)
-        // 音声は大きさを持たない。
+        // 音声はサイズ（アスペクト比）を持たない。
         #expect(status.mediaAttachments[2].aspectRatio == nil)
-        // 処理中や扱えない種類のファイルは、元のファイルのURLがない。
+        // 処理中や未対応のファイル形式では、元ファイルのURLが存在しない。
         #expect(status.mediaAttachments[3].url == nil)
         #expect(status.mediaAttachments[3].remoteUrl?.absoluteString == "https://remote.example/files/document.pdf")
     }
 
-    /// エンコードして再読み込みしても添付ファイルが残る。ストリーミングのテストで投稿をエンコードして流すため。
+    /// エンコードしてデコードし直しても添付ファイル情報が保持される。ストリーミングのテストで投稿をJSONエンコードして流すため。
     @Test func roundTripsThroughEncoding() throws {
         let status = try decodeFixture()
         let encoder = JSONEncoder()
@@ -62,7 +62,7 @@ struct MediaGridLayoutTests {
         #expect(strip.hiddenCount == 0)
     }
 
-    /// 行の幅に収まらない分は横にスクロールして見せるため、数を切らずにすべて並べる。
+    /// 行幅に収まらない分は横スクロールで表示するため、件数を制限せずすべて配置する。
     @Test func stripLinesUpEveryAttachment() {
         let strip = MediaGridLayout(stripOf: 6, side: 40, spacing: 4)
         #expect(strip.frames.count == 6)
@@ -70,7 +70,7 @@ struct MediaGridLayoutTests {
         #expect(strip.hiddenCount == 0)
     }
 
-    /// 数によらず、正方形1つにまとめ、数は出さない。
+    /// 添付数に関わらず正方形1つにまとめ、非表示件数は表示しない。
     @Test func squareHoldsEveryAttachment() {
         let square = MediaGridLayout(squareOf: 5, side: 64)
         #expect(square.frames == [CGRect(x: 0, y: 0, width: 64, height: 64)])
@@ -106,17 +106,17 @@ struct MediaGridLayoutTests {
 
     @Test func singleAttachmentKeepsItsAspectRatioWithinLimits() {
         #expect(layout([2]).height == 150)
-        // 縦長すぎるものは、上限の比率で切り落とす。
+        // 縦長すぎる場合は、最小アスペクト比でクランプする。
         #expect(layout([0.25]).height == 400)
-        // 横長すぎるものも同じ。
+        // 横長すぎる場合も同様に最大アスペクト比でクランプする。
         #expect(layout([10]).height == 100)
         #expect(layout([10]).aspectRatio == 3)
-        // 大きさが分からなければ16:9にする。
+        // サイズが不明な場合は16:9にする。
         #expect(abs(layout([nil]).height - 168.75) < 0.001)
         #expect(layout([2]).frames == [CGRect(x: 0, y: 0, width: 300, height: 150)])
     }
 
-    /// 2つ以上は、比率によらず16:9の枠に並べる。
+    /// 2つ以上の添付は、元比率に関わらず16:9の領域に並べる。
     @Test func multipleAttachmentsShareA16To9Grid() {
         let width: CGFloat = 304
         let height = width / (16.0 / 9.0)
@@ -139,7 +139,7 @@ struct MediaGridLayoutTests {
         #expect(grid.hiddenCount == 2)
     }
 
-    /// 間隔が並べる幅や高さより大きくても、タイルの大きさが負にならない。設定でアバターと間隔を大きくすると起きる。
+    /// 間隔が配置領域の幅や高さより大きくても、タイルサイズが負にならない。設定でアバターサイズと間隔を大きくした場合に発生する。
     @Test(arguments: [2, 3, 4])
     func spacingLargerThanTilesKeepsSizesNonNegative(count: Int) {
         let layout = MediaGridLayout(aspectRatios: Array(repeating: 1, count: count), width: 168, spacing: 100, tallestAspectRatio: 0.75, widestAspectRatio: 3)

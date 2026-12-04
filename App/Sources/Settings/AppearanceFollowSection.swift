@@ -1,7 +1,7 @@
 import SciaCore
 import SwiftUI
 
-/// 画面の読む型が持ち主に従って読む項目の行。今の値を出し、選択すると値を変える持ち主の画面へ進む（docs/appearance.mdの「設定の画面の作り方」）。
+/// この画面が参照する設定型のうち、所有者の設定に従って値を参照する項目の行。現在の値を表示し、選択すると値を変更できる所有者の画面へ遷移する（docs/appearance.mdの「設定の画面の作り方」）。
 struct AppearanceFollowSection: View {
     let reads: any AppearanceReads.Type
     @Bindable var settings: AppSettings

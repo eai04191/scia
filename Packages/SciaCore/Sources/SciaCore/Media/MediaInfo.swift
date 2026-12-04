@@ -106,7 +106,7 @@ public struct MediaInfo: Equatable, Sendable {
         }
     }
 
-    /// 書く長さの上限の秒数。
+    /// 表示する長さの上限の秒数。
     static let maximumDuration: Double = 100 * 365 * 24 * 3600
 
     /// 拡張子を大文字にしたもの。`jpg`は`JPEG`と書く。拡張子がなければnil。
@@ -115,7 +115,7 @@ public struct MediaInfo: Equatable, Sendable {
         return ext == "jpg" ? "JPEG" : ext.uppercased()
     }
 
-    /// `"30000/1001"`のような分数か、`"30"`のような数の文字列を、毎秒のコマ数にする。読めなければnil。
+    /// `"30000/1001"`のような分数か、`"30"`のような数値の文字列をフレームレート（fps）に変換する。読めなければnil。
     static func framesPerSecond(_ text: String) -> Double? {
         let parts = text.split(separator: "/", omittingEmptySubsequences: false)
         let value: Double?

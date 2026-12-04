@@ -3,17 +3,17 @@ import os
 import SciaCore
 import UIKit
 
-/// 相手のプロフィールに書く、自分にしか見えないメモのシート。決まりはdocs/profile.mdの「メモ」にある。
+/// 相手のプロフィールに記入するプライベートメモの編集シート。仕様はdocs/profile.mdの「メモ」にある。
 /// サーバーはメモを整形しないので、補完と絵文字ピッカーは付けない。
 final class AccountNoteViewController: UIViewController {
     /// 保存できたら、シートを閉じる前に呼ぶ。
     var onSaved: (Relationship) -> Void = { _ in }
-    /// 保存に失敗したら、アラートの見出しと一緒に呼ぶ。書いたものはそのまま残る。
+    /// 保存失敗時にアラートのタイトルと一緒に呼ぶコールバック。入力内容はそのまま維持される。
     var onError: (any Error, String) -> Void = { _, _ in }
 
     let editor: AccountNoteEditor
     private let acct: String
-    /// 保存の持ち主。セッションの持ち主の子で、ログアウトやアカウントの切り替えで止まり、前のアカウントのトークンで送り続けない。
+    /// 保存タスクのスコープ。セッションのタスクスコープの子であり、ログアウトやアカウント切り替え時にキャンセルされ、前のアカウントのトークンで送信し続けないようにする。
     private let tasks: TaskScope
     private let settings: AppSettings
     private let logger = SciaLog.logger(category: "profile")
@@ -21,7 +21,7 @@ final class AccountNoteViewController: UIViewController {
     private let tableView = UITableView(frame: .zero, style: .insetGrouped)
     private let textView = ProfileEditTextView()
     private lazy var inputCell = ProfileEditInputCell(input: textView)
-    /// 書いた文字数。上限は手元で決めないので、分母を付けず、赤くもしない。
+    /// 入力中の文字数表示。文字数上限はクライアント側で固定しないため、上限値の分母や超過時の赤色表示は行わない。
     private let footer = ProfileEditFooter()
     private var isConfirmingDiscard = false
 
@@ -38,7 +38,7 @@ final class AccountNoteViewController: UIViewController {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// ナビゲーションの中に入れてシートで出す画面を作る。
+    /// `UINavigationController`でラップしてシート表示用の画面を生成する。
     func wrappedInNavigation() -> UINavigationController {
         let navigation = UINavigationController(rootViewController: self)
         navigation.presentationController?.delegate = self
@@ -109,7 +109,7 @@ final class AccountNoteViewController: UIViewController {
         footer.setText(ProfileTexts.characterCount(editor.length), isProblem: false)
     }
 
-    // MARK: - 保存と取りやめ
+    // MARK: - 保存・キャンセル
 
     private func save() {
         guard editor.canSave else { return }
@@ -121,7 +121,7 @@ final class AccountNoteViewController: UIViewController {
                 onSaved(saved)
                 dismiss(animated: true)
             } catch where HTTPFailure(error) == nil {
-                // ログアウトやアカウントの切り替えで止めた。通信の途中なら`URLError(.cancelled)`で届く。シートもセッションと一緒に閉じるので、失敗を表示しない。
+                // ログアウトやアカウント切り替えでキャンセルされた場合（通信中なら`URLError(.cancelled)`になる）。シートもセッション終了とともに閉じるためエラーは表示しない。
             } catch {
                 logger.error("account note save failed: \(SciaLog.describe(error), privacy: .public)")
                 onError(error, AccountNoteTexts.saveFailure)
@@ -137,7 +137,7 @@ final class AccountNoteViewController: UIViewController {
         confirmDiscard()
     }
 
-    /// 変えたものがあれば、捨ててよいか確かめる。
+    /// 未保存の変更がある場合に破棄確認のアクションシートを表示する。
     private func confirmDiscard() {
         guard !isConfirmingDiscard, !editor.isSaving else { return }
         isConfirmingDiscard = true
@@ -181,7 +181,7 @@ extension AccountNoteViewController: UITextViewDelegate {
     func textViewDidChange(_ textView: UITextView) {
         editor.text = textView.text
         self.textView.updatePlaceholder()
-        // 行が増えたら、表の行の高さを測り直す。
+        // 行数が増えたらテーブルセルの高さを再計算させる。
         UIView.performWithoutAnimation {
             tableView.performBatchUpdates(nil)
         }
@@ -189,7 +189,7 @@ extension AccountNoteViewController: UITextViewDelegate {
 }
 
 extension AccountNoteViewController: UIAdaptivePresentationControllerDelegate {
-    /// 変えたものがあるのに下へスワイプして閉じようとしたら、捨ててよいか確かめる。
+    /// 未保存の変更がある状態で下スワイプで閉じようとした場合、破棄確認を表示する。
     func presentationControllerDidAttemptToDismiss(_ presentationController: UIPresentationController) {
         confirmDiscard()
     }

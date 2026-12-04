@@ -11,7 +11,7 @@ final class CropAccessibilityElement: UIAccessibilityElement {
     var viewport: () -> CropViewport? = { nil }
     /// 範囲を変える。倍率と位置をスクロールビューに当てる。
     var apply: (CropViewport) -> Void = { _ in }
-    /// 枠の位置。入れ物の座標。枠は動かしたり大きさを変えたりするため、読むたびに決める。
+    /// トリミング枠の位置（コンテナの座標系）。枠は移動やリサイズされるため、参照するたびに取得する。
     var frame: () -> CGRect = { .zero }
 
     override init(accessibilityContainer container: Any) {
@@ -46,7 +46,7 @@ final class CropAccessibilityElement: UIAccessibilityElement {
         _ = change { $0.zoomed(by: 1 / CropViewport.zoomStep) }
     }
 
-    /// 範囲を変えられたらtrue。端や倍率の限りで変わらなければfalseを返し、VoiceOverに端の音を鳴らさせる。
+    /// 範囲を変更できたらtrue。端や倍率の上下限に達して変わらなければfalseを返し、VoiceOverに端の音を鳴らさせる。
     private func change(_ transform: (CropViewport) -> CropViewport?) -> Bool {
         willChange()
         guard let current = viewport(), let next = transform(current) else { return false }
@@ -56,7 +56,7 @@ final class CropAccessibilityElement: UIAccessibilityElement {
 }
 
 extension UIScrollView {
-    /// `box`（このスクロールビューの見えている範囲の中の位置）に見えている範囲。
+    /// `box`（このスクロールビューの可視領域内の位置）に表示されている範囲。
     func cropViewport(box: CGRect) -> CropViewport? {
         guard zoomScale > 0, contentSize.width > 0, contentSize.height > 0 else { return nil }
         return CropViewport(

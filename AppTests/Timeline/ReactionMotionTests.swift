@@ -5,7 +5,7 @@ import Testing
 import UIKit
 @testable import Scia
 
-/// 絵文字のリアクションが付いた、なくなった、数が変わったときのタイムラインの動き。決まりはdocs/emoji-reaction.mdの「動き」にある。
+/// 絵文字リアクションの追加・削除・件数変更時のタイムラインアニメーション。仕様はdocs/emoji-reaction.mdの「動き」にある。
 @MainActor
 @Suite(.scratch, .failureState)
 struct ReactionMotionTests {
@@ -42,7 +42,7 @@ struct ReactionMotionTests {
         return collect(cell)
     }
 
-    /// リアクションのない見えている投稿に付いたら、行のセルを入れ替えずに伸ばし、下の行を元の位置から動かす。ボタンはその場でフェードインする。
+    /// リアクションのない表示中の投稿にリアクションが付いたら、行のセルを入れ替えずに高さを伸ばし、下の行を元の位置からアニメーションさせる。ボタンはその場でフェードインする。
     @Test func firstReactionGrowsRowAndShiftsRowsBelow() throws {
         var (harness, statuses, id) = try harness()
         defer { harness.tearDown() }
@@ -63,7 +63,7 @@ struct ReactionMotionTests {
         #expect(buttons.allSatisfy { $0.layer.animationKeys()?.isEmpty == false }, "ボタンをフェードインさせていません")
     }
 
-    /// すべてなくなったら、行を縮め、下の行を元の位置から動かして覆う。
+    /// すべてなくなったら行を縮小し、下の行を元の位置から移動させて詰める。
     @Test func lastReactionRemovedShrinksRowAndShiftsRowsBelow() throws {
         var (harness, statuses, id) = try harness(reactions: [EmojiReaction(emoji: thumbsUp, count: 1, me: false)])
         defer { harness.tearDown() }
@@ -79,7 +79,7 @@ struct ReactionMotionTests {
         #expect(try hasRowShift(#require(harness.visibleCell(of: below))), "下の行を動かしていません")
     }
 
-    /// 数だけが変わったら、ボタンを作り替えず、数のラベルを入れ替える動きを付ける。絵文字のラベルは動かさない。
+    /// 件数だけが変わった場合はボタンを作り替えず、件数ラベルにロールアニメーションを付ける。絵文字ラベルは動かさない。
     @Test func countChangeRollsOnlyTheNumber() throws {
         var (harness, statuses, id) = try harness(reactions: [EmojiReaction(emoji: thumbsUp, count: 1, me: false), EmojiReaction(emoji: party, count: 2, me: false)])
         defer { harness.tearDown() }
@@ -97,7 +97,7 @@ struct ReactionMotionTests {
         #expect(other.lastCountTransition == nil, "変わっていない数を動かしました")
     }
 
-    /// 使い回したセルで別の投稿に替わったときは、リアクションを動かさない。
+    /// 再利用されたセルで別の投稿に切り替わったときは、リアクションをアニメーションさせない。
     @Test func reusedCellDoesNotAnimateReactions() throws {
         let view = PostBodyView(mediaImages: .offline, avatarImages: .offline)
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
@@ -125,8 +125,8 @@ struct ReactionMotionTests {
         #expect(buttons.allSatisfy { $0.layer.animationKeys() == nil && $0.lastCountTransition == nil }, "別の投稿の再描画で動かしました")
     }
 
-    /// すでにリアクションのある列に付いたら、新しいボタンは、そこにいた「＋」が動いて場所を空けてからフェードインする。
-    /// 同時に始めると、動き出したばかりの「＋」に、フェードインし始めたボタンが重なって見えるため。
+    /// すでにリアクションがある行に追加された場合、新しいボタンは既存の「＋」ボタンが移動してスペースを空けてからフェードインする。
+    /// 同時に開始すると、移動し始めたばかりの「＋」にフェードインし始めたボタンが重なって見えてしまうため。
     @Test func addedReactionWaitsForAddButtonToMove() throws {
         var (harness, statuses, id) = try harness(reactions: [EmojiReaction(emoji: thumbsUp, count: 1, me: false)], showsAddButton: true)
         defer { harness.tearDown() }
@@ -136,7 +136,7 @@ struct ReactionMotionTests {
         harness.setStatuses(statuses)
 
         let added = try #require(reactionButtons(in: cell).first { $0.accessibilityLabel == "🎉 1件" })
-        // UIKitは、遅らせる長さを、送る前の動きの`beginTime`に相対の値で入れる。
+        // UIKitは遅延時間をアニメーションの`beginTime`に相対値として設定する。
         let appear = try #require(added.layer.animation(forKey: "opacity"), "フェードインさせていません")
         #expect(appear.beginTime > 0, "＋」が場所を空ける前にフェードインさせました")
         #expect(appear.fillMode == .backwards || appear.fillMode == .both, "待っている間に見えています")
@@ -163,7 +163,7 @@ struct ReactionMotionTests {
         #expect(leaving.isUserInteractionEnabled)
     }
 
-    /// 動きの途中で別の投稿に使い回したら、前の投稿の動きと、消えかけの列のスナップショットを残さない。
+    /// アニメーションの途中でセルが別の投稿に再利用されたら、前の投稿のアニメーションと退場中の列のスナップショットを残さない。
     @Test func reuseCancelsRunningTransitions() throws {
         let view = PostBodyView(mediaImages: .offline, avatarImages: .offline)
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
@@ -198,7 +198,7 @@ struct ReactionMotionTests {
         #expect(button.count == 5)
     }
 
-    /// 狭い列で桁の多い数を出しても、数をボタンの中に収める。
+    /// 狭い幅で桁数の多い件数を表示しても、件数をボタン内に収める。
     @Test func longCountStaysInsideButton() {
         let view = ReactionChipsView(frame: CGRect(x: 0, y: 0, width: 60, height: 100))
         view.apply([ReactionChipsView.Reaction(name: "👍", emoji: NSAttributedString(string: "👍"), count: 123_456_789, isMine: false, spokenName: "👍")])
@@ -208,7 +208,7 @@ struct ReactionMotionTests {
         #expect(button.map { $0.countFrame.maxX <= $0.bounds.width + 0.5 } == true, "数がボタンの右端からはみ出しています")
     }
 
-    /// 数を出したあとに列が狭まったら、入れ替わっていない数の枠を今の幅に収める。
+    /// 件数を表示した後に幅が狭まったら、アニメーションしていない件数のフレームを現在の幅に収める。
     @Test func countFrameShrinksWithColumn() {
         let view = ReactionChipsView(frame: CGRect(x: 0, y: 0, width: 320, height: 100))
         let reaction = ReactionChipsView.Reaction(name: "👍", emoji: NSAttributedString(string: "👍"), count: 123_456_789, isMine: false, spokenName: "👍")
@@ -217,7 +217,7 @@ struct ReactionMotionTests {
         view.frame.size.width = 60
         view.layoutIfNeeded()
         let button = view.subviews.compactMap { $0 as? ReactionChipButton }.first { $0.count != nil }
-        #expect(button.map { $0.countFrame.maxX <= $0.bounds.width + 0.5 } == true, "前の広い枠のまま、数がボタンからはみ出しています")
+        #expect(button.map { $0.countFrame.maxX <= $0.bounds.width + 0.5 } == true, "以前の広いフレームのまま、件数がボタンからはみ出しています")
     }
 
     /// リアクションのボタンは、タップで付け外しし（主な操作）、長押しでリアクションのメニューを出す。
@@ -227,7 +227,7 @@ struct ReactionMotionTests {
         var toggled: [String] = []
         harness.viewController.onToggleEmojiReaction = { _, emoji in toggled.append(emoji.name) }
         harness.viewController.onOpenEmojiReactionedBy = { _, _ in }
-        // ハンドラーを渡したあとで再描画する。
+        // ハンドラーを設定したあとで再描画する。
         statuses[10] = Self.replacing(statuses[10], reactions: [EmojiReaction(emoji: thumbsUp, count: 2, me: false)])
         harness.setStatuses(statuses)
         let cell = try #require(harness.visibleCell(of: id))

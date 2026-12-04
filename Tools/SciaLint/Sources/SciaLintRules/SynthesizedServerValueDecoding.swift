@@ -1,9 +1,9 @@
 import SwiftSyntax
 
 extension Rule {
-    // .swiftlint.ymlの`server_value_without_check`は、`decode(Int.self`や`decode(URL.self`と書いた呼び出しだけを見つける。
-    // `init(from:)`を書かずにコンパイラーに作らせた型は、その呼び出しがソースにないまま整数やURLを直接読むので、構文木で見つける。
-    // 手書きの`init(from:)`がある型は、中の読み方を`server_value_without_check`が調べる
+    // .swiftlint.ymlの`server_value_without_check`は、`decode(Int.self`や`decode(URL.self`と記述された呼び出しだけを検出する。
+    // `init(from:)`を書かずにコンパイラが自動生成した型は、その呼び出しがソースにないまま整数やURLを直接デコードするため、構文木から検出する。
+    // 手動で実装した`init(from:)`がある型は、内部のデコード処理を`server_value_without_check`が検査する
     static let synthesizedServerValueDecoding = Rule(
         id: "synthesized_server_value_decoding",
         message: "サーバーから来る整数とURLを、コンパイラーが作るDecodableで直接読まない。init(from:)を書き、件数ならdecodeCount、上限ならServerLimit、URLならdecodeURLかdecodeRequiredURLで読む",
@@ -26,7 +26,7 @@ private let serverValueRoot = "Packages/SciaCore/Sources/SciaCore/"
 private let serverValueFolders: Set<String> = ["Models", "Networking", "Streaming", "XPosts"]
 private let uncheckedTypeNames: Set<String> = ["Int", "URL"]
 
-/// 保存プロパティを持てる型の宣言。enumは、コンパイラーが作る読み方では整数やURLのプロパティを読まないので見ない
+/// ストアドプロパティを持てる型の宣言。enumは自動生成されるDecodableで整数やURLのプロパティを読まないため対象外とする
 private struct DecodedType {
     let node: Syntax
     let inheritance: InheritanceClauseSyntax?
@@ -50,7 +50,7 @@ private struct DecodedType {
         members = decl.memberBlock
     }
 
-    /// コンパイラーが作る`init(from:)`で読まれる、整数かURLの保存プロパティの位置
+    /// 自動生成される`init(from:)`でデコードされる、整数またはURLのストアドプロパティの位置
     func uncheckedProperties(extensions: [ExtensionDeclSyntax]) -> [AbsolutePosition] {
         let name = node.qualifiedTypeName
         let own = extensions.filter { $0.extendedType.trimmedDescription == name }
@@ -63,7 +63,7 @@ private struct DecodedType {
             .flatMap { variable in
                 variable.bindings.filter { binding in
                     guard binding.accessorBlock.isStored, let type = binding.typeAnnotation?.type,
-                          // 初期値のある`let`は、コンパイラーが作る読み方では読まれない
+                          // 初期値のある`let`は、自動生成される`init(from:)`ではデコードされない
                           !(variable.bindingSpecifier.tokenKind == .keyword(.let) && binding.initializer != nil),
                           let name = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text
                     else { return false }
@@ -85,7 +85,7 @@ private extension Optional<InheritanceClauseSyntax> {
 }
 
 private extension Optional<AccessorBlockSyntax> {
-    /// 保存プロパティか。`willSet`と`didSet`だけなら保存プロパティのまま
+    /// ストアドプロパティか。`willSet`と`didSet`だけならストアドプロパティのまま
     var isStored: Bool {
         guard let self else { return true }
         guard case .accessors(let accessors) = self.accessors else { return false }
@@ -102,7 +102,7 @@ private extension MemberBlockSyntax {
         }
     }
 
-    /// `CodingKeys`を書いてあれば、そのcaseの名前。書いた名前のプロパティだけが読まれる
+    /// `CodingKeys`が定義されていれば、そのcaseの名前一覧。列挙された名前のプロパティだけがデコードされる
     var codingKeys: Set<String>? {
         let keys = members.compactMap { $0.decl.as(EnumDeclSyntax.self) }.first { $0.name.text == "CodingKeys" }
         guard let keys else { return nil }
@@ -117,7 +117,7 @@ private extension VariableDeclSyntax {
 }
 
 private extension TypeSyntax {
-    /// `Int`、`URL?`、`[Int]`、`[String: URL]`、`Foundation.URL`のように、整数かURLを含む型か
+    /// `Int`、`URL?`、`[Int]`、`[String: URL]`、`Foundation.URL`のように、整数またはURLを含む型か
     var mentionsUncheckedType: Bool {
         all(IdentifierTypeSyntax.self).contains { uncheckedTypeNames.contains($0.name.text) }
             || all(MemberTypeSyntax.self).contains { uncheckedTypeNames.contains($0.name.text) }
@@ -125,7 +125,7 @@ private extension TypeSyntax {
 }
 
 private extension Syntax {
-    /// `Outer.Inner`のように、入れ子の外の型の名前を付けた名前。同じファイルのextensionと突き合わせる
+    /// `Outer.Inner`のように、外側の型名を付与した修飾名。同一ファイル内のextensionとの照合に使う
     var qualifiedTypeName: String {
         ([self] + ancestors).reversed().compactMap { node -> String? in
             if let decl = node.as(StructDeclSyntax.self) { return decl.name.text }

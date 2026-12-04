@@ -79,7 +79,7 @@ final class SessionController {
     var clock: any Clock<Duration> = AppDependencies.clock
     /// 編集できるかやミュートの期限を決める今の日付。テストでは決まった日付に差し替える。
     var now: () -> Date = AppDependencies.now
-    /// このセッションで始めた処理の持ち主。各タイムライン、開いた画面、投稿欄は、この子の持ち主で処理を始める。
+    /// このセッションで始めた処理の所有者。各タイムライン、開いた画面、投稿欄は、この子スコープで処理を始める。
     /// `stop()`で閉じると、開いている画面の数や種類によらず、どれも止まる。
     let tasks: TaskScope
     #if DEBUG
@@ -252,7 +252,7 @@ final class SessionController {
     /// 最後の`myAccount()`の読み込みが失敗した理由。待っていた呼び出しに返す。
     private var myAccountLoadError: (any Error)?
     /// セッションで読んだアカウント。メニューと投稿欄の補完に、メンションされたユーザーのアバターを出すのに使う。
-    /// 補完の口は`init`の中で`self`より先に作るので、それより前に作る。
+    /// 補完のデータソースは`init`の中で`self`より先に作るので、それより前に作る。
     private let accounts: AccountCache
     /// 読んだ自分のフィルター。ハッシュタグのメニューの「ミュート」を、メニューを組むときに決めるのに使う。
     private let serverFilters: ServerFilterCache
@@ -263,7 +263,7 @@ final class SessionController {
     private let followedTags: LatestValueCache<[Hashtag]>
     /// 「フォロー中のハッシュタグ」のタブ。
     private let followedTagsList: FollowedTagsController
-    /// 補完の候補を読む口。投稿欄とプロフィールの編集で使う。
+    /// 補完の候補を読み込むデータソース。投稿欄とプロフィールの編集で使う。
     private let completionSources: CompletionModel.Sources
     /// カスタム絵文字のリストを読めたことを、初期化のあとのセッションへ伝える。
     private let localReactionEmojiRelay = LocalReactionEmojiRelay()
@@ -296,7 +296,7 @@ final class SessionController {
     private var mediaCovers = MediaCovers()
     /// 「続きを読む」で広げた本文。どのタイムラインで広げても、開いているタイムラインと、あとで開くタイムラインにそろえる。
     private var longBodyExpansion = LongBodyExpansion()
-    /// タイムラインで見えている画像のプリフェッチ。ログアウトしたら、セッションの持ち主と一緒に止める。
+    /// タイムラインで見えている画像のプリフェッチ。ログアウトしたら、セッションの所有者（`TaskScope`）と一緒に止める。
     private lazy var mediaPrefetcher = MediaPrefetcher(scope: tasks, store: AppDependencies.mediaImages, network: AppDependencies.network, settings: settings)
     /// fxtwitterから読んだXの投稿。ホームと通知とプロフィールで同じ投稿を1回だけ読む。
     /// 投稿の本文の自動翻訳。iOS 26.4より前ではnil（docs/auto-translation.md）。
@@ -326,7 +326,7 @@ final class SessionController {
     ///   - onReauthenticate: トークンが無効なアカウントで、ログインし直しのボタンが選択されたときに、そのアカウントを渡して呼ぶ。ログインし直しが終わるか、取り消されたら返る。
     ///     このセッションのアカウントのほか、「別のアカウントで」の操作で無効と分かったほかのアカウントも渡す。
     ///   - draft: ウィンドウが持っている下書き。ウィンドウで初めて作る画面一式ならnilで、`draftTasks`の子で作る。渡したら、作ったあとに`rebindDraft()`で付け替える。
-    ///   - draftTasks: 下書きの送信とアップロードの持ち主。ウィンドウを閉じるまで閉じない。
+    ///   - draftTasks: 下書きの送信とアップロードのタスクの所有者。ウィンドウを閉じるまで閉じない。
     init(credential: Credential, accountMenu: @escaping @MainActor () -> UIMenu, logOut: (@MainActor () -> Void)?, accountManagement: AccountManagement, draft: ComposeModel<UIImage>?, draftTasks: TaskScope, onReauthenticate: @escaping (SessionController, Credential) async -> Void) {
         self.credential = credential
         operationStatus = OperationStatus(store: OperationFailureStore(defaults: .standard, account: credential.handle), now: AppDependencies.now)
@@ -346,7 +346,7 @@ final class SessionController {
             http: AppDependencies.http,
             settings: settings,
             defaults: .standard,
-            // デバッグ版でだけ応答の本文も残す。
+            // デバッグビルドでのみレスポンスボディも記録する。
             requestLog: RequestLog(includesBody: true),
             tuning: tuning,
             translation: Self.translationSetup(settings: settings),
@@ -912,7 +912,7 @@ final class SessionController {
         return StatusTranslationSetup(
             translator: translator,
             targetLanguage: { settings.resolvedTranslationTarget.minimalIdentifier },
-            // 選んだ翻訳モードに加えて、Apple Intelligenceのモデルが使えるかの変化も追われる。
+            // 選んだ翻訳モードに加えて、Apple Intelligenceのモデルが使えるかの変化も追える。
             strategy: { settings.resolvedTranslationStrategy }
         )
     }
@@ -1136,7 +1136,7 @@ final class SessionController {
         let listChangeCount = listChangeCount
         loadTabSource("lists", fetch: { try await $0.lists() }) { session, lists in
             // 読んでいる間にアプリの中で作ったり消したりしていたら、読んだ結果にはその変更が入っていないことがあり、作ったリストを外したり、消したリストを戻したりしてしまう。
-            // 手元はもう変更を入れてあるので、この結果は使わず、次に起動したときかアプリに戻ったときに再読み込みする。
+            // ローカルにはすでに変更を反映しているため、この結果は使わず、次に起動したときかアプリに戻ったときに再読み込みする。
             guard session.listChangeCount == listChangeCount else {
                 session.logger.info("lists load discarded after local change")
                 return
@@ -1673,7 +1673,7 @@ final class SessionController {
 
     // MARK: - 人のリスト
 
-    /// まとめた通知を送った人のリストを開く。お気に入りとブーストは対象の投稿の、フォローは自分のフォロワーの全員のリストにする。
+    /// まとめた通知を送った人のリストを開く。お気に入りとブーストは対象投稿のユーザー全員、フォローは自分のフォロワー全員のリストにする。
     /// グループに入った人だけのリストではない。Mastodonのwebと同じ。
     private func openAccountList(of notification: MastodonNotification, from source: UIViewController) {
         let kind: AccountListKind? = switch notification.type {
@@ -2055,7 +2055,7 @@ final class SessionController {
     // MARK: - スレッド
 
     /// 選択した投稿のスレッドを開く。ブーストを選択したときは、ブーストされた投稿のスレッドにする。
-    /// - Parameter rowFrame: 選択した行のウインドウ上の枠。スレッドでも、選択した投稿をこの位置に置いて開く。
+    /// - Parameter rowFrame: 選択した行のウインドウ上のフレーム。スレッドでも、選択した投稿をこの位置に置いて開く。
     private func openThread(of status: Status, rowFrame: CGRect, from source: UIViewController) {
         let focus = status.displayed
         let (controller, viewController) = ThreadController.make(focus: focus, client: client, streamingHub: streamingHub, settings: settings, tasks: tasks.child())
@@ -2090,9 +2090,9 @@ final class SessionController {
     ///   - debugCrop: デバッグURLで渡した、読み込んだあとにダミーの画像で切り抜きを開く画像。
     func presentProfileEditor(debugNote: String? = nil, debugField: String? = nil, debugCrop: ProfileImage? = nil) {
         let editor = ProfileEditor(api: ProfileEditor.API(client: client))
-        // 注目のハッシュタグか紹介しているユーザーを送れたら、途中で送れなくなっても、キャッシュしている自分のタグと開いている自分のプロフィールの棚を再読み込みする。
+        // 注目のハッシュタグか紹介しているユーザーを送れたら、途中で送れなくなっても、キャッシュしている自分のタグと開いている自分のプロフィールのセクションを再読み込みする。
         editor.onFeaturedChange = { [weak self] in self?.ownFeaturedTagsDidChange() }
-        // そのあとに注目のハッシュタグや紹介を送れずにシートを閉じなくても、保存できたプロフィールは開いている自分のプロフィールに反映する。
+        // そのあとに注目のハッシュタグや紹介を送れずにシートが閉じられなくても、保存できたプロフィールは開いている自分のプロフィールに反映する。
         editor.onProfileSaved = { [weak self] saved in
             self?.cachedMyAccount = saved.account
             self?.profiles.apply(edited: saved.account)
@@ -2127,7 +2127,7 @@ final class SessionController {
         rootViewController.presentOnFrontmost(controller.wrappedInNavigation(), as: .screen(.profileEdit))
     }
 
-    /// ログイン中のアカウント。手元にはCredentialしかないため、一度読んだら使い回す。読んでいる途中なら、再送せずにそれを待つ。
+    /// ログイン中のアカウント。ローカルにはCredentialしかないため、一度読んだら使い回す。読んでいる途中なら、再送せずにそれを待つ。
     /// - Parameter purpose: 読み始めるときの通信の目的。読んでいる途中の読み込みを待つときは使わない。
     func myAccount(purpose: RequestPurpose = .action) async throws -> Account {
         if let cachedMyAccount { return cachedMyAccount }
@@ -2186,7 +2186,7 @@ final class SessionController {
     // MARK: - 操作の状況
 
     /// 「操作の状況」の画面をシートで開く。行の投稿を選んだら、シートを閉じてから開く。
-    /// ビューアのチップから開いたときは、投稿が裏のタイムラインで動いても見えないため、ビューアも閉じ終えてから開く。
+    /// ビューアのチップから開いたときは、投稿が背面のタイムラインで動いても見えないため、ビューアも閉じ終えてから開く。
     /// - Parameter presenter: シートを出す画面。nilならいちばん手前の画面。
     func showOperationStatus(from presenter: UIViewController? = nil) {
         operationStatus.reloadFailures()
@@ -2483,7 +2483,7 @@ final class SessionController {
     private func composeAccount(for account: OtherAccount) -> ComposeAccount<UIImage> {
         let client = otherAccounts.latestClient(for: account)
         let handle = account.credential.handle
-        // 処理できない画像の形式は、今のアカウントのサーバーの版ごとに記録している。ほかのアカウントのサーバーの版は読まないので記録せず、
+        // 処理できない画像の形式は、今のアカウントのサーバーのバージョンごとに記録している。ほかのアカウントのサーバーのバージョンは読まないので記録せず、
         // 処理できなかったときにJPEGで再送するのを、送るたびに行う。
         let media = ComposeMediaService<UIImage>(client: client, settings: settings, tuning: AppDependencies.tuning) { file in
             await LocalMediaThumbnail.make(for: file, maxPixelSize: ComposeAttachmentStrip.thumbnailPixelSize)
@@ -2793,7 +2793,7 @@ final class SessionController {
     /// - Parameter filterTitles: 添付ファイルをぼかすフィルターのうち、操作したタイムラインで一致したものの名前。
     private func openEditHistory(of status: Status, filterTitles: [String], from source: UIViewController?) {
         let client = client
-        // トークンが無効なら、理由はチップの列の一番上のログインし直しの段へ案内する。ログインし直したあとは、再試行で読める。
+        // トークンが無効なら、理由はチップの列の一番上の再ログインのバナーへ案内する。ログインし直したあとは、再試行で読める。
         let viewController = EditHistoryViewController(status: status, settings: settings) {
             try await client.statusHistory(status.id)
         } describe: { [weak self] error in
@@ -4115,7 +4115,7 @@ final class SessionController {
 
     /// 「別のアカウントで」の操作の失敗を、チップの列に数秒出す。選択すると理由が出る。
     /// 理由は今のアカウントの失敗と同じく`ErrorPresentation`で決め、そのアカウントがログアウトされていれば、そのアカウントでログインし直すボタンが付く。
-    /// 今のアカウントのログインし直しの段は、このセッションのアカウントのトークンが無効なときだけのものなので、出さない。
+    /// 今のアカウントの再ログインのバナーは、このセッションのアカウントのトークンが無効なときだけのものなので、出さない。
     /// - Parameter subject: 「最近の失敗」に残すときの対象。nilなら残さない。
     private func showOtherAccountFailure(title: String, error: any Error, recording subject: OperationStatus.Subject? = nil) {
         let reason = ErrorPresentation(error)
@@ -4198,7 +4198,7 @@ final class SessionController {
         }
     }
 
-    /// 投票の通信の口。デバッグビルドでは、ダミー投稿の投票だけ、通信せずに`DummyPolls`が答える。
+    /// 投票の通信ハンドラー。デバッグビルドでは、ダミー投稿の投票だけ、通信せずに`DummyPolls`が答える。
     /// リアクションの画像を引くために、サーバーのカスタム絵文字のリストを読む。端末に残したリストがあれば先に使い、この起動で読んでいなければ再読み込みする。
     /// 読めなければ、画像のないリアクションはショートコードの文字のまま出る。あとでパレットや補完が読めたら、そのリストを使う。
     private func loadLocalReactionEmojis() {
@@ -4487,7 +4487,7 @@ final class SessionController {
         tasks.run(.display) { [weak self] in _ = try? await self?.myAccount(purpose: .display) }
         loadTabSources()
         announcements.start()
-        // サーバーの版、投稿欄が使う上限と既定値、サーバーの機能を読む。注意書きを最初から開いておくかは、読めたら`onPreferencesLoad`でタイムラインに反映する。
+        // サーバーのバージョン、投稿欄が使う上限と既定値、サーバーの機能を読む。注意書きを最初から開いておくかは、読めたら`onPreferencesLoad`でタイムラインに反映する。
         // 読めなければ前の値のままにし、次に投稿欄で書き始めたときに再読み込みする。
         session.loadServerInfo()
     }
@@ -4500,7 +4500,7 @@ final class SessionController {
 
     /// トークンが無効になり、`session`が自動の通信を止めたら、表示中の内容とアカウントのメニューは残したまま、ログインし直しを促す。
     private func credentialsDidBecomeInvalid() {
-        // どの画面にいても見えるよう、チップの列の一番上に段を出す。
+        // どの画面にいても見えるよう、チップの列の一番上にバナーを出す。
         notices.reauthentication = NoticeCenter.Reauthentication(handle: credential.handle, isInProgress: isReauthenticating) { [weak self] in
             self?.reauthenticate()
         }
@@ -4523,7 +4523,7 @@ final class SessionController {
 
     private static let reauthenticationListMessage = ErrorPresentation(message: SessionTexts.reauthenticationListMessage, code: nil)
 
-    /// 失敗の理由のボタンから、そのアカウントにログインし直す。このセッションのアカウントなら、ログインし直しの段と同じ流れにする。
+    /// 失敗の理由のボタンから、そのアカウントにログインし直す。このセッションのアカウントなら、再ログインのバナーと同じ流れにする。
     func reauthenticate(_ account: RequestAccount) {
         if account.id == credential.id {
             reauthenticate()
@@ -4567,7 +4567,7 @@ final class SessionController {
     }
 
     /// このセッションで始めた処理を全部止め、以後の結果を捨てる。ログアウト、アカウントの切り替え、ウィンドウを閉じたときなど、画面を捨てるときに呼ぶ。
-    /// タイムライン、開いている画面、投稿欄の送信とアップロード、ストリーミングは、どれも持ち主の子で始めているので、ここで並べなくても止まる。
+    /// タイムライン、開いている画面、投稿欄の送信とアップロード、ストリーミングは、どれも所有者の子スコープで始めているので、ここで並べなくても止まる。
     func stop() {
         operationStatus.stopSaving()
         composer.stop()
@@ -5146,7 +5146,7 @@ private final class ProfileTabRegistry {
         let navigation: ContentNavigationController
         /// アカウントを読む画面。プロフィール画面に差し替えたあとも、アバターを再読み込みするのに使う。
         let loading: ProfileTabLoadingViewController
-        /// この項目で始めた処理の持ち主。外したときに閉じ、読み込みと新着の再読み込みを止める。
+        /// この項目で始めた処理の所有者。外したときに閉じ、読み込みと新着の再読み込みを止める。
         let tasks: TaskScope
         weak var controller: ProfileController?
     }
@@ -5489,7 +5489,7 @@ extension SessionController: ListEditorHost {
     }
 }
 
-/// カスタム絵文字のリストを読めたことを伝える口。補完の口はセッションの初期化の途中で作るので、あとから受け取る側をつなぐ。
+/// カスタム絵文字のリストを読めたことを伝えるリレー。補完のデータソースはセッションの初期化の途中で作るので、あとから受け取る側をつなぐ。
 @MainActor
 private final class LocalReactionEmojiRelay {
     var onLoad: (([ServerEmoji]) -> Void)?

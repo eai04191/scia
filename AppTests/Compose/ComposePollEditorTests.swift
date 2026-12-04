@@ -3,7 +3,7 @@ import Testing
 import UIKit
 @testable import Scia
 
-/// 投稿欄の投票の欄。選択肢の欄の増減を、投稿欄の高さを変える動きの中で見せる。
+/// 投稿欄の投票エディタ。選択肢の行の増減を、投稿欄の高さ変更アニメーションの中で見せる。
 @MainActor
 @Suite(.failureState)
 struct ComposePollEditorTests {
@@ -18,7 +18,7 @@ struct ComposePollEditorTests {
         return editor
     }
 
-    /// 増えた欄は、動き始めに透明で、並ぶ場所（前の欄のすぐ下）に置かれている。大きさ0から広がったり、1コマで出たりしない。
+    /// 追加された行は、アニメーション開始時に透明で、配置位置（前の行のすぐ下）に置かれている。高さ0から広がったり、1フレームで突然出たりしない。
     @Test func addedRowStartsTransparentAtItsPlace() throws {
         let editor = laidOutEditor(["a", ""])
         let previous = try #require(editor.fields.last?.superview?.superview)
@@ -35,7 +35,7 @@ struct ComposePollEditorTests {
         #expect(added.alpha == 1)
     }
 
-    /// 減った欄は、動き終えるまで元の場所に残して薄くし、終えてから外す。
+    /// 削除された行は、アニメーション終了まで元の場所に残してフェードアウトさせ、終了後に取り除く。
     @Test func removedRowStaysInPlaceUntilFinished() throws {
         let editor = laidOutEditor(["a", "b", ""])
         let removed = try #require(editor.fields.last?.superview?.superview)
@@ -54,7 +54,7 @@ struct ComposePollEditorTests {
         #expect(removed.superview == nil)
     }
 
-    /// 折りたたんでいても、開いたときの高さを測れる。隠した欄の高さを0と測ると、置く側が収まると取り違えて、すぐ開き直してしまう。
+    /// 折りたたんでいても、展開時の高さを計算できる。隠した行の高さを0と計算すると、親ビューが「収まる」と誤認してすぐ展開し直してしまう。
     @Test func unfoldedHeightIsSameWhileFolded() {
         let editor = laidOutEditor(["a", "b", "c", ""])
         let unfolded = editor.unfoldedHeight(width: 320)
@@ -67,7 +67,7 @@ struct ComposePollEditorTests {
         #expect(editor.systemLayoutSizeFitting(CGSize(width: 320, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height < unfolded / 2)
     }
 
-    /// 設定の行の幅が足りなくなるにつれ、結果のボタンを先に「表示」に縮め、それでも足りなければ選び方のボタンも「1つ」に縮める。
+    /// 設定行の幅が狭くなるにつれ、結果表示のボタンを先に「表示」に短縮し、それでも足りなければ選択方式のボタンも「1つ」に短縮する。
     @Test func settingsLabelsShortenAsWidthNarrows() {
         let editor = laidOutEditor(["a", "b", ""])
         var seen: [SettingsLabelLength] = []
@@ -81,7 +81,7 @@ struct ComposePollEditorTests {
         #expect(seen == [.full, .shortResults, .shortBoth])
     }
 
-    /// 締め切りの文字が長くなって行に収まらなくなったら、幅が変わらなくても、値を替えるのと同時に文言を縮める。
+    /// 投票期限の文字列が長くなって行に収まらなくなったら、幅が変わらなくても、値の変更と同時に文言を短縮する。
     @Test func settingsLabelsShortenWhenExpiryGrows() throws {
         let editor = laidOutEditor(["a", "b", ""])
         let width = try #require(stride(from: 600, through: 150, by: -1).first { width in
@@ -100,7 +100,7 @@ struct ComposePollEditorTests {
         #expect(editor.labelLength == .shortResults)
     }
 
-    /// 増えた欄のマークは、フェードインさせる前に、今の選び方の形で置かれている。あとから置くと、マークが大きさ0から広がるところが動きに乗る。
+    /// 追加された行のマークは、フェードインさせる前に、現在の選択方式に応じた形状で配置されている。後から配置すると、マークがサイズ0から広がる様子が見えてしまう。
     @Test func addedRowHasIndicatorBeforeReveal() throws {
         var poll = PollDraft(options: ["a", ""], multiple: true)
         let editor = ComposePollEditor(frame: CGRect(x: 0, y: 0, width: 320, height: 400))
@@ -117,7 +117,7 @@ struct ComposePollEditorTests {
         #expect(mark.frame.height > 0)
     }
 
-    /// 選び方を変えると、どの欄のマークも、丸と四角の間で形を変える。
+    /// 選択方式を変えると、すべての行のマークが丸と四角の間で切り替わる。
     @Test func marksFollowMultiple() {
         var poll = PollDraft(options: ["a", "b", ""])
         let editor = ComposePollEditor(frame: CGRect(x: 0, y: 0, width: 320, height: 400))
@@ -131,7 +131,7 @@ struct ComposePollEditorTests {
         #expect(marks(in: editor).map(\.multiple) == [true, true, true])
     }
 
-    /// 開いている間は、設定の行を切り抜かない。締め切りのメニューが閉じて戻ってくるボタンは、行の外から入るため、切り抜くと欠けて見える。
+    /// 展開している間は、設定行をクリップしない。投票期限メニューが閉じて戻ってくるボタンは行の外側から入ってくるため、クリップすると欠けて見える。
     @Test func settingsRowIsNotClippedWhileUnfolded() throws {
         let editor = laidOutEditor(["a", "b", ""])
         let row = try #require(settingsRow(in: editor))
@@ -150,7 +150,7 @@ struct ComposePollEditorTests {
         (view as? ComposePollSettingsRow) ?? view.subviews.lazy.compactMap(settingsRow(in:)).first
     }
 
-    /// 動かさないときは、これまでどおり、すぐ足して外す。
+    /// アニメーションしないときは、従来どおり即座に追加・削除する。
     @Test func rowsChangeAtOnceWithoutAnimation() throws {
         let editor = laidOutEditor(["a", "b", ""])
         let removed = try #require(editor.fields.last?.superview?.superview)

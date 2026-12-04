@@ -26,7 +26,7 @@ struct CropViewportTests {
         #expect(abs(zoomed.centerInImage.y - start.centerInImage.y) < 0.0001)
     }
 
-    /// 倍率は上限と下限で止め、止まっていればそれ以上は変えない。縮めて画像の端が枠に入るときは、範囲を画像の中へ戻す。
+    /// 倍率は上限と下限で止め、限界に達していればそれ以上は変えない。縮小して画像の端が枠内に入るときは、範囲を画像の内側へ戻す。
     @Test func zoomStopsAtLimitsAndKeepsTheImageInTheBox() throws {
         #expect(viewport(zoomScale: 2).zoomed(by: 1.5) == nil)
         #expect(viewport(zoomScale: 0.2, contentOffset: CGPoint(x: -50, y: -100)).zoomed(by: 1 / 1.5) == nil)
@@ -49,7 +49,7 @@ struct CropViewportTests {
         #expect(left.moved(.left) == nil)
     }
 
-    /// 読み上げる値は、一番小さい倍率からの拡大率と、範囲の中央の位置を、画像の幅と高さの割合で表す。
+    /// 読み上げる値は、最小倍率からの拡大率と、範囲の中央の位置を、画像の幅と高さに対する割合で表す。
     @Test func accessibilityValueDescribesZoomAndPosition() {
         let centered = viewport(zoomScale: 0.4, contentOffset: CGPoint(x: 50, y: -50))
         #expect(centered.accessibilityValue == "拡大200%、横50%、縦50%")

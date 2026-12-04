@@ -1,30 +1,30 @@
 import Foundation
 import SciaCore
 
-/// 投稿のメニューの「別のアカウントで」に並べる、ログインしているほかのアカウントを、ウィンドウの画面一式から読むもの。決まりはdocs/other-accounts.mdにある。
-/// アカウントごとのクライアントと、そのアカウントで見つけた投稿は、ウィンドウをまたいで共有する`SignedInAccounts`から取る。
-/// ここには、ウィンドウごとに要るもの（絵文字のパレットのメニュー、リアクションの絵文字ピッカー、ハッシュタグの操作の通知先）だけを持つ。
-/// 401を受けたら、そのアカウントはログアウトされたとする。今のアカウントのログインし直しの段にはつなげず、操作の失敗の理由として知らせる。
+/// 投稿メニューの「別のアカウントで」に表示するログイン中の他アカウントを管理する。仕様はdocs/other-accounts.mdにある。
+/// アカウントごとのクライアントや取得済み投稿はウィンドウ間で共有する`SignedInAccounts`から取得する。
+/// このクラスではウィンドウごとに必要な状態（絵文字パレットのメニュー、リアクション用絵文字ピッカー、ハッシュタグ操作の通知先）のみを保持する。
+/// 401を受信した場合はそのアカウントがログアウトされたとみなし、現在アカウントの再ログインバナーには連動させず操作失敗の理由として通知する。
 @MainActor
 final class OtherAccounts {
     private let current: Credential
     private let tasks: TaskScope
     private let shared: SignedInAccounts
     private let registry: @MainActor () -> AccountRegistry?
-    /// ウィンドウに開いたアカウントの設定。ほかのアカウントで出す部品も、ウィンドウの外観の設定で描く。
+    /// このウィンドウで開いているアカウントの設定。別アカウント用のUIもウィンドウ側の外観設定で描画する。
     private let settings: AppSettings
-    /// 絵文字のパレットのカスタム絵文字のメニューが使う、セッションの部品。
+    /// 絵文字パレットのカスタム絵文字メニューが使用するセッション単位のコンテキスト。
     var paletteMenu = EmojiPaletteMenuContext()
-    /// ハッシュタグの変更が済んだことを、どのアカウントで行ったかを添えて知らせる。
+    /// ハッシュタグ変更の完了を、実行したアカウントを添えて通知する。
     var onHashtagDone: (OtherAccount, String) -> Void = { _, _ in }
-    /// ハッシュタグの変更の失敗を、どのアカウントで行ったかを添えて知らせる。
+    /// ハッシュタグ変更の失敗を、実行したアカウントを添えて通知する。
     var onHashtagFailure: (OtherAccount, String, any Error) -> Void = { _, _, _ in }
 
     /// - Parameters:
-    ///   - current: このセッションのアカウント。並べない。
-    ///   - tasks: 探し直す処理を始めるセッションの持ち主。
-    ///   - shared: ウィンドウをまたいで共有する、アカウントごとの部品。
-    ///   - registry: ログインしているアカウント。
+    ///   - current: このセッションのアカウント（一覧には含めない）。
+    ///   - tasks: 再取得処理を実行するセッションのタスクスコープ。
+    ///   - shared: ウィンドウ間で共有するアカウントごとの状態ストア。
+    ///   - registry: ログイン済みアカウントのレジストリ。
     init(current: Credential, tasks: TaskScope, settings: AppSettings, shared: SignedInAccounts = AppDependencies.signedInAccounts, registry: @escaping @MainActor () -> AccountRegistry? = { try? AppDependencies.accounts.get() }) {
         self.settings = settings
         self.registry = registry
@@ -41,8 +41,8 @@ final class OtherAccounts {
         signedIn(account).displaySettings
     }
 
-    /// 今ログインしているほかのアカウント。アカウントの切り替えのメニューと同じ順。開くたびに読み、追加やログアウトに追いつく。
-    /// - Parameter loadsProfiles: 読めていないアバターと、サーバーの対応を再読み込みするか。メニューを開くときだけ読む。メニューを開かずに組むとき（アクションバーのボタンを有効にするかを決めるとき）は読まず、スクロールで投稿を組むたびにほかのサーバーへ通信しないようにする。
+    /// 現在ログインしている他のアカウント一覧。アカウント切り替えメニューと同じ順序で、開くたびに参照して追加・ログアウトを反映する。
+    /// - Parameter loadsProfiles: 未取得のアバターとサーバー対応状況を再読み込みするか。メニューを開くときのみ読み込み、アクションバーのボタン有効化判定など非表示時には通信しない（スクロール時の不要な外部サーバー通信を防ぐため）。
     func list(loadsProfiles: Bool = true) -> [OtherAccount] {
         guard let registry = registry() else { return [] }
         let listed = registry.accounts.filter { $0.id != current.id }.map { shared.account($0).account }
@@ -50,28 +50,28 @@ final class OtherAccounts {
         // 読めていないアバターは、次に開いたときに出せるよう再読み込みする。
         for account in listed {
             account.loadProfile()
-            // 「リアクション」を出すかを、そのアカウントのサーバーで決める（docs/emoji-reaction.md）。
+            // 「リアクション」を表示するかどうかをそのアカウントのサーバー機能から判定する（docs/emoji-reaction.md）。
             account.loadCapabilities()
         }
         return listed
     }
 
-    /// 前に見つけた`status`と、それに出る人の関係を、見つけたアカウントで再読み込みする。「別のアカウントで」を組んだメニューを出すときに呼び、次に開いたときから使う。
+    /// 以前に取得済みの`status`と関連アカウントの関係性を、そのアカウントで再取得する。「別のアカウントで」メニュー表示時に呼び、次回以降の表示に反映する。
     /// - Parameters:
-    ///   - people: 投稿のほかにメニューに出る人。組んだメニューの`otherAccountPeople`を渡す。
-    ///   - relationIDs: 見つかった投稿で、関係の項目を出す人のID。組んだメニューの`otherAccountRelationIDs`を渡す。
+    ///   - people: 投稿者以外にメニューへ表示するアカウント。構成済みメニューの`otherAccountPeople`を渡す。
+    ///   - relationIDs: 取得済み投稿において関係項目を表示するアカウントのID一覧。`otherAccountRelationIDs`を渡す。
     func refresh(_ status: Status, people: [Account], relationIDs: @escaping @MainActor (Status, OtherAccount) -> [String]) {
         for account in list(loadsProfiles: false) where account.known(status) != nil {
             tasks.run(.action) { await account.refresh(status, people: people, relationIDs: relationIDs) }
         }
     }
 
-    /// 「アカウントを管理」の画面で、そのアカウントのトークンでそのアカウント自身を読むもの。
+    /// 「アカウントを管理」画面で、指定アカウント自身の情報をそのトークンで取得するクロージャーを返す。
     func ownAccount(of credential: Credential) -> @Sendable () async throws -> Account {
         shared.ownAccount(of: credential)
     }
 
-    /// ほかのアカウントでログインしているか。プロフィールの読み込みを起こさないので、投稿欄のボタンを並べ直すたびに読んでよい。
+    /// 他のアカウントでログインしているかどうか。プロフィール読み込みを発生させないため、投稿欄のボタン更新のたびに参照して問題ない。
     var hasOthers: Bool {
         guard let registry = registry() else { return false }
         return registry.accounts.contains { $0.id != current.id }
@@ -83,15 +83,15 @@ final class OtherAccounts {
         return shared.account(credential).account
     }
 
-    /// `account`で書くときの、サーバーの上限とアカウントの設定を読むもの。今のアカウントと同じく、一度読めたら使い回す。
+    /// `account`で投稿する際のサーバー上限とアカウント設定を取得するクロージャーを返す。現在アカウントと同様に一度取得できたらキャッシュを使い回す。
     func composeDefaults(of account: OtherAccount) -> @MainActor () async -> (configuration: InstanceConfiguration?, preferences: ServerPreferences?) {
         let signedIn = signedIn(account)
         return { await signedIn.composeDefaults() }
     }
 
-    /// `account`としてAPIを呼ぶクライアントを、呼ぶたびにそのアカウントの今の認証情報で作るもの。
-    /// 投稿欄のように長く持つ送り先に渡す。持っている間にログインし直しても、新しいトークンで送るため。
-    /// ログアウトしていれば、送らずに失敗するクライアントを作る。ログアウトはサーバーのトークンを取り消さないので、渡したときの認証情報で送ると通ってしまうため。
+    /// 呼び出し時点の`account`の最新認証情報を使ってAPIクライアントを返すクロージャーを生成する。
+    /// 投稿欄のようにライフサイクルの長い送信先に渡すことで、保持中に再ログインされた場合も新しいトークンで送信できる。
+    /// ログアウト済みの場合は送信せずに失敗するクライアントを返す。クライアント側のログアウトではサーバー側のトークンが無効化されないため、古い認証情報のまま送信が通ってしまうのを防ぐ。
     func latestClient(for account: OtherAccount) -> @MainActor @Sendable () -> MastodonClient {
         let given = account.credential
         return { [registry, shared] in
@@ -102,7 +102,7 @@ final class OtherAccounts {
         }
     }
 
-    /// `account`として、ハッシュタグのフォロー、ミュート、プロフィールでの紹介を読んで変えるもの。済んだことと失敗は、このウィンドウに知らせる。
+    /// `account`としてハッシュタグのフォロー・ミュート・プロフィールでの紹介状態を取得および変更するアクション群を返す。完了と失敗はこのウィンドウに通知する。
     func hashtagActions(for account: OtherAccount) -> HashtagMenuActions {
         signedIn(account).hashtags.actions(report: .init(
             done: { [weak self, weak account] title in
@@ -116,10 +116,10 @@ final class OtherAccounts {
         ))
     }
 
-    /// アカウントごとの、リアクションする絵文字ピッカー。そのアカウントのサーバーのカスタム絵文字と、そのサーバーで最近使った絵文字を出す。ログインし直したら作り直す。
+    /// アカウントごとのリアクション用絵文字ピッカー。対象サーバーのカスタム絵文字と最近使った絵文字を表示し、再ログイン時は作り直す。
     private var emojiReactionPickers: [Credential.ID: (credential: Credential, picker: EmojiReactionPicker)] = [:]
 
-    /// `account`としてリアクションする絵文字ピッカー。
+    /// `account`用のリアクション絵文字ピッカーを返す。
     func emojiReactionPicker(for account: OtherAccount) -> EmojiReactionPicker {
         let credential = account.credential
         if let known = emojiReactionPickers[credential.id], known.credential == credential {
@@ -137,18 +137,18 @@ final class OtherAccounts {
         return picker
     }
 
-    /// `account`としてAPIを呼ぶクライアント。そのアカウントのシートに渡す。
+    /// `account`としてAPIを呼ぶクライアント。対象アカウントのシートに渡す。
     func client(for account: OtherAccount) -> MastodonClient {
         signedIn(account).client
     }
 
-    /// ほかのアカウントのプロフィールを読み、「別のアカウントで」の行にアバターを出せるようにする。読めなかったアカウントは、次にメニューを組むときに再読み込みする。
+    /// 他アカウントのプロフィールを読み込み、「別のアカウントで」の行にアバターを表示できるようにする。取得失敗したアカウントは次回メニュー構築時に再読み込みする。
     func loadProfiles() {
         _ = list()
     }
 }
 
-/// この端末でログアウトしたアカウントの送り先。送らずに失敗する。
+/// この端末でログアウト済みのアカウント用のダミートランスポート。リクエストを送信せず失敗させる。
 private struct RemovedAccountTransport: HTTPTransport {
     let handle: String
 

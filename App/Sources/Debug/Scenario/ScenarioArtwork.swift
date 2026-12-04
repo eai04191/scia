@@ -1,4 +1,4 @@
-// このファイルの模様の描き方は、Boring Avatars（boring-avatars 2.0.4）から移したもので、次のライセンスが適用される。
+// このファイルの模様の描画方法は、Boring Avatars（boring-avatars 2.0.4）から移したもので、次のライセンスが適用される。
 //
 // MIT License
 //
@@ -29,7 +29,7 @@ import UIKit
 /// シナリオのアバターと写真を、通信せずに端末で描く。
 /// 絵を描いた写真や文字のアバターは作り物らしさが目立つため、Boring Avatars（https://github.com/boringdesigners/boring-avatars ）の
 /// 型を移して、名前から決まる抽象的な模様にする。アバターはmarble、写真はbauhaus。色の決め方と形の置き方は、boring-avatars 2.0.4と同じにする。
-/// 移した部分には、ファイルの頭のBoring AvatarsのMIT Licenseが適用される。
+/// 移した部分には、ファイルの先頭のBoring AvatarsのMIT Licenseが適用される。
 enum ScenarioArtwork {
     /// 青緑から朱へ寄せた5色。Boring Avatarsの既定のパレットは5色のうち2色が紫で、画面が紫に寄って見えたため替えた。
     private static let palette: [UIColor] = [0x264653, 0x2A9D8F, 0xE9C46A, 0xF4A261, 0xE76F51].map { hex in
@@ -98,7 +98,7 @@ enum ScenarioArtwork {
         }
     }
 
-    /// marbleの型。地の色に、2つの形をぼかして重ね、2つ目はオーバーレイで重ねる。
+    /// marbleの型。背景色に、2つの形をぼかして重ね、2つ目はオーバーレイで重ねる。
     private static func marble(_ seed: String, side: CGFloat) -> UIImage {
         let hash = hashCode(seed)
         let elements = (0..<3).map { index in
@@ -117,7 +117,7 @@ enum ScenarioArtwork {
             (path: paths[0], element: elements[1], scale: elements[2].scale),
             (path: paths[1], element: elements[2], scale: elements[2].scale),
         ].map { shape in
-            // SVGでは、ぼかしの標準偏差7は形の座標で効くので、形を広げた分だけ強くなる。枠の外へはみ出した形からのにじみも入るよう、ぼかす分だけ余白を取って描く。
+            // SVGでは、ぼかしの標準偏差7は形の座標で効くので、形を広げた分だけ強くなる。フレームの外へはみ出した形からのにじみも入るよう、ぼかす分だけ余白を取って描く。
             let sigma = 7 * shape.scale * side / unit
             let padding = (sigma * 3).rounded(.up)
             let image = transparentRenderer(size: CGSize(width: side + padding * 2, height: side + padding * 2)).image { context in

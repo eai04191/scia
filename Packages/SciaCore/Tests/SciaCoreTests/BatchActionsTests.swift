@@ -3,14 +3,14 @@ import SciaCore
 import SciaTesting
 import Testing
 
-/// まとめて行う操作の、選ぶ順番、ブーストの送り方、共有に渡すものを確かめる。決まりはdocs/batch-actions.mdにある。
+/// 一括操作の、選択順、ブーストの送信方法、共有に渡すデータを確かめる。仕様はdocs/batch-actions.mdにある。
 @MainActor
 struct BatchActionsTests {
     private struct Failure: Error {}
 
     private let me = "9"
 
-    /// 送ったものを、送る処理の中から書き足す。
+    /// 送信したものを、送信処理の中から記録する。
     @MainActor private final class Log {
         var sent: [String] = []
         var failsReblog = true
@@ -35,9 +35,9 @@ struct BatchActionsTests {
         MediaAttachment(id: name, type: type, url: URL(string: "https://files.example/\(name)"), previewUrl: nil)
     }
 
-    // MARK: 選ぶ順番
+    // MARK: 選択順
 
-    /// 選んだ順に番号を付け、外したら後ろの番号を詰める。
+    /// 選択した順に番号を付け、外したら後ろの番号を詰める。
     @Test func selectionNumbersInOrderAndClosesGaps() {
         var selection = OrderedSelection<String>()
         selection.toggle("a")
@@ -64,9 +64,9 @@ struct BatchActionsTests {
         #expect(!selection.keep { _ in true })
     }
 
-    // MARK: ブーストの送り方
+    // MARK: ブーストの送信方法
 
-    /// ブースト済みの投稿は付け直し、ブーストできない投稿（他人のフォロワー限定、個別）は飛ばす。同じ投稿は先に選んだほうの順番で1度だけ送る。
+    /// ブースト済みの投稿は付け直し、ブーストできない投稿（他人のフォロワー限定、ダイレクト）はスキップする。同じ投稿は先に選んだほうの順番で1度だけ送信する。
     @Test func planReblogsAgainSkipsUnreblogableAndDeduplicates() {
         let original = status("1")
         let plan = BatchReblogPlan(statuses: [
@@ -84,7 +84,7 @@ struct BatchActionsTests {
         #expect(plan.skippedCount == 2)
     }
 
-    /// 選んだ順に、前の応答を待ってから次を送り、ブースト済みの投稿は取り消してから付ける。1件ごとに間隔をあけ、最初の1件は待たない。
+    /// 選んだ順に、前のレスポンスを待ってから次を送信し、ブースト済みの投稿は取り消してから付け直す。1件ごとに間隔をあけ、最初の1件は待たない。
     @Test func runSendsInOrderWaitingForEachResponseAndInterval() async throws {
         let clock = TestClock()
         var sent: [String] = []
@@ -99,7 +99,7 @@ struct BatchActionsTests {
 
         let outcome = Task { await run.run() }
         try await waitUntil { sent == ["reblog 1"] }
-        // 応答を待っている間は、次を送らない。
+        // レスポンスを待っている間は、次を送信しない。
         #expect(clock.sleeperCount == 0)
         gate.open()
         try await waitUntil { clock.sleeperCount(remaining: .seconds(1)) >= 1 }
@@ -120,7 +120,7 @@ struct BatchActionsTests {
         #expect(run.completedCount == 3)
     }
 
-    /// 失敗したらそこで止め、もう一度走らせると失敗した投稿から続ける。取り消したあとのブーストで失敗した投稿は、続きでは付けるだけにする。
+    /// 失敗したらそこで止め、もう一度実行すると失敗した投稿から再開する。取り消したあとのブーストで失敗した投稿は、再開時には付けるだけにする。
     @Test func failureStopsAndRetryResumesFromFailedStep() async throws {
         let log = Log()
         let plan = BatchReblogPlan(statuses: [status("1"), status("2", reblogged: true), status("3")], myAccountID: me)
@@ -147,8 +147,8 @@ struct BatchActionsTests {
         #expect(log.sent == ["reblog 1", "unreblog 2", "reblog 2", "reblog 3"])
     }
 
-    /// 取り消した直後のブーストが、サーバーが前のブーストを消し終えていないことで断られたら、間をおいて再送する。付けるときは取り消したあとの状態から送る。
-    /// 再送を使い切ったら失敗にする。
+    /// 取り消した直後のブーストが、サーバーが前のブーストの削除を終えていないことで拒否されたら、間をおいて再送する。付けるときは取り消したあとの状態で送信する。
+    /// 再送回数を使い切ったら失敗にする。
     @Test func reblogAfterUnreblogRetriesWhileRemovalIsPending() async throws {
         let clock = TestClock()
         let log = Log()
@@ -176,8 +176,8 @@ struct BatchActionsTests {
         #expect(log.sent == ["unreblog 1", "reblog 1 reblogged=false", "reblog 1 reblogged=false", "reblog 1 reblogged=false"])
     }
 
-    /// 選んでから送るまでの間にほかのタイムラインでブーストした投稿も、送る直前の状態で、取り消してから付け直す。
-    /// 選んだときの投稿のままブーストすると、Mastodonが前のブーストを返し、選んだ順に並ばないため。
+    /// 選択してから送信するまでの間にほかのタイムラインでブーストされた投稿も、送信直前の状態で取り消してから付け直す。
+    /// 選択時点の投稿のままブーストすると、Mastodonが前のブーストを返し、選んだ順に並ばないため。
     @Test func postBoostedAfterPlanningIsRebloggedAgain() async throws {
         let log = Log()
         var boostedElsewhere: Set<String> = []
@@ -186,7 +186,7 @@ struct BatchActionsTests {
             log.sent.append("unreblog \(status.id)")
         } reblog: { status in
             log.sent.append("reblog \(status.id)")
-            // 1件目を送っている間に、2件目をほかのタイムラインでブーストした。
+            // 1件目を送信している間に、2件目をほかのタイムラインでブーストした。
             if status.id == "1" { boostedElsewhere.insert("2") }
         }
 
@@ -197,7 +197,7 @@ struct BatchActionsTests {
         #expect(log.sent == ["reblog 1", "unreblog 2", "reblog 2"])
     }
 
-    /// 受け付けたブーストを記録し、選んだときの投稿より新しい状態を答える。迷ったときはブースト済みとみなす。
+    /// 成功したブーストを記録し、選択時点の投稿より新しい状態を返す。不明な場合はブースト済みとみなす。
     @Test func interactionsRememberSettledReblog() async throws {
         let original = status("1")
         let interactions = StatusInteractions(operations: StatusInteractions.Operations(
@@ -220,7 +220,7 @@ struct BatchActionsTests {
         #expect(interactions.mayBeReblogged(status("2", reblogged: true)))
     }
 
-    /// 走っている間にもう一度走らせても、重ねて送らない。失敗のチップを続けて選択したときに、同じ投稿へ2本で送らないため。
+    /// 実行中にもう一度実行しても、重複して送信しない。失敗チップを連続して選択したときに、同じ投稿へ2回送信しないため。
     @Test func runDoesNotOverlap() async throws {
         let gate = Gate()
         let log = Log()
@@ -243,7 +243,7 @@ struct BatchActionsTests {
         #expect(!run.isRunning)
     }
 
-    /// セッションを閉じて呼んだタスクが取り消されたら、間隔の待ちもやめて止める。
+    /// セッションを閉じて呼び出したタスクがキャンセルされたら、間隔の待機も中止して停止する。
     @Test func cancellingRunStopsWaitingForInterval() async throws {
         let clock = TestClock()
         let plan = BatchReblogPlan(statuses: [status("1"), status("2")], myAccountID: me)
@@ -261,7 +261,7 @@ struct BatchActionsTests {
         #expect(run.completedCount == 1)
     }
 
-    /// 止めたら、間隔を待っている途中でも次を送らずに終える。済んだ分はそのまま残す。
+    /// 停止したら、間隔を待っている途中でも次を送信せずに終了する。完了した分はそのまま残す。
     @Test func stopEndsBeforeNextStep() async throws {
         let clock = TestClock()
         var sent: [String] = []
@@ -282,7 +282,7 @@ struct BatchActionsTests {
         #expect(run.completedCount == 1)
     }
 
-    /// まとめてブーストで付け直すとき、取り消しの向きを決めて送る。失敗したら元の状態に戻す。
+    /// 一括ブーストで付け直すとき、ブースト／取り消しの向きを指定して送信する。失敗したら元の状態に戻す。
     @Test func interactionsSetSendsGivenDirectionAndRestoresOnFailure() async throws {
         var shown = status("1", reblogged: true)
         var calls: [String] = []
@@ -304,14 +304,14 @@ struct BatchActionsTests {
 
         await #expect(throws: Failure.self) { try await interactions.set(.reblog, to: true, on: shown) }
 
-        // ブースト済みのまま付ける向きを送り、失敗しても取り消した状態にはしない。
+        // ブースト済みのまま付ける向きを送信し、失敗しても取り消した状態にはしない。
         #expect(calls == ["on", "on"])
         #expect(shown.reblogged)
     }
 
-    // MARK: 共有に渡すもの
+    // MARK: 共有に渡すデータ
 
-    /// 本文は選んだ順に空行でつなぎ、本文のない投稿は飛ばす。メディアは選んだ順に、投稿ごとに添付ファイルの順で並べ、URLのないものは除く。
+    /// 本文は選択順に空行でつなぎ、本文のない投稿はスキップする。メディアは選択順に、投稿ごとに添付ファイルの順で並べ、URLのないものは除く。
     @Test func sharePayloadJoinsTextsAndOrdersMedia() throws {
         let processing = MediaAttachment(id: "p", type: .video, url: nil, previewUrl: nil)
         let first = status("1", content: "<p>一つ目</p><p>二段落</p>", media: [attachment("a.png"), attachment("b.mp4", type: .video)])
@@ -320,21 +320,21 @@ struct BatchActionsTests {
 
         let payload = BatchSharePayload(statuses: [third, first, mediaOnly, status("4", reblog: third)])
 
-        // 1件の中の段落は「テキストをコピー」と同じ形のまま、投稿と投稿の間を空行でつなぐ。
+        // 1件内の段落は「テキストをコピー」と同じ形式のまま、投稿と投稿の間を空行でつなぐ。
         let firstText = try #require(StatusMenuTree.plainText(of: first))
         #expect(payload.text == "三つ目 :blob:\n\n" + firstText)
         #expect(payload.media.map(\.url.lastPathComponent) == ["a.png", "b.mp4", "c.png"])
         #expect(payload.media.map(\.kind) == [.image, .video, .image])
     }
 
-    /// 本文のある投稿がなければ、文章を渡さない。
+    /// 本文のある投稿がなければ、テキストを渡さない。
     @Test func sharePayloadHasNoTextWithoutBodies() {
         let payload = BatchSharePayload(statuses: [status("1", content: "<p> </p>", media: [attachment("a.png")])])
         #expect(payload.text == nil)
         #expect(payload.media.count == 1)
     }
 
-    /// メディアを選んだ順に1つずつ落とし、全体の進み具合を渡す。落とせなければそこで投げ、残りは落とさない。
+    /// メディアを選択順に1つずつダウンロードし、全体の進捗を渡す。ダウンロードできなければそこでエラーを投げ、残りはダウンロードしない。
     @Test func downloadFetchesInOrderAndStopsOnFailure() async throws {
         let targets = try ["a", "b", "c"].map { MediaTransfers.Target(url: try #require(URL(string: "https://files.example/\($0)")), kind: .image, subject: nil) }
         var fetched: [String] = []

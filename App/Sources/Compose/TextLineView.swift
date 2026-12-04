@@ -4,8 +4,8 @@ import UIKit
 /// 1行の文字を、入力欄（UITextView）と同じTextKit 2で描くビュー。
 ///
 /// 投稿欄の開閉では、カプセルの1行、入力欄の「いまどうしてる？」、その間を動く文字のかたまりを、どれもこのビューで描く。
-/// 描き方が入力欄と同じなので、動き終えて本物に替えたコマで、字形や位置が変わらない。UILabelは、行の高さとベースラインの決め方が
-/// 入力欄と違い、混ぜると替えたコマで文字が上下にずれるため使わない。
+/// 描画方法が入力欄と同じなので、動き終えて本物に切り替えたフレームで、字形や位置が変わらない。UILabelは、行の高さとベースラインの決め方が
+/// 入力欄と違い、混ぜると切り替えたフレームで文字が上下にずれるため使わない。
 @MainActor
 final class TextLineView: UIView {
     var attributedText = NSAttributedString() {
@@ -130,7 +130,7 @@ final class TextLineView: UIView {
         CGPoint(x: overhang + phase.x, y: ((bounds.height - textHeight) / 2).rounded(.down) + phase.y)
     }
 
-    /// 行の頭の文字の、ベースラインの左の点。ビューの中の座標。
+    /// 行の先頭の文字の、ベースラインの左の点。ビューの中の座標。
     var baselineOrigin: CGPoint {
         guard let line else { return lineOrigin }
         return CGPoint(x: lineOrigin.x + line.locationForCharacter(at: 0).x, y: lineOrigin.y + line.glyphOrigin.y)
@@ -139,13 +139,13 @@ final class TextLineView: UIView {
     var ascent: CGFloat { line?.glyphOrigin.y ?? 0 }
     var descent: CGFloat { lineHeight - ascent }
 
-    /// 行の頭から数えた、文字の境目ごとの横の位置。文字の数（UTF-16）より1つ多い。
+    /// 行の先頭から数えた、文字の境目ごとの横の位置。文字の数（UTF-16）より1つ多い。
     var boundaries: [CGFloat] {
         guard let line else { return [0] }
         return Self.boundaries(of: line, in: 0 ..< attributedText.length)
     }
 
-    /// 行の`range`の文字の境目の位置を、`range`の頭の文字から数えて返す。`range`は行の文字列の中の位置。
+    /// 行の`range`の文字の境目の位置を、`range`の先頭の文字から数えて返す。`range`は行の文字列の中の位置。
     static func boundaries(of line: NSTextLineFragment, in range: Range<Int>) -> [CGFloat] {
         let start = line.locationForCharacter(at: range.lowerBound).x
         return (range.lowerBound ... range.upperBound).map { index in

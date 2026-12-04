@@ -2,10 +2,10 @@ PROJECT := Scia.xcodeproj
 SCHEME := Scia
 DERIVED_DATA := DerivedData
 SIM_DESTINATION ?= generic/platform=iOS Simulator
-# 端末を決めないビルドは、既定ではシミュレーターの全アーキテクチャ（arm64とx86_64）を作る。このMacで動く分だけにして、コンパイルを半分にする
+# 端末を指定しないビルドは、既定ではシミュレーターの全アーキテクチャ（arm64とx86_64）をビルドする。このMacで動く分だけにして、コンパイルを半分にする
 SIM_ARCH ?= $(shell uname -m)
 # 同じDerivedDataを使うDebugのビルドには、すべてコンパイルキャッシュの設定を渡す（Config/Cache.xcconfig）。Tools/run system-ui-checkにも渡す
-# パッケージのターゲットはworktreeのScia.xcodeprojをカレントにしてコンパイルし、Cache.xcconfigのprefix mappingはその場所を置き換えないので、worktreeのルートも置き換える。置き換えないと、ほかのworktreeが溜めたパッケージのコンパイルに当たらない。xcconfigにはパッケージのターゲットからworktreeのルートを指す設定がないので、ここで渡す
+# パッケージのターゲットはworktreeのScia.xcodeprojをカレントにしてコンパイルし、Cache.xcconfigのprefix mappingはその場所を置き換えないので、worktreeのルートも置き換える。置き換えないと、ほかのworktreeが溜めたパッケージのビルドキャッシュにヒットしない。xcconfigにはパッケージのターゲットからworktreeのルートを指す設定がないので、ここで渡す
 # 値はXcodeがStringListとして空白で分けるので、二重引用符で囲み、シェルが分けないよう一重引用符で囲む
 CACHE_XCCONFIG := -xcconfig Config/Cache.xcconfig 'SWIFT_OTHER_PREFIX_MAPPINGS="$(CURDIR)=/^wt"' 'CLANG_OTHER_PREFIX_MAPPINGS="$(CURDIR)=/^wt"'
 
@@ -26,7 +26,7 @@ check-app-info:
 	Tools/run generate-app-info --check
 
 ## 設定の保存の形（Packages/SciaCore/Proto）からSwiftのコードを生成する。.protoを変えたら走らせ、生成したコードと一緒にcommitする（docs/settings-storage.md）
-## 生成のプラグインは、SciaCoreが固定した版のswift-protobufからビルドする
+## 生成用のプラグインは、SciaCoreが固定したバージョンのswift-protobufからビルドする
 PROTO_DIR := Packages/SciaCore/Proto
 PROTO_OUT := Packages/SciaCore/Sources/SciaCore/Settings/Generated
 proto:
@@ -40,7 +40,7 @@ check-proto:
 setting-keys:
 	cd Packages/SciaCore && SCIA_WRITE_SETTING_KEYS=1 swift test --quiet --filter SettingKeyListTests
 
-## 設定の保存の形をローカルのmainと比べ、互換を壊す変更を落とす。make check、make check-testの入口（Tools/run test-dispatch）が手元で走らせる
+## 設定の保存形式をローカルのmainと比べ、互換性を壊す変更を落とす。make check、make check-testのエントリーポイント（Tools/run test-dispatch）がローカルで実行する
 check-settings-compat:
 	@Tools/run compare-settings-main
 
@@ -52,7 +52,7 @@ test-settings-compat:
 ## 設定を明示しないと、worktreeでは親のディレクトリにある元のcheckoutの.swiftlint.ymlも重ねて読み、そちらにない規則が外れる
 ## 呼び出しや文字列の補間の形で決まる規則は、構文木で調べるTools/SciaLintで検出する。規則はTools/SciaLint/Sources/SciaLintRules/Rule.swiftのLinter.rulesにある。Releaseでビルドしたものを使い回す（Tools/run scia-lint-tool）
 ## 書き直した造語は、Tools/run check-coined-wordsで検出する。語と、同じ綴りで別の意味の語は、Tools/coined-words.jsonにある
-## Markdownの文の頭の短い主題のすぐあとの読点（「成功は、」）は、Tools/run check-pause-commaで検出する
+## Markdownの文の先頭にある短い主題のすぐあとの読点（「成功は、」）は、Tools/run check-pause-commaで検出する
 lint:
 	swiftlint lint --quiet --config .swiftlint.yml
 	Tools/run scia-lint-tool run scia-lint .
@@ -63,7 +63,7 @@ lint:
 	@# macOSのbashは、UTF-8のロケールで変数名の直後の非ASCII文字を変数名の続きと読むので、${name}の形で区切る
 	@git ls-files -z -- '*.sh' Makefile Tools/git-hooks | xargs -0 perl -Mutf8 -CSD -ne 'next if /^\s*@?#/; if (/(?<![\\\$$])\$$\$$?[A-Za-z_][A-Za-z0-9_]*[^\x00-\x7F]/) { print "$$ARGV:$$.: error: 変数名を波括弧で区切る: $$_"; $$bad = 1 } close ARGV if eof; END { exit($$bad // 0) }'
 
-## Tools/SciaLintの規則のテストを実行する。Tools/SciaLintの中身とSwiftの版が前に通ったときと同じなら飛ばす（Tools/run scia-lint-tool）
+## Tools/SciaLintのルールのテストを実行する。Tools/SciaLintの中身とSwiftのバージョンが前回通ったときと同じならスキップする（Tools/run scia-lint-tool）
 test-lint:
 	Tools/run scia-lint-tool test
 
@@ -112,7 +112,7 @@ test-core:
 test-memory-cache:
 	swift test --package-path Packages/MemoryCache --quiet
 
-## SciaCoreとMemoryCacheのテストを、Release構成で実行する。最適化したビルドでだけ変わる動きを見つける。make checkには入っていない
+## SciaCoreとMemoryCacheのテストを、Release構成で実行する。最適化したビルドでだけ変わる挙動を見つける。make checkには入っていない
 ## `@testable import`のために、テストできる形（-enable-testing）でビルドする
 ## WARNINGS=errorを渡すと、警告をエラーとして扱う。Package.swiftが警告をエラーにするのはDebug構成だけなので、Releaseにしかない警告はこれで見つける
 RELEASE_WARNING_FLAGS := $(if $(filter error,$(WARNINGS)),-Xswiftc -warnings-as-errors)
@@ -143,21 +143,21 @@ warnings: build
 
 ## シミュレーター上でschemeのテストを実行する
 ## 貸し借りする端末（Scia 1〜、Scia iPad 1〜、Scia Duo）をSIMで指定するときは、このworktreeが借りている端末だけを受け付ける（Tools/run sim leased）
-## 端末のiOSの版で初めて走らせたときは、UIKitの公開されていない作りに頼る部分のUIテスト（SciaSystemUITests）も走らせる（Tools/run system-ui-check）
+## 端末のiOSバージョンで初めて実行したときは、UIKitの公開されていない作りに頼る部分のUIテスト（SciaSystemUITests）も実行する（Tools/run system-ui-check）
 ## 通ったら、確かめた作業ツリーの中身を記録する
-## ONLYにテストの識別子（空白区切りで複数）を渡すと、それだけを走らせる。手元で走り、SIMを省くとこのworktreeが借りている端末（Tools/run sim acquire）を使うので、先に借りる。全部は走らせていないので、SciaSystemUITestsも走らせず、通っても中身を記録しない
+## ONLYにテストの識別子（空白区切りで複数）を渡すと、それだけを実行する。ローカルで実行し、SIMを省略するとこのworktreeが借りている端末（Tools/run sim acquire）を使うので、先に借りる。全部は実行していないので、SciaSystemUITestsも実行せず、通っても中身を記録しない
 ## 失敗時の診断の収集は止める。集めると、simctl diagnoseが応答を待って600秒のタイムアウトまで止まるため
 ## 例: make test
 ## 例: make test ONLY='SciaTests/LinkLabelTests SciaTests/TimelineNoticeTests/progressGainingDigitWidensWithAnimation()'
 ## 例: make test SIM='iPhone 16 Pro'
 TEST_TREE := $(DERIVED_DATA)/test-tree
 TEST_ARGS = -project $(PROJECT) -scheme $(SCHEME) -destination 'platform=iOS Simulator,name=$(SIM)' -derivedDataPath $(DERIVED_DATA) $(CACHE_XCCONFIG) -collect-test-diagnostics never
-## 決めた端末をSIMに入れて呼び直す。テストの間ずっと、処理の引数に端末の名前が残り、Tools/run sim busyが使っている処理として見つけられるようにするため
-## SIMもONLYもなければ、テストを任せる別のMacと手元の、空いている枠で走らせるので、端末は借りなくてよい（docs/test-dispatch.md）。手元ではtest-here
+## 決めた端末をSIMに入れて呼び直す。テストの間ずっと、プロセスの引数に端末の名前が残り、Tools/run sim busyが使用中のプロセスとして見つけられるようにするため
+## SIMもONLYもなければ、テストを任せる別のMacとローカルの空いている枠で実行するので、端末は借りなくてよい（docs/test-dispatch.md）。ローカルではtest-here
 test:
 	@Tools/run test-dispatch dispatch test '$(SIM)' '$(ONLY)'
 
-## 手元の端末で走らせる
+## ローカルの端末で実行する
 test-here: generate
 	@sim=$$(Tools/run sim leased '$(SIM)') && $(MAKE) --no-print-directory test-on-sim SIM="$$sim"
 
@@ -174,8 +174,8 @@ ifneq ($(strip $(ONLY)),)
 else
 	Tools/run step-time run build-for-testing xcodebuild $(TEST_ARGS) build-for-testing
 	@# SciaCoreTestsとTextKit2LabelTestsはアプリの中で走らないので、まとめてSciaTestsと同じ端末で同時に走らせる。SciaTestsがアプリを入れて起動する15秒ほどの間に、ほぼ走り終える。
-	@# 止められたら、どちらのxcodebuildも止めて終わるのを待つ。前で走らせると、シェルはそれが終わるまで止める合図を扱わないので、どちらも後ろで走らせて待つ
-	@# Tools/run watch-testsが、負荷と、なかなか終わらないSciaCoreのテストのスタックをtest-logs/watch-<時刻>に残す。Xcodeの結果のファイルは古いものから消えるので、落ちた回の分は、負荷の記録と一緒にtest-logs/failed-<時刻>にコピーする。取っている途中のスタックが欠けないよう、止めたあとに終わりを待ってからコピーする。別のMacで走った回は、このフォルダーだけが手元に届く
+	@# 中断されたら、どちらのxcodebuildも停止して終了を待つ。フォアグラウンドで実行すると、シェルはそれが終わるまでシグナルを処理しないので、どちらもバックグラウンドで実行して待つ
+	@# Tools/run watch-testsが、負荷と、なかなか終わらないSciaCoreのテストのスタックをtest-logs/watch-<時刻>に残す。Xcodeの結果のファイルは古いものから消えるので、落ちた回の分は、負荷の記録と一緒にtest-logs/failed-<時刻>にコピーする。取っている途中のスタックが欠けないよう、止めたあとに終わりを待ってからコピーする。別のMacで実行した回は、このフォルダーだけがローカルに届く
 	@# 結果のファイルの名前は始めた秒で決まり、同時に始めると重なるので、SciaCoreTestsの分は名前を決めて書く。出力は混ざらないよう、ファイルに書いて落ちたときだけ出す
 	@# SciaCoreTestsの分は、SciaTestsを待ってから待つので、終わった時刻を出力のファイルの更新日時から取って記録する
 	@stamp=$$(date +%Y.%m.%d_%H-%M-%S); mkdir -p $(DERIVED_DATA)/test-logs; core_log=$(DERIVED_DATA)/test-logs/SciaCore-$$stamp.log; started=$$(date +%s); \
@@ -254,8 +254,8 @@ promo: generate
 readme-screenshots: generate
 	Tools/run readme-screenshots '$(SIM)'
 
-## READMEに載せるアイコンの絵を、.iconから描き出す。アイコンを変えたら描き出し直してcommitする
-## ライトはふだんの描き分け、ダークはホーム画面のダークモードと同じ描き分けにする。128ptで出すので、App Storeのアイコンと同じ1024pxで描き出し、劣化なしのWebPにする
+## READMEに載せるアイコンの画像を、.iconから書き出す。アイコンを変えたら書き出し直してcommitする
+## ライトは通常時の外観、ダークはホーム画面のダークモードと同じ外観にする。128ptで表示するので、App Storeのアイコンと同じ1024pxで書き出し、ロスレスWebPにする
 ## cwebpはbrew install webpで入れる
 ICTOOL = $(shell xcode-select -p)/../Applications/Icon Composer.app/Contents/Executables/ictool
 readme-icons:
@@ -275,7 +275,7 @@ update-known-servers:
 ## 通ったら、確かめた作業ツリーの中身を記録する
 ## $(MAKE)を含む行はmake -nでも走るので、記録する処理はその行に入れない。入れると、何も確かめないmake -n checkで中身を記録してしまう
 ## make -i checkは失敗を無視して最後まで進むので、通っていない中身も記録してしまう。失敗の無視はわざと保証を外す操作で、ふだんの手順では使わないので止めない
-## テストを任せる別のMacと手元の、空いている枠で走らせる（docs/test-dispatch.md）。手元ではcheck-here
+## テストを任せる別のMacとローカルの空いている枠で実行する（docs/test-dispatch.md）。ローカルではcheck-here
 CHECK_TREE := $(DERIVED_DATA)/check-tree
 check:
 	@Tools/run test-dispatch dispatch check '' ''
@@ -307,12 +307,12 @@ logged-%:
 ## 同時に走らせるとmake testは1割ほど遅くなるが、checkの残りの40〜50秒がmake testの裏に隠れるので、続けて走らせるより30秒ほど早く終わる。
 ## 端末の選び方はmake testと同じ。通ったものだけ、確かめた作業ツリーの中身を記録する（make testの分はmake testが記録する）。
 ## checkの残りの出力は、make testの出力と混ざらないようファイルに書き、落ちたときだけ、落ちた対象の見出しの付いた出力（Tools/run check-logged）を出す。
-## 止められたら、どちらも止めて終わるのを待つ。前で走らせると、シェルはそれが終わるまで止める合図を扱わないので、どちらも後ろで走らせて待つ。
-## makeは止める合図を子に回さないので、どちらもset -mで別のプロセスグループにして起動し、グループごと止める。子のmakeだけを止めると、その先のmake test-on-simやxcodebuildが残る
+## 中断されたら、どちらも停止して終了を待つ。フォアグラウンドで実行すると、シェルはそれが終わるまでシグナルを処理しないので、どちらもバックグラウンドで実行して待つ。
+## makeはシグナルを子プロセスに伝播しないので、どちらもset -mで別のプロセスグループにして起動し、グループごと停止する。子のmakeだけを止めると、その先のmake test-on-simやxcodebuildが残る
 CHECK_REST_LOG := $(DERIVED_DATA)/check-rest.log
 CHECK_REST_STATUS := $(DERIVED_DATA)/check-rest-status
 TEST_STATUS := $(DERIVED_DATA)/test-status
-## SIMもONLYもなければ、テストを任せる別のMacと手元の、空いている枠で走らせる（docs/test-dispatch.md）。手元ではcheck-test-here
+## SIMもONLYもなければ、テストを任せる別のMacとローカルの空いている枠で実行するので、端末は借りなくてよい（docs/test-dispatch.md）。ローカルではcheck-test-here
 check-test:
 	@Tools/run test-dispatch dispatch check-test '$(SIM)' '$(ONLY)'
 

@@ -2,31 +2,31 @@ public import CoreGraphics
 
 /// 送る前に画像を切り抜く範囲。元のファイルは残し、送るファイルを作るときに当てる。決まりはdocs/media-attachment.mdの「トリミング」にある。
 public struct ImageCrop: Sendable, Equatable {
-    /// 時計回りに90度回す回数。0から3。
+    /// 時計回りに90度回転させる回数。0から3。
     public let quarterTurns: Int
-    /// 回したあとの画像のうち、残す範囲。左上を0、右下を1にした割合。
+    /// 回転後の画像のうち、残す範囲。左上を0、右下を1にした割合。
     public let rect: CGRect
 
-    /// 回したあとの画像の全体。
+    /// 回転後の画像の全体。
     public static let unitRect = CGRect(x: 0, y: 0, width: 1, height: 1)
 
-    /// 回す回数は0から3に、範囲は画像の中に収める。画像の外しか指していなければ、全体を残す。
+    /// 回転回数は0から3に、範囲は画像の中に収める。画像の外しか指していなければ、全体を残す。
     public init(quarterTurns: Int, rect: CGRect) {
         self.quarterTurns = (quarterTurns % 4 + 4) % 4
         let clamped = rect.standardized.intersection(Self.unitRect)
         self.rect = clamped.isNull || clamped.isEmpty ? Self.unitRect : clamped
     }
 
-    /// 回すと幅と高さが入れ替わる。
+    /// 90度または270度回転させると幅と高さが入れ替わる。
     private var swapsSides: Bool { quarterTurns % 2 == 1 }
 
-    /// 回したあとの画像の大きさ。
+    /// 回転後の画像の大きさ。
     /// - Parameter size: 向きを反映した元の大きさ。
     public func rotatedSize(of size: PixelSize) -> PixelSize {
         swapsSides ? PixelSize(width: size.height, height: size.width) : size
     }
 
-    /// 残す範囲を、回す前の画像の画素で表す。左上が原点で、端は画素に揃え、幅と高さは1画素以上にする。
+    /// 残す範囲を、回転前の画像の画素で表す。左上が原点で、端は画素に揃え、幅と高さは1画素以上にする。
     /// - Parameter size: 向きを反映した元の大きさ。
     public func sourceRect(in size: PixelSize) -> CGRect {
         let unit = sourceUnitRect
@@ -40,7 +40,7 @@ public struct ImageCrop: Sendable, Equatable {
         return CGRect(x: left, y: top, width: right - left, height: bottom - top)
     }
 
-    /// 切り抜いて回したあとの大きさ。
+    /// 切り抜いて回転したあとの大きさ。
     /// - Parameter size: 向きを反映した元の大きさ。
     public func outputSize(of size: PixelSize) -> PixelSize {
         let source = sourceRect(in: size)
@@ -48,7 +48,7 @@ public struct ImageCrop: Sendable, Equatable {
         return swapsSides ? PixelSize(width: cropped.height, height: cropped.width) : cropped
     }
 
-    /// 回さず、画素に揃えると全体を残すなら、切り抜かないのと同じ。
+    /// 回転せず、画素に揃えると全体を残すなら、切り抜かないのと同じ。
     /// - Parameter size: 向きを反映した元の大きさ。
     public func isIdentity(in size: PixelSize) -> Bool {
         quarterTurns == 0 && sourceRect(in: size) == CGRect(x: 0, y: 0, width: size.width, height: size.height)
@@ -63,7 +63,7 @@ public struct ImageCrop: Sendable, Equatable {
         return left.quarterTurns == right.quarterTurns && left.sourceRect(in: size) == right.sourceRect(in: size)
     }
 
-    /// 残す範囲を、回す前の画像の割合で表す。時計回りに1回回すと、元の点(x, y)は(1 - y, x)に移る。その逆をたどる。
+    /// 残す範囲を、回転前の画像の割合で表す。時計回りに1回回転させると、元の点(x, y)は(1 - y, x)に移る。その逆をたどる。
     private var sourceUnitRect: CGRect {
         switch quarterTurns {
         case 1: CGRect(x: rect.minY, y: 1 - rect.maxX, width: rect.height, height: rect.width)
@@ -74,7 +74,7 @@ public struct ImageCrop: Sendable, Equatable {
     }
 }
 
-/// トリミングの画面で、枠の大きさを変えるハンドル。
+/// トリミングの画面で、枠のサイズを変えるハンドル。
 public enum CropHandle: Sendable, CaseIterable {
     case topLeft, top, topRight, right, bottomRight, bottom, bottomLeft, left
 
@@ -85,7 +85,7 @@ public enum CropHandle: Sendable, CaseIterable {
     var isCorner: Bool { (movesLeft || movesRight) && (movesTop || movesBottom) }
 }
 
-/// トリミングの画面の枠の計算。座標は画面の点で、枠の外には画像の端を入れない前提で`bounds`を渡す。
+/// トリミングの画面の枠の計算。座標は画面上のポイント単位で、枠の外には画像の端を入れない前提で`bounds`を渡す。
 public enum CropBox {
     /// `bounds`に収まる、縦横比`aspectRatio`（幅÷高さ）の一番大きい枠。`bounds`の中央に置く。
     public static func fit(aspectRatio: CGFloat, in bounds: CGRect) -> CGRect {
@@ -167,11 +167,11 @@ public enum CropBox {
     }
 }
 
-/// トリミングで画像と枠をまとめて回すときの、画面上の変形。中心のまわりに、拡大縮小してから回し、移動する。
+/// トリミングで画像と枠をまとめて回転させるときの、画面上の変形（Transform）。中心のまわりに、拡大縮小してから回転し、移動する。
 ///
-/// 行列で持つと、続けて回して角度が180°を超えたときに、近い向きへ戻る補間で逆に回ってしまう。角度をそのまま足して持ち、値ごとに補間する。
+/// 行列で持つと、続けて回転して角度が180°を超えたときに、近い向きへ戻る補間で逆に回転してしまう。角度をそのまま加算して持ち、値ごとに補間する。
 public struct CropRotationPose: Sendable, Equatable {
-    /// 回す角度（ラジアン）。画面の上で時計回りが正（UIKitと同じ）。
+    /// 回転角度（ラジアン）。画面上で時計回りが正（UIKitと同じ）。
     public var angle: CGFloat
     public var scale: CGFloat
     public var translation: CGVector
@@ -184,7 +184,7 @@ public struct CropRotationPose: Sendable, Equatable {
 
     public static let identity = CropRotationPose(angle: 0, scale: 1, translation: .zero)
 
-    /// 反時計回りに90度回したあとの枠`rotated`を、回す前の枠`original`に重ねる変形。回したあとの中身を時計回りに90度回し、前の枠の大きさに合わせる。
+    /// 反時計回りに90度回転したあとの枠`rotated`を、回転前の枠`original`に重ねる変形。回転後の中身を時計回りに90度回転させ、前の枠のサイズに合わせる。
     /// - Parameter center: 変形の中心。`UIView.transform`の中心（ビューの中央）を渡す。
     public static func undoingCounterclockwiseTurn(from rotated: CGRect, to original: CGRect, around center: CGPoint) -> CropRotationPose {
         let scale = rotated.height > 0 ? original.width / rotated.height : 1
@@ -197,7 +197,7 @@ public struct CropRotationPose: Sendable, Equatable {
         )
     }
 
-    /// 先にこの変形を当て、その上に`outer`を当てた変形。回している途中に続けて回すとき、見えている変形の上に重ねるのに使う。
+    /// 先にこの変形を適用し、その上に`outer`を適用した変形。回転している途中に続けて回転するとき、見えている変形の上に重ねるのに使う。
     public func followed(by outer: CropRotationPose) -> CropRotationPose {
         let moved = outer.applyingLinear(to: translation)
         return CropRotationPose(
@@ -207,11 +207,11 @@ public struct CropRotationPose: Sendable, Equatable {
         )
     }
 
-    /// 変形なしへ`fraction`（0から1）だけ近づけた変形。角度と倍率はまっすぐ補間し、`pivot`の見えている位置も、
-    /// 始めの位置から`pivot`そのものへまっすぐ動かす。移動は、その位置に`pivot`が来るよう決め直す。
-    /// 移動もまっすぐ補間すると、`center`のまわりに回る分と打ち消し合わず、`pivot`が曲線を描いて外れる。
+    /// 変形なしへ`fraction`（0から1）だけ近づけた変形。角度と倍率は線形補間し、`pivot`の見えている位置も、
+    /// 始めの位置から`pivot`そのものへ直線的に動かす。移動は、その位置に`pivot`が来るよう計算し直す。
+    /// 移動も線形補間すると、`center`のまわりに回転する分と打ち消し合わず、`pivot`が曲線を描いて外れる。
     /// - Parameters:
-    ///   - pivot: 回す軸にする点。回したあとの枠の中心を渡す。
+    ///   - pivot: 回転の軸にする点。回転後の枠の中心を渡す。
     ///   - center: 変形の中心。`UIView.transform`の中心（ビューの中央）を渡す。
     public func approachingIdentity(fraction: CGFloat, pivot: CGPoint, around center: CGPoint) -> CropRotationPose {
         let fromCenter = CGVector(dx: pivot.x - center.x, dy: pivot.y - center.y)
@@ -232,7 +232,7 @@ public struct CropRotationPose: Sendable, Equatable {
         return transform
     }
 
-    /// 中心からの位置`vector`を、拡大縮小して回す。
+    /// 中心からの位置`vector`を、拡大縮小して回転する。
     func applyingLinear(to vector: CGVector) -> CGVector {
         let cosine = cos(angle), sine = sin(angle)
         return CGVector(dx: scale * (cosine * vector.dx - sine * vector.dy), dy: scale * (sine * vector.dx + cosine * vector.dy))

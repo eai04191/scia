@@ -51,7 +51,7 @@ html,body{width:1080px;height:1080px;overflow:hidden;background:var(--bg);font-f
 #compose{box-shadow:var(--glass-shadow)}#compose .tb,#server{color:var(--icon)}
 #pal{background:var(--glass)!important;border-color:var(--glass-line)!important;box-shadow:var(--glass-shadow)}
 
-/* ロゴの置き方。左右の余白は96px、上下の余白は同じにする */
+/* ロゴの配置方法。左右の余白は96px、上下の余白は同じにする */
 #brand{right:96px;top:54px}
 :root.lb #brand{top:auto;bottom:54px;right:auto;left:96px}
 :root.bar #brand{left:0;right:0;top:0;height:84px;padding:0 96px;justify-content:flex-end;background:var(--card);border-bottom:1px solid var(--card-line)}
@@ -139,14 +139,14 @@ function palette(t){
   if(y+SZ<off||y>off+H||t<ts){if(el._v){setCell(el,i,'empty');el.children[0].style.display='none';el._v=0}continue}el._v=1;
   const te=enterTime(y,ts,f);
   if(!isNew){setCell(el,i,t>=te+0.15+rnd(i)*1.5?'sharp':'empty');continue}
-  // 近づいたあとに入る行は、小さい絵からくっきりした絵へ替わる間を伸ばして見せる
+  // 近づいたあとに入る行は、小さい画像から高解像度の画像へ切り替わる間を伸ばして見せる
   const slow=te>=ZS-0.05&&te<FP,d=slow?LAG+rnd(i+5)*0.35:0.12+rnd(i+5)*0.18,fd=slow?0.45:0.12;
   if(i===FOCUS){setCell(el,i,'mix',clamp((t-16.95)/0.45));continue}
   setCell(el,i,'mix',clamp((t-te-d)/fd))}
  const fp=zoomP();
  for(let i=0;i<cells.length;i++){const el=cells[i];if(!el._v)continue;const f=i===FOCUS;el.style.opacity=f?1:1-0.88*fp;el.style.boxShadow=f&&t>=ZS?`inset 0 0 0 ${3*fp}px var(--accent)`:'none';el.style.borderRadius='22px'}
- // 近づく: v4と同じく1枠に3.4倍で寄る。枠が入るまではパレットの下の端で待ち、入ったら枠を追う
- // 注目点（ハイライトの枠の列で、パレットの下の端から半行上の点。ハイライトの枠が入ってくる所）は動かさず、画面の上の位置が元の場所から中心へまっすぐ移るようにする
+ // 近づく: v4と同じく1枠に3.4倍で寄る。枠が入るまではパレットの下端で待ち、入ったら枠を追う
+ // 注目点（ハイライトの枠の列で、パレットの下端から半行上の点。ハイライトの枠が入ってくる所）は動かさず、画面上の位置が元の場所から中心へまっすぐ移るようにする
  const p=zoomP(),s=lerp(1,3.4,p);
  const fx=96+60+PX[FOCUS]+SZ/2,fy=404+H-PAD-0.5*SZ,vt=$('view').offsetTop;
  const sx=lerp(fx,540,p),sy=lerp(fy,740-vt,p);
@@ -183,12 +183,12 @@ function mech(t){
  items.forEach((it,j)=>{const big=parts.children[2*j],sm=parts.children[2*j+1];if(LIFT.has(j)&&t>=LIFT.get(j)){big.style.opacity=0;sm.style.opacity=0;return}const ei=SRVORDER[j%NC];const slot=n[it.k]++;
   const sr=$('d'+it.k).querySelector('.cs .w').getBoundingClientRect(),orr=it.k===1?$('d1').querySelector('.co .w').getBoundingClientRect():sr;
   const ty=Y[j]??0;
-  // 列の下の端を越えたら消す
+  // 列の下端を越えたら消す
   const vis=1;
   if(t<it.st||ty-ROW/2>sr.bottom+20){big.style.opacity=0;sm.style.opacity=0;return}
   big.src=sharp(ei);sm.src=small(ei);
   const a=clamp((t-it.st)/DS),b=t<it.st+DS?0:spring(t-it.st-DS,DW);
-  // サーバーから線に沿って、ボックスの左の端から中へ入る。アイコンはボックスの上の線に乗っているので通らない
+  // サーバーから線に沿って、ボックスの左端から中へ入る。アイコンはボックスの上の線に乗っているので通らない
   const bx=$('d'+it.k).querySelector('.app').getBoundingClientRect(),cx=bx.left+bx.width/2,cy=bx.top+bx.height/2+10;
   const put=(el,x,y,sz,op)=>{el.style.left=((x-ML)/MS-sz/2)+'px';el.style.top=((y-MT)/MS-sz/2)+'px';el.style.width=sz+'px';el.style.height=sz+'px';el.style.opacity=op};
   const ex=lerp(SRV[0]-30,cx,a),ey=lerp(SRV[1],cy,a);
@@ -221,22 +221,22 @@ function closing(t){const eo=spring(t-37.8,9)*(1-clamp((t-40.8)/0.4));$('end').s
 const HOLD=1.4,LOOP=40.8;
 const ZLB=[13.9,15.0,16.0,16.95,18.3],ZCH=[10,21,21,17],ZDR=ZCH.map(n=>1+0.12*n);
 const ZEXTRA=ZDR.reduce((a,b)=>a+b,0)-(ZLB[4]-ZLB[0]);
-// 実時間r（止めた区間を除いたもの）を、場面の時刻に直す
+// 実時間r（停止区間を除いたもの）を、シーンの時刻に変換する
 function warp(r){if(r<ZLB[0])return r;let a=ZLB[0];for(let i=0;i<4;i++){if(r<a+ZDR[i])return ZLB[i]+(r-a)/ZDR[i]*(ZLB[i+1]-ZLB[i]);a+=ZDR[i]}return r-ZEXTRA}
 const ZIN=13.7,ZOUT=ZLB[0]+ZDR.reduce((a,b)=>a+b,0)-0.2;let RR=0;
 function zoomP(){return spring(RR-ZIN,10)*(1-spring(RR-ZOUT,10))}
 let LAG=null;
 let MS=0.94,ML=0,MT=0;
-// 間隔は描かれた文字の端で測る。見出しの枠の上から、文字の上の端までGT、1行目の下の端までGB、2行目の下の端までGB2
+// 間隔は描かれた文字の端で測る。見出しの枠の上から、文字の上端までGT、1行目の下端までGB、2行目の下端までGB2
 const GT=8,GB=55,GB2=120,GAP=40,LOGO=46,CONTENT=(GB-GT)+GAP+768;
 function layout(){const c=document.documentElement.classList,lb=c.contains('lb'),bar=c.contains('bar'),br=$('brand');
  let Y,M;
  if(bar){M=(1080-84-CONTENT)/2;Y=M-GT;br.style.top='';br.style.bottom=''}
  else{M=(1080-CONTENT-LOGO)/3;if(lb){Y=M-GT;br.style.top='auto';br.style.bottom=M+'px'}else{Y=M+LOGO+M-GT;br.style.top=M+'px';br.style.bottom='auto'}}
  $('cap').style.top=Y+'px';$('mid').style.top=Y+'px';
- // 入力欄の上の端（view内で236）を、1行の見出しの文字の下の端からGAPだけ下に置く
+ // 入力欄の上端（view内で236）を、1行の見出しの文字の下端からGAPだけ下に置く
  $('view').style.top=(Y+GB+GAP-236)+'px';
- // 仕組みの図は、2行の見出しの文字の下の端からGAPだけ下に置き、下の端を絵文字パレットの下の端にそろえる
+ // 仕組みの図は、2行の見出しの文字の下端からGAPだけ下に置き、下端を絵文字パレットの下端に揃える
  const top=Y+GB2+GAP,bottom=Y+GT+CONTENT;MS=Math.min((bottom-top)/760,888/940);
  const tx=96+(888-940*MS)/2-60*MS,ty=top-300*MS;$('mech').style.transform=`translate(${tx}px,${ty}px) scale(${MS})`}
 window.render=(T)=>{
@@ -250,11 +250,11 @@ window.render=(T)=>{
  const t2=t1<QP?t1:(t1<QP+QL?QP:t1-QL);
  caption(t2);
  {const md=$('mid2'),q=t1-QP,on=t1>=QP&&t1<QP+QL,o=on?clamp(q/0.25)*clamp((QL-q)/0.25):0;md.style.top=$('cap').style.top;const w=md.offsetWidth,h=md.offsetHeight,S=Math.min(1.44,888/w);md.style.opacity=o;md.style.transform=`translate(${(1080-w*S)/2-96}px,${(1080-h*S)/2-md.offsetTop}px) scale(${S})`}
- // 真ん中に大きく出し、springで、ほかの見出しと同じ場所へ動かす。絵文字パレットと入力欄は、そのあいだ消す
+ // 中央に大きく出し、スプリングで、ほかの見出しと同じ場所へ動かす。絵文字パレットと入力欄は、その間非表示にする
  const MV=9.0+HOLD-0.35,mv=spring(T-MV,9);
  const mo2=clamp((T-9.0)/0.25)*(1-clamp((T-(9.7+HOLD))/0.2));
  const vf=clamp((T-9.0)/0.25)*(1-clamp((T-(MV+0.3))/0.3));
- // 最後はt=0と同じ絵に戻して、繰り返しにつなげる
+ // 最後はt=0と同じ画面に戻して、ループにつなげる
  const back=clamp((t2-LOOP)/0.6);
  if(t2<LOOP){palette(tp);cursorAt(tp)}else{palette(0);cursorAt(0)}
  $('view').style.opacity=t2<LOOP?1-clamp((t2-18.75)/0.35):back;

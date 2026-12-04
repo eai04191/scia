@@ -20,12 +20,12 @@ import Testing
         #"button.accessibilityHint = "押すと読み込み直します""#, // coined-words: allow
         #"let title = "リストの名前を変えられませんでした""#,
         #"let message = "@aliceからは返信先の投稿が見られません。""#,
-        // ログでない受け手の、ログと同じ名前の呼び出しは見る
+        // レシーバがloggerでない場合、ログと同名のメソッド呼び出しは検査する
         #"Banner.error("下書きを捨てる")"#,
-        // ほかの呼び出しに包んで渡したものは、使う人に見えうるので見る
+        // 別の関数呼び出しの引数として渡したものは、ユーザーに表示され得るため検査する
         #"preconditionFailure(message(title: "下書きを捨てる"))"#,
         #"logger.info(describe(Text("下書きを捨てる")))"#,
-        // 補間で分かれても、文字列の部分で見つける
+        // 文字列補間で分割されていても、文字列リテラルの部分で検出する
         #"let title = "\(handle)の下書きを捨てて\(action)""#,
     ])
     func flagsAvoidedWording(_ source: String) {
@@ -43,13 +43,13 @@ import Testing
         #"let message = "ストレージの容量が不足しています。""#,
         #"Text("理由を補足してください")"#,
         #"Text("満足しました")"#,
-        // 使う人に見えない文字列は見ない
+        // ユーザーに表示されない文字列は対象外
         #"preconditionFailure("消せない項目を消そうとした")"#,
         #"precondition(range.contains(value), "\(id)の既定値が範囲外です")"#,
         #"logger.error("端末の状態を読めない")"#,
         #"Self.logger.info("下書きを捨てた")"#,
         #"SciaLog.logger(category: "compose").notice("下書きを捨てた")"#,
-        // コメントは見ない
+        // コメントは対象外
         "// 下書きを捨てる\nlet x = 1",
     ])
     func allowsOtherWording(_ source: String) {

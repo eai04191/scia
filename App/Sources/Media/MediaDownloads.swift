@@ -3,24 +3,24 @@ import os
 import SciaCore
 import UniformTypeIdentifiers
 
-/// 添付ファイルの元のファイルを、共有や保存に渡せるようにする。ディスクキャッシュになければ落として置く。
+/// 添付ファイルの元のファイルを、共有や保存に渡せるようにする。ディスクキャッシュになければダウンロードしておく。
 ///
-/// 動画、GIF、音声は再生をURLから直接行い、ファイルを手元に持たないため、共有や保存を求められたときに落とす。
-/// 画像は表示のために読み込んだ元のファイルがキャッシュにあるが、整理で消えていたら同じように落とし直す。
+/// 動画、GIF、音声は再生をURLから直接行い、ファイルをローカルに持たないため、共有や保存を求められたときにダウンロードする。
+/// 画像は表示のために読み込んだ元のファイルがキャッシュにあるが、整理で消えていたら同じように再ダウンロードする。
 @MainActor
 final class MediaDownloads {
-    /// `url`のファイルを`directory`の中へ落とし、置いた場所を返す。`onProgress`には0から1の進み具合を渡す。
+    /// `url`のファイルを`directory`へダウンロードし、保存先を返す。`onProgress`には0から1の進捗を渡す。
     /// 呼び出し側のタスクを取り消したら、通信も止める。
     typealias Download = @Sendable (_ url: URL, _ directory: URL, _ onProgress: @escaping @Sendable (Double) -> Void) async throws -> URL
 
     private let files: MediaFileCache
-    /// 落としている途中のファイルを置く場所。落とし終えたらキャッシュへ移す。
+    /// ダウンロード中のファイルを置く場所。完了したらキャッシュへ移す。
     private let stagingDirectory: URL
     private let download: Download
     private let localImageDirectory: URL?
     private let logger = SciaLog.logger(category: "media")
 
-    /// - Parameter stagingDirectory: 落としている途中のファイルを置く場所。前回の起動で落とし損ねたものを消すため、作るときに中身を空にする。
+    /// - Parameter stagingDirectory: ダウンロード中のファイルを置く場所。前回の起動で中断されたファイルを消すため、初期化時に中身を空にする。
     init(
         files: MediaFileCache,
         stagingDirectory: URL = .temporaryDirectory.appending(path: "MediaDownloads"),
@@ -34,8 +34,8 @@ final class MediaDownloads {
         try? FileManager.default.removeItem(at: stagingDirectory)
     }
 
-    /// `url`のファイルの、共有や保存に渡すコピーを返す。キャッシュになければ落として置いてからコピーする。
-    /// - Parameter onProgress: 落とし始めたら0を、そのあと進み具合を0から1で、メインアクターで受け取る。キャッシュにあれば呼ばない。
+    /// `url`のファイルの、共有や保存に渡すコピーを返す。キャッシュになければダウンロードしてからコピーする。
+    /// - Parameter onProgress: ダウンロード開始時に0、その後は0から1の進捗をメインアクターで受け取る。キャッシュにあれば呼ばない。
     func fileForSharing(for url: URL, onProgress: @escaping @MainActor (Double) -> Void) async throws -> URL {
         if url.isFileURL, let localImageDirectory, url.deletingLastPathComponent().standardizedFileURL.path == localImageDirectory.standardizedFileURL.path {
             let generation = await files.generation
@@ -68,7 +68,7 @@ final class MediaDownloads {
         }
     }
 
-    /// 通信の入口（`HTTPClient`）で落とす。共有先でファイル名として見えるため、名前はURLのものを残し、拡張子がなければ応答の形式から付ける。
+    /// 通信の入口（`HTTPClient`）でダウンロードする。共有先でファイル名として見えるため、名前はURLのものを残し、拡張子がなければ応答の形式から付ける。
     /// 使う人が選択した操作なので、自動の通信が止められている間も送る。2xx以外の応答は、本文を添付ファイルとして残さずに`HTTPStatusError`で失敗させる。
     nonisolated static let network: Download = { url, folder, onProgress in
         #if DEBUG
@@ -88,7 +88,7 @@ final class MediaDownloads {
     }
 
     /// 置くファイルの名前。URLの最後の部分を使い、拡張子がなければ`mimeType`から付ける。
-    /// URLの最後の部分はサーバーが決め、`%2F`で区切りを入れられるため、`SafeFileName`で落とすフォルダーの直下に収める。
+    /// URLの最後の部分はサーバーが決め、`%2F`で区切りを入れられるため、`SafeFileName`でダウンロード先フォルダーの直下に収める。
     nonisolated static func fileName(for url: URL, mimeType: String?) -> String {
         let name = SafeFileName(url.lastPathComponent, fallback: "media").value
         guard URL(filePath: name).pathExtension.isEmpty,

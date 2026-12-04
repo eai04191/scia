@@ -1,7 +1,7 @@
-/// 編集履歴の版ごとに、何を見せるかを決める。版の組み合わせ、添付ファイルをぼかす理由、見出し、変更の注記、メディアと投票の文言を、描き方に頼らない値で返す。
+/// 編集履歴のリビジョンごとに、何を見せるかを決める。リビジョンの組み合わせ、添付ファイルをぼかす理由、見出し、変更の注記、メディアと投票の文言を、描画方法に依存しない値で返す。
 /// 文字の書体や色、サムネイルの並べ方は、描く側が決める。
 public enum EditHistoryPresentation {
-    /// 版ごとの中身。
+    /// リビジョンごとの表示内容。
     public struct Entry: Equatable, Sendable {
         public let revision: StatusRevision
         public let editNumber: Int
@@ -12,7 +12,7 @@ public enum EditHistoryPresentation {
         public let spoiler: RichTextDiff?
         /// 本文。段落がなければnil。
         public let body: RichTextDiff?
-        /// この版の添付ファイルをぼかす理由。ぼかさなければnil。
+        /// このリビジョンの添付ファイルをぼかす理由。ぼかさなければnil。
         public let mediaCover: MediaCover?
         public let mediaChanges: [MediaChange]
         /// 投票の選択肢。投票がなければnil。
@@ -33,22 +33,22 @@ public enum EditHistoryPresentation {
 
     /// 投票の選択肢の行。
     public struct PollOptionLine: Equatable, Sendable {
-        /// 「・」を頭に付けた選択肢。
+        /// 「・」を先頭に付けた選択肢。
         public let text: String
         public let change: DiffChange
-        /// 読み上げる文。足した、消した選択肢には、そのことを頭に付ける。
+        /// 読み上げ用テキスト。追加・削除された選択肢にはその旨を先頭に付ける。
         public let accessibilityText: String
     }
 
-    /// 今の投稿の版から順に並べる。
+    /// 現在の投稿のリビジョンから順に並べる。
     /// - Parameters:
-    ///   - latestCover: 今の投稿の版の添付ファイルをぼかす理由。タイムラインと同じく、使う人が開いた・隠した選択に従う。ぼかさなければnil。
-    ///   - isHidden: 使う人がタイムラインで添付ファイルを隠した。過去の版と外した添付ファイルも、閲覧注意がなくてもぼかす。
-    ///     開いた選択は今の投稿の版だけに当てる。過去の版には、開いた今の版にない画像があるため。
+    ///   - latestCover: 現在のリビジョンの添付ファイルをぼかす理由。タイムラインと同じく、使う人が開いた・隠した選択に従う。ぼかさなければnil。
+    ///   - isHidden: 使う人がタイムラインで添付ファイルを隠した。過去のリビジョンと外した添付ファイルも、閲覧注意がなくてもぼかす。
+    ///     開いた選択は現在のリビジョンだけに適用する。過去のリビジョンには、開いた現在のリビジョンにない画像があるため。
     ///   - filterTitles: 添付ファイルをぼかすフィルターのうち、一致したものの名前。フィルターは今の内容に一致したものだが、
-    ///     ぼかしたいのはこの投稿の添付ファイルなので、版ごとに判定し直さず、過去の版と外した添付ファイルにも当てる。
-    ///   - revealedEditNumbers: ぼかしを外した版。
-    ///   - display: 過去の版と外した添付ファイルを、閲覧注意でぼかすか。
+    ///     ぼかしたいのはこの投稿の添付ファイルなので、リビジョンごとに判定し直さず、過去のリビジョンと外した添付ファイルにも適用する。
+    ///   - revealedEditNumbers: ぼかしを外したリビジョン。
+    ///   - display: 過去のリビジョンと外した添付ファイルを、閲覧注意でぼかすか。
     public static func entries(
         for history: StatusEditHistory,
         latestCover: MediaCover?,
@@ -72,9 +72,9 @@ public enum EditHistoryPresentation {
     }
 
     /// - Parameters:
-    ///   - previous: 1つ前の版。最初の投稿ではnil。
-    ///   - latestCover: 今の投稿の版の添付ファイルをぼかす理由。過去の版では使わない。
-    ///   - isRevealed: この版でぼかしを外した。過去の版の添付ファイルと、この版で外した添付ファイルのぼかしに使う。
+    ///   - previous: 1つ前のリビジョン。最初の投稿ではnil。
+    ///   - latestCover: 現在のリビジョンの添付ファイルをぼかす理由。過去のリビジョンでは使わない。
+    ///   - isRevealed: このリビジョンでぼかしを外した。過去のリビジョンの添付ファイルと、このリビジョンで外した添付ファイルのぼかしに使う。
     private static func entry(
         for entry: StatusEditHistory.Entry,
         previous: StatusRevision?,
@@ -86,7 +86,7 @@ public enum EditHistoryPresentation {
         display: MediaDisplay
     ) -> Entry {
         let revision = entry.revision
-        // 過去の版は、「メディアの表示」で閲覧注意をぼかすか、使う人が隠したか、フィルターに一致していれば、タップするまで添付ファイルをぼかす。
+        // 過去のリビジョンは、「メディアの表示」で閲覧注意をぼかすか、使う人が隠したか、フィルターに一致していれば、タップするまで添付ファイルをぼかす。
         // 理由はタイムラインと同じく、フィルター、閲覧注意、隠した、の順に出す。
         func cover(of revision: StatusRevision?) -> MediaCover? {
             guard let revision, !isRevealed else { return nil }
@@ -106,8 +106,8 @@ public enum EditHistoryPresentation {
             body: entry.body.blocks.isEmpty ? nil : entry.body,
             mediaCover: revisionCover,
             mediaChanges: entry.changes.compactMap { change in
-                // 外した添付ファイルは、外す前の版にあったものなので、その版の閲覧注意でぼかす。
-                // この版で閲覧注意を外していても、外す前にぼかしていた画像を、開いただけで見せない。
+                // 外した添付ファイルは、外す前のリビジョンにあったものなので、そのリビジョンの閲覧注意でぼかす。
+                // このリビジョンで閲覧注意を外していても、外す前にぼかしていた画像を、開いただけで見せない。
                 let thumbnailCover = if case .mediaRemoved = change { cover(of: previous) } else { revisionCover }
                 return mediaChange(for: change, cover: thumbnailCover)
             },
@@ -115,7 +115,7 @@ public enum EditHistoryPresentation {
         )
     }
 
-    /// 先頭の段落の形（引用かどうかなど）だけを変えた。2つ目からの段落は、区切りに足した改行の記号で示せるが、先頭には記号を置く場所がないため、文字で知らせる。
+    /// 先頭の段落の形（引用かどうかなど）だけを変えた。2つ目からの段落は、区切りに足した改行の記号で示せるが、先頭には記号を置く場所がないため、テキストで示す。
     private static func changesFirstBlockLayout(_ body: RichTextDiff) -> Bool {
         guard let first = body.blocks.first else { return false }
         return first.breakChange == .inserted && first.pieces.first?.change != .inserted
@@ -144,7 +144,7 @@ public enum EditHistoryPresentation {
         }
     }
 
-    /// 選択肢が変わった版では違いを重ね、変わっていない版ではこの版の選択肢をそのまま並べる。
+    /// 選択肢が変わったリビジョンでは差分を表示し、変わっていないリビジョンではそのリビジョンの選択肢をそのまま並べる。
     private static func pollOptions(of entry: StatusEditHistory.Entry) -> [PollOptionLine]? {
         let options: [StatusEditHistory.PollOption]? = entry.changes.lazy.compactMap { change in
             if case .pollOptions(let options) = change { options } else { nil }

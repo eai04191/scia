@@ -5,12 +5,12 @@ public import Foundation
 public struct MediaThumbnailRequest: Equatable, Sendable {
     /// 読むファイル。`source`が`videoFrame`なら動画。
     public let url: URL
-    /// 縮めて展開するときの長い辺の最大（ピクセル）。元の画像より大きければ、元の大きさのまま展開する。
+    /// 縮小してデコードするときの長辺の最大サイズ（ピクセル）。元画像より大きければ、元サイズのままデコードする。
     public let maxPixelSize: Int
     public let source: Source
-    /// 送るときの目的。元の画像や動画の最初のコマなら質を上げる通信、サーバーのプレビュー画像なら表示に要る通信。
+    /// 送信時の目的。元画像や動画の最初のフレームなら品質を上げる通信、サーバーのプレビュー画像なら表示に必要な通信。
     public let purpose: RequestPurpose
-    /// ビューアで開くのと同じ元の画像を読むか。読んだら、ビューアのプリフェッチの置き場にも置く。
+    /// ビューアで開くのと同じ元画像を読み込むか。読み込んだら、ビューアのプリフェッチの保存先にも置く。
     public let isOriginal: Bool
 
     public enum Source: Equatable, Sendable {
@@ -35,11 +35,11 @@ public struct MediaThumbnailRequest: Equatable, Sendable {
 
 /// サムネイルを読むときの条件。回線と設定から決める。
 public struct MediaThumbnailPolicy: Equatable, Sendable {
-    /// 元の大きさの画像や動画の最初のコマを読むときの目的。今の回線で送らないならnil（`NetworkUsePolicy.enhancement`）。
+    /// 元サイズの画像や動画の最初のフレームを読み込むときの目的。現在の回線で送信しないならnil（`NetworkUsePolicy.enhancement`）。
     public var enhancement: RequestPurpose?
-    /// サーバーが縮めたプレビュー画像（small）を、何倍まで引き伸ばして出してよいか。1なら、少しでも引き伸ばすことになれば元の画像を読む。
+    /// サーバーが縮小したプレビュー画像（small）を、何倍まで拡大して表示してよいか。1なら、少しでも拡大することになれば元画像を読み込む。
     public var upscaleTolerance: Double
-    /// ぼかしている間に、外したときに備えて先に読むときの目的。今の回線でプリフェッチしないならnil（`NetworkUsePolicy.prefetch`）。
+    /// ぼかしている間に、解除したときに備えて先に読み込むときの目的。現在の回線でプリフェッチしないならnil（`NetworkUsePolicy.prefetch`）。
     public var prefetch: RequestPurpose?
 
     public init(enhancement: RequestPurpose?, upscaleTolerance: Double, prefetch: RequestPurpose? = nil) {
@@ -50,9 +50,9 @@ public struct MediaThumbnailPolicy: Equatable, Sendable {
 }
 
 extension MediaThumbnailPolicy {
-    /// タイムラインのサムネイルの条件。元の画像を読むかとプリフェッチするかは今の回線と設定の決まり（`NetworkUsePolicy`）で、
-    /// プレビュー画像を引き伸ばしてよい倍率は`TuningCatalog.mediaThumbnailUpscaleTolerance`で決める。
-    /// 回線の見張りがあれば、`NetworkConditionsMonitor.thumbnailPolicy(settings:tuning:)`で作れる。
+    /// タイムラインのサムネイルの条件。元画像を読み込むかとプリフェッチするかは現在の回線と設定の決まり（`NetworkUsePolicy`）で、
+    /// プレビュー画像を拡大してよい倍率は`TuningCatalog.mediaThumbnailUpscaleTolerance`で決める。
+    /// ネットワーク状態の監視があれば、`NetworkConditionsMonitor.thumbnailPolicy(settings:tuning:)`で作れる。
     @MainActor
     public init(usePolicy: NetworkUsePolicy, tuning: TuningStore) {
         self.init(
@@ -63,16 +63,16 @@ extension MediaThumbnailPolicy {
     }
 }
 
-/// タイムラインのサムネイルに、サーバーが縮めたプレビュー画像と元の画像のどちらを読むかを決める。
+/// タイムラインのサムネイルに、サーバーが縮小したプレビュー画像と元画像のどちらを読み込むかを決める。
 ///
-/// Mastodonのプレビュー画像は面積230,400ピクセル（16:9で640×360）まで縮めてある。
-/// 3倍の画面で幅いっぱいに出すと約1,000ピクセル要り、引き伸ばしてぼやけるため、足りなければ元の画像を読む。
-/// 動画とGIFのプレビューは長い辺640ピクセルまでのため、足りなければ元の動画の先頭を読んで最初のフレームを作る（`VideoFirstFrame`）。
+/// Mastodonのプレビュー画像は面積230,400ピクセル（16:9で640×360）まで縮小されている。
+/// 3xの画面で幅いっぱいに出すと約1,000ピクセル必要になり、拡大してぼやけるため、足りなければ元画像を読み込む。
+/// 動画とGIFのプレビューは長辺640ピクセルまでのため、足りなければ元の動画の先頭を読み込んで最初のフレームを作る（`VideoFirstFrame`）。
 /// https://github.com/mastodon/mastodon/blob/main/app/models/media_attachment.rb
 public enum MediaThumbnailSelection {
-    /// 展開する大きさを切り上げる刻み。枠の大きさが少し変わるたびに再読み込みしないようにする。
+    /// デコードするサイズを切り上げる刻み幅。枠のサイズが少し変わるたびに再読み込みしないようにする。
     static let pixelSizeStep = 256
-    /// 展開する大きさの上限。ビューアで展開する大きさと揃える。
+    /// デコードするサイズの上限。ビューアでデコードするサイズと揃える。
     static let maxPixelSizeLimit = 4_096
 
     /// - Parameters:
@@ -104,7 +104,7 @@ public enum MediaThumbnailSelection {
             if let preview = attachment.previewUrl {
                 return MediaThumbnailRequest(url: preview, maxPixelSize: maxPixelSize, purpose: .display)
             }
-            // プレビュー画像を返さないサーバーでは、元の画像しか描くものがないため、表示に要る通信として読む。
+            // プレビュー画像を返さないサーバーでは元画像しか描画するものがないため、表示に必要な通信として読み込む。
             return attachment.url.map { MediaThumbnailRequest(url: $0, maxPixelSize: maxPixelSize, purpose: .display, isOriginal: true) }
         // プレビューのURLが画像とは限らない。
         case .audio, .unknown:
@@ -114,8 +114,8 @@ public enum MediaThumbnailSelection {
 
     /// 動画とGIFで、サーバーのプレビューの代わりに動画の最初のフレームを作るなら、その動画とプレビューのURL。
     ///
-    /// サーバーが動画から作るプレビューは、動画の0秒目のフレームを縮めたもの。作者がサムネイルを付けていれば、プレビューはその画像になる。
-    /// 作者が選んだ画像を差し替えないよう、プレビューが動画から作ったものだと分かるときだけ置き換える。
+    /// サーバーが動画から作るプレビューは、動画の0秒目のフレームを縮小したもの。投稿者がサムネイルを付けていれば、プレビューはその画像になる。
+    /// 投稿者が選んだ画像を差し替えないよう、プレビューが動画から作られたものだと分かるときだけ置き換える。
     /// - 他のサーバーの投稿で作者が付けていれば、`previewRemoteUrl`が入る
     /// - 自分のサーバーの投稿で作者が付けていれば、プレビューは`media_attachments/thumbnails/…/original/…`になる。
     ///   動画から作ったものは`media_attachments/files/…/small/…`になる。サーバーがファイルを消した他のサーバーの投稿では
@@ -141,13 +141,13 @@ public enum MediaThumbnailSelection {
     private static func usesOriginal(_ attachment: MediaAttachment, required: CGSize, policy: MediaThumbnailPolicy) -> Bool {
         guard attachment.url != nil else { return false }
         guard let small = pixelSize(of: attachment.meta?.small) else {
-            // プレビュー画像の大きさを返さないサーバーでは足りるか分からないため、ぼやけない方を選ぶ。
+            // プレビュー画像のサイズを返さないサーバーでは足りるか分からないため、ぼやけないほうを選ぶ。
             return true
         }
         if small.width * policy.upscaleTolerance >= required.width, small.height * policy.upscaleTolerance >= required.height {
             return false
         }
-        // 元の画像がプレビュー画像より大きくなければ、再読み込みしても細かくならない。
+        // 元画像がプレビュー画像より大きくなければ、再読み込みしても解像度は上がらない。
         if let original = pixelSize(of: attachment.meta?.original), original.width <= small.width, original.height <= small.height {
             return false
         }

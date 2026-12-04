@@ -60,7 +60,7 @@ public enum ExtendedURLChoice: Hashable, Sendable {
 
 /// URLの後ろに文字が続いていることを知らせるシートの中身。
 public struct ExtendedURLPrompt: Equatable, Sendable {
-    /// 動きで見せる1つのURLと、その後ろに続いた文字。どちらも「…」で縮めず、見本の枠の端まで本物を出してフェードで消す。
+    /// 動きで見せる1つのURLと、その後ろに続いた文字。どちらも「…」で省略せず、見本の枠の端まで本物を出してフェードで消す。
     public struct Line: Equatable, Sendable, Identifiable {
         public let id: Int
         /// 本文に書いたままのURL。
@@ -76,7 +76,7 @@ public struct ExtendedURLPrompt: Equatable, Sendable {
     /// VoiceOverに読ませる、改行を入れたあとの形。
     public let accessibilityDescription: String
 
-    /// 題に続いた文字を挙げる長さ。これより長ければ、題を「…」で縮めずに、文字を挙げない題にする。
+    /// タイトルに続いた文字を含める長さの上限。これより長ければ、タイトルを「…」で省略せずに、文字を含めないタイトルにする。
     static let titleQuoteLength = 20
     /// 続いた文字を見本に渡す長さ。細い文字（`i`など）が並んでも、見本の枠の幅を超えるだけの長さにする。
     static let continuationLength = 120

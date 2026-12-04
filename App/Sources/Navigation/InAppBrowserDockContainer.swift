@@ -1,14 +1,14 @@
 import UIKit
 
-/// ウィンドウのルートに置く入れ物。アプリ内のSafariを伏せた高さまで下げている間、中の画面（タブ）を縮めて下の角を丸くし、シートとの間に黒いgapを空ける。
+/// ウィンドウのルートに置くコンテナ。アプリ内のSafariを折りたたんだ高さまで下げている間、中の画面（タブ）を縮小して下の角を丸くし、シートとの間に黒いgapを空ける。
 final class InAppBrowserDockContainer: UIViewController {
     let content: UIViewController
-    /// 中の画面を見せる範囲。下の角を丸くし、はみ出した分を切る。
+    /// 中の画面を見せる範囲。下の角を丸くし、はみ出した分をクリップする。
     private let visibleArea = UIView()
     /// 下に空ける高さ。シートの高さとgapを足したもの。空けていなければ0。
     private(set) var reservedHeight: CGFloat = 0
     /// 中の画面を、見せる範囲より下へはみ出させる長さ。
-    /// `UITabBarController`は、下のセーフエリアが0でも、タブバーを全画面のときと同じだけ下端から浮かせて置き、この空きを変えるAPIがない。中の画面を長くすると、タブバーとその上のカプセルが一緒に下がる。
+    /// `UITabBarController`は、下のセーフエリアが0でも、タブバーを全画面のときと同じだけ下端から浮かせて置き、この余白を変えるAPIがない。中の画面を長くすると、タブバーとその上のカプセルが一緒に下がる。
     private var contentOverhang: CGFloat = 0
 
     init(content: UIViewController) {
@@ -58,7 +58,7 @@ final class InAppBrowserDockContainer: UIViewController {
             self.visibleArea.layer.cornerRadius = height > 0 ? cornerRadius : 0
             self.view.layoutIfNeeded()
         }
-        // 伏せたシートと並べて動かすので、レイヤーのアニメーションにする。
+        // 折りたたんだシートと並べて動かすので、レイヤーのアニメーションにする。
         // 動かさないで変えるのは、全画面のSafariが覆って見えないときだけなので、動いている途中のスプリングの残りは止めない。
         UIView.animateSpring(duration: duration, beginsFromCurrentState: true, in: view, changes: changes)
     }

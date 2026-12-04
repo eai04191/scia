@@ -71,7 +71,7 @@ extension TimelineViewController {
             accessibilityText: text.string,
             accountName: userDisplay(of: notification.account).name
         )
-        // 通知のコンテキストは投稿の部品「コンテキストの文字」に描くが、カスタム絵文字を動かすかは「外観」の「通知」の「コンテキスト」のテキストで決める。
+        // 通知のコンテキストは投稿の部品「コンテキストの文字」に描くが、カスタム絵文字を動かすかは「外観」の「通知」にある「コンテキスト」のテキスト設定で決める。
         if renderValues.notification.context.text.emojis.animatesCustom {
             configuration.animatedEmojiParts.insert(.contextText)
         } else {
@@ -85,7 +85,7 @@ extension TimelineViewController {
 
     /// お気に入りやブーストなど、自分の投稿の再掲になる通知。誰が何をしたかの行を目立たせ、本文は控えめな色で、段落と改行を詰めて短く切り、
     /// 添付ファイルは小さなサムネイルを1列だけ並べる。引用はカードを出さず、引用のある投稿であることを示す1行にする。
-    /// 再掲の縮めた形は通知のためのものなので、大きさと余白は「外観」の「通知」で決める。注意書きのボックスは、投稿と同じコンポーネントを使う。
+    /// 再掲の短縮表示は通知専用の仕様なので、サイズと余白は「外観」の「通知」で決める。注意書きのボックスは、投稿と同じコンポーネントを使う。
     private func quotedConfiguration(for notification: MastodonNotification, status: Status, itemID: ItemID?, base: UIListContentConfiguration) -> NotificationContentConfiguration {
         let shown = status.displayed
         let typography = renderValues.typography
@@ -291,7 +291,7 @@ extension TimelineViewController {
             otherAccountCount: otherAccountCount,
             reactionEmoji: emojiText
         )
-        // 文の中の名前、ほかの人の数、絵文字を、それぞれの描き方で描いた部分に置き換える。ほかの部分は言い回しの色で描く。
+        // 文の中の名前、ほかの人の数、絵文字を、それぞれの描画方法で描画した部分に置き換える。ほかの部分は言い回しの色で描く。
         var parts: [(range: Range<String.Index>, text: NSAttributedString)] = []
         if let range = sentence.name {
             let name = NSMutableAttributedString()
@@ -336,7 +336,7 @@ extension TimelineViewController {
             ),
             mediaImages: mediaImages,
             avatarImages: avatarImages,
-            // 誰が何をしたかの行と再掲する本文で同じストアを使う。どちらかが動かせば渡し、動かさないテキストの絵文字は、描き手が動かさないマーカーを付ける。
+            // 誰が何をしたかの行と再掲する本文で同じストアを使う。どちらかがアニメーションさせるなら渡し、アニメーションさせないテキストの絵文字にはレンダラーが静止画用のマーカーを付ける。
             emojiImages: [reads.header.text, reads.body.text].contains { $0.emojis.animatesCustom } ? emojiImages : nil
         )
         configuration.layoutNode = layout.stackNode { CGFloat(settings.layoutSpacing($0)) }
@@ -393,14 +393,14 @@ extension TimelineViewController {
         let string = NSMutableAttributedString(attachment: attachment)
         // 行の上の余白は、最初の文字の書体と絵文字の上端から測る（`GlyphMetrics.textTopInset(of:)`）。文はアバターから始まることがあるので、書体を付けておく。
         string.addAttribute(.font, value: font, range: NSRange(location: 0, length: string.length))
-        // 画像の添付の文字には字送りが効かないので、後ろに空白を置き、空白の幅を差し引いた字送りで、gapを設定の値にする。
+        // 画像を添付した文字にはカーニングが効かないため、後ろに空白を置き、空白の幅を差し引いたカーニングでgapを設定値に合わせる。
         let spaceWidth = (" " as NSString).size(withAttributes: [.font: font]).width
         let spacing = renderValues.notification.header.avatarNameSpacing
         string.append(NSAttributedString(string: " ", attributes: [.font: font, .kern: spacing - spaceWidth]))
         return string
     }
 
-    /// 名前の前に置くアバターの一辺。
+    /// 名前の前に置くアバターの一辺の長さ。
     private var headerAvatarSide: CGFloat {
         renderValues.notification.header.avatarSize
     }
@@ -428,7 +428,7 @@ extension TimelineViewController {
         return notificationAvatarKey(of: notification.account, side: side).map { [$0] } ?? []
     }
 
-    /// 名前の前に差し込むアバターの画像。文字に描き込むため、動くアバターでも先頭のコマで止める。URLがなければnil。
+    /// 名前の前に差し込むアバターの画像。文字に描き込むため、アニメーションするアバターでも最初のフレームで止める。URLがなければnil。
     private func notificationAvatarKey(of account: Account, side: CGFloat) -> AvatarImageKey? {
         avatarContent(of: account, appearance: renderValues.notification.header.avatar).url.map { url in
             AvatarView.key(url: url, animates: false, side: side, scale: traitCollection.displayScale)

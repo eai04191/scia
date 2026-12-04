@@ -1,17 +1,17 @@
 public import Foundation
 import os
 
-/// タイムラインの投稿を新しい順に持つ。RESTで読んだページと、ストリーミングで届いたイベントを合わせる。
+/// タイムラインの投稿を新しい順に保持する。RESTで取得したページと、ストリーミングで受信したイベントを統合する。
 ///
-/// 投稿はIDの順に並べる。RESTのページングがIDを境に読むため、表示の順もIDに揃えておくと、境目で読み飛ばしや重複が起きない。
-/// ただし、ストリーミングで届いた投稿のうち、タイムラインで最も新しい投稿よりIDが古いものは、届いた順に一番上へ挿入する。
-/// ほかのサーバーの投稿は名乗る日時でIDが付くため、配送が遅れた投稿をIDの順に入れると、読み終えた行の間に入って読み逃すため。
-/// 補完や古いページを読む境目は、表示の順ではなくIDで決める。
+/// 投稿はID順に並べる。RESTのページネーションがID境界で取得するため、表示順もIDに揃えておくことで境界での読み飛ばしや重複を防ぐ。
+/// ただし、ストリーミングで受信した投稿のうちタイムライン上の最新投稿よりIDが古いものは、受信順に最上部へ挿入する。
+/// 他サーバーの投稿は送信元が申告する日時を元にIDが付与されるため、配送が遅延した投稿をID順で挿入すると既読行の間に入って見落とすためである。
+/// 補完や古いページ読み込みの境界は、表示順ではなくIDで決定する。
 @MainActor
 public final class TimelineStore {
     public typealias Fetch = @Sendable (TimelineQuery) async throws -> TimelinePage
 
-    /// 状態の全部。テストが前後を丸ごと比べるため、1つの値にまとめる。`State`を参照。
+    /// 全状態。テストで変更前後を丸ごと比較できるよう1つの値型にまとめている。`State`を参照。
     private(set) var state = State()
 
     /// 新しい順。
@@ -21,7 +21,7 @@ public final class TimelineStore {
     public var isLoading: Bool { state.isLoading }
     /// 直近の読み込みで、サーバーがホームを再生成中だった。結果が揃っていないため、時間をおいて再読み込みする。
     public var isRegenerating: Bool { state.isRegenerating }
-    /// ストリーミングで届き、まだ挿入していない投稿。届いた順。
+    /// ストリーミングで受信し、まだ挿入していない投稿（受信順）。
     public var pending: [Status] { state.pending }
     /// 見た中で最も新しい投稿のID。サーバーに保存する既読位置に使う。
     public var lastReadID: String? { state.lastReadID }
@@ -30,7 +30,7 @@ public final class TimelineStore {
     /// 読み込み中のギャップのID。
     public var loadingGapIDs: Set<String> { state.loadingGapIDs }
     private let pageSize: Int
-    /// 最初の読み込みで、最新のページを読む件数。
+    /// 初回読み込みで最新ページを取得する件数。
     private let initialPageSize: Int
     private let filtering: StatusFiltering?
     private let now: @MainActor () -> Date
@@ -38,10 +38,10 @@ public final class TimelineStore {
     private let logger = SciaLog.logger(category: "timeline")
 
     /// - Parameters:
-    ///   - pageSize: 1回に読む件数。
-    ///   - initialPageSize: 最初の読み込みで、最新のページを読む件数。nilなら`pageSize`。既読位置の前後と、そのあとの読み込みは`pageSize`で読む。
-    ///   - filtering: このタイムラインで当てるサーバーのフィルター。nilなら当てない。
-    ///   - now: 今の時刻を返す。フィルターの期限が切れたかを決めるのに使う。
+    ///   - pageSize: 1回に読み込む件数。
+    ///   - initialPageSize: 初回読み込みで最新ページを取得する件数。nilなら`pageSize`。既読位置の前後およびその後の読み込みは`pageSize`を使う。
+    ///   - filtering: このタイムラインに適用するサーバーのフィルター。nilなら適用しない。
+    ///   - now: 現在時刻を返すクロージャ。フィルターの有効期限切れ判定に使う。
     public init(pageSize: Int, initialPageSize: Int? = nil, filtering: StatusFiltering? = nil, now: @escaping @MainActor () -> Date = SystemTime.now, fetch: @escaping Fetch) {
         self.pageSize = pageSize
         self.initialPageSize = initialPageSize ?? pageSize
@@ -50,10 +50,10 @@ public final class TimelineStore {
         self.fetch = fetch
     }
 
-    /// タイムラインに並べる投稿。新しい順。フィルターで出さない投稿は含まない。
+    /// タイムラインに表示する投稿（新しい順）。フィルターで非表示にする投稿は含まない。
     public var statuses: [Status] { state.entries.compactMap(\.status) }
 
-    /// フィルターで出さない投稿も含めた、読み込んだ投稿。
+    /// フィルターで非表示にする投稿も含めた、読み込み済みの投稿一覧。
     private var allStatuses: [Status] { statuses + state.hiddenStatuses }
 
     private var loadedIDs: Set<String> {
@@ -64,12 +64,12 @@ public final class TimelineStore {
         return ids
     }
 
-    /// 読めた投稿も読めなかった投稿もない。読めなかった投稿しかなくても、続きは読めるため空ではない。
+    /// 取得済み投稿も読み取り不可投稿もない状態。読み取り不可投稿のみでも続きを読み込めるため空とはみなさない。
     public var isEmpty: Bool { itemIDs.isEmpty }
 
-    /// 読めた投稿と読めなかった投稿のID。IDの新しい順で、遅れて届いて一番上に挿入した投稿もIDの位置に置く。続きを読む位置に使う。
-    /// 読めなかった投稿も含めるのは、1ページの全部が読めなかったときにも、その先へ進めるようにするため。
-    /// フィルターで出さない投稿も含める。
+    /// 取得済み投稿と読み取り不可投稿のID一覧（IDの新しい順）。遅延配信で最上部に挿入した投稿も本来のID位置に配置し、ページネーションの基準位置に使う。
+    /// 読み取り不可投稿も含めるのは、1ページ全体がデコード失敗した場合でも先へ進めるようにするため。
+    /// フィルターで非表示にする投稿も含める。
     private var itemIDs: [String] {
         if let cached = state.derived.itemIDs { return cached }
         let shown = state.entries.compactMap { entry -> String? in
@@ -86,14 +86,14 @@ public final class TimelineStore {
         return ids
     }
 
-    /// 補完で、これより新しい投稿を読む基準。投稿の応答で入れた自分の投稿は、届いたと確かめるまで使わない。
-    /// ギャップの新しい側の端も数える。端の投稿が消えても、そこまでは読み込み済みかギャップに含めてあり、その下から読むと、同じ範囲にギャップがもう1つできるため。
+    /// 補完でこれより新しい投稿を取得する基準ID。投稿APIレスポンスで先行追加した自分の投稿は、ストリーミングや補完で確認できるまで基準に使わない。
+    /// ギャップの新しい側の端も含める。端の投稿が削除されてもそこまでは読み込み済みまたはギャップに含まれており、その下から読むと同一範囲に重複したギャップができるため。
     private var fillBaseID: String? {
         Self.newest([itemIDs.first { !state.unconfirmedPostedIDs.contains($0) }] + gaps.map(\.newerID))
     }
 
-    /// 続きを古い方へ読む位置。読み込んだ中で最も古い投稿で、ギャップの古い側の端も数える。
-    /// 端を数える理由は`fillBaseID`と同じ。
+    /// 古い側へ読み進める基準位置。取得済みの中で最古の投稿に加え、ギャップの古い側の端も含める。
+    /// ギャップの端を含める理由は`fillBaseID`と同じ。
     private var tailID: String? {
         Self.oldest([itemIDs.last, state.oldestLoadedID] + gaps.map(\.olderID))
     }
@@ -104,24 +104,24 @@ public final class TimelineStore {
         }
     }
 
-    /// 直近の読み込みに失敗したギャップと、その理由。行の中で読めなかったことを知らせるのに使う。閉じたギャップは含めない。
+    /// 直近の読み込みに失敗したギャップとそのエラー内容。ギャップ行内に失敗理由を表示するために使う。閉じたギャップは含めない。
     public var gapFailures: [String: ErrorPresentation] {
         let ids = Set(gaps.map(\.id))
         return state.failedGaps.filter { ids.contains($0.key) }
     }
 
-    /// 最新のページで置き換える。読み込み中なら何もせずnilを返す。
+    /// 最新ページで内容を置き換える。読み込み中の場合は何もせずnilを返す。
     ///
-    /// `markerID`（サーバーに保存された既読位置）を渡すと、そこを既読位置にする。最新のページより古ければ、
-    /// 既読位置のすぐ後に続く投稿と、既読位置から古い投稿も読み、最新のページとの間が埋まらなければギャップを置く。
-    /// 既読位置から続きを読めるようにするため。
-    /// サーバーがホームを再生成中なら既読位置の周りは読まず、返った投稿の間をギャップにする。
+    /// `markerID`（サーバー保存済みの既読位置）を渡すと既読位置に設定する。最新ページより古ければ、
+    /// 既読位置の直後に続く投稿と既読位置より古い投稿も読み込み、最新ページとの間が埋まらなければギャップを配置する
+    /// （既読位置から続きを読めるようにするため）。
+    /// サーバーがホームを再生成中の場合は既読位置周辺の取得は行わず、返された投稿の間をギャップにする。
     public func loadInitial(around markerID: String? = nil) async throws -> [Status]? {
         try await loadInitial { markerID }
     }
 
-    /// 既読位置を、最新のページと並行に読む。最新のページは既読位置によらないため。
-    /// - Parameter marker: サーバーに保存された既読位置を読む。投げたら、読み込み全体を失敗にする。
+    /// 既読位置を最新ページと並行して取得する（最新ページ自体は既読位置に依存しないため）。
+    /// - Parameter marker: サーバー保存済みの既読位置を取得するクロージャ。エラーを投げた場合は読み込み全体を失敗とする。
     public func loadInitial(marker: @escaping @Sendable () async throws -> String?) async throws -> [Status]? {
         guard !state.isLoading else { return nil }
         state.isLoading = true
@@ -139,8 +139,8 @@ public final class TimelineStore {
             loadedGaps += around.gaps
             unloadedTailID = around.unloadedTailID
         }
-        // 再生成中の結果は揃っておらず、返った投稿の間にもまだ出ていない投稿が残りうる。最も新しい投稿から最も古い投稿までをギャップにする。
-        // 最も古い投稿より下は古いページの読み込みで、最も新しい投稿より上は次の補完で読む。
+        // 再生成中のレスポンスは結果が揃っておらず、返された投稿の間にも未出現の投稿が残っている可能性があるため、最新投稿から最古投稿までをギャップにする。
+        // 最古投稿より下は古いページ読み込みで、最新投稿より上は次回の補完で取得する。
         if latest.isRegenerating, let newest = Self.newestID(of: latest), let oldest = Self.oldestID(of: latest), newest != oldest {
             loadedGaps.append(TimelineGap(newerID: newest, olderID: oldest))
         }
@@ -148,20 +148,20 @@ public final class TimelineStore {
         state.unreadableItems = Self.unique(loaded.flatMap(\.unreadable).filter { !state.deletedIDs.contains($0.id) })
         // 再読み込みしたタイムラインはIDの順に並べる。
         state.lateArrivalPositions = [:]
-        // 辞書の取り出し順は走らせるたびに変わるため、IDの順にしてから渡す。フィルターで出さない投稿は、渡した順のまま持つため。
+        // `Dictionary`の列挙順は実行ごとに変わるため、ID順にソートしてから渡す（フィルターで非表示にする投稿は渡された順序のまま保持するため）。
         rebuild(statuses: unique.values.sorted { StatusID.isNewer($0.id, than: $1.id) }, gaps: loadedGaps)
         state.oldestLoadedID = Self.oldest(unique.keys.map(Optional.some) + state.unreadableItems.map(\.id))
         state.unloadedTailID = unloadedTailID
         state.olderArrivals = []
-        // 前のタイムラインで埋まらなかった基準は、再読み込みしたタイムラインの範囲の外にあり、そこから読むと読み込み済みの区間にギャップを置いてしまう。
-        // 再生成中なら、最も新しい投稿より上は、そのあと新着が入っても、次の補完がその投稿から読む。1件も返らなければ最新のページから読む。
+        // 以前のタイムラインで未補完だった基準IDは新しいタイムライン範囲外にあるためクリアする（そこから読むと読み込み済み区間にギャップを作ってしまう）。
+        // 再生成中であれば、最新投稿より上はその後新着が入っても次回補完時にその投稿を基準に読み込む。0件だった場合は最新ページから再読み込みする。
         state.unfilledSinceID = latest.isRegenerating ? Self.newestID(of: latest) : nil
         state.fillsFromLatestPage = latest.isRegenerating && latest.isEmpty
         state.refillsAfterLatestPage = false
         state.isRegenerating = latest.isRegenerating
         state.reachedEnd = latest.isEmpty && !latest.isRegenerating
-        // 読んだ投稿が全部フィルターで隠れて行が1つもないと、続きを読むきっかけがないため、並べる投稿が出るまで古い方を読む。
-        // 続きの読み込みに失敗したら空に戻す。隠した投稿だけが残ると空でない扱いになり、再読み込みが最初の読み込みからやり直さなくなるため。
+        // 取得した投稿がすべてフィルターで非表示になり行が0件になると、次ページを読み込む契機が失われるため、表示可能な投稿が出るまで古いページを読み進める。
+        // 追加読み込みに失敗した場合は空の状態に戻す。非表示の投稿だけが残ると空でない扱いになり、再読み込み時に初回読み込みからやり直せなくなるため。
         if state.entries.isEmpty, !state.reachedEnd, !state.isRegenerating, let oldestID = itemIDs.last {
             do {
                 _ = try await fetchOlder(than: oldestID)
@@ -179,17 +179,17 @@ public final class TimelineStore {
         return statuses
     }
 
-    /// 既読位置のすぐ後に続く投稿と、既読位置から古い投稿を読み、最新のページとの間に置くギャップと一緒に返す。
-    /// 読めなければ、読めた分だけを返し、最新のページから既読位置までをギャップにする。最新のページは読めているので、それだけで表示できるため。
-    /// 取り消しとトークンの失効は、読み込み全体を失敗にする。
-    /// - Parameter oldestLatest: 最新のページの一番古い投稿。
+    /// 既読位置の直後に続く投稿と既読位置より古い投稿を読み込み、最新ページとの間に配置するギャップと合わせて返す。
+    /// 一部取得に失敗した場合は取得できた分だけを返し、最新ページから既読位置までをギャップにする（最新ページ自体は取得済みのため表示可能）。
+    /// キャンセルと認証トークン失効は読み込み全体を失敗とする。
+    /// - Parameter oldestLatest: 最新ページ内の最古の投稿ID。
     private func loadAroundMarker(_ markerID: String, below oldestLatest: String) async throws -> (pages: [TimelinePage], gaps: [TimelineGap], unloadedTailID: String?) {
-        // 既読位置から古いページは、既読位置のすぐ上の値を`max_id`にして、すぐ後のページと並行に読む。起動してから表示するまでに、往復を順に待つ回数を減らすため。
-        // すぐ後のページは既読位置のすぐ上から返るので、その一番古い投稿を`max_id`にして読んだときと、読む範囲は変わらない。
-        // ただし作り直し中のすぐ後のページは、既読位置の真上の投稿を抜かして返りうるので、並行に読んだ結果は使わず、その一番古い投稿から再読み込みする。
-        // 数字のIDでなければその値を作れないので、すぐ後のページを読んでから、その一番古い投稿を`max_id`にして読む。
-        // 呼んだところで要求を出すので、2つの要求は決まった順に出る。親のTaskとは別のTaskなので、すぐ後のページで読み込みを終えるときと、
-        // 読み込みが取り消されたときは、ここで取り消す。
+        // 既読位置より古いページは、既読位置の直上の値を`max_id`にして直後のページと並行して取得する（起動から表示までの直列リクエスト回数を減らすため）。
+        // 直後のページは既読位置の直上から返るため、その最古投稿を`max_id`にして読んだ場合と取得範囲は一致する。
+        // ただし再生成中の直後ページは既読位置直上の投稿が欠落して返る可能性があるため、並行取得した結果は使わず、その最古投稿から再取得する。
+        // 数値IDでなければ直上のIDを生成できないため、直後のページを取得してからその最古投稿を`max_id`にして取得する。
+        // 呼び出し時点で即座にリクエストを発行するため2つのリクエスト順序は保証される。親Taskとは別Taskのため、直後ページで処理を打ち切るときと
+        // 読み込みがキャンセルされたときはここでキャンセルする。
         let concurrentFromMarker = StatusID.justAbove(markerID).map { maxID in
             Task.immediate { @MainActor [fetch, pageSize] in await Result { try await fetch(TimelineQuery(maxID: maxID, limit: pageSize)) } }
         }
@@ -199,17 +199,17 @@ public final class TimelineStore {
             afterMarker = try await fetch(TimelineQuery(minID: markerID, limit: pageSize))
         } catch where !Self.endsInitialLoad(error) {
             logger.error("load after marker failed: \(SciaLog.describe(error), privacy: .public)")
-            // ギャップも末尾の読み込みも端の投稿を含めずに読むので、既読位置の投稿は、末尾の読み込みでその投稿から読む（`unloadedTailID`）。
-            // そのための`max_id`を作れないIDなら、ギャップを置かず、最新のページから古い方へ続けて読めるようにする。
+            // ギャップも末尾読み込みも境界の投稿を含めずに取得するため、既読位置の投稿自体は末尾読み込み時に`unloadedTailID`として取得する。
+            // そのための`max_id`を生成できないID形式の場合はギャップを置かず、最新ページから古い方へ連続して読み込めるようにする。
             guard StatusID.justAbove(markerID) != nil else { return ([], [], nil) }
             return ([], [TimelineGap(newerID: oldestLatest, olderID: markerID)], markerID)
         }
         var gaps: [TimelineGap] = []
         let fromMarkerMaxID = Self.oldestID(of: afterMarker) ?? oldestLatest
-        // 件数では判断しない。求めた件数より少なく返すサーバーでは、満杯でなくても間に投稿が残っているため。
-        // 間に投稿がなかったときは、ギャップを読んだときに0件が返って閉じる。
-        // 再生成中の結果は、返った投稿の間にもまだ出ていない投稿が残りうるため、返った投稿の一番古いものまでをギャップにする。
-        // 最新のページを読んだ後に増えた投稿も返りうるので、新しい側の端は、最新のページの一番古い投稿と返った投稿の最も新しいもののうち、新しい方にする。
+        // ページ件数では間に投稿がないとは判断しない（指定上限より少なく返すサーバーでは上限未満でも間に投稿が残っているため）。
+        // 間に投稿がなければ、ギャップ読み込み時に0件が返ってギャップが閉じる。
+        // 再生成中のレスポンスは返された投稿の間にも未出現の投稿が残りうるため、返された最古投稿までをギャップにする。
+        // 最新ページ取得後に増えた投稿が返る可能性もあるため、新しい側の端は「最新ページの最古投稿」と「返された最新投稿」のうち新しいほうにする。
         if afterMarker.isRegenerating {
             if let oldestAfterMarker = Self.oldestID(of: afterMarker), let newestAfterMarker = Self.newestID(of: afterMarker) {
                 let newerID = Self.newer(oldestLatest, newestAfterMarker)
@@ -232,7 +232,7 @@ public final class TimelineStore {
             }
             return ([afterMarker, fromMarker], gaps, nil)
         } catch where !Self.endsInitialLoad(error) {
-            // 既読位置から古い投稿は、末尾の古いページの読み込みで読める。
+            // 既読位置より古い投稿は、末尾の古いページ読み込みで取得できる。
             logger.error("load from marker failed: \(SciaLog.describe(error), privacy: .public)")
             return ([afterMarker], gaps, nil)
         }
@@ -242,21 +242,21 @@ public final class TimelineStore {
         error is CancellationError || (error as? URLError)?.code == .cancelled || (error as? MastodonAPIError)?.isUnauthorized == true
     }
 
-    /// 末尾より古いページを読み、新たに足した投稿を返す。
-    /// 読み込み中、終端に達している、まだ1件もない場合は何もせずnilを返す。
+    /// 末尾より古いページを読み込み、新たに追加した投稿を返す。
+    /// 読み込み中、終端に達している、またはまだ1件もない場合は何もせずnilを返す。
     public func loadOlder() async throws -> [Status]? {
         guard !state.isLoading, !state.reachedEnd, let oldestID = tailID else { return nil }
         state.isLoading = true
         defer { state.isLoading = false }
 
-        // 末尾がまだ読んでいない投稿なら、その投稿から読む。
+        // 末尾が未取得の投稿なら、その投稿自体を含めて読み込む。
         let maxID = state.unloadedTailID.flatMap { $0 == oldestID ? StatusID.justAbove($0) : nil } ?? oldestID
         let added = try await fetchOlder(than: maxID)
         state.unloadedTailID = nil
         return added + mergeOlderArrivals()
     }
 
-    /// 取っておいた末尾より古い新着のうち、末尾が下がってタイムラインの範囲に入ったものを入れ、並べたものを返す。終わりに着いていれば全部入れる。
+    /// 退避していた末尾より古い新着のうち、末尾が下がってタイムライン範囲内に収まったものを挿入して返す。終端に達していればすべて挿入する。
     private func mergeOlderArrivals() -> [Status] {
         let tailID = tailID
         let reached = state.olderArrivals.filter { arrival in state.reachedEnd || tailID.map { !StatusID.isNewer($0, than: arrival.id) } ?? true }
@@ -266,24 +266,24 @@ public final class TimelineStore {
         return merge(reached)
     }
 
-    /// `oldestID`より古いページを読み、足した投稿のうちタイムラインに並べたものを返す。
-    /// 読んだ投稿が全部フィルターで隠れたら、並べる投稿か読めなかった投稿が出るか、終わりに着くまで続けて読む。
-    /// タイムラインの末尾の行が画面に出ることが続きを読むきっかけなので、行が増えないと、そこで止まってしまうため。
+    /// `oldestID`より古いページを読み込み、追加された投稿のうちタイムラインに表示されるものを返す。
+    /// 取得した投稿がすべてフィルターで非表示になった場合は、表示可能な投稿または読み取り不可投稿が出るか、終端に達するまで読み続ける
+    /// （末尾の行が表示されることが次ページ読み込みのトリガーであるため、行が増えないと読み込みが止まってしまう）。
     private func fetchOlder(than oldestID: String) async throws -> [Status] {
         var maxID = oldestID
         while true {
             let page = try await fetch(TimelineQuery(maxID: maxID, limit: pageSize))
             state.isRegenerating = page.isRegenerating
             let added = merge(page)
-            // 再生成中の結果は、返った投稿の間にもまだ出ていない投稿が残りうるため、読み始めた投稿から返った投稿の一番古いものまでをギャップにする。
+            // 再生成中のレスポンスは返された投稿の間にも未出現の投稿が残りうるため、開始位置から返された最古投稿までをギャップにする。
             if page.isRegenerating, let oldestFetched = Self.oldestID(of: page) {
                 rebuild(statuses: allStatuses, gaps: gaps + [TimelineGap(newerID: maxID, olderID: oldestFetched)])
             }
             if page.isEmpty && !page.isRegenerating {
                 state.reachedEnd = true
             }
-            // 削除済みの投稿やミュートかブロックした相手の投稿しかなかったときは、タイムラインに残らないため、ページの一番古い投稿の先へ進む。
-            // それでも続きを読む位置が進まなければ、同じページを読み続けないよう止める。
+            // 削除済み投稿やミュート・ブロック対象からの投稿のみだった場合はタイムラインに残らないため、そのページ最古の投稿の先へ進む。
+            // それでもページネーション位置が進まなければ、同じページを無限に読み込まないよう終了する。
             let pageOldestID = (page.statuses.map(\.id) + page.unreadable.map(\.id)).reduce(tailID) { oldest, id in oldest.map { Self.older($0, id) } ?? id }
             guard added.isEmpty, !page.isEmpty, page.unreadable.isEmpty, !page.isRegenerating, let next = pageOldestID, next != maxID else {
                 return added
@@ -294,31 +294,31 @@ public final class TimelineStore {
 
     // MARK: - 切れていた間の補完
 
-    /// ストリーミングが切れていた間の投稿を読み、新たに加わった投稿を新しい順に返す。
-    /// まだ1件もなければ最新のページを読む。ストリーミングにつながらないサーバーでは、ポーリングの補完だけが空のホームに新着を届けるため。
-    /// そのページを読めるまでは、タイムラインに新着が入っても、最新のページから読む。`fillLatestPage`を参照。
+    /// ストリーミング切断中の投稿を読み込み、新たに追加された投稿を新しい順に返す。
+    /// まだ1件もなければ最新ページを読み込む（ストリーミングに接続しないサーバーでは、ポーリング補完のみが空のホームに新着を届けるため）。
+    /// そのページを読み込めるまでは、タイムラインに新着が入っても最新ページから読み込む（`fillLatestPage`を参照）。
     ///
-    /// 読み込んだ中で最も新しい投稿より新しいものを、最新の側から1ページ読む。読めた投稿と手元の投稿の間にはギャップを置き、
-    /// 0件が返るまで読み切ったとは判断しない。求めた件数より少なく返すサーバーでは、満杯でないページの下にも投稿が残っているため。
-    /// 接続し直した後に呼ぶ。その間に届いた新着が先に挿入されていても、基準のIDは読み始める前に決めるため、間を読み飛ばさない。
-    /// 失敗したとき、またはサーバーがホームを再生成中で結果が揃っていないときは、次の呼び出しも同じ基準から読む。
-    /// 再生成中でも投稿が返ったら、返った中で最も新しい投稿から下をギャップにし、次の呼び出しはその投稿から読む。
+    /// 読み込み済みの最新投稿より新しい範囲を、最新側から1ページ読み込む。取得した投稿とローカルの投稿の間にはギャップを配置し、
+    /// 0件が返るまで読み切ったとは判断しない（指定上限より少なく返すサーバーでは、上限未満のページの下にも投稿が残っているため）。
+    /// 再接続後に呼び出す。待機中に受信した新着が先に挿入されていても基準IDは読み込み開始前に決めるため、間の投稿を読み飛ばさない。
+    /// 失敗時、またはサーバーがホームを再生成中で結果が揃っていない場合は、次回も同じ基準位置から読み込む。
+    /// 再生成中でも投稿が返った場合は、返った中で最新の投稿より下をギャップにし、次回はその投稿から読み込む。
     ///
-    /// 補完の最中に呼ばれたら、そのときの基準を保持してnilを返し、今の補完が終わった後に続けて読む。
-    /// 同じ基準で並行して読むと、同じギャップが2つできるため。続けて読むときは、今の補完で読み終えた範囲より新しいところから読む。
-    /// 今の補完が再生成中で読めなかったら、読めなかった基準から再読み込みする。
+    /// 補完中に呼ばれた場合はその時点の基準を保持してnilを返し、現在の補完完了後に続けて読み込む
+    /// （同じ基準で並行読み込みすると重複したギャップが2つできるため）。継続時は、現在の補完で取得済みの範囲より新しい箇所から読み込む。
+    /// 現在の補完が再生成中で取得できなかった場合は、取得できなかった基準位置から再読み込みする。
     ///
-    /// 満杯のページなら、手元の投稿とつながるまで`maxPages`ページまで続けて読み、ギャップを残さないようにする。
-    /// 満杯でないページなら、`maxPages`によらずギャップを1回は読み、間が空なのを確かめて閉じる。
-    /// 2ページ目以降の読み込みに失敗したら、そこで止めて残りをギャップとして残す。1ページ目の結果はもう反映しているため。
+    /// ページが上限件数に達していればローカルの投稿と繋がるまで最大`maxPages`ページ続けて読み込み、ギャップを残さないようにする。
+    /// 上限未満のページなら、`maxPages`によらずギャップを1回は読み込み、間が空であることを確認して閉じる。
+    /// 2ページ目以降の読み込みに失敗したらそこで中断し、残りをギャップとして残す（1ページ目の結果はすでに反映済みのため）。
     ///
-    /// - Parameter progress: 1ページ読むたびに、この補完で新たに加わった投稿の数を渡す。補完の最中に呼ばれてnilを返すときは呼ばない。
+    /// - Parameter progress: 1ページ読み込むごとに、この補完で新たに追加された投稿数を渡す。補完中の呼び出しでnilを返す場合は呼ばれない。
     public func fillFromLatest(maxPages: Int = 1, progress: ((Int) -> Void)? = nil) async throws -> [Status]? {
         guard !state.isFilling else {
             if state.fillsFromLatestPage {
                 state.refillsAfterLatestPage = true
             } else if let newest = fillBaseID ?? state.unfilledSinceID {
-                // 削除でタイムラインが空になっていれば、今の補完が読んでいる基準から再読み込みする。
+                // 削除によりタイムラインが空になっていれば、現在の補完が使っている基準位置から再読み込みする。
                 state.refillSinceID = state.refillSinceID.map { Self.older($0, newest) } ?? newest
             }
             return nil
@@ -347,8 +347,8 @@ public final class TimelineStore {
                 }
                 throw error
             }
-            // 再生成中の結果は揃っておらず、返った投稿の間にも、最も新しい投稿より上にも、まだ出ていない投稿が残りうる。
-            // 最も新しい投稿から下はギャップにし、上は次の補完でそこから読む。
+            // 再生成中のレスポンスは結果が揃っておらず、返された投稿の間にも、最新投稿より上にも未出現の投稿が残りうる。
+            // 最新投稿より下はギャップにし、上は次回の補完でそこから読み込む。
             state.isRegenerating = page.isRegenerating
             let gapNewerID = page.isRegenerating ? Self.newestID(of: page) : Self.oldestID(of: page)
             state.unfilledSinceID = page.isRegenerating ? gapNewerID ?? sinceID : nil
@@ -363,11 +363,11 @@ public final class TimelineStore {
             }
             next = state.refillSinceID.map { refillSinceID in
                 if let unfilledSinceID = state.unfilledSinceID {
-                    // 再生成中だった。基準より古い側は、読み込み済みかギャップに含めてある。
-                    // これより新しいところから再読み込みするとその間を読み飛ばし、古いところから再読み込みするとギャップが重なるため。
+                    // 再生成中だった。基準より古い側は読み込み済みまたはギャップに含まれている。
+                    // これより新しい位置から再読み込みすると間を読み飛ばし、古い位置から再読み込みするとギャップが重なるため。
                     unfilledSinceID
                 } else {
-                    // 読み終えた範囲を再読み込みすると、同じ範囲にギャップがもう1つできるため。
+                    // 取得済み範囲を再読み込みすると、同じ範囲に重複したギャップができるため。
                     Self.newer(refillSinceID, Self.newestID(of: page) ?? sinceID)
                 }
             }
@@ -376,8 +376,8 @@ public final class TimelineStore {
         return added.sorted { StatusID.isNewer($0.id, than: $1.id) }
     }
 
-    /// タイムラインが空のときの補完で、最新のページを読む。成功するまで、タイムラインに新着が入っても、次の補完もここから読む。
-    /// 読んでいる間に補完を求められたら、読んだページより新しい投稿を続けて読む基準を返す。ページが空なら、もう一度最新のページを読む。
+    /// タイムラインが空のときの補完で最新ページを読み込む。成功するまで、タイムラインに新着が入っても次回の補完もここから読み込む。
+    /// 読み込み中に補完が要求されたら、取得したページより新しい投稿を続けて読むための基準を返す。ページが空なら再度最新ページを読み込む。
     private func fillLatestPage(progress: ((Int) -> Void)?) async throws -> (added: [Status], continuationSinceID: String?) {
         var added: [Status] = []
         while true {
@@ -386,24 +386,24 @@ public final class TimelineStore {
             do {
                 page = try await fetch(TimelineQuery(limit: pageSize))
             } catch {
-                // 次の補完も最新のページから読むので、読んでいる間に求められた補完はそこに含まれる。
+                // 次回の補完も最新ページから読み込むため、読み込み中に要求された補完はそこに含まれる。
                 state.refillsAfterLatestPage = false
                 state.refillSinceID = nil
                 throw error
             }
-            // 再生成中で1件も返らなければ、まだ読めていないので、次の補完も最新のページから読む。
-            // 返った投稿があれば、最も新しい投稿より上は、そのあと新着が入っても、次の補完がその投稿から読む。
+            // 再生成中で0件だった場合はまだ取得できていないため、次回の補完も最新ページから読み込む。
+            // 返った投稿があれば、最新投稿より上はその後新着が入っても次回の補完がその投稿から読み込む。
             state.fillsFromLatestPage = page.isRegenerating && page.isEmpty
             state.unfilledSinceID = page.isRegenerating ? Self.newestID(of: page) : nil
             state.isRegenerating = page.isRegenerating
             added += merge(page)
             var newGaps: [TimelineGap] = []
-            // 最初の読み込みと同じく、再生成中なら返った投稿の間をギャップにする。最も新しい投稿より上は次の補完で読む。
+            // 初回読み込みと同様に、再生成中なら返った投稿の間をギャップにする。最新投稿より上は次回の補完で読み込む。
             if page.isRegenerating, let newest = Self.newestID(of: page), let oldest = Self.oldestID(of: page), newest != oldest {
                 newGaps.append(TimelineGap(newerID: newest, olderID: oldest))
             }
-            // 読んでいる間や前の失敗の後にタイムラインに入った新着のうち、ページより古いものは、遅れて届いた投稿でつながりが分からず、
-            // その間にまだ読んでいない投稿が残りうる。ページから続きを古い方へ読む位置までをギャップにする。
+            // 読み込み中や前回失敗の後にタイムラインへ入った新着のうち取得ページより古いものは、遅延配信された投稿で連続性が分からず、
+            // その間に未取得の投稿が残りうる。取得ページから古い側へ読み進める位置までをギャップにする。
             if let oldest = Self.oldestID(of: page), let bottom = tailID, StatusID.isNewer(oldest, than: bottom) {
                 newGaps.append(TimelineGap(newerID: oldest, olderID: bottom))
             }
@@ -421,21 +421,21 @@ public final class TimelineStore {
         }
     }
 
-    /// ギャップをどちらの端から読むか。
+    /// ギャップをどちらの端から読み込むか。
     public enum GapDirection: Sendable {
-        /// 新しい側の端から古い方へ。上から読み進めてギャップに着いたときに使う。
+        /// 新しい側の端から古い方向へ。上から読み進めてギャップに到達したときに使う。
         case fromNewer
-        /// 古い側の端から新しい方へ。下から遡ってギャップに着いたときに使う。
+        /// 古い側の端から新しい方向へ。下から遡ってギャップに到達したときに使う。
         case fromOlder
     }
 
-    /// ギャップを読み、新たに加わった投稿を新しい順に返す。読み切れなかった分はギャップとして残す。
-    /// そのギャップがない、または読み込み中なら何もせずnilを返す。
+    /// ギャップを読み込み、新たに追加された投稿を新しい順に返す。読み切れなかった分はギャップとして残す。
+    /// 対象のギャップが存在しない、または読み込み中の場合は何もせずnilを返す。
     ///
-    /// ギャップを閉じるのは0件が返ったときだけにする。求めた件数より少なく返すサーバーでは、満杯でないページの先にも投稿が残っているため。
-    /// 満杯のページなら、続きは次の読み込みに任せる。満杯でないページなら、その場でもう1回だけ読み、0件ならギャップを閉じる。
-    /// 間が空のギャップを、もう一度読み込むまで残さないため。
-    /// - Parameter progress: 読んだページで投稿が加わるたびに、ここで加わった投稿の数を渡す。満杯でないページの後の、確かめるための読み込みを待たずに渡すため。
+    /// ギャップを閉じるのは0件が返ったときのみとする（指定上限より少なく返すサーバーでは、上限未満のページの先にも投稿が残っているため）。
+    /// 上限件数に達したページなら続きは次の読み込みに任せる。上限未満のページならその場で1回だけ追加読み込みし、0件ならギャップを閉じる
+    /// （中身が空のギャップを次回の再読み込みまで残さないため）。
+    /// - Parameter progress: 読み込んだページで投稿が追加されるたびに、ここまでで追加された投稿数を渡す（上限未満ページ後の確認用読み込みを待たずに通知するため）。
     public func loadGap(_ id: String, from direction: GapDirection, progress: (Int) -> Void = { _ in }) async throws -> [Status]? {
         guard gaps.contains(where: { $0.id == id }), !state.loadingGapIDs.contains(id) else { return nil }
         state.loadingGapIDs.insert(id)
@@ -444,17 +444,17 @@ public final class TimelineStore {
 
         var added: [Status] = []
         for attempt in 0..<2 {
-            // 読んでいる間に削除などで並びが変わっていても、ギャップはIDで探し直す。
+            // 読み込み中に削除等で並びが変わっていても、ギャップはIDで再検索する。
             guard let gap = gaps.first(where: { $0.id == id }) else { break }
             let page: TimelinePage
             do {
                 page = try await fetch(Self.query(for: gap, from: direction, limit: pageSize))
             } catch {
-                // 取り消しは失敗ではないので、読めなかったことにしない。
+                // キャンセルはエラーではないため、ギャップの失敗状態として記録しない。
                 if !(error is CancellationError), (error as? URLError)?.code != .cancelled {
                     state.failedGaps[id] = ErrorPresentation(error)
                 }
-                // 確かめるための2回目が失敗しても、1回目で読めた分は反映済みなので、ギャップを残して返す。
+                // 確認用の2回目が失敗しても、1回目で取得した分は反映済みのため、ギャップを残してそのまま返す。
                 guard attempt > 0 else { throw error }
                 logger.error("gap confirmation failed: \(SciaLog.describe(error), privacy: .public)")
                 break
@@ -476,10 +476,10 @@ public final class TimelineStore {
         }
     }
 
-    /// 読んだページの分だけギャップを縮める。0件なら閉じる。
-    /// 再生成中のページは結果が揃っておらず、返った投稿の間にもまだ出ていない投稿が残りうるため、0件でなくても端を動かさない。
-    /// 読んでいる間にほかのギャップとまとまって範囲が変わっていても、端を動かさない。ページは読み始めたときの範囲の結果なので、広がった分まで読み込み済みにするため。
-    /// - Parameter fetched: 読み始めたときのギャップ。
+    /// 読み込んだページの分だけギャップの範囲を狭める。0件なら閉じる。
+    /// 再生成中のページは結果が揃っておらず、返された投稿の間にも未出現の投稿が残りうるため、0件でなくても境界を動かさない。
+    /// 読み込み中に他のギャップと統合されて範囲が変わっていた場合も境界を動かさない（ページは読み込み開始時の範囲に対する結果であり、広がった範囲まで読み込み済みとして扱わないため）。
+    /// - Parameter fetched: 読み込み開始時点のギャップ。
     /// - Returns: ギャップが残っていればtrue。
     private func shrink(_ fetched: TimelineGap, by page: TimelinePage, from direction: GapDirection) -> Bool {
         var remaining = gaps
@@ -504,8 +504,8 @@ public final class TimelineStore {
         return true
     }
 
-    /// ギャップを新しい側から最大`pages`ページ読み、加わった投稿を返す。失敗したらそこで止め、ギャップを残す。
-    /// - Parameter progress: 1ページ読むたびに、ここで加わった投稿の数を渡す。
+    /// ギャップを新しい側から最大`pages`ページ読み込み、追加された投稿を返す。失敗したらそこで中断し、ギャップを残す。
+    /// - Parameter progress: 1ページ読み込むごとに、ここまでで追加された投稿数を渡す。
     private func fillGap(_ id: String, pages: Int, progress: (Int) -> Void) async -> [Status] {
         var added: [Status] = []
         for _ in 0..<max(pages, 0) {
@@ -528,26 +528,26 @@ public final class TimelineStore {
     public enum EventResult: Equatable, Sendable {
         /// 表示に関わる変化はない。
         case none
-        /// 保留が空のところへ新着が届いた。挿入のタイミングをはかり始める。
+        /// 保留キューが空の状態で新着を受信した。バッチ挿入のタイマーを開始する。
         case pendingStarted
         /// `state.entries`が変わった。
         case entriesChanged
     }
 
-    /// 新着は保留に溜め、編集と削除はすぐ反映する。
+    /// 新着は保留キューに溜め、編集と削除は即座に反映する。
     public func receive(_ event: StreamingEvent) -> EventResult {
         switch event {
         case .update(let status):
             state.unconfirmedPostedIDs.remove(status.id)
-            // ミュートかブロックした相手の投稿は、届いた時点で捨てる。保留したまま解除すると、合流させるときに除けなくなるため。
+            // ミュート・ブロック対象や削除済みの投稿は受信時点で破棄する（保留中に解除されるとマージ時に除外できなくなるため）。
             guard !isDeleted(status), !loadedIDs.contains(status.id), !state.pending.contains(where: { $0.id == status.id }) else {
                 return .none
             }
             state.pending.append(status)
             return state.pending.count == 1 ? .pendingStarted : .none
         case .statusUpdate(let edited):
-            // 読めなかった投稿の編集が読めたら、読めなかった行をその投稿に置き換える。
-            // 隠す投稿だったときは、読めなかった行が消えるだけなので、足した投稿ではなく並びの変化で見る。
+            // 読み取り不可投稿の編集内容がデコードできた場合は、読み取り不可行をその投稿に置き換える。
+            // フィルター非表示の投稿だった場合は読み取り不可行が消えるだけなので、追加数ではなくエントリー配列の変化で判定する。
             if state.unreadableItems.contains(where: { $0.id == edited.id }) {
                 let before = state.entries
                 _ = merge([edited])
@@ -561,14 +561,14 @@ public final class TimelineStore {
         }
     }
 
-    /// 投稿の応答で返った自分の投稿を、新着と同じく保留に溜める。ストリーミングで届くのを待たずにタイムラインに出すため。
+    /// 投稿APIのレスポンスで返った自分の投稿を、新着と同様に保留キューに溜める（ストリーミングの受信を待たずにタイムラインへ出すため）。
     ///
-    /// ストリーミングで届くか、補完で読めるまでは、補完の基準にしない。サーバーは投稿を配信の順に流すので、
-    /// 自分の投稿より少し前に他の人が投稿し、まだ届いていない投稿がありうる。届く前に切れて補完すると、それを読み飛ばすため。
-    /// 既読位置には、ほかの投稿と同じく使う。自分の投稿より古い投稿があとから届いたら、ほかの遅れた投稿と同じく上に挿入し、未読に数える。
+    /// ストリーミングで受信するか補完で読み込むまでは、補完の基準には使わない。サーバーは投稿を配信順に流すため、
+    /// 自分の投稿より少し前に他人が投稿し未受信の投稿が存在しうる。受信前に切断して補完すると、それを見落とすため。
+    /// 既読位置には他の投稿と同様に使う。自分の投稿より古い投稿が後から届いた場合は、他の遅延投稿と同じく上に挿入し未読に数える。
     ///
-    /// 補完の基準にできる投稿が1件もないタイムライン（最初の読み込みの前や失敗した後、空のホーム）には入れず、ストリーミングを待つ。
-    /// 入れるとタイムラインが空でなくなり、再読み込みする代わりに続きを読むようになって、最新のページと応答の投稿の間を読まなくなるため。
+    /// 補完の基準にできる投稿が1件もないタイムライン（初回読み込み前・失敗後・空のホーム）には入れず、ストリーミングを待つ
+    /// （入れてしまうとタイムラインが空でなくなり、再読み込みの代わりに続きを読み込む挙動になって最新ページと応答投稿の間を取得しなくなるため）。
     public func receivePosted(_ status: Status) -> EventResult {
         guard fillBaseID != nil else { return .none }
         let result = receive(.update(status))
@@ -576,7 +576,7 @@ public final class TimelineStore {
         return result
     }
 
-    /// 削除された投稿と、それをブーストした投稿を除く。あとから届いても足さない。表示に関わる変化があればtrueを返す。
+    /// 削除された投稿とそれをブーストした投稿を除外し、以後届いても追加しない。表示に関わる変化があればtrueを返す。
     @discardableResult
     public func removeStatus(_ id: Status.ID) -> Bool {
         state.deletedIDs.insert(id)
@@ -597,10 +597,10 @@ public final class TimelineStore {
         return true
     }
 
-    /// ミュートしたハッシュタグの付いた投稿と、そのブーストを出さないようにする。あとから届いても出さない。表示に関わる変化があればtrueを返す。
-    /// ミュートの後に読む投稿にはサーバーがフィルターの結果を付けるが、ミュートの前に始まった読み込みの結果や、別のフィルターで隠して残している投稿には付いていないため、
-    /// 出さないタグを保持しておく。捨てずにフィルターで出さない投稿と同じく別に持ち、続きを読む位置には数える。
-    /// 1ページの全部がそのタグの投稿でも、その先の古い投稿を読めるようにするため。解除したら、フィルターの期限が切れたときと同じく、次に並べ直したときに戻る。
+    /// ミュートしたハッシュタグ付きの投稿とそのブーストを非表示にし、以後届いても表示しない。表示に関わる変化があればtrueを返す。
+    /// ミュート後に読み込む投稿にはサーバーがフィルター結果を付与するが、ミュート前に開始した読み込みの結果や、別フィルターで非表示にして保持している投稿には付いていないため、
+    /// 非表示対象のタグを保持しておく。破棄せずフィルター非表示の投稿と同様に別枠で保持し、ページネーションの基準位置には含める
+    /// （1ページ全体がそのタグの投稿でも次の古いページを読めるようにするため）。解除時はフィルター期限切れ時と同様に次回の再構築時に復帰する。
     @discardableResult
     public func excludeTag(_ name: String) -> Bool {
         state.excludedTagKeys.insert(HashtagMute.matchingKey(for: name))
@@ -609,17 +609,17 @@ public final class TimelineStore {
         return state.entries != before
     }
 
-    /// ミュートを解除したか、期限が切れたハッシュタグの投稿を、また出すようにする。
+    /// ミュート解除または期限切れになったハッシュタグ付き投稿を再表示する。
     public func includeTag(_ name: String) {
         state.excludedTagKeys.remove(HashtagMute.matchingKey(for: name))
     }
 
-    /// ミュートかブロックした相手の投稿、その人のブースト、その人の投稿のブーストを除く。あとから届いても足さない。表示に関わる変化があればtrueを返す。
-    /// サーバーはミュートやブロックを応答の後でタイムラインに当てることがあり、Mastodonのドキュメントは、届いたものもクライアントで除くよう求めている。
+    /// ミュートまたはブロックした相手の投稿、その人のブースト、その人の投稿のブーストを除外し、以後届いても追加しない。表示に関わる変化があればtrueを返す。
+    /// サーバーはミュートやブロックをレスポンス後にタイムラインへ反映することがあり、Mastodonのドキュメントでも受信済み投稿をクライアント側で除外するよう求めている。
     @discardableResult
     public func excludeAccount(_ id: String) -> Bool {
         state.excludedAccountIDs.insert(id)
-        // 書き換えている`state`を判定の中で読むと、同じプロパティへの同時のアクセスになるため、先に取り出す。
+        // 更新中の`state`をクロージャ内で参照すると排他アクセス違反になるため、事前にローカル変数へ取り出す。
         let excluded = state.excludedAccountIDs
         state.pending.removeAll { Self.isFrom(excluded, $0) }
         state.olderArrivals.removeAll { Self.isFrom(excluded, $0) }
@@ -635,20 +635,20 @@ public final class TimelineStore {
         return true
     }
 
-    /// ミュートやブロックを解除した相手の投稿を、また足すようにする。除いた投稿は戻さず、再読み込みしたときに戻る。
+    /// ミュートやブロックを解除した相手の投稿を再び受け入れるようにする。除外済みの投稿は自動復元せず、再読み込み時に復元される。
     public func includeAccount(_ id: String) {
         state.excludedAccountIDs.remove(id)
     }
 
-    /// 同じIDの投稿と、それをブーストした投稿の中身を差し替える。編集や、お気に入りなどの操作の結果を反映する。
-    /// サーバーが結果を付け直した投稿なので、ブーストに付いたフィルターの結果もそろえる。表示に関わる変化があればtrueを返す。
+    /// 同じIDの投稿とそれをブーストした投稿の内容を差し替える。編集やお気に入り等の操作結果を反映する。
+    /// サーバーが結果を再付与した投稿なので、ブーストに付いたフィルター結果も揃える。表示に関わる変化があればtrueを返す。
     @discardableResult
     public func replace(_ updated: Status) -> Bool {
         updateStatus(updated.id, adoptsFilterResults: true) { _ in updated }
     }
 
-    /// 同じIDの投稿と、それをブーストした投稿の中身を`transform`で変える。表示に関わる変化があればtrueを返す。
-    /// 編集でフィルターに一致するようになった投稿はタイムラインから外し、一致しなくなった投稿はタイムラインに戻す。
+    /// 同じIDの投稿とそれをブーストした投稿の内容を`transform`で更新する。表示に関わる変化があればtrueを返す。
+    /// 編集によりフィルターに一致するようになった投稿はタイムラインから除外し、一致しなくなった投稿は復帰させる。
     @discardableResult
     public func updateStatus(_ id: Status.ID, _ transform: (Status) -> Status) -> Bool {
         updateStatus(id, adoptsFilterResults: false, transform)
@@ -665,14 +665,14 @@ public final class TimelineStore {
         return state.entries != before
     }
 
-    /// 保留していた投稿を届いた順に一番上へ合流させ、新たに加わった投稿を並べた順に返す。
+    /// 保留していた投稿を受信順に最上部へマージし、新たに追加された投稿を表示順に返す。
     ///
-    /// タイムラインで最も新しい投稿よりIDが新しい投稿は、そのままIDの位置に入るので一番上になる。古い投稿は、その時点で一番上の投稿の上に挿入する。
-    /// 一番上の基準には、挿入した投稿と既読位置の基準のIDも含める。挿入したときに一番上だった投稿が消えても、次に届いた投稿を挿入してある投稿や既読位置より下に入れないため。
-    /// 読み込んだ末尾より古い投稿は、まだ並べずに取っておき、古い方を読んで末尾が下がったら並べる。
-    /// 末尾に足すと、次に古いページを読むときの`max_id`がずれて、間の投稿を読み飛ばすため。
-    /// 読めなかった投稿と同じIDの投稿は、末尾にあっても置き換え、上に挿入せずにその位置に入れる。読めなかった行を見て、そこにあると分かっているため。
-    /// 行を足すか除くだけで、並びに残る行の中身は変えない。画面は、残る行の中身を比べずに再描画する行を決める。
+    /// タイムライン上の最新投稿よりIDが新しい投稿は、そのままIDの位置に入るため最上部になる。古い投稿は、その時点の最上部投稿の上に挿入する。
+    /// 最上部の基準には挿入済み投稿と既読位置の基準IDも含める（挿入時の最上部投稿が削除されても、後続の投稿を挿入済み投稿や既読位置より下に入れないため）。
+    /// 読み込み済みの末尾より古い投稿はまだ並べずに退避しておき、古いページを読み込んで末尾が下がった時点で並べる
+    /// （末尾に追加すると次の古いページを読む際の`max_id`がずれて間の投稿を読み飛ばすため）。
+    /// 読み取り不可投稿と同じIDの投稿は末尾にあっても置き換え、上には挿入せず元の位置に入れる（読み取り不可行がそこにあると認識済みのため）。
+    /// 行の追加・削除のみを行い、残る行の内容は変更しない。画面側は既存行の内容を比較せずに再描画対象を決定する。
     public func flushPending() -> [Status] {
         defer { state.pending.removeAll() }
         var arrivals = state.pending
@@ -700,8 +700,8 @@ public final class TimelineStore {
 
     // MARK: - 未読
 
-    /// 画面に表示された投稿を既読にする。既読の位置は新しい方へだけ進む。
-    /// - Returns: タイムラインの既読の位置が進んだ。進まなければ、未読の数も変わらない。
+    /// 画面に表示された投稿を既読にする。既読位置は新しい方へだけ進む。
+    /// - Returns: タイムラインの既読位置が進んだかどうか。進まなければ未読数も変わらない。
     @discardableResult
     public func markRead(_ ids: some Sequence<String>) -> Bool {
         let ids = Array(ids)
@@ -726,14 +726,14 @@ public final class TimelineStore {
     }
 
     #if DEBUG
-    /// サーバーにない検証用の投稿のID。見れば手元では既読になるが、サーバーに保存する既読位置には使わない。
-    /// 保存すると、本物の投稿がそれを追い越すまで、前回の既読位置から読み始められなくなるため。
-    /// リンクカードの取り直しにも使わない。サーバーにない投稿を取りに行く通信になるため。
+    /// サーバーに存在しないデバッグ用投稿のID。閲覧するとローカルでは既読になるが、サーバーに保存する既読位置には使わない
+    /// （保存すると、実際の投稿がそれを追い越すまで前回の既読位置から読み始められなくなるため）。
+    /// リンクカードの再取得対象にも含めない（サーバーに存在しない投稿を取得する無駄なリクエストになるため）。
     public var debugLocalOnlyIDs: Set<String> = []
     #endif
 
     /// サーバーに保存された既読位置を取り込む。他の端末で読み進めていれば、未読がその分減る。
-    /// 既読位置はIDの位置として取り込む。同じIDの投稿が遅れて届いて一番上に挿入してあっても、その位置にすると、下にある未読まで既読になるため。
+    /// 既読位置はIDの位置として取り込む。同じIDの投稿が遅延配信されて最上部に挿入されていても、その位置にすると下にある未読まで既読になるため。
     public func applySavedMarker(_ id: String) {
         advanceRead(to: [id], positions: [DisplayPosition(anchorID: id, sequence: 0)])
         markSaved(id)
@@ -751,20 +751,20 @@ public final class TimelineStore {
         return candidate
     }
 
-    /// 既読位置をサーバーに保存した。保存済みの位置は新しい方へだけ進む。
+    /// 既読位置をサーバーに保存済みとして記録する。保存済み位置は新しい方へだけ進む。
     public func markSaved(_ id: String) {
         if let savedReadID = state.savedReadID, !StatusID.isNewer(id, than: savedReadID) { return }
         state.savedReadID = id
     }
 
-    /// 既読の位置より上にある、読み込み済みの投稿の数。既読の位置が決まっていなければ0。
+    /// 既読位置より上にある読み込み済み投稿の件数。既読位置が未定なら0。
     public var unreadCount: Int {
         guard let lastReadPosition = state.lastReadPosition else { return 0 }
         return state.entries.lazy.compactMap(\.status).prefix { self.position(of: $0.id).isAbove(lastReadPosition) }.count
     }
 
-    /// 既読の位置より上にギャップがあり、未読は`unreadCount`より多い。
-    /// ギャップは新しい側の端の投稿と、その上に挿入した投稿のすぐ下に並ぶため、新しい側の端と既読の位置の基準のIDを比べる。
+    /// 既読位置より上にギャップがあり、実際の未読数が`unreadCount`より多い状態かどうか。
+    /// ギャップは新しい側の端の投稿（およびその上に挿入した投稿）の直下に並ぶため、新しい側の端と既読位置の基準IDを比較する。
     public var hasUnloadedUnread: Bool {
         guard let lastReadPosition = state.lastReadPosition else { return false }
         return state.entries.contains { entry in
@@ -774,20 +774,20 @@ public final class TimelineStore {
     }
 
     #if DEBUG
-    /// 新しい方から`count`件の投稿と、その間のギャップを忘れる。切断している間に投稿を取りこぼした状態を、実データで再現する検証用。
+    /// 新しい方から`count`件の投稿とその間のギャップを破棄する。切断中に投稿を取りこぼした状態を実データで再現するデバッグ用メソッド。
     public func debugForgetNewest(_ count: Int) {
         let remaining = Array(statuses.sorted { StatusID.isNewer($0.id, than: $1.id) }.dropFirst(count))
         let newestKept = remaining.first?.id
         state.unreadableItems.removeAll { item in newestKept.map { StatusID.isNewer(item.id, than: $0) } ?? true }
         let hiddenKept = state.hiddenStatuses.filter { status in newestKept.map { !StatusID.isNewer(status.id, than: $0) } ?? false }
-        // 新しい側の端の投稿を忘れたギャップは、補完で再読み込みする範囲に含まれるので消す。
+        // 新しい側の端の投稿を破棄したギャップは、補完で再読み込みする範囲に含まれるため削除する。
         rebuild(statuses: remaining + hiddenKept, gaps: gaps.filter { gap in newestKept.map { !StatusID.isNewer(gap.newerID, than: $0) } ?? false })
     }
     #endif
 
     // MARK: - 並べ替え
 
-    /// ページの投稿と読めなかった投稿のうち、まだないものを足し、足した投稿を新しい順に返す。
+    /// ページの投稿と読み取り不可投稿のうち未登録のものを追加し、追加された投稿を新しい順に返す。
     private func merge(_ page: TimelinePage) -> [Status] {
         state.unconfirmedPostedIDs.subtract(page.statuses.map(\.id))
         let known = Set(itemIDs)
@@ -801,8 +801,8 @@ public final class TimelineStore {
         return added
     }
 
-    /// まだない投稿を足し、足した投稿のうちタイムラインに並べたものを並べた順に返す。
-    /// - Parameter insertsIntoEntries: 今の並びに差し込む。並べ直す前に、読めなかった投稿やギャップを変えていないときだけ使える。
+    /// 未登録の投稿を追加し、追加された投稿のうちタイムラインに表示されるものを表示順に返す。
+    /// - Parameter insertsIntoEntries: 現在の並びに直接差し込むかどうか。読み取り不可投稿やギャップを変更していない場合のみ使用できる。
     private func merge(_ incoming: [Status], insertsIntoEntries: Bool = false) -> [Status] {
         let known = loadedIDs
         let added = Dictionary(incoming.filter { !known.contains($0.id) && !isDeleted($0) }.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
@@ -817,16 +817,16 @@ public final class TimelineStore {
         return added.filter { !isFilteredOut($0, now: now) }
     }
 
-    /// `rebuild`と同じ並びになるよう、並べた順の`added`を今の並びに差し込む。差し込めなければfalseを返す。
-    /// 流れの速いタイムラインで、挿入のたびに全件を並べ直すと重くなるため。
-    /// 今の並びは、`rebuild`で並べたあと行を除くことしかしていないので、`rebuild`の並びのままになっている。
-    /// フィルターで出さない投稿は、フィルターの期限が切れるとタイムラインに戻る。`rebuild`は並べ直すたびにフィルターを当て直すので、
-    /// 戻る投稿があれば全件を並べ直す。出していた投稿が、あとからフィルターに一致するようになることはない。
+    /// `rebuild`と同じ並びになるよう、ソート済みの`added`を現在の並びへ差し込む。差し込めなければfalseを返す。
+    /// 流れの速いタイムラインで挿入のたびに全件を再ソートすると負荷が高くなるため。
+    /// 現在の並びは`rebuild`で構築したあと行の削除しか行っていないため、`rebuild`の並び順が保たれている。
+    /// フィルターで非表示にした投稿は、フィルター期限切れ時にタイムラインへ復帰する。`rebuild`は再構築ごとにフィルターを再評価するため、
+    /// 復帰すべき投稿があれば全件を再構築する（表示していた投稿が後からフィルターに一致するようになることはない）。
     private func insert(_ added: [Status]) -> Bool {
         let now = self.now()
         guard !state.hiddenStatuses.contains(where: { !isFilteredOut($0, now: now) }) else { return false }
         let addedIDs = Set(added.map(\.id))
-        // 全件から作り直さず、足した投稿のIDを加えて使い回す。手放してから加え、集合のコピーを避ける。
+        // 全件から再構築せず、追加分のIDを加えて再利用する。プロパティを一度nilにしてから追加し、CoWによるSetのコピーを避ける。
         var loadedIDs = self.loadedIDs
         state.derived.loadedIDs = nil
         loadedIDs.formUnion(addedIDs)
@@ -856,7 +856,7 @@ public final class TimelineStore {
         return true
     }
 
-    /// `rebuild`の並びで、`position`の投稿が`entry`より上に来る。ギャップは、新しい側の端のIDより古い投稿の上に置く。
+    /// `rebuild`の並びで`position`の投稿が`entry`より上に配置されるかどうか。ギャップは新しい側の端のIDより古い投稿の上に配置する。
     private func isPlaced(_ position: DisplayPosition, above entry: TimelineEntry) -> Bool {
         switch entry {
         case .status(let status): position.isAbove(self.position(of: status.id))
@@ -866,9 +866,9 @@ public final class TimelineStore {
         }
     }
 
-    /// 投稿と読めなかった投稿をIDの新しい順に並べ、遅れて届いた投稿を挿入した位置に置き、ギャップを新しい側の端の投稿と、その上に挿入した投稿のすぐ下に置く。
-    /// 範囲の重なるギャップは1つにまとめる。並行した読み込みがそれぞれの読み始めた位置からギャップを置くと、範囲が重なることがあるため。
-    /// 読めなかった投稿は、同じIDの投稿が読めていれば外す。フィルターで出さない投稿は並べず、別に持つ。
+    /// 投稿と読み取り不可投稿をIDの新しい順に並べ、遅延配信投稿は挿入位置に配置し、ギャップを新しい側の端の投稿（およびその上に挿入した投稿）の直下に配置する。
+    /// 範囲が重なるギャップは1つに統合する（並行読み込みがそれぞれの開始位置からギャップを配置すると範囲が重なることがあるため）。
+    /// 読み取り不可投稿は同IDの投稿が取得できていれば除外する。フィルター非表示の投稿は並べず別枠で保持する。
     private func rebuild(statuses: [Status], gaps: [TimelineGap]) {
         let statusIDs = Set(statuses.map(\.id))
         state.unreadableItems.removeAll { statusIDs.contains($0.id) }
@@ -892,8 +892,8 @@ public final class TimelineStore {
         state.entries = result
     }
 
-    /// ギャップを新しい側の端の新しい順に並べ、範囲の重なるものを1つにまとめる。
-    /// まとめたギャップは、新しい側の端が最も新しいギャップのIDを引き継ぐ。そのギャップを新しい側から読んでいる途中でも、続けて縮められるため。
+    /// ギャップを新しい側の端の新しい順に並べ、範囲が重なるものを1つに統合する。
+    /// 統合後のギャップは、新しい側の端に最も新しいギャップのIDを引き継ぐ（新しい側からギャップ読み込み中でも継続して範囲を狭められるようにするため）。
     private static func merged(_ gaps: [TimelineGap]) -> [TimelineGap] {
         var result: [TimelineGap] = []
         for gap in gaps.sorted(by: { StatusID.isNewer($0.newerID, than: $1.newerID) }) {
@@ -910,7 +910,7 @@ public final class TimelineStore {
         state.lateArrivalPositions[id] ?? DisplayPosition(anchorID: id, sequence: 0)
     }
 
-    /// フィルターの「隠す」に一致した投稿か、ミュートしたハッシュタグの付いた投稿。
+    /// フィルターの「隠す」に一致した投稿、またはミュートしたハッシュタグ付きの投稿。
     private func isFilteredOut(_ status: Status, now: Date) -> Bool {
         hasExcludedTag(status) || filtering?.verdict(for: status, now: now).isHidden ?? false
     }
@@ -919,13 +919,13 @@ public final class TimelineStore {
         state.deletedIDs.contains(status.id) || status.reblog.map { state.deletedIDs.contains($0.id) } ?? false || isFromExcludedAccount(status)
     }
 
-    /// ミュートしたハッシュタグの付いた投稿か、そのブースト。自分の投稿は、サーバーのフィルターと同じく除かない（docs/filters.md）。
+    /// ミュートしたハッシュタグ付きの投稿またはそのブースト。自分の投稿はサーバーのフィルターと同様に除外しない（docs/filters.md）。
     private func hasExcludedTag(_ status: Status) -> Bool {
         guard !state.excludedTagKeys.isEmpty, status.displayed.account.id != filtering?.myAccountID else { return false }
         return state.excludedTagKeys.contains { status.hasTag(matching: $0) }
     }
 
-    /// ミュートかブロックした相手の投稿か、その人のブーストか、その人の投稿のブースト。
+    /// ミュートまたはブロックした相手の投稿、その人のブースト、またはその人の投稿のブースト。
     private func isFromExcludedAccount(_ status: Status) -> Bool {
         Self.isFrom(state.excludedAccountIDs, status)
     }
@@ -952,23 +952,23 @@ public final class TimelineStore {
         ids.compactMap(\.self).min { StatusID.isNewer($1, than: $0) }
     }
 
-    /// ページの中で最も新しいID。読めなかった投稿も含める。
+    /// ページ内で最も新しいID（読み取り不可投稿も含める）。
     private static func newestID(of page: TimelinePage) -> String? {
         page.ids.max { StatusID.isNewer($1, than: $0) }
     }
 
-    /// ページの中で最も古いID。読めなかった投稿も含める。
+    /// ページ内で最も古いID（読み取り不可投稿も含める）。
     private static func oldestID(of page: TimelinePage) -> String? {
         page.ids.min { StatusID.isNewer($1, than: $0) }
     }
 
-    /// 同じIDは1つにする。
+    /// 同じIDは1つにまとめる。
     private static func unique(_ items: [UnreadableItem]) -> [UnreadableItem] {
         var seen: Set<String> = []
         return items.filter { seen.insert($0.id).inserted }
     }
 
-    /// - Parameter adoptsFilterResults: ブーストを書き換えるときに、フィルターの結果も元の投稿の結果にそろえる。`Status.replacingReblog(with:adoptsFilterResults:)`を参照。
+    /// - Parameter adoptsFilterResults: ブーストを更新する際、フィルター結果も元の投稿に揃える。`Status.replacingReblog(with:adoptsFilterResults:)`を参照。
     static func updating(_ id: Status.ID, in status: Status, adoptsFilterResults: Bool = false, _ transform: (Status) -> Status) -> Status {
         if status.id == id { return transform(status) }
         if let reblog = status.reblog {
@@ -979,9 +979,9 @@ public final class TimelineStore {
         return updatingQuoted(id, in: status, transform)
     }
 
-    /// 引用元が`id`なら、引用元に`transform`を当てる。引用のカードから行ったお気に入りやブックマークの結果を、カードにも出すため。
-    /// 当てないと、カードは操作の前の状態のままになり、もう一度行うと取り消しではなく同じ操作をもう一度送る。
-    /// 引用元の中の引用はIDだけで届くため、1段だけ見る。
+    /// 引用元が`id`であれば引用元に`transform`を適用する。引用カード上から行ったお気に入りやブックマークの結果をカード表示にも反映するため。
+    /// 反映しないとカードは操作前の状態のままになり、再操作時に取り消しではなく同じ操作を再送信してしまう。
+    /// ネストした引用元はIDのみで届くため、1段のみ対象とする。
     static func updatingQuoted(_ id: Status.ID, in status: Status, _ transform: (Status) -> Status) -> Status {
         guard let quote = status.quote, let quoted = quote.quotedStatus, quoted.id == id else { return status }
         return status.replacingQuote(Quote(state: quote.rawState, quotedStatus: transform(quoted), quotedStatusID: quote.quotedStatusID))

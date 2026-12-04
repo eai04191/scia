@@ -2,7 +2,7 @@ import Foundation
 import SciaCore
 import UIKit
 
-/// プロフィールの頭に置く、アカウントの情報とタイムラインの切り替え（`ProfileHeaderView`）の状態。
+/// プロフィールの先頭に置く、アカウントの情報とタイムラインの切り替え（`ProfileHeaderView`）の状態。
 /// フォローの操作は、選択すると次の状態へ進めるだけにし、サーバーには送らない。
 enum ProfileHeaderCatalog {
     private typealias Fixtures = CatalogFixtures
@@ -15,7 +15,7 @@ enum ProfileHeaderCatalog {
         fields: [
             Account.Field(name: "Webサイト", value: "<a href=\"https://example.com\">example.com</a>", verifiedAt: .now),
             Account.Field(name: "場所", value: "東京"),
-            // サーバーが30字で縮めた形のURL。補足情報では全体を出して折り返し、確認済みのチェックマークは末尾に付く。
+            // サーバーが30字で省略した形のURL。補足情報では全体を出して折り返し、確認済みのチェックマークは末尾に付く。
             Account.Field(
                 name: "長いリンク",
                 value: "<a href=\"https://example.com/users/catalog/very/long/path/to/the/page\"><span class=\"invisible\">https://</span><span class=\"ellipsis\">example.com/users/catalog/very</span><span class=\"invisible\">/long/path/to/the/page</span></a>",
@@ -145,7 +145,7 @@ enum ProfileHeaderCatalog {
                 header(Fixtures.account(acct: "bright", header: Fixtures.imageURL(width: 1_500, height: 500, color: .white)), .notFollowing(locked: false), followedBy: true)
             },
             CatalogState(title: "ヘッダー画像なしで、承認制のアカウントにフォローされている") {
-                // ヘッダー画像を設定していないアカウントには透明な画像が返り、下地の色が見える。読めない画像を渡して、同じ見え方にする。
+                // ヘッダー画像を設定していないアカウントには透明な画像が返り、背景色が見える。読めない画像を渡して、同じ見え方にする。
                 header(Fixtures.account(acct: "locked", header: URL(string: "data:image/png;base64,"), locked: true), .notFollowing(locked: true), followedBy: true)
             },
             CatalogState(title: "フォローを変えている途中") { header(fullAccount, .following, isChangingFollow: true) },
@@ -272,7 +272,7 @@ enum ProfileHeaderCatalog {
         return stack
     }
 
-    /// 色とフォローの状態を選ぶ部品と、選んだ組み合わせのヘッダーの組。選び直すと、ヘッダーを作り直す。
+    /// 色とフォローの状態を選ぶコントロールと、選んだ組み合わせのヘッダーの組。選び直すと、ヘッダーを作り直す。
     private final class AccentPicker: UIStackView {
         private let colorControl = UISegmentedControl()
         private let stateControl = UISegmentedControl(items: ProfileHeaderCatalog.accentFollowStates.map(\.name))
@@ -318,7 +318,7 @@ enum ProfileHeaderCatalog {
         }
     }
 
-    /// ライトかダークに固定した下地に、カードの色を付けたヘッダーを置く。カタログの画面ではなく、下地にティントカラーを当てる。
+    /// ライトかダークに固定した背景に、カードの色を付けたヘッダーを置く。カタログの画面ではなく、背景にティントカラーを当てる。
     @MainActor
     private static func accentHeader(_ account: Account, followState: FollowState, style: UIUserInterfaceStyle) -> UIView {
         let backdrop = UIView()

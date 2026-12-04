@@ -1,32 +1,32 @@
-/// Translationフレームワークへ渡す、またTranslationフレームワークから受け取る、段落の部品。
+/// Translationフレームワークとの間でやり取りする段落の要素。
 public enum TranslationPart: Hashable, Sendable {
     case text(String)
-    /// 訳さずに残す部分。`id`で、訳文の中のどの部分が元のどれかを見分ける。受け取るときの文字には、前後に空白が付くことがある。
+    /// 翻訳せず保持する部分。`id`で訳文中のプレースホルダーと元の要素を対応付ける。返却される文字列の前後には空白が付加されることがある。
     case preserved(String, id: Int)
 }
 
 public enum StatusTranslationError: Error, Equatable {
-    /// 翻訳の言語モデルが入っていない。
+    /// 翻訳用の言語モデルがインストールされていない。
     case notInstalled
-    /// 残すはずの部分が訳文から欠けたか、段落にない部分が訳文に出た。
+    /// 保持すべき要素が訳文から欠落したか、元の段落にない要素が訳文に含まれていた。
     case preservedPartsChanged
 }
 
-/// `RichText`を段落ごとの翻訳の部品に分け、訳文から`RichText`に戻す。決まりはdocs/auto-translation.mdの「本文の扱い」にある。
+/// `RichText`を段落ごとの翻訳要素に分解し、訳文から`RichText`へ再構成する。仕様はdocs/auto-translation.mdの「本文の扱い」にある。
 struct RichTextTranslationPlan: Sendable {
-    /// 訳す段落の部品。
+    /// 翻訳対象の段落ごとの要素配列。
     let paragraphs: [[TranslationPart]]
-    /// 訳を併記するハッシュタグの、`#`を除いた名前。出てくる順で、同じ名前は1回だけ。
+    /// 訳を併記するハッシュタグ名（`#`を除く）。出現順で重複なし。
     let hashtags: [String]
 
     private let richText: RichText
-    /// `paragraphs`のそれぞれが、`richText`の何番目の段落か。
+    /// `paragraphs`の各要素に対応する`richText`内の段落インデックス。
     private let blockIndices: [Int]
     private let preserved: [Int: RichText.Inline]
-    /// Translationフレームワークへ渡した、残す部分の文字。
+    /// Translationフレームワークへ渡した、保持部分の元の文字列。
     private let originalTexts: [Int: String]
 
-    /// 訳す段落もハッシュタグもなければnil。
+    /// 翻訳対象の段落もハッシュタグもなければnil。
     init?(_ richText: RichText) {
         var hashtags: [String] = []
         var paragraphs: [[TranslationPart]] = []
@@ -79,8 +79,8 @@ struct RichTextTranslationPlan: Sendable {
         self.richText = richText
     }
 
-    /// 訳文を当てた本文を返す。`translated`は`paragraphs`と同じ順と数。残す部分が欠けたり、段落にない部分が出たりしていれば投げる。
-    /// `hashtagSuffixes`は、ハッシュタグの名前ごとの、後ろに併記する文字。
+    /// 訳文を適用した`RichText`を返す。`translated`は`paragraphs`と同じ順序・要素数である必要がある。保持要素が欠落している場合や、段落に存在しない要素が含まれている場合はエラーを投げる。
+    /// `hashtagSuffixes`は、ハッシュタグ名ごとの末尾に併記する文字列。
     func applying(_ translated: [[TranslationPart]], hashtagSuffixes: [String: String] = [:]) throws -> RichText {
         guard translated.count == paragraphs.count else { throw StatusTranslationError.preservedPartsChanged }
         var result = richText
@@ -90,7 +90,7 @@ struct RichTextTranslationPlan: Sendable {
         }
         for (position, blockIndex) in blockIndices.enumerated() {
             let expected = paragraphs[position].compactMap(Self.preservedID)
-            // 訳文が残す部分を補って繰り返すことはある（「Bing's」を「Bingの#index」と訳すなど）ので、数は見ない。
+            // 訳文側で保持要素が補われて繰り返されることがある（「Bing's」を「Bingの#index」と訳す等）ため、個数の一致までは検証しない。
             guard Set(translated[position].compactMap(Self.preservedID)) == Set(expected) else {
                 throw StatusTranslationError.preservedPartsChanged
             }
@@ -103,8 +103,8 @@ struct RichTextTranslationPlan: Sendable {
         return result
     }
 
-    /// 併記する訳を、ハッシュタグの後ろに、同じ開く先の別のインラインで足す。訳は原文ではないので、翻訳先の言語の字形で描かせるため。
-    /// 書式で分かれた1つのハッシュタグには、最後のインラインの後ろにだけ足す。インラインのコードの中のハッシュタグには足さない。
+    /// 併記する訳を、ハッシュタグの後ろに同一リンク先の別インライン要素として追加する。訳は原文ではないため、翻訳先言語のグリフで描画させるためである。
+    /// 装飾等で複数インラインに分かれた1つのハッシュタグには、最後のインラインの後ろにだけ追加する。インラインコード内のハッシュタグには追加しない。
     private static func appendingSuffixes(_ suffixes: [String: String], to inlines: [RichText.Inline]) -> [RichText.Inline] {
         inlines.indices.flatMap { index -> [RichText.Inline] in
             guard case .link(_, .hashtag(let name, let url), let style, _) = inlines[index], !style.contains(.code), let suffix = suffixes[name] else { return [inlines[index]] }
@@ -125,7 +125,7 @@ struct RichTextTranslationPlan: Sendable {
         text.prefix(while: \.isWhitespace)
     }
 
-    /// 文字がすべて空白なら、`leadingWhitespace`と二重に数えないよう、空にする。
+    /// 文字列がすべて空白なら、`leadingWhitespace`と二重カウントしないよう空文字にする。
     private static func trailingWhitespace(_ text: String) -> Substring {
         guard text.contains(where: { !$0.isWhitespace }) else { return "" }
         return text[text.index(after: text.lastIndex(where: { !$0.isWhitespace }) ?? text.startIndex)...]
@@ -142,7 +142,7 @@ struct RichTextTranslationPlan: Sendable {
             case .text(let text):
                 builder.append(text: text)
             case .preserved(let text, let id):
-                // Translationフレームワークは、残す部分の文字の端に、訳文との境目の空白を足して返すことがある。部分そのものは元のものに戻し、足された空白だけを受け取る。
+                // Translationフレームワークは保持部分の文字列の端に訳文との区切り用空白を付加して返すことがある。要素自体は元のものに戻し、付加された空白だけを取り込む。
                 let original = originalTexts[id] ?? ""
                 builder.append(text: String(Self.leadingWhitespace(text).dropLast(Self.leadingWhitespace(original).count)))
                 if let inline = preserved[id] {
@@ -155,7 +155,7 @@ struct RichTextTranslationPlan: Sendable {
     }
 }
 
-/// 訳文の文字と残す部分を、インラインに並べる。改行は、続けていくつあっても1つの`lineBreak`にする。
+/// 訳文テキストと保持要素をインライン要素の配列へ組み立てる。連続する改行は1つの`lineBreak`にまとめる。
 private struct InlineBuilder {
     private(set) var inlines: [RichText.Inline] = []
     private var pendsLineBreak = false
@@ -182,7 +182,7 @@ private struct InlineBuilder {
     private mutating func appendLine(_ line: String) {
         guard !line.isEmpty else { return }
         flushLineBreak()
-        // 残した部分にはつながない。書式が後ろの訳文に移るため。
+        // 保持要素には連結しない。書式が後続の訳文へ引き継がれてしまうため。
         if case .text(let last, [])? = inlines.last {
             inlines[inlines.count - 1] = .text(last + line, [])
         } else {

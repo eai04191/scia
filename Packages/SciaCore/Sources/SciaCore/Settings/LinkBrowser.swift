@@ -4,7 +4,7 @@ public import Foundation
 public enum LinkBrowser: String, CaseIterable, Sendable {
     /// 既定のブラウザ（ふつうはSafari）に切り替えて開く。
     case external
-    /// アプリの中に、Safariの画面をシートで重ねて開く。アプリは手前にいたままなので、読んでいる間もストリーミングが流れ続ける。
+    /// アプリの中に、Safariの画面をシートで重ねて開く。アプリはフォアグラウンドのままなので、読んでいる間もストリーミングが流れ続ける。
     case inApp
     /// アプリの中に、Safariの画面を全画面で重ねて開く。右から入り、左端から右へのスワイプで閉じる。
     case inAppFullScreen

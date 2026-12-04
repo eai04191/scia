@@ -1,7 +1,7 @@
 /// 「外観」の「通知」の項目のリスト。値は「外観」の「投稿」と同じく`AppSettings`が持ち、範囲の決め方も`AppearanceCatalog`に揃える。
 ///
-/// 通知のタイムラインに出るメンションなどの投稿は投稿として扱い、投稿の部品は「外観」の「投稿」で決める。ここには、通知のために足す部品
-/// （誰が何をしたかの行、種類のアイコン、まとめた通知のアバター、お気に入りやブーストで再掲する投稿の縮めた形）だけを置く。
+/// 通知タイムラインに表示されるメンションなどの投稿は通常の投稿として扱い、投稿のコンポーネントは「外観」の「投稿」で決める。ここには通知固有のコンポーネント
+/// （誰が何をしたかの行、種類のアイコン、まとめた通知のアバター、お気に入りやブーストで再掲する投稿の簡略表示）だけを置く。
 /// アバターの列の幅は「外観」の「投稿」に従う。行の余白は、通知の行の値で決める。
 /// 文字の大きさは、投稿の本文の文字との差で決める。
 public enum NotificationAppearanceCatalog {
@@ -33,7 +33,7 @@ public enum NotificationAppearanceCatalog {
 
     /// 通知の種類を示すアイコンの大きさ。文字と同じく本文との差で持ち、iPhoneの文字サイズで一緒に大きくなる。メンションなどの通知のコンテキストのアイコンも同じ大きさにする。
     public static let symbolText = AppearanceValue(id: "notification.text.symbol", title: "大きさ", range: -40...40, step: 1, defaultValue: 2, unit: .textOffset)
-    /// 通知の種類を示すアイコンと、文字の列のあいだ。アイコンはアバターの列の右端に揃えず、文字の列からこの幅だけ離して置く。
+    /// 通知の種類を示すアイコンとテキスト列の間隔。アイコンはアバター列の右端に揃えず、テキスト列からこの幅だけ離して配置する。
     /// メンションなどの通知のコンテキストのアイコンも同じ幅で置き、通知のタイムラインのアイコンを縦に揃える。
     public static let symbolSpacing = AppearanceValue(id: "notification.symbolSpacing", title: "文字の列との間隔", range: 0...100, step: 1, spacing: .s1)
 
@@ -43,7 +43,7 @@ public enum NotificationAppearanceCatalog {
     /// 1列に並べるサムネイル同士のgap。
     public static let quotedThumbnailSpacing = AppearanceValue(id: "notification.quotedThumbnailSpacing", title: "サムネイル同士の間隔", range: 0...100, step: 1, spacing: .s1)
 
-    /// 通知の行の上から下への並びで並べる。IDは`scia://settings/notification-appearance/<ID>`でグループの画面を開くときの名前。
+    /// 通知の行の上から下への順で並べる。IDは`scia://settings/notification-appearance/<ID>`でグループの画面を開くときの名前。
     /// テキストの項目は`AppearanceTexts`の宣言から作り、ここには持たない。
     public static let groups: [AppearanceGroup] = [
         AppearanceGroup(id: "group", title: "まとめた通知", values: [groupAvatarSize, groupAvatarSpacing]),

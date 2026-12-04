@@ -1,18 +1,18 @@
 import SciaCore
 import UIKit
 
-/// 絵文字のパレットのカスタム絵文字のメニューが使う、セッションの部品。パレットを出す画面を作るところで入れる。
+/// 絵文字パレットのカスタム絵文字メニューが使うセッション依存のコンポーネント。パレットを出す画面を作るときに渡す。
 @MainActor
 struct EmojiPaletteMenuContext {
-    /// コピーしたことと、ダウンロードの進み具合を知らせる先。
+    /// コピー完了やダウンロードの進捗を通知する先。
     var notices: NoticeCenter?
-    /// 共有と写真への保存で、ファイルを落として渡す。nilなら2つの項目を出さない。
+    /// 共有と写真への保存のためにファイルをダウンロードして渡す。nilなら2つの項目を出さない。
     var transfers: MediaTransferCenter?
     /// 開く項目で、ファイルのURLを開く。nilなら開く項目を出さない。
     var openURL: (@MainActor (URL, LinkBrowser) -> Void)?
 }
 
-/// 絵文字のパレットでカスタム絵文字を長押ししたときに、カスタム絵文字のメニューを組み、選択された項目を行う。決まりはdocs/menus.mdの「カスタム絵文字のメニュー」にある。
+/// 絵文字パレットでカスタム絵文字を長押ししたときに、カスタム絵文字のメニューを組み立て、選択された項目を実行する。決まりはdocs/menus.mdの「カスタム絵文字のメニュー」にある。
 @MainActor
 struct EmojiPaletteMenu {
     let context: EmojiPaletteMenuContext
@@ -72,7 +72,7 @@ struct EmojiPaletteMenu {
     }
 
     /// シートの上にビューアを重ねる。絵文字は選ぶ前に見ているので、閉じたらパレットに戻す。
-    /// 持ち上げた絵はメニューと一緒に消えていて起点にできないため、投稿のメニューのカスタム絵文字と同じく、画像を動かさずに薄くして開く。
+    /// 持ち上げた画像はメニューと一緒に消えていて起点にできないため、投稿メニューのカスタム絵文字と同じく、画像を動かさずにフェードして開く。
     private func open(_ emoji: ServerEmoji, from presenter: UIViewController, closing palette: EmojiPaletteView) {
         let openURL = context.openURL.map { openURL in
             { @MainActor [weak palette] (url: URL, browser: LinkBrowser) in

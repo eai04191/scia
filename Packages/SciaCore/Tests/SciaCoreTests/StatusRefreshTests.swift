@@ -403,7 +403,7 @@ struct StatusRefreshTests {
         #expect(shown.adoptingRefreshed(of: Self.status("1", card: card)).card == card)
     }
 
-    /// 取り直している間に編集が届いていたら、取り直したのは編集の前の版なので、そのカードは付けない。
+    /// 取り直している間に編集が届いていたら、取り直したのは編集前のバージョンなので、そのカードは付けない。
     @Test func ignoresCardOfOlderVersion() throws {
         let card = try Self.card()
         let edited = Status(

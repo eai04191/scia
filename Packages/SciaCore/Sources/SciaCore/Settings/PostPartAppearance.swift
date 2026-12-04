@@ -1,11 +1,11 @@
-/// 投稿の行の部品ごとの、読む外観の項目。投稿の行を組むコードは、部品ごとにこの型だけを受け取って読む。
-/// 「外観」の「投稿」の部品の画面に並べる項目は、ここで読む項目から求める（docs/appearance.mdの「設定の画面の作り方」）。
-/// 並び順は、画面の中の並び順（文字のセクション、選んで決める項目、数値の項目のそれぞれの中で、読んだ順）になる。
+/// 投稿行の各パーツが参照する外観項目。投稿行を組み立てるコードはパーツごとにこの型のみを受け取って参照する。
+/// 「外観」の「投稿」の各パーツ画面に並べる項目は、ここで参照する項目から求める（docs/appearance.mdの「設定の画面の作り方」）。
+/// 項目の表示順は画面内の並び順（テキストセクション、選択項目、数値項目の各グループ内で参照した順）になる。
 public enum PostPartAppearance {
     public typealias C = AppearanceCatalog
     public typealias T = AppearanceTexts
 
-    /// 部品の、読む型。
+    /// パーツが参照する設定型。
     public static func reads(of part: PostLayoutPart) -> any AppearanceReads.Type {
         switch part {
         case .contextSymbol: ContextSymbol.self
@@ -33,7 +33,7 @@ public enum PostPartAppearance {
         }
     }
 
-    /// 部品に結び付かない分類の、読む型。
+    /// 個別パーツに紐付かないグループが参照する設定型。
     public static func reads(ofGroup id: AppearanceGroup.ID) -> (any AppearanceReads.Type)? {
         switch id {
         case "row": Row.self
@@ -42,7 +42,7 @@ public enum PostPartAppearance {
         }
     }
 
-    /// 行の余白と区切り線。人の行も、行の余白はこれに従う（docs/appearance.mdの「「外観」の「通知」」）。
+    /// 行の余白と区切り線。ユーザー行の余白もこれに従う（docs/appearance.mdの「「外観」の「通知」」）。
     public struct Row: AppearanceReads {
         public let showsSeparators: Bool
         public let paddingTop: Double
@@ -53,7 +53,7 @@ public enum PostPartAppearance {
             self.init(s, showsSeparators: s.choice(\.showsSeparators, at: .part(.separatorLine)))
         }
 
-        /// 余白だけを読む。人の行のように、行の余白だけに従うときに使う。
+        /// 余白のみを参照する。ユーザー行のように行余白だけに従うときに使う。
         public init(paddingOnly s: AppearanceSource) {
             self.init(s, showsSeparators: true)
         }
@@ -176,7 +176,7 @@ public enum PostPartAppearance {
             symbolSize = s.value(C.visibilityText, at: .firstOf([.part(.visibilitySymbol), .part(.timeSlot)]))
         }
 
-        /// `visibility`の投稿に、公開範囲のアイコンを出すか。サーバー独自の公開範囲は、いつも出す（`AppearanceChoices.showsVisibilitySymbol(for:)`と同じ）。
+        /// `visibility`の投稿に公開範囲アイコンを表示するか。サーバー独自の公開範囲は常に表示する（`AppearanceChoices.showsVisibilitySymbol(for:)`と同様）。
         public func shows(for visibility: Status.Visibility) -> Bool {
             VisibilitySymbolSwitch(visibility).map { shows[$0] ?? true } ?? true
         }
@@ -194,7 +194,7 @@ public enum PostPartAppearance {
             markSymbol = s.choice(\.editedMarkSymbol, at: .firstOf([.part(.editedMark), .part(.timeSlot)]))
         }
 
-        /// 今の編集済みのアイコン。
+        /// 現在の編集済みマーク。
         public var mark: EditedMark {
             switch style {
             case .text: .text(markText)
@@ -324,7 +324,7 @@ public enum PostPartAppearance {
         }
     }
 
-    /// カードの中の外観は「外観」の「引用」で決めるので、投稿の部品としては読まない。
+    /// 引用カード内の外観は「外観」の「引用」で設定するため、投稿パーツ側では参照しない。
     public struct Quote: AppearanceReads {
         public init(_ s: AppearanceSource) {}
     }
@@ -361,7 +361,7 @@ public enum PostPartAppearance {
         public let showsCounts: Bool
         public let iconSize: Double
         public let padding: Double
-        /// したお気に入りのボタンは、光と同じ色で描く（docs/post-action-bar.md）。
+        /// お気に入り済み状態のボタンは、光と同じ色で描画する（docs/post-action-bar.md）。
         public let lightFavouriteColor: ReactionGlowLightFavouriteColor
         public let counts: TextAppearance
         public init(_ s: AppearanceSource) {
@@ -382,7 +382,7 @@ public enum PostPartAppearance {
     }
 }
 
-/// 投稿の行を組むときに読む、部品ごとと分類ごとの読む型。行を組むコードは、ここから部品の読む型を取り、項目をほかの口から読まない。
+/// 投稿行を組み立てるときに参照する、パーツごと・グループごとの設定型。行の組み立てコードはここからパーツごとの設定型を受け取り、他の経路から直接項目を参照しない。
 @MainActor
 public struct PostRowAppearance {
     public typealias P = PostPartAppearance
@@ -409,7 +409,7 @@ public struct PostRowAppearance {
     public let filterNote: P.FilterNote
     public let actionBar: P.ActionBar
     public let translationMark: P.TranslationMark
-    /// アニメーションするカスタム絵文字を動かす部品。部品の読むテキストのどれかが動かすなら動かす。引用のカードの中は、`QuoteRowAppearance`が決める。
+    /// アニメーションするカスタム絵文字を再生するパーツ集合。パーツが参照するテキスト項目のいずれかが再生設定なら再生する。引用カード内は`QuoteRowAppearance`で決定する。
     public let animatedEmojiParts: Set<PostLayoutPart>
 
     public init(_ s: AppearanceSource) {

@@ -1,14 +1,14 @@
 import Foundation
 
-/// プリセットより前の版が端末に1つずつ持っていた設定を、プリセットに移す（docs/preset.mdの「前の版からの移行」）。
-/// プリセットをまだ持っていない端末で、前の版のキーが1つでもあれば、標準を親にした「移行した設定」を作ってアプリのプリセットにし、標準と違う値だけを書く。移したキーは消す。
+/// プリセット導入前のバージョンが端末に個別に保存していた設定を、プリセットへ移行する（docs/preset.mdの「前のバージョンからの移行」）。
+/// プリセットをまだ持っていない端末で、旧バージョンのキーが1つでも存在すれば、標準を親にした「移行した設定」を作成してアプリのプリセットとし、標準と異なる値のみを書き込む。移行したキーは削除する。
 @MainActor
 enum LegacySettingsMigration {
     static func migrate(into app: AppSettings, defaults: UserDefaults) {
         guard defaults.object(forKey: presetsKey) == nil, defaults.object(forKey: SettingsDocumentStorage.key) == nil, Keys.all.contains(where: { defaults.object(forKey: $0) != nil }) else { return }
-        // 値を1つ書くたびにプリセットを保存するので、途中で終わると、次の起動ではプリセットがあって移行を飛ばし、残りの値が移らない。
-        // そのため、保存しない一時の保存先で値を揃えてから、プリセットを1回で書く。
-        // 一時の保存先は、同時に移す別の保存先（並べて走るテスト）と重ならないよう、保存先ごとに分ける。
+        // 値を1つ書き込むたびにプリセットが保存されるため、途中で中断すると次回起動時にプリセットが存在して移行がスキップされ、残りの値が移行されなくなる。
+        // そのため、一時的な保存先で値をすべて設定してから、プリセットを1回で書き込む。
+        // 一時保存先は、並列実行されるテストで他の保存先と競合しないよう、ストアごとに分離する。
         let suite = "\(scratchSuitePrefix).\(UInt(bitPattern: ObjectIdentifier(app.store).hashValue))"
         guard let scratch = UserDefaults(suiteName: suite) else { return }
         scratch.removePersistentDomain(forName: suite)
@@ -32,7 +32,7 @@ enum LegacySettingsMigration {
     private static let presetsKey = "settings.presets"
     private static let scratchSuitePrefix = "net.mizle.scia.legacySettingsMigration"
 
-    // 1項目ずつ、前の版の読み方で読み、標準と違えば書く。
+    // 1項目ずつ旧バージョンの形式で読み込み、標準と異なれば書き込む。
     // swiftlint:disable:next function_body_length
     private static func write(_ old: Reader, into settings: AppSettings) {
         settings.migrate(\.usesOriginalThumbnailsOnExpensiveNetwork, old.bool(Keys.usesOriginalThumbnailsOnExpensiveNetwork))
@@ -96,7 +96,7 @@ enum LegacySettingsMigration {
         }
     }
 
-    /// 前の版の値を、前の版と同じ型で読む。持っていないか読めない値はnil。
+    /// 旧バージョンの値を当時と同じ型で読み込む。未保存または読み込めない場合はnil。
     private struct Reader {
         let defaults: UserDefaults
 
@@ -118,7 +118,7 @@ enum LegacySettingsMigration {
         }
     }
 
-    /// 前の版のキー。今の版も同じキーで端末に持つ値（訳す言語、翻訳モード、自動翻訳しないユーザー、プロフィールの絞り込み、肌の色、タブのメニューの「カスタマイズ」）は、移さず、消さない。
+    /// 旧バージョンのキー。現行バージョンでも同じキーで端末に保持する値（翻訳対象言語、翻訳モード、自動翻訳の除外ユーザー、プロフィールの絞り込み、絵文字の肌の色、タブメニューの「カスタマイズ」）は移行せず削除もしない。
     private enum Keys {
         static let usesOriginalThumbnailsOnExpensiveNetwork = "settings.usesOriginalThumbnailsOnExpensiveNetwork"
         static let ignoresUselessAltText = "settings.ignoresUselessAltText"
@@ -188,7 +188,7 @@ enum LegacySettingsMigration {
 }
 
 extension AppSettings {
-    /// 前の版の値を、標準と違うときだけ書く。標準と同じ値まで書くと、変えていない項目まで「変えた項目」になるため。
+    /// 旧バージョンの値を、標準と異なる場合のみ書き込む。標準と同じ値まで書き込むと、未変更の項目まで「変更済み」扱いになるため。
     fileprivate func migrate<Value: Equatable>(_ keyPath: ReferenceWritableKeyPath<AppSettings, Value>, _ value: Value?) {
         guard let value, self[keyPath: keyPath] != value else { return }
         self[keyPath: keyPath] = value

@@ -1,12 +1,12 @@
 import Foundation
 internal import SwiftProtobuf
 
-/// 保存先のドキュメントのフィールドと、`SettingsStore`が持つ値を行き来する（docs/settings-storage.md）。
-/// 保存の形に書くときは、前に保存していたもののうち、このバージョンが知らないフィールドと読めなかった値を残す。
+/// 永続化ドキュメントのフィールドと`SettingsStore`の値を相互変換する（docs/settings-storage.md）。
+/// 保存形式へシリアライズする際は、前回の保存データのうち現バージョンで未知のフィールドや読み込めなかった値を保持する。
 enum SettingsDocumentFields {
     // MARK: カスタム絵文字の表示のルール
 
-    /// 知らない描き方のルールと、URLとして読めないルールは読まない。
+    /// 未知の表示方法を持つルールと、URLとしてパースできないルールは読み込まない。
     static func customEmojiDisplayRules(_ stored: [Scia_Settings_V1_CustomEmojiDisplayRule]) -> [CustomEmojiDisplayRule] {
         stored.compactMap { rule in
             guard let display = CustomEmojiDisplay(rawValue: rule.display), let url = URL(string: rule.url), let staticURL = URL(string: rule.staticURL) else { return nil }
@@ -14,7 +14,7 @@ enum SettingsDocumentFields {
         }
     }
 
-    /// 知らない描き方のルールの絵文字。URLとして読めないルールは出さない。
+    /// 未知の表示方法を持つルールの絵文字一覧。URLとしてパースできないルールは含めない。
     static func unavailableCustomEmojis(_ stored: [Scia_Settings_V1_CustomEmojiDisplayRule]) -> [CustomEmoji] {
         stored.compactMap { rule in
             guard CustomEmojiDisplay(rawValue: rule.display) == nil, let url = URL(string: rule.url), let staticURL = URL(string: rule.staticURL) else { return nil }
@@ -22,7 +22,7 @@ enum SettingsDocumentFields {
         }
     }
 
-    /// 読まなかったルールは、同じ絵文字のルールを選び直していなければ残す。
+    /// 読み込めなかったルールは、同一絵文字のルールが再設定されていない限り保持する。
     static func stored(_ rules: [CustomEmojiDisplayRule], previous: [Scia_Settings_V1_CustomEmojiDisplayRule]) -> [Scia_Settings_V1_CustomEmojiDisplayRule] {
         func id(_ rule: Scia_Settings_V1_CustomEmojiDisplayRule) -> CustomEmojiID {
             CustomEmojiID(shortcode: rule.shortcode, domain: rule.domain)
@@ -45,7 +45,7 @@ enum SettingsDocumentFields {
 
     // MARK: ユーザーの表示のルール
 
-    /// 知らないフィールドだけを残したルール（`stored(_:previous:)`）は、知っている値がないので読まない。
+    /// 未知のフィールドのみを残したルール（`stored(_:previous:)`）は、解釈可能な値がないため読み込まない。
     static func userDisplayRules(_ stored: [String: Scia_Settings_V1_UserDisplayRule]) -> [String: UserDisplayRule] {
         stored.compactMapValues { rule in
             let read = UserDisplayRule(name: rule.hasName ? rule.name : nil, avatarFile: rule.hasAvatarFile ? rule.avatarFile : nil, stopsAnimation: rule.stopsAnimation)
@@ -53,7 +53,7 @@ enum SettingsDocumentFields {
         }
     }
 
-    /// ルールを外しても、このバージョンが知らないフィールドを持つルールは、知っているフィールドだけを消して残す。
+    /// ルールを削除しても、現バージョンで未知のフィールドを含む場合は、既知のフィールドのみをクリアして残す。
     static func stored(_ rules: [String: UserDisplayRule], previous: [String: Scia_Settings_V1_UserDisplayRule]) -> [String: Scia_Settings_V1_UserDisplayRule] {
         let removed = previous.filter { rules[$0.key] == nil && !$0.value.unknownFields.data.isEmpty }.mapValues { rule in
             var cleared = rule
@@ -71,10 +71,10 @@ enum SettingsDocumentFields {
         }
     }
 
-    // MARK: 前の版の保存先
+    // MARK: 旧バージョンの保存先
 
-    /// 保存先のドキュメントを持たない端末の、前の版が保存したキーから作る。保存するのは、どれかの値を変えたとき。
-    /// 前の版のキーは消さない。このドキュメントを読まない、さらに前のビルドに戻したときに読めるため。
+    /// 永続化ドキュメントを持たない端末向けに、旧バージョンが保存したキーからドキュメントを構築する。実際に保存されるのはいずれかの値が変更されたとき。
+    /// 旧バージョンのキーは削除しない（このドキュメント形式に対応していないさらに古いビルドへダウングレードした際にも読み込めるようにするため）。
     static func legacyDocument(in defaults: UserDefaults) -> Scia_Settings_V1_SettingsDocument {
         var document = Scia_Settings_V1_SettingsDocument()
         document.presets = (defaults.data(forKey: LegacyKeys.presets).flatMap(PresetLibrary.init(legacyJSON:)) ?? PresetLibrary()).message
@@ -100,7 +100,7 @@ enum SettingsDocumentFields {
         return document
     }
 
-    /// 前の版が保存したキー。
+    /// 旧バージョンが保存していたキー。
     enum LegacyKeys {
         static let presets = "settings.presets"
         static let userDisplayRules = "settings.userDisplayRules"
@@ -110,7 +110,7 @@ enum SettingsDocumentFields {
         static let customEmojiDisplayRules = "settings.customEmojiDisplayRules"
         static let emojiSkinTone = "settings.emojiSkinTone"
         static let showsTabMenuCustomize = "settings.showsTabMenuCustomize"
-        /// `AccountScopedDefaults`で、アカウントごとのキーにする名前。
+        /// `AccountScopedDefaults`でアカウント別キーの生成に使うベース名。
         static let tabLayout = "tabLayout"
     }
 }

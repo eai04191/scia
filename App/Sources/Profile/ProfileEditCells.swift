@@ -75,7 +75,7 @@ final class ProfileEditTextView: GlyphLanguageTextView, ProfileEditInput {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// 文字を外から入れたときは、入力欄の変更のコールバックが来ないので、入れたあとに呼ぶ。
+    /// 外部からテキストを設定したときは入力変更のコールバックが来ないため、設定後に呼ぶ。
     func updatePlaceholder() {
         placeholderLabel.isHidden = !text.isEmpty
     }
@@ -189,7 +189,7 @@ final class ProfileEditFieldCell: UITableViewCell, UITextFieldDelegate {
         nameField.becomeFirstResponder()
     }
 
-    /// 内容の欄にキーボードを出し、その欄を返す。
+    /// 内容の入力欄にフォーカスを当ててキーボードを出し、その入力欄を返す。
     @discardableResult
     func focusValue() -> ProfileEditTextField {
         valueField.becomeFirstResponder()
@@ -229,7 +229,7 @@ final class ProfileEditFieldCell: UITableViewCell, UITextFieldDelegate {
     }
 }
 
-/// 区切りの見出し。小さい文字で出す。
+/// セクションの見出し。小さい文字で表示する。
 final class ProfileEditHeader: UITableViewHeaderFooterView {
     static let reuseIdentifier = "ProfileEditHeader"
     private let label = UILabel()
@@ -262,8 +262,8 @@ final class ProfileEditHeader: UITableViewHeaderFooterView {
     }
 }
 
-/// 区切りの下に出す文字数と、問題の文言。右に寄せ、上限を超えたら赤くする。
-/// 余白は表が決める`contentView`の余白に合わせる。ただの`UIView`で余白を決めると、表が高さを測るときと置いたときで幅が変わり、折り返した文言が切れた。
+/// セクションの下に出す文字数とエラー文言。右寄せにし、上限を超えたら赤くする。
+/// 余白はテーブルビューが決める`contentView`の余白に合わせる。通常の`UIView`で余白を決めると、高さ計測時と配置時で幅が変わり、折り返した文言が切れるため。
 final class ProfileEditFooter: UITableViewHeaderFooterView {
     private let label = UILabel()
 
@@ -283,7 +283,7 @@ final class ProfileEditFooter: UITableViewHeaderFooterView {
         ])
     }
 
-    /// 今の幅で、文字に要る高さ。文字を変えたあとに、表の行の高さを測り直すかを決めるのに使う。
+    /// 現在の幅でテキストに必要な高さ。文字を変えたあとに、テーブルビューの高さを再計算するかの判断に使う。
     var fittingHeight: CGFloat {
         let width = label.bounds.width
         guard width > 0 else { return 0 }
@@ -311,7 +311,7 @@ final class ProfileEditImagesCell: UITableViewCell {
     var onPick: (ProfileImage) -> Void = { _ in }
     var onRemove: (ProfileImage) -> Void = { _ in }
     var onRevert: (ProfileImage) -> Void = { _ in }
-    /// ヘッダー画像の枠の高さが変わった。表に行の高さを測り直させる。後から届いた画像で変わったときは、`true`を渡す。動きでつなぐため。
+    /// ヘッダー画像の表示領域の高さが変わったときのコールバック。テーブルビューに行の高さを再計算させる。後から届いた画像で変わったときは、アニメーション付きで変化させるため`true`を渡す。
     var onHeightChange: (_ animated: Bool) -> Void = { _ in }
 
     private let headerButton = UIButton(type: .custom)
@@ -319,7 +319,7 @@ final class ProfileEditImagesCell: UITableViewCell {
     private let avatarButton = UIButton(type: .custom)
     private let avatarImageView = UIImageView()
     private let avatarRing = UIView()
-    /// ヘッダー画像の枠の高さ（幅に対する比）。見せている画像の比率に合わせる。
+    /// ヘッダー画像の高さ制約（幅に対する比率）。表示している画像のアスペクト比に合わせる。
     private var headerHeight: NSLayoutConstraint?
     private var originals: [ProfileImage: UIImage] = [:]
     private var loadTasks: [Task<Void, Never>] = []
@@ -405,8 +405,8 @@ final class ProfileEditImagesCell: UITableViewCell {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// ヘッダー画像の枠の、幅に対する高さ。画像の比率で見せ、3:1より横に長いものと3:2より縦に長いものは、その比率で切って見せる。
-    /// 画像がなければ、Sciaが勧める3:2の枠を見せる。
+    /// ヘッダー画像表示領域の、幅に対する高さの比率。画像のアスペクト比で表示し、3:1より横長のものと3:2より縦長のものはその比率でクリップする。
+    /// 画像がなければ、Sciaが推奨する3:2の比率で表示する。
     private static func headerHeightRatio(of image: UIImage?) -> CGFloat {
         let standard = 1 / CGFloat(ProfileImageCrop.HeaderAspect.standard.ratio)
         guard let image, image.size.width > 0 else { return standard }
@@ -423,7 +423,7 @@ final class ProfileEditImagesCell: UITableViewCell {
         return badge
     }
 
-    /// 今の画像を読み込む。端末に読み込み済みの画像は、すぐ出す。同じ画像で呼び直したときは、再読み込みしない。
+    /// 現在の画像を読み込む。キャッシュ済みの画像はすぐ表示する。同じ画像URLで再呼び出しされたときは再読み込みしない。
     func apply(account: Account, mediaImages: MediaImageStore<UIImage>, avatarShape: AvatarShape) {
         self.avatarShape = avatarShape
         let scale = max(traitCollection.displayScale, 2)
@@ -459,7 +459,7 @@ final class ProfileEditImagesCell: UITableViewCell {
         refresh()
     }
 
-    /// 読み込んでいる画像が届くのを、`timeout`まで待つ。表を出す前に呼び、出したあとにアバターが人のアイコンから1コマで替わるのを避ける。
+    /// 読み込み中の画像が届くのを`timeout`まで待つ。テーブルを表示する前に呼び、表示後にアバターがプレースホルダーアイコンからアニメーションなしで急に切り替わるのを避ける。
     func waitForImages(within timeout: Duration, clock: any Clock<Duration>) async {
         guard !pendingImages.isEmpty, timeout > .zero else { return }
         finishWaitingForImages()
@@ -480,10 +480,10 @@ final class ProfileEditImagesCell: UITableViewCell {
         imagesWaiter = nil
     }
 
-    /// 後から届いた画像を入れ替えるクロスフェードの時間。0なら切り替える。
+    /// 後から届いた画像へ切り替えるクロスフェードの時間。0なら即座に切り替える。
     var imageFadeDuration: TimeInterval = 0
     private var requestedURLs: [URL?]?
-    /// アバターに出している画像。人のアイコンを出しているときはnil。
+    /// アバターに表示している画像。デフォルトの人物アイコンを表示しているときはnil。
     private var shownAvatar: UIImage?
     /// まだ届いていない画像。
     private var pendingImages: Set<ProfileImage> = []
@@ -498,7 +498,7 @@ final class ProfileEditImagesCell: UITableViewCell {
         refresh()
     }
 
-    /// - Parameter fadesImages: 後から届いた画像を、前の見え方からクロスフェードで入れる。ヘッダー画像の枠の高さが変わるときは、表に動きで測り直させる。
+    /// - Parameter fadesImages: 後から届いた画像を、前の表示からクロスフェードで入れるかどうか。ヘッダー画像の高さが変わるときは、テーブルビューにアニメーション付きで再計算させる。
     private func refresh(fadesImages: Bool = false) {
         guard let shown else { return }
         let fades = fadesImages && imageFadeDuration > 0 && window != nil
@@ -508,8 +508,8 @@ final class ProfileEditImagesCell: UITableViewCell {
         avatarRing.layer.cornerCurve = .continuous
         let avatar = image(for: .avatar, change: shown.avatar, replaced: shown.replaced, has: shown.hasAvatar)
         let header = image(for: .header, change: shown.header, replaced: shown.replaced, has: shown.hasHeader)
-        // 見え方が変わるビューにだけクロスフェードをかける。アバターとヘッダー画像はほぼ同時に届くことがあり、
-        // 変わらないビューにかけ直すと、進んでいる途中のクロスフェードが新しい画像同士の遷移に置き換わり、1コマで替わって見えるため。
+        // 表示が変わるビューにだけクロスフェードをかける。アバターとヘッダー画像はほぼ同時に届くことがあり、
+        // 変わらないビューにかけ直すと、進行中のクロスフェードが同じ画像同士の遷移に置き換わり、アニメーションなしで切り替わって見えるため。
         crossfade(avatarImageView, if: fades && avatar !== shownAvatar) {
             self.avatarImageView.image = avatar ?? UIImage(systemName: "person.fill")
             self.avatarImageView.contentMode = avatar == nil ? .center : .scaleAspectFill
@@ -532,7 +532,7 @@ final class ProfileEditImagesCell: UITableViewCell {
         headerButton.accessibilityValue = shown.header.accessibilityValue(isSet: shown.hasHeader)
     }
 
-    /// 見え方を変える。`fades`なら、前の見え方からクロスフェードで入れる。変わらなければ、表示は動かない。
+    /// 表示を変更する。`fades`なら、前の表示からクロスフェードで遷移させる。変わらなければアニメーションは起きない。
     private func crossfade(_ view: UIImageView, if fades: Bool, _ change: @escaping () -> Void) {
         guard fades else {
             change()

@@ -11,7 +11,7 @@ public enum AnnouncementsContentState: Equatable, Sendable {
 
 /// お知らせのリストに並べる行。
 public enum AnnouncementListItem: Hashable, Sendable, Identifiable {
-    /// - Parameter showsUnreadMark: 未読の点を付けるか。シートを開いている間は、既読にしたあとも付けておく。
+    /// - Parameter showsUnreadMark: 未読マークを付けるか。シートを開いている間は、既読にしたあとも付けておく。
     case announcement(Announcement, showsUnreadMark: Bool)
     case unreadable(UnreadableItem)
 
@@ -36,7 +36,7 @@ public protocol AnnouncementsDisplay: AnyObject {
 /// セッションの間ずっと`user`のストリームを購読し、つながるたびにお知らせを再読み込みする。シートを開いていない間も、アカウントのボタンに未読の数を出すため。
 @MainActor
 public final class AnnouncementsModel {
-    /// APIを呼ぶ口。テストでは差し替える。
+    /// API呼び出しのインターフェース。テストでは差し替える。
     public struct Operations: Sendable {
         public var list: @Sendable () async throws -> AnnouncementList
         public var dismiss: @Sendable (Announcement.ID) async throws -> Void
@@ -77,8 +77,8 @@ public final class AnnouncementsModel {
         let isOn: Bool
         /// カスタム絵文字の画像。再読み込みの応答にまだないリアクションを足し直すときと、外したリアクションを失敗して戻すときに使う。
         let customEmoji: CustomEmoji?
-        /// 今の数に、選択した結果を手元で足し引きした分が入っているか。サーバーから届いた数に置き換わったら、選択した結果を含まないので偽にする。
-        /// 失敗したときは、入っていれば足し引きを戻し、入っていなければ数は変えずに自分がしたかだけを戻す。
+        /// 今の数に、選択した結果をローカルで足し引きした分が入っているか。サーバーから届いた数に置き換わったら、選択した結果を含まないのでfalseにする。
+        /// 失敗したときは、入っていれば足し引きを戻し、入っていなければ数は変えずに自分がリアクションしたかだけを戻す。
         var countIncludesChange = true
     }
 
@@ -86,9 +86,9 @@ public final class AnnouncementsModel {
     public weak var display: (any AnnouncementsDisplay)? {
         didSet { showItems() }
     }
-    /// 未読の数が変わったときに呼ぶ。アカウントのボタンの点と、メニューの項目の件数に使う。
+    /// 未読の数が変わったときに呼ぶ。アカウントボタンの未読マークと、メニューの項目の件数に使う。
     public var onUnreadCountChange: (Int) -> Void = { _ in }
-    /// リアクションの付け外しに失敗して戻したときに呼ぶ。どう出すかと、出す理由は作る側が決める。
+    /// リアクションの付け外しに失敗して戻したときに呼ぶ。どう表示するかや表示理由は呼び出し側が決める。
     public var onReactionFailure: (any Error) -> Void = { _ in }
     /// 新しい順に並べたお知らせ。
     public private(set) var announcements: [Announcement] = []
@@ -99,25 +99,25 @@ public final class AnnouncementsModel {
 
     private let operations: Operations
     private let streamingHub: StreamingHub?
-    /// このモデルが始めた処理の持ち主。セッションの持ち主の子で、セッションを閉じたときにも閉じる。
+    /// このモデルが開始したタスクの所有者（`TaskScope`）。セッションの`TaskScope`の子であり、セッションを閉じたときにも閉じられる。
     private let tasks: TaskScope
     private let logger = SciaLog.logger(category: "announcements")
     private var streamingSubscription: StreamingHub.Subscription?
     private var isInForeground = true
     /// `start()`を呼んだ。それより前に戻っても購読しない。起動したときは、ホームの最初の読み込みを終えてから始めるため。
     private var hasStarted = false
-    /// 再読み込みしている途中の読み込み。重ねて読まない。
+    /// 実行中の再読み込みタスク。重複して読み込まないようにする。
     private var loading: Task<Void, Never>?
     /// 今の読み込みを、シートで開いたときかpull to refreshしたときに始めたか。失敗をシートに出すかを決める。
     private var loadingIsVisible = false
     private var hasLoaded = false
-    /// お知らせのリストの中身を手元で変えた回数。読んでいる間にストリーミングで届いた変化を、古い応答で戻さないよう、変わっていたら再読み込みする。
+    /// お知らせのリストの中身をローカルで変更した回数。読んでいる間にストリーミングで届いた変化を、古い応答で戻さないよう、変わっていたら再読み込みする。
     private var changeCount = 0
     /// 既読を送っていて、結果を待っているお知らせ。再読み込みで未読に戻さない。
     private var dismissing: Set<Announcement.ID> = []
     /// 結果を待っているリアクション。再読み込みで選択する前に戻さない。
     private var pendingReactions: [ReactionKey: PendingReaction] = [:]
-    /// シートを開いている間に未読だったお知らせ。既読にしても、閉じるまで点を残す。開いていなければnil。
+    /// シートを開いている間に未読だったお知らせ。既読にしても、閉じるまで未読マークを残す。開いていなければnil。
     private var markedUnread: Set<Announcement.ID>?
     /// 走り終えていない処理の数。止めたあとに何も起きないことを、テストが確かめるのに使う。
     public var runningTaskCount: Int { tasks.runningCount }
@@ -189,14 +189,14 @@ public final class AnnouncementsModel {
 
     // MARK: - シート
 
-    /// シートを開いたときに呼ぶ。今の未読に点を付け、再読み込みする。
+    /// シートを開いたときに呼ぶ。現在の未読に未読マークを付け、再読み込みする。
     public func appear() {
         markedUnread = Set(announcements.filter(\.isUnread).map(\.id))
         showItems()
         reload(purpose: .action, isVisible: true)
     }
 
-    /// シートを閉じたときに呼ぶ。点を消す。
+    /// シートを閉じたときに呼ぶ。未読マークを消す。
     public func disappear() {
         markedUnread = nil
     }
@@ -211,7 +211,7 @@ public final class AnnouncementsModel {
     public func didShow(_ id: Announcement.ID) {
         guard let announcement = announcements.first(where: { $0.id == id }), announcement.isUnread, !dismissing.contains(id) else { return }
         dismissing.insert(id)
-        // アカウントのボタンの点と件数は、送った時点で数から外す。
+        // アカウントボタンの未読マークと件数は、送信した時点でカウントから外す。
         update(id) { $0.read = true }
         logger.info("announcement dismiss start")
         tasks.run(.action) { [weak self, operations] in
@@ -288,7 +288,7 @@ public final class AnnouncementsModel {
         for (key, pending) in pendingReactions where key.announcementID == announcement.id {
             let isMine = announcement.reactions.first { $0.name == key.name }?.me == true
             // 届いた数は、選択した結果をまだ含まない数か、もう含む数のどちらか。含んでいなければ重ね、重ねたかを記録する。
-            // ストリーミングのお知らせは自分がしたかを持たず、手元の値を残すので、ここでは重ねない。
+            // ストリーミングのお知らせは自分がリアクションしたかを持たず、ローカルの値を残すので、ここでは重ねない。
             let reapplies = isMine != pending.isOn
             if reapplies {
                 announcement.reactions = Self.setting(key.name, pending.isOn, in: announcement.reactions, customEmoji: pending.customEmoji)
@@ -300,7 +300,7 @@ public final class AnnouncementsModel {
 
     // MARK: - ストリーミング
 
-    /// 新しいお知らせを足し、同じIDなら差し替える。中身にない既読と自分のリアクションは、手元の値を残す。
+    /// 新しいお知らせを足し、同じIDなら差し替える。中身にない既読と自分のリアクションは、ローカルの値を残す。
     private func receive(_ incoming: Announcement) {
         logger.info("announcement received")
         changeCount += 1
@@ -318,7 +318,7 @@ public final class AnnouncementsModel {
         setAnnouncements(announcements.filter { $0.id != incoming.id } + [applyingLocalChanges(announcement)])
     }
 
-    /// リアクションの数を届いた数に置き換える。自分がしたかは手元の値を残す。
+    /// リアクションの数を届いた数に置き換える。自分がリアクションしたかはローカルの値を残す。
     private func receive(_ reactionUpdate: AnnouncementReactionUpdate) {
         changeCount += 1
         update(reactionUpdate.announcementID) { announcement in
@@ -326,7 +326,7 @@ public final class AnnouncementsModel {
             pendingReactions[ReactionKey(announcementID: reactionUpdate.announcementID, name: reactionUpdate.name)]?.countIncludesChange = false
             if let index = reactions.firstIndex(where: { $0.name == reactionUpdate.name }) {
                 reactions[index].count = reactionUpdate.count
-                // 自分がしているなら、届いた数が自分を含まない値でも残す。
+                // 自分がリアクションしているなら、届いた数が自分を含まない値でも残す。
                 if reactionUpdate.count == 0, reactions[index].me != true {
                     reactions.remove(at: index)
                 }
@@ -347,7 +347,7 @@ public final class AnnouncementsModel {
         send(name, !isMine, on: id, customEmoji: nil)
     }
 
-    /// 絵文字ピッカーで選んだとき。自分がすでにしている絵文字なら、付けたままにする。
+    /// 絵文字ピッカーで選んだとき。自分がすでにリアクションしている絵文字なら、付けたままにする。
     /// - Parameter customEmoji: カスタム絵文字なら、届くまでの行に描く画像。
     public func addReaction(_ name: String, customEmoji: CustomEmoji?, to id: Announcement.ID) {
         guard let announcement = announcements.first(where: { $0.id == id }) else { return }
@@ -386,7 +386,7 @@ public final class AnnouncementsModel {
         }
     }
 
-    /// 付け外しに失敗した操作を戻した並び。今の数がサーバーから届いた数なら、選択した結果を含まないので、数は変えずに自分がしたかだけを戻す。
+    /// 付け外しに失敗した操作を戻した並び。今の数がサーバーから届いた数なら、選択した結果を含まないので、数は変えずに自分がリアクションしたかだけを戻す。
     static func reverting(_ name: String, _ isOn: Bool, in reactions: [AnnouncementReaction], customEmoji: CustomEmoji?, countIncludesChange: Bool) -> [AnnouncementReaction] {
         guard !countIncludesChange else { return setting(name, !isOn, in: reactions, customEmoji: customEmoji) }
         var reactions = reactions
@@ -434,7 +434,7 @@ public final class AnnouncementsModel {
     private func setAnnouncements(_ announcements: [Announcement]) {
         // サーバーと同じ基準で並べ、新しいものを上にする。
         self.announcements = announcements.sorted { ($0.sortDate, $0.id) > ($1.sortDate, $1.id) }
-        // シートを開いている間に届いた未読にも、閉じるまで点を残す。
+        // シートを開いている間に届いた未読にも、閉じるまで未読マークを残す。
         if markedUnread != nil {
             markedUnread?.formUnion(self.announcements.filter(\.isUnread).map(\.id))
         }

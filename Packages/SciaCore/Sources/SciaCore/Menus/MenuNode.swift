@@ -158,7 +158,7 @@ extension MenuNode {
     }
 
     /// `nodes`の中の、サブメニューの中も含めた中身を読む項目を、すべて読んだ中身に置き換える。中身が空になったグループは除く。
-    /// 読む項目どうしは同時に読み、いちばん遅いものを待つ。ほかのアカウントごとに相手を探す通信のように、順に待つと、待つ時間が足し上がるため。
+    /// 読む項目どうしは同時に読み、いちばん遅いものを待つ。ほかのアカウントごとに相手を探す通信のように、順に待つと、待ち時間が合計されるため。
     private static func loaded(_ nodes: [MenuNode]) async -> [MenuNode] {
         let slots = LoadedSlots(nodes)
         let loads = nodes.indices.map { index in

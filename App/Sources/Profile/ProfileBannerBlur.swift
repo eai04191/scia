@@ -2,49 +2,49 @@ import CoreImage
 import SciaCore
 import UIKit
 
-/// プロフィールのヘッダー画像から作る、ぼかした画像。画像の上を画面の上端まで伸ばす部分と、ビューアで開いている間に画像のあった場所を埋めるビューに使う。
+/// プロフィールのヘッダー画像から生成するぼかし画像。画像上端から画面上端まで延長する領域と、ビューア表示中に元画像の領域を埋めるカバービューに使用する。
 ///
-/// 伸ばす部分は、画像を上端で折り返してぼかしたもので埋める。2つは、画像と折り返した画像をつなげた1枚をぼかしてから切り分ける。
-/// 別々にぼかすと、境目で色と模様が揃わないため。`UIBackgroundExtensionView`を使わないのも同じ理由で、
-/// 部品の中のぼかしを隠すビューに合わせられず、中身を隠すビューに変えると再描画が遅れて、ビューアを閉じ終わるときに帯が灰色になった。
+/// 延長部分は上端で上下反転させた画像をぼかして生成する。両者は元画像と反転画像をつなげた1枚の画像をぼかしてから切り分ける。
+/// 別々にぼかすと境界で色や模様が繋がらないため。`UIBackgroundExtensionView`を使わないのも同じ理由で、
+/// コンポーネント内部のぼかしをカバービューに合わせられず、中身をカバービューに差し替えると再描画が遅れてビューアを閉じ終わるときに延長領域が灰色になった。
 struct ProfileBannerBlur {
-    /// 画像のあった場所を埋める、ぼかした画像。枠と同じ縦横比。
+    /// ビューア表示中に元画像の場所を埋める、ぼかしたカバー画像。フレームと同じアスペクト比。
     let cover: UIImage
-    /// 画像の上に伸ばす、折り返してぼかした画像。下端が画像の上端につながる。高さは枠の`reflectionHeightRatio`倍。
-    /// 画像の上端の近くは弱くぼかし、離れるほど強くする。折り返した画像なので、上端の近くはくっきりした画像となめらかにつながる。
+    /// 画像の上端から延長する、反転してぼかした画像。下端が元画像の上端につながる。高さはフレームの`reflectionHeightRatio`倍。
+    /// 画像の上端付近は弱くぼかし、離れるほど強くする。反転画像のため、上端付近はくっきりした元画像となめらかにつながる。
     let reflection: UIImage
-    /// どこも同じ強さでぼかした、伸ばす部分の画像。隠すビューを出している間に使う。上端の近くまで強くぼけた隠すビューと、境目でつながる。
+    /// 全体を一様な強さでぼかした延長部分の画像。カバービューを表示している間に使用し、上端付近まで強くぼけたカバービューと境界でシームレスにつながる。
     let uniformReflection: UIImage
 
-    /// 伸ばす部分の画像の高さの、枠の高さに対する倍率。オーバースクロールでこれより高く伸ばした分は、何も描かない。
+    /// 延長部分画像の高さの、バナーフレーム高さに対する倍率。オーバースクロールでこれを超えて伸びた領域には何も描画しない。
     static let reflectionHeightRatio: CGFloat = 4
 
     struct Style: Equatable {
-        /// ぼかしの強さ（pt）。
+        /// ぼかし半径（pt）。
         var blur: CGFloat
         /// 暗くする割合。0なら暗くしない。
         var dim: CGFloat
-        /// 画像の上端から、ぼかしが最も強くなるまでの長さ（pt）。0なら上端から同じ強さでぼかす。
+        /// 画像上端からぼかしが最大強度に達するまでの遷移距離（pt）。0なら上端から均一にぼかす。
         var seam: CGFloat
     }
 
-    /// ぼかす前に縮めたときの、1ピクセルにあたる長さ（pt）。上端から離れた部分は強くぼかすので、縮めても見え方は変わらず、軽く作れる。
-    /// 上端の近くは弱くぼかすため粗さが残る。2ptなら、3倍の画面で1ピクセルを6×6の画素に整数倍で引き伸ばして描ける。
-    /// 画面の画素数のまま作って比べても、上端の近くの見え方の違いは小さかった。
+    /// ぼかし処理前に縮小する際の1ピクセルあたりの長さ（pt）。上端から離れた領域は強くぼかすため、縮小しても見え方が変わらず軽量に生成できる。
+    /// 上端付近はぼかしが弱いため粗さが残るが、2ptであれば3xディスプレイで1ピクセルを6×6ピクセルへ整数倍で拡大して描画できる。
+    /// 実画面解像度のまま生成した場合と比較しても、上端付近の見え方の差は小さかった。
     private static let pointsPerPixel: CGFloat = 2
     @MainActor private static let context = CIContext()
 
     /// - Parameters:
-    ///   - frameWidth: 画像を置く枠の幅（pt）。
-    ///   - frameAspect: 画像を置く枠の縦横比（高さ÷幅）。枠に見えている範囲だけを使う。
+    ///   - frameWidth: 画像を配置するフレームの幅（pt）。
+    ///   - frameAspect: 画像を配置するフレームのアスペクト比（高さ÷幅）。フレーム内に表示される範囲のみを使用する。
     @MainActor
     static func make(from image: CGImage, frameWidth: CGFloat, frameAspect: CGFloat, style: Style) -> ProfileBannerBlur? {
         let workingWidth = max((frameWidth / pointsPerPixel).rounded(), 1)
         let imageSize = CGSize(width: image.width, height: image.height)
         let visible = ProfileBannerLayout.visibleRect(ofImageSized: imageSize, inFrameWithAspect: frameAspect)
         guard !visible.isEmpty else { return nil }
-        // Core Imageの座標は左下が原点のため、上下を直す。
-        // 切り出す範囲と縮めたあとの大きさは、画素の境目に揃える。半端な行は半透明になり、元の画像と折り返した画像の境目に、下の背景が線になって透けるため。
+        // Core Imageは左下原点のため、Y座標を上下反転して合わせる。
+        // 切り出し範囲と縮小後サイズはピクセル境界に揃える。端数の行が生じると半透明になり、元画像と反転画像の境界から背景が線状に透けてしまうため。
         let source = CGRect(x: visible.minX, y: imageSize.height - visible.maxY, width: visible.width, height: visible.height)
             .integral
             .intersection(CGRect(origin: .zero, size: imageSize))
@@ -53,13 +53,13 @@ struct ProfileBannerBlur {
             .cropped(to: source)
             .transformed(by: CGAffineTransform(translationX: -source.minX, y: -source.minY))
             .transformed(by: CGAffineTransform(scaleX: workingWidth / source.width, y: height / source.height))
-        // 上端で折り返した画像を、元の画像の上につなげる。
+        // 上端で反転させた画像を元画像の上へ連結する。
         let mirrored = base
             .transformed(by: CGAffineTransform(scaleX: 1, y: -1))
             .transformed(by: CGAffineTransform(translationX: 0, y: height * 2))
         let joined = mirrored.composited(over: base).clampedToExtent()
         let pixelsPerPoint = workingWidth / frameWidth
-        // 一様なぼかしも同じフィルターで作り、上端から離れた部分の見え方を2つで揃える。
+        // 均一ぼかしも同じフィルターで生成し、上端から離れた領域の質感を2つの画像で揃える。
         let full = CIImage(color: .white)
         let ramp = max(style.seam * pixelsPerPoint, 0.001)
         let seamMask = CIFilter(name: "CILinearGradient", parameters: [

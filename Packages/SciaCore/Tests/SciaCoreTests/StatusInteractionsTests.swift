@@ -112,7 +112,7 @@ struct StatusInteractionsTests {
         #expect(shown.history.map { $0.emojiReactions.count } == [1, 0])
     }
 
-    /// 前のリアクションと置き換えるか、お気に入りが連動するかは手元で決めない。選択した絵文字だけをすぐ出し、返った列とお気に入りを丸ごと取り込む。
+    /// 前のリアクションと置き換えるか、お気に入りが連動するかはクライアント側で決めない。選択した絵文字だけをすぐ出し、返った列とお気に入りを丸ごと取り込む。
     @Test func firefishReactionAdoptsServerListAndFavourite() async throws {
         let thumbsUp = ReactionEmoji(name: "👍")
         let blobcat = ReactionEmoji(name: "blobcat")

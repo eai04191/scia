@@ -19,11 +19,11 @@ public struct Violation: Equatable, Sendable {
 }
 
 public enum Linter {
-    /// 規則の名前を知るための並び。セッションの持ち物の型とUserDefaultsに書く型はファイルをまたいで決めるので、調べるときは`rules(sessionOwners:defaultsWriters:)`を使う。
+    /// 規則の名前を知るための並び。セッションに所属するオブジェクトの型とUserDefaultsに書く型はファイルをまたいで決めるので、調べるときは`rules(sessionOwners:defaultsWriters:)`を使う。
     public static let rules: [Rule] = rules(sessionOwners: [], defaultsWriters: [])
 
     /// - Parameters:
-    ///   - sessionOwners: セッションの持ち物の型（`SessionOwnership.ownerTypes(in:)`）。
+    ///   - sessionOwners: セッションに所属するオブジェクトの型（`SessionOwnership.ownerTypes(in:)`）。
     ///   - defaultsWriters: UserDefaultsに書く型（`UserDefaultsWriters.types(in:)`）。
     public static func rules(sessionOwners: Set<String>, defaultsWriters: Set<String>) -> [Rule] { [
         .logPrivateValue,

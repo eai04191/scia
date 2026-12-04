@@ -37,7 +37,7 @@ public final class AccountRegistry: UserDefaultsWriter {
         persist()
     }
 
-    /// アカウントを加えて、使うアカウントにする。同じアカウントにログインし直したときは、認証情報を新しいものにする。
+    /// アカウントを追加し、現在のアカウントにする。同じアカウントに再ログインしたときは、認証情報を更新する。
     public func add(_ credential: Credential) throws {
         try storage.save(credential)
         if let index = accounts.firstIndex(where: { $0.id == credential.id }) {
@@ -49,9 +49,9 @@ public final class AccountRegistry: UserDefaultsWriter {
         persist()
     }
 
-    /// ログインし直したアカウントの認証情報を新しくする。使うアカウントは替えない。
-    /// ほかのアカウントにログインし直したときに、今のアカウントのまま使い続けるため。
-    /// - Returns: リストにあって新しくしたか。ログインし直している間にログアウトしたアカウントは、戻さずにfalseを返す。
+    /// 再ログインしたアカウントの認証情報を更新する。現在のアカウントは切り替えない。
+    /// ほかのアカウントに再ログインしたときに、今のアカウントのまま使い続けるため。
+    /// - Returns: リストに存在して更新したか。再ログイン中にログアウトしたアカウントは、戻さずにfalseを返す。
     @discardableResult
     public func renew(_ credential: Credential) throws -> Bool {
         guard let index = accounts.firstIndex(where: { $0.id == credential.id }) else { return false }

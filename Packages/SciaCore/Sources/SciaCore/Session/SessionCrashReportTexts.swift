@@ -1,6 +1,6 @@
-/// クラッシュした投稿の隔離（docs/crash-quarantine.md）の、チップと報告の画面の文言。
+/// クラッシュした投稿の隔離（docs/crash-quarantine.md）の、チップと報告画面の文言。
 public enum CrashReportTexts {
-    /// 開発者に送る内容に書く、アプリの版とデバイスとOSの版。
+    /// 開発者に送る内容に書く、アプリのバージョン、デバイス、OSバージョン。
     public static func environment(version: String, build: String, device: String, systemVersion: String) -> String {
         TextLists.plain(["\(AppName.display) \(version) (\(build))", device, "iOS \(systemVersion)"])
     }
@@ -12,7 +12,7 @@ public enum CrashReportTexts {
     /// 報告のメールの件名。
     public static let mailSubject = "\(AppName.display) クラッシュレポート"
 
-    /// 報告の画面。
+    /// 報告画面。
     public enum Screen {
         public static let title = "表示できない投稿"
         public static let close = "閉じる"

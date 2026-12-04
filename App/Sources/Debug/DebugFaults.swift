@@ -36,7 +36,7 @@ enum DebugFaults {
         rejectsAsUnauthorized.withLock { $0 = true }
     }
 
-    /// 決めると、以後の`target`の通信に、そのステータスコードとHTMLのエラーページを返す。プロキシやサーバーの障害を再現する。
+    /// 設定すると、以後の`target`の通信に、そのステータスコードとHTMLのエラーページを返す。プロキシやサーバーの障害を再現する。
     private static let failingStatusCode = Mutex<(statusCode: Int, retryAfter: Int?, target: Target)?>(nil)
 
     static var failingStatus: (statusCode: Int, retryAfter: Int?, target: Target)? { failingStatusCode.withLock { $0 } }
@@ -137,7 +137,7 @@ enum DebugFaults {
         corruptsListElements.withLock { $0 = true }
     }
 
-    /// 決めると、以後の共有や保存のためのダウンロードを、進み具合を少しずつ進めながらその時間だけ遅らせる。ダウンロード中のチップを、大きなファイルを用意せずに確かめる。
+    /// 設定すると、以後の共有や保存のためのダウンロードを、進捗を少しずつ進めながらその時間だけ遅らせる。ダウンロード中のチップを、大きなファイルを用意せずに確かめる。
     private static let downloadDelay = Mutex<Duration?>(nil)
 
     static var slowDownloadDelay: Duration? { downloadDelay.withLock { $0 } }
@@ -147,7 +147,7 @@ enum DebugFaults {
         downloadDelay.withLock { $0 = delay }
     }
 
-    /// 決めると、以後の投稿のメニューで、まだ読んでいないユーザーのアバターを、その時間だけ遅らせてから読む。
+    /// 設定すると、以後の投稿のメニューで、まだ読んでいないユーザーのアバターを、その時間だけ遅らせてから読む。
     /// 一度読んだ画像は端末に残って読み込みがすぐ終わるため、開いている間にアイコンからアバターへ替わるところを確かめるのに使う。
     private static let menuIconDelay = Mutex<Duration?>(nil)
 
@@ -158,7 +158,7 @@ enum DebugFaults {
         menuIconDelay.withLock { $0 = delay }
     }
 
-    /// 決めると、以後のプロフィールを開く操作と、ユーザーのメニューのメンションとハンドルのコピーで、相手を探すのをその時間だけ遅らせる。
+    /// 設定すると、以後のプロフィールを開く操作と、ユーザーメニューのメンション・ハンドルのコピーで、相手を探す処理をその時間だけ遅らせる。
     /// 待っている途中に選択し直す、タブを移る、「取得中」のチップが出るところを、遅いサーバーを用意せずに確かめるのに使う。
     private static let lookupDelay = Mutex<Duration?>(nil)
 
@@ -169,7 +169,7 @@ enum DebugFaults {
         lookupDelay.withLock { $0 = delay }
     }
 
-    /// 決めると、以後の投稿欄のメディアのアップロードを、送る前にその時間だけ遅らせる。
+    /// 設定すると、以後の投稿欄のメディアのアップロードを、送信前にその時間だけ遅らせる。
     /// 投稿ボタンを選択してから準備が済むまでの、待つのをやめる、待つ間に折りたたむ、といった操作を、大きなメディアなしで確かめるため。
     private static let uploadDelay = Mutex<Duration?>(nil)
 
@@ -180,7 +180,7 @@ enum DebugFaults {
         uploadDelay.withLock { $0 = delay }
     }
 
-    /// 決めると、投稿欄が使うサーバーのメディアの上限のうち、決めた項目だけを差し替える。送る前に縮める流れを、大きなメディアなしで確かめるため。
+    /// 設定すると、投稿欄が使うサーバーのメディアの上限のうち、指定した項目だけを差し替える。送信前に縮小する流れを、大きなメディアなしで確かめるため。
     private static let mediaLimitsOverrideState = Mutex<MediaLimits?>(nil)
 
     /// - Parameter limits: nilなら戻す。

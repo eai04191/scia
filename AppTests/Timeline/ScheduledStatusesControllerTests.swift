@@ -6,7 +6,7 @@ import Testing
 import UIKit
 @testable import Scia
 
-/// 予約投稿のタイムラインの読み込み。決まりはdocs/tabs.mdの「予約投稿」にある。
+/// 予約投稿タイムラインの読み込み。仕様はdocs/tabs.mdの「予約投稿」にある。
 @MainActor
 @Suite(.failureState)
 struct ScheduledStatusesControllerTests {
@@ -28,7 +28,7 @@ struct ScheduledStatusesControllerTests {
         return ScheduledStatusesController(client: MastodonClient(credential: credential, transport: transport), tasks: tasks, settings: AppDependencies.settings, myAccount: { account })
     }
 
-    /// 読んでいる間に予約できたら、その前に送った読み込みの古い応答で、予約した行を消さない。再読み込みして、新しい応答を使う。
+    /// 読み込み中に新しい予約投稿を作成できた場合、先行していた読み込みの古いレスポンスで予約行を消さない。再読み込みして最新のレスポンスを使う。
     @Test func localChangeDuringLoadIsNotOverwritten() async throws {
         let gate = Gate()
         let calls = Mutex(0)
@@ -59,7 +59,7 @@ struct ScheduledStatusesControllerTests {
         #expect(calls.withLock { $0 } == 3)
     }
 
-    /// pull to refreshの読み込みも、タイムラインの持ち主の子で走らせる。ログアウトで閉じたら止まる。
+    /// pull to refreshの読み込みも、タイムラインを所有するTaskScopeの子で走らせる。ログアウトで閉じたら止まる。
     @Test func refreshRunsInsideScope() async throws {
         let gate = Gate()
         let transport = ScriptedTransport { _ in
@@ -108,7 +108,7 @@ struct ScheduledStatusesControllerTests {
 @MainActor
 @Suite(.failureState)
 struct ScheduledStatusBodyTests {
-    /// 書いたときのソースの文字なので、HTMLとして読まず、連続する空白、インデント、改行、記号を書いたまま残す。
+    /// 入力時のプレーンテキストのまま扱うため、HTMLとして解釈せず、連続する空白・インデント・改行・記号をそのまま残す。
     @Test func plainBodyKeepsSourceAsWritten() {
         let builder = PostContentBuilder(tuning: AppDependencies.tuning, renderSettings: PostRenderSettings(settings: AppDependencies.settings), emojiImages: AppDependencies.emojiImages, mediaImages: AppDependencies.mediaImages, avatarImages: AppDependencies.avatarImages)
         let status = Status(id: "1", createdAt: Date(timeIntervalSince1970: 0), account: Account(id: "1", username: "a", acct: "a", displayName: "A", avatar: nil), content: "", spoilerText: "", url: nil)
@@ -121,7 +121,7 @@ struct ScheduledStatusBodyTests {
     }
 }
 
-/// 呼ばれるたびに、渡した処理が返す本文を200で返す。
+/// 呼ばれるたびに、渡されたクロージャが返すレスポンスボディをHTTP 200で返す。
 private struct ScriptedTransport: HTTPTransport {
     let body: @Sendable (URLRequest) async throws -> Data
 

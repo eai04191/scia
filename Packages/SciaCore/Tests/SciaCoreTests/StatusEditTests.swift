@@ -233,7 +233,7 @@ struct StatusEditClientTests {
         #expect(edited.editedAt != nil)
     }
 
-    /// 添付の代替テキストが`description`の、編集したあとの投稿。
+    /// 添付の代替テキストが`description`の、編集後の投稿。
     private static func edited(description: String) -> StubTransport.Response {
         .json(editedStatus.replacingOccurrences(of: #""media_attachments":[]"#, with: #""media_attachments":[{"id":"100","type":"image","url":"https://example.social/100.png","preview_url":null,"description":"\#(description)"}]"#), statusCode: 200)
     }
@@ -278,7 +278,7 @@ struct StatusEditClientTests {
         #expect(try MastodonClientTests.jsonBody(of: try #require(await transport.requests.last)) == MastodonClientTests.jsonBody(of: try #require(await transport.requests.first)))
     }
 
-    /// 代替テキストを消したとき、返った投稿の空の代替テキストが`null`でも（Mastodon）、消えたものとして手当てを始めない。
+    /// 代替テキストを消したとき、返った投稿の空の代替テキストが`null`でも（Mastodon）、消えたものとしてワークアラウンドを始めない。
     @Test func editTreatsNullDescriptionAsCleared() async throws {
         let cleared = StubTransport.Response.json(Self.editedStatus.replacingOccurrences(of: #""media_attachments":[]"#, with: #""media_attachments":[{"id":"100","type":"image","url":"https://example.social/100.png","preview_url":null,"description":null}]"#), statusCode: 200)
         let transport = StubTransport([cleared])

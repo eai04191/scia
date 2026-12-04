@@ -22,8 +22,8 @@ struct AnimatedEmojiTests {
         )
     }
 
-    /// `frames`コマの、幅が高さの2倍の画像のデータ。`type`がGIFなら動く画像、PNGで1コマなら静止画になる。
-    /// - Parameter delays: コマごとの秒数。省くとどのコマも0.1秒。
+    /// `frames`フレームの、幅が高さの2倍の画像データ。`type`がGIFならアニメーション画像、PNGで1フレームなら静止画になる。
+    /// - Parameter delays: フレームごとの秒数。省くとどのフレームも0.1秒。
     private func imageData(_ type: UTType, frames: Int, delays: [Double]? = nil) throws -> Data {
         let data = NSMutableData()
         let destination = try #require(CGImageDestinationCreateWithData(data, type.identifier as CFString, frames, nil))
@@ -40,7 +40,7 @@ struct AnimatedEmojiTests {
         return data as Data
     }
 
-    /// `.gif`のURLには`gifFrames`コマのGIF、`.png`のURLには静止画を返すストア。
+    /// `.gif`のURLには`gifFrames`フレームのGIF、`.png`のURLには静止画を返すストア。
     private func store(gifFrames: Int = 3) throws -> EmojiImageStore<UIImage> {
         let gif = try imageData(.gif, frames: gifFrames)
         let png = try imageData(.png, frames: 1)
@@ -81,7 +81,7 @@ struct AnimatedEmojiTests {
         return label
     }
 
-    /// コマを送るアニメーションを付けた層。
+    /// フレームアニメーションを付けたレイヤー。
     private func animatedLayers(of label: LinkLabel) -> [CALayer] {
         (label.layer.sublayers ?? []).filter { $0.animation(forKey: "frames") != nil && !$0.isHidden }
     }
@@ -90,7 +90,7 @@ struct AnimatedEmojiTests {
         label.attributedText?.attribute(.attachment, at: index, effectiveRange: nil) as? NSTextAttachment
     }
 
-    /// 動く絵文字は、文字の中では同じ大きさの透明な画像で場所だけを取り、その位置に同じ大きさの、コマを送る層を重ねる。
+    /// アニメーションする絵文字は、テキスト内では同じサイズの透明な画像で領域だけを確保し、その位置に同じサイズのフレームアニメーション用レイヤーを重ねる。
     @Test func animatedEmojiIsDrawnByLayerOverAttachment() async throws {
         let crab = try emoji("crab")
         let store = try store()
@@ -118,7 +118,7 @@ struct AnimatedEmojiTests {
         return settings
     }
 
-    /// 「遅く再生」の絵文字は、どのコマも2倍の長さで送る。コマの切り替わる位置の割合は変えない。
+    /// 「遅く再生」の絵文字は、どのフレームも2倍の長さで再生する。フレームが切り替わるタイミングの割合は変えない。
     @Test(.scratch) func slowEmojiPlaysAtHalfSpeed() async throws {
         let crab = try emoji("crab")
         let label = try await label(RichText.plain(":crab:", emojis: [crab]), store: try store(), settings: settings(.playsSlowly, of: crab))
@@ -129,7 +129,7 @@ struct AnimatedEmojiTests {
         #expect(animation.keyTimes?.map(\.doubleValue).last.map { abs($0 - 1) < 0.001 } == true)
     }
 
-    /// 「アニメーションしない」の絵文字は、ほかの場所でアニメーションを読んでいても層を重ねず、動かない版で描く。
+    /// 「アニメーションしない」の絵文字は、ほかの場所でアニメーションを読み込んでいてもレイヤーを重ねず、静止画で描画する。
     @Test(.scratch) func stillEmojiIsDrawnWithStaticImage() async throws {
         let crab = try emoji("crab")
         let store = try store()
@@ -152,7 +152,7 @@ struct AnimatedEmojiTests {
         }
     }
 
-    /// 「表示しない」にした絵文字の前が空白か段落の頭なら、後ろの空白を1つ詰め、空白が2つ並んで残らないようにする。
+    /// 「表示しない」にした絵文字の前が空白か段落の先頭なら、後ろの空白を1つ詰め、空白が2つ並んで残らないようにする。
     @Test(.scratch) func hiddenEmojiDoesNotLeaveDoubleSpace() throws {
         let crab = try emoji("crab")
         let renderer = RichTextRenderer(font: font, textColor: .label, settings: settings(.hidden, of: crab), emojiImages: try store(), animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(settings(.hidden, of: crab).global.animatesCustomEmojis), language: .uniform("ja"), emojiStyle: settings(.hidden, of: crab).global.emojiStyle)
@@ -164,7 +164,7 @@ struct AnimatedEmojiTests {
         #expect(renderer.render(split).string == "前  本文")
     }
 
-    /// セルを再描画して同じ文字列を渡し直しても、層を作り直さない。作り直すと、再描画するたびに層とアニメーションを作る手間がかかるため。
+    /// セルを再描画して同じ文字列を渡し直しても、レイヤーを作り直さない。作り直すと、再描画するたびにレイヤーとアニメーションを作るコストがかかるため。
     @Test func sameTextKeepsLayers() async throws {
         let crab = try emoji("crab")
         let store = try store()
@@ -181,7 +181,7 @@ struct AnimatedEmojiTests {
         #expect(after.first === before.first)
     }
 
-    /// 裏から戻ったら、同じ文字列でも層を作り直す。裏に回っている間に、描画のサーバーがアニメーションを外していることがあるため。
+    /// バックグラウンドからフォアグラウンドに戻ったら、同じ文字列でもレイヤーを作り直す。バックグラウンドに移行している間に、レンダーサーバーがアニメーションを外していることがあるため。
     @Test func returningToForegroundRebuildsLayers() async throws {
         let crab = try emoji("crab")
         let label = try await label(RichText.plain("カニ :crab:", emojis: [crab]), store: store())
@@ -196,7 +196,7 @@ struct AnimatedEmojiTests {
         #expect(after.first !== before.first)
     }
 
-    /// メニューの動くアイコンは、いちばん短いコマを刻みにして、長いコマはその分だけ繰り返し、1周の長さを保つ。
+    /// メニューのアニメーションアイコンは、最短フレーム時間を基準の刻みにし、長いフレームはその分だけ繰り返して1周の再生時間を保つ。
     @Test func menuIconKeepsFrameDurations() async throws {
         let animation = try #require(await AnimatedImage.decode(imageData(.gif, frames: 2, delays: [0.1, 0.3]), maxPixelSize: 96))
         let icon = try #require(TimelineViewController.animatedMenuIcon(animation))
@@ -205,7 +205,7 @@ struct AnimatedEmojiTests {
         #expect(abs(icon.duration - 0.4) < 0.001)
     }
 
-    /// コマが多い絵文字でも、メニューのアイコンの画像は300枚に収め、1周の長さは変えない。
+    /// フレーム数が多い絵文字でも、メニューアイコンの画像は300枚以内に収め、1周の再生時間は変えない。
     @Test func menuIconLimitsImagesWithoutSlowingDown() async throws {
         let animation = try #require(await AnimatedImage.decode(imageData(.gif, frames: 400), maxPixelSize: 96))
         let icon = try #require(TimelineViewController.animatedMenuIcon(animation))
@@ -214,7 +214,7 @@ struct AnimatedEmojiTests {
         #expect(abs(icon.duration - 40) < 0.001)
     }
 
-    /// 重ねる色の付いた絵文字（編集履歴で足した絵文字）は、動く層の上に、その色の層を重ねる。
+    /// ティントカラー付きの絵文字（編集履歴で追加した絵文字）は、アニメーションレイヤーの上に、その色のレイヤーを重ねる。
     @Test func tintedEmojiGetsTintLayerOverAnimation() async throws {
         let crab = try emoji("crab")
         let label = try await label(RichText.plain(":crab: :crab:", emojis: [crab]), store: store())
@@ -230,12 +230,12 @@ struct AnimatedEmojiTests {
         #expect(layers.filter { !($0.sublayers ?? []).isEmpty }.count == 1)
         let tinted = try #require(layers.first { !($0.sublayers ?? []).isEmpty })
         let tintLayer = try #require(tinted.sublayers?.first)
-        #expect(tintLayer.frame == tinted.bounds, "色の層は絵文字の枠に重ねる")
-        #expect(tintLayer.mask?.animation(forKey: "frames") != nil, "色は、絵文字と同じコマを送るマスクで、描かれている画素にだけかける")
+        #expect(tintLayer.frame == tinted.bounds, "ティントレイヤーは絵文字のフレームに重ねる")
+        #expect(tintLayer.mask?.animation(forKey: "frames") != nil, "色は絵文字と同じフレームアニメーションのマスクで、描画されているピクセルにだけ適用する")
         #expect(tintLayer.mask?.frame == tintLayer.bounds)
     }
 
-    /// 同じ絵文字が続いても、1つずつ層を重ねる。
+    /// 同じ絵文字が続いても、1つずつレイヤーを重ねる。
     @Test func repeatedEmojiGetsLayerEach() async throws {
         let crab = try emoji("crab")
         let label = try await label(RichText.plain(":crab::crab:", emojis: [crab]), store: store())
@@ -245,7 +245,7 @@ struct AnimatedEmojiTests {
         #expect(frames.count == 2 && frames[0].maxX <= frames[1].minX + 0.5)
     }
 
-    /// 1コマしかない画像は動かさず、文字の中の静止画のまま描く。
+    /// 1フレームしかない画像はアニメーションさせず、テキスト内の静止画のまま描画する。
     @Test func stillEmojiKeepsImageInText() async throws {
         let still = try emoji("still")
         let label = try await label(RichText.plain("a :still: b", emojis: [still]), store: store(gifFrames: 1))
@@ -255,7 +255,7 @@ struct AnimatedEmojiTests {
         #expect(attachment(at: index, of: label)?.image?.size != CGSize(width: 1, height: 1))
     }
 
-    /// 文字列を替えたら、前の絵文字の層を外す。セルを使い回したときに、前の投稿の絵文字が残らないようにするため。
+    /// 文字列を替えたら、前の絵文字のレイヤーを外す。セルを使い回したときに、前の投稿の絵文字が残らないようにするため。
     @Test func replacingTextRemovesLayers() async throws {
         let crab = try emoji("crab")
         let label = try await label(RichText.plain("カニ :crab:", emojis: [crab]), store: store())
@@ -268,7 +268,7 @@ struct AnimatedEmojiTests {
     }
 
     /// 「…」で切られているラベルでも、最後の行の、「…」の幅を足しても行に収まる絵文字は動かす。
-    /// 切られて見えない行の絵文字には層を置かない。
+    /// 切られて見えない行の絵文字にはレイヤーを置かない。
     @Test func emojiBeforeEllipsisOnLastLineIsAnimated() async throws {
         let crab = try emoji("crab")
         let text = RichText(blocks: [.init(inlines: [.text("上 ", []), .emoji(crab), .lineBreak, .text("下 ", []), .emoji(crab), .lineBreak, .text("隠れる ", []), .emoji(crab)])])

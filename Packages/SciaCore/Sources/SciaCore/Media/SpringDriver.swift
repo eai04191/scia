@@ -1,7 +1,7 @@
 public import CoreGraphics
 import Foundation
 
-/// スプリングの進み具合を、画面を描き換えるたびに渡す。複製の位置と、マスクのようにUIKitのアニメーションで動かせない表示を、同じフレームでそろえるために使う。
+/// スプリングの進捗を、画面の再描画ごとに通知する。複製の位置と、マスクのようにUIKitのアニメーションで動かせない表示を、同じフレームに同期させるために使う。
 @MainActor
 public final class SpringDriver {
     private let spring: SpringCurve
@@ -9,16 +9,16 @@ public final class SpringDriver {
     private let update: @MainActor (CGFloat) -> Void
     private let completion: @MainActor () -> Void
     private let longestElapsed: CFTimeInterval?
-    /// 動き始めてからの時間。
+    /// アニメーション開始からの経過時間。
     private var time: CFTimeInterval = 0
     private var ticker: FrameTicker?
 
     /// - Parameters:
-    ///   - source: 経過時間を送る元。テストでは、実際の時間に頼らずに動きを進めるため、手で送る元を渡す。
-    ///   - update: 進み具合を受け取る。0から始まり1に落ち着く。バウンスする場合は1を超えることがある。
-    ///   - completion: 落ち着いたら呼ぶ。`stop`で止めたときは呼ばない。
-    ///   - longestElapsed: 1フレームで進める時間の上限。nilなら、ひっかかりで間が空いても実際の時間で進め、決まった時間で落ち着かせる。
-    ///     上限を付けると、間が空いたときに一度に大きく進まず、その分だけ落ち着くのが遅れる。
+    ///   - source: 経過時間を通知するフレームソース。テストでは実時間に依存せずアニメーションを進めるため、手動で進めるソースを渡す。
+    ///   - update: 進捗を受け取るクロージャ。0から始まり1に落ち着く。バウンスする場合は1を超えることがある。
+    ///   - completion: 静止したときに呼ばれる。`stop`で停止したときは呼ばれない。
+    ///   - longestElapsed: 1フレームで進める経過時間の上限。nilの場合は、フレーム遅延で間隔が空いても実時間で進め、所定の時間で完了させる。
+    ///     上限を指定すると、間隔が空いたときに一度に大きく進まず、その分だけ完了が遅れる。
     public init(
         spring: SpringCurve,
         source: any FrameSource,
@@ -33,12 +33,12 @@ public final class SpringDriver {
         self.longestElapsed = longestElapsed
     }
 
-    /// 最初の進み具合をすぐに渡してから動かし始める。
+    /// 初期進捗を即座に通知してから開始する。
     public func start() {
         ticker?.stop()
         time = 0
-        // 上限を渡されなければ、スプリングは決まった時間で落ち着くため、ひっかかりで間が空いても経過時間を削らず、描かれる時刻とそろえる。
-        // 持ち主が手放しても、落ち着くか止めるまで動かし続けるよう、動いている間は自分を強く持つ。止めると`ticker`を手放して解く。
+        // 上限が指定されていない場合、スプリングは所定の時間で完了するため、フレーム遅延で間隔が空いても経過時間を切り詰めず、描画時刻と同期させる。
+        // 所有者が参照を手放しても完了または停止するまで動作し続けるよう、動作中はselfを強参照で保持する。停止時に`ticker`を解放して循環参照を解消する。
         let ticker = FrameTicker(source: source, longestElapsed: longestElapsed) { elapsed in
             self.step(elapsed: elapsed)
         }
@@ -47,7 +47,7 @@ public final class SpringDriver {
         update(0)
     }
 
-    /// 止めた時点の表示のまま残す。
+    /// 停止した時点の表示状態のまま残す。
     public func stop() {
         ticker?.stop()
         ticker = nil

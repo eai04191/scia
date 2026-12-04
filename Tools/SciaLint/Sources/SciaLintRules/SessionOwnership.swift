@@ -1,8 +1,8 @@
 import SwiftParser
 import SwiftSyntax
 
-/// セッションの持ち物の型。`TaskScope`を持つ型と、`SessionOwned`を宣言した型。`session_task_outside_scope`は、この型の中で始める処理を調べる。
-/// 型の宣言から決めるので、新しい持ち物の型も、`TaskScope`を持つか`SessionOwned`を宣言すれば調べる対象に入る。
+/// セッションに所属するオブジェクトの型。`TaskScope`を持つ型と、`SessionOwned`を宣言した型。`session_task_outside_scope`は、この型の中で始める処理を調べる。
+/// 型の宣言から決めるので、新しく所属する型を追加した場合も、`TaskScope`を持つか`SessionOwned`を宣言すれば調査対象に入る。
 public enum SessionOwnership {
     public static func ownerTypes(in sources: [String]) -> Set<String> {
         var owners: Set<String> = []
@@ -19,7 +19,7 @@ public enum SessionOwnership {
     }
 }
 
-/// 型か、型の拡張の宣言。
+/// 型またはextensionの宣言。
 struct TypeDecl {
     let name: String
     let inherited: [String]
@@ -47,7 +47,7 @@ struct TypeDecl {
         self.members = members
     }
 
-    /// `TaskScope`の型のプロパティを持つか。
+    /// `TaskScope`型のプロパティを持つか。
     var storesTaskScope: Bool {
         members.contains { member in
             member.decl.as(VariableDeclSyntax.self)?.bindings.contains { binding in
@@ -59,7 +59,7 @@ struct TypeDecl {
 }
 
 extension SyntaxProtocol {
-    /// いちばん内側の、型か型の拡張の名前。
+    /// 最も内側の型またはextensionの名前。
     var enclosingTypeName: String? {
         var node = parent
         while let current = node {

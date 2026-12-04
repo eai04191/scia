@@ -1,25 +1,25 @@
 import SciaCore
 import UIKit
 
-/// グループに分けたマスから1つを選ばせるピッカーの骨格。絵文字ピッカー（`EmojiPaletteView`）とアイコンのピッカー（`SymbolPickerView`）が派生させる。
-/// 決まりはdocs/symbol-picker.mdの「共通の骨格」にある。
+/// セクション分けされたセルから1つを選ぶピッカーの基底ビュー。絵文字ピッカー（`EmojiPaletteView`）とアイコンピッカー（`SymbolPickerView`）が継承する。
+/// 仕様はdocs/symbol-picker.mdの「共通の骨格」にある。
 ///
-/// 上に検索欄、真ん中にマス、下の段にグループへ飛ぶボタンを置く。下の段は、検索欄にキーボードを出している間だけキーボードに沿う枠に付け、キーボードの上に来る。
-/// マスのリストは検索欄と下の段の裏まで伸ばし、重なった上下の端をシステムにぼかさせる。
-/// キーボードを出していないときは、iOSのキーボードの地球儀の段と同じく、ホームインジケーターの場所まで下げる。
-/// マスは、幅に入るだけの列に左から右、上から下へ並べて縦にスクロールし、グループごとに見出しを付ける。
+/// 上部に検索欄、中央にセルのグリッド、下部にセクションへジャンプするバーを配置する。下部バーは検索欄にキーボードが出ている間だけ`keyboardLayoutGuide`に追従し、キーボードの上に来る。
+/// セル一覧のコレクションビューは検索欄と下部バーの背面まで伸ばし、上下の重なり部分をシステムにぼかさせる。
+/// キーボード非表示時は、iOSキーボードの地球儀ボタンの列と同様にホームインジケーター領域まで下げる。
+/// セルは幅に収まる列数で左から右・上から下へ並べて縦スクロールし、セクションごとにヘッダーを付ける。
 ///
-/// マスに何を描くか、グループのボタンのアイコン、選んだときに何をするかは、派生させた側が、下の「派生させた側が決めること」のメソッドで決める。
+/// セルの描画内容、セクションボタンのアイコン、選択時の動作は、サブクラスが下の「サブクラスでオーバーライドするメソッド」を実装して定義する。
 class PalettePickerView: UIView, UIInputViewAudioFeedback {
-    /// 骨格が並べるグループ。マスの中身は持たず、見分けるためのキーだけを持つ。
+    /// ピッカーに並べるセクション定義。セルの実データは持たず、識別用のキーのみを持つ。
     struct Section {
         let id: SectionID
         let title: String
-        /// マスごとに、そのグループの中で重ならないキー。
+        /// 各セルの、同一セクション内で重複しないキー。
         let itemKeys: [String]
     }
 
-    /// グループを見分ける値。派生させた側のグループの種類を包む。
+    /// セクションを識別する値。サブクラス側のセクション種別をラップする。
     struct SectionID: Hashable, Sendable {
         private let value: any Hashable & Sendable
 
@@ -41,31 +41,31 @@ class PalettePickerView: UIView, UIInputViewAudioFeedback {
         let key: String
     }
 
-    /// スクロールの記録と、処理の時間の計測に書く名前。
+    /// スクロールログと処理時間計測に記録する診断用の名称。
     struct DiagnosticNames {
-        /// `FrameWork.measure`に書くピッカーの名前。
+        /// `FrameWork.measure`に記録するピッカー名。
         let view: String
-        /// `FrameWork.measure`に書く、マスのリストの名前。
+        /// `FrameWork.measure`に記録するコレクションビュー名。
         let list: String
-        /// スクロールの記録に書く画面の名前。
+        /// スクロールログに記録する画面名。
         let scrollScreen: String
-        /// グループのボタンで移ったときの、スクロールの記録に書く画面の名前。指のスクロールと分けて読めるようにする。
+        /// セクションボタンでジャンプした際のスクロールログに記録する画面名。手動スクロールと区別して集計できるようにする。
         let sectionJumpScreen: String
     }
 
-    /// 検索語が変わった。
+    /// 検索クエリが変更されたときのコールバック。
     var onQueryChange: () -> Void = {}
-    /// 検索欄でReturnを押した。
+    /// 検索欄でReturnを押したときのコールバック。
     var onSearchSubmit: () -> Void = {}
-    /// ピッカーを載せているシートを閉じる。メニューから、シートの上に重ねない画面（設定、ブラウザ）へ移るときに使う。載せたシートが入れる。
+    /// ピッカーを表示しているシートを閉じるクロージャー。メニューから設定やブラウザなどシート外へ遷移する際に使用し、表示元のシートが設定する。
     var closeSheet: () -> Void = {}
 
-    /// マスのリストの上下の端の効果を、検索欄の下端と下の段の上端ではっきり区切る（`.hard`）か、やわらかくぼかす（`.soft`）か。
+    /// コレクションビュー上下端のスクロールエッジ効果を、検索欄下端・下部バー上端でくっきり区切る（`.hard`）か、柔らかくぼかす（`.soft`）かを指定する。
     var hardEdgeEffect = false {
         didSet { updateEdgeEffectStyle() }
     }
 
-    /// 下の段の高さ。HIGの勧める44ptに届かなくても、ヒット領域が狭くて困る操作ではないため、マスのリストの広さと見比べて決める。
+    /// 下部バーの高さ。HIG推奨の44pt未満でもヒット領域の狭さが問題にならない操作のため、グリッドの表示領域とのバランスで調整する。
     var barHeight: CGFloat = 38 {
         didSet {
             guard barHeight != oldValue else { return }
@@ -75,21 +75,21 @@ class PalettePickerView: UIView, UIInputViewAudioFeedback {
         }
     }
 
-    /// 下の段と、シートの下端（キーボードを出していればキーボードの上端）との間。
-    /// 下げすぎると、グループのボタンを横にスワイプする指がホームインジケーターの操作に取られ、横にスクロールできなかった。
+    /// 下部バーとシート下端（キーボード表示中はキーボード上端）との余白。
+    /// 下げすぎると、セクションバーを横スワイプした際にホームインジケーターのジェスチャーに奪われて横スクロールできなくなる。
     private let barBottomInset = CGFloat(SpacingScale.s3)
 
     var cellSize: CGFloat = 48 {
         didSet {
             guard cellSize != oldValue else { return }
             collectionView.collectionViewLayout.invalidateLayout()
-            // マスの中身の大きさは、組み立てたときの枠で決まるので、新しい枠で組み立て直す。
+            // セルの内部サイズは設定時のフレームで決まるため、新しいフレームで再構成する。
             collectionView.layoutIfNeeded()
             reconfigureAllCells()
         }
     }
 
-    /// 打った検索語。前後の空白は除く。
+    /// 入力された検索クエリ（前後の空白を除去済み）。
     var query: String {
         (searchField.text ?? "").trimmingCharacters(in: .whitespaces)
     }
@@ -97,43 +97,43 @@ class PalettePickerView: UIView, UIInputViewAudioFeedback {
     let searchField = UISearchTextField()
     var mediaTime: () -> CFTimeInterval = AppDependencies.mediaTime
     private(set) lazy var collectionView: UICollectionView = PalettePickerCollectionView(frame: .zero, collectionViewLayout: makeLayout(), measureName: names.list)
-    /// 並べているグループ。
+    /// 表示中のセクション一覧。
     private(set) var pickerSections: [Section] = []
     private let names: DiagnosticNames
-    /// スクロールの間に落ちたフレームと、そのフレームに使った処理を数える。違和感レポートで、ピッカーのスクロールの重さを読むため。
+    /// スクロール中のフレーム落ちと処理負荷を計測するモニター。違和感レポートでピッカーのスクロール性能を確認するために使う。
     private let scrollHitches = ScrollHitchMonitor()
     private var scrollStart: (offset: CGFloat, time: CFTimeInterval, screen: String)?
     #if DEBUG
-    /// `scia-debug://emoji-palette/section`で動かした移動が終わったときに、落ちたフレームと、そのフレームに使った処理を渡す。
+    /// `scia-debug://emoji-palette/section`によるセクション移動の完了時に、フレーム落ちと処理負荷の計測結果を返すコールバック。
     private var debugJumpCompletion: ((HitchCounter.Summary, FrameWorkTally, (layouts: [Double], configures: [Double])) -> Void)?
     #endif
     private lazy var dataSource = makeDataSource()
-    /// 検索欄の入れ物。マスのリストの上端に重ね、リストの端の効果を、検索欄の形に合わせて描かせる。
+    /// 検索欄のコンテナビュー。コレクションビュー上端に重ね、エッジ効果を検索欄の形状に合わせて描画させる。
     private let topBar = UIView()
-    /// 下の段の入れ物。マスのリストの下端に重ね、リストの端の効果を、この中のボタンの形に合わせて描かせる。
+    /// 下部バーのコンテナビュー。コレクションビュー下端に重ね、エッジ効果を内部のボタン形状に合わせて描画させる。
     private let bottomBar = UIView()
     private let sectionBar = UIScrollView()
     private let sectionStack = UIStackView()
     private var sectionButtons: [UIButton] = []
     private var selectedSectionIndex: Int?
-    /// 検索欄の右に置く部品。
+    /// 検索欄の右側に配置するアクセサリービュー。
     private let searchAccessory: UIView?
-    /// 下の段の右に置く部品。
+    /// 下部バーの右側に配置するアクセサリービュー。
     private let bottomAccessory: UIView?
     private lazy var sectionBarHeight = sectionBar.heightAnchor.constraint(equalToConstant: barHeight)
     private lazy var bottomAccessoryHeight = bottomAccessory?.heightAnchor.constraint(equalToConstant: barHeight)
-    /// 角の半径に合わせて左右を内側に寄せた枠。
+    /// 角のradiusに合わせて左右をインセットしたレイアウトガイド。
     private lazy var cornerAdaptedGuide = layoutGuide(for: .safeArea(cornerAdaptation: .horizontal))
     private lazy var sectionBarBottom = sectionBar.bottomAnchor.constraint(equalTo: keyboardEdge.topAnchor, constant: -barBottomInset)
-    /// 下の段とマスのリストの下端を付ける枠。ふだんはシートの下端に置き、検索欄にキーボードを出している間だけキーボードに沿わせる。
-    /// いつもキーボードに沿わせると、プロフィールの編集で入力欄のキーボードを下げながらシートを出したとき、キーボードに沿う枠の上端がシートの上がる間ずっと下端から約40pt上に残り、下がりきってから一度に下端へ移るので、下の段がマスのリストに重なってから落ちて見えた。
+    /// 下部バーとコレクションビューの下端を固定するレイアウトガイド。通常はシート下端に固定し、検索欄でキーボード表示中のみ`keyboardLayoutGuide`に追従させる。
+    /// 常時`keyboardLayoutGuide`に追従させると、プロフィール編集などで別入力欄のキーボードを閉じながらシートを開いた際、シート上昇中にガイド上端が下端から約40pt浮いた位置に残り、キーボードが下がりきってから一気に下端へ落ちて下部バーがグリッドに重なって見えてしまう。
     private let keyboardEdge = UILayoutGuide()
     private lazy var keyboardEdgeAtBottom = keyboardEdge.topAnchor.constraint(equalTo: bottomAnchor)
     private lazy var keyboardEdgeAtKeyboard = keyboardEdge.topAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor)
     private let statusLabel = UILabel()
 
-    /// 上下の部品の高さと間隔。
-    /// シートの上端から検索欄の上端までの間。上の掴み（シートの上端から5ptほどの位置にある高さ5ptの棒）との間を数pt残す。
+    /// 上下バーのレイアウト定数。
+    /// シート上端から検索欄上端までの余白。上部のグラバー（シート上端から約5ptの位置にある高さ5ptのバー）との間に数ptの間隔を残す。
     private static let topInset: CGFloat = 15
     static let searchRowHeight: CGFloat = 36
     private static let gridSpacing: CGFloat = 6
@@ -141,8 +141,8 @@ class PalettePickerView: UIView, UIInputViewAudioFeedback {
     private static let fallbackReuseIdentifier = "PalettePickerFallbackCell"
 
     /// - Parameters:
-    ///   - searchAccessory: 検索欄の右に置く、高さと幅が検索欄の高さの部品。
-    ///   - bottomAccessory: 下の段の右に置く、高さが下の段の部品。
+    ///   - searchAccessory: 検索欄の右に置く正方形のアクセサリービュー（一辺は検索欄の高さと同じ）。
+    ///   - bottomAccessory: 下部バーの右に置くアクセサリービュー（高さは下部バーと同じ）。
     init(names: DiagnosticNames, searchAccessory: UIView? = nil, bottomAccessory: UIView? = nil) {
         self.names = names
         self.searchAccessory = searchAccessory
@@ -159,59 +159,59 @@ class PalettePickerView: UIView, UIInputViewAudioFeedback {
     /// タップしたときに、システムのキーボードと同じクリック音を鳴らす。
     var enableInputClicksWhenVisible: Bool { true }
 
-    // MARK: - 派生させた側が決めること
+    // MARK: - サブクラスでオーバーライドするメソッド
 
-    /// マスのセル。派生させた側が登録したセルを組み立てて返す。
+    /// 指定位置のセルを返す。サブクラス側で登録したセルをデキューして構成する。
     func cell(for item: Item, at indexPath: IndexPath, in collectionView: UICollectionView) -> UICollectionViewCell {
         collectionView.dequeueReusableCell(withReuseIdentifier: Self.fallbackReuseIdentifier, for: indexPath)
     }
 
-    /// グループを、マスに分けず、横幅いっぱいの1行で並べるか。
+    /// セクションをグリッド分割せず、横幅いっぱいの1行レイアウトにするかどうか。
     func isFullWidthRow(section index: Int) -> Bool {
         false
     }
 
-    /// グループのマスごとに、横に使うマスの数。
+    /// セクション内の各セルが横に占有する列数（スパン）。
     func spans(inSection index: Int) -> [Int] {
         guard pickerSections.indices.contains(index) else { return [] }
         return Array(repeating: 1, count: pickerSections[index].itemKeys.count)
     }
 
-    /// グループのボタンのアイコン。
+    /// セクションバーのボタンに表示するアイコン。
     func sectionIcon(at index: Int) -> UIImage? {
         nil
     }
 
     func didSelectItem(at indexPath: IndexPath) {}
 
-    /// セルが画面に入る直前に呼ぶ。
+    /// セルが画面に表示される直前に呼ばれる。
     func willDisplay(_ cell: UICollectionViewCell, at indexPath: IndexPath) {}
 
-    /// 長押しで出すメニュー。nilなら出さない。
+    /// 長押し時のコンテキストメニュー設定を返す。nilなら表示しない。
     func contextMenuConfiguration(forItemAt indexPath: IndexPath) -> UIContextMenuConfiguration? {
         nil
     }
 
     func contextMenuWillEnd() {}
 
-    /// すべてのマスを再描画する。枠の大きさのように、組み立てたセルすべてに関わる設定を変えたときに使う。
+    /// すべてのセルを再構成する。セルサイズなど、全セルのレイアウトに関わる設定を変更したときに呼ぶ。
     func reconfigureAllCells() {
         var snapshot = dataSource.snapshot()
         snapshot.reconfigureItems(snapshot.itemIdentifiers)
         dataSource.apply(snapshot, animatingDifferences: false)
     }
 
-    // MARK: - 派生させた側から使うもの
+    // MARK: - サブクラス向けヘルパー
 
-    /// 検索語を消して、グループごとの並びに戻す。
+    /// 検索クエリをクリアしてセクション別の通常表示に戻す。
     func clearQuery() {
         searchField.text = ""
     }
 
-    /// グループを並べ替える。セルを組み立てる前に、派生させた側の中身も新しいものにしておく。
+    /// セクション一覧を更新する。セルがデキューされる前に、サブクラス側のデータソースも最新化しておくこと。
     /// - Parameters:
-    ///   - statusText: マスの代わりに、検索欄と下の段の間の真ん中に出す文言（空、見つからない）。nilなら出さない。
-    ///   - isSearchResults: 検索の結果を並べるか。
+    ///   - statusText: セルの代わりに検索欄と下部バーの中央に表示する状態メッセージ（「空」「見つからない」など）。nilなら非表示。
+    ///   - isSearchResults: 検索結果としての表示かどうか。
     func setSections(_ sections: [Section], statusText: String?, isSearchResults: Bool) {
         let wasSearchResults = showsSearchResults
         showsSearchResults = isSearchResults
@@ -220,7 +220,7 @@ class PalettePickerView: UIView, UIInputViewAudioFeedback {
         statusLabel.isHidden = statusText == nil
         applySnapshot()
         rebuildSectionButtons()
-        // 打つたびに結果が変わるので、先頭に戻す。検索をやめてグループごとの並びに戻ったときも先頭から見せる。
+        // 入力のたびに結果が変わるため先頭へスクロールする。検索を終了して通常表示に戻った際も先頭から表示する。
         if isSearchResults || wasSearchResults {
             scrollToTop()
         }
@@ -235,12 +235,12 @@ class PalettePickerView: UIView, UIInputViewAudioFeedback {
         dataSource.apply(snapshot, animatingDifferences: false)
     }
 
-    /// グループの並びを変えずに、マスの並べ方（横に使うマスの数）を変えたときに呼ぶ。
+    /// セクション構成を変えずにセルのスパン配置だけを変更したときに呼ぶ。
     func invalidateLayout() {
         collectionView.collectionViewLayout.invalidateLayout()
     }
 
-    /// グループのボタンのアイコンを、`sectionIcon(at:)`から入れ直す。
+    /// 指定インデックスのセクションボタンのアイコンを`sectionIcon(at:)`で再設定する。
     func reloadSectionIcon(at index: Int) {
         guard sectionButtons.indices.contains(index) else { return }
         let button = sectionButtons[index]
@@ -248,7 +248,7 @@ class PalettePickerView: UIView, UIInputViewAudioFeedback {
         button.largeContentImage = button.configuration?.image
     }
 
-    // MARK: - 組み立て
+    // MARK: - ビュー構成
 
     private func updateEdgeEffectStyle() {
         let style: UIScrollEdgeEffect.Style = hardEdgeEffect ? .hard : .soft
@@ -256,10 +256,10 @@ class PalettePickerView: UIView, UIInputViewAudioFeedback {
         collectionView.bottomEdgeEffect.style = style
     }
 
-    /// マスのリストの上に、検索欄の分の余白を足す。いちばん上の見出しが検索欄の下から始まるようにするため。
+    /// コレクションビュー上部に検索欄分の`contentInset`を確保し、先頭セクションヘッダーが検索欄の下から始まるようにする。
     private static let topContentInset = topInset + searchRowHeight + gridSpacing
 
-    /// マスのリストの下に、下の段の分の余白を足す。いちばん下のマスも下の段より上まで送れるようにするため。
+    /// コレクションビュー下部に下部バー分の`contentInset`を確保し、最下部のセルも下部バーより上までスクロールできるようにする。
     private func updateBottomInset() {
         collectionView.contentInset.bottom = barHeight + barBottomInset
         collectionView.verticalScrollIndicatorInsets.bottom = barHeight + barBottomInset
@@ -270,10 +270,10 @@ class PalettePickerView: UIView, UIInputViewAudioFeedback {
         updateSectionBarInsets()
     }
 
-    /// シートに載せたときは、検索欄にキーボードを出していなければシートの下端に置く。前に検索したまま閉じても、ほかの入力欄のキーボードに付いて動かさないため。
+    /// ウィンドウに追加された際、検索欄にフォーカスがなければ下部バーをシート下端に固定する。前回検索したまま閉じても、他の入力欄のキーボードに追従させないため。
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        // スクロールの途中でシートが閉じると、止まりの通知を受けずに終わる。
+        // スクロール途中でシートが閉じられると停止通知が来ないため、ここで記録を確定する。
         guard window != nil else { return recordScroll() }
         setFollowsKeyboard(searchField.isFirstResponder)
     }
@@ -285,7 +285,7 @@ class PalettePickerView: UIView, UIInputViewAudioFeedback {
 
     private func setFollowsKeyboard(_ follows: Bool) {
         guard keyboardEdgeAtKeyboard.isActive != follows else { return }
-        // 外してから付ける。両方を同時に有効にすると、満たせない制約になる。
+        // 先に既存の制約を無効化してから新しい制約を有効化する（同時有効化による制約競合を防ぐため）。
         if follows {
             keyboardEdgeAtBottom.isActive = false
             keyboardEdgeAtKeyboard.isActive = true
@@ -295,8 +295,8 @@ class PalettePickerView: UIView, UIInputViewAudioFeedback {
         }
     }
 
-    /// 最初のグループのボタンを、角の半径に合わせて内側に寄せた位置に置く。左端にいるときは、余白が変わっても左端にとどめる。
-    /// 下の段の右に部品を置かないときは、最後のボタンも同じく内側に寄せる。
+    /// 先頭のセクションボタンをシート角のradiusに合わせてインセットした位置に配置する。左端にスクロールしている場合はインセット変更後も左端を維持する。
+    /// 下部バー右側にアクセサリービューがない場合は、末尾のボタン側も同様にインセットする。
     private func updateSectionBarInsets() {
         let trailingInset = bounds.maxX - cornerAdaptedGuide.layoutFrame.maxX + 8
         if bottomAccessory == nil, sectionBar.contentInset.right != trailingInset {
@@ -333,7 +333,7 @@ class PalettePickerView: UIView, UIInputViewAudioFeedback {
         collectionView.register(UICollectionViewCell.self, forCellWithReuseIdentifier: Self.fallbackReuseIdentifier)
         collectionView.register(PalettePickerHeader.self, forSupplementaryViewOfKind: UICollectionView.elementKindSectionHeader, withReuseIdentifier: PalettePickerHeader.reuseIdentifier)
         addSubview(collectionView)
-        // マスのリストを検索欄の裏まで伸ばし、下の段と同じく、重なった端をシステムにぼかさせる。
+        // コレクションビューを検索欄の背面まで伸ばし、下部バーと同様に重なり部分のエッジ効果をシステムに描画させる。
         let topEdgeInteraction = UIScrollEdgeElementContainerInteraction()
         topEdgeInteraction.scrollView = collectionView
         topEdgeInteraction.edge = .top
@@ -348,7 +348,7 @@ class PalettePickerView: UIView, UIInputViewAudioFeedback {
         sectionBar.addSubview(sectionStack)
         bottomBar.translatesAutoresizingMaskIntoConstraints = false
         bottomBar.addSubview(sectionBar)
-        // マスのリストを下の段の裏まで伸ばし、重なった端をシステムにぼかさせる。iOS 26のバーの下をタイムラインが流れるときと同じ見え方にするため。
+        // コレクションビューを下部バーの背面まで伸ばし、重なり部分のエッジ効果をシステムに描画させる。iOS 26のバーの下をタイムラインが通過する際と同じ見え方にするため。
         let edgeInteraction = UIScrollEdgeElementContainerInteraction()
         edgeInteraction.scrollView = collectionView
         edgeInteraction.edge = .bottom
@@ -372,17 +372,17 @@ class PalettePickerView: UIView, UIInputViewAudioFeedback {
         status.alignment = .center
         status.spacing = 8
         addSubview(status)
-        // 検索をやめてキーボードが下がりきったら、シートの下端に戻す。下がる間はキーボードに付いて動かす。
+        // 検索終了後にキーボードが完全に下がったらシート下端へ戻す。下降中はキーボードに追従させる。
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardDidHide(_:)), name: UIResponder.keyboardDidHideNotification, object: nil)
 
-        // キーボードを出していないとき、キーボードに沿う枠の上端を、下のセーフエリアの上ではなく下端にする。
-        // セーフエリアの上に置くと、下の段の下にホームインジケーターの分（34pt）の空きができ、iOSのキーボードより高く見えたため。
+        // キーボード非表示時、keyboardLayoutGuideの上端をセーフエリア上ではなくビュー下端に揃える。
+        // セーフエリア基準にすると下部バーの下にホームインジケーター分（34pt）の余白が二重にでき、iOS標準キーボードより浮いて見えてしまうため。
         keyboardLayoutGuide.usesBottomSafeArea = false
         updateEdgeEffectStyle()
         collectionView.contentInset.top = Self.topContentInset
         collectionView.verticalScrollIndicatorInsets.top = Self.topContentInset
         updateBottomInset()
-        // 検索欄と下の段の間。マスのリストの中身が見える場所で、空や見つからないことの文言をこの真ん中に置く。
+        // 検索欄と下部バーの間の可視領域。空状態や検索結果なしのメッセージをこの領域の中央に表示する。
         let visibleArea = UILayoutGuide()
         addLayoutGuide(visibleArea)
         addLayoutGuide(keyboardEdge)
@@ -401,17 +401,17 @@ class PalettePickerView: UIView, UIInputViewAudioFeedback {
             collectionView.topAnchor.constraint(equalTo: topAnchor),
             collectionView.leadingAnchor.constraint(equalTo: leadingAnchor),
             collectionView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            // マスのリストと下の段の間は空けない。空けると、どちらにも当たらずにタップしても反応しない帯ができる。
-            // マスのリストは下の段の裏まで伸ばす。下の段の分の余白を足し、いちばん下のマスも下の段より上まで送れるようにする。
+            // コレクションビューと下部バーの間に空きを作らない。空きがあるとどちらにもヒットせずタップに反応しない帯ができてしまう。
+            // コレクションビューは下部バーの背面まで伸ばし、下部バー分のcontentInsetを確保して最下部セルも上までスクロールできるようにする。
             collectionView.bottomAnchor.constraint(equalTo: keyboardEdge.topAnchor),
             bottomBar.leadingAnchor.constraint(equalTo: leadingAnchor),
             bottomBar.trailingAnchor.constraint(equalTo: trailingAnchor),
             bottomBar.topAnchor.constraint(equalTo: sectionBar.topAnchor),
             bottomBar.bottomAnchor.constraint(equalTo: keyboardEdge.topAnchor),
-            // グループのボタンは、シートの左端からスクロールさせる。角の半径に合わせた位置で切ると、送ったボタンがシートの端より手前でまっすぐ切れて見えたため。
-            // 最初のボタンの位置は、中身の前の余白で角の半径に合わせる（`layoutSubviews`）。
+            // セクションバー自体はシート左端からスクロールさせる。角のradiusに合わせた位置でクリップすると、スクロール中のボタンがシート端より手前で直線的に切れて見えてしまうため。
+            // 先頭ボタンの位置合わせは`layoutSubviews`内のcontentInsetで行う。
             sectionBar.leadingAnchor.constraint(equalTo: leadingAnchor),
-            // 検索欄にキーボードを出したら、その上に来る。出していなければ、iOSのキーボードの地球儀の段と同じく、ホームインジケーターの場所まで下げる。
+            // 検索欄のキーボード表示中はその上に配置し、非表示時はiOSキーボードの地球儀ボタン列と同様にホームインジケーター領域まで下げる。
             sectionBarBottom,
             sectionBarHeight,
             sectionStack.topAnchor.constraint(equalTo: sectionBar.contentLayoutGuide.topAnchor),
@@ -425,7 +425,7 @@ class PalettePickerView: UIView, UIInputViewAudioFeedback {
             status.centerYAnchor.constraint(equalTo: visibleArea.centerYAnchor),
             status.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor, constant: 24),
             status.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -24),
-            // 中央に揃えたスタックの中では、複数行の文言が短い幅で折り返されるので、幅を揃える。
+            // 中央揃えスタック内では複数行テキストが狭い幅で折り返されるため、幅をスタックに合わせる。
             statusLabel.widthAnchor.constraint(equalTo: status.widthAnchor),
         ])
         if let searchAccessory {
@@ -440,7 +440,7 @@ class PalettePickerView: UIView, UIInputViewAudioFeedback {
             searchField.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -16).isActive = true
         }
         if let bottomAccessory, let bottomAccessoryHeight {
-            // 下の段の部品はシートの角の丸い部分に近いので、角の半径に合わせて左右を内側に寄せた枠に付ける。
+            // 下部バーのアクセサリービューはシートの角丸部分に近いため、角のradiusに合わせてインセットしたレイアウトガイドに配置する。
             NSLayoutConstraint.activate([
                 sectionBar.trailingAnchor.constraint(equalTo: bottomAccessory.leadingAnchor, constant: -4),
                 bottomAccessory.trailingAnchor.constraint(equalTo: cornerAdaptedGuide.trailingAnchor, constant: -8),
@@ -453,7 +453,7 @@ class PalettePickerView: UIView, UIInputViewAudioFeedback {
         }
     }
 
-    /// グループごとに、幅に入るだけの列に、左から右、上から下へ詰める。
+    /// セクションごとに、幅に収まる列数で左から右・上から下へセルを並べるレイアウトを生成する。
     private func makeLayout() -> UICollectionViewLayout {
         let configuration = UICollectionViewCompositionalLayoutConfiguration()
         configuration.interSectionSpacing = 8
@@ -513,10 +513,10 @@ class PalettePickerView: UIView, UIInputViewAudioFeedback {
         dataSource.apply(snapshot, animatingDifferences: false)
     }
 
-    // MARK: - グループのボタン
+    // MARK: - セクションバー
 
-    /// グループのボタン。アイコンを並べ、名前はVoiceOverと、長押しの拡大表示で出す。
-    /// 名前の文字にすると、マスのリストの端の効果（`.soft`）でぼけたマスの上に重なって読みにくかった。iOSの絵文字キーボードの下の段もアイコンで並べる。
+    /// セクションボタンを構築する。アイコンのみ並べ、名称はVoiceOverと長押し拡大表示（Large Content Viewer）で提供する。
+    /// テキスト表示にすると`.soft`エッジ効果でぼけた背後セルと重なって視認性が落ちるため。iOS標準の絵文字キーボード下部もアイコン配列になっている。
     func rebuildSectionButtons() {
         sectionButtons.forEach { $0.removeFromSuperview() }
         sectionButtons = pickerSections.enumerated().map { index, section in
@@ -539,16 +539,16 @@ class PalettePickerView: UIView, UIInputViewAudioFeedback {
         updateSelectedSection()
     }
 
-    /// グループのボタンの幅。アイコンの大きさにかかわらず揃える。
+    /// セクションボタンの最小幅。アイコンサイズにかかわらず揃える。
     private static let sectionButtonWidth: CGFloat = 40
 
     private func scrollToTop() {
-        // コードから位置を動かすと、慣性で動いている途中のスクロールは止まりの通知を受けずに終わる。
+        // プログラムからスクロール位置を変更すると、慣性スクロール中の停止通知が呼ばれないため、ここで記録を確定する。
         recordScroll()
         collectionView.setContentOffset(CGPoint(x: 0, y: -collectionView.adjustedContentInset.top), animated: false)
     }
 
-    /// グループの見出しがマスのリストの上端に来るまでスクロールする。下の端を越える分は、いちばん下までにする。
+    /// 指定セクションのヘッダーがコレクションビュー上端に来るようスクロールする。下端を超える場合は最下部で止める。
     private func scrollToSection(_ index: Int) {
         guard pickerSections.indices.contains(index), !pickerSections[index].itemKeys.isEmpty else { return }
         UIDevice.current.playInputClick()
@@ -560,7 +560,7 @@ class PalettePickerView: UIView, UIInputViewAudioFeedback {
         recordScroll()
         let start = collectionView.contentOffset.y
         collectionView.setContentOffset(CGPoint(x: 0, y: y), animated: true)
-        // 移る間の落ちたフレームも、指のスクロールと同じく数える。動かないときは、終わりの通知が来ない。
+        // スクロールアニメーション中のフレーム落ちも手動スクロールと同様に計測する。位置が変わらない場合は終了通知が来ないため計測を開始しない。
         if y != start {
             scrollStart = (start, mediaTime(), names.sectionJumpScreen)
             scrollHitches.start(in: collectionView.window)
@@ -569,8 +569,8 @@ class PalettePickerView: UIView, UIInputViewAudioFeedback {
     }
 
     #if DEBUG
-    /// グループのボタンを選択したのと同じく、`index`番目（負なら後ろから）のグループへ移り、移り終えたら落ちたフレームを渡す。動かなければすぐ空の結果を渡す。
-    /// 並べ直し1回ごとの時間も、落ちなかったフレームの分まで渡す。
+    /// セクションボタン選択と同様に`index`番目（負数なら末尾から）のセクションへ移動し、完了時にフレーム落ち計測結果を渡す。スクロール不要なら即座に空の結果を返す。
+    /// フレーム落ちしなかったフレームも含め、1回ごとのレイアウト時間も渡す。
     func debugJump(toSection index: Int, completion: @escaping (HitchCounter.Summary, FrameWorkTally, (layouts: [Double], configures: [Double])) -> Void) {
         let resolved = index < 0 ? pickerSections.count + index : index
         // 前の移動の途中なら、その結果を渡さないよう先に終える。
@@ -587,13 +587,13 @@ class PalettePickerView: UIView, UIInputViewAudioFeedback {
         completion(scrollHitches.finish().summary, FrameWorkTally(), ([], []))
     }
 
-    /// セルの組み立て1回の時間を、`debugJump`の結果に足す。
+    /// セル構成1回あたりの所要時間を`debugJump`の結果へ追加する。
     func debugRecordConfigureDuration(_ duration: Double) {
         (collectionView as? PalettePickerCollectionView)?.debugConfigureDurations?.append(duration)
     }
     #endif
 
-    /// 上端に見えているグループのボタンに色を付ける。
+    /// 上端に表示されているセクションに対応するボタンを選択状態にする。
     private func updateSelectedSection() {
         let probe = CGPoint(x: 16, y: collectionView.contentOffset.y + collectionView.adjustedContentInset.top + Self.headerHeight + cellSize / 2)
         let index = collectionView.indexPathForItem(at: probe)?.section
@@ -605,7 +605,7 @@ class PalettePickerView: UIView, UIInputViewAudioFeedback {
     private func setSelectedSection(_ index: Int?) {
         guard index != selectedSectionIndex else { return }
         selectedSectionIndex = index
-        // 選んでいるグループは、アイコンの後ろを薄く塗って示す。絵文字のアイコンは色を変えられないため。
+        // 選択中のセクションはアイコン背後の背景色で示す。絵文字アイコンはティントカラーを変更できないため。
         for (buttonIndex, button) in sectionButtons.enumerated() {
             let selected = buttonIndex == index
             button.configuration?.baseForegroundColor = selected ? .tintColor : .secondaryLabel
@@ -644,7 +644,7 @@ extension PalettePickerView: UICollectionViewDelegate {
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         guard scrollView === collectionView else { return }
-        // 慣性で動いている途中で触れると、前のスクロールは止まりの通知を受けずに終わるため、ここで記録する。
+        // 慣性スクロール中にタッチされると前回のスクロール停止通知が来ないため、ここで記録を確定する。
         recordScroll()
         scrollStart = (scrollView.contentOffset.y, mediaTime(), names.scrollScreen)
         scrollHitches.start(in: collectionView.window)
@@ -702,12 +702,12 @@ extension PalettePickerView: UITextFieldDelegate {
     }
 }
 
-/// 並べ直しにかかった時間を、スクロールの記録に渡す。
+/// レイアウト所要時間を計測し、スクロール診断ログへ提供するコレクションビュー。
 final class PalettePickerCollectionView: UICollectionView {
     #if DEBUG
-    /// `scia-debug://emoji-palette/section`で移る間の、並べ直し1回ごとの時間（秒）。落ちなかったフレームも含めて、1フレームの重さを読むため。
+    /// `scia-debug://emoji-palette/section`での移動中における、`layoutSubviews`1回ごとの所要時間（秒）。フレーム落ちしていないフレームも含め1フレームの負荷を確認するため。
     var debugLayoutDurations: [Double]?
-    /// 同じ間の、セルの組み立て1回ごとの時間（秒）。
+    /// 同じ移動中におけるセル構成1回ごとの所要時間（秒）。
     var debugConfigureDurations: [Double]?
     #endif
     private let measureName: String
@@ -731,7 +731,7 @@ final class PalettePickerCollectionView: UICollectionView {
     }
 }
 
-/// ピッカーのマス1つの入れ物。押されている状態では、システムの絵文字キーボードのように背景を付ける。中身は派生させたセルが、`contentView`に足す。
+/// ピッカーのセル基底クラス。押されている状態ではシステム絵文字キーボードのように背景ハイライトを表示する。具体的な中身はサブクラスが`contentView`に追加する。
 class PalettePickerCell: UICollectionViewCell {
     private let highlight = UIView()
 
@@ -761,7 +761,7 @@ class PalettePickerCell: UICollectionViewCell {
     }
 }
 
-/// グループの見出し。
+/// セクションヘッダービュー。
 private final class PalettePickerHeader: UICollectionReusableView {
     static let reuseIdentifier = "PalettePickerHeader"
     let label = UILabel()

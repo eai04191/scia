@@ -6,7 +6,7 @@ public struct StackLayoutGrid<Part: Hashable & Sendable>: Sendable {
     public var columns: [StackLayoutChild<Part>.Length]
     public var columnSpacing: CGFloat
     public var rowSpacing: CGFloat
-    /// 行の中の揃え方。
+    /// 行の中の配置方法。
     public var alignment: StackLayoutStack<Part>.Alignment
     public var overflow: StackLayoutStack<Part>.Overflow
     public var children: [StackLayoutChild<Part>]
@@ -73,7 +73,7 @@ extension StackLayout {
         let cells = grid.placement()
         // 子を測った結果を、子と幅ごとにキャッシュし、同じ幅では使い直す。
         var measuredChildren: [Int: [CGFloat: StackLayoutResult<Part>?]] = [:]
-        // `remeasuring`は、同じ子を別の幅で測った後に、マスの幅で測り直すか。中の部品は、キャッシュした結果を使う。入れ子で同じコンポーネントを同じ幅で測り直さないため。
+        // `remeasuring`は、同じ子を別の幅で測った後に、マスの幅で再計測するか。中の子要素は、キャッシュした結果を使う。入れ子で同じコンポーネントを同じ幅で測り直さないため。
         func measureChild(_ index: Int, width: CGFloat, remeasuring: Bool) -> StackLayoutResult<Part>? {
             if let cached = measuredChildren[index]?[width] { return cached }
             let result = layout(grid.children[index], width: width, height: nil, measure: measure, replaying: replaying || remeasuring)
@@ -92,7 +92,7 @@ extension StackLayout {
         let cellWidth = { (cell: StackLayoutGrid<Part>.Cell) in gridCellWidth(cell, columnWidths: columnWidths, spacing: grid.columnSpacing) }
         let anchor = grid.alignment.anchor
         let rowCount = (cells.map { $0.row + $0.rowSpan }.max() ?? 0)
-        // 行ごとの、整列の基準線と、高さと、行の上端から視覚上の上端と下端まで。
+        // 行ごとの整列基準線、高さ、および行の上端から視覚上の上端・下端までの距離。
         // 整列の基準線と視覚上の上端は、その行から始まる子で決める。高さと視覚上の下端は、1行だけを取る子で決め、またぐ子は最後にまたいだ行に足す。
         var lines: [CGFloat] = Array(repeating: 0, count: rowCount)
         var heights: [CGFloat] = Array(repeating: 0, count: rowCount)
@@ -194,7 +194,7 @@ extension StackLayout {
             alignmentTop: alignmentTop
         )
         if let tag = grid.guideTag {
-            // 空白は測らないので`items`にないが、子として置いたマスなので、行と列が出ていれば枠を返す。
+            // スペーサーは計測しないので`items`には含まれないが、子として配置したマスなので、行と列が表示されていればフレームを返す。
             for (index, child) in grid.children.enumerated() where isSpacer(child.node) {
                 let cell = cells[index]
                 let lastRow = lastShownRow(of: cell)
@@ -210,7 +210,7 @@ extension StackLayout {
             let rows = shownRows.map { StackLayoutGuide<Part>.Line(index: $0, start: tops[$0], end: tops[$0] + heights[$0]) }
             var guide = StackLayoutGuide(tag: tag, kind: .grid, frame: CGRect(x: 0, y: 0, width: width, height: totalHeight), slots: slotGuides, columns: columns, rows: rows)
             guide.alignmentLines = shownRows.map { tops[$0] + lines[$0] }
-            // 行の間隔は字面の端どうしで取るが、示すのは行の枠どうしのあいだにする。字面の端までにすると、揃え方で下がった子の上のような、行の中まで含むため。
+            // 行の間隔は字面の端どうしで取るが、示すのは行のフレームどうしのあいだにする。字面の端までにすると、配置方法によって下がった子の上のような、行の中まで含むため。
             guide.verticalGaps = zip(shownRows, shownRows.dropFirst()).map { upper, lower in
                 StackLayoutGuide<Part>.Line(index: upper, start: tops[upper] + heights[upper], end: tops[lower])
             }
@@ -230,8 +230,8 @@ extension StackLayout {
 
     /// 列の幅と、出ている子をマスの幅で測った結果。出ている子のない列の幅はnil。
     /// 中身に合わせる列は、1列だけを取る子を、ほかの出ている列の固定値と間隔を除いた幅で測り、いちばん広い幅にする。余りを使う列は残りを等分する。
-    /// ほかの子は、決まった列の幅で一度だけ測る。中身に合わせる列で先に測った子は、測った幅がマスの幅と同じか、部品で、マスに収まっていれば使い直す。
-    /// グリッドを入れ子にしたときに、同じコンポーネントを入れ子の深さに対して倍々の回数だけ測らないため。
+    /// ほかの子は、決まった列の幅で一度だけ測る。中身に合わせる列で先に測った子は、測った幅がマスの幅と同じか、単体のパーツであり、マスに収まっていれば再利用する。
+    /// グリッドを入れ子にしたときに、同じコンポーネントを入れ子の深さに対して指数関数的な回数だけ測らないようにするため。
     /// 出ている列は測るまで分からないので、まず中身のある列が出ているものとして決め、外れた列があれば決め直す。
     private static func gridColumns<Part>(_ grid: StackLayoutGrid<Part>, cells: [StackLayoutGrid<Part>.Cell], width: CGFloat, measure: (Int, CGFloat, Bool) -> StackLayoutResult<Part>?) -> (widths: [CGFloat?], items: [GridItem<Part>])? {
         let columnCount = grid.columns.count

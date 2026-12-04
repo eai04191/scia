@@ -2,39 +2,39 @@ import os
 import SciaCore
 import UIKit
 
-/// 届いた通知を、ステータスバーの場所に1件ずつ流す。通知タブを開かなくても、反応が来たことに気づけるようにするため。
+/// 届いた通知をステータスバーの位置に1件ずつ表示するティッカー。通知タブを開かなくてもリアクション等に気づけるようにする。
 ///
-/// 出している間だけ、アプリの上に重ねたウィンドウでステータスバーを隠し、空いた場所に`StatusBarTickerView`を描く。
-/// システムのステータスバーはアプリの画面より上に描かれ、その上には描けないため。
-/// 流していない間はウィンドウを隠す。隠さないと、重ねたウィンドウがステータスバーのスタイルを決めてしまう。
+/// 表示中のみ、アプリの上に重ねたウィンドウでシステムのステータスバーを隠し、その領域に`StatusBarTickerView`を描画する。
+/// システムのステータスバーはアプリの画面より前面に描画され、その上には描画できないため。
+/// 非表示時はウィンドウを隠す。隠さないと、重ねたウィンドウ側がステータスバーのスタイルを決定してしまうため。
 @MainActor
 final class StatusBarTicker {
-    /// 流してよいか。通知タブを見ているときや、ビューアのように画面全体を覆っているときは流さない。
+    /// 表示してよい状態かどうか。通知タブ表示中やビューア等で画面全体を覆っているときは表示しない。
     var canShow: () -> Bool = { true }
-    /// 選択されたとき。
+    /// タップされたときのコールバック。
     var onTap: () -> Void = {}
 
-    /// 流す画面のシーン。セッションの画面がウィンドウに載る前に作るため、流すときに尋ねる。
+    /// 表示先のウィンドウシーン。セッション画面がウィンドウに載る前にインスタンス化するため、表示時に取得する。
     var scene: () -> UIWindowScene? = { nil }
-    /// アプリの画面のいちばん下の画面。ステータスバーを隠している間、セーフエリアを保つのに使う。
+    /// アプリ画面のルートビューコントローラー。ステータスバーを隠している間のセーフエリア維持に使う。
     var rootController: () -> UIViewController? = { nil }
-    /// ステータスバーを隠している間、アプリの画面のセーフエリアの上端に足している高さ。
+    /// ステータスバー非表示中に、アプリ画面の上部セーフエリアへ補填している高さ。
     private var keptSafeAreaTop: CGFloat = 0
-    /// 出している間、ステータスバーを隠すか。Macでは、ステータスバーは描かれず、ナビゲーションバーの上に帯が空いているだけなので隠さない。
-    /// 隠すと、セーフエリアがすぐ縮むのに、補う足し分はアニメーションで遅れて効くため、出すたびに画面が約20pt上へ跳ねてから戻る。
+    /// 表示中にシステムステータスバーを隠すかどうか。Macではステータスバーは描画されずナビゲーションバー上に余白があるだけなので隠さない。
+    /// 隠すとセーフエリアが即座に縮む一方、補填分の反映はアニメーションで遅れるため、表示のたびに画面が約20pt上へ跳ねてから戻ってしまう。
     private let hidesSystemStatusBar = !ProcessInfo.processInfo.isiOSAppOnMac
     private let tuning: TuningStore
     private var queue: StatusBarTickerQueue<StatusBarTickerItem>
     private var window: TickerWindow?
     private var windowSettings: WindowSettings?
-    /// 流すアカウントの設定。流すウィンドウに載せる。
+    /// 表示対象アカウントの設定。オーバーレイウィンドウに適用する。
     private let settings: AppSettings
-    /// 出し始めてから経った長さ。出していなければnil。
+    /// 表示開始からの経過時間計測用ストップウォッチ。非表示時はnil。
     private var sinceShown: (@Sendable () -> Duration)?
-    /// 出している長さと、デバッグで出し続ける間合いを数える時計。
+    /// 表示時間およびデバッグ用ループの間隔を計測するクロック。
     private let clock: any Clock<Duration>
     private var advanceTask: Task<Void, Never>?
-    /// 消し終えてから、ステータスバーを出し直し終えるまでを待つ処理。
+    /// ティッカー消去後、システムステータスバーの復帰完了を待つタスク。
     private var statusBarReturnTask: Task<Void, Never>?
     private let logger = SciaLog.logger(category: "statusBarTicker")
 
@@ -45,7 +45,7 @@ final class StatusBarTicker {
         queue = StatusBarTickerQueue(timing: TuningCatalog.statusBarTickerTiming(in: tuning))
     }
 
-    /// 流しているビュー。まだ一度も流していなければnil。
+    /// 表示中のティッカービュー。まだ一度も表示していなければnil。
     var tickerView: StatusBarTickerView? { window?.ticker }
     /// 重ねたウィンドウがステータスバーを隠しているか。
     var isHidingStatusBar: Bool { window?.host.hidesStatusBar ?? false }
@@ -60,33 +60,33 @@ final class StatusBarTicker {
         queue.timing = TuningCatalog.statusBarTickerTiming(in: tuning)
         queue.enqueue(item)
         if sinceShown == nil {
-            // ステータスバーを出し直している間は、出し終えてから出す。
+            // ステータスバー復帰アニメーション中は、復帰完了を待ってから表示する。
             if statusBarReturnTask == nil {
                 advance()
             }
         } else {
-            // 出している間に届いたら、待っている数で、今の1件を出しておく時間を測り直す。
+            // 表示中に新しい通知が届いたら、待機件数に応じて現在の1件の表示時間を再計算する。
             scheduleAdvance()
         }
     }
 
-    /// 流してよいかが変わったかもしれないとき（タブを切り替えたときなど）に呼ぶ。流してはいけなくなっていたら、待っている通知ごと消す。
+    /// 表示可否が変わった可能性があるタイミング（タブ切り替え時など）で呼ぶ。表示不可になっていれば待機中の通知ごと消去する。
     func reevaluate() {
         guard sinceShown != nil, !canShowNow() else { return }
         clear()
     }
 
-    /// アプリの画面が流してよい状態で、今の向きにステータスバーがあるか。
-    /// 出している途中に横向きにしたとき、縦向きの切り欠きの形のまま画面の上を覆わないよう、出している間も向きを確かめる。
+    /// 表示可能な画面状態であり、かつ現在の画面の向きにステータスバーが存在するかを返す。
+    /// 表示途中に横向きへ回転した際、縦向き用の切り欠き形状のまま画面上部を覆わないよう、表示中も向きを確認する。
     private func canShowNow() -> Bool {
         canShow() && currentCutout() != nil
     }
 
-    /// 今の画面の切り欠きの形。ステータスバーのない向きではnil。
+    /// 現在の画面の切り欠き形状。ステータスバーのない向きではnil。
     private func currentCutout() -> StatusBarCutout? {
-        // iPadとMacでは、帯をステータスバーの高さで測るが、iPadでは出している間は自分でステータスバーを隠していて高さが0になるため、出し始めに測った形を使う。
-        // 出している間にiPadのウィンドウを縮めても、待っている通知を流し終えるまでは同じ形で出す。次に出し始めるときに測り直す。
-        // 消したあとも、縮め終えるまではステータスバーを隠したままなので、同じく出し始めに測った形を使う。
+        // iPadとMacではバーの高さをステータスバーの高さから算出するが、iPadでは表示中にステータスバーを隠していて高さが0になるため、表示開始時に計測した形状を維持する。
+        // 表示中にiPadのウィンドウ幅を変更しても、待機中の通知を流し終えるまでは同じ形状を使い、次の表示開始時に再計測する。
+        // 非表示にした後も縮小アニメーション完了まではステータスバーを隠したままのため、同じく開始時の形状を使う。
         if sinceShown != nil || window?.host.hidesStatusBar == true, let window, window.traitCollection.userInterfaceIdiom != .phone {
             return window.ticker.cutout
         }
@@ -94,7 +94,7 @@ final class StatusBarTicker {
         return StatusBarCutout.current(in: reference)
     }
 
-    /// 待っている通知を捨て、出しているものを消す。
+    /// 待機中の通知を破棄し、表示中のティッカーを消去する。
     func clear() {
         queue.removeAll()
         advanceTask?.cancel()
@@ -118,8 +118,8 @@ final class StatusBarTicker {
         if !wasShowing {
             window.isHidden = false
         }
-        // 縮めている途中に届いたときは、ステータスバーを隠したままなので、隠し直さず、セーフエリアの補いもそのまま使う。
-        // 隠している間はステータスバーの高さが0になり、補い直すと補いが消えて画面が上へずれるため。
+        // 縮小アニメーション中に次の通知が届いた場合は、ステータスバーが隠れたままなので再非表示にせず、セーフエリアの補填もそのまま維持する。
+        // 隠している間はステータスバーの高さが0になるため、補填を再計算すると値が0になって画面が上へずれてしまう。
         if !window.host.hidesStatusBar, hidesSystemStatusBar {
             keepSafeArea(whileHiding: true, window: window)
             window.host.hidesStatusBar = true
@@ -138,8 +138,8 @@ final class StatusBarTicker {
         let duration = Duration.seconds(queue.displayDuration)
         let clock = clock
         advanceTask = Task(.withoutRequests) { [weak self] in
-            // 出している間にビューアを開いたときなど、流してはいけなくなったらすぐ消す。画面を出す口は多く、どれにもコールバックを足すより、出している間だけ見張るほうが漏れないため。
-            // 長押しの拡大表示で読んでいる間は、時間が過ぎても進めず、離すのを待つ。
+            // 表示中にビューアを開くなどして表示不可になったら即座に消す。画面遷移の入り口が多いため、各所にコールバックを仕込むより表示中だけポーリング監視するほうが漏れを防げる。
+            // 長押しの拡大表示（Large Content Viewer）で閲覧中は、表示時間が過ぎても次へ進めず指を離すまで待つ。
             while true {
                 let remaining = duration - sinceShown()
                 let isHeld = self?.window?.ticker.isHeldForLargeContent ?? false
@@ -156,8 +156,8 @@ final class StatusBarTicker {
         }
     }
 
-    /// 切り欠きのない画面（iPhone SE、iPad）では、ステータスバーを隠すと、アプリの画面のセーフエリアの上端がステータスバーの分だけ縮み、画面全体が上へずれる。
-    /// 隠している間は、縮んだ分をアプリの画面のセーフエリアに足して、画面を動かさない。アイランドとノッチの機種では、ステータスバーを隠してもセーフエリアは変わらない。
+    /// 切り欠きのない画面（iPhone SE、iPad）では、ステータスバーを隠すとアプリ画面の上部セーフエリアがステータスバーの高さ分だけ縮み、画面全体が上へずれる。
+    /// 非表示中は縮んだ分をセーフエリアに補填して画面位置を保つ。Dynamic Islandとノッチの機種ではステータスバーを隠してもセーフエリアは変わらない。
     private func keepSafeArea(whileHiding hiding: Bool, window: TickerWindow) {
         guard let root = rootController() else { return }
         root.additionalSafeAreaInsets.top -= keptSafeAreaTop
@@ -174,15 +174,15 @@ final class StatusBarTicker {
         }
         sinceShown = nil
         window.ticker.hide(animated: true) { [weak self, weak window] in
-            // 消している間に次の通知が来て出し直していたら、ステータスバーは隠したまま、ウィンドウも隠さない。
+            // 消去アニメーション中に次の通知が来て再表示が始まっていたら、ステータスバーもウィンドウも隠したままにする。
             guard let self, let window, self.sinceShown == nil else { return }
             self.restoreStatusBar(in: window)
         }
     }
 
-    /// 消し終えてから、ステータスバーを出し直し、出し終えたらウィンドウを隠す。出し終えるまでに届いた通知は、出し終えてから出す。
-    /// ステータスバーを出し直している途中に隠し直すと、システムは途中の不透明度からではなく、1コマで不透明にしてから薄くし、薄くなるまでカプセルの上に重なって描く。
-    /// 縮めている途中から出し直すと、縮めている途中に次の通知が届いたときにそうなるため、縮め終えるまでステータスバーは隠したままにする。
+    /// 消去完了後にシステムステータスバーを復帰させ、復帰完了後にウィンドウを隠す。復帰完了までに届いた通知は復帰後に表示する。
+    /// ステータスバーの復帰アニメーション中に再び非表示にすると、システムは途中の不透明度からではなく1フレームで不透明に戻してからフェードアウトするため、消えるまでカプセルの上に重なって見えてしまう。
+    /// 縮小アニメーション中に次の通知が来た場合も同じ状態になるため、縮小完了まではステータスバーを隠したままにする。
     private func restoreStatusBar(in window: TickerWindow) {
         guard hidesSystemStatusBar else {
             window.isHidden = true
@@ -202,8 +202,8 @@ final class StatusBarTicker {
             if !self.queue.waiting.isEmpty, self.canShowNow() {
                 self.advance()
             } else {
-                // 待っている間に流せなくなったら（ビューアを開いたときなど）、待っている通知を捨て、ウィンドウを隠す。
-                // 残すと、重ねたウィンドウがステータスバーのスタイルを決めてしまう。
+                // 待機中に表示不可になったら（ビューアを開いたときなど）、待機中の通知を破棄してウィンドウを隠す。
+                // 表示したままにすると、重ねたウィンドウ側がステータスバーのスタイルを決定してしまうため。
                 self.queue.removeAll()
                 window?.isHidden = true
             }
@@ -213,11 +213,11 @@ final class StatusBarTicker {
     #if DEBUG
     private var loopTask: Task<Void, Never>?
 
-    /// 通知を出し続けているか。デバッグメニューのチェックマークに使う。
+    /// デバッグループで通知を表示し続けているかどうか。デバッグメニューのチェックマークに使う。
     var isLooping: Bool { loopTask != nil }
 
-    /// デバッグメニューの「ステータスバーの通知を出し続ける」。オンの間、`items`を順に1件ずつ、出る、出ている、消えるを繰り返す。
-    /// 前の1件が消え終わってから少し間をおいて次を出し、毎回カプセルが広がるところから見られるようにする。
+    /// デバッグメニューの「ステータスバーの通知を出し続ける」用。有効な間、`items`を順に1件ずつ出現・表示・消去のサイクルで流す。
+    /// 前の1件が消え終わってから少し間隔を空けて次を出し、毎回カプセルが展開する動きから確認できるようにする。
     func setLooping(_ isOn: Bool, items: [StatusBarTickerItem]) {
         loopTask?.cancel()
         loopTask = nil
@@ -231,19 +231,19 @@ final class StatusBarTicker {
                 }
                 try? await clock.sleep(for: .seconds(0.8))
                 guard !Task.isCancelled, let self else { return }
-                // バックグラウンドでは出さない。実物の通知はストリーミングを止めるので届かないが、見本は止まらずに出そうとするため。
+                // バックグラウンドでは表示しない。実際の通知はストリーミング停止により届かないが、サンプルループは停止せず出し続けようとするため。
                 guard self.scene()?.activationState == .foregroundActive else { continue }
                 let item = items[index % items.count]
                 index += 1
                 self.receive(item.with(id: "loop-\(index)"))
-                // 出し始めて、出ている扱いになるのを待つ。通知タブを見ているなどで出せなかったときも、ここで間をおく。
+                // 表示開始後に表示中状態へ移行するのを待つ。通知タブ閲覧中などで表示できなかった場合も、ここで待機間隔を空ける。
                 try? await clock.sleep(for: .milliseconds(200))
             }
         }
     }
     #endif
 
-    /// 流すウィンドウを用意し、今の画面の形を当てる。ステータスバーのない向きではnil。
+    /// オーバーレイウィンドウを用意し、現在の画面の切り欠き形状を適用する。ステータスバーのない向きではnil。
     private func prepareWindow() -> TickerWindow? {
         guard let scene = scene(), let cutout = currentCutout() else { return nil }
         if let window {
@@ -257,7 +257,7 @@ final class StatusBarTicker {
         window.ticker.onTap = { [weak self] in
             self?.onTap()
         }
-        // 見張りの間隔を待たず、回し始めたところで消す。
+        // ポーリング間隔を待たず、回転が始まった時点で即座に消去判定を行う。
         window.host.onVerticalSizeClassChange = { [weak self] in
             self?.reevaluate()
         }
@@ -266,7 +266,7 @@ final class StatusBarTicker {
     }
 }
 
-/// 通知を流すときだけ見せる、アプリの上に重ねるウィンドウ。カプセルの外の指は、下のウィンドウに通す。
+/// 通知を表示するときだけ可視化するオーバーレイウィンドウ。カプセル以外の領域のタッチは背後のウィンドウへ透過させる。
 private final class TickerWindow: UIWindow {
     let host: TickerHostController
     var ticker: StatusBarTickerView { host.ticker }
@@ -290,11 +290,11 @@ private final class TickerWindow: UIWindow {
     }
 }
 
-/// 重ねたウィンドウの画面。流している間だけステータスバーを隠す。
+/// オーバーレイウィンドウのルートビューコントローラー。表示中のみシステムステータスバーを隠す。
 private final class TickerHostController: UIViewController {
     let ticker: StatusBarTickerView
     var hidesStatusBar = false
-    /// 縦と横を回して、ステータスバーのある向きかが変わったとき。
+    /// 画面の回転等により縦横サイズクラスが変化し、ステータスバーの有無が変わった可能性があるときに呼ばれる。
     var onVerticalSizeClassChange: () -> Void = {}
 
     init(ticker: StatusBarTickerView) {

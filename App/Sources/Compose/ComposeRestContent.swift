@@ -11,7 +11,7 @@ final class ComposeRestContent: UIView {
     /// 予約しているときの時計。
     let scheduleIcon = UIImageView(image: UIImage(systemName: "clock"))
     let thumbnails = ComposeRestThumbnails()
-    /// 自分で書いた本文。入りきらなければ、「…」で切らず行末をぼかす。開閉で入力欄の同じ文字と行き来するので、入力欄と同じ描き方で描く。
+    /// 自分で書いた本文。入りきらなければ、「…」で切らず行末をぼかす。開閉で入力欄の同じ文字と行き来するので、入力欄と同じ描画方法で描く。
     let label = TextLineView()
     private let postingIndicator = UIActivityIndicatorView(style: .medium)
     private let stack = UIStackView()

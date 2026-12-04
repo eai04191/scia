@@ -8,7 +8,7 @@ struct ListMemberSearchView: View {
     let search: @MainActor (String) async throws -> [Account]
     /// 開いたときにリストに入っている人。
     let initialMemberIDs: Set<String>
-    /// 足すか外す。送るのはメンバーの画面の持ち主の子で、失敗はメンバーの画面がチップで知らせる。終わったら、サーバーが受け付けたかを渡す。
+    /// メンバーを追加または削除する。送信はメンバー画面の所有者の子タスクで行い、失敗時はメンバー画面がチップで通知する。完了後、サーバーに受け付けられたかを渡す。
     let change: @MainActor (_ account: Account, _ adds: Bool, _ completion: @escaping @MainActor (Bool) -> Void) -> Void
     let settings: AppSettings
     let dismiss: () -> Void
@@ -40,7 +40,7 @@ struct ListMemberSearchView: View {
                     ContentUnavailableView.search(text: trimmedQuery)
                 }
             }
-            // 検索欄の閉じるボタンは、語を空にする変更をアニメーション付きで流す。そのままだと、結果の行と案内の行と結果なしの表示が、検索バーが戻る動きのあいだに入れ替わりながら重なり、案内の行がずれた位置から飛んで戻る。
+            // 検索欄の閉じるボタンは、検索語を空にする変更をアニメーション付きで流す。そのままだと、結果の行・案内の行・結果なし表示が検索バーの戻る動きのあいだに入れ替わりながら重なり、案内の行がずれた位置から飛んで戻る。
             .animation(nil, value: trimmedQuery)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: ListTexts.MemberSearch.prompt)
             .navigationTitle(ListTexts.MemberSearch.title)

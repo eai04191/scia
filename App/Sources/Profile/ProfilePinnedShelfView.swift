@@ -2,10 +2,10 @@ import SciaCore
 import UIKit
 
 /// プロフィールのヘッダーの下に置く、固定された投稿を横に並べた棚。
-/// タイムラインの頭に並べると、固定された投稿が多いときに投稿のタイムラインが下へ押し出されるため、何件あっても高さの変わらない横の列にする。
+/// タイムラインの先頭に並べると、固定された投稿が多いときに投稿のタイムラインが下へ押し出されるため、何件あっても高さの変わらない横の列にする。
 /// ほかのサーバーのアカウントでは、固定できる数に上限がないこともある。
 final class ProfilePinnedShelfView: UIView, UIScrollViewDelegate {
-    /// カードが選択されたときに、その投稿と、ウインドウの座標でのカードの枠を渡して呼ぶ。
+    /// カードが選択されたときに、その投稿と、ウィンドウ座標でのカードのフレームを渡して呼ぶ。
     var onOpen: ((Status, CGRect) -> Void)?
 
     private let emojiImages: EmojiImageStore<UIImage>
@@ -148,7 +148,7 @@ final class ProfilePinnedShelfView: UIView, UIScrollViewDelegate {
     }
 }
 
-/// 固定された投稿のカード。持ち主はプロフィールの本人なので、名前とアバターは出さず、本文、添付ファイル、投稿した日を出す。
+/// 固定された投稿のカード。投稿者はプロフィールの本人なので、名前とアバターは出さず、本文、添付ファイル、投稿した日を出す。
 /// 添付ファイルは見せるだけで、選択するとカードと同じく投稿を開く。
 private final class ProfilePinnedCard: UIControl {
     var onTap: (() -> Void)?

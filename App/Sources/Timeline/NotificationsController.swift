@@ -8,7 +8,7 @@ final class NotificationsController: SessionOwned {
     private(set) lazy var viewController = TimelineViewController(texts: .notifications, settings: settings) { [weak model] in await model?.refresh() }
     /// 読み込み、ストリーミング、既読位置を受け持つ。
     let model: NotificationsModel
-    /// 未読の数が変わったときに呼ぶ。タブのバッジに出す。2つめの値は、実際はもっと多いかもしれないこと。
+    /// 未読数が変わったときに呼ぶ。タブのバッジに表示する。2つめの引数は、実際の未読数がさらに多い可能性があるかどうかを示す。
     var onUnreadCountChange: ((Int, Bool) -> Void)? {
         get { model.onUnreadCountChange }
         set { model.onUnreadCountChange = newValue }
@@ -18,7 +18,7 @@ final class NotificationsController: SessionOwned {
         get { model.onArrival }
         set { model.onArrival = newValue }
     }
-    /// 走り終えていない処理の数。止めたあとに何も起きないことを、テストが確かめるのに使う。
+    /// 実行中のタスク数。停止後に何も起きないことをテストで確認するために使う。
     var runningTaskCount: Int { model.runningTaskCount }
     /// 通知のタイムラインを最初から読み込んだとき、pull to refreshしたときに呼ぶ。保留中の通知の人数を再読み込みするのに使う。
     var onReload: () -> Void {
@@ -54,7 +54,7 @@ final class NotificationsController: SessionOwned {
         streamingStatusView.install(in: viewController.collectionView)
     }
 
-    /// - Parameter purpose: 使う人が開いたときは`.action`。電波の回復などでやり直すときは`.display`。レート制限で止められている間は送らない。
+    /// - Parameter purpose: ユーザーが開いたときは`.action`。通信の回復などで再試行するときは`.display`。レート制限で止められている間は送信しない。
     func start(purpose: RequestPurpose) {
         model.start(purpose: purpose)
     }
@@ -69,7 +69,7 @@ final class NotificationsController: SessionOwned {
         model.setEnabled(isEnabled)
     }
 
-    /// 読み込みを打ち切り、以後の結果を捨てる。セッションを閉じたときは、呼ばなくても持ち主が閉じて止まる。
+    /// 読み込みを打ち切り、以後の結果を破棄する。セッションを閉じたときは、呼ばなくても所有者が閉じて停止する。
     func stop() {
         model.stop()
     }

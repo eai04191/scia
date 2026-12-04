@@ -6,7 +6,7 @@ import TextKit2Label
 import UIKit
 @testable import Scia
 
-/// 本文の引用の段落の頭に引く縦線の位置。
+/// 本文の引用段落の先頭に引く縦線の位置。
 @Suite(.scratch, .failureState)
 @MainActor
 struct QuoteBarsTests {
@@ -38,12 +38,12 @@ struct QuoteBarsTests {
         .init(inlines: [.text(text, [])], quoteLevel: quoteLevel)
     }
 
-    /// 各段落の行の枠。段落ごとに1行の文字列で使う。
+    /// 各段落の行のフレーム。段落ごとに1行の文字列で使う。
     private func lines(of label: LinkLabel) -> [CGRect] {
         label.previewLines().map(\.frame)
     }
 
-    /// 入れ子の引用では、深さの数だけ、各段のインデントの頭に線を引く。外側の線は、内側の引用をはさんだ前後の段落までつなげる。
+    /// 入れ子の引用では、深さの数だけ各段のインデントの先頭に線を引く。外側の線は、内側の引用をはさんだ前後の段落までつなげる。
     /// 引用の外の段落には伸ばさない。
     @Test(arguments: [false, true]) func nestedQuoteDrawsOneBarPerLevel(drawsWithTextKit: Bool) {
         let label = label([
@@ -110,7 +110,7 @@ struct QuoteBarsTests {
         }
     }
 
-    /// インデントは、本文の文字の大きさに合わせて伸び縮みする。文字を大きくしても、線と間隔が文字に比べて詰まらない。
+    /// インデントは、本文のフォントサイズに合わせて拡大・縮小する。文字を大きくしても、線と間隔が文字に対して詰まらない。
     @Test func indentScalesWithFontSize() throws {
         func indent(fontSize: CGFloat) throws -> CGFloat {
             let text = RichTextRenderer(font: .systemFont(ofSize: fontSize), textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: .uniform("ja"), emojiStyle: AppDependencies.settings.global.emojiStyle)

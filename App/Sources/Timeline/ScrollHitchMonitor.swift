@@ -65,7 +65,7 @@ final class ScrollHitchMonitor {
 @MainActor
 enum FrameWork {
     /// 動いている計測。2つのタイムラインを同時にスクロールしたときは、あとから始めたほうだけが受け取る。
-    /// 持ち主の画面がスクロールの途中で消えたら、計測も消えて画面の更新を止められるよう、弱く持つ。
+    /// 所有者の画面がスクロールの途中で閉じられたら、計測オブジェクトも解放されて画面の更新を止められるよう、弱参照で持つ。
     fileprivate static weak var monitor: ScrollHitchMonitor?
     /// 測っている途中の処理ごとの、内側の処理に使った時間。
     private static var nested: [Double] = []

@@ -19,7 +19,7 @@ struct EmojiOnlyBodyTests {
         Mention(id: "2", username: "bob", url: try url("https://remote.example/@bob"), acct: "bob@remote.example")
     }
 
-    /// 描く側の書体に頼らない、絵文字の見分け方。絵文字の絵で描く指定のある文字だけを絵文字とみなす。
+    /// 描画側のフォントに依存しない絵文字の判定方法。絵文字グリフとして描画する指定のある文字だけを絵文字とみなす。
     private func count(_ html: String, mentions: [Mention] = [], emojis: [CustomEmoji] = []) -> Int? {
         MastodonHTMLParser(mentions: mentions, tags: [], emojis: emojis).parse(html).emojiOnlyCount { cluster, _, _ in
             cluster.unicodeScalars.first?.properties.isEmojiPresentation == true || cluster.unicodeScalars.contains("\u{FE0F}")
@@ -30,7 +30,7 @@ struct EmojiOnlyBodyTests {
         #expect(count("<p>👍:blobcat:🎉</p>", emojis: [try emoji("blobcat")]) == 3)
     }
 
-    /// 肌の色やZWJでつないだ絵文字、国旗は、1つの絵として1個と数える。
+    /// 肌の色やZWJで結合した絵文字、国旗は、1つの絵文字として1個と数える。
     @Test func countsComposedEmojiAsOne() {
         #expect(count("<p>👍🏽👨‍👩‍👧🇯🇵</p>") == 3)
     }
@@ -69,19 +69,19 @@ struct EmojiOnlyBodyTests {
         #expect(count(#"<p>🎉 <a href="https://example.com/">example.com</a></p>"#) == nil)
     }
 
-    /// 文字で描く指定の付いた記号は、描く側が絵文字とみなさなければ、絵文字だけとはみなさない。
+    /// テキスト表現として描画する指定の付いた記号は、描画側が絵文字とみなさなければ、絵文字のみとはみなさない。
     @Test func followsTheGivenEmojiTest() {
         #expect(count("<p>©</p>") == nil)
     }
 
-    /// リスト項目は番号や記号を描くので、絵文字だけとはみなさない。
+    /// リスト項目は番号や記号を描画するため、絵文字のみとはみなさない。
     @Test func listIsNotEmojiOnly() {
         #expect(count("<ol><li>👍</li></ol>") == nil)
         #expect(count("<ul><li>👍</li><li>🎉</li></ul>") == nil)
         #expect(count("<p>🎉</p><ul><li>👍</li></ul>") == nil)
     }
 
-    /// 絵文字かどうかは、その文字を描く書式と段落で決める。
+    /// 絵文字かどうかは、その文字を描画する書式と段落で判定する。
     @Test func passesStyleAndBlockOfEachCharacter() {
         var seen: [(String, RichText.Style, Bool)] = []
         _ = MastodonHTMLParser(mentions: [], tags: [], emojis: []).parse("<p><code>✈</code>😀</p><pre>🎉</pre>").emojiOnlyCount { cluster, style, block in

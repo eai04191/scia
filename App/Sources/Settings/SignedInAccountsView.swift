@@ -1,17 +1,17 @@
 import SciaCore
 import SwiftUI
 
-/// アカウントの切り替え、ログアウト、追加。ウィンドウの持ち主（`SceneDelegate`）が行い、セッションへ渡す。
+/// アカウントの切り替え、ログアウト、追加。ウィンドウの所有者（`SceneDelegate`）が行い、セッションへ渡す。
 struct AccountManagement {
     /// チェックマークを付けるアカウント。ダミーのアカウントを出している間はnil。
     let currentID: @MainActor () -> Credential.ID?
-    /// ダミーのアカウントではfalse。ログアウトすると、裏で選んだままの本物のアカウントが消えることがあるため。
+    /// ダミーのアカウントではfalse。ログアウトすると、背後で選択したままの本物のアカウントが消えることがあるため。
     let canLogOut: Bool
-    /// 書きかけの投稿があれば確かめてから、そのアカウントに切り替える。
+    /// 書きかけの投稿があれば確認してから、そのアカウントに切り替える。
     let switchTo: @MainActor (Credential.ID) -> Void
-    /// 確かめてから、そのアカウントからログアウトする。
+    /// 確認してから、そのアカウントからログアウトする。
     let logOut: @MainActor (Credential.ID) -> Void
-    /// 書きかけの投稿があれば確かめてから、ログインの画面を出す。
+    /// 書きかけの投稿があれば確認してから、ログインの画面を出す。
     let add: @MainActor () -> Void
 }
 
@@ -41,7 +41,7 @@ struct SignedInAccountsView: View {
                     }
                     .swipeActions {
                         if management.canLogOut {
-                            // 確かめてから消すので、スワイプしきっても行は残し、ログアウトできたら並びから外れる。
+                            // 確認してから削除するため、スワイプしきっても行は残し、ログアウトできたら並びから外れる。
                             Button(SettingsTexts.SignedInAccounts.logOut) { management.logOut(row.id) }
                                 .tint(.red)
                         }

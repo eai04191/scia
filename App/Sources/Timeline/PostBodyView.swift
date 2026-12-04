@@ -182,7 +182,7 @@ final class PostBodyView: UIView {
     private let textOverflowMask = CAGradientLayer()
     /// 本文の先頭の空きに重ねる、翻訳のマーク。
     private let translationMark = TranslationMarkView()
-    /// 本文を最後に測ったときの、ラベルの上端から字面の上端までと、ラベルの下端から字面の下端までの距離。本文の上下の間隔は字面から測るので、プレビューで字面の枠を求めるのに使う。
+    /// 本文を最後に測ったときの、ラベルの上端から字面の上端までと、ラベルの下端から字面の下端までの距離。本文の上下の間隔は字面から測るので、プレビューで字面のフレームを求めるのに使う。
     private var textGlyphsInsets: (top: CGFloat, bottom: CGFloat) = (0, 0)
     /// フィルターの注記を最後に測ったときの、ラベルの上端から字面の上端まで。
     private var filterNoteGlyphsTop: CGFloat = 0
@@ -201,7 +201,7 @@ final class PostBodyView: UIView {
         let origin = embed.convert(CGPoint.zero, to: space)
         return embed.stackLayoutGuides.map { $0.offsetBy(dx: origin.x, dy: origin.y) }
     }
-    /// 投稿のカードに替わったリンクカードのスナップショット。投稿のカードの不透明度を上げる間、カードのあった位置に重ねて薄くする。
+    /// 投稿のカードに切り替わったリンクカードのスナップショット。投稿のカードをフェードインさせる間、元の位置に重ねてフェードアウトさせる。
     private(set) var leavingCardSnapshot: UIView?
     /// 本文が編集で変わったら、変わらない文字を前の位置から動かす（`PostContentConfiguration.animatesTextEdit`）。
     var animatesTextEdit = false
@@ -223,11 +223,11 @@ final class PostBodyView: UIView {
     /// 選んでいる間、本文のラベルに出している本文。サーバーが縮めて見せるURLを元の文字に戻したもの。戻すURLがないか、選んでいなければnil。
     private(set) var expandedText: NSAttributedString?
     private(set) var content: PostBodyContent?
-    /// 投稿の行が、部品の枠を決めて置く（`place`）。投稿の行に載せたときに立てる。立てなければ、自分で中身を縦に並べる。
+    /// 投稿の行が部品のフレームを決めて配置する（`place`）。投稿の行に載せたときにtrueにする。falseなら、自分で中身を縦に並べる。
     var isPlacedByHost = false
     /// 置く側（投稿の行）が並べる、レイアウトに本文を置いているか。本文の右に小さく出す添付ファイルは、本文を置いていれば本文の場所に、置いていなければ添付ファイルの場所に置く。
     var layoutPlacesBody = true
-    /// 中身の高さが、置き直さずに変わったときに呼ぶ（本文を選んで縮めたURLを元に戻したときなど）。投稿の行は、測った結果を捨てて測り直す。
+    /// 中身の高さが、再配置せずに変わったときに呼ぶ（本文を選んで縮めたURLを元に戻したときなど）。投稿の行は、測った結果を捨てて測り直す。
     var onContentSizeChange: (() -> Void)?
     /// 通知の行のように、制約で置かれ、自分で中身を縦に並べるときの幅。置く側は、測る前とレイアウトの前に入れる。高さを、この幅で測った固有の大きさとして返す。
     var standaloneWidth: CGFloat? {
@@ -285,7 +285,7 @@ final class PostBodyView: UIView {
         Self.shown(filterWarningView) == nil && Self.shown(spoilerView) == nil && textLabel.isHidden && mediaGrid != nil && mediaGrid?.content?.isStacked != true
     }
 
-    /// 「外観」の「投稿」のプレビューで、部品の場所を示すための枠。`space`の座標で返す。
+    /// 「外観」の「投稿」のプレビューで、部品の場所を示すためのフレーム。`space`の座標系で返す。
     func previewFrames(in space: UIView) -> AppearancePreviewFrames {
         var frames: AppearancePreviewFrames = [
             .spoiler: Self.shown(spoilerView)?.previewFrame(in: space),
@@ -351,7 +351,7 @@ final class PostBodyView: UIView {
         return frames
     }
 
-    /// 添付ファイルの枠。本文の右に重ねて出すときは、本文の下に並べたときと示す項目が違うので、別の部品として返す。
+    /// 添付ファイルのフレーム。本文の右に重ねて出すときは、本文の下に並べたときと示す項目が違うので、別の部品として返す。
     private func mediaPreviewFrames(in space: UIView) -> AppearancePreviewFrames {
         guard let grid = mediaGrid, let frame = grid.previewFrame(in: space) else { return [:] }
         var frames: AppearancePreviewFrames = [:]
@@ -377,7 +377,7 @@ final class PostBodyView: UIView {
         return frames
     }
 
-    /// 本文の行間、段落のあいだ、インデントの枠。行の位置は、UILabelと同じ並べ方で求める。
+    /// 本文の行間、段落の間隔、インデントのフレーム。行の位置は、UILabelと同じ並べ方で求める。
     private func textLinePreviewFrames(in space: UIView) -> AppearancePreviewFrames {
         guard !textLabel.isHidden, let label = textLabel.previewFrame(in: space)?.first else { return [:] }
         let lines = textLabel.previewLines().map { line in
@@ -412,7 +412,7 @@ final class PostBodyView: UIView {
         return frames
     }
 
-    /// 本文の字面の枠。上端は最初のベースラインから、下端は最後のベースラインから、em枠で測る。並びも同じ測り方で、gapを取っている。
+    /// 本文の字面のフレーム。上端は最初のベースラインから、下端は最後のベースラインから、emボックスで測る。並びも同じ測り方で、gapを取っている。
     private func textGlyphsFrame(in space: UIView) -> [CGRect]? {
         guard let label = textLabel.previewFrame(in: space)?.first else { return nil }
         let top = label.minY + textGlyphsInsets.top
@@ -420,14 +420,14 @@ final class PostBodyView: UIView {
         return [CGRect(x: label.minX, y: top, width: label.width, height: max(bottom - top, 0))]
     }
 
-    /// フィルターの注記の枠。上端は、最初のベースラインからem枠で測った字面の上端にする。
+    /// フィルターの注記のフレーム。上端は、最初のベースラインからemボックスで測った字面の上端にする。
     private func filterNoteGlyphsFrame(in space: UIView) -> [CGRect]? {
         guard let note = filterNote, let frame = note.previewFrame(in: space)?.first else { return nil }
         let top = frame.minY + filterNoteGlyphsTop
         return [CGRect(x: frame.minX, y: top, width: frame.width, height: max(frame.maxY - top, 0))]
     }
 
-    /// 警告と注意書きと本文の枠。読み上げの要素の範囲を決めるときに使う。
+    /// 警告と注意書きと本文のフレーム。読み上げの要素の範囲を決めるときに使う。
     var textFrame: CGRect {
         [Self.shown(filterWarningView), Self.shown(spoilerView), Self.shown(textLabel)].compactMap(\.self).map(\.frame).reduce(CGRect.null) { $0.union($1) }
     }
@@ -472,19 +472,19 @@ final class PostBodyView: UIView {
         return Self.shown(textLabel) != nil && textLabel.bounds.contains(local) && textLabel.link(at: local) == nil
     }
 
-    /// 引用のカードの文字のコンテナ`part`の、インラインの間隔の枠。`view`の座標で返す。
+    /// 引用のカードの文字のコンテナ`part`のインライン間隔のフレーム。`view`の座標系で返す。
     func quoteInlineGapFrames(of part: QuoteLayoutPart, in view: UIView) -> [CGRect] {
         guard let embedView = Self.shown(embedView) else { return [] }
         return embedView.inlineGapFrames(of: part).map { embedView.convert($0, to: view) }
     }
 
-    /// 本文の文字の中の、インラインの間隔の枠。`view`の座標で返す。
+    /// 本文の文字の中の、インライン間隔のフレーム。`view`の座標系で返す。
     func inlineGapFrames(in view: UIView) -> [CGRect] {
         guard Self.shown(textLabel) != nil else { return [] }
         return textLabel.inlineGapFrames().map { textLabel.convert($0, to: view) }
     }
 
-    /// 本文の文字の中の、`part`のビューを重ねる空きの枠。`view`の座標で返す。空きがなければnil。
+    /// 本文の文字の中の、`part`のビューを重ねる空き領域のフレーム。`view`の座標系で返す。空きがなければnil。
     func inlineOverlayFrame(of part: String, in view: UIView) -> CGRect? {
         guard Self.shown(textLabel) != nil else { return nil }
         return textLabel.inlineOverlayFrame(of: part).map { textLabel.convert($0, to: view) }
@@ -579,7 +579,7 @@ final class PostBodyView: UIView {
         setNeedsLayout()
     }
 
-    /// 消えていく部品の代わりに、いっとき重ねているスナップショット（替わったリンクカード、なくなったリアクションの列）。自分で薄くして外すので、部品としては動かさない。
+    /// 消えていく部品の代わりに一時的に重ねているスナップショット（置き換わったリンクカード、なくなったリアクションの列）。自前でフェードアウトして除去するため、レイアウト部品としては動かさない。
     var transientSnapshots: [UIView] {
         reactionFadeOutSnapshots + [leavingCardSnapshot].compactMap(\.self)
     }
@@ -745,7 +745,7 @@ final class PostBodyView: UIView {
         selectionTextView != nil
     }
 
-    /// 本文の上に重ねた選べるテキストビューの、自分の座標での枠。選んでいなければnil。
+    /// 本文の上に重ねた選択可能なテキストビューの、自身の座標系でのフレーム。選んでいなければnil。
     var textSelectionFrame: CGRect? {
         guard let selectionTextView, let superview = selectionTextView.superview else { return nil }
         return superview.convert(selectionTextView.frame, to: self)
@@ -843,7 +843,7 @@ final class PostBodyView: UIView {
 
     /// 本文を選んでいる間に、置く側が、本文を描いているほかの文字のコンテナのラベルに文字を入れ直したあとに呼ぶ。
     /// 同じ文字なら選んだままにし、違う文字になったか、選べなくなったときはやめる。本文を再描画するとき（`apply`）は自分で呼ぶので、置く側は、本文を再描画せずにラベルだけを再描画したとき（時刻の更新など）に呼ぶ。
-    /// - Parameter labelsRedrawn: 置く側が、本文を描くラベルを再描画した。立てなければ、ラベルが広げた文字のままのときは、再描画していないとみなして何もしない。
+    /// - Parameter labelsRedrawn: 配置側が本文を描くラベルを再描画したかどうか。falseのときは、ラベルがURLを展開したテキストのままなら再描画していないとみなして何もしない。
     func refreshHostTextSelection(statusChanged: Bool = false, labelsRedrawn: Bool = false) {
         guard let host = selectionHost else { return }
         // 時刻の更新で時刻だけを再描画したときは、本文を描くラベルは広げた文字のまま残る。
@@ -1094,8 +1094,8 @@ final class PostBodyView: UIView {
         let embedView = loadedEmbedView()
         embedView.isHidden = false
         embedView.apply(embed)
-        // 動きの中で再描画されても、その動きに乗せず、すぐ消す。乗せると、濃い状態から薄くなる途中で
-        // 不透明度を上げ始め、1コマでカードが出て見える。不透明度を上げている途中の行が別の投稿に使い回されたときも、その動きを止める。
+        // 動きの中で再描画されても、その動きに乗せず、すぐ消す。乗せると、濃い状態からフェードアウトする途中で
+        // フェードインを始め、1フレームでカードが表示されてしまう。不透明度を上げている途中の行が別の投稿に使い回されたときも、その動きを止める。
         if fadesIn {
             embedView.stopFading(at: 0)
         } else if !keepsFade {
@@ -1131,7 +1131,7 @@ final class PostBodyView: UIView {
         return snapshot
     }
 
-    /// リンクカードのスナップショットを先に薄くし、投稿のカードを少し遅れて不透明度を上げる。同時に入れ替えると、出だしで両方が濃いまま重なって読めないため（リンクカードの文字の入れ替えと同じ）。
+    /// リンクカードのスナップショットを先にフェードアウトさせ、投稿のカードを少し遅れてフェードインさせる。同時に入れ替えると、出だしで両方が濃いまま重なって読めないため（リンクカードの文字の入れ替えと同じ）。
     private func animateEmbedArrival(_ embedView: EmbeddedPostView, leavingCard: UIView?, duration: TimeInterval) {
         if let leavingCard {
             UIView.animateSpring(duration: duration * 0.4, in: leavingCard) {
@@ -1354,8 +1354,8 @@ extension PostBodyView {
         return StackLayoutMeasure(size: CGSize(width: width, height: height), visualTop: filterNoteGlyphsTop, firstBaseline: firstBaseline)
     }
 
-    /// 部品を、自分の座標の枠に置く。枠のない部品は動かさない。
-    /// - Parameter bodyOverflow: 本文がコンテナの枠からはみ出したときの見せ方。本文のラベルの座標で書く。
+    /// 部品を自身の座標系のフレームに配置する。フレームのない部品は動かさない。
+    /// - Parameter bodyOverflow: 本文がコンテナの枠からはみ出したときの見せ方。本文のラベルの座標系で書く。
     func place(_ frames: [PostLayoutPart: CGRect], bodyOverflow: StackLayoutOverflow? = nil) {
         let scale = traitCollection.displayScale > 0 ? traitCollection.displayScale : 1
         func aligned(_ rect: CGRect) -> CGRect {
@@ -1449,7 +1449,7 @@ extension PostBodyView {
 }
 
 extension CGRect {
-    /// 4辺を画素の境目にそろえた枠。制約で並べたときと同じく、端を近い画素に寄せる。
+    /// 4辺をピクセル境界に揃えた矩形。制約で並べたときと同じく、端を近いピクセルに寄せる。
     func pixelAligned(scale: CGFloat) -> CGRect {
         let minX = (minX * scale).rounded() / scale
         let minY = (minY * scale).rounded() / scale

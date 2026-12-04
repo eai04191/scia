@@ -5,11 +5,11 @@ import UIKit
 /// UIKitの`UILabel`には、数字だけを入れ替える動きがないため。
 ///
 /// ふだんはラベル（`underlay`）が文字を描き、入れ替わっている間だけ、ラベルの文字を透明にしてSwiftUIの`Text`に描かせる。
-/// SwiftUIの表示は、初めて入れ替えるときに作り、制約ではなく枠で置く。行ごとにSwiftUIの表示を置いて並べると、
-/// 隠していても、投票を並べた一覧を流したときに落ちるフレームが倍ほどに増えたため（シミュレーターで測った）。
-/// 大きさと読み上げは、いつもラベルに任せる。行の高さを測るのはUIKitの並べ方なので、SwiftUIに大きさを決めさせると、測った高さと描いた高さがずれるため。
+/// SwiftUIのビューは初めて切り替えるときに生成し、制約ではなくframeで配置する。行ごとにSwiftUIのビューを置いて並べると、
+/// 非表示でも投票一覧をスクロールした際にドロップするフレームが倍ほどに増えたため（シミュレーターで計測）。
+/// サイズ計算と読み上げは常にラベルに任せる。行の高さを測るのはUIKitのレイアウトなので、SwiftUIにサイズを決めさせると、計測した高さと描画された高さがずれるため。
 final class NumericTextOverlay: UIView {
-    /// 枠の中で、文字を寄せる向き。
+    /// フレーム内でテキストを揃える方向。
     enum TextAlignment {
         case leading
         case trailing
@@ -30,10 +30,10 @@ final class NumericTextOverlay: UIView {
     private var pending: (text: String, value: Double, duration: TimeInterval, delay: TimeInterval)?
     /// 重ねたラベル。
     private weak var underlay: UILabel?
-    /// 寄せる向きと反対の側の端の制約と、ふだん広げる幅。
+    /// 揃える方向と反対側の端の制約と、通常時に広げる幅。
     private var slackConstraint: NSLayoutConstraint?
     private var slack: CGFloat = 0
-    /// 入れ替わる間に保つ枠の幅。入れ替わる前の枠の幅で、入れ替わり終えたらnilに戻す。
+    /// 切り替え中に保つフレームの幅。切り替え前のフレーム幅を保持し、切り替え完了後にnilに戻す。
     /// 下のラベルは先に新しい文字の幅になるので、文字が短くなると、入れ替わる途中の前の文字（「残り10秒」の「10」）が切り詰められるため。
     private var transitionWidth: CGFloat?
     private var font = UIFont.preferredFont(forTextStyle: .body)
@@ -59,7 +59,7 @@ final class NumericTextOverlay: UIView {
         let made = UIHostingController(rootView: NumericTextContent(model: model, alignment: alignment.frameAlignment))
         let content: UIView = made.view
         content.backgroundColor = .clear
-        // 枠はUIKitの並べ方で決め、SwiftUIには、その枠の中に描かせる。制約で並べると、行の高さを測るたびにSwiftUIへ大きさを聞くため、枠で置く。
+        // フレームはUIKitのレイアウトで決め、SwiftUIにはそのフレーム内に描画させる。Auto Layout制約で配置すると、行の高さを測るたびにSwiftUIへサイズを問い合わせるため、frameで配置する。
         made.sizingOptions = []
         made.safeAreaRegions = []
         content.frame = bounds
@@ -74,9 +74,9 @@ final class NumericTextOverlay: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// `label`の上に重ね、同じ枠に置く。
-    /// 寄せる向きと反対の側だけ、枠を`slack`だけ広げる。SwiftUIの`Text`は、同じ文字でもUILabelが測った幅より少し広い幅を要ることがあり、
-    /// 同じ幅では「10人・残り4時間」が「10人・残り4…」と切り詰められたため。寄せる側は広げないので、文字の位置はラベルと同じになる。
+    /// `label`の上に重ね、同じ位置に配置する。
+    /// 揃える方向と反対側だけフレームを`slack`だけ広げる。SwiftUIの`Text`は、同じ文字列でもUILabelが計測した幅より少し広い幅を要することがあり、
+    /// 同じ幅では「10人・残り4時間」が「10人・残り4…」と切り詰められたため。揃える側は広げないので、文字の位置はラベルと同じになる。
     func overlay(on label: UILabel, slack: CGFloat = 4) {
         guard let container = label.superview else { preconditionFailure("重ねるラベルを先に置いてください") }
         translatesAutoresizingMaskIntoConstraints = false
@@ -95,12 +95,12 @@ final class NumericTextOverlay: UIView {
         applySlack(slack)
     }
 
-    /// 寄せる向きと反対の側へ、枠を`width`だけ広げる。
+    /// 揃える方向と反対側へフレームを`width`だけ広げる。
     private func applySlack(_ width: CGFloat) {
         slackConstraint?.constant = alignment == .leading ? width : -width
     }
 
-    /// 文字の形と色。ラベルにも当てる。動かさずに替える。
+    /// フォントと色。ラベルにも適用する。アニメーションなしで切り替える。
     func setStyle(font: UIFont, color: UIColor) {
         guard font != self.font || color != self.color || underlay?.font != font else { return }
         self.font = font
@@ -207,7 +207,7 @@ final class NumericTextModel {
     var generation = 0
 }
 
-/// 変わった数字だけを入れ替えて描く文字。枠はUIKitが決めるので、枠の縦の真ん中に、`alignment`の向きに寄せて描く。
+/// 変わった数字だけを切り替えて描画するテキスト。フレームはUIKitが決めるので、フレームの縦方向の中央に、`alignment`の方向へ揃えて描画する。
 struct NumericTextContent: View {
     let model: NumericTextModel
     let alignment: Alignment

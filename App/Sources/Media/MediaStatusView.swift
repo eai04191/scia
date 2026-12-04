@@ -1,25 +1,25 @@
 import SciaCore
 import UIKit
 
-/// ビューアのページに出す、読み込み中と、見せられないことの表示。動画とGIFの最初のコマを描くまでと、画像、動画、GIFを読み込めなかったとき、
-/// アプリで表示できない種類のファイルで使う。見せられないときは、ブラウザで開けるなら「ブラウザで開く」を添える。
+/// ビューアのページに出す、読み込み中と、表示できない場合の状態表示。動画とGIFの最初のフレームを描画するまでと、画像、動画、GIFを読み込めなかったとき、
+/// アプリで表示できない種類のファイルで使う。表示できないときは、ブラウザで開けるなら「ブラウザで開く」を添える。
 /// 自分のサーバーにないファイルは、ブラウザで開く代わりに元のサーバーから読み込むボタンを出すことがある（docs/unfetched-media.md）。
-/// ページいっぱいに広げ、ボタンのほかのタッチは受けずに、下の画像や映像に渡す。
+/// ページいっぱいに広げ、ボタン以外のタッチは受けずに、下の画像や映像に渡す。
 ///
-/// 見せられないことは、iOS標準の内容がないときの表示（`UIContentUnavailableView`）で出す。明るいサムネイルの上でも読めるよう、ページを半透明の黒で暗くする。
-/// 暗くするのをぼかし（`UIVisualEffectView`）にしないのは、閉じ始めにビューアが描くスナップショット（`snapshotView`）にぼかしが描かれず、下地だけが一コマで消えるため。
+/// 表示できない状態は、iOS標準の`UIContentUnavailableView`で出す。明るいサムネイルの上でも読めるよう、ページを半透明の黒で暗くする。
+/// 暗くするのをぼかし（`UIVisualEffectView`）にしないのは、閉じ始めにビューアが撮るスナップショット（`snapshotView`）にぼかしが描かれず、背景だけが1フレームで消えるため。
 final class MediaStatusView: UIView {
     enum State: Equatable {
         case hidden
         case loading
-        /// 見せられない。値は出す文言。
+        /// 表示できない状態。値は表示する文言。
         case failed(String)
     }
 
     /// 「ブラウザで開く」の代わりに出すボタン。
     struct Button {
         var title: String
-        /// 種類と大きさ。
+        /// ファイルの種類とサイズ。
         var subtitle: String?
         /// ボタンの中にスピナーを出す。
         var isWaiting: Bool
@@ -27,11 +27,11 @@ final class MediaStatusView: UIView {
     }
 
     private(set) var state = State.hidden
-    /// 見せられないときに「ブラウザで開く」で呼ぶ。nilならボタンを出さない。
+    /// 表示できないときに「ブラウザで開く」で呼ぶ。nilならボタンを出さない。
     var onOpen: (() -> Void)? {
         didSet { applyContent() }
     }
-    /// 見せられないときに「ブラウザで開く」の代わりに出すボタン。
+    /// 表示できないときに「ブラウザで開く」の代わりに出すボタン。
     var button: Button? {
         didSet { applyContent() }
     }
@@ -106,7 +106,7 @@ final class MediaStatusView: UIView {
         return configuration
     }
 
-    /// ボタンのほかは下の画像や映像のタップ、ダブルタップ、長押しに渡す。
+    /// ボタン以外のタッチは、下の画像や映像のタップ、ダブルタップ、長押しに渡す。
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         guard case .failed = state, content.alpha > 0 else { return false }
         return buttons.contains { $0.point(inside: convert(point, to: $0), with: event) }
@@ -131,7 +131,7 @@ final class MediaStatusView: UIView {
         return found
     }
 
-    /// 出すものを替える。`animated`なら、前に出していたものを薄くして消し、新しく出すものをフェードインさせる。
+    /// 状態を更新する。`animated`がtrueなら、前の表示をフェードアウトさせ、新しい表示をフェードインさせる。
     func setState(_ state: State, animated: Bool) {
         guard state != self.state else { return }
         self.state = state
@@ -157,7 +157,7 @@ final class MediaStatusView: UIView {
         UIView.animateSpring(duration: Self.fadeDuration, in: self, changes: changes, completion: completion)
     }
 
-    /// 動画の操作の部品の出し入れ（`VideoControlsView.setControlsHidden`）と揃える。
+    /// 動画コントロールの表示・非表示切り替え（`VideoControlsView.setControlsHidden`）と揃える。
     static let fadeDuration: TimeInterval = 0.2
     private static let circleDiameter: CGFloat = 48
 }

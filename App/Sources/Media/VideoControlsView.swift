@@ -1,13 +1,13 @@
 import SciaCore
 import UIKit
 
-/// 動画のページに重ねる、再生の操作の部品。中央に10秒戻る・再生と一時停止・10秒進むのボタン、下にシークバー、
-/// シークバーの右上に消音と再生速度のボタンを並べる。長押しで速く再生している間は、シークバーの上の中央に知らせる。
-/// 部品を出している間は、ボタンが映像に埋もれないよう、映像を暗くする。大きさや間隔は標準の再生画面に合わせる。
+/// 動画のページに重ねる、再生コントロールUI。中央に10秒戻す・再生/一時停止・10秒進めるのボタン、下にシークバー、
+/// シークバーの右上に消音と再生速度のボタンを並べる。長押しで倍速再生している間は、シークバーの上の中央にインジケーターを表示する。
+/// コントロール表示中は、ボタンが映像に埋もれないよう映像を暗くする。サイズや間隔は標準の再生UIに合わせる。
 ///
-/// 標準の再生画面（`AVPlayerViewController`）の操作の部品は、閉じるボタンやAirPlayを個別に消せず、自動で消えた状態も外から分からないため、
-/// ビューアのボタンや説明と並べられるよう自前で描く。プレイヤーは知らず、状態を受け取って描き、操作を呼び出し側へ伝えるだけにする。
-/// 部品のないところへのタッチは受けず、下の動画のタップや長押しに渡す。
+/// 標準の`AVPlayerViewController`のコントロールは、閉じるボタンやAirPlayボタンを個別に非表示にできず、自動非表示の状態も外部から取得できないため、
+/// ビューアのボタンや説明と並べて配置できるよう独自に実装する。AVPlayerには直接依存せず、状態を受け取って描画し、操作を呼び出し側へ通知するだけにする。
+/// コントロール以外の領域へのタッチは受けず、下の動画のタップや長押しに渡す。
 final class VideoControlsView: UIView {
     struct State: Equatable {
         var isPlaying = false
@@ -24,12 +24,12 @@ final class VideoControlsView: UIView {
     var onPlayPause: (() -> Void)?
     /// 秒数だけ進める。負なら戻す。
     var onSkip: ((Double) -> Void)?
-    /// シークバーを動かした。値は長さのうちの割合で、0から1。
+    /// シークバーを動かした。値は再生時間全体に対する割合で、0から1。
     var onScrub: ((ScrubPhase, Double) -> Void)?
     var onMuteToggle: (() -> Void)?
     /// 再生速度のボタンで開くメニューの項目。開くたびに作り直す。
     var speedMenuElements: (() -> [UIMenuElement])?
-    /// 部品に触れた。再生中に隠すまでの時間を数え直すために使う。
+    /// コントロールに触れた。再生中に非表示にするまでの時間を数え直すために使う。
     var onInteraction: (() -> Void)?
 
     /// 画面の下で、ほかの表示（ビューアの説明）に覆われている高さ。シークバーをこれより上に出す。
@@ -53,7 +53,7 @@ final class VideoControlsView: UIView {
     private let backButton = VideoControlsView.circleButton(systemImage: nil, pointSize: 25, diameter: 63, glass: .clearGlass())
     private let playButton = VideoControlsView.circleButton(systemImage: "play.fill", pointSize: 36, diameter: 92, glass: .clearGlass())
     private let forwardButton = VideoControlsView.circleButton(systemImage: nil, pointSize: 25, diameter: 63, glass: .clearGlass())
-    /// 10秒のボタンのアイコン。10秒戻ったり進んだりしたときに矢印を回すため、ボタンのアイコンではなく、矢印と数字を分けて描く部品を重ねる。
+    /// 10秒スキップボタンのアイコン。10秒戻したり進めたりしたときに矢印を回すため、ボタンのアイコンではなく、矢印と数字を分けて描画するビューを重ねる。
     private let backGlyph = SkipGlyphView(forward: false)
     private let forwardGlyph = SkipGlyphView(forward: true)
     private let muteButton = VideoControlsView.circleButton(systemImage: "speaker.wave.2.fill", pointSize: 18, diameter: 44)
@@ -67,9 +67,9 @@ final class VideoControlsView: UIView {
     private let forwardSkipEffect = SkipEffect(forward: true)
     private lazy var barBottom = bar.bottomAnchor.constraint(equalTo: bottomAnchor)
 
-    /// 隠すときに薄くする部品。長押しで速く再生している表示は、部品を隠していても出す。
+    /// 隠すときに薄くするコントロール。長押しで倍速再生している表示は、コントロールを隠していても出す。
     private var controls: [UIView] { [backButton, playButton, forwardButton, muteButton, speedButton, bar] }
-    /// 隠すときに薄くするもの。暗くする下地はタッチを受けないため、タッチを受ける部品とは分ける。
+    /// 隠すときに薄くするもの。暗くする背景はタッチを受けないため、タッチを受けるコントロールとは分ける。
     private var fadingViews: [UIView] { controls + [dimmingView] }
 
     override init(frame: CGRect) {
@@ -103,12 +103,12 @@ final class VideoControlsView: UIView {
         }
     }
 
-    /// 部品か暗くする下地が見えている。隠す途中も含む。
+    /// コントロールまたは暗くする背景が見えている。フェードアウト中も含む。
     var isShowingControls: Bool {
         fadingViews.contains { $0.alpha > 0.01 }
     }
 
-    /// 部品を隠す。隠している間はタッチを受けず、下の動画に渡す。動いている途中でも、その場から向きを変える。
+    /// コントロールを隠す。隠している間はタッチを受けず、下の動画に渡す。アニメーションの途中でも、現在の状態から切り替える。
     func setControlsHidden(_ hidden: Bool, animated: Bool) {
         let changes = {
             for view in self.fadingViews {
@@ -122,7 +122,7 @@ final class VideoControlsView: UIView {
         }
     }
 
-    /// シークバーを動かしている間は、標準の再生画面と同じく、映像を見ながら位置を決められるよう、バーのほかの部品と暗くする下地を消し、バーを少し大きくする。
+    /// シークバーを動かしている間は、標準の再生UIと同じく、映像を見ながら位置を決められるよう、バー以外のコントロールと暗くする背景を隠し、バーを少し拡大する。
     private func setScrubbingAppearance(_ scrubbing: Bool) {
         UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
             for view in self.fadingViews where view !== self.bar {
@@ -132,14 +132,14 @@ final class VideoControlsView: UIView {
         }
     }
 
-    /// 長押しで速く再生している間、そのことを知らせる。
+    /// 長押しで倍速再生している間、そのインジケーターを表示する。
     func setFastForwarding(_ isFastForwarding: Bool) {
         fastForwardChip.setShown(isFastForwarding)
     }
 
-    /// 10秒戻ったか進んだことを、矢印を`duration`秒で1回転させて知らせる。ボタンを選択したときも、ダブルタップしたときも呼ぶ。
-    /// 部品を出しているときは、そのボタンの矢印を回す。ボタンは押されている状態のようには動かさない。指で触れたときの反応は、ボタン自身に任せる。
-    /// 部品を隠しているときは、ほかの部品は出さず、同じ場所に10秒のボタンと同じ形の表示を`duration`秒だけ出して矢印を回す。
+    /// 10秒戻ったか進んだことを、矢印を`duration`秒で1回転させて表現する。ボタンを選択したときも、ダブルタップしたときも呼ぶ。
+    /// コントロールを出しているときは、そのボタンの矢印を回す。ボタンは押されている状態のようには動かさない。指で触れたときの反応は、ボタン自身に任せる。
+    /// コントロールを隠しているときは、ほかのコントロールは出さず、同じ場所に10秒のボタンと同じ形の表示を`duration`秒だけ出して矢印を回す。
     func showSkipEffect(forward: Bool, duration: TimeInterval) {
         let button = forward ? forwardButton : backButton
         guard button.alpha < 0.01 else {
@@ -149,7 +149,7 @@ final class VideoControlsView: UIView {
         (forward ? forwardSkipEffect : backSkipEffect).flash(duration: duration)
     }
 
-    /// 見えている部品の上だけタッチを受け、ほかは下の動画に渡す。
+    /// 見えているコントロールの上だけタッチを受け、ほかは下の動画に渡す。
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         controls.contains { control in
             !control.isHidden && control.alpha > 0.01 && control.convert(control.bounds, to: self).contains(point)
@@ -191,7 +191,7 @@ final class VideoControlsView: UIView {
             completion(self?.speedMenuElements?() ?? [])
         }])
         speedButton.showsMenuAsPrimaryAction = true
-        // 開いたときと閉じたときに知らせ、開いている間は隠さず、閉じたところから数え直させる。項目を選んだときも閉じる。
+        // 開閉時に通知し、開いている間は隠さず、閉じた時点からタイマーを数え直させる。項目を選んだときも閉じる。
         speedButton.onMenuOpenChange = { [weak self] _ in self?.onInteraction?() }
 
         slider.accessibilityLabel = MediaViewerTexts.Video.position
@@ -299,7 +299,7 @@ final class VideoControlsView: UIView {
         return button
     }
 
-    /// 再生中に桁が揃って幅が揺れないよう、数字の幅をそろえる。標準の再生画面と同じく、バーより目立たない灰色にする。
+    /// 再生中に桁が変化しても幅が揺れないよう、等幅数字（monospaced digit）にする。標準の再生UIと同じく、バーより目立たないセカンダリカラーにする。
     private static func timeLabel() -> UILabel {
         let label = UILabel()
         label.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .monospacedDigitSystemFont(ofSize: 14, weight: .regular))
@@ -310,7 +310,7 @@ final class VideoControlsView: UIView {
     }
 }
 
-/// 長押しで速く再生している間、そのことを知らせる小さな表示。触れても下の操作を妨げないよう、タッチを受けない。
+/// 長押しで倍速再生している間に表示するインジケーター。触れても下の操作を妨げないよう、タッチを受けない。
 private final class FastForwardChip: UIView {
     private let effectView = UIVisualEffectView(effect: UIGlassEffect())
 
@@ -387,25 +387,25 @@ private final class SkipGlyphView: UIView {
     /// 10秒のボタンのアイコンから、矢印の部分を消した「10」。
     private let number: UIImageView
     private let forward: Bool
-    /// アイコンの揃え用の枠。ボタンはアイコンを、絵の枠ではなくこの枠の中心で置くため、同じ位置に置くのに使う。
+    /// アイコンのalignmentRectInsets。ボタンは画像のバウンディングボックスではなくalignmentRectの中心で配置するため、位置合わせに使う。
     private let alignmentInsets: UIEdgeInsets
-    /// 矢印の絵の中の、円の中心の位置。絵の大きさに対する割合。
+    /// 矢印画像内の、円の中心の位置。画像サイズに対する割合。
     private var ringCenter = CGPoint(x: 0.5, y: 0.5)
 
     init(forward: Bool) {
         self.forward = forward
-        // ボタンと同じ大きさの設定で描く。ガラスのボタンはアイコンを一回り大きく描くため、`.large`にする。
+        // ボタンと同じサイズ設定で描画する。ガラスのボタンはアイコンを一回り大きく描くため、`.large`にする。
         let configuration = UIImage.SymbolConfiguration(pointSize: 25, weight: .medium, scale: .large)
         let arrowImage = UIImage(systemName: forward ? "goforward" : "gobackward", withConfiguration: configuration) ?? UIImage()
         let fullImage = UIImage(systemName: forward ? "goforward.10" : "gobackward.10", withConfiguration: configuration) ?? UIImage()
-        // 矢印はアイコンのまま表示せず、自分で描いた絵にする。アイコンのまま表示すると描かれる位置が描いた絵とわずかに違い、
-        // 描いた絵で求めた円の中心とずれて、回す中心が約0.4pt外れた。測る絵と表示する絵を同じにする。
+        // 矢印はSF Symbolのまま表示せず、ラスタライズしたビットマップ画像にする。SF Symbolのまま表示すると描画位置がビットマップとわずかに異なり、
+        // ビットマップで求めた円の中心とずれて、回転の中心が約0.4pt外れた。計測する画像と表示する画像を一致させる。
         let arrowBitmap = Self.bitmap(of: arrowImage)
         arrow = UIImageView(image: arrowBitmap)
         number = UIImageView(image: Self.digits(of: fullImage, removing: arrowImage))
         alignmentInsets = fullImage.alignmentRectInsets
         super.init(frame: .zero)
-        // 円の中心で回すよう、回す中心を円の中心に合わせる。矢印の絵は矢じりの分だけ上に出っ張り、円の中心が絵の枠の中心より下にあるため。
+        // 円の中心で回転するよう、アンカーポイントを円の中心に合わせる。矢印の画像は矢じりの分だけ上に出っ張り、円の中心が画像の中心より下にあるため。
         ringCenter = Self.ringCenter(of: arrowBitmap)
         arrow.layer.anchorPoint = ringCenter
         addSubview(arrow)
@@ -418,16 +418,16 @@ private final class SkipGlyphView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// アイコンを白で、画面の解像度の絵に描く。
+    /// アイコンを白で、画面の解像度のビットマップ画像に描画する。
     private static func bitmap(of symbol: UIImage) -> UIImage {
         UIGraphicsImageRenderer(size: symbol.size, format: .preferred()).image { _ in
             symbol.withTintColor(.white, renderingMode: .alwaysOriginal).draw(at: .zero)
         }
     }
 
-    /// 矢印の絵から、円の中心の位置を絵の大きさに対する割合で求める。
-    /// 円の左右の端と下端は円だけが作り、矢じりは上にあるため、左右の端の真ん中と、下端から半径だけ上を中心とする。
-    /// アイコンの大きさや太さで割合が変わり、決め打ちの値では回す中心がずれたため、描く絵から求める。
+    /// 矢印の画像から、円の中心の位置を画像サイズに対する割合で求める。
+    /// 円の左右の端と下端は円弧だけが作り、矢じりは上にあるため、左右の端の中点と、下端から半径分だけ上の点を中心とする。
+    /// アイコンのサイズや太さで割合が変わり、固定値では回転の中心がずれたため、描画する画像から算出する。
     private static func ringCenter(of image: UIImage) -> CGPoint {
         guard let cgImage = image.cgImage, let data = cgImage.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else {
             return CGPoint(x: 0.5, y: 0.5)
@@ -450,7 +450,7 @@ private final class SkipGlyphView: UIView {
         )
     }
 
-    /// 10付きのアイコンから矢印の部分を消し、数字だけを白で描いた絵にする。2つのアイコンは矢印の形と位置が同じため、重ねて消せる。
+    /// 10付きのアイコンから矢印の部分を消し、数字だけを白で描画した画像にする。2つのアイコンは矢印の形と位置が同じため、重ねて消せる。
     private static func digits(of full: UIImage, removing arrow: UIImage) -> UIImage {
         let format = UIGraphicsImageRendererFormat.preferred()
         return UIGraphicsImageRenderer(size: full.size, format: format).image { _ in
@@ -463,9 +463,9 @@ private final class SkipGlyphView: UIView {
         }
     }
 
-    /// 矢印と数字を、ボタンがアイコンを置くのと同じく、揃え用の枠の中心を丸い表示の中心にそろえて置く。
-    /// 絵の枠の中心でそろえると、ボタンのアイコンより少し下にずれた。
-    /// 矢印は回す中心を円の中心にしたため、`position`には円の中心が来るようにずらす。
+    /// 矢印と数字を、ボタンがアイコンを配置するのと同じく、alignmentRectの中心を丸い表示の中心に揃えて配置する。
+    /// バウンディングボックスの中心で揃えると、ボタンのアイコンより少し下にずれた。
+    /// 矢印は回転の中心を円の中心にしたため、`position`には円の中心が来るようにずらす。
     override func layoutSubviews() {
         super.layoutSubviews()
         let size = arrow.image?.size ?? .zero
@@ -483,10 +483,10 @@ private final class SkipGlyphView: UIView {
         number.center = center
     }
 
-    /// 矢印を、戻るなら左回り、進むなら右回りに、`duration`秒で1回転させる。
+    /// 矢印を、戻るなら反時計回り、進むなら時計回りに、`duration`秒で1回転させる。
     func spin(duration: TimeInterval) {
         // 出している間に回り終えて、消え始める前に止まって見えるようにする。
-        // SF Symbolsの回転の効果は速さを上げても1回転に約0.5秒かかり、短い表示では回りきらずに消えたため、矢印の絵を自分で回す。
+        // SF Symbolsの回転エフェクトは速度を上げても1回転に約0.5秒かかり、短い表示では回りきらずに消えたため、矢印の画像を自前で回す。
         // 素早く回り始めて、消える前にゆっくり止まるよう、ease-out-cubicにする。
         // より急なexpo-outでは最初の0.1秒足らずで回りきってしまい、回ったと分からなかった。
         // 続けて10秒動いたら、0度に戻さず今の角度から回し直し、元の向きで止める。
@@ -505,9 +505,9 @@ private final class SkipGlyphView: UIView {
     }
 }
 
-/// ダブルタップで10秒戻ったか進んだことを知らせる、短く出て消える丸い表示。10秒のボタンと同じ形にする。触れても下の操作を妨げないよう、タッチを受けない。
+/// ダブルタップで10秒戻ったか進んだことを示す、短く出て消える丸い表示。10秒のボタンと同じ形にする。触れても下の操作を妨げないよう、タッチを受けない。
 private final class SkipEffect: UIView {
-    /// 10秒のボタンと同じガラスにするため、タッチを受けないボタンを下地に使う。
+    /// 10秒のボタンと同じガラスにするため、タッチを受けないボタンを背景に使う。
     private let background = UIButton(configuration: .clearGlass())
     private let glyph: SkipGlyphView
     private var hideTask: Task<Void, Never>?
@@ -565,9 +565,9 @@ private final class SkipEffect: UIView {
     }
 }
 
-/// 10秒の矢印を回す行き先の角度。
+/// 10秒の矢印を回す目標の角度。
 enum SkipArrowSpin {
-    /// 今の角度から、進むなら右回り、戻るなら左回りに、少なくとも半回転先にある元の向き（1回転の倍数）を返す。
+    /// 今の角度から、進むなら時計回り、戻るなら反時計回りに、少なくとも半回転先にある元の向き（1回転の倍数）を返す。
     /// 回っている途中で続けて選択されたときに、今の角度に1回転を足すと、途中の角度のまま止まったため、止まる向きをそろえる。
     static func target(from current: Double, forward: Bool) -> Double {
         let turn = 2 * Double.pi

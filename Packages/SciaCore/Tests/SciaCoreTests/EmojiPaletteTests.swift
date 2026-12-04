@@ -82,7 +82,7 @@ struct EmojiPaletteTests {
         #expect(sections.map(\.heading) == [.emoji(sections[2].emojis[0]), .text("文"), nil])
     }
 
-    /// 検索では、個人セットの絵文字を、サーバーが返す検索の語（読みや別名）でも見つけ、先に並べる。ほかの結果と重ねない。
+    /// 検索では、個人セットの絵文字を、サーバーが返す検索語（読みや別名）でも見つけ、先に並べる。ほかの結果と重複させない。
     @Test func searchesPersonalSetByServerTerms() throws {
         let personal = PersonalEmojiSet(categories: [
             .init(id: "a", name: "a", entries: [
@@ -188,7 +188,7 @@ struct EmojiPaletteTests {
         #expect(CompletionTokenizer.emojiDeletionRange(before: 6 ..< 6, in: ":blob:") == 0 ..< 6)
     }
 
-    /// 絵文字でなければ、選んでいれば、ふつうに消す。
+    /// 絵文字でない場合や範囲選択している場合は、通常どおり削除する。
     @Test func fallsBackToCharacterDeletion() {
         #expect(CompletionTokenizer.emojiDeletionRange(before: 5 ..< 5, in: "hello") == nil)
         #expect(CompletionTokenizer.emojiDeletionRange(before: 0 ..< 6, in: ":blob:") == nil)
@@ -202,7 +202,7 @@ struct EmojiPaletteTests {
         StandardEmoji(emoji: emoji, name: name, keywords: keywords, version: "1.0")
     }
 
-    /// アプリに入れた絵文字のリストが読め、グループごとに並ぶ。
+    /// アプリに同梱した絵文字のリストを読み込め、グループごとに並ぶ。
     @Test func loadsBundledStandardEmoji() throws {
         let groups = StandardEmojiCatalog.groups
         #expect(groups.map(\.title) == ["顔と感情", "人と体", "動物と自然", "食べ物と飲み物", "旅行と場所", "活動", "物", "記号", "旗"])
@@ -218,7 +218,7 @@ struct EmojiPaletteTests {
         #expect(sections.first?.emojis.map(\.recentKey) == ["🐈", "blobcat"])
     }
 
-    /// ひらがなとカタカナ、全角と半角、大文字と小文字を区別せずに、名前と一致するもの、言葉と一致するもの、言葉で始まるもの、言葉を含むものの順に並べる。
+    /// ひらがなとカタカナ、全角と半角、大文字と小文字を区別せずに、名前と一致、キーワードと一致、キーワードの前方一致、キーワードの部分一致の順に並べる。
     @Test func searchesStandardEmojiByKeywords() {
         let groups = [StandardEmojiGroup(title: "動物と自然", emojis: [
             standard("🐱", "ネコの顔", ["顔", "ネコ"]),
@@ -232,7 +232,7 @@ struct EmojiPaletteTests {
         #expect(StandardEmojiSearch.candidates(matching: "  ", in: groups, limit: 10).isEmpty)
     }
 
-    /// 英語は単語の頭だけで探し、単語の途中には当てない。
+    /// 英語は単語の先頭だけで探し、単語の途中には一致させない。
     @Test func englishQueryMatchesWordPrefixesOnly() {
         let groups = [StandardEmojiGroup(title: "物", emojis: [
             standard("🎓", "卒業帽", ["education", "graduation"]),
@@ -242,7 +242,7 @@ struct EmojiPaletteTests {
         #expect(StandardEmojiSearch.candidates(matching: "cat", in: groups, limit: 10).map(\.emoji) == ["🐈", "🐈‍⬛"])
     }
 
-    /// 英語の名前と短縮名は、言葉より先に並べ、語で始まるものは一致した語の短い順にする。
+    /// 英語の名前と短縮名はキーワードより先に並べ、前方一致したものは一致した語の短い順にする。
     @Test func ranksNamesBeforeKeywords() {
         let groups = [StandardEmojiGroup(title: "記号", emojis: [
             StandardEmoji(emoji: "🥰", name: "ハートの笑顔", englishName: "smiling face with hearts", keywords: ["heart"], version: "1.0"),
@@ -254,8 +254,8 @@ struct EmojiPaletteTests {
         #expect(StandardEmojiSearch.candidates(matching: "hea", in: groups, limit: 10).map(\.emoji) == ["❤️", "💗", "🥰", "💌"])
     }
 
-    /// 補完の語には空白を打てないので、英語は名前と言葉の単語を空白なしでつなげて打っても探せる。`_`は単語の区切りとして読み飛ばす。
-    /// CLDRの英語の言葉は「New York」を`new`と`york`のように単語に分けて持つため、単語は言葉をまたいでつなげる。
+    /// 補完の検索語には空白を入力できないため、英語は名前とキーワードの単語を空白なしでつなげて入力しても探せる。`_`は単語の区切りとして読み飛ばす。
+    /// CLDRの英語キーワードは「New York」を`new`と`york`のように単語に分けて持つため、単語はキーワードをまたいでつなげる。
     @Test func englishQueryMatchesJoinedWords() {
         let groups = [StandardEmojiGroup(title: "旅行と場所", emojis: [
             StandardEmoji(emoji: "🗽", name: "自由の女神", englishName: "Statue of Liberty", keywords: ["new", "york", "liberty"], version: "0.6"),
@@ -272,7 +272,7 @@ struct EmojiPaletteTests {
         #expect(search("_").isEmpty)
     }
 
-    /// 単語をつなげた一致は、名前や言葉が語で始まるものより後に並べる。
+    /// 単語をつなげた一致は、名前やキーワードが前方一致するものより後に並べる。
     @Test func ranksJoinedWordsAfterPrefixes() {
         let groups = [StandardEmojiGroup(title: "旅行と場所", emojis: [
             StandardEmoji(emoji: "🗽", name: "自由の女神", englishName: "Statue of Liberty", keywords: ["new", "york"], version: "0.6"),
@@ -281,7 +281,7 @@ struct EmojiPaletteTests {
         #expect(StandardEmojiSearch.candidates(matching: "newy", in: groups, limit: 10).map(\.emoji) == ["🎍", "🗽"])
     }
 
-    /// 補完では、単語をつなげて合ったUnicodeの絵文字を、語を含むカスタム絵文字より後に並べる。
+    /// 補完では、単語をつなげて一致したUnicodeの絵文字を、部分一致するカスタム絵文字より後に並べる。
     @Test func completionPutsJoinedWordsLast() throws {
         let groups = [StandardEmojiGroup(title: "動物と自然", emojis: [
             StandardEmoji(emoji: "🐱", name: "ネコの顔", englishName: "cat face", keywords: ["cat"], version: "0.6"),
@@ -291,7 +291,7 @@ struct EmojiPaletteTests {
         #expect(results.map(\.completion) == [":catfish:", ":blobcatface:", "🐱"])
     }
 
-    /// アプリに入れた絵文字のリストで、補完に出る数件のうちに、名前どおりの絵文字が先に来る。短縮名でも探せる。
+    /// アプリに同梱した絵文字のリストで、補完の上位数件の中に名前どおりの絵文字が来る。短縮名でも探せる。
     @Test func ranksBundledStandardEmojiByName() {
         let first = { (query: String) in StandardEmojiSearch.candidates(matching: query, in: StandardEmojiCatalog.groups, limit: 5).map(\.emoji) }
         #expect(first("fire").first == "🔥")
@@ -305,7 +305,7 @@ struct EmojiPaletteTests {
         #expect(first("ferriswh").contains("🎡"))
     }
 
-    /// アプリに入れた絵文字のリストで、日本語の言葉から探せる。
+    /// アプリに同梱した絵文字のリストで、日本語のキーワードから探せる。
     @Test func searchesBundledStandardEmojiInJapanese() {
         let results = StandardEmojiSearch.candidates(matching: "ねこ", in: StandardEmojiCatalog.groups, limit: 20).map(\.emoji)
         #expect(results.contains("🐈"))
@@ -338,8 +338,8 @@ struct EmojiPaletteTests {
         #expect(search("ｎｉｃｈｉ") == ["friday"])
     }
 
-    /// 補完では、エイリアスで当たった絵文字を、同じ強さでショートコードが当たった絵文字のすぐ後に並べる。
-    /// 語で始まるものは名前と一致するUnicodeの絵文字より後、語を含むだけのものは、語を含むカスタム絵文字の後でUnicodeの絵文字より前。
+    /// 補完では、エイリアスで一致した絵文字を、同じ一致度でショートコードが一致した絵文字のすぐ後に並べる。
+    /// 前方一致は名前と一致するUnicodeの絵文字より後、部分一致のみのものは、部分一致するカスタム絵文字の後でUnicodeの絵文字より前。
     @Test func completionPutsAliasMatchesAfterShortcodeMatches() throws {
         let groups = [StandardEmojiGroup(title: "動物と自然", emojis: [
             standard("🐈", "ねこ", []),
@@ -358,8 +358,8 @@ struct EmojiPaletteTests {
         #expect(japanese.map(\.completion) == ["🐈", ":kuro:", "🐱", ":kitten:"])
     }
 
-    /// エイリアスで当たった補完の候補は、当たったエイリアスを添える。語で始まるエイリアスを、語を含むだけのエイリアスより先に選ぶ。
-    /// ショートコードで当たったものは、エイリアスにも合っていても添えない。
+    /// エイリアスで一致した補完候補には、一致したエイリアスを添える。前方一致するエイリアスを、部分一致のみのエイリアスより優先して選ぶ。
+    /// ショートコードで一致したものは、エイリアスにも一致していても添えない。
     @Test func completionCarriesMatchedAlias() throws {
         let kuu = try emoji("kuu_tukaremasita", aliases: ["ほむら", "くぅー疲れましたw", "くぅーつかれました"])
         let tired = try emoji("tired", aliases: ["もうくぅー"])
@@ -371,8 +371,8 @@ struct EmojiPaletteTests {
 
     // MARK: - マス
 
-    /// 高さを`minimumHeightFraction`より縮めずに描ける、一番少ないマスの数を使う。
-    /// 余白はマスの高さの15%なので、nマスの枠の縦横比は(n − 0.3) / 0.7。高さの6割まで縮めてよいなら、1マスで1.67:1まで、2マスで4.05:1まで、3マスで6.43:1まで入る。
+    /// 高さを`minimumHeightFraction`未満に縮小せずに描画できる、最小のマス数を使う。
+    /// 余白はマスの高さの15%なので、nマスの枠のアスペクト比は(n − 0.3) / 0.7。高さの6割まで縮小してよいなら、1マスで1.67:1まで、2マスで4.05:1まで、3マスで6.43:1まで入る。
     @Test(arguments: [
         (1.0, 1), (1.6, 1), (1.7, 2), (4.0, 2), (4.1, 3), (6.4, 3),
     ])
@@ -380,7 +380,7 @@ struct EmojiPaletteTests {
         #expect(EmojiPaletteGrid.span(aspectRatio: aspectRatio, maxSpan: 3, minimumHeightFraction: 0.6) == expected)
     }
 
-    /// 上限のマスに入りきらない横長の絵文字は、上限のマスで縮めて描く。縦長と、縦横比の分からないものは1マス。
+    /// 上限のマス数に入りきらない横長の絵文字は、上限のマス数に縮小して描画する。縦長とアスペクト比が不明なものは1マス。
     @Test func spanIsLimited() {
         #expect(EmojiPaletteGrid.span(aspectRatio: 17, maxSpan: 3, minimumHeightFraction: 0.6) == 3)
         #expect(EmojiPaletteGrid.span(aspectRatio: 17, maxSpan: 1, minimumHeightFraction: 0.6) == 1)
@@ -402,7 +402,7 @@ struct EmojiPaletteTests {
         ])
     }
 
-    /// 列が上限のマスより少ないときは、列の数に縮める。
+    /// 列数が上限のマス数より少ないときは、列数に合わせて縮小する。
     @Test func placesWideSpanInNarrowRow() {
         #expect(EmojiPaletteGrid.place(spans: [3, 1], columns: 2) == [
             .init(row: 0, column: 0, span: 2),

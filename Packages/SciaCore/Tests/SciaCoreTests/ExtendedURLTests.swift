@@ -82,7 +82,7 @@ struct ExtendedURLTests {
         #expect(model.extendedURLs.isEmpty)
     }
 
-    /// 始まりの合う入れたURLが複数あれば、いちばん長いものの後ろを続いた文字にする。
+    /// 先頭が一致する挿入済みURLが複数あれば、最も長いものの後ろを続いた文字とする。
     @Test func usesLongestInsertedPrefix() {
         let found = ExtendedURL.find(in: "https://example.com/a/bこれ", inserted: ["https://example.com/a", "https://example.com/a/b"])
 
@@ -101,7 +101,7 @@ struct ExtendedURLTests {
         #expect(model.extendedURLs.isEmpty)
     }
 
-    /// 下書きを空に戻すと、入れたURLを忘れる。
+    /// 下書きをリセットすると、記録したURLを破棄する。
     @Test func resetForgetsInsertedURLs() {
         let model = makeModel()
         model.noteInsertedText("https://example.com/a")
@@ -111,7 +111,7 @@ struct ExtendedURLTests {
         #expect(model.extendedURLs.isEmpty)
     }
 
-    /// シートの題でリンクに入る文字を示し、URLは本文に書いたまま並べる。予約なら「予約」と書く。
+    /// シートのタイトルでリンクに含まれる文字を示し、URLは本文に書いたまま並べる。予約投稿なら「予約」と表記する。
     @Test func promptShowsContinuation() throws {
         let prompt = try #require(ExtendedURLPrompt(
             [ExtendedURL(insertedURL: "https://example.com/a/b", continuation: "これ良い", offset: 23)],
@@ -125,7 +125,7 @@ struct ExtendedURLTests {
         #expect(ExtendedURLPrompt([], scheduling: false) == nil)
     }
 
-    /// 長いURLと長い文も「…」で縮めない。文が長ければ、題には挙げず、見本には枠の幅を超えるだけの長さを渡す。
+    /// 長いURLや長い文字列も「…」で省略しない。文字列が長ければ、タイトルには含めず、プレビューには表示幅を超える十分な長さを渡す。
     @Test func promptDoesNotShortenWithEllipsis() throws {
         let url = "https://example.com/" + String(repeating: "x", count: 60) + "/end"
         let prompt = try #require(ExtendedURLPrompt(
@@ -138,7 +138,7 @@ struct ExtendedURLTests {
         #expect(prompt.lines[0].continuation == String(repeating: "あ", count: 120))
     }
 
-    /// 題に挙げられる長さの文なら、そのまま挙げる。
+    /// タイトルに含められる長さの文字列なら、そのまま引用する。
     @Test func promptQuotesContinuationUpToLimit() throws {
         let continuation = String(repeating: "あ", count: 20)
         let prompt = try #require(ExtendedURLPrompt([ExtendedURL(insertedURL: "https://example.com", continuation: continuation, offset: 19)], scheduling: false))
@@ -146,7 +146,7 @@ struct ExtendedURLTests {
         #expect(prompt.title == "“\(continuation)”もリンクになります")
     }
 
-    /// 2つ以上なら、題では文字を挙げず、すべての行を並べる。
+    /// 2つ以上なら、タイトルでは文字を引用せず、すべての行を並べる。
     @Test func promptListsEveryURL() throws {
         let prompt = try #require(ExtendedURLPrompt([
             ExtendedURL(insertedURL: "https://a.example/x", continuation: "あ", offset: 19),

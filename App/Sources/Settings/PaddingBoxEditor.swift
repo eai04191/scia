@@ -2,7 +2,7 @@ import SciaCore
 import SwiftUI
 
 /// 上、左、下、右の4辺の余白を決めるボックスの図と、選んだ辺の値の行。決まりはdocs/appearance.mdの「余白のボックスの図」にある。
-/// 外側の四角が余白、内側の四角が中身で、4辺の帯にその辺の値を置く。辺を選択するか、辺から横にドラッグすると、その辺を選ぶ。
+/// 外側の四角が余白領域、内側の四角がコンテンツ領域で、4辺の領域にそれぞれの辺の値を置く。辺を選択するか、辺から横にドラッグすると、その辺を選ぶ。
 struct PaddingBoxEditor: View {
     enum Side: CaseIterable, Hashable {
         case top
@@ -25,7 +25,7 @@ struct PaddingBoxEditor: View {
     /// 内側の四角に書く、中身の名前。
     let contentTitle: String
     let range: ClosedRange<Double>
-    /// 打った数を収める範囲。nilなら`range`に収める。
+    /// 入力値を収める範囲。nilなら`range`に収める。
     var inputRange: ClosedRange<Double>?
     var step: Double = 1
     let value: (Side) -> Double
@@ -37,7 +37,7 @@ struct PaddingBoxEditor: View {
     /// その辺を親のプリセットの値に従わせる。nilなら、長押しのメニューを出さない（親のプリセットのレイアウトにない子の余白は、戻す先がないため）。
     var onReset: ((Side) -> Void)?
     var parentName = ""
-    /// 辺を選んだら、見本でその辺の余白を帯にする（レイアウトの子の余白）。
+    /// 辺を選んだら、見本でその辺の余白をハイライト表示する（レイアウトの子の余白）。
     var marksPaddingBand = false
     /// 横のドラッグで変えている辺。ドラッグを始めた場所で決め、ドラッグしている間は変えない。
     @State private var scrubbing = ScrubbingSide()
@@ -58,7 +58,7 @@ struct PaddingBoxEditor: View {
                     }
                 }
                 sideField(selection)
-                    // 辺ごとに別の欄にする。打っている途中に辺を選び直しても、打った値を元の辺に入れるため（`NumberField`は消えるときに確定する）。
+                    // 辺ごとに別の入力欄にする。入力中に辺を選び直しても、入力値を元の辺に反映するため（`NumberField`は消えるときに確定する）。
                     .id(selection)
             }
             .contextMenu { resetButton(selection) }
@@ -88,7 +88,7 @@ struct PaddingBoxEditor: View {
         NumberField(
             title: side.title,
             value: Binding { value(side) } set: { newValue in
-                // 打っている途中に辺を選び直すと、消える欄が元の辺の値を確定する。そのときは、選び直した辺の強調を変えない。
+                // 入力中に辺を選び直すと、消える欄が元の辺の値を確定する。そのときは、選び直した辺の強調を変えない。
                 if side == selection { focus(side) }
                 set(side, newValue)
             },
@@ -166,7 +166,7 @@ struct PaddingBoxEditor: View {
             .padding(.horizontal, 4)
             .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
             .background(
-                // 選択できると分かるよう、選んでいない辺も地を付ける。選んだ辺はティントカラーの地にする。
+                // 選択できると分かるよう、未選択の辺にも背景色を付ける。選択中の辺はティントカラーの背景にする。
                 RoundedRectangle(cornerRadius: 8)
                     .fill(isSelected ? AnyShapeStyle(.tint.opacity(0.18)) : AnyShapeStyle(.fill.tertiary))
             )
@@ -189,7 +189,7 @@ struct PaddingBoxEditor: View {
         focus(side)
     }
 
-    /// 帯の太さ。内側の四角は、この分だけ外側の四角の内側に置く。
+    /// 4辺の領域の太さ。内側の四角は、この分だけ外側の四角の内側に置く。
     private static let verticalBand: CGFloat = 44
     private static let horizontalBand: CGFloat = 64
 

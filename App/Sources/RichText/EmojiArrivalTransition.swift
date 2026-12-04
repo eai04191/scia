@@ -6,10 +6,10 @@ import UIKit
 /// 届いた画像の幅が空けていた正方形と違うと、同じ行のあとの文字が横へずれ、折り返しが変われば次の行へ移る。
 /// 新しい描画を1枚の画像にし、同じだけ動く文字のグループごとに切り出して、前の位置から新しい位置へ動かす。
 /// 次の行へ移る文字は、行をまたいで動く。新しく入った絵文字は、新しい位置で薄い状態から不透明度を上げる。
-/// 動かしている間は、ラベル自身の描画と動く絵文字の層を隠し、切り出したスナップショットだけを見せる。
+/// 動かしている間は、ラベル自身の描画とアニメーション絵文字のレイヤーを隠し、切り出したスナップショットだけを見せる。
 ///
 /// 1つの文字列の絵文字は、少しずつずれて届く。動いている途中に次の絵文字が届いたら、いま見えている位置と不透明度から、
-/// 次の並びの位置へ動かし直す。打ち切って最後の位置へ飛ばすと、届くたびに1コマで動いて見えるため。
+/// 次の並びの位置へ動かし直す。打ち切って最後の位置へ飛ばすと、届くたびにアニメーションなしで動いて見えるため。
 @MainActor
 final class EmojiArrivalTransition {
     /// 文字が見えている位置と不透明度。
@@ -47,7 +47,7 @@ final class EmojiArrivalTransition {
     private let leaving: Leaving?
     private var overlay: CALayer?
     private var pieceLayers: [(piece: Piece, layer: CALayer)] = []
-    /// 引用の縦線を切り出した層。
+    /// 引用の縦線を切り出したレイヤー。
     private var barLayers: [CALayer] = []
     /// 新しい並びでの、文字ごとの枠。
     private var finalFrames: [Int: CGRect] = [:]
@@ -125,7 +125,7 @@ final class EmojiArrivalTransition {
         label.layer.displayIfNeeded()
         let bounds = label.bounds
         let format = UIGraphicsImageRendererFormat(for: label.traitCollection)
-        // 行末をぼかすラベル（`FadingLabel`）のマスクは、スナップショットに焼き込まない。スナップショットはラベルの層の中に置くので、マスクは表示のときに一度だけかかる。
+        // 行末をぼかすラベル（`FadingLabel`）のマスクは、スナップショットに焼き込まない。スナップショットはラベルのレイヤーの中に置くので、マスクは表示のときに一度だけかかる。
         let mask = label.layer.mask
         label.layer.mask = nil
         let image = UIGraphicsImageRenderer(bounds: bounds, format: format).image { context in
@@ -236,7 +236,7 @@ final class EmojiArrivalTransition {
             self.finish()
         }
         overlay.add(timer, forKey: "duration")
-        // ラベル自身の描画（文字の中の静止画を含む）と、動く絵文字の層を隠す。スナップショットに描き込んであるため。
+        // ラベル自身の描画（文字の中の静止画を含む）と、アニメーション絵文字のレイヤーを隠す。スナップショットに描き込んであるため。
         label.layer.contentsRect = .zero
         label.layer.addSublayer(overlay)
         self.overlay = overlay
@@ -244,7 +244,7 @@ final class EmojiArrivalTransition {
         CATransaction.commit()
     }
 
-    /// ラベルの層の子のうち、スナップショットのほかを隠す。動いている途中に動く絵文字のアニメーション版が届くと、ラベルが並べ直して層を出し直すため、
+    /// ラベルのレイヤーのサブレイヤーのうち、スナップショット以外を隠す。動いている途中にアニメーション絵文字が届くと、ラベルが再レイアウトしてレイヤーを出し直すため、
     /// 並べ直すたびに呼ぶ。
     func hideLabelLayers() {
         guard let overlay, let label else { return }

@@ -25,7 +25,7 @@ public enum UserMenuCommand: Sendable {
     case logIn(RequestAccount)
     /// その人の投稿を自動翻訳の対象外にするか、対象に戻す。
     case excludeFromAutoTranslation(Bool, acct: String)
-    /// このメニューの並びの設定の画面を開く。
+    /// このメニューの並び順を設定する画面を開く。
     case customize
 }
 
@@ -95,7 +95,7 @@ public struct UserMenuActions {
     public let resolveTarget: @MainActor (UserMenuTarget) async throws -> UserIdentity
     /// `resolveTarget`で決めた相手と自分の関係を読む。相手が自分でも読む。キャッシュした関係を再読み込みしている途中なら、それを待つ。
     public let loadRelation: @MainActor (UserMenuTarget, UserIdentity) async throws -> UserRelation?
-    /// 手元で分かっている相手との関係。相手のIDが分からないか、関係をキャッシュしていなければnil。
+    /// ローカルで分かっている相手との関係。相手のIDが分からないか、関係をキャッシュしていなければnil。
     public let knownRelation: @MainActor (UserMenuTarget) -> KnownRelation?
     /// 相手たちとの関係をまとめて1回で再読み込みし、キャッシュする。自分のメモを出すため、自分も含める。
     public let reloadRelations: @MainActor ([String]) -> Void
@@ -112,7 +112,7 @@ public struct UserMenuActions {
     public let isExcludedFromAutoTranslation: @MainActor (_ acct: String) -> Bool?
     /// その人を自動翻訳の対象外にするか、対象に戻す。
     public let excludeFromAutoTranslation: @MainActor (Bool, _ acct: String) -> Void
-    /// セッションで読んだアカウント。メンションされたユーザーのように、アバターのURLが手元にない相手のアバターを出すのに使う。
+    /// セッションで読んだアカウント。メンションされたユーザーのように、アバターのURLがローカルにない相手のアバターを出すのに使う。
     public let accounts: AccountCache
     /// 「別のアカウントで」に並べる、ログインしているほかのアカウント。メニューを組むたびに呼ぶので、通信を起こさない。
     public let otherAccounts: @MainActor () -> [OtherAccount]
@@ -178,7 +178,7 @@ public struct UserMenuTree {
     public let linkBrowser: LinkBrowser
     /// 通報に添えられる投稿。Mastodonは通報する相手の投稿しか添えられないため、長押しした投稿を相手が書いたときだけ渡す。
     public var reportableStatusID: String?
-    /// 「別のアカウントで」の中の並び。ユーザーのメニューの、ほかのメニューの中に出すときの並び（`submenuGroups`）を渡す。nilなら、組む並びを使う。
+    /// 「別のアカウントで」の中の並び。ユーザーメニューをほかのメニューの中に出すときの並び（`submenuGroups`）を渡す。nilなら、組む並びを使う。
     public var otherAccountGroups: MenuLayout<UserMenuItem>.Groups?
 
     public init(subject: UserMenuSubject, actions: UserMenuActions?, linkBrowser: LinkBrowser, reportableStatusID: String? = nil) {
@@ -325,7 +325,7 @@ public struct UserMenuTree {
         }
     }
 
-    /// サブメニューにせず投稿のメニューに直接並べるときの、ユーザーの共通の項目の名前。
+    /// サブメニューにせず投稿のメニューに直接並べるときの、ユーザー向け共通項目の名前。
     private static func inlineTitle(of action: URLMenuAction, acct: String) -> String {
         switch action {
         case .copyLink: "@\(acct)のリンクをコピー"
@@ -341,8 +341,8 @@ public struct UserMenuTree {
 
 extension UserMenuTree {
     /// 関係の項目。関係をキャッシュしている相手は、キャッシュした関係でその場で組む。
-    /// キャッシュしていない相手は、読む間は読み込み中の行を出し、読んでから中身を渡す。開く途中のサブメニューで中身が替わると動きが崩れるため、
-    /// メニューを開いたときに出る人の関係をまとめて再読み込み（`reloadRelations`）、次からはキャッシュした関係で組めるようにしている。
+    /// キャッシュしていない相手は、読む間は読み込み中の行を出し、読んでから中身を渡す。開く途中のサブメニューで中身が変わると動きが崩れるため、
+    /// メニューを開いたときに出る人の関係をまとめて再読み込みし（`reloadRelations`）、次からはキャッシュした関係で組めるようにしている。
     /// 自分には、自分用の書き置きに使えるメモだけを出す。読めなかったら、`failureSlots`の項目にだけ無効の行で知らせ、ほかの項目は何も出さない。項目ごとに同じ行が並ばないようにするため。
     /// 通報は関係で中身が変わらないため、関係を待たずに出す。リンクのメンションのように相手を探す必要があるときは、探してから出す。
     func relationNodes(_ item: UserMenuItem, actions: UserMenuActions, load: UserRelationLoad, failureSlots: RelationFailureSlots) -> [MenuNode<UserMenuCommand>] {
@@ -483,7 +483,7 @@ extension UserMenuTree {
         (otherAccountGroups ?? groups).excluding(Self.otherAccountExcludedItems)
     }
 
-    /// 「別のアカウントで」のサブメニュー。アカウントを選んだ先に、そのアカウントから見たこの人のユーザーのメニューを出す。決まりはdocs/other-accounts.mdにある。
+    /// 「別のアカウントで」のサブメニュー。アカウントを選んだ先に、そのアカウントから見たこの人のユーザーメニューを出す。決まりはdocs/other-accounts.mdにある。
     /// 探す手がかり（プロフィールのURLかハンドル）のない人は、ほかのサーバーで探せないので出さない。MastodonのAPIでは、アカウントの`url`はnullを取りうる。
     fileprivate func otherAccountsMenu(_ item: UserMenuItem, actions: UserMenuActions, groups: MenuLayout<UserMenuItem>.Groups) -> MenuNode<UserMenuCommand>? {
         guard let lookup = subject.personLookup else { return nil }
@@ -494,7 +494,7 @@ extension UserMenuTree {
         }
     }
 
-    /// `account`から見たこの人のユーザーのメニュー。前に見つけた人ならすぐ組み、まだなら開いてからそのサーバーで探す。
+    /// `account`から見たこの人のユーザーメニュー。前に見つけた人ならすぐ組み、まだなら開いてからそのサーバーで探す。
     private func otherAccountNodes(for lookup: AccountLookup, as account: OtherAccount, groups: MenuLayout<UserMenuItem>.Groups) -> [MenuNode<UserMenuCommand>] {
         if let found = account.person(lookup) {
             return otherAccountItems(for: found, as: account, groups: groups)
@@ -515,7 +515,7 @@ extension UserMenuTree {
         }]
     }
 
-    /// そのサーバーで見つけた人`found`のユーザーのメニューを、`account`として組む。
+    /// そのサーバーで見つけた人`found`のユーザーメニューを、`account`として組む。
     /// 通報には投稿を添えない。添えられる投稿のIDは今のアカウントのサーバーのもので、そのアカウントのサーバーでは使えないため。
     private func otherAccountItems(for found: Account, as account: OtherAccount, groups: MenuLayout<UserMenuItem>.Groups) -> [MenuNode<UserMenuCommand>] {
         let tree = UserMenuTree(subject: UserMenuSubject(.account(found)), actions: account.userActions, linkBrowser: linkBrowser)

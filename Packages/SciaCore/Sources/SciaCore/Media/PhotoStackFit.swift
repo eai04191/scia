@@ -1,19 +1,19 @@
 public import CoreGraphics
 import Foundation
 
-/// 重ねた写真を、一辺`side`の正方形の中に、回した写真の角まで含めて収める大きさと位置。タイムラインで本文の右に添付ファイルを出すときに使う。
+/// 重ねた写真を、一辺`side`の正方形の中に、回転させた写真の角まで含めて収めるサイズと位置。タイムラインで本文の右に添付ファイルを表示するときに使う。
 ///
-/// 写真を大きくすると、ずらす量も同じ比で大きくなるよう、ずらす量は写真の一辺に対する割合で受け取る。
-/// 写真の大きさに比例して重なり全体が大きくなるので、一辺1の写真で重なりの幅と高さを測り、長いほうが`side`になるまで大きくする。
+/// 写真を大きくするとオフセット量も同じ比率で大きくなるよう、オフセット量は写真の一辺に対する割合で受け取る。
+/// 写真のサイズに比例して重なり全体が大きくなるので、一辺1の写真で重なり全体の幅と高さを測り、長辺が`side`に一致するまで拡大する。
 public struct PhotoStackFit: Equatable, Sendable {
-    /// 写真の一辺（フチを含む）。
+    /// 写真の一辺の長さ（枠線を含む）。
     public let photoSide: CGFloat
-    /// 1枚目の写真の中心。正方形の左上を原点にする。重なり全体を正方形の真ん中に置く。
+    /// 1枚目の写真の中心座標。正方形の左上を原点とする。重なり全体を正方形の中央に配置する。
     public let frontCenter: CGPoint
 
     /// - Parameters:
-    ///   - placements: 1枚目から順の置き方。ずらす量は写真の一辺に対する割合。1枚目のずらす量は使わない。縮めた写真は、縮めた大きさで収める。
-    ///   - count: 出す写真の数。`placements`の数より多い分は使わない。
+    ///   - placements: 1枚目から順の配置設定。オフセット量は写真の一辺に対する割合。1枚目のオフセット量は使わない。縮小した写真は縮小後のサイズで収める。
+    ///   - count: 表示する写真の枚数。`placements`の要素数を超える分は使わない。
     public init(placements: [PhotoStackPlacement], count: Int, side: CGFloat) {
         let side = max(side, 0)
         let shown = placements.prefix(max(count, 1)).enumerated().map { index, placement in
@@ -33,7 +33,7 @@ public struct PhotoStackFit: Equatable, Sendable {
         )
     }
 
-    /// 一辺1の写真を`rotation`度回したときの、中心から左右（上下も同じ）の端までの長さ。
+    /// 一辺1の写真を`rotation`度回転させたときの、中心から左右（上下も同様）の端までの長さ。
     private static func reach(rotation: Double) -> Double {
         let radians = rotation * .pi / 180
         return 0.5 * (abs(cos(radians)) + abs(sin(radians)))

@@ -35,15 +35,15 @@ struct BannerLuminanceTests {
     }
 
     @Test func bandAboveTheBannerReadsTheMirroredRows() {
-        // 上の半分が暗く、下の半分が明るい画像。上端の行は暗い。
+        // 上半分が暗く、下半分が明るい画像。上端の行は暗い。
         let luminance = BannerLuminance(rows: [0, 0, 1, 1])
-        // 上端のすぐ上は、折り返して上端の暗い行を見る。
+        // 上端のすぐ上は、折り返して上端の暗い行を参照する。
         #expect(luminance.luminance(underBandFrom: -40, to: -10, bannerHeight: 100) == 0)
-        // 上端から画像の高さの半分より上は、折り返して下半分の明るい行を見る。
+        // 上端から画像の高さの半分より上は、折り返して下半分の明るい行を参照する。
         #expect(luminance.luminance(underBandFrom: -90, to: -60, bannerHeight: 100) == 1)
-        // 画像の高さより遠い部分は、下端の行を見る。
+        // 画像の高さより遠い部分は、下端の行を参照する。
         #expect(luminance.luminance(underBandFrom: -300, to: -200, bannerHeight: 100) == 1)
-        // 画像の上に重なる帯は、そのまま重なる行を見る。
+        // 画像の上に重なる領域は、そのまま重なる行を参照する。
         #expect(luminance.luminance(underBandFrom: 10, to: 40, bannerHeight: 100) == 0)
     }
 
@@ -68,7 +68,7 @@ struct BannerLuminanceTests {
         #expect(abs(BannerLuminance.relativeLuminance(red: 128, green: 128, blue: 128) - 0.2158) < 0.001)
     }
 
-    /// 白の地に、`blackRect`（CGContextの座標、左下が原点）を黒く塗った画像。
+    /// 白背景に、`blackRect`（CGContextの座標、左下が原点）を黒く塗った画像。
     private func image(width: Int, height: Int, blackRect: CGRect) throws -> CGImage {
         let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
         let context = try #require(CGContext(
@@ -83,14 +83,14 @@ struct BannerLuminanceTests {
     }
 
     @Test func tallImageIsMeasuredWithinTheVisibleCrop() throws {
-        // 上の200pxだけが白く、3:4の枠に見える真ん中の300pxはすべて黒い。
+        // 上の200pxだけが白く、3:4のフレーム内に見える中央の300pxはすべて黒い。
         let source = try image(width: 400, height: 800, blackRect: CGRect(x: 0, y: 0, width: 400, height: 600))
         let luminance = try #require(BannerLuminance(image: source, frameAspect: 0.75))
         #expect(luminance.rows.allSatisfy { $0 < 0.01 })
     }
 
     @Test func wideImageIsMeasuredWithoutTheCroppedSides() throws {
-        // 左右の白い部分は3:1の枠の外にあり、見える真ん中の300pxは黒い。
+        // 左右の白い部分は3:1のフレームの外にあり、見える中央の300pxは黒い。
         let source = try image(width: 1200, height: 100, blackRect: CGRect(x: 450, y: 0, width: 300, height: 100))
         let luminance = try #require(BannerLuminance(image: source, frameAspect: 1.0 / 3))
         #expect(luminance.rows.allSatisfy { $0 < 0.01 })

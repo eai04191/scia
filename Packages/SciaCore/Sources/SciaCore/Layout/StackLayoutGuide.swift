@@ -1,6 +1,6 @@
 public import CoreGraphics
 
-/// 見本に描くガイド線の、1つのコンテナの分。コンテナに`guideTag`を付けて並べたときだけ作る。決まりはdocs/appearance.mdの「ガイド線」にある。
+/// 見本に描くガイド線の、1コンテナ分の情報。コンテナに`guideTag`を付けて並べたときだけ生成する。仕様はdocs/appearance.mdの「ガイド線」にある。
 /// 座標は、並べた結果の部品の枠（`StackLayoutResult.frames`）と同じ。
 public struct StackLayoutGuide<Part: Hashable & Sendable>: Sendable, Equatable {
     public enum Kind: Sendable, Equatable {
@@ -27,7 +27,7 @@ public struct StackLayoutGuide<Part: Hashable & Sendable>: Sendable, Equatable {
         public var cell: StackLayoutGrid<Part>.Cell?
         /// 子が`guideTag`を付けていないコンテナなら、その中の部品。表示するときに足したコンテナ（フィルターの警告など）に入った部品を、そのコンテナの枠で示すのに使う。
         public var parts: Set<Part> = []
-        /// 揃える基準から外した部品なら、部品を描く枠。枠（`frame`）は並びの高さいっぱいなので、間隔の網から抜く区間には、こちらを使う。
+        /// 整列の基準から外した部品の場合は、部品を描画する枠。`frame`は並びの高さいっぱいの領域になるため、間隔の網掛けから除外する区間にはこちらを使う。
         public var drawnFrame: CGRect?
     }
 
@@ -44,12 +44,12 @@ public struct StackLayoutGuide<Part: Hashable & Sendable>: Sendable, Equatable {
     /// コンテナの枠。親が割り当てた幅で、高さは中身の高さ。
     public var frame: CGRect
     public var slots: [Slot]
-    /// グリッドの、子のかかる列と行。グリッドのほかでは空。
+    /// グリッドで子がかかる列と行。グリッド以外では空。
     public var columns: [Line] = []
     public var rows: [Line] = []
     /// 子を揃える基準線の位置。横並びは縦の位置（1本）、グリッドは行ごとの縦の位置、縦並びは横の位置（1本）。
     public var alignmentLines: [CGFloat] = []
-    /// 縦並びの子のあいだと、グリッドの行のあいだの間隔の、縦の区間。エンジンは間隔を字面の端どうしで取るので、枠どうしの間とは違う。
+    /// 縦並びの子どうし、およびグリッドの行どうしの間隔の縦方向区間。エンジンは間隔を字面の端どうしで取るため、枠どうしの間とは異なる。
     public var verticalGaps: [Line] = []
 
     public func offsetBy(dx: CGFloat, dy: CGFloat) -> StackLayoutGuide {

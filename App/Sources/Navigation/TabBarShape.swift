@@ -1,11 +1,11 @@
 import SwiftUI
 import UIKit
 
-/// 今のウインドウでの、タブバーの形。設定の「タブ」の行のアイコンを、今の画面と同じ形にするのに使う。
+/// 現在のウィンドウにおけるタブバーの形状。設定の「タブ」行のアイコンを、現在の画面と同じ形状にするために使う。
 struct TabBarShape: Equatable {
-    /// ウインドウが縦長。端末の向きではなくウインドウで決める。iPadでは、横向きでもウインドウを縦長にできるため。
+    /// ウィンドウが縦長かどうか。端末の向きではなくウィンドウサイズで決める。iPadでは横向きでもウィンドウを縦長にできるため。
     var isPortrait = true
-    /// タブバーが上に出ている。横幅の広いiPadのタブバー。
+    /// タブバーが上部に表示されているかどうか（横幅の広いiPadのタブバー）。
     var isAtTop = false
 
     init() {}
@@ -15,12 +15,12 @@ struct TabBarShape: Equatable {
         isAtTop = Self.isAtTop(traits)
     }
 
-    /// 横幅の広いiPadでは、タブバーが上に出て横にスクロールする。
+    /// 横幅の広いiPadでは、タブバーが上部に表示されて横にスクロールする。
     static func isAtTop(_ traits: UITraitCollection) -> Bool {
         traits.userInterfaceIdiom == .pad && traits.horizontalSizeClass == .regular
     }
 
-    /// 枠の向きと帯の位置が、今のタブバーと同じアイコン。
+    /// ウィンドウの向きとバーの位置が、現在のタブバーと一致するアイコン。
     var symbolName: String {
         switch (isPortrait, isAtTop) {
         case (true, false): "rectangle.portrait.bottomthird.inset.filled"
@@ -31,7 +31,7 @@ struct TabBarShape: Equatable {
     }
 }
 
-/// 今のタブバーの形を、SwiftUIの画面へ伝える。
+/// 現在のタブバーの形状をSwiftUIの画面へ伝えるモデル。
 @MainActor
 @Observable
 final class TabBarShapeModel {
@@ -43,7 +43,7 @@ final class TabBarShapeModel {
     }
 }
 
-/// 載せた先の大きさが変わるたびに呼ぶ、何も描かないビュー。ウインドウの大きさの変化は、トレイトの変化では届かないため。
+/// 親ビューのサイズが変わるたびにコールバックを呼ぶ、描画を行わないビュー。ウィンドウサイズの変化はトレイトの変化では通知されないため。
 @MainActor
 final class LayoutObserverView: UIView {
     var onLayout: () -> Void = {}

@@ -2,7 +2,7 @@ import Testing
 import UIKit
 @testable import Scia
 
-/// 開閉の動きで下地に開ける穴の形を確かめる。
+/// 開閉アニメーションで背景レイヤーに開けるマスク穴の形状を検証する。
 @MainActor
 @Suite(.failureState)
 struct MediaBarLayeringTests {
@@ -32,7 +32,7 @@ struct MediaBarLayeringTests {
         return pixel[3]
     }
 
-    /// 透明度を持たない画像は、穴を開けきるため反転した画像を作らない。
+    /// アルファチャンネルを持たない不透明な画像は、完全に切り抜くため反転アルファ画像を作らない。
     @Test func opaqueImageHasNoInverseAlpha() {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -41,28 +41,28 @@ struct MediaBarLayeringTests {
         #expect(MediaBarLayering.inverseAlphaImage(of: image) == nil)
     }
 
-    /// 透明な部分は下地を残すため不透明に、不透明な部分は穴にするため透明にする。
+    /// 透明部分は背景を残すため不透明に、不透明部分は穴にするため透明に反転する。
     @Test func transparentPartsBecomeOpaque() throws {
         let inverse = try #require(MediaBarLayering.inverseAlphaImage(of: halfTransparentImage()))
         #expect(try alpha(of: inverse, x: 10, y: 25) == 0)
         #expect(try alpha(of: inverse, x: 90, y: 25) == 255)
     }
 
-    /// 下地を残す層を穴より外側へ広げても、画像の中の位置は画像を描く枠と同じところに対応付ける。広げた枠に合わせて対応付け直すと、透明な部分の境目がずれて下地が残ったり欠けたりする。
+    /// 背景を残すレイヤーを穴より外側へ広げても、画像内の位置は画像描画フレームと同じ位置に対応付ける。広げたフレームに合わせて再マッピングすると、透明部分の境界がずれて背景が残ったり欠けたりする。
     @Test func holeFillKeepsImagePositionWhenOutset() {
         let imageFrame = CGRect(x: 10, y: 20, width: 200, height: 100)
         let fill = MediaBarLayering.holeFill(imageFrame: imageFrame, border: 0, imageSize: CGSize(width: 100, height: 50), focus: nil)
         let outset = MediaBarLayering.holeFillOutset
 
         #expect(fill.frame == imageFrame.insetBy(dx: -outset, dy: -outset))
-        // 画像の左端と右端（contentsRectの0と1）が、画像を描く枠の左端と右端に来る。
+        // 画像の左端と右端（contentsRectの0と1）が、画像描画フレームの左端と右端に一致する。
         let left = fill.frame.minX + (0 - fill.contentsRect.minX) / fill.contentsRect.width * fill.frame.width
         let right = fill.frame.minX + (1 - fill.contentsRect.minX) / fill.contentsRect.width * fill.frame.width
         #expect(abs(left - imageFrame.minX) < 0.001, "画像の左端が\(left)に来ます")
         #expect(abs(right - imageFrame.maxX) < 0.001, "画像の右端が\(right)に来ます")
     }
 
-    /// 白いフチがあれば広げない。不透明なフチが穴の縁を覆うので要らず、広げるとフチの内側に下地が重なる。
+    /// 白いフチがあれば広げない。不透明なフチが穴の縁を覆うため不要であり、広げるとフチの内側に背景が重なってしまう。
     @Test func holeFillDoesNotOutsetOverPaperBorder() {
         let imageFrame = CGRect(x: 10, y: 20, width: 200, height: 100)
         let fill = MediaBarLayering.holeFill(imageFrame: imageFrame, border: 4, imageSize: CGSize(width: 100, height: 50), focus: nil)

@@ -14,7 +14,7 @@ struct StatusBarTickerViewTests {
         StatusBarTickerItem(id: id, kind: .favourite, account: account, subject: .text(RichText.plain("本文\(id)", emojis: [])))
     }
 
-    /// 縮めている途中に次の通知が来たら、残っている中身を見えている不透明度から薄くして入れ替える。その場で取り除くと、中身が1コマで消える。
+    /// 縮めている途中に次の通知が来たら、残っている中身を見えている不透明度からフェードアウトして入れ替える。その場で取り除くと、中身が1フレームで消える。
     @Test func arrivalWhileShrinkingFadesOutRemainingContent() async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
@@ -46,7 +46,7 @@ struct StatusBarTickerViewTests {
         }
         try await clock.advance(by: 0.3)
         #expect(try #require(first.first?.layer.presentation()).opacity < before)
-        // 広げ直す途中、残っている中身と新しい中身は、同じ時刻表で背景の左端に沿う。
+        // 広げ直す途中、残っている中身と新しい中身は、同じタイミングで背景の左端に沿う。
         let incoming = try #require(capsule.subviews.last { !first.contains($0) && $0.frame.minX < capsule.bounds.midX })
         let outgoingX = try #require(first.first?.layer.presentation()).frame.minX
         #expect(abs(try #require(incoming.layer.presentation()).frame.minX - outgoingX) < 0.5)
@@ -57,8 +57,8 @@ struct StatusBarTickerViewTests {
 }
 
 extension StatusBarTickerViewTests {
-    /// 縮め始めてから描くまでにメインスレッドが止まっても（選択して通知タブへ移るときなど）、止まっていた分だけ進んだところから描かず、広げた形から縮め始める。
-    /// あとから加わる中身も、背景と同じ時刻表で端に沿わせる。
+    /// 縮め始めてから描画するまでにメインスレッドが止まっても（選択して通知タブへ移るときなど）、止まっていた分だけ進んだ位置から描画せず、広げた形から縮め始める。
+    /// あとから加わる中身も、背景と同じタイミングで端に沿わせる。
     @Test func shrinkStartsWhenFirstDrawnAfterStall() async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
@@ -127,7 +127,7 @@ extension StatusBarTickerViewTests {
 }
 
 /// ステータスバーの通知を消してから、ステータスバーを出し直すまで。
-/// ステータスバーを出し直している途中に隠し直すと、システムは1コマで不透明にしてから薄くするため、出し直すのは縮め終えてからにし、出し直している間は次を出さない。
+/// ステータスバーを出し直している途中に隠し直すと、システムは1フレームで不透明にしてから薄くするため、出し直すのは縮め終えてからにし、出し直している間は次を出さない。
 @MainActor
 @Suite(.serialized, .failureState)
 struct StatusBarTickerStatusBarTests {

@@ -33,7 +33,7 @@ struct MastodonHTMLParserTests {
             == "<tag> & \"q\" 's' 😀 &unknown; a&b")
     }
 
-    /// `;`のあとに結合する文字が続くと、`;`とつながって1文字になる。それでも文字参照として戻す。
+    /// `;`の直後に結合文字が続くと`;`と結合して1文字になるが、その場合でも文字参照としてデコードする。
     @Test func decodesEntityFollowedByCombiningMark() {
         #expect(parse("<p>&gt;\u{0338} &amp;\u{FE0F}\u{20E3}</p>").plainText == ">\u{0338} &\u{FE0F}\u{20E3}")
     }
@@ -57,7 +57,7 @@ struct MastodonHTMLParserTests {
         ])
     }
 
-    /// 書式で分かれたリンクは、どのインラインにも同じ元の文字を持たせ、つないだときは1回だけ入れる。隣り合う同じ文字の別のリンクは、それぞれ入れる。
+    /// 内部の書式で分割されたリンクは、各インライン要素に同じ元のテキストを持たせ、結合時は1回だけ出力する。隣接する同じテキストの別リンクはそれぞれ出力する。
     @Test func splitShortenedLinkCopiesWholeTextOnce() throws {
         let link = #"<a href="https://example.com/a/very/long/path/to/some/page"><span class="invisible">https://</span><span class="ellipsis">example.com/<b>a/very/long/path/</b></span><span class="invisible">to/some/page</span></a>"#
         let destination = RichText.LinkDestination.url(try url("https://example.com/a/very/long/path/to/some/page"))
@@ -74,7 +74,7 @@ struct MastodonHTMLParserTests {
         #expect(text.copiedText == whole + whole)
     }
 
-    /// プロフィールの補足情報は幅に余裕があるので、サーバーが30字で縮めた後ろの部分も出す。先頭のスキームは省いたまま出し、コピーには入れる。
+    /// プロフィールの補足情報は表示幅に余裕があるため、サーバーが30文字で省略した後半部分も表示する。先頭のスキームは表示上は省き、コピー用テキストには含める。
     @Test func profileFieldShowsWholeShortenedURL() throws {
         let html = """
         <a href="https://github.com/eai04191/scia/blob/main/.claude/skills/codex-proof-review/SKILL.md" target="_blank" rel="nofollow noopener me" translate="no"><span class="invisible">https://</span><span class="ellipsis">github.com/eai04191/scia/blob/</span><span class="invisible">main/.claude/skills/codex-proof-review/SKILL.md</span></a>
@@ -92,7 +92,7 @@ struct MastodonHTMLParserTests {
         ])
     }
 
-    /// プロフィールの補足情報のコピーと翻訳にも、縮めたURLは元の文字で渡す。
+    /// プロフィール補足情報のコピーや翻訳でも、省略されたURLには元の全文を渡す。
     @Test func profileFieldCopiesShortenedURLWithScheme() {
         let value = #"<a href="https://example.com/a/very/long/path/to/some/page"><span class="invisible">https://</span><span class="ellipsis">example.com/a/very/long/path/</span><span class="invisible">to/some/page</span></a>"#
         let account = Account(id: "1", username: "a", acct: "a", displayName: "A", avatar: nil, fields: [Account.Field(name: "web", value: value)])
@@ -100,7 +100,7 @@ struct MastodonHTMLParserTests {
         #expect(account.profileText(.field(0))?.text == "https://example.com/a/very/long/path/to/some/page")
     }
 
-    /// サーバーが知らない相手のハンドルは文字のまま届く。補足情報と自己紹介では、選択してプロフィールを開けるようにする。
+    /// サーバーが認識していない相手のハンドルはプレーンテキストのまま届く。補足情報と自己紹介では、選択してプロフィールを開けるようリンク化する。
     @Test func profileTextLinksPlainHandle() {
         let expected: [RichText.Inline] = [
             .text("本垢は ", []),
@@ -122,13 +122,13 @@ struct MastodonHTMLParserTests {
         #expect(links == [.link(shown, .handle(acct: acct), [])])
     }
 
-    /// どのサーバーの人か決まらない語、メールアドレス、URLの一部は、リンクにしない。
+    /// サーバーが特定できない形式、メールアドレス、URLの一部はリンクにしない。
     @Test(arguments: ["@alice", "alice@example.social", "mail.@alice@example.social", "a@alice@example.social", "https://example.social/@alice@example.social", "@alice@localhost", "@alice@example.social@other", "@alice@sub.example.social@other", "@alice@social.example.みんな"])
     func ignoresWhatIsNotHandle(text: String) {
         #expect(RichText.profileField(text, emojis: []).blocks.first?.inlines == [.text(text, [])])
     }
 
-    /// 書式で分かれて続くハンドルの片方だけをリンクにすると、別のサーバーを指す。
+    /// 書式タグで分断されたハンドルの片方だけをリンクにすると別サーバーを指してしまうため、リンクにしない。
     @Test(arguments: ["<p><strong>@alice@example.social</strong>.other.org</p>", "<p>@alice@sub.example.<em>social</em></p>"])
     func keepsHandleSplitByStyle(html: String) {
         let links = RichText.profileNote(html, emojis: []).blocks.flatMap(\.inlines).filter { if case .link = $0 { true } else { false } }
@@ -144,7 +144,7 @@ struct MastodonHTMLParserTests {
         ])
     }
 
-    /// サーバーが付けたリンクの中の文字と、コードの中の文字は読まない。
+    /// サーバーが付与したリンク内のテキストやコードブロック内のテキストは、プレーンハンドルとしてリンク化しない。
     @Test func keepsLinkAndCodeAsTheyAre() throws {
         let linked = #"<a href="https://example.social/@alice" class="u-url mention">@alice@example.social</a>"#
         #expect(RichText.profileField(linked, emojis: []).blocks.first?.inlines == [
@@ -154,12 +154,12 @@ struct MastodonHTMLParserTests {
         #expect(RichText.profileNote("<pre>@alice@example.social</pre>", emojis: []).blocks.first?.inlines == [.text("@alice@example.social", [])])
     }
 
-    /// 投稿の本文は、Mastodonが投稿するときに相手を探してメンションにするので、文字のまま残ったものは読まない。
+    /// 投稿本文ではMastodonが投稿時に解決してメンション化するため、プレーンテキストのまま残ったハンドルはリンク化しない。
     @Test func statusKeepsPlainHandle() {
         #expect(parse("<p>@alice@example.social</p>").blocks.first?.inlines == [.text("@alice@example.social", [])])
     }
 
-    /// 文字のままのハンドルにしたリンクも、コピーと翻訳には書かれた文字を渡す。
+    /// プレーンテキストから生成したハンドルリンクも、コピーや翻訳には元の記述どおりの文字列を渡す。
     @Test func profileTextCopiesPlainHandleAsWritten() {
         let account = Account(id: "1", username: "a", acct: "a", displayName: "A", avatar: nil, note: "<p>@alice@example.social</p>", fields: [Account.Field(name: "本垢", value: "@alice@example.social")])
         #expect(account.profileText(.field(0))?.text == "@alice@example.social")
@@ -194,8 +194,8 @@ struct MastodonHTMLParserTests {
         ])
     }
 
-    /// 名前が`U+FE0F U+20E3`で始まると、`#`とつながってキーキャップの絵文字`#️⃣`の1文字になる。
-    /// 文字ではなくUnicodeのスカラー値で`#`を外し、残りを名前にする。
+    /// タグ名が`U+FE0F U+20E3`で始まると、`#`と結合してキーキャップ絵文字`#️⃣`の1文字になる。
+    /// 文字（Character）ではなくUnicodeスカラー単位で先頭の`#`を取り除き、残りをタグ名とする。
     @Test func hashtagStartingWithKeycapCombiningMarks() throws {
         let name = "\u{FE0F}\u{20E3}🅰️0️⃣"
         let html = #"<p><a href="https://example.social/tags/x" class="mention hashtag" rel="tag">#<span>"# + name + "</span></a></p>"
@@ -214,8 +214,8 @@ struct MastodonHTMLParserTests {
         ])
     }
 
-    /// Misskeyの投稿のハッシュタグは`class`がなく、`rel`も`nofollow noopener`に書き換わって届く。
-    /// リンクの文字列が投稿のタグの名前に`#`を付けたものなら、ハッシュタグとして読む。
+    /// Misskeyの投稿のハッシュタグは`class`がなく、`rel`も`nofollow noopener`に書き換えられて届く。
+    /// リンクテキストが投稿のタグ名に`#`を付けたものと一致する場合は、ハッシュタグとして解釈する。
     @Test func misskeyHashtagWithoutMarkersMatchesStatusTags() throws {
         let html = #"<p><a href="https://misskey.example/tags/bot" rel="nofollow noopener" target="_blank">#bot</a> <a href="https://misskey.example/tags/other" rel="nofollow noopener" target="_blank">#other</a></p>"#
 
@@ -280,7 +280,7 @@ struct MastodonHTMLParserTests {
         ])
     }
 
-    /// 番号の上限や下限を越える`<ol>`は、Mastodonのサニタイズを通って届く。越えた先は端の番号のままにし、落ちない。
+    /// 整数の上限・下限を超える`<ol>`はMastodonのサニタイズを通過して届く。範囲外では上限・下限値で飽和させ、クラッシュしないようにする。
     @Test func listNumbersSaturateAtIntegerBounds() {
         let text = parse(#"<ol start="9223372036854775807"><li>一</li><li>二</li></ol><ol reversed start="-9223372036854775808"><li>三</li><li>四</li></ol><ol><li value="9223372036854775807">五</li><li>六</li></ol>"#)
 

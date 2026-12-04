@@ -3,7 +3,7 @@ import SciaCore
 import SwiftUI
 import UIKit
 
-/// 投稿欄の補完の候補のリスト。投稿欄の上に重ね、広げているときは打っている行のすぐ下に重ねる。
+/// 投稿欄の補完候補のリスト。投稿欄の上に重ね、広げているときは打っている行のすぐ下に重ねる。
 ///
 /// 選択しても入力欄のフォーカスは動かさない。候補を選択したら`onSelect`、失敗の行を選択したら`onRetry`を呼ぶ。
 /// ハードウェアキーボードで選んでいる候補は、行の背景で示す。
@@ -72,7 +72,7 @@ final class CompletionList: UIView {
         model.onRetry = { [weak self] in self?.onRetry() }
         hosting.view.backgroundColor = .clear
         hosting.view.translatesAutoresizingMaskIntoConstraints = false
-        // 中身の大きさに合わせず、投稿欄が決めた枠（出してよい場所）いっぱいに広げる。ガラスの枠は、その中で候補の数に合わせる。
+        // 中身の大きさに合わせず、投稿欄が決めた表示領域いっぱいに広げる。ガラスの領域は、その中で候補の数に合わせる。
         hosting.sizingOptions = []
         addSubview(hosting.view)
         NSLayoutConstraint.activate([
@@ -88,7 +88,7 @@ final class CompletionList: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// ガラスの枠の外の透明な部分では触れたものを受けず、下の入力欄やタイムラインへ通す。候補のリストの枠は、出してよい場所いっぱいに広げているため。
+    /// ガラスの領域の外の透明な部分ではタッチを受けず、下の入力欄やタイムラインへ通す。候補リストのフレームは、表示可能な領域いっぱいに広げているため。
     /// 入れ替えの途中は、まだ並べている前の行も選択できるよう、前と後の大きいほうの高さで受ける。
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         let height = min(max(contentHeight, Self.contentHeight(of: model.displayedRows)), bounds.height)
@@ -104,8 +104,8 @@ final class CompletionList: UIView {
         set { model.rowFadeDuration = newValue }
     }
 
-    /// - Parameter animation: 出ている候補のリストで候補を入れ替えるときの動き。nilなら、すぐ入れ替える。
-    ///   前にも後にも同じ場所にある候補はその場に残し、消える候補を薄くしきってから、ガラスの枠を伸び縮みさせて、増えた候補をフェードインさせる。
+    /// - Parameter animation: 出ている候補のリストで候補を入れ替えるときのアニメーション。nilなら、すぐ入れ替える。
+    ///   前にも後にも同じ場所にある候補はその場に残し、消える候補をフェードアウトしきってから、ガラスの高さを伸縮させて、増えた候補をフェードインさせる。
     func update(_ content: CompletionModel.Content, kind: CompletionKind, selectedIndex: Int, animation: Animation? = nil) {
         let rows: [Row] = switch content {
         case .candidates(let candidates): candidates.map(Row.candidate)
@@ -130,7 +130,7 @@ final class CompletionList: UIView {
     }
 }
 
-/// 行の見分け。中身と、打っている文字に近い端から何番目かの組で見分ける。前にも後にも同じ場所にある候補はその場に残し、
+/// 行の識別子。中身と、打っている文字に近い端から何番目かの組で見分ける。前にも後にも同じ場所にある候補はその場に残し、
 /// 場所が変わった候補は、ほかの行の上を滑らせずに、消してから新しい場所に出す。滑らせると、ほかの行と文字が重なって読めなかった。
 private struct CompletionRowID: Hashable {
     let row: CompletionList.Row
@@ -146,21 +146,21 @@ private struct CompletionRowID: Hashable {
 private final class CompletionListModel {
     /// 出したい行。投稿欄が置き場所を決めるのに使う。
     @ObservationIgnored var rows: [CompletionList.Row] = []
-    /// いま並べている行。入れ替えの途中は、消える候補を薄くしきるまで、前の行のまま。
+    /// いま並べている行。入れ替えの途中は、消える候補をフェードアウトしきるまで、前の行のまま。
     var displayedRows: [CompletionList.Row] = []
-    /// 薄くしている途中の、消える行。
+    /// フェードアウト中の消える行。
     var fadingOut: Set<CompletionRowID> = []
-    /// 薄くしきったら並べる行。薄くしている途中にまた入れ替わったら、ここだけを替える。
+    /// フェードアウト完了後に並べる行。フェードアウト中に再度入れ替わったら、ここだけを更新する。
     @ObservationIgnored private var pendingRows: [CompletionList.Row] = []
-    /// 薄くしている途中か。
+    /// フェードアウトによる入れ替え中か。
     @ObservationIgnored private(set) var isSwapping = false
-    /// 薄くし始めた回数。前の薄くし方の続きを捨てるのに使う。
+    /// フェードアウトを開始した回数。前のフェードアウトの完了処理を無視するために使う。
     @ObservationIgnored private var fadeGeneration = 0
 
-    /// 行を入れ替える。動かすときは、2段に分ける。消える行を薄くしきってから、並べ直してガラスの枠を伸び縮みさせ、増えた行をフェードインさせる。
-    /// 同時に入れ替えると、消える行と増える行が同じ場所で重なり、文字が二重に読めたため。
-    /// 薄くしている途中にまた入れ替わったら、いま並べている行から比べ直し、見えている不透明度から続ける。消す行が同じなら、その薄くし方を続け、
-    /// 薄くしきったところで最新の行を並べる。同じ値を入れ直しても新しい動きにならず、続きがすぐ呼ばれて、薄くしきる前に行が消えるため。
+    /// 行を入れ替える。アニメーションするときは2段階に分ける。消える行をフェードアウトしきってから、並べ直してガラスの高さを伸縮させ、増えた行をフェードインさせる。
+    /// 同時に入れ替えると、消える行と増える行が同じ場所で重なり、文字が二重に見えるため。
+    /// フェードアウト中に再度入れ替わったら、いま並べている行と比べ直し、見えている不透明度から続ける。消す行が同じならそのフェードアウトを続け、
+    /// 完了した時点で最新の行を並べる。同じ値を入れ直しても新しいアニメーションにならず、完了処理がすぐ呼ばれてフェードアウト前に行が消えるため。
     func show(_ rows: [CompletionList.Row], animated: Bool) {
         pendingRows = rows
         guard animated, rowFadeDuration > 0 else {
@@ -206,7 +206,7 @@ private final class CompletionListModel {
     @ObservationIgnored var rowFadeDuration: TimeInterval = 0.25
     var userDisplaySettings: AppSettings?
     @ObservationIgnored var settings = AppDependencies.settings
-    /// 候補の、読む外観の項目（docs/appearance.mdの「設定の画面の作り方」）。
+    /// 候補で参照する外観の項目（docs/appearance.mdの「設定の画面の作り方」）。
     var reads: AccountLabelAppearance {
         AccountLabelAppearance(AppearanceSource(settings: settings))
     }
@@ -247,7 +247,7 @@ private struct CompletionListView: View {
 
     /// 行を、打っている文字に近い端からの距離で置き、出してよい場所いっぱいの、大きさの変わらない入れ物に入れる。
     /// ガラスの形と、中身を切り抜く形だけを、候補の数に合わせた高さで動かす。行は、ガラスがどう伸び縮みしてもその場から動かない。
-    /// 行をガラスの枠の中に入れて枠ごと高さを動かすと、行がガラスの端に引きずられて動いたため。
+    /// 行をガラスのコンテナの中に入れてコンテナごと高さを動かすと、行がガラスの端に引きずられて動いたため。
     private func anchoredRows(_ items: [Item], rows: [CompletionList.Row]) -> some View {
         let edge: Alignment = model.growsUpward ? .bottom : .top
         let paddedEdge: Edge.Set = model.growsUpward ? .bottom : .top
@@ -270,8 +270,8 @@ private struct CompletionListView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        // 行の背景（`ConcentricRectangle`）を、ガラスの形と同心に丸める。形はガラスと同じ高さの枠に付ける。
-        // 出してよい場所いっぱいの枠に付けると、打っている文字から遠い端がガラスの端と離れ、そちらの端の行が同心に丸まらなかったため。
+        // 行の背景（`ConcentricRectangle`）を、ガラスの形と同心に丸める。形はガラスと同じ高さのフレームに付ける。
+        // 表示可能な領域いっぱいのフレームに付けると、打っている文字から遠い端がガラスの端と離れ、そちらの端の行が同心に丸まらなかったため。
         .frame(height: glassHeight, alignment: edge)
         .containerShape(.rect(cornerRadius: Self.cornerRadius))
         .frame(maxWidth: .infinity, idealHeight: glassHeight, maxHeight: .infinity, alignment: edge)
@@ -306,7 +306,7 @@ private struct CompletionListView: View {
         .padding(.vertical, CompletionList.verticalInset)
     }
 
-    /// ガラスの枠は、候補の数に合わせた高さにし、打っている文字に近い端に寄せる。候補の数が変わると、反対側の端が伸び縮みする。
+    /// ガラスの領域は、候補の数に合わせた高さにし、打っている文字に近い端に寄せる。候補の数が変わると、反対側の端が伸縮する。
     /// 入りきるときはスクロールさせない。入りきらないときだけ、出してよい場所いっぱいのガラスの中でスクロールする。
     /// 中身はガラスの形で切り抜き、伸び縮みの途中に行がガラスの外に描かれないようにする。
     var body: some View {
@@ -476,8 +476,8 @@ private struct CompletionRowView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(CompletionTexts.emojiAccessibilityLabel(alias: alias, shortcode: emoji.shortcode))
         case .standardEmoji(let emoji):
-            // 本文と同じ設定の絵（OSの絵文字かtwemoji）で、カスタム絵文字の画像と同じくらいの大きさに描く。
-            // 文字ではなく画像と並べる絵なので、端末のDynamic Typeの設定ではなく枠の大きさで決める。
+            // 本文と同じ設定の絵文字グリフ（OSの絵文字かtwemoji）で、カスタム絵文字の画像と同じくらいの大きさに描く。
+            // 文字ではなく画像と並べるアイコンなので、端末のDynamic Typeの設定ではなくフレームの大きさで決める。
             CandidateRowLayout {
                 // scialint:disable:next fixed_font_size
                 Text(emoji.emoji).font(Font(EmojiFont.font(.systemFont(ofSize: 24), style: model.reads.text.emojiStyle ?? .system)))
@@ -492,7 +492,7 @@ private struct CompletionRowView: View {
     }
 }
 
-/// 選んでいる行と押されている状態の行に背景を付ける。候補のリストの端に接する角はリストの角と同心に、離れた角は12ptに丸める。
+/// 選択中の行とハイライト状態の行に背景を付ける。候補のリストの端に接する角はリストの角と同心に、離れた角は12ptに丸める。
 private struct RowButtonStyle: ButtonStyle {
     let isSelected: Bool
 

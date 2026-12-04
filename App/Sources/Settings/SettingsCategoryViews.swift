@@ -87,7 +87,7 @@ struct SettingsScreenForm: View {
         return false
     }
 
-    /// セクションの下の説明。iOSの版や機種で決まる説明は、ここで足す。
+    /// セクションの下の説明。iOSバージョンや機種で決まる説明は、ここで足す。
     private func footer(of section: SettingsSection) -> String? {
         if section.rows.contains(.item(.accentColor)), settings.accentColor.obscuresSelectedTab {
             return SettingsTexts.Display.accentColorObscuresSelectedTab

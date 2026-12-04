@@ -2,7 +2,7 @@ import SciaCore
 import SwiftUI
 import UIKit
 
-/// 「プリセット」の画面。アプリとアカウントごとに使うプリセットを選ぶだけにし、作る・直すは「プリセットを管理」に分ける。決まりはdocs/preset.mdの「選ぶ」にある。
+/// 「プリセット」の画面。アプリとアカウントごとに使うプリセットを選ぶだけにし、作成や編集は「プリセットを管理」に分ける。決まりはdocs/preset.mdの「選ぶ」にある。
 struct PresetsView: View {
     let settings: AppSettings
     /// ログインしているアカウントのハンドル。アカウントの切り替えのメニューと同じ順。1つだけなら、アカウントのセクションを出さない。
@@ -53,7 +53,7 @@ struct PresetsView: View {
     }
 }
 
-/// 「プリセットを管理」の画面。プリセットを並べ、選択するとそのプリセットの画面を開く。選択しても使うものは替わらない。決まりはdocs/preset.mdの「作る・直す」にある。
+/// 「プリセットを管理」の画面。プリセットを並べ、選択するとそのプリセットの画面を開く。選択しても使用中のプリセットは切り替わらない。決まりはdocs/preset.mdの「作る・直す」にある。
 struct PresetManagementView: View {
     let settings: AppSettings
     /// プリセットの画面を開く。
@@ -124,7 +124,7 @@ struct PresetManagementView: View {
         .swipeActions {
             if case .user = id {
                 // `.destructive`にすると、SwiftUIが出した確認をすぐに出し直し、そのときに前の確認と一緒に設定の画面まで閉じる（iOS 27で確認）。
-                // 出し直す理由はSwiftUIの中で分からないので、役割を付けずに同じ赤だけを付ける。
+                // 出し直す理由はSwiftUIの中で分からないので、roleを指定せず赤色のtintだけを付ける。
                 Button(SettingsTexts.Presets.delete) { deleting = id }
                     .tint(.red)
             }
@@ -162,7 +162,7 @@ struct PresetManagementView: View {
     }
 }
 
-/// 1つのプリセットの画面。使う人のプリセットは、名前、もとのプリセット、値を変える分類、複製、削除を並べる。
+/// 1つのプリセットの画面。ユーザーが作成したプリセットでは、名前、継承元のプリセット、値を変更するカテゴリ、複製、削除を並べる。
 /// 組み込みのプリセットは値を変えず、標準と違う値と「複製して変更」を並べる。決まりはdocs/preset.mdの「作る・直す」にある。
 struct PresetEditorView: View {
     /// 値をこのプリセットに書く設定。
@@ -271,7 +271,7 @@ struct PresetEditorView: View {
         }
     }
 
-    /// 名前を聞いて複製し、複製したプリセットの画面に替える。
+    /// 名前を入力して複製し、複製したプリセットの画面へ切り替える。
     private func duplicate() {
         PresetNameInput.present(from: anchor, title: SettingsTexts.Presets.duplicateTitle, actionTitle: SettingsTexts.Presets.duplicate, text: library.suggestedName(from: preset)) { name throws(PresetError) in
             var duplicated: PresetID?
@@ -308,7 +308,7 @@ struct PresetEditorView: View {
 }
 
 extension View {
-    /// 値を変える画面のサブタイトルに、`settings`が直しているプリセットを出す（docs/preset.md）。
+    /// 値を変更する画面のサブタイトルに、`settings`で編集中のプリセットを表示する（docs/preset.md）。
     func presetEditingSubtitle(_ settings: AppSettings) -> some View {
         navigationSubtitle(SettingsTexts.Presets.editing(name: settings.store.observedLibrary.name(of: settings.presetID) ?? ""))
     }
@@ -354,7 +354,7 @@ enum PresetNameInput {
             } catch .nameTaken {
                 present(from: anchor, title: title, actionTitle: actionTitle, text: name, message: SettingsTexts.Presets.nameTaken, submit: submit)
             } catch {
-                // もとのプリセットがほかのウィンドウで消されたときなど。名前を変えても作れないので、聞き直さずに知らせて終える。
+                // もとのプリセットがほかのウィンドウで消されたときなど。名前を変えても作れないので、聞き直さずにエラーを通知して終える。
                 let failure = UIAlertController(title: PresetTexts.presetNotFound, message: nil, preferredStyle: .alert)
                 failure.addAction(UIAlertAction(title: SettingsTexts.Presets.ok, style: .default))
                 presenter.presentOnFrontmost(failure, as: .transient)
@@ -377,7 +377,7 @@ enum PresetNameInput {
     }
 }
 
-/// SwiftUIの画面を出しているウィンドウを読むための、UIKitのビューへの弱い参照。
+/// SwiftUIの画面が表示されているウィンドウを取得するための、UIKitのビューへの弱参照。
 @MainActor
 final class WindowAnchor {
     weak var view: UIView?

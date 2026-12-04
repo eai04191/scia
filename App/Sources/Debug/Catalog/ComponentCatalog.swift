@@ -1,7 +1,7 @@
 import SciaCore
 import UIKit
 
-/// コンポーネントを状態ごとに切り離して並べ、描かれ方を確かめるカタログ（Storybookのようなもの）に載せるコンポーネント。
+/// コンポーネントを状態ごとに切り離して並べ、描画を確認するカタログ（Storybookのようなもの）に載せるコンポーネント。
 /// サーバーで失敗を起こしたり大きなファイルを上げたりせずに、失敗の表示などを直接出す。
 /// 実物のコンポーネントをそのまま置くので、実機ではキーボード、Dynamic Type、ダークモードを変えて触れる。
 ///
@@ -76,7 +76,7 @@ enum CatalogComponent: String, CaseIterable {
     case mediaCache = "media-cache"
     case popUpChoiceRow = "pop-up-choice-row"
 
-    /// 検索の語が、名前かURLの名前（`rawValue`）に含まれるか。
+    /// 検索クエリが、タイトルかURLの識別子（`rawValue`）に含まれるか。
     func matches(_ query: String) -> Bool {
         title.localizedStandardContains(query) || rawValue.localizedStandardContains(query)
     }
@@ -98,7 +98,7 @@ enum CatalogComponent: String, CaseIterable {
         case .noticeLayout: "アプリ内通知のチップの並べ方"
         case .statusBarTicker: "ステータスバーの通知"
         case .operationStatus: "操作の状況のリスト"
-        case .hdrHeadroom: "HDRの余地を保てる描き方"
+        case .hdrHeadroom: "HDRの余地を保てる描画方法"
         case .videoControls: "動画の再生の操作"
         case .mediaStatus: "ビューアの読み込み中と見せられないとき"
         case .timelineEmpty: "タイムラインが空のときの表示"
@@ -269,16 +269,16 @@ struct CatalogState {
     let makeView: @MainActor () -> UIView
 }
 
-/// ビューアのように画像の上に重ねるコンポーネントを置く下地。半透明のコンポーネントが画像に重なった見え方を確かめられるよう、グリッドの画像を敷く。
+/// ビューアのように画像の上に重ねるコンポーネントを置く背景。半透明のコンポーネントが画像に重なった見え方を確かめられるよう、グリッドの画像を敷く。
 enum CatalogBackdrop {
-    /// - Parameter constraints: 下地とコンポーネントを受け取り、コンポーネントの置き方を返す。下地の高さも、これで決まるようにする。
+    /// - Parameter constraints: 背景とコンポーネントを受け取り、コンポーネントの制約を返す。背景の高さも、これで決まるようにする。
     @MainActor
     static func image(_ content: UIView, constraints: (_ backdrop: UIView, _ content: UIView) -> [NSLayoutConstraint]) -> UIView {
         let backdrop = UIView()
         backdrop.clipsToBounds = true
         let imageView = UIImageView(image: DummyMedia.image(size: CGSize(width: 800, height: 800), color: .systemOrange, label: ""))
         imageView.contentMode = .scaleAspectFill
-        // 画像の大きさで下地が伸びないよう、高さはコンポーネントの置き方だけで決める。
+        // 画像の大きさで背景が伸びないよう、高さはコンポーネントの制約だけで決める。
         // コンポーネントの中の文字と優先度が並ぶと高さが決まらないため、どちらも最も低くする。
         for axis in [NSLayoutConstraint.Axis.horizontal, .vertical] {
             imageView.setContentHuggingPriority(UILayoutPriority(1), for: axis)
@@ -298,8 +298,8 @@ enum CatalogBackdrop {
     }
 }
 
-/// ナビゲーションバーの小見出しのように、画面ごと置かないと実物どおりに見えないコンポーネントの入れ物。
-/// 状態を並べる画面が`controller`を子の画面として抱え、決まった高さの枠に収める。
+/// ナビゲーションバーの小見出しのように、画面ごと置かないと実物どおりに見えないコンポーネントのコンテナ。
+/// 状態を並べる画面が`controller`を子ViewControllerとして保持し、固定の高さに収める。
 final class CatalogControllerHost: UIView {
     let controller: UIViewController
 
@@ -317,10 +317,10 @@ final class CatalogControllerHost: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// 画面の上に重ねるビューと、その置き方。ウインドウに重ねるコンポーネント（チップの列）を、画面が伝える位置に置いて見せる。
+    /// 画面の上に重ねるビューと、その配置処理。ウインドウに重ねるコンポーネント（チップの列）を、画面が伝える位置に置いて見せる。
     private var overlay: (view: UIView, layout: (CatalogControllerHost, UIView) -> Void)?
 
-    /// 画面の上に`view`を重ねる。並べ直すたびに`layout`で置く。
+    /// 画面の上に`view`を重ねる。レイアウトのたびに`layout`で配置する。
     func addOverlay(_ view: UIView, layout: @escaping (CatalogControllerHost, UIView) -> Void) {
         overlay = (view, layout)
         addSubview(view)
@@ -329,14 +329,14 @@ final class CatalogControllerHost: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         if let overlay {
-            // 重ねるビューは中の画面が伝える位置に置くため、中の画面を先に並べ終える。
+            // 重ねるビューは中の画面が伝える位置に置くため、中の画面のレイアウトを先に完了させる。
             controller.view.layoutIfNeeded()
             bringSubviewToFront(overlay.view)
             overlay.layout(self, overlay.view)
         }
     }
 
-    /// 子の画面として抱えた後に、画面のビューを枠いっぱいに置く。
+    /// 子ViewControllerとして追加した後に、そのビューを領域いっぱいに配置する。
     func installControllerView() {
         let view = controller.view ?? UIView()
         view.translatesAutoresizingMaskIntoConstraints = false
@@ -398,7 +398,7 @@ extension UIViewController {
     }
 }
 
-/// カタログに載せたコンポーネントのリスト。セクションに分けて並べ、検索欄で名前とURLの名前から絞り込む。
+/// カタログに載せたコンポーネントのリスト。セクションに分けて並べ、検索欄でタイトルとURLの識別子から絞り込む。
 final class ComponentCatalogViewController: UIViewController, UISearchResultsUpdating {
     private lazy var collectionView: UICollectionView = {
         var configuration = UICollectionLayoutListConfiguration(appearance: .insetGrouped)

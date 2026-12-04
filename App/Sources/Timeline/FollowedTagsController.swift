@@ -9,7 +9,7 @@ final class FollowedTagsController {
     private(set) lazy var viewController = TimelineViewController(texts: .followedTags, settings: settings) { [weak self] in await self?.refresh() }
     private let store: FollowedTagsStore
     private let followedTags: LatestValueCache<[Hashtag]>
-    /// この画面が始めた処理の持ち主。セッションの持ち主の子で、ログアウトやアカウントの切り替えで止まる。
+    /// この画面が始めた処理の所有者。セッションの所有者の子で、ログアウトやアカウントの切り替えで止まる。
     private let tasks: TaskScope
     private let logger = SciaLog.logger(category: "followedTags")
     /// タブで見せているか。見せ始めたときに再読み込みする。
@@ -23,7 +23,7 @@ final class FollowedTagsController {
         settings = session.settings
         tasks = session.tasks.child()
         self.followedTags = followedTags
-        // 再読み込みは、始める側が通信の目的を名乗って始める（`loadNow`）。ここでは、いちばん新しい再読み込みの結果を受け取る。
+        // 再読み込みは、始める側が通信の目的を指定して始める（`loadNow`）。ここでは、いちばん新しい再読み込みの結果を受け取る。
         store = FollowedTagsStore { try await followedTags.latest() }
         viewController.onRetry = { [weak self] in self?.load(purpose: .action) }
         session.register(self)

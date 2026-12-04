@@ -32,7 +32,7 @@ public final class StatusInteractions {
     }
 
     /// ほかのサーバーのカスタム絵文字ではリアクションできないサーバーで、その絵文字を付けようとした。
-    /// Firefishの形のサーバーは、ログインしているサーバーにない絵文字を既定の絵文字に替えて付けるので、送らずに止める。
+    /// Firefish系のサーバーは、ログインしているサーバーにない絵文字を既定の絵文字に置き換えて付けるので、送らずに止める。
     public struct RemoteEmojiReactionUnavailable: LocalizedError {
         public init() {}
 
@@ -41,7 +41,7 @@ public final class StatusInteractions {
         }
     }
 
-    /// APIを呼ぶ口。テストでは差し替える。
+    /// APIを呼び出すクロージャ群。テストでは差し替える。
     public struct Operations: Sendable {
         public var favourite: @Sendable (Status.ID) async throws -> Status
         public var unfavourite: @Sendable (Status.ID) async throws -> Status
@@ -68,8 +68,8 @@ public final class StatusInteractions {
             pin: @escaping @Sendable (Status.ID) async throws -> Status,
             unpin: @escaping @Sendable (Status.ID) async throws -> Status,
             // 既定値は、絵文字のリアクションを使わないテストのためのもの。アプリは`init(client:)`で両方を渡す。
-            addEmojiReaction: @escaping @Sendable (Status.ID, ReactionEmoji, EmojiReactionStyle) async throws -> Status = { _, _, _ in preconditionFailure("絵文字のリアクションの口を渡していない") },
-            removeEmojiReaction: @escaping @Sendable (Status.ID, ReactionEmoji, EmojiReactionStyle) async throws -> Status = { _, _, _ in preconditionFailure("絵文字のリアクションの口を渡していない") }
+            addEmojiReaction: @escaping @Sendable (Status.ID, ReactionEmoji, EmojiReactionStyle) async throws -> Status = { _, _, _ in preconditionFailure("絵文字リアクションのハンドラーが渡されていません") },
+            removeEmojiReaction: @escaping @Sendable (Status.ID, ReactionEmoji, EmojiReactionStyle) async throws -> Status = { _, _, _ in preconditionFailure("絵文字リアクションのハンドラーが渡されていません") }
         ) {
             self.favourite = favourite
             self.unfavourite = unfavourite
@@ -108,7 +108,7 @@ public final class StatusInteractions {
 
     private let operations: Operations
     private let update: Update
-    /// サーバーの絵文字のリアクションのAPIの形。サーバーの機能が読めたときに入れる。リアクションは読めてからしか出さないので、付け外しのときには入っている。
+    /// サーバーの絵文字リアクションAPIの形式。サーバーの機能を取得できたときに設定する。リアクションは取得後しか表示しないため、付け外し時には設定済み。
     public var emojiReactionStyle = EmojiReactionStyle.fedibird
     /// 結果を待っている操作。同じ投稿への同じ操作を重ねて送らない。
     public private(set) var inFlight: Set<Key> = []
@@ -122,10 +122,10 @@ public final class StatusInteractions {
     /// ブックマークやお気に入りのタイムラインに、付けた投稿を入れるのに使う。失敗して戻したときは呼ばない。
     /// 同じ投稿へのほかの操作の結果を待っている間に選択した操作の状態も、渡す投稿に含める。
     public var onSettle: (@MainActor (Action, Status) -> Void)?
-    /// 結果を待っている操作がある投稿の、いちばん新しい状態。あとから選択した操作には、先に選択した操作の見込みの状態が入っているため、選択したときの投稿で置き換え、受け付けた結果と戻した状態を重ねる。
-    /// `onSettle`に、先に選択した操作の、選択したときの古い状態を渡さないため。
+    /// 結果を待っている操作がある投稿の最新状態。あとから選択した操作には、先に選択した操作の見込みの状態が入っているため、選択したときの投稿で置き換え、受け付けた結果と戻した状態を重ねる。
+    /// `onSettle`に、先に選択した操作の開始時点の古い状態を渡さないため。
     private var latest: [Status.ID: Status] = [:]
-    /// 結果を待っている間に、ストリーミングでサーバーの数が届いた絵文字のリアクション。届いた数は選択した結果を手元で足し引きした分を含まないので、
+    /// 結果を待っている間に、ストリーミングでサーバーの数が届いた絵文字のリアクション。届いた数は選択した結果をローカルで増減した分を含まないので、
     /// 失敗したときは数を変えずに、自分がしたかだけを戻す。サーバーのお知らせのリアクションの`countIncludesChange`と同じ考え方。
     private var streamedReactions: Set<Key> = []
     /// サーバーが受け付けた、投稿ごとの最後のブーストの状態。まとめてブーストで、選んだときの投稿より新しい状態を知るために使う。
@@ -152,7 +152,7 @@ public final class StatusInteractions {
         let target = status.displayed
         let key = Key(statusID: target.id, action: action)
         // 結果を応答から丸ごと取り込むサーバーでは、その投稿のお気に入りかリアクションの結果を待っている間は、ほかのお気に入りとリアクションを送らない。
-        // 並べて送ると、応答が前後したときに、先に送った操作の古い列で、あとから成功した操作の結果を消すため。
+        // 並べて送ると、応答が前後したときに、先に送った操作の古い一覧で、あとから成功した操作の結果を消すため。
         if emojiReactionStyle.settlesFromResponse, action.isFavouriteOrEmojiReaction,
            inFlight.contains(where: { $0.statusID == target.id && $0.action.isFavouriteOrEmojiReaction }) {
             return false
@@ -175,9 +175,9 @@ public final class StatusInteractions {
         update(target.id) { Self.setting(action, turningOn, on: $0) }
         do {
             let result = try await call(action, turningOn, target.id, reblogVisibility: reblogVisibility)
-            // 形は、応答が返ったときのものを使う。お気に入りは、サーバーの機能が読める前にも選択できるため。
+            // 形式は応答が返った時点のものを使う。お気に入りはサーバーの機能を取得する前にも選択できるため。
             let style = emojiReactionStyle
-            // 結果を応答から丸ごと取り込むサーバーでは、付けた絵文字が返った列になくても失敗にしない。Sharkeyなどは、付けられない絵文字を既定の絵文字に替えて付ける。
+            // 結果を応答から丸ごと取り込むサーバーでは、付けた絵文字が返った一覧になくても失敗にしない。Sharkeyなどは、付けられない絵文字を既定の絵文字に置き換えて付ける。
             if case .emojiReaction(let emoji) = action, turningOn, !style.settlesFromResponse, !result.displayed.hasEmojiReaction(emoji) {
                 throw EmojiReactionNotApplied()
             }
@@ -204,7 +204,7 @@ public final class StatusInteractions {
         return true
     }
 
-    /// ストリーミングで届いた絵文字のリアクションの数を、表示しているすべてのタイムラインに当てる。
+    /// ストリーミングで届いた絵文字のリアクションの数を、表示しているすべてのタイムラインに反映する。
     /// 自分がしたかは、リアクションした人に`myAccountID`があるかで決める。その絵文字の結果を待っている間は、選択した状態を残す。
     public func apply(_ reactionUpdate: EmojiReactionUpdate, myAccountID: Account.ID) {
         let key = Key(statusID: reactionUpdate.statusID, action: .emojiReaction(reactionUpdate.emoji))

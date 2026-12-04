@@ -6,15 +6,15 @@ import UIKit
 @testable import Scia
 
 /// アプリ内のSafariを全画面で開く流れ（`InAppBrowser.openFullScreen`）。
-/// 読み込みの間は、Safariを持たない伏せたシートに、重ねたウインドウから出したSafariを重ね、読み込み終えたら全画面に広げる。
+/// 読み込みの間は、Safariを持たない伏せたシートに、重ねたウィンドウから出したSafariを重ね、読み込み終えたら全画面に広げる。
 @MainActor
 @Suite(.scratch, .serialized, .failureState)
 struct InAppBrowserFullScreenTests {
     private let notices = NoticeCenter()
 
-    /// 読み込みの間は、伏せたシートのSafariを出す場所に重ね、見えているところの外で触れたことは、下のウインドウへ通す。通さないと、読み込みを待つ間にタイムラインもシートも触れなくなる。
-    /// Safariのバーの上の引ける範囲は、Safariより手前に、シートの引ける範囲と同じ位置に置き、引くとシートを引いたのと同じに動く。
-    /// Safariの上で触れたことは`hitTest`を通らずにSafariへ行くので、下のウインドウのシートに範囲を置いても、Safariに重なる部分では引けない。
+    /// 読み込みの間は、伏せたシートのSafariを出す場所に重ね、見えているところの外で触れたことは、下のウィンドウへ通す。通さないと、読み込みを待つ間にタイムラインもシートも触れなくなる。
+    /// Safariのバーの上のドラッグ可能領域は、Safariより手前に、シートのドラッグ可能領域と同じ位置に置き、ドラッグするとシートをドラッグしたのと同じように動く。
+    /// Safariの上でのタッチは`hitTest`を通らずにSafariへ行くため、下のウィンドウのシートに領域を置いても、Safariに重なる部分ではドラッグできない。
     @Test func loadingOverlaysCollapsedSheetAndPassesTouchesBehind() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -65,7 +65,7 @@ struct InAppBrowserFullScreenTests {
         try await clock.advance(until: { root.presentedViewController == nil })
         #expect(!browser.isPresented)
         #expect(!overlay.isHidden)
-        // 広げる動きの間だけ120Hzを頼み、広げ終えたら止める。
+        // 広げる動きの間だけ120Hzを要求し、広げ終えたら止める。
         #expect(!frames.isRunning)
         // 縮めた後ろの画面は、全画面のSafariが覆っていて見えないので、動かさずに戻す。動かすと、見えない動きのために画面の合成が働く。
         #expect(docked.last?.height == 0)
@@ -73,8 +73,8 @@ struct InAppBrowserFullScreenTests {
         try await close(browser, overlay: overlay, from: root)
     }
 
-    /// 全画面に広げたあと、Safariのバーの上の引ける範囲のタップで、伏せたシートを出し直して伏せた見え方に戻し、タイムラインを覆うのをやめる。シートを引き上げると、また広げる。
-    /// 引ける範囲は、伏せている間と同じく、Safariのバーの上端から同じ位置に置く。
+    /// 全画面に広げたあと、Safariのバーの上のドラッグ可能領域をタップすると、伏せたシートを出し直して伏せた見え方に戻し、タイムラインを覆うのをやめる。シートを引き上げると、また広げる。
+    /// ドラッグ可能領域は、伏せている間と同じく、Safariのバーの上端から同じ位置に置く。
     @Test func tappingBarCollapsesAndPullingUpExpandsAgain() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -86,7 +86,7 @@ struct InAppBrowserFullScreenTests {
         defer { clock.release() }
         browser.safariViewController(try safari(in: overlay), didCompleteInitialLoad: true)
         try await clock.advance(until: { root.presentedViewController == nil })
-        // 引ける範囲は、Safariより手前に重ねる。Safariの上のタッチは、ウインドウの`hitTest`を通らずにSafariへ届くため。
+        // ドラッグ可能領域は、Safariより手前に重ねる。Safariの上のタッチは、ウィンドウの`hitTest`を通らずにSafariへ届くため。
         let barMiddle = CGPoint(x: overlay.bounds.midX, y: overlay.safeAreaInsets.top + 4)
         let grab = try #require(overlay.hitTest(barMiddle, with: nil) as? InAppBrowserBarGrabView)
         #expect(overlay.subviews.last === grab)
@@ -99,7 +99,7 @@ struct InAppBrowserFullScreenTests {
         try await waitUntil { root.presentedViewController is InAppBrowserSheet && root.presentedViewController?.isBeingPresented == false && overlay.isCollapsed }
         #expect(!browser.showsFullScreen)
         #expect(covered.last == false)
-        // 伏せる途中は、引ける範囲を、行き先ではなく見えている位置で受ける。
+        // 伏せる途中は、ドラッグ可能領域を、最終位置ではなく見えている位置で受ける。
         try await clock.advance(by: 0.1)
         let shown = try #require(grab.layer.presentation()?.frame)
         #expect(abs(shown.minY - grab.frame.minY) > 10)
@@ -122,7 +122,7 @@ struct InAppBrowserFullScreenTests {
         try await close(browser, overlay: overlay, from: root)
     }
 
-    /// 全画面に広げている間は、伏せられる画面のときだけ引ける範囲を出す。iPhoneの横向きには伏せた高さがないので、出すとタップで何も起きず、
+    /// 全画面に広げている間は、伏せられる画面のときだけドラッグ可能領域を出す。iPhoneの横向きには伏せた高さがないため、出すとタップで何も起きず、
     /// 重ねた範囲にあるSafariのバーのボタン（横向きでは戻る・共有などがバーの左右に並ぶ）を選択できなくなる。縦に戻したら、また出す。
     @Test func expandedBarGrabFollowsWhetherItCanCollapse() async throws {
         let harness = try TimelineHarness(notices: notices)
@@ -149,7 +149,7 @@ struct InAppBrowserFullScreenTests {
         try await close(browser, overlay: overlay, from: root)
     }
 
-    /// シートのバーで引ける範囲の高さが0（バーを覆わない）なら、全画面でも引ける範囲を重ねない。
+    /// シートのバーでドラッグ可能領域の高さが0（バーを覆わない）なら、全画面でもドラッグ可能領域を重ねない。
     @Test func zeroBarGrabHeightAddsNoBarGrab() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -226,7 +226,7 @@ struct InAppBrowserFullScreenTests {
         let window = try #require(root.view.window)
         let scene = try #require(window.windowScene)
         let existing = scene.windows
-        // 層の時計は、動きのないときに止める（`LayerClock`）ので、開く前に止め、開く動きも時計で進める。
+        // レイヤーの時計は、動きのないときに止める（`LayerClock`）ので、開く前に止め、開く動きも時計で進める。
         let appClock = LayerClock(freezing: window.layer)
         defer { appClock.release() }
         let browser = InAppBrowser(tuning: AppDependencies.tuning, settings: AppDependencies.settings, frameSource: frames)
@@ -292,8 +292,8 @@ struct InAppBrowserFullScreenTests {
         try await close(browser, overlay: overlay, from: harness.viewController)
     }
 
-    /// 伏せている間にブラウザーを手放しても（アカウントを切り替えて画面を作り直したなど）、重ねたウインドウが残らない。
-    /// 毎コマ合わせる処理とセッションが互いを強く持つと、どちらも解放されず、Safariのバーだけが新しい画面の上に残る。
+    /// 伏せている間にブラウザーを手放しても（アカウントを切り替えて画面を作り直したなど）、重ねたウィンドウが残らない。
+    /// 毎フレーム合わせる処理とセッションが循環参照すると、どちらも解放されず、Safariのバーだけが新しい画面の上に残る。
     @Test func releasingBrowserWhileCollapsedReleasesOverlay() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -334,7 +334,7 @@ struct InAppBrowserFullScreenTests {
         defer { harness.tearDown() }
         let root = harness.viewController
         let frames = ManualFrameSource()
-        // 出す動きは実際の時間で待つので、0で出してから、確かめる間の動きを既定の長さに戻す。
+        // 表示アニメーションは実際の時間で待つので、0で出してから、確かめる間のアニメーション時間を既定の長さに戻す。
         let tuning = TuningStore.withoutBrowserMotion()
         let (browser, sheet, overlay) = try await openFullScreen(from: root, frames: frames, tuning: tuning)
         tuning.setValue(TuningCatalog.inAppBrowserDockDuration.defaultValue, for: TuningCatalog.inAppBrowserDockDuration)
@@ -385,7 +385,7 @@ struct InAppBrowserFullScreenTests {
         try await close(browser, overlay: overlay, from: root)
     }
 
-    /// 伏せたシートが止まったら、毎コマ合わせる処理を止める（止めないと、タイムラインを読む間も80〜120Hzを頼み続ける）。引くとまた始める。
+    /// 伏せたシートが止まったら、毎フレーム合わせる処理を止める（止めないと、タイムラインを読む間も80〜120Hzを要求し続ける）。引くとまた始める。
     @Test func followingStopsWhileStillAndResumesOnDrag() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -403,7 +403,7 @@ struct InAppBrowserFullScreenTests {
         try await close(browser, overlay: overlay, from: root)
     }
 
-    /// 毎コマ合わせる処理を止めたあと、シートを通らずに出る画面（タイムラインのメニューなど）が重なっている間に読み込み終えたら、合わせる処理を始め直し、その画面が閉じたら広げる。
+    /// 毎フレーム合わせる処理を止めたあと、シートを通らずに出る画面（タイムラインのメニューなど）が重なっている間に読み込み終えたら、合わせる処理を再開し、その画面が閉じたら広げる。
     @Test func loadCompletingUnderUnnoticedScreenExpandsAfterItCloses() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -430,7 +430,7 @@ struct InAppBrowserFullScreenTests {
     }
 
     /// 読み込みの間に出したモーダルビューをまとめて閉じると、伏せたシートと一緒に重ねたSafariも閉じる。
-    /// 重ねたウインドウは、`dismissPresentedScreens`が辿るアプリのウインドウの外にあるため、閉じたことを受けて閉じないとSafariだけが残る。
+    /// 重ねたウィンドウは、`dismissPresentedScreens`が辿るアプリのウィンドウの外にあるため、閉じたことを受けて閉じないとSafariだけが残る。
     @Test func closingScreensWhileLoadingAlsoHidesOverlay() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -443,7 +443,7 @@ struct InAppBrowserFullScreenTests {
         root.dismissPresentedScreens(animated: false)
 
         try await waitUntil { root.presentedViewController == nil && overlay.isHidden }
-        // 閉じる動き用の毎コマの処理（120Hzの頼み）は、ウインドウを隠したら次のコマで止める。止めないと、実機では120Hzを頼み続ける。
+        // 閉じる動き用の毎フレームの処理（120Hzの要求）は、ウィンドウを隠したら次のフレームで止める。止めないと、実機では120Hzを要求し続ける。
         frames.advance(by: ManualFrameSource.frame)
         #expect(!frames.isRunning)
         #expect(!browser.isPresented)
@@ -476,7 +476,7 @@ struct InAppBrowserFullScreenTests {
         let root = harness.viewController
         let frames = ManualFrameSource()
         let scene = try #require(root.view.window?.windowScene)
-        // 番地（ObjectIdentifier）だけで記録すると、解放されたウインドウの番地を新しいウインドウが使い回したときに取り違えるので、ウインドウを持ち続ける。
+        // 識別子（ObjectIdentifier）だけで記録すると、解放されたウィンドウのアドレスを新しいウィンドウが再利用したときに取り違えるため、ウィンドウの参照を保持し続ける。
         let existing = scene.windows
         let (browser, firstSheet, firstOverlay) = try await openFullScreen(from: root, frames: frames)
 
@@ -500,7 +500,7 @@ struct InAppBrowserFullScreenTests {
 
     private func openFullScreen(from root: UIViewController, frames: ManualFrameSource, tuning: TuningStore = .withoutBrowserMotion()) async throws -> (InAppBrowser, InAppBrowserSheet, InAppBrowserOverlayWindow) {
         let scene = try #require(root.view.window?.windowScene)
-        // 番地（ObjectIdentifier）だけで記録すると、解放されたウインドウの番地を新しいウインドウが使い回したときに取り違えるので、ウインドウを持ち続ける。
+        // 識別子（ObjectIdentifier）だけで記録すると、解放されたウィンドウのアドレスを新しいウィンドウが再利用したときに取り違えるため、ウィンドウの参照を保持し続ける。
         let existing = scene.windows
         let browser = InAppBrowser(tuning: tuning, settings: AppDependencies.settings, frameSource: frames)
         browser.openFullScreen(try #require(URL(string: "https://example.com/1")), from: root)

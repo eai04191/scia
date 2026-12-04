@@ -1,7 +1,7 @@
 import SciaCore
 import UIKit
 
-/// 編集履歴の1つの版。見出し、本文と注意書きのほかに変わったこと、注意書き、本文、添付ファイル、添付ファイルの変更、投票の選択肢を縦に並べる。
+/// 編集履歴の1つのバージョン。見出し、本文と注意書きのほかに変わったこと、注意書き、本文、添付ファイル、添付ファイルの変更、投票の選択肢を縦に並べる。
 ///
 /// 添付ファイルの変更は、サムネイルに表示を重ねず、サムネイルと文字の行で書き出す。サムネイルにはALTやGIFのバッジ、動画のアイコン、残りの枚数がすでに載っていて、
 /// 追加や削除のマークを重ねる場所がないため。
@@ -17,7 +17,7 @@ final class EditHistoryEntryView: UIView {
         var body: Text?
         var media: MediaGridView.Content?
         var mediaChanges: [MediaChange]
-        /// 投票の選択肢。投票のない版ではnil。
+        /// 投票の選択肢。投票のないバージョンではnil。
         var pollOptions: [Text]?
         var spacing: CGFloat
         /// アニメーションするカスタム絵文字を動かすときに、アニメーション版を読み込むストア。nilなら動かさない。
@@ -33,7 +33,7 @@ final class EditHistoryEntryView: UIView {
     struct MediaChange {
         var thumbnail: MediaGridView.Content
         var text: Text
-        /// 前の版にあって、この版で外された。サムネイルを薄く描く。
+        /// 前のバージョンにあって、このバージョンで外された。サムネイルを薄く描く。
         var isRemoved: Bool
     }
 
@@ -48,7 +48,7 @@ final class EditHistoryEntryView: UIView {
 
     /// サムネイルの置き場所。ビューアを閉じるときに、選択したサムネイルへ戻すために使う。
     enum MediaPlace: Hashable {
-        /// 版の添付ファイル。
+        /// そのバージョンの添付ファイル。
         case revision
         /// 添付ファイルの変更の行。何番目の行か。
         case change(Int)
@@ -80,7 +80,7 @@ final class EditHistoryEntryView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// 中身を並べ直す。版ごとに並ぶものが違うため、部品を作り直す。
+    /// 中身を並べ直す。バージョンごとに並ぶものが違うため、ビューを作り直す。
     func apply(_ content: Content) {
         animatedEmojis = content.animatedEmojis
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }

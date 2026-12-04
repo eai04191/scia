@@ -1,7 +1,7 @@
 public import Foundation
 import os
 
-/// サーバーが仕上げ終える前に受け取ったため、取り直す投稿の、取り直す理由。
+/// サーバー側の非同期処理が完了する前に受信したため、再取得する投稿の理由。
 public struct StatusRefreshNeeds: OptionSet, Sendable {
     public let rawValue: Int
 
@@ -9,23 +9,23 @@ public struct StatusRefreshNeeds: OptionSet, Sendable {
         self.rawValue = rawValue
     }
 
-    /// サーバーがまだカードを付けていない。
-    /// Mastodonは投稿を配信してからリンク先を取りに行ってカードを付け、付けたことをストリーミングのイベントで送らない。
-    /// 自分のサーバーの投稿には数秒で付き、ほかのサーバーの投稿は、受け取ってから0〜60秒のランダムな時間をおいて取りに行く。
-    /// 取りに行く仕事は優先度の低いキューに入るため、混んでいるサーバーではさらに遅れる。
+    /// サーバーがまだリンクカードを付与していない。
+    /// Mastodonは投稿を配信したあとに非同期でリンク先を取得してカードを付与し、完了してもストリーミングイベントを送らない。
+    /// 自サーバーの投稿には数秒で付くが、他サーバーの投稿は受信から0〜60秒のランダムな遅延後に取得される。
+    /// 取得ジョブは低優先度キューに入るため、高負荷なサーバーではさらに遅れる。
     public static let linkCard = StatusRefreshNeeds(rawValue: 1 << 0)
-    /// 引用か、引用元の中の引用が承認待ち。
-    /// Mastodonは、ほかのサーバーの投稿の引用の承認を確かめられなかったとき、承認待ちのまま配信し、あとで確かめ直す。
-    /// 確かめ終えたことは、その投稿の作者のフォロワーのホームにしかストリーミングで流さない。引用元の中の引用は、引用元の作者のフォロワーにしか流れない。
+    /// 引用または引用元内のネストした引用が承認待ち状態。
+    /// Mastodonは他サーバーの投稿の引用承認を確認できなかった場合、承認待ちのまま配信し、後から再確認する。
+    /// 確認完了イベントは投稿者のフォロワーのホームにしかストリーミング配信されない（ネストした引用は、引用元の投稿者のフォロワーにしか流れない）。
     public static let pendingQuote = StatusRefreshNeeds(rawValue: 1 << 1)
 
-    /// `status`を取り直す理由。ブーストなら、ブーストされた投稿を渡す。
+    /// `status`を再取得する理由。ブーストの場合はブーストされた投稿を渡す。
     public init(_ status: Status) {
         self.init(status, card: LinkCard(status: status))
     }
 
-    /// `status`を取り直す理由。`card`には、`status`から作ったリンクカードを渡す。
-    /// 作ってあるカードを使い回すため。カードは本文のHTMLを解析して作るので、スクロールのたびに作ると重い。
+    /// `status`を再取得する理由。`card`には`status`から生成済みのリンクカードを渡す。
+    /// 生成済みカードを再利用するため（カード生成は本文HTMLの解析を伴うため、スクロールごとに生成すると負荷が高い）。
     public init(_ status: Status, card: LinkCard?) {
         self = []
         if case .link = card { insert(.linkCard) }
@@ -33,18 +33,18 @@ public struct StatusRefreshNeeds: OptionSet, Sendable {
     }
 }
 
-/// サーバーが仕上げ終える前に受け取った投稿を、いつ取り直すかの予定。取り直す理由は`StatusRefreshNeeds`。
+/// サーバー側の非同期処理が完了する前に受信した投稿を再取得するためのスケジュール。再取得理由は`StatusRefreshNeeds`で判定する。
 ///
-/// どれも仕上がるまでに秒から分の単位でかかるため、取り直す理由のある投稿を、初めて見てから`firstDelay`後から`giveUpAfter`まで取り直す。
-/// 取り直しは投稿ごとに送らず、`interval`に1回、そのとき待っている投稿をまとめて送る。
-/// 取り直す投稿がいくつ流れてきても、リクエストは`interval`に1回を超えず、トークンごとのレート制限（Mastodonの既定で5分に300回）の1割に収まる。
-/// 画面に出ていない投稿は取り直さず、また見えたときに、`giveUpAfter`を過ぎていても1回だけ取り直す。どれだけ経っていても忘れない。
-/// 見かけたあと画面を離れていた間にサーバーが仕上げても、手元の投稿は見かけた時点の中身のままのため。
-/// 作られてから`maximumAge`より経った投稿は、初めて見たときに待たずに1回だけ取り直す。若いうちに受け取って、見えないまま時間が経った投稿のため。
-/// 予定は起動している間だけ持つ。1件は小さく、溜まってもメモリを圧迫しない。
-/// Mastodonは編集でカードを消して取りに行き直すため、予定は投稿の版（IDと編集した日時の組）ごとに立てる。
+/// いずれの処理も完了まで数秒〜数分かかるため、対象投稿を初めて表示してから`firstDelay`経過後から`giveUpAfter`まで再取得を試みる。
+/// 再取得は投稿ごとに個別送信せず、`interval`ごとに待機中の投稿をまとめてバッチ取得する。
+/// 対象投稿がどれだけ流れてきてもリクエスト頻度は`interval`に1回以下となり、トークン単位のレート制限（Mastodonのデフォルトは5分間に300回）の1割以内に収まる。
+/// 画面外にある投稿は再取得せず、再表示されたときに`giveUpAfter`を過ぎていても1回だけ再取得する（スケジュール自体は破棄しない）。
+/// 一度見かけて画面を離れている間にサーバー側の処理が完了しても、ローカルの投稿データは過去のまま更新されないためである。
+/// 投稿作成から`maximumAge`以上経過している投稿は、初回表示時に待機せず即座に1回だけ再取得する（生成直後に受信したまま表示されずに時間が経った投稿を救うため）。
+/// スケジュールはアプリ起動中のみ保持する（1件あたりのサイズは小さく、蓄積してもメモリを圧迫しない）。
+/// Mastodonは投稿編集時にカードを削除して再取得するため、スケジュールは投稿のバージョン（IDと編集日時のペア）単位で管理する。
 public struct StatusRefreshSchedule: Sendable {
-    /// 投稿の版。
+    /// 投稿のバージョン。
     public struct Version: Hashable, Sendable {
         public let statusID: Status.ID
         public let editedAt: Date?
@@ -59,35 +59,35 @@ public struct StatusRefreshSchedule: Sendable {
         }
     }
 
-    /// 取り直す1件。
+    /// 1件分の再取得試行情報。
     public struct Attempt: Sendable, Equatable {
         public let version: Version
-        /// 初めて見た時刻。
+        /// 初回表示時刻。
         public let firstSeen: Date
-        /// この取り直しを含めて、何回取り直したか。
+        /// 今回の試行を含めた累計再取得回数。
         public let count: Int
-        /// これで最後で、仕上がっていなければ諦める。
+        /// これが最後の試行であり、未完了なら諦めるかどうか。
         public let isFinal: Bool
     }
 
-    /// 初めて見てから、何秒後に最初に取り直すか。自分のサーバーの投稿には、このころにはカードが付いている。
+    /// 初回表示から何秒後に最初の再取得を行うか。自サーバーの投稿であればこの時点でカードが付与されている。
     public static let firstDelay: TimeInterval = 3
-    /// 取り直しのリクエストの間隔。サーバーが仕上げてから表示されるまでの遅れは、長くてもこの間隔になる。
+    /// 再取得リクエストの間隔。サーバー側で処理が完了してから画面に反映されるまでの遅延は最大でこの間隔となる。
     public static let interval: TimeInterval = 10
-    /// 初めて見てから、何秒経ったら諦めるか。ほかのサーバーの投稿の、最大1分の遅れと、キューの待ちと、取得の時間を待つ。
+    /// 初回表示から何秒経過したら再取得を打ち切るか。他サーバー投稿の最大1分の遅延・キュー待ち・取得所要時間を考慮した値。
     public static let giveUpAfter: TimeInterval = 180
-    /// 作られてから（編集した投稿は編集してから）これより経った投稿は、サーバーが仕上げ終えたとみなし、待たずに1回だけ取り直す。
+    /// 作成（編集済みの場合は編集）からこれ以上経過した投稿は、サーバー処理が完了済みとみなして待機せず1回だけ再取得する。
     public static let maximumAge: TimeInterval = 600
 
     private struct Entry: Sendable {
         let firstSeen: Date
-        /// 最初に取り直す時刻。
+        /// 初回再取得予定時刻。
         let firstDate: Date
-        /// この時刻を過ぎた取り直しで諦める。
+        /// この時刻を過ぎた試行で打ち切る。
         let giveUpDate: Date
-        /// 取り直した回数。
+        /// 試行回数。
         var attempts = 0
-        /// 最後に取り直した時刻。まとめて送れる件数を超えたとき、長く取り直していない投稿から送るために使う。
+        /// 最終試行時刻。1回のバッチ上限件数を超えた場合、最も長く再取得していない投稿を優先するために使う。
         var lastAttempt: Date?
 
         init(firstSeen: Date, isOld: Bool) {
@@ -98,14 +98,14 @@ public struct StatusRefreshSchedule: Sendable {
     }
 
     private var entries: [Version: Entry] = [:]
-    /// 取り直し終えた版。仕上がったか、諦めたか、サーバーにもうない。
+    /// 再取得が完了したバージョン（処理完了・打ち切り・サーバー上から削除済み）。
     private var finished: Set<Version> = []
-    /// 最後に取り直しを送った時刻。
+    /// 最後に再取得リクエストを送信した時刻。
     private var lastRequest: Date?
 
     public init() {}
 
-    /// 取り直す理由のある投稿を見た。初めて見た投稿の予定を立てる。ブーストなら、ブーストされた投稿を渡す。
+    /// 再取得対象となる投稿を観測したときに呼び、未登録の投稿のスケジュールを作成する。ブーストの場合はブーストされた投稿を渡す。
     public mutating func note(_ statuses: [Status], now: Date) {
         for status in statuses {
             let version = Version(status)
@@ -115,8 +115,8 @@ public struct StatusRefreshSchedule: Sendable {
         }
     }
 
-    /// `now`の時点で取り直す投稿。前の取り直しから`interval`経っていれば、見えていて最初の取り直しの時刻を過ぎた投稿を、
-    /// 長く取り直していない順に`limit`件まで返し、取り直したことにする。諦める投稿は、取り直し終えたことにする。
+    /// `now`時点で再取得すべき投稿を返す。前回のリクエストから`interval`経過していれば、表示中でかつ初回試行時刻を過ぎた投稿を
+    /// 最終試行が古い順に最大`limit`件返し、試行済みとして記録する。打ち切り時刻に達した投稿は完了済みに移す。
     public mutating func due(now: Date, visible: Set<Version>, limit: Int) -> [Attempt] {
         if let lastRequest, now < lastRequest.addingTimeInterval(Self.interval) { return [] }
         let due = entries
@@ -144,14 +144,14 @@ public struct StatusRefreshSchedule: Sendable {
         }
     }
 
-    /// 見えている投稿のうち、次に取り直す時刻。なければnil。
+    /// 表示中の投稿のうち、次に再取得すべき時刻。対象がなければnil。
     public func nextDate(visible: Set<Version>) -> Date? {
         guard let first = entries.filter({ visible.contains($0.key) }).map(\.value.firstDate).min() else { return nil }
         guard let lastRequest else { return first }
         return max(first, lastRequest.addingTimeInterval(Self.interval))
     }
 
-    /// 取り直す必要がなくなった。仕上がったか、サーバーにもうない。
+    /// 再取得が不要になったバージョンを完了済みにする（処理完了またはサーバー上から削除済み）。
     public mutating func finish(_ versions: some Sequence<Version>) {
         for version in versions {
             entries[version] = nil
@@ -160,12 +160,12 @@ public struct StatusRefreshSchedule: Sendable {
     }
 }
 
-/// サーバーが仕上げ終える前に受け取った投稿を、見えている間だけ、予定どおりにまとめて取り直し、表示へ反映する。
-/// セッションの中で1つ持ち、ホーム、通知、プロフィールのタイムラインが、見えている投稿を知らせる。
+/// サーバー側の非同期処理が完了する前に受信した投稿について、画面表示中のものだけをスケジュールに従ってバッチ再取得し、表示へ反映する。
+/// セッションごとに1つ保持し、ホーム・通知・プロフィールの各タイムラインから表示中の投稿を受け取る。
 @MainActor
 public final class StatusRefresher {
     public typealias Fetch = @Sendable ([Status.ID]) async throws -> [Status]
-    /// 取り直した投稿を渡す。表示しているすべてのタイムラインで、その投稿とそれをブーストした投稿に、取り直した中身を反映する。
+    /// 再取得した投稿を反映するコールバック。表示中の全タイムラインで、該当投稿とそれをブーストした投稿に新しい内容を反映する。
     public typealias Apply = @MainActor (Status) -> Void
 
     private let fetch: Fetch
@@ -173,14 +173,14 @@ public final class StatusRefresher {
     private let now: @MainActor () -> Date
     private let sleep: @Sendable (Duration) async throws -> Void
     private var schedule = StatusRefreshSchedule()
-    /// タイムラインごとの、見えていて、取り直す理由のある投稿。
+    /// タイムラインごとの、現在表示中で再取得理由のある投稿。
     private var visible: [ObjectIdentifier: [Status]] = [:]
     private var loop: Task<Void, Never>?
-    /// 取り直しの結果を待っている。待っている間に見える投稿が変わっても、結果を捨てないよう、ループを作り直さない。
+    /// 再取得レスポンスを待機中かどうか。待機中に表示投稿が変わっても結果を破棄しないよう、実行ループを再作成しない。
     private var isFetching = false
-    /// サーバーが複数の投稿をまとめて読めない。このセッションでは取り直さない。
+    /// サーバーが複数投稿の一括取得APIに非対応かどうか。非対応ならこのセッションでは再取得を行わない。
     private var isUnsupported = false
-    /// セッションを止めた。以後は取り直さない。
+    /// セッションが停止済みかどうか。停止後は再取得を行わない。
     private var isStopped = false
     private let logger = SciaLog.logger(category: "timeline")
 
@@ -200,7 +200,7 @@ public final class StatusRefresher {
         self.init(fetch: { try await client.statuses($0) }, apply: apply)
     }
 
-    /// `source`のタイムラインで見えていて、取り直す理由のある投稿を知らせる。画面から消えたら空で知らせる。
+    /// `source`のタイムライン上で現在表示されており、再取得理由のある投稿一覧を通知する。非表示になったら空配列を渡す。
     public func setVisible(_ statuses: [Status], from source: AnyObject) {
         guard !isUnsupported, !isStopped else { return }
         visible[ObjectIdentifier(source)] = statuses
@@ -210,13 +210,13 @@ public final class StatusRefresher {
         loop = Task { [weak self] in await self?.run() }
     }
 
-    /// セッションを止めるときに呼ぶ。取り直している途中なら止め、以後は取り直さない。
+    /// セッション停止時に呼ぶ。再取得の実行ループをキャンセルし、以後再取得を行わない。
     public func stop() {
         isStopped = true
         loop?.cancel()
     }
 
-    /// 取り直しの予定がなくなるまで待つ。テストで使う。
+    /// 再取得の待機ループが終了するまで待つ（テスト用）。
     func waitUntilIdle() async {
         while let loop {
             await loop.value
@@ -247,16 +247,16 @@ public final class StatusRefresher {
         isFetching = true
         defer { isFetching = false }
         do {
-            // スクロールなど使う人の操作から始めたTaskでも、取り直しはアプリが自分で送るものなので、レート制限で止めている間は控える。
+            // スクロール等のユーザー操作を起点とするTask内であっても、再取得自体はアプリが自動送信するものなので、レート制限中の一時停止時は送信を控える。
             let fetch = fetch
             let statuses = try await RequestPurpose.$current.withValue(.display) {
                 try await fetch(ids)
             }
-            // 理由の一部だけが仕上がったときも、その分を先に出す。
+            // 一部の要素だけが先行して完了した場合も、その分を先に反映する。
             for status in statuses {
                 apply(status)
             }
-            // 仕上がった版と、返らなかった投稿（消えたか見られなくなった）は、もう取り直さない。
+            // 処理が完了した投稿と、レスポンスに含まれなかった投稿（削除済みまたは閲覧不可）は再取得を終了する。
             let settledIDs = Set(statuses.filter { StatusRefreshNeeds($0).isEmpty }.map(\.id))
             let finishedIDs = settledIDs.union(Set(ids).subtracting(statuses.map(\.id)))
             schedule.finish(attempts.map(\.version).filter { finishedIDs.contains($0.statusID) })
@@ -270,7 +270,7 @@ public final class StatusRefresher {
         }
     }
 
-    /// 間隔や諦めるまでの時間を見直せるよう、仕上がるまでの時間と、諦めた投稿を残す。
+    /// リトライ間隔や打ち切り時間を見直せるよう、完了までの経過時間と打ち切りログを記録する。
     private func logOutcomes(of attempts: [StatusRefreshSchedule.Attempt], settledIDs: Set<Status.ID>) {
         let now = now()
         for attempt in attempts {

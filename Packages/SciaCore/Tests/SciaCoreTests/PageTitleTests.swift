@@ -9,7 +9,7 @@ struct PageTitleTests {
         PageTitle.title(in: Data(html.utf8), contentType: contentType)
     }
 
-    /// YouTubeの`<title>`は「- YouTube」が付き、ページの初めには中身のない`<title>YouTube</title>`もあるため、og:titleを先に使う。
+    /// YouTubeの`<title>`は「- YouTube」が付き、ページの先頭には中身のない`<title>YouTube</title>`もあるため、og:titleを先に使う。
     @Test func prefersOGTitleOverTitleElement() {
         let html = #"<html><head><title>YouTube</title></head><body><meta property="og:title" content="Me at the zoo"><title>Me at the zoo - YouTube</title></body></html>"#
         #expect(title(html) == "Me at the zoo")
@@ -61,14 +61,14 @@ struct PageTitleTests {
         #expect(PageTitle.title(in: data, contentType: "text/html; charset=EUC-JP") == "日本語の題")
     }
 
-    /// 読む量の上限で、複数バイトの文字の途中で切れても、読めた分で読む。
+    /// 読み込み上限でマルチバイト文字の途中で切れても、読めた範囲でデコードする。
     @Test func readsTruncatedShiftJIS() throws {
         let html = #"<meta charset="Shift_JIS"><title>日本語の題</title><p>あ"#
         let data = try #require(html.data(using: .shiftJIS))
         #expect(PageTitle.title(in: data.dropLast(1), contentType: nil) == "日本語の題")
     }
 
-    // MARK: - 読むのを止めるところ
+    // MARK: - 読み込みを打ち切る位置
 
     /// scriptの中の文字列や、空のog:titleでは止めない。本物のog:titleがあとに出てくることがあるため。
     @Test func keepsReadingPastFakeOrEmptyOGTitle() {
@@ -102,7 +102,7 @@ struct PageTitleTests {
         #expect(try await loader([page]).title(of: try #require(URL(string: "https://example.com/"))) == "見出し")
     }
 
-    /// サーバーが混んでいるときの429は、ほかの経路と同じく、再開までの長さを持つ失敗にする。
+    /// サーバー混雑時の429は、ほかの経路と同様に、待機時間を持つエラーにする。
     @Test func rateLimitedPageIsStatusError() async throws {
         let busy = StubTransport.Response.json("", statusCode: 429, headers: ["Retry-After": "30"])
         let error = await #expect(throws: HTTPStatusError.self) {
@@ -112,21 +112,21 @@ struct PageTitleTests {
         #expect(error?.retryAfter == .seconds(30))
     }
 
-    /// 上限より長いページは、上限までで探す。上限の後ろにあるタイトルは読まない。
+    /// 上限より長いページは上限までを探す。上限より後ろにあるタイトルは読まない。
     @Test func readsUpToMaxByteCount() async throws {
         let filler = String(repeating: " ", count: PageTitleLoader.maxByteCount)
         let page = StubTransport.Response(statusCode: 200, body: Data("<html>\(filler)<title>後ろ</title></html>".utf8), headers: ["Content-Type": "text/html"])
         #expect(try await loader([page]).title(of: try #require(URL(string: "https://example.com/"))) == nil)
     }
 
-    // MARK: - 悪意のある形のページ
+    // MARK: - 悪意のある構造のページ
 
-    /// `og:title`や閉じのない`<title`、`<meta "`を上限まで並べても、同じ範囲の読み返しや探し直しで手間が2乗に増えない。
-    /// 時間ではなく、探すのに見たバイトの数で確かめる。探すのは候補の数の上限までで、1回の探しでページを書き方（小文字、大文字、先頭だけ大文字）の数だけ見通すので、
-    /// 見る量はページの大きさの決まった倍数と、候補ごとの決まった幅に収まる。
+    /// `og:title`や閉じタグのない`<title`、`<meta "`を上限まで並べても、同じ範囲の読み返しや探し直しで計算量が2乗にならない。
+    /// 時間ではなく、走査したバイト数で確認する。探すのは候補数の上限までで、1回の探索でページを表記パターン（小文字、大文字、先頭のみ大文字）の数だけ走査するため、
+    /// 走査量はページサイズの定数倍と、候補ごとの固定幅の和に収まる。
     @Test func staysLinearOnPagesFullOfCandidates() {
         let size = PageTitleLoader.maxByteCount
-        // og:titleは、タイトルを読むときと、読み終えたかを確かめるときの2回探す。<titleは、開きと閉じを探す。
+        // og:titleはタイトルを読むときと読み終えたかを確認するときの2回探す。<titleは開始タグと終了タグを探す。
         let finds = 2 * PageTitle.maxOGTitleCandidates + 2 * PageTitle.maxTitleCandidates
         let windows = (2 * PageTitle.maxOGTitleCandidates + PageTitle.maxTitleCandidates) * (PageTitle.metaLookBehind + PageTitle.tagWindow)
         for unit in ["og:title", "<title ", #"<meta ""#] {
@@ -138,7 +138,7 @@ struct PageTitleTests {
         }
     }
 
-    /// 調べ済みの位置より前のog:titleは、探し直さない。
+    /// 走査済みの位置より前のog:titleは、探し直さない。
     @Test func searchesFromGivenOffset() {
         let data = Data(#"<meta property="og:title" content="前">"#.utf8)
         #expect(PageTitle.hasOGTitle(in: data, contentType: nil, searchingFrom: 0))

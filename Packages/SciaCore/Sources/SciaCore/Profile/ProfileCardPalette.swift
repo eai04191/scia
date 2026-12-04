@@ -1,10 +1,10 @@
 import Foundation
 
 /// プロフィールの補足情報のカードと固定された投稿のカードに敷く色と、その上の文字、画面のティントカラー。
-/// アバターから作った色（`ProfileAccentColor`）を地に敷き、白か黒の文字を載せる。App Storeのカードに近い組み方。
-/// 文字と地のコントラストは、WCAG 2.1の比とAPCAのLcの両方の目標に届くまで、地の明るさを動かして保つ。
+/// アバターから作った色（`ProfileAccentColor`）を背景に敷き、白か黒の文字を載せる。App Storeのカードに近い組み方。
+/// 文字と背景のコントラストは、WCAG 2.1の比とAPCAのLcの両方の目標を満たすまで、背景の明るさを調整して保つ。
 public struct ProfileCardPalette: Equatable, Sendable {
-    /// 確保するコントラストと、ダークモードでの暗くし方。
+    /// 確保するコントラストと、ダークモードでの減光設定。
     public struct Options: Equatable, Sendable {
         /// 本文とリンクに確保するコントラスト。補足情報の値（15pt、太さ400）は、APCAの目安では本文でない15px/400の文字で、Lc 75が最低限。
         public var body = ContrastTarget(ratio: 4.5, lc: 75)
@@ -16,11 +16,11 @@ public struct ProfileCardPalette: Equatable, Sendable {
         /// 区切り線に確保するコントラスト。APCAの、文字でない見分けられるべきものの最低限（Lc 15）。
         /// 目安は一番細いところが5px以上のものの値で、1ピクセルの線はそれより細いが、線を太くはしない。
         public var separator = ContrastTarget(ratio: 1, lc: 15)
-        /// 控えめな文字を、地と同じ色相の色にする。falseなら、本文と同じ白か黒を薄めた色にする。
+        /// 控えめな文字を、背景と同じ色相の色にする。falseなら、本文と同じ白か黒を薄めた色にする。
         public var tintsSecondaryText = true
-        /// ダークモードで、地に敷く色の明るさに掛ける倍率。
+        /// ダークモードで、背景色の明るさに掛ける倍率。
         public var darkLightness = 0.85
-        /// ダークモードで、灰色の明るさの上限。灰色は、明るさの順を保ったまま0.25からこの値までに縮める。
+        /// ダークモードで、灰色の明るさの上限。灰色は、明るさの順を保ったまま0.25からこの値の範囲に収める。
         public var darkNeutralMaxLightness = 0.45
 
         public init() {}
@@ -37,23 +37,23 @@ public struct ProfileCardPalette: Equatable, Sendable {
 
     /// 控えめな文字の色。
     public enum SecondaryText: Equatable, Sendable {
-        /// 地と同じ色相の色。
+        /// 背景と同じ色相の色。
         case toned(ProfileAccentColor)
-        /// 本文と同じ白か黒を、この透明度で地に重ねた色。
+        /// 本文と同じ白か黒を、この不透明度で背景に重ねた色。
         case translucent(alpha: Double)
     }
 
-    /// カードの地の色。塗りつぶしたボタンも、この色で塗って画面の中で色を揃える。
+    /// カードの背景色。塗りつぶしたボタンも、この色で塗って画面内で色を揃える。
     public let background: ProfileAccentColor
     /// 白い文字で描く。falseなら黒い文字で描く。本文、リンク、確認済みのチェックマーク、塗りつぶしたボタンの文字もこの色にする。
     public let usesLightText: Bool
     public let secondaryText: SecondaryText
-    /// 区切り線の、本文と同じ白か黒の透明度。システムの区切り線の色は半透明の灰色で、色の地に重ねても地が少し暗くなるだけで、暗い地ではほとんど見えないため。
+    /// 区切り線の、本文と同じ白か黒の不透明度。システムの区切り線は半透明の灰色で、色付きの背景に重ねても背景が少し暗くなるだけで、暗い背景ではほとんど見えないため。
     public let separatorAlpha: Double
     /// 画面のティントカラー。カードの外のリンクや「さらに表示」に使う。
     public let screenTint: ProfileAccentColor
     /// カードの外のリンクと「さらに表示」に下線を引く。灰色のときは、ティントカラーが本文と同じ黒か白で、色では見分けられないため。
-    /// 色があっても、画面の地の上で目標に届かせるために本文の色の近くまで動かしたときも引く。
+    /// 色があっても、画面の背景上で目標を満たすために本文の色の近くまで動かしたときも引く。
     /// 「コントラストを上げる」のダークモードで、赤や青が明るさ0.92ほどの淡い色になり、白い本文と見分けにくくなるときなど。
     /// 本文と明るさが離れていても、鮮やかさが低ければ引く。ハンドルや日付のような灰色の控えめな文字と、色で見分けられないため。
     public let underlinesScreenLinks: Bool
@@ -67,7 +67,7 @@ public struct ProfileCardPalette: Equatable, Sendable {
 
     public init(color: ProfileAccentColor, options: Options = Options(), isDark: Bool) {
         let screen: DisplayP3Color = isDark ? .black : .white
-        // カードの地とティントカラーで同じ色を元にし、揃えて見せる。
+        // カードの背景とティントカラーで同じ色を元にし、揃えて見せる。
         let base = isDark ? Self.darkened(color, options: options) : color
         // 灰色のときは、ティントカラーを画面の文字と同じ黒（ダークモードでは白）にする。灰色のリンクは、本文と見分けにくく、色にも見えないため。
         screenTint = color.isNeutral
@@ -84,7 +84,7 @@ public struct ProfileCardPalette: Equatable, Sendable {
         let backgroundP3 = background.displayP3Color
         separatorAlpha = text.minimumAlpha(over: backgroundP3, target: options.separator)
         if options.tintsSecondaryText {
-            // 同じ色相の、文字の側に寄せた色にする。App Storeのカードの、オレンジの地の黄色い文字のように。
+            // 同じ色相で文字色側に寄せた色にする。App Storeのカードのオレンジ背景に黄色い文字のような配色。
             let toned = background.with(lightness: lightText ? 0.92 : 0.3, chroma: min(background.chroma, 0.11))
             secondaryText = .toned(toned.ensuringContrast(options.secondary, against: backgroundP3, as: .text))
         } else {
@@ -92,8 +92,8 @@ public struct ProfileCardPalette: Equatable, Sendable {
         }
     }
 
-    /// ダークモードで地に敷く色。カードの色がまぶしくならないよう、明るさに倍率を掛ける。黒い画面に溶けないよう、0.25より暗くはしない。
-    /// 灰色は倍率では足りない。白い地のアバターの人のカードが、黒い画面の中で明るいカードとして浮くため、上限まで縮める。
+    /// ダークモードで背景に使う色。カードの色がまぶしくならないよう、明るさに倍率を掛ける。黒い画面に溶けないよう、0.25より暗くはしない。
+    /// 灰色は倍率では足りない。白い背景のアバターの人のカードが、黒い画面の中で明るいカードとして浮くため、上限までの範囲に収める。
     /// 色と灰色の間の淡い色は、鮮やかさに応じて両方の明るさを混ぜ、灰色に寄せたアバターとの間で明るさが飛ばないようにする。
     static func darkened(_ color: ProfileAccentColor, options: Options) -> ProfileAccentColor {
         let floor = 0.25
@@ -104,7 +104,7 @@ public struct ProfileCardPalette: Equatable, Sendable {
     }
 
     /// `background`の上の文字に、白のほうが黒より読みやすいか。APCAのLcの絶対値で比べる。
-    /// WCAG 2.1の比で選ぶと、青や青緑、中くらいの灰色のように、白い文字のほうが読みやすい地でも黒を選ぶため。
+    /// WCAG 2.1の比で選ぶと、青や青緑、中くらいの灰色のように、白い文字のほうが読みやすい背景でも黒を選ぶため。
     static func prefersLightText(on background: DisplayP3Color) -> Bool {
         abs(DisplayP3Color.white.apcaContrast(onBackground: background)) >= abs(DisplayP3Color.black.apcaContrast(onBackground: background))
     }

@@ -2,36 +2,36 @@ import os
 import SciaCore
 import UIKit
 
-/// 共有や保存のために添付ファイルを落とす処理のアプリ内通知を、アプリ全体のチップの列に出す。セッションごとに1つ持ち、ビューアを閉じても保存を続ける。
+/// 共有や保存のために添付ファイルをダウンロードする処理のアプリ内通知を、アプリ全体のチップの列に出す。セッションごとに1つ持ち、ビューアを閉じても保存を続ける。
 /// 決まりはdocs/notices.mdの「場面ごと」の「ダウンロード」と「複数のダウンロード」にある。
 ///
-/// 文言は前に出ている画面の様子で決める。ビューアでは、落としている途中のチップにはいま見ている添付ファイルのものを出し、ほかは件数で添える。
-/// ビューアでなければ、1件なら進み具合を、2件以上なら件数を出す。済んだことや失敗は、いま見ている添付ファイルなら何ができなかったかだけを、ほかは種類で示す。
-/// 落としている途中のものは「操作の状況」の画面の「進行中」にも並べ、行から止められるようにする。
+/// 文言は表示中の画面の状態に応じて決める。ビューアでは、ダウンロード中のチップにはいま見ている添付ファイルのものを出し、ほかは件数で添える。
+/// ビューアでなければ、1件なら進捗を、2件以上なら件数を出す。完了や失敗は、いま見ている添付ファイルなら何ができなかったかだけを、ほかは種類で示す。
+/// ダウンロード中のものは「操作の状況」の画面の「進行中」にも並べ、行から停止できるようにする。
 @MainActor
 final class MediaTransferCenter {
     let transfers: MediaTransfers
-    /// アプリ内通知を出す先。
+    /// アプリ内通知の出力先。
     let notices: NoticeCenter
-    /// 落としている途中のものと失敗を並べる「操作の状況」。
+    /// ダウンロード中のものと失敗を並べる「操作の状況」。
     private let operationStatus: OperationStatus
     private let tuning: TuningStore
-    /// 開いているビューア。Macではビューアを別々のウィンドウで開くため、いくつも開いていることがある。
+    /// 開いているビューア。Macではビューアを別々のウィンドウで開くため、複数開いていることがある。
     private let openViewers = NSHashTable<MediaViewerController>.weakObjects()
-    /// 落としているものごとの、最後にその操作を始めたビューアか、タイムラインのメニューを出したサムネイル。
-    /// ビューアが開いている間は、共有のシートと理由のアラートをそのビューアに出す。サムネイルなら、共有のシートをそこから出す。
+    /// ダウンロード中の項目ごとの、最後にその操作を始めたビューアか、タイムラインのメニューを出したサムネイル。
+    /// ビューアが開いている間は、共有シートと理由のアラートをそのビューアに出す。サムネイルなら、共有シートをそこから出す。
     private var requesters: [MediaTransfers.Transfer.ID: Requester] = [:]
 
     private struct Requester {
         weak var viewer: MediaViewerController?
-        /// タイムラインのメニューから始めた。起点のサムネイルが先に解放されても、ビューアのものと取り違えずに共有のシートを出すため、起点とは別に持つ。
+        /// タイムラインのメニューから始めた。起点のサムネイルが先に解放されても、ビューアのものと取り違えずに共有シートを出すため、起点とは別に持つ。
         var isFromMenu = false
         weak var source: (any MediaViewerSource)?
-        /// タイムラインのメニューから共有を始めたときに、サムネイルが描いていた画像。落としている間にセルが別の投稿に使い回されても、
+        /// タイムラインのメニューから共有を始めたときに、サムネイルが描いていた画像。ダウンロード中にセルが別の投稿に使い回されても、
         /// 共有シートには始めたときの画像を添え、別の画像を出しているサムネイルを起点にしないために持つ。
         var preview: UIImage?
     }
-    /// 落としている途中のチップを選択して出した、止めるかの確認と、その対象。対象が済むか止まったら閉じる。
+    /// ダウンロード中のチップを選択して出した、停止するかの確認と、その対象。対象が完了または停止したら閉じる。
     private weak var stopConfirmation: UIAlertController?
     private var stopConfirmationTarget: MediaTransfers.Transfer.ID?
     /// 「操作の状況」の「進行中」に並べているもの。
@@ -58,12 +58,12 @@ final class MediaTransferCenter {
 
     // MARK: ビューア
 
-    /// ビューアを開いた。閉じるまで、そのビューアで始めたものの共有のシートや理由をビューアに出す。
+    /// ビューアを開いた。閉じるまで、そのビューアで始めたものの共有シートやエラー理由をビューアに出す。
     func viewerDidOpen(_ viewer: MediaViewerController) {
         openViewers.add(viewer)
     }
 
-    /// ビューアを閉じた。そのビューアで共有のために落としている途中のものを止め、保存のためのものは続ける。
+    /// ビューアを閉じた。そのビューアで共有のためにダウンロード中のものを停止し、保存のためのものは続ける。
     func viewerDidClose(_ viewer: MediaViewerController) {
         guard openViewers.contains(viewer) else { return }
         openViewers.remove(viewer)
@@ -72,17 +72,17 @@ final class MediaTransferCenter {
 
     func start(_ purpose: MediaTransfers.Purpose, _ target: MediaTransfers.Target, from viewer: MediaViewerController) {
         logger.info("start media transfer purpose=\(String(describing: purpose), privacy: .public) kind=\(String(describing: target.kind), privacy: .public)")
-        // 開き終える前に始めてすぐ済んでも、届け先を失わないよう、始めたビューアは開いているものとして扱う。
+        // 開き終える前に始めてすぐ完了しても、届け先を失わないよう、始めたビューアは開いているものとして扱う。
         openViewers.add(viewer)
         let id = transfers.start(purpose, target)
         requesters[id] = Requester(viewer: viewer)
     }
 
-    /// タイムラインのメディアのメニューから始めた。ビューアを開いていないので、共有のシートは前に出ている画面から、`source`を起点に出す。
-    /// ビューアと違い、閉じて共有をやめる操作がないため、共有のためのものも済むまで続ける。
+    /// タイムラインのメディアのメニューから始めた。ビューアを開いていないので、共有シートは前面の画面から、`source`を起点に出す。
+    /// ビューアと違い、閉じて共有をやめる操作がないため、共有のためのものも完了するまで続ける。
     /// - Parameters:
     ///   - source: 長押ししたサムネイル。カスタム絵文字のように、起点にできるビューがなければnil。
-    ///   - preview: 共有のシートの見出しに添える画像。サムネイルを起点にするときは、サムネイルが描いている画像を渡す。
+    ///   - preview: 共有シートのプレビューに添える画像。サムネイルを起点にするときは、サムネイルが描いている画像を渡す。
     func start(_ purpose: MediaTransfers.Purpose, _ target: MediaTransfers.Target, from source: (any MediaViewerSource)?, preview: UIImage?) {
         logger.info("start media transfer from menu purpose=\(String(describing: purpose), privacy: .public) kind=\(String(describing: target.kind), privacy: .public)")
         let id = transfers.start(purpose, target)
@@ -104,7 +104,7 @@ final class MediaTransferCenter {
         closeStopConfirmationIfDone()
     }
 
-    /// 前の画面の様子が`context`のときの、落としている途中のチップ。落としているものがなければnil。
+    /// 前面の画面の状態が`context`のときの、ダウンロード中のチップ。ダウンロード中のものがなければnil。
     func chipNotice(in context: NoticeContext) -> Notice? {
         let chip = if let viewer = context.viewer {
             MediaTransferChip.viewer(transfers.transfers, currentURL: viewer.currentURL)
@@ -114,7 +114,7 @@ final class MediaTransferCenter {
         return chip.map { notice(for: $0) { context.presenter } }
     }
 
-    /// 1件だけなら、選択すると止めるかの確認を出す。2件以上なら、選択すると「操作の状況」の画面を開く。
+    /// 1件だけなら、選択すると停止するかの確認を出す。2件以上なら、選択すると「操作の状況」の画面を開く。
     private func notice(for chip: MediaTransferChip, presenter: @escaping @MainActor () -> UIViewController?) -> Notice {
         var showAll: (@MainActor () -> Void)?
         if let show = notices.showOperationStatus {
@@ -156,7 +156,7 @@ final class MediaTransferCenter {
         }
     }
 
-    /// 「操作の状況」の「進行中」の行を、落としている途中のものに合わせる。
+    /// 「操作の状況」の「進行中」の行を、ダウンロード中のものに合わせる。
     private func updateActivities() {
         var current: Set<OperationStatus.Activity.ID> = []
         for transfer in transfers.transfers where transfer.isVisible {
@@ -166,7 +166,7 @@ final class MediaTransferCenter {
                 id: id,
                 title: MediaViewerTexts.Transfer.downloading,
                 value: Notice.percentText(of: transfer.fraction ?? 0),
-                // 全体の大きさが分かるまでは0のため、0%に止まった輪にせず、分からない進み具合として回す。
+                // 全体のサイズが分かるまでは0のため、0%で止まったリングにせず、不明な進捗としてスピナーを回す。
                 fraction: transfer.fraction == 0 ? nil : transfer.fraction,
                 subject: transfer.target.subject
             )
@@ -205,7 +205,7 @@ final class MediaTransferCenter {
         }
     }
 
-    /// 写真に保存したことを知らせる。落としている途中のチップがこれで消えるなら、その場所で入れ替える。
+    /// 写真に保存したことを通知する。ダウンロード中のチップがこれで消えるなら、その場所で入れ替える。
     private func didSave(_ transfer: MediaTransfers.Transfer) {
         if let view = viewer(of: transfer)?.viewIfLoaded ?? notices.presenter?.viewIfLoaded {
             UINotificationFeedbackGenerator(view: view).notificationOccurred(.success)
@@ -243,7 +243,7 @@ final class MediaTransferCenter {
         }
     }
 
-    /// 数秒で消えるチップを出す。呼ぶ時点で、済んだものは`transfers`から外してあるため、落としている途中のチップがこれで消えるなら、その場所で入れ替える。
+    /// 数秒で消えるチップを出す。呼ぶ時点で、完了したものは`transfers`から外してあるため、ダウンロード中のチップがこれで消えるなら、その場所で入れ替える。
     private func showTransient(duration: TimeInterval, _ content: @escaping @MainActor (NoticeContext) -> Notice) {
         notices.showTransient(duration: duration, replacing: .download, content)
     }
@@ -259,8 +259,8 @@ final class MediaTransferCenter {
         return alert
     }
 
-    /// タイムラインのメニューから共有するファイルの、共有のシート。見出しのプレビューに、共有を始めたときのサムネイルの画像を添える。
-    /// 起点にできるサムネイルがなければ、出す画面の真ん中を起点にする。iPadとMacではポップオーバーで出て、起点がないと例外になるため。
+    /// タイムラインのメニューから共有するファイルの共有シート。プレビューに、共有を始めたときのサムネイル画像を添える。
+    /// 起点にできるサムネイルがなければ、表示元の画面の中央を起点にする。iPadとMacではポップオーバーで表示され、起点がないと例外になるため。
     private func presentShareSheet(for file: URL, from source: (any MediaViewerSource)?, startedWith preview: UIImage?) {
         let content = Self.menuShareSheet(file: file, startedWith: preview, source: source)
         let activity = UIActivityViewController(activityItems: [content.item], applicationActivities: nil)
@@ -280,52 +280,52 @@ final class MediaTransferCenter {
         }
     }
 
-    /// タイムラインのメニューから共有するときの、共有シートに渡すものと、ポップオーバーの起点。起点にできなければnil。
-    /// 落としている間に行が流れて画面から外れたり、セルが別の投稿に使い回されて別の画像を描いていたりすれば、サムネイルを起点にしない。
+    /// タイムラインのメニューから共有するときの、共有シートに渡すアイテムと、ポップオーバーの起点。起点にできなければnil。
+    /// ダウンロード中に行が流れて画面から外れたり、セルが別の投稿に使い回されて別の画像を描いていたりすれば、サムネイルを起点にしない。
     /// 使い回されたかは、始めたときと同じ画像を描いているかで見分ける。
-    /// - Parameter preview: 共有を始めたときにサムネイルが描いていた画像。共有シートの見出しにはこれを添える。
+    /// - Parameter preview: 共有を始めたときにサムネイルが描いていた画像。共有シートのプレビューにはこれを添える。
     static func menuShareSheet(file: URL, startedWith preview: UIImage?, source: (any MediaViewerSource)?) -> (item: Any, anchor: (any MediaViewerSource)?) {
         let item: Any = preview.map { MediaShareSheetItem(file: file, preview: $0) } ?? file
         guard let preview, let source, source.window != nil, source.loadedThumbnail === preview else { return (item, nil) }
         return (item, source)
     }
 
-    /// `viewer`が開いていればそこから、閉じていればいちばん手前の画面から出す。
+    /// `viewer`が開いていればそこから、閉じていれば最前面の画面から出す。
     private func present(_ viewController: UIViewController, on viewer: MediaViewerController?) {
         present(viewController, onTopOf: viewer.flatMap { openViewers.contains($0) ? $0 : nil } ?? notices.presenter)
     }
 
-    /// `presenter`の上に代替テキストや共有のシートを開いていれば、その上に出す。
+    /// `presenter`の上に代替テキストや共有シートを開いていれば、その上に出す。
     private func present(_ viewController: UIViewController, onTopOf presenter: UIViewController?) {
         presenter?.presentOnFrontmost(viewController, as: .transient)
     }
 
-    // MARK: 止めるかの確認
+    // MARK: 停止の確認
 
-    /// 落としている途中のチップを選択したときに、止めるかを確かめる。
+    /// ダウンロード中のチップを選択したときに、停止するかを確認する。
     func confirmStopping(_ id: MediaTransfers.Transfer.ID, from presenter: UIViewController) {
         guard transfers.transfer(id)?.isStoppable == true, stopConfirmation == nil else { return }
-        // チップから吹き出すシートでは「続ける」が省かれ、外をタップして続けることになるため、両方を並べるアラートにする。
+        // チップから出すアクションシートでは「続ける」が省かれ、外をタップして続けることになるため、両方を並べるアラートにする。
         let alert = UIAlertController(title: MediaViewerTexts.Transfer.stopConfirmationTitle, message: nil, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: MediaViewerTexts.Transfer.stop, style: .destructive) { [weak self] _ in self?.transfers.stop(id) })
         alert.addAction(UIAlertAction(title: MediaViewerTexts.Transfer.continue, style: .cancel))
         stopConfirmation = alert
         stopConfirmationTarget = id
         presenter.withFrontmostPresented { [weak self] top in
-            // 閉じ終えるのを待つ間に、対象が済んで確認を取り下げていたら、出さない。
+            // 閉じ終えるのを待つ間に、対象が完了して確認を取り消していたら、出さない。
             guard self?.stopConfirmation === alert else { return }
             top.present(alert, as: .transient, animated: true)
         }
     }
 
-    /// 確かめている対象が済むか止まったら、確認を閉じる。
+    /// 確認中の対象が完了または停止したら、確認を閉じる。
     private func closeStopConfirmationIfDone() {
         guard let id = stopConfirmationTarget, transfers.transfer(id)?.isStoppable != true else { return }
         afterClosingStopConfirmation(of: id) {}
     }
 
-    /// 止めるかの確認を`id`について開いていれば閉じ、閉じ終えてから`next`を行う。開いていなければすぐ行う。
-    /// 確認の上から共有のシートや失敗のアラートを出すと、確認を閉じるときに一緒に閉じられるか、出せずに終わるため。
+    /// 停止の確認を`id`について開いていれば閉じ、閉じ終えてから`next`を実行する。開いていなければすぐ実行する。
+    /// 確認の上から共有シートや失敗のアラートを出すと、確認を閉じるときに一緒に閉じられるか、表示できずに終わるため。
     private func afterClosingStopConfirmation(of id: MediaTransfers.Transfer.ID, then next: @escaping @MainActor () -> Void) {
         guard stopConfirmationTarget == id else {
             next()
@@ -338,7 +338,7 @@ final class MediaTransferCenter {
             next()
             return
         }
-        // 出る途中や、「続ける」で閉じる途中なら、その動きを終えてから閉じる。出る途中に閉じると、閉じる指示が捨てられる。
+        // 表示アニメーション中や、「続ける」で閉じる途中なら、そのアニメーションを終えてから閉じる。表示中に閉じると、閉じる指示が捨てられる。
         if let coordinator = confirmation.transitionCoordinator {
             coordinator.animate(alongsideTransition: nil) { [weak confirmation] _ in
                 Self.dismissIfPresented(confirmation, then: next)
@@ -348,7 +348,7 @@ final class MediaTransferCenter {
         }
     }
 
-    /// 続けて共有のシートなどを出すため、閉じる動きを待たせないよう動かさずに閉じる。
+    /// 続けて共有シートなどを出すため、閉じるアニメーションを待たせないようアニメーションなしで閉じる。
     private static func dismissIfPresented(_ viewController: UIViewController?, then next: @escaping @MainActor () -> Void) {
         guard let viewController, viewController.presentingViewController != nil else {
             next()

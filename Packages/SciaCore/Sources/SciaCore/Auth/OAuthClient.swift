@@ -2,9 +2,9 @@ public import Foundation
 
 /// Mastodonのアプリ登録からアクセストークンの取得、アカウントの確認までを行う。
 public struct OAuthClient: Sendable {
-    /// サーバーに登録するアプリの名前と、認可のあとに戻る先と、求めるスコープ。
+    /// サーバーに登録するアプリの名前、リダイレクト先、求めるスコープ。
     /// 名前とスコープはSciaCoreが決める。スコープは、SciaCoreの機能が使うAPIに要るものなので、UIごとに変えない。
-    /// 戻る先はUIごとに違う（URLスキームや、使う認可の画面が違う）ので、アプリが渡す。
+    /// リダイレクト先はUIごとに違う（URLスキームや、使う認可画面が違う）ので、アプリが渡す。
     public struct Configuration: Sendable {
         /// サーバーの「認可したアプリ」の一覧に出る名前。どのUIでもSciaとして登録する。
         public static let clientName = "Scia"
@@ -61,7 +61,7 @@ public struct OAuthClient: Sendable {
         self.client = client
     }
 
-    /// ログインの全体。`authenticate`は認可画面のURLを開き、リダイレクト先のURLを返す。
+    /// ログインの一連の処理。`authenticate`は認可画面のURLを開き、リダイレクト先のURLを返す。
     public func login(
         instance: URL,
         authenticate: @Sendable (URL) async throws -> URL

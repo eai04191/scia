@@ -15,7 +15,7 @@ final class ProfileController {
     /// ヘッダー画像をバーの下に見せていて、タイトルとスクロールの上端の効果を消している。まだ決めていなければnil。
     private var showsBannerUnderBars: Bool?
     private let settings: AppSettings
-    /// フォローの失敗をどう知らせるか。ログインし直しが要るなどの判断はセッションに任せる。
+    /// フォロー失敗時の通知方法。再ログインが必要かなどの判断はセッションに任せる。
     private let onError: (any Error, String) -> Void
     private let logger = SciaLog.logger(category: "profile")
     /// 自己紹介か補足情報のリンクを開く。開き方はセッションが決める。
@@ -27,7 +27,7 @@ final class ProfileController {
     var onOpenAccountList: ((AccountListKind) -> Void)?
     /// フォローのボタンで、紹介している相手のフォローを外した。サーバーは紹介も消すので、自分のプロフィールの棚を再読み込みするのに使う。
     var onEndorsementRemoved: (() -> Void)?
-    /// この画面が始めた処理の持ち主。セッションの持ち主の子で、セッションを閉じたときと、画面を閉じてこのコントローラーが捨てられたときに閉じる。
+    /// この画面で開始した処理の所有者。セッションの所有者の子で、セッションを閉じたときと、画面を閉じてこのコントローラーが解放されたときに閉じる。
     private let tasks: TaskScope
     /// 表示しているタイムラインと、そのタイムラインのタブ。切り替えたタイムラインが届くまでは、前のタイムラインを出し続ける。
     private var shownTimeline: TimelineStore
@@ -37,17 +37,17 @@ final class ProfileController {
     private var listReveal = ListReveal.waiting
     /// 最初のタイムラインに使う投稿を読み終えた。
     private var isInitialListLoaded = false
-    /// 開いてから`ResponseWait.limit`がたち、ヘッダーの棚を待つのをやめた。棚は届いたときに出す。
+    /// 開いてから`ResponseWait.limit`が経過し、ヘッダーの棚を待つのをやめた。棚は届いたときに出す。
     private var hasStoppedWaitingForShelves = false
     private var shelvesWaitTask: Task<Void, Never>?
     /// フォローの関係を待つのが長引いている。フォローのボタンの中にアクティビティインジケータを出す。
     private var isRelationshipSlow = false
     /// 開いたときの読み込みを終えた。相手がサーバーの応答に入らなかったときは、関係が分からないまま終わる。
     private var isProfileLoaded = false
-    /// タブに置いたプロフィールで、画面が前に出ている。前に出ている間だけ新着を読む。
+    /// タブに置いたプロフィールで、画面が表示されている状態。表示されている間だけ新着を読み込む。
     private var isShown = false
     private var isInForeground = true
-    /// 前に出ている間に新着を読む繰り返し。
+    /// 表示されている間に新着を読み込むタスク。
     private var pollingTask: Task<Void, Never>?
 
     private enum ListReveal {
@@ -121,7 +121,7 @@ final class ProfileController {
         viewController.onApplySettingsChange = redrawPinned
         viewController.onApproachingEnd = { [weak self] in self?.loadOlder(purpose: .display) }
         viewController.onRetry = { [weak self] in self?.retry() }
-        // pull to refreshで読んだ投稿が多く、手元の投稿との間が残ったときだけギャップの行が出る。pull to refreshの続きなので、選択されたときだけ読む。
+        // pull to refreshで読んだ投稿が多く、ローカルの投稿との間が残ったときだけギャップの行が出る。pull to refreshの続きなので、選択されたときだけ読む。
         viewController.onGapSelect = { [weak self] id, direction in self?.loadGap(id, from: direction) }
         header.onToggleFollow = { [weak self] source in self?.confirmToggleFollow(from: source) }
         header.onRetryRelationship = { [weak self] in self?.reloadRelationship() }
@@ -211,7 +211,7 @@ final class ProfileController {
         updateHeader()
     }
 
-    /// ヘッダー画像の上を画面の上端まで伸ばす。画像がバーの下に見えている間は、タイトルとスクロールの上端の効果を消して画像を見せ、
+    /// ヘッダー画像の上端を画面の上端まで伸ばす。画像がバーの下に見えている間は、タイトルとスクロールの上端の効果を消して画像を見せ、
     /// ステータスバーの文字を、その下に見えている画像の明るさに合わせて白か黒にする。画像がバーの下に隠れたら戻す。
     private func updateBars(_ scrollView: UIScrollView) {
         guard header.isDescendant(of: scrollView) else { return }
@@ -268,9 +268,9 @@ final class ProfileController {
     }
 
     /// 画面遷移の最中なら、終わってから行う。ヘッダーを再描画したりタイムラインの行を作ったりすると、メインスレッドが100msほど止まる。
-    /// 止まっている間も、移り変わりに相乗りする動き（チップの列）は時計どおりに進むため、移り変わりとずれて跳んで見える。
+    /// 止まっている間も、トランジションに並行するアニメーション（チップの列）は時間どおりに進むため、遷移とずれて跳んで見える。
     private func afterTransition(_ work: @escaping @MainActor (ProfileController) -> Void) {
-        // 戻り値は相乗りの動きを登録できたかで、completionは登録できなくても呼ばれるため、戻り値で分けない。
+        // 戻り値は並行アニメーションを登録できたかどうかであり、completionは登録できなくても呼ばれるため、戻り値で分岐しない。
         guard let coordinator = viewController?.transitionCoordinator else {
             work(self)
             return
@@ -282,8 +282,8 @@ final class ProfileController {
     }
 
     func start() {
-        // ヘッダーはタイムラインの区切りに載るため、空のタイムラインを入れて区切りを作り、画面が移り始める前から出しておく。
-        // 読み込みの結果は移り終わるまで待たせるので、ここで入れないと、移る間は何もない画面が流れてくる。
+        // ヘッダーはタイムラインのセクションに載るため、空のタイムラインを入れてセクションを作り、画面遷移が始まる前から表示しておく。
+        // 読み込みの結果は遷移が終わるまで待たせるので、ここで入れないと、遷移中は何もない画面が表示される。
         showEntries(cause: .background)
         loadProfile()
         loadInitial()
@@ -291,7 +291,7 @@ final class ProfileController {
         limitWaitForShelves()
     }
 
-    /// ヘッダーの棚が届かなくても、開いてから`ResponseWait.limit`がたったら、届いている投稿でタイムラインを出す。
+    /// ヘッダーの棚が届かなくても、開いてから`ResponseWait.limit`が経過したら、届いている投稿でタイムラインを出す。
     /// 棚のどれかの応答が遅いだけで、届いている投稿まで出せなくなるため。あとから届いた棚は、タイムラインを押し下げて現れる。
     private func limitWaitForShelves() {
         guard let clock = viewController?.clock else { return }
@@ -351,10 +351,10 @@ final class ProfileController {
     /// 開いているプロフィールのアカウントの`acct`。
     var acct: String { store.account.acct }
 
-    // MARK: - 前に出ている間の再読み込み
+    // MARK: - 表示中の再読み込み
 
-    /// タブに置いたプロフィールで、前に出ている間は間隔をおいて新着を読む。アカウントの投稿のストリームはないため。
-    /// 見ていない間は読まず、見えたときとアプリに戻ったときに、見ていなかった間の新着を読む。決まりはdocs/tabs.mdの「プロフィール」にある。
+    /// タブに置いたプロフィールで、表示されている間は間隔をおいて新着を読み込む。アカウントの投稿のストリームはないため。
+    /// 表示されていない間は読み込まず、再表示されたときとフォアグラウンドに戻ったときに、その間の新着を読み込む。決まりはdocs/tabs.mdの「プロフィール」にある。
     func readsNewWhileShown() {
         viewController?.onVisibilityChange = { [weak self] isShown in self?.setShown(isShown) }
     }
@@ -375,7 +375,7 @@ final class ProfileController {
         restartPolling()
     }
 
-    /// 前に出ていれば、すぐ新着を読み、そのあとは間隔をおいて読む。前に出ていなければやめる。
+    /// 表示されていればすぐ新着を読み込み、そのあとは間隔をおいて読み込む。表示されていなければ中止する。
     private func restartPolling() {
         pollingTask?.cancel()
         pollingTask = nil
@@ -467,7 +467,7 @@ final class ProfileController {
         }
     }
 
-    /// 走り終えていない処理の数。閉じたあとに何も起きないことを、テストが確かめるのに使う。
+    /// 完了していないタスクの数。画面を閉じたあとに何も起きないことをテストで確認するために使う。
     var runningTaskCount: Int { tasks.runningCount }
 
     private func updateHeader() {
@@ -507,12 +507,12 @@ final class ProfileController {
         viewController?.headerDidChangeSize()
     }
 
-    /// - Parameter replacing: タイムラインを切り替えた。タブを選択した場所に残し、その下の中身だけを差し替える。
-    /// - Parameter cause: 並びを変える原因。使う人の操作の結果なら、消える行を閉じる動きで消す。
+    /// - Parameter replacing: タイムラインを切り替えたかどうか。タブを選択した位置に残し、その下の中身だけを差し替える。
+    /// - Parameter cause: 並びを変える原因。ユーザー操作の結果なら、消える行を閉じるアニメーションで消す。
     private func showEntries(replacing: Bool = false, cause: TimelineChangeCause) {
         // 固定された投稿の棚とその下のタブは、タイムラインと一緒に出す。棚はタブより上にあるので、どちらのタブでも出す。
         let isRevealed = listReveal == .revealed
-        // 一度出したら隠し直さない。最初のタイムラインを読めなかったときは、タイムラインより先にタブを出している（`showListFailure`）。
+        // 一度表示したら非表示に戻さない。最初のタイムラインを読めなかったときは、タイムラインより先にタブを出している（`showListFailure`）。
         let changesSections = isRevealed && header.setSectionsRevealed(true)
         let changesPinned = showPinned()
         let changesFeatured = header.setFeatured(
@@ -592,7 +592,7 @@ final class ProfileController {
         onEditUserDisplay?(store.account)
     }
 
-    /// 開いているユーザーのユーザーのメニューを出すボタン。並びの設定を開いている間に変えても反映するよう、選択するたびに組む。
+    /// 開いているユーザーのメニューを出すボタン。表示中に並びの設定を変更しても反映されるよう、選択するたびにメニューを組み立てる。
     private func makeUserMenuItem() -> UIBarButtonItem {
         let item = UIBarButtonItem(image: UIImage(systemName: "ellipsis"))
         item.accessibilityLabel = ProfileTexts.userMenu
@@ -622,7 +622,7 @@ final class ProfileController {
             .filteringAltText(ignoresUseless: settings.ignoresUselessAltText)
     }
 
-    /// アバターかヘッダー画像のメディアのメニュー。投稿がないため「投稿」は出さない。
+    /// アバターまたはヘッダー画像のメディアメニュー。投稿がないため「投稿」は出さない。
     private func imageMenu(_ image: ProfileImage, groups: MenuLayout<MediaMenuItem>.Groups?) -> BuiltMenu<MediaMenuCommand>? {
         guard let attachment = attachment(of: image), let source = header.viewerSource(for: image) else { return nil }
         let target = TimelineViewController.MediaMenuTarget(attachment: attachment, source: source) { [weak self] in
@@ -850,7 +850,7 @@ final class ProfileController {
             do {
                 try await controller.store.reloadAccount()
             } catch {
-                // フォローは済んでいて、数が古いままなのはサーバーの反映が遅れたときと見分けがつかないため、知らせずに記録だけ残す。
+                // フォローは済んでいて、数が古いままなのはサーバーの反映が遅れたときと見分けがつかないため、通知せずログだけ残す。
                 controller.logger.error("account reload after follow change failed: \(SciaLog.describe(error), privacy: .public)")
             }
         }
@@ -861,7 +861,7 @@ final class ProfileController {
 extension ProfileController: SessionStatusList {}
 
 extension ProfileController {
-    /// プロフィールの画面の、読む外観の項目（docs/appearance.mdの「設定の画面の作り方」）。
+    /// プロフィール画面で参照する外観の設定項目（docs/appearance.mdの「設定の画面の作り方」）。
     var reads: ProfileAppearance {
         ProfileAppearance(AppearanceSource(settings: settings))
     }

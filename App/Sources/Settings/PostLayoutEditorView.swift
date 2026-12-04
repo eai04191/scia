@@ -62,7 +62,7 @@ struct PostLayoutSamplePicker: View {
     }
 }
 
-/// 見本の要素の行の、押されている状態の描き方。メニューの行と同じく、地を薄く付ける。
+/// 見本の要素の行における、押されている状態の描画方法。メニューの行と同じく、薄い背景色を付ける。
 private struct SampleRowButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -76,7 +76,7 @@ nonisolated protocol LayoutEditorKind: SendableMetatype {
     /// 部品の行と、部品に結び付かない分類の行が開く画面。
     associatedtype Page: Hashable & Sendable
     static func title(of part: Part) -> String
-    /// 部品の外観の項目を並べた画面。変えた項目があれば、部品の行に点を添える。
+    /// 部品の外観の項目を並べた画面。変えた項目があれば、部品の行に変更済みインジケーターを添える。
     static func page(of part: Part) -> Page
     static func title(of page: Page) -> String
     /// 部品の行と分類の行が開く画面を、`scia://`で開く先。
@@ -242,7 +242,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
 
     private var tree: Tree
     private let mode: Mode
-    /// トップの画面の部品の行のスイッチ。並べ直しても同じスイッチを使い、切り替えたスイッチの動きを途中で替えない。
+    /// トップの画面の部品の行のスイッチ。並べ直しても同じスイッチを使い、切り替えたスイッチのアニメーションを途中で中断しない。
     private var switchViews: [Part: UISwitch] = [:]
     private var switches: [Part: Tree.PartSwitch] = [:]
     /// 閉じたコンテナ。並べ直しても閉じたままにする。
@@ -425,7 +425,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
             configureSwitchRow(cell, content: content, for: id)
             return
         }
-        // コンテナの行は、文字を小さく薄くして、部品の行と見分ける。アイコンで見分けると、深い段ほど名前の幅が足りなくなるため。
+        // コンテナの行は、文字を小さく薄くして、部品の行と見分ける。アイコンで見分けると、階層が深くなるほど名前の幅が足りなくなるため。
         if let box = item.box {
             let font = UIFont.preferredFont(forTextStyle: .subheadline)
             content.textProperties.font = font
@@ -678,7 +678,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
         cell.accessories = accessories
     }
 
-    /// 既定から変えた項目があることを示す点。SwiftUIの行の点（`ModifiedIndicator`）と同じ大きさと色にする。
+    /// 既定から変えた項目があることを示すインジケーター。SwiftUIの行の`ModifiedIndicator`と同じ大きさと色にする。
     private static func modifiedAccessory() -> UICellAccessory {
         let side = ModifiedIndicator.diameter
         let dot = UIView(frame: CGRect(x: 0, y: 0, width: side, height: side))
@@ -787,7 +787,7 @@ final class LayoutTreeViewController<Kind: LayoutEditorKind>: UIViewController, 
         })
     }
 
-    /// `font`と同じ大きさと太さの、数字を等幅にした書体。
+    /// `font`と同じサイズとウェイトで、数字を等幅にしたフォント。
     static func monospacedDigits(_ font: UIFont) -> UIFont {
         UIFont(descriptor: font.fontDescriptor.addingAttributes([
             .featureSettings: [[UIFontDescriptor.FeatureKey.type: kNumberSpacingType, UIFontDescriptor.FeatureKey.selector: kMonospacedNumbersSelector]],

@@ -11,7 +11,7 @@ struct MenuLayoutSettingsView<Item: MenuItemKind & MenuItemPresentable>: View {
     var favouriteIcon: FavouriteIcon = .star
     /// 項目のアイコンの代わりに出す画像。タブに置いたプロフィールのその人のアバター。nilなら項目のアイコンを出す。
     var image: (Item) -> UIImage? = { _ in nil }
-    /// `image`の返す画像が変わるたびに変わる値。変わったら行を再描画する。読んだ値の変化をSwiftUIが追えるよう、描くときに読む。
+    /// `image`の返す画像が変わるたびに更新されるリビジョン値。変化したら行を再描画する。参照する値の変化をSwiftUIが追跡できるよう、描画時に参照する。
     var imageRevision: () -> Int = { 0 }
     /// 並びの下に、並びとは別に置くスイッチ。
     var options: [MenuLayoutOption] = []
@@ -45,7 +45,7 @@ struct MenuLayoutItemDeletion<Item> {
 }
 
 /// 並びの画面に、並びとは別に置くスイッチ。1つずつ欄を分け、欄の下に説明を添える。
-/// スイッチの表示は行を作るときに読む。同じ画面を別のウインドウでも開いて片方で切り替えると、もう片方は開き直すまで前の表示のまま残る。
+/// スイッチの表示は行を作るときに読む。同じ画面を別のウィンドウでも開いて片方で切り替えると、もう片方は開き直すまで前の表示のまま残る。
 /// ウィンドウを並べられるMacとiPadでしか起きず、並びの行のように別のウィンドウの変更を受けて再描画する作りを足す手間に見合わないため、扱わない。
 struct MenuLayoutOption {
     let title: String
@@ -75,7 +75,7 @@ private struct MenuLayoutList<Item: MenuItemKind & MenuItemPresentable>: UIViewC
     }
 }
 
-/// 汎用のクラスは、拡張でObjective-Cのプロトコルに準拠できないため、delegateのメソッドも本体に置く。
+/// ジェネリッククラスは拡張でObjective-Cのプロトコルに準拠できないため、delegateのメソッドも本体に置く。
 final class MenuLayoutViewController<Item: MenuItemKind & MenuItemPresentable>: UIViewController, UICollectionViewDelegate {
     var onChange: (MenuLayout<Item>) -> Void
     /// 「最初の並びに戻す」で呼ぶ。戻した並びは`update(_:)`で届く。nilなら、既定の並びを書く。
@@ -123,8 +123,8 @@ final class MenuLayoutViewController<Item: MenuItemKind & MenuItemPresentable>: 
     private let options: [MenuLayoutOption]
     private let actions: [MenuLayoutAction]
     private let itemDeletion: MenuLayoutItemDeletion<Item>?
-    /// スワイプで削除を頼んだ項目。並びから外れて届いたら、残る行はそのままにして、行を動きで閉じる。使う人の操作で消えるため。
-    /// 確かめる画面で取りやめても残るが、その項目がほかの経路で外れて届いたときに、行が動いて閉じるだけで済む。
+    /// スワイプで削除を要求した項目。並びから外れた状態で届いたら、残る行はそのままにして、該当行をアニメーション付きで閉じる。ユーザーの操作で消えるため。
+    /// 確認画面でキャンセルしても残るが、その項目がほかの経路で除外されて届いたときに、アニメーション付きで閉じるだけで済む。
     private var deletionRequests: Set<Item> = []
     /// 行を、つまみのドラッグではなく、上下のボタンと右クリックのメニューで動かす。
     /// MacのDesigned for iPadでは、一覧の並べ替えのドラッグがボタンを離しても終わらず、持ち上げた行が浮いたまま残る。
@@ -200,7 +200,7 @@ final class MenuLayoutViewController<Item: MenuItemKind & MenuItemPresentable>: 
         }).tokens
     }
 
-    /// 項目の削除を頼む。並びから外すのは、画面を作る側が行う。
+    /// 項目の削除を要求する。並びから除外する処理は、画面を作る側が行う。
     func requestDeletion(of item: Item) {
         guard let itemDeletion else { return }
         deletionRequests.insert(item)
@@ -262,7 +262,7 @@ final class MenuLayoutViewController<Item: MenuItemKind & MenuItemPresentable>: 
             guard let self, let index = rowIndex(at: indexPath) else { return nil }
             let element = rows[index].element
             if case .item(let item, _) = element, let itemDeletion, itemDeletion.canDelete(item) {
-                // 消すのは確かめてサーバーが受け付けてからなので、スワイプした行はいったん戻す。外れた並びが届いたら、行を動きで閉じる。
+                // 確認後にサーバーが削除を受け付けてから反映するため、スワイプした行はいったん戻す。除外された並びが届いたら、アニメーション付きで行を閉じる。
                 let delete = UIContextualAction(style: .destructive, title: SettingsTexts.delete) { [weak self] _, _, completion in
                     self?.requestDeletion(of: item)
                     completion(false)
@@ -446,7 +446,7 @@ final class MenuLayoutViewController<Item: MenuItemKind & MenuItemPresentable>: 
             break
         case .unavailable:
             // 新しいバージョンが足した項目。動かせるが、表示を切り替えたり消したりはできない（docs/settings-storage.md）。
-            // ほかの項目と名前の頭をそろえるため、アイコンの列に、何の項目か分からないことを表すアイコンを置く。
+            // ほかの項目と名前の先頭を揃えるため、アイコンの列に、不明な項目を表すアイコンを置く。
             var content = UIListContentConfiguration.subtitleCell()
             content.text = SettingsTexts.unavailableItem
             content.textProperties.color = .secondaryLabel
@@ -457,7 +457,7 @@ final class MenuLayoutViewController<Item: MenuItemKind & MenuItemPresentable>: 
         }
     }
 
-    /// 行を動かす部品。ふだんはドラッグするつまみで、ボタンで動かすときは上と下のボタン。端の行では、動けない向きのボタンを無効にする。
+    /// 行を移動するコントロール。通常はドラッグ用の並べ替えハンドルで、ボタンで動かすときは上下のボタンを置く。端の行では、動けない方向のボタンを無効にする。
     private func moveAccessory(for row: Row, in cell: UICollectionViewListCell) -> UICellAccessory {
         guard movesWithButtons else { return .reorder(displayed: .always, options: .init(showsVerticalSeparator: false)) }
         let buttons = MenuLayoutMoveButtons(rowID: row.id, side: moveButtonSide) { [weak self, id = row.id] move in self?.moveRow(id: id, move) }
@@ -482,7 +482,7 @@ final class MenuLayoutViewController<Item: MenuItemKind & MenuItemPresentable>: 
         rows.firstIndex { $0.id == id }.flatMap { move.destination(from: $0, count: movableRowCount) } != nil
     }
 
-    /// 上下のボタンの1辺。選択しやすさは、ほかの行のアクセサリーに合わせる。
+    /// 上下のボタンの1辺のサイズ。ヒット領域の大きさは、ほかの行のアクセサリーに合わせる。
     private let moveButtonSide: CGFloat = 36
 
     /// 動かせる行の数。境目の後ろのセクションを出さない並びでは、境目より後ろへ動かすと画面から消えるため、境目の前だけを数える。
@@ -498,9 +498,9 @@ final class MenuLayoutViewController<Item: MenuItemKind & MenuItemPresentable>: 
         applySnapshot(animated: !UIAccessibility.isReduceMotionEnabled) { [weak self] in self?.refreshDependentRows() }
     }
 
-    /// 表示のスイッチの入り切りと切り替えられるか、上下のボタンが有効かは、表示を切り替えたり、行を動かしたり足したり消したりするたびに変わるので、見えている行の分を変える。
-    /// 行を再描画すると、スイッチとボタンが作り直されて、入れ替わる動きが右端に出るため、有効かどうかだけを変える。
-    /// 動かしている最中のセルは取り出せないので、並びを当て終えてから呼ぶ。
+    /// 表示スイッチのON/OFF・有効状態と上下ボタンの有効状態は、表示を切り替えたり行を移動・追加・削除したりするたびに変わるため、表示中の行を更新する。
+    /// セルを再描画すると、スイッチとボタンが作り直されて入れ替わるアニメーションが右端に出るため、状態だけを更新する。
+    /// ドラッグ移動中のセルは取得できないため、並びの適用完了後に呼ぶ。
     private func refreshRowControls() {
         for row in rows where row.element != .more {
             guard let indexPath = dataSource?.indexPath(for: .row(row.id)),
@@ -543,12 +543,12 @@ final class MenuLayoutViewController<Item: MenuItemKind & MenuItemPresentable>: 
         }
     }
 
-    /// 横並びのインデントと行どうしの線は、ほかの行の並びや表示で変わるため、並びが変わるたびに再描画する。
-    /// 線は、すべての行に大きさを測り直させて引き直す。並べ替えている間、リストは途中の並びの位置で線の出方を聞くが、`rows`は指を離すまで元の並びなので、ほかの行の出方で引いてしまう。
-    /// 区切り線の行が動くと、その行は前後とも上下に線を引かないままなのに、下の行の出方で線を引いて残るため、出方が変わった行に絞らない。
-    /// レイアウトを無効にすると、無効にする行を絞っても画面の外の行の測った高さが見積もりの高さに戻ってリストの高さが縮み、
-    /// 下のほうまでスクロールしていると、指を離した直後に持ち上げていた行が離れた位置に描かれ、そこから跳ねて戻るため、行に測り直させる。
-    /// 画面の外の行はセルがなく測り直させられないので、画面に入るときに測り直させる。
+    /// 横並びのインデントと行どうしの境界線は、ほかの行の並びや表示で変わるため、並びが変わるたびに更新する。
+    /// 境界線は、すべての行にサイズを再計算させて引き直す。並べ替え中、リストは仮位置のIndexPathで線の有無を問い合わせるが、`rows`はドロップするまで元の並びのため、誤った行の判定で引かれてしまう。
+    /// 区切り線の行が動くと、その行は前後とも上下に線を引かないままなのに、下の行の判定で線を引いて残ることがあるため、対象行を絞り込まない。
+    /// レイアウトを無効化（invalidateLayout）すると、対象行を絞っても画面外の行の計測済み高さが見積もりの高さに戻ってリスト全体の高さが縮み、
+    /// 下のほうまでスクロールしているとドロップ直後に持ち上げていた行が離れた位置に描かれてから戻るため、セル単位でサイズを再計算させる。
+    /// 画面外の行はセルが存在しないため、画面に表示されるタイミングで再計算させる。
     private func refreshDependentRows() {
         refreshRowGroups()
         for row in rows where row.element != .more {
@@ -857,7 +857,7 @@ private final class MenuLayoutMoveButtons: UIStackView {
         }
         super.init(frame: .zero)
         buttons.forEach { addArrangedSubview($0.1) }
-        // アクセサリーは、置くビューの大きさを自動レイアウトから求めず、既定では決まった幅しか場所を取らないので、大きさを付けて、その幅で場所を取らせる。
+        // カスタムアクセサリーはAuto Layoutからサイズを求めず既定幅しか領域を取らないため、明示的にサイズを指定してその幅を確保させる。
         frame.size = CGSize(width: side * CGFloat(buttons.count), height: side)
     }
 

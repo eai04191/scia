@@ -11,7 +11,7 @@ import VisionKit
 @MainActor
 @Suite(.scratch, .serialized, .failureState)
 struct MediaViewerControllerTests {
-    /// アプリ全体のアプリ内通知。ハーネスのウインドウに重ねた列と、落とす処理の両方に渡す。
+    /// アプリ全体のアプリ内通知。ハーネスのウィンドウに重ねた通知列と、ダウンロード処理の両方に渡す。
     private let notices = NoticeCenter()
     /// メニューの並びなどを、テストを走らせる端末のアプリの設定に左右させないよう、テストごとの保存先を使う。
     private let settings: AppSettings
@@ -33,7 +33,7 @@ struct MediaViewerControllerTests {
         MediaAttachment(id: id, type: .image, url: url, previewUrl: nil)
     }
 
-    /// 開いている間は、違和感レポートに表示中の画像の倍率と取得元が残る。画像が極端に小さく出る不具合の調べに使う。
+    /// 開いている間は、違和感レポートに表示中の画像の倍率と取得元が残る。画像が極端に小さく表示される不具合の調査に使う。
     @Test func stateDumpIncludesZoomOfCurrentImage() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -41,7 +41,7 @@ struct MediaViewerControllerTests {
         try await harness.viewController.presentForTesting(viewer)
         defer { viewer.dismiss(animated: false) }
 
-        // 登録簿はアプリ全体で1つで、並べて走るほかのテストのビューアも載っているため、このビューアのものを探す。
+        // 登録先はアプリ全体で1つで、並列に走るほかのテストのビューアも登録されているため、このビューアのものを探す。
         let dump = viewer.stateDump()
         #expect(AppDependencies.stateDumps.dumpAll().contains { $0.name == "mediaViewer" && $0.text == dump })
         #expect(dump.contains("imageSource: none"))
@@ -78,8 +78,8 @@ struct MediaViewerControllerTests {
         }.pngData())
     }
 
-    /// 元の画像を読み込むビューアを、タイムラインの上に開いて出し終えるまで待つ。共有や保存で元のファイルが整理で消えていたときは、`download`で落とし直す。
-    /// - Parameter arrival: 開くまで元の画像を届けない。届く前の状態を確かめるテストは、閉じた門を渡して自分で開く。
+    /// 元の画像を読み込むビューアを、タイムラインの上に開いて表示し終えるまで待つ。共有や保存時に元のファイルがキャッシュから消えていたときは、`download`でダウンロードし直す。
+    /// - Parameter arrival: 開くまで元の画像を届けない。届く前の状態を確かめるテストは、閉じたGateを渡して自分で開く。
     private func presentLoadingViewer(
         on harness: TimelineHarness,
         data: Data,
@@ -157,7 +157,7 @@ struct MediaViewerControllerTests {
         #expect(try #require(menuAction("写真に保存", in: viewer)).attributes.isEmpty)
     }
 
-    /// 写真には元のファイルのコピーを、形式と名前を変えずに渡し、済んだらメニューボタンの下で知らせる。
+    /// 写真アプリには元のファイルのコピーを形式と名前を変えずに渡し、完了したらメニューボタンの下にチップを出して通知する。
     @Test func savingToPhotosPassesOriginalFileAndShowsChip() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -178,7 +178,7 @@ struct MediaViewerControllerTests {
         #expect(try Data(contentsOf: file) == data)
     }
 
-    /// 開いている間に元のファイルが整理で消えていても、保存を選べば落とし直して保存する。選べるのに失敗しないようにするため。
+    /// 開いている間に元のファイルがキャッシュから消えていても、保存を選べばダウンロードし直して保存する。選択できるのに失敗するのを防ぐため。
     @Test func savingRefetchesOriginalRemovedFromCache() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -251,7 +251,7 @@ struct MediaViewerControllerTests {
         #expect((order.firstIndex(of: harness.overlay) ?? 0) < (order.firstIndex(of: sheetContainer) ?? 0))
     }
 
-    /// 写真への追加が許可されていなければ、知らせる表示ではなくアラートで理由を出し、設定へ案内する。
+    /// 写真への追加が許可されていなければ、チップではなくアラートで理由を表示し、設定へ案内する。
     @Test func savingWithoutPermissionOffersSettings() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -297,8 +297,8 @@ struct MediaViewerControllerTests {
         return viewer
     }
 
-    /// 投稿欄から開いたとき、代替テキストが空でも帯に「代替テキストを追加」と出し、選択するとキーボードの上の入力欄で書き始める。
-    /// 書き終えた値は投稿欄に渡し、届く前から帯に出す。
+    /// 投稿欄から開いたとき、代替テキストが空でも下部のキャプションに「代替テキストを追加」と表示し、選択するとキーボードの上の入力欄で編集を始める。
+    /// 入力した値は投稿欄に渡し、反映が届く前からキャプションに表示する。
     @Test func draftCaptionStartsEditingDescription() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -310,7 +310,7 @@ struct MediaViewerControllerTests {
         #expect(viewer.captionView.accessibilityLabel == "代替テキストを追加")
         #expect(viewer.captionView.accessibilityActivate())
         #expect(viewer.isEditingDescription)
-        // 帯を薄くして消し、入力欄を0からフェードインさせる。1コマで入れ替えない。
+        // キャプションをフェードアウトさせ、入力欄を不透明度0からフェードインさせる。1フレームで入れ替えない。
         #expect(!viewer.descriptionEditor.isHidden && viewer.descriptionEditor.alpha == 1)
         #expect(!viewer.captionView.isHidden && viewer.captionView.alpha == 0)
 
@@ -321,12 +321,12 @@ struct MediaViewerControllerTests {
         #expect(actions.commits.map(\.text) == ["黒猫"])
         #expect(actions.commits.map(\.id) == ["a"])
         #expect(viewer.captionView.accessibilityLabel == "黒猫")
-        // 入力欄は薄くしてから隠し、帯はフェードインさせる。
+        // 入力欄はフェードアウトさせてから隠し、キャプションはフェードインさせる。
         #expect(!viewer.descriptionEditor.isHidden && viewer.descriptionEditor.alpha == 0)
         #expect(!viewer.captionView.isHidden && viewer.captionView.alpha == 1)
     }
 
-    /// 残りの文字数を出し始める数と入力欄の最大の行数は、投稿欄から渡した値を使う。
+    /// 残り文字数を表示し始めるしきい値と入力欄の最大行数は、投稿欄から渡した値を使う。
     @Test func draftEditingUsesGivenEditorTuning() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -395,7 +395,7 @@ struct MediaViewerControllerTests {
         try await waitUntil { harness.viewController.presentedViewController == nil }
     }
 
-    /// アップロードの状態は上の中央に出たままのチップで出し、開いている間に変わったら再描画する。失敗したときだけ選択でき、理由を出す操作を投稿欄に頼む。
+    /// アップロードの状態は上部中央に常駐するチップで表示し、開いている間に変化したら再描画する。失敗したときだけ選択でき、エラー理由を表示する操作を投稿欄に依頼する。
     @Test func draftStatusFollowsUpdates() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -403,7 +403,7 @@ struct MediaViewerControllerTests {
         let viewer = try await presentDraftViewer(on: harness, items: [draftItem("a", status: .uploading)], actions: actions)
         defer { viewer.dismiss(animated: false) }
 
-        // この画面だけのチップは、ビューアが画面に載ってからチップの列に差し出す。
+        // この画面だけのチップは、ビューアが画面に載ってからチップの列に表示する。
         try await waitUntil { viewer.noticeStack?.chips.first != nil }
         let uploading = try #require(viewer.noticeStack?.chips.first)
         #expect(viewer.noticeStack?.persistentNotice?.text == "アップロード中")
@@ -422,7 +422,7 @@ struct MediaViewerControllerTests {
         #expect(viewer.captionView.accessibilityLabel == "猫")
     }
 
-    /// 書いている間は、画像を入力欄より上の範囲に収まるまで縮め、その範囲の中央に置く。上はボタンと重ねてよいので画面の上端から数える。
+    /// 編集している間は、画像を入力欄より上の範囲に収まるまで縮小し、その範囲の中央に置く。上はボタンと重ねてよいので画面の上端から数える。
     @Test(arguments: [
         CGRect(x: 0, y: 200, width: 400, height: 225),  // 横長
         CGRect(x: 0, y: 112, width: 400, height: 400),  // 正方形
@@ -441,13 +441,13 @@ struct MediaViewerControllerTests {
         #expect(moved.minY >= available.minY - 0.5 && moved.maxY <= available.maxY + 0.5)
         #expect(abs(moved.midX - available.midX) < 0.5 && abs(moved.midY - available.midY) < 0.5)
         #expect(moved.width <= content.width + 0.5)
-        // 縮めるなら、どちらかの辺が範囲いっぱいになるまでにとどめる。
+        // 縮小するなら、どちらかの辺が範囲いっぱいになるまでにとどめる。
         if moved.width < content.width - 0.5 {
             #expect(abs(moved.width - available.width) < 0.5 || abs(moved.height - available.height) < 0.5)
         }
     }
 
-    /// 拡大して画面からはみ出していれば、見えている部分（画面いっぱい）を収める。はみ出した画像全体に合わせて縮めすぎない。
+    /// 拡大して画面からはみ出していれば、見えている部分（画面いっぱい）を収める。はみ出した画像全体に合わせて縮小しすぎない。
     @Test func editingTransformFitsVisiblePartOfZoomedContent() {
         let bounds = CGRect(x: 0, y: 0, width: 400, height: 800)
         let available = CGRect(x: 0, y: 0, width: 400, height: 400)
@@ -474,7 +474,7 @@ struct MediaViewerControllerTests {
         #expect(viewer.currentItem.kind == .video)
     }
 
-    /// 投稿欄で動画をGIFとして送るよう切り替えたら、同じ再生のページでも作り直し、GIFのくり返す再生にする。戻したら動画のページに戻す。
+    /// 投稿欄で動画をGIFとして送るよう切り替えたら、同じプレイヤーのページでも作り直し、GIFのループ再生にする。戻したら動画のページに戻す。
     @Test func pageIsRebuiltWhenVideoIsSwitchedToGIF() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -580,8 +580,8 @@ struct MediaViewerControllerTests {
         #expect(page.contextMenuInteraction(interaction, configurationForMenuAtLocation: center) != nil)
     }
 
-    /// ボタンと説明を隠したまま、まだ作っていない動画のページへ移ったら、作った時点で再生の操作の部品も隠す。
-    /// 隠している間は部品の上でもタッチを受けず、下の動画のタップに渡す。
+    /// ボタンと説明を隠したまま、まだ作っていない動画のページへ移ったら、作った時点で再生コントロールも隠す。
+    /// 隠している間はコントロールの上でもタッチを受けず、下の動画のタップに通す。
     @Test func videoControlsStartHiddenWhenChromeIsHidden() throws {
         let file = LocalMediaFile(url: URL(filePath: "/tmp/v.mov"), mimeType: "video/quicktime", kind: .video)
         let page = PlayerPageController(item: MediaViewerItem(id: "v", kind: .video, description: "", file: file, thumbnail: nil, status: .ready))
@@ -598,7 +598,7 @@ struct MediaViewerControllerTests {
     }
 
     /// 投稿欄で動画を書き出し終えたら、開いているページも書き出したファイルに替え、投稿される中身を確かめられるようにする。
-    /// プレイヤーは作り直さず、再生する項目だけを替える。表示中に`AVPlayerViewController`のプレイヤーを作り直すと、映像を描かなくなるため。
+    /// プレイヤーは作り直さず、再生する項目だけを替える。表示中に`AVPlayerViewController`のプレイヤーを作り直すと、映像が描画されなくなるため。
     /// GIFとして送る動画も、音声を除き終えたら同じく替える。
     @Test(arguments: [MediaAttachment.Kind.video, .gifv])
     func playerSwitchesToTheExportedFile(kind: MediaAttachment.Kind) throws {
@@ -625,7 +625,7 @@ struct MediaViewerControllerTests {
         #expect(page.view.gestureRecognizers?.contains { $0 is UILongPressGestureRecognizer } == true)
     }
 
-    /// 再生していて部品を出しているときだけ自動で隠す。止めている間、シークバーを動かしたりメニューを開いたりしている間、VoiceOverが動いている間は隠さない。
+    /// 再生中でコントロールを表示しているときだけ自動で隠す。一時停止中、シークバーの操作中、メニュー表示中、VoiceOverの動作中は隠さない。
     @Test func videoControlsHideAutomaticallyOnlyWhilePlayingWithoutVoiceOver() {
         #expect(PlayerPageController.hidesAutomatically(isPlaying: true, isShown: true, isInteracting: false, isVoiceOverRunning: false))
         #expect(!PlayerPageController.hidesAutomatically(isPlaying: true, isShown: true, isInteracting: false, isVoiceOverRunning: true))
@@ -652,7 +652,7 @@ struct MediaViewerControllerTests {
         #expect(current - backward >= Double.pi)
     }
 
-    /// ループ再生は、その動画を見ている間だけ切り替える。最初は切っていて、入れたらメニューにチェックマークを付け、最後まで再生したら先頭から続ける。
+    /// ループ再生は、その動画を見ている間だけ切り替える。初期状態はオフで、オンにしたらメニューにチェックマークを付け、最後まで再生したら先頭から繰り返す。
     @Test func loopPlaybackTogglesPerVideo() throws {
         let file = LocalMediaFile(url: URL(filePath: "/tmp/v.mov"), mimeType: "video/quicktime", kind: .video)
         let page = PlayerPageController(item: MediaViewerItem(id: "v", kind: .video, description: "", file: file, thumbnail: nil, status: .ready))
@@ -683,10 +683,10 @@ struct MediaViewerControllerTests {
         #expect(page.player?.actionAtItemEnd == .pause)
     }
 
-    /// 動画とGIFは、最初のコマを描いたら、ピンチで拡大できる。拡大している間は、下へのスワイプで閉じず、映像の枠は拡大した大きさになる。
+    /// 動画とGIFは、最初のフレームを描画したら、ピンチで拡大できる。拡大している間は下へのスワイプで閉じず、映像のフレームは拡大した大きさになる。
     @Test(arguments: [MediaAttachment.Kind.video, .gifv])
     func playerZoomsAfterFirstFrame(kind: MediaAttachment.Kind) throws {
-        // 手元のファイルを読み込み終える前の添付にして、最初のコマを待っている状態から始める。
+        // ローカルのファイルを読み込み終える前の添付にして、最初のフレームを待っている状態から始める。
         let thumbnail = UIGraphicsImageRenderer(size: CGSize(width: 160, height: 80)).image { _ in }
         let page = PlayerPageController(item: MediaViewerItem(id: "v", kind: kind, description: "", file: nil, thumbnail: thumbnail, status: .ready))
         page.loadViewIfNeeded()
@@ -694,7 +694,7 @@ struct MediaViewerControllerTests {
         page.view.layoutIfNeeded()
         let fitted = CGRect(x: 0, y: 240, width: 320, height: 160)
         #expect(page.contentFrame == fitted)
-        // 描く前は、下のサムネイルが拡大に付いてこないので、拡大させない。
+        // 描画前は、下のサムネイルが拡大に追従しないため、拡大させない。
         #expect(page.zoomScroll.maximumZoomScale == 1)
 
         page.displayDidBecomeReady()
@@ -719,12 +719,12 @@ struct MediaViewerControllerTests {
         #expect(page.zoomScroll.maximumZoomScale == 1)
     }
 
-    /// 動画とGIFは、最初のコマを描けるまでサムネイルを出し、黒い背景だけにしない。少し待っても描けなければ、読み込み中のインジケーターを回す。
-    /// 描けたら、サムネイルを外してインジケーターを止める。
+    /// 動画とGIFは、最初のフレームを描画できるまでサムネイルを表示し、黒い背景だけにしない。少し待っても描画できなければ、読み込み中のインジケーターを回す。
+    /// 描画できたら、サムネイルを外してインジケーターを止める。
     @Test(arguments: [MediaAttachment.Kind.video, .gifv])
     func posterAndLoadingIndicatorUntilFirstFrame(kind: MediaAttachment.Kind) async throws {
         let clock = TestClock()
-        // 手元のファイルを読み込み終える前のページ。プレイヤーを作らないので、映像を描かずに待ち続ける。
+        // ローカルのファイルを読み込み終える前のページ。プレイヤーを作らないため、映像を描画せずに待ち続ける。
         let page = PlayerPageController(item: MediaViewerItem(id: "v", kind: kind, description: "", file: nil, thumbnail: nil, status: .ready), preview: UIImage(systemName: "photo"))
         page.clock = clock
         page.loadingIndicatorDelay = 0.5
@@ -744,7 +744,7 @@ struct MediaViewerControllerTests {
         #expect(!page.isShowingLoadingIndicator)
     }
 
-    /// 描く前に最初のコマが届けば、インジケーターは回さない。
+    /// 待機時間内に最初のフレームが届けば、インジケーターは回さない。
     @Test func loadingIndicatorIsNotShownWhenFirstFrameArrivesInTime() async throws {
         let clock = TestClock()
         let page = PlayerPageController(item: MediaViewerItem(id: "g", kind: .gifv, description: "", file: nil, thumbnail: nil, status: .ready), preview: UIImage(systemName: "photo"))
@@ -764,7 +764,7 @@ struct MediaViewerControllerTests {
         let missing = LocalMediaFile(url: URL(filePath: "/tmp/scia-missing-\(UUID().uuidString).mp4"), mimeType: "video/mp4", kind: .gifv)
         let page = PlayerPageController(item: MediaViewerItem(id: "g", kind: .gifv, description: "", file: missing, thumbnail: nil, status: .ready), preview: UIImage(systemName: "photo"))
         page.clock = clock
-        // 操作の部品を出している間は、読み込み中や失敗の表示を隠すので、部品を隠して見る。
+        // コントロールを表示している間は読み込み中や失敗の表示を隠すため、非表示にして確認する。
         page.setChromeHidden(true, animated: false)
         page.loadViewIfNeeded()
 
@@ -776,7 +776,7 @@ struct MediaViewerControllerTests {
         #expect(page.transitionOverlay != nil)
     }
 
-    /// 動画の操作の部品を出している間は、中央の再生のボタンと重ならないよう、インジケーターを隠す。
+    /// 動画のコントロールを表示している間は、中央の再生ボタンと重ならないよう、インジケーターを隠す。
     @Test func loadingIndicatorHidesWhileVideoControlsAreShown() async throws {
         let clock = TestClock()
         let page = PlayerPageController(item: MediaViewerItem(id: "v", kind: .video, description: "", file: nil, thumbnail: nil, status: .ready))
@@ -802,7 +802,7 @@ struct MediaViewerControllerTests {
         #expect(page.isShowingPoster)
     }
 
-    /// 動画の操作の部品を出している間は、中央の再生のボタンと重ならないよう、読み込めなかったことの表示も隠す。
+    /// 動画のコントロールを表示している間は、中央の再生ボタンと重ならないよう、読み込み失敗の表示も隠す。
     @Test func failureHidesWhileVideoControlsAreShown() {
         let page = PlayerPageController(item: MediaViewerItem(MediaAttachment(id: "1", type: .video, url: nil, previewUrl: nil)))
         page.setChromeHidden(true, animated: false)
@@ -815,13 +815,13 @@ struct MediaViewerControllerTests {
         #expect(page.shownFailure != nil)
     }
 
-    /// インジケーターを出している間に閉じ始めたら、ビューアが薄くして消せるよう、開閉で重ねる部品としてインジケーターを渡す。
+    /// インジケーターを表示している間に閉じ始めたら、ビューアがフェードアウトできるよう、トランジションオーバーレイとしてインジケーターを渡す。
     @Test func loadingIndicatorIsHandedToTransition() async throws {
         let clock = TestClock()
         let page = PlayerPageController(item: MediaViewerItem(id: "g", kind: .gifv, description: "", file: nil, thumbnail: nil, status: .ready))
         page.clock = clock
         page.loadingIndicatorDelay = 0
-        // 操作の部品を出している間は、読み込み中や失敗の表示を隠すので、部品を隠して見る。
+        // コントロールを表示している間は読み込み中や失敗の表示を隠すため、非表示にして確認する。
         page.setChromeHidden(true, animated: false)
         page.loadViewIfNeeded()
         #expect(page.transitionOverlay == nil)
@@ -836,7 +836,7 @@ struct MediaViewerControllerTests {
         let page = PlayerPageController(item: MediaViewerItem(MediaAttachment(id: "1", type: .gifv, url: missing, previewUrl: nil, remoteUrl: remote)))
         var opened: [URL] = []
         page.onOpenInBrowser = { opened.append($0) }
-        // 操作の部品を出している間は、読み込み中や失敗の表示を隠すので、部品を隠して見る。
+        // コントロールを表示している間は読み込み中や失敗の表示を隠すため、非表示にして確認する。
         page.setChromeHidden(true, animated: false)
         page.loadViewIfNeeded()
         try await waitUntil { page.shownFailure != nil }
@@ -851,7 +851,7 @@ struct MediaViewerControllerTests {
         let missing = LocalMediaFile(url: URL(filePath: "/tmp/scia-missing-\(UUID().uuidString).mp4"), mimeType: "video/mp4", kind: .gifv)
         let page = PlayerPageController(item: MediaViewerItem(id: "g", kind: .gifv, description: "", file: missing, thumbnail: nil, status: .ready))
         page.onOpenInBrowser = { _ in }
-        // 操作の部品を出している間は、読み込み中や失敗の表示を隠すので、部品を隠して見る。
+        // コントロールを表示している間は読み込み中や失敗の表示を隠すため、非表示にして確認する。
         page.setChromeHidden(true, animated: false)
         page.loadViewIfNeeded()
         try await waitUntil { page.shownFailure != nil }
@@ -870,7 +870,7 @@ struct MediaViewerControllerTests {
         #expect(page.offersBrowserFallback)
     }
 
-    /// 画像の失敗を出している間に閉じ始めたら、ビューアが薄くして消せるよう、開閉で重ねる部品として失敗の表示を渡す。
+    /// 画像の読み込み失敗を表示している間に閉じ始めたら、ビューアがフェードアウトできるよう、トランジションオーバーレイとして失敗表示を渡す。
     @Test func imageFailureIsHandedToTransition() async throws {
         let store = MediaImageStore<UIImage>(files: .temporary()) { _, _ in throw URLError(.notConnectedToInternet) }
         let attachment = MediaAttachment(id: "1", type: .image, url: URL(string: "https://x.example/original/1.png"), previewUrl: nil)
@@ -986,7 +986,7 @@ struct MediaViewerControllerTests {
         #expect(transport.requestedURLs == [proxy])
     }
 
-    /// 音声は最初のコマを待たないが、記録した読み先で読めなければ同じく問い合わせのページに戻す。
+    /// 音声は最初のフレームを待たないが、記録した読み先で読めなければ同じく問い合わせのページに戻す。
     @Test func failedRememberedAudioAsksAgain() async throws {
         let proxy = try #require(URL(string: "https://home.example/media_proxy/1/original"))
         let attachment = Self.unfetched(url: proxy)
@@ -1001,7 +1001,7 @@ struct MediaViewerControllerTests {
         #expect(memory.resolving(attachment, asksOrigin: false) == attachment)
     }
 
-    /// 投稿欄から開いた添付ファイルは、項目のIDが下書きのIDで、差し替えても当たらないため、問い合わせない。
+    /// 投稿欄から開いた添付ファイルは、項目のIDが下書き用で解決しても一致しないため、問い合わせない。
     @Test func draftAttachmentIsNotResolved() throws {
         let proxy = try #require(URL(string: "https://home.example/media_proxy/1/original"))
         let transport = HeadTransport([proxy: (200, "audio/mpeg")])
@@ -1021,7 +1021,7 @@ struct MediaViewerControllerTests {
         return view.subviews.lazy.compactMap { button(titled: title, in: $0) }.first
     }
 
-    /// 音声は映像を描かないので、最初のコマを待たない。
+    /// 音声は映像を描画しないため、最初のフレームを待たない。
     @Test func audioDoesNotWaitForFirstFrame() {
         let page = PlayerPageController(item: MediaViewerItem(id: "a", kind: .audio, description: "", file: nil, thumbnail: nil, status: .ready))
         page.loadViewIfNeeded()
@@ -1091,7 +1091,7 @@ struct MediaViewerControllerTests {
         MediaTransferCenter(operationStatus: operationStatus, notices: notices, downloads: downloads, photoSaver: photoSaver)
     }
 
-    /// 動画のビューアを、落とし方を差し替えてタイムラインの上に開く。
+    /// 動画のビューアを、ダウンロード処理を差し替えてタイムラインの上に開く。
     private func presentVideoViewer(
         on harness: TimelineHarness,
         type: MediaAttachment.Kind = .video,
@@ -1106,7 +1106,7 @@ struct MediaViewerControllerTests {
         return viewer
     }
 
-    /// 進み具合を半分まで伝え、`release`が開くまで落とし終えない。
+    /// 進捗を半分まで通知し、`release`が開くまでダウンロードを完了させない。
     private static func gatedDownload(_ data: Data, release: Gate) -> MediaDownloads.Download {
         { url, folder, onProgress in
             onProgress(0.5)
@@ -1118,7 +1118,7 @@ struct MediaViewerControllerTests {
         }
     }
 
-    /// 取り消されるまで落とし続ける。取り消されたら`stopped`を立てる。
+    /// キャンセルされるまでダウンロードし続ける。キャンセルされたら`stopped`を立てる。
     private static func endlessDownload(stopped: Flag) -> MediaDownloads.Download {
         { _, _, onProgress in
             onProgress(0.5)
@@ -1132,7 +1132,7 @@ struct MediaViewerControllerTests {
         }
     }
 
-    /// 動画は、保存を選んでから落とし、落としている間は進み具合を出す。落とし終えたら写真に渡して知らせる。
+    /// 動画は保存を選んでからダウンロードし、ダウンロード中は進捗を表示する。完了したら写真アプリに保存して通知する。
     @Test func savingVideoDownloadsItFirstAndShowsProgress() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -1156,7 +1156,7 @@ struct MediaViewerControllerTests {
         #expect(try Data(contentsOf: file) == data)
     }
 
-    /// 落としている途中のチップは選択すると止めるかを確かめ、確かめている間に落とし終えたら、確認を閉じて保存する。
+    /// ダウンロード中のチップを選択すると中止するか確認し、確認中にダウンロードが完了したら、確認アラートを閉じて保存する。
     @Test func tappingDownloadChipConfirmsStopAndClosesWhenDone() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -1188,7 +1188,7 @@ struct MediaViewerControllerTests {
         #expect(viewer.downloadProgressText == nil)
     }
 
-    /// 止めるかの確認が出る途中に落とせなかったら、確認を閉じて、失敗を数秒で消えるチップで知らせ、「最近の失敗」に残す。
+    /// 中止の確認アラートが出る途中にダウンロードに失敗したら、確認を閉じて失敗を一時的なチップで通知し、「最近の失敗」に残す。
     @Test func downloadFailureWhileConfirmationAppearsClosesItAndShowsChip() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -1215,7 +1215,7 @@ struct MediaViewerControllerTests {
         #expect(recent.activities.isEmpty)
     }
 
-    /// 落としている途中のものは「操作の状況」の「進行中」に並び、行から止めたら通信を止め、保存しない。
+    /// ダウンロード中の項目は「操作の状況」の「進行中」に並び、行から中止したら通信を止めて保存しない。
     @Test func stoppingFromOperationStatusStopsDownloadWithoutSaving() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -1237,14 +1237,14 @@ struct MediaViewerControllerTests {
         #expect(viewer.downloadProgressText == nil)
         #expect(recent.activities.isEmpty)
         try await waitUntil { stopped.isSet }
-        // 取り消しを受けて戻り切るまで待つ。戻ったあとは、保存もせず、チップも出さない。
+        // キャンセルを受けて終了するまで待つ。終了後は保存もせず、チップも出さない。
         try await waitUntil { transfers.transfers.runningCount == 0 }
         #expect(saved.files.isEmpty)
         #expect(viewer.statusChipText == nil)
         #expect(recent.failures.isEmpty)
     }
 
-    /// 全体の大きさが分からず進み具合が0のままのものは、「操作の状況」の「進行中」で、0%に止まった輪ではなく分からない進み具合として並ぶ。
+    /// 全体のサイズが分からず進捗が0のままの項目は、「操作の状況」の「進行中」で0%固定のリングではなく不定の進捗として並ぶ。
     @Test func downloadWithUnknownSizeIsListedWithoutFraction() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -1284,7 +1284,7 @@ struct MediaViewerControllerTests {
         #expect(viewer.currentIndex == index)
     }
 
-    /// 2つの動画を落とす。`gated`の名前のファイルは、`release`が開くまで落とし終えない。
+    /// 2つの動画をダウンロードする。`gated`に含まれる名前のファイルは、`release`が開くまでダウンロードを完了させない。
     private func makeTwoVideoViewer(
         on harness: TimelineHarness,
         gated: Set<String> = ["slow.mp4"],
@@ -1307,7 +1307,7 @@ struct MediaViewerControllerTests {
         return viewer
     }
 
-    /// 保存は並べて落とし、済んだ順に知らせる。チップには見ている添付ファイルのものを出し、ほかは件数で添える。
+    /// 保存は並列でダウンロードし、完了した順に通知する。チップには現在表示中の添付ファイルのものを出し、ほかは件数を添える。
     @Test func savesDownloadInParallelAndChipFollowsCurrentPage() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -1336,7 +1336,7 @@ struct MediaViewerControllerTests {
         try await waitUntil { viewer.downloadProgressText == nil }
     }
 
-    /// 見ている添付ファイルのものを落としている途中に、ほかのものも落としていれば、件数を添え、選択すると「操作の状況」の画面を開く。
+    /// 表示中の添付ファイルをダウンロードしている途中にほかのファイルもダウンロードしていれば、件数を添え、選択すると「操作の状況」画面を開く。
     @Test func chipWithOtherDownloadsOpensOperationStatus() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -1363,7 +1363,7 @@ struct MediaViewerControllerTests {
         #expect(opened.presenters.first === viewer)
     }
 
-    /// ビューアを閉じても保存のためのダウンロードは続け、済んだらタイムラインのチップの場所で、落としている途中のチップと入れ替えて知らせる。
+    /// ビューアを閉じても保存用のダウンロードは継続し、完了したらタイムラインのチップの位置でダウンロード中のチップと入れ替えて通知する。
     @Test func closingViewerKeepsSavingAndReportsOnTimeline() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -1389,7 +1389,7 @@ struct MediaViewerControllerTests {
         #expect(stack.persistentNotice == nil)
     }
 
-    /// 共有のために落としている途中でビューアを閉じたら止め、止めたことをタイムラインに数秒出す。保存のためのものは続ける。
+    /// 共有用のダウンロード中にビューアを閉じたら中止し、中止したことをタイムラインに数秒間表示する。保存用は継続する。
     @Test func closingViewerStopsSharingAndReportsOnTimeline() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -1430,9 +1430,9 @@ struct MediaViewerControllerTests {
         try await first.presentForTesting(second)
         // ほかのビューアでは、見ている添付ファイルのものではないため件数だけを出す。
         try await waitUntil { second.downloadProgressText == "ダウンロード中 1件" }
-        // 閉じ終えるまで待つ。閉じる途中に落とし終えると、閉じる途中の画面を出している最初のビューアの上には共有のシートを出せず、UIKitが捨てる。
+        // 閉じ終えるまで待つ。閉じる途中にダウンロードが終わると、閉じる途中の画面を出している最初のビューアの上には共有シートを出せず、UIKitが破棄する。
         try await second.dismissForTesting()
-        // 閉じたビューアで始めたものではないため、止めずに続ける。止めるなら、閉じる処理の中で落としている途中のものから外れている。
+        // 閉じたビューアで始めたものではないため、止めずに続ける。止めるなら、閉じる処理の中でダウンロード中のリストから外れている。
         #expect(first.downloadProgressText != nil)
         #expect(stack.transientNotice == nil)
 
@@ -1470,7 +1470,7 @@ struct MediaViewerControllerTests {
         #expect(chip.accessibilityHint == "理由を見られます。")
     }
 
-    /// 見ている添付ファイルを落とせなかったら、何ができなかったかだけを数秒で消えるチップで出し、選択すると理由を出す。
+    /// 表示中の添付ファイルをダウンロードできなかったら、失敗した内容だけを一時的なチップで出し、選択すると理由を表示する。
     @Test func downloadFailureIsShown() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -1576,7 +1576,7 @@ struct MediaViewerControllerTests {
         viewer.close()
 
         // 閉じると決めた時点でビューアを閉じ、サムネイルへ戻る動きの途中でもタイムラインを操作できるようにする。
-        // ビューアを残したまま動かすと、閉じた直後に別の画像をタップしても届かない。
+        // ビューアを残したまま動かすと、閉じた直後に別の画像を選択しても届かない。
         // ビューアを外すのは次の描画の機会になるため、それを待つ。複製が戻り終えるより先に外れていなければ失敗する。
         try await waitUntil { harness.viewController.presentedViewController == nil }
         let window = try #require(tile.window)
@@ -1645,7 +1645,7 @@ struct MediaViewerControllerTests {
     }
 
     /// 一覧とビューアで明るさの設定が違っても、開き始めと閉じ終わりは一覧の明るさ、開ききったところはビューアの明るさで描き、途中は2つを重ねて移す。
-    /// 明るさの幅は3段で途中の値を指定できないため、どちらかの端で1コマで切り替えると、サムネイルとの受け渡しで明るさが跳ぶ。
+    /// 明るさの幅は3段で途中の値を指定できないため、どちらかの端で1フレームで切り替えると、サムネイルとの受け渡しで明るさが跳ぶ。
     @Test func transitionBlendsDynamicRangeBetweenListAndViewer() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -1749,7 +1749,7 @@ struct MediaViewerControllerTests {
         let lightPaper = PhotoPaper.color.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
         #expect(viewer.morphPaperColor == lightPaper, "ライトの起点なのに紙の色が白ではありません: \(viewer.morphPaperColor)")
         #expect(abs(openingFrame.width - source.width) < 0.5 && abs(openingFrame.midX - source.midX) < 0.5 && abs(openingFrame.midY - source.midY) < 0.5, "開き始めの枠が起点と違います: \(openingFrame) \(source)")
-        // 画像が大きくなってからも細い線が残らないよう、前半で細くしきる。大きさの進み具合が6割を超えたら、フチは残っていない。
+        // 画像が大きくなってからも細い線が残らないよう、前半で細くしきる。大きさの進捗が6割を超えたら、フチは残っていない。
         let targetWidth = viewer.view.bounds.width
         var sawThinning = false
         while viewer.isMoving {
@@ -1822,8 +1822,8 @@ struct MediaViewerControllerTests {
         harness.frames.runUntilStopped()
     }
 
-    /// 開く途中で左右にめくり始めたら、開ききった見え方に移しつつ、途中の見え方のスナップショットを手前に残して薄くする。
-    /// スナップショットを残さないと、半分開いた小さい画像と透けた背景が、画面いっぱいの画像と黒い背景に1コマで替わる。
+    /// 開く途中で左右にめくり始めたら、開ききった見え方に移しつつ、途中の見え方のスナップショットを手前に残してフェードアウトする。
+    /// スナップショットを残さないと、半分開いた小さい画像と透けた背景が、画面いっぱいの画像と黒い背景に1フレームで替わる。
     @Test func pagingWhileOpeningFadesOutInterruptedMotion() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -1912,7 +1912,7 @@ struct MediaViewerControllerTests {
     }
 
     /// 縮めて置いた起点（タイムラインで傾けずに重ねた奥の写真）へは、縮めた大きさと、同じ倍率で細くしたフチへ閉じる。
-    /// 起点が中身を描かず暗くしていれば、着くまでにその見え方へ移す。着いたところで画像の帯が急に紙に替わらないようにする。
+    /// 起点が中身を描かず暗くしていれば、着くまでにその見え方へ移す。着いたところで画像の領域が急に紙に替わらないようにする。
     @Test func closingFollowsScaleOfSource() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -2011,7 +2011,7 @@ struct MediaViewerControllerTests {
         viewer.dismiss(animated: false)
     }
 
-    /// 動画の回転情報から、再生中のコマを表示と同じ向きにする回し方を決める。端末を縦にして撮った動画は右へ90°回す。
+    /// 動画の回転情報から、再生中のフレームを表示と同じ向きにする回転方法を決定する。端末を縦にして撮った動画は右へ90°回転させる。
     @Test func frameOrientationFollowsVideoRotation() {
         #expect(PlayerPageController.orientation(of: .identity) == .up)
         #expect(PlayerPageController.orientation(of: CGAffineTransform(rotationAngle: .pi / 2)) == .right)
@@ -2021,7 +2021,7 @@ struct MediaViewerControllerTests {
         #expect(PlayerPageController.orientation(of: CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 1_080, ty: 0)) == .right)
     }
 
-    /// 手元にプレビューもぼかしもない画像でも、開く途中に元の画像が届いたら、複製をその画像に差し替える。
+    /// ローカルにプレビューもぼかしもない画像でも、開く途中に元の画像が届いたら、複製をその画像に差し替える。
     @Test func morphFollowsImageThatArrivesWhileOpening() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -2056,7 +2056,7 @@ struct MediaViewerControllerTests {
             from: harness.viewController,
             sourceTile: { _ in tile },
             onDismiss: {},
-            // 開く途中に届いたことを確かめるため、コマを送らずに開く途中のまま止めておく。
+            // 開く途中に届いたことを確かめるため、フレームを進めずに開く途中のまま止めておく。
             frameSource: harness.frames
         )
         let viewer = try #require(harness.viewController.presentedViewController as? MediaViewerController)
@@ -2117,7 +2117,7 @@ struct MediaViewerControllerTests {
         arrival.open()
 
         try await waitUntil { viewer.morphImage?.size == arriving.size }
-        #expect(viewer.morphImageCrossfadeDuration == timing.placeholderFadeDuration, "複製をぼかしから1コマで差し替えています")
+        #expect(viewer.morphImageCrossfadeDuration == timing.placeholderFadeDuration, "複製をぼかしから1フレームで差し替えています")
         viewer.close()
         try await waitUntil { harness.viewController.presentedViewController == nil }
         harness.frames.runUntilStopped()
@@ -2182,7 +2182,7 @@ private final class SavedFiles {
     var files: [URL] = []
 }
 
-/// 落とす処理とテストの間で受け渡すフラグ。
+/// ダウンロード処理とテストの間で受け渡すフラグ。
 private final class Flag: Sendable {
     private let value = Mutex(false)
 

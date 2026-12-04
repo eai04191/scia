@@ -26,7 +26,7 @@ final class PollView: UIView {
         var optionPadding: CGFloat
         /// 選択肢の枠と、アイコンや割合のあいだの左右の余白。
         var optionHorizontalPadding: CGFloat = 10
-        /// 選択肢の枠の角のradius。
+        /// 選択肢ボックスの角のradius。
         var optionCornerRadius: CGFloat = 8
         /// 投票したときや再読み込みしたときに、結果の棒が伸びる時間。割合と人数の数字も、この時間で入れ替える。
         var barDuration: TimeInterval
@@ -56,7 +56,7 @@ final class PollView: UIView {
     private var optionViews: [PollOptionView] = []
     private let optionsStack = UIStackView()
     /// 選択肢のない投票で、選択肢の場所に出す文字。
-    /// 並べるものがないと`optionsStack`の高さが決まらず、UIKitがセルを測るときの大きな目安の高さがそのまま返って、アプリが落ちる。
+    /// 並べるものがないと`optionsStack`の高さが決まらず、UIKitがセルを計測する際の大きな推定高さがそのまま返ってアプリがクラッシュする。
     private let emptyLabel = UILabel()
     private let footer = UIView()
     /// 票数と締め切り。大きさと読み上げのために置き、文字は`summaryText`が描く。
@@ -124,7 +124,7 @@ final class PollView: UIView {
             secondaryButton.trailingAnchor.constraint(equalTo: footer.trailingAnchor, constant: 8),
         ]
         // 下の行は、ボタンと票数の文字が収まる最小の高さに寄せる。
-        // タイムラインはセルの高さを、高さを譲れる優先度（fittingSizeLevel）で測るので、それより強くする。同じ強さだと高さが決まらず、セルが目安の高さまで伸びる。
+        // タイムラインはセルの高さをfittingSizeLevelの優先度で計測するため、それより強くする。同じ優先度だと高さが決まらず、セルが推定の高さまで伸びてしまう。
         let compactFooter = footer.heightAnchor.constraint(equalToConstant: 0)
         compactFooter.priority = .defaultLow
         compactFooter.isActive = true
@@ -177,7 +177,7 @@ final class PollView: UIView {
             optionViews.append(option)
             optionsStack.addArrangedSubview(option)
         }
-        // 動かすのは、同じ投票を再描画したときだけ。使い回された行で別の投票に替わったときは、続いている動きをやめて、動かさずに出す。
+        // アニメーションさせるのは同じ投票を再描画したときだけ。セルが再利用されて別の投票に替わったときは、進行中のアニメーションを停止し、アニメーションなしで表示する。
         let samePoll = previous?.pollID == content.pollID
         let animates = samePoll && window != nil && !UIAccessibility.isReduceMotionEnabled
         if animates {
@@ -279,7 +279,7 @@ final class PollView: UIView {
     private func scheduleTransitions() {
         guard !transitionsScheduled else { return }
         transitionsScheduled = true
-        // タイムラインは動きを止めて再描画することがあり、その中ではUIView.animateが動かないため、再描画を終えてから動かす。
+        // タイムラインはアニメーションを無効化して再描画することがあり、その中ではUIView.animateが動かないため、再描画を終えてから動かす。
         DispatchQueue.main.async { [weak self] in
             self?.startPendingTransitions()
         }
@@ -338,14 +338,14 @@ final class PollView: UIView {
         return super.hitTest(point, with: event)
     }
 
-    /// UIKitが触れたものを渡さない透明さ。これより薄いビューは、`hitTest`で飛ばされる。
+    /// UIKitがタッチを渡さない不透明度（alpha）のしきい値。これより低いビューは`hitTest`でスキップされる。
     private static let hitTestAlphaThreshold: CGFloat = 0.01
 
     /// 替える前のボタンを消すときに縮める割合。
     private static let leavingButtonScale: CGFloat = 0.9
 
     /// 続いている動きをやめ、今の形のまま止める。
-    /// 何も動かしていなければ何もしない。スクロールで行を使い回すたびに呼ばれ、動きを外す処理を毎回走らせると、流したときに落ちるフレームが増えたため（シミュレーターで測った）。
+    /// 何も動かしていなければ何もしない。スクロールでセルを再利用するたびに呼ばれ、アニメーションを解除する処理を毎回走らせると、スクロール時にドロップするフレームが増えたため（シミュレーターで計測）。
     private func cancelTransitions() {
         guard mayHaveTransitions else { return }
         mayHaveTransitions = false
@@ -362,7 +362,7 @@ final class PollView: UIView {
         summaryText.cancelTransition()
     }
 
-    /// 表示中の選択肢ごとの、枠と文字の字面の枠。「外観」の「投稿」のプレビューで、選択肢のあいだと上下の余白を示すときに使う。
+    /// 表示中の選択肢ごとの、フレームと文字の字面のフレーム。「外観」の「投稿」のプレビューで、選択肢のあいだと上下の余白を示すときに使う。
     func optionPreviewFrames(in space: UIView) -> [(option: CGRect, title: CGRect)] {
         optionViews.compactMap { option in
             guard let frame = option.previewFrame(in: space)?.first, let title = option.titleGlyphsFrame(in: space)?.first else { return nil }
@@ -370,17 +370,17 @@ final class PollView: UIView {
         }
     }
 
-    /// 票数と締め切りの文字の枠。ラベルは余った幅を受け持つので、文字のある幅だけを示す。
+    /// 票数と締め切りのテキストのフレーム。ラベルは余った幅を受け持つので、文字のある幅だけを示す。
     func summaryPreviewFrame(in space: UIView) -> [CGRect]? {
         summaryLabel.previewFrame(in: space)?.map { CGRect(x: $0.minX, y: $0.minY, width: min($0.width, ceil(summaryLabel.intrinsicContentSize.width)), height: $0.height) }
     }
 
-    /// 選択肢を並べた枠。
+    /// 選択肢全体のフレーム。
     func optionsPreviewFrame(in space: UIView) -> [CGRect]? {
         optionsStack.previewFrame(in: space)
     }
 
-    /// 票数と締め切りの行の枠。「外観」の「投稿」のプレビューで場所を示すときに使う。
+    /// 票数と締め切りの行のフレーム。「外観」の「投稿」のプレビューで場所を示すときに使う。
     func footerPreviewFrame(in space: UIView) -> [CGRect]? {
         footer.previewFrame(in: space)
     }
@@ -499,7 +499,7 @@ final class PollOptionView: UIControl {
 
     /// 棒をどの長さから描くか。
     enum BarStart {
-        /// 動かさずに、目の長さで描く。
+        /// アニメーションさせず、目標の長さで描画する。
         case target
         /// 画面に見えている長さから動かす。棒が出ていなければ、棒のない状態から。動かすのは置く側が`showTargetFraction()`で行う。
         case onScreen
@@ -567,7 +567,7 @@ final class PollOptionView: UIControl {
         }
     }
 
-    /// 選択肢の文字の字面の枠。「外観」の「投稿」のプレビューで、上下の余白を示すときに使う。
+    /// 選択肢の文字の字面のフレーム。「外観」の「投稿」のプレビューで、上下の余白を示すときに使う。
     func titleGlyphsFrame(in space: UIView) -> [CGRect]? {
         titleBaselines.glyphsFrame(in: space)
     }
@@ -584,7 +584,7 @@ final class PollOptionView: UIControl {
     private func applyIndicator(_ option: PollDisplay.Option, font: UIFont, multiple: Bool, showsResults: Bool, change: ModeChange?) {
         switch change {
         case .toResults:
-            // アイコンの画像は替えない。消える動きの途中で画像が替わると、動きが消えて一コマで消えるため。
+            // アイコンの画像は変更しない。消えるアニメーションの途中で画像が替わると、アニメーションが途切れて1フレームで消えてしまうため。
             indicatorDisappeared = !indicatorView.isHidden
             indicatorAppearing = false
         case .toVoting:
@@ -614,7 +614,7 @@ final class PollOptionView: UIControl {
         indicatorView.isHidden = showsResults && !indicatorDisappeared
     }
 
-    /// 選んだ選択肢のフチ。形を入れ替えるときは、今見えている太さから移す。
+    /// 選択した選択肢のボーダー。表示を切り替えるときは、今見えている太さから変化させる。
     private func applyBorder(selected: Bool, change: ModeChange?, duration: TimeInterval) {
         let oldWidth = change == nil ? layer.borderWidth : layer.presentation()?.borderWidth ?? layer.borderWidth
         layer.borderWidth = selected ? 1.5 : 0
@@ -629,7 +629,7 @@ final class PollOptionView: UIControl {
     }
 
     private static let borderAnimationKey = "pollBorder"
-    /// これより薄い割合は、見えていないものとして扱う。
+    /// これより不透明度が低いパーセント表示は、見えていないものとして扱う。
     private static let invisibleAlpha: CGFloat = 0.01
 
     /// 割合。結果の形へ替わるときは、先頭のアイコンが消えかけてからフェードインさせ、棒と一緒に0%から数字を入れ替える。投票する形に戻るときは消す。
@@ -770,7 +770,7 @@ final class PollOptionView: UIControl {
     }
 
     /// 続いている動きをやめ、今の形のまま止める。
-    /// 何も動かしていなければ何もしない。スクロールで行を使い回すたびに選択肢ごとに呼ばれ、SF Symbolsの動きや層の動きを外す処理を毎回走らせると、流したときに落ちるフレームが増えたため（シミュレーターで測った）。
+    /// 何も動かしていなければ何もしない。スクロールでセルを再利用するたびに選択肢ごとに呼ばれ、SF Symbolsのエフェクトやレイヤーアニメーションを解除する処理を毎回走らせると、スクロール時にドロップするフレームが増えたため（シミュレーターで計測）。
     private func cancelTransitions() {
         guard mayHaveTransitions else { return }
         mayHaveTransitions = false
@@ -820,7 +820,7 @@ final class PollOptionView: UIControl {
 }
 
 extension UIFont {
-    /// 投票の強調する所（いちばん票の多い選択肢の割合、「投票」ボタン、チェックマーク）の書体。本文の太字の部分と同じく、選択肢の太さの2段後ろにする。
+    /// 投票の強調箇所（最多得票の選択肢の割合、「投票」ボタン、チェックマーク）のフォント。本文の太字と同様に、選択肢のウェイトより2段階太くする。
     var emphasizedInPoll: UIFont { withWeight(TextWeight(font: self).emphasized.fontWeight) }
 }
 

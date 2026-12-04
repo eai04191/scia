@@ -2,7 +2,7 @@ import Foundation
 @testable import SciaCore
 import Testing
 
-/// 引用できる人の読み方。決まりはdocs/quote.mdの「引用できる人を決める」にある。
+/// 引用許可ポリシーの解釈。仕様はdocs/quote.mdの「引用できる人を決める」を参照。
 struct QuotePolicyTests {
     /// 投稿の値は`automatic`の先頭から読み、3つのどれでもなければ「自分のみ」にする。
     @Test(arguments: [

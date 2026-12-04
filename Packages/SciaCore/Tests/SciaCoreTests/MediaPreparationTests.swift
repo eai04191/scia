@@ -39,24 +39,24 @@ struct MediaPreparationTests {
 
     // MARK: - 画像
 
-    /// iPhoneの標準の写真（12MP）は長辺4096pxに収まるので、作り直さずに元のまま送る。
+    /// iPhoneの標準的な写真（12MP）は長辺4096pxに収まるため、再エンコードせずそのまま送信する。
     @Test func sendsTypicalPhotoAsIs() throws {
         #expect(try imagePlan(4032, 3024) == nil)
     }
 
-    /// 縮めないを選んでいて、上限にも収まれば、大きな写真も元のまま送る。
+    /// 「元のサイズ」を選択していてサーバー上限にも収まる場合は、大きい写真もそのまま送信する。
     @Test func originalSettingKeepsLargePhoto() throws {
         #expect(try imagePlan(5712, 4284, setting: .original) == nil)
     }
 
-    /// 縮めないを選んでいても、サーバーの画素数の上限（33MP）を超える48MPの写真は縮める。
+    /// 「元のサイズ」を選択していても、サーバーの画素数上限（33MP）を超える48MPの写真はリサイズする。
     @Test func originalSettingStillFitsTheMatrixLimit() throws {
         let plan = try #require(try imagePlan(8064, 6048, setting: .original))
         #expect(plan.size.pixels <= 33_177_600)
         #expect(plan.sizeBySetting == PixelSize(width: 8064, height: 6048))
     }
 
-    /// 48MPの写真は、縦横比を保って長辺4096pxに縮め、サーバーが受け付けるHEICで作り直す。
+    /// 48MPの写真はアスペクト比を保って長辺4096pxに縮小し、サーバーが対応するHEIC形式で再エンコードする。
     @Test func shrinksLargePhotoToTheChosenLongSide() throws {
         let plan = try #require(try imagePlan(8064, 6048))
         #expect(plan.size == PixelSize(width: 4096, height: 3072))
@@ -64,7 +64,7 @@ struct MediaPreparationTests {
         #expect(plan.mimeType == "image/heic")
     }
 
-    /// サーバーの画素数の上限は、設定の大きさよりさらに小さくすることがある。
+    /// サーバーの画素数上限によって、設定サイズよりさらに小さくリサイズされることがある。
     @Test func fitsTheServerMatrixLimit() throws {
         var limits = mastodonLimits
         limits.imageMatrixLimit = 4_000_000
@@ -73,14 +73,14 @@ struct MediaPreparationTests {
         #expect(plan.sizeBySetting == PixelSize(width: 4032, height: 3024))
     }
 
-    /// 解像度は収まっていて容量だけが超えるときも、作り直す。
+    /// 解像度は上限内でもファイルサイズだけが超過する場合は再エンコードする。
     @Test func reencodesWhenOnlyTheByteCountExceeds() throws {
         let plan = try #require(try imagePlan(4032, 3024, bytes: 20_000_000))
         #expect(plan.exceedsSizeLimit)
         #expect(plan.size == PixelSize(width: 4032, height: 3024))
     }
 
-    /// 上限を返さないサーバーでは、推測で縮めない。
+    /// 上限値を返さないサーバーでは、推測でリサイズしない。
     @Test func unknownLimitsDoNotShrink() throws {
         #expect(try imagePlan(4032, 3024, bytes: 50_000_000, setting: .original, limits: .unknown) == nil)
     }
@@ -90,14 +90,14 @@ struct MediaPreparationTests {
         #expect(plan.mimeType == "image/png")
     }
 
-    /// 処理できないと分かったHEICは使わず、JPEGで作り直す。
+    /// サーバーが処理できない形式と判明したHEICは使わず、JPEGで再エンコードする。
     @Test func avoidsUnprocessableHEIC() throws {
         let plan = try #require(try imagePlan(8064, 6048, unprocessable: ["image/heic"]))
         #expect(plan.mimeType == "image/jpeg")
     }
 
-    /// 処理できないと分かった形式は、大きさが収まっていても、同じ大きさのJPEGで作り直す。
-    /// ペーストしたものは、ピッカーのように同じ写真のJPEGを受け取り直せないため。
+    /// サーバーが処理できないと判明した形式は、サイズが上限内でも同じ解像度のJPEGで再エンコードする。
+    /// ペーストされた画像はピッカーのように別形式（JPEG）で再取得できないため。
     @Test func reencodesUnprocessableFormatEvenWhenItFits() throws {
         let plan = try #require(try imagePlan(4032, 3024, unprocessable: ["image/heic"]))
         #expect(plan.mimeType == "image/jpeg")
@@ -105,8 +105,8 @@ struct MediaPreparationTests {
         #expect(plan.sizeBySetting == plan.size)
     }
 
-    /// サーバーが対応形式に載せていない形式は、大きさが収まっていても、同じ大きさのJPEGで作り直す。
-    /// HEICを載せないサーバー（mstdn.maud.io）は、元のまま送ったHEICを422で断った。
+    /// サーバーの対応形式リストにない形式は、サイズが上限内でも同じ解像度のJPEGで再エンコードする。
+    /// HEIC非対応のサーバー（mstdn.maud.io）では、そのまま送信したHEICが422エラーで拒否されたため。
     @Test func reencodesFormatTheServerDoesNotList() throws {
         let plan = try #require(try imagePlan(4032, 3024, supported: ["image/jpeg", "image/png", "image/gif", "image/webp"]))
         #expect(plan.mimeType == "image/jpeg")
@@ -114,24 +114,24 @@ struct MediaPreparationTests {
         #expect(plan.sizeBySetting == plan.size)
     }
 
-    /// 対応形式を返さないサーバーでは、受け付けるか分からないので、元のまま送る。
+    /// 対応形式リストを返さないサーバーでは、受け付け可否が不明なため元のまま送信する。
     @Test func sendsAsIsWhenTheServerDoesNotListFormats() throws {
         #expect(try imagePlan(4032, 3024, supported: .some(nil)) == nil)
     }
 
-    /// HEICもJPEGも対応形式になければ、AVIFで作り直す。
+    /// HEICもJPEGも対応形式にない場合は、AVIFで再エンコードする。
     @Test func fallsBackToAVIF() throws {
         let plan = try #require(try imagePlan(4032, 3024, supported: ["image/png", "image/avif", "image/webp"]))
         #expect(plan.mimeType == "image/avif")
     }
 
-    /// 端末が書き出せない形式は選ばない。AVIFを書き出せなければ、PNGで作り直す。
+    /// 端末が書き出せない形式は選択しない。AVIFを書き出せない場合はPNGで再エンコードする。
     @Test func skipsFormatsTheDeviceCannotWrite() throws {
         let plan = try #require(try imagePlan(4032, 3024, supported: ["image/png", "image/avif"], writable: ["image/jpeg", "image/png"]))
         #expect(plan.mimeType == "image/png")
     }
 
-    /// 透過を持つHEICは、HEICを処理できないサーバー（JPEGで再送するとき）や載せていないサーバーでも、JPEGにせずPNGで作り直す。
+    /// 透過情報を含むHEICは、HEIC非対応や処理不可のサーバーに送る場合でもJPEGにせずPNGで再エンコードする。
     @Test func keepsTransparencyWhenHEICIsUnavailable() throws {
         let unprocessable = try #require(try imagePlan(4032, 3024, unprocessable: ["image/heic", "image/heif", "image/avif"], hasAlpha: true))
         #expect(unprocessable.mimeType == "image/png")
@@ -139,27 +139,27 @@ struct MediaPreparationTests {
         #expect(unlisted.mimeType == "image/png")
     }
 
-    /// 透過を持つ画像は、サーバーがJPEGしか受け付けなければ、透過を消して送らず、作り直せなかったことにする。
+    /// 透過情報を含む画像は、サーバーがJPEGしか受け付けない場合、透過を破棄して送信せずエラーにする。
     @Test func refusesToDropTransparency() throws {
         #expect(throws: MediaReencodingError.noSupportedFormat) {
             try imagePlan(1000, 1000, mimeType: "image/png", supported: ["image/jpeg"], hasAlpha: true)
         }
     }
 
-    /// 元がPNGでも、サーバーがPNGを載せていなければ、受け付ける形式で作り直す。
+    /// 元画像がPNGでも、サーバーがPNGに対応していなければ、対応している形式で再エンコードする。
     @Test func reencodesPNGTheServerDoesNotList() throws {
         let plan = try #require(try imagePlan(1000, 1000, mimeType: "image/png", supported: ["image/jpeg"]))
         #expect(plan.mimeType == "image/jpeg")
     }
 
-    /// サーバーが受け付けて端末が書き出せる形式がなければ、送る前に失敗する。
+    /// サーバーが受け付け可能かつ端末が書き出し可能な形式がなければ、送信前にエラーを返す。
     @Test func failsWhenNoFormatCanBeSent() {
         #expect(throws: MediaReencodingError.noSupportedFormat) {
             try imagePlan(4032, 3024, supported: ["image/webp", "image/gif"])
         }
     }
 
-    /// アニメーションを保ったまま縮められないので、GIFは作り直さない。
+    /// アニメーションを保持したままリサイズできないため、GIFは再エンコードしない。
     @Test func leavesGIFAlone() throws {
         #expect(try imagePlan(8000, 8000, mimeType: "image/gif") == nil)
     }
@@ -187,18 +187,18 @@ struct MediaPreparationTests {
         )
     }
 
-    /// iPhoneの標準の撮影設定（1080p）の動画は、元のまま送る。
+    /// iPhoneの標準撮影設定（1080p）の動画は、そのまま送信する。
     @Test func sendsTypical1080pVideoAsIs() {
         #expect(videoPlan(1920, 1080) == .original)
         #expect(videoPlan(1080, 1920) == .original)
     }
 
-    /// 4Kの動画は、短辺1080に縮めて、設定どおりのビットレートで書き出す。設定で選んだ変化なので、縮めたことを伝えない。
+    /// 4K動画は短辺1080pxにリサイズし、設定どおりのビットレートで書き出す。ユーザー設定による縮小のため、`reducedByServer`はfalseにする。
     @Test func shrinks4KVideoToTheChosenSize() {
         #expect(videoPlan(3840, 2160, bytes: 90_000_000) == .export(size: PixelSize(width: 1920, height: 1080), frameRate: nil, bitRate: 8_000_000, reducedByServer: false))
     }
 
-    /// 容量の上限を超える長い動画は、長さから上限に収まるビットレートに下げ、サーバーのために下げたと知らせる。
+    /// サイズ上限を超える長い動画は、再生時間から上限に収まるビットレートへ下げ、サーバー制約による縮小フラグ（`reducedByServer`）を立てる。
     @Test func lowersBitRateToFitTheSizeLimit() throws {
         guard case .export(let size, _, let bitRate, let reduced) = videoPlan(1920, 1080, duration: 300, bytes: 300_000_000) else {
             Issue.record("書き出すはず")
@@ -223,12 +223,12 @@ struct MediaPreparationTests {
         #expect(reduced)
     }
 
-    /// 解像度を下げても見られる画質にならないほど長い動画は、縮めずに失敗させる。
+    /// 解像度を下げても実用的なビットレートを確保できないほど長い動画は、書き出さず`.tooLong`エラーにする。
     @Test func refusesVideoTooLongToFit() {
         #expect(videoPlan(1920, 1080, duration: 3 * 3600, bytes: 5_000_000_000) == .tooLong)
     }
 
-    /// 縮めないを選んでいても、容量の上限を超えれば、元の解像度のまま収める。
+    /// 「元のサイズ」を選択していても、ファイルサイズ上限を超える場合は元の解像度のままビットレートを下げて収める。
     @Test func originalSettingStillFitsTheSizeLimit() throws {
         guard case .export(let size, _, _, let reduced) = videoPlan(1920, 1080, duration: 300, bytes: 300_000_000, setting: .original) else {
             Issue.record("書き出すはず")
@@ -238,7 +238,7 @@ struct MediaPreparationTests {
         #expect(reduced)
     }
 
-    /// 音声のない動画は、音声の分を引かずに、映像に容量を回す。
+    /// 音声トラックのない動画は、音声ビットレート分を差し引かずに映像へ容量を割り当てる。
     @Test func silentVideoUsesTheWholeBudgetForVideo() {
         var limits = mastodonLimits
         limits.videoSizeLimit = 5_000_000
@@ -251,7 +251,7 @@ struct MediaPreparationTests {
         #expect(size.shortSide >= 360)
     }
 
-    /// 0.75倍ずつ縮めて短辺360を飛び越しても、短辺360で収まるなら、失敗させずに360で書き出す。
+    /// 0.75倍ずつの縮小ステップで短辺360pxをまたいだ場合でも、短辺360pxで収まるなら失敗させず360pxで書き出す。
     @Test func triesTheMinimumShortSideBeforeGivingUp() {
         var limits = mastodonLimits
         limits.videoSizeLimit = 7_000_000

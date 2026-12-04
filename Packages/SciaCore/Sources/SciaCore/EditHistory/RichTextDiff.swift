@@ -1,6 +1,6 @@
 internal import NaturalLanguage
 
-/// 2つの版の本文の違い。新しい版の並びに、前の版から消えた部分を差し込んで並べる。
+/// 2つのバージョンの本文の差分。新しいバージョンの並びに、前のバージョンから削除された部分を差し込んで並べる。
 ///
 /// 比べる単位は単語にする。文字単位では「14時」を「15時」に直したときに「1」だけが残り、何が何に変わったか読み取りにくいため。
 /// 日本語のように空白で区切らない言語も、`NLTokenizer`で単語に分ける。リンク、カスタム絵文字、改行は分けずに1つとして比べる。
@@ -13,7 +13,7 @@ public struct RichTextDiff: Equatable, Sendable {
         public var isCode: Bool
         public var listMarker: String?
         public var listLevel: Int
-        /// この段落の始まりが前の版になかったか、段落の形（引用かどうかなど）が変わったなら`.inserted`。
+        /// この段落の始まりが前のバージョンになかったか、段落の形（引用かどうかなど）が変わったなら`.inserted`。
         /// 文字を変えずに段落を分けた編集や、引用にしただけの編集を見分けるため。
         public var breakChange: DiffChange
 
@@ -37,22 +37,22 @@ public struct RichTextDiff: Equatable, Sendable {
         }
     }
 
-    /// どこかが足されたか消された。
+    /// どこかが追加または削除された。
     public var hasChanges: Bool {
         blocks.contains { $0.breakChange != .unchanged || $0.pieces.contains { $0.change != .unchanged } }
     }
 
-    /// 前の版のない本文。すべて変わらないものとして並べる。
+    /// 前のバージョンのない本文。すべて変更なしとして並べる。
     public init(unchanged text: RichText) {
         blocks = text.blocks.map { block in
             Block(pieces: block.inlines.map { Piece($0, .unchanged) }, layout: Layout(block))
         }
     }
 
-    /// `old`から`new`への違い。
+    /// `old`から`new`への差分。
     ///
-    /// 変わらない部分の文字数が、長い方の版の文字数の`minimumUnchangedRatio`に満たなければ、書き直したものとして、
-    /// 前の版をまるごと消し、新しい版をまるごと足した形にする。大半を書き直した版に細かく重ねると、どちらの版も読めなくなるため。
+    /// 変わらない部分の文字数が、長い方のバージョンの文字数の`minimumUnchangedRatio`に満たなければ、書き直したものとして、
+    /// 前のバージョンをまるごと削除し、新しいバージョンをまるごと追加した形にする。大半を書き直したバージョンに細かく重ねると、どちらのバージョンも読めなくなるため。
     /// `language`は単語に分けるときの手がかりで、分からなければnil。
     public init(old: RichText, new: RichText, language: String? = nil, minimumUnchangedRatio: Double) {
         let tokenizer = WordTokenizer(language: language)
@@ -109,9 +109,9 @@ public struct RichTextDiff: Equatable, Sendable {
         return blocks(old, .removed) + blocks(new, .inserted)
     }
 
-    /// 比べた結果を、段落に組み直す。段落は、新しい版にある段落の始まりだけで切る。
-    /// 消えた段落の始まりは、同じ変更のグループの中で新しい始まりが足されていなければ、消えた改行として残す。
-    /// 消えた段落の文字が、前の段落の末尾に続けて並ばないようにするため。
+    /// 比較した結果を、段落に再構成する。段落は、新しいバージョンにある段落の始まりだけで区切る。
+    /// 削除された段落の始まりは、同じ変更グループの中で新しい始まりが追加されていなければ、削除された改行として残す。
+    /// 削除された段落の文字が、前の段落の末尾に続けて並ばないようにするため。
     private static func blocks(from merged: [(Token, DiffChange)]) -> [Block] {
         var blocks: [Block] = []
         var current: Block?
@@ -144,7 +144,7 @@ public struct RichTextDiff: Equatable, Sendable {
         return blocks
     }
 
-    /// `index`を含む変更のグループに、足された段落の始まりがあるか。
+    /// `index`を含む変更グループに、追加された段落の始まりがあるか。
     private static func startsBlock(in merged: [(Token, DiffChange)], around index: Int) -> Bool {
         var start = index
         while start > 0, merged[start - 1].1 != .unchanged { start -= 1 }
@@ -222,7 +222,7 @@ public struct RichTextDiff: Equatable, Sendable {
 }
 
 extension RichTextDiff.Block {
-    /// 同じ変わり方で同じスタイルの文字が続いたら、1つにつなぐ。単語に分けたまま描くと、部品が無駄に増えるため。
+    /// 同じ変更種別で同じスタイルの文字が続いたら、1つにつなぐ。単語に分けたまま描画すると、要素が無駄に増えるため。
     mutating func append(_ piece: RichTextDiff.Piece) {
         if let last = pieces.last, last.change == piece.change,
            case .text(let lastText, let lastStyle) = last.inline,

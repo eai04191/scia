@@ -17,7 +17,6 @@ public indirect enum StackLayoutNode<Part: Hashable & Sendable>: Sendable {
         }
     }
 
-    /// 子が割り当てた幅からはみ出したときの、コンテナの扱い。部品と空白ではnil。
     /// コンテナに付けた`guideTag`。部品と空白、付けていないコンテナではnil。
     var guideTag: [Int]? {
         switch self {
@@ -27,6 +26,7 @@ public indirect enum StackLayoutNode<Part: Hashable & Sendable>: Sendable {
         }
     }
 
+    /// 子が割り当てた幅からはみ出したときの、コンテナの扱い。部品と空白ではnil。
     var overflow: StackLayoutStack<Part>.Overflow? {
         switch self {
         case .stack(let stack): stack.overflow
@@ -35,8 +35,8 @@ public indirect enum StackLayoutNode<Part: Hashable & Sendable>: Sendable {
         }
     }
 
-    /// 並べた幅で横の位置を決める子を、中に持つか。横並びの中央か右への寄せと、縦並びの中央か右への揃えが当たる。
-    /// これらは、測ったときより狭い枠に置くと、寄せた位置が測ったときの幅のまま残るので、置く幅で並べ直す（`StackLayout.relaid`）。
+    /// 配置した幅で横位置を決める子を内部に持つか。横並びの中央・右寄せと、縦並びの中央・右揃えが該当する。
+    /// これらは、計測したときより狭い枠に置くと、寄せた位置が計測時の幅のまま残るので、置く幅で再配置する（`StackLayout.relaid`）。
     var placesByWidth: Bool {
         switch self {
         case .stack(let stack):
@@ -205,7 +205,7 @@ public struct StackLayoutChild<Part: Hashable & Sendable>: Sendable {
     /// 横並びで、固定値と中身に合わせる子を測る順。高いほど先に測り、残りの幅を先に取る。長い名前より先に時刻の幅を取るときに上げる。
     public var priority: Int
     /// この子を並びの整列の基準にしない。縦並びでは上端の基準から外し、並びは基準にする最初の子の上端とベースラインで、隣と揃う。
-    /// 横並びでは、先頭から続けて付けた子を左端の基準から外し、並びは基準にする最初の子の左端で、縦並びやグリッドのマスの左端にそろう。
+    /// 横並びでは、先頭から続けて付けた子を左端の基準から外し、並びは基準にする最初の子の左端で、縦並びやグリッドのマスの左端に揃う。
     public var excludedFromAlignment: Bool
     /// グリッドの子が、結合する行数と列数。グリッドのほかでは効かない。
     public var rowSpan: Int
@@ -380,8 +380,8 @@ public enum StackLayout {
         }
     }
 
-    /// 部品を測った結果を、部品と幅ごとにキャッシュする。コンテナを伸ばして並べ直すときは、最初に測った幅で並べ直すので、キャッシュした結果を使って測り直さない。
-    /// 並べ直しのたびに中の部品を測ると、入れ子の深さに対して倍々に増えるため。測り直さないので、部品が測るときに残す状態は、最初に測ったときのまま。
+    /// 部品を計測した結果を、部品と幅ごとにキャッシュする。コンテナを伸ばして再配置するときは、最初に計測した幅で再配置するので、キャッシュした結果を使って再計測しない。
+    /// 再配置のたびに中の部品を計測すると、入れ子の深さに対して倍々に増えるため。再計測しないので、部品の計測時に保持する状態は最初の計測時のままになる。
     final class Measurer<Part: Hashable & Sendable> {
         private struct Key: Hashable {
             let part: Part
@@ -657,8 +657,6 @@ public enum StackLayout {
         return result
     }
 
-    /// 子がコンテナなら、親が割り当てた幅`slot`（余白を除く）をコンテナの枠にして、コンテナのはみ出しの扱いをかける。コンテナの枠は、コンテナが自分で決めた幅ではなく、親が割り当てた幅で決まるため。
-    /// 左端の基準から外した子を左へはみ出させて置いたコンテナでは、`slot`にはみ出させた幅を含めて渡す。外した子もコンテナの枠の中にあるものとして扱うため。
     /// 測ったときの幅`measuredWidth`より狭い枠`slot`に置く、並べた幅で横の位置を決める子を持つコンテナ（`placesByWidth`）を、その幅で並べ直したもの。
     /// 並べた結果は、測ったときに渡した幅で寄せ（横並びの寄せ方、縦並びの揃え方）を決めている。中身に合わせる長さで、測ったときより狭い枠に置くと、
     /// 入れ子の中まで寄せた位置が測ったときの幅のまま残るため。寄せる子のないコンテナと、同じ幅で置くコンテナは、並べ直さない。結果が変わらないのに、入れ子で並べる回数と部品を測る回数が増えるため。
@@ -669,6 +667,8 @@ public enum StackLayout {
         return relaid
     }
 
+    /// 子がコンテナなら、親が割り当てた幅`slot`（余白を除く）をコンテナの枠にして、コンテナのはみ出しの扱いをかける。コンテナの枠は、コンテナが自分で決めた幅ではなく、親が割り当てた幅で決まるため。
+    /// 左端の基準から外した子を左へはみ出させて置いたコンテナでは、`slot`にはみ出させた幅を含めて渡す。外した子もコンテナの枠の中にあるものとして扱うため。
     static func fittingBox<Part>(_ result: StackLayoutResult<Part>, of child: StackLayoutChild<Part>, slot: CGFloat) -> StackLayoutResult<Part> {
         guard let overflow = child.node.overflow else { return result }
         var fitted = result.fitted(from: child.padding.leading, width: max(slot - child.padding.horizontal, 0), overflow: overflow)

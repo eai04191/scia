@@ -66,7 +66,7 @@ struct AccountRegistryTests {
         #expect(relaunched.current?.id == (try credential("2")).id)
     }
 
-    /// 並べ替えた順は、起動し直しても残り、使っているアカウントは替えない。位置はSwiftUIの`onMove`と同じく、動かす前の並びで数える。
+    /// 並べ替えた順は、再起動しても残り、選択中のアカウントは切り替えない。位置はSwiftUIの`onMove`と同じく、移動前の配列インデックスで数える。
     @Test(arguments: [
         (source: [0], destination: 3, expected: ["2", "3", "1"]),
         (source: [2], destination: 0, expected: ["3", "1", "2"]),
@@ -101,7 +101,7 @@ struct AccountRegistryTests {
         #expect(registry.current?.accessToken == "new")
     }
 
-    /// ほかのアカウントにログインし直しても、使うアカウントは替えず、保存した資格情報も新しくする。
+    /// ほかのアカウントにログインし直しても、選択中のアカウントは切り替えず、保存された資格情報も更新する。
     @Test func renewingOtherAccountKeepsCurrent() throws {
         let storage = MemoryStorage()
         let defaults = try makeDefaults()
@@ -118,7 +118,7 @@ struct AccountRegistryTests {
         #expect(relaunched.current?.accountID == "2")
     }
 
-    /// 使っているアカウントにログインし直したら、使うアカウントも新しい資格情報にする。
+    /// 選択中のアカウントにログインし直したら、選択中のアカウントも新しい資格情報に更新する。
     @Test func renewingCurrentAccountUpdatesCurrent() throws {
         let registry = try AccountRegistry(storage: MemoryStorage(), defaults: try makeDefaults())
         try registry.add(try credential("1", token: "old"))
@@ -157,7 +157,7 @@ struct AccountRegistryTests {
         #expect(registry.accounts.isEmpty)
     }
 
-    /// 並び順や選択を保存していない状態（1アカウントだけを保存していたころから移した直後など）でも、保存されたアカウントを使う。
+    /// 並び順や選択を保存していない状態（1アカウントだけを保存していたバージョンから移行した直後など）でも、保存されたアカウントを使う。
     @Test func usesStoredAccountWithoutSavedSelection() throws {
         let registry = try AccountRegistry(storage: MemoryStorage([try credential("1")]), defaults: try makeDefaults())
 

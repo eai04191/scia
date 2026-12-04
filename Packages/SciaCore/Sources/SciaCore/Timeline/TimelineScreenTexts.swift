@@ -61,7 +61,7 @@ public enum TimelineScreenTexts {
     /// 保留中の通知の画面の右上の、通知のフィルタリングの設定を開くボタンの読み上げ。
     public static let notificationPolicy = "通知のフィルタリング"
 
-    /// 投稿を選んでまとめて操作する間の、題とツールバー。
+    /// 投稿を選んでまとめて操作する間の、タイトルとツールバー。
     public enum PostSelection {
         public static func title(count: Int) -> String {
             count == 0 ? "投稿を選択" : "\(count)件を選択"
@@ -73,7 +73,7 @@ public enum TimelineScreenTexts {
 }
 
 extension TimelineTexts {
-    /// 題の下に添える文字。ストリーミングにつながらない状態が続いていれば、そのことを後ろに並べる。どちらもなければnil。
+    /// タイトルの下に添える文字。ストリーミングにつながらない状態が続いていれば、そのことを後ろに並べる。どちらもなければnil。
     public func subtitle(showsStreamingOutage: Bool) -> String? {
         let parts = [subtitle, showsStreamingOutage ? "ストリーミング未接続" : nil].compactMap(\.self)
         return parts.isEmpty ? nil : parts.joined(separator: "・")
@@ -105,7 +105,7 @@ extension BatchReblogPlan {
     }
 }
 
-/// 選んだ投稿をまとめてブーストや共有をする間の、進み具合と確認の文言。ダウンロードを止めるかの確認は`MediaViewerTexts.Transfer`と同じ。
+/// 選んだ投稿をまとめてブーストや共有をする間の、進捗と確認の文言。ダウンロードを止めるかの確認は`MediaViewerTexts.Transfer`と同じ。
 public enum BatchActionTexts {
     /// 同じ投稿へのほかの操作の結果を待っていたので、送らなかった理由。
     public static let busy = "この投稿へのほかの操作の結果を待っています。"

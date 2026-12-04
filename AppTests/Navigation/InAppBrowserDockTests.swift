@@ -35,7 +35,7 @@ struct InAppBrowserDockTests {
         #expect(content.view.frame.height == 800)
     }
 
-    /// 縮める動きは、レイヤーのアニメーションで動かす。SwiftUIのスプリングを`UIView.animate(_:changes:)`に渡すと、アプリの中で毎コマ値を入れて動かすので、伏せたシートと並べると60Hzで描かれる。
+    /// 縮小アニメーションは、レイヤーアニメーションで動かす。SwiftUIのスプリングを`UIView.animate(_:changes:)`に渡すと、アプリ側で毎フレーム値を更新して動かすため、伏せたシートと並べると60Hzで描画される。
     @Test func containerAnimatesOnLayers() throws {
         let content = UIViewController()
         let container = InAppBrowserDockContainer(content: content)
@@ -145,7 +145,7 @@ struct InAppBrowserDockTests {
         root.dismiss(animated: false)
     }
 
-    /// 動いている途中は、ビューの行き先ではなく、画面に見えている引ける範囲に触れたものをシートで受ける。
+    /// 移動中は、ビューの最終位置ではなく、画面に見えているドラッグ可能領域へのタッチをシートで受ける。
     @Test func grabsSheetAtVisiblePositionWhileMoving() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -168,7 +168,7 @@ struct InAppBrowserDockTests {
         root.dismiss(animated: false)
     }
 
-    /// 引ける範囲のタップで、伏せた高さ、中くらい、全画面の順に進み、全画面の次は伏せた高さに戻る。
+    /// ドラッグ可能領域のタップで、伏せた高さ、中くらい、全画面の順に切り替わり、全画面の次は伏せた高さに戻る。
     @Test func tapCyclesThroughDetents() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -225,7 +225,7 @@ struct InAppBrowserDockTests {
     }
 
     /// ステータスバーを選択したら、伏せた高さと中くらいの高さでは後ろの画面のスクロールビューを最上部へ動かし、全画面では動かさない。
-    /// 後ろの画面に届くかはUIKitの公開されていない作りで決まるので、ステータスバーを選択したときにUIKitが呼ぶ処理を呼んで確かめる。iOSの更新で作りが変わると落ちる。
+    /// 後ろの画面に届くかはUIKitの非公開の実装で決まるため、ステータスバーを選択したときにUIKitが呼ぶメソッドを直接呼んで確かめる。iOSのアップデートで実装が変わると失敗する。
     @Test func statusBarTapReachesScreenBehind() async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = ShakeDetectingWindow(windowScene: scene)
@@ -258,7 +258,7 @@ struct InAppBrowserDockTests {
         root.dismiss(animated: false)
     }
 
-    /// 後ろの画面のスクロールビューが動かし方を自分で決めないときは、UIKitと同じく最上部へ動かす。
+    /// 後ろの画面のスクロールビューにデリゲートが設定されていないときは、UIKitと同じく最上部へスクロールさせる。
     @Test func statusBarTapScrollsScreenBehindWithoutDelegate() async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = ShakeDetectingWindow(windowScene: scene)
@@ -280,7 +280,7 @@ struct InAppBrowserDockTests {
         root.dismiss(animated: false)
     }
 
-    /// シートがウインドウより狭いときも、シートの左右でステータスバーを選択したら後ろの画面に届く。
+    /// シートがウィンドウより狭いときも、シートの左右でステータスバーを選択したら後ろの画面に届く。
     @Test func statusBarTapBesideNarrowSheetReachesScreenBehind() async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = ShakeDetectingWindow(windowScene: scene)
@@ -329,7 +329,7 @@ struct InAppBrowserDockTests {
         try await waitUntil { presentation.layout.temporary == expected }
     }
 
-    /// 一時スナップ点に止めたあと、別の高さのスナップ点へ移したら、高さの変化を知らせる。
+    /// 一時スナップ点に止めたあと、別の高さのスナップ点へ移動したら、高さの変化を通知する。
     @Test func movingBetweenTemporaryDetentsReportsHeight() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -372,7 +372,7 @@ struct InAppBrowserDockTests {
         root.dismiss(animated: false)
     }
 
-    /// 高さの狭い画面では中くらいの高さが全画面になるので、後ろの画面を覆っていると知らせる。
+    /// 高さが狭い画面では中くらいの高さが全画面になるため、後ろの画面を覆っていると通知する。
     @Test func reportsCoverageWhenLayoutBecomesFullScreenOnly() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }

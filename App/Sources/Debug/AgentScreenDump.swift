@@ -3,7 +3,7 @@ import os
 import SciaCore
 import UIKit
 
-/// 画面にある要素を、agentが読める文字にする。`scia-debug://dump`で書き出す。
+/// 画面にある要素を、agentが読めるテキストにする。`scia-debug://dump`で書き出す。
 /// スクリーンショットを読まずに、タップする座標や今の画面を知るため。VoiceOverが読む要素をたどるので、SwiftUIの画面の要素も出る。
 @MainActor
 enum AgentScreenDump {
@@ -47,7 +47,7 @@ enum AgentScreenDump {
         return lastMoving ?? "不明"
     }
 
-    /// 画面の更新ごとに自前で動かす部品（CADisplayLinkで位置やcontentOffsetを書き換えるもの）は、
+    /// 画面の更新ごとに自前で動かすビュー（CADisplayLinkで位置やcontentOffsetを書き換えるもの）は、
     /// アニメーションとしては見えないため、見えているビューの位置、大きさ、透明度、スクロール位置を前回と比べて捉える。
     private struct ViewState: Equatable {
         let name: String
@@ -138,7 +138,7 @@ enum AgentScreenDump {
         let windows = scene.windows.filter { !$0.isHidden && $0.alpha > 0 }.sorted { $0.windowLevel > $1.windowLevel }
         for window in windows {
             var elements: [String] = []
-            // iPadではアプリのウインドウが画面の一部になる。タップは画面の座標で送るので、ウインドウの中の枠を画面の座標にずらして出す。
+            // iPadではアプリのウインドウが画面の一部になる。タップは画面の座標で送るので、ウインドウ内のフレームを画面の座標にずらして出す。
             let frame = window.convert(window.bounds, to: window.screen.coordinateSpace)
             let place = Placement(origin: frame.origin, screen: screen.offsetBy(dx: -frame.minX, dy: -frame.minY))
             collect(window, place: place, covered: coveredViews(in: window), into: &elements)
@@ -156,7 +156,7 @@ enum AgentScreenDump {
         return lines.joined(separator: "\n") + "\n"
     }
 
-    /// 選んでいるタブ、ナビゲーションの一番上、モーダルビューの順に、画面の型の名前を並べる。
+    /// 選んでいるタブ、ナビゲーションの一番上、モーダルビューの順に、ViewControllerの型名を並べる。
     private static func controllerChain(from root: UIViewController?) -> [String] {
         var chain: [String] = []
         var current = root
@@ -228,7 +228,7 @@ enum AgentScreenDump {
         }
     }
 
-    /// VoiceOverがたどる子。要素を明示していればそれを、なければ子のビューを返す。
+    /// VoiceOverがたどる子要素。要素を明示していればそれを、なければ子ビューを返す。
     private static func children(of object: NSObject) -> [NSObject] {
         if let elements = object.accessibilityElements, !elements.isEmpty {
             return elements.compactMap { $0 as? NSObject }
@@ -244,11 +244,11 @@ enum AgentScreenDump {
     private static func describe(_ element: NSObject, place: Placement) -> String? {
         // VoiceOverが動いていないと、ビューのaccessibilityFrameは空になる。ビューなら画面上の位置から求める。
         var frame = (element as? UIView).map { $0.convert($0.bounds, to: nil) } ?? windowFrame(of: element)
-        // 枠を後から決める要素は、再描画した直後に枠が空のままのことがある。そのときは入れ物のビューの枠を使う。
+        // フレームを後から決める要素は、再描画した直後にフレームが空のままのことがある。そのときはコンテナビューのフレームを使う。
         if frame.isNull || frame.isEmpty, let container = (element as? UIAccessibilityElement)?.accessibilityContainer as? UIView {
             frame = container.convert(container.bounds, to: nil)
         }
-        // タップに使う中心は、見えている部分から求める。一部だけ見えている行の枠の中心は、画面の外やバーの下を指すため。
+        // タップに使う中心は、見えている部分から求める。一部だけ見えている行のフレームの中心は、画面の外やバーの下を指すため。
         let visible = visibleFrame(of: element, frame: frame, screen: place.screen).offsetBy(dx: place.origin.x, dy: place.origin.y)
         frame = frame.offsetBy(dx: place.origin.x, dy: place.origin.y)
         guard !visible.isNull, visible.width >= 1, visible.height >= 1 else { return nil }
@@ -264,7 +264,7 @@ enum AgentScreenDump {
         return parts.joined(separator: " ")
     }
 
-    /// ビューでない要素の、ウインドウの座標の枠。入れ物のビューの中の枠（accessibilityFrameInContainerSpace）があれば、そこから求める。
+    /// ビューでない要素のウインドウ座標でのフレーム。コンテナビュー内のフレーム（accessibilityFrameInContainerSpace）があれば、そこから求める。
     private static func windowFrame(of element: NSObject) -> CGRect {
         guard let element = element as? UIAccessibilityElement, let container = element.accessibilityContainer as? UIView,
               !element.accessibilityFrameInContainerSpace.isEmpty else {
@@ -273,7 +273,7 @@ enum AgentScreenDump {
         return container.convert(element.accessibilityFrameInContainerSpace, to: nil)
     }
 
-    /// 画面と、外側のスクロールビューの見えている範囲で切り取った枠。スクロールビューは、上下のバーに隠れる余白（adjustedContentInset）も除く。
+    /// 画面と、外側のスクロールビューの見えている範囲で切り取ったフレーム。スクロールビューは、上下のバーに隠れる余白（adjustedContentInset）も除く。
     static func visibleFrame(of element: NSObject, frame: CGRect, screen: CGRect) -> CGRect {
         var visible = frame.intersection(screen)
         var ancestor = (element as? UIView)?.superview ?? ((element as? UIAccessibilityElement)?.accessibilityContainer as? UIView)

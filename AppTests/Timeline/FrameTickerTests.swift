@@ -4,7 +4,7 @@ import SciaTesting
 import Testing
 @testable import Scia
 
-/// 毎フレーム経過時間を渡す部品が、持ち主がいなくなったときに止まることを確かめる。
+/// 毎フレーム経過時間を通知するコンポーネントが、所有者の解放時に停止することを確認する。
 @MainActor
 @Suite(.failureState)
 struct FrameTickerTests {
@@ -26,12 +26,12 @@ struct FrameTickerTests {
         ticker.start()
         try await waitUntilStopped(ticker)
 
-        #expect(!ticker.isRunning, "続けないと返したあとも動いています")
+        #expect(!ticker.isRunning, "falseを返したあとも動作し続けています")
         #expect(counter.count == 3)
     }
 
-    /// 動いている途中に画面が閉じられて持ち主が解放されたら、表示の時計を止める。
-    /// 表示の時計は受け取り手を強く持つため、止めないと、持ち主がいないまま毎フレーム呼び続ける。
+    /// 動作中に画面が閉じられて所有者が解放されたら、ディスプレイリンクを停止する。
+    /// ディスプレイリンクはターゲットを強参照するため、停止しないと所有者が解放されたあとも毎フレーム呼び出し続ける。
     @Test func stopsAfterOwnerIsReleased() async throws {
         var owner: Counter? = Counter()
         let ticker = FrameTicker(source: DisplayLinkFrameSource.shared) { [weak owner] _ in
@@ -40,13 +40,13 @@ struct FrameTickerTests {
             return true
         }
         ticker.start()
-        // 持ち主がいる間は、毎フレーム呼ばれ続ける。
+        // 所有者が生きている間は、毎フレーム呼ばれ続ける。
         try await waitUntil { (owner?.count ?? 0) >= 2 }
         #expect(ticker.isRunning)
 
         owner = nil
         try await waitUntilStopped(ticker)
 
-        #expect(!ticker.isRunning, "持ち主がいなくなったあとも動いています")
+        #expect(!ticker.isRunning, "所有者が解放されたあとも動作し続けています")
     }
 }

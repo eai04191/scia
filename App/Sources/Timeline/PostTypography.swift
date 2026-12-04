@@ -123,7 +123,7 @@ struct PostTypography: Equatable {
         self.init(post: PostRowAppearance(source), quote: QuoteRowAppearance(source), notification: NotificationRowAppearance(source))
     }
 
-    /// 部品ごとの読む型から作る（docs/appearance.mdの「設定の画面の作り方」）。役割ごとに、その文字を持つ部品の読む型から読む。
+    /// 部品ごとの外観設定型から作る（docs/appearance.mdの「設定の画面の作り方」）。役割ごとに、その文字を持つ部品の外観設定から参照する。
     @MainActor
     init(post: PostRowAppearance, quote: QuoteRowAppearance, notification: NotificationRowAppearance) {
         var offsets: [Role: CGFloat] = [:]
@@ -196,7 +196,7 @@ struct PostTypography: Equatable {
     @MainActor static let standard = PostTypography(AppearanceSource.defaults())
 
     /// 役割の、カスタム絵文字でない絵文字の倍率。絵文字の入りえない役割は1。
-    /// `RichTextRenderer`で描かない文字（リンクカードなど）に使う。`RichTextRenderer`で描く文字は、テキストの絵文字の設定で描き手が当てる。
+    /// `RichTextRenderer`で描かない文字（リンクカードなど）に使う。`RichTextRenderer`で描く文字は、テキストの絵文字設定をレンダラーが適用する。
     func unicodeEmojiScale(_ role: Role) -> CGFloat {
         unicodeEmojiScales[role] ?? 1
     }
@@ -218,9 +218,9 @@ struct PostTypography: Equatable {
         role == .body ? size - Self.standardDescriptor.pointSize : size - standardPointSize(.body)
     }
 
-    /// - Parameter traits: 文字サイズを読む特性。nilなら今の特性に従う。
+    /// - Parameter traits: 文字サイズを参照するトレイト（`UITraitCollection`）。nilなら現在のトレイトに従う。
     /// 大きさは`UIFontMetrics.scaledValue`で伸び縮みさせる。`scaledFont`は大きさを整数に丸め、標準でない文字サイズでは、1pt違う設定が同じ大きさになるため。
-    /// この書体は文字サイズの変更に自動では付いてこないので、置く側は文字サイズが変わったら作り直す。
+    /// このフォントは文字サイズの変更に自動では追従しないので、配置側は文字サイズが変わったら作り直す。
     /// - Parameter weight: 役割の太さの代わりに使う太さ。引用の作者の行のハンドルのように、役割の太さを名前にだけ当てるときに渡す。
     func font(_ role: Role, weight: TextWeight? = nil, compatibleWith traits: UITraitCollection? = nil) -> UIFont {
         let descriptor = Self.weightedDescriptors[(weight ?? self.weight(role)).rawValue]
@@ -253,7 +253,7 @@ extension TextWeight {
 }
 
 extension UIFontDescriptor {
-    /// 太さを`weight`にした書体。ほかの特性（斜体など）は残す。Regularなら太さを足さず、そのまま返す。今までの書体と同じ描き方を保つため。
+    /// 太さを`weight`にしたフォント記述子。ほかの属性（斜体など）は残す。Regularなら太さを足さず、そのまま返す。今までの書体と同じ描き方を保つため。
     func withWeight(_ weight: TextWeight) -> UIFontDescriptor {
         var traits = object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any] ?? [:]
         let current = (traits[.weight] as? NSNumber).map { CGFloat($0.doubleValue) }

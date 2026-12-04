@@ -5,7 +5,7 @@ public struct PaletteSymbol: Hashable, Sendable, Decodable {
     /// アイコンの名前。`UIImage(systemName:)`に渡す。
     public let name: String
     public let fillName: String?
-    /// 使えるようになったiOSの版。
+    /// 使えるようになったiOSバージョン。
     public let iOSVersion: Version
     /// 属する分類の、`SymbolCatalog.categories`の中の番号。
     public let categories: [Int]
@@ -37,7 +37,7 @@ public struct PaletteSymbol: Hashable, Sendable, Decodable {
         Version(major: version.majorVersion, minor: version.minorVersion) >= iOSVersion
     }
 
-    /// OSの版の、主な番号と小さい番号。
+    /// OSバージョンのメジャー番号とマイナー番号。
     public struct Version: Hashable, Comparable, Sendable {
         public let major: Int
         public let minor: Int
@@ -122,10 +122,10 @@ public enum SymbolCatalog {
         return failure.description
     }
 
-    /// データを取り出したmacOSの版。
+    /// データを取り出したmacOSバージョン。
     public static var macOSVersion: String { file?.macOS ?? "" }
     public static var categories: [SymbolCategory] { file?.categories ?? [] }
-    /// データの順のアイコン。読めなければ空にする。データはアプリに入れたものなので、読めないのは作りの誤りで、テストで確かめる。
+    /// データの順のアイコン。読めなければ空にする。データはアプリに同梱したものなので、読めないのは実装の誤りであり、テストで確かめる。
     public static var symbols: [PaletteSymbol] { file?.symbols ?? [] }
 }
 
@@ -204,8 +204,8 @@ public enum SymbolPalette {
         return sections
     }
 
-    /// アイコンの名前と英語の検索の語で探す。名前と一致、名前が語で始まる、名前が語を含む、検索の語と一致、検索の語が語で始まるの順に並べ、同じ合い方の中はデータの順。
-    /// 大文字と小文字、全角と半角は区別しない。アイコンの名前は単語を`.`でつなぐので、名前とは語の空白を`.`にして比べる。検索の語は空白でつなぐので、空白のまま比べる。
+    /// アイコンの名前と英語の検索語で探す。名前と一致、名前が語で始まる、名前が語を含む、検索語と一致、検索語が語で始まるの順に並べ、同じ一致条件の中はデータの順。
+    /// 大文字と小文字、全角と半角は区別しない。アイコンの名前は単語を`.`でつなぐので、名前とは検索語の空白を`.`にして比べる。検索語は空白でつなぐので、空白のまま比べる。
     public static func searchResults(matching query: String, in symbols: [PaletteSymbol]) -> [PaletteSymbol] {
         let words = normalize(query).split(whereSeparator: \.isWhitespace)
         let needle = words.joined(separator: ".")
@@ -227,7 +227,7 @@ public enum SymbolPalette {
             }
             return rank.map { ($0, symbol) }
         }
-        // 並べ替えは安定なので、同じ合い方の中はデータの順のまま。
+        // 並べ替えは安定なので、同じ一致条件の中はデータの順のまま。
         return matched.enumerated().sorted { ($0.element.rank, $0.offset) < ($1.element.rank, $1.offset) }.map(\.element.symbol)
     }
 
@@ -237,7 +237,7 @@ public enum SymbolPalette {
 }
 
 /// 最近使ったアイコンを、新しい順に記録する。アイコンはサーバーによらないので、アプリ全体で1つ記録する。
-/// 複数のウィンドウで開けるので、手元に持たずに毎回UserDefaultsを読み書きする（`RecentEmojis`と同じ）。
+/// 複数のウィンドウで開けるので、メモリに保持せず毎回UserDefaultsを読み書きする（`RecentEmojis`と同じ）。
 @MainActor
 public final class RecentSymbols: UserDefaultsWriter {
     private let defaults: UserDefaults

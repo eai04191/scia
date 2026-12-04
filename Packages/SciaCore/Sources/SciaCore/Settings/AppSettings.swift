@@ -79,7 +79,7 @@ public final class AppSettings {
     // MARK: プリセットに含める値
 
     /// モバイル通信とインターネット共有でも、タイムラインのサムネイルに元の画像を読む。
-    /// オフなら、サーバーが縮めたプレビュー画像を読む。
+    /// オフなら、サーバーが縮小したプレビュー画像を読む。
     public var usesOriginalThumbnailsOnExpensiveNetwork: Bool {
         get { bool(Keys.usesOriginalThumbnailsOnExpensiveNetwork, default: true) }
         set { write(.bool(newValue), Keys.usesOriginalThumbnailsOnExpensiveNetwork) }
@@ -758,13 +758,13 @@ public final class AppSettings {
         value(Part.presetKey)
     }
 
-    /// 編集画面で直す、読んでいるプリセットのレイアウトのツリー。コンテナと空白は、プリセットに保存したIDを持つ。
+    /// 編集画面で編集する、読んでいるプリセットのレイアウトのツリー。コンテナと空白は、プリセットに保存したIDを持つ。
     public func layoutTree<Part: LayoutPart>(_: Part.Type) -> PartLayoutTree<Part> {
         LayeredLayoutValue.tree(value(Part.presetKey), as: Part.self)
     }
 
-    /// 編集画面で直したツリーを保存する。親から変わった値を、このプリセットが変えた値にする。
-    /// - Returns: IDのなかったコンテナと空白に、保存したIDを振ったツリー。編集画面は、このツリーで続けて直す。
+    /// 編集画面で編集したツリーを保存する。親から変わった値を、このプリセットが変えた値にする。
+    /// - Returns: IDのなかったコンテナと空白に、保存したIDを振ったツリー。編集画面は、このツリーで続けて編集する。
     @discardableResult
     public func setLayoutTree<Part: LayoutPart>(_ tree: PartLayoutTree<Part>) -> PartLayoutTree<Part> {
         var saved = tree
@@ -785,7 +785,7 @@ public final class AppSettings {
         return saved
     }
 
-    /// レイアウトを丸ごと置き換える。値は、すべてこのプリセットが変えた値にする。置き換えたレイアウトを、親の値に替えずに出すため。
+    /// レイアウトを丸ごと置き換える。値は、すべてこのプリセットが変えた値にする。置き換えたレイアウトを、親の値に置き換えずに使うため。
     private func replaceLayout<Part: LayoutPart>(_ layout: PartLayout<Part>) {
         writeLayout(Part.self) { id, library in
             let tree = PartLayoutTree(layout.withoutKeys).assigningKeys(prefix: Self.layoutKeyPrefix(of: id), used: Self.lastLayoutKeyNumber(Part.self, of: id, in: library))
@@ -907,7 +907,7 @@ public final class AppSettings {
         }.max() ?? 0
     }
 
-    /// `id`のプリセットで作ったコンテナと空白のIDの頭。親のプリセットがあとから作るコンテナのIDと重ならないよう、プリセットの番号を入れる。
+    /// `id`のプリセットで作ったコンテナと空白のIDのプレフィックス。親のプリセットがあとから作るコンテナのIDと重ならないよう、プリセットの番号を入れる。
     private static func layoutKeyPrefix(of id: PresetID) -> String {
         switch id {
         case .user(let number): "\(number)."
@@ -916,7 +916,7 @@ public final class AppSettings {
     }
 
     /// レイアウトの値を、編集するプリセットに保存する。組み込みのプリセットを使っていれば、ほかの値と同じく、それを親にしたプリセットを作って切り替える。
-    /// `make`は、保存するプリセットと、作ったあとのライブラリから、保存する値を作る。IDの頭と、変えた値を決めるのに、保存するプリセットが要るため。
+    /// `make`は、保存するプリセットと、作ったあとのライブラリから、保存する値を作る。IDのプレフィックスと、変えた値を決めるのに、保存するプリセットが要るため。
     /// - Returns: 書いたか。`make`が投げたら、プリセットを作ることも含めて何も変えない。
     @discardableResult
     private func writeLayout<Part: LayoutPart>(_: Part.Type, _ make: (PresetID, PresetLibrary) throws(PresetError) -> LayoutStoredValue<Part>) -> Bool {
@@ -1021,14 +1021,14 @@ public final class AppSettings {
         set { write(.bool(newValue), Keys.keepsComposeBarOpen) }
     }
 
-    /// 送る前に画像を縮める大きさ。選んだ大きさに収まる画像は元のまま送る。
-    /// iPhoneの標準の写真（4032×3024）と動画（1080p）はそのまま送られ、それより大きな写真と4Kの動画だけが縮む。
+    /// 送信前に画像を縮小するサイズ。選んだサイズに収まる画像は元のまま送る。
+    /// iPhoneの標準の写真（4032×3024）と動画（1080p）はそのまま送られ、それより大きな写真と4Kの動画だけが縮小される。
     public var imageUploadSize: ImageUploadSize {
         get { choice(Keys.imageUploadSize, default: .long4096) }
         set { write(.text(newValue.rawValue), Keys.imageUploadSize) }
     }
 
-    /// 送る前に動画を縮める大きさ。選んだ大きさに収まる動画は元のまま送る。
+    /// 送信前に動画を縮小するサイズ。選んだサイズに収まる動画は元のまま送る。
     public var videoUploadSize: VideoUploadSize {
         get { choice(Keys.videoUploadSize, default: .p1080) }
         set { write(.text(newValue.rawValue), Keys.videoUploadSize) }
@@ -1314,7 +1314,7 @@ public final class SettingsStore {
     }
 
     /// 読むプリセットと値のキーごとの購読。読まれたものだけ作る。
-    /// プリセットごとに分けるのは、使っていないプリセットを直しても、同じキーをほかのプリセットで読む画面に届かないようにするため。
+    /// プリセットごとに分けるのは、使っていないプリセットを編集しても、同じキーをほかのプリセットで読む画面に届かないようにするため。
     /// 読むプリセットごとに1つにするのは、行を描くたびに数十の値を読むので、読むたびに親をたどって購読を重ねると重いため。親の値が変わったときは、`notifyChanges`が子の購読にも知らせる。
     @ObservationIgnored private var keyChanges: [ValueKey: ChangeSignal] = [:]
 
@@ -1485,7 +1485,7 @@ public final class SettingsStore {
     /// 保存先が読めなかった。元のデータを上書きしないよう、保存しない。
     @ObservationIgnored let isDocumentReadOnly: Bool
 
-    /// アバターの画像を、この保存先のほかの保存先（共有の保存先、ほかのbranchの保存先、前の版のキー）のルールが使っているか。
+    /// アバターの画像を、この保存先以外の保存先（共有の保存先、ほかのbranchの保存先、前のバージョンのキー）のルールが使っているか。
     /// 画像はどの保存先も同じフォルダーに置くので、使っていない画像を消すときに、ほかの保存先の設定を壊さないために確かめる。
     func isAvatarReferencedByOtherStorages(_ file: String) -> Bool {
         let documents = defaults.dictionaryRepresentation().filter { $0.key.hasPrefix(SettingsDocumentStorage.key) && $0.key != documentKey }
@@ -1569,7 +1569,7 @@ public final class SettingsStore {
     }
 
     /// アカウントに割り当てたプリセットが使う「絵文字」の種類のうち、アプリのプリセットと違うもの。
-    /// 絵文字ピッカーのために、アプリのプリセットの絵に加えて、端末に置く画像を先に作る絵（docs/preset.md）。
+    /// 絵文字ピッカーのために、アプリのプリセットの絵文字の種類に加えて、端末に置く画像を事前に生成する絵文字の種類（docs/preset.md）。
     public var accountEmojiStyles: Set<EmojiStyle> {
         let library = observedLibrary
         let appStyle = resolvedAppearance(in: library.appPreset).emojiStyle
@@ -1689,7 +1689,7 @@ public final class SettingsStore {
 
     private func notifyReads(changed: Set<ValueKey>, selectionChanged: Bool) {
         for entry in reads.values {
-            // 従来の選択の購読と同じく、どの割り当ての変更でもscopeの読者へ知らせる。固定プリセットの読者は選び直しに反応しない。
+            // 従来の選択の購読と同じく、どの割り当ての変更でもscopeの購読者へ知らせる。固定プリセットの購読者は選び直しに反応しない。
             if selectionChanged, case .scope = entry.target {
                 entry.signal.revision += 1
                 continue

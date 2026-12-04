@@ -23,7 +23,7 @@ final class TextInputCompletion {
     /// 候補を選んだときに、入力欄に入れる前に呼ぶ。trueを返したら入力欄に入れない。
     /// プロフィールの編集の追加の行のように、選んだものを文字ではなく項目として足す入力欄で使う。
     var onSelect: (CompletionCandidate, any UITextInput) -> Bool = { _, _ in false }
-    /// パレットのカスタム絵文字のメニューが使う、セッションの部品。
+    /// パレットのカスタム絵文字メニューが使うセッションのコンポーネント。
     var paletteMenu = EmojiPaletteMenuContext()
     /// 補完している入力欄。
     private(set) weak var input: (any UITextInput)?
@@ -52,7 +52,7 @@ final class TextInputCompletion {
     }
 
     /// 入力欄のカーソルの位置の語。
-    /// - Parameter appliesMinimumLength: 候補を出すのに要る文字数を見るか。選んだときに範囲を決め直すだけなら見ず、記号だけの語も読む。
+    /// - Parameter appliesMinimumLength: 候補を出すのに必要な最小文字数を適用するか。選んだときに範囲を決め直すだけなら見ず、記号だけの語も読む。
     ///   記号の直後へカーソルを戻して選んだときに語を読めないと、出したときの範囲で置き換え、カーソルより後ろのタグの文字まで消すため。
     private func token(in input: any UITextInput, appliesMinimumLength: Bool = true) -> CompletionToken? {
         guard let (text, selection) = Self.textAndSelection(of: input) else { return nil }
@@ -173,9 +173,9 @@ final class TextInputCompletion {
         recentEmojis?.keys ?? []
     }
 
-    /// パレットを出した時点のカスタム絵文字のリストと、そのときの探すサーバー。出している間は、再読み込みしたリストが届いても、
+    /// パレットを出した時点のカスタム絵文字のリストと、そのときの対象サーバー。出している間は、再読み込みしたリストが届いても、
     /// 画像から横長の絵文字の縦横比が分かっても並べ直さない。選択しようとしている絵文字が指の下から動かないようにするため。
-    /// 出した時点でリストがなければ、最初に届いたリストにする。投稿するアカウントを替えて探すサーバーが変わったら、替えた先のリストに並べ直す。
+    /// 出した時点でリストがなければ、最初に届いたリストにする。投稿するアカウントを切り替えて対象サーバーが変わったら、切り替え先のリストに並べ直す。
     private var paletteEmojis: (emojis: [ServerEmoji], sourceGeneration: Int)?
 
     /// パレットを出すときに呼ぶ。リストをこの起動でまだ読んでいなければ読み始め、出した時点のリストを並べる。
@@ -275,7 +275,7 @@ final class TextInputCompletion {
 
     // MARK: - 入力欄
 
-    /// 範囲を置き換え、カーソルを置き、使う側に知らせる。範囲が入力欄の外なら何もせずfalseを返す。
+    /// 範囲を置き換え、カーソルを移動し、呼び出し元に通知する。範囲が入力欄の外なら何もせずfalseを返す。
     @discardableResult
     private func apply(_ insertion: CompletionInsertion, to input: any UITextInput) -> Bool {
         let begin = input.beginningOfDocument

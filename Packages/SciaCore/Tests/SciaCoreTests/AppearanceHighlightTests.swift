@@ -29,14 +29,14 @@ struct AppearanceHighlightTests {
     }
 }
 
-/// 強調表示の場所は、描画が値を当てた場所から決まる。項目ごとに場所を手で並べると、値を読んでいるのに示さない場所が残るため。
+/// 強調表示の場所は、描画処理が値を適用した場所から決まる。項目ごとに場所を手動で列挙すると、値を参照しているのにハイライトされない場所が残るため。
 @MainActor
 struct RecordedHighlightTests {
     private func members(_ highlight: AppearanceHighlight?) -> [AppearanceHighlight] {
         if case .union(let members) = highlight { members } else { highlight.map { [$0] } ?? [] }
     }
 
-    /// 漢字の字形は、漢字の入りうる文字を描くどの部品の文字も示し、英数字だけのハンドルは示さない。
+    /// 漢字の字形は、漢字が含まれうる文字を描画するすべての部品を示し、英数字のみのハンドルは示さない。
     @Test func glyphLanguageShowsEveryTextThatReadsIt() {
         let places = members(AppearanceHighlight(.glyphLanguage))
         #expect(places.contains(AppearanceTexts.name.highlight))
@@ -53,7 +53,7 @@ struct RecordedHighlightTests {
         #expect(places.contains(.part(.xPostAvatar)))
     }
 
-    /// 本文の大きさは、ほかの文字の大きさの基準なので、本文のほかの文字も示す。
+    /// 本文の文字サイズは、ほかの文字サイズの基準であるため、それを基準にする文字も示す。
     @Test func bodySizeShowsTextsSizedFromIt() {
         let places = members(AppearanceHighlight(AppearanceTexts.body.size))
         #expect(places.contains(AppearanceTexts.body.highlight))

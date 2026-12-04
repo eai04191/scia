@@ -2,39 +2,39 @@ import Foundation
 import os
 import SciaCore
 
-/// 人のリスト（お気に入りした人、ブーストした人、フォロワー、フォロー、リストのメンバー）の読み込みを、TimelineViewControllerの表示へつなぐ。
-/// 画面はプロフィールやスレッドと同じくpushで開く。決まりはdocs/account-list.mdにある。リストのメンバーでは、外したり足したりもできる（docs/lists.mdの「メンバー」）。
-/// ミュートしたユーザーとブロックしたユーザーでは、行から解除でき、解除したら行を消す（docs/moderation-lists.md）。
+/// アカウント一覧（お気に入りしたユーザー、ブーストしたユーザー、フォロワー、フォロー中、リストメンバー）の読み込みと`TimelineViewController`の表示を仲介するコントローラー。
+/// 画面はプロフィールやスレッドと同様にプッシュ遷移で開く。仕様はdocs/account-list.mdにある。リストメンバー画面ではメンバーの追加・削除も行える（docs/lists.mdの「メンバー」）。
+/// ミュート・ブロック一覧では行から解除でき、解除すると行を削除する（docs/moderation-lists.md）。
 @MainActor
 final class AccountListController {
-    /// 1回に読む件数。APIの上限は80件。
+    /// 1ページあたりの取得件数。APIの上限は80件。
     private static let pageSize = 40
 
     private weak var viewController: TimelineViewController?
     private let store: AccountListStore
     private let logger = SciaLog.logger(category: "accountList")
-    /// この画面が始めた処理の持ち主。セッションの持ち主の子で、セッションを閉じたときと、画面を閉じてこのコントローラーが捨てられたときに閉じる。
+    /// この画面が開始するタスクのスコープ。セッションのタスクスコープの子であり、セッション終了時または画面クローズによるコントローラー解放時にキャンセルされる。
     private let tasks: TaskScope
     private let client: MastodonClient
     private let kind: AccountListKind
-    /// ミュートとブロックのリストで、行から解除するときに呼ぶ。関係の変更はセッションが送り、送れたら`apply(_:)`で行を消す。
+    /// ミュート・ブロック一覧で行から解除するときに呼ぶコールバック。関係変更のリクエストはセッション側が送り、成功後に`apply(_:)`で行を削除する。
     var onChangeRelation: ((UserRelationChange, Account) -> Void)?
-    /// リストのメンバーを並べているなら、そのリスト。
+    /// リストメンバー一覧を表示している場合のリストID。
     private let listID: String?
-    /// リストのメンバーを外したり足したりできなかったときに呼ぶ。伝え方はセッションが決める。
+    /// リストメンバーの追加・削除に失敗したときに呼ぶコールバック。エラーの表示方法はセッション側が決定する。
     var onMemberFailure: ((_ title: String, _ error: any Error) -> Void)?
-    /// 人のリストに並んでいる人。リストのメンバーの画面で、足す人を探す画面に、もう入っているかを出すのに使う。
+    /// 一覧に表示中のアカウントID集合。リストメンバー画面から追加画面を開いた際、登録済み判定に使う。
     var accountIDs: Set<String> { Set(store.accounts.map(\.id)) }
-    /// 人のリストを読めたかが変わったときに呼ぶ。リストのメンバーの画面では、読めるまで足す人を探す画面を開かせない。
-    /// 読む前に開くと、もう入っている人を入っていないものとして出し、選択すると足し直してしまうため。
+    /// 一覧の読み込み状態が変わったときに呼ぶコールバック。リストメンバー画面では読み込み完了まで追加画面を開けないようにする。
+    /// 読み込み前に開くと、登録済みのユーザーを未登録として表示し、選択時に重複追加してしまうため。
     var onLoadedChange: ((Bool) -> Void)?
 
-    /// - Parameter emojiReactionStyle: リアクションした人を読むときの、サーバーのAPIの形。ほかのリストでは呼ばれても使わない。
+    /// - Parameter emojiReactionStyle: リアクションしたユーザー一覧を取得する際のAPI形式。他の種別のリストでは使用しない。
     static func make(
         kind: AccountListKind, client: MastodonClient, settings: AppSettings, tasks: TaskScope,
         emojiReactionStyle: @escaping @MainActor @Sendable () async throws -> EmojiReactionStyle = { .fedibird }
     ) -> (AccountListController, TimelineViewController) {
-        // 画面を作る時点ではコントローラーがまだないため、作ったあとに入れる。
+        // ViewController生成時点ではコントローラーがまだ存在しないため、生成後にweak参照を設定する。
         weak var owner: AccountListController?
         let viewController = TimelineViewController(texts: .accountList(kind), settings: settings) { await owner?.refresh() }
         let controller = AccountListController(kind: kind, client: client, viewController: viewController, tasks: tasks, emojiReactionStyle: emojiReactionStyle)
@@ -55,11 +55,11 @@ final class AccountListController {
         } else {
             listID = nil
         }
-        // リストのメンバーは、足す人を探す画面でもう入っているかを出せるよう、全員を一度に読む（`limit=0`）。
-        // メンバーはフォローしている人に限られ、ページに分けずに読める数で収まる。
+        // リストメンバーは追加画面で登録済み判定ができるよう、全件を一度に取得する（`limit=0`）。
+        // メンバーはフォロー中のユーザーに限られるため、ページネーションなしで取得できる件数に収まる。
         let pageSize = listID == nil ? Self.pageSize : 0
         store = AccountListStore(kind: kind) { maxID in
-            // 形を読むのは、リアクションした人のリストだけ。ほかのリストを、サーバーの機能の読み込みで待たせない。
+            // API形式を取得するのはリアクションユーザー一覧のみ。他のリストがサーバー機能確認の通信で待たされないようにする。
             guard case .emojiReactionedBy = kind else { return try await client.accounts(in: kind, maxID: maxID, limit: pageSize) }
             return try await client.accounts(in: kind, maxID: maxID, limit: pageSize, emojiReactionStyle: emojiReactionStyle())
         }
@@ -74,8 +74,8 @@ final class AccountListController {
         }
     }
 
-    /// 関係が変わって、もうこのリストに入らない人の行を消す。使う人の操作（スワイプか、長押しのメニュー）で消えるので、標準の削除の動きで閉じる。
-    /// まだ行がなくても、読んでいる途中の応答に入っていれば読み終えてから除くよう、ストアには伝える。
+    /// 関係性の変更によりこのリストに該当しなくなったアカウントの行を削除する。ユーザー操作（スワイプや長押しメニュー）による削除のため、標準の削除アニメーションで閉じる。
+    /// まだ行として表示されていなくても、読み込み中のレスポンスに含まれていた場合に除外できるようストアへも通知する。
     func apply(_ relationship: Relationship) {
         guard kind.contains(relationship) == false else { return }
         let isShown = store.accounts.contains { $0.id == relationship.id }
@@ -85,14 +85,14 @@ final class AccountListController {
         logger.info("accountList removed by relation change")
     }
 
-    /// リストから外す。サーバーが受け付けたら、使う人の操作で行が消えるので、標準の削除の動きで行を閉じる。外せなければ行を残す。
+    /// リストからメンバーを外す。サーバーが受理したら標準の削除アニメーションで行を閉じ、失敗したら行を残す。
     private func removeMember(_ account: Account) {
         changeMember(account, adds: false) { _ in }
     }
 
-    /// リストに足して人のリストの先頭に出すか、外して人のリストから除く。足す人を探す画面からも使う。
-    /// 画面の持ち主の子で始めるので、ログアウトやアカウントの切り替えで止まる。できなければ`onMemberFailure`で知らせる。
-    /// - Parameter completion: サーバーが受け付けたかを渡す。
+    /// メンバーをリストに追加して一覧の先頭へ挿入、またはリストから削除する。メンバー追加画面からも利用する。
+    /// 画面のタスクスコープで実行するため、ログアウトやアカウント切り替え時にキャンセルされる。失敗時は`onMemberFailure`で通知する。
+    /// - Parameter completion: サーバー側で処理が成功したかどうかを渡す。
     func changeMember(_ account: Account, adds: Bool, completion: @escaping @MainActor (Bool) -> Void) {
         guard let listID else { return }
         let client = client
@@ -117,7 +117,7 @@ final class AccountListController {
         }
     }
 
-    /// - Parameter purpose: 使う人が開いたり再試行を選択したりしたときは`.action`。電波の回復などでやり直すときは`.display`。レート制限で止められている間は送らない。
+    /// - Parameter purpose: ユーザーが画面を開いた・再試行を選択したときは`.action`、通信回復などでの自動再試行は`.display`。レート制限中は送信しない。
     @discardableResult
     func start(purpose: RequestPurpose) -> Task<Void, Never>? {
         viewController?.setContentState(.loading)
@@ -136,8 +136,8 @@ final class AccountListController {
         }
     }
 
-    /// 人のリストでpull to refreshしたときに、最初のページから再読み込みして置き換える。人のリストは新しい人が上に来るとは限らず、上に足せないため。
-    /// 読めなかったら、前の人のリストのまま残す。最初の読み込みに失敗したままなら、それをやり直す。
+    /// pull to refresh時に先頭ページから再読み込みして一覧を置き換える。アカウント一覧は新しい項目が先頭に並ぶとは限らず、先頭への追記ができないため。
+    /// 取得に失敗した場合は既存の一覧を維持する。初回読み込みに失敗したままの状態なら、初回読み込みをやり直す。
     private func refresh() async {
         logger.info("accountList refresh")
         if case .failed = viewController?.contentState {
@@ -185,7 +185,7 @@ final class AccountListController {
         }
     }
 
-    /// 人を足したり外したりしたあとに再描画する。末尾の「メンバーはいません」などは、行の有無で出し分けるので、再描画させる。
+    /// メンバー追加・削除後に表示を更新する。空状態メッセージ（「メンバーはいません」等）の出し分けも反映するため状態を更新する。
     private func showMemberChange(cause: TimelineChangeCause) {
         showEntries(cause: cause)
         viewController?.setContentState(.loaded)

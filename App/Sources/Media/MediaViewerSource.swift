@@ -1,17 +1,17 @@
 import SciaCore
 import UIKit
 
-/// ビューアを開閉するときに、画像を広げ始め、縮めて戻す先のビュー。投稿の添付ファイルのサムネイルのほか、プロフィールのアイコンやヘッダー画像がなる。
-/// ビューアは、このビューの枠とradius（`layer.cornerRadius`と`layer.cornerCurve`）から、画像の複製を動かす。
+/// ビューアを開閉するときに、画像を広げ始め、縮めて戻す先のビュー。投稿の添付ファイルのサムネイルのほか、プロフィールのアイコンやヘッダー画像も対象になる。
+/// ビューアは、このビューのフレームとradius（`layer.cornerRadius`と`layer.cornerCurve`）から、画像の複製を動かす。
 @MainActor
 protocol MediaViewerSource: UIView {
     /// 描いている画像。ビューアの開閉で、まだ画像を描いていないページの代わりに動かす。
     var thumbnailImage: UIImage? { get }
-    /// 読み込んだ画像。ぼかしなどの仮の下地は含まない。ビューアで元の画像が届くまでの下地にする。
+    /// 読み込み済みの画像。blurhashなどのプレースホルダーは含まない。ビューアで元の画像が届くまでの仮表示に使う。
     var loadedThumbnail: UIImage? { get }
     /// 投稿者が付けた焦点。このビューは焦点に合わせて切り抜いていて、ビューアの複製もこのビューの近くでは同じように切り抜く。
     var thumbnailFocus: MediaFocus? { get }
-    /// 画像の奥に敷いている背景の色。透明な部分のある画像では、この色が透けて見える。
+    /// 画像の背後に敷いている背景色。透過部分のある画像では、この色が透けて見える。
     var placeholderColor: UIColor? { get }
     /// 画像の上に重ねている表示の複製。ビューアが動かす画像の複製に載せて、このビューとのあいだを一緒に動かす。重ねた表示がなければ空のビューを返す。
     func makeDecorationCopy() -> UIView
@@ -22,13 +22,13 @@ protocol MediaViewerSource: UIView {
     /// このビューの上に重なっているビュー。手前にあるものほど後ろに並べる。ビューアは画像の複製のさらに手前に、これらの複製を重ねる。
     var overlappingViews: [UIView] { get }
     /// `id`の添付ファイルを描いているか。タイムラインで重ねた写真は、何番目の添付ファイルでも手前の写真を開閉の起点にするため、起点が別の添付ファイルを描いていることがある。
-    /// 描いていなければ、ビューアは起点の枠とradiusだけを使い、画像、焦点、重ねた表示は使わない。
+    /// 描いていなければ、ビューアは起点のフレームとradiusだけを使い、画像、焦点、重ねた表示は使わない。
     func showsAttachment(_ id: MediaAttachment.ID) -> Bool
     /// 起点の見え方。ビューアは開閉で動かす画像を、起点の近くではこの見え方に近づける。
     var viewerLook: MediaViewerSourceLook { get }
 }
 
-// 起点の見え方を答える口には、既定の実装を付けない。新しい起点が書き忘れると、何もない見え方としてコンパイルが通り、開閉の両端で本物と複製が食い違うため。
+// 起点の見え方を返すプロパティには、デフォルト実装を付けない。新しい起点で実装し忘れると、何もない見え方としてコンパイルが通り、開閉の両端で実際の表示と複製が食い違うため。
 
 extension MediaViewerSource {
     /// 何も重ねていない起点の、重ねた表示の複製。
@@ -64,11 +64,11 @@ struct MediaViewerSourceLook {
     static let plain = MediaViewerSourceLook(paperBorder: nil, contentOpacity: 1, dimming: 0, shadowOpacity: 0)
 }
 
-/// 起点を隠している、隠す側1つ分の取り分。隠す側（開いているビューア、サムネイルへ戻る動き、持ち上げた画像）は、隠すときにこれを作って持ち、要らなくなったら`release()`で返す。
-/// 起点は、隠す側がすべて返したときに見せる。閉じる動きの途中に同じ起点から開き直すと、2つが同じ起点を隠し、先に終わった側が見せると、もう一方が動かしている複製と起点が二重に見えるため。
+/// 起点を隠している、隠す側1つ分のトークン。隠す側（開いているビューア、サムネイルへ戻る動き、持ち上げた画像）は、隠すときにこれを作って保持し、不要になったら`release()`で解放する。
+/// 起点は、隠す側がすべて解放したときに再表示する。閉じる動きの途中に同じ起点から開き直すと、2つが同じ起点を隠し、先に終わった側が再表示すると、もう一方が動かしている複製と起点が二重に見えるため。
 @MainActor
 final class ViewerConcealment {
-    /// 起点ごとの、隠している取り分の数。
+    /// 起点ごとの、隠しているトークン数。
     private final class Holders {
         weak var source: (any MediaViewerSource)?
         var count = 0
@@ -96,18 +96,18 @@ final class ViewerConcealment {
         source.isConcealedForViewer = true
     }
 
-    /// 返さないまま持ち主が解放されても、起点が隠れたままにならないよう返す。
+    /// 解放しないまま所有者が解放されても、起点が隠れたままにならないよう解放する。
     isolated deinit {
         release()
     }
 
-    /// 返す。2回目からは何もしない。
+    /// 解放する。2回目からは何もしない。
     func release() {
         guard let holder else { return }
         self.holder = nil
         holder.count -= 1
         guard holder.count == 0 else { return }
-        // 起点のビューが先に解放されていても、表に残さない。
+        // 起点のビューが先に解放されていても、テーブルに残さない。
         if Self.holders[id] === holder {
             Self.holders[id] = nil
         }
@@ -132,8 +132,8 @@ extension UIView {
         return hypot(unitX.x - origin.x, unitX.y - origin.y)
     }
 
-    /// `space`の座標で、回転を戻したときの枠。中心はこのビューの中心のまま、大きさは`bounds`の大きさに`scale(in:)`を掛けたもの。
-    /// 回したビューを`convert(bounds, to:)`で移すと、外側に接する大きめの四角になるため。
+    /// `space`の座標で、回転を戻したときのフレーム。中心はこのビューの中心のまま、大きさは`bounds`の大きさに`scale(in:)`を掛けたもの。
+    /// 回したビューを`convert(bounds, to:)`で変換すると、外接矩形（bounding box）になるため。
     func unrotatedFrame(in space: UIView) -> CGRect {
         let center = convert(CGPoint(x: bounds.midX, y: bounds.midY), to: space)
         let scale = scale(in: space)
@@ -141,18 +141,18 @@ extension UIView {
         return CGRect(x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height)
     }
 
-    /// 親ビューの座標で、回転を戻したときの枠。回したビューの`frame`は外側に接する四角になり、置き直しにも使えないため、中心と大きさから求める。
+    /// 親ビューの座標で、回転を戻したときのフレーム。回したビューの`frame`は外接矩形になり、再配置にも使えないため、中心と大きさから求める。
     var unrotatedFrame: CGRect {
         CGRect(x: center.x - bounds.width / 2, y: center.y - bounds.height / 2, width: bounds.width, height: bounds.height)
     }
 
-    /// 今の回転を保ったまま、回転を戻したときの枠が`frame`（親ビューの座標）になるよう置く。
+    /// 今の回転を保ったまま、回転を戻したときのフレームが`frame`（親ビューの座標）になるよう配置する。
     func setUnrotatedFrame(_ frame: CGRect) {
         bounds.size = frame.size
         center = CGPoint(x: frame.midX, y: frame.midY)
     }
 
-    /// 回転を戻したときの枠を`frame`（親ビューの座標）にし、`rotation`（ラジアン）だけ回して置く。
+    /// 回転を戻したときのフレームを`frame`（親ビューの座標）にし、`rotation`（ラジアン）だけ回転させて配置する。
     func place(unrotatedFrame frame: CGRect, rotation: CGFloat) {
         setUnrotatedFrame(frame)
         transform = rotation == 0 ? .identity : CGAffineTransform(rotationAngle: rotation)
@@ -164,7 +164,7 @@ extension UIView {
     }
 }
 
-/// 画像を1枚描くだけのビュー（プロフィールのヘッダー画像、リンクカードの画像）の、画像の読み方と隠し方。
+/// 単一の画像を描画するビュー（プロフィールのヘッダー画像、リンクカードの画像）向けのデフォルト実装。
 extension MediaViewerSource where Self: UIImageView {
     var thumbnailImage: UIImage? { image }
     var loadedThumbnail: UIImage? { image }

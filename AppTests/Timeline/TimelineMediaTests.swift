@@ -52,8 +52,8 @@ struct TimelineMediaTests {
         (harness.visibleCell(of: .status(id))?.contentView as? PostContentView)?.mediaGrid
     }
 
-    /// 本文の右に重ねた写真では、見ていた添付ファイルの写真へ閉じる。4枚目より後ろは3枚目の写真の位置にあるものとし、
-    /// 3枚目の写真の画像は4枚目より後ろの下地に使わせない。奥の写真へ戻るときは、手前の写真を複製のさらに手前に重ねさせ、
+    /// 本文の右に重ねた写真では、見ていた添付ファイルの写真へ閉じる。4枚目以降は3枚目の写真の位置にあるものとし、
+    /// 3枚目の写真のビューを4枚目以降の表示に使わせない。奥の写真へ戻るときは、手前の写真を複製のさらに手前に重ねさせ、
     /// ビューアが画像を動かす間は写真のフチごと隠す。
     @Test func stackedPhotosAreSourcesOfTheirOwnAttachments() throws {
         let harness = try TimelineHarness()
@@ -160,9 +160,9 @@ struct TimelineMediaTests {
         #expect(mediaGrid(in: harness, of: statuses[1].id) == nil)
     }
 
-    /// Macでウインドウの幅を変えると、タイムラインは幅の変化を動きの中で並べ直す。そのとき初めて画面に入った行の写真まで動きに乗ると、
-    /// 大きさ0の左上から、まっすぐ滑ってきて見えていた。初めて並べる行の中身は、動きに乗せずに置く。
-    /// 写真の高さは幅に比例するので、狭めると行が低くなり、下から新しい行が画面に入る。
+    /// Macでウィンドウの幅を変えると、タイムラインは幅の変化をアニメーションさせながら再レイアウトする。その際、初めて画面に入った行の写真までアニメーションに乗ると、
+    /// サイズ0の左上から滑ってくるように見えていた。初めてレイアウトする行の中身は、アニメーションなしで配置する。
+    /// 写真の高さは幅に比例するため、幅を狭めると行が低くなり、下から新しい行が画面に入る。
     @Test func rowsAppearingWhileWidthAnimatesPlaceMediaWithoutAnimation() throws {
         let harness = try TimelineHarness(size: CGSize(width: 900, height: 852))
         defer { harness.tearDown() }
@@ -324,8 +324,8 @@ struct TimelineMediaTests {
         }
     }
 
-    /// ビューアの開閉で画像を切り抜く範囲は、サムネイルの入れ物ではなく、行を並べているタイムラインの表示範囲にする。
-    /// サムネイルを横にスクロールする入れ物に載せたとき、入れ物をタイムラインと取り違えて、閉じる途中に行が前に浮いて見えたことがある。
+    /// ビューアの開閉で画像を切り抜く範囲は、サムネイルのコンテナではなく、行を並べているタイムラインの表示範囲にする。
+    /// サムネイルを横にスクロールするコンテナに載せたとき、コンテナをタイムラインと取り違えて、閉じる途中に行が前に浮いて見えたことがある。
     @Test func viewerClipsToListNotThumbnailContainer() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -341,7 +341,7 @@ struct TimelineMediaTests {
         #expect(MediaBarLayering.visibleRect(around: tile, in: window) == expected)
     }
 
-    /// 行が押されている状態では、行の中身の手前に押されている状態の色を重ね、背景の色と合わせてUIKitの色の半分の強さにする。離したら外す。
+    /// 行が押されている状態（ハイライト時）は、行のコンテンツの手前にハイライト色を重ね、背景色と合わせてUIKit標準色の半分の不透明度にする。離したら外す。
     @Test func highlightOverlayShowsWhileRowIsHighlighted() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -360,7 +360,7 @@ struct TimelineMediaTests {
         #expect(!cell.isShowingHighlightOverlay)
     }
 
-    /// アクションバーを閉じる途中は、複製がセルの下端より下にも出るので、押されている状態のオーバーレイを出さない。縮み終えて押されている状態のままなら出す。
+    /// アクションバーを閉じるアニメーション中はスナップショットがセルの下端より下にも出るため、ハイライトのオーバーレイを出さない。縮小完了時に押されている状態のままなら表示する。
     @Test(arguments: [false, true])
     func highlightOverlayHidesWhileShrinking(snapshotFirst: Bool) throws {
         let harness = try TimelineHarness()
@@ -385,7 +385,7 @@ struct TimelineMediaTests {
         #expect(cell.isShowingHighlightOverlay)
     }
 
-    /// サムネイルの横スクロールの入れ物は、ステータスバーのタップで先頭へ戻る対象にしない。
+    /// サムネイルの横スクロールコンテナは、ステータスバーのタップで先頭へ戻る対象にしない。
     /// 画面に対象が複数あるとUIKitはどれも動かさないため、タイムラインを新着へ戻す操作が効かなくなる。
     @Test func thumbnailContainerDoesNotTakeScrollToTop() throws {
         let harness = try TimelineHarness()
@@ -400,7 +400,7 @@ struct TimelineMediaTests {
         #expect(containers.allSatisfy { !$0.scrollsToTop })
     }
 
-    /// 本文のない投稿は、本文の場所と本文の下の余白を取らず、添付ファイルを上端から置く。上の行との間隔は置く側が決める。
+    /// 本文のない投稿は、本文領域と本文下の余白を取らず、添付ファイルを上端から配置する。上の行との間隔は配置する側が決める。
     @Test func mediaStartsAtTopWithoutText() throws {
         let vc = TimelineViewController(settings: .isolated(), refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, mediaImages: .offline)
         let base = try #require(StatusFactory.make(count: 1, startingAt: 100).first)
@@ -436,7 +436,7 @@ struct TimelineMediaTests {
         _ = harness.visibleCell(of: .status(sensitive.id))
         try await waitUntil { !log.fetched.isEmpty }
 
-        // プレビュー画像と元の画像のどちらを読むかは、枠の大きさや回線で変わる。選び方はMediaThumbnailSelectionTestsで確かめる。
+        // プレビュー画像と元画像のどちらを読み込むかは、フレームサイズや回線状態で変わる。選択ルールはMediaThumbnailSelectionTestsで確認する。
         #expect(log.fetched.count == 1)
         #expect(log.fetched.allSatisfy { [attachment.previewUrl, attachment.url].contains($0) })
     }
@@ -464,7 +464,7 @@ struct TimelineMediaTests {
         #expect(log.fetched.allSatisfy { [attachments[0].previewUrl, attachments[0].url].contains($0) }, "手前の写真のほかの画像を読みました: \(log.fetched)")
     }
 
-    /// blurhashの下地は、添付ファイルの縦横比で、長い辺を32ピクセルにする。ビューアで画像の枠を決めるのに使うため。
+    /// blurhashのプレースホルダー画像は、添付ファイルの縦横比を保ち、長辺を32ピクセルにする。ビューアで画像のフレームを決めるのに使うため。
     @Test func placeholderKeepsAspectRatio() throws {
         let store = MediaImageStore<UIImage>.offline
         let wide = try #require(store.placeholder(for: "LEHV6nWB2yk8pyo0adR*.7kCMdnj", aspectRatio: 2))

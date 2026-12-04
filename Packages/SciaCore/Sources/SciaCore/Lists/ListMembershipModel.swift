@@ -245,7 +245,7 @@ public final class ListMembershipModel {
         selections[listID] = selection
         let previous = sending[listID]
         let api = api
-        // 送り終える前にシートを閉じても、選択した足し外しは最後まで送るよう、送り終えるまでモデルを手放さない。
+        // 送り終える前にシートを閉じても、選択した追加・削除は最後まで送るよう、送り終えるまでモデルを手放さない。
         let task = tasks.run(.action) { [self] in
             await previous?.value
             do {
@@ -283,7 +283,7 @@ public final class ListMembershipModel {
         sending[listID] = nil
     }
 
-    /// 失敗をログに残して、知らせる中身を返す。止めたあとや取り消しならnil。
+    /// 失敗をログに残して、表示するエラー内容を返す。終了後やキャンセルならnil。
     private func handle(_ error: any Error, during operation: String) -> ErrorPresentation? {
         guard !(error is CancellationError), (error as? URLError)?.code != .cancelled, !tasks.isClosed else { return nil }
         logger.error("listMembership \(operation, privacy: .public) failed: \(SciaLog.describe(error), privacy: .public)")

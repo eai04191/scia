@@ -11,7 +11,7 @@ struct UserMenuTreeTests {
         MenuNodeTests.describe(UserMenuTree.relationNodes(item, relation: UserRelation(accountID: "2", acct: "alice", relationship: relationship)))
     }
 
-    /// - Parameter known: 手元で分かっている相手との関係。渡さなければ、どの相手の関係もキャッシュしていない。
+    /// - Parameter known: クライアント側で分かっている相手との関係。渡さなければ、どの相手の関係もキャッシュしていない。
     /// - Parameter isExcluded: その人を自動翻訳の対象外にしているか。渡さなければ、自動翻訳の項目を出さない。
     private func actions(
         known: @escaping @MainActor (UserMenuTarget) -> KnownRelation? = { _ in nil },

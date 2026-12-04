@@ -3,10 +3,10 @@ import SciaTesting
 import Testing
 @testable import SciaCore
 
-/// 部品のテキストの宣言から作る項目。決まりはdocs/appearance.mdの「テキスト」と「文字の太さ」にある。
+/// 部品のテキスト宣言から生成する項目。決まりはdocs/appearance.mdの「テキスト」と「文字の太さ」にある。
 struct AppearanceTextTests {
-    /// 絵文字の項目は、入りうる絵文字の分だけ作る。アプリが作る文字には置かず、カスタム絵文字の入らない文字には、カスタム絵文字の項目を置かない。
-    /// レイアウトの長さは範囲を確かめずに読むので、Intに収まらない値も数の欄に書ける。Intに直して止まらない。
+    /// 絵文字の項目は、含まれうる絵文字の分だけ作る。アプリが生成する文字には置かず、カスタム絵文字の入らない文字にはカスタム絵文字の項目を置かない。
+    /// レイアウトの長さは範囲を検証せずに読むため、Intに収まらない値も数値欄に書ける。Intに変換してクラッシュしないようにする。
     @Test func numberTextWritesValuesOutsideInt() {
         #expect(AppearanceValue.numberText(1e20) == "100000000000000000000")
         #expect(AppearanceValue.numberText(-3) == "-3")
@@ -28,7 +28,7 @@ struct AppearanceTextTests {
         }
     }
 
-    /// どのテキストも、ちょうど1つの部品の画面に並び、宣言から作った項目と選択肢がすべてその画面に出る。保存の名前は重ならない。
+    /// どのテキストも、ちょうど1つの部品の画面に並び、宣言から作った項目と選択肢がすべてその画面に出る。保存用の名前は重複しない。
     @MainActor
     @Test func everyTextHasOneHome() {
         let pages: [(texts: [AppearanceText], values: [AppearanceValue], choices: [AppearanceChoice])] =
@@ -45,7 +45,7 @@ struct AppearanceTextTests {
         #expect(Set(ids).count == ids.count)
     }
 
-    /// 太字の部分は、9段の並びで2つ後ろの太さにし、Blackで止める。標準の本文（Regular）ではSemiboldになる。
+    /// 太字部分は、9段階の並びで2段階重い太さにし、Blackで止める。標準の本文（Regular）ではSemiboldになる。
     @Test func emphasisIsTwoStepsHeavier() {
         #expect(TextWeight.regular.emphasized == .semibold)
         #expect(TextWeight.ultraLight.emphasized == .light)
@@ -53,7 +53,7 @@ struct AppearanceTextTests {
         #expect(TextWeight.black.emphasized == .black)
     }
 
-    /// 太さの項目は「カスタム」を出さず、9段の名前から選ばせる。
+    /// 太さの項目は「カスタム」を出さず、9段階の名前から選ばせる。
     @Test func weightOffersNineNamedSteps() {
         let weight = AppearanceTexts.name.weight
         #expect(weight.namedValues?.customValueTitle == nil)
@@ -85,8 +85,8 @@ struct AppearanceTextTests {
         #expect(AppearanceTexts.all.filter { $0.emojis == .custom }.allSatisfy { !revealed[showsCustomEmojis: $0.id] })
     }
 
-    /// プリセットの比較では、同じ見出しの中に同じ名前の項目を並べない。画面の中の名前（「大きさ」など）はセクションの見出しで見分けるので、
-    /// 比較ではテキストの名前を頭に付ける。
+    /// プリセットの比較では、同じ見出しの中に同じ名前の項目を並べない。画面上の名前（「大きさ」など）はセクションの見出しで見分けるため、
+    /// 比較ではテキストの名前を先頭に付ける。
     @MainActor
     @Test func comparisonTitlesAreUniqueInEachSection() {
         let catalog = PresetComparison.catalog(languageName: { $0 }, deviceLanguageName: "日本語")

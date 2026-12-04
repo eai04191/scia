@@ -95,7 +95,7 @@ public enum ProfileTexts {
         }
     }
 
-    /// 変更を保存せずに閉じようとしたときの、確かめるシート。
+    /// 変更を保存せずに閉じようとしたときの確認シート。
     public enum Discard {
         public static let message = "変更を保存していません"
         public static let discard = "変更を破棄"
@@ -103,9 +103,9 @@ public enum ProfileTexts {
     }
 }
 
-/// 自分にしか見えないメモの、書く画面とプロフィールの欄に出す文言。
+/// 自分にしか見えないメモの入力画面とプロフィールの欄に出す文言。
 public enum AccountNoteTexts {
-    /// 書く画面の題と入力欄の読み上げ、プロフィールの欄の見出し。
+    /// 入力画面のタイトルと入力欄の読み上げ、プロフィールの欄の見出し。
     public static let title = "メモ"
     public static let save = "保存"
     public static let placeholder = "メモを追加"
@@ -115,7 +115,7 @@ public enum AccountNoteTexts {
     /// プロフィールの欄を選択したときの、読み上げのヒント。
     public static let editHint = "メモを編集します。"
 
-    /// 書く画面の入力欄の見出し。
+    /// 入力画面の入力欄の見出し。
     public static func header(acct: String) -> String {
         "@\(acct)についての自分にしか見えないメモ"
     }
@@ -137,7 +137,7 @@ extension ProfileTab {
 }
 
 extension FollowState {
-    /// フォローのボタンに出しうる文字。ボタンの枠の幅を、このうちいちばん長いものに合わせる。
+    /// フォローのボタンに出しうる文字。ボタンの幅を、このうちいちばん長いものに合わせる。
     public static let allButtonTitles: [String] = [
         FollowState.notFollowing(locked: false), .notFollowing(locked: true), .requested, .following, .myself,
     ].compactMap(\.buttonTitle)

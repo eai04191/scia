@@ -4,13 +4,13 @@ import SciaTesting
 import UIKit
 @testable import Scia
 
-/// コンテキストメニューを出している間も、並びの更新と再描画はすぐ反映し、メニューの元になった行は追従で流さないことを確かめる。
-/// スワイプのボタンを閉じる途中は、閉じ終えるまで並びを溜めることも確かめる。
+/// コンテキストメニュー表示中もリストの更新と再描画は即座に反映し、メニューの起点となった行をスクロール追従で流さないことを確認する。
+/// スワイプアクションを閉じるアニメーション中は、完了するまでリスト更新を保留することも確認する。
 @MainActor
 @Suite(.scratch, .serialized, .failureState)
 struct RowHoldTests {
-    /// 最上部でメニューを出している間に届いた並びは、すぐ反映する。追従はせず、メニューの元になった行の位置を保つ。
-    /// 新着を待たせないよう、メニューを出している間は、操作の最中と見なさない。閉じたあとも、追従には戻らない。
+    /// 最上部でメニューを表示中に届いたリスト更新は即座に反映する。スクロール追従はせず、メニュー起点の行位置を保つ。
+    /// 新着を待たせないよう、メニュー表示中はユーザー操作中とは見なさない。メニューを閉じた後も追従には戻らない。
     @Test func entriesAreAppliedWhileMenuIsShownWithoutFollowing() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -51,7 +51,7 @@ struct RowHoldTests {
         #expect(try #require(harness.visibleCell(of: id)?.bounds.height) > height, "メニューを出している間に再描画していません")
     }
 
-    /// スワイプのボタンを閉じる途中の行は、閉じ終えるまで前の縦の位置に描かれるため、閉じ終えてから並びを変える。
+    /// スワイプアクションを閉じる途中の行は、閉じ終えるまで元の縦位置に描画されるため、アニメーション完了後にリストを更新する。
     @Test func entriesAreAppliedAfterSwipeCloses() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -73,7 +73,7 @@ struct RowHoldTests {
         #expect(harness.viewController.displayedStatusIDs == (arrivals + existing).map(\.id))
     }
 
-    /// 閉じ終えてから次のコマで溜めた分を反映するまでに届いた更新も、溜めた分より新しいものとして扱う。
+    /// スワイプアクションが閉じ終えてから次のフレームで保留分を反映するまでに届いた更新も、保留分より新しい更新として扱う。
     @Test func entriesArrivingBeforeSwipeCloseIsNoticedAreNotOverwritten() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -92,7 +92,7 @@ struct RowHoldTests {
         #expect(harness.viewController.displayedStatusIDs == latest.map(\.id))
     }
 
-    /// スワイプのボタンを閉じる途中に溜めた更新に、使う人の操作によらない変化が混ざっていたら、動かさずに位置を保つ。
+    /// スワイプアクションを閉じる途中に保留した更新に、ユーザー操作以外の変更が混ざっていた場合は、アニメーションさせずに位置を保つ。
     @Test func heldRemovalMixedWithOtherUpdateDoesNotAnimate() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -121,7 +121,7 @@ struct RowHoldTests {
 
     private static let swipeCloseKey = "testSwipeClose"
 
-    /// 行を横にずらした位置から戻す動きを始める。止めるまで終わらない長さにする。
+    /// 行を横にずらした位置から元に戻すアニメーションを開始する。明示的に停止するまで終わらない長さにする。
     private static func startSwipeClose(on cell: UICollectionViewCell) {
         let closing = CABasicAnimation(keyPath: "position.x")
         closing.fromValue = cell.layer.position.x - 70
@@ -136,7 +136,7 @@ struct RowHoldTests {
         CATransaction.flush()
     }
 
-    /// 本文のリンクのメニューは、セルのメニューと別の部品が出すため、同じように追従を止めることを確かめる。
+    /// 本文内のリンクのコンテキストメニューはセルのメニューとは別のコンポーネントが出すため、同様にスクロール追従を止めることを確認する。
     @Test func linkMenuStopsFollowingUntilItHides() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -184,8 +184,8 @@ struct RowHoldTests {
         view.subviews + view.subviews.flatMap(subviews(of:))
     }
 
-    /// まとめて行う操作のために投稿を選んでいる間は、新着を入れずに溜め、選び終えたら1度だけ知らせることを確かめる。
-    /// 新着で行がずれると、選択しようとした行を選択し損なうため。
+    /// 一括操作のために投稿を選択している間は新着を反映せずに保留し、選択完了後に一度だけ通知することを確認する。
+    /// 新着で行がずれると、選択しようとした行を誤選択してしまうため。
     @Test func selectingPostsHoldsUntilSelectionEnds() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }

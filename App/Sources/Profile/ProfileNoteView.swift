@@ -1,7 +1,7 @@
 import UIKit
 
-/// プロフィールの自己紹介。切っているときは、App Storeの説明文のように、最後の行の右端に「さらに表示」を重ね、その手前の文字を透明へ向けてぼかす。
-/// ぼかしはラベルの層のマスクでかけるので、後ろのヘッダー画像の映り込みが透けても、重ねた動くカスタム絵文字の層も一緒にぼける。
+/// プロフィールの自己紹介。省略しているときは、App Storeの説明文のように、最後の行の右端に「さらに表示」を重ね、その手前の文字を透明へ向けてフェードさせる。
+/// ぼかしはラベルのレイヤーマスクでかけるため、背後のヘッダー画像の映り込みが透けても、重ねたアニメーションするカスタム絵文字のレイヤーも一緒にぼける。
 final class ProfileNoteView: UIView {
     /// 「さらに表示」の手前で、文字をぼかす幅。
     var fadeWidth: CGFloat = 32 {
@@ -18,9 +18,9 @@ final class ProfileNoteView: UIView {
     private let maskFade = CAGradientLayer()
     /// 広げる途中で、切っていた行より下に増えた行を見せる部分。
     private let maskBelow = CALayer()
-    /// 広げる動きの途中。ぼかしを消し終えるまで、マスクを広げる前の行の位置に残す。
+    /// 展開アニメーション中。ぼかしを消し終えるまで、マスクを展開前の行の位置に残す。
     private(set) var isExpanding = false
-    /// 動きの途中で切り直したときに、古い動きの終わりで片付けないための番号。
+    /// アニメーションの途中で再度切り替えたときに、古いアニメーションの完了コールバックで後処理をしないための識別番号。
     private var expansionID = 0
 
     init(label: UILabel, button: UIButton) {
@@ -61,10 +61,10 @@ final class ProfileNoteView: UIView {
         updateFade()
     }
 
-    /// 切っていた自己紹介を、全文に広げる。ラベルはすでに全文を描く行数にしてある前提。
-    /// `duration`が0より大きければ、広がる枠で増えた行を上から見せていき、そのあいだに「さらに表示」の手前のぼかしを消していく。
-    /// 枠を広げるのは、同じ長さの動きの中で並べ直す呼び出し元に任せる。
-    /// 「さらに表示」はすぐ消す。ラベルの最後の行に揃えて重ねているため、残すと広げた最後の行へ動いて見えるため。
+    /// 省略していた自己紹介を全文表示に展開する。ラベルはすでに全文を表示する行数に設定してある前提。
+    /// `duration`が0より大きければ、広がるフレームで増えた行を上から見せながら、「さらに表示」の手前のぼかしを消していく。
+    /// フレームの拡大は、同じdurationのアニメーション内で再レイアウトする呼び出し元に任せる。
+    /// 「さらに表示」は即座に隠す。ラベルの最後の行に揃えて重ねているため、残すと展開後の最後の行へ移動して見えるため。
     func expand(duration: TimeInterval) {
         let isFading = !button.isHidden && label.layer.mask != nil
         button.isHidden = true
@@ -96,7 +96,7 @@ final class ProfileNoteView: UIView {
         CATransaction.commit()
     }
 
-    /// 広げる動きを止めて、マスクと描き方を元に戻す。動きの途中で別のアカウントを出したときにも呼ぶ。
+    /// 展開アニメーションを停止し、マスクと描画モードを元に戻す。アニメーション中に別のアカウントを表示したときにも呼ぶ。
     func finishExpanding() {
         guard isExpanding else { return }
         expansionID += 1
@@ -114,7 +114,7 @@ final class ProfileNoteView: UIView {
 
     /// 「さらに表示」を出している間だけ、その行の手前をぼかす。
     private func updateFade() {
-        // 広げる途中は、マスクを広げる前の行の位置に残し、ぼかしを消していく。
+        // 展開中は、マスクを展開前の行の位置に残し、ぼかしを消していく。
         guard !isExpanding else { return }
         guard !button.isHidden, label.bounds.width > 0 else {
             label.layer.mask = nil

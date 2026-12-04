@@ -148,14 +148,14 @@ enum LocalMediaLoader {
 }
 
 enum LocalMediaThumbnail {
-    /// 表示する大きさまで縮めたサムネイル。元の大きさで読むと、大きな写真では時間がかかり、メモリも食う。動画は最初のコマを使う。
+    /// 表示する大きさまで縮小したサムネイル。元の大きさで読むと、大きな写真では時間がかかり、メモリも食う。動画は最初のフレームを使う。
     @concurrent
     static func make(for file: LocalMediaFile, maxPixelSize: CGFloat) async -> UIImage? {
         guard file.kind != .audio else { return nil }
         if file.kind == .video {
             let generator = AVAssetImageGenerator(asset: AVURLAsset(url: file.url))
             generator.appliesPreferredTrackTransform = true
-            // 既定ではSDRに変換される。HDRの動画のコマもHDRのまま作り、描く明るさは画面ごとのtraitで決める。
+            // 既定ではSDRに変換される。HDRの動画のフレームもHDRのまま作り、描く明るさは画面ごとのtraitで決める。
             generator.dynamicRangePolicy = .matchSource
             generator.maximumSize = CGSize(width: maxPixelSize, height: maxPixelSize)
             return try? await UIImage(cgImage: generator.image(at: .zero).image)

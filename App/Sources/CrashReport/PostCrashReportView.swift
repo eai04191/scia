@@ -4,7 +4,7 @@ import UIKit
 
 /// 隔離した投稿について、開発者に送る内容を確かめて送る画面。決まりはdocs/crash-quarantine.mdにある。
 ///
-/// 投稿の行の部品は使わない。同じ投稿を描くと、この画面でもクラッシュするため。
+/// 投稿行のコンポーネントは使わない。同じ投稿を描くと、この画面でもクラッシュするため。
 struct PostCrashReportView: View {
     private enum Phase {
         case loading
@@ -12,7 +12,7 @@ struct PostCrashReportView: View {
         case loaded(PostCrashReport)
     }
 
-    /// 読み込めなくてもブラウザで開けるよう、タイムラインが持っていた投稿のページ。分からなければnil。
+    /// 読み込めなくてもブラウザで開けるよう、タイムラインが持っていた投稿のURL。分からなければnil。
     let fallbackURL: URL?
     let load: @MainActor () async throws -> PostCrashReport
     let describe: @MainActor (any Error) async -> ErrorPresentation
@@ -124,7 +124,7 @@ struct PostCrashReportView: View {
 }
 
 extension PostCrashReportView {
-    /// UIKitの画面に重ねて出す画面を作る。
+    /// UIKitの画面上にモーダル表示するビューコントローラーを作る。
     static func makeController(
         fallbackURL: URL?,
         load: @escaping @MainActor () async throws -> PostCrashReport,

@@ -92,7 +92,7 @@ extension UIViewController {
     /// デバッグ版のメニューだけに並べる、画面ごとの検証用の操作と、アプリ全体で起こす操作。
     /// - Parameter screenActions: 画面ごとの検証用の操作。「この画面」の見出しの下に並べる。
     /// - Parameter faults: 障害を起こす項目。セッションの再読み込みにつながる画面でだけ渡す。
-    /// - Parameter handle: `scia-debug://`と同じ操作をセッションに頼む。渡した画面でだけ、処理中のチップを出す項目を並べる。
+    /// - Parameter handle: `scia-debug://`と同じ操作をセッションで実行する。渡した画面でだけ、処理中のチップを出す項目を並べる。
     func makeDebugOnlyMenuSections(screenActions: [UIMenuElement] = [], faults: UIMenu? = nil, handle: (@MainActor (DebugURL) -> Void)? = nil) -> [UIMenuElement] {
         let appWide: [UIMenuElement] = (handle.map { handle in
             [
@@ -100,7 +100,7 @@ extension UIViewController {
                 UIAction(title: "処理中のチップを1分出す", image: UIImage(systemName: "hourglass")) { _ in
                     handle(.progressNotice(seconds: 60, title: nil))
                 },
-                // 添付ファイルの列や送る前に縮める流れを、ピッカーで写真を選ばずに確かめるため。サーバーにアップロードする。
+                // 添付ファイルの列や送信前に縮小する流れを、ピッカーで写真を選ばずに確かめるため。サーバーにアップロードする。
                 UIMenu(title: "投稿欄に画像を添付", image: UIImage(systemName: "photo.on.rectangle"), children: (1...4).map { count in
                     UIAction(title: "\(count)枚") { _ in
                         handle(.compose(text: nil, mediaCount: count))

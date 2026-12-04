@@ -22,7 +22,7 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
     public let sensitive: Bool
     /// 公開範囲。kmyblueとFedibirdは独自の公開範囲を`visibility`では置き換えて返し、本当の値を`visibility_ex`に入れるので、そちらを読む（docs/custom-visibility.md）。
     public let visibility: Visibility
-    /// kmyblueの限定投稿の中身（`limited_scope`）。返さないサーバーと、限定投稿でない投稿ではnil。
+    /// kmyblueの限定投稿の種別（`limited_scope`）。返さないサーバーと、限定投稿でない投稿ではnil。
     public let limitedScope: LimitedScope?
     /// glitch-socとHometownの、ほかのサーバーへ配送しない投稿か（`local_only`）。返さないサーバーではnil。
     public let localOnly: Bool?
@@ -151,7 +151,7 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
 
     /// 自分の操作を表す項目と件数は、ログインせずに読んだときや、サーバーの実装によっては返らないため、無ければ既定値にする。
     /// URLと、メンションなどの配列も、サーバーによって空や欠落で返るため、URLはnil、配列は空にする。
-    /// 投票、カード、引用、引用できるか、編集した日時は、読めなくても本文は読めるため、読めなければ記録してnilにする。
+    /// 投票、カード、引用、引用可否、編集日時は、デコードできなくても本文は読めるため、失敗時はログに記録してnilにする。
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(String.self, forKey: .id)
@@ -189,7 +189,7 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
             ?? pleromaKeys?.decodeLossyIfPresent(Quote.self, forKey: .quote)
             ?? (try? pleromaKeys?.decodeIfPresent(String.self, forKey: .quoteId))
             .map { Quote(state: Quote.State.accepted.rawValue, quotedStatusID: $0) }
-        // 自分の操作を表す項目がなければ、ログインしていない人向けの形（公開とハッシュタグのストリーミング）で届いたもので、
+        // 自分の操作を表す項目がなければ、未ログインユーザー向けの形式（公開とハッシュタグのストリーミング）で届いたもので、
         // `current_user`が自分について決めた値ではない。
         let isRenderedForViewer = container.contains(.favourited)
         quoteApproval = container.decodeLossyIfPresent(QuoteApproval.self, forKey: .quoteApproval)
@@ -222,7 +222,7 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
 
     public var reblog: Status? { reblogBox?.value }
 
-    /// 画面に出す投稿。ブーストなら元の投稿、そうでなければ自身。
+    /// 画面に表示する投稿。ブーストなら元の投稿、そうでなければ自身。
     public var displayed: Status { reblog ?? self }
 
     /// ブーストした元の投稿を差し替えたもの。元の投稿が編集されたときに使う。
@@ -245,14 +245,14 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
         return status
     }
 
-    /// 引用を差し替えたもの。引用元の、受け取ったあとの変化を当てるときに使う。
+    /// 引用を差し替えたコピーを返す。取得後に届いた引用元の変化を反映するときに使う。
     public func replacingQuote(_ quote: Quote) -> Status {
         var status = self
         status.quote = quote
         return status
     }
 
-    /// 引用できる人と引用の数を`other`に揃えたもの。引用できる人を変えたときのサーバーの応答を反映するために使う。
+    /// 引用許可設定と引用数を`other`に揃えたコピー。引用許可設定を変更したときのサーバー応答を反映するために使う。
     public func adoptingQuoteApproval(of other: Status) -> Status {
         var status = self
         status.quoteApproval = other.quoteApproval
@@ -260,14 +260,14 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
         return status
     }
 
-    /// 引用の数を`delta`だけ変えたもの。引用を取り消したときに、サーバーの結果を待たずに引用元へ反映するために使う。
+    /// 引用数を`delta`だけ増減させたコピー。引用を取り消したときに、サーバーの結果を待たずに引用元へ反映するために使う。
     public func adjustingQuotesCount(by delta: Int) -> Status {
         var status = self
         status.quotesCount = max(quotesCount + delta, 0)
         return status
     }
 
-    /// 名前とアイコンを決める、限定投稿の中身（docs/custom-visibility.mdの「読む」）。kmyblueは`limited_scope`で返す。
+    /// 名前とアイコンを決める、限定投稿の種別（docs/custom-visibility.mdの「読む」）。kmyblueは`limited_scope`で返す。
     /// Fedibirdは相互フォローの投稿を`limited`として保存し、`circle_id`に自分のアカウントのIDを入れるので、相互フォローとして扱う。
     public var displayedLimitedScope: LimitedScope? {
         if let limitedScope { return limitedScope }
@@ -280,7 +280,7 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
         displayed.visibility != .custom(.external)
     }
 
-    /// `accountID`のアカウントがブーストできる。フォロワー限定は自分の投稿だけ、ダイレクトはできない。
+    /// `accountID`のアカウントがブーストできるか。フォロワー限定は自分の投稿だけ、ダイレクトはできない。
     /// kmyblueのローカル公開とログインユーザーのみ、AkkomaとPleromaのローカルは、だれでもブーストできる（docs/custom-visibility.md）。
     public func canBeReblogged(by accountID: String) -> Bool {
         let target = displayed
@@ -318,10 +318,10 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
         adoptingFavourite(of: other).replacingEmojiReactions(other.emojiReactions)
     }
 
-    /// 投稿の行の高さを変えない中身（お気に入り、ブースト、ブックマークの状態と、お気に入り、ブースト、引用の件数）のほかは、`other`と同じか。
-    /// 同じ投稿なら`false`。ブーストなら、元の投稿のその中身も除いて比べる。
-    /// タイムラインは、中身が変わった行を、高さが変わるものとして下の行ごと動かして再描画する。ここに並べた中身だけが変わった行は、高さが変わらないので、動かさずに再描画する。
-    /// 高さを変えない中身を投稿に足したら、ここにも足す。足し忘れても、高さの変わらない行で下の行のスナップショットを撮るだけで、表示は変わらない。
+    /// 投稿の行の高さに影響しない要素（お気に入り、ブースト、ブックマークの状態と、お気に入り、ブースト、引用の件数）のほかは、`other`と同じか。
+    /// 同じ投稿なら`false`。ブーストなら、元の投稿のその要素も除いて比べる。
+    /// タイムラインは、内容が変わった行を高さが変わるものとして下の行ごと動かして再描画する。ここに並べた要素だけが変わった行は、高さが変わらないので動かさずに再描画する。
+    /// 高さを変えない要素を投稿に足したら、ここにも足す。足し忘れても、高さの変わらない行で下の行のスナップショットを撮るだけで、表示は変わらない。
     public func differsOnlyInFixedHeightParts(from other: Status) -> Bool {
         self != other && adoptingFixedHeightParts(of: other) == other
     }
@@ -357,9 +357,9 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
         return status
     }
 
-    /// 取り直した同じ投稿から、サーバーがあとから仕上げる中身（`StatusRefreshNeeds`）を移したもの。
-    /// 取り直している間に編集が届いていたら、取り直したのは編集の前の版で、カードもその版のリンクのものなので、移さずにそのまま返す。
-    /// 移すのは、取り直す理由になっている中身だけ。ほかの中身は、取り直している間に行った操作（引用元へのお気に入りなど）を戻さないよう、そのままにする。
+    /// 再取得した同じ投稿から、サーバーが後から生成する情報（`StatusRefreshNeeds`）を移したもの。
+    /// 再取得中に編集が届いていた場合、再取得したのは編集前のバージョンであり、カードもそのバージョンのリンクのものなので、移さずにそのまま返す。
+    /// 移すのは再取得の対象になっている情報だけ。ほかの情報は、再取得中に行った操作（引用元へのお気に入りなど）を巻き戻さないよう、そのままにする。
     public func adoptingRefreshed(of refetched: Status) -> Status {
         guard refetched.id == id, refetched.editedAt == editedAt else { return self }
         let needs = StatusRefreshNeeds(self)
@@ -405,7 +405,7 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
         return status
     }
 
-    /// `accountID`のアカウントがプロフィールに固定できる。自分の投稿で、ダイレクトではないものだけ。ブーストなら元の投稿で決める。
+    /// `accountID`のアカウントがプロフィールに固定できるか。自分の投稿で、ダイレクトではないものだけ。ブーストなら元の投稿で決める。
     /// kmyblueとFedibirdはダイレクトのほかを固定でき、AkkomaとPleromaは公開の投稿（ローカルを含む）だけを固定できる。
     /// https://docs.joinmastodon.org/methods/statuses/#pin
     public func canBePinned(by accountID: String) -> Bool {
@@ -430,7 +430,7 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
         case id, createdAt, account, content, spoilerText, language, uri, url, mentions, tags, emojis, mediaAttachments, sensitive
         case visibility, limitedScope, localOnly, inReplyToId, inReplyToAccountId, poll, card, quote, quoteApproval, filtered, editedAt
         case circleID = "circleId"
-        // Pleromaは`pleroma.list_id`で返す。手元で書き出すときはここに置き、読み戻すときも読む。
+        // Pleromaは`pleroma.list_id`で返す。ローカルでエンコードするときはここに書き出し、デコード時にも参照する。
         case pleromaListID = "pleromaListId"
         case favourited, reblogged, bookmarked, muted, pinned, favouritesCount, reblogsCount, quotesCount, emojiReactions, repliesCount
         case reblogBox = "reblog"
@@ -474,7 +474,7 @@ public struct Status: Codable, Hashable, Sendable, Identifiable {
         }
     }
 
-    /// 本文から除く、サーバーが足した要素。本文の文字列を決めるので、本文から作ったものを使い回すときの見分けにも入れる。
+    /// 本文から除外する、サーバーが付与した要素。本文の文字列に影響するため、本文から生成した値のキャッシュ判定にも含める。
     public struct BodyOmissions: Hashable, Sendable {
         /// 引用元へのリンク（`quote-inline`）。引用のある投稿で除く。
         public let quoteLink: Bool

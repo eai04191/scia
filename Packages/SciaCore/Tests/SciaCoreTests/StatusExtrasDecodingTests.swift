@@ -82,7 +82,7 @@ struct StatusExtrasDecodingTests {
         #expect(reblog.bookmarked)
     }
 
-    /// トークンなしで読んだときや、項目が加わる前の版のサーバーの応答。
+    /// トークンなしで読んだときや、項目が加わる前のバージョンのサーバーの応答。
     @Test func missingExtrasBecomeEmpty() throws {
         let status = try decodeFixture("status")
 

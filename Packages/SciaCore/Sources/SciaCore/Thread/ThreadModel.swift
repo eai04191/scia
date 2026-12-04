@@ -1,34 +1,34 @@
 import Foundation
 import os
 
-/// スレッドの読み込みとストリーミングを受け持ち、ThreadStoreの並びをタイムラインの画面（`TimelineDisplay`）へ命令として伝える。
+/// スレッドの読み込みとストリーミングを担当し、ThreadStoreのエントリー一覧をタイムライン画面（`TimelineDisplay`）へ通知する。
 ///
-/// 選択した投稿だけを並べて開き、会話を読んだら、選択した投稿の位置を保ったまま、祖先を上に、返信を下に足す。
-/// 開いている間は、ホームのストリームに届いた投稿から、スレッドへの返信と、スレッドの中の投稿の編集と削除を拾う。
+/// 選択した投稿のみを表示して開き、会話の読み込み後に選択した投稿のスクロール位置を保ったまま、親投稿を上に、返信を下に挿入する。
+/// 表示中は、ホームのストリームに届いた投稿から、スレッドへの返信およびスレッド内の投稿の編集・削除を取り込む。
 @MainActor
 public final class ThreadModel {
-    /// 結果を伝えるタイムラインの画面。
+    /// 結果を伝えるタイムライン画面。
     public weak var display: (any TimelineDisplay)?
-    /// スレッドで当てるサーバーのフィルター。画面の警告の折りたたみにも同じものを使う。
+    /// スレッドに適用するサーバーのフィルター。画面の警告の折りたたみにも同じものを使う。
     public let filtering: StatusFiltering
-    /// 画面遷移の最中なら、遷移し終わってから`work`を行う。遷移の途中に行を足すと、メインスレッドが止まって動きが跳ぶため。作る側が、画面の動きに合わせて渡す。
+    /// 画面遷移の最中なら、遷移完了後に`work`を実行する。遷移の途中で行を追加すると、メインスレッドがブロックされてアニメーションがカクつくため、呼び出し元が画面遷移に合わせて渡す。
     public var afterTransition: (_ work: @escaping @MainActor () -> Void) -> Void = { $0() }
-    /// 最初の会話を並べ終えたときに呼ぶ。開く動きのために空けていた余白を戻すなど、画面の側の後始末に使う。
+    /// 初回の会話の読み込み結果を反映し終えたときに呼ぶ。展開アニメーションのために空けていた余白を戻すなど、画面側の後処理に使う。
     public var onFirstLoadShown: (() -> Void)?
     private let store: ThreadStore
     private let client: MastodonClient
     private let streamingHub: StreamingHub
     private var streamingSubscription: StreamingHub.Subscription?
     private var isInForeground = true
-    /// 会話を一度読み終えた。再読み込みでは、選択した投稿も再読み込みして編集を取り込む。
+    /// 会話を一度読み込み終えたかどうか。再読み込み時は、選択した投稿自体も再取得して編集内容を反映する。
     private var hasLoaded = false
     public private(set) var loadTask: Task<Void, Never>?
-    /// 会話を読んでいる途中。つないだときやポーリングで、読み込みを重ねない。
+    /// 会話の読み込み中かどうか。接続時やポーリング時に重複して読み込まないために使う。
     private var isLoading = false
-    /// 会話の読み込みの状態。フッターに出す。
+    /// 会話の読み込み状態。フッターに表示する。
     public private(set) var footerState = TimelineFooterState.idle
     private let logger = SciaLog.logger(category: "thread")
-    /// この画面が始めた処理の持ち主。セッションの持ち主の子で、セッションを閉じたときと、画面を閉じてこのモデルが捨てられたときに閉じる。
+    /// この画面で開始したタスクのスコープ（所有者）。セッションの`TaskScope`の子であり、セッション終了時や画面を閉じてこのモデルが破棄されたときに閉じる。
     private let tasks: TaskScope
 
     public init(focus: Status, client: MastodonClient, streamingHub: StreamingHub, tasks: TaskScope) {
@@ -48,26 +48,26 @@ public final class ThreadModel {
         streamingSubscription?.cancel()
     }
 
-    /// 走り終えていない処理の数。閉じたあとに何も起きないことを、テストが確かめるのに使う。
+    /// 実行中のタスク数。クローズ後に処理が走らないことをテストで確認するために使う。
     public var runningTaskCount: Int { tasks.runningCount }
 
     public var focusID: Status.ID { store.focusID }
 
-    /// 画面にプッシュする前に呼ぶ。選択した投稿だけを並べ、会話を読み始める。
+    /// 画面をプッシュする前に呼ぶ。選択した投稿のみを表示し、会話の読み込みを開始する。
     public func start() {
         display?.show(store.entries, cause: .background)
         load(purpose: .action)
         startStreaming()
     }
 
-    /// タイムラインをpull to refreshしたときに、会話と選択した投稿を再読み込みする。スレッドは上に新しい投稿が来る並びではないため、全体を再読み込みする。
+    /// タイムラインをpull to refreshしたときに、会話と選択した投稿を再読み込みする。スレッドは時系列で上に新着が追加される構造ではないため、全体を再取得する。
     public func refresh() async {
         logger.info("thread refresh")
         load(purpose: .action)
         await loadTask?.value
     }
 
-    /// 失敗の表示の再試行が選択されたときに呼ぶ。
+    /// エラー表示の再試行が選択されたときに呼ぶ。
     public func retry() {
         load(purpose: .action)
     }
@@ -77,8 +77,8 @@ public final class ThreadModel {
         display?.setFooterState(state)
     }
 
-    /// 会話を読む。読んだ結果は、選択した投稿の位置を保って並べる。
-    /// - Parameter purpose: 開いたときやpull to refreshしたときは`.action`。つながったときやポーリングは`.display`。
+    /// 会話を読み込む。取得結果は、選択した投稿の位置を保ったまま配置する。
+    /// - Parameter purpose: 画面を開いたときやpull to refresh時は`.action`。接続時やポーリング時は`.display`。
     private func load(purpose: RequestPurpose) {
         guard !tasks.isClosed else { return }
         setFooterState(.loading)
@@ -88,12 +88,12 @@ public final class ThreadModel {
         let reloadsFocus = hasLoaded
         loadTask = tasks.run(purpose) { [weak self] in
             guard let self else { return }
-            // 止められた読み込みは、止めた側が始めた読み込みの途中に終わるため、読み込み中を下ろさない。
+            // キャンセルされた読み込みは、次の読み込みの途中で終了することがあるため、読み込み中フラグを解除しない。
             defer {
                 if !Task.isCancelled { isLoading = false }
             }
             do {
-                // 再読み込みでは、切れている間の選択した投稿の編集も取り込む。会話の応答には選択した投稿が含まれないため。
+                // 再読み込みでは、切断中に発生した選択中の投稿への編集も取り込む（会話APIのレスポンスには選択中の投稿自体が含まれないため）。
                 async let focus = reloadsFocus ? client.status(store.focusID) : nil
                 let context = try await client.statusContext(store.focusID)
                 let updatedFocus = try await focus
@@ -115,26 +115,26 @@ public final class ThreadModel {
     private func showLoaded(isFirstLoad: Bool) {
         guard let display else { return }
         let focus = TimelineEntry.ID.status(store.focusID)
-        // 再読み込みでは、読んでいる位置を保つ。
+        // 再読み込み時は、現在のスクロール位置を保つ。
         display.show(store.entries, keeping: isFirstLoad ? focus : nil, cause: .background)
         setFooterState(.idle)
         guard isFirstLoad else { return }
         onFirstLoadShown?()
     }
 
-    /// 投稿への操作の結果を反映する。
+    /// 投稿への操作結果を反映する。
     public func updateStatus(_ id: Status.ID, _ transform: (Status) -> Status) {
         guard store.updateStatus(id, transform) else { return }
         display?.show(store.entries, cause: .background)
     }
 
-    /// 削除した投稿を除く。使う人の操作の結果なので、閉じて詰める動きで消す。
+    /// 削除された投稿を除外する。ユーザー操作による結果なので、閉じるアニメーション付きで削除する。
     public func removeStatus(_ id: Status.ID) {
         guard store.removeStatus(id) else { return }
         display?.show(store.entries, cause: .userAction)
     }
 
-    /// 投稿欄から送った投稿を、ストリーミングで届くのを待たずに足す。スレッドへの返信でなければ何もしない。
+    /// 投稿欄から送信した投稿を、ストリーミングの受信を待たずに追加する。スレッドへの返信でなければ何もしない。
     public func receivePosted(_ status: Status) {
         guard store.receive(.update(status)) else { return }
         display?.show(store.entries, cause: .background)
@@ -142,14 +142,14 @@ public final class ThreadModel {
 
     // MARK: - ストリーミング
 
-    /// バックグラウンドでは接続が止められるため、ホームと同じく購読をやめる。
+    /// バックグラウンドでは接続が切断されるため、ホームと同様に購読を解除する。
     public func enterBackground() {
         isInForeground = false
         streamingSubscription?.cancel()
         streamingSubscription = nil
     }
 
-    /// 戻ったら購読し直す。つながったところで、切れていた間の返信を再読み込みする。
+    /// フォアグラウンドに復帰したら再購読する。接続完了時に、切断中の返信を再読み込みする。
     public func enterForeground() {
         isInForeground = true
         startStreaming()
@@ -165,11 +165,11 @@ public final class ThreadModel {
     private func streamingDidChange(_ activity: StreamingHub.Activity) {
         switch activity {
         case .connected, .poll:
-            // 読んでいる途中なら、その読み込みが補う。最初の読み込みに失敗していれば、ここで再読み込みする。
+            // 読み込み中であればその結果で補完される。初回の読み込みに失敗していれば、ここで再試行する。
             guard !isLoading else { return }
             load(purpose: .display)
         case .event(let event):
-            // 使う人の操作によらない変化なので、削除も閉じる動きにせず、読んでいる行を動かさない。
+            // ユーザー操作によらない変更なので、削除時もアニメーションを付けず、閲覧中の行を動かさない。
             guard store.receive(event) else { return }
             display?.show(store.entries, cause: .background)
         case .outage:

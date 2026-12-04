@@ -1,35 +1,35 @@
 /// 投稿の中の引用。見せ方は`docs/quote.md`。
 ///
 /// 投稿の`quote`は`Quote`で、引用元の投稿をそのまま持つ。引用元の投稿の`quote`は`ShallowQuote`で、引用元のIDだけを持つ。
-/// どちらも同じキーで届くので、1つの型で読む。
+/// どちらも同じキーで返されるため、1つの型でデコードする。
 /// https://docs.joinmastodon.org/entities/Quote/
 /// https://docs.joinmastodon.org/entities/ShallowQuote/
 ///
-/// Fedibirdは、投稿の`quote`に引用元の投稿そのものを入れ、`state`を持たない。届いた形で見分けて、同じ型に読む（`docs/quote.md`の「Fedibirdの形」）。
+/// Fedibirdは、投稿の`quote`に引用元の投稿そのものを入れ、`state`を持たない。届いた形式を判別して同じ型にデコードする（`docs/quote.md`の「Fedibirdの形」）。
 /// fedibird/mastodonの`app/serializers/rest/status_serializer.rb`
 public struct Quote: Codable, Hashable, Sendable {
-    /// 引用を出せるかどうか。
+    /// 引用を表示できるかどうか。
     public enum State: Hashable, Sendable {
-        /// 引用された人がまだ認めていない。
+        /// 引用元の投稿者がまだ承認していない。
         case pending
-        /// 認めて出せる。
+        /// 承認済みで表示できる。
         case accepted
-        /// 引用された人が断った。
+        /// 引用元の投稿者が拒否した。
         case rejected
-        /// 一度認めたあとで、引用された人が取り消した。
+        /// 一度承認した後で、引用元の投稿者が取り消した。
         case revoked
         /// 引用元の投稿が削除された。
         case deleted
-        /// 見る権限がない。知らない値もこれとして扱う（ドキュメントの指示）。
+        /// 閲覧権限がない。未知の値もこれとして扱う（API仕様に従う）。
         case unauthorized
-        /// 引用元の人をブロックしている。
+        /// 引用元の投稿者をブロックしている。
         case blockedAccount
-        /// 引用元の人のドメインをブロックしている。
+        /// 引用元の投稿者のドメインをブロックしている。
         case blockedDomain
-        /// 引用元の人をミュートしている。
+        /// 引用元の投稿者をミュートしている。
         case mutedAccount
 
-        /// 届くときの`state`の文字列。知らない値から読んだものは`unauthorized`になる。
+        /// API上の`state`文字列。未知の値からデコードしたものは`unauthorized`になる。
         public var rawValue: String {
             switch self {
             case .pending: "pending"
@@ -59,7 +59,7 @@ public struct Quote: Codable, Hashable, Sendable {
         }
     }
 
-    /// 届いたままの`state`。
+    /// サーバーから受信したままの`state`文字列。
     public let rawState: String
     private let quotedStatusBox: StatusBox?
     /// `ShallowQuote`で届いた、引用元の投稿のID。`Quote`で届いたときは、引用元の投稿のIDを返す。
@@ -67,7 +67,7 @@ public struct Quote: Codable, Hashable, Sendable {
 
     public var state: State { State(rawValue: rawState) }
 
-    /// 引用元の投稿。`ShallowQuote`で届いたときと、出せない`state`ではnil。
+    /// 引用元の投稿。`ShallowQuote`で届いたときと、表示できない`state`ではnil。
     public var quotedStatus: Status? { quotedStatusBox?.value }
 
     public init(state: String, quotedStatus: Status? = nil, quotedStatusID: Status.ID? = nil) {
@@ -76,9 +76,9 @@ public struct Quote: Codable, Hashable, Sendable {
         self.quotedStatusID = quotedStatusID ?? quotedStatus?.id
     }
 
-    /// 承認待ちだった引用を、取り直した`fresh`に揃えたもの。
-    /// 引用元の中の引用だけが承認待ちなら、引用元は手元のまま残し、中の引用だけを差し替える。
-    /// 取り直している間にカードから行ったお気に入りなどを、取り直した中身で戻さないため。引用そのものの状態が変わっていたら、まるごと差し替える。
+    /// 承認待ちだった引用を、再取得した`fresh`の内容に揃える。
+    /// 引用元の中の引用だけが承認待ちなら、引用元自体はローカルの状態を保持したまま、中の引用だけを差し替える。
+    /// 再取得している間にカード上で行ったお気に入り操作などを、再取得時の古い内容で戻さないため。引用そのものの状態が変わっていたら、まるごと差し替える。
     func adoptingRefreshed(_ fresh: Quote) -> Quote {
         guard state == fresh.state, state != .pending, let shown = quotedStatus else { return fresh }
         guard let source = fresh.quotedStatus, source.id == shown.id, let nested = source.quote else { return self }
@@ -97,7 +97,7 @@ public struct Quote: Codable, Hashable, Sendable {
             return
         }
         rawState = try container.decode(String.self, forKey: .state)
-        // 引用元の投稿が読めなくても、引用があることは残し、出せないときの表示にする。
+        // 引用元の投稿がデコードできなくても、引用自体の存在は保持し、表示できない状態の表示にする。
         quotedStatusBox = container.decodeLossyIfPresent(StatusBox.self, forKey: .quotedStatus)
         quotedStatusID = (try? container.decodeIfPresent(String.self, forKey: .quotedStatusId)) ?? quotedStatusBox?.value.id
     }

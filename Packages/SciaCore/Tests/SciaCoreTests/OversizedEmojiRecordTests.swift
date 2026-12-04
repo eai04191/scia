@@ -11,7 +11,7 @@ struct OversizedEmojiRecordTests {
         try #require(URL(string: "https://files.example.social/custom_emojis/\(name)"))
     }
 
-    /// 残した大きさは、起動し直しても引ける。
+    /// 記録したサイズはアプリを再起動しても参照できる。
     @Test func keepsRecordAcrossInstances() throws {
         OversizedEmojiRecord(file: file).record(try url("big.gif"), width: 2_000, height: 2_000, frameCount: 10)
 
@@ -21,7 +21,7 @@ struct OversizedEmojiRecordTests {
         #expect(!record.contains(try url("other.gif")))
     }
 
-    /// 版のない前の書き方のファイルは読まない。プリフェッチが別の絵文字の画像として置いたファイルから残した大きさを、持ち越さないため。
+    /// バージョンのない旧形式のファイルは読み込まない。プリフェッチが別の絵文字の画像として保存したファイルから記録したサイズを持ち越さないため。
     @Test func ignoresRecordWithoutVersion() throws {
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         let old = #"[{"url":"https://files.example.social/custom_emojis/big.gif","width":2000,"height":2000,"frameCount":10}]"#
@@ -33,7 +33,7 @@ struct OversizedEmojiRecordTests {
         #expect(!record.wasKnownAtLaunch(try url("big.gif")))
     }
 
-    /// 描く場所が動かない版を選ぶのは、起動したときに残っていたものだけ。この起動の間に残したものは、次の起動から選ぶ。
+    /// 静止画版を選ぶのは起動時にすでに記録されていたものだけにする。この起動中に記録したものは次の起動から適用する。
     @Test func choiceUsesOnlyRecordsKnownAtLaunch() throws {
         let emoji = CustomEmoji(shortcode: "big", url: try url("big.gif"), staticUrl: try url("big_static.png"))
         let record = OversizedEmojiRecord(file: file)
@@ -44,7 +44,7 @@ struct OversizedEmojiRecordTests {
         #expect(EmojiImageChoice(animates: true, oversized: OversizedEmojiRecord(file: file)).url(of: emoji) == emoji.staticUrl)
     }
 
-    /// 動かせるかは、残した大きさを引くたびに今の上限に当てて決める。上限に収まる大きさが残っていても、動かせないとは答えない。
+    /// アニメーション再生できるかは、記録したサイズを参照するたびに現在の上限と照合して判定する。上限に収まるサイズが記録されていても、サイズ超過とは判定しない。
     @Test func appliesCurrentLimitsToRecordedSize() throws {
         let record = OversizedEmojiRecord(file: file)
 
@@ -53,7 +53,7 @@ struct OversizedEmojiRecordTests {
         #expect(!record.contains(try url("small.gif")))
     }
 
-    /// 上限の数を超えたら、古いものから消す。
+    /// 上限件数を超えたら、古いものから削除する。
     @Test func dropsOldestOverMaxCount() throws {
         let maxCount = 10
         let record = OversizedEmojiRecord(file: file, maxCount: maxCount)
@@ -67,7 +67,7 @@ struct OversizedEmojiRecordTests {
         #expect(record.contains(try url("\(maxCount).gif")))
     }
 
-    /// 動かす場所は元の画像、動かさない場所は動かない版を読む。
+    /// アニメーション表示する箇所では元の画像を、静止画表示する箇所では静止画版を使う。
     @Test func choosesOriginalOnlyWhereAnimated() throws {
         let emoji = CustomEmoji(shortcode: "blob", url: try url("blob.gif"), staticUrl: try url("blob_static.png"))
 
@@ -77,7 +77,7 @@ struct OversizedEmojiRecordTests {
         #expect(EmojiImageChoice.still.animationURL(of: emoji) == nil)
     }
 
-    /// 届いた画像がこの絵文字のものかは、元の画像と動かない版の両方で見る。
+    /// 取得した画像がこの絵文字のものかは、元の画像と静止画版の両方で判定する。
     @Test func findsEitherImageAmongLoadedURLs() throws {
         let emoji = CustomEmoji(shortcode: "blob", url: try url("blob.gif"), staticUrl: try url("blob_static.png"))
 
@@ -86,7 +86,7 @@ struct OversizedEmojiRecordTests {
         #expect(!emoji.hasImage(in: [try url("other.png")]))
     }
 
-    /// 動かせない大きさは、コマの数、1コマの画素数、既定の高さで並べた画像の重さで決まる。1コマの画像は大きくても当てはまらない。
+    /// アニメーション制限を超えるサイズは、フレーム数、1フレームの画素数、既定の高さで並べた画像のバイトサイズで決まる。1フレームの画像は大きくても該当しない。
     @Test func oversizedLimits() {
         #expect(!AnimatedImage.exceedsEmojiLimits(frameCount: 40, width: 128, height: 128))
         #expect(AnimatedImage.exceedsEmojiLimits(frameCount: 2, width: 1_100, height: 1_000))

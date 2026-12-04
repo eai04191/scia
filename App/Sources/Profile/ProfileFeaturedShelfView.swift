@@ -33,7 +33,7 @@ class ProfileShelfView: UIView {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
-        // 列の高さは、一番背の高い部品で決める。部品の文字は縮まないので、低くしようとする制約に勝って、その高さに落ち着く。
+        // 列の高さは最も背の高いアイテムで決める。アイテムの文字は縮まないため、低くしようとする制約に勝ってその高さに落ち着く。
         let shrink = scrollView.heightAnchor.constraint(equalToConstant: 0)
         shrink.priority = .init(1)
         NSLayoutConstraint.activate([
@@ -58,7 +58,7 @@ class ProfileShelfView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// 並べる部品を差し替える。同じものの並びのままなら、横のスクロール位置は残す。
+    /// 並べるアイテムを差し替える。同じ並びのままなら、横のスクロール位置を保持する。
     func replaceItems(_ views: [UIView], keepsOffset: Bool) {
         let offset = scrollView.contentOffset
         for view in itemStack.arrangedSubviews {
@@ -104,7 +104,7 @@ final class ProfileFeaturedTagsShelfView: ProfileShelfView {
         configuration.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 14)
         configuration.attributedTitle = Self.title(of: tag)
         let chip = UIButton(configuration: configuration)
-        // 文字を、ボタンの色ではなく本文の色で描く。ハッシュタグの名前を読ませるためで、地の薄い色で選択できることは分かる。
+        // 文字をティントカラーではなく本文の色で描く。ハッシュタグ名を読みやすくするためであり、薄い背景色で選択可能であることは伝わる。
         chip.configurationUpdateHandler = { button in
             button.configuration?.baseForegroundColor = .label
         }
@@ -141,9 +141,9 @@ final class ProfileEndorsementsShelfView: ProfileShelfView {
         let hasMore: Bool
         let avatar: AvatarAppearance
         let animatesCustomEmojis: Bool
-        /// 名前の文字。
+        /// 名前のテキスト外観設定。
         let text: TextAppearance
-        /// 表示名のカスタム絵文字ごとの描き方。変わったらカードを再描画する。
+        /// 表示名のカスタム絵文字ごとの表示設定。変わったらカードを再描画する。
         var emojiDisplays = CustomEmojiDisplays.none
     }
 
@@ -244,7 +244,7 @@ final class ProfileEndorsedCard: UIControl {
     private let avatarView: AvatarView
     private let nameLabel = EmojiLabel()
     private let handleLabel = UILabel()
-    /// 地。「フォロー中」のボタンと同じく、ティントカラーで薄く塗る。同じ塗りにするため、UIKitのボタンの構成で描く。
+    /// 背景。「フォロー中」ボタンと同じく、ティントカラーで薄く塗る。同じ塗りにするため、UIKitの`UIButton.Configuration`で描く。
     private let background = UIButton(configuration: .tinted())
 
     init(account: Account, content: ProfileEndorsementsShelfView.Content, emojiImages: EmojiImageStore<UIImage>, avatarImages: AvatarImageStore<UIImage>, settings: AppSettings) {
@@ -312,7 +312,7 @@ final class ProfileEndorsedCard: UIControl {
 }
 
 extension NSAttributedString {
-    /// 段落を、`alignment`に揃えて末尾を省く形にした文字。描いた文字の段落の設定は、ラベルの揃えと省き方より優先されるため、名前を1行で描くラベルに入れる前に通す。
+    /// 段落スタイルを`alignment`揃えかつ末尾省略（`.byTruncatingTail`）にした文字列。属性付き文字列の段落スタイルはラベルの設定より優先されるため、1行表示の名前ラベルに設定する前に通す。
     /// カスタム絵文字の行の高さなど、ほかの段落の設定は残す。
     func truncatingTail(alignment: NSTextAlignment) -> NSAttributedString {
         let result = NSMutableAttributedString(attributedString: self)

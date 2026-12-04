@@ -91,8 +91,8 @@ struct ProfileHeaderFollowRevealTests {
         }
     }
 
-    /// 通信が詰まって、ヘッダーを並べる前に関係が届くと、SwiftUIのスプリングがボタンの枠が決まるところまで動かし、
-    /// カプセルが大きさ0の左上から滑ってきて見えていた。動かし始める前に、ボタンの枠を決め終えておく。
+    /// 通信が詰まって、ヘッダーを並べる前に関係が届くと、SwiftUIのスプリングがボタンのフレームが決まるところまで動かし、
+    /// カプセルが大きさ0の左上から滑ってきて見えていた。動かし始める前に、ボタンのフレームを決め終えておく。
     @Test func followButtonIsPlacedBeforeAnimatingWhenRelationshipArrivesBeforeLayout() throws {
         let (header, window) = try placeHeader()
         defer { close(window) }
@@ -107,7 +107,7 @@ struct ProfileHeaderFollowRevealTests {
         #expect(hosting.frame == button.bounds, "\(hosting.frame) in \(button.bounds)")
     }
 
-    /// 関係を待つのが長引いたら、場所を取っておいたボタンにインジケータを出す。関係が届いたら消す。
+    /// 関係を待つのが長引いたら、場所を取っておいたボタンにインジケーターを出す。関係が届いたら消す。
     @Test func relationshipActivityShowsInsidePlaceholder() throws {
         let (header, window) = try placeHeader()
         defer { close(window) }
@@ -125,8 +125,8 @@ struct ProfileHeaderFollowRevealTests {
         #expect(button.state?.title == "フォロー中")
     }
 
-    /// 文字が替わっても、ボタンの枠の幅は変えない。幅の変化はSwiftUIの中のカプセルだけで動かし、UIKitの並べ直しと別々に進んで跳ばないようにする。
-    /// カプセルの外の透明な部分では、触れたものを受けない。
+    /// 文字が替わっても、ボタンのフレーム幅は変えない。幅の変化はSwiftUI側のカプセルだけで動かし、UIKitのレイアウト更新と別々に進んで跳ねないようにする。
+    /// カプセルの外の透明な部分では、タッチイベントを受けない。
     @Test func followButtonKeepsFrameAndPassesTouchesOutsideCapsule() throws {
         let (header, window) = try placeHeader()
         defer { close(window) }
@@ -145,7 +145,7 @@ struct ProfileHeaderFollowRevealTests {
         #expect(!button.point(inside: CGPoint(x: capsule.minX - 4, y: capsule.midY), with: nil))
     }
 
-    /// 横幅が足りない画面（iPadの狭い分割表示など）では、いちばん長い文字の分の枠を取らずに縮め、アバターに重ねたり画面の外へ出したりしない。
+    /// 横幅が足りない画面（iPadの狭い分割表示など）では、いちばん長い文字の分の幅を取らずに縮小し、アバターに重ねたり画面の外へ出したりしない。
     @Test func followButtonShrinksInNarrowWidth() throws {
         let (header, window) = try placeHeader(width: 320)
         defer { close(window) }

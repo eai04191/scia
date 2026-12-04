@@ -35,7 +35,7 @@ enum DebugURL: Equatable {
     /// ハンドルは`user@server`で、先頭の`@`はあってもなくてもよい。セッションがなくても受け付ける。
     case account(acct: String)
     /// `scia-debug://add-account?instance=<サーバー>&token=<アクセストークン>&client_id=<…>&client_secret=<…>`で、サーバーで作ったトークンのアカウントを足して切り替える。
-    /// 検証用に手元で立てたサーバーのアカウントを、ログイン画面を通さずに足すため（`Tools/run add-local-account`）。セッションがなくても受け付ける。
+    /// 検証用にローカルで立てたサーバーのアカウントを、ログイン画面を通さずに足すため（`Tools/run add-local-account`）。セッションがなくても受け付ける。
     case addAccount(instance: URL, token: String, clientID: String, clientSecret: String)
     /// `scia-debug://emoji-reaction?name=<絵文字>&count=<数>`で、絵文字のリアクションの数の変化を、ストリーミングの`emoji_reaction`のイベントと同じ経路で当てる。
     /// 対象は、`id=<投稿のID>`がなければ、選んでいるタブで一番上に見えている投稿。`me=1`で自分がしたものにする。`count=0`で、自分もしていなければなくなる。
@@ -58,7 +58,7 @@ enum DebugURL: Equatable {
     case unsupported(OptionalFeature)
     /// `scia-debug://streaming/offline`で今のストリーミングの接続を切り、以後の接続を失敗させる。`scia-debug://streaming/online`で戻す。
     case streaming(isOnline: Bool)
-    /// `scia-debug://download/slow`で、以後の共有や保存のためのダウンロードを、進み具合を少しずつ進めながら10秒遅らせる。
+    /// `scia-debug://download/slow`で、以後の共有や保存のためのダウンロードを、進捗を少しずつ進めながら10秒遅らせる。
     /// `?seconds=<秒>`で遅らせる時間を変える。`scia-debug://download/normal`で戻す。
     case slowDownload(seconds: Double?)
     /// `scia-debug://menu-icons/slow`で、以後の投稿のメニューで、まだ読んでいないユーザーのアバターを3秒遅らせてから読む。
@@ -70,7 +70,7 @@ enum DebugURL: Equatable {
     /// `scia-debug://upload/slow`で、以後の投稿欄のメディアのアップロードを5秒遅らせる。
     /// `?seconds=<秒>`で遅らせる時間を変える。`scia-debug://upload/normal`で戻す。
     case slowUploads(seconds: Double?)
-    /// `scia-debug://notice/progress`で、出たままの「処理中」のチップを、進み具合を少しずつ進めながら60秒出す。`?seconds=<秒>`で長さを、`?title=<文言>`で文言を変える。
+    /// `scia-debug://notice/progress`で、出たままの「処理中」のチップを、進捗を少しずつ進めながら60秒出す。`?seconds=<秒>`で長さを、`?title=<文言>`で文言を変える。
     /// アプリ全体のアプリ内通知として出すため、画面遷移の途中やオーバースクロールの途中のチップの列の動きを、ダウンロードを用意せずに確かめられる。
     case progressNotice(seconds: Double, title: String?)
     /// `scia-debug://notice/transient?title=<文言>`で、数秒で消えるチップを出す。`&seconds=<秒>`で消えるまでの長さを変える。
@@ -79,11 +79,11 @@ enum DebugURL: Equatable {
     /// `scia-debug://media-limits?image-size=<バイト>&image-matrix=<画素>&video-size=<バイト>&video-matrix=<画素>&video-frame-rate=<fps>`。
     /// 投稿欄が使うサーバーのメディアの上限を、指定した項目だけ差し替える。次に投稿欄で書き始めたときから効く。`scia-debug://media-limits/server`で戻す。
     case mediaLimits(MediaLimits?)
-    /// `scia-debug://catalog`で部品のカタログを開く。`scia-debug://catalog/<CatalogComponent.rawValue>`なら、その部品の状態を並べた画面まで開く。
+    /// `scia-debug://catalog`でコンポーネントカタログを開く。`scia-debug://catalog/<CatalogComponent.rawValue>`なら、そのコンポーネントの状態を並べた画面まで開く。
     case catalog(CatalogComponent?)
     /// `scia-debug://benchmark`でベンチマークの一覧を開く。`scia-debug://benchmark/<Benchmark.id>`なら、そのベンチマークの画面まで開く。
     case benchmark(String?)
-    /// `scia-debug://dump`。画面にある要素の名前と枠を、アプリのDocuments/AgentDump/screen.txtに書き出す。
+    /// `scia-debug://dump`。画面にある要素の名前とフレームを、アプリのDocuments/AgentDump/screen.txtに書き出す。
     /// agentがスクリーンショットを読まずに、タップする座標や今の画面を文字で知るため。
     case dump
     /// `scia-debug://settings/list`。設定のキー、設定の画面での場所、今の値を、アプリのDocuments/AgentDump/settings.txtに書き出す（`SettingsDump`）。
@@ -153,7 +153,7 @@ enum DebugURL: Equatable {
     case composeInsert(text: String, inReplyToID: String?, quotedStatusID: String?)
     /// `scia-debug://profile-edit?note=<自己紹介>&field=<補足情報の内容>&crop=<avatar|header>`。自分のプロフィールの編集を開く。`note`を渡すと、読み込んだあとに自己紹介をその文に置き換えて、
     /// 末尾にキーボードを出す。`field`を渡すと、その内容の補足情報を足して、内容の欄の末尾にキーボードを出す。どちらも、打ったときと同じく末尾の語の補完を出す。
-    /// シミュレーターの日本語のキーボードでは半角の`:`や`@`を打てないため、補完を確かめるときに語の頭を用意する。
+    /// シミュレーターの日本語のキーボードでは半角の`:`や`@`を打てないため、補完を確かめるときに語の先頭を用意する。
     /// `crop`を渡すと、読み込んだあとにダミーの画像でその画像の切り抜きを開く。写真のピッカーで選ばずに切り抜きの画面を確かめるため。
     /// どれも渡さずに開くだけなら、`scia://profile-edit`を使う。
     case profileEdit(note: String?, field: String?, crop: ProfileImage?)

@@ -15,7 +15,7 @@ final class TimelineCell: UICollectionViewListCell, SizingMeasurable {
     /// 押されている状態の色の強さを読むのに使う。
     var tuning = AppDependencies.tuning
 
-    /// 押されている状態で中身の手前へ重ねるビュー。UIKitの押されている状態の色は背景に付くので、不透明な画像は元の色のまま残って目立つ。
+    /// 押されている状態でコンテンツの手前に重ねるビュー。UIKitのハイライト色は背景に付くため、不透明な画像は元の色のまま残って目立つ。
     private(set) var highlightOverlay: UIView?
 
     var isShowingHighlightOverlay: Bool {
@@ -52,7 +52,7 @@ final class TimelineCell: UICollectionViewListCell, SizingMeasurable {
         isShowingHighlightBackground = true
         let overlay = highlightOverlay ?? makeHighlightOverlay()
         overlay.backgroundColor = color.withAlphaComponent(contentAlpha)
-        // 縮む途中の複製はセルの下端より下にも描くので、セルの大きさのビューでは覆いきれない。
+        // 縮小アニメーション中のスナップショットはセルの下端より下にも描画するため、セルサイズのビューでは覆いきれない。
         overlay.isHidden = shrinkSnapshot != nil
     }
 
@@ -65,10 +65,10 @@ final class TimelineCell: UICollectionViewListCell, SizingMeasurable {
         return overlay
     }
 
-    /// 縮む途中に重ねている、縮む前のスナップショット。なくなった部品の場所に見せる（`TimelineViewController.concealDownwardShrink`、`concealUpwardShrink`）。
+    /// 縮小アニメーション中に重ねている縮小前のスナップショット。なくなったUIパーツの位置に表示する（`TimelineViewController.concealDownwardShrink`、`concealUpwardShrink`）。
     private var shrinkSnapshot: UIView?
 
-    /// 縮む前のスナップショットを重ねているか。テストで、閉じる動きを見るのに使う。
+    /// 縮小前のスナップショットを重ねているか。テストで閉じるアニメーションを確認するのに使う。
     var isShowingShrinkSnapshot: Bool {
         shrinkSnapshot != nil
     }
@@ -90,7 +90,7 @@ final class TimelineCell: UICollectionViewListCell, SizingMeasurable {
     }
 
     /// 縮む途中に中身を入れ直したら、スナップショットを外す。スナップショットは縮む前の中身なので、残すと新しい中身の手前に古い中身が見える。
-    /// 縮む動きの途中で外れるので、まわりのアイテムがまだ動いていても、アクションバーはそのコマで消える。
+    /// 縮む動きの途中で外れるので、まわりのアイテムがまだ動いていても、アクションバーはそのフレームで即座に消える。
     func discardShrinkSnapshot() {
         shrinkSnapshot?.removeFromSuperview()
         shrinkSnapshot = nil
@@ -115,7 +115,7 @@ final class TimelineCell: UICollectionViewListCell, SizingMeasurable {
     }
 
     func measureSizing(_ attributes: UICollectionViewLayoutAttributes) -> UICollectionViewLayoutAttributes {
-        // 投稿の行は、制約ではなくレイアウトのエンジンで並べるので、エンジンで高さを測る（docs/post-layout.md）。
+        // 投稿の行は、制約ではなくレイアウトエンジンで並べるので、エンジンで高さを測る（docs/post-layout.md）。
         if let post = contentView as? PostContentView {
             let measured = attributes.copy() as? UICollectionViewLayoutAttributes ?? attributes
             measured.size.height = post.fittingHeight(width: attributes.size.width)
@@ -141,7 +141,7 @@ final class TimelineCell: UICollectionViewListCell, SizingMeasurable {
     private var selectionTintView: UIView?
 
     /// 丸を出し、選んだ行の背景に薄く色を付ける。nilなら外す。
-    /// 丸を出している間は、行の中の部品（本文のリンク、添付ファイル、アバターなど）に触れたものを届けず、行のタップで選ぶか外すかだけにする。
+    /// 丸を出している間は、行内のUIパーツ（本文のリンク、添付ファイル、アバターなど）へのタッチを届かせず、行のタップによる選択・解除だけを受け付ける。
     func setSelectionMark(_ mark: SelectionMark?) {
         contentView.isUserInteractionEnabled = mark == nil
         guard let mark else {
@@ -197,7 +197,7 @@ private final class SelectionMarkView: UIView {
         layer.borderWidth = 1.5
         label.translatesAutoresizingMaskIntoConstraints = false
         label.textAlignment = .center
-        // 丸の大きさは決まっているので、文字を大きくする設定や3桁の番号では、丸に収まるまで縮める。
+        // 丸のサイズは決まっているので、Dynamic Typeで文字が大きい場合や3桁の番号では、丸に収まるまで縮小する。
         let font = UIFont.monospacedDigitFont(forTextStyle: .footnote)
         label.font = font.fontDescriptor.withSymbolicTraits(.traitBold).map { UIFont(descriptor: $0, size: 0) } ?? font
         label.adjustsFontSizeToFitWidth = true
@@ -232,11 +232,11 @@ private final class SelectionMarkView: UIView {
             layer.borderColor = UIColor.white.cgColor
             label.text = nil
         case .selected(let number):
-            // 番号の色は地から決める。白に決め打ちすると、モノトーンのダークで白い地に白い番号になるため。
+            // 番号の色は背景色から決める。白に固定すると、モノトーンのダークモードで白い背景に白い番号になってしまうため。
             let colors = TintFill.colors(for: self, on: .plain)
             backgroundColor = colors.fill
             label.textColor = colors.foreground
-            // フチは、モノトーンのライトでも黒い地から浮かないよう、番号と同じ色にする。
+            // フチは、モノトーンのライトモードでも黒い背景から浮かないよう、番号と同じ色にする。
             layer.borderColor = colors.foreground.resolvedColor(with: traitCollection).cgColor
             label.text = "\(number)"
         }

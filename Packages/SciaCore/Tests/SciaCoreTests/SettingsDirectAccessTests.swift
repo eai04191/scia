@@ -11,7 +11,7 @@ struct SettingsDirectAccessTests {
         AppSettings(defaults: TestScratch.defaults("SettingsDirectAccessTests")).forAccount("me@example.com")
     }
 
-    /// 書いた値は、画面で変えたときと同じ設定の値として読める。
+    /// 書き込んだ値は画面から変更したときと同じ設定値として読み取れる。
     @Test func writesThroughThePreset() throws {
         let settings = makeSettings()
         try settings.setDirectly(PresetValue(json: "false"), forKey: AppSettings.Keys.usesOriginalThumbnailsOnExpensiveNetwork, account: "me@example.com")
@@ -31,7 +31,7 @@ struct SettingsDirectAccessTests {
         #expect(settings.value(of: AppearanceCatalog.rowPaddingTop) == 30)
     }
 
-    /// 設定の画面の行のキーは、場所と行の名前を付けて並び、書いた値が一覧に出る。
+    /// 設定画面の行に対応するキーは、階層と行名を付けて並び、設定中の値が一覧に出力される。
     @Test func listsItemsWithTheirPlace() throws {
         let settings = makeSettings()
         let key = AppSettings.Keys.usesOriginalThumbnailsOnExpensiveNetwork
@@ -42,8 +42,8 @@ struct SettingsDirectAccessTests {
         #expect(entry.value == .bool(false))
     }
 
-    /// 「外観」の「投稿」「外観」の「引用」「外観」の「通知」のテキストの項目は、部品の画面とテキストの名前で場所を示す。
-    /// 画面の中では「大きさ」のように呼ぶので、テキストの名前がないと、同じ画面のテキストを見分けられない。
+    /// 「外観」の「投稿」「引用」「通知」にあるテキスト項目は、対象画面とテキスト名で場所を示す。
+    /// 画面上は「大きさ」のように表示されるため、テキスト名がないと同じ画面内のテキスト項目を区別できない。
     @Test func textItemsNameTheirPageAndText() throws {
         let entries = makeSettings().directEntries(account: "me@example.com")
         for text in AppearanceTexts.all {
@@ -54,7 +54,7 @@ struct SettingsDirectAccessTests {
         }
     }
 
-    /// 対象の操作の画面のどのキーも、一覧に1回ずつ出る。
+    /// 対象操作の画面にあるすべてのキーが、一覧に1回ずつ含まれる。
     @Test func listsEachKeyOnce() {
         let keys = makeSettings().directEntries(account: "me@example.com").map(\.key)
         #expect(Set(keys).count == keys.count)
@@ -62,7 +62,7 @@ struct SettingsDirectAccessTests {
         #expect(keys.contains(AppSettings.Keys.postActionBarLayout))
     }
 
-    /// 知らないキーと、アプリが読めない値は、書かずに失敗する。値を持っていないキーでも、範囲の外の数と知らない選択肢でも同じ。
+    /// 未知のキーとアプリが解釈できない値は、書き込まずにエラーにする。値の選択肢を持たないキーでも、範囲外の数値や未知の選択肢でも同様とする。
     @Test func rejectsUnknownKeyAndUnreadableValues() throws {
         let settings = makeSettings()
         let account = "me@example.com"
@@ -88,10 +88,10 @@ struct SettingsDirectAccessTests {
         #expect(settings.value(of: AppearanceCatalog.rowPaddingTop) == AppearanceCatalog.rowPaddingTop.defaultValue)
     }
 
-    /// 一覧に出るどのキーも、アプリが読めない値を断る。読み方の分からないキーを、確かめずに書かないため。
+    /// 一覧に含まれるすべてのキーは、アプリが解釈できない値を拒否する。解釈できないキーを検証せずに書き込まないようにするため。
     @Test func everyListedKeyRejectsUnreadableValue() {
         let settings = makeSettings()
-        // 訳す言語と訳さない人のハンドルは、どんな文字列の列も値になるので、種類の違う値で確かめる。
+        // 翻訳対象言語と翻訳除外ハンドルは任意の文字列配列を受け付けるため、型の異なる値で検証する。
         let freeLists = [AppSettings.autoTranslationLanguagesDirectKey, AppSettings.autoTranslationExcludedHandlesDirectKey]
         for entry in settings.directEntries(account: "me@example.com") {
             let unreadable: PresetValue = freeLists.contains(entry.key) ? .text("\u{1}") : .list(["\u{1}"])
@@ -101,7 +101,7 @@ struct SettingsDirectAccessTests {
         }
     }
 
-    /// 「アカウント設定に従う」を選べる真偽値は、真偽値とnullを行き来できる。
+    /// 「アカウント設定に従う」を選べる真偽値設定は、真偽値とnullを相互に切り替えられる。
     @Test func switchesOptionalBoolAndNull() throws {
         let settings = makeSettings()
         let key = AppearanceStorage.key(AppearanceChoice.animatesAvatars.field)
@@ -111,7 +111,7 @@ struct SettingsDirectAccessTests {
         #expect(settings.appearance.animatesAvatars == nil)
     }
 
-    /// タブの並びは、そのアカウントの並びに書き、知らない項目があれば書かない。
+    /// タブの並びは対象アカウントの設定に書き込み、未知の項目が含まれる場合は書き込まない。
     @Test func writesTabLayoutOfTheAccount() throws {
         let settings = makeSettings()
         let tokens = ["item:home", "more", "item:notifications", "hidden:search"]
@@ -124,7 +124,7 @@ struct SettingsDirectAccessTests {
         }
     }
 
-    /// 自動翻訳の画面の、プリセットに含めない値も書け、知らない翻訳モードは書かない。
+    /// 自動翻訳画面のプリセット対象外の値も書き込めるが、未知の翻訳モードは拒否する。
     @Test func writesAutoTranslationValuesOutsidePresets() throws {
         let settings = makeSettings()
         let account = "me@example.com"
@@ -137,7 +137,7 @@ struct SettingsDirectAccessTests {
         }
     }
 
-    /// JSONの値は、真偽値、数、文字列、文字列の配列、nullとして読み、ほかは読まない。
+    /// JSONの値は真偽値、数値、文字列、文字列配列、nullのみ解釈し、それ以外は拒否する。
     @Test func readsJSONValues() throws {
         #expect(try PresetValue(json: "true") == .bool(true))
         #expect(try PresetValue(json: "1.5") == .number(1.5))

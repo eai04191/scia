@@ -2,18 +2,18 @@ import SciaCore
 import SwiftUI
 import UIKit
 
-/// 投稿の言語を選ぶシート。いちばん上に既定の言語、その下に最近選んだ言語とすべての言語を並べ、名前で探せる。決まりはdocs/compose.mdの「投稿の言語」にある。
-/// 選んだら`onSelect`を呼んでから`close`で閉じさせる。
+/// 投稿言語を選択するシート。先頭に既定の言語、その下に最近使った言語とすべての言語を並べ、言語名で検索できる。仕様はdocs/compose.mdの「投稿の言語」にある。
+/// 選択時は`onSelect`を呼んでから`close`でシートを閉じる。
 struct PostingLanguageView: View {
     @Bindable var picker: PostingLanguagePicker
     let onSelect: @MainActor (PostingLanguageRow) -> Void
     let close: @MainActor () -> Void
-    /// 選ぶ対象。アカウントの既定を選ぶときは、題と、言語を決めない行の文言を変える。
+    /// 選択用途。アカウントの既定言語を設定する場合は、タイトルと言語未指定行の文言を切り替える。
     var purpose = Purpose.post
     @Environment(\.locale) private var locale
 
     typealias Purpose = PostingLanguagePurpose
-    /// 再試行で増やし、読み込みをやり直させる。読み込みはシートの`task`で走らせ、閉じたら止まるようにする。
+    /// 再試行時にインクリメントして読み込みを再実行させるカウンター。読み込みはシートの`task`で実行し、シートを閉じたらキャンセルされるようにする。
     @State private var loadGeneration = 0
 
     var body: some View {
@@ -47,7 +47,7 @@ struct PostingLanguageView: View {
         }
     }
 
-    /// すべての言語のグループの、読み込み中と読めなかったときの表示。既定と最近選んだ言語は、読めなくても選べる。
+    /// 「すべての言語」セクションにおける読み込み中・エラー時の表示。既定と最近使った言語は読み込み失敗時も選択できる。
     @ViewBuilder
     private var allLanguagesStatus: some View {
         switch picker.languages {
@@ -91,32 +91,32 @@ struct PostingLanguageView: View {
                         .foregroundStyle(.secondary)
                 }
                 if isSelected {
-                    // 行の文字を普通の色にするため、ボタンのtintを変えている。チェックマークはアプリのアクセントの色で描く。
+                    // 行テキストを通常の文字色にするためボタンのtintを変更している。チェックマークはアプリのアクセントカラーで描画する。
                     Image(systemName: "checkmark")
                         .foregroundStyle(Color.accentColor)
                 }
             }
             .contentShape(Rectangle())
         }
-        // Listの中のボタンは文字がすべてtintの色になるため、行は普通の文字の色で出す。
+        // List内のボタンは文字全体がtint色になるため、行テキストは通常のプライマリカラーで表示する。
         .tint(.primary)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
-/// 投稿欄が言語を選ぶシートに渡すもの。
+/// 投稿欄から言語選択シートへ渡すデータソース。
 struct PostingLanguageSource {
-    /// 選んだ言語を保存する先。保存しないならnil。
+    /// 選択した言語の履歴保存先。保存しない場合はnil。
     var recent: RecentPostingLanguages?
-    /// サーバーが受け付ける言語を読む。
+    /// サーバーがサポートする言語一覧を取得する処理。
     var load: @Sendable () async throws -> [PostingLanguage]
 
-    /// 言語のリストを読めない投稿欄。テストで使う。
+    /// 言語一覧を取得できない状態を表すダミーソース。テスト用。
     static let unavailable = PostingLanguageSource(recent: nil) { throw CancellationError() }
 }
 
-/// サーバーが受け付ける言語を、読めたらキャッシュしておく。言語のリストはサーバーの版でしか変わらないので、シートを開くたびに再読み込みしない。
-/// 読めなかったときはキャッシュせず、次に開いたときに再読み込みする。
+/// サーバーがサポートする言語一覧を初回取得後にキャッシュする。対応言語はサーバーのバージョンアップでしか変わらないため、シートを開くたびに再読み込みしない。
+/// 取得失敗時はキャッシュせず、次回開いたときに再読み込みする。
 @MainActor
 final class PostingLanguageCache {
     private let fetch: @Sendable () async throws -> [PostingLanguage]
@@ -134,16 +134,16 @@ final class PostingLanguageCache {
     }
 }
 
-/// 投稿欄の項目「言語」から重ねる、言語を選ぶシート。選んでも、キャンセルしても、下へスワイプしても、出した側から`dismissPresentedScreens`で閉じられても、閉じたら`onClose`を1回呼ぶ。
+/// 投稿欄の「言語」項目から表示する言語選択シート。選択・キャンセル・下スワイプ・呼び出し元からの`dismissPresentedScreens`のいずれで閉じた場合も、完了後に`onClose`を1回だけ呼ぶ。
 final class PostingLanguageSheet: UIHostingController<PostingLanguageView> {
     private let closeReporter: SheetCloseReporter
 
     init(picker: PostingLanguagePicker, onSelect: @escaping @MainActor (PostingLanguageRow) -> Void, onClose: @escaping () -> Void) {
         closeReporter = SheetCloseReporter(onClose: onClose)
-        // 閉じる処理は自分を参照するため、作り終えてから入れ直す。
+        // 閉じるクロージャーがselfを参照するため、初期化完了後にrootViewを再設定する。
         super.init(rootView: PostingLanguageView(picker: picker, onSelect: onSelect, close: {}))
         rootView = PostingLanguageView(picker: picker, onSelect: onSelect) { [weak self] in self?.dismiss(animated: true) }
-        // 言語は多いので、低い段でも数行見せ、引き上げるか探すと上まで広げる。
+        // 選択肢が多いためハーフモーダルでも数行表示し、引き上げまたは検索時にフルサイズへ広げる。
         sheetPresentationController?.detents = [.medium(), .large()]
         sheetPresentationController?.prefersGrabberVisible = true
     }
@@ -158,14 +158,14 @@ final class PostingLanguageSheet: UIHostingController<PostingLanguageView> {
         presentationController?.delegate = self
     }
 
-    /// 選んだとき、キャンセルしたとき、コードから閉じたとき。閉じ終わってから知らせる。
+    /// 選択・キャンセル・コードからのクローズ時、アニメーション完了後にクローズを通知する。
     override func dismiss(animated flag: Bool, completion: (() -> Void)? = nil) {
         super.dismiss(animated: flag, completion: closeReporter.completion(for: self, completion))
     }
 }
 
 extension PostingLanguageSheet: UIAdaptivePresentationControllerDelegate {
-    /// 下へスワイプして閉じたときと、出した側から`dismissPresentedScreens`でまとめて閉じたとき。
+    /// 下スワイプや呼び出し元の`dismissPresentedScreens`で閉じられたときにクローズを通知する。
     func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
         closeReporter.reportClosed()
     }

@@ -44,7 +44,7 @@ struct TextSelectionTests {
         #expect(text.copiedPlainText == "一行目\n二行目:blob::blob:\n次の段落")
     }
 
-    /// 並べた段落ごとの枠と、その中の行の枠。
+    /// レイアウトされた段落ごとのフレームと、その中の行のフレーム。
     private func lineFrames(of layoutManager: NSTextLayoutManager) -> [[CGRect]] {
         var frames: [[CGRect]] = []
         layoutManager.enumerateTextLayoutFragments(from: nil, options: [.ensuresLayout]) { fragment in
@@ -54,9 +54,9 @@ struct TextSelectionTests {
         return frames
     }
 
-    /// 選べるテキストビューは、ラベルと同じ位置に行を並べる。段落の区切りと、段落の中の空行（`<br><br>`）を挟んだ本文で、
-    /// ラベルが位置を求めるのに並べ直すTextKit 2の行（ラベルが描く位置と一致することを確かめている）と比べる。
-    /// 画素では比べない。文字の縁のアンチエイリアスがラベルとわずかに違うため。
+    /// 選択可能なテキストビューは、ラベルと同じ位置に行を並べる。段落の区切りと、段落内の空行（`<br><br>`）を挟んだ本文で、
+    /// ラベルが位置を求めるために再レイアウトするTextKit 2の行（ラベルが描画する位置と一致することを確認済み）と比較する。
+    /// ピクセル単位の比較はしない。文字の輪郭のアンチエイリアスがラベルとわずかに異なるため。
     @Test func selectableTextLaysOutLinesLikeLabel() throws {
         let url = try #require(URL(string: "https://example.com/end"))
         let text = renderer.render(RichText(blocks: [
@@ -102,7 +102,7 @@ struct TextSelectionTests {
         textView.selectedRange = NSRange(location: 0, length: textView.attributedText.length)
         #expect(textView.text(in: whole) == text.copiedPlainText)
         #expect(textView.attributedText.copiedPlainText == "文😀文\n次の行")
-        // 読み上げも、場所取りではなく元の絵文字を読む。
+        // VoiceOverでも、プレースホルダーではなく元の絵文字を読み上げる。
         #expect(textView.accessibilityValue == text.string)
     }
 
@@ -121,7 +121,7 @@ struct TextSelectionTests {
         textView.frame = CGRect(origin: .zero, size: textView.sizeThatFits(CGSize(width: label.bounds.width, height: CGFloat.greatestFiniteMagnitude)))
         textView.layoutIfNeeded()
         let origin = try #require(textView.overlaidGlyphOrigins.first)
-        // 端末と同じ3倍で描く。行の高さは画素に揃えないので、1倍では1ptの線が2つの画素の行に薄く分かれることがある。
+        // 実機と同じ3倍スケールで描画する。行の高さはピクセルに揃えないため、1倍では1ptの線が2行のピクセルに薄く分かれることがある。
         let scale = 3
         let format = UIGraphicsImageRendererFormat()
         format.scale = CGFloat(scale)
@@ -132,7 +132,7 @@ struct TextSelectionTests {
         }
         let cgImage = try #require(image.cgImage)
         let bytes = try #require(CFDataGetBytePtr(cgImage.dataProvider?.data))
-        // 取り消し線の黒い画素が、絵文字の幅いっぱいに並ぶ行がある。
+        // 取り消し線の黒いピクセルが絵文字の幅いっぱいに並ぶ行がある。
         let darkRows = (0..<cgImage.height).filter { y in
             ((Int(origin.x) + 4) * scale..<min(cgImage.width, (Int(origin.x) + 30) * scale)).filter { x in
                 let pixel = y * cgImage.bytesPerRow + x * 4
@@ -142,7 +142,7 @@ struct TextSelectionTests {
         #expect(!darkRows.isEmpty)
     }
 
-    /// 選べるテキストビューにも、ラベルと同じ位置に引用の縦線を引く。差し替えたときに線が消えないようにするため。
+    /// 選択可能なテキストビューにも、ラベルと同じ位置に引用の縦線を引く。差し替えたときに線が消えないようにするため。
     @Test func selectableTextDrawsQuoteBarsLikeLabel() throws {
         let text = renderer.render(RichText(blocks: [
             .init(inlines: [.text("前の段落", [])]),
@@ -183,7 +183,7 @@ struct TextSelectionTests {
         #expect(textView.selectedRange == NSRange(location: 0, length: text.length))
     }
 
-    /// 指で選択を解いたらやめる。マウスやトラックパッドのクリックで空になったときはやめない。クリックやドラッグは、語や範囲に広げる前に一度選択を空にするため。
+    /// タッチで選択を解除したら選択モードを終了する。マウスやトラックパッドのクリックで選択範囲が空になったときは終了しない。クリックやドラッグは、単語・範囲選択へ広げる前に一度選択を空にするため。
     @Test(arguments: [(UITouch.TouchType.direct, true), (.indirectPointer, false)])
     func emptySelectionEndsOnlyByFinger(touchType: UITouch.TouchType, ends: Bool) throws {
         let view = PostBodyView(mediaImages: .offline, avatarImages: .offline)
@@ -236,8 +236,8 @@ struct TextSelectionTests {
         #expect(textView.attributedText.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor == .systemRed)
     }
 
-    /// 選んでいる間に本文の幅が変わっても（画面を回したなど）、テキストビューはラベルと同じ位置に行を並べる。
-    /// 行より広いカスタム絵文字は並べる幅で縮め、その行の高さも幅で決まる。
+    /// 選択している間に本文の幅が変わっても（画面回転など）、テキストビューはラベルと同じ位置に行を並べる。
+    /// 行より広いカスタム絵文字はレイアウト幅に合わせて縮小し、その行の高さも幅で決まる。
     @Test func selectionFollowsTheWidthOfWideEmojiLines() async throws {
         let url = try #require(URL(string: "https://example.social/emoji/wide.png"))
         let emoji = CustomEmoji(shortcode: "wide", url: url, staticUrl: url)
@@ -256,7 +256,7 @@ struct TextSelectionTests {
         view.beginTextSelection()
         let textView = try #require(view.selectionTextView)
 
-        // 絵文字は656ptの幅なので、どちらの幅でも縮めるが、縮めた高さと行の高さは幅で変わる。
+        // 絵文字は幅656ptなのでどちらのレイアウト幅でも縮小されるが、縮小後の高さと行の高さは幅によって変わる。
         view.frame.size.width = 200
         view.layoutIfNeeded()
 
@@ -301,8 +301,8 @@ struct TextSelectionTests {
         view.systemLayoutSizeFitting(CGSize(width: 328, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
     }
 
-    /// 選んでいる間は、サーバーが縮めて見せるURLを元のURLで出し、選んだ文字をそのまま渡す。書式で分かれたURLも1つのURLに戻す。
-    /// 伸びた分だけ本文が高くなり、やめたら縮めた表示と高さに戻す。
+    /// 選択している間は、サーバーが短縮して表示するURLを元のURLで表示し、選択された文字列をそのまま渡す。書式で分割されたURLも1つのURLに戻す。
+    /// 伸びた分だけ本文が高くなり、選択終了時に短縮表示と元の高さに戻す。
     @Test func selectionShowsShortenedURLsWhole() throws {
         let html = #"<p>見て <a href="https://example.com/users/someone/status/2109995948407476369?s=46"><span class="invisible">https://</span><span class="ellipsis">example.com/users/someone/stat</span><span class="invisible">us/2109995948407476369?s=46</span></a> と <a href="https://example.com/a/very/long/path/to/some/page"><span class="invisible">https://</span><span class="ellipsis">example.com/<b>a/very/long/path/</b></span><span class="invisible">to/some/page</span></a></p>"#
         let whole = "見て https://example.com/users/someone/status/2109995948407476369?s=46 と https://example.com/a/very/long/path/to/some/page"
@@ -345,7 +345,7 @@ struct TextSelectionTests {
         #expect(view.selectionTextView?.attributedText.copiedPlainText == "https://example.com/a/very/long/path/to/some/page")
     }
 
-    /// 縮めて見せる文字は同じでも、隠した部分が編集されて元のURLが変わったら、選んだ範囲がずれるのでやめる。
+    /// 短縮表示される文字列は同じでも、省略部分が編集されて元のURLが変わったら、選択範囲がずれるため選択モードを終了する。
     @Test func redrawingWithEditedHiddenURLPartEndsSelection() throws {
         func html(_ tail: String) -> String {
             #"<p><a href="https://example.com/a/very/long/path/\#(tail)"><span class="invisible">https://</span><span class="ellipsis">example.com/a/very/long/path/</span><span class="invisible">\#(tail)</span></a> 後ろ</p>"#

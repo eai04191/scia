@@ -1,9 +1,9 @@
 public import Foundation
 public import Observation
 
-/// 「操作の状況」に並べる、処理の途中と最近の失敗。出方の決まりはdocs/notices.mdの「操作の状況」にある。セッションごとに1つ持つ。
+/// 「操作の状況」に並べる、進行中の処理と最近の失敗。出方の決まりはdocs/notices.mdの「操作の状況」にある。セッションごとに1つ持つ。
 ///
-/// 処理の途中はメモリだけに持ち、最近の失敗は`OperationFailureStore`でアカウントごとに保存する。ログには書かない。どの投稿の失敗かを持つため、IDを伏せた「接続の状態」の記録とは分ける。
+/// 進行中の処理はメモリだけに持ち、最近の失敗は`OperationFailureStore`でアカウントごとに保存する。ログには書かない。どの投稿の失敗かを持つため、IDを伏せた「接続の状態」の記録とは分ける。
 @MainActor
 @Observable
 public final class OperationStatus {
@@ -69,13 +69,13 @@ public final class OperationStatus {
         public let date: Date
     }
 
-    /// 処理の途中。済んだら`end`で外す。
+    /// 進行中の処理。完了したら`end`で外す。
     public struct Activity: Sendable, Identifiable, Equatable {
         public let id: String
         public var title: String
-        /// 進み具合など、文言のあとに添える値。
+        /// 進捗など、文言のあとに添える値。
         public var value: String?
-        /// 0から1の進み具合。分からないときはnil。
+        /// 0から1の進捗。不明なときはnil。
         public var fraction: Double?
         public var subject: Subject?
         /// 行から止められるか。`update(_:onStop:)`で止める操作を渡したときにtrueになる。
@@ -119,7 +119,7 @@ public final class OperationStatus {
         return failure
     }
 
-    /// 失敗を1件消す。ほかのウインドウで増えた失敗を消さないよう、保存先から再読み込みしてから外す。
+    /// 失敗を1件消す。ほかのウィンドウで増えた失敗を消さないよう、保存先から再読み込みしてから外す。
     public func removeFailure(_ failureID: Failure.ID) {
         failures = (store?.load() ?? failures).filter { $0.id != failureID }
         store?.save(failures)
@@ -136,7 +136,7 @@ public final class OperationStatus {
         store = nil
     }
 
-    /// 保存先から最近の失敗を再読み込みする。同じアカウントをほかのウインドウで開いていると、そちらの失敗が保存先に増えているため。
+    /// 保存先から最近の失敗を再読み込みする。同じアカウントをほかのウィンドウで開いていると、そちらの失敗が保存先に増えているため。
     public func reloadFailures() {
         guard let store else { return }
         failures = store.load()
@@ -159,8 +159,8 @@ public final class OperationStatus {
         return StatusTimestamp.accessibilityText(for: failure.date, now: now(), style: .absolute, calendar: calendar, locale: locale)
     }
 
-    /// 処理の途中を足すか、同じidのものを書き換える。書き換えても並びの位置は変えない。
-    /// - Parameter onStop: 行から止めたときに行うこと。nilなら行から止められない。
+    /// 進行中の処理を足すか、同じidのものを書き換える。書き換えても並びの位置は変えない。
+    /// - Parameter onStop: 行から止めたときに行う処理。nilなら行から止められない。
     public func update(_ activity: Activity, onStop: (@MainActor () -> Void)? = nil) {
         var activity = activity
         activity.isStoppable = onStop != nil
@@ -185,7 +185,7 @@ public final class OperationStatus {
 
 /// 出たままのチップが重なったときに、チップに出す1件を選ぶ。決まりはdocs/notices.mdの「チップ」にある。
 public enum PersistentNoticeChoice {
-    /// 失敗を優先し、次に処理の途中、その中では新しいものを選ぶ。
+    /// 失敗を優先し、次に進行中の処理、その中では新しいものを選ぶ。
     /// - Parameter items: 出た順（古いものが先）。
     /// - Returns: 選んだ1件と、ほかの件数。空ならnil。
     public static func choose<Item>(_ items: [Item], isFailure: (Item) -> Bool) -> (item: Item, others: Int)? {

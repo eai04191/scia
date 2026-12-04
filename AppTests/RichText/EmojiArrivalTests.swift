@@ -23,8 +23,8 @@ struct EmojiArrivalTests {
         }.pngData())
     }
 
-    /// 空けていた場所に絵文字の画像が入ったら、ラベルを1コマで描き替えず、あとの文字を前の位置から新しい位置へ動かし、
-    /// 絵文字はその場で薄い状態から不透明度を上げる。動いている間は、ラベル自身の描画を隠す。同じ中身を入れ直したときは、動かさない。
+    /// 空けていた場所に絵文字の画像が入ったら、ラベルを1フレームで描き替えず、あとの文字を前の位置から新しい位置へ動かし、
+    /// 絵文字はその場で透明からフェードインする。動いている間は、ラベル自身の描画を隠す。同じ中身を入れ直したときは、動かさない。
     @Test func labelMovesTextWhenEmojiArrives() async throws {
         let blobcat = try emoji("blobcat")
         let png = try widePNG()
@@ -58,16 +58,16 @@ struct EmojiArrivalTests {
         #expect(label.layer.contentsRect == .zero, "動いている間に、ラベル自身の描画を隠していません")
         let pieces = label.layer.sublayers?.last?.sublayers ?? []
         #expect(pieces.contains { $0.animation(forKey: "move") != nil }, "あとの文字を動かしていません")
-        #expect(pieces.contains { $0.animation(forKey: "fadeIn") != nil }, "絵文字を薄い状態から不透明度を上げていません")
-        // 行数を限らないラベルでは、スナップショットをラベルの枠で切らない。折り返しが減ると、前の最後の行から上がる文字が枠の外から動き始めるため。
+        #expect(pieces.contains { $0.animation(forKey: "fadeIn") != nil }, "絵文字をフェードインしていません")
+        // 行数を限らないラベルでは、スナップショットをラベルの境界でクリップしない。折り返しが減ると、前の最後の行から上がる文字が境界の外から動き始めるため。
         #expect(label.layer.sublayers?.last?.masksToBounds == false)
 
-        // 動いている途中に、動く絵文字のアニメーション版が届いて層が出し直されても、隠したままにする。
+        // 動いている途中に、アニメーションする絵文字が届いてレイヤーが再配置されても、隠したままにする。
         let animated = CALayer()
         label.layer.insertSublayer(animated, at: 0)
         label.setNeedsLayout()
         label.layoutIfNeeded()
-        #expect(animated.isHidden, "動いている途中に出し直された層を隠していません")
+        #expect(animated.isHidden, "動いている途中に再配置されたレイヤーを隠していません")
 
         // 動きはスプリングなので、体感の長さ（0.25秒）より長く、止まるまで続く。
         try await clock.advance(by: CASpringAnimation.rowSpring(keyPath: "position", duration: 0.25).settlingDuration + 0.05)
@@ -107,10 +107,10 @@ struct EmojiArrivalTests {
     }
 
     /// 文字は、同じ行に並び、同じだけ動く、続いた文字のグループで動かす。次の行へ移る文字は、行をまたいで動く。
-    /// 新しく入った絵文字は、動かさずに薄い状態から不透明度を上げる。
+    /// 新しく入った絵文字は、動かさずに透明からフェードインする。
     @Test func piecesFollowLines() {
         typealias Placement = EmojiArrivalTransition.Placement
-        // 「A[絵文字]BC」で、絵文字が広がり、Cが次の行の頭へ移る。
+        // 「A[絵文字]BC」で、絵文字が広がり、Cが次の行の先頭へ移る。
         let start: [Int: Placement] = [
             0: Placement(frame: CGRect(x: 0, y: 0, width: 10, height: 20), opacity: 1),
             1: Placement(frame: CGRect(x: 10, y: 0, width: 20, height: 20), opacity: 0),
@@ -154,7 +154,7 @@ struct EmojiArrivalTests {
         #expect(remap("X\n\u{FFFC}\nY", "Z\n\u{FFFC}\nW") == [:], "あいだの行にカスタム絵文字がある")
     }
 
-    /// 編集で新しく入った文字は、動き始める見え方がないので、透明から不透明度を上げる。
+    /// 編集で新しく入った文字は、動き始める位置がないため、透明からフェードインする。
     @Test func newCharactersFadeInWhenAsked() {
         let start: [Int: EmojiArrivalTransition.Placement] = [0: .init(frame: CGRect(x: 0, y: 0, width: 10, height: 20), opacity: 1)]
         let final: [Int: CGRect] = [0: CGRect(x: 0, y: 0, width: 10, height: 20), 1: CGRect(x: 10, y: 0, width: 10, height: 20)]
@@ -163,7 +163,7 @@ struct EmojiArrivalTests {
         #expect(EmojiArrivalTransition.pieces(start: start, final: final).map(\.startOpacity) == [1])
     }
 
-    /// 絵文字が届いて見えている行の折り返しが増えたら、下の行を1コマで下げず、元の位置から新しい位置へ動かす。上の行は動かさない。
+    /// 絵文字が届いて見えている行の折り返しが増えたら、下の行を1フレームで下げず、元の位置から新しい位置へ動かす。上の行は動かさない。
     /// 行のセルは入れ替えない。入れ替えると、セルの中で続いている文字の動きが止まるため。
     @Test func visibleRowGrowthShiftsRowsBelow() async throws {
         let wide = try (1...6).map { try emoji("wide\($0)") }
@@ -209,7 +209,7 @@ struct EmojiArrivalTests {
         let order = harness.collectionView.subviews
         #expect(try #require(order.firstIndex(of: belowCell)) > #require(order.firstIndex(of: cell)), "下がる行を伸びた行より手前に描いていません")
         #expect(belowCell.layer.zPosition == 0, "バーの下のぼかしより手前に出ないよう、zPositionは変えません")
-        // 区切り線は行のセルとは別のビューなので、一緒に動かす。動かさないと、伸びた行の下の線だけが1コマで下がる。
+        // 区切り線は行のセルとは別のビューなので、一緒に動かす。動かさないと、伸びた行の下の線だけが1フレームで下がる。
         let separators = harness.collectionView.subviews.filter { !($0 is UICollectionViewCell) && $0.bounds.height <= 2 }
         #expect(separators.contains { $0.layer.animationKeys()?.contains { $0.hasPrefix("rowShift") } == true }, "区切り線を動かしていません")
     }

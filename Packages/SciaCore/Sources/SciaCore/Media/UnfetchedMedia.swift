@@ -5,7 +5,7 @@ import os
 /// 自分のサーバーがコピーを持っていない、ほかのサーバーの添付ファイル（種類が`unknown`）を、ビューアで開けるようにする（docs/unfetched-media.md）。
 ///
 /// Mastodonはほかのサーバーの添付ファイルをダウンロードできなかったとき（上限を超えた、通信に失敗した、そのドメインのメディアを拒否しているなど）、
-/// 種類を`unknown`にして`meta`を空にし、`url`を自分のサーバーの`/media_proxy/<id>/original`にする。このURLを読むと、サーバーはその場でダウンロードし直す。
+/// 種類を`unknown`にして`meta`を空にし、`url`を自分のサーバーの`/media_proxy/<id>/original`にする。このURLにアクセスすると、サーバーはその場で再ダウンロードを試みる。
 /// https://github.com/mastodon/mastodon/blob/main/app/serializers/rest/media_attachment_serializer.rb
 /// https://github.com/mastodon/mastodon/blob/main/app/controllers/media_proxy_controller.rb
 public struct UnfetchedMediaResolver: Sendable {
@@ -27,8 +27,8 @@ public struct UnfetchedMediaResolver: Sendable {
         self.client = client
     }
 
-    /// 自分のサーバーの名前と上限を、`url`のホストの`api/v2/instance`から読む。ホストごとに、アプリを起動している間だけキャッシュする。
-    /// 読めなければ、上限は分からないものとし、名前は`url`のホストにする。そのときは自分のサーバーも応答していないので、画面に出すのは読めなかったことだけになる。
+    /// 自分のサーバーの名前とサイズ上限を、`url`のホストの`api/v2/instance`から読み込む。ホストごとに、アプリを起動している間だけキャッシュする。
+    /// 読み込めなければ、上限は不明とし、名前は`url`のホストにする。そのときは自分のサーバーも応答していないため、画面には読み込めなかった旨のみを表示する。
     public func ownServer(of attachment: MediaAttachment) async throws(CancellationError) -> UnfetchedMediaServer? {
         guard let url = attachment.url, let host = url.host() else { return nil }
         if let cached = await servers.server(for: host) { return cached }
@@ -81,7 +81,7 @@ public struct UnfetchedMediaResolver: Sendable {
         }
     }
 
-    /// 自分のサーバーの`url`にHEADで種類と大きさを問い合わせる。`/media_proxy`は、問い合わせたときにサーバーがダウンロードし直す。
+    /// 自分のサーバーの`url`にHEADで種類とサイズを問い合わせる。`/media_proxy`は、問い合わせたときにサーバーが再ダウンロードを試みる。
     public func probeOwnServer(_ attachment: MediaAttachment) async throws(CancellationError) -> Probe {
         guard let url = attachment.url else { return .unreachable }
         let probe = try await head(of: url)
@@ -89,7 +89,7 @@ public struct UnfetchedMediaResolver: Sendable {
         return probe
     }
 
-    /// 元のサーバーの`remoteUrl`にHEADで種類と大きさを問い合わせる。設定の「投稿元から自動で読み込む」がオンのときだけ呼ぶ。
+    /// 元のサーバーの`remoteUrl`にHEADで種類とサイズを問い合わせる。設定の「投稿元から自動で読み込む」がオンのときだけ呼ぶ。
     public func probeOrigin(_ attachment: MediaAttachment) async throws(CancellationError) -> Probe {
         guard let url = attachment.remoteUrl else { return .unreachable }
         let probe = try await head(of: url)
@@ -99,16 +99,16 @@ public struct UnfetchedMediaResolver: Sendable {
 
     /// タイムラインで問い合わせた結果。
     enum SilentResolution: Equatable, Sendable {
-        /// ビューアで何も聞かずに開ける先。
+        /// ビューアで確認なしにそのまま開ける取得先。
         case open(UnfetchedMediaFile)
-        /// ビューアでボタンを出して聞くか、見せられないことを出す。
+        /// ビューアで確認ボタンを出すか、表示できない旨を表示する。
         case needsAsking
-        /// 待てば直る失敗（通信の失敗、429、5xx）で決められなかった。`/media_proxy`が再開までの長さを示していれば、その長さ。
+        /// 一時的なエラー（通信失敗、429、5xx）のため判定できなかった。`/media_proxy`が再開までの待機時間を返していれば、その期間。
         case retryLater(mediaProxyPause: Duration?)
     }
 
-    /// 自分のサーバーと、設定の「投稿元から自動で読み込む」がオンのときと同じく元のサーバーにも問い合わせ、何も聞かずに開けるかを返す。タイムラインのタイルを描くために使う。
-    /// - Returns: 取り消されたらnil。
+    /// 自分のサーバーと、設定の「投稿元から自動で読み込む」がオンのときと同じく元のサーバーにも問い合わせ、確認なしで開けるかを返す。タイムラインのタイルを描画するために使う。
+    /// - Returns: キャンセルされた場合はnil。
     func resolveWithoutAsking(_ attachment: MediaAttachment, originServerName: String?) async -> SilentResolution? {
         enum Answer: Sendable {
             case info(UnfetchedMediaServer?)
@@ -164,7 +164,7 @@ public struct UnfetchedMediaResolver: Sendable {
 
     struct ProbeOutcome: Sendable {
         let probe: Probe
-        /// 応答が2xxでなかったか、通信に失敗したときの分け方。
+        /// 応答が2xx以外、または通信失敗時のエラー分類。
         let failure: HTTPFailure?
     }
 
@@ -183,7 +183,7 @@ public struct UnfetchedMediaResolver: Sendable {
         var request = URLRequest(url: url)
         request.httpMethod = "HEAD"
         do {
-            // 頭だけを使い、本文の列は読まずに捨てて通信を止める。HEADの頭の`Content-Length`はファイルの大きさなので、本文を集める`data`では上限で断られる。
+            // レスポンスヘッダーのみを参照し、ボディストリームは読まずに破棄して通信を閉じる。HEADレスポンスのヘッダーにある`Content-Length`はファイルサイズを示すため、ボディを集める`data`では上限により拒否される。
             let (_, response) = try await client.open(request, limit: 0, scope: .host)
             return ProbeOutcome(probe: MediaFileHead(response: response).map(Probe.displayable) ?? .undisplayable(mimeType: response.mimeType), failure: nil)
         } catch {
@@ -204,7 +204,7 @@ extension UnfetchedMediaResolver.Probe {
     }
 }
 
-/// 自分のサーバーの名前と、添付ファイルを受け入れる大きさの上限（docs/unfetched-media.mdの「上限」）。
+/// 自分のサーバーの名前と、添付ファイルを受け入れるサイズ上限（docs/unfetched-media.mdの「上限」）。
 public struct UnfetchedMediaServer: Equatable, Sendable {
     /// ログインしているアカウントのハンドルのサーバー（`api/v2/instance`の`domain`）。自分のサーバーの`url`がなければnil。
     public let name: String?
@@ -226,14 +226,14 @@ public struct UnfetchedMediaServer: Equatable, Sendable {
         }
     }
 
-    /// 自分のサーバーなら受け入れていた大きさだと確かめられた。大きさか上限が分からなければ確かめられない。
+    /// 自分のサーバーで受け入れ可能なサイズであることを確認できたか。ファイルサイズまたは上限が不明な場合はfalse。
     func accepts(_ head: MediaFileHead) -> Bool {
         guard let byteCount = head.byteCount, let limit = sizeLimit(of: head.kind) else { return false }
         return byteCount <= Int64(limit)
     }
 }
 
-/// 自分のサーバーにない添付ファイルのページに出すもの。問い合わせの応答と、使う人の操作から決める（docs/unfetched-media.mdの「画面」）。
+/// 自分のサーバーにない添付ファイルのページに表示する状態。問い合わせ結果とユーザー操作から決定する（docs/unfetched-media.mdの「画面」）。
 public struct UnfetchedMediaState: Equatable, Sendable {
     public typealias Probe = UnfetchedMediaResolver.Probe
 
@@ -248,9 +248,9 @@ public struct UnfetchedMediaState: Equatable, Sendable {
     public private(set) var ownServer: Probe?
     /// 元のサーバーの応答。待っている間と、問い合わせていないときはnil。
     public private(set) var origin: Probe?
-    /// 設定がオフのときに、ボタンで元のサーバーへの問い合わせを頼まれた。
+    /// 設定がオフのときに、ボタンから元のサーバーへの問い合わせが要求された。
     public private(set) var requestedOrigin = false
-    /// 上限を超えるか大きさの分からない元のサーバーのファイルを、ボタンで読むと選ばれた。
+    /// 上限を超える、またはサイズが不明な元のサーバーのファイルを、ボタン操作で読み込むことが選択された。
     public private(set) var loadsFromOrigin = false
 
     public init(attachment: MediaAttachment, asksOrigin: Bool, originServerName: String?) {
@@ -279,7 +279,7 @@ public struct UnfetchedMediaState: Equatable, Sendable {
     }
 
     /// 元のサーバーのボタンが選択された。
-    /// - Returns: 元のサーバーへの問い合わせを、いま始める。
+    /// - Returns: 元のサーバーへの問い合わせを今すぐ開始すべきか。
     public mutating func selectOriginButton() -> Bool {
         guard hasOrigin else { return false }
         if !queriesOrigin {
@@ -293,7 +293,7 @@ public struct UnfetchedMediaState: Equatable, Sendable {
     }
 
     public enum Presentation: Equatable, Sendable {
-        /// 読めた先で、その種類のページで開く。
+        /// 取得できたファイルを使い、その種類のページで開く。
         case open(UnfetchedMediaFile)
         /// 応答を待っているので、スピナーだけを出す。
         case waiting
@@ -313,7 +313,7 @@ public struct UnfetchedMediaState: Equatable, Sendable {
 
         public var action: Action
         public var title: String
-        /// 種類と大きさ。
+        /// 種類とサイズ。
         public var subtitle: String?
         /// 応答を待っているので、ボタンの中にスピナーを出す。
         public var isWaiting = false
@@ -325,13 +325,13 @@ public struct UnfetchedMediaState: Equatable, Sendable {
         if case .displayable(let head) = ownServer {
             return .open(UnfetchedMediaFile(head: head, source: .ownServer))
         }
-        // 自分のサーバーの応答を待っている間でも、元のサーバーから聞かずに開けると分かれば、先に開く。
+        // 自分のサーバーの応答を待っている間でも、元のサーバーから確認なしで開けると分かれば、先に開く。
         if case .displayable(let head) = origin {
             if loadsFromOrigin {
                 return .open(UnfetchedMediaFile(head: head, source: .origin))
             }
             if let info = ownServerInfo, info.accepts(head) {
-                // ボタンで読むと選んだあとなら、使う人が選んだので、ほかの画像と同じ打ち切りで読む。
+                // ボタン操作で問い合わせた後ならユーザーが選択したため、通常の画像と同じく読み込み上限（readLimit）を設けずに読み込む。
                 let readLimit = head.kind == .image && !requestedOrigin ? info.sizeLimit(of: .image) : nil
                 return .open(UnfetchedMediaFile(head: head, source: .origin, readLimit: readLimit))
             }
@@ -354,7 +354,7 @@ public struct UnfetchedMediaState: Equatable, Sendable {
         }
         switch origin {
         case nil:
-            // 設定がオンなら、元のサーバーから聞かずに開けるかもしれないので、スピナーだけで待つ。
+            // 設定がオンなら、元のサーバーから確認なしで開ける可能性があるため、スピナーだけで待つ。
             guard requestedOrigin else { return .waiting }
             return .status(Status(message: notLoaded, button: Button(action: .loadFromOrigin, title: load, isWaiting: true)))
         case .displayable(let head):
@@ -368,7 +368,7 @@ public struct UnfetchedMediaState: Equatable, Sendable {
     }
 }
 
-/// 自分のサーバーにない添付ファイルを読めた先。
+/// 自分のサーバーにない添付ファイルの取得先。
 public struct UnfetchedMediaFile: Equatable, Sendable {
     public enum Source: Equatable, Sendable {
         case ownServer
@@ -377,7 +377,7 @@ public struct UnfetchedMediaFile: Equatable, Sendable {
 
     public let head: MediaFileHead
     public let source: Source
-    /// 画像の読み込みを打ち切る大きさ。何も聞かずに元のサーバーから開く画像だけに付け、HEADの応答と違う大きさを読ませない。記録から開き直すときとタイルのサムネイルにも当てる。
+    /// 画像の読み込みを打ち切るバイト数上限。確認なしで元のサーバーから開く画像だけに付け、HEAD応答と異なるサイズのデータを読ませない。記録から開き直すときやタイルのサムネイルにも適用する。
     public let readLimit: Int?
 
     public init(head: MediaFileHead, source: Source, readLimit: Int? = nil) {
@@ -387,8 +387,8 @@ public struct UnfetchedMediaFile: Equatable, Sendable {
     }
 }
 
-/// 自分のサーバーにない添付ファイルを読めた先を、アプリを起動している間だけ記録する。次にビューアで開くときは問い合わせずにその先で開き、タイムラインのタイルもその種類で描く（docs/unfetched-media.md）。
-/// 自分のサーバーにあるかどうかは時間で変わるので、起動し直したら問い合わせ直す。
+/// 自分のサーバーにない添付ファイルの取得先を、アプリを起動している間だけ記録する。次にビューアで開くときは問い合わせずにその取得先で開き、タイムラインのタイルもその種類で描画する（docs/unfetched-media.md）。
+/// 自分のサーバーにあるかどうかは時間で変わるので、再起動時には再問い合わせする。
 @MainActor
 @Observable
 public final class UnfetchedMediaMemory {
@@ -406,14 +406,14 @@ public final class UnfetchedMediaMemory {
         files[key] = nil
     }
 
-    /// 記録した先で読む添付ファイル。記録していなければ、そのまま返す。
-    /// - Parameter asksOrigin: 設定の「投稿元から自動で読み込む」。オフなら、元のサーバーから読めた先は使わず、元のサーバーへ通信しない。
+    /// 記録された取得先を反映した添付ファイル。未記録の場合はそのまま返す。
+    /// - Parameter asksOrigin: 設定の「投稿元から自動で読み込む」。オフなら、元のサーバーから読めた取得先は使わず、元のサーバーへ通信しない。
     public func resolving(_ attachment: MediaAttachment, asksOrigin: Bool) -> MediaAttachment {
         guard let key = Self.key(of: attachment), let file = files[key], asksOrigin || file.source == .ownServer else { return attachment }
         return attachment.replacingFile(with: file.head)
     }
 
-    /// 記録した先で読むときに、画像の読み込みを打ち切る大きさ。
+    /// 記録された取得先から読み込む際の、画像読み込みのバイト数上限。
     public func readLimit(for attachment: MediaAttachment, asksOrigin: Bool) -> Int? {
         guard let key = Self.key(of: attachment), let file = files[key], asksOrigin || file.source == .ownServer else { return nil }
         return file.readLimit
@@ -427,9 +427,9 @@ public final class UnfetchedMediaMemory {
 }
 
 /// 設定の「投稿元から自動で読み込む」がオンのときに、タイムラインに出た自分のサーバーにない添付ファイルを、ビューアで開いたときと同じように問い合わせる（docs/unfetched-media.md）。
-/// 何も聞かずに開ける先が分かったら記録し、タイルをその種類で再描画する。ボタンで聞くことになる応答なら記録せず、ビューアで開いたときに聞く。
-/// `/media_proxy`はIPごとに制限するため、1つずつ問い合わせ、429を受けたら再開の時刻まで同じサーバーの`/media_proxy`には問い合わせない。
-/// 問い合わせ終えた添付ファイルは、記録できなくても、アプリを起動している間は問い合わせ直さない。待てば直る失敗で決められなかったものは、次に画面に出たときに問い合わせ直す。
+/// 確認なしで開ける取得先が分かったら記録し、タイルをその種類で再描画する。ユーザー確認が必要になる応答なら記録せず、ビューアで開いたときに確認する。
+/// `/media_proxy`はIPごとに制限するため、1つずつ問い合わせ、429を受けたら再開時刻まで同じサーバーの`/media_proxy`には問い合わせない。
+/// 問い合わせを終えた添付ファイルは、記録できなくてもアプリを起動している間は再問い合わせしない。一時的なエラーで判定できなかったものは、次に画面に出たときに再問い合わせする。
 @MainActor
 public final class UnfetchedMediaPreresolver {
     public struct Request: Hashable, Sendable {
@@ -449,23 +449,23 @@ public final class UnfetchedMediaPreresolver {
     /// 429で止めている、サーバーごとの`/media_proxy`（`RetrySchedule.rateLimitScope`）と、問い合わせてよくなる時刻。
     /// 止めないと、残りの添付ファイルもそれぞれ429を受けに行き、同じ制限を数えるタイムラインのサムネイルまで読めなくなる。
     private var pausedScopes: [String: Duration] = [:]
-    /// 初期化の終わりに作る。読み終えたときに自分へ記録させるため、自分を作ってからでないと作れない。
+    /// 初期化の最後に生成する。完了時にselfへ記録するため、自身の初期化が完了してから生成する必要がある。
     private var queue: PrefetchQueue<Request>?
 
-    /// - Parameter scope: 問い合わせの持ち主。セッションの持ち主を渡し、ログアウトしたら止める。
+    /// - Parameter scope: 問い合わせの所有者となるスコープ。セッションのスコープを渡し、ログアウト時に停止する。
     public init(resolver: UnfetchedMediaResolver, memory: UnfetchedMediaMemory, scope: TaskScope, clock: any Clock<Duration>) {
         self.memory = memory
         elapsed = stopwatch(on: clock)
-        // タイルに何を描くかを決めるための問い合わせなので、行に描く画像と同じ目的で送る。
+        // タイルに表示する内容を判定するための問い合わせのため、タイムライン行の画像と同じ目的で送信する。
         queue = PrefetchQueue(scope: scope, purpose: .display) { [weak self] request in
-            // 同じ添付ファイルが投稿とそのブーストや引用に並ぶと、並びに重なって入る。前のものが問い合わせ終えていれば問い合わせない。
+            // 同じ添付ファイルが元の投稿とブーストや引用の両方に含まれると重複してキューに入るため、先行処理が完了していれば問い合わせない。
             guard let self, self.isWaiting(request.attachment) else { return }
             guard let resolution = await resolver.resolveWithoutAsking(request.attachment, originServerName: request.originServerName), !Task.isCancelled else { return }
             self.finish(request.attachment, with: resolution)
         }
     }
 
-    /// 問い合わせ終えておらず、`/media_proxy`を止めてもいない。
+    /// 未問い合わせであり、かつ`/media_proxy`のレート制限中でもないか。
     private func isWaiting(_ attachment: MediaAttachment) -> Bool {
         guard let key = UnfetchedMediaMemory.key(of: attachment), !asked.contains(key) else { return false }
         guard let url = attachment.url, let scope = RetrySchedule.rateLimitScope(of: url), let until = pausedScopes[scope] else { return true }
@@ -479,7 +479,7 @@ public final class UnfetchedMediaPreresolver {
         case .needsAsking:
             break
         case .retryLater(let pause):
-            // 待てば直るので、問い合わせ終えたことにせず、次に画面に出たときに問い合わせ直す。
+            // 一時的なエラーのため問い合わせ済みとせず、次に画面に表示されたときに再試行する。
             if let pause, let url = attachment.url, let scope = RetrySchedule.rateLimitScope(of: url) {
                 pausedScopes[scope] = max(pausedScopes[scope] ?? .zero, elapsed() + pause)
             }
@@ -490,7 +490,7 @@ public final class UnfetchedMediaPreresolver {
         }
     }
 
-    /// 問い合わせる添付ファイルを差し替える。外れた添付ファイルの問い合わせは止め、次に出たときに問い合わせ直す。
+    /// 問い合わせ対象の添付ファイルを差し替える。対象から外れた添付ファイルの問い合わせは停止し、再表示時に再問い合わせする。
     public func replace(with requests: some Sequence<Request>) {
         var seen: Set<URL> = []
         queue?.replace(with: requests.filter { request in
@@ -500,9 +500,9 @@ public final class UnfetchedMediaPreresolver {
     }
 }
 
-/// HEADの応答から読んだ、添付ファイルの種類と大きさ。
+/// HEADの応答から取得した、添付ファイルの種類とサイズ。
 public struct MediaFileHead: Equatable, Sendable {
-    /// 読むURL。転送されたら、転送先。
+    /// 取得先のURL。リダイレクトされた場合はリダイレクト先。
     public let url: URL
     public let kind: MediaAttachment.Kind
     /// `Content-Length`のバイト数。返らなければnil。
@@ -534,7 +534,7 @@ public struct MediaFileHead: Equatable, Sendable {
 }
 
 extension MediaAttachment {
-    /// 種類とURLを、問い合わせて分かったものにした添付ファイル。プレビュー画像と大きさは、サーバーがダウンロードできなかったときには作られていないため、持たない。
+    /// 種類とURLを、問い合わせて判明したものにした添付ファイル。プレビュー画像とサイズは、サーバーがダウンロードできなかったときには生成されていないため、持たない。
     public func replacingFile(with head: MediaFileHead) -> MediaAttachment {
         MediaAttachment(id: id, type: head.kind, url: head.url, previewUrl: nil, remoteUrl: remoteUrl, previewRemoteUrl: previewRemoteUrl, description: description, meta: nil, blurhash: blurhash)
     }

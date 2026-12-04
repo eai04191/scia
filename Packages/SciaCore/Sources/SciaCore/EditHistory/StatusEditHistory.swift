@@ -1,34 +1,34 @@
 import Foundation
 
-/// 編集履歴の画面に並べる、版ごとの中身と、1つ前の版からの変更。
+/// 編集履歴の画面に並べる、バージョンごとの中身と、1つ前のバージョンからの変更。
 public struct StatusEditHistory: Equatable, Sendable {
-    /// 新しい版から順に並べる。最後が最初の投稿。
+    /// 新しいバージョンから順に並べる。最後が最初の投稿。
     public let entries: [Entry]
 
     public struct Entry: Equatable, Sendable {
         public let revision: StatusRevision
         /// 何回目の編集か。最初の投稿は0。
         public let editNumber: Int
-        /// 1つ前の版との違いを重ねた本文。最初の投稿では、すべて変わらないものとして並べる。
+        /// 1つ前のバージョンとの差分を重ねた本文。最初の投稿では、すべて変更なしとして並べる。
         public let body: RichTextDiff
-        /// 注意書き。この版にも前の版にもなければnil。
+        /// 注意書き。このバージョンにも前のバージョンにもなければnil。
         public let spoiler: RichTextDiff?
-        /// 本文と注意書きのほかに変わったこと。最初の投稿では空。
+        /// 本文と注意書きのほかに変わった点。最初の投稿では空。
         public let changes: [Change]
 
         public var isOriginal: Bool { editNumber == 0 }
     }
 
-    /// 本文と注意書きのほかに、1つ前の版から変わったこと。並べる順は、閲覧注意、添付ファイル、投票。
+    /// 本文と注意書きのほかに、1つ前のバージョンから変わった点。並べる順は、閲覧注意、添付ファイル、投票。
     public enum Change: Equatable, Sendable {
         case sensitiveAdded
         case sensitiveRemoved
         case mediaAdded(MediaAttachment)
-        /// 前の版にあって、この版で外された添付ファイル。
+        /// 前のバージョンにあって、このバージョンで外された添付ファイル。
         case mediaRemoved(MediaAttachment)
-        /// 代替テキストが変わった。添付ファイルはこの版のもの。
+        /// 代替テキストが変わった。添付ファイルはこのバージョンのもの。
         case mediaDescriptionChanged(MediaAttachment, RichTextDiff)
-        /// 両方の版にある添付ファイルの並び順が変わった。
+        /// 両方のバージョンにある添付ファイルの並び順が変わった。
         case mediaReordered
         /// 投票の選択肢が変わった。投票を付けた、外したときも含む。選択肢を変えるとサーバーは票を数え直す。
         case pollOptions([PollOption])
@@ -44,7 +44,7 @@ public struct StatusEditHistory: Equatable, Sendable {
         }
     }
 
-    /// `revisions`はAPIの返す順（古い版から）。`mentions`と`tags`は今の投稿のもので、版ごとには返らないため、すべての版の本文の解釈に使う。
+    /// `revisions`はAPIが返す順（古いバージョンから）。`mentions`と`tags`は今の投稿のもので、バージョンごとには返らないため、すべてのバージョンの本文の解釈に使う。
     /// `minimumUnchangedRatio`は`RichTextDiff`の、書き直したとみなす境目。
     public init(revisions: [StatusRevision], mentions: [Mention], tags: [Tag], language: String?, minimumUnchangedRatio: Double) {
         func body(of revision: StatusRevision) -> RichText {
@@ -99,7 +99,7 @@ public struct StatusEditHistory: Equatable, Sendable {
         return changes
     }
 
-    /// 添付ファイルはIDで同じものを見分ける。並びは新しい版の順で、外されたものは最後に並べる。
+    /// 添付ファイルはIDで同じものを識別する。並びは新しいバージョンの順で、外されたものは最後に並べる。
     private static func mediaChanges(from old: [MediaAttachment], to new: [MediaAttachment], diff: (String, String) -> RichTextDiff) -> [Change] {
         let oldByID = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let newIDs = Set(new.map(\.id))

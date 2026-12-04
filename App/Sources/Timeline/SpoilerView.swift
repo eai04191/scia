@@ -3,7 +3,7 @@ import SciaCore
 
 /// 注意書き（CW）。本文の上に置き、選択すると本文を開閉する。フィルターの警告も、同じボックスで注意書きの上に出す。
 ///
-/// 注意書きはただの文字と見分けがつくよう、地の色を敷いたボックスに入れ、タップできることが分かるよう、開閉の文言とアイコンを添える。
+/// 注意書きは通常のテキストと見分けがつくよう、背景色を付けたボックスに入れ、タップできることが分かるよう、開閉の文言とアイコンを添える。
 final class SpoilerView: UIControl {
     struct Content: Equatable {
         var text: NSAttributedString
@@ -11,9 +11,9 @@ final class SpoilerView: UIControl {
         var kind: PostBodyContent.Spoiler.Kind
         /// ボックスの内側の余白。
         var padding: CGFloat
-        /// 開閉のボタンの文字。
+        /// 開閉ボタンのフォント。
         var buttonFont: UIFont
-        /// 注意書きの文字と、開閉のボタンのあいだ。
+        /// 注意書きのテキストと開閉ボタンの間隔。
         var buttonSpacing: CGFloat
         /// ボックスのradius。
         var cornerRadius: CGFloat
@@ -41,7 +41,7 @@ final class SpoilerView: UIControl {
             toggleLabel.leadingAnchor.constraint(equalTo: textLabel.leadingAnchor),
             toggleLabel.trailingAnchor.constraint(lessThanOrEqualTo: textLabel.trailingAnchor),
         ])
-        // 読み上げでは、投稿の本文と1つの要素で読み、開閉はその要素の操作から行う。
+        // VoiceOverでは投稿の本文とまとめて1つの要素として読み上げ、開閉はその要素の操作から行う。
         isAccessibilityElement = false
     }
 
@@ -50,7 +50,7 @@ final class SpoilerView: UIControl {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// 注意書きのアニメーションするカスタム絵文字を動かすときに、アニメーション版を読み込むストア。nilなら動かさない。
+    /// 注意書き内のカスタム絵文字をアニメーションさせるときに画像を読み込むストア。nilならアニメーションしない。
     var emojiImages: EmojiImageStore<UIImage>? {
         get { textLabel.emojiImages }
         set { textLabel.emojiImages = newValue }
@@ -72,12 +72,12 @@ final class SpoilerView: UIControl {
         NSLayoutConstraint.activate(paddingConstraints)
     }
 
-    /// 開閉のボタンの字面の枠。「外観」の「投稿」のプレビューで場所を示すときに使う。
+    /// 開閉ボタンのグリフのフレーム。「外観」の「投稿」のプレビューで位置を示すときに使う。
     func buttonPreviewFrame(in space: UIView) -> [CGRect]? {
         toggleBaselines.glyphsFrame(in: space)
     }
 
-    /// 注意書きの字面の枠。「外観」の「投稿」のプレビューで、文字と開くボタンのあいだを示すときに使う。
+    /// 注意書きのグリフのフレーム。「外観」の「投稿」のプレビューで、テキストと開くボタンの間隔を示すときに使う。
     func textPreviewFrame(in space: UIView) -> [CGRect]? {
         textBaselines.glyphsFrame(in: space)
     }
@@ -98,7 +98,7 @@ final class SpoilerView: UIControl {
         if let symbol {
             text.append(NSAttributedString(attachment: NSTextAttachment(image: symbol.withRenderingMode(.alwaysTemplate))))
         }
-        // アイコンは文字と同じ色で描くよう、文字色を属性で付けておく。
+        // アイコンをテキストと同じ色で描画するため、文字色を属性で付けておく。
         text.addAttribute(.foregroundColor, value: UIColor.tintColor, range: NSRange(location: 0, length: text.length))
         return text
     }

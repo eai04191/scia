@@ -2095,7 +2095,7 @@ struct TimelineGapTests {
     }
 
     #if DEBUG
-    /// 検証用のダミーは見れば手元で既読になるが、サーバーへは見た中で最も新しい本物の投稿を保存する。
+    /// 検証用のダミーは見ればローカルで既読になるが、サーバーへは見た中で最も新しい本物の投稿を保存する。
     @Test func localOnlyStatusesAreNotSavedAsReadPosition() async throws {
         let server = FakeHomeServer(ids: 1...10)
         let store = makeStore(server)
@@ -2500,7 +2500,7 @@ struct TimelineGapTests {
     func randomizedSessionsMatchServer(seed: UInt64, maxLimit: Int?) async throws {
         var random = SplitMix64(seed: seed)
         let server = FakeHomeServer(ids: 1...30, maxLimit: maxLimit, unreadableIDs: Set((1...100).filter { $0 % 7 == 0 }))
-        // 操作の中身が乱数で決まり、変化を前もって書けないため、包みを通さずにストアを作る。確かめるのは、最後にサーバーと同じ並びになることだけ。
+        // 操作の中身が乱数で決まり、変化を前もって書けないため、ラッパーを通さずにストアを作る。確かめるのは、最後にサーバーと同じ並びになることだけ。
         // scialint:disable:next timeline_store_without_tester
         let store = TimelineStore(pageSize: Self.pageSize) { query in server.page(query) }
         _ = try await store.loadInitial()
@@ -2715,7 +2715,7 @@ extension TimelineEntry {
     }
 }
 
-/// 読み込みを途中で止めておくための門。
+/// 読み込みを途中で止めておくためのGate。
 actor FetchGate {
     private var waiter: CheckedContinuation<Void, Never>?
     private var arrival: CheckedContinuation<Void, Never>?

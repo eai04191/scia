@@ -2,17 +2,17 @@ import SafariServices
 import SciaCore
 import UIKit
 
-/// アプリ内のSafariを載せるシート。Safariは帯の下を出す範囲（`area`）からモーダルで出す。実際のSafariのビューは、`area`の隣でシートの上端からいっぱいに広がる（シミュレーターで確かめた）。
+/// アプリ内のSafariを載せるシート。Safariはグラバー領域の下にあるコンテナ領域（`area`）からモーダルで出す。実際のSafariのビューは、`area`の隣でシートの上端からいっぱいに広がる（シミュレーターで確かめた）。
 ///
-/// Safariを入れ物の子にするのはAppleのドキュメントが禁じている。Safariは帯の下を出す範囲（`area`）からモーダルで出し、シートを動かすのは引ける範囲を引いたときだけにする。ページのスワイプでシートが動かないようにするため。
-/// シートの上端からSafariのバーの真ん中までに、引ける範囲（`barGrabArea`）を重ねる。
+/// Safariをコンテナビューコントローラーの子にするのはAppleのドキュメントが禁じている。Safariはグラバー領域の下にあるコンテナ領域（`area`）からモーダルで出し、シートを動かすのはドラッグ領域を引いたときだけにする。ページのスワイプでシートが動かないようにするため。
+/// シートの上端からSafariのバーの真ん中までに、ドラッグ領域（`barGrabArea`）を重ねる。
 ///
-/// 全画面で開くSafariが伏せている間は、Safariを持たず、帯とグラバーだけのシートにする（`safari`がnil）。Safariは`InAppBrowserOverlayWindow`から出して重ね、引ける範囲もそちらのSafariの手前に置く。
+/// 全画面で開くSafariを折りたたんでいる間は、Safariを持たず、グラバー領域だけのシートにする（`safari`がnil）。Safariは`InAppBrowserOverlayWindow`から出して重ね、ドラッグ領域もそちらのSafariの手前に置く。
 final class InAppBrowserSheet: UIViewController {
     let safari: SFSafariViewController?
     private let handleHeight: CGFloat
     private let area: UIViewController
-    /// シートの上端からSafariのバーの真ん中までに重ねる、シートを引ける範囲。そこで触れたことは、シートのジェスチャーが受ける。
+    /// シートの上端からSafariのバーの真ん中までに重ねる、シートのドラッグ領域。そこで触れたことは、シートのジェスチャーが受ける。
     let barGrabArea: InAppBrowserBarGrabView
     private let grabber = InAppBrowserGrabberView()
     /// ステータスバーのタップを受けるスクロールビュー。UIKitは、手前に出した画面の配下のスクロールビューにしか問い合わせないため、後ろの画面にはここから渡す。
@@ -20,7 +20,7 @@ final class InAppBrowserSheet: UIViewController {
     private let scrollToTopReceiver = UIScrollView()
     private let clock: any Clock<Duration>
     private let safariResizeDelay: Duration
-    /// シートの上端からSafariのビューまでの空き。Safariの×ボタンの上の余白を、左の余白と揃える。
+    /// シートの上端からSafariのビューまでの余白。Safariの×ボタンの上の余白を、左の余白と揃える。
     private let safariTopInset: CGFloat
     private var pendingResize: Task<Void, Never>?
     private let configuration: InAppBrowserPresentationController.Configuration
@@ -67,7 +67,7 @@ final class InAppBrowserSheet: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        // Safariの上に空けた帯が、Safariのバーと続いて見える色にする。
+        // Safariの上のグラバー領域が、Safariのバーと続いて見える背景色にする。
         view.backgroundColor = .secondarySystemBackground
         addChild(area)
         area.view.frame = CGRect(x: 0, y: handleHeight, width: view.bounds.width, height: max(0, view.bounds.height - handleHeight))
@@ -82,7 +82,7 @@ final class InAppBrowserSheet: UIViewController {
         view.insertSubview(scrollToTopReceiver, at: 0)
     }
 
-    /// UIKitは、タップしたところの真下にあるスクロールビューにだけ問い合わせる。シートがウインドウより狭い（iPad）ときも、シートの左右でタップを受けられるよう、受け手はウインドウの幅に広げる。
+    /// UIKitは、タップしたところの真下にあるスクロールビューにだけ問い合わせる。シートがウィンドウより狭い（iPad）ときも、シートの左右でタップを受けられるよう、受け手はウィンドウの幅に広げる。
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let width = view.window.map { view.convert($0.bounds, from: $0) } ?? view.bounds
@@ -142,7 +142,7 @@ final class InAppBrowserSheet: UIViewController {
         pendingResize?.cancel()
     }
 
-    /// シートを出し始めたあとに呼んで、帯の下にSafariを重ね、その上にSafariのバーの引ける範囲を重ねる。シートと一緒に上がってくるよう、Safariは動かさずに出す。
+    /// シートを出し始めたあとに呼んで、グラバー領域の下にSafariを重ね、その上にSafariのバーのドラッグ領域を重ねる。シートと一緒に上がってくるよう、Safariはアニメーションなしで出す。
     func presentSafari() {
         if let safari { area.present(safari, as: .transient, animated: false) }
         // 待ってから動かすと、出したあとにSafariが下がって見えるため、すぐ置く。
@@ -152,7 +152,7 @@ final class InAppBrowserSheet: UIViewController {
         grabber.autoresizingMask = [.flexibleLeftMargin, .flexibleRightMargin]
         grabber.presentation = sheetPresentation
         view.addSubview(grabber)
-        // Safariを持たないシート（全画面で開くSafariが伏せている間）では、重ねたウインドウのSafariの手前に置く（`InAppBrowserOverlayWindow`）。
+        // Safariを持たないシート（全画面で開くSafariを折りたたんでいる間）では、オーバーレイウィンドウのSafariの手前に置く（`InAppBrowserOverlayWindow`）。
         guard safari != nil, barGrabArea.barGrab.isEnabled else { return }
         barGrabArea.frame = barGrabArea.barGrab.frame(width: width, safariTop: safariTopInset)
         barGrabArea.autoresizingMask = [.flexibleWidth]
@@ -216,7 +216,7 @@ extension InAppBrowserSheet: UIViewControllerTransitioningDelegate {
         presented === self ? InAppBrowserSheetTransition(isPresenting: true, duration: configuration.duration()) : nil
     }
 
-    /// Safariの×で閉じるときは、Safariだけを閉じず、シートごと閉じる。Safariだけを閉じると、帯だけの空のシートが残るため。
+    /// Safariの×で閉じるときは、Safariだけを閉じず、シートごと閉じる。Safariだけを閉じると、グラバー領域だけの空のシートが残るため。
     func animationController(forDismissed dismissed: UIViewController) -> (any UIViewControllerAnimatedTransitioning)? {
         if dismissed === self { return InAppBrowserSheetTransition(isPresenting: false, duration: configuration.duration()) }
         guard dismissed === safari else { return nil }

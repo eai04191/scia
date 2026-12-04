@@ -2,7 +2,7 @@ import Testing
 import UIKit
 @testable import Scia
 
-/// トリミングの枠。回している間は、置かれているキャンバスごと縮めて回す。
+/// トリミングのオーバーレイ枠。回転中は、親のキャンバスごと縮小して回転させる。
 @MainActor
 @Suite(.failureState)
 struct CropOverlayViewTests {
@@ -11,8 +11,8 @@ struct CropOverlayViewTests {
         overlay.subviews[4].subviews.filter { $0.backgroundColor == .white }
     }
 
-    /// キャンバスを縮めた倍率で、ハンドルを太く長く描き、画面の上では縮める前と同じ大きさに見せる。
-    /// 縮めたまま描くと、回し始めのコマでハンドルが1コマで小さくなる。
+    /// キャンバスの縮小率の逆数でハンドルを太く長く描き、画面上では縮小前と同じサイズに見せる。
+    /// 縮小したまま描くと、回転開始のフレームでハンドルが1フレームで小さくなってしまう。
     @Test func handlesKeepOnScreenSizeWhileScaled() {
         let overlay = CropOverlayView(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
         overlay.box = CGRect(x: 20, y: 200, width: 360, height: 200)
@@ -29,7 +29,7 @@ struct CropOverlayViewTests {
         #expect(handles(of: overlay).map(\.frame.size) == unscaled)
     }
 
-    /// 枠の外を暗くするオーバーレイは、自分の外まで広がる。回している途中にキャンバスごと縮めても、画面の中の画像を暗くしたまま回すため。
+    /// 枠外を暗くするオーバーレイは、自身のboundsの外まで広がる。回転中にキャンバスごと縮小しても、画面内の画像を暗く保ったまま回転させるため。
     @Test func dimmingReachesBeyondBounds() {
         let overlay = CropOverlayView(frame: CGRect(x: 0, y: 0, width: 400, height: 800))
         overlay.box = CGRect(x: 20, y: 200, width: 360, height: 200)

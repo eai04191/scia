@@ -8,9 +8,9 @@ import UIKit
 /// 閉じる途中にタイムラインをスクロールされても元のビューと重なるよう、起点が動いた分だけ複製も動かす。
 @MainActor
 final class MediaSourceOverlap {
-    /// 切り抜く範囲の枠。複製を載せる層に置く。
+    /// クリッピング範囲の枠。複製を載せるレイヤーに置く。
     let view = UIView()
-    /// 複製を並べる層。起点が動いた分だけずらす。
+    /// 複製を並べるコンテナビュー。起点が動いた分だけずらす。
     private let content = UIView()
     private let window: UIWindow
     /// 複製を作ったときの起点の枠。ウィンドウ座標。
@@ -23,7 +23,7 @@ final class MediaSourceOverlap {
             guard overlapping.window === window, !overlapping.isHidden, overlapping.alpha > 0,
                   let snapshot = overlapping.snapshotView(afterScreenUpdates: false)
             else { return nil }
-            // 回したり縮めたりしたビュー（タイムラインで重ねた写真）も同じ形に重なるよう、元の大きさで複製し、同じ中心に置いてから同じ角度と倍率にする。
+            // 回転や縮小をしたビュー（タイムラインで重ねた写真）も同じ形に重なるよう、元の大きさで複製し、同じ中心に置いてから同じ角度と倍率にする。
             let frame = overlapping.unrotatedFrame(in: window)
             let scale = overlapping.scale(in: window)
             snapshot.bounds.size = overlapping.bounds.size

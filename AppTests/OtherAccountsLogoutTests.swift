@@ -8,7 +8,7 @@ import Testing
 @Suite(.scratch, .failureState)
 @MainActor
 struct OtherAccountsLogoutTests {
-    /// 投稿欄で投稿先を替えている途中にほかのウィンドウでログアウトしても、メニューを開き直すまで古い一覧から見つけてしまうと、ログアウトしたアカウントで送れてしまう。
+    /// 投稿欄で投稿先を切り替えている途中にほかのウィンドウでログアウトしても、メニューを開き直すまで古い一覧から見つけてしまうと、ログアウトしたアカウントで送信できてしまう。
     @Test func loggedOutAccountIsNotFoundBeforeTheListIsReadAgain() throws {
         let me = try Self.credential("me")
         let other = try Self.credential("other")
@@ -28,7 +28,7 @@ struct OtherAccountsLogoutTests {
         #expect(otherAccounts.account(id: other.id) == nil)
     }
 
-    /// ログアウトしたアカウントのシートを開いたままにしていても、そのアカウントのトークンで送らない。ログアウトはサーバーのトークンを取り消さないため、送れば通ってしまう。
+    /// ログアウトしたアカウントのシートを開いたままにしていても、そのアカウントのトークンで送信しない。ログアウトはサーバーのトークンを取り消さないため、送信すれば通ってしまう。
     @Test func clientOfLoggedOutAccountSendsNothing() async throws {
         let me = try Self.credential("me")
         let other = try Self.credential("other")
@@ -53,7 +53,7 @@ struct OtherAccountsLogoutTests {
         #expect(presentation.loggedOutAccount == nil)
     }
 
-    /// ウィンドウを2つ開いても、同じアカウントの見つけた投稿やクライアントを2つずつ持たない。ウィンドウのアカウントを切り替えて画面一式を作り直しても、作り直さない。
+    /// ウィンドウを2つ開いても、同じアカウントの取得済み投稿やクライアントを重複して持たない。ウィンドウのアカウントを切り替えて画面一式を作り直しても、作り直さない。
     @Test func windowsShareTheSameAccount() throws {
         let me = try Self.credential("me")
         let other = try Self.credential("other")
@@ -79,7 +79,7 @@ struct OtherAccountsLogoutTests {
         #expect(reopened.account(id: other.id) === account)
     }
 
-    /// 2つ目のウィンドウで同じアカウントを使い始めても、1つ目のウィンドウで読んだ人の表示が、そのあとに受け取った名前に変わり続ける。
+    /// 2つ目のウィンドウで同じアカウントを使い始めても、1つ目のウィンドウで読み込んだユーザーの表示が、そのあとに受け取った名前に更新され続ける。
     @Test func displaysKeepUpdatingAfterAnotherWindowUsesTheAccount() async throws {
         let me = try Self.credential("me")
         let other = try Self.credential("other")
@@ -106,7 +106,7 @@ struct OtherAccountsLogoutTests {
         try await waitUntil { display.name == "Alice 2" }
     }
 
-    /// ログアウトしたアカウントの部品は、ウィンドウを開いたままでも閉じ、そのアカウントで始めた処理を止める。
+    /// ログアウトしたアカウントの共有インスタンスは、ウィンドウを開いたままでもクローズし、そのアカウントで開始した処理を停止する。
     @Test func loggingOutClosesTheSharedAccount() async throws {
         let me = try Self.credential("me")
         let other = try Self.credential("other")
@@ -191,7 +191,7 @@ private final class RecordingTransport: HTTPTransport {
     }
 }
 
-/// 同じ人を読むたびに、名前の番号を1つずつ進めて返す。
+/// 同じユーザーを読み込むたびに、名前の番号を1つずつ進めて返す。
 private final class RenamingTransport: HTTPTransport {
     private let calls = Mutex(0)
 

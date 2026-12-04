@@ -6,7 +6,7 @@ public enum CustomEmojiDisplay: String, CaseIterable, Codable, Sendable {
     case plays
     /// 半分の速さで動かす。
     case playsSlowly
-    /// 動かさず、動かない版で描く。
+    /// 動かさず、アニメーションしない画像で描く。
     case still
     /// 画像を描かず、`:shortcode:`の文字を出す。
     case shortcode
@@ -23,7 +23,7 @@ public enum CustomEmojiDisplay: String, CaseIterable, Codable, Sendable {
         }
     }
 
-    /// コマを送る速さの、元の速さに対する割合。画像を描かないか、動かさないならnil。
+    /// アニメーションの再生速度の、元の速度に対する割合。画像を描かないか、動かさないならnil。
     public var playbackRate: Double? {
         switch self {
         case .plays: 1

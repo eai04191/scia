@@ -1,18 +1,18 @@
-/// サーバーの引用の決まり。引用できるかの決め方、送り方、取り消せるかが、サーバーの実装で違う。
-/// 違いはここに集め、使う側はサーバーの種類を見ずにここに聞く。決まりは`docs/quote.md`の「Fedibirdの形」と「PleromaとAkkomaの形」。
+/// サーバー実装ごとの引用の仕様。引用できるかの判定方法、リクエストの送信形式、取り消し可否がサーバー実装によって異なる。
+/// 違いはここに集約し、呼び出し側はサーバーの種類を意識せずこの型を参照する。仕様は`docs/quote.md`の「Fedibirdの形」と「PleromaとAkkomaの形」。
 public enum QuoteRules: Hashable, Sendable {
-    /// Mastodonの形。引用できるかは、投稿の`quote_approval`で届く。
+    /// Mastodon形式。引用できるかは投稿の`quote_approval`で返される。
     /// https://docs.joinmastodon.org/client/quotes/
     case mastodon
-    /// Fedibirdの形。承認の仕組みがなく、公開か未収載の投稿だけを引用できる。
+    /// Fedibird形式。承認の仕組みがなく、公開または未収載の投稿だけを引用できる。
     /// fedibird/mastodonの`app/models/status.rb`の`quote_visibility`の検証
     case fedibird
-    /// PleromaとAkkomaの形。承認の仕組みがなく、公開、未収載、連合なし（Akkomaではローカル）の投稿と、自分のフォロワーのみの投稿を引用できる。
+    /// PleromaとAkkomaの形式。承認の仕組みがなく、公開、未収載、連合なし（Akkomaではローカル）の投稿と、自分のフォロワー限定の投稿を引用できる。
     /// pleroma/pleromaの`lib/pleroma/web/common_api/activity_draft.ex`の`can_quote?`と、AkkomaGang/akkomaの同じファイルの`can_quote`
     case pleroma
 
-    /// 自分が`status`を引用できるか。ブーストなら元の投稿で決める。引用に対応していないサーバーの投稿ではnil。
-    /// - Parameter myAccountID: 自分のアカウントのID。PleromaとAkkomaの形で、自分のフォロワーのみの投稿を見分けるのに使う。
+    /// 自分が`status`を引用できるか。ブーストなら元の投稿で判定する。引用に対応していないサーバーの投稿ではnil。
+    /// - Parameter myAccountID: 自分のアカウントのID。PleromaとAkkomaの形式で、自分のフォロワー限定投稿を判定するために使う。
     public func availability(of status: Status, myAccountID: String?) -> QuoteAvailability? {
         let target = status.displayed
         switch self {

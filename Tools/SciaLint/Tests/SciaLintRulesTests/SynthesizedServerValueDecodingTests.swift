@@ -17,13 +17,13 @@ import Testing
         "final class Tweet: Decodable { let url: URL }",
         "struct Tweet: Decodable { var count: Int = 0 }",
         "struct Tweet: Decodable { var count: Int { didSet {} } }",
-        // 関数の中の型と、入れ子の型
+        // 関数内のローカル型とネストされた型
         "func load() { struct Instance: Decodable { struct URLs: Decodable { let streaming: URL }\nlet urls: URLs } }",
-        // 適合を同じファイルのextensionに書いても、コンパイラーが読み方を作る
+        // 同一ファイル内のextensionで準拠しても、コンパイラがDecodable実装を自動生成する
         "struct Tweet { let url: URL }\nextension Tweet: Decodable {}",
-        // ほかの型のextensionにinit(from:)があっても、この型の読み方は書いていない
+        // 別の型のextensionにinit(from:)があっても、対象型のデコード実装にはならない
         "struct Tweet: Decodable { let url: URL }\nextension Other { init(from decoder: any Decoder) throws {} }",
-        // CodingKeysに書いたプロパティは読まれる
+        // CodingKeysに列挙されたプロパティはデコードされる
         "struct Tweet: Decodable { let url: URL\nlet id: String\nenum CodingKeys: String, CodingKey { case id, url } }",
     ])
     func flagsSynthesizedDecoding(_ source: String) {
@@ -37,7 +37,7 @@ import Testing
     }
 
     @Test(arguments: [
-        // 手書きのinit(from:)の中は、server_value_without_checkが調べる
+        // 明示的に実装したinit(from:)の内部は、server_value_without_checkが検査する
         "struct Tweet: Decodable { let url: URL\ninit(from decoder: any Decoder) throws { url = try decoder.container(keyedBy: K.self).decodeRequiredURL(.destination, forKey: .url) } }",
         "struct Tweet: Decodable { let url: URL }\nextension Tweet { init(from decoder: any Decoder) throws { fatalError() } }",
         "struct Outer { struct Item: Decodable { let width: Int? } }\nextension Outer.Item { init(from decoder: any Decoder) throws { fatalError() } }",
@@ -46,13 +46,13 @@ import Testing
         "struct Request: Encodable { let limit: Int }",
         // 整数もURLも持たない型
         "struct Tweet: Decodable { let id: String\nlet text: RichText\nlet limit: ServerLimit? }",
-        // 読まれないプロパティ
+        // デコードされないプロパティ
         "struct Tweet: Decodable { let id: String\nstatic let pageSize: Int = 20 }",
         "struct Tweet: Decodable { let id: String\nlet pageSize: Int = 20 }",
         "struct Tweet: Decodable { let id: String\nvar count: Int { 0 } }",
         "struct Tweet: Decodable { let id: String\nvar count: Int { get { 0 } set {} } }",
         "struct Tweet: Decodable { let id: String\nvar url: URL?\nenum CodingKeys: String, CodingKey { case id } }",
-        // 生の値で読むenum
+        // RawRepresentableとしてデコードされるenum
         "enum Code: Int, Decodable { case ok = 200 }",
         "// struct Tweet: Decodable { let url: URL }",
     ])

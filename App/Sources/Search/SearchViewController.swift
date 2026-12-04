@@ -65,7 +65,7 @@ final class SearchViewController: UIViewController, UISearchBarDelegate, UISearc
         searchController.delegate = self
         searchController.searchResultsUpdater = self
         searchController.obscuresBackgroundDuringPresentation = false
-        // リストをスクロールしても、見出しを隠さず、検索欄を残す。
+        // リストをスクロールしても、ナビゲーションバーを隠さず、検索欄を残す。
         searchController.hidesNavigationBarDuringPresentation = false
         searchController.searchBar.delegate = self
         searchController.searchBar.placeholder = SearchScreenTexts.placeholder
@@ -86,7 +86,7 @@ final class SearchViewController: UIViewController, UISearchBarDelegate, UISearc
             list.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             view.addSubview(list.view)
             list.didMove(toParent: self)
-            // 見出しのバーと検索欄の下を流れるリストとして、端の効果と大きな題の縮みをリストに合わせる。
+            // ナビゲーションバーと検索欄の下を流れるリストとして、端の効果とラージタイトルの縮小をリストに合わせる。
             setContentScrollView(list.collectionView)
             self.list = list
         }
@@ -137,7 +137,7 @@ final class SearchViewController: UIViewController, UISearchBarDelegate, UISearc
     }
 
     /// 検索欄にフォーカスを入れる。開いたときと、検索のタブをもう一度選択したときに呼ぶ。検索欄を閉じていれば、選択したときと同じく開く。
-    /// 検索欄を閉じる動きの途中では、フォーカスを入れても閉じ終えたときに外れるので、閉じ終えてから入れる。
+    /// 検索欄を閉じるアニメーションの途中では、フォーカスを入れても閉じ終えたときに外れるので、閉じ終えてから入れる。
     func focusSearchField() {
         guard let coordinator = searchController.transitionCoordinator else {
             searchController.searchBar.becomeFirstResponder()

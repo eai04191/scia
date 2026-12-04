@@ -1,4 +1,4 @@
-/// 通知の種類ごとのアイコンと色と文言。
+/// 通知の種類ごとのアイコン、色、文言。
 public struct NotificationAppearance: Sendable {
     /// 操作したアカウントの名前の前後に置く文言。
     public struct Phrase: Sendable {
@@ -19,13 +19,13 @@ public struct NotificationAppearance: Sendable {
         }
     }
 
-    /// アイコンの色。描く側が、その画面の色に置き換える。
+    /// アイコンの色。描画側がその画面のカラーに解決する。
     public enum Tint: Sendable {
-        /// アプリの色。
+        /// アプリのアクセントカラー。
         case accent
         case green
         case orange
-        /// 控えめな文字の色。
+        /// セカンダリテキストの色。
         case secondary
     }
 
@@ -45,9 +45,9 @@ public struct NotificationAppearance: Sendable {
         case .update: ("pencil", .secondary, .named("がブーストした投稿を編集しました"))
         case .quote: ("quote.bubble.fill", .accent, .named("が引用しました"))
         case .quotedUpdate: ("pencil", .secondary, .named("引用した投稿を", "が編集しました"))
-        // 行では、付けた絵文字が読めればこのアイコンの代わりに絵文字を描く。
+        // 行の描画では、リアクションの絵文字が取得できればこのアイコンの代わりに絵文字を表示する。
         case .emojiReaction: ("face.smiling", .orange, .named("がリアクションしました"))
-        // 種類を知らない通知も、誰からかだけは分かるように出す。
+        // 未知の種類の通知も、誰からの通知かだけは分かるように表示する。
         case .other(let rawValue): ("bell", .secondary, .named("からの通知（\(rawValue)）"))
         }
     }

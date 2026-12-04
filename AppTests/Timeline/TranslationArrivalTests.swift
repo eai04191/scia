@@ -129,13 +129,13 @@ struct TranslationArrivalTests {
         let bar = try #require((cell.contentView as? PostContentView)?.postBody.actionBar, "アクションバーがありません")
         #expect(abs(harness.initialOffsetY(of: bar, in: cell)) < 0.5, "本文より下の部品が、動き始めに\(harness.initialOffsetY(of: bar, in: cell))ptずれています")
         // 本文より上の部品は、伸びた分だけ下の、前の画面上の位置から動く。
-        // アバターは、はみ出しを扱う入れ物に入れて置き、行の高さが変わるときの動きは入れ物にかかる。
+        // アバターは、はみ出しを扱うコンテナビューに入れておき、行の高さが変わるときのアニメーションはそのコンテナにかかる。
         let avatar = try #require(cell.contentView.subviews.first { !$0.isHidden && $0.subviews.contains { $0 is AvatarView } }, "アバターがありません")
         let grown = cell.bounds.height - height
         #expect(abs(harness.initialOffsetY(of: avatar, in: cell) - grown) < 0.5, "本文より上の部品が、前の位置から動いていません（\(harness.initialOffsetY(of: avatar, in: cell))pt、伸びは\(grown)pt）")
     }
 
-    /// 本文の先頭に足す翻訳のマークの空きは、先頭の文字の書体と段落の形だけを引き継ぐ。リンクを引き継ぐと、マークを選択して先頭のリンクが開く。
+    /// 本文の先頭に足す翻訳マークの余白は、先頭の文字のフォントと段落のスタイルだけを引き継ぐ。リンクを引き継ぐと、マークを選択して先頭のリンクが開いてしまう。
     @Test func translationMarkDoesNotInheritLink() throws {
         let url = try #require(URL(string: "https://example.com/a"))
         let font = UIFont.systemFont(ofSize: 15)
@@ -152,12 +152,12 @@ struct TranslationArrivalTests {
         let attachment = try #require(attributes[.attachment] as? NSTextAttachment)
         #expect(attachment.bounds.height == EmojiFont.glyphHeight(of: font))
         #expect(reserved.attribute(.linkDestination, at: 2, effectiveRange: nil) != nil)
-        // コピーと読み上げには、マークの空きを渡さない。
+        // コピーと読み上げには、マークの余白を渡さない。
         #expect(reserved.copiedPlainText == "example.com/a")
         #expect(reserved.stringWithoutTranslationMark == "example.com/a")
     }
 
-    /// 引用の段落から始まる本文では、マークの空きも引用の縦線の属性を持つ。縦線は行の先頭の文字の属性で決まる。
+    /// 引用の段落から始まる本文では、マークの余白も引用の縦線の属性を持つ。縦線は行の先頭の文字の属性で決まる。
     @Test func translationMarkKeepsQuoteBars() {
         var renderer = RichTextRenderer(font: .systemFont(ofSize: 15), textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: .uniform("ja"), emojiStyle: AppDependencies.settings.global.emojiStyle)
         let quote = RichText(blocks: [RichText.Block(inlines: [.text("引用", [])], quoteLevel: 1)])
@@ -170,7 +170,7 @@ struct TranslationArrivalTests {
         #expect(marked.attribute(.quoteBars, at: 0, effectiveRange: nil) != nil)
     }
 
-    /// 絵文字だけの本文には訳す語がないので、マークの空きを足さない。文字のない本文にも足さない。
+    /// 絵文字だけの本文には翻訳対象の語がないので、マークの余白を足さない。文字のない本文にも足さない。
     @Test func rendererDoesNotMarkBodyWithoutWords() {
         var renderer = RichTextRenderer(font: .systemFont(ofSize: 15), textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: .uniform("ja"), emojiStyle: AppDependencies.settings.global.emojiStyle)
         renderer.marksTranslation = true
@@ -180,7 +180,7 @@ struct TranslationArrivalTests {
         #expect(renderer.render(.plain("word 😀", emojis: [])).hasTranslationMark)
     }
 
-    /// テキストの選択では、マークの空きを選んだ範囲に入れない。
+    /// テキストの選択では、マークの余白を選択範囲に含めない。
     @Test func selectionExcludesTranslationMark() {
         var renderer = RichTextRenderer(font: .systemFont(ofSize: 15), textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: .uniform("ja"), emojiStyle: AppDependencies.settings.global.emojiStyle)
         renderer.marksTranslation = true
@@ -249,7 +249,7 @@ struct TranslationArrivalTests {
         #expect(abs(TextReplacementTransition.fadeDuration(slots: slots, fadeWidth: 0.5) - slots[0].duration * 0.5) < 0.001)
     }
 
-    /// 同じ行の語は別の枠に分ける。語に当たらない記号は前の語に含める。
+    /// 同じ行の語は別のフレームに分ける。語に当たらない記号は前の語に含める。
     @Test func wordsSplitWithinLine() throws {
         let text = NSAttributedString(string: "ab, cd")
         var frames: [Int: CGRect] = [:]
@@ -263,7 +263,7 @@ struct TranslationArrivalTests {
         #expect(line.words[0].maxX == 40)
     }
 
-    /// 改行で単位に分け、同じ行の文字は1つの枠にまとめる。
+    /// 改行で単位に分け、同じ行の文字は1つのフレームにまとめる。
     @Test func unitsGroupCharactersIntoLines() {
         let text = NSAttributedString(string: "ab\ncd")
         let frames: [Int: CGRect] = [

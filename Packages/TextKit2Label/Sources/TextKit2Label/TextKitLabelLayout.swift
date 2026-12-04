@@ -4,9 +4,9 @@ public import UIKit
 
 /// `TextKitLabel`がTextKit 2で文字を並べる手順。ラベルの値を受け取り、ラベルを使わずに並べる。
 /// タイムラインの本文をメインスレッドの外で先に並べるときも、ラベルと同じ手順で並べるため、ラベルから分けている。
-/// TextKit 2の部品は、同時に1つのスレッドだけが触るなら、メインスレッドの外で使ってよい（NSTextContainer.hの決まり）。
+/// TextKit 2のオブジェクトは、同時に1つのスレッドからのみアクセスするなら、メインスレッドの外で使ってよい（NSTextContainer.hの仕様）。
 public enum TextKitLabelLayout {
-    /// 並べ方を決める、ラベルの値。
+    /// レイアウト方法を決定する、ラベルのスタイル設定。
     public struct Style: Equatable, Sendable {
         public var font: UIFont?
         public var textColor: UIColor?
@@ -58,8 +58,8 @@ public enum TextKitLabelLayout {
 
     /// TextKit 2で描くラベルで、絵文字に合わせて付けた行の高さ（`minimumLineHeight`）を外した文字列。
     /// 行の高さは段落のどの行にも同じものが付くため、絵文字のある段落では、折り返した絵文字のない行まで高くなる。
-    /// TextKit 2は、行の高さを行ごとに、その行の文字と添付から決める。大きくした絵文字は絵の枠の大きさの場所取り（`placingOverlaidGlyphs(_:)`）に、
-    /// 行より広いカスタム絵文字は縮めて置く大きさ（`LineFittingAttachment`）にしてあるので、外せば絵文字のある行だけが絵文字の高さになる。
+    /// TextKit 2は、行の高さを行ごとに、その行の文字と添付から決める。大きくした絵文字は字形のフレームサイズの場所取り（`placingOverlaidGlyphs(_:)`）に、
+    /// 行より広いカスタム絵文字は縮小して配置するサイズ（`LineFittingAttachment`）にしてあるので、外せば絵文字のある行だけが絵文字の高さになる。
     /// UILabelで描くラベルでは外さない。UILabelは付けた行の高さで描くので、位置を求める並びも同じにする。
     public static func lineHeightsFromContent(_ text: NSAttributedString, style: Style) -> NSAttributedString {
         guard style.overlaysGlyphs else { return text }
@@ -97,9 +97,9 @@ public enum TextKitLabelLayout {
         )
     }
 
-    /// `.overlaidGlyphs`の文字を、書記素クラスタごとに、描く字形の枠と同じ大きさの場所取り（中身のない添付）に置き換えた文字列。
-    /// TextKit 2は、行の高さを、行の文字の書体のascenderとdescenderとleadingで決める。大きくした絵文字は、書体が絵の上下に余白を持ち、
-    /// 下げて描いた分もdescentに足されるため、その書体で並べると、行が絵より上下に高くなる。添付は、枠の大きさだけを行の高さにする。
+    /// `.overlaidGlyphs`の文字を、書記素クラスタごとに、描く字形のフレームと同じ大きさの場所取り（中身のない添付）に置き換えた文字列。
+    /// TextKit 2は、行の高さを、行の文字のフォントのascenderとdescenderとleadingで決める。大きくした絵文字は、フォントがグリフの上下に余白を持ち、
+    /// 下げて描いた分もdescentに足されるため、そのフォントで並べると、行がグリフより上下に高くなる。添付は、フレームの大きさだけを行の高さにする。
     /// 文字の位置が変わらないよう、クラスタの2文字目からは幅のない文字にし、長さを変えない。字形は`drawOverlaidGlyphs(of:in:below:)`で重ねて描く。
     public static func placingOverlaidGlyphs(_ text: NSAttributedString) -> NSAttributedString {
         var ranges: [NSRange] = []
@@ -131,7 +131,7 @@ public enum TextKitLabelLayout {
                 attributes[.attachment] = placeholder
                 attributes[.overlaidGlyph] = OverlaidGlyph(text: glyph, font: font, color: attributes[.foregroundColor] as? UIColor, baselineOffset: offset)
                 // 結合子やサロゲートペアの2文字目からは、幅のない文字（U+200C）にする。場所取りとのあいだで改行せず、後ろの文字との改行の機会は場所取りのものになる。
-                // 語結合子（U+2060）では、後ろの文字との改行もなくなる。結合用の文字（U+034F）では、iOS 26のTextKit 2が場所取りの枠を行の高さに入れず、
+                // 語結合子（U+2060）では、後ろの文字との改行もなくなる。結合用の文字（U+034F）では、iOS 26のTextKit 2が場所取りのフレームを行の高さに入れず、
                 // 行が文字だけの高さになって、字形の上がラベルからはみ出て切れる（iOS 26.5と27.2で測った。27.2ではどちらの文字でも入る）。
                 rest[.attachment] = nil
                 rest[.overlaidGlyphFiller] = true
@@ -216,7 +216,7 @@ public enum TextKitLabelLayout {
                 else { continue }
                 let frame = fragment.frameForTextAttachment(at: location)
                 let baseline = fragment.layoutFragmentFrame.minY + line.typographicBounds.minY + line.glyphOrigin.y
-                // 行の末尾で「…」に置き換わった場所取りも、添付の枠は返る。そのとき行の幅は「…」までになるので、枠が行の幅からはみ出るものは描かない。
+                // 行の末尾で「…」に置き換わった場所取りも、添付のフレームは返る。そのとき行の幅は「…」までになるので、フレームが行の幅からはみ出るものは描かない。
                 let lineBounds = line.typographicBounds.insetBy(dx: -0.5, dy: 0)
                 guard !frame.isEmpty, frame.minX >= lineBounds.minX, frame.maxX <= lineBounds.maxX, baseline - glyph.font.lineHeight < maxY else { continue }
                 result.append((glyph, CGPoint(x: fragment.layoutFragmentFrame.minX + frame.minX, y: baseline)))
@@ -240,7 +240,7 @@ public enum TextKitLabelLayout {
         let start = layout.layoutManager.documentRange.location
         layout.layoutManager.enumerateTextLayoutFragments(from: start, options: [.ensuresLayout]) { fragment in
             let origin = fragment.layoutFragmentFrame.origin
-            // 行の文字の範囲は段落の中での位置なので、段落の頭の位置を足す。
+            // 行の文字の範囲は段落の中での位置なので、段落の先頭の位置を足す。
             let paragraphStart = layout.contentStorage.offset(from: start, to: fragment.rangeInElement.location)
             for line in fragment.textLineFragments {
                 let bounds = line.typographicBounds.offsetBy(dx: origin.x, dy: origin.y)
@@ -265,7 +265,7 @@ public enum TextKitLabelLayout {
         )
     }
 
-    /// 行のベースラインから下端まで。TextKit 2の行の枠は、下にフォントのleadingを含むが、UILabelは最後の行の下にleadingを足さないため、
+    /// 行のベースラインから下端まで。TextKit 2の行のフレームは、下にフォントのleadingを含むが、UILabelは最後の行の下にleadingを足さないため、
     /// 最後の行の下端は、UILabelと同じくCoreTextで測った行の下の長さで決める。
     /// カスタム絵文字の画像がベースラインより下へ伸びる行では、CoreTextの行の下の長さが、画像の下端までになる。
     public static func descent(of line: NSTextLineFragment) -> CGFloat {
@@ -304,9 +304,9 @@ public enum TextKitLabelLayout {
         return result
     }
 
-    /// 行の寄せ方を、UILabelが描くのと同じにした文字列。
-    /// 寄せ方が「自然」のとき、UILabelは画面の向き（日本語なら左から右）で寄せるが、TextKit 2は段落の文字の向きで寄せ、
-    /// ヘブライ語やアラビア語の段落を右に寄せる。そのままだと行の置き場所がまるごとずれ、リンクを外すため、画面の向きに合わせて決めておく。
+    /// 行揃えを、UILabelが描くのと同じにした文字列。
+    /// 行揃えが「自然」のとき、UILabelはレイアウト方向（日本語なら左から右）で揃えるが、TextKit 2は段落の文字の方向で揃え、
+    /// ヘブライ語やアラビア語の段落を右に寄せる。そのままだと行の配置位置がまるごとずれ、リンクを外すため、レイアウト方向に合わせて決めておく。
     public static func aligned(_ text: NSAttributedString, direction: UIUserInterfaceLayoutDirection) -> NSAttributedString {
         let resolved: NSTextAlignment = direction == .rightToLeft ? .right : .left
         let result = NSMutableAttributedString(attributedString: text)
@@ -402,8 +402,8 @@ public struct OverlaidGlyph: Hashable, Sendable {
 }
 
 extension NSAttributedString.Key {
-    /// TextKit 2で描くときに、場所取りの上に重ねて描く文字。値は、場所取りの文字の書体（`UIFont`）。
-    /// 行の高さを、書体のascenderとdescenderではなく、描く字形の枠で決めたい文字に付ける（`TextKitLabelLayout.placingOverlaidGlyphs(_:)`）。
+    /// TextKit 2で描くときに、場所取りの上に重ねて描く文字。値は、場所取りの文字のフォント（`UIFont`）。
+    /// 行の高さを、フォントのascenderとdescenderではなく、描く字形のフレームで決めたい文字に付ける（`TextKitLabelLayout.placingOverlaidGlyphs(_:)`）。
     /// UILabelで描くときは、ふつうの文字として描く。
     public static let overlaidGlyphs = NSAttributedString.Key("TextKit2Label.overlaidGlyphs")
     /// 場所取りに置き換えた文字の、重ねて描く字形（`OverlaidGlyph`）。並べるときに付け、置く側は付けない。

@@ -1,14 +1,14 @@
-/// プロフィールの自己紹介を、どこまで出してから「さらに表示」で広げるか。
+/// プロフィールの自己紹介をどこまで表示してから「さらに表示」で展開するか。
 public enum ProfileNoteLength: String, CaseIterable, Sendable {
     /// `collapsedLineCount`行で折りたたむ。
     case collapsed
-    /// 最初から全文を出す。
+    /// 最初から全文を表示する。
     case full
 
     /// 折りたたむときの行数。
     public static let collapsedLineCount = 3
 
-    /// 折りたたむ行数。全文を出すならnil。
+    /// 折りたたむ行数。全文を表示するならnil。
     public var lineLimit: Int? {
         switch self {
         case .collapsed: Self.collapsedLineCount

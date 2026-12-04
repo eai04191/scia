@@ -103,11 +103,11 @@ struct LayoutDirectWriteTests {
         #expect(read.gap != .length(7))
     }
 
-    /// 保存する形は上限に収まっても、親の値で埋めた読む形が上限を超えるなら書かない。書くと、読めずに標準のレイアウトに戻るため。
+    /// 保存形式では上限に収まっても、親の値で補完した解決済みの形式が上限を超えるなら書き込まない。書き込むと、読み込めずに標準レイアウトに戻ってしまうため。
     @Test func layoutWhoseResolvedFormExceedsTheLimitIsRejected() throws {
         let family = try family("resolved-size")
         let tree = try #require(family.child.layoutTree(PostLayoutPart.self).removing(.actionBar))
-        // 変えた値を書かない形にして、親の値で埋めたときに大きくなるようにする。
+        // 変更した値を省略する形式にして、親の値で補完したときにサイズが大きくなるようにする。
         var object = try #require(try JSONSerialization.jsonObject(with: Data(LayoutStoredValue(tree: tree, modified: []).text.utf8)) as? [String: Any])
         object["name"] = ""
         let overhead = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]).count

@@ -3,24 +3,24 @@ import Testing
 import UIKit
 @testable import Scia
 
-/// 起点を隠す取り分は、隠す側がすべて返したときだけ起点を見せる。
+/// 起点を隠すトークンは、保持している側がすべて解放したときだけ起点を見せる。
 @Suite(.scratch, .failureState)
 @MainActor
 struct ViewerConcealmentTests {
-    /// 2つが隠していれば、片方が返しても隠したままにし、両方が返したら見せる。
+    /// 2つが隠していれば、片方が解放しても隠したままにし、両方が解放したら見せる。
     @Test func showsOnlyAfterEveryHolderReleases() {
         let tile = MediaTileView(store: .offline)
         let closing = ViewerConcealment(tile)
         let reopened = ViewerConcealment(tile)
 
         closing.release()
-        #expect(tile.isConcealedForViewer, "片方が返しただけで見せました")
+        #expect(tile.isConcealedForViewer, "片方が解放しただけで表示されました")
 
         reopened.release()
         #expect(!tile.isConcealedForViewer)
     }
 
-    /// 返さないまま持ち主が手放しても、隠したままにならない。
+    /// 解放しないまま所有者が手放しても、隠したままにならない。
     @Test func releasesWhenDroppedWithoutRelease() {
         let tile = MediaTileView(store: .offline)
         var concealment: ViewerConcealment? = ViewerConcealment(tile)
@@ -28,10 +28,10 @@ struct ViewerConcealmentTests {
 
         concealment = nil
         #expect(concealment == nil)
-        #expect(!tile.isConcealedForViewer, "返さずに手放した取り分のせいで、隠したままです")
+        #expect(!tile.isConcealedForViewer, "解放せずに手放したトークンのせいで、隠したままです")
     }
 
-    /// 2回返しても、ほかの側の取り分まで返さない。
+    /// 2回解放しても、ほかの所有者の分まで解放しない。
     @Test func releasingTwiceKeepsOtherHolder() {
         let tile = MediaTileView(store: .offline)
         let first = ViewerConcealment(tile)
@@ -39,7 +39,7 @@ struct ViewerConcealmentTests {
 
         first.release()
         first.release()
-        #expect(tile.isConcealedForViewer, "2回返すと、ほかの側の取り分まで返しました")
+        #expect(tile.isConcealedForViewer, "2回解放すると、ほかの所有者の分まで解放しました")
         second.release()
         #expect(!tile.isConcealedForViewer)
     }

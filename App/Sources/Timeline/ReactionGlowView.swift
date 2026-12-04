@@ -115,7 +115,7 @@ protocol ReactionGlowHosting {
 
 /// 行の中身の後ろに敷いて、下の端に置く。行の大きさには関わらない。
 ///
-/// 左から右への色と不透明度は、1本のグラデーション（`ReactionGlowGradient`）を横長の画像に描いて、層の中身にする。縦に上へ薄くなる形は、それにマスクで付ける。
+/// 左から右への色と不透明度は、1本のグラデーション（`ReactionGlowGradient`）を横長の画像に描いて、レイヤーのコンテンツ（`contents`）にする。縦に上へ薄くなる形は、それにマスクで付ける。
 /// `CAGradientLayer`に白より明るい色を塗ると、白より明るく描けても、iOSは画面の明るさの余地を保たず、時間がたつと1.2倍ほどまで下げる。
 /// 明るさの余地のタグを付けた画像なら、余地を保つ（コンポーネントカタログの「HDRの余地を保てる描き方」で実機で確かめた）。
 final class ReactionGlowView: UIView {
@@ -186,12 +186,12 @@ final class ReactionGlowView: UIView {
         var to: Levels
         var duration: TimeInterval
         var elapsed: TimeInterval = 0
-        /// 動きの進み具合（なめらかにした後）。0で`from`、1で`to`。
+        /// アニメーションの進捗（イージング適用後）。0で`from`、1で`to`。
         var progress: Double = 0
         /// 散らしたアイコンを、どの状態からどの状態へ入れ替えるか。ふつうは`from`と`to`と同じ。
         var iconFrom: Levels
         var iconTo: Levels
-        /// 置き場所ごとの、入れ替えの進み具合の始まり。光源からの遠さで決まる遅れ（`delay`）ごとに変わるので、関数で持つ。
+        /// 各配置場所における入れ替えの開始進捗。光源からの遠さで決まる遅れ（`delay`）ごとに変わるので、関数で持つ。
         /// 新しく始めた動きでは0。途中で逆向きに戻されたときは、前の動きでその置き場所が進んでいた分を引き継ぐ。
         var iconStart: (Double) -> Double = { _ in 0 }
 
@@ -203,7 +203,7 @@ final class ReactionGlowView: UIView {
             iconTo = to
         }
 
-        /// 置き場所ごとの入れ替えの進み具合。遠い置き場所ほど遅れて進む。
+        /// 各配置場所の入れ替え進捗。遠い配置場所ほど遅れて進む。
         func iconProgress(delay: Double) -> Double {
             let start = iconStart(delay)
             return start + (1 - start) * pow(progress, delay)
@@ -293,9 +293,9 @@ final class ReactionGlowView: UIView {
         updateSeparatorLine()
     }
 
-    /// 「外観」の「投稿」のプレビューで場所を示すための、光の全体（片方だけをした投稿なら、その別にも）、真ん中で2色を混ぜる幅（その幅が効く投稿だけ）、出ているアイコンの枠。`space`の座標で返す。光っていなければ空。
+    /// 「外観」の「投稿」のプレビューで場所を示すための、光の全体（片方だけをした投稿ならその個別枠も）、中央で2色を混ぜる幅（その幅が効く投稿だけ）、表示中のアイコンのフレーム。`space`の座標系で返す。光っていなければ空。
     func previewFrames(in space: UIView) -> AppearancePreviewFrames {
-        // 高さを0にしたときも、光があった下の端を示せるよう、高さのない枠を返す。
+        // 高さを0にしたときも、光があった下の端を示せるよう、高さ0のフレームを返す。
         guard !glow.isHidden, let style = current?.style else { return [:] }
         let blendWidth = min(style.blendWidth, bounds.width)
         var frames: AppearancePreviewFrames = [.reactionGlow: [convert(bounds, to: space)]]
@@ -608,7 +608,7 @@ final class ReactionGlowView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        // 枠と、混ぜる幅（幅に対する割合で渡す）が変わるため、再描画する。
+        // サイズと、ブレンド幅（幅に対する割合で渡す）が変わるため、再描画する。
         render()
     }
 }

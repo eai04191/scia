@@ -40,7 +40,7 @@ extension ObjectAction {
     public static var openActionBarSymbolName: String { "rectangle.bottomhalf.inset.filled" }
 }
 
-/// 操作を選べる手つき。
+/// 操作を割り当てられるジェスチャー。
 public enum ObjectTrigger: Sendable {
     case tap
     case longPress

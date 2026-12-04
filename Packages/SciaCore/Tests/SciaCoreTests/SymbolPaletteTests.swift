@@ -12,7 +12,7 @@ struct SymbolPaletteTests {
         #expect(FavouriteIcon.named("person.badge.plus")?.fill == "person.fill.badge.plus")
     }
 
-    /// アプリに入れたデータが読め、取り出したmacOSの版と、訳した分類の名前を持つ。「すべて」と「新規」の分類は持たない。
+    /// アプリに入れたデータが読め、取り出したmacOSのバージョンと、翻訳した分類の名前を持つ。「すべて」と「新規」の分類は持たない。
     @Test func catalogLoads() throws {
         #expect(SymbolCatalog.loadFailure == nil, "\(SymbolCatalog.loadFailure ?? "")")
         #expect(!SymbolCatalog.macOSVersion.isEmpty)
@@ -41,7 +41,7 @@ struct SymbolPaletteTests {
         #expect(absent.contains("gone.jsonの更新日時: なし"))
     }
 
-    /// Appleの製品を指すときだけに使えるアイコンと、元のアイコンのある言語ごとの変化形は、データに入れない。
+    /// Appleの製品を指すときだけに使えるアイコンと、元のアイコンがある言語ごとのバリエーションは、データに入れない。
     @Test func catalogSkipsRestrictedAndLocalizedSymbols() {
         let names = Set(SymbolCatalog.symbols.map(\.name))
         #expect(names.contains("pencil"))
@@ -50,12 +50,12 @@ struct SymbolPaletteTests {
         #expect(!names.contains("character.ja"))
     }
 
-    /// 検索の語には、SF Symbolsのアプリの詳しい語も入っているので、「doctor」で注射器のアイコンが見つかる。CoreGlyphs.bundleの語だけでは何も出ない語。
+    /// 検索キーワードには、SF Symbolsのアプリの拡張キーワードも含まれているので、「doctor」で注射器のアイコンが見つかる。CoreGlyphs.bundleのキーワードだけでは見つからない語。
     @Test func catalogSearchUsesEnhancedKeywords() {
         #expect(SymbolPalette.searchResults(matching: "doctor", in: SymbolCatalog.symbols).map(\.name).contains("syringe"))
     }
 
-    /// 端末のiOSの版より後に足されたアイコンは並べない。
+    /// 端末のiOSバージョンより後に追加されたアイコンは並べない。
     @Test func availabilityFollowsTheOSVersion() {
         let symbol = PaletteSymbol(name: "new", iOSVersion: .init(major: 27, minor: 1))
         #expect(!symbol.isAvailable(on: OperatingSystemVersion(majorVersion: 27, minorVersion: 0, patchVersion: 9)))
@@ -73,7 +73,7 @@ struct SymbolPaletteTests {
         #expect(SymbolPalette.sections(symbols: symbols, categories: categories, recentNames: ["two", "one"], recentLimit: 1).first?.symbols.map(\.name) == ["two"])
     }
 
-    /// 名前と一致、名前が語で始まる、名前が語を含む、検索の語と一致、検索の語が語で始まるの順。語の空白は`.`として名前と比べ、大文字と全角はそろえる。
+    /// 名前と完全一致、名前が検索語で始まる、名前が検索語を含む、検索キーワードと完全一致、検索キーワードが検索語で始まるの順。検索語の空白は`.`として名前と比べ、大文字と全角はそろえる。
     @Test func searchRanksNameBeforeTerms() {
         let symbols = [
             PaletteSymbol(name: "star.fill", searchTerms: ["favorite"]),
@@ -85,7 +85,7 @@ struct SymbolPaletteTests {
         #expect(SymbolPalette.searchResults(matching: "Ｓｔａｒ", in: symbols).map(\.name) == ["star", "star.fill", "circle.star", "sparkle", "heart"])
         #expect(SymbolPalette.searchResults(matching: "star fill", in: symbols).map(\.name) == ["star.fill"])
         #expect(SymbolPalette.searchResults(matching: "  ", in: symbols).isEmpty)
-        // 空白を含む検索の語は、空白のまま比べる。
+        // 空白を含む検索キーワードは、空白のまま比べる。
         let reply = [PaletteSymbol(name: "arrowshape.turn.up.left.2", searchTerms: ["reply all"])]
         #expect(SymbolPalette.searchResults(matching: "reply all", in: reply).map(\.name) == ["arrowshape.turn.up.left.2"])
         #expect(SymbolPalette.searchResults(matching: "reply a", in: reply).map(\.name) == ["arrowshape.turn.up.left.2"])
@@ -101,7 +101,7 @@ struct SymbolPaletteTests {
         }
     }
 
-    /// 検索語がなければグループごとに並べ、空白だけの語も検索していないとみなす。語があれば、見つからなくても検索の結果だけを並べる。
+    /// 検索語がなければグループごとに並べ、空白だけの入力も未検索とみなす。検索語があれば、見つからなくても検索結果だけを並べる。
     @Test func contentSwitchesToSearchResultsOnlyWithAQuery() {
         let categories = [SymbolCategory(key: "a", title: "A", icon: "a")]
         let symbols = [PaletteSymbol(name: "star", categories: [0]), PaletteSymbol(name: "heart", categories: [0])]
@@ -113,7 +113,7 @@ struct SymbolPaletteTests {
         #expect(content("nothing") == .searchResults([]))
     }
 
-    /// 端末のiOSの版で使えないアイコンと、端末で描けないアイコンは並べない。残すアイコンはデータの順のまま。
+    /// 端末のiOSバージョンで使えないアイコンと、端末で描画できないアイコンは並べない。残すアイコンはデータの順のまま。
     @Test func availableSymbolsAreUsableOnTheOSAndDrawable() {
         let symbols = [
             PaletteSymbol(name: "old", iOSVersion: .init(major: 13, minor: 0)),

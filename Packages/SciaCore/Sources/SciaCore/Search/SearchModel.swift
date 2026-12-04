@@ -44,7 +44,7 @@ public final class SearchModel {
     /// 最後に始めた読み込み。古い読み込みの結果を捨てるのに使う。
     private var generation = 0
     private let logger = SciaLog.logger(category: "search")
-    /// この検索が始めた処理の持ち主。セッションの持ち主の子で、セッションを閉じたときと、画面を閉じたときに閉じる。
+    /// この検索が始めた処理の所有者。セッションの所有者の子で、セッションを閉じたときと、画面を閉じたときに閉じる。
     private let tasks: TaskScope
     private var isStopped: Bool { tasks.isClosed }
     /// 走り終えていない処理の数。止めたあとに何も起きないことを、テストが確かめるのに使う。

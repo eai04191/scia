@@ -54,7 +54,7 @@ struct URLSessionTransportTests {
         }
     }
 
-    /// 本文を届いた分から渡す口も、読む側が追いつかないうちに上限を超えて溜め込まない。超えたら止めて失敗を流す。
+    /// 本文を順次渡すストリームも、読む側が追いつかないうちに上限を超えて溜め込まない。超えたら止めて失敗を流す。
     @Test func openStopsBufferingOverLimit() async throws {
         let server = try await LocalHTTPServer(response: Self.response(status: 200, body: String(repeating: "a", count: 4 * 1_024 * 1_024), length: false))
         defer { server.stop() }
@@ -81,7 +81,7 @@ struct URLSessionTransportTests {
         #expect(try Data(contentsOf: file) == Data("file".utf8))
     }
 
-    /// 上限を超えて止めたら、落としかけのファイルを残さない。`Content-Length`のある応答も、ない応答も。
+    /// 上限を超えて止めたら、ダウンロード途中のファイルを残さない。`Content-Length`のある応答も、ない応答も。
     @Test(arguments: [true, false])
     func stopsDownloadOverLimit(length: Bool) async throws {
         let server = try await LocalHTTPServer(response: Self.response(status: 200, body: String(repeating: "a", count: 64 * 1_024), length: length))
@@ -94,7 +94,7 @@ struct URLSessionTransportTests {
         #expect(try Self.contents(of: folder) == [])
     }
 
-    /// 本文の途中で接続が切れたら、落としかけのファイルを残さない。
+    /// 本文の途中で接続が切れたら、ダウンロード途中のファイルを残さない。
     @Test func removesPartialDownloadWhenConnectionDrops() async throws {
         let partial = Data("HTTP/1.1 200 Status\r\nContent-Length: \(64 * 1_024)\r\nConnection: close\r\n\r\n\(String(repeating: "a", count: 1_024))".utf8)
         let server = try await LocalHTTPServer(response: partial)
@@ -107,7 +107,7 @@ struct URLSessionTransportTests {
         #expect(try Self.contents(of: folder) == [])
     }
 
-    /// 落とす途中で取り消されたら、落としかけのファイルを残さない。
+    /// ダウンロード途中でキャンセルされたら、ダウンロード途中のファイルを残さない。
     @Test func removesPartialDownloadWhenCancelled() async throws {
         let partial = Data("HTTP/1.1 200 Status\r\nContent-Length: \(64 * 1_024)\r\n\r\n\(String(repeating: "a", count: 1_024))".utf8)
         let server = try await LocalHTTPServer(response: partial, closesAfterResponse: false)
@@ -117,7 +117,7 @@ struct URLSessionTransportTests {
         let settled = Gate()
 
         let download = Task {
-            // 進み具合が届く前に終わったら、届くのを待ち続けずに、下で落とす。
+            // 進捗が届く前に終わったら、届くのを待ち続けずに、下で失敗させる。
             defer { settled.open() }
             return try await URLSessionTransport(downloadDirectory: folder).download(URLRequest(url: server.url), limit: 1_024 * 1_024) { fraction in
                 guard fraction > 0 else { return }

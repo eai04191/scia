@@ -1,11 +1,11 @@
-/// 「外観」の「投稿」の画面の単位。レイアウトの部品ごとの画面と、部品に結び付かないグループの画面。決まりはdocs/appearance.mdの「項目の並び」にある。
+/// 「外観」の「投稿」画面の単位。レイアウトの部品ごとの画面と、部品に結び付かないグループの画面。決まりはdocs/appearance.mdの「項目の並び」にある。
 public enum AppearancePage: Hashable, Sendable {
     case part(PostLayoutPart)
     /// 部品に結び付かない分類（余白、お気に入りとブーストの光、アプリ全体）。
     case group(AppearanceGroup.ID)
-    /// 「外観」の「引用」の、引用のレイアウトの部品の画面（docs/quote-layout.mdの「「外観」の「引用」」）。
+    /// 「外観」の「引用」における、引用レイアウトの部品ごとの画面（docs/quote-layout.mdの「「外観」の「引用」」）。
     case quotePart(QuoteLayoutPart)
-    /// 「外観」の「引用」の、部品に結び付かないカード全体の画面。
+    /// 「外観」の「引用」における、部品に結び付かないカード全体の画面。
     case quoteBox
     /// 投稿の外にも効く項目の画面（「表示」の「全体」）。決まりはdocs/appearance.mdの「設定の画面の作り方」にある。
     case global
@@ -40,10 +40,10 @@ public enum AppearancePage: Hashable, Sendable {
         }
     }
 
-    /// カード全体の画面のURLでの名前。
+    /// カード全体の画面のURL名。
     private static let quoteBoxURLName = "box"
 
-    /// 「外観」の「引用」の画面のURLでの名前から。
+    /// 「外観」の「引用」画面のURL名から初期化する。
     public init?(quoteURLName urlName: String) {
         if let part = QuoteLayoutPart(rawValue: urlName) {
             self = .quotePart(part)
@@ -64,7 +64,7 @@ public enum AppearancePage: Hashable, Sendable {
         }
     }
 
-    /// 画面の項目を読む型。画面に並べる項目は、この型がじかに読む項目から求める（docs/appearance.mdの「設定の画面の作り方」）。
+    /// 画面の項目を参照する型。画面に並べる項目は、この型が直接参照する項目から求める（docs/appearance.mdの「設定の画面の作り方」）。
     @MainActor
     public var reads: any AppearanceReads.Type {
         switch self {
@@ -91,7 +91,7 @@ public enum AppearancePage: Hashable, Sendable {
         return items.texts.flatMap(\.values) + items.otherValues + items.sections.flatMap(\.values)
     }
 
-    /// テキストの項目とセクションにまとめた項目のほかの、数値の項目。並べる順。
+    /// テキストの項目とセクションにまとめた項目以外の数値項目。並べる順。
     @MainActor
     public var otherValues: [AppearanceValue] { items.otherValues }
 
@@ -115,7 +115,7 @@ public enum AppearancePage: Hashable, Sendable {
     /// 画面の最後の「詳しい項目」に折りたたむ数値の項目。
     @MainActor
     public var detailValues: [AppearanceValue] { otherValues.filter(\.isDetail) }
-    /// テキストの選択肢とセクションにまとめた項目のほかの、選んで決める項目。テキストのセクションより上に、この順に並べる。
+    /// テキストの選択肢とセクションにまとめた項目以外の選択式の項目。テキストのセクションより上に、この順に並べる。
     @MainActor
     public var otherChoices: [AppearanceChoice] { items.otherChoices }
     /// 選んで決める項目。テキストの選択肢とセクションにまとめた項目を含む。

@@ -18,20 +18,20 @@ settings:
     SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY: YES
     SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY: YES
     SWIFT_UPCOMING_FEATURE_INTERNAL_IMPORTS_BY_DEFAULT: YES
-    # アプリのバンドルID、表示名、登録するURLスキーム。プロモーション動画の素材を撮るビルドは、Config/Promo.xcconfigで上書きし、
-    # いつものSciaと並べて入れられるようにし、いつものSciaに届くURLを取らないようにする（docs/promo-video.md）
+    # アプリのバンドルID、表示名、登録するURLスキーム。プロモーション動画の素材を撮るビルドはConfig/Promo.xcconfigで上書きし、
+    # 通常のSciaと並べてインストールできるようにして、通常のScia宛てのURLを奪わないようにする（docs/promo-video.md）
     SCIA_BUNDLE_ID: net.mizle.scia
     SCIA_DISPLAY_NAME: Scia
     SCIA_URL_SCHEME: scia
     SCIA_DEBUG_URL_SCHEME: scia-debug
-    # 主アイコン。scia-tryで実機に入れるScia TryはAppIconTryにして、ホーム画面で見分けられるようにする。
-    # 主アイコンにも切り替え用のアイコンにも指定していない.iconは、actoolがアプリに入れないので、ほかのビルドは大きくならない
+    # メインアイコン。scia-tryで実機にインストールするScia TryはAppIconTryにして、ホーム画面で見分けられるようにする。
+    # メインアイコンにも切り替え用のアイコンにも指定していない.iconはactoolがアプリに含めないため、ほかのビルドのサイズは増えない
     SCIA_APP_ICON: AppIcon
     # 共有拡張が受け取ったメディアをアプリへ渡すためのApp Group（Packages/SciaCore/Sources/SciaCore/Compose/SharedMediaInbox.swift）
     SCIA_APP_GROUP: group.$(SCIA_BUNDLE_ID)
   configs:
-    # 通常のReleaseは警告で止めず、make build-release-strictでだけエラーにする。Releaseはmake checkでもhookでも通らないため、
-    # Releaseにしかない書き方の警告や、Xcodeを上げて増えた警告で、出すときに初めてビルドが止まるのを避ける
+    # 通常のRelease構成は警告でビルドを止めず、make build-release-strict実行時のみエラーにする。Release構成はmake checkでもhookでもビルドされないため、
+    # Release構成固有の警告や、Xcodeのアップデートで増えた警告によって、リリース時に初めてビルドが止まるのを避ける
     Release:
       SWIFT_TREAT_WARNINGS_AS_ERRORS: $(SCIA_STRICT_WARNINGS)
 packages:
@@ -54,7 +54,7 @@ targets:
       - package: MemoryCache
       - package: TextKit2Label
       - target: SciaShareExtension
-      # ショートカットのアクションのメタデータは、つないだときだけ書き出される。importだけでは書き出さない
+      # ショートカットのアクションのメタデータは、リンクしたときだけ書き出される。importだけでは書き出されない
       - sdk: AppIntents.framework
     postBuildScripts:
       - name: Embed Build Info
@@ -66,10 +66,10 @@ targets:
         basedOnDependencyAnalysis: false
       - name: Strip Debug URL Scheme
         script: '"$SRCROOT/Tools/run" strip-debug-url-scheme'
-        # 入力に指定しないと、Info.plistを作る処理より先に走り、消した登録が書き戻される
+        # 入力に指定しないと、Info.plistを作る処理より先に走り、削除した登録が上書きされて戻ってしまう
         inputFiles:
           - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
-        # 消したかどうかはビルドの設定で決まり、Xcodeの入力として追えないため、毎回走らせる
+        # 削除するかどうかはビルド設定で決まり、Xcodeの入力ファイルとしては追跡できないため、毎回実行する
         basedOnDependencyAnalysis: false
       - name: Render App Icon Previews
         script: '"$SRCROOT/Tools/run" render-app-icon-previews'
@@ -114,8 +114,8 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: $(SCIA_DISPLAY_NAME)
         # ビューアの共有から画像を写真に保存するため
         INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: 添付ファイルのメディアを写真に保存します。
-        # 暗号はOSの機能（HTTPS、Keychain）と、PKCEやキャッシュのファイル名に使うSHA-256のハッシュだけなので、輸出規制の対象外と申告する。
-        # ないと、App Store Connectにビルドを上げるたびに暗号の使い方を聞かれる
+        # 暗号化はOSの機能（HTTPS、Keychain）と、PKCEやキャッシュのファイル名に使うSHA-256ハッシュのみのため、輸出規制の対象外と申告する。
+        # これがないと、App Store Connectにビルドをアップロードするたびに暗号化の使用状況を質問される
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         CODE_SIGN_STYLE: Automatic
     entitlements:
@@ -137,18 +137,18 @@ targets:
                 UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).MediaWindowSceneDelegate
         # iPhoneでは、これがないとCADisplayLinkやCAAnimationで指定したフレームレートが60Hzに抑えられる
         CADisableMinimumFrameDurationOnPhone: true
-        # agentが`xcrun simctl openurl`でデバッグメニューの操作を呼ぶためのスキーム（App/Sources/Debug/DebugURL.swift）。
-        # Info.plistは構成ごとに分けられないため、DEBUGでコンパイルしないビルドでは、ビルドしたあとにTools/run strip-debug-url-schemeで消す。
+        # agentが`xcrun simctl openurl`でデバッグメニューの操作を呼び出すためのスキーム（App/Sources/Debug/DebugURL.swift）。
+        # Info.plistはビルド構成ごとに分けられないため、DEBUGが有効でないビルドでは、ビルド後にTools/run strip-debug-url-schemeで削除する。
         CFBundleURLTypes:
           # 他のアプリやショートカットから画面を開くスキーム（App/Sources/Navigation/AppURL.swift）。
-          # OAuthの戻り先のnet.mizle.sciaはASWebAuthenticationSessionが受け取るため、取り合わないよう別にする。
+          # OAuthのリダイレクト先のnet.mizle.sciaはASWebAuthenticationSessionが受け取るため、競合しないよう別にする。
           - CFBundleURLName: net.mizle.scia
             CFBundleURLSchemes:
               - $(SCIA_URL_SCHEME)
           - CFBundleURLName: net.mizle.scia.debug
             CFBundleURLSchemes:
               - $(SCIA_DEBUG_URL_SCHEME)
-        # アプリがURLを読むときに、自分のスキームを知るため
+        # アプリがURLを処理する際に、自身のスキームを参照するため
         SciaURLScheme: $(SCIA_URL_SCHEME)
         SciaDebugURLScheme: $(SCIA_DEBUG_URL_SCHEME)
         SciaAppGroup: $(SCIA_APP_GROUP)
@@ -188,10 +188,10 @@ targets:
           NSExtensionPointIdentifier: com.apple.share-services
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
           NSExtensionAttributes:
-            # 共有シートに出る条件。辞書のキーでは件数の上限を外せず、音声も数えられないので、述語で書く。
-            # 添付がどれも、画像、動画、音声、テキスト、リンク（ファイルを指さないURL）のどれかのときに出る。
-            # 画像、動画、音声は件数を問わない。添付できる件数はサーバーごとに違い、ここでは読めないので、受け取ったあとにアプリが止める。
-            # メディアでもテキストでもない添付（リンク）は1件まで。本文にするのは1件だけのため。
+            # 共有シートに表示する条件。辞書形式のキーでは件数上限を外せず、音声も数えられないため、述語で記述する。
+            # すべての添付アイテムが、画像、動画、音声、テキスト、リンク（ファイルを指さないURL）のいずれかである場合に表示する。
+            # 画像、動画、音声の件数は問わない。添付可能な件数はサーバーごとに異なり、ここでは参照できないため、受け取った後にアプリ側で制限する。
+            # メディアでもテキストでもない添付（リンク）は1件まで。本文に含めるのは1件のみのため。
             # 行を分けて書き、YAMLの折りたたみ（>-）で1行の文字列にする
             NSExtensionActivationRule: >-
               extensionItems.@count > 0
@@ -212,14 +212,14 @@ targets:
               AND NOT (ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.plain-text")
               ).@count <= 1
               ).@count == extensionItems.@count
-            # Safariの共有ボタンから共有するとき、ページの中で選んでいる文とURLを読む
+            # Safariの共有ボタンから共有するとき、ページ内で選択中のテキストとURLを取得する
             NSExtensionJavaScriptPreprocessingFile: SharePreprocessing
   SciaTests:
     type: bundle.unit-test
     platform: iOS
     sources:
       - AppTests
-      # メニューのテスト用の並びは、SciaCoreのテストと共有する
+      # メニューのテスト用の並びはSciaCoreのテストと共有する
       - Packages/SciaCore/Tests/SciaCoreTests/Support/MenuFixture.swift
     dependencies:
       - target: Scia
@@ -243,7 +243,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: net.mizle.scia.uitests
         GENERATE_INFOPLIST_FILE: YES
         TEST_TARGET_NAME: Scia
-  # UIKitの公開されていない作りに頼っている部分が、シミュレーターのiOSの今の版でも動くかを確かめる。版が変わったときだけmake testから走らせる（Tools/run system-ui-check）
+  # UIKitの非公開の実装に依存している部分が、シミュレーターの現在のiOSバージョンでも動作するかを確認する。バージョンが変わったときだけmake testから実行する（Tools/run system-ui-check）
   SciaSystemUITests:
     type: bundle.ui-testing
     platform: iOS

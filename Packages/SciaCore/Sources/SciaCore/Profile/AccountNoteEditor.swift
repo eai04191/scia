@@ -1,7 +1,7 @@
 public import Observation
 
-/// 相手のプロフィールに書く、自分にしか見えないメモの編集の状態。決まりはdocs/profile.mdの「メモ」にある。
-/// 文字数の上限は手元で決めない。MastodonはAPIで返さず、サーバーはソースを変えて上限を変えられるため。超えたらサーバーが断って理由を返す。
+/// 相手のプロフィールに書く、自分にしか見えないメモの編集状態。仕様はdocs/profile.mdの「メモ」にある。
+/// 文字数上限はクライアント側で固定しない。Mastodon APIが上限を返さず、サーバーはソースを変えて上限を変えられるため。超えたらサーバーが拒否して理由を返す。
 @MainActor
 @Observable
 public final class AccountNoteEditor {
@@ -26,7 +26,7 @@ public final class AccountNoteEditor {
     public var hasChanges: Bool { text != original }
     public var canSave: Bool { hasChanges && !isSaving }
 
-    /// 保存し、保存したあとの関係を返す。空なら消す。失敗したら書いたものを残したまま投げる。保存している途中なら投げる。
+    /// 保存し、保存後の関係を返す。空なら削除する。失敗したら入力内容を保持したままスローする。保存中なら`CancellationError`をスローする。
     public func save() async throws -> Relationship {
         guard !isSaving else { throw CancellationError() }
         isSaving = true

@@ -51,7 +51,7 @@ struct RichTextDiffTests {
         #expect(marked(diff("<p>来週の水曜日</p>", "<p>再来週の金曜日</p>")) == "[-来週-]{+再来週+}の[-水曜-]{+金曜+}日")
     }
 
-    /// リンクは文字が同じでも行き先が変われば置き換え、単語に分けない。
+    /// リンクは表示テキストが同じでもURLが変われば置き換えとし、単語単位では分割しない。
     @Test func linkIsComparedWhole() {
         let result = diff(
             #"<p>見て <a href="https://a.example/one">https://a.example/one</a></p>"#,
@@ -93,7 +93,7 @@ struct RichTextDiffTests {
             #"<p><a href="https://example.org/">read <strong>old</strong></a></p>"#,
             #"<p><a href="https://example.org/">read <strong>new</strong></a></p>"#
         )
-        // 書式の違う部分は別の部品のまま、どれも変わったものとして並ぶ。
+        // 書式の違う部分は別要素のまま、それぞれ変更されたものとして並ぶ。
         #expect(marked(result) == "[-read -][-old-]{+read +}{+new+}")
     }
 
@@ -110,7 +110,7 @@ struct RichTextDiffTests {
         #expect(marked(diff("<p>前</p><p>古い段落</p>", "<p>前</p><p>新しい段落</p>")) == "前¶[-古い-]{+新しい+}段落")
     }
 
-    /// 大半を書き直した版は、前の版をまるごと消し、新しい版をまるごと足す。
+    /// 大半を書き換えた編集では、前のバージョンをまるごと削除し、新しいバージョンをまるごと追加する。
     @Test func mostlyRewrittenTextIsReplacedWhole() {
         let result = diff(
             "<p>リリースは来週の水曜日を予定しています</p>",

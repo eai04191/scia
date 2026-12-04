@@ -14,7 +14,7 @@ extension UIViewController {
     }
 }
 
-/// ベンチマークの一覧。選ぶと、そのベンチマークを走らせる画面へ入る。
+/// ベンチマークの一覧。選ぶと、そのベンチマークを走らせる画面へ遷移する。
 final class BenchmarkListViewController: UIViewController, UICollectionViewDelegate {
     private lazy var collectionView = UICollectionView(
         frame: .zero,
@@ -60,7 +60,7 @@ final class BenchmarkListViewController: UIViewController, UICollectionViewDeleg
     }
 }
 
-/// 1つのベンチマークを走らせる画面。上の枠で測り、結果をコピーできるテキストで出す。
+/// 1つのベンチマークを走らせる画面。上の表示領域で測り、結果をコピーできるテキストで出す。
 final class BenchmarkRunViewController: UIViewController {
     private let benchmark: Benchmark
     private let stage = UIView()
@@ -126,7 +126,7 @@ final class BenchmarkRunViewController: UIViewController {
         runButton.configuration?.title = "実行中"
         navigationItem.rightBarButtonItem?.isEnabled = false
         resultView.text = ""
-        // 裏に回る間も時間は進むのに表示の時計は止まるため、途中までの値が測れたように見えてしまう。止めてやり直してもらう。
+        // バックグラウンドに移行している間も時間は進むのにCADisplayLinkは止まるため、途中までの値が測れたように見えてしまう。キャンセルしてやり直してもらう。
         deactivationObserver = NotificationCenter.default.addObserver(
             forName: UIScene.willDeactivateNotification,
             object: view.window?.windowScene,

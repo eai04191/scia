@@ -3,10 +3,10 @@ public enum EditHistoryTexts {
     public static let title = "編集履歴"
     public static let loadFailure = "編集履歴を読み込めませんでした"
     public static let retry = "再試行"
-    /// 版の投票の選択肢の上に出す見出し。
+    /// 各バージョンの投票の選択肢の上に出す見出し。
     public static let pollOptionsTitle = "投票の選択肢"
 
-    /// 版の注意書きの読み上げ。
+    /// 各バージョンの注意書きの読み上げ。
     public static func spoilerAccessibilityLabel(_ text: String) -> String {
         "\(PostTexts.contentWarningLabel)、\(text)"
     }

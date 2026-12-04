@@ -1,14 +1,14 @@
 import SciaCore
 import UIKit
 
-/// アプリ内通知を1件描くガラスのカプセル。並べ方と消えるまでの時計は`NoticeStackView`が持つ。
+/// アプリ内通知を1件表示するガラス効果のカプセルビュー。配置と自動消去のタイマーは`NoticeStackView`が管理する。
 ///
-/// UIButtonの構成では、先頭の処理中のインジケーターと末尾の「›」を両方置けず、文言が切れたときに件数と「›」を残せないため、自前で組む。
+/// UIButtonの構成では先頭の処理中インジケーターと末尾の「›」を両立できず、文言の省略時に件数と「›」を残せないため、独自に実装している。
 final class NoticeChip: UIControl {
-    /// ヒット領域の最小の大きさ。描いた枠より小さければ、外側まで広げる。
+    /// ヒット領域の最小サイズ。描画上のフレームがこれより小さければ外側へ広げる。
     static let minimumHitSize: CGFloat = 44
 
-    /// 出てくるときの不透明度と大きさを動かすための包み。ガラスの不透明度を変えても、アニメーションにならないため。
+    /// 出現時の不透明度とスケールをアニメーションさせるためのコンテナビュー。`UIVisualEffectView`自体の不透明度を変更してもアニメーションにならないため。
     private let appearanceView = UIView()
     private let effectView = UIVisualEffectView(effect: UIGlassEffect())
     private let iconView = UIImageView()
@@ -18,7 +18,7 @@ final class NoticeChip: UIControl {
     private let disclosureView = UIImageView(image: UIImage(systemName: "chevron.right"))
     private(set) var notice: Notice?
 
-    /// 指が触れているか、VoiceOverの読み上げ位置が乗っている。
+    /// タッチ中か、VoiceOverフォーカスが当たっているか。
     private(set) var isHeld = false
     private var isTouching = false {
         didSet { updateHeld() }
@@ -26,11 +26,11 @@ final class NoticeChip: UIControl {
     private var isAccessibilityFocused = false {
         didSet { updateHeld() }
     }
-    /// 上へスワイプしてしまう途中。指で動かしている間も、触れているものとして扱う。
+    /// 上方向のスワイプで閉じる操作の途中かどうか。ドラッグ中もホールド状態として扱う。
     var isPanning = false {
         didSet { updateHeld() }
     }
-    /// スワイプし始めたときに、チップを上下にずらして見せていた量。戻る途中につかみ直したら、見えている位置から指に合わせる。
+    /// スワイプ開始時点でチップが上下にオフセットされていた量。元の位置へ戻る途中に再ドラッグされた場合、見えている位置から指に追従させる。
     var panStartOffset: CGFloat = 0
     /// `isHeld`が変わったときに呼ぶ。
     var onHoldChange: (() -> Void)?
@@ -39,17 +39,17 @@ final class NoticeChip: UIControl {
         super.init(frame: frame)
         effectView.cornerConfiguration = .capsule()
         effectView.isUserInteractionEnabled = false
-        // 文言を入れ替えながら大きさを変える途中に、古い文言や新しい文言がガラスの外にはみ出さないよう、中身をガラスの形で切り抜く。
+        // 文言の切り替えとリサイズのアニメーション中に、新旧の文言がガラス領域の外にはみ出さないよう、コンテンツをガラスの形状でクリップする。
         effectView.contentView.clipsToBounds = true
         effectView.contentView.layer.cornerCurve = .continuous
         iconView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .subheadline, scale: .medium)
         iconView.tintColor = .label
         spinner.hidesWhenStopped = true
-        // 進み具合の数字が変わるたびに幅が揺れないよう、数字の幅をそろえる。
+        // 進捗の数値が変わるたびに幅がガタつかないよう、等幅数字を使う。
         titleLabel.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .monospacedDigitSystemFont(ofSize: 15, weight: .regular))
         titleLabel.adjustsFontForContentSizeCategory = true
         titleLabel.textColor = .label
-        // 長い文言は2行まで折り返し、それでも収まらなければ2行目の末尾を切る。
+        // 長い文言は2行まで折り返し、それでも収まらない場合は2行目の末尾を省略する。
         titleLabel.numberOfLines = 2
         titleLabel.lineBreakMode = .byTruncatingTail
         countLabel.font = .preferredFont(forTextStyle: .subheadline)
@@ -58,7 +58,7 @@ final class NoticeChip: UIControl {
         disclosureView.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .footnote, scale: .medium)
             .applying(UIImage.SymbolConfiguration(weight: .semibold))
         disclosureView.tintColor = .secondaryLabel
-        // 文言が長くても、件数と「›」は残し、文言だけを切る。
+        // 文言が長い場合でも件数と「›」は残し、文言のみを省略する。
         for view in [iconView, spinner, countLabel, disclosureView] as [UIView] {
             view.setContentCompressionResistancePriority(.required, for: .horizontal)
             view.setContentHuggingPriority(.required, for: .horizontal)
@@ -99,8 +99,8 @@ final class NoticeChip: UIControl {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// 1行に収まればその幅にし、収まらなければ`maxWidth`いっぱいにして、2行まで折り返した高さを返す。
-    /// 折り返せるラベルは、1行のときの幅も、幅を決めたときの折り返しも自分では測れないため、1行に限って測ってから、収まらないときだけ文言に使える幅を渡して測り直す。
+    /// 1行に収まる場合はその幅を、収まらない場合は`maxWidth`を上限として2行まで折り返した高さを返す。
+    /// 複数行ラベルは1行時の幅と指定幅での折り返しを自動計算できないため、まず1行で計測し、収まらない場合のみ本文に使える幅を指定して再計測する。
     func fittingSize(maxWidth: CGFloat) -> CGSize {
         titleLabel.numberOfLines = 1
         titleLabel.preferredMaxLayoutWidth = 0
@@ -108,7 +108,7 @@ final class NoticeChip: UIControl {
         let oneLineTitleWidth = titleLabel.intrinsicContentSize.width
         titleLabel.numberOfLines = 2
         guard oneLine.width > maxWidth else { return oneLine }
-        // 文言のほかのアイコン、件数、「›」、余白の幅は、1行のときから変わらない。
+        // アイコン、件数、「›」、余白の幅は1行のときと変わらない。
         let otherWidth = oneLine.width - oneLineTitleWidth
         titleLabel.preferredMaxLayoutWidth = max(maxWidth - otherWidth, 0)
         let wrapped = systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
@@ -117,15 +117,15 @@ final class NoticeChip: UIControl {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        // ガラスのカプセルと同じ角の丸さで切り抜く。大きさを変える動きの中で呼ばれれば、角の丸さも一緒に動く。
+        // ガラスのカプセルと同じ角のradiusでクリップする。サイズ変更のアニメーション中に呼ばれれば、角のradiusも追従する。
         effectView.contentView.layer.cornerRadius = bounds.height / 2
     }
 
-    /// 薄く少し小さい状態から出てくる。チップそのものの不透明度と変形は、並べる側がスワイプや隠すのに使うため、ガラスの包みに付けて動かす。
-    /// チップに付けると、出てくる途中に指で触れたとき、指に合わせる変形で出てくる動きが止まり、大きさや不透明度が1コマで替わる。
+    /// 薄い透明かつ少し縮小した状態から出現する。チップ自体の不透明度とtransformはスタック側がスワイプや非表示制御に使うため、`appearanceView`に適用して動かす。
+    /// チップ自体に適用すると、出現途中にタッチされた際、指に追従するtransformで出現アニメーションが中断され、サイズや不透明度が1フレームで切り替わってしまうため。
     func animateAppearance(duration: TimeInterval) {
         appearanceView.alpha = 0
-        // 視差効果を減らす設定では、大きさを変えずに薄くするだけにする。
+        // 「視差効果を減らす」が有効な場合は、サイズを変えずにフェードインのみ行う。
         if !UIAccessibility.isReduceMotionEnabled {
             appearanceView.transform = CGAffineTransform(scaleX: 0.9, y: 0.9)
         }
@@ -135,14 +135,14 @@ final class NoticeChip: UIControl {
         }
     }
 
-    /// 中身を、古い文言を薄くしながら新しい文言に入れ替える。チップ全体ではなくガラスの中身だけを入れ替え、ガラスの形の外には描かない。
+    /// 古い文言をフェードアウトさせながら新しい文言へクロスフェードする。チップ全体ではなくガラス内部のコンテンツのみを切り替え、ガラス領域の外には描画しない。
     func crossfade(to notice: Notice, duration: TimeInterval) {
         UIView.transition(with: effectView.contentView, duration: duration, options: [.transitionCrossDissolve, .allowUserInteraction, .beginFromCurrentState]) {
             self.apply(notice)
         }
     }
 
-    /// 中身を再描画する。読み上げは並べる側が`announce`で行う。
+    /// 表示内容を更新する。VoiceOverの読み上げはスタック側が`announce`で行う。
     func apply(_ notice: Notice) {
         self.notice = notice
         titleLabel.text = notice.text
@@ -187,7 +187,7 @@ final class NoticeChip: UIControl {
         accessibilityTraits = traits
     }
 
-    /// 初めて出したときと、文言か種類か件数が変わったときに、VoiceOverで読み上げる。進み具合が変わっただけでは読み上げない。
+    /// 初回表示時と、文言・種類・件数のいずれかが変わったときにVoiceOverで読み上げる。進捗が変わっただけでは読み上げない。
     func announce(changingFrom previous: Notice?) {
         guard let notice else { return }
         guard previous == nil || previous?.title != notice.title || previous?.kind != notice.kind || previous?.additionalCount != notice.additionalCount else { return }
@@ -217,7 +217,7 @@ final class NoticeChip: UIControl {
         isAccessibilityFocused = false
     }
 
-    // MARK: 触れている間
+    // MARK: タッチ状態
 
     override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
         isTouching = true
@@ -238,7 +238,7 @@ final class NoticeChip: UIControl {
         isTouching = false
     }
 
-    /// 無効のチップも、上へスワイプしてしまえるよう触れたものは受ける。押されている状態で薄くするのは、有効なときだけ。
+    /// アクションを持たないチップも上スワイプで閉じられるようタッチイベントを受け付ける。押されている状態で半透明にするのはアクションが有効なときだけ。
     override var isHighlighted: Bool {
         didSet {
             guard isHighlighted != oldValue, notice?.isActionable == true || !isHighlighted else { return }
@@ -255,7 +255,7 @@ final class NoticeChip: UIControl {
         onHoldChange?()
     }
 
-    /// 描いた大きさが44ptに満たなくても、44pt四方まではヒット領域にする。
+    /// 描画サイズが44ptに満たない場合でも、44pt四方まではヒット領域として扱う。
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         let dx = max(0, (Self.minimumHitSize - bounds.width) / 2)
         let dy = max(0, (Self.minimumHitSize - bounds.height) / 2)

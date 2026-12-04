@@ -63,9 +63,9 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     var onGapSelect: ((String, TimelineStore.GapDirection) -> Void)?
     /// 読み込み中でないギャップが表示領域に近づいたときに、どちらの端から読むかを添えて呼ぶ。スクロールするたびに呼ぶことがある。
     var onGapApproach: ((String, TimelineStore.GapDirection) -> Void)?
-    /// 投稿の行か、投稿を含む通知の行の、中の部品が受けなかった選択で呼ぶ。選択した投稿（通知なら通知の投稿）と、行のウインドウ上の枠を渡す。スレッドを開く。nilなら選択できない。
+    /// 投稿の行か、投稿を含む通知の行の、中の部品が受けなかった選択で呼ぶ。選択した投稿（通知なら通知の投稿）と、行のウィンドウ上のフレームを渡す。スレッドを開く。nilなら選択できない。
     var onOpenThread: ((Status, CGRect) -> Void)?
-    /// 引用元の中の引用のように、IDしか分からない投稿のスレッドを開くときに、IDと、選択した行のウインドウ上の枠を渡して呼ぶ。
+    /// 引用元の中の引用のように、IDしか分からない投稿のスレッドを開くときに、IDと、選択した行のウィンドウ上のフレームを渡して呼ぶ。
     var onOpenStatusID: ((Status.ID, CGRect) -> Void)?
     /// スレッドの画面で選択した投稿。選択してもスレッドを開き直さない。
     var threadFocusID: Status.ID?
@@ -75,9 +75,9 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     private var pendingOpening: (id: ItemID, windowY: CGFloat)?
     /// 投稿のアバターやブーストした人の行がタップされたとき、またはメニューで選ばれたときに、そのアカウントを渡して呼ぶ。
     var onOpenProfile: ((Account) -> Void)?
-    /// 人の行を左へスワイプして「外す」を選択した。リストのメンバー、ミュートしたユーザー、ブロックしたユーザーの画面でだけ渡す。
+    /// ユーザー行を左へスワイプして「外す」を選択した。リストのメンバー、ミュートしたユーザー、ブロックしたユーザーの画面でだけ渡す。
     var onRemoveAccount: ((Account) -> Void)?
-    /// 人の行を左へスワイプして出すボタンの名前とアイコン。
+    /// ユーザー行を左へスワイプして出すボタンの名前とアイコン。
     var accountRemoval = (title: TimelineScreenTexts.removeAccount, symbolName: "person.badge.minus")
     /// アカウントの全体を持たない相手（メンション）のプロフィールを、IDで開く。
     var onOpenProfileID: ((String) -> Void)?
@@ -91,7 +91,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     var onOpenAccountHashtag: ((String, Account) -> Void)?
     /// 投稿のメニューの「ハッシュタグ」の「すべての投稿」で、ハッシュタグのタイムラインを開く。`#`を除いた名前を渡す。
     var onOpenHashtag: ((String) -> Void)?
-    /// 検索の結果のうち、投稿と人のほかの行（ハッシュタグ、「すべて見る」、失敗の行）が選択されたときに呼ぶ。
+    /// 検索結果のうち、投稿とユーザー以外の行（ハッシュタグ、「すべて見る」、失敗の行）が選択されたときに呼ぶ。
     var onSearchRowSelect: ((SearchRow) -> Void)?
     /// 最近の検索の見出しの「消去」を選択したときに呼ぶ。
     var onRemoveAllRecentSearches: (() -> Void)?
@@ -101,14 +101,14 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     var onRemovedFromParent: (() -> Void)?
     /// 画面に出始めたとき（true）と、見えなくなったとき（false）。前に出ている間だけ新着を読むタイムラインが使う。
     var onVisibilityChange: ((Bool) -> Void)?
-    /// ユーザーのメニューのメンションとハンドルをコピーを組むもの。nilなら2つの項目を出さない。
+    /// ユーザーメニューのメンションとハンドルコピーを構成するアクション。nilなら2つの項目を出さない。
     var userMenuActions: UserMenuActions?
-    /// ハッシュタグのメニューのミュートを組むもの。nilなら項目を出さない。
+    /// ハッシュタグメニューのミュートを構成するアクション。nilなら項目を出さない。
     var hashtagMenuActions: HashtagMenuActions?
-    /// この画面が表示されている間、生かしておくもの。画面を組み立てたコントローラーを、ナビゲーションから外されるまで残すのに使う。
-    /// 外されたら手放す。コントローラーが画面を強く持つ持ち合いを、コントローラーの止め方によらず解くため。
+    /// この画面が表示されている間、保持しておく所有者オブジェクト。画面を組み立てたコントローラーを、ナビゲーションから外されるまで残すのに使う。
+    /// 外されたら解放する。コントローラーが画面を強参照することによる循環参照を、コントローラーの閉じ方によらず解消するため。
     var lifetimeOwner: AnyObject?
-    /// タイムラインの頭に置き、一緒にスクロールするビュー。プロフィールのヘッダーに使う。表示より前に設定する。
+    /// タイムラインの先頭に置き、一緒にスクロールするビュー。プロフィールのヘッダーに使う。表示より前に設定する。
     /// 置くと、投稿がないときの全面の表示は出さず、読み込みの状態はフッターだけで示す。ヘッダーを覆わないようにするため。
     var headerView: UIView?
     /// 画面に出るたびに呼ぶ。開くまで読まないタイムラインが、初めて開いたときに読み始めるのに使う。
@@ -155,7 +155,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     let touchRecorder = TouchLocationRecorder()
     /// 行の長押しにメニュー以外を選んだときに、長押しを受ける。
     var rowLongPress: ObjectLongPress?
-    /// 組んでいるメニューで、アバターを読んでから差し替える人。メニューを組み終えたら、まとめて読み始める。
+    /// 構成中のメニューで、アバターの読み込み後に差し替える待機リスト。メニューを構成し終えたら、まとめて読み込みを始める。
     var pendingMenuIcons: [PendingMenuIcon] = []
     /// 前回`setEntries`で並べた配列。次に渡された`keepingRowContentsOf`と同じ配列かを、中身を比べずに確かめるために持つ。
     private var appliedEntries: [TimelineEntry] = []
@@ -169,7 +169,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     private var gapFailures: [String: ErrorPresentation] = [:]
     private(set) var isShowingMenu = false
     private var swipeCloseTicker: FrameTicker?
-    /// 位置を保って並びを置き換えたあと、スクロール位置が一度に大きく動かないかを見張る間の、基準の要素、直前の位置、見張りを終える時刻。
+    /// 位置を保って並びを置き換えたあと、スクロール位置が一度に大きく動かないか監視する間の、基準の要素、直前の位置、監視を終える時刻。
     private var offsetLeapWatch: (anchorID: ItemID, offset: CGFloat, until: CFTimeInterval)?
     /// 直前の`restore`で位置を合わせ直した回数と、合わせ終えたか。
     private var lastRestore = (steps: 0, settled: true)
@@ -243,13 +243,13 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     private let bodyTextPreparer = BodyTextPreparer()
     /// 本文を先に作った、画面に出ている行の範囲。同じ範囲では頼み直さない。
     var preparedBodyRange: ClosedRange<Int>?
-    /// 最後に読めた、本文のラベルの値と幅。
+    /// 最後に取得できた本文ラベルのスタイルと幅。
     private var bodyTextGeometry: BodyTextPreparer.Geometry?
     /// 今の日付。テストでは決まった日付に差し替える。
     var now: () -> Date = AppDependencies.now
-    /// 画面の描き換えと同じ時間。テストでは差し替える。
+    /// 画面描画と同期した時刻。テストでは差し替える。
     var mediaTime: () -> CFTimeInterval = AppDependencies.mediaTime
-    /// 時間をおく処理の時計。テストでは手で進める時計に差し替える。
+    /// 待機処理用のClock。テストでは手動で進められるClockに差し替える。
     var clock: any Clock<Duration> = AppDependencies.clock
     private let texts: Texts
     /// タイムラインのpull to refreshで、最新の状態を読む。読み終えるまで更新コントロールを出し続ける。
@@ -274,9 +274,9 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
             if mediaCovers != oldValue { onUpdateMediaCovers?() }
         }
     }
-    /// `mediaCovers`が変わったときに呼ぶ。行の外でぼかしを描く部品（プロフィールの固定された投稿のカード）が再描画するのに使う。
+    /// `mediaCovers`が変わったときに呼ぶ。行の外でぼかしを描画するコンポーネント（プロフィールの固定された投稿のカード）が再描画するのに使う。
     var onUpdateMediaCovers: (() -> Void)?
-    /// 設定、チューニング、回線の状態が変わって、行を再描画したときに呼ぶ。行の外で添付ファイルを描く部品（プロフィールの固定された投稿のカード）が再描画するのに使う。
+    /// 設定、チューニング、回線の状態が変わって、行を再描画したときに呼ぶ。行の外で添付ファイルを描画するコンポーネント（プロフィールの固定された投稿のカード）が再描画するのに使う。
     var onApplySettingsChange: (() -> Void)?
     /// この画面で開いたり隠したりしたときに、変えたあとの状態と、変えた投稿を渡して呼ぶ。
     var onChangeMediaCovers: ((MediaCovers, Status) -> Void)?
@@ -290,7 +290,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     var quoteReveals = QuoteReveals()
     /// 引用元の、受け取ったあとの変化。セッションがほかの画面とそろえる。
     var quoteSourceChanges = QuoteSourceChanges()
-    /// 投票する前に選んでいる選択肢と、結果を見ると選んだ投票、送っている途中の投票。
+    /// 投票する前に選んでいる選択肢と、結果表示を選んだ投票、送信中の投票。
     var pollChoices = PollChoices()
     /// 投票の「投票」が選択されたときに、選んだ選択肢と、選択した投稿（ブーストならブーストした投稿）を渡して呼ぶ。
     /// 送り終えたら、呼ばれた側が`finishVoting(_:succeeded:)`を呼ぶ。
@@ -340,9 +340,9 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     /// 「外観」の「投稿」と「外観」の「通知」のプレビューに置くタイムライン。見本の投稿と通知を並べて見せるだけで、リンクを開くほかは、選択、長押し、スワイプ、pull to refreshの操作と、末尾の表示を出さない。
     /// 設定の値を変えたときは、行の部品を新しい位置まで動かして見せる。決まりはdocs/appearance.mdの「プレビュー」にある。画面を読み込む前に決める。
     var isAppearancePreview = false
-    /// 「外観」の「投稿」の見本で、行のガイド線のためにエンジンにコンテナと子の枠を返させる（docs/appearance.mdの「ガイド線」）。
+    /// 「外観」の「投稿」の見本で、行のガイド線のためにエンジンにコンテナと子のフレームを返させる（docs/appearance.mdの「ガイド線」）。
     var showsLayoutGuides = false
-    /// リストのセクションの地を描くか。セクションの地は、中身の上下に表示の高さの分まで伸びる。画面を読み込む前に決める。
+    /// リストのセクションの背景を描画するか。セクションの背景は、中身の上下にビューの高さの分まで伸びる。画面を読み込む前に決める。
     var drawsListBackground = true
     /// 見本の行を値の変更で再描画する直前に呼ぶ。部品を新しい位置へ動かすならtrue、動かさずに替えるならfalse。見本に重ねて描くガイド線を、部品と同じに動かすため。
     var onPreviewSettingsChange: ((_ animates: Bool) -> Void)?
@@ -436,7 +436,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         collectionView.prefetchDataSource = self
         collectionView.addGestureRecognizer(springScrollInterruption)
         if isAppearancePreview {
-            // 枠の中の見本の位置を、置いた側が決める。ナビゲーションバーの下などのセーフエリアで、見本を下へずらさない。
+            // プレビュー領域内の見本の位置を配置側が決める。ナビゲーションバーの下などのセーフエリアで、見本を下へずらさない。
             collectionView.contentInsetAdjustmentBehavior = .never
             previewChoices = settings.appearance
         } else {
@@ -762,13 +762,13 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     /// 上端が表示領域の上端より上にある行の高さが、使う人の操作によらず変わるときは、下の行は動かず、動かすものがない（`upwardResizingRow`、docs/vision.mdの「タイムラインの動き」）。
     /// 押し下げられて表示領域の外へ出る行は、再描画する前に取っておいたスナップショットを動かして外へ送る。
     ///
-    /// 動きは、層の位置に足し合わせる形（additive）で付ける。再描画を続けて重ねても、前の動きの途中の位置から次の動きがつながり、
+    /// 動きは、レイヤーの位置に足し合わせる形（additive）で付ける。再描画を続けて重ねても、前の動きの途中の位置から次の動きがつながり、
     /// スクロールでタイムラインが行の位置を置き直しても、動きは外れない。差分を動きつきで当てる再描画と違い、タイムラインがセルを入れ替えないので、
     /// セルの中で続いている動き（絵文字が入る文字の動きなど）も止まらない。
-    /// 区切り線は、行のセルとは別のビューとしてタイムラインに並ぶため、セルと一緒に動かす。動かさないと、伸びた行の下の線だけが1コマで下がる。
+    /// 区切り線は、行のセルとは別のビューとしてタイムラインに並ぶため、セルと一緒に動かす。動かさないと、伸びた行の下の線だけが1フレームで下がる。
     /// - Parameter anchorID: 画面上の位置を保つ行。なければ、表示領域の上端にかかっている行を基準にする。
     /// - Parameter concealsShrink: 縮んだ行の、なくなった部品の場所に、再描画する前のスナップショットを見せて、まわりが詰めてくるのに合わせて縮める。縮む中身を自分で動かして消す再描画（訳文、リアクション）では見せない。
-    /// - Parameter shiftLimit: 再描画した行が伸び縮みする長さの上限。分かっていれば、上下のどちらかの端からタイムラインの外へ出うる行のスナップショットだけを取る。スナップショットを取るのは重く、選択した直後のコマが遅れて、動きの始まりが飛んで見えるため。nilなら、再描画する行より下のすべての行のスナップショットを取る。
+    /// - Parameter shiftLimit: 再描画した行が伸び縮みする長さの上限。分かっていれば、上下のどちらかの端からタイムラインの外へ出うる行のスナップショットだけを取る。スナップショットを取るのは重く、選択した直後のフレームが遅れて、動きの始まりが飛んで見えるため。nilなら、再描画する行より下のすべての行のスナップショットを取る。
     func reconfigureShiftingRowsBelow(_ ids: Set<ItemID>, keeping anchorID: ItemID? = nil, duration: TimeInterval, shiftLimit: CGFloat? = nil, concealsShrink: Bool = true) {
         guard !ids.isEmpty else { return }
         guard animatesRowShift(duration: duration) else {
@@ -794,7 +794,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
             let growth = cell.bounds.height - row.height
             // 下端を保って上へ伸び縮みした行（`upwardResizingRow`）は、下の行が動かないので、行の切り抜きは要らない。上から切り抜くと、見えていた下の部分が一度隠れる。
             let keepsBottom = abs(cell.convert(cell.bounds, to: nil).maxY - row.maxY) <= 0.5
-            // 下へ伸びた行は、前の中身の下の端から切り抜きを広げる。前の高さからにすると、前は余白だった部分に、新しい中身が最初のコマで見える。
+            // 下へ伸びた行は、前の中身の下の端から切り抜きを広げる。前の高さからにすると、前は余白だった部分に、新しい中身が最初のフレームで見える。
             if !keepsBottom, growth > 0.5 {
                 revealGrowth(of: cell, from: row.contentBottom, duration: duration)
             }
@@ -875,7 +875,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         duration > 0 && view.window != nil && !UIAccessibility.isReduceMotionEnabled
     }
 
-    /// タイムラインに並ぶ区切り線のビューと、その画面（ウインドウ）での上端。区切り線はUIKitの非公開のビューなので、行のセルでも背景でもない、高さが細い線のビューとして見分ける。
+    /// タイムラインに並ぶ区切り線のビューと、そのウィンドウ上での上端。区切り線はUIKitの非公開のビューなので、行のセルでも背景でもない、高さが細い線のビューとして見分ける。
     private func visibleSeparators() -> [ObjectIdentifier: (view: UIView, minY: CGFloat)] {
         collectionView.subviews.reduce(into: [:]) { result, view in
             guard !(view is UICollectionViewCell), !view.isHidden, view.bounds.height <= 2, view.bounds.width > 0 else { return }
@@ -883,14 +883,14 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         }
     }
 
-    /// 行の中身の部品と、再描画する前の、親の座標での上端、高さ、隠れていたか、行のセルの座標での枠。
+    /// 行の中身の部品と、再描画する前の、親の座標での上端、高さ、隠れていたか、行のセルの座標でのフレーム。
     private typealias RowPart = (view: UIView, minY: CGFloat, height: CGFloat, wasHidden: Bool, frameInCell: CGRect)
 
     /// 行の中身のビューと、その部品。中身が投稿でも通知でもない行ではnil。
     private func rowParts(of cell: UICollectionViewCell) -> (content: UIView, parts: [RowPart])? {
         let content = cell.contentView
         guard let body = (content as? PostContentView)?.postBody ?? (content as? NotificationContentView)?.postBody else { return nil }
-        // 本文が、消えていく部品の代わりにいっとき重ねているスナップショットは、本文が自分で薄くして外すので、部品に数えない。数えると、新しく現れた部品として切り抜き、見えていたスナップショットが最初のコマで隠れる。
+        // 本文が、消えていく部品の代わりにいっとき重ねているスナップショットは、本文が自分で薄くして外すので、部品に数えない。数えると、新しく現れた部品として切り抜き、見えていたスナップショットが最初のフレームで隠れる。
         let transient = body.transientSnapshots
         let views = content.subviews + body.subviews.filter { view in !transient.contains { $0 === view } }
         return (content, views.map { ($0, $0.frame.minY, $0.frame.height, $0.isHidden, $0.convert($0.bounds, to: cell)) })
@@ -1057,7 +1057,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         let newSize = view.bounds.size
         guard newSize.height - size.height > 0.5 || newSize.width - size.width > 0.5 else { return }
         let offset = CGPoint(x: min(size.width - newSize.width, 0), y: anchoredAtBottom ? max(newSize.height - size.height, 0) : min(size.height - newSize.height, 0))
-        // 幅が狭まった部品は、切り抜きの幅を前の幅のままにする。中身（本文の文字）は前の位置から動いてくるので、新しい幅で切ると、前の幅の分が最初のコマで欠ける。
+        // 幅が狭まった部品は、切り抜きの幅を前の幅のままにする。中身（本文の文字）は前の位置から動いてくるので、新しい幅で切ると、前の幅の分が最初のフレームで欠ける。
         reveal(view, size: CGSize(width: max(newSize.width, size.width), height: newSize.height), from: offset, anchoredAtBottom: anchoredAtBottom, duration: duration)
     }
 
@@ -1102,7 +1102,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     /// 大きさ`size`の切り抜きを、`offset`だけずらした位置から、部品の左上に合わせた位置へ動かして、部品を見せる。
     /// 左や上へずらした切り抜きは、右端と下端だけが部品の中にあり、動くにつれて部品の右と下へ広がる。`anchoredAtBottom`では下へずらし、上端が上へ広がる。
     /// 縦にだけ、横にだけ、縦と横に、上の端から、下の端から、と伸び方が違っても、同じ1つの切り抜きを動かす。
-    /// 広げている途中にまた伸びたら（絵文字が続けて届いた、伸びる向きが替わったなど）、今見えている範囲から動かし直す。形を伸び方ごとに分けると、替わったコマで見えている範囲を読み違え、隠れていた分が一度に現れる。
+    /// 広げている途中にまた伸びたら（絵文字が続けて届いた、伸びる向きが替わったなど）、今見えている範囲から動かし直す。形を伸び方ごとに分けると、切り替わったフレームで見えている範囲を読み違え、隠れていた分が一度に現れる。
     private func reveal(_ view: UIView, size: CGSize, from offset: CGPoint, anchoredAtBottom: Bool, duration: TimeInterval) {
         let running = view.layer.mask.flatMap { $0.name == Self.partRevealName ? $0 : nil }
         guard running != nil || view.layer.mask == nil else { return }
@@ -1147,7 +1147,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     /// 足し合わせる行の動きに付ける名前を、重ねても取り替えないよう分ける。
     private var rowShiftCount = 0
 
-    /// 層を、`shift`だけ前の位置から今の位置へ動かす。前の動きの途中なら、その動きは足し合わせたまま続く。動かしたらtrueを返す。
+    /// レイヤーを、`shift`だけ前の位置から現在の位置へ移動させる。前の動きの途中なら、その動きは足し合わせたまま続く。動かしたらtrueを返す。
     @discardableResult
     private func shiftRow(_ layer: CALayer, by shift: CGFloat, duration: TimeInterval) -> Bool {
         shiftRow(layer, by: CGVector(dx: 0, dy: shift), duration: duration)
@@ -1213,7 +1213,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         snapshot.layer.add(remove, forKey: "rowShiftEnd")
     }
 
-    /// 見えている行の、画面（ウインドウ）での上端と下端と、表示領域の外へ押し出されたときに動かすスナップショット。
+    /// 見えている行の、ウィンドウ上での上端と下端と、表示領域の外へ押し出されたときに動かすスナップショット。
     /// 画面の座標で比べるのは、読んでいる位置を保つためにスクロール位置を補正した分を、行の動きに数えないため。
     /// 動きの途中の行も、動きを足す前の位置で測る。前の動きは足し合わせたまま続くので、次の動きはずれた分だけを足せばつながる。
     /// - Parameter changed: 再描画する行。スナップショットは、そのうち一番上の見えている行より下の行だけ取る。行が大きく伸びると、その下の何行もが外へ押し出されるため。
@@ -1263,7 +1263,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         reconfigure(Set(ids))
     }
 
-    /// 引用のカードに出す引用元の本文、注意書き、作者の名前の絵文字も含める。引用元は、カードと同じく受け取ったあとの変化を当てた版から集める。
+    /// 引用のカードに出す引用元の本文、注意書き、作者の名前の絵文字も含める。引用元は、カードと同じく変更適用後の状態から集める。
     static func emojiURLs(of status: Status, quoteSources: QuoteSourceChanges, localReactionEmojis: [String: CustomEmoji] = [:], accountEmojis: (Account) -> [CustomEmoji]) -> Set<URL> {
         let shown = status.displayed
         let quoted = quoteSources.applying(to: shown).quote?.quotedStatus.map { $0.emojis + accountEmojis($0.account) } ?? []
@@ -1271,7 +1271,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         return imageURLs(of: shown.emojis + (shown.poll?.emojis ?? []) + accountEmojis(shown.account) + accountEmojis(status.account) + quoted + reactions)
     }
 
-    /// 絵文字の画像のURL。描く場所によって元の画像と動かない版のどちらを読むかが違うので、両方を入れる。
+    /// 絵文字の画像のURL。描画する場所によって元の画像と静止画のどちらを読み込むかが異なるため、両方を入れる。
     private static func imageURLs(of emojis: [CustomEmoji]) -> Set<URL> {
         Set(emojis.flatMap { [$0.url, $0.staticUrl] })
     }
@@ -1507,7 +1507,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         return snapshot
     }
 
-    /// 読み込み中の表示を外して最初の行を出したとき、表示のスナップショットを薄くし、見えている行をフェードインさせる。1コマで入れ替えないため。
+    /// 読み込み中の表示を外して最初の行を出したとき、表示のスナップショットを薄くし、見えている行をフェードインさせる。1フレームで入れ替えないため。
     /// アカウントを切り替えたときと起動したときの、最初の読み込みで通る。
     private func revealFirstEntries(over loadingSnapshot: UIView?) {
         let duration = tuning.value(of: TuningCatalog.accountSwitchDuration)
@@ -1776,7 +1776,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         notices?.showTransient(notice, duration: duration)
     }
 
-    /// ストリーミングにつながらない状態が続いていることを、タイトルの下に控えめに出す。題の下に添える文字があれば、その後ろに並べる。
+    /// ストリーミングにつながらない状態が続いていることを、タイトルの下に控えめに出す。タイトルの下に添える文字列があれば、その後ろに並べる。
     func setOutageNotice(_ isShown: Bool) {
         navigationItem.subtitle = texts.subtitle(showsStreamingOutage: isShown)
     }
@@ -1933,9 +1933,9 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
             scrollToNewest()
             UserAction.tapNewArrivals(screen: texts.dumpName).record()
         })
-        // Macでウインドウが前面にない間は、色付きの下地が淡い灰色に変わる。白い文字のままでは読めないため、文字を下地に合わせる。
+        // Macでウィンドウが前面にない間は、色付きの背景が淡い灰色に変わる。白い文字のままでは読めないため、文字色を背景に合わせる。
         // 色は動的な色で渡さず、前面かどうかが変わったところで決め直す。Macでは、ボタンが色を解決するtintの変化のコールバックが、
-        // 前面かどうかの変化より先に届くため、動的な色では1回前の状態の色が残り、青い下地に黒い文字になる（issue #1と同じずれ）。
+        // 前面かどうかの変化より先に届くため、動的な色では1回前の状態の色が残り、青い背景に黒い文字になる（issue #1と同じずれ）。
         button.configurationUpdateHandler = { button in
             (button as? TintFollowingButton)?.appliesGlassAccent()
             if button.traitCollection.activeAppearance == .inactive {
@@ -2068,7 +2068,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     /// まだ表示していないセルは見積もりの高さで並び、表示されたときに実寸へ変わる。上のセルが変わるとUICollectionViewがそのぶん位置を補正し、
     /// 行き先の行の位置も変わる。動いている途中に新着を足したときも、読んでいる位置を保つためにずらす。
     /// 毎フレーム行き先を測り直し、ずれた位置から速さを持ち越して向かうため、中身は飛ばず、止まり直しもしない。
-    /// UIKitのアニメーションは動き始めに見積もりで行き先を決めるため、途中でコマが飛ぶと、行き先の行が画面の外に残ることがある。
+    /// UIKitのアニメーションは動き始めに見積もりで行き先を決めるため、途中でフレームが飛ぶと、行き先の行が画面の外に残ることがある。
     /// すでに動かしていれば、速さを持ち越して行き先と時間とバウンスだけ替える。動いている途中に指が触れたら止め、指の操作に任せる。
     private func startSpringScroll(to destination: SpringScrollDestination, duration: TimeInterval, bounce: Double) {
         springScrollDestination = destination
@@ -2515,7 +2515,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         return content
     }
 
-    /// 検索の結果の、投稿と人のほかの行。決まりはdocs/search.mdにある。
+    /// 検索結果のうち、投稿とユーザー以外の行。決まりはdocs/search.mdにある。
     func searchRowConfiguration(for row: SearchRow, base: UIListContentConfiguration) -> UIListContentConfiguration {
         var content = base
         switch row {
@@ -2598,7 +2598,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     }
 
     /// `status`の行を組むときの外観の選択肢。スレッドで開いた投稿は、選んでいれば、表示しない設定にした部品もすべて出す（docs/appearance.md）。
-    /// 行を組むときの、部品ごとの読む型と書体（docs/appearance.mdの「設定の画面の作り方」）。
+    /// 行を組むときの、パーツごとの設定型とフォント（docs/appearance.mdの「設定の画面の作り方」）。
     var renderValues: PostRenderSettings.Values {
         listStyle.renderSettings.read()
     }
@@ -2633,7 +2633,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     /// `status`の行の中身を組み立てる。外観の選択肢は`appearance(for:)`に、レイアウトは`layout(for:itemID:)`に従う。
     func postContentBuilder(for status: Status, itemID: ItemID? = nil) -> PostContentBuilder {
         var builder = postContentBuilder
-        // 置き換えると部品ごとの読む型を作り直すので、設定と違うとき（スレッドで開いた投稿）だけ置き換える。
+        // 置き換えるとパーツごとの設定型を作り直すため、設定と違うとき（スレッドで開いた投稿）だけ置き換える。
         let appearance = appearance(for: status)
         if appearance != settings.appearance {
             builder.appearanceOverride = appearance
@@ -2868,7 +2868,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     }
 
     #if DEBUG
-    /// 一番上に見えている投稿の行の投稿と、その行の画面（ウインドウ）での上端。デバッグのURLで、対象の投稿を選ぶのに使う。
+    /// 一番上に見えている投稿の行の投稿と、その行のウィンドウ上での上端。デバッグのURLで、対象の投稿を選ぶのに使う。
     func topmostVisibleStatus() -> (status: Status, minY: CGFloat)? {
         guard let window = view.window else { return nil }
         let visibleTop = collectionView.convert(CGPoint(x: 0, y: collectionView.contentOffset.y + collectionView.adjustedContentInset.top), to: window).y
@@ -2989,8 +2989,8 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     private var hasPreparedActionBar = false
 
     /// タップか長押しかスワイプに「アクションバーを開く」を割り当てていれば、タイムラインを出したあとに、見えている投稿のアクションバーを1つ組んで捨てる。
-    /// 起動して初めて開くときは、アクションバーの部品とアイコンの画像を初めて作り、投稿のメニューのツリーも初めて組むので、タップしてから最初のコマまでが2回目より大きく遅れ、
-    /// 動き始めのコマが飛んで見えた（シミュレーターで、初めては73ミリ秒、2回目は6ミリ秒）。先に組んでおけば、初めて開くときも2回目と同じになる。
+    /// 起動して初めて開くときは、アクションバーの部品とアイコンの画像を初めて作り、投稿のメニューのツリーも初めて組むので、タップしてから最初のフレームまでが2回目より大きく遅れ、
+    /// 動き始めのフレームが飛んで見えた（シミュレーターで、初めては73ミリ秒、2回目は6ミリ秒）。先に組んでおけば、初めて開くときも2回目と同じになる。
     /// アクションバーを置いたレイアウトでは、投稿を組むときにアクションバーも組むので、ここでは組まない。
     private func prepareActionBarIfNeeded() {
         guard !hasPreparedActionBar, !isAppearancePreview, !settings.postLayout.showing(spoilerOpened: true, actionBarOpened: false).parts.contains(.actionBar), settings.opensActionBarByGesture else { return }
@@ -3013,7 +3013,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
             let height = bar.systemLayoutSizeFitting(CGSize(width: width, height: UIView.layoutFittingCompressedSize.height), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel).height
             bar.frame.size.height = height
             bar.layoutIfNeeded()
-            // 画面に出していない部品は描かれないので、アイコンの画像は別に一度描いておく。初めて描くときの重さが、初めて開いたコマに残るため。
+            // 画面に出していない部品は描かれないので、アイコンの画像は別に一度描いておく。初めて描くときの重さが、初めて開いたフレームに残るため。
             bar.drawForPreparation()
         }
     }
@@ -3028,7 +3028,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     }
 
     /// 開いたアクションバーを、上の端から下へ、まわりのアイテムと同じスプリングで切り抜いて現す。
-    /// 開く前の投稿の下の余白は、開いたあとのアクションバーの上の部分に重なるので、投稿の切り抜き（`revealGrowth`）だけでは、その部分が最初のコマで一度に見えた。
+    /// 開く前の投稿の下の余白は、開いたあとのアクションバーの上の部分に重なるので、投稿の切り抜き（`revealGrowth`）だけでは、その部分が最初のフレームで一度に見えた。
     /// 投稿全体の切り抜きをアクションバーの上の端から広げ直すと、アバターの下の端がアクションバーの上の端より下に出る短い投稿で、開く前から見えていたアバターまで一度消えるため、アクションバーだけを切り抜く。
     private func revealActionBarFromItsTop(of id: ItemID, duration: TimeInterval) {
         guard duration > 0, view.window != nil, !UIAccessibility.isReduceMotionEnabled,
@@ -3148,7 +3148,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         }
     }
 
-    /// - Parameter appearance: そのアバターを描く部品の読む型が読んだ、アバターの形とアニメーション。
+    /// - Parameter appearance: そのアバターを描画するコンポーネントが参照する、アバターの形状とアニメーション設定。
     func avatarContent(of account: Account, appearance: AvatarAppearance) -> AvatarView.Content {
         postContentBuilder.avatarContent(of: account, appearance: appearance)
     }
@@ -3169,7 +3169,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     /// - Parameter font: 注意書きの文字の書体。nilなら本文の文字で描く。
     /// - Parameter builder: 組み立てに使うコンポーネント。渡さなければ設定の外観の選択肢で組む。
     /// - Parameter followsPostLayout: 投稿のレイアウトに注意書きを置いているときだけ作る。カードと通知の行は、それぞれのレイアウトで決めるので、falseにする。
-    /// - Parameter text: 絵文字の設定を読むテキスト。
+    /// - Parameter text: 絵文字の設定を参照するテキスト設定。
     func spoiler(of status: Status, base: UIListContentConfiguration, color: UIColor = .label, font: UIFont? = nil, text: TextAppearance? = nil, builder: PostContentBuilder? = nil, followsPostLayout: Bool = true) -> PostBodyContent.Spoiler? {
         var spoiler = (builder ?? postContentBuilder).spoiler(of: status.displayed, base: base, color: color, font: font, text: text, followsPostLayout: followsPostLayout)
         spoiler?.isCollapsed = spoilerExpansion.isCollapsed(status)
@@ -3459,8 +3459,8 @@ extension TimelineViewController: UICollectionViewDelegate {
         onOpenThread != nil && status.displayed.id != threadFocusID
     }
 
-    /// 要素の行の、ウインドウでの枠。スレッドを開く動きの起点にする。行が画面になければゼロ。
-    /// ブーストした人や返信先の行は、スレッドの行には出ないことがあるため、その行を除いた投稿の中身の枠にする。
+    /// 要素の行のウィンドウ上でのフレーム。スレッドを開くアニメーションの起点にする。行が画面になければ`.zero`。
+    /// ブーストした人や返信先の行は、スレッドの行には出ないことがあるため、その行を除いた投稿のコンテンツ領域のフレームにする。
     func rowFrame(of id: ItemID) -> CGRect {
         guard let indexPath = dataSource.indexPath(for: id), let cell = collectionView.cellForItem(at: indexPath) else { return .zero }
         let context = Self.contextHeight(of: cell)
@@ -3608,7 +3608,7 @@ extension TimelineViewController {
         }
     }
 
-    /// 画面に出るときに、`id`の行の上端を、ウインドウの`windowY`の高さに置く。スレッドを、選択した行をタイムラインで見えていた位置に置いて開くのに使う。
+    /// 画面に出るときに、`id`の行の上端を、ウィンドウの`windowY`の高さに置く。スレッドを、選択した行をタイムラインで見えていた位置に置いて開くのに使う。
     /// 画面に出るまでは、セーフエリアとバーの高さが分からないため、出るときに置く。
     func placeOnAppearing(_ id: ItemID, atWindowY windowY: CGFloat) {
         pendingOpening = (id, windowY)
@@ -3838,7 +3838,7 @@ final class TimelineCollectionView: UICollectionView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// 並べ直すたびに、並べ終えたあとで呼ぶ。中で並べ直さずに行の枠を読める。
+    /// 並べ直すたびに、並べ終えたあとで呼ぶ。中でレイアウトし直さずに行のフレームを取得できる。
     var onLayout: (() -> Void)?
 
     override func layoutSubviews() {

@@ -1,4 +1,4 @@
-/// 外観の設定のアイテムの画面に並べる、外観の項目とレイアウトの項目のグループ。決まりはdocs/appearance.mdの「アイテムの画面」にある。
+/// 外観設定のアイテム画面に並べる、外観項目とレイアウト項目のグループ。決まりはdocs/appearance.mdの「アイテムの画面」にある。
 public enum LayoutItemPane: Hashable, Sendable, CaseIterable {
     case appearance
     case layout
@@ -18,7 +18,7 @@ public enum LayoutItemOrigin: Hashable, Sendable {
     /// レイアウトの画面。
     case layoutTree
 
-    /// 開いたときに開いておくグループ。
+    /// 画面を開いたときに初期表示するグループ。
     public var initialPane: LayoutItemPane {
         switch self {
         case .overview: .appearance
@@ -36,7 +36,7 @@ public struct LayoutItemPanes: Equatable, Sendable {
         shown = (hasAppearance ? [LayoutItemPane.appearance] : []) + (hasLayout ? [.layout] : [])
     }
 
-    /// 開閉するか選び分けるか。両方あるときだけ。
+    /// 開閉または切り替えが可能か。両方あるときだけtrue。
     public var isSwitchable: Bool { shown.count > 1 }
 
     /// プレビューをどちらのグループに合わせて出すか。開閉ではレイアウトを開いているときだけレイアウトプレビューにし、セグメンテッドコントロールでは選んでいるほうにする。片方しかなければ、その片方。
@@ -64,20 +64,20 @@ public enum LayoutItemPaneStyle: String, TuningChoice {
     }
 }
 
-/// 外観の設定のトップの画面から開く、レイアウトの画面。決まりはdocs/post-layout.mdの「編集画面」にある。
+/// 外観設定のトップ画面から開くレイアウト画面。決まりはdocs/post-layout.mdの「編集画面」にある。
 public enum LayoutEditorScreen {
-    /// URL（`settings/appearance/layout`など）に書く、レイアウトの画面の名前。
+    /// URL（`settings/appearance/layout`など）に書く、レイアウト画面の名前。
     public static let layoutURLName = "layout"
 
-    /// URL（`settings/appearance/layout/text/<部品>`など）に書く、レイアウトの画面にプッシュする、文字のコンテナの自分の文字の項目の名前の前。
+    /// レイアウト画面からプッシュ遷移する、テキストコンテナ自身のテキスト項目に使うURL（`settings/appearance/layout/text/<部品>`など）のプレフィックス。
     private static let ownTextURLPrefix = "\(layoutURLName)/text/"
 
-    /// 文字のコンテナにする部品`part`の、自分の文字の項目の名前。
+    /// テキストコンテナとする部品`part`自身のテキスト項目のURL名。
     public static func ownTextURLName<Part: LayoutPart>(of part: Part) -> String {
         ownTextURLPrefix + part.rawValue
     }
 
-    /// 名前が文字のコンテナにする部品の自分の文字の項目なら、その部品。
+    /// URL名がテキストコンテナとする部品自身のテキスト項目であれば、その部品を返す。
     public static func ownTextPart<Part: LayoutPart>(urlName: String) -> Part? {
         guard urlName.hasPrefix(ownTextURLPrefix), let part = Part(rawValue: String(urlName.dropFirst(ownTextURLPrefix.count))), Part.textParts.contains(part) else { return nil }
         return part

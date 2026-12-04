@@ -11,7 +11,7 @@ struct PostActionBarTests {
         #expect(PostActionBarItem.defaultLayout.actionBarItems == [.status(.reply), .status(.reblog), .status(.favourite), .status(.bookmark), .menu])
     }
 
-    /// 並べられないもののほかは、投稿のメニューの項目をすべて並びに持ち、選べるようにする。
+    /// 配置できない項目を除き、投稿メニューの項目をすべて候補として持ち、選択できるようにする。
     @Test func layoutHoldsEveryPlaceableStatusItem() {
         let items = Set(PostActionBarItem.defaultLayout.elements.compactMap { element -> PostActionBarItem? in
             guard case .item(let item, _) = element else { return nil }
@@ -69,7 +69,7 @@ struct PostActionBarTests {
         let buttons = PostActionBarButton.buttons(for: status, items: PostActionBarItem.defaultLayout.actionBarItems, showsCounts: true) { _ in true }
         let byItem = Dictionary(uniqueKeysWithValues: buttons.map { ($0.item, $0) })
         #expect(byItem[.status(.reply)]?.count == 3)
-        // 0は添えない。
+        // 0件は表示しない。
         #expect(byItem[.status(.reblog)]?.count == nil)
         #expect(byItem[.status(.reblog)]?.isOn == false)
         #expect(byItem[.status(.reblog)]?.tint == PostActionBarButton.Tint.none)
@@ -88,14 +88,14 @@ struct PostActionBarTests {
         #expect(buttons.allSatisfy { $0.count == nil })
     }
 
-    /// 件数は1万より小さければ桁区切りで出し、1万からは「1.2万」のように万の単位で縮める。幅に入りきらずに切れないため。
+    /// 件数は1万未満なら桁区切りで表示し、1万以上は「1.2万」のように万以上の単位で短縮する。幅に収まらず見切れるのを防ぐため。
     @Test(arguments: [(0, "0"), (9_999, "9,999"), (10_000, "1万"), (12_345, "1.2万"), (234_567, "23万"), (1_234_567, "123万"), (123_456_789, "1.2億"), (1_234_567_890_123, "1.2兆")])
     func shortensLargeCounts(count: Int, text: String) {
         #expect(PostActionBarButton.countText(count) == text)
     }
 
-    /// 長押しして出すメニューは、ブーストとお気に入りのボタンにだけある。
-    /// メニューから除く項目は、設定ごとに、並べたボタンの項目と、並べたボタンの長押しの項目を足し合わせる。
+    /// 長押しで表示するメニューは、ブーストとお気に入りのボタンにのみある。
+    /// メニューから除外する項目は、設定ごとに、配置したボタンの項目と、配置したボタンの長押しメニューの項目を合算する。
     @Test func itemsRemovedFromMenuFollowSettings() {
         let layout = PostActionBarItem.defaultLayout
         let barItems: Set<StatusMenuItem> = [.reply, .reblog, .favourite, .bookmark]
@@ -106,7 +106,7 @@ struct PostActionBarTests {
         #expect(layout.itemsRemovedFromMenu(barItems: false, longPressItems: false).isEmpty)
     }
 
-    /// 長押しの項目は、そのボタンを並べているときだけ除く。
+    /// 長押しメニューの項目は、そのボタンを配置しているときだけ除外する。
     @Test func longPressItemsAreRemovedOnlyForShownButtons() {
         let elements = PostActionBarItem.defaultLayout.elements.map { element -> MenuLayout<PostActionBarItem>.Element in
             guard case .item(let item, _) = element else { return element }
@@ -116,7 +116,7 @@ struct PostActionBarTests {
         #expect(layout.itemsRemovedFromMenu(barItems: false, longPressItems: true) == [.favouritedBy])
     }
 
-    /// 既定ではアクションバーの項目も長押しの項目もメニューに出さない。変えた値は保存する。
+    /// 既定ではアクションバーの項目も長押しメニューの項目もメニューに出さない。変更した値は保存する。
     @Test func persistsMenuRemovalSettings() {
         let defaults = TestScratch.defaults("PostActionBarMenuRemoval")
         let settings = AppSettings(defaults: defaults)
@@ -129,7 +129,7 @@ struct PostActionBarTests {
         #expect(reloaded.showsActionBarLongPressItemsInMenu)
     }
 
-    /// 再読み込みを外したハッシュタグの操作でメニューを組んでも、再読み込みしない。ミュートの項目は同じく出す。
+    /// リフレッシュを無効にしたハッシュタグ操作でメニューを組み立てても、再読み込みは走らない。ミュート項目は通常どおり表示する。
     @Test func hashtagActionsWithoutRefreshDoNotRefresh() {
         var refreshes = 0
         let actions = HashtagMenuActions(

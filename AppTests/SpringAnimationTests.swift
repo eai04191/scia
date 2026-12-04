@@ -3,7 +3,7 @@ import Testing
 import UIKit
 @testable import Scia
 
-/// アプリの動き（`animateSpring`）の、始まりと止め方。
+/// スプリングアニメーション（`animateSpring`）の開始と停止の挙動。
 @MainActor
 @Suite(.failureState)
 struct SpringAnimationTests {
@@ -19,9 +19,9 @@ struct SpringAnimationTests {
         return (window, view, clock)
     }
 
-    /// 動きの外で不透明度を0にした直後に上げ始めると、まだ画面に出ていない0から上げる。
-    /// 入れ替える文字（リンクカードの文字など）を、画面に残っている前の不透明度から始めると、薄くしている前の文字と重なって見えるため。
-    /// 同じビューの位置を同時に動かしていても変わらない。
+    /// アニメーション外で不透明度を0に設定した直後にフェードインを開始すると、直前に設定した0からアニメーションが始まる。
+    /// テキストの入れ替え（リンクカードのテキストなど）で、画面に残っている前の不透明度から始めると、フェードアウト中の前のテキストと重なって見えるため。
+    /// 同じビューの位置を同時にアニメーションしていても同じ挙動になる。
     @Test func fadeStartsFromValueSetJustBefore() async throws {
         let (window, view, clock) = try makeWindow()
         defer { window.isHidden = true }
@@ -35,7 +35,7 @@ struct SpringAnimationTests {
         #expect(opacity < 0.05, "不透明度が\(opacity)から始まりました")
     }
 
-    /// 不透明度を上げている途中で`stopFading`すると、残りを足さずにその不透明度で止まる。
+    /// フェードインの途中で`stopFading`を呼ぶと、残りのアニメーションを加算せずその不透明度で停止する。
     @Test func stopFadingStopsImmediately() async throws {
         let (window, view, clock) = try makeWindow()
         defer { window.isHidden = true }
@@ -52,7 +52,7 @@ struct SpringAnimationTests {
         #expect(view.layer.animationKeys()?.isEmpty ?? true, "\(view.layer.animationKeys() ?? [])")
     }
 
-    /// 動いている途中で位置と大きさの動きを外すと、入れた枠にすぐ置かれ、残りが足されて動き続けない。
+    /// アニメーション途中で位置とサイズのアニメーションを外すと、指定したフレームに即座に配置され、残りの移動が加算されて動き続けない。
     @Test func removeAnimationsPlacesAtNewFrame() async throws {
         let (window, view, clock) = try makeWindow()
         defer { window.isHidden = true }

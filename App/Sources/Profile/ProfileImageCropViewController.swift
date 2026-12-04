@@ -4,11 +4,11 @@ import SciaCore
 import UIKit
 import UniformTypeIdentifiers
 
-/// アバターかヘッダー画像を、送る枠に切り抜く画面。
+/// アバターまたはヘッダー画像を、アップロード用のサイズに切り抜く画面。
 ///
 /// 枠と同じ大きさのスクロールビューに画像を載せ、ピンチと移動で枠に入れる部分を選ばせる。UIKitのスクロールビューの拡大と慣性をそのまま使う。
 /// 枠の外も、画像が見えるよう暗くして残し、枠の外から触れても動かせるようにする。
-/// ヘッダー画像は、下の切り替えで3:2と3:1を選べる。既定は、Sciaが勧める3:2。
+/// ヘッダー画像は、下の切り替えで3:2と3:1を選べる。既定はSciaが推奨する3:2。
 /// 共有で投稿欄に入れるときも閉じない。閉じると、選びかけの範囲を失うため。
 @MainActor
 final class ProfileImageCropViewController: UIViewController, StaysForSharedContent {
@@ -185,8 +185,8 @@ final class ProfileImageCropViewController: UIViewController, StaysForSharedCont
         )
     }
 
-    /// 枠の外を暗くし、枠を細い線で示す。アバターは、タイムラインで見せる角の丸さで示す。
-    /// 枠の角はアバターと同じ曲線にするため、輪郭の線ではなく層の角で描く（`AvatarIcon.shapeImage`）。
+    /// 切り抜き範囲の外を暗くし、枠を細い線で示す。アバターは、タイムラインで表示する角の丸さで示す。
+    /// 枠の角をアバターと同じ曲線にするため、輪郭線ではなくレイヤーの角で描く（`AvatarIcon.shapeImage`）。
     private func updateMask() {
         let frame = scrollView.frame
         let bounds = touchArea.bounds
@@ -250,7 +250,7 @@ extension ProfileImageCropViewController: UIScrollViewDelegate {
 }
 
 extension ProfileImageCropViewController {
-    /// 選んだ写真を、向きを直して読む。大きな写真は、送る大きさより十分大きい辺4096ピクセルまで縮めて展開する。
+    /// 選んだ写真を、EXIFの向きを補正して読み込む。大きな写真は、送信サイズより十分大きい長辺4096ピクセルまで縮小してデコードする。
     /// 書き出し直して送るので、SDRで読む。
     nonisolated static func decode(_ data: Data) async -> CGImage? {
         await ImageDecoder.thumbnail(of: data, maxPixelSize: 4_096, dynamicRange: .standard)

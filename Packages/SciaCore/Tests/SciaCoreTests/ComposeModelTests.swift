@@ -57,7 +57,7 @@ struct ComposeModelTests {
         #expect(model.canPost)
     }
 
-    /// 送っている途中にバックグラウンドへ移っても送り終えられるよう、送っている間だけバックグラウンドの時間を頼む。
+    /// 送信中にバックグラウンドへ移行しても送り終えられるよう、送信している間だけバックグラウンド実行時間を要求する。
     @Test func holdsBackgroundTimeWhilePosting() async throws {
         let background = BackgroundTimeRecorder()
         let gate = Gate()
@@ -77,7 +77,7 @@ struct ComposeModelTests {
         #expect(background.heldCount == 0)
     }
 
-    /// ログアウトなどで投稿欄の持ち主を閉じたら、送っている途中の投稿も止め、頼んだバックグラウンドの時間を返す。
+    /// ログアウトなどで投稿欄の所有者を閉じたら、送信途中の投稿もキャンセルし、要求したバックグラウンド実行時間を解放する。
     @Test func closingSessionCancelsPosting() async throws {
         let background = BackgroundTimeRecorder()
         let gate = Gate()
@@ -141,7 +141,7 @@ struct ComposeModelTests {
         #expect(model.canPost)
     }
 
-    /// 送ったアカウントがログアウトされていたら、その理由と、そのアカウントでログインし直すボタンのためのアカウントを持つ。
+    /// 送信したアカウントがログアウトされていたら、そのエラーメッセージと、再ログインボタン用のアカウントを保持する。
     @Test func postingRejectedAsLoggedOutKeepsAccountToLogInAgain() async {
         let account = RequestAccount(id: "https://fedibird.com#9004", handle: "@Eai@fedibird.com", isOtherAccount: true)
         let model = ComposeModel(tasks: TaskScope(), replyTo: nil, myAccountID: "1") { _ in

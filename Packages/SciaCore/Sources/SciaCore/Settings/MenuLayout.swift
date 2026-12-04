@@ -1,9 +1,9 @@
 /// メニューの項目の種類。対象（投稿、ユーザー）ごとに1つ作る。
 /// `rawValue`は設定に保存するため、一度使った値は変えない。
 public protocol MenuItemKind: RawRepresentable<String>, CaseIterable, Hashable, Sendable {
-    /// 既定の並び。項目を足すときは、ここにも足す（`BundledMenuDefaults`ならmenu-defaults.jsonに足す）。足した項目を保存済みの並びのどこに入れるかも、この並びで決まる。
+    /// 既定の並び順。項目を追加するときはここにも追加する（`BundledMenuDefaults`の場合はmenu-defaults.jsonに追加する）。追加項目を保存済みの並びのどこへ挿入するかも、この並び順で決まる。
     static var defaultLayout: MenuLayout<Self> { get }
-    /// このメニューの並びの設定の画面を開く項目。ほかに出す項目がないときは、この項目も出さない。決まりはdocs/menus.mdの「並びの設定」にある。
+    /// このメニューの並び順設定画面を開く項目。他に表示する項目がない場合は、この項目も表示しない。仕様はdocs/menus.mdの「並びの設定」を参照。
     static var customizeItem: Self? { get }
 }
 
@@ -11,14 +11,14 @@ extension MenuItemKind {
     public static var customizeItem: Self? { nil }
 }
 
-/// 横並びのグループの大きさ。`rawValue`は設定に保存するため、一度使った値は変えない。
+/// 横並びグループの表示サイズ。`rawValue`は設定に保存するため、一度使用した値は変更しない。
 public enum MenuRowSize: String, CaseIterable, Hashable, Sendable {
     /// アイコンと名前を縦に並べる。
     case medium
     /// アイコンだけを並べる。
     case small
 
-    /// 横に並ぶ項目の数。これを超えた項目は、横並びの下にふだんの行として続く。UIKitのメニューが大きさごとに並べる数。
+    /// 1行に横に並ぶ項目数。この数を超えた項目は横並びの下に通常の行として続く（UIKitメニューがサイズごとに並べる上限数）。
     public var capacity: Int {
         switch self {
         case .medium: 3
@@ -27,24 +27,24 @@ public enum MenuRowSize: String, CaseIterable, Hashable, Sendable {
     }
 }
 
-/// メニューの並び。項目、区切り線、「その他」の境目を1本に並べる。決まりはdocs/menus.mdにある。
+/// メニューの並び順。項目、区切り線、「その他」の境界を1つの配列で表現する。仕様はdocs/menus.mdを参照。
 public struct MenuLayout<Item: MenuItemKind>: Equatable, Sendable {
     public enum Element: Hashable, Sendable {
         /// 非表示にした項目も、同じ場所に残す。
         case item(Item, isVisible: Bool)
         case separator
-        /// 区切り線と同じくグループを分け、これより下のグループの項目をメニューでその大きさで横に並べる。
+        /// 区切り線と同様にグループを分け、これ以降のグループの項目をメニュー上で指定サイズで横並びに表示する。
         case rowSeparator(MenuRowSize)
-        /// これより下の項目は「その他」のサブメニューに入る。並びに1つだけある。
+        /// これ以降の項目は「その他」サブメニューに入る。配列内に1つだけ存在する。
         case more
-        /// このバージョンが知らない項目や区切り。新しいバージョンが足したもので、保存した形のまま位置ごと持つ。メニューには出さない（docs/settings-storage.md）。
+        /// このバージョンで未知の項目や区切り。将来のバージョンで追加されたもので、位置を含め保存時の形式のまま保持する。メニューには表示しない（docs/settings-storage.md）。
         case unavailable(String)
     }
 
     /// 区切り線で分けたメニューの1つのグループ。
     public struct Group: Equatable, Sendable {
         public var items: [Item]
-        /// 横並びの区切り線で始まったグループなら、項目を横に並べる大きさ。
+        /// 横並びの区切り線で始まるグループの場合、項目を横並びにするサイズ。
         public var row: MenuRowSize?
 
         public init(_ items: [Item], row: MenuRowSize? = nil) {
@@ -53,26 +53,26 @@ public struct MenuLayout<Item: MenuItemKind>: Equatable, Sendable {
         }
     }
 
-    /// メニューに出す項目を、区切り線で分けたグループにしたもの。空のグループは含めない。
+    /// メニューに表示する項目を区切り線でグループ分けしたもの。空のグループは含めない。
     public struct Groups: Equatable, Sendable {
         public var main: [Group]
-        /// 「その他」のサブメニューの中身。空なら「その他」を出さない。
+        /// 「その他」サブメニューの内容。空なら「その他」を表示しない。
         public var more: [Group]
 
-        /// 1つのグループだけの並び。アクションバーのボタンを長押しして出すメニューのように、決まった項目だけを、メニューと同じ組み方で組むために使う。
+        /// 1グループのみの構成。アクションバーのボタン長押しメニューのように、固定項目だけを通常メニューと同じ仕組みで組み立てる際に使う。
         public static func items(_ items: [Item]) -> Groups {
             Groups(main: [Group(items)], more: [])
         }
 
-        /// 1つの項目だけの並び。タップや長押しに割り当てた項目を、メニューと同じ組み方で組むために使う。
+        /// 1項目のみの構成。タップや長押しに割り当てた項目を通常メニューと同じ仕組みで組み立てる際に使う。
         public static func single(_ item: Item) -> Groups {
             Groups(main: [Group([item])], more: [])
         }
 
-        /// `items`を除いた並び。項目がなくなったグループは含めない。出す場所で意味のない項目（ハッシュタグのタイムラインの「すべての投稿」など）を除くのに使う。
-        /// 並び（`MenuLayout`）から除くと、足りない項目として既定の位置に差し込み直されるため、グループにしてから除く。
-        /// 除いたせいで「その他」の外が空になったら、「その他」の中身をそのまま並べる。「その他」1つだけのメニューを開かせないため。
-        /// 使う人が「その他」の外をみな隠した並びは、除く前から外が空なので、そのまま「その他」に残す。
+        /// `items`を除外した並び。項目が空になったグループは取り除く。表示文脈上不要な項目（ハッシュタグタイムラインでの「すべての投稿」など）を除外するために使う。
+        /// 元のレイアウト（`MenuLayout`）から除くと不足項目として既定位置に再挿入されてしまうため、グループ化した後に除外する。
+        /// 除外によって「その他」の外側が空になった場合は、「その他」の中身をそのまま展開する（「その他」項目1つだけのメニューになるのを防ぐため）。
+        /// ユーザーが「その他」の外側をすべて非表示にしている設定では、除外前から外側が空なので、そのまま「その他」に残す。
         public func excluding(_ items: Set<Item>) -> Groups {
             func filtered(_ groups: [Group]) -> [Group] {
                 groups.compactMap { group in
@@ -91,13 +91,13 @@ public struct MenuLayout<Item: MenuItemKind>: Equatable, Sendable {
 
     public private(set) var elements: [Element]
 
-    /// 既定の並びを書くためのもの。項目と「その他」がちょうど1つずつあるかは確かめない。
-    /// 保存した値から作るときは`init(tokens:)`を使う。
+    /// 既定の並びを定義するためのイニシャライザ。各項目と「その他」がちょうど1つずつあるかは検証しない。
+    /// 保存された値から生成する場合は`init(tokens:)`を使う。
     public init(defaultElements elements: [Element]) {
         self.elements = elements
     }
 
-    /// 並べ替えや表示の切り替えのあとの並び。足りない項目と「その他」は、保存した並びを読んだときと同じ決まりで差し込む。
+    /// 並べ替えや表示切り替え後の並び。不足している項目と「その他」は、保存された並びを読み込む際と同じルールで挿入する。
     public init(elements: [Element]) {
         self.elements = Self.completing(elements)
     }
@@ -106,7 +106,7 @@ public struct MenuLayout<Item: MenuItemKind>: Equatable, Sendable {
         groups(revealing: [])
     }
 
-    /// `revealing`の項目は、隠していても並びの位置に出す。
+    /// `revealing`に含まれる項目は、非表示設定でも元の位置に表示する。
     private func groups(revealing: Set<Item>) -> Groups {
         var groups = Groups(main: [], more: [])
         var current: [Item] = []
@@ -139,15 +139,15 @@ public struct MenuLayout<Item: MenuItemKind>: Equatable, Sendable {
         return groups
     }
 
-    /// ほかの対象のメニューの中に、この対象のサブメニューで出すときの並び。タップと長押しに割り当てた項目は、隠していても並びの位置に出す。
-    /// 1段目のメニューではタップや長押しで行えるので隠すが、メニューの中で対象を選んだときは、閉じて選択し直させないため。決まりはdocs/menus.mdの「並びの設定」にある。
+    /// 他対象のメニュー内にこの対象のサブメニューとして表示するときの構成。タップや長押しに割り当てられた項目も、非表示にせず元の位置に表示する。
+    /// 第1階層のメニューではタップや長押しで直接実行できるため隠せるが、サブメニュー内ではメニューを閉じて操作し直さずに済むよう表示する。仕様はdocs/menus.mdの「並びの設定」を参照。
     public func submenuGroups(actions: ObjectActions<Item>) -> Groups {
         groups(revealing: actions.assignedItems)
     }
 
     // MARK: - 保存
 
-    /// 設定に保存する形。項目は`item:<rawValue>`か非表示の`hidden:<rawValue>`、区切り線は`separator`、横並びの区切り線は`row`（アイコンだけの大きさは`row:small`）、「その他」は`more`。
+    /// 設定に保存するトークン表現。項目は`item:<rawValue>`または非表示の`hidden:<rawValue>`、区切り線は`separator`、横並び区切り線は`row`（アイコンのみの場合は`row:small`）、「その他」は`more`。
     public var tokens: [String] {
         elements.map { element in
             switch element {
@@ -161,8 +161,8 @@ public struct MenuLayout<Item: MenuItemKind>: Equatable, Sendable {
         }
     }
 
-    /// 保存した並びを読む。保存していない項目は既定の位置に差し込む。
-    /// このバージョンが知らないトークンは、新しいバージョンが足した項目や区切りなので、捨てずに位置ごと持つ（docs/settings-storage.md）。
+    /// 保存された並びを読み込む。未保存の項目は既定の位置に挿入する。
+    /// このバージョンで未知のトークンは将来のバージョンで追加された項目や区切りのため、破棄せず位置ごと保持する（docs/settings-storage.md）。
     public init(tokens: [String]) {
         self.init(elements: tokens.map(Self.element(from:)))
     }
@@ -189,7 +189,7 @@ public struct MenuLayout<Item: MenuItemKind>: Equatable, Sendable {
 
     // MARK: - 足りないものを差し込む
 
-    /// 項目と「その他」の目印。差し込む位置を決めるときに、区切り線を数えないために使う。
+    /// 項目と「その他」の識別キー。挿入位置を決定する際、区切り線を位置カウントから除外するために使う。
     private enum Key: Hashable {
         case item(Item)
         case more
@@ -203,8 +203,8 @@ public struct MenuLayout<Item: MenuItemKind>: Equatable, Sendable {
         }
     }
 
-    /// 重なった項目と「その他」は先に出たほうを残す。足りない項目と「その他」は、既定の並びで直前にあるもの（区切り線は数えない）の後ろに差し込み、表示は既定に従う。
-    /// 足りない項目は、既定の並びですぐ前か後ろにある区切り線も一緒に入れる。決まりはdocs/menus.mdの「あとから項目が増えたとき」にある。
+    /// 重複した項目と「その他」は先に現れた方を残す。不足している項目と「その他」は、既定の並びで直前にある要素（区切り線を除く）の後ろに挿入し、表示状態は既定値に従う。
+    /// 不足している項目には、既定の並びで隣接する区切り線も合わせて挿入する。仕様はdocs/menus.mdの「あとから項目が増えたとき」を参照。
     private static func completing(_ elements: [Element]) -> [Element] {
         var seen: Set<Key> = []
         var result = elements.filter { element in
@@ -230,8 +230,8 @@ public struct MenuLayout<Item: MenuItemKind>: Equatable, Sendable {
         return result
     }
 
-    /// 項目を`index`に入れ、既定の並びでその側にある区切り線を足す。並びの端と「その他」の境目に接する側と、すでに区切り線がある側には足さない。
-    /// 前に区切り線が要り、入れる位置のすぐ後ろがもう区切り線なら、並びの先頭や「その他」の境目でも、その区切り線の後ろに入れる。区切り線を2本並べず、既定で横並びの区切り線の下にある項目を、その下のグループに戻すため。
+    /// 項目を`index`に挿入し、既定の並びでその前後にあった区切り線も補う。配列の端や「その他」の境界に接する側、および既に区切り線がある側には追加しない。
+    /// 前に区切り線が必要で、挿入位置の直後が既に区切り線である場合は、配列の先頭や「その他」境界であってもその区切り線の後ろへ挿入する（区切り線の連続を防ぎ、既定で横並び区切り線の下にあった項目を正しいグループに戻すため）。
     private static func insert(_ element: Element, at index: Int, separatorBefore: Element?, separatorAfter: Element?, into result: inout [Element]) {
         var index = index
         if separatorBefore != nil, index < result.count, separator(result[index]) != nil {
@@ -247,7 +247,7 @@ public struct MenuLayout<Item: MenuItemKind>: Equatable, Sendable {
         }
     }
 
-    /// 区切り線（横並びの区切り線も含む）ならそれを、ほかはnilを返す。
+    /// 区切り線（横並び区切り線を含む）であれば自身を、それ以外はnilを返す。
     private static func separator(_ element: Element) -> Element? {
         switch element {
         case .separator, .rowSeparator: element
@@ -256,82 +256,82 @@ public struct MenuLayout<Item: MenuItemKind>: Equatable, Sendable {
     }
 }
 
-/// 投稿のメニューの項目。通知のメニューも、対象の投稿のこのメニューで組む。
+/// 投稿メニューの項目。通知メニューも対象投稿のこの項目群から組み立てる。
 public enum StatusMenuItem: String, BundledMenuDefaults {
-    /// 投稿のスレッドを開く。投稿と通知のタップの既定。スレッドの中心の投稿と、投稿のない通知では出ない。
+    /// 投稿のスレッドを開く。投稿と通知をタップしたときの既定動作。スレッドの中心となる投稿や、投稿を伴わない通知では表示しない。
     case openThread
     case reply
     case favourite
     case reblog
     case bookmark
-    /// 投稿欄で投稿を引用して書き始める。引用に対応したサーバーでだけ出て、引用できない投稿では無効になる。
+    /// 投稿欄で対象投稿を引用して作成を開始する。引用対応サーバーでのみ表示され、引用不可の投稿では無効になる。
     case quote
-    /// 絵文字ピッカーを開き、選んだ絵文字で投稿にリアクションする。絵文字のリアクションに対応したサーバーでだけ出る（docs/emoji-reaction.md）。
+    /// 絵文字ピッカーを開き、選択した絵文字でリアクションする。絵文字リアクション対応サーバーでのみ表示する（docs/emoji-reaction.md）。
     case emojiReaction
-    /// 投稿の会話をミュートする。自分の投稿、通知、自分へのメンションを含む投稿でだけ出る。
+    /// 投稿の会話をミュートする。自分の投稿、通知、または自分へのメンションを含む投稿でのみ表示する。
     case muteConversation
-    /// 自分の投稿をプロフィールに固定する。固定できる自分の投稿でだけ出る。
+    /// 自分の投稿をプロフィールに固定表示する。固定可能な自分の投稿でのみ表示する。
     case pin
-    /// 公開範囲を選んでブーストするサブメニュー。ブーストしていない、公開かひかえめな公開の投稿でだけ出る。
+    /// 公開範囲を選択してブーストするサブメニュー。未ブーストかつ公開またはひかえめな公開の投稿でのみ表示する。
     case reblogWithVisibility
-    /// ログインしているほかのアカウントとして投稿を操作するサブメニュー。ほかのアカウントでログインしているときだけ出る。決まりはdocs/other-accounts.mdにある。
+    /// ログイン中の別アカウントとして投稿を操作するサブメニュー。複数アカウントでログインしている場合のみ表示する。仕様はdocs/other-accounts.mdを参照。
     case otherAccounts
     case copyLink
-    /// 本文をプレーンテキストにしてコピーする。本文のある投稿でだけ出る。
+    /// 本文をプレーンテキストとしてコピーする。本文がある投稿でのみ表示する。
     case copyText
-    /// 行の本文を、その場で文字を選べる状態にする。本文を表示している投稿でだけ出る。
+    /// 投稿行の本文を、その場でテキスト選択できる状態にする。本文が表示されている投稿でのみ表示する。
     case selectText
     case share
-    /// タイムラインで投稿を順番を付けて選び始める。選んだ投稿は、まとめてブーストや共有ができる。決まりはdocs/batch-actions.mdにある。
+    /// タイムライン上で投稿の複数選択（順番付き）を開始する。選択した投稿は一括でブーストや共有ができる。仕様はdocs/batch-actions.mdを参照。
     case select
-    /// 開く場所の設定に従って開く。
+    /// リンクを開く場所の設定に従って開く。
     case openInBrowser
-    /// 開く場所の設定にかかわらず、既定のブラウザで開く。
+    /// 設定にかかわらず、既定のブラウザで開く。
     case openInDefaultBrowser
-    /// 開く場所の設定にかかわらず、アプリ内のSafariで開く。
+    /// 設定にかかわらず、アプリ内Safariで開く。
     case openInAppSafari
-    /// 投稿の編集履歴を開く。編集された投稿でだけ出る。
+    /// 投稿の編集履歴を開く。編集済みの投稿でのみ表示する。
     case editHistory
-    /// 投稿をお気に入りした人のリストを開く。お気に入りされた投稿でだけ出る。
+    /// 投稿をお気に入りに登録したユーザー一覧を開く。お気に入りされた投稿でのみ表示する。
     case favouritedBy
-    /// 投稿をブーストした人のリストを開く。ブーストされた投稿でだけ出る。
+    /// 投稿をブーストしたユーザー一覧を開く。ブーストされた投稿でのみ表示する。
     case rebloggedBy
-    /// 投稿を引用した投稿のタイムラインを開く。引用された投稿でだけ出る。決まりはdocs/quote.mdの「引用した投稿のタイムライン」にある。
+    /// 投稿を引用した投稿一覧のタイムラインを開く。引用された投稿でのみ表示する。仕様はdocs/quote.mdの「引用した投稿のタイムライン」を参照。
     case quotedBy
-    /// 自分の投稿を引用できる人を変えるサブメニュー。引用に対応したサーバーの自分の投稿でだけ出る。決まりはdocs/quote.mdの「投稿したあとに変える」にある。
+    /// 自分の投稿を引用できる範囲を変更するサブメニュー。引用対応サーバー上の自分の投稿でのみ表示する。仕様はdocs/quote.mdの「投稿したあとに変える」を参照。
     case quotePolicy
-    /// 自分の投稿への引用を取り消す。自分の投稿を引用していて、引用が認められている投稿でだけ出る。決まりはdocs/quote.mdの「引用を取り消す」にある。
+    /// 自分の投稿への引用を取り消す。自分の投稿を引用しており引用が許可されている投稿でのみ表示する。仕様はdocs/quote.mdの「引用を取り消す」を参照。
     case revokeQuote
-    /// 自分の投稿を投稿欄で編集する。自分の投稿でだけ出る。
+    /// 自分の投稿を投稿欄で編集する。自分の投稿でのみ表示する。
     case edit
-    /// 自分の投稿を削除する。自分の投稿でだけ出る。
+    /// 自分の投稿を削除する。自分の投稿でのみ表示する。
     case delete
-    /// 自分の投稿を投稿欄に戻し、送るときに元の投稿を削除して再投稿する。自分の投稿でだけ出る。
+    /// 自分の投稿を投稿欄に戻し、送信時に元の投稿を削除して再投稿する。自分の投稿でのみ表示する。
     case redraft
-    /// 通知を削除する。通知でだけ出る。
+    /// 通知を削除する。通知行でのみ表示する。
     case dismissNotification
-    /// タイムラインで添付ファイルをぼかす。添付ファイルがあり、ぼかしていない投稿でだけ出る。開くときはぼかしをタップする。
+    /// タイムライン上で添付ファイルをぼかす。添付ファイルがあり未ぼかし状態の投稿でのみ表示する。解除するときはぼかしをタップする。
     case hideMedia
-    /// 本文をプレーンテキストにして、システムの翻訳シートで訳す。本文のある投稿でだけ出る。MastodonのAPIで訳す翻訳とは別の項目。
+    /// 本文をプレーンテキストとしてシステムの翻訳シートで翻訳する。本文がある投稿でのみ表示する。Mastodon APIによる翻訳とは別の機能。
     case systemTranslate
-    /// 自動翻訳の原文と訳文を切り替える。訳文を持っている投稿でだけ出る。
+    /// 自動翻訳の原文と訳文を切り替える。訳文がある投稿でのみ表示する。
     case toggleTranslation
-    /// 通知した人のユーザーのメニュー。通知でだけ出る。
+    /// 通知元のユーザーメニュー。通知でのみ表示する。
     case notifyingUser
-    /// 投稿した人のユーザーのメニュー。ブーストなら元の投稿を書いた人。
+    /// 投稿者のユーザーメニュー。ブーストの場合は元投稿の作者。
     case author
-    /// ブーストした人のユーザーのメニュー。ブーストでだけ出る。
+    /// ブーストしたユーザーのメニュー。ブースト投稿でのみ表示する。
     case booster
-    /// メンションされた人ごとのユーザーのメニュー。
+    /// メンションされたユーザーごとのメニュー。
     case mentionedUsers
-    /// 投稿の行に描くカスタム絵文字ごとの、絵文字の画像のメディアのメニュー。カスタム絵文字のある投稿でだけ出る。
+    /// 投稿行に含まれるカスタム絵文字ごとの画像メニュー。カスタム絵文字を含む投稿でのみ表示する。
     case customEmojis
-    /// 投稿のハッシュタグごとの、ハッシュタグのメニュー。ハッシュタグのある投稿でだけ出る。
+    /// 投稿内のハッシュタグごとのメニュー。ハッシュタグを含む投稿でのみ表示する。
     case hashtags
-    /// 投稿をサーバーから再読み込みし、APIの応答のJSONを出す。サーバーが付けた値（言語など）を確かめるためのもの。
+    /// 投稿をサーバーから再取得し、APIレスポンスのJSONを表示する。サーバーが付与した値（言語など）を確認するためのデバッグ用項目。
     case apiResponse
 
-    /// このメニューの並びの設定の画面を開く。決まりはdocs/menus.mdの「並びの設定」にある。
+    /// このメニューの並び順設定画面を開く。仕様はdocs/menus.mdの「並びの設定」を参照。
     case customize
     public static var customizeItem: Self? { .customize }
 
@@ -339,64 +339,64 @@ public enum StatusMenuItem: String, BundledMenuDefaults {
     public static let defaultLayout = MenuLayout<StatusMenuItem>.bundledDefault()
 }
 
-/// ユーザーのメニューの項目。投稿のメニューの中で、ユーザーごとのサブメニューとして出る。本文のメンションを長押ししたときと、プロフィール画面でも、このメニューを出す。
+/// ユーザーのメニューの項目。投稿メニュー内でユーザーごとのサブメニューとして表示されるほか、本文のメンション長押し時とプロフィール画面でも表示する。
 public enum UserMenuItem: String, BundledMenuDefaults {
     case profile
-    /// 投稿欄で、カーソルの位置に`@acct`を入れる。
+    /// 投稿欄のカーソル位置に`@acct`を挿入する。
     case mention
-    /// サーバー名を付けた`@username@domain`の形でコピーする。
+    /// サーバー名付きの`@username@domain`形式でコピーする。
     case copyHandle
-    /// `@`を付けない`username`をコピーする。
+    /// `@`を除いた`username`をコピーする。
     case copyUsername
-    /// `domain`をコピーする。同じサーバーのユーザーでは、ログインしているサーバーの名前にする。
+    /// `domain`をコピーする。同じサーバーのユーザーの場合は、ログイン中サーバーのホスト名を使う。
     case copyServer
-    /// プロフィールのページのURLをコピーする。
+    /// プロフィールページのURLをコピーする。
     case copyLink
-    /// プロフィールのページのURLを共有する。
+    /// プロフィールページのURLを共有する。
     case share
-    /// プロフィールのページを、開く場所の設定に従って開く。
+    /// プロフィールページを、リンクを開く場所の設定に従って開く。
     case openInBrowser
-    /// 開く場所の設定にかかわらず、既定のブラウザで開く。
+    /// 設定にかかわらず、既定のブラウザで開く。
     case openInDefaultBrowser
-    /// 開く場所の設定にかかわらず、アプリ内のSafariで開く。
+    /// 設定にかかわらず、アプリ内Safariで開く。
     case openInAppSafari
-    /// フォローしていなければフォローし、フォロー中なら外し、リクエスト中なら取り消す。以下の関係の項目は、相手との関係に合わせて出す。自分には出さない。
+    /// 未フォローならフォローし、フォロー中なら解除、リクエスト中なら取り消す。以下の関係系項目は相手との関係に応じて表示し、自分自身には表示しない。
     case follow
-    /// その人をどのリストに入れるかを選ぶシートを開く。Mastodonは自分をリストに入れられるので、自分にも出す。決まりはdocs/lists.mdの「リストに追加」にある。
+    /// 対象ユーザーをどのリストに追加するかを選ぶシートを開く。Mastodonでは自分自身もリストに追加できるため、自分のプロフィールでも表示する。仕様はdocs/lists.mdの「リストに追加」を参照。
     case addToList
-    /// フォローしている相手のブーストを、ホームに流すかを切り替える。
+    /// フォローしている相手のブーストをホームタイムラインに表示するか切り替える。
     case showReblogs
-    /// フォローしている相手が投稿したら通知するかを切り替える。
+    /// フォローしている相手が投稿したときに通知するか切り替える。
     case notify
-    /// その人の投稿を自動翻訳するかを切り替える。自動翻訳がオンのときだけ出る。決まりはdocs/auto-translation.mdの「対象」にある。
+    /// 対象ユーザーの投稿を自動翻訳するか切り替える。自動翻訳がオンのときのみ表示する。仕様はdocs/auto-translation.mdの「対象」を参照。
     case autoTranslation
     case editDisplay
-    /// フォローしている相手を、自分のプロフィールで紹介する。紹介していれば外す。
+    /// フォローしている相手を自分のプロフィールで紹介する。紹介済みなら解除する。
     case endorse
-    /// 相手のプロフィールに、自分にしか見えないメモを書くシートを開く。メモがあれば編集する。メモは関係と一緒に返る。
+    /// 相手プロフィールに自分専用のメモを書くシートを開く。既存メモがあれば編集する。メモはRelationship APIの応答に含まれる。
     case note
-    /// ミュートしていなければ、期間を選んでミュートする。ミュート中なら解除する。
+    /// 未ミュートなら期間を選んでミュートし、ミュート中なら解除する。
     case mute
-    /// ブロックしていなければブロックし、ブロック中なら解除する。
+    /// 未ブロックならブロックし、ブロック中なら解除する。
     case block
-    /// ほかのサーバーの人のドメインをブロックしていなければブロックし、ブロック中なら解除する。同じサーバーの人には出さない。
+    /// 他サーバーのユーザーのドメインが未ブロックならブロックし、ブロック中なら解除する。同じサーバーのユーザーには表示しない。
     case blockDomain
-    /// 通報のシートを開く。
+    /// 通報シートを開く。
     case report
-    /// ログインしているほかのアカウントとしてその人を操作するサブメニュー。ほかのアカウントでログインしているときだけ出る。決まりはdocs/other-accounts.mdにある。
+    /// ログイン中の別アカウントとして対象ユーザーを操作するサブメニュー。複数アカウントでログインしている場合のみ表示する。仕様はdocs/other-accounts.mdを参照。
     case otherAccounts
 
-    /// このメニューの並びの設定の画面を開く。決まりはdocs/menus.mdの「並びの設定」にある。
+    /// このメニューの並び順設定画面を開く。仕様はdocs/menus.mdの「並びの設定」を参照。
     case customize
     public static var customizeItem: Self? { .customize }
 
     public static let defaultsKey = "user"
     public static let defaultLayout = MenuLayout<UserMenuItem>.bundledDefault()
 
-    /// コピーの項目。プロフィールのハンドルを選択したときのメニューも、この順に並べる。
+    /// コピー系項目。プロフィールのハンドルを選択したときのメニューもこの順で並べる。
     public static let copyItems: [UserMenuItem] = [.copyHandle, .copyUsername, .copyServer, .copyLink]
 
-    /// コピーの項目のうち、ハンドルの一部をコピーするもの。ほかの項目はnil。
+    /// コピー系項目のうち、ハンドルの一部をコピーするもの。その他はnil。
     public var handlePart: UserHandlePart? {
         switch self {
         case .copyHandle: .handle
@@ -406,39 +406,39 @@ public enum UserMenuItem: String, BundledMenuDefaults {
         }
     }
 
-    /// 相手との関係で中身が変わる項目。通報は関係で変わらず、自分に出さないかはIDで決まるため含めない。
+    /// 相手との関係によって内容が変わる項目。通報は関係に依存せず、自分に表示しないかはIDで決まるため含めない。
     public var dependsOnRelationship: Bool {
         switch self {
         case .follow, .showReblogs, .notify, .endorse, .note, .mute, .block, .blockDomain: true
-        // 「別のアカウントで」の中の関係は、そのアカウントで再読み込みする（`UserMenuTree.refreshOtherAccounts(groups:)`）。
+        // 「別のアカウントで」内の関係は、そのアカウントで再読み込みする（`UserMenuTree.refreshOtherAccounts(groups:)`）。
         case .profile, .mention, .copyHandle, .copyUsername, .copyServer, .copyLink, .share, .openInBrowser, .openInDefaultBrowser, .openInAppSafari, .addToList, .autoTranslation, .editDisplay, .report, .otherAccounts, .customize: false
         }
     }
 }
 
 extension MenuLayout<UserMenuItem>.Groups {
-    /// 出している項目に、相手との関係で中身が変わるものがある。ないなら、メニューを開いても関係を読まない。
+    /// 表示中の項目に、相手との関係によって内容が変わるものが含まれるか。含まれなければメニューを開いても関係を取得しない。
     public var needsRelationship: Bool {
         (main + more).flatMap(\.items).contains(where: \.dependsOnRelationship)
     }
 }
 
-/// 本文のURLのリンクを長押ししたときのメニューの項目。
+/// 本文のURLリンクを長押ししたときのメニュー項目。
 public enum LinkMenuItem: String, BundledMenuDefaults {
-    /// タップしたときと同じく、開く場所の設定に従って開く。
+    /// タップ時と同様に、リンクを開く場所の設定に従って開く。
     case openInBrowser
-    /// 開く場所の設定にかかわらず、既定のブラウザで開く。
+    /// 設定にかかわらず、既定のブラウザで開く。
     case openInDefaultBrowser
-    /// 開く場所の設定にかかわらず、アプリ内のSafariで開く。httpとhttps以外のリンクでは無効になる。
+    /// 設定にかかわらず、アプリ内Safariで開く。http・https以外のリンクでは無効になる。
     case openInAppSafari
-    /// リンク先をプロフィールとして探し、見つかればプロフィールを開く。
-    /// `@`の付かないURL（Pixelfedなど）もあり、URLの形や本文のHTMLやリンクのカードからはプロフィールか見分けられないため、使う人に選んでもらう。
-    /// 探すにはサーバーが相手のページを取りに行くので、選んだときだけ探す。
+    /// リンク先をプロフィールとして検索し、見つかればプロフィール画面を開く。
+    /// `@`が付かないプロフィールURL（Pixelfedなど）もあり、URL形式や本文HTML、リンクカードからはプロフィールか判別できないため、ユーザー操作で明示的に実行する。
+    /// 検索にはサーバー側で相手ページの取得処理が走るため、選択されたときのみ実行する。
     case openAsProfile
     case copyLink
     case share
 
-    /// このメニューの並びの設定の画面を開く。決まりはdocs/menus.mdの「並びの設定」にある。
+    /// このメニューの並び順設定画面を開く。仕様はdocs/menus.mdの「並びの設定」を参照。
     case customize
     public static var customizeItem: Self? { .customize }
 
@@ -446,24 +446,24 @@ public enum LinkMenuItem: String, BundledMenuDefaults {
     public static let defaultLayout = MenuLayout<LinkMenuItem>.bundledDefault()
 }
 
-/// ほかのサービスの投稿（Xの投稿のカードなど）を長押ししたときのメニューの項目。決まりはdocs/menus.mdの「メニューの単位」にある。
+/// 外部サービスの投稿（Xの投稿カードなど）を長押ししたときのメニュー項目。仕様はdocs/menus.mdの「メニューの単位」を参照。
 public enum ExternalPostMenuItem: String, BundledMenuDefaults {
-    /// 元の投稿を、開く場所の設定に従って開く。
+    /// 元の投稿を、リンクを開く場所の設定に従って開く。
     case openInBrowser
-    /// 開く場所の設定にかかわらず、既定のブラウザで開く。
+    /// 設定にかかわらず、既定のブラウザで開く。
     case openInDefaultBrowser
-    /// 開く場所の設定にかかわらず、アプリ内のSafariで開く。
+    /// 設定にかかわらず、アプリ内Safariで開く。
     case openInAppSafari
     case copyLink
-    /// 本文をプレーンテキストにしてコピーする。本文のある投稿でだけ出る。
+    /// 本文をプレーンテキストとしてコピーする。本文がある投稿でのみ表示する。
     case copyText
     case share
-    /// 本文をプレーンテキストにして、システムの翻訳シートで訳す。本文のある投稿でだけ出る。
+    /// 本文をプレーンテキストとしてシステムの翻訳シートで翻訳する。本文がある投稿でのみ表示する。
     case systemTranslate
-    /// 自動翻訳の訳文と原文を切り替える。訳文のある投稿でだけ出る。
+    /// 自動翻訳の訳文と原文を切り替える。訳文がある投稿でのみ表示する。
     case toggleTranslation
 
-    /// このメニューの並びの設定の画面を開く。決まりはdocs/menus.mdの「並びの設定」にある。
+    /// このメニューの並び順設定画面を開く。仕様はdocs/menus.mdの「並びの設定」を参照。
     case customize
     public static var customizeItem: Self? { .customize }
 
@@ -471,18 +471,18 @@ public enum ExternalPostMenuItem: String, BundledMenuDefaults {
     public static let defaultLayout = MenuLayout<ExternalPostMenuItem>.bundledDefault()
 }
 
-/// プロフィールの表示名、自己紹介、補足情報の行を長押ししたときのメニューの項目。決まりはdocs/menus.mdの「プロフィールの文章のメニュー」にある。
+/// プロフィールの表示名・自己紹介・補足情報の行を長押ししたときのメニュー項目。仕様はdocs/menus.mdの「プロフィールの文章のメニュー」を参照。
 public enum ProfileTextMenuItem: String, BundledMenuDefaults {
-    /// 文章をプレーンテキストにしてコピーする。文字のある文章でだけ出る。
+    /// 文章をプレーンテキストとしてコピーする。テキストがある文章でのみ表示する。
     case copyText
-    /// 補足情報のラベルをプレーンテキストにしてコピーする。文字のあるラベルの補足情報の行でだけ出る。
+    /// 補足情報のラベルをプレーンテキストとしてコピーする。テキストを含むラベルがある補足情報行でのみ表示する。
     case copyLabel
-    /// 文章をプレーンテキストにして、システムの翻訳シートで訳す。文字のある文章でだけ出る。
+    /// 文章をプレーンテキストとしてシステムの翻訳シートで翻訳する。テキストがある文章でのみ表示する。
     case systemTranslate
-    /// 文章に描いているカスタム絵文字ごとに、絵文字の画像のメディアのメニューを出す。絵文字のある文章でだけ出る。
+    /// 文章に含まれるカスタム絵文字ごとの画像メニューを表示する。絵文字を含む文章でのみ表示する。
     case customEmojis
 
-    /// このメニューの並びの設定の画面を開く。決まりはdocs/menus.mdの「並びの設定」にある。
+    /// このメニューの並び順設定画面を開く。仕様はdocs/menus.mdの「並びの設定」を参照。
     case customize
     public static var customizeItem: Self? { .customize }
 
@@ -490,30 +490,30 @@ public enum ProfileTextMenuItem: String, BundledMenuDefaults {
     public static let defaultLayout = MenuLayout<ProfileTextMenuItem>.bundledDefault()
 }
 
-/// 本文のハッシュタグを長押ししたときのメニューの項目。
+/// 本文のハッシュタグを長押ししたときのメニュー項目。
 public enum HashtagMenuItem: String, BundledMenuDefaults {
-    /// ハッシュタグのタイムラインを開く。ハッシュタグをタップしたときと同じ。
+    /// ハッシュタグのタイムラインを開く。ハッシュタグをタップしたときと同じ動作。
     case timeline
-    /// 投稿の本文なら投稿した人、プロフィールならその人の、このハッシュタグの付いた投稿を開く。
+    /// 投稿の本文なら投稿者、プロフィールなら対象ユーザーの、このハッシュタグが付いた投稿を開く。
     case accountStatuses
-    /// 投稿欄で、カーソルの位置に`#名前`を入れる。
+    /// 投稿欄のカーソル位置に`#名前`を挿入する。
     case addToCompose
-    /// フォローする。フォローしていれば外す。
+    /// フォローする。フォロー済みなら解除する。
     case follow
-    /// このハッシュタグの付いた投稿を、サーバーのフィルターで隠す。ミュート中なら解除する。
+    /// このハッシュタグが付いた投稿をサーバーのフィルターで隠す。ミュート中なら解除する。
     case mute
-    /// 開く場所の設定に従って開く。
+    /// リンクを開く場所の設定に従って開く。
     case openInBrowser
-    /// 開く場所の設定にかかわらず、既定のブラウザで開く。
+    /// 設定にかかわらず、既定のブラウザで開く。
     case openInDefaultBrowser
-    /// 開く場所の設定にかかわらず、アプリ内のSafariで開く。
+    /// 設定にかかわらず、アプリ内Safariで開く。
     case openInAppSafari
     case copyLink
     case share
-    /// 自分のプロフィールの注目のハッシュタグに載せる。載せていれば外す。
+    /// 自分のプロフィールの注目のハッシュタグに掲載する。掲載済みなら外す。
     case feature
 
-    /// このメニューの並びの設定の画面を開く。決まりはdocs/menus.mdの「並びの設定」にある。
+    /// このメニューの並び順設定画面を開く。仕様はdocs/menus.mdの「並びの設定」を参照。
     case customize
     public static var customizeItem: Self? { .customize }
 
@@ -521,16 +521,16 @@ public enum HashtagMenuItem: String, BundledMenuDefaults {
     public static let defaultLayout = MenuLayout<HashtagMenuItem>.bundledDefault()
 }
 
-/// 投稿の絵文字のリアクションのボタンを長押ししたときのメニューの項目。決まりはdocs/emoji-reaction.mdの「リアクションのボタンのメニュー」にある。
+/// 投稿の絵文字リアクションボタンを長押ししたときのメニュー項目。仕様はdocs/emoji-reaction.mdの「リアクションのボタンのメニュー」を参照。
 public enum ReactionMenuItem: String, BundledMenuDefaults {
-    /// その絵文字で付け外しする。ボタンをタップしたときと同じ。
+    /// その絵文字のリアクションを付け外しする。ボタンをタップしたときと同じ動作。
     case toggle
-    /// その絵文字でリアクションした人のリストを開く。
+    /// その絵文字でリアクションしたユーザー一覧を開く。
     case reactedBy
-    /// カスタム絵文字の画像をビューアで開く。画像のあるカスタム絵文字でだけ出る。
+    /// カスタム絵文字の画像をビューアで開く。画像があるカスタム絵文字でのみ表示する。
     case open
 
-    /// このメニューの並びの設定の画面を開く。決まりはdocs/menus.mdの「並びの設定」にある。
+    /// このメニューの並び順設定画面を開く。仕様はdocs/menus.mdの「並びの設定」を参照。
     case customize
     public static var customizeItem: Self? { .customize }
 
@@ -538,30 +538,30 @@ public enum ReactionMenuItem: String, BundledMenuDefaults {
     public static let defaultLayout = MenuLayout<ReactionMenuItem>.bundledDefault()
 }
 
-/// カスタム絵文字のメニューの項目。投稿のメニューとプロフィールの文章のメニューの「カスタム絵文字」と、絵文字のパレットの長押しで出す。決まりはdocs/menus.mdの「カスタム絵文字のメニュー」にある。
+/// カスタム絵文字のメニュー項目。投稿メニュー・プロフィール文章メニューの「カスタム絵文字」や、絵文字パレットの長押しで表示する。仕様はdocs/menus.mdの「カスタム絵文字のメニュー」を参照。
 public enum CustomEmojiMenuItem: String, BundledMenuDefaults {
-    /// `:shortcode:`の文字をコピーする。
+    /// `:shortcode:`の文字列をコピーする。
     case copyShortcode
-    /// この絵文字の描き方（表示する、遅く再生、アニメーションしない、ショートコードで表示、表示しない）を選ぶサブメニュー。
+    /// この絵文字の表示方法（表示する、遅く再生、アニメーションしない、ショートコードで表示、表示しない）を選択するサブメニュー。
     case display
     /// 絵文字の画像をビューアで開く。
     case open
-    /// 絵文字の画像のファイルを共有する。
+    /// 絵文字の画像ファイルを共有する。
     case share
-    /// 絵文字の画像を写真に保存する。
+    /// 絵文字の画像を写真ライブラリに保存する。
     case saveToPhotos
-    /// 絵文字の画像のURLをコピーする。
+    /// 絵文字の画像URLをコピーする。
     case copyLink
-    /// 開く場所の設定に従って、絵文字の画像のURLを開く。
+    /// リンクを開く場所の設定に従って絵文字の画像URLを開く。
     case openInBrowser
-    /// 開く場所の設定にかかわらず、既定のブラウザで開く。
+    /// 設定にかかわらず、既定のブラウザで開く。
     case openInDefaultBrowser
-    /// 開く場所の設定にかかわらず、アプリ内のSafariで開く。
+    /// 設定にかかわらず、アプリ内Safariで開く。
     case openInAppSafari
-    /// 画像の解像度や形式などを並べるサブメニュー。
+    /// 画像の解像度や形式などを表示するサブメニュー。
     case info
 
-    /// このメニューの並びの設定の画面を開く。決まりはdocs/menus.mdの「並びの設定」にある。
+    /// このメニューの並び順設定画面を開く。仕様はdocs/menus.mdの「並びの設定」を参照。
     case customize
     public static var customizeItem: Self? { .customize }
 
@@ -569,32 +569,32 @@ public enum CustomEmojiMenuItem: String, BundledMenuDefaults {
     public static let defaultLayout = MenuLayout<CustomEmojiMenuItem>.bundledDefault()
 }
 
-/// タイムラインのサムネイル、リンクカードの画像、プロフィールの画像を長押ししたときと、ビューアのメニューの項目。決まりはdocs/menus.mdの「メディアのメニュー」にある。
+/// タイムラインのサムネイル、リンクカード画像、プロフィール画像を長押ししたとき、およびビューアのメニュー項目。仕様はdocs/menus.mdの「メディアのメニュー」を参照。
 public enum MediaMenuItem: String, BundledMenuDefaults {
-    /// ビューアで開く。ビューアでは出ない。
+    /// ビューアで開く。ビューア内では表示しない。
     case open
     /// ファイルを共有する。
     case share
-    /// 写真に保存する。写真に入る画像、動画、GIFでだけ出る。
+    /// 写真ライブラリに保存する。保存可能な画像・動画・GIFでのみ表示する。
     case saveToPhotos
-    /// 代替テキストの全文を見せる。代替テキストが付いているときだけ出る。
+    /// 代替テキストの全文を表示する。代替テキストが設定されているときのみ表示する。
     case altText
-    /// 画像から読み取った文字を、システムの翻訳シートで訳す。ビューアで文字を読み取れたときだけ出る。
+    /// 画像から認識したテキストをシステムの翻訳シートで翻訳する。ビューアでテキストを認識できたときのみ表示する。
     case translateText
     /// ファイルのURLをコピーする。
     case copyLink
-    /// 開く場所の設定に従って、ファイルのURLを開く。
+    /// リンクを開く場所の設定に従ってファイルのURLを開く。
     case openInBrowser
-    /// 開く場所の設定にかかわらず、既定のブラウザで開く。
+    /// 設定にかかわらず、既定のブラウザで開く。
     case openInDefaultBrowser
-    /// 開く場所の設定にかかわらず、アプリ内のSafariで開く。
+    /// 設定にかかわらず、アプリ内Safariで開く。
     case openInAppSafari
-    /// メディアの投稿の、投稿のメニュー。ビューアとプロフィールの画像では出ない。
+    /// メディア元投稿のメニュー。ビューアとプロフィール画像では表示しない。
     case status
-    /// 解像度や形式などを並べるサブメニュー。
+    /// 解像度や形式などを表示するサブメニュー。
     case info
 
-    /// このメニューの並びの設定の画面を開く。決まりはdocs/menus.mdの「並びの設定」にある。
+    /// このメニューの並び順設定画面を開く。仕様はdocs/menus.mdの「並びの設定」を参照。
     case customize
     public static var customizeItem: Self? { .customize }
 
@@ -602,7 +602,7 @@ public enum MediaMenuItem: String, BundledMenuDefaults {
     public static let defaultLayout = MenuLayout<MediaMenuItem>.bundledDefault()
 }
 
-/// 並びの画面で、ドラッグの代わりにボタンやメニューで行を動かす向き。MacのDesigned for iPadで使う（docs/menus.md）。
+/// 並び順設定画面で、ドラッグの代わりにボタンやメニューで行を移動する方向。MacのDesigned for iPad環境で使う（docs/menus.md）。
 public enum MenuLayoutMove: Sendable, CaseIterable {
     case up
     case down
@@ -618,8 +618,8 @@ public enum MenuLayoutMove: Sendable, CaseIterable {
         }
     }
 
-    /// `count`個の並びで、`index`の行を取り出して入れ直す位置。動かないならnil。
-    /// 「その他」の境目も並びの1つとして数えるので、上下に1つ動かして境目と入れ替わると、行は境目の反対側のセクションに入る。
+    /// 長さ`count`の配列で、`index`の行を移動させた後の挿入先インデックス。移動しない場合はnil。
+    /// 「その他」の境界も1要素として扱うため、上下に1つ移動して境界と入れ替わると、行は境界の反対側セクションへ移る。
     public func destination(from index: Int, count: Int) -> Int? {
         guard (0..<count).contains(index) else { return nil }
         let destination = switch self {

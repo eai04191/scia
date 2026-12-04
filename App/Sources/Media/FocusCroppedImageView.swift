@@ -44,7 +44,7 @@ final class FocusCroppedImageView: UIView {
         blendDynamicRange(range == traitCollection.mediaDynamicRange ? nil : range, amount: amount)
     }
 
-    /// 入れ替えの終わりに、下の画像を薄くしてなくす区間。入れ替えの進み具合の幅。
+    /// 入れ替えの終わりに、下の画像をフェードアウトさせる区間。入れ替えの進捗の幅。
     var dynamicRangeUnderFadePortion: CGFloat = 0.1 {
         didSet { applyOpacities() }
     }
@@ -83,7 +83,7 @@ final class FocusCroppedImageView: UIView {
         set { setImage(newValue, crossfadeDuration: 0) }
     }
 
-    /// 最後に画像を差し替えたときに、前の画像から薄く入れ替えた時間。0なら1コマで差し替えた。
+    /// 最後に画像を差し替えたときのクロスフェード時間。0ならアニメーションなしで差し替えた。
     /// 同じ表示の複製（ビューアの開閉でタイムラインの中に置く複製）を、同じ入れ替え方でそろえるのに使う。
     private(set) var lastCrossfadeDuration: TimeInterval = 0
 
@@ -136,8 +136,8 @@ final class FocusCroppedImageView: UIView {
         isUserInteractionEnabled = false
         // 届いた画像の縦横比が添付ファイルの大きさと違っても、枠に画像のない部分を作らない。
         imageView.contentMode = .scaleAspectFill
-        // 元の大きさの画像をタイムラインの写真ほどに縮めて描くと、既定の線形の縮小では細い線が間引かれて模様が乱れる。
-        // ビューアの開閉では、縮めた複製からタイムラインのサムネイルへ着地の一コマで替わるため、乱れが消える瞬間が見える。
+        // 元の大きさの画像をタイムラインの写真サイズまで縮小して描くと、既定の線形縮小では細い線が間引かれて模様が乱れる。
+        // ビューアの開閉では、縮小した複製からタイムラインのサムネイルへ着地の1フレームで切り替わるため、乱れが消える瞬間が見える。
         imageView.layer.minificationFilter = .trilinear
         blendView.contentMode = .scaleAspectFill
         blendView.layer.minificationFilter = .trilinear

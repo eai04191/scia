@@ -39,7 +39,7 @@ public enum TranslationDisplay: Sendable {
     case original
 }
 
-/// フォローリクエストへの返事。
+/// フォローリクエストへの応答。
 public enum FollowRequestDecision: Sendable {
     case authorize
     case reject
@@ -64,19 +64,19 @@ public enum StatusMenuCommand {
     case url(URLMenuCommand)
     /// フォローリクエストの通知の、承認と却下。
     case followRequest(FollowRequestDecision)
-    /// 保留中の通知の行の、受け入れると無視。
+    /// 保留中の通知の行の、「受け入れる」と「無視」。
     case notificationRequest(NotificationRequestDecision)
     /// ユーザーのメニューのサブメニューの項目。
     case user(MenuUser, UserMenuCommand)
     /// ハッシュタグのメニューのサブメニューの項目。
     case hashtag(Tag, HashtagMenuCommand)
-    /// カスタム絵文字の画像の、メディアのメニューのサブメニューの項目。
+    /// カスタム絵文字画像のメディアメニュー内のサブメニュー項目。
     case customEmoji(CustomEmoji, CustomEmojiMenuCommand)
     /// 「別のアカウントで」の、ほかのアカウントとしての操作。
     case otherAccount(OtherAccountCommand)
     /// ログアウトされたアカウントにログインし直す。「別のアカウントで」で、そのアカウントで投稿を探せなかったときに出す。
     case logIn(RequestAccount)
-    /// このメニューの並びの設定の画面を開く。
+    /// このメニューの並び順の設定画面を開く。
     case customize
 }
 
@@ -133,7 +133,7 @@ public struct StatusMenuTree {
     /// ハッシュタグのメニューの並びと、ミュートを読むもの。
     public var hashtagMenu: MenuLayout<HashtagMenuItem>.Groups = HashtagMenuItem.defaultLayout.groups
     public var hashtagActions: HashtagMenuActions?
-    /// カスタム絵文字の画像のメディアのメニュー。メディアを共有や保存できるかは置く側で決まるため、置く側が組む。
+    /// カスタム絵文字画像のメディアメニュー。メディアを共有や保存できるかは配置側で決まるため、配置側が組む。
     public var customEmoji: @MainActor (CustomEmoji) -> MenuNode<CustomEmojiMenuCommand>? = { _ in nil }
     /// 「別のアカウントで」に並べる、ログインしているほかのアカウント。空なら項目を出さない。
     public var otherAccounts: [OtherAccount] = []
@@ -189,7 +189,7 @@ public struct StatusMenuTree {
         var showsOtherAccounts = false
         var children = groups.nodes { item in
             let built = nodes(for: item) { users in
-                // 同じユーザーが2つの項目に当たるときは、先に出る項目で1度だけ出す。
+                // 同じユーザーが2つの項目に該当するときは、先に出る項目で1度だけ出す。
                 users.filter { seenUserIDs.insert($0.id).inserted }.compactMap { user in
                     shownUserIDs.append(user.id)
                     shownUsers.append(user)
@@ -564,7 +564,7 @@ public struct StatusMenuTree {
         return status.canBeReblogged(by: myAccountID)
     }
 
-    /// コピーや翻訳に渡す本文。書式やリンクは落とし、文字だけにする。カスタム絵文字は`:shortcode:`のまま残し、サーバーが縮めて見せるURLは元の文字に戻す。
+    /// コピーや翻訳に渡す本文。書式やリンクは落とし、文字だけにする。カスタム絵文字は`:shortcode:`のまま残し、サーバーが短縮して表示するURLは元の文字に戻す。
     /// 本文が空白だけならnil。
     public static func plainText(of status: Status) -> String? {
         let text = RichText.status(status).copiedText

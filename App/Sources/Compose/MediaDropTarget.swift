@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 /// アプリの中から始めたドラッグ（添付の並べ替えなど）は受け取らない。添付の列から外へ出したときに、同じものがもう一度添付されるため。
 @MainActor
 final class MediaDropTarget: NSObject {
-    /// ドロップを受け取ったときに、読み込みを始めた項目を渡す。読み終えるのを待つ処理は、受け取った側がセッションの持ち主の子で始める。
+    /// ドロップを受け取ったときに、読み込みを始めた項目を渡す。読み終えるのを待つ処理は、受け取った側がセッションの所有者の子で始める。
     var onDrop: (MediaDrop) -> Void = { _ in }
 
     private let logger = SciaLog.logger(category: "compose")

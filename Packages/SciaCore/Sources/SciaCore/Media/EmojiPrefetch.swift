@@ -1,34 +1,34 @@
 public import Foundation
 import os
 
-/// `api/v1/custom_emojis`の応答を読んだあと、自分のサーバーの絵文字の画像を、プリフェッチ（`prefetch`）として裏で取得する
+/// `api/v1/custom_emojis`の応答を読んだあと、自分のサーバーの絵文字の画像を、プリフェッチ（`prefetch`）としてバックグラウンドで取得する
 /// （docs/animated-custom-emoji.mdの「自分のサーバーの絵文字のプリフェッチ」）。
-/// 初めて起動したあと、絵文字ピッカーを初めて流すときから、枠を空けないため。
+/// 初回起動後、絵文字ピッカーを初めてスクロールするときから枠が空かないようにするため。
 ///
 /// 取得するのは、元の画像がAにない絵文字のうち、次のもの。
 /// - 絵文字ピッカーのサムネイルがないもの。取得した画像からサムネイルを作る。
-/// - サムネイルはあるが、必須でない用途の空き容量が足りるもの。足りないときは、持たずに捨てる元の画像を応答を読むたびに取得し直さないよう、取得しない。
-/// 元の画像は、必須でない用途の空きが、残りの取得量の見積もりに足りるときだけAとして持ち、足りなければサムネイルを作ったあと捨てる。
+/// - サムネイルはあるが、必須でない用途の空き容量が足りるもの。足りないときは、保持せず破棄する元画像を応答の読み込みのたびに再取得しないよう、取得しない。
+/// 元画像は、必須でない用途の空きが残りの取得量の見積もりに足りるときだけAとして保持し、足りなければサムネイルを作ったあと破棄する。
 public struct EmojiPrefetch: Sendable {
-    /// 取得する前に見積もる、画像1つの大きさ。fedibird.comの絵文字の元の画像の、150個の抜き取りの平均（約20KB）。取得したあとは、取得した画像の平均を使う。
+    /// 取得前に見積もる、画像1つのサイズ。fedibird.comの絵文字の元画像の、150個サンプリングした平均（約20KB）。取得後は、取得した画像の平均を使う。
     static let estimatedImageSize = 20 * 1_024
 
-    /// プリフェッチを送れない（回線、低データモード、レート制限）。残りは取得せずに終える。送らなかった分は、その絵文字を描くときに取得する。
+    /// プリフェッチを送信できない（回線、低データモード、レート制限）。残りは取得せずに終了する。送らなかった分は、その絵文字を描画するときに取得する。
     public struct NotAllowed: Error, Sendable {
         public init() {}
     }
 
-    /// この画像はプリフェッチしない（前に読めなかった、再読み込みを待っている）。数えずに次へ進む。
+    /// この画像はプリフェッチしない（前回読み込めなかった、再読み込み待ち）。カウントせずに次へ進む。
     public struct Skipped: Error, Sendable {
         public init() {}
     }
 
-    /// 終えたときの数。
+    /// 完了時の件数。
     public struct Result: Equatable, Sendable {
         public var fetched = 0
         public var keptOriginals = 0
         public var failed = 0
-        /// 送れずに、残りを取得せずに終えたか。
+        /// 送信できずに残りを取得せず終了したか。
         public var stopped = false
     }
 
@@ -39,9 +39,9 @@ public struct EmojiPrefetch: Sendable {
     private let logger = SciaLog.logger(category: "emoji")
 
     /// - Parameters:
-    ///   - fetch: プリフェッチとして取得する。送れなければ`NotAllowed`か`AutomaticRequestsPaused`を、この画像をプリフェッチしないなら`Skipped`を投げる。
+    ///   - fetch: プリフェッチとして取得する。送信できなければ`NotAllowed`か`AutomaticRequestsPaused`を、この画像をプリフェッチしないなら`Skipped`を投げる。
     ///   - hasThumbnail: 絵文字ピッカーのサムネイルがあるか。
-    ///   - makeThumbnail: 取得した画像から、サムネイルを作って足す。
+    ///   - makeThumbnail: 取得した画像からサムネイルを作成して追加する。
     public init(
         files: EmojiImageFiles,
         fetch: @escaping @Sendable (URL) async throws -> Data,
@@ -54,7 +54,7 @@ public struct EmojiPrefetch: Sendable {
         self.makeThumbnail = makeThumbnail
     }
 
-    /// `urls`（絵文字ピッカーで描く画像のURL）を取得する。止められたら（`Task.isCancelled`）、途中で終える。
+    /// `urls`（絵文字ピッカーで描画する画像のURL）を取得する。キャンセルされたら（`Task.isCancelled`）、途中で終了する。
     public func run(_ urls: [URL]) async -> Result {
         var withoutThumbnail: [URL] = []
         var withThumbnail: [URL] = []
@@ -73,7 +73,7 @@ public struct EmojiPrefetch: Sendable {
         func remaining(_ count: Int) -> Int {
             count * (result.fetched > 0 ? fetchedBytes / result.fetched : Self.estimatedImageSize)
         }
-        // 空白を防ぐサムネイルのない分を先に取得する。
+        // 空白を防ぐため、サムネイルのないものを先に取得する。
         var keepsOriginals = await files.hasRoom(for: remaining(withoutThumbnail.count + withThumbnail.count), rereading: true)
         var queue = withoutThumbnail + (keepsOriginals ? withThumbnail : [])
         var index = 0
@@ -107,7 +107,7 @@ public struct EmojiPrefetch: Sendable {
                     if try await files.storeListed(data, named: url.lastPathComponent, for: url, remaining: remaining(queue.count - index + 1)) {
                         result.keptOriginals += 1
                     } else {
-                        // 足りなくなったら、それ以降の元の画像は持たない。サムネイルがあって、元の画像のためだけに取得するものは取得しない。
+                        // 足りなくなったら、それ以降の元画像は保持しない。サムネイルがあって元画像のためだけに取得するものは取得しない。
                         keepsOriginals = false
                         let rest = queue[index...].filter { !hasThumbnail($0) }
                         queue = Array(queue[..<index]) + rest
@@ -121,13 +121,13 @@ public struct EmojiPrefetch: Sendable {
         return result
     }
 
-    /// 同時に取得する数。1つずつでは、fedibird.comの6000個ほどを取得し終えるまで、1つの往復の長さの6000倍かかるため。
+    /// 同時に取得する数。1つずつでは、fedibird.comの6000個ほどを取得し終えるまで1往復の所要時間の6000倍かかるため。
     static let concurrentFetches = 4
 
-    /// `urls`を同時に取得し、結果を`urls`の順に返す。`urls`に同じURLは入れない。
-    /// 子のタスクは、結果を`Result`にまとめてから組にして返す。`do { return (key, .success(try await …)) } catch { return (key, .failure(error)) }`の形で返すと、
-    /// Swift 6.4.2の最適化したビルドでは、成功したときに組の1つ目が書き込まれない（swiftlang/swift#92698）。
-    /// 並びの番号を1つ目にしていたとき、取得した画像がどれも先頭のURLの結果になり、先頭のURLの画像として別の絵文字の画像を端末に置いていた。
+    /// `urls`を同時に取得し、結果を`urls`の順に返す。`urls`に同じURLは含めない。
+    /// 子タスクは、結果を`Result`にまとめてからタプルにして返す。`do { return (key, .success(try await …)) } catch { return (key, .failure(error)) }`の形で返すと、
+    /// Swift 6.4.2の最適化ビルドでは、成功時にタプルの1つ目が書き込まれない（swiftlang/swift#92698）。
+    /// インデックスを1つ目にしていたとき、取得した画像がどれも先頭URLの結果になり、先頭URLの画像として別の絵文字の画像を端末に保存していた。
     /// 1つ目が書き込まれなくても別のURLの結果にならないよう、結果は取得したURLで引く。
     private func fetchAll(_ urls: [URL]) async -> [Swift.Result<Data, any Error>] {
         await withTaskGroup(of: (URL, Swift.Result<Data, any Error>).self) { group in

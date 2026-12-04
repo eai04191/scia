@@ -10,11 +10,11 @@ public struct BannerLuminance: Equatable, Sendable {
         self.rows = rows
     }
 
-    /// 縦横比が`frameAspect`（高さ÷幅）の枠に、縦横比を保って枠を埋めるように置いた画像の、枠に見えている範囲の明るさを測る。
-    /// 切り落とした部分の明るさが混ざると、見えている部分と違う色の文字を選ぶため。描けない画像ならnil。
+    /// アスペクト比が`frameAspect`（高さ÷幅）の領域にAspect Fillで配置した画像について、領域内に見えている範囲の明るさを測る。
+    /// 切り落とした部分の明るさが混ざると、見えている部分と違う色の文字を選んでしまうため。描画できない画像ならnil。
     public init?(image: CGImage, frameAspect: Double, rowCount: Int = 32, columnCount: Int = 8) {
         let size = CGSize(width: image.width, height: image.height)
-        // CGImageの切り抜きは、左上を原点とする画素の範囲で指定する。`visibleRect`と同じ。
+        // CGImageの切り抜きは、左上を原点とするピクセル座標範囲で指定する。`visibleRect`と同じ。
         let visible = ProfileBannerLayout.visibleRect(ofImageSized: size, inFrameWithAspect: frameAspect)
             .integral
             .intersection(CGRect(origin: .zero, size: size))
@@ -22,7 +22,7 @@ public struct BannerLuminance: Equatable, Sendable {
         self.init(image: cropped, rowCount: rowCount, columnCount: columnCount)
     }
 
-    /// 画像を縦`rowCount`行、横`columnCount`列に縮めて、行ごとの相対輝度を測る。描けない画像ならnil。
+    /// 画像を縦`rowCount`行、横`columnCount`列に縮小して、行ごとの相対輝度を測る。描画できない画像ならnil。
     public init?(image: CGImage, rowCount: Int = 32, columnCount: Int = 8) {
         guard rowCount > 0, columnCount > 0,
               let space = CGColorSpace(name: CGColorSpace.sRGB),
@@ -36,7 +36,7 @@ public struct BannerLuminance: Equatable, Sendable {
                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
               )
         else { return nil }
-        // 透過した部分は、ヘッダー画像の下地と同じく白の上に置いたものとして測る。
+        // 透過した部分は、ヘッダー画像の背景と同じく白の上に置いたものとして測る。
         context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: columnCount, height: rowCount))
         context.interpolationQuality = .high
@@ -53,8 +53,8 @@ public struct BannerLuminance: Equatable, Sendable {
         }
     }
 
-    /// 画面の帯の下に見える明るさ。帯の位置は、ヘッダー画像の上端からの距離（下向きが正）で、ヘッダー画像の高さと同じ単位で渡す。
-    /// 上端より上は、伸ばす部品が上端を境に画像を折り返してぼかして描くため、折り返した先の行を見る。画像の高さより遠い部分は、下端の行を見る。
+    /// バー領域の下に見える明るさ。バーの位置は、ヘッダー画像の上端からの距離（下向きが正）で、ヘッダー画像の高さと同じ単位で渡す。
+    /// 上端より上は、引き伸ばし用のビューが上端を境に画像を折り返してぼかして描くため、折り返した先の行を参照する。画像の高さより遠い部分は、下端の行を参照する。
     public func luminance(underBandFrom top: Double, to bottom: Double, bannerHeight: Double) -> Double? {
         guard !rows.isEmpty, bannerHeight > 0, bottom > top else { return nil }
         let sampleCount = 8
@@ -84,7 +84,7 @@ public enum StatusBarTextTone: Equatable, Sendable {
     /// 黒い文字。
     case dark
 
-    /// 地の相対輝度から、白と黒のうち、地とのコントラスト比（WCAG 2.1）が大きいほうを選ぶ。
+    /// 背景の相対輝度から、白と黒のうち、背景とのコントラスト比（WCAG 2.1）が大きいほうを選ぶ。
     /// 白とのコントラスト比は1.05/(L+0.05)、黒とは(L+0.05)/0.05で、相対輝度が約0.18のときに等しくなる。
     public init(backgroundLuminance luminance: Double) {
         let againstWhite = 1.05 / (luminance + 0.05)

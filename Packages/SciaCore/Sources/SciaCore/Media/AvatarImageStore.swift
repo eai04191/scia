@@ -3,29 +3,29 @@ import ImageIO
 import MemoryCache
 import os
 
-/// アバターの画像を読み込み、メモリに持つ。`Image`は描く側の画像の型で、iOSでは`UIImage`にする。
+/// アバターの画像を読み込み、メモリに保持する。`Image`は描画側の画像の型で、iOSでは`UIImage`にする。
 ///
-/// 絵文字と違って、スクロールし続けるとアカウントの数だけ増えるため、上限のあるキャッシュに入れる。
-/// 描画のたびにメインスレッドで展開しないよう、表示する大きさまで縮めて展開したものを持つ。
+/// 絵文字と違って、スクロールし続けるとアカウント数だけ増えるため、上限付きのキャッシュに入れる。
+/// 描画のたびにメインスレッドでデコードしないよう、表示サイズまで縮小してデコードしたものを保持する。
 @MainActor
 public final class AvatarImageStore<Image: AnyObject & Sendable> {
     public typealias Fetch = @Sendable (URL) async throws -> Data
 
-    /// アニメーションするアバターで、展開するコマ数の上限。これより長いものは動かさず、先頭のコマで止める。
-    /// 1コマ120ピクセル四方で60KBほどのため、上限まで展開しても1つ数MBに収まる。
+    /// アニメーションするアバターで、展開するフレーム数の上限。これより長いものはアニメーションさせず、先頭のフレームで止める。
+    /// 1フレーム120ピクセル四方で60KBほどのため、上限まで展開しても1つ数MBに収まる。
     public nonisolated static var maxFrameCount: Int { 100 }
 
     private let fetch: Fetch
     private let maker: PlatformImageMaker<Image>
-    /// 120ピクセル四方の止まった画像なら500枚ほど入る大きさ。何をいつ捨てるかはdocs/image-loading.mdの「メモリに持つ画像」に従う。
+    /// 120ピクセル四方の静止画なら500枚ほど入るサイズ。何をいつ破棄するかはdocs/image-loading.mdの「メモリに持つ画像」に従う。
     private var cache = MemoryCache<AvatarImageKey, Image>(totalCostLimit: 32 * 1_024 * 1_024)
     private var inFlight: [AvatarImageKey: Task<Decoded, any Error>] = [:]
-    /// 読めなかった画像。先読みと新着の挿入前の待ちでは再読み込みせず、読めないアバターのために通信を増やしたり挿入を遅らせたりしない。
-    /// 行に描くときは、間隔をおいてから再読み込みする。読めたら忘れる。
+    /// 読み込めなかった画像。プリフェッチと新着挿入前の待ちでは再読み込みせず、読み込めないアバターのために通信を増やしたり挿入を遅らせたりしない。
+    /// 行に描画するときは、間隔をおいてから再読み込みする。読み込めたら記録をクリアする。
     private var retry: RetrySchedule
     private var listeners: [Listener] = []
     private let logger = SciaLog.logger(category: "avatar")
-    /// 読み込みを待つ期限の時計。テストでは手で進める時計に替える。
+    /// 読み込みのタイムアウトを測る時計。テストでは手動で進められる時計に差し替える。
     public let clock: any Clock<Duration>
 
     public init(
@@ -51,7 +51,7 @@ public final class AvatarImageStore<Image: AnyObject & Sendable> {
         let onLoad: @MainActor (AvatarImageKey) -> Void
     }
 
-    /// 使っていないアバターをすべて手放す。描いているアバターは残す。メモリ警告を受けたときに呼ぶ（docs/image-loading.mdの「メモリに持つ画像」）。
+    /// 使用していないアバターをすべて解放する。描画中のアバターは残す。メモリ警告を受けたときに呼ぶ（docs/image-loading.mdの「メモリに持つ画像」）。
     public func releaseUnusedMemory() {
         cache.releaseUnused()
     }
@@ -60,8 +60,8 @@ public final class AvatarImageStore<Image: AnyObject & Sendable> {
         cache.value(forKey: key)
     }
 
-    /// 読み込み済みなら画像を返す。まだなら読み込みを始めてnilを返し、届いたら`addListener(owner:onLoad:)`で知らせる。
-    /// 文字に差し込むアバターのように、届いたときに再描画する側が画像を受け取れない場合に使う。
+    /// 読み込み済みなら画像を返す。まだなら読み込みを開始してnilを返し、完了したら`addListener(owner:onLoad:)`で通知する。
+    /// テキスト内に差し込むアバターなど、読み込み完了時に再描画する側が直接画像を受け取れない場合に使う。
     public func requestImage(for key: AvatarImageKey) -> Image? {
         if let image = cachedImage(for: key) {
             return image
@@ -72,15 +72,15 @@ public final class AvatarImageStore<Image: AnyObject & Sendable> {
         return nil
     }
 
-    /// 行を出す前に読み込みを始める。読み込み済みと、前に読めなかった画像は読まない。
+    /// 行を表示する前に読み込みを開始する。読み込み済みと、前回読み込めなかった画像は読まない。
     public func prefetch(_ keys: some Sequence<AvatarImageKey>) {
         for key in keys where cachedImage(for: key) == nil && !retry.hasFailed(key.url) {
             Task { _ = try? await image(for: key) }
         }
     }
 
-    /// 画像を読み込み終える（読めなかった場合も含む）か、`timeout`が過ぎるまで待つ。まだ読み込んでいなければ読み込みを始める。
-    /// 前に読めなかった画像は、再読み込みせず待たない。`timeout`で戻っても、読み込みは止めずにキャッシュへ入れる。
+    /// 画像を読み込み終える（失敗した場合も含む）か、`timeout`が経過するまで待つ。まだ読み込んでいなければ読み込みを開始する。
+    /// 前回読み込めなかった画像は、再読み込みせず待たない。`timeout`で戻っても、読み込みは中断せずキャッシュへ入れる。
     public func load(_ keys: Set<AvatarImageKey>, within timeout: Duration) async {
         let missing = keys.filter { cachedImage(for: $0) == nil && !retry.hasFailed($0.url) }
         guard !missing.isEmpty, timeout > .zero else { return }
@@ -88,8 +88,8 @@ public final class AvatarImageStore<Image: AnyObject & Sendable> {
         // 待つ処理が動き出すまでに遅れても、呼ばれた時点から`timeout`で戻るよう、呼ばれた時点から測る。
         let elapsed = stopwatch(on: clock)
         let loads = missing.map { key in Task { _ = try? await image(for: key) } }
-        // 読み込みのTaskの結果を待つ（`value`）と、待っている側を取り消しても読み込みが終わるまで戻らないため、
-        // 先に終わった方が続きを再開させる。
+        // 読み込みTaskの結果を直接待つ（`value`）と、待機側がキャンセルされても読み込みが終わるまで戻らないため、
+        // 先に終わったほうが続きを再開させる。
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             let resumer = Resumer(continuation)
             let timer = Task {
@@ -128,10 +128,10 @@ public final class AvatarImageStore<Image: AnyObject & Sendable> {
         listeners.append(Listener(owner: owner, onLoad: onLoad))
     }
 
-    /// 画像を読み込む。同じ画像を読み込んでいる途中なら、その結果を待つ。
-    /// 呼び出し側のタスクを取り消しても、読み込みは止めずにキャッシュへ入れる。同じアカウントの投稿が続けて並ぶことが多いため。
-    /// 前に読めなかった画像は、再読み込みしてよくなるまで`ImageLoadDeferred`を投げる。
-    /// - Parameter retriesNow: 使う人が自分で見に行った操作（投稿のメニューを開くなど）で、間隔を待たずに再読み込みする。
+    /// 画像を読み込む。同じ画像を読み込み中なら、その結果を待つ。
+    /// 呼び出し側のタスクをキャンセルしても、読み込みは止めずにキャッシュへ入れる。同じアカウントの投稿が続けて並ぶことが多いため。
+    /// 前回読み込めなかった画像は、再読み込み可能になるまで`ImageLoadDeferred`を投げる。
+    /// - Parameter retriesNow: ユーザー自身の操作（投稿メニューを開くなど）により、待機間隔を待たずに再読み込みする。
     public func image(for key: AvatarImageKey, retriesNow: Bool = false) async throws -> Image {
         if let image = cachedImage(for: key) {
             return image
@@ -144,7 +144,7 @@ public final class AvatarImageStore<Image: AnyObject & Sendable> {
         }
         let fetch = fetch
         let maker = maker
-        // 行に描いたときの読み込みは自動の通信として送り、止められている間は送らない（docs/network.md）。
+        // 行に描画するための読み込みは自動通信として送り、停止されている間は送信しない（docs/network.md）。
         let task = RequestPurpose.$current.withValue(retriesNow ? .action : .display) {
             Task<Decoded, any Error> {
                 let data = try await fetch(key.url)
@@ -154,8 +154,8 @@ public final class AvatarImageStore<Image: AnyObject & Sendable> {
                 return decoded
             }
         }
-        // 待ち合わせた呼び出しにも、読めたかを記録してから結果を返す。記録する前に返すと、待ち合わせた側が再読み込みしてよくなるまでの長さを聞いて、
-        // まだ失敗を記録していない0を受け取り、描いている間の再読み込みをやめてしまうため。
+        // 待ち合わせた呼び出しにも、成否を記録してから結果を返す。記録する前に返すと、待ち合わせた側が再読み込み可能になるまでの待機時間を問い合わせて、
+        // まだ失敗を記録していない0を受け取り、描画中の再読み込みをやめてしまうため。
         let settled = Task<Decoded, any Error> { @MainActor in
             defer { inFlight[key] = nil }
             do {
@@ -177,7 +177,7 @@ public final class AvatarImageStore<Image: AnyObject & Sendable> {
         return try await settled.value.image
     }
 
-    /// 行に描くアバターを読み込む。待てば直る失敗なら、`isWanted`の間、見えていれば再読み込みしてよくなった時刻に再読み込みする（`RetrySchedule.loadWhileShown`）。
+    /// 行に描画するアバターを読み込む。待てば回復する失敗なら、`isWanted`の間、表示中であれば再読み込み可能になった時刻に再読み込みする（`RetrySchedule.loadWhileShown`）。
     public func shownImage(for key: AvatarImageKey, while isWanted: @MainActor () -> Bool, visible isVisible: @MainActor () -> Bool) async -> Image? {
         await RetrySchedule.loadWhileShown(
             clock: clock, isWanted: isWanted, isVisible: isVisible, recheck: { retry.hiddenRecheckInterval }, delay: { retry.delayUntilAutomaticLoad(of: key.url) }
@@ -188,8 +188,8 @@ public final class AvatarImageStore<Image: AnyObject & Sendable> {
 
     public struct DecodeError: Error {}
 
-    /// `maxPixelSize`まで縮めて展開する。`animates`なら、GIF・APNG・WebPのコマを、それぞれの表示時間に合わせて並べる。
-    /// 展開は`ImageDecoder.run`の専用のキューで行う。
+    /// `maxPixelSize`まで縮小してデコードする。`animates`がtrueなら、GIF・APNG・WebPのフレームをそれぞれの表示時間に合わせて並べる。
+    /// デコードは`ImageDecoder.run`の専用キューで行う。
     @concurrent
     private static func decode(_ data: Data, maxPixelSize: Int, animates: Bool, maker: PlatformImageMaker<Image>) async -> Decoded? {
         await ImageDecoder.run { decodeOnDecodeQueue(data, maxPixelSize: maxPixelSize, animates: animates, maker: maker) }
@@ -197,14 +197,14 @@ public final class AvatarImageStore<Image: AnyObject & Sendable> {
 
     private nonisolated static func decodeOnDecodeQueue(_ data: Data, maxPixelSize: Int, animates: Bool, maker: PlatformImageMaker<Image>) -> Decoded? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        // HDRの画像はHDRのまま展開し、描く明るさは画面ごとのtraitで決める。`MediaImageStore`と同じ。
+        // HDR画像はHDRのまま展開し、描画時の明るさは画面ごとのtraitで決める。`MediaImageStore`と同じ。
         let frame = { (index: Int) in ImageDecoder.thumbnail(of: source, at: index, maxPixelSize: maxPixelSize, dynamicRange: .high) }
         let still = { (index: Int) in frame(index).map { Decoded(image: maker.still($0), cost: PlatformImageMaker<Image>.cost(of: $0)) } }
         let count = CGImageSourceGetCount(source)
         guard animates, count > 1, count <= maxFrameCount else {
             return still(0)
         }
-        // 描く側の動く画像はコマを均等な間隔で流すため、表示時間の最大公約数を1コマの長さにして、長いコマを繰り返して並べる。
+        // 描画側のアニメーション画像はフレームを均等な間隔で流すため、表示時間の最大公約数を1フレームの長さにして、長いフレームを繰り返して並べる。
         let centiseconds = (0..<count).map { index in
             let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any] ?? [:]
             return max(Int((AnimatedImage.frameDuration(properties) * 100).rounded()), 1)
@@ -223,8 +223,8 @@ public final class AvatarImageStore<Image: AnyObject & Sendable> {
         return maker.animated(frames, TimeInterval(centiseconds.reduce(0, +)) / 100).map { Decoded(image: $0, cost: cost) }
     }
 
-    /// 表示時間を揃えるためにコマを繰り返したあとの、並べるコマ数の上限。同じ画像を指すため、メモリは増えない。
-    /// これより多くなる組み合わせ（表示時間が細かく不揃いなもの）は、動かさずに先頭のコマで止める。
+    /// 表示時間を揃えるためにフレームを繰り返したあとの、総フレーム数の上限。同じ画像を指すため、メモリは増えない。
+    /// これより多くなる組み合わせ（表示時間が細かく不揃いなもの）は、アニメーションさせずに先頭のフレームで止める。
     public nonisolated static var maxExpandedFrameCount: Int { 1_000 }
 
     private nonisolated static func gcd(_ a: Int, _ b: Int) -> Int {
@@ -232,11 +232,11 @@ public final class AvatarImageStore<Image: AnyObject & Sendable> {
     }
 }
 
-/// アバターを読み込んで持つときの区別。同じURLでも、縮める大きさと動かすかごとに分けて持つ。
+/// アバターを読み込んでキャッシュする際のキー。同じURLでも、縮小サイズとアニメーションの有無ごとに分けて保持する。
 public struct AvatarImageKey: Hashable, Sendable {
     public let url: URL
     public let maxPixelSize: Int
-    /// コマを全部展開するか。オフなら先頭のコマだけにする。
+    /// 全フレームを展開するか。falseなら先頭のフレームのみにする。
     public let animates: Bool
 
     public init(url: URL, maxPixelSize: Int, animates: Bool) {

@@ -16,11 +16,11 @@ final class ZoomingImageView: UIScrollView, UIScrollViewDelegate {
 
     private let imageView = DynamicRangeFollowingImageView()
     var onSingleTap: (() -> Void)?
-    /// ダブルタップして拡大するときと、戻すときの時間。UIScrollViewの`animated`の拡大は時間を変えられないため、自前で動かす。
+    /// ダブルタップして拡大するときと、戻すときの時間。UIScrollViewの`animated`の拡大は時間を変えられないため、自前でアニメーションする。
     var doubleTapZoomDuration: TimeInterval = 0.2
-    /// ダブルタップの拡大か縮小か、等倍へ縮める動きが動いている。
+    /// ダブルタップによる拡大・縮小、または等倍へ縮めるアニメーションが実行中か。
     private var isAnimatingZoom = false
-    /// 拡大や縮小の動きを始めた回数。途中で次の動きを始めたら、前の動きの完了のコールバックを捨てる。
+    /// 拡大・縮小アニメーションの開始世代。途中で次のアニメーションを始めたら、古い完了コールバックを無視するために使う。
     private var zoomAnimationGeneration = 0
     /// 拡大や縮小の動きが終わるのを待っている処理。
     private var actionsAfterZoom: [@MainActor () -> Void] = []
@@ -109,7 +109,7 @@ final class ZoomingImageView: UIScrollView, UIScrollViewDelegate {
     /// 枠を動かし始めたときの、前の画像の枠。重ねたビューの親の座標。
     private var resizeStartFrame: CGRect = .zero
 
-    /// 枠を動かしている途中なら、画像のビューを見せ、重ねたビューを薄くして外す。止めた位置から新しい枠へ1コマで跳ばないよう、薄くして入れ替える。
+    /// 枠を動かしている途中なら、画像のビューを見せ、重ねたビューをフェードアウトして外す。止めた位置から新しいフレームへ1フレームで跳ばないよう、フェードアウトさせて切り替える。
     private func cancelResize() {
         guard let overlay = resizeOverlay else { return }
         resizeOverlay = nil
@@ -162,8 +162,8 @@ final class ZoomingImageView: UIScrollView, UIScrollViewDelegate {
         return UIImage(cgImage: frame, scale: CGFloat(animation.frameWidth) / image.size.width, orientation: .up)
     }
 
-    /// 元の画像が届いて、等倍の大きさが初めて分かったときに設定する。開いたときの倍率のままなら、画面に収めた大きさから等倍へ、`duration`秒かけて縮める。
-    /// 一度に縮めると、画面幅いっぱいの画像が1コマで小さくなる。`duration`が0なら、動かさずに縮める。拡大していれば、見ている大きさを変えない。
+    /// 元の画像が届いて、等倍のサイズが初めて分かったときに設定する。開いたときの倍率のままなら、画面に収めたサイズから等倍へ、`duration`秒かけて縮小する。
+    /// 一度に縮小すると、画面幅いっぱいの画像が1フレームで小さくなってしまう。`duration`が0なら、アニメーションなしで縮小する。拡大していれば、見ているサイズを変えない。
     func setNaturalSize(_ size: CGSize, duration: TimeInterval) {
         let wasAtRest = isAtRest
         naturalSize = size
@@ -178,15 +178,15 @@ final class ZoomingImageView: UIScrollView, UIScrollViewDelegate {
         animateZoom(duration: duration) { $0.setZoomScale($0.minimumZoomScale, animated: false) }
     }
 
-    /// 画像を描いている枠の、いま見えている位置。自身の座標。等倍へ縮めている途中は、動いている途中の枠を返す。
+    /// 画像を描画しているフレームの、いま見えている位置。自身の座標。等倍へ縮小している途中は、アニメーション中のフレームを返す。
     var presentedImageFrame: CGRect? {
         guard imageView.image != nil else { return nil }
         if let overlay = resizeOverlay, let container = overlay.superview {
-            // 動きを足した直後のコマでは、まだ見えている値がなく、行き先の値しか読めないため、動き始めの枠を返す。
+            // アニメーションを追加した直後のフレームでは、まだpresentationLayerの値がなく目標値しか読めないため、開始時のフレームを返す。
             return convert(overlay.layer.presentation()?.frame ?? resizeStartFrame, from: container)
         }
         guard let image = imageView.layer.presentation(), let scroll = layer.presentation() else { return imageView.frame }
-        // 自身の座標は境界の原点（スクロールの位置）からの位置なので、見えている原点に合わせて直す。
+        // 自身の座標はboundsの原点（スクロール位置）基準なので、現在表示されている原点に合わせて補正する。
         return image.frame.offsetBy(dx: bounds.minX - scroll.bounds.minX, dy: bounds.minY - scroll.bounds.minY)
     }
 
@@ -387,7 +387,7 @@ final class ZoomingImageView: UIScrollView, UIScrollViewDelegate {
         UIView.animate(springDuration: duration ?? doubleTapZoomDuration, bounce: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
             changes(self)
         } completion: { [weak self] _ in
-            // 並べ直しで倍率を置き直すと、動きは途中で打ち切られ、終えていないことを示す完了のコールバックが届く。それでも最後に始めた動きなら、動いていないとみなす。
+            // レイアウト再計算でzoomScaleを再設定すると、アニメーションは途中で打ち切られ、未完了を示す完了コールバックが届く。それでも最後に始めたアニメーションなら、停止したとみなす。
             // 動いているままにすると、動きの終わりを待つ処理がいつまでも行われない。
             guard let self, generation == self.zoomAnimationGeneration, self.isAnimatingZoom else { return }
             self.isAnimatingZoom = false

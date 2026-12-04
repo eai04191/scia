@@ -1,47 +1,47 @@
 public import CoreGraphics
 
-/// 「外観」の「投稿」と「外観」の「通知」で項目を触っている間に、プレビューのどこを示すか。
+/// 「外観」の「投稿」および「通知」で項目を操作している間、プレビューのどの箇所をハイライトするか。
 public enum AppearanceHighlight: Equatable, Sendable {
-    /// 部品そのもの。大きさや文字、内側の余白の項目。
+    /// パーツそのもの。サイズやフォント、内側余白の項目に使う。
     case part(AppearancePreviewPart)
-    /// 候補のうち、見本のどこかで先に見つかった部品。行数を0にして消える部品のように、ないときは囲んでいる部品を示す。
-    /// 候補は見本全体で順に探す。行ごとに試すと、上の行にある後ろの候補が、下の行にある先の候補より先に選ばれるため。
+    /// 候補のうち、プレビュー全体で最初に見つかったパーツ。行数0で非表示になるパーツのように、存在しない場合は外側のパーツを示す。
+    /// 候補はプレビュー全体に対して順番に探索する。行単位で試すと、上の行にある後方の候補が、下の行にある優先候補より先に選ばれてしまうため。
     case firstPart([AppearancePreviewPart])
-    /// 上の部品と下の部品のあいだ。どちらも、候補のうち先に見つかったものを使う。
-    /// `absent`の部品がある行は使わない。本文のない投稿だけの余白を、本文のある投稿で示さないため。
+    /// 上のパーツと下のパーツの間隔。上下それぞれ候補の先に見つかったものを使う。
+    /// `absent`のパーツを含む行は対象外にする（本文のない投稿専用の余白を、本文のある投稿上で示さないため）。
     case verticalGap(above: [AppearancePreviewPart], below: [AppearancePreviewPart], absent: [AppearancePreviewPart] = [])
-    /// 左の部品と右の部品のあいだ。
+    /// 左のパーツと右のパーツの間隔。
     case horizontalGap(leading: [AppearancePreviewPart], trailing: [AppearancePreviewPart])
-    /// 候補を順に試し、見本のどこかで示せた最初のもの。名前の表記によって出ない部品のあいだを、出ないときは行全体で示すのに使う。
+    /// 候補を順に試し、プレビュー上で示せた最初のもの。表示設定によって存在しないパーツ間の余白を、非表示時は行全体で示す用途などに使う。
     indirect case firstOf([AppearanceHighlight])
-    /// 1つの行の中で、候補のうち示せるもののすべて。字形や絵文字のように、いくつもの部品が読む項目に使う。
+    /// 1行の中で、候補のうち表示可能なものすべて。字形や絵文字のように複数のパーツが参照する項目に使う。
     indirect case union([AppearanceHighlight])
 
-    /// 余白が0でも見えるよう、あいだを示す帯をこれより細くしない。
+    /// 余白が0でも視認できるよう、間隔を示すハイライト領域の最小幅を下回らないようにする。
     public static let minimumGapThickness: CGFloat = 2
 
-    /// 数値の項目が見本で効く場所。テキストの項目はテキストの宣言から、ほかは描画が値を当てた場所（`AppearanceSource.places`）から求める。見本で示せない項目はnil。
+    /// 数値項目がプレビュー上で反映される箇所。テキスト項目はテキストの宣言から、それ以外は描画時に値を適用した箇所（`AppearanceSource.places`）から求める。プレビュー上で示せない項目はnil。
     @MainActor
     public init?(_ item: AppearanceValue) {
         guard let highlight = AppearanceTexts.highlight(of: item) ?? Self.recorded(.value(item.id)) else { return nil }
         self = highlight
     }
 
-    /// 選んで決める項目が見本で効く場所。描画が値を当てた場所から求める。見本で示せない項目はnil。
+    /// 選択項目がプレビュー上で反映される箇所。描画時に値を適用した箇所から求める。プレビュー上で示せない項目はnil。
     @MainActor
     public init?(_ choice: AppearanceChoice) {
         guard let highlight = Self.recorded(.choice(choice)) else { return nil }
         self = highlight
     }
 
-    /// 値を当てた場所が2つ以上あれば、行の中のそのすべてを示す。
+    /// 値を適用した箇所が2つ以上ある場合、行内のそれらすべてを示す。
     @MainActor
     private static func recorded(_ item: AppearanceItem) -> AppearanceHighlight? {
         guard let places = recordedPlaces[item], let first = places.first else { return nil }
         return places.count == 1 ? first : .union(places)
     }
 
-    /// 行を組むときに作る読む型をすべて既定の値で作り、項目ごとに値を当てた場所を集める。
+    /// 行の構成時に生成する設定型をすべて既定値で初期化し、項目ごとに値を適用した箇所を収集する。
     @MainActor
     private static let recordedPlaces: [AppearanceItem: [AppearanceHighlight]] = {
         let source = AppearanceSource.defaults()
@@ -53,7 +53,7 @@ public enum AppearanceHighlight: Equatable, Sendable {
         return source.places
     }()
 
-    /// プレビューの行を上から順に見て、示せる最初の行と、その行の座標での枠を返す。
+    /// プレビューの各行を上から順に走査し、ハイライト可能な最初の行と、その行座標系での矩形群を返す。
     public func locate(in rows: [AppearancePreviewFrames]) -> (row: Int, rects: [CGRect], style: Style)? {
         if case .firstOf(let candidates) = self {
             return candidates.lazy.compactMap { $0.locate(in: rows) }.first
@@ -61,8 +61,8 @@ public enum AppearanceHighlight: Equatable, Sendable {
         if case .firstPart(let parts) = self {
             return parts.lazy.compactMap { AppearanceHighlight.part($0).locate(in: rows) }.first
         }
-        // 並びの先の場所（じかに読む部品が値を当てる場所）が見つかる行を選び、その行の中のほかの場所も一緒に示す。
-        // 行ごとに試すと、従って読む部品（光と同じ色で描くアクションバーなど）だけが出ている上の行を選び、じかに読む部品を示せないため。
+        // 配列内の優先箇所（直接参照するパーツが値を適用する箇所）が存在する行を選び、その行内の他の箇所も合わせて示す。
+        // 行ごとに評価すると、他を参照して読むパーツ（光と同色で描画するアクションバーなど）だけがある上の行が選ばれ、直接参照するパーツを示せなくなるため。
         if case .union(let members) = self {
             for (index, member) in members.enumerated() {
                 guard let anchor = member.locate(in: rows) else { continue }
@@ -79,13 +79,13 @@ public enum AppearanceHighlight: Equatable, Sendable {
         return nil
     }
 
-    /// 示す場所の描き方。
+    /// ハイライトの描画スタイル。
     public enum Style {
-        /// 部品の少し外側に枠を引き、中の部品を隠さない。部品の大きさや文字を変える項目に使う。
+        /// パーツの少し外側に枠線を描き、内部を隠さない。パーツのサイズや文字を変更する項目に使う。
         case enclose
-        /// その場所を塗る。gapや余白のように、塗る場所に部品がない項目に使う。
+        /// 領域を塗りつぶす。gapや余白など、対象箇所にパーツが存在しない項目に使う。
         case fill
-        /// その場所に斜線の網をかける。レイアウトのコンテナの間隔に使う。
+        /// 領域に斜線パターンを描画する。レイアウトコンテナの間隔に使う。
         case hatch
     }
 
@@ -117,7 +117,7 @@ public enum AppearanceHighlight: Equatable, Sendable {
         }
     }
 
-    /// 枠の内側の余白の帯。上下左右の4つ。
+    /// 枠の内側にある上下左右4辺の余白領域。
     public static func paddingBands(of rect: CGRect, padding: CGFloat) -> [CGRect] {
         let side = min(padding, rect.width / 2)
         let edge = min(padding, rect.height / 2)
@@ -129,7 +129,7 @@ public enum AppearanceHighlight: Equatable, Sendable {
         ]
     }
 
-    /// 枠のradiusが効く、四隅の正方形。
+    /// 枠のradiusが適用される四隅の正方形領域。
     public static func cornerSquares(of rect: CGRect, radius: CGFloat) -> [CGRect] {
         let side = min(radius, rect.width / 2, rect.height / 2)
         return [
@@ -140,8 +140,8 @@ public enum AppearanceHighlight: Equatable, Sendable {
         ]
     }
 
-    /// 並んだ枠のうち、隣り合うもののあいだの帯。サムネイル同士や選択肢同士のgapを示すのに使う。
-    /// 右か下にある枠のうち、いちばん近いものだけを隣とみなす。
+    /// 並んだ枠のうち、隣接するもの同士の間隔領域。サムネイル間や選択肢間のgapを示すのに使う。
+    /// 右または下にある枠のうち、最も近いものだけを隣接とみなす。
     public static func gaps(between frames: [CGRect]) -> [CGRect] {
         var gaps: [CGRect] = []
         for frame in frames {
@@ -165,7 +165,7 @@ public enum AppearanceHighlight: Equatable, Sendable {
         return gaps
     }
 
-    /// `start`から`end`までの帯。細すぎるときは、真ん中を中心に`minimumGapThickness`まで広げる。
+    /// `start`から`end`までの領域。細すぎる場合は中心を基準に`minimumGapThickness`まで広げる。
     private static func band(from start: CGFloat, to end: CGFloat, make: (CGFloat, CGFloat) -> CGRect) -> CGRect {
         let thickness = end - start
         guard thickness < minimumGapThickness else { return make(start, thickness) }

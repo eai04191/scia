@@ -277,7 +277,7 @@ extension FeedTimelineController {
             height: withImage ? 225 : 0,
             blurhash: withImage ? CatalogFixtures.blurhash : nil
         )
-        // 取り直しで届くのと同じく、カードの付いた同じ版の投稿として渡す。
+        // 取り直しで届くのと同じく、カードの付いた同じバージョンの投稿として渡す。
         let carded = Status(
             id: dummy.id,
             createdAt: dummy.createdAt,
@@ -296,7 +296,7 @@ extension FeedTimelineController {
         }
     }
 
-    /// Xの投稿へのリンクだけのダミーの投稿を流し、`dummyLinkCardDelay`のあとに、fxtwitterに頼まずに4枚の画像付きで、ほかの投稿を引用したXの投稿を届ける。
+    /// Xの投稿へのリンクだけのダミーの投稿を流し、`dummyLinkCardDelay`のあとに、fxtwitterへ通信せずに4枚の画像付きで、ほかの投稿を引用したXの投稿を届ける。
     /// リンクカードからカードに替わるときの動きを、何度でも同じ条件で確かめるため。カードは、チューニングで出すようにしているときだけ出る。
     private func streamDummyXPost() {
         let avatar = model.debugStore.statuses.first?.account.avatar ?? client.credential.instance
@@ -385,7 +385,7 @@ extension FeedTimelineController {
 
     /// ストリーミングで届いたのと同じ経路で、ダミーの新着を少しずつ流す。
     ///
-    /// ダミーはサーバーにない投稿なので、見れば手元では既読になるが、サーバーに保存する既読位置には使わない。
+    /// ダミーはサーバーにない投稿なので、見ればローカルでは既読になるが、サーバーに保存する既読位置には使わない。
     /// IDはMastodonと同じく時刻から作るため、後から届く本物の投稿はダミーより新しく並び、補完もダミー以降を読む。
     private func streamDummyArrivals(count: Int) {
         let avatar = model.debugStore.statuses.first?.account.avatar ?? client.credential.instance

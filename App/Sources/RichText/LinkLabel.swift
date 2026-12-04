@@ -19,7 +19,7 @@ final class LinkLabel: EmojiLabel {
         }
     }
     /// 切った本文の最後の行の末尾の扱い（docs/text-container.mdの「文字のコンテナ」）。
-    /// 行数で切ると、ラベルの切り方（`lineBreakMode`）で最後の行の末尾に“…”が付く。「切る」と「ぼかす」では“…”を付けない切り方にする。
+    /// 行数で切ると、ラベルの省略設定（`lineBreakMode`）で最後の行の末尾に“…”が付く。「切る」と「ぼかす」では“…”を付けない設定にする。
     /// 「ぼかす」は、“…”を付けずに最後の行の文字の末尾を薄くする（docs/text-container.mdの「文字のコンテナ」）。「続きを読む」では、“…”はボタンの下に隠れる。
     var truncationEnding = LayoutTextEnding.readMore {
         didSet {
@@ -76,7 +76,7 @@ final class LinkLabel: EmojiLabel {
         return lineLimit(forWidth: width) > 0
     }
 
-    /// 「続きを読む」の枠。ラベルの座標で返す。切っていなければnil。「外観」の「投稿」のプレビューで示すのに使う。
+    /// 「続きを読む」のフレーム。ラベルの座標系で返す。切っていなければnil。「外観」の「投稿」のプレビューで示すのに使う。
     var readMoreFrame: CGRect? {
         guard let readMoreButton, !readMoreButton.isHidden else { return nil }
         return readMoreButton.frame
@@ -163,7 +163,7 @@ final class LinkLabel: EmojiLabel {
         return button
     }
 
-    /// 見えている最後の行の枠とベースライン。ラベルの座標で返す。
+    /// 見えている最後の行のフレームとベースライン。ラベルの座標系で返す。
     private func lastLine(in layout: TextLayout) -> (frame: CGRect, baseline: CGFloat)? {
         var result: (frame: CGRect, baseline: CGFloat)?
         layout.layoutManager.enumerateTextLayoutFragments(from: layout.layoutManager.documentRange.location, options: [.ensuresLayout]) { fragment in
@@ -179,7 +179,7 @@ final class LinkLabel: EmojiLabel {
     }
 
     /// 切っていれば、描いた文字のうち、最後の行の「続きを読む」の手前を薄くし、ボタンの下を消す。
-    /// ラベルの層を覆う`mask`で薄くすると、ボタンも隠れるため、描いた文字だけを消す。
+    /// ラベルのレイヤーを覆う`mask`で薄くすると、ボタンも隠れるため、描いた文字だけを消す。
     override func drawText(in rect: CGRect) {
         super.drawText(in: rect)
         guard let fade = readMoreFade, let context = UIGraphicsGetCurrentContext(),
@@ -193,7 +193,7 @@ final class LinkLabel: EmojiLabel {
     }
 
     /// 読み上げで、「続きを読む」を選択する操作。切って「続きを読む」を出していなければnil。
-    /// - Parameter partTitle: 本文のほかの文字の部品の名前。本文ならnil。
+    /// - Parameter partTitle: 本文のほかの文字のパーツの名前。本文ならnil。
     func readMoreAccessibilityAction(partTitle: String?) -> UIAccessibilityCustomAction? {
         guard !isHidden, isTruncatedByLength, truncationEnding == .readMore else { return nil }
         return UIAccessibilityCustomAction(name: partTitle.map(PostTexts.readMore(of:)) ?? PostTexts.readMore) { [weak self] _ in
@@ -229,7 +229,7 @@ extension EmojiLabel {
         return attributedText.attribute(.linkDestination, at: index, effectiveRange: nil) as? RichText.LinkDestination
     }
 
-    /// ラベルの座標`point`にあるリンクの、文字が描かれる枠。行をまたぐリンクは行ごとの枠になる。リンクでなければ空。
+    /// ラベルの座標`point`にあるリンクの、文字が描かれるフレーム。行をまたぐリンクは行ごとのフレームになる。リンクでなければ空。
     func linkFrames(at point: CGPoint) -> [CGRect] {
         guard let attributedText, let index = characterIndex(at: point) else { return [] }
         var range = NSRange()
@@ -251,7 +251,7 @@ extension EmojiLabel {
 
 /// 切った本文の最後の行の末尾に重ねる「続きを読む」。ヒット領域は、文字の周りに少し広げる。
 /// 読み上げでは、本文の要素の操作で広げるので、要素にしない。
-/// スクロールビューは標準では`UIControl`の上で始まったタッチをスクロールに切り替えないため、載せるスクロールビューは`touchesShouldCancel(in:)`でこの部品にtrueを返す。
+/// スクロールビューは標準では`UIControl`の上で始まったタッチをスクロールに切り替えないため、載せるスクロールビューは`touchesShouldCancel(in:)`でこのボタンにtrueを返す。
 final class ReadMoreButton: UIControl {
     static let title = PostTexts.readMore
     private let label = UILabel()
@@ -301,7 +301,7 @@ final class ReadMoreButton: UIControl {
     }
 }
 
-/// `LinkHitArea`のコンテキストメニューを出す。コントロール自身を委譲先にすると、組み込まれたメニューの処理と混ざるため、別のものにする。
+/// `LinkHitArea`のコンテキストメニューを出す。コントロール自身をデリゲートにすると、組み込まれたメニューの処理と混ざるため、別オブジェクトに分離する。
 @MainActor
 private final class LinkMenuInteraction: NSObject, UIContextMenuInteractionDelegate {
     private weak var hitArea: LinkHitArea?
@@ -350,7 +350,7 @@ enum LinkMenuGroups {
     }
 }
 
-/// 本文のリンクのメニューを出す画面。ラベルはレスポンダーチェーンをさかのぼって、いちばん近いものに知らせる。
+/// 本文のリンクのメニューを出す画面。ラベルはレスポンダーチェーンをさかのぼって、最も近いホストに通知する。
 @MainActor
 protocol LinkMenuHost: AnyObject {
     /// メニューを出した。メニューの元になった行が動かないよう、閉じるまでタイムラインの更新を溜めておく。
@@ -363,9 +363,9 @@ protocol LinkMenuHost: AnyObject {
     func showNotice(_ notice: Notice)
     /// ユーザーのメニューの「ハンドルをコピー」「ユーザー名をコピー」「サーバーをコピー」を選んだ。
     func showHandleCopiedNotice(_ part: UserHandlePart)
-    /// ユーザーのメニューのメンションとハンドルをコピーを組むもの。nilなら2つの項目を出さない。
+    /// ユーザーのメニューのメンションとハンドルをコピーを組むハンドラー。nilなら2つの項目を出さない。
     var userMenuActions: UserMenuActions? { get }
-    /// ハッシュタグのメニューの、自分の状態を読んで変える項目を組むもの。nilなら、それらの項目を出さない。
+    /// ハッシュタグのメニューの、自分の状態を読んで変える項目を組むハンドラー。nilなら、それらの項目を出さない。
     var hashtagMenuActions: HashtagMenuActions? { get }
     /// 開く項目を選んだ。`browser`は選んだ項目と開く場所の設定から決めた、実際に開く場所。
     func openURL(_ url: URL, in browser: LinkBrowser)
@@ -381,9 +381,9 @@ protocol LinkMenuHost: AnyObject {
     func menuIcon(ofOtherAccount account: OtherAccount) -> UIImage?
 }
 
-/// `LinkLabel`の上に重ねる、リンクの上だけを当たりにする部品。リンクの外では当たりにならず、選択はラベルの後ろのセルへ渡る。
-/// スクロールビューは標準では`UIControl`の上で始まったタッチをスクロールに切り替えないため、載せるスクロールビューは`touchesShouldCancel(in:)`でこの部品にtrueを返す。
-/// リンクの上の長押しは、セルの後ろのコレクションビューに渡らず投稿のメニューにならないため、この部品でリンクのメニューを出す。
+/// `LinkLabel`の上に重ねる、リンクの上だけをヒット対象にするコントロール。リンクの外ではヒット対象にならず、選択はラベルの後ろのセルへ渡る。
+/// スクロールビューは標準では`UIControl`の上で始まったタッチをスクロールに切り替えないため、載せるスクロールビューは`touchesShouldCancel(in:)`でこのボタンにtrueを返す。
+/// リンクの上の長押しは、セルの後ろのコレクションビューに渡らず投稿のメニューにならないため、このコントロールでリンクのメニューを出す。
 /// メニューは、コントロールに組み込まれたメニュー（`isContextMenuInteractionEnabled`）ではなく、別に付けた`UIContextMenuInteraction`で出す。
 /// 組み込まれたメニューでは、長押しで開いてもハプティクスが出ないため。
 final class LinkHitArea: UIControl {
@@ -484,10 +484,10 @@ final class LinkHitArea: UIControl {
         animator.addCompletion { host?.linkMenuDidHide() }
     }
 
-    /// 選択したリンクの文字だけを浮かせる。部品はラベルと同じ大きさで透明なため、そのままでは本文の全体が浮く。
+    /// 選択したリンクの文字だけを浮かせる。このコントロールはラベルと同じ大きさで透明なため、そのままでは本文の全体が浮く。
     /// ラベルそのものを渡すと、UIKitがメニューを出している間ラベルを隠し、浮かせたリンクのほかの本文が消えるため、ラベルのスナップショットを浮かせる。
-    /// スナップショットは、リンクの文字の枠でちょうど切り抜く。UIKitが浮かせるプレビューはリンクの枠より余白の分広く、切り抜かないと隣の文字までプレビューに入り、元の本文と二重に見えるため。
-    /// スナップショットは画面に置かないので、開き始めの約3コマは本文に残ったリンクと浮かせたプレビューが二重に見え、閉じた直後の約3コマはリンクの両隣の文字が欠ける。
+    /// スナップショットは、リンクの文字のフレームでちょうど切り抜く。UIKitが浮かせるプレビューはリンクのフレームより余白の分広く、切り抜かないと隣の文字までプレビューに入り、元の本文と二重に見えるため。
+    /// スナップショットは画面に置かないので、開き始めの約3フレームは本文に残ったリンクと浮かせたプレビューが二重に見え、閉じた直後の約3フレームはリンクの両隣の文字が欠ける。
     /// リンクだけを撮ったスナップショットをリンクの真上に置き、ラベルからリンクの部分を抜いてそのビューを浮かせると、開閉の両端はずれなくなる。
     /// ただ、メニューを出す前に指を動かして取りやめると、UIKitは置いたビューを隠したまま縮めて戻し、プレビューにも中身を描かないので、約0.4秒リンクの場所が空白になる。
     /// 公開APIでは取りやめの間にビューを見せ直せないため、取りやめでも文字が見えたままのこちらを選んだ。
@@ -502,11 +502,11 @@ final class LinkHitArea: UIControl {
         frames.forEach { path.append(UIBezierPath(rect: $0)) }
         mask.path = path.cgPath
         linkOnly.layer.mask = mask
-        // UIKitは、浮かせるプレビュー（リンクの枠）の中央をtargetの中央に置く。ラベルの中央を渡すと、プレビューがリンクの位置からずれて出る。
+        // UIKitは、浮かせるプレビュー（リンクのフレーム）の中央をtargetの中央に置く。ラベルの中央を渡すと、プレビューがリンクの位置からずれて出る。
         let linkBounds = frames.reduce(CGRect.null) { $0.union($1) }
         let target = UIPreviewTarget(container: label, center: CGPoint(x: linkBounds.midX, y: linkBounds.midY))
         let parameters = UIPreviewParameters(textLineRects: frames.map { NSValue(cgRect: $0) })
-        // 既定の下地のままだと、色付きのカードの黒い文字がダークモードの黒い背景に載って読めない。文字が載っている背景の色を敷く。
+        // 既定の背景のままだと、色付きのカードの黒い文字がダークモードの黒い背景に載って読めない。文字が載っている背景の色を敷く。
         if let backdrop = label.nearestOpaqueBackgroundColor {
             parameters.backgroundColor = backdrop
         }
@@ -568,7 +568,7 @@ final class LinkHitArea: UIControl {
         return menu.built(groups: groups ?? settings.hashtagMenuLayout.groups)
     }
 
-    /// コピーと開くは、メニューを出した画面に頼む。共有のシートは、選択したリンクから出す。
+    /// コピーと開くは、メニューを出した画面に委譲する。共有のシートは、選択したリンクから出す。
     private func urlHandlers(at point: CGPoint, linkBrowser: LinkBrowser) -> URLMenuHandlers {
         URLMenuHandlers(
             linkBrowser: linkBrowser,

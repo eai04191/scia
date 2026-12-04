@@ -1,16 +1,16 @@
 import SwiftSyntax
 
-/// 処理を始める呼び出し（`Task { }`、`Task<Value, Failure>.detached { }`、SwiftUIの`.task { }`など）
+/// タスクを開始する呼び出し（`Task { }`、`Task<Value, Failure>.detached { }`、SwiftUIの`.task { }`など）
 struct TaskStart {
     enum Kind: Equatable {
-        /// `Task`の初期化と、`Task`の型の関数。名前は`detached`、`immediate`など。`Task { }`と`Task(...) { }`はnil
+        /// `Task`のイニシャライザや型メソッドの呼び出し。メソッド名は`detached`、`immediate`など。`Task { }`と`Task(...) { }`はnil
         case task(String?)
         /// SwiftUIの`.task`
         case modifier
     }
 
     static let taskFunctions: Set = ["init", "detached", "immediate", "immediateDetached"]
-    /// 目的を名乗る入口を用意していない関数
+    /// 通信の目的を指定する引数を持たない関数
     static let unnamedFunctions: Set = ["init", "detached", "immediateDetached"]
 
     let kind: Kind
@@ -35,7 +35,7 @@ struct TaskStart {
         self.call = call
     }
 
-    /// 最初の引数が、`.action`のように`.`で始まる、ラベルのない値か
+    /// 最初の引数が`.action`のように`.`で始まるラベルなしの値か
     var namesPurpose: Bool {
         guard let first = call.arguments.first, first.label == nil else { return false }
         return first.expression.isLeadingDotMember
@@ -46,7 +46,7 @@ struct TaskStart {
         call.arguments.count == 1 && call.arguments.first.map { $0.label == nil && $0.expression.leadingDotMemberName == "withoutRequests" } == true
     }
 
-    /// 引数がなく、閉包が`{ @MainActor in`で始まるか
+    /// 引数がなく、クロージャが`{ @MainActor in`で始まるか
     var hopsToMainActor: Bool {
         guard call.arguments.isEmpty, let closure = call.trailingClosure else { return false }
         return closure.signature?.attributes.contains { attribute in
@@ -56,7 +56,7 @@ struct TaskStart {
 }
 
 private extension ExprSyntax {
-    /// `Task`か`Task<Value, Failure>`か（`_Concurrency.Task`のような修飾も含む）
+    /// `Task`または`Task<Value, Failure>`か（`_Concurrency.Task`のようなモジュール修飾も含む）
     var isTaskType: Bool {
         if isStandardType("Task") { return true }
         if let specialized = self.as(GenericSpecializationExprSyntax.self) { return specialized.expression.isTaskType }
@@ -69,7 +69,7 @@ extension SourceFileSyntax {
         all(FunctionCallExprSyntax.self).compactMap(TaskStart.init)
     }
 
-    /// `Task.detached`のように、目的を名乗る入口のない関数に触れる式。呼び出さずに関数として取り出してから呼ぶ書き方も含む
+    /// `Task.detached`のように、目的を指定できない関数を参照する式。直接呼び出さずに関数として取り出す書き方も含む
     var unnamedTaskFunctions: [MemberAccessExprSyntax] {
         all(MemberAccessExprSyntax.self).filter { member in
             guard let base = member.base, base.isTaskType else { return false }

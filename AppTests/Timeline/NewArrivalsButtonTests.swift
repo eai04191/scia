@@ -4,7 +4,7 @@ import Testing
 import UIKit
 @testable import Scia
 
-/// 新着ボタンの出し入れ。`isHidden`は動かないため、不透明度で出し入れし、消え終えてから隠す。
+/// 新着ボタンの表示・非表示の切り替え。`isHidden`はアニメーションしないため、不透明度でフェードし、消え終えてから非表示にする。
 @Suite(.scratch, .failureState)
 @MainActor
 struct NewArrivalsButtonTests {
@@ -12,7 +12,7 @@ struct NewArrivalsButtonTests {
         try #require(harness.viewController.view.subviews.compactMap { $0 as? UIButton }.first { $0.accessibilityLabel?.hasSuffix("の新着") == true })
     }
 
-    /// 出すときは、見えるようにして、不透明度を上げる向きにする。
+    /// 表示するときは、`isHidden`を解除して不透明度を1にする。
     @Test func showsWhenThereAreArrivals() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -25,7 +25,7 @@ struct NewArrivalsButtonTests {
         #expect(button.isUserInteractionEnabled)
     }
 
-    /// 消すときは、すぐには隠さず、薄くする向きにする。すぐ隠すと1コマで消えるため。隠すのは薄くし終えてから。
+    /// 非表示にするときは、すぐには`isHidden`にせず、不透明度を0にフェードアウトする。すぐに隠すと1フレームで消えてしまうため、フェードアウト完了後に非表示にする。
     @Test func staysVisibleWhileFadingOut() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -39,8 +39,8 @@ struct NewArrivalsButtonTests {
         #expect(!button.isUserInteractionEnabled)
     }
 
-    /// 件数の桁が変わるときは、待っている並べ直しを済ませてから入れ替える。その並べ直しで既読が進み、中から新しい件数で呼ばれたら、
-    /// 外の古い件数で上書きしない。
+    /// 件数の桁数が変わるときは、保留中のレイアウトを完了させてから更新する。そのレイアウト中に既読が進んで内部から新しい件数で呼ばれた場合、
+    /// 外部からの古い件数で上書きしない。
     @Test func keepsCountSetDuringPendingLayout() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -58,7 +58,7 @@ struct NewArrivalsButtonTests {
     }
 }
 
-/// 次に並べたときに一度だけ`action`を呼ぶ。並べ直しの中で既読が進むところに見立てる。
+/// 次のレイアウト時に一度だけ`action`を呼ぶ。レイアウト中に既読が進む状況を模擬する。
 private final class LayoutReporter: UIView {
     private var action: (() -> Void)?
 

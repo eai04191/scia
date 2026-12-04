@@ -3,10 +3,10 @@ import SafariServices
 import UIKit
 
 /// 開発用。指を受けるビューの範囲を、受けるビューごとに色を変えて、すべての画面の上に重ねて出す。
-/// ビューの枠をなぞらず、画面を区切った点ごとに、UIKitが指を配るのと同じ順でウィンドウの`hitTest`を呼んで調べる。
-/// `point(inside:)`や`hitTest`を上書きして範囲を広げたり狭めたりした部品も、実際に指を受ける範囲で出る。
-/// `hitTest`はモデルの層の位置で判定するので、アニメーションの途中は、画面で動いている位置ではなく行き先の位置に出る。
-/// SwiftUIの部品の中は、ボタンがUIKitのビューではないため、`UIHostingController`のビュー1つの範囲として出る。
+/// ビューのフレームをなぞらず、画面を区切った点ごとに、UIKitがタッチイベントを配送するのと同じ順でウィンドウの`hitTest`を呼んで調べる。
+/// `point(inside:)`や`hitTest`を上書きして範囲を広げたり狭めたりしたビューも、実際に指を受ける範囲で出る。
+/// `hitTest`はモデルレイヤーの位置で判定するので、アニメーションの途中は、画面で動いている位置ではなく行き先の位置に出る。
+/// SwiftUIのコンポーネント内は、ボタンがUIKitのビューではないため、`UIHostingController`のビュー1つの範囲として出る。
 /// 親のビューに付けたジェスチャーは、指を受けた子のビューの範囲に含めて出し、どのジェスチャーが勝つかは出さない。
 /// 別のプロセスが描くもの（写真のピッカー、システムのメニュー）は調べられない。
 /// アプリ内のSafari（SFSafariViewController）の上のタッチは、アプリの`hitTest`を通らずにSafariへ届く。Safariのビューの範囲で、`hitTest`がSafariの中のビューか、Safariより奥のビューを返したときは、Safariのビューが受けるものとして出す。
@@ -46,7 +46,7 @@ private final class HitAreaWindow: UIWindow {
     private static let step: CGFloat = 4
     /// 縁を細かく調べるビューの、短い辺の長さ（pt）。これ以上のビューは、区画（`HitGrid`）の角と中心で見つかる。
     private static let smallViewSize: CGFloat = 32
-    /// 枠の中をすべて調べる、`hitTest`を上書きしたビューの、画面に占める広さの割合の上限。
+    /// フレーム内をすべて調べる、`hitTest`を上書きしたビューの画面占有率の上限。
     private static let detailedAreaRatio: CGFloat = 0.25
     /// 1フレームで調べるのに使ってよい時間の、フレームの間隔に対する割合。画面のすべてを調べるのは1フレームに収まらないため、フレームに分けて調べ、調べ終えたら再描画する。
     /// タイムラインの画面では、すべてを調べるのにシミュレーターで合わせて1秒ほどかかる。1フレームで済ませると、表示している間の操作が止まる。
@@ -112,7 +112,7 @@ private final class HitAreaWindow: UIWindow {
     }
 
     /// 前と同じ結果なら再描画しない。再描画するたびに画面が動いたことになり、`Tools/run sim`が画面が止まるのを待ち続けるため。
-    /// 点ごとに受けるビューが同じでも、ビューが点の間で動いたときや、画面の大きさと倍率が変わったときは再描画する。境目を枠の縁で描くため。
+    /// 点ごとに受けるビューが同じでも、ビューが点の間で動いたときや、画面の大きさと倍率が変わったときは再描画する。境目をフレームの境界で描くため。
     private func show(_ grid: HitGrid) {
         let map = HitAreaMap(views: grid.views, columns: grid.columns, rows: grid.rows, step: Self.step, in: self, windows: targetWindows())
         let scale = traitCollection.displayScale
@@ -144,7 +144,7 @@ private final class HitAreaWindow: UIWindow {
     }
 
     /// 区画の角と中心だけでは見落とすおそれがあり、細かく調べる点。
-    /// アプリのコードで`hitTest`か`point(inside:)`を上書きしたビューは、枠の中の一部だけで受けることがあるので（本文のうちリンクの文字の上だけで受ける`LinkHitArea`など）、枠の中をすべて調べる。
+    /// アプリのコードで`hitTest`か`point(inside:)`を上書きしたビューは、フレーム内の一部だけで受けることがあるので（本文のうちリンクの文字の上だけで受ける`LinkHitArea`など）、フレーム内をすべて調べる。
     /// ただし、画面の大部分を覆うものは除く。通知のチップを重ねる`NoticeOverlay`のように、画面全体を覆って子のビューにだけ指を通すものまで含めると、画面のすべての点を調べることになるため。子のビューは別に調べる。
     /// そのほかの指を受けそうな小さなビュー（コントロール、ジェスチャーの付いたビュー）は、区画より小さなボタンを見落とさないよう、縁を調べる。
     /// 大きなビューの縁まで含めると、タイムラインの画面では、ほぼすべての区画を細かく調べることになり、角と中心で見つかるため外す。
@@ -189,7 +189,7 @@ private final class HitAreaWindow: UIWindow {
     /// 型ごとにキャッシュした、アプリのコードで`hitTest`か`point(inside:)`を上書きしているか。
     private var overrides: [ObjectIdentifier: Bool] = [:]
 
-    /// アプリのコードで上書きしているか。UIKitの部品（`UIScrollView`や`UIControl`など）も上書きしているが、枠の中をすべて受けるので含めない。
+    /// アプリのコードで上書きしているか。UIKitのコンポーネント（`UIScrollView`や`UIControl`など）も上書きしているが、フレーム内をすべて受けるので含めない。
     /// アプリのコードと同じイメージにある型をさかのぼり、最初にほかのイメージにある親の型と、実装を比べる。
     fileprivate func overridesHitTesting(_ viewClass: AnyClass) -> Bool {
         let key = ObjectIdentifier(viewClass)
@@ -208,7 +208,7 @@ private final class HitAreaWindow: UIWindow {
         return result
     }
 
-    /// 指を配る順（手前のウィンドウから）に並べた、このシーンのウィンドウ。同じ高さでは、あとに並ぶものが手前にある。
+    /// タッチイベントを配送する順（手前のウィンドウから）に並べた、このシーンのウィンドウ。同じ高さでは、あとに並ぶものが手前にある。
     private func targetWindows() -> [UIWindow] {
         guard let scene = windowScene else { return [] }
         let candidates = scene.windows.enumerated().filter { $0.element !== self && !$0.element.isHidden }
@@ -298,14 +298,14 @@ private struct HitAreaSignature: Equatable {
 
 /// 調べた点の結果から、画面の画素ごとに受けるビューを決める。
 /// 4ptおきの点の結果をそのまま塗ると、境目が4ptのグリッドに丸められ、ビューの縁から最大4ptずれる。
-/// まわりの点と受けるビューが違う点の中だけは、画素ごとに、まわりの点で受けたビューのうち、その画素を枠の中に含むものから、一番手前に描かれるものを選ぶ。
-/// `hitTest`はビューの枠と親の枠の中で受けるので、そうしたビューの範囲の縁は枠の縁と一致する。
-/// アプリのコードで`hitTest`か`point(inside:)`を上書きしたビューは、枠の一部だけで受けることがあるため、枠では決めず、点の結果のまま塗る。そうしたビューの範囲の縁は、グリッドに丸められたまま最大4ptずれる。
+/// まわりの点と受けるビューが違う点の中だけは、画素ごとに、まわりの点で受けたビューのうち、その画素をフレーム内に含むものから、一番手前に描かれるものを選ぶ。
+/// `hitTest`はビューのフレームと親のフレーム内で受けるので、そうしたビューの範囲の境界はフレームの境界と一致する。
+/// アプリのコードで`hitTest`か`point(inside:)`を上書きしたビューは、フレームの一部だけで受けることがあるため、フレームでは決めず、点の結果のまま塗る。そうしたビューの範囲の縁は、グリッドに丸められたまま最大4ptずれる。
 @MainActor
 private struct HitAreaMap {
     /// 点の結果に出てきたビュー。`owners`はこの番号で持つ。
     let distinct: [UIView]
-    /// 各ビューが受けうる範囲（ビューの枠と、すべての親の枠の重なり）。枠で決めないビューは`nil`。
+    /// 各ビューが受けうる範囲（ビューのフレームと、すべての親のフレームの重なり）。フレームで決めないビューは`nil`。
     let frames: [CGRect]
     private let regions: [CGRect?]
     /// 手前に描かれるものほど大きい番号。
@@ -510,7 +510,7 @@ private struct HitAreaRaster: Sendable {
         index < 0 ? -1 : paintOrder[Int(index)]
     }
 
-    /// 画素を含むビューのうち一番手前のもの。枠で決めないビューは、その画素の点で受けたときだけ含むとする。どれも含まなければ、その画素の点の結果にする。
+    /// 画素を含むビューのうち一番手前のもの。フレームで決めないビューは、その画素の点で受けたときだけ含むとする。どれも含まなければ、その画素の点の結果にする。
     private func owner(at point: CGPoint, own: Int32, candidates: [Int32]) -> Int32 {
         for candidate in candidates where candidate >= 0 {
             if let region = regions[Int(candidate)] {

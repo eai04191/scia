@@ -1,37 +1,37 @@
-/// 「外観」の「投稿」「外観」の「通知」「外観」の「引用」の、部品が表示するテキスト。決まりはdocs/appearance.mdの「テキスト」にある。
-/// 部品はテキストごとに、名前、既定の大きさと太さ、入りうる絵文字を宣言するだけにし、項目（大きさ、太さ、絵文字の倍率、カスタム絵文字の倍率、
-/// カスタム絵文字を表示、カスタム絵文字のアニメーション）は宣言から作る。
+/// 「外観」の「投稿」「通知」「引用」で各コンポーネントが表示するテキスト。仕様はdocs/appearance.mdの「テキスト」にある。
+/// 各コンポーネントはテキストごとに名前、既定の大きさと太さ、入りうる絵文字の種類だけを宣言し、設定項目（大きさ、太さ、絵文字の倍率、カスタム絵文字の倍率、
+/// カスタム絵文字を表示、カスタム絵文字のアニメーション）は宣言から生成する。
 public struct AppearanceText: Sendable, Hashable, Identifiable {
     /// テキストに入りうる絵文字。
     public enum Emojis: Sendable, Hashable {
-        /// アプリが作る文字（時刻、編集済みの“*”など）。
+        /// アプリが生成するテキスト（時刻、編集済みの“*”など）。
         case none
-        /// 外部のデータの文字のうち、サーバーが絵文字の一覧を一緒に返さないもの（ハンドル、リンクカード、フィルターの名前など）。
+        /// 外部データのテキストのうち、サーバーが絵文字一覧を一緒に返さないもの（ハンドル、リンクカード、フィルター名など）。
         case unicode
-        /// サーバーが絵文字の一覧を一緒に返すもの（投稿、アカウント、投票、お知らせ）。
+        /// サーバーが絵文字一覧を一緒に返すもの（投稿、アカウント、投票、お知らせ）。
         case custom
     }
 
-    /// 保存の名前の頭。
+    /// 保存キーのプレフィックス。
     public let id: String
-    /// テキストの名前。部品が複数のテキストを持つときのセクションの見出しと、画面の外（プリセットの比較など）で項目の名前の頭に付ける。
+    /// テキストの名前。コンポーネントが複数のテキストを持つときのセクション見出しや、画面外（プリセットの比較など）で項目名の先頭に付ける。
     public let name: String
     public let emojis: Emojis
     public let size: AppearanceValue
     public let weight: AppearanceValue
     public let emojiScale: AppearanceValue?
     public let customEmojiScale: AppearanceValue?
-    /// 大きさと太さの項目を触っているときに見本で示す場所。
+    /// 大きさと太さの項目を操作しているときにプレビューでハイライトする場所。
     public let highlight: AppearanceHighlight
-    /// 絵文字の項目を触っているときに見本で示す場所。
+    /// 絵文字の項目を操作しているときにプレビューでハイライトする場所。
     public let emojiHighlight: AppearanceHighlight
     public let customEmojiHighlight: AppearanceHighlight
     /// カスタム絵文字を表示するかのスイッチを持つか。カスタム絵文字の入るテキストで、絵文字が中身そのもののもの（絵文字のリアクション）だけが持たない。
     public let hasShowsCustomEmojisSwitch: Bool
-    /// 漢字とかなが入りうるか。入らない文字（アプリが作る文字と、英数字だけのハンドル）は、漢字の字形の項目を読まない（docs/appearance.mdの「設定の画面の作り方」）。
+    /// 漢字とかなが入りうるか。入らないテキスト（アプリが生成するテキストや英数字のみのハンドル）は、漢字の字形の設定を参照しない（docs/appearance.mdの「設定の画面の作り方」）。
     public let mayContainCJK: Bool
 
-    /// - Parameter isBody: 投稿の本文。大きさを、iPhoneの文字サイズが標準のときの大きさとの差で持つ。ほかの文字は本文との差で持つ。
+    /// - Parameter isBody: 投稿の本文かどうか。本文はiPhoneの標準文字サイズとの差で持ち、ほかのテキストは本文との差で持つ。
     init(
         id: String, name: String, size: Double = 0, isBody: Bool = false, weight: TextWeight = .regular, emojis: Emojis,
         highlight: AppearanceHighlight, emojiHighlight: AppearanceHighlight? = nil, customEmojiHighlight: AppearanceHighlight? = nil, hasShowsCustomEmojisSwitch: Bool = true,
@@ -52,7 +52,7 @@ public struct AppearanceText: Sendable, Hashable, Identifiable {
             id: "text.\(id).weight", title: "太さ", range: 0...Double(TextWeight.black.rawValue), step: 1, defaultValue: Double(weight.rawValue), unit: .fontWeight,
             namedValues: AppearanceValue.NamedValues(TextWeight.allCases.map { .init(Double($0.rawValue), $0.title) }, customValueTitle: nil)
         )
-        // 0にすると書体の大きさが0ptになり、書体の標準の大きさで描かれるため、絵文字の倍率は下限を0より上にする。
+        // 0にするとフォントサイズが0ptになり、フォントの標準サイズで描画されるため、絵文字の倍率の下限は0より大きくする。
         emojiScale = emojis == .none ? nil : AppearanceValue(id: "text.\(id).emojiScale", title: "絵文字の倍率", range: 0.5...4, step: 0.1, defaultValue: 1, unit: .ratio)
         customEmojiScale = emojis == .custom ? AppearanceValue(id: "text.\(id).customEmojiScale", title: "カスタム絵文字の倍率", range: 0...4, step: 0.1, defaultValue: 1, unit: .ratio) : nil
     }
@@ -71,13 +71,13 @@ public struct AppearanceText: Sendable, Hashable, Identifiable {
     }
     public var values: [AppearanceValue] { textValues + emojiValues }
 
-    /// 画面の外で出す、項目の名前。テキストの名前を頭に付ける。
+    /// 画面外で表示する項目名。テキストの名前を先頭に付ける。
     public func qualifiedTitle(_ title: String) -> String {
         "\(name)の\(title)"
     }
 }
 
-/// 部品が持つテキストの宣言。既定は今の表示のままにし、ほかの項目を借りていた絵文字の項目は、借りていた項目の既定値（倍率1、表示、アカウント設定に従う）にする。
+/// コンポーネントが持つテキストの宣言。既定値は現在の表示のままにし、ほかの項目を流用していた絵文字項目は流用元の既定値（倍率1、表示、アカウント設定に従う）にする。
 public enum AppearanceTexts {
     // MARK: 投稿
 
@@ -85,7 +85,7 @@ public enum AppearanceTexts {
         id: "body", name: "本文", isBody: true, emojis: .custom, highlight: .part(.bodyText),
         emojiHighlight: .firstOf([.part(.unicodeEmojis), .part(.bodyText)]), customEmojiHighlight: .firstOf([.part(.customEmojis), .part(.bodyText)])
     )
-    /// 名前の行の、太字で描く部分。名前の表記によって、名前かハンドルになる。
+    /// 名前の行で太字で描画する部分。名前の表記設定によって表示名かハンドルになる。
     public static let name = AppearanceText(
         id: "name", name: "名前", weight: .semibold, emojis: .custom, highlight: .part(.namePrimary),
         emojiHighlight: .firstOf([.part(.nameUnicodeEmojis), .part(.nameRow)]), customEmojiHighlight: .firstOf([.part(.nameCustomEmojis), .part(.nameRow)])
@@ -107,7 +107,7 @@ public enum AppearanceTexts {
     /// 注意書きのボックスの注意書き。
     public static let spoiler = AppearanceText(id: "spoiler", name: "注意書き", emojis: .custom, highlight: .part(.spoilerText))
     public static let spoilerButton = AppearanceText(id: "spoilerButton", name: "開くボタン", size: -2, weight: .semibold, emojis: .none, highlight: .part(.spoilerButton))
-    /// 部品「注意書きの文字」。
+    /// コンポーネント「注意書きの文字」。
     public static let spoilerText = AppearanceText(id: "spoilerText", name: "注意書き", emojis: .custom, highlight: .part(.placedSpoilerText))
     /// フィルターの警告。フィルターの名前が入る。
     public static let filterWarning = AppearanceText(id: "filterWarning", name: "警告", emojis: .unicode, highlight: .part(.filterWarning))
@@ -120,9 +120,9 @@ public enum AppearanceTexts {
     /// 絵文字のリアクションのボタンの、絵文字と数。
     /// 絵文字がボタンの中身なので、カスタム絵文字を表示するかのスイッチは持たない。
     public static let reaction = AppearanceText(id: "reaction", name: "絵文字と数", emojis: .custom, highlight: .part(.reactionChips), hasShowsCustomEmojisSwitch: false)
-    /// 自分の投稿が自分のフィルターに一致したことを示す、本文の下の注記。フィルターの名前が入る。
     /// アクションバーの、返信、ブースト、お気に入りの件数。
     public static let actionBarCounts = AppearanceText(id: "actionBarCounts", name: "件数", emojis: .none, highlight: .firstOf([.part(.actionBarCounts), .part(.actionBar)]))
+    /// 自分の投稿が自分のフィルターに一致したことを示す、本文の下の注記。フィルターの名前が入る。
     public static let filterNote = AppearanceText(id: "filterNote", name: "注記", size: -2, emojis: .unicode, highlight: .part(.filterNote))
 
     // MARK: 引用とXの投稿のカード
@@ -158,10 +158,10 @@ public enum AppearanceTexts {
 
     public static func text(id: String) -> AppearanceText? { byID[id] }
 
-    /// 項目を作ったテキスト。テキストの項目でなければnil。
+    /// 項目を生成した元のテキスト。テキストの項目でなければnil。
     public static func text(of value: AppearanceValue) -> AppearanceText? { byValueID[value.id] }
 
-    /// テキストの項目が見本で示す場所。テキストの項目でなければnil。
+    /// テキストの項目がプレビューでハイライトする場所。テキストの項目でなければnil。
     /// 本文の大きさは、ほかのどの文字の大きさの基準でもあるので（docs/appearance.mdの「文字の大きさ」）、すべてのテキストの場所を示す。
     static func highlight(of value: AppearanceValue) -> AppearanceHighlight? {
         if value == body.size { return .union(all.map(\.highlight)) }
@@ -174,13 +174,13 @@ public enum AppearanceTexts {
     }
 }
 
-/// テキストの絵文字の設定の今の値。
+/// テキストの絵文字設定の現在値。
 public struct TextEmojiSettings: Sendable, Equatable {
-    /// カスタム絵文字の高さの、絵文字の標準の大きさ（絵文字を文字の大きさのまま描いたときの絵の高さ）に対する割合。
+    /// カスタム絵文字の高さの、標準サイズ（文字サイズそのままの絵文字グリフの高さ）に対する倍率。
     public var customScale: Double
-    /// カスタム絵文字でない絵文字の絵の高さの、標準の大きさに対する割合。
+    /// Unicode絵文字グリフの高さの、標準サイズに対する倍率。
     public var unicodeScale: Double
-    /// カスタム絵文字を出すか。出さなければ、ショートコードの文字も出さない。
+    /// カスタム絵文字を表示するか。falseの場合はショートコードのテキストも表示しない。
     public var showsCustom: Bool
     /// アニメーションするカスタム絵文字を動かすか。
     public var animatesCustom: Bool

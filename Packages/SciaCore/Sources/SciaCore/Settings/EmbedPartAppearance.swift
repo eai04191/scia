@@ -1,4 +1,4 @@
-/// 引用のレイアウトの部品ごとの、読む外観の項目（docs/appearance.mdの「設定の画面の作り方」）。「外観」の「引用」の部品の画面に並べる項目は、ここから求める。
+/// 引用レイアウトのパーツごとに参照する外観項目（docs/appearance.mdの「設定の画面の作り方」）。「外観」の「引用」のパーツ画面に並べる項目はここから求める。
 public enum QuotePartAppearance {
     public typealias C = AppearanceCatalog
     public typealias T = AppearanceTexts
@@ -53,12 +53,12 @@ public enum QuotePartAppearance {
         }
     }
 
-    /// カードの中のフィルターの警告は、投稿と同じコンポーネントで描く（docs/quote-layout.md）。
+    /// カード内のフィルター警告は、投稿と同じコンポーネントで描画する（docs/quote-layout.md）。
     public struct FilterWarning: AppearanceReads {
         public init(_ s: AppearanceSource) {}
     }
 
-    /// カードの中の注意書きは、投稿と同じコンポーネントで描く（docs/quote-layout.md）。
+    /// カード内の注意書きは、投稿と同じコンポーネントで描画する（docs/quote-layout.md）。
     public struct Spoiler: AppearanceReads {
         public init(_ s: AppearanceSource) {}
     }
@@ -70,7 +70,7 @@ public enum QuotePartAppearance {
         }
     }
 
-    /// カードの中のメディアは、並べ方のほかは、投稿のメディアと同じ形にする。「投稿と同じ」の並べ方も、投稿のメディアに従う。
+    /// カード内のメディアは配置方法以外を投稿メディアと同じ設定にする。「投稿と同じ」を選んだ場合の配置方法も投稿メディアに従う。
     public struct Media: AppearanceReads {
         public let arrangement: EmbedMediaArrangement
         public let post: PostPartAppearance.Media
@@ -79,7 +79,7 @@ public enum QuotePartAppearance {
             post = s.follow(PostPartAppearance.Media.self, as: SettingsTexts.Appearance.quoteMedia)
         }
 
-        /// カードの中で使う並べ方。
+        /// カード内で使用するメディア配置方法。
         public var resolvedArrangement: MediaArrangement {
             arrangement.resolved(post: post.arrangement)
         }
@@ -97,7 +97,7 @@ public enum QuotePartAppearance {
     }
 }
 
-/// 通知のレイアウトの部品ごとの、読む外観の項目（docs/appearance.mdの「設定の画面の作り方」）。「外観」の「通知」の部品とグループの画面に並べる項目は、ここから求める。
+/// 通知レイアウトのパーツごとに参照する外観項目（docs/appearance.mdの「設定の画面の作り方」）。「外観」の「通知」のパーツおよびグループ画面に並べる項目はここから求める。
 public enum NotificationPartAppearance {
     public typealias N = NotificationAppearanceCatalog
     public typealias T = AppearanceTexts
@@ -123,7 +123,7 @@ public enum NotificationPartAppearance {
         }
     }
 
-    /// 通知の行の、行の余白とアバターの列の幅。行の余白は通知の値で決め、アバターの列の幅は「外観」の「投稿」に従う（docs/appearance.mdの「「外観」の「通知」」）。
+    /// 通知行の余白とアバター列の幅。行余白は通知の設定値で決まり、アバター列幅は「外観」の「投稿」に従う（docs/appearance.mdの「「外観」の「通知」」）。
     public struct Row: AppearanceReads {
         public let paddingTop: Double
         public let paddingBottom: Double
@@ -184,7 +184,7 @@ public enum NotificationPartAppearance {
         }
     }
 
-    /// 注意書きは、投稿と同じコンポーネントで描き、外観は「外観」の「投稿」で決める（docs/notification-layout.md）。
+    /// 注意書きは投稿と同じコンポーネントで描画し、外観は「外観」の「投稿」で設定する（docs/notification-layout.md）。
     public struct Spoiler: AppearanceReads {
         public init(_ s: AppearanceSource) {}
     }
@@ -220,7 +220,7 @@ public enum NotificationPartAppearance {
     }
 }
 
-/// 引用のカードを組むときに読む、部品ごとの読む型。
+/// 引用カードを構成するときに参照する、パーツごとの設定型。
 @MainActor
 public struct QuoteRowAppearance {
     public typealias Q = QuotePartAppearance
@@ -231,7 +231,7 @@ public struct QuoteRowAppearance {
     public let body: Q.Body
     public let media: Q.Media
     public let translationMark: Q.TranslationMark
-    /// カードの中で、アニメーションするカスタム絵文字を動かすか。カードの名前と本文のどれかが動かすなら動かす。
+    /// カード内でアニメーションするカスタム絵文字を再生するか。カードの名前と本文のいずれかが再生設定なら再生する。
     public let animatesCustomEmojis: Bool
 
     public init(_ s: AppearanceSource) {
@@ -248,7 +248,7 @@ public struct QuoteRowAppearance {
     }
 }
 
-/// 通知の行を組むときに読む、部品ごとと分類ごとの読む型。
+/// 通知行を構成するときに参照する、パーツごと・分類ごとの設定型。
 @MainActor
 public struct NotificationRowAppearance {
     public typealias P = NotificationPartAppearance
@@ -275,13 +275,13 @@ public struct NotificationRowAppearance {
     }
 }
 
-/// 人の行（フォロー一覧などの行）の、読む外観の項目。設定の画面は持たないので、どの項目も持ち主に従って読む（docs/appearance.mdの「設定の画面の作り方」）。
-/// 行の余白とアバターの大きさは、同じ一覧に並ぶ投稿の行と揃えるため「外観」の「投稿」に従う。
+/// ユーザー行（フォロー一覧などの行）が参照する外観項目。独自の設定画面を持たないため、すべての項目を所有者の設定に従って参照する（docs/appearance.mdの「設定の画面の作り方」）。
+/// 行の余白とアバターサイズは、同じ一覧に並ぶ投稿行と揃えるため「外観」の「投稿」に従う。
 public struct AccountRowAppearance: AppearanceReads {
     public let margins: PostPartAppearance.Row
     public let avatarSize: Double
     public let avatar: AvatarAppearance
-    /// 名前の文字。
+    /// 名前のテキスト。
     public let text: TextAppearance
 
     public init(_ s: AppearanceSource) {

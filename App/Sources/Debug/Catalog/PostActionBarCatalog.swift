@@ -59,7 +59,7 @@ enum PostActionBarCatalog {
             post("既定の並び（件数なし）"),
             post("件数あり", counts: (3, 12, 45)),
             post("ブースト、お気に入り、ブックマークをした", favourited: true, reblogged: true, bookmarked: true, counts: (3, 12, 45)),
-            post("大きい件数（1万からは万の単位で縮める）", counts: (9_999, 234_567, 1_234_567)),
+            post("大きい件数（1万からは万の単位で短縮する）", counts: (9_999, 234_567, 1_234_567)),
             post("ボタンが8個で4桁の件数（小さくしても入らない件数は出さない）", items: [.status(.reply), .status(.reblog), .status(.favourite), .status(.bookmark), .status(.quote), .status(.share), .status(.copyLink), .menu], counts: (9_999, 8_888, 7_777)),
             post("件数を出さない設定", showsCounts: false, counts: (3, 12, 45)),
             post("無効な項目（薄く描く）", items: [.status(.reply), .status(.reblog), .status(.edit), .status(.delete), .menu], unavailable: [.reblog, .edit, .delete]),

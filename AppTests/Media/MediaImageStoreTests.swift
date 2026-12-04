@@ -19,8 +19,8 @@ struct MediaImageStoreTests {
         return try #require(image.pngData())
     }
 
-    /// 共有や保存で縮めて展開した画像を渡さないよう、元のファイルをバイト列のまま残す。
-    /// URLに拡張子がなかったり実際の形式と違ったりするため、拡張子は中身の形式に合わせる。
+    /// 共有や保存で縮小・デコード済みの画像を渡さないよう、元のファイルをバイト列のまま保存する。
+    /// URLに拡張子がなかったり実際の形式と異なったりするため、拡張子はデータの中身の形式に合わせる。
     @Test func keepsOriginalFileWithExtensionOfItsFormat() async throws {
         let data = try pngData()
         let files = MediaFileCache.temporary()
@@ -36,7 +36,7 @@ struct MediaImageStoreTests {
         #expect(try Data(contentsOf: file) == data)
     }
 
-    /// タイムラインのサムネイルのように元のファイルが要らない読み込みでは、ファイルを残さない。
+    /// タイムラインのサムネイルのように元ファイルが不要な読み込みでは、ファイルを保存しない。
     @Test func doesNotKeepOriginalUnlessAsked() async throws {
         let data = try pngData()
         let store = MediaImageStore(files: .temporary()) { _, _ in data }
@@ -47,7 +47,7 @@ struct MediaImageStoreTests {
         #expect(await store.hasOriginal(for: url) == false)
     }
 
-    /// 展開した画像がメモリにあっても、元のファイルが整理で消えていたら再読み込みして置き直す。共有と保存が選べなくならないようにするため。
+    /// デコード済み画像がメモリにあっても、元のファイルがキャッシュ整理で消えていたら再読み込みして保存し直す。共有や保存が選べなくなるのを防ぐため。
     @Test func refetchesWhenOriginalWasRemoved() async throws {
         let data = try pngData()
         let files = MediaFileCache.temporary()
@@ -61,7 +61,7 @@ struct MediaImageStoreTests {
         #expect(await store.hasOriginal(for: url))
     }
 
-    /// ビューアで開く画像は、元のファイルがキャッシュにあれば通信せずにそこから表示する。起動し直したあとや、メモリから追い出されたあとに開き直すときのため。
+    /// ビューアで開く画像は、元のファイルがキャッシュにあれば通信せずにキャッシュから表示する。アプリ再起動後や、メモリキャッシュから追い出された後に開き直すときのため。
     @Test func loadsOriginalFromCacheWithoutFetching() async throws {
         let data = try pngData()
         let files = MediaFileCache.temporary()
@@ -74,7 +74,7 @@ struct MediaImageStoreTests {
         #expect(image.size == CGSize(width: 8, height: 8))
     }
 
-    /// キャッシュのファイルが壊れていて展開できなければ、通信で取り直し、正しいファイルで置き直す。
+    /// キャッシュされたファイルが破損していてデコードできなければ、再ダウンロードして正しいファイルで置き換える。
     @Test func refetchesWhenCachedOriginalIsBroken() async throws {
         let data = try pngData()
         let files = MediaFileCache.temporary()
@@ -88,7 +88,7 @@ struct MediaImageStoreTests {
         #expect(try Data(contentsOf: file) == data)
     }
 
-    /// タイムラインのサムネイルのように元のファイルを残さない読み込みは、キャッシュを見ずに通信する。キャッシュはビューアで開いた元の画像のためのもの。
+    /// タイムラインのサムネイルのように元ファイルを残さない読み込みは、キャッシュを参照せずに通信する。ファイルキャッシュはビューアで開いた元画像のためのもの。
     @Test func thumbnailsDoNotReadCache() async throws {
         let data = try pngData()
         let files = MediaFileCache.temporary()
@@ -126,7 +126,7 @@ struct MediaImageStoreTests {
         #expect(store.cachedThumbnail(for: request) != nil)
     }
 
-    /// 通信の失敗では、プレビューを出しても、つながれば作れるため、間隔をおいてから作り直す。間隔の前に描いても、作り直さずにプレビューを出す。
+    /// 通信エラー時は、プレビューを表示しても接続回復後に生成できるため、バックオフ間隔をおいて再試行する。間隔経過前の再描画では、再試行せずプレビューを返す。
     @Test func videoFrameIsRetriedAfterNetworkFailure() async throws {
         let png = try pngData()
         let rangeReads = Mutex(0)
@@ -150,7 +150,7 @@ struct MediaImageStoreTests {
         #expect(store.cachedThumbnail(for: request) == nil)
     }
 
-    /// サーバーが混んでいるときの429や5xxは、待てば作れるため、プレビューを出したうえで間隔をおいてから作り直す。起動中ずっとプレビューのままにしない。
+    /// サーバー混雑時の429や5xxエラーは待てば生成できるため、プレビューを表示したうえで間隔をおいて再試行する。起動中ずっとプレビューのままにしない。
     @Test(arguments: [429, 503])
     func videoFrameIsRetriedAfterTemporaryStatus(statusCode: Int) async throws {
         let png = try pngData()
@@ -173,7 +173,7 @@ struct MediaImageStoreTests {
         #expect(rangeReads.withLock { $0 } == 2, "一時的な失敗のあとに作り直しませんでした")
     }
 
-    /// タイムラインに描くための読み込みは自動の通信として送り、止められている間は送らない。ビューアで開くときは、使う人の通信として送る。
+    /// タイムライン描画用の読み込みは自動通信（`.display`）として送信し、制限中は送信しない。ビューアで開くときはユーザー操作（`.action`）として送信する。
     @Test func loadsAreSentWithTheirOrigin() async throws {
         let png = try pngData()
         let origins = Mutex<[RequestPurpose?]>([])
@@ -188,7 +188,7 @@ struct MediaImageStoreTests {
         #expect(origins.withLock { $0 } == [.display, .action])
     }
 
-    /// プリフェッチは、展開せずにプリフェッチの置き場へ置き、メディアのキャッシュには置かない。プリフェッチの目的で送る。
+    /// プリフェッチは、デコードせずにプリフェッチ用キャッシュへ保存し、メディアキャッシュには置かない。プリフェッチ用途（`.prefetch`）として送信する。
     @Test func prefetchStoresOriginalInPrefetchCacheOnly() async throws {
         let png = try pngData()
         let files = MediaFileCache.temporary()
@@ -207,12 +207,12 @@ struct MediaImageStoreTests {
         #expect(store.cachedImage(for: url, maxPixelSize: MediaImagePixelSize.full) == nil)
         #expect(purposes.withLock { $0 } == [.prefetch])
 
-        // 置いてあれば、再読み込みしない。
+        // すでにキャッシュにあれば、再読み込みしない。
         await store.prefetchOriginal(url, purpose: .prefetch)
         #expect(purposes.withLock { $0 }.count == 1)
     }
 
-    /// ビューアで開いたら、プリフェッチしたファイルを通信せずに使い、メディアのキャッシュへ移す。
+    /// ビューアで開いたら、プリフェッチ済みファイルを通信せずに使い、メディアキャッシュへ移動する。
     @Test func viewerUsesPrefetchedOriginalAndMovesItToMediaCache() async throws {
         let png = try pngData()
         let files = MediaFileCache.temporary()
@@ -233,7 +233,7 @@ struct MediaImageStoreTests {
         #expect(await store.hasOriginal(for: url))
     }
 
-    /// サムネイルに元の画像を読んだら、プリフェッチの置き場にも置き、プリフェッチで同じファイルを再読み込みしない。
+    /// サムネイル用に元画像を読み込んだら、プリフェッチ用キャッシュにも共有し、プリフェッチで同じファイルを再読み込みしない。
     @Test func thumbnailOriginalIsSharedWithPrefetch() async throws {
         let png = try pngData()
         let prefetched = MediaFileCache.temporary()
@@ -251,7 +251,7 @@ struct MediaImageStoreTests {
         #expect(await prefetched.contains(url))
     }
 
-    /// サムネイルとして読んでいる途中なら、プリフェッチはそれを待ち、同じファイルを読まない。
+    /// サムネイルとして読み込み中なら、プリフェッチはその完了を待ち、重複してリクエストしない。
     @Test func prefetchWaitsForThumbnailOriginalInFlight() async throws {
         let png = try pngData()
         let gate = Gate()
@@ -273,7 +273,7 @@ struct MediaImageStoreTests {
         #expect(fetches.withLock { $0 } == 1)
     }
 
-    /// ぼかしている間にプリフェッチしているサムネイルは、外したあとの表示の読み込みが待ち、同じ画像を再読み込みしない。
+    /// ぼかし表示中にプリフェッチしているサムネイルは、ぼかし解除後の表示用読み込みがその完了を待ち、同じ画像を再読み込みしない。
     @Test func revealJoinsCoveredPrefetchInFlight() async throws {
         let png = try pngData()
         let gate = Gate()
@@ -297,7 +297,7 @@ struct MediaImageStoreTests {
         #expect(store.cachedThumbnail(for: MediaThumbnailRequest(url: url, maxPixelSize: 512, purpose: .display)) != nil)
     }
 
-    /// ぼかした動画の最初のコマを作れなかったら、代わりのプレビューもプリフェッチとして読む。モバイル通信に変わってOSが断っても、表示の目的に戻して読まない。
+    /// ぼかし表示の動画で最初のフレームを生成できなかったら、代替のプレビュー画像もプリフェッチ用途で読み込む。モバイル通信に切り替わってOSが拒否しても、表示用途に格上げして読み込まない。
     @Test func coveredVideoFallbackKeepsPrefetchPurpose() async throws {
         let png = try pngData()
         let purposes = Mutex<[RequestPurpose?]>([])
@@ -317,7 +317,7 @@ struct MediaImageStoreTests {
         #expect(purposes.withLock { $0 } == [.prefetch, .prefetch])
     }
 
-    /// 外して表示しようとする呼び出しが複数あり、待っていたプリフェッチをOSが断ったら、再読み込みは1回だけにする。
+    /// ぼかし解除で表示しようとする呼び出しが複数あり、待機していたプリフェッチがOSに拒否されたら、再読み込みは1回だけ行う。
     @Test func refusedPrefetchIsReadAgainOnceForManyRevealers() async throws {
         let png = try pngData()
         let gate = Gate()
@@ -349,7 +349,7 @@ struct MediaImageStoreTests {
         #expect(fetches.withLock { $0 } == 2)
     }
 
-    /// ぼかしている間のプリフェッチでも、前に読めなかった画像は読まない。
+    /// ぼかし表示中のプリフェッチでも、過去に読み込み失敗した画像はスキップする。
     @Test func coveredPrefetchSkipsImagesThatFailed() async throws {
         let clock = TestClock()
         let fetches = Mutex(0)
@@ -366,7 +366,7 @@ struct MediaImageStoreTests {
         #expect(fetches.withLock { $0 } == 1)
     }
 
-    /// 読めなかった画像は、再読み込みの間隔が過ぎるまでプリフェッチしない。
+    /// 読み込み失敗した画像は、リトライ間隔が過ぎるまでプリフェッチしない。
     @Test func prefetchSkipsImagesThatFailed() async throws {
         let fetches = Mutex(0)
         let prefetched = MediaFileCache.temporary()
@@ -383,7 +383,7 @@ struct MediaImageStoreTests {
         #expect(await prefetched.contains(url) == false)
     }
 
-    /// Wi-Fiで始めた元の画像の読み込みにモバイル通信でOSが断っても、同じURLをプレビューとして読む処理はその失敗を引き継がずに読む。
+    /// Wi-Fiで開始した元画像の読み込みがモバイル通信への切り替えでOSに拒否されても、同じURLをプレビューとして読み込む処理はその失敗を引き継がずに読み込む。
     @Test func displayLoadDoesNotJoinEnhancementRefusedOnNetwork() async throws {
         let png = try pngData()
         let enhancementStarted = Gate()
@@ -405,7 +405,7 @@ struct MediaImageStoreTests {
         _ = try await display.value
     }
 
-    /// 裏に回っても、読んだ画像を捨てない（docs/image-loading.mdの「メモリに持つ画像」）。
+    /// バックグラウンドに移行しても、読み込み済み画像を破棄しない（docs/image-loading.mdの「メモリに持つ画像」）。
     @Test func imagesSurviveEnteringTheBackground() async throws {
         let data = try pngData()
         let store = MediaImageStore(files: .temporary()) { _, _ in data }
@@ -421,7 +421,7 @@ struct MediaImageStoreTests {
         }
     }
 
-    /// メモリ警告で手放すのは、使っていない画像だけ。描いている画像は、手放したあとも同じものを返す。
+    /// メモリ警告で解放するのは未使用の画像のみ。表示中の画像は解放後も同じインスタンスを返す。
     @Test func releasingUnusedMemoryKeepsShownImages() async throws {
         let data = try pngData()
         let store = MediaImageStore(files: .temporary()) { _, _ in data }
@@ -437,7 +437,7 @@ struct MediaImageStoreTests {
     }
 }
 
-/// 読めなかった画像は、タイムラインに描いたときは間隔をおいてから再読み込みし、ビューアを開いたときはすぐ再読み込みする。
+/// 読み込みに失敗した画像は、タイムライン描画時はバックオフ間隔をおいて再読み込みし、ビューアを開いたときは即座に再読み込みする。
 @Suite(.scratch, .failureState)
 @MainActor
 struct MediaImageStoreRetryTests {

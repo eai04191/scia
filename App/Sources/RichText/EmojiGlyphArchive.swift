@@ -7,21 +7,21 @@ import UIKit
 /// メモリに持つ画像（`EmojiGlyphImageStore`）は、作るのが非同期で、上限の16MBに約1900個のうち856個しか入らないため、
 /// 速く流すとメモリにない絵文字の枠が、最初のフレームで空いていた（SE3で6000pt/秒のとき約14%）。
 ///
-/// - 小さい画像は、空き容量にかかわらず持つ。最初のフレームから粗い絵が出て、枠は空かない
-/// - 描く大きさの画像は、必須でない用途の空きが足りるときだけ持つ。持てる端末では、最初から鮮明な絵が出る
+/// - 小さい画像は、空き容量にかかわらず持つ。最初のフレームから低解像度の画像が表示され、空き枠にならない
+/// - 描画サイズの画像は、必須でない用途の空き容量が足りるときだけ持つ。保持できる端末では、最初から鮮明な画像が出る
 ///
 /// 形式は、カスタム絵文字のサムネイル（`EmojiThumbnails`）と同じく、LZ4で圧縮して1つのファイルに並べ、メモリにマップして読む。
-/// 置き場所は、描く大きさと絵ごとのフォルダー。絵文字は`scia-glyph:`のURLで引く。文字として描かれる絵文字（twemojiの「©」など）は、外観モードで色が変わるので、形だけで持ち（`scia-glyph-shape:`）、
+/// 保存先は、描画サイズと絵文字スタイルごとのフォルダー。絵文字は`scia-glyph:`のURLで引く。文字として描かれる絵文字（twemojiの「©」など）は、外観モードで色が変わるので、形だけで持ち（`scia-glyph-shape:`）、
 /// 描くときに今のモードの文字の色を付ける。モードが変わるたびに全部を作り直すと、SE3で約7〜8秒のCPUの時間がかかるため。
 final class EmojiGlyphArchive: Sendable {
-    /// 描く大きさと絵。変わったら作り直す。
+    /// 描画サイズと絵文字スタイル。変わったら作り直す。
     struct Geometry: Codable, Hashable, Sendable {
         var pointSize: CGFloat
         var width: CGFloat
         var height: CGFloat
         var scale: CGFloat
         var style: EmojiStyle
-        /// iOSの版。版が変わると絵が変わる。
+        /// iOSバージョン。バージョンが変わると絵文字のデザインが変わる。
         var systemVersion: String
 
         var pixelHeight: Int { Int((height * scale).rounded()) }
@@ -31,7 +31,7 @@ final class EmojiGlyphArchive: Sendable {
     struct Glyph {
         let image: CGImage
         let isShape: Bool
-        /// 描く大きさの画像か。小さい画像なら、メモリに描く大きさの画像を作らせる。
+        /// 描画サイズの画像か。小さい画像なら、メモリ上に描画サイズの画像を生成させる。
         let isFull: Bool
     }
 
@@ -43,7 +43,7 @@ final class EmojiGlyphArchive: Sendable {
 
     /// 小さい画像の高さのピクセル数。カスタム絵文字のサムネイルと同じ。
     static let smallPixelHeight = 32
-    /// 描く大きさの画像を作り始める前と、作った量が増えるたびに、必須でない用途の空きを読み取る間隔（バイト）。カスタム絵文字のプリフェッチと同じ。
+    /// 描画サイズの画像を作り始める前と、作成した量が増えるたびに、必須でない用途の空き容量を確認する間隔（バイト）。カスタム絵文字のプリフェッチと同じ。
     static let capacityCheckInterval = 10 * 1_024 * 1_024
 
     let directory: URL
@@ -52,10 +52,10 @@ final class EmojiGlyphArchive: Sendable {
     /// 切り替え（`use`、`loadStoredGeometry`）を1つずつ行う。並べて行うと、同じファイルを書く`EmojiThumbnails`が2つでき、
     /// それぞれが書き足す位置を持って、相手の記録を切り詰めて消すため。
     private let switching = Mutex<[Geometry: Files]>([:])
-    /// この起動で開いた大きさと絵ごとのファイル。画像を引くときに読む。`switching`は開くあいだ握るので、描くたびに待たないよう別に持つ。
+    /// この起動で開いたサイズ・スタイルごとのファイル。画像を引くときに読む。`switching`は開く間ロックするため、描画のたびに待たないよう別に持つ。
     private let openedFiles = Mutex<[Geometry: Files]>([:])
     private let logger = SciaLog.logger(category: "emoji")
-    /// どれかのプリセットが使う絵文字の種類。切り替えても、この種類の今のiOSの版のフォルダーは消さない。
+    /// いずれかのプリセットが使う絵文字スタイル。切り替えても、このスタイルの現在のiOSバージョンのフォルダーは消さない。
     /// プリセットを切り替えるたびに、消した画像を作り直さないため（docs/preset.md）。
     private let keptStyles = Mutex<Set<EmojiStyle>>([])
 
@@ -66,8 +66,8 @@ final class EmojiGlyphArchive: Sendable {
 
     private var geometryFile: URL { directory.appending(path: "geometry.json") }
 
-    /// 消さずに残す絵文字の種類を渡す。減ったら、その場で、残さなくなった種類のフォルダーを消す。
-    /// 同じ大きさと絵のまま使い続けると、`use`で消す契機が来ないため。
+    /// 消さずに残す絵文字スタイルを渡す。減ったら、その場で不要になったスタイルのフォルダーを削除する。
+    /// 同じサイズとスタイルのまま使い続けると、`use`で削除する契機が来ないため。
     func keep(styles: Set<EmojiStyle>) {
         let previous = keptStyles.withLock { kept in
             defer { kept = styles }
@@ -79,8 +79,8 @@ final class EmojiGlyphArchive: Sendable {
         }
     }
 
-    /// 絵文字ピッカーで描く大きさと絵を渡す。前に作ったときと違えば、前の画像を消して作り直す。
-    /// 起動したあと、絵文字ピッカーを開く前は、前に渡した大きさと絵で読む（`loadStoredGeometry()`）。
+    /// 絵文字ピッカーで使う描画サイズとスタイルを渡す。前回作成時と異なれば、前の画像を削除して作り直す。
+    /// 起動後、絵文字ピッカーを開く前は、前回渡したサイズとスタイルで読み込む（`loadStoredGeometry()`）。
     func use(_ geometry: Geometry) {
         guard files.withLock({ $0?.geometry }) != geometry else { return }
         switching.withLock { opened in
@@ -99,10 +99,10 @@ final class EmojiGlyphArchive: Sendable {
         }
     }
 
-    /// 前に絵文字ピッカーで渡した大きさと絵で、置いた画像を読めるようにする。読めるようにしたか、もう読めるようになっていればtrue。
-    /// iOSの版か絵文字の絵の設定が変わっていれば、読まずにfalse。
-    /// 裏で作る側は、これがfalseのときだけ、自分で計算した大きさを渡す。絵文字ピッカーが渡した大きさを優先するため。
-    /// 画面の倍率の違う画面にシーンが複数あると、計算した大きさが絵文字ピッカーのものと食い違い、互いの画像を消し合うため。
+    /// 前回絵文字ピッカーで渡したサイズとスタイルで、保存済みの画像を読めるようにする。読み込めたか、すでに読み込み済みならtrue。
+    /// iOSバージョンまたは絵文字スタイルの設定が変わっていれば、読み込まずにfalseを返す。
+    /// バックグラウンドで生成する側は、これがfalseのときだけ自分で計算したサイズを渡す。絵文字ピッカーが渡したサイズを優先するため。
+    /// スケールの異なるディスプレイにシーンが複数あると、計算したサイズが絵文字ピッカーのものと食い違い、互いの画像を消し合うため。
     @discardableResult
     func loadStoredGeometry(style: EmojiStyle) -> Bool {
         switching.withLock { opened in
@@ -115,8 +115,8 @@ final class EmojiGlyphArchive: Sendable {
         }
     }
 
-    /// 前に絵文字ピッカーで渡した大きさで、絵を`style`にしたもの。iOSの版が変わっていればnil。
-    /// アカウントのプリセットの絵の画像を作るときに、大きさを絵文字ピッカーに揃えるのに使う。
+    /// 前回絵文字ピッカーで渡したサイズで、スタイルを`style`にしたもの。iOSバージョンが変わっていればnil。
+    /// アカウントのプリセット用絵文字画像を生成するときに、サイズを絵文字ピッカーに揃えるために使う。
     func recordedGeometry(style: EmojiStyle) -> Geometry? {
         guard var stored = storedGeometry(), stored.systemVersion == Self.systemVersion else { return nil }
         stored.style = style
@@ -127,16 +127,16 @@ final class EmojiGlyphArchive: Sendable {
         (try? Data(contentsOf: geometryFile)).flatMap { try? JSONDecoder().decode(Geometry.self, from: $0) }
     }
 
-    /// 大きさと絵ごとに、画像を置くフォルダーを分ける。切り替える前に作り始めた画像を書き終える前に、前のフォルダーを消しても、
+    /// サイズとスタイルごとに画像を保存するフォルダーを分ける。切り替え前に作り始めた画像を書き終える前に、前のフォルダーを削除しても、
     /// 新しいフォルダーのファイルに混ざらないため。
     private func folder(for geometry: Geometry) -> URL {
         let name = "\(geometry.style.rawValue)-\(geometry.systemVersion)-\(Int((geometry.width * geometry.scale).rounded()))x\(geometry.pixelHeight)-\(Int((geometry.pointSize * 100).rounded()))"
         return directory.appending(fileName: SafeFileName(name), directoryHint: .isDirectory)
     }
 
-    /// この起動のうちに開いた大きさと絵のほかのフォルダーを消す。開いたものは、書き手（`EmojiThumbnails`）を使い回すので、
-    /// 消すと、戻ったときに書いたつもりの画像がファイルに残らず、次の起動で作り直すまで枠が空くため。次に起動して切り替えたときに消える。
-    /// どれかのプリセットが使う種類で、今のiOSの版のフォルダーも消さない。
+    /// この起動中に開いたサイズ・スタイル以外のフォルダーを削除する。開いたものはライター（`EmojiThumbnails`）を使い回すため、
+    /// 削除すると、戻ったときに書き込んだはずの画像がファイルに残らず、次の起動で作り直すまで空き枠になるため。次回起動して切り替えたときに削除される。
+    /// いずれかのプリセットが使うスタイルで、現在のiOSバージョンのフォルダーも削除しない。
     private func removeFolders(except geometries: Set<Geometry>) {
         let kept = Set(geometries.map { folder(for: $0).lastPathComponent })
         let keptPrefixes = keptStyles.withLock { $0 }.map { "\($0.rawValue)-\(Self.systemVersion)-" }
@@ -147,15 +147,15 @@ final class EmojiGlyphArchive: Sendable {
         }
     }
 
-    /// 今の大きさと絵を変えずに、`geometry`のファイルを開く。アカウントのプリセットの絵の画像を、裏で作るときに使う。
-    /// 今の大きさと絵と、絵文字ピッカーが記録した大きさは、絵文字ピッカーのものを残す。
+    /// 現在のサイズとスタイルを変えずに、`geometry`のファイルを開く。アカウントのプリセット用絵文字画像をバックグラウンドで生成するときに使う。
+    /// 現在のサイズ・スタイルと、絵文字ピッカーが記録したサイズは、絵文字ピッカーのものを維持する。
     func prepare(_ geometry: Geometry) {
         switching.withLock { opened in
             open(geometry, opened: &opened, makesCurrent: false)
         }
     }
 
-    /// 同じ大きさと絵のファイルは、前に開いたものを使い回す。書き手（`EmojiThumbnails`の書く順番）を1つにするため。
+    /// 同じサイズ・スタイルのファイルは、前に開いたものを使い回す。書き込み順（`EmojiThumbnails`）を1つに保つため。
     private func open(_ geometry: Geometry, opened: inout [Geometry: Files], makesCurrent: Bool = true) {
         if let reused = opened[geometry] {
             if makesCurrent {
@@ -183,9 +183,9 @@ final class EmojiGlyphArchive: Sendable {
         return "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
     }
 
-    /// `text`の画像。描く大きさの画像があればそれを、なければ小さい画像を返す。どちらもなければnil。
-    /// `geometry`が今の大きさと絵でなく、どのプリセットも使わない絵なら、使わない。
-    /// プリセットの使う絵の画像は、ウィンドウごとにアカウントの絵が違うときも使えるよう、今の大きさと絵でなくても返す（docs/preset.md）。
+    /// `text`の絵文字画像。描画サイズの画像があればそれを、なければ小さい画像を返す。どちらもなければnil。
+    /// `geometry`が現在のサイズ・スタイルでなく、どのプリセットも使わないスタイルなら使わない。
+    /// プリセットが使う絵文字スタイルの画像は、ウィンドウごとにアカウントの絵文字スタイルが違うときも使えるよう、現在のサイズ・スタイルでなくても返す（docs/preset.md）。
     func glyph(for text: String, geometry: Geometry) -> Glyph? {
         let isCurrent = files.withLock { $0?.geometry } == geometry
         guard isCurrent || keptStyles.withLock({ $0.contains(geometry.style) }),
@@ -211,11 +211,11 @@ final class EmojiGlyphArchive: Sendable {
         return components.url ?? URL(fileURLWithPath: "/")
     }
 
-    /// まだ持っていない絵文字の画像を作る。止められたら（`Task.isCancelled`）、途中で終える。
-    /// 小さい画像は全部作る。描く大きさの画像は、`includesFull`で、必須でない用途の空きが残りの見積もり以上あるときだけ作る。
-    /// - Parameter includesFull: falseなら小さい画像だけを、小さく描いて作る。絵文字ピッカーを開いている間に呼ぶ。
-    ///   描く大きさで描いてから縮めるより軽く、絵文字ピッカーの画像の読み込みと取り合うCPUを減らすため。
-    /// - Parameter geometry: 作る大きさと絵。開いたもののどれか。nilなら今の大きさと絵。
+    /// まだ保持していない絵文字の画像を生成する。キャンセルされたら（`Task.isCancelled`）途中で終了する。
+    /// 小さい画像はすべて生成する。描画サイズの画像は、`includesFull`がtrueで、必須でない用途の空き容量が残りの見積もり以上あるときだけ生成する。
+    /// - Parameter includesFull: falseなら小さい画像だけを、小さいサイズで描画して生成する。絵文字ピッカーを開いている間に呼ぶ。
+    ///   描画サイズで描いてから縮小するより軽く、絵文字ピッカーの画像読み込みと競合するCPU負荷を減らすため。
+    /// - Parameter geometry: 生成対象のサイズとスタイル。開いたもののいずれか。nilなら現在のサイズとスタイル。
     func build(_ texts: [String], includesFull: Bool = true, geometry: Geometry? = nil) async {
         let target = geometry.flatMap { geometry in openedFiles.withLock { $0[geometry] } } ?? files.withLock { $0 }
         guard let files = target else { return }
@@ -242,7 +242,7 @@ final class EmojiGlyphArchive: Sendable {
                 drawn.scale = CGFloat(Self.smallPixelHeight) / drawn.height
             }
             guard let (image, isShape) = await Self.render(text, geometry: drawn) else { continue }
-            // 作っている間に大きさか絵が変わり、作っている絵をどのプリセットも使わなくなったら、前の大きさの画像を足さずにやめる。
+            // 生成中にサイズまたはスタイルが変わり、生成中のスタイルをどのプリセットも使わなくなったら、前のサイズの画像を追加せずに中止する。
             guard !Task.isCancelled,
                   self.files.withLock({ $0?.geometry }) == files.geometry || keptStyles.withLock({ $0.contains(files.geometry.style) })
             else { break }

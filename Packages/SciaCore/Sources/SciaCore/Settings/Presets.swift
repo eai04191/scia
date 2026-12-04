@@ -152,7 +152,7 @@ public struct PresetLibrary: Equatable, Sendable {
         guard isConsistent else { return nil }
     }
 
-    /// プリセットより前の、Protocol Buffersにする前の版が保存したJSONを読む。形が合わなければnil。
+    /// Protocol Buffersに移行する前のバージョンが保存したJSONを読む。形が合わなければnil。
     init?(legacyJSON data: Data) {
         guard let legacy = try? JSONDecoder().decode(LegacyPresetLibrary.self, from: data) else { return nil }
         var message = Scia_Settings_V1_PresetLibrary()
@@ -164,7 +164,7 @@ public struct PresetLibrary: Equatable, Sendable {
                 $0.id = Int64(preset.id)
                 $0.name = preset.name
                 $0.parent = Self.ref(preset.parent)
-                // 読めないレイアウトの文字列も、前の版と同じく、文字列のまま持つ。
+                // 読めないレイアウトの文字列も、前のバージョンと同じく、文字列のまま持つ。
                 $0.values = preset.values.reduce(into: [:]) { values, entry in
                     values[entry.key] = SettingsValueCoding.storedValue(entry.value, forKey: entry.key, previous: nil)
                         ?? Scia_Settings_V1_Value.with { value in if case .text(let text) = entry.value { value.text = text } }
@@ -174,7 +174,7 @@ public struct PresetLibrary: Equatable, Sendable {
         self.init(message: message)
     }
 
-    /// Protocol Buffersにする前の版の、保存したJSONの形。
+    /// Protocol Buffersに移行する前のバージョンで保存したJSONの形式。
     private struct LegacyPresetLibrary: Decodable {
         let userPresets: [UserPreset]
         let appPreset: PresetID
@@ -244,7 +244,7 @@ public struct PresetLibrary: Equatable, Sendable {
         return builtIn.values[key]
     }
 
-    /// 子ごとの値に分けて受け継ぐレイアウトの読む値。値を持つプリセットごとに、親の読む値に重ねる（docs/post-layout.mdの「レイアウトの値の受け継ぎ」）。
+    /// 子ごとの値に分けて受け継ぐレイアウトの参照する値。値を持つプリセットごとに、親の参照する値に重ねる（docs/post-layout.mdの「レイアウトの値の受け継ぎ」）。
     private func layeredValue(_ layered: LayeredLayoutValue, forKey key: String, in id: PresetID) -> PresetValue? {
         switch id {
         case .builtIn(let builtIn):
@@ -263,7 +263,7 @@ public struct PresetLibrary: Equatable, Sendable {
         return stored(number)?.values[key].flatMap { SettingsValueCoding.presetValue($0, forKey: key) }
     }
 
-    /// 読む値の保存の形に、このバージョンが知らないフィールドがあるか。あれば、知っている部分が読めても、知らない値として扱う（docs/settings-storage.md）。
+    /// 参照する値の保存形式に、このバージョンが知らないフィールドがあるか。あれば、知っている部分が読めても、知らない値として扱う（docs/settings-storage.md）。
     func readValueHasUnknownFields(forKey key: String, in id: PresetID) -> Bool {
         var current = id
         while case .user(let number) = current {
@@ -345,7 +345,7 @@ public struct PresetLibrary: Equatable, Sendable {
         try update(id) { $0.name = name }
     }
 
-    /// 名前が、`except`のほかの使う人のプリセットに使われているか。組み込みのプリセットとは重なってもよい（docs/preset.md）。
+    /// 名前が、`except`以外のユーザープリセットに使われているか。組み込みのプリセットとは重なってもよい（docs/preset.md）。
     private func isTaken(_ name: String, except: PresetID?) -> Bool {
         message.userPresets.contains { $0.name == name && PresetID.user(Int($0.id)) != except }
     }
@@ -380,7 +380,7 @@ public struct PresetLibrary: Equatable, Sendable {
     public mutating func delete(_ id: PresetID) throws(PresetError) {
         guard case .user(let number) = id else { throw .builtInIsReadOnly }
         guard let index = message.userPresets.firstIndex(where: { $0.id == Int64(number) }) else { throw .presetNotFound }
-        // 子ごとの値に分けて受け継ぐレイアウトは、子が変えていない値を、削除したプリセットの読む値から子に移す。子の表示を変えないため。
+        // 子ごとの値に分けて受け継ぐレイアウトは、子が変えていない値を、削除したプリセットの参照する値から子に移す。子の表示を変えないため。
         let layeredKeys = message.userPresets[index].values.keys.compactMap { key in LayeredLayoutValue.of(key).map { (key, $0) } }
         let resolved = Dictionary(uniqueKeysWithValues: layeredKeys.map { ($0.0, value(forKey: $0.0, in: id)) })
         let removed = message.userPresets.remove(at: index)

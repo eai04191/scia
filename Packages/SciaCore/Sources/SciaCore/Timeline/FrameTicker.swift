@@ -1,9 +1,9 @@
 public import Foundation
 
-/// 画面を描き換えるたびに、前のフレームからの経過時間を渡す。位置と速さを毎フレーム進める動きに使う。
+/// 画面の再描画ごとに、前フレームからの経過時間を通知する。位置や速度を毎フレーム更新するアニメーションに使う。
 ///
-/// 表示の時計（`CADisplayLink`）は受け取り手を強く持つため、止めない限り動き続ける。
-/// 持ち主が先に解放されると止める道筋がなくなるので、毎フレームの処理から続けるかを返させ、続けないなら自分で止める。
+/// `CADisplayLink`はターゲットを強参照するため、停止しない限り動作し続ける。
+/// 所有者が先に解放されると停止できなくなるため、毎フレームのコールバックから継続可否を返し、不要になったら自身で停止する。
 @MainActor
 public final class FrameTicker {
     private let tick: @MainActor (CFTimeInterval) -> Bool
@@ -12,10 +12,10 @@ public final class FrameTicker {
     public private(set) var isRunning = false
 
     /// - Parameters:
-    ///   - source: 経過時間を送る元。テストでは、実際の時間に頼らずに動きを進めるため、手で送る元を渡す。
-    ///   - longestElapsed: 1回に渡す経過時間の上限。ひっかかりで間が空いたときに、一度に大きく進めて飛んだように見えないようにする。
-    ///     決まった時間で終える動きのように、経過時間を実際の時間とそろえたいときはnilにする。
-    ///   - tick: 経過時間を受け取り、次のフレームも続けるかを返す。持ち主がいなくなっていたらfalseを返す。
+    ///   - source: 経過時間の送信元。テストでは実時間に依存せずアニメーションを進めるため、手動で送信するソースを渡す。
+    ///   - longestElapsed: 1回に渡す経過時間の上限。フレーム落ちで間隔が空いた際に、一度に大きく進めてアニメーションが飛ぶのを防ぐ。
+    ///     固定時間で完了するアニメーションのように実時間と同期させたい場合はnilにする。
+    ///   - tick: 経過時間を受け取り、次フレームも継続するかを返す。所有者が解放されていればfalseを返す。
     public init(
         source: any FrameSource,
         longestElapsed: CFTimeInterval? = FrameTicker.defaultLongestElapsed,
@@ -38,7 +38,7 @@ public final class FrameTicker {
         source.stop(self)
     }
 
-    /// 送る元から、前のフレームからの経過時間を受け取る。`longestElapsed`があれば、それまでにする。
+    /// 送信元から前フレームからの経過時間を受け取る。`longestElapsed`が指定されていればその値でクランプする。
     public func receive(elapsed: CFTimeInterval) {
         guard isRunning else { return }
         let positive = max(elapsed, 0)
@@ -47,11 +47,11 @@ public final class FrameTicker {
         }
     }
 
-    /// 既定の、1回に渡す経過時間の上限。30fpsの1フレーム分。
+    /// デフォルトの1回あたりの経過時間上限（30fpsの1フレーム分）。
     public static let defaultLongestElapsed: CFTimeInterval = 1.0 / 30
 }
 
-/// `FrameTicker`に、毎フレームの経過時間を送る元。
+/// `FrameTicker`に毎フレームの経過時間を送信するソース。
 @MainActor
 public protocol FrameSource: AnyObject {
     func start(_ ticker: FrameTicker)

@@ -33,7 +33,7 @@ struct LongBodyExpansionTests {
         #expect(rule.visibleLines == 1)
     }
 
-    /// 広げた本文を戻すと、また切る。
+    /// 展開した本文を折りたたむと、再び省略される。
     @Test func collapsingCutsAgain() {
         var expansion = LongBodyExpansion()
         expansion.expand(.status(status().id))
@@ -76,7 +76,7 @@ struct LongBodyExpansionTests {
         #expect(expansion.truncation(forBodyOf: status(id: "10"), isThreadFocus: false, rule: rule) == rule)
     }
 
-    /// 本文のほかの文字のコンテナは、投稿と部品の組で広げる。本文や同じ投稿のほかの部品は広げない。ブーストでは元の投稿で決める。
+    /// 本文以外のテキストコンテナは、投稿IDと部品名の組み合わせで展開状態を管理する。本文や同じ投稿のほかの部品は展開しない。ブーストでは元の投稿で判定する。
     @Test func expandsTextPartsPerStatusAndPart() {
         var expansion = LongBodyExpansion()
         let original = status()
@@ -90,7 +90,7 @@ struct LongBodyExpansionTests {
         #expect(expansion.truncation(forText: "name", of: original, isThreadFocus: true, rule: rule) == nil)
     }
 
-    /// 注意書きのある投稿では、本文と同じく、ほかの文字のコンテナも切らない。ブーストでは元の投稿の注意書きで決める。
+    /// 注意書き（CW）のある投稿では、本文と同様にほかのテキストコンテナも省略しない。ブーストでは元の投稿の注意書きの有無で判定する。
     @Test func keepsTextPartsOfStatusWithSpoilerWhole() {
         let original = status(spoilerText: "注意")
         let boost = status(id: "11", reblog: original)

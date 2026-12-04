@@ -8,7 +8,7 @@ public protocol BundledMenuDefaults: MenuItemKind {
 }
 
 enum MenuDefaultsFile {
-    /// menu-defaults.jsonの中身。アプリに入れたデータなので、読めないのは作りの誤りで、起動を止める。中身はテストで確かめる。
+    /// menu-defaults.jsonの中身。アプリに入れたデータなので、読めないのは実装の誤りであり、起動を止める。中身はテストで確かめる。
     static let tokens: [String: [String]] = {
         guard let url = Bundle.module.url(forResource: "menu-defaults", withExtension: "json") else {
             preconditionFailure("menu-defaults.jsonがパッケージに入っていない")

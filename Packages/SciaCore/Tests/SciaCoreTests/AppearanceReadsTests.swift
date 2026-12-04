@@ -1,7 +1,7 @@
 import Testing
 @testable import SciaCore
 
-/// 読む型が読む項目を、`init`が実際に読んだものから求める。決まりはdocs/appearance.mdの「設定の画面の作り方」にある。
+/// 読み取り型（`AppearanceReads`）が参照する項目を、`init`内で実際に参照したものから求める。決まりはdocs/appearance.mdの「設定の画面の作り方」にある。
 @MainActor
 struct AppearanceReadsTests {
     private struct Sample: AppearanceReads {
@@ -16,7 +16,7 @@ struct AppearanceReadsTests {
         }
     }
 
-    /// 宣言を別に書かず、`init`が読んだ項目が、読む型の項目になる。
+    /// 宣言を別に書かず、`init`が参照した項目が、その型の対象項目になる。
     @Test func itemsAreWhatInitReads() {
         #expect(Sample.items == [
             .value(AppearanceCatalog.avatarSize.id),
@@ -25,7 +25,7 @@ struct AppearanceReadsTests {
         ])
     }
 
-    /// 読んだ値は、渡した値から返す。
+    /// 参照する値は、渡されたソースから返す。
     @Test func readsTheGivenValues() {
         var choices = AppearanceChoices()
         choices.glyphLanguage = .korean
@@ -37,10 +37,10 @@ struct AppearanceReadsTests {
     }
 }
 
-/// 投稿の部品の読む型が、投稿の外にも効く項目を「全体」に従って読むこと。
+/// 投稿の部品の読み取り型が、投稿の外にも効く項目を「全体」に従って参照すること。
 @MainActor
 struct PostPartAppearanceTests {
-    /// アバターを描く部品は、アバターの形と縁取りとアニメーションを「全体」に従って読む。漢字の入りうる文字を描く部品は、漢字の字形も従って読み、英数字だけのハンドルは読まない。
+    /// アバターを描画する部品は、アバターの形・縁取り・アニメーションを「全体」に従って参照する。漢字を含みうる文字を描画する部品は漢字の字形も参照し、英数字のみのハンドルは参照しない。
     @Test func globalItemsAreFollowed() {
         let avatar = PostPartAppearance.Avatar.followedItems
         #expect(avatar.map(\.item) == [.value(AppearanceCatalog.avatarCornerRatio.id), .choice(.showsAvatarBorder), .choice(.animatesAvatars)])
@@ -49,12 +49,12 @@ struct PostPartAppearanceTests {
         #expect(!PostPartAppearance.Handle.followedItems.map(\.item).contains(.choice(.glyphLanguage)))
         #expect(PostPartAppearance.LinkCard.followedItems.map(\.item).contains(.choice(.glyphLanguage)))
         #expect(PostPartAppearance.Handle.followedItems.map(\.item).contains(.choice(.emojiStyle)))
-        // 時刻はアプリが作る文字なので、従う項目はない。本文の大きさは差の基準で、同じ値を見せるのではないので従わない。
+        // 時刻はアプリが生成する文字なので、従う項目はない。本文の文字サイズは差の基準であり、同じ値を見せるのではないため従わない。
         #expect(PostPartAppearance.Time.followedItems.isEmpty)
     }
 }
 
-/// どの項目も、じかに読む読む型は1つだけ（docs/appearance.mdの「設定の画面の作り方」）。値を変える場所を1か所にするため。
+/// どの項目も、直接参照する読み取り型は1つだけ（docs/appearance.mdの「設定の画面の作り方」）。値を変える場所を1か所に保つため。
 @MainActor
 struct AppearanceOwnershipTests {
     static var allReads: [any AppearanceReads.Type] {
@@ -75,7 +75,7 @@ struct AppearanceOwnershipTests {
         #expect(shared.isEmpty, "2つ以上の読む型がじかに読んでいる: \(shared)")
     }
 
-    /// 従って読む項目は、その持ち主がじかに読んでいる。
+    /// 参照元の設定に従う項目は、その所有元の型が直接参照している。
     @Test func followedItemsAreOwnedByTheirOwner() {
         for reads in Self.allReads {
             for followed in reads.followedItems {
@@ -85,7 +85,7 @@ struct AppearanceOwnershipTests {
     }
 }
 
-/// 部品がカスタム絵文字を動かすかは、部品の読む型が読むテキストから決まる。部品ごとの表を別に持たないため、読むテキストを足した部品も、表に足さずに動く。
+/// 部品がカスタム絵文字をアニメーションさせるかは、その部品が参照するテキストから決まる。部品ごとの対応表を別に持たないため、参照するテキストを追加した部品も、表への追記なしで動作する。
 @MainActor
 struct AnimatedEmojiPartsTests {
     private func source(animatingAll: Bool) -> AppearanceSource {
@@ -96,7 +96,7 @@ struct AnimatedEmojiPartsTests {
         return AppearanceSource(numbers: \.defaultValue, choices: choices, resolved: .init(animatesAvatars: false, animatesCustomEmojis: false, mediaDisplay: .hidesSensitive, serverAutoplaysAnimations: false))
     }
 
-    /// どのテキストも動かすときは、人が書いた文字を読む部品だけが動かす。
+    /// どのテキストも動かすときは、ユーザーが書いた文字を参照する部品だけがアニメーションする。
     @Test func partsReadingWrittenTextAnimate() {
         let expected = Set(PostLayoutPart.allCases.filter { part in
             PostPartAppearance.reads(of: part).items.contains { item in
@@ -114,7 +114,7 @@ struct AnimatedEmojiPartsTests {
         #expect(!QuoteRowAppearance(source(animatingAll: false)).animatesCustomEmojis)
     }
 
-    /// 名前だけを動かすと、名前の部品だけが動かす。
+    /// 名前だけを動かすと、名前の部品だけがアニメーションする。
     @Test func onlyThePartReadingTheTextAnimates() {
         var choices = AppearanceChoices()
         choices[animatesCustomEmojis: AppearanceTexts.name.id] = true
@@ -123,7 +123,7 @@ struct AnimatedEmojiPartsTests {
     }
 }
 
-/// 従う行は、持ち主の読む型をまるごと作って従うときだけ1行にまとめ、項目を1つずつ従うときは項目ごとに出す（docs/appearance.mdの「設定の画面の作り方」）。
+/// 従う項目の行は、所有元の読み取り型をまるごと作って従うときだけ1行にまとめ、項目を1つずつ従うときは項目ごとに出す（docs/appearance.mdの「設定の画面の作り方」）。
 @MainActor
 struct AppearanceFollowTests {
     /// プロフィールは、投稿のメディアをまるごと描くので1行、「全体」の項目は1つずつ読むので項目ごとに出す。
@@ -136,14 +136,14 @@ struct AppearanceFollowTests {
         #expect(!follows.contains { $0.owner == .global && $0.item == nil })
     }
 
-    /// 項目を1つずつ従う画面は、持ち主の項目をまとめない。
+    /// 項目を1つずつ従う画面は、所有元の項目をまとめない。
     @Test func notificationRowListsEachItem() {
         let follows = AppearanceFollow.follows(of: NotificationPartAppearance.Row.self)
         #expect(!follows.isEmpty)
         #expect(follows.allSatisfy { $0.item != nil })
     }
 
-    /// まるごと従う行は、従う側の部品の名前を行の名前にする。どこで変えるかは添え書きに出す。
+    /// まるごと従う行は、従う側の部品の名前を行の名前にする。どこで変更するかは注記に出す。
     @Test func quoteMediaIsOneRow() {
         #expect(AppearanceFollow.follows(of: QuotePartAppearance.Media.self).filter { $0.owner == .part(.media) } == [AppearanceFollow(item: nil, owner: .part(.media), wholeName: SettingsTexts.Appearance.quoteMedia)])
     }

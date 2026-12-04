@@ -1,43 +1,43 @@
 public import Foundation
 
-/// ストリーミングが切れていた間の投稿や通知を読む補完の、直近の状態。タイムラインをpull to refreshしたときに見せる。
-/// つながっていても、補完がまだ終わっていなければ新着は出てこないため、ストリーミングの状態とは別に持つ。
+/// ストリーミング切断中の投稿や通知を取得する補完処理の直近の状態。タイムラインをpull to refreshしたときに表示する。
+/// ストリーミングに接続していても、補完が完了するまでは新着が表示されないため、ストリーミングの状態とは別に保持する。
 public struct CatchUpStatus: Sendable, Equatable {
     public enum Phase: Sendable, Equatable {
-        /// 読んでいない。最初の読み込みの前か、直近の補完が済んだ。
+        /// 待機中。初回読み込み前、または直近の補完が完了した状態。
         case idle
-        /// 読んでいる。何ページ読めば終わるかはサーバーが返さないため、全体は分からず、読んだ件数だけを持つ。
+        /// 補完中。総ページ数はサーバーから返らないため、読み込み済みの件数のみを保持する。
         case loading(readCount: Int)
-        /// サーバーがホームを作り直している最中で結果が揃っておらず、時間をおいて再読み込みする。
+        /// サーバーがホームタイムラインを再生成中のため結果が揃っておらず、時間をおいて再読み込みする状態。
         case regenerating
-        /// 短い間にリクエストが多すぎてサーバーに止められ、自動の通信を控えている。明けたら再読み込みする。
+        /// レート制限によりサーバーから制限され、自動リクエストを一時停止している状態。解除後に再読み込みする。
         case paused(until: Date)
-        /// 直近の補完に失敗した。次につながったときなどに、同じ基準から再読み込みする。
+        /// 直近の補完に失敗した状態。次回接続時などに、同じ基準位置から再読み込みする。
         case failed(ErrorPresentation)
     }
 
     public private(set) var phase: Phase = .idle
-    /// 最新の側まで読み終えた時刻。最初の読み込みも含む。作り直し中で揃っていなかった読み込みは含めない。
+    /// 最新位置まで読み込み終えた時刻。初回読み込みも含むが、再生成中で結果が揃っていなかった読み込みは含めない。
     public private(set) var lastLoadedAt: Date?
-    /// 補完を始めるたびに進む番号。補完の最中に次の補完を求められても、今の補完が続けて読むので進めない。
+    /// 補完を開始するたびにインクリメントされる試行番号。補完中に次の補完が要求されても、現在の補完が継続して読み込むため進めない。
     public private(set) var attempt = 0
 
     public init() {}
 
-    /// 補完の最中に次の補完を求められても、ストアは今の補完で続けて読むので、読んだ件数はそのまま足し合わせる。
+    /// 補完中に次の補完が要求されても、ストアは現在の補完処理で継続して読み込むため、件数はそのまま加算する。
     public mutating func begin() {
         if case .loading = phase { return }
         attempt += 1
         phase = .loading(readCount: 0)
     }
 
-    /// 読んでいる間に、読んだ件数を進める。読んでいなければ何もしない。
+    /// 補完中に読み込み済み件数を更新する。補完中でなければ何もしない。
     public mutating func progress(readCount: Int) {
         guard case .loading = phase else { return }
         phase = .loading(readCount: readCount)
     }
 
-    /// - Parameter isRegenerating: サーバーがホームを作り直している最中で、結果が揃っていなかった。
+    /// - Parameter isRegenerating: サーバーがホームを再生成中で、結果が揃っていなかったかどうか。
     public mutating func finish(at date: Date, isRegenerating: Bool = false) {
         if isRegenerating {
             phase = .regenerating
@@ -47,10 +47,10 @@ public struct CatchUpStatus: Sendable, Equatable {
         }
     }
 
-    /// `attempt`番の補完が終わった後で、自動の通信を控えていると分かったら、待機中にする。
-    /// 補完そのものが429や503を受けて止められると、控えていることで投げられた失敗ではないので、失敗としか分からない。
-    /// 2ページ目以降で止められると、補完は読めた分で終わり、残りをギャップにする。最新の側は読めているので時刻はそのまま。どちらも明ければ再読み込みする。
-    /// 控えているかは終えた後に確かめるので、その間に次の補完が始まっていたら、新しい状態を上書きしない。
+    /// `attempt`番目の補完が終わったあと、自動リクエストが一時停止中と判明した場合に一時停止状態へ遷移させる。
+    /// 補完自体が429や503で制限された場合、一時停止によるエラーではないため通常は失敗扱いになる。
+    /// 2ページ目以降で制限された場合は、取得できた分まで反映して残りをギャップにする（最新側は取得済みのため`lastLoadedAt`はそのまま）。どちらも制限解除後に再読み込みする。
+    /// 一時停止中かどうかは完了後に確認するため、その間に次の補完が始まっていた場合は新しい状態を上書きしない。
     public mutating func pause(after attempt: Int, until: Date) {
         guard attempt == self.attempt else { return }
         switch phase {
@@ -61,7 +61,7 @@ public struct CatchUpStatus: Sendable, Equatable {
         }
     }
 
-    /// 取り消しは失敗として見せない。読み込みを打ち切った画面のもので、読めなかったわけではないため。
+    /// キャンセルはエラーとして表示しない。画面側の処理中断によるものであり、取得失敗ではないため。
     public mutating func fail(_ error: any Error) {
         if error is CancellationError || (error as? URLError)?.code == .cancelled {
             phase = .idle

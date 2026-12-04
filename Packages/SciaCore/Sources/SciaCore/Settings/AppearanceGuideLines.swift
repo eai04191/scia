@@ -1,21 +1,21 @@
 public import CoreGraphics
 
-/// 見本に描くガイド線の、1つのコンテナの分。投稿と通知の見本で同じ描き方を使うため、部品は名前（`rawValue`）で持つ。
+/// プレビューに描く、1コンテナ分のガイド線。投稿と通知のプレビューで同じ描画方法を使うため、パーツは名前（`rawValue`）で保持する。
 public typealias AppearanceGuide = StackLayoutGuide<String>
 
-/// 「外観」の「投稿」と「外観」の「通知」の見本でガイド線を描く対象（docs/appearance.mdの「ガイド線」）。位置は、元のレイアウトでのルートからの子の番号の並び（`PartLayoutTree.path(of:)`）。
+/// 「外観」の「投稿」および「通知」のプレビューでガイド線を描画する対象（docs/appearance.mdの「ガイド線」）。位置は元のレイアウトにおけるルートからの子要素インデックス列（`PartLayoutTree.path(of:)`）。
 public enum AppearanceGuideFocus: Equatable, Sendable {
-    /// トップの画面。グリッドの線と、列と行の見出しを描く。
+    /// トップ画面。グリッド線と列・行の見出しを描画する。
     case overview
-    /// コンテナの指定の画面。そのコンテナの外枠と、直下の子に割り当てた枠を描く。
+    /// コンテナ指定時の画面。そのコンテナの外枠と、直下の子要素に割り当てられた領域の枠を描画する。
     case container([Int])
-    /// 子の指定の画面。その子の枠を描き、親がグリッドならグリッドの線も描く。部品なら部品で、空白なら子の番号で見分ける。
+    /// 子要素指定時の画面。その子要素の枠を描画し、親がグリッドならグリッド線も描画する。パーツであればパーツ種別で、スペーサーであれば子要素のインデックスで識別する。
     case child(parent: [Int], part: String?, index: Int)
 
-    /// ツリーの項目から決める。置いていない部品ではnil。
+    /// ツリーの項目から決定する。配置されていないパーツの場合はnil。
     public init?<Part>(id: PartLayoutTree<Part>.ID, in tree: PartLayoutTree<Part>) {
         guard let path = tree.path(of: id) else { return nil }
-        // インラインの子は、文字のコンテナの文字の流れの中にあり、並べ方の枠を持たない。
+        // インラインの子要素はテキストコンテナ内の文字フロー上にあり、レイアウト上の個別枠を持たない。
         if let location = tree.location(of: id), tree.item(location.parent)?.isTextContainer == true { return nil }
         switch id {
         case .text, .unavailable:
@@ -31,7 +31,7 @@ public enum AppearanceGuideFocus: Equatable, Sendable {
         }
     }
 
-    /// 子に割り当てた枠のうち、この対象の子のもの。フィルターの警告のように表示するときに足したコンテナ（位置を付けていない）に入った部品は、そのコンテナの枠で示す。
+    /// 子要素に割り当てられた枠のうち、この対象に対応するものの配列。フィルター警告のように表示時に追加されたコンテナ（パスを持たない）内のパーツは、そのコンテナの枠で示す。
     public func childSlots(in guides: [AppearanceGuide]) -> [AppearanceGuide.Slot] {
         guard case .child(let parent, let part, let index) = self else { return [] }
         return guides.filter { $0.tag == parent }.flatMap(\.slots).filter { slot in
@@ -41,7 +41,7 @@ public enum AppearanceGuideFocus: Equatable, Sendable {
     }
 }
 
-/// 見本に描くガイド線。画面ごとに要る線だけを選ぶ。決まりはdocs/appearance.mdの「ガイド線」にある。
+/// プレビューに描くガイド線。画面ごとに必要な線のみを選択する。仕様はdocs/appearance.mdの「ガイド線」を参照。
 public struct AppearanceGuideLines: Equatable, Sendable {
     /// 縦か横の線分。
     public struct Segment: Equatable, Sendable {
@@ -51,7 +51,7 @@ public struct AppearanceGuideLines: Equatable, Sendable {
         }
 
         public var axis: Axis
-        /// 縦の線ならx、横の線ならy。
+        /// 垂直線ならx座標、水平線ならy座標。
         public var position: CGFloat
         public var start: CGFloat
         public var end: CGFloat
@@ -64,9 +64,9 @@ public struct AppearanceGuideLines: Equatable, Sendable {
         public var rows: [AppearanceGuide.Line]
     }
 
-    /// 実線で描く線。枠とグリッドの線をまとめ、重なる部分は1本にする。重ねて描くと、線が太く濃く見えるため。
+    /// 実線で描画する線分。枠線とグリッド線を統合し、重複区間は1本にまとめる（重ねて描画すると線が太く濃く見えるため）。
     public private(set) var segments: [Segment] = []
-    /// 破線で描く線。コンテナの画面の、直下の子の枠。実線と重なる部分は除き、実線だけを描く。
+    /// 破線で描画する線分。コンテナ画面における直下の子要素の枠。実線と重なる部分は除外し、実線のみを描画する。
     public private(set) var dashedSegments: [Segment] = []
     /// グリッドの外側に見出しを出すグリッド。
     public private(set) var labeledGrids: [Grid] = []
@@ -80,7 +80,7 @@ public struct AppearanceGuideLines: Equatable, Sendable {
             grids = guides.filter { $0.kind == .grid }
             labeledGrids = grids.map { Grid(frame: $0.frame, columns: $0.columns, rows: $0.rows) }
         case .container(let path):
-            // 直下の子の枠も破線で描く。子のあいだの間隔を決めるのに要るため。外枠と見分けられるよう、破線にする。
+            // 子要素間の間隔を把握できるよう直下の子要素の枠も描く。外枠と区別するため破線にする。
             frames = guides.filter { $0.tag == path }.map(\.frame)
             dashedFrames = guides.filter { $0.tag == path }.flatMap { $0.slots.map(\.frame) }
         case .child(let parent, _, _):
@@ -106,7 +106,7 @@ public struct AppearanceGuideLines: Equatable, Sendable {
         dashedSegments = dashed.flatMap { Self.subtracting(segments, from: $0) }
     }
 
-    /// `segment`のうち、`solid`のどれにも重ならない部分。
+    /// `segment`のうち、`solid`のいずれとも重ならない区間。
     private static func subtracting(_ solid: [Segment], from segment: Segment) -> [Segment] {
         let tolerance: CGFloat = 0.01
         var pieces = [segment]
@@ -130,13 +130,13 @@ public struct AppearanceGuideLines: Equatable, Sendable {
         return pieces
     }
 
-    /// `frame`の中を、`xs`の縦の線と`ys`の横の線で区切る線分。
+    /// `frame`内を`xs`の垂直線と`ys`の水平線で区切る線分群。
     private static func edges(of frame: CGRect, xs: [CGFloat], ys: [CGFloat]) -> [Segment] {
         xs.map { Segment(axis: .vertical, position: $0, start: frame.minY, end: frame.maxY) }
             + ys.map { Segment(axis: .horizontal, position: $0, start: frame.minX, end: frame.maxX) }
     }
 
-    /// 同じ向きで同じ位置の線分のうち、重なるか接するものを1本にする。
+    /// 同じ軸・同じ位置にある線分のうち、重なるか接するものを1本に統合する。
     private static func merged(_ segments: [Segment]) -> [Segment] {
         let tolerance: CGFloat = 0.01
         let sorted = segments.sorted { ($0.axis == .vertical ? 0 : 1, $0.position, $0.start) < ($1.axis == .vertical ? 0 : 1, $1.position, $1.start) }
@@ -153,13 +153,13 @@ public struct AppearanceGuideLines: Equatable, Sendable {
     }
 }
 
-/// コンテナの画面で、触っている項目が効く場所に出すハイライト（docs/appearance.mdの「ガイド線」）。余白の帯と同じく塗って示す。
+/// コンテナ画面で、操作中の項目が作用する箇所に出すハイライト（docs/appearance.mdの「ガイド線」）。余白の領域と同じく塗りつぶして示す。
 public enum AppearanceLayoutMark: Equatable, Sendable {
-    /// 子のあいだの間隔。グリッドでは、列のあいだか行のあいだ。
+    /// 子要素間の間隔。グリッドでは列間または行間。
     case gap(Gap)
-    /// 子を揃える基準線。
+    /// 子要素を揃える基準線。
     case alignment
-    /// 文字のコンテナのインラインの間隔。インラインの子は並べ方の枠を持たないので、ガイド線からは塗らず、見本が文字の中の間隔の枠から塗る。
+    /// テキストコンテナ内のインライン間隔。インラインの子要素はレイアウト上の個別枠を持たないため、ガイド線ではなくプレビュー側で文字間の領域を塗りつぶす。
     case inlineGap
 
     public enum Gap: Equatable, Sendable {
@@ -168,7 +168,7 @@ public enum AppearanceLayoutMark: Equatable, Sendable {
         case row
     }
 
-    /// `path`のコンテナで、このハイライトを塗る場所。0の間隔と線は、`minimumThickness`の太さで位置だけを示す。
+    /// `path`のコンテナで、このハイライトを塗りつぶす領域。幅0の間隔や基準線は`minimumThickness`の太さで位置のみを示す。
     public func rects(in guides: [AppearanceGuide], path: [Int], minimumThickness: CGFloat) -> [CGRect] {
         guides.filter { $0.tag == path }.flatMap { guide in
             switch self {
@@ -179,7 +179,7 @@ public enum AppearanceLayoutMark: Equatable, Sendable {
         }
     }
 
-    /// グリッドで、`upper`と`lower`の列（行の間隔なら行）の境をまたぐ子の枠。
+    /// グリッドで、`upper`と`lower`の列（行の間隔なら行）の境界をまたぐ子要素の枠。
     private static func spanningFrames(in guide: AppearanceGuide, gap: Gap, between upper: Int, and lower: Int) -> [CGRect] {
         guide.slots.compactMap { slot in
             guard let cell = slot.cell else { return nil }
@@ -188,15 +188,15 @@ public enum AppearanceLayoutMark: Equatable, Sendable {
         }
     }
 
-    /// `path`のコンテナとその中のコンテナで、部品の枠がそのコンテナの枠の外へはみ出した部分。揃える基準から外したアイコンなど。
-    /// 枠の中の部品は使わない。縦の間隔は字面の端どうしで取るので、となりの部品の枠が帯にかかるため。
+    /// `path`およびその配下のコンテナにおいて、パーツの枠がコンテナ枠の外側にはみ出した領域（アライメント基準から外れたアイコンなど）。
+    /// 枠内のパーツ自体は除外する。縦方向の間隔はグリフの上下端基準で取るため、隣接するパーツの枠が間隔領域に重なる場合があるため。
     private static func partFrames(in guides: [AppearanceGuide], under path: [Int]) -> [CGRect] {
         guides.filter { $0.tag.starts(with: path) }.flatMap { guide in
             guide.slots.flatMap { slot -> [CGRect] in
                 guard case .part = slot.content else { return [] }
                 let inside = guide.frame
                 let part = slot.drawnFrame ?? slot.frame
-                // `CGRect`は負の幅を正に直すので、作る前の長さで、はみ出していない向きを外す。
+                // `CGRect`は負の幅・高さを正の値へ正規化するため、生成前の長さではみ出していない方向を除外する。
                 let outside: [(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat)] = [
                     (part.minX, part.minY, min(part.maxX, inside.minX) - part.minX, part.height),
                     (max(part.minX, inside.maxX), part.minY, part.maxX - max(part.minX, inside.maxX), part.height),
@@ -210,11 +210,11 @@ public enum AppearanceLayoutMark: Equatable, Sendable {
 
     private static func gaps(in guide: AppearanceGuide, gap: Gap, minimumThickness: CGFloat, parts: [CGRect]) -> [CGRect] {
         let frame = guide.frame
-        // 0の間隔は、`minimumThickness`の太さで位置だけを示す。
+        // 幅0の間隔は`minimumThickness`の太さで位置のみを示す。
         func thickened(_ start: CGFloat, _ length: CGFloat) -> (start: CGFloat, length: CGFloat) {
             length >= minimumThickness ? (start, length) : (start + length / 2 - minimumThickness / 2, minimumThickness)
         }
-        // 並んだ区間のあいだ。グリッドでは、両側の列か行の番号も添える。
+        // 隣接する区間の間隔。グリッドでは両側の列番号または行番号も保持する。
         typealias Space = (start: CGFloat, length: CGFloat, lines: (upper: Int, lower: Int)?)
         func between(_ spans: [(start: CGFloat, end: CGFloat, index: Int?)]) -> [Space] {
             let sorted = spans.sorted { $0.start < $1.start }
@@ -229,7 +229,7 @@ public enum AppearanceLayoutMark: Equatable, Sendable {
         case (.grid, .main): true
         case (.grid, .row): false
         }
-        // 縦の間隔は、エンジンが残した区間（縦並びは字面の端どうし、グリッドは行の枠どうし）をそのまま塗る。横の間隔は、枠どうしの間。
+        // 縦方向の間隔はレイアウトエンジンが算出した区間（縦並びはグリフ端同士、グリッドは行の枠同士）をそのまま塗り、横方向の間隔は枠同士の間を塗る。
         let rows = guide.rows.map(\.index).sorted()
         let spaces: [Space] = horizontal
             ? between(guide.kind == .grid ? guide.columns.map { ($0.start, $0.end, $0.index) } : guide.slots.map { ($0.frame.minX, $0.frame.maxX, nil) })
@@ -238,8 +238,8 @@ public enum AppearanceLayoutMark: Equatable, Sendable {
                 let lower = guide.kind == .grid ? rows.first { $0 > gap.index } : nil
                 return (space.start, space.length, lower.map { (gap.index, $0) })
             }
-        // またぐ子や、コンテナの枠からはみ出して間隔に載った部品の区間は、間隔ではないので塗らない。またぐ子は、その境をまたぐものだけを使う。
-        // 0の間隔の細い帯も同じく抜く。間隔の値で帯の本数が変わると、値を変えたときの動きで補えないため。
+        // 境界をまたぐ子要素や、コンテナ枠からはみ出して間隔領域に重なるパーツの区間は間隔ではないため塗らない。またぐ子要素はその境界をまたぐものだけを対象とする。
+        // 幅0の間隔を表す細い領域も同様に切り抜く。間隔の値によって矩形の数が変わると、値変更時のアニメーション補間ができなくなるため。
         return spaces.flatMap { space in
             let band = horizontal
                 ? CGRect(x: space.start, y: frame.minY, width: space.length, height: frame.height)
@@ -249,7 +249,7 @@ public enum AppearanceLayoutMark: Equatable, Sendable {
         }
     }
 
-    /// `band`から、重なる部品の区間を、帯の長い向き（横の間隔なら縦）に沿って抜いた帯。
+    /// `band`から重なるパーツの区間を、領域の長手方向（横の間隔なら縦方向）に沿って切り抜いた矩形群。
     private static func cutting(_ band: CGRect, by parts: [CGRect], horizontal: Bool) -> [CGRect] {
         let cuts = parts.map { band.intersection($0) }.filter { !$0.isNull && $0.width > 0 && $0.height > 0 }
             .map { horizontal ? ($0.minY, $0.maxY) : ($0.minX, $0.maxX) }

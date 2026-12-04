@@ -54,7 +54,7 @@ public struct RichText: Hashable, Sendable {
         public static let original = Style(rawValue: 1 << 5)
     }
 
-    /// サーバーが縮めて見せるURLの、コピーや共有に渡す元の文字。Mastodonのwebで本文を選んでコピーしたときと同じく、
+    /// サーバーが短縮して表示するURLの、コピーや共有に渡す元の文字。Mastodonのwebで本文を選んでコピーしたときと同じく、
     /// 隠した先頭のスキームと後ろの部分を入れ、「…」を入れない。
     public struct CopiedLinkText: Hashable, Sendable {
         public let text: String
@@ -122,7 +122,7 @@ extension RichText {
         MastodonHTMLParser(mentions: [], tags: [], emojis: emojis).parse(html)
     }
 
-    /// プロフィールの補足情報のHTML。幅に余裕があるので、サーバーが縮めたURLも全体を出す。
+    /// プロフィールの補足情報のHTML。幅に余裕があるので、サーバーが短縮したURLも全体を出す。
     public static func profileField(_ html: String, emojis: [CustomEmoji]) -> RichText {
         MastodonHTMLParser(mentions: [], tags: [], emojis: emojis, expandsShortenedURLs: true, linksPlainHandles: true).parse(html)
     }
@@ -181,11 +181,11 @@ extension RichText {
     /// 段落と改行を詰めて、1つの段落にしたもの。通知で再掲する投稿の本文に使う。決まりはdocs/notification-display.mdの「再掲する投稿の本文」にある。
     /// 境目には空白を1つ置き、境目の前後がもともと空白なら足さない。引用とリストのインデントはせず、リスト項目の記号は文字として残す。
     /// コードブロックの文字とリンクは、改行を空白にし、等幅の書体で描くよう`code`の書式を付ける。
-    /// リンクは1つの部品のまま残し、表示する文字の中の改行（`<a>`の中の`<br>`）も空白にする。
+    /// リンクは1つの要素のまま残し、表示する文字の中の改行（`<a>`の中の`<br>`）も空白にする。
     public func joiningLines() -> RichText {
         guard !blocks.isEmpty else { return self }
         var inlines: [Inline] = []
-        // 次の部品の前に、境目の空白を置くか。
+        // 次の要素の前に、境目の空白を置くか。
         var pendsSeparator = false
         func append(_ inline: Inline) {
             if pendsSeparator, let last = inlines.last, !last.endsWithWhitespace, !inline.startsWithWhitespace {

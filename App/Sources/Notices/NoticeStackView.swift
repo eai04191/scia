@@ -1,59 +1,59 @@
 import SciaCore
 import UIKit
 
-/// アプリ内通知のチップを、出たままのものを上に1枚、数秒で消えるものをその下に1枚、縦に並べる。1枚だけなら上に詰める。
-/// 出方の決まりはdocs/notices.mdの「チップ」と「置き場所」にある。
+/// アプリ内通知のチップを、常駐通知を上に1枚、一時通知をその下に1枚縦に並べるビュー。1枚のみの場合は上に詰める。
+/// 表示仕様はdocs/notices.mdの「チップ」と「置き場所」にある。
 ///
-/// 置く側は幅と上端を決める。高さは中身によらず2枚分を取り、チップのないところは触れても下へ通す。
+/// 親側は幅と上端のみを指定する。高さは内容にかかわらず常に2枚分を確保し、チップのない領域はタッチを背後へ透過させる。
 final class NoticeStackView: UIView {
-    /// 出入りと並べ直しの時間。
+    /// 出現・消去およびレイアウト更新のアニメーション時間。
     var animationDuration: TimeInterval = 0.2
     private let spacing: CGFloat = 8
     private var persistentChip: NoticeChip?
     private var transientChip: NoticeChip?
-    /// 消している途中のチップ。並べる位置からは外し、消し終えたら取り除く。
+    /// 消去アニメーション中のチップ。レイアウト計算からは除外し、アニメーション完了後に取り除く。
     private var removingChips: [NoticeChip] = []
-    /// 数秒で消えるチップを消すまでの残りの時間。時計を止めている間だけ使う。
+    /// 一時チップを消去するまでの残り時間。タイマーを一時停止している間だけ使う。
     private var transientRemaining: Duration = .zero
-    /// 数秒で消えるチップの時計を動かし始めてから経った長さ。止めている間はnil。
+    /// 一時チップのタイマーを開始してからの経過時間計測用ストップウォッチ。停止中はnil。
     private var transientElapsed: (@Sendable () -> Duration)?
-    /// 数秒で消えるチップの時計。テストでは手で進める時計に替える。
+    /// 一時チップの自動消去用クロック。テストでは手動で進められるクロックに差し替える。
     var clock: any Clock<Duration> = AppDependencies.clock
     private var hideTask: Task<Void, Never>?
     private var isChromeHidden = false
-    /// 出たままのチップが、前に出ている画面の中だけのものか。画面と一緒に薄くするため。
+    /// 常駐チップが前面画面固有のものかどうか。画面と一緒にフェードさせるために使う。
     private var persistentBelongsToScreen = false
-    /// 画面だけのチップの不透明度。画面をスワイプして閉じる途中は、背景に合わせて薄くする。呼んだ側のアニメーションに任せて変える。
+    /// 画面固有チップの不透明度。スワイプで閉じる途中は背景に合わせて下げる。呼び出し側のアニメーションに委ねて変更する。
     var screenAlpha: CGFloat = 1 {
         didSet {
             guard screenAlpha != oldValue, let chip = persistentChip, persistentBelongsToScreen else { return }
             chip.alpha = targetAlpha(of: chip)
         }
     }
-    /// 高さを測るための、画面に出さないチップ。
+    /// 固有サイズ計測用の非表示チップ。
     private let sizingChip = NoticeChip()
 
     var persistentNotice: Notice? { persistentChip?.notice }
     var transientNotice: Notice? { transientChip?.notice }
-    /// 上から順に、出しているチップ。消している途中のものは含まない。
+    /// 上から順に表示中のチップ一覧。消去アニメーション中のものは含まない。
     var chips: [NoticeChip] { [persistentChip, transientChip].compactMap(\.self) }
-    /// どれかのチップに指が触れているか、VoiceOverの読み上げ位置が乗っている。置く側は、この間このビューを動かさない。
+    /// いずれかのチップがタッチ中かVoiceOverフォーカス中か。親側はこの間このビューを移動させない。
     var isHeld: Bool { chips.contains(where: \.isHeld) }
-    /// `isHeld`が変わったかもしれないときに呼ぶ。
+    /// `isHeld`が変化した可能性があるときに呼ぶコールバック。
     var onHoldChange: (() -> Void)?
-    /// 指を離した時点でこれより上へ動かしていたら、チップをしまう。
+    /// 指を離した時点でこれ以上上へドラッグされていればチップを閉じる。
     var dismissDistance: CGFloat = 24
-    /// 指を離した時点でこれより速く上へ動いていたら、距離が短くてもチップをしまう。pt/秒。
+    /// 指を離した時点でこれより速く上方向へフリックされていれば、距離が短くてもチップを閉じる（pt/秒）。
     var dismissVelocity: CGFloat = 300
-    /// 出たままのチップを、上へスワイプしてしまった。しまったアプリ内通知を渡す。また出すかは置く側が決める。
+    /// 常駐チップが上スワイプで閉じられたときに呼ばれる。閉じた通知を渡し、再表示するかどうかは親側が判断する。
     var onDismissPersistent: ((Notice) -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        // 処理中のインジケーターは、ほかのアイコンより背が高い。
-        // 2行に折り返したチップが2枚並んでも収まる高さを取るため、2行の文言で測る。
+        // 処理中インジケーターは他のアイコンより背が高い。
+        // 2行折り返しのチップが2枚並んでも収まる高さを確保するため、2行分のサンプル文言で計測する。
         sizingChip.apply(Notice(id: "sizing", kind: .progress, title: NoticeTexts.sizingSample))
-        // Dynamic Typeが変われば、高さを測り直す。
+        // Dynamic Typeが変わったら高さを再計測する。
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
             self.invalidateIntrinsicContentSize()
             self.setNeedsLayout()
@@ -65,16 +65,16 @@ final class NoticeStackView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    // MARK: 出す、消す
+    // MARK: 表示・消去
 
-    /// 出たままのチップを出すか、中身を替える。nilなら消す。同じ表示のままなら、再描画せずに選択したときの処理だけを替える。
-    /// - Parameter belongsToScreen: 前に出ている画面の中だけのものなら、`screenAlpha`に合わせて薄くする。
+    /// 常駐チップを表示または更新する。nilを渡すと消去する。表示内容が同じなら再描画せずアクションのみ差し替える。
+    /// - Parameter belongsToScreen: 前面画面固有の通知なら`screenAlpha`に合わせて不透明度を下げる。
     func setPersistent(_ notice: Notice?, belongsToScreen: Bool = false) {
         let belongsChanged = persistentBelongsToScreen != belongsToScreen
         persistentBelongsToScreen = belongsToScreen
         if let notice, let chip = persistentChip, let shown = chip.notice, shown.looksSame(as: notice) {
             chip.apply(notice)
-            // 再描画すると選択できるかが中身から決め直されるため、ボタン類と一緒に隠している間は無効のままにする。
+            // 内容適用時にインタラクション可否が再設定されるため、ボタン類と一緒に非表示にしている間は無効のまま保つ。
             chip.isUserInteractionEnabled = !isHiddenWithChrome(chip)
             if belongsChanged {
                 chip.alpha = targetAlpha(of: chip)
@@ -99,8 +99,8 @@ final class NoticeStackView: UIView {
         updateChromeVisibility(animated: true)
     }
 
-    /// 数秒で消えるチップを出す。出していれば差し替え、消えるまでの時計を数え直す。
-    /// - Parameter persistentID: 出たままのチップがこのidのチップなら、それを消してその場所で入れ替える（ダウンロード中から保存しましたへ）。
+    /// 一時チップを表示する。すでに表示中なら差し替え、消去タイマーをリセットする。
+    /// - Parameter persistentID: 常駐チップがこのIDと一致する場合、そのチップを消して同じ位置で入れ替える（例: 「ダウンロード中」から「保存しました」への遷移）。
     func showTransient(_ notice: Notice, duration: TimeInterval, replacingPersistent persistentID: String? = nil) {
         if let persistentID, let chip = persistentChip, chip.notice?.id == persistentID {
             if let old = transientChip {
@@ -124,7 +124,7 @@ final class NoticeStackView: UIView {
         resumeTransientClock()
     }
 
-    /// 画面をタップしてボタン類を隠したか、出し直した。使う人が対処するまで残るもの（出たままの失敗）だけを、場所を空けたまま薄くする。
+    /// 画面タップでボタン類を隠した・再表示したときに呼ぶ。ユーザーが対処するまで残る通知（失敗通知）だけを、場所を空けたまま非表示にする。
     func setChromeHidden(_ hidden: Bool, animated: Bool) {
         isChromeHidden = hidden
         updateChromeVisibility(animated: animated)
@@ -149,7 +149,7 @@ final class NoticeStackView: UIView {
         return chip
     }
 
-    /// 並びに入れたチップを、その位置で薄い状態から出す。ほかのチップは新しい並びへ動かす。
+    /// スタックに追加したチップをその位置で出現アニメーションさせ、他のチップは新しい配置へ移動する。
     private func appear(_ chip: NoticeChip) {
         UIView.performWithoutAnimation {
             chip.frame = frame(for: chip, at: targetOrigins()[ObjectIdentifier(chip)] ?? 0)
@@ -163,9 +163,9 @@ final class NoticeStackView: UIView {
     private func update(_ chip: NoticeChip, with notice: Notice) {
         let previous = chip.notice
         defer { chip.announce(changingFrom: previous) }
-        // 文言や種類が変わったときと、値、件数、「›」が付いたり外れたり、値の桁数が変わったりしたときは、中身だけを薄く入れ替え、広げる動きも動かす。
-        // 値が付くだけのとき（「処理中」に「1%」が付くなど）や、桁が増えるだけのとき（8%から10%）にすぐ広げると、ガラスが1コマで広がるため。
-        // 数字の幅はそろえてあるので、桁数が同じまま数字が変わるだけなら幅は変わらず、そのまま再描画する。
+        // 文言や種類が変わったとき、および値・件数・「›」の有無や値の桁数が変わったときは、中身をクロスフェードしつつサイズ変更もアニメーションする。
+        // 値が付くだけの変化（「処理中」→「処理中 1%」など）や桁増加（8%→10%）で即時リサイズすると、ガラス背景がアニメーションなしで広がってしまうため。
+        // 等幅数字を使っているため、桁数が同じまま数値だけが変わる場合は幅が変化せず、そのまま再描画する。
         if Self.changesShape(from: chip.notice, to: notice) {
             chip.crossfade(to: notice, duration: animationDuration)
             relayout(growingWithAnimation: chip)
@@ -192,11 +192,11 @@ final class NoticeStackView: UIView {
         UIView.animate(withDuration: animationDuration, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
             chip.alpha = 0
         } completion: { _ in
-            // 途中で並べ直しの動きが重なると、完了が先に届くことがあるため、薄くなりきっていなくても取り除く。
+            // 途中でレイアウトアニメーションが競合すると完了コールバックが早期に呼ばれることがあるため、完全に透明になりきっていなくても取り除く。
             chip.removeFromSuperview()
             self.removingChips.removeAll { $0 === chip }
         }
-        // 触れている間に消えたら、触れ終わりのイベントが届かないため、ここで知らせる。
+        // タッチ中に消去されるとタッチ終了イベントが届かないため、この時点でホールド変化を通知する。
         if chip.isHeld {
             onHoldChange?()
         }
@@ -210,9 +210,9 @@ final class NoticeStackView: UIView {
         relayout()
     }
 
-    // MARK: スワイプしてしまう
+    // MARK: スワイプで閉じる
 
-    /// 指に合わせて上へ動かす。下へは、スワイプできないことが分かるよう少しだけ動かす。上へ動かすほど薄くする。
+    /// 指に追従して上方向へ移動する。下方向へは閉じられないことが分かるようわずかに動かすだけにし、上へ動かすほど薄くする。
     @objc private func handleDismissPan(_ pan: UIPanGestureRecognizer) {
         guard let chip = pan.view as? NoticeChip, chips.contains(where: { $0 === chip }) else { return }
         let translation = pan.translation(in: self).y
@@ -239,13 +239,13 @@ final class NoticeStackView: UIView {
         }
     }
 
-    /// 戻る途中の動きを止め、いま見えている位置から指に合わせて動かす。出てくる途中の動きはガラスに付けてあるため、止めずに続ける。
+    /// 元に戻るアニメーションを停止し、現在見えている位置から指に追従させる。出現アニメーションは`appearanceView`に付いているため止めずに継続する。
     func beginFollowingFinger(_ chip: NoticeChip) {
-        // 戻る途中でなければ、今の位置から動かす。動いていないときの`presentation()`は、最後に描画を確定した時点の古い位置のことがあるため。
+        // 戻り中でなければ現在のtransformから開始する。静止中の`presentation()`は前回描画確定時の古い位置を返すことがあるため。
         let isReturning = chip.layer.animation(forKey: "transform") != nil
         chip.panStartOffset = isReturning ? chip.layer.presentation()?.affineTransform().ty ?? chip.transform.ty : chip.transform.ty
         chip.layer.removeAnimation(forKey: "transform")
-        // 戻る途中の不透明度の動きも止める。残すと、指に合わせた不透明度の代わりに動きの不透明度を描き続け、動きが終わったコマで指に合わせた不透明度へ替わる。
+        // 戻り中の不透明度アニメーションも停止する。残すとドラッグ中の不透明度指定が無視され、アニメーション終了フレームで急に不透明度が変わってしまうため。
         chip.layer.removeAnimation(forKey: "opacity")
         chip.isPanning = true
     }
@@ -257,7 +257,7 @@ final class NoticeStackView: UIView {
         chip.alpha = targetAlpha(of: chip) * max(0.3, 1 + min(offset, 0) / 120)
     }
 
-    /// スワイプしきらずに離したら、元の位置へ戻す。
+    /// 閉じるしきい値に達せず指を離した場合、元の位置へ戻す。
     private func settle(_ chip: NoticeChip) {
         UIView.animate(withDuration: animationDuration, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut]) {
             chip.transform = .identity
@@ -265,8 +265,8 @@ final class NoticeStackView: UIView {
         }
     }
 
-    /// チップを上へ動かしながら薄くして外す。数秒で消えるものはそのまま消し、出たままのものは置く側に知らせる。
-    /// 視差効果を減らす設定では、動かさずに薄くするだけにする。
+    /// チップを上方向へ移動しながらフェードアウトさせて削除する。一時通知はそのまま消去し、常駐通知は親側へ通知する。
+    /// 「視差効果を減らす」が有効な場合は移動させずフェードアウトのみ行う。
     @discardableResult
     private func dismiss(_ chip: NoticeChip) -> Bool {
         if chip === transientChip {
@@ -285,7 +285,7 @@ final class NoticeStackView: UIView {
         removingChips.append(chip)
         chip.isUserInteractionEnabled = false
         chip.onHoldChange = nil
-        // 動かす前の位置から、列の上の外まで動かす。スワイプして上へずらしていても、そこからさらに上へ動くようにする。
+        // 静止位置から列の上端外まで移動させる。上方向へスワイプ中の場合も、現在位置からさらに上へ抜けるようにする。
         let restingTop = chip.center.y - chip.bounds.height / 2
         let offset = min(-(restingTop + chip.bounds.height + 16), chip.transform.ty - 16)
         UIView.animate(withDuration: animationDuration, delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
@@ -302,9 +302,9 @@ final class NoticeStackView: UIView {
         return true
     }
 
-    // MARK: 消えるまでの時計
+    // MARK: 自動消去タイマー
 
-    /// 選択できる数秒で消えるチップは、指が触れている間とVoiceOverの読み上げ位置が乗っている間、時計を止める。
+    /// アクション付きの一時チップは、タッチ中およびVoiceOverフォーカス中は消去タイマーを一時停止する。
     private var isTransientClockPaused: Bool {
         guard let chip = transientChip else { return false }
         return chip.isHeld && chip.notice?.isActionable == true
@@ -338,18 +338,18 @@ final class NoticeStackView: UIView {
                 resumeTransientClock()
             }
         }
-        // 触れている間に止めていた並べ直しを、離したら行う。
+        // ホールド中に保留していたレイアウト更新を、離したあとに実行する。
         if !chip.isHeld {
             relayout()
         }
         onHoldChange?()
     }
 
-    // MARK: 並べ方
+    // MARK: レイアウト
 
-    /// 上から順に並べたときの、チップごとの上端。
-    /// 指が触れているチップは、選択しようとしているチップが逃げないよう今の場所から動かさず、ほかのチップはそれと重ならない場所に置く。
-    /// 離したら、決まりの並びに戻す。
+    /// 上から順に並べたときの各チップの上端Y座標を計算する。
+    /// ホールド中のチップはタップしようとしている対象が動いて逃げないよう現在位置に留め、他のチップはそれと重ならない位置に配置する。
+    /// 指を離したら通常の並びに戻す。
     private func targetOrigins() -> [ObjectIdentifier: CGFloat] {
         let heldRanges = chips.filter(\.isHeld).map { chip in
             let top = chip.center.y - chip.bounds.height / 2
@@ -381,15 +381,15 @@ final class NoticeStackView: UIView {
         return CGRect(x: (bounds.width - size.width) / 2, y: y, width: size.width, height: size.height)
     }
 
-    /// 広げるときは、動きに遅れて文言が切れないよう、すぐ広げる。縮めるときは中身が収まったまま動かせるため、動きに任せる。
-    /// - Parameter growingChip: 文言を薄くしながら入れ替えているチップ。新しい文言は薄い状態から出てくるため、ガラスの広がりに合わせて見えてきても切れて見えない。ガラスだけが1コマで大きくならないよう、広げるときも動きに任せる。
+    /// 拡大時はアニメーションに遅れて文言が切れないよう即座にサイズを広げ、縮小時は中身が収まったまま縮められるためアニメーションに委ねる。
+    /// - Parameter growingChip: クロスフェードで文言を入れ替え中のチップ。新しい文言はフェードインしながら現れるため、ガラスの拡大に合わせて表示されても途切れて見えず、ガラスだけが1フレームで大きくならないよう拡大時もアニメーションさせる。
     private func placeChips(growingWithAnimation growingChip: NoticeChip? = nil) {
         let origins = targetOrigins()
         for chip in chips {
             let y = origins[ObjectIdentifier(chip)] ?? 0
             let target = frame(for: chip, at: y)
             if chip !== growingChip, target.width > chip.bounds.width || target.height > chip.bounds.height {
-                // 詰め直しのスプリングで広げている途中でも、その動きを止めてすぐ広げる。
+                // レイアウトのスプリングアニメーション中であっても、サイズ拡張アニメーションを止めて即座に広げる。
                 UIView.removeAnimations(of: ["bounds", "position"], in: chip)
                 UIView.performWithoutAnimation {
                     chip.bounds.size = CGSize(width: max(target.width, chip.bounds.width), height: max(target.height, chip.bounds.height))
@@ -404,7 +404,7 @@ final class NoticeStackView: UIView {
     }
 
     private func relayout(growingWithAnimation growingChip: NoticeChip? = nil) {
-        // 視差効果を減らす設定では、詰め直しを動かさずに置き直す。
+        // 「視差効果を減らす」が有効な場合はアニメーションなしで再配置する。
         guard window != nil, !UIAccessibility.isReduceMotionEnabled else {
             placeChips()
             return
@@ -420,7 +420,7 @@ final class NoticeStackView: UIView {
         placeChips()
     }
 
-    /// 中身によって高さを変えると、置く側の並べ直しがチップの動きの途中に入り、チップが上下に揺れるため、いつも2行のチップ2枚分の高さを取る。
+    /// 内容に応じて高さを変えると親側のレイアウト更新がチップのアニメーション途中に割り込み上下にガタつくため、常に2行チップ2枚分の高さを確保する。
     override var intrinsicContentSize: CGSize {
         let chipHeight = sizingChip.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height
         return CGSize(width: UIView.noIntrinsicMetric, height: chipHeight * 2 + spacing)
@@ -444,7 +444,7 @@ final class NoticeStackView: UIView {
             }
         }
         for chip in chips {
-            // 選択できないチップも、上へスワイプしてしまえるよう触れたものを受ける。
+            // タップアクションを持たないチップも上スワイプで閉じられるようタッチを受け付ける。
             chip.isUserInteractionEnabled = !isHiddenWithChrome(chip)
         }
         if animated {
@@ -454,9 +454,9 @@ final class NoticeStackView: UIView {
         }
     }
 
-    // MARK: 触れたもの
+    // MARK: ヒットテスト
 
-    /// チップの上だけを受け、ほかは下の画面へ通す。チップは44pt四方までヒット領域を外側に広げるため、並べた範囲の外でも受ける。
+    /// チップ上のタッチのみを受け付け、それ以外は背後の画面へ透過させる。チップは44pt四方までヒット領域を外側へ広げるため、自身のbounds外でも判定する。
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard !isHidden, alpha > 0.01, isUserInteractionEnabled else { return nil }
         for chip in chips.reversed() where chip.isUserInteractionEnabled {
@@ -473,7 +473,7 @@ final class NoticeStackView: UIView {
 }
 
 extension NoticeStackView: UIGestureRecognizerDelegate {
-    /// 縦に動かし始めたときだけ、スワイプの操作にする。
+    /// 縦方向にドラッグし始めた場合のみ、閉じるスワイプジェスチャーとして認識する。
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard let pan = gestureRecognizer as? UIPanGestureRecognizer, pan.view is NoticeChip else {
             return super.gestureRecognizerShouldBegin(gestureRecognizer)

@@ -21,14 +21,14 @@ struct ProfileBannerLayoutTests {
     }
 
     @Test func slightlyTallerBannerGrowsUpwardKeepingTheBottom() {
-        // 高さ150は、ステータスバーの下からの100に足りるが、画面の上端（160）には届かない。
+        // 高さ150は、ステータスバーの下端からの高さ100を満たすが、画面の上端（160）には届かない。
         let banner = layout(0.5)
         #expect(banner == ProfileBannerLayout(top: -100, height: 150))
         #expect(banner.bottom == 50)
     }
 
     @Test func tallBannerReachesTheScreenTopAndGrowsDownward() {
-        // 高さ200は画面の上端から下端までの160を超えるため、画面の上端（-110）から置き、下へ広げる。
+        // 高さ200は画面の上端から下端までの160を超えるため、画面の上端（-110）を基準に配置し、下へ広げる。
         let banner = layout(2.0 / 3)
         #expect(banner == ProfileBannerLayout(top: -110, height: 200))
     }

@@ -4,7 +4,7 @@ public import Foundation
 ///
 /// 位置と速さを持つスプリングとして進めるため、動いている途中に、上のセルが見積もりから実寸へ変わって位置が補正されたり、
 /// 新着を足して目標までの距離が伸びたりしても、速さを持ち越したまま今の位置から目標へ向かう。
-/// 進み具合を時間だけで決める動き（`SpringCurve`）で距離を縮め直すと、終わりぎわに距離が伸びたときに急に速くなり、
+/// 進捗を時間だけで決める動き（`SpringCurve`）で距離を補間し直すと、終盤に距離が伸びたときに急に速くなり、
 /// 動き直すと一度止まってしまう。
 ///
 /// 時間とバウンスは`SpringCurve`と同じ定義で、止まった状態から動かせば`SpringCurve`と同じ道筋をたどる。
@@ -12,8 +12,8 @@ public struct SpringScroll: Sendable {
     /// 止まっているとみなす、目標からのずれ（pt）と速さ（pt/秒）。
     private static let settledDistance = 0.5
     private static let settledSpeed = 20.0
-    /// 置いた位置と読み戻した位置の差がこれ以下なら、補正ではなく画素への丸めとみなす。
-    /// 丸めた位置から進めると、1フレームの動きが画素より小さくなる終わりぎわに、動きが丸めで打ち消されて止まらなくなる。
+    /// 置いた位置と読み戻した位置の差がこれ以下なら、補正ではなくピクセルへの丸めとみなす。
+    /// 丸めた位置から進めると、1フレームの動きがピクセルより小さくなる終盤に、動きが丸めで打ち消されて止まらなくなる。
     /// これより小さい補正は打ち消すため、中身がその分だけ動くが、1pt未満なので目立たない。
     private static let roundingTolerance = 1.0
 
@@ -37,7 +37,7 @@ public struct SpringScroll: Sendable {
     }
 
     /// `current`から`time`秒進めた位置。速さも進める。
-    /// - Parameter current: 今の位置。前に返した位置が画素に丸められていたり、補正で動いていたりする。
+    /// - Parameter current: 今の位置。前に返した位置がピクセルに丸められていたり、補正で動いていたりする。
     public mutating func step(from current: Double, toward target: Double, by time: TimeInterval) -> Double {
         let start = lastPosition.flatMap { abs(current - $0) <= Self.roundingTolerance ? $0 : nil } ?? current
         let displacement = start - target

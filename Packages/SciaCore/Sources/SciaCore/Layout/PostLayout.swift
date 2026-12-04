@@ -102,7 +102,7 @@ public enum LayoutOverflow: Hashable, Sendable {
 
     /// コンテナの既定。コンテナという種類の既定で、プリセットやコンテナごとには持たない（docs/post-layout.mdの「並べ方」）。
     public static let standard = LayoutOverflow.visible
-    /// 「ぼかす」を選んだときに始める、ぼかす幅。
+    /// 「ぼかす」を選んだときの初期のぼかし幅。
     public static let defaultFadeWidth: Double = 10
 }
 
@@ -141,13 +141,13 @@ public struct LayoutLineLimit: Hashable, Sendable {
     public var ending: LayoutTextEnding
     /// 自分の文字を表示上の1文字で数え、これを超えたら切る。0なら切らない。
     public var maximumCharacters: Int
-    /// 最大文字数で切ったところの扱い。「続きを読む」は選べない。
+    /// 最大文字数で切った末尾の扱い。「続きを読む」は選べない。
     public var characterEnding: LayoutTextEnding
-    /// 行数か最大文字数で切ったときの「ぼかす」の幅。
+    /// 行数または最大文字数で切ったときの「ぼかす」の幅。
     public var fadeWidth: Double
 
     public static let none = LayoutLineLimit(threshold: 0, truncatedLines: 0, ending: .fade)
-    /// 最大文字数で切ったところの扱いに選べるもの。
+    /// 最大文字数で切った末尾の扱いに選択できるもの。
     public static let characterEndings: [LayoutTextEnding] = [.ellipsis, .clip, .fade]
 
     public init(threshold: Int, truncatedLines: Int, ending: LayoutTextEnding, maximumCharacters: Int = 0, characterEnding: LayoutTextEnding = .ellipsis, fadeWidth: Double = LayoutOverflow.defaultFadeWidth) {
@@ -171,7 +171,7 @@ public struct LayoutLineLimit: Hashable, Sendable {
     /// 切ったときに描く行数。切ったときの行数が切り始める行数より多ければ、切り始める行数まで描く（docs/long-post.mdの「切る」）。
     public var drawnLines: Int { min(max(truncatedLines, 1), threshold) }
 
-    /// 描くときの決まり。ぼかす幅を描ける長さに収める（`PostLayoutFile.drawnLength`）。行数と文字数は、負の値も切らない値として読めるので収めない。
+    /// 描画時の値。ぼかし幅を描画可能な長さに収める（`PostLayoutFile.drawnLength`）。行数と文字数は、負の値も制限なしとして扱えるため収めない。
     var drawn: LayoutLineLimit {
         var limit = self
         limit.fadeWidth = Double(PostLayoutFile.drawnLength(fadeWidth))
@@ -210,7 +210,7 @@ public struct PartLayout<Part: LayoutPart>: Hashable, Sendable {
         case grid(Grid)
         /// グリッドのマスを空けておく。グリッドの中にだけ置く。
         case spacer
-        /// このバージョンが知らない部品や種類のノード。新しいバージョンが足したもので、保存した形のまま持ち、表示には出さない（docs/settings-storage.md）。
+        /// このバージョンで未知の部品や種類のノード。新しいバージョンで追加されたもので、保存形式のまま保持し、表示には出さない（docs/settings-storage.md）。
         /// グリッドの中では、新しいバージョンと同じマスに後ろの子が並ぶよう、空白と同じくマスを1つ取る。
         case unavailable(LayoutUnavailableNode)
     }
@@ -294,7 +294,7 @@ public struct PartLayout<Part: LayoutPart>: Hashable, Sendable {
         public var isSingleLine: Bool
         /// 切る行数。`Part.textParts`の部品でだけ効く。
         public var lineLimit: LineLimit
-        /// インラインの子のあいだと、子と文字のあいだの間隔。
+        /// インラインの子どうし、およびインラインの子と文字のあいだの間隔。
         public var inlineGap: Spacing
         /// 文字の先頭と末尾に並べるインラインの子。`Part.textParts`の部品だけが持つ（docs/text-container.mdの「インラインの子」）。
         public var leadingInline: [Child]
@@ -371,7 +371,7 @@ public struct PartLayout<Part: LayoutPart>: Hashable, Sendable {
         self.rootKey = rootKey
     }
 
-    /// コンテナと空白のIDを外したレイアウト。IDは親のプリセットの同じものを指すだけで、描き方を変えないので、描くときと比べるときはこれを使う。
+    /// コンテナと空白のIDを除いたレイアウト。IDは親プリセットの同じ要素を指すだけで描画には影響しないため、描画時と比較時はこれを使う。
     public var withoutKeys: PartLayout {
         func strip(_ child: Child) -> Child {
             var child = child
@@ -677,7 +677,7 @@ extension PartLayout {
         return node.replacingChildren(children)
     }
     /// `parts`を外したレイアウト。中身のなくなったコンテナも外す。グリッドの直接の子が外れたら、その場所に空白を残す。後ろの子の詰まるマスをずらさないため。
-    /// どの部品も外れたら、そのまま返す。
+    /// すべての部品が外れて空になる場合は、そのまま返す。
     public func removing(_ parts: Set<Part>) -> PartLayout {
         Self.removing(from: root) { child in
             if case .part(let part) = child.node { parts.contains(part) } else { false }
@@ -707,7 +707,7 @@ extension PartLayout {
         return PartLayout(name: name, root: tagged(root, path: []))
     }
 
-    /// 「表示」がオフの子を外したレイアウト。オフの子はどの投稿の状態でも出ないので、アクションバーを置いているかのように、出るかもしれない部品を見るときに使う。
+    /// 「表示」がオフの子を除いたレイアウト。オフの子はどの投稿の状態でも表示されないため、アクションバーが有効かどうかなど、表示される可能性のある部品を調べるときに使う。
     public var removingHiddenChildren: PartLayout {
         showing(spoilerOpened: true, actionBarOpened: true)
     }
@@ -804,7 +804,7 @@ extension PartLayout {
                     return child
                 }
                 guard keepsPlace else { return nil }
-                // 空白は何も出さないので、出す条件を持たせない。残すと、条件の子を探すとき（`opensActionBar`）に、外した子の条件まで数える。
+                // 空白は何も表示しないため、表示条件を持たせない。残すと、条件付きの子を探すとき（`opensActionBar`）に、外した子の条件まで拾ってしまう。
                 var spacer = child
                 spacer.node = .spacer
                 spacer.leadingInline = []
@@ -893,8 +893,8 @@ enum PostLayoutShape {
     ])
 }
 
-/// レイアウトの保存の形（JSON）の読み書き。agentがデバッグ用のURLで書いた文字列も読むので、読むときに確かめる。決まりはdocs/post-layout.mdの「保存の形」にある。
-/// このバージョンが知らない部品や種類のノード（`PartLayout.Node.unavailable`）。保存した形のJSONのオブジェクトを、書くときにそのまま書く。
+/// レイアウトの保存形式（JSON）の読み書き。agentがデバッグ用URLで渡した文字列も読み込むため、読み込み時に検証する。仕様はdocs/post-layout.mdの「保存の形」にある。
+/// このバージョンで未知の部品や種類のノード（`PartLayout.Node.unavailable`）。保存形式のJSONオブジェクトを、書き出し時にそのまま出力する。
 public struct LayoutUnavailableNode: Hashable, Sendable {
     /// 保存した形のJSONのオブジェクトを、キーの順に並べて書いたもの。
     let json: Data
@@ -923,13 +923,13 @@ public enum PostLayoutFile {
     public static func drawnLength(_ value: Double) -> CGFloat {
         CGFloat(min(max(value, 0), maximumDrawnLength))
     }
-    /// ファイルの大きさの上限。部品とコンテナが上限の数でも収まり、展開する前に断れるようにする。
+    /// ファイルサイズの上限。部品とコンテナが上限数でも収まり、展開する前に拒否できるようにする。
     public static let maximumBytes = 1_048_576
 
     public enum ReadError: Error, Equatable, Sendable {
-        /// JSONとして読めないか、形が違う。
+        /// JSONとして読めないか、形式が異なる。
         case malformed
-        /// 読めない版。
+        /// 対応していないバージョン。
         case unsupportedVersion(Int)
         case tooDeep
         case tooManyNodes
@@ -972,13 +972,13 @@ public enum PostLayoutFile {
         }
     }
 
-    /// 既定と違う値と、読むのに要る値（コンテナの種類と揃え方、グリッドの列）を書く。
+    /// 既定と異なる値と、読み込みに必要な値（コンテナの種類と揃え方、グリッドの列）を書き出す。
     public static func write<Part>(_ layout: PartLayout<Part>) -> Data {
         write(layout, fields: nil)
     }
 
-    /// `fields`が返す値だけを書く。返す値は、既定と同じでも書く。プリセットに保存するとき、そのプリセットが変えた値だけを書くため（`LayoutStoredValue`）。
-    /// `fields`がnilなら、`write(_:)`と同じく書く。
+    /// `fields`が返す値だけを書き出す。返された値は既定と同じでも書き出す。プリセット保存時に、そのプリセットで変更した値だけを記録するため（`LayoutStoredValue`）。
+    /// `fields`がnilなら、`write(_:)`と同じく書き出す。
     static func write<Part>(_ layout: PartLayout<Part>, fields: ((LayoutNodeRef<Part>?) -> Set<LayoutValueField>)?) -> Data {
         let writer = Writer<Part>(fields: fields)
         let rootRef: LayoutNodeRef<Part>? = if case .part(let part) = layout.root { .part(part) } else { layout.rootKey.map(LayoutNodeRef.key) }
@@ -993,7 +993,7 @@ public enum PostLayoutFile {
         if !layout.name.isEmpty {
             object["name"] = layout.name
         }
-        // 書く値はどれもJSONにできる型なので、失敗しない。
+        // 書き出す値はすべてJSONシリアライズ可能な型のため、失敗しない。
         return (try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])) ?? Data()
     }
 
@@ -1004,7 +1004,7 @@ public enum PostLayoutFile {
             fields.map { $0(ref) } ?? changed()
         }
 
-        /// 部品、コンテナ、空白と、コンテナの値。コンテナの種類を書かないときは、横並びと縦並びは`axis`を書かず、グリッドは`kindFollowsParent`を書く。
+        /// 部品、コンテナ、空白と、コンテナの値。コンテナの種類を書き出さないときは、横並びと縦並びでは`axis`を書かず、グリッドでは`kindFollowsParent`を書き出す。
         /// 種類を書かなくても`stack`と`grid`を書き分けるのは、空白をグリッドの中にだけ読むため。
         func node(_ node: PartLayout<Part>.Node, written: Set<LayoutValueField>) -> [String: Any] {
             switch node {
@@ -1122,7 +1122,7 @@ public enum PostLayoutFile {
             return Set(changes.filter(\.1).map(\.0))
         }
 
-        /// 書いた値は、既定と同じでも読めるように、間隔の「なし」とはみ出しの既定も名前で書く。
+        /// 書き出した値は既定と同じでも読み込めるように、間隔の「なし」とはみ出しの既定も名前で書き出す。
         static func json(_ spacing: LayoutSpacing) -> Any {
             switch spacing {
             case .none: "none"
@@ -1149,7 +1149,7 @@ public enum PostLayoutFile {
         }
     }
 
-    /// 読むあいだの、数えた部品とコンテナの数と、置いた部品。
+    /// 読み込み中の、部品・コンテナ数と配置済み部品の追跡状態。
     private struct Reader<Part: LayoutPart> {
         var nodes = 0
         var seen: Set<Part> = []
@@ -1157,7 +1157,7 @@ public enum PostLayoutFile {
         /// 子ごとの、書いてあった値。`readWithWrittenFields`の並びの順。
         var written: [Set<LayoutValueField>] = []
 
-        /// コンテナと空白のID。読めない値と、前に読んだIDは読み飛ばす。IDは親の同じものを指すだけなので、読めなくても並べ方は変わらない。
+        /// コンテナと空白のID。不正な値と重複したIDは読み飛ばす。IDは親の同じ要素を指すだけなので、読み込めなくても配置は変わらない。
         mutating func key(_ value: Any?) -> String? {
             guard let key = value as? String, !key.isEmpty, key.count <= 64, seenKeys.insert(key).inserted else { return nil }
             return key
@@ -1170,7 +1170,7 @@ public enum PostLayoutFile {
         mutating func node(_ object: [String: Any], depth: Int, inGrid: Bool = false, slot: Int) throws -> PartLayout<Part>.Node? {
             nodes += 1
             guard nodes <= PostLayoutFile.maximumNodes else { throw ReadError.tooManyNodes }
-            // 知らない部品と、部品、空白、コンテナのどれでもないノードは、新しいバージョンが足したものなので、捨てずに保存した形のまま持つ（docs/settings-storage.md）。
+            // 未知の部品や、部品・空白・コンテナのいずれでもないノードは、新しいバージョンで追加されたものなので、捨てずに保存形式のまま保持する（docs/settings-storage.md）。
             if object[LayoutFileCoding.unavailableNodeKey] != nil {
                 return .unavailable(LayoutUnavailableNode(object: object))
             }
@@ -1243,7 +1243,7 @@ public enum PostLayoutFile {
                 written.removeLast(written.count - slot)
                 return nil
             }
-            // 知らないノードの子としての値も、保存した形の中にあるので、ここでは読まない。
+            // 未知のノードの子としての値も保存形式のまま保持しているため、ここでは読み込まない。
             if case .unavailable = node { return PartLayout<Part>.Child(node) }
             // インラインの子は、文字のコンテナだけが持つ。ほかの子に書いてあれば読み飛ばす。
             let isText = if case .part(let part) = node { Part.textParts.contains(part) } else { false }
@@ -1415,7 +1415,7 @@ public enum PostLayoutFile {
             return priority
         }
 
-        /// 長さとして読める値。範囲は確かめず、描くときに収める（`PostLayoutFile.drawnLength`）。新しいバージョンが範囲を広げた値も読むため（docs/settings-storage.md）。
+        /// 長さとして読み込める値。範囲の検証はせず、描画時に範囲内に収める（`PostLayoutFile.drawnLength`）。新しいバージョンで範囲を広げた値も読み込めるようにするため（docs/settings-storage.md）。
         private static func number(_ value: Any?) throws -> Double? {
             guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
             let length = number.doubleValue
@@ -1423,7 +1423,7 @@ public enum PostLayoutFile {
             return length
         }
 
-        /// 数として読める整数。範囲は確かめず、描くときに収める。保存の形（Protocol Buffersのint32）に書ける範囲だけを読む。
+        /// 数値として読み込める整数。範囲の検証はせず、描画時に範囲内に収める。保存形式（Protocol Buffersのint32）に書き込める範囲だけを読み込む。
         private static func integer(_ value: Any?) -> Int? {
             guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(), let integer = Int32(exactly: number.doubleValue) else { return nil }
             return Int(integer)

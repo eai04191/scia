@@ -3,13 +3,13 @@ import Testing
 import UIKit
 @testable import Scia
 
-/// 投稿欄の開閉で、カプセルと書いているときの行のあいだを動かす複製。
+/// 投稿欄の開閉時に、カプセルと編集中の行の間を移動するモーフィング用コピーのテスト。
 @MainActor
 @Suite(.failureState)
 struct ComposeMorphFlightsTests {
-    /// 行き先へ動かし始めたのと同じ回に行き先を測り直しても、複製は起点の形から動く。
-    /// 書き終えたことが届いた直後に行が並べ直され、まだ一度も描いていない複製を止めると、
-    /// 見えている形を読めずに行き先の値で止まり、閉じ始めに複製が行き先へ1コマで移っていた。
+    /// 移動開始と同じフレームで移動先を再計測しても、コピーは起点のレイアウトから動き始める。
+    /// 編集終了の通知直後にレイアウトが更新され、まだ一度も描画されていないコピーのアニメーションを止めると、
+    /// プレゼンテーション層から現在位置を取得できず移動先の値で止まり、閉じ始めにコピーが移動先へ1フレームで飛んでいた。
     @Test func retargetBeforeFirstDrawStartsFromSource() throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
@@ -42,14 +42,14 @@ struct ComposeMorphFlightsTests {
         let copy = try #require(copies.first)
         let move = try #require(copy.layer.animation(forKey: "position") as? CABasicAnimation)
         let from = try #require(move.fromValue as? CGPoint)
-        // UIKitの動きは、行き先との差を足し合わせて動かす（`isAdditive`）。差から、動き始める位置を求める。
+        // UIKitのアニメーションは移動先との差分を加算する（`isAdditive`）ため、差分から開始位置を求める。
         let start = move.isAdditive ? CGPoint(x: copy.center.x + from.x, y: copy.center.y + from.y) : from
         #expect(start == CGPoint(x: source.frame.midX, y: source.frame.midY))
         #expect(copy.center == CGPoint(x: target.frame.midX, y: target.frame.midY))
     }
 
-    /// カプセルから動き始める写真の複製は、起点の写真が受けていた写真同士の影を載せて動き始める。
-    /// 載せないと、動き始めのコマで、手前の写真が奥の写真に落としていた影が1コマで消える。
+    /// カプセルから移動し始める写真のコピーは、起点の写真が受けていた写真同士の影を保持したまま動き始める。
+    /// 保持しないと、移動開始のフレームで手前の写真が奥の写真に落としていた影が一瞬で消えてしまう。
     @Test func takeOffCarriesBetweenShadow() throws {
         let container = UIView(frame: CGRect(x: 0, y: 0, width: 400, height: 400))
         let source = UIView(frame: CGRect(x: 16, y: 10, width: 26, height: 26))
@@ -64,13 +64,13 @@ struct ComposeMorphFlightsTests {
         let copy = try #require(shadow.superview)
         #expect(copy.bounds.size == source.bounds.size)
         #expect(shadow.frame == copy.bounds)
-        // 複製の大きさに合わせて伸び縮みする。
+        // コピーのサイズに合わせて追従する。
         #expect(shadow.autoresizingMask == [.flexibleWidth, .flexibleHeight])
-        // 載せた影は、動き始めに薄くし始める。
+        // 引き継いだ影は、移動開始時にフェードアウトさせる。
         #expect(shadow.alpha == 0)
     }
-    /// 列のサムネイルへ向かう複製は、サムネイルに重ねている表示（バッジなど）を載せ、近づくにつれて不透明度を上げる。
-    /// 載せないと、列に着いて本物に替わったコマで、バッジが1コマで付く。
+    /// ストリップのサムネイルへ向かうコピーは、サムネイル上の装飾（バッジなど）を載せ、近づくにつれてフェードインさせる。
+    /// 載せないと、ストリップに到達して実物に替わったフレームでバッジが突然現れる。
     @Test func landingOnStripFadesInBadge() throws {
         let container = UIView(frame: CGRect(x: 0, y: 0, width: 400, height: 400))
         let source = UIView(frame: CGRect(x: 16, y: 300, width: 26, height: 26))
@@ -94,7 +94,7 @@ struct ComposeMorphFlightsTests {
         #expect((fade.fromValue as? Float) == 0)
     }
 
-    /// 列のサムネイルからカプセルへ向かう複製は、バッジを載せて動き始め、カプセルに近づくにつれて薄くする。カプセルの写真はバッジを出さないため。
+    /// ストリップのサムネイルからカプセルへ向かうコピーは、バッジを載せて動き始め、カプセルに近づくにつれてフェードアウトさせる。カプセルの写真にはバッジを出さないため。
     @Test func takingOffFromStripFadesOutBadge() throws {
         let container = UIView(frame: CGRect(x: 0, y: 0, width: 400, height: 400))
         let source = UIView(frame: CGRect(x: 16, y: 10, width: 64, height: 64))
@@ -116,10 +116,10 @@ struct ComposeMorphFlightsTests {
         #expect((fade.fromValue as? Float) == 1)
     }
 
-    /// カプセルの写真へ向かう複製は、写真の右下の失敗のアイコンを載せ、近づくにつれて不透明度を上げる。本物に替えたあとでフェードインさせると、
-    /// 開閉の完了は動きが止まって見えてからしばらく後なので、写真が止まってからアイコンが遅れて出る。
+    /// カプセルの写真へ向かうコピーは、写真右下の失敗アイコンを載せ、近づくにつれてフェードインさせる。実物に替えた後でフェードインさせると、
+    /// 開閉の完了判定は動きが止まって見えてから少し遅れるため、写真が静止してからアイコンが遅れて表示されてしまう。
     @Test func landingOnCapsuleFadesInFailureMarkOnCopy() throws {
-        // 本物のスナップショットを撮るので、ウィンドウに載せる。
+        // 実際のスナップショットを撮るため、ウィンドウに載せる。
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 400, height: 400)
@@ -134,7 +134,7 @@ struct ComposeMorphFlightsTests {
         target.addSubview(mark)
         container.addSubview(source)
         container.addSubview(target)
-        // スナップショットは描いたことのあるビューからしか撮れない。
+        // スナップショットは一度描画済みのビューからしか取得できない。
         CATransaction.flush()
         let flights = ComposeMorphFlights(container: container)
         let key = ComposeMorphFlights.Key.attachment(UUID())
@@ -153,7 +153,7 @@ struct ComposeMorphFlightsTests {
         #expect(copy.alpha == 1)
         let fade = try #require(copy.layer.animation(forKey: "opacity") as? CABasicAnimation, "失敗のアイコンの不透明度を上げていません")
         #expect((fade.fromValue as? Float) == 0)
-        // 複製が行き先の大きさになったとき、本物のアイコンと重なる。
+        // コピーが移動先のサイズになったとき、実物のアイコンと重なる。
         let holder = try #require(copy.superview)
         holder.bounds.size = target.bounds.size
         holder.layoutIfNeeded()
@@ -163,8 +163,8 @@ struct ComposeMorphFlightsTests {
         #expect(mark.layer.animation(forKey: "opacity") == nil, "本物に替えてから、失敗のアイコンをフェードインさせています")
     }
 
-    /// 描く前に行き先を測り直し、そのまま逆へ向かうとき、行き先の失敗のアイコンのスナップショットは、まだ見せていない不透明度に戻る。
-    /// 測り直しで撮り直したスナップショットを戻さないと、見せ始める前のアイコンが濃いまま起点へ向かう。
+    /// 描画前に移動先を再計測し、そのまま逆方向へ戻る際、移動先の失敗アイコンのスナップショットはまだ表示前の不透明度（0）に戻る。
+    /// 再計測で撮り直したスナップショットを戻さないと、表示前のアイコンが不透明のまま起点へ向かってしまう。
     @Test func reversingBeforeFirstDrawKeepsTargetMarkHidden() throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
@@ -180,7 +180,7 @@ struct ComposeMorphFlightsTests {
         target.addSubview(mark)
         container.addSubview(source)
         container.addSubview(target)
-        // スナップショットは描いたことのあるビューからしか撮れない。
+        // スナップショットは一度描画済みのビューからしか取得できない。
         CATransaction.flush()
         let flights = ComposeMorphFlights(container: container)
         let key = ComposeMorphFlights.Key.attachment(UUID())
@@ -205,8 +205,8 @@ struct ComposeMorphFlightsTests {
         #expect(marks.allSatisfy { $0.alpha == 0 }, "見せ始める前の失敗のアイコンを、濃いまま戻しています")
     }
 
-    /// 動いている途中に向かい直すとき、同じ本物でも重ねた表示が変わっていれば、変わったあとの表示へ向かう。
-    /// 動画の読み込み前に閉じ始め、読み込み終えてから開き直すと、列のサムネイルに再生アイコンが付いている。前の表示のままだと、着地のコマで再生アイコンが付く。
+    /// 移動の途中で引き返すとき、同じ実物でもオーバーレイ表示が変わっていれば、変更後の表示へ向かう。
+    /// 動画の読み込み前に閉じ始め、読み込み完了後に開き直すと、ストリップのサムネイルには再生アイコンが付いている。前の表示のままだと、着地のフレームで再生アイコンが突然付く。
     @Test func reversingTowardChangedDecorationShowsIt() throws {
         let container = UIView(frame: CGRect(x: 0, y: 0, width: 400, height: 400))
         let strip = UIView(frame: CGRect(x: 16, y: 10, width: 64, height: 64))
@@ -231,7 +231,7 @@ struct ComposeMorphFlightsTests {
         #expect(Self.decorations(in: container).contains { $0.decoration.showsPlay && $0.view(for: .play).alpha == 1 }, "向かい直した先の再生アイコンを見せていません")
     }
 
-    /// ラベルのアイコンの複製は、本物から渡された色で描く。決まった色で描くと、本物の色を変えたときに、両端でアイコンの色が1コマで替わる。
+    /// ラベルのアイコンのコピーは、実物から渡されたティントカラーで描画する。固定色で描くと、実物の色を変えたときに開始・終了の両端でアイコンの色が1フレームで切り替わってしまう。
     @Test func symbolCopyUsesRealTint() throws {
         let container = UIView(frame: CGRect(x: 0, y: 0, width: 400, height: 400))
         let source = UIImageView(image: UIImage(systemName: "clock"))

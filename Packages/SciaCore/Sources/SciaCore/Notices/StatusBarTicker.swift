@@ -31,13 +31,13 @@ public struct StatusBarTickerItem: Sendable, Equatable, Identifiable {
         self.reactionEmoji = kind == .emojiReaction ? reactionEmoji : nil
     }
 
-    /// IDだけを替えた通知。同じ見本を何度も流すとき、前に流したものと別の通知として扱わせるため。
+    /// IDだけを差し替えた通知。同じ見本を何度も流すとき、前に流したものと別の通知として扱わせるため。
     public func with(id: MastodonNotification.ID) -> StatusBarTickerItem {
         StatusBarTickerItem(id: id, kind: kind, account: account, subject: subject, reactionEmoji: reactionEmoji)
     }
 
     /// 種類を知らない通知は、何をされたかを出せないため流さない。
-    /// - Parameter verdict: 通知の投稿に当てたサーバーのフィルターの判定。通知のタイムラインと同じく、警告なら本文を見せずにフィルターの名前を出し、ぼかしならサムネイルをぼかす。
+    /// - Parameter verdict: 通知の投稿に適用したサーバーのフィルターの判定。通知のタイムラインと同じく、警告なら本文を見せずにフィルターの名前を出し、ぼかしならサムネイルをぼかす。
     public init?(_ notification: MastodonNotification, verdict: FilterVerdict = .none) {
         if case .other = notification.type { return nil }
         self.init(id: notification.id, kind: notification.type, account: notification.account, subject: Self.subject(of: notification, verdict: verdict), reactionEmoji: notification.reactionEmoji)
@@ -91,12 +91,12 @@ extension RichText {
 }
 
 /// ステータスバーに流すのを待っている通知の列と、1件を出しておく時間。
-/// 待っている通知が多いほど1件の時間を縮め、続けざまに流す。古い反応がいつまでも流れ続けないようにするため。
+/// 待っている通知が多いほど1件の表示時間を短縮し、続けざまに流す。古い反応がいつまでも流れ続けないようにするため。
 public struct StatusBarTickerQueue<Item> {
     public struct Timing: Sendable, Equatable {
         /// 待っている通知がないときに、1件を出しておく秒数。
         public var duration: Double
-        /// 縮めても、これより短くしない秒数。
+        /// 短縮しても、これより短くしない秒数。
         public var minimumDuration: Double
         /// 待っている通知1件ごとに、時間に掛ける割合。
         public var shrink: Double

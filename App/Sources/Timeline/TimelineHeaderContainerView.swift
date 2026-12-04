@@ -1,12 +1,12 @@
 import UIKit
 
-/// タイムラインの頭に、外から渡されたビューを1つ置く入れ物。中のビューの制約で高さが決まる。
+/// タイムラインの先頭に、外部から渡されたビューを1つ配置するコンテナビュー。中のビューの制約で高さが決まる。
 final class TimelineHeaderContainerView: UICollectionReusableView {
     private weak var hosted: UIView?
 
     func host(_ view: UIView?) {
         guard view !== hosted || view?.superview !== self else { return }
-        // 同じビューが別の入れ物へ移っていれば、そちらから外さない。
+        // 同じビューが別のコンテナへ移っていれば、そちらからは外さない。
         if let hosted, hosted.superview === self {
             hosted.removeFromSuperview()
         }
@@ -22,8 +22,8 @@ final class TimelineHeaderContainerView: UICollectionReusableView {
         ])
     }
 
-    /// タイムラインはこの入れ物を測るため、載せたビューが幅に合わせて中身を決め直す測り方（`systemLayoutSizeFitting`の上書き）を持っていても、そのままでは呼ばれない。
-    /// 入れ物は載せたビューの四辺に合わせているだけなので、測るのは載せたビューに任せる。
+    /// タイムラインはこのコンテナのサイズを測るため、内部のビューが幅に合わせて中身を再レイアウトする`systemLayoutSizeFitting`のオーバーライドを持っていても、そのままでは呼ばれない。
+    /// このコンテナは内部のビューの四辺に合わせているだけなので、サイズ計算は内部のビューに委譲する。
     override func systemLayoutSizeFitting(
         _ targetSize: CGSize,
         withHorizontalFittingPriority horizontalFittingPriority: UILayoutPriority,
@@ -35,7 +35,7 @@ final class TimelineHeaderContainerView: UICollectionReusableView {
         return hosted.systemLayoutSizeFitting(targetSize, withHorizontalFittingPriority: horizontalFittingPriority, verticalFittingPriority: verticalFittingPriority)
     }
 
-    /// 載せたビューが枠の外にはみ出して描いている部分（ナビゲーションバーの下まで上げたヘッダー画像）も、タップを受ける。
+    /// 内部のビューがboundsの外にはみ出して描画している部分（ナビゲーションバーの下まで広げたヘッダー画像）でも、タップを受け付ける。
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         guard let hosted, hosted.superview === self else { return super.point(inside: point, with: event) }
         return super.point(inside: point, with: event) || hosted.point(inside: convert(point, to: hosted), with: event)

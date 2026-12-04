@@ -6,7 +6,7 @@ public enum AppearanceItem: Hashable, Sendable {
 }
 
 /// 外観の項目を読むコンポーネントが、読む項目をまとめた型。決まりはdocs/appearance.mdの「設定の画面の作り方」にある。
-/// 読む項目は`init`で`AppearanceSource`から読み、プロパティに持つ。コンポーネントはこの型だけを受け取り、項目をほかの口から読まない。
+/// 読む項目は`init`で`AppearanceSource`から読み、プロパティに持つ。コンポーネントはこの型だけを受け取り、項目をほかの経路から読まない。
 /// どの項目を読むかは、`init`が実際に読んだものを記録して求める（`items`）。宣言と読み方を別に書いて合わせずに済むようにするため。
 @MainActor
 public protocol AppearanceReads {
@@ -14,17 +14,17 @@ public protocol AppearanceReads {
 }
 
 extension AppearanceReads {
-    /// この型がじかに読む項目。この型の画面が持ち主になる。既定の値で`init`を走らせ、読んだ項目を記録して求める。
+    /// この型が直接読む項目。この型の画面が所有者になる。既定の値で`init`を走らせ、読んだ項目を記録して求める。
     public static var items: [AppearanceItem] {
         recorded.readItems
     }
 
-    /// この型が持ち主に従って読む項目と、その持ち主の読む型。
+    /// この型が所有者に従って読む項目と、その所有者の型。
     public static var followedItems: [AppearanceSource.Followed] {
         recorded.followedItems
     }
 
-    /// じかに読む項目のうち、設定の画面で1つのセクションにまとめるもの（`AppearanceSource.section(_:)`）。セクションごとに読んだ順。
+    /// 直接読む項目のうち、設定画面で1つのセクションにまとめるもの（`AppearanceSource.section(_:)`）。セクションごとに読んだ順。
     public static var sections: [[AppearanceItem]] {
         recorded.sections.filter { !$0.isEmpty }
     }
@@ -36,7 +36,7 @@ extension AppearanceReads {
     }
 }
 
-/// 読む型がじかに読む項目を、設定の画面に並べる形に分けたもの。画面の項目は、これで読む型から求める（docs/appearance.mdの「設定の画面の作り方」）。
+/// `AppearanceReads`型が直接読む項目を、設定画面に並べる形に分けたもの。画面の項目は、これで`AppearanceReads`型から求める（docs/appearance.mdの「設定の画面の作り方」）。
 public struct AppearancePageItems: Sendable {
     /// テキスト。テキストごとに「文字」と「絵文字」のセクションを作る。
     public let texts: [AppearanceText]
@@ -105,7 +105,7 @@ public struct AppearanceItemSection: Hashable, Sendable {
     }
 }
 
-/// 投稿の外にも効く項目。「全体」の画面が持ち主になる（docs/appearance.mdの「設定の画面の作り方」）。ほかの読む型は、これに従って読む。
+/// 投稿の外にも効く項目。「全体」の画面が所有者になる（docs/appearance.mdの「設定の画面の作り方」）。ほかの`AppearanceReads`型は、これに従って読む。
 public struct GlobalAppearance: AppearanceReads {
     public let favouriteIcon: FavouriteIcon
     public let avatar: AvatarAppearance
@@ -114,7 +114,7 @@ public struct GlobalAppearance: AppearanceReads {
     public let animatesCustomEmojis: Bool
 
     public init(_ s: AppearanceSource) {
-        // 「全体」の項目は、投稿の外のコンポーネント（メニュー、ステータスバーの通知など）もじかに読む。見本の場所は、従って読む部品が記録する。
+        // 「全体」の項目は、投稿の外のコンポーネント（メニュー、ステータスバーの通知など）も直接読む。見本の場所は、従って読む部品が記録する。
         glyphLanguage = s.choice(\.glyphLanguage, at: nil)
         emojiStyle = s.choice(\.emojiStyle, at: nil)
         animatesCustomEmojis = s.animatesCustomEmojis
@@ -125,7 +125,7 @@ public struct GlobalAppearance: AppearanceReads {
     }
 }
 
-/// 外観の項目の値を読む口。`AppearanceReads`の`init`にだけ渡す。読んだ項目を記録する。
+/// 外観の項目の値を読み込むためのインターフェース。`AppearanceReads`の`init`にだけ渡す。読んだ項目を記録する。
 @MainActor
 public final class AppearanceSource {
     private let numbers: (AppearanceValue) -> Double
@@ -134,16 +134,16 @@ public final class AppearanceSource {
     private let resolved: Resolved
     public private(set) var readItems: [AppearanceItem] = []
     public private(set) var followedItems: [Followed] = []
-    /// 項目ごとの、値を当てた見本の場所。じかに読んだところと従って読んだところの両方。強調表示は、これを合わせて示す（`AppearanceHighlight.init(_:)`）。
+    /// 項目ごとの、値を当てた見本の場所。直接読んだところと従って読んだところの両方。強調表示は、これを合わせて示す（`AppearanceHighlight.init(_:)`）。
     public private(set) var places: [AppearanceItem: [AppearanceHighlight]] = [:]
     /// 読んだテキストのうち、カスタム絵文字を動かすものの数。部品がカスタム絵文字を動かすかを、部品を読む前後の差で求める（`animatesCustomEmojis(reading:)`）。
     private var animatingTextCount = 0
 
-    /// 持ち主に従って読んだ項目。
+    /// 所有者に従って読んだ項目。
     public struct Followed: Equatable {
         public let item: AppearanceItem
         public let owner: any AppearanceReads.Type
-        /// 持ち主の読む型をまるごと作って従ったときの、従う側の部品の名前（`follow(_:as:)`）。持ち主の部品をそのまま描くので、従う行を項目ごとに出さず、この名前の1行にまとめる。
+        /// 所有者の型をまるごと作って従ったときの、従う側の部品の名前（`follow(_:as:)`）。所有者の部品をそのまま描くので、従う行を項目ごとに出さず、この名前の1行にまとめる。
         /// 項目を1つずつ従ったときはnil。
         public let wholeName: String?
 
@@ -152,11 +152,11 @@ public final class AppearanceSource {
         }
     }
 
-    /// 持ち主に従って読んでいる間。読んだ項目を、じかに読んだ項目ではなく、従った項目として記録する。
+    /// 所有者に従って読んでいる間。読んだ項目を、直接読んだ項目ではなく、従った項目として記録する。
     private var followingOwner: (any AppearanceReads.Type)?
-    /// 持ち主の読む型をまるごと作って従っている間の、従う側の部品の名前。
+    /// 所有者の型をまるごと作って従っている間の、従う側の部品の名前。
     private var wholeName: String?
-    /// じかに読んだ項目を、設定の画面の1つのセクションにまとめたもの（`section(_:)`）。
+    /// 直接読んだ項目を、設定画面の1つのセクションにまとめたもの（`section(_:)`）。
     public private(set) var sections: [[AppearanceItem]] = []
     /// 読んでいる間のセクションの、`sections`の中の位置。
     private var openSection: Int?
@@ -183,7 +183,7 @@ public final class AppearanceSource {
         self.resolved = resolved
     }
 
-    /// 設定から読む口。
+    /// 設定から読み込むインスタンスを作る。
     /// - Parameter choices: 設定の代わりに読む選択肢。スレッドで開いた投稿のように、組み立てが選択肢を置き換えるときに渡す。
     public convenience init(settings: AppSettings, choices: AppearanceChoices? = nil) {
         self.init(
@@ -198,7 +198,7 @@ public final class AppearanceSource {
         )
     }
 
-    /// 既定の値を返す口。読んだ項目を記録するのにも使う。
+    /// 既定の値を返すインスタンスを作る。読んだ項目を記録するのにも使う。
     public static func defaults() -> AppearanceSource {
         AppearanceSource(numbers: \.defaultValue, choices: AppearanceChoices(), resolved: Resolved(animatesAvatars: false, animatesCustomEmojis: false, mediaDisplay: .hidesSensitive, serverAutoplaysAnimations: false))
     }
@@ -216,7 +216,7 @@ public final class AppearanceSource {
         }
     }
 
-    /// 持ち主（`owner`）に従って読む。持ち主の画面にだけ値を変える行を置き、読んだ型の画面には持ち主へ進む行を出す。
+    /// 所有者（`owner`）に従って読む。所有者の画面にだけ値を変える行を置き、読んだ型の画面には所有者へ進む行を出す。
     /// 同じ値を見せる決まりがあるときだけ使う（docs/appearance.mdの「設定の画面の作り方」）。
     public func follow<Owner: AppearanceReads, Value>(_ owner: Owner.Type, _ read: (AppearanceSource) -> Value) -> Value {
         let previous = followingOwner
@@ -225,7 +225,7 @@ public final class AppearanceSource {
         return read(self)
     }
 
-    /// `read`でじかに読む項目を、設定の画面の1つのセクションにまとめる。まとめた項目は、選んで決める項目と数値の項目を、読んだ順に並べる。
+    /// `read`で直接読む項目を、設定画面の1つのセクションにまとめる。まとめた項目は、選んで決める項目と数値の項目を、読んだ順に並べる。
     public func section<Value>(_ read: (AppearanceSource) -> Value) -> Value {
         let previous = openSection
         sections.append([])
@@ -234,7 +234,7 @@ public final class AppearanceSource {
         return read(self)
     }
 
-    /// 持ち主の読む型をまるごと作って従う。持ち主の部品をそのまま描くとき（プロフィールの固定した投稿のメディアなど）に使う。
+    /// 所有者の型をまるごと作って従う。所有者の部品をそのまま描くとき（プロフィールの固定した投稿のメディアなど）に使う。
     /// - Parameter name: 従う側の部品の名前（「固定された投稿のメディア」）。従う行の名前にし、その部品がどこで変わるかを添え書きにする。
     public func follow<Owner: AppearanceReads>(_ owner: Owner.Type, as name: String) -> Owner {
         let previous = wholeName
@@ -345,7 +345,7 @@ public final class AppearanceSource {
     }
 }
 
-/// テキストの書体と絵文字の、読んだ値。
+/// テキストの書体と絵文字の、読み込んだ値。
 public struct TextAppearance: Sendable, Equatable {
     /// 大きさ。本文はiPhoneの文字サイズが標準のときとの差、ほかの文字は本文との差（`AppearanceValue.Unit`）。
     public var size: Double
@@ -358,7 +358,7 @@ public struct TextAppearance: Sendable, Equatable {
     public var emojiStyle: EmojiStyle?
 }
 
-/// アバターの形、縁取り、アニメーションの、読んだ値。
+/// アバターの形、縁取り、アニメーションの、読み込んだ値。
 public struct AvatarAppearance: Sendable, Equatable {
     public var shape: AvatarShape
     /// 縁に細い線を引く。

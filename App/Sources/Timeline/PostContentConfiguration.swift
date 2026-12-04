@@ -6,7 +6,7 @@ import UIKit
 /// ブーストや固定された投稿、返信なら、投稿のコンテキストに、そのことを出す。
 /// 返信と返信先が隣り合う行では、アバター同士を縦の線でつなぐ。
 ///
-/// 名前の行の右端に時刻を置くため、`UIListContentConfiguration`の文字の枠を使わずに組む。
+/// 名前の行の右端に時刻を配置するため、`UIListContentConfiguration`のテキスト領域を使わずに組む。
 struct PostContentConfiguration: UIContentConfiguration {
     /// 投稿のコンテキスト。左のアバターの列の右端にアイコンを置き、本文の列に、あればアバターと文字を並べる。
     struct Context {
@@ -46,7 +46,7 @@ struct PostContentConfiguration: UIContentConfiguration {
     var wrapsBelowAvatar = false
     /// ブーストされた投稿。「外観」の「投稿」のプレビューで、ブーストした人の行を探すのに使う。
     var isBoost = false
-    /// 返信。返信のラベルを出さない設定でも立てる。「外観」の「投稿」のプレビューで、ラベルの場所を探すのに使う。
+    /// 返信。返信のラベルを出さない設定でもtrueにする。「外観」の「投稿」のプレビューで、ラベルの場所を探すのに使う。
     var isReply = false
     /// リンクカードを出さない設定で、出すはずだったリンクカードを出していない。「外観」の「投稿」のプレビューで、カードの場所を示すのに使う。
     var hasHiddenLinkCard = false
@@ -171,7 +171,7 @@ struct PostContentConfiguration: UIContentConfiguration {
     var onRevealMedia: (() -> Void)?
     /// 注意書きかフィルターの警告が選択されたときに、選択したボックスの種類を渡して呼ぶ。
     var onToggleSpoiler: ((PostBodyContent.Spoiler.Kind) -> Void)?
-    /// 本文が編集で変わったら、変わらない文字を前の位置から動かす。タイムラインが、行の高さの変化を下の行ごと動かして再描画するときだけ立てる。
+    /// 本文が編集で変わったら、変わらない文字を前の位置から動かす。タイムラインが、行の高さの変化を下の行ごと動かして再描画するときだけtrueにする。
     /// 行を動かさずに替えるときに文字だけを動かすと、行は一度に伸び縮みするのに中身が遅れて動き、空きが見える。
     var animatesTextEdit = false
     /// 切った本文の「続きを読む」が選択されたときに呼ぶ。広げた状態を持つのは置く側で、適用し直すまで表示は変わらない。
@@ -216,7 +216,7 @@ struct PostContentConfiguration: UIContentConfiguration {
     /// アクションバーのボタンを長押しして出すメニューの対象。項目を渡して受け取る。nilならメニューを出さない。
     var actionBarLongPressTarget: ((PostActionBarItem) -> (any ObjectActionTarget)?)?
 
-    /// 大きさと文字の書体。
+    /// サイズとフォント。
     struct Metrics {
         var margins: NSDirectionalEdgeInsets
         var avatarSize: CGFloat
@@ -331,14 +331,14 @@ final class PostContentView: UIView, UIContentView {
 
     private let avatarView: AvatarView
     /// アバターにかぶせ、レイアウトでコンテナの枠からはみ出した分を、コンテナの扱いで切るかぼかす。アバターと同じ枠に置く。
-    /// アバターの層のマスクは、閲覧者から隠すときと、行の高さが変わるときに現す動きで使うので、アバターには直接かけない。
+    /// アバターのレイヤーのマスクは、閲覧者から隠すときと、行の高さが変わるときのアニメーションで使うため、アバターには直接かけない。
     private let avatarOverflowView = LayoutOverflowView()
     private let avatarOverflowMask = CAGradientLayer()
-    /// アバターを置いた枠。中身のビューの座標で書く。アバターのビューは`avatarOverflowView`の中にあるので、その`frame`ではなくこれを読む。
+    /// アバターを配置したフレーム。中身のビューの座標系で表す。アバターのビューは`avatarOverflowView`の中にあるので、その`frame`ではなくこれを読む。
     private var avatarFrame: CGRect = .zero
     /// アバターの見えている部分。コンテナの枠からはみ出して切るかぼかしたときは、そのコンテナの端まで。
     private var avatarVisibleFrame: CGRect = .zero
-    /// 投稿のコンテキストのアバターにかぶせ、はみ出した分を切るかぼかす。アバターの層のマスクはほかの処理で使うため。
+    /// 投稿のコンテキストのアバターにかぶせ、はみ出した分を切るかぼかす。アバターのレイヤーのマスクはほかの処理で使うため。
     private let contextAvatarOverflowView = LayoutOverflowView()
     private let contextAvatarOverflowMask = CAGradientLayer()
     private let contextIconOverflowMask = CAGradientLayer()
@@ -349,7 +349,7 @@ final class PostContentView: UIView, UIContentView {
     private let translationMarkView = TranslationMarkView()
     private let contextAvatarView: AvatarView
     private let contextLabel = FadingLabel()
-    /// 注意書きの文字。1行で描くときと、折り返すときで、ラベルを分ける。1行のラベルは段落スタイルを行末で切る形に書き換えるため。
+    /// 注意書きの文字。1行で描くときと、折り返すときで、ラベルを分ける。1行のラベルは段落スタイルを行末で切り詰める形に書き換えるため。
     private let spoilerTextLabel = FadingLabel()
     private let spoilerTextWrappingLabel = LinkLabel()
     /// 折り返して描く、名前、ハンドル、投稿のコンテキストの文字、時刻、“*”。1行で描くラベルとは別に、折り返すときだけ作る。
@@ -382,7 +382,7 @@ final class PostContentView: UIView, UIContentView {
     }
     /// 最後に並べた幅と結果。幅が同じで中身が変わっていなければ、測り直さない。
     private var cachedLayout: (width: CGFloat, result: StackLayoutResult<PostLayoutPart>?)?
-    /// 最後に置いた部品の枠。この行の座標。
+    /// 最後に配置した部品のフレーム。この行の座標系。
     private var placedFrames: [PostLayoutPart: CGRect] = [:]
     /// 部品の並べ方。
     private var layoutNode: StackLayoutNode<PostLayoutPart> = .part(.body)
@@ -587,7 +587,7 @@ final class PostContentView: UIView, UIContentView {
         } else {
             UIImage.SymbolConfiguration(font: metrics.contextSymbolFont, scale: .small)
         }
-        // ベースラインの位置を読むため、大きさの設定を画像そのものに当てておく。
+        // ベースラインの位置を参照するため、シンボル構成を画像そのものに適用しておく。
         contextIcon.image = context.flatMap { UIImage(systemName: $0.symbolName, withConfiguration: symbolConfiguration) }
         contextIcon.tintColor = context?.symbolColor ?? .secondaryLabel
 
@@ -700,7 +700,7 @@ final class PostContentView: UIView, UIContentView {
     /// 行の下の余白。中身の下の端から行の下の端まで。
     var rowBottomMargin: CGFloat { current.metrics.margins.bottom }
 
-    /// 「外観」の「投稿」のプレビューで、部品の場所を示すための枠。このビューの座標で返す。
+    /// 「外観」の「投稿」のプレビューで、部品の場所を示すためのフレーム。このビューの座標系で返す。
     func previewFrames() -> AppearancePreviewFrames {
         let margins = current.metrics.margins
         var frames: AppearancePreviewFrames = [
@@ -752,7 +752,7 @@ final class PostContentView: UIView, UIContentView {
         return frames
     }
 
-    /// ラベルの、文字のある部分の枠。名前の行のラベルは余った幅を受け持つので、枠には文字のない部分が含まれる。
+    /// ラベルの、文字のある部分のフレーム。名前の行のラベルは余った幅を受け持つので、フレームには文字のない部分が含まれる。
     private func textExtent(of label: UILabel) -> [CGRect]? {
         guard var frame = label.previewFrame(in: self)?.first else { return nil }
         frame.size.width = min(frame.width, ceil(label.intrinsicContentSize.width))
@@ -779,7 +779,7 @@ final class PostContentView: UIView, UIContentView {
         return [CGRect(x: name.maxX, y: minY, width: max(time.minX - name.maxX, 0), height: max(name.maxY, time.maxY) - minY)]
     }
 
-    /// 名前の行と投稿のコンテキストの、カスタム絵文字の枠。
+    /// 名前の行と投稿のコンテキストの、カスタム絵文字のフレーム。
     private func nameCustomEmojiFrames() -> [CGRect]? {
         let frames = shownNameLabels.flatMap { label in
             label.previewCustomEmojiFrames().map { label.convert($0, to: self) }
@@ -787,7 +787,7 @@ final class PostContentView: UIView, UIContentView {
         return frames.isEmpty ? nil : frames
     }
 
-    /// 名前の行と投稿のコンテキストの、大きさを変えた絵文字の枠。
+    /// 名前の行と投稿のコンテキストの、大きさを変えた絵文字のフレーム。
     private func nameUnicodeEmojiFrames() -> [CGRect]? {
         let frames = shownNameLabels.flatMap { label in
             label.previewUnicodeEmojiFrames().map { label.convert($0, to: self) }
@@ -800,7 +800,7 @@ final class PostContentView: UIView, UIContentView {
         ((current.showsNameRow ? displayedNameLabels : []) + [displayedContextLabel as? EmojiLabel ?? contextLabel]).filter { !$0.isHidden }
     }
 
-    /// 消せる部品の場所。出ていればその部品の枠を、消していれば部品があった位置に細い枠を返す。消したときに、どこから消えたかを示すため。
+    /// 消せる部品の場所。出ていればその部品のフレームを、消していれば部品があった位置に細いフレームを返す。消したときに、どこから消えたかを示すため。
     private func slotPreviewFrames() -> AppearancePreviewFrames {
         func line(x: CGFloat, y: CGFloat, height: CGFloat) -> [CGRect] {
             [CGRect(x: x - AppearanceHighlight.minimumGapThickness / 2, y: y, width: AppearanceHighlight.minimumGapThickness, height: height)]
@@ -839,7 +839,7 @@ final class PostContentView: UIView, UIContentView {
         return frames
     }
 
-    /// 時刻の前の、公開範囲のアイコンと「*」と、それぞれと時刻の間隔。アイコンや「*」を出していなければ、置く場所に細い枠を返す。
+    /// 時刻の前の、公開範囲のアイコンと「*」と、それぞれと時刻の間隔。アイコンや「*」を出していなければ、置く場所に細いフレームを返す。
     private func timePreviewFrames() -> AppearancePreviewFrames {
         let time = displayedTimeLabel.isHidden ? nil : displayedTimeLabel.frame
         let edited = displayedEditedLabel.isHidden ? nil : displayedEditedLabel.frame
@@ -874,7 +874,7 @@ final class PostContentView: UIView, UIContentView {
         return frames
     }
 
-    /// 名前の行の下の中身（本文から下の部品）を置いた範囲。中身を何も出していなければ、名前の行の下の、中身を置く位置に高さ0の枠を返す。
+    /// 名前の行の下の中身（本文から下の部品）を配置した範囲。中身を何も出していなければ、名前の行の下の、中身を置く位置に高さ0のフレームを返す。
     private var contentRegion: CGRect {
         let frames = placedFrames.filter { PostBodyView.ownedParts.contains($0.key) }.map(\.value)
         if let union = frames.reduce(nil, { (result: CGRect?, frame) in result.map { $0.union(frame) } ?? frame }) {
@@ -885,12 +885,12 @@ final class PostContentView: UIView, UIContentView {
         return CGRect(x: column.minX, y: top, width: column.width, height: 0)
     }
 
-    /// 公開範囲のアイコン、“*”、時刻を合わせた枠。どれも出していなければnil。
+    /// 公開範囲のアイコン、“*”、時刻を合わせたフレーム。どれも出していなければnil。
     private var timeGroupFrame: CGRect? {
         [visibilityLabel, displayedEditedLabel, displayedTimeLabel].filter { !$0.isHidden }.map(\.frame).reduce(nil) { (result: CGRect?, frame) in result.map { $0.union(frame) } ?? frame }
     }
 
-    /// 文字の列の枠。行の左右の余白の内側から、置いたアバターの列とそのあいだを、アバターのある側から除いたもの。アバターのある側は、ほかの部品との位置で決める。
+    /// 文字の列のフレーム。行の左右の余白の内側から、置いたアバターの列とそのあいだを、アバターのある側から除いたもの。アバターのある側は、ほかの部品との位置で決める。
     private var textColumn: CGRect {
         let metrics = current.metrics
         var minX = metrics.margins.leading
@@ -907,7 +907,7 @@ final class PostContentView: UIView, UIContentView {
         return CGRect(x: minX, y: 0, width: max(maxX - minX, 0), height: bounds.height)
     }
 
-    /// 名前の1段目（名前、ハンドル、時刻、公開範囲のアイコン、“*”）を並べた枠。左右は文字の列いっぱい。名前の行を出していなければnil。
+    /// 名前の1段目（名前、ハンドル、時刻、公開範囲のアイコン、“*”）を並べたフレーム。左右は文字の列いっぱい。名前の行を出していなければnil。
     /// 名前とハンドルを描いているラベル。折り返すときは、折り返すラベル（`wrappingLabels`）。
     private var displayedNameLabels: [EmojiLabel] {
         [displayedLabel(of: .name) as? EmojiLabel ?? nameLabels[0], displayedLabel(of: .handle) as? EmojiLabel ?? nameLabels[1]]
@@ -951,7 +951,7 @@ final class PostContentView: UIView, UIContentView {
         return (first, names[1].frame.minY + names[1].textKitBaselines(width: max(names[1].bounds.width, 1)).first)
     }
 
-    /// 名前の段の字面の枠。上端と下端は、ベースラインからem枠で測る。大きくした絵文字が上や下へ伸びていれば、その端にする。並びも同じ測り方で、アバターの上端を揃え、本文やメディアとの間隔を取っている。
+    /// 名前の段の字面のフレーム。上端と下端は、ベースラインからemボックスで測る。大きくした絵文字が上や下へ伸びていれば、その端にする。並びも同じ測り方で、アバターの上端を揃え、本文やメディアとの間隔を取っている。
     /// 2段に分けていれば、1段目の上端から2段目の下端まで。
     private func nameGlyphsFrame() -> [CGRect]? {
         guard !current.nameParts.isEmpty || current.showsTimeLabel, let row = nameRowFrame, let top = nameFirstLineGlyphs()?.minY, let baselines = nameBaselines else { return nil }
@@ -959,14 +959,14 @@ final class PostContentView: UIView, UIContentView {
         return [CGRect(x: row.minX, y: top, width: row.width, height: bottom - top)]
     }
 
-    /// 名前の1段目の字面の枠。
+    /// 名前の1段目の字面のフレーム。
     private func nameFirstLineGlyphs() -> CGRect? {
         guard let row = nameRowFrame, let baseline = nameBaselines?.first else { return nil }
         let top = baseline - Self.firstLineTopInset(of: current)
         return CGRect(x: row.minX, y: top, width: row.width, height: baseline + Self.firstLineBottomInset(of: current) - top)
     }
 
-    /// 2段に分けた名前の、1段目と2段目の字面の枠と、アバターの下を空けないときの見出しの枠。
+    /// 2段に分けた名前の、1段目と2段目の字面のフレームと、アバターの下を空けないときの見出しのフレーム。
     private func headerPreviewFrames() -> AppearancePreviewFrames {
         var frames: AppearancePreviewFrames = [:]
         if current.isNameStacked, let first = nameFirstLineGlyphs(), let second = displayedNameLabels[1].previewFrame(in: self)?.first {
@@ -984,7 +984,7 @@ final class PostContentView: UIView, UIContentView {
         return frames
     }
 
-    /// 投稿のコンテキストの文字を、名前の部分と添える部分に分けた枠。添える部分がなければ、全体を名前の部分とする。
+    /// 投稿のコンテキストの文字を、名前の部分と添える部分に分けたフレーム。添える部分がなければ、全体を名前の部分とする。
     private func contextTextPreviewFrames() -> AppearancePreviewFrames {
         guard var line = contextLabel.previewFrame(in: self)?.first, let text = contextLabel.attributedText else { return [:] }
         // コンテナの枠からはみ出した部分は、見えている右端までにする。
@@ -1241,8 +1241,8 @@ final class PostContentView: UIView, UIContentView {
         return symbol.bottomAnchor.constraint(equalTo: label.firstBaselineAnchor, constant: Self.baselineToAlignmentBottom(of: image))
     }
 
-    /// アイコンの画像の、ベースラインから、Auto Layoutで揃える枠の下端までの距離。下端がベースラインより下にあれば正の値。
-    /// `baselineOffsetFromBottom`は画像の下端から測るが、`bottomAnchor`は画像の余白を除いた枠の下端なので、その差を引く。
+    /// アイコン画像のベースラインから、Auto Layoutのアライメント矩形（alignmentRect）下端までの距離。下端がベースラインより下にあれば正の値。
+    /// `baselineOffsetFromBottom`は画像の下端から測るが、`bottomAnchor`は画像の余白を除いたアライメント矩形の下端なので、その差を引く。
     static func baselineToAlignmentBottom(of image: UIImage) -> CGFloat {
         (image.baselineOffsetFromBottom ?? 0) - image.alignmentRectInsets.bottom
     }
@@ -1291,7 +1291,7 @@ final class PostContentView: UIView, UIContentView {
         accessibilityReflectedTextTruncations = truncatedTextParts
         textAccessibilityElement.accessibilityCustomActions = bodyView.spoilerAccessibilityActions() + [bodyView.readMoreAccessibilityAction()].compactMap(\.self) + textReadMoreAccessibilityActions() + bodyView.linkAccessibilityActions()
             + profileAccessibilityActions(for: configuration)
-        // 枠はlayoutSubviewsで決める。大きさの変わらない再描画（絵文字の画像が届いたときなど）では並べ直しが起きないため、枠を空にせず、並べ直しを頼む。
+        // フレームはlayoutSubviewsで決める。サイズの変わらない再描画（絵文字の画像が届いたときなど）では再レイアウトが起きないため、フレームを空にせず、再レイアウトを要求する。
         // 空にすると、次に並べ直すまで、VoiceOverで指でなぞってもこの行に止まらない。
         setNeedsLayout()
         // 「テキストを選択」で本文を選んでいる間は、選べるテキストビューを本文の要素の後ろに置き、読み上げでも選べるようにする。
@@ -1391,8 +1391,8 @@ final class PostContentView: UIView, UIContentView {
         textAccessibilityElement.accessibilityFrameInContainerSpace = textFrame.union(avatarFrame)
     }
 
-    /// アクションバーの枠`bar`の上と下で、ほかの部品の枠`others`に届くまでの空き。上や下に重なる部品がなければ、行の端までにする。
-    /// ヒット領域をほかの部品に重ねると、リンクのない本文のように何も受けない部品をタップしたときにボタンが受けてしまうため、置いた枠から求める。
+    /// アクションバーのフレーム`bar`の上と下で、ほかの部品のフレーム`others`に届くまでの空き領域。上や下に重なる部品がなければ、行の端までにする。
+    /// ヒット領域をほかの部品に重ねると、リンクのない本文のように何も受けない部品をタップしたときにボタンが受けてしまうため、配置したフレームから求める。
     static func hitSpace(around bar: CGRect, among others: [CGRect], in bounds: CGRect) -> PostActionBarButtonView.HitSpace {
         let overlapping = others.filter { $0.maxX > bar.minX && $0.minX < bar.maxX }
         let aboveEdge = overlapping.filter { $0.midY < bar.midY }.map(\.maxY).max() ?? bounds.minY
@@ -1423,7 +1423,7 @@ extension PostContentView: UIGestureRecognizerDelegate {
         if gestureRecognizer === inlineContextTap {
             return !(touch.view is LinkHitArea) && inlineContextLabel(at: touch.location(in: self)) != nil
         }
-        // 投稿のコンテキストの文字の中に置いた本文のリンクのタップは、リンクが受ける。
+        // コンテキストのラベルなどにインライン配置した本文リンクのタップは、リンク側で受ける。
         guard gestureRecognizer === bodyTap else { return !(touch.view is LinkHitArea) }
         let view = touch.view
         guard view === self || view === bodyView else { return false }
@@ -1444,7 +1444,7 @@ extension PostContentView {
         traitCollection.displayScale > 0 ? traitCollection.displayScale : 1
     }
 
-    /// 行の幅`width`で並べた結果。部品の枠は、行の左右と上の余白の内側を原点にする。
+    /// 行の幅`width`で配置した結果。部品のフレームは、行の左右と上の余白の内側を原点にする。
     private func layoutResult(width: CGFloat) -> StackLayoutResult<PostLayoutPart>? {
         if let cachedLayout, cachedLayout.width == width { return cachedLayout.result }
         let margins = current.metrics.margins
@@ -1542,19 +1542,19 @@ extension PostContentView {
         )
     }
 
-    /// 文字のコンテナの中の、`part`のビューを重ねる空きの枠。このビューの座標で返す。
+    /// 文字のコンテナの中の、`part`のビューを重ねる空き領域のフレーム。このビューの座標系で返す。
     private func inlineOverlayFrame(of part: PostLayoutPart) -> CGRect? {
         if let frame = bodyView.inlineOverlayFrame(of: part.rawValue, in: self) { return frame }
         let labels: [EmojiLabel] = [contextLabel] + nameLabels + [spoilerTextLabel, spoilerTextWrappingLabel] + wrappingLabels.values.map(\.label)
         return labels.lazy.compactMap { label in label.inlineOverlayFrame(of: part.rawValue).map { label.convert($0, to: self) } }.first
     }
 
-    /// 引用のカードの文字のコンテナ`part`の、インラインの間隔の枠。このビューの座標で返す。
+    /// 引用のカードの文字のコンテナ`part`の、インライン間隔のフレーム。このビューの座標系で返す。
     func quoteInlineGapFrames(of part: QuoteLayoutPart) -> [CGRect] {
         bodyView.quoteInlineGapFrames(of: part, in: self)
     }
 
-    /// 文字のコンテナ`part`の、インラインの間隔の枠。このビューの座標で返す。見本で、インラインの間隔を帯で示すのに使う。
+    /// 文字のコンテナ`part`のインライン間隔のフレーム。このビューの座標系で返す。プレビューでインラインの間隔をハイライト表示するのに使う。
     func inlineGapFrames(of part: PostLayoutPart) -> [CGRect] {
         if part == .body { return bodyView.inlineGapFrames(in: self) }
         let labels: [EmojiLabel] = switch part {
@@ -1677,7 +1677,7 @@ extension PostContentView {
         return result.guides.map { $0.namingParts().offsetBy(dx: margins.leading, dy: margins.top - result.measure.visualTop) }
     }
 
-    /// 並べた結果を、部品の枠にする。
+    /// レイアウト結果を各部品のフレームに反映する。
     private func placeParts() {
         let margins = current.metrics.margins
         let scale = displayScale

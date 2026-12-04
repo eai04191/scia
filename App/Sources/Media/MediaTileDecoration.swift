@@ -1,8 +1,8 @@
 import SciaCore
 import UIKit
 
-/// サムネイルの上に重ねる表示。タイルの本物も、ビューアや投稿欄の開閉で動かす複製も、この値を`MediaTileDecorationView`で描く。
-/// 描く道を1つにして、複製にだけ表示が欠けることをなくす。表示を足すときは、既定値を付けずにプロパティを足し、値を作る箇所をコンパイラーに挙げさせる。
+/// サムネイルの上に重ねる装飾表示。実際のタイルでも、ビューアや投稿欄の開閉で動かす複製でも、この値を`MediaTileDecorationView`で描画する。
+/// 描画経路を1つに統一して、複製にだけ表示が欠けることをなくす。表示を追加するときは、既定値を付けずにプロパティを追加し、値を作る箇所をコンパイラーに列挙させる。
 struct MediaTileDecoration: Equatable {
     /// 動画の再生アイコン。
     var showsPlay: Bool
@@ -17,7 +17,7 @@ struct MediaTileDecoration: Equatable {
 
     struct Symbol: Equatable {
         let name: String
-        /// 画像の上に重ねる。画像の上では白く影を付け、画像のない枠の上では本文に近い色にする。
+        /// 画像の上に重ねる。画像の上では白く影を付け、画像のない背景の上では本文に近い色にする。
         let isOverImage: Bool
     }
 
@@ -45,7 +45,7 @@ struct MediaTileSymbolSizing: Equatable {
     }
 }
 
-/// 複製を作るのに要る、タイルの上の表示と、それを並べたタイルの大きさ。
+/// 複製を作るのに必要な、タイル上の装飾と、それを配置したタイルのサイズ。
 struct MediaTileDecorationLayout: Equatable {
     let decoration: MediaTileDecoration
     let sizing: MediaTileSymbolSizing
@@ -57,10 +57,10 @@ struct MediaTileDecorationLayout: Equatable {
     }
 }
 
-/// `MediaTileDecoration`を描く。タイルの本物では枠の大きさに合わせて並べ直し、複製では作ったときのタイルの大きさで並べたまま、
-/// 枠の大きさが変わっても各部品をタイルと同じ角からの位置に保つ（`init(frozen:)`）。
+/// `MediaTileDecoration`を描画する。実際のタイルではフレームサイズに合わせて再レイアウトし、複製では生成時のタイルサイズでレイアウトしたまま、
+/// サイズが変わっても各パーツをタイルと同じ角からの位置に保つ（`init(frozen:)`）。
 final class MediaTileDecorationView: UIView {
-    /// 重ねる部品。開閉で動かす複製は、部品ごとに動かし方を決める。
+    /// 重ねるパーツ。開閉で動かす複製は、パーツごとに追従方法を決める。
     enum Part: CaseIterable {
         case symbol
         case play
@@ -69,14 +69,14 @@ final class MediaTileDecorationView: UIView {
     }
 
     private let symbolView = UIImageView()
-    /// 動画の再生アイコン。バッジと同じ下地の丸に三角を載せ、タイムラインのバッジとも、ビューアの丸い再生ボタンとも揃える。
+    /// 動画の再生アイコン。バッジと同じ背景の円に三角形を載せ、タイムラインのバッジとも、ビューアの丸い再生ボタンとも揃える。
     private let playView = UIView()
     private let playGlyphView = UIImageView(image: UIImage(systemName: "play.fill"))
     private let moreLabel = UILabel()
     private let badge = MediaBadgeView()
-    /// 作ったときの大きさで並べたまま、並べ直さない。
+    /// 生成時のサイズでレイアウトしたまま、再レイアウトしない。
     private var isFrozen = false
-    /// いまアイコンに当てている大きさ。同じなら設定し直さない。
+    /// 現在アイコンに適用しているポイントサイズ。同じなら再設定しない。
     private var symbolPointSize: CGFloat?
 
     var decoration = MediaTileDecoration.none {
@@ -113,17 +113,17 @@ final class MediaTileDecorationView: UIView {
             addSubview(view(for: part))
         }
         apply()
-        // バッジは文字の大きさで幅が変わるため、並べ直す。
+        // バッジはフォントサイズで幅が変わるため、再レイアウトする。
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
             self.setNeedsLayout()
         }
     }
 
-    /// `layout`のタイルと同じ見え方で並べた複製。枠の大きさが変わっても並べ直さず、全体を覆う残りの枚数と中央の記号は枠に合わせて伸ばし、
-    /// 再生アイコンとバッジは同じ大きさのまま、タイルと同じ角からの位置に保つ。ビューアの大きさまで広がっても、三角やラベルがぼけない。
+    /// `layout`のタイルと同じ見え方で配置した複製。サイズが変わっても再レイアウトせず、全体を覆う残りの枚数と中央の記号はサイズに合わせてリサイズし、
+    /// 再生アイコンとバッジは同じサイズ・角からの位置を保つ。ビューアのサイズまで広がっても、三角形やラベルがぼやけない。
     convenience init(frozen layout: MediaTileDecorationLayout) {
         self.init(frame: CGRect(origin: .zero, size: layout.size))
-        // イニシャライザーの中で入れた値では`didSet`が呼ばれないので、ここで描く。
+        // イニシャライザー内で設定した値では`didSet`が呼ばれないので、ここで適用する。
         sizing = layout.sizing
         decoration = layout.decoration
         apply()
@@ -152,10 +152,10 @@ final class MediaTileDecorationView: UIView {
         }
     }
 
-    /// 再生アイコンの三角。開閉で動かす複製は、丸と別の倍率で縮める。
+    /// 再生アイコンの三角形。開閉で動かす複製では、円とは別の倍率で拡大・縮小する。
     var playGlyph: UIView { playGlyphView }
 
-    /// バッジの枠。消していれば、バッジがあった位置。付けるラベルがなければnil。
+    /// バッジのフレーム。非表示にしていれば、バッジがあった位置。表示するラベルがなければnil。
     func badgePreviewFrame(in space: UIView) -> CGRect? {
         guard !decoration.badgeMarks.isEmpty else { return nil }
         return badge.convert(badge.bounds, to: space)

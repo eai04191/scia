@@ -35,7 +35,7 @@ public enum AccentColorChoice: String, CaseIterable, Sendable {
         self == .monochrome
     }
 
-    /// 選ぶ画面に出す名前。
+    /// 選択画面に出す名前。
     public var title: String {
         switch self {
         case .blue: "ブルー"

@@ -17,8 +17,8 @@ struct PollChoiceSymbol: View {
     }
 }
 
-/// 部品を重ねて描く。下の段は、輪の内側を不透明度で埋め、チェックマークを書き順に線を引いて出す。
-/// 内側の丸を縮めたり、チェックマークを拡大して出したりしない。途中のコマが、輪にもチェックマークにも読めない形になるため。
+/// パーツを重ねて描く。下の段は、輪の内側を不透明度で埋め、チェックマークを書き順に線を引いて出す。
+/// 内側の丸を縮めたり、チェックマークを拡大して出したりしない。途中のフレームが、輪にもチェックマークにも読めない形になるため。
 @Animatable
 private struct PollChoiceSymbolDrawing: View {
     var progress: CGFloat
@@ -46,7 +46,7 @@ private struct PollChoiceSymbolDrawing: View {
     }
 }
 
-/// シンボルのテンプレート（100pt、小のスケール）の座標で書いた、部品の寸法。yは下が正で、ベースラインが0。
+/// シンボルのテンプレート（100pt、小のスケール）の座標で書いた、各パーツの寸法。yは下が正で、ベースラインが0。
 struct PollChoiceSymbolMetrics {
     /// 左右の余白を含む幅。
     var advance: CGFloat

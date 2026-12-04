@@ -1,34 +1,34 @@
 import Foundation
 import os
 
-/// 保留中の通知のリストの読み込みと、受け入れと無視の通信を受け持ち、結果を画面（`TimelineDisplay`）へ命令として伝える。決まりはdocs/notification-filter.mdにある。
+/// 保留中の通知リクエスト一覧の読み込みと、受け入れ・無視のAPI通信を担当し、結果を画面（`TimelineDisplay`）へ通知する。仕様はdocs/notification-filter.mdにある。
 ///
-/// ストリームがないため購読せず、開いたときと、pull to refreshしたときに読む。
+/// ストリームがないため購読せず、画面を開いたときとpull to refresh時に読み込む。
 @MainActor
 public final class NotificationRequestsModel {
     /// 1回に読む件数。APIの上限は80件。
     private static let pageSize = 40
 
-    /// 結果を伝える画面。
+    /// 結果を通知する画面。
     public weak var display: (any TimelineDisplay)?
-    /// 受け入れか無視に失敗したときに呼ぶ。どう伝えるかは作る側が決める。
+    /// 受け入れまたは無視に失敗したときに呼ぶ。エラーの伝え方は呼び出し元が決める。
     public var onFailure: (NotificationRequestDecision, ErrorPresentation) -> Void = { _, _ in }
-    /// 受け入れか無視が済んだときに呼ぶ。保留の人数の再読み込みと、受け入れた通知の取り込みを待つのに使う。
+    /// 受け入れまたは無視が完了したときに呼ぶ。保留人数の再読み込みと、受け入れた通知の取り込み待ちに使う。
     public var onAnswered: (NotificationRequestDecision) -> Void = { _ in }
-    /// サーバーが返す順。
+    /// サーバーから返された順。
     public private(set) var requests: [NotificationRequest] = []
     private var reachedEnd = false
     private var isLoading = false
     private var nextMaxID: String?
-    /// 答えを送っている途中のグループ。重ねて送らない。
+    /// 回答を送信中のリクエストID。重複送信を防ぐ。
     private var answeringIDs: Set<String> = []
-    /// 答えたグループ。答える前に送った読み込みの応答に入っていても、並べ直さない。
+    /// 回答済みのリクエストID。回答前に送信した読み込みのレスポンスに含まれていても、一覧に戻さない。
     private var answeredIDs: Set<String> = []
     private let client: MastodonClient
-    /// このリストが始めた処理の持ち主。セッションの持ち主の子で、セッションを閉じたときにも閉じる。
+    /// この一覧で開始したタスクのスコープ。セッションの`TaskScope`の子であり、セッション終了時にも閉じる。
     private let tasks: TaskScope
     private let logger = SciaLog.logger(category: "notificationRequests")
-    /// 走り終えていない処理の数。止めたあとに何も起きないことを、テストが確かめるのに使う。
+    /// 実行中のタスク数。停止後に処理が走らないことをテストで確認するために使う。
     public var runningTaskCount: Int { tasks.runningCount }
 
     public init(client: MastodonClient, tasks: TaskScope) {
@@ -36,7 +36,7 @@ public final class NotificationRequestsModel {
         self.tasks = tasks
     }
 
-    /// - Parameter purpose: 使う人が開いたり再試行を選択したりしたときは`.action`。
+    /// - Parameter purpose: ユーザーが画面を開いたときや再試行を選択したときは`.action`。
     @discardableResult
     public func start(purpose: RequestPurpose) -> Task<Void, Never>? {
         display?.setContentState(.loading)
@@ -51,7 +51,7 @@ public final class NotificationRequestsModel {
         }
     }
 
-    /// pull to refreshしたときに、最初のページから再読み込みして置き換える。読めなかったら前のリストのまま残す。
+    /// pull to refreshしたときに、先頭ページから再読み込みして置き換える。取得に失敗した場合は前のリストをそのまま残す。
     public func refresh() async {
         if requests.isEmpty {
             await start(purpose: .action)?.value
@@ -67,12 +67,12 @@ public final class NotificationRequestsModel {
         }?.value
     }
 
-    /// 末尾が近づいたときに呼ぶ（どこまで近づいたらかは`TimelineLoadTrigger.isApproachingEnd(displaying:count:)`）。
+    /// 末尾に近づいたときに呼ぶ（しきい値は`TimelineLoadTrigger.isApproachingEnd(displaying:count:)`）。
     public func approachEnd() {
         loadOlder(purpose: .display)
     }
 
-    /// 失敗の表示の再試行が選択されたときに呼ぶ。
+    /// エラー表示の再試行が選択されたときに呼ぶ。
     public func retry() {
         if requests.isEmpty {
             start(purpose: .action)
@@ -81,7 +81,7 @@ public final class NotificationRequestsModel {
         }
     }
 
-    /// 最初のページで置き換える。読み込み中ならfalse。
+    /// 先頭ページで置き換える。読み込み中の場合はfalseを返す。
     private func loadFirstPage() async throws -> Bool {
         guard !isLoading else { return false }
         isLoading = true
@@ -111,13 +111,13 @@ public final class NotificationRequestsModel {
         }
     }
 
-    /// 同じ位置を返し続けるサーバーで同じページを読み続けないよう、続きの位置が進まなければ終わりにする。
+    /// 同じカーソルを返し続けるサーバーで同じページを無限ループしないよう、次ページの位置が進まなければ終端とみなす。
     private func apply(_ page: NotificationRequestPage, after maxID: String?) {
         var seen = Set(requests.map(\.id)).union(answeredIDs)
         requests += page.requests.filter { seen.insert($0.id).inserted }
         nextMaxID = page.nextMaxID
         reachedEnd = page.nextMaxID == nil || page.nextMaxID == maxID || page.requests.isEmpty
-        // 読み込みで増える行は、操作によらない変化なので動かさない。
+        // 読み込みによる行の追加はユーザー操作によらない変化のため、アニメーションさせない。
         show(cause: .background)
         display?.setFooterState(reachedEnd ? .reachedEnd : .idle)
     }
@@ -126,10 +126,10 @@ public final class NotificationRequestsModel {
         display?.show(requests.map(TimelineEntry.notificationRequest), cause: cause)
     }
 
-    // MARK: - 答える
+    // MARK: - 回答
 
-    /// 受け入れるか無視する。確かめずにすぐ送る。済んだら行を消す。済んだかは、終えてから`isAnswered(_:)`で分かる。
-    /// 送っている途中のグループには、重ねて送らずnilを返す。
+    /// 受け入れまたは無視を送信する。確認なしで即座に送信し、完了後に行を削除する。完了したかは`isAnswered(_:)`で確認できる。
+    /// 送信中のリクエストに対しては重複送信せずnilを返す。
     @discardableResult
     public func answer(_ request: NotificationRequest, _ decision: NotificationRequestDecision) -> Task<Void, Never>? {
         guard !answeringIDs.contains(request.id), !answeredIDs.contains(request.id) else { return nil }
@@ -140,7 +140,7 @@ public final class NotificationRequestsModel {
             do {
                 try await client.answerNotificationRequest(request.id, decision)
             } catch let error as MastodonAPIError where error.statusCode == 404 {
-                // もうない（ほかの端末で片づけたなど）。保留中に残らないことは変わらないので、済んだときと同じく消す。
+                // すでに存在しない（他端末で処理済み等）。保留リストからなくなる点は同じなので、成功時と同様に削除する。
                 logger.info("notificationRequests answer found nothing")
             } catch {
                 handle(error, during: "answer") { self.onFailure(decision, $0) }
@@ -150,7 +150,7 @@ public final class NotificationRequestsModel {
             logger.info("notificationRequests answer done")
             answeredIDs.insert(request.id)
             requests.removeAll { $0.id == request.id }
-            // 使う人の操作で消える行なので、閉じる動きで消す。
+            // ユーザー操作で消える行のため、閉じるアニメーション付きで削除する。
             show(cause: .userAction)
             onAnswered(decision)
         }
@@ -160,7 +160,7 @@ public final class NotificationRequestsModel {
         return task
     }
 
-    /// 受け入れたか無視したグループか。
+    /// 受け入れまたは無視済みのリクエストかどうか。
     public func isAnswered(_ id: NotificationRequest.ID) -> Bool {
         answeredIDs.contains(id)
     }
@@ -172,8 +172,8 @@ public final class NotificationRequestsModel {
     }
 }
 
-/// 保留中の通知の1人分の、その人からの通知のタイムライン。通知のタブと同じまとめ方で、保留していない通知も並べる。決まりはdocs/notification-filter.mdにある。
-/// ストリーミング、既読位置、未読の数は持たない。
+/// 保留中の通知リクエスト対象ユーザー1人分の通知タイムライン。通知タブと同じグルーピング方式で、保留外の通知も含めて表示する。仕様はdocs/notification-filter.mdにある。
+/// ストリーミング、既読位置、未読数は持たない。
 @MainActor
 public final class AccountNotificationsModel {
     private static let pageSize = 40
@@ -208,7 +208,7 @@ public final class AccountNotificationsModel {
         }
     }
 
-    /// pull to refreshしたときに、最新のページから再読み込みして置き換える。読めなかったら前の通知のまま残す。
+    /// pull to refreshしたときに、最新ページから再読み込みして置き換える。取得に失敗した場合は前の通知リストをそのまま残す。
     public func refresh() async {
         if store.isEmpty {
             await start(purpose: .action)?.value
@@ -224,7 +224,7 @@ public final class AccountNotificationsModel {
         }?.value
     }
 
-    /// 末尾が近づいたときに呼ぶ（どこまで近づいたらかは`TimelineLoadTrigger.isApproachingEnd(displaying:count:)`）。
+    /// 末尾に近づいたときに呼ぶ（しきい値は`TimelineLoadTrigger.isApproachingEnd(displaying:count:)`）。
     public func approachEnd() {
         loadOlder(purpose: .display)
     }
@@ -260,19 +260,19 @@ public final class AccountNotificationsModel {
         }
     }
 
-    /// 投稿の操作（お気に入りなど）の結果を、並べている通知の投稿に当てる。
+    /// 投稿への操作（お気に入り等）の結果を、表示中の通知に含まれる投稿に反映する。
     public func updateStatus(_ id: Status.ID, _ transform: (Status) -> Status) {
         guard store.updateStatus(id, transform) else { return }
         display?.show(store.entries, cause: .background)
     }
 
-    /// 削除された投稿の通知を除く。
+    /// 削除された投稿に関する通知を除外する。
     public func removeStatus(_ id: Status.ID) {
         guard store.removeStatus(id) else { return }
         display?.show(store.entries, cause: .userAction)
     }
 
-    /// ミュートしたハッシュタグの付いた投稿の通知を除く。通知のタイムラインと同じく、解除しても再読み込みするまで戻さない。
+    /// ミュートしたハッシュタグ付きの投稿の通知を除外する。通知タイムラインと同様に、解除しても再読み込みするまで復元しない。
     public func setTag(_ name: String, excluded: Bool) {
         guard excluded else {
             store.includeTag(name)
@@ -282,7 +282,7 @@ public final class AccountNotificationsModel {
         display?.show(store.entries, cause: .userAction)
     }
 
-    /// 通知を隠すミュートか、ブロックをした相手からの通知を除く。通知のタイムラインと同じく、解除しても再読み込みするまで戻さない。
+    /// 通知を非表示にするミュート、またはブロックした相手からの通知を除外する。通知タイムラインと同様に、解除しても再読み込みするまで復元しない。
     public func setAccount(_ id: String, excluded: Bool) {
         guard excluded else {
             store.includeAccount(id)
@@ -292,13 +292,13 @@ public final class AccountNotificationsModel {
         display?.show(store.entries, cause: .userAction)
     }
 
-    /// 片づけたフォローリクエストの通知と、同じユーザーからのリクエストの通知を除く。
+    /// 処理済みのフォローリクエスト通知と、同一ユーザーからの他のフォローリクエスト通知を除外する。
     public func removeFollowRequests(answering request: MastodonNotification) {
         guard store.removeFollowRequests(answering: request) else { return }
         display?.show(store.entries, cause: .userAction)
     }
 
-    /// 通知のメニューで削除した通知を除く。
+    /// 通知メニューから削除された通知を除外する。
     public func removeNotification(_ notification: MastodonNotification) {
         guard store.removeNotification(notification.id, groupKey: notification.groupKey) else { return }
         display?.show(store.entries, cause: .userAction)

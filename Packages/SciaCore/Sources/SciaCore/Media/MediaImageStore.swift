@@ -5,30 +5,30 @@ import MemoryCache
 import os
 import UniformTypeIdentifiers
 
-/// 添付ファイルの画像を読み込み、メモリに持つ。`Image`は描く側の画像の型で、iOSでは`UIImage`にする。
+/// 添付ファイルの画像を読み込み、メモリに保持する。`Image`は描画側の画像の型で、iOSでは`UIImage`にする。
 ///
-/// 絵文字と違って1枚が大きく、スクロールし続けると際限なく増えるため、上限のあるキャッシュに入れる。
-/// 描画のたびにメインスレッドで展開しないよう、表示する大きさまで縮めて展開したものを持つ。
+/// 絵文字と違って1枚が大きく、スクロールし続けると際限なく増えるため、上限付きのキャッシュに入れる。
+/// 描画のたびにメインスレッドでデコードしないよう、表示サイズまで縮小してデコードしたものを保持する。
 @MainActor
 public final class MediaImageStore<Image: AnyObject & Sendable> {
-    /// URLのファイルを読む。範囲を渡したら、その部分だけを読む（ファイルの終わりを越えた分は返さない）。
+    /// URLのファイルを読み込む。範囲を渡したら、その部分だけを読み込む（ファイルの終端を越えた分は返さない）。
     public typealias Fetch = @Sendable (URL, Range<Int>?) async throws -> Data
 
     private let fetch: Fetch
     private let maker: PlatformImageMaker<Image>
-    /// 同じURLでも縮める大きさごとに分けて持つ。サーバーによってはプレビューと元の画像が同じURLのため。
-    /// 4096px四方の画像が4枚ほど入る大きさ。何をいつ捨てるかはdocs/image-loading.mdの「メモリに持つ画像」に従う。
+    /// 同じURLでも縮小サイズごとに分けて保持する。サーバーによってはプレビューと元画像が同じURLのため。
+    /// 4096px四方の画像が4枚ほど入るサイズ。何をいつ破棄するかはdocs/image-loading.mdの「メモリに持つ画像」に従う。
     private var cache = MemoryCache<String, Image>(totalCostLimit: 256 * 1_024 * 1_024)
     private var inFlight: [Key: Task<Loaded, any Error>] = [:]
-    /// 元のファイルを置くディスクキャッシュ。共有や保存で縮めずに元の形式のまま渡すために残し、ビューアで開き直すときは通信せずにここから読む。
+    /// 元ファイルを保存するディスクキャッシュ。共有や保存で縮小せずに元の形式のまま渡すために残し、ビューアで開き直すときは通信せずにここから読み込む。
     private let files: MediaFileCache
-    /// プリフェッチした元の画像の置き場。ビューアで開いたら`files`へ移す。nilならプリフェッチしない。
+    /// プリフェッチした元画像の保存先。ビューアで開いたら`files`へ移す。nilならプリフェッチしない。
     private let prefetchedFiles: MediaFileCache?
-    /// 先頭から最初のフレームを作れなかった動画。サーバーのプレビューを出し、再読み込みしない。通信の失敗や429、5xxは、待てば作れるため含めない。
+    /// 先頭から最初のフレームを作れなかった動画。サーバーのプレビューを表示し、再読み込みしない。通信エラーや429、5xxは、待てば取得できるため含めない。
     private var failedVideoFrames: Set<URL> = []
-    /// 読めなかった画像と動画の最初のフレームを、タイムラインに描いたときにいつ再読み込みするか。
+    /// 読み込めなかった画像と動画の最初のフレームを、タイムラインに描画したときにいつ再読み込みするか。
     private var retry: RetrySchedule
-    /// 画面に描いている画像を再読み込みするまで待つ時計。
+    /// 画面に描画している画像を再読み込みするまで待つ時計。
     private let clock: any Clock<Duration>
     private let logger = SciaLog.logger(category: "media")
 
@@ -66,15 +66,15 @@ public final class MediaImageStore<Image: AnyObject & Sendable> {
         let maxPixelSize: Int
         /// 動画の先頭から作った最初のフレーム。
         var isVideoFrame = false
-        /// 送ってよい回線。キャッシュのキーには含めず、読み込みの待ち合わせだけを分ける。
-        /// Wi-Fiで始めた元の画像の読み込みにモバイル通信でOSが断ると、同じURLをプレビューとして読む処理までその失敗を受けてしまうため。
-        /// 違う回線の読み込みも`joinRestricted(of:)`で待つが、OSが断ったときは失敗を引き継がない。
+        /// 送信してよい回線。キャッシュのキーには含めず、読み込みの待ち合わせだけを分ける。
+        /// Wi-Fiで始めた元画像の読み込みをモバイル通信でOSが拒否すると、同じURLをプレビューとして読み込む処理までその失敗を受けてしまうため。
+        /// 異なる回線の読み込みも`joinRestricted(of:)`で待つが、OSが拒否したときは失敗を引き継がない。
         var networkAccess = RequestPurpose.display.networkAccess
 
         var cacheKey: String { "\(isVideoFrame ? "frame " : "")\(maxPixelSize) \(url.absoluteString)" }
     }
 
-    /// 使っていない画像をすべて手放す。描いている画像は残す。メモリ警告を受けたときに呼ぶ（docs/image-loading.mdの「メモリに持つ画像」）。
+    /// 使用していない画像をすべて解放する。描画中の画像は残す。メモリ警告を受けたときに呼ぶ（docs/image-loading.mdの「メモリに持つ画像」）。
     public func releaseUnusedMemory() {
         cache.releaseUnused()
     }
@@ -97,12 +97,12 @@ public final class MediaImageStore<Image: AnyObject & Sendable> {
         }
     }
 
-    /// ビューアで開く元の画像を、展開せずにプリフェッチの置き場へ落とす。置いてあるもの、ビューアで開いたもの、前に読めなかったものは読まない。
-    /// 展開しないのは、1枚で数十MBのメモリを使うため。展開はビューアで開いたときに行う。
-    /// プリフェッチの途中にビューアで同じ画像を開くと、ビューアはプリフェッチを待たずに自分で読み、同じ画像を2回読む。Wi-Fiでだけ起き、
-    /// 待ち合わせのためにプリフェッチの置き場とビューアの読み込みを結ぶ手間に見合わないため、そのままにしている（docs/image-loading.md）。
-    /// Wi-Fiではタイムラインのサムネイルにも元の画像を読むことがあるので、同じ画像をサムネイルとして読んでいる途中なら、それを待つ。
-    /// サムネイルで読んだ元の画像もプリフェッチの置き場に置くため、同じファイルを2回読まずに済む。
+    /// ビューアで開く元画像を、デコードせずにプリフェッチの保存先へダウンロードする。保存済みのもの、ビューアで開いたもの、前回読み込めなかったものは読み込まない。
+    /// デコードしないのは、1枚で数十MBのメモリを使うため。デコードはビューアで開いたときに行う。
+    /// プリフェッチの途中にビューアで同じ画像を開くと、ビューアはプリフェッチを待たずに自分で読み込み、同じ画像を2回読み込む。Wi-Fiでだけ起き、
+    /// 待ち合わせのためにプリフェッチの保存先とビューアの読み込みを結ぶ手間に見合わないため、そのままにしている（docs/image-loading.md）。
+    /// Wi-Fiではタイムラインのサムネイルにも元画像を読み込むことがあるので、同じ画像をサムネイルとして読み込み中なら、それを待つ。
+    /// サムネイルで読み込んだ元画像もプリフェッチの保存先に置くため、同じファイルを2回読み込まずに済む。
     public func prefetchOriginal(_ url: URL, purpose: RequestPurpose) async {
         guard let prefetchedFiles else { return }
         for task in inFlight.filter({ $0.key.url == url && !$0.key.isVideoFrame }).values {
@@ -129,14 +129,14 @@ public final class MediaImageStore<Image: AnyObject & Sendable> {
         }
     }
 
-    /// タイムラインのサムネイルを読み込む。動画の最初のフレームを作れなければ、サーバーのプレビューを読む。
-    /// 前に読めなかったものは、再読み込みしてよくなるまで読まない（`image(for:maxPixelSize:keepsOriginal:retriesNow:)`）。
+    /// タイムラインのサムネイルを読み込む。動画の最初のフレームを作れなければ、サーバーのプレビューを読み込む。
+    /// 前回読み込めなかったものは、再読み込み可能になるまで読み込まない（`image(for:maxPixelSize:keepsOriginal:retriesNow:)`）。
     public func thumbnail(for request: MediaThumbnailRequest) async throws -> Image {
         switch request.source {
         case .image:
             return try await image(for: request.url, maxPixelSize: request.maxPixelSize, purpose: request.purpose, sharesWithPrefetch: request.isOriginal)
         case .videoFrame(let fallback):
-            // 通信の失敗で作れなかった間は、再読み込みしてよくなるまでサーバーのプレビューで描く。プリフェッチでは、前に読めなかったものを読まない。
+            // 通信エラーで作れなかった間は、再読み込み可能になるまでサーバーのプレビューで描画する。プリフェッチでは、前回読み込めなかったものを読み込まない。
             if !failedVideoFrames.contains(request.url), retry.allowsAutomaticLoad(of: request.url),
                request.purpose != .prefetch || !retry.hasFailed(request.url) {
                 do {
@@ -144,9 +144,9 @@ public final class MediaImageStore<Image: AnyObject & Sendable> {
                     retry.recordSuccess(for: request.url)
                     return frame
                 } catch {
-                    // 通信の失敗やサーバーの一時的な障害は、待てば作れるため、間隔をおいて作り直す。
-                    // 範囲に応えないサーバーや、先頭から作れない動画は、作り直しても同じなので記録する。
-                    // 回線で控えたものは、回線が変わって再描画したときに選び直すので記録しない。
+                    // 通信エラーやサーバーの一時的な障害は、待てば取得できるため、間隔をおいて再試行する。
+                    // Rangeリクエストに応じないサーバーや、先頭から作れない動画は、再試行しても同じなので記録する。
+                    // 回線条件で控えたものは、回線が変わって再描画したときに選び直すので記録しない。
                     switch HTTPFailure(error) {
                     case .temporary: retry.recordFailure(error, for: request.url)
                     case .permanent, .unauthorized: failedVideoFrames.insert(request.url)
@@ -154,14 +154,14 @@ public final class MediaImageStore<Image: AnyObject & Sendable> {
                     }
                 }
             }
-            // ぼかしている間のプリフェッチなら、代わりのプレビューもプリフェッチとして読み、モバイル通信や低データモードでは読まない。
+            // ぼかしている間のプリフェッチなら、代わりのプレビューもプリフェッチとして読み込み、モバイル通信や低データモードでは読み込まない。
             return try await image(for: fallback, maxPixelSize: request.maxPixelSize, purpose: request.purpose == .prefetch ? .prefetch : .display)
         }
     }
 
-    /// タイムラインに描くサムネイルを読み込む。待てば直る失敗なら、`isWanted`の間、見えていれば再読み込みしてよくなった時刻に再読み込みする（`RetrySchedule.loadWhileShown`）。
+    /// タイムラインに描画するサムネイルを読み込む。待てば回復する失敗なら、`isWanted`の間、表示中であれば再読み込み可能になった時刻に再読み込みする（`RetrySchedule.loadWhileShown`）。
     public func shownThumbnail(for request: MediaThumbnailRequest, while isWanted: @MainActor () -> Bool, visible isVisible: @MainActor () -> Bool) async -> Image? {
-        // 動画の最初のフレームを作れなくてもプレビューで描くので、失敗として返るのはプレビューが読めなかったときだけ。
+        // 動画の最初のフレームを作れなくてもプレビューで描画するため、失敗として返るのはプレビューが読み込めなかったときだけ。
         let failing = switch request.source {
         case .image: request.url
         case .videoFrame(let fallback): fallback
@@ -173,7 +173,7 @@ public final class MediaImageStore<Image: AnyObject & Sendable> {
         }
     }
 
-    /// 画面に描く画像（リンクのカード、プロフィールのヘッダー画像など）を読み込む。再読み込みは`shownThumbnail`と同じ。
+    /// 画面に描画する画像（リンクカード、プロフィールのヘッダー画像など）を読み込む。再読み込みは`shownThumbnail`と同じ。
     public func shownImage(
         for url: URL,
         maxPixelSize: Int,
@@ -209,7 +209,7 @@ public final class MediaImageStore<Image: AnyObject & Sendable> {
         }
         let fetch = fetch
         let maker = maker
-        // タイムラインに描くための読み込みなので、呼び出し側の目的（質を上げる通信）で送り、止められている間と、その回線では送らない（docs/network.md）。
+        // タイムラインに描画するための読み込みなので、呼び出し側の目的（品質を上げる通信）で送り、停止されている間と許可されない回線では送信しない（docs/network.md）。
         let task = RequestPurpose.$current.withValue(purpose) {
             Task<Loaded, any Error> {
                 let prefix = try await VideoFirstFrame.readPrefix { range in try await fetch(url, range) }
@@ -228,8 +228,8 @@ public final class MediaImageStore<Image: AnyObject & Sendable> {
         }
     }
 
-    /// 同じものを、回線の制限の違う目的で読んでいる途中なら、その結果を待つ。ぼかしている間にプリフェッチしていた画像を、外したときに再読み込みしないため。
-    /// 制限の厳しい読み込みにOSが断ったら、その失敗は引き継がずにnilを返し、呼び出し側が自分の目的で読む。
+    /// 同じ画像を、回線制限の異なる目的で読み込み中なら、その結果を待つ。ぼかしている間にプリフェッチしていた画像を、解除したときに再読み込みしないため。
+    /// 制限の厳しい読み込みをOSが拒否したら、その失敗は引き継がずにnilを返し、呼び出し側が自身の目的で読み込む。
     private func joinRestricted(of key: Key) async throws -> Image? {
         guard let task = inFlight.first(where: {
             $0.key.url == key.url && $0.key.maxPixelSize == key.maxPixelSize && $0.key.isVideoFrame == key.isVideoFrame
@@ -242,25 +242,25 @@ public final class MediaImageStore<Image: AnyObject & Sendable> {
         }
     }
 
-    /// キャッシュに置いた元のファイルの場所。置いていなければnil。メディアの情報で、ファイルの中身を読むのに使う。
+    /// キャッシュに保存した元ファイルの場所。保存していなければnil。メディア情報画面でファイルの中身を読むのに使う。
     public func originalFile(for url: URL) async -> URL? {
         await files.file(for: url)
     }
 
-    /// 元のファイルをキャッシュに置いてあるか。`keepsOriginal`を付けて読み込み終えるまでと、整理で消えたあとはfalse。
+    /// 元ファイルをキャッシュに保存してあるか。`keepsOriginal`を付けて読み込み終えるまでと、整理で削除されたあとはfalse。
     public func hasOriginal(for url: URL) async -> Bool {
         await files.contains(url)
     }
 
-    /// 画像を読み込む。同じURLを読み込んでいる途中なら、その結果を待つ。
-    /// 呼び出し側のタスクを取り消しても、読み込みは止めずにキャッシュへ入れる。同じ画像がすぐまた求められることが多いため。
-    /// - Parameter keepsOriginal: 元のファイルをキャッシュに置き、`hasOriginal(for:)`で確かめられるようにする。
-    ///   同じURLを残さずに読み込んでいる途中だった場合は、その結果を待つため残らない。元のファイルを求めるのはビューアだけで、
+    /// 画像を読み込む。同じURLを読み込み中なら、その結果を待つ。
+    /// 呼び出し側のタスクをキャンセルしても、読み込みは止めずにキャッシュへ入れる。同じ画像がすぐまた求められることが多いため。
+    /// - Parameter keepsOriginal: 元ファイルをキャッシュに保存し、`hasOriginal(for:)`で確認できるようにする。
+    ///   同じURLを残さずに読み込み中だった場合は、その結果を待つため残らない。元ファイルを求めるのはビューアだけで、
     ///   ビューアは常に残すよう求めるため、この組み合わせは起きない。
-    /// 前に読めなかった画像は、再読み込みしてよくなるまで`ImageLoadDeferred`を投げる。
-    /// - Parameter retriesNow: 使う人が自分で見に行った操作（ビューアを開く、長押しするなど）で、間隔を待たずに再読み込みする。
-    /// - Parameter purpose: `retriesNow`でないときに送る目的。タイムラインのサムネイルの元の画像は、質を上げる通信として送る。
-    /// - Parameter sharesWithPrefetch: ビューアで開くのと同じ元の画像を、タイムラインのサムネイルとして読む。読んだファイルをプリフェッチの置き場にも置く。
+    /// 前回読み込めなかった画像は、再読み込み可能になるまで`ImageLoadDeferred`を投げる。
+    /// - Parameter retriesNow: ユーザー自身の操作（ビューアを開く、長押しするなど）により、待機間隔を待たずに再読み込みする。
+    /// - Parameter purpose: `retriesNow`でないときに送る目的。タイムラインのサムネイルの元画像は、品質を上げる通信として送る。
+    /// - Parameter sharesWithPrefetch: ビューアで開くのと同じ元画像を、タイムラインのサムネイルとして読み込む。読み込んだファイルをプリフェッチの保存先にも置く。
     public func image(
         for url: URL,
         maxPixelSize: Int,
@@ -306,17 +306,17 @@ public final class MediaImageStore<Image: AnyObject & Sendable> {
         let maker = maker
         let files = keepsOriginal ? files : nil
         let prefetchedForViewer = keepsOriginal ? prefetchedFiles : nil
-        // サムネイルに読んだ元の画像は、ビューアで開く画像と同じなので、プリフェッチの置き場にも置く。プリフェッチで同じファイルを再読み込みしないため。
+        // サムネイルに読み込んだ元画像は、ビューアで開く画像と同じなので、プリフェッチの保存先にも置く。プリフェッチで同じファイルを再読み込みしないため。
         let prefetchedFromThumbnail = sharesWithPrefetch && !keepsOriginal ? prefetchedFiles : nil
-        // タイムラインに描くための読み込みは自動の通信として送り、止められている間は送らない（docs/network.md）。
+        // タイムラインに描画するための読み込みは自動通信として送り、停止されている間は送信しない（docs/network.md）。
         let task = RequestPurpose.$current.withValue(purpose) { Task<Loaded, any Error> {
             let generation = await files?.generation
             let thumbnailGeneration = await prefetchedFromThumbnail?.generation
-            // ビューアで開く画像は、元のファイルがキャッシュにあれば通信せずに使う。壊れていて展開できなければ、通信で取り直して置き直す。
+            // ビューアで開く画像は、元ファイルがキャッシュにあれば通信せずに使う。破損していてデコードできなければ、通信で取り直して保存し直す。
             if let files, let cached = await files.data(for: url), let image = await Self.decode(cached, maxPixelSize: maxPixelSize, maker: maker) {
                 return Loaded(decoded: image, keptOriginal: true)
             }
-            // プリフェッチしてあれば通信せずに使い、メディアのキャッシュへ移す。開いていない画像と開いた画像の置き場を分けているため（docs/image-loading.md）。
+            // プリフェッチしてあれば通信せずに使い、メディアのキャッシュへ移す。開いていない画像と開いた画像の保存先を分けているため（docs/image-loading.md）。
             if let files, let generation, let prefetchedFiles = prefetchedForViewer, let prefetched = await prefetchedFiles.data(for: url),
                let image = await Self.decode(prefetched, maxPixelSize: maxPixelSize, maker: maker) {
                 var keptOriginal = false
@@ -340,8 +340,8 @@ public final class MediaImageStore<Image: AnyObject & Sendable> {
             }
             return Loaded(decoded: image, keptOriginal: keptOriginal)
         } }
-        // 待ち合わせた呼び出しにも、読めたかを記録してから結果を返す。記録する前に返すと、待ち合わせた側が再読み込みしてよくなるまでの長さを聞いて、
-        // まだ失敗を記録していない0を受け取り、描いている間の再読み込みをやめてしまうため。
+        // 待ち合わせた呼び出しにも、成否を記録してから結果を返す。記録する前に返すと、待ち合わせた側が再読み込み可能になるまでの待機時間を問い合わせて、
+        // まだ失敗を記録していない0を受け取り、描画中の再読み込みをやめてしまうため。
         let settled = Task<Loaded, any Error> { @MainActor in
             defer { inFlight[key] = nil }
             do {
@@ -404,15 +404,15 @@ public final class MediaImageStore<Image: AnyObject & Sendable> {
 
     public struct DecodeError: Error {}
 
-    /// `maxPixelSize`まで縮め、描画できる状態まで展開する。重い処理のため、メインスレッドの外で行う。
-    /// HDRの写真は、ゲインマップを使ってHDRのまま展開する。指定しないとSDRに展開され、HDRで描く設定にしても明るくならない。
-    /// どれくらいの明るさで描くかは、画面ごとのtraitで決める（`MediaDynamicRangeTraits`）。そのため、設定を選び直しても再読み込みせずに済む。
+    /// `maxPixelSize`まで縮小し、描画できる状態までデコードする。重い処理のため、メインスレッドの外で行う。
+    /// HDR写真はゲインマップを使ってHDRのままデコードする。指定しないとSDRにデコードされ、HDR描画の設定にしても明るくならない。
+    /// どの程度の明るさで描画するかは、画面ごとのtraitで決める（`MediaDynamicRangeTraits`）。そのため、設定を選び直しても再読み込みせずに済む。
     @concurrent
     private static func decode(_ data: Data, maxPixelSize: Int, maker: PlatformImageMaker<Image>) async -> Decoded? {
         await ImageDecoder.thumbnail(of: data, maxPixelSize: maxPixelSize, dynamicRange: .high).map { Decoded(image: maker.still($0), cost: PlatformImageMaker<Image>.cost(of: $0)) }
     }
 
-    /// 動画の先頭の部分から、0秒目のフレームを`maxPixelSize`まで縮めて作る。AVFoundationはファイルから読むため、一時ファイルに書く。
+    /// 動画の先頭部分から、0秒目のフレームを`maxPixelSize`まで縮小して作成する。AVFoundationはファイルから読み込むため、一時ファイルに書き出す。
     @concurrent
     private static func makeVideoFrame(from prefix: Data, maxPixelSize: Int, maker: PlatformImageMaker<Image>) async throws -> Decoded {
         let file = URL.temporaryDirectory.appending(path: "VideoFrame-\(UUID().uuidString).mp4")
@@ -420,7 +420,7 @@ public final class MediaImageStore<Image: AnyObject & Sendable> {
         defer { try? FileManager.default.removeItem(at: file) }
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: file))
         generator.appliesPreferredTrackTransform = true
-        // 既定ではSDRに変換される。HDRの動画のコマもHDRのまま作り、描く明るさは画面ごとのtraitで決める。
+        // 既定ではSDRに変換される。HDRの動画のフレームもHDRのまま作成し、描画時の明るさは画面ごとのtraitで決める。
         generator.dynamicRangePolicy = .matchSource
         generator.maximumSize = CGSize(width: maxPixelSize, height: maxPixelSize)
         // 先頭にあるのは最初のキーフレームだけなので、0秒より後ろのフレームも受け取る。
@@ -444,9 +444,9 @@ public enum MediaImagePixelSize {
     public static let full = 4_096
 }
 
-/// 添付ファイルの元のファイルに付ける名前。
+/// 添付ファイルの元ファイルに付ける名前。
 public enum MediaOriginalFileName {
-    /// 落としたファイルが画像なら、`MediaImageStore`が元のファイルを置くときと同じく、中身の形式に合わせた名前。整理で消えた元のファイルを落とし直したときに使う。
+    /// ダウンロードしたファイルが画像なら、`MediaImageStore`が元ファイルを保存するときと同じく、中身の形式に合わせた名前。整理で削除された元ファイルを再ダウンロードしたときに使う。
     @concurrent
     public static func name(ofFileAt file: URL, for url: URL) async -> String? {
         CGImageSourceCreateWithURL(file as CFURL, nil).flatMap { name(of: $0, for: url) }
@@ -461,12 +461,12 @@ public enum MediaOriginalFileName {
     }
 }
 
-/// 添付ファイルを、範囲を指定して読む。`MediaImageStore`の読み込みに渡す。
+/// 添付ファイルを、範囲指定で読み込む。`MediaImageStore`の読み込みに渡す。
 public enum MediaRangeDownload {
-    /// 範囲に応えないサーバー。
+    /// Rangeリクエストに対応しないサーバー。
     public struct RangeNotSupported: Error {}
 
-    /// URLのファイルを読む。範囲を渡したら、その部分だけを読む。
+    /// URLのファイルを読み込む。範囲を渡したら、その部分だけを読み込む。
     @concurrent
     public static func data(from url: URL, range: Range<Int>?, remoteFetch: RemoteFetch, http: HTTPClient) async throws -> Data {
         guard let range else {
@@ -474,9 +474,9 @@ public enum MediaRangeDownload {
         }
         var request = URLRequest(url: url)
         request.setValue("bytes=\(range.lowerBound)-\(range.upperBound - 1)", forHTTPHeaderField: "Range")
-        // 2xx以外は、429や5xxを待てば作れる失敗として、`HTTPStatusError`で返る。
+        // 2xx以外は、429や5xxを待てば再試行できる失敗として、`HTTPStatusError`で返る。
         let (body, response) = try await http.open(request, limit: range.count, scope: .host)
-        // 範囲に応えないサーバーはファイル全体を返すため、読み始める前に止める。本文を読まずに手放すと、通信も止まる。
+        // Rangeリクエストに対応しないサーバーはファイル全体を返すため、読み始める前に中断する。本文を読まずに破棄すると通信も止まる。
         guard response.statusCode == 206 else {
             throw RangeNotSupported()
         }
@@ -488,7 +488,7 @@ public enum MediaRangeDownload {
                 break
             }
         }
-        // 取り消されると、列は失敗せずに終わる。途中までの先頭から、最初のフレームを作らない。
+        // キャンセルされると、ストリームは失敗せずに終了する。途中までのデータから最初のフレームを作らない。
         try Task.checkCancellation()
         return Data(data.prefix(range.count))
     }

@@ -2,24 +2,24 @@ import SciaCore
 import SwiftUI
 import UIKit
 
-/// 見本で帯にする、レイアウトの子の余白の辺（docs/appearance.mdの「余白のボックスの図」）。帯は、ガイド線で不透明度を上げる子（`AppearanceGuideFocus.child`）の枠の中に描く。
+/// 見本でバンドとして表示する、レイアウトの子の余白の辺（docs/appearance.mdの「余白のボックスの図」）。バンドは、ガイド線で不透明度を上げる子（`AppearanceGuideFocus.child`）のフレーム内に描く。
 struct AppearancePaddingBand: Equatable {
     var side: PaddingBoxEditor.Side
     var padding: PostLayout.Padding
 }
 
-/// レイアウトの指定の画面で、見本に塗る帯。余白は子の枠の辺の内側に、間隔と揃え方はコンテナの中に塗る。
+/// レイアウトの指定の画面で、見本に塗るバンド。余白は子のフレームの辺の内側に、間隔と配置方法はコンテナの中に塗る。
 enum AppearanceLayoutBand: Equatable {
     case padding(AppearancePaddingBand)
     case mark(AppearanceLayoutMark)
 }
 
-/// 帯の対象。帯を補うのは、同じ対象どうしだけにする。
+/// バンドの対象。バンドを補間するのは、同じ対象どうしだけにする。
 struct AppearanceLayoutBandKey: Equatable {
     enum Kind: Equatable {
         case padding(PaddingBoxEditor.Side)
         case mark(AppearanceLayoutMark)
-        /// コンテナの画面で、項目を触っていないときに示す、そのコンテナの間隔のすべて。列のあいだと行のあいだの数が違えば、補わない。
+        /// コンテナの画面で、項目を触っていないときに示す、そのコンテナの間隔のすべて。列のあいだと行のあいだの数が違えば、補間しない。
         case containerGaps(columns: Int, rows: Int)
     }
 
@@ -27,7 +27,7 @@ struct AppearanceLayoutBandKey: Equatable {
     var focus: AppearanceGuideFocus?
 }
 
-/// 「外観」の「投稿」の見本。見本を並べたタイムラインを全部の高さで並べ、見本の場所の中で拡大と移動をする。
+/// 「外観」の「投稿」の見本。見本を並べたタイムラインを全体の高さで並べ、プレビュー領域の中で拡大と移動をする。
 /// ガイド線、強調表示、方眼を重ねる。決まりはdocs/appearance.mdの「プレビュー」にある。
 final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewDelegate {
     let timeline: TimelineViewController
@@ -45,21 +45,21 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
     private var settingsRevision: Int?
     private var openKey: Int?
     private var sampleKey: AnyHashable?
-    /// 見本を選び直した。並べ直して高さが決まったら、等倍に戻さず、今の倍率と位置から全体の表示へ動かす。
+    /// 見本を選び直した。再レイアウトして高さが決まったら、等倍に戻さず、今の倍率と位置から全体の表示へ動かす。
     private var refitsOnNextMeasure = false
-    /// 全部の高さで並べた見本の大きさ。等倍のとき。
+    /// 全体の高さで並べた見本のサイズ。等倍のとき。
     private var contentSize: CGSize = .zero
     private var contentSizeObservation: NSKeyValueObservation?
-    /// 開いてから全体の表示へ縮める前の待ち。
+    /// 開いてから全体の表示へ縮小する前の待機時間。
     private var fitDelayTask: Task<Void, Never>?
     private var driver: SpringDriver?
     /// 最後に描いたガイド線と強調表示。見本の座標。
     private var displayedGeometry: GuideGeometry?
-    /// 値の変更で部品が動いているあいだの、動き始めのガイド線と強調表示と進み具合。
+    /// 値の変更でUIパーツが動いている間の、動き始めのガイド線と強調表示と進捗。
     private var geometryTransition: (from: GuideGeometry, progress: CGFloat)?
     private var geometryTicker: FrameTicker?
-    /// 見本の地。リストのセクションの地は中身の上下に表示の高さの分まで伸び、見本は縮む途中の行を切らないよう枠で切らないので、方眼の上に出る。
-    /// そこでセクションの地を消し、並べた行の今の範囲にだけ描く。行が動く間は、下の行が元の位置から上がってくるまでに空く部分も覆うよう、コマごとに合わせる。
+    /// 見本の背景。リストのセクションの背景は中身の上下に表示の高さの分まで伸び、見本は縮小途中の行を切らないようフレームでクリッピングしないので、方眼の上に出る。
+    /// そこでセクションの背景を消し、並べた行の現在の範囲にだけ描く。行が動く間は、下の行が元の位置から上がってくるまでに空く部分も覆うよう、フレームごとに合わせる。
     private let sampleBackground = UIView()
     private var sampleBackgroundTicker: FrameTicker?
     var sampleBackgroundFrameForTesting: CGRect { sampleBackground.frame }
@@ -71,13 +71,13 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
     private struct GuideGeometry {
         var guides: [AppearanceGuideFrame]
         var highlight: HighlightGeometry?
-        /// 余白のボックスの図で選んだ辺の帯。あれば、強調表示の代わりに描く。
+        /// 余白のボックスの図で選んだ辺のバンド。あれば、強調表示の代わりに描く。
         var band: [CGRect]?
-        /// 帯の対象（どの子のどの辺か）。違う対象の帯どうしは補わない。
+        /// バンドの対象（どの子のどの辺か）。違う対象のバンドどうしは補間しない。
         var bandKey: AppearanceLayoutBandKey?
     }
 
-    /// 強調表示の位置。どの項目の、どの行の場所かも持つ。触る項目が変わったら補わないため。
+    /// 強調表示の位置。どの項目の、どの行の場所かも持つ。触る項目が変わったら補間しないため。
     private struct HighlightGeometry {
         var highlight: AppearanceHighlight
         var row: Int
@@ -88,7 +88,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
     private var isZooming = false
     /// 見本の文字を再描画した倍率。
     private var renderedScale: CGFloat = 1
-    /// 開き直して、まだ見本の大きさを測っていない。測ったら、等倍で描いてから全体の表示へ縮める。
+    /// 開き直して、まだ見本のサイズを測っていない。測ったら、等倍で描いてから全体の表示へ縮小する。
     private var opensOnNextMeasure = true
     private var lastViewportSize: CGSize = .zero
     /// 見本に渡したプリセットのアクセントカラーと設定を、見本に当て続ける（`AppearanceTimelinePreviewController`と同じ）。
@@ -103,12 +103,12 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         var from: AppearancePreviewZoom
         var to: AppearancePreviewZoom
         var toLayout: Bool
-        /// 切り替えたあとの見本の場所の大きさ。動いている途中に見本の大きさが変わったら、この大きさで行き先を決め直す。
+        /// 切り替えたあとのプレビュー領域のサイズ。動いている途中に見本のサイズが変わったら、このサイズで行き先を決め直す。
         var viewport: CGSize
-        /// 動き始めのガイド線、方眼、倍率のボタンの不透明度。切り替え直したときに、そこから動かす。
+        /// 動き始めのガイド線、方眼、倍率ボタンの不透明度。切り替え直したときに、そこから動かす。
         var chrome: CGFloat
     }
-    /// 並べた見本の高さが変わったときに呼ぶ。外観プレビューの見本の場所の高さを、見本の高さに合わせるため。
+    /// 並べた見本の高さが変わったときに呼ぶ。外観プレビューのプレビュー領域の高さを、見本の高さに合わせるため。
     var onContentHeightChange: ((CGFloat) -> Void)?
     /// 並べた見本の等倍の高さ。まだ並べていなければ0。
     var contentHeight: CGFloat { contentSize.height }
@@ -162,9 +162,9 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         if revealed != zoom { set(revealed, animated: true) }
     }
 
-    /// 全体の表示の上下に空ける長さ。
+    /// 全体の表示の上下に空けるマージン。
     private static let fitMargin: CGFloat = 16
-    /// 値を変えて強調する場所を見せるときに、見本の場所の縁から空ける長さ。
+    /// 値を変えて強調する場所を見せるときに、プレビュー領域の端から空けるマージン。
     private static let revealMargin: CGFloat = 12
 
     init(timeline: TimelineViewController, tuning: TuningStore, frameSource: any FrameSource = DisplayLinkFrameSource.shared) {
@@ -204,7 +204,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         scrollView.bouncesZoom = true
         scrollView.decelerationRate = .fast
         view.addSubview(scrollView)
-        // 見本のタイムラインの大きさは`layoutContent`で置く。中身のビューの大きさに合わせて伸び縮みさせると、置いた高さが変わる。
+        // 見本のタイムラインのサイズは`layoutContent`で設定する。中身のビューのサイズに合わせて伸縮させると、設定した高さが変わる。
         contentView.autoresizesSubviews = false
         scrollView.addSubview(contentView)
 
@@ -225,7 +225,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         sampleBackground.isUserInteractionEnabled = false
         timeline.view.insertSubview(sampleBackground, at: 0)
         timeline.collectionView.isScrollEnabled = false
-        // 縮む行の下の部分を、見本の枠で切らない。見本の枠は新しい高さに一度に縮むが、行は前の高さからスプリングで縮むため、切ると縮む途中の中身が消える。
+        // 縮小する行の下の部分を、見本のフレームでクリッピングしない。見本のフレームは新しい高さに一度に縮小するが、行は前の高さからスプリングで縮むため、クリッピングすると縮む途中の中身が消える。
         timeline.view.clipsToBounds = false
         timeline.collectionView.clipsToBounds = false
         contentSizeObservation = timeline.collectionView.observe(\.contentSize, options: [.new]) { [weak self] _, _ in
@@ -273,7 +273,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         updateControls()
     }
 
-    /// 外観プレビューにするか。切り替えの途中でなく、動かさずに替えるときに使う。
+    /// 外観プレビューにするか。切り替えの途中でなく、アニメーションなしで切り替えるときに使う。
     func setLocksActualSize(_ locks: Bool) {
         guard locks != locksActualSize else { return }
         locksActualSize = locks
@@ -296,13 +296,13 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         view.setNeedsLayout()
     }
 
-    /// ガイド線の層と強調表示の層を再描画する。
+    /// ガイド線のレイヤーと強調表示のレイヤーを再描画する。
     private func redrawOverlays() {
         overlay.setNeedsDisplay()
         highlightOverlay.setNeedsDisplay()
     }
 
-    /// ガイド線、方眼、倍率のボタンの不透明度。強調表示は別の層に描き、どちらのプレビューでも出す。
+    /// ガイド線、方眼、倍率ボタンの不透明度。強調表示は別のレイヤーに描き、どちらのプレビューでも出す。
     private func setChrome(_ chrome: CGFloat) {
         overlay.alpha = chrome
         gridView.alpha = chrome
@@ -311,7 +311,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
 
     // MARK: 外観プレビューとレイアウトプレビューの切り替え
 
-    /// 外観プレビューとレイアウトプレビューの切り替えを始める。倍率と位置は、`viewport`（切り替えたあとの見本の場所の大きさ）での行き先へ、`updateModeTransition`で進める。
+    /// 外観プレビューとレイアウトプレビューの切り替えを始める。倍率と位置は、`viewport`（切り替えたあとのプレビュー領域のサイズ）での行き先へ、`updateModeTransition`で進める。
     /// レイアウトプレビューへは「全体を表示」の倍率へ、外観プレビューへは100%で投稿の左上を見せる位置へ動かす。
     func beginModeTransition(toLayout: Bool, viewport: CGSize) {
         guard isViewLoaded else {
@@ -333,14 +333,14 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         widenZoomLimits(for: target)
     }
 
-    /// 動いている間は拡大の範囲を広げておく。範囲の外の倍率は、置いても範囲に縮められるため。
+    /// 動いている間は拡大率の範囲を広げておく。範囲外の倍率は、設定しても範囲内に丸められるため。
     private func widenZoomLimits(for target: AppearancePreviewZoom) {
         scrollView.minimumZoomScale = min(tuning.value(of: TuningCatalog.appearancePreviewMinimumZoom), target.scale, zoom.scale)
         scrollView.maximumZoomScale = tuning.value(of: TuningCatalog.appearancePreviewMaximumZoom)
     }
 
-    /// 切り替えの途中に、見本の場所の大きさか見本の高さが変わった。今の倍率と位置から、新しい行き先へ動かし直す。
-    /// 進み具合は呼んだ側が0から数え直す。行き先だけを替えると、進んだ分だけ倍率が一コマで跳ぶため。
+    /// 切り替えの途中に、プレビュー領域のサイズか見本の高さが変わった。現在の倍率と位置から、新しい行き先へ動かし直す。
+    /// 進捗は呼んだ側が0から数え直す。行き先だけを変えると、進んだ分だけ倍率が1フレームで跳ぶため。
     func rebaseModeTransition(viewport: CGSize) {
         guard var transition = modeTransition else { return }
         transition.from = zoom
@@ -392,7 +392,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
     /// 見本を並べる。
     /// - Parameters:
     ///   - settingsRevision: 値がまとめて変わったとき（レイアウトを変えた、すべて戻したなど）に変わる。変わったら、変えた値で並べ直す。倍率と位置は変えない。
-    ///   - openKey: 画面に出たときに変わる。変わったら、等倍で描いてから全体の表示へ縮め直す。
+    ///   - openKey: 画面に出たときに変わる。変わったら、等倍で描いてから全体の表示へ縮小し直す。
     ///   - sampleKey: 選んだ見本。変わったら、等倍に戻さず、今の倍率と位置から全体の表示へ動かす。
     func apply(entries: [TimelineEntry], settingsRevision: Int, openKey: Int, sampleKey: AnyHashable?) {
         loadViewIfNeeded()
@@ -420,7 +420,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         let viewport = scrollView.bounds.size
         guard viewport.width > 0, viewport.height > 0 else { return }
         if timeline.view.bounds.width != contentWidth {
-            // 見本は等倍で見本の場所の幅に並べる。高さは、並べてから全部の高さにする。
+            // 見本は等倍でプレビュー領域の幅に並べる。高さは、並べてから全体の高さにする。
             contentSize = .zero
             layoutContent(height: max(timeline.view.bounds.height, viewport.height))
         }
@@ -435,16 +435,16 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
                 apply(clampedActualSize)
             } else if old != .zero, !opensOnNextMeasure {
                 if fitDelayTask != nil {
-                    // 開いて全体の表示へ縮める前に、見本の場所の大きさが決まり直した。等倍で上端に合わせたまま待つ。
+                    // 開いて全体の表示へ縮小する前に、プレビュー領域のサイズが決まり直した。等倍で上端に合わせたまま待つ。
                     apply(actualSizeAtTop)
                 } else {
-                    // 見本の場所の高さを変えたら、倍率と真ん中に見えていた点を保つ。
+                    // プレビュー領域の高さを変えたら、倍率と中央に見えていた点を保つ。
                     set(zoom.keepingCenter(from: old, to: viewport))
                 }
             }
         }
         timeline.collectionView.layoutIfNeeded()
-        // 見本の場所の大きさが変わっただけでは、強調する場所へは動かさない。真ん中に見えていた点を保つため。
+        // プレビュー領域のサイズが変わっただけでは、強調する場所へは動かさない。中央に見えていた点を保つため。
         let revealsHighlight = resizePending
         resizePending = false
         contentDidResize(revealsHighlight: revealsHighlight)
@@ -455,8 +455,8 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
     /// 見本の高さが変わり、まだ位置を決め直していない。
     private var resizePending = false
 
-    /// 見本の高さの変化は、そのコマの並べ直し（`viewDidLayoutSubviews`）で受け取る。値を変えて並べ直す途中に、リストが一度だけ途中の高さを出すため。
-    /// 次の実行ループまで待つと、変わった高さのまま古い位置で1コマ描かれ、次のコマで位置が飛ぶ。
+    /// 見本の高さの変化は、そのフレームのレイアウト（`viewDidLayoutSubviews`）で受け取る。値を変えて再レイアウトする途中に、リストが一度だけ途中の高さを出すため。
+    /// 次の実行ループまで待つと、変わった高さのまま古い位置で1フレーム描かれ、次のフレームで位置が飛ぶ。
     private func scheduleContentResize() {
         resizePending = true
         view.setNeedsLayout()
@@ -509,10 +509,10 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
                 updateZoomLimits()
                 set(fitted, animated: true, toFit: true)
             } else if fitDelayTask != nil {
-                // 開いて全体の表示へ縮める前に、画像が届くなどして高さが変わった。等倍で上端に合わせたまま待ち、縮める倍率は縮めるときの高さで決める。
+                // 開いて全体の表示へ縮小する前に、画像が届くなどして高さが変わった。等倍で上端に合わせたまま待ち、縮小する倍率は縮小するときの高さで決める。
                 apply(actualSizeAtTop)
             } else if wasFitted {
-                // 値を変えて並べ直したときは、行の高さが部品と同じスプリングで変わるので、見本の位置も同じ動きで置き直す。
+                // 値を変えて再レイアウトしたときは、行の高さがUIパーツと同じスプリングで変わるので、見本の位置も同じ動きで置き直す。
                 set(fitted, animated: revealsHighlight, toFit: true)
             } else if revealsHighlight, !isScrubbing, let target = highlightRect() {
                 set(previous.revealing(target, viewport: viewport, margin: Self.revealMargin), animated: true)
@@ -526,7 +526,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         finishContentResize()
     }
 
-    /// 見本の大きさが決まり直したあとに、倍率の範囲、ボタン、描いた文字、ガイド線、地を合わせる。
+    /// 見本のサイズが決まり直したあとに、倍率の範囲、ボタン、描いた文字、ガイド線、背景を合わせる。
     private func finishContentResize() {
         updateZoomLimits()
         updateControls()
@@ -538,7 +538,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         followRowsWithSampleBackground()
     }
 
-    /// 見本の地を、並べた行の今の範囲に合わせる。動いている行があればtrueを返す。
+    /// 見本の背景を、並べた行の現在の範囲に合わせる。動いている行があればtrueを返す。
     @discardableResult
     private func fitSampleBackground() -> Bool {
         var area: CGRect?
@@ -554,7 +554,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         return isMoving
     }
 
-    /// 行が動き終えるまで、見本の地をコマごとに行に合わせる。動きは並べ直したあとに始まるので、数コマ動かなければ止める。
+    /// 行が動き終えるまで、見本の背景をフレームごとに行に合わせる。動きは再レイアウトしたあとに始まるので、数フレーム動かなければ止める。
     private func followRowsWithSampleBackground() {
         fitSampleBackground()
         guard sampleBackgroundTicker == nil else { return }
@@ -572,8 +572,8 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         ticker.start()
     }
 
-    /// 見本のタイムラインを、等倍で幅`見本の場所の幅`、高さ`height`に置く。タイムラインの枠の外の行は描かれないので、全部の高さにする。
-    /// 中身のビューには拡大の変形がかかっているので、枠ではなく大きさと中心で置く。
+    /// 見本のタイムラインを、等倍で幅`contentWidth`、高さ`height`に置く。タイムラインのフレーム外の行は描かれないので、全体の高さにする。
+    /// 中身のビューには拡大の変形がかかっているので、frameではなくboundsとcenterで置く。
     private func layoutContent(height: CGFloat) {
         let width = contentWidth
         let scale = scrollView.zoomScale
@@ -605,7 +605,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         scrollView.maximumZoomScale = tuning.value(of: TuningCatalog.appearancePreviewMaximumZoom)
     }
 
-    /// 等倍で描き、少し待ってから、全体を表示する倍率が1を下回るときだけ全体の表示へ縮める。
+    /// 等倍で描き、少し待ってから、全体を表示する倍率が1を下回るときだけ全体の表示へ縮小する。
     private func open() {
         opensOnNextMeasure = false
         stopAnimating()
@@ -615,7 +615,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
             return
         }
         set(actualSizeAtTop)
-        // 行の高さは見積もりから決まり直し、画像が届くと伸びるので、縮めるかは待ち終えたときの高さで決める。
+        // 行の高さは見積もりから決まり直し、画像が届くと伸びるので、縮小するかは待ち終えたときの高さで決める。
         let delay = tuning.value(of: TuningCatalog.appearancePreviewFitDelay)
         fitDelayTask = Task(.withoutRequests) { @MainActor [weak self] in
             try? await AppDependencies.clock.sleep(for: .seconds(delay))
@@ -626,10 +626,10 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         }
     }
 
-    /// 等倍で、見本の上端と左端を見本の場所に合わせた位置。見本の場所に収まれば、上下の真ん中に置く。
+    /// 等倍で、見本の上端と左端をプレビュー領域に合わせた位置。プレビュー領域に収まれば、上下の中央に置く。
     private var actualSizeAtTop: AppearancePreviewZoom {
         let viewport = scrollView.bounds.size
-        // 収まる見本は、全体の表示と同じ位置にする。上に置いてから真ん中へ置き直すと、1コマで位置が飛ぶため。
+        // 収まる見本は、全体の表示と同じ位置にする。上に置いてから中央へ置き直すと、1フレームで位置が飛ぶため。
         let margin = max(Self.fitMargin, labelSpace.height)
         let fitsHeight = contentSize.height <= viewport.height - margin * 2
         return AppearancePreviewZoom(scale: 1, origin: CGPoint(x: 0, y: fitsHeight ? (viewport.height - contentSize.height) / 2 : margin))
@@ -642,7 +642,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         return AppearancePreviewZoom(scale: 1, origin: CGPoint(x: 0, y: min(max(zoom.origin.y, lowest), 0)))
     }
 
-    /// 見本を並べる幅。画面によって折り返しが変わらないよう、見出しを出す画面でも見本の場所の幅いっぱいに並べる。
+    /// 見本を並べる幅。画面によって折り返しが変わらないよう、見出しを出す画面でもプレビュー領域の幅いっぱいに並べる。
     private var contentWidth: CGFloat {
         max(scrollView.bounds.width, 1)
     }
@@ -707,14 +707,14 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
     }
 
     /// 見本の文字を、今の倍率で再描画する。拡大の変形は描いた画像を引き伸ばすので、そのままでは等倍で描いた文字が荒く見えるため。
-    /// 大きい本文を8倍で描くと層の画像が大きくなりすぎるので、再描画する倍率は`maximumRenderScale`までにする。指で拡大している間は再描画しない。
+    /// 大きい本文を8倍で描くとレイヤーの画像が大きくなりすぎるので、再描画する倍率は`maximumRenderScale`までにする。指で拡大している間は再描画しない。
     private func renderContentAtZoom() {
         guard !isZooming, driver == nil else { return }
         let scale = min(max(scrollView.zoomScale, 1), Self.maximumRenderScale)
         guard abs(scale - renderedScale) > 0.01 else { return }
         renderedScale = scale
         let factor = scale * max(traitCollection.displayScale, 1)
-        // 再描画するのは文字のラベルだけにする。アクションバーのアイコンのように、描画の倍率から大きさを決める部品は、倍率を変えると小さく描かれるため。
+        // 再描画するのは文字のラベルだけにする。アクションバーのアイコンのように、描画の倍率から大きさを決めるパーツは、倍率を変えると小さく描かれるため。
         func render(_ view: UIView) {
             if let label = view as? UILabel {
                 label.contentScaleFactor = factor
@@ -854,8 +854,8 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         return GuideGeometry(guides: guides, highlight: highlightGeometry(), band: band, bandKey: band == nil ? nil : bandKind.map { AppearanceLayoutBandKey(kind: $0, focus: guideFocus) })
     }
 
-    /// 値の変更で見本の部品が新しい位置へ動き始める。ガイド線と強調表示も、いま描いている位置から、部品と同じスプリング（`.smooth`）で動かす。
-    /// 部品の動きは、並べ直してから描き始めるので、進み具合は部品の層の動きが描き始めた時刻から数える（`StatusBarTickerView.motionStartTime`と同じ考え）。
+    /// 値の変更で見本のUIパーツが新しい位置へ動き始める。ガイド線と強調表示も、いま描いている位置から、パーツと同じスプリング（`.smooth`）で動かす。
+    /// パーツの動きは、再レイアウトしてから描き始めるので、進捗はパーツのレイヤーの動きが描き始めた時刻から数える（`StatusBarTickerView.motionStartTime`と同じ考え）。
     private func beginGeometryTransition() {
         geometryTicker?.stop()
         guard let from = displayedGeometry else { return }
@@ -871,7 +871,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
             } else if let begin = partMotionStartTime(after: requestedAt) {
                 elapsed = max(AppDependencies.mediaTime() - begin, 0)
             } else {
-                // 動く部品がなければ、数フレーム待って、待ち始めから数える。
+                // 動くパーツがなければ、数フレーム待って、待ち始めから数える。
                 waited += 1
                 if waited > 3 { elapsed = 0 }
             }
@@ -893,7 +893,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         redrawOverlays()
     }
 
-    /// 見本の行の部品を新しい位置へ動かす動きを描き始めた時刻。まだ描いていないか、動く部品がなければnil。
+    /// 見本の行のパーツを新しい位置へ動かす動きを描き始めた時刻。まだ描いていないか、動くパーツがなければnil。
     /// 位置と大きさの動きのうち、`requestedAt`より後に始まったものだけを見る。動くカスタム絵文字のように、前から続いている動きの時刻を拾わないため。
     private func partMotionStartTime(after requestedAt: CFTimeInterval) -> CFTimeInterval? {
         func find(_ layer: CALayer) -> CFTimeInterval? {
@@ -908,10 +908,10 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         return timeline.collectionView.visibleCells.lazy.compactMap { find($0.layer) }.first
     }
 
-    /// 値の変更で部品を新しい位置へ動かすときに、層に付く動き。
+    /// 値の変更でパーツを新しい位置へ動かすときに、レイヤーに付くアニメーション。
     private static let partMotionKeyPaths: Set<String> = ["position", "bounds", "bounds.size", "bounds.origin"]
 
-    /// コンテナの画面で開いているコンテナの、間隔の帯。横並びと縦並びは子のあいだを`columns`に、グリッドは列のあいだを`columns`に、行のあいだを`rows`に入れる。
+    /// コンテナの画面で開いているコンテナの、間隔のバンド。横並びと縦並びは子のあいだを`columns`に、グリッドは列のあいだを`columns`に、行のあいだを`rows`に入れる。
     /// コンテナの画面でなければnil。
     private func containerGapRects(in guides: [AppearanceGuideFrame]) -> (columns: [CGRect], rows: [CGRect])? {
         guard case .container(let path) = guideFocus else { return nil }
@@ -919,24 +919,24 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         let thin = AppearanceHighlight.minimumGapThickness
         return (
             AppearanceLayoutMark.gap(.main).rects(in: containers, path: path, minimumThickness: thin),
-            // 行の間隔はグリッドにだけ塗る。抜く部品を探すため、入れ子のコンテナのガイドも渡す。
+            // 行の間隔はグリッドにだけ塗る。抜くパーツを探すため、入れ子のコンテナのガイドも渡す。
             containers.contains { $0.tag == path && $0.kind == .grid } ? AppearanceLayoutMark.gap(.row).rects(in: containers, path: path, minimumThickness: thin) : []
         )
     }
 
-    /// 余白のボックスの図で選んだ辺の、見本の座標での帯。指定の画面の子（入れ子のコンテナなら、そのコンテナ）の、親が割り当てた枠のその辺の内側に、余白の太さで取る。
+    /// 余白のボックスの図で選んだ辺の、見本の座標でのバンド。指定の画面の子（入れ子のコンテナなら、そのコンテナ）の、親が割り当てたスロットのその辺の内側に、余白の太さで取る。
     /// 0の辺は細い線で位置だけを示す。
     private func layoutBandRects(in guides: [AppearanceGuideFrame]) -> [CGRect]? {
         switch layoutBand {
         case .padding(let band)?:
             return paddingBandRects(band, in: guides)
         case .mark(.inlineGap)?:
-            // インラインの間隔は、文字のコンテナの部品の画面で、文字の中の間隔に塗る。
+            // インラインの間隔は、文字のコンテナのパーツの画面で、文字の中の間隔に塗る。
             guard case .child(_, let part?, _) = guideFocus else { return nil }
             let rects = rows.flatMap { row in row.inlineGapFrames(of: part, for: guideRows).map { row.convert($0, to: contentView) } }
             return rects.isEmpty ? nil : rects
         case .mark(let mark)?:
-            // 間隔と揃え方は、コンテナの指定の画面で、そのコンテナの中に塗る。
+            // 間隔と配置方法は、コンテナの指定の画面で、そのコンテナの中に塗る。
             guard case .container(let path) = guideFocus else { return nil }
             let rects = mark.rects(in: guides.map(\.guide), path: path, minimumThickness: AppearanceHighlight.minimumGapThickness)
             return rects.isEmpty ? nil : rects
@@ -976,13 +976,13 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         var geometry = currentGeometry()
         if let transition = geometryTransition {
             geometry.guides = AppearanceGuideTransition.interpolate(from: transition.from.guides, to: geometry.guides, progress: transition.progress)
-            // 同じ項目の同じ行の場所どうしだけを補う。触る項目が変わったら、新しい場所にすぐ描く。
+            // 同じ項目の同じ行の場所どうしだけを補間する。触る項目が変わったら、新しい場所にすぐ描く。
             if var target = geometry.highlight, let start = transition.from.highlight,
                start.highlight == target.highlight, start.row == target.row, start.style == target.style {
                 target.rects = AppearanceGuideTransition.interpolate(from: start.rects, to: target.rects, progress: transition.progress)
                 geometry.highlight = target
             }
-            // 余白の帯も、太さと位置を部品と同じ進み具合で補う。
+            // 余白のバンドも、太さと位置をパーツと同じ進捗で補間する。
             if let target = geometry.band, let start = transition.from.band, transition.from.bandKey == geometry.bandKey {
                 geometry.band = AppearanceGuideTransition.interpolate(from: start, to: target, progress: transition.progress)
             }
@@ -1003,7 +1003,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
 }
 
 extension ZoomableAppearancePreviewController {
-    /// 帯の描き方。コンテナの間隔とインラインの間隔は網にし、余白と揃え方は塗る。
+    /// バンドの描画方法。コンテナの間隔とインラインの間隔は斜線ハッチングにし、余白と配置方法は塗りつぶす。
     fileprivate static func bandStyle(_ key: AppearanceLayoutBandKey?) -> AppearanceHighlight.Style {
         switch key?.kind {
         case .mark(.gap)?, .mark(.inlineGap)?, .containerGaps?: .hatch
@@ -1016,23 +1016,23 @@ private extension CGRect {
     var nonNull: CGRect? { isNull ? nil : self }
 }
 
-// MARK: - 重ねる層
+// MARK: - オーバーレイレイヤー
 
-/// ガイド線と強調表示を、見本の場所の座標で描く。拡大率によらず、線と見出しを画面上で同じ太さと大きさにするため。
+/// ガイド線と強調表示を、プレビュー領域の座標で描く。拡大率によらず、線と見出しを画面上で同じ太さと大きさにするため。
 final class AppearanceGuideOverlayView: UIView {
     struct Drawing {
         var lines: AppearanceGuideLines
-        /// 見本の座標から、この層の座標へ。
+        /// 見本の座標から、このレイヤーの座標へ。
         var convert: (CGRect) -> CGRect
         var highlight: (rects: [CGRect], style: AppearanceHighlight.Style)?
-        /// レイアウトの項目（余白、間隔、揃え方）が効く場所の帯。
+        /// レイアウトの項目（余白、間隔、配置方法）が効く場所のバンド。
         var band: (rects: [CGRect], style: AppearanceHighlight.Style)?
         var accent: UIColor
     }
 
-    /// 層に描くもの。外観プレビューではガイド線の層だけを薄くし、強調表示は出すため、層を分ける。
+    /// レイヤーに描くもの。外観プレビューではガイド線のレイヤーだけを薄くし、強調表示は出すため、レイヤーを分ける。
     enum Content {
-        /// ガイド線、列と行の見出し、レイアウトの項目の帯。
+        /// ガイド線、列と行の見出し、レイアウトの項目のバンド。
         case guides
         /// 触っている外観の項目の強調表示。
         case highlight
@@ -1126,7 +1126,7 @@ final class AppearanceGuideOverlayView: UIView {
         return CGSize(width: size.width + labelGap, height: size.height + labelGap)
     }
 
-    /// 列と行の見出しを、グリッドの外側に出す。見出しは、列や行の見えている部分の真ん中に置く。グリッドの外側が見本の場所の外に出ていれば、見本の場所の縁に寄せる。
+    /// 列と行の見出しを、グリッドの外側に出す。見出しは、列や行の見えている部分の中央に置く。グリッドの外側がプレビュー領域の外に出ていれば、プレビュー領域の端に寄せる。
     private func drawLabels(of grid: AppearanceGuideLines.Grid, convert: (CGRect) -> CGRect, color: UIColor) {
         let frame = convert(grid.frame)
         for column in grid.columns {
@@ -1193,7 +1193,7 @@ final class AppearanceGuideOverlayView: UIView {
         context.restoreGState()
     }
 
-    /// 触っている項目の場所。大きさや文字の項目は部品の少し外側に枠を引き、間隔や余白の項目は塗る。
+    /// 触っている項目の場所。大きさや文字の項目はUIパーツの少し外側に枠線を引き、間隔や余白の項目は塗りつぶす。
     private func drawHighlight(_ highlight: (rects: [CGRect], style: AppearanceHighlight.Style), accent: UIColor) {
         for rect in highlight.rects {
             let frame: CGRect
@@ -1230,7 +1230,7 @@ final class AppearanceGuideOverlayView: UIView {
 
 // MARK: - 方眼
 
-/// 見本の外側のキャンバスの方眼。4ptのマスで、16ptごとに少し濃い線を引く。投稿の上には描かない（投稿の地が覆う）。
+/// 見本の外側のキャンバスの方眼。4ptのマスで、16ptごとに少し濃い線を引く。投稿の上には描かない（投稿の背景が覆う）。
 final class AppearanceCanvasGridView: UIView {
     struct Drawing {
         var zoom: AppearancePreviewZoom
@@ -1324,7 +1324,7 @@ struct ZoomableAppearancePreview: UIViewControllerRepresentable {
     }
 }
 
-/// 「外観」の「投稿」の見本の場所。高さは画面の高さの42%から始め、下のつまみで変えられる。保存しない（docs/appearance.mdの「見本の場所の高さ」）。
+/// 「外観」の「投稿」のプレビュー領域。高さは画面の高さの42%から始め、下のハンドルで変えられる。保存しない（docs/appearance.mdの「見本の場所の高さ」）。
 struct ZoomableAppearancePreviewArea: View {
     let timeline: TimelineViewController
     let entries: [TimelineEntry]
@@ -1338,7 +1338,7 @@ struct ZoomableAppearancePreviewArea: View {
     var layoutBand: AppearanceLayoutBand?
     var isScrubbing = false
     var guideRows = AppearanceGuideRows.posts
-    /// 見本の場所と項目のリストを合わせた高さ。
+    /// プレビュー領域と項目のリストを合わせた高さ。
     let availableHeight: CGFloat
     var tuning: TuningStore = AppDependencies.tuning
     @State private var height: CGFloat?
@@ -1418,7 +1418,7 @@ protocol AppearancePreviewRow: UIView {
     func previewFrames() -> AppearancePreviewFrames
     /// `rows`のレイアウトで組んだ部分の、見本のガイド線（docs/appearance.mdの「ガイド線」）。行の座標で返す。組んでいなければ空。
     func layoutGuides(for rows: AppearanceGuideRows) -> [AppearanceGuide]
-    /// `rows`のレイアウトで組んだ部分の、文字のコンテナ（部品の名前`part`）の、インラインの間隔の枠。行の座標で返す。
+    /// `rows`のレイアウトで組んだ部分の、文字のコンテナ（パーツの名前`part`）の、インラインの間隔のフレーム。行の座標で返す。
     func inlineGapFrames(of part: String, for rows: AppearanceGuideRows) -> [CGRect]
 }
 

@@ -6,7 +6,7 @@ import UIKit
 @MainActor
 final class EmojiReactionPicker {
     private let completion: TextInputCompletion
-    /// 絵文字のパレットのカスタム絵文字のメニューが使う、セッションの部品。
+    /// 絵文字のパレットのカスタム絵文字のメニューが使う、セッションのコンテキスト。
     var paletteMenu: EmojiPaletteMenuContext {
         get { completion.paletteMenu }
         set { completion.paletteMenu = newValue }
@@ -44,7 +44,7 @@ final class EmojiReactionPicker {
         palette.onSelect = { [weak self] emoji in self?.choose(emoji) }
         palette.onRetry = { [weak self] in self?.completion.completion.loadEmojisIfNeeded() }
         palette.onQueryChange = { [weak self] in self?.updatePalette() }
-        // パレットは自分の処理を持つので、ここで作ったパレットを直接触ると循環参照になる。持ち主のプロパティから触る。
+        // パレットは自分の処理を持つので、ここで作ったパレットを直接触ると循環参照になる。所有者のプロパティから触る。
         palette.onSearchSubmit = { [weak self] in
             guard let self else { return }
             self.palette.clearQuery()

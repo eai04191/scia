@@ -3,17 +3,17 @@ import SwiftUI
 import UIKit
 
 /// 「外観」の「投稿」と「外観」の「通知」のプレビュー。見本を並べたタイムライン（`TimelineViewController.appearancePreview`）を子に置く。
-/// 区切り線、返信の線、光のようにタイムラインが決める描き方も、タイムラインと同じになる。決まりはdocs/appearance.mdの「プレビュー」にある。
+/// 区切り線、返信の線、リアクションの光などタイムライン側で決まる描画方法も、実際のタイムラインと同じになる。決まりはdocs/appearance.mdの「プレビュー」にある。
 final class AppearanceTimelinePreviewController: UIViewController {
     let timeline: TimelineViewController
     /// `fitRevision`が変わったときと幅が変わったときに、並べた見本の高さを渡す。値を変えて見本の高さが変わっても呼ばない。
     var onFitHeight: ((CGFloat) -> Void)?
     private var entries: [TimelineEntry] = []
-    /// 前に並べたときの、高さを合わせ直すきっかけ。
+    /// 前回のレイアウト更新時の、高さを再計算するためのリビジョン。
     private var fitRevision: Int?
-    /// 高さを渡した幅。nilなら、次に並べたときに渡す。
+    /// 高さを通知済みの幅。nilなら、次に配置したときに通知する。
     private var fittedWidth: CGFloat?
-    /// 見本に渡したプリセットのアクセントカラーと設定を、見本に当て続ける。ウィンドウと違うプリセット（プリセットを比較、プリセットを管理から開いた外観の画面）の見本も、そのプリセットの色で描くため。
+    /// 見本に渡したプリセットのアクセントカラーと設定を、プレビューに適用し続ける。ウィンドウとは異なるプリセット（「プリセットを比較」や「プリセットを管理」から開いた外観画面）の見本も、そのプリセットの色で描画するため。
     private var previewSettings: WindowSettings?
 
     init(timeline: TimelineViewController) {
@@ -39,7 +39,7 @@ final class AppearanceTimelinePreviewController: UIViewController {
     }
 
     /// 見本を並べる。触っている間だけ足した見本は、そこまでスクロールして見せる。
-    /// - Parameter fitRevision: 高さを合わせ直すきっかけ。変わったときは、並べた見本の高さを`onFitHeight`で渡し直す。
+    /// - Parameter fitRevision: 高さを再計算するリビジョン。変化したときは、配置した見本の高さを`onFitHeight`で再通知する。
     func apply(entries: [TimelineEntry], fitRevision: Int) {
         loadViewIfNeeded()
         if self.fitRevision != fitRevision {
@@ -82,7 +82,7 @@ final class AppearanceTimelinePreviewController: UIViewController {
 struct AppearanceTimelinePreview: UIViewControllerRepresentable {
     let timeline: TimelineViewController
     let entries: [TimelineEntry]
-    /// 見本を描く外観モード。片方のモードにしか効かない項目を触っている間だけ、端末のモードと違うものにする。
+    /// 見本を描画する外観モード。ライト・ダークのどちらか一方にしか効かない項目をフォーカスしている間だけ、端末と異なるモードを指定する。
     var interfaceStyle: UIUserInterfaceStyle = .unspecified
     var fitRevision = 0
     let onFitHeight: (CGFloat) -> Void
@@ -99,8 +99,8 @@ struct AppearanceTimelinePreview: UIViewControllerRepresentable {
 }
 
 /// 見本が収まる高さにし、収まらなければ上限の高さの中でスクロールさせるプレビュー。
-/// 高さは、画面に出たときと`fitRevision`が変わったときだけ合わせ直し、値を変えている間は変えない。
-/// 変えると下の項目のリストが動き、スライダーなどの操作している部品が指の下から動いてしまうため。
+/// 高さは、画面表示時と`fitRevision`が変わったときだけ再計算し、値を変更している間は変えない。
+/// 変えると下の項目のリストが動き、スライダーなど操作中のUIパーツが指の下から動いてしまうため。
 struct FittedAppearancePreview: View {
     let timeline: TimelineViewController
     let entries: [TimelineEntry]
@@ -108,7 +108,7 @@ struct FittedAppearancePreview: View {
     let heightLimit: CGFloat
     var fitRevision = 0
     @State private var height: CGFloat?
-    /// 画面に出た回数。モーダルビューから戻ったときは、そこで変えた値で見本の高さが変わっているので、合わせ直す。
+    /// 画面に表示された回数。モーダルビューから戻ったときは、そこで変更した値により見本の高さが変わっているため、再計算する。
     @State private var appearances = 0
 
     var body: some View {
@@ -120,7 +120,7 @@ struct FittedAppearancePreview: View {
             .onAppear { appearances += 1 }
     }
 
-    /// 最初の高さは、動かさずに合わせる。
+    /// 初回の高さ調整はアニメーションなしで適用する。
     private func fit(_ newHeight: CGFloat) {
         guard height != nil else {
             height = newHeight
@@ -133,8 +133,8 @@ struct FittedAppearancePreview: View {
 extension TimelineViewController {
     /// 外観の設定のプレビューに置く、見本を並べるタイムライン。1つの画面に1つずつ置く。
     /// 設定の画面からはアプリ内のSafariを開けないので、見本のリンク（写真のクレジットなど）は、設定によらず既定のブラウザで開く。
-    /// 見本のメンションやハッシュタグの行き先は実在しないので、開かない。
-    /// 自分のフィルターに一致した自分の投稿の注記や、自分の投稿への通知を見せるため、見本の`myAccountID`のアカウントを自分として組む。
+    /// 見本のメンションやハッシュタグの遷移先は実在しないため、選択しても開かない。
+    /// 自分のフィルターに一致した自分の投稿の注記や、自分の投稿への通知を見せるため、見本の`myAccountID`を自分のアカウントとして構成する。
     static func appearancePreview(texts: Texts, filterContext: FilterResult.Context, myAccountID: String, tuning: TuningStore, settings: AppSettings) -> TimelineViewController {
         let timeline = TimelineViewController(texts: texts, settings: settings, refresh: {}, tuning: tuning)
         timeline.isAppearancePreview = true

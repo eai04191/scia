@@ -1,7 +1,7 @@
 /// リストを作る、名前と設定を変える、消すときと、「リストに追加」と「メンバーを追加」のシートに出す文言。
 /// 「リストに追加」の失敗は`ListMembershipModel.Operation.failureTitle`、返信の表示の選択肢は`ListRepliesPolicy.title`、消す確認は`Confirmation.deletingList(title:)`にある。
 public enum ListTexts {
-    /// リストを作るアラートの題。「リストに追加」のシートの、リストを作るボタンにも使う。
+    /// リストを作るアラートのタイトル。「リストに追加」のシートの、リストを作るボタンにも使う。
     public static let create = "リストを作成"
     /// リストを作るアラートの、作るボタン。
     public static let createAction = "作成"
@@ -14,7 +14,7 @@ public enum ListTexts {
         return "リストを作成できませんでした"
     }
 
-    /// 名前を変えるアラートの題と、名前の入力欄のプレースホルダ。
+    /// 名前を変えるアラートのタイトルと、名前の入力欄のプレースホルダ。
     public static let name = "リストの名前"
     /// 名前を変えるアラートの、保存するボタン。
     public static let saveName = "保存"

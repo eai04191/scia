@@ -3,31 +3,31 @@ public import Foundation
 import ImageIO
 import Synchronization
 
-/// 画像を、描く大きさまで縮めて展開する。アバター、添付ファイル、絵文字、投稿欄の手元のファイル、プロフィール画像の切り抜き、送る前の書き出し直しで、同じ読み方をする。
-/// 元の大きさのまま展開すると、大きな写真では時間がかかりメモリも食うため、ImageIOの縮めて読む関数で、長い辺が`maxPixelSize`以下になるように読む。
-/// 向きは画素に反映し、描くときに展開し直さないよう、ここで展開しておく。
+/// 画像を、描画サイズまで縮小してデコードする。アバター、添付ファイル、絵文字、投稿欄のローカルファイル、プロフィール画像のトリミング、送信前の再書き出しで、同じ読み込み方をする。
+/// 元のサイズままデコードすると、大きな写真では時間がかかりメモリも消費するため、ImageIOのサムネイル生成関数で長辺が`maxPixelSize`以下になるように読み込む。
+/// 向きは画素に反映し、描画時にデコードし直さないよう、ここでデコードしておく。
 ///
-/// 展開は、Swift Concurrencyの協調スレッドやGCDのグローバルキューではなく、`run`の専用のシリアルキューで行う。
-/// AV1をハードウェアで読めない端末（シミュレーター、A17 ProとM3より前のチップ）では、AVIFをソフトウェアのデコーダー（AV1SW）が読む。
-/// シミュレーターで協調スレッドからAVIFを64枚同時に読むと、協調スレッド10本がすべてAV1SWの中の`pthread_cond_wait`で待ったまま、10分以上進まなかった。
-/// AV1SWの仕事をしているスレッドはなく、仕事を待つGCDのスレッドが空いていた。AV1SWは`dispatch_get_global_queue`と`dispatch_group_async`を使うので、
-/// グローバルキューに渡した仕事を待っていて、その仕事にスレッドが割り当てられないのだと推測している。
-/// グローバルキューから読んでも同じく止まり、1枚ずつ別のシリアルキューから読むと、64枚を同時に読んでも1.4秒で終わった。
+/// デコードは、Swift Concurrencyの協調スレッドやGCDのグローバルキューではなく、`run`の専用シリアルキューで行う。
+/// AV1をハードウェアデコードできない端末（シミュレーター、A17 ProとM3より前のチップ）では、AVIFをソフトウェアデコーダー（AV1SW）が読み込む。
+/// シミュレーターで協調スレッドからAVIFを64枚同時に読み込むと、協調スレッド10本がすべてAV1SW内の`pthread_cond_wait`で待ったまま10分以上進まなかった。
+/// AV1SWの処理を実行中のスレッドはなく、ジョブを待つGCDスレッドが空いていた。AV1SWは`dispatch_get_global_queue`と`dispatch_group_async`を使うため、
+/// グローバルキューへ投入したジョブを待っていて、そのジョブにスレッドが割り当てられないのだと推測している。
+/// グローバルキューから読み込んでも同様に停止し、1枚ずつ別のシリアルキューから読み込むと、64枚同時でも1.4秒で完了した。
 ///
-/// `AnimatedImage`と違って、元の大きさの上限は設けない。縮めて読む関数は原寸で展開しないため。
-/// 16000×16000ピクセル（原寸で展開すると約1GB）の単色の画像を、MacのImageIOで長い辺96ピクセルに縮めて読んだときの最大メモリは、
-/// PNGで32MB、JPEGで50MB、HEICで21MBだった。GIFは読まずにnilを返した。実機では測っていない。
-/// `AnimatedImage`はコマを前のコマと重ねるために原寸で展開するので、上限が要る。
+/// `AnimatedImage`と違って、元サイズの上限は設けない。サムネイル生成関数は原寸でデコードしないため。
+/// 16000×16000ピクセル（原寸でデコードすると約1GB）の単色画像を、MacのImageIOで長辺96ピクセルに縮小して読み込んだときの最大メモリは、
+/// PNGで32MB、JPEGで50MB、HEICで21MBだった。GIFは読み込まずにnilを返した。実機では計測していない。
+/// `AnimatedImage`はフレームを前のフレームと合成するために原寸でデコードするため、上限が必要になる。
 public enum ImageDecoder {
     public enum DynamicRange: Sendable {
-        /// HDRの画像はゲインマップを使ってHDRのまま展開する。指定しないとSDRに展開され、HDRで描く設定にしても明るくならない。
-        /// どれくらいの明るさで描くかは、画面ごとのtraitで決める。
+        /// HDR画像はゲインマップを使ってHDRのままデコードする。指定しないとSDRにデコードされ、HDR描画の設定にしても明るくならない。
+        /// どの程度の明るさで描画するかは、画面ごとのtraitで決める。
         case high
-        /// SDRで展開する。書き出し直して送る画像に使う。
+        /// SDRでデコードする。再書き出しして送信する画像に使う。
         case standard
     }
 
-    /// `source`の`index`番目のコマを縮めて展開する。読めなければnil。`run`の中で呼ぶ。
+    /// `source`の`index`番目のフレームを縮小してデコードする。読み込めなければnil。`run`内で呼ぶ。
     static func thumbnail(of source: CGImageSource, at index: Int = 0, maxPixelSize: Int, dynamicRange: DynamicRange) -> CGImage? {
         var options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -45,9 +45,9 @@ public enum ImageDecoder {
         await run { CGImageSourceCreateWithData(data as CFData, nil).flatMap { thumbnail(of: $0, maxPixelSize: maxPixelSize, dynamicRange: dynamicRange) } }
     }
 
-    /// 高さを`height`ピクセルにそろえて縮めるときの、長い辺の上限（`maxPixelSize`に渡す値）。行の高さに合わせて描く絵文字に使う。
-    /// 長い辺で縮めると、横長の画像は高さが足りずにぼけるため、高さで決める。極端に横長な画像でメモリを使いすぎないよう、幅は高さの`maxAspectRatio`倍で止める。
-    /// 大きさを読めなければ`height`を返す。
+    /// 高さを`height`ピクセルに揃えて縮小するときの、長辺の上限（`maxPixelSize`に渡す値）。行の高さに合わせて描画する絵文字に使う。
+    /// 長辺で縮小すると横長の画像は高さが足りずにぼけるため、高さで決める。極端に横長な画像でメモリを使いすぎないよう、幅は高さの`maxAspectRatio`倍で止める。
+    /// サイズを読み込めなければ`height`を返す。
     public static func maxPixelSize(forHeight height: Int, of data: Data, maxAspectRatio: Double = 8) -> Int {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
@@ -55,14 +55,14 @@ public enum ImageDecoder {
               var sourceHeight = properties[kCGImagePropertyPixelHeight] as? Int,
               width > 0, sourceHeight > 0
         else { return height }
-        // 5から8の向きは90°回すので、描くときの縦横が入れ替わる。
+        // orientation 5〜8は90°回転するため、描画時の縦横が入れ替わる。
         if let orientation = properties[kCGImagePropertyOrientation] as? UInt32, orientation >= 5 {
             swap(&width, &sourceHeight)
         }
         return maxPixelSize(forHeight: height, width: width, height: sourceHeight, maxAspectRatio: maxAspectRatio)
     }
 
-    /// 描く向きに直した大きさが`width`×`sourceHeight`の画像の、高さを`height`ピクセルにそろえて縮めるときの、長い辺の上限。
+    /// 描画する向きに補正したサイズが`width`×`sourceHeight`の画像の、高さを`height`ピクセルに揃えて縮小するときの長辺の上限。
     public static func maxPixelSize(forHeight height: Int, width: Int, height sourceHeight: Int, maxAspectRatio: Double = 8) -> Int {
         let aspectRatio = min(max(Double(width) / Double(sourceHeight), 1), maxAspectRatio)
         return Int((Double(height) * aspectRatio).rounded(.up))
@@ -72,10 +72,10 @@ public enum ImageDecoder {
         await run { CGImageSourceCreateWithURL(url as CFURL, nil).flatMap { thumbnail(of: $0, maxPixelSize: maxPixelSize, dynamicRange: dynamicRange) } }
     }
 
-    /// ImageIOで画像を展開する`body`を、専用のシリアルキューで走らせる。
-    /// 同時に走らせるのは、協調スレッドで展開していたときの同時数（協調スレッドの数と同じCPUのコア数）までにし、展開に使うメモリの最大を前と変えない。
-    /// `body`は呼んだタスクの優先度で走る。待っている間に取り消されても、展開は止めない。
-    /// - Parameter work: 展開の種類。動く画像のコマは、1枚の画像を待たせない（`DecodeWork`）。
+    /// ImageIOで画像をデコードする`body`を、専用のシリアルキューで実行する。
+    /// 同時実行数は、協調スレッドでデコードしていたときの同時数（協調スレッド数と同じCPUコア数）までにし、デコードに使う最大メモリを従来と変えない。
+    /// `body`は呼び出し元タスクの優先度で実行される。待機中にキャンセルされても、デコードは中断しない。
+    /// - Parameter work: デコードの種類。アニメーション画像のフレームは、1枚画像を待たせない（`DecodeWork`）。
     static func run<T: Sendable>(_ work: DecodeWork = .image, _ body: @escaping @Sendable () -> T) async -> T {
         let qos = DispatchQoS(qosClass: DispatchQoS.QoSClass(rawValue: qos_class_t(rawValue: UInt32(Task.currentPriority.rawValue))) ?? .default, relativePriority: 0)
         return await queues.run(work, qos: qos, body)
@@ -83,29 +83,29 @@ public enum ImageDecoder {
 
     private static let queues = DecodeQueues(count: ProcessInfo.processInfo.activeProcessorCount)
 
-    /// 展開のキューごとの、待っているか走っている展開の数。待ちが固まったテストで、展開が詰まっているかを見る。
+    /// デコードキューごとの、待機中または実行中のデコード数。待機がハングしたテストで、デコードが詰まっているかを確認する。
     static func queueState() -> String {
         queues.state()
     }
 }
 
-/// 展開の種類。
+/// デコードの種類。
 enum DecodeWork: Sendable {
-    /// 1枚の画像。空いた枠を埋める画像で、縮めて読むので短く済む。
+    /// 1枚の画像。空いた枠を埋める画像で、縮小して読み込むため短時間で済む。
     case image
-    /// 動く画像のコマ。全部のコマを展開するので長くかかり、届くまでは1枚の画像で描けている。
+    /// アニメーション画像のフレーム。全フレームをデコードするため時間がかかり、完了までは1枚画像で描画できている。
     case frames
 }
 
-/// 展開に使うシリアルキュー。展開を順番待ちの列に並べ、空いたキューが列から取って走らせる。1枚の画像を、動く画像のコマの後ろで待たせない。
+/// デコードに使うシリアルキュー。デコードを待機列に並べ、空いたキューが列から取り出して実行する。1枚画像をアニメーション画像のフレームの後ろで待たせない。
 ///
-/// 空いたキューは、1枚の画像を、動く画像のコマより先に取る。キューの前半は1枚の画像だけを取り、コマは後半のキューだけが取る。
-/// iPhone 16 Proで絵文字のパレット（約6000個、うち動くもの約1100個）を流すと、1枚の展開そのものは中央0.9msなのに、
-/// 動く絵文字のコマと同じキューを分け合って、キューを待つ時間の中央が670msあり、絵文字の枠が空いたまま見えていたため。
+/// 空いたキューは、1枚画像をアニメーション画像のフレームより先に取り出す。キューの前半は1枚画像だけを取り、フレームは後半のキューだけが取る。
+/// iPhone 16 Proで絵文字ピッカー（約6000個、うちアニメーション約1100個）をスクロールすると、1枚のデコード自体は中央値0.9msなのに、
+/// アニメーション絵文字のフレームと同じキューを共有してキュー待機時間の中央値が670msになり、絵文字の枠が空いたまま見えていたため。
 ///
-/// 入れるキューを先に決めない。決めてしまうと、決めた先で長い展開（大きな写真、コマ）が走っているあいだ、ほかのキューが空いても待つため。
-/// キューは協調スレッドで貸し借りしない。返すたびと借りるたびに協調スレッドの順番を待ち、同じ端末で、協調スレッドに移るのに中央3ms、
-/// 遅いほうの1割で22msかかっていて、キューの半分を1枚の画像に残しても、キューを待つ時間の中央が391msあった。
+/// 投入先のキューを事前に決めない。決めてしまうと、指定先のキューで長いデコード（大きな写真やフレーム）が走っている間、ほかのキューが空いていても待つことになるため。
+/// キューは協調スレッドで貸し借りしない。返却と借用のたびに協調スレッドの順番を待ち、同じ端末で協調スレッドへの移行に中央値3ms、
+/// 上位10%（遅い側）で22msかかっており、キューの半分を1枚画像に残してもキュー待機時間の中央値が391msあった。
 final class DecodeQueues: Sendable {
     private struct Job {
         let qos: DispatchQoS
@@ -115,13 +115,13 @@ final class DecodeQueues: Sendable {
     private struct State {
         var images: [Job] = []
         var frames: [Job] = []
-        /// キューごとに、展開を走らせているか。
+        /// キューごとに、デコードを実行中か。
         var busy: [Bool]
     }
 
     private let queues: [DispatchQueue]
     private let shared: Mutex<State>
-    /// コマを取るキューの、最初の位置。それより前は、1枚の画像だけを取る。キューが1本しかなければ0で、分けない。
+    /// フレームを取るキューの開始インデックス。それより前は1枚画像だけを取る。キューが1本しかなければ0で、分割しない。
     private let framesStart: Int
 
     init(count: Int) {
@@ -141,7 +141,7 @@ final class DecodeQueues: Sendable {
                 case .frames:
                     state.frames.append(job)
                 }
-                // 空いたキューのうち、今並べた展開を取れるものを走らせる。取れるのが前に並んだ展開なら、そちらを走らせる。
+                // 空いたキューのうち、今並べたデコードを取れるものを実行する。取れるのが先に並んだデコードなら、そちらを実行する。
                 for index in state.busy.indices where !state.busy[index] {
                     if let next = Self.take(for: index, framesStart: framesStart, from: &state) {
                         state.busy[index] = true
@@ -156,7 +156,7 @@ final class DecodeQueues: Sendable {
         }
     }
 
-    /// `index`のキューが次に取る展開。1枚の画像を先に取り、コマは後半のキューだけが取る。
+    /// `index`のキューが次に取るデコード。1枚画像を先に取り、フレームは後半のキューだけが取る。
     private static func take(for index: Int, framesStart: Int, from state: inout State) -> Job? {
         if !state.images.isEmpty {
             return state.images.removeFirst()
@@ -167,8 +167,8 @@ final class DecodeQueues: Sendable {
         return nil
     }
 
-    /// `job`を`index`のキューで走らせ、終えたら列から次を取る。取るものがなければ、キューを空いたことにする。
-    /// `index`のキューは、走らせている間は走っていることにしてあるので、ほかから処理を入れられない。
+    /// `job`を`index`のキューで実行し、終えたら列から次を取る。取るものがなければキューを空き状態にする。
+    /// `index`のキューは実行中フラグを立ててあるため、他から処理が投入されない。
     private func start(_ job: Job, on index: Int) {
         queues[index].async(qos: job.qos, flags: .enforceQoS) { [self] in
             job.body()

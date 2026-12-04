@@ -65,7 +65,7 @@ enum DebugFaultMenu {
         UIAction(title: title, image: UIImage(systemName: image), state: isOn ? .on : .off) { _ in action(!isOn) }
     }
 
-    /// 投稿欄が使うサーバーのメディアの上限を差し替え、送る前に縮める流れを、大きなメディアを用意せずに確かめる。
+    /// 投稿欄が使うサーバーのメディアの上限を差し替え、送信前に縮小する流れを、大きなメディアを用意せずに確かめる。
     /// 下書きのない状態で投稿欄を開いたときから効く。
     private static func mediaLimitsMenu(handle: @escaping @MainActor (DebugURL) -> Void) -> UIMenu {
         let current = DebugFaults.mediaLimitsOverride

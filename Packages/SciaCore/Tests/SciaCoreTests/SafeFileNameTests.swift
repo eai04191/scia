@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import SciaCore
 
-/// どんな文字列から作った名前でも、つなげた先がフォルダーの直下に収まることを確かめる。
+/// どのような文字列から作成したファイル名でも、結合先がフォルダー直下に収まることを確認する。
 struct SafeFileNameTests {
     private let folder = URL(filePath: "/tmp/scia/folder/", directoryHint: .isDirectory)
 
@@ -22,7 +22,7 @@ struct SafeFileNameTests {
         #expect(name.value.utf8.count <= SafeFileName.maxByteCount)
     }
 
-    /// ふつうの名前は、共有先でファイル名として見えるため、そのまま残す。
+    /// 通常のファイル名は共有先でそのままファイル名として見えるため変更せずに残す。
     @Test(arguments: ["a.mp4", "IMG_0001.HEIC", "写真 1.jpg", "a.b.c", "cropped-1-a.png"])
     func keepsOrdinaryNames(raw: String) {
         #expect(SafeFileName(raw).value == raw)
@@ -32,7 +32,7 @@ struct SafeFileNameTests {
         #expect(SafeFileName("..", fallback: "media").value == "media")
     }
 
-    /// 代わりの名前も同じく確かめる。確かめずに使うと、型を通しても外へ出る名前を作れてしまう。
+    /// フォールバック名も同じように検証する。検証せずに使うと、型を通してもディレクトリ外に出る名前を作れてしまう。
     @Test(arguments: ["../escape", "..", "", ".hidden", "/"])
     func fallbackIsAlsoMadeSafe(fallback: String) {
         let name = SafeFileName("..", fallback: fallback)
@@ -42,17 +42,17 @@ struct SafeFileNameTests {
         #expect(!name.value.hasPrefix("."))
     }
 
-    /// 1つの書記素だけで長さを超える名前でも、縮めた結果が拡張子だけ（隠しファイル）にならない。
+    /// 1つの書記素だけで上限長を超える名前でも、切り詰めた結果が拡張子だけ（隠しファイル）にならないようにする。
     @Test func truncatingASingleLongGraphemeKeepsABaseName() {
         let name = SafeFileName("a" + String(repeating: "\u{301}", count: 128) + ".png")
 
         #expect(!name.value.hasPrefix("."))
-        // 拡張子で画像かどうかを決めるところがあるため、拡張子も残す。
+        // 拡張子で画像かどうかを判定する箇所があるため、拡張子も残す。
         #expect(name.value.hasSuffix(".png"))
         #expect(name.value.utf8.count <= SafeFileName.maxByteCount)
     }
 
-    /// 長すぎる名前は、拡張子を残して縮める。
+    /// 長すぎる名前は、拡張子を残して切り詰める。
     @Test func longNameKeepsItsExtension() {
         let name = SafeFileName(String(repeating: "あ", count: 300) + ".png")
 

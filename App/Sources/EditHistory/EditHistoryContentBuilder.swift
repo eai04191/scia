@@ -1,7 +1,7 @@
 import SciaCore
 import UIKit
 
-/// 編集履歴の版ごとの中身を、今の設定とチューニングから組み立てる。画面とコンポーネントカタログで同じ描き方にするために分けている。
+/// 編集履歴の各バージョンの中身を、現在の設定とチューニングから組み立てる。画面とコンポーネントカタログで同じ描画にするために分けている。
 @MainActor
 struct EditHistoryContentBuilder {
     let tuning: TuningStore
@@ -9,13 +9,13 @@ struct EditHistoryContentBuilder {
     let emojiImages: EmojiImageStore<UIImage>
     let network: NetworkConditionsMonitor
 
-    /// 今の投稿の版から順に並べる。何を見せるかは`EditHistoryPresentation`が決め、ここでは書体と外観の値を付ける。
+    /// 最新のバージョンから順に並べる。何を見せるかは`EditHistoryPresentation`が決め、ここでは書体と外観の値を付ける。
     /// - Parameters:
     ///   - language: 投稿の言語。本文と注意書きを、その言語の書体で描く。
-    ///   - latestCover: 今の投稿の版の添付ファイルをぼかす理由。ぼかさなければnil。
+    ///   - latestCover: 最新のバージョンの添付ファイルをぼかす理由。ぼかさなければnil。
     ///   - isHidden: 使う人がタイムラインで添付ファイルを隠した。
     ///   - filterTitles: 添付ファイルをぼかすフィルターのうち、一致したものの名前。
-    ///   - revealedEditNumbers: ぼかしを外した版。
+    ///   - revealedEditNumbers: ぼかしを外したバージョン。
     func contents(
         for history: StatusEditHistory,
         language: String?,
@@ -35,7 +35,7 @@ struct EditHistoryContentBuilder {
         ).map { content(for: $0, language: language, now: now) }
     }
 
-    /// 読む外観の項目（docs/appearance.mdの「設定の画面の作り方」）。
+    /// 参照する外観の項目（docs/appearance.mdの「設定の画面の作り方」）。
     var reads: EditHistoryAppearance {
         EditHistoryAppearance(AppearanceSource(settings: settings))
     }

@@ -2,11 +2,11 @@ import SciaCore
 import SwiftUI
 import UIKit
 
-/// 「操作の状況」の画面。処理の途中と、消えたチップの失敗をあとから確かめる。決まりはdocs/notices.mdの「操作の状況」にある。
-/// タブの「通知」（Mastodonの通知）と紛れないよう、「通知」という言葉は使わない。
+/// 「操作の状況」画面。実行中の処理と、消えたチップの失敗履歴を後から確認する。仕様はdocs/notices.mdの「操作の状況」にある。
+/// タブの「通知」（Mastodonの通知）と混同しないよう、「通知」という言葉は使わない。
 struct OperationStatusView: View {
     let notices: OperationStatus
-    /// 行の投稿を開く。「操作の状況」を閉じてから開くのは呼ぶ側で行う。
+    /// 行の投稿を開く。「操作の状況」を閉じてから開くのは呼び出し側で行う。
     let onOpen: (OperationStatus.Subject) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -79,7 +79,7 @@ struct OperationStatusView: View {
 
 private struct ActivityRow: View {
     let activity: OperationStatus.Activity
-    /// 行から止める。止められないものでは出さない。
+    /// 行から処理を停止するコールバック。キャンセル不可の処理ではボタンを表示しない。
     let onStop: () -> Void
 
     var body: some View {
@@ -106,9 +106,9 @@ private struct ActivityRow: View {
     }
 }
 
-/// App Storeのように、進み具合の輪と止める操作を1つにする。止められるなら中に停止の四角を置き、選択すると確かめずに止める。
-/// 確かめないのは、行ごとに置いた44pt四方のボタンで、誤って選択しにくいため。
-/// 進み具合が分からないときと、落とし終えて写真に足している間は、満ちた輪では済んだように見えるため、欠けた輪を回す。
+/// App Storeのように進捗リングと停止ボタンを一体化させる。キャンセル可能なら中央に停止アイコン（四角）を置き、選択時は確認なしで停止する。
+/// 確認を挟まないのは、行ごとに配置した44pt四方のボタンであり誤操作しにくいため。
+/// 進捗が不明なときや、ダウンロード完了後に写真ライブラリへ追加している間は、満杯のリングだと完了したように見えるため、欠けたリングを回転させる。
 private struct ProgressRingStopButton: View {
     let activity: OperationStatus.Activity
     let onStop: () -> Void
@@ -125,7 +125,7 @@ private struct ProgressRingStopButton: View {
                             .fill(.tint)
                             .frame(width: 9, height: 9)
                     }
-                    // 輪は小さいため、ヒット領域は44ptにする。
+                    // リング自体は小さいため、ヒット領域を44pt四方に広げる。
                     .frame(width: 44, height: 44)
                     .contentShape(.rect)
             }
@@ -223,8 +223,8 @@ private struct FailureRow: View {
     }
 }
 
-/// どの投稿の操作かを、投稿者と本文の冒頭で示す。
-/// 名前は1行で切り、本文は次の行から出す。つなげて出すと、長い名前が行を使い切って本文が見えなくなるため。
+/// どの投稿に対する操作かを投稿者名と本文の冒頭で示す。
+/// 名前は1行で省略し、本文は次の行から表示する。1行につなげると長い名前で埋まって本文が見えなくなるため。
 private struct SubjectLine: View {
     let subject: OperationStatus.Subject
 
@@ -249,7 +249,7 @@ private struct SubjectLine: View {
 }
 
 extension OperationStatusView {
-    /// 下から半分の高さで開き、引き上げると広がるシートにする。
+    /// ハーフモーダルで開き、引き上げると全画面に広がるシートを生成する。
     @MainActor
     static func makeSheet(notices: OperationStatus, onOpen: @escaping (OperationStatus.Subject) -> Void) -> UIViewController {
         let controller = UIHostingController(rootView: OperationStatusView(notices: notices, onOpen: onOpen))

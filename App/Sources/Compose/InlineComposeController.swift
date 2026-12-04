@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
 /// キーボードにも隠れるため使わない。
 @MainActor
 final class InlineComposeController: NSObject, SessionOwned {
-    /// 画面の描き換えと同じ時間。テストでは差し替える。
+    /// 画面の更新に同期した時刻（CACurrentMediaTime）。テストでは差し替える。
     var mediaTime: () -> CFTimeInterval = AppDependencies.mediaTime
     /// 編集できるかを決める今の日付。テストでは決まった日付に差し替える。
     var now: () -> Date = AppDependencies.now
@@ -22,7 +22,7 @@ final class InlineComposeController: NSObject, SessionOwned {
     /// サーバーは注意書きのメンションとハッシュタグを読まないため。
     private let textCompletion: TextInputCompletion
     var completion: CompletionModel { textCompletion.completion }
-    /// 絵文字のパレットのカスタム絵文字のメニューが使う、セッションの部品。
+    /// 絵文字パレットのカスタム絵文字メニューが使うセッションのコンポーネント。
     var paletteMenu: EmojiPaletteMenuContext {
         get { textCompletion.paletteMenu }
         set { textCompletion.paletteMenu = newValue }
@@ -89,7 +89,7 @@ final class InlineComposeController: NSObject, SessionOwned {
     var hasOtherWritingAccounts: () -> Bool = { false }
     /// 「投稿するアカウント」の行に、開いている間に届いたアバターを差し替える。投稿のメニューの人のアバターと同じ仕組み。
     private let menuIcons = ContextMenuIconSwapper()
-    /// アカウントのアバターの画像を読む先。
+    /// アカウントのアバター画像の取得先。
     var avatarImages: AvatarImageStore<UIImage> = AppDependencies.avatarImages
     /// 「投稿するアカウント」で選んだ。今のアカウントならnil。
     var onChooseWritingAccount: (String?) -> Void = { _ in }
@@ -129,7 +129,7 @@ final class InlineComposeController: NSObject, SessionOwned {
     }()
     /// 本文を動かし始めたときの入力欄の本文。動いている途中に打ったとき、末尾に打ち足しただけかを見分ける。
     private var textMorphBaseText = ""
-    /// カプセルの1行に出している本文の頭が、本文の何文字目（UTF-16）か。「いまどうしてる？」を出していればnil。
+    /// カプセルの1行に出している本文の先頭が、本文の何文字目（UTF-16）か。「いまどうしてる？」を出していればnil。
     private var restTextStart: Int?
     /// 書き始めて行を隠すと、スタックビューが高さ0の制約を付ける。それと競合しないよう、必須より1つ下げる。
     private lazy var restRowHeight: NSLayoutConstraint = {
@@ -234,7 +234,7 @@ final class InlineComposeController: NSObject, SessionOwned {
     private weak var lastFocusedInput: UIView?
     /// 本文と注意書きの間でフォーカスを移している最中。移す前の入力欄の編集が終わっても、書き終えたとして扱わない。
     private var isMovingFocus = false
-    /// 入力欄の「いまどうしてる？」。開閉でカプセルの同じ文字と行き来するので、入力欄と同じ描き方のビューにする。
+    /// 入力欄の「いまどうしてる？」。開閉でカプセルの同じ文字と行き来するので、入力欄と同じ描画方法のビューにする。
     private let placeholderLabel = TextLineView()
     /// 書き終えて入力欄を隠すと、スタックビューが高さ0の制約を付ける。それと競合しないよう、必須より1つ下げる。
     private lazy var textHeightLimit: NSLayoutConstraint = {
@@ -279,7 +279,7 @@ final class InlineComposeController: NSObject, SessionOwned {
     /// 入力バーと、その下のタブバーやキーボードとの間の余白。切り替えタブを長押しして出すメニューも、下端を入力バーとそろえるのに使う。
     static let barSpacing: CGFloat = 8
     private var barSpacing: CGFloat { Self.barSpacing }
-    /// ＋と部品のボタンの幅。アイコンの幅で決めると、アイコンごとに幅が揃わず、公開範囲を切り替えるだけで幅が変わるので、HIGの推奨の当たり判定の44ptに揃え、間を空けずに並べる。
+    /// ＋とツールボタンの幅。アイコンの幅で決めると、アイコンごとに幅が揃わず、公開範囲を切り替えるだけで幅が変わるので、HIGの推奨の当たり判定の44ptに揃え、間を空けずに並べる。
     private let toolButtonWidth: CGFloat = 44
     /// 残り文字数と送信の間隔。ツールバーの間隔は0にしているので、ここだけ空ける。
     private let sendSpacing: CGFloat = 4
@@ -328,9 +328,9 @@ final class InlineComposeController: NSObject, SessionOwned {
     private let tools = ComposeToolsView()
     /// 入力バーの中身を載せるスクロールビュー。バーを下へ引くと、キーボードが指に付いて下がる。
     private let dragArea = KeyboardDragArea()
-    /// 添付などの部品を足す項目をまとめたメニューのボタン。書いていないときや短い投稿のときに、欄を部品のボタンで大きくしないため、1つにまとめる。
+    /// 添付などの要素を追加する項目をまとめたメニューのボタン。書いていないときや短い投稿のときに、欄をツールボタンで大きくしないため、1つにまとめる。
     private let addButton = MenuButton(configuration: .plain())
-    /// 部品を足す項目のうち、設定でツールバーに常に出すもののボタン。行に入りきらなければ隠し、＋のメニューに回す。
+    /// 追加する項目のうち、設定でツールバーに常に出すもののボタン。行に入りきらなければ隠し、＋のメニューに回す。
     private lazy var toolButtons: [ComposeToolItem: UIButton] = Dictionary(uniqueKeysWithValues: ComposeToolItem.allCases.map { item in
         switch item {
         case .visibility: (item, visibilityButton)
@@ -665,7 +665,7 @@ final class InlineComposeController: NSObject, SessionOwned {
         [("rest", restRow), ("account", accountRow), ("reply", replyRow), ("schedule", scheduleRow), ("spoiler", spoilerRow), ("attachments", attachmentStrip), ("text", textView), ("poll", pollEditor), ("tools", tools)]
     }
 
-    /// 表示しているのに高さを確保できていない行と、縦に重なっている行の組み。
+    /// 表示しているのに高さを確保できていない行と、縦に重なっている行の組。
     /// スタックビューが行を隠したものとして扱うと、行は見えたまま高さが0になり、中身が下の行に重なって描かれる。
     var overlappingRows: [String] {
         let visible = rowStates.filter { !$0.view.isHidden && $0.view.alpha > 0 }
@@ -1321,7 +1321,7 @@ final class InlineComposeController: NSObject, SessionOwned {
                 lastFocusedInput = fields[count - 1]
             }
         }
-        // フォーカスを移してから、画面の更新を待たずに欄の数を合わせる。待つと、書いてすぐReturnを押したときに次の欄がまだなく、本文へ移ってしまった。
+        // フォーカスを移してから、画面の更新を待たずに欄の数を合わせる。待つと、書いてすぐReturnキーを入力したときに次の欄がまだなく、本文へ移ってしまった。
         applyPollEditorContent(animatesRows: true)
     }
 
@@ -1607,7 +1607,7 @@ final class InlineComposeController: NSObject, SessionOwned {
         textDidChange()
     }
 
-    // MARK: - ツールバーに出す部品のボタン
+    // MARK: - ツールバーに出すボタン
 
     /// 添付、注意書き、カスタマイズのボタン。公開範囲と展開は、＋を置く前からあるボタンをそのまま使う。
     private func makeToolButton(_ item: ComposeToolItem) -> UIButton {
@@ -1657,7 +1657,7 @@ final class InlineComposeController: NSObject, SessionOwned {
     }
 
     /// 「投稿するアカウント」のサブメニュー。今書いているアカウントにチェックを付け、サーバー名を添える。
-    /// 送っている間と、編集、削除して再投稿、予約の再投稿の間は、どれも今のアカウントの投稿を指すので替えられない。
+    /// 送っている間と、編集、削除して再投稿、予約の再投稿の間は、どれも今のアカウントの投稿を指すので切り替えられない。
     private func accountMenu() -> UIMenu {
         let choices = writingAccountChoices()
         let current = choices.first(where: \.isCurrent)
@@ -2241,7 +2241,7 @@ final class InlineComposeController: NSObject, SessionOwned {
 
     /// 外した場所をログに残す。シートを出しているのにバーがシートの裏に隠れたままになったことがあり（実機）、どこで外したかがログから分からなかったため。
     /// シートとバーの決まりを確かめ、破れていたらerrorのログに残す。状態が落ち着くはずの節目（シートを出し終えた、閉じ終えた、キーボードが上がりきった、下がりきった）で呼ぶ。
-    /// UIKitの開閉のコールバックが来ない経路で、投稿欄の状態と画面がずれたことが何度もあったので、ずれたらその場で分かるようにする。デバッグ版だけで確かめる。
+    /// UIKitの開閉のコールバックが来ない経路で、投稿欄の状態と画面がずれたことが何度もあったので、ずれたらその場で分かるようにする。デバッグビルドだけで確かめる。
     private func checkSheetInvariants(function: StaticString = #function) {
         #if DEBUG
         var violations: [String] = []
@@ -2594,7 +2594,7 @@ final class InlineComposeController: NSObject, SessionOwned {
             for (index, id) in ids.enumerated() {
                 let thumbnails = restContent.thumbnails
                 guard !thumbnails.isHidden, let photo = thumbnails.photo(for: id) ?? (index >= 3 ? thumbnails.photo(for: ids[2]) : nil) else { continue }
-                // 4枚目より後ろは3枚目の写真の位置に重ねるので、描くのはその添付の画像にする。手元にない画像は、列に着くときに列の画像に替える。
+                // 4枚目より後ろは3枚目の写真の位置に重ねるので、描くのはその添付の画像にする。ローカルにない画像は、列に着くときに列の画像に替える。
                 // 3枚目の下に隠れて重なっているので、重ねた表示、失敗のアイコン、写真同士の影は描かない。どれも3枚目の写真に付いているもの。
                 let isOwnPhoto = index < 3
                 let thumbnail = ComposeMorphFlights.Thumbnail(
@@ -2711,7 +2711,7 @@ final class InlineComposeController: NSObject, SessionOwned {
         let placeholder = placeholderLabel.attributedText
         let textView = textView
         // 穴は、測った時点の入力欄の中の座標で決めておく。隠すのは行を入れ替えたあとで、入力欄の枠が変わっているため。
-        // 横の範囲は、境目のいちばん左と右で決める。右から左へ書く文字では、頭の文字の境目が右端になるため。
+        // 横の範囲は、境目のいちばん左と右で決める。右から左へ書く文字では、先頭の文字の境目が右端になるため。
         let holes = lines.map { line in
             let left = line.boundaries.min() ?? 0
             let right = line.boundaries.max() ?? 0
@@ -2754,7 +2754,7 @@ final class InlineComposeController: NSObject, SessionOwned {
 
     /// 書き始めるときに、カーソルの行が見える位置へ、動かさずに本文をスクロールしておく。
     /// UIKitもキーボードを出したあとにカーソルの行までスクロールするが、開く動きの文字の着地点はその前の位置（先頭）で測るので、
-    /// 本文が入力欄の高さを超えていると、動き終わってから本文がカーソルの行まで1コマで飛んだ。
+    /// 本文が入力欄の高さを超えていると、動き終わってから本文がカーソルの行まで1フレームで飛んだ。
     private func scrollCaretIntoViewForOpening() {
         guard textView.isScrollEnabled, let selection = textView.selectedTextRange else { return }
         textView.layoutIfNeeded()
@@ -3035,7 +3035,7 @@ final class InlineComposeController: NSObject, SessionOwned {
             }
         }
         setRowShown(spoilerRow, isOpen && model.showsSpoiler)
-        // 添付があると、空の注意書きでも閲覧注意になる。空のまま出している意味が分かるよう、案内を変える。
+        // 添付があると、空の注意書きでも閲覧注意になる。空のまま出している意味が分かるよう、プレースホルダーを変える。
         spoilerField.placeholder = ComposeTexts.spoilerPlaceholder(hasAttachments: !model.attachments.isEmpty)
         spoilerClearButton.accessibilityLabel = ComposeTexts.spoilerClearLabel(isSensitive: model.isSensitive)
 
@@ -3168,7 +3168,7 @@ final class InlineComposeController: NSObject, SessionOwned {
     }
 
     /// 書いている間に返信先や引用元を替えたら、前のラベルを薄くしながら、新しいラベルを前の幅から新しい幅へ広げて（縮めて）フェードインさせる。
-    /// 次の並べ直しに任せると、ラベルの幅と文字が1コマで替わるため。
+    /// 次の並べ直しに任せると、ラベルの幅と文字が1フレームで切り替わるため。
     private func crossfadeReplyLabel(from previous: UIView) {
         guard let host else { return }
         // 前の入れ替えの途中なら、ラベルは前の行き先の幅へ向かっている途中なので、行き先ではなく見えている形に置く。
@@ -3200,7 +3200,7 @@ final class InlineComposeController: NSObject, SessionOwned {
 
     /// 書いていないときの1行に、ラベルのアイコンとサムネイルに続けて出す、自分で書いた本文。何も書いていなければ書き出しを促す。
     /// 改行は空白にし、前後の空白は外す。開閉で入力欄の同じ文字と行き来するので、文字の属性は入力欄の文字のものを使う。
-    /// 頭が本文の何文字目かを`restTextStart`に残す。
+    /// 先頭が本文の何文字目かを`restTextStart`に残す。
     private func restText() -> NSAttributedString {
         let typed = model.typedText
         // 自分で書いた本文は、返信の宛先などの後ろにある、本文の終わりの部分。
@@ -3476,7 +3476,7 @@ final class InlineComposeController: NSObject, SessionOwned {
                 id: attachment.id.uuidString,
                 kind: local?.displayKind ?? .image,
                 description: attachment.description,
-                // 縮めたら、投稿される中身を確かめられるよう、縮めたあとのファイルを出す。
+                // リサイズしたら、投稿される中身を確かめられるよう、リサイズ後のファイルを出す。
                 // 切り抜いたら、送るファイルを作り終えるまでは元のファイルを出さず、切り抜いたサムネイルを出す。
                 file: local?.sending ?? (local?.crop == nil ? local?.file : nil),
                 thumbnail: local?.thumbnail,
@@ -3723,7 +3723,7 @@ final class InlineComposeController: NSObject, SessionOwned {
         }
     }
 
-    // MARK: - 部品
+    // MARK: - UIコンポーネント
 
     private func configureRestRow() {
         restContent.translatesAutoresizingMaskIntoConstraints = false
@@ -4047,7 +4047,7 @@ final class InlineComposeController: NSObject, SessionOwned {
         remainingLabel.setContentHuggingPriority(.required, for: .horizontal)
         sendButton.configuration?.image = UIImage(systemName: "arrow.up")
         sendButton.configuration?.cornerStyle = .capsule
-        // 投稿欄のガラスの中にあるので、モノトーンでは白い地に黒いアイコンにできない。
+        // 投稿欄のガラスの中にあるので、モノトーンでは白い背景に黒いアイコンにできない。
         sendButton.followsGlassAccent(monochromeFill: .tertiarySystemFill)
         sendButton.accessibilityLabel = ComposeTexts.send
         sendButton.setContentHuggingPriority(.required, for: .horizontal)
@@ -4163,7 +4163,7 @@ extension InlineComposeController: UITextViewDelegate {
 
     /// 開く途中に打ったら、本文を動かすかたまりで本物を描き続けられるかを確かめる。測った行のまま末尾に打ち足しただけなら、そのまま動かし、
     /// 打ち足した文字とカーソルを見せる。行の途中に打ったり折り返しが変わったりしたら、かたまりを外して本物を見せる。
-    /// 外すと、かたまりがあった位置から本物の位置へ文字が1コマで移るが、打った文字を隠したまま、打つ前の文字を動かし続けるよりよいため。
+    /// 外すと、かたまりがあった位置から本物の位置へ文字が1フレームで移るが、打った文字を隠したまま、打つ前の文字を動かし続けるよりよいため。
     private func followTextMorph() {
         guard isEditing, textMorph.isMorphing else { return }
         textView.layoutIfNeeded()
@@ -4182,7 +4182,7 @@ extension InlineComposeController: UITextViewDelegate {
         let fitting = textView.sizeThatFits(CGSize(width: textView.bounds.width, height: .greatestFiniteMagnitude)).height
         guard abs(fitting - textView.bounds.height) > 0.5 else { return }
         // 入力欄は文字を切り抜かないため、伸ばす途中は、増えた行が下のツールバーに重なって見える。伸ばしている間だけ切り抜く。
-        // ふだんは切り抜かない。入力欄の上に重ねる部品（ハイライトしたURLなど）が枠の外へ出ることがあるため。
+        // ふだんは切り抜かない。入力欄の上に重ねるUIパーツ（ハイライトしたURLなど）が枠の外へ出ることがあるため。
         textHeightAnimations += 1
         textView.clipsToBounds = true
         animateTextHeight(tuning.value(of: TuningCatalog.composeTextGrowDuration), host.view) {
@@ -4437,19 +4437,19 @@ private final class ComposeTextView: GlyphLanguageTextView {
         }
     }
     var completionKeys = CompletionKeys()
-    /// 入力欄の中の座標にある、入力欄の上に重ねて選択させている部品（ハイライトしたURLなど）。
+    /// 入力欄の中の座標にある、入力欄の上に重ねて選択させているUIパーツ（ハイライトしたURLなど）。
     var overlayControl: (CGPoint) -> UIView? = { _ in nil }
     /// クリップボードのメディアを添付できるか。
     var canPasteMedia: () -> Bool = { false }
 
     /// クリップボードにメディアしかなくても、「ペースト」を出す。UITextViewは、`pasteConfiguration`に画像と動画を足しても、
     /// 文字のないときは「ペースト」を出さない（シミュレーターで確かめた）。選択したあとは、標準のペーストが`pasteDelegate`に項目を渡す。
-    /// 重ねた部品を、文字を描くビューより先に選択させる。入力欄は文字を描くビューを子のビューの前へ並べ直すため、重ねた部品の上を選択しても、文字を描くビューが受け取っていた。
+    /// 重ねたUIパーツを、文字を描くビューより先に選択させる。入力欄は文字を描くビューを子のビューの前へ並べ直すため、重ねたUIパーツの上を選択しても、文字を描くビューが受け取っていた。
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         overlayControl(point) ?? super.hitTest(point, with: event)
     }
 
-    /// 重ねた部品の上では、カーソルを動かすなどの入力欄のジェスチャーを始めさせない。始めさせると、部品より先に選択の操作を受け取り、部品が選択されなかった。
+    /// 重ねたUIパーツの上では、カーソルを動かすなどの入力欄のジェスチャーを始めさせない。始めさせると、UIパーツより先に選択の操作を受け取り、UIパーツが選択されなかった。
     /// スクロールは止めない。ハイライトしたURLが欄を埋めていても、欄の外のURLへスクロールして選べるようにするため。
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard gestureRecognizer === panGestureRecognizer || overlayControl(gestureRecognizer.location(in: self)) == nil else { return false }
@@ -4486,7 +4486,7 @@ private final class ComposeTextView: GlyphLanguageTextView {
     }
 }
 
-/// 投稿欄のツールバー。並べ直すたびに知らせ、行に入りきらない部品のボタンを＋へ回せるようにする。
+/// 投稿欄のツールバー。レイアウトのたびに通知し、行に入りきらないツールボタンを＋へ回せるようにする。
 private final class ComposeToolsView: UIStackView {
     var onLayout: () -> Void = {}
 

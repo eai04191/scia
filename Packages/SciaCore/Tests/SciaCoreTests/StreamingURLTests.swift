@@ -84,7 +84,7 @@ struct StreamingURLTests {
         #expect(try await client.streamingURL().absoluteString == "wss://streaming.example.social")
     }
 
-    /// 記録に残すサーバーの版。v2のinstanceがなければv1から読む。
+    /// 記録に残すサーバーのバージョン。v2のinstanceがなければv1から読む。
     @Test func serverVersionFallsBackToV1() async throws {
         let transport = StubTransport([
             .json("<html>Not Found</html>", statusCode: 404),

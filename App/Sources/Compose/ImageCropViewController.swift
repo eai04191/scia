@@ -41,7 +41,7 @@ final class ImageCropViewController: UIViewController, StaysForSharedContent {
     private let originalSize: PixelSize
     private let tuning: TuningStore
     private let clock: any Clock<Duration>
-    /// 表示のために縮めて読んだ、回す前の画像。読み込むまでnil。
+    /// 表示のために縮小して読み込んだ、回転前の画像。読み込むまでnil。
     private var baseImage: UIImage?
     private var quarterTurns: Int
     /// 回したあとの画像のうち、残す範囲。画像を読み込むまでと、並べ直すときの基準に使う。
@@ -127,7 +127,7 @@ final class ImageCropViewController: UIViewController, StaysForSharedContent {
         scrollView.showsVerticalScrollIndicator = false
         scrollView.showsHorizontalScrollIndicator = false
         scrollView.decelerationRate = .fast
-        // 回している途中は、キャンバスを縮めて回すので、画面の外にあった画像も画面に入る。切り抜くと、回し始めに画面の外の画像が1コマで消える。
+        // 回転の途中は、キャンバスを縮小して回すので、画面の外にあった画像も画面に入る。切り抜くと、回し始めに画面の外の画像が1フレームで消える。
         // キャンバスは画面と同じ大きさなので、止まっているときは切り抜かなくても見え方は変わらない。
         scrollView.clipsToBounds = false
         scrollView.addSubview(imageView)
@@ -261,7 +261,7 @@ final class ImageCropViewController: UIViewController, StaysForSharedContent {
         }
     }
 
-    // MARK: 並べ方
+    // MARK: レイアウト
 
     /// 回したあとの画像の`rect`（割合）が、枠いっぱいに収まるよう並べる。
     private func layout(rect: CGRect) {
@@ -270,7 +270,7 @@ final class ImageCropViewController: UIViewController, StaysForSharedContent {
         let size = image.size
         let crop = CGRect(x: rect.minX * size.width, y: rect.minY * size.height, width: rect.width * size.width, height: rect.height * size.height)
         let target = CropBox.fit(aspectRatio: crop.width / crop.height, in: cropArea)
-        // 大きさを決め直す前に、等倍に戻してから画像の枠を当てる。
+        // 大きさを決め直す前に、等倍に戻してから画像のフレームを設定する。
         scrollView.minimumZoomScale = 1
         scrollView.maximumZoomScale = 1
         scrollView.zoomScale = 1
@@ -286,7 +286,7 @@ final class ImageCropViewController: UIViewController, StaysForSharedContent {
         updateResetButton()
     }
 
-    /// 枠を変え、画像を動かせる範囲と縮められる倍率を枠に合わせる。
+    /// 枠を変え、画像を動かせる範囲と縮小できる倍率を枠に合わせる。
     private func apply(box: CGRect) {
         self.box = box
         overlay.box = box
@@ -436,8 +436,8 @@ final class ImageCropViewController: UIViewController, StaysForSharedContent {
 
     /// 反時計回りに90度回す。残す範囲も一緒に回し、決めた縦横比は縦と横を入れ替える。
     /// 写真アプリと同じく、画像と枠をまとめて回しながら、回したあとの枠の大きさへ動かす。
-    /// 回したあとの並びを先に作り、キャンバスに回す前の向きへ戻す変形をかけてから、毎コマ変形なしへ近づける。
-    /// UIViewのアニメーションに任せないのは、描画と当たり判定を毎コマそろえるためと、続けて選択して180°を超えても同じ向きに回すため。
+    /// 回したあとのレイアウトを先に作り、キャンバスに回す前の向きへ戻す変形をかけてから、毎フレーム変形なしへ近づける。
+    /// UIViewのアニメーションに任せないのは、描画と当たり判定を毎フレームそろえるためと、続けて選択して180°を超えても同じ向きに回すため。
     /// 回している途中に続けて選択したら、見えている変形の上に重ねて続けて回す。「視差効果を減らす」がオンなら、回さずにフェードで替える。
     @objc private func rotate() {
         guard baseImage != nil else { return }
@@ -492,8 +492,8 @@ final class ImageCropViewController: UIViewController, StaysForSharedContent {
         setCanvasTransform(.identity)
     }
 
-    /// キャンバスに回す途中の変形をかける。枠の線と四隅のハンドルは、キャンバスごと縮めても、画面の上で同じ太さと長さに見えるよう再描画する。
-    /// 縮めたまま描くと、回し始めのコマで線とハンドルが1コマで細く小さくなるため。
+    /// キャンバスに回転途中の変形をかける。枠の線と四隅のハンドルは、キャンバスごと縮小しても、画面の上で同じ太さと長さに見えるよう再描画する。
+    /// 縮小したまま描くと、回転開始のフレームで線とハンドルが1フレームで細く小さくなるため。
     private func setCanvasTransform(_ transform: CGAffineTransform) {
         canvas.transform = transform
         overlay.drawingScale = hypot(transform.a, transform.b)
@@ -627,7 +627,7 @@ final class CropOverlayView: UIView {
         }
     }
 
-    /// 置かれているキャンバスを縮めている倍率。線とハンドルを、この倍率で割った太さと長さで描き、画面の上の見え方を保つ。
+    /// 置かれているキャンバスを縮小している倍率。線とハンドルを、この倍率で割った太さと長さで描き、画面の上の見え方を保つ。
     var drawingScale: CGFloat = 1 {
         didSet {
             guard drawingScale != oldValue, drawingScale > 0 else { return }
@@ -677,8 +677,8 @@ final class CropOverlayView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        // 回している途中は、キャンバスごと縮めて回すので、自分の外にある画像も画面に入る。そこも暗くするよう、自分の外まで広げて覆う。
-        // 縮める倍率は回す前後の枠の大きさの比で決まり、極端な縦横比でも足りるよう、長い辺の10倍まで広げる。
+        // 回転の途中は、キャンバスごと縮小して回すので、自分の外にある画像も画面に入る。そこも暗くするよう、自分の外まで広げて覆う。
+        // 縮小率は回す前後の枠の大きさの比で決まり、極端な縦横比でも足りるよう、長い辺の10倍まで広げる。
         let reach = max(self.bounds.width, self.bounds.height) * 10
         let bounds = self.bounds.insetBy(dx: -reach, dy: -reach)
         dimViews[0].frame = CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: max(box.minY - bounds.minY, 0))

@@ -7,7 +7,7 @@ import UIKit
 @Suite(.scratch, .failureState)
 @MainActor
 struct PostLayoutTreeListTests {
-    /// リストに並ぶ行の数。コンテナの子と、インラインの子のある文字のコンテナの子を並べる。インラインの子のない文字のコンテナは閉じた行から始める。
+    /// リストに並ぶ行の数。コンテナの子と、インラインの子を持つテキストコンテナの子を並べる。インラインの子を持たないテキストコンテナは閉じた状態から始める。
     private static func nodeCount(_ item: PostLayoutTree.Item) -> Int {
         let listsChildren = item.box != nil || item.isTextContainer && item.children.count > 1
         return 1 + (listsChildren ? item.children.map(nodeCount).reduce(0, +) : 0)
@@ -26,7 +26,7 @@ struct PostLayoutTreeListTests {
         return (window, controller, list)
     }
 
-    /// ツリーのコンテナと部品を、開いた状態で1行ずつ並べ、置いていない部品と空白は最後のセクションに並べる。
+    /// ツリーのコンテナとパーツを展開状態で1行ずつ並べ、未配置のパーツとスペースは最後のセクションに並べる。
     @Test func listsEveryNodeAndUnplacedParts() throws {
         let tree = PostLayoutTree(.compact)
         let (window, _, list) = try laidOut(tree)
@@ -36,7 +36,7 @@ struct PostLayoutTreeListTests {
         #expect(tree.unplacedParts == [.spoilerText, .attachmentSymbols, .actionBar])
     }
 
-    /// ツリーが変わったら並べ直す。部品を外すとツリーのセクションから消え、置いていない部品のセクションに出る。
+    /// ツリーが変わったら並べ直す。パーツを外すとツリーのセクションから消え、未配置パーツのセクションに出る。
     @Test func updateFollowsTheTree() throws {
         let tree = PostLayoutTree(.standard)
         let (window, controller, list) = try laidOut(tree)
@@ -49,7 +49,7 @@ struct PostLayoutTreeListTests {
         #expect(removed.unplacedParts.contains(.time))
     }
 
-    /// トップの画面では、置いた部品の行だけをツリーの順に並べ、置いていない部品は並べない。その下の書き出しと読み込みのセクションの最初に、レイアウトの画面を開く行を置く。
+    /// トップ画面では、配置済みパーツの行だけをツリー順に並べ、未配置パーツは並べない。その下のエクスポート・インポートのセクションの先頭に、レイアウト画面を開く行を置く。
     @Test func overviewListsOnlyPlacedPartsAndOpensTheTree() throws {
         let tree = PostLayoutTree(.standard)
         let (window, controller, list) = try laidOut(tree, mode: .overview)
@@ -70,7 +70,7 @@ struct PostLayoutTreeListTests {
         #expect(opensLayout)
     }
 
-    /// レイアウトの画面で閉じた文字のコンテナの子も、トップの画面ではツリーの順に並べる。インラインの子の文字のコンテナを閉じても、その子を外側の開いた文字のコンテナに残し、後ろへずらさない。
+    /// レイアウト画面で閉じたテキストコンテナの子も、トップ画面ではツリー順に並べる。インラインの子のテキストコンテナを閉じても、その子を外側の開いたテキストコンテナ配下に残し、後ろへずらさない。
     @Test func switchRowsKeepTreeOrderAroundACollapsedTextContainer() {
         let tree = PostLayoutTree(PostLayout(root: .stack(PostLayout.Stack(axis: .vertical, children: [
             .part(.body, leadingInline: [.part(.name, leadingInline: [.part(.handle)]), .part(.time)]),
@@ -80,7 +80,7 @@ struct PostLayoutTreeListTests {
         #expect(rows.map(\.parent) == [nil, .part(.body), .part(.body), .part(.body)])
     }
 
-    /// トップの画面の部品の行のスイッチは、その部品の「表示」を変える。
+    /// トップ画面のパーツ行のスイッチは、そのパーツの表示状態を切り替える。
     @Test func switchChangesThePartVisibility() throws {
         let tree = PostLayoutTree(.standard)
         let (window, controller, list) = try laidOut(tree, mode: .overview)

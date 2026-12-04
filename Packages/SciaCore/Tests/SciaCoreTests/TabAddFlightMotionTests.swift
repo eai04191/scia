@@ -31,7 +31,7 @@ struct TabAddFlightMotionTests {
         #expect(samples.last?.opacity == 0)
     }
 
-    @Test("cubic-bezierは両端で0と1になり、横の位置に対して進み具合を返す")
+    @Test("cubic-bezierは両端で0と1になり、横の位置に対して進捗を返す")
     func unitBezier() {
         let linear = UnitBezier(x1: 0, y1: 0, x2: 1, y2: 1)
         #expect(abs(linear.value(at: 0.3) - 0.3) < 1e-6)

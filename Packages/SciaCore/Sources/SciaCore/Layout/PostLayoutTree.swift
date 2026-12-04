@@ -1,4 +1,4 @@
-/// 編集画面で直すレイアウトのツリー。コンテナと部品にIDを振り、IDで指して動かす。決まりはdocs/post-layout.mdの「編集画面」にある。
+/// 編集画面で編集するレイアウトのツリー。コンテナと部品にIDを振り、IDを指定して操作する。仕様はdocs/post-layout.mdの「編集画面」にある。
 /// ルートはいつもコンテナにする。部品1つだけのレイアウトは、その部品を縦並びのコンテナに入れたものと同じに並ぶため。
 /// 投稿のレイアウトの編集画面のツリー。
 public typealias PostLayoutTree = PartLayoutTree<PostLayoutPart>
@@ -12,8 +12,8 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         case spacer(Int)
         /// 文字のコンテナの部品の、自分の文字。文字のコンテナの子に1つだけ置き、その前の子を先頭のインラインの子、後ろの子を末尾のインラインの子にする（docs/text-container.mdの「編集画面」）。
         case text(Part)
-        /// このバージョンが知らないノード（`PartLayout.Node.unavailable`）。番号は、このツリーの中で見分けるだけのもの。
-        /// 動かせるが、消したり値を変えたりはできない（docs/settings-storage.md）。
+        /// このバージョンで未知のノード（`PartLayout.Node.unavailable`）。番号は、このツリー内で識別するためだけのもの。
+        /// 移動できるが、削除したり値を変更したりはできない（docs/settings-storage.md）。
         case unavailable(Int, LayoutUnavailableNode)
 
         /// 置いていない部品のセクションに並べる空白。置くたびに、新しい番号の空白を作る。
@@ -336,7 +336,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
 
     /// 部品かコンテナをレイアウトから外す。コンテナは中の部品ごと外す。ルートのコンテナを外すと、すべての部品を外し、何も置いていないツリーになる。
     /// グリッドの直接の子を外したら、その場所に空白を残す。後ろの子の詰まるマスをずらさないため。空白を外したら、空白を消す。
-    /// このバージョンが知らないノードと、それを含むコンテナは外せない。外すと、新しいバージョンが足したものも消えるため（docs/settings-storage.md）。
+    /// このバージョンで未知のノードと、それを含むコンテナは削除できない。削除すると、新しいバージョンで追加された要素も消えてしまうため（docs/settings-storage.md）。
     public func removing(_ id: ID) -> PartLayoutTree? {
         if case .text = id { return nil }
         guard let removed = item(id), !Self.containsUnavailable(removed) else { return nil }
@@ -366,9 +366,9 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         return tree.validated()
     }
 
-    /// 親のレイアウトに戻すときに、このツリーの知らないノードを`parent`に残したツリー（docs/settings-storage.md）。知らないノードがなければnil。
-    /// 知らないノードは、このツリーで同じコンテナの中のその前にある一番近い知っているノードの後ろに、元の順のまま入れる。前に知っているノードがなければ、同じコンテナの先頭に入れる。
-    /// そのノードかコンテナが`parent`になければ、ルートの先頭に入れる。`parent`にすでにある知らないノードは入れない。
+    /// 親のレイアウトに戻すときに、このツリーの未知のノードを`parent`に残したツリー（docs/settings-storage.md）。未知のノードがなければnil。
+    /// 未知のノードは、このツリーで同じコンテナ内のその前にある一番近い既知のノードの後ろに、元の順のまま入れる。前に既知のノードがなければ、同じコンテナの先頭に入れる。
+    /// そのノードかコンテナが`parent`になければ、ルートの先頭に入れる。`parent`にすでにある未知のノードは入れない。
     func keepingUnavailable(in parent: PartLayoutTree) -> PartLayoutTree? {
         var runs: [(anchor: Anchor, nodes: [LayoutUnavailableNode])] = []
         func collect(_ item: Item, isRoot: Bool) {
@@ -419,7 +419,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         return tree
     }
 
-    /// 知らないノードを残す場所。同じコンテナの中の、知っているノードの後ろか、コンテナの先頭。
+    /// 未知のノードを残す場所。同じコンテナ内の既知のノードの後ろか、コンテナの先頭。
     private enum Anchor: Equatable {
         case after(LayoutNodeRef<Part>)
         case start(of: LayoutNodeRef<Part>?)
@@ -433,7 +433,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         return nil
     }
 
-    /// `item`とその中の、このバージョンが知らないノード。
+    /// `item`とその配下にある、このバージョンで未知のノード。
     static func unavailableIDs(in item: Item) -> Set<ID> {
         var ids: Set<ID> = []
         if case .unavailable = item.id { ids.insert(item.id) }
@@ -441,7 +441,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         return ids
     }
 
-    /// `item`かその中に、このバージョンが知らないノードがあるか。
+    /// `item`またはその配下に、このバージョンで未知のノードがあるか。
     public static func containsUnavailable(_ item: Item) -> Bool {
         if case .unavailable = item.id { return true }
         return item.children.contains(where: containsUnavailable)
@@ -485,7 +485,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
                     switch child {
                     case .text(let part): part == own
                     case .part(let part): Part.textParts.contains(part) || Part.inlineSymbolParts.contains(part)
-                    // 新しいバージョンがインラインに置いたものなので、インラインのまま持つ。
+                    // 新しいバージョンでインラインに配置されたものなので、インラインのまま保持する。
                     case .unavailable: true
                     case .box, .spacer: false
                     }
@@ -505,7 +505,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
             return item
         }
         guard let rebuilt = rebuild(root.id, inGrid: false), !invalid else { return nil }
-        // このバージョンが知らないノードは、並べ替えで外せない。
+        // このバージョンで未知のノードは、並べ替えで削除できない。
         guard Self.unavailableIDs(in: rebuilt) == Self.unavailableIDs(in: root) else { return nil }
         tree.root = rebuilt
         // 子のなくなったコンテナと空白しか残っていないコンテナは、メニューで外したときと同じく、グリッドの中では空白にし、ほかでは消す。
@@ -571,7 +571,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         case .spacer, .text, .unavailable: return nil
         case .part, .box: break
         }
-        // インラインの子は、箱に入れられない。
+        // インラインの子はコンテナで囲めない。
         if let location = location(of: id), item(location.parent)?.isTextContainer == true { return nil }
         var tree = self
         let newBox = Box(
@@ -612,7 +612,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
         return tree.validated()
     }
 
-    /// コンテナの中の子を、コンテナのあった位置に並べる。ルートは解除できない。グリッドのほかへ出す空白は残さない。
+    /// コンテナの中の子を、コンテナのあった位置に展開する。ルートは解除できない。グリッドの外へ出す空白は残さない。
     public func unwrapping(_ id: ID) -> PartLayoutTree? {
         guard case .box = id, let location = location(of: id), var parent = item(location.parent), let box = item(id) else { return nil }
         var children = parent.box?.grid == nil ? box.children.filter { !$0.isSpacer } : box.children
@@ -709,7 +709,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
     /// 文字のコンテナの、切る行数とインラインの間隔を変える。
     public func setting(lineLimit: PartLayout<Part>.LineLimit, inlineGap: PartLayout<Part>.Spacing, of id: ID) -> PartLayoutTree? {
         guard var item = item(id), item.isTextContainer else { return nil }
-        // 数は範囲を確かめずに持ち、描くときに収める。新しいバージョンが範囲を広げた値を、ほかの値を変えたときに変えないため（docs/settings-storage.md）。
+        // 数値は範囲を検証せずに保持し、描画時に収める。新しいバージョンで範囲を広げた値を、ほかの値を変更したときに上書きしないため（docs/settings-storage.md）。
         item.lineLimit = PartLayout<Part>.LineLimit(
             threshold: lineLimit.threshold, truncatedLines: lineLimit.truncatedLines, ending: lineLimit.ending,
             maximumCharacters: lineLimit.maximumCharacters,
@@ -765,7 +765,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
     }
 
     /// ふだんの画面で、部品`part`のスイッチをオンにしたツリー。
-    /// 親（ルートは含めない）に「表示」がオフのものがあれば、そのうち最も外側のものからPの親までをすべてオンにし、それぞれの中で`part`へ続かない子をオフにする。ふだんの画面で新しくオンになるのが`part`だけになるように。
+    /// 親（ルートは含めない）に「表示」がオフのものがあれば、そのうち最も外側のものから`part`の親までをすべてオンにし、それぞれの中で`part`へ続かない子をオフにする。ふだんの画面で新しくオンになるのが`part`だけになるように。
     /// 「表示」がオフの部品の中のインラインの子ならnil。
     public func showing(_ part: Part) -> PartLayoutTree? {
         var chain: [ID] = []
@@ -808,7 +808,7 @@ public struct PartLayoutTree<Part: LayoutPart>: Hashable, Sendable {
 
     // MARK: 中で使う
 
-    /// ルートからの子を直す。子の値だけを直し、ツリーの形を変えないところ（`LayoutValues.swift`）で使う。
+    /// ルートの子を更新する。子の値だけを変更し、ツリー構造を変えない箇所（`LayoutValues.swift`）で使う。
     mutating func updateRoot(_ update: (inout Item) -> Void) {
         update(&root)
     }

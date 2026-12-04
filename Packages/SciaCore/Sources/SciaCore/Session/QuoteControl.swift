@@ -7,7 +7,7 @@ public final class QuoteControl {
     private let statuses: SessionStatuses
     private let tasks: TaskScope
 
-    /// - Parameter tasks: 送る処理の持ち主。セッションの持ち主の子を渡す。
+    /// - Parameter tasks: 送る処理の所有者。セッションの所有者の子を渡す。
     public convenience init(session: AccountSession, tasks: TaskScope) {
         self.init(client: session.client, statuses: session.statuses, tasks: tasks)
     }
@@ -42,7 +42,7 @@ public final class QuoteControl {
         tasks.run(key: "revokeQuote:\(shown.id)", .skippingWhileRunning, .action) { [client, statuses] in
             do {
                 let revoked = try await client.revokeQuote(of: quotedID, by: shown.id)
-                // 応答に引用がなければ、取り消した状態を手元で作る。行を取り消す前のまま残さないため。
+                // 応答に引用がなければ、取り消した状態をクライアント側で作る。行を取り消す前のまま残さないため。
                 let quote = revoked.quote ?? Quote(state: Quote.State.revoked.rawValue)
                 statuses.updateStatus(shown.id) { $0.replacingQuote(quote) }
                 statuses.quoteWasRevoked(by: shown.id)

@@ -16,7 +16,7 @@ final class FeedTimelineController: SessionOwned {
     let client: MastodonClient
     let tuning: TuningStore
     let logger = SciaLog.logger(category: "timeline")
-    /// 走り終えていない読み込みなどの処理の数。止めたものも、取り消しを受けて戻り切るまで数える。止めたあとに何も起きないことを、テストが確かめるのに使う。
+    /// 走り終えていない読み込みなどの処理の数。止めたものも、キャンセルされて終了するまで数える。止めたあとに何も起きないことを、テストが確かめるのに使う。
     var runningTaskCount: Int { model.runningTaskCount }
     /// タイムラインのストリームを購読している。
     var isSubscribedToStreaming: Bool { model.isSubscribedToStreaming }
@@ -64,7 +64,7 @@ final class FeedTimelineController: SessionOwned {
         viewController.debugActions = makeDebugActions()
         #endif
         model.onStop { [weak viewController] in
-            // プッシュしたタイムラインは、画面がこのコントローラーを生かしているため、持ち合いを解いて捨てられるようにする。
+            // プッシュしたタイムラインは、画面がこのコントローラーを生かしているため、相互参照を解いて解放できるようにする。
             viewController?.lifetimeOwner = nil
         }
     }
@@ -110,7 +110,7 @@ final class FeedTimelineController: SessionOwned {
     }
 
     /// 読み込みを打ち切り、以後の結果を捨てる。ログアウトなどで画面を捨てるときと、プッシュしたタイムラインがナビゲーションから外されたときに呼ぶ。
-    /// セッションを閉じたときは、呼ばなくても持ち主が閉じて止まる。
+    /// セッションを閉じたときは、呼ばなくても所有者が閉じて止まる。
     func stop() {
         model.stop()
     }

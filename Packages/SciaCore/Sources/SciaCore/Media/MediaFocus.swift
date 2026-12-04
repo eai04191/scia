@@ -12,9 +12,9 @@ public struct MediaFocus: Codable, Hashable, Sendable {
         self.y = y
     }
 
-    /// 画像を枠いっぱいに縦横比を保って敷いたときの、画像の枠。はみ出した部分は切り抜く前提。
-    /// 焦点がなるべく枠の中央に来るようにずらし、枠の中に画像のない部分ができる手前で止める。焦点がなければ中央で切り抜く。
-    /// Mastodonのwebは、焦点を割合にしたCSSの`object-position`で切り抜くため、焦点が枠の中央より端寄りに残る。
+    /// 画像を枠いっぱいに縦横比を保って敷いたときの画像の枠。はみ出した部分は切り抜く前提。
+    /// 焦点がなるべく枠の中央に来るようにずらし、枠内に画像のない余白ができる手前で止める。焦点がなければ中央で切り抜く。
+    /// MastodonのWebは、焦点を割合にしたCSSの`object-position`で切り抜くため、焦点が枠の中央より端寄りに残る。
     /// 投稿者が選んだ点を見せることを優先し、中央へ寄せる。
     public static func fillFrame(imageSize: CGSize, in bounds: CGRect, focus: MediaFocus?) -> CGRect {
         guard imageSize.width > 0, imageSize.height > 0 else { return bounds }
@@ -27,7 +27,7 @@ public struct MediaFocus: Codable, Hashable, Sendable {
         return CGRect(x: bounds.minX + x, y: bounds.minY + y, width: size.width, height: size.height)
     }
 
-    /// `fillFrame`で枠に見えている部分を、画像の左上を0、右下を1にした割合で表す。レイヤーの`contentsRect`に使う。
+    /// `fillFrame`で枠内に見えている部分を、画像の左上を0、右下を1にした割合で表す。レイヤーの`contentsRect`に使う。
     public static func contentsRect(imageSize: CGSize, boundsSize: CGSize, focus: MediaFocus?) -> CGRect {
         let frame = fillFrame(imageSize: imageSize, in: CGRect(origin: .zero, size: boundsSize), focus: focus)
         guard frame.width > 0, frame.height > 0 else { return CGRect(x: 0, y: 0, width: 1, height: 1) }

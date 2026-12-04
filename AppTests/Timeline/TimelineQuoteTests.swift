@@ -5,7 +5,7 @@ import TextKit2Label
 import UIKit
 @testable import Scia
 
-/// 投稿の中の引用のカードを確かめる。決まりは`docs/quote.md`。
+/// 投稿内の引用カードの挙動を確認する。仕様は`docs/quote.md`にある。
 @MainActor
 @Suite(.scratch, .serialized, .failureState)
 struct TimelineQuoteTests {
@@ -52,7 +52,7 @@ struct TimelineQuoteTests {
         #expect(post(in: harness, of: status.id)?.embed != nil)
     }
 
-    /// 出せない引用元は、作者の行を出さずに理由だけを出し、選択を受けずに行へ渡す。
+    /// 表示できない引用元は、投稿者の行を出さずに理由だけを表示し、タップを受けずに行へ渡す。
     @Test func unavailableQuoteIsPlaceholderPassingTouchesToRow() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -275,7 +275,7 @@ struct TimelineQuoteTests {
         #expect(harness.viewController.quoteLayout(spoilerOpened: false).parts.contains(.filterWarning))
     }
 
-    /// 引用元に画像を1つ付けた投稿をタイムラインの一番上に流す。
+    /// 引用元に画像を1つ付けた投稿をタイムラインの先頭に追加する。
     private func quotingImage(in harness: TimelineHarness) -> Status {
         let statuses = StatusFactory.make(count: 10, startingAt: 1_000)
         let image = MediaAttachment(
@@ -363,7 +363,7 @@ struct TimelineQuoteTests {
         #expect(belowCell.layer.animationKeys()?.contains { $0.hasPrefix("rowShift") } == true, "下の行を動かしていません")
     }
 
-    /// 引用元の編集と削除、読み込んだあとのミュートを受け取ると、引用している行のカードを再描画する。
+    /// 引用元の編集・削除や、読み込み後のアカウントミュートを受け取ると、引用している行のカードを再描画する。
     @Test func sourceChangesRedrawQuotingRows() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }

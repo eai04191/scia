@@ -147,7 +147,7 @@ public enum TuningCatalog {
         defaultValue: 0.3
     )
 
-    /// リンク先だけのカードに、サーバーのカードが届いたときの、差し替えのスプリングの時間。画像のないカードでは、サムネイルの枠を縮めて消す。
+    /// リンク先だけのカードに、サーバーのカードが届いたときの、差し替えのスプリングの時間。画像のないカードでは、サムネイルの枠を縮小して消す。
     public static let linkCardTransitionDuration = NumberTuning(
         id: "timeline.linkCardTransitionDuration",
         title: "リンクカードが届いたときの差し替えの時間（秒）",
@@ -300,7 +300,7 @@ public enum TuningCatalog {
         defaultValue: 0.25
     )
 
-    /// 編集履歴で、前の版から変わっていない部分がこの割合に満たない版は、書き直したものとして、前の版をまるごと消し、新しい版をまるごと足した形で出す。
+    /// 編集履歴で、前のバージョンから変わっていない部分がこの割合に満たない場合は、書き直したものとして、前のバージョンをまるごと消し、新しいバージョンをまるごと足した形で出す。
     /// 0にすると、どれだけ書き直しても単語ごとの違いを重ねる。
     public static let editHistoryMinimumUnchangedRatio = NumberTuning(
         id: "editHistory.minimumUnchangedRatio",
@@ -538,7 +538,7 @@ public enum TuningCatalog {
         defaultValue: 0.35
     )
 
-    /// ダークモードで、地に敷くカードの色の明るさに掛ける倍率。暗い画面でカードの色がまぶしくならないようにする。
+    /// ダークモードで、背景に敷くカードの色の明るさに掛ける倍率。暗い画面でカードの色がまぶしくならないようにする。
     public static let profileAccentDarkLightness = NumberTuning(
         id: "profile.accentDarkLightness",
         title: "ダークモードのカードの色の明るさの倍率",
@@ -547,7 +547,7 @@ public enum TuningCatalog {
         defaultValue: 0.85
     )
 
-    /// ダークモードで、灰色のカードの明るさの上限。白い地のアバターの人のカードが、黒い画面の中で明るいカードとして浮かないようにする。
+    /// ダークモードで、灰色のカードの明るさの上限。白い背景のアバターの人のカードが、黒い画面の中で明るいカードとして浮かないようにする。
     public static let profileAccentDarkNeutralMaxLightness = NumberTuning(
         id: "profile.accentDarkNeutralMaxLightness",
         title: "ダークモードの灰色のカードの明るさの上限",
@@ -691,7 +691,7 @@ public enum TuningCatalog {
         defaultValue: 0
     )
 
-    /// 再接続したとき、切れていた間の投稿を手元とつながるまで続けて読むページ数の上限。1ページは40件。
+    /// 再接続したとき、切れていた間の投稿をローカルの投稿とつながるまで続けて読むページ数の上限。1ページは40件。
     /// 超えた分はギャップとして残り、近づいたときに読む。
     public static let fillPageLimit = NumberTuning(
         id: "streaming.fillPageLimit",
@@ -759,7 +759,7 @@ public enum TuningCatalog {
         defaultValue: 1
     )
 
-    /// タイムラインのサムネイルで、サーバーが縮めたプレビュー画像を何倍まで引き伸ばして出してよいか。超えるなら元の画像を読む。
+    /// タイムラインのサムネイルで、サーバーが縮小したプレビュー画像を何倍まで引き伸ばして出してよいか。超えるなら元の画像を読む。
     /// 大きくするほど通信量は減るが、ぼやける。
     public static let mediaThumbnailUpscaleTolerance = NumberTuning(
         id: "timeline.mediaThumbnailUpscaleTolerance",
@@ -790,7 +790,7 @@ public enum TuningCatalog {
     /// ビューアを下へスワイプしている間、画面の高さぶん動かしたときの画像の倍率。
     public static let mediaDismissSmallestScale = NumberTuning(
         id: "media.dismissSmallestScale",
-        title: "閉じる操作中に縮める倍率",
+        title: "閉じる操作中に縮小する倍率",
         range: 0.3...1,
         step: 0.05,
         defaultValue: 0.6
@@ -823,17 +823,17 @@ public enum TuningCatalog {
         defaultValue: 0.2
     )
 
-    /// タイムラインで重ねた写真とビューアの開閉で、写真の白いフチを細くしきる（閉じるときは太くし始める）動きの進み具合。0から1。
+    /// タイムラインで重ねた写真とビューアの開閉で、写真の白いフチを細くしきる（閉じるときは太くし始める）動きの進捗。0から1。
     /// 動き全体で細くすると、広がった画像を細い線が囲んだまま残り、開ききったところで一度に消えて見えるため、前半で細くしきる。
     public static let mediaPaperBorderPortion = NumberTuning(
         id: "media.paperBorderPortion",
-        title: "開閉で写真のフチを細くしきる動きの進み具合",
+        title: "開閉で写真のフチを細くしきる動きの進捗",
         range: 0.05...1,
         step: 0.05,
         defaultValue: 0.4
     )
 
-    /// 一覧とビューアの明るさが違うときの開閉で、2つの明るさの画像を入れ替える終わりに、下の画像を薄くしてなくす区間。入れ替えの進み具合の幅。0から1。
+    /// 一覧とビューアの明るさが違うときの開閉で、2つの明るさの画像を入れ替える終わりに、下の画像を薄くしてなくす区間。入れ替えの進捗の幅。0から1。
     /// 下の画像を最後まで残すと、透明な部分のある画像が不透明度の高いまま描かれて着き、複製を外したところで薄くなる。広げるほど、不透明な画像が途中で透けて見える。
     public static let mediaDynamicRangeUnderFadePortion = NumberTuning(
         id: "media.dynamicRangeUnderFadePortion",
@@ -843,7 +843,7 @@ public enum TuningCatalog {
         defaultValue: 0.1
     )
 
-    /// ビューアを閉じるとき、サムネイルへ縮めて戻すまでの時間。
+    /// ビューアを閉じるとき、サムネイルへ縮小して戻すまでの時間。
     public static let mediaCloseDuration = NumberTuning(
         id: "media.closeDuration",
         title: "ビューアを閉じる時間（秒）",
@@ -880,10 +880,10 @@ public enum TuningCatalog {
         defaultValue: 0.2
     )
 
-    /// ビューアで元の大きさの分からない小さい画像が届いたときに、画面に収めた大きさから等倍へ縮める時間。
+    /// ビューアで元の大きさの分からない小さい画像が届いたときに、画面に収めた大きさから等倍へ縮小する時間。
     public static let mediaNaturalSizeDuration = NumberTuning(
         id: "media.naturalSizeDuration",
-        title: "元の大きさが分かった画像を等倍へ縮める時間（秒）",
+        title: "元の大きさが分かった画像を等倍へ縮小する時間（秒）",
         range: 0.1...1,
         step: 0.05,
         defaultValue: 0.3
@@ -898,10 +898,10 @@ public enum TuningCatalog {
         defaultValue: 0.15
     )
 
-    /// 投稿欄から開いたビューアで代替テキストを書き始めるときと書き終えるときに、下の説明の帯と入力欄を薄くして入れ替える時間。
+    /// 投稿欄から開いたビューアで代替テキストを書き始めるときと書き終えるときに、下の説明のバーと入力欄を薄くして入れ替える時間。
     public static let mediaDescriptionEditorFadeDuration = NumberTuning(
         id: "media.descriptionEditorFadeDuration",
-        title: "代替テキストの帯と入力欄を入れ替える時間（秒）",
+        title: "代替テキストのバーと入力欄を入れ替える時間（秒）",
         range: 0.05...1,
         step: 0.05,
         defaultValue: 0.2
@@ -916,41 +916,41 @@ public enum TuningCatalog {
         defaultValue: true
     )
 
-    /// バーの奥にも描くとき、タイムラインの中の複製から最前面の複製へ受け渡し終える、開く動きの進み具合。0なら開き始めから最前面の複製にする。
+    /// バーの奥にも描くとき、タイムラインの中の複製から最前面の複製へ受け渡し終える、開く動きの進捗。0なら開き始めから最前面の複製にする。
     public static let mediaOpenHandoffEnd = NumberTuning(
         id: "media.openHandoffEnd",
-        title: "開くとき、タイムラインの中の複製から受け渡し終える進み具合",
+        title: "開くとき、タイムラインの中の複製から受け渡し終える進捗",
         range: 0...1,
         step: 0.05,
         defaultValue: 0.3
     )
 
-    /// バーの奥にも描くとき、バーと重なる部分をタイムラインの中の複製からバーより手前の複製へ入れ替え始める、開く動きの進み具合。
+    /// バーの奥にも描くとき、バーと重なる部分をタイムラインの中の複製からバーより手前の複製へ入れ替え始める、開く動きの進捗。
     /// 小さいほど早くバーの手前の見え方になり、大きいほど画像がバーの奥に長く残る。
     public static let mediaOpenBarOverlapFadeStart = NumberTuning(
         id: "media.openBarOverlapFadeStart",
-        title: "開くとき、バーと重なる部分を手前へ入れ替え始める進み具合",
+        title: "開くとき、バーと重なる部分を手前へ入れ替え始める進捗",
         range: 0...0.95,
         step: 0.05,
         defaultValue: 0.7
     )
 
-    /// バーの奥にも描くとき、最前面の複製を薄くしてタイムラインの中の複製へ受け渡し始める、閉じる動きの進み具合。1なら着地の瞬間に切り替える。
+    /// バーの奥にも描くとき、最前面の複製を薄くしてタイムラインの中の複製へ受け渡し始める、閉じる動きの進捗。1なら着地の瞬間に切り替える。
     /// タイムラインの中の複製には、バーの下のぼかしやタイムラインに重なるボタンが正しくかかる。受け渡しが遅いほど、着地でそれらが急に現れる。
     public static let mediaCloseHandoffStart = NumberTuning(
         id: "media.closeHandoffStart",
-        title: "閉じるとき、タイムラインの中の複製へ受け渡し始める進み具合",
+        title: "閉じるとき、タイムラインの中の複製へ受け渡し始める進捗",
         range: 0...1,
         step: 0.05,
         defaultValue: 0.7
     )
 
     /// バーの奥にも描くとき、閉じ始めにバーと重なっていた部分（縦長の画像や、下へスワイプしてタブバーにかかった画像）を、
-    /// バーより手前の複製からタイムラインの中の複製へ入れ替え終える、閉じる動きの進み具合。
+    /// バーより手前の複製からタイムラインの中の複製へ入れ替え終える、閉じる動きの進捗。
     /// 小さいほど早くバーの奥の見え方になり、大きいほど閉じ始めの画像の端がバーの位置で長く手前に残る。
     public static let mediaCloseBarOverlapFadeEnd = NumberTuning(
         id: "media.closeBarOverlapFadeEnd",
-        title: "閉じるとき、バーと重なっていた部分を奥へ入れ替え終える進み具合",
+        title: "閉じるとき、バーと重なっていた部分を奥へ入れ替え終える進捗",
         range: 0.05...1,
         step: 0.05,
         defaultValue: 0.3
@@ -1145,7 +1145,7 @@ public enum TuningCatalog {
         defaultValue: 0.3
     )
 
-    /// 動画とGIFの最初のコマを描けないまま、読み込み中のインジケーターを出すまでの時間。すぐに描けたときに、インジケーターが一瞬だけ出ないようにする。
+    /// 動画とGIFの最初のフレームを描けないまま、読み込み中のインジケーターを出すまでの時間。すぐに描けたときに、インジケーターが一瞬だけ出ないようにする。
     public static let mediaVideoLoadingIndicatorDelay = NumberTuning(
         id: "media.videoLoadingIndicatorDelay",
         title: "動画の読み込み中のインジケーターを出すまでの時間（秒）",
@@ -1209,7 +1209,7 @@ public enum TuningCatalog {
     )
 
     /// アプリ内のSafariのシートをいちばん下げたときの、画面の下端からの高さ（pt）。投稿欄で書いている間はこの高さまで下げる。
-    /// 一時的に伏せておくために、つまみで下げることもできる。中くらいの高さでタイムラインをスクロールする指がシートを引き下ろしても、
+    /// 一時的に伏せておくために、グラバーで下げることもできる。中くらいの高さでタイムラインをスクロールする指がシートを引き下ろしても、
     /// いったんこの高さで止まるため、閉じにくくする役も持つ。
     /// 既定値は、シートの上端からSafariのナビバーの下端（区切り線の手前）まで。Safariは別のプロセスが描いていて、バーの高さを読むAPIがないので、iPhone 16 Proのシミュレーターで測った。
     public static let inAppBrowserCollapsedHeight = NumberTuning(
@@ -1274,7 +1274,7 @@ public enum TuningCatalog {
         defaultValue: 0.3
     )
 
-    /// アプリ内のSafariを伏せたときに、タブバーとカプセルを下げる長さ（pt）。縮めた後ろの画面を、見せる範囲よりこの長さだけ下へはみ出させる。
+    /// アプリ内のSafariを伏せたときに、タブバーとカプセルを下げる長さ（pt）。縮小した後ろの画面を、見せる範囲よりこの長さだけ下へはみ出させる。
     public static let inAppBrowserDockContentOverhang = NumberTuning(
         id: "browser.dockContentOverhang",
         title: "アプリ内のSafariを伏せたときにタブバーを下げる長さ（pt）",
@@ -1283,10 +1283,10 @@ public enum TuningCatalog {
         defaultValue: 14
     )
 
-    /// アプリ内のSafariを伏せたときの、縮めた後ろの画面の下の角のradius（pt）。
+    /// アプリ内のSafariを伏せたときの、縮小した後ろの画面の下の角のradius（pt）。
     public static let inAppBrowserDockCornerRadius = NumberTuning(
         id: "browser.dockCornerRadius",
-        title: "アプリ内のSafariのシートと、縮めた後ろの画面の角のradius（pt）",
+        title: "アプリ内のSafariのシートと、縮小した後ろの画面の角のradius（pt）",
         range: 0...80,
         step: 1,
         defaultValue: 38
@@ -1301,16 +1301,16 @@ public enum TuningCatalog {
         defaultValue: 0.35
     )
 
-    /// アプリ内のSafariのシートの上端の、引いて高さを変える帯の高さ（pt）。引ける範囲（`inAppBrowserBarGrabHeight`）の高さに足す。Safariのビューはシートの上端から広がるので、Safariの位置は変わらない。
+    /// アプリ内のSafariのシートの上端の、引いて高さを変えるハンドル領域の高さ（pt）。引ける範囲（`inAppBrowserBarGrabHeight`）の高さに足す。Safariのビューはシートの上端から広がるので、Safariの位置は変わらない。
     public static let inAppBrowserHandleHeight = NumberTuning(
         id: "browser.handleHeight",
-        title: "アプリ内のSafariの上の、引く帯の高さ（pt）",
+        title: "アプリ内のSafariの上端のハンドル領域の高さ（pt）",
         range: 8...40,
         step: 2,
         defaultValue: 12
     )
 
-    /// アプリ内のSafariのバーの上に重ねる、引いてシートの高さを変える範囲の高さ（pt）。上端の帯のすぐ下から数え、帯の高さの分も範囲に含める。0で重ねない。
+    /// アプリ内のSafariのバーの上に重ねる、引いてシートの高さを変える範囲の高さ（pt）。上端のハンドル領域のすぐ下から数え、ハンドル領域の高さの分も範囲に含める。0で重ねない。
     /// Safariのバーはページをスクロールすると細くなり、アプリからは今の高さがわからない。細いバーより高くすると、そのときにページの上を覆い、覆ったところのリンクを選択できなくなる。
     public static let inAppBrowserBarGrabHeight = NumberTuning(
         id: "browser.barGrabHeight",
@@ -1527,16 +1527,16 @@ public enum TuningCatalog {
         defaultValue: 0.6
     )
 
-    /// URLの後ろに続いた文字を知らせるシートで、URLの頭を見せてからカメラが動き始めるまでの時間。決まりはdocs/compose.mdの「URLの後ろに続いた文字」にある。
+    /// URLの後ろに続いた文字を知らせるシートで、URLの先頭を見せてからカメラが動き始めるまでの時間。決まりはdocs/compose.mdの「URLの後ろに続いた文字」にある。
     public static let extendedURLHeadHold = NumberTuning(
         id: "compose.extendedURLHeadHold",
-        title: "URLの後ろの文字：URLの頭を見せる時間（秒）",
+        title: "URLの後ろの文字：URLの先頭を見せる時間（秒）",
         range: 0...3,
         step: 0.05,
         defaultValue: 0.5
     )
 
-    /// カメラがURLの頭から、文字がつながっているところまで動く時間。
+    /// カメラがURLの先頭から、文字がつながっているところまで動く時間。
     public static let extendedURLPanDuration = NumberTuning(
         id: "compose.extendedURLPanDuration",
         title: "URLの後ろの文字：カメラが動く時間（秒）",
@@ -1581,7 +1581,7 @@ public enum TuningCatalog {
         defaultValue: 0.6
     )
 
-    /// 切り離した文字が次の行の頭へ動き、カメラが左へ戻るスプリングの時間。
+    /// 切り離した文字が次の行の先頭へ動き、カメラが左へ戻るスプリングの時間。
     public static let extendedURLDropDuration = NumberTuning(
         id: "compose.extendedURLDropDuration",
         title: "URLの後ろの文字：次の行へ動く時間（秒）",
@@ -1636,16 +1636,16 @@ public enum TuningCatalog {
     )
 
     /// 外観の設定のプレビューで、アバターと絵文字を静止画からアニメーション版に替えるときのクロスフェードの時間。
-    /// カスタム絵文字は端末の時刻に合わせたコマから再生するので、替えた瞬間に色が一コマで飛ぶのを、混ぜてつなぐ。
+    /// カスタム絵文字は端末の時刻に合わせたフレームから再生するので、替えた瞬間に色が1フレームで飛ぶのを、混ぜてつなぐ。
     public static let appearancePreviewAnimatedAvatarFadeDuration = NumberTuning(
         id: "settings.appearancePreviewAnimatedAvatarFadeDuration",
-        title: "外観の設定のプレビューで、アバターと絵文字を動く版に替えるフェードの時間（秒）",
+        title: "外観の設定のプレビューで、アバターと絵文字をアニメーション版に切り替えるフェードの時間（秒）",
         range: 0...1.5,
         step: 0.05,
         defaultValue: 0.3
     )
 
-    /// レイアウトプレビューの拡大と移動（docs/appearance.mdの「拡大と移動」）で、指で縮められる倍率の下限。
+    /// レイアウトプレビューの拡大と移動（docs/appearance.mdの「拡大と移動」）で、指で縮小できる倍率の下限。
     public static let appearancePreviewMinimumZoom = NumberTuning(
         id: "settings.appearancePreviewMinimumZoom",
         title: "レイアウトプレビューの倍率の下限",
@@ -1672,7 +1672,7 @@ public enum TuningCatalog {
         defaultValue: 2.5
     )
 
-    /// レイアウトプレビューの場所を、つまみで低くできる下限（pt）。隅のボタンが収まる高さ。
+    /// レイアウトプレビューの領域を、グラバーで低くできる下限（pt）。隅のボタンが収まる高さ。
     public static let appearancePreviewMinimumHeight = NumberTuning(
         id: "settings.appearancePreviewMinimumHeight",
         title: "レイアウトプレビューの場所の高さの下限（pt）",
@@ -1681,7 +1681,7 @@ public enum TuningCatalog {
         defaultValue: 96
     )
 
-    /// レイアウトプレビューの場所を、つまみで高くしても、項目のリストに残す高さ（pt）。リストが数行見えるようにする。
+    /// レイアウトプレビューの領域を、グラバーで高くしても、項目のリストに残す高さ（pt）。リストが数行見えるようにする。
     public static let appearancePreviewListMinimumHeight = NumberTuning(
         id: "settings.appearancePreviewListMinimumHeight",
         title: "レイアウトプレビューの場所を高くしても項目のリストに残す高さ（pt）",
@@ -1699,10 +1699,10 @@ public enum TuningCatalog {
         defaultValue: 6
     )
 
-    /// レイアウトプレビューを開いて等倍で描いてから、全体の表示へ縮め始めるまでの時間（秒）。
+    /// レイアウトプレビューを開いて等倍で描いてから、全体の表示へ縮小し始めるまでの時間（秒）。
     public static let appearancePreviewFitDelay = NumberTuning(
         id: "settings.appearancePreviewFitDelay",
-        title: "レイアウトプレビューを開いてから全体の表示へ縮めるまでの時間（秒）",
+        title: "レイアウトプレビューを開いてから全体の表示へ縮小するまでの時間（秒）",
         range: 0...2,
         step: 0.05,
         defaultValue: 0.45
@@ -1868,7 +1868,7 @@ public enum TuningCatalog {
         defaultValue: 48
     )
 
-    /// 絵文字のパレットでカスタム絵文字を長押ししたときに、持ち上げて見せる絵の高さ（pt）。
+    /// 絵文字のパレットでカスタム絵文字を長押ししたときに、持ち上げて見せる画像の高さ（pt）。
     public static let composeEmojiPalettePreviewHeight = NumberTuning(
         id: "compose.emojiPalette.previewHeight",
         title: "絵文字のパレットの長押しのプレビューの高さ（pt）",
@@ -1886,10 +1886,10 @@ public enum TuningCatalog {
         defaultValue: 3
     )
 
-    /// 絵文字のパレットで、横長のカスタム絵文字を1マスの高さのどこまで縮めて描いてよいか。これより縮むなら、マスを横に足す。
+    /// 絵文字のパレットで、横長のカスタム絵文字を1マスの高さのどこまで縮小して描いてよいか。これより小さくなるなら、マスを横に足す。
     public static let composeEmojiPaletteMinimumHeightFraction = NumberTuning(
         id: "compose.emojiPalette.minimumHeightFraction",
-        title: "絵文字のパレットの横長の絵文字を縮めてよい高さ（割合）",
+        title: "絵文字のパレットの横長の絵文字を縮小してよい高さ（割合）",
         range: 0.3...1,
         step: 0.05,
         defaultValue: 0.7
@@ -1923,7 +1923,7 @@ public enum TuningCatalog {
         defaultValue: 32
     )
 
-    /// 送る前に縮めるとき、JPEGとHEICで作り直す品質。
+    /// 送信前に縮小するとき、JPEGとHEICで作り直す品質。
     public static let mediaImageQuality = NumberTuning(
         id: "compose.media.imageQuality",
         title: "画像を作り直す品質",
@@ -1932,7 +1932,7 @@ public enum TuningCatalog {
         defaultValue: 0.85
     )
 
-    /// 送る前に縮めるとき、1920×1080で書き出す動画のビットレート（Mbps）。ほかの大きさでは画素数に比例させる。
+    /// 送信前に縮小するとき、1920×1080で書き出す動画のビットレート（Mbps）。ほかの大きさでは画素数に比例させる。
     public static let mediaVideoBitRate = NumberTuning(
         id: "compose.media.videoBitRate",
         title: "動画のビットレート（1080p、Mbps）",
@@ -1960,10 +1960,10 @@ public enum TuningCatalog {
         defaultValue: 0.95
     )
 
-    /// 端末で書き出してから送るとき、進み具合の円のうち書き出しに割り振る割合。かかる時間は動画の長さ、容量、電波で変わり、予想できないので決め打ちする。
+    /// 端末で書き出してから送るとき、進捗の円のうち書き出しに割り振る割合。かかる時間は動画の長さ、容量、電波で変わり、予想できないので決め打ちする。
     public static let mediaExportProgressShare = NumberTuning(
         id: "compose.media.exportProgressShare",
-        title: "進み具合のうち書き出しの割合",
+        title: "進捗のうち書き出しの割合",
         range: 0.1...0.9,
         step: 0.05,
         defaultValue: 0.5
@@ -1998,7 +1998,7 @@ public enum TuningCatalog {
         defaultValue: 5
     )
 
-    /// メンションとハッシュタグで、記号のあとに何文字打ったらサーバーで探すか。届くまでは、手元の候補（自分のタグ、返信先の人、補完で選んだ人）だけを出す。
+    /// メンションとハッシュタグで、記号のあとに何文字打ったらサーバーで探すか。届くまでは、ローカルの候補（自分のタグ、返信先の人、補完で選んだ人）だけを出す。
     /// web UIと同じく2文字にする。1文字で問い合わせると、stellaria.networkのアカウント検索は500を返した（2026年10月）。
     public static let completionMinimumQuery = NumberTuning(
         id: "compose.completion.minimumQuery",
@@ -2008,7 +2008,7 @@ public enum TuningCatalog {
         defaultValue: 2
     )
 
-    /// カスタム絵文字で、`:`のあとに何文字打ったら候補を出すか。絵文字のリストは手元にあり問い合わせないので、少なくてよい。
+    /// カスタム絵文字で、`:`のあとに何文字打ったら候補を出すか。絵文字のリストはローカルにあり問い合わせないので、少なくてよい。
     /// 0にすると、「例:」のように日本語のすぐ後に`:`を打つたびに候補が出るため、既定は1にする。
     public static let completionEmojiMinimumQuery = NumberTuning(
         id: "compose.completion.emojiMinimumQuery",
@@ -2348,7 +2348,7 @@ public enum TuningCatalog {
             .number(completionFadeDuration),
             .number(completionResizeDuration),
         ]),
-        TuningSection(id: "compose.media", title: "投稿欄：送る前に縮める", items: [
+        TuningSection(id: "compose.media", title: "投稿欄：送信前に縮小", items: [
             .number(mediaImageQuality),
             .number(mediaVideoBitRate),
             .number(mediaVideoMinimumBitRate),

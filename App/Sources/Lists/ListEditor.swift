@@ -7,7 +7,7 @@ import UIKit
 protocol ListEditorHost: AnyObject {
     /// アラートやシートを出す画面。この上にモーダルビューがあれば、いちばん手前のものに出す。
     var listPresenter: UIViewController { get }
-    /// 手元でキャッシュしているリスト。読んでいなければnil。
+    /// ローカルにキャッシュしているリスト。未取得ならnil。
     func knownList(_ id: String) -> MastodonList?
     /// 作ったリストを、並びに有効にして足す。
     func listDidCreate(_ list: MastodonList)
@@ -73,7 +73,7 @@ final class ListEditor {
         }
     }
 
-    /// 返信の表示かホームに出さないを変える。選択し直せば済むので、失敗はチップで知らせる。
+    /// 返信の表示設定やホーム非表示設定を変更する。選択し直せば済むので、失敗はチップで通知する。
     func update(_ list: MastodonList, repliesPolicy: ListRepliesPolicy? = nil, exclusive: Bool? = nil) {
         let client = client
         let failureTitle = repliesPolicy != nil ? ListTexts.repliesPolicyFailure : ListTexts.exclusiveFailure
@@ -116,7 +116,7 @@ final class ListEditor {
 
     // MARK: - 消す
 
-    /// 確かめてから消す。消すとメンバーの設定も戻せないため。
+    /// 確認してから削除する。削除するとメンバー設定も元に戻せないため。
     func confirmDelete(listID: String, title: String) {
         let alert = UIAlertController(Confirmation.deletingList(title: title), preferredStyle: .alert) { [weak self] _ in
             self?.delete(listID: listID)
@@ -162,7 +162,7 @@ final class ListEditor {
                 openMembers(title)
             },
         ]
-        // 設定はリストを読めてから出す。読む前の値で選ばせると、送る値が今の設定とずれるため。
+        // 設定項目はリストを取得できてから出す。取得前の値で選ばせると、送信する値が現在の設定とずれるため。
         if let list {
             main.append(UIMenu(title: ListTexts.Menu.repliesPolicy, subtitle: list.repliesPolicy?.title, image: UIImage(systemName: "arrowshape.turn.up.left"), children: ListRepliesPolicy.allCases.map { policy in
                 UIAction(title: policy.title, state: list.repliesPolicy == policy ? .on : .off) { [weak self] _ in
@@ -230,7 +230,7 @@ final class ListEditor {
     }
 }
 
-/// 順に送った変更の失敗を、送るのを待っていた側へ渡す入れ物。
+/// 順次送信した変更のエラーを、待機していた呼び出し側へ渡すためのラッパー。
 @MainActor
 private final class UpdateOutcome {
     var error: (any Error)?

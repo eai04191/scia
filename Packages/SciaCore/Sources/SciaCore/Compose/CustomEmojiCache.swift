@@ -11,7 +11,7 @@ public final class CustomEmojiCache {
     public struct Snapshot: Sendable, Equatable {
         /// 残しているリスト。端末にもなく、まだ読めていなければnil。
         public let emojis: [ServerEmoji]?
-        /// この起動のうちにサーバーから読んだリストか。falseなら端末に残したリストで、再読み込みする。
+        /// 今回の起動中にサーバーから読み込んだリストか。falseなら端末に保存していたリストであり、再読み込みする。
         public let isFresh: Bool
         /// サーバーが縦横比を返さない絵文字の、画像から分かった縦横比（幅/高さ）。静止画のURLで引く。
         public let learnedAspectRatios: [URL: Double]
@@ -41,7 +41,7 @@ public final class CustomEmojiCache {
     private(set) var restoreTask: Task<Void, Never>?
     /// サーバーから読んだリストを書き出し終えたときと、リストを消したときに呼ぶ。`CustomEmojiCaches`が付ける。
     var onListChanged: (@MainActor () -> Void)?
-    /// `remove()`で消すたびに進める。消す前に読み始めた端末のリストや通信の応答と、消す前に予約した書き出しで、消したあとのリストを埋めないため。
+    /// `remove()`で消すたびに進める。消す前に読み始めた端末のリストや通信の応答と、消す前に予約した書き出しで、消したあとのリストを上書きしないため。
     private(set) var generation = 0
 
     init(server: String, files: CustomEmojiFiles, clock: any Clock<Duration>) {
@@ -240,7 +240,7 @@ public final class CustomEmojiCaches {
         }
     }
 
-    /// サーバーを見分ける名前。サーバーのための設定の値（`AccountScopedDefaults.key(_:server:)`）と同じく、ホスト名で見分ける。
+    /// サーバーを識別する名前。サーバー設定の値（`AccountScopedDefaults.key(_:server:)`）と同じく、ホスト名で識別する。
     private static func server(of instance: URL) -> String {
         instance.host()?.lowercased() ?? instance.absoluteString
     }
@@ -306,8 +306,8 @@ struct StoredCustomEmojis: Codable, Sendable {
         }
     }
 
-    /// 書き方を変えたら上げる。読んだファイルの値が違えば、読まずにサーバーから再読み込みする。
-    /// 2は、プリフェッチが別の絵文字の画像からキャッシュした縦横比を捨てるために上げた（書き方は1と同じ）。
+    /// フォーマットを変更したら上げる。読んだファイルの値が違えば、読まずにサーバーから再読み込みする。
+    /// 2は、プリフェッチが別の絵文字の画像からキャッシュした縦横比を捨てるために上げた（フォーマットは1と同じ）。
     static let currentVersion = 2
 
     let version: Int
@@ -332,7 +332,7 @@ actor CustomEmojiFiles {
         directory.appending(fileName: SafeFileName("\(server).json"))
     }
 
-    /// 読めないか、書き方の違うファイルはnil。サーバーから再読み込みすれば書き直す。
+    /// 読めないか、形式の違うファイルはnil。サーバーから再読み込みすれば上書きする。
     func read(server: String) -> StoredCustomEmojis? {
         let file = file(server: server)
         guard let data = try? Data(contentsOf: file) else { return nil }
@@ -381,7 +381,7 @@ actor CustomEmojiFiles {
 }
 
 extension CompletionModel.Sources {
-    /// カスタム絵文字のリストを読めたら、`cache`に残させ、補完が作られたときと再読み込みする前に、残したリストを渡させる。
+    /// カスタム絵文字のリストを読み込めたら、`cache`に保存させ、補完が作成されたときや再読み込みの前に、保存済みリストを渡すようにする。
     /// 読めなかったときは、前に読めたリストを残す。
     public func remembering(customEmojisIn cache: CustomEmojiCache) -> Self {
         var sources = self

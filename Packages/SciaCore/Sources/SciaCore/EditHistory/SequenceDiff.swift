@@ -1,17 +1,17 @@
-/// 差分の中で、その部分が前の版からどう変わったか。
+/// 差分の中で、その部分が前のバージョンからどう変わったか。
 public enum DiffChange: Equatable, Sendable {
     case unchanged
-    /// 新しい版で足された。
+    /// 新しいバージョンで追加された。
     case inserted
-    /// 前の版にあって、新しい版で消された。
+    /// 前のバージョンにあって、新しいバージョンで削除された。
     case removed
 }
 
 enum SequenceDiff {
-    /// `old`から`new`への差分を、新しい版の並びに消えた要素を差し込んだ1列にして返す。
+    /// `old`から`new`への差分を、新しいバージョンの並びに削除された要素を差し込んだ1列にして返す。
     ///
-    /// 変わらない要素に挟まれた変更のグループの中では、消えた要素を先に、足された要素を後に並べる。
-    /// 消えたものと足されたものが交互に並ぶと、どれがどれに置き換わったのか読み取れないため。
+    /// 変わらない要素に挟まれた変更グループの中では、削除された要素を先に、追加された要素を後に並べる。
+    /// 削除されたものと追加されたものが交互に並ぶと、どれがどれに置き換わったのか読み取れないため。
     static func merged<Element: Equatable>(_ old: [Element], _ new: [Element]) -> [(Element, DiffChange)] {
         let difference = new.difference(from: old)
         var removedOffsets = Set<Int>()

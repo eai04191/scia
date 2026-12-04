@@ -34,7 +34,7 @@ enum DummyMedia {
     ]
 
     /// 形の違う4枚。
-    /// - Parameter idPrefix: 添付ファイルのIDの頭に付ける。投稿ごとに変え、ビューアが別の投稿のサムネイルへ戻らないようにする。
+    /// - Parameter idPrefix: 添付ファイルのIDの先頭に付ける。投稿ごとに変え、ビューアが別の投稿のサムネイルへ戻らないようにする。
     static func attachments(idPrefix: String) -> [MediaAttachment] {
         attachments(specs, idPrefix: idPrefix)
     }
@@ -58,7 +58,7 @@ enum DummyMedia {
         attachments([specs[0]], idPrefix: idPrefix)
     }
 
-    /// HDRの縦長の1枚。灰色の地の真ん中に、白の4倍の明るさの帯を描いたHLGのPNG。設定の「HDRのメディアの明るさ」を選び直したときに、帯の明るさが変わるかを確かめる。
+    /// HDRの縦長の1枚。灰色の背景の真ん中に、白の4倍の明るさの帯を描いたHLGのPNG。設定の「HDRのメディアの明るさ」を選び直したときに、帯の明るさが変わるかを確かめる。
     static func singleHDRAttachment(idPrefix: String) -> [MediaAttachment] {
         guard let url = hdrBandURL(width: 900, height: 1_600) else { return [] }
         return [MediaAttachment(
@@ -142,7 +142,7 @@ enum DummyMedia {
         }
     }
 
-    /// 単色にグリッドと`label`を描いた画像。部品のカタログで、通信せずにサムネイルを出すために使う。
+    /// 単色にグリッドと`label`を描いた画像。コンポーネントカタログで、通信せずにサムネイルを出すために使う。
     static func image(size: CGSize, color: UIColor, label: String) -> UIImage {
         render(Spec(size: size, color: color, label: label, description: nil))
     }
@@ -189,7 +189,7 @@ enum DummyMedia {
     /// 横長の動画1本と縦長のGIF1本。GIFはMastodonと同じく、音のない動画として渡す。
     /// 動画には説明にならない代替テキストを付け、画像以外でも設定で無視されることを確かめられるようにする。
     /// GIFは、端末を縦にして撮った動画と同じく、横向きの画素に「90°回して表示する」回転情報を付けて書き出す。
-    /// サムネイルは最初のコマ。書き出した動画は一時ディレクトリに残し、2回目からは書き出さない。
+    /// サムネイルは最初のフレーム。書き出した動画は一時ディレクトリに残し、2回目からは書き出さない。
     static func videoAttachments() async throws -> (String) -> [MediaAttachment] {
         let video = Spec(size: CGSize(width: 1_280, height: 720), color: .systemTeal, label: "6 動画", description: "undefined")
         let gif = Spec(size: CGSize(width: 720, height: 1_280), color: .systemIndigo, label: "7 GIF", description: "縦長のGIF")
@@ -220,7 +220,7 @@ enum DummyMedia {
     }
 
     /// 90秒の横長の動画1本。絵には経過した秒数を大きく描く。音声のトラックは付けるが、中身は無音にする。
-    /// 再生の操作の部品で、シークバーや10秒戻る・進むで動かした位置を絵で確かめ、音声のトラックがあるときにだけ出る消音のボタンも出す。
+    /// 再生コントロールで、シークバーや10秒戻る・進むで動かした位置を映像で確かめ、音声のトラックがあるときにだけ出る消音ボタンも出す。
     /// 確かめている間に端末から音が鳴らないよう、音は入れない。
     /// 書き出しに時間がかかるため、初回だけ書き出し、2回目からは一時ディレクトリに残したファイルを使う。
     static func longVideoAttachment() async throws -> (String) -> [MediaAttachment] {
@@ -300,11 +300,11 @@ enum DummyMedia {
         try await export.export(to: output, as: .mp4)
     }
 
-    /// `spec`の絵に白い帯が流れるmp4を書き出す。既定では30コマで2秒。
+    /// `spec`の画像に白い帯が流れるmp4を書き出す。既定では30fpsで2秒（60フレーム）。
     /// 途中で失敗したファイルを次に使わないよう、別の名前で書き出してから置き換える。
     /// - Parameters:
     ///   - rotated: 画素を左へ90°回して書き、表示では右へ90°回す回転情報を付ける。
-    ///   - labelAt: 秒数を受け取り、そのコマに描く文字を返す。nilなら`spec`の文字を描く。
+    ///   - labelAt: 秒数を受け取り、そのフレームに描く文字を返す。nilなら`spec`の文字を描く。
     private static func movieURL(
         for spec: Spec,
         name: String,

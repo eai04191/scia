@@ -16,11 +16,11 @@ public struct MastodonHTMLParser {
     /// - Parameters:
     ///   - tags: 投稿のタグ。`class`も`rel`もないハッシュタグを、リンクの文字列で見分けるのに使う。
     ///   - dropsQuoteInline: `class`に`quote-inline`のある段落と`span`を除く。引用のある投稿で、サーバーが互換のために本文に足す引用元へのリンクを出さないため。
-    ///     Mastodonは本文の頭に段落で`RE: <リンク>`を、FedibirdとMisskeyは本文の末尾に`span`で`QT: <リンク>`や`RE: <リンク>`を足す。
+    ///     Mastodonは本文の先頭に段落で`RE: <リンク>`を、FedibirdとMisskeyは本文の末尾に`span`で`QT: <リンク>`や`RE: <リンク>`を足す。
     ///     引用のない投稿では、書いた人の本文なので除かない。
     ///   - dropsReferenceLink: `class`に`reference-link-inline`のある`span`を除く。Fedibirdが、参照に対応していないクライアント向けに本文の末尾に足す、
     ///     参照のページへのリンク（`[参照]`）を出さないため。
-    ///   - expandsShortenedURLs: サーバーが30字で縮めたURLの、省いた後ろの部分も出し、「…」を付けない。先頭のスキームは省いたまま。
+    ///   - expandsShortenedURLs: サーバーが30字で短縮したURLの、省いた後ろの部分も出し、「…」を付けない。先頭のスキームは省いたまま。
     ///   - linksPlainHandles: 文字のままの`@user@domain`をリンクにする。
     public init(mentions: [Mention], tags: [Tag], emojis: [CustomEmoji], dropsQuoteInline: Bool = false, dropsReferenceLink: Bool = false, expandsShortenedURLs: Bool = false, linksPlainHandles: Bool = false) {
         self.mentions = mentions
@@ -52,7 +52,7 @@ private struct Builder {
         let href: String
         let classes: Set<String>
         let rels: Set<String>
-        /// 省略された部分（`ellipsis`）を読んだ。このあとの`invisible`は、縮めるときに省いた後ろの部分。
+        /// 省略された部分（`ellipsis`）を読んだ。このあとの`invisible`は、短縮時に省いた後ろの部分。
         var hasEllipsis = false
         /// リンクの中の文字を、書式ごとに分けて持つ。
         var runs: [(text: String, style: RichText.Style)] = []
@@ -217,7 +217,7 @@ private struct Builder {
             if (dropsQuoteInline && classes.contains("quote-inline")) || (dropsReferenceLink && classes.contains("reference-link-inline")) {
                 droppedSpanDepth = 1
             } else if classes.contains("invisible") {
-                // 縮めるときに省いた後ろの部分は、広げるときは出す。先頭のスキームは`ellipsis`より前に来るので省いたまま。
+                // 短縮時に省いた後ろの部分は、展開するときは出力する。先頭のスキームは`ellipsis`より前に来るので省いたまま。
                 spans.append(expandsShortenedURLs && link?.hasEllipsis == true ? .plain : .invisible)
             } else if classes.contains("ellipsis") {
                 link?.hasEllipsis = true
@@ -358,7 +358,7 @@ private struct Builder {
         listMarker = nil
     }
 
-    /// ブロックの先頭と末尾の空白、改行をのぞく。
+    /// ブロックの先頭と末尾の空白、改行を除く。
     private static func trimmed(_ inlines: [RichText.Inline]) -> [RichText.Inline] {
         var result = inlines
         while let first = result.first {

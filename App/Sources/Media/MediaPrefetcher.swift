@@ -15,7 +15,7 @@ final class MediaPrefetcher {
     private var groups: [(attachments: [MediaAttachment], originServer: String?)] = []
     private var generation = 0
 
-    /// - Parameter scope: 読む処理の持ち主。セッションの持ち主を渡し、ログアウトしたら止める。
+    /// - Parameter scope: 読み込み処理の所有者。セッションの所有者を渡し、ログアウトしたら止める。
     init(
         scope: TaskScope,
         store: MediaImageStore<UIImage>,

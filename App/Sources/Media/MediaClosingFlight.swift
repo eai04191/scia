@@ -2,10 +2,10 @@ import QuartzCore
 import SciaCore
 import UIKit
 
-/// 閉じたビューアの複製を、タイムラインのサムネイルへ戻す動き。ビューアを閉じたあと、操作を素通しする最前面の層で描く。
+/// 閉じたビューアの複製を、タイムラインのサムネイルへ戻す動き。ビューアを閉じたあと、操作を素通しする最前面のレイヤーで描く。
 ///
 /// 戻る途中にタイムラインをスクロールされるとサムネイルが動くため、UIKitのアニメーションで行き先を決めると、古い位置へ戻ってから消えて見える。
-/// 毎フレーム今のサムネイルを探し直し、始点とその位置のあいだをスプリングの進み具合で補う。
+/// 毎フレーム現在のサムネイルを探し直し、始点とその位置のあいだをスプリングの進捗で補間する。
 /// 途中で行が再利用されたら、隠すサムネイルも探し直したものに替える。見つからなくなったら、最後の位置へ向かいながら薄くする。
 ///
 /// 複製をバーの手前と奥に描き分ける仕組みは`MediaBarLayering`にある。閉じ始めにバーと重なっていた部分（縦長の画像や、下へスワイプしてタブバーにかかった画像）は、
@@ -15,7 +15,7 @@ import UIKit
 @MainActor
 final class MediaClosingFlight {
     struct Parts {
-        /// 複製や下地を載せる、操作を素通しする層。終わったら外す。
+        /// 複製や下地を載せる、操作を素通しするレイヤー。終わったら外す。
         let overlay: UIView
         let morph: FocusCroppedImageView
         /// 複製のすぐ後ろに置く影。戻り先が影を落としていれば、着くにつれて同じ不透明度にする。
@@ -60,7 +60,7 @@ final class MediaClosingFlight {
     private let startDynamicRangeBlend: CGFloat
     /// 閉じ始めの影の不透明度。
     private let startShadowOpacity: Float
-    /// 写真の白いフチを太くし始めてから着くまでの、動きの進み具合の幅。後半で太くし、広がった画像を細い線が囲まないようにする。
+    /// 写真の白いフチを太くし始めてから着地するまでの、アニメーション進捗の幅。後半で太くし、広がった画像を細い線が囲まないようにする。
     private let paperBorderPortion: CGFloat
     private let startDecorationAlpha: CGFloat
     private let startFadingAlphas: [CGFloat]
@@ -76,11 +76,11 @@ final class MediaClosingFlight {
 
     /// - Parameters:
     ///   - concealedTile: 戻り先のサムネイルを隠している取り分。戻り終えたら返す。
-    ///   - handoffStart: タイムラインの中の複製へ受け渡し始める進み具合。タイムラインの中の複製がなければ使わない。
-    ///   - barOverlapFadeEnd: 閉じ始めにバーと重なっていた部分を、タイムラインの中の複製へ入れ替え終える進み具合。タイムラインの中の複製がなければ使わない。
+    ///   - handoffStart: タイムラインの中の複製へ受け渡し始める進捗。タイムラインの中の複製がなければ使わない。
+    ///   - barOverlapFadeEnd: 閉じ始めにバーと重なっていた部分を、タイムラインの中の複製へ入れ替え終える進捗。タイムラインの中の複製がなければ使わない。
     ///   - startOverlapOpacity: 閉じ始めに、バーと重なっていた部分を手前に見せていた不透明度。開く途中から閉じるときは1未満になる。
     ///   - movesImage: falseなら複製を動かさず、その場で薄くする。
-    ///   - paperBorderPortion: 写真の白いフチ（タイムラインで重ねた写真）を、着く手前のこの進み具合の幅で太くする。
+    ///   - paperBorderPortion: 写真の白いフチ（タイムラインで重ねた写真）を、着地手前のこの進捗の幅で太くする。
     ///   - source: 経過時間を送る元。テストでは、実際の時間に頼らずに動きを進めるため、手で送る元を渡す。
     init(
         parts: Parts,
@@ -149,7 +149,7 @@ final class MediaClosingFlight {
         }
         if let tile {
             // 白いフチの付いた起点（タイムラインで重ねた写真）へは、フチを含めた写真の枠とradiusへ、フチを太くしながら戻す。
-            // 縮めて置いた起点（タイムラインで傾けずに重ねた奥の写真）へは、フチとradiusも同じ倍率で細くして戻す。
+            // 縮小して置いた起点（タイムラインで傾けずに重ねた奥の写真）へは、フチとradiusも同じ倍率で細くして戻す。
             let look = tile.viewerLook
             let paper = look.paperBorder
             let scale = tile.scale(in: window)

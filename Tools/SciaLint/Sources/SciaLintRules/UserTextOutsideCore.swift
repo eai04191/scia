@@ -1,8 +1,8 @@
 import SwiftSyntax
 
-// 使う人に見える文言は、SciaCoreに置く。iOSのアプリに書くと、SciaCoreだけを使う別のUI（AppKitのMac版など）が同じ文言を出せず、UIごとに言い回しがずれる。
-// 日本語の文字を含む文字列リテラルを、使う人に見える文言として見つける。使う人に見えない文字列（preconditionFailureなどの理由、ログ）と、
-// デバッグ版だけに入るもの（App/Sources/Debug、違和感レポート、`#if DEBUG`の枝）、`Config/app-info.json`から書き出したファイルは見ない
+// ユーザーに表示する文言はSciaCoreに置く。iOSアプリ側に書くと、SciaCoreだけを共有する別のUI（AppKitのMac版など）が同じ文言を使えず、UIごとに言い回しがずれる。
+// 日本語の文字を含む文字列リテラルをユーザー表示用文言として検出する。内部向け文字列（preconditionFailureなどの理由やログ）と、
+// デバッグビルド専用コード（App/Sources/Debug、違和感レポート、`#if DEBUG`ブロック）、`Config/app-info.json`から生成されたファイルは対象外とする
 extension Rule {
     static let userTextOutsideCore = Rule(
         id: "user_text_outside_core",
@@ -22,7 +22,7 @@ extension Rule {
 
 extension StringLiteralExprSyntax {
     /// ひらがな、カタカナ、漢字、日本語の句読点（「、」「。」「・」など）、全角の記号（「（」「：」など）のどれかを含むか。
-    /// 句読点や全角の記号だけでも、値を日本語の文につなげる書き方（`"\(名前)、\(ハンドル)"`）になるので見る
+    /// 句読点や全角記号だけでも値を日本語の文として結合する書き方（`"\(名前)、\(ハンドル)"`）になり得るため検出対象とする
     var containsJapanese: Bool {
         literalText.unicodeScalars.contains { scalar in
             [0x3000...0x303F, 0x3040...0x30FF, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xFF01...0xFF60].contains { $0.contains(scalar.value) }

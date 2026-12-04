@@ -4,7 +4,7 @@ import Testing
 import UIKit
 @testable import Scia
 
-/// ウインドウに重ねたチップの列の置き場所。決まりはdocs/notices.mdの「チップ」と「置き場所」にある。
+/// ウィンドウ上に重ねたチップ列の配置位置。仕様はdocs/notices.mdの「チップ」と「置き場所」にある。
 @Suite(.scratch, .failureState)
 @MainActor
 struct TimelineNoticeTests {
@@ -27,7 +27,7 @@ struct TimelineNoticeTests {
         #expect(try abs(chipMinY(in: harness) - (barBottom + 8)) < 1)
     }
 
-    /// 新着のボタンが出入りしても動かさず、ボタンの上に重ねる。出たままのチップを選択しようとしている間に、位置が変わらないようにするため。
+    /// 新着ボタンが出入りしてもチップを動かさず、ボタンの上に重ねて表示する。表示中のチップを選択しようとしている間に、位置が変わらないようにするため。
     @Test func chipStaysWhenNewArrivalsButtonAppears() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -41,7 +41,7 @@ struct TimelineNoticeTests {
         #expect(try chipMinY(in: harness) == alone)
     }
 
-    /// 指が触れている間（VoiceOverの読み上げ位置が乗っている間も）は、画面遷移しても動かさず、離したら動かす。
+    /// 指が触れている間（VoiceOverフォーカスが乗っている間も含む）は、画面遷移しても移動させず、離したら移動させる。
     @Test func heldChipStaysUntilReleased() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -57,8 +57,8 @@ struct TimelineNoticeTests {
         #expect(try chipMinY(in: harness) > before + 20)
     }
 
-    /// 動かさずに置き直した直後（描画が確定する前）に触れても、置いた位置で留める。
-    /// 動いていないときの`presentation()`は、最後に描画を確定した時点の古い位置を返すため、それを見えている位置として使うと、列が古い位置へ跳ぶ。
+    /// アニメーションなしで再配置した直後（描画が確定する前）に触れても、新しい配置位置に留める。
+    /// 静止状態の`presentation()`は最後に描画確定した時点の古い位置を返すため、それを表示位置として使うと列が古い位置へ飛んでしまう。
     @Test func heldRightAfterPlacementWithoutAnimationStaysWherePlaced() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -77,7 +77,7 @@ struct TimelineNoticeTests {
         #expect(try chipMinY(in: harness) == moved)
     }
 
-    /// 画面遷移で動いている途中に触れたら、その場で止めて留める。
+    /// 画面遷移で移動中に触れたら、その位置で停止して留める。
     @Test func chipStopsWhereItIsWhenHeldWhileMoving() async throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -101,7 +101,7 @@ struct TimelineNoticeTests {
         #expect(heldMinY > start && heldMinY < end)
     }
 
-    /// 出てくる途中に指で触れても、大きさと不透明度は見えているところから出てくる動きを続け、1コマで替えない。
+    /// 出現アニメーションの途中に指で触れても、スケールと不透明度は見えている状態からアニメーションを続け、1フレームで切り替えない。
     @Test func grabbingAppearingChipKeepsItsAppearance() async throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -125,7 +125,7 @@ struct TimelineNoticeTests {
         #expect(later.scale > grabbed.scale && later.alpha > grabbed.alpha)
     }
 
-    /// 進み具合の数字の桁が増えたとき（8%から10%）も、値が付くときと同じく、ガラスを1コマで広げず、動きの中で広げる。
+    /// 進捗の数字の桁が増えたとき（8%から10%）も、値が付くときと同じく、ガラスを1フレームで広げず、アニメーションの中で広げる。
     @Test func progressGainingDigitWidensWithAnimation() async throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -140,12 +140,12 @@ struct TimelineNoticeTests {
         stack.setPersistent(Notice(id: "download", kind: .progress, title: "ダウンロード中", value: "10%"))
         CATransaction.flush()
 
-        // 見えている幅はまだ変わらず、置いた幅は広がっている。1コマで広げず、動きの中で広げる。
+        // 見えている幅はまだ変わらず、配置上の幅は広がっている。1フレームで広げず、アニメーションの中で広げる。
         #expect(abs(try #require(chip.layer.presentation()).bounds.width - before) < 0.5)
         #expect(chip.bounds.width > before + 1)
     }
 
-    /// チップと、その中のガラスの包みの、描かれている大きさの倍率と不透明度。
+    /// チップと内部のガラスコンテナについて、現在描画されているスケールと不透明度。
     private func presentedAppearance(of chip: NoticeChip) -> (scale: CGFloat, alpha: CGFloat) {
         var scale: CGFloat = 1
         var alpha: CGFloat = 1
@@ -171,7 +171,7 @@ struct TimelineNoticeTests {
         #expect(try chipMinY(in: harness) == before)
     }
 
-    /// ログインし直しの段は列の一番上に出し、チップはその下へ動かす。選択するとログインし直しを始める。
+    /// 再認証の行は列の最上部に表示し、チップはその下へ移動する。選択すると再認証を開始する。
     @Test func reauthenticationRowSitsAboveChips() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -192,7 +192,7 @@ struct TimelineNoticeTests {
         #expect(started == 1)
     }
 
-    /// チップに触れている間にログインし直しの段が出ても、チップは動かさず、離したら段の下へ動かす。
+    /// チップに触れている間に再認証の行が表示されても、チップは動かさず、離したら行の下へ移動する。
     @Test func heldChipStaysWhenReauthenticationAppears() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -209,7 +209,7 @@ struct TimelineNoticeTests {
         #expect(try chipMinY(in: harness) > before + button.bounds.height)
     }
 
-    /// チップを選択して出すものは、選択した時点のウインドウのいちばん手前の画面に出す。出した時点の画面が閉じていても出せるようにするため。
+    /// チップを選択して表示する画面は、選択時点でウィンドウの最前面にある画面から表示する。通知発生時の画面がすでに閉じていても表示できるようにするため。
     @Test func noticePresenterIsResolvedWhenTapped() async throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -223,7 +223,7 @@ struct TimelineNoticeTests {
         #expect(context.presenter === sheet)
     }
 
-    /// 出たままのアプリ内通知の決め方を外したら、そのチップを消す。
+    /// 常時表示のアプリ内通知のプロバイダを解除したら、そのチップを消す。
     @Test func removingPersistentContentRemovesChip() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -235,7 +235,7 @@ struct TimelineNoticeTests {
         #expect(harness.overlay.column.stack.persistentNotice == nil)
     }
 
-    /// しまった出たままのチップは、進み具合が変わっただけでは出さず、種類が変わったときと、新しいアプリ内通知が出たときに、また出す。
+    /// 閉じた常時表示チップは、進捗が変わっただけでは再表示せず、種類が変わったときや新しいアプリ内通知が出たときに再表示する。
     @Test func dismissedChipReturnsWhenItChanges() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -260,14 +260,14 @@ struct TimelineNoticeTests {
         #expect(stack.transientNotice != nil)
     }
 
-    /// テストの中で書き換える、出たままのアプリ内通知の中身。
+    /// テスト内で内容を書き換えるための常時表示アプリ内通知の保持クラス。
     @MainActor
     private final class NoticeSource {
         var notice: Notice?
         init(_ notice: Notice) { self.notice = notice }
     }
 
-    /// 件数のように進み具合でない値が変わったら、しまったチップをまた出す。
+    /// 件数のように進捗ではない値が変わったら、閉じたチップを再表示する。
     @Test func dismissedChipReturnsWhenCountChanges() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -282,7 +282,7 @@ struct TimelineNoticeTests {
         #expect(stack.persistentNotice?.value == "3件")
     }
 
-    /// 選ばれていない発生元に新しい出たままのアプリ内通知が出ても、しまったチップをまた出す。
+    /// 非アクティブな発生元に新しい常時表示アプリ内通知が出た場合も、閉じたチップを再表示する。
     @Test func dismissedChipReturnsWhenAnotherPersistentNoticeArrives() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -304,7 +304,7 @@ struct TimelineNoticeTests {
         #expect(action.actionHandler?(action) == true)
     }
 
-    /// ログインし直しの段はしまえない。
+    /// 再認証の行は閉じられない。
     @Test func reauthenticationRowCannotBeDismissed() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -344,7 +344,7 @@ struct TimelineNoticeTests {
         #expect(try chipMinY(in: harness) == onTimeline)
     }
 
-    /// 位置を決めない画面では、上のセーフエリアのすぐ下に置く。
+    /// 配置位置を指定しない画面では、上部のセーフエリアのすぐ下に配置する。
     @Test func chipSitsBelowSafeAreaOnPlainScreen() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -359,7 +359,7 @@ struct TimelineNoticeTests {
         #expect(try abs(chipMinY(in: harness) - (pushed.view.safeAreaInsets.top + 8)) < 1)
     }
 
-    /// タイムラインより100pt下にチップを置く画面を、動きなしで重ねる。チップを動かすきっかけに使う。
+    /// タイムラインより100pt下にチップを配置する画面を、アニメーションなしでプッシュする。チップを移動させるトリガーとして使う。
     @discardableResult
     private func pushLowerScreen(on harness: TimelineHarness, below top: CGFloat) throws -> LowerNoticeScreen {
         let navigation = try #require(harness.viewController.navigationController)
@@ -373,10 +373,10 @@ struct TimelineNoticeTests {
     }
 }
 
-/// チップの列を、決まった位置（ウインドウの座標）に置く画面。
+/// チップの列を、決まった位置（ウィンドウ座標）に配置する画面。
 private final class LowerNoticeScreen: UIViewController, NoticeScreen {
     let top: CGFloat
-    /// ナビゲーションのdelegateは弱く持たれるため、画面が生きている間ここで持つ。
+    /// ナビゲーションのdelegateは弱参照されるため、画面の生存期間中ここで保持する。
     var navigationDelegate: NoticeNavigationDelegate?
 
     init(top: CGFloat) {

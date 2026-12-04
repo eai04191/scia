@@ -1,23 +1,23 @@
 public import Foundation
 
-/// HTTPリクエストを送る口。アプリでは`URLSessionTransport`が実装し、テストではstubに差し替える。
-/// 再開の時刻、再送、大きさの上限といった決まりは、この口ではなく、これを包む`HTTPClient`が守る。
+/// HTTPリクエストを送るプロトコル。アプリでは`URLSessionTransport`が実装し、テストではstubに差し替える。
+/// 再開時刻、再送、サイズ上限といった決まりは、このプロトコルではなく、これを包む`HTTPClient`が担う。
 public protocol HTTPTransport: Sendable {
-    /// 応答を、本文までまとめて受け取る。
+    /// レスポンスをボディまで一括で受け取る。
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse)
-    /// 応答の頭を受け取ったら返し、本文は届いた分から渡す。本文を読むのをやめたら、通信も止める。
-    /// 本文が`limit`バイトを超えたら、超えた分を受け取った時点で止め、列を`ResponseTooLarge`で終える。読む側が追いつかなくても、それより多くは溜めない。
+    /// レスポンスヘッダーを受信したら返し、ボディは届いたチャンク単位で渡す。ボディの読み取りを中断したら通信も止める。
+    /// ボディが`limit`バイトを超えたら、超えた分を受け取った時点で停止し、ストリームを`ResponseTooLarge`で終える。読み取り側が追いつかなくても、上限より多くは溜めない。
     func open(_ request: URLRequest, limit: Int) async throws -> (HTTPResponseBody, HTTPURLResponse)
-    /// 本文をファイルへ落とす。`limit`バイトを超えたら止めて`ResponseTooLarge`を投げる。返したファイルは、呼び出し側が動かすか消す。
-    /// - Parameter progress: 0から1の進み具合。
+    /// ボディを一時ファイルへダウンロードする。`limit`バイトを超えたら停止して`ResponseTooLarge`をスローする。返したファイルは、呼び出し側が移動または削除する。
+    /// - Parameter progress: 0から1の進捗。
     func download(_ request: URLRequest, limit: Int, progress: @escaping @Sendable (Double) -> Void) async throws -> (URL, HTTPURLResponse)
 }
 
-/// 本文の、届いた分ずつの列。
+/// 受信したチャンクごとのレスポンスボディストリーム。
 public typealias HTTPResponseBody = AsyncThrowingStream<Data, any Error>
 
 extension HTTPTransport {
-    /// 本文をまとめて受け取ってから渡す。テストの差し替えのように、少しずつ渡す必要のない口で使う。
+    /// ボディを一括受信してからストリームとして返す。テスト用の差し替え実装など、逐次配信が不要な場合に使う。
     public func open(_ request: URLRequest, limit: Int) async throws -> (HTTPResponseBody, HTTPURLResponse) {
         let (data, response) = try await send(request)
         return (HTTPResponseBody { continuation in
@@ -26,7 +26,7 @@ extension HTTPTransport {
         }, response)
     }
 
-    /// 本文をまとめて受け取ってから、一時ファイルに書く。テストの差し替えのように、少しずつ落とす必要のない口で使う。
+    /// ボディを一括受信してから、一時ファイルに書き出す。テスト用の差し替え実装など、逐次ダウンロードが不要な場合に使う。
     public func download(_ request: URLRequest, limit: Int, progress: @escaping @Sendable (Double) -> Void) async throws -> (URL, HTTPURLResponse) {
         let (data, response) = try await send(request)
         guard data.count <= limit else { throw ResponseTooLarge(limit: limit) }
@@ -37,20 +37,20 @@ extension HTTPTransport {
     }
 }
 
-/// 本文を送った割合を受け取る。アップロードの進み具合を見せるために、送る呼び出しを包んで値を入れる。
-/// 呼び出しの形を変えずに、間の`MastodonClient`や`FaultInjectingTransport`を素通りさせて`URLSessionTransport`まで届けるため、タスクローカルにする。
+/// リクエストボディの送信割合を受け取るコールバック。アップロードの進捗を表示するために、送信呼び出しをラップして値を入れる。
+/// 呼び出しの形を変えずに、間の`MastodonClient`や`FaultInjectingTransport`を経由して`URLSessionTransport`まで届けるため、タスクローカルにする。
 public enum UploadProgress {
     /// 0から1。再送したときは、また0から届く。
     @TaskLocal public static var report: (@Sendable (Double) -> Void)?
 }
 
-/// 応答を通信で受け取ったか、応答のキャッシュ（URLCache）から読んだか。
+/// レスポンスをネットワーク通信で受け取ったか、キャッシュ（URLCache）から読み込んだか。
 public enum ResponseSource: Sendable {
     case network
     case cache
-    /// 通信の層を通さず、アプリが端末に置いたファイルから読んだ（`StoredImageFetch`）。
+    /// 通信層を通さず、アプリがローカルに保存したファイルから読み込んだ（`StoredImageFetch`）。
     case file
 
-    /// 受け取る。再読み込みが通信になっているかを数えるために、読む呼び出しを包んで値を入れる。`UploadProgress`と同じ理由でタスクローカルにする。
+    /// 取得元を受け取るコールバック。再読み込みが通信になっているかを計測するため、読み込み呼び出しをラップして値を入れる。`UploadProgress`と同じ理由でタスクローカルにする。
     @TaskLocal public static var report: (@Sendable (ResponseSource) -> Void)?
 }

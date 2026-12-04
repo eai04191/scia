@@ -1,6 +1,6 @@
 import Foundation
 
-/// 2つのプリセットで読む値の違う項目を、設定の画面の階層ごとのセクションに分けたもの。決まりはdocs/preset.mdの「プリセットを比較」にある。
+/// 2つのプリセットで参照する値が違う項目を、設定画面の階層ごとのセクションに分けたもの。決まりはdocs/preset.mdの「プリセットを比較」にある。
 @MainActor
 public struct PresetComparison {
     public struct Section: Identifiable {
@@ -18,7 +18,7 @@ public struct PresetComparison {
 
     public struct Row: Identifiable {
         public let title: String
-        /// 並びを開いた画面の題。行の名前は親の画面で何の並びか分かるように短く書くので、開いた画面では並びの画面の題を使う。
+        /// 並びを開いた画面のタイトル。行の名前は親の画面で何の並びか分かるように短く書くので、開いた画面では並びの画面のタイトルを使う。
         public let detailTitle: String
         public let base: Reading
         public let compared: Reading
@@ -27,7 +27,7 @@ public struct PresetComparison {
         public var id: String { keys.joined(separator: " ") }
     }
 
-    /// 1つのプリセットで読んだ値。
+    /// 1つのプリセットから読み込んだ値。
     public enum Reading: Equatable, Sendable {
         case text(TextLists.ItemList)
         /// メニューなどの並び。
@@ -48,7 +48,7 @@ public struct PresetComparison {
         case unavailable
     }
 
-    /// 読む値が違う項目のあるセクション。
+    /// 参照する値が違う項目のあるセクション。
     public let sections: [Section]
 
     /// - Parameters:
@@ -254,7 +254,7 @@ private struct CatalogBuilder {
         }
     }
 
-    /// テキストの項目は、画面の中ではセクションの見出しで何の文字かが分かるので「大きさ」のように呼ぶ。比較では、テキストの名前を頭に付ける。
+    /// テキストの項目は、画面の中ではセクションの見出しで何の文字かが分かるので「大きさ」のように呼ぶ。比較では、テキストの名前を先頭に付ける。
     private func valueEntry(_ item: AppearanceValue) -> Entry {
         Entry(title: AppearanceTexts.text(of: item).map { $0.qualifiedTitle(item.title) } ?? item.title, keys: [AppSettings.appearanceKey(item)], read: { settings in
             PresetComparison.text(PresetComparison.valueText(settings.value(of: item), item))
@@ -299,7 +299,7 @@ private struct CatalogBuilder {
             case .insertionMotion: PresetComparison.text(settings.insertionMotion.title)
             case .statusBarTicker: PresetComparison.on(settings.showsStatusBarTicker)
             case .linkBrowser: PresetComparison.text(settings.linkBrowser.title)
-            // 全画面で開いても、つまみを下げたときは保存した高さを使うので、高さも出す。
+            // 全画面で開いても、グラバーを下げたときは保存した高さを使うので、高さも出す。
             case .inAppBrowserHeight:
                 settings.opensInAppBrowserFullScreen
                     ? PresetComparison.text(SettingsTexts.Presets.fullScreenInAppBrowser(height: settings.inAppBrowserHeight.title))

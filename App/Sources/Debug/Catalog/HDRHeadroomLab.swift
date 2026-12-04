@@ -6,10 +6,10 @@ import UIKit
 import UniformTypeIdentifiers
 import VisionKit
 
-/// 画面の今の明るさの余地（`currentEDRHeadroom`）を、どの描き方のHDRなら保てるかを、1つずつ出して見比べる。
+/// 画面の今の明るさの余地（`currentEDRHeadroom`）を、どの描画方法のHDRなら保てるかを、1つずつ出して見比べる。
 /// 写真アプリはHDRの写真を出している間、余地を保つが、Sciaは光でもビューアの写真でも、時間がたつと余地が1.2倍ほどまで下がった。
-/// 一方、ビューアでHLGのPNGの絵文字を黒地に出すと、余地は4.93倍まで上がった。
-/// どの描き方、画像の持ち方、背景なら余地を保てるかで、原因を切り分ける。
+/// 一方、ビューアでHLGのPNGの絵文字を黒背景に出すと、余地は4.93倍まで上がった。
+/// どの描画方法、画像形式、背景なら余地を保てるかで、原因を切り分ける。
 /// シミュレーターはHDRの画像を展開せず、ゲインマップ付きのHEICも書き出せず、余地も1倍なので、実機で見る。
 final class HDRHeadroomLabViewController: UIViewController {
     private enum Mode: Int, CaseIterable {
@@ -37,10 +37,10 @@ final class HDRHeadroomLabViewController: UIViewController {
             switch self {
             case .decoded: "ImageIOでHDRに展開（ビューアと同じ）→ UIImageView（HDR）"
             case .contentsOfFile: "UIImage(contentsOfFile:) → UIImageView（HDR）"
-            case .solidLayer: "層のbackgroundColorに白の4倍の色（preferredDynamicRange = .high）"
-            case .gradientLayer: "CAGradientLayerに白の4倍の色（光と同じ描き方）"
-            case .gradientWithHeadroom: "グラデと同じ層に contentsHeadroom = 4"
-            case .maskedSolid: "白の4倍の単色の層に、透明度のグラデーションをマスクとして掛ける"
+            case .solidLayer: "レイヤーのbackgroundColorに白の4倍の色（preferredDynamicRange = .high）"
+            case .gradientLayer: "CAGradientLayerに白の4倍の色（光と同じ描画方法）"
+            case .gradientWithHeadroom: "グラデと同じレイヤーに contentsHeadroom = 4"
+            case .maskedSolid: "白の4倍の単色レイヤーに、透明度のグラデーションをマスクとして掛ける"
             case .none: "HDRの内容なし（比べる元）"
             }
         }
@@ -48,7 +48,7 @@ final class HDRHeadroomLabViewController: UIViewController {
         var usesImage: Bool { self == .decoded || self == .contentsOfFile }
     }
 
-    /// 画像の描き方で出す画像。
+    /// 画像の描画モードで表示するサンプル画像。
     private enum Sample: Int, CaseIterable {
         /// iPhoneの写真やスクリーンショットと同じ、ISOのゲインマップ付きのHEIC。
         case gainMap
@@ -76,7 +76,7 @@ final class HDRHeadroomLabViewController: UIViewController {
     private let modeControl = UISegmentedControl(items: Mode.allCases.map(\.title))
     private let sampleControl = UISegmentedControl(items: Sample.allCases.map(\.title))
     private let backgroundControl = UISegmentedControl(items: ["白地", "黒地"])
-    /// 投稿欄のビューアは、位置情報を除いて書き直したコピーを出す。その書き直しで余地が落ちるかを見る。
+    /// 投稿欄のビューアは、位置情報を除去して再エンコードしたコピーを表示する。その処理で余地が下がるかを確認する。
     private let locationControl = UISegmentedControl(items: ["元のまま", "位置情報を除く"])
     /// ビューアは、画像の明るさの幅を`UIImageView`に直接ではなく、画面のtraitで指定する。その違いで余地が落ちるかを見る。
     private let rangeControl = UISegmentedControl(items: ["直接", "trait"])
@@ -93,7 +93,7 @@ final class HDRHeadroomLabViewController: UIViewController {
     private let readout = UILabel()
     private var timer: Timer?
     private var imageInfo: String?
-    /// 出している画像の、位置情報を除いて書き直したコピー。
+    /// 表示中の画像の、位置情報を除去して再エンコードしたコピー。
     private var shownCopy: URL?
     /// 写真から選んだファイル。
     private var pickedFile: URL?
@@ -101,9 +101,9 @@ final class HDRHeadroomLabViewController: UIViewController {
     private var pickFailure: String?
     /// 選んだ写真を、ピッカーがどの形式で渡せるか（並び順）と、受け取った形式。投稿欄は、サーバーが処理できなかった形式を避けて受け取る。
     private var pickedTypes: String?
-    /// 描き方や画像を選び直すたびに増やし、前の選択の展開が後から届いても使わない。
+    /// 描画方法や画像を選び直すたびにインクリメントし、前の選択のデコード結果が後から届いても無視する。
     private var generation = 0
-    /// 写真を選び直すたびに増やし、前に選んだ写真の読み込みが後から届いても使わない。
+    /// 写真を選び直すたびにインクリメントし、前に選んだ写真の読み込み結果が後から届いても無視する。
     private var pickGeneration = 0
     private lazy var gainMapFile: URL? = Self.writeGainMapSample()
     private lazy var hlgFile: URL? = Self.writeHLGSample()
@@ -288,7 +288,7 @@ final class HDRHeadroomLabViewController: UIViewController {
         }
     }
 
-    /// 選んだ描き方だけを出す。ほかの描き方が画面に残っていると、どれが余地を保ったのか分からなくなるため。
+    /// 選んだ描画方法だけを表示する。ほかの描画方法が画面に残っていると、どれが余地を保ったのか分からなくなるため。
     private func apply() {
         generation += 1
         let mode = mode
@@ -322,7 +322,7 @@ final class HDRHeadroomLabViewController: UIViewController {
         Task { [weak self] in
             var source = mode == .contentsOfFile ? "UIImage(contentsOfFile:)" : "ImageIO（DecodeToHDR）"
             var shownFile = file
-            // 処理ごとに別のファイルに書く。切り替えを繰り返すと、前の処理の書き直しが今の処理のファイルを上書きするため。
+            // 処理ごとに別のファイルに書く。切り替えを繰り返すと、前の処理の書き出しが今の処理のファイルを上書きするため。
             let destination = FileManager.default.temporaryDirectory.appending(fileName: SafeFileName("hdr-headroom-\(UUID().uuidString).\(file.pathExtension)"))
             if removesLocation {
                 do {
@@ -406,7 +406,7 @@ final class HDRHeadroomLabViewController: UIViewController {
         return context.makeImage().flatMap { CGImageCreateCopyWithContentHeadroom(4, $0) }
     }
 
-    /// ISOのゲインマップ付きのHEIC。iPhoneのスクリーンショットと同じ持ち方にする。
+    /// ISOのゲインマップ付きのHEIC。iPhoneのスクリーンショットと同じ形式にする。
     private static func writeGainMapSample() -> URL? {
         guard let image = makeBandImage(width: 1200, height: 2400) else { return nil }
         let url = FileManager.default.temporaryDirectory.appending(fileName: SafeFileName("hdr-headroom-gainmap.heic"))

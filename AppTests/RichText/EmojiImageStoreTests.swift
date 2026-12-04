@@ -78,7 +78,7 @@ struct EmojiImageStoreTests {
         #expect(responses.fetchCount == 2)
     }
 
-    /// 静止画は、行の高さに合わせて描くので、横長でも高さを96pxにそろえて縮める。
+    /// 静止画は行の高さに合わせて描画するため、横長でも高さを96pxにそろえて縮小する。
     @Test(arguments: [(400, 100, 384, 96), (100, 400, 24, 96), (40, 20, 40, 20)])
     func stillImageIsShrunkToTheRowHeight(width: Int, height: Int, expectedWidth: Int, expectedHeight: Int) async throws {
         let format = UIGraphicsImageRendererFormat()
@@ -119,7 +119,7 @@ struct EmojiImageStoreTests {
         #expect(reads.withLock { $0 } == [limited, fresh])
     }
 
-    /// 行に描いたときの読み込みは自動の通信として送り、止められている間は送らない。使う人が見に行った操作は、使う人の通信として送る。
+    /// 表示時の読み込みは自動リクエストとして送り、レート制限中は送らない。ユーザーが開いた操作はユーザー操作のリクエストとして送る。
     @Test func loadsAreSentWithTheirOrigin() async throws {
         let origins = Mutex<[RequestPurpose?]>([])
         let png = try #require(UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { _ in }.pngData())
@@ -136,8 +136,8 @@ struct EmojiImageStoreTests {
         #expect(origins.withLock { $0 } == [.display, .action])
     }
 
-    /// 裏に回っても読んだ静止画を捨てない。捨てると、行を再描画するたびに画面に出ている絵文字を空けた場所で描いて再読み込みするため。
-    /// Macではウィンドウが見えたまま録画のツールなどにフォーカスが移っても裏に回った扱いになる。
+    /// バックグラウンドに移行しても読み込んだ静止画を破棄しない。破棄すると、行を再描画するたびに画面に出ている絵文字を空けた場所で描画して再読み込みするため。
+    /// Macではウィンドウが見えたまま録画ツールなどにフォーカスが移ってもバックグラウンド状態の扱いになる。
     @Test func stillImagesSurviveEnteringTheBackground() async throws {
         let urls = (0..<3).map { URL(filePath: "/").appending(path: "emoji\($0).png") }
         let reads = Mutex(0)
@@ -151,13 +151,13 @@ struct EmojiImageStoreTests {
         try await waitUntil { urls.allSatisfy { store.image(for: $0) != nil } }
         whileInBackground {
             for url in urls {
-                #expect(store.image(for: url) != nil, "裏に回ったときに静止画を捨てました")
+                #expect(store.image(for: url) != nil, "バックグラウンド移行時に静止画を破棄しました")
             }
             #expect(reads.withLock { $0 } == 3)
         }
     }
 
-    /// 動く絵文字も、裏に回っても読んだアニメーションを捨てない。読み終えてから行を再描画して層がつかむまでの間に捨てると、再描画で再読み込みし、読み終えるとまた捨てられるため。
+    /// アニメーションする絵文字も、バックグラウンドに移行しても読み込んだアニメーションを破棄しない。読み終えてから行を再描画してレイヤーが参照するまでの間に破棄すると、再描画で再読み込みし、読み終えるとまた破棄されるため。
     @Test func animationsSurviveEnteringTheBackground() async throws {
         let urls = (0..<3).map { URL(filePath: "/").appending(path: "emoji\($0).gif") }
         let reads = Mutex(0)
@@ -171,13 +171,13 @@ struct EmojiImageStoreTests {
         try await waitUntil { urls.allSatisfy { store.hasFinishedLoadingAnimation(for: $0) } }
         whileInBackground {
             for url in urls {
-                #expect(store.animation(for: url) != nil, "裏に回ったときにアニメーションを捨てました")
+                #expect(store.animation(for: url) != nil, "バックグラウンド移行時にアニメーションを破棄しました")
             }
             #expect(reads.withLock { $0 } == 3)
         }
     }
 
-    /// 2コマのGIF。
+    /// 2フレームのGIF。
     private static func gif() throws -> Data {
         let data = NSMutableData()
         let destination = try #require(CGImageDestinationCreateWithData(data, UTType.gif.identifier as CFString, 2, nil))

@@ -1,9 +1,9 @@
-/// 画面ごとに変わる文言。
+/// タイムライン画面ごとの文言。
 public struct TimelineTexts: Sendable {
     /// 違和感レポートの状態ダンプに使う名前。
     public let dumpName: String
     public let title: String
-    /// 題の下に添える文字。ストリーミングの切断を知らせるときは、その前に並べる。
+    /// タイトルの下に表示するサブタイトル。ストリーミング切断を通知するときは、その前に並べる。
     public var subtitle: String?
     /// 1件もないとき。
     public let empty: String
@@ -11,9 +11,9 @@ public struct TimelineTexts: Sendable {
     public let emptyDetail: String?
     /// これより古いものがないとき。
     public let reachedEnd: String
-    /// サーバーから届いたが、読めなかった要素の行。
+    /// サーバーから受信したがデコードできなかった要素の行。
     public let unreadable: String
-    /// サーバーがこのタイムラインを読ませないとき（docs/tabs.md）。
+    /// サーバーがこのタイムラインの取得を許可していないとき（docs/tabs.md）。
     public let unavailable: String
 
     public init(dumpName: String, title: String, subtitle: String? = nil, empty: String, emptyDetail: String? = nil, reachedEnd: String, unreadable: String, unavailable: String = "このサーバーではこのタイムラインを読めません") {
@@ -40,21 +40,21 @@ public struct TimelineTexts: Sendable {
     public static func hashtag(name: String) -> TimelineTexts {
         TimelineTexts(dumpName: "hashtag", title: "#\(name)", empty: "投稿がありません", reachedEnd: "これより前の投稿はありません", unreadable: "表示できない投稿")
     }
-    /// `acct`のユーザーの、ハッシュタグの付いた投稿。題に入り切るよう、ハンドルは題の下に出す。
+    /// `acct`のユーザーの、ハッシュタグの付いた投稿。タイトルに収まるよう、ハンドルはタイトルの下に出す。
     public static func accountHashtag(name: String, acct: String) -> TimelineTexts {
         TimelineTexts(dumpName: "accountHashtag", title: "#\(name)", subtitle: "@\(acct)", empty: "投稿がありません", reachedEnd: "これより前の投稿はありません", unreadable: "表示できない投稿")
     }
     public static let followedTags = TimelineTexts(dumpName: "followedTags", title: "フォロー中のハッシュタグ", empty: "フォローしているハッシュタグはありません", reachedEnd: "", unreadable: "表示できないハッシュタグ")
     public static let notificationRequests = TimelineTexts(dumpName: "notificationRequests", title: "保留中の通知", empty: "保留中の通知はありません", reachedEnd: "", unreadable: "表示できないアカウント")
-    /// 保留中の通知の1人分の、その人からの通知。
+    /// 保留中の通知で選択した1人分の通知一覧。
     public static func accountNotifications(name: String) -> TimelineTexts {
         TimelineTexts(dumpName: "accountNotifications", title: "\(name)からの通知", empty: "通知はありません", reachedEnd: "これより前の通知はありません", unreadable: "表示できない通知")
     }
-    /// 検索の画面と、検索の結果。3つの種類を並べる画面は、打っている途中の候補も並べるので、語を渡さない。1つの種類だけの画面では、題に種類を、題の下に探した語を出す。
+    /// 検索画面と検索結果。3種類をまとめて表示する画面では入力途中の候補も並べるため検索語を渡さない。1種類のみの画面ではタイトルにカテゴリ名、サブタイトルに検索語を表示する。
     public static func search(_ scope: SearchModel.Scope, query: String) -> TimelineTexts {
         switch scope {
         case .all:
-            // 0件の種類は見出しごと出さないため、投稿が0件のときに、全文検索のないサーバーでは投稿を探せないことをここで伝える。
+            // 0件のカテゴリは見出しごと非表示にするため、投稿が0件のときに全文検索非対応サーバーでは投稿を検索できないことをここで伝える。
             TimelineTexts(dumpName: "search", title: "検索", empty: "見つかりませんでした", emptyDetail: "投稿は全文検索に対応したサーバーでだけ探せます。", reachedEnd: "", unreadable: "表示できない投稿")
         case .only(let category):
             TimelineTexts(dumpName: "search", title: category.title, subtitle: query, empty: "見つかりませんでした", reachedEnd: "", unreadable: "表示できない投稿")
@@ -63,7 +63,7 @@ public struct TimelineTexts: Sendable {
     public static let notifications = TimelineTexts(dumpName: "notifications", title: "通知", empty: "通知はありません", reachedEnd: "これより前の通知はありません", unreadable: "表示できない通知")
     public static let profile = TimelineTexts(dumpName: "profile", title: "", empty: "投稿がありません", reachedEnd: "これより前の投稿はありません", unreadable: "表示できない投稿")
     public static let thread = TimelineTexts(dumpName: "thread", title: "スレッド", empty: "投稿がありません", reachedEnd: "", unreadable: "表示できない投稿")
-    /// 絵文字の名前を題に入れる形。カスタム絵文字のショートコードは`:`で囲む。
+    /// 絵文字の名前をタイトルに入れる形式。カスタム絵文字のショートコードは`:`で囲む。
     private static func reactionTitle(_ name: String) -> String {
         ReactionEmoji(name: name).isCustom ? ":\(name):" : name
     }

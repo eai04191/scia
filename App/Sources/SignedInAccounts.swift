@@ -2,8 +2,8 @@ import Foundation
 import SciaCore
 
 /// ログインしているアカウントごとの、ウィンドウをまたいで共有するコンポーネント。アプリに1つ置き、使われたアカウントの分だけ作る。決まりはdocs/other-accounts.mdにある。
-/// ログアウトしたアカウントと、ログインし直してトークンが変わったアカウントの部品は、ログインしているアカウントの変化を購読して閉じる。
-/// ここで作るクライアントは、そのアカウントのウィンドウのセッションとは別に作るため、レート制限の門や使えない機能の記録は共有しない。
+/// ログアウトしたアカウントと、ログインし直してトークンが変わったアカウントのオブジェクトは、ログインしているアカウントの変化を購読して閉じる。
+/// ここで作るクライアントは、そのアカウントのウィンドウのセッションとは別に作るため、レート制限のGateや使えない機能の記録は共有しない。
 @MainActor
 final class SignedInAccounts {
     private let settings: AppSettings
@@ -23,9 +23,9 @@ final class SignedInAccounts {
         self.makeClient = makeClient
     }
 
-    /// `credential`の部品。なければ作る。ログインし直してトークンが変わっていれば、前の部品を閉じて作り直す。
-    /// ログアウトしたか、ログインし直す前の`credential`（開いたままのメニューが持っていたものなど）には、キャッシュせずに使い捨ての部品を返す。
-    /// キャッシュすると、ログインしているアカウントの部品を古いトークンのもので置き換えてしまうため。
+    /// `credential`に対応するインスタンス（`SignedInAccount`）。なければ作る。ログインし直してトークンが変わっていれば、前のインスタンスを閉じて作り直す。
+    /// ログアウトしたか、ログインし直す前の`credential`（開いたままのメニューが持っていたものなど）には、キャッシュせずに使い捨てのインスタンスを返す。
+    /// キャッシュすると、ログインしているアカウントのインスタンスを古いトークンのもので置き換えてしまうため。
     func account(_ credential: Credential) -> SignedInAccount {
         observeRegistry()
         if let account = accounts[credential.id], account.credential == credential { return account }
@@ -36,7 +36,7 @@ final class SignedInAccounts {
         return account
     }
 
-    /// 作ってある部品のうち、`credentials`にないものと、トークンが変わったものを閉じる。
+    /// 生成済みのインスタンスのうち、`credentials`にないものと、トークンが変わったものを閉じる。
     private func keep(_ credentials: [Credential]) {
         for (id, account) in accounts where !credentials.contains(account.credential) {
             account.tasks.close()
@@ -61,19 +61,19 @@ final class SignedInAccounts {
     }
 }
 
-/// ログインしているアカウント1つの、ウィンドウをまたいで共有するコンポーネント。ログアウトするか、ログインし直してトークンが変わるまで持つ。
+/// ログインしているアカウント1つ分の、ウィンドウをまたいで共有するコンポーネント。ログアウトするか、ログインし直してトークンが変わるまで保持する。
 /// 「別のアカウントで」で見つけた投稿や人、ハッシュタグの状態、投稿欄の上限と既定値を、どのウィンドウからも同じものとして読む。
 @MainActor
 final class SignedInAccount {
     let credential: Credential
-    /// このアカウントの部品が始める処理の持ち主。ログアウトで閉じる。
+    /// このアカウントのオブジェクトが開始するタスクの所有者。ログアウトで閉じる。
     let tasks: TaskScope
     let client: MastodonClient
     /// このアカウントで読んだ人を描く設定。ユーザーの表示の差し替えは端末に1つなので、どのウィンドウからも同じものを使う。
     let displaySettings: AppSettings
     let account: OtherAccount
     let hashtags: OtherAccountHashtags
-    /// このクライアントで読んだ人。表示のつなぎは弱く持つので、ここで持つ。
+    /// このクライアントで読んだアカウント。表示側からの参照は弱参照のため、ここで保持する。
     private let accounts: AccountCache
     private var configuration: InstanceConfiguration?
     private var preferences: ServerPreferences?
@@ -109,7 +109,7 @@ final class SignedInAccount {
         let client = client
         let needsConfiguration = configuration == nil
         let needsPreferences = preferences == nil
-        // 始めた読み込みは、このあとの代入を終えてから走るので、走り終えたときに自分で除ける。
+        // 開始した読み込みは、このあとの代入を終えてから走るため、完了時に自分でクリアできる。
         let load = tasks.run(.action) { [weak self] in
             async let fetchedConfiguration = needsConfiguration ? try? client.instanceConfiguration() : nil
             async let fetchedPreferences = needsPreferences ? try? client.preferences() : nil

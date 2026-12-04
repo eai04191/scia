@@ -64,7 +64,7 @@ struct PostActionBarTests {
 
     private func harness() throws -> (harness: TimelineHarness, statuses: [Status]) {
         let harness = try TimelineHarness()
-        // アクションバーの開閉を確かめるため、いつも出す設定を外す。
+        // アクションバーの開閉を確認するため、常時表示の設定を外す。
         harness.settings.removeFromLayout(.actionBar)
         let statuses = StatusFactory.make(count: 30, startingAt: 1_000)
         harness.setStatuses(statuses)
@@ -80,7 +80,7 @@ struct PostActionBarTests {
         view.layer.animationKeys()?.contains { $0.hasPrefix("rowShift") } == true
     }
 
-    /// いつも出す設定でなければどの投稿にも出さず、いつも出す設定にすると、タイムラインの投稿に出す。
+    /// 常時表示設定でなければどの投稿にも表示せず、常時表示設定にするとタイムラインの投稿に表示する。
     @Test func showsOnlyWhenTurnedOnOrOpened() throws {
         let (harness, statuses) = try harness()
         defer { harness.tearDown() }
@@ -105,7 +105,7 @@ struct PostActionBarTests {
         #expect(bar(in: harness, of: statuses[11].id) != nil)
     }
 
-    /// 開くと、選択した投稿の位置を保って投稿が伸び、下のアイテムを元の位置から動かしてつなぐ。上のアイテムは動かさない。
+    /// 開くと、選択した投稿の位置を保ったまま投稿の高さが伸び、下のアイテムを元の位置からアニメーションさせてつなぐ。上のアイテムは動かさない。
     @Test func openingKeepsRowAndShiftsRowsBelow() throws {
         let (harness, statuses) = try harness()
         defer { harness.tearDown() }
@@ -117,14 +117,14 @@ struct PostActionBarTests {
 
         #expect(bar(in: harness, of: statuses[10].id) != nil)
         #expect(try #require(harness.visibleCell(of: id)?.bounds.height) > height)
-        // 位置を当て直す計算で、浮動小数の誤差だけずれる。
+        // 位置を再計算する際の浮動小数点の誤差だけずれる。
         #expect(abs(try #require(harness.windowMinY(of: id)) - y) < 0.01)
         #expect(try hasRowShift(#require(harness.visibleCell(of: .status(statuses[11].id)))), "下のアイテムを動かしていません")
         #expect(try !hasRowShift(#require(harness.visibleCell(of: .status(statuses[9].id)))), "上のアイテムを動かしました")
     }
 
-    /// メニューを出している間も、閉じるアニメーションの途中も、開いたらすぐ出し、下のアイテムを動かしてつなぐ。
-    /// 閉じ終えるまで再描画を待つと、閉じた直後に開いたアクションバーが、閉じ終えたコマに動かずに出る。
+    /// メニューを表示している間も、閉じるアニメーションの途中も、開いたらすぐ表示し、下のアイテムをアニメーションさせてつなぐ。
+    /// 閉じ終えるまで再描画を待つと、閉じた直後に開いたアクションバーが、閉じ終えたフレームにアニメーションなしで出てしまう。
     @Test func openingWhileMenuIsShownShiftsRowsBelow() throws {
         let (harness, statuses) = try harness()
         defer { harness.tearDown() }
@@ -138,8 +138,8 @@ struct PostActionBarTests {
         #expect(try hasRowShift(#require(harness.visibleCell(of: .status(statuses[11].id)))), "下のアイテムを動かしていません")
     }
 
-    /// 開くと、アクションバーを上の端から切り抜いて現す。開く前の投稿の下の余白はアクションバーに重なるので、投稿の切り抜きだけでは、重なった部分が最初のコマで見える。
-    /// 投稿全体の切り抜きは開く前の中身の下の端から広げ、開く前から見えていた中身（短い投稿のアバターなど）を隠さない。
+    /// 開くと、アクションバーを上端からクリップして表示する。開く前の投稿の下余白はアクションバーに重なるため、投稿全体のクリップだけでは、重なった部分が最初のフレームで見えてしまう。
+    /// 投稿全体のクリップは開く前のコンテンツ下端から広げ、開く前から見えていたコンテンツ（短い投稿のアバターなど）を隠さない。
     @Test func openingRevealsActionBarFromItsTop() throws {
         let (harness, statuses) = try harness()
         defer { harness.tearDown() }
@@ -157,7 +157,7 @@ struct PostActionBarTests {
         #expect(abs((grow.fromValue as? CGFloat ?? 0) - contentBottom) < 0.01)
     }
 
-    /// 表示領域の外へ出た行のスナップショットのうち、外へ送っている途中のもの。
+    /// 表示領域の外へ押し出された行のスナップショットのうち、画面外へアニメーション中のもの。
     private func leavingSnapshots(in harness: TimelineHarness) -> [UIView] {
         harness.collectionView.subviews.filter { $0.layer.animation(forKey: "rowShiftEnd") != nil }
     }
@@ -183,7 +183,7 @@ struct PostActionBarTests {
         let target = try #require(posts.dropLast().last?.id)
         let id = TimelineViewController.ItemID.status(target)
         #expect(statuses.contains { $0.id == target })
-        // スナップショットは、画面に描いたあとの中身から作るので、描いておく。
+        // スナップショットは画面に描画した後の内容から作るため、先に描画を確定させておく。
         CATransaction.flush()
 
         harness.viewController.toggleActionBar(for: id)
@@ -199,9 +199,9 @@ struct PostActionBarTests {
     @Test func closingNearTopSendsOutRisingItems() throws {
         let (harness, statuses) = try harness()
         defer { harness.tearDown() }
-        // 縮む長さを、下のアイテムの高さより大きくする。
+        // 縮小する高さを、下のアイテムの高さより大きくする。
         harness.settings.setValue(100, for: AppearanceCatalog.actionBarPadding)
-        // すぐ下の投稿が縮む長さより低い投稿を選ぶ。
+        // すぐ下の投稿が縮小分より低い投稿を選ぶ。
         let index = try #require((5..<25).first { index in
             try? harness.scroll(to: .status(statuses[index].id), at: .centeredVertically)
             return (harness.visibleCell(of: .status(statuses[index + 1].id))?.bounds.height ?? .infinity) < 100
@@ -212,7 +212,7 @@ struct PostActionBarTests {
         let visibleTop = harness.collectionView.convert(harness.collectionView.bounds, to: nil).minY + harness.collectionView.adjustedContentInset.top
         harness.collectionView.contentOffset.y += opened.convert(opened.bounds, to: nil).maxY - (visibleTop + 5)
         harness.collectionView.layoutIfNeeded()
-        // スナップショットは、画面に描いたあとの中身から作るので、描いておく。
+        // スナップショットは画面に描画した後の内容から作るため、先に描画を確定させておく。
         CATransaction.flush()
 
         harness.viewController.toggleActionBar(for: id)
@@ -228,13 +228,13 @@ struct PostActionBarTests {
         let first = TimelineViewController.ItemID.status(statuses[10].id)
         let second = TimelineViewController.ItemID.status(statuses[12].id)
 
-        // ハプティクスは、返した時間が過ぎて動きが着いたときに鳴らす。
-        #expect(harness.viewController.toggleActionBar(for: first) == harness.tuning.value(of: TuningCatalog.actionBarDrawerDuration), "動きが着くまでの時間を返していません")
+        // ハプティクスは、返した時間が経過してアニメーションが完了したときに鳴らす。
+        #expect(harness.viewController.toggleActionBar(for: first) == harness.tuning.value(of: TuningCatalog.actionBarDrawerDuration), "アニメーション完了までの時間を返していません")
         harness.viewController.toggleActionBar(for: second)
         #expect(bar(in: harness, of: statuses[10].id) == nil)
         #expect(bar(in: harness, of: statuses[12].id) != nil)
 
-        #expect(harness.viewController.toggleActionBar(for: second) == harness.tuning.value(of: TuningCatalog.actionBarDrawerDuration), "閉じる動きが着くまでの時間を返していません")
+        #expect(harness.viewController.toggleActionBar(for: second) == harness.tuning.value(of: TuningCatalog.actionBarDrawerDuration), "閉じるアニメーション完了までの時間を返していません")
         #expect(bar(in: harness, of: statuses[12].id) == nil)
         #expect(harness.viewController.openActionBarItemID == nil)
     }
@@ -253,7 +253,7 @@ struct PostActionBarTests {
         #expect(abs(try #require(harness.windowMinY(of: pressed)) - y) < 0.01)
     }
 
-    /// いつも出す設定では、開く操作は何もせず、開閉しなかったことを返す。返した値で、タップのハプティクスを鳴らすかを決める。
+    /// 常時表示設定では開閉操作は何も行わず、開閉しなかったことを返す。返り値でタップ時のハプティクスを鳴らすか判定する。
     @Test func toggleDoesNothingWhenAlwaysShown() throws {
         let (harness, statuses) = try harness()
         defer { harness.tearDown() }
@@ -262,7 +262,7 @@ struct PostActionBarTests {
         #expect(harness.viewController.openActionBarItemID == nil)
     }
 
-    /// 開閉の時間が0で動かさないときは、待たずにハプティクスを鳴らせるよう、0を返す。
+    /// 開閉アニメーション時間が0のときは、待たずにハプティクスを鳴らせるよう0を返す。
     @Test func toggleWithoutMotionReturnsZero() throws {
         let (harness, statuses) = try harness()
         defer { harness.tearDown() }
@@ -271,7 +271,7 @@ struct PostActionBarTests {
         #expect(harness.viewController.toggleActionBar(for: .status(statuses[10].id)) == 0)
     }
 
-    /// スレッドの中心の投稿ですべての部品を見せる設定では、その投稿にはいつも出ているので、開く操作は何もせず、ほかの投稿のアクションバーも閉じない。
+    /// スレッドの中心の投稿ですべての部品を表示する設定では、その投稿には常に表示されているため、開閉操作は何もせず他の投稿のアクションバーも閉じない。
     @Test func toggleDoesNothingOnThreadFocusRevealingAllParts() throws {
         let (harness, statuses) = try harness()
         defer { harness.tearDown() }
@@ -326,7 +326,7 @@ struct PostActionBarTests {
         return (harness, statuses)
     }
 
-    /// 並びを変えたら、出している投稿のボタンも変わる。
+    /// レイアウトの並びを変えたら、表示中の投稿のボタンも更新される。
     @Test func redrawsWhenLayoutChanges() async throws {
         let (harness, statuses) = try harness()
         defer { harness.tearDown() }
@@ -341,7 +341,7 @@ struct PostActionBarTests {
         try await waitUntil { buttons(in: harness, of: statuses[10].id).map(\.item) == [.menu] }
     }
 
-    /// カスタム絵文字のある投稿では、「カスタム絵文字」のボタンを有効な色で描く。選択したときと同じく、絵文字のメニューを組めるため。
+    /// カスタム絵文字がある投稿では、「カスタム絵文字」ボタンを有効状態の色で描画する。選択時と同様に絵文字メニューを構築できるため。
     @Test func customEmojiButtonIsAvailableWhenPostHasEmoji() throws {
         let url = try #require(URL(string: "https://example.social/emoji/blob.png"))
         let emoji = CustomEmoji(shortcode: "blob", url: url, staticUrl: url)
@@ -352,14 +352,14 @@ struct PostActionBarTests {
         #expect(buttons(in: harness, of: statuses[10].id).map(\.isAvailable) == [true])
     }
 
-    /// 本文を選べる投稿では、初めて組むときから「テキストを選択」のボタンを有効な色で描く。
+    /// 本文を選択できる投稿では、初回の構成時から「テキストを選択」ボタンを有効状態の色で描画する。
     @Test func selectTextButtonIsAvailableOnFirstConfiguration() throws {
         let (harness, statuses) = try harness(replacing: 10, with: { $0 }, items: [.status(.selectText)])
         defer { harness.tearDown() }
         #expect(buttons(in: harness, of: statuses[10].id).map(\.isAvailable) == [true])
     }
 
-    /// 投稿のメニューの1段目の項目の名前。グループは開いて並べる。
+    /// 投稿メニューの第1階層の項目名。グループは展開して並べる。
     private func menuTitles(in harness: TimelineHarness, of status: Status, groups: MenuLayout<StatusMenuItem>.Groups? = nil) -> [String] {
         let root = harness.viewController.statusMenu(for: .status(status), id: .status(status.id), groups: groups)?.root
         return (root?.flattenedChildren ?? []).map(\.title)
@@ -407,7 +407,7 @@ struct PostActionBarTests {
         #expect(titles.contains("ブーストした人"))
     }
 
-    /// アクションバーのボタンを有効にするかを決めるときは、ハッシュタグの状態を再読み込みしない。メニューを開かなくても、スクロールで投稿を組むたびに通信するため。ボタンを選択してメニューを開いたときは再読み込みする。
+    /// アクションバーのボタンを有効にするか判定するときは、ハッシュタグの状態を再読み込みしない。メニューを開かなくても、スクロールで投稿を構成するたびに通信が発生するため。ボタンを選択してメニューを開いたときに再読み込みする。
     @Test func actionBarDoesNotRefreshHashtagsUntilMenuOpens() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -434,7 +434,7 @@ struct PostActionBarTests {
         #expect(refreshes > 0)
     }
 
-    /// アクションバーを閉じている投稿のメニューには、アクションバーに並べた項目も出す。開くと除く。
+    /// アクションバーが閉じている投稿のメニューにはアクションバーに並べる項目も含め、開くとメニューから除外する。
     @Test func menuKeepsActionBarItemsWhileClosed() throws {
         let (harness, statuses) = try harness()
         defer { harness.tearDown() }
@@ -443,7 +443,7 @@ struct PostActionBarTests {
         #expect(!menuTitles(in: harness, of: statuses[10]).contains("返信"))
     }
 
-    /// アクションバーを出している投稿の中の、引用のカードのメニューからは除かない。アクションバーは引用元への操作ではないため。
+    /// アクションバーを表示している投稿内にある引用カードのメニューからは項目を除外しない。アクションバーは引用元に対する操作ではないため。
     @Test func quotedPostMenuKeepsActionBarItems() throws {
         let (harness, statuses) = try harness(replacing: 10, with: { $0 }, items: [.status(.reply), .menu])
         defer { harness.tearDown() }
@@ -481,7 +481,7 @@ struct PostActionBarTests {
         #expect(harness.viewController.openActionBarItemID == .notification(mention.id))
     }
 
-    /// ほかのメニューの中から開く投稿のメニュー（並びを渡して組むもの）からは、除かない。
+    /// サブメニューとして開く投稿メニュー（レイアウトグループを指定して構築するもの）からは項目を除外しない。
     @Test func submenuKeepsActionBarItems() throws {
         let (harness, statuses) = try harness(replacing: 10, with: { $0 }, items: [.status(.reply), .menu])
         defer { harness.tearDown() }
@@ -502,14 +502,14 @@ struct PostActionBarTests {
         #expect(opened.wrapsBelowAvatar)
     }
 
-    /// 閉じると、縮む前のスナップショットを投稿に重ねて下から縮め、下のアイテムを元の位置から動かしてつなぐ。
+    /// 閉じると、縮小前のスナップショットを投稿に重ねて下端から縮小し、下のアイテムを元の位置からアニメーションさせてつなぐ。
     @Test func closingConcealsActionBarFromBelow() throws {
         let (harness, statuses) = try harness()
         defer { harness.tearDown() }
         let id = TimelineViewController.ItemID.status(statuses[10].id)
         harness.viewController.toggleActionBar(for: id)
         let cell = try #require(harness.visibleCell(of: id) as? TimelineCell)
-        // 閉じる前のスナップショットは、画面に描いたあとの中身から作るので、開いた中身を描いておく。
+        // 閉じる前のスナップショットは画面描画後の内容から作るため、開いた状態を先に描画しておく。
         CATransaction.flush()
 
         harness.viewController.toggleActionBar(for: id)
@@ -533,12 +533,12 @@ struct PostActionBarTests {
         return (harness, content, button)
     }
 
-    /// `content`の座標で、ボタンの中央の列の高さ`y`を選択すると受けるビュー。
+    /// `content`の座標系で、ボタン中央の列の高さ`y`をヒットテストしたときに返されるビュー。
     private func hit(_ content: PostContentView, button: PostActionBarButtonView, y: CGFloat) -> UIView? {
         content.hitTest(CGPoint(x: button.convert(button.bounds, to: content).midX, y: y), with: nil)
     }
 
-    /// バーの上の本文とのあいだと、下の「下の余白」もヒット領域に入る。本文の枠とアイテムの外はヒット領域に入らない。
+    /// バーの上の本文との間や、下の「下の余白」もヒット領域に含まれる。本文のフレーム内やアイテムの外側はヒット領域に入らない。
     @Test func blankAroundBarReachesButton() throws {
         let (harness, content, button) = try laidOutBar(spacing: 8, bottom: 15)
         defer { harness.tearDown() }
@@ -552,7 +552,7 @@ struct PostActionBarTests {
         #expect(button.point(inside: button.convert(CGPoint(x: frame.midX, y: frame.midY + 21), from: content), with: nil), "指を離す位置をボタンの外と扱うと、タップしたことになりません")
     }
 
-    /// アクションバーを本文より上に間隔なしで置いても、ヒット領域を本文に重ねない。リンクのない本文は何も受けないので、重ねると本文を選択してボタンが受けてしまう。
+    /// アクションバーを本文より上に間隔なしで配置しても、ヒット領域を本文に重ねない。リンクのない本文はタッチを受けないため、重ねると本文の選択でボタンが反応してしまう。
     @Test func hitSpaceStopsAtNeighbouringParts() {
         let bar = CGRect(x: 0, y: 100, width: 300, height: 20)
         let body = CGRect(x: 0, y: 120, width: 300, height: 200)
@@ -564,7 +564,7 @@ struct PostActionBarTests {
         #expect(PostContentView.hitSpace(around: bar, among: [beside], in: CGRect(x: 0, y: 0, width: 350, height: 400)) == .init(above: 100, below: 280))
     }
 
-    /// ボタンの上で指を止めてから動かしても、スクロールに切り替わる。ヒット領域を空きまで広げたので、切り替わらないと、空きから始めたスクロールが効かない。
+    /// ボタン上で指を止めてから動かしてもスクロールに切り替わる。ヒット領域を余白まで広げているため、切り替わらないと余白から始めたスクロールが効かなくなる。
     @Test func draggingFromButtonScrolls() throws {
         let (harness, _, button) = try laidOutBar(spacing: 8, bottom: 15)
         defer { harness.tearDown() }
@@ -612,7 +612,7 @@ struct PostActionBarTests {
         #expect(content.hitTest(CGPoint(x: frame.minX - reach - 1, y: frame.midY), with: nil) !== first)
     }
 
-    /// 等分した枠は、浮動小数の誤差だけ離れることがある。その境目の点も、ボタンが受ける。
+    /// 等分したフレームは、浮動小数点の誤差だけわずかに離れることがある。その境界の点もボタンが受ける。
     @Test func boundaryBetweenButtonsReachesButton() {
         let items = StatusMenuItem.allCases.prefix(5)
         let buttons = items.map { PostActionBarButton(item: .status($0), title: "", symbolName: "star", count: nil, isOn: false, tint: .none, isAvailable: true) }
@@ -628,7 +628,7 @@ struct PostActionBarTests {
         }
     }
 
-    /// ボタンが多くて狭いときは、広げる長さを、アイコンの左右の空きの半分で止める。止めないと、アイコンの右がほとんど右隣のボタンのものになる。
+    /// ボタンが多くて幅が狭いときは、拡張するヒット領域をアイコン左右の余白の半分までにとどめる。そうしないと、アイコンの右側がほぼ右隣のボタンの領域になってしまう。
     @Test func reachStopsAtHalfOfBlankBesideIcon() throws {
         let items = PostActionBarItem.allCases.prefix(10)
         let buttons = items.map { PostActionBarButton(item: $0, title: "", symbolName: "star", count: nil, isOn: false, tint: .none, isAvailable: true) }
@@ -647,7 +647,7 @@ struct PostActionBarTests {
         #expect(bar.hitTest(CGPoint(x: icon.maxX + blank / 2 - 0.5, y: 13), with: nil) === shown[1])
     }
 
-    /// 「外観」の「投稿」のプレビューの見本のボタンは、選択しても何もしない。
+    /// 「外観」の「投稿」のプレビューサンプル上のボタンは、選択しても何もしない。
     @Test func previewButtonsDoNothing() throws {
         let configuration = PostContentConfiguration.withActionBarPress()
         #expect(TimelineViewController.keepingPreviewActions(configuration).onActionBarPress == nil)
@@ -725,7 +725,7 @@ struct PostActionBarCountFitTests {
         return view
     }
 
-    /// 文字を小さくしても入らないボタンでは、切れた数を見せないよう、件数を出さない。読み上げでは件数を読む。
+    /// フォントを縮小しても収まらないボタンでは、途切れた数字を見せないよう件数を表示しない。VoiceOverでは件数を読み上げる。
     @Test func hidesCountsThatDoNotFit() {
         let items: [PostActionBarItem] = [.status(.reply), .status(.reblog), .status(.favourite), .status(.bookmark), .status(.quote), .status(.share), .status(.copyLink), .menu]
         let view = bar(width: 300, items: items)

@@ -124,7 +124,7 @@ final class LinkTitleEffects {
         }
     }
 
-    /// 流れているきらめきを、`occurrence`の場所へ移す。作り直すと、流れている途中の光が1コマで消えて左端から流れ直すため、
+    /// 流れているきらめきを、`occurrence`の場所へ移す。作り直すと、流れている途中の光が1フレームで消えて左端から流れ直すため、
     /// 行ごとの大きさが変わらなければ（URLの後ろや前に打ったとき）、同じビューを置き直す。
     /// 折り返しが変わって大きさが合わないときは、作り直したものをフェードインさせ、前のものを薄くして消す。
     private func movedShimmers(_ views: [ShimmerView], to occurrence: LinkOccurrence) -> [ShimmerView] {
@@ -218,7 +218,7 @@ final class LinkTitleEffects {
         let tail = replacement.urlRange.upperBound ..< replacement.urlRange.upperBound + tailLength
         let newTailLines = lines(of: tail)
         let titleRects = rects(for: replacement.titleRange)
-        // 先にURLと後ろの文を透明にしてからタイトルを描く。タイトルの行の枠に、すぐ下の行の文字の頭が入り込み、フェードインするタイトルの下に跡が見えたため。
+        // 先にURLと後ろの文を透明にしてからタイトルを描く。タイトルの行の枠に、すぐ下の行の文字の上端が入り込み、フェードインするタイトルの下に跡が見えたため。
         // タイトルは画面から描き取らず、文字の配置から描く。画面は欄が伸びる途中なので、描き取ると伸びる前の高さで切れたため。
         let hiddenColor = hideText(in: replacement.urlRange.lowerBound ..< tail.upperBound)
         layOutText()
@@ -289,7 +289,7 @@ final class LinkTitleEffects {
     }
 
     /// 本文の`range`の文字を透明にし、元の色を返す。
-    /// TextKit 2の描くときだけ付ける属性（`addRenderingAttribute`）は、入力欄では描き方に効かなかったため、本文の文字色を変える。
+    /// TextKit 2の描くときだけ付ける属性（`addRenderingAttribute`）は、入力欄では描画に効かなかったため、本文の文字色を変える。
     /// 取り消しの記録には残さない。本文の文字色はどこも同じなので、戻すときは本文全体を元の色にする。
     private func hideText(in range: Range<Int>) -> UIColor? {
         guard let textView, range.upperBound <= textView.textStorage.length else { return nil }
@@ -333,7 +333,7 @@ final class LinkTitleEffects {
         return textView.selectionRects(for: textRange).map(\.rect).filter { $0.width > 0 && $0.height > 0 }
     }
 
-    /// 本文の`range`を行ごとに分けたもの。文字の範囲は`range`の頭から数える。
+    /// 本文の`range`を行ごとに分けたもの。文字の範囲は`range`の先頭から数える。
     /// 文字は、絵文字のようにUTF-16の2単位以上で1文字のものを途中で切らないよう、合成された文字の並びごとに測る。
     /// 改行のように枠のない文字では、行を区切る。
     private func lines(of range: Range<Int>) -> [Line] {
@@ -384,7 +384,7 @@ final class LinkTitleEffects {
 /// 測った範囲の1行。
 private struct Line {
     let rect: CGRect
-    /// この行の文字ごとの、範囲の頭から数えた位置（UTF-16）と枠。
+    /// この行の文字ごとの、範囲の先頭から数えた位置（UTF-16）と枠。
     let characterRects: [Int: CGRect]
     /// この行の最後の文字の後ろの位置。
     let end: Int
@@ -402,7 +402,7 @@ private struct Line {
     }
 }
 
-/// 入力欄の見えている範囲を描き取った絵。重ねたビューを隠して描く。
+/// 入力欄の見えている範囲をキャプチャした画像。重ねたビューを隠して描く。
 @MainActor
 private struct Picture {
     let image: UIImage
@@ -413,8 +413,8 @@ private struct Picture {
         guard textView.bounds.width > 0, textView.bounds.height > 0 else { return nil }
         overlays.forEach { $0.isHidden = true }
         defer { overlays.forEach { $0.isHidden = false } }
-        // `drawHierarchy`は、描く前に画面を更新し直し、そのときの入力欄を渡した枠に合わせて縮めて描く。
-        // 置き換えた直後は、そこで欄が1行分伸び、伸びたあとの入力欄を伸びる前の高さに縮めて描いて、文字が縦につぶれた。
+        // `drawHierarchy`は、描く前に画面を更新し直し、そのときの入力欄を渡した枠に合わせて縮小して描く。
+        // 置き換えた直後は、そこで欄が1行分伸び、伸びたあとの入力欄を伸びる前の高さに縮小して描いて、文字が縦につぶれた。
         // 先に配置を済ませ、それでも描いている間に大きさが変わったら、新しい大きさで再描画する。
         textView.window?.layoutIfNeeded()
         var size = textView.bounds.size
@@ -433,7 +433,7 @@ private struct Picture {
         }
     }
 
-    /// 入力欄の文字の配置から、`rects`にかかる段落を描いた絵。画面に映っている途中の状態によらず、置き換えたあとの形で描く。
+    /// 入力欄の文字の配置から、`rects`にかかる段落を描画した画像。画面に映っている途中の状態によらず、置き換えたあとの形で描く。
     init?(textOf textView: UITextView, covering rects: [CGRect]) {
         guard let layoutManager = textView.textLayoutManager, textView.bounds.width > 0, textView.bounds.height > 0 else { return nil }
         let bounds = textView.bounds
@@ -460,7 +460,7 @@ private struct Picture {
     }
 }
 
-/// 描き取った絵の一部を見せるビュー。
+/// キャプチャした画像の一部を見せるビュー。
 private final class PictureView: UIView {
     init(image: UIImage, showing rect: CGRect, imageOrigin: CGPoint) {
         super.init(frame: rect)
@@ -468,7 +468,7 @@ private final class PictureView: UIView {
         clipsToBounds = true
         let imageView = UIImageView(image: image)
         imageView.frame = CGRect(origin: CGPoint(x: imageOrigin.x - rect.minX, y: imageOrigin.y - rect.minY), size: image.size)
-        // 枠を動かしたとき、中の絵も枠と一緒に動かす。
+        // 枠を動かしたとき、中の画像も枠と一緒に動かす。
         imageView.autoresizingMask = []
         addSubview(imageView)
     }

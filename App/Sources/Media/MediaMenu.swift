@@ -2,7 +2,7 @@ import SciaCore
 import UIKit
 
 /// サムネイルやリンクカードの画像を長押ししたときに、メディアのメニューを組む画面。
-/// どちらもボタンの中にあり、タイムラインの行のコンテキストメニューが届かないため、長押しされたビューが自分で受け、応答の連鎖をたどって見つけた画面に問い合わせる。
+/// どちらもボタンの中にあり、タイムラインの行のコンテキストメニューが届かないため、長押しされたビューが自分で受け、レスポンダチェーンをたどって見つけた画面に問い合わせる。
 /// 見つからない画面（編集履歴など）では、メニューを出さない。
 @MainActor
 protocol MediaMenuHost: AnyObject {
@@ -43,11 +43,11 @@ final class MediaMenuInteraction: NSObject, UIContextMenuInteractionDelegate {
     private let wholeImage: (@MainActor () -> UIImage?)?
     /// 持ち上げた画像をタップしたときに、タップしたときと同じくビューアで開く。
     private let open: @MainActor () -> Void
-    /// メニューを組む。並びがnilなら設定の並びで組む。nilなら、応答の連鎖で見つけた`MediaMenuHost`に問い合わせる（タイムラインの行の中のサムネイル）。
+    /// メニューを組み立てる。並びがnilなら設定の並びで組み立てる。クロージャ自体がnilなら、レスポンダチェーンで見つけた`MediaMenuHost`に問い合わせる（タイムラインの行の中のサムネイル）。
     private let menu: (@MainActor (MenuLayout<MediaMenuItem>.Groups?) -> BuiltMenu<MediaMenuCommand>?)?
     private var longPress: ObjectLongPress?
     /// 持ち上げた画像を、渡したピクセル数の長い辺で再読み込みする。読めなければnil。
-    /// サムネイルは表示の大きさに合わせて縮めて読んでいるため、画面の幅に引き伸ばすとぼやける。届いたらプレビューの中で差し替える。
+    /// サムネイルは表示サイズに合わせて縮小して読み込んでいるため、画面の幅に引き伸ばすとぼやける。届いたらプレビューの中で差し替える。
     private let sharperImage: (@MainActor (_ maxPixelSize: Int) async -> UIImage?)?
     /// 持ち上げ始めたときにtrue、メニューを閉じ終えたときにfalseで呼ぶ。UIKitは持ち上げる間、元の場所からビューを隠すため、
     /// その場所が抜けて見えないよう、隠すビューを出したり外したりする（プロフィールのヘッダー画像）。
@@ -161,7 +161,7 @@ final class MediaMenuInteraction: NSObject, UIContextMenuInteractionDelegate {
     }
 
     /// 画像の全体を描くプレビュー。画像を読み込む前や画面から外れていればnilにし、サムネイルをそのまま持ち上げる。
-    /// 表示しているサムネイルが小さくても、画面の幅に合わせて大きく見せる。縦に収まらなければ、UIKitが縦横比を保って縮める。
+    /// 表示しているサムネイルが小さくても、画面の幅に合わせて大きく見せる。縦に収まらなければ、UIKitが縦横比を保って縮小する。
     /// サムネイルの大きさを基準にすると、小さいサムネイルは小さく持ち上がり、UIKitがプレビューの角を決まった大きさで丸めるため、カプセルの形に見えた。
     /// 大きさを渡さないと、UIKitは使える高さいっぱいの入れ物を取り、画像の上下に見えない余白ができてメニューが離れるため、縦横比を伝える。
     private func wholeImagePreview() -> UIViewController? {
@@ -184,7 +184,7 @@ final class MediaMenuInteraction: NSObject, UIContextMenuInteractionDelegate {
         return controller
     }
 
-    /// 持ち上げた画像を再読み込みする、長い辺のピクセル数。渡した大きさが縦に収まらなければUIKitが縮めるため、画面に収まる大きさで計算し、
+    /// 持ち上げた画像を再読み込みする長辺のピクセル数。渡したサイズが縦に収まらなければUIKitが縮小するため、画面に収まるサイズで計算し、
     /// ビューアと同じ上限を超えない。渡した大きさのまま計算すると、縦に長い画像ほど、表示に要らない大きさで展開してしまう。
     static func sharperPixelSize(previewSize: CGSize, within bounds: CGSize, scale: CGFloat) -> Int {
         guard previewSize.width > 0, previewSize.height > 0, bounds.width > 0, bounds.height > 0 else { return 0 }

@@ -44,7 +44,7 @@ struct MediaThumbnailSelectionTests {
         #expect(request(attachment(), tile: CGSize(width: 160, height: 90), scale: 3)?.url == preview)
     }
 
-    /// 引き伸ばしてよい倍率までなら、プレビューで足りるとみなす。
+    /// 許容された拡大倍率以内であれば、プレビュー画像で十分とみなす。
     @Test func upscaleToleranceAcceptsASlightlySmallerPreview() {
         let tolerant = MediaThumbnailPolicy(enhancement: .enhancement(onExpensiveNetwork: true), upscaleTolerance: 1.6)
         #expect(request(attachment(), policy: tolerant)?.url == preview)
@@ -52,13 +52,13 @@ struct MediaThumbnailSelectionTests {
         #expect(request(attachment(), policy: strict)?.url == original)
     }
 
-    /// 低データモードなどで元の画像を読まないときは、足りなくてもプレビューを読む。
+    /// 低データモードなどでオリジナル画像の取得が許可されていない場合は、解像度が不足していてもプレビュー画像を取得する。
     @Test func readsPreviewWhenOriginalIsNotAllowed() {
         let policy = MediaThumbnailPolicy(enhancement: nil, upscaleTolerance: 1)
         #expect(request(attachment(), policy: policy)?.url == preview)
     }
 
-    /// 元の画像を読まない条件では、プレビュー画像がなくても元の画像へ切り替えない。
+    /// オリジナル画像の取得が許可されていない条件では、プレビュー画像がなくてもオリジナル画像へフォールバックしない。
     @Test func readsNothingWithoutPreviewWhenOriginalIsNotAllowed() {
         let noPreview = MediaAttachment(id: "1", type: .image, url: original, previewUrl: nil)
         let policy = MediaThumbnailPolicy(enhancement: nil, upscaleTolerance: 1)
@@ -66,12 +66,12 @@ struct MediaThumbnailSelectionTests {
         #expect(request(noPreview)?.url == original)
     }
 
-    /// プレビュー画像の大きさが分からないサーバーでは、足りるか分からないため元の画像を読む。
+    /// プレビュー画像のサイズを返さないサーバーでは、解像度が十分か判定できないためオリジナル画像を取得する。
     @Test func readsOriginalWhenPreviewSizeIsUnknown() {
         #expect(request(attachment(small: nil), tile: CGSize(width: 50, height: 50))?.url == original)
     }
 
-    /// 元の画像がプレビューと同じ大きさなら、再読み込みしても細かくならない。
+    /// オリジナル画像がプレビューと同じサイズなら、再取得しても高精細にならないためプレビューを使う。
     @Test func readsPreviewWhenOriginalIsNoLargerThanPreview() {
         #expect(request(attachment(original: (400, 300), small: (400, 300)))?.url == preview)
     }
@@ -98,7 +98,7 @@ struct MediaThumbnailSelectionTests {
         )
     }
 
-    /// 動画から作ったプレビューでは足りなければ、元の動画の先頭から最初のフレームを作る。作れなければプレビューを読む。
+    /// 動画から自動生成されたプレビューで解像度が足りない場合は、元動画の先頭から最初のフレームを生成し、生成できなければプレビューを使う。
     @Test func videoAndGifReadTheFirstFrameWhenThePreviewIsTooSmall() throws {
         for type in [MediaAttachment.Kind.video, .gifv] {
             let attachment = video(type)
@@ -108,12 +108,12 @@ struct MediaThumbnailSelectionTests {
         }
     }
 
-    /// サーバーがファイルを消した他のサーバーの投稿では、プレビューが`media_proxy`を通る。作者がサムネイルを付けていなければ、動画から作ったもの。
+    /// 自サーバーがメディアキャッシュを削除したリモート投稿では、プレビューURLが`media_proxy`経由になる。投稿者が独自サムネイルを設定していなければ、動画から自動生成されたものとみなす。
     @Test func mediaProxyPreviewWithoutRemoteThumbnailIsGeneratedFromTheVideo() {
         #expect(request(video(preview: "https://example.social/media_proxy/123/small"))?.source != .image)
     }
 
-    /// 作者が付けたサムネイルは差し替えない。他のサーバーの投稿では`previewRemoteUrl`が入り、自分のサーバーの投稿ではプレビューが`thumbnails/…/original/…`になる。
+    /// 投稿者が設定したサムネイルは差し替えない。リモート投稿では`previewRemoteUrl`が設定され、自サーバーの投稿ではプレビューURLが`thumbnails/…/original/…`となる。
     @Test func authorThumbnailIsKept() {
         let remote = video(previewRemoteUrl: "https://other.example/media_attachments/thumbnails/1/original/thumb.png")
         #expect(request(remote)?.url == remote.previewUrl)
@@ -126,7 +126,7 @@ struct MediaThumbnailSelectionTests {
         #expect(request(proxied)?.source == .image)
     }
 
-    /// 動画から作ったか分からないプレビューは差し替えない。`small`はパスの区切りとして見る。
+    /// 動画から自動生成されたか判別できないプレビューは差し替えない。`small`はパスセグメント単位で判定する。
     @Test func unknownPreviewIsKept() {
         #expect(request(video(preview: "https://example.com/small.png"))?.source == .image)
         #expect(request(video(preview: "https://example.com/smaller/abc.png"))?.source == .image)
@@ -146,8 +146,8 @@ struct MediaThumbnailSelectionTests {
         #expect(request(attachment(.unknown("pdf"))) == nil)
     }
 
-    /// 縦長の画像は上下を切り落として枠の幅を埋めるため、枠より高い画像が要る。
-    /// 長い辺を枠の大きさで決め打ちすると、幅が足りずにぼやける。
+    /// 縦長画像は上下をクロップして表示領域の幅を埋めるため、表示領域より縦に長いサイズが必要になる。
+    /// 長辺だけを表示領域のサイズで算出すると、幅が不足してぼやけてしまう。
     @Test func requiredSizeCoversTheTileWhenCropped() {
         let size = MediaThumbnailSelection.requiredPixelSize(
             tileSize: CGSize(width: 340, height: 340 / 0.75),
@@ -163,7 +163,7 @@ struct MediaThumbnailSelectionTests {
         #expect(request?.maxPixelSize == 2_048)
     }
 
-    /// 横長の画像を縦長の枠に出すときは、左右を切り落として高さを埋める。
+    /// 横長画像を縦長の表示領域に出す場合は、左右をクロップして高さを埋める。
     @Test func requiredSizeCoversTheHeightOfANarrowTile() {
         let size = MediaThumbnailSelection.requiredPixelSize(tileSize: CGSize(width: 100, height: 200), displayScale: 2, aspectRatio: 2)
         #expect(size == CGSize(width: 800, height: 400))
@@ -174,14 +174,14 @@ struct MediaThumbnailSelectionTests {
         #expect(size == CGSize(width: 300, height: 150))
     }
 
-    /// 枠の大きさが少し変わっても、同じ大きさで展開したキャッシュを使えるよう刻みで切り上げる。
+    /// 表示領域のサイズがわずかに変わっても同じデコード済みキャッシュを再利用できるよう、`maxPixelSize`を段階値に切り上げる。
     @Test func maxPixelSizeIsRoundedUpToSteps() {
         #expect(request(attachment(), tile: CGSize(width: 340, height: 191.25))?.maxPixelSize == 1_024)
         #expect(request(attachment(), tile: CGSize(width: 342, height: 192.375))?.maxPixelSize == 1_280)
         #expect(request(attachment(), tile: CGSize(width: 10_000, height: 5_625))?.maxPixelSize == 4_096)
     }
 
-    /// 元の画像は質を上げる通信として、プレビュー画像は表示に要る通信として送る。回線が変わったら、元の画像だけをOSが止める。
+    /// オリジナル画像は高画質化目的の通信、プレビュー画像は表示必須の通信として送信する。低データモード等の回線変更時には、オリジナル画像だけがOSによって抑制される。
     @Test func originalIsSentAsEnhancementAndPreviewAsDisplay() {
         let enhancement = RequestPurpose.enhancement(onExpensiveNetwork: false)
         let policy = MediaThumbnailPolicy(enhancement: enhancement, upscaleTolerance: 1)
@@ -191,7 +191,7 @@ struct MediaThumbnailSelectionTests {
         #expect(small?.purpose == .display)
     }
 
-    /// 元の画像は、ビューアで開くのと同じものとしてマークを付け、プレビュー画像には付けない。プリフェッチの目的に替えてもマークは残す。
+    /// オリジナル画像にはビューア表示用と同じファイルであることを示すフラグを付け、プレビュー画像には付けない。通信目的をプリフェッチに変更してもこのフラグは保持される。
     @Test func originalIsMarkedAndKeptWhenSentAsPrefetch() {
         let original = request(attachment())
         #expect(original?.isOriginal == true)
@@ -200,7 +200,7 @@ struct MediaThumbnailSelectionTests {
         #expect(request(attachment(), tile: CGSize(width: 100, height: 56.25))?.isOriginal == false)
     }
 
-    /// 動画の最初のコマも、質を上げる通信として送る。
+    /// 動画の先頭フレーム取得も高画質化目的の通信として送信する。
     @Test func videoFrameIsSentAsEnhancement() {
         let enhancement = RequestPurpose.enhancement(onExpensiveNetwork: true)
         let policy = MediaThumbnailPolicy(enhancement: enhancement, upscaleTolerance: 1)

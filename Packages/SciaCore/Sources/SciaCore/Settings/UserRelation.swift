@@ -154,7 +154,7 @@ public final class UserRelationLoad {
     }
 }
 
-/// 関係の項目を組むときに、手元で分かっている相手との関係。
+/// 関係の項目を組むときに、ローカルで分かっている相手との関係。
 public enum KnownRelation: Sendable {
     /// 自分。関係の項目のうちメモだけを出す。自分との関係をキャッシュしていなければnil。
     case myself(UserRelation?)

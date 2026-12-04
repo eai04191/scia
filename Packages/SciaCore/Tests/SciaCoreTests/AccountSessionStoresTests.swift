@@ -4,7 +4,7 @@ import Synchronization
 import Testing
 @testable import SciaCore
 
-/// セッションが持つ部品と、使い始めるときの手順。UIごとに作ったり呼んだりしなくても、同じものが同じ順で動くことを確かめる。
+/// セッションが持つコンポーネントと開始時の手順。UIごとに作成・呼び出しをしなくても、同じものが同じ順で動くことを確かめる。
 @Suite(.scratch)
 @MainActor
 struct AccountSessionStoresTests {
@@ -34,7 +34,7 @@ struct AccountSessionStoresTests {
         Status(id: "1", createdAt: Date(timeIntervalSince1970: 0), account: Account(id: "2", username: "bob", acct: "bob", displayName: "Bob", avatar: nil), content: "<p>Hello</p>", spoilerText: "", language: language, url: nil)
     }
 
-    /// 使い始めるだけでは通信しない。サーバーの情報は、最初のタイムラインを読み終えてから`loadServerInfo()`で読むため。
+    /// 開始しただけでは通信しない。サーバー情報は、最初のタイムラインを読み終えてから`loadServerInfo()`で取得するため。
     @Test func startSendsNoRequests() async throws {
         let transport = transport()
         let session = AccountSession.testing(transport: transport)
@@ -50,7 +50,7 @@ struct AccountSessionStoresTests {
         #expect(!transport.requests.isEmpty)
     }
 
-    /// 使い始めてサーバーの情報を読むと、サーバーの版を接続の状態に入れ、アカウントの設定を読んで、アニメーションを再生するかを設定に保存する。
+    /// 開始してサーバー情報を読むと、サーバーのバージョンを接続状態に記録し、アカウント設定を読み込んでアニメーション再生の設定を保存する。
     @Test func startLoadsServerVersionAndRemembersServerAnimations() async throws {
         let defaults = TestScratch.defaults("AccountSessionStoresTests.start")
         let settings = AppSettings(defaults: defaults)
@@ -65,14 +65,14 @@ struct AccountSessionStoresTests {
 
         #expect(session.diagnostics.serverVersion == "4.7.3")
         #expect(loaded?.autoplaysAnimations == true)
-        // 次の起動では、再読み込みする前から、保存した値で描く。
+        // 次の起動では、再読み込みする前から、保存した値で描画する。
         let next = AppSettings(defaults: defaults)
         next.followServerPreferences(of: session.credential.handle)
         #expect(next.animatesAvatars == settings.animatesAvatars)
     }
 
-    /// 起動してサーバーの情報を読み、ストリーミングにつなぐまでに、サーバーの情報（`api/v2/instance`）は1回だけ読み、`api/v1/instance`は読まない。
-    /// 版、投稿欄の上限、機能の有無、表示に使うドメイン、ストリーミングの接続先が、同じ応答を使う。
+    /// 起動してサーバー情報を読み込み、ストリーミングに接続するまでに、サーバー情報（`api/v2/instance`）は1回だけ取得し、`api/v1/instance`は取得しない。
+    /// バージョン、投稿欄の上限、機能の有無、表示用ドメイン、ストリーミングの接続先はすべて同じレスポンスを使う。
     @Test func startupReadsInstanceOnce() async throws {
         let transport = RoutedTransport { request in
             switch request.url?.path() {
@@ -101,7 +101,7 @@ struct AccountSessionStoresTests {
         #expect(transport.requests(to: "/api/v1/instance").isEmpty)
     }
 
-    /// ストリーミングの状態は、UIが渡さなくても接続の状態に入り、そのあとでUIに知らせる。
+    /// ストリーミングの状態は、UIが渡さなくても接続状態に反映され、そのあとでUIに通知する。
     @Test func streamingStateReachesDiagnosticsBeforeUI() async throws {
         let session = AccountSession.testing(transport: transport(), connector: ScriptedConnector([.init()]))
         defer { session.close() }
@@ -116,7 +116,7 @@ struct AccountSessionStoresTests {
         #expect(session.diagnostics.streamingSubscriptions.map(\.stream) == ["user"])
     }
 
-    /// 処理できなかった画像の形式は、読めたサーバーの版で記録し、同じ版の間は送らない形式として返す。
+    /// 処理できなかった画像の形式は、読めたサーバーのバージョンで記録し、同じバージョンの間は送信しない形式として返す。
     @Test func composeMediaServiceRemembersUnprocessableFormatForServerVersion() async throws {
         let session = AccountSession.testing(transport: transport())
         defer { session.close() }
@@ -132,7 +132,7 @@ struct AccountSessionStoresTests {
         #expect(session.mediaFormats.mimeTypes(serverVersion: "4.8.0").isEmpty)
     }
 
-    /// 送る前に縮める大きさは、口を作ったあとに設定を変えても、その時点の設定で読む。
+    /// 送信前にリサイズするサイズは、サービスを生成したあとに設定を変えても、その時点の設定を参照する。
     @Test func composeMediaServiceReadsCurrentUploadSize() throws {
         let defaults = TestScratch.defaults("AccountSessionStoresTests.preparation")
         let settings = AppSettings(defaults: defaults)
@@ -146,7 +146,7 @@ struct AccountSessionStoresTests {
         #expect(media.preparation().imageSize == other)
     }
 
-    /// 訳す部品を渡さないUIでは、自動翻訳のストアを作らない。
+    /// 翻訳コンポーネントを渡さないUIでは、自動翻訳のストアを作らない。
     @Test func noTranslationStoreWithoutTranslator() {
         let session = AccountSession.testing(transport: transport())
         defer { session.close() }
@@ -154,7 +154,7 @@ struct AccountSessionStoresTests {
         #expect(session.translations == nil)
     }
 
-    /// 自動翻訳の設定を変えたら、セッションがストアへ入れ直してからUIに知らせる。入れ直す前の言語の投稿は訳さず、入れ直したあとは訳す。
+    /// 自動翻訳の設定を変えたら、セッションがストアへ反映してからUIに通知する。反映前の言語の投稿は翻訳せず、反映後は翻訳する。
     @Test func translationSettingsReachStoreBeforeUI() async throws {
         let defaults = TestScratch.defaults("AccountSessionStoresTests.translation")
         let settings = AppSettings(defaults: defaults)
@@ -182,7 +182,7 @@ struct AccountSessionStoresTests {
         try await waitUntil { translator.targets.withLock { $0 } == ["ja"] }
     }
 
-    /// 「リストに追加」の口は、相手との関係が返らなければ、見つからなかった人のハンドルを理由にする。
+    /// 「リストに追加」のAPIは、相手との関係が返らなければ、見つからなかったユーザーのハンドルをエラーに含める。
     @Test func listMembershipAPIReportsMissingRelationship() async throws {
         let session = AccountSession.testing(transport: RoutedTransport { request in
             request.url?.path() == "/api/v1/accounts/relationships" ? (200, Data("[]".utf8)) : (404, Data())

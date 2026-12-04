@@ -6,7 +6,7 @@ import TextKit2Label
 import UIKit
 @testable import Scia
 
-/// タイムラインの投稿の本文を、メインスレッドの外で先に作って並べておくコンポーネント。
+/// タイムラインの投稿本文を、バックグラウンドスレッドで事前に生成・レイアウトしておくコンポーネント。
 @Suite(.scratch, .failureState)
 @MainActor
 struct BodyTextPreparerTests {
@@ -94,7 +94,7 @@ struct BodyTextPreparerTests {
         BodyTextPreparer.Geometry(style: label.textKitStyle, width: width)
     }
 
-    /// 先に作るのを頼んで、作り終えるまで待つ。作っている間にカスタム絵文字の画像の状態が変われば、タイムラインと同じく頼み直す。
+    /// 事前生成をリクエストし、完了するまで待つ。生成中にカスタム絵文字の画像状態が変われば、タイムラインと同様に再リクエストする。
     private func prepare(_ status: Status, builder: PostContentBuilder, preparer: BodyTextPreparer, geometry: BodyTextPreparer.Geometry?, translation: RichText? = nil) async throws -> BodyTextPreparer.Prepared {
         try await waitUntil {
             preparer.prepare([status], renderer: { builder.postBodyRenderer(of: $0, translation: $1) }, geometry: geometry, truncation: { _ in nil }, translation: { _ in translation }, guessesLinkCardDirections: false)
@@ -103,7 +103,7 @@ struct BodyTextPreparerTests {
         return try #require(preparer.prepared(for: status, translation: translation, renderer: builder.postBodyRenderer(of: status, translation: translation)))
     }
 
-    /// メインスレッドの外で作った本文は、行を組み立てるときにメインスレッドで作る本文と、文字も属性も同じになる。
+    /// バックグラウンドで事前生成した本文は、セル構成時にメインスレッドで生成する本文と文字列・属性ともに一致する。
     @Test func preparedTextMatchesMainThread() async throws {
         let preparer = BodyTextPreparer()
         let builder = builder(preparer: preparer)
@@ -114,7 +114,7 @@ struct BodyTextPreparerTests {
         #expect(EmojiLabel.hasSameContent(prepared.text, onMain))
     }
 
-    /// 行を組み立てると、作っておいた本文と並びを使う。ラベルは並べ直さずに、作っておいた並びで描き、メインスレッドで並べたときと同じ大きさになる。
+    /// セル構成時は、事前生成した本文とレイアウトを使用する。ラベルは再レイアウトせずに事前レイアウトで描画し、メインスレッドでレイアウトしたときと同じサイズになる。
     @Test func configurationUsesPreparedLayout() async throws {
         let preparer = BodyTextPreparer()
         let builder = builder(preparer: preparer)
@@ -137,7 +137,7 @@ struct BodyTextPreparerTests {
         #expect(drawn.layoutManager === layout.entry(width: width, maximumLines: 0)?.layout.layoutManager)
     }
 
-    /// ラベルの値が並べたときと違えば、作っておいた並びを使わずに並べ直す。
+    /// ラベルのスタイルが事前レイアウト時と異なる場合は、事前レイアウトを使わずに再レイアウトする。
     @Test func labelWithDifferentStyleIgnoresPreparedLayout() async throws {
         let preparer = BodyTextPreparer()
         let builder = builder(preparer: preparer)
@@ -151,8 +151,8 @@ struct BodyTextPreparerTests {
         #expect(other.preparedLayoutWidth == nil)
     }
 
-    /// 本文のカスタム絵文字の画像の状態が、作ったときから変われば、作っておいた本文を使わず、頼み直すと作り直す。
-    /// 読み込み中の絵文字は場所を空けて描き、読めなかった絵文字は文字で描くため。
+    /// 本文のカスタム絵文字の画像状態が生成時点から変化した場合、事前生成済みの本文を無効化し、再リクエスト時に作り直す。
+    /// 読み込み中の絵文字はスペースを確保して描画し、失敗した絵文字はショートコード文字列で描画するため。
     @Test func emojiStateChangeInvalidatesPreparedText() async throws {
         let preparer = BodyTextPreparer()
         let gate = Gate()
@@ -173,8 +173,8 @@ struct BodyTextPreparerTests {
         #expect(failed.text.string.contains(":blob:"))
     }
 
-    /// 本文の絵文字の画像を、ほかの画面（絵文字ピッカーのプレビューなど）が大きく再読み込みしても、前の画像で描く高さに足りていれば、作っておいた本文をそのまま使う。
-    /// 表示の変わらないまま、すでに絵文字を描けている本文を作り直さないため。
+    /// 本文の絵文字画像を別画面（絵文字ピッカーのプレビューなど）が高解像度で再読み込みしても、前の画像が描画高さに足りていれば事前生成済みの本文をそのまま使う。
+    /// 表示が変わらないのに、すでに描画できている本文を作り直さないため。
     @Test func largerReloadByAnotherScreenKeepsPreparedText() async throws {
         let preparer = BodyTextPreparer()
         let png = UIGraphicsImageRenderer(size: CGSize(width: 400, height: 400), format: {
@@ -201,7 +201,7 @@ struct BodyTextPreparerTests {
         #expect(preparer.prepared(for: status, translation: nil, renderer: builder.postBodyRenderer(of: status)) != nil)
     }
 
-    /// 訳文で頼んだ本文は訳文で作り、原文で描くときには使わない。
+    /// 訳文を指定して事前生成した本文は訳文用として保持し、原文を描画するときには使わない。
     @Test func preparesTranslatedBody() async throws {
         let preparer = BodyTextPreparer()
         let builder = builder(preparer: preparer)
@@ -215,7 +215,7 @@ struct BodyTextPreparerTests {
         #expect(preparer.prepared(for: status, translation: nil, renderer: builder.postBodyRenderer(of: status)) == nil)
     }
 
-    /// 訳文は翻訳先の言語の字形で描き、原文は投稿の言語の字形で描く。先に作るときも同じ字形にする。
+    /// 訳文は翻訳先の言語の字形で描画し、原文は投稿の言語の字形で描画する。事前生成時も同じ字形にする。
     @Test func translatedBodyUsesGlyphsOfTargetLanguage() async throws {
         let settings = AppSettings(defaults: TestScratch.defaults("BodyTextPreparerTests.glyphs"))
         settings.autoTranslationTarget = "ja"
@@ -233,7 +233,7 @@ struct BodyTextPreparerTests {
         #expect(language(prepared.text) == "ja")
     }
 
-    /// 本文の描き方（文字の大きさや行間など）が作ったときから変われば、作っておいた本文を使わない。
+    /// 本文の描画設定（フォントサイズや行間など）が生成時点から変わった場合は、事前生成済みの本文を使わない。
     @Test func styleChangeInvalidatesPreparedText() async throws {
         let preparer = BodyTextPreparer()
         let builder = builder(preparer: preparer)
@@ -245,7 +245,7 @@ struct BodyTextPreparerTests {
         #expect(preparer.prepared(for: status, translation: nil, renderer: renderer) == nil)
     }
 
-    /// 投稿が編集されて本文が変われば、作っておいた本文を使わない。
+    /// 投稿が編集されて本文が変わった場合は、事前生成済みの本文を使わない。
     @Test func editedContentInvalidatesPreparedText() async throws {
         let preparer = BodyTextPreparer()
         let builder = builder(preparer: preparer)
@@ -255,7 +255,7 @@ struct BodyTextPreparerTests {
         #expect(preparer.prepared(for: edited, translation: nil, renderer: builder.postBodyRenderer(of: edited)) == nil)
     }
 
-    /// リンクカードの文字の書く方向も、メインスレッドの外で判定しておく。
+    /// リンクカード文字列の書字方向も、バックグラウンドスレッドで事前に判定しておく。
     @Test func guessesLinkCardDirectionsAhead() async throws {
         let preparer = BodyTextPreparer()
         let builder = builder(preparer: preparer)
@@ -285,7 +285,7 @@ struct BodyTextPreparerTests {
         return String(UUID().uuidString.compactMap { $0.hexDigitValue.map { digits[$0] } })
     }
 
-    /// 長い文字は先頭だけで判定し、キャッシュのほかの結果を追い出さない。
+    /// 長い文字列は先頭のみで判定し、キャッシュ内の他の結果を追い出さない。
     @Test func longTextKeepsOtherGuesses() {
         let short = "こんにちは \(UUID().uuidString)"
         _ = GuessedWritingDirection.isRightToLeft(short)
@@ -296,8 +296,8 @@ struct BodyTextPreparerTests {
         #expect(GuessedWritingDirection.isKnown(short))
     }
 
-    /// 幅が決まる前のラベルでも、先に並べた幅で、長い本文を切るかを決める。
-    /// 幅0のコンテナは幅を限らずに並べるので、1段落の長い本文を1行と数え、切らないと決めてしまう。
+    /// 幅が決まる前のラベルでも、事前レイアウトの幅を使って長い本文を省略するかを判定する。
+    /// 幅0のコンテナは幅制限なしでレイアウトするため、1段落の長い本文を1行とみなして省略しないと判定してしまう。
     @Test func truncationBeforeLayoutUsesPreparedWidth() async throws {
         let preparer = BodyTextPreparer()
         let builder = builder(preparer: preparer)

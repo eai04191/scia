@@ -69,7 +69,7 @@ enum PostRowCatalog {
                 (1...count).map { "<p>\($0)行目\($0 == count ? last : "")</p>" }.joined()
             }
             let wrappedLong = "<p>" + String(repeating: "長い本文を、段落を分けずに書いたときの切れ方を確かめるための文。", count: 40) + "</p>"
-            // 行より広いカスタム絵文字。縦横比を保って行の幅まで縮め、行の高さと本文の上下のgapも縮めた大きさで決める。
+            // 行より広いカスタム絵文字。縦横比を保って行の幅まで縮小し、行の高さと本文の上下のgapも縮小後のサイズで決める。
             // 置く幅は文字の高さ×縦横比なので、iPadの広い行でも文字の大きさのまま行より広くなるよう、縦横比を80にする。
             let wideEmoji = Fixtures.imageURL(width: 4_000, height: 50, color: .systemPink, label: "横長の絵文字").map { [CustomEmoji(shortcode: "wide", url: $0, staticUrl: $0)] } ?? []
             return [
@@ -90,9 +90,9 @@ enum PostRowCatalog {
                 translation("訳文を待っている投稿（マークがパルス）", status(content: "<p>原文の本文。</p>"), isTranslating: true),
                 translation("訳文の投稿で、本文がメンションから始まる", status(content: #"<p><a href="https://example.com/@a" class="u-url mention">@a</a> 訳文の本文。</p>"#), isTranslating: false),
                 translation("訳文の投稿で、本文が折り返す", status(content: "<p>" + String(repeating: "訳文の本文が折り返す。", count: 8) + "</p>"), isTranslating: false),
-                post("行より広いカスタム絵文字だけの本文（縮めて大きく描く）", status(content: "<p>:wide:</p>", emojis: wideEmoji)),
+                post("行より広いカスタム絵文字だけの本文（縮小して大きく描く）", status(content: "<p>:wide:</p>", emojis: wideEmoji)),
                 post("文の途中の、行より広いカスタム絵文字", status(content: "<p>文の途中に :wide: がある本文。</p>", emojis: wideEmoji)),
-                post("引用の段落の、行より広いカスタム絵文字（インデントの内側に縮める）", status(content: "<blockquote><p>引用の :wide:</p></blockquote><p>引用のあとの文。</p>", emojis: wideEmoji)),
+                post("引用の段落の、行より広いカスタム絵文字（インデントの内側に縮小する）", status(content: "<blockquote><p>引用の :wide:</p></blockquote><p>引用のあとの文。</p>", emojis: wideEmoji)),
             ]
         }
 
@@ -207,7 +207,7 @@ enum PostRowCatalog {
     @MainActor static func postWarningStates() -> [CatalogState] { PostStates().warnings() }
 
     /// 添付ファイルを本文の右に小さく出す並べ方の投稿。アプリの設定は変えず、この並べ方にした設定で組む。
-    /// 数による重なり、本文の長さとの高さの比べ合い、ぼかし、下に並ぶ部品との重なりを見比べる。
+    /// 数による重なり、本文の長さとの高さの比べ合い、ぼかし、下に並ぶコンポーネントとの重なりを見比べる。
     @MainActor
     static func mediaBesideStates() -> [CatalogState] {
         let suiteName = "net.mizle.scia.catalog.mediaBeside"
@@ -376,7 +376,7 @@ enum PostRowCatalog {
             post("閲覧注意のカード（ぼかした）", status(content: content, sensitive: true, card: card())),
             post("閲覧注意のカード（表示した）", status(content: content, sensitive: true, card: card()), revealsMedia: true),
             cardOnly("閲覧注意のカード（ぼかした、画像は右）", card().map(LinkCard.card), side: .right, coversImage: true),
-            post("閲覧注意のカード（ぼかしの下地がない）", status(content: content, sensitive: true, card: card().map {
+            post("閲覧注意のカード（ぼかしのプレースホルダーがない）", status(content: content, sensitive: true, card: card().map {
                 PreviewCard(url: $0.url, title: $0.title, description: $0.description, type: $0.type, providerName: $0.providerName, image: $0.image, width: $0.width, height: $0.height)
             })),
             post("注意書きと閲覧注意のカード（開いた、画像はぼかしたまま）", status(content: content, spoilerText: "ネタバレ", sensitive: true, card: card()), expandsSpoiler: true),

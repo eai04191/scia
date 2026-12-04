@@ -1,84 +1,84 @@
 public import Foundation
 
 /// 「外観」の「投稿」で選ぶ選択肢。既定値はプロパティの初期値に書く。
-/// 変わったかは既定の値（`AppearanceChoices()`）と比べ、既定に戻すときは既定の値を入れる。項目を並べ直さずに済むよう、1つの値にまとめている。
+/// 変更の有無は既定値（`AppearanceChoices()`）と比べ、既定に戻すときは既定値を代入する。項目を並べ直さずに済むよう、1つの値にまとめている。
 public struct AppearanceChoices: Codable, Hashable, Sendable {
     public var favouriteSymbol = FavouriteIcon.star.outline
     public var statusTimeStyle: StatusTimeStyle = .relative
     /// 投稿のコンテキストで、ブーストした人の表示名とacctをどう並べるか。
     public var contextNameStyle: StatusNameStyle = .nameOnly
-    /// 漢字とかなを描く字形。投稿に日本語・中国語・韓国語の言語が付いていれば、そちらを優先する。
+    /// 漢字とかなを描画する字形。投稿に日本語・中国語・韓国語の言語が指定されていれば、そちらを優先する。
     public var glyphLanguage: GlyphLanguage = .automatic
-    /// 本文や名前のUnicodeの絵文字を描く絵。
+    /// 本文や名前のUnicode絵文字を描画するスタイル。
     public var emojiStyle: EmojiStyle = .system
-    /// リンクカードのサムネイルを置く端。
+    /// リンクカードのサムネイルを配置する側（左右）。
     public var linkCardThumbnailSide: LinkCardThumbnailSide = .left
-    /// タイムラインの投稿の添付ファイルを、本文の下に並べるか、本文の右に小さく出すか。
+    /// タイムラインの投稿の添付ファイルを、本文の下に並べるか、本文の右に小さく表示するか。
     public var mediaArrangement: MediaArrangement = .belowBody
-    /// 本文の右に重ねた写真を傾ける。オフなら、どの写真もまっすぐに置き、投稿ごとに角度をばらつかせない。
+    /// 本文の右に重ねた写真を傾ける。オフなら、どの写真もまっすぐに配置し、投稿ごとに角度をばらつかせない。
     public var tiltsStackedPhotos = true
-    /// 引用とXの投稿のカードの中の添付ファイルを、本文の下に並べるか、カードの本文の右に小さく出すか。
+    /// 引用およびXの投稿カード内の添付ファイルを、本文の下に並べるか、カード本文の右に小さく表示するか。
     public var embedMediaArrangement: EmbedMediaArrangement = .sameAsPost
-    /// リンクカードの一番上に、サイト名を出す。
+    /// リンクカードの最上部にサイト名を表示する。
     public var showsLinkCardSite = true
     /// アバターの縁に細い線を引く。
     public var showsAvatarBorder = true
-    /// サムネイルに、代替テキストやGIFなどを示すバッジを出す。
+    /// サムネイルに、代替テキストやGIFなどを示すバッジを表示する。
     public var showsMediaBadges = true
-    /// タイムラインの投稿と投稿のあいだに区切り線を引く。
+    /// タイムラインの投稿の間に区切り線を引く。
     public var showsSeparators = true
-    /// 返信のときの投稿のコンテキストに、返信先を示すラベルを出す。
+    /// 返信時の投稿コンテキストに、返信先を示すラベルを表示する。
     public var showsReplyLabel = true
-    /// 返信と返信先の行のアバターを、線でつなぐ。
+    /// 返信と返信先の行のアバターを線でつなぐ。
     public var showsReplyLines = true
-    /// リンクカードに画像を出す。
+    /// リンクカードに画像を表示する。
     public var showsLinkCardImage = true
-    /// タイムラインで、GIFなどのアニメーションするアバターを動かす。オフなら最初のコマで止めた版を読む。
-    /// 選んでいなければnilで、サーバーの設定に従う（`AppSettings.animatesAvatars`）。
+    /// タイムラインでGIFなどのアニメーションアバターを再生する。オフなら最初のフレームで静止した画像を読み込む。
+    /// 未選択の場合はnilで、サーバーの設定に従う（`AppSettings.animatesAvatars`）。
     public var animatesAvatars: Bool?
-    /// GIFやAPNGのアニメーションするカスタム絵文字を動かす。オフなら最初のコマで止めた版を描く。
-    /// 選んでいなければnilで、サーバーの設定に従う（`AppSettings.animatesCustomEmojis`）。
+    /// GIFやAPNGのアニメーションするカスタム絵文字を再生する。オフなら最初のフレームで静止した画像を描画する。
+    /// 未選択の場合はnilで、サーバーの設定に従う（`AppSettings.animatesCustomEmojis`）。
     public var animatesCustomEmojis: Bool?
-    /// お気に入りとブーストの光を、HDRで描ける画面では白より明るく光らせる。オフならSDRで描く。
-    /// メディアの明るさの設定（`mediaDynamicRange`）はメディアに対するものなので、光はそれに従わせず、ここで別に選ぶ。
+    /// HDR対応ディスプレイではお気に入りとブーストの光を白より明るく描画する。オフならSDRで描画する。
+    /// メディアの明るさ設定（`mediaDynamicRange`）はメディア用のため、光はそれに従わせず、ここで個別に設定する。
     public var drawsReactionGlowInHDR = true
-    /// お気に入りとブーストの光に、何を示すかのアイコンを添えるか。
+    /// お気に入りとブーストの光に、種別を示すアイコンを添えるか。
     public var reactionGlowIcons: ReactionGlowIcons = .none
-    /// お気に入りとブーストの片方だけをしたときに、その色で全幅を光らせる。オフなら、その半分だけを光らせる。
+    /// お気に入りとブーストのどちらか一方のみ行ったときに、その色で全幅を光らせる。オフなら半分だけを光らせる。
     public var reactionGlowFillsWidthWhenAlone = false
     public var reactionGlowLightFavouriteColor: ReactionGlowLightFavouriteColor = .orange
-    /// アクションバーの返信、ブースト、お気に入りのボタンに件数を添える。
+    /// アクションバーの返信・ブースト・お気に入りボタンに件数を表示する。
     public var showsActionBarCounts = true
-    /// 公開範囲ごとに、公開範囲のアイコンを出すか。サーバー独自の公開範囲は選べず、いつも出す（`showsVisibilitySymbol(for:)`）。
+    /// 公開範囲ごとにアイコンを表示するか。サーバー独自の公開範囲は設定対象外で、常に表示する（`showsVisibilitySymbol(for:)`）。
     public var showsPublicVisibilitySymbol = false
     public var showsUnlistedVisibilitySymbol = true
     public var showsPrivateVisibilitySymbol = true
     public var showsDirectVisibilitySymbol = true
-    /// 編集済みのアイコンを、文字とアイコンのどちらで描くか。文字とアイコンの中身は、選び直しても残すよう、別に持つ。
+    /// 編集済みマークを文字とアイコンのどちらで描画するか。文字とアイコンの設定値は切り替えても失われないよう別々に保持する。
     public var editedMarkStyle: EditedMarkStyle = .text
-    /// 編集済みのアイコンの文字。絵文字も入れられる。空なら、部品を消したのと同じ表示にする。
+    /// 編集済みマークの文字。絵文字も指定できる。空なら非表示と同じ表示にする。
     public var editedMarkText = "*"
-    /// 編集済みのアイコンの、アイコンの名前（`UIImage(systemName:)`）。
+    /// 編集済みマークのシンボル名（`UIImage(systemName:)`）。
     public var editedMarkSymbol = "pencil"
-    /// テキストごとの、カスタム絵文字を出すかと、アニメーションするカスタム絵文字を動かすか。キーは`AppearanceText.id`で、既定から変えたテキストだけを持つ。
-    /// 項目は宣言から作るので、テキストごとのプロパティにしない（docs/appearance.mdの「テキスト」）。
+    /// テキストごとに、カスタム絵文字を表示するかとアニメーションするカスタム絵文字を再生するかを保持する。キーは`AppearanceText.id`で、既定値から変更したテキストのみを格納する。
+    /// 項目は宣言から生成するため、テキストごとのプロパティにはしない（docs/appearance.mdの「テキスト」）。
     public var textCustomEmojis: [String: TextCustomEmojiChoice] = [:]
-    /// 添付ファイルを、開く前にぼかすか。選んでいなければnilで、サーバーの設定に従う（`AppSettings.mediaDisplay`）。
+    /// 添付ファイルを開く前にぼかすか。未選択の場合はnilで、サーバーの設定に従う（`AppSettings.mediaDisplay`）。
     public var mediaDisplay: MediaDisplay?
-    /// お気に入りとブーストの光を出す。
+    /// お気に入りとブーストの光を表示する。
     public var showsReactionGlow = true
-    /// スレッドで開いた投稿では、表示しない設定にした部品もすべて出す（`revealingAllParts`）。
+    /// スレッドで開いた投稿では、非表示設定のパーツもすべて表示する（`revealingAllParts`）。
     public var revealsAllPartsInThread = true
 
     public init() {}
 
-    /// テキストのカスタム絵文字を出すか。出さなければ、ショートコードの文字も出さない。
+    /// テキストのカスタム絵文字を表示するか。表示しない場合はショートコードの文字列も出力しない。
     public subscript(showsCustomEmojis text: String) -> Bool {
         get { textCustomEmojis[text]?.shows ?? true }
         set { update(text) { $0.shows = newValue } }
     }
 
-    /// テキストのアニメーションするカスタム絵文字を動かすか。選んでいなければnilで、サーバーの設定に従う。`animatesCustomEmojis`は、投稿の部品の外に効く。
+    /// テキストのアニメーションするカスタム絵文字を再生するか。未選択の場合はnilで、サーバーの設定に従う。`animatesCustomEmojis`は投稿パーツ以外の箇所に適用される。
     public subscript(animatesCustomEmojis text: String) -> Bool? {
         get { textCustomEmojis[text]?.animates }
         set { update(text) { $0.animates = newValue } }
@@ -90,7 +90,7 @@ public struct AppearanceChoices: Codable, Hashable, Sendable {
         textCustomEmojis[text] = choice == TextCustomEmojiChoice() ? nil : choice
     }
 
-    /// 今の編集済みのアイコン。
+    /// 現在の編集済みマーク。
     public var editedMark: EditedMark {
         switch editedMarkStyle {
         case .text: .text(editedMarkText)
@@ -98,30 +98,30 @@ public struct AppearanceChoices: Codable, Hashable, Sendable {
         }
     }
 
-    /// `visibility`の投稿に、公開範囲のアイコンを出すか。
-    /// サーバー独自の公開範囲（Fedibirdの`limited`など）は、いつも出す。何の公開範囲か分からないものを隠すと、誰に見えている投稿かを取り違えるため。
+    /// `visibility`の投稿に公開範囲のアイコンを表示するか。
+    /// サーバー独自の公開範囲（Fedibirdの`limited`など）は常に表示する。未知の公開範囲を隠すと、誰に公開されている投稿か誤認する恐れがあるため。
     public func showsVisibilitySymbol(for visibility: Status.Visibility) -> Bool {
         VisibilitySymbolSwitch(visibility).map { self[showsVisibilitySymbol: $0] } ?? true
     }
 
-    /// 選べる公開範囲の、アイコンを出すかのスイッチ。
+    /// 選択可能な公開範囲について、アイコンを表示するかのスイッチ。
     public subscript(showsVisibilitySymbol visibility: VisibilitySymbolSwitch) -> Bool {
         get { self[keyPath: visibility.stored] }
         set { self[keyPath: visibility.stored] = newValue }
     }
 
-    /// 引用とXの投稿のカードの中で使う並べ方。
+    /// 引用およびXの投稿カード内で使う配置方法。
     public var resolvedEmbedMediaArrangement: MediaArrangement {
         embedMediaArrangement.resolved(post: mediaArrangement)
     }
 
-    /// 投稿か、引用とXの投稿のカードのどちらかで、添付ファイルを本文の右に重ねて出す。重ねた写真にだけ効く選択肢を有効にするかを決める。
+    /// 投稿または引用・Xの投稿カードのどちらかで、添付ファイルを本文の右に重ねて表示しているか。重ねた写真のみに適用される選択肢を有効にするかを判定する。
     public var stacksMediaBesideBody: Bool {
         mediaArrangement == .besideBody || resolvedEmbedMediaArrangement == .besideBody
     }
 
-    /// スレッドで開いた投稿で、表示しない部品をすべて出すときの選択肢。部品そのものはレイアウトで決めるので、スレッドで開いた投稿は標準のレイアウトで組む（docs/post-layout.md）。
-    /// 部品の中のスイッチ（サイト名を表示、件数を表示など）は、出す部品の中の設定なので変えない。ブーストした人の表記の「表示しない」だけは、投稿のコンテキストの文字の部品を出すために既定の表記にする。
+    /// スレッドで開いた投稿で、非表示のパーツをすべて表示するときの選択肢。パーツ自体の有無はレイアウトで決まるため、スレッドで開いた投稿は標準レイアウトで組む（docs/post-layout.md）。
+    /// パーツ内部のスイッチ（サイト名を表示、件数を表示など）は表示されるパーツ内の設定なので変更しない。ブーストした人の表記の「表示しない」のみ、投稿コンテキストのテキストパーツを表示するため既定の表記に戻す。
     public var revealingAllParts: Self {
         var revealed = self
         if revealed.contextNameStyle == .none {
@@ -130,8 +130,8 @@ public struct AppearanceChoices: Codable, Hashable, Sendable {
         return revealed
     }
 
-    /// 保存したJSONから読む。保存にない項目は既定値にする。項目を足しても、保存してある値を失わないため。
-    /// 読めない値（名前を変えた選択肢など）がある項目は既定値に戻し、ほかの項目は保存した値のまま読む。
+    /// 保存したJSONから読み込む。保存データにない項目は既定値を使う（項目を追加しても既存の保存値を失わないため）。
+    /// 読み込めない値（名称変更された選択肢など）がある項目のみ既定値に戻し、ほかの項目は保存された値を維持する。
     public init(stored data: Data?) {
         let fallback = Self()
         guard let data,
@@ -148,7 +148,7 @@ public struct AppearanceChoices: Codable, Hashable, Sendable {
             return
         }
         var kept = base
-        // 既定ではnilの項目は既定の値のJSONに出ないので、読む項目はプロパティの名前で決める。
+        // 既定値がnilの項目は既定値のJSONに含まれないため、読み込む項目はプロパティ名で判定する。
         let fields = Set(Mirror(reflecting: fallback).children.compactMap(\.label))
         for (key, value) in saved where fields.contains(key) {
             var trial = kept
@@ -160,7 +160,7 @@ public struct AppearanceChoices: Codable, Hashable, Sendable {
         self = Self.decode(kept) ?? fallback
     }
 
-    /// 保存するJSON。
+    /// 保存用のJSONデータ。
     public var storedData: Data {
         (try? JSONEncoder().encode(self)) ?? Data()
     }
@@ -175,7 +175,7 @@ public struct AppearanceChoices: Codable, Hashable, Sendable {
     }
 }
 
-/// テキストの、カスタム絵文字の選択。
+/// テキストごとのカスタム絵文字設定。
 public struct TextCustomEmojiChoice: Codable, Hashable, Sendable {
     public var shows = true
     public var animates: Bool?
@@ -183,7 +183,7 @@ public struct TextCustomEmojiChoice: Codable, Hashable, Sendable {
     public init() {}
 }
 
-/// 公開範囲のアイコンを出すかを選べる公開範囲。サーバー独自の公開範囲は選べない（`AppearanceChoices.showsVisibilitySymbol(for:)`）。
+/// 公開範囲アイコンの表示可否を選択できる公開範囲。サーバー独自の公開範囲は選択不可（`AppearanceChoices.showsVisibilitySymbol(for:)`）。
 public enum VisibilitySymbolSwitch: CaseIterable, Hashable, Sendable {
     case `public`
     case unlisted
@@ -209,7 +209,7 @@ public enum VisibilitySymbolSwitch: CaseIterable, Hashable, Sendable {
         }
     }
 
-    /// `AppearanceChoices`の中の保存先と、その名前。
+    /// `AppearanceChoices`内の保存先プロパティとフィールド名。
     var stored: WritableKeyPath<AppearanceChoices, Bool> {
         switch self {
         case .public: \.showsPublicVisibilitySymbol
@@ -229,20 +229,20 @@ public enum VisibilitySymbolSwitch: CaseIterable, Hashable, Sendable {
     }
 }
 
-/// 編集済みのアイコンを、文字とアイコンのどちらで描くか。
+/// 編集済みマークを文字とアイコンのどちらで描画するか。
 public enum EditedMarkStyle: String, Codable, Hashable, Sendable, CaseIterable {
     case text
     case symbol
 }
 
-/// 編集済みのアイコン。
+/// 編集済みマーク。
 public enum EditedMark: Hashable, Sendable {
-    /// 文字。空なら描かない。
+    /// 文字列。空なら描画しない。
     case text(String)
-    /// アイコンの名前。
+    /// シンボル名。
     case symbol(String)
 
-    /// 描くものがない。
+    /// 描画対象が空であるか。
     public var isEmpty: Bool {
         switch self {
         case .text(let text): text.isEmpty

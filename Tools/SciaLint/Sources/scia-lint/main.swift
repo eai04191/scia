@@ -3,11 +3,11 @@ import SciaLintRules
 import Synchronization
 
 // 使い方: scia-lint <リポジトリのルート>
-// 違反を`パス:行:列: error: 文言 (規則)`の形で出し、1つでもあれば1で終わる
+// 違反を`パス:行:列: error: 文言 (規則)`の形式で出力し、1件でもあれば終了コード1で終了する
 let root = URL(filePath: CommandLine.arguments.dropFirst().first ?? FileManager.default.currentDirectoryPath).standardizedFileURL
 let directories = ["App", "AppTests", "ShareExtension", "Packages/SciaCore/Sources", "Packages/SciaCore/Tests", "Packages/TextKit2Label/Sources"]
 
-// 読めないフォルダーがあると、そこのファイルを調べないまま通ってしまうので、失敗させる
+// 読み取れないディレクトリがあると、配下のファイルを検査しないまま通過してしまうため失敗させる
 var paths: [String] = []
 var unreadable: [String] = []
 for directory in directories {
@@ -31,10 +31,10 @@ guard unreadable.isEmpty else {
 }
 paths = paths.filter { path in Linter.rules.contains { $0.appliesTo(path) } }.sorted()
 let sources = Dictionary(uniqueKeysWithValues: paths.compactMap { path in (try? String(contentsOf: root.appending(path: path), encoding: .utf8)).map { (path, $0) } })
-// セッションの持ち物の型とUserDefaultsに書く型は、ファイルをまたいで型の宣言から決める
+// セッションに所属するオブジェクトの型とUserDefaultsに書き込む型は、ファイルをまたいで型の宣言から特定する
 let rules = Linter.rules(sessionOwners: SessionOwnership.ownerTypes(in: Array(sources.values)), defaultsWriters: UserDefaultsWriters.types(in: Array(sources.values)))
 
-// SwiftPMが使うビルド済みのswift-syntaxは、パーサーが遅く、1つずつ読むと全体で10秒かかるので、ファイルごとに並べて調べる
+// SwiftPMが使うビルド済みのswift-syntaxはパーサーが遅く、逐次処理すると全体で10秒かかるため、ファイルごとに並列で検査する
 let reports = Mutex([String?](repeating: nil, count: paths.count))
 let failures = Mutex([String]())
 DispatchQueue.concurrentPerform(iterations: paths.count) { index in
@@ -51,7 +51,7 @@ DispatchQueue.concurrentPerform(iterations: paths.count) { index in
     }
 }
 
-// docs/app-url.mdの書き漏れは、行き先と設定の画面と外観の分類の宣言から集めて調べる
+// docs/app-url.mdの記載漏れは、遷移先・設定画面・外観カテゴリの宣言から一覧を集めて検査する
 let destinationPath = "Packages/SciaCore/Sources/SciaCore/Navigation/AppDestination.swift"
 let groupPaths = ["Packages/SciaCore/Sources/SciaCore/Settings/AppearancePage.swift", "Packages/SciaCore/Sources/SciaCore/Settings/NotificationAppearancePage.swift"]
 let docsURL = root.appending(path: "docs/app-url.md")

@@ -1,10 +1,10 @@
 import SciaCore
 import UIKit
 
-/// 投稿欄のカスタム絵文字のパレット。シート（`PalettePickerSheet`）の中身にする。
+/// 投稿欄のカスタム絵文字パレット。シート（`PalettePickerSheet`）の中身にする。
 ///
-/// 検索欄、グループごとのマス、グループのボタンは骨格（`PalettePickerView`）が受け持つ。ここでは、カスタム絵文字とUnicodeの絵文字の描き方、
-/// カスタム絵文字のリストの状態の段、肌の色、削除キー、長押しのメニューを受け持つ。
+/// 検索欄、グループごとのマス、グループのボタンは骨格（`PalettePickerView`）が受け持つ。ここでは、カスタム絵文字とUnicode絵文字の描画方法、
+/// カスタム絵文字リストの状態セクション、肌の色、削除キー、長押しメニューを受け持つ。
 final class EmojiPaletteView: PalettePickerView {
     /// カスタム絵文字のリストの状態。読み終えるまでと読めなかったときは、カスタム絵文字の場所にこの段を置き、Unicodeの絵文字はそのまま並べる。
     enum CustomEmojiStatus: Equatable {
@@ -21,7 +21,7 @@ final class EmojiPaletteView: PalettePickerView {
 
     var onSelect: (PaletteEmoji) -> Void = { _ in }
     var onDelete: () -> Void = {}
-    /// カスタム絵文字を長押ししたときに、持ち上げた絵の下に出すメニュー。nilなら絵だけを出す。
+    /// カスタム絵文字を長押ししたときに、持ち上げたプレビュー画像の下に出すメニュー。nilならプレビュー画像だけを出す。
     var menu: ((ServerEmoji) -> UIMenu?)?
     /// 肌の色を変えられる絵文字に付けている既定の肌の色。検索欄の隣のボタンに出す。
     var defaultSkinTone: EmojiSkinTone = .none {
@@ -36,7 +36,7 @@ final class EmojiPaletteView: PalettePickerView {
     private var pairSelection: (emoji: StandardEmoji, first: EmojiSkinTone, second: EmojiSkinTone)?
     /// 長押しで持ち上げて見せているUnicodeの絵文字。2人の絵文字で肌の色を選ぶたびに再描画する。
     private weak var glyphPreview: EmojiGlyphPreviewController?
-    /// 長押ししたカスタム絵文字を持ち上げて見せる絵の高さ。
+    /// 長押ししたカスタム絵文字を持ち上げて見せるプレビュー画像の高さ。
     var previewHeight: CGFloat = TuningCatalog.composeEmojiPalettePreviewHeight.defaultValue
     /// 長押しで持ち上げて見せているプレビュー。大きいサイズで再読み込みした画像が届いたら再描画する。
     private weak var preview: EmojiPalettePreviewController?
@@ -54,7 +54,7 @@ final class EmojiPaletteView: PalettePickerView {
         }
     }
 
-    /// 横長のカスタム絵文字を、1マスの高さのどこまで縮めて描いてよいか。これより縮むなら、マスを横に足す。
+    /// 横長のカスタム絵文字を、1マスの高さのどこまで縮小して描画してよいか。これより小さくなるなら、マスを横に足す。
     var minimumHeightFraction = TuningCatalog.composeEmojiPaletteMinimumHeightFraction.defaultValue {
         didSet {
             guard minimumHeightFraction != oldValue else { return }
@@ -62,7 +62,7 @@ final class EmojiPaletteView: PalettePickerView {
         }
     }
 
-    /// Unicodeの絵文字を描く絵。本文と同じく、設定に合わせる。
+    /// Unicode絵文字の描画に使うスタイル。本文と同じく、設定に合わせる。
     var emojiStyle: EmojiStyle = .system {
         didSet {
             guard emojiStyle != oldValue else { return }
@@ -87,7 +87,7 @@ final class EmojiPaletteView: PalettePickerView {
     private let glyphImages: EmojiGlyphImageStore
     private let thumbnails: EmojiThumbnails
     private let glyphArchive: EmojiGlyphArchive
-    /// 画面に出ている間、サムネイルを裏で作るのを止めさせる。コンポーネントカタログやテストのように、作らせなくてよいパレットではnil。
+    /// 画面に出ている間、サムネイルをバックグラウンドで生成する処理を止めさせる。コンポーネントカタログやテストのように生成不要なパレットではnil。
     private let thumbnailBuilder: EmojiThumbnailBuilder?
     /// `thumbnailBuilder`に、画面に出ていると伝えたか。
     private var isCountedAsShown = false
@@ -309,7 +309,7 @@ final class EmojiPaletteView: PalettePickerView {
         reconfigureItems(Self.personalEmojis(in: sections).filter { item, emoji in previous[item].map { $0 != emoji } ?? false }.map(\.key))
     }
 
-    /// 枠の大きさやUnicodeの絵文字の絵のように、組み立てたセルすべてに関わる設定を変えたときは、グループのボタンのアイコンも再描画する。
+    /// セルの大きさやUnicode絵文字のスタイルのように、組み立てたセルすべてに関わる設定を変えたときは、グループのボタンのアイコンも再描画する。
     override func reconfigureAllCells() {
         super.reconfigureAllCells()
         updateSectionIcons(matching: nil)
@@ -396,7 +396,7 @@ final class EmojiPaletteView: PalettePickerView {
 
     /// 文字を、アイコンの大きさの枠の中央に描く。グループのボタンは、Dynamic Typeによらず決まった大きさのアイコンを並べるので、
     /// `font`はその枠に合わせた大きさで渡す。
-    /// - Parameter color: 絵文字の絵がなく文字で描かれる絵文字（Twemojiでの「©」など）の色。
+    /// - Parameter color: 絵文字グリフがなくテキストとして描かれる絵文字（Twemojiでの「©」など）の色。
     private static func icon(from string: String, font: UIFont, color: UIColor = .label) -> UIImage {
         let text = NSAttributedString(string: string, attributes: [.font: font, .foregroundColor: color])
         let size = text.size()
@@ -426,7 +426,7 @@ final class EmojiPaletteView: PalettePickerView {
 
 /// 肌の色の選び方。決まりはdocs/compose.mdの「絵文字の肌の色」にある。
 extension EmojiPaletteView {
-    /// メニューと検索欄の隣のボタンに置く、絵文字の絵。メニューに文字色で塗られないよう、元の色のまま置く。
+    /// メニューと検索欄の隣のボタンに置く絵文字の画像。メニューに文字色で塗られないよう、元の色のまま置く。
     private func glyphIcon(_ text: String, side: CGFloat) -> UIImage {
         EmojiGlyphImageStore.drawNow(EmojiGlyphImageStore.Request(
             text: text, pointSize: side * 0.8, style: emojiStyle, width: side, height: side,
@@ -446,7 +446,7 @@ extension EmojiPaletteView {
         })
     }
 
-    /// 肌の色を変えられる絵文字の長押し。絵を持ち上げ、下に肌の色を並べる。変えられない絵文字では出さない。
+    /// 肌の色を変えられる絵文字の長押し。絵文字を持ち上げ、下に肌の色を並べる。変えられない絵文字では出さない。
     fileprivate func skinToneMenuConfiguration(for emoji: StandardEmoji) -> UIContextMenuConfiguration? {
         guard let skinTones = emoji.skinTones else { return nil }
         let current = emoji.currentSkinTones
@@ -475,7 +475,7 @@ extension EmojiPaletteView {
         })
     }
 
-    /// 2人の絵文字。2人それぞれの色を選んでから、入れる。色を選択してもメニューは閉じず、持ち上げた絵を選んだ色に再描画する。
+    /// 2人の絵文字。2人それぞれの色を選んでから挿入する。色を選択してもメニューは閉じず、持ち上げたプレビュー画像を選んだ色に再描画する。
     private func pairSkinToneMenu() -> UIMenu? {
         guard let selection = pairSelection else { return nil }
         func row(_ title: String, current: EmojiSkinTone, choose: @escaping (EmojiSkinTone) -> Void) -> UIMenu {
@@ -531,7 +531,7 @@ extension EmojiPaletteView {
         onSelect(.standard(emoji))
     }
 
-    /// 絵文字を入れたときと削除キーを押したときに、入力音を鳴らしてハプティクスを返す。決まりはdocs/compose.mdの「入れ方」にある。
+    /// 絵文字を入れたときと削除キーを選択したときに、入力音を鳴らしてハプティクスを返す。決まりはdocs/compose.mdの「入れ方」にある。
     private func playInputFeedback() {
         UIDevice.current.playInputClick()
         let intensity = AppDependencies.tuning.value(of: TuningCatalog.composeEmojiPaletteHapticIntensity)
@@ -590,7 +590,7 @@ final class EmojiGlyphPreviewController: UIViewController {
 final class EmojiPalettePreviewController: UIViewController {
     private let emoji: ServerEmoji
     private let store: EmojiImageStore<UIImage>
-    /// 大きいサイズで再読み込みし終えたことを知らせてもらう、ストアのコールバック先の持ち主。パレットが受けて、このプレビューに渡す（`imagesDidLoad`）。
+    /// 大きいサイズで再読み込みし終えた通知を受け取る、ストアのコールバック先の所有者。パレットが受けて、このプレビューに渡す（`imagesDidLoad`）。
     private weak var requester: AnyObject?
     private let height: CGFloat
     private let maxWidth: CGFloat
@@ -641,14 +641,14 @@ final class EmojiPalettePreviewController: UIViewController {
             emoji.aspectRatio.map { CGFloat($0) } ?? 1
         }
         let size = Self.contentSize(aspectRatio: aspectRatio, height: height, maxWidth: maxWidth)
-        // 横長の絵文字は幅に収めて縮めるので、縮めたあとの高さで読む。縮める前の高さで読むと、描く大きさの何倍もの画素を展開する。
+        // 横長の絵文字は幅に収めて縮小するので、縮小後の高さで読み込む。縮小前の高さで読み込むと、描画サイズの何倍もの画素を展開する。
         let pixelHeight = RichTextRenderer.pixelHeight(of: size.height - Self.padding * 2, scale: traitCollection.displayScale)
         imageView.stillImage = store.image(for: url, pixelHeight: pixelHeight, retriesNow: retriesNow, requester: requester)
         imageView.animation = choice.animationURL(of: emoji).flatMap { store.animation(for: $0, pixelHeight: pixelHeight, requester: requester) }
         preferredContentSize = size
     }
 
-    /// 絵を`height`の高さで描く大きさ。幅が`maxWidth`を超える横長の絵文字は、幅を`maxWidth`にして高さを縮める。
+    /// 絵文字を`height`の高さで描くときのサイズ。幅が`maxWidth`を超える横長の絵文字は、幅を`maxWidth`に収めて高さを縮小する。
     static func contentSize(aspectRatio: CGFloat, height: CGFloat, maxWidth: CGFloat) -> CGSize {
         let width = height * aspectRatio
         let scale = min(1, max(1, maxWidth - padding * 2) / max(1, width))
@@ -700,7 +700,7 @@ final class EmojiPaletteCell: PalettePickerCell {
         round(size.height * EmojiPaletteGrid.imageInsetFraction)
     }
 
-    /// 絵を描く枠の高さ。
+    /// 絵文字を描く領域の高さ。
     private static func imageSide(in size: CGSize) -> CGFloat {
         size.height - imageInset(in: size) * 2
     }
@@ -713,7 +713,7 @@ final class EmojiPaletteCell: PalettePickerCell {
 
     /// カスタム絵文字は、「カスタム絵文字のアニメーションを再生する」の設定によらず動かす。
     /// 静止画がメモリになければ、届くまでサムネイルで描き、届いたら差し替える（`reconfigureVisibleCells`）。
-    /// - Parameter requester: 大きいサイズで再読み込みし終えたことを知らせてもらう、ストアのコールバック先の持ち主（パレット）。
+    /// - Parameter requester: 大きいサイズで再読み込みし終えた通知を受け取る、ストアのコールバック先の所有者（パレット）。
     func configure(_ emoji: PaletteEmoji, store: EmojiImageStore<UIImage>, requester: AnyObject, thumbnails: EmojiThumbnails, glyphs: EmojiGlyphImageStore, glyphArchive: EmojiGlyphArchive, emojiStyle: EmojiStyle) {
         switch emoji {
         case .custom(let custom):
@@ -723,7 +723,7 @@ final class EmojiPaletteCell: PalettePickerCell {
             imageView.isHidden = false
             // 枠を大きくしたときは、描く高さで読む。既定の枠（48pt）は既定の高さの1.1倍以内なので、再読み込みしない。
             let pixelHeight = RichTextRenderer.pixelHeight(of: Self.imageSide(in: bounds.size), scale: traitCollection.displayScale)
-            // 動かすので元の画像だけを読み、動かない絵文字もその最初のコマで描く。
+            // アニメーション再生するため元の画像だけを読み込み、静止画の絵文字もその最初のフレームで描く。
             let choice = Self.choice(of: store)
             let url = choice.url(of: custom)
             let still = store.image(for: url, pixelHeight: pixelHeight, requester: requester)
@@ -734,7 +734,7 @@ final class EmojiPaletteCell: PalettePickerCell {
             accessibilityValue = nil
             // 高く再読み込みしている途中の画像も、届いたら組み立て直すので、描く高さに足りているときだけそろったとみなす。
             let coversHeight = still.map { Double($0.size.height * $0.scale) * EmojiImageStore<UIImage>.upscaleTolerance >= Double(pixelHeight) } ?? false
-            // アニメーションも、描く高さに足りるコマか、動かさないと分かったときだけそろったとみなす。読めなかったときは、再読み込みのコールバックで組み立て直す。
+            // アニメーションも、描画する高さに足りるフレームか、静止画と分かったときだけそろったとみなす。読めなかったときは、再読み込みのコールバックで組み立て直す。
             let animationIsFinal = animationURL.map { url in
                 imageView.animation.map { Double($0.image.frameHeight) * EmojiImageStore<UIImage>.upscaleTolerance >= Double(pixelHeight) } ?? store.isKnownStill(url)
             } ?? true
@@ -769,8 +769,8 @@ final class EmojiPaletteCell: PalettePickerCell {
     /// `cellSize`のマスに、Unicodeの絵文字を描く大きさ。
     static func glyphGeometry(cellSize: CGSize, scale: CGFloat, style: EmojiStyle) -> EmojiGlyphArchive.Geometry {
         EmojiGlyphArchive.Geometry(
-            // 絵文字の文字の大きさは、枠いっぱいの画像と同じくらいに見えるよう、枠の高さの少し下にする。
-            // 文字ではなく、カスタム絵文字の画像と並べる絵として描くため、Dynamic Typeではなく枠の大きさで決める。
+            // 絵文字のフォントサイズは、枠いっぱいの画像と同じくらいに見えるよう、枠の高さより少し小さくする。
+            // テキストではなくカスタム絵文字の画像と並べる画像として描くため、Dynamic Typeではなく枠の大きさで決める。
             pointSize: max(cellSize.height, 32) * 0.58,
             width: cellSize.width - imageInset(in: cellSize) * 2,
             height: imageSide(in: cellSize),
@@ -812,7 +812,7 @@ final class EmojiPaletteCell: PalettePickerCell {
 
 /// パレットのUnicodeの絵文字の画像を、枠の中央に元の大きさで描く。テンプレートの画像は、今のモードの文字の色で塗る。
 /// `UIImageView`は画像を入れるたびに、ビューの特性に合わせた画像を作り直す（`imageWithConfiguration`）ので、グループのボタンで遠くへ移る間に毎フレーム50個ほど入れ替えると、
-/// それだけでSE3の1フレームの数msを使っていた。層に画像を直接置いて、作り直しを避ける。
+/// それだけでSE3の1フレームの数msを使っていた。レイヤーに画像を直接設定して、作り直しを避ける。
 final class EmojiPaletteGlyphView: UIView {
     var image: UIImage? {
         didSet {
@@ -821,7 +821,7 @@ final class EmojiPaletteGlyphView: UIView {
         }
     }
 
-    /// テンプレートの画像の形。地を文字の色で塗り、この形で切り抜く。
+    /// テンプレート画像のマスク形状。背景を文字の色で塗り、この形で切り抜く。
     private let shape = UIView()
 
     override init(frame: CGRect) {

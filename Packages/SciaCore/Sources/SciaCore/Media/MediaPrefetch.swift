@@ -14,7 +14,7 @@ public enum MediaPrefetch {
         public let readLimit: Int?
     }
 
-    /// プリフェッチする画像を、並んでいる順に重ねずに並べる。画像のほかの種類は、ビューアが開いてから少しずつ読むので含めない。
+    /// プリフェッチする画像を、並んでいる順に重複なく並べる。画像以外の種類は、ビューアが開いてから少しずつ読み込むため含めない。
     /// 自分のサーバーにない添付ファイルは、読めた先を記録していればその先で読む（docs/unfetched-media.md）。
     /// - Parameter asksOrigin: 設定の「投稿元から自動で読み込む」。オフなら、自分のサーバーの`url`がない画像を他のサーバーから読まない。
     @MainActor
@@ -28,9 +28,9 @@ public enum MediaPrefetch {
     }
 }
 
-/// プリフェッチするものや、タイムラインに出た添付ファイルの問い合わせを、並べた順に1つずつ読む。並びを差し替えると、並びから外れたものの読み込みを止め、残りを先頭から読む。
-/// まとめて読むと、サーバーの制限（Mastodonの`/media_proxy`はIPごと）に当たり、タイムラインに描く画像まで止まってしまうため、同時には1つしか読まない。
-/// 読む処理は持ち主（`TaskScope`）で始め、持ち主を閉じたら、読んでいる途中のものも残りも読まない。
+/// プリフェッチ対象やタイムラインに表示された添付ファイルの問い合わせを、並べた順に1つずつ読み込む。並びを差し替えると、並びから外れたものの読み込みを停止し、残りを先頭から読み込む。
+/// まとめて読み込むと、サーバーの制限（Mastodonの`/media_proxy`はIPごと）に当たり、タイムラインに描画する画像まで止まってしまうため、同時には1つしか読み込まない。
+/// 読み込み処理は所有者（`TaskScope`）で開始し、所有者を閉じたら読み込み中のものも残りも読み込まない。
 @MainActor
 public final class PrefetchQueue<Item: Hashable & Sendable> {
     private let scope: TaskScope
@@ -41,24 +41,24 @@ public final class PrefetchQueue<Item: Hashable & Sendable> {
     private var nextToken = 0
 
     /// - Parameters:
-    ///   - scope: 読む処理の持ち主。ログアウトしたら閉じ、そのアカウントで見た画像を読まないようにする。
-    ///   - purpose: 読む処理の通信の目的。
-    ///   - load: 1つを読む。`purpose`と名乗って呼ぶ。取り消されたら、読むのをやめて戻る。読めなくても投げずに戻る。
+    ///   - scope: 読み込み処理の所有者。ログアウトしたら閉じ、そのアカウントで見た画像を読み込まないようにする。
+    ///   - purpose: 読み込み処理の通信目的。
+    ///   - load: 1つを読み込む。`purpose`を指定して呼ぶ。キャンセルされたら読み込みを中止して戻る。読み込めなくてもエラーを投げずに戻る。
     public init(scope: TaskScope, purpose: RequestPurpose, load: @escaping @MainActor (Item) async -> Void) {
         self.scope = scope
         self.purpose = purpose
         self.load = load
-        // 走り出す前に閉じた処理は中身を動かさず、読み終えたことを通知しないため、閉じたときに空にする。
+        // 開始前に閉じたタスクは中身を実行せず、読み込み完了を通知しないため、閉じたときに空にする。
         scope.onClose { [weak self] in
             self?.current = nil
             self?.pending = []
         }
     }
 
-    /// 読んでいる途中のものがあるか。止めたあとに何も残っていないことを、テストが確かめるのに使う。
+    /// 読み込み中のものがあるか。停止後に何も残っていないことをテストで確認するのに使う。
     public var isLoading: Bool { current != nil }
 
-    /// 読む並びを差し替える。読んでいる途中のものが新しい並びにあれば、止めずに読み終え、そのあとに残りを読む。
+    /// 読み込みリストを差し替える。読み込み中のものが新しい並びにあれば、止めずに読み終えてから残りを読み込む。
     public func replace(with items: [Item]) {
         if let current, !items.contains(current.item) {
             current.task.cancel()
@@ -84,7 +84,7 @@ public final class PrefetchQueue<Item: Hashable & Sendable> {
         current = (item, token, task)
     }
 
-    /// 取り消したあとに読み終えた古い処理が、差し替えたあとの読み込みを終わったことにしないよう、始めたときの番号で確かめる。
+    /// キャンセル後に完了した古い処理が、差し替えたあとの読み込みを完了扱いにしないよう、開始時のトークン番号で判定する。
     private func finish(_ token: Int) {
         guard current?.token == token else { return }
         current = nil

@@ -3,7 +3,7 @@ import Testing
 import UIKit
 @testable import Scia
 
-/// 文字のコンテナの文字に、インラインの子をつなぐ（docs/text-container.mdの「インラインの子」）。
+/// テキストコンテナの文字列にインラインの子要素を連結する（docs/text-container.mdの「インラインの子」）。
 @Suite(.failureState)
 @MainActor
 struct InlineTextTests {
@@ -18,7 +18,7 @@ struct InlineTextTests {
         return try #require(InlineItem(child) { _ in 0 })
     }
 
-    /// 先頭の子、自分の文字、末尾の子の順につなぎ、あいだにだけ間隔の空白を挟む。
+    /// 先頭の子要素、自身の文字列、末尾の子要素の順に連結し、間にだけ間隔用の空白を挟む。
     @Test func joinsInOrderWithGapsBetween() throws {
         let composed = try #require(try Self.item(leading: [.name], trailing: [.time]).composed(own: Self.text("本文")) { part in
             part == .name ? Self.text("名前") : part == .time ? Self.text("1分") : nil
@@ -51,7 +51,7 @@ struct InlineTextTests {
         #expect(composed.stringWithoutTranslationMark == "本文")
     }
 
-    /// 描くときに先頭に作った翻訳のマークの空きがあれば、先頭の子はその空きのうしろに置く。
+    /// 描画時に先頭に確保した翻訳マークのスペースがあれば、先頭の子要素はそのスペースの後ろに配置する。
     @Test func leadingChildrenFollowTheTranslationMarkMadeByTheRenderer() throws {
         let own = RichTextRenderer.reservingTranslationMark(in: Self.text("本文"), gap: 4)
         let composed = try #require(try Self.item(leading: [.name]).composed(own: own) { _ in Self.text("名前") })
@@ -59,7 +59,7 @@ struct InlineTextTests {
         #expect(composed.string == "\u{FFFC}名前 本文")
     }
 
-    /// 見本でインラインの間隔を帯で示すため、間隔の空白を描く枠を、間隔の長さで返す。
+    /// プレビューでインラインの間隔をハイライト表示するため、間隔用の空白を描画するフレームを間隔の長さで返す。
     @Test func gapFramesCoverTheGaps() throws {
         let composed = try #require(try Self.item(leading: [.name], trailing: [.time], gap: .length(12)).composed(own: Self.text("本文")) { part in
             part == .name ? Self.text("名前") : Self.text("1分")

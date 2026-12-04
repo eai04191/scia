@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 /// ステータスバーの場所に流す通知（`StatusBarTickerView`）。
-/// 確かめるシミュレーターはアイランドのある機種だけなので、ノッチと切り欠きのない形は、ここで機種の画面の幅に置いて縮めて見る。
+/// 検証用のシミュレーターはアイランドのある機種だけなので、ノッチや切り欠きのない形は、ここで各機種の画面幅でレイアウトして縮小表示する。
 /// 切り欠きの位置は、点線で重ねる。実物のアイランドとノッチは黒く、カプセルと見分けられないため。
 enum StatusBarTickerCatalog {
     @MainActor
@@ -18,7 +18,7 @@ enum StatusBarTickerCatalog {
             CatalogState(title: "アイランド: 文字も画像もない投稿（右は空ける）") { preview(.island, item(.favourite, alice, .none)) },
             CatalogState(title: "アイランド: 絵文字のリアクション（アイコンの代わりに付けた絵文字）") { preview(.island, item(.emojiReaction, alice, text("おはよう"), reaction: ReactionEmoji(name: "🎉"))) },
             CatalogState(title: "アイランド: カスタム絵文字のリアクション") { preview(.island, item(.emojiReaction, bob, text("今日は駅前のパン屋が開いていた"), reaction: customEmoji)) },
-            CatalogState(title: "アイランド: 横長のカスタム絵文字のリアクション（枠に縮める）") { preview(.island, item(.emojiReaction, bob, text("おはよう"), reaction: wideEmoji)) },
+            CatalogState(title: "アイランド: 横長のカスタム絵文字のリアクション（枠に合わせて縮小）") { preview(.island, item(.emojiReaction, bob, text("おはよう"), reaction: wideEmoji)) },
             CatalogState(title: "アイランド: 画像のURLがないカスタム絵文字のリアクション（アイコンのまま）") { preview(.island, item(.emojiReaction, alice, text("おはよう"), reaction: ReactionEmoji(name: "broken_emoji"))) },
             CatalogState(title: "アイランド: 画像を読めなかったカスタム絵文字のリアクション（アイコンに戻す）") { preview(.island, item(.emojiReaction, alice, text("おはよう"), reaction: unreadableEmoji)) },
             CatalogState(title: "ノッチ（iPhone 11〜14）: お気に入り。左が狭いため、アイコンはアバターに重ねる") { preview(.notch, item(.favourite, alice, text("おはよう"))) },
@@ -47,7 +47,7 @@ enum StatusBarTickerCatalog {
         case notch
         case flat
 
-        /// 画面の幅と、上端から見せる高さと、切り欠き。アイランドはiPhone 16 Pro、ノッチはiPhone 12、切り欠きなしはiPhone SEの値。
+        /// 画面の幅、上端から表示する高さ、切り欠きの位置。アイランドはiPhone 16 Pro、ノッチはiPhone 12、切り欠きなしはiPhone SEの値。
         var screen: (size: CGSize, cutout: StatusBarCutout) {
             switch self {
             case .island: (CGSize(width: 402, height: 62), .island(CGRect(x: 138.33, y: 14, width: 125.33, height: 36.67), sideMargin: 24.4))
@@ -119,7 +119,7 @@ enum StatusBarTickerCatalog {
     }
 }
 
-/// 機種の画面の幅で組んだものを、カタログの幅に縮めて見せる。
+/// 機種の画面幅でレイアウトしたものを、カタログの幅に合わせて縮小表示する。
 private final class ScaledCanvas: UIView {
     private let canvas: UIView
     private let designSize: CGSize

@@ -32,7 +32,7 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
     case editedMarkStyle
     /// 編集済みのアイコンの文字。文字を選んでいるときだけ並べる。
     case editedMarkText
-    /// 編集済みのアイコンで描くアイコン。アイコンを選んでいるときだけ並べる。
+    /// 編集済みの表示に使うアイコン。アイコンを選んでいるときだけ並べる。
     case editedMarkSymbol
     /// テキストのカスタム絵文字を表示するか。引数は`AppearanceText.id`。テキストの宣言から作る（`AppearanceText.emojiChoices`）。
     case showsTextCustomEmojis(String)

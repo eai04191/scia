@@ -1,6 +1,6 @@
 public import Foundation
 
-/// 見本の投稿に添付する写真。どれもUnsplashの写真（Unsplash License）を、見本の大きさに縮めてAVIFにした。
+/// 見本の投稿に添付する写真。どれもUnsplashの写真（Unsplash License）を、見本の大きさに縮小してAVIFにした。
 /// 比率の上限を見せる写真は、既定の上限を超える比率にする。上限ちょうどでは、値を変えても見本が変わらないため。
 public enum PreviewPhoto: String, CaseIterable, Sendable {
     /// 縦長の比率の上限（既定は3:4）を超える、2:3の写真。
@@ -119,13 +119,13 @@ public enum AppearanceSampleElement: String, CaseIterable, Hashable, Sendable {
     case actionBar
     /// 基本の投稿の下に、返信でつながった2件を並べる。
     case nextPosts
-    /// 引用元に注意書きを付ける。「外観」の「引用」の注意書きの部品の画面で使い、「見本」のメニューには並べない。
+    /// 引用元に注意書きを付ける。「外観」の「引用」にある注意書き部品の画面で使い、「見本」のメニューには並べない。
     case quoteSpoiler
-    /// 引用元をほかの人の投稿にし、フィルターに一致させる。「外観」の「引用」のフィルターの警告の部品の画面で使う。
+    /// 引用元をほかの人の投稿にし、フィルターに一致させる。「外観」の「引用」にあるフィルター警告部品の画面で使う。
     case quoteFilterWarning
-    /// 引用元に投票を付け、補足の1行を出す。「外観」の「引用」の補足の1行の部品の画面で使う。
+    /// 引用元に投票を付け、補足の1行を出す。「外観」の「引用」にある補足の1行部品の画面で使う。
     case quoteNote
-    /// 投稿の下に、フォロー一覧などの人の行を並べる。「全体」の画面の「ユーザーの一覧」の行に使い、「見本」のメニューには並べない。
+    /// 投稿の下に、フォロー一覧などのユーザー行を並べる。「全体」画面の「ユーザーの一覧」行に使い、「見本」のメニューには並べない。
     case accountRow
 
     public var title: String { PostLayoutEditorTexts.title(of: self) }
@@ -142,7 +142,7 @@ public enum AppearanceSampleElement: String, CaseIterable, Hashable, Sendable {
     ]
 }
 
-/// 「全体」の画面のプレビューに並べる行。「全体」の項目はアプリ中に効き、1つのプレビューには出せないので、プレビューの上のセグメンテッドコントロールで選ぶ（docs/appearance.mdの「「全体」の画面のプレビュー」）。
+/// 「全体」の画面のプレビューに並べる行。「全体」の項目はアプリ全体に効き、1つのプレビューには出せないので、プレビューの上のセグメンテッドコントロールで選ぶ（docs/appearance.mdの「「全体」の画面のプレビュー」）。
 public enum GlobalAppearancePreviewRows: CaseIterable, Hashable, Sendable {
     /// 「見本」のボタンで選んだ要素の投稿。
     case posts
@@ -288,7 +288,7 @@ public struct AppearancePreviewSamples: Sendable {
                 // 投票の絵文字の倍率と表示を見せるため、選択肢にカスタム絵文字を付ける。
                 emojis: emojis
             )
-            // 絵文字のリアクションのボタンのあいだと折り返しを見せるため、Unicodeの絵文字とカスタム絵文字のリアクションを、見本の枠で2行に折り返す数だけ付ける。
+            // 絵文字リアクションボタンの間隔と折り返しを見せるため、Unicode絵文字とカスタム絵文字のリアクションを、見本の枠で2行に折り返す数だけ付ける。
             reactions = [("👍", 12, true), ("🎉", 5, false)].map { EmojiReaction(emoji: ReactionEmoji(name: $0.0), count: $0.1, me: $0.2) }
                 + emojis.map { EmojiReaction(emoji: ReactionEmoji(customEmoji: $0), count: 3, me: false) }
                 + [("😂", 2), ("🙏", 1), ("❤️", 128), ("👀", 1)].map { EmojiReaction(emoji: ReactionEmoji(name: $0.0), count: $0.1, me: false) }
@@ -508,7 +508,7 @@ public struct NotificationAppearancePreviewSamples: Sendable {
     }
 
     /// 分類ごとに出す見本。その分類の項目が効く部品の出る、なるべく小さい通知を選び、既定の設定では見本の枠に収まるようにする。
-    /// 種類のアイコンの文字の列との間隔は、メンションなどの通知のコンテキストのアイコンにも効くので、メンションも出す。
+    /// 種類のアイコンとテキスト列との間隔は、メンションなどの通知コンテキストのアイコンにも効くので、メンションも出す。
     private static let groupSamples: [AppearanceGroup.ID: [String]] = [
         "group": ["group"],
         "header": ["follow"],
@@ -518,7 +518,7 @@ public struct NotificationAppearancePreviewSamples: Sendable {
         "context": ["mention"],
         // 通知に出る投稿は投稿の行の余白を使うので、メンションは出さない。
         "row": ["follow", "group"],
-        // 通知のレイアウトの部品の画面（`NotificationAppearancePage.sampleGroups`）で、その部品が出る通知。
+        // 通知レイアウト部品の画面（`NotificationAppearancePage.sampleGroups`）で、その部品が出る通知。
         "spoiler": ["reblog-spoiler"],
     ]
 

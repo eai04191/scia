@@ -31,7 +31,7 @@ struct GridLayoutTests {
         #expect(cells == [[0, 0, 1, 1], [0, 1, 1, 1], [1, 0, 3, 1], [1, 1, 1, 1], [2, 1, 1, 1], [4, 0, 1, 2]])
     }
 
-    /// 出ている子のない行は、高さも間隔も取らない。空白しかない行も同じ。
+    /// 表示される子のない行は、高さも間隔も取らない。スペーサーしかない行も同じ。
     @Test func emptyRowsTakeNoSpace() throws {
         let node = Node.grid(StackLayoutGrid(columns: [.fit, .fill], columnSpacing: 8, rowSpacing: 10, children: [
             StackLayoutChild(.spacer),
@@ -46,7 +46,7 @@ struct GridLayoutTests {
         #expect(shown.frames[.avatar]?.minY == 26)
     }
 
-    /// 中身に合わせる列は、1列だけを取る子のいちばん広い幅にし、出ている子のない列は幅も間隔も取らない。
+    /// コンテンツ幅に合わせる列は、1列だけを占める子の最大幅にし、表示される子のない列は幅も間隔も取らない。
     @Test func columnsFollowTheirChildren() throws {
         let node = Node.grid(StackLayoutGrid(columns: [.fit, .fill], columnSpacing: 8, children: [
             StackLayoutChild(.part(.avatar)),
@@ -58,8 +58,8 @@ struct GridLayoutTests {
         #expect(withoutAvatar.frames[.body] == CGRect(x: 0, y: 0, width: 300, height: 60))
     }
 
-    /// 「整列の基準にしない」子は横並びの幅に数えず、残りの最初の子の左に置く。マスでは、残りの最初の子の左端がマスの左端に来て、付けた子はマスの外に出る。
-    /// 外に出た子はグリッドの枠の中なので、グリッドのはみ出しの扱いを受けない。
+    /// 「整列の基準にしない」子は横並びの幅に含めず、残りの最初の子の左に配置する。セル内では、残りの最初の子の左端がセルの左端に来て、付けた子はセルの外に出る。
+    /// セルの外に出た子もグリッドのフレーム内にあるため、グリッドのはみ出し処理の対象にならない。
     @Test func excludedLeadingChildHangsOutOfTheCell() throws {
         let contextRow = Node.stack(StackLayoutStack(axis: .horizontal, alignment: .firstBaseline, overflow: .visible, children: [
             StackLayoutChild(.part(.contextSymbol), length: .fit, excludedFromAlignment: true),
@@ -116,8 +116,8 @@ struct GridLayoutTests {
         #expect(try PostLayoutFile.read(PostLayoutFile.write(layout)).get() == layout)
     }
 
-    /// グリッドの中で前に置いた部品は、空白にする。知らない部品は、新しいバージョンが足したものとして元の形のまま持ち、空白と同じくマスを取る。
-    /// どちらも後ろの子の詰まるマスをずらさないため。グリッドの外の空白は読まない。
+    /// グリッド内の削除された部品はスペーサーにし、未知の部品は新しいバージョンが追加したものとして元の形のまま保持し、スペーサーと同様にセルを取る。
+    /// どちらも後ろの子のセル位置をずらさないため。グリッド外のスペーサーは読み込まない。
     @Test func unreadableGridChildrenBecomeSpacers() throws {
         let text = #"{"version": 2, "root": {"grid": {"columns": ["fit", "fill"], "children": [{"part": "sparkles"}, {"part": "body"}, {"stack": {"axis": "vertical", "children": [{"spacer": true}, {"part": "name"}]}}]}}}"#
         let layout = try PostLayoutFile.read(Data(text.utf8)).get()
@@ -282,8 +282,8 @@ struct GridLayoutTests {
         #expect(result.frames[.body]?.width == 300)
     }
 
-    /// 標準のレイアウトからアバターを外すと、アイコンは行の左の余白へはみ出すが、ルートのグリッドは既定の表示するなので、アイコンを切らずに見せる。
-    /// 投稿のコンテキストのコンテナはぼかすが、左へはみ出させたアイコンはコンテナの枠の中として扱うので、右へはみ出した文字にだけかかる。
+    /// 標準のレイアウトからアバターを外すと、アイコンは行の左余白へはみ出すが、ルートのグリッドは既定ではクリッピングしないため、アイコンを切らずに表示する。
+    /// 投稿コンテキストのコンテナは末尾をフェードさせるが、左へはみ出させたアイコンはコンテナの枠内として扱うため、フェードは右へはみ出した文字にだけかかる。
     @Test func contextSymbolStaysVisibleWithoutAvatar() throws {
         let layout = PostLayout.standard.removing([.avatar])
         let result = try #require(StackLayout.layout(layout.stackNode { _ in 4 }, width: 100) { part, width in
@@ -419,7 +419,7 @@ struct GridLayoutTests {
         #expect(try #require(result.frames[.body]).minY >= #require(result.frames[.time]).maxY)
     }
 
-    /// 中身に合わせる列に置いた、寄せ方を中央にした横並びは、中身の幅だけを取る。渡された幅いっぱいを取ると、ほかの列の幅がなくなり、名前や本文が出ない。
+    /// コンテンツ幅に合わせる列に置いた、中央寄せの横並びは、コンテンツの幅だけを取る。利用可能な幅いっぱいを取ると、ほかの列の幅がなくなり、名前や本文が表示されない。
     @Test(arguments: [PostLayout.Justification.start, .center, .end])
     func justifiedBoxInAFitColumnTakesItsContentWidth(justification: PostLayout.Justification) throws {
         let wrapped = try #require(PostLayoutTree(.standard).wrapping(.part(.avatar), in: .horizontal))

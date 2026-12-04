@@ -6,19 +6,19 @@ import UIKit
 /// ラベルと同じ文字の位置になるよう、TextKit 2で並べ、内側の余白と行の左右の余白をなくす。`layoutManager`を読むとTextKit 1に替わるため読まない。
 /// 高さはラベルにそろえず、文字に合わせる。ラベルの高さは最後の行の下の行間を数えないので、テキストビューには低く、収まらない最後の行を並べないため。
 final class SelectableTextView: UITextView, UITextViewDelegate, @MainActor UIEditMenuInteractionDelegate {
-    /// 選択を解いたときと、ほかの部品にフォーカスが移ったときに呼ぶ。
+    /// 選択を解いたときと、ほかのビューにフォーカスが移ったときに呼ぶ。
     var onEnd: (() -> Void)?
-    /// 選択を受ける高さ。nilなら全体で受ける。文字に合わせて伸ばした最後の行の下の行間が、下の部品（サムネイル、投票など）に重なっても、
-    /// その部品へのタップを奪わないよう、差し替えたラベルの高さを返す。
+    /// 選択を受ける高さ。nilなら全体で受ける。文字に合わせて伸ばした最後の行の下の行間が、下の要素（サムネイル、投票など）に重なっても、
+    /// その要素へのタップを奪わないよう、差し替えたラベルの高さを返す。
     var touchableHeight: (() -> CGFloat?)?
     /// 最後に触れたタッチの種類。選択が空になったときに、やめるかを決めるのに使う。
     var lastTouchType: UITouch.TouchType?
-    /// 引用の縦線。ラベルが文字と一緒に描く線を、文字の後ろの層に同じ位置で引く。差し替えたときに線が消えないようにするため。
+    /// 引用の縦線。ラベルが文字と一緒に描く線を、文字の後ろのレイヤーに同じ位置で引く。差し替えたときに線が消えないようにするため。
     private let quoteBarLayer = CAShapeLayer()
-    /// 引いている引用の縦線の枠。
+    /// 引いている引用の縦線のフレーム。
     private(set) var quoteBarFrames: [CGRect] = []
-    /// 大きくした絵文字など、場所取りの上に重ねて描く字形（`TextKitLabelLayout.placingOverlaidGlyphs(_:)`）を描くビュー。
-    /// UITextViewは場所取りの透明な添付だけを描くため。文字と同じく選択のハイライトの上に描き、場所取りに付いた取り消し線と下線は、字形の上に引き直す。
+    /// 大きくした絵文字など、プレースホルダーの上に重ねて描く字形（`TextKitLabelLayout.placingOverlaidGlyphs(_:)`）を描くビュー。
+    /// UITextViewはプレースホルダーの透明な添付だけを描くため。文字と同じく選択のハイライトの上に描き、プレースホルダーに付いた取り消し線と下線は、字形の上に引き直す。
     private let overlaidGlyphsView = OverlaidGlyphsView()
     private lazy var editMenu: UIEditMenuInteraction = {
         let interaction = UIEditMenuInteraction(delegate: self)
@@ -54,7 +54,7 @@ final class SelectableTextView: UITextView, UITextViewDelegate, @MainActor UIEdi
         layoutOverlaidGlyphs()
     }
 
-    /// 読み上げる文字。場所取りに置き換えた絵文字は、元の絵文字で読む。
+    /// 読み上げる文字。プレースホルダーに置き換えた絵文字は、元の絵文字で読む。
     override var accessibilityValue: String? {
         get { TextKitLabelLayout.restoringOverlaidGlyphs(attributedText.withoutTranslationMark) }
         set { super.accessibilityValue = newValue }
@@ -122,13 +122,13 @@ final class SelectableTextView: UITextView, UITextViewDelegate, @MainActor UIEdi
         editMenu.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: CGPoint(x: rect.midX, y: rect.minY)))
     }
 
-    /// 選んだ文字の枠。選んでいなければnull。
+    /// 選択範囲のフレーム。選択していなければnull。
     private var selectionFrame: CGRect {
         guard let range = selectedTextRange else { return .null }
         return selectionRects(for: range).map(\.rect).filter { $0.width > 0 }.reduce(CGRect.null) { $0.union($1) }
     }
 
-    /// 編集メニューが避ける枠。選んだ文字に重ねず、その上か下に出す。
+    /// 編集メニューが避けるフレーム。選んだ文字に重ねず、その上か下に出す。
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, targetRectFor configuration: UIEditMenuConfiguration) -> CGRect {
         selectionFrame
     }
@@ -203,7 +203,7 @@ final class SelectableTextView: UITextView, UITextViewDelegate, @MainActor UIEdi
 
 extension NSAttributedString {
     /// RichTextRendererで描いた本文を、アプリの外に貼る文字にする。カスタム絵文字は`:shortcode:`に、段落の中の改行（行区切り文字）は改行にする。
-    /// 絵文字の前に置いた幅のない文字（`leadingEmojiGuard`）は除く。場所取りに置き換えた絵文字（`TextKitLabelLayout.placingOverlaidGlyphs(_:)`）は、元の絵文字に戻す。
+    /// 絵文字の前に置いた幅のない文字（`leadingEmojiGuard`）は除く。プレースホルダーに置き換えた絵文字（`TextKitLabelLayout.placingOverlaidGlyphs(_:)`）は、元の絵文字に戻す。
     var copiedPlainText: String {
         var result = ""
         enumerateAttributes(in: NSRange(location: 0, length: length)) { attributes, range, _ in
@@ -211,7 +211,7 @@ extension NSAttributedString {
                 return
             }
             if let glyph = attributes[.overlaidGlyph] as? OverlaidGlyph {
-                // 同じ絵文字が並ぶと1つの範囲にまとまるので、場所取り1つが1文字であることから数を戻す。
+                // 同じ絵文字が並ぶと1つの範囲にまとまるので、プレースホルダー1つが1文字であることから数を戻す。
                 result += String(repeating: glyph.text, count: range.length)
                 return
             }
@@ -249,7 +249,7 @@ extension NSAttributedString {
     }
 }
 
-/// 選べるテキストビューの上に、場所取りに置き換えた字形を描くビュー。選択は受けない。
+/// 選べるテキストビューの上に、プレースホルダーに置き換えた字形を描くビュー。選択は受けない。
 private final class OverlaidGlyphsView: UIView {
     /// 描く字形と位置、字形の上に引き直す取り消し線と下線の並び（`TextKitLabelLayout.overlaidGlyphDecorations(_:)`）。
     var content: (glyphs: [(glyph: OverlaidGlyph, origin: CGPoint)], decorations: TextLayout?) = ([], nil) {

@@ -9,7 +9,7 @@ struct MediaPrefetchTests {
         MediaAttachment(id: id, type: type, url: url.flatMap(URL.init(string:)), previewUrl: URL(string: "https://example.social/small/\(id).png"), remoteUrl: remoteUrl.flatMap(URL.init(string:)))
     }
 
-    /// ビューアと同じく元の画像を読む。自分のサーバーが持っていない画像は、設定の「投稿元から自動で読み込む」がオンのときだけ他のサーバーの元の画像を読む。画像のほかの種類は読まない。
+    /// ビューアと同様にオリジナル画像を取得する。自サーバーにキャッシュがない画像は、設定の「投稿元から自動で読み込む」がオンの場合のみリモートサーバーのオリジナル画像を取得する。画像以外のメディア種別はプリフェッチしない。
     @Test(arguments: [true, false])
     func readsViewerImagesOnly(asksOrigin: Bool) {
         let items = MediaPrefetch.items(of: [
@@ -23,7 +23,7 @@ struct MediaPrefetchTests {
         #expect(items.map(\.url.absoluteString) == expected)
     }
 
-    /// 自分のサーバーにない添付ファイルは、記録した先が画像ならその先を、ビューアと同じ打ち切りで読む。
+    /// 自サーバーにない添付ファイルは、記録済みの参照先が画像であれば、ビューアと同じ読み込み上限サイズで取得する。
     @Test func readsRememberedUnfetchedImage() {
         let unfetched = attachment("6", .unknown("unknown"), url: "https://example.social/media_proxy/6/original", remoteUrl: "https://remote.example/6.png")
         let memory = UnfetchedMediaMemory()
@@ -33,7 +33,7 @@ struct MediaPrefetchTests {
         #expect(MediaPrefetch.items(of: [unfetched], memory: memory, asksOrigin: false).isEmpty)
     }
 
-    /// 同時には1つしか読まず、読み終えたら次を読む。
+    /// 同時実行数は1つに制限し、前の読み込みが完了してから次を開始する。
     @Test func loadsOneAtATimeInOrder() async throws {
         let gates = ["a": Gate(), "b": Gate()]
         var started: [String] = []
@@ -52,7 +52,7 @@ struct MediaPrefetchTests {
         try await waitUntil { !queue.isLoading }
     }
 
-    /// 並びから外れたものは止め、新しい並びを先頭から読む。読んでいる途中のものが新しい並びにあれば、止めずに読み終える。
+    /// 新しいキューから外れた項目はキャンセルし、新しい項目を先頭から読み込む。現在読み込み中の項目が新しいキューにも含まれている場合は、キャンセルせず完了させる。
     @Test func replacingStopsItemsThatLeftAndKeepsTheCurrentOne() async throws {
         let gate = Gate()
         var started: [String] = []
@@ -78,7 +78,7 @@ struct MediaPrefetchTests {
         #expect(started == ["a", "c"])
     }
 
-    /// 空にしたら、読んでいる途中のものも止め、何も残さない。
+    /// キューを空にしたら読み込み中のタスクもキャンセルし、待機中の項目をすべて破棄する。
     @Test func clearingStopsEverything() async throws {
         let gate = Gate()
         var cancelled = false
@@ -98,7 +98,7 @@ struct MediaPrefetchTests {
         #expect(gate.waiterCount == 0)
     }
 
-    /// 持ち主を閉じたら、読んでいる途中のものを止め、残りも読まない。ログアウトしたアカウントの画像を読まないため。
+    /// スコープ（所有者）を閉じたら読み込み中のタスクをキャンセルし、残りの項目も実行しない。ログアウト済みアカウントの画像を読み込まないようにするため。
     @Test func closingTheScopeStopsTheRest() async throws {
         let scope = TaskScope()
         let gate = Gate()

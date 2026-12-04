@@ -40,7 +40,7 @@ final class BodyTextPreparer {
         let id: Status.ID
         let status: Status
         let source: Source
-        /// カスタム絵文字の画像をコピーした描き手。
+        /// カスタム絵文字の画像をコピーしたレンダラー。
         let renderer: RichTextRenderer
         let geometry: Geometry?
         let truncation: BodyTruncation?
@@ -129,7 +129,7 @@ final class BodyTextPreparer {
 
     /// `statuses`の本文を、まだなければ作り始める。前に頼んでまだ作っていないものより先に作る。
     /// - Parameters:
-    ///   - renderer: 投稿の本文の描き手を返す。行を組み立てるときと同じ描き手にする。
+    ///   - renderer: 投稿の本文のレンダラーを返す。行を組み立てるときと同じレンダラーにする。
     ///   - geometry: 本文のラベルの値と幅。分からなければnilにし、文字列だけを作る。
     ///   - truncation: 投稿の長い本文を切る決まりを返す。
     ///   - translation: 本文を訳文で描く投稿の、訳文を返す。
@@ -180,7 +180,7 @@ final class BodyTextPreparer {
 
     private func startWorkerIfNeeded() {
         guard worker == nil else { return }
-        // 作っている間は持ち主を持たない。タイムラインが閉じられたら、作り終えたものは捨てて止まる。
+        // 作っている間は所有者を持たない。タイムラインが閉じられたら、作り終えたものは捨てて止まる。
         worker = Task(.withoutRequests) { [weak self] in
             await withTaskGroup(of: String.self) { group in
                 var running: Set<String> = []
@@ -250,7 +250,7 @@ final class BodyTextPreparer {
         )
     }
 
-    /// 本文の絵文字の画像のURLごとの、描いた高さのピクセル数。同じ絵文字を違う高さで描いていれば、高いほう。
+    /// 本文の絵文字画像のURLごとの、描いた高さのピクセル数。同じ絵文字を違う高さで描いていれば、高いほう。
     /// 画像を置かずに文字で描いた絵文字は、ストアの既定の高さにする。
     private nonisolated static func emojiPixelHeights(in text: NSAttributedString, urls: Set<URL>, renderer: RichTextRenderer) -> [URL: Int] {
         var heights = Dictionary(uniqueKeysWithValues: urls.map { ($0, EmojiImageStore<UIImage>.pixelHeight) })

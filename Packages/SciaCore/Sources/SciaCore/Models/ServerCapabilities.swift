@@ -1,31 +1,31 @@
-/// 投稿への絵文字のリアクションの、サーバーごとのAPIの形（docs/emoji-reaction.mdの「対象のサーバー」）。
+/// 投稿への絵文字リアクションにおける、サーバーごとのAPI形式（docs/emoji-reaction.mdの「対象のサーバー」）。
 public enum EmojiReactionStyle: Hashable, Sendable {
     /// FedibirdとkmyblueのAPI。
     case fedibird
-    /// Chuckya（glitch-socの絵文字のリアクション）のAPI。`react/:name`と`unreact/:name`で付け外しし、投稿の`reactions`を読む。
+    /// Chuckya（glitch-socの絵文字リアクション）のAPI。`react/:name`と`unreact/:name`で付け外しし、投稿の`reactions`を参照する。
     case chuckya
-    /// Firefishから分かれたサーバー（Sharkey、Catodon、Iceshrimp）のAPI。経路と読む値はChuckyaと同じで、カスタム絵文字の名前の書き方が違う。
+    /// Firefish系のフォークサーバー（Sharkey、Catodon、Iceshrimp）のAPI。エンドポイントと参照するフィールドはChuckyaと同じで、カスタム絵文字の指定形式が異なる。
     case firefish
-    /// PleromaとAkkomaのAPI。`pleroma/statuses/:id/reactions/:emoji`で付け外しし、投稿の`pleroma.emoji_reactions`を読む。
+    /// PleromaとAkkomaのAPI。`pleroma/statuses/:id/reactions/:emoji`で付け外しし、投稿の`pleroma.emoji_reactions`を参照する。
     case pleroma
 
-    /// その絵文字でリアクションした人を読めるか。
+    /// その絵文字でリアクションしたアカウント一覧を取得できるか。
     public var listsReactedAccounts: Bool { self == .fedibird || self == .pleroma }
 
-    /// お気に入りとリアクションの結果を、応答の投稿のリアクションの列とお気に入りの数と状態から丸ごと取り込むか。
-    /// ChuckyaとFirefishの形では、サーバーによって、お気に入りがリアクションとして保存されたり、付けたリアクションが前のものと置き換わったり、上限で断られたりする。
-    /// どれになるかを手元で決めず、応答に任せる。
+    /// お気に入りとリアクションの結果を、レスポンスに含まれる投稿のリアクション一覧とお気に入り数・状態で丸ごと上書きするか。
+    /// ChuckyaやFirefish形式では、サーバーによってお気に入りがリアクションとして保存されたり、付けたリアクションが前のものと置き換わったり、上限で拒否されたりする。
+    /// どちらになるかをクライアント側で推測せず、サーバーの応答を正とする。
     public var settlesFromResponse: Bool { self == .chuckya || self == .firefish }
 
-    /// ほかのサーバーのカスタム絵文字でリアクションできないか。Firefishの形のサーバーは、ログインしているサーバーにない絵文字を既定の絵文字に替えて付ける。
+    /// ほかのサーバーのカスタム絵文字でリアクションできないか。Firefish系のサーバーでは、ログイン中のサーバーにない絵文字を指定すると既定の絵文字に置き換わる。
     public var refusesRemoteEmojis: Bool { self == .firefish }
 
-    /// ログインしているサーバーのカスタム絵文字のリアクションに、画像のURLが付かないことがあるか。
+    /// ログイン中のサーバーのカスタム絵文字のリアクションに、画像のURLが付かないことがあるか。
     public var omitsLocalEmojiImages: Bool { self == .firefish }
 }
 
 /// Fedibirdの拡張の`fedibird_capabilities`のうち、Sciaが使う宣言。Fedibirdとkmyblueが返す。
-/// Sciaが使わない宣言は、読むところで捨てる。
+/// Sciaが使わない宣言はデコード時に無視する。
 public enum FedibirdCapability: String, Hashable, Sendable {
     case emojiReaction = "emoji_reaction"
     case timelineNoLocal = "timeline_no_local"
@@ -45,7 +45,7 @@ public enum FedibirdCapability: String, Hashable, Sendable {
 }
 
 /// Pleromaの`pleroma.metadata.features`のうち、Sciaが使う宣言。AkkomaとPleromaが返す。
-/// Sciaが使わない宣言は、読むところで捨てる。
+/// Sciaが使わない宣言はデコード時に無視する。
 public enum PleromaFeature: String, Hashable, Sendable {
     case pleromaAPI = "pleroma_api"
     case akkomaAPI = "akkoma_api"
@@ -58,27 +58,27 @@ public enum PleromaFeature: String, Hashable, Sendable {
     }
 }
 
-/// サーバーの、Mastodonにない機能の有無。Fedibirdの拡張の`fedibird_capabilities`と`feature_quote`、`configuration.reactions`、Chuckyaの`api_versions`、Pleromaの`pleroma.metadata.features`から決める。
+/// Mastodon標準にはないサーバー拡張機能の対応状況。Fedibirdの拡張の`fedibird_capabilities`と`feature_quote`、`configuration.reactions`、Chuckyaの`api_versions`、Pleromaの`pleroma.metadata.features`から判定する。
 public struct ServerCapabilities: Equatable, Sendable {
-    /// 投稿への絵文字のリアクションのAPIの形。対応していなければnil（docs/emoji-reaction.md）。
+    /// 投稿への絵文字リアクションのAPI形式。対応していなければnil（docs/emoji-reaction.md）。
     public var emojiReactions: EmojiReactionStyle?
-    /// 投稿への絵文字のリアクションに対応しているか。trueを入れると、形が決まっていなければFedibirdの形にする。
+    /// 投稿への絵文字リアクションに対応しているか。trueを設定すると、形式が未指定ならFedibird形式にする。
     public var supportsEmojiReactions: Bool {
         get { emojiReactions != nil }
         set { emojiReactions = newValue ? emojiReactions ?? .fedibird : nil }
     }
-    /// ローカルのタイムラインを読めるか。Fedibirdは`timeline_no_local`を返し、ローカルのタイムラインをRESTでは空で返し、ストリーミングでは購読を断る（docs/tabs.md）。
+    /// ローカルタイムラインを取得できるか。Fedibirdは`timeline_no_local`を返し、ローカルタイムラインをRESTでは空で返し、ストリーミングでは購読を拒否する（docs/tabs.md）。
     public var hasLocalTimeline: Bool
-    /// 引用の決まり（docs/quote.md）。
+    /// 引用の仕様（docs/quote.md）。
     public var quotes: QuoteRules
-    /// 絵文字の個人セットを読めるか（docs/personal-emoji-set.md）。
+    /// 絵文字の個人セットを取得できるか（docs/personal-emoji-set.md）。
     public var supportsPersonalEmojiSets: Bool
     /// サーバー独自の公開範囲（docs/custom-visibility.md）。
     public var customVisibilities: CustomVisibilities = .none
     /// 新しい投稿をローカル限定（`local_only`）にできるか。glitch-socとHometown（docs/custom-visibility.md）。
     public var supportsLocalOnly = false
 
-    /// Mastodonと同じ。読めていないうちと、読めなかったときに使う。
+    /// Mastodon標準と同じ機能セット。サーバー情報の取得前や取得失敗時に使う。
     public static let mastodon = ServerCapabilities(supportsEmojiReactions: false, hasLocalTimeline: true)
 
     public init(supportsEmojiReactions: Bool, hasLocalTimeline: Bool, quotes: QuoteRules = .mastodon, supportsPersonalEmojiSets: Bool = false) {
@@ -93,13 +93,13 @@ public struct ServerCapabilities: Equatable, Sendable {
     }
 
     /// - Parameters:
-    ///   - featureQuote: `api/v1/instance`の`feature_quote`。Fedibirdの形の引用に対応しているサーバーがtrueを返す。
-    ///   - pleromaFeatures: `api/v1/instance`の`pleroma.metadata.features`。`pleroma_emoji_reactions`があればPleromaの形。`pleroma_api`と`quote_posting`があれば、引用はPleromaとAkkomaの形。
-    ///     Iceshrimp.NETはこの値も`configuration.reactions`も返す。実物で確かめてある`react/:name`の形を優先する。
-    ///   - reactEndpoints: `react/:name`と`unreact/:name`で付け外しするサーバーなら、その形。`api/v1/instance`に`configuration.reactions`があるサーバーで、
-    ///     `api/v2/instance`の`api_versions`に`chuckya`があればChuckya、なければFirefishの形。Fedibirdは`configuration.emoji_reactions`で返すので、ここには入らない。
-    ///   - host: サーバーのホスト名。独自の公開範囲を宣言しないサーバーを見分けるのに使う。
-    ///   - supportsLocalOnly: ローカル限定を受け付けるか。`api/v2/instance`の`api_versions`に`glitch`があるか（glitch-soc）、版に`+hometown-`が付く（Hometown）とき。
+    ///   - featureQuote: `api/v1/instance`の`feature_quote`。Fedibird形式の引用に対応しているサーバーがtrueを返す。
+    ///   - pleromaFeatures: `api/v1/instance`の`pleroma.metadata.features`。`pleroma_emoji_reactions`があればPleroma形式。`pleroma_api`と`quote_posting`があれば、引用はPleromaとAkkomaの形式。
+    ///     Iceshrimp.NETはこの値も`configuration.reactions`も返す。実物で確認済みの`react/:name`形式を優先する。
+    ///   - reactEndpoints: `react/:name`と`unreact/:name`で付け外しするサーバーなら、その形式。`api/v1/instance`に`configuration.reactions`があるサーバーで、
+    ///     `api/v2/instance`の`api_versions`に`chuckya`があればChuckya、なければFirefish形式。Fedibirdは`configuration.emoji_reactions`で返すので、ここには入らない。
+    ///   - host: サーバーのホスト名。独自の公開範囲を宣言しないサーバーを判別するのに使う。
+    ///   - supportsLocalOnly: ローカル限定を受け付けるか。`api/v2/instance`の`api_versions`に`glitch`がある（glitch-soc）か、バージョン文字列に`+hometown-`が含まれる（Hometown）とき。
     public init(fedibirdCapabilities: Set<FedibirdCapability>, featureQuote: Bool = false, reactEndpoints: EmojiReactionStyle? = nil, pleromaFeatures: Set<PleromaFeature> = [], host: String = "", supportsLocalOnly: Bool = false) {
         let emojiReactions: EmojiReactionStyle? = if fedibirdCapabilities.contains(.emojiReaction) {
             .fedibird

@@ -1,8 +1,8 @@
 import SciaCore
 import Testing
 
-/// テストの本文から送る通信の目的を名乗るトレイト。クライアントやストアのように、目的を名乗らない層を直接呼ぶテストに付ける。
-/// 目的を自分で名乗るもの（モデル、`StatusRefresher`、`XPostStore`など）を確かめるテストには付けない。名乗り忘れを見逃すため。
+/// テストの本文から送る通信の目的を指定するトレイト。クライアントやストアのように、自身で目的を指定しない層を直接呼ぶテストに付ける。
+/// 目的を自身で指定する型（モデル、`StatusRefresher`、`XPostStore`など）を検証するテストには付けない。指定漏れを見逃すおそれがあるため。
 struct RequestPurposeTrait: SuiteTrait, TestTrait, TestScoping {
     let purpose: RequestPurpose
 
@@ -16,7 +16,7 @@ struct RequestPurposeTrait: SuiteTrait, TestTrait, TestScoping {
 }
 
 extension Trait where Self == RequestPurposeTrait {
-    /// テストの本文から送る通信を、`purpose`と名乗って送る。
+    /// テストの本文から送る通信に、`purpose`を指定して送信する。
     static func requestPurpose(_ purpose: RequestPurpose) -> Self {
         RequestPurposeTrait(purpose: purpose)
     }

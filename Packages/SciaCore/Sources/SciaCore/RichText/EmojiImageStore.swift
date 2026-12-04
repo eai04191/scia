@@ -6,7 +6,7 @@ import os
 import Synchronization
 
 /// カスタム絵文字の画像を読み込み、メモリに持つ。`Image`は描く側の画像の型で、iOSでは`UIImage`にする。
-/// 静止画もアニメーション版も、高さを`pixelHeight`にそろえて縮めて持ち、上限を設けて、あふれたら古いものから捨て、また要るときに再読み込みする。
+/// 静止画もアニメーション版も、高さを`pixelHeight`にそろえて縮小して保持し、上限を設けて、あふれたら古いものから捨て、また要るときに再読み込みする。
 /// 絵文字だけの本文のように`pixelHeight`より大きく描くときは、描く側が要る高さを渡し、そのURLだけをその高さで再読み込みして置き換える。
 /// 同じURLを大きさごとに別に持たず、1つのURLには、それまでに描いた一番大きい高さの画像を1つだけ持つ。小さく描く場所では、それを縮めて描く。
 /// ストアはアプリ全体で1つで、タイムラインやアカウント、絵文字のパレットをまたいで溜まるため。
@@ -31,7 +31,7 @@ public final class EmojiImageStore<Image: AnyObject & Sendable> {
 
     /// 高さを上げて再読み込みするのを待っている描く側。
     private struct UpgradeWaiters {
-        /// 持ち主を渡さずに求めた描く側がいる。誰が待っているか分からないので、すべての描く側に知らせる。
+        /// 所有者を渡さずに求めた描画側がいる。誰が待っているか分からないので、すべての描画側に通知する。
         var includesUnknown = false
         var owners: [WeakOwner] = []
 
@@ -76,8 +76,8 @@ public final class EmojiImageStore<Image: AnyObject & Sendable> {
 
     /// メモリに持つ静止画とコマの画像の、既定の高さのピクセル数。
     /// 文字の中の絵文字は行の高さ（ふつうの本文で20〜30pt）に合わせて描き、iPhoneの画面は1ptを3ピクセルで描くので、32ptまでは拡大せずに描けてぼけない。
-    /// 幅は縦横の比で決まるので、長い辺ではなく高さで縮める（`ImageDecoder.maxPixelSize(forHeight:of:)`）。
-    /// 元の大きさのまま持つとメモリを使いすぎるため縮める。これより大きく描く絵文字は、描く側が渡した高さで再読み込みする。
+    /// 幅は縦横の比で決まるので、長い辺ではなく高さで縮小する（`ImageDecoder.maxPixelSize(forHeight:of:)`）。
+    /// 元の大きさのまま持つとメモリを使いすぎるため縮小する。これより大きく描く絵文字は、描く側が渡した高さで再読み込みする。
     public nonisolated static var pixelHeight: Int { 96 }
 
     /// 再読み込みせずに拡大して描いてよい割合。少し大きさの違う場所で描くたびに再読み込みしないため。
@@ -111,7 +111,7 @@ public final class EmojiImageStore<Image: AnyObject & Sendable> {
     /// 端末から作り直している静止画の数。終えたことを、テストが時間を待たずに確かめるのに使う。
     var reloadingStillCount: Int { reloadingStills.count }
     private var reloadingAnimations: Set<URL> = []
-    /// 縮めた静止画。96pxの高さで1枚40KBほどなので、正方形の絵文字なら800個ほど入る。大きく描いた絵文字だけが、その高さで重くなる。
+    /// 縮小した静止画。96pxの高さで1枚40KBほどなので、正方形の絵文字なら800個ほど入る。大きく描いた絵文字だけが、その高さで重くなる。
     /// 静止画は行を再描画するたびにここから求め直す。何をいつ捨てるかはdocs/image-loading.mdの「メモリに持つ画像」に従う。
     /// 画面に出ている絵文字が捨てられると空けた場所で描いて再読み込みし、読み終えるとまた行を再描画する。
     private var stills = MemoryCache<URL, Image>(totalCostLimit: 32 * 1024 * 1024)
@@ -137,7 +137,7 @@ public final class EmojiImageStore<Image: AnyObject & Sendable> {
     private var retryWakes: [URL: Task<Void, Never>] = [:]
     private var animationStates: [URL: AnimationState] = [:]
     /// コマに分けたアニメーション。96pxのコマで、40コマの絵文字なら40個ほど。画面に一度に出る絵文字はそれより少ないため、スクロールして戻っても再読み込みはまれ。
-    /// 何をいつ捨てるかは静止画と同じ。読み終えてから、通知を受けた行が再描画して層がつかむまでは、ここのほかに持つものがないので、
+    /// 何をいつ捨てるかは静止画と同じ。読み終えてから、通知を受けた行が再描画してレイヤーが保持するまでは、ここのほかに持つものがないので、
     /// システムの判断で捨てるキャッシュに持つと、再描画で再読み込みし、読み終えるとまた捨てられて、動き出さないまま再読み込みを繰り返す。
     /// macOSでテストを走らせたとき、`NSCache`に持っていて、読み終えても取り出せないまま60秒の間に9万回あまり再読み込みしたことがある。
     private var animations = MemoryCache<URL, EmojiAnimation>(totalCostLimit: 64 * 1024 * 1024)
@@ -148,7 +148,7 @@ public final class EmojiImageStore<Image: AnyObject & Sendable> {
     /// 画像を読めたときに、元の画像の、描く向きに直した幅と高さを渡す。サーバーが縦横比を返さないカスタム絵文字の縦横比を、リストに残すために使う（`CustomEmojiCaches.learn`）。
     public var onSourceSize: (@MainActor (URL, Int, Int) -> Void)?
     /// 読んだデータを端末に残さないときに、URLを渡す。端末に置いたファイルを消すのに使う（`StoredImageFetch.discard`）。
-    /// 画像として読めなかったデータと、大きすぎて動かせない元の画像で呼ぶ。動かせない元の画像は、次から動かない版を読むので、残しても使わない。
+    /// 画像として読めなかったデータと、大きすぎて動かせない元の画像で呼ぶ。動かせない元の画像は、次から静止画版を読むので、残しても使わない。
     public var onDiscard: (@Sendable (URL) async -> Void)?
     /// 静止画を展開したときに、URLと展開した画像を渡す。絵文字のパレットのサムネイルを作るのに使う（`EmojiThumbnails`）。
     public var onStillDecoded: (@Sendable (URL, CGImage) -> Void)?
@@ -157,11 +157,11 @@ public final class EmojiImageStore<Image: AnyObject & Sendable> {
     /// 読んでいる途中の通信。同じURLの静止画とアニメーションを同時に求められたときに、1回の通信を分け合う。
     private var fetches: [URL: (purpose: RequestPurpose?, task: Task<(Data, ResponseSource?), any Error>)] = [:]
     private var pendingNotification: Set<URL> = []
-    /// 高さを上げて再読み込みし終えたことを、求めた描く側にだけ知らせるURLと、知らせる先の持ち主。すべての描く側に知らせるURL（`pendingNotification`）とは別に溜める。
+    /// 高さを上げて再読み込みし終えたことを、求めた描画側にだけ通知するURLと、通知先の所有者。すべての描画側に通知するURL（`pendingNotification`）とは別に溜める。
     private var pendingTargetedNotification: [URL: [WeakOwner]] = [:]
-    /// 高さを上げて再読み込みしている画像を、待っている描く側。読み終えたら、ここに挙がった描く側にだけ知らせる（`notifyUpgrade`）。
+    /// 高さを上げて再読み込みしている画像を、待っている描画側。読み終えたら、ここに挙がった描画側にだけ通知する（`notifyUpgrade`）。
     private var upgradeWaiters: [UpgradeKey: UpgradeWaiters] = [:]
-    /// 端末のファイルから読んだ静止画の、通知を配るまでの時間の記録。求められてからの長さを返す関数、ファイルを読み終えた時点、展開し終えた時点。
+    /// 端末のファイルから読んだ静止画の、通知を配るまでの時間の記録。要求されてからの経過時間を返す関数、ファイルを読み終えた時点、展開し終えた時点。
     private var arriving: [URL: (elapsed: @Sendable () -> Duration, fetched: Duration, decoding: DecodeTimes, decoded: Duration)] = [:]
     private let logger = SciaLog.logger(category: "emoji")
 
@@ -196,7 +196,7 @@ public final class EmojiImageStore<Image: AnyObject & Sendable> {
     ///   - pixelHeight: 描く高さのピクセル数。持っている画像より高ければ、その高さで再読み込みし、読み終えるまでは持っている画像を返す。
     ///     再読み込みするのは、質を上げる通信を送ってよいときだけ（`upgradePurpose`）。送れなければ、持っている画像を拡大して描く。
     ///   - retriesNow: 使う人が自分で見に行った操作（投稿のメニューを開くなど）で、間隔を待たずに再読み込みする。
-    ///   - requester: 高さを上げて再読み込みし終えたときに知らせる先。`addListener`に渡した`owner`と同じものを渡すと、ほかに持ち主を渡さずに同じURLを高く求めた描く側がいなければ、
+    ///   - requester: 高さを上げて再読み込みし終えたときに通知する先。`addListener`に渡した`owner`と同じものを渡すと、ほかに所有者を渡さずに同じURLを高く要求した描画側がいなければ、
     ///     その通知先にだけ知らせる。前の画像で描けているほかの画面（タイムラインなど）を、表示の変わらない再描画に付き合わせないため。nilなら、すべての通知先に知らせる。
     ///     初めて読むときと、読めなかった画像を再読み込みしたときは、待っている描く側がほかにもいうるので、いつもすべての通知先に知らせる。
     public func image(for url: URL, pixelHeight: Int = pixelHeight, retriesNow: Bool = false, requester: AnyObject? = nil) -> Image? {
@@ -449,7 +449,7 @@ public final class EmojiImageStore<Image: AnyObject & Sendable> {
 
     public struct DecodeError: Error {}
 
-    /// 読み、応答を通信で受け取ったかキャッシュから読んだかも返す。通信の層が返さなければnil。
+    /// 読み込みを行い、応答を通信で受け取ったかキャッシュから読んだかも返す。通信レイヤーが返さなければnil。
     /// 同じURLを同じ目的で読んでいる途中なら、その通信を待って同じデータを受け取る。動かす場所は、同じ元の画像から静止画とアニメーションを作るため。
     /// - Returns: データと、応答の出どころ。読んでいる途中の通信を分け合ったときは`isShared`がtrue。
     private func fetchRecordingSource(_ url: URL) async throws -> (data: Data, source: ResponseSource?, isShared: Bool) {
@@ -525,7 +525,7 @@ public final class EmojiImageStore<Image: AnyObject & Sendable> {
         var description: String { "network \(network) cache \(cache) file \(file) unknown \(unknown) shared \(shared)" }
     }
 
-    /// 端末のファイルから読んだ静止画が、求められてから再描画されるまでの時間の内訳。空いた枠が見える長さが、どの段で決まっているかを見る。
+    /// 端末のファイルから読んだ静止画が、要求されてから再描画されるまでの時間の内訳。空いたスロットが見える時間が、どの段階で決まっているかを見る。
     /// 新しいほうから`maxCount`個までを持つ。
     private struct ArrivalTimes: CustomStringConvertible {
         /// 段の名前。ファイルを読む（順番待ちを含む）、メインスレッドの外に移る、展開のキューを待つ、展開する、メインスレッドに戻るのを待つ、
@@ -566,7 +566,7 @@ public final class EmojiImageStore<Image: AnyObject & Sendable> {
     private struct Stats {
         /// 上限を超えて捨てた静止画を、もう一度描こうとして再読み込みした回数。
         var stillReloads = 0
-        /// `animations`から捨てられ、描いている層もつかんでいなかったアニメーションを再読み込みした回数。
+        /// `animations`から捨てられ、描画側のレイヤーも保持していなかったアニメーションを再読み込みした回数。
         var animationReloads = 0
         /// `stills`の重さの合計の、これまでの最大。
         var peakStillCost = 0
@@ -635,11 +635,11 @@ public final class EmojiImageStore<Image: AnyObject & Sendable> {
         }
     }
 
-    /// 高さを`pixelHeight`にそろえて縮め、描く前に展開しておく。描くたびにメインスレッドで原寸のまま展開しないため。
+    /// 高さを`pixelHeight`にそろえて縮小し、描く前に展開しておく。描くたびにメインスレッドで原寸のまま展開しないため。
     /// 元の画像より大きくはしない。拡大しても、ぼけは消えないため。`maxStillPixelCount`を超える大きさにもしない。
     /// カスタム絵文字は文字と一緒にSDRで描く決まりなので（docs/hdr-display.md）、HDRを求めずに読む。
     /// - Returns: 展開した画像と、これより高く読めないか（`Resolution.isLargest`）と、元の画像の大きさ。
-    /// - Parameter elapsed: 求められてからの長さを返す関数。展開の段の内訳（`DecodeTimes`）を測るのに使う。
+    /// - Parameter elapsed: 要求されてからの経過時間を返す関数。展開の段階の内訳（`DecodeTimes`）を測るのに使う。
     @concurrent
     private static func decodeStill(_ data: Data, pixelHeight: Int, elapsed: @escaping @Sendable () -> Duration) async -> (image: CGImage, isLargest: Bool, source: SourceSize, times: DecodeTimes)? {
         let entered = elapsed()
@@ -701,7 +701,7 @@ public final class EmojiImageStore<Image: AnyObject & Sendable> {
                     return (decoded, decoded?.source ?? SourceSize(of: data))
                 }.value
                 if let size {
-                    // 大きすぎて動かせないと分かった元の画像は、大きさを残し、次から動かない版を読む。データは端末に残さない。
+                    // 大きすぎて動かせないと分かった元の画像は、大きさを残し、次から静止画版を読む。データは端末に残さない。
                     if decoded == nil, AnimatedImage.exceedsEmojiLimits(frameCount: size.frameCount, width: size.width, height: size.height, emojiPixelHeight: Self.pixelHeight) {
                         oversized?.record(url, width: size.width, height: size.height, frameCount: size.frameCount)
                         await onDiscard?(url)
@@ -769,7 +769,7 @@ public final class EmojiImageStore<Image: AnyObject & Sendable> {
         }
     }
 
-    /// 高さを上げて再読み込みし終えた（再読み込みできなかった）ことを、待っている描く側に知らせる。持ち主の分からない描く側が待っていれば、すべての通知先に知らせる。
+    /// 高さを上げて再読み込みし終えた（または再読み込みできなかった）ことを、待っている描画側に通知する。所有者が不明な描画側が待っていれば、すべての通知先に通知する。
     /// - Parameter keepsWaiters: 同じ画像を別の経路（通信と端末）でも再読み込みしている途中か。そちらが終えたときにも知らせるので、待っている描く側を残す。
     private func notifyUpgrade(_ key: UpgradeKey, keepsWaiters: Bool) {
         let waiters = keepsWaiters ? upgradeWaiters[key] : upgradeWaiters.removeValue(forKey: key)
@@ -819,7 +819,7 @@ public final class EmojiImageStore<Image: AnyObject & Sendable> {
     }
 }
 
-/// コマに分けたアニメーションする絵文字。描いている層が持っている間は、ストアから捨てても同じものを使い回す。
+/// コマに分けたアニメーションする絵文字。描画側のレイヤーが保持している間は、ストアから捨てても同じものを使い回す。
 public final class EmojiAnimation: Sendable {
     public let image: AnimatedImage
 

@@ -1,9 +1,9 @@
 import SciaCore
 import UIKit
 
-/// 投稿の編集履歴。今の投稿の版から最初の投稿まで、版ごとに1つ前の版との違いを重ねて縦に並べる。
+/// 投稿の編集履歴。現在のバージョンから最初の投稿まで、バージョンごとに1つ前のバージョンとの差分を重ねて縦に並べる。
 ///
-/// 開くたびにサーバーから取得する。編集は少ないうえ、開いている間に編集されることもまれなため、手元に残さない。
+/// 開くたびにサーバーから取得する。編集は少ないうえ、開いている間に編集されることもまれなため、ローカルにキャッシュしない。
 final class EditHistoryViewController: UIViewController {
     private enum State {
         case loading
@@ -19,19 +19,19 @@ final class EditHistoryViewController: UIViewController {
     var onOpenProfileURL: ((URL) -> Void)?
     /// ハッシュタグのメニューの「ユーザーの投稿」で、そのユーザーのハッシュタグの付いた投稿を開く。
     var onOpenAccountHashtag: ((String, Account) -> Void)?
-    /// メンションのメニューの、メンションとハンドルをコピーを組むもの。nilなら2つの項目を出さない。
+    /// メンションのメニューで「メンション」と「ハンドルをコピー」を組み立てるアクション。nilなら2つの項目を出さない。
     var userMenuActions: UserMenuActions?
-    /// ハッシュタグのメニューのミュートを組むもの。nilなら項目を出さない。
+    /// ハッシュタグのメニューでミュートを組み立てるアクション。nilなら項目を出さない。
     var hashtagMenuActions: HashtagMenuActions?
-    /// 添付ファイルをぼかすか。今の投稿の版は、タイムラインと同じく、使う人が開いた・隠した選択に従う。セッションがほかの画面とそろえる。
+    /// 添付ファイルをぼかすか。最新のバージョンは、タイムラインと同じく、使う人が開いた・隠した選択に従う。セッションがほかの画面とそろえる。
     var mediaCovers = MediaCovers()
-    /// 添付ファイルをぼかすフィルターのうち、開いたタイムラインで一致したものの名前。タイムラインと同じく、全部の版の添付ファイルをぼかす。
+    /// 添付ファイルをぼかすフィルターのうち、開いたタイムラインで一致したものの名前。タイムラインと同じく、すべてのバージョンの添付ファイルをぼかす。
     var filterTitles: [String] = []
-    /// 今の投稿の版のぼかしを外したときに、変えたあとの状態と、変えた投稿を渡して呼ぶ。
+    /// 最新のバージョンのぼかしを外したときに、変えたあとの状態と、変えた投稿を渡して呼ぶ。
     var onChangeMediaCovers: ((MediaCovers, Status) -> Void)?
     /// アプリ全体のアプリ内通知。Macのビューアのウィンドウにもチップの列を重ねる。
     var notices: NoticeCenter?
-    /// 添付ファイルのビューアで、共有や保存のために落とす処理。
+    /// 添付ファイルのビューアで、共有や保存のためにダウンロードする処理。
     var mediaTransfers: MediaTransferCenter?
 
     private let status: Status
@@ -43,15 +43,15 @@ final class EditHistoryViewController: UIViewController {
     private let scrollView: UIScrollView = EditHistoryScrollView()
     private let stack = UIStackView()
     private var state = State.loading
-    /// ぼかしを外した版。過去の版の添付ファイルと、外した添付ファイルのぼかしに使う。
+    /// ぼかしを外したバージョン。過去のバージョンの添付ファイルと、外した添付ファイルのぼかしに使う。
     private var revealedEditNumbers: Set<Int> = []
-    /// 並べている版。ビューアを閉じるときに、選択したサムネイルを探す。再描画すると入れ替わる。
+    /// 並べているバージョン。ビューアを閉じるときに、選択したサムネイルを探す。再描画すると入れ替わる。
     private var entryViews: [Int: EditHistoryEntryView] = [:]
     private var loadTask: Task<Void, Never>?
 
     /// - Parameters:
     ///   - status: 履歴を開く投稿。ブーストなら元の投稿を渡す。
-    ///   - fetch: 版を古い順に読む。
+    ///   - fetch: バージョンを古い順に読む。
     ///   - describe: 読めなかったときに出す理由。
     init(
         status: Status,
@@ -164,14 +164,14 @@ final class EditHistoryViewController: UIViewController {
         }
     }
 
-    /// 今の投稿の版のぼかし。タイムラインを読んだあとに閲覧注意を付ける編集がされていることがあるため、手元の投稿ではなく、読んだ最新の版の閲覧注意で決める。
+    /// 最新のバージョンのぼかし。タイムラインを読んだあとに閲覧注意を付ける編集がされていることがあるため、ローカルの投稿ではなく、取得した最新のバージョンの閲覧注意で決める。
     private func latestCover(of history: StatusEditHistory) -> MediaCover? {
         guard let latest = history.entries.first?.revision else { return nil }
         return mediaCovers.cover(forStatusID: status.id, isSensitive: latest.sensitive || !latest.spoilerText.isEmpty, filterTitles: filterTitles, display: builder.reads.media.display)
     }
 
-    /// ぼかしを外す。今の投稿の版なら、タイムラインの同じ投稿の行もそろえるよう、セッションに知らせる。
-    /// 1つの版のぼかしは、どれを選択してもまとめて外す。
+    /// ぼかしを外す。最新のバージョンなら、タイムラインの同じ投稿の行もそろえるよう、セッションに通知する。
+    /// 1つのバージョンのぼかしは、どれを選択してもまとめて外す。
     private func revealMedia(of editNumber: Int, isLatest: Bool) {
         revealedEditNumbers.insert(editNumber)
         if isLatest {
@@ -185,7 +185,7 @@ final class EditHistoryViewController: UIViewController {
     func applyMediaCovers(_ covers: MediaCovers, changed status: Status) {
         mediaCovers = covers
         guard status.displayed.id == self.status.id else { return }
-        // 隠したら、この画面で外したぼかしも戻す。隠す選択は過去の版にも当てるため、前に外した版を見えたままにしない。
+        // 隠したら、この画面で外したぼかしも戻す。隠す選択は過去のバージョンにも適用するため、前に外したバージョンを見えたままにしない。
         if covers.isHidden(statusID: self.status.id) {
             revealedEditNumbers = []
         }
@@ -240,7 +240,7 @@ final class EditHistoryViewController: UIViewController {
     }
 }
 
-/// 編集履歴の版を並べるスクロールビュー。本文のリンクに触れて少し止めてから引いても、スクロールできるようにする。
+/// 編集履歴の各バージョンを並べるスクロールビュー。本文のリンクに触れて少し止めてからドラッグしても、スクロールできるようにする。
 final class EditHistoryScrollView: UIScrollView {
     override func touchesShouldCancel(in view: UIView) -> Bool {
         view is LinkHitArea || super.touchesShouldCancel(in: view)
@@ -255,7 +255,7 @@ extension EditHistoryViewController: LinkMenuHost {
 
     func linkMenuDidHide() {}
 
-    /// 編集履歴では、メンションのメニューにアバターを出さない。編集履歴の版のメンションは、タイムラインの投稿のメンションと結び付けていないため。
+    /// 編集履歴では、メンションのメニューにアバターを出さない。編集履歴のバージョンのメンションは、タイムラインの投稿のメンションと結び付けていないため。
     func mentionMenuIcon(for url: URL) -> UIImage? { nil }
 
     func menuIcon(ofOtherAccount account: OtherAccount) -> UIImage? { nil }

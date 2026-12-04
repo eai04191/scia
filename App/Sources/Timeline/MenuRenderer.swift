@@ -54,7 +54,7 @@ struct MenuRenderer<Command> {
         }
     }
 
-    /// 項目を描く。項目でないものは、無効の項目にする。
+    /// 項目を描画する。コマンドを持たないものは無効な項目にする。
     func action(_ node: MenuNode<Command>, showsSubtitle: Bool = true) -> UIAction {
         var attributes: UIMenuElement.Attributes = []
         if !node.isEnabled { attributes.insert(.disabled) }
@@ -75,7 +75,7 @@ struct MenuRenderer<Command> {
     }
 }
 
-/// 組んだメニューのツリーと、その描き方。タップや長押しに割り当てた1項目を行うときは、ツリーを見て決める。
+/// 組んだメニューのツリーと、その描画方法。タップや長押しに割り当てた1項目を行うときは、ツリーを見て決める。
 @MainActor
 struct BuiltMenu<Command> {
     let root: MenuNode<Command>

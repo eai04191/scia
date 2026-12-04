@@ -4,7 +4,7 @@ import Testing
 
 @MainActor
 struct AccountNoteEditorTests {
-    /// 文字数の上限は手元で決めず、Mastodonの既定の上限（2000文字）より長くても保存させる。上限はサーバーが決めて断る。
+    /// 文字数の上限はクライアント側で決めず、Mastodonの既定の上限（2000文字）より長くても保存できるようにする。上限はサーバー側で判定して拒否する。
     @Test func longNoteCanBeSavedBecauseServerDecidesLimit() {
         let editor = AccountNoteEditor(accountID: "2", note: "") { _, _ in Relationship(id: "2") }
         editor.text = String(repeating: "a", count: 10_000)
@@ -54,7 +54,7 @@ struct AccountNoteEditorTests {
         #expect(!editor.isSaving)
     }
 
-    /// 保存している間は保存させず、重ねて選択しても1回だけ送る。
+    /// 保存している間は再保存させず、連続して選択しても1回だけ送信する。
     @Test func refusesSecondSaveWhileSaving() async throws {
         let gate = Gate()
         let editor = AccountNoteEditor(accountID: "2", note: "") { id, comment in

@@ -10,14 +10,14 @@ public enum LoginTexts {
     public static let logIn = "ログイン"
     /// サーバーの応答や認可を待つ間の、ログインボタンのVoiceOverの値。
     public static let loggingInValue = "ログイン中"
-    /// アカウントを足すときの画面の題。
+    /// アカウントを追加するときの画面のタイトル。
     public static let addAccountTitle = "アカウントを追加"
     public static let cancel = "キャンセル"
 }
 
 /// アカウントの切り替え、追加、ログアウト、ログインし直しの文言。
 public enum AccountSwitchTexts {
-    /// アカウントのメニューの、アカウントを足す項目。
+    /// アカウントメニューの、アカウントを追加する項目。
     public static let addAccount = "アカウントを追加"
     public static let cancel = "キャンセル"
 

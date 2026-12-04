@@ -3,7 +3,7 @@ import SciaTesting
 import Testing
 @testable import SciaCore
 
-/// 設定の画面に何を、どの順で、どんな名前で並べるかの定義。どのUIもこの定義を描くので、行の漏れと行き先の食い違いを確かめる。
+/// 設定画面に何を、どの順で、どのような名前で並べるかの定義。各UIはこの定義を描画するため、行の漏れや遷移先の不整合がないか検証する。
 @Suite(.scratch)
 @MainActor
 struct SettingsScreensTests {
@@ -26,7 +26,7 @@ struct SettingsScreensTests {
         #expect(sections.map { $0.rows.map(\.title) } == [["アカウント", "タブ"], ["アカウントを管理"], ["プリセット"], ["表示", "操作", "作成", "アプリのアイコン"], ["ストレージ", "情報"]])
     }
 
-    /// 画面へ入る行は、`path`でその画面の1つ手前に重ねる画面にだけ並べる。食い違うと、URLで開いたときと行から入ったときで戻る先が変わる。
+    /// サブ画面へ遷移する行は、`path`上でその画面の1つ手前に位置する親画面にのみ配置する。食い違うと、URLで開いたときと行から遷移したときで戻り先が変わってしまう。
     @Test func pageRowsMatchPaths() throws {
         for page in pages(in: SettingsPage.rootSections(handle: "")) {
             #expect(page.path == [page], "\(page)")
@@ -38,7 +38,7 @@ struct SettingsScreensTests {
         }
     }
 
-    /// どの画面も、トップの画面からたどって開ける。並びを持つ画面の行か、対象の操作の画面、ストレージの画面の入り口にある。
+    /// すべての画面がトップ画面からたどって開ける。セクションを持つ画面の行、対象操作の画面、またはストレージ画面の導線に存在する。
     @Test func everyPageIsReachable() {
         var reachable = Set(pages(in: SettingsPage.rootSections(handle: "")))
         for page in SettingsPage.allCases {
@@ -47,7 +47,7 @@ struct SettingsScreensTests {
                 reachable.formUnion([screen.menu, screen.actionBar].compactMap(\.self) + screen.swipes.map(\.page))
             }
         }
-        // 接続の状態とストレージは、値と一緒に並べる画面なので、入り口は画面の中にある。プリセットの選択と管理はプリセットの画面の行から、編集は管理の画面の行から、比較は管理の画面のメニューから開く。
+        // 接続の状態とキャッシュ詳細は値と一緒に表示する画面のため、導線は画面内にある。プリセットの選択と管理はプリセット画面の行から、編集は管理画面の行から、比較は管理画面のメニューから開く。
         reachable.formUnion([.connectionTimelines, .viewedMediaCache, .prefetchedMediaCache, .presetManagement, .presetEditor, .presetComparison, .appPreset, .accountPreset])
 
         #expect(Set(SettingsPage.allCases).subtracting(reachable).isEmpty)
@@ -60,7 +60,7 @@ struct SettingsScreensTests {
         #expect(listed.sorted { $0.rawValue < $1.rawValue } == SettingsItem.allCases.sorted { $0.rawValue < $1.rawValue })
     }
 
-    /// 並びの画面へ入る行は、対象の画面の中では短く「メニュー」と書き、開いた画面の題では何のメニューかを書く。
+    /// メニュー編集画面へ遷移する行は、対象画面内では短く「メニュー」と表示し、遷移先画面のタイトルには何のメニューかを明記する。
     @Test func menuRowIsShortInsideObjectScreen() throws {
         let screen = try #require(ObjectActionsScreen(.userActions))
         let menu = try #require(screen.menu)
@@ -70,7 +70,7 @@ struct SettingsScreensTests {
         #expect(screen.noMenuFooter() == "タップでも長押しでもメニューを開かないため、ユーザーのメニューにしかない操作は使えません。")
     }
 
-    /// 投稿だけが、アクションバー、スワイプ、アクションバーを出している投稿のメニューの設定を持つ。引用の投稿と通知は、自分のメニューを持たない。
+    /// 投稿のみがアクションバー、スワイプ、およびアクションバー表示時の投稿メニュー設定を持つ。引用投稿と通知は独自のメニューを持たない。
     @Test func onlyStatusScreenHasActionBarAndSwipes() throws {
         let status = try #require(ObjectActionsScreen(.statusActions))
         let quoted = try #require(ObjectActionsScreen(.quotedStatusActions))
@@ -82,13 +82,13 @@ struct SettingsScreensTests {
         #expect(ObjectActionsScreen(.display) == nil)
     }
 
-    /// 対象の名前は、その対象の操作の画面の題と同じ。
+    /// 対象エンティティの名前は、その対象操作画面のタイトルと一致する。
     @Test func objectEntityTitleIsItsScreenTitle() {
         #expect(ObjectEntity.status.title == SettingsPage.statusActions.title)
         #expect(ObjectEntity.externalPost.title == "ほかのサービスの投稿")
     }
 
-    /// 先頭の側は、左から右へ書く言語では右にスワイプして出す。右から左へ書く言語では名前を入れ替える。
+    /// 先頭側（leading）は、LTR言語では右スワイプで表示する。RTL言語では方向と名称を入れ替える。
     @Test func swipeTitleFollowsLayoutDirection() {
         #expect(SettingsPage.statusLeadingSwipe.title(isRightToLeft: false) == "右にスワイプ")
         #expect(SettingsPage.statusLeadingSwipe.title(isRightToLeft: true) == "左にスワイプ")
@@ -99,8 +99,8 @@ struct SettingsScreensTests {
         #expect(MenuLayout<PostSwipeItem>(tokens: []).swipeSummary == TextLists.ItemList(single: "なし"))
     }
 
-    /// 選んで決める項目は、どれか1つの分類にだけ並べる。
-    /// テキストの選択肢は分類に並べず、テキストの宣言から作る（docs/appearance.mdの「テキスト」）。公開範囲のアイコンのスイッチと編集済みのアイコンの選択肢は、部品の画面に並べる。
+    /// 選択式の項目はどれか1つのグループにのみ配置する。
+    /// テキストの選択肢はグループに配置せず、テキスト定義から生成する（docs/appearance.mdの「テキスト」）。公開範囲アイコンのスイッチと編集済みアイコンの選択肢は、各パーツの画面に配置する。
     @Test func everyAppearanceChoiceBelongsToOneGroup() {
         let listed = AppearanceCatalog.groups.flatMap { AppearanceChoice.choices(inGroup: $0.id) } + AppearanceChoice.visibilitySymbolChoices + AppearanceChoice.editedMarkChoices + AppearanceTexts.all.flatMap(\.emojiChoices)
 
@@ -108,7 +108,7 @@ struct SettingsScreensTests {
         #expect(Set(listed) == Set(AppearanceChoice.allCases))
     }
 
-    /// 選択肢は、並べた番号で読み書きする。選んだ値は設定に入る。
+    /// 選択肢はインデックスで読み書きし、選んだ値が設定に保存される。
     @Test func appearanceOptionsReadAndWriteSettings() throws {
         let settings = AppSettings(defaults: TestScratch.defaults("SettingsScreensTests.options"))
         guard case .options(let options) = AppearanceChoice.linkCardThumbnailSide.control else {
@@ -124,7 +124,7 @@ struct SettingsScreensTests {
         #expect(options.selectedIndex(settings) == 1)
     }
 
-    /// 選んで決める項目は、部品で変えると、その項目だけが既定から変わったことになり、戻すと既定の値に戻る。
+    /// 選択式の項目を個別に変更すると、その項目だけが変更済み状態になり、リセットすると既定値に戻る。
     @Test(arguments: AppearanceChoice.allCases)
     func changedChoiceIsModifiedUntilReset(_ choice: AppearanceChoice) {
         let settings = AppSettings(defaults: TestScratch.defaults("SettingsScreensTests.modified.\(choice)"))
@@ -137,7 +137,7 @@ struct SettingsScreensTests {
         }
 
         #expect(AppearanceChoice.allCases.filter(settings.isModified) == [choice])
-        // 「外観」の「引用」「外観」の「通知」「全体」に並べる選択肢は、「外観」の「投稿」ではなく、並べた画面の外観を変えたことになる。
+        // 「外観」の「引用」「通知」「全体」に配置する選択肢は、「投稿」ではなく、それぞれが配置された画面の外観を変更した扱いになる。
         let isQuoteChoice = AppearancePage.quoteChoices.contains(choice)
         let isNotificationChoice = NotificationAppearancePage.all.contains { $0.choices.contains(choice) }
         let isGlobalChoice = AppearancePage.global.choices.contains(choice)
@@ -151,7 +151,7 @@ struct SettingsScreensTests {
         #expect(settings.appearance == AppearanceChoices())
     }
 
-    /// 分類は、選んで決める項目だけを変えても、変わったことになる。
+    /// グループは選択式の項目だけを変更した場合も変更済みになる。
     @Test func groupIsModifiedByChoiceAlone() throws {
         let settings = AppSettings(defaults: TestScratch.defaults("SettingsScreensTests.modifiedGroup"))
         let linkCard = try #require(AppearanceCatalog.groups.first { $0.id == "linkCard" })
@@ -181,7 +181,7 @@ struct SettingsScreensTests {
         #expect(options.selectedIndex(settings) == 0)
     }
 
-    /// 違和感レポートは、残っていないときは内訳にも消すボタンにも出さない。ほかの項目は、空でも出す。
+    /// 違和感レポートは、データがないときは内訳にも削除ボタンにも表示しない。ほかの項目は空でも表示する。
     @Test func emptyDiscomfortReportsAreHidden() {
         #expect(!StorageBreakdown.Category.discomfortReports.isShown(bytes: 0))
         #expect(StorageBreakdown.Category.discomfortReports.isShown(bytes: 1))

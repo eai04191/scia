@@ -8,7 +8,7 @@ import UIKit
 @MainActor
 @Suite(.failureState, .scratch)
 struct EmojiPaletteViewTests {
-    /// 個人セットは、絵文字ピッカーを出している間に再読み込みしたものが届いたら、その場で並べ直す。
+    /// 個人セットは、絵文字ピッカー表示中に再読み込み結果が届いたら、その場でセクションを更新する。
     @Test func personalSetArrivingWhileShownReplacesTheSections() async throws {
         let sets = PersonalSets(["前のカテゴリー", "後のカテゴリー"])
         var sources = CompletionModel.Sources.unavailable
@@ -31,7 +31,7 @@ struct EmojiPaletteViewTests {
         #expect(titles.contains("後のカテゴリー") && !titles.contains("前のカテゴリー"), "グループのボタン: \(titles)")
     }
 
-    /// 出している間に、個人セットの同じ絵文字の画像だけが変わったら、そのセルを新しい画像で再描画する。
+    /// 表示中に個人セットの同じ絵文字の画像だけが変わったら、そのセルを新しい画像で再描画する。
     @Test func personalEmojiWithChangedImageIsRedrawn() async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
@@ -62,7 +62,7 @@ struct EmojiPaletteViewTests {
         }
     }
 
-    /// パレットを並べるたびに、チューニングの値をパレットに入れる。
+    /// パレットを構成するたびに、チューニング値をパレットに反映する。
     @Test func updatePaletteAppliesTuningValues() {
         let tuning = TuningStore(defaults: nil)
         tuning.setValue(2, for: TuningCatalog.composeEmojiPaletteMaxSpan)
@@ -85,7 +85,7 @@ struct EmojiPaletteViewTests {
         #expect(palette.previewHeight == 160)
     }
 
-    /// 長押しのメニューは、カスタム絵文字にだけ出す。Unicodeの絵文字の長押しは、肌の色の変更に空けておく。
+    /// 長押しメニューはカスタム絵文字にだけ表示する。Unicode絵文字の長押しはスキントーン変更のために空けておく。
     @Test func contextMenuIsOfferedOnlyForCustomEmojis() throws {
         let palette = EmojiPaletteView(emojiImages: .offline, thumbnailBuilder: nil)
         palette.frame = CGRect(x: 0, y: 0, width: 400, height: 400)
@@ -100,7 +100,7 @@ struct EmojiPaletteViewTests {
         #expect(palette.collectionView(collectionView, contextMenuConfigurationForItemsAt: [IndexPath(item: 1, section: 0)], point: .zero) == nil)
     }
 
-    /// Unicodeの絵文字の長押しは、肌の色を変えられる絵文字にだけ出す。
+    /// Unicode絵文字の長押しメニューは、スキントーンを変えられる絵文字にだけ表示する。
     @Test func skinToneMenuIsOfferedOnlyForEmojisWithTones() throws {
         let palette = EmojiPaletteView(emojiImages: .offline, thumbnailBuilder: nil)
         palette.frame = CGRect(x: 0, y: 0, width: 400, height: 400)
@@ -115,7 +115,7 @@ struct EmojiPaletteViewTests {
         #expect(palette.collectionView(collectionView, contextMenuConfigurationForItemsAt: [IndexPath(item: 1, section: 0)], point: .zero) == nil)
     }
 
-    /// 検索欄の隣のボタンで既定の肌の色を選ぶと、設定に残り、並びと補完の候補がその色になる。
+    /// 検索欄の隣のボタンで既定のスキントーンを選ぶと設定に保存され、パレットの表示と補完候補がその色になる。
     @Test(.scratch) func choosingDefaultSkinToneUpdatesThePaletteAndCompletion() throws {
         let tuning = TuningStore(defaults: nil)
         let settings = AppSettings(defaults: TestScratch.defaults("EmojiPaletteViewTests.skinTone"))
@@ -138,7 +138,7 @@ struct EmojiPaletteViewTests {
         #expect(core.standardEmojiGroups().flatMap(\.emojis).contains { $0.emoji == "👍🏿" })
     }
 
-    /// 持ち上げる絵は縦横比を保ち、パレットの幅を超える横長の絵文字は、幅に収まるまで高さごと縮める。
+    /// 拡大プレビュー画像はアスペクト比を保ち、パレット幅を超える横長の絵文字は幅に収まるまで高さごと縮小する。
     @Test func previewOfWideEmojiShrinksToFitTheWidth() {
         let square = EmojiPalettePreviewController.contentSize(aspectRatio: 1, height: 120, maxWidth: 338)
         let wide = EmojiPalettePreviewController.contentSize(aspectRatio: 8, height: 120, maxWidth: 338)
@@ -153,8 +153,8 @@ struct EmojiPaletteViewTests {
         return descendants(of: palette).compactMap { ($0 as? UIButton)?.accessibilityLabel }
     }
 
-    /// 画面に入る前に組み立てたセルも、画像が届いたら再描画し、画面に入ったときに画像で描く。
-    /// 画面に見えているセルだけを再描画していたため、スクロールで先に組み立てたセルは、画像が届いても空のまま画面に出ていた。
+    /// 画面内に入る前にプリフェッチで構築されたセルも、画像が届いたら再描画し、画面に入ったときに画像が表示される。
+    /// 可視セルだけを再描画していたため、スクロールで先に構築されたセルは画像が届いても空のまま画面に表示されていた。
     @Test func cellPreparedBeforeImageArrivesShowsTheImage() async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
@@ -180,8 +180,8 @@ struct EmojiPaletteViewTests {
         palette.layoutIfNeeded()
         let collectionView = try #require(Self.descendants(of: palette).compactMap { $0 as? UICollectionView }.first)
 
-        // 画像が届く前にスクロールし、パレットに画面の下のセルを先に組み立てさせる。
-        // パレットはスクロールが動いている間に、画面に入りそうなセルを先に組み立てる。
+        // 画像が届く前にスクロールし、パレットに画面下部のセルを先に構築させる。
+        // パレットはスクロール中に、まもなく表示されそうなセルをプリフェッチして構築する。
         let target = collectionView.contentOffset.y + 600
         collectionView.setContentOffset(CGPoint(x: 0, y: target), animated: true)
         try await waitUntil { collectionView.contentOffset.y == target }
@@ -189,13 +189,13 @@ struct EmojiPaletteViewTests {
         gate.open()
         let urls = emojis.compactMap { emoji -> URL? in
             guard case .custom(let custom) = emoji else { return nil }
-            // パレットは絵文字を動かすので、元の画像を読む。
+            // パレットはアニメーション絵文字を動かすため、元の画像を取得する。
             return custom.url
         }
         // パレットより後に登録したので、ここのリスナーが呼ばれたときには、パレットも再描画し終えている。
         var notified: Set<URL> = []
         store.addListener(owner: palette) { notified.formUnion($0) }
-        // 毎回すべてを求める。`allSatisfy`で求めると最初の読めていないもので止まり、残りを待つたびに1つずつしか読みに行かない。
+        // 毎回すべてをリクエストする。`allSatisfy`で直接呼ぶと最初の未取得分で短絡評価され、1つずつしか読み込みが走らない。
         try await waitUntil { urls.map { store.image(for: $0) }.allSatisfy { $0 != nil } && notified.isSuperset(of: urls) }
 
         collectionView.contentOffset.y += collectionView.bounds.height
@@ -204,8 +204,8 @@ struct EmojiPaletteViewTests {
         #expect(blank.isEmpty, "画像が届いたのに空のまま画面に出たセル: \(blank.compactMap(\.accessibilityLabel))")
     }
 
-    /// 静止画がまだ届いていない絵文字は、サムネイルで描き、静止画が届いたら差し替える。
-    /// 速く流したときに、ファイルの読み出しや展開を待って枠が空いたまま見えないようにするため。
+    /// 静止画がまだ届いていない絵文字はサムネイルで表示し、静止画が届いたら差し替える。
+    /// 高速スクロール時に、ファイルの読み出しやデコードを待って枠が空欄のまま見えないようにするため。
     @Test(.scratch) func drawsThumbnailUntilStillArrives() async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
@@ -241,8 +241,8 @@ struct EmojiPaletteViewTests {
         try await waitUntil { store.image(for: emoji.url) != nil && Self.imageView(of: cell)?.image?.cgImage?.height == 96 }
     }
 
-    /// 描く画像がそろって組み立てたセルだけを、組み立て済みとみなす。パレットは、組み立て済みのセルを画面に入る直前に組み立て直さない。
-    /// サムネイルで描いたセルや、枠の大きさが変わったセルは、組み立て直して届いた画像で描く。
+    /// 描画用の画像がそろって構成されたセルだけを「構成済み」とみなす。パレットは構成済みのセルを画面に入る直前に再構成しない。
+    /// サムネイルで描画したセルや、フレームサイズが変わったセルは再構成して届いた画像で描画する。
     @Test func cellIsFinalOnlyWithItsImage() async throws {
         let png = try #require(UIGraphicsImageRenderer(size: CGSize(width: 96, height: 96)).image { _ in }.pngData())
         let store = EmojiImageStore { _ in png }
@@ -271,8 +271,8 @@ struct EmojiPaletteViewTests {
         #expect(!cell.isShowingFinalImage(of: emoji), "枠の大きさが変われば組み立て直す")
     }
 
-    /// Unicodeの絵文字は、画像ができるまで空けておき、できたら見えているセルに入れる。
-    /// 文字として描いていたときは、セルを画面に出すフレームで絵を作り、速いスクロールでフレームが落ちた。
+    /// Unicode絵文字は、画像が生成されるまで空けておき、生成後に表示中のセルへ反映する。
+    /// テキストとして描画していたときは、セルの表示フレームでグリフ生成が走り、高速スクロール時にフレーム落ちしていた。
     @Test func standardEmojiAppearsWhenItsImageIsReady() async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
@@ -286,7 +286,7 @@ struct EmojiPaletteViewTests {
             try? await gate.wait()
             return drawn
         }
-        // 端末に置いたUnicodeの絵文字の画像を使わず、メモリの画像だけで描かせる。
+        // 端末に保存されたUnicode絵文字の画像を使わず、メモリ上の画像だけで描画させる。
         let palette = EmojiPaletteView(
             emojiImages: EmojiImageStore { _ in throw CancellationError() },
             glyphImages: glyphs,
@@ -307,7 +307,7 @@ struct EmojiPaletteViewTests {
         try await waitUntil { cells.allSatisfy { Self.glyphView(of: $0)?.image === drawn } }
     }
 
-    /// 形だけのUnicodeの絵文字の画像（テンプレートの画像）は、今のモードの文字の色で塗り、色のある画像はそのままの色で描く。
+    /// モノクロのUnicode絵文字画像（テンプレート画像）は現在の外観モードの文字色で塗り、カラー画像はそのままの色で描画する。
     @Test func glyphViewTintsShapeWithLabelColor() throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)

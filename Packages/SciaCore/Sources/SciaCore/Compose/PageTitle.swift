@@ -1,20 +1,20 @@
 public import Foundation
 
-/// リンク先のページのHTMLから、本文に入れるタイトルを読む。
-/// og:titleを優先し、なければ最初の`<title>`を使う。YouTubeの`<title>`は「- YouTube」が付き、ページの初めには中身のない`<title>YouTube</title>`もあるため。
+/// リンク先ページのHTMLから、本文に挿入するタイトルを抽出する。
+/// og:titleを優先し、なければ最初の`<title>`を使う。YouTubeの`<title>`は「- YouTube」が付き、ページの先頭には中身のない`<title>YouTube</title>`もあるため。
 ///
-/// HTMLは組み立てず、全体に正規表現もかけない。バイト列で`og:title`と`<title`の場所を探し、その近くの決まった幅だけを文字にして読む。
-/// 読む量は上限まで来るたびに確かめ直すため、全体を頭から調べ直したり、閉じのないタグのたびに末尾まで探したりすると、
-/// `og:title`や`<title`を大量に並べたページで、手間が2乗で増えて端末が固まるため。
-/// 幅に収まらない長いタグや、調べる数を超えた先のog:titleは見つけられないが、そのようなページは実際には見かけない。
+/// HTMLのパースや全体への正規表現マッチは行わず、バイト列から`og:title`と`<title`の位置を探し、その周辺の一定範囲だけを文字列にデコードして読む。
+/// 受信が進むたびに再確認するため、全体を先頭から調べ直したり、閉じられていないタグのたびに末尾まで探したりすると、
+/// `og:title`や`<title`を大量に並べたページで計算量が二乗に増えて端末がフリーズするため。
+/// 探索範囲に収まらない長いタグや、上限回数を超えた先のog:titleは検出できないが、そのようなページは実際には見かけない。
 public enum PageTitle {
-    /// 調べる`og:title`の出現の数。scriptの中などに同じ文字列があっても、本物のmetaはこの数のうちに出てくる。
+    /// 探索する`og:title`の出現回数の上限。script内などに同じ文字列があっても、本物のmetaはこの回数以内に現れる。
     static let maxOGTitleCandidates = 32
-    /// 調べる`<title`の出現の数。
+    /// 探索する`<title`の出現回数の上限。
     static let maxTitleCandidates = 8
-    /// `og:title`から前にさかのぼって`<meta`を探す幅。
+    /// `og:title`から前方にさかのぼって`<meta`を探す範囲（バイト数）。
     static let metaLookBehind = 512
-    /// タグの終わりや`</title>`を探す幅。
+    /// タグの末尾や`</title>`を探す範囲（バイト数）。
     static let tagWindow = 4096
 
     public static func title(in data: Data, contentType: String?) -> String? {
@@ -22,22 +22,22 @@ public enum PageTitle {
         return title(in: data, contentType: contentType, scanned: &scanned)
     }
 
-    /// - Parameter scanned: 探すのに見たバイトの数を足す。テストで、手間がページの大きさに比例して収まることを、時間を測らずに確かめる。
+    /// - Parameter scanned: 探索で走査したバイト数を加算する。テストで計算量がページサイズに対して線形に収まることを、実行時間に依存せず検証するために使う。
     static func title(in data: Data, contentType: String?, scanned: inout Int) -> String? {
         let encoding = encoding(of: data, contentType: contentType)
         return ogTitle(in: data, encoding: encoding, scanned: &scanned) ?? titleElement(in: data, encoding: encoding, scanned: &scanned)
     }
 
-    /// 空でないog:titleのmetaを、閉じの`>`まで読んだか。読み終えていれば、残りを読まずに止めてよい。
+    /// 空でないog:titleのmetaタグを閉じの`>`まで読み終えたか。読み終えていれば、残りの受信を打ち切ってよい。
     /// scriptの中の`og:title`という文字列や、空のog:titleでは止めない。本物のog:titleがあとに出てくることがあるため。
-    /// - Parameter offset: ここより前は前回までに調べ済み。調べ済みの分をもう一度調べないよう、ここから探す。
-    ///   前回の終わりで切れていたタグも見つけられるよう、渡す側はタグの幅の分だけ手前にずらして渡す。
+    /// - Parameter offset: ここより前は前回までに探索済み。探索済みの分をもう一度調べないよう、ここから探す。
+    ///   前回の末尾で途切れていたタグも検出できるよう、呼び出し側は探索範囲の分だけ手前にずらして渡す。
     public static func hasOGTitle(in data: Data, contentType: String?, searchingFrom offset: Int = 0) -> Bool {
         var scanned = 0
         return hasOGTitle(in: data, contentType: contentType, searchingFrom: offset, scanned: &scanned)
     }
 
-    /// - Parameter scanned: 探すのに見たバイトの数を足す。
+    /// - Parameter scanned: 探索で走査したバイト数を加算する。
     static func hasOGTitle(in data: Data, contentType: String?, searchingFrom offset: Int = 0, scanned: inout Int) -> Bool {
         ogTitle(in: data, encoding: encoding(of: data, contentType: contentType), from: offset, scanned: &scanned) != nil
     }
@@ -66,14 +66,14 @@ public enum PageTitle {
         return nil
     }
 
-    /// 中身が閉じの`</title>`まで幅に収まる、最初の`<title>`の中身。`<title>`の中身は文字だけなので、`<`を含んでも閉じのタグまでを中身にする。
+    /// 閉じタグ`</title>`までが探索範囲に収まる最初の`<title>`の内容。`<title>`の内部はテキストのみなので、`<`を含んでも閉じタグまでを内容とする。
     private static func titleElement(in data: Data, encoding: String.Encoding, scanned: inout Int) -> String? {
         let inner: Range<Int>? = data.withUnsafeBytes { bytes in
             var from = 0
             for _ in 0..<maxTitleCandidates {
                 guard let found = find("<title", in: bytes, from: from, to: bytes.count, scanned: &scanned) else { return nil }
                 from = found + 1
-                // `<titlex`のような別の名前のタグを除く。
+                // `<titlex`のような別名のタグを除外する。
                 let next = found + 6
                 guard next < bytes.count, bytes[next] == UInt8(ascii: ">") || isSpace(bytes[next]),
                       let open = tagEnd(in: bytes, from: found, scanned: &scanned),
@@ -88,7 +88,7 @@ public enum PageTitle {
         return title.isEmpty ? nil : title
     }
 
-    /// `start`の`<`から始まるタグの、閉じの`>`の次の位置。属性の値の中の`>`でタグを切らないよう、引用符の中は読み飛ばす。幅に収まらなければnil。
+    /// `start`の`<`から始まるタグの閉じ`>`の次の位置。属性値内の`>`でタグを区切らないよう、引用符内は読み飛ばす。探索範囲に収まらなければnil。
     private static func tagEnd(in bytes: UnsafeRawBufferPointer, from start: Int, scanned: inout Int) -> Int? {
         var quote: UInt8?
         let end = min(bytes.count, start + tagWindow)
@@ -107,13 +107,13 @@ public enum PageTitle {
         return nil
     }
 
-    /// `from`から`to`の間で`needle`を探す。1バイトずつ比べると遅いため、バイト列の検索で探す。
+    /// `from`から`to`の範囲で`needle`を探す。1バイトずつ比較すると遅いため、`Data.range(of:)`で検索する。
     /// 大文字と小文字の違いは、すべての組み合わせではなく、HTMLでよく見る書き方（小文字、大文字、先頭の英字だけ大文字）だけを探す。
     private static func find(_ needle: String, in bytes: UnsafeRawBufferPointer, from: Int, to: Int, scanned: inout Int) -> Int? {
         guard to - from >= needle.utf8.count, let base = bytes.baseAddress else { return nil }
         let haystack = Data(bytesNoCopy: UnsafeMutableRawPointer(mutating: base + from), count: to - from, deallocator: .none)
         let found = spellings(of: needle).map { haystack.range(of: $0) }
-        // 見つからなかった書き方は、末尾まで見ている。
+        // 見つからなかった表記は末尾まで走査している。
         scanned += found.reduce(0) { $0 + ($1?.upperBound ?? haystack.count) }
         return found.compactMap { $0?.lowerBound }.min().map { $0 + from }
     }
@@ -151,7 +151,7 @@ public enum PageTitle {
     private static let metaCharsetPattern = regex(#"<meta\b[^>]*charset\s*=\s*["']?([-A-Za-z0-9_:.]+)"#)
     private static let headerCharsetPattern = regex(#"charset\s*=\s*["']?([-A-Za-z0-9_:.]+)"#)
 
-    /// 属性の名前を小文字にして、値を引く。
+    /// 属性名を小文字に正規化して辞書にする。
     private static func attributes(in tag: String) -> [String: String] {
         var result: [String: String] = [:]
         for match in attributePattern.matches(in: tag, range: NSRange(tag.startIndex..., in: tag)) {
@@ -162,15 +162,15 @@ public enum PageTitle {
         return result
     }
 
-    /// 文字コードは、ヘッダーのcharset、ページの初めのmetaのcharset、UTF-8の順に決める。
+    /// 文字コードは、ヘッダーのcharset、ページの先頭のmetaのcharset、UTF-8の順に決める。
     private static func encoding(of data: Data, contentType: String?) -> String.Encoding {
         contentType.flatMap { charset(in: $0, pattern: headerCharsetPattern) }
             ?? charset(in: String(decoding: data.prefix(2048), as: UTF8.self), pattern: metaCharsetPattern)
             ?? .utf8
     }
 
-    /// 切り出した範囲を文字にする。範囲は`<`や`>`のようなASCIIの文字で区切るので、Shift_JISなどでも文字の途中では切れない。
-    /// 読む量の上限で、複数バイトの文字の途中で切れた`<title>`の中身のために、読めなければ末尾を数バイトずつ削ってもう一度デコードする。
+    /// 切り出した範囲を文字列にデコードする。範囲は`<`や`>`などのASCII文字で区切るため、Shift_JISなどでも文字の途中で切れない。
+    /// 読み込み上限によってマルチバイト文字の途中で切れた`<title>`に対応するため、デコードに失敗した場合は末尾を数バイトずつ削って再試行する。
     private static func text(of data: Data, range: Range<Int>, encoding: String.Encoding) -> String {
         let slice = data[(data.startIndex + range.lowerBound)..<(data.startIndex + range.upperBound)]
         for dropped in 0...3 {
@@ -190,7 +190,7 @@ public enum PageTitle {
         return String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(cfEncoding))
     }
 
-    // パターンは固定の文字列で、組み立てに失敗するのは書き間違えたときだけなので、起動時に止める。
+    // パターンは固定文字列であり、コンパイルに失敗するのは記述ミスのみなので、起動時にクラッシュさせる。
     private static func regex(_ pattern: String) -> NSRegularExpression {
         do {
             return try NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
@@ -200,11 +200,11 @@ public enum PageTitle {
     }
 }
 
-/// リンク先のページを読み、`PageTitle`でタイトルを読む。
+/// リンク先のページを取得し、`PageTitle`でタイトルを抽出する。
 /// YouTubeはog:titleがHTMLの500KBを過ぎたあたりにあるため、og:titleのmetaを読み終えるまで、上限まで読み進める。
-/// 通信は`HTTPClient`を通し、ほかの経路と同じ決まり（再開の時刻でホストを止めるなど）に従う。2xx以外は`HTTPStatusError`で失敗させる。
+/// 通信は`HTTPClient`経由で行い、ほかの経路と同じルール（レート制限の再開時刻までホスト単位で待機するなど）に従う。2xx以外は`HTTPStatusError`で失敗させる。
 public struct PageTitleLoader: Sendable {
-    /// 読む量の上限。
+    /// 読み込むバイト数の上限。
     public static let maxByteCount = ResponseLimit.pageTitle
     private static let checkInterval = 16_384
 
@@ -218,7 +218,7 @@ public struct PageTitleLoader: Sendable {
     public func title(of url: URL) async throws -> String? {
         var request = URLRequest(url: url, timeoutInterval: 15)
         request.setValue("text/html,application/xhtml+xml;q=0.9,*/*;q=0.1", forHTTPHeaderField: "Accept")
-        // 上限で列が失敗で終わる前に、上限まで読んだところで探すのをやめる。
+        // 上限超過でストリームがエラーになる前に、上限に達した時点で読み込みを打ち切る。
         let (body, response) = try await client.open(request, limit: Self.maxByteCount, scope: .host)
         let contentType = response.value(forHTTPHeaderField: "Content-Type")
         guard Self.isHTML(contentType) else { return nil }
@@ -233,12 +233,12 @@ public struct PageTitleLoader: Sendable {
                 if PageTitle.hasOGTitle(in: data, contentType: contentType, searchingFrom: searchFrom) { break }
             }
         }
-        // 取り消されると、列は失敗せずに終わる。途中までのページからタイトルを探さない。
+        // キャンセルされた場合、ストリームはエラーにならず終了するため、途中のデータからタイトルを抽出しないよう確認する。
         try Task.checkCancellation()
         return PageTitle.title(in: data.prefix(Self.maxByteCount), contentType: contentType)
     }
 
-    /// ヘッダーがなければ、HTMLとみなして読んでみる。
+    /// Content-Typeヘッダーがない場合はHTMLとみなす。
     static func isHTML(_ contentType: String?) -> Bool {
         guard let mime = contentType?.split(separator: ";").first?.trimmingCharacters(in: .whitespaces).lowercased(), !mime.isEmpty else { return true }
         return mime == "text/html" || mime == "application/xhtml+xml"

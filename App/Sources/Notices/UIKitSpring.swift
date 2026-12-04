@@ -1,18 +1,18 @@
 import QuartzCore
 import UIKit
 
-/// UIKitの`UIView.animate(withDuration:delay:usingSpringWithDamping:initialSpringVelocity:)`が使うスプリング。
-/// 係数（質量・硬さ・減衰）は、UIKit自身に一度アニメーションを作らせて読む。UIKitが時間と減衰比から係数を決める式は公開されていないため。
-/// 同じ係数の進み具合を自分で計算し、キーフレームのアニメーションにして、UIKitのスプリングと同じ動きを、UIKitで動かせない値（背景に合わせた中身の位置など）にも当てる。
-/// 付いて動かす動きをSwiftUIのスプリングに置き換えるときは、この計算も一緒に置き換える。片方だけ替えると、付いて動く値がずれる。
+/// UIKitの`UIView.animate(withDuration:delay:usingSpringWithDamping:initialSpringVelocity:)`が内部で生成するスプリング。
+/// 各係数（mass・stiffness・damping）は、UIKit自身に一度アニメーションを作成させて読み取る。UIKitがdurationと減衰比から係数を算出する計算式は非公開のため。
+/// 同じ係数の進捗曲線を自前で計算してキーフレームアニメーションにすることで、UIKitでは直接アニメーションできない値（背景に追従するコンテンツ位置など）にも同じ動きを適用する。
+/// 追従対象のアニメーションをSwiftUIのスプリングへ置き換える場合は、この計算も合わせて置き換えること。片方だけ変更すると追従する値がずれる。
 struct UIKitSpring: Equatable {
     let mass: Double
     let stiffness: Double
     let damping: Double
-    /// UIKitがアニメーションにする時間。スプリングはこの時間でほぼ止まる。
+    /// UIKitが算出したアニメーションの継続時間。スプリングはこの時間でおおむね落ち着く。
     let duration: TimeInterval
 
-    /// `duration`と`dampingRatio`でUIKitが作るスプリング。読めなかったら止める。UIKitの作りが変わって読めなくなったことに、すぐ気づけるようにするため。
+    /// `duration`と`dampingRatio`からUIKitが生成するスプリングを取得する。取得できなければクラッシュさせ、UIKitの仕様変更にすぐ気づけるようにする。
     @MainActor
     static func make(duration: TimeInterval, dampingRatio: CGFloat) -> UIKitSpring {
         let key = Key(duration: duration, dampingRatio: dampingRatio)
@@ -37,7 +37,7 @@ struct UIKitSpring: Equatable {
 
     @MainActor private static var cache: [Key: UIKitSpring] = [:]
 
-    /// 経過時間`time`での進み具合。0から始まり1に落ち着く。バウンスする場合は1を超えることがある。
+    /// 経過時間`time`における進捗（0から始まり1に落ち着く、バウンス時は1を超えることがある）。
     /// 初速0で、残りの割合を1から0へ向かう減衰振動として解く（`CASpringAnimation`と同じ運動方程式）。
     func progress(at time: TimeInterval) -> Double {
         guard time > 0 else { return 0 }

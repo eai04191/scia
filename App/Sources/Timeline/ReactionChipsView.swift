@@ -63,7 +63,7 @@ final class ReactionChipsView: UIView {
     /// 最後に知らせた高さ。置かれた幅で並べた高さと違えば、測り直させる。
     private var reportedHeight: CGFloat?
     /// 次に並べるときに、前の位置から動かすか。動かす再描画の`apply`で立て、並べたら下ろす。
-    /// 動きはどれも`apply`では始めず、並べるときに始める。タイムラインは行の中身を動きを止めた再描画（`apply(_:animatingDifferences: false)`）の中で当てるため、その中で始めた`UIView.animate`は効かない。
+    /// 動きはどれも`apply`では始めず、並べるときに始める。タイムラインは行の中身をアニメーションを無効化した再描画（`apply(_:animatingDifferences: false)`）の中で適用するため、その中で始めた`UIView.animate`は効かない。
     private var animatesNextLayout = false
     /// 次に並べるときに、その場でフェードインさせるボタン。新しく付いたリアクションと、列ごと出てきたときの「＋」。
     private var enteringButtons: Set<ObjectIdentifier> = []
@@ -212,7 +212,7 @@ final class ReactionChipsView: UIView {
         }
         leavingButtons.removeAll()
         for (button, frame) in zip(buttons, frames) {
-            // フェードインする途中のボタンは縮めてあるので、枠ではなく中心と大きさで置く。
+            // フェードインする途中のボタンは縮小しているため、frameではなくcenterとbounds.sizeで配置する。
             let place = {
                 button.bounds.size = frame.size
                 button.center = CGPoint(x: frame.midX, y: frame.midY)
@@ -278,7 +278,7 @@ final class ReactionChipsView: UIView {
         return (frames, y + rowHeight)
     }
 
-    /// 「外観」の「投稿」のプレビューで、ボタンの場所を示すための枠。`space`の座標で、並べた順に返す。
+    /// 「外観」の「投稿」のプレビューで、ボタンの場所を示すためのフレーム。`space`の座標系で、並べた順に返す。
     func chipPreviewFrames(in space: UIView) -> [CGRect] {
         buttons.map { button in
             let size = button.bounds.size
@@ -360,15 +360,15 @@ final class ReactionChipButton: UIControl {
         }
     }
     private(set) var count: Int?
-    /// 前に並べたときの、数の枠の幅。
+    /// 前回配置時の件数ラベルのフレーム幅。
     private var lastCountFrameWidth: CGFloat?
-    /// 数を入れ替えている間に保つ、数の枠の幅。入れ替わる前の数の枠の幅で、入れ替わり終えたらnilに戻す。
+    /// 件数のアニメーション中に維持するフレーム幅。アニメーション前の件数のフレーム幅を保持し、アニメーション完了後にnilに戻す。
     private var transitionCountFrameWidth: CGFloat?
     /// 最後に数を替えたときの動きの時間。動かさずに替えたらnil。テストで、数を動かして替えたかを確かめるために使う。
     private(set) var lastCountTransition: TimeInterval?
     /// SwiftUIの数の表示を作り直した回数。テストで、使い回したときに作り直したかを確かめるために使う。
     var countGeneration: Int { countModel.generation }
-    /// 数を描く枠。テストで、ボタンの中に収まっているかを確かめるために使う。
+    /// 件数を描画するフレーム。テストでボタン内に収まっているかを確認するために使う。
     var countFrame: CGRect { countHosting.view.frame }
     var emojiScale: CGFloat = 1 {
         didSet { setNeedsLayout() }
@@ -405,7 +405,7 @@ final class ReactionChipButton: UIControl {
         countView.isUserInteractionEnabled = false
         countView.accessibilityElementsHidden = true
         countView.isHidden = true
-        // 数の幅はUIKitの並べ方で決め、SwiftUIには、その枠の左端に寄せて描かせる。
+        // 件数の幅はUIKitのレイアウトで決め、SwiftUIにはそのフレームの左端に寄せて描画させる。
         countHosting.sizingOptions = []
         countHosting.safeAreaRegions = []
         addSubview(label)
@@ -421,7 +421,7 @@ final class ReactionChipButton: UIControl {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// 高さは中身ではなく文字の字面（em枠）の高さで決め、上下の余白は投稿の本文と同じく字面から測る。
+    /// 高さは中身ではなく文字の字面（emボックス）の高さで決め、上下の余白は投稿の本文と同じく字面から測る。
     /// カスタム絵文字の画像はUnicodeの絵文字より行を少し高くするため、中身で決めると並んだボタンの高さが揃わない。
     /// 絵文字を文字より大きく描くときは、その割合で描いた絵文字の高さ（`RichTextRenderer`と同じく`EmojiFont.glyphHeight(of:)`に掛ける）が字面より高ければ、その高さにする。
     override func sizeThatFits(_ size: CGSize) -> CGSize {
@@ -432,7 +432,7 @@ final class ReactionChipButton: UIControl {
         return CGSize(width: max(ceil(contentWidth) + side.leading + side.trailing, 44), height: glyphsHeight + padding.top + padding.bottom)
     }
 
-    /// 文字の行の中央から、字面（em枠）の中央までの下向きの距離。中身を、行ではなく字面がボタンの上下の真ん中に来るように置くのに使う。
+    /// 文字の行の中央から、字面（emボックス）の中央までの下向きの距離。中身を、行ではなく字面がボタンの上下の真ん中に来るように置くのに使う。
     private static func glyphsCenterOffset(of font: UIFont) -> CGFloat {
         let lineCenterAboveBaseline = (font.ascender + font.descender) / 2
         let glyphsCenterAboveBaseline = font.pointSize * (GlyphMetrics.emBoxAscent - GlyphMetrics.emBoxDescent) / 2
@@ -484,7 +484,7 @@ final class ReactionChipButton: UIControl {
 
     /// 次に並べるときに替える数と、自分がしたか、時間。
     private var pendingCount: (count: Int, isMine: Bool, duration: TimeInterval)?
-    /// 次に並べるときに移す色。前の枠の太さと、時間。
+    /// 次に配置するときに変化させる色。前のボーダー幅と、時間。
     private var pendingColorChange: (oldBorderWidth: CGFloat, duration: TimeInterval)?
 
     /// 数の入れ替わりと色の移りをやめ、今の数と色のまま止める。
@@ -506,7 +506,7 @@ final class ReactionChipButton: UIControl {
     }
 
     /// `setCount`で決めた動きを始める。並べ終えてから呼ぶ。
-    /// タイムラインは行の中身を動きを止めた再描画の中で当てるため、`setCount`の中では始めない。
+    /// タイムラインは行の中身をアニメーションを無効化した再描画の中で適用するため、`setCount`の中では始めない。
     func startPendingAnimations() {
         if let change = pendingColorChange {
             pendingColorChange = nil
@@ -563,9 +563,9 @@ final class ReactionChipButton: UIControl {
         let emojiHeight = ceil(sizes.emoji.height)
         label.textAlignment = .natural
         label.frame = CGRect(x: start, y: (bounds.height - emojiHeight) / 2 + shift, width: emojiWidth, height: emojiHeight)
-        // 数の枠は左端に寄せて描かせ、入れ替わっている間は、入れ替わる前の枠の幅より狭めない。
-        // ボタンの幅は先に新しい幅になるので、新しい数の幅にすると、数が減って幅が狭まるときに、入れ替わる途中の前の数が切り詰められるため（録画で確かめた）。
-        // 入れ替わっていないときは今の幅に収める。列が狭まったときに、前の広い枠のまま数をボタンからはみ出させないため。
+        // 件数のフレームは左端に寄せて描画させ、アニメーション中はアニメーション前のフレーム幅より狭めない。
+        // ボタンの幅は先に新しい幅になるため、新しい件数の幅にすると、桁が減って幅が狭まる際にアニメーション途中の前の件数が切り詰められるため（録画で確認）。
+        // アニメーションしていないときは現在の幅に収める。列が狭まったときに、以前の広いフレームのまま件数がボタンからはみ出さないようにするため。
         let countX = start + emojiWidth + sizes.gap
         let available = max(bounds.width - countX - side.trailing, ceil(sizes.count.width))
         let countWidth = max(available, transitionCountFrameWidth ?? 0)
@@ -578,7 +578,7 @@ final class ReactionChipButton: UIControl {
         return bounds.insetBy(dx: 0, dy: -extra).contains(point)
     }
 
-    // 枠の色はCGColorで、ティントカラーが変わっても再描画されないため、変わったら当て直す。
+    // ボーダーの色はCGColorで、ティントカラーが変わっても自動更新されないため、変化時に再設定する。
     override func tintColorDidChange() {
         super.tintColorDidChange()
         updateColors()
@@ -590,7 +590,7 @@ final class ReactionChipButton: UIControl {
         layer.borderColor = tintColor.withAlphaComponent(0.5).resolvedColor(with: traitCollection).cgColor
     }
 
-    /// 自分がしたかが変わったときに、塗りと枠を前の色から移す。枠の太さは層の値なので、`UIView.animate`では動かず、層の動きで移す。
+    /// 自分のリアクション状態が変わったときに、背景色とボーダーを前の状態からアニメーションで変化させる。ボーダー幅はレイヤーのプロパティなので、`UIView.animate`では動かず、レイヤーアニメーションで変化させる。
     private func animateColors(from oldWidth: CGFloat, duration: TimeInterval) {
         UIView.animate(springDuration: duration, bounce: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
             self.backgroundColor = self.isMine ? self.tintColor.withAlphaComponent(0.18) : .secondarySystemFill
@@ -618,7 +618,7 @@ final class ReactionCountModel {
 }
 
 /// リアクションのボタンの数。変わった桁だけを入れ替える（`numericText(value:)`）。自分がしたものはアプリの色で描く。
-/// 枠の左端に寄せ、縦の真ん中に置く。枠はUIKitが列に収めて決めるので、狭い列で入りきらなければ1行で切り詰める。
+/// フレームの左端に寄せ、縦方向の中央に置く。フレームはUIKitが列に収めて決めるので、狭い列で入りきらなければ1行で切り詰める。
 struct ReactionCountView: View {
     let model: ReactionCountModel
 

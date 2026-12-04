@@ -1,4 +1,4 @@
-/// レイアウトの部品「添付のアイコン」に並べるアイコン。決まりはdocs/post-layout.mdの「部品」にある。
+/// レイアウトのコンポーネント「添付のアイコン」に並べるアイコン。仕様はdocs/post-layout.mdの「部品」にある。
 public enum AttachmentSymbol: Hashable, Sendable {
     case image
     /// 動画とGIF。
@@ -31,7 +31,7 @@ public enum AttachmentSymbol: Hashable, Sendable {
         }
     }
 
-    /// `status`にあるものを、メディア、投票、リンクカード、引用の順に、種類ごとに1つずつ。メディアは、画像、動画とGIF、音声の順。知らない種類の添付ファイルは並べない。
+    /// `status`に含まれる添付を、メディア、投票、リンクカード、引用の順に種類ごとに1つずつ返す。メディアは画像、動画とGIF、音声の順。未知の種類の添付ファイルは含めない。
     public static func symbols(of status: Status) -> [AttachmentSymbol] {
         let kinds = status.mediaAttachments.map(\.type)
         var symbols: [AttachmentSymbol] = []
@@ -44,7 +44,7 @@ public enum AttachmentSymbol: Hashable, Sendable {
         return symbols
     }
 
-    /// 読み上げで読む文。
+    /// VoiceOverで読み上げるテキスト。
     public static func spokenText(_ symbols: [AttachmentSymbol]) -> String {
         symbols.map(\.title).joined(separator: "、")
     }

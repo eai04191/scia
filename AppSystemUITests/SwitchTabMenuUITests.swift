@@ -1,19 +1,19 @@
 import XCTest
 
-/// 切り替えタブを長押ししたメニューが、投稿欄の下端より上に出るか。
-/// メニューの位置は`ContextMenuPositioner`が、UIKitの公開されていない作りを頼りにメニューを見つけて直している。iOSの更新で作りが変わると、
-/// メニューが見つからず、丸いボタンに重なる位置のまま出る。ユニットテストではUIKitに本物のメニューを出させられないので、実際に長押しして確かめる。
-/// ダミーのセッションで、切り替えタブにローカルと連合を入れた並びにして始める。
+/// 切り替えタブの長押しメニューが、投稿欄の下端より上に表示されるかを検証する。
+/// メニューの位置は`ContextMenuPositioner`がUIKitの非公開の内部構造からメニューを特定して調整している。iOSのアップデートで構造が変わると、
+/// メニューが見つからず丸いボタンに重なる位置のまま表示される。ユニットテストではUIKitの実際のメニューを出せないため、UIテストで長押しして確認する。
+/// ダミーセッションで、切り替えタブにローカルと連合を入れた状態で開始する。
 final class SwitchTabMenuUITests: XCTestCase {
     @MainActor
     func testMenuSitsAboveComposer() throws {
-        // 切り替えタブを切り離して、長押しでメニューを出すのは、iOS 27以降だけ。
+        // 切り替えタブを独立させ、長押しでメニューを出す仕様はiOS 27以降のみ。
         guard #available(iOS 27.0, *) else {
             throw XCTSkip("切り替えタブを長押しして出すメニューは、iOS 27以降にしかない")
         }
         let app = XCUIApplication()
-        // 設定は起動の引数でも渡せる。ダミーのセッションのアカウントの並びを、ホームと通知をタブに、ローカルと連合を切り替えタブにする。
-        // 端末に残った、切り替えタブで最後に開いた項目も、ローカルに決める。
+        // 設定は起動引数でも渡せる。ダミーセッションのアカウントのタブ構成を、ホームと通知が通常タブ、ローカルと連合が切り替えタブになるよう指定する。
+        // 端末に残っていた切り替えタブの最終選択項目も、ローカルに固定する。
         app.launchArguments = [
             "-account.@me@dummy.invalid/tabLayout", "(item:home, item:notifications, more, item:local, item:federated)",
             "-account.@me@dummy.invalid/switchTabItem", "local",
@@ -30,7 +30,7 @@ final class SwitchTabMenuUITests: XCTestCase {
         XCTAssertTrue(switchTab.waitForExistence(timeout: 10), "切り替えタブが出ていない")
         switchTab.press(forDuration: 1)
 
-        // 2項目のメニューで、下の項目は連合。タブバーには連合のタブがないので、メニューの項目だけに当たる。
+        // 2項目のメニューで、下の項目は「連合」。タブバーには連合のタブが存在しないため、メニュー項目だけにマッチする。
         let lastItem = app.buttons["連合"]
         XCTAssertTrue(lastItem.waitForExistence(timeout: 5), "長押しでメニューが出ない")
         let composer = app.buttons["投稿欄"]

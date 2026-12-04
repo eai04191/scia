@@ -1,8 +1,8 @@
 import Foundation
 
-/// レイアウトの子の値のうち、このバージョンが読めない値（新しいバージョンが足した揃え方や、広げた範囲の数など）。
-/// 読む前に取り分けて既定の値で読み、書くときに元の場所へ戻す（docs/settings-storage.md）。使う人がその値を変えるか親に従わせるまで、保存した形のまま残す。
-/// 読めない値を含むレイアウトは、ふだんの読み方では読めないので、そのときだけ取り分ける。
+/// レイアウトの子の値のうち、このバージョンが読めない値（新しいバージョンが追加した配置方法や、拡張した範囲の値など）。
+/// 読む前に取り分けて既定の値で読み、書くときに元の場所へ戻す（docs/settings-storage.md）。ユーザーがその値を変更するか親に従わせるまで、保存した形のまま残す。
+/// 読めない値を含むレイアウトは、通常の読み込み方法では読めないので、そのときだけ取り分ける。
 public struct LayoutUnavailableValues<Part: LayoutPart>: Hashable, Sendable {
     /// 子ごと、値ごとの、保存した形のJSONの値。値を1つだけ入れた配列にして書いたもの。
     private var values: [LayoutValueRef<Part>: Data] = [:]
@@ -77,7 +77,7 @@ public struct LayoutUnavailableValues<Part: LayoutPart>: Hashable, Sendable {
         }
     }
 
-    /// 1つの値だけを書いた、いちばん小さいレイアウトのファイルが読めるか。
+    /// 1つの値だけを書いた、最小構成のレイアウトファイルが読み込めるか。
     private static func isReadable(_ raw: Any, at location: [String]) -> Bool {
         var node: [String: Any]
         if location.first == "stack" || location.first == "grid" {
@@ -130,7 +130,7 @@ public struct LayoutUnavailableValues<Part: LayoutPart>: Hashable, Sendable {
 
     // MARK: 値の場所
 
-    /// 子を指す名前。部品は種類の名前、コンテナと空白はID。どちらもレイアウトの中で重ならない。
+    /// 子要素を指す名前。パーツは種類の名前、コンテナとスペーサーはID。どちらもレイアウト内で重複しない。
     private static func ref(of node: [String: Any]) -> LayoutNodeRef<Part>? {
         if let name = node["part"] as? String { return Part(rawValue: name).map(LayoutNodeRef.part) }
         if let key = node["key"] as? String { return .key(key) }
@@ -147,7 +147,7 @@ public struct LayoutUnavailableValues<Part: LayoutPart>: Hashable, Sendable {
         return box + (isRoot ? [] : child)
     }
 
-    /// レイアウトのファイルで、子のオブジェクトの中のその値の場所（キーの並び）。その子が持たない値ならnil。
+    /// レイアウトファイル内で、子オブジェクト内の該当値のパス（キーの配列）。その子要素が持たない値ならnil。
     static func location(of field: LayoutValueField, in node: [String: Any]) -> [String]? {
         let container = node["stack"] != nil ? "stack" : node["grid"] != nil ? "grid" : nil
         switch field {

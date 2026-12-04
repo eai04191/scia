@@ -3,7 +3,7 @@ import Testing
 import SciaTesting
 @testable import SciaCore
 
-/// プリセットより前の版の設定を、プリセットに移す（docs/preset.mdの「前の版からの移行」）。
+/// プリセットより前のバージョンの設定を、プリセットに移行する（docs/preset.mdの「前の版からの移行」）。
 @Suite(.scratch)
 @MainActor
 struct LegacySettingsMigrationTests {
@@ -11,7 +11,7 @@ struct LegacySettingsMigrationTests {
         TestScratch.defaults("LegacySettingsMigrationTests")
     }
 
-    /// 前の版の値を、前の版と同じ保存の形で書く。どれも標準と違う値。
+    /// 前のバージョンの値を、当時の保存形式で書き込む。いずれも標準プリセットと異なる値。
     private func writeLegacyValues(to defaults: UserDefaults) {
         defaults.set(false, forKey: "settings.usesOriginalThumbnailsOnExpensiveNetwork")
         defaults.set(false, forKey: "settings.ignoresUselessAltText")
@@ -44,7 +44,7 @@ struct LegacySettingsMigrationTests {
         defaults.set(3.0, forKey: "settings.appearance.\(AppearanceTexts.body.size.id)")
     }
 
-    /// 前の版の値を「移行した設定」に移し、アプリのプリセットにする。移したキーは消す。
+    /// 前のバージョンの値を「移行した設定」に移行し、アプリのプリセットとして設定する。移行元のキーは削除する。
     @Test func movesLegacyValuesIntoPreset() throws {
         let defaults = makeDefaults()
         writeLegacyValues(to: defaults)
@@ -88,7 +88,7 @@ struct LegacySettingsMigrationTests {
         #expect(defaults.object(forKey: "settings.appearance.\(AppearanceTexts.body.size.id)") == nil)
     }
 
-    /// プリセットは、移す値を揃えてから1回で保存する。途中で保存すると、そこでアプリが終わったとき、次の起動ではプリセットがあって移行を飛ばし、残りの値が移らないため。
+    /// プリセットは、移行する値をすべて揃えてから1回で保存する。途中で保存すると、その時点でアプリが終了した場合に次の起動時にプリセットが存在して移行処理がスキップされ、残りの値が移行されなくなるため。
     @Test func savesPresetsOnceWithAllValues() throws {
         let defaults = try #require(PresetsSaveRecorder(suiteName: TestScratch.suiteName("LegacySettingsMigrationTests")))
         writeLegacyValues(to: defaults)
@@ -104,7 +104,7 @@ struct LegacySettingsMigrationTests {
         #expect(restarted.expandsXPosts)
     }
 
-    /// 端末で決まる既定値（Macでは投稿欄を開いたままにする）と違う前の値も移す。
+    /// 端末ごとに決まる既定値（Macでは投稿欄を開いたままにする）と異なる旧バージョンの値も移行する。
     @Test func movesValueDifferentFromDeviceDefault() {
         let defaults = makeDefaults()
         defaults.set(false, forKey: "settings.keepsComposeBarOpen")
@@ -114,7 +114,7 @@ struct LegacySettingsMigrationTests {
         #expect(!app.keepsComposeBarOpen)
     }
 
-    /// 標準と同じ値は書かない。変えていない項目まで、移したプリセットが変えた項目にしないため。
+    /// 標準と同じ値は書き込まない。変更していない項目まで、移行したプリセットの変更済み項目として扱わないようにするため。
     @Test func skipsValuesSameAsStandard() throws {
         let defaults = makeDefaults()
         defaults.set(AccentColorChoice.blue.rawValue, forKey: "settings.accentColor")
@@ -129,7 +129,7 @@ struct LegacySettingsMigrationTests {
         #expect(app.accentColor == .blue)
     }
 
-    /// 前の版の値がなければ、プリセットを作らない。
+    /// 前のバージョンの値がなければ、プリセットを作成しない。
     @Test func doesNothingWithoutLegacyValues() {
         let app = AppSettings(defaults: makeDefaults())
 
@@ -137,7 +137,7 @@ struct LegacySettingsMigrationTests {
         #expect(app.store.library.appPreset == .builtIn(.standard))
     }
 
-    /// プリセットをすでに持っていれば、前の版のキーが残っていても移さない。
+    /// すでにプリセットが存在する場合は、前のバージョンのキーが残っていても移行しない。
     @Test func doesNothingWhenPresetsExist() {
         let defaults = makeDefaults()
         AppSettings(defaults: defaults).store.updateLibrary { library throws(PresetError) in
@@ -151,7 +151,7 @@ struct LegacySettingsMigrationTests {
         #expect(app.accentColor == .blue)
     }
 
-    /// 今の版も同じキーで端末に持つ値は、消さずに残す。
+    /// 現在のバージョンでも同じキーで端末ごとに保持する値は、削除せずに残す。
     @Test func keepsDeviceValues() {
         let defaults = makeDefaults()
         defaults.set(AccentColorChoice.orange.rawValue, forKey: "settings.accentColor")
@@ -166,7 +166,7 @@ struct LegacySettingsMigrationTests {
     }
 }
 
-/// 設定の保存先のドキュメントに書かれた値を、書かれた順に記録する保存先。
+/// 設定ドキュメントに書き込まれた値を、書き込み順に記録するテスト用UserDefaults。
 private final class PresetsSaveRecorder: UserDefaults {
     private(set) var saves: [Data] = []
 

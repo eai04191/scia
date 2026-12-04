@@ -11,7 +11,7 @@ struct PostContentViewTests {
         TimelineViewController(settings: .isolated(), refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
     }
 
-    /// タイムラインのセルと同じく、大きな高さを目安に、高さを譲れる優先度で測る。
+    /// タイムラインのセルと同様に、十分大きな目標高さと`fittingSizeLevel`の垂直優先度で高さを計測する。
     private func fittingHeight(of configuration: PostContentConfiguration) -> CGFloat {
         configuration.makeContentView().systemLayoutSizeFitting(
             CGSize(width: 402, height: CGFloat.greatestFiniteMagnitude),
@@ -101,7 +101,7 @@ struct PostContentViewTests {
         }
     }
 
-    /// 名前の行をベースラインで揃えたスタックは高さが決まらず、目安の高さまで伸びて、セルが落ちたことがある。
+    /// 名前行をベースライン揃えにしたスタックは高さが定まらず、目標の高さまで伸びてセルがクラッシュしたことがある。
     @Test func heightFitsContentWhenMeasuredAgainstHugeTarget() throws {
         let short = makeViewController().contentConfiguration(for: try status(content: "<p>短い</p>"), base: .cell())
         let long = makeViewController().contentConfiguration(for: try status(content: "<p>" + String(repeating: "長い本文。", count: 40) + "</p>"), base: .cell())
@@ -118,8 +118,8 @@ struct PostContentViewTests {
         #expect(fittingHeight(of: configuration) >= metrics.margins.top + metrics.avatarSize + metrics.margins.bottom)
     }
 
-    /// 本文が1行でアバターの方が下まで届くときも、本文の文字を引き伸ばさず、余りは行の下の余白に回す。
-    /// UILabelは伸ばされた枠の上下中央に文字を描くため、伸ばすと本文が名前の行から下にずれる。折りたたんだ注意書きの文字も同じ。
+    /// 本文が1行でアバターの方が下まで届く場合も、本文のテキスト領域を引き伸ばさず、余った高さは行の下余白に回す。
+    /// UILabelは引き伸ばされたフレームの上下中央に文字を描画するため、伸ばすと本文が名前行から下にずれる。折りたたんだ注意書きのテキストも同じ。
     @Test(arguments: [false, true])
     func shortBodyIsNotStretchedToAvatarHeight(spoiler: Bool) throws {
         let base = try status(content: "<p>短い本文。Body text</p>")
@@ -146,9 +146,9 @@ struct PostContentViewTests {
         case plain, boost, media, spoiler
     }
 
-    /// タイムラインは行の高さを画素に丸めるため、行が求める高さより1画素未満だけ低くなることがある。
-    /// 足りない分を文字のラベルから削ると、UILabelは収まらない行を描かず、本文の最後の行が消える。
-    /// 足りない分は本文の下の余白で吸い、どの形でも文字のラベルは求める高さを保つ。
+    /// タイムラインは行の高さをピクセル単位に丸めるため、行が要求する高さより1ピクセル未満だけ低くなることがある。
+    /// 不足分をテキストラベルから削ると、UILabelは収まらない行を描画せず、本文の最終行が消えてしまう。
+    /// 不足分は本文の下余白で吸収し、どのレイアウトパターンでもテキストラベルは必要な高さを保つ。
     @Test(arguments: ShortRowShape.allCases)
     func labelsKeepTheirHeightWhenRowIsSlightlyShort(shape: ShortRowShape) throws {
         let base = try status(content: "<p>急に全部のアプリが死んで何と思ったらclaudeにultrakillされてた</p>")
@@ -198,7 +198,7 @@ struct PostContentViewTests {
 
         #expect(fittingHeight(of: controller.contentConfiguration(for: boost, base: .cell())) > fittingHeight(of: controller.contentConfiguration(for: original, base: .cell())))
     }
-    /// 公開以外の投稿は、時刻の前に公開範囲のアイコンを描き、読み上げでは言葉にする。公開の投稿には何も付けない。
+    /// 公開以外の投稿は時刻の前に公開範囲アイコンを描画し、VoiceOverでは公開範囲を読み上げる。公開投稿には何も付けない。
     @Test(arguments: [(Status.Visibility.public, nil), (.unlisted, "ひかえめな公開"), (.private, "フォロワーのみ"), (.direct, "メンションした相手のみ")] as [(Status.Visibility, String?)])
     func visibilityIsShownBeforeTime(visibility: Status.Visibility, spokenTitle: String?) throws {
         let base = try status(content: "<p>短い</p>")
@@ -224,7 +224,7 @@ struct PostContentViewTests {
         }
     }
 
-    /// 公開範囲ごとのスイッチで、アイコンを出す公開範囲を選べる。アイコンを消しても、読み上げでは公開範囲を読む。サーバー独自の公開範囲は、すべてオフにしても出す。
+    /// 公開範囲ごとのスイッチでアイコンを表示する公開範囲を切り替えられる。アイコンを非表示にしても、VoiceOverでは公開範囲を読み上げる。サーバー独自の公開範囲はすべてオフにしても表示する。
     @Test func visibilitySymbolFollowsItsSwitch() throws {
         let base = try status(content: "<p>短い</p>")
         func symbol(_ visibility: Status.Visibility, _ change: (inout AppearanceChoices) -> Void) throws -> (shown: Bool, spoken: String) {
@@ -251,7 +251,7 @@ struct PostContentViewTests {
         }.shown)
     }
 
-    /// 編集済みの表示は、選んだ文字かアイコンで描き、空の文字なら描かない。何を選んでも、読み上げでは「編集済み」と読む。
+    /// 編集済みの表示は選択した文字またはアイコンで描画し、空文字なら描画しない。どの設定でもVoiceOverでは「編集済み」と読み上げる。
     @Test func editedMarkFollowsTheChoice() throws {
         let base = try status(content: "<p>短い</p>")
         func edited(_ change: (inout AppearanceChoices) -> Void) throws -> (labels: [UILabel], spoken: String) {
@@ -276,8 +276,8 @@ struct PostContentViewTests {
         #expect(empty.spoken.contains("編集済み"))
     }
 
-    /// 絵文字の画像が届いたときや時刻の表記が変わったときは、大きさの変わらない再描画で並べ直しが起きない。
-    /// そのあとも、読み上げの要素は画面上の文字の位置を指したままにする。枠が空になると、VoiceOverで指でなぞってもその投稿に止まらない。
+    /// 絵文字の画像を取得したときや時刻表記が変わったときは、サイズが変わらない再描画のためレイアウトのやり直しが起きない。
+    /// その後もアクセシビリティ要素は画面上のテキスト領域を指したままにする。フレームが空になると、VoiceOverで指でなぞってもその投稿にフォーカスが止まらない。
     @Test func accessibilityFrameSurvivesRedrawWithoutLayout() throws {
         let configuration = makeViewController().contentConfiguration(for: try status(content: "<p>短い</p>"), base: .cell())
         let view = configuration.makeContentView()
@@ -297,7 +297,7 @@ struct PostContentViewTests {
         #expect(element.accessibilityFrameInContainerSpace == laidOut)
     }
 
-    /// VoiceOverでは本文を1つの要素で読むため、リンクは要素の操作から開く。ハッシュタグも、タップと同じくタイムラインを開く操作として出す。
+    /// VoiceOverでは本文を1つの要素として読み上げるため、リンクはカスタムアクションから開く。ハッシュタグもタップと同様にタイムラインを開くアクションとして用意する。
     @Test func exposesLinksAsAccessibilityActions() throws {
         let content = #"<p>見て <a href="https://example.com/a"><span class="invisible">https://</span>example.com/a</a> <a href="https://example.social/tags/scia" class="mention hashtag" rel="tag">#<span>scia</span></a></p>"#
         var configuration = makeViewController().contentConfiguration(for: try status(content: content), base: .cell())
@@ -312,8 +312,8 @@ struct PostContentViewTests {
         _ = actions.first?.actionHandler?(try #require(actions.first))
         #expect(opened == [.url(try #require(URL(string: "https://example.com/a")))])
     }
-    /// 空行の多い本文の末尾のリンクも選択できる。判定の位置を、ラベルが実際に描いた位置と比べる。
-    /// TextKit 1で並べ直すと、空行のたびに行の位置がUILabelの描画からずれ、末尾のリンクを外したことがある。
+    /// 空行の多い本文の末尾のリンクもタップできる。タップ判定の位置がラベルの実際の描画位置と一致することを確認する。
+    /// TextKit 1で再レイアウトすると空行のたびに行位置がUILabelの描画からずれ、末尾のリンクの判定が外れたことがある。
     @Test func linkAfterManyBlankLinesIsTappableWhereDrawn() throws {
         let content = #"<blockquote>これ系のセキュリティ系のお漏らしや脆弱性を見つけることは割とするんだけど、<br><br>純粋に煙たがられますね<br><br>普通の経営者って労働者を時間いっぱい働かすことに合理性があって、労働者はパンパンの状態で働く。その中で、セキュリティの指摘をするやつは、<br><br>経営者から見れば、経営不安にさせる指摘をする奴<br>労働者から見れば、余計な仕事を増やす奴<br><br>なので、いいことないですよ。<br>で、基本的には自分の個人情報ではなく、自分以外の顧客情報が洩れることになるので、経営者・労働者、双方にノーダメだったりする。そうすると<br><br>いかにセキュリティの脆弱性を見つけても、指摘したやつが問題や余計な仕事を増やす嫌な奴<br><br>になる。<br>だから煙たがられる。</blockquote><a href="https://x.com/kotauchisunsun/status/2111061896434782560" rel="nofollow noopener" target="_blank">https://x.com/kotauchisunsun/status/2111061896434782560</a>"#
         let configuration = makeViewController().contentConfiguration(for: try status(content: content), base: .cell())
@@ -328,7 +328,7 @@ struct PostContentViewTests {
         #expect(label.link(at: drawn) == .url(url), "label=\(label.bounds) drawn=\(drawn)")
     }
 
-    /// 本文のラベル。本文は投稿の中身の部品（`PostBodyView`）の中にあるため、子孫のビューから探す。注意書きの文字のような、ほかの`LinkLabel`は見ない。
+    /// 本文のラベル。本文は`PostBodyView`内にあるため子孫ビューから探し、注意書きなど他の`LinkLabel`は対象にしない。
     private func linkLabel(in view: UIView) -> LinkLabel? {
         if let body = view as? PostBodyView {
             return body.subviews.lazy.compactMap { $0 as? LinkLabel }.first
@@ -336,7 +336,7 @@ struct PostContentViewTests {
         return view.subviews.lazy.compactMap(linkLabel(in:)).first
     }
 
-    /// 右から左へ書く文字のリンクも、描いた位置で選択できる。文字の端の位置は書く向きで左右が入れ替わる。
+    /// 右から左へ書く文字（RTL）のリンクも描画位置で選択できる。文字の端の座標は書字方向によって左右が入れ替わる。
     @Test func rightToLeftLinkIsTappableWhereDrawn() throws {
         let content = #"<p>אאאא <a href="https://example.com/rtl">בבבבבבבב</a> גגגג</p>"#
         let configuration = makeViewController().contentConfiguration(for: try status(content: content), base: .cell())
@@ -351,7 +351,7 @@ struct PostContentViewTests {
         #expect(label.link(at: drawn) == .url(url), "label=\(label.bounds) drawn=\(drawn)")
     }
 
-    /// ラベルを画像に描き、リンクの色（tintColor）で描かれた画素のうち、いちばん下の行の中ほどの点を返す。
+    /// ラベルを画像にレンダリングし、リンク色（tintColor）で描画されたピクセルのうち最下行の中央付近の座標を返す。
     private func lowestLinkColoredPoint(in label: UILabel) -> CGPoint? {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -360,7 +360,7 @@ struct PostContentViewTests {
         }
         guard let cgImage = image.cgImage, let data = cgImage.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else { return nil }
         let bytesPerPixel = cgImage.bitsPerPixel / 8
-        // 青が強く、赤が弱い画素をリンクの文字とみなす。
+        // 青成分が強く赤成分が弱いピクセルをリンクテキストとみなす。
         func isLink(_ x: Int, _ y: Int) -> Bool {
             let offset = y * cgImage.bytesPerRow + x * bytesPerPixel
             let blue = Int(bytes[offset]), red = Int(bytes[offset + 2]), alpha = Int(bytes[offset + 3])
@@ -376,7 +376,7 @@ struct PostContentViewTests {
             }
         }
         guard let bottom = rows.last else { return nil }
-        // いちばん下の行のグループの、上下の中ほど。
+        // 最下行のピクセル群における上下の中央付近。
         var top = bottom
         while rows.contains(top - 1) || rows.contains(top - 2) { top -= 1 }
         let lineColumns = (top...bottom).flatMap { y in (0..<cgImage.width).filter { isLink($0, y) } }
@@ -452,7 +452,7 @@ struct PostContentViewTests {
         #expect(fittingHeight(of: expanded) > fittingHeight(of: collapsed))
     }
 
-    /// 読み上げでは、折りたたんでいる間は本文を読まず、本文のリンクも出さない。開閉は要素の操作から行う。
+    /// VoiceOverでは、折りたたんでいる間は本文を読み上げず、本文のリンクも出さない。開閉はカスタムアクションから行う。
     @Test func collapsedSpoilerReadsOnlyWarning() throws {
         let controller = makeViewController()
         let status = try spoilerStatus()
@@ -482,7 +482,7 @@ struct PostContentViewTests {
         #expect((element.accessibilityCustomActions ?? []).filter { !$0.name.hasSuffix("のプロフィール") }.map(\.name) == ["本文を隠す", "example.com/a"])
     }
 
-    /// 選択した場所の選択を受けるビュー。選択したビューから上へたどり、タップのジェスチャーを持つ最初のビューを返す。なければ行全体の選択に渡る。
+    /// 指定座標のタップを受け取るビュー。ヒットしたビューから親へたどり、タップジェスチャーを持つ最初のビューを返す。なければ行全体の選択に渡る。
     private func tapTarget(in view: UIView, at point: CGPoint) -> UIView? {
         var target = view.hitTest(point, with: nil)
         while let current = target, current !== view {
@@ -496,7 +496,7 @@ struct PostContentViewTests {
         view.subviews.flatMap { subview in [subview as? T].compactMap(\.self) + subviews(of: type, in: subview) }
     }
 
-    /// 名前の行は選択を受けず、行全体の選択に渡す。投稿した人はアバターで、ブーストした人は上の行のアバターと名前で開く。
+    /// 名前行はタップを受けず、行全体の選択に渡す。投稿者はアバターで、ブーストしたアカウントは上の行のアバターと名前で開く。
     @Test func nameRowPassesTapToRow() throws {
         let original = try status(content: "<p>短い</p>")
         let booster = Account(id: "2", username: "bob", acct: "bob", displayName: "Bob", avatar: original.account.avatar)
@@ -522,7 +522,7 @@ struct PostContentViewTests {
 }
 
 extension PostContentViewTests {
-    /// アバターと投稿のコンテキストのタップで開くプロフィールは、VoiceOverでは投稿の要素の操作で開く。
+    /// アバターや投稿コンテキストのタップで開くプロフィールは、VoiceOverでは投稿要素のカスタムアクションで開く。
     @Test func profilesOpenFromVoiceOverActions() throws {
         let original = try status(content: "<p>元の投稿</p>")
         let base = try status(content: "")
@@ -544,7 +544,7 @@ extension PostContentViewTests {
         #expect(opened == ["author", "booster"])
     }
 
-    /// 返信のラベルのように選択できない投稿のコンテキストには、プロフィールを開く操作を付けない。
+    /// 返信ラベルのように選択できない投稿コンテキストには、プロフィールを開くアクションを付けない。
     @Test func contextWithoutAccountHasNoProfileAction() throws {
         var configuration = makeViewController().contentConfiguration(for: try status(content: "<p>短い</p>"), base: .cell())
         configuration.onOpenAccount = {}
@@ -564,7 +564,7 @@ extension PostContentViewTests {
         }.pngData())
     }
 
-    /// 名前と本文の両方にカスタム絵文字のある投稿を、絵文字の画像が届いた状態で並べ、部品の枠を返す。
+    /// 名前と本文の両方にカスタム絵文字がある投稿を、絵文字画像を取得済みの状態でレイアウトし、各部品のフレームを返す。
     private func emojiPostFrames(nameScale: Double, bodyScale: Double, nameUnicodeScale: Double = 1, bodyUnicodeScale: Double = 1) async throws -> AppearancePreviewFrames {
         let url = try #require(URL(string: "https://example.social/emoji/blobcat.png"))
         let blobcat = CustomEmoji(shortcode: "blobcat", url: url, staticUrl: url)
@@ -615,8 +615,8 @@ extension PostContentViewTests {
         }
     }
 
-    /// 本文の絵文字を大きくしても、最初と最後の段落の絵文字が伸びた分を本文の字面に含め、上と下の部品とのあいだをそこから測る。
-    /// 等倍の絵文字も、上下が書体のascenderとdescenderまであり、em枠の字面から少し出る。大きくしても、出る長さはそれと同じにする。
+    /// 本文の絵文字を大きくしても、最初と最後の段落で絵文字がはみ出した分を本文の字面領域に含め、上下の部品との間隔をそこから測る。
+    /// 等倍の絵文字も上下がフォントのascenderとdescenderまであり、em枠の字面から少しはみ出す。拡大してもはみ出す長さはそれと同じにする。
     @Test func largeBodyEmojiIsInsideBodyGlyphs() async throws {
         let frames = try await emojiPostFrames(nameScale: 1, bodyScale: 4, bodyUnicodeScale: 4)
         let body = try #require(frames[.bodyGlyphs]?.first)
@@ -631,7 +631,7 @@ extension PostContentViewTests {
         }
     }
 
-    /// 行数で切って描く本文（通知の再掲など）は、最後に見える行の段落が分からないため、最後の段落でなくても大きい絵文字の分を下の余白に含める。
+    /// 行数制限で省略して描画する本文（通知の再掲など）は、表示上の最終行の段落が特定できないため、最後の段落でなくても大きい絵文字のはみ出し分を下余白に含める。
     @Test func truncatedBodyReservesEmojiBelowFromAnyParagraph() {
         let font = UIFont.preferredFont(forTextStyle: .body)
         var renderer = RichTextRenderer(font: font, textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: .uniform("ja"), emojiStyle: AppDependencies.settings.global.emojiStyle)
@@ -646,8 +646,8 @@ extension PostContentViewTests {
         #expect(GlyphMetrics.textBottomInset(of: text, isTruncated: true) > GlyphMetrics.textBottomInset(of: text))
     }
 
-    /// 普通の絵文字が既定の1倍でも、名前と本文の普通の絵文字の枠を返す。返さないと、「外観」の「投稿」で既定値に戻したとき、
-    /// 示す範囲が絵文字から名前の行や本文の全体に替わる。枠は、大きくしたときと同じく、描く絵の枠にする。
+    /// Unicode絵文字が既定の1倍でも、名前と本文のUnicode絵文字のフレームを返す。返さないと、「外観」の「投稿」で既定値に戻した際、
+    /// ハイライト範囲が絵文字から名前行や本文全体に切り替わってしまう。フレームは拡大時と同様、描画される絵文字のフレームにする。
     @Test func unscaledUnicodeEmojisHaveFrames() async throws {
         let frames = try await emojiPostFrames(nameScale: 1, bodyScale: 1)
         let name = try #require(frames[.nameUnicodeEmojis])

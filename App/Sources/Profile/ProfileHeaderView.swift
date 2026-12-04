@@ -3,7 +3,7 @@ import SwiftUI
 import TextKit2Label
 import UIKit
 
-/// プロフィールのタイムラインの頭に置く、アカウントの情報と、タイムラインの切り替え。
+/// プロフィールのタイムラインの先頭に置く、アカウント情報とタイムラインの切り替え。
 final class ProfileHeaderView: UIView {
     struct Content {
         let account: Account
@@ -19,8 +19,7 @@ final class ProfileHeaderView: UIView {
         let avatar: AvatarAppearance
         /// 名前、自己紹介、補足情報のアニメーションするカスタム絵文字を動かす。
         let animatesCustomEmojis: Bool
-        /// 名前や自己紹介に付ける言語。言語が分からないため、設定から決める。
-        /// 名前、自己紹介、項目、メモの文字。
+        /// 名前、自己紹介、補足情報、メモの文字外観設定（言語が不明なため設定から決める言語を含む）。
         let text: TextAppearance
         /// 自分のサーバーのアカウントではない。投稿や数が実際と合わないことを知らせる。
         let isRemote: Bool
@@ -79,7 +78,7 @@ final class ProfileHeaderView: UIView {
     var followRevealDuration: TimeInterval = 0
     /// 自己紹介か補足情報の値のリンクがタップされたときと、メンションのメニューでプロフィールを選んだときに、その行き先を渡して呼ぶ。
     var onOpenLink: ((RichText.LinkDestination) -> Void)?
-    /// 固定された投稿のカードが選択されたときに、その投稿と、ウインドウの座標でのカードの枠を渡して呼ぶ。
+    /// 固定された投稿のカードが選択されたときに、その投稿と、ウィンドウ座標でのカードのフレームを渡して呼ぶ。
     var onOpenPinned: ((Status, CGRect) -> Void)? {
         get { pinnedShelf.onOpen }
         set { pinnedShelf.onOpen = newValue }
@@ -132,7 +131,7 @@ final class ProfileHeaderView: UIView {
             applyBannerLayout()
         }
     }
-    /// ヘッダーの上端から画面の上端までの長さから、オーバースクロールの量を除いたもの。ヘッダー画像の上を、この分だけぼかして伸ばす。
+    /// ヘッダーの上端から画面の上端までの距離から、オーバースクロールの量を除いた長さ。ヘッダー画像の上部を、この分だけぼかして伸ばす。
     /// スクロールに合わせて設定し直す。
     var topExtension: CGFloat = 0 {
         didSet { applyTopExtension() }
@@ -174,10 +173,10 @@ final class ProfileHeaderView: UIView {
     private let emojiImages: EmojiImageStore<UIImage>
     private let mediaImages: MediaImageStore<UIImage>
     private let bannerView = ProfileBannerView()
-    /// ヘッダー画像を持ち上げている間、ヘッダー画像を隠している取り分。
+    /// ヘッダー画像を持ち上げている間、元のヘッダー画像を隠すためのトークン。
     private var liftConcealment: ViewerConcealment?
-    /// ヘッダー画像の上を、画面の上端までぼかして伸ばす部分。画像はナビゲーションバーのボタンの奥まで上げて置き（`ProfileBannerLayout`）、
-    /// 届かないステータスバーの帯と、オーバースクロールの量だけを埋める。中の画像の下端を画像の上端に合わせ、見える高さで切り抜く。
+    /// ヘッダー画像の上部を、画面の上端までぼかして伸ばす部分。画像はナビゲーションバーのボタンの奥まで上げて置き（`ProfileBannerLayout`）、
+    /// 届かないステータスバーの領域と、オーバースクロールの量だけを埋める。中の画像の下端を画像の上端に合わせ、見える高さで切り抜く。
     private let bannerReflectionClip = UIView()
     private let bannerReflection = UIImageView()
     private var bannerReflectionTop: NSLayoutConstraint?
@@ -1248,7 +1247,7 @@ final class ProfileHeaderView: UIView {
         }
     }
 
-    /// ウィンドウの座標で渡した帯（ステータスバー）の下に見えるヘッダー画像やそのぼかしに、読みやすい文字の色。
+    /// ウィンドウ座標で渡した領域（ステータスバー）の下に見えるヘッダー画像やそのぼかしに対して、読みやすい文字色。
     /// バーの下まで伸ばしていないか、画面に出ていなければnil。
     func textTone(under band: CGRect) -> StatusBarTextTone? {
         guard hasBannerImage, let bannerLuminance, let window, !band.isEmpty else { return nil }
@@ -1278,7 +1277,7 @@ private final class ProfileBannerView: UIImageView, MediaViewerSource {
 
     func showsAttachment(_ id: MediaAttachment.ID) -> Bool { true }
     /// ビューアが画像を動かしている間、ヘッダー画像に重ねて隠すビュー。
-    /// ヘッダー画像そのものを隠すと、上へ伸ばしたぼかしも消え、隠すのをやめてからも数コマ遅れて出るため、画像は隠さずに上に重ねる。
+    /// ヘッダー画像そのものを隠すと、上へ伸ばしたぼかしも消え、隠すのをやめてからも数フレーム遅れて出るため、画像は隠さずに上に重ねる。
     weak var cover: UIView?
     /// 隠すビューを出したり外したりしたときに呼ぶ。
     var onChangeConcealment: (() -> Void)?

@@ -12,7 +12,7 @@ struct AppearanceGuideTransitionTests {
         )
     }
 
-    /// 同じ行の同じコンテナの外枠、子の枠、列の境目を、進み具合の分だけ動かす。
+    /// 同じ行の同じコンテナの外枠、子の枠、列の境目を、進捗の分だけ動かす。
     @Test func movesMatchingGuidesByProgress() {
         let from = [AppearanceGuideFrame(row: 0, guide: Self.guide(tag: [], frame: CGRect(x: 0, y: 0, width: 100, height: 40), slot: CGRect(x: 10, y: 0, width: 20, height: 40), column: (0, 50)))]
         let to = [AppearanceGuideFrame(row: 0, guide: Self.guide(tag: [], frame: CGRect(x: 0, y: 20, width: 100, height: 80), slot: CGRect(x: 30, y: 20, width: 40, height: 80), column: (0, 70)))]
@@ -23,7 +23,7 @@ struct AppearanceGuideTransitionTests {
         #expect(AppearanceGuideTransition.interpolate(from: from, to: to, progress: 1) == to)
     }
 
-    /// 前になかったコンテナや、別の行のコンテナからは補わず、新しい位置で描く。
+    /// 前になかったコンテナや、別の行のコンテナからは補間せず、新しい位置で描画する。
     @Test func unmatchedGuidesAppearAtTarget() {
         let from = [AppearanceGuideFrame(row: 1, guide: Self.guide(tag: [], frame: .zero, slot: .zero, column: (0, 0)))]
         let to = [AppearanceGuideFrame(row: 0, guide: Self.guide(tag: [], frame: CGRect(x: 0, y: 0, width: 10, height: 10), slot: .zero, column: (0, 5)))]

@@ -48,7 +48,7 @@ private extension CodeBlockItemSyntax {
         nodesInSameScope(FunctionCallExprSyntax.self).filter { $0.calledName == "advance" && $0.arguments.first?.label?.text == "by" }
     }
 
-    /// この文と同じ流れで実行される`type`のノード。閉包（`Task { ... }`など）や別の関数の中は、この文のあとに続けて走るとは限らないので含めない
+    /// この文と同じ流れで実行される`type`のノード。クロージャ（`Task { ... }`など）や別の関数の中は、この文のあとに続けて走るとは限らないので含めない
     func nodesInSameScope<Node: SyntaxProtocol>(_ type: Node.Type) -> [Node] {
         all(type).filter { node in
             !node.ancestors.prefix { $0.id != id }.contains { $0.is(ClosureExprSyntax.self) || $0.is(FunctionDeclSyntax.self) }

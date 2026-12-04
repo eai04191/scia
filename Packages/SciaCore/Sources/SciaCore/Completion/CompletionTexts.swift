@@ -1,6 +1,6 @@
 import Foundation
 
-/// 入力欄の補完の候補のリスト。
+/// 入力欄の補完候補リスト。
 public enum CompletionTexts {
     public static let listLabel = "補完の候補"
     public static let failed = "候補を読み込めませんでした"
@@ -11,8 +11,8 @@ public enum CompletionTexts {
         "\(failed)。\(message)"
     }
 
-    /// 手元から出した人の候補の、2段目の文。ハンドルに続けて、どこから出した人かを添える。
-    /// ハンドルは長ければ切り、添えた理由は切らずに見せるため、ハンドルの範囲を添える。
+    /// ローカルの候補として表示したユーザーのサブタイトル。ハンドルに続けて、候補の由来を添える。
+    /// ハンドルは長ければ省略し、添えた理由は省略せずに表示するため、ハンドルの範囲を添える。
     public static func localAccountSubtitle(acct: String, source: LocalMentionSource) -> PostTexts.EmphasizedText {
         let handle = "@\(acct)"
         let text = "\(handle)・\(source.title)"
@@ -20,29 +20,29 @@ public enum CompletionTexts {
         return PostTexts.EmphasizedText(text: text, emphasis: start..<text.index(start, offsetBy: handle.count))
     }
 
-    /// ハッシュタグの候補の、最近の投稿の数。
+    /// ハッシュタグ候補の最近の投稿数。
     public static func recentUses(_ count: Int) -> String {
         "最近の投稿\(count.formatted())件"
     }
 
-    /// ハッシュタグの候補の読み上げ。自分のタグなら、出した理由を続ける。
+    /// ハッシュタグ候補の読み上げ。自分のタグなら、表示した理由を続ける。
     public static func hashtagAccessibilityLabel(name: String, note: String? = nil) -> String {
         note.map { "ハッシュタグ \(name)、\($0)" } ?? "ハッシュタグ \(name)"
     }
 
-    /// 絵文字の候補の読み上げ。カスタム絵文字は短縮名、Unicodeの絵文字は名前を渡す。
+    /// 絵文字候補の読み上げ。カスタム絵文字はショートコード、Unicodeの絵文字は名前を渡す。
     public static func emojiAccessibilityLabel(name: String) -> String {
         "絵文字 \(name)"
     }
 
-    /// エイリアスで出たカスタム絵文字の候補の読み上げ。合ったエイリアスとショートコードの両方を読む。
+    /// エイリアスで一致したカスタム絵文字候補の読み上げ。一致したエイリアスとショートコードの両方を読む。
     public static func emojiAccessibilityLabel(alias: String, shortcode: String) -> String {
         "絵文字 \(alias)、\(shortcode)"
     }
 }
 
 extension LocalMentionSource {
-    /// 検索の結果より上に出る理由が分かるよう、候補に添える、どこから出した人か。
+    /// 検索結果より上に表示される理由が分かるよう、候補に添える由来の表示。
     public var title: String {
         switch self {
         case .reply: "返信先"
@@ -52,7 +52,7 @@ extension LocalMentionSource {
 }
 
 extension OwnHashtag.Source {
-    /// 検索の結果より上に出る理由が分かるよう、候補に添える、自分のタグであること。
+    /// 検索結果より上に表示される理由が分かるよう、候補に添える自分のタグの説明。
     public var title: String {
         switch self {
         case .featured(let count): "プロフィールのタグ・投稿\(count.formatted())件"

@@ -15,10 +15,10 @@ struct NotificationAppearanceEditorView: View {
     /// この画面の外でレイアウトが変わり、ツリーを作り直した回数。
     @State private var treeGeneration = 0
     @State private var opened: Destination?
-    /// 開いたときにレイアウトの画面の上に重ねておく、文字のコンテナの自分の文字の項目。一度重ねたら、戻ってまた開いても重ねないよう、消す。
+    /// 開いたときにレイアウトの画面から続けて開く、文字のコンテナ自身の文字の項目。一度開いたら、戻って再度開いても開かないようにクリアする。
     @State private var openingTreeItem: Tree.ID?
 
-    /// 重ねて開く画面。
+    /// プッシュ遷移で開く画面。
     enum Destination: Hashable {
         /// 部品のアイテムの画面か、グループの画面。
         case page(NotificationAppearancePage)
@@ -32,7 +32,7 @@ struct NotificationAppearanceEditorView: View {
         }
     }
 
-    /// - Parameter name: 開いたときに重ねておく画面のURLでの名前（`NotificationAppearancePage.urlName`、`LayoutEditorScreen.layoutURLName`、`LayoutEditorScreen.ownTextURLName(of:)`のどれか）。
+    /// - Parameter name: 開いたときに続けて開く画面のURLでの名前（`NotificationAppearancePage.urlName`、`LayoutEditorScreen.layoutURLName`、`LayoutEditorScreen.ownTextURLName(of:)`のどれか）。
     init(settings: AppSettings, opening name: String? = nil, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now) {
         self.settings = settings
         _samples = State(initialValue: NotificationAppearanceSamples(settings: settings, tuning: tuning, now: now()))
@@ -105,7 +105,7 @@ struct NotificationAppearanceEditorView: View {
         )
     }
 
-    /// ツリーの下のセクションに出す状態。変えた項目の点もここで決める。
+    /// ツリーの下のセクションに出す状態。変更済みインジケーター（点）の表示もここで決める。
     private var footer: LayoutTreeFooter<NotificationAppearancePage> {
         NotificationLayoutEditing.footer(appearance: Set(NotificationAppearancePage.all.filter { $0.values.contains(where: settings.isModified) || $0.choices.contains(where: settings.isModified) }), settings: settings, isLayoutModified: settings.isNotificationLayoutModified, isAppearanceModified: settings.isNotificationAppearanceModified)
     }
@@ -180,13 +180,13 @@ struct NotificationAppearancePageView: View {
     @Bindable var settings: AppSettings
     let onChange: (Tree) -> Void
     @State private var samples: NotificationAppearanceSamples
-    /// 最後に触った項目。
+    /// 最後にフォーカスした項目。
     @State private var focused: AppearanceFocus?
-    /// 余白のボックスの図で選んでいる辺。
+    /// 余白のボックス図で選択中の辺。
     @State private var paddingSide = PaddingBoxEditor.Side.top
-    /// コンテナの揃え方と間隔のうち、見本に塗っているハイライト。nilなら、余白の帯を塗る。
+    /// コンテナの揃え方と間隔のうち、見本に表示しているハイライト。nilなら、余白のハイライトを表示する。
     @State private var layoutMark: AppearanceLayoutMark?
-    /// 横のドラッグで値を変えている。見本を、変えた項目の所へ動かすのは離してからにする。
+    /// 横のドラッグで値を変更中。見本を変更した項目の位置へ動かすのは指を離してからにする。
     @State private var editing = AppearanceEditingState()
 
     init(page: NotificationAppearancePage?, id: Tree.ID?, tree: Tree, revision: Int, origin: LayoutItemOrigin, settings: AppSettings, onChange: @escaping (Tree) -> Void, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now) {
@@ -285,7 +285,7 @@ struct NotificationAppearancePageView: View {
         focused = focused == focus ? nil : focus
     }
 
-    /// 触っている項目の、見本の中で示す場所。
+    /// フォーカス中の項目の、見本上でのハイライト対象。
     private var highlight: AppearanceHighlight? {
         switch focused {
         case .value(let item): AppearanceHighlight(item)
@@ -294,7 +294,7 @@ struct NotificationAppearancePageView: View {
         }
     }
 
-    /// 見本で帯にするもの。コンテナの揃え方と間隔を選んでいればそのハイライト、ほかは子の余白の辺。
+    /// 見本でハイライト表示するもの。コンテナの揃え方と間隔を選んでいればそのハイライト、それ以外は子の余白の辺。
     private var layoutBand: AppearanceLayoutBand? {
         if let layoutMark { return .mark(layoutMark) }
         guard let id, let item = tree.item(id) else { return nil }

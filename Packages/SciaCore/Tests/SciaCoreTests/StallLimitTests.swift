@@ -9,7 +9,7 @@ struct StallLimitTests {
         try await StallLimitTrait(limit: Self.limit, clock: clock).provideScope(for: test, testCase: nil, performing: body)
     }
 
-    /// 全体が上限より長くかかっても、上限ごとに進み具合が伝わっていれば通す。
+    /// 全体の所要時間が上限を超えても、上限時間ごとに進捗が報告されていればテストを通す。
     @Test func passesWhileProgressIsNoted() async throws {
         let clock = TestClock()
         try await run(clock: clock) {
@@ -17,13 +17,13 @@ struct StallLimitTests {
             for step in 0..<3 {
                 progress.note("段階\(step)")
                 try await clock.advance(afterSleeping: Self.limit)
-                // 見張りが、進み具合を数えてから次の待ちに入るのを待つ。待たずに伝えると、次の段階が前の間隔に数えられる。
+                // 監視側が進捗をカウントしてから次の待機に入るのを待つ。待たずに報告すると、次のステップが前の計測区間に数えられてしまう。
                 try await waitUntil { clock.sleeperCount(remaining: Self.limit) >= 1 }
             }
         }
     }
 
-    /// 上限のあいだ進み具合が伝わらなければ、段階の履歴を失敗に残して、テストをキャンセルする。
+    /// 上限時間のあいだ進捗が報告されなければ、ステップの履歴をエラーメッセージに残してテストをキャンセルする。
     @Test func failsAndCancelsWhenNothingIsNoted() async throws {
         let clock = TestClock()
         let cancelled = Gate()
@@ -32,7 +32,7 @@ struct StallLimitTests {
                 try await run(clock: clock) {
                     StallProgress.current.note("最後に進んだ段階")
                     try await clock.advance(afterSleeping: Self.limit)
-                    // 進み具合のなかった間隔のあとに、固まったとみなす。
+                    // 進捗のなかった計測区間のあとでハングとみなす。
                     try await clock.advance(afterSleeping: Self.limit)
                     do {
                         try await Gate().wait()

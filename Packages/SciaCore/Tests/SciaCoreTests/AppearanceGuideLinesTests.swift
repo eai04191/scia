@@ -57,7 +57,7 @@ struct AppearanceGuideLinesTests {
         #expect(lines.labeledGrids.isEmpty)
     }
 
-    /// 横並びの中の部品の画面は、その部品の枠1本だけ。
+    /// 横並びの中の部品の画面は、その部品の枠1つだけ。
     @Test func stackChildDrawsItsFrameOnly() {
         let lines = AppearanceGuideLines(guides: guides, focus: .child(parent: [1], part: "handle", index: 1))
         #expect(positions(lines).xs == [64, 100])
@@ -120,13 +120,13 @@ struct AppearanceGuideLinesTests {
         #expect(rects == [CGRect(x: 0, y: 22, width: 100, height: 12)])
     }
 
-    /// 0の間隔は、細い帯で位置だけを示す。
+    /// 0の間隔は、細いラインで位置だけを示す。
     @Test func zeroGapShowsThinBand() {
         let rects = AppearanceLayoutMark.gap(.main).rects(in: guides, path: [1], minimumThickness: 2)
         #expect(rects == [CGRect(x: 63, y: 0, width: 2, height: 26)])
     }
 
-    /// 揃え方は、コンテナの幅いっぱいに、基準線の位置へ細い帯を引く。
+    /// 配置の基準線は、コンテナの幅いっぱいに、基準線の位置へ細いラインを引く。
     @Test func alignmentDrawsLineAcrossContainer() {
         var guide = guides[1]
         guide.alignmentLines = [18]

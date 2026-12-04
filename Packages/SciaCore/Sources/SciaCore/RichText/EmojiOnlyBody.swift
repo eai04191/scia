@@ -3,7 +3,7 @@ extension RichText {
     /// カスタム絵文字と普通の絵文字は、どちらも1個と数える。
     /// 先頭のメンションは、Mastodonが返信の本文の先頭に自動で入れるので除く。最初の絵文字より後ろのメンションがあれば、絵文字だけとはみなさない。
     /// リスト項目は、番号や記号を描くので、絵文字だけとはみなさない。
-    /// - Parameter isEmoji: 書記素クラスタが、絵文字の絵で描かれるか。書体によって変わるので、書式と段落から書体を決めて描く側が決める。
+    /// - Parameter isEmoji: 書記素クラスタが、絵文字グリフで描画されるか。フォントによって変わるので、書式と段落からフォントを決めて描画側が判定する。
     public func emojiOnlyCount(isEmoji: (String, Style, Block) -> Bool) -> Int? {
         guard !blocks.contains(where: { $0.listMarker != nil }) else { return nil }
         var count = 0

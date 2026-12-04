@@ -1,33 +1,33 @@
 import SciaCore
 import UIKit
 
-/// ビューアの1枚で描く中身。投稿の添付ファイルか、投稿欄で選んだ手元のメディア。
+/// ビューアの1ページで描く中身。投稿の添付ファイルか、投稿欄で選んだローカルメディア。
 ///
-/// 手元のメディアを、手元のファイルのURLで作った偽の`MediaAttachment`にしない。IDがサーバーのものと混ざり、
-/// `MediaImageStore<UIImage>`が手元のファイルをキャッシュにコピーし、共有と保存が一時ファイルに効いてしまうため。
+/// ローカルメディアを、ローカルファイルのURLで作ったダミーの`MediaAttachment`にしない。IDがサーバーのものと混ざり、
+/// `MediaImageStore<UIImage>`がローカルファイルをキャッシュにコピーしてしまい、共有や保存の対象が一時ファイルになってしまうため。
 struct MediaViewerItem {
-    /// 開閉の起点のサムネイルを探すキー。投稿の添付ファイルはそのID、手元のメディアは下書きの添付のID。
+    /// 開閉の起点のサムネイルを探すキー。投稿の添付ファイルはそのID、ローカルメディアは下書きの添付のID。
     let id: String
     let kind: MediaAttachment.Kind
     /// 幅を高さで割った値。分からなければnil。
     let aspectRatio: Double?
-    /// 代替テキスト。空ならnil。書き終えた値を、投稿欄から届く前にビューアで先に見せるため、書き換えられる。
+    /// 代替テキスト。空ならnil。書き終えた値を、投稿欄から届く前にビューア上で先に見せるため、変更可能にしている。
     var description: String?
     let source: Source
-    /// 手元のメディアの、アップロードと代替テキストの送信の状態。投稿の添付ファイルではnil。
+    /// ローカルメディアの、アップロードと代替テキストの送信の状態。投稿の添付ファイルではnil。
     let draftStatus: ComposeAttachmentStatus?
-    /// 手元のメディアを送っている間の進み具合。0から1。送っていなければnil。
+    /// ローカルメディアのアップロード進捗。0から1。アップロード中でなければnil。
     let draftProgress: Double?
-    /// 手元のメディアを、サーバーの上限のために縮めたときの前と後。
+    /// ローカルメディアを、サーバーの上限に合わせてリサイズした際の前後の情報。
     let draftReduction: MediaReduction?
-    /// 自分のサーバーにない添付ファイルを、記録した読み先で開いたときの、記録を当てる前の添付ファイル。読めなかったら、これで問い合わせから開き直す。
+    /// 自分のサーバーにない添付ファイルを、記録した読み込み先で開いたときの、記録を適用する前の添付ファイル。読み込めなかったら、これで再問い合わせから開き直す。
     let rememberedUnfetched: MediaAttachment?
     /// 画像の読み込みを打ち切る大きさ。何も聞かずに元のサーバーから開いた、自分のサーバーにない画像に付ける（docs/unfetched-media.mdの「上限」）。
     var readLimit: Int?
 
     enum Source {
         case server(MediaAttachment)
-        /// 手元のファイルと、投稿欄で作ったサムネイル。ファイルは読み込み終えるまでnil。
+        /// ローカルファイルと、投稿欄で作ったサムネイル。ファイルは読み込み完了までnil。
         case local(file: LocalMediaFile?, thumbnail: UIImage?)
     }
 
@@ -56,7 +56,7 @@ struct MediaViewerItem {
         rememberedUnfetched = nil
     }
 
-    /// 投稿欄で編集している投稿に、もう付いている添付ファイル。開閉の起点は投稿欄のサムネイルなので、IDは下書きの添付のIDにする。
+    /// 投稿欄で編集中の投稿にすでに添付されているファイル。開閉の起点は投稿欄のサムネイルなので、IDは下書きの添付のIDにする。
     /// 代替テキストは、投稿欄で書き換えた値を出す。
     init(id: String, attached attachment: MediaAttachment, description: String, status: ComposeAttachmentStatus) {
         self.id = id
@@ -70,13 +70,13 @@ struct MediaViewerItem {
         rememberedUnfetched = nil
     }
 
-    /// 投稿の添付ファイル。手元のメディアではnil。
+    /// 投稿の添付ファイル。ローカルメディアではnil。
     var serverAttachment: MediaAttachment? {
         guard case .server(let attachment) = source else { return nil }
         return attachment
     }
 
-    /// 手元のファイル。投稿の添付ファイルと、読み込む前の手元のメディアではnil。
+    /// ローカルファイル。投稿の添付ファイルと、読み込む前のローカルメディアではnil。
     var localFile: LocalMediaFile? {
         guard case .local(let file, _) = source else { return nil }
         return file

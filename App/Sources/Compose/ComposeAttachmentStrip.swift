@@ -42,12 +42,12 @@ final class ComposeAttachmentStrip: UIView {
         let attachment: DraftAttachment
         let local: LocalMedia<UIImage>?
         let status: ComposeAttachmentStatus
-        /// 送っている間の進み具合。0から1。送っていなければnil。
+        /// 送信中の進捗。0から1。送信中でなければnil。
         var progress: Double? = nil
         /// 閲覧注意にして投稿する。どの添付も同じ値になる。
         let isSensitive: Bool
 
-        /// サーバーのメディアで描く添付の、サーバーの添付ファイル。編集している投稿に付いている添付と、予約から戻した添付のように、端末にファイルがないもの。手元で選んだ添付ではnil。
+        /// サーバーのメディアで描画する添付に対応するサーバー側の添付ファイル。編集している投稿に付いている添付と、予約から戻した添付のように、端末にファイルがないもの。ローカルで選んだ添付ではnil。
         var attachedMedia: MediaAttachment? {
             guard attachment.isAttachedToStatus || local?.file == nil, case .uploaded(let media) = attachment.state else { return nil }
             return media
@@ -126,7 +126,7 @@ final class ComposeAttachmentStrip: UIView {
         return cell.tile
     }
 
-    /// 添付のサムネイルに重ねた、状態の表示（暗い下地、進み具合、失敗のアイコン、閲覧注意のバッジ）。
+    /// 添付のサムネイルに重ねた、状態の表示（暗い下地、進捗、失敗のアイコン、閲覧注意のバッジ）。
     func overlay(for id: DraftAttachment.ID) -> UIView? {
         guard window != nil, !isHidden, let indexPath = dataSource?.indexPath(for: id),
               let cell = collectionView.cellForItem(at: indexPath) as? ComposeAttachmentCell
@@ -179,7 +179,7 @@ final class ComposeAttachmentStrip: UIView {
         }
     }
 
-    /// ドロップで並びが変わった。移したものは、差分のうち挿し込んだ位置にあるもの。
+    /// ドロップで並びが変わった。移動した項目は、差分のうち挿入された位置にあるもの。
     private func didReorder(_ transaction: NSDiffableDataSourceTransaction<Int, DraftAttachment.ID>) {
         for change in transaction.difference.insertions {
             guard case .insert(let offset, let id, _) = change else { continue }
@@ -291,7 +291,7 @@ private final class ComposeAttachmentCell: UICollectionViewCell {
     /// 送信中と変換待ちの間、サムネイルを少し暗くする。
     private let dimView = UIView()
     private let spinner = UIActivityIndicatorView(style: .medium)
-    /// 送っている間の進み具合。満ちたら、サーバーの変換待ちのアクティビティインジケーターに替わる。
+    /// 送信中の進捗。満ちたら、サーバーの変換待ちのアクティビティインジケーターに替わる。
     private let progressRing = ProgressRingView()
     private let failureView = UIImageView(image: UIImage(systemName: "exclamationmark.circle.fill"))
     /// 代替テキストの送信中に、ALTのバッジの位置に出す小さなアクティビティインジケーター。
@@ -368,12 +368,12 @@ private final class ComposeAttachmentCell: UICollectionViewCell {
         // 代替テキストの送信中と失敗は、バッジの位置（左下）に状態を出すため、バッジを出さない。
         tile.hidesBadge = showsDescriptionState
         if let attached = item.attachedMedia {
-            // 編集している投稿に付いている添付は、手元にファイルがないので、サーバーのプレビュー画像を描く。ALTのバッジは書き換えた代替テキストで決める。
+            // 編集している投稿に付いている添付は、ローカルにファイルがないので、サーバーのプレビュー画像を描く。ALTのバッジは書き換えた代替テキストで決める。
             tile.apply(attached.replacingDescription(description), hiddenCount: 0, isCovered: false, policy: ComposeAttachmentStrip.attachedThumbnailPolicy)
         } else {
             tile.applyLocal(thumbnail: item.local?.thumbnail, kind: item.local?.displayKind, description: showsDescriptionState ? "" : description)
         }
-        // 送っている間は進み具合の円を満たし、満ちたらサーバーの変換待ちのアクティビティインジケーターに替える。変換にかかる時間は分からない。
+        // 送信中は進捗リングを満たし、満ちたらサーバーの変換待ちのアクティビティインジケーターに替える。変換にかかる時間は分からない。
         let isWorking = item.status == .exporting || item.status == .uploading || item.status == .processing
         dimView.isHidden = !isWorking
         progressRing.isHidden = item.progress == nil
@@ -425,7 +425,7 @@ private final class ComposeAttachmentCell: UICollectionViewCell {
     }
 }
 
-/// 進み具合の円。下地の円の上に、割合の分だけ時計回りに弧を描く。
+/// 進捗リング。下地の円の上に、割合の分だけ時計回りに弧を描く。
 private final class ProgressRingView: UIView {
     var progress: Double = 0 {
         didSet { progressLayer.strokeEnd = min(max(progress, 0), 1) }

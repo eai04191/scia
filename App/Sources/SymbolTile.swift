@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// iOS 27.2の設定アプリのアイコンと同じ描き方で、システムカラーを敷いた四角に白いアイコンを描く。値は、シミュレーターで設定アプリとSciaを撮り、画素を比べて合わせた。
+/// iOS 27.2の設定アプリのアイコンと同じ描画方法で、システムカラーを敷いた四角に白いアイコンを描く。値は、シミュレーターで設定アプリとSciaを撮り、ピクセルを比べて合わせた。
 struct SymbolTile: View {
     static let baseSide: CGFloat = 28
     let systemImage: String
@@ -15,7 +15,7 @@ struct SymbolTile: View {
 
     var body: some View {
         Image(systemName: systemImage)
-            // アイコンは四角の中に描く絵なので、四角の一辺から大きさを決める。
+            // アイコンは四角の中に描くシンボルなので、四角の一辺から大きさを決める。
             // 設定アプリはアイコンごとに太さも変えていて、大きさまで一致した3つのうち、歯車と砂時計はmedium、アクセシビリティはregularに近かった。
             // scialint:disable:next fixed_font_size
             .font(.system(size: glyphSize, weight: .medium))
@@ -33,7 +33,7 @@ struct SymbolTile: View {
         Self.glyphPointSize(side: side, systemImage: systemImage)
     }
 
-    /// アイコンを描く大きさ。設定アプリのアイコンは、一辺の2/3の大きさで描いたものと、円の直径も線の太さも一致した（歯車とアクセシビリティ）。設定アプリで測った10個のアイコンのうち7個は、描いた絵の縦横の大きいほうが一辺の2/3に収まっていたので、2/3で描くとそれを超えるアイコン（カメラ、写真など）は、収まるまで縮める。小さいアイコンは大きくしない。収まっていなかったのは、歯車、スタンバイ、一般の「フォント」の3つで、設定アプリがアイコンごとに決めた大きさなので合わせていない。
+    /// アイコンを描く大きさ。設定アプリのアイコンは、一辺の2/3の大きさで描いたものと、円の直径も線の太さも一致した（歯車とアクセシビリティ）。設定アプリで測った10個のアイコンのうち7個は、描画したシンボルの縦横の大きいほうが一辺の2/3に収まっていたので、2/3で描くとそれを超えるアイコン（カメラ、写真など）は、収まるまで縮小する。小さいアイコンは大きくしない。収まっていなかったのは、歯車、スタンバイ、一般の「フォント」の3つで、設定アプリがアイコンごとに決めた大きさなので合わせていない。
     static func glyphPointSize(side: CGFloat, systemImage: String) -> CGFloat {
         let size = side * 2 / 3
         guard let ratio = visualExtentRatio(of: systemImage), ratio > 1 else { return size }
@@ -42,7 +42,7 @@ struct SymbolTile: View {
 
     private static var extentRatios: [String: CGFloat] = [:]
 
-    /// アイコンを描いたときの、描いた絵の縦横の大きいほうの、描いた大きさに対する割合。`UIImage`の大きさは描いた絵より大きく出るので、描いた画素の範囲で測る。アイコンごとに1回だけ描いてキャッシュする。
+    /// アイコンを描いたときの、描画したシンボルの縦横の大きいほうの、描いた大きさに対する割合。`UIImage`のサイズは描画したシンボルより大きく出るので、描画したピクセルの範囲で測る。アイコンごとに1回だけ描いてキャッシュする。
     static func visualExtentRatio(of systemImage: String) -> CGFloat? {
         if let ratio = extentRatios[systemImage] { return ratio }
         let pointSize: CGFloat = 100
@@ -59,7 +59,7 @@ struct SymbolTile: View {
         return ratio
     }
 
-    /// 透明でない画素の範囲の、縦横の大きいほう（画素の数）。
+    /// 透明でないピクセルの範囲の、縦横の大きいほう（ピクセル数）。
     private static func opaqueExtent(of image: CGImage) -> CGFloat? {
         let width = image.width, height = image.height
         var alpha = [UInt8](repeating: 0, count: width * height)
@@ -128,7 +128,7 @@ struct SymbolTile: View {
         )
     }
 
-    /// 四角の色は、外観モードで変えない。設定アプリの四角は、どちらのモードでもライトモードの版のシステムカラーで、「コントラストを上げる」ではライトモードの高コントラスト版になる。ダークモードの高コントラスト版は暗い背景との差を広げるために明るくなり、白いアイコンが見えにくくなる。
+    /// 四角の色は、外観モードで変えない。設定アプリの四角は、どちらのモードでもライトモード版のシステムカラーで、「コントラストを上げる」ではライトモードの高コントラスト版になる。ダークモードの高コントラスト版は暗い背景との差を広げるために明るくなり、白いアイコンが見えにくくなる。
     private static func tileTraits(contrast: ColorSchemeContrast) -> UITraitCollection {
         UITraitCollection { traits in
             traits.userInterfaceStyle = .light

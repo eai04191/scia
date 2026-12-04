@@ -32,8 +32,8 @@ final class ProfileTabLoadingViewController: UIViewController {
     var describe: @MainActor (any Error) async -> ErrorPresentation = { ErrorPresentation($0) }
 
     /// - Parameters:
-    ///   - title: アカウントを読む前から出す見出し。
-    ///   - tasks: 読み込みを始める持ち主。セッションの持ち主の子で、ログアウトやタブから外したときに止める。
+    ///   - title: アカウントを読み込む前から表示するタイトル。
+    ///   - tasks: 読み込みタスクの所有者。セッションの所有者の子で、ログアウトやタブから外したときにキャンセルする。
     init(title: String, tasks: TaskScope, fetch: @escaping @Sendable () async throws -> Account) {
         self.fetch = fetch
         self.tasks = tasks

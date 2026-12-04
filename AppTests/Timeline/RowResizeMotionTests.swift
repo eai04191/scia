@@ -4,7 +4,7 @@ import Testing
 import UIKit
 @testable import Scia
 
-/// 行の高さが変わる再描画を、原因によらず、下の行ごと動かしてつなぐことを確かめる（docs/vision.mdの「タイムラインの動き」）。
+/// 行の高さが変わる再描画を、原因によらず下の行の移動アニメーションと連動させてつなぐことを確認する（docs/vision.mdの「タイムラインの動き」）。
 @MainActor
 @Suite(.scratch, .failureState)
 struct RowResizeMotionTests {
@@ -16,8 +16,8 @@ struct RowResizeMotionTests {
         Status(id: base.id, createdAt: base.createdAt, account: base.account, content: content, spoilerText: spoilerText, url: nil)
     }
 
-    /// 注意書きを開くと、下の行を元の位置から動かす。閉じると、なくなる本文のスナップショットを、本文のあった場所に見せて下の端から縮め、下の行が詰めてくる前に空きを見せない。
-    /// 開くときの行の切り抜きは、行の下端ではなく、閉じていたときの中身の下の端から広げる。行の下端からにすると、余白だった部分に本文が1コマで見える。
+    /// 注意書きを開くと、下の行を元の位置からアニメーションさせる。閉じると、なくなる本文のスナップショットを、本文のあった場所に見せて下端から縮小し、下の行が詰めてくる前に余白が露出しないようにする。
+    /// 開くときの行のクリップは、行の下端ではなく、閉じていたときのコンテンツ下端から広げる。行の下端からにすると、余白だった部分に本文が1フレームで見えてしまう。
     @Test func togglingSpoilerShiftsRowsBelowAndConcealsShrink() async throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -48,11 +48,11 @@ struct RowResizeMotionTests {
         let cell = try #require(harness.visibleCell(of: id))
         #expect(abs(cell.bounds.height - height) < 0.5, "注意書きを閉じても行が縮んでいません")
         let mask = try #require(cell.subviews.lazy.compactMap { $0.layer.mask }.first { $0.animation(forKey: TimelineViewController.shrinkName) != nil }, "閉じたときに、なくなる本文のスナップショットを縮めていません")
-        #expect(abs(mask.frame.minY - textTop) < 0.01, "なくなった本文の枠の上の端まで縮めていません")
+        #expect(abs(mask.frame.minY - textTop) < 0.01, "なくなった本文のフレーム上端まで縮小していません")
     }
 
-    /// 画面より長い本文の注意書きを閉じると、閉じる前は表示領域の外にあって、閉じて表示領域に入った下の行も、すぐ下の行と同じだけ下から動かす。
-    /// 動かさないと、その行だけが最後の位置に1コマで現れ、動くのはすぐ下の行だけになる。
+    /// 画面より長い本文の注意書きを閉じると、閉じる前は表示領域の外にあって閉じて表示領域に入った下の行も、すぐ下の行と同じだけ下からアニメーションさせる。
+    /// 動かさないと、その行だけが最終位置に1フレームで現れ、アニメーションするのはすぐ下の行だけになる。
     @Test func closingLongSpoilerShiftsRowsEnteringFromBelow() async throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -98,8 +98,8 @@ struct RowResizeMotionTests {
         #expect(try hasRowShift(#require(harness.visibleCell(of: below))), "下の行を動かしていません")
     }
 
-    /// 上端が表示領域より上にある行が編集で伸びたら、中身全体を、伸びた分だけ下の、前の画面上の位置から動かす。
-    /// 伸びた本文は、前の高さから切り抜きを広げる。切り抜かないと、足された本文が、動き始めに行の下端からはみ出して下の行に重なる。
+    /// 上端が表示領域より上にある行が編集で伸びた場合、コンテンツ全体を伸びた分だけ下の、元の画面上位置からアニメーションさせる。
+    /// 伸びた本文は編集前の高さからクリップを広げる。クリップしないと、追加された本文がアニメーション開始時に行の下端からはみ出して下の行に重なる。
     @Test func editedRowAboveTopSlidesItsContent() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -126,8 +126,8 @@ struct RowResizeMotionTests {
         #expect(body.subviews.contains { $0.layer.mask?.animation(forKey: TimelineViewController.partRevealName) != nil }, "伸びた本文を切り抜いていません")
     }
 
-    /// 上端が表示領域より上にある行にリンクカードが現れたら、カードは動き始めから最後の位置に置き、下の端から切り抜いて現す。
-    /// カードより上の本文は、伸びた分だけ下の、前の画面上の位置から動かす。本文が上へ退くのに合わせて、カードが現れる。
+    /// 上端が表示領域より上にある行にリンクカードが現れた場合、カードはアニメーション開始時から最終位置に配置し、下端からクリップを広げて表示する。
+    /// カードより上の本文は伸びた分だけ下の、元の画面上位置から移動させ、本文が上へ移動するのに合わせてカードが現れるようにする。
     @Test func cardAppearingInRowAboveTopIsRevealedFromItsBottom() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -158,8 +158,8 @@ struct RowResizeMotionTests {
         #expect(abs(harness.initialOffsetY(of: text, in: cell) - grown) < 0.5, "本文が、前の位置から動いていません（\(harness.initialOffsetY(of: text, in: cell))pt、伸びは\(grown)pt）")
     }
 
-    /// 切り抜きを広げている途中に同じ行がまた伸びたら、切り抜きの行き先を新しい高さへ動かし直す。
-    /// 動かし直さないと、切り抜きは前の高さまでしか広がらず、足された分が、切り抜きを外すコマで一度に現れる。
+    /// クリップを広げている途中に同じ行がまた伸びたら、クリップの目標位置を新しい高さへ再設定する。
+    /// 再設定しないと、クリップは前の高さまでしか広がらず、追加された分がクリップを解除するフレームで一度に現れる。
     @Test func growingAgainRetargetsPartReveal() throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
@@ -333,13 +333,13 @@ struct RowResizeMotionTests {
         #expect(cardBottom <= barTop + 0.5, "動き始めに、カードがアクションバーの上端より\(cardBottom - barTop)pt下まで見えています")
     }
 
-    /// 注意書きを開いて本文を現している途中に本文がまた伸びたら（絵文字が届いた、編集されたなど）、今見えている本文の下の端から現し続ける。
-    /// 前の切り抜きの形を読み違えると、まだ見せていない本文が、伸びたコマで一度に現れる。
+    /// 注意書きを開いて本文を表示している途中に本文がまた伸びたら（絵文字が届いた、編集されたなど）、現在見えている本文の下端から表示を続ける。
+    /// 前のクリップの形状を読み違えると、まだ見せていない本文が、伸びたフレームで一度に現れる。
     @Test func growingWhileRevealingContinuesFromVisibleBottom() async throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
         harness.settings.postLayout = .standard
-        // 0.1秒進めたところを動きの途中として見るため、開閉の時間をそれより長くする。
+        // 0.1秒進めた時点をアニメーションの途中として検証するため、開閉アニメーション時間をそれより長くする。
         harness.tuning.setValue(0.4, for: TuningCatalog.longBodyExpandDuration)
         var statuses = StatusFactory.make(count: 30, startingAt: 1_000)
         statuses[10] = replacing(statuses[10], content: "<p>" + String(repeating: "注意書きの下の本文。", count: 10) + "</p>", spoilerText: "注意書き")
@@ -363,7 +363,7 @@ struct RowResizeMotionTests {
         let mask = try #require(text.layer.mask, "伸びた本文を切り抜いていません")
         let reveal = try #require(mask.animation(forKey: TimelineViewController.partRevealName) as? CASpringAnimation, "伸びた本文を切り抜いていません")
         let startBottom = ((reveal.fromValue as? CGPoint)?.y ?? .infinity) + mask.bounds.height
-        #expect(abs(startBottom - visibleBottom) < 1, "伸びたコマで、本文の見える下の端が\(visibleBottom)ptから\(startBottom)ptへ飛んでいます")
+        #expect(abs(startBottom - visibleBottom) < 1, "伸びたフレームで、本文の表示下端が\(visibleBottom)ptから\(startBottom)ptへ飛んでいます")
     }
 
     /// 本文の編集と一緒にリンクカードがなくなったら、カードのあった場所には、再描画する前のスナップショットを見せる。
@@ -390,6 +390,6 @@ struct RowResizeMotionTests {
 
         let cell = try #require(harness.visibleCell(of: id))
         let mask = try #require(cell.subviews.lazy.compactMap { $0.layer.mask }.first { $0.animation(forKey: TimelineViewController.shrinkName) != nil }, "カードのあった場所に、前のスナップショットを見せていません")
-        #expect(abs(mask.frame.minY - cardTop) < 0.01, "カードの枠の上の端から縮めていません")
+        #expect(abs(mask.frame.minY - cardTop) < 0.01, "カードのフレーム上端から縮小していません")
     }
 }

@@ -4,25 +4,25 @@ public import Testing
 import UIKit
 #endif
 
-/// 層の中の動き（Core Animation）の時間を止め、テストが手で進める時計。
-/// 動きの途中で状態を見たり次の操作を送ったりするテストで、実際の時間の代わりに使う。進めた分だけ動きが進み、終わった動きの終わりの処理もその時点で呼ばれる。
-/// 止めるのは、動きがないとき（作った直後か`runUntilIdle()`のあと）にする。動いている途中に止めると、その動きの時間が飛ぶ。
+/// レイヤー内のCore Animationの時間を停止し、テスト側から手動で進める時計。
+/// アニメーションの途中で状態を確認したり次の操作を送信したりするテストで、実時間の代わりに使用する。進めた分だけアニメーションが進行し、完了したアニメーションの完了ハンドラーもその時点で呼ばれる。
+/// 時間の停止はアニメーションがないタイミング（生成直後または`runUntilIdle()`の後）で行うこと。アニメーション実行中に停止すると、そのアニメーションの時間が飛ぶ。
 @MainActor
 public final class LayerClock {
-    /// 1回に進める長さ。終わりの処理が次の動きを始めるとき、実際の動きと同じく、前の動きが終わったコマから始めさせる。
+    /// 1フレームあたりの進行時間。完了ハンドラーが次のアニメーションを開始する際、実動作と同じく前のアニメーションが終わったフレームから開始させる。
     public static let frame: TimeInterval = 1.0 / 60
-    /// 終わった動きを外させるときに、時間を流す速さ。
+    /// 完了済みアニメーションをレイヤーから削除させるために時間を流す極小の再生速度。
     private static let deliverySpeed: Float = 1e-6
-    /// 終わりを待つのは、今よりこれだけ前に終わった動きに限る。今ちょうどに終わる動きは、Core Animationが終わったとみなすかどうかが揺れ、
-    /// 終わっていないとみなされると、外させようとしても外れないまま待ち続けて止まる（層を止めた時間に足した0.35秒の動きを、1コマずつ0.35まで進めたときに起きた）。
-    /// そうした動きは、次のコマで確実に外れるので待たない。1コマより十分短くする。
+    /// 完了を待機する対象は、現在時刻よりこのマージン以上前に終了したアニメーションに限る。ちょうど現在時刻に終了するアニメーションはCore Animation側で完了判定が揺らぎ、
+    /// 未完了と判定されると削除を待ったままデッドロックする（レイヤーを停止した時刻に追加した0.35秒のアニメーションを1フレームずつ0.35秒まで進めた際に発生した）。
+    /// そのようなアニメーションは次のフレームで確実に削除されるため、ここでは待たない。1フレームより十分短い値を指定する。
     private static let endedMargin: TimeInterval = 1e-6
 
     private let layer: CALayer
-    /// 最後に進めたコマで、RunLoopを流し終えたあとに数えた動き。続けて進めるときに、層を数え直さずに使う。
+    /// 最後に進めたフレームで、RunLoopを回し終えたあとに集計したアニメーション状態。連続して進める際にレイヤーを再走査せず使う。
     private var census = Census()
 
-    /// `layer`とその中の動きの時間を止める。
+    /// `layer`とその配下のアニメーションの時間を停止する。
     public init(freezing layer: CALayer) {
         self.layer = layer
         layer.speed = 0
@@ -31,10 +31,10 @@ public final class LayerClock {
         CATransaction.flush()
     }
 
-    /// 止めてから進めた長さ。
+    /// 停止してから進めた経過時間。
     public var now: TimeInterval { layer.timeOffset }
 
-    /// `seconds`だけ進める。動きが終わるコマごとに、そこまでに終わった動きの終わりの処理が呼ばれ終えるまで待つ。何も終わらないコマは飛ばす（`framesUntilNextEnd`）。
+    /// `seconds`だけ時間を進める。アニメーションが完了するフレームごとに、それまでに終了したアニメーションの完了ハンドラーが呼ばれ終えるまで待つ。何も完了しないフレームはスキップする（`framesUntilNextEnd`）。
     public func advance(by seconds: TimeInterval) async throws {
         var remaining = seconds
         var first = true
@@ -46,30 +46,30 @@ public final class LayerClock {
         } while remaining > 1e-9
     }
 
-    /// 今ある終わりのある動きのうち、最後に終わるもののコマの1つ手前まで進める。途中で終わる動きの終わりの処理は、`advance(by:)`と同じくそのコマで呼ばれる。
-    /// 終わりの処理が次の動きを始めて最後の終わりが延びたら、延びた先の1つ手前まで進め直す。
-    /// 動きがすべて終わって見え方が替わる直前のコマを、1コマずつ進めて描かずに見るのに使う。
+    /// 現在存在する有限アニメーションのうち、最後に終了するものの1フレーム手前まで進める。途中で終了するアニメーションの完了ハンドラーは、`advance(by:)`と同様にそのフレームで呼ばれる。
+    /// 完了ハンドラーが次のアニメーションを開始して最終終了時刻が延びた場合は、延びた先の1フレーム手前までさらに進める。
+    /// すべてのアニメーションが終わって表示が切り替わる直前のフレームを、1フレームずつ描画せず確認するために使う。
     public func advanceToFrameBeforeLastEnd() async throws {
-        // 足したばかりの動きは、コミットするまで始まりの時間（`beginTime`）が0のままで、終わりが分からない。今の時間で始めさせる。
-        // コミットしたあとに0のままの動きは、時間0で始まった動きなので、そのまま終わりを測れる。
+        // 追加直後のアニメーションはトランザクションをコミットするまで`beginTime`が0のままで終了時刻が分からないため、フラッシュして現在時刻から開始させる。
+        // コミット後も`beginTime`が0のままのアニメーションは時刻0開始であるため、そのまま残り時間を計算できる。
         CATransaction.flush()
         while let remaining = Self.timeUntilEnd(in: layer, at: now, root: layer, latest: true) {
-            // 終わる時点ちょうどのコマも、Core Animationが終わったとみなすことがあるので、終わる時点より前のコマで止める。
+            // 終了時刻ちょうどのフレームもCore Animationが完了とみなすことがあるため、終了時刻より前のフレームで止める。
             let frames = Int(((remaining - Self.endedMargin) / Self.frame).rounded(.up))
             guard frames > 1 else { return }
             try await advance(by: Self.frame * Double(frames - 1))
         }
     }
 
-    /// 終わりのある動きがなくなるまで進める。止まらない動き（カーソルの点滅など）は待たない。
-    /// 終わりの処理がすぐ次の動きを始めることがあるので、そのあともう1コマ進めて、動きが始まらないことを確かめる。
+    /// 有限アニメーションがすべてなくなるまで進める。無限に続くアニメーション（カーソルの点滅等）は待たない。
+    /// 完了ハンドラーが直後に次のアニメーションを開始することがあるため、完了後ももう1フレーム進めて新規アニメーションが始まらないことを確認する。
     public func runUntilIdle(sourceLocation: SourceLocation = #_sourceLocation) async throws {
         let limit = now + 600
         var quietFrames = 0
         var first = true
         while quietFrames < 2 {
             guard now < limit else {
-                Issue.record("動きが止まらないまま、固まったとみなす上限を過ぎました: \(Self.finiteAnimations(in: layer))", sourceLocation: sourceLocation)
+                Issue.record("アニメーションが終了しないままタイムアウト上限を過ぎました: \(Self.finiteAnimations(in: layer))", sourceLocation: sourceLocation)
                 throw WaitHang()
             }
             try await step(by: Self.frame * Double(first ? 1 : framesUntilNextEnd(census)))
@@ -78,14 +78,14 @@ public final class LayerClock {
         }
     }
 
-    /// `condition`を満たすまで進める。画面を出し終える、閉じ終えるのように、動きの終わりで変わる状態を待つのに使う。
-    /// `advance(by:)`と同じく、何も終わらないコマは飛ばし（`framesUntilNextEnd`）、1コマずつ進めたときと同じコマで条件を確かめる。
+    /// `condition`を満たすまで時間を進める。画面の表示完了やクローズ完了など、アニメーション終了で変化する状態を待つために使う。
+    /// `advance(by:)`と同様に何も完了しないフレームはスキップし（`framesUntilNextEnd`）、1フレームずつ進めたときと同じフレームで条件を評価する。
     public func advance(until condition: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
         let limit = now + 600
         var first = true
         while !condition() {
             guard now < limit else {
-                Issue.record("条件を満たさないまま、固まったとみなす上限を過ぎました", sourceLocation: sourceLocation)
+                Issue.record("条件を満たさないままタイムアウト上限を過ぎました", sourceLocation: sourceLocation)
                 throw WaitHang()
             }
             try await step(by: Self.frame * Double(first ? 1 : framesUntilNextEnd(Self.census(of: layer, at: now))))
@@ -93,22 +93,22 @@ public final class LayerClock {
         }
     }
 
-    /// 次に動きが終わるコマまでのコマ数。終わる動きがなければ1。
-    /// 動きの終わりの処理のほかには、止めた時間の中でコマごとに起きることはない（毎フレーム進める動きは`ManualFrameSource`で進める）ので、
-    /// 何も終わらないコマは飛ばしてよい。1コマずつ進めると、コマごとにRunLoopが手すきになるのを待つ実際の時間がかかり、動きの長いテストほど遅くなるため。
-    /// 着くのは、1コマずつ進めたときと同じく、今からコマの長さの倍数だけ進んだ時点で、動きが`endedMargin`以上前に終わったコマにする。
-    /// 呼び出しの最初のコマは飛ばさない。呼ぶ前にメインキューに入った処理は、最初のコマで流れるまで動きを始めておらず、飛ばすと始まりがずれるため。
-    /// 足したばかりの動きは、次にCATransactionをコミットした時点から始まり、それまで始まりの時間（`beginTime`）が0のままになる。
-    /// そのまま飛ばすと、動きの始まりが飛んだ先にずれるので、始まりの決まっていない動きがあるうちは、1コマずつ進めたときと同じく1コマだけ進めて始まりを決める。
+    /// 次にアニメーションが終了するフレームまでのフレーム数。終了するアニメーションがなければ1。
+    /// 完了ハンドラー以外で停止時間中にフレーム単位で発生することはない（毎フレーム更新する処理は`ManualFrameSource`で進める）ため、
+    /// 何も完了しないフレームはスキップできる。1フレームずつ進めると毎回RunLoopのアイドル待ちに実時間がかかり、長いアニメーションのテストほど遅くなるため。
+    /// 到達先は、1フレームずつ進めた場合と同じく、現在からフレーム長の整数倍進んだ時点でアニメーションが`endedMargin`以上前に終了しているフレームにする。
+    /// 呼び出し直後の最初のフレームはスキップしない。呼び出し前にメインキューへ入った処理は最初のフレームで実行されるまでアニメーションを開始しておらず、スキップすると開始時刻がずれるため。
+    /// 追加直後のアニメーションは次のCATransactionコミット時点から開始され、それまで`beginTime`が0のままになる。
+    /// そのままスキップすると開始時刻がスキップ先にずれるため、未開始アニメーションがある間は1フレームずつ進めた場合と同じく1フレームだけ進めて開始時刻を確定させる。
     private func framesUntilNextEnd(_ census: Census) -> Int {
         guard !census.hasUnstarted, let remaining = census.nextEnd else { return 1 }
         return max(1, Int(((remaining + Self.endedMargin) / Self.frame).rounded(.up)))
     }
 
-    /// `time`（止めた層の時間）のあとに終わる、終わりのある動きのうち、いちばん早く終わるもの（`latest`なら、いちばん遅く終わるもの）までの長さ。終わるのを待たない動き（`finiteAnimations`に含めないもの）は見ない。
-    /// 終わったのにまだ外れていない動き（終わりが今からendedMargin以内で、外させなかったもの）があれば、0以下を返して次のコマで外させる。終わっても残す動き（`isRemovedOnCompletion`がfalse）は、終わったら見ない。
-    /// 止めた層の時間から各層の時間へは直せる（`endedAnimations`と同じ）が、逆向きは止めた層の速さ0で割ることになるので、各層の時間で残りの長さを測る。
-    /// 止めた層の中の層は速さを変えていない前提で、その長さを止めた層の時間の長さとみなす。
+    /// `time`（停止レイヤーの時刻）以降に終了する有限アニメーションのうち、最も早く終わるもの（`latest`がtrueなら最も遅く終わるもの）までの残り時間。完了を待たないアニメーション（`finiteAnimations`対象外）は無視する。
+    /// 終了済みだが未削除のアニメーション（終了時刻が現在から`endedMargin`以内で削除を待たなかったもの）があれば0以下を返し、次のフレームで削除させる。完了後も残すアニメーション（`isRemovedOnCompletion`がfalse）は終了後に無視する。
+    /// 停止レイヤーの時刻から各サブレイヤーのローカル時刻へは変換できる（`endedAnimations`と同様）が、逆変換は停止レイヤーの`speed == 0`による除算になるため、各レイヤーのローカル時刻で残り時間を計測する。
+    /// 停止レイヤー配下のサブレイヤーは`speed`を変更していない前提で、その残り時間を停止レイヤー時間での長さとみなす。
     private static func timeUntilEnd(in layer: CALayer, at time: TimeInterval, root: CALayer, latest: Bool) -> TimeInterval? {
         #if canImport(UIKit)
         if layer.delegate is UIActivityIndicatorView || layer.delegate is UIRefreshControl { return nil }
@@ -123,7 +123,7 @@ public final class LayerClock {
         return latest ? (own + nested).max() : (own + nested).min()
     }
 
-    /// 時間を戻す。止めている間に始めた動きは、戻したとたんに終わりまで進む。
+    /// レイヤーの時間を通常再生に戻す。停止中に開始されたアニメーションは、戻した時点で完了まで進む。
     public func release() {
         layer.speed = 1
         layer.timeOffset = 0
@@ -133,11 +133,11 @@ public final class LayerClock {
     private func step(by seconds: TimeInterval) async throws {
         layer.timeOffset += seconds
         deliverEndedAnimations()
-        // 終わりの処理と、メインスレッドのキューに入った処理（キーボードの通知、レイアウトのあとの処理など）を流す。少なくとも1回はRunLoopを回す。
-        // 時間を置いて流れるのを待つと、1コマごとに実際の時間がかかるので、RunLoopがキューに入った処理を流し終えるところまで回す。
-        // 外させても、RunLoopを流し終えた時点で外れていない動きは、もう一度外させる。
-        // 多くはあとから少し遅れて外れるが、ときどき外れないまま残り、やり直さないと固まったとみなす上限まで待って落ちた（投稿欄で写真のピッカーを出す途中の0.2秒で、0.18秒に終わった動きが残った）。
-        // アプリのテストでは、1回で外れない動きが投稿欄のスイートだけで十数回あり、どれもやり直すと外れた。
+        // 完了ハンドラーとメインスレッドのキューに入った処理（キーボード通知、レイアウト後の処理等）を消化するため、最低1回RunLoopを回す。
+        // 一定時間スリープして待機すると1フレームごとに実時間がかかるため、RunLoopがキュー内の処理を流し終えるまで待機する。
+        // 削除を促してもRunLoop完了時点でまだレイヤーに残っているアニメーションは、再度削除を実行する。
+        // 多くは少し遅れて外れるが、まれに残ったままタイムアウトまで待機してテストが落ちることがあった（投稿画面で写真ピッカーを表示する途中の0.2秒時点で、0.18秒に終わったアニメーションが残った）。
+        // アプリテストでは、1回で外れないアニメーションが投稿画面のテストスイートだけで十数件あり、いずれも再実行で解消した。
         do {
             try await waitUntil {
                 try await waitUntilMainRunLoopIsIdle()
@@ -150,17 +150,17 @@ public final class LayerClock {
                 return false
             }
         } catch let hang as WaitHang {
-            // 待つのを打ち切ったときは、どの動きが外れなかったかを残す。たまに起きる止まり方の原因を、次に起きたときに追えるようにする。
+            // 待機がタイムアウトしたときは、どのアニメーションが削除されなかったかを記録する。まれに発生するハングの原因を後から追跡できるようにするため。
             let stuck = Self.endedAnimations(in: layer, at: now)
             if !stuck.isEmpty {
-                Issue.record("終わったはずなのに外れない動きがあります（今の時間\(now)）: \(stuck)")
+                Issue.record("完了済みにもかかわらず削除されないアニメーションがあります（現在時刻 \(now)）: \(stuck)")
             }
             throw hang
         }
     }
 
-    /// 止めたままでは、終わった動きが外れず、終わりの処理も呼ばれない。ごく遅く時間を流して、今の時点までに終わったものを外させ、すぐ止め直す。
-    /// 流す速さは実際の時間の100万分の1なので、流している間に負荷で止められても、まだ終わっていない動きはほとんど進まない（1秒止められて1マイクロ秒）。
+    /// 時間を停止したままでは完了済みアニメーションが削除されず、完了ハンドラーも呼ばれない。極小の速度で時間を流して現時点までに終了したものを削除させ、即座に再停止する。
+    /// 再生速度は実時間の100万分の1であるため、処理中に高負荷でブロックされても未完了のアニメーションはほとんど進まない（1秒停止しても1マイクロ秒）。
     private func deliverEndedAnimations() {
         let target = layer.timeOffset
         layer.speed = Self.deliverySpeed
@@ -173,9 +173,9 @@ public final class LayerClock {
         CATransaction.flush()
     }
 
-    /// 終わりのある動きの名前。入力欄のカーソルの点滅（`repeatCount`が`greatestFiniteMagnitude`）、Liquid Glassがほかの層に合わせ続ける動き（`duration`が無限）、
-    /// 送信中のくるくる（`UIActivityIndicatorView`の中の絵の差し替え）は、待っても終わらないので含めない。
-    /// タイムラインの更新コントロール（`UIRefreshControl`）の中のインジケーターも、時間を止めている間は不透明度の動きを掛け直し続けて終わらないので含めない。
+    /// 有限アニメーションの一覧を返す。カーソル点滅（`repeatCount == .greatestFiniteMagnitude`）、Liquid Glassの追従アニメーション（`duration`が無限）、
+    /// 送信中のスピナー（`UIActivityIndicatorView`内の画像切り替えアニメーション）は終了しないため除外する。
+    /// タイムラインの`UIRefreshControl`内のインジケーターも、時間停止中は不透明度アニメーションが再適用され続けて終わらないため除外する。
     public static func finiteAnimations(in layer: CALayer) -> [String] {
         #if canImport(UIKit)
         if layer.delegate is UIActivityIndicatorView || layer.delegate is UIRefreshControl { return [] }
@@ -187,8 +187,8 @@ public final class LayerClock {
         return own.map { "\(ownerName(of: layer)).\($0)" } + (layer.sublayers ?? []).flatMap(finiteAnimations(in:))
     }
 
-    /// 層の中の動きを1回たどって数えたもの。コマごとに、終わったのに外れていない動きがあるか、終わりのある動きがあるか、次の終わりまでの長さを、別々にたどらずに見る。
-    /// 終わったかは`endedAnimations`、終わりのある動きは`finiteAnimations`、始まりの決まっていない動きは`framesUntilNextEnd`、次の終わりは`timeUntilEnd`と同じ決まりで数える。
+    /// レイヤー内のアニメーションを1回の走査で集計した結果。フレームごとに「完了済みで未削除のアニメーションがあるか」「有限アニメーションがあるか」「次の終了までの時間」を別々に走査せず一括で確認する。
+    /// 各項目の判定基準は`endedAnimations`、`finiteAnimations`、`framesUntilNextEnd`、`timeUntilEnd`と同じ。
     private struct Census {
         var hasEnded = false
         var hasFinite = false
@@ -202,7 +202,7 @@ public final class LayerClock {
         return census
     }
 
-    /// `waitsForEnd`がfalseの層（`finiteAnimations`に含めない層とその中）では、終わったのに外れていない動きだけを数える。
+    /// `waitsForEnd`がfalseのレイヤー（`finiteAnimations`対象外のレイヤーおよびその配下）では、完了済みで未削除のアニメーションのみをカウントする。
     private static func count(_ layer: CALayer, at time: TimeInterval, root: CALayer, waitsForEnd: Bool, into census: inout Census) {
         var waitsForEnd = waitsForEnd
         #if canImport(UIKit)
@@ -222,7 +222,7 @@ public final class LayerClock {
         for sublayer in layer.sublayers ?? [] { count(sublayer, at: time, root: root, waitsForEnd: waitsForEnd, into: &census) }
     }
 
-    /// `time`（止めた層の時間）より`endedMargin`以上前に終わったのに、まだ外れていない動きと、その始まりと終わりの時間。終わりの処理が呼ばれると外れる。終わっても残す動き（`isRemovedOnCompletion`がfalse）は含めない。
+    /// `time`（停止レイヤーの時刻）より`endedMargin`以上前に終了したにもかかわらず未削除のアニメーションと、その開始・終了時刻。完了ハンドラーが呼ばれると削除される。完了後も残すアニメーション（`isRemovedOnCompletion == false`）は含めない。
     private static func endedAnimations(in layer: CALayer, at time: TimeInterval, root: CALayer? = nil) -> [String] {
         let root = root ?? layer
         let local = layer.convertTime(time, from: root)
@@ -230,13 +230,13 @@ public final class LayerClock {
             guard let animation = layer.animation(forKey: key), animation.isRemovedOnCompletion, isFinite(animation) else { return nil }
             let end = animation.beginTime + activeDuration(of: animation)
             guard end <= local - endedMargin else { return nil }
-            return "\(ownerName(of: layer)).\(key)（\(type(of: animation))、始まり\(animation.beginTime)、終わり\(end)、層の時間\(local)）"
+            return "\(ownerName(of: layer)).\(key)（\(type(of: animation))、開始\(animation.beginTime)、終了\(end)、レイヤー時刻\(local)）"
         }
         return own + (layer.sublayers ?? []).flatMap { endedAnimations(in: $0, at: time, root: root) }
     }
 
-    /// 動きを並べるときに添える、層の持ち主の型の名前。動きのある層でだけ作る。
-    /// 型の名前を初めて文字列にするときは、プロトコルへの適合をすべての型から探すので、コマごとにすべての層で作ると、投稿欄の最初のテストで0.2秒かかった。
+    /// アニメーション一覧の整形時に付与する、レイヤー所有者の型名。アニメーションを持つレイヤーに対してのみ生成する。
+    /// 初めて型名を文字列化する際はプロトコル適合を全型から探索するため、フレームごとに全レイヤーに対して呼び出すと投稿画面の初回テストだけで0.2秒かかった。
     private static func ownerName(of layer: CALayer) -> String {
         layer.delegate.map { String(describing: type(of: $0)) } ?? String(describing: type(of: layer))
     }

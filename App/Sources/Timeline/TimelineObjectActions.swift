@@ -1,7 +1,7 @@
 import SciaCore
 import UIKit
 
-/// タイムラインの行と、行の中の部品のタップと長押し。決まりはdocs/object-actions.mdにある。
+/// タイムラインの行および行内コンポーネントのタップと長押し処理。決まりはdocs/object-actions.mdにある。
 extension TimelineViewController {
     func installRowObjectActions() {
         touchRecorder.cancelsTouchesInView = false
@@ -17,7 +17,7 @@ extension TimelineViewController {
         })
     }
 
-    /// 行の対象。投稿、通知、人のリストの行で、ほかの行（ギャップ、読めなかった行）ではnil。
+    /// 行のアクション対象。投稿、通知、ユーザーリストの行で返し、それ以外の行（ギャップ、読めなかった行）ではnil。
     func rowTarget(at indexPath: IndexPath) -> (any ObjectActionTarget)? {
         guard let id = itemID(at: indexPath), let entry = entry(for: id) else { return nil }
         switch entry {
@@ -59,7 +59,7 @@ extension TimelineViewController {
         return target
     }
 
-    /// アクションバーのボタンを選択したときに、その項目を行う。投稿のメニューの項目は、タップに割り当てた1項目と同じ組み方で行い、「メニュー」は行の投稿のメニューをボタンから出す。
+    /// アクションバーのボタンを選択したときに、その項目を実行する。投稿メニューの項目は、タップに割り当てた1項目と同じ構成方法で実行し、「メニュー」は行の投稿のメニューをボタンから出す。
     /// 決まりはdocs/post-action-bar.mdの「ボタン」にある。
     func performActionBarItem(_ item: PostActionBarItem, id: ItemID, from button: UIView) {
         guard let entry = entry(for: id) else { return }
@@ -73,7 +73,7 @@ extension TimelineViewController {
         }
     }
 
-    /// アクションバーのボタンを長押しして出すメニュー。項目（`PostActionBarItem.longPressItems`）は、投稿のメニューと同じ組み方で組む。
+    /// アクションバーのボタンを長押しして出すメニュー。項目（`PostActionBarItem.longPressItems`）は、投稿メニューと同じ構成方法で組み立てる。
     func actionBarLongPressTarget(for item: PostActionBarItem, id: ItemID) -> (any ObjectActionTarget)? {
         let items = item.longPressItems
         guard !items.isEmpty else { return nil }
@@ -86,7 +86,7 @@ extension TimelineViewController {
         )
     }
 
-    /// ユーザー。人のリストの行と、行の中のアバターや「〜がブースト」の行。長押しの既定は、その人のユーザーのメニュー。
+    /// ユーザー対象。ユーザーリストの行や、行内のアバター、「〜がブースト」の行で使う。長押しのデフォルトは、そのユーザーのメニュー。
     func userTarget(for account: Account, id: ItemID) -> ObjectTarget<UserMenuItem, UserMenuCommand> {
         ObjectTarget(
             entity: .user,
@@ -99,8 +99,8 @@ extension TimelineViewController {
         )
     }
 
-    /// 引用のカード。対象は引用元の投稿で、メニューは引用元の投稿の投稿のメニュー。
-    /// - Parameter openThread: 主な操作（スレッドを開く）で行う、今のタップの処理。選択したカードを渡す。
+    /// 引用のカード。対象は引用元の投稿で、メニューは引用元の投稿メニュー。
+    /// - Parameter openThread: 主な操作（スレッドを開く）で実行する現在のタップ処理。選択したカードを渡す。
     func statusTarget(for status: Status, id: ItemID, openThread: @escaping (UIView) -> Void) -> ObjectTarget<StatusMenuItem, StatusMenuCommand> {
         let entry = TimelineEntry.status(status)
         return ObjectTarget(
@@ -114,7 +114,7 @@ extension TimelineViewController {
     }
 
     /// リンクカード。対象はリンクで、メニューはリンクのメニュー。
-    /// - Parameter open: 主な操作（ブラウザで開く）で行う、今のタップの処理。
+    /// - Parameter open: 主な操作（ブラウザで開く）で実行する現在のタップ処理。
     func linkTarget(for url: URL, id: ItemID, open: @escaping () -> Void) -> ObjectTarget<LinkMenuItem, LinkMenuCommand> {
         ObjectTarget(
             entity: .link,
@@ -130,7 +130,7 @@ extension TimelineViewController {
     /// - Parameters:
     ///   - url: 元の投稿のURL。
     ///   - text: コピーや翻訳に渡す本文。本文がなければnil。
-    ///   - open: 主な操作（ブラウザで開く）で行う、今のタップの処理。
+    ///   - open: 主な操作（ブラウザで開く）で実行する現在のタップ処理。
     /// - Parameter translation: 自動翻訳で訳す本文。訳文を持っていれば、メニューで訳文と原文を切り替えられる。
     func externalPostTarget(url: URL, text: String?, translation: TranslationSource? = nil, id: ItemID, open: @escaping () -> Void) -> ObjectTarget<ExternalPostMenuItem, ExternalPostMenuCommand> {
         ObjectTarget(
@@ -143,7 +143,7 @@ extension TimelineViewController {
         )
     }
 
-    /// 投稿の絵文字のリアクションのボタン。主な操作は付け外し（今のタップの処理）。決まりはdocs/emoji-reaction.mdの「リアクションのボタンのメニュー」にある。
+    /// 投稿の絵文字リアクションボタン。主な操作は付け外し（現在のタップ処理）。決まりはdocs/emoji-reaction.mdの「リアクションのボタンのメニュー」にある。
     func reactionTarget(for status: Status, reaction: EmojiReaction) -> ObjectTarget<ReactionMenuItem, ReactionMenuCommand> {
         ObjectTarget(
             entity: .reaction,
@@ -157,7 +157,7 @@ extension TimelineViewController {
     }
 
     /// リアクションのボタンを長押ししたときに出すメニュー。出す項目がなければnil。
-    /// - Parameter groups: 組む並び。省略すると設定の並びで組む。タップや長押しに割り当てた1項目だけを組むときに渡す。
+    /// - Parameter groups: 構成する並び順。省略すると設定の並び順で構成する。タップや長押しに割り当てた1項目だけを構成するときに渡す。
     func builtReactionMenu(for status: Status, reaction: EmojiReaction, groups: MenuLayout<ReactionMenuItem>.Groups? = nil) -> BuiltMenu<ReactionMenuCommand>? {
         let tree = ReactionMenuTree(reaction: reaction, listsReactedAccounts: capabilities.emojiReactions?.listsReactedAccounts ?? true)
         let subject = OperationStatus.Subject(status.displayed)
@@ -180,7 +180,7 @@ extension TimelineViewController {
         }
     }
 
-    /// 行の中から出したメニューを開いている間と閉じたあと。コンテキストメニューと同じく、開いている間はタイムラインを動かさず、メニューに出る人のアバターを読む。
+    /// 行の中から出したメニューを開いている間と閉じたあと。コンテキストメニューと同じく、開いている間はタイムラインを動かさず、メニューに表示するユーザーのアバターを読み込む。
     var rowMenuLifecycle: MenuLifecycle {
         MenuLifecycle(
             willShow: { [weak self] in
@@ -194,8 +194,8 @@ extension TimelineViewController {
         )
     }
 
-    /// 投稿の行のスワイプで出すボタン。投稿のほかの行と、出せるボタンがない行ではnil。決まりはdocs/object-actions.mdの「投稿のスワイプ」にある。
-    /// ボタンを出せるかと今の名前は、アクションバーのボタンと同じく、組むだけで通信しない投稿のメニューのツリーで決める。選択したら、タップに割り当てた1項目と同じ組み方で行う。
+    /// 投稿の行のスワイプで出すボタン。投稿以外の行と、出せるボタンがない行ではnil。決まりはdocs/object-actions.mdの「投稿のスワイプ」にある。
+    /// ボタンを出せるかと現在のタイトルは、アクションバーのボタンと同じく、組み立てるだけで通信しない投稿メニューのツリーで決める。選択したら、タップに割り当てた1項目と同じ構成方法で実行する。
     func postSwipe(at indexPath: IndexPath, side: PostSwipeSide) -> UISwipeActionsConfiguration? {
         guard !isSelectingPosts, let id = itemID(at: indexPath), let entry = entry(for: id) else { return nil }
         guard let status = entry.operatedPost else { return nil }
@@ -213,7 +213,7 @@ extension TimelineViewController {
                 completion(false)
             }
             let image = UIImage(systemName: button.symbolName)
-            // 名前を出さない高さの行でも、VoiceOverには省略しない名前を読ませる。
+            // タイトルを表示しない高さの行でも、VoiceOverには省略しないタイトルを読み上げさせる。
             image?.accessibilityLabel = button.title
             action.image = image
             return action
@@ -222,7 +222,7 @@ extension TimelineViewController {
         return UISwipeActionsConfiguration(actions: actions)
     }
 
-    /// スワイプのボタンの名前とアイコン。その投稿で出ないか無効ならnil。
+    /// スワイプボタンのタイトルとアイコン。その投稿で出ないか無効ならnil。
     private func swipeButton(for item: PostSwipeItem, entry: TimelineEntry, id: ItemID, tree: StatusMenuTree) -> PostSwipeButton? {
         switch item {
         case .menu:
@@ -238,7 +238,7 @@ extension TimelineViewController {
             case .unavailable:
                 return nil
             case .perform:
-                // 1つの操作なら、メニューに出す今の名前とアイコン（「お気に入りを取り消す」など）にする。
+                // 1つの操作なら、メニューに出す現在のタイトルとアイコン（「お気に入りを取り消す」など）にする。
                 guard let node = root?.flattenedChildren.first else { return nil }
                 return PostSwipeButton(title: node.title, symbolName: node.icon?.symbolName ?? item.symbolName, isDestructive: node.isDestructive)
             case .submenu(let node):
@@ -257,7 +257,7 @@ extension TimelineViewController {
     }
 }
 
-/// 投稿のスワイプの1つのボタンの見え方。
+/// 投稿スワイプの1ボタン分の表示内容。
 private struct PostSwipeButton {
     let title: String
     let symbolName: String
@@ -292,7 +292,7 @@ private struct NotificationRequestTarget: ObjectActionTarget {
     }
 }
 
-/// アクションバーのボタンを長押しして出すメニューだけを持つ対象。タップはボタンが自分で受けるので、ここでは行わない。
+/// アクションバーのボタンを長押しして出すメニューだけを持つ対象。タップはボタン自身が受け取るため、ここでは処理しない。
 @MainActor
 private struct ActionBarMenuTarget: ObjectActionTarget {
     let buildMenu: () -> UIMenu?

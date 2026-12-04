@@ -2,22 +2,22 @@ import SciaCore
 import UIKit
 @testable import Scia
 
-/// 「外観」の「投稿」と「外観」の「通知」の見本の行の中身。
+/// 「外観」の「投稿」と「通知」のサンプル行のコンテンツ構成。
 protocol AppearancePreviewConfiguration: UIContentConfiguration {
     /// タイムラインと同じく、この行の下に区切り線を引くか。
     var drawsPreviewSeparatorBelow: Bool { get }
     @MainActor func makePreviewRow() -> any AppearancePreviewRow
 }
 
-/// 見本の行のビュー。部品の枠を返す。
+/// サンプル行のビュー。コンポーネントのフレームを返す。
 @MainActor
 protocol AppearancePreviewRow: UIView, UIContentView {
     func previewFrames() -> AppearancePreviewFrames
 }
 
-/// 見本の行を、タイムラインと同じコンポーネントで縦に並べるビュー。テストで、見本の部品の位置と見本の高さを測り、行を画像にするのに使う。
-/// アプリのプレビューは見本をタイムライン（`AppearanceTimelinePreviewController`）に並べるが、
-/// テストでは行ごとの部品の枠を行の座標で読めるよう、行のビューを直接並べる。
+/// サンプル行を、タイムラインと同じコンポーネントで縦に並べるビュー。テストで、サンプルのコンポーネントの位置とサンプルの高さを測り、行を画像としてレンダリングするのに使う。
+/// アプリのプレビューはサンプルをタイムライン（`AppearanceTimelinePreviewController`）に並べるが、
+/// テストでは行ごとのコンポーネントのフレームを行の座標系で読めるよう、行のビューを直接並べる。
 final class AppearancePreviewView: UIView {
     private let stack = UIStackView()
     private var rows: [any AppearancePreviewRow] = []
@@ -46,7 +46,7 @@ final class AppearancePreviewView: UIView {
         rows = configurations.map { $0.makePreviewRow() }
         for (index, row) in rows.enumerated() {
             stack.addArrangedSubview(row)
-            // 投稿の行は制約ではなくレイアウトのエンジンで並べるので、制約から高さが決まらない。タイムラインのセルと同じく、幅から測った高さを入れる。
+            // 投稿の行は制約ではなくレイアウトエンジンで配置するため、制約から高さが決まらない。タイムラインのセルと同じく、幅から測った高さを入れる。
             let height = row.systemLayoutSizeFitting(
                 CGSize(width: bounds.width, height: UIView.layoutFittingCompressedSize.height),
                 withHorizontalFittingPriority: .required,
@@ -63,17 +63,17 @@ final class AppearancePreviewView: UIView {
         }
     }
 
-    /// 並べた見本の高さ。
+    /// 並べたサンプルの高さ。
     var contentHeight: CGFloat {
         stack.frame.height
     }
 
-    /// 見本の行。行を画像にして確かめるときに使う。
+    /// サンプルの行。行を画像として検証するときに使う。
     var rowViews: [any AppearancePreviewRow] {
         rows
     }
 
-    /// 見本の行ごとの、部品の枠。
+    /// サンプル行ごとのコンポーネントのフレーム。
     func rowFrames() -> [AppearancePreviewFrames] {
         rows.map { $0.previewFrames() }
     }

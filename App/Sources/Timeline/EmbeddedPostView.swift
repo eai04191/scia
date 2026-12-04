@@ -4,7 +4,7 @@ import UIKit
 
 /// 投稿の本文の下に置く、ほかの投稿のカード。Mastodonの引用と、fxtwitterから読んだXの投稿に使う。決まりは`docs/quote.md`、`docs/link-card.md`、`docs/quote-layout.md`。
 ///
-/// 中の部品（アバター、名前、ハンドル、フィルターの警告、注意書き、本文、添付ファイル、補足の1行）は、引用のレイアウトに従って、レイアウトのエンジンで並べる。
+/// 中のパーツ（アバター、名前、ハンドル、フィルターの警告、注意書き、本文、添付ファイル、補足の1行）は、引用のレイアウトに従って、レイアウトエンジンで並べる。
 /// 引用元を出せないときは、アバター、名前、ハンドルを出さず、理由の1行だけを本文として出す。
 /// 添付ファイルを重ねて出すときは、本文の右に置き、本文はその分をあけて折り返す。決まりは`docs/timeline-media.md`。
 /// カードのどこかがタップされたら、置く側が決めた先を開く。アバター、注意書き、サムネイル、本文のリンク、有効な補足の行のタップは、並べた部品が受ける。
@@ -58,7 +58,7 @@ final class EmbeddedPostView: UIButton {
             filterWarning?.isCollapsed == true
         }
         var text: NSAttributedString
-        /// 翻訳のアイコンを箱として置いたときの大きさを決める、本文の書体と倍率。
+        /// 翻訳のアイコンをボックスとして配置したときの大きさを決める、本文の書体と倍率。
         var translationMarkFont: UIFont?
         var translationMarkScale: CGFloat = 1
         /// 本文が訳文か、訳文を待っているなら、その状態。`text`の先頭の空き（`RichTextRenderer.marksTranslation`）に、翻訳のマークを重ねる。
@@ -117,7 +117,7 @@ final class EmbeddedPostView: UIButton {
     var onExpandText: ((QuoteLayoutPart) -> Void)?
 
     private let avatarView: AvatarView
-    /// アバターを入れる枠。コンテナからはみ出して切ったところを、ヒット領域からも外す。
+    /// アバターを入れるコンテナビュー。コンテナからはみ出してクリッピングした部分を、ヒット領域からも外す。
     private let avatarOverflowView = LayoutOverflowView()
     private let nameLabel = LinkLabel()
     private let handleLabel = LinkLabel()
@@ -134,7 +134,7 @@ final class EmbeddedPostView: UIButton {
     private lazy var summaryElement = UIAccessibilityElement(accessibilityContainer: self)
     /// 最後に並べた幅と、その結果。同じ幅で測り直さない。
     private var cachedLayout: (width: CGFloat, result: StackLayoutResult<QuoteLayoutPart>?)?
-    /// 最後に測った本文の、ラベルの上端から字面の上端までと、ラベルの下端から字面の下端まで。プレビューで本文の字面の枠を示すのに使う。
+    /// 最後に測った本文の、ラベルの上端から字面の上端までと、ラベルの下端から字面の下端まで。プレビューで本文の字面のフレームを示すのに使う。
     private var textGlyphsInsets: (top: CGFloat, bottom: CGFloat) = (0, 0)
     /// コンテナからはみ出した部品を切ったりぼかしたりするマスク。
     private let overflowMasks: [QuoteLayoutPart: CAGradientLayer] = Dictionary(uniqueKeysWithValues: QuoteLayoutPart.allCases.map { ($0, CAGradientLayer()) })
@@ -411,7 +411,7 @@ final class EmbeddedPostView: UIButton {
             updateAccessibility(for: content)
         }
         summaryElement.accessibilityFrameInContainerSpace = bounds
-        // 翻訳のアイコンは、箱として置いていればその枠に、文字の中に置いていれば、その空きを持つラベルの上に重ねる。
+        // 翻訳のアイコンは、ボックスとして配置していればそのフレームに、文字の中に置いていれば、その空きを持つラベルの上に重ねる。
         if let frame = result?.frames[.translationMark] {
             translationMark.frame = frame.offsetBy(dx: origin.x, dy: origin.y).pixelAligned(scale: displayScale)
         } else if let host = [textLabel, nameLabel, handleLabel].first(where: { !$0.isHidden && $0.attributedText?.hasTranslationMark == true }) {
@@ -482,7 +482,7 @@ final class EmbeddedPostView: UIButton {
         addShift(move, to: layer)
     }
 
-    /// 「外観」の「投稿」と「外観」の「引用」のプレビューで、部品の場所を示すための枠。`space`の座標で返す。
+    /// 「外観」の「投稿」と「外観」の「引用」のプレビューで、UIパーツの場所を示すためのフレーム。`space`の座標で返す。
     func previewFrames(in space: UIView) -> AppearancePreviewFrames {
         var frames: AppearancePreviewFrames = [
             .xPost: previewFrame(in: space),
@@ -517,7 +517,7 @@ final class EmbeddedPostView: UIButton {
         return result.guides.map { $0.namingParts().offsetBy(dx: padding.leading, dy: padding.top - result.measure.visualTop) }
     }
 
-    /// 作者の名前かハンドルの、字面の枠。
+    /// 作者の名前かハンドルの、字面のフレーム。
     private func glyphsFrame(of label: LinkLabel, in space: UIView) -> [CGRect]? {
         guard !label.isHidden, (label.attributedText?.length ?? 0) > 0 else { return nil }
         let baselines = label.textKitBaselines(width: max(label.bounds.width, 1))
@@ -526,7 +526,7 @@ final class EmbeddedPostView: UIButton {
         return [convert(CGRect(x: label.frame.minX, y: top, width: label.frame.width, height: max(bottom - top, 0)), to: space)]
     }
 
-    /// 本文の字面の枠。
+    /// 本文の字面のフレーム。
     private func textGlyphsFrame(in space: UIView) -> [CGRect]? {
         guard !textLabel.isHidden else { return nil }
         let frame = textLabel.frame
@@ -547,7 +547,7 @@ extension EmbeddedPostView {
         traitCollection.displayScale > 0 ? traitCollection.displayScale : 1
     }
 
-    /// カードの幅`width`で並べた結果。部品の枠は、内側の余白の内側を原点にする。
+    /// カードの幅`width`で並べた結果。パーツのフレームは、内側の余白の内側を原点にする。
     private func layoutResult(width: CGFloat) -> StackLayoutResult<QuoteLayoutPart>? {
         if let cachedLayout, cachedLayout.width == width { return cachedLayout.result }
         guard let content else { return nil }
@@ -585,7 +585,7 @@ extension EmbeddedPostView {
         return CGSize(width: UIView.noIntrinsicMetric, height: fittingHeight(width: bounds.width))
     }
 
-    /// 本文の右に重ねて出すサムネイルの一辺。本文を置いていて、重ねて出すときだけ。カードは投稿の本文より狭いので、本文の幅を残すよう、中身の幅の半分から間隔を引いた長さまでに縮め、画素に切り下げる。
+    /// 本文の右に重ねて出すサムネイルの一辺。本文を置いていて、重ねて出すときだけ。カードは投稿の本文より狭いので、本文の幅を残すよう、中身の幅の半分から間隔を引いた長さまでに縮小し、ピクセル単位に切り下げる。
     private func besideSide(width: CGFloat) -> CGFloat? {
         guard let content, !content.isCollapsedByFilter, content.layout.parts.contains(.body),
               let media = content.media, media.aspectRatio != nil, case .stack(let side) = media.arrangement else { return nil }
@@ -619,7 +619,7 @@ extension EmbeddedPostView {
         }
     }
 
-    /// 文字のコンテナ`part`の、インラインの間隔の枠。このビューの座標で返す。
+    /// 文字のコンテナ`part`の、インラインの間隔のフレーム。このビューの座標で返す。
     func inlineGapFrames(of part: QuoteLayoutPart) -> [CGRect] {
         let label: LinkLabel? = switch part {
         case .name: nameLabel
@@ -630,7 +630,7 @@ extension EmbeddedPostView {
         return label.map { label in label.inlineGapFrames().map { label.convert($0, to: self) } } ?? []
     }
 
-    /// 翻訳のアイコンを、文字の中ではなく箱として置いていて、訳文か訳文を待っている本文を出しているか。
+    /// 翻訳のアイコンを、文字の中ではなくボックスとして配置していて、訳文か訳文を待っている本文を出しているか。
     private func placesTranslationMarkBox(_ content: Content) -> Bool {
         content.translation != nil && !content.isCollapsedByFilter && content.layout.parts.contains(.body)
             && content.layout.parts.contains(.translationMark) && !content.layout.placesInline(.translationMark)
@@ -745,7 +745,7 @@ extension EmbeddedPostView {
         return StackLayoutMeasure(size: CGSize(width: width, height: y), visualTop: visualTop, visualBottom: max(visualBottom, 0), firstBaseline: firstBaseline)
     }
 
-    /// 部品を、自分の座標の枠に置く。枠のない部品は隠す。コンテナからはみ出した部品には、コンテナのはみ出しの扱いをかける（docs/post-layout.mdの「並べ方」）。
+    /// パーツを、自分の座標のフレームに置く。フレームのないパーツは隠す。コンテナからはみ出したパーツには、コンテナのはみ出しの扱いをかける（docs/post-layout.mdの「並べ方」）。
     private func place(_ frames: [QuoteLayoutPart: CGRect], overflows: [QuoteLayoutPart: StackLayoutOverflow], origin: CGPoint) {
         guard let content else { return }
         let scale = displayScale
@@ -859,7 +859,7 @@ private final class NoteRow: UIControl {
         visibleBounds = overflow?.visible
     }
 
-    /// タッチを受ける範囲。nilなら枠の全体。
+    /// タッチを受ける範囲。nilならビュー全体。
     private var visibleBounds: CGRect?
 
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
@@ -885,7 +885,7 @@ private final class NoteRow: UIControl {
     func apply(_ note: EmbeddedPostView.Content.Note) {
         label.attributedText = note.text
         isUserInteractionEnabled = note.isPressable
-        // 先頭のアイコンは画像の文字なので、読み上げでは除く。
+        // 先頭のアイコンは画像アタッチメント文字なので、読み上げでは除く。
         accessibilityLabel = note.text.string.trimmingCharacters(in: CharacterSet(charactersIn: "\u{FFFC}").union(.whitespaces))
     }
 

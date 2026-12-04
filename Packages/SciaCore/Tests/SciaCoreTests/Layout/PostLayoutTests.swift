@@ -16,7 +16,7 @@ struct PostLayoutTests {
         ["stack": ["axis": axis, "children": children]]
     }
 
-    /// 組み込みのプリセットのレイアウトと、今の作りで選べた並べ方を書いたレイアウト。
+    /// 組み込みプリセットのレイアウトと、選択可能な構成で作成したレイアウト。
     static let shapes: [PostLayout] = [.standard, .compact] + [(true, false), (false, true), (true, true)].map {
         PostLayoutShape.layout(wrapsBelowAvatar: $0.0, stacksNames: $0.1, placesActionBar: true)
     }
@@ -27,7 +27,7 @@ struct PostLayoutTests {
         #expect(read == layout)
     }
 
-    /// 標準のレイアウトは、1行に並べるための部品（注意書きの文字、添付のアイコン）のほかを1つずつ置く。コンパクトは、さらにアクションバーを置かない。
+    /// 標準のレイアウトは、1行表示用の部品（注意書きの文字、添付のアイコン）以外の各部品を1つずつ配置する。コンパクトは、さらにアクションバーを置かない。
     @Test func builtInLayoutsPlaceEveryPartOnce() {
         let standard = PostLayout.standard.parts
         let compactOnly: Set<PostLayoutPart> = [.spoilerText, .attachmentSymbols]
@@ -56,8 +56,8 @@ struct PostLayoutTests {
         #expect(root.children.first?.length == .fit)
     }
 
-    /// 部品のないコンテナも捨てずに読む。何も置いていないレイアウトは、中身のない縦並びをルートにして保存するため。
-    /// 知らない部品は、新しいバージョンが足したものとして保存した形のまま持ち、部品には数えない（docs/settings-storage.md）。
+    /// 部品のないコンテナも捨てずに読み込む。空のレイアウトは、中身のない縦並びコンテナをルートにして保存するため。
+    /// 未知の部品は、新しいバージョンで追加されたものとして保存された形のまま保持し、部品には数えない（docs/settings-storage.md）。
     @Test func emptyStacksAreKept() throws {
         let data = try Self.file(root: Self.stack([Self.stack([["part": "sparkles"]]), ["part": "body"]]))
         let layout = try PostLayoutFile.read(data).get()
@@ -70,14 +70,14 @@ struct PostLayoutTests {
         #expect(layout.parts == [.body])
     }
 
-    /// 空のレイアウトは、すべての部品が隠れたときと同じく、エンジンが何も並べない。行は余白だけで描く。
+    /// 空のレイアウトは、すべての部品が非表示のときと同じく、レイアウトエンジンが何も配置しない。行は余白のみで描画する。
     @Test func emptyLayoutLaysOutNothing() {
         let empty = PostLayout(root: .stack(PostLayout.Stack(axis: .vertical, children: [])))
         let node = empty.stackNode { CGFloat($0.value()) }
         #expect(StackLayout.layout(node, width: 300) { _, width in StackLayoutMeasure(size: CGSize(width: width, height: 20)) } == nil)
     }
 
-    /// 知っている部品のないファイルは、部品のないレイアウトとして読む。ルートそのものが知らない部品やノードでも、元の形のまま持つ。
+    /// 既知の部品を含まないファイルは、部品のないレイアウトとして読み込む。ルート自体が未知の部品やノードであっても、元の形のまま保持する。
     @Test func layoutWithoutKnownPartsHasNoParts() throws {
         let empty = try PostLayoutFile.read(Self.file(root: Self.stack([["part": "sparkles"]]))).get()
         #expect(empty.parts.isEmpty)
@@ -86,7 +86,7 @@ struct PostLayoutTests {
         #expect(String(decoding: PostLayoutFile.write(unknownRoot), as: UTF8.self).contains("sparkles"))
     }
 
-    /// 部品、空白、コンテナのどれでもないノードは、新しいバージョンが足した種類として、書き出しても元の形のまま残す。
+    /// 部品、空白、コンテナのどれでもないノードは、新しいバージョンで追加された種類として、書き出しても元の形のまま残す。
     @Test func unknownNodeKindIsKeptAsWritten() throws {
         let data = try Self.file(root: Self.stack([["part": "body"], ["overlay": ["children": []], "key": "x"]]))
         let layout = try PostLayoutFile.read(data).get()
@@ -102,7 +102,7 @@ struct PostLayoutTests {
     @Test func newerVersionIsRejected() throws {
         let data = try Self.file(root: ["part": "body"], version: PostLayoutFile.version + 1)
         #expect(PostLayoutFile.read(data) == .failure(.unsupportedVersion(PostLayoutFile.version + 1)))
-        // 子ごとに前との間隔を持っていた版1は読まない。
+        // 子要素ごとに前の要素との間隔を持っていたバージョン1は読み込まない。
         let first = try Self.file(root: ["part": "body"], version: 1)
         #expect(PostLayoutFile.read(first) == .failure(.unsupportedVersion(1)))
     }
@@ -126,7 +126,7 @@ struct PostLayoutTests {
         #expect(PostLayoutFile.read(Data(text.utf8)) == .failure(.malformed))
     }
 
-    /// 数は範囲を確かめずに読み、書き戻しても変えない。新しいバージョンが範囲を広げた値を読めるようにするため（docs/settings-storage.md）。描くときは描ける長さに収める。
+    /// 数値は範囲チェックをせずに読み込み、書き戻しても変更しない。新しいバージョンで範囲が拡張された値を読めるようにするため（docs/settings-storage.md）。描画時は有効な長さに収める。
     @Test func numbersOutsideEditorRangeAreReadAndClampedWhenDrawn() throws {
         let text = #"{"version": 2, "root": {"stack": {"axis": "vertical", "overflow": {"fade": -1}, "children": [{"part": "body", "length": {"fixed": 1e300}, "padding": {"top": -1}, "priority": 100000, "lineLimit": {"threshold": 5000, "truncated": -2, "maximumCharacters": 99999, "fadeWidth": 20000}}]}}}"#
         let layout = try PostLayoutFile.read(Data(text.utf8)).get()
@@ -166,7 +166,7 @@ struct PostLayoutTests {
         #expect(PostLayoutFile.read(try Self.file(root: Self.stack(children))) == .failure(.tooManyNodes))
     }
 
-    /// 大きすぎるファイルは、JSONとして展開する前に断る。
+    /// サイズが大きすぎるファイルは、JSONとしてパースする前に拒否する。
     @Test func tooLargeFileIsRejected() throws {
         let name = String(repeating: "あ", count: PostLayoutFile.maximumBytes / 3 + 1)
         let data = try Self.data(["version": PostLayoutFile.version, "name": name, "root": ["part": "body"]])
@@ -178,7 +178,7 @@ struct PostLayoutTests {
         #expect(try PostLayoutFile.read(data).get().name == "1行")
     }
 
-    /// 標準のレイアウトを並べると、今の行と同じく、アバターの上端は名前の字面の上端に揃い、投稿のコンテキストはその上に、時刻は右端に来る。
+    /// 標準のレイアウトを配置すると、従来の行と同じく、アバターの上端は名前の字面の上端に揃い、投稿のコンテキストはその上に、時刻は右端に来る。
     @Test func standardLayoutMatchesTheCurrentHeader() throws {
         let node = PostLayout.standard.stackNode { $0 == .s1 ? 4 : $0 == .s2 ? 8 : 12 }
         let shown: Set<PostLayoutPart> = [.contextText, .avatar, .name, .handle, .time, .body]
@@ -208,7 +208,7 @@ struct PostLayoutTests {
         #expect(body.minX == name.minX)
     }
 
-    /// 公開範囲のアイコンと“*”が出ない投稿（公開で、編集していない）でも、名前と時刻のあいだを取る。アイコンと“*”が出る投稿では、アイコン、“*”、時刻のあいだも取る。
+    /// 公開範囲のアイコンと“*”が出ない投稿（公開で未編集）でも、名前と時刻の間隔を空ける。アイコンと“*”が出る投稿では、アイコン、“*”、時刻の間も空ける。
     @Test(arguments: shapes, [Set<PostLayoutPart>(), [.visibility], [.edited], [.visibility, .edited]])
     func timeKeepsItsSpacingWhateverMarksAreShown(layout: PostLayout, marks: Set<PostLayoutPart>) throws {
         let node = layout.stackNode { $0 == .s1 ? 4 : $0 == .s2 ? 8 : 12 }
@@ -245,7 +245,7 @@ struct PostLayoutTests {
         #expect(!PostLayout(root: .part(.body)).leavesSpaceBelowAvatar)
     }
 
-    /// 本文の左端は、アバターを文字の左に置けばアバターと間隔の右、右に置けば行の左の余白、アバターの下を空けなければ行の左の余白。
+    /// 本文の左端は、アバターをテキストの左に置けばアバターと間隔の右、右に置けば行の左余白、アバターの下を空けなければ行の左余白になる。
     @Test func textColumnLeadingFollowsTheAvatarPlacement() {
         func leading(_ layout: PostLayout) -> CGFloat {
             layout.textColumnLeading(avatarSide: 40, width: 300) { _ in 8 }
@@ -257,11 +257,11 @@ struct PostLayoutTests {
         ])))
         #expect(leading(right) == 0)
         #expect(leading(PostLayoutShape.layout(wrapsBelowAvatar: true, stacksNames: false, placesActionBar: true)) == 0)
-        // 本文を置かなければ、ほかの部品のうちいちばん左のもの。
+        // 本文を置かなければ、ほかの部品のうち最も左のものになる。
         #expect(leading(PostLayout.standard.removing([.body])) == 48)
     }
 
-    /// フィルターの警告を置いていないレイアウトでは、警告で隠す部品のうち最初のものの前に置く。
+    /// フィルターの警告が配置されていないレイアウトでは、警告で隠す部品のうち最初の要素の前に挿入する。
     @Test func filterWarningIsInsertedBeforeTheFirstCoveredPart() throws {
         let layout = PostLayout(root: .stack(PostLayout.Stack(axis: .vertical, children: [
             .part(.name),
@@ -278,7 +278,7 @@ struct PostLayoutTests {
         #expect(PostLayout.standard.ensuringFilterWarning() == .standard)
     }
 
-    /// 隠す部品1つだけのレイアウトでも、その前に警告を置く。
+    /// 隠す部品が1つだけのレイアウトでも、その前に警告を挿入する。
     @Test func filterWarningIsInsertedBeforeASinglePartRoot() {
         let ensured = PostLayout(root: .part(.body)).ensuringFilterWarning()
         #expect(ensured.parts == [.filterWarning, .body])
@@ -306,7 +306,7 @@ struct PostLayoutTests {
         }
     }
 
-    /// アバターをコンテナで包んでも、部品の位置が同じなら、アバターの下を空けているかと、文字の左に置いているかは変わらない。
+    /// アバターをコンテナで包んでも、部品の位置が同じであれば、アバターの下を空けているか、およびテキストの左に置いているかの判定は変わらない。
     @Test(arguments: [PostLayout.BoxKind.horizontal, .vertical, .grid])
     func wrappingTheAvatarKeepsTheSpaceBelowIt(axis: PostLayout.BoxKind) throws {
         let changed = try #require(PostLayoutTree(.standard).wrapping(.part(.avatar), in: axis)).layout
@@ -317,7 +317,7 @@ struct PostLayoutTests {
         #expect(changed.textColumnLeading(avatarSide: 40, width: 300) { _ in 8 } == PostLayout.standard.textColumnLeading(avatarSide: 40, width: 300) { _ in 8 })
     }
 
-    /// コンテナのはみ出しの扱いは、書き出して読み戻しても変わらない。書いていなければ既定（表示する）にする。
+    /// コンテナのオーバーフロー設定は、書き出して読み戻しても変わらない。指定がなければ既定値（表示する）にする。
     @Test(arguments: [PostLayout.Overflow.clip, .visible, .fade(8), .standard])
     func overflowSurvivesWritingAndReading(overflow: PostLayout.Overflow) throws {
         let layout = PostLayout(root: .stack(PostLayout.Stack(axis: .vertical, overflow: overflow, children: [.part(.body)])))

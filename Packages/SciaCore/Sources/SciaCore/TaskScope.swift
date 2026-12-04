@@ -1,32 +1,32 @@
-/// ログインしているアカウントの画面一式や、開いているプロフィールのように、寿命のあるものが始めた処理の持ち主。
+/// ログイン中のアカウント画面一式や開いているプロフィールなど、ライフサイクルを持つオブジェクトが開始した非同期処理の所有者。
 ///
-/// 処理はここを通して始める。終わった処理は自分で外れ、閉じると走っている処理を全部取り消し、閉じたあとは何も始めない。
-/// 子の持ち主は、親を閉じたときと、子を持つものが捨てられたときに閉じる。止める処理のリストを手で並べて保たずに、ログアウトやアカウントの切り替えで漏れなく止めるため。
+/// タスクは必ずこのスコープ経由で開始する。完了したタスクは自動的に管理対象から外れ、スコープを閉じると実行中のタスクをすべてキャンセルし、以降は新しいタスクを開始しない。
+/// 子スコープは、親スコープを閉じたときと、子スコープを保持するオブジェクトが解放されたときに閉じる。キャンセル対象のリストを手動で管理せず、ログアウトやアカウント切り替え時に漏れなく処理を停止するため。
 @MainActor
 public final class TaskScope {
-    /// 同じ名前の処理がもう走っているときの扱い。
+    /// 同一キーのタスクが既に実行中の場合の扱い。
     public enum Overlap: Sendable {
-        /// 前のものを取り消して始め直す。期限を待ち直すときなど。
+        /// 先行タスクをキャンセルして新しく開始する（期限の再待機など）。
         case replacing
-        /// 走っている間は始めない。送り終える前に選択し直されても、同じ要求を重ねて送らないため。
+        /// 実行中は新しく開始しない（送信完了前に再選択されても同一リクエストを重複送信しないため）。
         case skippingWhileRunning
     }
 
-    /// 閉じたか。閉じたあとは何も始めない。
+    /// スコープが閉じられたか。閉じた後は新しいタスクを開始しない。
     public private(set) var isClosed = false
 
-    /// 走り終えていない処理の数。子の持ち主の分も含める。取り消した処理も、走り終えるまで数える。
-    /// 子を持つものが捨てられて子が閉じたあとも、子で始めた処理は走り終えるまで数える。
+    /// 未完了のタスク数。子スコープの分も含む。キャンセルされたタスクも終了するまでカウントする。
+    /// 子スコープの保持元が解放されて子が閉じた後も、子で開始されたタスクは完了するまでカウントする。
     public var runningCount: Int { counter.count }
 
     private var tasks: [Int: Task<Void, Never>] = [:]
     private var keys: [String: Int] = [:]
     private var nextID = 0
-    /// すぐ始めた処理のうち、登録する前に走り終えたもの。
+    /// 即時開始したタスクのうち、登録完了前に終了したもの。
     private var finishedBeforeRegistering: Set<Int> = []
     private var children: [WeakScope] = []
     private var closeActions: [@MainActor () -> Void] = []
-    /// 走り終えていない処理の数を、親の持ち主まで届ける。処理はこれを持つので、持ち主が捨てられても走り終えたときに減らせる。
+    /// 未完了タスク数を親スコープまで伝播するカウンタ。各タスクがこれを保持するため、所有者が解放されてもタスク完了時に減算できる。
     private let counter: RunningCounter
 
     private var liveChildren: [TaskScope] { children.compactMap(\.scope) }
@@ -43,15 +43,15 @@ public final class TaskScope {
         close()
     }
 
-    /// `operation`を、通信の目的を`purpose`と名乗って始める。閉じていれば始めずにnilを返す。
-    /// 目的は、中で送る通信と、中で作るTaskに引き継がれる（`RequestPurpose`）。中の一部だけ違う目的で送るときは、そこで名乗り直す。
+    /// 通信の目的を`purpose`に指定して`operation`を開始する。スコープが閉じていれば開始せずnilを返す。
+    /// 指定した目的は内部で送信するリクエストおよび生成するTaskへ引き継がれる（`RequestPurpose`）。内部の一部だけ別の目的で送信する場合は、その箇所で指定し直す。
     @discardableResult
     public func run(_ purpose: RequestPurpose, _ operation: @escaping @MainActor () async -> Void) -> Task<Void, Never>? {
         start(purpose, operation, immediately: false)
     }
 
-    /// `operation`を、通信の目的を`purpose`と名乗って、呼んだところで始める（`Task.immediate`）。最初に待つところまでは、戻る前に走る。
-    /// 起動したときの読み込みのように、画面を組み立ててメインスレッドが空くのを待たずに通信を始めたいときに使う。閉じていれば始めずにnilを返す。
+    /// 通信の目的を`purpose`に指定し、呼び出し元で即時実行（`Task.immediate`）として`operation`を開始する。最初の中断ポイントまでは呼び出しから戻る前に同期実行される。
+    /// 起動時の読み込みのように、画面構築でメインスレッドが空くのを待たずに通信を開始したいときに使う。スコープが閉じていれば開始せずnilを返す。
     @discardableResult
     public func runImmediately(_ purpose: RequestPurpose, _ operation: @escaping @MainActor () async -> Void) -> Task<Void, Never>? {
         start(purpose, operation, immediately: true)
@@ -64,7 +64,7 @@ public final class TaskScope {
         let counter = counter
         counter.add(1)
         let body: @MainActor () async -> Void = { [weak self] in
-            // 走り出す前に閉じたり始め直したりしたら、中身を動かさない。取り消しだけでは、まだ始まっていない中身は止まらないため。
+            // 実行開始前にスコープが閉じられたり再開始された場合は本体を実行しない（キャンセルフラグだけでは未開始の本体の実行を防げないため）。
             if !Task.isCancelled {
                 await RequestPurpose.$current.withValue(purpose) {
                     await operation()
@@ -73,11 +73,11 @@ public final class TaskScope {
             counter.add(-1)
             self?.finish(id)
         }
-        // `Task`はメインアクターで作るので、中身は登録を終えてから走る。`Task.immediate`は登録する前に走り終えることがあるので、走り終えていたら登録しない。
+        // `Task`はMainActor上で生成するため登録完了後に実行が始まるが、`Task.immediate`は登録前に完了することがあるため、既に完了していれば登録しない。
         let task = immediately ? Task.immediate { @MainActor in await body() } : Task { @MainActor in await body() }
         if finishedBeforeRegistering.remove(id) == nil {
             tasks[id] = task
-            // すぐ始めた処理が、最初に待つまでに持ち主を閉じていたら、閉じたときには登録していなかったので、ここで取り消す。
+            // 即時開始したタスクの最初の待機までにスコープが閉じられていた場合、close時には未登録だったためここでキャンセルする。
             if isClosed {
                 task.cancel()
             }
@@ -85,7 +85,7 @@ public final class TaskScope {
         return task
     }
 
-    /// 名前を付けて、`operation`を通信の目的を`purpose`と名乗って始める。同じ名前の処理が走っていれば、`overlap`に従う。始めなかったらnilを返す。
+    /// キーを付けて、通信の目的を`purpose`に指定して`operation`を開始する。同一キーのタスクが実行中なら`overlap`に従う。開始しなかった場合はnilを返す。
     @discardableResult
     public func run(key: String, _ overlap: Overlap, _ purpose: RequestPurpose, _ operation: @escaping @MainActor () async -> Void) -> Task<Void, Never>? {
         guard !isClosed else { return nil }
@@ -103,15 +103,15 @@ public final class TaskScope {
         return task
     }
 
-    /// 今走っている処理が全部終わるまで待つ。待ち始めたあとに始めた処理は待たない。子の持ち主の処理も待たない。
-    /// 走っている処理の中から呼ぶと、自分の終わりを待って止まるので、持ち主の外から呼ぶ。
+    /// 現在実行中のタスクがすべて完了するまで待機する。待機開始後に追加されたタスクや子スコープのタスクは待たない。
+    /// 実行中のタスク内から呼ぶと自分自身の完了を待ってデッドロックするため、スコープの外から呼び出すこと。
     public func waitForRunning() async {
         for task in tasks.values {
             await task.value
         }
     }
 
-    /// `key`の処理が走っているか。取り消されて走り終えていないものは、走っているとみなさない。
+    /// `key`のタスクが実行中か。キャンセル済みで終了待ちのタスクは実行中とみなさない。
     public func isRunning(key: String) -> Bool {
         keys[key] != nil
     }
@@ -121,7 +121,7 @@ public final class TaskScope {
         tasks[id]?.cancel()
     }
 
-    /// 子の持ち主を作る。親を閉じたとき、または返したものを手放したときに閉じる。閉じていれば、閉じたものを返す。
+    /// 子スコープを生成する。親を閉じたとき、または返されたスコープが解放されたときに閉じる。既に親が閉じていれば閉じた状態のスコープを返す。
     public func child() -> TaskScope {
         let child = TaskScope(parent: self)
         guard !isClosed else {
@@ -133,7 +133,7 @@ public final class TaskScope {
         return child
     }
 
-    /// 閉じるときに`action`を呼ぶ。Taskでない処理（購読やタイマーなど）を、閉じたときに一緒に止めるのに使う。閉じていればすぐ呼ぶ。
+    /// スコープを閉じるときに`action`を実行する。Task以外の処理（購読やタイマーなど）をまとめて停止するために使う。既に閉じていれば即座に実行する。
     public func onClose(_ action: @escaping @MainActor () -> Void) {
         guard !isClosed else {
             action()
@@ -142,7 +142,7 @@ public final class TaskScope {
         closeActions.append(action)
     }
 
-    /// 走っている処理と子の持ち主を全部止め、以後は何も始めない。
+    /// 実行中のタスクと子スコープをすべて停止し、以降は新しいタスクを開始しない。
     public func close() {
         guard !isClosed else { return }
         isClosed = true
@@ -150,7 +150,7 @@ public final class TaskScope {
         for task in tasks.values {
             task.cancel()
         }
-        // 子は外さずに残す。取り消した処理が走り終えるまで、`runningCount`に数えるため。
+        // 子スコープは取り除かず残す。キャンセルしたタスクが完了するまで`runningCount`に含めるため。
         for child in liveChildren {
             child.close()
         }
@@ -171,7 +171,7 @@ public final class TaskScope {
     }
 }
 
-/// 走り終えていない処理の数。親の数にも足す。
+/// 未完了タスク数のカウンタ。親スコープのカウントにも加算する。
 @MainActor
 private final class RunningCounter {
     private(set) var count = 0
@@ -191,6 +191,6 @@ private struct WeakScope {
     weak var scope: TaskScope?
 }
 
-/// セッションの持ち物（各タイムライン、開いた画面、投稿欄）。`TaskScope`を直接持たずに、持ち主の`TaskScope`で処理を始める型が宣言する。
-/// この型と`TaskScope`を持つ型の中で始める処理は、持ち主の子で始めることを`Tools/SciaLint`の`session_task_outside_scope`が確かめる。
+/// セッションに所属するオブジェクト（各タイムライン、開いた画面、投稿欄など）。`TaskScope`を直接保持せず、所有者の`TaskScope`上で処理を開始する型が準拠する。
+/// このプロトコルに準拠した型と`TaskScope`を持つ型の中で開始する処理が、所有者の子スコープで実行されることを`Tools/SciaLint`の`session_task_outside_scope`が検証する。
 public protocol SessionOwned: AnyObject {}

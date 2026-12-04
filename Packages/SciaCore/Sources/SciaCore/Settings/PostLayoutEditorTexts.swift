@@ -2,7 +2,7 @@ import Foundation
 
 /// レイアウトの編集画面の文言。決まりはdocs/post-layout.mdの「編集画面」にある。
 public enum PostLayoutEditorTexts {
-    /// トップの画面の「レイアウト」の行と、そこから開くレイアウトの画面の題。
+    /// トップ画面の「レイアウト」の行と、そこから開くレイアウト画面のタイトル。
     public static let title = "レイアウト"
     /// アイテムの画面の、外観の項目のグループ。
     public static let appearanceItems = "外観"

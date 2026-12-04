@@ -4,7 +4,7 @@ import SciaTesting
 import UIKit
 @testable import Scia
 
-/// 「外観」の「投稿」で、投稿の部品を表示しない選択肢。決まりはdocs/appearance.mdの「部品を表示しない」にある。
+/// 「外観」の「投稿」で、投稿の部品を表示しない設定のテスト。仕様はdocs/appearance.mdの「部品を表示しない」にある。
 @Suite(.scratch, .failureState)
 @MainActor
 struct HiddenPostPartsTests {
@@ -36,7 +36,7 @@ struct HiddenPostPartsTests {
         return TimelineViewController(settings: settings, refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
     }
 
-    /// タイムラインのセルと同じく高さを測って並べる。
+    /// タイムラインのセルと同じ条件で高さを計測してレイアウトする。
     private func laidOut(_ configuration: PostContentConfiguration) -> PostContentView {
         let view = PostContentView(configuration: configuration)
         let size = view.systemLayoutSizeFitting(CGSize(width: 402, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
@@ -58,7 +58,7 @@ struct HiddenPostPartsTests {
 
     // MARK: 時刻
 
-    /// 時刻を置かなくても、公開範囲のアイコンと編集済みの「*」は、置けば出す。
+    /// 時刻を非表示にしても、公開範囲のアイコンと編集済みの「*」は配置されていれば表示する。
     @Test func hiddenTimeKeepsVisibilitySymbolAndEditedMark() throws {
         let configuration = timeline { $0.removeFromLayout(.time) }
             .contentConfiguration(for: try status(visibility: .private, edited: true), base: .cell())
@@ -67,7 +67,7 @@ struct HiddenPostPartsTests {
         let labels = visibleLabels(in: view)
         let symbol = try #require(labels.first { label in label.attributedText.map { $0.length == 1 && $0.attribute(.attachment, at: 0, effectiveRange: nil) != nil } ?? false })
         let mark = try #require(labels.first { $0.text == "*" })
-        // アイコンと「*」の後ろに、時刻の文字を出さない。
+        // アイコンと「*」の後ろに時刻のテキストを表示しない。
         #expect(!labels.contains { $0 !== mark && $0.frame.minX > mark.frame.maxX && abs($0.frame.midY - mark.frame.midY) < 1 })
         #expect(symbol.frame.maxX <= mark.frame.minX)
         let frames = view.previewFrames()
@@ -75,14 +75,14 @@ struct HiddenPostPartsTests {
         #expect(frames[.editedMark] != nil)
     }
 
-    /// 時刻もアイコンも「*」も置かなければ、時刻のラベルを出さない。
+    /// 時刻・アイコン・「*」のいずれも配置しなければ、時刻ラベルを表示しない。
     @Test func hiddenTimeWithoutMarksHidesTimeLabel() throws {
         let configuration = timeline { $0.removeFromLayout(.time, .visibility, .edited) }
         .contentConfiguration(for: try status(visibility: .private, edited: true), base: .cell())
         let view = laidOut(configuration)
 
         #expect(view.previewFrames()[.time] == nil)
-        // 消したアイコンと「*」の場所は、名前の行の右端で示す。
+        // 非表示にしたアイコンと「*」のプレビュー位置は、名前行の右端に示す。
         #expect(view.previewFrames()[.visibilitySymbol] != nil)
         #expect(view.previewFrames()[.editedMark] != nil)
         #expect(try spokenLabel(of: view).contains("フォロワーのみ、編集済み、"))
@@ -90,7 +90,7 @@ struct HiddenPostPartsTests {
 
     // MARK: 名前の行
 
-    /// 名前とハンドルを置かなければ、どちらも出さず、時刻は右端に残す。読み上げでは誰の投稿かを読む。
+    /// 名前とハンドルを配置しなければどちらも表示せず、時刻は右端に残す。VoiceOverでは誰の投稿かを読み上げる。
     @Test func noNamesKeepTimeAtTrailingEdge() throws {
         let post = try status()
         let shown = laidOut(timeline { _ in }.contentConfiguration(for: post, base: .cell())).previewFrames()
@@ -103,7 +103,7 @@ struct HiddenPostPartsTests {
         #expect(try spokenLabel(of: view).contains(post.account.displayNameOrUsername))
     }
 
-    /// 名前の行の部品を置かないと、名前と時刻を描かない。読み上げでは名前と時刻を読む。
+    /// 名前行の部品を配置しないと、名前と時刻を描画しない。VoiceOverでは名前と時刻を読み上げる。
     @Test(arguments: [false, true])
     func hiddenNameRowIsStillSpoken(stacked: Bool) throws {
         let post = try status(visibility: .private, edited: true)
@@ -127,7 +127,7 @@ struct HiddenPostPartsTests {
         #expect(spoken.contains("フォロワーのみ、編集済み、"))
     }
 
-    /// アバターの下を空けない並べ方で名前の行の部品を置かないと、本文をアバターの下から置く。
+    /// アバターの下を空けないレイアウトで名前行の部品を配置しない場合、本文はアバターの下から配置する。
     @Test func hiddenNameRowPutsBodyBelowAvatarWhenWrapping() throws {
         let configuration = timeline {
             $0.useStandardLayout(wrapsBelowAvatar: true)
@@ -143,7 +143,7 @@ struct HiddenPostPartsTests {
 
     // MARK: アバター
 
-    /// アバターを置かないと、アバターの列と文字の列とのあいだを取らず、名前と本文を行の左の余白から置く。
+    /// アバターを配置しない場合、アバター列とテキスト列の間隔を取らず、名前と本文を行の左余白から配置する。
     @Test func hiddenAvatarRemovesItsColumn() throws {
         let configuration = timeline { $0.removeFromLayout(.avatar) }.contentConfiguration(for: try status(), base: .cell())
         let view = laidOut(configuration)
@@ -156,7 +156,7 @@ struct HiddenPostPartsTests {
         #expect(abs(try #require(frames[.bodyGlyphs]?.first).minX - leading) < 0.5)
     }
 
-    /// アバターも名前の行の部品も置かない投稿は、本文だけを上下の余白のあいだに置く。
+    /// アバターも名前行の部品も配置しない投稿では、本文だけを上下の余白の間に配置する。
     @Test func bodyAloneFillsRowBetweenMargins() throws {
         let post = try status(content: "<p>1行目</p><p>2行目</p><p>3行目</p><p>4行目</p>")
         let shown = laidOut(timeline { _ in }.contentConfiguration(for: post, base: .cell()))
@@ -166,11 +166,11 @@ struct HiddenPostPartsTests {
         let shownBody = try #require(shown.previewFrames()[.bodyGlyphs]?.first)
 
         #expect(abs(body.minY - configuration.metrics.margins.top) < 0.5, "\(body)")
-        // 本文の下の空きは、名前の行とアバターを出しているときと同じ。
+        // 本文の下の余白は、名前行とアバターを表示しているときと同じ。
         #expect(abs((view.bounds.maxY - body.maxY) - (shown.bounds.maxY - shownBody.maxY)) < 0.5, "\(body) \(view.bounds)")
     }
 
-    /// 標準のレイアウトでアバターを置かないと、文字の列は行の左の余白から始まり、投稿のコンテキストのアイコンは文字の左に置く。アイコンはグリッドの枠の外に出るので、見えるかはグリッドのはみ出しの扱いで決まる。
+    /// 標準レイアウトでアバターを配置しない場合、テキスト列は行の左余白から始まり、投稿コンテキストのアイコンはテキストの左に配置する。アイコンはグリッドのフレーム外に出るため、表示されるかはグリッドのoverflow設定で決まる。
     @Test func hiddenAvatarPlacesContextSymbolLeftOfText() throws {
         let original = try status()
         let booster = Account(id: "2", username: "bob", acct: "bob", displayName: "Bob", avatar: original.account.avatar)
@@ -187,7 +187,7 @@ struct HiddenPostPartsTests {
         #expect(abs(text.minX - symbol.maxX - settings.layoutSpacing(.s1)) < 0.5, "\(symbol) \(text)")
     }
 
-    /// 投稿のコンテキストのアバターを置かないと、先読みしない。新着の挿入は先読みしたアバターを待つので、出さないアバターを待たせない。
+    /// 投稿コンテキストのアバターを配置しない場合はプリフェッチしない。新着の挿入はプリフェッチしたアバターを待つため、表示しないアバターを待たせない。
     @Test func hiddenContextSkipsContextAvatar() throws {
         let original = try status()
         let booster = Account(id: "2", username: "bob", acct: "bob", displayName: "Bob", avatar: URL(string: "https://example.com/bob.png"))
@@ -201,7 +201,7 @@ struct HiddenPostPartsTests {
 
     // MARK: 中身
 
-    /// 本文を出さないと、本文のあった場所だけを示し、行は本文の分だけ低くなる。
+    /// 本文を非表示にすると、本文の配置位置（スロット）だけを示し、行は本文の分だけ低くなる。
     @Test func hiddenBodyIsNotDrawn() throws {
         let post = try status()
         let shown = laidOut(timeline { _ in }.contentConfiguration(for: post, base: .cell()))
@@ -214,7 +214,7 @@ struct HiddenPostPartsTests {
         #expect(try !spokenLabel(of: view).contains("本文の1行目"))
     }
 
-    /// 本文を置かなくても、添付ファイルは出す。
+    /// 本文を配置しなくても、添付ファイルは表示する。
     @Test func hiddenBodyKeepsMedia() throws {
         let frames = laidOut(timeline { $0.removeFromLayout(.body) }.contentConfiguration(for: try status(media: true), base: .cell())).previewFrames()
 
@@ -222,7 +222,7 @@ struct HiddenPostPartsTests {
         #expect(frames[.media] != nil)
     }
 
-    /// 注意書きを置かないと、開く手段がないので、「注意書きを開いたとき」の本文は、注意書きのある投稿では出さない（docs/post-layout.mdの「部品を置かないとき」）。
+    /// 注意書きを配置しないと開く手段がないため、「注意書きを開いたとき」設定の本文は、注意書きのある投稿では表示しない（docs/post-layout.mdの「部品を置かないとき」）。
     @Test func hiddenSpoilerKeepsSpoilerOpenedBodyHidden() throws {
         let frames = laidOut(timeline { $0.removeFromLayout(.spoiler) }.contentConfiguration(for: try status(spoilerText: "ネタバレ"), base: .cell())).previewFrames()
 
@@ -242,7 +242,7 @@ struct HiddenPostPartsTests {
         #expect(frames[.bodyText] != nil)
     }
 
-    /// 注意書きの文字と添付のアイコンは、注意書きの文字と、アイコンの代わりの種類の名前を読み上げる。
+    /// 注意書きのテキストと添付アイコンは、注意書きの文字列と、アイコンに対応する種類の名前を読み上げる。
     @Test func spoilerTextAndAttachmentSymbolsAreSpoken() throws {
         let timeline = timeline { settings in
             settings.postLayout = PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, children: [
@@ -255,7 +255,7 @@ struct HiddenPostPartsTests {
         #expect(spoken.contains(AttachmentSymbol.image.title))
     }
 
-    /// 部品「注意書きの文字」として置いた注意書きも、外観の設定の見本で、その文字の場所を示す。
+    /// 部品「注意書きの文字」として配置した注意書きも、外観設定のプレビューでそのテキストの位置を示す。
     @Test(arguments: [false, true])
     func placedSpoilerTextIsLocatedInPreview(isSingleLine: Bool) throws {
         let timeline = timeline { settings in
@@ -270,7 +270,7 @@ struct HiddenPostPartsTests {
         #expect(frame.intersects(label.convert(label.bounds, to: view)))
     }
 
-    /// 折り返さない本文は、改行をつないで1行で描き、渡した幅より長ければはみ出させる。
+    /// 折り返さない設定の本文は、改行をつないで1行で描画し、指定幅より長ければはみ出させる。
     @Test func singleLineBodyStaysOnOneLineAndOverflows() throws {
         var body = PostLayout.Child.part(.body, length: .fit)
         body.isSingleLine = true
@@ -288,7 +288,7 @@ struct HiddenPostPartsTests {
         #expect(frame.height < UIFont.preferredFont(forTextStyle: .body).lineHeight * 2)
     }
 
-    /// メディアを置かないと、添付ファイルのサムネイルを並べない。
+    /// メディアを配置しない場合、添付ファイルのサムネイルを並べない。
     @Test func hiddenMediaIsNotDrawn() throws {
         let frames = laidOut(timeline { $0.removeFromLayout(.media) }.contentConfiguration(for: try status(media: true), base: .cell())).previewFrames()
 
@@ -297,7 +297,7 @@ struct HiddenPostPartsTests {
         #expect(frames[.bodyText] != nil)
     }
 
-    /// 本文の入りきらない分の扱いを「ぼかす」にしても、長い本文は切る。その場で広げる操作は、読み上げにも出さない。
+    /// 長い本文が収まらない場合の扱いを「ぼかす」にしても、長い本文は省略する。その場で展開する操作はVoiceOverにも出さない。
     @Test func hiddenReadMoreKeepsBodyTruncated() throws {
         let long = try status(content: (1...40).map { "<p>\($0)行目</p>" }.joined())
         let shown = laidOut(timeline { _ in }.contentConfiguration(for: long, base: .cell()))
@@ -311,7 +311,7 @@ struct HiddenPostPartsTests {
         #expect(element.accessibilityCustomActions?.contains { $0.name == ReadMoreButton.title } != true)
     }
 
-    /// 光を出さないと、お気に入りやブーストをした投稿でも光の高さを0にする。
+    /// リアクションの光を非表示にすると、お気に入りやブーストをした投稿でも光の高さを0にする。
     @Test func hiddenReactionGlowHasNoHeight() throws {
         let settings = AppSettings.isolated()
         settings.appearance.showsReactionGlow = false
@@ -321,7 +321,7 @@ struct HiddenPostPartsTests {
 
     // MARK: 指摘への対応
 
-    /// 時刻を置いていなくても、読み上げの時刻は時間がたつと書き直す。
+    /// 時刻を配置していなくても、読み上げ用の時刻は時間経過に応じて更新する。
     @Test func hiddenTimeStillRefreshesSpokenTime() throws {
         let post = try status()
         let view = PostContentView(configuration: timeline { $0.removeFromLayout(.time) }.contentConfiguration(for: post, base: .cell()))
@@ -334,7 +334,7 @@ struct HiddenPostPartsTests {
         #expect(try spokenLabel(of: view) != before)
     }
 
-    /// 時刻と本文を横に並べると、時刻の幅で本文の折り返しが変わり、行の高さが変わる。そのときは、行を再描画するよう知らせる。名前の行に時刻を置く標準のレイアウトでは、高さは変わらない。
+    /// 時刻と本文を横に並べると、時刻の幅によって本文の折り返しが変わり、行の高さが変わる。その場合は行の再描画を通知する。名前行に時刻を置く標準レイアウトでは高さは変わらない。
     @Test func timeRefreshReportsHeightChange() throws {
         let post = try status(content: "<p>" + String(repeating: "あ", count: 200) + "</p>")
         let beside = PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, alignment: .firstBaseline, gap: .level(.s2), children: [
@@ -353,14 +353,14 @@ struct HiddenPostPartsTests {
         #expect(!refreshed(.standard).resized)
     }
 
-    /// 名前とハンドルを置かないときは、組み立てない。名前のカスタム絵文字の画像を読まないため。
+    /// 名前とハンドルを配置しないときは構築しない。名前のカスタム絵文字の画像を読み込まないため。
     @Test func hiddenNameRowDoesNotRenderNames() throws {
         let configuration = timeline { $0.removeFromLayout(.name, .handle) }.contentConfiguration(for: try status(), base: .cell())
 
         #expect(configuration.nameParts.isEmpty)
     }
 
-    /// レイアウトに置いていない本文と引用は、自動翻訳に頼まない。
+    /// レイアウトに配置していない本文と引用は、自動翻訳の対象にしない。
     @Test func hiddenBodyIsNotTranslated() throws {
         let post = try status()
 
@@ -368,7 +368,7 @@ struct HiddenPostPartsTests {
         #expect(timeline { $0.removeFromLayout(.body) }.translationSources(of: post).isEmpty)
     }
 
-    /// カスタム絵文字のスイッチは、「本文」のものは本文に、「名前の行」のものは名前にだけ効く。描かない絵文字は、ショートコードの文字も出さない。
+    /// カスタム絵文字のスイッチは、「本文」の設定は本文に、「名前の行」の設定は名前にだけ効く。非表示の絵文字は、ショートコードの文字列も出力しない。
     @Test func hiddenCustomEmojisAreNotDrawn() throws {
         let base = try status()
         let url = try #require(URL(string: "https://files.example.social/blob.png"))
@@ -423,12 +423,12 @@ struct HiddenPostPartsTests {
 
         #expect(timeline.contentConfiguration(for: post([blob, thumbs]), base: .cell()).reactions?.map(\.name) == ["👍"])
         #expect(timeline.contentConfiguration(for: post([blob]), base: .cell()).reactions == nil)
-        // 画像のURLを返さないサーバーのリアクションも、名前とサーバーで見分けて出さない。
+        // 画像URLを返さないサーバーのリアクションも、名前とサーバーで判別して非表示にする。
         let withoutImage = EmojiReaction(emoji: ReactionEmoji(name: "blob", domain: "remote.example"), count: 1, me: false)
         #expect(timeline.contentConfiguration(for: post([withoutImage, thumbs]), base: .cell()).reactions?.map(\.name) == ["👍"])
     }
 
-    /// 投稿のアバターを置かないと、投稿の区切り線は本文の左端（行の左の余白）から引く。アバターを出したままの通知や人の行は、アバターの列の右から引く。
+    /// 投稿のアバターを配置しない場合、投稿の区切り線は本文の左端（行の左余白）から引く。アバターを表示したままの通知やアカウント行は、アバター列の右から引く。
     @Test func hiddenAvatarMovesOnlyPostSeparators() {
         let settings = AppSettings.isolated()
         settings.removeFromLayout(.avatar)
@@ -438,7 +438,7 @@ struct HiddenPostPartsTests {
         #expect(abs(settings.textColumnLeading - column) < 0.001)
     }
 
-    /// 区切り線は、レイアウトで変えたアバターとの間隔と余白まで含めた、本文の左端から引く。
+    /// 区切り線は、レイアウトで変更したアバターとの間隔や余白も含めた本文の左端から引く。
     @Test func separatorFollowsGapAndPadding() throws {
         let settings = AppSettings.isolated()
         guard case .grid(var root) = PostLayout.standard.root, let avatar = root.children.firstIndex(where: { $0.node == .part(.avatar) }) else {
@@ -455,7 +455,7 @@ struct HiddenPostPartsTests {
 
     // MARK: スレッド
 
-    /// スレッドで開いた投稿は、標準のレイアウトで組み、レイアウトに置いていない部品も出す。ほかの投稿はレイアウトに従う。スイッチをオフにすると、開いた投稿もレイアウトに従う。
+    /// スレッドで開いた投稿は標準レイアウトで組み立て、レイアウトに配置していない部品も表示する。他の投稿はレイアウトに従う。スイッチをオフにすると、開いた投稿もレイアウトに従う。
     @Test(arguments: [true, false])
     func threadFocusRevealsHiddenParts(reveals: Bool) throws {
         let focus = try status()
@@ -473,11 +473,11 @@ struct HiddenPostPartsTests {
         #expect(focused.nameParts.isEmpty != reveals)
         #expect(replied.body.length == 0)
         #expect(replied.avatar == nil)
-        // 隣の投稿にアバターがないので、開いた投稿でも返信をつなぐ線を引かない。
+        // 隣接する投稿にアバターがないため、開いた投稿でも返信をつなぐ線を引かない。
         #expect(!focused.showsReplyLines)
     }
 
-    /// スレッドで開いた投稿も、カスタム絵文字を出さない設定にした名前と本文では、ほかの投稿と同じくカスタム絵文字を出さない。部品の中の設定なので、すべての部品を出しても変えない。
+    /// スレッドで開いた投稿でも、カスタム絵文字を非表示にする設定にした名前と本文では、他の投稿と同様にカスタム絵文字を表示しない。部品内部の設定であるため、すべての部品を表示する設定でも上書きしない。
     @Test func threadFocusKeepsHiddenCustomEmojis() throws {
         let base = try status()
         let url = try #require(URL(string: "https://files.example.social/blob.png"))
@@ -499,7 +499,7 @@ struct HiddenPostPartsTests {
         #expect(replied.nameParts.first?.string == "名前")
     }
 
-    /// スレッドで開いた投稿も、アクションバーの件数を出さない設定なら、ほかの投稿と同じく件数を出さない。
+    /// スレッドで開いた投稿でも、アクションバーの件数を非表示にする設定なら、他の投稿と同様に件数を表示しない。
     @Test func threadFocusKeepsActionBarCounts() throws {
         let base = try status()
         let focus = Status(id: base.id, createdAt: base.createdAt, account: base.account, content: base.content, spoilerText: "", url: nil, favouritesCount: 3)

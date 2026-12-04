@@ -65,8 +65,8 @@ struct RichTextRendererTests {
         RichTextRenderer(font: font, textColor: .label, settings: AppDependencies.settings, paragraphSpacing: paragraphSpacing, emojiImages: store, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: .uniform("ja"), emojiStyle: AppDependencies.settings.global.emojiStyle)
     }
 
-    /// 1つのラベルに並ぶテキストで、アニメーションを再生しないテキストの絵文字には、動かさないフラグ（再生の速さ0）を付ける。
-    /// ラベルのストアは、並ぶテキストのどれかが動かせば渡すため、フラグがないと、止めたテキストの絵文字も動く。
+    /// 1つのラベルに並ぶテキストで、アニメーションを再生しないテキストの絵文字には、動かさないフラグ（再生速度0）を付ける。
+    /// ラベルのストアは、並ぶテキストのどれかがアニメーションするなら渡すため、フラグがないと、アニメーションを止めたテキストの絵文字も動く。
     @Test(.scratch) func stoppedTextMarksItsEmojisStill() throws {
         let settings = AppSettings.isolated()
         settings.appearance[animatesCustomEmojis: AppearanceTexts.quoteName.id] = false
@@ -96,7 +96,7 @@ struct RichTextRendererTests {
         #expect(languages(renderer.render(text)) == ["ja", "zh-Hans", "zh-Hans", "ja", "ja", "ja"])
     }
 
-    /// 本文の絵文字が通信の失敗で読めなかったら文字で描き、間隔が過ぎてから再描画すると、描くことで再読み込みが始まり、読めたら画像で描く。
+    /// 本文の絵文字が通信失敗で読み込めなかったら文字で描画し、リトライ間隔が過ぎてから再描画すると再読み込みが始まり、読み込めたら画像で描画する。
     @Test func failedEmojiIsRetriedWhenTheTextIsDrawnAgain() async throws {
         let clock = TestClock()
         let reads = Mutex(0)
@@ -118,7 +118,7 @@ struct RichTextRendererTests {
         #expect(reads.withLock { $0 } == 1)
 
         clock.advance(by: .seconds(5))
-        #expect(renderer(store).render(text).string == ":ok:", "再読み込みしている間に文字で描かなくなりました")
+        #expect(renderer(store).render(text).string == ":ok:", "再読み込み中に文字で描画されなくなりました")
         try await waitUntil { !store.hasFailed(emoji.staticUrl) }
         #expect(reads.withLock { $0 } == 2)
         #expect(attachments(in: renderer(store).render(text)).count == 1)
@@ -132,12 +132,12 @@ struct RichTextRendererTests {
         return result
     }
 
-    /// 文字列を並べたときに、それぞれの文字を描く書体のファミリー名。
+    /// 文字列をレイアウトしたときの、各文字のフォントファミリー名。
     private func fontFamilies(of string: NSAttributedString) -> [String: String] {
         glyphRuns(of: string).mapValues(\.family)
     }
 
-    /// 文字列を並べたときの、書体ごとのグループの書体のファミリー名と字形の数。
+    /// 文字列をレイアウトしたときの、フォントごとのグループのファミリー名とグリフ数。
     private func glyphRuns(of string: NSAttributedString) -> [String: (family: String, glyphs: Int)] {
         let line = CTLineCreateWithAttributedString(string)
         var result: [String: (family: String, glyphs: Int)] = [:]
@@ -154,7 +154,7 @@ struct RichTextRendererTests {
     }
 
     @Test func twemojiDrawsEmojiButKeepsTextSymbolsInSystemFont() {
-        // ZWJの並びは、U+FE0Fの付け方がtwemojiのファイル名と違っても、1つの絵で描く。
+        // ZWJシーケンスは、U+FE0Fの付け方がtwemojiのファイル名と違っても、1つの絵文字として描画する。
         let text = RichText(blocks: [.init(inlines: [
             .text("a😀", []), .text("©", []), .text("👨‍👩‍👧", []), .text(" 🏃\u{200D}♀ ", []), .text("👁\u{FE0F}\u{200D}🗨\u{FE0F}", []),
         ])])
@@ -163,7 +163,7 @@ struct RichTextRendererTests {
         #expect(twemoji["😀"]?.family == "Twemoji")
         for sequence in ["👨‍👩‍👧", "🏃\u{200D}♀", "👁\u{FE0F}\u{200D}🗨\u{FE0F}"] {
             #expect(twemoji[sequence]?.family == "Twemoji")
-            #expect(twemoji[sequence]?.glyphs == 1, "\(sequence)が1つの絵にならない")
+            #expect(twemoji[sequence]?.glyphs == 1, "\(sequence)が1つのグリフにならない")
         }
         #expect(twemoji["©"]?.family != "Twemoji")
 
@@ -171,8 +171,8 @@ struct RichTextRendererTests {
         #expect(system["😀"]?.contains("Apple Color Emoji") == true)
     }
 
-    /// `RichText`で描かない文字（リンクカード、フィルターの名前）にも、テキストの漢字の字形と絵文字の字形を当てる。
-    /// 読む型がこれらの文字で漢字の字形と絵文字を読むので、設定の画面に出る従う行と強調表示が、描画と食い違わないため。
+    /// `RichText`で描画しない文字列（リンクカード、フィルター名）にも、テキストの漢字の字形と絵文字スタイルを適用する。
+    /// 設定画面でこれらの文字列が参照する漢字の字形や絵文字スタイルの設定と、実際の描画が食い違わないようにするため。
     @Test(.scratch) func appliesGlyphLanguageAndEmojiStyleToPlainStrings() {
         let settings = AppSettings.isolated()
         settings.appearance.glyphLanguage = .korean
@@ -194,9 +194,9 @@ struct RichTextRendererTests {
         #expect(languages == Array(repeating: "bg", count: 10) + Array(repeating: "ja", count: 3) + ["bg", "bg"])
     }
 
-    /// twemojiにしても、漢字とかなの書体は、Appleの絵文字のときと同じく文字列の言語で選ぶ。訳文の中に残した原文の部分は、原文の言語で選ぶ。
-    /// 代わりの書体のリストを付けた書体では、システムが文字列の言語で書体を選び分けず、中国語の文もヒラギノで描いていた。
-    /// 漢字・かな以外の文字も、Appleの絵文字のときと同じ書体で描く。ウルドゥー語は、ウルドゥー語の言語を付けたときだけNastaliqの書体で描かれる。
+    /// twemojiにしても、漢字とかなのフォントは、Appleの絵文字のときと同じく文字列の言語で選ぶ。訳文の中に残した原文の部分は、原文の言語で選ぶ。
+    /// フォールバックフォントのリストを付けたフォントでは、システムが文字列の言語でフォントを選び分けず、中国語の文もヒラギノで描画されていた。
+    /// 漢字・かな以外の文字も、Appleの絵文字のときと同じフォントで描画する。ウルドゥー語は、ウルドゥー語の言語を付けたときだけNastaliqフォントで描画される。
     @Test(arguments: ["ja", "zh-Hans", "zh-Hant", "ko"])
     func twemojiKeepsFontsChosenByLanguage(_ language: String) {
         let text = RichText(blocks: [.init(inlines: [.text("直骨关门。本文の話😀 اردو", []), .text("直骨", .original)])])
@@ -211,8 +211,8 @@ struct RichTextRendererTests {
         #expect(families(.twemoji) == expected)
     }
 
-    /// 言語を外した文字列は、twemojiでも、組むときに渡した言語の書体で描かない。
-    /// 通知の言い回しのようなアプリの文言は、言語を外してウィンドウに付けたアプリの言語で描くため。
+    /// 言語属性を外した文字列は、twemojiでも、生成時に渡した言語のフォントで描画しない。
+    /// 通知の文言のようなアプリのUI文言は、言語属性を外してウィンドウに設定されたアプリの言語で描画するため。
     @Test func removingLanguageAlsoRemovesItFromTwemojiFont() {
         func families(_ language: String) -> [String: String] {
             let renderer = RichTextRenderer(font: font, textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: .uniform(language), emojiStyle: .twemoji)
@@ -225,7 +225,7 @@ struct RichTextRendererTests {
         #expect(families("zh-Hans") == families("ko"))
     }
 
-    /// twemojiは文字で描く指定（U+FE0E）を区別せず、キーキャップの部品の数字を空の字形で持つため、これらの並びはtwemojiで描かない。
+    /// twemojiはテキスト表現の指定（U+FE0E）を区別せず、キーキャップを構成する数字を空のグリフとして持つため、これらの並びはtwemojiで描画しない。
     @Test func twemojiKeepsTextPresentationAndBareKeycapBases() {
         let sequences = ["☺\u{FE0E}", "1\u{FE0F}", "#\u{FE0F}", "1\u{FE0F}\u{20E3}", "☺\u{FE0F}"]
         let rendered = RichTextRenderer(font: font, textColor: .label, settings: AppDependencies.settings, emojiImages: .offline, animatesEmojis: AnimatedImagePlayback.animatesCustomEmojis(AppDependencies.settings.global.animatesCustomEmojis), language: .uniform("ja"), emojiStyle: .twemoji)
@@ -299,7 +299,7 @@ struct RichTextRendererTests {
 
         let first = attachments(in: renderer(store).render(text))
         #expect(first.count == 1)
-        #expect(first.first?.bounds.width == first.first?.bounds.height, "読み込み中は正方形の場所を取る")
+        #expect(first.first?.bounds.width == first.first?.bounds.height, "読み込み中は正方形の領域を確保する")
 
         try await waitUntil { !loaded.urls.isEmpty }
         #expect(loaded.urls == [blobcat.staticUrl])
@@ -309,8 +309,8 @@ struct RichTextRendererTests {
         #expect(abs(bounds.width - bounds.height * 2) < 0.01, "画像の縦横比で並べる")
     }
 
-    /// 編集履歴で消したり足したりした絵文字は、背景まで塗った不透明な画像でも見分けられるようにする。
-    /// 赤や緑の地と取り消し線は絵文字の画像の下に描かれるので、消した絵文字は薄く描いて透かして動かさず、足した絵文字は画像に緑を重ね、動く層にも重ねる色を渡す。
+    /// 編集履歴で削除・追加した絵文字は、背景まで塗られた不透明な画像でも見分けられるようにする。
+    /// 赤や緑の背景と取り消し線は絵文字の画像の下に描画されるため、削除された絵文字は半透明で描画してアニメーションさせず、追加された絵文字は画像に緑色を重ね、アニメーション用レイヤーにもオーバーレイ色を渡す。
     @Test func changedEmojiInDiffStaysVisiblyMarked() async throws {
         let gone = try emoji("gone")
         let added = try emoji("added")
@@ -335,8 +335,8 @@ struct RichTextRendererTests {
         let removed = try centerPixel(of: images[0])
         let inserted = try centerPixel(of: images[1])
         let unchanged = try centerPixel(of: images[2])
-        #expect(removed.alpha < 128, "消した絵文字は、下の赤い地と取り消し線が透けるよう薄く描く")
-        #expect(inserted.green > inserted.red && inserted.alpha == 255, "足した絵文字は、画像に緑を重ねる")
+        #expect(removed.alpha < 128, "削除された絵文字は、下の赤い背景と取り消し線が透けるよう半透明で描画する")
+        #expect(inserted.green > inserted.red && inserted.alpha == 255, "追加された絵文字は、画像に緑色を重ねる")
         #expect(unchanged.red == 255 && unchanged.green == 255, "変わっていない絵文字はそのまま")
         var animated: [Int] = []
         rendered.enumerateAttribute(.customEmoji, in: NSRange(location: 0, length: rendered.length)) { value, range, _ in
@@ -346,18 +346,18 @@ struct RichTextRendererTests {
         rendered.enumerateAttribute(.emojiTint, in: NSRange(location: 0, length: rendered.length)) { value, range, _ in
             if value != nil { tinted.append(contentsOf: range.location..<NSMaxRange(range)) }
         }
-        #expect(animated.count == 2, "消した絵文字だけは動かさない")
-        #expect(tinted.count == 1 && animated.contains(tinted[0]), "足した絵文字は、動かして緑を重ねる")
+        #expect(animated.count == 2, "削除された絵文字だけはアニメーションさせない")
+        #expect(tinted.count == 1 && animated.contains(tinted[0]), "追加された絵文字は、アニメーションさせて緑色を重ねる")
     }
 
-    /// `image`の中央の画素の、色と不透明さ。
+    /// `image`の中央のピクセルの色と不透明度。
     private func centerPixel(of image: UIImage) throws -> (red: UInt8, green: UInt8, alpha: UInt8) {
         var pixel = [UInt8](repeating: 0, count: 4)
         let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
         let context = try #require(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         let cgImage = try #require(image.cgImage)
         context.draw(cgImage, in: CGRect(x: -CGFloat(cgImage.width) / 2 + 0.5, y: -CGFloat(cgImage.height) / 2 + 0.5, width: CGFloat(cgImage.width), height: CGFloat(cgImage.height)))
-        // 乗算済みのアルファなので、色は不透明さで割り戻す。
+        // 乗算済みアルファなので、色成分は不透明度で割り戻す。
         let alpha = pixel[3]
         func unpremultiplied(_ value: UInt8) -> UInt8 { alpha == 0 ? 0 : UInt8(min(255, Int(value) * 255 / Int(alpha))) }
         return (unpremultiplied(pixel[0]), unpremultiplied(pixel[1]), alpha)
@@ -378,7 +378,7 @@ struct RichTextRendererTests {
 }
 
 extension RichTextRendererTests {
-    /// カスタム絵文字は、大きさによらず、中心を和文の字面（em枠）の中心に揃える。
+    /// カスタム絵文字は、サイズによらず中心を和文の字面（emボックス）の中心に揃える。
     @Test(arguments: [0.5, 1.0, 4.0])
     func customEmojiIsCenteredOnTheEmBox(scale: Double) throws {
         let blobcat = try emoji("blobcat")
@@ -390,7 +390,7 @@ extension RichTextRendererTests {
         #expect(abs(bounds.height - EmojiFont.glyphHeight(of: font) * scale) < 0.01)
     }
 
-    /// 絵文字は、割合の大きさの書体で描き、中心を字面の中心に揃える。文字の形で描く指定の付いた文字、本文の書体が持つ「©」、キーキャップにならない数字は変えない。
+    /// 絵文字は指定された倍率のフォントで描画し、中心を字面の中心に揃える。テキスト表現が指定された文字、本文フォントが持つ「©」、キーキャップにならない数字は変更しない。
     @Test func unicodeEmojiIsScaledAndCentered() throws {
         var renderer = renderer(.offline)
         renderer.unicodeEmojiScale = 2
@@ -400,13 +400,13 @@ extension RichTextRendererTests {
             text.attributes(at: string.range(of: cluster).location, effectiveRange: nil)
         }
 
-        // 「❤」は既定では文字で描く指定の文字だが、本文の書体が持たないため絵文字の書体で描かれる。
+        // 「❤」は既定ではテキスト表現の文字だが、本文フォントが持たないため絵文字フォントで描画される。
         for cluster in ["😀", "1️⃣", "❤"] {
             let font = try #require(attributes(of: cluster)[.font] as? UIFont)
             let offset = try #require(attributes(of: cluster)[.baselineOffset] as? CGFloat)
-            // 絵の高さが、文字の大きさのまま描いたときの2倍になる大きさにする。
+            // 絵文字の高さが、元の文字サイズで描画したときの2倍になるサイズにする。
             #expect(abs(EmojiFont.glyphHeight(of: font) - EmojiFont.glyphHeight(of: self.font) * 2) < 0.01, "\(cluster)")
-            // 描く絵の中心を、ずらしたあとに文字の字面の中心へ揃える。
+            // ベースライン調整後に、描画される絵文字の中心を文字の字面の中心に揃える。
             #expect(abs(EmojiFont.glyphBounds(of: font).midY + offset - self.font.pointSize * RichTextRenderer.emojiCenterHeight) < 0.01, "\(cluster)")
         }
         for cluster in ["文", "☺\u{FE0E}", "©", "1#"] {
@@ -493,7 +493,7 @@ extension RichTextRendererTests {
         #expect(largeLines[2] - largeLines[1] > plainLines[2] - plainLines[1], "絵文字の行は高くなる")
     }
 
-    /// 並べた結果の最初と最後の行の範囲は、段落をまたいでも、渡した文字列での位置になる。
+    /// レイアウト結果の最初と最後の行の範囲は、段落をまたいでも、元の文字列における位置になる。
     /// 本文の上下の余白は、この範囲の絵文字で測る。
     @Test func metricsReportFirstAndLastLineRanges() throws {
         var renderer = renderer(.offline)
@@ -513,8 +513,8 @@ extension RichTextRendererTests {
         #expect(GlyphMetrics.textBottomInset(of: text, lastLine: metrics.lastLineRange) == font.pointSize * GlyphMetrics.emBoxDescent)
     }
 
-    /// 同じ行の中で「…」に置き換わった絵文字は描かない。
-    /// 色のある画素は、色の絵文字と同じ行にある文字の縁にも出るので、行ではなく画素の数で、絵文字を描いた量と比べる。
+    /// 同じ行の中で「…」に置き換わった絵文字は描画しない。
+    /// カラーピクセルは、カラー絵文字と同じ行にある文字のアンチエイリアス（縁）にも出るため、行数ではなくピクセル数で絵文字の描画量を比べる。
     @Test func emojiReplacedByEllipsisInTheSameLineIsNotDrawn() throws {
         var renderer = renderer(.offline)
         renderer.textColor = .black
@@ -526,7 +526,7 @@ extension RichTextRendererTests {
         #expect(truncated * 10 < visible, "\(truncated) \(visible)")
     }
 
-    /// 取り消し線は、重ねて描く絵文字の上に引く。
+    /// 取り消し線は、重ねて描画する絵文字の上に引く。
     @Test func strikethroughIsDrawnOverOverlaidEmoji() throws {
         var renderer = renderer(.offline)
         renderer.textColor = .black
@@ -547,7 +547,7 @@ extension RichTextRendererTests {
             label.drawText(in: label.bounds)
         }
         _ = layout
-        // 取り消し線は文字の書体の字面の中ほどに引かれる。そこに、線の黒い画素が絵文字の幅いっぱいに並ぶ行がある。
+        // 取り消し線はテキストフォントの字面の中央付近に引かれる。そこに、線の黒いピクセルが絵文字の幅いっぱいに並ぶ行がある。
         let cgImage = try #require(image.cgImage)
         let bytes = try #require(CFDataGetBytePtr(cgImage.dataProvider?.data))
         let width = Int(label.bounds.width)
@@ -561,8 +561,8 @@ extension RichTextRendererTests {
         #expect(!darkRows.isEmpty)
     }
 
-    /// TextKit 2で描くときは、大きくしたUnicodeの絵文字の行を、同じ大きさのカスタム絵文字の行と同じ高さにする。
-    /// 絵文字の書体のascenderとdescenderとleadingは絵の上下に余白を持ち、下げて描いた分もdescentに足されるため、そのまま並べると行が高くなる。
+    /// TextKit 2で描画するときは、大きくしたUnicode絵文字の行を、同じサイズのカスタム絵文字の行と同じ高さにする。
+    /// 絵文字フォントのascender・descender・leadingは絵文字の上下に余白を持ち、下げて描画した分もdescentに足されるため、そのまま配置すると行が高くなる。
     @Test func overlaidUnicodeEmojiLineIsAsTallAsCustomEmojiLine() throws {
         var unicode = renderer(.offline)
         unicode.unicodeEmojiScale = 2
@@ -590,10 +590,10 @@ extension RichTextRendererTests {
         for index in 0..<3 {
             #expect(abs(overlaid[index] - customLines[index]) < 0.5, "\(overlaid) \(customLines)")
         }
-        #expect(plain[2] > overlaid[2] + 10, "UILabelで描くときは、書体のまま並べる")
+        #expect(plain[2] > overlaid[2] + 10, "UILabelで描画するときは、フォントのまま配置する")
     }
 
-    /// 場所取りに置き換えても、改行できる位置は変わらない。絵文字のすぐ後ろで折り返せる。
+    /// プレースホルダー用のアタッチメントに置き換えても、改行可能な位置は変わらない。絵文字のすぐ後ろで折り返せる。
     @Test func overlaidEmojiKeepsLineBreakOpportunities() throws {
         var renderer = renderer(.offline)
         renderer.unicodeEmojiScale = 2
@@ -612,11 +612,11 @@ extension RichTextRendererTests {
         // 「文😀」までは入り、最後の「文」は入らない幅。
         let width = (text.attributedSubstring(from: NSRange(location: 0, length: 3)).size().width).rounded(.up) + 2
         let plain = firstLineLength(false, width)
-        #expect(plain == 3, "書体のまま並べると「文😀」で折り返す")
+        #expect(plain == 3, "フォントのまま配置すると「文😀」で折り返す")
         #expect(firstLineLength(true, width) == plain)
     }
 
-    /// 場所取りに置き換えても、ラベルが返す文字列とコピーには、置き換える前の文字が渡る。
+    /// プレースホルダーに置き換えても、ラベルが返す文字列やコピー結果には、置き換え前の文字が渡る。
     @Test func overlaidEmojiKeepsTheTextForCopyAndAccessibility() throws {
         var renderer = renderer(.offline)
         renderer.unicodeEmojiScale = 2
@@ -630,14 +630,14 @@ extension RichTextRendererTests {
         #expect(label.attributedText?.copiedPlainText == "文👨‍👩‍👧😀")
         let placed = TextKitLabelLayout.placingOverlaidGlyphs(TextKitLabelLayout.filled(text, style: label.textKitStyle))
         #expect(placed.length == text.length, "文字の位置が変わらない")
-        // 家族の絵文字は1つの絵文字として、その全体が1つの枠になる。
+        // 家族の絵文字は1つの絵文字として、全体が1つのフレームになる。
         let family = (text.string as NSString).range(of: "👨‍👩‍👧")
         let layout = label.textLayout(of: try #require(label.attributedText))
         let frame = try #require(label.characterFrame(at: family.location + 2, in: text, contentStorage: layout.contentStorage, layoutManager: layout.layoutManager))
         #expect(frame.width > font.pointSize)
     }
 
-    /// 改行で区切った行を段落に分けても、行は分ける前の段落の書く向きで並ぶ。
+    /// 改行で区切った行を段落に分割しても、分割前の段落の書字方向で並ぶ。
     @Test func splitLinesKeepTheParagraphWritingDirection() throws {
         var renderer = renderer(.offline)
         renderer.unicodeEmojiScale = 2
@@ -651,7 +651,7 @@ extension RichTextRendererTests {
         #expect(layout.layoutManager.baseWritingDirection(at: location) == .leftToRight)
     }
 
-    /// 末尾が空の行で終わる段落を分けても、次の段落との間隔は残る。
+    /// 末尾が空行で終わる段落を分割しても、次の段落との間隔は残る。
     @Test func splitParagraphEndingWithEmptyLineKeepsParagraphSpacing() throws {
         var renderer = renderer(.offline, paragraphSpacing: 12)
         renderer.unicodeEmojiScale = 2
@@ -664,7 +664,7 @@ extension RichTextRendererTests {
 }
 
 extension RichTextRendererTests {
-    /// TextKit 2で描くラベルに描いた、色のある画素の数。
+    /// TextKit 2で描画するラベル内のカラーピクセル数。
     private func coloredPixelCount(of text: NSAttributedString, width: CGFloat, numberOfLines: Int) throws -> Int {
         let label = EmojiLabel()
         label.drawsWithTextKit = true
@@ -692,8 +692,8 @@ extension RichTextRendererTests {
         }
     }
 
-    /// ラベルに描いた色のある画素の、上端と下端の行。文字は黒で描くので、色のある画素は絵文字だけになる。
-    /// - Parameter drawsWithTextKit: TextKit 2で描くラベルで描く。
+    /// ラベルに描画されたカラーピクセルの上端と下端の行範囲。文字は黒で描画するため、カラーピクセルは絵文字のみとなる。
+    /// - Parameter drawsWithTextKit: TextKit 2で描画するかどうか。
     private func coloredRows(of text: NSAttributedString, width: CGFloat = 400, drawsWithTextKit: Bool = false, numberOfLines: Int = 0) throws -> ClosedRange<Int>? {
         let label = EmojiLabel()
         label.drawsWithTextKit = drawsWithTextKit
@@ -723,14 +723,14 @@ extension RichTextRendererTests {
         return first...last
     }
 
-    /// 絵文字だけの段落と、大きさの違う絵文字が隣り合う段落でも、余白は文字の書体から測り、絵文字は1つずつ測る。
+    /// 絵文字だけの段落と、サイズの違う絵文字が隣り合う段落でも、余白はテキストフォントから測り、絵文字は1つずつ測る。
     @Test func emojiOnlyAndMixedSizeEmojisAreMeasuredFromTheTextFont() throws {
         var renderer = renderer(.offline)
         renderer.unicodeEmojiScale = 4
         let emojiOnly = renderer.render(.plain("😀", emojis: []))
         #expect(RichTextRenderer.textFont(in: emojiOnly, range: NSRange(location: 0, length: emojiOnly.length))?.pointSize == font.pointSize)
 
-        // 書体の大きさが違う2つの絵文字を隣に並べ、大きいほうまで測る。
+        // フォントサイズが違う2つの絵文字を隣に並べ、大きいほうまで測る。
         let mixed = NSMutableAttributedString(attributedString: renderer.render(.plain("😀😀", emojis: [])))
         let second = NSRange(location: 2, length: 2)
         let larger = font.withSize(font.pointSize * 8)
@@ -739,8 +739,8 @@ extension RichTextRendererTests {
         #expect(extent.below >= -(EmojiFont.glyphBounds(of: larger).minY + RichTextRenderer.emojiCenterHeight * (font.pointSize - larger.pointSize)) - 0.01)
     }
 
-    /// 大きくした絵文字の上下の範囲は、大きさを揃える基準の絵文字（🟥）の枠ではなく、その絵文字の字形で測る。
-    /// 「⚕️」や「♀️」は🟥より下へ伸びるため、基準の枠で測ると、下の部品とのあいだを狭く見積もって重なる。
+    /// 大きくした絵文字の上下の範囲は、サイズを揃える基準の絵文字（🟥）のバウンディングボックスではなく、その絵文字自身のグリフで測る。
+    /// 「⚕️」や「♀️」は🟥より下へ伸びるため、基準のバウンディングボックスで測ると、下の要素とのあいだを狭く見積もって重なる。
     @Test(arguments: ["⚕️", "♀️"])
     func extentCoversEachEmojisOwnGlyph(cluster: String) throws {
         var renderer = renderer(.offline)
@@ -759,7 +759,7 @@ extension RichTextRendererTests {
         #expect(extent.above >= glyph.maxY + offset - 0.01)
     }
 
-    /// 下げて描く絵文字が先頭にあると幅のない文字を前に置くが、コピーする文字には含めない。
+    /// 下げて描画する絵文字が先頭にあるとゼロ幅の文字を前に挿入するが、コピーされる文字列には含めない。
     @Test func leadingEmojiGuardIsNotCopied() {
         var renderer = renderer(.offline)
         renderer.unicodeEmojiScale = 2
@@ -769,7 +769,7 @@ extension RichTextRendererTests {
         #expect(text.copiedPlainText == "😀文")
     }
 
-    /// 大きくした絵文字は、行の先頭に置いても末尾に置いても、ラベルの中で欠けずに同じ高さで描く。
+    /// 大きくした絵文字は、行の先頭に置いても末尾に置いても、ラベル内で欠けずに同じ高さで描画される。
     @Test(arguments: [2.0, 4.0], [false, true])
     func largeUnicodeEmojiIsNotClippedAtLineStart(scale: Double, drawsWithTextKit: Bool) throws {
         var renderer = renderer(.offline)
@@ -782,7 +782,7 @@ extension RichTextRendererTests {
         #expect(abs(leading.count - trailing.count) <= 1, "TextKit=\(drawsWithTextKit) 先頭=\(leading) 末尾=\(trailing)")
     }
 
-    /// TextKit 2で描くラベルは、大きくした絵文字を、UILabelで描くときと同じ大きさで、行の上端から描く。行数で切られて並ばなかった絵文字は描かない。
+    /// TextKit 2で描画するラベルは、大きくした絵文字をUILabelと同じサイズで行の上端から描画する。行数制限で切り詰められた絵文字は描画しない。
     @Test func textKitLabelDrawsOverlaidEmojiAtTheLineTopAndSkipsTruncatedOnes() throws {
         var renderer = renderer(.offline)
         renderer.textColor = .black
@@ -793,10 +793,10 @@ extension RichTextRendererTests {
         let drawnByLabel = try #require(try coloredRows(of: text))
 
         #expect(abs(overlaid.count - drawnByLabel.count) <= 1, "\(overlaid) \(drawnByLabel)")
-        // 書体のまま並べると、絵の上に書体の余白の分が空く。
+        // フォントのまま配置すると、絵文字の上にフォントの余白分が空く。
         #expect(overlaid.lowerBound < drawnByLabel.lowerBound - 8, "\(overlaid) \(drawnByLabel)")
 
-        // 色のある画素は、色の絵文字と同じ行にある文字の縁にも出るので、絵文字の高さより低いことで、絵文字を描いていないと確かめる。
+        // カラーピクセルは、カラー絵文字と同じ行にある文字の縁にも出るため、絵文字の高さより低いことで絵文字が描画されていないことを確認する。
         let truncated = try coloredRows(of: renderer.render(.plain(String(repeating: "文", count: 40) + "😀", emojis: [])), width: 200, drawsWithTextKit: true, numberOfLines: 1)
         #expect((truncated?.count ?? 0) < overlaid.count / 2, "\(String(describing: truncated))")
     }
@@ -813,7 +813,7 @@ extension RichTextRendererTests {
         return RichText(blocks: [.init(inlines: (url.map { [.link("@bob", .mention(acct: "bob", url: $0), [])] } ?? []) + [.text(rest, [])])])
     }
 
-    /// 絵文字だけの本文は、カスタム絵文字と普通の絵文字の割合に同じ倍率を掛けて描く。先頭のメンションは普通の大きさのまま描く。
+    /// 絵文字だけの本文では、カスタム絵文字と通常の絵文字の倍率に同じ拡大率を掛けて描画する。先頭のメンションは通常サイズのまま描画する。
     @Test func emojiOnlyBodyMultipliesBothEmojiScales() throws {
         let blobcat = try emoji("blobcat")
         var renderer = renderer(.offline)
@@ -856,7 +856,7 @@ extension RichTextRendererTests {
         #expect(rendered.attribute(.emojiOnlyBody, at: 0, effectiveRange: nil) == nil)
     }
 
-    /// 絵文字かどうかは、描く書体で決める。等幅の書体が持たず、絵文字の絵で描かれる文字は、コード書式でも絵文字と数える。
+    /// 絵文字かどうかは描画するフォントで判定する。等幅フォントがグリフを持たず絵文字フォントで描画される文字は、コード書式でも絵文字として扱う。
     @Test func emojiOnlyBodyJudgesCodeWithTheMonospacedFont() throws {
         var renderer = renderer(.offline)
         renderer.emojiOnly = EmojiOnlyEnlargement(scale: 2, limit: 10)

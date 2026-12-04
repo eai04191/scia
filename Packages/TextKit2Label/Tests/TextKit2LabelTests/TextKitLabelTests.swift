@@ -91,7 +91,7 @@ struct TextKitLabelTests {
         #expect(label.textKitLineCount(width: width) == metrics.lineCount)
     }
 
-    /// 選択した点の文字は、その文字を描いた枠から求める。描いている文字列は`attributedText`で読め、UILabelに渡した空白1文字は出さない。
+    /// 選択した点の文字は、その文字を描画したフレームから求める。描いている文字列は`attributedText`で読め、UILabelに渡した空白1文字は出さない。
     @Test func characterAtPointIsTheDrawnCharacter() throws {
         let label = label("あいうえお")
         label.frame = CGRect(origin: .zero, size: label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)))
@@ -118,7 +118,7 @@ struct TextKitLabelTests {
     }
 
     /// 重ねて描く字形の場所取りは、2文字以上の絵文字（サロゲートペア、結合子でつないだ絵文字）でも、行の高さに入る。
-    /// iOS 26のTextKit 2は、場所取りの後ろの幅のない文字によって、場所取りの枠を行の高さに入れない。
+    /// iOS 26のTextKit 2は、場所取りの後ろの幅のない文字によって、場所取りのフレームを行の高さに入れない。
     @Test(arguments: ["⌚", "😁", "👨‍👩‍👧"]) func overlaidGlyphPlaceholderSetsLineHeight(emoji: String) throws {
         let font = UIFont.systemFont(ofSize: 17)
         let text = NSAttributedString(string: emoji, attributes: [.font: font.withSize(50), .overlaidGlyphs: font])

@@ -38,7 +38,7 @@ struct SettingsView: View {
     @State private var appearanceGroup: AppearanceGroup.ID?
     /// 開いたときに「アカウントのプリセット」で割り当てる先にする、ログインしているアカウントのハンドル。nilなら開いているアカウント。その画面から戻ったら消す。
     @State private var presetAccount: String?
-    /// 開いたときに描き方を変えたカスタム絵文字の一覧の上に重ねておく、その絵文字の詳細。一度重ねたら、戻ってまた開いても重ねないよう、消す。
+    /// 開いたときに表示方法を変更したカスタム絵文字の一覧の上に重ねておく、その絵文字の詳細。一度重ねたら、戻ってまた開いても重ねないよう、消す。
     @State private var customEmoji: CustomEmojiID?
     /// 開いているアカウントが使っているプリセットを読み書きする設定。設定のトップの分類からは、これの値を変える（docs/preset.md）。
     let windowSettings: AppSettings
@@ -83,8 +83,8 @@ struct SettingsView: View {
         self.userDisplayLoader = userDisplayLoader
         self.navigation = navigation
         _editingSettings = State(initialValue: editing)
-        // 「プリセットを管理」から開いたプリセットを直している途中にアプリ内のSafariの高さを選びに出たときは、戻ったときもそのプリセットの画面を挟む。
-        // 挟まないと、次に画面遷移したときに直す先が開いているアカウントのプリセットに戻るため。
+        // 「プリセットを管理」から開いたプリセットを編集している途中にアプリ内のSafariの高さを選びに出たときは、戻ったときもそのプリセットの画面を挟む。
+        // 挟まないと、次に画面遷移したときに編集対象が開いているアカウントのプリセットに戻るため。
         if case .preset = editing?.target {
             _path = State(initialValue: SettingsPage.presetEditor.path + (page?.path ?? []))
         } else {
@@ -146,7 +146,7 @@ struct SettingsView: View {
             navigation.page = path.last
         }
         .onChange(of: path) {
-            // プリセットの画面から戻ったら、トップの分類はまた開いているアカウントのプリセットを直す。
+            // プリセットの画面から戻ったら、トップの分類はまた開いているアカウントのプリセットを編集対象にする。
             if !path.contains(.presetEditor) {
                 editingSettings = nil
             }
@@ -191,7 +191,7 @@ struct SettingsView: View {
         }
     }
 
-    /// 管理の画面から、プリセットの画面を開く。プリセットの画面から開いたとき（複製したとき）は、その画面を替える。
+    /// 管理の画面から、プリセットの画面を開く。プリセットの画面から開いたとき（複製したとき）は、その画面を切り替える。
     private func openPreset(_ id: PresetID) {
         editingSettings = settings.editing(id)
         if path.last != .presetEditor {
@@ -230,7 +230,7 @@ struct SettingsView: View {
         return page.categoryIcon ?? ("gearshape.fill", .systemGray)
     }
 
-    /// 値を変える画面には、サブタイトルに直しているプリセットを出す。
+    /// 値を変える画面には、サブタイトルに編集中のプリセットを出す。
     @ViewBuilder
     private func destination(_ page: SettingsPage) -> some View {
         if page.changesPresetValues {
@@ -302,7 +302,7 @@ struct SettingsView: View {
                     if case .list(let id, let title) = item {
                         tabSources.deleteList(id, title)
                     } else if item.isUserAdded {
-                        // サーバーには何も残っていないので、確かめずに並びから外す。プロフィールなどの右上のメニューの「タブから外す」と同じ。
+                        // サーバーには何も残っていないので、確認せずに並びから外す。プロフィールなどの右上のメニューの「タブから外す」と同じ。
                         // 並びの画面の書き込み（`tabLayoutBinding`）は、最初の並びに戻したときのために、使う人が足した項目を残すので通さない。
                         settings.setTabLayout(settings.tabLayout(for: account).removing(item), for: account)
                     }
@@ -342,7 +342,7 @@ struct SettingsView: View {
 }
 
 extension SettingsPage {
-    /// トップの画面の分類の行に添えるアイコン。プリセットの画面の分類の行にも同じものを添える。タブの並びはタブバーの形で替わるので、ここには持たない。
+    /// トップの画面の分類の行に添えるアイコン。プリセットの画面の分類の行にも同じものを添える。タブの並びはタブバーの形で変わるので、ここには持たない。
     var categoryIcon: (systemImage: String, color: UIColor)? {
         switch self {
         case .account: ("person.crop.circle.fill", .systemBlue)
@@ -362,7 +362,7 @@ extension SettingsPage {
 struct SettingsTabSourceActions {
     /// 名前を入れるアラートを出して作る。
     let createList: @MainActor () -> Void
-    /// 確かめてから消す。
+    /// 確認してから消す。
     let deleteList: @MainActor (_ id: String, _ title: String) -> Void
 }
 
@@ -382,7 +382,7 @@ extension UIViewController {
     ///   - page: 設定のトップの画面から重ねて開いておく画面。
     ///   - appearanceGroup: `page`が「外観」の「投稿」か「外観」の「通知」のとき、その上に重ねておくグループの画面。
     ///   - presetAccount: `page`が「アカウントのプリセット」のとき、割り当てる先にするログインしているアカウント。nilなら開いているアカウント。
-    ///   - customEmoji: `page`が描き方を変えたカスタム絵文字の一覧のとき、その上に重ねておく絵文字の詳細。
+    ///   - customEmoji: `page`が表示方法を変更したカスタム絵文字の一覧のとき、その上に重ねておく絵文字の詳細。
     ///   - onShownChange: 設定の画面が出たときにtrue、消えたときにfalseで呼ぶ。
     func presentSettings(windowSettings: AppSettings, instance: URL, account: String, diagnostics: ConnectionDiagnostics, tabIcons: ProfileTabIcons, tabSources: SettingsTabSourceActions, tabBarShape: TabBarShapeModel, accountScreen: AccountScreenContext, signedInAccounts: SignedInAccountsContext?, openInAppBrowserHeight: @escaping @MainActor (AppSettings) -> Void, openProfile: @escaping @MainActor (_ acct: String) -> Void, openUserDisplay: @escaping @MainActor (String, @escaping @MainActor () -> Bool) -> Void, userDisplayLoader: UserDisplayLoader, opening page: SettingsPage? = nil, appearanceGroup: AppearanceGroup.ID? = nil, presetAccount: String? = nil, customEmoji: CustomEmojiID? = nil, editing: AppSettings? = nil, onShownChange: @escaping (Bool) -> Void) {
         let navigation = SettingsNavigationState()
@@ -392,7 +392,7 @@ extension UIViewController {
 
     /// メニューの「カスタマイズ」から、その並びの設定の画面を、設定のトップの画面に重ねて開く。決まりはdocs/menus.mdの「並びの設定」にある。
     /// `scia://settings/<画面>`と同じ入り口を通し、この画面を出しているウィンドウのセッションで開く。
-    /// Macでメディアを別のウインドウに開いたビューアは、ウィンドウにセッションを持たない（`MediaWindowSceneDelegate`）ため、選択しても開かずにerrorのログだけ残す。
+    /// Macでメディアを別のウィンドウに開いたビューアは、ウィンドウにセッションを持たない（`MediaWindowSceneDelegate`）ため、選択しても開かずにerrorのログだけ残す。
     /// Macでしか起きず、別のウィンドウのセッションへ届ける経路を足す手間に見合わないため、扱わない。
     func openMenuSettings(_ page: SettingsPage) {
         guard let delegate = viewIfLoaded?.window?.windowScene?.delegate as? SceneDelegate else {
@@ -474,7 +474,7 @@ private final class SettingsHostingController: UIHostingController<SettingsView>
         overlay?.update()
     }
 
-    /// 大きなタイトルの伸び縮みや、中の画面への移動でナビゲーションバーの高さが変わったら、列をそのすぐ下へ置き直す。
+    /// 大きなタイトルの伸縮や、下層画面への遷移でナビゲーションバーの高さが変わったら、列をそのすぐ下へ置き直す。
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         guard isShown, !isBeingDismissed else { return }
@@ -507,7 +507,7 @@ private final class SettingsHostingController: UIHostingController<SettingsView>
 
 extension SettingsHostingController: UIAdaptivePresentationControllerDelegate {
     /// トップの画面では、本文から下へスワイプしても閉じる。閉じるために、画面の上まで指を伸ばさなくて済むようにするため。
-    /// 中の画面では、ナビゲーションバーから下へスワイプしたときだけ閉じる。一覧を上へ戻すスクロールの勢いで閉じてしまうため。
+    /// 下層の画面では、ナビゲーションバーから下へスワイプしたときだけ閉じる。一覧を上へ戻すスクロールの勢いで閉じてしまうため。
     /// スクロールビューのない画面（読み込み中や空の表示）でも同じにするため、指を置いた位置で見分ける。
     func presentationControllerShouldDismiss(_ presentationController: UIPresentationController) -> Bool {
         if navigation.isAtRoot { return true }

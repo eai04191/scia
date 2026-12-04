@@ -60,7 +60,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
     public private(set) var maxMediaAttachments = InstanceConfiguration.beforeLoading.maxMediaAttachments
     /// 代替テキストの文字数の上限。
     public private(set) var mediaDescriptionLimit = InstanceConfiguration.beforeLoading.mediaDescriptionLimit
-    /// サーバーが受け付けるメディアの大きさの上限。読めるまでは分からないものとして、縮めない。
+    /// サーバーが受け付けるメディアの大きさの上限。読めるまでは分からないものとして、縮小しない。
     @ObservationIgnored private var mediaLimits = InstanceConfiguration.beforeLoading.mediaLimits
     /// サーバーが受け付けると返した形式。返さないサーバーではnil。
     @ObservationIgnored private var supportedMediaTypes: [String]?
@@ -180,7 +180,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
     public var writingAccountID: String { writingAccount.id }
     /// 書いているアカウントの、そのサーバーでの自分のアカウントのID。
     public var myAccountID: String { writingAccount.myAccountID }
-    /// 投稿するアカウントを替えたあと、新しいサーバーの上限を読むまで、アップロードし直すのを待っている添付。上限に合わせて縮め直すため。
+    /// 投稿するアカウントを替えたあと、新しいサーバーの上限を読むまで、アップロードし直すのを待っている添付。上限に合わせて縮小し直すため。
     @ObservationIgnored private var awaitingReupload: Set<DraftAttachment.ID> = []
     /// 投稿するアカウントを替えた回数。替える前に始めたアップロードが、前のサーバーの結果を書き戻さないようにする。
     @ObservationIgnored private var accountGeneration = 0
@@ -189,7 +189,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
     /// 予約の日時を区切る暦。テストでは決まったタイムゾーンの暦に差し替える。
     @ObservationIgnored public var calendar = Calendar.autoupdatingCurrent
     private var media: ComposeMediaService<Thumbnail> { writingAccount.media }
-    /// 下書きの送信とアップロードの持ち主。ウィンドウの持ち主の子で、ウィンドウを閉じると、送っている途中のものも止める。
+    /// 下書きの送信とアップロードの所有者。ウィンドウの所有者の子で、ウィンドウを閉じると、送信中のものも止める。
     @ObservationIgnored public let tasks: TaskScope
     @ObservationIgnored private let backgroundTime: @MainActor (String) -> @MainActor () -> Void
     @ObservationIgnored private var uploadTasks: [DraftAttachment.ID: Task<Void, Never>] = [:]
@@ -198,7 +198,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
     private var releaseTasks: [DraftAttachment.ID: Task<Void, Never>] = [:] {
         didSet { settleMediaWait() }
     }
-    /// 書いているアカウントのサーバーで、削除して再投稿する元の投稿を消す口。
+    /// 書いているアカウントのサーバーで、削除して再投稿する元の投稿を削除するサービス。
     private var redraftService: ComposeRedraftService { writingAccount.redraft }
     /// 送っている間に、再投稿している元の投稿を「削除」で消した。送るのをやめられるところでやめ、送り終えたら空に戻す。
     @ObservationIgnored private var stopsRedraftingAfterSubmit = false
@@ -1244,7 +1244,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
         applyLimits(.beforeLoading)
     }
 
-    /// 新しいサーバーの上限で縮め直してアップロードし直すまで待たせる。前のサーバーへのアップロードは止めずに、送る前と応答を受けたところで抜けさせる（`upload`）。
+    /// 新しいサーバーの上限で縮小し直してアップロードし直すまで待たせる。前のサーバーへのアップロードは止めずに、送る前と応答を受けたところで抜けさせる（`upload`）。
     /// 止めると、読み込んでいる途中のファイルや書き出している途中の動画を、止めた処理が消し、同じ読み込みや書き出し先を使う再送まで失敗するため。
     private func prepareReupload(_ id: DraftAttachment.ID) {
         descriptionTasks.removeValue(forKey: id)?.cancel()
@@ -1542,15 +1542,15 @@ public struct LocalMedia<Thumbnail> {
     public var failure: (any Error)?
     /// 代替テキストを送れなかった理由。送れないと`needsDescriptionUpdate`のまま止まるため、再送する操作と表示に使う。
     public var descriptionFailure: (any Error)?
-    /// 送っている間の進み具合。0から1。
+    /// 送信中の進捗。0から1。
     public var progress: Double = 0
-    /// 端末で書き出している間と書き出したあとの進み具合。0から1。書き出さないならnil。
+    /// 端末での書き出し中と書き出し後の進捗。0から1。書き出さないならnil。
     public var exportProgress: Double?
-    /// 送るファイル。縮めるために作り直したら、そのファイル。作り直さないなら読み込んだファイル。決める前はnil。
+    /// 送るファイル。縮小するために作り直したら、そのファイル。作り直さないなら読み込んだファイル。決める前はnil。
     public var sending: LocalMediaFile?
-    /// サーバーの上限のために縮めたときの前と後。
+    /// サーバーの上限のために縮小したときの前と後。
     public var reduction: MediaReduction?
-    /// 送るファイルを、縮めるために作り直した。位置情報だけを除いて書き直したときは、元と同じ中身なのでfalse。切り抜いたときはtrue。
+    /// 送るファイルを、縮小するために作り直した。位置情報だけを除いて作り直したときは、元と同じ中身なのでfalse。切り抜いたときはtrue。
     public var sendingIsReencoded = false
     /// 送る前に切り抜く範囲。`file`は元のまま残し、送るファイルを作るときに当てる。切り抜かないならnil。
     public var crop: ImageCrop?
@@ -1613,13 +1613,13 @@ public enum ComposeAttachmentStatus: Equatable {
     case descriptionFailed
 }
 
-/// 送る前に縮める大きさ（設定）と、作り直すときの好みの値（チューニング）。
+/// 送信前に縮小するサイズ（設定）と、再エンコード時の調整値（チューニング）。
 public struct MediaPreparationSettings: Sendable {
     public var imageSize: ImageUploadSize
     public var videoSize: VideoUploadSize
     public var imageQuality: Double
     public var videoQuality: VideoPlan.Quality
-    /// 書き出してから送るとき、進み具合の円のうち書き出しに割り振る割合。
+    /// 書き出してから送信するとき、進捗の円のうち書き出しに割り振る割合。
     public var exportProgressShare: Double
 
     public init(imageSize: ImageUploadSize, videoSize: VideoUploadSize, imageQuality: Double, videoQuality: VideoPlan.Quality, exportProgressShare: Double) {
@@ -1630,7 +1630,7 @@ public struct MediaPreparationSettings: Sendable {
         self.exportProgressShare = exportProgressShare
     }
 
-    /// 設定の「送る前に縮める」と、チューニングの好みの値から作る。
+    /// 設定の送信前縮小設定と、チューニングの値から作る。
     @MainActor
     public init(settings: AppSettings, tuning: TuningStore) {
         self.init(
@@ -1642,7 +1642,7 @@ public struct MediaPreparationSettings: Sendable {
         )
     }
 
-    /// 設定では縮めない。サーバーの上限を超えるものだけを縮める。メディアを添付しない画面とテストで使う。
+    /// 設定では縮小しない。サーバーの上限を超えるものだけを縮小する。メディアを添付しない画面とテストで使う。
     public static let keepsOriginal = MediaPreparationSettings(
         imageSize: .original,
         videoSize: .original,
@@ -1659,9 +1659,9 @@ public struct ComposeMediaService<Thumbnail> {
     /// サーバーのIDと代替テキストを受け取り、`PUT /api/v1/media/:id`で送る。
     public var updateDescription: (String, String) async throws -> MediaAttachment
     public var makeThumbnail: (LocalMediaFile) async -> Thumbnail?
-    /// 接続しているサーバーの今の版が処理できないと分かっている、画像の形式のMIMEタイプ。
+    /// 接続しているサーバーの現在のバージョンが処理できないと分かっている、画像形式のMIMEタイプ。
     public var unprocessableImageTypes: @MainActor () -> Set<String>
-    /// 画像の形式を、接続しているサーバーの今の版では処理できないと記録する。
+    /// 画像の形式を、接続しているサーバーの現在のバージョンでは処理できないと記録する。
     public var recordUnprocessableImageType: @MainActor (String) -> Void
     public var preparation: @MainActor () -> MediaPreparationSettings
 
@@ -1683,11 +1683,11 @@ public struct ComposeMediaService<Thumbnail> {
         self.preparation = preparation
     }
 
-    /// `client`で送る口を組む。書いている間にログインし直しても新しいトークンで送れるよう、送るたびに`client`を呼ぶ。
+    /// `client`で送信するサービスを組む。書いている間にログインし直しても新しいトークンで送れるよう、送るたびに`client`を呼ぶ。
     /// - Parameters:
-    ///   - formats: 処理できなかった画像の形式を、サーバーの版ごとに記録する先。今のアカウントなら`AccountSession.composeMediaService`が渡す。
+    ///   - formats: 処理できなかった画像の形式を、サーバーのバージョンごとに記録する先。今のアカウントなら`AccountSession.composeMediaService`が渡す。
     ///     nilなら記録せず、処理できなかったときにJPEGで再送するのを、送るたびに行う。
-    ///   - serverVersion: 接続しているサーバーの版。読めていなければnilを返し、版の分からないサーバーとして記録する。
+    ///   - serverVersion: 接続しているサーバーのバージョン。読めていなければnilを返し、バージョンの分からないサーバーとして記録する。
     public init(
         client: @escaping @MainActor @Sendable () -> MastodonClient,
         settings: AppSettings,
@@ -1904,7 +1904,7 @@ extension ComposeModel {
         attachments.insert(attachment, at: min(max(index, 0), attachments.count))
     }
 
-    /// 書き出しと送信の進み具合を1つにまとめた値。0から1。どちらもしていなければnil。
+    /// 書き出しと送信の進捗を1つにまとめた値。0から1。どちらもしていなければnil。
     /// 書き出すときは、円の前半を書き出し、後半を送信に割り振る。段階ごとに円を出し直すと、満ちた円がまた0から始まって見えるため。
     public func attachmentProgress(of id: DraftAttachment.ID) -> Double? {
         guard let status = attachmentStatus(of: id), status == .exporting || status == .uploading, let local = localMedia[id] else { return nil }
@@ -2027,12 +2027,12 @@ extension ComposeModel {
                 // 切り抜き直して止めたアップロードには、止める前に届いたエラーがそのまま返る。再送すると元のファイルを消すので、先に止まったかを確かめる。
                 try Task.checkCancellation()
                 // 対応形式として返しているのに処理できないサーバーがある。
-                // 同じ写真のJPEGで1回だけ再送し、このサーバーのこの版ではその形式を送らないと記録する。
+                // 同じ写真のJPEGで1回だけ再送し、このサーバーのこのバージョンではその形式を送らないと記録する。
                 logger.info("attachment format unprocessable, resending as jpeg mime=\(sending.mimeType, privacy: .public) reencoded=\(sending != file, privacy: .public)")
                 media.recordUnprocessableImageType(sending.mimeType)
                 let replacement: LocalMediaFile
                 if localMedia[id]?.sendingIsReencoded == true {
-                    // 縮めるために作り直したファイルなら、元から作り直す。JPEGに決めて作り直す。
+                    // 縮小するために作り直したファイルなら、元から作り直す。JPEGに決めて作り直す。
                     try? FileManager.default.removeItem(at: sending.url)
                     localMedia[id]?.sending = nil
                     replacement = try await prepare(file, of: id, forcingJPEG: true)
@@ -2087,7 +2087,7 @@ extension ComposeModel {
         }
     }
 
-    /// 送った割合を進み具合にする。URLSessionは細かく知らせてくるので、表示の変わらない差では再描画しない。
+    /// 送った割合を進捗にする。URLSessionは細かく知らせてくるので、表示の変わらない差では再描画しない。
     /// コールバックはメインスレッドへ順に回すとは限らないので、戻る向きには動かさない。
     private func setProgress(_ fraction: Double, of id: DraftAttachment.ID) {
         guard let current = localMedia[id]?.progress, fraction - current >= 0.01 || (fraction >= 1 && current < 1) else { return }
@@ -2096,7 +2096,7 @@ extension ComposeModel {
 
     /// 送るファイルを決める。設定で選んだ大きさとサーバーの上限に収まれば、読み込んだファイルのまま送る。位置情報があれば、それだけを除いたファイルにする。
     /// 収まらなければ作り直し、サーバーの上限のために設定より小さくしたら知らせる。再送するときは、前に決めたファイルを使う。
-    /// - Parameter forcingJPEG: JPEGで再送するので、縮めて作り直すときもHEICなどにしない。記録したのは処理できなかった形式（HEIFなど）だけで、
+    /// - Parameter forcingJPEG: JPEGで再送するので、縮小して作り直すときもHEICなどにしない。記録したのは処理できなかった形式（HEIFなど）だけで、
     ///   HEICは記録していないことがあり、同じサーバーがHEICも処理できないことが多いため。
     /// - Parameter audio: 動画をGIFとして送るかと、切り替えた回数。
     private func prepare(_ file: LocalMediaFile, of id: DraftAttachment.ID, audio: AudioChoice = AudioChoice(), forcingJPEG: Bool = false) async throws -> LocalMediaFile {
@@ -2109,7 +2109,7 @@ extension ComposeModel {
         case .image:
             guard let originalSize = ImageReencoder.size(of: file.url) else { throw MediaReencodingError.imageFailed }
             let crop = localMedia[id]?.crop
-            // 切り抜くなら、切り抜いた大きさに設定とサーバーの上限を当てはめ、縮めるのと1回で作り直す。
+            // 切り抜くなら、切り抜いた大きさに設定とサーバーの上限を当てはめ、縮小と1回で作り直す。
             let size = crop?.outputSize(of: originalSize) ?? originalSize
             let plan = try ImagePlan.make(
                 size: size, byteCount: byteCount, mimeType: file.mimeType, setting: settings.imageSize, limits: mediaLimits,
@@ -2152,7 +2152,7 @@ extension ComposeModel {
     }
 
     /// 動画を、設定で選んだ大きさとサーバーの上限に収まるよう書き出す。収まっていれば、位置情報があるときだけ除いて書き直す。どちらもしなければnil。
-    /// - Returns: 書き出したか書き直したファイルと、縮めるために書き出したか。
+    /// - Returns: 書き出したか書き直したファイルと、縮小するために書き出したか。
     private func prepareVideo(
         _ file: LocalMediaFile,
         of id: DraftAttachment.ID,
@@ -2210,7 +2210,7 @@ extension ComposeModel {
         return file.url.deletingLastPathComponent().appending(fileName: SafeFileName(prefix + file.url.lastPathComponent))
     }
 
-    /// 書き出した割合を進み具合にする。送った割合と同じく、表示の変わらない差では再描画せず、戻る向きには動かさない。
+    /// 書き出した割合を進捗にする。送った割合と同じく、表示の変わらない差では再描画せず、戻る向きには動かさない。
     private func setExportProgress(_ fraction: Double, of id: DraftAttachment.ID) {
         guard let current = localMedia[id]?.exportProgress, fraction - current >= 0.01 || (fraction >= 1 && current < 1) else { return }
         localMedia[id]?.exportProgress = fraction

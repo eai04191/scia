@@ -1,6 +1,6 @@
 public import Foundation
 
-/// 操作の前に使う人に確かめる中身。題、説明、ボタンを持ち、描く側がアラートやアクションシートにする。
+/// 操作の前に使う人に確認する内容。タイトル、説明、ボタンを持ち、描画側がアラートやアクションシートにする。
 /// `Choice`は、選択されたボタンが選んだもの。キャンセルのボタンは、閉じたときに片付けるものがなければ選ばない。
 public struct Confirmation<Choice: Hashable & Sendable>: Equatable, Sendable {
     public enum Role: Sendable {
@@ -38,7 +38,7 @@ public struct Confirmation<Choice: Hashable & Sendable>: Equatable, Sendable {
     }
 }
 
-/// 確かめるボタンが1つだけの確認で、選択されたことを表す。
+/// 確認ボタンが1つだけの確認アラートで、選択されたことを表す。
 public enum Proceed: Hashable, Sendable {
     case proceed
 }
@@ -57,21 +57,21 @@ public struct RefusalText: Equatable, Sendable {
 /// 書きかけの投稿欄で、新しく始める操作。決め方は`Confirmation.starting(_:draft:now:)`にある。
 public enum ComposeStart: Sendable {
     /// 返信先を付けて書く。
-    /// - Parameter switchesAccount: 投稿するアカウントを替えて始める（「別のアカウントで」）。
+    /// - Parameter switchesAccount: 投稿するアカウントを切り替えて始める（「別のアカウントで」）。
     case reply(switchesAccount: Bool)
     /// 引用元を付けて書く。
     case quote(switchesAccount: Bool)
-    /// ほかのアカウントに替えて、メンションを入れて書く。今のアカウントのメンションは、本文に足すだけなので、ここを通さない。
+    /// ほかのアカウントに切り替えて、メンションを入れて書く。今のアカウントのメンションは、本文に足すだけなので、ここを通さない。
     case mention
     /// 自分の投稿を編集する。
-    /// - Parameter actor: ほかのアカウントとして編集するときの、そのアカウントの`@username`。見出しの初めに「〜で」と入れる。
+    /// - Parameter actor: ほかのアカウントとして編集するときの、そのアカウントの`@username`。タイトルの先頭に「〜で」と入れる。
     case edit(Status, actor: String?)
     /// 自分の投稿を削除して再投稿する。
     case redraft(Status, actor: String?)
     /// 予約した投稿を再投稿する。
     case rewrite
 
-    /// 投稿するアカウントを替えて始める。
+    /// 投稿するアカウントを切り替えて始める。
     var switchesAccount: Bool {
         switch self {
         case .reply(let switchesAccount), .quote(let switchesAccount): switchesAccount
@@ -80,7 +80,7 @@ public enum ComposeStart: Sendable {
         }
     }
 
-    /// 「返信」「引用」のような、確かめる見出しに書く操作の名前。
+    /// 「返信」「引用」のような、確認アラートのタイトルに書く操作の名前。
     var name: String {
         switch self {
         case .reply: "返信"
@@ -137,7 +137,7 @@ extension Confirmation where Choice == Proceed {
     /// フォローを外す、リクエストを取り消す、ブロックは、誤って選択したときに備えて確かめる。フォローとミュートなどは確かめない（nil）。
     /// ユーザーのメニューとプロフィールのフォローのボタンで同じ文言を使う。
     /// - Parameter endorsed: 相手を自分のプロフィールで紹介している。サーバーはフォローを外すと紹介も消すので、フォローを外すときに添える。
-    /// - Parameter actor: 「別のアカウントで」で、ほかのアカウントとして行うときの、そのアカウントの名前（`@username`）。見出しの初めに「@usernameで」と入れる。
+    /// - Parameter actor: 「別のアカウントで」で、ほかのアカウントとして行うときの、そのアカウントの名前（`@username`）。タイトルの先頭に「@usernameで」と入れる。
     public static func relationChange(_ change: UserRelationChange, acct: String, endorsed: Bool = false, actor: String? = nil) -> Confirmation? {
         let by = actor.map { "\($0)で" } ?? ""
         return switch change {
@@ -183,7 +183,7 @@ extension Confirmation where Choice == Proceed {
         deleting(actor: nil)
     }
 
-    /// - Parameter actor: ほかのアカウントとして削除するときの、そのアカウントの`@username`。見出しの初めに「〜で」と入れる。
+    /// - Parameter actor: ほかのアカウントとして削除するときの、そのアカウントの`@username`。タイトルの先頭に「〜で」と入れる。
     public static func deleting(actor: String?) -> Confirmation {
         .destructive(title: "\(actor.map { "\($0)で" } ?? "")投稿を削除しますか？", message: "この操作は取り消せません。", action: "削除")
     }
@@ -228,7 +228,7 @@ extension Confirmation where Choice == Proceed {
     }
 
     /// 返信、引用、メンションを始める前に、いましていることをやめてよいか確かめる。やめなくてよければ確かめない（nil）。
-    /// 予約の再投稿は、同じアカウントのままなら返信先や引用元を付け替えて続けられるので、投稿するアカウントを替えるときだけ確かめる。
+    /// 予約の再投稿は、同じアカウントのままなら返信先や引用元を付け替えて続けられるので、投稿するアカウントを切り替えるときだけ確認する。
     /// 予約は書いたアカウントのサーバーにあり、ほかのアカウントでは再投稿できないため。
     @MainActor
     private static func leaving<Thumbnail>(for start: ComposeStart, draft: ComposeModel<Thumbnail>) -> Confirmation? {
@@ -259,7 +259,7 @@ extension Confirmation where Choice == Proceed {
     }
 
     /// ＋の「下書きを捨てる」で、捨てると失われる書いたものがあれば確かめる。なければ確かめない（nil）。
-    /// 編集や再投稿の途中なら、それをやめることを題とボタンにする。
+    /// 編集や再投稿の途中なら、それをやめることをタイトルとボタンにする。
     @MainActor
     public static func discardingDraft<Thumbnail>(draft: ComposeModel<Thumbnail>) -> Confirmation? {
         guard draft.hasWrittenContent else { return nil }
@@ -275,9 +275,9 @@ extension Confirmation where Choice == Proceed {
         return .destructive(title: "下書きを破棄しますか？", message: discardedDraftMessage(draft), action: "破棄")
     }
 
-    /// 送ると元の投稿を削除することを、書きかけの下書きがあれば捨ててよいかも、確かめてから削除して再投稿し始める。
+    /// 送ると元の投稿を削除することと、書きかけの下書きがあれば破棄してよいかを確認してから、削除して再投稿し始める。
     /// 投票の票は投票の付いた投稿でだけ、固定が外れることはプロフィールに固定している投稿でだけ書く。
-    /// - Parameter actor: ほかのアカウントとして再投稿するときの、そのアカウントの`@username`。見出しの初めに「〜で」と入れる。
+    /// - Parameter actor: ほかのアカウントとして再投稿するときの、そのアカウントの`@username`。タイトルの先頭に「〜で」と入れる。
     @MainActor
     private static func redrafting<Thumbnail>(_ status: Status, draft: ComposeModel<Thumbnail>, actor: String?) -> Confirmation {
         let discards = draft.hasWrittenContent
@@ -316,10 +316,10 @@ extension Confirmation where Choice == Proceed {
         return .destructive(title: "下書きを破棄して再投稿しますか？", message: discardedDraftMessage(draft), action: "破棄して再投稿")
     }
 
-    /// 書きかけの下書きがあれば捨ててよいかを、投票の付いた投稿なら締め切りがずれることを、確かめてから編集を始める。
+    /// 書きかけの下書きがあれば破棄してよいかと、投票の付いた投稿なら締め切りがずれることを確認してから編集を始める。
     /// 投票の締め切りが近くて編集できなければ、そのことを知らせる。
     /// 選択されたあとも、聞いている間に締め切りが近づいていないかを`Status.canBeEdited(now:)`で確かめ直し、近づいていれば`RefusalText.cannotEdit`を知らせる。
-    /// - Parameter actor: ほかのアカウントとして編集するときの、そのアカウントの`@username`。見出しの初めに「〜で」と入れる。
+    /// - Parameter actor: ほかのアカウントとして編集するときの、そのアカウントの`@username`。タイトルの先頭に「〜で」と入れる。
     @MainActor
     private static func editing<Thumbnail>(_ status: Status, draft: ComposeModel<Thumbnail>, now: Date, actor: String?) -> ConfirmationDecision<Proceed> {
         if let obstacle = status.editObstacle(now: now) { return .refuse(.cannotEdit(obstacle)) }
@@ -432,7 +432,7 @@ extension RefusalText {
         }
     }
 
-    /// 共有されたメディアを添付できなかったときの題。
+    /// 共有されたメディアを添付できなかったときのタイトル。
     static let sharedMediaFailureTitle = "共有されたメディアを添付できませんでした"
 
     /// 共有拡張が受け取ったファイルが、もう消えていたとき。同じURLを開き直したときなど。

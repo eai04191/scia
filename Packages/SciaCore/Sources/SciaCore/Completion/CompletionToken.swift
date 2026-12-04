@@ -128,7 +128,7 @@ public enum CompletionTokenizer {
     }
 
     /// 絵文字のパレットの削除キーで消す範囲。カーソルの直前が`:shortcode:`（パレットが足した後ろの空白を含む）なら、まとめて消す。
-    /// 1文字ずつ消すと、絵文字1つに何度も押すことになるため。それ以外と、範囲を選んでいるときはnilを返し、ふつうに1文字消す。
+    /// 1文字ずつ消すと、絵文字1つに対して何度も操作が必要になるため。それ以外と、範囲を選んでいるときはnilを返し、ふつうに1文字消す。
     public static func emojiDeletionRange(before selection: Range<Int>, in text: String) -> Range<Int>? {
         guard selection.isEmpty else { return nil }
         let utf16 = Array(text.utf16)
@@ -205,7 +205,7 @@ public enum CompletionTokenizer {
     }
 
     /// 絵文字。ショートコードの文字（`:blob`）か、Unicodeの絵文字の短縮名の`+1`・`-1`・`t-rex`の形（`:+1`）か、日本語の語（`:ねこ`）。
-    /// 語の頭の符号は数字が続いたときだけ認める。`:-)`や`:-D`のような顔文字を打つ途中で候補を出さないため。語の途中の`-`は、短縮名のために認める。
+    /// 語の先頭の符号は数字が続いたときだけ認める。`:-)`や`:-D`のような顔文字を打つ途中で候補を出さないため。語の途中の`-`は、短縮名のために認める。
     /// ショートコードは、カーソルの後ろに続く文字と閉じの`:`まで語に含める。日本語の語は、ハッシュタグと同じく文が続くので、カーソルまでにする。
     /// 全角の`：`は、日本語のキーボードで打てる`:`。日本語の文でもふつうに使うので、記号だけでは語にしない。
     private static func emojiToken(triggerAt trigger: Int, cursor: Int, in characters: IndexedCharacters, minimumQueryLength: Int) -> CompletionToken? {
@@ -230,7 +230,7 @@ public enum CompletionTokenizer {
         )
     }
 
-    /// `blob`、`+1`、`-1`、`t-rex`。頭の符号のあとは数字で始まる。
+    /// `blob`、`+1`、`-1`、`t-rex`。先頭の符号のあとは数字で始まる。
     private static func isShortcodeQuery(_ typed: String) -> Bool {
         let isQueryCharacter = { (character: Character) in isShortcodeCharacter(character) || character == "-" }
         guard let first = typed.first, first == "+" || first == "-" else { return typed.allSatisfy(isQueryCharacter) }

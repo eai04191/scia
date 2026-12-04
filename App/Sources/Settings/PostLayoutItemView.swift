@@ -13,7 +13,7 @@ struct PostLayoutItemView: View {
     let onChange: (PostLayoutTree) -> Void
     /// 余白のボックスの図で選んでいる辺。
     @State private var paddingSide = PaddingBoxEditor.Side.top
-    /// コンテナの揃え方と間隔のうち、見本に塗っているハイライト。nilなら、余白の帯を塗る。
+    /// コンテナの揃え方と間隔のうち、見本に表示しているハイライト。nilなら、余白のハイライトを表示する。
     @State private var layoutMark: AppearanceLayoutMark?
 
     var body: some View {
@@ -56,7 +56,7 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
     @Binding var layoutMark: AppearanceLayoutMark?
 
     /// ステッパーとドラッグで選べる範囲。行の幅と間隔に収まる長さと、ほかの子と比べるのに足りる優先度にする。余白は間隔と同じ範囲にする。
-    /// 数字を打てば、範囲の外の値も入れられる（`lengthInputRange`、`countInputRange`）。保存した値は範囲を確かめずに読み、描くときに収めるため（docs/settings-storage.md）。
+    /// 数値入力を使えば、範囲外の値も入力できる（`lengthInputRange`、`countInputRange`）。保存した値は範囲チェックせずに読み込み、描画時に範囲内に収めるため（docs/settings-storage.md）。
     private static var lengthRange: ClosedRange<Double> { 0...400 }
     private static var spacingRange: ClosedRange<Double> { 0...100 }
     private static var priorityRange: ClosedRange<Int> { -10...10 }
@@ -65,7 +65,7 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
     private static var characterRange: ClosedRange<Int> { 0...1000 }
     private static var lengthInputRange: ClosedRange<Double> { 0...Double.greatestFiniteMagnitude }
 
-    /// 打てる数の範囲。下は`range`の下と同じにし、上は保存の形（Protocol Buffersのint32）に書けるところまでにする。
+    /// 入力可能な数値の範囲。下限は`range`の下限と同じにし、上限は保存形式（Protocol Buffersのint32）で表現できる最大値にする。
     private static func countInputRange(_ range: ClosedRange<Int>) -> ClosedRange<Double> {
         Double(range.lowerBound)...Double(Int32.max)
     }
@@ -82,7 +82,7 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
         }
     }
 
-    /// 揃え方、間隔、余白のほかの値。変わったら、見本の揃え方と間隔の帯をやめる（ほかの項目を触った）。
+    /// 揃え方、間隔、余白以外の値。変化したら、見本での揃え方と間隔のハイライト表示を解除する（ほかの項目を操作したため）。
     private static func bandResetTrigger(_ item: PostLayoutTree.Item) -> PostLayoutTree.Item {
         var item = item
         item.box?.alignment = .start
@@ -306,7 +306,7 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
         }
     }
 
-    /// 間隔（なし、段、固定値）を選ぶ。メニューを開くか名前を選択したときに、見本でその間隔（`mark`）を塗る。
+    /// 間隔（なし、段階、固定値）を選ぶ。メニューを開くか名前を選択したときに、見本でその間隔（`mark`）をハイライト表示する。
     @ViewBuilder
     private func spacingPicker(_ title: String, value: PostLayout.Spacing, mark: AppearanceLayoutMark, field: LayoutValueField, set: @escaping (PostLayout.Spacing) -> Void) -> some View {
         let selection = Binding {
@@ -640,7 +640,7 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
     }
 
 
-    /// 長さの値の行。「外観」の「投稿」と同じく、数字を直接打つ欄と＋−で変える。
+    /// 長さの値の行。「外観」の「投稿」と同じく、数値を直接入力するフィールドとステッパーで変更する。
     private func numberRow(_ title: String, value: Double, range: ClosedRange<Double>, field: LayoutValueField, set: @escaping (Double) -> Void) -> some View {
         HStack {
             ScrubArea(range: range.including(value), value: { value }, set: set) {
@@ -658,7 +658,7 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
         .modifier(followable(field))
     }
 
-    /// 数の値の行。打った数は整数に丸める。
+    /// 数の値の行。入力された数値は整数に丸める。
     private func countRow(_ title: String, value: Int, range: ClosedRange<Int>, inputRange: ClosedRange<Double>? = nil, field: LayoutValueField, set: @escaping (Int) -> Void) -> some View {
         HStack {
             ScrubArea(range: (Double(range.lowerBound)...Double(range.upperBound)).including(Double(value)), value: { Double(value) }, set: { set(Int($0.rounded())) }) {
@@ -680,7 +680,7 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
     }
 }
 
-/// コンテナの画面の、見本にハイライトを塗る選択肢の行（揃え方と間隔）。メニューを開くか名前を選択すると、見本でそのハイライトを塗る。名前をもう一度選択するとやめる。
+/// コンテナの画面の、見本にハイライトを表示する選択肢の行（揃え方と間隔）。メニューを開くか名前を選択すると、見本でそのハイライトを表示する。名前をもう一度選択すると解除する。
 private struct LayoutMarkChoiceRow<Value: Hashable>: View {
     let title: String
     @Binding var selection: Value
@@ -735,7 +735,7 @@ struct LayoutValueFollowMenu<Part: LayoutPart>: ViewModifier {
     }
 }
 
-/// `trigger`が変わったら、見本に塗っている揃え方と間隔の帯をやめる。余白の帯は、余白のボックスの図が出し入れする。
+/// `trigger`が変化したら、見本に表示している揃え方と間隔のハイライトを解除する。余白のハイライトは、余白のボックス図側で切り替える。
 private struct LayoutBandReset<Trigger: Equatable>: View {
     let trigger: Trigger
     @Environment(\.appearanceEditing) private var appearanceEditing
@@ -750,7 +750,7 @@ private struct LayoutBandReset<Trigger: Equatable>: View {
 
 /// アイテムの画面の、見本の下のリスト。外観の項目とレイアウトの項目を並べ、開いているグループからプレビューを決める。決まりはdocs/appearance.mdの「アイテムの画面」にある。
 /// 両方あるときは、チューニングで選んだ形（開閉か、セグメンテッドコントロール）で分ける。開いたもの、選んだものは保存せず、開いた場所から決める。
-/// 見本の入れ物（`AppearancePreviewPaneController`）の中に置くので、開閉の状態はこの中に持つ。外に持つと、開閉の動きがこの中の`Form`に届かないため。
+/// 見本のコンテナ（`AppearancePreviewPaneController`）の中に置くため、開閉の状態はこの中に持つ。外に持つと、開閉のアニメーションがこの中の`Form`に届かないため。
 struct LayoutItemPaneList<Appearance: View, Layout: View>: View {
     let panes: LayoutItemPanes
     let style: LayoutItemPaneStyle
@@ -803,7 +803,7 @@ struct LayoutItemPaneList<Appearance: View, Layout: View>: View {
         .environment(\.appearanceEditing, editing)
     }
 
-    /// 開閉か選んだものを変え、プレビューが変わるなら、リストと同じときに見本を動かし始める。`onChange`を待つと、見本がリストより遅れて動き出したため。
+    /// 開閉か選んだものを変え、プレビューが変わるなら、リストと同じタイミングで見本を動かし始める。`onChange`を待つと、見本がリストより遅れて動き出したため。
     private func change(_ mutate: () -> Void) {
         let before = previewPane
         // プレビューを切り替える動き（`AppearancePreviewPaneController`）と同じ長さで開閉する。
@@ -896,7 +896,7 @@ struct AppearanceItemPane<Appearance: View, Layout: View>: UIViewControllerRepre
 
     final class Coordinator {
         weak var controller: AppearancePreviewPaneController<List>?
-        /// 開いたときに読んだ形。開いている間にチューニングを変えても替えない。リストの開閉の状態と見本の形が食い違うため。
+        /// 画面を開いたときに読み込んだ表示スタイル。開いている間にチューニングを変えても切り替えない。リストの開閉状態とプレビューの表示形式が食い違うため。
         let style: LayoutItemPaneStyle
 
         init(style: LayoutItemPaneStyle) {

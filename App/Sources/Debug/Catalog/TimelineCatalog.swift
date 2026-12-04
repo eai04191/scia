@@ -2,7 +2,7 @@ import Foundation
 import SciaCore
 import UIKit
 
-/// タイムラインの、投稿のほかに出す表示の状態。読み込みの失敗はサーバーで起こさず、本物と同じ変換（`ErrorPresentation(_:)`）を通したエラーで出す。
+/// タイムラインで投稿以外に表示する各種状態。読み込みの失敗はサーバーで起こさず、本番と同じ変換（`ErrorPresentation(_:)`）を通したエラーで再現する。
 enum TimelineCatalog {
     private static let offline = ErrorPresentation(URLError(.notConnectedToInternet))
     private static let badGateway = ErrorPresentation(MastodonAPIError(statusCode: 502, message: "Bad Gateway"))
@@ -29,7 +29,7 @@ enum TimelineCatalog {
         ]
     }
 
-    /// タイムラインの末尾で、古い投稿や通知の読み込みの状態を出す表示。
+    /// タイムラインの末尾に表示する、古い投稿や通知の読み込み状態。
     @MainActor
     static func footerStates() -> [CatalogState] {
         func state(_ title: String, _ state: TimelineViewController.FooterState, reachedEndText: String = TimelineViewController.Texts.home.reachedEnd) -> CatalogState {

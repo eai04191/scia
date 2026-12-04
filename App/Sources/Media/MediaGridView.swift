@@ -94,7 +94,7 @@ final class MediaGridView: UIView {
         // ステータスバーのタップで先頭へ戻る対象はタイムラインだけにする。画面に対象が複数あると、UIKitはどれも動かさない。
         tileContainer.scrollsToTop = false
         addSubview(tileContainer)
-        // ぼかしの題の境界線は文字の大きさに合わせて作るので、Dynamic Typeの設定が変わったら入れ直す。
+        // ぼかしカバーのタイトルの境界線は文字の大きさに合わせて作るので、Dynamic Typeの設定が変わったら入れ直す。
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
             if let content = self.content, content.isCovered {
                 self.updateCoverButton(for: content)
@@ -326,7 +326,7 @@ final class MediaTileView: UIButton, MediaViewerSource {
     private var source: Source?
     /// 画像を読みに行く取得元を選んでいるか。閲覧注意でぼかしている間は選ばず、読みに行かない。
     var requestsThumbnail: Bool { source?.request != nil }
-    /// 動画やGIFのように、ビューアではサムネイルと違うコマを描く添付ファイル。
+    /// 動画やGIFのように、ビューアではサムネイルと違うフレームを描く添付ファイル。
     private var showsMovingImage = false
 
     private struct Source: Equatable {
@@ -368,7 +368,7 @@ final class MediaTileView: UIButton, MediaViewerSource {
         menuInteraction = MediaMenuInteraction(on: self, wholeImage: { [weak self] in self?.loadedThumbnail }, open: { [weak self] in
             self?.onOpen?()
         }, sharperImage: { [weak self] maxPixelSize in
-            // 動画とGIFのサムネイルはコマの画像で、元のファイルは画像として読めないため、再読み込みしない。
+            // 動画とGIFのサムネイルはフレーム画像で、元のファイルは画像として読めないため、再読み込みしない。
             guard let self, let attachment = self.menuAttachment, attachment.type == .image, let url = attachment.url ?? attachment.remoteUrl else { return nil }
             return try? await self.store.image(for: url, maxPixelSize: maxPixelSize, retriesNow: true, purpose: .action)
         }, offersMenu: { [weak self] _ in self?.menuAttachment != nil })
@@ -444,8 +444,8 @@ final class MediaTileView: UIButton, MediaViewerSource {
     }
 
     /// 画像の上に重ねている表示（ALTやGIFのバッジ、動画の再生マーク、残りの枚数）の複製。ビューアが動かす画像の複製に載せて、サムネイルとのあいだを一緒に動かす。
-    /// 動画とGIFではサムネイルの画像も含める。ビューアの複製は再生していたコマを描くため、重ねた表示と一緒にサムネイルへ近づくほど不透明度を上げ、着地で絵が切り替わらないようにする。
-    /// 画像では含めない。複製とサムネイルが同じ絵で、重ねると透明な部分が濃く見えるため。
+    /// 動画とGIFではサムネイルの画像も含める。ビューアの複製は再生していたフレームを描くため、重ねた表示と一緒にサムネイルへ近づくほど不透明度を上げ、着地で表示が切り替わらないようにする。
+    /// 画像では含めない。複製とサムネイルが同じ画像で、重ねると透明な部分の不透明度が上がって見えるため。
     func makeDecorationCopy() -> UIView {
         let container = UIView(frame: bounds)
         container.isUserInteractionEnabled = false
@@ -594,8 +594,8 @@ final class MediaTileView: UIButton, MediaViewerSource {
         accessibilityValue = hiddenCount > 0 ? PostTexts.hiddenMediaCount(hiddenCount) : nil
     }
 
-    /// 投稿欄で選んだ手元のメディアを描く。サーバーから取得せず、投稿欄で作ったサムネイルをそのまま出す。
-    /// 手元のGIFはビューアでも最初のコマを画像として見せるため、動画だけをサムネイルと違うコマを描くものとして扱う。
+    /// 投稿欄で選んだローカルのメディアを描く。サーバーから取得せず、投稿欄で作ったサムネイルをそのまま出す。
+    /// ローカルのGIFはビューアでも最初のフレームを画像として見せるため、動画だけをサムネイルと違うフレームを描くものとして扱う。
     /// - Parameter kind: 種類。ファイルを読み込む前で分からなければnilで、読み上げでは「メディア」にする。
     func applyLocal(thumbnail: UIImage?, kind: MediaAttachment.Kind?, description: String) {
         loadTask?.cancel()
@@ -712,7 +712,7 @@ final class MediaTileView: UIButton, MediaViewerSource {
 }
 
 /// 添付ファイルのラベル（ALT、GIF、HDR）を1つにまとめたバッジ。タイルの左下に置く。
-/// タイルの大きさは並べ方で変わり、ラベルごとにバッジを置くと狭いタイルに入らないため、1つにまとめ、幅に入らなければ頭の1文字にする。
+/// タイルの大きさは並べ方で変わり、ラベルごとにバッジを置くと狭いタイルに入らないため、1つにまとめ、幅に入らなければ先頭の1文字にする。
 /// ラベルごとの下地を細いgapで離してつなげ、つなぎ目の角は立て、外側の角だけを丸める。区切りに線を描くより、1つのバッジが区切られて見えるため。
 final class MediaBadgeView: UIView {
     enum Mark: CaseIterable {
@@ -734,7 +734,7 @@ final class MediaBadgeView: UIView {
     /// バッジの文字の大きさの上限。Dynamic Typeの設定に合わせて大きくするが、いちばん狭いタイルでも1文字のバッジが入るよう、ここで止める。
     static let maximumContentSizeCategory = UIContentSizeCategory.extraExtraLarge
     private static let padding = UIEdgeInsets(top: 2, left: 5, bottom: 2, right: 5)
-    /// 頭の1文字にしたときの左右の余白の範囲。狭いタイルでもすべてのラベルを出せるよう、入るまで最大から最小へ詰める。
+    /// 先頭の1文字にしたときの左右の余白の範囲。狭いタイルでもすべてのラベルを出せるよう、入るまで最大から最小へ詰める。
     private static let shortHorizontalPaddings: ClosedRange<CGFloat> = 1...3
     /// 余白を詰めても入らないとき、文字を小さくする下限。これより小さくすると読めないので、入らない分は切れる。
     private static let minimumFontSize: CGFloat = 6
@@ -788,7 +788,7 @@ final class MediaBadgeView: UIView {
 
     /// `size.width`に入る形を選んで大きさを返し、その形で再描画する。できるだけすべてのラベルを出すため、次の順に詰める。
     /// 1. ラベルの名前で並べる
-    /// 2. 頭の1文字にし、左右の余白を最大から最小へ詰める
+    /// 2. 先頭の1文字にし、左右の余白を最大から最小へ詰める
     /// 3. 最小の余白でも入らなければ、文字を下限まで小さくする。下限でも入らない分は切れる
     override func sizeThatFits(_ size: CGSize) -> CGSize {
         fit = Self.fit(marks: marks, width: size.width, font: Self.font(for: traitCollection))

@@ -18,12 +18,12 @@ struct ProfileAccentContrastTests {
         #expect(abs(lc - expected) < 0.01)
     }
 
-    @Test("文字と地の明るさがほぼ同じなら、APCAのLcは0になる")
+    @Test("文字と背景の明るさがほぼ同じなら、APCAのLcは0になる")
     func apcaIsZeroForSameColors() {
         #expect(Self.gray(0x80).apcaContrast(onBackground: Self.gray(0x80)) == 0)
     }
 
-    @Test("地として明るさを動かすと、WCAGの比とAPCAのLcの両方に届く")
+    @Test("背景として明度を調整すると、WCAGのコントラスト比とAPCAのLcの両方を満たす")
     func ensuringContrastAsBackgroundMeetsBoth() {
         let target = ContrastTarget(ratio: 4.5, lc: 75)
         // 白い文字に対して、WCAGでは4.3:1、APCAでは74ほどの青。
@@ -33,14 +33,14 @@ struct ProfileAccentContrastTests {
         #expect(adjusted.lightness < blue.lightness)
     }
 
-    @Test("届いている色は動かさない")
+    @Test("基準を満たしている色は変更しない")
     func ensuringContrastKeepsMetColor() {
         let target = ContrastTarget(ratio: 4.5, lc: 75)
         let dark = ProfileAccentColor(lightness: 0.3, chroma: 0.1, hue: 1)
         #expect(dark.ensuringContrast(target, against: .white, as: .background) == dark)
     }
 
-    @Test("文字として明るさを動かすと、地の上で両方に届く")
+    @Test("文字として明度を調整すると、背景の上で両方の基準を満たす")
     func ensuringContrastAsTextMeetsBoth() {
         let target = ContrastTarget(ratio: 4.5, lc: 60)
         let orange = ProfileAccentColor(lightness: 0.75, chroma: 0.17, hue: 1)
@@ -48,7 +48,7 @@ struct ProfileAccentContrastTests {
         #expect(adjusted.displayP3Color.meets(target, onBackground: .white))
     }
 
-    @Test("控えめな文字の透明度は、両方に届く一番薄いところになる")
+    @Test("控えめな文字の不透明度は、両方の基準を満たす最小値になる")
     func minimumAlphaMeetsBoth() {
         let target = ContrastTarget(ratio: 3, lc: 60)
         let background = Self.gray(0x30)

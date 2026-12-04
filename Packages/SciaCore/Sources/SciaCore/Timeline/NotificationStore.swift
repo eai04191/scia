@@ -1,23 +1,23 @@
 public import Foundation
 
-/// 通知を新しい順に持つ。RESTで読んだページと、ストリーミングで届いた通知を合わせる。
+/// 通知を新しい順に保持する。RESTで取得したページと、ストリーミングで受信した通知を統合する。
 ///
-/// サーバーがまとめた通知は、グループを1件として持つ。同じグループは、`groupKey`で1つにする。
-/// ストリーミングで届いた通知は、同じグループが手元にあれば、そこへ足して一番上へ移す。
+/// サーバー側でグルーピングされた通知は、1グループを1件として保持し、同じグループは`groupKey`で1つにまとめる。
+/// ストリーミングで受信した通知は、同じグループがローカルに存在すればそこへ追加して最上部へ移動する。
 ///
-/// 切れていた間に読み切れないほど溜まったら、ホームと同じく、読んだ範囲と手元の間にギャップを置く。手元の通知を捨てると、下まで読んでいた位置を失うため。
+/// 切断中に読み切れないほど溜まった場合は、ホームと同様に、取得済み範囲とローカルデータの間にギャップを配置する（ローカルの通知を破棄すると、読み進めていた位置が失われるため）。
 @MainActor
 public final class NotificationStore {
     public typealias Fetch = @Sendable (TimelineQuery) async throws -> NotificationPage
 
-    /// 新しい順。フィルターで出さない投稿についての通知も含める。続きを読む位置に使うため。
+    /// 新しい順。フィルターで非表示にする投稿に関する通知も含める（ページネーションの位置基準に使うため）。
     public private(set) var notifications: [MastodonNotification] = []
-    /// 読めなかった通知。新しい順。同じIDの通知が読めたら外す。
+    /// デコード等に失敗した通知。新しい順。同じIDの通知が正常に取得できたら取り除く。
     public private(set) var unreadable: [UnreadableItem] = []
     /// これより古い通知はない。
     public private(set) var reachedEnd = false
     public private(set) var isLoading = false
-    /// ストリーミングで届き、まだ挿入していない通知。届いた順。
+    /// ストリーミングで受信し、まだタイムラインへ挿入していない通知（受信順）。
     public private(set) var pending: [MastodonNotification] = []
     /// 見た中で最も新しい通知のID。これより新しい通知を未読として数える。
     public private(set) var lastReadID: String?
@@ -27,40 +27,40 @@ public final class NotificationStore {
     public private(set) var gaps: [TimelineGap] = []
     /// 読み込み中のギャップのID。
     public private(set) var loadingGapIDs: Set<String> = []
-    /// 直近の読み込みに失敗したギャップと、その理由。再読み込みし始めたら外す。
+    /// 直近の読み込みに失敗したギャップとそのエラー内容。再読み込み開始時にクリアする。
     private var failedGaps: [String: ErrorPresentation] = [:]
 
-    /// 削除した投稿のID。削除の前に読み始めたページや、遅れて届いた通知で、その投稿についての通知を戻さない。
+    /// 削除された投稿のID。削除前に開始したページ取得や遅延配信された通知で、その投稿の通知を復活させないために保持する。
     private var deletedStatusIDs: Set<Status.ID> = []
-    /// 通知を隠すミュートか、ブロックをした相手のアカウントのID。その人からの通知を除き、あとから届いても足さない。
+    /// 通知を非表示にするミュート、またはブロックしたアカウントのID。対象ユーザーからの通知を除外し、以後届いても追加しない。
     private var excludedAccountIDs: Set<String> = []
-    /// ミュートしたハッシュタグの、`HashtagMute.matchingKey(for:)`の値。
+    /// ミュートしたハッシュタグの`HashtagMute.matchingKey(for:)`の値。
     private var excludedTagKeys: Set<String> = []
-    /// 使う人の操作でタイムラインから除いた通知のID（承認か却下で片づけたフォローリクエストなど）。サーバーは除いた通知を消すが、その前に読み始めたページで戻さない。
-    /// 同じ通知がそのページで読めなかったときも、読めなかった行として戻さない。
+    /// ユーザー操作でタイムラインから除外した通知のID（承認・却下したフォローリクエスト等）。サーバー側でも削除されるが、直前に開始したページ取得で復活させない。
+    /// 同じ通知がそのページで読み取り不可だった場合も、エラー行として復活させない。
     private var removedNotificationIDs: Set<MastodonNotification.ID> = []
-    /// 使う人が削除したグループのキーと、削除したときのグループの最も新しい通知のID、削除した順番（`removalCount`の値）。
-    /// 削除より前に読み始めたページでは、IDによらず、グループを戻さない。読み始めたあとに届いた通知も、サーバーは削除で消しているため。
-    /// ストリーミングで削除した後に届いた通知は、同じキーでも、削除したときのIDより新しければ新しいグループとして足す。サーバーは、削除した後の通知を消さないため。
+    /// ユーザーが削除したグループのキー、削除時点のグループ内最新通知ID、削除順番号（`removalCount`の値）。
+    /// 削除より前に開始したページ取得の結果では、IDにかかわらずそのグループを復活させない（取得開始後に届いた通知もサーバーの削除で消えているため）。
+    /// ストリーミングで削除後に届いた通知は、同じキーでも削除時点のIDより新しければ新しいグループとして追加する（サーバーは削除後の新着通知までは消さないため）。
     private var removedGroups: [String: (id: MastodonNotification.ID, order: Int)] = [:]
-    /// グループを削除した回数。ページを読み始めたときの値と比べ、そのページが削除より前に読み始めたものかを見分ける。
+    /// グループを削除した累計回数。ページ取得開始時の値と比較し、そのレスポンスが削除前に開始したものかを判別する。
     private var removalCount = 0
-    /// ストリーミングで届いて、グループへ足した通知。グループのキーごとに届いた順。
-    /// 補完の応答を待つ間に新着を足すと、手元のグループが応答より新しくなる。応答の人数はまだ届いていない分を含むため、手元の値を残すと、その分が欠ける。
-    /// 応答の値に、応答より後に届いた分を足し直すのに使う。応答がそれより新しくなったら捨てる。
+    /// ストリーミングで受信してグループへ追加した通知（グループキーごとの受信順）。
+    /// 補完レスポンスの待機中に新着を追加すると、ローカルのグループがレスポンスより新しくなる。レスポンス側の人数には未受信分が含まれるため、ローカル側を残すとその分が欠落する。
+    /// レスポンスの値に対して、レスポンスより後に届いた分を再適用するために使う。レスポンスがそれより新しくなったら破棄する。
     private var streamedArrivals: [String: [MastodonNotification]] = [:]
-    /// 補完を始めたが、まだ成功していない基準のID。失敗した後に新着が挿入されて最新のIDが進んでも、次の補完はここから読む。
+    /// 補完を開始したがまだ成功していない基準ID。失敗後に新着が挿入されて最新IDが進んでも、次回の補完はここから取得する。
     private var unfilledSinceID: String?
     private var isFilling = false
-    /// 補完の最中に再び補完を求められたときの基準のID。今の補完が終わったら、ここからもう一度読む。
+    /// 補完の実行中に再度補完が要求されたときの基準ID。現在の補完完了後に、ここから続けて取得する。
     private var refillSinceID: String?
     private let pageSize: Int
     private let filtering: StatusFiltering?
     private let fetch: Fetch
     private let now: @MainActor () -> Date
 
-    /// - Parameter filtering: 通知の投稿に当てるサーバーのフィルター。nilなら当てない。
-    /// - Parameter now: フィルターの期限と比べる今の日付。
+    /// - Parameter filtering: 通知内の投稿に適用するサーバーのフィルター。nilなら適用しない。
+    /// - Parameter now: フィルターの有効期限と比較する現在日時。
     public init(pageSize: Int, filtering: StatusFiltering? = nil, now: @escaping @MainActor () -> Date = SystemTime.now, fetch: @escaping Fetch) {
         self.now = now
         self.pageSize = pageSize
@@ -68,8 +68,8 @@ public final class NotificationStore {
         self.fetch = fetch
     }
 
-    /// 通知のタイムラインに並べる通知と読めなかった通知とギャップ。新しい順。フィルターで出さない投稿についての通知は含まない。
-    /// ギャップは、新しい側の端と同じIDの通知の下に置く。
+    /// 通知タイムラインに表示する通知、読み取り不可項目、およびギャップの一覧（新しい順）。フィルターで非表示にする投稿の通知は含まない。
+    /// ギャップは、新しい側の端と同じIDを持つ通知の直下に配置する。
     public var entries: [TimelineEntry] {
         let now = now()
         let items = notifications.filter { !isFilteredOut($0, now: now) }.map { ($0.id, false, TimelineEntry.notification($0)) }
@@ -80,24 +80,24 @@ public final class NotificationStore {
             .map(\.2)
     }
 
-    /// 直近の読み込みに失敗したギャップと、その理由。行の中で読めなかったことを知らせるのに使う。閉じたギャップは含めない。
+    /// 直近の読み込みに失敗したギャップとエラー内容。ギャップ行内に失敗理由を表示するために使う。閉じたギャップは含めない。
     public var gapFailures: [String: ErrorPresentation] {
         let ids = Set(gaps.map(\.id))
         return failedGaps.filter { ids.contains($0.key) }
     }
 
-    /// 読めた通知も読めなかった通知もない。読めなかった通知しかなくても、続きは読めるため空ではない。
+    /// 取得済み通知も読み取り不可通知も存在しない状態。読み取り不可通知のみの場合でも続きを読み込めるため空とはみなさない。
     public var isEmpty: Bool { notifications.isEmpty && unreadable.isEmpty }
 
-    /// 読めた通知と読めなかった通知のID。新しい順。続きを読む位置に使う。
-    /// 読めなかった通知も含めるのは、1ページの全部が読めなかったときにも、その先へ進めるようにするため。
-    /// グループは、読んだ範囲の最も古い通知のIDも含める。続きは、グループの中の最も古い通知より古い側から読むため。
+    /// 取得済み通知と読み取り不可通知のID一覧（新しい順）。ページネーションの基準位置に使う。
+    /// 読み取り不可通知も含めるのは、1ページ全体がデコード失敗した場合でも先へ進めるようにするため。
+    /// グループについては取得範囲内の最古の通知IDも含める（続きはグループ内の最古の通知より古い側から取得するため）。
     private var itemIDs: [String] {
         (notifications.flatMap { [$0.id, $0.pageMinID] } + unreadable.flatMap { [$0.id] + ($0.pageMinID.map { [$0] } ?? []) })
             .sorted { StatusID.isNewer($0, than: $1) }
     }
 
-    /// 最新のページで置き換える。読み込み中なら何もせずnilを返す。`markerID`を渡すと、そこを既読位置にする。
+    /// 最新ページで内容を置き換える。読み込み中の場合は何もせずnilを返す。`markerID`を指定すると既読位置に設定する。
     public func loadInitial(markerID: String? = nil) async throws -> [MastodonNotification]? {
         guard !isLoading else { return nil }
         isLoading = true
@@ -109,8 +109,8 @@ public final class NotificationStore {
         unreadable = Self.sorted(page.unreadable.filter { !removedNotificationIDs.contains($0.id) }, excluding: notifications)
         gaps = []
         reachedEnd = page.isEmpty
-        // 読んだ通知が全部フィルターで隠れて行が1つもないと、続きを読むきっかけがないため、並べる通知が出るまで古い方を読む。
-        // 続きの読み込みに失敗したら空に戻す。隠した通知だけが残ると空でない扱いになり、再読み込みが最初の読み込みからやり直さなくなるため。
+        // 取得した通知がすべてフィルターで非表示になり行が0件になると、次ページを読み込む契機が失われるため、表示可能な通知が出るまで古いページを読み進める。
+        // 追加読み込みに失敗した場合は空の状態に戻す。非表示の通知だけが残ると空でない扱いになり、再読み込み時に初回読み込みからやり直せなくなるため。
         if entries.isEmpty, !reachedEnd, let oldestID = itemIDs.last {
             do {
                 _ = try await fetchOlder(than: oldestID)
@@ -137,9 +137,9 @@ public final class NotificationStore {
         return try await fetchOlder(than: oldestID)
     }
 
-    /// `oldestID`より古いページを読み、足した通知のうちタイムラインに並べたものを返す。
-    /// 読んだ通知が全部フィルターで隠れたら、並べる通知か読めなかった通知が出るか、終わりに着くまで続けて読む。
-    /// タイムラインの末尾の行が画面に出ることが続きを読むきっかけなので、行が増えないと、そこで止まってしまうため。
+    /// `oldestID`より古いページを読み込み、追加された通知のうちタイムラインに表示されるものを返す。
+    /// 取得した通知がすべてフィルターで非表示になった場合は、表示可能な通知または読み取り不可通知が出るか、終端に達するまで読み続ける
+    /// （末尾の行が表示されることが次ページ読み込みのトリガーであるため、行が増えないと読み込みが止まってしまう）。
     private func fetchOlder(than oldestID: String) async throws -> [MastodonNotification] {
         var maxID = oldestID
         while true {
@@ -149,8 +149,8 @@ public final class NotificationStore {
                 reachedEnd = true
             }
             let added = merge(page, fetchedAfter: removals)
-            // 削除済みの投稿についての通知や、ミュートかブロックした相手の通知しかなかったときは、タイムラインに残らないため、ページの一番古い通知の先へ進む。
-            // それでも続きを読む位置が進まなければ、同じページを読み続けないよう止める。
+            // 削除済み投稿の通知やミュート・ブロック対象からの通知のみだった場合はタイムラインに残らないため、そのページ最古の通知の先へ進む。
+            // それでもページネーション位置が進まなければ、同じページを無限に読み込まないよう終了する。
             let pageOldestID = page.ids.reduce(itemIDs.last) { oldest, id in oldest.map { Self.older($0, id) } ?? id }
             guard added.isEmpty, !page.isEmpty, page.unreadable.isEmpty, let next = pageOldestID, next != maxID else {
                 return added
@@ -159,17 +159,17 @@ public final class NotificationStore {
         }
     }
 
-    /// ストリーミングが切れていた間の通知を読み、新たに加わった通知を新しい順に返す。補完の最中ならnilを返す。
+    /// ストリーミング切断中の通知を読み込み、新たに追加された通知を新しい順に返す。補完中の場合はnilを返す。
     ///
-    /// 手元で最も新しい通知より新しいものを、最新の側から手元とつながるまで`maxPages`ページまで読む。
-    /// つながらなければ、読んだ中で最も古い通知と手元の間にギャップを置き、`loadGap(_:from:)`で読めるようにする。
+    /// ローカルの最新通知より新しい範囲を、最新側からローカルと繋がるまで最大`maxPages`ページ読み込む。
+    /// 繋がらなかった場合は、取得した最古の通知とローカルの最新通知の間にギャップを配置し、`loadGap(_:from:)`で取得できるようにする。
     ///
-    /// 失敗したときは何も反映せず、次の呼び出しも同じ基準から読む。補完の最中に呼ばれたら、
-    /// そのときの基準を保持して、今の補完が終わった後に続けて読む。続けて読むときは、今の補完で読み終えた範囲より新しいところから読む。
-    /// 読み終えた範囲を再読み込みすると、つながらなかったときに、同じ範囲にギャップがもう1つできるため。
+    /// 失敗時は何も反映せず、次回も同一の基準位置から読み込む。補完中に呼ばれた場合は
+    /// その時点の基準を保持し、現在の補完完了後に続けて読み込む。継続時は、現在の補完で取得済みの範囲より新しい箇所から読み込む
+    /// （取得済み範囲を再読み込みすると、繋がらなかった場合に同じ範囲へ重複したギャップができるため）。
     ///
-    /// - Parameter progress: 1ページ読むたびに、この補完で読んだ通知の数を渡す。手元の通知と重なる分も数える。
-    ///   新たに加わる通知は、つながったかが分かるまで並べないため。補完の最中に呼ばれてnilを返すときは呼ばない。
+    /// - Parameter progress: 1ページ読み込むごとに、この補完で取得した通知件数を渡す（ローカルの通知と重複する分も含める）。
+    ///   新規追加分はローカルと繋がったか判明するまで確定しないため。補完中の呼び出しでnilを返す場合は呼ばれない。
     public func fillFromLatest(maxPages: Int, progress: ((Int) -> Void)? = nil) async throws -> [MastodonNotification]? {
         guard !isFilling else {
             if let newest = newestFillBaseID {
@@ -204,8 +204,8 @@ public final class NotificationStore {
             }
             unfilledSinceID = nil
             if sinceID == nil {
-                // 1件もないところへ読んだ最新のページに通知があれば、さらに古い通知があるかもしれない。
-                // 満杯かどうかでは判断しない。求めた件数より少なく返すサーバーがあるため。
+                // 0件の状態から読み込んだ最新ページに通知が含まれていれば、さらに古い通知が存在する可能性がある。
+                // ページ件数が上限に達しているかでは判断しない（指定上限より少なく返すサーバーがあるため）。
                 reachedEnd = fetched.isEmpty
             }
             added += merge(fetched, fetchedAfter: removals)
@@ -219,12 +219,12 @@ public final class NotificationStore {
         return Self.sorted(added)
     }
 
-    /// `sinceID`より新しい通知を、最新の側から最大`maxPages`ページ読む。0件が返ったら、手元とつながっている。
-    /// `sinceID`がなければ、手元に通知がないため、最新の1ページだけ読んでつながったものとする。
+    /// `sinceID`より新しい通知を、最新側から最大`maxPages`ページ読み込む。0件が返ればローカルと繋がったとみなす。
+    /// `sinceID`がnilの場合はローカルに通知が存在しないため、最新1ページのみ取得して繋がったものとする。
     ///
-    /// 満杯でないページだけでは、つながったと判断しない。求めた件数より少なく返すサーバーでは、その下にも通知が残っているため。
-    /// 上限のページを読んだ時点でそのページが満杯でなければ、0件かを確かめるために1回だけ多く読む。
-    /// - Parameter progress: 1ページ読むたびに、ここで読んだ通知の数を渡す。
+    /// 上限未満のページ件数だけでは繋がったと判断しない（指定上限より少なく返すサーバーでは、その下にも通知が残っているため）。
+    /// 上限ページ数に達した時点でそのページが上限未満だった場合は、0件か確認するために1回だけ追加で読み込む。
+    /// - Parameter progress: 1ページ読み込むごとに、ここまでで取得した通知件数を渡す。
     private func fetchNewer(than sinceID: String?, maxPages: Int, progress: (Int) -> Void) async throws -> (NotificationPage, isConnected: Bool) {
         guard let sinceID else {
             let page = try await fetch(TimelineQuery(limit: pageSize))
@@ -255,11 +255,11 @@ public final class NotificationStore {
 
     // MARK: - ギャップ
 
-    /// ギャップを読み、新たに加わった通知を新しい順に返す。読み切れなかった分はギャップとして残す。
-    /// そのギャップがない、または読み込み中なら何もせずnilを返す。
+    /// ギャップを読み込み、新たに追加された通知を新しい順に返す。読み切れなかった分はギャップとして残す。
+    /// 対象のギャップが存在しない、または読み込み中の場合は何もせずnilを返す。
     ///
-    /// ホームと同じく、ギャップを閉じるのは0件が返ったときだけにする。求めた件数より少なく返すサーバーでは、満杯でないページの先にも通知が残っているため。
-    /// 満杯でないページなら、その場でもう1回だけ読み、0件ならギャップを閉じる。
+    /// ホームと同様に、ギャップを閉じるのは0件が返ったときのみとする（指定上限より少なく返すサーバーでは、上限未満のページの先にも通知が残っているため）。
+    /// 取得件数が上限未満の場合はその場で1回だけ追加読み込みを行い、0件ならギャップを閉じる。
     public func loadGap(_ id: String, from direction: TimelineStore.GapDirection) async throws -> [MastodonNotification]? {
         guard gaps.contains(where: { $0.id == id }), !loadingGapIDs.contains(id) else { return nil }
         loadingGapIDs.insert(id)
@@ -274,11 +274,11 @@ public final class NotificationStore {
             do {
                 page = try await fetch(Self.query(for: gap, from: direction, limit: pageSize))
             } catch {
-                // 取り消しは失敗ではないので、読めなかったことにしない。
+                // キャンセルはエラーではないため、ギャップの失敗状態として記録しない。
                 if !(error is CancellationError), (error as? URLError)?.code != .cancelled {
                     failedGaps[id] = ErrorPresentation(error)
                 }
-                // 確かめるための2回目が失敗しても、1回目で読めた分は反映済みなので、ギャップを残して返す。
+                // 確認用の2回目が失敗しても、1回目で取得した分は反映済みのため、ギャップを残してそのまま返す。
                 guard attempt > 0 else { throw error }
                 break
             }
@@ -295,7 +295,7 @@ public final class NotificationStore {
         }
     }
 
-    /// 読んだページの分だけギャップを縮める。0件なら閉じる。ギャップが残っていればtrueを返す。
+    /// 読み込んだページの分だけギャップの範囲を狭める。0件なら閉じ、ギャップが残っていればtrueを返す。
     private func shrink(_ id: String, by page: NotificationPage, from direction: TimelineStore.GapDirection) -> Bool {
         guard let index = gaps.firstIndex(where: { $0.id == id }) else { return false }
         let ids = page.ids
@@ -304,7 +304,7 @@ public final class NotificationStore {
         case .fromOlder: ids.max { StatusID.isNewer($1, than: $0) }
         }
         let gap = gaps[index]
-        // 読んだ通知が区間の端に届いたら、区間の中にはもう読む通知がない。
+        // 取得した通知が区間の端に到達したら、その区間内には未取得の通知が残っていない。
         guard let edge, StatusID.isNewer(gap.newerID, than: edge), StatusID.isNewer(edge, than: gap.olderID) else {
             gaps.remove(at: index)
             return false
@@ -318,8 +318,8 @@ public final class NotificationStore {
 
     // MARK: - ストリーミング
 
-    /// 届いた通知を保留に溜める。保留が空のところへ届いたらtrueを返す。挿入のタイミングをはかり始めるきっかけにする。
-    /// フィルターで出さない投稿についての通知は溜めない。挿入してもタイムラインが変わらないため。
+    /// 受信した通知を保留キューに溜める。空の状態で最初の1件を受け取ったらtrueを返し、バッチ挿入タイマー開始のトリガーとする。
+    /// フィルターで非表示にする投稿の通知は溜めない（挿入してもタイムラインに表示されないため）。
     public func receive(_ notification: MastodonNotification) -> Bool {
         guard !isDiscarded(notification), !isFilteredOut(notification, now: now()), !notifications.contains(where: { $0.id == notification.id }), !pending.contains(where: { $0.id == notification.id }) else {
             return false
@@ -328,11 +328,11 @@ public final class NotificationStore {
         return pending.count == 1
     }
 
-    /// 保留していた通知をIDの順に合流させ、新たに加わったか一番上へ移った通知を新しい順に返す。
+    /// 保留していた通知をID順でマージし、新たに追加されたか最上部へ移動した通知を新しい順に返す。
     ///
-    /// まとめる種類の通知は、同じグループが手元にあれば、そこへ足して一番上へ移す。すでに並べている人の通知は足さず、移さない。
-    /// 読み込んだ末尾より古い通知は捨てる。末尾に足すと、次に古いページを読むときの`max_id`がずれて、間の通知を読み飛ばすため。
-    /// 読めなかった通知と同じIDの通知は、末尾にあっても置き換える。並びの位置は変わらないため。
+    /// グルーピング対象の通知は、同じグループがローカルにあればそこへ追加して最上部へ移動する。すでにそのグループに含まれているユーザーの通知は追加も移動もしない。
+    /// 読み込み済みの末尾より古い通知は破棄する（末尾に追加すると、次の古いページを読む際の`max_id`がずれて間の通知を読み飛ばすため）。
+    /// 読み取り不可通知と同じIDの通知は、末尾にあっても置き換える（並び順が変わらないため）。
     public func flushPending() -> [MastodonNotification] {
         defer { pending.removeAll() }
         var arrivals = pending.sorted { StatusID.isNewer($1.id, than: $0.id) }
@@ -345,7 +345,7 @@ public final class NotificationStore {
         var changed: [String: MastodonNotification] = [:]
         for arrival in arrivals.compactMap({ admitted($0) }) where !knownIDs.contains(arrival.id) {
             if let existing = current[arrival.groupKey] {
-                // グループの最も新しい通知より古い通知は、補完で読んだグループにもう数えられている。
+                // グループ内の最新通知より古い通知は、補完で取得したグループにすでに含まれている。
                 guard StatusID.isNewer(arrival.id, than: existing.id), let grown = existing.adding(arrival) else { continue }
                 current[arrival.groupKey] = grown
                 changed[arrival.groupKey] = grown
@@ -359,12 +359,12 @@ public final class NotificationStore {
         }
         notifications = Self.sorted(Array(current.values))
         unreadable = Self.sorted(unreadable, excluding: notifications)
-        // タイムラインから外れたグループの分は、足し直す先がないので捨てる。
+        // タイムラインから除外されたグループの分は、再適用先がないため破棄する。
         streamedArrivals = streamedArrivals.filter { current[$0.key] != nil }
         return Self.sorted(Array(changed.values)).filter { !isFilteredOut($0, now: now()) }
     }
 
-    /// 通知の対象の投稿を`transform`で変える。お気に入りなどの操作の結果を反映する。表示に関わる変化があればtrueを返す。
+    /// 通知に含まれる投稿を`transform`で更新する（お気に入り等の操作結果を反映）。表示に関わる変化があればtrueを返す。
     @discardableResult
     public func updateStatus(_ id: Status.ID, _ transform: (Status) -> Status) -> Bool {
         pending = pending.map { Self.updating(id, in: $0, transform) }
@@ -374,16 +374,16 @@ public final class NotificationStore {
         return true
     }
 
-    /// 削除された投稿についての通知を除く。サーバーも、投稿を消すとその投稿へのお気に入りなどの通知を消す。表示に関わる変化があればtrueを返す。
+    /// 削除された投稿に関する通知を除外する（サーバー側でも投稿削除時にお気に入り等の関連通知が削除される）。表示に関わる変化があればtrueを返す。
     @discardableResult
     public func removeStatus(_ id: Status.ID) -> Bool {
         deletedStatusIDs.insert(id)
         return readmit()
     }
 
-    /// ミュートしたハッシュタグの付いた投稿の通知を出さないようにする。あとから届いても出さない。表示に関わる変化があればtrueを返す。
-    /// ミュートの前に始まった読み込みの結果には、サーバーがフィルターの結果を付けていないため、出さないタグを保持しておく。
-    /// 捨てずにフィルターで出さない通知と同じく手元に残し、続きを読む位置には数える。1ページの全部がそのタグの通知でも、その先を読めるようにするため。
+    /// ミュートしたハッシュタグ付きの投稿の通知を非表示にし、以後届いても表示しない。表示に関わる変化があればtrueを返す。
+    /// ミュート前に開始した読み込みのレスポンスにはサーバーのフィルター結果が付いていないため、非表示対象のタグをローカルで保持しておく。
+    /// 破棄せずフィルター非表示の通知と同様に内部に保持し、ページネーションの位置基準には含める（1ページ全体がそのタグの通知でも次のページを読めるようにするため）。
     @discardableResult
     public func excludeTag(_ name: String) -> Bool {
         let before = entries
@@ -391,20 +391,20 @@ public final class NotificationStore {
         return entries != before
     }
 
-    /// ミュートを解除したか、期限が切れたハッシュタグの投稿の通知を、また出すようにする。手元に残している通知は、すぐ戻る。
+    /// ミュート解除または期限切れになったハッシュタグ付き投稿の通知を再表示する。内部に保持していた通知は即座に復帰する。
     public func includeTag(_ name: String) {
         excludedTagKeys.remove(HashtagMute.matchingKey(for: name))
     }
 
-    /// 通知を隠すミュートか、ブロックをした相手からの通知を除く。あとから届いても足さない。表示に関わる変化があればtrueを返す。
-    /// グループからは、その人だけを外す。ほかの人が残れば、グループは残る。
+    /// 通知を非表示にするミュート、またはブロックした相手からの通知を除外し、以後届いても追加しない。表示に関わる変化があればtrueを返す。
+    /// グループからはそのアカウントのみを外し、他のアカウントが残る場合はグループ自体を残す。
     @discardableResult
     public func excludeAccount(_ id: String) -> Bool {
         excludedAccountIDs.insert(id)
         return readmit()
     }
 
-    /// 保留と手元の通知を、除く決まりに当て直す。表示に関わる変化があればtrueを返す。
+    /// 保留中および保持中の通知に除外ルールを再適用する。表示に関わる変化があればtrueを返す。
     private func readmit() -> Bool {
         pending.removeAll(where: isDiscarded)
         let remaining = notifications.compactMap { admitted($0) }
@@ -413,13 +413,13 @@ public final class NotificationStore {
         return true
     }
 
-    /// ミュートやブロックを解除した相手からの通知を、また足すようにする。除いた通知は戻さず、再読み込みしたときに戻る。
+    /// ミュートやブロックを解除した相手からの通知を再び受け入れるようにする。除外済みの通知は自動復元せず、再読み込み時に復元される。
     public func includeAccount(_ id: String) {
         excludedAccountIDs.remove(id)
     }
 
-    /// 承認か却下で片づけたフォローリクエストの通知と、同じユーザーからのほかのフォローリクエストの通知を除く。表示に関わる変化があればtrueを返す。
-    /// 片づけた通知は、応答を待つ間に補完でタイムラインから外れていても、IDを記録して戻さない。
+    /// 承認または却下したフォローリクエストの通知と、同じユーザーからの他のフォローリクエスト通知を除外する。表示に関わる変化があればtrueを返す。
+    /// 処理済みの通知は、レスポンス待機中に補完等でタイムラインから外れていても、IDを記録して再出現を防ぐ。
     @discardableResult
     public func removeFollowRequests(answering request: MastodonNotification) -> Bool {
         let isResolved = { (notification: MastodonNotification) in notification.type == .followRequest && notification.account.id == request.account.id }
@@ -432,10 +432,10 @@ public final class NotificationStore {
         return true
     }
 
-    /// 使う人が削除した通知を除く。表示に関わる変化があればtrueを返す。
-    /// 削除した通知は、応答を待つ間に補完でタイムラインから外れていても、IDを記録して戻さない。
-    /// 応答を待つ間に読んだページで、同じ通知が読めなかった行として入っていれば、それも除く。
-    /// - Parameter groupKey: 削除したグループのキー。メニューを開いてから応答が届くまでに新着が足されて、グループのIDが変わっていても、キーで除く。
+    /// ユーザーが削除した通知を除外する。表示に関わる変化があればtrueを返す。
+    /// 削除した通知は、レスポンス待機中に補完でタイムラインから外れていても、IDを記録して再出現を防ぐ。
+    /// レスポンス待機中に読み込んだページで、同じ通知が読み取り不可行として含まれていた場合も除外する。
+    /// - Parameter groupKey: 削除したグループのキー。メニューを開いてからレスポンスが届くまでに新着が追加されてグループIDが変わっていても、このキーで除外する。
     @discardableResult
     public func removeNotification(_ id: MastodonNotification.ID, groupKey: String? = nil) -> Bool {
         removedNotificationIDs.insert(id)
@@ -488,15 +488,15 @@ public final class NotificationStore {
     }
 
     #if DEBUG
-    /// サーバーにない検証用の通知のID。見れば手元では既読になるが、サーバーに保存する既読位置と、補完の基準には使わない。
-    /// 検証用の通知のIDは手元の最新より大きくするため、保存すると本物の通知がそれを追い越すまで未読を数えられず、
-    /// 補完の基準にすると、切れていた間に届いた本物の通知を読み落とす。
+    /// サーバーに存在しないデバッグ用通知のID。閲覧するとローカルでは既読になるが、サーバーに保存する既読位置や補完の基準には使わない。
+    /// デバッグ用通知のIDはローカルの最新IDより大きく生成するため、保存してしまうと実際の通知が追い越すまで未読数をカウントできず、
+    /// 補完の基準にすると切断中に届いた実際の通知を読み落とすことになる。
     public var debugLocalOnlyIDs: Set<String> = []
-    /// サーバーに保存できる通知のうち、見た中で最も新しいもののID。
+    /// サーバーに保存可能な通知のうち、閲覧済みの最新ID。
     private var lastSavableReadID: String?
     #endif
 
-    /// 補完の基準にする、手元で最も新しい通知のID。
+    /// 補完の基準にする、ローカルで最も新しい通知のID。
     private var newestFillBaseID: String? {
         #if DEBUG
         itemIDs.first { !debugLocalOnlyIDs.contains($0) }
@@ -517,20 +517,20 @@ public final class NotificationStore {
         return candidate
     }
 
-    /// 既読位置をサーバーに保存した。保存済みの位置は新しい方へだけ進む。
+    /// 既読位置をサーバーに保存済みとして記録する。保存済み位置は新しい方へだけ進む。
     public func markSaved(_ id: String) {
         if let savedReadID, !StatusID.isNewer(id, than: savedReadID) { return }
         savedReadID = id
     }
 
-    /// 既読の位置より新しい、読み込み済みの通知の数。既読の位置が決まっていなければ0。フィルターで出さない通知は数えない。
+    /// 既読位置より新しい読み込み済み通知の件数。既読位置が未定なら0。フィルターで非表示の通知は数えない。
     public var unreadCount: Int {
         guard let lastReadID else { return 0 }
         let now = now()
         return notifications.prefix { StatusID.isNewer($0.id, than: lastReadID) }.count { !isFilteredOut($0, now: now) }
     }
 
-    /// 既読の位置より新しい通知を、末尾の先かギャップの中にまだ読み込んでおらず、未読は`unreadCount`より多いかもしれない。
+    /// 既読位置より新しい通知が末尾の先またはギャップ内に未取得のまま残っており、実際の未読数が`unreadCount`より多い可能性があるかどうか。
     public var hasUnloadedUnread: Bool {
         guard let lastReadID else { return false }
         if gaps.contains(where: { StatusID.isNewer($0.newerID, than: lastReadID) }) { return true }
@@ -540,13 +540,13 @@ public final class NotificationStore {
 
     // MARK: - 並べ替え
 
-    /// 削除した投稿についての通知か、片づけたフォローリクエストか、削除した通知か、除いた人だけの通知。
+    /// 削除された投稿に関する通知、処理済みフォローリクエスト、削除済み通知、または除外対象アカウントのみの通知かどうか。
     private func isDiscarded(_ notification: MastodonNotification) -> Bool {
         admitted(notification) == nil
     }
 
-    /// タイムラインに入れる形にする。除く通知ならnil。グループからは、除いた人だけを外す。
-    /// - Parameter removals: ページから読んだ通知なら、ページを読み始めたときの`removalCount`。それより後に削除したグループは、IDによらず戻さない。
+    /// タイムラインに格納可能な形へ変換する。除外対象ならnil。グループからは除外対象アカウントのみを外す。
+    /// - Parameter removals: ページ取得由来の通知なら、ページ取得開始時の`removalCount`。それ以降に削除されたグループは、IDにかかわらず復活させない。
     private func admitted(_ notification: MastodonNotification, fetchedAfter removals: Int? = nil) -> MastodonNotification? {
         guard !removedNotificationIDs.contains(notification.id), !isAboutDeletedStatus(notification) else { return nil }
         if let removed = removedGroups[notification.groupKey] {
@@ -556,7 +556,7 @@ public final class NotificationStore {
         return notification.removingAccounts(excludedAccountIDs)
     }
 
-    /// ミュートしたハッシュタグの付いた投稿の通知か。自分の投稿は、サーバーのフィルターと同じく除かない（docs/filters.md）。
+    /// ミュートしたハッシュタグ付きの投稿の通知かどうか。自分の投稿はサーバーのフィルターと同様に除外しない（docs/filters.md）。
     private func hasExcludedTag(_ notification: MastodonNotification) -> Bool {
         guard let status = notification.status, !excludedTagKeys.isEmpty, status.displayed.account.id != filtering?.myAccountID else { return false }
         return excludedTagKeys.contains { status.hasTag(matching: $0) }
@@ -567,24 +567,24 @@ public final class NotificationStore {
         return deletedStatusIDs.contains(status.id) || status.reblog.map { deletedStatusIDs.contains($0.id) } ?? false
     }
 
-    /// まだない通知と読めなかった通知を足し、足した通知のうちタイムラインに並べたものを新しい順に返す。読めなかった通知と同じIDの通知は、読めなかった行と置き換える。
-    /// 手元と同じグループは、最も新しい通知が新しいほうの値を使い、新しくなったものを足した通知として返す。
-    /// サーバーは、読んだ範囲の上限より古い、そのグループの通知を全部数えて返すため、新しいほうの値が古いほうを含む。
-    /// - Parameter removals: ページを読み始めたときの`removalCount`。
+    /// 未登録の通知と読み取り不可通知を追加し、追加された通知のうちタイムラインに表示されるものを新しい順に返す。読み取り不可通知と同IDの通知は置き換える。
+    /// ローカルと同じグループは最新通知IDが新しいほうを採用し、更新されたものを追加分として返す
+    /// （サーバーは取得範囲の上限より古い同グループ通知もすべて集計して返すため、新しいほうが古いほうを包含する）。
+    /// - Parameter removals: ページ読み込み開始時の`removalCount`。
     private func merge(_ page: NotificationPage, fetchedAfter removals: Int) -> [MastodonNotification] {
         let known = Dictionary(notifications.map { ($0.groupKey, $0.id) }, uniquingKeysWith: { first, _ in first })
         let (incoming, replayedKeys) = replayingArrivals(onto: page.notifications.compactMap { admitted($0, fetchedAfter: removals) })
         let added = Self.sorted(incoming.filter { notification in known[notification.groupKey].map { StatusID.isNewer(notification.id, than: $0) } ?? true })
-        // 同じIDなら、手元を残す。操作の結果を反映した手元の投稿を、読み始めたときのページで戻さないため。
+        // 同じIDならローカル側を残す。操作結果を反映したローカルの投稿状態が、読み込み開始時点の古いレスポンスで上書きされるのを防ぐため。
         notifications = Self.sorted(incoming + notifications.filter { !replayedKeys.contains($0.groupKey) })
         let knownIDs = Set(itemIDs)
         unreadable = Self.sorted(unreadable + page.unreadable.filter { !knownIDs.contains($0.id) && !removedNotificationIDs.contains($0.id) }, excluding: notifications)
         return added.filter { !isFilteredOut($0, now: now()) }
     }
 
-    /// ページで読んだグループのうち、手元のほうが新しいもの（応答を待つ間にストリーミングで新着を足した）に、応答より後に届いた通知を足し直す。
-    /// 足し直したグループは手元の行の位置（最も新しい通知）と投稿を引き継ぐので、行は動かない。足し直したグループのキーも返す。
-    /// 応答より新しい通知が手元に届いていないキーは、保持しておく必要がないので捨てる。
+    /// ページで取得したグループのうち、ローカルのほうが新しいもの（レスポンス待機中にストリーミングで新着を追加したグループ）に対し、レスポンス時点より後に届いた通知を再適用する。
+    /// 再適用したグループはローカルの行位置（最新通知ID）と投稿状態を引き継ぐため、行は移動しない。再適用したグループのキー集合も返す。
+    /// レスポンスより新しい通知がローカルに届いていないキーは、保持不要のため破棄する。
     private func replayingArrivals(onto incoming: [MastodonNotification]) -> ([MastodonNotification], Set<String>) {
         let local = Dictionary(notifications.map { ($0.groupKey, $0) }, uniquingKeysWith: { first, _ in first })
         var replayedKeys: Set<String> = []
@@ -603,15 +603,15 @@ public final class NotificationStore {
         return (result, replayedKeys)
     }
 
-    /// 投稿がフィルターの「隠す」に一致したか、ミュートしたハッシュタグの付いた投稿の通知。
+    /// 投稿がフィルターの「隠す」に一致した、またはミュートしたハッシュタグ付きの投稿に関する通知かどうか。
     private func isFilteredOut(_ notification: MastodonNotification, now: Date) -> Bool {
         if hasExcludedTag(notification) { return true }
         guard let filtering, let status = notification.status else { return false }
         return filtering.verdict(for: status, now: now).isHidden
     }
 
-    /// IDの新しい順に並べ、同じグループは1つにする。最も新しい通知が新しいほうを残し、同じなら後ろのほうを残す。
-    /// 続きを読む位置は、どちらか古いほうにする。
+    /// IDの新しい順に並べ、同一グループを1つにまとめる。最新通知IDが新しいほうを残し、同じ場合は後者を残す。
+    /// ページネーションの基準位置（`pageMinID`）は、より古いほうを採用する。
     private static func sorted(_ notifications: [MastodonNotification]) -> [MastodonNotification] {
         Dictionary(notifications.map { ($0.groupKey, $0) }, uniquingKeysWith: { old, new in
             StatusID.isNewer(old.id, than: new.id) ? old.extendingPage(to: new.pageMinID) : new.extendingPage(to: old.pageMinID)
@@ -620,7 +620,7 @@ public final class NotificationStore {
         .sorted { StatusID.isNewer($0.id, than: $1.id) }
     }
 
-    /// IDの新しい順に並べ、同じIDは1つにする。同じIDの通知が読めていれば外す。
+    /// IDの新しい順に並べ、同一IDを1つにまとめる。同じIDの通知が正常に取得できていれば除外する。
     private static func sorted(_ items: [UnreadableItem], excluding notifications: [MastodonNotification]) -> [UnreadableItem] {
         let readIDs = Set(notifications.map(\.id))
         return Dictionary(items.filter { !readIDs.contains($0.id) }.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })

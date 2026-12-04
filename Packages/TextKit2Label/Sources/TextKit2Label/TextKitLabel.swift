@@ -2,7 +2,7 @@ public import Foundation
 public import UIKit
 
 /// UILabelの代わりに、TextKit 2で文字を並べて描けるラベル。`drawsWithTextKit`がfalseなら、UILabelのまま描く。
-/// どちらで描くときも、UILabelと同じ位置に文字が並ぶTextKit 2の並び（`textLayout(of:)`）を出し、選択した文字や文字の枠を求められる。
+/// どちらで描くときも、UILabelと同じ位置に文字が並ぶTextKit 2の並び（`textLayout(of:)`）を出し、選択した文字や文字のフレームを求められる。
 /// UILabelは文字の配置を公開しないため、同じ文字列と幅でTextKit 2に並べ直して位置を求める。
 /// 並べる手順は`TextKitLabelLayout`に置く。
 open class TextKitLabel: UILabel {
@@ -67,7 +67,7 @@ open class TextKitLabel: UILabel {
         }
     }
 
-    // MARK: - 並び
+    // MARK: - レイアウト
 
     /// 並べ直した結果。文字を探すたびや、並べ直すたびに作らないよう、文字列と幅が変わるまで使い回す。
     private var layoutCache: (maximumLines: Int, layout: TextLayout)? {
@@ -83,10 +83,10 @@ open class TextKitLabel: UILabel {
     }
 
     /// 先に並べた結果（`usePreparedLayout`）を、描く並びにも使ってよいか。大きさを測るときは、これによらず使う。
-    /// 派生のラベルが、置く側が渡した文字列と大きさは同じで中身の違う文字列を描いているときに、falseにする。
+    /// 派生ラベルが、呼び出し側が渡した文字列とサイズは同じで内容の異なる文字列を描画しているときに、falseにする。
     open var canDrawPreparedLayout: Bool { true }
 
-    /// `attributedText`をラベルと同じ幅で並べた結果。幅か画面の向きが変わったときだけ並べ直す。
+    /// `attributedText`をラベルと同じ幅で並べた結果。幅かレイアウト方向が変わったときだけ並べ直す。
     public final func textLayout(of attributedText: NSAttributedString) -> TextLayout {
         textLayout(of: attributedText, width: bounds.width, maximumLines: numberOfLines)
     }
@@ -111,7 +111,7 @@ open class TextKitLabel: UILabel {
         TextKitLabelLayout.layout(of: attributedText, width: width, maximumLines: maximumLines, style: textKitStyle)
     }
 
-    /// TextKit 2で並べるときに使う、ラベルの値。
+    /// TextKit 2でレイアウトするときに使う、ラベルのスタイル設定。
     public final var textKitStyle: TextKitLabelLayout.Style {
         TextKitLabelLayout.Style(
             font: font,
@@ -129,7 +129,7 @@ open class TextKitLabel: UILabel {
     private var preparedLayout: PreparedTextLayout?
 
     /// 先に並べた結果を、今の文字列の並びとして使う。文字列を入れたあとに渡す。
-    /// 並べた文字列が今の文字列と同じものでないか、並べたときのラベルの値（書体や色、行の切り方、文字の向き）が今と違えば使わない。
+    /// 並べた文字列が今の文字列と同じものでないか、並べたときのラベルのスタイル（フォントや色、改行モード、レイアウト方向）が今と違えば使わない。
     public final func usePreparedLayout(_ prepared: PreparedTextLayout?) {
         guard let prepared, drawsWithTextKit, prepared.source === assignedText, prepared.style == textKitStyle else {
             preparedLayout = nil
@@ -155,7 +155,7 @@ open class TextKitLabel: UILabel {
 
     /// 描いている文字列を替える。置く側が渡した文字列（`assignedText`）は変えない。派生のラベルが、渡された文字列を差し替えて描くときにも使う。
     /// TextKit 2で描くときは、UILabelには空白1文字だけを渡す。
-    /// 空にするとUILabelが描画を省くため、1文字にする。同じ1文字を渡し直してもUILabelは大きさを測り直さないので、測り直しと再描画は自分で頼む。
+    /// 空にするとUILabelが描画を省くため、1文字にする。同じ1文字を渡し直してもUILabelは大きさを測り直さないので、再計測と再描画は明示的に呼び出す。
     public final func setDisplayedText(_ text: NSAttributedString?) {
         guard drawsWithTextKit else {
             super.attributedText = text
@@ -190,7 +190,7 @@ open class TextKitLabel: UILabel {
         didSet {
             guard drawsWithTextKit != oldValue else { return }
             preparedLayout = nil
-            // 描いている文字列を、新しい描き方の置き場所へ移す。
+            // 描画中の文字列を、新しい描画方式のプロパティへ移す。
             let shown = oldValue ? textKitText : super.attributedText
             if drawsWithTextKit {
                 setDisplayedText(shown)
@@ -300,7 +300,7 @@ open class TextKitLabel: UILabel {
               let paragraphStart = fragment.textElement?.elementRange?.location
         else { return nil }
         let pointInFragment = CGPoint(x: point.x - fragment.layoutFragmentFrame.minX, y: point.y - fragment.layoutFragmentFrame.minY)
-        // 行末より右や最終行より下を選択しても、いちばん近い文字が返るため、文字の枠の中かを確かめる。
+        // 行末より右や最終行より下を選択しても、いちばん近い文字が返るため、文字のフレーム内かを確認する。
         guard let line = fragment.textLineFragments.first(where: { $0.typographicBounds.contains(pointInFragment) }),
               pointInFragment.x <= line.typographicBounds.minX + line.typographicBounds.width
         else { return nil }
@@ -310,16 +310,16 @@ open class TextKitLabel: UILabel {
               let boundary = contentStorage.location(paragraphStart, offsetBy: indexInLine)
         else { return nil }
         let boundaryIndex = contentStorage.offset(from: contentStorage.documentRange.location, to: boundary)
-        // 返るのは文字と文字の境目で、選択した文字の前か後ろかは書く向きで変わる。境目の前後の文字のうち、描かれた枠に選択した点が入るほうを選ぶ。
+        // 返るのは文字と文字の境目で、選択した文字の前か後ろかは書く向きで変わる。境目の前後の文字のうち、描画されたフレームに選択した点が入るほうを選ぶ。
         let candidates = [boundaryIndex, boundaryIndex - 1].filter { 0 <= $0 && $0 < attributedText.length }
         return candidates.first {
             characterFrame(at: $0, in: attributedText, contentStorage: contentStorage, layoutManager: layoutManager)?.contains(point) ?? false
         }
     }
 
-    /// `index`（UTF-16の位置）を含む文字が描かれる枠。ラベルの座標で返す。
-    /// 枠はUTF-16の1単位ではなく、`index`を含む書記素クラスタ全体で測る。🅰のようにサロゲートペアで書く絵文字や、
-    /// `U+FE0F`の付いた絵文字は1単位では描かれる枠がなく、絵文字のリンクを選択しても当たらなかったため。
+    /// `index`（UTF-16の位置）を含む文字が描画されるフレーム。ラベルの座標で返す。
+    /// フレームはUTF-16の1単位ではなく、`index`を含む書記素クラスタ全体で測る。🅰のようにサロゲートペアで書く絵文字や、
+    /// `U+FE0F`の付いた絵文字は1単位では描画されるフレームがなく、絵文字のリンクを選択しても当たらなかったため。
     public final func characterFrame(
         at index: Int, in text: NSAttributedString, contentStorage: NSTextContentStorage, layoutManager: NSTextLayoutManager
     ) -> CGRect? {

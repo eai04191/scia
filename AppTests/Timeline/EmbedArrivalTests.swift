@@ -4,7 +4,7 @@ import Testing
 import UIKit
 @testable import Scia
 
-/// リンクカードから、読み終えたXの投稿のカードに替わるときの見え方。
+/// リンクカードから、読み込み完了したXの投稿カードへ切り替わるときの見え方。
 @Suite(.scratch, .failureState)
 @MainActor
 struct EmbedArrivalTests {
@@ -47,14 +47,14 @@ struct EmbedArrivalTests {
         return window
     }
 
-    /// カードが画面に描かれるまで待つ。描かれる前はスナップショットを取れないため。
+    /// カードが画面に描画されるまで待つ。描画前はスナップショットを取得できないため。
     private func waitUntilDrawn(_ view: PostBodyView) async throws {
         view.layoutIfNeeded()
         try await waitUntil { view.linkCard?.snapshotView(afterScreenUpdates: false) != nil }
     }
 
-    /// 同じ投稿のリンクカードがXの投稿のカードに替わったら、リンクカードは1コマで消さず、カードのあった位置にスナップショットを残して薄くする。
-    /// Xの投稿のカードは透明からフェードインさせる。
+    /// 同じ投稿のリンクカードがXの投稿カードに切り替わったら、リンクカードをアニメーションなしで即座に消さず、元の位置にスナップショットを残してフェードアウトさせる。
+    /// Xの投稿カードは透明からフェードインさせる。
     @Test func cardStaysWhileEmbedFadesIn() async throws {
         let view = PostBodyView(mediaImages: .offline, avatarImages: .offline)
         let window = try window(showing: view)
@@ -67,13 +67,13 @@ struct EmbedArrivalTests {
         view.layoutIfNeeded()
 
         #expect(view.linkCard == nil)
-        let leaving = try #require(view.leavingCardSnapshot, "替わったカードのスナップショットを残していません")
+        let leaving = try #require(view.leavingCardSnapshot, "切り替わったカードのスナップショットを残していません")
         #expect(leaving.superview === view)
         #expect(leaving.frame == cardFrame)
         #expect(try #require(view.embed).alpha == 0)
     }
 
-    /// フェードインさせている途中に同じ投稿が再描画されても（絵文字が届いたなど）、Xの投稿のカードの不透明度を1コマで上げない。
+    /// フェードインの途中で同じ投稿が再描画されても（絵文字の読み込み完了など）、Xの投稿カードの不透明度をアニメーションなしで1にしない。
     @Test func redrawingSameStatusKeepsEmbedFading() async throws {
         let view = PostBodyView(mediaImages: .offline, avatarImages: .offline)
         let window = try window(showing: view)
@@ -88,7 +88,7 @@ struct EmbedArrivalTests {
         #expect(view.leavingCardSnapshot != nil)
     }
 
-    /// 入れ替えの途中に注意書きを折りたたんだら、リンクカードのスナップショットを残さない。Xの投稿のカードもリンクカードも隠れるため。
+    /// 入れ替えの途中に注意書きを閉じたら、リンクカードのスナップショットを残さない。Xの投稿カードもリンクカードも隠れるため。
     @Test func collapsingSpoilerDropsLeavingCard() async throws {
         let view = PostBodyView(mediaImages: .offline, avatarImages: .offline)
         let window = try window(showing: view)
@@ -106,7 +106,7 @@ struct EmbedArrivalTests {
         #expect(view.embed == nil)
     }
 
-    /// 使い回された行で別の投稿に替わったら、前の投稿のリンクカードのスナップショットを残さず、Xの投稿のカードもすぐ出す。
+    /// 再利用されたセルで別の投稿に切り替わったら、前の投稿のリンクカードのスナップショットを残さず、Xの投稿カードも即座に表示する。
     @Test func reuseForAnotherStatusDropsLeavingCard() async throws {
         let view = PostBodyView(mediaImages: .offline, avatarImages: .offline)
         let window = try window(showing: view)
@@ -123,7 +123,7 @@ struct EmbedArrivalTests {
     }
 }
 
-/// Xの投稿を読み終えて行が伸びるときの、タイムラインの行の位置。docs/vision.mdの「タイムラインの動き」のとおり、見えている行は下の行ごと動かして伸ばし、
+/// Xの投稿の読み込みが完了して行が伸びるときの、タイムラインの行の位置。docs/vision.mdの「タイムラインの動き」のとおり、見えている行は下の行ごと動かして伸ばし、
 /// 上端が表示領域より上にある行は、下の行を動かさずに上へ伸ばす。
 @Suite(.scratch, .failureState)
 @MainActor
@@ -153,7 +153,7 @@ struct XPostArrivalScrollTests {
         return (harness, store)
     }
 
-    /// 引用の部品を置かないレイアウトでは、Xの投稿を読み終えてもカードを作らない。カードを置く場所がないので、作るとリンクカードだけが隠れる。
+    /// 引用パーツを配置しないレイアウトでは、Xの投稿を読み終えてもカードを作らない。カードを置く場所がないので、作るとリンクカードだけが隠れる。
     @Test func xPostIsNotEmbeddedWithoutQuotePart() throws {
         var statuses = StatusFactory.make(count: 3, startingAt: 1_000)
         statuses[1] = linking(statuses[1], to: "7")
@@ -185,17 +185,17 @@ struct XPostArrivalScrollTests {
         harness.viewController.applyXPost(id: "7")
 
         let grown = try #require(harness.visibleCell(of: id)?.frame.height) - height
-        #expect(grown > 0, "Xの投稿のカードに替わって行が伸びていません")
+        #expect(grown > 0, "Xの投稿カードに切り替わって行が伸びていません")
         #expect(try abs(#require(harness.windowMinY(of: id)) - (y - grown)) < 0.5, "伸びた分が上へ出ていません")
         #expect(try abs(#require(harness.windowMinY(of: below)) - belowY) < 0.5, "下の行が動きました")
-        #expect(belowCell.layer.animationKeys()?.contains { $0.hasPrefix("rowShift") } != true, "動かない下の行に動きを付けています")
-        #expect(harness.visibleCell(of: id)?.layer.mask == nil, "上へ伸びた行を切り抜いています")
+        #expect(belowCell.layer.animationKeys()?.contains { $0.hasPrefix("rowShift") } != true, "動かない下の行にアニメーションを付けています")
+        #expect(harness.visibleCell(of: id)?.layer.mask == nil, "上へ伸びた行をマスクしています")
         // 伸びた行を、伸びた分だけ下から滑らせると、伸びた中身が下の行に重なって見える。
         #expect(harness.visibleCell(of: id)?.layer.animationKeys()?.contains { $0.hasPrefix("rowShift") } != true, "上へ伸びた行そのものを動かしました")
     }
 
-    /// 見えている行が大きく伸びて、下の何行もが表示領域の外へ押し出されるときは、押し出される行をどれも1コマで消さず、
-    /// 再描画する前のスナップショットを動かして外へ送る。
+    /// 見えている行が大きく伸びて、下の複数行が表示領域の外へ押し出されるときは、押し出される行をアニメーションなしで消さず、
+    /// 再描画前のスナップショットを動かして画面外へ送り出す。
     @Test func largeGrowthSendsOutEveryPushedRow() async throws {
         var statuses = StatusFactory.make(count: 30, startingAt: 1_000)
         statuses[10] = linking(statuses[10], to: "7")
@@ -204,7 +204,7 @@ struct XPostArrivalScrollTests {
         let id = TimelineViewController.ItemID.status(statuses[10].id)
         try harness.scroll(to: id, at: .top)
         harness.collectionView.layoutIfNeeded()
-        // 描かれる前の行はスナップショットを取れないため、描かれるのを待つ。
+        // 描画前の行はスナップショットを取得できないため、描画されるのを待つ。
         try await waitUntil { harness.collectionView.visibleCells.allSatisfy { $0.snapshotView(afterScreenUpdates: false) != nil } }
         let before = Set(harness.collectionView.visibleCells.map(ObjectIdentifier.init))
 
@@ -223,12 +223,12 @@ struct XPostArrivalScrollTests {
         #expect(pushedOut.count >= 2, "複数の行が押し出される条件になっていません")
         let sentOut = harness.collectionView.subviews.filter { !($0 is UICollectionViewCell) && $0.layer.animation(forKey: "rowShiftEnd") != nil }
         #expect(sentOut.count >= pushedOut.count, "押し出された行のスナップショットを動かしていません")
-        // 替わったリンクカードのスナップショットは、本文が自分で薄くして外す。新しく現れた部品として切り抜くと、見えていたスナップショットが最初のコマで隠れる。
-        let leaving = try #require((harness.visibleCell(of: id)?.contentView as? PostContentView)?.postBody.leavingCardSnapshot, "替わったカードのスナップショットを残していません")
-        #expect(leaving.layer.mask == nil, "薄くして消すカードのスナップショットを切り抜いています")
+        // 切り替わったリンクカードのスナップショットは、本文側でフェードアウトして除去する。新しく現れたコンポーネントとしてクリッピングすると、見えていたスナップショットが最初のフレームで隠れてしまう。
+        let leaving = try #require((harness.visibleCell(of: id)?.contentView as? PostContentView)?.postBody.leavingCardSnapshot, "切り替わったカードのスナップショットを残していません")
+        #expect(leaving.layer.mask == nil, "フェードアウトして消すカードのスナップショットをマスクしています")
     }
 
-    /// 横にも並べるレイアウトで、Xの投稿を読み終えた行。投稿を並べて読み終えるまでを済ませ、その行のセルを返す。
+    /// 横並びを含むレイアウトでXの投稿を読み込み終えた行。投稿を配置して読み込み終えるまでを済ませ、その行のセルを返す。
     private func arriveSideways(in layout: PostLayout) throws -> (TimelineHarness, UICollectionViewCell) {
         var statuses = StatusFactory.make(count: 30, startingAt: 1_000)
         statuses[10] = linking(statuses[10], to: "7")
@@ -247,7 +247,7 @@ struct XPostArrivalScrollTests {
         return (harness, try #require(harness.visibleCell(of: id)))
     }
 
-    /// 引用の部品を本文の左に置くレイアウトで、Xの投稿のカードが現れて本文が右へずれたら、本文を前の位置から横にも動かし、
+    /// 引用パーツを本文の左に置くレイアウトで、Xの投稿カードが現れて本文が右へずれたら、本文を前の位置から横にも動かし、
     /// カードは、右へずれていく本文の左端に合わせて横に広げて見せる。
     @Test func partsMovedSidewaysAreAnimatedSideways() throws {
         let (harness, cell) = try arriveSideways(in: PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, gap: .level(.s2), children: [
@@ -261,13 +261,13 @@ struct XPostArrivalScrollTests {
                 ((view.layer.animation(forKey: key) as? CABasicAnimation)?.fromValue as? CGPoint).map { abs($0.x) > 0.5 } == true
             }
         }
-        #expect(sideways, "横にずれた部品を横に動かしていません")
+        #expect(sideways, "横にずれたパーツを横に動かしていません")
         let embed = try #require(views.first { $0 is EmbeddedPostView && !$0.isHidden })
         let start = (embed.layer.mask?.animation(forKey: TimelineViewController.partRevealName) as? CABasicAnimation)?.fromValue as? CGPoint
         #expect((start?.x ?? 0) < -0.5, "現れたカードを横に広げていません: \(String(describing: start))")
     }
 
-    /// 左のリンクカードがカードに替わって消え、右の列が左へ広がったら、広がった部品を前の幅から広げて見せる。
+    /// 左のリンクカードがXの投稿カードに切り替わって消え、右の列が左へ広がったら、広がったパーツを前の幅から広げて見せる。
     @Test func partsWidenedSidewaysAreRevealedFromTheirOldWidth() throws {
         let (harness, cell) = try arriveSideways(in: PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, gap: .level(.s2), children: [
             .part(.linkCard, length: .fixed(120)),
@@ -279,11 +279,11 @@ struct XPostArrivalScrollTests {
                   let start = reveal.fromValue as? CGPoint else { return false }
             return start.x < -0.5
         }
-        #expect(widened, "横に広がった部品を前の幅から広げていません")
+        #expect(widened, "横に広がったパーツを前の幅から広げていません")
     }
 
-    /// 注意書きを開いて本文を縦に現している途中に、左のリンクカードがカードに替わって消え、本文が横にも広がったら、
-    /// 今見えている本文の下の端から現し続ける。伸び方が替わったコマで見えている範囲を読み違えると、まだ見せていない本文が一度に現れる。
+    /// 注意書きを開いて本文を縦方向に表示している途中に、左のリンクカードがXの投稿カードに切り替わって消え、本文が横にも広がったら、
+    /// 現在見えている本文の下端から表示し続ける。展開方向が変わったフレームで見えている範囲を読み違えると、未表示の本文が一度に表示されてしまう。
     @Test func widthGrowthWhileRevealingContinuesFromVisibleBottom() async throws {
         var statuses = StatusFactory.make(count: 30, startingAt: 1_000)
         let link = "https://x.com/dummy/status/7"
@@ -292,7 +292,7 @@ struct XPostArrivalScrollTests {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
         harness.settings.expandsXPosts = true
-        // 0.1秒進めたところを動きの途中として見るため、開閉の時間をそれより長くする。
+        // 0.1秒進めたところをアニメーションの途中として見るため、開閉の時間をそれより長くする。
         harness.tuning.setValue(0.4, for: TuningCatalog.longBodyExpandDuration)
         harness.settings.postLayout = PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, gap: .level(.s2), children: [
             .part(.linkCard, length: .fixed(120), visibility: .spoilerOpened),
@@ -310,19 +310,19 @@ struct XPostArrivalScrollTests {
         try await clock.advance(by: 0.1)
         let body = try #require(harness.visibleCell(of: id)?.contentView as? PostContentView).postBody
         let text = try #require(body.subviews.first { $0 is LinkLabel }, "本文がありません")
-        let shown = try #require(text.layer.mask?.presentation(), "本文を切り抜いて現していません")
+        let shown = try #require(text.layer.mask?.presentation(), "本文をマスクして表示していません")
         let visibleBottom = shown.frame.maxY
         let width = text.bounds.width
-        #expect(visibleBottom < text.bounds.height - 1, "動きの途中なのに、本文が全部見えています")
+        #expect(visibleBottom < text.bounds.height - 1, "アニメーションの途中なのに、本文が全部見えています")
 
         store.deliver(try post("7"))
         harness.viewController.applyXPost(id: "7")
         harness.collectionView.layoutIfNeeded()
 
         #expect(text.bounds.width > width + 0.5, "本文が横に広がっていません")
-        let mask = try #require(text.layer.mask, "広がった本文を切り抜いていません")
-        let start = try #require((mask.animation(forKey: TimelineViewController.partRevealName) as? CABasicAnimation)?.fromValue as? CGPoint, "広がった本文を切り抜いて現していません")
-        #expect(abs(start.y + mask.bounds.height - visibleBottom) < 1, "伸び方が替わったコマで、本文の見える下の端が\(visibleBottom)ptから\(start.y + mask.bounds.height)ptへ飛んでいます")
+        let mask = try #require(text.layer.mask, "広がった本文をマスクしていません")
+        let start = try #require((mask.animation(forKey: TimelineViewController.partRevealName) as? CABasicAnimation)?.fromValue as? CGPoint, "広がった本文をマスクして表示していません")
+        #expect(abs(start.y + mask.bounds.height - visibleBottom) < 1, "展開方向が変わったフレームで、本文の見える下端が\(visibleBottom)ptから\(start.y + mask.bounds.height)ptへ飛んでいます")
     }
 
     /// 見えている行が伸びたら、上の行は動かさず、下の行を伸びた分だけ押し下げる。

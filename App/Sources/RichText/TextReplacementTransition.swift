@@ -5,11 +5,11 @@ import UIKit
 ///
 /// 翻訳の単位（段落）ごとに、先頭の語から順に、前の文字を薄くし、そこへ新しい文字を少し下からフェードインさせる。
 /// 語ごとに少しずつ遅らせ、1行を横切る時間の一部（`fadeWidth`）で不透明度を変え、スプリングの移動と合わせる（WWDC24「Create custom visual effects with SwiftUI」の文字の出現と同じ組み立て。ブラーは`CALayer`に公開の手段がないので使わない）。
-/// 前の文字と新しい文字の描画を語ごとに切り出す。動かしている間は、ラベル自身の描画と動く絵文字の層を隠す。
+/// 前の文字と新しい文字の描画を語ごとに切り出す。動かしている間は、ラベル自身の描画とアニメーション絵文字のレイヤーを隠す。
 /// まだ順番が来ていない段落の前の文字は、新しい位置へ`rowSpring`で動かす。
 @MainActor
 final class TextReplacementTransition {
-    /// 1行の枠と、その行の語ごとの枠。ラベルの座標。
+    /// 1行のフレームと、その行の語ごとのフレーム。ラベルの座標系。
     struct Line: Equatable {
         var rect: CGRect
         var words: [CGRect]
@@ -197,7 +197,7 @@ final class TextReplacementTransition {
         }
     }
 
-    /// ラベルの層の子のうち、動かす層のほかを隠す。並べ直すたびに呼ぶ。
+    /// ラベルのサブレイヤーのうち、アニメーション用レイヤー以外を隠す。再レイアウトのたびに呼ぶ。
     func hideLabelLayers() {
         guard let overlay, let label else { return }
         CATransaction.begin()
@@ -263,7 +263,7 @@ final class TextReplacementTransition {
         return layer
     }
 
-    /// 文字ごとの枠を、改行で分けた単位ごとの、行と語の枠の並びにする。語の切れ目に当たらない記号や絵文字は、前の語に含める。
+    /// 文字ごとのフレームを、改行で分けた単位ごとの、行と語のフレームの配列にする。語の切れ目に当たらない記号や絵文字は、前の語に含める。
     static func units(of text: NSAttributedString, frames: [Int: CGRect]) -> [[Line]] {
         let string = text.string as NSString
         var wordStarts = Set<Int>()

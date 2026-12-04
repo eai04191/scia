@@ -1,32 +1,32 @@
 public import Foundation
 public import Observation
 
-/// 「接続の状態」画面に出す、セッションの接続の状態を集める。セッションごとに1つ持つ。
+/// 「接続の状態」画面に表示する、セッションの接続状態を集約する。セッションごとに1つ持つ。
 @MainActor
 @Observable
 public final class ConnectionDiagnostics {
     public enum StreamingState: Sendable, Equatable {
         case connected
-        /// つなぎ始めた、または切れて再接続している。切れていると知らせるまでの短い間。
+        /// 接続を開始した、または切断後に再接続している状態。切断を通知するまでの短い間。
         case connecting
-        /// つながらない状態が続いている。再接続を続けながら、ポーリングでRESTから新着を読んでいる。
+        /// 接続できない状態が続いている。再接続を続けながら、ポーリングでREST APIから新着を取得している。
         case polling
-        /// バックグラウンドやログアウトで、つなぐのを止めている。
+        /// バックグラウンド移行やログアウトにより、接続を停止している。
         case stopped
-        /// トークンが無効になり、ログインし直すまでつなぐのを止めている。
+        /// トークンが無効になり、再ログインするまで接続を停止している。
         case loginRequired
     }
 
-    /// サーバーが返した版。まだ読めていなければnil。
+    /// サーバーが返したバージョン。まだ取得できていなければnil。
     public private(set) var serverVersion: String?
-    /// ストリーミングの接続の状態。まだつなぎ始めていなければnil。
+    /// ストリーミングの接続状態。まだ接続を開始していなければnil。
     public private(set) var streaming: StreamingState?
     /// その接続で購読しているストリーム。
     public private(set) var streamingSubscriptions: [StreamingSubscription] = []
     @ObservationIgnored private let rateLimit: RateLimitGate
     @ObservationIgnored private let features: FeatureAvailability
     @ObservationIgnored private let requestLog: RequestLog
-    /// サーバーが処理できなかったので、送るのをやめた画像の形式。
+    /// サーバーが処理できなかったため、送信を除外している画像形式。
     public let mediaFormats: UnprocessableMediaFormats
 
     public init(rateLimit: RateLimitGate, features: FeatureAvailability, requestLog: RequestLog, mediaFormats: UnprocessableMediaFormats) {
@@ -45,7 +45,7 @@ public final class ConnectionDiagnostics {
         streamingSubscriptions = subscriptions
     }
 
-    /// 他の部品が持っている状態を、今の時点で集める。
+    /// ほかのコンポーネントが保持している状態を現時点で集約する。
     public func status() async -> Status {
         Status(
             pausedUntil: await rateLimit.pausedUntil,
@@ -56,18 +56,18 @@ public final class ConnectionDiagnostics {
     }
 
     public struct Status: Sendable, Equatable {
-        /// レート制限で、自動の通信を控えている間の再開の時刻。
+        /// レート制限で自動通信を控えているときの再開時刻。
         public let pausedUntil: Date?
         public let disabledFeatures: [FeatureAvailability.Disabled]
         /// 新しい順。
         public let recentFailures: [RequestFailure]
-        /// この起動の間に、読めずに外したり、表示できない行にしたりした項目の数。
+        /// この起動中にデコードできず除外した、または表示できない行にした項目の数。
         public let droppedCount: Int
     }
 }
 
 extension ConnectionDiagnostics.StreamingState {
-    /// 状態の文言。まだ状態が届いていなければ（nil）、未接続として出す。
+    /// 状態を表す文言。未取得（nil）の場合は未接続として表示する。
     public static func title(of state: Self?) -> String {
         switch state {
         case .connected: "接続済み"

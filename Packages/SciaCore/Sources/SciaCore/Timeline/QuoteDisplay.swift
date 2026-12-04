@@ -1,18 +1,18 @@
-/// 投稿の中の引用をどう出すか。決まりは`docs/quote.md`。
+/// 投稿内の引用をどのように表示するかを表す。仕様は`docs/quote.md`にある。
 public enum QuoteDisplay: Equatable, Sendable {
-    /// 引用元をカードで出す。
+    /// 引用元をカードとして表示する。
     case post(Status)
-    /// 引用元を出さず、出せない理由の1行を出す。
+    /// 引用元を表示せず、表示できない理由を1行で表示する。
     case unavailable(Reason)
-    /// ブロックかミュートしている人の投稿。選択して開くまで中身を出さず、理由の1行を出す。
+    /// ブロックまたはミュートしているユーザーの投稿。選択して開くまで内容を表示せず、理由を1行で表示する。
     case concealed(Reason, Status)
-    /// 引用元がフィルターの「隠す」に一致した。外側の投稿は出したまま、隠したことを示す1行を出す。
+    /// 引用元がフィルターの「隠す」に一致した状態。外側の投稿は表示したまま、非表示にした旨を1行で表示する。
     case filtered
 
-    /// 引用元を出さない理由。
+    /// 引用元を表示しない理由。
     public enum Reason: Equatable, Sendable {
         case pending
-        /// 引用された人が断ったか、取り消した。
+        /// 被引用者が引用を拒否したか、後から取り消した。
         case withdrawn
         case deleted
         case unauthorized
@@ -25,7 +25,7 @@ public enum QuoteDisplay: Equatable, Sendable {
             case .pending: .pending
             case .rejected, .revoked: .withdrawn
             case .deleted: .deleted
-            // 出せる`state`なのに引用元の投稿が読めなかったときは、見られないものとして扱う。
+            // 表示可能な`state`であっても引用元の投稿データが取得できていない場合は、閲覧不可として扱う。
             case .accepted, .unauthorized: .unauthorized
             case .blockedAccount: .blockedAccount
             case .blockedDomain: .blockedDomain
@@ -34,10 +34,10 @@ public enum QuoteDisplay: Equatable, Sendable {
         }
     }
 
-    /// `status`の引用の出し方。引用がなければnil。ブーストなら、ブーストされた投稿を渡す。
+    /// `status`の引用の表示方法。引用がなければnil。ブーストの場合はブーストされた投稿を渡す。
     /// - Parameters:
-    ///   - isRevealed: ブロックかミュートしている人の引用元を、選択して開いた。
-    ///   - verdict: 引用元の投稿にフィルターをどう当てるか。外側の投稿と同じタイムラインの場所で決める。
+    ///   - isRevealed: ブロックまたはミュート対象ユーザーの引用元が選択して開かれたかどうか。
+    ///   - verdict: 引用元投稿へのフィルター判定クロージャ。外側の投稿と同じタイムラインのコンテキストで判定する。
     public init?(quoting status: Status, isRevealed: Bool, verdict: (Status) -> FilterVerdict) {
         guard let quote = status.quote else { return nil }
         let reason = Reason(quote.state)
@@ -54,7 +54,7 @@ public enum QuoteDisplay: Equatable, Sendable {
                 return
             }
         case .pending, .rejected, .revoked, .deleted, .unauthorized:
-            // 投稿を削除した応答などでは、出せない`state`でも引用元が入る。`state`に従って出さない。
+            // 投稿削除時のレスポンス等では、非表示の`state`でも引用元データが含まれることがあるため、`state`に従って表示しない。
             self = .unavailable(reason)
             return
         }
@@ -62,15 +62,15 @@ public enum QuoteDisplay: Equatable, Sendable {
     }
 }
 
-/// カードの中の、引用元がさらに引用している投稿。カードは1段だけにし、引用していることを示す1行だけを出す。
+/// カード内で引用元がさらに引用している投稿（ネストした引用）。カードは1段のみとし、引用していることを示す1行だけを表示する。
 public enum NestedQuote: Equatable, Sendable {
-    /// 選択すると、この投稿のスレッドを開く。
+    /// 選択するとこの投稿のスレッドを開く。
     case link(Status.ID)
-    /// IDが届かないため選択できず、出せない理由を出す。
+    /// IDが取得できないため選択できず、表示できない理由を表示する。
     case unavailable(QuoteDisplay.Reason)
 
-    /// 引用元の投稿の`quote`（`ShallowQuote`）から決める。引用していなければnil。
-    /// IDが入るのは、`accepted`とブロック・ミュートの3つの`state`だけ。
+    /// 引用元投稿の`quote`（`ShallowQuote`）から生成する。引用がなければnil。
+    /// IDが含まれるのは、`accepted`とブロック・ミュート系の`state`のみ。
     public init?(_ quote: Quote?) {
         guard let quote else { return nil }
         switch quote.state {
@@ -86,14 +86,14 @@ public enum NestedQuote: Equatable, Sendable {
     }
 }
 
-/// タイムラインで、ブロックかミュートしている人の引用元のうち、選択して開いたもの。
-/// 引用した投稿のIDで保持し、同じ投稿のブーストや通知の行もそろえる。保持するのはアプリを起動している間だけ。
+/// タイムライン上で、ブロックまたはミュート対象ユーザーの引用元のうち、選択して展開済みのものを管理する。
+/// 引用元の親投稿IDで保持し、同じ投稿のブーストや通知行の表示も揃える（保持期間はアプリの起動中のみ）。
 public struct QuoteReveals: Sendable, Equatable {
     private var revealed: Set<Status.ID> = []
 
     public init() {}
 
-    /// ブーストなら、ブーストされた投稿で決める。
+    /// ブーストの場合はブーストされた投稿で判定する。
     public func isRevealed(_ status: Status) -> Bool {
         revealed.contains(status.displayed.id)
     }
@@ -103,15 +103,15 @@ public struct QuoteReveals: Sendable, Equatable {
     }
 }
 
-/// 引用元の、受け取ったあとの変化。編集と削除のイベント、読み込んだあとのミュートとブロックを、どのタイムラインのカードにも当てるためにセッションで1つ持つ。
-/// タイムラインが持つ投稿の中の引用元は書き換えず、カードを出すときに当てる。ミュートやブロックを解除したときに、元の引用元に戻せるようにするため。
-/// 保持するのはアプリを起動している間だけ。
+/// 引用元投稿の取得後の変更（編集・削除イベント、および読み込み後のミュート・ブロック）を管理する。全タイムラインのカードに反映するため、セッション単位で1つ保持する。
+/// タイムラインが保持する投稿内の引用元自体は書き換えず、カード描画時に適用する（ミュートやブロックを解除した際に元の引用元を復元できるようにするため）。
+/// 保持期間はアプリの起動中のみ。
 public struct QuoteSourceChanges: Sendable, Equatable {
-    /// 編集のイベントで届いた投稿。どの投稿が引用されているかはイベントからは分からないため、届いた編集をすべて保持する。編集のイベントは少ないので、捨てない。
+    /// 編集イベントで受信した投稿。どの投稿が引用されているかはイベントから判別できないため、受信した編集をすべて保持する（編集イベントは少ないため破棄しない）。
     private var edited: [Status.ID: Status] = [:]
     private var deletedIDs: Set<Status.ID> = []
-    /// 読み込んだあとにミュートかブロックしたアカウントと、その引用元を隠す`state`。nilは、どちらも解除したこと。
-    /// 解除も保持するのは、ミュートやブロックをしている間に読んだ引用は、サーバーが`state`を`muted_account`などにして返すため。
+    /// 読み込み後にミュートまたはブロックしたアカウントと、その引用元を隠す`state`。nilは両方解除されたことを示す。
+    /// 解除状態も保持するのは、ミュートやブロック中に読み込んだ引用ではサーバーが`state`を`muted_account`等として返すため。
     private var accountStates: [String: Quote.State?] = [:]
 
     public init() {}
@@ -127,12 +127,12 @@ public struct QuoteSourceChanges: Sendable, Equatable {
         edited[id] = nil
     }
 
-    /// アカウントをミュートかブロックした（`state`は`.mutedAccount`か`.blockedAccount`）か、どちらでもなくなった（nil）。
+    /// アカウントをミュートまたはブロックした（`state`は`.mutedAccount`か`.blockedAccount`）、あるいは両方解除した（nil）ことを記録する。
     public mutating func setAccount(_ id: String, concealedAs state: Quote.State?) {
         accountStates[id] = .some(state)
     }
 
-    /// 変化を当てた、表示する投稿。ブーストなら、ブーストされた投稿を渡す。引用がなければそのまま返す。
+    /// 変更を適用した表示用の投稿を返す。ブーストの場合はブーストされた投稿を渡す。引用がなければそのまま返す。
     public func applying(to status: Status) -> Status {
         guard let quote = status.quote else { return status }
         return status.replacingQuote(applying(to: quote))
@@ -144,9 +144,9 @@ public struct QuoteSourceChanges: Sendable, Equatable {
             return Quote(state: "deleted")
         }
         guard let quoted = quote.quotedStatus else { return quote }
-        // 届いた編集より新しい版を再読み込みしていれば、再読み込みした版を使う。切れている間の編集を取りこぼしたイベントで、新しい版を戻さないため。
+        // 受信した編集より新しいバージョンを再読み込み済みであれば、再読み込みしたバージョンを使う（切断中の編集を取りこぼした古いイベントで新しいバージョンを上書きしないため）。
         var source = edited[id].flatMap { Self.isNewer($0, than: quoted) ? $0 : nil } ?? quoted
-        // 引用元の中の引用はIDだけで届くため、削除だけを当てる。
+        // ネストした引用元はIDのみで届くため、削除状態だけを反映する。
         if let nested = source.quote, let nestedID = nested.quotedStatusID, deletedIDs.contains(nestedID) {
             source = source.replacingQuote(Quote(state: "deleted"))
         }
@@ -160,7 +160,7 @@ public struct QuoteSourceChanges: Sendable, Equatable {
         }
     }
 
-    /// `edited`が`other`より新しい版か。編集されていない版は、どの編集よりも古い。
+    /// `edited`が`other`より新しいバージョンかどうか。未編集の投稿はどの編集版よりも古いとみなす。
     private static func isNewer(_ edited: Status, than other: Status) -> Bool {
         guard let editedAt = edited.editedAt else { return false }
         guard let otherEditedAt = other.editedAt else { return true }

@@ -5,7 +5,7 @@ import TextKit2Label
 import UIKit
 @testable import Scia
 
-/// 引用のカードの本文の並べ方。投稿の本文と同じくTextKit 2で描き、大きくした絵文字の行を絵の高さにする。
+/// 引用カード内の本文のレイアウト。投稿の本文と同じくTextKit 2で描画し、大きくした絵文字を含む行の高さを絵文字の高さに合わせる。
 @Suite(.scratch, .failureState)
 @MainActor
 struct EmbeddedPostTextTests {
@@ -37,7 +37,7 @@ struct EmbeddedPostTextTests {
         return view
     }
 
-    /// 本文が訳文に替わって高さが変わるとき、本文より下の部品とカードの下端は、一度に移らず、前の位置から動く。
+    /// 本文が訳文に切り替わって高さが変わるとき、本文より下のパーツとカードの下端は、瞬時に移動せず前の位置からアニメーションする。
     @Test func partsBelowTextMoveWhenTranslationChangesHeight() throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
@@ -54,7 +54,7 @@ struct EmbeddedPostTextTests {
         #expect(view.subviews.filter { shiftCount(of: $0.layer) > 0 }.count == 1)
         #expect(shiftCount(of: view.layer) == 2)
 
-        // 動きの途中に原文へ戻すと、前の動きを消さずに足し合わせる。消すと、残っていた分だけ跳ねる。
+        // アニメーションの途中で原文へ戻すと、前のアニメーションを消さずに加算する。消すと、残っていた移動量の分だけ跳ねる。
         view.apply(translating("short", isTranslated: false))
         view.frame.size = view.systemLayoutSizeFitting(CGSize(width: 328, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
         view.layoutIfNeeded()
@@ -62,7 +62,7 @@ struct EmbeddedPostTextTests {
         #expect(view.subviews.map { shiftCount(of: $0.layer) }.max() == 2)
         #expect(shiftCount(of: view.layer) == 4)
 
-        // 使い回されて別のカードに替わったら、前のカードの動きを残さない。
+        // セルが再利用されて別のカードに切り替わったら、前のカードのアニメーションを残さない。
         var other = translating("other", isTranslated: false)
         other.id = "quote-2"
         view.apply(other)
@@ -84,7 +84,7 @@ struct EmbeddedPostTextTests {
         return content
     }
 
-    /// 大きくしたUnicodeの絵文字の本文は、同じ大きさのカスタム絵文字の本文と同じ高さになる。
+    /// 大きくしたUnicode絵文字の本文は、同じサイズのカスタム絵文字の本文と同じ高さになる。
     @Test func largeUnicodeEmojiBodyIsAsTallAsCustomEmojiBody() throws {
         let url = try #require(URL(string: "https://example.social/emoji/a.png"))
         let parser = MastodonHTMLParser(mentions: [], tags: [], emojis: [CustomEmoji(shortcode: "a", url: url, staticUrl: url)])
@@ -174,7 +174,7 @@ struct EmbeddedPostTextTests {
     }
 }
 
-/// カードの部品の出し方は、引用のレイアウトに従う（docs/quote-layout.md）。
+/// カードのパーツの出し方は、引用のレイアウトに従う（docs/quote-layout.md）。
 @Suite(.scratch, .failureState)
 @MainActor
 struct EmbeddedPostLayoutTests {
@@ -197,7 +197,7 @@ struct EmbeddedPostLayoutTests {
         return content
     }
 
-    /// 本文を「いつも」にすれば、注意書きを閉じていても本文を出し、読み上げでも読む。
+    /// 本文を「いつも」にすれば、注意書きを閉じていても本文を表示し、VoiceOverでも読み上げる。
     @Test func alwaysBodyIsShownAndReadUnderClosedSpoiler() throws {
         let layout = QuoteLayout(root: .stack(QuoteLayout.Stack(axis: .vertical, children: [.part(.spoiler, length: .fit), .part(.body, length: .fit)])))
         let view = laidOut(content(layout: layout))
@@ -207,7 +207,7 @@ struct EmbeddedPostLayoutTests {
         #expect(summary.accessibilityLabel?.contains("本文です") == true)
     }
 
-    /// 本文を置かないレイアウトでは、本文を出さず、読み上げでも読まない。
+    /// 本文を配置しないレイアウトでは、本文を表示せず、VoiceOverでも読み上げない。
     @Test func unplacedBodyIsNeitherShownNorRead() throws {
         let layout = QuoteLayout(root: .stack(QuoteLayout.Stack(axis: .vertical, children: [.part(.spoiler, length: .fit)])))
         let view = laidOut(content(layout: layout, spoilerCollapsed: false))
@@ -219,7 +219,7 @@ struct EmbeddedPostLayoutTests {
 }
 
 extension EmbeddedPostView {
-    /// 本文のラベル。名前とハンドルも`LinkLabel`で、本文のラベルはそのあとに足してある。
+    /// 本文のラベル。名前とハンドルも`LinkLabel`で、本文のラベルはそのあとに追加されている。
     var bodyLabelForTesting: LinkLabel? {
         subviews.compactMap { $0 as? LinkLabel }.last
     }

@@ -19,31 +19,31 @@ struct AutoTranslationSettingsView: View {
         var id: String { code }
     }
 
-    /// 今の翻訳先と翻訳モードで、OSが対応している言語をモデルの有無で分けたもの。
+    /// 現在の翻訳先と翻訳モードで、OSが対応している言語をモデルの有無で分類したもの。
     private struct Availability: Equatable {
         var targets: [Language] = []
         var installed: [Language] = []
         var downloadable: [Language] = []
     }
 
-    /// 調べ直す対象。変わったら、前の対象の結果を待たずに調べ直す。
+    /// 再確認する対象。変化したら、前の対象の結果を待たずに確認をやり直す。
     private struct Subject: Equatable {
         let isEnabled: Bool
-        /// 変わると翻訳モードの項目の出し方が変わるので、調べ直しも始め直す。
+        /// 変化すると翻訳モードの項目の表示条件が変わるため、確認もやり直す。
         let canUseAppleIntelligence: Bool
         let target: Locale.Language
         let strategy: TranslationStrategy
     }
 
-    /// 開いている間にモデルの有無を調べ直す間隔。OSはダウンロードの完了を通知しないため。
+    /// 画面を開いている間にモデルの有無を再確認する間隔。OSがダウンロード完了を通知しないため。
     private static let pollingInterval: Duration = .seconds(2)
 
     @Bindable var settings: AppSettings
     var clock: any Clock<Duration> = AppDependencies.clock
     @State private var availability = Availability()
-    /// `availability`を調べたときの対象。今の対象と違う間は、前の翻訳先や翻訳モードの並びなので出さない。
+    /// `availability`を確認したときの対象。現在の対象と一致しない間は、前の翻訳先や翻訳モードに基づく一覧であるため表示しない。
     @State private var loadedSubject: Subject?
-    /// 入れるとOSのシートを出す。
+    /// 値をセットするとOSのダウンロード確認シートを表示する。
     @State private var download: TranslationSession.Configuration?
     @State private var canUseAppleIntelligence = AppleIntelligence.isAvailable
 
@@ -64,7 +64,7 @@ struct AutoTranslationSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task(.withoutRequests, id: subject) { await poll(subject) }
         .translationTask(download) { @concurrent session in
-            // 許可してもしなくても同じに返るので、結果は見ない。入ったかは調べ直して知る。
+            // 許可・拒否にかかわらず同じように返るため結果は参照せず、インストールされたかは再確認で判定する。
             try? await session.prepareTranslation()
         }
     }
@@ -82,11 +82,11 @@ struct AutoTranslationSettingsView: View {
             .pickerStyle(.navigationLink)
             .contextMenu { resetButton(.target) }
             if canUseAppleIntelligence {
-                // 情報ボタンを値の右（行の右端）に置くため、名前と選択を並べて組む。
+                // 情報ボタンを値の右（行の右端）に置くため、項目名とピッカーを並べて組む。
                 HStack(spacing: 8) {
                     Text(SettingsTexts.AutoTranslation.mode)
                     Spacer(minLength: 8)
-                    // 選択の部品をそのまま置くと、部品の上下の余白で行がほかの行より高くなるので、余白のないメニューにする。
+                    // Pickerをそのまま置くと上下の余白で行がほかの行より高くなるため、余白のないMenuにする。
                     Menu {
                         Picker(SettingsTexts.AutoTranslation.mode, selection: $settings.autoTranslationStrategy) {
                             Text(TranslationStrategy.highFidelity.title).tag(TranslationStrategy.highFidelity)
@@ -160,7 +160,7 @@ struct AutoTranslationSettingsView: View {
         }
     }
 
-    /// Apple Intelligenceのモデルで訳していて、言語ごとのダウンロードも削除もない。
+    /// Apple Intelligenceのモデルで翻訳しており、言語ごとのダウンロードや削除は不要。
     private var usesSharedModel: Bool {
         subject.strategy == .highFidelity
     }
@@ -185,13 +185,13 @@ struct AutoTranslationSettingsView: View {
         }
     }
 
-    /// OSのシートでダウンロードの許可を求める。入ったらオンで並ぶよう、訳す言語に足しておく。
+    /// OSのシートでダウンロードの許可を求める。インストール完了後にオン状態で並ぶよう、翻訳対象言語に事前に追加しておく。
     private func requestDownload(of language: Language) {
         if !settings.autoTranslationLanguages.contains(language.code) {
             settings.autoTranslationLanguages.append(language.code)
         }
         let next = TranslationSession.Configuration(source: Locale.Language(identifier: language.code), target: subject.target, preferredStrategy: TranslationSession.Strategy(subject.strategy))
-        // 同じ言語をもう一度求めるときは同じ値になるので、無効にして求め直す。
+        // 同じ言語を再度リクエストするときは同一の値になるため、一度無効化して再実行する。
         if download == next {
             download?.invalidate()
         } else {
@@ -199,13 +199,13 @@ struct AutoTranslationSettingsView: View {
         }
     }
 
-    /// 開いている間、モデルの有無を調べ直し続ける。
+    /// 画面を開いている間、モデルの有無を定期的に再確認する。
     private func poll(_ subject: Subject) async {
         guard subject.isEnabled else { return }
         var isFirst = true
         while !Task.isCancelled {
             if canUseAppleIntelligence != AppleIntelligence.isAvailable {
-                // 対象が変わるので、調べ直しは始まり直す。
+                // 対象が変わるため、再確認をやり直す。
                 canUseAppleIntelligence.toggle()
                 return
             }

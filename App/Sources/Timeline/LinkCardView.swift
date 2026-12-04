@@ -3,10 +3,10 @@ import TextKit2Label
 import UIKit
 
 /// 投稿のリンクカード。左にサムネイル、右にサイトの名前、見出し、説明を1行ずつ並べる。見せ方は`docs/link-card.md`。
-/// 画像のないカードにはサムネイルの枠を出さず、文字を左端から並べる。リンク先だけのカードには、リンクのアイコンを入れた枠を出す。
+/// 画像のないカードにはサムネイル枠を出さず、文字を左端から並べる。リンク先だけのカードには、リンクのアイコンを入れた枠を出す。
 ///
 /// 高さは文字の大きさだけで決め、中身によらない。サーバーのカードが後から届いて、リンク先だけのカードから再描画しても、行の高さを変えないため。
-/// 届いたカードに画像がなければ、枠を縮めて消し、文字を左へ寄せる動きでつなぐ。
+/// 届いたカードに画像がなければ、枠を縮小して消し、文字を左へ寄せるアニメーションでつなぐ。
 /// 閲覧注意の投稿では、添付ファイルと同じく、画像を読まずにblurhashで描いてぼかし、選択されたらぼかしを外すよう置く側に知らせる。
 /// タップ、キーボード、ポインタのどれで選ばれても`.primaryActionTriggered`で受けられるよう、`UIButton`にする。
 final class LinkCardView: UIButton {
@@ -163,7 +163,7 @@ final class LinkCardView: UIButton {
         }
     }
 
-    /// サーバーのカードが届いた。画像がなければ枠を縮めて消し、文字を左へ寄せる。動きは標準のスプリングで、1回で入れ替える。
+    /// サーバーのカードが届いた。画像がなければ枠を縮小して消し、文字を左へ寄せる。動きは標準のスプリングで、1回で入れ替える。
     /// 文字が変わる行は、古い文字のスナップショットを重ねて、新しい文字と一緒に動かしながら入れ替える。スナップショットを置かずに入れ替えると、
     /// 古い文字が元の位置に残ったまま、寄ってくる新しい文字と重なって見えるため。ドメインのように変わらない行は、そのまま動かす。
     private func animateArrival(of content: Content) {
@@ -196,10 +196,10 @@ final class LinkCardView: UIButton {
             }
         }
         // 不透明度は位置と別に、古い文字を先に薄くし、新しい文字を少し遅れて不透明度を上げる。同時に入れ替えると、
-        // スプリングの出だしで両方が濃いまま重なり、読めない文字が数コマ出るため。
+        // スプリングの出だしで両方が濃いまま重なり、読めない文字が数フレーム出るため。
         // 新しい文字は直前に不透明度を0にしたばかりで、画面上はまだ濃いため、今の表示からは始めない。
         // スナップショットは、薄くし終えてから外す。位置の動きの完了で外すと、サムネイルの枠が変わらないカードでは位置の動きが何も動かさず、
-        // 完了がすぐ呼ばれて、古い文字が1コマで消えるため。
+        // 完了がすぐ呼ばれて、古い文字が1フレームで消えるため。
         UIView.animateSpring(duration: duration * 0.4, in: self) {
             for (_, snapshot) in snapshots { snapshot.alpha = 0 }
         } completion: {
@@ -445,7 +445,7 @@ final class LinkCardView: UIButton {
         descriptionLabel.isHidden ? nil : descriptionLabel
     }
 
-    /// 見出しと、サイト名と説明の枠。「外観」の「投稿」のプレビューで場所を示すときに使う。
+    /// 見出しと、サイト名と説明のフレーム。「外観」の「投稿」のプレビューで場所を示すときに使う。
     func textPreviewFrames(in space: UIView) -> AppearancePreviewFrames {
         var frames: AppearancePreviewFrames = [:]
         frames[.cardTitle] = glyphsFrame(of: headlineLabel, in: space)
@@ -480,7 +480,7 @@ final class LinkCardView: UIButton {
         return frames
     }
 
-    /// 文字の行の字面の枠。上端は最初のベースラインから、下端は最後のベースラインから、並びと同じくem枠で測る。
+    /// 文字の行の字面のフレーム。上端は最初のベースラインから、下端は最後のベースラインから、並びと同じくem枠で測る。
     private func glyphsFrame(of label: TextKitLabel, in space: UIView) -> [CGRect]? {
         guard let frame = label.previewFrame(in: space)?.first, let text = label.attributedText, text.length > 0,
               let row = textRows.first(where: { $0.label === label }) else { return nil }
@@ -537,11 +537,11 @@ final class LinkCardView: UIButton {
         super.layoutSubviews()
         let thumbnailOnRight = content?.thumbnailSide == .right
         thumbnailView.frame = CGRect(x: thumbnailOnRight ? bounds.width - thumbnailWidth : 0, y: 0, width: thumbnailWidth, height: bounds.height)
-        // カードの外側の角だけを丸め、文字の側は角を立てる。ビューアは、この角の丸さに合わせて画像を縮めて戻す。
+        // カードの外側の角だけを丸め、文字の側は角を立てる。ビューアは、この角の丸さに合わせて画像を縮小して戻す。
         thumbnailView.layer.maskedCorners = thumbnailOnRight
             ? [.layerMaxXMinYCorner, .layerMaxXMaxYCorner]
             : [.layerMinXMinYCorner, .layerMinXMaxYCorner]
-        // アイコンは枠と一緒に押し潰さず、枠の中央で、枠を縮めて消すあいだに小さくしながら薄くする。
+        // アイコンは枠と一緒に押し潰さず、枠の中央で、枠を縮小して消す間に小さくしながら薄くする。
         let hidesThumbnail = thumbnailWidth == 0
         symbolView.bounds = CGRect(x: 0, y: 0, width: bounds.height, height: bounds.height)
         symbolView.center = CGPoint(x: thumbnailView.frame.midX, y: thumbnailView.frame.midY)
@@ -566,7 +566,7 @@ final class LinkCardView: UIButton {
         updateThumbnail()
     }
 
-    /// カードが届いた動きを始めるまで、サムネイルを前の中身のまま残す。再描画の中で入れ替えると、動かせずに1コマで替わるため。
+    /// カードが届いた動きを始めるまで、サムネイルを前の中身のまま残す。再描画の中で入れ替えると、アニメーションせずに1フレームで切り替わるため。
     private var holdsThumbnailForArrival = false
 
     /// サムネイルを、枠の大きさに合わせて読む。サムネイルのないカードとリンク先だけのカードには、リンクのアイコンを出す。
@@ -635,7 +635,7 @@ final class LinkCardView: UIButton {
     }
 
     /// サムネイルの見え方を入れ替える。`duration`があれば、新しい見え方をサムネイルの中に重ねて不透明度を上げ、上げ終えてから入れ替える。
-    /// 前の見え方を上に重ねて薄くする形にしないのは、灰色の下地が半透明で、下の新しい画像が透けて1コマで替わって見えるため。
+    /// 前の見え方を上に重ねて薄くする形にしないのは、灰色の下地が半透明で、下の新しい画像が透けて1フレームで切り替わって見えるため。
     private func crossfadeThumbnail(duration: TimeInterval?, _ change: (LinkCardThumbnailView) -> Void) {
         guard let duration else {
             removeIncomingThumbnail()

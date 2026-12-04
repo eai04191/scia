@@ -6,7 +6,7 @@ import UIKit
 enum ListSeparator {
     static let color = UIColor.tertiaryLabel
 
-    /// 境界線の画像と、文字の並びの中での枠。線の左右に、文字の大きさに合わせた空きを持つ。
+    /// 境界線の画像と、文字の並びの中でのバウンズ。線の左右に、フォントサイズに合わせた空きを持つ。
     static func image(for font: UIFont) -> (image: UIImage, bounds: CGRect) {
         let padding = (font.pointSize * 0.47).rounded()
         let overshoot: CGFloat = 2
@@ -69,7 +69,7 @@ extension NSAttributedString {
 /// 並べたアイテムを、境界線で区切って1つの`Text`で描く。
 struct ItemListText: View {
     let list: TextLists.ItemList
-    /// 文字の大きさ。境界線の高さと空きを合わせる。
+    /// フォントスタイル。境界線の高さと空きを合わせる。
     let textStyle: UIFont.TextStyle
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize

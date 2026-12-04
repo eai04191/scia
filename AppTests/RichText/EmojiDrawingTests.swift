@@ -30,7 +30,7 @@ struct EmojiDrawingTests {
         return (CustomEmoji(shortcode: "red", url: url, staticUrl: url), store)
     }
 
-    /// ビューを層ごと描き、色のある画素と、その右の黒い画素を探す。
+    /// ビューをレイヤーごと描画し、色のある画素と、その右の黒い画素を探す。
     private func drawing(of view: UIView) throws -> Drawing {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -158,8 +158,8 @@ struct EmojiDrawingTests {
     }
 
     /// カスタム絵文字と絵文字は、割合が同じなら同じ高さに描き、割合を上げれば大きくなる。
-    /// 基準は、絵文字を文字の大きさのまま描いたときの絵の高さ。Appleの絵文字は小さい文字ほど文字より大きめに描くため、
-    /// 書体の大きさを割合どおりに変えるだけでは、1.0から1.1に上げても大きくならず、大きくしたときにカスタム絵文字より小さくなっていた。
+    /// 基準は、絵文字をフォントサイズのまま描いたときの絵文字グリフの高さ。Appleの絵文字は小さい文字ほど文字より大きめに描くため、
+    /// フォントサイズを割合どおりに変えるだけでは、1.0から1.1に上げても大きくならず、大きくしたときにカスタム絵文字より小さくなっていた。
     @Test(arguments: [EmojiStyle.system, .twemoji])
     func customAndUnicodeEmojisDrawAtTheSameHeight(style: EmojiStyle) async throws {
         let (red, store) = try await redEmoji()
@@ -178,7 +178,7 @@ struct EmojiDrawingTests {
                 let drawn = try drawing(of: label).colored
                 return drawn.upperBound - drawn.lowerBound
             }
-            // 「🟥」は、どちらの絵文字の書体でも、絵の枠いっぱいに描く。
+            // 「🟥」は、どちらの絵文字スタイルでも、グリフの枠いっぱいに描画する。
             let custom = try drawnHeight(.plain(":red:", emojis: [red]))
             let unicode = try drawnHeight(.plain("🟥", emojis: []))
 

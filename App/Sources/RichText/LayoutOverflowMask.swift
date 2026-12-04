@@ -2,16 +2,16 @@ import SciaCore
 import UIKit
 
 extension EmojiLabel {
-    /// レイアウトでコンテナの枠からはみ出したときの見せ方`overflow`（ラベルの座標で書く）をマスクにし、見せない先のリンクを無効にする（`visibleBounds`）。nilなら外す。
+    /// レイアウトでコンテナの境界からはみ出したときの表示方法`overflow`（ラベルの座標系で指定する）をマスクにし、非表示部分のリンクを無効にする（`visibleBounds`）。nilなら外す。
     func applyLayoutOverflow(_ overflow: StackLayoutOverflow?, using mask: CAGradientLayer) {
         LayoutOverflowMask.apply(overflow, to: layer, using: mask)
         visibleBounds = overflow?.visible
     }
 }
 
-/// レイアウトでコンテナの枠からはみ出した部品に、コンテナの扱い（切る、ぼかす）をかけるマスク。決まりはdocs/post-layout.mdの「並べ方」にある。
+/// レイアウトでコンテナの境界からはみ出した要素に、クリッピングやフェードをかけるマスク。決まりはdocs/post-layout.mdの「並べ方」にある。
 enum LayoutOverflowMask {
-    /// `overflow`（`layer`の座標で書いた見せ方）を`layer`のマスクにする。nilなら外す。
+    /// `overflow`（`layer`の座標系で指定した表示設定）を`layer`のマスクにする。nilなら外す。
     static func apply(_ overflow: StackLayoutOverflow?, to layer: CALayer, using mask: CAGradientLayer) {
         guard let overflow, layer.bounds.width > 0 else {
             if layer.mask === mask { layer.mask = nil }
@@ -32,9 +32,9 @@ enum LayoutOverflowMask {
     }
 }
 
-/// はみ出しのマスクをかけたビュー。マスクはヒット領域を変えないので、見せる範囲の外をタップしても中の部品が受けないよう、ヒット領域も見せる範囲に絞る。
+/// はみ出しのマスクをかけたビュー。マスクはヒット領域を変えないので、表示範囲の外をタップしても中のビューが反応しないよう、ヒット領域も表示範囲に絞る。
 final class LayoutOverflowView: UIView {
-    /// 見せる範囲。自分の座標で書く。nilなら絞らない。
+    /// 表示範囲。自身の座標系で指定する。nilなら制限しない。
     var visibleBounds: CGRect?
 
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {

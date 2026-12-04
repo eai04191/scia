@@ -6,8 +6,8 @@ import SciaTesting
 import UIKit
 @testable import Scia
 
-/// 文字列に言語がないと、システムは端末の言語のリストから漢字とかなの書体を選ぶ。英語の設定では、日本語の文も中国語の書体で描かれていた。
-/// 端末の言語の設定に左右されないことを確かめるため、英語の設定（`-testLanguage en`）でも通す。
+/// 文字列に言語指定がないと、システムは端末の言語設定リストから漢字とかなの書体を選ぶ。英語設定では、日本語の文も中国語の書体で描画されていた。
+/// 端末の言語設定に左右されないことを確かめるため、英語設定（`-testLanguage en`）でもテストを通す。
 @Suite(.scratch, .failureState)
 @MainActor
 struct GlyphLanguageTests {
@@ -58,7 +58,7 @@ struct GlyphLanguageTests {
         Status(id: "1", createdAt: Date(timeIntervalSince1970: 0), account: account, content: "<p>\(content)</p>", spoilerText: spoiler, language: language, url: nil)
     }
 
-    /// 漢字とかなを描くときに選ばれた書体の名前。英字や記号、画像を置くための文字は、どの言語でも同じ書体で描かれるため除く。
+    /// 漢字とかなを描画するときに選ばれた書体の名前。英字や記号、画像を置くための文字は、どの言語でも同じ書体で描画されるため除く。
     private func fontNames(of string: NSAttributedString) -> Set<String> {
         let runs = CTLineGetGlyphRuns(CTLineCreateWithAttributedString(string)) as? [CTRun] ?? []
         return Set(runs.compactMap { run in
@@ -76,8 +76,8 @@ struct GlyphLanguageTests {
         !names.isEmpty && names.allSatisfy { $0.contains("HiraKaku") }
     }
 
-    /// 日本語の投稿は、言語がなくても、英語が付いていても、ヒラギノで描く。
-    /// 「自動」は端末の言語のリストで決まり、テストを走らせる端末で結果が変わるため、日本語を選んで確かめる。「自動」の決め方はSciaCoreで確かめる。
+    /// 日本語の投稿は、言語指定がなくても、英語が指定されていても、ヒラギノで描画する。
+    /// 「自動」は端末の言語設定リストで決まり、テストを実行する端末で結果が変わるため、日本語を設定して確認する。「自動」の判定ロジックはSciaCoreで確認する。
     @Test(arguments: [nil, "ja", "en"] as [String?])
     func japaneseBodyUsesJapaneseFont(_ language: String?) throws {
         let configuration = try controller(glyphLanguage: .japanese).contentConfiguration(for: status("本文と画像のあいだを見る。", language: language), base: .cell())
@@ -85,9 +85,9 @@ struct GlyphLanguageTests {
         #expect(isJapanese(fontNames(of: configuration.body)), "\(fontNames(of: configuration.body))")
     }
 
-    /// 標準の書体にない文字のあとのかなも、ヒラギノで描く。
-    /// 「𝕏」を描ける書体はSTIXしかなく、STIXは「の」も持つ。標準の書体にない文字が続く間、システムは先に使った書体を先に試すため、
-    /// 「𝕏」と、かなや漢字が続く文では、離れた「の」までSTIXで描かれていた。韓国語の書体もかなを持つため、韓国語のすぐあとのかなも同じだった。
+    /// 標準の書体にない文字のあとのかなも、ヒラギノで描画する。
+    /// 「𝕏」を描画できる書体はSTIXしかなく、STIXは「の」も持つ。標準の書体にない文字が続く間、システムは直前に使った書体を優先して試すため、
+    /// 「𝕏」と、かなや漢字が続く文では、離れた「の」までSTIXで描画されていた。韓国語の書体もかなを持つため、韓国語のすぐあとのかなも同じだった。
     @Test(arguments: ["𝕏の", "𝕏あいうの", "𝕏。の", "あ𝕏の", "𝕏🦐の", "⨁の", "한국어の"])
     func kanaAfterFallbackSymbolUsesJapaneseFont(_ content: String) throws {
         let configuration = try controller(glyphLanguage: .japanese).contentConfiguration(for: status(content, language: "ja"), base: .cell())
@@ -95,8 +95,8 @@ struct GlyphLanguageTests {
         #expect(isJapanese(fontNames(of: configuration.body)), "\(fontNames(of: configuration.body))")
     }
 
-    /// 標準の書体にない記号のない投稿では、属性のランを分けない。
-    /// ランが分かれると、分かれたランごとにシステムが書体を探し直す。漢字とかなのランを英字と分けたときは、iOSのシミュレーターで並べる時間が約3倍になった。
+    /// 標準の書体にない記号を含まない投稿では、属性のランを分けない。
+    /// ランが分かれると、分かれたランごとにシステムが書体を探し直す。漢字とかなのランを英字と分けたときは、iOSシミュレーターでのレイアウト時間が約3倍になった。
     /// 絵文字の書体はかなを持たないため、絵文字のあとのかなでも分けない。
     @Test func plainBodyKeepsOneAttributeRun() throws {
         let body = try controller(glyphLanguage: .japanese).contentConfiguration(for: status("今日はMastodonを試した🦐の話。한국어 も", language: "ja"), base: .cell()).body
@@ -117,7 +117,7 @@ struct GlyphLanguageTests {
         #expect(glyphs(of: body) == glyphs(of: plain), "\(glyphs(of: plain))")
     }
 
-    /// 文字列を1行に並べたときの、書体の名前と字形の番号。
+    /// 文字列を1行に並べたときの、書体名とグリフ番号。
     private func glyphs(of string: NSAttributedString) -> [String] {
         let runs = CTLineGetGlyphRuns(CTLineCreateWithAttributedString(string)) as? [CTRun] ?? []
         return runs.flatMap { run -> [String] in
@@ -130,7 +130,7 @@ struct GlyphLanguageTests {
         }
     }
 
-    /// 名前と注意書きも、ヒラギノで描く。
+    /// 名前と注意書きも、ヒラギノで描画する。
     @Test func nameAndSpoilerUseJapaneseFont() throws {
         let configuration = try controller(glyphLanguage: .japanese).contentConfiguration(for: status("本文", language: nil, spoiler: "見る前に"), base: .cell())
 
@@ -139,8 +139,8 @@ struct GlyphLanguageTests {
         #expect(isJapanese(fontNames(of: spoiler.text)), "\(fontNames(of: spoiler.text))")
     }
 
-    /// 「本文を表示」や通知の言い回し、プロフィールの件数の名前のようなアプリの文言は、設定の字形ではなく、ウィンドウに付けたアプリの言語で描く。
-    /// 字形の設定で中国語を選んでも、文字列には言語を付けない。
+    /// 「本文を表示」や通知の文言、プロフィールの件数ラベルのようなアプリの文言は、設定の字形ではなく、ウィンドウに設定されたアプリの言語で描画する。
+    /// 字形の設定で中国語を選んでも、文字列には言語識別子を付けない。
     @Test func appTextHasNoGlyphLanguage() throws {
         let controller = try controller(glyphLanguage: .simplifiedChinese)
         let toggle = SpoilerView.toggleText(isCollapsed: true, kind: .contentWarning, font: .preferredFont(forTextStyle: .footnote))
@@ -160,7 +160,7 @@ struct GlyphLanguageTests {
         #expect(languages(in: counts, of: "フォロワー") == [nil])
     }
 
-    /// 文字列のうち、`part`の範囲に付いている言語。
+    /// 文字列のうち、`part`の範囲に付いている言語識別子。
     private func languages(in string: NSAttributedString, of part: String) -> Set<String?> {
         let range = (string.string as NSString).range(of: part)
         guard range.location != NSNotFound else { return [] }
@@ -169,7 +169,7 @@ struct GlyphLanguageTests {
         return result
     }
 
-    /// 中国語の投稿は、設定にかかわらず中国語の書体で描く。
+    /// 中国語の投稿は、設定にかかわらず中国語の書体で描画する。
     @Test(arguments: [("zh", "SC"), ("zh-TW", "TC")])
     func chineseBodyKeepsChineseFont(_ language: String, _ suffix: String) throws {
         let configuration = try controller(glyphLanguage: .japanese).contentConfiguration(for: status("直骨关门。", language: language), base: .cell())
@@ -179,7 +179,7 @@ struct GlyphLanguageTests {
         #expect(names.contains { $0.contains("PingFang") && $0.contains(suffix) }, "\(names)")
     }
 
-    /// 設定で中国語の字形を選ぶと、言語のない投稿もその書体で描く。
+    /// 設定で中国語の字形を選ぶと、言語指定のない投稿もその書体で描画する。
     @Test func settingChoosesFontForUnlabeledText() throws {
         let configuration = try controller(glyphLanguage: .simplifiedChinese).contentConfiguration(for: status("直骨", language: nil), base: .cell())
         let names = fontNames(of: configuration.body)

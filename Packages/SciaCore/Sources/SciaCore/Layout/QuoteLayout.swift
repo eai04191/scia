@@ -1,4 +1,4 @@
-/// 引用のカードとXの投稿のカードのレイアウトに置ける部品。決まりはdocs/quote-layout.mdの「部品」にある。`rawValue`はファイルに書くので、一度使った値は変えない。
+/// 引用カードとXの投稿カードのレイアウトに配置できるコンポーネント。仕様はdocs/quote-layout.mdの「部品」にある。`rawValue`はファイルに保存するため、一度使った値は変更しない。
 public enum QuoteLayoutPart: String, LayoutPart {
     /// 引用した投稿の作者のアバター。
     case avatar
@@ -20,14 +20,14 @@ public enum QuoteLayoutPart: String, LayoutPart {
     public static var presetKey: String { AppSettings.Keys.quoteLayout }
 }
 
-/// 引用のカードとXの投稿のカードの中の、部品の並べ方。決まりはdocs/quote-layout.mdにある。
+/// 引用カードとXの投稿カード内のコンポーネントの配置。仕様はdocs/quote-layout.mdにある。
 public typealias QuoteLayout = PartLayout<QuoteLayoutPart>
 
 extension PartLayout where Part == QuoteLayoutPart {
-    /// 組み込みのレイアウト。今のカードの並びを再現する（docs/quote-layout.mdの「組み込みのレイアウト」）。
+    /// 組み込みのレイアウト。現在のカードの並びを再現する（docs/quote-layout.mdの「組み込みのレイアウト」）。
     public static var standard: QuoteLayout { QuoteLayoutShape.standard }
 
-    /// フィルターの警告を置いていなければ、注意書き、本文、メディア、補足の1行のうち、最初に置いた部品の前に差し込んだレイアウト。
+    /// フィルターの警告が配置されていなければ、注意書き、本文、メディア、補足の1行のうち最初に配置されたコンポーネントの前に差し込んだレイアウト。
     public func ensuringFilterWarning() -> QuoteLayout {
         ensuring(.filterWarning, before: [.spoiler, .body, .media, .note])
     }
@@ -36,7 +36,7 @@ extension PartLayout where Part == QuoteLayoutPart {
 enum QuoteLayoutShape {
     static let standard: QuoteLayout = {
         QuoteLayout(root: .stack(QuoteLayout.Stack(axis: .vertical, gap: .level(.s2), children: [
-            // 名前とハンドルは、投稿の名前の行と同じく、入りきらなければ行末をぼかす。
+            // 名前とハンドルは、投稿の名前の行と同じく、入りきらなければ行末をフェードさせる。
             .stack(.horizontal, alignment: .center, gap: .level(.s1), overflow: .fade(LayoutOverflow.defaultFadeWidth), length: .fit, [
                 .part(.avatar, length: .fit),
                 .part(.name, length: .fit, isSingleLine: true),
@@ -53,7 +53,7 @@ enum QuoteLayoutShape {
     }()
 }
 
-/// 引用のレイアウトの編集画面の文言。
+/// 引用レイアウトの編集画面の文言。
 public enum QuoteLayoutEditorTexts {
     public static func title(of part: QuoteLayoutPart) -> String {
         switch part {
@@ -73,6 +73,6 @@ public enum QuoteLayoutEditorTexts {
         "引用の外観をすべて“\(parentName)”に従わせますか？"
     }
 
-    /// 部品に結び付かない、カードの余白の画面の名前。
+    /// コンポーネントに結び付かない、カードの余白設定画面のタイトル。
     public static let boxTitle = "余白"
 }

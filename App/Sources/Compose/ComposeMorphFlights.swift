@@ -9,10 +9,10 @@ import UIKit
 /// カプセルの写真は白いフチが付いて回っているので、複製も大きさ、回転、フチの幅、radiusを一緒に移す。
 /// カプセルの写真のスタックは、輪郭を合わせた形で影を1つだけ落とす。動いている複製はスタックの形が崩れていくので、写真の複製をまとめて1つの入れ物に入れ、
 /// 入れ物の影として、動いている途中の形のまま描く。写真同士の影は、動いている間は描かない。カプセルから動き始めるときは、
-/// 写真同士の影のスナップショットを複製に載せて薄くし、着くときは、着いてから本物の影をフェードインさせて、どちらの端でも1コマで替わらないようにする。
+/// 写真同士の影のスナップショットを複製に載せて薄くし、着くときは、着いてから本物の影をフェードインさせて、どちらの端でも1フレームで切り替わらないようにする。
 @MainActor
 final class ComposeMorphFlights {
-    /// 画面の描き換えと同じ時間。テストでは差し替える。
+    /// 画面の更新に同期した時刻（CACurrentMediaTime）。テストでは差し替える。
     var mediaTime: () -> CFTimeInterval = AppDependencies.mediaTime
     enum Key: Hashable {
         case chip
@@ -50,7 +50,7 @@ final class ComposeMorphFlights {
         let betweenShadow: UIView?
     }
 
-    /// 写真に重ねた送信の状態の表示と、複製の大きさが変わるときの置き方。
+    /// 写真に重ねた送信状態の表示と、複製の大きさが変わるときの配置方法。
     enum StatusOverlay {
         /// 写真の上に収まる表示（列のサムネイルの暗い下地や失敗のアイコンなど）。中の画像の中央に元の大きさのまま置き、画像の枠で切る。
         case covering(UIView)
@@ -352,7 +352,7 @@ private final class FlightCopy: UIView {
     /// 再生アイコンを見せている表示。列とカプセルで再生アイコンの大きさが違い、2つを重ねて入れ替えると途中で丸が二重に見えるため、
     /// 1つだけを見せ、起点の大きさから行き先の大きさへ変えながら動かす。小さく作った丸と三角を広げるとぼけるので、大きいほうを縮めて動かす。
     private var playOwner: MediaTileDecorationView?
-    /// 行き先へ向かい始める前の、重ねた表示の部品の`transform`と不透明度。まだ一度も描いていない複製を止めるとき、見えている形として使う。
+    /// 行き先へ向かい始める前の、重ねた表示のパーツの`transform`と不透明度。まだ一度も描いていない複製を止めるとき、見えている形として使う。
     private var tileDecorationBeforeMove: [(view: UIView, transform: CGAffineTransform, alpha: CGFloat)] = []
 
     /// `view`の上の表示を載せる。`shown`がfalseなら、どの部品も見せずに載せ、`showTileDecoration`で不透明度を上げる。
@@ -417,7 +417,7 @@ private final class FlightCopy: UIView {
         tileDecorationBeforeMove = tileDecorationParts.map { ($0, $0.transform, $0.alpha) }
     }
 
-    /// アニメーションの中で呼ぶ。`view`の上の表示を見せ、ほかの本物の表示を薄くする。部品を足したら、ここで動かし方を決める。
+    /// アニメーションの中で呼ぶ。`view`の上の表示を見せ、ほかの本物の表示を薄くする。パーツを足したら、ここでアニメーションの挙動を決める。
     func showTileDecoration(of view: UIView) {
         let target = tileDecorations[ObjectIdentifier(view)]?.view
         for decoration in tileDecorations.values.map(\.view) {
@@ -440,7 +440,7 @@ private final class FlightCopy: UIView {
         }
     }
 
-    /// 重ねた表示の部品と、再生アイコンの三角と、送信の状態の表示のスナップショット。止めるときに、見えている形を読み戻す。
+    /// 重ねた表示のパーツ、再生アイコンの三角、送信状態の表示のスナップショット。止めるときに、見えている形を読み戻す。
     private var tileDecorationParts: [UIView] {
         tileDecorations.values.map(\.view).flatMap { decoration in MediaTileDecorationView.Part.allCases.map(decoration.view(for:)) + [decoration.playGlyph] }
             + statuses.values
@@ -594,7 +594,7 @@ private final class FlightCopy: UIView {
 
     /// 動いている途中の見えている形で止め、そこから次の行き先へ向かい直せるようにする。
     /// 作ったばかりでまだ一度も描いていない複製（再描画の前に行き先を測り直したとき）は、見えている形を読めない。
-    /// 読めないまま止めると、行き先の値を見えている形と取り違え、行き先へ1コマで移るため、動かす前の形に戻す。
+    /// 読めないまま止めると、行き先の値を見えている形と取り違え、行き先へ1フレームで移るため、動かす前の形に戻す。
     func freezeAtPresentation() {
         guard layer.presentation() != nil else {
             Self.removeAllAnimations(in: layer)

@@ -5,9 +5,9 @@ import UIKit
 
 extension Benchmark {
     /// SwiftUIのスプリングを`UIView.animate(_:changes:)`に渡した動きと、アプリが動きに使うUIKitのスプリング（`animateSpring`）で、同じ四角を動かす。
-    /// 120Hzを頼んだ表示の時計が刻むたびに見えている値を読み、値が何刻みごとに変わったかを数える。
-    /// SwiftUIのスプリングはアプリが毎コマ値を入れ、UIKitのスプリングは層のアニメーションなので、読めるのはアプリから見えている値まで。
-    /// 描画のプロセスが実際に何Hzで画面に出したかは測れない。
+    /// 120Hzを要求したCADisplayLinkの更新ごとに表示上の値を読み、値が何フレームごとに変わったかを数える。
+    /// SwiftUIのスプリングはアプリが毎フレーム値を入れ、UIKitのスプリングはレイヤーアニメーションなので、読めるのはアプリから見えている値まで。
+    /// 描画プロセスが実際に何Hzで画面に出力したかは測れない。
     static let springFrameRate = Benchmark(
         id: "spring-frame-rate",
         title: "スプリングのフレームレート"
@@ -63,7 +63,7 @@ private struct FrameRateMotion {
     }
 }
 
-/// 表示の時計が刻むたびに値を読む。
+/// CADisplayLinkの更新ごとに値を読み取る。
 @MainActor
 private final class FrameValueSampler: NSObject {
     private(set) var samples: [FrameChangeSummary.Sample] = []

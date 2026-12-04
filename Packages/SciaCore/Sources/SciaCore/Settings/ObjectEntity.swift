@@ -1,14 +1,14 @@
-/// タップと長押しの操作を選べる対象。設定画面の見出しと、選んだ操作の設定を1か所に持つ。
-/// どの部品がどの対象かは、docs/object-actions.mdの「対象」にある。主な操作（タップの既定）は、項目の種類の`primaryItem`で決まる。
+/// タップおよび長押しの操作を設定できる対象。設定画面のタイトルと選択された操作設定を一元管理する。
+/// どのUIパーツがどの対象に対応するかはdocs/object-actions.mdの「対象」を参照。主な操作（タップの既定値）は項目種別の`primaryItem`で決まる。
 public struct ObjectEntity<Item: ObjectActionItem & MenuItemPresentable> {
-    /// この対象の操作の設定の画面。
+    /// この対象の操作設定画面。
     public let page: SettingsPage
     public let actions: ReferenceWritableKeyPath<AppSettings, ObjectActions<Item>>
 
-    /// 設定の画面に出す対象の名前。
+    /// 設定画面に表示する対象名。
     public var title: String { page.title }
 
-    /// `trigger`に、主な操作を選んでいるか。主な操作は、呼ぶ側が今のタップの処理で行う。
+    /// `trigger`に主な操作が割り当てられているか。主な操作は呼び出し側が通常のタップ処理として実行する。
     @MainActor
     public func performsPrimary(_ trigger: ObjectTrigger, settings: AppSettings) -> Bool {
         settings[keyPath: actions].performsPrimary(trigger)
@@ -19,7 +19,7 @@ public struct ObjectEntity<Item: ObjectActionItem & MenuItemPresentable> {
 extension ObjectEntity where Item == StatusMenuItem {
     /// タイムラインの投稿。
     public static var status: Self { ObjectEntity(page: .statusActions, actions: \.statusActions) }
-    /// 引用のカード。アクションバーを出さないので、投稿とは別に選ぶ。
+    /// 引用カード。アクションバーを持たないため、投稿とは別に対象を分ける。
     public static var quotedStatus: Self { ObjectEntity(page: .quotedStatusActions, actions: \.quotedStatusActions) }
     public static var notification: Self { ObjectEntity(page: .notificationActions, actions: \.notificationActions) }
 }
@@ -34,7 +34,7 @@ extension ObjectEntity where Item == LinkMenuItem {
     public static var link: Self { ObjectEntity(page: .linkActions, actions: \.linkActions) }
 }
 
-/// Xの投稿のカードのような、Mastodonの外のサービスの投稿。
+/// Xの投稿カードなど、Mastodon外部サービスの投稿。
 @MainActor
 extension ObjectEntity where Item == ExternalPostMenuItem {
     public static var externalPost: Self { ObjectEntity(page: .externalPostActions, actions: \.externalPostActions) }

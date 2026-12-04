@@ -2,7 +2,7 @@ import SciaCore
 import UIKit
 
 extension TimelineViewController {
-    /// 閲覧注意の投稿と、注意書きのある投稿と、添付ファイルをぼかすフィルターに一致した投稿は、タップするまで添付ファイルをぼかす。
+    /// 閲覧注意の投稿、注意書きのある投稿、および添付ファイルをぼかすフィルターに一致した投稿は、タップするまで添付ファイルをぼかす。
     /// メニューから隠した投稿もぼかす。ブーストなら元の投稿の添付ファイルを並べる。
     /// 本文の右に小さく出す設定なら、重ねて出す。
     func mediaContent(for status: Status) -> MediaGridView.Content? {
@@ -19,12 +19,12 @@ extension TimelineViewController {
         mediaCovers.cover(for: status, filterTitles: filterWarnings.verdict(for: status).mediaTitles, display: renderValues.post.media.display)
     }
 
-    /// `attachments`を並べる中身。引用とXの投稿のカードの添付ファイルにも使う。
+    /// `attachments`を並べるコンテンツ。引用カードとXの投稿カードの添付ファイルにも使う。
     func mediaContent(of attachments: [MediaAttachment], cover: MediaCover?) -> MediaGridView.Content? {
         MediaGridView.Content.make(of: attachments, cover: cover, media: renderValues.post.media, settings: settings, tuning: tuning, network: network)
     }
 
-    /// 引用とXの投稿のカードの添付ファイルを並べる中身。カードの並べ方が本文の右に小さく出す設定なら、重ねて出す。
+    /// 引用カードとXの投稿カードの添付ファイルを並べるコンテンツ。カードの並べ方が本文の右に小さく出す設定なら、重ねて出す。
     /// - Parameter seed: 重ね方をばらつかせるseed。引用元の投稿のIDか、Xの投稿のID。
     /// - Parameter appearance: カードを置く投稿を組むときの外観の選択肢。
     /// - Parameter layout: カードのレイアウト。メディアを置いていなければ、カードの中のサムネイルを並べない（docs/quote-layout.md）。
@@ -60,7 +60,7 @@ extension TimelineViewController {
     }
 
     /// Xの投稿を読み終えた。その投稿へのリンクを出している行を再描画し、リンクカードをカードに替える。
-    /// 行が伸びる分は、リンクカードが届いたときの差し替えと同じ時間で動きでつなぐ。
+    /// 行が伸びる分は、リンクカードが届いたときの差し替えと同じ時間のアニメーションでつなぐ。
     func applyXPost(id: String) {
         guard isViewLoaded, settings.expandsXPosts else { return }
         let ids = displayedItemIDs.filter { itemID in
@@ -97,8 +97,8 @@ extension TimelineViewController {
     }
 
     /// 添付ファイルのビューアで覆っている。ビューアは閉じる操作の間にタイムラインを透かすため、開いている間もタイムラインを画面に残す。
-    /// 閉じ終わりに報告し直せるよう、閉じている途中のビューアは数えない。
-    /// ビューアはアプリ内のSafariのシートの上に重ねていることがあるため、重ねている画面をたどって探す。
+    /// 閉じ終えたときに報告し直せるよう、閉じている途中のビューアは数えない。
+    /// ビューアはアプリ内のSafariのシートの上に表示されていることがあるため、モーダル表示の階層をたどって探す。
     var isCoveredByMediaViewer: Bool {
         var presented = presentedViewController
         while let current = presented {
@@ -131,7 +131,7 @@ extension TimelineViewController {
             // アプリ内のSafariのシートを出していれば、その上に重ねる。
             from: self,
             sourceTile: sourceTile,
-            // タイムラインは残したままなので表示し直しの通知が来ない。開いている間に届いた新着を、閉じたところで報告する。
+            // タイムラインは裏に残ったままなので再表示の通知が来ない。開いている間に届いた新着を、閉じたタイミングで報告する。
             onDismiss: { [weak self] in self?.reportVisibleItems() },
             openURL: { [weak self] url, browser in self?.openURL(url, in: browser) },
             originServer: originServer
@@ -161,10 +161,10 @@ extension MediaGridView.Content {
         tiltsStack = media.tiltsStackedPhotos
     }
 
-    /// `attachments`を、今の設定とチューニングで並べる中身。添付ファイルがなければnil。タイムラインの外（編集履歴など）でも同じ描き方にする。
-    /// 説明にならない代替テキストは、ALTの目印にもビューアにも読み上げにも出さないよう、ここで除いておく。
+    /// `attachments`を、今の設定とチューニングで並べるコンテンツ。添付ファイルがなければnil。タイムラインの外（編集履歴など）でも同じ描画方法にする。
+    /// 説明にならない代替テキストは、ALTバッジにもビューアにも読み上げにも出さないよう、ここで除いておく。
     @MainActor
-    /// - Parameter media: 並べる部品の、読むメディアの項目。投稿の行のほかの画面も、投稿のメディアに従って読んだ値を渡す。
+    /// - Parameter media: メディアグリッドが参照するメディア設定の項目。投稿行以外の画面でも、投稿のメディア設定から参照した値を渡す。
     static func make(of attachments: [MediaAttachment], cover: MediaCover?, media: PostPartAppearance.Media, settings: AppSettings, tuning: TuningStore, network: NetworkConditionsMonitor) -> Self? {
         guard !attachments.isEmpty else { return nil }
         return MediaGridView.Content(

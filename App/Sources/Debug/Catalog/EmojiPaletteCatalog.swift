@@ -3,7 +3,7 @@ import UIKit
 
 /// 投稿欄のカスタム絵文字のパレット（`EmojiPaletteView`）の状態。
 /// 選択しても何も起きない。シートに載せたときの見え方、引き上げたときや検索欄にキーボードを出したときの並び、投稿欄のバーとの重なりは、実物で確かめる。
-/// 背景はシートが描くので、ここでは白い地に置く。
+/// 背景はシートが描くので、ここでは白い背景に置く。
 enum EmojiPaletteCatalog {
     @MainActor
     static func states() -> [CatalogState] {
@@ -57,7 +57,7 @@ enum EmojiPaletteCatalog {
     }
 
     /// Fedibirdにある縦横比の幅を並べる。四角のあいだに混ぜたものと、横長だけのカテゴリー。
-    /// 縦横比の分からない横長の画像（Mastodonのサーバー）は、1マスに縮めて描く。
+    /// 縦横比の分からない横長の画像（Mastodonのサーバー）は、1マスに縮小して描く。
     private static func shapedEmojis() -> [ServerEmoji] {
         let mixed: [Double] = [1, 1.5, 1, 2, 1, 0.4, 1, 4, 3, 1]
         let words: [Double] = [5.6, 2.5, 8, 4, 17, 3.2, 6.5, 2.4, 4.6]

@@ -6,7 +6,7 @@ public struct PersistentNotices {
     public enum Slot: CaseIterable {
         /// 前に出ている画面の中だけで意味のあるもの。投稿欄から開いたビューアの、アップロードや代替テキストの送信の状態など。
         case screen
-        /// 共有や保存のために落としている途中。ビューアを閉じても続くため、アプリ全体のもの。
+        /// 共有や保存のためにダウンロードしている途中。ビューアを閉じても続くため、アプリ全体のもの。
         case download
         /// リンクのメニューの「プロフィールとして開く」で、リンク先を探している途中。見つかると別の画面に移るため、アプリ全体のもの。
         case profileLookup
@@ -16,7 +16,7 @@ public struct PersistentNotices {
         case slowDeletion
         /// まとめてブーストの途中。選んだタイムラインを離れても続くため、アプリ全体のもの。
         case batchReblog
-        /// まとめて共有するメディアを落としている途中。まとめてブーストと同時に進むことがあるため、別に持つ。
+        /// まとめて共有するメディアをダウンロードしている途中。まとめてブーストと同時に進むことがあるため、別に持つ。
         case batchShare
         #if DEBUG
         /// `scia-debug://notice/progress`で出す、確かめるための処理中。アプリ全体のもの。

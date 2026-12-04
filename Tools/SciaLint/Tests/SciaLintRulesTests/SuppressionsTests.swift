@@ -3,7 +3,7 @@ import Testing
 
 @Suite struct SuppressionsTests {
     private let path = "App/Sources/SessionController.swift"
-    /// 処理を始める行を、セッションの持ち物の型の関数の中に置く。行の番号は、`source`の行の番号に2を足したものになる。
+    /// タスクを開始する行を、セッションに所属するオブジェクトの型`Owner`のメソッド内に配置する。行番号は`source`の行番号に2を足したものになる。
     private func lint(_ source: String) -> [Violation] {
         let wrapped = "extension Owner {\nfunc start() {\n\(source)\n}\n}"
         return Linter.lint(source: wrapped, path: path, rules: [.sessionTaskOutsideScope(owners: ["Owner"])])

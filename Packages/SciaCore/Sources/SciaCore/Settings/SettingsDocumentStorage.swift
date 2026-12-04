@@ -2,16 +2,16 @@ import Foundation
 internal import SwiftProtobuf
 internal import os
 
-/// 使う人が選んだ設定の保存先（docs/settings-storage.md）。UserDefaultsの1つのキーに、`Scia_Settings_V1_SettingsDocument`のバイト列で保存する。
+/// ユーザー設定の保存先（docs/settings-storage.md）。UserDefaultsの単一キーに`Scia_Settings_V1_SettingsDocument`のバイト列として保存する。
 enum SettingsDocumentStorage: UserDefaultsWriter {
     static let key = "settings.document"
 
-    /// 保存先のキー。Scia Tryで`.proto`か設定のキーの一覧がmainと違うbranchのビルドは、branchごとの保存先を使う（docs/settings-storage.md）。
+    /// 保存先キー。Scia Tryで`.proto`または設定キー一覧がmainと異なるbranchのビルドでは、branch固有の保存先を使う（docs/settings-storage.md）。
     static func key(storage: String?) -> String {
         storage.map { "\(key).\($0)" } ?? key
     }
 
-    /// branchごとの保存先がまだなければ、共有の保存先をコピーする。共有の保存先もなければ、前の版のキーから読む。
+    /// branchごとの保存先が未作成であれば共有の保存先をコピーする。共有の保存先もなければ旧バージョンのキーから読み込む。
     static func prepare(storage: String?, in defaults: UserDefaults) {
         let branchKey = key(storage: storage)
         guard branchKey != key, defaults.object(forKey: branchKey) == nil, let shared = defaults.object(forKey: key) else { return }
@@ -19,10 +19,10 @@ enum SettingsDocumentStorage: UserDefaultsWriter {
     }
 
     enum Loaded {
-        /// まだ保存していない。前の版の保存先から読む。
+        /// 未保存。旧バージョンの保存先から読み込む。
         case absent
         case document(Scia_Settings_V1_SettingsDocument, PresetLibrary)
-        /// 読めない。壊れているか、プリセットの指す先がないなど、形が合わない。元のデータを上書きしないよう、保存しない。
+        /// 読み込み不可。データ破損、またはプリセット参照先の欠損など構造が不正。元データを上書きしないよう保存処理を行わない。
         case unreadable
     }
 
@@ -48,7 +48,7 @@ enum SettingsDocumentStorage: UserDefaultsWriter {
         }
     }
 
-    /// プリセットの入れ物を一度も保存していなければ、次の番号は0で読めるので、1から振る。
+    /// プリセットコンテナが未保存で次のIDが0のまま読み込まれた場合、1から採番する。
     private static func withFirstNumber(_ presets: Scia_Settings_V1_PresetLibrary) -> Scia_Settings_V1_PresetLibrary {
         var presets = presets
         presets.nextUserID = 1

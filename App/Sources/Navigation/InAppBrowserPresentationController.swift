@@ -2,7 +2,7 @@ import SciaCore
 import SwiftUI
 import UIKit
 
-/// アプリ内のSafariのシートの出し方。UIKitのシートは低い段で幅を縮めて下端から浮かせ、止める公開APIがないので、画面の幅いっぱいのシートを自分で動かす。
+/// アプリ内のSafariのシートプレゼンテーション。UIKitのシートは低い段で幅を縮めて下端から浮かせ、止める公開APIがないので、画面の幅いっぱいのシートを自分で動かす。
 /// シートのビューは全画面の高さのまま位置だけを動かす。Safariの大きさを毎フレーム変えると、離してから0.7秒ほどSafariがタップを受けないため（シミュレーターで確かめた）。
 @MainActor
 final class InAppBrowserPresentationController: UIPresentationController {
@@ -63,10 +63,10 @@ final class InAppBrowserPresentationController: UIPresentationController {
         return layout.height(of: selected) >= layout.large
     }
 
-    /// 伏せた段や中くらいの高さの間は、シートの外に触れたものを後ろの画面へ通す。
+    /// 折りたたんだ段や中くらいの高さの間は、シートの外に触れたものを後ろの画面へ通す。
     var passesTouchesOutsideSheet: Bool { !coversScreenBehind }
 
-    /// 動いている途中は、画面に見えている引ける範囲に触れたものをシートで受ける。ビューの位置はすでに行き先になっていて、ふつうの判定では外れるため。
+    /// 動いている途中は、画面に見えているドラッグ領域に触れたものをシートで受ける。ビューの位置はすでに行き先になっていて、通常の判定では外れるため。
     func moveGrabTarget(at point: CGPoint, in window: UIWindow) -> UIView? {
         guard isMoving, let sheet, sheet.barGrabArea.superview != nil,
               let visible = presentedView?.layer.presentation()?.frame,
@@ -218,7 +218,7 @@ final class InAppBrowserPresentationController: UIPresentationController {
         UIView.animateSpring(duration: duration, initialVelocity: unitVelocity, beginsFromCurrentState: true, in: view, changes: changes, completion: finish)
     }
 
-    /// シートが止まったら、Safariのビューの高さを決める。伏せた段では中くらいの高さのままにして、Safariの下のツールバーをシートの下へはみ出させる。
+    /// シートが止まったら、Safariのビューの高さを決める。折りたたんだ段では中くらいの高さのままにして、Safariの下のツールバーをシートの下へはみ出させる。
     private func settle() {
         sheet?.resizeSafari(toHeight: safariSheetHeight)
     }
@@ -233,7 +233,7 @@ final class InAppBrowserPresentationController: UIPresentationController {
         drag(pan.state, translation: pan.translation(in: container).y, velocity: pan.velocity(in: container).y)
     }
 
-    /// シートを指で引く。シートのパンと、全画面で開くSafariが伏せている間に、重ねたウインドウのSafariの手前に置いた引ける範囲（`InAppBrowserOverlayWindow`）のパンが呼ぶ。
+    /// シートを指でドラッグする。シートのパンジェスチャーと、全画面で開くSafariを折りたたんでいる間にオーバーレイウィンドウのSafariの手前に置いたドラッグ領域（`InAppBrowserOverlayWindow`）のパンジェスチャーから呼ばれる。
     /// `translation`と`velocity`は、指が動いた縦の長さと速さ（画面の座標）。
     func drag(_ state: UIGestureRecognizer.State, translation: CGFloat, velocity: CGFloat) {
         guard let view = presentedView, let container = containerView, layout.detents.count > 1 else { return }
@@ -313,7 +313,7 @@ final class InAppBrowserPresentationController: UIPresentationController {
         selectNextDetent()
     }
 
-    /// 引ける範囲のタップと、VoiceOverのグラバーの操作。次の段へ順に動かす。
+    /// ドラッグ領域のタップと、VoiceOverのグラバーの操作。次の段へ順に動かす。
     func selectNextDetent() {
         let detents = layout.detents
         guard detents.count > 1, let index = detents.firstIndex(of: selected) else { return }

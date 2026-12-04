@@ -4,7 +4,7 @@ public struct DragToDismiss: Sendable, Equatable {
     public var distanceThreshold: Double
     /// 指を離したとき、下へ毎秒この画面数より速く動かしていれば、距離によらず閉じる。上へこの速さで戻していれば閉じない。
     public var velocityThreshold: Double
-    /// 画面の高さぶん下へ動かしたときの画像の倍率。そこまでは動かした距離に比例して縮める。
+    /// 画面の高さぶん下へ動かしたときの画像の倍率。そこまでは動かした距離に比例して縮小する。
     public var smallestScale: Double
     /// 画面の高さに対してこの割合だけ下へ動かしたところで、背景が透けきる。
     public var fadeDistance: Double

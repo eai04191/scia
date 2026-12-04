@@ -4,11 +4,11 @@ import SciaCore
 import Synchronization
 import UIKit
 
-/// Unicodeの絵文字を、設定の絵で描く書体にする。
-/// twemojiでは、アプリに入れたtwemojiの書体（`Tools/build-twemoji-font.py`で作る）を代わりの書体の先頭に置く。
-/// 標準の書体にない文字はAppleの絵文字より先にtwemojiで探されるため、「©」のように標準の書体で描ける文字は、絵文字にならずに文字のまま描かれる。
+/// Unicodeの絵文字を、設定のスタイルで描くフォントにする。
+/// twemojiでは、アプリにバンドルしたtwemojiフォント（`Tools/build-twemoji-font.py`で生成）をフォールバックフォントの先頭に置く。
+/// 標準フォントにない文字はAppleの絵文字より先にtwemojiで探されるため、「©」のように標準フォントで描ける文字は、絵文字にならずにテキストのまま描かれる。
 /// 文字列は変えないため、コピーや読み上げ、行の折り返しは、Appleの絵文字で描くときと変わらない。
-/// タイムラインの本文はメインスレッドの外でも作るため、キャッシュする表は`Mutex`で守る。
+/// タイムラインの本文はメインスレッドの外でも作るため、キャッシュテーブルは`Mutex`で守る。
 enum EmojiFont {
     private struct FontKey: Hashable {
         let font: UIFont
@@ -16,7 +16,7 @@ enum EmojiFont {
     }
     private struct Fonts {
         var cache: [FontKey: UIFont] = [:]
-        /// twemojiを足した書体から、足す前の書体を引く。
+        /// twemojiを追加したフォントから、追加前の元のフォントを引く。
         var originals: [UIFont: UIFont] = [:]
     }
     private static let fonts = Mutex(Fonts())
@@ -25,14 +25,14 @@ enum EmojiFont {
         guard let url = Bundle.main.url(forResource: "Twemoji", withExtension: "ttf"),
               let descriptor = (CTFontManagerCreateFontDescriptorsFromURL(url as CFURL) as? [CTFontDescriptor])?.first
         else {
-            fatalError("アプリにtwemojiの書体（Twemoji.ttf）が入っていない")
+            fatalError("アプリにtwemojiフォント（Twemoji.ttf）がバンドルされていない")
         }
         return descriptor as UIFontDescriptor
     }()
 
     /// - Parameter language: 文字列に付ける言語（`.languageIdentifier`）。絵文字だけを描くときはnil。
-    ///   代わりの書体のリストを付けた書体では、システムが文字列の言語で漢字とかなの書体を選び分けなくなり、中国語の文もヒラギノで描かれる。
-    ///   twemojiの後ろに、その言語でシステムが使うリストを続けて、Appleの絵文字で描くときと同じ書体を選ばせる。
+    ///   フォールバックフォントのリストを付けたフォントでは、システムが文字列の言語で漢字とかなのフォントを選び分けなくなり、中国語の文もヒラギノで描かれる。
+    ///   twemojiの後ろに、その言語でシステムが使うカスケードリストを続けて、Appleの絵文字で描くときと同じフォントを選ばせる。
     static func font(_ font: UIFont, style: EmojiStyle, language: String? = nil) -> UIFont {
         switch style {
         case .system:
@@ -56,13 +56,13 @@ enum EmojiFont {
         }
     }
 
-    /// `font(_:style:language:)`で作った書体を、言語を渡さずに作った書体にする。ほかの書体はそのまま返す。
+    /// `font(_:style:language:)`で作ったフォントを、言語を渡さずに作ったフォントにする。ほかのフォントはそのまま返す。
     static func removingLanguage(from font: UIFont) -> UIFont {
         guard let original = fonts.withLock({ $0.originals[font] }) else { return font }
         return self.font(original, style: .twemoji)
     }
 
-    /// 測るのに使う絵文字。Appleの絵文字でもtwemojiでも、絵の枠いっぱいに描く。
+    /// 計測に使う絵文字。Appleの絵文字でもtwemojiでも、グリフの枠いっぱいに描く。
     private static let measuredEmoji = "🟥"
     private static let glyphBounds = Mutex<[UIFont: CGRect]>([:])
     private struct SizeKey: Hashable {
@@ -71,14 +71,14 @@ enum EmojiFont {
     }
     private static let sizes = Mutex<[SizeKey: CGFloat]>([:])
 
-    /// `font`の文字として描いた絵文字の、絵の高さ。
+    /// `font`の文字として描いた絵文字のグリフの高さ。
     /// Appleの絵文字は、小さい文字ほど文字の大きさより大きめに描く（17ptの文字で約20.5pt、25pt以上で文字と同じ）ため、文字の大きさからは求めない。
     static func glyphHeight(of font: UIFont) -> CGFloat {
         glyphBounds(of: font).height
     }
 
-    /// `font`の文字として描いた絵文字の、絵の枠。ベースラインからの座標（上が正）。`font`の代わりの書体（Appleの絵文字かtwemoji）の字形の枠で測る。
-    /// 絵文字の書体のascenderとdescenderは、描く絵より上下に余白を持つため、絵の位置と上下の範囲はこの枠で求める。
+    /// `font`の文字として描いた絵文字のグリフ境界。ベースラインからの座標（上が正）。`font`のフォールバックフォント（Appleの絵文字またはtwemoji）のグリフ境界で測る。
+    /// 絵文字フォントのascenderとdescenderは、実際の絵文字グリフより上下に余白を持つため、描画位置と上下の範囲はこの境界で求める。
     static func glyphBounds(of font: UIFont) -> CGRect {
         if let cached = glyphBounds.withLock({ $0[font] }) { return cached }
         let bounds = measureGlyphBounds(of: font)
@@ -91,7 +91,7 @@ enum EmojiFont {
         let fallback = CTFontCreateForString(font as CTFont, measuredEmoji as CFString, CFRange(location: 0, length: characters.count))
         var glyphs = [CGGlyph](repeating: 0, count: characters.count)
         guard CTFontGetGlyphsForCharacters(fallback, characters, &glyphs, characters.count), glyphs[0] != 0 else {
-            fatalError("絵文字の書体に「\(measuredEmoji)」がない")
+            fatalError("絵文字フォントに「\(measuredEmoji)」がない")
         }
         return CTFontGetBoundingRectsForGlyphs(fallback, .default, glyphs, nil, 1)
     }
@@ -105,7 +105,7 @@ enum EmojiFont {
     /// 上限は、よく使う絵文字を数千個持てる大きさ。捨てたものは、次に使うときに測り直すだけになる。
     private static let textBounds = Mutex(CostLimitedCache<ClusterKey, CGRect>(totalCostLimit: 16 * 1024))
 
-    /// `text`の絵文字（書記素クラスタ1つ）を`font`で描いたときの、絵の枠。ベースラインからの座標（上が正）。
+    /// `text`の絵文字（書記素クラスタ1つ）を`font`で描いたときのグリフ境界。ベースラインからの座標（上が正）。
     /// 大きさと位置を揃える基準は`glyphBounds(of:)`の枠だが、「⚕️」や「♀️」のように基準より下へ伸びる絵文字もあるため、
     /// 上下の部品とのあいだを測るときは、その絵文字自身の枠を使う。
     static func glyphBounds(of text: String, in font: UIFont) -> CGRect {
@@ -117,7 +117,7 @@ enum EmojiFont {
         return bounds
     }
 
-    /// 描いた絵文字の絵の高さが`height`になる、`font`の大きさ。絵の高さは文字の大きさに比例しないため、二分探索で求める。
+    /// 描画した絵文字グリフの高さが`height`になる`font`のサイズ。グリフの高さはフォントサイズに比例しないため、二分探索で求める。
     static func pointSize(of font: UIFont, drawingGlyphsOfHeight height: CGFloat) -> CGFloat {
         let key = SizeKey(font: font, glyphHeight: height)
         if let cached = sizes.withLock({ $0[key] }) { return cached }
@@ -140,10 +140,10 @@ enum EmojiFont {
         return high
     }
 
-    /// twemojiで描くと文字の形を失う書記素クラスタを、twemojiを足す前の書体に戻す。
-    /// - U+FE0E（文字で描く指定）が付いた文字。twemojiはU+FE0Eを区別せず、「☺︎」も絵文字の絵で描くため
-    /// - 数字、「#」、「*」にU+FE0Fだけが付き、U+20E3が続かない並び。twemojiはキーキャップの合字の部品として、これらの文字を空の字形で持つため、
-    ///   合字にならないと、文字が消える
+    /// twemojiで描くとテキスト表現を失う書記素クラスタを、twemojiを追加する前のフォントに戻す。
+    /// - U+FE0E（テキスト表示指定）が付いた文字。twemojiはU+FE0Eを区別せず、「☺︎」も絵文字グリフで描くため
+    /// - 数字、「#」、「*」にU+FE0Fだけが付き、U+20E3が続かない並び。twemojiはキーキャップ合字の部品としてこれらの文字を空のグリフで持つため、
+    ///   合字にならないと文字が消える
     static func restoreTextPresentation(in string: NSMutableAttributedString) {
         let text = string.string as NSString
         // 本文を並べるたびに通るため、すべてのクラスタを見ずに、異体字セレクターのあるクラスタだけを見る。

@@ -1,4 +1,4 @@
-/// 設定の「外観」の「投稿」と「外観」の「通知」で使う人が調整する数値。値は`AppSettings`が持つ。
+/// 設定の「外観」＞「投稿」および「通知」でユーザーが調整する数値。値は`AppSettings`が持つ。
 public struct AppearanceValue: Sendable, Identifiable, Hashable {
     public enum Unit: Sendable, Hashable {
         /// 長さ。値をそのままptで使う。
@@ -32,12 +32,12 @@ public struct AppearanceValue: Sendable, Identifiable, Hashable {
     let presetKey: String
     /// 普通は触らない細部の項目。画面の最後の「詳しい項目」に折りたたむ。
     public let isDetail: Bool
-    /// 名前を付けて選ばせる値。あれば、画面は値を名前から選ばせ、ほかの値は「カスタム」で数値を打たせる。決まりはdocs/appearance.mdの「アバターの角の丸さ」にある。
+    /// 名前を付けて選ばせる値。あれば、画面は値を名前から選ばせ、ほかの値は「カスタム」で数値を入力させる。決まりはdocs/appearance.mdの「アバターの角の丸さ」にある。
     public let namedValues: NamedValues?
 
     public struct NamedValues: Sendable, Hashable {
         public let options: [Option]
-        /// 「カスタム」で出す、数値を打つ行の名前。nilなら「カスタム」を出さず、名前の付いた値だけから選ばせる。
+        /// 「カスタム」で出す、数値を入力する行のタイトル。nilなら「カスタム」を出さず、名前の付いた値だけから選ばせる。
         public let customValueTitle: String?
 
         public struct Option: Sendable, Hashable {
@@ -89,7 +89,7 @@ public struct AppearanceValue: Sendable, Identifiable, Hashable {
         unit == .percent ? (value / range.upperBound * 100 * 1e6).rounded() / 1e6 : value
     }
 
-    /// 値の欄に打った数を、保存する値に直す。
+    /// 値の欄に入力した数値を、保存する値に変換する。
     public func storedValue(fromDisplayNumber number: Double) -> Double {
         unit == .percent ? (number / 100 * range.upperBound * 1e9).rounded() / 1e9 : number
     }
@@ -152,9 +152,9 @@ public enum AppearanceCatalog {
     public static let linkCardDescriptionLines = AppearanceValue(id: "timeline.linkCardDescriptionLines", title: "説明の行数", range: 0...10, step: 1, defaultValue: 1, unit: .lines)
     /// リンクカードの、サイト名・タイトル・説明の行どうしのあいだ。
     public static let linkCardLineSpacing = AppearanceValue(id: "timeline.linkCardLineSpacing", title: "行のあいだ", range: 0...100, step: 1, spacing: .s1, isDetail: true)
-    /// 本文の引用とリストの、1段あたりのインデントの、本文の文字の大きさに対する割合。1で1文字分。引用の縦線も、この中に引く。
+    /// 本文の引用とリストにおける1段あたりのインデント幅（本文の文字サイズに対する割合）。1で1文字分。引用の縦線もこの中に引く。
     public static let quoteIndent = AppearanceValue(id: "timeline.quoteIndentRatio", title: "引用とリストのインデント", range: 0...10, step: 0.1, defaultValue: 1, unit: .ratio, isDetail: true)
-    /// 本文の引用の段落の頭に、深さの数だけ引く縦線の太さ。0なら引かない。
+    /// 本文の引用の段落の先頭に、深さの数だけ引く縦線の太さ。0なら引かない。
     public static let quoteBarWidth = AppearanceValue(id: "timeline.quoteBarWidth", title: "引用の縦線の太さ", range: 0...100, step: 1, defaultValue: 3, role: .free, isDetail: true)
     /// 本文が、先頭のメンションを除いて絵文字だけのとき、本文の絵文字の大きさ（`unicodeEmojiScale`と`customEmojiScale`）に掛ける倍率。1なら大きくしない。
     public static let emojiOnlyScale = AppearanceValue(id: "timeline.emojiOnlyScale", title: "絵文字だけのときの絵文字の倍率", range: 1...4, step: 0.1, defaultValue: 2, unit: .ratio)
@@ -170,7 +170,7 @@ public enum AppearanceCatalog {
     public static let mediaBesideSide = AppearanceValue(id: "timeline.mediaBesideSide", title: "右に並べるときの大きさ", range: 0...200, step: 1, defaultValue: 64, role: .free)
     /// リンクカードのタイトルの行数。
     public static let linkCardTitleLines = AppearanceValue(id: "timeline.linkCardTitleLines", title: "タイトルの行数", range: 1...10, step: 1, defaultValue: 1, unit: .lines)
-    /// リンクカードの画像の幅の上限の、カードの幅に対する割合。画像はカードの高さの正方形にし、これより広くしない。
+    /// リンクカードの画像の最大幅（カード幅に対する割合）。画像はカードの高さの正方形にし、これより広くしない。
     public static let linkCardImageWidthRatio = AppearanceValue(id: "timeline.linkCardImageWidthRatio", title: "画像の幅の上限（カードの幅に対する割合）", range: 0...1, step: 0.05, defaultValue: 0.3, unit: .ratio, isDetail: true)
     /// 投票の選択肢の、枠とアイコンや割合のあいだの左右の余白。
     public static let pollOptionHorizontalPadding = AppearanceValue(id: "timeline.pollOptionHorizontalPadding", title: "選択肢の左右の余白", range: 0...100, step: 1, spacing: .s2, isDetail: true)
@@ -205,9 +205,9 @@ public enum AppearanceCatalog {
     /// 引用とXの投稿のカードの内側の余白の4辺。
     public static let quotePadding = AppearancePaddingBox(contentTitle: "引用", top: xPostPaddingTop, leading: xPostPaddingLeading, bottom: xPostPaddingBottom, trailing: xPostPaddingTrailing)
     /// 引用とXの投稿のカードの、作者の行に出すアバターの一辺。
-    /// 翻訳のアイコンの大きさの、本文の文字の大きさに対する倍率（docs/text-container.mdの「翻訳のアイコン」）。
+    /// 翻訳アイコンの大きさ（本文の文字サイズに対する倍率、docs/text-container.mdの「翻訳のアイコン」）。
     public static let translationMarkScale = AppearanceValue(id: "timeline.translationMarkScale", title: "大きさ", range: 0.5...4, step: 0.1, defaultValue: 1, unit: .ratio)
-    /// 引用とXの投稿のカードの翻訳のアイコンの、カードの本文の文字の大きさに対する倍率。
+    /// 引用とXの投稿のカードにおける翻訳アイコンの大きさ（カード本文の文字サイズに対する倍率）。
     public static let quoteTranslationMarkScale = AppearanceValue(id: "timeline.quoteTranslationMarkScale", title: "大きさ", range: 0.5...4, step: 0.1, defaultValue: 1, unit: .ratio)
     public static let xPostAvatarSize = AppearanceValue(id: "timeline.xPostAvatarSize", title: "アバターの大きさ", range: 0...200, step: 1, defaultValue: 18, role: .free)
     /// 投票の選択肢どうしのあいだ。
@@ -231,7 +231,7 @@ public enum AppearanceCatalog {
 
     // MARK: お気に入りとブーストの光
 
-    /// 下の端から照らす光の高さ。光は行の中にだけ伸ばす。ライトでHDRを使わずに描くときは、`ReactionGlow.Style`でこの高さを縮める。
+    /// 下の端から照らす光の高さ。光は行の中にだけ伸ばす。ライトでHDRを使わずに描くときは、`ReactionGlow.Style`でこの高さを縮小する。
     public static let reactionGlowHeight = AppearanceValue(id: "reactionGlow.height", title: "光の高さ", range: 0...200, step: 2, defaultValue: 64, role: .free)
     public static let reactionGlowDarkOpacity = AppearanceValue(id: "reactionGlow.darkOpacity", title: "光の不透明度（ダークモード）", range: 0...1, step: 0.05, defaultValue: 0.4, unit: .percent, isDetail: true)
     /// ライトでHDRで描くときの不透明度。HDRを使わずに描くときは、`ReactionGlow.Style`でこの不透明度を下げる。
@@ -254,7 +254,7 @@ public enum AppearanceCatalog {
     public static let filterWarningPadding = AppearanceValue(id: "timeline.filterWarningPadding", title: "ボックスの内側の余白", range: 0...100, step: 1, spacing: .s2, isDetail: true)
     public static let filterWarningCornerRadius = AppearanceValue(id: "timeline.filterWarningCornerRadius", title: "ボックスの角の半径", range: 0...100, step: 1, defaultValue: 8, role: .free, isDetail: true)
 
-    /// 部品に結び付かない分類と、部品の画面に並べる、テキストの項目のほかの項目。テキストの項目は`AppearanceTexts`の宣言から作る。
+    /// 部品に結び付かない分類と、部品の画面に並べるテキスト以外の項目。テキストの項目は`AppearanceTexts`の宣言から作る。
     public static let groups: [AppearanceGroup] = [
         AppearanceGroup(id: "row", title: "余白", values: [rowPaddingTop, rowPaddingBottom, rowPaddingLeading, rowPaddingTrailing]),
         AppearanceGroup(id: "context", title: "コンテキスト", values: [contextSymbolText, contextPartsSpacing, contextAvatarSize]),
@@ -275,15 +275,15 @@ public enum AppearanceCatalog {
         AppearanceGroup(id: Self.appGroupID, title: "アプリ全体", values: [avatarCornerRatio]),
     ]
 
-    /// 「外観」の「投稿」と「外観」の「引用」の数値の項目。テキストの項目を含む。
+    /// 「外観」＞「投稿」および「引用」の数値項目。テキスト項目を含む。
     public static let values: [AppearanceValue] = AppearanceTexts.post.flatMap(\.values) + groups.flatMap(\.values)
 
-    /// 引用とXの投稿のカードの部品の区画。
+    /// 引用とXの投稿カードの部品グループ。
     public static let xPostGroupID = "xPost"
     public static let appGroupID = "app"
     public static let mediaGroupID = "media"
     public static let mediaGroupTitle = "メディア"
 
-    /// アクションバーの区画。見本では、いつも出す設定でなくてもアクションバーを出す。
+    /// アクションバーのグループ。プレビューでは、常時表示の設定でなくてもアクションバーを表示する。
     public static let actionBarGroupID = "actionBar"
 }

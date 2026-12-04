@@ -31,7 +31,7 @@ import Testing
         "navigation.push(viewController, as: .thread(statusID: id))",
         "super.present(controller, animated: flag, completion: completion)",
         "super.pushViewController(controller, animated: animated)",
-        // ページの切り替えと、別の`present`（シートの部品が出す関数など）は見ない
+        // ページ切り替えや、別用途の`present`（シート用コンポーネントのメソッドなど）は対象外
         "pages.setViewControllers([page], direction: .forward, animated: false)",
         "sheet.present(from: host, as: .transient)",
         "NavigationLink(as: .screen(.filters)) { FiltersView() } label: { Text(title) }",
@@ -42,14 +42,14 @@ import Testing
         "content.sheet(item: $editing, as: { .screen(.filterEditor(id: $0.id)) }) { Editor(draft: $0) }",
         "content.popover(isPresented: $isShown, as: .transient) { Text(info) }",
         "content.navigationDestination(item: $opened, as: { _ in .screen(.lists) }) { Detail(id: $0) }",
-        // シートを作る関数は見ない
+        // シートを生成するファクトリ関数は対象外
         "let sheet = ReportView.sheet(draft: draft) { done() }",
     ])
     func allowsEntriesWithDestination(_ source: String) {
         #expect(violations(source) == 0)
     }
 
-    /// 修飾子をつないだ式でも、修飾子の前の行の`// scialint:disable:next`で外せる。
+    /// モディファイアをチェーンした式でも、モディファイア直前の行に`// scialint:disable:next`を書けば除外できる。
     @Test func suppressesChainedModifierOnItsLine() {
         let source = """
         Form { rows }

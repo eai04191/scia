@@ -11,7 +11,7 @@ import UIKit
 class PhotoStackView: UIView {
     /// 写真ごとの回す角度（ラジアン）。先頭が1枚目。
     private var rotations: [CGFloat]
-    /// 写真ごとの、1枚目の中心からずらす量。先頭（1枚目）は0。
+    /// 写真ごとの、1枚目の中心からのオフセット。先頭（1枚目）は0。
     private var offsets: [CGPoint]
     /// 写真ごとの大きさの倍率。
     private var scales: [CGFloat]
@@ -58,7 +58,7 @@ class PhotoStackView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// 写真ごとの置き方。先頭が1枚目で、ずらす量はptで渡す。1枚目のずらす量は使わない。足りない写真は、回さずずらさず縮めずに置く。
+    /// 写真ごとの配置。先頭が1枚目で、オフセットはpt単位で渡す。1枚目のオフセットは無視する。指定が足りない分は回転・オフセット・縮小なしで配置する。
     func setPlacements(_ placements: [PhotoStackPlacement]) {
         let degree = CGFloat.pi / 180
         for (index, photo) in photos.enumerated() {
@@ -164,7 +164,7 @@ class PhotoStackView: UIView {
             for upper in above {
                 outline.append(self.outline(of: upper))
             }
-            // スタックの中の位置から、下の写真の中の位置へ移す。
+            // スタック内の座標系から、下の写真の座標系へ変換する。
             let toPhoto = CGAffineTransform(translationX: -photo.center.x, y: -photo.center.y)
                 .concatenating(photo.transform.inverted())
                 .concatenating(CGAffineTransform(translationX: photo.bounds.width / 2, y: photo.bounds.height / 2))
@@ -173,7 +173,7 @@ class PhotoStackView: UIView {
         }
     }
 
-    /// 写真の輪郭を、スタックの中の位置で返す。
+    /// 写真の輪郭を、スタック内の座標系で返す。
     private func outline(of photo: StackedPhotoView) -> UIBezierPath {
         let size = photo.bounds.size
         let path = UIBezierPath(roundedRect: CGRect(x: -size.width / 2, y: -size.height / 2, width: size.width, height: size.height), cornerRadius: StackedPhotoView.cornerRadius)
@@ -203,7 +203,7 @@ enum PhotoStackShadow {
     }
 }
 
-/// 重ねた写真の紙（フチ）の色。ライトテーマでは白、ダークテーマでは白より少し暗い明るいグレーにする。暗い背景で真っ白だと強く浮いて目に刺さるため。
+/// 重ねた写真の紙（フチ）の色。ライトテーマでは白、ダークテーマでは少しトーンを落とした明るいグレーにする。暗い背景で真っ白だと強く浮いて目に刺さるため。
 enum PhotoPaper {
     static let color = UIColor { traits in
         traits.userInterfaceStyle == .dark ? UIColor(white: 0.85, alpha: 1) : .white
@@ -213,12 +213,12 @@ enum PhotoPaper {
 /// 白いフチの付いた紙焼きの写真。自分では影を落とさず、上に重ねた写真の影を、自分の中にだけ描く。
 @MainActor
 final class StackedPhotoView: UIView {
-    /// フチの太さとradius。紙焼きの写真は、大きく焼いてもフチや角が大きさに比例して太くならないので、写真の大きさによらず同じにする。
+    /// フチの太さとradius。紙焼きの写真は、大きく焼いてもフチや角が大きさに比例して太くならないので、写真サイズに関わらず同じにする。
     static let border: CGFloat = 2
     static let cornerRadius: CGFloat = 3
 
     let tile: MediaTileView
-    /// 上に重ねた写真の影を、この写真の外にはみ出させずに描く枠。
+    /// 上に重ねた写真の影を、この写真の外にはみ出させずにクリップするコンテナ。
     private let betweenShadowClip = UIView()
     private let betweenShadow = CALayer()
     private let failureMark = UIImageView(image: UIImage(systemName: "exclamationmark.circle.fill"))
@@ -233,7 +233,7 @@ final class StackedPhotoView: UIView {
         }
     }
 
-    /// 中の画像を描く。falseなら紙（白い縁）だけを描く。タイムラインで傾けずに重ねるとき、下からのぞく奥の写真に、中身の色の帯を並べないため。
+    /// 中の画像を描く。falseなら紙（白い縁）だけを描く。タイムラインで傾けずに重ねるとき、下からのぞく奥の写真の中身が縁から細く見えないようにするため。
     /// 写真としてはそこにあり、ビューアの開閉の起点にもなるので、サムネイルは消さずに見えなくするだけにする。
     var showsContent = true {
         didSet {

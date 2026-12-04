@@ -3,16 +3,16 @@ import SciaCore
 import SwiftUI
 import UIKit
 
-/// 全画面で開くアプリ内のSafariを載せる、アプリの上に重ねたウインドウ。
+/// 全画面で開くアプリ内のSafariを載せる、アプリの上に重ねたウィンドウ。
 ///
 /// SFSafariViewControllerは、出し方（`modalPresentationStyle`か`transitioningDelegate`）を変えると、左端からのスワイプで閉じる仕組みを捨てる（iOS 27で確かめた）。
-/// 読み込みの間だけ伏せたシートに重ねて見せるため、出し方は標準のままにして、Safariを入れたビューのほうをずらして切り抜く。
+/// 読み込みの間だけ折りたたんだシートに重ねて見せるため、出し方は標準のままにして、Safariを格納したビューのほうをずらして切り抜く。
 ///
-/// 伏せている間は、Safariを入れたビューを下へずらし、Safariのバーの上端をシートのSafariを出す場所に合わせる。Safariは上のセーフエリアの下にバーを描くので、セーフエリアの分はマスクで隠す。
-/// 見えているところの外で触れたことは、下のウインドウへ通す。
-/// Safariのバーの上には、シートと同じ引ける範囲（`InAppBrowserBarGrabView`）を、Safariより手前に置く。Safariの上で触れたことはこのウインドウの`hitTest`を通らずにSafariへ行くので、下のウインドウのシートの範囲では受けられないため。
-/// 伏せている間は、そこを引くかタップすると、シートを引いたかタップしたときと同じに動く（`onBarGrabPan`、`onBarGrabTap`）。全画面に広げている間は、タップで伏せる。
-/// ずらすのはウインドウではなく、UIKitがSafariを入れたビュー（Safariのビューの親）にする。ウインドウの`transform`とマスクは、`UIView.animate`で動かしても描かれる値が変わらなかった（iOS 27のシミュレーター）。
+/// 折りたたんでいる間は、Safariを格納したビューを下へずらし、Safariのバーの上端をシートのSafariを出す場所に合わせる。Safariは上のセーフエリアの下にバーを描くので、セーフエリアの分はマスクで隠す。
+/// 見えているところの外で触れたことは、下のウィンドウへ通す。
+/// Safariのバーの上には、シートと同じドラッグ領域（`InAppBrowserBarGrabView`）を、Safariより手前に置く。Safariの上で触れたことはこのウィンドウの`hitTest`を通らずにSafariへ行くので、下のウィンドウのシートの範囲では受けられないため。
+/// 折りたたんでいる間は、そこをドラッグするかタップすると、シートをドラッグしたかタップしたときと同じに動く（`onBarGrabPan`、`onBarGrabTap`）。全画面に広げている間は、タップで折りたたむ。
+/// ずらすのはウィンドウではなく、UIKitがSafariを格納したビュー（Safariのビューの親）にする。ウィンドウの`transform`とマスクは、`UIView.animate`で動かしても描かれる値が変わらなかった（iOS 27のシミュレーター）。
 final class InAppBrowserOverlayWindow: UIWindow {
     private(set) var isCollapsed = false {
         didSet { updateBarGrab() }
@@ -22,27 +22,27 @@ final class InAppBrowserOverlayWindow: UIWindow {
     /// 見せる範囲。Safariのバーの上端から下で、その中をシートの形（`sheetShape`）で切り抜く。
     private let visibleArea = UIView()
     private let sheetShape = UIView()
-    /// 伏せたままSafariを閉じ始めたときに、Safariの閉じる動きの中で呼ぶ。ここで伏せたシートを閉じると、シートの下がる動きがSafariの閉じる動きと同じ時間で動く。
+    /// 折りたたんだままSafariを閉じ始めたときに、Safariの閉じる動きの中で呼ぶ。ここで折りたたんだシートを閉じると、シートの下がる動きがSafariの閉じる動きと同じ時間で動く。
     var onCollapsedDismissalBegin: (() -> Void)?
-    /// Safariのバーの上の引ける範囲をタップしたときに呼ぶ。
+    /// Safariのバーの上のドラッグ領域をタップしたときに呼ぶ。
     var onBarGrabTap: (() -> Void)?
-    /// 全画面に広げている間に、タップで伏せられるか。伏せられないとき（iPhoneの横向きなど）は引ける範囲を出さない。
+    /// 全画面に広げている間に、タップで折りたためるか。折りたためないとき（iPhoneの横向きなど）はドラッグ領域を出さない。
     /// 出すと、タップで何も起きないまま、重ねた範囲のSafariのバーのボタンを選択できなくなる。
     var canCollapse: (() -> Bool)? {
         didSet { updateBarGrab() }
     }
-    /// 伏せている間に、Safariのバーの上の引ける範囲を引いたときに呼ぶ。指が動いた縦の長さと速さ（画面の座標）を渡す。
+    /// 折りたたんでいる間に、Safariのバーの上のドラッグ領域をドラッグしたときに呼ぶ。指が動いた縦の長さと速さ（画面の座標）を渡す。
     var onBarGrabPan: ((_ state: UIGestureRecognizer.State, _ translation: CGFloat, _ velocity: CGFloat) -> Void)?
     private let barGrabView: InAppBrowserBarGrabView
     private lazy var barGrabPan = UIPanGestureRecognizer(target: self, action: #selector(handleBarGrabPan))
-    /// 伏せたまま閉じる間、閉じる動きを止めているSafariの層。
+    /// 折りたたんだまま閉じる間、閉じる動きを止めているSafariのレイヤー。
     private var heldSafariLayer: CALayer?
     /// 止める前に、終わらせるよう求められた（シートを下げる時間が0のとき）。そのあとは止めない。
     private var finishedSafariDismissalHold = false
 
     var presenter: InAppBrowserOverlayPresenter? { rootViewController as? InAppBrowserOverlayPresenter }
 
-    /// Safariを入れたビュー。出す前はnil。
+    /// Safariを格納したビュー。出す前はnil。
     private var safariContainer: UIView? { presenter?.presentedViewController?.view.superview }
 
     private let frameSource: any FrameSource
@@ -58,7 +58,7 @@ final class InAppBrowserOverlayWindow: UIWindow {
         let presenter = InAppBrowserOverlayPresenter(behind: behind, frameSource: frameSource)
         rootViewController = presenter
         presenter.hostWindow = self
-        // 伏せられるかは画面の向きで変わるので、引ける範囲を出すかを決め直す。
+        // 折りたためるかは画面の向きで変わるので、ドラッグ領域を出すかを決め直す。
         registerForTraitChanges([UITraitVerticalSizeClass.self, UITraitHorizontalSizeClass.self]) { (window: Self, _) in
             window.setNeedsLayout()
         }
@@ -72,7 +72,7 @@ final class InAppBrowserOverlayWindow: UIWindow {
         AppDependencies.stateDumps.register("inAppBrowserOverlay", owner: self) { $0.stateDump() }
     }
 
-    /// 全画面のSafariが、伏せて広げたあとにたまにステータスバーの裏まで上がって描かれる（iPhone 16 Pro）。シミュレーターでは再現しないので、起きたときの位置とセーフエリアを違和感レポートで読めるようにする。
+    /// 全画面のSafariが、折りたたんで広げたあとにたまにステータスバーの裏まで上がって描かれる（iPhone 16 Pro）。シミュレーターでは再現しないので、起きたときの位置とセーフエリアを違和感レポートで読めるようにする。
     func stateDump() -> String {
         let safari = presenter?.presentedViewController?.viewIfLoaded
         return """
@@ -82,7 +82,7 @@ final class InAppBrowserOverlayWindow: UIWindow {
         """
     }
 
-    /// 伏せる、広げるたびに、ログに残す値。
+    /// 折りたたむ、広げるたびに、ログに残す値。
     var geometryLog: String {
         let safari = presenter?.presentedViewController?.viewIfLoaded
         return "windowTop=\(safeAreaInsets.top) safariFrame=\(safari.map { "\($0.frame)" } ?? "nil") safariTop=\(safari.map { "\($0.safeAreaInsets.top)" } ?? "nil") containerTy=\(safariContainer.map { "\($0.transform.ty)" } ?? "nil")"
@@ -93,7 +93,7 @@ final class InAppBrowserOverlayWindow: UIWindow {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// Safariのバーの上端が画面の`safariTop`に来るように、伏せて置き、シートの形（`sheet`）で切り抜く。引ける範囲も、シートと同じ位置に置く。
+    /// Safariのバーの上端が画面の`safariTop`に来るように、折りたたんで配置し、シートの形（`sheet`）で切り抜く。ドラッグ領域も、シートと同じ位置に置く。
     /// まだSafariを出していなければ、置けないのでfalseを返す。
     func placeCollapsed(safariTop: CGFloat, sheet: InAppBrowserSheetShape) -> Bool {
         guard let container = safariContainer else { return false }
@@ -113,7 +113,7 @@ final class InAppBrowserOverlayWindow: UIWindow {
         return true
     }
 
-    /// 画面いっぱいから、`placeCollapsed`と同じ伏せた置き方へ縮める。
+    /// 画面いっぱいから、`placeCollapsed`と同じ折りたたんだ配置へ縮小する。
     func collapse(safariTop: CGFloat, sheet: InAppBrowserSheetShape, completion: @escaping () -> Void) {
         guard !isCollapsed, let container = safariContainer else {
             completion()
@@ -136,7 +136,7 @@ final class InAppBrowserOverlayWindow: UIWindow {
         }
     }
 
-    /// 伏せた置き方から、画面いっぱいへ広げる。
+    /// 折りたたんだ配置から、画面いっぱいへ広げる。
     func expand(completion: @escaping () -> Void) {
         guard isCollapsed, let container = safariContainer else {
             completion()
@@ -159,7 +159,7 @@ final class InAppBrowserOverlayWindow: UIWindow {
             self.sheetShape.frame = container.bounds
             self.sheetShape.layer.cornerRadius = 0
         } completion: {
-            // 広げる途中に伏せ直していたら、伏せた切り抜きを外さない。
+            // 広げる途中に折りたたみ直していたら、折りたたんだ切り抜きを外さない。
             guard self.isExpanding else { return }
             self.isExpanding = false
             container.mask = nil
@@ -168,7 +168,7 @@ final class InAppBrowserOverlayWindow: UIWindow {
     }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        // 伏せる途中と広げる途中は、引ける範囲が動いている。`hitTest`は行き先の位置で判定するので、見えている位置で受ける（シートの`moveGrabTarget`と同じ）。
+        // 折りたたむ途中と広げる途中は、ドラッグ領域が動いている。`hitTest`は目標位置で判定するので、見えている位置で受ける（シートの`moveGrabTarget`と同じ）。
         if !barGrabView.isHidden, barGrabView.alpha > 0.01, (barGrabView.layer.presentation()?.frame ?? barGrabView.frame).contains(point) { return barGrabView }
         let hit = super.hitTest(point, with: event)
         if hit === barGrabView { return hit }
@@ -184,12 +184,12 @@ final class InAppBrowserOverlayWindow: UIWindow {
         updateBarGrab()
     }
 
-    /// 全画面のSafariのバーは上のセーフエリアの下にあるので、引ける範囲もそこに合わせる。
+    /// 全画面のSafariのバーは上のセーフエリアの下にあるので、ドラッグ領域もそこに合わせる。
     private func placeExpandedBarGrab() {
         barGrabView.frame = barGrabView.barGrab.frame(width: bounds.width, safariTop: safeAreaInsets.top)
     }
 
-    /// Safariを出すと、UIKitがその入れ物をこのウインドウの一番手前に足すので、引ける範囲をその上へ出し直す。
+    /// Safariを出すと、UIKitがそのコンテナをこのウィンドウの一番手前に追加するので、ドラッグ領域をその上へ出し直す。
     override func didAddSubview(_ subview: UIView) {
         super.didAddSubview(subview)
         guard subview !== barGrabView else { return }
@@ -197,8 +197,8 @@ final class InAppBrowserOverlayWindow: UIWindow {
         updateBarGrab()
     }
 
-    /// 引ける範囲は、Safariを出している間に出す。全画面に広げている間は、タップで伏せられるときだけ出す。
-    /// VoiceOverでは、伏せている間はシートのグラバーが受け持つので、全画面に広げている間だけ読む。引くのは伏せている間だけ。
+    /// ドラッグ領域は、Safariを出している間に出す。全画面に広げている間は、タップで折りたためるときだけ出す。
+    /// VoiceOverでは、折りたたんでいる間はシートのグラバーが受け持つので、全画面に広げている間だけ読む。ドラッグは折りたたんでいる間だけ。
     private func updateBarGrab() {
         barGrabView.isHidden = !barGrabView.barGrab.isEnabled || safariContainer == nil || (!isCollapsed && canCollapse?() != true)
         barGrabPan.isEnabled = isCollapsed
@@ -215,7 +215,7 @@ final class InAppBrowserOverlayWindow: UIWindow {
         onBarGrabPan?(pan.state, pan.translation(in: self).y, pan.velocity(in: self).y)
     }
 
-    /// 伏せたまま閉じるとき、Safariの閉じる動き（Safariを入れたビューの中で右へ抜ける）を、動き始めの位置で止める。Safariは下がるシートに付いていくだけに見せる。
+    /// 折りたたんだまま閉じるとき、Safariの閉じる動き（Safariを格納したビューの中で右へ抜ける）を、動き始めの位置で止める。Safariは下がるシートに付いていくだけに見せる。
     /// 止めている間は、閉じる動きが終わらないので、Safariは閉じ終えない。シートが下がりきったら`finishHeldSafariDismissal`で終わらせる。
     /// 動きをコピーして逆向きに打ち消すと、Safariの動きとずれ、最大27pt横に動いて見えた（iOS 27のシミュレーター）。
     func holdSafariDismissalSlide() {
@@ -245,16 +245,16 @@ final class InAppBrowserOverlayWindow: UIWindow {
             isHidden = true
             return
         }
-        // 閉じ終えるまで、ウインドウを持ち続ける。呼んだら`onSafariDismissed`を空にして、持ち合いを解く。
+        // 閉じ終えるまで、ウィンドウを持ち続ける。呼んだら`onSafariDismissed`を空にして、循環参照を解く。
         presenter.onSafariDismissed = { self.isHidden = true }
     }
 }
 
-/// 重ねたウインドウで、Safariを出す元の画面。
+/// オーバーレイウィンドウで、Safariを出す元の画面。
 ///
-/// iOSの閉じる動きは、閉じる途中でこの画面を少し左にずらした位置から付いてこさせる。この画面は透明なので、ずらした分を毎コマ読み、後ろのアプリのウインドウ（`behind`）の中を同じだけずらす。
-/// スナップショットを置いて動かすと、Liquid Glassが本物と違って描かれ、閉じ終えたコマで本物に切り替わるのが見えた（iPhone 16 Proで見て確かめた）。
-/// また、ProMotionの端末では、左端からのスワイプで指に付いて動く間、アプリが頼まないと60Hzで描かれる（iPhone 16 Proで録って確かめた）。閉じる動きの間は、毎コマの処理で120Hzを頼む。
+/// iOSの閉じる動きは、閉じる途中でこの画面を少し左にずらした位置から付いてこさせる。この画面は透明なので、ずらした分を毎フレーム読み取り、後ろのアプリのウィンドウ（`behind`）の中を同じだけずらす。
+/// スナップショットを置いて動かすと、Liquid Glassが本物と違って描かれ、閉じ終えたフレームで本物に切り替わるのが見えた（iPhone 16 Proで見て確かめた）。
+/// また、ProMotionの端末では、左端からのスワイプで指に付いて動く間、アプリから要求しないと60Hzで描かれる（iPhone 16 Proで録って確かめた）。閉じる動きの間は、毎フレームの処理で120Hzを要求する。
 final class InAppBrowserOverlayPresenter: UIViewController {
     /// Safariを閉じ終えて、この画面が出きったときに一度だけ呼ぶ。
     var onSafariDismissed: (() -> Void)?
@@ -283,20 +283,20 @@ final class InAppBrowserOverlayPresenter: UIViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         guard let coordinator = transitionCoordinator else { return }
-        // 伏せたまま閉じるときは、Safariは下がるシートに付いていき、横には動かさないので、後ろの画面もずらさない。
+        // 折りたたんだまま閉じるときは、Safariは下がるシートに付いていき、横には動かさないので、後ろの画面もずらさない。
         if let hostWindow, hostWindow.isCollapsed {
             // 指で動かす閉じ方（左端からのスワイプ）は、止めると指に付いてこないので止めない。
             guard !coordinator.isInteractive else { return }
             coordinator.animate(alongsideTransition: { [weak hostWindow] _ in
                 hostWindow?.onCollapsedDismissalBegin?()
-                // Safariの閉じる動きは、この時点ではまだ層に付いていないので、付いたあとに止める。
+                // Safariの閉じる動きは、この時点ではまだレイヤーに追加されていないので、追加されたあとに止める。
                 DispatchQueue.main.async { hostWindow?.holdSafariDismissalSlide() }
             })
             return
         }
         let behind = behind()
         let ticker = FrameTicker(source: frameSource) { [weak self, weak behind] _ in
-            // 動かさずに閉じてウインドウを隠したときは、閉じる動きの終わりを待たずに止める。
+            // 動かさずに閉じてウィンドウを隠したときは、閉じる動きの終わりを待たずに止める。
             guard let self, let behind, let window = self.view.window, !window.isHidden else {
                 behind.map(Self.place(identityIn:))
                 return false
@@ -320,7 +320,7 @@ final class InAppBrowserOverlayPresenter: UIViewController {
         onSafariDismissed()
     }
 
-    /// 後ろのアプリのウインドウの中を、まとめて横にずらす。ルートの画面の上に重ねたシートなどはルートの画面の外にあるので、ウインドウの中のビューを全部ずらす。
+    /// 後ろのアプリのウィンドウの中を、まとめて横にずらす。ルートの画面の上に重ねたシートなどはルートの画面の外にあるので、ウィンドウの中のビューを全部ずらす。
     private static func place(_ window: UIView, offset: CGFloat) {
         let transform = CGAffineTransform(translationX: offset, y: 0)
         for view in window.subviews where view.transform != transform { view.transform = transform }

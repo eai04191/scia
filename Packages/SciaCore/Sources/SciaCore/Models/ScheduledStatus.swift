@@ -35,7 +35,7 @@ public struct ScheduledStatus: Decodable, Hashable, Sendable, Identifiable {
     }
 
     /// 予約したときに送った内容。サーバーは送られたフォームの値をそのまま持つため、真偽値や数も文字列で返ることがある。
-    /// 文書では`in_reply_to_id`は数、`quoted_status_id`は文字列なので、どれも両方の形で読む。
+    /// API仕様では`in_reply_to_id`は数、`quoted_status_id`は文字列なので、どれも両方の形式でデコードする。
     /// Fedibirdは引用元のIDを`quote_id`で受け取るので、予約にもその名前で入る。
     public struct Params: Decodable, Hashable, Sendable {
         /// 書いたときのソースのままの本文。HTMLではない。
@@ -52,7 +52,7 @@ public struct ScheduledStatus: Decodable, Hashable, Sendable, Identifiable {
         public let mediaIDs: [String]
         /// 送らなかったときはnilで、投稿するときにサーバーが決める。
         public let language: String?
-        /// 送らなかったときはnilで、アカウントの既定の引用できる人で投稿される。
+        /// 送らなかったときはnilで、アカウント既定の引用許可設定で投稿される。
         public let quotePolicy: QuotePolicy?
         /// kmyblueとFedibirdのサークルのID。サーバーは送られたフォームの値を持つので、送っていればここに入る。
         public let circleID: String?
@@ -128,7 +128,7 @@ public struct ScheduledStatus: Decodable, Hashable, Sendable, Identifiable {
     }
 }
 
-/// 予約に付けた投票。`PollDraft`に直して持つ。
+/// 予約に付けた投票。`PollDraft`に変換して保持する。
 private struct ScheduledPoll: Decodable {
     let draft: PollDraft
 
@@ -173,7 +173,7 @@ private extension KeyedDecodingContainer {
         }
     }
 
-    /// 件数を、整数か整数の文字列で読む。範囲の外の値は`ServerCount`の範囲に収める。読めなければnil。
+    /// 件数を、整数か整数の文字列で読む。範囲外の値は`ServerCount`の範囲に収める。読めなければnil。
     func decodeFlexibleInt(forKey key: Key) -> Int? {
         if let value = try? decodeCount(forKey: key) {
             return value

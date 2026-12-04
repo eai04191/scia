@@ -20,7 +20,7 @@ public struct MediaGridLayout: Equatable, Sendable {
     public let hiddenCount: Int
 
     /// 一辺`side`の正方形を、左から1列にすべて並べる。通知で投稿を控えめに再掲するときに使う。
-    /// 行の幅に収まらない分は、置く側が横にスクロールして見せるため、数を切らない。
+    /// 行の幅に収まらない分は、配置側が横にスクロールして見せるため、数を制限しない。
     public init(stripOf count: Int, side: CGFloat, spacing: CGFloat) {
         let shown = count
         hiddenCount = 0
@@ -36,8 +36,8 @@ public struct MediaGridLayout: Equatable, Sendable {
         frames = (0..<shown).map { CGRect(x: CGFloat($0) * (side + spacing), y: 0, width: side, height: side) }
     }
 
-    /// 一辺`side`の正方形1つに、すべての添付ファイルをまとめて出す。本文の右に重ねて出すときに使う。
-    /// 正方形の中での並べ方は置く側が決めるので、枠は正方形1つだけを返し、数も出さないので`hiddenCount`に数えない。
+    /// 一辺`side`の正方形1つに、すべての添付ファイルをまとめて表示する。本文の右に重ねて表示するときに使う。
+    /// 正方形の中での並べ方は配置側が決めるので、枠は正方形1つだけを返し、件数も出さないので`hiddenCount`には数えない。
     public init(squareOf count: Int, side: CGFloat) {
         hiddenCount = 0
         guard count > 0 else {
@@ -72,7 +72,7 @@ public struct MediaGridLayout: Equatable, Sendable {
         default:
             aspectRatio = Self.gridAspectRatio
             height = width / Self.gridAspectRatio
-            // gapは設定で大きくできるので、並べる幅と高さに収める。収めないと、タイルの大きさが負になり、枠の外にはみ出す。
+            // gapは設定で大きくできるので、並べる幅と高さに収める。収めないと、タイルの大きさが負になり、枠外にはみ出す。
             let spacing = min(max(spacing, 0), width, height)
             let half = (width - spacing) / 2
             let halfHeight = (height - spacing) / 2

@@ -3,7 +3,7 @@ import Testing
 import UIKit
 @testable import Scia
 
-/// 投稿欄でリンクにタイトルを付けるときに、本文の上に重ねる表示。
+/// 投稿欄でリンクにタイトルを付与する際、本文の上に重ねるエフェクト表示。
 @MainActor
 @Suite(.failureState)
 struct LinkTitleEffectsTests {
@@ -11,8 +11,8 @@ struct LinkTitleEffectsTests {
         textView.subviews.filter { String(describing: type(of: $0)) == "ShimmerView" }
     }
 
-    /// 読んでいる間にURLの後ろへ打っても、流れているきらめきを作り直さず、同じものが流れ続ける。
-    /// 作り直すと、流れている途中の光が1コマで消え、左端から流れ直す。
+    /// タイトル取得中にURLの後ろへ入力しても、シマーエフェクトを作り直さず、同じビューがアニメーションを続ける。
+    /// 作り直すと、アニメーション途中のハイライトが1フレームで消え、左端からやり直してしまう。
     @Test func typingKeepsShimmer() throws {
         let textView = UITextView(frame: CGRect(x: 0, y: 0, width: 320, height: 200))
         textView.font = .preferredFont(forTextStyle: .body)
@@ -34,7 +34,7 @@ struct LinkTitleEffectsTests {
         #expect(after.allSatisfy { $0.alpha == 1 })
     }
 
-    /// URLの前に打ってURLが動いたら、同じきらめきを新しい場所へ置き直す。
+    /// URLの前に入力してURLの位置が動いたら、同じシマーエフェクトを新しい位置へ再配置する。
     @Test func typingBeforeLinkMovesShimmer() throws {
         let textView = UITextView(frame: CGRect(x: 0, y: 0, width: 320, height: 200))
         textView.font = .preferredFont(forTextStyle: .body)

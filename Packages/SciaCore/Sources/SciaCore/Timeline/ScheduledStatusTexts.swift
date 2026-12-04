@@ -12,7 +12,7 @@ public enum ScheduledStatusTexts {
     public static let reload = "再読み込み"
     public static let empty = "予約した投稿はありません"
 
-    /// 日時を変えるシートの題と、決めるボタン。
+    /// 日時を変更するシートのタイトルと、確定ボタン。
     public static let rescheduleSheetTitle = "予約の日時を変える"
     public static let rescheduleConfirm = "変更"
     /// 選んでから決めるまでの間に、予約の日時が今から5分を切ったときの理由。

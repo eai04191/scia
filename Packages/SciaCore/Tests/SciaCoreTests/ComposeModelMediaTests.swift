@@ -11,13 +11,13 @@ import Testing
 struct ComposeModelMediaTests {
     private struct Failure: Error {}
 
-    /// アップロードを止めておき、テストから1件ずつ返す。
+    /// アップロードを保留しておき、テストから1件ずつ完了させる。
     @MainActor
     private final class FakeServer {
         var uploads: [MediaUpload] = []
         var waits: [String] = []
         private var pendingUploads: [(filename: String, continuation: CheckedContinuation<MediaAttachment, any Error>)] = []
-        /// trueなら、アップロードを止めずにすぐ済ませる。
+        /// trueなら、アップロードを保留せずにすぐ完了させる。
         var completesImmediately = true
         var uploadResult: (MediaUpload) throws -> MediaAttachment = { upload in
             attachment(id: "m-\(upload.filename)", processed: true)
@@ -29,7 +29,7 @@ struct ComposeModelMediaTests {
         var descriptionResult: (String, String) throws -> MediaAttachment = { id, description in
             attachment(id: id, processed: true, description: description)
         }
-        /// trueなら、代替テキストの送信を止めておき、テストから返す。
+        /// trueなら、代替テキストの送信を保留しておき、テストから完了させる。
         var holdsDescriptionUpdates = false
         private var pendingDescriptionUpdates: [(id: String, description: String, continuation: CheckedContinuation<MediaAttachment, any Error>)] = []
 
@@ -62,7 +62,7 @@ struct ComposeModelMediaTests {
             pendingUploads.removeFirst().continuation.resume(with: result)
         }
 
-        /// 止めていたアップロードのうち、そのファイル名のものを済ませる。2件を止めたときは届いた順が決まっていないので、こちらで選ぶ。
+        /// 保留していたアップロードのうち、指定したファイル名のものを完了させる。2件を保留したときは到着順が決まっていないため、明示的に選ぶ。
         func finishUpload(named filename: String, with result: Result<MediaAttachment, any Error>) throws {
             let index = try #require(pendingUploads.firstIndex { $0.filename == filename }, "\(filename)のアップロードが止まっていません")
             pendingUploads.remove(at: index).continuation.resume(with: result)
@@ -72,13 +72,13 @@ struct ComposeModelMediaTests {
 
         var pendingDescriptionCount: Int { pendingDescriptionUpdates.count }
 
-        /// 止めていた代替テキストの送信を、送った値で済ませる。
+        /// 保留していた代替テキストの送信を、送信した値で完了させる。
         func finishNextDescriptionUpdate() {
             let pending = pendingDescriptionUpdates.removeFirst()
             pending.continuation.resume(returning: attachment(id: pending.id, processed: true, description: pending.description))
         }
 
-        /// 止めていた代替テキストの送信を失敗させる。
+        /// 保留していた代替テキストの送信を失敗させる。
         func failNextDescriptionUpdate(with error: any Error) {
             pendingDescriptionUpdates.removeFirst().continuation.resume(throwing: error)
         }
@@ -92,12 +92,12 @@ struct ComposeModelMediaTests {
         let folder = TestScratch.url("ComposeModelMediaTests")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appending(path: "\(id).jpg")
-        // 送る前に大きさを読むので、読める画像にする。
+        // 送信前にサイズを読むため、読み込める画像にする。
         try writePhoto(width: 4, height: 3, to: url)
         return PickedMedia(assetIdentifier: id) { _ in LocalMediaFile(url: url, mimeType: "image/jpeg", kind: .image) }
     }
 
-    /// ペーストしたメディア。`kind`は、上限を超えて足さなかったときに知らせる種類にだけ使う。
+    /// ペーストしたメディア。`kind`は、上限を超えて追加しなかったときに通知する種類にだけ使う。
     private func pasted(_ name: String, kind: MediaAttachment.Kind = .image) throws -> PastedMedia {
         let folder = TestScratch.url("ComposeModelMediaTests")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -112,7 +112,7 @@ struct ComposeModelMediaTests {
         return model
     }
 
-    /// 画像を作り直すような、別のスレッドで時間のかかる処理が済むまで待つ。
+    /// 画像の再エンコードのような、別スレッドで時間のかかる処理が完了するまで待つ。
     private func settleSlowly(until condition: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
         try await waitUntil(condition, sourceLocation: sourceLocation)
     }
@@ -131,7 +131,7 @@ struct ComposeModelMediaTests {
         }
     }
 
-    /// 塗りつぶした画像。`noise`なら、縮めると容量が減るよう、4画素四方ごとにばらばらの色にする。
+    /// 塗りつぶした画像。`noise`がtrueなら、縮小時に容量が減るよう、4ピクセル四方ごとにランダムな色にする。
     private func image(width: Int, height: Int, noise: Bool = false) throws -> CGImage {
         let context = try #require(CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
@@ -150,7 +150,7 @@ struct ComposeModelMediaTests {
         return try #require(context.makeImage())
     }
 
-    /// 写真をJPEGで書き出す。`noise`なら、縮めると容量が減るよう、画素ごとにばらばらの色にする。
+    /// 写真をJPEGで書き出す。`noise`がtrueなら、縮小時に容量が減るよう、ピクセルごとにランダムな色にする。
     private func writePhoto(width: Int, height: Int, noise: Bool = false, to url: URL) throws {
         let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil))
         CGImageDestinationAddImage(destination, try image(width: width, height: height, noise: noise), [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
@@ -193,7 +193,7 @@ struct ComposeModelMediaTests {
         #expect(model.attachmentStatus(of: try #require(model.attachments.first?.id)) == .ready)
     }
 
-    /// 元のまま送る写真でも、撮った場所の位置情報は除いて送る。サーバーが除くかはAPIで分からないため。
+    /// 元のまま送る写真でも、撮影場所の位置情報は削除して送る。サーバーが削除するかはAPIで分からないため。
     @Test func removesLocationBeforeSending() async throws {
         let server = FakeServer()
         let folder = TestScratch.url("ComposeModelMediaTests")
@@ -215,7 +215,7 @@ struct ComposeModelMediaTests {
         #expect(upload.mimeType == "image/jpeg")
     }
 
-    /// 位置情報のあるHEICは、位置情報だけを除いて送る。それを処理できないと500が返ったら、作り直したものではないので、ピッカーから同じ写真のJPEGを受け取り直して送る。
+    /// 位置情報のあるHEICは、位置情報だけを除いて送る。それを処理できないとして500が返ったら、再エンコードしたものではないので、ピッカーから同じ写真のJPEGを再取得して送る。
     @Test func resendsLocatedHEICAsJPEGFromPicker() async throws {
         let server = FakeServer()
         server.uploadResult = { upload in
@@ -250,7 +250,7 @@ struct ComposeModelMediaTests {
         #expect(model.attachmentStatus(of: try #require(model.attachments.first?.id)) == .ready)
     }
 
-    /// サーバーの容量の上限を超える画像は、収まるまで縮めて送り、使う人が選んでいない変化なので知らせる。
+    /// サーバーの容量上限を超える画像は、収まるまで縮小して送り、ユーザーが選んでいない変更なので通知する。
     @Test func shrinksImageToFitTheServerSizeLimitAndTells() async throws {
         let server = FakeServer()
         let folder = TestScratch.url("ComposeModelMediaTests")
@@ -303,7 +303,7 @@ struct ComposeModelMediaTests {
         try await settle { model.attachments.first?.isReady == true }
         #expect(model.canCrop(id))
 
-        // 時計回りに1回回して、回したあとの上半分を残す。
+        // 時計回りに90度回転して、回転後の上半分を残す。
         model.setCrop(ImageCrop(quarterTurns: 1, rect: CGRect(x: 0, y: 0, width: 1, height: 0.5)), preview: nil, of: id)
         #expect(model.attachmentStatus(of: id) == .uploading)
         #expect(!model.isMediaReady)
@@ -347,8 +347,8 @@ struct ComposeModelMediaTests {
         #expect(sizes == [40, 20, 40])
     }
 
-    /// 送っている間に切り抜くと、止めた前のアップロードに処理できない形式のエラーが届いても、JPEGで再送せず、元のファイルを消さない。
-    /// 再送する経路は、ピッカーから受け取り直す前に元のファイルを消すため、止めたことを確かめずに進むと、切り抜き直せなくなる。
+    /// 送信中に切り抜いたとき、キャンセルした前のアップロードに処理できない形式のエラーが届いても、JPEGで再送せず、元のファイルを消さない。
+    /// 再送する経路は、ピッカーから再取得する前に元のファイルを消すため、キャンセル済みであることを確認せずに進むと、切り抜き直せなくなる。
     @Test func cancelledUploadDoesNotDeleteOriginalWhenCropping() async throws {
         let server = FakeServer()
         server.completesImmediately = false
@@ -374,7 +374,7 @@ struct ComposeModelMediaTests {
         #expect(model.canCrop(id))
     }
 
-    /// 開き直して動かさずに完了したときのように、割合が丸めの誤差でずれても、同じ画素を選んでいれば再送しない。
+    /// 開き直して動かさずに完了したときのように、割合が丸め誤差でずれても、同じピクセル範囲を選んでいれば再送しない。
     @Test func cropSelectingSamePixelsDoesNotResend() async throws {
         let server = FakeServer()
         let folder = TestScratch.url("ComposeModelMediaTests")
@@ -484,7 +484,7 @@ struct ComposeModelMediaTests {
         #expect(!model.isSensitive)
     }
 
-    /// 既定で閲覧注意にする人は、最初の添付を足したときに注意書きの欄が開く。閉じたあとに足しても、開き直さない。
+    /// 既定で閲覧注意にする設定では、最初の添付を追加したときに注意書きの欄が開く。閉じたあとに追加しても、開き直さない。
     @Test func defaultSensitiveOpensSpoilerOnFirstAttachment() async throws {
         let server = FakeServer()
         let model = makeModel(server)
@@ -501,7 +501,7 @@ struct ComposeModelMediaTests {
         #expect(!model.isSensitive)
     }
 
-    /// ログアウトなどで投稿欄の持ち主を閉じたら、読み込みやアップロードの途中の添付も止め、頼んだバックグラウンドの時間を返す。
+    /// ログアウトなどで投稿欄の所有者を閉じたら、読み込みやアップロード途中の添付もキャンセルし、要求したバックグラウンド実行時間を解放する。
     @Test func closingSessionCancelsUpload() async throws {
         let server = FakeServer()
         let background = BackgroundTimeRecorder()
@@ -528,7 +528,7 @@ struct ComposeModelMediaTests {
         #expect(background.heldCount == 0)
     }
 
-    /// 送っている途中の添付があっても投稿ボタンは有効だが、全部済むまでは待たずに送れない。
+    /// 送信中の添付があっても投稿ボタンは有効だが、すべて完了するまでは送信待ちになる。
     @Test func mediaIsNotReadyUntilEveryUploadFinishes() async throws {
         let server = FakeServer()
         server.completesImmediately = false
@@ -560,7 +560,7 @@ struct ComposeModelMediaTests {
         #expect(model.isMediaReady)
     }
 
-    /// 送っている途中に選択したら、済むのを待ってから、済んだ添付で送る。
+    /// アップロード中に投稿を選択したら、完了を待ってから、アップロード済みの添付で投稿する。
     @Test func postsAfterPendingUploadFinishes() async throws {
         let server = FakeServer()
         server.completesImmediately = false
@@ -584,7 +584,7 @@ struct ComposeModelMediaTests {
         #expect(model.attachments.isEmpty)
     }
 
-    /// 代替テキストを送っている途中に選択したら、届くのを待ってから送る。
+    /// 代替テキストの送信中に投稿を選択したら、完了を待ってから投稿する。
     @Test func postsAfterPendingDescriptionReachesServer() async throws {
         let server = FakeServer()
         var sent: [StatusDraft] = []
@@ -606,7 +606,7 @@ struct ComposeModelMediaTests {
         #expect(sent.map(\.mediaIDs) == [["m-a.jpg"]])
     }
 
-    /// 待っている間にアップロードが失敗したら、送らずに知らせ、下書きを残す。
+    /// 待機中にアップロードが失敗したら、投稿せずにエラーを表示し、下書きを残す。
     @Test func failureWhileWaitingKeepsDraftWithoutPosting() async throws {
         let server = FakeServer()
         server.completesImmediately = false
@@ -629,7 +629,7 @@ struct ComposeModelMediaTests {
         #expect(!model.canPost)
     }
 
-    /// 待っている間に代替テキストの送信が失敗したときも、送らずに知らせる。
+    /// 待機中に代替テキストの送信が失敗したときも、投稿せずにエラーを表示する。
     @Test func descriptionFailureWhileWaitingKeepsDraftWithoutPosting() async throws {
         let server = FakeServer()
         var sent: [StatusDraft] = []
@@ -651,7 +651,7 @@ struct ComposeModelMediaTests {
         #expect(model.attachmentStatus(of: id) == .descriptionFailed)
     }
 
-    /// 待つのをやめたら、そのあと準備が済んでも送らず、書ける状態に戻る。
+    /// 待機をキャンセルしたら、そのあと準備が完了しても投稿せず、編集できる状態に戻る。
     @Test func cancellingWaitKeepsDraftWithoutPosting() async throws {
         let server = FakeServer()
         server.completesImmediately = false
@@ -676,7 +676,7 @@ struct ComposeModelMediaTests {
         #expect(model.isMediaReady)
     }
 
-    /// 待っている間は、送る中身を選択した時点のものに決め、添付を外す、並べ替える、代替テキストを書き換えるのを受け付けない。
+    /// 待機中は、送信内容を選択時点のものに固定し、添付の削除、並べ替え、代替テキストの編集を受け付けない。
     @Test func attachmentsAreFixedWhileWaiting() async throws {
         let server = FakeServer()
         server.completesImmediately = false
@@ -702,7 +702,7 @@ struct ComposeModelMediaTests {
         #expect(server.descriptionUpdates.isEmpty)
     }
 
-    /// 待っている間にピッカーで選び直したら、待つのをやめて書ける状態に戻る。選択した時点の添付と違うものを送らないため。
+    /// 待機中にピッカーで選び直したら、待機をキャンセルして編集できる状態に戻る。選択時点の添付と違うものを送らないため。
     @Test func pickerChangeWhileWaitingStopsWaiting() async throws {
         let server = FakeServer()
         server.completesImmediately = false
@@ -751,7 +751,7 @@ struct ComposeModelMediaTests {
         #expect(sent.map(\.mediaIDs) == [["1"]])
     }
 
-    /// 予約の日時は送る直前にも確かめる。待っている間に今から5分以内になったら、予約せずに知らせる。
+    /// 予約日時は投稿直前にも検証する。待機中に現在時刻から5分以内になったら、予約せずにエラーを表示する。
     @Test func scheduleThatBecameTooSoonWhileWaitingIsNotSent() async throws {
         let server = FakeServer()
         server.completesImmediately = false
@@ -775,7 +775,7 @@ struct ComposeModelMediaTests {
         #expect(model.postError?.text == "予約の日時は今から5分より後にしてください。")
     }
 
-    /// 待っている間にセッションを閉じたら、送らずに待つのをやめる。
+    /// 待機中にセッションを閉じたら、投稿せずに待機を中止する。
     @Test func closingSessionStopsWaiting() async throws {
         let server = FakeServer()
         server.completesImmediately = false
@@ -790,7 +790,7 @@ struct ComposeModelMediaTests {
         try await settle { model.isWaitingForMedia }
         session.close()
         try await settle { !model.isPosting }
-        // 止めておいたアップロードは止められても返らないので、ここで返して、送らないまま終わることを確かめる。
+        // 保留しておいたアップロードはキャンセルされても完了しないため、ここで返して、投稿しないまま終わることを確認する。
         server.finishNextUpload(with: .success(Self.attachment(id: "1", processed: true)))
         try await settle { session.runningCount == 0 }
 
@@ -860,7 +860,7 @@ struct ComposeModelMediaTests {
         #expect(model.localMedia[second]?.displayKind == .video)
     }
 
-    /// 送り終える前に続けて切り替えても、止めた前の書き出しと書き合わずに、最後に選んだほうで送る。
+    /// 送信完了前に続けて切り替えても、キャンセルした前の書き出しと競合せずに、最後に選んだほうで送信する。
     @Test func switchingRepeatedlySendsTheLastChoice() async throws {
         let server = FakeServer()
         let model = makeModel(server)
@@ -997,7 +997,7 @@ struct ComposeModelMediaTests {
         #expect(discarded)
     }
 
-    /// 上限を超えた分は足さず、読み込んだファイルを消して、足さなかったものの種類を知らせる。
+    /// 上限を超えた分は追加せず、読み込んだファイルを削除して、追加しなかったメディアの種類を通知する。
     @Test func pastingBeyondTheLimitAddsWhatFitsAndTellsTheRest() async throws {
         let server = FakeServer()
         let model = makeModel(server)
@@ -1020,7 +1020,7 @@ struct ComposeModelMediaTests {
         #expect(discarded == ["q", "r"])
     }
 
-    /// ピッカーは上限まで埋まると開けないが、ペーストは受け付けて、入りきらない分を知らせる。サーバーの上限を読むまではどちらもできない。
+    /// ピッカーは上限まで埋まると開けないが、ペーストは受け付けて、入りきらない分を通知する。サーバーの上限を読み込むまではどちらもできない。
     @Test func pasteIsAvailableEvenWhenAttachmentsAreFull() async throws {
         let server = FakeServer()
         let model = makeModel(server)
@@ -1370,7 +1370,7 @@ struct ComposeModelMediaTests {
         #expect(model.attachedAssetIdentifiers == ["b", "a", "c"])
     }
 
-    /// 枚数の上限を読めるまでは、メディアを選ばせない。読めなかったときも、既定の4枚で選ばせない。
+    /// 枚数の上限を読み込めるまでは、メディアを選択できない。読み込めなかったときも、既定の4枚にはフォールバックしない。
     @Test func pickerUsesServerAttachmentLimit() throws {
         let model = ComposeModel(tasks: TaskScope(), myAccountID: "1") { _ in }
         #expect(!model.canAttachMedia)

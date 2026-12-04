@@ -90,7 +90,7 @@ struct AnnouncementsModelTests {
         }
     }
 
-    /// 呼ばれた操作を記録する口。`held`の語で始まる操作は`hold`が開くまで結果を返さず、`failing`に入れた操作は失敗させる。
+    /// 呼ばれた操作を記録するモックサーバー。`held`の語で始まる操作は`hold`が開くまで結果を返さず、`failing`に入れた操作は失敗させる。
     private final class Server: Sendable {
         let lists: Mutex<[AnnouncementList]>
         let calls = Mutex<[String]>([])
@@ -156,7 +156,7 @@ struct AnnouncementsModelTests {
         return (model, display)
     }
 
-    /// 始める前にアプリに戻っても、購読しない。起動したときは、ホームの最初の読み込みを終えてから始めるため、それより先にストリーミングにつながない。
+    /// 開始前にフォアグラウンドに戻っても、購読しない。起動時はホームの初回読み込みを終えてから開始するため、それより先にストリーミングへ接続しない。
     @Test func foregroundBeforeStartDoesNotSubscribe() async throws {
         let server = Server(lists: [AnnouncementList(announcements: [])])
         let hub = TimelineModelFixtures.hub()
@@ -171,7 +171,7 @@ struct AnnouncementsModelTests {
         #expect(server.recorded == ["list"])
     }
 
-    /// 始める前に裏に回って戻っても、始めたときに購読する。
+    /// 開始前にバックグラウンドに移行して戻っても、開始時に購読する。
     @Test func backgroundBeforeStartStillSubscribesOnStart() {
         let server = Server(lists: [AnnouncementList(announcements: [])])
         let hub = TimelineModelFixtures.hub()
@@ -196,7 +196,7 @@ struct AnnouncementsModelTests {
         #expect(counts == [2])
     }
 
-    /// ストリーミングで届いた編集には自分の既読とリアクションがないので、手元の値を残す。新しく届いたものは未読にする。
+    /// ストリーミングで届いた編集には自分の既読とリアクションがないので、ローカルの値を残す。新しく届いたものは未読にする。
     @Test func keepsOwnStateWhenEditArrives() async throws {
         let original = Self.announcement("1", read: true, reactions: [AnnouncementReaction(name: "🤔", count: 1, me: true)])
         let (model, _) = try await loaded(Server(lists: [AnnouncementList(announcements: [original])]))
@@ -262,7 +262,7 @@ struct AnnouncementsModelTests {
         #expect(server.recorded.filter { $0.hasPrefix("dismiss") }.count == 2)
     }
 
-    /// 選択したらすぐ表示を変え、失敗したら戻して知らせる。結果を待つ間に同じリアクションを選択しても送らない。
+    /// 選択したらすぐ表示を更新し、失敗したら元に戻して通知する。結果を待つ間に同じリアクションを選択しても送信しない。
     @Test func revertsReactionOnFailure() async throws {
         let server = Server(lists: [AnnouncementList(announcements: [Self.announcement("1", reactions: [AnnouncementReaction(name: "a", count: 1, me: false)])])], held: ["add"], failing: ["add 1 a"])
         let (model, _) = try await loaded(server)
@@ -446,7 +446,7 @@ struct AnnouncementsModelTests {
         try await waitUntil { model.runningTaskCount == 0 }
     }
 
-    /// つながる前に始めた読み込みの応答は、つながるまでの変化を含まないので、再読み込みする。
+    /// 接続前に開始した読み込みのレスポンスは、接続までの変化を含まないため、再読み込みする。
     @Test func reloadsAfterConnectingWhileLoading() async throws {
         let server = Server(lists: [AnnouncementList(announcements: []), AnnouncementList(announcements: [Self.announcement("1")])], held: ["list"])
         let (model, _) = makeModel(server)
@@ -462,7 +462,7 @@ struct AnnouncementsModelTests {
         #expect(model.announcements.map(\.id) == ["1"])
     }
 
-    /// シートで開いたときの失敗はシートに出し、自動の読み込みの失敗は出さない。読めていた行は消さない。
+    /// シートを開いたときの失敗はシートに表示し、自動読み込みの失敗は表示しない。すでに読み込めていた行は消さない。
     @Test func showsOnlyVisibleLoadFailure() async throws {
         let server = Server(lists: [AnnouncementList(announcements: [Self.announcement("1")])], failing: ["list"])
         let (model, _) = makeModel(server)

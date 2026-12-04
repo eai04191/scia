@@ -1,13 +1,13 @@
-/// 画面の読む型が持ち主に従って読む項目と、値を変える持ち主の画面。従う項目の画面には、今の値と持ち主の画面へ進む行を出す（docs/appearance.mdの「設定の画面の作り方」）。
+/// 画面が参照する設定型が所有者へ委譲して読み込む項目と、値を変更する所有者の画面。参照側の画面には、現在の値と所有者の画面へ進む行を表示する（docs/appearance.mdの「設定の画面の作り方」）。
 public struct AppearanceFollow: Hashable, Sendable {
-    /// 従う項目。持ち主の読む型をまるごと作って従うときはnilにし、画面へ進む1行にまとめる。
+    /// 参照する項目。所有者の設定型を丸ごと生成して参照する場合はnilにし、画面へ進む1行にまとめる。
     public let item: AppearanceItem?
-    /// 値を変える行を置く画面。
+    /// 値を変更する行が置かれた画面。
     public let owner: AppearancePage
-    /// 持ち主の読む型をまるごと作って従うときの、従う側の部品の名前。行の名前にする。
+    /// 所有者の設定型を丸ごと生成して参照する場合の、参照側パーツの名前。行のタイトルとして使う。
     public var wholeName: String?
 
-    /// `reads`が従って読む項目のうち、持ち主の画面があるもの。読んだ順に、同じ項目は1つにする。
+    /// `reads`が他を参照して読み込む項目のうち、所有者の画面が存在するもの。読み込んだ順で重複を除く。
     @MainActor
     public static func follows(of reads: any AppearanceReads.Type) -> [AppearanceFollow] {
         var follows: [AppearanceFollow] = []
@@ -19,7 +19,7 @@ public struct AppearanceFollow: Hashable, Sendable {
         return follows
     }
 
-    /// 行の名前。テキストの項目は、テキストの名前を頭に付ける（「本文の大きさ」）。
+    /// 行のタイトル。テキストの項目は、テキストの名前を先頭に付ける（「本文の大きさ」）。
     public var title: String {
         guard let item else { return wholeName ?? owner.title }
         switch item {
@@ -33,7 +33,7 @@ public struct AppearanceFollow: Hashable, Sendable {
         }
     }
 
-    /// 今の値の文言。
+    /// 現在の値を表す文言。
     @MainActor
     public func valueText(in settings: AppSettings) -> String? {
         guard let item else { return nil }

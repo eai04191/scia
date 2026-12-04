@@ -3,9 +3,9 @@ import os
 
 /// ログインしているアカウント1つ分のコンポーネントを組み立て、閉じるまで持つ。
 ///
-/// 部品どうしの次の決まりを、ここでまとめて守る。アプリは、通信の実体（`HTTPTransport`、`WebSocketConnector`）と、
+/// コンポーネント間の次の決まりを、ここでまとめて守る。アプリは、通信の実体（`HTTPTransport`、`WebSocketConnector`）と、
 /// OSから来るもの（電波が戻った回数）と、画面だけを渡す。
-/// - RESTとストリーミングで、429や503で自動の通信を止める門（`RateLimitGate`）を共有する。別々だと、ストリーミングが断られてもRESTの自動の通信が止まらない
+/// - RESTとストリーミングで、429や503で自動の通信を止めるGate（`RateLimitGate`）を共有する。別々だと、ストリーミングが断られてもRESTの自動の通信が止まらない
 /// - `client`で受けたREST APIの401と、ストリーミングが受けた401を`AuthorizationCheck`へ流し、トークンが無効と決まったら、ストリーミングとタイムラインの自動の通信を止める。
 ///   `client`の401は、モデルやアプリが拾わなくても流れる。`client`を通さずに受けた401だけを`reportUnauthorized()`で知らせる
 /// - レート制限が明けたときと、電波が戻ったときに、ストリーミングとタイムラインの失敗したままの読み込みをすぐやり直させる
@@ -30,7 +30,7 @@ public final class AccountSession {
     public let requestLog: RequestLog
     /// 401を受けたときに、トークンが無効になったかを決める。
     public let authorization: AuthorizationCheck
-    /// セッションの持ち主。タイムライン、開いた画面、投稿欄の処理は、この子で始める。
+    /// セッションの所有者。タイムライン、開いた画面、投稿欄の処理は、このスコープの子として開始する。
     public let tasks: TaskScope
     /// 投稿を並べる一覧へ、自分の操作で変わった投稿を配る。
     public let statuses: SessionStatuses
@@ -38,9 +38,9 @@ public final class AccountSession {
     public let accounts: AccountCache
     /// セッションで読んだ相手との関係。プロフィール、メニュー、人のリストで同じものを使い、どこで変えても揃える。
     public let relationships: RelationshipCache
-    /// 今の版のサーバーが処理できないと分かった画像の形式。サーバーごとに端末に保存する。
+    /// 現在のバージョンのサーバーが処理できないと分かった画像の形式。サーバーごとに端末に保存する。
     public let mediaFormats: UnprocessableMediaFormats
-    /// 接続の状態。ストリーミングの状態とサーバーの版は、セッションが入れる。
+    /// 接続の状態。ストリーミングの状態とサーバーのバージョンは、セッションが入れる。
     public let diagnostics: ConnectionDiagnostics
     /// fxtwitterから読んだXの投稿。どの一覧でも同じ投稿を1回だけ読む。設定で展開をオフにしたら、読み込みをやめる（docs/link-card.md）。
     public let xPosts: XPostStore
@@ -81,7 +81,7 @@ public final class AccountSession {
     private let logger = SciaLog.logger(category: "session")
 
     /// - Parameters:
-    ///   - http: APIの外の通信の口。アプリで1つ作ったものを渡す。Xの投稿を読むのに使う。
+    ///   - http: API以外の通信クライアント。アプリで1つ作ったものを渡す。Xの投稿を読むのに使う。
     ///   - settings: アプリの設定。Xの投稿の展開と自動翻訳の設定の変化を追い、サーバーのアニメーションの設定を保存させる。
     ///   - defaults: サーバーごとに保存する値（処理できない画像の形式）の置き場所。`AppSettings`に渡したものと同じ。
     ///   - translation: 自動翻訳の、UIが用意するコンポーネント。訳せないUIではnil。
@@ -160,7 +160,7 @@ public final class AccountSession {
         }
         translations?.setLanguages(settings.effectiveAutoTranslationLanguages)
         translations?.setExcludedAuthors(settings.autoTranslationExcludedHandles, localServer: credential.server)
-        // HubはセッションがStrongに持つので、弱く持って循環させない。
+        // Hubはセッションが強参照するため、弱参照にして循環参照を防ぐ。
         streamingHub.onChange = { [weak self, weak streamingHub] in
             guard let streamingHub else { return }
             diagnostics.setStreaming(streamingHub.state, subscriptions: streamingHub.subscriptions)
@@ -188,7 +188,7 @@ public final class AccountSession {
 
     /// 使い始めたアカウントの、サーバーの情報を読む。`start(networkRecoveryCount:)`のあとに1度呼ぶ。次を行う。
     /// 起動してすぐのタイムラインの読み込みと同時に送ると、サーバーで順番待ちになってタイムラインが遅れるため、`start`と分けてある。
-    /// - サーバーの版を読み、接続の状態（`diagnostics`）に入れる。読めなくても使うのに困らないので、失敗は記録するだけにする
+    /// - サーバーのバージョンを読み、接続の状態（`diagnostics`）に入れる。読めなくても使うのに困らないので、失敗は記録するだけにする
     /// - 投稿欄が使う上限と既定値、アカウントの設定を先に読む（`preloadComposeDefaults`）。読めたら`onPreferencesLoad`を呼ぶ
     /// - サーバーの機能の有無を読む（`loadCapabilities`）。読めたら`onCapabilitiesLoad`を呼ぶ
     ///
@@ -200,7 +200,7 @@ public final class AccountSession {
         loadCapabilities()
     }
 
-    /// 原因を絞れるよう、サーバーの版を記録に残す。
+    /// 原因を絞れるよう、サーバーのバージョンを記録に残す。
     private func loadServerVersion() {
         let client = client
         let instance = credential.instance.host() ?? credential.instance.absoluteString
@@ -237,7 +237,7 @@ public final class AccountSession {
             _ = settings.effectiveAutoTranslationLanguages
             _ = settings.autoTranslationExcludedHandles
             _ = settings.autoTranslationModelRevision
-            // 翻訳先と方式は、UIが設定とOSの状態から決める。決めるのに読んだ値の変化も追う。
+            // 翻訳先と方式は、UIが設定とOSの状態から決める。決定時に参照した値の変化も追う。
             _ = translationSetup.targetLanguage()
             _ = translationSetup.strategy()
         } onChange: { [weak self] in
@@ -327,20 +327,20 @@ public final class AccountSession {
         onCredentialsInvalid()
     }
 
-    // MARK: - 投稿欄の口
+    // MARK: - 投稿欄のインターフェース
 
-    /// 投稿欄がメディアのアップロードに使う口。処理できない画像の形式を、このサーバーの版ごとに記録する。
+    /// 投稿欄がメディアのアップロードに使うサービス。処理できない画像の形式を、このサーバーのバージョンごとに記録する。
     /// - Parameter makeThumbnail: 添付のサムネイルを、UIの画像の型で作る。
     public func composeMediaService<Thumbnail>(makeThumbnail: @escaping (LocalMediaFile) async -> Thumbnail?) -> ComposeMediaService<Thumbnail> {
         ComposeMediaService(client: { [client] in client }, settings: settings, tuning: tuning, formats: mediaFormats, serverVersion: { [diagnostics] in diagnostics.serverVersion }, makeThumbnail: makeThumbnail)
     }
 
-    /// 投稿欄が「削除して再投稿」に使う口。
+    /// 投稿欄が「削除して再投稿」に使うサービス。
     public func composeRedraftService() -> ComposeRedraftService {
         ComposeRedraftService { [client] in client }
     }
 
-    /// ユーザーのメニューの「リストに追加」の通信の口。
+    /// ユーザーのメニューの「リストに追加」の通信API。
     public func listMembershipAPI(accountID: String, acct: String) -> ListMembershipModel.API {
         ListMembershipModel.API(client: { [client] in client }, accountID: accountID, acct: acct)
     }
@@ -444,7 +444,7 @@ public final class AccountSession {
         }
     }
 
-    /// アカウントの設定を再読み込みする。ほかのクライアントで変えた値を拾うために、設定を見せる画面を開くときに呼ぶ。読めなければ投げ、手元の設定は変えない。
+    /// アカウントの設定を再読み込みする。ほかのクライアントで変えた値を拾うために、設定を見せる画面を開くときに呼ぶ。読めなければ投げ、保持している設定は変えない。
     @discardableResult
     public func reloadPreferences() async throws -> ServerPreferences {
         let version = preferencesVersion
@@ -464,7 +464,7 @@ public final class AccountSession {
     }
 
     /// 新しく投稿するときの既定を1つ変え、変えたあとのアカウントの設定を返す。決まりはdocs/account-screen.mdの「投稿のデフォルト」にある。
-    /// 保存できたら設定を再読み込みする。再読み込みできなければ、送った変更を手元の設定に当てる。保存できなければ投げ、手元の設定は変えない。
+    /// 保存できたら設定を再読み込みする。再読み込みできなければ、送った変更を保持している設定に当てる。保存できなければ投げ、保持している設定は変えない。
     @discardableResult
     public func updatePostingDefault(_ change: PostingDefaultChange) async throws -> ServerPreferences? {
         try await client.updatePostingDefault(change)
@@ -484,7 +484,7 @@ public final class AccountSession {
 
     /// インスタンスの上限と、アカウントの既定の公開範囲、閲覧注意、言語を読み、投稿欄に反映する。
     /// `ComposeModel`は反映するまで投稿させないので、書き始めるときに呼ぶ。読めなかった値は既定のまま使えるようにし、次に呼ばれたときに再読み込みする。
-    /// - Parameter adjustingConfiguration: 反映する前に上限を差し替える。デバッグ版で、送る前に縮める流れを確かめるのに使う。
+    /// - Parameter adjustingConfiguration: 反映する前に上限を差し替える。デバッグ版で、送信前に縮小する流れを確かめるのに使う。
     public func applyComposeDefaults<Thumbnail>(
         to model: ComposeModel<Thumbnail>,
         adjustingConfiguration: (InstanceConfiguration?) -> InstanceConfiguration? = { $0 }

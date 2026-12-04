@@ -31,7 +31,7 @@ final class ProfileTabIcons {
     @ObservationIgnored private var sources: [String: URL] = [:]
     /// アバターが変わるたびに増える。設定の並びは、これが変わったら行を再描画する。
     private(set) var revision = 0
-    /// アバターが変わったとき。届いたときと、アバターの形の設定を変えたとき。アクセントカラーで変わる縁は、タブバーが選び直しを見張って再描画させる。
+    /// アバターが変わったとき。届いたときと、アバターの形の設定を変えたとき。アクセントカラーで変わる縁は、タブバーが再選択を監視して再描画させる。
     @ObservationIgnored var onChange: (() -> Void)?
 
     init(settings: AppSettings) {
@@ -89,7 +89,7 @@ final class ProfileTabIcons {
         let bounds = CGRect(x: 0, y: 0, width: tabSide, height: tabSide)
         let format = UIGraphicsImageRendererFormat.preferred()
         format.opaque = false
-        // 縁はアバターと同じ角の曲線で描くため、層の枠線に描かせる（`AvatarIcon.shapeImage`）。
+        // 縁はアバターと同じ角の曲線で描くため、レイヤーの枠線に描かせる（`AvatarIcon.shapeImage`）。
         let ring = CALayer()
         ring.bounds = bounds
         ring.borderWidth = ringWidth

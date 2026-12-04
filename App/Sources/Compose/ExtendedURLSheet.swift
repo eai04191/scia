@@ -29,14 +29,14 @@ struct ExtendedURLTiming: Hashable {
 }
 
 /// URLの後ろに続いた文字を知らせるシートの中身。決まりはdocs/compose.mdの「URLの後ろに続いた文字」にある。
-/// 題でリンクに入ってしまう文字を示し、何が起きているかと改行を入れたあとの形を、繰り返す動きで見せる。
+/// タイトルでリンクに入ってしまう文字を示し、何が起きているかと改行を入れたあとの形を、繰り返すアニメーションで見せる。
 struct ExtendedURLView: View {
     let prompt: ExtendedURLPrompt
     let timing: ExtendedURLTiming
     let choose: @MainActor (ExtendedURLChoice) -> Void
 
     var body: some View {
-        // URLが多いときや文字を大きくしたときに収まらなければ、題と動きをスクロールさせ、ボタンは下に残す。
+        // URLが多いときや文字を大きくしたときに収まらなければ、タイトルとアニメーションをスクロールさせ、ボタンは下に残す。
         VStack(spacing: 16) {
             ScrollView {
                 summary
@@ -92,7 +92,7 @@ private struct ExtendedURLAnimation: View {
 
     private static let padding: CGFloat = 14
 
-    /// 動きの途中の1コマ。
+    /// アニメーションの途中の1フレーム。
     struct Frame {
         var opacity: Double = 0
         var cameraX: CGFloat = 0
@@ -192,7 +192,7 @@ private struct ExtendedURLAnimation: View {
 
     /// カメラがつながっているところへ動く曲線。動き始めも止まりぎわも緩める。
     private static let panCurve = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.45, y: 0), endControlPoint: UnitPoint(x: 0.2, y: 1))
-    /// 切り離した文字が次の行の頭へ着き、カメラが戻る曲線。すぐ動き出し、着く前に緩めて止める。
+    /// 切り離した文字が次の行の先頭へ着き、カメラが戻る曲線。すぐ動き出し、着く前に緩めて止める。
     private static let landingCurve = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.25, y: 1), endControlPoint: UnitPoint(x: 0.5, y: 1))
 
     /// `spring`が止まりきるまでの時間。`available`までに止まりきらなければ、`available`で打ち切る。
@@ -305,7 +305,7 @@ final class ExtendedURLSheet: UIHostingController<ExtendedURLView> {
             self.map { min($0.preferredContentSize.height, context.maximumDetentValue) }
         }
         sheetPresentationController?.detents = [detent]
-        // 閉じるボタンは置かず、掴みを出して下へスワイプして閉じさせる。
+        // 閉じるボタンは置かず、グラバーを表示して下へスワイプして閉じさせる。
         sheetPresentationController?.prefersGrabberVisible = true
     }
 

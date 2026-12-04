@@ -3,15 +3,15 @@ import SciaCore
 import TextKit2Label
 import UIKit
 
-/// RichTextRendererで描いた文字列を出すラベルの土台。文字の中のアニメーションするカスタム絵文字を動かす。
-/// 絵文字の位置は、`TextKitLabel`がUILabelと同じ位置に並べたTextKit 2の並びから求める。
-/// TextKit 2の行の位置は、UILabelが描いた位置と一致することを確かめている。
+/// RichTextRendererで描いた文字列を表示するラベルの基底クラス。文字の中のアニメーションするカスタム絵文字を動かす。
+/// 絵文字の位置は、`TextKitLabel`がUILabelと同じ位置に配置したTextKit 2のレイアウトから求める。
+/// TextKit 2の行の位置は、UILabelの描画位置と一致することを確認している。
 /// ラベルは文字の高さに合わせて置くため、UILabelが余った高さで文字を縦に中央へ寄せる分はずれとして扱わない。
 ///
 /// 動かすのは、ラベルの中に収まっている絵文字だけにする。切られて見えない行にある絵文字と、行末で切られてはみ出す絵文字、薄くしている範囲（`obscuredTextRect`）の絵文字は、文字の中の静止画のまま描く。
 /// 「…」で切るラベルが実際に切られているときは、最後の行のうち、「…」に置き換わるかもしれない絵文字も静止画にする。UILabelが末尾を「…」に置き換えた位置は、
-/// TextKit 2の並びからは分からず、動く層だけが「…」の上に残るおそれがあるため。UILabelは折り返したあとで最後の行の末尾だけを置き換えるので、
-/// 末尾で切るときは、絵文字の右端に「…」の幅を足しても行に収まる絵文字は、並べた位置のまま残る。それより行末に近い絵文字だけを止める。
+/// TextKit 2のレイアウトからは分からず、アニメーションレイヤーだけが「…」の上に残るおそれがあるため。UILabelは折り返したあとで最後の行の末尾だけを置き換えるので、
+/// 末尾で切るときは、絵文字の右端に「…」の幅を足しても行に収まる絵文字は、配置された位置のまま残る。それより行末に近い絵文字だけを止める。
 /// 先頭や中ほどで切るとき、右から左に書く文字を含む段落、左寄せでないときは、置き換えで行の中の位置が動くので、最後の行の絵文字をすべて止める。
 class EmojiLabel: TextKitLabel {
     /// アニメーションするカスタム絵文字を動かすときに、アニメーション版を読み込むストア。nilなら、絵文字は静止画のまま描く。
@@ -31,19 +31,19 @@ class EmojiLabel: TextKitLabel {
         }
     }
 
-    /// ウィンドウに開いたアカウントの設定。ラベルは投稿の本文などの中で何段も親から作られるので、ウィンドウから読む。
+    /// ウィンドウに開いたアカウントの設定。ラベルは投稿の本文などの中で親から何階層も経て作られるので、ウィンドウから参照する。
     var settings: AppSettings { traitCollection.appSettings }
-    /// リンクのタップで、タップと長押しの設定によらず、いつも開く。メニューも出さない。「外観」の「投稿」のプレビューの見本で使う。
+    /// リンクのタップで、タップと長押しの設定によらず、いつも開く。メニューも出さない。「外観」の「投稿」のプレビューで使う。
     var opensLinksOnTapOnly = false
     /// リンクがタップされたときと、メンションのメニューでプロフィールを、ハッシュタグのメニューでタイムラインを選んだときに、その行き先を渡して呼ぶ。
     var onTapLink: ((RichText.LinkDestination) -> Void)?
     /// ハッシュタグのメニューの「ユーザーの投稿」で開くユーザー。投稿の本文なら投稿した人、プロフィールならその人。nilなら項目を出さない。
     var hashtagAccount: Account?
-    /// 見せている範囲。ラベルの座標で書く。レイアウトでコンテナの枠からはみ出して切るかぼかした先のリンクを、ヒット領域から外す。nilなら絞らない。
+    /// 表示範囲。ラベルの座標系で指定する。レイアウトでコンテナの境界からはみ出して切るかぼかした先のリンクを、ヒット領域から外す。nilなら制限しない。
     var visibleBounds: CGRect?
-    /// リンクの外の文字へのタッチも受ける。ラベルに付けたタップのジェスチャーで、文字全体のタッチを受けるときに立てる（通知の見出しなど）。
+    /// リンクの外の文字へのタッチも受ける。ラベルに付けたタップのジェスチャーで、文字全体のタッチを受けるときに有効にする（通知の見出しなど）。
     var receivesTouchesOutsideLinks = false
-    /// リンクの上のタッチだけを受ける、ラベルと同じ大きさの透明な部品。`enableLinks()`で置く。
+    /// リンクの上のタッチだけを受ける、ラベルと同じ大きさの透明なビュー。`enableLinks()`で置く。
     /// MacのDesigned for iPadでは、アクティブでないウィンドウへの最初のクリックを、クリックした場所のビューが`UIControl`のときだけアプリに渡し、
     /// それ以外はウィンドウを前に出すだけで捨てる。ラベルにタップのジェスチャーを付けるだけだと、リンクをクリックしてもまずウィンドウが前に出るだけになるため、
     /// リンクの上でクリックしたビューが`UIControl`になるようにする。
@@ -60,8 +60,8 @@ class EmojiLabel: TextKitLabel {
         linkHitArea = hitArea
     }
 
-    /// リンクを有効にしたラベルは、リンクの外では当たりにならず、タッチは後ろのビューに渡る。リンクの上では、重ねた`linkHitArea`が当たりになる。
-    /// ラベル自身が当たりになると、Xの投稿のカードのようにボタンの中に置いたとき、リンクの外をタップしてもボタンが反応しない。
+    /// リンクを有効にしたラベルは、リンクの外ではヒット対象にならず、タッチは後ろのビューに渡る。リンクの上では、重ねた`linkHitArea`がヒット対象になる。
+    /// ラベル自身がヒット対象になると、Xの投稿のカードのようにボタンの中に置いたとき、リンクの外をタップしてもボタンが反応しない。
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let view = super.hitTest(point, with: event)
         guard linkHitArea != nil else { return view }
@@ -72,8 +72,8 @@ class EmojiLabel: TextKitLabel {
         onTapLink?(destination)
     }
 
-    /// 置く側が前に渡したものと中身が同じなら、入れ替えない。行を組み直すたびに文字列は作り直されるが、
-    /// 入れ替えるとUILabelがベースラインや大きさを測り直し、長い本文では組み直しの大半をそこに使うため。
+    /// 呼び出し側が前回渡したものと中身が同じなら、入れ替えない。行を組み直すたびに文字列は作り直されるが、
+    /// 入れ替えるとUILabelがベースラインや大きさを再計測し、長い本文では組み直しの大半をそこに使うため。
     override var attributedText: NSAttributedString? {
         get { super.attributedText }
         set {
@@ -84,7 +84,7 @@ class EmojiLabel: TextKitLabel {
                 animatedEmojis?.reloadMissingAnimations()
                 return
             }
-            // UILabelは受け取った文字列をコピーして持ち、絵文字の画像も同じものではなくなるため、置く側が渡したもの同士で比べる。
+            // UILabelは受け取った文字列をコピーして持ち、絵文字の画像も同じものではなくなるため、呼び出し側が渡したもの同士で比べる。
             let filled = Self.filledEmojiIndices(from: assignedText, to: newValue)
             if !filled.isEmpty {
                 prepareEmojiArrival(filling: filled)
@@ -105,7 +105,7 @@ class EmojiLabel: TextKitLabel {
     }
 
     /// 2つの文字列の、描いたときの中身が同じか。文字と属性を比べ、カスタム絵文字の添付は、画像が同じものかと大きさで比べる。
-    /// 添付は再描画するたびに新しく作られ、`NSTextAttachment`同士はものが同じでないと等しくならないため。
+    /// 添付は再描画するたびに新しく作られ、`NSTextAttachment`同士は同一インスタンスでないと等しくならないため。
     static func hasSameContent(_ old: NSAttributedString?, _ new: NSAttributedString?) -> Bool {
         guard let old, let new else { return old == nil && new == nil }
         guard old !== new else { return true }
@@ -152,7 +152,7 @@ class EmojiLabel: TextKitLabel {
         didSet { truncationCache = nil }
     }
 
-    /// カスタム絵文字の画像が届いて、空けていた場所に入るときの動きの時間。0なら切り替える。
+    /// カスタム絵文字の画像が届いて、空けていた場所に入るときのアニメーション時間。0なら即座に切り替える。
     var emojiArrivalDuration: () -> TimeInterval = { AppDependencies.tuning.value(of: TuningCatalog.customEmojiArrivalDuration) }
 
     /// 同じ文字列のまま、読み込み中で空けていたカスタム絵文字の場所に画像が入った位置。入っていなければ空。
@@ -169,9 +169,9 @@ class EmojiLabel: TextKitLabel {
         return filled
     }
 
-    /// 絵文字の画像が入るときの動き。文字列を入れ替える前に前の並びを測っておき、並べ終えた`layoutSubviews`で動かし始める。
+    /// 絵文字の画像が入るときのトランジション。文字列を入れ替える前に変更前のレイアウトを計測しておき、レイアウト後の`layoutSubviews`で動かし始める。
     private(set) var emojiArrival: EmojiArrivalTransition?
-    /// 前の並びを測り、まだ動かし始めていない。
+    /// 変更前のレイアウトを計測済みで、まだアニメーションを開始していない。
     private var pendingEmojiArrival = false
 
     /// 文字列を入れ替える前に、動き始めるときの文字の見え方を測る。動いている途中なら、いま見えている位置と不透明度から動かし直す。
@@ -194,7 +194,7 @@ class EmojiLabel: TextKitLabel {
         }
         let start = running?.currentPlacements(filling: filled) ?? EmojiArrivalTransition.placements(of: shown, in: self, filling: filled)
         let startBars = running?.currentBars() ?? quoteBarFrames()
-        // 前の動きの層は、次の動きを始めるまで残す。同じ再描画の中で入れ替わるので、そのあいだのコマは描かれない。
+        // 前回のアニメーションレイヤーは、次のアニメーションを始めるまで残す。同じ再描画の中で入れ替わるので、その間のフレームは描かれない。
         let previous = emojiArrival
         emojiArrival = EmojiArrivalTransition(label: self, start: start, startBars: startBars, duration: duration)
         previous?.finish()
@@ -202,15 +202,15 @@ class EmojiLabel: TextKitLabel {
         setNeedsLayout()
     }
 
-    /// 同じ投稿の本文が編集された動きの時間。行の高さが変わる分を、タイムラインが下の行ごと動かす時間と同じにする。0なら切り替える。
+    /// 同じ投稿の本文が編集されたときのアニメーション時間。行の高さが変わる分を、タイムラインが下の行ごと動かす時間と同じにする。0なら即座に切り替える。
     var textEditDuration: () -> TimeInterval = { AppDependencies.tuning.value(of: TuningCatalog.linkCardTransitionDuration) }
     /// 次に入れる文字列は、同じ投稿の本文を編集したもの。
     private var expectsTextEdit = false
 
-    /// 幅が変わる前の文字の並び。次に並べたときに幅が変わっていて、文字列も同じなら、編集で折り返しが変わるときと同じ動きで、文字を前の位置から新しい折り返しの位置へ動かす。
+    /// 幅が変わる前の文字の配置。次にレイアウトしたときに幅が変わっていて、文字列も同じなら、編集で折り返しが変わるときと同じトランジションで、文字を前の位置から新しい折り返しの位置へ動かす。
     private var reflowStart: (width: CGFloat, text: String, placements: [Int: EmojiArrivalTransition.Placement], bars: [CGRect])?
 
-    /// 行の並びが変わる前に呼ぶ。幅が変わって折り返し直したときに、文字の並びを1コマで替えず、前の位置から動かす。
+    /// 行のレイアウトが変わる前に呼ぶ。幅が変わって折り返し直したときに、文字の配置をアニメーションなしで切り替えず、前の位置から動かす。
     func prepareReflow() {
         guard window != nil, bounds.width > 0, !isHidden, let shown = attributedText, shown.length > 0, textEditDuration() > 0, !UIAccessibility.isReduceMotionEnabled else { return }
         let running = emojiArrival?.isRunning == true ? emojiArrival : nil
@@ -229,7 +229,7 @@ class EmojiLabel: TextKitLabel {
         emojiArrival?.start(newText: attributedText)
     }
 
-    /// 本文が編集されたときと、幅が変わって折り返し直したときの動き。どちらも同じ動きにする。
+    /// 本文が編集されたときと、幅が変わって折り返し直したときのトランジション。どちらも同じアニメーションにする。
     private func makeEditTransition(start: [Int: EmojiArrivalTransition.Placement], startBars: [CGRect], leaving: EmojiArrivalTransition.Leaving?) -> EmojiArrivalTransition {
         EmojiArrivalTransition(
             label: self,
@@ -249,7 +249,7 @@ class EmojiLabel: TextKitLabel {
         expectsTextEdit = true
     }
 
-    /// 編集の前の並びを測り、変わらない文字を新しい文字列の位置に対応付けて、動かす準備をする。動かさないときはfalse。
+    /// 編集前の配置を計測し、変わらない文字を新しい文字列の位置に対応付けて、アニメーションの準備をする。動かさないときはfalse。
     private func prepareEditArrival(to new: NSAttributedString) -> Bool {
         let duration = textEditDuration()
         guard duration > 0, window != nil, bounds.width > 0, !UIAccessibility.isReduceMotionEnabled, let shown = attributedText, shown.string != new.string else { return false }
@@ -261,7 +261,7 @@ class EmojiLabel: TextKitLabel {
         // なくなった文字は、前の描画のスナップショットから切り出して薄くする。前の位置を新しい位置に対応付けられなかった文字が、なくなった文字になる。
         let kept = Set(Self.remappingUnchanged(Dictionary(uniqueKeysWithValues: before.keys.map { ($0, $0) }), from: shown.string, to: new.string).values)
         let leavingFrames = before.filter { !kept.contains($0.key) }.map(\.value.frame)
-        // 文字が動いている途中なら、枠は動いている途中の位置なので、スナップショットも、いま見えている描画から取る。並べ終えた描画から取ると、枠とスナップショットがずれて、別の文字を切り出す。
+        // 文字が動いている途中なら、フレームは動いている途中の位置なので、スナップショットも、いま見えている描画から取る。レイアウト後の描画から取ると、フレームとスナップショットがずれて、別の文字を切り出す。
         let image = leavingFrames.isEmpty ? nil : running == nil ? TextReplacementTransition.render(self) : TextReplacementTransition.shownImage(of: self)
         let leaving = image.map { EmojiArrivalTransition.Leaving(image: $0, size: bounds.size, frames: leavingFrames) }
         let previous = emojiArrival
@@ -350,7 +350,7 @@ class EmojiLabel: TextKitLabel {
         emojiArrival = nil
     }
 
-    /// 本文を別の文章へ置き換える動き。文字列を入れ替える前に前の描画を残し、並べ終えた`layoutSubviews`で動かし始める。
+    /// 本文を別の文章へ置き換えるトランジション。文字列を入れ替える前に前の描画を残し、レイアウト後の`layoutSubviews`で動かし始める。
     private(set) var textReplacement: TextReplacementTransition?
     private var pendingTextReplacement = false
     /// 訳文との入れ替えの準備を終え、まだ動かし始めていない。
@@ -373,27 +373,27 @@ class EmojiLabel: TextKitLabel {
         textReplacement = nil
     }
 
-    /// 置く側が渡した文字列。アニメーションする絵文字を透明な画像に差し替える前のもの。
+    /// 呼び出し側が渡した文字列。アニメーションする絵文字を透明な画像に差し替える前のもの。
     private var sourceText: NSAttributedString?
 
-    /// 置く側が渡した文字列。描いている`attributedText`は、アニメーションする絵文字を透明な画像に差し替えたものなので、
+    /// 呼び出し側が渡した文字列。描いている`attributedText`は、アニメーションする絵文字を透明な画像に差し替えたものなので、
     /// 色や下線を変えて書き戻すときはこちらを読む。差し替えたものを書き戻すと、動かすのをやめたときに静止画に戻せなくなる。
     var originalAttributedText: NSAttributedString? {
         sourceText ?? attributedText
     }
-    /// `sourceText`にカスタム絵文字がある。なければ、並べ直さずに済ませる。
+    /// `sourceText`にカスタム絵文字がある。なければ、再レイアウトせずに済ませる。
     private var hasCustomEmoji = false
     /// 描いているのが、絵文字を差し替えた文字列。
     private var showsReplacedText = false
-    /// ウィンドウにない間に、アニメーション版が届いたか再読み込みしてよくなった。ウィンドウに入ったら差し替え直す。
+    /// ウィンドウにない間に、アニメーション版が届いたか再読み込みできるようになった。ウィンドウに入ったら差し替え直す。
     private var needsAnimatedEmojiUpdate = false
-    /// 動かさず、文字の中の静止画のまま描く絵文字の位置。並べてみるまで分からないため、`layoutSubviews`で決める。
+    /// 動かさず、文字の中の静止画のまま描く絵文字の位置。レイアウトしてみるまで分からないため、`layoutSubviews`で決める。
     private var stillEmojiIndices: Set<Int> = []
     private var animatedEmojis: AnimatedEmojiOverlay?
     /// 「…」で切られているかを、調べたときの幅とともに持つ。
     private var truncationCache: (width: CGFloat, isTruncated: Bool)?
-    /// 描いた文字を薄くしたり消したりしている範囲。ラベルの座標。ここにかかる絵文字は、動かす層を重ねず、文字の中の静止画のまま描く。
-    /// 層は文字と一緒に薄くならないため。`layoutSubviews`より前に決める。
+    /// 描いた文字を薄くしたり消したりしている範囲。ラベルの座標系。ここにかかる絵文字は、アニメーションレイヤーを重ねず、文字の中の静止画のまま描く。
+    /// レイヤーは文字と一緒に薄くならないため。`layoutSubviews`より前に決める。
     var obscuredTextRect: CGRect? {
         didSet {
             guard obscuredTextRect != oldValue else { return }
@@ -419,10 +419,10 @@ class EmojiLabel: TextKitLabel {
         }
     }
 
-    /// 置く側が渡した文字列から、アニメーション版が届いている絵文字を透明な画像に差し替えて再描画する。
+    /// 呼び出し側が渡した文字列から、アニメーション版が届いている絵文字を透明な画像に差し替えて再描画する。
     /// 差し替えた画像は元と同じ大きさなので、ラベルの大きさは変わらない。
     /// ウィンドウにない間（ほかのタブ、モーダルビューの下）は、ウィンドウに入るまで待つ。
-    /// ストアは、読めなかったアニメーション版を再読み込みしてよくなったときにも知らせ、求め直したラベルの分を読みに行くため（docs/network.md）。
+    /// ストアは、読めなかったアニメーション版を再読み込みできるようになったときにも通知し、再要求したラベルの分を読みに行くため（docs/network.md）。
     /// 隠したビュー（折りたたんだ注意書きの下、使い回しを待つセル）は待たない。隠すのを解くときに通知がないため、待つと、
     /// 読み終えたアニメーション版も、次に文字列が替わるまで動かない。これらは、隠れたまま再読み込みの通知を受けると読みに行く。
     private func animatedEmojisDidChange() {
@@ -445,7 +445,7 @@ class EmojiLabel: TextKitLabel {
         guard let animatedEmojis else { return }
         let shown = animatedEmojis.prepare(sourceText, keepingStill: stillEmojiIndices, displayScale: traitCollection.displayScale)
         let replaces = shown !== sourceText
-        // 差し替えないときは、置く側が渡した文字列をすでに描いている。前に差し替えていたら、元に戻す。
+        // 差し替えないときは、呼び出し側が渡した文字列をすでに描いている。前に差し替えていたら、元に戻す。
         if replaces || showsReplacedText {
             setDisplayedText(shown)
             invalidateTextLayout()
@@ -454,7 +454,7 @@ class EmojiLabel: TextKitLabel {
         setNeedsLayout()
     }
 
-    /// 動かす絵文字の層を、文字の中の絵文字の位置に合わせる。
+    /// アニメーションする絵文字のレイヤーを、文字の中の絵文字の位置に合わせる。
     private func layoutAnimatedEmojis() {
         guard let animatedEmojis else { return }
         guard let attributedText, hasCustomEmoji, bounds.width > 0 else {
@@ -488,7 +488,7 @@ class EmojiLabel: TextKitLabel {
         guard let sourceText else { return [] }
         let visible = bounds.insetBy(dx: -1, dy: -1)
         var indices: Set<Int> = []
-        // 最大文字数で切って薄くする範囲にかかる絵文字も、層は文字と一緒に薄くならないので、静止画のまま描く。
+        // 最大文字数で切って薄くする範囲にかかる絵文字も、レイヤーは文字と一緒に薄くならないので、静止画のまま描く。
         let fades = characterLimitFades(in: layout).map(\.rect)
         sourceText.enumerateAttribute(.customEmoji, in: NSRange(location: 0, length: sourceText.length)) { value, range, _ in
             guard value != nil else { return }
@@ -505,9 +505,9 @@ class EmojiLabel: TextKitLabel {
         return indices
     }
 
-    /// `index`の文字（並べた枠は`frame`）が、UILabelが末尾を「…」に置き換えた部分に入るかもしれないか。
-    /// 「…」で切られていないときと、見える最後の行より上の文字はfalse。置き換えた部分の文字は描かれないので、動かす層を重ねない。
-    /// 並べ直しでも最後の行を「…」で切るので、置き換わった文字はふつう並びから外れるが、絵文字の層が「…」の上に残ると目立つため、位置の分からない行はまとめて止める。
+    /// `index`の文字（配置フレームは`frame`）が、UILabelが末尾を「…」に置き換えた部分に入るかもしれないか。
+    /// 「…」で切られていないときと、見える最後の行より上の文字はfalse。置き換えた部分の文字は描かれないので、アニメーションレイヤーを重ねない。
+    /// 再レイアウトでも最後の行を「…」で切るので、置き換わった文字はふつう配置から外れるが、絵文字のレイヤーが「…」の上に残ると目立つため、位置の分からない行はまとめて止める。
     /// リンクの当たり判定には使わない。位置の分からない行で、見えているリンクまで選択できなくなるため。
     private func mayBeReplacedByEllipsis(_ frame: CGRect, at index: Int, in layout: TextLayout) -> Bool {
         guard let attributedText, isTruncatedWithEllipsis(), let lastLineMinY = lastVisibleLineMinY(in: layout), frame.midY >= lastLineMinY else { return false }
@@ -533,7 +533,7 @@ class EmojiLabel: TextKitLabel {
         return runs.contains { CTRunGetStatus($0).contains(.rightToLeft) }
     }
 
-    /// 「…」の幅。UILabelは「…」を、置き換えた位置の文字の大きさで描くが、その位置は分からないので、文字列の中でいちばん大きい文字で測る。
+    /// 「…」の幅。UILabelは「…」を、置き換えた位置のフォントサイズで描くが、その位置は分からないので、文字列の中でいちばん大きいフォントで測る。
     private func ellipsisWidth(in text: NSAttributedString) -> CGFloat {
         var fonts = [font].compactMap { $0 }
         text.enumerateAttribute(.font, in: NSRange(location: 0, length: text.length)) { value, _, _ in
@@ -583,13 +583,13 @@ class EmojiLabel: TextKitLabel {
         return count
     }
 
-    /// 描いている文字列の`index`の文字に埋め込んだ画像を描く枠。ラベルの座標で返す。並べた範囲の外ならnil。
+    /// 描いている文字列の`index`の文字に埋め込んだ画像の描画フレーム。ラベルの座標系で返す。レイアウト範囲の外ならnil。
     func attachmentFrame(at index: Int) -> CGRect? {
         guard let attributedText, index < attributedText.length, bounds.width > 0 else { return nil }
         return attachmentFrame(at: index, in: textLayout(of: attributedText))
     }
 
-    /// `index`の文字に埋め込んだ画像を描く枠。ラベルの座標で返す。並べた範囲の外ならnil。
+    /// `index`の文字に埋め込んだ画像の描画フレーム。ラベルの座標系で返す。レイアウト範囲の外ならnil。
     private func attachmentFrame(at index: Int, in layout: TextLayout) -> CGRect? {
         let contentStorage = layout.contentStorage
         guard let location = contentStorage.location(contentStorage.documentRange.location, offsetBy: index),
@@ -600,7 +600,7 @@ class EmojiLabel: TextKitLabel {
         return frame.offsetBy(dx: fragment.layoutFragmentFrame.minX, dy: fragment.layoutFragmentFrame.minY)
     }
 
-    /// ラベルの中に見える最後の行の上端。ラベルの座標で返す。
+    /// ラベルの中に見える最後の行の上端。ラベルの座標系で返す。
     private func lastVisibleLineMinY(in layout: TextLayout) -> CGFloat? {
         var result: CGFloat?
         layout.layoutManager.enumerateTextLayoutFragments(from: layout.layoutManager.documentRange.location, options: [.ensuresLayout]) { fragment in
@@ -614,7 +614,7 @@ class EmojiLabel: TextKitLabel {
         return result
     }
 
-    /// 絵文字を透明な画像に差し替えて描いているときは、先に並べた並びで描かない。先に並べた並びは、差し替える前の画像を描くため。
+    /// 絵文字を透明な画像に差し替えて描いているときは、事前に構築したレイアウトで描かない。事前のレイアウトは、差し替える前の画像を描くため。
     override var canDrawPreparedLayout: Bool { !showsReplacedText }
 
     override func drawText(in rect: CGRect) {
@@ -623,7 +623,7 @@ class EmojiLabel: TextKitLabel {
         fadeCharacterLimitEnds()
     }
 
-    /// 引用の段落の頭の縦線を、文字の下に描く。文字と同じ描画の中で描くので、文字と一緒に薄くなり、「続きを読む」の手前でも文字と同じく消える。
+    /// 引用の段落の先頭の縦線を、文字の下に描く。文字と同じ描画の中で描くので、文字と一緒に薄くなり、「続きを読む」の手前でも文字と同じく消える。
     private func drawQuoteBars() {
         let frames = quoteBarFrames()
         guard !frames.isEmpty else { return }
@@ -631,14 +631,14 @@ class EmojiLabel: TextKitLabel {
         frames.forEach { UIRectFill($0) }
     }
 
-    /// 引用の縦線の枠。ラベルの座標で返す。引用がなければ、文字を並べ直さずに空を返す。
-    /// 絵文字が届くときの動きで線を切り出すのと、「外観」の「投稿」のプレビューで線の場所を示すのにも使う。
+    /// 引用の縦線のフレーム。ラベルの座標系で返す。引用がなければ、文字を再レイアウトせずに空を返す。
+    /// 絵文字が届くときのトランジションで線を切り出すのと、「外観」の「投稿」のプレビューで線の場所を示すのにも使う。
     final func quoteBarFrames() -> [CGRect] {
         guard let attributedText, attributedText.length > 0, bounds.width > 0, QuoteBars.appear(in: attributedText) else { return [] }
         return QuoteBars.frames(in: textLayout(of: attributedText), bounds: bounds)
     }
 
-    /// カスタム絵文字を描く枠。ラベルの座標で返す。「外観」の「投稿」のプレビューで、絵文字の場所を示すのに使う。
+    /// カスタム絵文字の描画フレーム。ラベルの座標系で返す。「外観」の「投稿」のプレビューで、絵文字の場所を示すのに使う。
     final func previewCustomEmojiFrames() -> [CGRect] {
         guard let attributedText, attributedText.length > 0 else { return [] }
         let layout = textLayout(of: attributedText)
@@ -650,7 +650,7 @@ class EmojiLabel: TextKitLabel {
         return frames
     }
 
-    /// Unicodeの絵文字の枠。ラベルの座標で返す。「外観」の「投稿」のプレビューで、絵文字の場所を示すのに使う。
+    /// Unicodeの絵文字のフレーム。ラベルの座標系で返す。「外観」の「投稿」のプレビューで、絵文字の場所を示すのに使う。
     /// 大きさを変えた属性（`scaledUnicodeEmoji`）は1倍では付かないので、描くときと同じ判定で絵文字を探す。
     /// 属性から探すと、既定の1倍で絵文字が見つからず、示す範囲が名前の行や本文の全体に替わってしまうため。
     final func previewUnicodeEmojiFrames() -> [CGRect] {
@@ -671,12 +671,12 @@ class EmojiLabel: TextKitLabel {
                   let to = contentStorage.location(start, offsetBy: NSMaxRange(cluster)),
                   let textRange = NSTextRange(location: from, end: to)
             else { continue }
-            // 大きさを変えた絵文字を測る`RichTextRenderer.emojiExtent`と同じく、描く絵の枠と下げた量から上下を求める。
+            // 大きさを変えた絵文字を測る`RichTextRenderer.emojiExtent`と同じく、描画グリフのバウンディングボックスと下げた量から上下を求める。
             let offset = attributes[.baselineOffset] as? CGFloat ?? 0
             let glyph = EmojiFont.glyphBounds(of: string.substring(with: cluster), in: font)
             let above = glyph.maxY + offset
             let below = -(glyph.minY + offset)
-            // 行末の絵文字では、同じ区切りが2回返る。1つの絵文字は行をまたがないので、区切りをまとめて1つの枠にする。
+            // 行末の絵文字では、同じ区切りが2回返る。1つの絵文字は行をまたがないので、区切りをまとめて1つのフレームにする。
             var emoji: CGRect?
             layout.layoutManager.enumerateTextSegments(in: textRange, type: .standard, options: []) { _, frame, baseline, _ in
                 let segment = CGRect(x: frame.minX, y: frame.minY + baseline - above, width: frame.width, height: above + below)
@@ -690,7 +690,7 @@ class EmojiLabel: TextKitLabel {
         return frames
     }
 
-    /// 並べた行ごとの、行の枠と、段落の最初の行か、行のインデント。ラベルの座標で返す。
+    /// レイアウトした行ごとの、行のフレームと、段落の最初の行か、行のインデント。ラベルの座標系で返す。
     /// 「外観」の「投稿」のプレビューで、行間、段落のあいだ、インデントの場所を示すのに使う。
     final func previewLines() -> [(frame: CGRect, startsParagraph: Bool, indent: CGFloat)] {
         guard let attributedText, attributedText.length > 0 else { return [] }
@@ -713,11 +713,11 @@ class EmojiLabel: TextKitLabel {
 
 
     /// TextKit 2で並べたときに、このラベルと同じ位置に文字が並ぶ文字列。「テキストを選択」で、ラベルの代わりに出すテキストビューに渡す。
-    /// UILabelが自分のフォントや色で埋めたあとの文字列を使う。段落をつなぐ改行のようにフォントのない部分を、UITextViewは12ptの既定のフォントで並べ、
+    /// UILabelが自身のフォントや色で埋めたあとの文字列を使う。段落をつなぐ改行のようにフォントのない部分を、UITextViewは12ptの既定のフォントで並べ、
     /// 空行の高さが変わって下の行がずれるため。
     final var textForTextKit: NSAttributedString? {
         sourceText.map {
-            // TextKit 2で描くときは、大きくした絵文字を場所取りに置き換え、絵文字に合わせた行の高さを外して並べているので、同じ行の高さになるよう、同じくする。
+            // TextKit 2で描くときは、大きくした絵文字をプレースホルダーに置き換え、絵文字に合わせた行の高さを外して並べているので、同じ行の高さになるよう、同じくする。
             let placed = drawsWithTextKit ? TextKitLabelLayout.placingOverlaidGlyphs(TextKitLabelLayout.lineHeightsFromContent($0, style: textKitStyle)) : $0
             return TextKitLabelLayout.aligned(TextKitLabelLayout.wrappingInsteadOfTruncating(placed), direction: effectiveUserInterfaceLayoutDirection)
         }

@@ -16,7 +16,7 @@ final class ScheduledStatusesController {
     private let calendar = Calendar.autoupdatingCurrent
     /// 「投稿欄に戻して再投稿」を選んだときに呼ぶ。下書きを捨ててよいか聞くのも、投稿欄に戻すのも、呼ぶ側。
     var onRewrite: (ScheduledStatus) -> Void = { _ in }
-    /// 走り終えていない処理の数。止めたあとに何も起きないことを、テストが確かめるのに使う。
+    /// 実行中のタスク数。停止後に何も起きないことをテストで確認するために使う。
     var runningTaskCount: Int { model.runningTaskCount }
 
     init(client: MastodonClient, tasks: TaskScope, settings: AppSettings, myAccount: @escaping () async throws -> Account) {
@@ -46,7 +46,7 @@ final class ScheduledStatusesController {
         model.enterForeground()
     }
 
-    /// 予約の再投稿を送れて、元の予約を取り消した。
+    /// 予約投稿の再投稿を送信し、元の予約を取り消したときに呼ぶ。
     func didCancel(_ id: ScheduledStatus.ID) {
         model.didCancel(id)
     }
@@ -67,7 +67,7 @@ final class ScheduledStatusesController {
 
     private func reschedule(_ scheduled: ScheduledStatus, to date: Date) {
         guard date != scheduled.scheduledAt else { return }
-        // 選んでから決めるまでの間に5分を切ったら、送らずに知らせる。サーバーが断るため。
+        // 選択してから確定するまでの間に残り5分を切ったら、送信せずに通知する。サーバーが拒否するため。
         guard ScheduledPosting.accepts(date, now: now()) else {
             presentFailure(title: ScheduledStatusesModel.Operation.reschedule.failureTitle, reason: ErrorPresentation(message: ScheduledStatusTexts.tooSoon, code: nil))
             return

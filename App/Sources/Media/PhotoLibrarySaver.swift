@@ -5,16 +5,16 @@ import UniformTypeIdentifiers
 
 /// 画像や動画を写真に保存する。テストで写真ライブラリに触れずに保存の結果を確かめられるよう、差し替えられるようにする。
 struct PhotoLibrarySaver: Sendable {
-    /// 元のファイルを、形式を変えずに写真へ足す。許可されていなければ`NotAuthorized`を投げる。
+    /// 元のファイルを、形式を変えずに写真ライブラリへ追加する。許可されていなければ`NotAuthorized`を投げる。
     let save: @MainActor @Sendable (URL) async throws -> Void
 
     /// 写真への追加が許可されていない。
     struct NotAuthorized: Error {}
 
-    /// 写真に入らない形式のファイル。
+    /// 写真ライブラリに保存できない形式のファイル。
     struct UnsupportedFile: Error {}
 
-    /// 写真への追加だけの許可を求めて保存する。UIImageから保存すると形式がJPEGなどに変わるため、ファイルをそのまま足す。
+    /// 写真への追加だけの許可を求めて保存する。UIImageから保存すると形式がJPEGなどに変わるため、ファイルをそのまま追加する。
     static let photoLibrary = PhotoLibrarySaver { file in
         try await addToPhotoLibrary(file)
     }
@@ -38,7 +38,7 @@ struct PhotoLibrarySaver: Sendable {
         return ErrorPresentation(message: MediaViewerTexts.PhotoLibrary.failure, code: "\(nsError.domain) \(nsError.code)")
     }
 
-    /// ファイルを写真に足すときの種類。拡張子から決める。GIFの添付ファイルは中身がmp4のため、動画として入る。
+    /// ファイルを写真ライブラリに追加する際のリソース種別。拡張子から判定する。GIFの添付ファイルは実体がmp4のため、動画として扱う。
     static func resourceType(of file: URL) -> PHAssetResourceType? {
         guard let type = UTType(filenameExtension: file.pathExtension) else { return nil }
         if type.conforms(to: .image) { return .photo }
@@ -46,8 +46,8 @@ struct PhotoLibrarySaver: Sendable {
         return nil
     }
 
-    /// 写真ライブラリは変更のクロージャを自前のキューで呼ぶ。メインアクターの中で書くとクロージャもメインアクターのものになり、
-    /// 呼ばれた時点で実行時の検査に落ちるため、メインアクターの外で書く。
+    /// PHPhotoLibraryは変更用クロージャを独自のキューで実行する。`@MainActor`内で定義するとクロージャも`@MainActor`隔離となり、
+    /// 実行時のアクター隔離チェックでクラッシュするため、`nonisolated`で定義する。
     private nonisolated static func addToPhotoLibrary(_ file: URL) async throws {
         guard let resourceType = resourceType(of: file) else { throw UnsupportedFile() }
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)

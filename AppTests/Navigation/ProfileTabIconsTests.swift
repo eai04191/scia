@@ -15,7 +15,7 @@ struct ProfileTabIconsTests {
         UIRectFill(CGRect(x: 0, y: 0, width: 40, height: 40))
     }
 
-    /// アバターを読むまでと、プロフィールでない項目には出さない。読んだら、タブとメニューの大きさで、元の色のまま描く。
+    /// アバターを読み込むまでと、プロフィール以外の項目には出さない。読み込んだら、タブとメニューのサイズで元の色のまま描画する。
     @Test func iconAppearsOnceAvatarIsSet() throws {
         let icons = ProfileTabIcons(settings: .isolated())
         var changes = 0
@@ -58,7 +58,7 @@ struct ProfileTabIconsTests {
         #expect(!icons.hasAvatar(for: Self.bob))
     }
 
-    /// 選んでいるときは、縁の内側に縮めたアバターを置き、角は縁の色になる。縁はアクセントカラーで描く。
+    /// 選択時は、リングの内側に縮小したアバターを置き、四隅はリングの色になる。リングはアクセントカラーで描く。
     @Test func selectedIconHasRing() throws {
         let settings = AppSettings.isolated()
         settings.accentColor = .orange
@@ -66,7 +66,7 @@ struct ProfileTabIconsTests {
         icons.setAvatar(Self.avatar, forAccountID: "2")
         let icon = try #require(icons.icon(for: Self.bob))
 
-        // 縁の上の点は選んだ色、縁とアバターの間は透明、真ん中はアバターの色。
+        // リング上の点は選択色、リングとアバターの間は透明、中央はアバターの色。
         let side = ProfileTabIcons.tabSide
         #expect(try Self.color(of: icon.selectedTab, at: CGPoint(x: side / 2, y: 0.5)).isClose(to: Self.drawnColor(.systemOrange)))
         #expect(try Self.color(of: icon.selectedTab, at: CGPoint(x: side / 2, y: 3)).alpha == 0)

@@ -11,7 +11,7 @@ struct SpringCurveTests {
         #expect(!spring.isSettled(at: 0.2))
     }
 
-    /// バウンスしないスプリングは行き過ぎず、進み具合が戻らない。
+    /// バウンスしないスプリングはオーバーシュートせず、単調に増加する。
     @Test func withoutBounceIncreasesMonotonicallyWithoutOvershoot() {
         let spring = SpringCurve(duration: 0.4, bounce: 0)
         var previous = 0.0
@@ -31,12 +31,12 @@ struct SpringCurveTests {
         #expect(spring.isSettled(at: 1.6))
     }
 
-    /// 落ち着かないまま長く続かないよう、時間の4倍で打ち切る。
+    /// 安定せずに長く続くのを防ぐため、durationの4倍で打ち切る。
     @Test func alwaysFinishesWithinFourTimesTheDuration() {
         #expect(SpringCurve(duration: 0.4, bounce: 0.9).isSettled(at: 1.6))
     }
 
-    /// スワイプして離したときの速さを引き継ぐと、動き始めからその速さで進み、同じ時間のうちに1に落ち着く。
+    /// スワイプして離したときの初速を引き継ぐと、開始直後からその速度で進み、同じ時間内に1に落ち着く。
     @Test(arguments: [0.0, 0.3])
     func initialVelocityStartsMovingAtThatSpeed(bounce: Double) {
         let still = SpringCurve(duration: 0.4, bounce: bounce)
@@ -49,7 +49,7 @@ struct SpringCurveTests {
         #expect(abs(thrown.value(at: 0.4 * 4) - 1) < 0.001)
     }
 
-    /// バウンスしないスプリングは、抑えた上限の速さで動き始めても行き先を越えない。
+    /// バウンスしないスプリングは、制限された上限の初速で動き始めても目標値を超えない。
     @Test func initialVelocityAtLimitDoesNotOvershootWithoutBounce() {
         let limit = SpringCurve.initialVelocity(releaseVelocity: (0, 1_000_000), from: (0, 0), to: (0, 100), duration: 0.4)
         let spring = SpringCurve(duration: 0.4, bounce: 0, initialVelocity: limit)
@@ -58,7 +58,7 @@ struct SpringCurveTests {
         #expect((1...200).allSatisfy { spring.value(at: Double($0) * 0.01) <= 1 + 0.000_001 })
     }
 
-    /// 行き先へ向かう向きの成分だけを、距離あたりの速さに直す。離れる向きと、行き先と同じ場所からは引き継がない。
+    /// 目標方向へ向かう成分だけを距離あたりの速度に変換する。遠ざかる向きや、すでに目標と同じ位置にある場合は引き継がない。
     @Test func initialVelocityUsesOnlyTheComponentTowardTarget() {
         let toward = SpringCurve.initialVelocity(releaseVelocity: (300, 400), from: (0, 0), to: (0, 500), duration: 0.4)
         let away = SpringCurve.initialVelocity(releaseVelocity: (0, -400), from: (0, 0), to: (0, 500), duration: 0.4)
@@ -69,8 +69,8 @@ struct SpringCurveTests {
         #expect(sameSpot == 0)
     }
 
-    /// 指を離した速さが数でない（指の最後の動きと離した時刻が同じで、距離を0の時間で割った）ときは、引き継がない。
-    /// 引き継ぐと、進み具合が動き始めたところからNaNになり、閉じるビューアの画像の枠にNaNを入れてアプリが落ちる。
+    /// 指を離したときの速度が有限の数値でない（最後の移動と離した時刻が同じで0除算になった）場合は引き継がない。
+    /// 引き継ぐと、開始時から進捗がNaNになり、ビューアを閉じる際の画像のframeにNaNが渡ってクラッシュする。
     @Test(arguments: [
         (Double.nan, Double.nan),
         (0.0, Double.nan),

@@ -7,10 +7,10 @@ import Testing
 import UniformTypeIdentifiers
 @testable import SciaCore
 
-/// 画像と動画を、AVFoundationとImageIOで実際に書き出して確かめる。
-/// 固まったら、テストの実行を止めずに失敗させる。テスト全体の時間では見ない。ほかのビルドと重なると、シミュレーターのコーデックがふだんの100倍以上遅くなり、
-/// 固まっていないのに1分を過ぎたことがあるため。動画のテストは、コマや書き出しの進み具合を伝える。
-/// 1件ずつ走らせる。GitHub ActionsのRelease構成のテストで、動画の書き出し3件が同時に`copyNextSampleBuffer`から戻らなくなり、協調スレッド3本をすべて占めて、ほかのテストまで止めたため。
+/// 画像と動画をAVFoundationとImageIOで実際に書き出して検証する。
+/// ハングした場合はテスト全体の実行を止めずに失敗させる。テスト全体の経過時間では判定しない。他のビルドと重なるとシミュレーターのコーデックが通常の100倍以上遅くなり、
+/// ハングしていないのに1分を超えたことがあるため。動画のテストではフレーム処理や書き出しの進捗を通知する。
+/// シリアル実行にする。GitHub ActionsのReleaseビルドのテストで、動画書き出し3件が同時に`copyNextSampleBuffer`から戻らなくなり、協調スレッド3本をすべて占有して他のテストまで停止させたため。
 @Suite(.scratch, .stallLimit, .serialized)
 struct MediaReencoderTests {
     private func makeDirectory() throws -> URL {
@@ -19,8 +19,8 @@ struct MediaReencoderTests {
         return directory
     }
 
-    /// 塗りつぶした画像を書き出す。`orientation`と位置情報も付けられる。
-    /// - Parameter noise: 塗りつぶさず、画素ごとにばらばらの色にする。縮めると容量が減る画像にするため。
+    /// 単色塗りつぶしの画像を書き出す。`orientation`や位置情報も付与できる。
+    /// - Parameter noise: 単色ではなくピクセルごとにランダムな色を設定する。縮小でファイルサイズが変わる画像を作るため。
     private func writeImage(width: Int, height: Int, type: UTType, alpha: Bool = false, noise: Bool = false, orientation: Int = 1, gps: Bool = false, to url: URL) throws {
         let context = try #require(CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
@@ -51,7 +51,7 @@ struct MediaReencoderTests {
         return try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
     }
 
-    /// 90度回した向きの写真は、見えるとおりの幅と高さで数え、向きを画素に反映して縮める。位置情報は残さない。
+    /// 90度回転の向きを持つ写真は、表示上の幅と高さでサイズを取得し、向きをピクセルデータに反映してリサイズする。位置情報は削除する。
     @Test func shrinksRotatedPhotoAndDropsLocation() async throws {
         let directory = try makeDirectory()
         let source = directory.appending(path: "rotated.jpg")
@@ -71,7 +71,7 @@ struct MediaReencoderTests {
         #expect(output[kCGImagePropertyGPSDictionary] == nil)
     }
 
-    /// 透過を持つHEICを、HEICを載せないサーバーへ作り直すと、透過を保ったPNGになる。
+    /// 透過情報を持つHEICをHEIC非対応サーバー向けに再エンコードすると、透過を保持したPNGになる。
     @Test func keepsTransparencyOfHEICForServersWithoutHEIC() async throws {
         let directory = try makeDirectory()
         let source = directory.appending(path: "transparent.heic")
@@ -89,7 +89,7 @@ struct MediaReencoderTests {
         #expect(ImageReencoder.hasAlpha(prepared.url))
     }
 
-    /// サーバーが受け付けるなら、HEICで作り直す。
+    /// サーバーが対応している場合は、HEICで再エンコードする。
     @Test func reencodesAsHEIC() async throws {
         let directory = try makeDirectory()
         let source = directory.appending(path: "photo.jpg")
@@ -102,7 +102,7 @@ struct MediaReencoderTests {
         #expect(prepared.size == PixelSize(width: 400, height: 300))
     }
 
-    /// 処理できない形式を、大きさを変えずにJPEGへ作り直しただけなら、縮めたとは伝えない。
+    /// サーバーが処理できない形式を、解像度を変えずにJPEGへ変換しただけの場合は、縮小記録（`reduction`）を残さない。
     @Test func formatOnlyConversionIsNotAReduction() async throws {
         let directory = try makeDirectory()
         let source = directory.appending(path: "photo.heic")
@@ -115,14 +115,14 @@ struct MediaReencoderTests {
         #expect(prepared.reduction == nil)
     }
 
-    /// 画像の画素。向きを反映せずに読む。
+    /// 画像のピクセルデータを向きを反映せずに読み取る。
     private func pixels(of url: URL) throws -> Data {
         let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
         let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
         return try #require(image.dataProvider?.data as Data?)
     }
 
-    /// 元のまま送る写真から、位置情報だけを除く。向きと画素は変えない。
+    /// 再エンコードせずそのまま送信する写真から、位置情報だけを削除する。向きとピクセルデータは変更しない。
     @Test(arguments: [UTType.jpeg, UTType.heic])
     func removesLocationKeepingOrientationAndPixels(type: UTType) async throws {
         let directory = try makeDirectory()
@@ -144,7 +144,7 @@ struct MediaReencoderTests {
         return CGImageMetadataCopyTagWithPath(metadata, nil, path as CFString)
     }
 
-    /// EXIFのGPSのほかに、XMPやIPTCに書いた撮った場所の名前も除く。EXIFのGPSがなくても除く。
+    /// EXIFのGPSだけでなく、XMPやIPTCに記録された撮影地名も削除する。EXIFのGPS情報が存在しない場合でも削除する。
     @Test func removesLocationNamesInXMPAndIPTC() async throws {
         let directory = try makeDirectory()
         let plain = directory.appending(path: "plain.jpg")
@@ -164,7 +164,7 @@ struct MediaReencoderTests {
         #expect(try metadataTag("Iptc4xmpCore:Location", in: output) == nil)
     }
 
-    /// 位置情報のない画像は、書き直さない。
+    /// 位置情報を含まない画像は再書き出ししない。
     @Test func leavesImageWithoutLocationAlone() async throws {
         let directory = try makeDirectory()
         let source = directory.appending(path: "photo.jpg")
@@ -172,7 +172,7 @@ struct MediaReencoderTests {
         #expect(try await LocationRemover.removingLocation(fromImage: source, destination: directory.appending(path: "clean.jpg")) == nil)
     }
 
-    /// PNGはPNGのまま縮め、透過を残す。
+    /// PNGはPNG形式のままリサイズし、透過情報を保持する。
     @Test func keepsPNGTransparency() async throws {
         let directory = try makeDirectory()
         let source = directory.appending(path: "clear.png")
@@ -183,7 +183,7 @@ struct MediaReencoderTests {
         #expect(try properties(of: prepared.url)[kCGImagePropertyHasAlpha] as? Bool == true)
     }
 
-    /// 容量の上限に収まらなければ、さらに縮め、サーバーのために縮めたと記録する。
+    /// ファイルサイズ上限に収まらない場合はさらに縮小し、サーバー制約により縮小したことを記録する。
     @Test func shrinksFurtherToFitTheSizeLimit() async throws {
         let directory = try makeDirectory()
         let source = directory.appending(path: "large.png")
@@ -203,11 +203,11 @@ struct MediaReencoderTests {
 
     enum VideoLocation {
         case none
-        /// iPhoneのカメラと同じく、撮った場所の座標を動画全体のQuickTimeのメタデータに書く。
+        /// iPhoneのカメラと同様に、撮影場所の座標を動画全体のQuickTimeメタデータに書き込む。
         case coordinates
-        /// 場所の名前だけを書く。共通のキー（commonKey）を持たない。
+        /// 場所名だけを書き込む。共通キー（commonKey）を持たない。
         case name
-        /// 座標を、映像のトラックのメタデータにだけ書く。
+        /// 座標を映像トラックのメタデータのみに書き込む。
         case trackCoordinates
     }
 
@@ -219,13 +219,13 @@ struct MediaReencoderTests {
         return item
     }
 
-    /// 書き出しの進み具合を、固まったかどうかの判定に伝える。
+    /// 書き出しの進捗をハング検出に通知する。
     private func noteExport() -> @Sendable (Double) -> Void {
         let progress = StallProgress.current
         return { progress.note("書き出しが\(Int($0 * 100))%まで進んだ") }
     }
 
-    /// 1秒の塗りつぶしの動画を書き出す。
+    /// 1秒間の単色テスト動画を書き出す。
     private func writeVideo(width: Int, height: Int, frameRate: Int = 30, location: VideoLocation = .none, to url: URL) async throws {
         let progress = StallProgress.current
         let writer = try AVAssetWriter(outputURL: url, fileType: url.pathExtension == "mov" ? .mov : .mp4)
@@ -259,12 +259,12 @@ struct MediaReencoderTests {
             memset(CVPixelBufferGetBaseAddress(pixelBuffer), Int32(frame * 8), CVPixelBufferGetDataSize(pixelBuffer))
             CVPixelBufferUnlockBaseAddress(pixelBuffer, [])
             #expect(adaptor.append(pixelBuffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: CMTimeScale(frameRate))))
-            progress.note("試験動画のコマ\(frame)を渡した")
+            progress.note("テスト動画のフレーム\(frame)を追加した")
         }
         input.markAsFinished()
         await writer.finishWriting()
         #expect(writer.status == .completed)
-        progress.note("試験動画を書き終えた")
+        progress.note("テスト動画を書き終えた")
     }
 
     @Test func exportsSmallerH264KeepingTheDuration() async throws {
@@ -291,7 +291,7 @@ struct MediaReencoderTests {
         #expect(!info.hasAudio)
     }
 
-    /// 動画全体と、各トラックのメタデータに、場所の項目があるか。
+    /// 動画全体または各トラックのメタデータに位置情報が含まれているか確認する。
     private func hasLocation(_ url: URL) async throws -> Bool {
         let asset = AVURLAsset(url: url)
         var items = try await asset.load(.metadata)
@@ -301,7 +301,7 @@ struct MediaReencoderTests {
         return items.contains { $0.identifier == .quickTimeMetadataLocationISO6709 || $0.identifier == .quickTimeMetadataLocationName }
     }
 
-    /// 元のまま送る動画から、映像を作り直さずに位置情報を除く。場所の名前だけのときも、トラックにだけ書いてあるときも除く。
+    /// そのまま送信する動画から、映像を再エンコードせずに位置情報を削除する。場所名のみの場合やトラック単位に記録されている場合も削除する。
     @Test(arguments: [VideoLocation.coordinates, .name, .trackCoordinates])
     func removesLocationFromVideoWithoutReencoding(location: VideoLocation) async throws {
         let directory = try makeDirectory()
@@ -314,12 +314,12 @@ struct MediaReencoderTests {
         #expect(try await !hasLocation(output))
         let info = try #require(await VideoReencoder.info(of: output))
         #expect(info.size == PixelSize(width: 320, height: 180))
-        // 作り直していないので、映像の容量はほとんど変わらない。
+        // 再エンコードしていないため、ファイルサイズはほとんど変わらない。
         let ratio = Double(ImageReencoder.byteCount(of: output)) / Double(ImageReencoder.byteCount(of: source))
         #expect(ratio > 0.9 && ratio < 1.1)
     }
 
-    /// GIFとして送る動画から、映像を作り直さずに音声を除く。位置情報も残さない。
+    /// GIFとして送信する動画から、映像を再エンコードせずに音声トラックを削除する。位置情報も残さない。
     @Test func removesAudioFromVideoWithoutReencoding() async throws {
         let directory = try makeDirectory()
         let video = directory.appending(path: "video.mov")
@@ -338,7 +338,7 @@ struct MediaReencoderTests {
         #expect(try await !hasLocation(output))
     }
 
-    /// 縮めて書き出すときも、GIFとして送るなら音声を書かない。音声を残す指定なら、音声も書き出す。
+    /// リサイズして書き出す際も、GIFとして送るなら音声を書き出さない。音声を残す指定なら音声も書き出す。
     @Test(arguments: [false, true])
     func exportWritesAudioUnlessRemoved(removesAudio: Bool) async throws {
         let directory = try makeDirectory()
@@ -355,7 +355,7 @@ struct MediaReencoderTests {
         #expect(try #require(await VideoReencoder.info(of: output)).hasAudio == !removesAudio)
     }
 
-    /// 縮めて書き出した動画には、位置情報を書かない。
+    /// リサイズして書き出した動画には位置情報を書き込まない。
     @Test func exportedVideoHasNoLocation() async throws {
         let directory = try makeDirectory()
         let source = directory.appending(path: "clip.mov")
@@ -365,7 +365,7 @@ struct MediaReencoderTests {
         #expect(try await !hasLocation(output))
     }
 
-    /// 上限のフレームレートを決めたら、元のコマの時刻に従わずに、そのフレームレートで書き出す。
+    /// 上限フレームレートを指定した場合、元フレームのタイムスタンプに従わず、指定されたフレームレートで書き出す。
     @Test func capsTheFrameRateOfASingleTrack() async throws {
         let directory = try makeDirectory()
         let source = directory.appending(path: "fast.mp4")
@@ -380,10 +380,10 @@ struct MediaReencoderTests {
         #expect(info.frameRate <= 31)
     }
 
-    /// HLGの試験動画の、左から並べた灰色の帯の信号の値。HLGの0.75は、BT.2408の参照白（203 nit）。
+    /// HLGテスト動画の左から並んだグレーバーの信号値。HLGの0.75はBT.2408の参照白（203 nit）に対応する。
     private static let hlgLevels: [Double] = [0.25, 0.5, 0.75, 0.9, 1.0]
 
-    /// iPhoneのHDR動画と同じ、BT.2020とHLGの10bitのHEVCで、灰色の帯を並べた動画を書き出す。
+    /// iPhoneのHDR動画と同じBT.2020・HLG 10bit HEVC形式で、グレーバーを並べたテスト動画を書き出す。
     private func writeHLGVideo(width: Int, height: Int, to url: URL) async throws {
         let progress = StallProgress.current
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
@@ -427,15 +427,15 @@ struct MediaReencoderTests {
             CVBufferSetAttachment(pixelBuffer, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_2100_HLG, .shouldPropagate)
             CVBufferSetAttachment(pixelBuffer, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_2020, .shouldPropagate)
             #expect(adaptor.append(pixelBuffer, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 30)))
-            progress.note("HLGの試験動画のコマ\(frame)を渡した")
+            progress.note("HLGテスト動画のフレーム\(frame)を追加した")
         }
         input.markAsFinished()
         await writer.finishWriting()
         #expect(writer.status == .completed)
-        progress.note("試験動画を書き終えた")
+        progress.note("テスト動画を書き終えた")
     }
 
-    /// SDRの動画の最初のコマで、帯ごとの真ん中の明るさを、黒0から白1で読む。
+    /// SDR動画の先頭フレームから、各カラーバー中央の輝度を0（黒）〜1（白）で読み取る。
     private func bandLuma(of url: URL) async throws -> [Double] {
         let asset = AVURLAsset(url: url)
         let track = try #require(try await asset.loadTracks(withMediaType: .video).first)
@@ -461,7 +461,7 @@ struct MediaReencoderTests {
 
     /// HDRの動画は、トーンマッピングしてSDRに書き出す。HLGの値をそのままBT.709の値として書かない。
     ///
-    /// 正しい結果は、Appleの標準のSDRへの変換とする。AVAssetExportSessionのH.264のプリセットで書き出したものを、同じ試験動画から作って比べる。
+    /// 期待される変換結果はApple標準のSDR変換とする。AVAssetExportSessionのH.264プリセットで同一のテスト動画から書き出したものと比較する。
     /// macOS 27では、この変換はHLGの0.25、0.5、0.75、0.9、1.0を、BT.709の0.22、0.38、0.60、0.81、1.00にする。参照白を6割ほどに抑え、その上の明るさの差を残す。
     /// VTPixelTransferSessionで出力の色をBT.709にしたときも同じ値になる。CIToneMapHeadroom（元のヘッドルーム4.93、目標1）は0.75、0.92、1.00で、参照白を明るく残す代わりに、ハイライトの差が小さくなる。
     /// 色を変えずにHLGの値を素通しすると、0.75、0.90、1.00がそのまま出て、全体が明るく白っぽくなる。

@@ -1,8 +1,8 @@
 public import CoreGraphics
 
-/// 見本の1つの行の、1つのコンテナのガイド線。座標は見本全体（並べたタイムライン）のもの。
+/// プレビューの1行内にある、1コンテナ分のガイド線。座標系はプレビュー全体（並んだタイムライン）基準。
 public struct AppearanceGuideFrame: Sendable, Equatable {
-    /// 見本の中の行の番号。上から0。
+    /// プレビュー内の行インデックス（先頭から0始まり）。
     public var row: Int
     public var guide: AppearanceGuide
 
@@ -12,10 +12,10 @@ public struct AppearanceGuideFrame: Sendable, Equatable {
     }
 }
 
-/// 値を変えて部品が新しい位置へ動くあいだ、ガイド線と強調表示も同じ進み具合で動かすための補間（docs/appearance.mdの「ガイド線」）。
-/// 部品は行の動きで動くが、ガイド線と強調表示は見本の上に重ねて描くので、前に描いた位置から新しい位置まで、行と同じスプリングの進み具合で補う。
+/// 値を変更してパーツが新しい位置へ移動する間、ガイド線とハイライトも同じ進捗で追従させるための補間（docs/appearance.mdの「ガイド線」）。
+/// パーツは行のアニメーションで移動するが、ガイド線とハイライトはプレビュー上に重ねて描画するため、直前の位置から新しい位置まで行と同じスプリングの進捗で補間する。
 public enum AppearanceGuideTransition {
-    /// `from`から`to`へ、進み具合`progress`だけ進めた位置。同じ行の同じコンテナ（`tag`）どうしを補い、前になかったコンテナは新しい位置で描く。
+    /// `from`から`to`へ進捗`progress`で補間した位置を返す。同じ行・同じコンテナ（`tag`）同士を補間し、新規に現れたコンテナは新しい位置のまま描画する。
     public static func interpolate(from: [AppearanceGuideFrame], to: [AppearanceGuideFrame], progress: CGFloat) -> [AppearanceGuideFrame] {
         to.map { target in
             guard let start = from.first(where: { $0.row == target.row && $0.guide.tag == target.guide.tag }) else { return target }
@@ -37,7 +37,7 @@ public enum AppearanceGuideTransition {
         }
     }
 
-    /// 強調表示の枠。数が同じなら順に補い、違えば新しい位置で描く。
+    /// ハイライトの矩形群。数が一致すれば順に補間し、異なれば新しい位置のまま描画する。
     public static func interpolate(from: [CGRect], to: [CGRect], progress: CGFloat) -> [CGRect] {
         guard from.count == to.count else { return to }
         return zip(from, to).map { interpolate($0, $1, progress) }

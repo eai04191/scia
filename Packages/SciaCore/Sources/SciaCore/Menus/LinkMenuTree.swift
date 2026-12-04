@@ -5,7 +5,7 @@ public enum LinkMenuCommand: Equatable, Sendable {
     case url(URLMenuCommand)
     /// リンク先をプロフィールとしてサーバーで探して開く。
     case openAsProfile
-    /// このメニューの並びの設定の画面を開く。
+    /// このメニューの並び順を設定する画面を開く。
     case customize
 }
 
@@ -54,7 +54,7 @@ public enum ExternalPostMenuCommand: Equatable, Sendable {
     case copyText(String)
     case translate(String)
     case toggleTranslation
-    /// このメニューの並びの設定の画面を開く。
+    /// このメニューの並び順を設定する画面を開く。
     case customize
 }
 

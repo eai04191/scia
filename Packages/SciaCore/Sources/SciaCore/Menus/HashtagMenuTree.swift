@@ -18,7 +18,7 @@ public enum HashtagMenuCommand: Equatable, Sendable {
     case feature
     /// 自分のプロフィールの注目のハッシュタグから外す。
     case unfeature
-    /// このメニューの並びの設定の画面を開く。
+    /// このメニューの並び替え設定画面を開く。
     case customize
 }
 
@@ -166,7 +166,7 @@ extension HashtagMenuTree {
     }
 }
 
-/// ハッシュタグのメニューの、自分の状態を読んで変える項目のためのもの。出す場所が、セッションの持ち物から組んで渡す。
+/// ハッシュタグのメニューの、自分の状態を読んで変える項目のためのもの。出す場所が、セッションの所属するオブジェクトから組んで渡す。
 public struct HashtagMenuActions {
     /// nilなら「ミュート」を出さない。
     public var mute: HashtagMuteActions?

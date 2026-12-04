@@ -2,12 +2,12 @@ import Testing
 import UIKit
 @testable import Scia
 
-/// 1行の文字を入力欄と同じTextKit 2で描くビューの、縦の置き方。
+/// 1行テキストを入力欄と同じTextKit 2で描画するビューの、垂直方向の配置。
 @MainActor
 @Suite(.failureState)
 struct TextLineViewTests {
-    /// カプセルのように上下の真ん中に置いたとき、UILabelを同じように置いたときと同じ高さにベースラインが来る。
-    /// TextKit 2の行の高さには、フォントの行間がベースラインの下に足されている。行の高さで真ん中に置くと、その分だけ文字が上に寄る。
+    /// カプセルのように上下中央に配置したとき、UILabelを同様に配置したときと同じ高さにベースラインが揃う。
+    /// TextKit 2の行の高さには、フォントの行間（leading）がベースラインの下に足されている。行の高さ基準で中央に置くと、その分だけ文字が上にずれる。
     @Test(arguments: ["いまどうしてる？", "abc"])
     func centeredBaselineMatchesLabel(text: String) throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
@@ -52,8 +52,8 @@ struct TextLineViewTests {
         #expect(abs(line.intrinsicContentSize.height - label.intrinsicContentSize.height) < 0.01, "TextLineViewは\(line.intrinsicContentSize.height)、UILabelは\(label.intrinsicContentSize.height)")
     }
 
-    /// 本文のフォントより背の高い代替フォントの字形（ミャンマー文字の上、タイ文字の下に付く母音など）も、描く範囲に収まり、描いたときに欠けない。
-    /// ミャンマー文字の字形は、TextKit 2の行の上端を約0.9pt越える。
+    /// 本文のフォントより背の高いフォールバックフォントのグリフ（ミャンマー文字の上部、タイ文字の下部に付く母音記号など）も描画領域に収まり、描画時にクリップされない。
+    /// ミャンマー文字のグリフは、TextKit 2の行の上端を約0.9pt超える。
     @Test(arguments: ["မြန်မာ", "ฉันกำลังทำอะไรอยู่"])
     func tallGlyphsFitInDrawingRect(text: String) throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
@@ -65,7 +65,7 @@ struct TextLineViewTests {
         line.frame = CGRect(origin: CGPoint(x: 20, y: 40), size: line.intrinsicContentSize)
         line.layoutIfNeeded()
 
-        // 字形の枠は、ベースラインを原点に上向きを正とする。
+        // グリフのバウンディングボックスは、ベースラインを原点として上向きを正とする。
         let ink = CTLineGetImageBounds(CTLineCreateWithAttributedString(attributed), nil)
         let baseline = line.baselineOrigin.y
         let drawing = line.drawingRect
@@ -73,7 +73,7 @@ struct TextLineViewTests {
         #expect(baseline - ink.minY <= drawing.maxY, "字形の下端が\(baseline - ink.minY)pt、描く範囲の下端は\(drawing.maxY)pt")
     }
 
-    /// 入力欄の「いまどうしてる？」のように上端で置いたとき、入力欄の1行目と同じく、上端からフォントのアセンダーの位置にベースラインが来る。
+    /// 入力欄の「いまどうしてる？」のように上端揃えで配置したとき、入力欄の1行目と同様、上端からフォントのアセンダーの位置にベースラインが揃う。
     @Test func topAlignedBaselineMatchesTextView() throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)

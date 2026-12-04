@@ -1,35 +1,35 @@
 /// カスタム絵文字のメニューの項目を選択したときの操作。
 public enum CustomEmojiMenuCommand {
-    /// `:shortcode:`の文字をコピーする。
+    /// `:shortcode:`の文字列をコピーする。
     case copyShortcode(String)
-    /// 絵文字の描き方を変える。
+    /// 絵文字の表示方法を変更する。
     case setDisplay(CustomEmojiDisplay)
     case open
     case share
     case saveToPhotos
     case url(URLMenuCommand)
-    /// メディアの情報の行の値をコピーする。
+    /// メディア情報の行の値をコピーする。
     case copyValue(String)
-    /// このメニューの並びの設定の画面を開く。
+    /// このメニューの項目配置を設定する画面を開く。
     case customize
 }
 
-/// カスタム絵文字のメニュー。投稿のメニューとプロフィールの文章のメニューの「カスタム絵文字」と、絵文字のパレットの長押しで、設定の同じ並びから組む。
+/// カスタム絵文字のメニュー。投稿メニューやプロフィールの文章メニューの「カスタム絵文字」、および絵文字ピッカーでの長押し時に、設定で指定された並び順で組み立てる。
 /// 決まりはdocs/menus.mdの「カスタム絵文字のメニュー」にある。
-/// 項目ごとの動きは置く側が持ち、ここでは置く側が行えると言った項目だけを出す。
+/// 各項目の実行処理は呼び出し側が持ち、ここでは呼び出し側が対応している項目のみを出す。
 public struct CustomEmojiMenuTree {
     public let emoji: CustomEmoji
-    /// 項目ごとに、置く側が行えるか。falseなら出さない。
+    /// 呼び出し側で各項目が実行可能か。falseの項目は出さない。
     public var open = false
     public var share = false
     public var saveToPhotos = false
-    /// 開く場所の設定。nilなら、置く側がURLを扱えないので、URLの項目を出さない。
+    /// リンクを開くブラウザの設定。nilの場合、呼び出し側がURLを扱えないものとしてURLの項目を出さない。
     public var linkBrowser: LinkBrowser?
-    /// 開く項目を出すか。開く先のない置き場所では、リンクのコピーだけを出す。
+    /// 「開く」系項目を出すか。URLを開けないコンテキストではリンクのコピーのみを出す。
     public var opensURLs = true
-    /// 今の描き方。nilなら、置く側が描き方を変えられないので、「表示」を出さない。
+    /// 現在の表示設定。nilの場合、表示設定を変更できないコンテキストとみなし「表示」を出さない。
     public var display: CustomEmojiDisplay?
-    /// 元の画像を読んで、動かさないと分かったか。分かっていれば、「表示」に動きだけを変える選択肢を出さない。
+    /// 元画像を読んで静止画であることが判明しているか。判明している場合は「表示」にアニメーション関連の選択肢を出さない。
     public var isKnownStill = false
 
     public init(emoji: CustomEmoji) {
@@ -42,8 +42,8 @@ public struct CustomEmojiMenuTree {
         groups.nodes { item in node(for: item).map { [$0] } ?? [] }
     }
 
-    /// 絵文字のパレットで、長押しした絵文字を持ち上げた下に出すメニュー。
-    /// 見出しは置かない。何の絵文字かは、持ち上げた絵と、「ショートコードをコピー」の項目に出す`:shortcode:`で分かるため。
+    /// 絵文字ピッカーで、長押しした絵文字のプレビュー下に出すメニュー。
+    /// タイトルは置かない。対象の絵文字はプレビュー表示と、「ショートコードをコピー」の項目に出す`:shortcode:`で判別できるため。
     @MainActor
     public func menu(groups: MenuLayout<CustomEmojiMenuItem>.Groups) -> MenuNode<CustomEmojiMenuCommand> {
         .submenu("", nodes(groups: groups))
@@ -69,7 +69,7 @@ public struct CustomEmojiMenuTree {
         }
         switch item {
         case .copyShortcode:
-            // メディアの情報の行と同じく、コピーする文字を名前にし、項目の名前をサブタイトルに置く。項目の名前を名前にすると、メニューの幅で2行に折り返すため。
+            // メディア情報の行と同じく、コピー対象の文字列をタイトルにし、項目名をサブタイトルに置く。項目名をタイトルにすると、メニューの幅で2行に折り返すため。
             return .action(shortcodeText, subtitle: item.title, icon: .symbol(item.symbolName), .copyShortcode(shortcodeText))
         case .display:
             guard let display else { return nil }
@@ -87,7 +87,7 @@ public struct CustomEmojiMenuTree {
         case .customize:
             return action(item, .customize)
         case .copyLink, .openInBrowser, .openInDefaultBrowser, .openInAppSafari:
-            // 共通の項目は、上で中身から組んだ。
+            // URL関連の共通項目は上のif文で処理済み。
             return nil
         }
     }
@@ -96,7 +96,7 @@ public struct CustomEmojiMenuTree {
         .action(item.title, icon: .symbol(item.symbolName), command)
     }
 
-    /// メディアのメニューの「メディアの情報」と同じく、値を名前にし、何の値かをサブタイトルに置く。選択すると値をコピーする。
+    /// メディアメニューの「メディアの情報」と同じく、値をタイトルにし、何の値かをサブタイトルに置く。選択すると値をコピーする。
     private func infoMenu(_ item: CustomEmojiMenuItem) -> MenuNode<CustomEmojiMenuCommand>? {
         let lines = MediaInfo(emoji.attachment, details: nil).lines
         guard !lines.isEmpty else { return nil }

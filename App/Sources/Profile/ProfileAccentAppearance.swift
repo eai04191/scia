@@ -1,23 +1,23 @@
 import SciaCore
 import UIKit
 
-/// プロフィールの補足情報のカードと固定された投稿のカード、画面のティントカラーに付ける色。
-/// 色の決め方は`ProfileCardPalette`にあり、ここではUIKitの色に直してカードに当てる。
+/// プロフィールの補足情報カード・固定投稿カードおよび画面のティントカラーに適用する配色。
+/// 配色の計算ロジックは`ProfileCardPalette`にあり、ここでは`UIColor`へ変換してビューに適用する。
 @MainActor
 struct ProfileAccentAppearance {
-    /// カードの地の色。塗りつぶしたボタンもこの色で塗る。
+    /// カードの背景色。塗りつぶしボタンの背景にも使用する。
     let background: UIColor
     /// 本文、リンク、確認済みのチェックマーク、塗りつぶしたボタンの文字の色（白か黒）。
     let text: UIColor
-    /// 白い文字で描く。falseなら黒い文字で描く。
+    /// 白文字で描画するかどうか。falseの場合は黒文字になる。
     let usesLightText: Bool
-    /// 控えめな文字の色。
+    /// セカンダリテキストの色。
     let secondaryText: UIColor
-    /// カードの中の区切り線の色。
+    /// カード内の区切り線の色。
     let separator: UIColor
     /// 画面のティントカラー。
     let screenTint: UIColor
-    /// カードの外のリンクと「さらに表示」に下線を引く。
+    /// カード外のリンクと「さらに表示」に下線を引くかどうか。
     let underlinesScreenLinks: Bool
 
     init(palette: ProfileCardPalette) {
@@ -33,23 +33,23 @@ struct ProfileAccentAppearance {
         underlinesScreenLinks = palette.underlinesScreenLinks
     }
 
-    /// カードに色を付ける。中の本文の色（`label`）が白か黒になるよう、カードの外観モードをダークかライトに固定する。
+    /// カードに配色を適用する。内部の本文色（`label`）が白または黒になるよう、カードの外観モードをダークまたはライトに固定する。
     func apply(to card: UIView) {
         card.backgroundColor = background
         card.overrideUserInterfaceStyle = usesLightText ? .dark : .light
-        // 地に敷くカードでは、リンクも本文と同じ白か黒にし、下線で見分ける。
+        // 背景色を敷くカードではリンクも本文と同じ白または黒にし、下線で識別できるようにする。
         card.tintColor = text
     }
 
-    /// 色を外し、システムの色に戻す。
+    /// カスタム配色を解除し、システム標準の色に戻す。
     static func reset(_ card: UIView) {
         card.backgroundColor = .secondarySystemFill
         card.overrideUserInterfaceStyle = .unspecified
         card.tintColor = nil
     }
 
-    /// カードの中のラベルの文字のうち、控えめな文字（`secondaryLabel`）の部分を`color`に塗り替える。nilなら`secondaryLabel`に戻す。
-    /// 塗り替えた部分にはマーカーの属性を付け、ダークモードへの切り替えなどで塗り直せるようにする。
+    /// カード内のラベルに含まれるセカンダリテキスト（`secondaryLabel`）を`color`に変更する。nilを渡すと`secondaryLabel`に戻す。
+    /// 変更した箇所にはマーカー属性を付与し、外観モード切り替え時などに再適用できるようにする。
     static func recolorSecondaryText(in view: UIView, to color: UIColor?) {
         if let label = view as? UILabel, let text = Self.originalText(of: label), text.length > 0 {
             let mutable = NSMutableAttributedString(attributedString: text)
@@ -73,8 +73,8 @@ struct ProfileAccentAppearance {
         }
     }
 
-    /// ラベルの中のリンクに下線を引くか外し、確認済みのチェックマークを`badge`の色で再描画する。`badge`がnilなら緑に戻す。
-    /// 下線とチェックマークにはマーカーの属性を付け、外すときに、もともと引いてあった下線には触れないようにする。
+    /// ラベル内のリンクに下線を付与または解除し、確認済みチェックマークを`badge`の色で再描画する（nilなら緑に戻す）。
+    /// 付与した下線にはマーカー属性を付け、解除時に元からあった下線を誤って消さないようにする。
     static func restyleLinks(in view: UIView, underline: Bool, badge: UIColor?) {
         if let label = view as? UILabel, let text = Self.originalText(of: label), text.length > 0 {
             let mutable = NSMutableAttributedString(attributedString: text)
@@ -106,7 +106,7 @@ struct ProfileAccentAppearance {
         }
     }
 
-    /// ラベルに置いた元の文字列。絵文字を差し替えて描いているラベルでは、差し替える前のもの。
+    /// ラベルに設定された元の`NSAttributedString`。絵文字画像を差し替えて描画するラベルでは、差し替え前の文字列を返す。
     private static func originalText(of label: UILabel) -> NSAttributedString? {
         (label as? EmojiLabel)?.originalAttributedText ?? label.attributedText
     }
@@ -118,7 +118,7 @@ struct ProfileAccentAppearance {
 }
 
 extension ProfileCardPalette.Options {
-    /// チューニングの値で作る。確保するコントラストはWCAGとAPCAの目安で決めた値で、チューニングでは変えない。
+    /// チューニング値をもとに生成する。確保するコントラスト比はWCAGとAPCAの基準値で固定しており、チューニング対象にはしない。
     @MainActor
     init(tuning: TuningStore) {
         self.init()
@@ -129,16 +129,16 @@ extension ProfileCardPalette.Options {
 }
 
 extension NSAttributedString.Key {
-    /// カードの色で塗り替えた控えめな文字のマーカー。
+    /// カードの配色で色変更したセカンダリテキストのマーカー属性。
     static let profileAccentSecondary = NSAttributedString.Key("scia.profileAccentSecondary")
-    /// カードの色のために引いたリンクの下線のマーカー。
+    /// カード配色のために付与したリンク下線のマーカー属性。
     static let profileAccentUnderline = NSAttributedString.Key("scia.profileAccentUnderline")
-    /// 補足情報の確認済みのチェックマークのマーカー。カードの色に合わせて再描画するときに探す。
+    /// 補足情報の確認済みチェックマークを示すマーカー属性。カード配色に合わせて再描画する際に検索する。
     static let profileVerifiedBadge = NSAttributedString.Key("scia.profileVerifiedBadge")
 }
 
 extension ProfileAccentColor {
-    /// UIImageから色を作る。動く画像は最初のコマで作る。
+    /// UIImageからアクセントカラーを抽出する。アニメーション画像の場合は最初のフレームを使用する。
     init?(uiImage: UIImage) {
         guard let cgImage = uiImage.images?.first?.cgImage ?? uiImage.cgImage else { return nil }
         self.init(image: cgImage)

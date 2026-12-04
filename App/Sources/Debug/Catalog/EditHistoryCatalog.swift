@@ -3,7 +3,7 @@ import SciaCore
 import UIKit
 
 /// 編集履歴の版。画面と同じく`EditHistoryContentBuilder`を通すので、書体や余白はアプリの設定とチューニングに従う。
-/// 実物で出すには、その形の編集を投稿に重ねる必要がある変更（添付ファイルの差し替え、投票の選択肢、書き直し）と、文字の長さで崩れうる形を並べる。
+/// 実物で出すには、その形の編集を投稿に重ねる必要がある変更（添付ファイルの差し替え、投票の選択肢、全面的な書き換え）と、文字の長さで崩れうる形を並べる。
 enum EditHistoryCatalog {
     private typealias Fixtures = CatalogFixtures
 
@@ -120,7 +120,7 @@ enum EditHistoryCatalog {
         }
     }
 
-    /// 今の投稿。ぼかすかを決めるところだけを、最後の版に合わせる。
+    /// 今の投稿。ぼかすかを決めるところだけを、最新の版に合わせる。
     private static func latestStatus(of revisions: [StatusRevision]) -> Status {
         let last = revisions.last
         return Status(

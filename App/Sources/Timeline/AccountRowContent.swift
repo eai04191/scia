@@ -31,7 +31,7 @@ final class AccountRowView: UIView, UIContentView {
     private let nameLabel = FadingLabel()
     private let handleLabel = UILabel()
     private let detailLabel = UILabel()
-    /// 名前とハンドルの2行を囲む枠。アバターの縦の中央に寄せるのに使う。
+    /// 名前とハンドルの2行を囲むレイアウトガイド。アバターの縦の中央に寄せるのに使う。
     private let textGuide = UILayoutGuide()
     private var current: AccountRowConfiguration
     /// 大きさで変わる制約。適用のたびに作り直す。
@@ -67,10 +67,10 @@ final class AccountRowView: UIView, UIContentView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// 見本で示す、アバターの枠（docs/appearance.mdの「強調表示」）。
+    /// プレビューで示す、アバターのフレーム（docs/appearance.mdの「強調表示」）。
     var avatarPreviewFrame: [CGRect]? { avatarView.previewFrame(in: self) }
 
-    /// 見本で示す、名前の文字のある部分の枠。ラベルは余った幅を受け持つので、文字の幅までにする。
+    /// プレビューで示す、名前のテキスト部分のフレーム。ラベルは余った幅を受け持つので、文字の幅までにする。
     var namePreviewFrame: [CGRect]? {
         guard var frame = nameLabel.previewFrame(in: self)?.first else { return nil }
         frame.size.width = min(frame.width, ceil(nameLabel.intrinsicContentSize.width))
@@ -107,7 +107,7 @@ final class AccountRowView: UIView, UIContentView {
             avatarView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: margins.leading),
             avatarView.widthAnchor.constraint(equalToConstant: configuration.avatarSize),
             avatarView.heightAnchor.constraint(equalToConstant: configuration.avatarSize),
-            // 2行の文字を、アバターの縦の中央に寄せる。文字がアバターより高いとき（大きな文字の設定など）は、上から並べて行を伸ばす。
+            // 2行の文字を、アバターの縦の中央に寄せる。文字がアバターより高いとき（Dynamic Typeの大きなサイズなど）は、上から並べて行を伸ばす。
             textGuide.topAnchor.constraint(equalTo: nameLabel.topAnchor),
             textGuide.bottomAnchor.constraint(equalTo: lastLabel.bottomAnchor),
             centered,

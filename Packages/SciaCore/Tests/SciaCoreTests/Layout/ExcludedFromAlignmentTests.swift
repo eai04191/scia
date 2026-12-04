@@ -55,9 +55,9 @@ struct ExcludedFromAlignmentTests {
         #expect(bands == [CGRect(x: 0, y: -8, width: 300, height: 8)])
     }
 
-    /// グリッドの列の間隔の帯は、間隔に載る区間を抜く。右の列の子で付けたアイコンが間隔へはみ出した区間と、2列にまたがる子の区間。
-    /// 抜かないと、アイコンやまたぐ子の上に網がかかり、そこも間隔に見える。
-    /// 0の間隔の細い帯でも同じく抜く。間隔の値で帯の本数が変わると、値を変えたときの動きで補えない。
+    /// グリッドの列間隔のハイライト帯は、右列の子に付けたアイコンが間隔へはみ出した区間と、2列にまたがる子の区間を除外する。
+    /// 除外しないと、アイコンやまたぐ子の上に網掛けが重なり、そこも間隔に見えてしまう。
+    /// 間隔が0の細い帯でも同様に除外する。間隔の値によって帯の本数が変わると、値を変えたときのアニメーションで補間できないため。
     @Test(arguments: [20.0, 0.0]) func columnGapSkipsHangingSymbolAndSpanningChild(spacing: CGFloat) throws {
         var row = StackLayoutStack<PostLayoutPart>(axis: .horizontal, overflow: .visible, children: [
             StackLayoutChild(.part(.contextSymbol), length: .fit, excludedFromAlignment: true),
@@ -86,7 +86,7 @@ struct ExcludedFromAlignmentTests {
         #expect(bands == [expected])
     }
 
-    /// アイコンが投稿のコンテキストの文字より小さいとき、抜くのはアイコンを描く区間だけにする。並びの高さいっぱいの枠で抜くと、アイコンの上下の間隔まで消える。
+    /// アイコンが投稿コンテキストの文字より小さいとき、除外するのはアイコンを描画する区間だけにする。行の高さいっぱいの範囲で除外すると、アイコンの上下の間隔まで消えてしまう。
     @Test func columnGapSkipsOnlyDrawnSymbol() throws {
         var row = StackLayoutStack<PostLayoutPart>(axis: .horizontal, alignment: .firstBaseline, overflow: .visible, children: [
             StackLayoutChild(.part(.contextSymbol), length: .fit, excludedFromAlignment: true),
@@ -115,7 +115,7 @@ struct ExcludedFromAlignmentTests {
         #expect(bands.first?.maxY == symbol.minY)
     }
 
-    /// 付けた子はその並びのはみ出しの扱いを受けないが、祖先のはみ出しの扱いは受ける。
+    /// 付けた子はその並びのクリッピング対象にならないが、祖先のクリッピング対象にはなる。
     @Test func skipsOwnClipButNotAncestorClip() throws {
         let row = Node.stack(StackLayoutStack(axis: .horizontal, overflow: .clip, children: [
             StackLayoutChild(.part(.contextSymbol), length: .fit, excludedFromAlignment: true),

@@ -70,7 +70,7 @@ final class BatchActionCenter {
         showReblogProgress()
         tasks.run(.action) { [weak self] in
             let outcome = await run.run()
-            // 走っている続きの進み具合は、その続きが終わったときに消す。
+            // 走っている続きの進捗は、その続きが終わったときに消す。
             guard let self, reblog === run, !outcome.isAlreadyRunning else { return }
             endReblogProgress()
             switch outcome {
@@ -135,7 +135,7 @@ final class BatchActionCenter {
 
     // MARK: 共有
 
-    /// 選んだ順の本文とメディアを、共有のシートに1回で渡す。メディアは落としてから渡す。前のまとめて共有が落としている途中なら止める。
+    /// 選んだ順の本文とメディアを、共有のシートに1回で渡す。メディアはダウンロードしてから渡す。前のまとめて共有がダウンロード中なら止める。
     /// 共有のシートは、いちばん手前の画面から出す。選び終えるとツールバーは消え、落としている間に画面遷移することもあるため。
     func share(_ statuses: [Status]) {
         let payload = BatchSharePayload(statuses: statuses)
@@ -149,7 +149,7 @@ final class BatchActionCenter {
         let generation = shareGeneration
         shareProgress = (0, payload.media.count)
         showDownloadProgress()
-        // 止めたり新しく始めたりした共有の処理が、あとから今の共有の進み具合やチップを変えないよう、始めたときの世代で見分ける。
+        // 止めたり新しく始めたりした共有の処理が、あとから今の共有の進捗やチップを変えないよう、始めたときの世代で見分ける。
         shareTask = tasks.run(.action) { [weak self] in
             do {
                 let files = try await BatchShareDownload.fetchAll(payload.media, fetch: fetch) { [weak self] completed, fraction in
@@ -176,7 +176,7 @@ final class BatchActionCenter {
         }
     }
 
-    /// 落としている途中の共有を止める。止めた処理は世代が古くなるので、あとから戻ってきても何もしない。
+    /// ダウンロード途中の共有を止める。止めた処理は世代が古くなるので、あとから戻ってきても何もしない。
     private func stopSharing() {
         shareGeneration += 1
         shareTask?.cancel()
@@ -195,7 +195,7 @@ final class BatchActionCenter {
         }, in: .batchShare)
     }
 
-    /// 進み具合を消し、止めるかの確認を開いていれば閉じてから`next`を行う。
+    /// 進捗表示を消し、止めるかの確認を開いていれば閉じてから`next`を行う。
     /// 確認の上から共有のシートを出すと、確認を閉じるときに一緒に閉じられるか、出せずに終わるため。
     private func endDownloadProgress(then next: @escaping @MainActor () -> Void = {}) {
         if shareProgress != nil {

@@ -3,7 +3,7 @@ import os
 import Synchronization
 
 /// 大きすぎて動かせないと分かったカスタム絵文字の元の画像の、幅と高さとコマの数を、端末に残す。
-/// 動かせるかは元の画像を読むまで分からないので、次に描くときに、読まずに動かない版を選ぶために使う（`EmojiImageChoice`）。
+/// 動かせるかは元の画像を読むまで分からないので、次に描くときに、読まずに静止画版を選ぶために使う（`EmojiImageChoice`）。
 /// 残すのは大きさで、動かせるかの判断は残さない。引くたびに今の上限（`AnimatedImage.exceedsEmojiLimits`）に当てるので、上限を変えたら判断も変わる。
 public final class OversizedEmojiRecord: Sendable {
     struct Entry: Codable, Equatable {
@@ -44,7 +44,7 @@ public final class OversizedEmojiRecord: Sendable {
     init(file: URL, maxCount: Int) {
         self.file = file
         self.maxCount = maxCount
-        // 版のない前の書き方（記録の配列）と、版の違うファイルは読まない。次に残すときに書き直す。
+        // バージョンのない旧形式（記録の配列）と、バージョンの異なるファイルは読まない。次に残すときに書き直す。
         let stored = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Stored.self, from: $0) }
             .flatMap { $0.version == Stored.currentVersion ? $0.entries : nil }
         entries = Mutex(stored ?? [])
@@ -57,8 +57,8 @@ public final class OversizedEmojiRecord: Sendable {
         entries.withLock { entries in entries.contains { $0.url == url && $0.isOversized } }
     }
 
-    /// `url`の元の画像は、起動したときに、大きすぎて動かせないと分かっていたか。描く場所が、動かない版を読むと決めるのに使う（`EmojiImageChoice`）。
-    /// この起動の間に分かったものは含めない。分かったときには元の画像の最初のコマで描けていて、そこで動かない版に切り替えると、読み終えるまで絵文字が消えるため。
+    /// `url`の元の画像は、起動したときに、大きすぎて動かせないと分かっていたか。描く場所が、静止画版を読むと決めるのに使う（`EmojiImageChoice`）。
+    /// この起動の間に分かったものは含めない。分かったときには元の画像の最初のコマで描けていて、そこで静止画版に切り替えると、読み終えるまで絵文字が消えるため。
     public func wasKnownAtLaunch(_ url: URL) -> Bool {
         launchEntries.withLock { $0[url]?.isOversized == true }
     }

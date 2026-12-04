@@ -20,10 +20,10 @@ final class MediaViewerController: UIViewController {
     /// 投稿欄で選んだメディアを開いたときの操作。投稿の添付ファイルを見るときはnil。
     private let draftEditing: Editing?
     private let store: MediaImageStore<UIImage>
-    /// 自分のサーバーにない添付ファイルの、読める先を問い合わせる。
+    /// 自分のサーバーにない添付ファイルの、読み込み先を問い合わせる。
     private let unfetchedMedia: UnfetchedMediaResolver
     private let unfetchedMemory: UnfetchedMediaMemory
-    /// HDRのメディアを描く明るさを読む設定。
+    /// HDRのメディアを描画する輝度を参照する設定。
     private let settings: AppSettings
     private let pageController = UIPageViewController(transitionStyle: .scroll, navigationOrientation: .horizontal, options: [.interPageSpacing: 16])
     private var pages: [Int: MediaPageController] = [:]
@@ -46,7 +46,7 @@ final class MediaViewerController: UIViewController {
     private var noticePresence: CGFloat = 0
     /// この画面だけのチップの不透明度。開閉では開いている度合いに、スワイプして閉じる途中はボタン類と同じく背景に合わせる。
     private var noticeScreenAlpha: CGFloat = 0
-    /// 共有や保存のために落とす処理。ビューアを閉じても保存を続けるため、セッションで持つ。nilなら共有と保存を出さない（投稿欄から開いたとき）。
+    /// 共有や保存のためにダウンロードする処理。ビューアを閉じても保存を続けるため、セッションで持つ。nilなら共有と保存を出さない（投稿欄から開いたとき）。
     private let transfers: MediaTransferCenter?
     /// 添付ファイルの投稿。共有や保存の失敗を「最近の失敗」に残すときに添える。プロフィールの画像を開いたときはnil。
     private let subject: OperationStatus.Subject?
@@ -67,9 +67,9 @@ final class MediaViewerController: UIViewController {
     var onCloseFinish: (() -> Void)?
     /// `closeItself(dismissed:)`で渡された、画面の重なりから外れたときに呼ぶもの。
     private var dismissedHandlers: [() -> Void] = []
-    /// 黒い下地。画像だけを動かし、下地はその場で不透明度を上げ下げする。
+    /// 黒い背景。画像だけを動かし、背景はその場で不透明度を上げ下げする。
     private let backdrop = UIView()
-    /// 画面に収めるときに避ける幅を読む。ページは左右にめくると動くため、動かないビューアの画面で読み、各ページへ渡す。
+    /// 画面に収めるときに避ける領域を取得する。ページは左右にめくると動くため、動かないビューアの画面で取得し、各ページへ渡す。
     private let reservedRegionsView = MediaViewerReservedRegionsView()
     /// 開閉とドラッグで動かす画像の複製。縦横比を保って枠を埋めるように切り抜くため、枠の形をサムネイルとビューアの画像のあいだで変えるだけで、
     /// サムネイルと同じ切り抜き方へ移る。
@@ -114,39 +114,39 @@ final class MediaViewerController: UIViewController {
         let dragCloseBounce: CGFloat
         /// 開閉するとき、画像のうちバーにかかる部分を、タイムラインの中に置いた複製でバーの奥に描く。
         let drawsUnderBars: Bool
-        /// バーの奥にも描くとき、タイムラインの中の複製から最前面の複製へ受け渡し終える、開く動きの進み具合。0から1。
+        /// バーの奥にも描くとき、タイムラインの中の複製から最前面の複製へ受け渡し終える、開く動きの進捗。0から1。
         let openHandoffEnd: Double
-        /// バーの奥にも描くとき、バーと重なる部分を最前面の複製へ入れ替え始める、開く動きの進み具合。0から1。
+        /// バーの奥にも描くとき、バーと重なる部分を最前面の複製へ入れ替え始める、開く動きの進捗。0から1。
         let openBarOverlapFadeStart: Double
-        /// バーの奥にも描くとき、最前面の複製をタイムラインの中の複製へ受け渡し始める進み具合。0から1。
+        /// バーの奥にも描くとき、最前面の複製をタイムラインの中の複製へ受け渡し始める進捗。0から1。
         let handoffStart: Double
-        /// バーの奥にも描くとき、閉じ始めにバーと重なっていた部分をタイムラインの中の複製へ入れ替え終える進み具合。0から1。
+        /// バーの奥にも描くとき、閉じ始めにバーと重なっていた部分をタイムラインの中の複製へ入れ替え終える進捗。0から1。
         let barOverlapFadeEnd: Double
-        /// 写真に保存したことを知らせる表示を出しておく時間。
+        /// 写真に保存したことを通知する表示を出しておく時間。
         let savedChipDuration: TimeInterval
-        /// 動画を再生している間、最後に触れてから操作の部品とボタンを隠すまでの時間。
+        /// 動画を再生している間、最後に触れてからコントロールとボタンを隠すまでの時間。
         let videoControlsHideDelay: TimeInterval
-        /// ダブルタップで10秒戻ったか進んだことを知らせる表示を、出しておく時間。
+        /// ダブルタップで10秒戻ったか進んだことを示す表示を、出しておく時間。
         let videoSkipEffectDuration: TimeInterval
         /// 画像をダブルタップして拡大するときと、戻すときの時間。
         let doubleTapZoomDuration: TimeInterval
-        /// タイムラインで重ねた写真とのあいだの開閉で、写真の白いフチを細くしきる（閉じるときは太くし始める）動きの進み具合。0から1。
+        /// タイムラインで重ねた写真とのあいだの開閉で、写真の白いフチを細くしきる（閉じるときは太くし始める）動きの進捗。0から1。
         var paperBorderPortion: Double = 1
-        /// 一覧とビューアの明るさが違うときの開閉で、2つの明るさの画像を入れ替える終わりに、下の画像を薄くしてなくす区間。入れ替えの進み具合の幅。0から1。
+        /// 一覧とビューアのダイナミックレンジが違うときの開閉で、2つのダイナミックレンジの画像を入れ替える終わりに、下の画像をフェードアウトしてなくす区間。入れ替えの進捗の幅。0から1。
         var dynamicRangeUnderFadePortion: Double = 0.1
-        /// 開く途中で左右にめくったときに、途中の見え方を薄くして、開ききった見え方へ移す時間。
+        /// 開く途中で左右にめくったときに、途中の表示状態をフェードアウトして、開ききった状態へ移す時間。
         var interruptedOpenFadeDuration: TimeInterval = 0.2
-        /// 元の大きさの分からない画像が届いたときに、画面に収めた大きさから等倍へ縮める時間。
+        /// 元のサイズの分からない画像が届いたときに、画面に収めたサイズから等倍へ縮小する時間。
         var naturalSizeDuration: TimeInterval = 0.3
-        /// blurhashのぼかしを出していたところへ元の画像が届いたときに、薄くして入れ替える時間。
+        /// blurhashのぼかしを出していたところへ元の画像が届いたときに、クロスフェードで切り替える時間。
         var placeholderFadeDuration: TimeInterval = 0.15
-        /// 代替テキストを書き始めるときと書き終えるときに、下の説明の帯と入力欄を薄くして入れ替える時間。
+        /// 代替テキストを書き始めるときと書き終えるときに、下の説明バーと入力欄をフェードで入れ替える時間。
         var descriptionEditorFadeDuration: TimeInterval = 0.2
-        /// 動画とGIFの最初のコマを描けないまま、読み込み中のインジケーターを出すまでの時間。
+        /// 動画とGIFの最初のフレームを描けないまま、読み込み中のインジケーターを出すまでの時間。
         var videoLoadingIndicatorDelay: TimeInterval = 0.5
     }
 
-    /// 投稿欄で選んだメディアを開いたときの操作。ビューアは投稿欄を知らず、メニューと代替テキストの書き終わりをここから渡す。
+    /// 投稿欄で選んだメディアを開いたときの操作。ビューアは投稿欄を知らず、メニューと代替テキストの編集完了をここから渡す。
     struct Editing {
         /// 代替テキストの文字数の上限。
         let descriptionLimit: Int
@@ -156,7 +156,7 @@ final class MediaViewerController: UIViewController {
         let descriptionMaxLines: Int
         /// メニューに「代替テキストを編集」に続けて出す項目。`MediaViewerItem.id`を受け取る。
         let menuElements: @MainActor (String) -> [UIMenuElement]
-        /// 代替テキストを書き終えた。書き直していなくても呼ぶ。
+        /// 代替テキストを編集し終えた。変更していなくても呼ぶ。
         let commitDescription: @MainActor (String, String) -> Void
         /// 失敗の表示を選択した。理由と、再送するか外すかを、渡したビューアの上に出す。
         let showFailure: @MainActor (String, UIViewController) -> Void
@@ -198,7 +198,7 @@ final class MediaViewerController: UIViewController {
         modalPresentationStyle = .overFullScreen
         // 開閉はビューアの中で描き、出し入れはアニメーションなしで行う。ほかの経路でアニメーションつきで閉じられたときは、下から滑らせずに薄くする。
         modalTransitionStyle = .crossDissolve
-        // 全画面でない表示では、状態バーの表示を自分で決めると宣言しないと、画像だけにしたときに隠せない。
+        // 全画面でない表示では、ステータスバーの表示を自分で制御すると宣言しないと、画像だけにしたときに隠せない。
         modalPresentationCapturesStatusBarAppearance = true
     }
 
@@ -350,12 +350,12 @@ final class MediaViewerController: UIViewController {
         morphOverlap != nil
     }
 
-    /// 複製の角度（ラジアン）、回転を戻したときの枠（複製を載せている層の座標。閉じる動きではウィンドウと同じ）、白いフチの幅、中身の不透明度、暗さ。
+    /// 複製の角度（ラジアン）、回転を戻したときのフレーム（複製を載せているレイヤーの座標。閉じる動きではウィンドウと同じ）、白いフチの幅、中身の不透明度、暗さ。
     var morphPlacement: (rotation: CGFloat, unrotatedFrame: CGRect, border: CGFloat, contentOpacity: CGFloat, dimming: CGFloat, shadowOpacity: Float) {
         (morph.transformRotation, morph.unrotatedFrame, morph.paperBorder, morph.contentOpacity, morph.dimming, morphShadow.isHidden ? 0 : morphShadow.opacity * Float(morphShadow.alpha))
     }
 
-    /// 複製の見えている画像の明るさの幅。ほぼ見えない（不透明度が1%未満の）ものは除く。
+    /// 複製の見えている画像のダイナミックレンジ。ほぼ見えない（不透明度が1%未満の）ものは除く。
     var morphDynamicRanges: Set<Int> {
         Set(morph.visibleDynamicRanges.filter { $0.alpha >= 0.01 }.map(\.range.rawValue))
     }
@@ -453,7 +453,7 @@ final class MediaViewerController: UIViewController {
     private func setUpChrome() {
         menuButton.configuration?.image = UIImage(systemName: "ellipsis")
         menuButton.accessibilityLabel = MediaViewerTexts.moreActions
-        // メニューを開いている間は、動画の部品を自動で隠さない。閉じたら、そこから数え直す。
+        // メニューを開いている間は、動画コントロールを自動で隠さない。閉じたら、そこから数え直す。
         menuButton.onMenuOpenChange = { [weak self] isOpen in
             guard let self, !isOpen else { return }
             self.pages[self.currentIndex]?.interactionDidEnd()
@@ -510,9 +510,9 @@ final class MediaViewerController: UIViewController {
 
     private var chromeViews: [UIView] { [menuButton, counterLabel, captionView] }
 
-    /// 閉じる操作と閉じる動きを始めたときに、ページの中の部品（動画の操作の部品と暗くする下地）のスナップショット。
-    /// 動かしている間はページを空のマスクで隠すため、スナップショットを撮らないと、つかんだ瞬間に部品が1コマで消える。
-    /// 部品は動く画像と位置が合わなくなるため、ボタン類のように指の位置で不透明度を決めず、始めたところから薄くして消す。
+    /// 閉じる操作と閉じるアニメーションを始めたときに、ページ内のオーバーレイ（動画コントロールと暗くする背景）のスナップショット。
+    /// 動かしている間はページを空のマスクで隠すため、スナップショットを撮らないと、つかんだ瞬間にオーバーレイが1フレームで消える。
+    /// オーバーレイは動く画像と位置が合わなくなるため、ボタン類のように指の位置で不透明度を決めず、始めたところからフェードアウトして消す。
     private var pageOverlayCopy: UIView?
 
     /// 開く途中で左右にめくったときに、止めた動きの途中の見え方のスナップショット。薄くし終えたらnil。
@@ -527,9 +527,9 @@ final class MediaViewerController: UIViewController {
         updateBottomCoveredHeight()
     }
 
-    /// 代替テキストを書いている間は、画像をキーボードと入力欄に隠れない範囲に縮めて収め、書きながら見られるようにする。
-    /// 枠の大きさを変えると拡大表示が倍率を決め直して画像が飛ぶため、枠は画面いっぱいのまま、縮めて動かす変形をかける。
-    /// 入力欄はキーボードに付いて動き、この並べ直しはキーボードの動きの中で呼ばれるため、変形もキーボードと一緒に動く。
+    /// 代替テキストを書いている間は、画像をキーボードと入力欄に隠れない範囲に縮小して収め、書きながら見られるようにする。
+    /// フレームサイズを変えると拡大表示が倍率を再計算して画像が跳ぶため、フレームは画面いっぱいのまま、縮小して移動するtransformをかける。
+    /// 入力欄はキーボードに付いて動き、この再レイアウトはキーボードのアニメーションの中で呼ばれるため、transformもキーボードと一緒に動く。
     private func layOutPages() {
         let bounds = CGRect(origin: .zero, size: view.bounds.size)
         if pageController.view.bounds != bounds {
@@ -599,7 +599,7 @@ final class MediaViewerController: UIViewController {
             page.isEditingDescription = isEditingDescription
         }
         updateDraftStatus()
-        // ページをめくったら、落としている途中のチップを、いま見ている添付ファイルに合わせて出し直す。
+        // ページをめくったら、ダウンロード中のチップを、いま見ている添付ファイルに合わせて出し直す。
         overlay?.update()
         view.setNeedsLayout()
     }
@@ -652,7 +652,7 @@ final class MediaViewerController: UIViewController {
     /// ボタン類と説明を薄くして出し入れする時間。
     private static let chromeFadeDuration: TimeInterval = 0.2
 
-    /// 動画のページに頼まれて、ボタンと説明を隠すか出す。再生している間に触れずにいたときと、再生し終えたとき。
+    /// 動画ページの要求に応じて、ボタンと説明を表示・非表示にする。再生している間に触れずにいたときと、再生し終えたとき。
     /// 代替テキストを書いている間と、開閉や閉じる操作で動かしている間は、隠さない。
     private func setChromeHidden(_ hidden: Bool) {
         guard hidden != isChromeHidden else { return }
@@ -724,7 +724,7 @@ final class MediaViewerController: UIViewController {
         return page
     }
 
-    /// 見せられないページの「ブラウザで開く」。メニューの「ブラウザで開く」と同じく、開く場所の設定に従い、ビューアを閉じてから開く。
+    /// 表示できないページの「ブラウザで開く」。メニューの「ブラウザで開く」と同じく、開く場所の設定に従い、ビューアを閉じてから開く。
     /// 開く先を持たないビューア（Macの別のウィンドウ、編集履歴から開いたとき）では、既定のブラウザで開く。
     /// アプリで表示できない種類のページが、これまでそのビューアでも既定のブラウザで開いていたため。
     private func openInBrowser(_ url: URL) {
@@ -762,7 +762,7 @@ final class MediaViewerController: UIViewController {
         }
         update(items: [item])
         // 開く動きやドラッグから戻す動きの途中なら、複製は作り直す前のページに合わせて画像を追わないままなので、作り直したページの画像を追わせる。
-        // 追わないと、動き終えてページを出したところで画像に1コマで替わる。
+        // 追わないと、動き終えてページを出したところで画像が1フレームで切り替わる。
         guard !morph.isHidden, let page = pages[currentIndex] else { return }
         morphFollowsPage = page.drawsImage
         if morphFollowsPage, let image = page.transitionImage {
@@ -770,8 +770,8 @@ final class MediaViewerController: UIViewController {
         }
     }
 
-    /// 作り直す前のページの見え方を、ページを並べるビューの手前に残して薄くする。どちらのページも同じ枠に同じblurhashを描くので、状態のカードや読み込みの表示だけが入れ替わって見える。
-    /// 作り直したページのビューには足さない。並べる前に読み込ませると、開閉の複製がその枠を追って1コマ跳ぶため。
+    /// 作り直す前のページの表示を、ページを並べるビューの手前に残してフェードアウトさせる。どちらのページも同じフレームに同じblurhashを描くので、状態のカードや読み込み表示だけが入れ替わって見える。
+    /// 作り直したページのビューには追加しない。並べる前に読み込ませると、開閉の複製がそのフレームを追って1フレーム跳ぶため。
     private func fadeOutSnapshot(of page: MediaPageController) {
         guard page.view.window != nil, let snapshot = page.view.snapshotView(afterScreenUpdates: false) else { return }
         snapshot.frame = page.view.convert(page.view.bounds, to: pageController.view)
@@ -792,7 +792,7 @@ final class MediaViewerController: UIViewController {
     private static func pageKind(of item: MediaViewerItem) -> PageKind {
         switch item.kind {
         case .image: .image
-        // 投稿欄で選んだGIFは動画ではなく画像のファイルで、AVPlayerでは再生できないため、最初のコマを画像として見せる。
+        // 投稿欄で選んだGIFは動画ではなく画像ファイルで、AVPlayerでは再生できないため、最初のフレームを画像として見せる。
         // GIFとして送る動画は動画のファイルなので、再生する。
         case .gifv where item.serverAttachment == nil && item.localFile?.kind != .video: .image
         case .video, .gifv, .audio: .player
@@ -809,7 +809,7 @@ final class MediaViewerController: UIViewController {
     }
 
     /// 共有や保存で渡すファイルのURL。画像は元のファイルを読み込み終えるまでnilにし、届く前に共有できないようにする。
-    /// 動画、GIF、音声は選んでから落とすため、URLがあれば返す。アプリで開けない種類のファイルと、URLのない添付ファイルではnil。
+    /// 動画、GIF、音声は選択してからダウンロードするため、URLがあれば返す。アプリで開けない種類のファイルと、URLのない添付ファイルではnil。
     private var currentFileURL: URL? {
         fileURL(at: currentIndex)
     }
@@ -823,7 +823,7 @@ final class MediaViewerController: UIViewController {
         }
     }
 
-    /// いま見ている添付ファイルの、共有や保存で落とすファイルのURL。落としている途中のチップを、いま見ているものとほかとに分けるために使う。
+    /// いま見ている添付ファイルの、共有や保存のためにダウンロードするファイルのURL。ダウンロード中のチップを、いま見ているものとほかとに分けるために使う。
     var currentTransferURL: URL? {
         currentFileURL
     }
@@ -834,8 +834,8 @@ final class MediaViewerController: UIViewController {
         return attachment.url ?? attachment.remoteUrl
     }
 
-    /// 共有シートに渡すもの。見出しのプレビューに、`index`の添付ファイルの描いている画像（動画は再生しているコマ）かタイムラインのサムネイルを添える。
-    /// 落としている間にページを替えられるため、表示中のページではなく、共有を選んだときのページから取る。
+    /// 共有シートに渡すもの。プレビューに、`index`の添付ファイルの描いている画像（動画は再生中のフレーム）かタイムラインのサムネイルを添える。
+    /// ダウンロード中にページを切り替えられるため、表示中のページではなく、共有を選んだときのページから取る。
     private func shareSheetItem(for file: URL, at index: Int) -> Any {
         guard let preview = pages[index]?.transitionImage ?? imageSource(of: items[index].id)?.loadedThumbnail else { return file }
         return MediaShareSheetItem(file: file, preview: preview)
@@ -851,8 +851,8 @@ final class MediaViewerController: UIViewController {
         pageController.viewControllers?.first as? MediaPageController
     }
 
-    /// メニューの項目。並びは設定のメディアのメニューに従い、ループ再生と画像の文字の選択は設定の並びの後ろに置く。決まりはdocs/menus.mdの「メディアのメニュー」にある。
-    /// 画像の共有や保存は、元のファイルが届くまで選べなくする。動画などは選んでから落とす。
+    /// メニューの項目。並びは設定のメディアメニューに従い、ループ再生と画像のテキスト選択は設定の並びの後ろに置く。決まりはdocs/menus.mdの「メディアのメニュー」にある。
+    /// 画像の共有や保存は、元のファイルが届くまで選択できなくする。動画などは選択してからダウンロードする。
     /// 保存は写真に入る画像、動画、GIFだけ、翻訳は画像から文字を読み取れたときだけ、代替テキストは付いているときだけ出す。
     func menuElements() -> [UIMenuElement] {
         if let editing = draftEditing {
@@ -919,7 +919,7 @@ final class MediaViewerController: UIViewController {
         return elements
     }
 
-    /// コピーしたことを、このウインドウのチップの列に数秒出す。
+    /// コピーしたことを、このウィンドウのチップの列に数秒出す。
     private func showCopiedNotice(_ notice: Notice) {
         overlay?.showTransient({ _ in notice }, duration: timing.savedChipDuration, replacing: nil)
     }
@@ -941,7 +941,7 @@ final class MediaViewerController: UIViewController {
             let previousKind = items[index].kind
             items[index] = item
             guard let page = pages[index] else { continue }
-            // 動画をGIFとして送るよう切り替えたら、操作の部品を外してくり返す再生にするため、同じ再生のページでも作り直す。
+            // 動画をGIFとして送るよう切り替えたら、操作UIを外してループ再生にするため、同じ再生ページでも作り直す。
             if Self.pageKind(of: page) == Self.pageKind(of: item), previousKind == item.kind {
                 page.update(item)
             } else {
@@ -975,7 +975,7 @@ final class MediaViewerController: UIViewController {
         isEditingDescription = true
         descriptionEditor.limit = editing.descriptionLimit
         descriptionEditor.text = currentItem.description ?? ""
-        // 小さい文字の帯を薄くして消し、大きい文字の入力欄を0からフェードインさせる。1コマで入れ替えると、文字の大きさと位置が飛んで見える。
+        // 小さい文字の説明バーをフェードアウトさせて消し、大きい文字の入力欄を0からフェードインさせる。1フレームで入れ替えると、文字の大きさと位置が跳んで見える。
         transitionDescriptionEditor(shows: true)
         updateChrome(animatingCaption: true)
         view.layoutIfNeeded()
@@ -1006,7 +1006,7 @@ final class MediaViewerController: UIViewController {
             }
             return
         }
-        // 薄くしている間に触れても、書き始めないようにする。書き直すときは帯を選択する。
+        // フェードアウトしている間に触れても、書き始めないようにする。編集し直すときは説明バーを選択する。
         descriptionEditor.isUserInteractionEnabled = false
         UIView.animateSpring(duration: duration, in: descriptionEditor) {
             self.descriptionEditor.alpha = 0
@@ -1045,7 +1045,7 @@ final class MediaViewerController: UIViewController {
         }
     }
 
-    /// 投稿欄から開いたとき、アップロードや代替テキストの送信の状態を、チップの列に差し出す。投稿欄から開いたときは落とすことがないため、落としている途中のものとは重ならない。
+    /// 投稿欄から開いたとき、アップロードや代替テキストの送信の状態を、チップの列に差し出す。投稿欄から開いたときはダウンロードすることがないため、ダウンロード中のものとは重ならない。
     private func updateDraftStatus() {
         guard draftEditing != nil else { return }
         draftNotice = Notice.draftStatus(currentItem.draftStatus, progress: currentItem.draftProgress, reduction: currentItem.draftReduction) { [weak self] in
@@ -1055,34 +1055,34 @@ final class MediaViewerController: UIViewController {
         overlay?.update()
     }
 
-    /// 表示中の添付ファイルを写真に保存する。手元になければ落としてから保存する。ビューアを閉じても続け、済んだら閉じた先のタイムラインで知らせる。
+    /// 表示中の添付ファイルを写真に保存する。キャッシュになければダウンロードしてから保存する。ビューアを閉じても続け、完了したら閉じた先のタイムラインで通知する。
     func saveToPhotos() {
         guard let target = currentTransferTarget else { return }
         transfers?.start(.save, target, from: self)
     }
 
-    /// 表示中の添付ファイルを、共有や保存のために落とすときの対象。
+    /// 表示中の添付ファイルを、共有や保存のためにダウンロードするときの対象。
     private var currentTransferTarget: MediaTransfers.Target? {
         guard let url = currentFileURL else { return nil }
         return MediaTransfers.Target(url: url, kind: currentItem.kind, subject: subject)
     }
 
-    /// 重ねているウインドウのチップの列。出した直後でウインドウに載る前は、出した画面のウインドウから探す。
+    /// 重ねているウィンドウのチップの列。出した直後でウィンドウに載る前は、出した画面のウィンドウから探す。
     private var overlay: NoticeOverlay? {
         noticeOverlay ?? presentingViewController?.noticeOverlay
     }
 
-    /// このウインドウのチップの列。テストで中身を確かめるのに使う。
+    /// このウィンドウのチップの列。テストで中身を確かめるのに使う。
     var noticeStack: NoticeStackView? {
         overlay?.column.stack
     }
 
-    /// 写真に保存したことや、共有や保存の失敗を知らせている文言。知らせていなければnil。
+    /// 写真に保存したことや、共有や保存の失敗を通知している文言。通知していなければnil。
     var statusChipText: String? {
         noticeStack?.transientNotice?.text
     }
 
-    /// 保存やダウンロードを待つ間に、代替テキストや共有のシートを開いていることがある。ビューアから出すと拒否されるため、いちばん手前の画面から出す。
+    /// 保存やダウンロードを待つ間に、代替テキストや共有シートを開いていることがある。ビューアから出すと拒否されるため、最前面の画面から出す。
     private func presentOnTop(_ viewController: UIViewController) {
         presentOnFrontmost(viewController, as: .transient)
     }
@@ -1095,7 +1095,7 @@ final class MediaViewerController: UIViewController {
         }
     }
 
-    /// 共有のために用意したファイルの、共有のシートを出す。落としている間にページを替えられるため、`url`の添付ファイルのページからプレビューを取る。
+    /// 共有のために用意したファイルの共有シートを出す。ダウンロード中にページを切り替えられるため、`url`の添付ファイルのページからプレビューを取る。
     func presentShareSheet(for file: URL, of url: URL) {
         let index = items.indices.first { fileURL(at: $0) == url } ?? currentIndex
         presentShareSheet(shareSheetItem(for: file, at: index))
@@ -1109,14 +1109,14 @@ final class MediaViewerController: UIViewController {
         presentOnTop(activity)
     }
 
-    /// 落としている途中の進み具合の文言。落としていなければnil。
+    /// ダウンロード中の進捗の文言。ダウンロードしていなければnil。
     var downloadProgressText: String? {
         transfers?.chipNotice(in: NoticeContext(viewer: NoticeContext.Viewer(currentURL: currentTransferURL)))?.text
     }
 }
 
 extension MediaViewerController: UIGestureRecognizerDelegate {
-    /// 拡大していない画像を、下へ向けて動かし始めたときだけ閉じる操作にする。横は左右の切り替えに、上は何もしないまま残す。
+    /// 拡大していない画像を、下へ向けてドラッグし始めたときだけ閉じる操作にする。横は左右の切り替えに、上は何もしないまま残す。
     /// 開いている途中や、閉じずに戻している途中でも受け付け、その場からつかみ直せるようにする。
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard gestureRecognizer === dismissPan else { return true }
@@ -1134,7 +1134,7 @@ extension MediaViewerController: UIGestureRecognizerDelegate {
     }
 
     /// 代替テキストの入力欄の中のドラッグ（スクロールや、長押しからのカーソル移動）は、閉じる操作にせず入力欄に任せる。
-    /// ボタンやシークバーの上から始めたドラッグも、閉じる操作にせず、その部品に任せる。
+    /// ボタンやシークバーの上から始めたドラッグも、閉じる操作にせず、そのコントロールに任せる。
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard gestureRecognizer === dismissPan, let touched = touch.view else { return true }
         return !touched.isDescendant(of: descriptionEditor) && !Self.isInsideControl(touched)
@@ -1229,7 +1229,7 @@ extension MediaViewerController {
         }
     }
 
-    /// 開いている度合い。0で下地とボタンが透明、1で不透明。
+    /// 開いている度合い。0で背景とボタンが透明、1で不透明。
     private func setVisibility(_ visibility: CGFloat) {
         backdrop.alpha = visibility
         for chrome in chromeViews {
@@ -1274,11 +1274,11 @@ extension MediaViewerController {
         let tileImage = tile.flatMap { $0.showsAttachment(currentItem.id) ? $0.thumbnailImage : nil }
         morph.image = page?.transitionImage ?? tileImage ?? page.map(Self.snapshot)
         if let fading = page?.fadingTransitionImage, let image = morph.image {
-            // ページがぼかしから元の画像へ薄く入れ替えている途中なら、複製も同じ不透明度から入れ替え続ける。元の画像だけを載せると、ぼかしが1コマで消える。
+            // ページがぼかしから元の画像へクロスフェードしている途中なら、複製も同じ不透明度から入れ替え続ける。元の画像だけを載せると、ぼかしが1フレームで消える。
             morph.image = fading.image
             morph.setImage(image, crossfadeDuration: fading.remaining, from: fading.alpha)
         }
-        // サムネイルの位置から始めるなら一覧の明るさから、ビューアの画像の位置から始めるならビューアの明るさから移す。
+        // サムネイルの位置から始めるなら一覧のダイナミックレンジから、ビューアの画像の位置から始めるならビューアのダイナミックレンジから移す。
         morph.dynamicRangeUnderFadePortion = CGFloat(timing.dynamicRangeUnderFadePortion)
         if let tile {
             morph.blendDynamicRange(toward: tile, amount: decorationAlpha)
@@ -1374,7 +1374,7 @@ extension MediaViewerController {
         pageOverlayCopy?.removeFromSuperview()
         pageOverlayCopy = nil
         if let overlay = pages[currentIndex]?.transitionOverlay {
-            // 開き終えたときと、閉じずに戻し終えたときは、部品を薄い状態からフェードインさせる。
+            // 開き終えたときと、閉じずに戻し終えたときは、オーバーレイを透明な状態からフェードインさせる。
             overlay.alpha = 0
             UIView.animateSpring(duration: Self.chromeFadeDuration, in: overlay) {
                 overlay.alpha = 1
@@ -1399,7 +1399,7 @@ extension MediaViewerController {
         case .idle, .dragging, .closing:
             return
         }
-        // 開く途中は、複製の一部をタイムラインの中にも描いているため、ビューアではなくウインドウごとスナップショットを撮る。
+        // 開く途中は、複製の一部をタイムラインの中にも描いているため、ビューアではなくウィンドウごとスナップショットを撮る。
         // チップの列は、開ききった位置へ本物を動かすので、スナップショットに含めない。隠して再描画してからスナップショットを撮る。
         let interrupted = view.window.flatMap { window in
             let column = overlay.flatMap { $0.superview === window && !$0.isHidden ? $0 : nil }
@@ -1490,7 +1490,7 @@ extension MediaViewerController {
                 let paperProgress = min(min(max(progress, 0), 1) / CGFloat(max(self.timing.paperBorderPortion, 0.01)), 1)
                 // 影も、フチを細くしきるのと同じ区間で薄くしてなくす。
                 self.morphShadow.opacity = startShadow * Float(1 - paperProgress)
-                // 広がるのに合わせて、一覧の明るさからビューアの明るさへ移す。バーの奥の複製は並べ直しで作るので、その前に決める。
+                // 広がるのに合わせて、一覧のダイナミックレンジからビューアのダイナミックレンジへ移す。バーの奥の複製は再レイアウトで作るので、その前に決める。
                 self.morph.blendDynamicRange(self.morph.blendedDynamicRange, amount: 1 - min(max(progress, 0), 1))
                 // 行き先は毎フレーム取得し直す。開く途中に元の大きさの分からない画像が届くと、ページの画像が等倍へ縮み始めるため。
                 self.updateOpening(progress: progress, from: start, radius: startRadius, rotation: startRotation, border: startBorder, to: self.presentedContentFrame(in: self.view))
@@ -1506,7 +1506,7 @@ extension MediaViewerController {
         }
         // 開いた直後は、キーボードの入力を受ける準備や、Live Textを使えるかの初めての確認で、メインスレッドが数十ミリ秒止まることがある。
         // 止まった分を次のフレームでまとめて進めると、開き始めに複製が一度に大きく進んで見えるため、1フレームで進める時間に上限を付ける。
-        // 止まった分だけ開き終わりが遅れるが、開く動きはほかの動きと時刻を合わせていない（受け渡しも進み具合で決める）ため、遅れても崩れない。
+        // 止まった分だけ開き終わりが遅れるが、開く動きはほかの動きと時刻を合わせていない（受け渡しも進捗で決める）ため、遅れても崩れない。
         let driver = SpringDriver(
             spring: SpringCurve(duration: timing.openDuration, bounce: 0),
             source: frameSource,
@@ -1602,7 +1602,7 @@ extension MediaViewerController {
     /// 開く途中でつかんだあと、複製をバーの手前へ寄せ終えるまでの時間。
     private static let barConvergenceDuration: TimeInterval = 0.15
 
-    /// 開ききったら、複製を隠してページの画像に戻す。隠していたサムネイルも、黒い下地で覆われているので戻す。
+    /// 開ききったら、複製を隠してページの画像に戻す。隠していたサムネイルも、黒い背景で覆われているので戻す。
     private func finishOpen() {
         endBarLayering()
         hideMorph()
@@ -1708,14 +1708,14 @@ extension MediaViewerController {
         }
         animator.addCompletion { [weak self] position in
             guard position == .end else { return }
-            // 下地で覆い直してから、サムネイルを戻す。途中で戻すと、薄い下地越しにサムネイルが現れる。
+            // 背景で覆い直してから、サムネイルを戻す。途中で戻すと、薄い背景越しにサムネイルが現れる。
             self?.finishOpen()
         }
         motion = .settling(animator)
         animator.startAnimation()
     }
 
-    /// 閉じると決めたら、すぐにビューアを閉じ、複製と下地とボタンの複製を、操作を素通しする最前面の層へ移してサムネイルへ縮める。
+    /// 閉じると決めたら、すぐにビューアを閉じ、複製と背景とボタンの複製を、操作を素通しする最前面のレイヤーへ移してサムネイルへ縮める。
     /// ビューアを残したまま動かすと、残った画面が触れたものを吸い、閉じた直後に別の画像をタップしても開けない。
     /// サムネイルが見つからなければ、その場で薄くする。
     /// - Parameter releaseVelocity: 下へスワイプして閉じたときの、指を離したときの速さ。スワイプして閉じるときだけ、この速さを引き継いでバウンスさせる。
@@ -1755,7 +1755,7 @@ extension MediaViewerController {
             hide(tile)
         }
         if resolvedWhileOpen, let tile, tile.showsAttachment(currentItem.id) {
-            // タイルはサムネイルを読み終えていなければぼかしを描いている。戻るあいだに複製もタイルの画像へ薄く入れ替え、着地で1コマで替わらないようにする。
+            // タイルはサムネイルを読み終えていなければぼかしを描いている。戻るあいだに複製もタイルの画像へクロスフェードし、着地で1フレームで替わらないようにする。
             morph.setImage(tile.thumbnailImage, crossfadeDuration: timing.closeDuration)
         }
         guard let window = view.window else {
@@ -1765,7 +1765,7 @@ extension MediaViewerController {
         }
         let overlay = UIView(frame: window.bounds)
         overlay.isUserInteractionEnabled = false
-        // 複製の画像は明るさの幅のtraitに従うため、ウィンドウへ移しても、ビューアの明るさのまま閉じ始める。
+        // 複製の画像はダイナミックレンジのtraitに従うため、ウィンドウへ移しても、ビューアのダイナミックレンジのまま閉じ始める。
         overlay.traitOverrides.mediaDynamicRange = traitCollection.mediaDynamicRange
         backdrop.frame = overlay.bounds
         overlay.addSubview(backdrop)
@@ -1781,7 +1781,7 @@ extension MediaViewerController {
         morphShadow.follow(morph, alpha: 1)
         morphOverlap?.move(to: overlay)
         if let copy = pageOverlayCopy {
-            // 薄くしている途中の部品の複製も、閉じる動きを描く層へ移し、見えている不透明度から薄くし続ける。
+            // フェードアウトしている途中のオーバーレイの複製も、閉じる動きを描くレイヤーへ移し、見えている不透明度からフェードアウトし続ける。
             let alpha = CGFloat(copy.layer.presentation()?.opacity ?? Float(copy.alpha))
             copy.layer.removeAllAnimations()
             copy.frame = view.convert(copy.frame, to: window)
@@ -1863,7 +1863,7 @@ extension MediaViewerController {
     /// バーの奥に描く複製。複製と同じ画像と切り抜き方で、サムネイルに重ねた表示も載せる。
     private func makeUnderlay(decoratedLike tile: (any MediaViewerSource)?) -> MediaBarLayering.Underlay {
         let image = FocusCroppedImageView()
-        // タイムラインの中に置くので、そのままでは一覧の明るさで描く。最前面の複製と同じ明るさにそろえる。
+        // タイムラインの中に置くので、そのままでは一覧のダイナミックレンジで描く。最前面の複製と同じダイナミックレンジにそろえる。
         image.traitOverrides.mediaDynamicRange = traitCollection.mediaDynamicRange
         image.image = morph.image
         image.focus = morph.focus
@@ -1961,18 +1961,18 @@ class MediaPageController: UIViewController {
     var index = 0
     var onSingleTap: (() -> Void)?
     /// 描いている画像が変わった。開閉の複製を、元の画像が届いた時点で差し替えるために使う。
-    /// 渡す値は、前の画像を薄くして入れ替えた時間。0なら1コマで差し替えた。
+    /// 渡す値は、前の画像をクロスフェードで入れ替えた時間。0ならアニメーションなしで差し替えた。
     var onImageChange: ((_ crossfadeDuration: TimeInterval) -> Void)?
     /// 長押しで出すメニューの項目。右上のメニューボタンと同じものを返す。
     var menuElements: (() -> [UIMenuElement])?
     /// ファイルの中身から読んだ、メディアの情報に出す詳しい値。読み終えるまでと、読めなかったときはnil。
     var fileDetails: MediaFileDetails?
-    /// 見せられないときに、URLをブラウザで開く。
+    /// 表示できないときに、URLをブラウザで開く。
     var onOpenInBrowser: ((URL) -> Void)?
     /// 中身を読み込めなかった。読み込めなかったことの表示を出したあとに呼ぶ。
     var onLoadFailure: (() -> Void)?
 
-    /// 見せられないときの「ブラウザで開く」の操作。ブラウザで開けるURLがなければnil。
+    /// 表示できないときの「ブラウザで開く」の操作。ブラウザで開けるURLがなければnil。
     func browserFallbackAction() -> (() -> Void)? {
         guard let url = item.serverAttachment?.browserFallbackURL else { return nil }
         return { [weak self] in self?.onOpenInBrowser?(url) }
@@ -1983,7 +1983,7 @@ class MediaPageController: UIViewController {
         super.init(nibName: nil, bundle: nil)
     }
 
-    /// 開いている間に中身が変わった。手元のファイルを読み込み終えたときや、代替テキストを書き直したとき。
+    /// 開いている間に中身が変わった。ローカルファイルを読み込み終えたときや、代替テキストを編集したとき。
     func update(_ item: MediaViewerItem) {
         self.item = item
         if isViewLoaded {
@@ -2001,10 +2001,10 @@ class MediaPageController: UIViewController {
 
     var allowsInteractiveDismiss: Bool { true }
 
-    /// 添付ファイルを描いている枠。`view`の座標。
+    /// 添付ファイルを描画しているフレーム。`view`の座標。
     var contentFrame: CGRect { view.bounds }
 
-    /// 添付ファイルを描いている枠の、いま見えている位置。`view`の座標。動かしていなければ`contentFrame`と同じ。
+    /// 添付ファイルを描画しているフレームの、いま見えている位置。`view`の座標。動かしていなければ`contentFrame`と同じ。
     var presentedContentFrame: CGRect { contentFrame }
 
     /// 開閉で動かす、描いている画像。
@@ -2013,10 +2013,10 @@ class MediaPageController: UIViewController {
     /// 画像を描くページ。開閉の複製を、このページの画像の更新に合わせて差し替える。
     var drawsImage: Bool { false }
 
-    /// 前の画像から薄く入れ替えている途中なら、前の画像と、いま見えている不透明度と、入れ替え終えるまでの時間。
+    /// 前の画像からクロスフェードで入れ替えている途中なら、前の画像と、いま見えている不透明度と、入れ替え終えるまでの時間。
     var fadingTransitionImage: (image: UIImage, alpha: CGFloat, remaining: TimeInterval)? { nil }
 
-    /// ページの中に出している部品。開閉と閉じる操作のあいだ、ビューアがボタン類と一緒に薄くする。出していなければnil。
+    /// ページの中に出しているオーバーレイUI。開閉と閉じる操作のあいだ、ビューアがボタン類と一緒にフェードさせる。出していなければnil。
     var transitionOverlay: UIView? { nil }
 
     /// 違和感レポートに残す、ページの状態。
@@ -2026,7 +2026,7 @@ class MediaPageController: UIViewController {
     func setChromeHidden(_ hidden: Bool, animated: Bool) {}
 
     /// 開き終えたか、閉じる操作で動かしたあと閉じずに戻し終えたか、右上のメニューを閉じた。
-    /// その間、ビューアはボタンを隠す頼みを受けないため、ここで頼み直す。
+    /// その間、ビューアはボタンを隠す要求を受け付けないため、ここで再要求する。
     func interactionDidEnd() {}
 
     /// 画面の下で、ビューアの説明に隠れている高さ。ページの中のボタンをこれより上に出す。
@@ -2100,7 +2100,7 @@ final class ImagePageController: MediaPageController {
     /// 前に開いたときの元のファイルがキャッシュに残っているかを確かめる。
     private var originalCheckTask: Task<Void, Never>?
     /// 画像の中の文字を選べるようにする（Live Text）。元の画像が届いてから解析する。
-    /// data detectorsは使わない。投稿者のメディアに、見る人が頼んでいない下線を描き足すため。選んだ文字がURLなら、選択のメニューから開ける。
+    /// data detectorsは使わない。投稿者のメディアに、ユーザーが意図していない下線を描画してしまうため。選んだ文字がURLなら、選択のメニューから開ける。
     private let liveText = ImageAnalysisInteraction()
     private var analysisTask: Task<Void, Never>?
     /// 元の画像の解析を終えた。文字が見つからなかったときや、解析に失敗したときも含む。対応していない端末では変わらない。
@@ -2125,18 +2125,18 @@ final class ImagePageController: MediaPageController {
     }
     private var imageSource = ImageSource.none
 
-    /// 元の画像を読み始めた。手元のメディアでは、ファイルを読み込み終えるまで読み始められない。
+    /// 元の画像を読み始めた。ローカルメディアでは、ファイルを読み込み終えるまで読み始められない。
     private var hasStartedLoading = false
-    /// 読み始めた手元のファイル。投稿欄で縮めて作り直したら替わる。
+    /// 読み始めたローカルファイル。投稿欄でリサイズして作り直したら替わる。
     private var loadedLocalURL: URL?
     /// 送るファイルを作り終えるまで出している、投稿欄で切り抜いたサムネイル。
     private var shownLocalThumbnail: UIImage?
 
-    /// 出している画像の元のファイル。動く画像（GIF、APNG）なら、ここからコマに分けて動かす。読み終えるまでnil。
+    /// 出している画像の元のファイル。アニメーション画像（GIF、APNG）なら、ここからフレームに分解して動かす。読み終えるまでnil。
     private var animationFile: URL?
-    /// `animationFile`をコマに分けている。
+    /// `animationFile`をフレームに分解している。
     private var animationTask: Task<Void, Never>?
-    /// 動かすあいだ、Live Textの解析を外している。動く画像では、解析した最初のコマの文字の位置が、ほかのコマと合わないため。
+    /// アニメーション中、Live Textの解析を外している。アニメーション画像では、解析した最初のフレームの文字の位置が、ほかのフレームと合わないため。
     /// 動かさなくなったら、解析し直す。
     private var removedAnalysisForAnimation = false
     private var playbackObservers: [any NSObjectProtocol] = []
@@ -2236,7 +2236,7 @@ final class ImagePageController: MediaPageController {
         statusView.frame = view.bounds
         statusView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(statusView)
-        // タイムラインのサムネイルが手元にあればそれを、なければblurhashのぼかしを、元の画像が届くまでの下地にする。
+        // タイムラインのサムネイルが利用可能ならそれを、なければblurhashのぼかしを、元の画像が届くまでのプレースホルダーにする。
         let attachment = item.serverAttachment
         let placeholder = preview == nil ? attachment?.blurhash.flatMap { store.placeholder(for: $0, aspectRatio: attachment?.aspectRatio ?? MediaGridLayout.fallbackAspectRatio) } : nil
         imageSource = preview != nil ? .thumbnail : placeholder != nil ? .blurhash : .none
@@ -2252,7 +2252,7 @@ final class ImagePageController: MediaPageController {
                 MainActor.assumeIsolated { self?.updateAnimation() }
             }
         }
-        // 裏に回っている間に描画のサーバーがアニメーションを外していることがあるため、戻ったら付け直す（`EmojiImageView`と同じ）。
+        // バックグラウンドに移行している間にレンダリングサーバーがアニメーションを外していることがあるため、戻ったら付け直す（`EmojiImageView`と同じ）。
         playbackObservers.append(center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, let animation = self.zoomView.animation else { return }
@@ -2367,7 +2367,7 @@ final class ImagePageController: MediaPageController {
         }
     }
 
-    /// 投稿欄で選んだメディアを、手元のファイルから読む。キャッシュにはコピーしない。
+    /// 投稿欄で選んだメディアを、ローカルファイルから読む。キャッシュにはコピーしない。
     private func load(_ file: LocalMediaFile, hasPreview: Bool) {
         if !hasPreview {
             statusView.setState(.loading, animated: false)
@@ -2431,11 +2431,11 @@ final class ImagePageController: MediaPageController {
                 self.originalURL = await store.hasOriginal(for: url) ? url : nil
                 let replacesPlaceholder = self.imageSource == .blurhash
                 self.imageSource = .full
-                // ぼかしからは、タイムラインのサムネイルが届いたときと同じく、薄くして入れ替える。中身の分かるサムネイルからは、細部が増えるだけなので差し替える。
+                // ぼかしからは、タイムラインのサムネイルが届いたときと同じく、クロスフェードで入れ替える。中身の分かるサムネイルからは、細部が増えるだけなので差し替える。
                 let crossfadeDuration = replacesPlaceholder ? self.placeholderFadeDuration : 0
                 self.zoomView.setImage(image, crossfadeDuration: crossfadeDuration, resizeDuration: replacesPlaceholder && !UIAccessibility.isReduceMotionEnabled ? self.naturalSizeDuration : 0)
-                // サーバーが元の大きさを返さなければ、届いた画像の大きさを等倍にする。サムネイルを出していた間は画面に収めていたため、ここで大きさが変わる。
-                // 画面に収めたまま差し替えてから、等倍へ縮めていく。視差効果を減らす設定では、開閉と同じく動かさずに縮める。
+                // サーバーが元のサイズを返さなければ、届いた画像のサイズを等倍にする。サムネイルを出していた間は画面に収めていたため、ここでサイズが変わる。
+                // 画面に収めたまま差し替えてから、等倍へ縮小していく。視差効果を減らす設定では、開閉と同じくアニメーションなしで縮小する。
                 if self.zoomView.naturalSize == nil {
                     self.zoomView.setNaturalSize(image.size, duration: UIAccessibility.isReduceMotionEnabled ? 0 : self.naturalSizeDuration)
                 }
@@ -2504,27 +2504,27 @@ extension ImagePageController {
     }
 }
 
-/// 動画、GIF、音声のページ。GIFはループして音を出さず、操作の部品も出さない。
+/// 動画、GIF、音声のページ。GIFはループして音を出さず、操作コントロールも出さない。
 ///
-/// 動画と音声には、標準の再生画面の操作の部品の代わりに`VideoControlsView`を重ねる。タップで、ビューアのボタンや説明とまとめて出し入れする。
-/// 再生している間は、最後に触れてから`controlsHideDelay`秒で、ビューアに隠すよう頼む。長押ししている間は2倍速で再生する。
+/// 動画と音声には、標準の再生UIのコントロールの代わりに`VideoControlsView`を重ねる。タップで、ビューアのボタンや説明とまとめて出し入れする。
+/// 再生している間は、最後に触れてから`controlsHideDelay`秒で、ビューアに非表示を要求する。長押ししている間は2倍速で再生する。
 final class PlayerPageController: MediaPageController {
     private let playerController = AVPlayerViewController()
-    /// 動画を最後まで再生したら、隠したボタンや操作の部品を出すための通知のオブザーバー。
+    /// 動画を最後まで再生したら、隠したボタンや操作コントロールを出すための通知オブザーバー。
     private var endObserver: (any NSObjectProtocol)?
-    /// 再生の途中で読めなくなったら、Now Playingを離すための通知のオブザーバー。
+    /// 再生の途中で読めなくなったら、Now Playingを解放するための通知オブザーバー。
     private var failureObserver: (any NSObjectProtocol)?
-    /// VoiceOverを入れたり切ったりしたときに、自動で隠すかを決め直す通知のオブザーバー。
+    /// VoiceOverを入れたり切ったりしたときに、自動で隠すかを決め直す通知オブザーバー。
     private var voiceOverObserver: (any NSObjectProtocol)?
-    /// 再生している間、操作の部品の再生位置を進めるオブザーバー。
+    /// 再生している間、操作コントロールの再生位置を更新するオブザーバー。
     private var timeObserver: Any?
     private var statusObservation: AnyCancellable?
-    /// 動画の画素を表示の向きにする回し方。端末を縦にして撮った動画は、横向きの画素に回転情報を付けて保存されている。
+    /// 動画の画素を表示の向きにする回転方法。端末を縦にして撮った動画は、横向きの画素に回転情報を付けて保存されている。
     private var frameOrientation = UIImage.Orientation.up
-    /// 再生の操作の部品。
+    /// 再生コントロールUI。
     private var controls: VideoControlsView?
 
-    /// 読み込み中や失敗の表示は、操作の部品を出している間は隠しているので、どちらか見えているほうを返す。
+    /// 読み込み中や失敗の表示は、操作コントロールを出している間は隠しているので、どちらか見えているほうを返す。
     override var transitionOverlay: UIView? {
         if loadStatusView.state != .hidden, loadStatusView.alpha > 0 { return loadStatusView }
         guard !isChromeHidden, let controls, controls.isShowingControls else { return nil }
@@ -2540,39 +2540,39 @@ final class PlayerPageController: MediaPageController {
     var skipEffectDuration: TimeInterval = 0.3
     /// 最後まで再生したら先頭から続ける。右上のメニューで、その動画を見ている間だけ切り替える。GIFは入れた状態で始める。
     private(set) var isLooping = false
-    /// ビューアのボタンと説明を隠す（true）か出す（false）よう、ビューアに頼む。
+    /// ビューアのボタンと説明を隠す（true）か出す（false）よう、ビューアに要求する。
     var onRequestChromeHidden: ((Bool) -> Void)?
     private var isChromeHidden = false
-    /// このページで、一度でもボタンと部品を隠したか。隠すまでは、再生を始めたらすぐ隠し、映像だけを見せて始める。
-    /// 開く途中など、ビューアが隠す頼みを捨てたときは、動き終えたところで頼み直す。
+    /// このページで、一度でもボタンとコントロールを隠したか。隠すまでは、再生を始めたらすぐ隠し、映像だけを見せて始める。
+    /// 開く途中など、ビューアが非表示の要求を無視したときは、アニメーション終了後に再要求する。
     private var hasHiddenChrome = false
-    /// 時間をおく処理の時計。テストでは手で進める時計に差し替える。
+    /// 時間をおく処理の時計。テストでは手動で進める時計に差し替える。
     var clock: any Clock<Duration> = AppDependencies.clock
     private var hideTask: Task<Void, Never>?
     /// シークしている行き先の秒数。シークし終えたらnil。
     private var pendingSeek: Double?
-    /// 出したシークの番号。取り消された古いシークの完了を、最新のシークの完了と取り違えないために使う。
+    /// 発行したシークの世代番号。取り消された古いシークの完了を、最新のシークの完了と取り違えないために使う。
     private var seekGeneration = 0
     /// シークバーを動かし始めたとき、再生していたか。動かし終えたら、その状態に戻す。
     private var wasPlayingBeforeScrub = false
-    /// 長押しで速く再生し始めたとき、再生していたか。指を離したら、その状態に戻す。長押ししていなければnil。
+    /// 長押しで倍速再生し始めたとき、再生していたか。指を離したら、その状態に戻す。長押ししていなければnil。
     private var wasPlayingBeforeFastForward: Bool?
     /// このページがNow Playingに再生の情報を出しているか。
     private var holdsNowPlaying = false
-    /// タイムラインで読み込んだサムネイル。動画とGIFの最初のコマを描けるまで、映像の下に出す。
+    /// タイムラインで読み込んだサムネイル。動画とGIFの最初のフレームを描画するまで、映像の下に出す。
     private let preview: UIImage?
-    /// 最初のコマを描けるまで出すサムネイル。開く動きの複製を消したあとに、黒い背景だけが見えないようにする。
-    /// 複製と同じく、映像の枠に焦点で切り抜いて描く。投稿者が付けたサムネイルは、動画と縦横比が違うことがあるため。
+    /// 最初のフレームを描画するまで出すサムネイル。開く動きの複製を消したあとに、黒い背景だけが見えないようにする。
+    /// 複製と同じく、映像のフレームに焦点で切り抜いて描く。投稿者が付けたサムネイルは、動画とアスペクト比が違うことがあるため。
     private let posterView = FocusCroppedImageView()
-    /// 最初のコマを描けないまま`loadingIndicatorDelay`秒たったら回す読み込み中のインジケーターと、読み込めなかったことの表示。
+    /// 最初のフレームを描画できないまま`loadingIndicatorDelay`秒たったら回す読み込み中のインジケーターと、読み込めなかったことの表示。
     private let loadStatusView = MediaStatusView()
-    /// 最初のコマを描けないまま、読み込み中のインジケーターを出すまでの時間。
+    /// 最初のフレームを描画できないまま、読み込み中のインジケーターを出すまでの時間。
     var loadingIndicatorDelay: TimeInterval = 0.5
     private var loadingIndicatorTask: Task<Void, Never>?
     private var readyForDisplayObservation: AnyCancellable?
     private var itemStatusObservation: AnyCancellable?
 
-    /// 最初のコマを描くのを待っている。音声は映像を描かないので待たない。
+    /// 最初のフレームの描画を待っている。音声は映像を描かないので待たない。
     private(set) var isWaitingForDisplay = false
     private var hasFailedAudio = false
     /// 読み込み中のインジケーターを回している。
@@ -2705,7 +2705,7 @@ final class PlayerPageController: MediaPageController {
             waitForDisplay()
         }
         setUpPlayer()
-        // サーバーの添付ファイルに再生するURLがなければ、描けるときは来ないので待たない。手元のファイルは、読み込み終えたら再生し始める。
+        // サーバーの添付ファイルに再生するURLがなければ、描けるときは来ないので待たない。ローカルファイルは、読み込み終えたら再生し始める。
         if case .server = item.source, playerController.player == nil {
             playbackDidFail()
         }
@@ -2726,10 +2726,10 @@ final class PlayerPageController: MediaPageController {
         applyDynamicRange()
     }
 
-    /// 画像と同じく、ビューアの設定の明るさの幅で動画を描く。
+    /// 画像と同じく、ビューアの設定のダイナミックレンジで動画を描画する。
     /// `AVPlayerViewController`の`preferredDisplayDynamicRange`だけでは、実機（iPhone 16 Pro、iOS 27）でSDRにしても効かなかったため、中の`AVPlayerLayer`にも直接指定する。
     /// `preferredDisplayDynamicRange`が自動のままだと、`AVPlayerViewController`は画面に出るときにレイヤーを`high`に書き戻すため、こちらにも同じ値を指定して自動をやめさせる。
-    /// レイヤーは再生の準備が進んでから作られ、こちらの並べ直しが呼ばれないこともあるので、再生の状態が変わったときにも指定し直す。
+    /// レイヤーは再生の準備が進んでから作られ、こちらの再レイアウトが呼ばれないこともあるので、再生の状態が変わったときにも指定し直す。
     private func applyDynamicRange() {
         let range = traitCollection.imageDynamicRange
         let displayRange = AVDisplayDynamicRange(range)
@@ -2802,7 +2802,7 @@ final class PlayerPageController: MediaPageController {
         loadStatusView.setState(state, animated: true)
     }
 
-    /// 動画の操作の部品を出している間は、中央の再生のボタンと重なるので、読み込み中や失敗の表示を隠す。
+    /// 動画の操作コントロールを出している間は、中央の再生ボタンと重なるので、読み込み中や失敗の表示を隠す。
     private func updateLoadStatusVisibility(animated: Bool) {
         let alpha: CGFloat = controls != nil && !isChromeHidden && !isEditingDescription ? 0 : 1
         guard animated else {
@@ -2814,7 +2814,7 @@ final class PlayerPageController: MediaPageController {
         }
     }
 
-    /// 投稿の添付ファイルはURLから、投稿欄で選んだメディアは手元のファイルから再生する。手元のファイルを読み込み終える前なら、読み込み終えたときに作る。
+    /// 投稿の添付ファイルはURLから、投稿欄で選んだメディアはローカルファイルから再生する。ローカルファイルを読み込み終える前なら、読み込み終えたときに作る。
     override func itemDidChange() {
         if playerController.player == nil {
             setUpPlayer()
@@ -2915,7 +2915,7 @@ final class PlayerPageController: MediaPageController {
         }
     }
 
-    /// 再生の状態と位置を、操作の部品に映す。
+    /// 再生の状態と位置を、操作コントロールに反映する。
     private func observe(_ player: AVPlayer, playing playerItem: AVPlayerItem) {
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 10), queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -2990,7 +2990,7 @@ final class PlayerPageController: MediaPageController {
         }
     }
 
-    /// VoiceOverを入れたら、隠していた部品を出し、自動で隠すのをやめる。切ったら、再生中なら数え直す。
+    /// VoiceOverを入れたら、隠していたコントロールを出し、自動非表示をやめる。切ったら、再生中なら数え直す。
     private func voiceOverStatusDidChange() {
         if UIAccessibility.isVoiceOverRunning {
             onRequestChromeHidden?(false)
@@ -3014,7 +3014,7 @@ final class PlayerPageController: MediaPageController {
         MediaAudioSession.shared.set(nil, for: self)
     }
 
-    /// 再生している位置を部品に映す。`elapsed`を渡したら、プレイヤーの位置の代わりにそれを出す。シークしてから位置が届くまでの間に使う。
+    /// 再生している位置をコントロールに反映する。`elapsed`を渡したら、プレイヤーの位置の代わりにそれを出す。シークしてから位置が届くまでの間に使う。
     private func updateControls() {
         guard let controls, let player = playerController.player else { return }
         let current = player.currentItem
@@ -3049,7 +3049,7 @@ final class PlayerPageController: MediaPageController {
         player.play()
     }
 
-    /// 部品に出す再生位置。シークしている間は、まだ移動前の位置を返すプレイヤーではなく、行き先を出す。
+    /// コントロールに出す再生位置。シークしている間は、まだ移動前の位置を返すプレイヤーではなく、目標位置を出す。
     private var displayedElapsed: Double? {
         pendingSeek ?? playerController.player?.currentItem?.currentTime().seconds
     }
@@ -3083,9 +3083,9 @@ final class PlayerPageController: MediaPageController {
         }
     }
 
-    /// シークし終えるまでは、部品に行き先を出し続ける。シークを始めた直後のプレイヤーは移動前の位置を返し、
-    /// 0.1秒ごとの再生位置の更新がシークバーを一度元へ戻してから行き先へ飛ばしていたため。
-    /// 次のシークで取り消された古いシークの完了は無視する。シークバーを離したときは同じ秒数のシークが続けて出るため、秒数ではなく番号で見分ける。
+    /// シークし終えるまでは、コントロールに目標位置を出し続ける。シークを始めた直後のプレイヤーは移動前の位置を返し、
+    /// 0.1秒ごとの再生位置の更新がシークバーを一度元へ戻してから目標位置へ飛ばしていたため。
+    /// 次のシークで取り消された古いシークの完了は無視する。シークバーを離したときは同じ秒数のシークが続けて発行されるため、秒数ではなく世代番号で見分ける。
     private func seek(_ player: AVPlayer, to seconds: Double) {
         pendingSeek = seconds
         seekGeneration += 1
@@ -3130,7 +3130,7 @@ final class PlayerPageController: MediaPageController {
         return [UIMenu(title: MediaViewerTexts.playbackSpeed, options: .displayInline, children: actions)]
     }
 
-    /// 再生している間、最後に触れてから`controlsHideDelay`秒たったら、ビューアに隠すよう頼む。このページでまだ隠していなければ、すぐ頼む。
+    /// 再生している間、最後に触れてから`controlsHideDelay`秒たったら、ビューアに非表示を要求する。このページでまだ隠していなければ、すぐ要求する。
     private func scheduleAutoHide() {
         hideTask?.cancel()
         guard let controls,
@@ -3148,8 +3148,8 @@ final class PlayerPageController: MediaPageController {
         }
     }
 
-    /// 操作の部品を自動で隠すか。再生していて、部品を出していて、シークバーを動かしたりメニューを開いたりしていないときだけ隠す。
-    /// VoiceOverが動いている間は隠さない。画面に出ていない部品は読み上げの対象から外れるため、探している途中で消えると、出し直すところからやり直しになる。
+    /// 操作コントロールを自動で隠すか。再生していて、コントロールを出していて、シークバーを動かしたりメニューを開いたりしていないときだけ隠す。
+    /// VoiceOverが動いている間は隠さない。画面に出ていないコントロールは読み上げの対象から外れるため、探している途中で消えると、出し直すところからやり直しになる。
     static func hidesAutomatically(isPlaying: Bool, isShown: Bool, isInteracting: Bool, isVoiceOverRunning: Bool) -> Bool {
         isPlaying && isShown && !isInteracting && !isVoiceOverRunning
     }
@@ -3162,7 +3162,7 @@ final class PlayerPageController: MediaPageController {
         updateControlsVisibility(animated: animated)
     }
 
-    /// 動かしている間やメニューを開いている間に隠す時間が来ていても、ビューアはその頼みを捨てるため、終えたところから数え直す。
+    /// 動かしている間やメニューを開いている間に隠す時間が来ていても、ビューアはその要求を無視するため、終えたところから数え直す。
     override func interactionDidEnd() {
         scheduleAutoHide()
     }
@@ -3174,7 +3174,7 @@ final class PlayerPageController: MediaPageController {
         }
     }
 
-    /// ボタンと説明を隠している間と、代替テキストを書いている間は、操作の部品も隠す。書いている間は、部品が入力欄やキーボードと重なるため。
+    /// ボタンと説明を隠している間と、代替テキストを書いている間は、操作コントロールも隠す。書いている間は、コントロールが入力欄やキーボードと重なるため。
     private func updateControlsVisibility(animated: Bool) {
         controls?.setControlsHidden(isChromeHidden || isEditingDescription, animated: animated)
         updateLoadStatusVisibility(animated: animated)
@@ -3184,7 +3184,7 @@ final class PlayerPageController: MediaPageController {
     override var bottomCoveredHeight: CGFloat {
         didSet {
             // ボタンと説明を隠したときや、代替テキストを書き始めたときは、説明の高さが0になる。
-            // 部品を薄くしている途中でシークバーが下へ動かないよう、部品を隠している間は位置を変えない。
+            // コントロールをフェードアウトしている途中でシークバーが下へ動かないよう、コントロールを隠している間は位置を変えない。
             if !isChromeHidden && !isEditingDescription {
                 controls?.coveredBottom = bottomCoveredHeight
             }
@@ -3259,9 +3259,9 @@ final class PlayerPageController: MediaPageController {
         playerController.player?.actionAtItemEnd = looping ? .none : .pause
     }
 
-    /// 左右をダブルタップしたら10秒戻る・進み、その側に短く知らせる。真ん中では何もしない。
-    /// 隠している操作の部品は出さない。映像だけを見ているときに、一時停止のボタンなどが映像に重なって出ないようにするため。
-    /// 部品を出しているときは出したままにし、隠すまでの時間を数え直す。
+    /// 左右をダブルタップしたら10秒戻る・進み、その側に短く表示する。真ん中では何もしない。
+    /// 隠している操作コントロールは出さない。映像だけを見ているときに、一時停止のボタンなどが映像に重なって出ないようにするため。
+    /// コントロールを出しているときは出したままにし、隠すまでの時間を数え直す。
     @objc private func doubleTapped(_ recognizer: UITapGestureRecognizer) {
         guard let seconds = Self.skipSeconds(forDoubleTapAt: recognizer.location(in: view).x, width: view.bounds.width) else { return }
         skip(by: seconds)
@@ -3308,12 +3308,12 @@ final class PlayerPageController: MediaPageController {
         MPNowPlayingInfoCenter.default().playbackState = isPlaying ? .playing : .paused
     }
 
-    /// 最後まで再生したとき、再生の途中で読めなくなったとき、ページを離れたときに、Now Playingを離す。途中で止めただけなら、再生し直せるよう掴んだままにする。
-    /// 標準の再生画面は、情報を出し始めるときにアプリをNow Playingの持ち主になれると届け出るが、更新をやめても取り下げない。
-    /// Macでは、届け出たままだと、止めたと伝えても、ほかのアプリが再生していてもNow Playingがこのアプリのままになる（macOS 27.0.1で確かめた）。
-    /// 公開の手段では`endReceivingRemoteControlEvents()`で取り下げられる。これは`beginReceivingRemoteControlEvents()`の回数が1から0に戻ったときにだけ取り下げるため、組にして呼ぶ。
-    /// 届け出と`playbackState`はアプリで1つなので、Macで2つのビューアのウィンドウが同時に再生しているときは、片方が離すと、もう片方もNow Playingから外れる。
-    /// 複数のウィンドウで同時に再生する使い方は想定せず、ページの間で持ち主を調停しない。
+    /// 最後まで再生したとき、再生の途中で読めなくなったとき、ページを離れたときに、Now Playingを解放する。途中で止めただけなら、再生し直せるよう保持したままにする。
+    /// 標準の再生画面は、情報を出し始めるときにアプリをNow Playingの所有者になれると登録するが、更新をやめても取り下げない。
+    /// Macでは、登録したままだと、止めたと伝えても、ほかのアプリが再生していてもNow Playingがこのアプリのままになる（macOS 27.0.1で確認）。
+    /// 公開APIでは`endReceivingRemoteControlEvents()`で取り下げられる。これは`beginReceivingRemoteControlEvents()`の回数が1から0に戻ったときにだけ取り下げるため、対にして呼ぶ。
+    /// 登録と`playbackState`はアプリで1つなので、Macで2つのビューアのウィンドウが同時に再生しているときは、片方が解放すると、もう片方もNow Playingから外れる。
+    /// 複数のウィンドウで同時に再生する使い方は想定せず、ページ間で所有者を調停しない。
     private func releaseNowPlaying() {
         guard holdsNowPlaying else { return }
         holdsNowPlaying = false
@@ -3336,7 +3336,7 @@ final class PlayerPageController: MediaPageController {
 }
 
 extension PlayerPageController: UIGestureRecognizerDelegate {
-    /// 操作の部品の上のタッチは、部品に任せ、動画のタップや長押しにしない。
+    /// 操作コントロールの上のタッチは、コントロールに任せ、動画のタップや長押しにしない。
     /// 「ブラウザで開く」のタッチも、ボタンに任せる。
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         if loadStatusView.isButtonTouch(touch) { return false }
@@ -3359,7 +3359,7 @@ extension PlayerPageController: UIScrollViewDelegate {
 /// 自分のサーバーがダウンロードできなかった添付ファイル（種類が`unknown`）は、開いたときに読める先を問い合わせる（docs/unfetched-media.md）。
 final class UnsupportedPageController: MediaPageController {
     private let statusView = MediaStatusView()
-    /// タイムラインのタイルと同じblurhashの地。開閉の複製の行き先にする。大きさが分からないので、タイルと同じ比で描く。
+    /// タイムラインのタイルと同じblurhashの背景。開閉の複製の行き先にする。大きさが分からないので、タイルと同じアスペクト比で描く。
     private let placeholderView = UIImageView()
     private let store: MediaImageStore<UIImage>
     private let resolver: UnfetchedMediaResolver?
@@ -3396,7 +3396,7 @@ final class UnsupportedPageController: MediaPageController {
         return MediaViewerFit.frame(contentSize: content, in: view.bounds.size, avoiding: edges)
     }
 
-    /// blurhashがなければ透明な画像を渡す。渡さないと開閉の複製はページのスナップショットを描き、その縁の半透明な行で、開く途中の下地に細い線が出る。
+    /// blurhashがなければ透明な画像を渡す。渡さないと開閉の複製はページのスナップショットを描き、その縁の半透明な行で、開く途中の背景との境界に細い線が出る。
     override var transitionImage: UIImage? { placeholderView.image ?? Self.clearImage }
 
     private static let clearImage: UIImage = {

@@ -1,32 +1,32 @@
 import Foundation
 import os
 
-/// ブックマークやお気に入りのタイムラインの読み込みを受け持ち、結果をタイムラインの画面（`TimelineDisplay`）へ命令として伝える。決まりはdocs/tabs.mdの「ブックマークとお気に入り」にある。
+/// ブックマークやお気に入りのタイムラインの読み込みを担当し、結果をタイムライン画面（`TimelineDisplay`）へ通知する。仕様はdocs/tabs.mdの「ブックマークとお気に入り」にある。
 ///
-/// ストリームがないため購読せず、タブで開くたびと、開いたままアプリに戻ったときに、最新のページを読んで先頭に足す。
+/// ストリームがないため購読せず、タブを開くたび、および開いた状態でフォアグラウンドに復帰したときに最新ページを読み込んで先頭に追加する。
 @MainActor
 public final class SavedStatusesModel {
     /// 1回に読む件数。APIの上限が40件。
     private static let pageSize = 40
 
     public let kind: SavedStatusesKind
-    /// 結果を伝えるタイムラインの画面。
+    /// 結果を通知するタイムライン画面。
     public weak var display: (any TimelineDisplay)?
-    /// このタイムラインで当てるサーバーのフィルター。公式のWebクライアントと同じく、ホームの文脈のフィルターを当て、「隠す」に一致した投稿も隠さずに警告で折りたたむ。自分で残した投稿だから。
+    /// このタイムラインに適用するサーバーのフィルター。公式Webクライアントと同様にホーム文脈のフィルターを適用し、「隠す」に一致した投稿も隠さず警告付きで折りたたむ（ユーザー自身が保存した投稿であるため）。
     public let filtering: StatusFiltering
     private let store: SavedStatusesStore
     private let logger = SciaLog.logger(category: "timeline")
-    /// このタイムラインが始めた処理の持ち主。セッションの持ち主の子で、セッションを閉じたときにも閉じる。
+    /// このタイムラインで開始したタスクのスコープ。セッションの`TaskScope`の子であり、セッション終了時にも閉じる。
     private let tasks: TaskScope
     private var isStopped: Bool { tasks.isClosed }
-    /// 走り終えていない処理の数。止めたあとに何も起きないことを、テストが確かめるのに使う。
+    /// 実行中のタスク数。停止後に処理が走らないことをテストで確認するために使う。
     public var runningTaskCount: Int { tasks.runningCount }
-    /// タイムライン全体の状態。失敗したままなら、電波の回復やpull to refreshでやり直す。
+    /// タイムライン全体の状態。失敗状態のままなら、通信回復やpull to refreshで再試行する。
     public private(set) var contentState = TimelineContentState.loaded
-    /// 末尾の読み込みの状態。失敗したままなら、電波の回復でやり直す。
+    /// 末尾の読み込み状態。失敗状態のままなら、通信回復で再試行する。
     public private(set) var footerState = TimelineFooterState.idle
     private var hasStarted = false
-    /// タブで開いて見せている。見せ始めたら最新のページを読み、見せなくなったら外した行を消す。
+    /// タブを開いて表示中かどうか。表示開始時に最新ページを読み込み、非表示になったときに解除済みの行を削除する。
     private var isShown = false
 
     public init(kind: SavedStatusesKind, client: MastodonClient, tasks: TaskScope) {
@@ -45,13 +45,13 @@ public final class SavedStatusesModel {
 
     private var name: String { kind.name }
 
-    /// まだ始めていなければ始める。開くまで読まない。開いたことのないタイムラインのために、起動のたびに通信しないため。
+    /// 未開始であれば開始する。開くまで読み込まない（開いたことのないタイムラインのために起動時毎回通信するのを防ぐため）。
     public func startIfNeeded() {
         guard !hasStarted else { return }
         start(purpose: .action)
     }
 
-    /// - Parameter purpose: 使う人が開いたり再試行を選択したりしたときは`.action`。電波の回復などでやり直すときは`.display`。レート制限で止められている間は送らない。
+    /// - Parameter purpose: ユーザーが画面を開いたときや再試行を選択したときは`.action`。通信回復などで再試行するときは`.display`（レート制限中の一時停止時は送信しない）。
     @discardableResult
     private func start(purpose: RequestPurpose) -> Task<Void, Never>? {
         guard !isStopped else { return nil }
@@ -72,16 +72,16 @@ public final class SavedStatusesModel {
     }
 
     #if DEBUG
-    /// 始めているタイムラインだけ再読み込みする。障害を起こすデバッグURLで、開いたことのないタイムラインまで読み始めないようにする。
+    /// 開始済みのタイムラインのみ再読み込みする。障害テスト用のデバッグURLで、未表示のタイムラインまで読み込み始めないようにする。
     public func reloadIfStarted() {
         guard hasStarted else { return }
         start(purpose: .action)
     }
     #endif
 
-    /// タブで見せ始めたか、見せなくなったかを伝える。
-    /// 見せ始めたら、ほかの端末やwebで付けた分を拾うため、最新のページを読む。
-    /// 見せなくなったら、外したまま残した行のうち、外すのをサーバーが受け付けたものを消す。見ていないときに消すので、動かさない。
+    /// タブの表示・非表示を通知する。
+    /// 表示開始時は、他端末やWebで追加された分を取り込むため最新ページを読み込む。
+    /// 非表示になったときは、解除済みだが表示上残していた行のうち、サーバー側で受理されたものを削除する（非表示中の削除なのでアニメーションは付けない）。
     public func setShown(_ shown: Bool) {
         guard shown != isShown else { return }
         isShown = shown
@@ -93,7 +93,7 @@ public final class SavedStatusesModel {
         }
     }
 
-    /// バックグラウンドから戻ったときに呼ぶ。開いたままなら、離れていた間に付けた分を拾う。
+    /// フォアグラウンドに復帰したときに呼ぶ。表示中のままなら、離れていた間に追加された分を取得する。
     public func enterForeground() {
         guard !isStopped else { return }
         retryFailedLoads()
@@ -102,7 +102,7 @@ public final class SavedStatusesModel {
         }
     }
 
-    /// 電波が戻ったときや、レート制限が明けたときに呼ぶ。失敗したままの読み込みをすぐやり直す。
+    /// 通信が回復したときやレート制限が解除されたときに呼ぶ。失敗状態の読み込みを即座に再試行する。
     public func recover() {
         guard !isStopped else { return }
         retryFailedLoads()
@@ -116,7 +116,7 @@ public final class SavedStatusesModel {
         }
     }
 
-    /// 読み込みを打ち切り、以後の結果を捨てる。セッションを閉じたときは、呼ばなくても持ち主が閉じて止まる。
+    /// 読み込みを中断し、以後の結果を破棄する。セッション終了時は、これを呼ばなくても親の`TaskScope`が閉じることで停止する。
     public func stop() {
         tasks.close()
     }
@@ -139,8 +139,8 @@ public final class SavedStatusesModel {
         display?.setFooterState(state)
     }
 
-    /// タイムラインをpull to refreshしたときに、最新のページを読んで、一番上の投稿より後に付けた分を上に足す。
-    /// 最初の読み込みに失敗したままなら、それをやり直す。
+    /// タイムラインをpull to refreshしたときに、最新ページを読み込んで先頭の投稿より新しく追加された分を上に挿入する。
+    /// 初回読み込みが失敗状態のままなら再試行する。
     public func refresh() async {
         guard !isStopped, hasStarted else { return }
         logger.info("\(self.name, privacy: .public) refresh")
@@ -148,14 +148,14 @@ public final class SavedStatusesModel {
             await start(purpose: .action)?.value
             return
         }
-        // タブを開いたときなどの読み込みの最中なら、ストアは重ねて読まないため、終わってから読む。
+        // タブ表示時等の読み込みが実行中であれば、ストアは重複読み込みを行わないため、完了後に読み込む。
         await tasks.waitForRunning()
         await refreshNewest(purpose: .action)?.value
     }
 
-    /// 失敗の表示の再試行が選択されたときに呼ぶ。
+    /// エラー表示の再試行が選択されたときに呼ぶ。
     public func retry() {
-        // 読み込みの最中なら、その結果を待つ。ストアは重ねて読まないので、ここで読み込み中の表示にすると、戻すものがなくなる。
+        // 読み込み実行中ならその結果を待つ。ストアは重複読み込みしないため、ここで読み込み中表示にすると状態を戻せなくなる。
         guard !store.isLoading else { return }
         if store.isEmpty {
             start(purpose: .action)
@@ -164,7 +164,7 @@ public final class SavedStatusesModel {
         }
     }
 
-    /// 末尾が近づいたときに呼ぶ（どこまで近づいたらかは`TimelineLoadTrigger.isApproachingEnd(displaying:count:)`）。古い投稿を自動で読む。
+    /// 末尾に近づいたときに呼ぶ（しきい値は`TimelineLoadTrigger.isApproachingEnd(displaying:count:)`）。古い投稿を自動で読み込む。
     public func approachEnd() {
         loadOlder(purpose: .display)
     }
@@ -185,9 +185,9 @@ public final class SavedStatusesModel {
         }
     }
 
-    /// 最新のページを読み、手元より新しい分を先頭に足す。失敗しても、タイムラインはそのまま見せ、次に開いたときに再読み込みする。
+    /// 最新ページを読み込み、ローカルより新しい分を先頭に追加する。失敗しても現在のタイムライン表示は維持し、次回表示時に再読み込みする。
     @discardableResult
-    /// - Parameter purpose: pull to refreshしたときは`.action`。タブを見せ始めたときやアプリに戻ったときは`.display`。
+    /// - Parameter purpose: pull to refresh時は`.action`。タブ表示開始時やアプリ復帰時は`.display`。
     private func refreshNewest(purpose: RequestPurpose) -> Task<Void, Never>? {
         guard !isStopped, store.isLoaded, !store.isLoading else { return nil }
         return run(purpose) { model in
@@ -202,8 +202,8 @@ public final class SavedStatusesModel {
         }
     }
 
-    /// 選択したギャップを1ページ分読む。選択した位置の側に続く行を基準にして、その位置を保つ。
-    /// 間は上からしか読めないため、選択した位置で変えるのは、位置を保つ行だけにする。
+    /// 選択したギャップを1ページ分読み込む。選択した方向に隣接する行をアンカーにしてスクロール位置を保つ。
+    /// このエンドポイントの仕様上、ギャップ間は上からしか読み込めないため、方向に応じて変えるのは位置維持用のアンカー行のみとする。
     public func selectGap(_ id: String, from direction: TimelineStore.GapDirection) {
         guard !isStopped, !store.loadingGapIDs.contains(id), let index = store.entries.firstIndex(where: { $0.id == .gap(id) }) else { return }
         let neighborIndex = direction == .fromOlder ? store.entries.index(after: index) : store.entries.index(before: index)
@@ -228,8 +228,8 @@ public final class SavedStatusesModel {
         display?.setGapStates(loading: store.loadingGapIDs, failures: store.gapFailures)
     }
 
-    /// アプリの中で付け外しした操作を、サーバーが受け付けたときに呼ぶ。付けた投稿は先頭に入れる。
-    /// 外した投稿は、見ている間は付け直せるよう残し、見ていなければすぐ消す。ほかのタブで外した行を、次に開いたときに残さないため。
+    /// アプリ内で行った登録・解除の操作がサーバーに受理されたときに呼ぶ。登録した投稿は先頭に追加する。
+    /// 解除した投稿は、画面表示中ならやり直せるよう残し、非表示なら即座に削除する（他タブで解除した行を次回表示時に残さないため）。
     public func statusDidSettle(_ action: StatusInteractions.Action, _ status: Status) {
         guard !isStopped, action == kind.action else { return }
         if kind.isSaved(status.displayed) {
@@ -244,14 +244,14 @@ public final class SavedStatusesModel {
         }
     }
 
-    /// 投稿の中身を変える。ブックマークやお気に入りを外しても行は残し、外すのをサーバーが受け付けてタイムラインから離れたときに消す。
+    /// 投稿内容を更新する。ブックマークやお気に入りを解除しても行は残し、サーバーで解除が受理された状態でタイムラインを離れたときに削除する。
     public func updateStatus(_ id: Status.ID, _ transform: (Status) -> Status) {
         guard !isStopped, store.updateStatus(id, transform) else { return }
         showEntries(cause: .background)
     }
 
-    /// `quotingID`の投稿による引用が取り消された。その投稿を引用した投稿のタイムラインから、使う人の操作の結果なので、閉じる動きで除く。
-    /// まだ読んでいない投稿でも記録しておき、取り消す前に読み始めたページが遅れて届いても出さない。取り消しは戻せないので、ブックマークのように行を残さない。
+    /// `quotingID`の投稿による引用が取り消されたときに呼ぶ。引用一覧のタイムラインから、ユーザー操作の結果として閉じるアニメーション付きで除外する。
+    /// 未読み込みの投稿であってもIDを記録しておき、取り消し前に開始したページ取得が遅れて届いても表示しない。取り消しは元に戻せないため、ブックマークのように行を残さない。
     public func quoteWasRevoked(by quotingID: Status.ID) {
         guard !isStopped, case .quotes = kind else { return }
         guard store.removeStatus(quotingID) else { return }
@@ -259,13 +259,13 @@ public final class SavedStatusesModel {
         showEntries(cause: .userAction)
     }
 
-    /// 削除した投稿を除く。使う人の操作の結果なので、閉じる動きで消す。
+    /// 削除された投稿を除外する。ユーザー操作による結果なので、閉じるアニメーション付きで削除する。
     public func removeStatus(_ id: Status.ID) {
         guard !isStopped, store.removeStatus(id) else { return }
         showEntries(cause: .userAction)
     }
 
-    /// ミュートかブロックした相手の投稿を除き、あとから読んでも足さない。使う人の操作の結果なので、閉じる動きで消す。
+    /// ミュートまたはブロックした相手の投稿を除外し、以後読み込んでも追加しない。ユーザー操作による結果なので、閉じるアニメーション付きで削除する。
     public func setAccount(_ id: String, excluded: Bool) {
         guard !isStopped else { return }
         guard excluded else {
@@ -276,11 +276,11 @@ public final class SavedStatusesModel {
         showEntries(cause: .userAction)
     }
 
-    /// 並びを再描画する。フッターの文は、行がないときとあるときで変わるため、一緒に再描画する。
+    /// 一覧を再描画する。フッターの文言は行の有無で変わるため、あわせて更新する。
     ///
-    /// 先頭に足したときは、最上部にいても新着のように追従せず、表示領域の上端にかかっている行の位置を保つ。
-    /// 付けた投稿や、ほかの端末で付けた投稿は、読んでいる行を動かしてまで見せるものではないため。
-    /// - Parameter cause: 並びを変える原因。使う人の操作の結果なら、消える行を閉じる動きで消す。
+    /// 先頭に追加した際は、最上部にいても新着時のように自動追従せず、表示領域の上端にかかっている行の位置を保つ
+    /// （自身が保存した投稿や他端末で保存した投稿は、閲覧中の行をずらしてまで見せるものではないため）。
+    /// - Parameter cause: 変更の原因。ユーザー操作による結果なら、削除行を閉じるアニメーション付きで消す。
     private func showEntries(cause: TimelineChangeCause) {
         showGapStates()
         if cause.animatesRemoval {
@@ -292,7 +292,7 @@ public final class SavedStatusesModel {
     }
 
     private func handle(_ error: any Error, during operation: String, show: (ErrorPresentation) -> Void) {
-        // 止めた後に届いた結果や、止めたことによる取り消しは、もう画面に関係しない。
+        // 停止後に届いた結果や停止に伴うキャンセルは、すでに画面に無関係なため無視する。
         guard !isStopped, !(error is CancellationError), (error as? URLError)?.code != .cancelled else { return }
         logger.error("\(self.name, privacy: .public) \(operation, privacy: .public) failed: \(SciaLog.describe(error), privacy: .public)")
         show(ErrorPresentation(error))
@@ -300,7 +300,7 @@ public final class SavedStatusesModel {
 }
 
 extension SavedStatusesModel: SessionList {
-    /// `session`の部品で作り、`session`と`session.statuses`に登録する。401は`session`へ流し、電波の回復などのやり直しと、トークンが無効と分かったときに止めるのを`session`から受け取る。
+    /// `session`の構成要素から初期化し、`session`と`session.statuses`に登録する。401は`session`へ通知し、通信回復時の再試行やトークン無効時の停止を`session`から受け取る。
     public convenience init(kind: SavedStatusesKind, session: AccountSession) {
         self.init(kind: kind, client: session.client, tasks: session.tasks.child())
         session.register(self)

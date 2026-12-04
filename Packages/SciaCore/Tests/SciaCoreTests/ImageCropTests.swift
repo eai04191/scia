@@ -10,38 +10,38 @@ import UniformTypeIdentifiers
 struct ImageCropTests {
     private let size = PixelSize(width: 200, height: 100)
 
-    /// 回さなければ、割合をそのまま画素にする。
+    /// 回転しなければ、割合をそのままピクセル座標に変換する。
     @Test func mapsRectWithoutRotation() {
         let crop = ImageCrop(quarterTurns: 0, rect: CGRect(x: 0.25, y: 0.5, width: 0.5, height: 0.5))
         #expect(crop.sourceRect(in: size) == CGRect(x: 50, y: 50, width: 100, height: 50))
         #expect(crop.outputSize(of: size) == PixelSize(width: 100, height: 50))
     }
 
-    /// 時計回りに1回回すと、回したあとの左上は元の左下になる。回したあとの上半分は、元の左半分。
+    /// 時計回りに90度回転すると、回転後の左上は元の左下になる。回転後の上半分は、元の左半分。
     @Test func mapsRectAfterQuarterTurn() {
         let crop = ImageCrop(quarterTurns: 1, rect: CGRect(x: 0, y: 0, width: 1, height: 0.5))
         #expect(crop.rotatedSize(of: size) == PixelSize(width: 100, height: 200))
         #expect(crop.sourceRect(in: size) == CGRect(x: 0, y: 0, width: 100, height: 100))
-        // 回したあとの左上の4分の1は、元の左下の4分の1。
+        // 回転後の左上の4分の1は、元の左下の4分の1。
         let corner = ImageCrop(quarterTurns: 1, rect: CGRect(x: 0, y: 0, width: 0.5, height: 0.5))
         #expect(corner.sourceRect(in: size) == CGRect(x: 0, y: 50, width: 100, height: 50))
         #expect(corner.outputSize(of: size) == PixelSize(width: 50, height: 100))
     }
 
-    /// 2回回すと、回したあとの左上は元の右下になる。
+    /// 180度回転すると、回転後の左上は元の右下になる。
     @Test func mapsRectAfterHalfTurn() {
         let crop = ImageCrop(quarterTurns: 2, rect: CGRect(x: 0, y: 0, width: 0.25, height: 0.5))
         #expect(crop.sourceRect(in: size) == CGRect(x: 150, y: 50, width: 50, height: 50))
     }
 
-    /// 3回（反時計回りに1回）回すと、回したあとの左上は元の右上になる。
+    /// 270度（反時計回りに90度）回転すると、回転後の左上は元の右上になる。
     @Test func mapsRectAfterThreeQuarterTurns() {
         let crop = ImageCrop(quarterTurns: 3, rect: CGRect(x: 0, y: 0, width: 0.5, height: 0.5))
         #expect(crop.sourceRect(in: size) == CGRect(x: 100, y: 0, width: 100, height: 50))
         #expect(crop.outputSize(of: size) == PixelSize(width: 50, height: 100))
     }
 
-    /// 回す回数は0から3に、範囲は画像の中に収める。画像の外しか指していなければ全体を残す。
+    /// 回転回数は0〜3に正規化し、範囲は画像内に収める。画像の外しか指していなければ全体を残す。
     @Test func normalizesTurnsAndClampsRect() {
         #expect(ImageCrop(quarterTurns: -1, rect: ImageCrop.unitRect).quarterTurns == 3)
         #expect(ImageCrop(quarterTurns: 5, rect: ImageCrop.unitRect).quarterTurns == 1)
@@ -49,14 +49,14 @@ struct ImageCropTests {
         #expect(ImageCrop(quarterTurns: 0, rect: CGRect(x: 2, y: 2, width: 1, height: 1)).rect == ImageCrop.unitRect)
     }
 
-    /// 画素に揃えて全体なら、切り抜かないのと同じ。回したら違う。
+    /// ピクセル単位で全体と同じなら、切り抜きなしとみなす。回転していれば別とみなす。
     @Test func identityIsJudgedInPixels() {
         #expect(ImageCrop(quarterTurns: 0, rect: CGRect(x: 0.001, y: 0, width: 0.998, height: 1)).isIdentity(in: size))
         #expect(!ImageCrop(quarterTurns: 0, rect: CGRect(x: 0.01, y: 0, width: 0.99, height: 1)).isIdentity(in: size))
         #expect(!ImageCrop(quarterTurns: 2, rect: ImageCrop.unitRect).isIdentity(in: size))
     }
 
-    /// 割合が丸めの誤差でずれても、同じ画素なら同じ範囲とする。nilは全体を残すのと同じ。
+    /// 割合が丸め誤差でずれても、同じピクセル範囲なら同一とみなす。nilは全体を残すのと同じ。
     @Test func comparesCropsInPixels() {
         let half = ImageCrop(quarterTurns: 0, rect: CGRect(x: 0, y: 0, width: 0.5, height: 1))
         let nearlyHalf = ImageCrop(quarterTurns: 0, rect: CGRect(x: 0.000_001, y: 0, width: 0.499_998, height: 0.999_999))
@@ -77,7 +77,7 @@ struct ImageCropTests {
 struct CropBoxTests {
     private let bounds = CGRect(x: 0, y: 0, width: 300, height: 200)
 
-    /// 縦横比を決めると、範囲に収まる一番大きい枠を中央に置く。
+    /// アスペクト比を指定すると、範囲に収まる最大の枠を中央に配置する。
     @Test func fitsAspectRatioInBounds() {
         #expect(CropBox.fit(aspectRatio: 1, in: bounds) == CGRect(x: 50, y: 0, width: 200, height: 200))
         #expect(CropBox.fit(aspectRatio: 3, in: bounds) == CGRect(x: 0, y: 50, width: 300, height: 100))
@@ -100,7 +100,7 @@ struct CropBoxTests {
         // 右には200しか余裕がないので、幅200（高さ100）で止まる。
         let limited = CropBox.resize(box, handle: .bottomRight, by: CGVector(dx: 1000, dy: 1000), within: bounds, minimumSide: 40, aspectRatio: 2)
         #expect(limited == CGRect(x: 100, y: 50, width: 200, height: 100))
-        // 縮めても、短い辺が最小の長さを下回らない。
+        // 縮小しても、短い辺が最小の長さを下回らない。
         let shrunk = CropBox.resize(box, handle: .topLeft, by: CGVector(dx: 1000, dy: 1000), within: bounds, minimumSide: 40, aspectRatio: 2)
         #expect(shrunk == CGRect(x: 120, y: 60, width: 80, height: 40))
     }
@@ -130,7 +130,7 @@ struct CropRotationPoseTests {
         abs(lhs.x - rhs.x) < 0.001 && abs(lhs.y - rhs.y) < 0.001
     }
 
-    /// 回したあとの枠の角を、回す前の枠の角に重ねる。反時計回りに回すと、前の右上が左上に、前の左上が左下に来るので、それぞれ元の角に戻す。
+    /// 回転後の枠の角を、回転前の枠の角に重ねる。反時計回りに回転すると、前の右上が左上に、前の左上が左下に来るので、それぞれ元の角に戻す。
     @Test func undoingTurnMapsRotatedBoxOntoOriginal() {
         let original = CGRect(x: 20, y: 300, width: 360, height: 200)
         let rotated = CGRect(x: 100, y: 200, width: 200, height: 360)
@@ -225,7 +225,7 @@ struct ImageCropEncodingTests {
         return directory
     }
 
-    /// 切り抜くときは、収まっていても作り直す計画にし、元の容量で上限を超えたことにはしない。
+    /// 切り抜くときは、上限に収まっていても再エンコードする計画にし、元のサイズで上限超過と判定しない。
     @Test func planReencodesWhenCropping() throws {
         let limits = MediaLimits(imageSizeLimit: 1000, imageMatrixLimit: nil, videoSizeLimit: nil, videoMatrixLimit: nil, videoFrameRateLimit: nil)
         let plan = try ImagePlan.make(
@@ -235,7 +235,7 @@ struct ImageCropEncodingTests {
         #expect(plan == ImagePlan(mimeType: "image/png", size: PixelSize(width: 100, height: 100), sizeBySetting: PixelSize(width: 100, height: 100), exceedsSizeLimit: false))
     }
 
-    /// 時計回りに1回回すと、元の左上（赤）が右上に、左下（青）が左上に、右上（緑）が右下に来る。
+    /// 時計回りに90度回転すると、元の左上（赤）が右上に、左下（青）が左上に、右上（緑）が右下に来る。
     @Test func rotatesClockwise() async throws {
         let directory = try makeDirectory()
         let source = directory.appending(path: "source.png")
@@ -250,7 +250,7 @@ struct ImageCropEncodingTests {
         #expect(colors == [[0, 0, 255], [255, 0, 0], [255, 255, 255], [0, 255, 0]])
     }
 
-    /// 切り抜いてから計画の大きさに縮める。右半分を切り抜くと、緑と白だけが残る。
+    /// 切り抜いてから計画のサイズに縮小する。右半分を切り抜くと、緑と白だけが残る。
     @Test func cropsThenScales() async throws {
         let directory = try makeDirectory()
         let source = directory.appending(path: "source.png")
@@ -264,7 +264,7 @@ struct ImageCropEncodingTests {
         #expect(colors == [[0, 255, 0], [0, 255, 0], [255, 255, 255], [255, 255, 255]])
     }
 
-    /// 2回と3回回したときも、画面で見えるとおりの向きになる。
+    /// 180度および270度回転したときも、画面上の見え方どおりの向きになる。
     @Test func rotatesHalfAndThreeQuarterTurns() async throws {
         let directory = try makeDirectory()
         let source = directory.appending(path: "source.png")

@@ -21,7 +21,7 @@ struct InlineItem<Part: LayoutPart>: Equatable, Sendable {
     var gap: CGFloat
 
     /// `child`のインラインの子の並び。インラインの子を持たなければnil。
-    /// - Parameter spacing: 間隔の段の長さ。
+    /// - Parameter spacing: スペーシング段階ごとの長さ。
     init?(_ child: PartLayout<Part>.Child, spacing: (SpacingScale.Level) -> CGFloat) {
         guard case .part(let part) = child.node, !child.inlineChildren.isEmpty else { return nil }
         self.init(part: part, child: child, spacing: spacing)
@@ -55,7 +55,7 @@ struct InlineItem<Part: LayoutPart>: Equatable, Sendable {
 
     /// 自分の文字`own`に、インラインの子を先頭と末尾につないだ文字。子の文字は`piece`で作る。
     /// 自分の文字がなくても、子に中身があればつなぐ。どちらもなければnil。
-    /// 間隔は、あいだに挟む空白の幅を字送り（`kern`）で間隔の長さに合わせて空ける。行の頭に来た間隔は、前の行の末尾に残って見えない。
+    /// 間隔は、あいだに挟む空白の幅を字送り（`kern`）で間隔の長さに合わせて空ける。行の先頭に来た間隔は、前の行の末尾に残って見えない。
     /// 自分の文字が、描くときに先頭に作った自動翻訳のマークの空き（`RichTextRenderer.marksTranslation`）で始まっていれば、先頭の子はその空きのうしろに置く。
     /// 空きはインラインの最初の子として置いたもので、空きのうしろの間隔は空きが持っている。
     func composed(own: NSAttributedString?, piece: (Part) -> NSAttributedString?) -> NSAttributedString? {
@@ -109,7 +109,7 @@ struct InlineItem<Part: LayoutPart>: Equatable, Sendable {
 }
 
 extension EmojiLabel {
-    /// 文字の中の、`part`のビューを重ねる空き（`inlineOverlay`）を描く枠。ラベルの座標で返す。空きがないか、並べた範囲の外ならnil。
+    /// 文字の中の、`part`のビューを重ねる空き（`inlineOverlay`）の描画フレーム。ラベルの座標系で返す。空きがないか、レイアウト範囲の外ならnil。
     func inlineOverlayFrame(of part: String) -> CGRect? {
         guard !isHidden, let attributedText else { return nil }
         var location: Int?
@@ -121,7 +121,7 @@ extension EmojiLabel {
         return location.flatMap(attachmentFrame(at:))
     }
 
-    /// インラインの子のあいだの間隔（`InlineItem.gapMark`の空白）を描く枠。ラベルの座標で、行ごとに返す。見本で、インラインの間隔を帯で示すのに使う。
+    /// インラインの子のあいだの間隔（`InlineItem.gapMark`の空白）の描画フレーム。ラベルの座標系で、行ごとに返す。プレビューで、インラインの間隔をハイライト表示するのに使う。
     func inlineGapFrames() -> [CGRect] {
         guard !isHidden, let attributedText, attributedText.length > 0 else { return [] }
         var ranges: [NSRange] = []
@@ -157,7 +157,7 @@ extension EmojiLabel {
         return frames
     }
 
-    /// ラベルの座標`point`にある文字の、インラインの子の部品の名前（`rawValue`）。間隔の空白とインラインの子の外ではnil。
+    /// ラベルの座標`point`にある文字の、インラインの子のパーツ名（`rawValue`）。間隔の空白とインラインの子の外ではnil。
     func inlineChild(at point: CGPoint) -> String? {
         guard !isHidden, let attributedText, let index = characterIndex(at: point),
               let part = attributedText.attribute(.inlineChild, at: index, effectiveRange: nil) as? String, part != InlineItem<PostLayoutPart>.gapMark else { return nil }
@@ -173,7 +173,7 @@ extension NSAttributedString {
         return marked
     }
 
-    /// インラインの子として入れた本文の範囲。本文の文字の流れに入ったほかの部品は含まない。本文を入れていなければnil。
+    /// インラインの子として入れた本文の範囲。本文の文字の流れに入ったほかのパーツは含まない。本文を入れていなければnil。
     var inlineBodyRange: NSRange? {
         var ranges: [NSRange] = []
         enumerateAttribute(.inlineBody, in: NSRange(location: 0, length: length)) { value, range, _ in
@@ -200,7 +200,7 @@ extension NSAttributedString {
 
 extension EmojiLabel {
     /// 文字を入れる。本文をインラインの子として含む文字は、本文のラベルと同じくTextKit 2で描く。
-    /// 「テキストを選択」で差し替えるテキストビューはTextKit 2で並べ、UILabelの描き方とは日本語の折り返しの位置が違うことがあるため。
+    /// 「テキストを選択」で差し替えるテキストビューはTextKit 2でレイアウトし、UILabelの描画とは日本語の折り返し位置が違うことがあるため。
     func setText(containingInlineBody text: NSAttributedString?) {
         drawsWithTextKit = text?.inlineBodyRange != nil
         attributedText = text
@@ -210,8 +210,8 @@ extension EmojiLabel {
 extension NSAttributedString.Key {
     /// ほかの文字のコンテナのインラインの子にした本文の、本文そのものの文字。本文のインラインの子は含まない。
     static let inlineBody = NSAttributedString.Key("net.mizle.scia.inlineBody")
-    /// 文字の中に空きだけを置き、描く部品が空きに重ねるインラインの子（投稿のコンテキストのアバター）。値は部品の名前（`rawValue`）。
+    /// 文字の中に空きだけを置き、描画側のビューが空きに重ねるインラインの子（投稿のコンテキストのアバター）。値はパーツ名（`rawValue`）。
     static let inlineOverlay = NSAttributedString.Key("net.mizle.scia.inlineOverlay")
-    /// 文字のコンテナの文字につないだ、インラインの子の範囲。値は部品の名前（`rawValue`）。テキストの選択、コピー、共有には入れない。
+    /// 文字のコンテナの文字につないだ、インラインの子の範囲。値はパーツ名（`rawValue`）。テキストの選択、コピー、共有には入れない。
     static let inlineChild = NSAttributedString.Key("net.mizle.scia.inlineChild")
 }

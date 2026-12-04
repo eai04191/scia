@@ -31,7 +31,7 @@ struct MediaDownloadsTests {
         #expect(try Data(contentsOf: original) == data)
     }
 
-    /// 落としたファイルはキャッシュに置き、同じ添付ファイルをまた共有するときは落とし直さない。渡すのは毎回キャッシュのコピー。
+    /// ダウンロードしたファイルはキャッシュに保存し、同じ添付ファイルを再度共有するときは再ダウンロードしない。共有先に渡すのは毎回キャッシュのコピー。
     @Test func reusesCachedFileAndReturnsCopies() async throws {
         let files = MediaFileCache.temporary()
         let count = Mutex(0)
@@ -56,7 +56,7 @@ struct MediaDownloadsTests {
         #expect(await files.contains(url))
     }
 
-    /// ログアウトでキャッシュを消したら、その前に落とし始めたファイルを、落とし終えても置き直さない。
+    /// ログアウトでキャッシュを削除したら、それ以前に開始したダウンロードが完了してもキャッシュに書き戻さない。
     @Test func doesNotStoreDownloadStartedBeforeRemoval() async throws {
         let files = MediaFileCache.temporary()
         let gate = Gate()
@@ -79,7 +79,7 @@ struct MediaDownloadsTests {
         #expect(!FileManager.default.fileExists(atPath: files.sharingDirectory.path()))
     }
 
-    /// キャッシュにあれば落とさないため、進み具合を出さない。落とすときは、始めた時点で0を伝える。
+    /// キャッシュにあればダウンロードしないため、進捗を通知しない。ダウンロードするときは、開始時点で進捗0を通知する。
     @Test func reportsProgressOnlyWhenDownloading() async throws {
         let files = MediaFileCache.temporary()
         let downloads = MediaDownloads(files: files, stagingDirectory: makeStaging()) { url, folder, _ in
@@ -97,7 +97,7 @@ struct MediaDownloadsTests {
         #expect(reported == [0])
     }
 
-    /// 整理で消えた画像を落とし直したときも、拡張子は中身の形式に合わせる。URLの拡張子と中身が違うと、写真に保存できなくなるため。
+    /// キャッシュ整理で消えた画像を再ダウンロードしたときも、拡張子は実際のデータ形式に合わせる。URLの拡張子と中身が異なると、写真ライブラリに保存できなくなるため。
     @Test func namesImageByItsFormat() async throws {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -118,7 +118,7 @@ struct MediaDownloadsTests {
         #expect(file.lastPathComponent == "abc.png")
     }
 
-    /// 落とせなかったものは置かず、次に求められたら落とし直す。
+    /// ダウンロードに失敗したファイルはキャッシュせず、次回リクエスト時に再ダウンロードする。
     @Test func doesNotKeepFailedDownload() async throws {
         let files = MediaFileCache.temporary()
         let downloads = MediaDownloads(files: files, stagingDirectory: makeStaging()) { _, _, _ in throw URLError(.notConnectedToInternet) }
@@ -128,7 +128,7 @@ struct MediaDownloadsTests {
         #expect(await files.contains(url) == false)
     }
 
-    /// 共有先でファイル名として見えるため、URLの名前を残す。拡張子がなければ応答の形式から付ける。
+    /// 共有先でファイル名が表示されるため、URL上のファイル名を維持する。拡張子がなければレスポンスのMIMEタイプから補完する。
     @Test(arguments: [
         ("https://x.example/media/a.mp4", "video/mp4", "a.mp4"),
         ("https://x.example/media/abc", "video/mp4", "abc.mp4"),
@@ -139,7 +139,7 @@ struct MediaDownloadsTests {
         #expect(MediaDownloads.fileName(for: try #require(URL(string: url)), mimeType: mimeType) == expected)
     }
 
-    /// URLの最後の部分はサーバーが決め、`%2F`で区切りを入れられる。区切りや先頭の`.`を残すと、置く場所が落とすフォルダーの外へ出る。
+    /// URLの末尾コンポーネントはサーバー側で決められ、`%2F`でパス区切りを含められる。スラッシュや先頭の`.`を残すと、保存先がダウンロードフォルダの外に出てしまう。
     @Test(arguments: ["https://x.example/media/..%2F..%2Fescaped.png", "https://x.example/media/..", "https://x.example/media/.hidden"])
     func fileNameStaysInsideTheFolder(url: String) throws {
         let name = MediaDownloads.fileName(for: try #require(URL(string: url)), mimeType: "image/png")
@@ -148,8 +148,8 @@ struct MediaDownloadsTests {
         #expect(!name.hasPrefix("."))
     }
 
-    /// サーバーがエラーを返したら、その本文を添付ファイルとして残さず、失敗にする。残すと共有で壊れたファイルを渡し、
-    /// サーバーが直っても落とし直せない。
+    /// サーバーがエラーを返したら、レスポンス本文を添付ファイルとして保存せず失敗にする。保存すると共有時に破損ファイルを渡してしまい、
+    /// サーバー復旧後も再ダウンロードできなくなる。
     @Test func failsOnHTTPErrorWithoutKeepingBody() async throws {
         URLProtocol.registerClass(NotFoundProtocol.self)
         defer { URLProtocol.unregisterClass(NotFoundProtocol.self) }
@@ -157,15 +157,15 @@ struct MediaDownloadsTests {
         let downloads = MediaDownloads(files: files, stagingDirectory: makeStaging())
         let url = try #require(URL(string: "https://\(NotFoundProtocol.host)/media/a.mp4"))
 
-        // 共有と保存は、使う人の操作として送る（本番では`MediaTransfers`が名乗る）。
+        // 共有と保存はユーザー操作（`.action`）としてリクエストする（本番では`MediaTransfers`が指定する）。
         await #expect(throws: HTTPStatusError(statusCode: 404)) {
             try await RequestPurpose.$current.withValue(.action) { try await downloads.fileForSharing(for: url) { _ in } }
         }
         #expect(await files.contains(url) == false)
     }
 
-    /// 一時フォルダーのファイルのURLも落とせる。ダミー投稿の動画はファイルのURLで渡しているため。
-    /// 本番の通信は`file:`を開かないので、デバッグ用の差し込み（`FaultInjectingTransport`）が返す。
+    /// 一時フォルダ内のファイルURLもダウンロードできる。ダミー投稿の動画はファイルURLで渡しているため。
+    /// 本番の通信レイヤーは`file:`スキームを開かないため、デバッグ用のモック（`FaultInjectingTransport`）が返す。
     @Test func downloadsDummyFileURL() async throws {
         let directory = makeStaging()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -181,7 +181,7 @@ struct MediaDownloadsTests {
     }
 }
 
-/// 決まったホストへの通信に、404を返す。
+/// 指定されたホストへの通信に対して404を返す。
 private final class NotFoundProtocol: URLProtocol {
     static let host = "media-downloads-tests.invalid"
 

@@ -2,9 +2,9 @@ import Foundation
 import os
 import SciaCore
 
-/// 「別のアカウントで」のハッシュタグのメニューで、ほかのアカウントのフォロー、ミュート、プロフィールでの紹介を読んで変える。決まりはdocs/other-accounts.mdにある。
-/// 状態は今のアカウントと同じく、そのアカウントのハッシュタグを保持してメニューを組み、開くたびに再読み込みする。
-/// 今のアカウントのハッシュタグやタブ、投稿欄の補完、プロフィールは変えない。失敗は、このセッションのログインし直しの案内につなげずに知らせる。
+/// 「別のアカウントで」のハッシュタグメニュー用に、別アカウントでのフォロー、ミュート、プロフィールでの紹介状態の取得と変更を行う。仕様はdocs/other-accounts.mdにある。
+/// 現在のアカウントと同様に、対象アカウントのハッシュタグ状態をキャッシュしてメニューを構成し、開くたびに再読み込みする。
+/// 現在のアカウントのハッシュタグ・タブ・投稿欄の補完・プロフィールには影響を与えない。失敗時は現在セッションの再ログインバナーにつなげず、エラーとして通知する。
 @MainActor
 final class OtherAccountHashtags {
     private let client: MastodonClient
@@ -15,14 +15,14 @@ final class OtherAccountHashtags {
     private let filters: ServerFilterCache
     private let logger = SciaLog.logger(category: "otherAccountHashtags")
 
-    /// 済んだことと失敗を伝えるコールバック。文言の初めに、どのアカウントで行ったかは入れていない。
+    /// 完了と失敗を通知するコールバック。文言の先頭には対象アカウント情報を含めない。
     /// 状態はウィンドウをまたいで共有するが、結果は操作したウィンドウに出すので、操作ごとに渡す。
     struct Report {
         var done: @MainActor (String) -> Void
         var failure: @MainActor (String, any Error) -> Void
     }
 
-    /// - Parameter tasks: 送る処理を始める、そのアカウントの持ち主。ログアウトで、キャッシュの通信と一緒に止める。
+    /// - Parameter tasks: リクエストを実行する対象アカウントのタスクスコープ。ログアウト時にキャッシュの通信と一緒にキャンセルされる。
     init(client: MastodonClient, tasks: TaskScope, now: @escaping () -> Date = AppDependencies.now) {
         self.client = client
         self.tasks = tasks
@@ -40,7 +40,7 @@ final class OtherAccountHashtags {
         }
     }
 
-    /// 済んだことと失敗を`report`に知らせる操作。
+    /// 完了と失敗を`report`へ通知するアクション群を返す。
     func actions(report: Report) -> HashtagMenuActions {
         let followed = followed
         let featured = featured
@@ -49,7 +49,7 @@ final class OtherAccountHashtags {
         return HashtagMenuActions(
             mute: HashtagMuteActions(
                 known: { name in filters.value.map { HashtagMute.find(name, in: $0, now: now()) != nil } },
-                // まだ読めていなければ、開いたメニューがこの再読み込みを待つので、操作として送る。
+                // 未取得の場合は開いたメニューがこの再読み込み完了を待つため、`.action`として送信する。
                 refresh: { filters.refresh(purpose: .action) },
                 load: { name in HashtagMute.find(name, in: try await filters.latest(), now: now()) != nil },
                 mute: { [weak self] name, duration in self?.mute(name, duration: duration, report: report) },
@@ -90,7 +90,7 @@ final class OtherAccountHashtags {
         }
     }
 
-    /// 外すIDは、外すときに再読み込みしたハッシュタグで決める。今のアカウントで外すときと同じく、別の端末で足し直したタグを古いIDで消さないため。
+    /// 解除対象のIDは解除時に再読み込みした結果から特定する。現在のアカウントと同様、別端末で再追加されたタグを古いIDで誤削除しないため。
     private func unfeature(_ name: String, report: Report) {
         let featured = featured
         send(key: "feature:\(name)", done: HashtagChangeTexts.unfeatured(name), failure: HashtagChangeTexts.featureFailure, reloading: featured, report: report) { client in
@@ -107,7 +107,7 @@ final class OtherAccountHashtags {
         }
     }
 
-    /// 解く条件は、解除するときにフィルターを再読み込みして決める。今のアカウントで解除するときと同じく、ほかで足した条件まで消さないため。
+    /// 解除対象のフィルター条件は解除時に再読み込みして特定する。現在のアカウントと同様、他所で追加された条件まで消さないため。
     private func unmute(_ name: String, report: Report) {
         let filters = filters
         let now = now
@@ -119,8 +119,8 @@ final class OtherAccountHashtags {
         }
     }
 
-    /// 送り終える前にメニューを開き直して選択しても、同じ要求を重ねて送らない。済んでも失敗しても、キャッシュしているハッシュタグを再読み込みする。
-    /// 失敗しても、応答が届かなかっただけで変わっていることがあるため。
+    /// 送信完了前にメニューを開き直して再選択されても、同じリクエストを重複送信しない。成功・失敗にかかわらずキャッシュしているハッシュタグを再読み込みする。
+    /// 失敗した場合でも、レスポンスが届かなかっただけでサーバー側では変更が反映されていることがあるため。
     private func send<Value>(key: String, done: String, failure: String, reloading cache: LatestValueCache<Value>, report: Report, _ operation: @escaping @MainActor (MastodonClient) async throws -> Void) {
         let client = client
         tasks.run(key: key, .skippingWhileRunning, .action) { [weak self] in

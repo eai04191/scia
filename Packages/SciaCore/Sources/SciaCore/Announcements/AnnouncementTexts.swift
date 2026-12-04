@@ -3,7 +3,7 @@ public enum AnnouncementTexts {
     public static let title = "サーバーのお知らせ"
     /// 読めなかったお知らせの行。
     public static let unreadable = "読めなかったお知らせ"
-    /// 読み込みの失敗の見出し。お知らせのリストの上の行と、1件もないときの表示に使う。
+    /// 読み込み失敗時の見出し。お知らせリストの上の行と、1件もないときの表示に使う。
     public static let loadFailure = "お知らせを読み込めませんでした"
     public static let retry = "再試行"
     public static let empty = "お知らせはありません"

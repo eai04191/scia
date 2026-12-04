@@ -33,43 +33,43 @@ struct RichTextRenderer: Sendable {
     var lineSpacing: CGFloat
     /// 引用とリストの1段あたりのインデント（pt）。初期化で渡さなければ、設定の「引用とリストのインデント」の割合を`font`の大きさに掛けた長さ。
     var indentPerLevel: CGFloat
-    /// 引用の段落の頭に引く縦線の太さ。0なら引かない。
+    /// 引用の段落の先頭に引く縦線の太さ。0なら引かない。
     var quoteBarWidth: CGFloat
-    /// カスタム絵文字の高さの、Unicodeの絵文字を文字の大きさのまま描いたときの絵の高さ（`EmojiFont.glyphHeight`）に対する割合。
+    /// カスタム絵文字の高さの、Unicodeの絵文字をフォントサイズのまま描いたときのグリフの高さ（`EmojiFont.glyphHeight`）に対する割合。
     var emojiScale: CGFloat
-    /// Unicodeの絵文字の絵の高さの、文字の大きさのまま描いたときの絵の高さに対する割合。カスタム絵文字と同じ割合なら、同じ高さに描く。
+    /// Unicodeの絵文字のグリフの高さの、フォントサイズのまま描いたときのグリフの高さに対する割合。カスタム絵文字と同じ割合なら、同じ高さに描く。
     var unicodeEmojiScale: CGFloat
     /// 本文が絵文字だけのときに、絵文字を大きく描く決まり。nilなら絵文字だけでも大きくしない。
     var emojiOnly: EmojiOnlyEnlargement?
     /// カスタム絵文字を描く。描かなければ、画像も読まず、ショートコードの文字も出さない。
     var showsCustomEmojis: Bool
     private(set) var emojiImages: EmojiImageSource
-    /// カスタム絵文字の2つの画像のどちらで描くか。描いた文字列を出すラベルが絵文字を動かすなら元の画像、動かさないなら動かない版（docs/animated-custom-emoji.mdの「コマの読み方」）。
+    /// カスタム絵文字の2つの画像のどちらで描くか。描いた文字列を出すラベルが絵文字を動かすなら元の画像、動かさないなら静止画版（docs/animated-custom-emoji.mdの「コマの読み方」）。
     /// 描く場所ごとに渡さず、設定から読む。設定がオンでも絵文字を動かさないラベルに出す文字列だけ、初期化で`animatesEmojis`にfalseを渡す。
     let emojiChoice: EmojiImageChoice
     /// 動かさない絵文字に、動かさないマーカーを付けるか。テキストの設定で描くとき（`init(font:textColor:settings:text:...)`）だけ付ける。
     var marksStillEmojis = false
-    /// カスタム絵文字ごとの描き方（docs/animated-custom-emoji.mdの「絵文字ごとの描き方」）。描く場所ごとに渡さず、設定から読む。
-    /// 絵文字ごとの描き方を効かせない場所（絵文字ピッカーなど）は、描き手を使わずに絵文字を描く。
+    /// カスタム絵文字ごとの表示設定（docs/animated-custom-emoji.mdの「絵文字ごとの描き方」）。描く場所ごとに渡さず、設定から読む。
+    /// 絵文字ごとの表示設定を効かせない場所（絵文字ピッカーなど）は、レンダラーを使わずに絵文字を描く。
     let emojiDisplays: CustomEmojiDisplays
-    /// 文字列に付ける言語。付けないと、漢字とかなの書体が端末の言語の設定で決まり、英語の設定では日本語も中国語の書体で描かれる。
+    /// 文字列に付ける言語。付けないと、漢字とかなのフォントが端末の言語の設定で決まり、英語の設定では日本語も中国語のフォントで描かれる。
     var language: TextLanguages
     /// 訳文の中に残した原文の部分（`RichText.Style.original`）に付ける言語。nilなら`language`を付ける。
     var originalLanguage: TextLanguages?
     /// 先頭に、自動翻訳のマークの空きを足す。訳文か、訳文を待っている原文で使う。決まりはdocs/auto-translation.mdの「見せ方」にある。
     var marksTranslation = false
-    /// 自動翻訳のマークの大きさの、文字の大きさに対する倍率。
+    /// 自動翻訳のマークの大きさの、フォントサイズに対する倍率。
     var translationMarkScale: CGFloat = 1
     /// 自動翻訳のマークと文字のあいだ。nilなら空白を1つ置く。投稿の本文では、レイアウトのインラインの間隔にする（docs/text-container.mdの「インラインの子」）。
     var translationMarkGap: CGFloat?
-    /// Unicodeの絵文字を描く絵。描く場所ごとに渡さず、設定から読む。
+    /// Unicodeの絵文字のスタイル。描く場所ごとに渡さず、設定から読む。
     var emojiStyle: EmojiStyle
     /// カスタム絵文字を描く画面の、1ptあたりのピクセル数。読む画像の高さを決めるのに使う。
     /// 文字列は描くビューより先に組むので、ビューのtraitではなく、組むときのtraitから読む。iPhoneの画面は1つなので、どのビューでも同じ値になる。
     var displayScale: CGFloat
 
-    /// - Parameter settings: 描くウィンドウに開いたアカウントの設定。リンクの下線とカスタム絵文字ごとの描き方を、ここから決める。
-    /// 外観の項目（絵文字の字形、カスタム絵文字を動かすか）は、使い手が自分の読む型から読んで渡す（docs/appearance.mdの「設定の画面の作り方」）。
+    /// - Parameter settings: 描くウィンドウに開いたアカウントの設定。リンクの下線とカスタム絵文字ごとの表示設定を、ここから決める。
+    /// 外観の項目（絵文字の字形、カスタム絵文字を動かすか）は、呼び出し側が対応する型から読み取って渡す（docs/appearance.mdの「設定の画面の作り方」）。
     /// 引用のインデントと縦線は、渡さなければ項目の既定の値にする。本文のほかの文字は、本文の値を借りないため。
     @MainActor
     init(
@@ -114,7 +114,7 @@ struct RichTextRenderer: Sendable {
         self.displayScale = displayScale
     }
 
-    /// テキストの、読んだ書体と絵文字（`TextAppearance`）で描く。決まりはdocs/appearance.mdの「テキスト」にある。
+    /// テキストの、設定されたフォントと絵文字（`TextAppearance`）で描く。決まりはdocs/appearance.mdの「テキスト」にある。
     /// - Parameter language: 文字に付ける言語。nilなら、テキストの漢字の字形と`textLanguage`から決める。
     @MainActor
     init(
@@ -156,7 +156,7 @@ struct RichTextRenderer: Sendable {
         case loading
         case failed
 
-        /// 同じURLの画像なら、描き方が同じになるものを等しいとする。ストアはURLごとに一番高く読んだ1枚だけを持つので、ほかの画面が大きいサイズで再読み込みすると画像が替わるが、
+        /// 同じURLの画像なら、描画結果が同じになるものを等しいとする。ストアはURLごとに一番高く読んだ1枚だけを持つので、ほかの画面が大きいサイズで再読み込みすると画像が替わるが、
         /// 前の画像が描く高さに足りていれば（`EmojiImageStore.upscaleTolerance`まで）、どちらで描いても見え方は変わらない。替わるたびに作り直すと、
         /// すでに絵文字を描けている本文を、見え方の変わらないまま作り直すため。
         static func == (lhs: Self, rhs: Self) -> Bool {
@@ -169,7 +169,7 @@ struct RichTextRenderer: Sendable {
         }
     }
 
-    /// `urls`の画像を今のストアからコピーし、メインスレッドの外で描ける描き手を返す。コピーした状態は`emojiState(of:pixelHeight:)`で比べられる。
+    /// `urls`の画像を今のストアからコピーし、メインスレッドの外で描けるレンダラーを返す。コピーした状態は`emojiState(of:pixelHeight:)`で比べられる。
     /// ストアはURLごとに画像を1枚だけ持つので、高さごとにはコピーしない。大きく描く絵文字の再読み込みは、メインスレッドで状態を比べるときに始まる。
     @MainActor
     func withEmojiSnapshot(of urls: some Sequence<URL>) -> RichTextRenderer {
@@ -190,7 +190,7 @@ struct RichTextRenderer: Sendable {
 
     /// `url`の画像を`pixelHeight`の高さで描くときの状態。ストアから求めるときは、読み込んでいなければ読み込みを始め、
     /// 持っている画像より高く描くなら、その高さで再読み込みを始める（読み終えるまでは持っている画像を返す）。コピーしたものでは高さを見ない。
-    /// ストアはメインスレッドで作った描き手だけが持ち、メインスレッドの外ではコピーしたものだけを使う（`withEmojiSnapshot`）。
+    /// ストアはメインスレッドで作ったレンダラーだけが持ち、メインスレッドの外ではコピーしたものだけを使う（`withEmojiSnapshot`）。
     nonisolated func emojiState(of url: URL, pixelHeight: Int) -> EmojiImageState {
         switch emojiImages {
         case .store(let store):
@@ -203,7 +203,7 @@ struct RichTextRenderer: Sendable {
         }
     }
 
-    /// 描き方が同じか。カスタム絵文字の画像の求め先は比べない。
+    /// 描画スタイルが同じか。カスタム絵文字の画像の求め先は比べない。
     func hasSameStyle(as other: RichTextRenderer) -> Bool {
         font == other.font && textColor == other.textColor && secondaryColor == other.secondaryColor && linkColor == other.linkColor
             && underlinesLinks == other.underlinesLinks && paragraphSpacing == other.paragraphSpacing && lineSpacing == other.lineSpacing
@@ -219,11 +219,11 @@ struct RichTextRenderer: Sendable {
         return Self.reservingTranslationMark(in: body, font: font, scale: translationMarkScale, gap: translationMarkGap)
     }
 
-    /// `text`の先頭に、自動翻訳のマークの空きと空白を足す。空きは文字の大きさにし、カスタム絵文字と同じ高さに置く。マークは、描く部品が空きに重ねる。
+    /// `text`の先頭に、自動翻訳のマークの空きと空白を足す。空きはフォントサイズに合わせ、カスタム絵文字と同じ高さに置く。マークは、描画側のビューが空きに重ねる。
     /// 待つ間にパルスさせるため、文字の中の画像にしない。文字のない`text`には足さない。
     /// 先頭の文字からは、行の形を決める属性だけを引き継ぐ。リンクや絵文字の属性を引き継ぐと、マークがその一部として扱われる。
     /// 引用の段落の縦線は行の先頭の文字の属性で決まるので、その属性は引き継ぐ。
-    /// - Parameter font: 大きさの基準にする文字の書体。nilなら先頭の文字の書体。先頭がコードのように別の書体でも、本文の文字の大きさで置くために渡す。
+    /// - Parameter font: 大きさの基準にする文字のフォント。nilなら先頭の文字のフォント。先頭がコードのように別のフォントでも、本文のフォントサイズで置くために渡す。
     /// - Parameter gap: マークと文字のあいだ。nilなら空白を1つ置く。
     static func reservingTranslationMark(in text: NSAttributedString, font: UIFont? = nil, scale: CGFloat = 1, gap: CGFloat? = nil) -> NSAttributedString {
         guard text.length > 0 else { return text }
@@ -248,7 +248,7 @@ struct RichTextRenderer: Sendable {
         return result
     }
 
-    /// インラインの子として置く、自動翻訳のマークの空き。大きさは`font`の文字の大きさに`scale`を掛け、カスタム絵文字と同じ高さに置く。マークは、描く部品が空きに重ねる。
+    /// インラインの子として置く、自動翻訳のマークの空き。大きさは`font`のフォントサイズに`scale`を掛け、カスタム絵文字と同じ高さに置く。マークは、描画側のビューが空きに重ねる。
     static func translationMarkPiece(font: UIFont, scale: CGFloat) -> NSAttributedString {
         let side = EmojiFont.glyphHeight(of: font) * scale
         let attachment = LineFittingAttachment()
@@ -289,7 +289,7 @@ struct RichTextRenderer: Sendable {
         return result
     }
 
-    /// 段落のインラインを並べる。「表示しない」にした絵文字の前が空白か段落の頭なら、後ろの空白を1つ詰める。前後の空白が2つ並んで残らないようにするため。
+    /// 段落のインラインを並べる。「表示しない」にした絵文字の前が空白か段落の先頭なら、後ろの空白を1つ詰める。前後の空白が2つ並んで残らないようにするため。
     private func appendInlines(of block: RichText.Block, to result: NSMutableAttributedString, blockStart: Int) {
         var dropsLeadingSpace = false
         for inline in block.inlines {
@@ -328,9 +328,9 @@ struct RichTextRenderer: Sendable {
         return result
     }
 
-    /// 編集履歴の、前の版との違いを重ねた本文。足した部分は緑の地、消した部分は赤の地で描く。
-    /// 色だけに頼らないよう、消した部分には取り消し線も引く。
-    /// 地と取り消し線は絵文字の画像の下に描かれ、背景まで塗った不透明な絵文字では隠れるため、足したり消したりした絵文字は、画像そのものの描き方を変える。
+    /// 編集履歴の、前のバージョンとの違いを重ねた本文。追加された部分は緑の背景、削除された部分は赤の背景で描く。
+    /// 色だけに頼らないよう、削除された部分には取り消し線も引く。
+    /// 背景と取り消し線は絵文字の画像の下に描かれ、背景まで塗った不透明な絵文字では隠れるため、追加または削除された絵文字は、画像そのものの描画方法を変える。
     /// 文字を変えずに段落を分けた編集は、ほかに見分ける手がかりがないため、分けた位置に足した改行の記号を置く。
     func render(_ diff: RichTextDiff) -> NSAttributedString {
         let result = NSMutableAttributedString()
@@ -370,10 +370,10 @@ struct RichTextRenderer: Sendable {
         return result
     }
 
-    /// 足した部分の地の色。
+    /// 追加された部分の背景色。
     private static let insertedTint = UIColor.systemGreen.withAlphaComponent(0.25)
 
-    /// 差分の変わり方ごとに、文字に重ねる属性。
+    /// 差分の変更種別ごとに、文字に適用する属性。
     static func attributes(for change: DiffChange) -> [NSAttributedString.Key: Any] {
         switch change {
         case .unchanged:
@@ -388,9 +388,9 @@ struct RichTextRenderer: Sendable {
         }
     }
 
-    /// 足したり消したりした絵文字の画像に、変わり方に合わせて描き方を変える。
-    /// 消した絵文字は薄く描いて、下の赤い地と取り消し線を透かし、動かさない。今の版にない絵文字なので、動かす意味がないため。
-    /// 足した絵文字は、地と同じ緑を画像に重ねる。動かすときは、動く層の上にも同じ緑を重ねる（`emojiTint`）。
+    /// 追加・削除された絵文字の画像について、変更種別に合わせて描画方法を変える。
+    /// 削除された絵文字は薄く描いて、下の赤い背景と取り消し線を透かし、動かさない。現在のバージョンにない絵文字なので、動かす意味がないため。
+    /// 追加された絵文字は、背景と同じ緑を画像に重ねる。動かすときは、アニメーションレイヤーの上にも同じ緑を重ねる（`emojiTint`）。
     private static func markChangedEmoji(in string: NSMutableAttributedString, change: DiffChange) {
         let whole = NSRange(location: 0, length: string.length)
         switch change {
@@ -529,9 +529,9 @@ struct RichTextRenderer: Sendable {
         }
         let string = NSMutableAttributedString(attachment: attachment)
         string.addAttributes(attributes(style: [], block: block), range: NSRange(location: 0, length: string.length))
-        // アニメーションする絵文字を、描く部品が動かせるよう、どの絵文字かを残す。
+        // アニメーションする絵文字を、描画側のラベルが動かせるよう、どの絵文字かを残す。
         string.addAttribute(.customEmoji, value: emoji, range: NSRange(location: 0, length: string.length))
-        // 動かす部品が、絵文字ごとに選んだ速さで動かし、動かさない絵文字には層を重ねないよう、速さを残す。0なら動かさない。
+        // アニメーションするラベルが、絵文字ごとに選んだ速さで動かし、動かさない絵文字にはレイヤーを重ねないよう、速さを残す。0なら動かさない。
         if let rate = display.playbackRate {
             if rate != 1 { string.addAttribute(.emojiPlaybackRate, value: rate, range: NSRange(location: 0, length: string.length)) }
         } else {
@@ -550,7 +550,7 @@ struct RichTextRenderer: Sendable {
         text.replacingOccurrences(of: "\n", with: "\u{2028}")
     }
 
-    /// カスタム絵文字の中心の、ベースラインからの高さ（文字の大きさに対する割合）。em枠の中心。
+    /// カスタム絵文字の中心の、ベースラインからの高さ（フォントサイズに対する割合）。em枠の中心。
     static let emojiCenterHeight = (GlyphMetrics.emBoxAscent - GlyphMetrics.emBoxDescent) / 2
 
     /// 読み込み中のカスタム絵文字の場所を空けておく、透明な画像。ラベルが、画像が届いて入れ替わったことを見分けるのにも使う。
@@ -571,7 +571,7 @@ struct RichTextRenderer: Sendable {
         return attributes
     }
 
-    /// 文字列から言語を外し、ウィンドウに付けた言語で描かせる。twemojiの書体に続けた、言語ごとの代わりの書体のリストも外す。
+    /// 文字列から言語を外し、ウィンドウに付けた言語で描かせる。twemojiのフォントに続けた、言語ごとの代替フォントのリストも外す。
     static func removeLanguage(from string: NSMutableAttributedString) {
         let range = NSRange(location: 0, length: string.length)
         string.removeAttribute(.languageIdentifier, range: range)
@@ -600,7 +600,7 @@ struct RichTextRenderer: Sendable {
         if style.contains(.italic), let italic = descriptor.withSymbolicTraits(descriptor.symbolicTraits.union(.traitItalic)) {
             descriptor = italic
         }
-        // 太字の部分は、9段の並びで本文の太さの2つ後ろの太さで描く（docs/appearance.mdの「文字の太さ」）。`traitBold`では、Regular以外の本文で太くならないため。
+        // 太字の部分は、9段階のウェイトの並びで本文の太さの2つ後ろの太さで描く（docs/appearance.mdの「文字の太さ」）。`traitBold`では、Regular以外の本文で太くならないため。
         if style.contains(.bold) {
             descriptor = descriptor.withWeight(TextWeight(font: font).emphasized)
         }
@@ -613,7 +613,7 @@ struct RichTextRenderer: Sendable {
         scaleUnicodeEmojis(in: result, range: range)
         var range = range
         // 文字列の最初の文字が、下げて描く絵文字だと、ラベルはその絵文字のずらした位置を最初のベースラインとして報告し、
-        // 1行目の上端も絵文字のずらす前の位置から決めるため、本文が上の部品に重なり、絵文字の上が欠ける。
+        // 1行目の上端も絵文字のずらす前の位置から決めるため、本文が上の要素に重なり、絵文字の上が欠ける。
         // 2文字目より後ろや、2行目より後ろの行の先頭ではずれないため、最初の文字だけ、ずらさない幅のない文字を前に置く。
         if range.location == 0, range.length > 0, result.attribute(.scaledUnicodeEmoji, at: 0, effectiveRange: nil) != nil {
             var attributes = attributes(style: [], block: block)
@@ -686,17 +686,17 @@ struct RichTextRenderer: Sendable {
     /// 下げて描く絵文字の前に置く、幅のない文字。コピーするときは取り除く。
     static let leadingEmojiGuard = "\u{200B}"
 
-    /// Unicodeの絵文字を、絵の高さが`unicodeEmojiScale`の割合になる大きさにし、カスタム絵文字と同じく、中心を字面の中心に揃える。
-    /// 書体の大きさを割合どおりに変えるだけだと、Appleの絵文字は小さい文字ほど大きめに描くため、1.0から1.1に上げても大きくならず、
+    /// Unicodeの絵文字を、グリフの高さが`unicodeEmojiScale`の割合になる大きさにし、カスタム絵文字と同じく、中心を字面の中心に揃える。
+    /// フォントサイズを割合どおりに変えるだけだと、Appleの絵文字は小さい文字ほど大きめに描くため、1.0から1.1に上げても大きくならず、
     /// 大きくしたときにカスタム絵文字より小さくなる。
-    /// 大きさを変えたことを示す属性には、変える前の書体を入れる。絵文字だけの段落でも、余白を文字の書体から測るため。
+    /// 大きさを変えたことを示す属性には、変える前のフォントを入れる。絵文字だけの段落でも、余白を文字のフォントから測るため。
     private func scaleUnicodeEmojis(in string: NSMutableAttributedString, range: NSRange) {
         Self.scaleUnicodeEmojis(in: string, range: range, scale: unicodeEmojiScale)
     }
 
-    /// `RichTextRenderer`で描かない文字列の、Unicodeの絵文字を`scale`の割合の大きさにする。描き方は`scaleUnicodeEmojis(in:range:)`と同じ。
+    /// `RichTextRenderer`で描かない文字列の、Unicodeの絵文字を`scale`の割合の大きさにする。描画方法は`scaleUnicodeEmojis(in:range:)`と同じ。
     /// `RichText`で描かない文字（リンクカード、フィルターの名前など）に、テキストの漢字の字形と絵文字の字形を当てる。
-    /// 絵文字の倍率を当てる前に呼ぶ。倍率は、当てた書体の大きさを変えるため。
+    /// 絵文字の倍率を当てる前に呼ぶ。倍率は、当てたフォントのサイズを変えるため。
     @MainActor
     static func apply(_ text: TextAppearance, to string: NSMutableAttributedString) {
         let range = NSRange(location: 0, length: string.length)
@@ -723,18 +723,18 @@ struct RichTextRenderer: Sendable {
             let emojiFont = font.withSize(EmojiFont.pointSize(of: font, drawingGlyphsOfHeight: EmojiFont.glyphHeight(of: font) * unicodeEmojiScale))
             string.addAttributes([
                 .font: emojiFont,
-                // 書体の字面ではなく描く絵の中心を揃える。絵文字の書体は、絵の上に余白を持つため。
+                // フォントの字面ではなく描画グリフの中心を揃える。絵文字フォントは、グリフの上に余白を持つため。
                 .baselineOffset: Self.emojiCenterHeight * font.pointSize - EmojiFont.glyphBounds(of: emojiFont).midY,
                 .scaledUnicodeEmoji: font,
-                // TextKit 2で描くラベルでは、文字の書体の場所取りに置き換えて重ねて描き、行を絵の枠の高さにする。
+                // TextKit 2で描くラベルでは、文字のフォントのプレースホルダーに置き換えて重ねて描き、行をグリフのフレームの高さにする。
                 .overlaidGlyphs: font,
             ], range: cluster)
         }
     }
 
-    /// 書記素クラスタが、絵文字の絵で描かれるか。文字の形で描く指定（U+FE0E）の付いた文字と、キーキャップにならない数字や「#」「*」は除く。
-    /// 「❤」や「☺」のように、既定では文字で描く指定の文字も、`font`の書体が持っていなければ、絵文字の書体で描かれるので絵文字とみなす。
-    /// 「©」のように`font`の書体が持つ文字は、文字のまま描かれるので除く。
+    /// 書記素クラスタが、絵文字グリフとして描かれるか。テキスト表現の指定（U+FE0E）の付いた文字と、キーキャップにならない数字や「#」「*」は除く。
+    /// 「❤」や「☺」のように、既定では文字で描く指定の文字も、`font`のフォントが持っていなければ、絵文字フォントで描かれるので絵文字とみなす。
+    /// 「©」のように`font`のフォントが持つ文字は、文字のまま描かれるので除く。
     static func isUnicodeEmoji(_ cluster: String, in font: UIFont) -> Bool {
         let scalars = cluster.unicodeScalars
         guard let first = scalars.first, first.properties.isEmoji, !scalars.contains("\u{FE0E}") else { return false }
@@ -756,11 +756,11 @@ struct RichTextRenderer: Sendable {
             above = max(above, bounds.maxY)
             below = max(below, -bounds.minY)
         }
-        // 書体の大きさが違う絵文字が隣り合っても1つずつ測るよう、どの属性が変わってもランを分ける。
+        // フォントサイズが違う絵文字が隣り合っても1つずつ測るよう、どの属性が変わってもランを分ける。
         text.enumerateAttributes(in: range) { attributes, run, _ in
             guard attributes[.scaledUnicodeEmoji] != nil, let font = attributes[.font] as? UIFont else { return }
             let offset = attributes[.baselineOffset] as? CGFloat ?? 0
-            // 書体のascenderとdescenderではなく、描く絵の枠で測る。書体は絵の上に余白を持つため。
+            // フォントのascenderとdescenderではなく、描画グリフのバウンディングボックスで測る。フォントはグリフの上に余白を持つため。
             // キャッシュする量が絵文字の種類で収まるよう、ランごとではなく絵文字1つずつ測る。
             let string = text.string as NSString
             var location = run.location
@@ -781,7 +781,7 @@ struct RichTextRenderer: Sendable {
         return fitting.placedBounds(lineWidth: width, paragraphStyle: text.attribute(.paragraphStyle, at: location, effectiveRange: nil) as? NSParagraphStyle)
     }
 
-    /// 範囲の文字の書体。大きさを変えたUnicodeの絵文字は、大きさを変える前の書体にする。`fromEnd`なら最後の文字の書体。
+    /// 範囲の文字のフォント。大きさを変えたUnicodeの絵文字は、大きさを変える前のフォントにする。`fromEnd`なら最後の文字のフォント。
     static func textFont(in text: NSAttributedString, range: NSRange, fromEnd: Bool = false) -> UIFont? {
         guard range.length > 0 else { return nil }
         let attributes = text.attributes(at: fromEnd ? NSMaxRange(range) - 1 : range.location, effectiveRange: nil)
@@ -837,15 +837,15 @@ extension NSAttributedString.Key {
     static let translationMark = NSAttributedString.Key("net.mizle.scia.translationMark")
     /// 画像を埋め込んだカスタム絵文字（`CustomEmoji`）。`LinkLabel`が、アニメーションする絵文字を動かすのに読む。
     static let customEmoji = NSAttributedString.Key("net.mizle.scia.customEmoji")
-    /// カスタム絵文字のコマを送る速さの、元の速さに対する割合（`Double`）。付いていなければ元の速さ、0なら動かさない。
+    /// カスタム絵文字のフレームを送る速さの、元の速さに対する割合（`Double`）。付いていなければ元の速さ、0なら動かさない。
     static let emojiPlaybackRate = NSAttributedString.Key("net.mizle.scia.emojiPlaybackRate")
-    /// カスタム絵文字を動かすときに、動く層の上に重ねる色（`UIColor`）。編集履歴で足した絵文字を示すのに使う。
+    /// カスタム絵文字を動かすときに、アニメーションレイヤーの上に重ねる色（`UIColor`）。編集履歴で足した絵文字を示すのに使う。
     static let emojiTint = NSAttributedString.Key("net.mizle.scia.emojiTint")
     /// 表示する文字と違う文字をコピーに渡すリンクの、その文字（`RichText.CopiedLinkText`）。サーバーが縮めて見せるURLを、「テキストを選択」で元の文字に戻して出すのに使う。
     static let copiedLinkText = NSAttributedString.Key("net.mizle.scia.copiedLinkText")
     /// 下げて描く絵文字の前に置いた、幅のない文字（`RichTextRenderer.leadingEmojiGuard`）。
     static let leadingEmojiGuard = NSAttributedString.Key("net.mizle.scia.leadingEmojiGuard")
-    /// 大きさを変えたUnicodeの絵文字の、大きさを変える前の書体（`UIFont`）。行の高さと、本文の上下の余白を測るときに、文字の書体と見分けるのに使う。
+    /// 大きさを変えたUnicodeの絵文字の、大きさを変える前のフォント（`UIFont`）。行の高さと、本文の上下の余白を測るときに、文字のフォントと見分けるのに使う。
     static let scaledUnicodeEmoji = NSAttributedString.Key("net.mizle.scia.scaledUnicodeEmoji")
     /// 絵文字だけの本文（`RichText.emojiOnlyCount`）。プレビューで、絵文字だけの本文の項目を示すのに使う。
     static let emojiOnlyBody = NSAttributedString.Key("net.mizle.scia.emojiOnlyBody")

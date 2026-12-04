@@ -1,8 +1,8 @@
 import Foundation
 
-/// 「操作の状況」の画面の文言。
+/// 「操作の状況」画面の文言。
 public enum OperationStatusTexts {
-    /// 画面の題。アカウントのメニューの、この画面を開く項目の名前にも使う。
+    /// 画面のタイトル。アカウントメニューの、この画面を開く項目の名前にも使う。
     public static let title = "操作の状況"
     public static let done = "完了"
     public static let empty = "操作なし"
@@ -18,32 +18,32 @@ public enum OperationStatusTexts {
         "直近の\(limit.formatted())件が表示されます。"
     }
 
-    /// 失敗の行をスワイプして消すボタン。
+    /// 失敗の行をスワイプして削除するボタン。
     public static let delete = "削除"
-    /// 最近の失敗の見出しに添える、すべて消すボタン。
+    /// 最近の失敗の見出しに添える、すべて消去するボタン。
     public static let clearFailures = "消去"
 
-    /// 進行中の操作を止めるボタンの読み上げ。
+    /// 進行中の操作を中止するボタンの読み上げ。
     public static let stop = "中止"
-    /// 投稿のある失敗の行のヒント。
+    /// 投稿に紐付く失敗の行のヒント。
     public static let openStatusHint = "投稿を開きます。"
 }
 
-/// チップの列と、失敗の理由の部品の文言。
+/// チップの列と、失敗理由を表示するコンポーネントの文言。
 public enum NoticeTexts {
-    /// チップに添える、ほかに出ている数。
+    /// チップに添える、ほかに表示されている件数。
     public static func additionalCount(_ count: Int) -> String {
         "+\(count)件"
     }
 
-    /// ほかに出ている数を添えたチップの読み上げ。
+    /// ほかの件数を添えたチップの読み上げ。
     public static func accessibilityLabel(title: String, additionalCount: Int) -> String {
         "\(title)、ほかに\(additionalCount)件"
     }
 
-    /// チップを閉じる、VoiceOverの操作。
+    /// チップを閉じるVoiceOverアクション。
     public static let close = "閉じる"
-    /// チップの列の高さを測るための2行の文。表示しない。
+    /// チップの列の高さを計測するための2行のサンプル文字列。表示しない。
     public static let sizingSample = "あ\nあ"
 
     /// ログアウトされたアカウントにログインし直すボタン。
@@ -56,7 +56,7 @@ public enum NoticeTexts {
 
 /// ステータスバーの通知の文言。
 public enum StatusBarTickerTexts {
-    /// 選択すると通知のタブを開くことのヒント。
+    /// 選択すると通知タブを開くことを示すヒント。
     public static let openHint = "通知タブを開きます。"
 }
 

@@ -14,11 +14,11 @@ final class InlineComposeControllerTests {
     private let composer: InlineComposeController
     private let settings: AppSettings
     private let tuning = TuningStore(defaults: nil)
-    /// ウィンドウの中の動きの時間。実際の時間では進まず、テストが進めた分だけ進む。
+    /// ウィンドウ内のアニメーション時間。実時間では進まず、テストが進めた分だけ進む。
     private let clock: LayerClock
 
-    /// Swift Testingは、テストを終えたスイートの値をメインスレッドの外で手放す。持っているウィンドウやビューもそこで手放され、UIKitの解放がメインスレッドの外で走ると、
-    /// 続くテストの描画と競って、解放中のウィンドウへのweak参照や解放済みのビューを触って落ちる。メインスレッドで手放させる。
+    /// Swift Testingはテスト終了後のスイートインスタンスをメインスレッド外で解放する。保持しているウィンドウやビューもそこで解放され、UIKitの解放がバックグラウンドで走ると、
+    /// 後続テストの描画と競合して解放中のウィンドウへのweak参照や解放済みビューにアクセスしクラッシュする。メインスレッドで解放させる。
     isolated deinit {}
 
     init() throws {
@@ -33,8 +33,8 @@ final class InlineComposeControllerTests {
         window.makeKeyAndVisible()
         let defaults = TestScratch.defaults("InlineComposeControllerTests")
         settings = AppSettings(defaults: defaults)
-        // 動きの終わりを待つだけのテストが、実際の長さの動きを待たずに済むよう、形を変える動きを短くする。
-        // 動きの途中で状態を見るテストや次の操作を送るテストは、間合いをアプリの既定の長さに合わせて決めているので、useDefaultAnimationDurations()で戻す。
+        // アニメーション完了を待つだけのテストが本来の時間を待たずに済むよう、変形・展開アニメーションを短くする。
+        // 途中で状態を確認するテストや次の操作を送るテストはタイミングをアプリの既定時間に合わせて決めているため、useDefaultAnimationDurations()で戻す。
         tuning.setValue(0.05, for: TuningCatalog.composeMorphDuration)
         tuning.setValue(0.05, for: TuningCatalog.composeExpandDuration)
         composer = InlineComposeController(model: ComposeModel<UIImage>(tasks: TaskScope(), myAccountID: "1", backgroundTime: { _ in {} }) { _ in }, tuning: tuning, settings: settings)
@@ -45,8 +45,8 @@ final class InlineComposeControllerTests {
         hideSoftwareKeyboard()
     }
 
-    /// 開閉の動きは、次の実行ループで行き先を測り直し、残りの時間で向かい直す。残りを実際の時間で測ると、測り直すまでにかかった実際の時間の分だけ
-    /// 向かい直す動きが短くなり、途中のコマの位置が走らせるたびに変わる（10ミリ秒で、宛先のかたまりの位置が0.15ptほど変わった）。止めた層の時間で測らせる。
+    /// 開閉アニメーションは、次のRunLoopで目標位置を再計測し、残り時間で方向転換する。残りを実時間で測ると、再計測までにかかった実時間の分だけ
+    /// 方向転換の時間が短くなり、途中フレームの位置が実行ごとに変わる（10ミリ秒で宛先グループの位置が0.15ptほど変わった）。停止させたレイヤーの時計で計測させる。
     private func useLayerClock(in composer: InlineComposeController) {
         composer.mediaTime = { [clock] in clock.now }
     }
@@ -84,7 +84,7 @@ final class InlineComposeControllerTests {
     }
 
     /// 書いている途中で別の投稿へ返信し直したり、閉じる途中やラベルを外した直後に返信を始めたりしても、行が重ならない。
-    /// 待ち時間を変えて、アニメーションのいろいろな途中に次の操作を送る。
+    /// 待ち時間を変えて、アニメーションのさまざまなタイミングに次の操作を送る。
     @Test(arguments: [0, 30, 120, 250])
     func replyRowKeepsItsSpaceWhenInterrupted(waitMilliseconds: Int) async throws {
         defer { window.isHidden = true }
@@ -107,7 +107,7 @@ final class InlineComposeControllerTests {
         #expect(composer.overlappingRows.isEmpty, "行が重なりました\n\(composer.stateDump())")
     }
 
-    /// 投稿へ返信したあと、同じ投稿のブーストを返信に選び直しても、ラベルが縮まず宛先の文字を収める。
+    /// 投稿へ返信したあと、同じ投稿のブーストを返信に選び直しても、ラベルが縮まずに宛先の文字が収まる。
     @Test func replyChipKeepsWidthWhenReselectingBoostOfSameStatus() async throws {
         defer { window.isHidden = true }
         let original = try status(id: "10")
@@ -125,7 +125,7 @@ final class InlineComposeControllerTests {
         expectChipFitsTitle(button)
     }
 
-    /// ラベルを外すと、行は薄くなりながら縮み、外し終えたら隠れる。消えていく途中もラベルの文字は残る。
+    /// 返信先を外すと、行はフェードアウトしながら縮み、完了後に非表示になる。消えていく途中もラベルの文字は残る。
     @Test func clearingReplyFadesOutRow() async throws {
         defer { window.isHidden = true }
         useDefaultAnimationDurations()
@@ -165,7 +165,7 @@ final class InlineComposeControllerTests {
         #expect(composer.overlappingRows.isEmpty, "行が重なりました\n\(composer.stateDump())")
     }
 
-    /// 添付の長押しでメニューを出すと、iOSがソフトウェアキーボードを隠す。その間もバーを今の位置に留め、キーボードが戻ったら外す。
+    /// 添付の長押しでメニューを出すと、iOSがソフトウェアキーボードを隠す。その間もバーを現在位置に固定し、キーボードが戻ったら固定を外す。
     @Test func contextMenuHoldsBarUntilKeyboardReturns() async throws {
         defer { window.isHidden = true }
         composer.beginEditing()
@@ -181,8 +181,8 @@ final class InlineComposeControllerTests {
         #expect(!composer.isBarHeld, "キーボードが戻っても、バーを留めたままです\n\(composer.stateDump())")
     }
 
-    /// メディアを選ぶシートを閉じたあとは、メニューを出すとすぐ、iOSが高さの変わらないキーボードの枠を知らせてくる。
-    /// それをキーボードが戻ったと受け取ると、メニューを出したとたんにバーを外し、隠れるキーボードについて下げてしまう。
+    /// メディア選択シートを閉じた後は、メニューを出すとすぐ、iOSが高さの変わらないキーボードのフレームを通知してくる。
+    /// それをキーボードが戻ったと解釈すると、メニューを出した瞬間にバーの固定を外し、隠れるキーボードに追従して下げてしまう。
     @Test func contextMenuKeepsBarHeldWhenKeyboardFrameRepeats() async throws {
         defer { window.isHidden = true }
         composer.beginEditing()
@@ -194,8 +194,8 @@ final class InlineComposeControllerTests {
         #expect(composer.isBarHeld, "キーボードが隠れる前に、バーを外しました\n\(composer.stateDump())")
     }
 
-    /// メニューの間にキーボードが隠れても、通知が届かないことがある。閉じ始めたときにキーボードがまだ隠れていれば、バーを外さない。
-    /// 外すと、バーがキーボードに沿う枠について一度下がり、選択した画像が上から下りてくるように戻る。
+    /// メニュー表示中にキーボードが隠れても、通知が届かないことがある。閉じ始めたときにキーボードがまだ隠れていれば、バーの固定を外さない。
+    /// 外すと、バーがキーボードのレイアウトガイドに追従して一度下がり、選択した画像が上から降りてくるように戻ってしまう。
     @Test func contextMenuKeepsBarHeldWhenKeyboardHidWithoutNotification() async throws {
         defer { window.isHidden = true }
         var guideHeight: CGFloat = 336
@@ -213,7 +213,7 @@ final class InlineComposeControllerTests {
         #expect(!composer.isBarHeld, "キーボードが戻っても、バーを留めたままです\n\(composer.stateDump())")
     }
 
-    /// ハードウェアキーボードのようにキーボードが隠れなければ、メニューを閉じた時点でバーを外す。
+    /// ハードウェアキーボードのようにキーボードが隠れなければ、メニューを閉じた時点でバーの固定を外す。
     @Test func contextMenuReleasesBarWhenKeyboardStayed() async throws {
         defer { window.isHidden = true }
         composer.beginEditing()
@@ -225,8 +225,8 @@ final class InlineComposeControllerTests {
         #expect(!composer.isBarHeld, "メニューを閉じても、バーを留めたままです\n\(composer.stateDump())")
     }
 
-    /// 大きさのないキーボードの枠が届いても、画面の上端までキーボードが上がったとは受け取らない。
-    /// 受け取ると、メディアを選ぶシートを画面の高さで出し、バーを画面の外に留めてしまう。
+    /// サイズが空のキーボードフレームが届いても、画面上端までキーボードが上がったとは解釈しない。
+    /// 解釈すると、メディア選択シートを画面全体の高さで表示し、バーを画面外に固定してしまう。
     @Test func emptyKeyboardFrameIsNotRememberedAsKeyboardHeight() async throws {
         defer { window.isHidden = true }
         composer.beginEditing()
@@ -234,8 +234,8 @@ final class InlineComposeControllerTests {
         #expect(composer.stateDump().contains("lastKeyboardHeight: nil"), "大きさのない枠を、キーボードの高さとして記録しました\n\(composer.stateDump())")
     }
 
-    /// アプリ内のSafariを伏せて画面が縮んでいても、メディアを選ぶシートに使うキーボードの高さは、画面の下端から測る。
-    /// 縮んだ画面と重なる分で測ると、シートがキーボードより低くなる。
+    /// アプリ内Safariを閉じて画面が縮んでいても、メディア選択シートに使うキーボードの高さは、画面の下端から計測する。
+    /// 縮んだ画面との重なり分で測ると、シートがキーボードより低くなる。
     @Test func rememberedKeyboardHeightIsMeasuredFromScreenBottom() async throws {
         defer { window.isHidden = true }
         composer.beginEditing()
@@ -246,8 +246,8 @@ final class InlineComposeControllerTests {
         #expect(composer.stateDump().contains("lastKeyboardHeight: 336.0"), "\(composer.stateDump())")
     }
 
-    /// ハードウェアキーボードではキーボードが上がらず、上がりきった通知も来ない。メディアを選ぶシートを閉じて入力欄に戻ったら、
-    /// その時点でバーをシートの上端から外し、入力欄に付ける。
+    /// ハードウェアキーボード接続時はキーボードが上がらず、表示完了通知も来ない。メディア選択シートを閉じて入力欄に戻ったら、
+    /// その時点でバーをシート上端の固定から外し、入力欄に追従させる。
     @Test func closingMediaPickerWithoutSoftwareKeyboardReleasesBar() async throws {
         defer {
             window.rootViewController?.dismiss(animated: false)
@@ -273,7 +273,7 @@ final class InlineComposeControllerTests {
         #expect(!composer.isBarHeld, "キーボードが上がらないのに、バーをシートの上端に留めたままです\n\(composer.stateDump())")
     }
 
-    /// メディアを選ぶシートを出したまま投稿ボタンを選択したら、添付の準備を待つ前にシートを閉じる。待つ間にシートで選び直せないようにするため。
+    /// メディア選択シートを出したまま投稿ボタンを選択したら、添付のアップロード完了を待つ前にシートを閉じる。待機中にシートで選び直せないようにするため。
     @Test func submittingWhileMediaPickerIsShownClosesIt() async throws {
         defer {
             window.rootViewController?.dismiss(animated: false)
@@ -331,8 +331,8 @@ final class InlineComposeControllerTests {
         #expect(composer.stateDump().contains("editing: true"))
     }
 
-    /// メディアを選ぶシートを出したまま投稿ボタンで送ったら、シートが閉じたときに書き終えたことを知らせる。
-    /// 伝えないと、書き始めたときに伏せたアプリ内のSafariが、次に書き終えるまで戻らない。
+    /// メディア選択シートを出したまま投稿ボタンで送信したら、シートが閉じた時点で編集終了を通知する。
+    /// 通知しないと、編集開始時に閉じたアプリ内Safariが、次の編集終了まで戻らない。
     @Test func postingFromAboveSheetReportsEndOfEditing() async throws {
         defer {
             window.rootViewController?.dismiss(animated: false)
@@ -380,7 +380,7 @@ final class InlineComposeControllerTests {
     }
 
     /// 注意書きの欄を出す途中で外したり、外す途中で出し直したりしても、行が重ならず、最後の状態で止まる。
-    /// 待ち時間を変えて、アニメーションのいろいろな途中に次の操作を送る。
+    /// 待ち時間を変えて、アニメーションのさまざまなタイミングに次の操作を送る。
     @Test(arguments: [0, 30, 120, 250])
     func spoilerRowKeepsItsSpaceWhenToggledDuringAnimation(waitMilliseconds: Int) async throws {
         defer { window.isHidden = true }
@@ -441,8 +441,8 @@ final class InlineComposeControllerTests {
         #expect(fieldTexts[1] == fieldTexts[0], "注意書きが標準の入力欄と違います: \(fieldTexts)")
     }
 
-    /// 投票の欄を出して本文を書いているとき、欄を全部出すと本文に最低の行数も残らないなら、選択肢の欄を1行に折りたたむ。
-    /// 1行を選択すると開いて選択肢に書き始め、本文に戻るとまた折りたたむ。場所が足りていれば、本文を書いていても開いたままにする。
+    /// 投票欄を出して本文を書いているとき、すべて表示すると本文に最小行数も残らないなら、選択肢欄を1行に折りたたむ。
+    /// 折りたたみ行を選択すると展開して選択肢にフォーカスが移り、本文に戻ると再び折りたたむ。スペースが足りていれば、本文を書いていても開いたままにする。
     @Test func pollFoldsWhileWritingTextOnlyWhenItDoesNotFit() async throws {
         defer { window.isHidden = true }
         composer.beginEditing()
@@ -457,7 +457,7 @@ final class InlineComposeControllerTests {
         try await waitUntilSettled()
         #expect(composer.stateDump().contains("folded=false"), "場所が足りているのに折りたたみました\n\(composer.stateDump())")
 
-        // 画面の高さの半分以上をキーボードが占め、投票の欄を全部出すと本文の場所が残らない。
+        // 画面の高さの半分以上をキーボードが占め、投票欄をすべて表示すると本文のスペースが残らない。
         postKeyboardFrame(height: 500)
         try await waitUntilSettled()
         #expect(composer.stateDump().contains("folded=true"), "場所が足りないのに折りたたんでいません\n\(composer.stateDump())")
@@ -470,14 +470,14 @@ final class InlineComposeControllerTests {
 
         textView.becomeFirstResponder()
         try await waitUntilSettled()
-        // キーボードの枠の通知が続いても、開き直さない。
+        // キーボードのフレーム変更通知が続いても、展開し直さない。
         postKeyboardFrame(height: 500)
         try await waitUntilSettled()
         #expect(composer.stateDump().contains("folded=true"), "本文に戻っても折りたたんでいません\n\(composer.stateDump())")
         #expect(composer.overlappingRows.isEmpty, "行が重なりました\n\(composer.stateDump())")
     }
 
-    /// 本文を書いたまま文字を大きくすると、キーボードの通知が来なくても、折りたたむかを決め直す。
+    /// 本文を書いたまま文字サイズを大きくすると、キーボードの通知が来なくても、折りたたむかを再判定する。
     @Test func pollFoldingFollowsContentSizeChange() async throws {
         defer {
             window.traitOverrides.preferredContentSizeCategory = .large
@@ -500,7 +500,7 @@ final class InlineComposeControllerTests {
         #expect(composer.stateDump().contains("folded=true"), "文字を大きくして場所が足りなくなったのに折りたたんでいません\n\(composer.stateDump())")
     }
 
-    /// 本文と注意書きの間でキーボードを移しても、書き終えたことにならず、欄はカプセルに戻らない。
+    /// 本文と注意書きの間でフォーカスを移しても、編集終了にならず、投稿欄はカプセルに戻らない。
     @Test func movingFocusBetweenSpoilerAndTextKeepsEditing() async throws {
         defer { window.isHidden = true }
         composer.beginEditing()
@@ -546,8 +546,8 @@ final class InlineComposeControllerTests {
         #expect(composer.overlappingRows.isEmpty, "行が重なりました\n\(composer.stateDump())")
     }
 
-    /// 注意書き付きの投稿への返信で、引き継いだ注意書きの欄にキーボードを出したまま返信をやめると、欄が隠れ、キーボードは本文に移る。
-    /// 隠れた欄にキーボードが残ると、打った文字が投稿されない注意書きに入ってしまう。
+    /// 注意書き付きの投稿への返信で、引き継いだ注意書き欄にフォーカスを置いたまま返信をやめると、欄が隠れ、フォーカスは本文に移る。
+    /// 隠れた欄にフォーカスが残ると、入力した文字が投稿されない注意書きに入ってしまう。
     @Test func clearingReplyWithInheritedSpoilerMovesFocusToText() async throws {
         defer { window.isHidden = true }
         let target = Status(
@@ -574,7 +574,7 @@ final class InlineComposeControllerTests {
         #expect(composer.stateDump().contains("editing: true"), "返信をやめると書き終えたことになりました\n\(composer.stateDump())")
     }
 
-    /// 書いている間に設定で並びを変えると、すぐにツールバーと＋が並びに合う。行の中のボタンが重ならない。
+    /// 編集中に設定でボタンの並びを変えると、即座にツールバーと＋メニューが新しい並びに追従する。行内のボタンが重ならない。
     @Test func toolButtonsFollowLayoutChangedWhileEditing() async throws {
         defer { window.isHidden = true }
         composer.beginEditing()
@@ -596,7 +596,7 @@ final class InlineComposeControllerTests {
         expectShown([add, media], hidden: [spoiler])
     }
 
-    /// ＋の中の言語と引用できる人をどちらも既定から変えている間は、並びが変わって言語のバッジを入れ直しても、＋の読み上げの値に両方を残す。
+    /// ＋メニュー内の言語と引用許可設定の両方を既定から変えている間は、並びが変わって言語バッジを入れ直しても、＋ボタンのアクセシビリティ値に両方を残す。
     @Test func addButtonValueKeepsQuotePolicyAcrossPlacementChange() async throws {
         defer { window.isHidden = true }
         settings.composeToolLayout = MenuLayout(elements: [.item(.visibility, isVisible: true), .item(.language, isVisible: true), .item(.spoiler, isVisible: true), .more, .item(.media, isVisible: true)])
@@ -610,7 +610,7 @@ final class InlineComposeControllerTests {
         let spoiler = try #require(buttons(in: window).first { $0.accessibilityLabel == "注意書き" })
         let language = try #require(PostingLanguage.localizedName(of: "en", in: .current))
         let expected = [ComposeTexts.languageValue(language), ComposeTexts.quotePolicyValue(QuotePolicy.followers.title)].joinedAsTextList
-        // 下書きの変化は、次の実行ループでボタンに入る。
+        // 下書きの変化は、次のRunLoopでボタンに反映される。
         try await waitUntil { add.accessibilityValue != nil }
         #expect(add.accessibilityValue == expected)
 
@@ -647,7 +647,7 @@ final class InlineComposeControllerTests {
         expectShown([], hidden: hidden)
     }
 
-    /// 書いている途中にカスタマイズを開いても書いている状態のままで、閉じたらキーボードが本文に戻る。
+    /// 編集途中でカスタマイズを開いても編集中の状態のままで、閉じたらフォーカスが本文に戻る。
     @Test func customizeKeepsEditingAndReturnsKeyboard() async throws {
         defer { window.isHidden = true }
         settings.composeToolLayout = MenuLayout(elements: [.more, .item(.customize, isVisible: true)])
@@ -666,7 +666,7 @@ final class InlineComposeControllerTests {
         #expect(textView.isFirstResponder, "閉じてもキーボードが戻りません\n\(composer.stateDump())")
     }
 
-    /// 予約の日時、言語、ボタンの並びのシートを、出した側の画面から`dismissPresentedScreens`でまとめて閉じても（デバッグのリセットなど）、閉じたことになり、キーボードを閉じれば書き終える。
+    /// 予約日時、言語、ボタンの並びのシートを、表示元の画面から`dismissPresentedScreens`でまとめて閉じても（デバッグのリセットなど）、閉じた扱いになり、キーボードを閉じれば編集終了になる。
     /// シート自身の`dismiss`を通らない閉じ方なので、閉じた扱いにならないと、以後キーボードを閉じても欄がカプセルに戻らない。
     @Test(arguments: [ComposeToolItem.schedule, .language, .customize])
     func sheetClosedByPresenterEndsShowing(item: ComposeToolItem) async throws {
@@ -697,8 +697,8 @@ final class InlineComposeControllerTests {
         #expect(composer.stateDump().contains("editing: false"), "閉じたシートを出したままの扱いです\n\(composer.stateDump())")
     }
 
-    /// 共有で投稿欄に入るときに、メディアを選ぶシートと絵文字のパレットをまとめて閉じても、閉じたことになり、バーをシートの上端から外して書き終える。
-    /// 閉じた扱いにならないと、バーがシートのあった高さに留まったままになり、ボタンで閉じ直すこともできない。
+    /// 共有エクステンション等から投稿欄へ遷移する際、メディア選択シートと絵文字ピッカーをまとめて閉じても、閉じた扱いになり、バーのシート上端固定を外して編集終了になる。
+    /// 閉じた扱いにならないと、バーがシートのあった高さに固定されたままになり、ボタンで閉じ直すこともできない。
     @Test(arguments: [ComposeToolItem.media, .customEmoji])
     func bottomSheetClosedByPresenterReleasesBar(item: ComposeToolItem) async throws {
         defer {
@@ -726,7 +726,7 @@ final class InlineComposeControllerTests {
         #expect(composer.stateDump().contains("editing: false"), "閉じたシートを出したままの扱いです\n\(composer.stateDump())")
     }
 
-    /// 予約の日時を「決定」で閉じると、日時を知らせてから閉じたことを知らせる。投稿欄が日時を反映してからキーボードを戻すため。
+    /// 予約日時シートを「完了」で閉じると、日時を確定通知してからクローズ通知を送る。投稿欄が日時を反映してからキーボードを戻すため。
     @Test func scheduleSheetConfirmsBeforeClosing() async throws {
         defer { window.isHidden = true }
         var events: [String] = []
@@ -745,8 +745,8 @@ final class InlineComposeControllerTests {
         #expect(events == ["confirm", "close"])
     }
 
-    /// 予約の日時、言語、ボタンの並びのシートの上のモーダルビュー（時刻のポップオーバー、メニューなど）を閉じても、シートは閉じたことにならない。そのあとシートを閉じれば、1回だけ閉じたことになる。
-    /// シートの上のモーダルビューを閉じるときも、UIKitはシートの`dismiss`を呼ぶ。閉じたことになると、シートが残ったまま投稿欄がキーボードを戻し、シートの中身が隠れる。
+    /// 予約日時、言語、ボタンの並びのシート上に開いたモーダルビュー（時刻のポップオーバーやメニューなど）を閉じても、シート自体は閉じた扱いにならない。その後シートを閉じれば、1回だけ閉じた扱いになる。
+    /// シート上のモーダルビューを閉じるときも、UIKitはシートの`dismiss`を呼ぶ。閉じた扱いになると、シートが残ったまま投稿欄がキーボードを戻し、シートの中身が隠れてしまう。
     @Test(arguments: [ComposeToolItem.schedule, .language, .customize])
     func sheetStaysOpenWhenModalOverItCloses(item: ComposeToolItem) async throws {
         defer { window.isHidden = true }
@@ -776,8 +776,8 @@ final class InlineComposeControllerTests {
         #expect(closeCount == 1)
     }
 
-    /// ほかの画面が閉じていく途中にカスタマイズを選択すると、その瞬間はモーダルビューを出せないので、閉じ終えてから出す。選択した操作を失わないため。
-    /// 出せないまま開いた扱いだけが残ると、以後キーボードを閉じても欄がカプセルに戻らなくなるので、出した画面を閉じたあとに戻ることも確かめる。
+    /// ほかの画面が閉じる途中にカスタマイズを選択すると、その瞬間はモーダルビューを表示できないため、閉じ終えてから表示する。選択操作を失わないため。
+    /// 表示できないまま開いた状態フラグだけが残ると、以後キーボードを閉じても欄がカプセルに戻らなくなるので、表示した画面を閉じた後に戻ることも確認する。
     @Test func customizeWhileAnotherSheetClosingOpensAfterItCloses() async throws {
         defer { window.isHidden = true }
         settings.composeToolLayout = MenuLayout(elements: [.more, .item(.customize, isVisible: true)])
@@ -805,9 +805,9 @@ final class InlineComposeControllerTests {
         #expect(composer.stateDump().contains("editing: false"), "キーボードを閉じても書いている状態のままです\n\(composer.stateDump())")
     }
 
-    /// 変換中の文字を残したまま送っても、送り終えたら本文を空に戻す。
-    /// 書き終えてキーボードを閉じると、入力欄は変換中の文字を確定するか取り消して本文が変わったと知らせる。
-    /// 空にした本文をまだ入力欄に入れていないと、そのとき入力欄に残っていた本文が下書きに戻るため。
+    /// 未確定文字（marked text）を残したまま投稿しても、送信完了後に本文を空に戻す。
+    /// 編集を終えてキーボードを閉じると、入力欄は未確定文字を確定またはキャンセルしてテキスト変更を通知する。
+    /// 空にした本文をまだ入力欄に反映していないと、その時点で入力欄に残っていた本文が下書きに戻ってしまうため。
     @Test func postingWithMarkedTextClearsDraft() async throws {
         defer { window.isHidden = true }
         let composer = try installComposer { _ in }
@@ -817,13 +817,13 @@ final class InlineComposeControllerTests {
         let textView = try #require(textViews(in: window).first)
         textView.becomeFirstResponder()
         textView.insertText("本文")
-        // キーボードは、テストが入力欄へ直接置いた変換中の文字を知らず、あとで自分の空の変換中の文字を置き直して消すことがある（全部のテストを走らせた回にまれに起きた）。
-        // 消えても、閉じたときに入力欄に残っていた本文が下書きに戻るかは確かめられるので、変換中の文字が残っていることは求めない。
+        // キーボードは、テストが入力欄へ直接設定した未確定文字を認識せず、あとで空の未確定文字で上書きして消すことがある（全テスト実行時にまれに発生した）。
+        // 消えても、閉じた際に入力欄に残っていた本文が下書きに戻るかは検証できるため、未確定文字の残存自体は要求しない。
         textView.setMarkedText("へんかん", selectedRange: NSRange(location: 4, length: 0))
         try await waitUntilSettled()
         #expect(composer.model.text.hasPrefix("本文"))
-        // ハードウェアキーボードの日本語入力は、キーボードを閉じると変換中の文字を取り消して、本文が変わったと知らせる。
-        // テストの入力欄はキーボードを閉じても変換中の文字を扱わないので、閉じたときに通知を送って同じ順にする。
+        // ハードウェアキーボードでの日本語入力は、キーボードを閉じると未確定文字をキャンセルしてテキスト変更を通知する。
+        // テストの入力欄は閉じても未確定文字を処理しないため、終了時に通知を送って同じ順序を再現する。
         let observer = NotificationCenter.default.addObserver(forName: UITextView.textDidEndEditingNotification, object: textView, queue: nil) { _ in
             MainActor.assumeIsolated {
                 textView.delegate?.textViewDidChange?(textView)
@@ -837,7 +837,7 @@ final class InlineComposeControllerTests {
         #expect(textView.text.isEmpty, "送り終えたのに入力欄に本文が残りました: \(textView.text ?? "")")
     }
 
-    /// 注意書きの欄で変換中の文字を残したまま送っても、送り終えたら注意書きを空に戻し、フォーカスを本文へ移さずに書き終える。
+    /// 注意書き欄で未確定文字を残したまま投稿しても、送信完了後に注意書きを空に戻し、フォーカスを本文へ移さずに編集を終える。
     @Test func postingWithMarkedSpoilerClearsDraft() async throws {
         defer { window.isHidden = true }
         let composer = try installComposer { _ in }
@@ -850,11 +850,11 @@ final class InlineComposeControllerTests {
         let textView = try #require(textViews(in: window).first)
         field.becomeFirstResponder()
         field.insertText("注意")
-        // テストの注意書きの欄は、変換中の文字を置いても文字として返さない。閉じたときに残っていた文字が書き戻されないことを確かめる。
+        // テストの注意書き欄は、未確定文字を設定してもテキストとして返さない。閉じたときに残っていた文字が書き戻されないことを確認する。
         field.setMarkedText("へんかん", selectedRange: NSRange(location: 4, length: 0))
         try await waitUntilSettled()
         #expect(composer.model.spoilerText.hasPrefix("注意"))
-        // `postingWithMarkedTextClearsDraft`と同じく、閉じたときに本文が変わった通知を送って、日本語入力と同じ順にする。
+        // `postingWithMarkedTextClearsDraft`と同様、終了時に変更通知を送って日本語入力と同じ順序にする。
         let observer = NotificationCenter.default.addObserver(forName: UITextField.textDidEndEditingNotification, object: field, queue: nil) { _ in
             MainActor.assumeIsolated {
                 field.sendActions(for: .editingChanged)
@@ -889,8 +889,8 @@ final class InlineComposeControllerTests {
         }
     }
 
-    /// 本文から送っても注意書きから送っても、送っている間はキーボードと書いている状態を保ち、打った文字は受け付けない。
-    /// 成功したら、いまどおり書き終えてカプセルに戻る。
+    /// 本文・注意書きのどちらから送信しても、送信中はキーボードと編集状態を維持し、入力を受け付けない。
+    /// 成功したら、従来どおり編集を終えてカプセルに戻る。
     @Test(arguments: [false, true])
     func postingKeepsEditingUntilPosted(fromSpoiler: Bool) async throws {
         defer { window.isHidden = true }
@@ -952,12 +952,12 @@ final class InlineComposeControllerTests {
         #expect(rest.label.concealedRanges.isEmpty, "折りたたんだあとも、カプセルの文字を隠しています")
     }
 
-    /// 送信に失敗してアラートを出している間も、書き終えたことにせず、バーをキーボードの高さに留めて広げた欄を保つ。
-    /// アラートを閉じたあとにキーボードが戻ることは、アラートのボタンを選択できないためシミュレーターで確かめる。
+    /// 送信に失敗してアラートを表示している間も、編集終了にせず、バーをキーボードの高さに固定して展開状態を保つ。
+    /// アラートを閉じた後にキーボードが戻ることは、ユニットテストではアラートのボタンを選択できないためシミュレーターで確認する。
     @Test func failedPostKeepsEditingWhileShowingError() async throws {
         defer { window.isHidden = true }
         struct Failure: Error {}
-        // 書き始めたときに届く端末の本物のキーボードの通知は、負荷が高いと送った通知より後に届き、ソフトウェアキーボードが上がっていないことになるので、送った通知だけを受けさせる。
+        // 編集開始時に届く端末の実際のキーボード通知は、高負荷時にテストから送った通知より遅れて届き、ソフトウェアキーボードが非表示扱いになるため、テスト用の通知センターだけを受けさせる。
         let keyboard = NotificationCenter()
         let composer = try installComposer(keyboardNotifications: keyboard) { _ in throw Failure() }
         composer.model.apply(configuration: nil, defaultVisibility: .public, defaultSensitive: nil)
@@ -966,8 +966,8 @@ final class InlineComposeControllerTests {
         postKeyboardFrame(height: 300, to: keyboard)
 
         await composer.model.submit()
-        // ウィンドウ全体の動きが止まるのを待つと、アラートの中の多数の部品の動きとバーの動きの合計を待つことになり、負荷が高いと時間切れになる。
-        // 確かめる状態はアラートを出し終えるまでに決まるので、出し終えるのを待つ。
+        // ウィンドウ全体のアニメーション停止を待つと、アラート内の多数のUIパーツとバーのアニメーションの合計を待つことになり、高負荷時にタイムアウトする。
+        // 確認したい状態はアラート表示完了までに決まるため、表示完了のみを待つ。
         try await clock.advance {
             guard let alert = window.rootViewController?.presentedViewController as? UIAlertController else { return false }
             return !alert.isBeingPresented
@@ -979,7 +979,7 @@ final class InlineComposeControllerTests {
         window.rootViewController?.dismiss(animated: false)
     }
 
-    /// 送っている間に添付のビューアを開いたまま投稿できたら、ビューアを閉じるのを待たずに書き終え、空になった本文にキーボードを戻さない。
+    /// 送信中に添付メディアのビューアを開いたまま投稿が完了したら、ビューアが閉じるのを待たずに編集を終了し、空になった本文へキーボードを戻さない。
     @Test func postingWhileViewerIsOpenEndsEditing() async throws {
         defer {
             window.rootViewController?.dismiss(animated: false)
@@ -1018,7 +1018,7 @@ final class InlineComposeControllerTests {
         #expect(!composer.isBarHeld, "ビューアを開いたまま投稿すると、バーがキーボードの高さに留まったままです\n\(composer.stateDump())")
     }
 
-    /// 投稿欄の外の画面（タイムラインのビューアなど）を出している間に投稿に失敗したら、閉じるのを待たずに、その画面の上に知らせる。
+    /// 投稿欄外の画面（タイムラインのメディアビューアなど）を表示中に投稿が失敗したら、その画面が閉じるのを待たずに上にエラーアラートを出す。
     @Test func failedPostWhileOtherScreenIsShownShowsErrorAboveIt() async throws {
         defer {
             window.rootViewController?.dismiss(animated: false)
@@ -1048,7 +1048,7 @@ final class InlineComposeControllerTests {
         #expect(other.presentedViewController is UIAlertController, "外の画面を出している間に、投稿の失敗を知らせません\n\(composer.stateDump())")
     }
 
-    /// 送っている間に添付のビューアを開いたまま投稿に失敗したら、閉じるのを待たずに、ビューアの上に知らせる。
+    /// 送信中に添付メディアのビューアを開いたまま投稿が失敗したら、ビューアが閉じるのを待たずにビューアの上にエラーアラートを出す。
     @Test func failedPostWhileViewerIsOpenShowsErrorAboveIt() async throws {
         defer {
             window.rootViewController?.dismiss(animated: false)
@@ -1093,9 +1093,9 @@ final class InlineComposeControllerTests {
         #expect(viewer.presentedViewController is UIAlertController, "ビューアを開いている間に、投稿の失敗を知らせません\n\(composer.stateDump())")
     }
 
-    /// ソフトウェアキーボードで開いたビューアを閉じるまでにハードウェアキーボードに替わると、キーボードは上がらず、上がりきった通知も来ない。
-    /// 閉じて入力欄に戻したあとに届いたキーボードの高さがソフトウェアキーボードのものでなければ、その時点でバーをキーボードの高さから外す。
-    /// ソフトウェアキーボードが上がってくるなら、上がりきるまで留めたままにする。通知が届く前に別の添付を開き直したら、開き直したビューアの間は留めたままにする。
+    /// ソフトウェアキーボード表示中に開いたビューアを閉じる間にハードウェアキーボードへ切り替わると、キーボードは上がらず表示完了通知も来ない。
+    /// 閉じて入力欄に戻した後に届いたキーボードの高さがソフトウェアキーボードのものでなければ、その時点でバーの固定を外す。
+    /// ソフトウェアキーボードが上がってくるなら、上がりきるまで固定したままにする。通知が届く前に別の添付を開き直したら、開き直したビューアの表示中も固定を保つ。
     @Test(arguments: [ViewerCloseFollowUp.softwareKeyboard, .hardwareKeyboard, .reopenBeforeKeyboard])
     func closingViewerReleasesBarOnlyWithoutSoftwareKeyboard(followUp: ViewerCloseFollowUp) async throws {
         defer {
@@ -1111,7 +1111,7 @@ final class InlineComposeControllerTests {
             recordUnprocessableImageType: { _ in },
             preparation: { .keepsOriginal }
         )
-        // 入力欄に戻したときに届く端末の本物のキーボードの通知が混ざると、どちらの場合かが端末の設定と間合いで変わるので、送った通知だけを受けさせる。
+        // 入力欄に戻した際に届く端末の実際のキーボード通知が混ざると、どちらの分岐になるかが端末設定やタイミングで変わるため、テストから送った通知だけを受けさせる。
         let keyboard = NotificationCenter()
         let composer = try installComposer(media: media, keyboardNotifications: keyboard) { _ in }
         composer.model.apply(configuration: nil, defaultVisibility: .public, defaultSensitive: nil)
@@ -1152,14 +1152,14 @@ final class InlineComposeControllerTests {
         }
     }
 
-    /// 絵文字ピッカーが閉じたコールバックなしに消えても、投稿欄はシートを閉じたものとして扱い、写真のボタンでメディアを選ぶシートを開ける。
-    /// 閉じたコールバックを待つだけだと、シートを出しているつもりのまま、写真のボタンは絵文字ピッカーが閉じ終わるのを待ち続けた（実機で起きた）。
+    /// 絵文字ピッカーがクローズコールバックなしに消えても、投稿欄はシートを閉じたものとして扱い、メディアボタンでメディア選択シートを開ける。
+    /// クローズコールバックだけを待っていると、シートが開いたままの扱いになり、メディアボタンが絵文字ピッカーの終了を待ち続けてしまった（実機で発生）。
     @Test func emojiSheetDisappearingWithoutCallbackLetsMediaPickerOpen() async throws {
         defer {
             window.rootViewController?.dismiss(animated: false)
             window.isHidden = true
         }
-        // 端末の本物のキーボードの通知が混ざらないよう、送った通知だけを受けさせる。
+        // 端末の実際のキーボード通知が混ざらないよう、テストから送った通知だけを受けさせる。
         let keyboard = NotificationCenter()
         let composer = try installComposer(keyboardNotifications: keyboard) { _ in }
         composer.model.apply(configuration: InstanceConfiguration(maxCharacters: 500, charactersReservedPerURL: 23, maxMediaAttachments: 4, mediaDescriptionLimit: 1500, supportedMediaTypes: nil, mediaLimits: .unknown), defaultVisibility: .public, defaultSensitive: nil)
@@ -1173,7 +1173,7 @@ final class InlineComposeControllerTests {
         try await clock.advance { window.rootViewController?.presentedViewController?.isBeingPresented == false }
         let emojiSheet = try #require(window.rootViewController?.presentedViewController)
 
-        // プログラムから閉じると、UIKitは閉じたコールバックを呼ばない。コールバックなしに消える場合を、これで作る。
+        // プログラム側から閉じると、UIKitはクローズコールバックを呼ばない。コールバックなしに消える状況をこれで再現する。
         emojiSheet.dismiss(animated: false)
         try await clock.advance { window.rootViewController?.presentedViewController == nil }
         try await waitUntilSettled()
@@ -1184,14 +1184,14 @@ final class InlineComposeControllerTests {
         #expect(composer.isBarHeld, "メディアを選ぶシートを出しても、バーを留めていません\n\(composer.stateDump())")
     }
 
-    /// 絵文字ピッカーが閉じたコールバックなしに消えると、入力欄にキーボードを戻した直後に閉じ終わるので、まだどちらのキーボードかの通知が届いていない。
-    /// 届く前にハードウェアキーボードとみなしてバーを外さず、届いた高さで決める。外すと、ソフトウェアキーボードが上がってくるまでの間、バーが下へ落ちてから上がり直す。
+    /// 絵文字ピッカーがクローズコールバックなしに消えると、入力欄にフォーカスを戻した直後に閉じ終わるため、まだどちらのキーボードかの通知が届いていない。
+    /// 通知が届く前にハードウェアキーボードとみなしてバーの固定を外さず、届いた高さで判定する。外すと、ソフトウェアキーボードが上がるまでの間、バーが一度下へ落ちてから上がり直してしまう。
     @Test func emojiSheetDisappearingWithoutCallbackWaitsForKeyboard() async throws {
         defer {
             window.rootViewController?.dismiss(animated: false)
             window.isHidden = true
         }
-        // 端末の本物のキーボードの通知が混ざらないよう、送った通知だけを受けさせる。
+        // 端末の実際のキーボード通知が混ざらないよう、テストから送った通知だけを受けさせる。
         let keyboard = NotificationCenter()
         let composer = try installComposer(keyboardNotifications: keyboard) { _ in }
         composer.beginEditing()
@@ -1205,7 +1205,7 @@ final class InlineComposeControllerTests {
         // シートを出すときに入力欄を閉じた通知。
         postKeyboardFrame(height: 0, to: keyboard)
 
-        // プログラムから閉じると、UIKitは閉じたコールバックを呼ばない。コールバックなしに消える場合を、これで作る。
+        // プログラム側から閉じると、UIKitはクローズコールバックを呼ばない。コールバックなしに消える状況をこれで再現する。
         emojiSheet.dismiss(animated: false)
         try await clock.advance { window.rootViewController?.presentedViewController == nil }
         try await waitUntilSettled()
@@ -1235,8 +1235,8 @@ final class InlineComposeControllerTests {
         }
     }
 
-    /// GIFの付いた投稿の編集を始めたら、投稿欄が広がる間に動かすサムネイルの複製にも、GIFのバッジを載せる。
-    /// 載せないと、広がり終えて本物のサムネイルに替わったコマで、バッジが付く。
+    /// GIF付き投稿の編集を開始した際、投稿欄の展開中に動かすサムネイルのコピーにもGIFバッジを載せる。
+    /// 載せないと、展開完了後に実物のサムネイルへ切り替わったフレームでバッジが突然表示される。
     @Test func editingStatusCarriesMediaBadgeWhileExpanding() async throws {
         defer { window.isHidden = true }
         useDefaultAnimationDurations()
@@ -1254,17 +1254,17 @@ final class InlineComposeControllerTests {
         #expect(!carried.isEmpty, "広がる間に動かす複製に、バッジを載せていません")
     }
 
-    /// 開閉で動かす添付の写真の複製は、動き始めと着地のコマで、本物の写真と同じに見える（重ねた表示、再生アイコン、バッジを含む）。
-    /// 動き始めは本物を隠したコマ、着地は本物に替えたコマなので、違うと、そのコマで再生アイコンやバッジが付いたり消えたりする。
-    /// 複製に何を載せるかは両端の写真ごとに渡すので、片方で渡し忘れても動きは崩れず、ここで見え方を比べないと気づけない。
-    /// 動画とGIFは実物のコーデックで書き出して読むので、固まったときに止まるよう`.stallLimit`を付ける。
+    /// 開閉時に動かす添付メディアのコピーは、開始フレームと着地フレームで実物の写真と同じ見え方になる（オーバーレイ、再生アイコン、バッジを含む）。
+    /// 開始時は実物を隠したフレーム、着地時は実物に替えたフレームなので、一致しないと再生アイコンやバッジがちらついて見える。
+    /// コピーに何を載せるかは両端の写真ごとに指定するため、片方で渡し忘れてもアニメーション自体は崩れず、ここで描画を比較しないと気づけない。
+    /// 動画とGIFは実際のコーデックで書き出して読み込むため、ハング時に停止できるよう`.stallLimit`を付ける。
     @Test(.stallLimit, arguments: [MediaAttachment.Kind.image, .video, .gifv], [true, false])
     func attachmentMorphMatchesRealAtBothEnds(kind: MediaAttachment.Kind, opening: Bool) async throws {
         try await expectAttachmentMorphMatchesReal(kind: kind, failing: false, opening: opening)
     }
 
-    /// 送れなかった添付の写真も、両端のコマで本物と同じに見える。カプセルの写真の右下の失敗のアイコンは写真の外にはみ出すので、はみ出す分まで比べる。
-    /// 動画は、失敗のアイコンと再生アイコンを一緒に載せる。
+    /// 送信失敗した添付メディアも、開始・終了のフレームで実物と同じに見える。カプセル写真の右下の失敗アイコンは写真の外にはみ出すため、はみ出す領域も含めて比較する。
+    /// 動画の場合は、失敗アイコンと再生アイコンの両方を載せる。
     @Test(.stallLimit, arguments: [MediaAttachment.Kind.image, .video], [true, false])
     func failedAttachmentMorphMatchesRealAtBothEnds(kind: MediaAttachment.Kind, opening: Bool) async throws {
         try await expectAttachmentMorphMatchesReal(kind: kind, failing: true, opening: opening)
@@ -1310,8 +1310,8 @@ final class InlineComposeControllerTests {
         try expectSameDrawing(drawWindow(), before, in: sourceRect, playGlyph: sourceGlyph, "動き始めのコマの複製が、起点の本物と違って見えます")
         progress.note("動き始めのコマを比べた")
 
-        // 本物を隠している間は、複製が動いている。隠すのをやめる直前のコマを着地のコマとして残し、本物に替えた最初のコマと比べる。
-        // カプセルの写真同士の影のように、本物に替えてからフェードインさせるものがあるので、止まったあとの画面とは比べない。
+        // 実物を隠している間は、コピーが動いている。表示を戻す直前のフレームを着地フレームとして記録し、実物に替えた最初のフレームと比較する。
+        // カプセルの写真同士の影のように実物に替えてからフェードインさせる要素があるため、完全停止後の画面とは比較しない。
         var landing: (image: CGImage, at: TimeInterval)?
         var target: UIView?
         var revealed: CGImage?
@@ -1322,9 +1322,9 @@ final class InlineComposeControllerTests {
                 break
             }
             target = current
-            // 本物に替えるのは動きの終わりの処理なので、動きがすべて終わる直前のコマだけを描く。
+            // 実物に替えるのはアニメーション完了時なので、全アニメーション終了直前のフレームだけを描画する。
             try await clock.advanceToFrameBeforeLastEnd()
-            // 最後の動きより前に本物に替わると、替えたあとのコマを着地として比べてしまうので、そのときは落とす。
+            // 最終アニメーションより前に実物に替わると、替わった後のフレームを着地として比較してしまうため、その場合はテストを失敗させる。
             try #require(current.alpha == 0, "動きがすべて終わる前に、行き先の本物に替わりました（\(clock.now)秒）")
             landing = (try drawWindow(), clock.now)
             try await clock.advance(by: LayerClock.frame)
@@ -1336,13 +1336,13 @@ final class InlineComposeControllerTests {
         try await waitUntilSettled()
     }
 
-    /// 両端のコマで比べる、`end`（列のサムネイルかカプセルの写真）のウィンドウの中の範囲。カプセルの写真の失敗のアイコンは写真の外にはみ出すので、アイコンまで含める。
+    /// 開始・終了フレームで比較する、`end`（ストリップのサムネイルまたはカプセルの写真）のウィンドウ内領域。カプセル写真の失敗アイコンは写真の外にはみ出すため、アイコン領域まで含める。
     private func compared(_ end: UIView, failing: Bool) -> CGRect {
         guard failing, let photo = end as? StackedPhotoView else { return region(of: end) }
         return region(of: photo).union(region(of: photo.failureMarkView))
     }
 
-    /// `end`（列のサムネイルかカプセルの写真）に見えている再生アイコンの三角を囲む、ウィンドウの中の範囲。再生アイコンを出していなければnil。
+    /// `end`（ストリップのサムネイルまたはカプセルの写真）に表示されている再生アイコンの三角形を囲む、ウィンドウ内領域。再生アイコンがなければnil。
     private func playGlyphRegion(of end: UIView) -> CGRect? {
         func decorations(in view: UIView) -> [MediaTileDecorationView] {
             (view as? MediaTileDecorationView).map { [$0] } ?? view.subviews.flatMap(decorations(in:))
@@ -1357,12 +1357,12 @@ final class InlineComposeControllerTests {
             .reduce(CGRect.null) { $0.union($1) }
     }
 
-    /// 画面に出ている見え方のまま、ウィンドウを描く。動いている途中のコマも、止めた時間の見え方で描かれる。
+    /// 画面に表示されている見え方のままウィンドウを描画する。アニメーション途中のフレームも、停止中の時刻の状態で描画される。
     private func drawWindow(sourceLocation: SourceLocation = #_sourceLocation) throws -> CGImage {
         try #require(drawer.image(of: window, sourceLocation: sourceLocation).cgImage, sourceLocation: sourceLocation)
     }
 
-    /// `view`を囲む、ウィンドウの中の範囲。傾けた写真も、角まで含める。
+    /// `view`を囲むウィンドウ内領域。傾けた写真も四隅まで含める。
     private func region(of view: UIView) -> CGRect {
         let bounds = view.bounds
         return [CGPoint(x: bounds.minX, y: bounds.minY), CGPoint(x: bounds.maxX, y: bounds.minY), CGPoint(x: bounds.minX, y: bounds.maxY), CGPoint(x: bounds.maxX, y: bounds.maxY)]
@@ -1370,12 +1370,12 @@ final class InlineComposeControllerTests {
             .reduce(CGRect.null) { $0.union($1) }
     }
 
-    /// `rect`（ウィンドウの中の座標）の中で、2枚の画像が同じに見えるかを確かめる。
+    /// `rect`（ウィンドウ座標）の中で、2枚の画像が同じに見えるかを確かめる。
     /// 傾けた写真の縁や記号の輪郭は、複製と本物で画素の境目への載り方が1画素に満たない幅だけ違い、縁の画素の色の混ざり方が変わる。目で見て分からないこの違いは許すため、
-    /// `actual`の画素の色が、`expected`の同じ位置のまわり3×3の画素の色の範囲（成分ごと）に入っていれば、同じとみなす。`playGlyph`（再生アイコンの三角を囲む範囲）の中は、まわり5×5で見る。
+    /// `actual`の画素の色が、`expected`の同じ位置の周囲3×3の画素の色の範囲（成分ごと）に入っていれば、同じとみなす。`playGlyph`（再生アイコンの三角を囲む範囲）の中は、周囲5×5で見る。
     /// 縁の混ざった色は両側の色のあいだに入る。再生アイコンやバッジの有無、角の丸さの違いは、一様な色の中に別の色として現れるので、範囲に入らない。
     /// 複製の三角は、列の大きな記号を縮めて描き、カプセルの本物は小さな記号をそのまま描く。記号は大きさごとに形が比例しないので、頂点の形が1画素ほど違い、
-    /// カプセルの写真が画素の境目に載る位置（端末によって1画素に満たない幅だけ変わる）によっては、頂点の画素がまわり3×3の範囲を外れる。
+    /// カプセルの写真が画素の境目に載る位置（端末によって1画素に満たない幅だけ変わる）によっては、頂点の画素が周囲3×3の範囲を外れる。
     /// どこでも5×5で見ると、カプセルの写真の角の丸さの違いが範囲に入ってしまうので、三角の中だけ広げる。
     private func expectSameDrawing(_ actual: CGImage, _ expected: CGImage, in rect: CGRect, playGlyph: CGRect?, _ message: String, sourceLocation: SourceLocation = #_sourceLocation) throws {
         let scale = window.screen.scale
@@ -1456,7 +1456,7 @@ final class InlineComposeControllerTests {
         return (pixels, width, height)
     }
 
-    /// 手元のファイルの添付。送る前に中身を読むので、読めるファイルにする。サムネイルは`ComposeMediaService.localOnly`の`makeThumbnail`で描く。
+    /// ローカルファイルの添付。送信前に中身を読み込むため、有効なファイルを用意する。サムネイルは`ComposeMediaService.localOnly`の`makeThumbnail`で生成する。
     private func pickedMedia(kind: MediaAttachment.Kind) async throws -> PickedMedia {
         let folder = TestScratch.url("InlineComposeControllerTests").appending(path: "attachment-\(kind)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -1481,7 +1481,7 @@ final class InlineComposeControllerTests {
         (view as? MediaBadgeView).map { [$0] } ?? view.subviews.flatMap(badges(in:))
     }
 
-    /// 送信を待たせるComposeModelで投稿欄を置き直す。
+    /// 送信を待機させるComposeModelで投稿欄を再構築する。
     private func installComposer(media: ComposeMediaService<UIImage> = .unavailable, keyboardNotifications: NotificationCenter = .default, post: @escaping (StatusDraft) async throws -> Void) throws -> InlineComposeController {
         let tabBarController = UITabBarController(tabs: [UITab(title: "ホーム", image: nil, identifier: "home") { _ in UIViewController() }])
         window.rootViewController = tabBarController
@@ -1497,7 +1497,7 @@ final class InlineComposeControllerTests {
         let folder = TestScratch.url("InlineComposeControllerTests")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appending(path: "a.jpg")
-        // 送る前に大きさを読むので、読める画像にする。
+        // 送信前にサイズを読み込むため、有効な画像を用意する。
         try #require(UIGraphicsImageRenderer(size: CGSize(width: 4, height: 3)).jpegData(withCompressionQuality: 0.8) { context in
             UIColor.systemBlue.setFill()
             context.fill(CGRect(x: 0, y: 0, width: 4, height: 3))
@@ -1543,7 +1543,7 @@ final class InlineComposeControllerTests {
         #expect(button.bounds.width >= label.frame.maxX, "ラベルが文字より狭くなりました\n\(composer.stateDump())", sourceLocation: sourceLocation)
     }
 
-    /// 設定で隠すと、空の投稿欄は書いていない間だけ隠れ、タイムラインの下の余白にも数えない。書き始めると出て、空のまま閉じるとまた隠れる。
+    /// 非表示設定を有効にすると、空の投稿欄は未編集時のみ隠れ、タイムライン下部の余白にも含めない。書き始めると表示され、空のまま閉じると再び隠れる。
     @Test func hidesEmptyBarOnlyWhileNotEditing() async throws {
         defer { window.isHidden = true }
         useDefaultAnimationDurations()
@@ -1575,8 +1575,8 @@ final class InlineComposeControllerTests {
         #expect(!composer.isBarHidden, "設定を戻しても、投稿欄が隠れたままです\n\(composer.stateDump())")
     }
 
-    /// 折りたたまない設定では、書いていないときも入力欄とツールバーを出しておき、書き始めても書き終えても、ボタンの位置を動かさない。
-    /// 選択した投稿欄が広がると、選択した位置にボタンが来て、続けて選択したときにボタンを選択してしまうため。
+    /// 折りたたまない設定では、未編集時も入力欄とツールバーを表示しておき、編集開始・終了時にボタンの位置を動かさない。
+    /// 投稿欄を選択して展開されると、その位置にボタンが移動してきて、連続で選択したときにボタンを誤って選択してしまうため。
     @Test func keepsBarOpenWhileNotEditing() async throws {
         defer { window.isHidden = true }
         settings.keepsComposeBarOpen = true
@@ -1607,7 +1607,7 @@ final class InlineComposeControllerTests {
         #expect(bar.frame.height < resting.height, "設定を戻しても、投稿欄が細くなりません: \(bar.frame)")
     }
 
-    /// 折りたたまない設定をオンにしたら、書き始める前から有効なボタン（メディアの添付など）のために、既定の値を読ませる。
+    /// 折りたたまない設定を有効にしたら、編集開始前から有効になるボタン（メディア添付など）のために、既定値を読み込ませる。
     @Test func loadsDefaultsWhenOpeningWithoutEditing() async throws {
         defer { window.isHidden = true }
         var loads = 0
@@ -1617,7 +1617,7 @@ final class InlineComposeControllerTests {
         #expect(loads == 1, "折りたたまない設定にしても、既定の値を読ませていません")
     }
 
-    /// 空の投稿欄を隠している間に折りたたまない設定をオンにしても、隠すのをやめて出したときは、カプセルではなく書いているときの形で出す。
+    /// 空の投稿欄を非表示にしている間に折りたたまない設定を有効にしても、再表示時はカプセルではなく展開状態で表示する。
     @Test func showsOpenBarAfterKeepingOpenWhileHidden() async throws {
         defer { window.isHidden = true }
         settings.hidesEmptyComposeBar = true
@@ -1655,7 +1655,7 @@ final class InlineComposeControllerTests {
         #expect(!composer.isBarHidden, "返信先があるのに、投稿欄を隠しました\n\(composer.stateDump())")
     }
 
-    /// 書いている間に下書きが変わったあと、閉じてから下書きが空になっても（送っている間に閉じ、送り終えて空に戻したときなど）、隠す。
+    /// 編集途中で下書きが変更された後、閉じてから下書きが空になっても（送信中に閉じ、送信完了後に空へ戻った場合など）、非表示にする。
     @Test func hidesBarWhenDraftEmptiesAfterEndingEditing() async throws {
         defer { window.isHidden = true }
         settings.hidesEmptyComposeBar = true
@@ -1672,7 +1672,7 @@ final class InlineComposeControllerTests {
         #expect(composer.isBarHidden, "閉じたあとに下書きが空になっても、投稿欄が隠れません\n\(composer.stateDump())")
     }
 
-    /// 隠す設定で、書いている間にキーボードが下がり始めたら、書き終えるのを待たずにバーも画面の外へ下げる。
+    /// 非表示設定の状態で編集中にキーボードが閉じ始めたら、編集終了を待たずにバーも画面外へ下げる。
     /// キーボードが戻ったら、バーもキーボードの上に戻す。
     @Test func sinksWithKeyboardBeforeEndingEditing() async throws {
         defer { window.isHidden = true }
@@ -1683,7 +1683,7 @@ final class InlineComposeControllerTests {
         try await waitUntilSettled()
         window.layoutIfNeeded()
         let bar = try composerBar()
-        // テストで送るキーボードの通知では`keyboardLayoutGuide`が動かないので、キーボードの上にあるかではなく、画面の中にあるかを見る。
+        // テストで送るキーボードの通知では`keyboardLayoutGuide`が動かないので、キーボードの上にあるかではなく、画面内にあるかで判定する。
         #expect(bar.frame.maxY <= window.bounds.maxY, "書き始めても、投稿欄が画面の中にありません: \(bar.frame)")
 
         postKeyboardFrame(height: 0)
@@ -1698,7 +1698,7 @@ final class InlineComposeControllerTests {
         #expect(bar.frame.maxY <= window.bounds.maxY, "キーボードが戻っても、投稿欄が画面の中に戻りません: \(bar.frame)")
     }
 
-    /// 出てくる途中で閉じても、出す動きの終わりで、下がっている途中のバーを書いていないときの形に変えない。画面の外に出てから変える。
+    /// 表示アニメーションの途中で閉じても、表示アニメーションの終了時に、下降中のバーを未編集時の形状へ切り替えない。画面外へ出てから切り替える。
     @Test func interruptedShowKeepsEditingShapeWhileSlidingOut() async throws {
         defer { window.isHidden = true }
         useDefaultAnimationDurations()
@@ -1708,7 +1708,7 @@ final class InlineComposeControllerTests {
         composer.beginEditing()
         try await clock.advance(by: 0.30)
         composer.endEditing()
-        // 下がっている間、何度か見て、書いていないときの形になっていれば、もう画面の外で止まっていることを確かめる。
+        // 下降中に何度か確認し、未編集時の形状になっていれば、すでに画面外で停止していることを検証する。
         let bar = try composerBar()
         for _ in 0..<30 {
             try await clock.advance(by: 0.05)
@@ -1721,7 +1721,7 @@ final class InlineComposeControllerTests {
         #expect(composer.stateDump().contains("rest hidden=false"), "画面の外に出ても、書いていないときの形に戻していません\n\(composer.stateDump())")
     }
 
-    /// 広げたまま閉じても、画面の外に出るまでは広げた形のまま下げる。
+    /// 展開したまま閉じても、画面外に出るまでは展開状態の形状のまま下げる。
     @Test func expandedBarKeepsHeightWhileSlidingOut() async throws {
         defer { window.isHidden = true }
         useDefaultAnimationDurations()
@@ -1745,9 +1745,9 @@ final class InlineComposeControllerTests {
         #expect(bar.bounds.height < expandedHeight, "画面の外に出ても、広げる前の形に戻していません\n\(composer.stateDump())")
     }
 
-    /// 開閉で本文の文字を動かすかたまりは、動き始めと着地で、本物の文字と同じ画素に同じ字形と色で描く。
-    /// 動き始めは本物を隠したコマ、着地は本物に替えたコマなので、ずれると文字が1コマで跳んだり、太さや色が1コマで替わったりする。
-    /// 返信では、入力欄の同じ行に宛先が並び、本文は行の途中（画素の境目から端数のずれた位置）から始まる。
+    /// 開閉アニメーションで本文テキストを移動させるブロックは、開始時と着地時で、実物のテキストと同じピクセル位置に同じグリフと色で描画する。
+    /// 開始時は実物を隠したフレーム、着地時は実物に切り替えたフレームなので、ずれると文字が1フレームで跳んだり、太さや色が急変したりする。
+    /// 返信時は、入力欄の同じ行に宛先が並び、本文は行の途中（ピクセル境界からサブピクセル単位でずれた位置）から始まる。
     @Test(arguments: [true, false], [false, true])
     func textMorphMatchesRealTextAtBothEnds(opening: Bool, replying: Bool) async throws {
         defer { window.isHidden = true }
@@ -1769,9 +1769,9 @@ final class InlineComposeControllerTests {
         }
         useDefaultAnimationDurations()
         let label = try #require(restContents(in: window).first?.label)
-        // 位置はバーの中の座標で比べる。開閉ではバーごと動き、かたまりも本物もバーと一緒に動くため。
+        // 位置はバー内の座標で比べる。開閉ではバー全体が動き、移動用ブロックも実物もバーと一緒に動くため。
         let bar = try composerBar()
-        // 本物とかたまりは、それぞれを描いた頭の文字のインクの重心で比べる。描いた画素で比べないと、画素の境目に揃えて描くことによるずれが分からないため。
+        // 実物と移動用ブロックは、それぞれ描画した先頭文字のインク重心で比べる。描画ピクセルで比べないと、ピクセル境界へのスナップによるずれを検出できないため。
         let capsule = { try self.ink(of: label, glyphs: self.firstGlyph(of: label), in: bar) }
         let field = {
             let start = try #require(textView.position(from: textView.beginningOfDocument, offset: typedStart))
@@ -1781,7 +1781,7 @@ final class InlineComposeControllerTests {
         // 本物は、動かす前と動き終えたあとに描く。動いている途中は、行を入れ替えて並べ直しているため。
         let source = try opening ? capsule() : field()
         let chunks = { self.textLines(in: self.window).filter { $0.overhang > 0 && $0.attributedText.string == body } }
-        // 見えているかたまり。動かすかたまりは、両方の端に合わせて描いた2つの行を重ねて運び、途中で入れ替える。
+        // 表示されている移動用ブロック。開始・終了の両端に合わせて描画した2つの行を重ねて運び、途中で切り替える。
         let shown = { chunks().max { ($0.layer.presentation()?.opacity ?? 0) < ($1.layer.presentation()?.opacity ?? 0) } }
 
         if opening {
@@ -1797,7 +1797,7 @@ final class InlineComposeControllerTests {
         expectSameLook(first.attributedText, textView.textStorage)
         expectClose(try glyphInk(of: first, in: bar), source, "動き始めのかたまりが、本物の文字と同じ画素にありません")
 
-        // かたまりを外す直前のコマの、見えている行の位置。
+        // 移動用ブロックを外す直前のフレームにおける、表示中の行の位置。
         var landing: (line: TextLineView, ink: CGPoint)?
         while let line = shown() {
             #expect(clock.now < 5, "動き終えても、かたまりが残っています")
@@ -1813,9 +1813,9 @@ final class InlineComposeControllerTests {
         #expect(textView.layer.mask == nil, "動き終えても、入力欄の文字を隠しています")
     }
 
-    /// 返信の宛先だけを書いた下書きを開くと、宛先は入力欄の本物の文字と同じ位置でフェードインする。
-    /// カプセルでは隠している入力欄の枠の高さが0なので、その場で出し入れするかたまりの入れ物は高さ0から伸びる。入れ物の中身をその大きさに合わせて伸び縮みさせていたため、
-    /// 動いている途中に向かい直すと中身の高さがずれ、宛先が欄の高さの分だけ下（ツールバーの上）に描かれ、動き終えてから本文の行へ飛んだ。
+    /// 返信の宛先だけを含む下書きを開くと、宛先は入力欄の実物の文字と同じ位置でフェードインする。
+    /// カプセル状態では非表示の入力欄の高さが0なので、その場で出し入れするコンテナは高さ0から伸びる。コンテナの中身をそのサイズに合わせて伸縮させていたため、
+    /// アニメーション途中で引き返すと中身の高さがずれ、宛先が欄の高さ分だけ下（ツールバーの上）に描かれ、終了後に本文の行へ飛んでいた。
     @Test func openingReplyDraftShowsMentionOnTextLine() async throws {
         defer { window.isHidden = true }
         composer.reply(to: try status(id: "10"))
@@ -1833,7 +1833,7 @@ final class InlineComposeControllerTests {
         try await clock.advance(by: 0)
         let start = clock.now
         var landing: CGPoint?
-        // かたまりを外すまでのコマごとの記録。落ちたときに、どのコマで何が起きてかたまりが外れたかを読む。
+        // ブロックを外すまでのフレームごとの記録。失敗時に、どのフレームで何が起きて外れたかを確認する。
         var frames: [String] = []
         while let line = chunk() {
             #expect(clock.now < 5, "動き終えても、かたまりが残っています")
@@ -1858,18 +1858,18 @@ final class InlineComposeControllerTests {
         """)
     }
 
-    /// 動きの途中でかたまりが外れる理由を追うための、まわりの状態。残っている終わりのある動きの数、入力欄のフォーカス、ウィンドウとシーンとアプリの状態。
-    /// 2026-11-10に、開き始めてから0.3秒ほど（通常は0.87秒ほど）でかたまりが外れ、着地の0.87pt手前の位置を最後に読んで落ちた。
-    /// 途中でフォーカスを外すと着地の手前で止まるが、閉じる動きの分だけ長くかかり、短く終わった落ちた回と合わない。
-    /// ほかのウィンドウを手前に出す、キーボードの通知を送る、入力欄の変更を届ける、では着地は変わらなかった。
+    /// アニメーション途中でブロックが外れる原因を追うための周辺状態。残っている有限アニメーション数、入力欄のフォーカス、ウィンドウ・シーン・アプリの状態を記録する。
+    /// 2026-11-10に、開き始めてから0.3秒ほど（通常は0.87秒ほど）でブロックが外れ、着地の0.87pt手前の位置を最後に読んで失敗した。
+    /// 途中でフォーカスを外すと着地の手前で止まるが、閉じるアニメーションの分だけ長くかかり、短く終わった失敗回とは一致しない。
+    /// 他ウィンドウの前面表示、キーボード通知の送信、入力欄の変更通知では着地は変わらなかった。
     private func surroundings(of textView: UITextView) -> String {
         let scene = window.windowScene
         return "動き\(LayerClock.finiteAnimations(in: window.layer).count) フォーカス\(textView.isFirstResponder) キー\(window.isKeyWindow) 隠れ\(window.isHidden) シーン\(scene.map { "\($0.activationState.rawValue)" } ?? "なし") アプリ\(UIApplication.shared.applicationState.rawValue)"
     }
 
-    /// 開閉で本文を動かす間、かたまりの文字は本物と同じ大きさのまま描く。
-    /// かたまりの文字を描くビューの枠が、開閉のアニメーションの中で初めて決まると、0の大きさから育つ動きになり、描いた文字がその枠に合わせて縮んで見えた。
-    /// 開き始めは枠がほぼ0なので、カプセルの文字が消えたように見えた。
+    /// 開閉で本文を動かす間、移動用ブロックの文字は実物と同じサイズで描画する。
+    /// 文字を描画するビューのフレームが開閉アニメーション内で初めて決まると、サイズ0から拡大するアニメーションになり、描画した文字がそのフレームに合わせて縮小して見えていた。
+    /// 開き始めはフレームがほぼ0なので、カプセルの文字が消えたように見えた。
     @Test(arguments: [true, false])
     func textMorphKeepsGlyphSizeWhileMoving(opening: Bool) async throws {
         defer { window.isHidden = true }
@@ -1894,7 +1894,7 @@ final class InlineComposeControllerTests {
         var checked = 0
         while case let chunks = textLines(in: window).filter({ $0.overhang > 0 }), !chunks.isEmpty, clock.now < 5 {
             for chunk in chunks {
-                // 文字を描くビュー（行のビューの中の1枚）の枠を、開閉の動きで動かしていないか。描いた中身は枠に合わせて伸び縮みするため。
+                // 文字を描画するビュー（行ビュー内の1枚）のフレームを、開閉アニメーションで動かしていないか確認する。描画内容がフレームに合わせて伸縮してしまうため。
                 let canvas = try #require(chunk.subviews.first)
                 let moving = (canvas.layer.animationKeys() ?? []).filter { $0.contains("bounds") || $0.contains("position") }
                 #expect(moving.isEmpty, "文字を描くビューの枠が動いています: \(moving) \(chunk.attributedText.string)")
@@ -1905,13 +1905,13 @@ final class InlineComposeControllerTests {
         #expect(checked > 0, "本文を動かすかたまりがありません")
     }
 
-    /// 行が増えて欄を伸ばす動きの途中に、上限の行数を超えて中でスクロールするようになっても、動き終えたあと本文を枠で切る。
-    /// 動き終えたときに切り抜きを外していたので、スクロールしているのに枠の外の行が見え、下のツールバーに重なった。
+    /// 行が増えて入力欄を伸ばすアニメーション中に上限行数を超えて内部スクロールに移行しても、完了後に本文をboundsでクリップする。
+    /// 完了時にクリップを解除していたため、スクロールしているのに枠外の行が見え、下のツールバーに重なっていた。
     @Test func growingPastLimitWhileGrowingKeepsTextClipped() async throws {
         defer { window.isHidden = true }
-        // 動きの終わりの処理を呼ぶ時を決めるため、変える分だけ並べ直し、終わりの処理はあとでまとめて呼ぶ。
+        // 完了ハンドラの呼び出しタイミングを制御するため、レイアウト変更のみ実行し、完了ハンドラは後でまとめて呼ぶ。
         var completions: [@MainActor () -> Void] = []
-        // 終わりの処理は投稿欄を持ち、投稿欄は差し替えたクロージャーを通してこの配列を持つので、テストの終わりに空にして持ち合いを切る。
+        // 完了ハンドラは投稿欄を保持し、投稿欄は差し替えたクロージャ経由でこの配列を保持するため、テスト終了時に空にして循環参照を切る。
         defer { completions = [] }
         composer.animateTextHeight = { _, _, changes, completion in
             changes()
@@ -1935,8 +1935,8 @@ final class InlineComposeControllerTests {
         #expect(textView.isScrollEnabled && textView.clipsToBounds, "スクロールしているのに、本文を枠で切っていません\n\(composer.stateDump())")
     }
 
-    /// 上限の5行ちょうどの本文は、中でスクロールさせずに全部見せる。
-    /// 日本語の字形では、TextKitが行を書体の`lineHeight`より高く並べる。上限を`lineHeight`の5倍で決めていたため、5行目でスクロールに切り替わり、1行目の上が欄の外に隠れた。
+    /// 上限の5行ちょうどの本文は、スクロールさせずにすべて表示する。
+    /// 日本語のグリフでは、TextKitが行をフォントの`lineHeight`より高く配置する。上限を`lineHeight`の5倍にしていたため、5行目でスクロールに切り替わり、1行目の上部が欄外に隠れていた。
     @Test func fiveLinesFitWithoutScrolling() async throws {
         defer { window.isHidden = true }
         settings.appearance.glyphLanguage = .japanese
@@ -1950,8 +1950,8 @@ final class InlineComposeControllerTests {
         #expect(!textView.isScrollEnabled && textView.contentOffset.y == 0, "5行の本文が欄に収まっていません\n\(composer.stateDump())")
     }
 
-    /// 共有で入れた本文が5行に収まれば、広げずに書き始める。
-    /// 共有した本文は最後に改行を付けるので、4行の本文とカーソルの行で5行になる。上限を低く見積もっていたため、収まるのに広げ、開く動きと広げる動きが重なって行が重なった。
+    /// 共有で挿入した本文が5行に収まれば、展開せずに編集を始める。
+    /// 共有された本文は末尾に改行を付けるため、4行の本文とカーソル行で5行になる。上限を低く見積もっていたため、収まるのに展開してしまい、開くアニメーションと広げるアニメーションが競合して行が重なっていた。
     @Test func sharedTextFittingFiveLinesDoesNotExpand() async throws {
         defer { window.isHidden = true }
         settings.appearance.glyphLanguage = .japanese
@@ -1961,8 +1961,8 @@ final class InlineComposeControllerTests {
         #expect(buttons(in: window).contains { $0.accessibilityLabel == "広げて書く" }, "5行に収まる共有の本文で広げています\n\(composer.stateDump())")
     }
 
-    /// 5行に収まらない本文を共有で入れると、広げた形で開き、本文の文字を動かすかたまりは、広げた欄の本物の文字の位置に着地する。
-    /// 開き始めてから広げていたので、下書きを捨てて書き始めると、このテストでは広げないまま終わり、シミュレーターではかたまりが広げる前の欄の行に着地して、動き終えるまで本物と別の位置に行が重なって描かれた。
+    /// 5行に収まらない本文を共有で挿入すると、展開状態で開き、本文テキストを動かすブロックは展開後の入力欄の実物の文字位置に着地する。
+    /// 開き始めてから展開していたため、下書きを破棄して編集を始めると、このテストでは展開されないまま終わり、シミュレーターではブロックが展開前の行に着地して完了まで実物と別位置に二重描画されていた。
     @Test func sharedTextPastFiveLinesOpensExpanded() async throws {
         defer { window.isHidden = true }
         settings.appearance.glyphLanguage = .japanese
@@ -1982,7 +1982,7 @@ final class InlineComposeControllerTests {
         composer.discardDraft()
         _ = composer.beginEditing(inserting: StatusDraft(text: lines.joined(separator: "\n") + "\n"), replacing: false)
         try await clock.advance(by: 0)
-        // かたまりを外す直前のコマの、最初の行の位置。
+        // ブロックを外す直前のフレームにおける、最初の行の位置。
         var landing: CGPoint?
         while let line = shown() {
             #expect(clock.now < 5, "動き終えても、かたまりが残っています")
@@ -1992,7 +1992,7 @@ final class InlineComposeControllerTests {
         }
         try await waitUntilSettled()
 
-        // 広げていなければ、最初の行は欄の外にあって測れないので、ここで止める。
+        // 展開されていなければ、最初の行は欄外にあって計測できないため、ここで停止する。
         try #require(buttons(in: window).contains { $0.accessibilityLabel == "元の大きさに戻す" }, "5行に収まらない共有の本文で広げていません\n\(composer.stateDump())")
         let textView = try #require(textViews(in: window).first)
         let range = try #require(textView.textRange(from: textView.beginningOfDocument, to: textView.position(from: textView.beginningOfDocument, offset: 1) ?? textView.beginningOfDocument))
@@ -2000,8 +2000,8 @@ final class InlineComposeControllerTests {
         expectClose(try #require(landing, "最初の行を動かすかたまりがありません"), field, "着地のコマのかたまりが、広げた欄の本物の文字と同じ画素にありません")
     }
 
-    /// 広げた投稿欄を閉じる途中に、5行に収まらない本文を共有で入れても、本文の文字を動かすかたまりは、広げた欄の本物の文字の位置に着地する。
-    /// 開く動きの中で広げるときに、戻す途中のフラグを消していなかったため、開く間は本文の高さを5行の上限のまま決め、かたまりはその欄の行に着地した。
+    /// 展開した投稿欄を閉じる途中に、5行に収まらない本文を共有で挿入しても、本文テキストを動かすブロックは展開後の入力欄の実物の文字位置に着地する。
+    /// 開くアニメーション内で展開する際に、元の高さへ戻す途中のフラグをクリアしていなかったため、開く間は本文の高さが5行上限のまま計算され、ブロックがその行に着地していた。
     @Test func sharedTextPastFiveLinesWhileCollapsingLandsOnExpandedField() async throws {
         defer { window.isHidden = true }
         settings.appearance.glyphLanguage = .japanese
@@ -2024,7 +2024,7 @@ final class InlineComposeControllerTests {
         try await clock.advance(by: LayerClock.frame * 3)
         _ = composer.beginEditing(inserting: StatusDraft(text: lines.joined(separator: "\n") + "\n"), replacing: false)
         try await clock.advance(by: 0)
-        // かたまりを外す直前のコマの、最初の行の位置。
+        // ブロックを外す直前のフレームにおける、最初の行の位置。
         var landing: CGPoint?
         while let line = shown() {
             #expect(clock.now < 5, "動き終えても、かたまりが残っています")
@@ -2041,8 +2041,8 @@ final class InlineComposeControllerTests {
         expectClose(try #require(landing, "最初の行を動かすかたまりがありません"), field, "着地のコマのかたまりが、広げた欄の本物の文字と同じ画素にありません")
     }
 
-    /// 入力欄の中でスクロールするほど書き、末尾にカーソルを置いたまま閉じて開き直すと、本文の文字を動かすかたまりは、カーソルの行までスクロールした本物の文字の位置に着地する。
-    /// かたまりの着地点を、カーソルの行へスクロールする前の位置（先頭）で測っていたため、動き終えてから本文が1コマで飛んだ。
+    /// 入力欄内でスクロールするほど書き、末尾にカーソルを置いたまま閉じて開き直すと、本文テキストを動かすブロックはカーソル行までスクロールした実物の文字位置に着地する。
+    /// ブロックの着地点をカーソル行へスクロールする前の位置（先頭）で計測していたため、アニメーション完了後に本文が1フレームで飛んでいた。
     @Test func reopeningLandsTextMorphOnCaretLine() async throws {
         defer { window.isHidden = true }
         composer.beginEditing()
@@ -2065,7 +2065,7 @@ final class InlineComposeControllerTests {
 
         composer.beginEditing()
         try await clock.advance(by: 0)
-        // かたまりを外す直前のコマの、最後の行の位置。
+        // ブロックを外す直前のフレームにおける、最後の行の位置。
         var landing: CGPoint?
         while let line = shown() {
             #expect(clock.now < 5, "動き終えても、かたまりが残っています")
@@ -2078,13 +2078,13 @@ final class InlineComposeControllerTests {
         #expect(textView.isScrollEnabled && textView.contentOffset.y > 0, "本文がカーソルの行までスクロールしていません\n\(composer.stateDump())")
         let start = try #require(textView.position(from: textView.endOfDocument, offset: -(lastLine as NSString).length))
         let range = try #require(textView.textRange(from: start, to: textView.position(from: start, offset: 1) ?? start))
-        // 上下に広げて測ると、上の行の文字のインクまで拾うので、行の枠のまま測る。
+        // 上下に広げて計測すると上の行の文字のインクまで拾うため、行のフレームのまま計測する。
         let field = try ink(of: textView, glyphs: textView.firstRect(for: range), in: bar)
         expectClose(try #require(landing, "最後の行を動かすかたまりがありません"), field, "着地のコマのかたまりが、スクロールした本物の文字と同じ画素にありません")
     }
 
-    /// 開く途中に末尾へ打ち足したら、本文は動かし続け、打ち足した文字とカーソルを隠さない。行の途中に打ったら、かたまりを外して本物を見せる。
-    /// 本物は動き始めに測った行の位置で隠すので、行の途中に打つと、打った文字が隠れ、かたまりは打つ前の文字のまま残っていた。
+    /// 開く途中で末尾に入力した場合は本文を動かし続け、追加した文字とカーソルを隠さない。行の途中に挿入した場合はブロックを外して実物を表示する。
+    /// 実物はアニメーション開始時に計測した行位置でマスクしているため、行の途中に挿入すると入力した文字が隠れ、ブロックは入力前の文字列のまま残っていた。
     @Test func typingWhileOpeningShowsTypedText() async throws {
         defer { window.isHidden = true }
         composer.beginEditing()
@@ -2119,8 +2119,8 @@ final class InlineComposeControllerTests {
         try await waitUntilSettled()
     }
 
-    /// 本物の文字を隠す穴は、隣り合う行のあいだも隠す。穴は上下に広げてあり、隣の行の穴と重なるので、重なったところを描き戻すと、
-    /// 動いている間、行の境目に本物の文字の端が見えた。
+    /// 実物の文字を隠すマスクの穴は、隣接する行の間も隠す。穴は上下に広げてあり隣の行の穴と重なるため、重なった部分を描き戻すと、
+    /// 動いている間、行の境界に実物の文字の端が見えていた。
     @Test func concealsBetweenAdjacentLines() async throws {
         defer { window.isHidden = true }
         composer.beginEditing()
@@ -2137,7 +2137,7 @@ final class InlineComposeControllerTests {
         try await clock.advance(by: 0.05)
         let lines = try #require(textView.textLayoutManager).textLayoutFragments(in: textView)
         #expect(lines.count >= 2, "本文が2行に折り返していません")
-        // 2行目の頭の文字の上端の、すぐ上とすぐ下。
+        // 2行目の先頭文字の上端の、すぐ上とすぐ下。
         let start = try #require(textView.position(from: textView.beginningOfDocument, offset: lines[1]))
         let rect = textView.firstRect(for: try #require(textView.textRange(from: start, to: textView.position(from: start, offset: 1) ?? start)))
         #expect(!isShown(CGPoint(x: rect.midX, y: rect.minY - 1), in: textView), "行の境目の上を隠していません")
@@ -2150,7 +2150,7 @@ final class InlineComposeControllerTests {
         [caret.minX + 0.25, caret.midX, caret.maxX - 0.25].allSatisfy { isShown(CGPoint(x: $0, y: caret.midY), in: textView) }
     }
 
-    /// 入力欄の`point`（入力欄の中の座標）が、本物を隠すマスクで隠れていないか。
+    /// 入力欄の`point`（入力欄内の座標）が、実物を隠すマスクで隠れていないか。
     private func isShown(_ point: CGPoint, in textView: UITextView) -> Bool {
         guard let mask = textView.layer.mask as? CAShapeLayer, let path = mask.path else { return true }
         return path.contains(CGPoint(x: point.x - mask.frame.minX, y: point.y - mask.frame.minY))
@@ -2164,7 +2164,7 @@ final class InlineComposeControllerTests {
         ((view as? TextLineView).map { [$0] } ?? []) + view.subviews.flatMap(textLines(in:))
     }
 
-    /// かたまりの頭の文字のインクの重心。かたまりと入れ物が動いている途中の、見えている位置で、`view`の中の座標。
+    /// ブロックの先頭文字のインク重心。ブロックとコンテナの移動中における、`view`内での表示座標。
     private func glyphInk(of chunk: TextLineView, in view: UIView) throws -> CGPoint {
         let local = try ink(of: chunk, glyphs: firstGlyph(of: chunk), in: chunk)
         guard let layer = chunk.layer.presentation(), let target = view.layer.presentation() else {
@@ -2173,18 +2173,18 @@ final class InlineComposeControllerTests {
         return layer.convert(local, to: target)
     }
 
-    /// `view`の頭の文字の範囲。`view`の中の座標。
+    /// `view`の先頭文字の領域。`view`内の座標。
     private func firstGlyph(of view: TextLineView) -> CGRect {
         let boundaries = view.boundaries
         return CGRect(x: view.baselineOrigin.x, y: view.bounds.minY, width: boundaries.count > 1 ? boundaries[1] : view.bounds.width, height: view.bounds.height)
     }
 
-    /// `view`を画面と同じ倍率で描き、`glyphs`（`view`の中の座標）の中のインクの重心を、`target`の中の座標で返す。
+    /// `view`を画面と同じスケールで描画し、`glyphs`（`view`内の座標）内のインク重心を`target`内の座標で返す。
     private func ink(of view: UIView, glyphs: CGRect, in target: UIView, sourceLocation: SourceLocation = #_sourceLocation) throws -> CGPoint {
         let format = UIGraphicsImageRendererFormat()
         format.scale = window.screen.scale
         format.opaque = false
-        // かたまりは、不透明度を変えている途中でもモデルの不透明度（行き先の値）で描かれないよう、中身を直接描く。
+        // ブロックはフェード途中でもモデル層の不透明度（目標値）で描画されないよう、中身を直接描画する。
         let image = UIGraphicsImageRenderer(bounds: view.bounds, format: format).image { context in
             if let line = view as? TextLineView {
                 line.drawText(in: context.cgContext)
@@ -2214,13 +2214,13 @@ final class InlineComposeControllerTests {
         return view.convert(point, to: target)
     }
 
-    /// 画素の大きさ（1/3pt）より十分小さい違いだけを許す。
+    /// 1ピクセル（1/3pt）より十分小さい誤差のみを許容する。
     private func expectClose(_ actual: CGPoint, _ expected: CGPoint, _ message: String, sourceLocation: SourceLocation = #_sourceLocation) {
         let tolerance: CGFloat = 0.05
         #expect(abs(actual.x - expected.x) <= tolerance && abs(actual.y - expected.y) <= tolerance, "\(message): \(actual) / \(expected)", sourceLocation: sourceLocation)
     }
 
-    /// 頭の文字の字形と色が同じか。
+    /// 先頭文字のフォントと色が一致するか。
     private func expectSameLook(_ actual: NSAttributedString, _ expected: NSAttributedString, sourceLocation: SourceLocation = #_sourceLocation) {
         let font = { (text: NSAttributedString) in text.attribute(.font, at: 0, effectiveRange: nil) as? UIFont }
         let color = { (text: NSAttributedString) in (text.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? UIColor)?.resolvedColor(with: self.window.traitCollection) }
@@ -2228,13 +2228,13 @@ final class InlineComposeControllerTests {
         #expect(color(actual) == color(expected), "色が違います: \(String(describing: color(actual))) / \(String(describing: color(expected)))", sourceLocation: sourceLocation)
     }
 
-    /// 形を変える動きと広げる動きを、アプリの既定の長さに戻す。
+    /// 変形と展開のアニメーション時間をアプリの既定値に戻す。
     private func useDefaultAnimationDurations() {
         tuning.reset(.number(TuningCatalog.composeMorphDuration))
         tuning.reset(.number(TuningCatalog.composeExpandDuration))
     }
 
-    /// ウィンドウの中の動きがなくなるまで、動きの時間を進める。
+    /// ウィンドウ内のアニメーションがすべて終わるまで時計を進める。
     private func waitUntilSettled(sourceLocation: SourceLocation = #_sourceLocation) async throws {
         try await clock.runUntilIdle(sourceLocation: sourceLocation)
     }
@@ -2267,7 +2267,7 @@ private final class PostGate {
 }
 
 private extension NSTextLayoutManager {
-    /// 入力欄の行の頭の文字の位置（UTF-16）。
+    /// 入力欄の行の先頭文字の位置（UTF-16）。
     @MainActor
     func textLayoutFragments(in textView: UITextView) -> [Int] {
         guard let content = textContentManager else { return [] }

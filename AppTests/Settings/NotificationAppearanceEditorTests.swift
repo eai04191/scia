@@ -35,44 +35,44 @@ struct NotificationAppearanceEditorTests {
         }
     }
 
-    /// プレビューの見本だけで、どの項目も場所を示せる。
+    /// プレビューのサンプルだけで、どの項目もハイライト位置を示せる。
     @Test func samplesShowEveryItem() throws {
         let rows = layOutPreview(.isolated()).rowFrames()
         for item in NotificationAppearanceCatalog.values {
             let highlight = try #require(AppearanceHighlight(item), "\(item.id)に示す場所がありません")
-            #expect(highlight.locate(in: rows) != nil, "\(item.id)の場所が見本にありません")
+            #expect(highlight.locate(in: rows) != nil, "\(item.id)のハイライト位置がサンプルにありません")
         }
         for choice in NotificationAppearancePage.all.flatMap(\.choices) {
-            #expect(AppearanceHighlight(choice)?.locate(in: rows) != nil, "\(choice)の場所が見本にありません")
+            #expect(AppearanceHighlight(choice)?.locate(in: rows) != nil, "\(choice)のハイライト位置がサンプルにありません")
         }
     }
 
-    /// グループの画面の見本で、その分類のどの項目も、触っている間は場所を示せる。
+    /// グループ画面のサンプルで、その分類のどの項目も、操作中はハイライト位置を示せる。
     @Test(arguments: NotificationAppearanceCatalog.groups.map(\.id))
     func groupSamplesShowTheirItems(group: AppearanceGroup.ID) throws {
         let values = try #require(NotificationAppearanceCatalog.groups.first { $0.id == group }).values
         for item in values {
             let highlight = try #require(AppearanceHighlight(item), "\(item.id)に示す場所がありません")
             let rows = layOutPreview(.isolated(), groups: [group]).rowFrames()
-            #expect(highlight.locate(in: rows) != nil, "\(item.id)の場所が\(group)の見本にありません")
+            #expect(highlight.locate(in: rows) != nil, "\(item.id)のハイライト位置が\(group)のサンプルにありません")
         }
     }
 
-    /// 既定の設定では、どのグループの画面の見本も、見本の枠に収まる。
-    /// 枠の高さは、幅402ptのiPhone 17 Proで、グループの画面の見本の枠の上限（画面の高さの42%）が約300ptになるのに合わせる。
+    /// デフォルト設定では、どのグループ画面のサンプルもプレビュー領域に収まる。
+    /// 上限の高さは、幅402ptのiPhone 17 Proでグループ画面のプレビュー上限（画面高の42%）が約300ptになるのに合わせている。
     @Test(arguments: NotificationAppearanceCatalog.groups.map(\.id))
     func groupSamplesFitPreview(group: AppearanceGroup.ID) {
         let preview = layOutPreview(.isolated(), height: 400, groups: [group])
-        #expect(preview.contentHeight <= 300, "\(group)の見本の高さが\(preview.contentHeight)ptあります")
+        #expect(preview.contentHeight <= 300, "\(group)のサンプルの高さが\(preview.contentHeight)ptあります")
     }
 
-    /// どの分類も開いていなければ、見本は1件だけにする。
+    /// どのグループも開いていなければ、サンプルは1件だけにする。
     @Test func closedGroupsShowOneSample() {
         let samples = NotificationAppearanceSamples(settings: .isolated(), tuning: TuningStore(defaults: nil), now: now)
         #expect(samples.configurations(groups: []).count == 1)
     }
 
-    /// 見本の通知で選択できるのはリンクだけにし、誰が何をしたかの行、アバター、サムネイル、注意書きの開閉などは選択できない。
+    /// サンプルの通知で選択できるのはリンクだけにし、誰が何をしたかの行、アバター、サムネイル、注意書きの開閉などは選択できない。
     @Test func samplesKeepOnlyLinks() throws {
         let samples = NotificationAppearanceSamples(settings: .isolated(), tuning: TuningStore(defaults: nil), now: now)
         let configurations = samples.configurations()
@@ -87,24 +87,24 @@ struct NotificationAppearanceEditorTests {
         #expect(mention.onOpenContextAccount == nil && mention.contextTarget == nil && mention.onOpenAccount == nil)
     }
 
-    /// 間隔を示す帯の太さは、その項目の値と同じになる。帯がラベルの枠から測られていると、文字の上下の余白の分だけずれる。
+    /// 間隔を示すハイライトバーの太さは、その項目の値と同じになる。バーがラベルのフレームから測られていると、文字の上下の余白の分だけずれる。
     @Test(arguments: NotificationAppearanceCatalog.values.filter { $0.unit == .point })
     func gapBandMatchesValue(item: AppearanceValue) throws {
-        // 強調表示の場所は描画が読んだところから求めるので、メインアクターで求めてから、間隔を示す項目に絞る。
+        // ハイライト位置は描画時に参照された箇所から求めるため、メインアクター上で計算してから間隔を示す項目に絞る。
         guard AppearanceHighlight(item)?.measuresNotificationGap == true else { return }
         let settings = AppSettings.isolated()
         let value = item.defaultValue + 3
         settings.setValue(value, for: item)
         let rows = layOutPreview(settings).rowFrames()
-        let found = try #require(AppearanceHighlight(item)?.locate(in: rows), "\(item.id)の場所が見本にありません")
+        let found = try #require(AppearanceHighlight(item)?.locate(in: rows), "\(item.id)のハイライト位置がサンプルにありません")
         for rect in found.rects {
             let thickness = min(rect.width, rect.height)
-            #expect(abs(thickness - value) <= 1, "\(item.id)の帯の太さが\(thickness)で、値の\(value)と違います")
+            #expect(abs(thickness - value) <= 1, "\(item.id)のバーの太さが\(thickness)で、設定値\(value)と異なります")
         }
     }
 
-    /// 既定値と範囲の両端で、見本を並べて落ちず、どの項目の場所を探しても落ちない。
-    /// - Parameter extreme: 全項目を最小にするならfalse、最大にするならtrue、既定値のままならnil。
+    /// デフォルト値と範囲の両端で、サンプルを並べてクラッシュせず、どの項目のハイライト位置を探してもクラッシュしない。
+    /// - Parameter extreme: 全項目を最小にするならfalse、最大にするならtrue、デフォルト値のままならnil。
     @Test(arguments: [nil, false, true] as [Bool?])
     func extremesShowEveryItem(extreme: Bool?) throws {
         let settings = AppSettings.isolated()
@@ -119,7 +119,7 @@ struct NotificationAppearanceEditorTests {
         }
     }
 
-    /// アバターやサムネイルの大きさを0にしても、並べたもののあいだの項目は場所を示せる。
+    /// アバターやサムネイルのサイズを0にしても、要素間の間隔を示す項目はハイライト位置を示せる。
     @Test(arguments: [
         (NotificationAppearanceCatalog.groupAvatarSize, NotificationAppearanceCatalog.groupAvatarSpacing),
         (NotificationAppearanceCatalog.quotedThumbnailSize, NotificationAppearanceCatalog.quotedThumbnailSpacing),
@@ -127,11 +127,11 @@ struct NotificationAppearanceEditorTests {
     func gapsShowWithZeroSize(size: AppearanceValue, gap: AppearanceValue) throws {
         let settings = AppSettings.isolated()
         settings.setValue(0, for: size)
-        let found = try #require(AppearanceHighlight(gap)?.locate(in: layOutPreview(settings).rowFrames()), "\(gap.id)の場所が見本にありません")
-        #expect(!found.rects.isEmpty, "\(gap.id)の帯がありません")
+        let found = try #require(AppearanceHighlight(gap)?.locate(in: layOutPreview(settings).rowFrames()), "\(gap.id)のハイライト位置がサンプルにありません")
+        #expect(!found.rects.isEmpty, "\(gap.id)のバーがありません")
     }
 
-    /// 見本は通知の組み方をひととおり含み、メンションは投稿の行で描く。
+    /// サンプルは通知のレイアウトパターンを一通り含み、メンションは投稿行として描画する。
     @Test func samplesCoverEveryLayout() {
         let samples = NotificationAppearanceSamples(settings: .isolated(), tuning: TuningStore(defaults: nil), now: now)
         let configurations = samples.configurations()
@@ -143,7 +143,7 @@ struct NotificationAppearanceEditorTests {
 }
 
 private extension AppearanceHighlight {
-    /// 間隔を示すか。部品そのものを示すものは、太さが値と一致しないので除く。
+    /// 間隔を示すか。コンポーネントそのものを示すものは、太さが値と一致しないので除く。
     var measuresNotificationGap: Bool {
         switch self {
         case .verticalGap, .horizontalGap: true

@@ -2,19 +2,19 @@ public import Foundation
 import os
 import Synchronization
 
-/// ホームや公開タイムラインの読み込み、ストリーミング、既読位置、ポーリング、補完、新着の挿入の予約を受け持ち、結果をタイムラインの画面（`TimelineDisplay`）へ命令として伝える。
-/// タブのタイムラインのほか、開いたタイムラインにプッシュするハッシュタグのタイムラインにも使う。
+/// ホームや公開タイムラインの読み込み、ストリーミング、既読位置、ポーリング、補完、新着の挿入スケジュールを担当し、結果をタイムライン画面（`TimelineDisplay`）へ通知する。
+/// タブのタイムラインのほか、ナビゲーションにプッシュするハッシュタグのタイムラインにも使う。
 @MainActor
 public final class FeedTimelineModel {
     /// 1回に読む件数。APIの上限が40件。
     public static let pageSize = 40
 
     public let feed: TimelineFeed
-    /// このタイムラインで当てるサーバーのフィルター。画面の警告の折りたたみにも同じものを使う。
+    /// このタイムラインに適用するサーバーのフィルター。画面の警告の折りたたみにも同じものを使う。
     public let filtering: StatusFiltering
-    /// 結果を伝えるタイムラインの画面。
+    /// 結果を通知するタイムライン画面。
     public weak var display: (any TimelineDisplay)?
-    /// タイムラインでpull to refreshしたときに見せる、ストリーミングの状態の表示。
+    /// タイムラインをpull to refreshしたときに表示する、ストリーミング状態の表示先。
     public weak var streamingStatus: (any StreamingStatusDisplay)?
     private let store: TimelineStore
     private let client: MastodonClient
@@ -22,68 +22,68 @@ public final class FeedTimelineModel {
     private let tuning: TuningStore
     private let backgroundTime: @MainActor (String, _ onExpire: @escaping @MainActor () -> Void) -> @MainActor () -> Void
     private let logger = SciaLog.logger(category: "timeline")
-    /// このタイムラインが始めた処理の持ち主。セッションの持ち主の子で、セッションを閉じたときにも閉じる。
+    /// このタイムラインで開始したタスクのスコープ。セッションの`TaskScope`の子であり、セッション終了時にも閉じる。
     private let tasks: TaskScope
-    /// 走り終えていない読み込みなどの処理の数。止めたものも、取り消しを受けて戻り切るまで数える。止めたあとに何も起きないことを、テストが確かめるのに使う。
+    /// 実行中の読み込みなどのタスク数。キャンセルしたものも、終了までカウントする。停止後に処理が走らないことをテストで確認するために使う。
     public var runningTaskCount: Int { tasks.runningCount }
-    /// 新着をまとめて挿入する間隔、ポーリング、作り直しの再読み込みを待つ時計。テストでは手で進める時計に替える。
+    /// 新着のバッチ挿入間隔、ポーリング、再生成中のリトライ待機に使う`Clock`。テスト時は手動で進められる`Clock`に差し替える。
     public let clock: any Clock<Duration>
-    /// 補完を終えた日時、新着の届いた日時、ダミーの投稿の日時に使う今の日付。テストでは決まった日付に替える。
+    /// 補完完了日時、新着受信日時、ダミー投稿の日時に使う現在日時のプロバイダ。テスト時は固定の日時に差し替える。
     public let now: () -> Date
     public var isStopped: Bool { tasks.isClosed }
-    /// タイムライン全体の状態。失敗したままなら、電波の回復やpull to refreshでやり直す。
+    /// タイムライン全体の状態。失敗状態のままなら、通信回復やpull to refreshで再試行する。
     public private(set) var contentState = TimelineContentState.loaded
-    /// 末尾の読み込みの状態。失敗したままなら、電波の回復でやり直す。
+    /// 末尾の読み込み状態。失敗状態のままなら、通信回復で再試行する。
     public private(set) var footerState = TimelineFooterState.idle
-    /// 設定で無効にしているか、サーバーが読ませない。購読せず、有効に戻したら再接続して、無効だった間を補う。
+    /// 設定で無効化されているか、サーバーが読み取りを許可していない状態。購読せず、有効に戻したら再接続して無効期間を補完する。
     private var isDisabled: Bool { isDisabledInSettings || isUnavailable }
     private var isDisabledInSettings = false
-    /// サーバーがこのタイムラインを読ませない。読まず、購読もせず、読めないと出す（docs/tabs.md）。
+    /// サーバーがこのタイムラインの取得を許可していない。取得も購読も行わず、利用不可として表示する（docs/tabs.md）。
     private var isUnavailable = false
     private var hasStarted = false
-    /// タイムラインのストリームの購読。読み込みが済んでから申し込み、止めるときやバックグラウンドではやめる。
+    /// タイムラインのストリーム購読。初回読み込み完了後に購読し、停止時やバックグラウンド移行時には解除する。
     private var streamingSubscription: StreamingHub.Subscription?
     public var isSubscribedToStreaming: Bool { streamingSubscription != nil }
-    /// 切れていた間の投稿を読む補完の状態。ストリーミングの状態と並べて、pull to refreshしたときに見せる。
+    /// 切断中の投稿を取得する補完の状態。ストリーミングの状態と並べて、pull to refresh時に表示する。
     private var catchUp = CatchUpStatus()
-    /// ストリーミングで届いた新着の流れの速さ。pull to refreshしたときに見せる。
+    /// ストリーミングで届く新着の受信レート。pull to refresh時に表示する。
     private var arrivalRate = ArrivalRate()
-    /// 最初の読み込みが済んだ。空のホームでも、済んでいればつなぐ。
+    /// 初回読み込みが完了したかどうか。空のホームでも、読み込み完了後であればストリーミングに接続する。
     private var hasLoadedInitial = false
-    /// 最初の読み込みを終えたときに、成功しても失敗しても1回だけ呼ぶ。起動したときに、ほかの通信をホームを出すまで待たせるのに使う。
+    /// 初回読み込みの完了時に、成功・失敗を問わず1回だけ呼ばれるコールバック。起動時に、他の通信をホーム表示まで待機させるために使う。
     public var onInitialLoadFinished: (@MainActor () -> Void)?
-    /// バックグラウンドでは接続しない。最初の読み込みの途中でバックグラウンドへ入っても、読み込み後につながないようにする。
+    /// バックグラウンド状態では接続しない。初回読み込み中にバックグラウンドへ移行しても、読み込み完了後に接続しないようにする。
     private var isInForeground = true
-    /// 近づいたときの自動の読み込みに失敗した、または進まなかったギャップ。再読み込みし続けないよう、タップされるまで自動では読まない。
+    /// スクロール接近による自動読み込みに失敗した、または進展しなかったギャップ。リトライを繰り返さないよう、タップされるまで自動では読み込まない。
     private var autoLoadFailedGapIDs: Set<String> = []
-    /// 既読位置を保存する。既読位置のないタイムラインではnil。
+    /// 既読位置を保存するハンドラー。既読位置を持たないタイムラインではnil。
     private var readPosition: ReadPositionSaver?
-    /// 新着を挿入するタイミングが来たが、スクロールなどの操作中なので、終わるのを待っている。
+    /// 新着を挿入するタイミングに達したが、スクロール等の操作中のため完了を待っている状態。
     private var isWaitingForInteractionToSettle = false
     #if DEBUG
     /// 新着の挿入を保留しているか。デバッグURL（`scia-debug://arrivals/hold`）で切り替える。
     public var isHoldingArrivals: @MainActor () -> Bool = { false }
-    /// 新着の挿入を保留している間に、補完を見送った。保留を解いたときに補完する。
+    /// 新着の挿入を保留している間に補完を見送ったかどうか。保留解除時に補完を実行する。
     private var isFillHeld = false
     #endif
-    /// サーバーがホームを作り直している最中だったので、時間をおいて補完を再読み込みする。再読み込みするまで次は予約しない。
+    /// サーバーがホームを再生成中だったため、時間をおいて補完を再試行するタスク。再試行が完了するまで次の予約は行わない。
     private var regeneratingRetryTask: Task<Void, Never>?
-    /// 画面が前に出ている。ストリームでは足りないタイムラインは、前に出ている間だけ新着を再読み込みする。
+    /// 画面が前面に表示されているかどうか。ストリームで完結しないタイムラインでは、表示中のみ定期的に新着を再読み込みする。
     private var isShown = false
-    /// 前に出ている間に新着を再読み込みする繰り返し。
+    /// 画面表示中に新着を定期再読み込みするポーリングタスク。
     private var pollingTask: Task<Void, Never>?
-    /// 走っている補完の数と、すべて終わるのを待っているpull to refresh。
+    /// 実行中の補完数と、すべての完了を待っているpull to refreshの継続。
     private var activeFills = 0
-    /// バックグラウンドから戻ってから、切れていた間の補完を終えるまで。最上部にいても追従せず、一番上に見えていた行の位置を保つ。
-    /// 戻ってから始めた補完があり、走っている補完がすべて終わり、その間に届いた新着も挿入し終えたら解く。決まりはdocs/vision.mdの「タイムラインの動き」にある。
+    /// バックグラウンドから復帰後、切断中の補完が完了するまでのフラグ。最上部にいても自動追従せず、先頭に見えていた行の位置を保つ。
+    /// 復帰後に開始した補完があり、実行中の補完がすべて終わり、その間に届いた新着も挿入し終えたら解除する。仕様はdocs/vision.mdの「タイムラインの動き」にある。
     private var keepsPositionAfterResume = false
     private var hasStartedFillAfterResume = false
     private var fillWaiters: [CheckedContinuation<Void, Never>] = []
-    /// 走っている補完が終わるのを待っている、pull to refreshの数。テストで、待ち始めたことを時間を待たずに確かめる。
+    /// 実行中の補完の完了を待っているpull to refreshの数。待機開始を待たずにテストで検証するために使う。
     public var fillWaiterCount: Int { fillWaiters.count }
 
-    /// - Parameter backgroundTime: バックグラウンドで既読位置を保存し終えるまで、アプリを止めないよう頼む。頼んで、終えるときに呼ぶものを返す。OSが与えた時間が尽きたら、頼みを終えて`onExpire`を呼ぶ。
-    ///   OSがバックグラウンドでアプリを止めるUI（iOS）が渡す。止めないUI（macOS）では省き、頼まない。
+    /// - Parameter backgroundTime: バックグラウンドで既読位置を保存し終えるまで、OSにバックグラウンド実行延長を要求するクロージャ。終了時に呼ぶ完了ハンドラーを返し、OSの許可時間が尽きたら延長を終了して`onExpire`を呼ぶ。
+    ///   バックグラウンドでアプリを一時停止するプラットフォーム（iOS）で渡し、停止しないプラットフォーム（macOS）では省略する。
     public init(
         feed: TimelineFeed,
         client: MastodonClient,
@@ -124,7 +124,7 @@ public final class FeedTimelineModel {
         tasks.onClose { [weak self] in self?.didStop() }
     }
 
-    /// - Parameter purpose: 使う人が開いたり再試行を選択したりしたときは`.action`。電波の回復などでやり直すときは`.display`。レート制限で止められている間は送らない。
+    /// - Parameter purpose: ユーザーが画面を開いたときや再試行を選択したときは`.action`。通信回復などで再試行するときは`.display`（レート制限中の一時停止時は送信しない）。
     public func start(purpose: RequestPurpose) {
         guard !isStopped else { return }
         hasStarted = true
@@ -133,32 +133,32 @@ public final class FeedTimelineModel {
             return
         }
         setContentState(.loading)
-        // 起動したときは、画面を組み立ててメインスレッドが空くのを待たずに読み始める。表示までの待ちが、組み立てと通信の和にならないようにするため。
+        // 起動時は、画面の構築完了でメインスレッドが空くのを待たずに読み込みを開始する。表示までの待ち時間が構築時間と通信時間の合計にならないようにするため。
         tasks.runImmediately(purpose) { [weak self] in await self?.loadInitial() }
     }
 
-    /// まだ始めていなければ始める。開くまで読まないタイムラインを、初めて開いたときに始めるのに使う。
+    /// 未開始であれば開始する。開くまで読み込まないタイムラインを初めて開いたときに使う。
     public func startIfNeeded() {
         guard !hasStarted else { return }
         start(purpose: .action)
     }
 
     #if DEBUG
-    /// 始めているタイムラインだけ再読み込みする。障害を起こすデバッグURLで、開いたことのないタイムラインまで読み始めないようにする。
+    /// 開始済みのタイムラインのみ再読み込みする。障害テスト用のデバッグURLで、未表示のタイムラインまで読み込み始めないようにする。
     public func reloadIfStarted() {
         guard hasStarted else { return }
         start(purpose: .action)
     }
     #endif
 
-    /// 設定で有効か無効かを切り替える。無効にしたら購読をやめ、有効に戻したら、読み込み済みなら再接続する。
+    /// 設定の有効・無効を切り替える。無効時は購読を解除し、有効に戻した際は読み込み済みであれば再接続する。
     public func setEnabled(_ isEnabled: Bool) {
         guard isDisabledInSettings == isEnabled else { return }
         isDisabledInSettings = !isEnabled
         if isDisabled {
             stopReading()
         } else {
-            // 無効の間は、失敗した読み込みのやり直しを見送っているので、ここでやり直す。
+            // 無効中は失敗した読み込みの再試行を見送っているため、有効化時に再試行する。
             retryFailedLoads()
             if hasLoadedInitial {
                 startStreaming()
@@ -167,8 +167,8 @@ public final class FeedTimelineModel {
         }
     }
 
-    /// サーバーがこのタイムラインを読ませないと分かったときに呼ぶ。購読をやめ、以後は読まず、読めないと出す。戻すことはない。
-    /// 走っている読み込みは止めないが、終わっても読み込み済みとは出さず、購読もしない。
+    /// サーバーがこのタイムラインの取得を許可していないと判明したときに呼ぶ。購読を解除し、以後は読み込まず利用不可として表示する（元には戻さない）。
+    /// 実行中の読み込みは中断しないが、完了しても読み込み済みにはせず、購読も行わない。
     public func markUnavailableOnServer() {
         guard !isUnavailable else { return }
         isUnavailable = true
@@ -179,56 +179,56 @@ public final class FeedTimelineModel {
         setFooterState(.idle)
     }
 
-    /// 購読と、時間をおいた再読み込みをやめる。
+    /// ストリーム購読と、遅延再読み込み・ポーリングを停止する。
     private func stopReading() {
         stopStreaming()
-        // 作り直し中の再読み込みも、使わないタイムラインへの通信なのでやめる。有効に戻したら、つないだところで補完する。
+        // 再生成中のリトライも、使わないタイムラインへの通信になるため停止する。有効に戻したら接続時に補完する。
         cancelRegeneratingRetry()
         stopPolling()
     }
 
-    /// 読み込みを打ち切り、以後の結果を捨てる。ログアウトなどで画面を捨てるときと、プッシュしたタイムラインがナビゲーションから外されたときに呼ぶ。
-    /// セッションを閉じたときは、呼ばなくても持ち主が閉じて止まる。
+    /// 読み込みを中断し、以後の結果を破棄する。ログアウト等で画面を破棄するときや、プッシュしたタイムラインがナビゲーションからポップされたときに呼ぶ。
+    /// セッション終了時は、これを呼ばなくても親の`TaskScope`が閉じることで停止する。
     public func stop() {
         tasks.close()
     }
 
-    /// 止めたとき（`stop()`か、セッションを閉じたとき）に呼ぶ処理を足す。足した順に、購読をやめたあとに呼ぶ。
+    /// 停止時（`stop()`またはセッション終了時）に呼ぶコールバックを追加する。購読解除後に追加順で実行される。
     public func onStop(_ action: @escaping @MainActor () -> Void) {
         tasks.onClose(action)
     }
 
-    /// 持ち主が閉じたときに呼ぶ。走っている処理は持ち主が取り消すので、ここではTaskでないものを止める。
+    /// `TaskScope`が閉じたときに呼ばれる。実行中のタスクは`TaskScope`側でキャンセルされるため、ここでは`Task`以外のリソースを停止する。
     private func didStop() {
         stopStreaming()
         regeneratingRetryTask = nil
         pollingTask = nil
     }
 
-    /// バックグラウンドに入るときに呼ぶ。バックグラウンドでは接続が止められるため自分から切り、既読位置を保存する。
-    /// OSがバックグラウンドで接続を止めるUI（iOS）が呼ぶ。止めないUI（macOS）では呼ばなくてよい。既読位置は、読み進めてから決まった時間が経てば保存する。
+    /// バックグラウンド移行時に呼ぶ。バックグラウンドでは接続が切断されるため自ら切断し、既読位置を保存する。
+    /// バックグラウンドで接続を停止するプラットフォーム（iOS）から呼び、停止しないプラットフォーム（macOS）では呼ばなくてよい。既読位置は読み進めてから一定時間経過後に保存される。
     public func enterBackground() {
         isInForeground = false
         stopStreaming()
-        // 戻ったときは、再接続したところで補完する。
+        // 復帰時は、再接続完了時に補完する。
         cancelRegeneratingRetry()
         stopPolling()
         readPosition?.cancelWaiting()
         readPosition?.saveNow(inBackground: true)
     }
 
-    /// バックグラウンドから戻ったときに呼ぶ。再接続して切れていた間の投稿を補い、他の端末で読み進めた位置を取り込む。
-    /// 最初の読み込みが済んでいなければ、済んだ時点でつなぐので何もしない。
+    /// フォアグラウンドに復帰したときに呼ぶ。再接続して切断中の投稿を補完し、他の端末で読み進めた既読位置を同期する。
+    /// 初回読み込みが未完了の場合は、完了時に接続するため何もしない。
     public func enterForeground() {
         isInForeground = true
         guard !isStopped else { return }
-        // バックグラウンドにいる間に電波が戻ったり、レート制限が明けたりしても、その通知では読み込まない。戻ったここでやり直す。
+        // バックグラウンド中に通信が回復したりレート制限が解除されたりしても、その通知では読み込まない。復帰時のここで再試行する。
         retryFailedLoads()
         guard hasLoadedInitial else { return }
         keepsPositionAfterResume = true
         hasStartedFillAfterResume = false
         startStreaming()
-        // ストリームにつながらない環境でも、見ているタイムラインはすぐ読む。つながったときの補完と重なれば、ストアが1つにまとめる。
+        // ストリームに接続できない環境でも、表示中のタイムラインはすぐ読み込む。接続時の補完と重複した場合はストア側で1つにまとめられる。
         if feed.readsWhileShown, isShown, !isDisabled {
             fillFromLatest(purpose: .display)
         }
@@ -236,12 +236,12 @@ public final class FeedTimelineModel {
         syncReadPosition()
     }
 
-    // MARK: - 前に出ている間の再読み込み
+    // MARK: - 表示中の定期再読み込み
 
-    /// 画面に出たか、見えなくなったかを伝える。どのタイムラインで、何度呼んでもよい。
-    /// 再読み込みが要るタイムライン（`TimelineFeed.readsWhileShown`。ユーザーのハッシュタグ）だけが、画面に出たら見ていなかった間の新着を読み、
-    /// 出ている間は間隔をおいて再読み込み、見えなくなったらやめる。見ていない間は読まず、通信を前に出ている1つのタイムラインの分に抑える。
-    /// ほかのタイムラインはストリーミングで新着を受け取るので、呼んでも読まない。
+    /// 画面に表示されたか、非表示になったかを通知する。どのタイムラインに対して何度呼んでもよい。
+    /// ポーリングが必要なタイムライン（`TimelineFeed.readsWhileShown`：ユーザーのハッシュタグ）のみ、表示時に非表示中の新着を取得し、
+    /// 表示中は一定間隔で再読み込みして、非表示になったら停止する。非表示中は取得せず、通信を表示中の1タイムライン分に抑える。
+    /// 他のタイムラインはストリーミングで新着を受信するため、呼んでも取得しない。
     public func setShown(_ isShown: Bool) {
         guard feed.readsWhileShown, self.isShown != isShown else { return }
         self.isShown = isShown
@@ -250,7 +250,7 @@ public final class FeedTimelineModel {
             return
         }
         if !isStopped, !isDisabled, isInForeground {
-            // 見ていない間に見送った、失敗した読み込みのやり直し。
+            // 非表示中に見送っていた失敗済み読み込みの再試行。
             retryFailedLoads()
             if hasLoadedInitial {
                 fillFromLatest(purpose: .display)
@@ -259,8 +259,8 @@ public final class FeedTimelineModel {
         startPolling()
     }
 
-    /// ストリームから来る補完のきっかけ（つながったとき、切れている間のポーリング、届いた投稿）で読む。
-    /// ユーザーのハッシュタグは、見ていない間は読まない。見えたときに`setShown`で読むので、見ていない間の新着は取りこぼさない。
+    /// ストリーム由来の補完トリガー（接続時、切断中のポーリング、投稿受信時）で読み込む。
+    /// ユーザーのハッシュタグは非表示中には読み込まない。表示されたときに`setShown`で読み込むため、非表示中の新着も取りこぼさない。
     private func fillFromLatestIfShownWhenNeeded() {
         guard !feed.readsWhileShown || isShown else { return }
         fillFromLatest(purpose: .display)
@@ -284,21 +284,21 @@ public final class FeedTimelineModel {
         pollingTask = nil
     }
 
-    /// 電波が戻ったときや、レート制限が明けたときに呼ぶ。失敗したままの読み込みと、切れているストリーミングをすぐやり直す。
+    /// 通信が回復したときやレート制限が解除されたときに呼ぶ。失敗状態の読み込みと切断中のストリーミングを即座に再試行する。
     public func recover() {
         guard !isStopped, isInForeground else { return }
         autoLoadFailedGapIDs.removeAll()
-        // 切れていれば、セッションが再接続させ、つながったところで切れていた間を補う。
+        // 切断中であればセッションが再接続し、接続完了時に切断期間を補完する。
         if hasLoadedInitial, !isDisabled, streamingHub.isConnected {
-            // つながったときの補完が、止められている間や電波のない間に失敗していることがある。
+            // 接続時の補完が、レート制限中やオフライン中に失敗していることがある。
             fillFromLatestIfShownWhenNeeded()
         }
         retryFailedLoads()
     }
 
-    /// 失敗したままの最初の読み込みか、末尾の読み込みをやり直す。最初の読み込みが済めば、そこでつなぐ。
-    /// ユーザーのハッシュタグは、見ていない間は読まない。見えたときに`setShown`でやり直す。
-    /// 無効にしたタイムラインも、使わないタイムラインへの通信になるので読まない。有効に戻したときに`setEnabled`でやり直す。
+    /// 失敗状態の初回読み込みまたは末尾の読み込みを再試行する。初回読み込みが完了すれば、その時点でストリーミングに接続する。
+    /// ユーザーのハッシュタグは非表示中には読み込まず、表示されたときに`setShown`で再試行する。
+    /// 無効化中のタイムラインも不要な通信を防ぐため読み込まず、有効に戻したときに`setEnabled`で再試行する。
     private func retryFailedLoads() {
         guard !isDisabled, !feed.readsWhileShown || isShown else { return }
         if case .failed = contentState {
@@ -308,13 +308,13 @@ public final class FeedTimelineModel {
         }
     }
 
-    /// ストリーミングの接続の状態を、pull to refreshで見せる表示へ伝える。
+    /// ストリーミングの接続状態を、pull to refresh時の状態表示へ反映する。
     public func showStreamingState(_ state: ConnectionDiagnostics.StreamingState?) {
-        // 読めないタイムラインは購読しないので、つながっていても未接続と出す。
+        // 利用不可のタイムラインは購読しないため、接続中であっても未接続として表示する。
         streamingStatus?.setState(isUnavailable ? nil : state)
     }
 
-    /// 補完で429や503を受けて止められていたら、待機中と出す。補完の終わりの反映を待たせないよう、別に確かめる。
+    /// 補完で429や503により制限されていた場合は一時停止中として表示する。補完結果の反映をブロックしないよう別タスクで確認する。
     private func showPauseAfterFill() {
         let attempt = catchUp.attempt
         run(.display) { model in
@@ -333,12 +333,12 @@ public final class FeedTimelineModel {
         logger.info("\(self.feed.name, privacy: .public) streaming unsubscribe")
         streamingSubscription.cancel()
         self.streamingSubscription = nil
-        // 購読をやめた後はイベントが届かないので、出していた表示を消す。
+        // 購読解除後はイベントが届かないため、障害通知の表示を消す。
         display?.setOutageNotice(false)
     }
 
     private func setContentState(_ state: TimelineContentState) {
-        // 読めないと分かったあとに終わった読み込みは、読み込み済みや失敗と出さない。
+        // 利用不可と判明したあとに完了した読み込みは、読み込み済みや失敗として扱わない。
         contentState = isUnavailable ? .unavailable : state
         display?.setContentState(contentState)
     }
@@ -348,7 +348,7 @@ public final class FeedTimelineModel {
         display?.setFooterState(state)
     }
 
-    /// - Parameter purpose: 自動の読み込みなら`.display`。レート制限で止められている間は送らずに失敗させる。
+    /// - Parameter purpose: 自動読み込みなら`.display`。レート制限による一時停止中は送信せず失敗させる。
     @discardableResult
     private func run(_ purpose: RequestPurpose, _ operation: @escaping @MainActor (FeedTimelineModel) async -> Void) -> Task<Void, Never>? {
         tasks.run(purpose) { [weak self] in
@@ -357,8 +357,8 @@ public final class FeedTimelineModel {
         }
     }
 
-    /// タイムラインをpull to refreshしたときに、最新の投稿を読んで上に足す。足すのは一番新しい投稿より新しいものだけで、読んでいる位置は動かさない。
-    /// 最初の読み込みに失敗したままなら、それをやり直す。溜めている新着は、間隔を待たずに入れる。
+    /// タイムラインをpull to refreshしたときに、最新の投稿を取得して上に追加する。追加するのは先頭の投稿より新しいもののみで、スクロール位置は維持する。
+    /// 初回読み込みが失敗状態のままなら再試行する。保留中の新着は待機間隔を待たずに挿入する。
     public func refresh() async {
         guard !isStopped, hasStarted, !isDisabled else { return }
         logger.info("\(self.feed.name, privacy: .public) refresh")
@@ -369,7 +369,7 @@ public final class FeedTimelineModel {
             }
             return
         }
-        // 補完の最中なら、ストアはその補完の後に続けて読む。続きを読み終えるまで閉じないよう、走っている補完もすべて待つ。
+        // 補完実行中であれば、ストアはその補完の後に続けて読み込む。続きを読み終えるまでリフレッシュを完了させないよう、実行中の補完もすべて待つ。
         fillFromLatest(purpose: .action)
         if activeFills > 0 {
             await withCheckedContinuation { fillWaiters.append($0) }
@@ -378,7 +378,7 @@ public final class FeedTimelineModel {
         insertPending()
     }
 
-    /// 失敗の表示の再試行が選択されたときに呼ぶ。
+    /// エラー表示の再試行が選択されたときに呼ぶ。
     public func retry() {
         guard !isUnavailable else { return }
         if store.isEmpty {
@@ -391,7 +391,7 @@ public final class FeedTimelineModel {
     private func loadInitial() async {
         logger.info("\(self.feed.name, privacy: .public) loadInitial start")
         do {
-            // 既読位置も、メインスレッドが空くのを待たずに最新のページと並行に読む。
+            // 既読位置もメインスレッドが空くのを待たず、最新ページと並行して取得する。
             let loadedMarker = Mutex<String?>(nil)
             let loaded = try await store.loadInitial { [marker = feed.marker, client, feedName = feed.name, logger] in
                 let id = try await Self.loadMarker(marker, client: client, feedName: feedName, logger: logger)
@@ -399,11 +399,11 @@ public final class FeedTimelineModel {
                 return id
             }
             let markerID = loadedMarker.withLock { $0 }
-            // 読み込みの途中で見送ったときは、走っている読み込みが終えたときに知らせる。
+            // 読み込み中の重複によりスキップされた場合は、実行中の読み込み完了時にコールバックを呼ぶ。
             guard let statuses = loaded else { return }
             defer { finishInitialLoad() }
             guard !isStopped else { return }
-            // 前回読んだところから続きを読めるよう、既読位置の投稿を最上部に置く。新しい投稿はその上にある。
+            // 前回読んだ箇所から続きを読めるよう、既読位置の投稿を最上部に配置する。新着投稿はその上に並ぶ。
             let topID = markerID.flatMap { id in store.statuses.contains { $0.id == id } ? TimelineEntry.ID.status(id) : nil }
             display?.show(store.entries, placingAtTop: topID, cause: .background)
             updateUnreadCount()
@@ -425,7 +425,7 @@ public final class FeedTimelineModel {
         finished?()
     }
 
-    /// 末尾が近づいたときに呼ぶ（どこまで近づいたらかは`TimelineLoadTrigger.isApproachingEnd(displaying:count:)`）。古い投稿を自動で読む。
+    /// 末尾に近づいたときに呼ぶ（しきい値は`TimelineLoadTrigger.isApproachingEnd(displaying:count:)`）。古い投稿を自動で読み込む。
     public func approachEnd() {
         loadOlder(purpose: .display)
     }
@@ -438,7 +438,7 @@ public final class FeedTimelineModel {
             do {
                 guard let added = try await model.store.loadOlder(), !model.isStopped else { return }
                 model.display?.show(model.store.entries, keeping: model.resumeAnchorID, cause: .background)
-                // 並べ直すとフィルターの期限が切れた投稿が戻り、未読の数が変わることがある。既読の報告は位置が進まないと数え直さない。
+                // 再構築すると期限切れフィルターの投稿が復帰して未読数が変わることがある。既読通知は位置が進まないと再計算しないため、ここで更新する。
                 model.updateUnreadCount()
                 model.setFooterState(model.store.reachedEnd ? .reachedEnd : .idle)
                 model.logger.info("\(model.feed.name, privacy: .public) loadOlder done added=\(added.count, privacy: .public) reachedEnd=\(model.store.reachedEnd, privacy: .public)")
@@ -473,19 +473,19 @@ public final class FeedTimelineModel {
         }
     }
 
-    /// つながるたびと、つながらない間のポーリングで、切れていた間の投稿を読む。1ページに収まらなければギャップを置く。
-    /// - Parameter purpose: pull to refreshしたときは`.action`。つながったときやポーリングは`.display`。
+    /// 接続時および非接続時のポーリングで、切断中の投稿を補完する。1ページに収まらなければギャップを配置する。
+    /// - Parameter purpose: pull to refresh時は`.action`。接続時やポーリング時は`.display`。
     private func fillFromLatest(purpose: RequestPurpose) {
         #if DEBUG
-        // 補完で読んだ新着はストアへ直接合流し、insertPendingの保留を通らないため、保留中は補完を始めない。
-        // 保留を送る前に始まった補完は止めない。その結果は、保留中でもタイムラインに入る。
+        // 補完で取得した新着はストアへ直接マージされ、`insertPending`の保留を経由しないため、新着挿入の保留中は補完を開始しない。
+        // 保留開始前に走り始めた補完は中断せず、その結果は保留中でもタイムラインに反映する。
         if isHoldingArrivals() {
             isFillHeld = true
             logger.info("\(self.feed.name, privacy: .public) fill held")
             return
         }
         #endif
-        // 読み始める前に数える。走り始める前にpull to refreshが待ち始めても、この補完を待つため。
+        // 実行開始前にカウントする。タスク起動前にpull to refreshが待機に入っても、この補完を待てるようにするため。
         activeFills += 1
         if keepsPositionAfterResume {
             hasStartedFillAfterResume = true
@@ -496,16 +496,16 @@ public final class FeedTimelineModel {
             do {
                 let maxPages = Int(model.tuning.value(of: TuningCatalog.fillPageLimit))
                 model.logger.info("\(model.feed.name, privacy: .public) fill start")
-                // 呼んだ時点ではなく読み始める直前に変える。呼んでから読み始めるまでに前の補完が終わると、その終わりで戻ってしまうため。
-                // 補完の最中ならストアはnilを返し、今の補完が続けて読むので、その終わりで状態を戻す。
+                // メソッド呼び出し時ではなく読み込み開始直前に状態を更新する。開始待ちの間に前の補完が終わると、状態がリセットされてしまうため。
+                // 補完実行中ならストアはnilを返し、現在の補完が継続して読み込むため、その完了時に状態を戻す。
                 model.updateCatchUp { $0.begin() }
                 guard let added = try await model.store.fillFromLatest(maxPages: maxPages, progress: { count in
                     model.updateCatchUp { $0.progress(readCount: count) }
                 }), !model.isStopped else { return }
-                // 作り直し中かは、下の再読み込みの予約と同じくストアの直近の読み込みで見る。補完が206を受けて残りを読んでいる間に、
-                // 末尾の読み込みが200で終わると、補完の結果は揃っていないのに作り直し中でないことになり、再読み込みを予約せず、時刻も進む。
-                // 起きるのは、作り直し中に補完と末尾の読み込みが重なったときだけ。補完ごとの結果を返すようストアを変える必要があり、この表示の範囲を超えるので直していない。
-                // 表示を予約と食い違わせないよう、同じ値を使う。
+                // 再生成中かどうかは、下の再試行予約と同じくストアの直近の読み込み状態で判定する。補完が206を受けて残りを読んでいる間に
+                // 末尾の読み込みが200で終わると、補完結果は揃っていないのに再生成中でない扱いになり、再試行が予約されず時刻も進んでしまう。
+                // 発生するのは再生成中に補完と末尾読み込みが競合したときのみであり、補完ごとの結果を返すようストアを変更する必要があるためスコープ外としている。
+                // 状態表示と再試行予約が食い違わないよう、同じ値を参照する。
                 model.updateCatchUp { $0.finish(at: model.now(), isRegenerating: model.store.isRegenerating) }
                 model.showPauseAfterFill()
                 model.logger.info("\(model.feed.name, privacy: .public) fill done added=\(added.count, privacy: .public) gaps=\(model.store.gaps.count, privacy: .public) regenerating=\(model.store.isRegenerating, privacy: .public)")
@@ -514,15 +514,15 @@ public final class FeedTimelineModel {
                 }
                 model.showFilledEntries(since: before)
             } catch {
-                // 失敗しても、次につながったときに同じ基準から再読み込みする。
+                // 失敗しても、次回接続時に同じ基準位置から再試行する。
                 model.updateCatchUp { $0.fail(error) }
                 model.showPauseAfterFill()
                 model.handle(error, during: "fill") { _ in }
-                // 先に読めたページは、失敗する前にストアへ入っている。
+                // エラー前に取得できたページは、すでにストアへ反映されている。
                 if !model.isStopped {
                     model.showFilledEntries(since: before)
                 }
-                // 作り直し中の再読み込みが失敗したら、つながったままでは次のきっかけが来ないので、再読み込みを続ける。
+                // 再生成中の再試行が失敗した場合、接続維持中は次のトリガーが来ないため、リトライスケジュールを継続する。
                 if model.store.isRegenerating {
                     model.scheduleRegeneratingRetry()
                 }
@@ -530,25 +530,25 @@ public final class FeedTimelineModel {
         }
     }
 
-    /// 補完でタイムラインが変わっていれば画面に出す。
+    /// 補完によってタイムラインに変更があれば画面へ反映する。
     private func showFilledEntries(since before: [TimelineEntry]) {
-        // 待っている間に同じ投稿がストリーミングで挿入されていても、ギャップだけが増えていることがある。
+        // 待機中に同じ投稿がストリーミングで挿入済みでも、ギャップだけが追加されていることがある。
         guard store.entries != before else { return }
         showEntries(cause: .background)
         if before.isEmpty {
-            // 空のホームへ最新のページを読んだ。その先に古い投稿が残っているかもしれない。
+            // 空のホームに最新ページを読み込んだ。その先に古い投稿が残っている可能性がある。
             setFooterState(store.reachedEnd ? .reachedEnd : .idle)
         }
     }
 
-    /// 戻ってから始めた補完がすべて終わり、その間に届いた新着も挿入し終えたら、最上部での追従に戻す。
+    /// 復帰後に開始した補完がすべて終わり、その間に受信した新着も挿入し終えたら、最上部での自動追従に戻す。
     private func endResumeIfSettled() {
         guard hasStartedFillAfterResume, activeFills == 0, store.pending.isEmpty else { return }
         keepsPositionAfterResume = false
         hasStartedFillAfterResume = false
     }
 
-    /// 戻ってから補完を終えるまでは、最上部にいても追従しないよう、表示領域の上端にかかっている行を保つ行として渡す。
+    /// 復帰後の補完が完了するまでは、最上部にいても自動追従しないよう、表示領域の上端にかかっている行を位置維持のアンカーとして渡す。
     private var resumeAnchorID: TimelineEntry.ID? {
         keepsPositionAfterResume ? display?.currentAnchorID() : nil
     }
@@ -562,8 +562,8 @@ public final class FeedTimelineModel {
         waiters.forEach { $0.resume() }
     }
 
-    /// サーバーがホームを作り直している最中で結果が揃っていなかったので、時間をおいて補完を再読み込みする。
-    /// つながりが安定していると、次に補完するきっかけが来ず、作り直しの後に揃った投稿が届かないため。
+    /// サーバーがホームを再生成中で結果が揃っていなかったため、一定時間後に補完を再試行する。
+    /// 接続が安定していると次の補完トリガーが発生せず、再生成完了後の投稿を取得できないため。
     private func scheduleRegeneratingRetry() {
         guard regeneratingRetryTask == nil, !isStopped, !isDisabled, isInForeground else { return }
         let interval = tuning.value(of: TuningCatalog.regeneratingRetryInterval)
@@ -582,19 +582,19 @@ public final class FeedTimelineModel {
         regeneratingRetryTask = nil
     }
 
-    /// ギャップがタップされたときに呼ぶ。失敗して自動では読まなくなったギャップも読む。
+    /// ギャップがタップされたときに呼ぶ。失敗して自動読み込み対象外になったギャップも読み込む。
     public func selectGap(_ id: String, from direction: TimelineStore.GapDirection) {
         loadGap(id, from: direction, isAutomatic: false)
     }
 
-    /// 読み込み中でないギャップが表示領域に近づいたときに呼ぶ。スクロールするたびに呼ばれることがある。
-    /// どこまで近づいたらと、どちらの端から読むかは`TimelineLoadTrigger.approachingGaps(_:in:scrollDirection:tuning:)`で決める。
+    /// 読み込み中でないギャップが表示領域に近づいたときに呼ぶ。スクロールごとに呼ばれることがある。
+    /// 発火距離と読み込み方向は`TimelineLoadTrigger.approachingGaps(_:in:scrollDirection:tuning:)`で決める。
     public func approachGap(_ id: String, from direction: TimelineStore.GapDirection) {
         loadGap(id, from: direction, isAutomatic: true)
     }
 
-    /// ギャップを1ページ分読む。読んでいる側に続く要素を基準にして、その位置を保つ。
-    /// - Parameter isAutomatic: 近づいたことによる読み込み。失敗したギャップは、タップされるまで自動では読まない。
+    /// ギャップを1ページ分読み込む。閲覧側に隣接する要素をアンカーにしてスクロール位置を保つ。
+    /// - Parameter isAutomatic: スクロール接近による自動読み込みかどうか。失敗したギャップはタップされるまで自動では読み込まない。
     private func loadGap(_ id: String, from direction: TimelineStore.GapDirection, isAutomatic: Bool) {
         if isAutomatic {
             guard !autoLoadFailedGapIDs.contains(id) else { return }
@@ -611,8 +611,8 @@ public final class FeedTimelineModel {
             do {
                 let added = try await model.store.loadGap(id, from: direction)
                 guard !model.isStopped else { return }
-                // 再生成中の空の結果などでギャップが縮まなければ、再描画の後にすぐ同じギャップを再読み込みしてしまうため、
-                // 失敗と同じくタップされるまで自動では読まない。
+                // 再生成中の空レスポンス等でギャップが縮まらなかった場合、再描画後に即座に同じギャップを再読み込みしてしまうため、
+                // エラー時と同様にタップされるまで自動では読み込まない。
                 if isAutomatic, added?.isEmpty == true, model.store.gaps.contains(where: { $0 == gapBefore }) {
                     model.autoLoadFailedGapIDs.insert(id)
                 }
@@ -631,8 +631,8 @@ public final class FeedTimelineModel {
         }
     }
 
-    /// 投稿の応答で返った自分の投稿を、ストリーミングで届くのを待たずに新着と同じ経路で流す。
-    /// ホームのほかは何もせず、ストリーミングで届くのを待つ。
+    /// 投稿APIのレスポンスで返った自分の投稿を、ストリーミングの受信を待たずに新着と同じ経路で反映する。
+    /// ホーム以外では何もしない（ストリーミングでの受信を待つ）。
     public func receivePosted(_ status: Status) {
         guard !isStopped, feed == .home else { return }
         logger.info("\(self.feed.name, privacy: .public) posted status=\(status.id, privacy: .public)")
@@ -666,12 +666,12 @@ public final class FeedTimelineModel {
         case .entriesChanged:
             showEntries(cause: .background)
         }
-        // 挿入までに読み終えられるよう、届いたらすぐアバターを読み始める。
+        // 挿入までに読み込みを終えられるよう、受信直後にアバター画像のプリフェッチを開始する。
         display?.prefetchAvatars(of: store.pending.map(TimelineEntry.status))
     }
 
-    /// 最初の新着が届いてから間隔をおいて、溜まった新着をまとめて挿入する。
-    /// 挿入する前に、新着のアバターが読み込み終わるのを上限まで待ち、行が出た時点でアバターを描けているようにする。
+    /// 最初の新着を受信してから一定間隔をおいて、溜まった新着をバッチ挿入する。
+    /// 挿入前に新着のアバター画像の読み込み完了を上限時間まで待ち、セル表示時点でアバターが描画されているようにする。
     private func scheduleInsertion() {
         let interval = tuning.value(of: TuningCatalog.insertionInterval)
         run(.display) { model in
@@ -681,7 +681,7 @@ public final class FeedTimelineModel {
             await model.display?.waitForAvatars(of: { model.store.pending.map(TimelineEntry.status) }, within: wait)
             guard !Task.isCancelled else { return }
             if model.display?.isUserInteracting == true {
-                // 指の動きと関係なく画面が動かないよう、スクロールなどの操作が終わってから挿入する。
+                // ユーザー操作と無関係に画面が動かないよう、スクロール等の操作が落ち着いてから挿入する。
                 model.isWaitingForInteractionToSettle = true
             } else {
                 model.insertPending()
@@ -690,7 +690,7 @@ public final class FeedTimelineModel {
     }
 
     #if DEBUG
-    /// `scia-debug://arrivals/release`で保留を解いたとき、見送った補完を始め、溜まった新着を挿入する。指で操作している最中なら、操作が終わってから挿入する。
+    /// `scia-debug://arrivals/release`で保留を解除したとき、見送っていた補完を開始し、溜まった新着を挿入する。操作中であれば操作完了後に挿入する。
     public func releaseHeldArrivals() {
         if isFillHeld {
             isFillHeld = false
@@ -704,8 +704,8 @@ public final class FeedTimelineModel {
     }
     #endif
 
-    /// 指によるスクロールが止まったとき、または行を選び終えたときに呼ぶ。待っている新着を挿入し、既読位置を待たずに保存する。
-    /// 呼ばなくても、既読位置は読み進めてから決まった時間が経てば保存する（`markRead(_:)`）。
+    /// スクロールが停止したとき、または行の選択操作が終わったときに呼ぶ。待機中の新着を挿入し、既読位置を即座に保存する。
+    /// 呼ばれなくても、既読位置は読み進めてから一定時間経過後に保存される（`markRead(_:)`）。
     public func interactionDidSettle() {
         readPosition?.saveNow()
         guard isWaitingForInteractionToSettle else { return }
@@ -715,7 +715,7 @@ public final class FeedTimelineModel {
 
     // MARK: - 既読位置
 
-    /// 既読位置はタイムラインを読む助けで、読めなくてもタイムラインは表示できるため、トークンの失効以外の失敗では位置なしで進める。
+    /// 既読位置は閲覧補助であり、取得できなくてもタイムライン自体は表示できるため、認証失効以外のエラーでは既読位置なしで続行する。
     private nonisolated static func loadMarker(_ marker: MarkerTimeline?, client: MastodonClient, feedName: String, logger: Logger) async throws -> String? {
         guard let marker else { return nil }
         do {
@@ -744,21 +744,21 @@ public final class FeedTimelineModel {
         }
     }
 
-    /// 投稿とそれをブーストした投稿の中身を変え、表示に関わる変化があれば再描画する。お気に入りなどの操作の結果を反映する。
+    /// 投稿とそれをブーストした投稿を更新し、表示に関わる変更があれば再描画する。お気に入り等の操作結果を反映する。
     public func updateStatus(_ id: Status.ID, _ transform: (Status) -> Status) {
         guard !isStopped, store.updateStatus(id, transform) else { return }
         showEntries(cause: .background)
     }
 
-    /// 削除した投稿と、それをブーストした投稿を除く。ストリーミングの削除のイベントを待たずに消す。
-    /// 消える行は閉じる動きで消す。ストリーミングの削除のイベントがRESTの応答より先に届くと、そちらで動かさずに消え、ここでは何もしない。
-    /// Mastodonは削除のイベントを応答の後に別のジョブで配るので、まれな競合として、削除中の投稿を記録してイベントを見分ける仕組みは足さない。
+    /// 削除された投稿とそれをブーストした投稿を除外する。ストリーミングの削除イベントを待たずに削除する。
+    /// 削除される行は閉じるアニメーションで消す。ストリーミングの削除イベントがRESTのレスポンスより先に届いた場合は、アニメーションなしで消え、ここでは何もしない。
+    /// Mastodonは削除イベントをレスポンス後の別ジョブで配信するため、まれな競合として、削除中投稿を記録してイベントを区別する仕組みは持たない。
     public func removeStatus(_ id: Status.ID) {
         guard !isStopped, store.removeStatus(id) else { return }
         showEntries(cause: .userAction)
     }
 
-    /// ミュートしたハッシュタグの付いた投稿とブーストを除き、あとから届いても足さない。使う人の操作の結果なので、閉じる動きで消す。
+    /// ミュートしたハッシュタグ付きの投稿とブーストを除外し、以後届いても追加しない。ユーザー操作による結果なので、閉じるアニメーション付きで削除する。
     public func setTag(_ name: String, excluded: Bool) {
         guard !isStopped else { return }
         guard excluded else {
@@ -769,8 +769,8 @@ public final class FeedTimelineModel {
         showEntries(cause: .userAction)
     }
 
-    /// ミュートかブロックした相手の投稿とブーストを除き、あとから届いても足さない。使う人の操作の結果なので、閉じる動きで消す。
-    /// 解除したら、また足すようにする。除いた投稿は、再読み込みするまで戻さない。
+    /// ミュートまたはブロックした相手の投稿とブーストを除外し、以後届いても追加しない。ユーザー操作による結果なので、閉じるアニメーション付きで削除する。
+    /// 解除したら再び追加する。除外済みの投稿は、再読み込みするまで復元しない。
     public func setAccount(_ id: String, excluded: Bool) {
         guard !isStopped else { return }
         guard excluded else {
@@ -784,7 +784,7 @@ public final class FeedTimelineModel {
     private func insertPending() {
         guard !isStopped else { return }
         #if DEBUG
-        // 保留を解いたときに、releaseHeldArrivalsから挿入する。
+        // 保留解除時にreleaseHeldArrivalsから挿入する。
         guard !isHoldingArrivals() else {
             logger.info("\(self.feed.name, privacy: .public) insert pending held")
             return
@@ -792,18 +792,18 @@ public final class FeedTimelineModel {
         #endif
         let before = store.entries
         let added = store.flushPending()
-        // 挿入した新着を描いてから、追従に戻す。
+        // 挿入した新着を描画してから、自動追従に戻す。
         defer { endResumeIfSettled() }
         logger.info("\(self.feed.name, privacy: .public) insert pending added=\(added.count, privacy: .public)")
-        // フィルターで隠す投稿は足さないが、同じIDの読めなかった行は消えるため、並びの変化で見る。
+        // フィルターで非表示にする投稿は追加されないが、同一IDの読み取り不可行は削除されるため、エントリー配列の変化で判定する。
         guard store.entries != before else { return }
-        // 挿入は行を足すか除くだけで、残る行の中身は変えない。
+        // バッチ挿入は行の追加・削除のみで、既存行の内容は変更しない。
         showEntries(cause: .background, keepingRowContentsOf: before)
     }
 
-    /// 自動の補完の中でギャップを読めなかったときも、並びと一緒に読めなかった表示にする。
-    /// - Parameter cause: 並びを変える原因。使う人の操作の結果なら、消える行を閉じる動きで消す。
-    /// - Parameter base: タイムラインはこの並びに行を足すか除くかしただけで、残る行の中身を変えていない。
+    /// 自動補完中にギャップを読み込めなかったときも、エントリー一覧と一緒にエラー状態を表示する。
+    /// - Parameter cause: 変更の原因。ユーザー操作による結果なら、削除行を閉じるアニメーション付きで消す。
+    /// - Parameter base: タイムラインがこの配列から行の追加・削除のみを行っており、既存行の内容を変更していない場合の比較元。
     private func showEntries(cause: TimelineChangeCause, keepingRowContentsOf base: [TimelineEntry]? = nil) {
         showGapStates()
         display?.show(store.entries, keeping: resumeAnchorID, cause: cause, keepingRowContentsOf: base)
@@ -814,24 +814,24 @@ public final class FeedTimelineModel {
         display?.setGapStates(loading: store.loadingGapIDs, failures: store.gapFailures)
     }
 
-    /// 画面に表示されている投稿が変わったときに呼ぶ。スクロールの毎コマで呼ばれるため、既読の位置が進んだときだけ未読を数え直す。
-    /// どの行を渡すかと、どんな間は呼ばないかは`ReadVisibility`で決める。
-    /// どんな読み進め方（スクロール、新着のボタンで先頭へ戻るなど）でも呼ぶ。進んだ既読位置は、進まなくなって`TuningCatalog.readPositionSaveDelay`が経ち、
-    /// 一覧を操作していなければ（`TimelineDisplay.isUserInteracting`）サーバーに保存する。
+    /// 画面に表示されている投稿が変わったときに呼ぶ。スクロールの毎フレームで呼ばれるため、既読位置が進んだときだけ未読数を再計算する。
+    /// 対象となる行と呼び出しを抑制する条件は`ReadVisibility`で決める。
+    /// 読み進め方（スクロール、新着ボタンで先頭へ戻る等）を問わず呼ぶ。進んだ既読位置は、更新が止まって`TuningCatalog.readPositionSaveDelay`が経過し、
+    /// かつ一覧を操作中でなければ（`TimelineDisplay.isUserInteracting`）サーバーに保存する。
     public func markRead(_ ids: [Status.ID]) {
         let readIDToSave = store.readIDToSave
         if store.markRead(ids) {
             updateUnreadCount()
         }
-        // 保存する既読位置は、画面の既読の位置と別に進む。遅れて届いた古い投稿が一番上にあり、その下のより新しい投稿を読んだときなど。
+        // サーバーに保存する既読位置は、表示上の既読位置とは別に進む（遅延配信された古い投稿が先頭に挿入され、その下のより新しい投稿を読んだ場合など）。
         if store.readIDToSave != readIDToSave {
             readPosition?.didAdvance()
         }
     }
 
-    /// 既読位置を待たずに保存し、保存し終えるまで待つ。保存している途中なら、その分と続けて読み進めた分を保存し終えるまで待つ。
-    /// アプリを終了する前など、保存を待ってから進みたいときに呼ぶ。ストリーミングは切らない。保存するものがなければすぐ返る。
-    /// 失敗しても投げない。失敗は表示に出さず、次に読み進めたときに保存し直す。バックグラウンドに入るときは、`enterBackground()`が保存する。
+    /// 既読位置を遅延なく即座に保存し、完了まで待機する。保存中であれば、その保存と後続の進行分の保存が完了するまで待つ。
+    /// アプリ終了前など、保存完了を待ってから次へ進みたいときに呼ぶ。ストリーミングは切断せず、保存対象がなければ即座に返る。
+    /// 失敗してもエラーを投げず表示にも出さず、次回読み進めたときに再保存する。バックグラウンド移行時は`enterBackground()`が保存する。
     public func saveReadPosition() async {
         await readPosition?.saveAndWait()
     }
@@ -841,9 +841,9 @@ public final class FeedTimelineModel {
     }
 
     private func handle(_ error: any Error, during operation: String, show: (ErrorPresentation) -> Void) {
-        // 止めた後に届いた結果や、止めたことによる取り消しは、もう画面に関係しない。
+        // 停止後に届いた結果や停止に伴うキャンセルは、すでに画面に無関係なため無視する。
         guard !isStopped, !(error is CancellationError), (error as? URLError)?.code != .cancelled else { return }
-        // 既読位置の保存など、このサーバーでは使えないと分かって止めた機能。止めたことは記録してあり、使う人に見せることもない。
+        // 既読位置の保存など、このサーバーで非対応と判明して停止した機能。停止済みであることは記録されており、ユーザーには表示しない。
         guard !(error is FeatureUnavailable) else { return }
         logger.error("\(self.feed.name, privacy: .public) \(operation, privacy: .public) failed: \(SciaLog.describe(error), privacy: .public)")
         show(ErrorPresentation(error))
@@ -854,21 +854,21 @@ public final class FeedTimelineModel {
 // MARK: - 検証用
 
 extension FeedTimelineModel {
-    /// 検証用の投稿を作るのに、読み込んだ投稿やストアの検証用の操作を使う。
+    /// デバッグ用の投稿作成などで、読み込み済み投稿やストアの検証用操作を参照する。
     public var debugStore: TimelineStore { store }
 
-    /// ストリーミングで届いたのと同じ経路で流す。
+    /// ストリーミングで受信したイベントと同じ経路で処理する。
     public func debugReceive(_ event: StreamingEvent) {
         receive(event)
     }
 
-    /// このタイムラインの処理の持ち主の中で、使う人の操作として走らせる。
+    /// このタイムラインの`TaskScope`内で、ユーザー操作として実行する。
     @discardableResult
     public func debugRun(_ operation: @escaping @MainActor (FeedTimelineModel) async -> Void) -> Task<Void, Never>? {
         run(.action, operation)
     }
 
-    /// 検証用の操作の失敗を、ほかの読み込みの失敗と同じく記録する。
+    /// デバッグ用操作のエラーを、通常の読み込み失敗と同様にログ記録する。
     public func debugReport(_ error: any Error, during operation: String) {
         handle(error, during: operation) { _ in }
     }
@@ -899,7 +899,7 @@ extension FeedTimelineModel {
         }
     }
 
-    /// 最新の投稿を`count`件忘れてから再接続し、実データで補完とギャップを起こす。
+    /// 最新の投稿を`count`件破棄してから再接続し、実データで補完とギャップを発生させる。
     public func debugForgetNewestAndReconnect(_ count: Int) {
         logger.info("debug forget newest count=\(count, privacy: .public)")
         stopStreaming()
@@ -911,7 +911,7 @@ extension FeedTimelineModel {
 #endif
 
 extension FeedTimelineModel: SessionList {
-    /// `session`の部品で作り、`session`と`session.statuses`に登録する。401は`session`へ流し、電波の回復などのやり直しと、トークンが無効と分かったときに止めるのを`session`から受け取る。
+    /// `session`の構成要素から初期化し、`session`と`session.statuses`に登録する。401は`session`へ通知し、通信回復時の再試行やトークン無効時の停止を`session`から受け取る。
     public convenience init(
         feed: TimelineFeed,
         session: AccountSession,

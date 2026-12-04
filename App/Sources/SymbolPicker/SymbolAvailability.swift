@@ -4,15 +4,15 @@ import SciaCore
 import UIKit
 
 /// 端末で描けるアイコンだけを、アイコンのピッカーに並べる（docs/symbol-picker.md）。
-/// アプリに入れたデータには、データを作ったmacOSにあるすべてのアイコンが入るので、端末のiOSの版で使えないアイコンと、`UIImage(systemName:)`で描けないアイコンを除く。
-/// 描けるかを確かめるのは、最初にアイコンのピッカーを開いたときの一度だけにし、裏で行う。シミュレーターでは、メインスレッドで6634個を確かめると1.1秒止まった。
+/// アプリに入れたデータには、データを作ったmacOSにあるすべてのアイコンが入るので、端末のiOSバージョンで使えないアイコンと、`UIImage(systemName:)`で描けないアイコンを除く。
+/// 描けるかを確認するのは、最初にアイコンのピッカーを開いたときの一度だけにし、バックグラウンドで行う。シミュレーターでは、メインスレッドで6634個を確認すると1.1秒止まった。
 @MainActor
 enum SymbolAvailability {
     private static var checked: [PaletteSymbol]?
     private static var checking: Task<[PaletteSymbol], Never>?
     private static let logger = SciaLog.logger(category: "symbolPicker")
 
-    /// 描けると確かめたアイコン。確かめ終えていなければ、端末のiOSの版で使えるアイコンを返し、裏で確かめ始める。
+    /// 描けると確認できたアイコン。確認を終えていなければ、端末のiOSバージョンで使えるアイコンを返し、バックグラウンドで確認を始める。
     static var symbols: [PaletteSymbol] {
         if let checked { return checked }
         startChecking()
@@ -46,7 +46,7 @@ enum SymbolAvailability {
         return task
     }
 
-    /// `UIImage(systemName:)`で描ける名前。名前を分けて、並べて確かめる。
+    /// `UIImage(systemName:)`で描ける名前。名前を分割して、並列に確認する。
     nonisolated private static func drawableNames(_ names: [String]) async -> Set<String> {
         await withTaskGroup(of: [String].self) { group in
             let chunkSize = max(1, (names.count + chunkCount - 1) / chunkCount)

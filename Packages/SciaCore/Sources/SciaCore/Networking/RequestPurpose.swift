@@ -1,28 +1,28 @@
 import os
 
-/// リクエストを、使う人がそれを待っているかで分けた目的（docs/network.md）。
+/// リクエストを、ユーザーが結果を待っているかで分けた目的（docs/network.md）。
 ///
-/// レート制限で止められている間は、操作のほかの通信（自動の通信）を控える。質を上げるとプリフェッチの通信は、回線でも控える。
+/// レート制限で止められている間は、操作以外の通信（自動通信）を控える。高画質化（enhancement）とプリフェッチの通信は、回線種別によっても制御する。
 /// task-localなので、`RequestPurpose.$current.withValue(.display) { ... }`の中で作ったTaskにも引き継がれる。
-/// 名乗らずに送れる既定値は持たない。セッションの持ち主（`TaskScope`）で始める処理は始めるときに名乗らせ、
-/// それ以外の経路で名乗らずに送ろうとした通信は、送らずに`UndeclaredRequestPurpose`で失敗させる。
-/// 質を上げるとプリフェッチの目的は、回線と設定から`NetworkUsePolicy`が作る。呼び出し側で直接作らない。
+/// 指定せずに送れる既定値は持たない。セッションの所有者（`TaskScope`）で始める処理は開始時に目的を指定させ、
+/// それ以外の経路で指定せずに送ろうとした通信は、送信せず`UndeclaredRequestPurpose`で失敗させる。
+/// enhancementとプリフェッチの目的は、回線と設定から`NetworkUsePolicy`が生成する。呼び出し側で直接作らない。
 public enum RequestPurpose: Equatable, Sendable {
-    /// 使う人の操作。投稿、ビューアを開く、共有と保存、pull to refreshなど。
+    /// ユーザー操作による通信。投稿、ビューアを開く、共有と保存、pull to refreshなど。
     case action
-    /// 行を描くのに要るか、タイムラインを新しく保つための通信。再接続、ポーリング、補完、既読位置の保存、行に描く画像など。
+    /// タイムライン行の描画や、タイムラインを最新に保つための通信。再接続、ポーリング、入力補完、既読位置の保存、行に描画する画像など。
     case display
-    /// 安い代わりがあり、送らなくても表示が欠けない通信。タイムラインのサムネイルの元の画像や、動画の最初のコマ。
+    /// 代替手段があり、送信しなくても表示が欠けない通信。タイムラインのサムネイルの元画像や、動画の最初のフレームなど。
     /// - Parameter onExpensiveNetwork: モバイル通信などでも送るか。
     case enhancement(onExpensiveNetwork: Bool)
     /// まだ画面に出ていないものを、開いたときに待たせないために読む通信。Wi-Fiでだけ送る。
     case prefetch
 
-    /// 今の処理が名乗った目的。名乗っていなければnil。
+    /// 現在の処理で指定されている目的。未指定ならnil。
     @TaskLocal public static var current: RequestPurpose?
 
-    /// 今の処理が名乗った目的。名乗っていなければ、送らずに`UndeclaredRequestPurpose`を投げる。
-    /// 名乗り忘れた通信を、使う人の操作として黙って送らないため。
+    /// 現在の処理で指定されている目的を返す。未指定の場合は送信せず`UndeclaredRequestPurpose`をスローする。
+    /// 指定し忘れた通信を、ユーザー操作として暗黙に送らないため。
     static func declared() throws -> RequestPurpose {
         guard let current else {
             logger.fault("request without declared purpose")
@@ -54,12 +54,12 @@ public enum RequestPurpose: Equatable, Sendable {
     var allowsConstrainedNetworkAccess: Bool { networkAccess.constrained }
 }
 
-/// 目的を名乗らずに通信を送ろうとした。作りの誤りなので、待っても直らない失敗にする（`HTTPFailure.permanent`）。
+/// 目的を指定せずに通信を送ろうとしたエラー。実装上の不備なので、待っても回復しない恒久エラーとする（`HTTPFailure.permanent`）。
 public struct UndeclaredRequestPurpose: Error, Equatable, Sendable {
     public init() {}
 }
 
-/// 目的ごとの、送ってよい回線。
+/// 目的ごとの、送信可能な回線条件。
 public struct NetworkAccess: Hashable, Sendable {
     /// モバイル通信や、インターネット共有のように通信量に限りのある回線。
     public let expensive: Bool
@@ -67,13 +67,13 @@ public struct NetworkAccess: Hashable, Sendable {
     public let constrained: Bool
 }
 
-/// 通信を送らない処理に付けるマーカー。`Task(.withoutRequests) { ... }`と書き、名乗らずに始める処理と見分ける。
+/// 通信を行わない処理に付けるマーカー。`Task(.withoutRequests) { ... }`と記述し、目的を指定し忘れた処理と区別する。
 public enum WithoutRequests: Sendable {
     case withoutRequests
 }
 
 extension Task where Failure == Never {
-    /// `operation`を、通信の目的を`purpose`と名乗って始める。持ち主（`TaskScope`）を通らずに始める処理は、裸の`Task`ではなくこれで始める（`make lint`の`task_without_request_purpose`で止める）。
+    /// 通信の目的として`purpose`を指定して`operation`を開始する。所有者（`TaskScope`）を通らずに始める処理は、素の`Task`ではなくこれで始める（`make lint`の`task_without_request_purpose`で検査する）。
     @discardableResult
     public init(_ purpose: RequestPurpose, operation: @escaping @MainActor () async -> Success) {
         self.init { @MainActor in
@@ -83,8 +83,8 @@ extension Task where Failure == Never {
         }
     }
 
-    /// 通信を送らない`operation`を始める。始めたところで名乗っていた目的も引き継がない。中で通信を送ると、名乗っていない通信として失敗する。
-    /// - Parameter priority: 裏で済ませる処理（絵文字ピッカーのサムネイルを作るなど）は、`.background`を渡す。
+    /// 通信を行わない`operation`を開始する。呼び出し元で指定されていた目的も引き継がない。内部で通信を送ると、目的未指定として失敗する。
+    /// - Parameter priority: バックグラウンドで実行する処理（絵文字ピッカーのサムネイル生成など）は、`.background`を渡す。
     @discardableResult
     public init(_: WithoutRequests, priority: TaskPriority? = nil, operation: @escaping @MainActor () async -> Success) {
         self.init(priority: priority) { @MainActor in
@@ -96,7 +96,7 @@ extension Task where Failure == Never {
 }
 
 extension Task where Failure == any Error {
-    /// 通信を送らない`operation`を、呼んだところで今すぐ始める（`Task.immediate`）。始めたところの目的も引き継がない。
+    /// 通信を行わない`operation`を、呼び出し元で今すぐ開始する（`Task.immediate`）。呼び出し元の目的も引き継がない。
     /// クリップボードの中身のように、待つ間に読めなくなるものを読むのに使う。
     @discardableResult
     public static func immediate(_: WithoutRequests, operation: @escaping @MainActor () async throws -> Success) -> Task {

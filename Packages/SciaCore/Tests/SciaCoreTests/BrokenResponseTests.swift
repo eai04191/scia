@@ -3,8 +3,8 @@ import SciaTesting
 import Testing
 @_spi(FailureDisplay) @testable import SciaCore
 
-/// 開発者が試していないサーバーやプロキシが返しそうな壊れた応答を、クライアントからタイムラインの表示まで通して確かめる。
-/// 個々の項目の読み方はLenientDecodingTests、件数を丸めるサーバーはTimelineGapTestsのFakeHomeServerで確かめている。
+/// 開発者が試していないサーバーやプロキシが返しそうな壊れたレスポンスを、クライアントからタイムラインの表示まで通して確認する。
+/// 個々の項目のパースはLenientDecodingTests、件数を丸めるサーバーはTimelineGapTestsのFakeHomeServerで確かめている。
 @MainActor
 @Suite(.requestPurpose(.action))
 struct BrokenResponseTests {
@@ -25,7 +25,7 @@ struct BrokenResponseTests {
         )
     }
 
-    /// 項目が空や欠落の投稿は読み、読めない投稿は「表示できない」行にし、IDもないものだけを外す。
+    /// 項目が空や欠落した投稿は読み込み、読めない投稿は「表示できない」行にし、IDもないものだけを除く。
     @Test func homeTimelineFromOtherServerKeepsWhatCanBeShown() async throws {
         let client = try makeClient(StubTransport([try .fixture("home_timeline_broken")]))
         let droppedBefore = DecodingLog.droppedCount
@@ -40,7 +40,7 @@ struct BrokenResponseTests {
         #expect(fromOtherServer.account.avatar == nil)
         #expect(fromOtherServer.mentions.isEmpty)
         #expect(page.statuses[1].mediaAttachments.count == 1, "IDのない添付ファイルだけを外します")
-        // 読めない投稿、IDのない要素、IDのない添付ファイル。数はプロセス全体で数えるため、並行する他のテストでも増える。
+        // 読めない投稿、IDのない要素、IDのない添付ファイル。数はプロセス全体で集計するため、並行する他のテストでも増える。
         #expect(DecodingLog.droppedCount >= droppedBefore + 3)
 
         let store = TimelineStoreTester(pageSize: 40) { _ in page }
@@ -52,7 +52,7 @@ struct BrokenResponseTests {
         }
     }
 
-    /// 知らない種類の通知は読み、読めない通知は「表示できない」行にする。
+    /// 知らない種類の通知は読み込み、読めない通知は「表示できない」行にする。
     @Test func notificationsFromOtherServerKeepWhatCanBeShown() async throws {
         let client = try makeClient(StubTransport([try .fixture("grouped_notifications_broken")]))
 
@@ -64,7 +64,7 @@ struct BrokenResponseTests {
         #expect(page.unreadable.first?.url?.absoluteString == "https://example.social/@alice/113000000000000104", "通知の対象の投稿のURLで開けるようにします")
     }
 
-    /// プロキシが返すHTMLのエラーページは、再送したうえで種類ごとの文言にし、本文は見せず記録にも残さない。
+    /// プロキシが返すHTMLのエラーページは、リトライしたうえで種類ごとの文言にし、本文は見せずログにも残さない。
     @Test func proxyErrorPageIsRetriedAndShownByKind() async throws {
         let transport = StubTransport(Array(repeating: try .fixture("error_502", withExtension: "html", statusCode: 502), count: 3))
         let log = RequestLog(includesBody: false)
@@ -79,7 +79,7 @@ struct BrokenResponseTests {
         #expect(log.recentFailures.map(\.logMessage) == ["GET /api/v1/timelines/home HTTP 502"])
     }
 
-    /// Mastodonの429は、X-RateLimit-Resetの時刻まで自動の通信を止める。使う人の操作は止めない。
+    /// Mastodonの429は、X-RateLimit-Resetの時刻まで自動通信を停止する。ユーザー操作による通信は停止しない。
     @Test func mastodonRateLimitPausesAutomaticRequests() async throws {
         let clock = TestClock()
         let reset = clock.date.addingTimeInterval(300)

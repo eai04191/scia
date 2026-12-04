@@ -15,7 +15,7 @@ struct AnimatedImageTests {
         return try #require(context.makeImage())
     }
 
-    /// `delays`の秒数のコマを並べた、`type`の動く画像のデータ。コマごとに色を変える。
+    /// `delays`の秒数を持つフレームを並べた、`type`のアニメーション画像データ。フレームごとに色を変える。
     private func animation(_ type: UTType, size: Int = 32, delays: [Double]) throws -> Data {
         let data = NSMutableData()
         let destination = try #require(CGImageDestinationCreateWithData(data, type.identifier as CFString, delays.count, nil))
@@ -37,7 +37,7 @@ struct AnimatedImageTests {
         #expect(image.frameWidth == 32 && image.frameHeight == 32)
     }
 
-    /// コマは、1枚の画像に左上から行ごとに、2pxのgapを空けて並べる。5コマなら3列2行で、`contentsRect`はそのコマの部分だけを指す。
+    /// フレームは、1枚の画像に左上から行ごとに、2pxのgapを空けて並べる。5フレームなら3列2行で、`contentsRect`はそのフレームの部分だけを指す。
     @Test func arrangesFramesInSheetFromTopLeft() async throws {
         let image = try #require(await AnimatedImage.decode(animation(.gif, size: 10, delays: Array(repeating: 0.1, count: 5)), maxPixelSize: 96))
 
@@ -45,7 +45,7 @@ struct AnimatedImageTests {
         #expect(image.sheet.width == 34 && image.sheet.height == 22)
         #expect(image.contentsRect(ofFrame: 0) == CGRect(x: 0, y: 0, width: 10.0 / 34, height: 10.0 / 22))
         #expect(image.contentsRect(ofFrame: 4) == CGRect(x: 12.0 / 34, y: 12.0 / 22, width: 10.0 / 34, height: 10.0 / 22))
-        // コマごとに明るさを変えて塗っているので、上の行の左端は1コマ目、下の行の2列目は5コマ目の明るさになる。
+        // フレームごとに明るさを変えて塗っているので、上の行の左端は1フレーム目、下の行の2列目は5フレーム目の明るさになる。
         let pixels = try rgba(image.sheet)
         func pixel(x: Int, y: Int) -> (gray: UInt8, alpha: UInt8) {
             let offset = (y * image.sheet.width + x) * 4
@@ -55,7 +55,7 @@ struct AnimatedImageTests {
         #expect(pixel(x: 17, y: 17).gray > pixel(x: 5, y: 17).gray, "5コマ目は4コマ目より明るい")
         #expect(pixel(x: 10, y: 5).alpha == 0 && pixel(x: 5, y: 10).alpha == 0, "コマのあいだは透明")
         #expect(pixel(x: 29, y: 17).alpha == 0, "6コマ目の場所は空いている")
-        // 切り出したコマは、並べた画像の同じ場所と同じ明るさになる。
+        // 切り出したフレームは、シート画像の同じ位置と同じ明るさになる。
         let fifth = try rgba(try #require(image.frameImage(at: 4)))
         #expect(fifth.count == 10 * 10 * 4)
         #expect(fifth[(5 * 10 + 5) * 4] == pixel(x: 17, y: 17).gray)
@@ -73,20 +73,20 @@ struct AnimatedImageTests {
     @Test func splitsAPNGIntoFrames() async throws {
         let image = try #require(await AnimatedImage.decode(animation(.png, delays: [0.1, 0.3]), maxPixelSize: 96))
 
-        // APNGのコマの長さは単精度で持つため、ずれを許して比べる。
+        // APNGのフレーム遅延時間は単精度浮動小数点数で持つため、誤差を許容して比較する。
         #expect(zip(image.durations, [0.1, 0.3]).allSatisfy { abs($0 - $1) < 0.0001 })
         #expect(image.frameCount == 2)
     }
 
-    /// 0秒や0.01秒のコマは、ブラウザと同じく0.1秒で出す。
+    /// 0秒や0.01秒のフレームは、ブラウザと同じく0.1秒として扱う。
     @Test func treatsTooShortDelaysAsTenthOfSecond() async throws {
         let image = try #require(await AnimatedImage.decode(animation(.gif, delays: [0, 0.01, 0.02]), maxPixelSize: 96))
 
         #expect(image.durations == [0.1, 0.1, 0.02])
     }
 
-    /// 0.01秒より長いコマは、書かれた長さのまま出す。APNGはミリ秒単位で書けるので、GIFにない0.015秒のようなコマがある。
-    /// ブラウザは10ミリ秒以下だけを0.1秒にするので、60fpsで作った絵文字を遅く回さない。
+    /// 0.01秒より長いフレームは、指定された長さのまま再生する。APNGはミリ秒単位で書けるので、GIFにない0.015秒のようなフレームがある。
+    /// ブラウザは10ミリ秒以下だけを0.1秒にするため、60fpsで作られた絵文字の再生速度を落とさない。
     @Test func keepsDelaysLongerThanHundredthOfSecond() async throws {
         let image = try #require(await AnimatedImage.decode(animation(.png, delays: [0.015, 0.03]), maxPixelSize: 96))
 
@@ -100,8 +100,8 @@ struct AnimatedImageTests {
         #expect(image.frameWidth == 96 && image.frameHeight == 96)
     }
 
-    /// グレースケールの画像でも、並べた画像はRGBAで持つので、RGBAに直した大きさで上限を確かめる。
-    /// 96pxのコマはRGBAで約36KBなので、230コマで8MBを超える。グレースケールのままなら約2MBで、上限に収まって見える。
+    /// グレースケールの画像でも、シート画像はRGBAで持つので、RGBAに変換したサイズで上限を確認する。
+    /// 96pxのフレームはRGBAで約36KBなので、230フレームで8MBを超える。グレースケールのままなら約2MBで、上限に収まって見える。
     @Test func grayscaleFramesAreCountedAsRGBA() async throws {
         let data = NSMutableData()
         let count = 230
@@ -119,14 +119,14 @@ struct AnimatedImageTests {
         #expect(await AnimatedImage.decode(data as Data, maxPixelSize: 96) == nil)
     }
 
-    /// 並べた画像は、gapと空いたコマの分だけコマの合計より大きいので、並べた画像でも上限を確かめる。
-    /// 96pxの225コマは、コマの合計が約7.9MBで上限に収まるが、15列15行にgapを空けて並べると8MBを超える。
+    /// シート画像は、gapと空きスロットの分だけフレームの合計より大きいので、シート画像でも上限を確認する。
+    /// 96pxの225フレームは、フレームの合計が約7.9MBで上限に収まるが、15列15行にgapを空けて並べると8MBを超える。
     @Test func sheetIncludingGuttersRespectsMemoryLimit() async throws {
         #expect(try await AnimatedImage.decode(animation(.gif, size: 96, delays: Array(repeating: 0.1, count: 225)), maxPixelSize: 96) == nil)
     }
 
-    /// 既定の画像がアニメーションに含まれないAPNGは、ImageIOが最初のコマを欠いて読むため、動かさずに静止画で描く。
-    /// 最初の`fcTL`が`IDAT`の前にある、ふつうのAPNGは動かす。
+    /// 既定の画像がアニメーションに含まれないAPNGは、ImageIOが最初のフレームを欠いて読むため、動かさずに静止画として描画する。
+    /// 最初の`fcTL`が`IDAT`の前にある、通常のAPNGは動かす。
     @Test func separateDefaultImageAPNGIsNotAnimated() async throws {
         let normal = try animation(.png, delays: [0.1, 0.1])
         #expect(!AnimatedImage.hasSeparateDefaultImage(normal))
@@ -159,13 +159,13 @@ struct AnimatedImageTests {
         return chunks
     }
 
-    /// 1コマの画像は動かないので、静止画のまま描くためにnilを返す。
+    /// 1フレームの画像はアニメーションしないため、静止画として描画するようnilを返す。
     @Test func returnsNilForStillImage() async throws {
         #expect(try await AnimatedImage.decode(animation(.png, delays: [0.1]), maxPixelSize: 96) == nil)
         #expect(await AnimatedImage.decode(Data("not an image".utf8), maxPixelSize: 96) == nil)
     }
 
-    /// 複数のページを持つTIFFは、ImageIOがページの数を画像の数として返すが、動く画像ではないので静止画のまま描く。
+    /// 複数のページを持つTIFFは、ImageIOがページ数を画像数として返すが、アニメーション画像ではないため静止画として描画する。
     @Test func returnsNilForMultipageTIFF() async throws {
         let data = NSMutableData()
         let destination = try #require(CGImageDestinationCreateWithData(data, UTType.tiff.identifier as CFString, 2, nil))
@@ -177,7 +177,7 @@ struct AnimatedImageTests {
         #expect(await AnimatedImage.decodeFitting(data as Data, maxPixelSize: 96, limits: .viewer) == nil)
     }
 
-    /// 原寸が大きすぎる画像は、縮める前の展開でメモリを使いすぎるため、展開せずに断る。
+    /// 原寸が大きすぎる画像は、縮小前のデコードでメモリを使いすぎるため、展開せずにnilを返す。
     @Test func returnsNilWhenSourceIsTooLarge() async throws {
         let data = try animation(.gif, size: 1025, delays: [0.1, 0.1])
 
@@ -185,14 +185,14 @@ struct AnimatedImageTests {
         #expect(try await AnimatedImage.decode(animation(.gif, size: 1024, delays: [0.1, 0.1]), maxPixelSize: 96) != nil)
     }
 
-    /// 展開すると上限を超える画像は、動かさずに静止画で描く。96pxのコマは1枚約36KBなので、300コマで上限を超える。
+    /// 展開すると上限を超える画像は、動かさずに静止画として描画する。96pxのフレームは1枚約36KBなので、300フレームで上限を超える。
     @Test func returnsNilWhenFramesExceedMemoryLimit() async throws {
         let data = try animation(.gif, size: 96, delays: Array(repeating: 0.1, count: 300))
 
         #expect(await AnimatedImage.decode(data, maxPixelSize: 96) == nil)
     }
 
-    /// 収まる大きさは、並べた画像が`maxByteCount`に収まる一番大きいもの。1つ大きくすると超える。
+    /// 収まるサイズは、シート画像が`maxByteCount`に収まる最大のサイズ。1px大きくすると上限を超える。
     @Test func fittingPixelSizeIsLargestWithinByteLimit() {
         let size = AnimatedImage.fittingPixelSize(frameCount: 20, width: 512, height: 512, maxPixelSize: 1_024)
         func bytes(_ frame: Int) -> Int {
@@ -211,8 +211,8 @@ struct AnimatedImageTests {
         #expect(image.frameWidth == 96)
     }
 
-    /// 収まるように読むときは、求めた大きさでは上限を超えるコマの多い画像も、上限に収まるまで縮めて動かす。
-    /// 96pxの300コマは絵文字の上限（8MB）を超えるが、収まる大きさまで縮めれば読める。
+    /// 収まるように読むときは、指定サイズでは上限を超えるフレーム数の多い画像も、上限に収まるまで縮小して動かす。
+    /// 96pxの300フレームは絵文字の上限（8MB）を超えるが、収まるサイズまで縮小すれば読める。
     @Test func decodeFittingShrinksToStayWithinLimit() async throws {
         let data = try animation(.gif, size: 96, delays: Array(repeating: 0.1, count: 300))
         let limits = AnimatedImage.Limits.emoji

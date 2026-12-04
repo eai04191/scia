@@ -29,7 +29,7 @@ struct ProfileEditTests {
         )
     }
 
-    /// multipartの本文を、部分の名前と中身の組にする。画像の部分も文字として読める中身にして使う。
+    /// multipartの本文を、パートの名前と値の組に分解する。画像パートも文字列として読める内容にして検証する。
     private func parts(of request: URLRequest) throws -> [(name: String, value: String)] {
         let contentType = try #require(request.value(forHTTPHeaderField: "Content-Type"))
         let boundary = try #require(contentType.split(separator: "boundary=").last.map(String.init))
@@ -37,7 +37,7 @@ struct ProfileEditTests {
         return body.components(separatedBy: "--\(boundary)").compactMap { part in
             guard let nameStart = part.range(of: "name=\""), let headerEnd = part.range(of: "\r\n\r\n") else { return nil }
             let name = part[nameStart.upperBound...].prefix { $0 != "\"" }
-            // 部分の終わりの改行（Swiftでは1文字の"\r\n"）を除く。
+            // パート末尾の改行（Swiftでは1文字の"\r\n"）を除く。
             let value = part[headerEnd.upperBound...]
             return (String(name), String(value.hasSuffix("\r\n") ? value.dropLast() : value))
         }
@@ -90,7 +90,7 @@ struct ProfileEditTests {
         #expect(sent.map(\.value) == ["アリス :blobcat:", "1行目\n2行目", "true", "false", "Web", "https://example.com", "好き", "猫"])
     }
 
-    /// 補足情報を送らないとサーバーは変えないので、全部消したときは空の行を送る。
+    /// 補足情報を送らないとサーバー側が更新しないため、すべて削除したときは空のフィールドを送る。
     @Test func removingAllFieldsSendsBlankField() async throws {
         let transport = StubTransport([try .fixture("verify_credentials")])
         var draft = ProfileDraft(source: source(fields: [ProfileSource.Field(name: "Web", value: "https://example.com")]))
@@ -116,7 +116,7 @@ struct ProfileEditTests {
         #expect(await transport.requests.count == 1)
     }
 
-    /// 画像を消すのは別のAPIなので、ほかの項目を保存してから消し、消したあとのプロフィールを返す。
+    /// 画像の削除は別エンドポイントのため、ほかの項目を保存してから削除し、削除後のプロフィールを返す。
     @Test func removedImageIsDeletedAfterSaving() async throws {
         let removed = #"{"id":"14715","username":"alice","acct":"alice","display_name":"Alice","locked":false,"bot":false,"note":"","url":"https://example.social/@alice","avatar":"https://example.social/avatars/alice.png","avatar_static":"https://example.social/avatars/alice.png","header":"https://example.social/headers/original/missing.png","header_static":"https://example.social/headers/original/missing.png","followers_count":0,"following_count":0,"statuses_count":0,"source":{"note":"消したあと","fields":[]},"emojis":[],"fields":[]}"#
         let transport = StubTransport([try .fixture("verify_credentials"), .json(removed, statusCode: 200)])
@@ -186,7 +186,7 @@ struct ProfileEditTests {
         ])
     }
 
-    /// 補足情報は、Mastodonが切り詰めるのと同じくコードポイントの数で数える。国旗の絵文字は1文字に見えても2つ数える。
+    /// 補足情報はMastodonの文字数制限と同様にコードポイント数で数える。国旗の絵文字は1文字に見えても2コードポイントとして数える。
     @Test func fieldCountsCodePoints() {
         let limits = ProfileLimits(displayName: 30, note: 500, fields: 4, fieldName: 255, fieldValue: 255)
         let flags = ProfileFieldDraft(name: String(repeating: "🇯🇵", count: 128), value: String(repeating: "🇯🇵", count: 128))
@@ -196,7 +196,7 @@ struct ProfileEditTests {
         #expect(draft.problems(limits: limits, charactersReservedPerURL: 23) == [.fieldNameTooLong(flags.id), .fieldValueTooLong(flags.id)])
     }
 
-    /// 自己紹介は投稿の本文と同じく、URLを決まった長さで数える。
+    /// 自己紹介は投稿本文と同じく、URLを固定長として数える。
     @Test func noteCountsURLsAsReservedLength() {
         var draft = ProfileDraft(source: source())
         draft.note = "https://example.com/a/very/long/path/that/is/longer/than/twenty/three"
@@ -204,7 +204,7 @@ struct ProfileEditTests {
         #expect(draft.noteLength(charactersReservedPerURL: 23) == 23)
     }
 
-    /// 表示名は、Mastodonと同じくコードポイントの数で数える。
+    /// 表示名はMastodonと同様にコードポイント数で数える。
     @Test func displayNameCountsCodePoints() {
         var draft = ProfileDraft(source: source())
         draft.displayName = "👨‍👩‍👧"
@@ -266,7 +266,7 @@ struct ProfileEditTests {
 
     // MARK: - 注目のハッシュタグと紹介しているユーザー
 
-    /// サーバーの注目のハッシュタグと、送った操作を記録する。
+    /// サーバー上の注目のハッシュタグと、送信した操作を記録する。
     private actor FeaturedServer {
         var tags: [FeaturedTag]
         var endorsed: [String]
@@ -326,7 +326,7 @@ struct ProfileEditTests {
         ))
     }
 
-    /// 足すタグは、前の`#`と空白を除き、そろえた名前が同じタグは2つ目を足さない。並べ替えはないので、入れ替えただけでは変えたことにしない。
+    /// 追加するタグは先頭の`#`と空白を除き、正規化した名前が重複する場合は2つ目を追加しない。並べ替え機能はないため、順序を入れ替えただけでは変更ありとみなさない。
     @MainActor
     @Test func featuredTagNamesAreNormalizedAndDeduplicated() async {
         let server = FeaturedServer(tags: [FeaturedTag(id: "1", name: "Cat", statusesCount: 3)])
@@ -343,7 +343,7 @@ struct ProfileEditTests {
         #expect(!editor.hasChanges)
     }
 
-    /// 読めていないセクションは変えられない。
+    /// 読み込み未完了のセクションは変更できない。
     @MainActor
     @Test func sectionCannotChangeUntilLoaded() async {
         struct Failure: Error {}
@@ -355,7 +355,7 @@ struct ProfileEditTests {
         #expect(editor.draft != nil)
     }
 
-    /// 保存では、送る前に今のタグを再読み込みし、先に外してから足す。別の端末で足したタグは外し、同じタグは足し直さない。外すもの同士は並行に送るので、順は問わない。
+    /// 保存時は送信前に現在のタグを再読み込みし、先に削除してから追加する。別端末で追加されたタグは削除し、同じタグは追加し直さない。削除リクエスト同士は並行に送るため、順序は問わない。
     @MainActor
     @Test func saveRereadsTagsAndRemovesBeforeAdding() async throws {
         let server = FeaturedServer(tags: [FeaturedTag(id: "1", name: "猫", statusesCount: 3), FeaturedTag(id: "2", name: "犬", statusesCount: 1)])
@@ -363,7 +363,7 @@ struct ProfileEditTests {
         await editor.loadAll()
         editor.removeFeaturedTag(at: 1)
         editor.addFeaturedTag("鳥")
-        // 開いたあとに、別の端末で「鳥」を足し、「魚」も足した。
+        // 編集画面を開いたあとに、別端末で「鳥」と「魚」を追加した状態。
         await server.setTags(await server.tags + [FeaturedTag(id: "3", name: "鳥", statusesCount: 0), FeaturedTag(id: "4", name: "魚", statusesCount: 0)])
         var changes = 0
         editor.onFeaturedChange = { changes += 1 }
@@ -376,7 +376,7 @@ struct ProfileEditTests {
         #expect(changes == 1)
     }
 
-    /// 送れないものがあれば投げ、送れた分は元の値に取り込む。再送するときは残りだけを送る。足すのは外し終えてからで、足すもの同士は並行に送る。
+    /// 送信に失敗したものがあればエラーを投げ、成功した分は保存済み状態に反映する。再送時は残りのみ送る。追加は削除完了後に行い、追加リクエスト同士は並行に送る。
     @MainActor
     @Test func failedTagSaveKeepsRemainderForRetry() async throws {
         let server = FeaturedServer(tags: [FeaturedTag(id: "1", name: "猫", statusesCount: 3)])
@@ -404,8 +404,8 @@ struct ProfileEditTests {
         #expect(!editor.hasChanges)
     }
 
-    /// プロフィールの項目を保存できたあとにタグを送れなくても、保存できたプロフィールを知らせる。開いている自分のプロフィールに反映するため。
-    /// 1件も送れなかったときは、注目のハッシュタグを変えたことにしない。
+    /// プロフィール項目の保存後にタグの送信に失敗しても、保存できたプロフィールを通知する。表示中の自分のプロフィールに反映するため。
+    /// 1件も送信できなかったときは、注目のハッシュタグの変更通知を出さない。
     @MainActor
     @Test func profileSavedIsReportedEvenWhenTagsFail() async throws {
         let server = FeaturedServer(tags: [])
@@ -426,7 +426,7 @@ struct ProfileEditTests {
         #expect(editor.hasChanges)
     }
 
-    /// プロフィールの項目、注目のハッシュタグ、紹介しているユーザーは、前のものの応答を待たずに並行に送る。
+    /// プロフィール項目、注目のハッシュタグ、紹介しているユーザーは、互いの応答を待たずに並行に送信する。
     @MainActor
     @Test func saveSendsProfileTagsAndEndorsementsConcurrently() async throws {
         let server = FeaturedServer(tags: [])
@@ -451,7 +451,7 @@ struct ProfileEditTests {
         #expect(editor.addEndorsement(account("3")))
 
         let saving = Task { try await editor.save() }
-        // プロフィールの項目の応答が届かない間に、ほかの2つを送り終える。
+        // プロフィール項目の応答が返る前に、ほかの2つの送信を完了する。
         try await waitUntil { await server.sent.count >= 2 && profileGate.waiterCount >= 1 }
         #expect(await server.sent.sorted() == ["endorse:3", "feature:猫"])
         #expect(editor.isSaving)
@@ -461,7 +461,7 @@ struct ProfileEditTests {
         #expect(!editor.hasChanges)
     }
 
-    /// プロフィールの項目を送れなくても、注目のハッシュタグは送り終え、送れた分を取り込む。
+    /// プロフィール項目の送信に失敗しても、注目のハッシュタグの送信は完了させ、成功した分を反映する。
     @MainActor
     @Test func failedProfileSaveStillSendsTags() async throws {
         struct Failure: Error {}
@@ -488,7 +488,7 @@ struct ProfileEditTests {
         #expect(changes == 1)
     }
 
-    /// 読めなかったセクションは、再読み込みして読めたら変えられるようになる。
+    /// 読み込みに失敗したセクションは、再読み込みに成功すれば編集できるようになる。
     @MainActor
     @Test func failedSectionCanBeReloaded() async {
         struct Failure: Error {}
@@ -511,7 +511,7 @@ struct ProfileEditTests {
         #expect(editor.addFeaturedTag("犬"))
     }
 
-    /// 紹介は、元の値と比べて、外すものと足すものを並行に送る。
+    /// 紹介しているユーザーは元の値と比較し、削除と追加を並行に送信する。
     @MainActor
     @Test func saveEndorsementsRemovesAndAdds() async throws {
         let server = FeaturedServer(tags: [], endorsed: ["2"])
@@ -527,7 +527,7 @@ struct ProfileEditTests {
         #expect(!editor.hasChanges)
     }
 
-    /// 注目のハッシュタグが上限を超えたら保存させない。上限が分からなければ止めない。
+    /// 注目のハッシュタグが上限を超えた場合は保存不可とする。上限が不明な場合は制限しない。
     @MainActor
     @Test func tooManyFeaturedTagsCannotBeSaved() async {
         let limited = ProfileLimits(displayName: 30, note: 500, fields: 4, fieldName: 255, fieldValue: 255, featuredTags: 1)
@@ -562,7 +562,7 @@ struct ProfileEditTests {
         #expect(rect == CGRect(x: 500, y: 0, width: 1000, height: 1000))
     }
 
-    /// 端までドラッグしたときなど、枠が画像の外にはみ出していても、画像の中に収める。
+    /// 端までドラッグしたときなど、切り抜き枠が画像の外にはみ出していても、画像の範囲内に収める。
     @Test func cropRectStaysInsideImage() {
         let rect = ProfileImageCrop.header(.wide).cropRect(
             imageSize: CGSize(width: 1200, height: 900),
@@ -592,7 +592,7 @@ struct ProfileEditTests {
         #expect(ProfileImageCrop.avatar.outputSize(for: CGSize(width: 200, height: 200)) == CGSize(width: 200, height: 200))
     }
 
-    /// Mastodonはヘッダー画像を、1500×500と同じ画素数に収まるまで縮める。3:2なら1500×500の枠ではなく、同じ画素数の大きさまで送る。
+    /// Mastodonはヘッダー画像を1500×500と同じ総画素数に収まるまで縮小する。3:2の場合は1500×500の矩形ではなく、同じ画素数に収まるサイズで送信する。
     @Test func standardHeaderOutputKeepsServerPixelCount() {
         let output = ProfileImageCrop.header(.standard).outputSize(for: CGSize(width: 3000, height: 2000))
 

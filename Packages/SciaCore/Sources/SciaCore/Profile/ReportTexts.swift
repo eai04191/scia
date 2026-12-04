@@ -14,7 +14,7 @@ public enum ReportTexts {
         "\(domain)の管理者にもこの通報を転送します。"
     }
 
-    /// 違反したルールの区切り。
+    /// 違反したルールのセクション。
     public enum Rules {
         public static let section = "違反したルール"
         public static let loadFailure = "ルールを読み込めませんでした"

@@ -29,7 +29,7 @@ included:
   - Packages/TextKit2Label/Tests
 
 custom_rules:
-  # 時間の長さで順を作ったり、今の時刻で結果が変わったりするテストは、負荷や実行の時刻によってときどきだけ落ちる
+  # 時間の長さで順序を制御したり、現在時刻で結果が変わったりするテストは、負荷や実行時刻によって不定期に落ちる
   time_dependent_test:
     included: "(AppTests|Packages/SciaCore/Tests|Packages/MemoryCache/Tests|Packages/TextKit2Label/Tests)/.*\\.swift"
     regex: "\\b(Task\\.sleep|Thread\\.sleep|usleep|DispatchTime\\.now|CACurrentMediaTime|CFAbsoluteTimeGetCurrent|ContinuousClock|SuspendingClock|asyncAfter)\\b|\\bTimer(\\(|\\.scheduledTimer\\b|\\.publish\\b)|\\bDate\\(\\)|\\bDate\\.init\\b(?!\\([^)])|\\bDate\\.now\\b|\\bDate\\(timeIntervalSinceNow|(?<![\\w.)\\]])\\.now\\b|\\bsystemUptime\\b"
@@ -52,8 +52,8 @@ custom_rules:
     message: "テストで作る一時ファイルと設定の保存先は、TestScratchで作り、テストかスイートに.scratchを付ける"
     severity: error
 
-  # 譲る回数で待つテストは、相手がどこまで進んだかを実行の順の都合に任せる。1回譲っただけでは相手が走ったとは限らず、
-  # 「何も起きない」ことを確かめる前に、起きるはずの処理がまだ始まっていないことがある。譲り続ける待ちは、固まっても止まらない
+  # yieldの回数で待つテストは、相手がどこまで進んだかをスケジューリングの都合に委ねてしまう。1回yieldしただけでは相手が実行されたとは限らず、
+  # 「何も起きない」ことを確認する前に、起きるはずの処理がまだ始まっていないことがある。yieldし続ける待機は、デッドロックしても止まらない
   yield_based_waiting:
     included: "(AppTests|Packages/SciaCore/Tests|Packages/MemoryCache/Tests|Packages/TextKit2Label/Tests)/.*\\.swift"
     regex: "\\bTask\\.yield\\b"
@@ -64,8 +64,8 @@ custom_rules:
     message: "テストをTask.yieldで待たせない。条件はwaitUntilで、止めた相手が着いたことはGateで確かめる"
     severity: error
 
-  # 画像の縮め方と展開の仕方を、ストアごとに書かない。コピーするうちに、HDRの指定や縮める大きさが場所ごとにずれ、
-  # 絵文字の静止画だけ原寸のまま描くたびにメインスレッドで展開する、ということが起きていた
+  # 画像のリサイズとデコード処理を、ストアごとに書かない。コピーするうちに、HDRの指定や縮小サイズが場所ごとにずれ、
+  # 絵文字の静止画だけ原寸のまま描画のたびにメインスレッドでデコードする、ということが起きていた
   image_decoding_outside_decoder:
     included: "(App/Sources|ShareExtension|Packages/SciaCore/Sources/SciaCore)/.*\\.swift"
     excluded: "(App/Sources/Debug/|Packages/SciaCore/Sources/SciaCore/Media/ImageDecoder\\.swift)"
@@ -77,8 +77,8 @@ custom_rules:
     message: "画像はImageDecoderで縮めて展開する。HDRかSDRかと縮める大きさを引数で選ぶ"
     severity: error
 
-  # サーバーから来る件数とURLは、読むところで確かめる（ServerValues.swift）。件数はあふれないよう範囲に収め、URLは使い道ごとにスキームを確かめる。
-  # 整数やURLとして直接読むと、範囲の外の数で計算が落ちたり、file:などのURLで端末のファイルやほかのアプリを開いたりする
+  # サーバーから返る件数とURLは、デコード時に検証する（ServerValues.swift）。件数はオーバーフローしないよう範囲に収め、URLは用途ごとにスキームを検証する。
+  # IntやURLとして直接デコードすると、範囲外の数値で計算がクラッシュしたり、file:などのURLで端末内のファイルやほかのアプリを開いたりする
   server_value_without_check:
     included: "Packages/SciaCore/Sources/SciaCore/(Models|Networking|Streaming|XPosts)/.*\\.swift"
     regex: "\\b(decode|decodeIfPresent)\\((Int|URL)\\.self"
@@ -102,7 +102,7 @@ custom_rules:
     message: "文字列の決まった名前でなければ、SafeFileNameで作ってappending(fileName:)でつなげる"
     severity: error
 
-  # 実際の時間に、ロジックの中から直接触れない。実物を作ってよいのは、既定値として参照されるSciaCoreのSystemTimeとアプリのAppDependenciesのファイルだけにする。
+  # 実時間（システムクロック）に、ロジックの中から直接アクセスしない。実体を作ってよいのは、既定値として参照されるSciaCoreのSystemTimeとアプリのAppDependenciesのファイルだけにする。
   # デバッグ用のコード（ダミーのサーバーやコンポーネントカタログ）は、人が見るためにわざと遅らせるもので、テストで確かめるロジックではないため対象外にする
   direct_time_access:
     included: "(App/Sources|ShareExtension|Packages/SciaCore/Sources/SciaCore|Packages/MemoryCache/Sources|Packages/TextKit2Label/Sources)/.*\\.swift"
@@ -115,8 +115,8 @@ custom_rules:
     message: "実際の時間に直接触れない。時間をおく処理はClockで、今の日付は日付を返す関数で受け取り、既定値はSystemTimeかAppDependenciesを参照する"
     severity: error
 
-  # SwiftUIのアニメーションをUIView.animateに渡すと、アプリの中で毎コマ値を入れて動かすので、120Hzの画面でも60Hzで描かれる。
-  # 比べるために測るベンチマークだけは、この書き方を使う
+  # SwiftUIのアニメーションをUIView.animateに渡すと、アプリ側で毎フレーム値を更新して動かすため、120Hzの画面でも60Hzで描画される。
+  # 比較測定用のベンチマークだけは、この書き方を使う
   swiftui_animation_in_uikit:
     included: "(App/Sources|ShareExtension)/.*\\.swift"
     excluded: "App/Sources/Debug/Benchmark/"
@@ -128,8 +128,8 @@ custom_rules:
     message: "UIKitの動きはUIView.animateSpring(duration:bounce:in:)で書く。SwiftUIのアニメーションを渡すと60Hzで描かれる"
     severity: error
 
-  # 失敗の理由の文言を部品を通さずに出すと、ログアウトされたときの「ログインし直す」が付かない。場所ごとに付けて回り、投稿欄、リスト、通報で漏れた。
-  # 文言はSciaCoreでSPI（FailureDisplay）にしてあるので、それを読むimportを、部品のファイル（App/Sources/Notices/FailureDisplay.swift）だけに限る
+  # エラー理由の文言を共通コンポーネントを通さずに表示すると、ログアウトされたときの「ログインし直す」が付かない。箇所ごとに個別に付けて回り、投稿欄、リスト、通報で漏れた。
+  # 文言はSciaCoreでSPI（FailureDisplay）にしてあるので、それを参照するimportを、コンポーネントのファイル（App/Sources/Notices/FailureDisplay.swift）だけに限る
   failure_reason_outside_display:
     included: "(App/Sources|ShareExtension)/.*\\.swift"
     excluded: "App/Sources/Notices/FailureDisplay\\.swift"
@@ -141,7 +141,7 @@ custom_rules:
     message: "失敗の理由は、FailureDisplay.swiftの部品（UIAlertController.failure、FailureReason、FailureReasonStackView、failureAlert）で出す"
     severity: error
 
-  # 回線を経路ごとに読み分けると、モバイル通信で控える経路と控えない経路が混ざり、新しく足した経路が決まりから漏れる（docs/network.mdの「通信の目的」）
+  # 回線状態を呼び出し経路ごとに分岐して参照すると、モバイル通信で控える処理と控えない処理が混在し、新しく追加した経路がルールから漏れる（docs/network.mdの「通信の目的」）
   network_conditions_outside_policy:
     included: "(App/Sources|ShareExtension|Packages/SciaCore/Sources/SciaCore)/.*\\.swift"
     excluded: "Packages/SciaCore/Sources/SciaCore/Networking/(NetworkConditionsMonitor|NetworkUsePolicy|NetworkPathTracker|RequestPurpose|HTTPClient)\\.swift"
@@ -165,9 +165,9 @@ custom_rules:
     message: "コンテキストメニューは、コントロールに組み込まれたメニューではなく、別に付けたUIContextMenuInteractionで出す。組み込まれたメニューではハプティクスが出ない"
     severity: error
 
-  # URLSessionは、通信の層のURLSessionTransport.swiftでだけ使う。ほかの場所で直接使うと、HTTPClientの決まり（再開の時刻で止める、再送する、大きさの上限、httpとhttps以外を開かない）を通らない経路ができる。
-  # 429への対応をREST APIのクライアントにだけ作ったため、ストリーミングや動画の最初のコマやXの投稿が再開の時刻を守らなかった。
-  # 動画の再生（AVPlayerItem(url:)）はAVFoundationが範囲とプリフェッチを自分で決めて読むため、層に載せない例外にしている
+  # URLSessionは、通信レイヤーのURLSessionTransport.swiftでのみ使う。ほかの場所で直接使うと、HTTPClientのルール（Retry-Afterによる待機、リトライ、サイズ上限、httpとhttps以外を開かない）を通らない経路ができる。
+  # 429への対応をREST APIクライアントにだけ実装したため、ストリーミングや動画の最初のフレーム取得、Xの投稿処理が待機時刻を守らなかった。
+  # 動画再生（AVPlayerItem(url:)）はAVFoundationがRangeリクエストとプリフェッチを自律的に制御するため、このレイヤーを通さない例外にしている
   url_session_outside_network_layer:
     included: "(App/Sources|ShareExtension|Packages/SciaCore/Sources/SciaCore)/.*\\.swift"
     excluded: "Packages/SciaCore/Sources/SciaCore/Networking/URLSessionTransport\\.swift"

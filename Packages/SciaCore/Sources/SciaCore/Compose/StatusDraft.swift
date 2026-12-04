@@ -355,7 +355,7 @@ public enum StatusURLs {
             let range = matched.lowerBound ..< end
             let trailing = text[range].reversed().prefix { ".,:;!?".contains($0) }.count
             result.append(range.lowerBound..<text.index(range.upperBound, offsetBy: -trailing))
-            // 切ったなら閉じ括弧から、切らなければマッチの終わりから探す。閉じ括弧はURLの頭にならないので、同じところで止まらない。
+            // 切ったなら閉じ括弧から、切らなければマッチの終わりから探す。閉じ括弧はURLの先頭にならないので、同じところで止まらない。
             searchStart = end < matched.upperBound ? end : matched.upperBound
         }
         return result

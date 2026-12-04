@@ -1,6 +1,6 @@
 public import Foundation
 
-/// まとめて共有するときに、共有のシートへ渡すもの。決まりはdocs/batch-actions.mdの「共有」にある。
+/// まとめて共有するときに、共有シートへ渡すペイロード。仕様はdocs/batch-actions.mdの「共有」にある。
 public struct BatchSharePayload: Sendable, Equatable {
     /// 選んだ順に、各投稿の本文を空行でつないだ文章。本文のある投稿がなければnil。
     public let text: String?
@@ -21,11 +21,11 @@ public struct BatchSharePayload: Sendable, Equatable {
     }
 }
 
-/// まとめて共有するメディアを、選んだ順に1つずつ落とす。
+/// まとめて共有するメディアを、選んだ順に1つずつダウンロードする。
 @MainActor
 public enum BatchShareDownload {
-    /// `targets`のファイルを順に用意し、同じ順で返す。進み具合は、落とし終えた数と、落としている途中のものの割合を足して、全体の数で割った0から1で渡す。
-    /// 1つでも落とせなければ、そこで投げる。呼び出し側のタスクを取り消したら、通信も止める。
+    /// `targets`のファイルを順に用意し、同じ順で返す。進捗は、ダウンロード完了数とダウンロード中のものの割合を足して、全体の数で割った0から1で渡す。
+    /// 1つでもダウンロードできなければ、そこでエラーを投げる。呼び出し側のタスクがキャンセルされたら、通信も停止する。
     public static func fetchAll(_ targets: [MediaTransfers.Target], fetch: MediaTransfers.Fetch, onProgress: @escaping @MainActor (_ completed: Int, _ fraction: Double) -> Void) async throws -> [URL] {
         var files: [URL] = []
         let total = Double(max(targets.count, 1))

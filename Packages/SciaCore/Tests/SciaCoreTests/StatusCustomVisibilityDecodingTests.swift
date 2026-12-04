@@ -59,7 +59,7 @@ struct StatusCustomVisibilityDecodingTests {
         #expect(status.pleromaListID == "7")
     }
 
-    /// 手元で書き出して読み戻しても、付随の値を失わない。タイムラインの見本やテストのサーバーが投稿を書き出して使うため。
+    /// ローカルで書き出して読み戻しても、付随する値を失わない。タイムラインの見本やテストのサーバーが投稿を書き出して使うため。
     @Test func roundTripKeepsExtensions() throws {
         let status = try decode(
             #", "visibility": "private", "visibility_ex": "limited", "limited_scope": "mutual", "local_only": false, "circle_id": null, "pleroma": {"list_id": "3"}"#

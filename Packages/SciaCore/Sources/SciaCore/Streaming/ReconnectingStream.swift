@@ -57,7 +57,7 @@ public struct ReconnectingStream: Sendable {
     private let clock: any Clock<Duration>
     private let waitForPingTimeout: @Sendable (Duration) async throws -> Void
 
-    /// - Parameter clock: 再接続するまでと、次のpingまでと、pingの応答を待つ時間を数える。テストでは手で進める時計を渡す。
+    /// - Parameter clock: 再接続するまでと、次のpingまでと、pingの応答を待つ時間を数える。テストでは手動で進められる時計を渡す。
     public init(
         policy: Policy = .standard,
         clock: any Clock<Duration> = SystemTime.clock,
@@ -98,7 +98,7 @@ public struct ReconnectingStream: Sendable {
                         }
                         await handle(activity)
                     }
-                    // 列は失敗でだけ終わるため、ここへは来ない。来たら切れたものとして再接続する。
+                    // ストリームは失敗でだけ終わるため、ここへは来ない。来たら切れたものとして再接続する。
                     throw URLError(.networkConnectionLost)
                 } onCancel: {
                     connection.close()

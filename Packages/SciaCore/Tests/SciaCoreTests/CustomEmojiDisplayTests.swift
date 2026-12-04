@@ -3,7 +3,7 @@ import SciaTesting
 import Testing
 @testable import SciaCore
 
-/// カスタム絵文字ごとの描き方を確かめる。決まりはdocs/animated-custom-emoji.mdの「絵文字ごとの描き方」にある。
+/// カスタム絵文字ごとの描画方法を確認する。仕様はdocs/animated-custom-emoji.mdの「絵文字ごとの描き方」にある。
 @Suite(.scratch)
 @MainActor
 struct CustomEmojiDisplayTests {
@@ -60,7 +60,7 @@ struct CustomEmojiDisplayTests {
         #expect(boost.account.emojis.map(\.domain) == [nil])
     }
 
-    /// 投票したときに届く投票は、絵文字のサーバーを持たないので、差し替えるときに投稿を書いた人のサーバーを付け直す。
+    /// 投票時に返される投票データは絵文字のサーバーを持たないため、差し替えるときに投稿者のサーバーを付け直す。
     @Test func adoptedPollKeepsAuthorsServer() throws {
         let status = try decodeStatus(statusJSON(acct: "alice@remote.example"))
         let result = try MastodonDecoder.make().decode(Poll.self, from: Data("""
@@ -70,7 +70,7 @@ struct CustomEmojiDisplayTests {
         #expect(status.adoptingPoll(result).poll?.emojis.map(\.domain) == ["remote.example"])
     }
 
-    /// ChuckyaとFirefishの形のサーバーは、ほかのサーバーの絵文字のリアクションを`shortcode@host`の名前で返すので、名前のサーバーを絵文字のサーバーにする。
+    /// ChuckyaやFirefish系のサーバーは、他サーバーの絵文字リアクションを`shortcode@host`形式で返すため、そのホスト名を絵文字のサーバーとして扱う。
     @Test func reactionEmojiCarriesServer() throws {
         let url = URL(filePath: "/emoji/blobcat.gif")
         let fedibird = try #require(ReactionEmoji(name: "blobcat", domain: "remote.example", url: url).customEmoji)
@@ -82,7 +82,7 @@ struct CustomEmojiDisplayTests {
         #expect(try #require(ReactionEmoji(name: "blobcat", url: url).customEmoji).domain == nil)
     }
 
-    /// 補完で選んだ人のように、保存して読み戻す絵文字も、付けたサーバーを保つ。読み戻すと、ログインしているサーバーの同じショートコードの絵文字と取り違えるため。
+    /// 補完で選んだアカウントのように、保存して読み戻す絵文字も、付与したサーバー情報を保持する。失われると、ログイン中のサーバーの同じショートコードの絵文字と取り違えるため。
     @Test func storedMentionKeepsEmojiServer() throws {
         let account = try MastodonDecoder.make().decode(Account.self, from: Data(accountJSON(acct: "alice@remote.example", emojis: "[\(emojiJSON("name"))]").utf8))
         let stored = try JSONEncoder().encode([LocalMention(account: account)])
@@ -131,7 +131,7 @@ struct CustomEmojiDisplayTests {
         #expect(AppSettings(defaults: defaults).customEmojiDisplayRules.map(\.id.shortcode) == ["second"])
     }
 
-    /// 一覧を変えたら、描き方の引き方も変わる。
+    /// ルール一覧を変更したら、描画方法の参照結果も変わる。
     @Test func displaysFollowRuleChanges() {
         let settings = AppSettings(defaults: TestScratch.defaults("CustomEmojiDisplayTests")).forAccount("@alice@home.example")
         settings.setCustomEmojiDisplay(.hidden, of: emoji("blobcat"))
@@ -141,7 +141,7 @@ struct CustomEmojiDisplayTests {
         #expect(settings.customEmojiDisplay(of: emoji("blobcat")) == .plays)
     }
 
-    /// 置く側が描き方を変えられるときだけ「表示」を出し、今の描き方にチェックマークを付ける。名前の下に今の描き方を出す。
+    /// 呼び出し側が描画方法を変更できるときだけ「表示」メニューを出し、現在の表示設定にチェックマークを付ける。タイトルの下に現在の表示設定をサブタイトルとして出す。
     @Test func menuOffersDisplayChoices() throws {
         var tree = CustomEmojiMenuTree(emoji: emoji("blobcat"))
         #expect(!MenuNodeTests.describe(tree.menu(groups: MenuFixture.customEmoji.groups).children).contains("表示"))
@@ -157,7 +157,7 @@ struct CustomEmojiDisplayTests {
         }
     }
 
-    /// 動かないと分かった絵文字では、動きだけを変える選択肢を出さない。選んである描き方は、チェックマークが消えないよう残す。
+    /// 静止画と判明した絵文字では、再生速度などを変える選択肢を出さない。選択済みの表示設定は、チェックマークが消えないよう保持する。
     @Test func menuHidesMotionChoicesForKnownStillEmoji() throws {
         var tree = CustomEmojiMenuTree(emoji: emoji("blobcat"))
         tree.isKnownStill = true

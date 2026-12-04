@@ -14,7 +14,7 @@ struct StatusMenuTests {
     }
 
     /// - Parameter myAccountID: 自分のアカウントのID。自分の投稿でだけ出る項目を試すときに渡す。
-    /// - Parameter userMenuActions: ユーザーのメニューのメンションとハンドルをコピーを組むもの。渡さなければ2つは出ない。
+    /// - Parameter userMenuActions: ユーザーメニューの「メンション」と「ハンドルをコピー」を構築するためのアクション。渡さなければこの2つは表示されない。
     private func menu(for entry: TimelineEntry, settings: AppSettings? = nil, myAccountID: String? = nil, userMenuActions: UserMenuActions? = nil) throws -> UIMenu? {
         let viewController = TimelineViewController(settings: try settings ?? makeSettings(), refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
         viewController.myAccountID = myAccountID
@@ -41,7 +41,7 @@ struct StatusMenuTests {
     }
 
     /// - Parameters:
-    ///   - known: 手元で分かっている相手との関係。渡さなければ、どの相手の関係も保持していない。
+    ///   - known: ローカルで把握している相手との関係。渡さなければ、どの相手の関係も保持していない。
     ///   - reload: メニューを開いたときに関係を再読み込みする相手を受け取る。
     private func userMenuActions(
         known: @escaping @MainActor (UserMenuTarget) -> KnownRelation? = { _ in nil },
@@ -55,7 +55,7 @@ struct StatusMenuTests {
         )
     }
 
-    /// 関係を保持していない相手の関係の項目は、読んでから中身を決めるため、`…`で表す。
+    /// 関係を保持していない相手の項目は、遅延読み込みで内容を決めるため、`…`で表す。
     private func describe(_ element: UIMenuElement) -> String {
         if element is UIDeferredMenuElement { return "…" }
         guard let menu = element as? UIMenu else { return element.title }
@@ -79,8 +79,8 @@ struct StatusMenuTests {
         ])
     }
 
-    /// ユーザーのメニューは、投稿のメニューの中でも、並びのグループと「その他」のとおりに出す。
-    /// 関係を保持していない相手の関係の項目は、読んでから中身を決める。通報は関係で変わらないため、読まずに出す。開く場所を選んで開く2つは隠れている。
+    /// ユーザーメニューは投稿メニュー内でも、レイアウトのグループと「その他」の定義どおりに表示する。
+    /// 関係を未取得の相手に対する項目は、読み込んでから内容を決める。通報は関係で変わらないため、読まずに出す。開く場所を選ぶ2項目は隠れている。
     @Test func defaultUserMenuHasMentionAndCopyUsername() throws {
         let actions = userMenuActions()
 
@@ -89,7 +89,7 @@ struct StatusMenuTests {
         #expect(outline.dropLast().last == ["@alice[プロフィール,メンション,…,リストに追加,ハンドルをコピー,リンクをコピー,共有,ブラウザで開く,…,…,…,通報,その他[ユーザー名をコピー,サーバーをコピー,…,…,…,…,カスタマイズ]]"])
     }
 
-    /// 人のリストの行の長押しでは、その人のサブメニュー1つだけのメニューにせず、項目を直接並べる。
+    /// アカウント一覧の行の長押しでは、そのアカウントのサブメニュー1つだけにせず、項目を直接並べる。
     @Test func accountRowMenuListsItemsDirectly() throws {
         let menu = try menu(for: .account(account("3", "carol")), userMenuActions: userMenuActions())
 
@@ -126,13 +126,13 @@ struct StatusMenuTests {
         #expect(reloads.requests == [["2"]])
     }
 
-    /// 関係を再読み込みするよう頼まれた相手の組を記録する。
+    /// 関係の再読み込みを要求されたアカウントIDの組を記録する。
     @MainActor
     private final class ReloadRecorder {
         var requests: [[String]] = []
     }
 
-    /// アバターの画像とアカウントのまとめ読みを記録し、まとめ読みは`releaseAccounts()`まで返さない。
+    /// アバター画像とアカウントの一括取得を記録し、一括取得は`releaseAccounts()`が呼ばれるまで返さない。
     private actor Recorder {
         private(set) var avatarRequests: [URL] = []
         private(set) var accountRequests: [[String]] = []
@@ -142,7 +142,7 @@ struct StatusMenuTests {
             avatarRequests.append(url)
         }
 
-        /// アカウントのまとめ読みを記録し、`releaseAccounts()`まで返さない。
+        /// アカウントの一括取得を記録し、`releaseAccounts()`が呼ばれるまで返さない。
         func accounts(_ ids: [String]) async -> [Account] {
             await withCheckedContinuation { continuation in
                 accountRequests.append(ids)
@@ -161,8 +161,8 @@ struct StatusMenuTests {
         }
     }
 
-    /// アカウントの分かっている人のアバターは、メンションされた人のアカウントのまとめ読みを待たずに読み始める。
-    /// まとめ読みが遅れても、投稿した人のアバターまでアイコンのまま待たされないようにする。
+    /// アカウント情報が既知の人のアバターは、メンション先アカウントの一括取得を待たずに読み込みを開始する。
+    /// 一括取得が遅れても、投稿者のアバターまでアイコン表示のまま待たされないようにする。
     @Test func knownAccountIconsDoNotWaitForAccountBatch() async throws {
         let recorder = Recorder()
         let settings = try makeSettings()
@@ -188,7 +188,7 @@ struct StatusMenuTests {
         await recorder.releaseAccounts()
     }
 
-    /// カスタム絵文字は「その他」に、絵文字ごとの`:shortcode:`のサブメニューで並び、中にカスタム絵文字のメニューを出す。先頭の項目は`:shortcode:`のコピーで、次に今の描き方を添えた「表示」を置く。
+    /// カスタム絵文字は「その他」の中に絵文字ごとの`:shortcode:`サブメニューとして並び、内部にカスタム絵文字メニューを出す。先頭項目は`:shortcode:`のコピーで、次に現在の表示方法を添えた「表示」を置く。
     @Test func customEmojisListCustomEmojiMenuPerEmojiInMore() throws {
         let emojiURL = try #require(URL(string: "https://example.social/emoji/blobcat.png"))
         let base = try status(url: nil)

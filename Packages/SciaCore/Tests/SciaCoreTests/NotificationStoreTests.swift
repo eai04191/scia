@@ -135,7 +135,7 @@ struct NotificationStoreTests {
         #expect(store.entries.map(\.id) == ["30", "29", "28"].map { .notification($0) })
     }
 
-    /// 満杯でないページの後に0件が返ったら、手元とつながっている。
+    /// 満杯でないページの後に0件が返ったら、ローカルの通知とつながっている。
     @Test func fillConnectsWithinOnePage() async throws {
         let queue = PageQueue([try page([30, 29, 28]), try page([32, 31]), try page([])])
         let store = makeStore(queue)
@@ -150,7 +150,7 @@ struct NotificationStoreTests {
         ])
     }
 
-    /// 求めた件数より少なく返すサーバーでは、満杯でないページの下にも通知が残っているため、それだけではつながったと判断しない。
+    /// 要求した件数より少なく返すサーバーでは、満杯でないページの下にも通知が残っているため、それだけではつながったと判断しない。
     @Test func shortPageFromCappingServerIsNotTreatedAsConnected() async throws {
         let queue = PageQueue([try page([30, 29, 28]), try page([36, 35]), try page([34, 33])])
         let store = makeStore(queue)
@@ -196,7 +196,7 @@ struct NotificationStoreTests {
         #expect(reported == [3, 6])
     }
 
-    /// 上限まで読んでもつながらなければ、手元の通知を捨てずに残し、読んだ範囲との間にギャップを置く。
+    /// 上限まで読んでもつながらなければ、ローカルの通知を捨てずに残し、読んだ範囲との間にギャップを置く。
     @Test func fillKeepsOlderNotificationsBehindGapWhenNotConnected() async throws {
         let queue = PageQueue([try page([30, 29, 28]), try page([27, 26, 25]), try page([40, 39, 38]), try page([37, 36, 35])])
         let store = makeStore(queue)
@@ -211,7 +211,7 @@ struct NotificationStoreTests {
         #expect(!store.reachedEnd)
     }
 
-    /// 補完の最中に求めた補完は、今の補完で読み終えた範囲より新しいところから読む。同じ範囲を再読み込みすると、同じギャップがもう1つできるため。
+    /// 補完の最中に要求された補完は、現在の補完で読み終えた範囲より新しい範囲から読む。同じ範囲を再読み込みすると、同じギャップがもう1つできるため。
     @Test func queuedFillReadsAboveFinishedRangeWithoutDuplicatingGap() async throws {
         let queue = PageQueue([try page([30, 29, 28]), try page([40, 39, 38]), try page([])])
         let gate = FetchGate()
@@ -258,7 +258,7 @@ struct NotificationStoreTests {
         ])
     }
 
-    /// ギャップを古い側から読むと、`min_id`で手元のすぐ上から読み、古い側の端を縮める。
+    /// ギャップを古い側から読むと、`min_id`でローカルのすぐ上から読み、古い側の端を縮める。
     @Test func loadingGapFromOlderShrinksOlderEdge() async throws {
         let queue = PageQueue([try page([30, 29, 28]), try page([40, 39, 38]), try page([33, 32, 31])])
         let store = makeStore(queue)
@@ -273,7 +273,7 @@ struct NotificationStoreTests {
         #expect(store.entries.map(\.id) == ["40", "39", "38"].map { .notification($0) } + [.gap(gap.id)] + ["33", "32", "31", "30", "29", "28"].map { .notification($0) })
     }
 
-    /// ギャップの読み込みに失敗したら、ギャップを残して、読めなかったことを行に出せるようにする。再読み込みを始めたら外す。
+    /// ギャップの読み込みに失敗したら、ギャップを残して、読めなかったことを行に出せるようにする。再読み込みを始めたらエラー状態を解除する。
     @Test func failedGapLoadKeepsGapAndReportsFailure() async throws {
         let queue = PageQueue([try page([30, 29, 28]), try page([40, 39, 38]), .failure(Failure()), try page([])])
         let store = makeStore(queue)
@@ -290,7 +290,7 @@ struct NotificationStoreTests {
         #expect(store.gapFailures.isEmpty)
     }
 
-    /// 既読の位置より新しい区間にギャップが残っていたら、未読はもっと多いかもしれない。
+    /// 既読の位置より新しい区間にギャップが残っていたら、実際の未読件数はもっと多い可能性がある。
     @Test func unreadIsLowerBoundWhileGapIsNewerThanMarker() async throws {
         let queue = PageQueue([try page([30, 29, 28]), try page([40, 39, 38]), try page([])])
         let store = makeStore(queue)
@@ -316,12 +316,12 @@ struct NotificationStoreTests {
         _ = try await store.fillFromLatest(maxPages: 1)
 
         #expect(queue.queries.map(\.sinceID) == [nil, "30", "30"])
-        // 1ページでつながらないため、読んだ範囲と手元の間にギャップを置く。
+        // 1ページでつながらないため、読んだ範囲とローカルの通知の間にギャップを置く。
         #expect(ids(store) == ["40", "33", "32", "30", "29", "28"])
         #expect(store.gaps == [TimelineGap(newerID: "32", olderID: "30")])
     }
 
-    /// 古いページを読んでいる間に、補完がつながらずにギャップを置いても、古いページは末尾に足す。手元の通知を捨てないので、末尾の続きのままのため。
+    /// 古いページを読んでいる間に補完がつながらずギャップができても、古いページは末尾に追加する。ローカルの通知を捨てないため、末尾の続きとして扱える。
     @Test func olderPageLoadedAcrossUnconnectedFillJoinsTheEnd() async throws {
         let queue = PageQueue([try page([30, 29, 28]), try page([27, 26, 25]), try page([40, 39, 38])])
         let gate = FetchGate()
@@ -545,8 +545,8 @@ struct NotificationStoreTests {
         #expect(store.notifications.isEmpty)
     }
 
-    /// 承認か却下で片づけたら、そのユーザーからのフォローリクエストの通知だけを除き、同じユーザーのほかの通知は残す。
-    /// 片づける前に読み始めた補完や、遅れて届いた通知でも戻さない。
+    /// 承認か却下で処理したら、そのユーザーからのフォローリクエストの通知だけを除き、同じユーザーのほかの通知は残す。
+    /// 処理する前に読み始めた補完や、遅れて届いた通知でも戻さない。
     @Test func removesResolvedFollowRequestsFromAccount() async throws {
         let avatar = try #require(URL(string: "https://example.social/avatars/alice.png"))
         let alice = Account(id: "1", username: "alice", acct: "alice", displayName: "Alice", avatar: avatar)
@@ -582,7 +582,7 @@ struct NotificationStoreTests {
         #expect(ids(store) == ["30", "28"])
     }
 
-    /// 削除した通知が、手元で読めなかった行として並んでいても、削除できたら除く。
+    /// 削除した通知が、ローカルで読めなかった行として並んでいても、削除できたら除く。
     @Test func removedNotificationAlsoRemovesItsUnreadableRow() async throws {
         let page = NotificationPage(notifications: try notifications([30, 28]), unreadable: [UnreadableItem(id: "29", url: nil)])
         let store = NotificationStore(pageSize: Self.pageSize) { _ in page }
@@ -593,7 +593,7 @@ struct NotificationStoreTests {
         #expect(store.unreadable.isEmpty)
     }
 
-    /// 片づけたフォローリクエストの通知が、あとのページで読めなかったときも、読めなかった行として戻さない。
+    /// 処理済みのフォローリクエストの通知が、あとのページで読めなかったときも、読めなかった行として戻さない。
     @Test func resolvedFollowRequestDoesNotReturnAsUnreadable() async throws {
         let avatar = try #require(URL(string: "https://example.social/avatars/alice.png"))
         let alice = Account(id: "1", username: "alice", acct: "alice", displayName: "Alice", avatar: avatar)
@@ -647,7 +647,7 @@ struct NotificationStoreTests {
     }
 
     #if DEBUG
-    /// サーバーにない検証用の通知は、見れば手元では既読にするが、サーバーに保存する既読位置には使わない。
+    /// サーバーにない検証用の通知は、見ればローカルでは既読にするが、サーバーに保存する既読位置には使わない。
     @Test func debugLocalOnlyNotificationIsReadLocallyButNotSaved() async throws {
         let queue = PageQueue([try page([30, 29, 28])])
         let store = makeStore(queue)
@@ -664,7 +664,7 @@ struct NotificationStoreTests {
     }
 
     /// 補完はサーバーにない検証用の通知より後ではなく、サーバーから取得した最も新しい通知より後を読む。
-    /// 検証用の通知のIDは手元の最新より大きいため、それを基準にすると、切れていた間に届いた本物の通知を読み落とす。
+    /// 検証用の通知のIDはローカルの最新より大きいため、それを基準にすると、切れていた間に届いた本物の通知を読み落とす。
     @Test func fillIgnoresDebugLocalOnlyNotifications() async throws {
         let queue = PageQueue([try page([30, 29, 28]), try page([31]), try page([])])
         let store = makeStore(queue)
@@ -755,8 +755,8 @@ struct NotificationStoreTests {
         #expect(store.notifications.first?.notificationsCount == 2)
     }
 
-    /// まとめない種類の通知は、届いたキーを使わず、RESTと同じ`ungrouped-<通知のID>`にする。
-    /// ストリーミングでは、まとめない種類にもまとめるためのキーが付くため。
+    /// グループ化しない種類の通知は、届いたキーを使わず、RESTと同じ`ungrouped-<通知のID>`にする。
+    /// ストリーミングではグループ化しない種類にもグループ化用のキーが付くため。
     @Test func ungroupedKindsIgnoreTheReceivedGroupKey() throws {
         let mention = MastodonNotification(id: "31", type: .mention, createdAt: Date(timeIntervalSince1970: 31), account: try account("5"), groupKey: "mention-1-489000")
         let signUp = MastodonNotification(id: "32", type: .other("admin.sign_up"), createdAt: Date(timeIntervalSince1970: 32), account: try account("5"), groupKey: "admin.sign_up-489000")
@@ -783,7 +783,7 @@ struct NotificationStoreTests {
         #expect(store.notifications.first?.pageMinID == "20")
     }
 
-    /// 続きのページに同じグループの古い側が入っていても、新しい値を戻さず、続きを読む位置だけを古い側へ進める。
+    /// 続きのページに同じグループの古い側が入っていても、新しい状態を維持し、続きを読む位置だけを古い側へ進める。
     @Test func olderPageKeepsTheNewerGroupAndAdvancesFromItsOldestNotification() async throws {
         let queue = PageQueue([
             .success([try notifications([30])[0], try favourites(29, count: 5, accounts: ["5", "6"], pageMinID: 27)]),
@@ -834,7 +834,7 @@ struct NotificationStoreTests {
         #expect(ids(store) == ["29"])
     }
 
-    /// 削除より前に読み始めたページは、削除したグループを、手元より新しい通知を含んでいても戻さない。
+    /// 削除より前に読み始めたページは、削除したグループを、ローカルより新しい通知を含んでいても戻さない。
     /// そのページを読み始めたあとにサーバーに届いた通知も、削除で消えているため。
     @Test func pageStartedBeforeRemovalDoesNotRestoreTheGroup() async throws {
         let initial = NotificationPage(notifications: [try favourites(30, count: 3, accounts: ["5", "6"]), try notifications([29])[0]])
@@ -858,7 +858,7 @@ struct NotificationStoreTests {
     }
 
     /// 補完の応答を待つ間に同じグループへ新着を足しても、応答の人数（まだ届いていなかった分を含む）に、応答より後に届いた分を足す。
-    /// 手元の値を残すと、届かなかった分が欠ける。行は手元の位置のまま動かさない。
+    /// ローカルの値を残すと、届かなかった分が欠ける。行は現在の位置のまま動かさない。
     @Test func fillAddsArrivalsAfterItsSnapshotToTheGroup() async throws {
         let initial = NotificationPage(notifications: [try favourites(100, count: 2, accounts: ["5", "6"], pageMinID: 90)])
         let gate = PageGate(NotificationPage(notifications: [try favourites(110, count: 5, accounts: ["9", "8", "7", "5", "6"], pageMinID: 101)]))
@@ -884,7 +884,7 @@ struct NotificationStoreTests {
         #expect(group.pageMinID == "90")
     }
 
-    /// 読めなかったグループも、グループの最も古い通知より古い側から続きを読む。最も新しい通知から読むと、同じグループの古い側を再読み込みして、読めない行が重なる。
+    /// 読めなかったグループも、グループの最も古い通知より古い側から続きを読む。最も新しい通知から読むと、同じグループの古い側を再読み込みして、読めない行が重複する。
     @Test func unreadableGroupContinuesFromItsOldestNotification() async throws {
         func response(id: String) -> String {
             #"{"accounts":[],"statuses":[],"notification_groups":[{"group_key":"follow-489000","notifications_count":3,"type":"follow","most_recent_notification_id":\#(id),"page_max_id":"\#(id)","page_min_id":"10","latest_page_notification_at":"壊れた日時","sample_account_ids":["5"]}]}"#
@@ -903,7 +903,7 @@ struct NotificationStoreTests {
         #expect(store.entries.count == 1)
     }
 
-    /// 通知を隠すミュートかブロックをした人は、グループからその人だけを外す。並べる人が残らなければ、行ごと除く。
+    /// 通知を非表示にするミュートやブロックをした相手は、グループからその人だけを外す。表示するアカウントが残らなければ、行ごと除く。
     @Test func excludedAccountLeavesTheGroupAndTheGroupGoesWhenNobodyIsLeft() async throws {
         let queue = PageQueue([.success([try favourites(30, count: 4, accounts: ["5", "6"]), try favourites(29, key: "favourite-2-489000", count: 1, accounts: ["5"])])])
         let store = makeStore(queue)
@@ -927,7 +927,7 @@ struct NotificationStoreTests {
         #expect(store.unreadCount == 2)
     }
 
-    /// 対象の投稿を変えても、グループの人数と並べる人は変わらない。
+    /// 対象の投稿を更新しても、グループの人数と表示するアカウントは変わらない。
     @Test func updatingTheStatusKeepsTheGroup() async throws {
         let status = Status(id: "1", createdAt: Date(timeIntervalSince1970: 1), account: try account("1"), content: "", spoilerText: "", url: nil)
         let group = MastodonNotification(

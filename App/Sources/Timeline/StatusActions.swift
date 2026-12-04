@@ -1,15 +1,15 @@
 import SciaCore
 import UIKit
 
-/// メニューにプレースホルダーのアイコンを出し、アバターを読んでから差し替える人。
+/// メニューにプレースホルダーのアイコンを表示し、アバターの読み込み後に差し替えるための待機情報。
 struct PendingMenuIcon {
-    /// アバターのURLを持つアカウントを、どう知るか。
+    /// アバターのURLを持つアカウントの取得元。
     enum Source {
-        /// 分かっているアカウント。
+        /// 取得済みのアカウント。
         case account(Account)
-        /// タイムラインにも読み込み済みのものにもいない、メンションされた人のID。まとめて読む。
+        /// タイムラインにも読み込み済みのものにもいない、メンションされたユーザーのID。まとめて読み込む。
         case mention(id: String)
-        /// 「別のアカウントで」のアカウント自身。プロフィールを読み終えるのを待つ。
+        /// 「別のアカウントで」の対象アカウント自身。プロフィールの読み込み完了を待つ。
         case otherAccount(OtherAccount)
     }
 
@@ -24,8 +24,8 @@ extension TimelineViewController {
     }
 
     /// メニュー。出す項目がなければnil。
-    /// - Parameter id: メニューを出した要素。共有のシートを、その行から出す。
-    /// - Parameter groups: 組む並び。省略すると設定の並びで組む。タップや長押しに割り当てた1項目だけを組むときに渡す。
+    /// - Parameter id: メニューを出した要素。共有シートをその行から出す。
+    /// - Parameter groups: 構成する並び順。省略すると設定の並び順で構成する。タップや長押しに割り当てた1項目だけを構成するときに渡す。
     func contextMenu(for entry: TimelineEntry, id: ItemID, groups: MenuLayout<StatusMenuItem>.Groups? = nil) -> UIMenu? {
         // 検索の結果と「フォロー中のハッシュタグ」のハッシュタグの行では、本文のハッシュタグを長押ししたときと同じハッシュタグのメニューを出す。
         if case .search(.hashtag(let hashtag)) = entry {
@@ -34,7 +34,7 @@ extension TimelineViewController {
         return statusMenu(for: entry, id: id, groups: groups)?.menu
     }
 
-    /// ハッシュタグの行のハッシュタグのメニュー。「すべての投稿」は、行を選択したときと同じく、そのハッシュタグのタイムラインを開く。投稿がないので「投稿したユーザーの投稿」は出さない。
+    /// ハッシュタグ行のメニュー。「すべての投稿」は、行を選択したときと同じく、そのハッシュタグのタイムラインを開く。投稿がないので「投稿したユーザーの投稿」は出さない。
     private func hashtagRowMenu(for hashtag: Hashtag, id: ItemID) -> UIMenu? {
         HashtagMenu(
             name: hashtag.name,
@@ -47,11 +47,11 @@ extension TimelineViewController {
         ).built(groups: settings.hashtagMenuLayout.groups)?.menu
     }
 
-    /// メニューのツリーと描き方。並びは設定の投稿のメニューに従い、関係するユーザーはユーザーのメニューのサブメニューにする。決まりはdocs/menus.mdにある。
-    /// 項目の出し分けはSciaCoreの`StatusMenuTree`が決め、ここでは画面の状態（スレッドを開けるか、ぼかしているか、本文を選べるか）を渡し、選択された操作を行う。
+    /// メニューのツリーとレンダラー。並びは設定の投稿メニューに従い、関係するユーザーはユーザーメニューのサブメニューにする。決まりはdocs/menus.mdにある。
+    /// 項目の出し分けはSciaCoreの`StatusMenuTree`が決め、ここでは画面の状態（スレッドを開けるか、ぼかしているか、テキスト選択できるか）を渡し、選択された操作を行う。
     /// 出す項目がなければnil。
-    /// - Parameter id: メニューを出した要素。共有のシートを、その行から出す。
-    /// - Parameter groups: 組む並び。省略すると設定の並びで組む。タップや長押しに割り当てた1項目だけを組むときと、ほかの対象のメニューの中のサブメニューで組むときに渡す。渡したときは、フォローリクエストの承認と却下を置かない。
+    /// - Parameter id: メニューを出した要素。共有シートをその行から出す。
+    /// - Parameter groups: 構成する並び順。省略すると設定の並び順で構成する。タップや長押しに割り当てた1項目だけを構成するときと、ほかの対象のメニューの中のサブメニューで構成するときに渡す。渡したときは、フォローリクエストの承認と却下を置かない。
     func statusMenu(for entry: TimelineEntry, id: ItemID, groups: MenuLayout<StatusMenuItem>.Groups? = nil) -> BuiltMenu<StatusMenuCommand>? {
         let status = entry.targetStatus
         let notification: MastodonNotification? = if case .notification(let notification) = entry { notification } else { nil }
@@ -60,7 +60,7 @@ extension TimelineViewController {
         let body = status.flatMap { selectableBody(for: id, statusID: $0.displayed.id) }
         let request: NotificationRequest? = if case .notificationRequest(let request) = entry { request } else { nil }
         let renderer = statusMenuRenderer(status: status, notification: notification, request: request, id: id, selectableBody: body, emojis: emojis)
-        // 人のリストの行では、その人へのユーザーのメニューを、単独で出す形で出す。投稿のメニューに入れるサブメニューの形のままだと、項目がそのサブメニュー1つだけのメニューになるため。
+        // ユーザーリストの行では、そのユーザー向けのユーザーメニューを単独のメニューとして出す。投稿のメニューに入れるサブメニューの形のままだと、項目がそのサブメニュー1つだけのメニューになるため。
         if case .account(let account) = entry {
             let userGroups = settings.userMenuLayout.groups
             let user = MenuUser.account(account)
@@ -97,12 +97,12 @@ extension TimelineViewController {
         if built.showsOtherAccounts, let status {
             otherAccounts?.refresh(status, people: built.otherAccountPeople, relationIDs: built.otherAccountRelationIDs)
         }
-        // 描きながら集めた、アバターのまだない人をまとめて読む。
+        // メニュー構成中に集めた、アバター未取得のユーザーをまとめて読み込む。
         return built.root.map { BuiltMenu(root: $0, renderer: renderer) { [weak self] in self?.loadPendingMenuIcons() } }
     }
 
-    /// 設定の並びで組む投稿のメニューの並び。アクションバーを出している投稿のメニューでは、設定に従って、アクションバーに並べた項目とボタンの長押しで出す項目を、無効なものも含めて除く（docs/post-action-bar.mdの「ボタン」）。並びを渡して組むメニュー（ほかのメニューの中のサブメニュー、割り当てた1項目）は、ここを通らないので除かない。
-    /// 引用のカードのメニューは、カードのある投稿の`id`で引用元の投稿について組むので、メニューの投稿がその投稿そのものでなければ除かない。アクションバーは引用元への操作ではないため。
+    /// 設定の並び順で構成する投稿メニューの項目グループ。アクションバーを出している投稿のメニューでは、設定に従って、アクションバーに並べた項目とボタンの長押しで出す項目を、無効なものも含めて除く（docs/post-action-bar.mdの「ボタン」）。並びを渡して構成するメニュー（ほかのメニューの中のサブメニュー、割り当てた1項目）は、ここを通らないので除かない。
+    /// 引用のカードのメニューは、カードのある投稿の`id`で引用元の投稿について構成するので、メニューの投稿がその投稿そのものでなければ除かない。アクションバーは引用元への操作ではないため。
     func defaultStatusMenuGroups(for id: ItemID, status: Status?) -> MenuLayout<StatusMenuItem>.Groups {
         let groups = settings.statusMenuLayout.groups
         guard let status, self.status(for: id)?.id == status.id, showsActionBar(itemID: id, shown: status.displayed) else { return groups }
@@ -141,21 +141,21 @@ extension TimelineViewController {
         return tree
     }
 
-    /// ユーザーのメニューの、ほかのメニューの中に出すときの並び。ユーザーのメニューの「別のアカウントで」の中身も、この並びで組む。
+    /// ほかのメニューの中にサブメニューとして出すときのユーザーメニューの並び順。ユーザーメニューの「別のアカウントで」の中身も、この並び順で構成する。
     var userMenuSubmenuGroups: MenuLayout<UserMenuItem>.Groups {
         settings.userMenuLayout.submenuGroups(actions: settings.userActions)
     }
 
-    /// メニューに出る人の関係を、まとめて1回で再読み込みする。組んだメニューはキャッシュしていた関係のまま出し、再読み込みした関係は次に開いたときから使う。
-    /// キャッシュになかった人の関係の項目は、この再読み込みを待って中身を渡す。関係で中身が変わる項目を出していなければ読まない。
-    /// - Parameter groups: ユーザーのメニューを組んだ並び。サブメニューでは隠した関係の項目も出るので、組んだ並びで決める。
+    /// メニューに出るユーザーとの関係を、まとめて1回で再読み込みする。構成したメニューはキャッシュしていた関係のまま出し、再読み込みした関係は次に開いたときから使う。
+    /// キャッシュになかったユーザーとの関係の項目は、この再読み込みを待って中身を渡す。関係で中身が変わる項目を出していなければ読まない。
+    /// - Parameter groups: ユーザーメニューを構成した並び順。サブメニューでは隠した関係の項目も出るので、構成した並び順で決める。
     private func reloadRelations(_ ids: [String], groups: MenuLayout<UserMenuItem>.Groups) {
         guard !ids.isEmpty, groups.needsRelationship else { return }
         userMenuActions?.reloadRelations(ids)
     }
 
-    /// 投稿のメニューの描き方と、選択された操作の行い方。
-    /// - Parameter selectableBody: 「テキストを選択」で選ぶ本文。メニューを組んだときの行のものを使う。
+    /// 投稿メニューのレンダラーと、選択された操作の実行処理。
+    /// - Parameter selectableBody: 「テキストを選択」で選ぶ本文。メニューを構成したときの行のものを使う。
     private func statusMenuRenderer(status: Status?, notification: MastodonNotification?, request: NotificationRequest?, id: ItemID, selectableBody: PostBodyView?, emojis: CustomEmojiMenus) -> MenuRenderer<StatusMenuCommand> {
         MenuRenderer { [weak self, weak selectableBody] command in
             switch command {
@@ -218,7 +218,7 @@ extension TimelineViewController {
         }
     }
 
-    /// 投稿のメニューの「ハッシュタグ」の、タグごとのハッシュタグのメニュー。中身は本文のハッシュタグを長押ししたときと同じ。
+    /// 投稿メニューの「ハッシュタグ」内にある、タグごとのメニュー。内容は本文のハッシュタグを長押ししたときと同じ。
     private func hashtagMenu(for tag: Tag, of shown: Status, id: ItemID) -> HashtagMenu {
         HashtagMenu(
             name: tag.name,
@@ -250,9 +250,9 @@ extension TimelineViewController {
         }
     }
 
-    /// 絵文字の画像を、メニューのアイコンの大きさの正方形に収め、元の色のまま描く。
-    /// メニューは並べるときはアイコンの枠に縮めるが、開いたサブメニューの見出しでは画像を元の大きさのまま置き、メニューの外まではみ出したため。
-    /// アイコンの大きさは、本文のDynamic Typeに合わせる。
+    /// 絵文字の画像を、メニューのアイコンサイズの正方形に収め、元の色のまま描画する。
+    /// メニューは並べるときはアイコンのサイズに縮小するが、開いたサブメニューの見出しでは画像を元のサイズのまま配置してメニューの外まではみ出してしまうため。
+    /// アイコンのサイズは、本文のDynamic Typeに合わせる。
     static func menuIcon(_ image: UIImage) -> UIImage {
         let side = menuIconSide
         guard image.size.width > 0, image.size.height > 0 else { return image }
@@ -270,9 +270,9 @@ extension TimelineViewController {
         AvatarIcon.menuSide
     }
 
-    /// 動く絵文字を、メニューのアイコンの大きさの、動く画像にする。
-    /// `UIImage.animatedImage`はどのコマも同じ長さで送るため、1周を同じ長さの刻みに分け、刻みごとに、その時刻に出ているコマを置く。
-    /// 刻みはいちばん短いコマの長さにし、刻みの数が300を超えるなら、刻みを長くして300に収める。そのときは短いコマが間引かれるが、1周の長さは変わらない。
+    /// アニメーションする絵文字を、メニューのアイコンサイズのアニメーション画像に変換する。
+    /// `UIImage.animatedImage`はどのフレームも同じ長さで再生するため、1周を同じ長さの間隔に分け、間隔ごとにその時刻に表示されるフレームを配置する。
+    /// 間隔はいちばん短いフレームの長さにし、フレーム数が300を超えるなら間隔を長くして300に収める。そのときは短いフレームが間引かれるが、1周の長さは変わらない。
     static func animatedMenuIcon(_ animation: AnimatedImage) -> UIImage? {
         let total = animation.duration
         guard total > 0 else { return nil }
@@ -302,7 +302,7 @@ extension TimelineViewController {
     }
 
     /// リンクカードを長押ししたときに出す、リンクのメニュー。出す項目がなければnil。
-    /// - Parameter groups: 組む並び。省略すると設定の並びで組む。タップや長押しに割り当てた1項目だけを組むときに渡す。
+    /// - Parameter groups: 構成する並び順。省略すると設定の並び順で構成する。タップや長押しに割り当てた1項目だけを構成するときに渡す。
     func linkMenu(for url: URL, id: ItemID, groups: MenuLayout<LinkMenuItem>.Groups? = nil) -> UIMenu? {
         builtLinkMenu(for: url, id: id, groups: groups)?.menu
     }
@@ -315,7 +315,7 @@ extension TimelineViewController {
     /// Xの投稿のカードのような、ほかのサービスの投稿を長押ししたときに出すメニュー。出す項目がなければnil。
     /// - Parameters:
     ///   - text: コピーや翻訳に渡す本文。本文がなければnilで、本文を使う項目を出さない。
-    ///   - groups: 組む並び。省略すると設定の並びで組む。タップや長押しに割り当てた1項目だけを組むときに渡す。
+    ///   - groups: 構成する並び順。省略すると設定の並び順で構成する。タップや長押しに割り当てた1項目だけを構成するときに渡す。
     func externalPostMenu(url: URL, text: String?, id: ItemID, groups: MenuLayout<ExternalPostMenuItem>.Groups? = nil) -> UIMenu? {
         builtExternalPostMenu(url: url, text: text, id: id, groups: groups)?.menu
     }
@@ -343,8 +343,8 @@ extension TimelineViewController {
         }
     }
 
-    /// アバターや人のリストの行を長押ししたときに出す、その人のユーザーのメニュー。出す項目がなければnil。
-    /// - Parameter groups: 組む並び。省略すると設定の並びで組む。タップや長押しに割り当てた1項目だけを組むときに渡す。
+    /// アバターやユーザーリストの行を長押ししたときに出す、その人のユーザーメニュー。出す項目がなければnil。
+    /// - Parameter groups: 構成する並び順。省略すると設定の並び順で構成する。タップや長押しに割り当てた1項目だけを構成するときに渡す。
     func userMenu(for user: MenuUser, id: ItemID, groups: MenuLayout<UserMenuItem>.Groups? = nil) -> UIMenu? {
         builtUserMenu(for: user, id: id, groups: groups)?.menu
     }
@@ -353,13 +353,13 @@ extension TimelineViewController {
         let built = makeUserMenu(for: user, id: id).built(groups: groups ?? settings.userMenuLayout.groups, openProfile: openProfile(of: user), avatar: .user(user)) { [weak self] avatar in
             self?.userMenuIcon(for: avatar, user: user, id: id)
         }
-        // 描きながら集めた、アバターのまだない人を読む。
+        // メニュー構成中に集めた、アバター未取得のユーザーを読み込む。
         return built.map { built in
             BuiltMenu(root: built.root, renderer: built.renderer) { [weak self] in self?.loadPendingMenuIcons() }
         }
     }
 
-    /// このタイムラインの行から出すユーザーのメニュー。共有のシートはその行から出す。
+    /// このタイムラインの行から出すユーザーメニュー。共有シートはその行から出す。
     func makeUserMenu(for user: MenuUser, id: ItemID) -> UserMenu {
         // Mastodonは通報する相手の投稿しか添えられないため、長押しした投稿をその人が書いたときだけ添える。
         let shown = status(for: id)?.displayed
@@ -376,7 +376,7 @@ extension TimelineViewController {
         return userMenuIcon(for: user, id: id)
     }
 
-    /// ユーザーのメニューの「プロフィール」で開く。メンションされたユーザーはアカウントの全体がないため、IDで開く。
+    /// ユーザーのメニューの「プロフィール」で開く。メンションされたユーザーはアカウント情報全体がないため、IDで開く。
     func openProfile(of user: MenuUser) -> @MainActor () -> Void {
         { [weak self] in
             switch user {
@@ -439,13 +439,13 @@ extension TimelineViewController {
         return rowImage ?? userMenuIconKey(of: account).flatMap { avatarImages.cachedImage(for: $0) }
     }
 
-    /// メニューのアイコンの大きさで読む、止まったアバター。
+    /// メニューのアイコンサイズで読み込む静止画のアバター。
     private func userMenuIconKey(of account: Account, displaySettings: AppSettings? = nil) -> AvatarImageKey? {
         (displaySettings ?? settings).userDisplays.display(of: account, in: (displaySettings ?? settings)).avatarStatic.map { AvatarView.key(url: $0, animates: false, side: Self.menuIconSide, scale: traitCollection.displayScale) }
     }
 
-    /// メニューを組みながら集めた人のアバターを読み、開いているメニューのプレースホルダーのアイコンを差し替える。
-    /// アカウントが分からないメンションされた人は、相手ごとに送らず、まとめて1回で読む。
+    /// メニューを構成しながら集めたユーザーのアバターを読み込み、開いているメニューのプレースホルダーアイコンを差し替える。
+    /// アカウントが分からないメンション先のユーザーは、個別にリクエストせず、1回にまとめて読み込む。
     /// 読み終える前にメニューを閉じていたら、差し替えるものがないので何もしない。次に開いたときは読み込み済みのアバターを出す。
     func loadPendingMenuIcons() {
         let pending = pendingMenuIcons
@@ -462,7 +462,7 @@ extension TimelineViewController {
             for icon in pending {
                 switch icon.source {
                 case .account(let account):
-                    // アカウントの分かっている人は、まとめ読みを待たずに画像を読み始める。
+                    // アカウントが分かっているユーザーは、一括読み込みを待たずに画像を読み始める。
                     loadMenuIcon(of: account, replacing: icon.placeholder)
                 case .mention(let id):
                     mentions.append((id, icon.placeholder))
@@ -494,13 +494,13 @@ extension TimelineViewController {
         }
     }
 
-    /// アバターを、メニューのアイコンの大きさでタイムラインと同じ形に切り抜き、元の色のまま描く。動くアバターは先頭のコマで止める。
+    /// アバターをメニューのアイコンサイズでタイムラインと同じ形に切り抜き、元の色のまま描画する。アニメーションするアバターは先頭のフレームで止める。
     private static func userMenuIcon(_ avatar: UIImage, appearance: AvatarAppearance) -> UIImage? {
         AvatarIcon.image(avatar, side: menuIconSide, appearance: appearance)
     }
 
-    /// プロフィール画面のナビゲーションバーに出す、そのユーザーのユーザーのメニュー。出す項目がなければnil。
-    /// - Parameter barButtonItem: 共有のシートを出す起点。
+    /// プロフィール画面のナビゲーションバーに出すユーザーメニュー。出す項目がなければnil。
+    /// - Parameter barButtonItem: 共有シートを出す起点。
     func profileUserMenu(for account: Account, from barButtonItem: UIBarButtonItem) -> UIMenu? {
         var menu = UserMenu(subject: UserMenuSubject(.account(account)), actions: userMenuActions, handlers: profileURLHandlers(shareFrom: barButtonItem), host: self)
         menu.otherAccountGroups = userMenuSubmenuGroups
@@ -518,7 +518,7 @@ extension TimelineViewController {
 
     /// プロフィールのハンドルを選択したときの、コピーのメニュー。決まりはdocs/profile.mdの「ハンドル」にある。
     func profileHandleMenu(for account: Account) -> UIMenu? {
-        // コピーの項目だけを出すので、共有のシートは出さない。
+        // コピーの項目だけを出すので、共有シートは出さない。
         let menu = UserMenu(subject: UserMenuSubject(.account(account)), actions: userMenuActions, handlers: profileURLHandlers(shareFrom: nil), host: self)
         return menu.handleMenu()
     }
@@ -549,7 +549,7 @@ extension TimelineViewController {
         return built?.menu
     }
 
-    /// プロフィール画面のユーザーのメニューの、URLの項目の動き。共有のシートは`barButtonItem`から出す。
+    /// プロフィール画面のユーザーメニューの、URL項目の挙動。共有シートは`barButtonItem`から出す。
     private func profileURLHandlers(shareFrom barButtonItem: UIBarButtonItem?) -> URLMenuHandlers {
         profileURLHandlers { [weak barButtonItem] in $0.sourceItem = barButtonItem }
     }
@@ -575,12 +575,12 @@ extension TimelineViewController {
         return item
     }
 
-    /// プロフィールのヘッダーの部品から出すメニューの、URLの項目の動き。共有のシートは選択した部品から出す。
+    /// プロフィールのヘッダー内のUIパーツから出すメニューの、URL項目の挙動。共有シートは選択したUIパーツから出す。
     private func profileURLHandlers(shareFrom view: UIView) -> URLMenuHandlers {
         profileURLHandlers { [weak view] in $0.sourceView = view }
     }
 
-    /// - Parameter anchor: 共有のシートを出す起点を決める。
+    /// - Parameter anchor: 共有シートを出す起点を決める。
     private func profileURLHandlers(anchor: @escaping (UIPopoverPresentationController) -> Void) -> URLMenuHandlers {
         URLMenuHandlers(
             linkBrowser: settings.linkBrowser,
@@ -594,7 +594,7 @@ extension TimelineViewController {
         )
     }
 
-    /// 共有のシートは、メニューを出した行から出す。
+    /// 共有シートは、メニューを出した行から出す。
     func urlHandlers(id: ItemID) -> URLMenuHandlers {
         URLMenuHandlers(
             linkBrowser: settings.linkBrowser,

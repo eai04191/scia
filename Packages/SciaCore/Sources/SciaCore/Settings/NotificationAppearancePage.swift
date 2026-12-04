@@ -69,7 +69,7 @@ public enum NotificationAppearancePage: Hashable, Sendable {
         return NotificationAppearanceCatalog.paddingBoxes.filter { box in box.values.allSatisfy(values.contains) }
     }
 
-    /// ボックスの図で決める余白のほかの、テキストの項目のほかの数値の項目。
+    /// ボックスの図で決める余白と、テキストの項目を除いた数値の項目。
     @MainActor
     public var mainValues: [AppearanceValue] {
         let boxed = Set(paddingBoxes.flatMap(\.values))

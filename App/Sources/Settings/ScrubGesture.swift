@@ -81,7 +81,7 @@ final class ScrubGestureRecognizer: UIGestureRecognizer {
     private(set) var translation: CGPoint = .zero
     private var startInWindow: CGPoint = .zero
 
-    /// 画面の左端からこの範囲で置いた指では始めない。戻る操作に任せるため。
+    /// 画面の左端からこの範囲に置いた指では始めない。戻るジェスチャーに委譲するため。
     private static let leadingEdgeInset: CGFloat = 24
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -110,7 +110,7 @@ final class ScrubGestureRecognizer: UIGestureRecognizer {
         case .possible:
             switch NumberScrub.shouldBegin(translation: translation, minimumDistance: minimumDistance, maximumAngle: maximumAngle) {
             case true?:
-                // 決めるまでに動いた分は値に数えない。
+                // 開始判定までに動いた距離は値に含めない。
                 startInWindow = point
                 translation = .zero
                 state = .began
@@ -157,7 +157,7 @@ final class ScrubGestureRecognizer: UIGestureRecognizer {
 final class AppearanceEditingState {
     /// 横のドラッグで値を変えている。見本を、ドラッグしている間は変えた項目の所へ動かさないため。
     var isScrubbing = false
-    /// レイアウトの指定の画面で、余白のボックスの図や、コンテナの揃え方と間隔を触り、見本にその帯を塗っている。ほかの項目を触ったらやめる。
+    /// レイアウトの指定画面で、余白のボックス図や、コンテナの揃え方と間隔を操作し、見本にそのハイライトを表示している状態。ほかの項目を操作したら解除する。
     var showsLayoutBand = false
 }
 

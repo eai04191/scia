@@ -1,6 +1,6 @@
 import Foundation
 
-/// 絵文字のリアクションのボタンのメニューの項目を選択したときの操作。
+/// 絵文字リアクションボタンのメニュー項目を選択したときの操作。
 public enum ReactionMenuCommand: Equatable, Sendable {
     /// 付け外しする。trueなら付け、falseなら外す。
     case toggle(turningOn: Bool)
@@ -8,11 +8,11 @@ public enum ReactionMenuCommand: Equatable, Sendable {
     case openReactedBy
     /// カスタム絵文字の画像をビューアで開く。
     case open
-    /// このメニューの並びの設定の画面を開く。
+    /// このメニューの並び替え設定画面を開く。
     case customize
 }
 
-/// 投稿の絵文字のリアクションのボタンのメニュー。決まりはdocs/emoji-reaction.mdの「リアクションのボタンのメニュー」にある。
+/// 投稿の絵文字リアクションボタンのメニュー。決まりはdocs/emoji-reaction.mdの「リアクションのボタンのメニュー」にある。
 /// 項目の名前、並び、出す条件、見出しはここだけが知る。選択したときの動き（ビューアや人のリストを開く先）は、出す場所が決める。
 public struct ReactionMenuTree {
     public let reaction: EmojiReaction

@@ -23,7 +23,7 @@ struct EmojiThumbnailsTests {
         return try #require(context.makeImage())
     }
 
-    /// 足した画像は高さをそろえて縮めて持ち、起動し直しても、ファイルから引ける。
+    /// 追加した画像は高さをそろえて縮小して保持し、再起動してもファイルから取得できる。
     @Test func keepsScaledImagesAcrossInstances() async throws {
         let thumbnails = EmojiThumbnails(file: file, pixelHeight: 16)
         thumbnails.load()
@@ -79,7 +79,7 @@ struct EmojiThumbnailsTests {
         #expect(reloaded.image(for: try url("a.png")) == nil)
     }
 
-    /// リストにないものを消して書き直す。残したものは、起動し直しても引ける。
+    /// リストにないものを削除して再構築する。残したものは、再起動しても取得できる。
     @Test func prunesUnlistedImages() async throws {
         let thumbnails = EmojiThumbnails(file: file, pixelHeight: 16)
         thumbnails.load()
@@ -98,7 +98,7 @@ struct EmojiThumbnailsTests {
         #expect(reloaded.image(for: try url("b.png"))?.height == 16)
     }
 
-    /// 途切れた記録のあとに足しても、途切れた分を切り詰めてから書き足すので、起動し直しても前の記録と足した記録を引ける。
+    /// 途切れたレコードのあとに追加しても、途切れた分を切り詰めてから追記するため、再起動しても前のレコードと追加したレコードを取得できる。
     @Test func appendsAfterTruncatedRecord() async throws {
         let thumbnails = EmojiThumbnails(file: file, pixelHeight: 16)
         thumbnails.load()
@@ -119,7 +119,7 @@ struct EmojiThumbnailsTests {
         #expect(reloaded.image(for: try url("c.png")) != nil)
     }
 
-    /// 幅を高さの8倍で止めるときは、縦横の比を保って高さも縮める。
+    /// 幅を高さの8倍で制限するときは、アスペクト比を保って高さも縮小する。
     @Test func keepsAspectRatioOfVeryWideImages() async throws {
         let thumbnails = EmojiThumbnails(file: file, pixelHeight: 32)
         thumbnails.load()
@@ -131,7 +131,7 @@ struct EmojiThumbnailsTests {
         #expect((image.width, image.height) == (256, 16))
     }
 
-    /// 書きかけで途切れた記録は使わず、その前までの記録は使う。
+    /// 書き込み途中で途切れたレコードは無視し、その手前までのレコードは使用する。
     @Test func ignoresTruncatedRecord() async throws {
         let thumbnails = EmojiThumbnails(file: file, pixelHeight: 16)
         thumbnails.load()

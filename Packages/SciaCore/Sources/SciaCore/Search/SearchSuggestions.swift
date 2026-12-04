@@ -2,7 +2,7 @@ public import Foundation
 import os
 
 /// 確定した検索の語を、ログインしているアカウントごとに新しい順で保存する。決まりはdocs/search.mdの「最近の検索」にある。
-/// `RecentMentions`と同じく、複数のウィンドウで開いても上書きし合わないよう、手元に持たずに毎回UserDefaultsを読み書きする。
+/// `RecentMentions`と同じく、複数のウィンドウで開いても上書きし合わないよう、メモリ上に保持せず毎回UserDefaultsを読み書きする。
 @MainActor
 public final class RecentSearches: UserDefaultsWriter {
     private let defaults: UserDefaults
@@ -95,7 +95,7 @@ public final class SearchSuggestions {
     /// 走り終えていない処理の数。止めたあとに何も起きないことを、テストが確かめるのに使う。
     public var runningTaskCount: Int { tasks.runningCount }
 
-    /// - Parameter settings: 投稿欄の補完と同じ、問い合わせるまでの間合い、出す数、サーバーで探す文字数。
+    /// - Parameter settings: 投稿欄の補完と同じ、問い合わせるまでの待ち時間、表示件数、サーバーで探す最小文字数。
     public init(client: MastodonClient, recents: RecentSearches, settings: CompletionModel.Settings, clock: any Clock<Duration> = SystemTime.clock, tasks: TaskScope) {
         self.client = client
         self.recents = recents

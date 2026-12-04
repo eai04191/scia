@@ -1,13 +1,13 @@
 public import Foundation
 
-/// 設定のストレージの「絵文字」の中に並べる行。
+/// 設定のストレージ画面「絵文字」セクションに並べる行。
 public struct EmojiStorageRow: Sendable, Equatable {
     public enum Kind: Sendable, Hashable {
-        /// ログインしているサーバー（端末に`api/v1/custom_emojis`の応答を残しているサーバー）。ホスト名。
+        /// ログイン中のサーバー（端末に`api/v1/custom_emojis`のレスポンスをキャッシュしているサーバー）のホスト名。
         case server(String)
-        /// Unicodeの絵文字の画像。
+        /// Unicode絵文字の画像キャッシュ。
         case unicode
-        /// どのサーバーの応答にもURLが載っていない画像（ほかのサーバーの人の絵文字の画像と、差し替える前の画像）。
+        /// いずれのサーバーのレスポンスにもURLが含まれない画像（他サーバーのユーザーの絵文字画像や、置換前の旧画像）。
         case otherServers
     }
 
@@ -20,15 +20,15 @@ public struct EmojiStorageRow: Sendable, Equatable {
     }
 }
 
-/// 「絵文字」の中の行の大きさを数えるための素材。
+/// 「絵文字」セクション各行のデータサイズを集計するための入力データ。
 public struct EmojiStorageSources: Sendable {
     public var lists: [StoredEmojiList]
-    /// AとBに置いた画像の大きさを、フォルダーの名前（`MediaFileCache.folderName(for:)`）で引く。
+    /// ディレクトリA・Bに保存された画像サイズを、フォルダ名（`MediaFileCache.folderName(for:)`）で引く辞書。
     public var listedSizes: [String: Int]
     public var othersSizes: [String: Int]
-    /// 絵文字ピッカーのサムネイルの、URLごとの大きさ。
+    /// 絵文字ピッカー用サムネイルのURLごとのファイルサイズ。
     public var thumbnailSizes: [URL: Int]
-    /// 大きすぎて動かせない元の画像の記録の、URLとファイルの大きさ。
+    /// サイズ超過でアニメーション再生できない元画像の記録（URL一覧とファイルサイズ）。
     public var oversizedURLs: Set<URL>
     public var oversizedBytes: Int64
     public var unicodeBytes: Int64
@@ -53,7 +53,7 @@ public struct EmojiStorageSources: Sendable {
 }
 
 extension EmojiStorageRow.Kind {
-    /// 行の名前。「Unicodeの絵文字」は、ライセンスの画面の説明の書き方に合わせる。親の項目が「絵文字」なので、「絵文字」とだけ書くと見分けられないため。
+    /// 行の表示タイトル。「Unicodeの絵文字」はライセンス画面の表記に合わせる（親項目が「絵文字」のため、「絵文字」だけでは区別できないため）。
     public var title: String {
         switch self {
         case .server(let server): server
@@ -64,10 +64,10 @@ extension EmojiStorageRow.Kind {
 }
 
 extension EmojiStorageRow {
-    /// 行を数える。行は、置き場所（AかBか）ではなく、URLで決める（docs/animated-custom-emoji.mdの「設定のストレージでの出し方」）。
-    /// 空き容量が足りない端末では自分のサーバーの絵文字の画像をBに置くが、それもサーバーの行に数える。置き場所で決めると、
-    /// 自分のサーバーの絵文字が「ほかのサーバーの絵文字」の行に出て、名前と合わないため。
-    /// 2つのサーバーの応答に同じURLが載っていれば、どちらの行にも数える。各行が「そのサーバーの絵文字が使っている量」のまま正しい値になるため。
+    /// ストレージ使用量の行を集計する。分類は保存場所（A/B）ではなくURLで決定する（docs/animated-custom-emoji.mdの「設定のストレージでの出し方」）。
+    /// 空き容量不足の端末では自サーバーの絵文字画像もBに保存されるが、それもサーバー行として集計する。保存場所で分類すると、
+    /// 自サーバーの絵文字が「ほかのサーバーの絵文字」行に合算されてしまい名称と矛盾するため。
+    /// 2つのサーバーのレスポンスに同一URLが含まれている場合は、両方の行に加算する（各行が「そのサーバーの絵文字が使用している容量」として正しい値になるため）。
     public static func rows(_ sources: EmojiStorageSources) -> [EmojiStorageRow] {
         var listedAnywhere = Set<URL>()
         var rows: [EmojiStorageRow] = sources.lists.map { list in
@@ -78,7 +78,7 @@ extension EmojiStorageRow {
                 let name = MediaFileCache.folderName(for: url)
                 bytes += Int64((sources.listedSizes[name] ?? 0) + (sources.othersSizes[name] ?? 0) + (sources.thumbnailSizes[url] ?? 0))
             }
-            // 記録は数KBの1つのファイルなので、載っている絵文字の記録があるサーバーの行に、ファイルごと数える。
+            // 記録は数KBの単一ファイルのため、該当絵文字を含むサーバーの行にファイル全体のサイズを加算する。
             if !urls.isDisjoint(with: sources.oversizedURLs) {
                 bytes += sources.oversizedBytes
             }

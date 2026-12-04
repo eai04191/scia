@@ -16,7 +16,7 @@ struct ModerationTests {
 
     // MARK: - 通信
 
-    /// ミュートとブロックの人のリストは、それぞれのパスで読み、続きを`Link`ヘッダーの`max_id`で読む。
+    /// ミュート・ブロック中のアカウント一覧はそれぞれのパスから取得し、次ページを`Link`ヘッダーの`max_id`で読み込む。
     @Test func mutesAndBlocksUseTheirPaths() async throws {
         let transport = StubTransport([
             .json("[]", statusCode: 200, headers: ["Link": #"<https://example.social/api/v1/mutes?max_id=55>; rel="next""#]),
@@ -33,7 +33,7 @@ struct ModerationTests {
         #expect(requests[1].url?.query()?.contains("max_id=55") == true)
     }
 
-    /// ブロックしたドメインは文字列の配列で返り、続きを`Link`ヘッダーで読む。足すのはPOST、解除はDELETEで、どちらもドメインをフォームで送る。
+    /// ブロック中のドメイン一覧は文字列配列で返り、次ページを`Link`ヘッダーで読み込む。追加はPOST、解除はDELETEで、どちらもドメインをフォームパラメータで送信する。
     @Test func domainBlocksReadAddAndRemove() async throws {
         let transport = StubTransport([
             .json(#"["a.example","b.example"]"#, statusCode: 200, headers: ["Link": #"<https://example.social/api/v1/domain_blocks?max_id=16194>; rel="next", <https://example.social/api/v1/domain_blocks?since_id=16337>; rel="prev""#]),
@@ -53,7 +53,7 @@ struct ModerationTests {
         #expect(requests.dropFirst().map { $0.httpBody.map { String(decoding: $0, as: UTF8.self) } } == ["domain=c.example", "domain=a.example"])
     }
 
-    /// ユーザーのメニューのドメインのブロックは、応答が空なので、送ったあとに相手との関係を再読み込みして返す。
+    /// ユーザーメニューからのドメインブロックはAPIレスポンスが空のため、送信後に相手とのRelationshipを再取得して返す。
     @Test func domainBlockFromMenuReadsRelationshipBack() async throws {
         let transport = StubTransport([.json("{}", statusCode: 200), .json("[\(Self.relationship)]", statusCode: 200)])
 
@@ -65,7 +65,7 @@ struct ModerationTests {
         #expect(requests.map { $0.url?.path() } == ["/api/v1/domain_blocks", "/api/v1/accounts/relationships"])
     }
 
-    /// ドメインのブロックは送れたのに、そのあとの関係の再読み込みだけ失敗したら、送れたことが分かる失敗にする。送れなかったときと同じ失敗にすると、ブロックできたのに失敗と知らせるため。
+    /// ドメインブロックの送信には成功したものの、その後のRelationshipの再取得だけが失敗した場合は、ブロック自体は完了したことが分かるエラーにする。送信失敗と同じエラーにすると、成功したのに失敗と表示されてしまうため。
     @Test func domainBlockAppliedEvenIfRelationshipReloadFails() async throws {
         let transport = StubTransport([.json("{}", statusCode: 200), .json("{}", statusCode: 500)])
 
@@ -77,7 +77,7 @@ struct ModerationTests {
 
     // MARK: - 人のリスト
 
-    /// ミュートとブロックのリストは、解除したらその人の行を消す。ほかのリストは関係で行を決めない。
+    /// ミュート・ブロックの一覧では、解除したユーザーの行をリストから削除する。他の種類のリストではRelationshipによって行の削除を行わない。
     @Test func accountListsDropUnmutedAndUnblocked() {
         #expect(AccountListKind.mutes.contains(Relationship(id: "2", muting: true)) == true)
         #expect(AccountListKind.mutes.contains(Relationship(id: "2", blocking: true)) == false)
@@ -89,7 +89,7 @@ struct ModerationTests {
         #expect(AccountListKind.listMembers(listID: "1").removalChange == nil)
     }
 
-    /// Mastodonはドメインをブロックすると、そのドメインの人への自分のフォローも外すので、フォローを変える変更として相手のフォロワー数を再読み込みする。解除では戻らない。
+    /// Mastodonではドメインをブロックするとそのドメインのユーザーへのフォローも解除されるため、フォロー状態を変える操作として相手のフォロワー数を再取得する。ブロック解除時にはフォローは戻らない。
     @Test func domainBlockChangesFollow() {
         #expect(UserRelationChange.blockDomain("remote.example").changesFollow)
         #expect(!UserRelationChange.unblockDomain("remote.example").changesFollow)
@@ -102,7 +102,7 @@ struct ModerationTests {
         let blocked = Mutex<[String]>([])
         let unblocked = Mutex<[String]>([])
         let fails = Mutex(false)
-        /// 読み込みを止める門。読み込みごとに替えられる。
+        /// 読み込みを止めるGate。読み込みごとに差し替えられる。
         let loadGate = Mutex(Gate(isOpen: true))
 
         init(pages: [String?: DomainBlockPage]) {
@@ -128,7 +128,7 @@ struct ModerationTests {
         }
     }
 
-    /// 続きのページは後ろにつなぎ、重なったドメインは1度だけ並べる。続きがなくなれば読まない。
+    /// 次ページの結果は末尾に追加し、重複したドメインは1回だけ並べる。終端に達したらそれ以上読み込まない。
     @Test func loadsPagesUntilEnd() async {
         let server = Server(pages: [
             nil: DomainBlockPage(domains: ["a.example", "b.example"], nextMaxID: "10"),
@@ -146,7 +146,7 @@ struct ModerationTests {
         #expect(model.loadMore(purpose: .display) == nil)
     }
 
-    /// 入れた文字はドメインの形に直して送り、受け付けたら先頭に足す。解除を受け付けたら外す。
+    /// 入力文字列をドメイン形式に正規化して送信し、成功したら先頭に追加する。解除が成功したらリストから削除する。
     @Test func blockNormalizesAndUnblockRemoves() async {
         let server = Server(pages: [nil: DomainBlockPage(domains: ["a.example"], nextMaxID: nil)])
         let model = DomainBlocksModel(api: server.api, tasks: TaskScope())
@@ -166,7 +166,7 @@ struct ModerationTests {
         #expect(model.block("  ") { _ in } == nil)
     }
 
-    /// 送れなかったら理由を返し、リストは変えない。
+    /// 送信に失敗した場合はエラー情報を返し、リストは変更しない。
     @Test func failedChangeKeepsList() async {
         let server = Server(pages: [nil: DomainBlockPage(domains: ["a.example"], nextMaxID: nil)])
         let model = DomainBlocksModel(api: server.api, tasks: TaskScope())
@@ -184,7 +184,7 @@ struct ModerationTests {
         #expect(model.loadFailure == nil)
     }
 
-    /// 読み込みの途中で足したら、その前に送った読み込みの応答で、足したドメインのないリストに戻さない。
+    /// 再読み込みの途中でドメインを追加した場合、それより前に送信された読み込みのレスポンスで、追加したドメインが消えたリストに上書きされないようにする。
     @Test func changeDuringLoadIsNotOverwritten() async throws {
         let server = Server(pages: [nil: DomainBlockPage(domains: ["a.example"], nextMaxID: nil)])
         let model = DomainBlocksModel(api: server.api, tasks: TaskScope())
@@ -228,7 +228,7 @@ struct DomainBlocksRaceTests {
         }
     }
 
-    /// 続きを読んでいる途中に解除したドメインを、重なったページの応答で戻さない。
+    /// 次ページの読み込み中に解除したドメインが、重複を含むページレスポンスによってリストに復活しないようにする。
     @Test func unblockDuringLoadMoreIsKept() async throws {
         let server = Server(pages: [
             nil: DomainBlockPage(domains: ["a.example", "b.example"], nextMaxID: "10"),
@@ -248,7 +248,7 @@ struct DomainBlocksRaceTests {
         #expect(model.domains == ["a.example", "c.example"])
     }
 
-    /// 読んでいる途中にほかの入口（ユーザーのメニュー）でドメインのブロックが変わったら、その読み込みの応答を捨て、終わってから再読み込みする。
+    /// 読み込み中に別の画面（ユーザーメニュー）からドメインブロックが変更された場合、進行中のレスポンスを破棄し、完了後に再読み込みする。
     @Test func outsideChangeDuringLoadReloadsAfterward() async throws {
         let server = Server(pages: [nil: DomainBlockPage(domains: ["a.example"], nextMaxID: nil)])
         let model = DomainBlocksModel(api: server.api, tasks: TaskScope())
@@ -267,7 +267,7 @@ struct DomainBlocksRaceTests {
         #expect(server.loads.withLock { $0 } == 3)
     }
 
-    /// 初めて読んでいる途中に変わっても、その応答を捨て、読み終えてから再読み込みする。
+    /// 初回読み込み中に外部で変更された場合でも、そのレスポンスを破棄し、読み込み完了後に再読み込みする。
     @Test func outsideChangeDuringFirstLoadReloadsAfterward() async throws {
         let server = Server(pages: [nil: DomainBlockPage(domains: ["a.example"], nextMaxID: nil)])
         let model = DomainBlocksModel(api: server.api, tasks: TaskScope())

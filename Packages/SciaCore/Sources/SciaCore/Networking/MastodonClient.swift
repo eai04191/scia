@@ -21,7 +21,7 @@ public struct MastodonClient: Sendable {
     private static let logger = SciaLog.logger(category: "network")
 
     /// - Parameters:
-    ///   - rateLimit: 429や503で止められたときに、自動の通信を控える門。セッションの中で共有する。
+    ///   - rateLimit: 429や503で止められたときに、自動の通信を控えるGate。セッションの中で共有する。
     ///   - features: 使えないと分かった機能を、セッションの間だけ止める。セッションの中で共有する。
     ///   - retry: 一時的な失敗で再送する回数と間隔。
     ///   - requestLog: 失敗の記録。セッションの中で共有する。
@@ -236,7 +236,7 @@ public struct MastodonClient: Sendable {
         return try decode(InstanceV1.self, from: instance).urls.streamingApi
     }
 
-    /// サーバーの版。Mastodon以外のサーバーは、互換の版のあとに自分の名前と版を書くことが多い。記録に残し、原因を絞るのに使う。
+    /// サーバーのバージョン。Mastodon以外のサーバーは、互換バージョンのあとに自分の名前とバージョンを書くことが多い。記録に残し、原因を絞るのに使う。
     /// https://docs.joinmastodon.org/entities/Instance/#version
     public func serverVersion() async throws -> String {
         struct Instance: Decodable {
@@ -245,7 +245,7 @@ public struct MastodonClient: Sendable {
         return try decode(Instance.self, from: try await instanceResponse()).version
     }
 
-    /// サーバーの、Mastodonにない機能の有無。`instance`の、Fedibirdの拡張の`fedibird_capabilities`と`feature_quote`、`configuration.reactions`、`api_versions`のChuckyaとglitch-socの宣言、Pleromaの`pleroma.metadata.features`、版に付くHometownの名前で決める。
+    /// サーバーの、Mastodonにない機能の有無。`instance`の、Fedibirdの拡張の`fedibird_capabilities`と`feature_quote`、`configuration.reactions`、`api_versions`のChuckyaとglitch-socの宣言、Pleromaの`pleroma.metadata.features`、バージョンに付くHometownの名前で決める。
     /// 項目がないサーバーは、Mastodonと同じとみなす。
     public func serverCapabilities() async throws -> ServerCapabilities {
         struct Instance: Decodable {
@@ -672,7 +672,7 @@ public struct MastodonClient: Sendable {
         try await get(StatusContext.self, path: "api/v1/statuses/\(statusID)/context", query: []).0
     }
 
-    /// 投稿の編集履歴。最初の投稿から今の投稿までの版を、古い順に返す。
+    /// 投稿の編集履歴。最初の投稿から現在の投稿までのリビジョンを、古い順に返す。
     /// https://docs.joinmastodon.org/methods/statuses/#history
     public func statusHistory(_ statusID: Status.ID) async throws -> [StatusRevision] {
         try await get([StatusRevision].self, path: "api/v1/statuses/\(statusID)/history", query: []).0
@@ -713,7 +713,7 @@ public struct MastodonClient: Sendable {
         }
         // そのあと、同じ編集をいつももう一度送る。PleromaとAkkomaは、`media_ids`付きで編集し直すまで投稿に出さない。
         // SharkeyとCatodonは`PUT`だけで投稿に出すが、ほかのサーバーへは編集のときにしか送らないので、送らないと連合先に古い代替テキストが残る。
-        // そのため、これらのサーバーでは編集の履歴に中身の同じ版が1つ余分に残る。docs/server-compatibility.md#media-attributes
+        // そのため、これらのサーバーでは編集の履歴に内容の同じリビジョンが1つ余分に残る。docs/server-compatibility.md#media-attributes
         try Task.checkCancellation()
         return try await send(request, decoding: Status.self).0
     }
@@ -834,7 +834,7 @@ public struct MastodonClient: Sendable {
         _ = try await get(Verified.self, path: "api/v1/accounts/verify_credentials", query: [])
     }
 
-    /// トークンの持ち主のアカウント。トークンが無効なら401の`MastodonAPIError`を投げる。
+    /// トークンの所有者のアカウント。トークンが無効なら401の`MastodonAPIError`を投げる。
     /// https://docs.joinmastodon.org/methods/accounts/#verify_credentials
     public func ownAccount() async throws -> Account {
         try await get(Account.self, path: "api/v1/accounts/verify_credentials", query: []).0
@@ -949,7 +949,7 @@ public struct MastodonClient: Sendable {
         try await get([MastodonList].self, path: "api/v1/lists", query: []).0
     }
 
-    /// リストを作る。数と名前の長さの上限はAPIで返らないので、手元では止めない。超えたら、サーバーが422で断る。
+    /// リストを作る。数と名前の長さの上限はAPIで返らないので、クライアント側では止めない。超えたら、サーバーが422で断る。
     /// https://docs.joinmastodon.org/methods/lists/#create
     public func createList(title: String) async throws -> MastodonList {
         try await post(MastodonList.self, path: "api/v1/lists", form: [URLQueryItem(name: "title", value: title)]).0
@@ -1092,7 +1092,7 @@ public struct MastodonClient: Sendable {
     }
 
     /// 投稿にその絵文字でリアクションした人。Fedibirdの`emoji_reactioned_by`は絵文字で絞れず、どの絵文字のリアクションも、人と絵文字の組でページに分けて返すので、
-    /// `name`のものだけを手元で絞る。同じ絵文字かは、ほかと同じく名前だけで見分ける（docs/emoji-reaction.mdの「リアクションした人」）。
+    /// `name`のものだけをクライアント側で絞る。同じ絵文字かは、ほかと同じく名前だけで見分ける（docs/emoji-reaction.mdの「リアクションした人」）。
     /// 絞ったページに人がいなければ、合う人が見つかるか最後のページに着くまで、続けて読む。人のリストは、最初のページが空なら続きを読まないため。
     private func emojiReactionedBy(_ statusID: Status.ID, name: String, maxID: String?, limit: Int) async throws -> AccountListPage {
         struct Reacted: Decodable {
@@ -1174,7 +1174,7 @@ public struct MastodonClient: Sendable {
     }
 
     /// 投稿欄のメンションの補完に使う。web UIと同じく、打つたびに相手のサーバーへ問い合わせると遅いので、自分のサーバーが知っているアカウントだけを探す。
-    /// `api/v2/search`の`type=accounts`もサーバーの中では同じ検索をするが、アカウントだけを返す専用の口で、web UIの補完と同じこちらを使う。
+    /// `api/v2/search`の`type=accounts`もサーバーの中では同じ検索をするが、アカウントだけを返す専用のエンドポイントで、web UIの補完と同じこちらを使う。
     /// 打っている途中の問い合わせなので、一時的な失敗でも再送しない。待つより、次に打った文字で問い合わせ直すほうが早い。
     /// https://docs.joinmastodon.org/methods/accounts/#search
     /// - Parameter following: フォローしている人だけから探す。
@@ -1283,7 +1283,7 @@ public struct MastodonClient: Sendable {
         try await post(Relationship.self, path: "api/v1/accounts/\(id)/pin", form: []).0
     }
 
-    /// 相手をプロフィールの紹介から外す。`endorse`と同じく、どの版にもある古い名前で送る。
+    /// 相手をプロフィールの紹介から外す。`endorse`と同じく、どのバージョンにもある古い名前で送る。
     /// https://docs.joinmastodon.org/methods/accounts/#unpin
     public func unendorse(_ id: String) async throws -> Relationship {
         try await post(Relationship.self, path: "api/v1/accounts/\(id)/unpin", form: []).0
@@ -1305,7 +1305,7 @@ public struct MastodonClient: Sendable {
         return Hashtag.used(in: page.statuses)
     }
 
-    /// サーバーで使えるカスタム絵文字のリスト。補完ではまとめて一度だけ取り、手元で絞る。
+    /// サーバーで使えるカスタム絵文字のリスト。補完ではまとめて一度だけ取り、クライアント側で絞る。
     /// 同じショートコードの絵文字は、後に来た1件だけを残す（`ServerEmoji.lastOfEachShortcode`）。
     /// https://docs.joinmastodon.org/methods/custom_emojis/
     public func customEmojis() async throws -> [ServerEmoji] {
@@ -1598,7 +1598,7 @@ public struct MastodonClient: Sendable {
         try await post(Relationship.self, path: "api/v1/follow_requests/\(accountID)/reject", form: []).0
     }
 
-    /// サーバーの`instance`。版、ドメイン、投稿欄の上限、機能の有無、ストリーミングの接続先は、すべてここから読む。
+    /// サーバーの`instance`。バージョン、ドメイン、投稿欄の上限、機能の有無、ストリーミングの接続先は、すべてここから読む。
     /// v2を読み、v2がないサーバー（404）でだけv1を読む。応答はこのクライアントの間でキャッシュし、呼び出しごとに要る項目を読み分ける。
     /// JSONのオブジェクトとして読めない応答はキャッシュせず、次の呼び出しで再読み込みする。
     /// https://docs.joinmastodon.org/methods/instance/#v2
@@ -1929,7 +1929,7 @@ public enum SearchCategory: String, CaseIterable, Hashable, Sendable {
     case hashtags
     case statuses
 
-    /// 結果の見出しと、その種類だけの画面の題。
+    /// 結果の見出しと、その種類だけの画面のタイトル。
     public var title: String {
         switch self {
         case .accounts: "ユーザー"

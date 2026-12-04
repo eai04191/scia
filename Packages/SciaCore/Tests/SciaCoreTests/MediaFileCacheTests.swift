@@ -11,7 +11,7 @@ struct MediaFileCacheTests {
         var cache: URL { root.appending(path: "cache") }
         var sharing: URL { root.appending(path: "sharing") }
 
-        /// - Parameter clock: 最後に使った日時を決める時計。使った順を決めるテストは、使うたびに進める。
+        /// - Parameter clock: 最終アクセス日時を決める時計。LRU順を検証するテストではアクセスごとに進める。
         func makeCache(sizeLimit: Int = 1_024 * 1_024, clock: TestClock = TestClock()) -> MediaFileCache {
             MediaFileCache(directory: cache, sharingDirectory: sharing, sizeLimit: sizeLimit) { clock.date }
         }
@@ -25,7 +25,7 @@ struct MediaFileCacheTests {
         try #require(URL(string: "https://files.example.social/original/\(name)"))
     }
 
-    /// 起動をまたいで残す。作り直したキャッシュからも、置いたファイルを同じ名前のまま引ける。
+    /// 永続化を検証する。再生成したキャッシュインスタンスからも、保存したファイルを同じファイル名のまま取得できる。
     @Test func keepsFilesAcrossInstances() async throws {
         let directories = Directories()
         defer { directories.remove() }
@@ -39,7 +39,7 @@ struct MediaFileCacheTests {
         #expect(await directories.makeCache().file(for: try url("b")) == nil)
     }
 
-    /// ログアウトで、置いたファイルと共有用のコピーを全部消す。消したあとも、続けて置ける。
+    /// ログアウト時（removeAll）にキャッシュファイルと共有用コピーをすべて削除する。削除後も新しく保存できる。
     @Test func removesAllFilesAndSharingCopies() async throws {
         let directories = Directories()
         defer { directories.remove() }
@@ -55,7 +55,7 @@ struct MediaFileCacheTests {
         #expect(await cache.file(for: try url("b")) != nil)
     }
 
-    /// 名前はURLやサーバーの応答から作るため、区切りや`..`が入っていても、URLごとのフォルダーの外には置かない。
+    /// ファイル名はURLやサーバーレスポンスから生成するため、パス区切りや`..`が含まれていても、URLごとのディレクトリ外には保存しない。
     @Test func keepsFileInsideItsFolderWhateverTheName() async throws {
         let directories = Directories()
         defer { directories.remove() }
@@ -66,13 +66,13 @@ struct MediaFileCacheTests {
 
             #expect(file.deletingLastPathComponent().deletingLastPathComponent().standardizedFileURL == directories.cache.standardizedFileURL, "\(name)を\(file.path)に置きました")
             #expect(!file.lastPathComponent.hasPrefix("."))
-            // macOSでは一時ディレクトリの`/var`が`/private/var`へのシンボリックリンクで、引いたURLはたどった形で返るので、たどってから比べる。
+            // macOSでは一時ディレクトリの`/var`が`/private/var`へのシンボリックリンクになっており、取得したURLは解決後のパスで返るため、シンボリックリンクを解決してから比較する。
             #expect(await cache.file(for: try url("a\(index)"))?.resolvingSymlinksInPath() == file.resolvingSymlinksInPath())
         }
         #expect(!FileManager.default.fileExists(atPath: directories.root.appending(path: "escaped.mp4").path))
     }
 
-    /// ダウンロードした一時ファイルは、メモリに読み込まずに移して置く。
+    /// ダウンロードした一時ファイルは、メモリに読み込まずファイル移動で保存する。
     @Test func storesByMovingFile() async throws {
         let directories = Directories()
         defer { directories.remove() }
@@ -86,11 +86,11 @@ struct MediaFileCacheTests {
         #expect(try Data(contentsOf: file) == Data("movie".utf8))
     }
 
-    /// 合計が上限を超えたら、最後に使ったのが古いものから、上限の7割まで消す。最近引いたものは残る。
+    /// 合計サイズが上限を超えたら、最終アクセスが古い順に上限の70%以下になるまで削除する。最近アクセスしたファイルは残る。
     @Test func trimsLeastRecentlyUsedFiles() async throws {
         let directories = Directories()
         defer { directories.remove() }
-        // 割り当ての単位（4KB）で大きさが丸められないよう、十分に大きいファイルで測る。
+        // ブロックサイズ（4KB）単位でサイズが丸められないよう、十分に大きいファイルでテストする。
         let size = 100 * 1_024
         let clock = TestClock()
         let cache = directories.makeCache(sizeLimit: size * 3 + size / 2, clock: clock)
@@ -98,7 +98,7 @@ struct MediaFileCacheTests {
             _ = try await cache.store(Data(count: size), named: name, for: try url(name), generation: 0)
             clock.advance(by: .seconds(1))
         }
-        // aを引いて、bをいちばん古くする。
+        // aにアクセスして、bを最も古い状態にする。
         _ = await cache.file(for: try url("a"))
         clock.advance(by: .seconds(1))
 
@@ -110,7 +110,7 @@ struct MediaFileCacheTests {
         #expect(await cache.contains(try url("d")))
     }
 
-    /// 中身を読んだファイルも、最近使ったものとして残す。中身を読むのは順番を待たずに行うが、最後に使った日時は同じく更新する。
+    /// データを読み込んだファイルも最近使用したものとして残す。データ読み込みは直列キューを待たずに行うが、最終アクセス日時は同様に更新する。
     @Test func readingDataMarksFileAsRecentlyUsed() async throws {
         let directories = Directories()
         defer { directories.remove() }
@@ -130,8 +130,8 @@ struct MediaFileCacheTests {
         #expect(await cache.contains(try url("b")) == false)
     }
 
-    /// 置いている最中に、並べて走る読み出しがほかのファイルを使ったことにしても、置いたばかりのファイルは整理で消さない。
-    /// 置いたファイルの日時がいちばん新しくなくなる並びを、置くときだけ古い日時を返す時計で作る。
+    /// 保存処理中に並行する読み込みが他ファイルのアクセス日時を更新しても、保存したばかりのファイルはトリミング対象から除外する。
+    /// 保存処理中のみ古い日時を返す時計を使って、保存ファイルのタイムスタンプが最新にならない状況を再現する。
     @Test func keepsJustStoredFileEvenIfAnotherFileWasUsedLater() async throws {
         let directories = Directories()
         defer { directories.remove() }
@@ -154,7 +154,7 @@ struct MediaFileCacheTests {
         #expect(await cache.contains(try url("d")))
     }
 
-    /// 置いていないURLと、置いたあとに消したURLの中身は、nilを返す。
+    /// 未保存のURLと削除済みのURLに対して`data(for:)`はnilを返す。
     @Test func readingDataOfMissingFileReturnsNil() async throws {
         let directories = Directories()
         defer { directories.remove() }
@@ -168,8 +168,8 @@ struct MediaFileCacheTests {
         #expect(await cache.data(for: try url("a")) == nil)
     }
 
-    /// 合計が上限に届かない間は、置くたびに置き場所の全ファイルを調べない。カスタム絵文字の画像のように数千個を置く置き場所で、置くたびに数千個を調べないため。
-    /// 作って最初に置くときは、前の起動で置いた分を数えるために1度調べる。
+    /// 合計サイズが上限未満の間は、保存のたびにキャッシュ内の全ファイルをスキャンしない。カスタム絵文字画像のように数千件を保存する際、毎回全走査するのを避けるため。
+    /// インスタンス生成後の初回保存時のみ、前回起動時に保存された分を集計するため1度スキャンする。
     @Test func scansAllFilesOnlyWhenOverLimit() async throws {
         let directories = Directories()
         defer { directories.remove() }
@@ -185,7 +185,7 @@ struct MediaFileCacheTests {
         #expect(await cache.scanCount == 2)
     }
 
-    /// 置き換えたファイルと消したファイルの大きさは、合計から引く。引かないと、上限に届いていないのに全ファイルを調べる。
+    /// 上書きした旧ファイルと削除したファイルのサイズは合計から差し引く。差し引かないと、上限未満でも不要な全ファイルスキャンが走るため。
     @Test func replacedAndRemovedFilesLeaveTheTotal() async throws {
         let directories = Directories()
         defer { directories.remove() }
@@ -203,7 +203,7 @@ struct MediaFileCacheTests {
         #expect(await cache.contains(try url("c")))
     }
 
-    /// 上限より大きなファイルでも、置いた直後に消さない。共有や保存に渡す前に消えないようにするため。
+    /// サイズ上限を超えるファイルでも、保存直後には削除しない。共有や保存処理に渡す前に消えてしまわないようにするため。
     @Test func keepsMostRecentFileEvenIfOverLimit() async throws {
         let directories = Directories()
         defer { directories.remove() }
@@ -214,7 +214,7 @@ struct MediaFileCacheTests {
         #expect(await cache.contains(try url("big")))
     }
 
-    /// 共有や保存にはコピーを渡す。元のファイルが整理で消えても、コピーは読める。
+    /// 共有や保存には一時コピーのURLを渡す。キャッシュの元ファイルが整理で削除されても、コピーは読み込める。
     @Test func sharingCopySurvivesRemovalOfCachedFile() async throws {
         let directories = Directories()
         defer { directories.remove() }
@@ -230,7 +230,7 @@ struct MediaFileCacheTests {
         #expect(try Data(contentsOf: copy) == data)
     }
 
-    /// 共有先が読み終えたことは知れないため、コピーは次に作るとき（起動時）にまとめて消す。キャッシュのファイルは残す。
+    /// 共有先の読み込み完了を検知できないため、共有用コピーは次のキャッシュインスタンス生成時（起動時）にまとめて削除する。キャッシュ本体は残す。
     @Test func clearsSharingCopiesOnInit() async throws {
         let directories = Directories()
         defer { directories.remove() }
@@ -243,8 +243,7 @@ struct MediaFileCacheTests {
         #expect(FileManager.default.fileExists(atPath: file.path))
     }
 
-    /// 同じURLのファイルを置き直している最中でも、共有に渡すコピーは作れる。表示のための読み込みが元のファイルを置き直すのと、
-    /// 共有の操作が重なっても、失敗しないようにするため。
+    /// 同じURLのファイルを上書き保存している最中でも、共有用コピーを作成できる。表示用データの再保存と共有操作が競合しても失敗しないようにするため。
     @Test func copyForSharingIsNotBrokenByConcurrentReplacement() async throws {
         let directories = Directories()
         defer { directories.remove() }
@@ -269,7 +268,7 @@ struct MediaFileCacheTests {
         }
     }
 
-    /// 書き込みの途中で落ちて残ったファイルは、置いたものとして扱わず、整理で消す。書きかけのファイルを共有しないようにするため。
+    /// 書き込み途中で中断して残った一時ファイルは、有効なキャッシュとして扱わず整理時に削除する。不完全なファイルを共有しないようにするため。
     @Test func ignoresAndTrimsUnfinishedWrites() async throws {
         let directories = Directories()
         defer { directories.remove() }
@@ -285,7 +284,7 @@ struct MediaFileCacheTests {
         #expect(!FileManager.default.fileExists(atPath: folder.path))
     }
 
-    /// ストレージの画面で見返すために、置いたファイルを最後に使った順に並べる。並べても最後に使った日時は変えず、書きかけのフォルダは並べない。
+    /// ストレージ画面での一覧表示用に、保存済みファイルを最終アクセス順で取得する。一覧取得ではアクセス日時を更新せず、書き込み途中のフォルダは除外する。
     @Test func listsEntriesByLastUse() async throws {
         let directories = Directories()
         defer { directories.remove() }
@@ -305,7 +304,7 @@ struct MediaFileCacheTests {
         #expect(await cache.entries() == entries)
     }
 
-    /// 並べたファイルのコピーを渡す。並べたあとに消えていたらnilで、キャッシュの外のフォルダは引かない。
+    /// 一覧から選択したエントリの共有用コピーを返す。一覧取得後に削除されていた場合はnilを返し、キャッシュディレクトリ外へのアクセスは拒否する。
     @Test func copiesListedEntryForSharing() async throws {
         let directories = Directories()
         defer { directories.remove() }

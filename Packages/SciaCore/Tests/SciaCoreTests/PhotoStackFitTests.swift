@@ -4,28 +4,28 @@ import Testing
 @testable import SciaCore
 
 struct PhotoStackFitTests {
-    /// 投稿欄のカプセルの既定の置き方を、写真の一辺に対する割合にしたもの。
+    /// 投稿欄のカプセルの既定の配置を、写真の一辺に対する割合で表したもの。
     private let placements = [
         PhotoStackPlacement(rotation: -2),
         PhotoStackPlacement(rotation: 7, offsetX: 0.155, offsetY: 0.04),
         PhotoStackPlacement(rotation: -8, offsetX: -0.115, offsetY: -0.04),
     ]
 
-    /// 回していない1枚は、正方形いっぱいの大きさで真ん中に置く。
+    /// 回転していない1枚は正方形いっぱいのサイズで中央に配置する。
     @Test func unrotatedSinglePhotoFillsTheSquare() {
         let fit = PhotoStackFit(placements: [PhotoStackPlacement(rotation: 0)], count: 1, side: 64)
         #expect(fit.photoSide == 64)
         #expect(fit.frontCenter == CGPoint(x: 32, y: 32))
     }
 
-    /// 回した写真は、角が正方形からはみ出さない大きさに縮める。
+    /// 回転した写真は、角が正方形からはみ出さないサイズに縮小する。
     @Test func rotatedPhotoShrinksToKeepItsCornersInside() {
         let fit = PhotoStackFit(placements: [PhotoStackPlacement(rotation: 45)], count: 1, side: 64)
         #expect(abs(fit.photoSide - 64 / 2.squareRoot()) < 0.001)
         #expect(abs(fit.frontCenter.x - 32) < 0.001)
     }
 
-    /// どの数でも、回した写真の角までが正方形に収まり、長いほうの辺は正方形いっぱいになる。
+    /// 枚数にかかわらず、回転した写真の角までが正方形に収まり、長辺は正方形いっぱいになる。
     @Test(arguments: [1, 2, 3, 5])
     func stackFitsInsideTheSquare(count: Int) {
         let side: CGFloat = 64
@@ -50,7 +50,7 @@ struct PhotoStackFitTests {
         #expect(abs(max(maxX - minX, maxY - minY) - side) < 0.001)
     }
 
-    /// 縮めた写真は縮めた大きさで収める。奥の写真を縮めて下からのぞかせると、手前の写真の下端から同じ幅ずつ下へ出て、正方形の下端に着く。
+    /// 縮小した写真は縮小後のサイズで収める。奥の写真を縮小して下からのぞかせると、手前の写真の下端から均等な幅で下にはみ出し、正方形の下端に接する。
     @Test func scaledPhotosPeekBelowWithinTheSquare() {
         let peek = 0.07
         let shrink = 0.12
@@ -65,7 +65,7 @@ struct PhotoStackFitTests {
         #expect(abs(fit.frontCenter.x - 32) < 0.001, "左右にずれています")
     }
 
-    /// 重ねると、1つのときより写真が小さくなる。
+    /// 複数枚を重ねると、1枚のときより写真が小さくなる。
     @Test func moreTilesMakeSmallerPhotos() {
         let single = PhotoStackFit(placements: placements, count: 1, side: 64)
         let triple = PhotoStackFit(placements: placements, count: 3, side: 64)

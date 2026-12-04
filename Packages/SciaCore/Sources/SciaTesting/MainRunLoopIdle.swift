@@ -1,18 +1,18 @@
 import CoreFoundation
 import Testing
 
-/// メインのRunLoopが、キューに入った処理（メインキューの処理、入力、レイアウトと描画の確定）を流し終えて手すきになるまで待つ。
+/// メインのRunLoopが、キューに入った処理（メインキューの処理、入力、レイアウトと描画の確定）を処理し終えてアイドル状態になるまで待つ。
 ///
-/// RunLoopが次の入力を待つ待機に入る直前のobserver（`beforeWaiting`）が呼ばれただけでは、流し終えたとは限らない。RunLoopは、メインキューを流した次の回はメインキューを見ずに待機に入ろうとするので、
+/// RunLoopが次の入力を待つ待機に入る直前のobserver（`beforeWaiting`）が呼ばれただけでは、処理し終えたとは限らない。RunLoopは、メインキューを処理した次の回はメインキューを見ずに待機に入ろうとするので、
 /// メインキューの処理が次の処理をキューに入れていると、処理が残ったままobserverが呼ばれ、待機に入った直後に起こされる。
-/// そこで、待機に入るたびに`quietLength`で起こすタイマーを掛け、その長さだけ待機が続いた（その間に何も届かなかった）ことが`quietTimesNeeded`回続いたら、手すきとみなす。
-/// 処理が続けてキューに入る間は、待機に入るたびにすぐ起こされるので、流し終えるまで戻らない。
+/// そこで、待機に入るたびに`quietLength`で起こすタイマーを設定し、その長さだけ待機が続いた（その間に何も届かなかった）ことが`quietTimesNeeded`回続いたら、アイドル状態とみなす。
+/// 処理が続けてキューに入る間は、待機に入るたびにすぐ起こされるので、処理し終えるまで完了しない。
 ///
 /// `quietLength`より遅れて、ほかのスレッドやプロセスから届く処理は待たない。そうした処理を待つには、届いたことを条件にして`waitUntil`で待つ。
-/// 待つ長さを延ばせば拾える処理は増えるが、1コマごとにその長さだけ実際の時間がかかり、時間を止めて手で進める利点がなくなる。
+/// 待つ長さを延ばせば拾える処理は増えるが、1フレームごとにその長さだけ実際の時間がかかり、時間を止めて手動で進める利点がなくなる。
 ///
-/// RunLoopが休まず回り続けて待機に入らないときは、`limit`（既定は`hangLimit`）を過ぎたら失敗を残し、`WaitHang`を投げる。
-/// 失敗を残して戻ると、層の時計がコマごとに上限まで待ち続けるため。
+/// RunLoopが休まず回り続けて待機に入らないときは、`limit`（既定は`hangLimit`）を過ぎたら失敗を記録し、`WaitHang`を投げる。
+/// 失敗を記録してそのまま戻ると、レイヤーの時計がフレームごとに上限まで待ち続けるため。
 @MainActor
 func waitUntilMainRunLoopIsIdle(limit: Duration = hangLimit, sourceLocation: SourceLocation = #_sourceLocation) async throws {
     let waiter = MainRunLoopIdleWaiter(limit: limit)
@@ -23,8 +23,8 @@ func waitUntilMainRunLoopIsIdle(limit: Duration = hangLimit, sourceLocation: Sou
             Task { @MainActor in waiter.finish() }
         }
     } catch let hang as WaitHang {
-        // 失敗は、上限のタイマーの中ではなくここで残す。タイマーはテストのタスクの外で呼ばれるので、そこで残すと`withKnownIssue`などのテストの範囲に入らない。
-        Issue.record("メインのRunLoopが手すきにならないまま、固まったとみなす上限を過ぎました", sourceLocation: sourceLocation)
+        // 失敗は上限のタイマー内ではなくここで記録する。タイマーはテストのタスク外で呼ばれるため、そこで記録すると`withKnownIssue`などのテスト範囲に入らない。
+        Issue.record("メインのRunLoopがアイドル状態にならないまま、固まったとみなす上限を過ぎました", sourceLocation: sourceLocation)
         throw hang
     }
 }
@@ -33,7 +33,7 @@ func waitUntilMainRunLoopIsIdle(limit: Duration = hangLimit, sourceLocation: Sou
 private final class MainRunLoopIdleWaiter {
     private static let quietLength: CFTimeInterval = 0.0002
     private static let quietTimesNeeded = 2
-    /// 起こすタイマーを掛けていないときの、次に鳴る時刻と鳴る間隔。1回鳴ると止まるタイマーは掛け直せないので、繰り返し鳴るタイマーを遠い先に置いておく。
+    /// 起こすタイマーを設定していないときの、次の発火時刻と発火間隔。1回限りのタイマーは再設定できないため、繰り返し発火するタイマーを遠い未来に設定しておく。
     private static let farFuture: CFTimeInterval = 60 * 60 * 24 * 365
 
     private let limit: Duration
@@ -53,7 +53,7 @@ private final class MainRunLoopIdleWaiter {
         let runLoop = CFRunLoopGetMain()
         let now = CFAbsoluteTimeGetCurrent()
         // 描画を確定する処理（Core AnimationのRunLoopのobserver）より後に呼ばれるよう、observerの順番を最後にする。
-        // 待ち終えるまで、この型はobserverとタイマーから握られる。待ち終えたら外すので、握り合いは残らない。
+        // 待ち終えるまで、この型はobserverとタイマーから強参照される。待ち終えたら解除するため、循環参照は残らない。
         let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.afterWaiting.rawValue, true, CFIndex.max) { _, activity in
             MainActor.assumeIsolated { self.handle(activity) }
         }

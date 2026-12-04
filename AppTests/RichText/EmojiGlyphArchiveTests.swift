@@ -49,7 +49,7 @@ struct EmojiGlyphArchiveTests {
         #expect(glyph.image.height == EmojiGlyphArchive.smallPixelHeight)
     }
 
-    /// 描く大きさか絵が変わったら、前の画像は使わず、置いた画像を消して作り直す。
+    /// 描画サイズか絵文字スタイルが変わったら、前の画像は使わず、保存済みの画像を削除して作り直す。
     @Test func discardsImagesWhenGeometryChanges() async throws {
         let archive = makeArchive(capacity: Int.max)
         archive.use(Self.geometry)
@@ -65,11 +65,11 @@ struct EmojiGlyphArchiveTests {
         #expect(archive.glyph(for: "😀", geometry: Self.geometry) == nil)
         let reopened = makeArchive(capacity: Int.max)
         reopened.loadStoredGeometry(style: .twemoji)
-        #expect(reopened.glyph(for: "😀", geometry: Self.geometry) == nil, "絵文字の絵の設定が違うので読まない")
+        #expect(reopened.glyph(for: "😀", geometry: Self.geometry) == nil, "絵文字スタイルの設定が違うので読まない")
     }
 
-    /// どれかのプリセットが使う絵文字の種類の画像は、次の起動でほかの種類に切り替えても消さない。プリセットを行き来するたびに作り直さないため。
-    /// どのプリセットも使わない種類の画像は、今までどおり消す。
+    /// どれかのプリセットが使う絵文字スタイルの画像は、次の起動でほかのスタイルに切り替えても削除しない。プリセットを行き来するたびに作り直さないため。
+    /// どのプリセットも使わないスタイルの画像は、今までどおり削除する。
     @Test(arguments: [true, false])
     func keepsImagesOfStylesInPresets(keepsTwemoji: Bool) async throws {
         let archive = makeArchive(capacity: Int.max)
@@ -78,7 +78,7 @@ struct EmojiGlyphArchiveTests {
         _ = await waitForGlyph("😀", in: archive) { $0.isFull }
         await archive.flush()
 
-        // 次の起動で、ほかの種類に切り替えてから戻る。
+        // 次の起動で、ほかのスタイルに切り替えてから戻る。
         let relaunched = makeArchive(capacity: Int.max)
         relaunched.keep(styles: keepsTwemoji ? [.system, .twemoji] : [.system])
         var other = Self.geometry
@@ -90,7 +90,7 @@ struct EmojiGlyphArchiveTests {
         #expect((next.glyph(for: "😀", geometry: Self.geometry) != nil) == keepsTwemoji)
     }
 
-    /// プリセットを消すなどして、どのプリセットも使わなくなった絵の画像は、その場で消す。同じ大きさと絵のまま使い続けると、消す契機が来ないため。
+    /// プリセットを削除するなどして、どのプリセットも使わなくなったスタイルの画像は、その場で削除する。同じサイズとスタイルのまま使い続けると、削除するタイミングが来ないため。
     @Test func removesImagesOfStylesNoLongerInPresets() async throws {
         let archive = makeArchive(capacity: Int.max)
         archive.use(Self.geometry)
@@ -110,8 +110,8 @@ struct EmojiGlyphArchiveTests {
         #expect(next.glyph(for: "😀", geometry: Self.geometry) == nil)
     }
 
-    /// アカウントのプリセットの絵の画像は、今の大きさと絵を変えずに作り、ウィンドウごとに絵が違っても引ける。
-    /// どのプリセットも使わない絵なら、今の大きさと絵でない画像は引かない。
+    /// アカウントのプリセット用絵文字スタイルの画像は、現在のサイズとスタイルを変えずに作り、ウィンドウごとにスタイルが違っても参照できる。
+    /// どのプリセットも使わないスタイルなら、現在のサイズとスタイルでない画像は参照しない。
     @Test func buildsAndServesAccountStyleWithoutSwitching() async throws {
         let archive = makeArchive(capacity: Int.max)
         var system = Self.geometry
@@ -124,23 +124,23 @@ struct EmojiGlyphArchiveTests {
 
         let glyph = try #require(await waitForGlyph("😀", in: archive) { $0.isFull })
         #expect(glyph.isFull)
-        #expect(archive.recordedGeometry(style: .system) == system, "絵文字ピッカーが記録した大きさと絵は変えない")
+        #expect(archive.recordedGeometry(style: .system) == system, "絵文字ピッカーが記録したサイズとスタイルは変えない")
         archive.keep(styles: [.system])
         #expect(archive.glyph(for: "😀", geometry: Self.geometry) == nil)
     }
 
-    /// 裏で作る側は、絵文字ピッカーが記録した大きさがあればそれを使い、なければ自分で計算した大きさを使う。
-    /// 画面の倍率の違う画面にシーンが複数あると、計算した大きさが絵文字ピッカーのものと食い違い、互いの画像を消し合うため。
+    /// バックグラウンドで生成する側は、絵文字ピッカーが記録したサイズがあればそれを使い、なければ自分で計算したサイズを使う。
+    /// スケールの異なるディスプレイにシーンが複数あると、計算したサイズが絵文字ピッカーのものと食い違い、互いの画像を消し合うため。
     @Test func prefersGeometryRecordedByPalette() {
         makeArchive(capacity: Int.max).use(Self.geometry)
 
         let reopened = makeArchive(capacity: Int.max)
         #expect(reopened.loadStoredGeometry(style: .twemoji))
-        #expect(makeArchive(capacity: Int.max).loadStoredGeometry(style: .system) == false, "絵文字の絵の設定が違えば、記録した大きさは使わない")
+        #expect(makeArchive(capacity: Int.max).loadStoredGeometry(style: .system) == false, "絵文字スタイルの設定が違えば、記録したサイズは使わない")
     }
 
-    /// 描く大きさを切り替えて戻っても、前に作った画像は、起動し直したあとも読める。
-    /// 切り替えたときに前のフォルダーを消すと、戻ったときに使い回す書き手が書いたつもりの画像が残らないため。
+    /// 描画サイズを切り替えて戻っても、前に作った画像は、起動し直したあとも読める。
+    /// 切り替えたときに前のフォルダーを削除すると、戻ったときに使い回すライターが書き込んだはずの画像がファイルに残らないため。
     @Test func keepsImagesAfterSwitchingBack() async throws {
         let archive = makeArchive(capacity: Int.max)
         archive.use(Self.geometry)
@@ -169,8 +169,8 @@ struct EmojiGlyphArchiveTests {
         #expect(try #require(await waitForGlyph("😀", in: archive)).isShape == false)
     }
 
-    /// 絵文字ピッカーに並ぶどの絵文字も、外観モードで絵が変わるのは、形だけと判定したものに限る。
-    /// 外観モードで変わる絵文字を色のまま持つと、外観モードを切り替えたときに前の外観モードの色で出るため。
+    /// 絵文字ピッカーに並ぶどの絵文字も、外観モードで描画が変わるのは、形状のみと判定したものに限る。
+    /// 外観モードで変わる絵文字を色のまま持つと、外観モードを切り替えたときに前の外観モードの色で表示されるため。
     @Test(arguments: EmojiStyle.allCases, StandardEmojiCatalog.groups.indices)
     func onlyShapesChangeWithAppearance(style: EmojiStyle, group: Int) async throws {
         var geometry = Self.geometry
@@ -204,7 +204,7 @@ struct EmojiGlyphArchiveTests {
         return context.data.map { Data(bytes: $0, count: image.width * image.height * 4) }
     }
 
-    /// 足すのは裏で書くので、引けるようになるまで待つ。
+    /// 追加処理はバックグラウンドで書き込むため、参照できるようになるまで待つ。
     private func waitForGlyph(
         _ text: String, in archive: EmojiGlyphArchive, until condition: (EmojiGlyphArchive.Glyph) -> Bool = { _ in true }
     ) async -> EmojiGlyphArchive.Glyph? {

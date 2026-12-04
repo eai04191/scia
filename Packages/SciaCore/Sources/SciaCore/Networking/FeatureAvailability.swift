@@ -1,51 +1,51 @@
 public import Foundation
 import os
 
-/// なくても使える機能。サーバーによっては実装されていないことがある。
+/// 必須ではないオプショナルな機能。サーバーによっては実装されていないことがある。
 public enum OptionalFeature: String, Sendable, CaseIterable {
     /// 既読位置の読み込みと保存。https://docs.joinmastodon.org/methods/markers/
     case markers
     /// アカウントの設定（投稿の公開範囲の既定値、注意書きを開いておくか）。https://docs.joinmastodon.org/methods/preferences/
     case preferences
-    /// v2の`instance`。サーバーの版、投稿欄の上限、機能の有無、ストリーミングの接続先に使う。https://docs.joinmastodon.org/methods/instance/#v2
+    /// v2の`instance`。サーバーのバージョン、投稿欄の上限、機能の有無、ストリーミングの接続先に使う。https://docs.joinmastodon.org/methods/instance/#v2
     case instanceV2
-    /// 複数の投稿をまとめて読む。Mastodon 4.3から。カードが付く前に受け取った投稿のカードを取り直すのに使う。
+    /// 複数の投稿をまとめて取得する。Mastodon 4.3から。リンクカードが付く前に受信した投稿のカードを再取得するのに使う。
     /// https://docs.joinmastodon.org/methods/statuses/#index
     case multipleStatuses
-    /// 複数のアカウントをまとめて読む。Mastodon 4.3から。メニューと投稿欄の補完に、メンションされたユーザーのアバターを出すのに使う。
+    /// 複数のアカウントをまとめて取得する。Mastodon 4.3から。メニューと投稿欄の補完で、メンションされたユーザーのアバターを表示するのに使う。
     /// https://docs.joinmastodon.org/methods/accounts/#index
     case multipleAccounts
-    /// 通知をサーバーがまとめた形で読む（v2）。Mastodon 4.3から。使えなければ、v1でまとめずに読む。
+    /// サーバー側でグループ化された通知を取得する（v2）。Mastodon 4.3から。使えなければv1で個別に取得する。
     /// https://docs.joinmastodon.org/methods/grouped_notifications/
     case groupedNotifications
-    /// 通知のフィルタリングの設定と保留中の通知。Mastodon 4.3から。使えなければ、保留中の通知の入口を出さない。
+    /// 通知フィルタリングの設定と保留中の通知。Mastodon 4.3から。使えなければ保留中の通知への導線を表示しない。
     /// https://docs.joinmastodon.org/methods/notifications/#get-policy
     case notificationFilter
 }
 
-/// 使えないと分かった機能を、そのセッションの間だけ止める。セッションの中で共有する。
+/// 非対応と判明した機能をそのセッション中だけ無効化する。セッション内で共有する。
 ///
-/// サーバーが更新されて使えるようになることがあるため、サーバーごとには記録せず、次のセッション（次の起動）でもう一度試す。
-/// 止めたら、以後は送らずに`FeatureUnavailable`で失敗させ、使えないサーバーに同じリクエストを送り続けない。
+/// サーバーのアップデートで対応することがあるため、サーバー単位では永続化せず、次のセッション（次回起動時）に再試行する。
+/// 無効化したら以後はリクエストを送らず`FeatureUnavailable`で失敗させ、非対応サーバーへ同じリクエストを送り続けない。
 public actor FeatureAvailability {
     public struct Disabled: Sendable, Equatable {
         public let feature: OptionalFeature
-        /// 使えないと判断した応答のステータスコード。
+        /// 非対応と判断したレスポンスのステータスコード。
         public let statusCode: Int
         public let date: Date
     }
 
-    /// 止めた機能。止めた順。
+    /// 無効化した機能。無効化した順。
     public private(set) var disabled: [Disabled] = []
     private let logger = SciaLog.logger(category: "network")
     private let now: @Sendable () -> Date
 
-    /// - Parameter now: 止めた日時として残す今の日付。
+    /// - Parameter now: 無効化した日時として記録する現在日時。
     public init(now: @escaping @Sendable () -> Date = SystemTime.now) {
         self.now = now
     }
 
-    /// 機能がないことを表すステータスコード。404は、IDを含まないパスでは機能そのものがないことを表す。
+    /// 機能が非対応であることを示すステータスコード。IDを含まないエンドポイントでの404は機能自体が存在しないことを意味する。
     static func indicatesUnsupported(statusCode: Int) -> Bool {
         [404, 405, 410, 501].contains(statusCode)
     }
@@ -66,7 +66,7 @@ public actor FeatureAvailability {
     }
 }
 
-/// このセッションでは使えないと分かった機能を、使おうとした。
+/// このセッションで非対応と判明した機能を使用しようとしたエラー。
 public struct FeatureUnavailable: Error, Equatable, LocalizedError {
     public let feature: OptionalFeature
 

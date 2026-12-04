@@ -55,7 +55,7 @@ final class ComposeTextMorph {
     /// 動かすかたまり。文字は、描くビューの中の画素の境目に揃えて描かれるので、同じ文字でも、ビューの枠を置く位置の端数が違うと違う画素に描かれる。
     /// 両方の端で本物と同じ画素に描くよう、Aの端に合わせて描く行とBの端に合わせて描く行を重ねて運び、動いている途中で行き先の端の行に入れ替える。
     private final class FlightHolder: UIView {
-        /// 頭の文字のベースラインの位置に置く、大きさのない入れ物。2つの行を一緒に動かす。
+        /// 先頭の文字のベースラインの位置に置く、大きさのない入れ物。2つの行を一緒に動かす。
         let mover = UIView()
         let lineA = TextLineView()
         let lineB = TextLineView()
@@ -349,7 +349,7 @@ final class ComposeTextMorph {
             Self.freezePosition(wipe.window)
         }
         // 動かすかたまりの入れ物は、バーの中身に合わせて伸び縮みさせたまま止めない。止めると、止めたときの大きさのまま残り、
-        // 着いて本物に替えたコマで、文字が1画素ずれた。見える範囲だけを止める。
+        // 着いて本物に替えたフレームで、文字が1ピクセルずれた。見える範囲だけを止める。
         flightStage.freezeWindowPosition()
         fieldStage.freezeWindowPosition()
         Self.freezePosition(fieldStage, includingSubviews: false)
@@ -382,7 +382,7 @@ final class ComposeTextMorph {
         sides.b.conceal(concealed.b)
     }
 
-    /// 入力欄（B）の文字の行が、動き始めに測った行のまま残っているか。測った行は、同じ頭の文字から同じ位置に並び、末尾に打ち足した分だけ長くなっていてよい。
+    /// 入力欄（B）の文字の行が、動き始めに測った行のまま残っているか。測った行は、同じ先頭の文字から同じ位置に並び、末尾に打ち足した分だけ長くなっていてよい。
     /// 打ち足した文字は、測った行の穴の外に並ぶので、すぐ見える。折り返しが変わると、本物の文字が穴の中で動き、かたまりは前の文字のまま残る。
     /// 行の途中に打ったかは、行の範囲では分からないことがある（最後の行の途中に打つと、その行が伸びるだけになる）ので、呼ぶ側で本文と比べる。
     func keepsLines(of field: Side) -> Bool {
@@ -477,10 +477,10 @@ final class ComposeTextMorph {
         return CGPoint(x: tail.originInA.x + follows.originInB.x - follows.originInA.x, y: tail.originInA.y + follows.originInB.y - follows.originInA.y)
     }
 
-    /// かたまりの頭の文字のベースラインが`origin`に来るよう置き、`landingAt`（省略すると`origin`）に置いたときに、本物と同じ画素に描くよう合わせる。
+    /// かたまりの先頭の文字のベースラインが`origin`に来るよう置き、`landingAt`（省略すると`origin`）に置いたときに、本物と同じ画素に描くよう合わせる。
     /// `origin`と`landingAt`は、入れ物の中の位置。動かすかたまりの行は、入れ物（`mover`）の中の`origin`に置き、入れ物がその端に着いた位置を`landingAt`に渡す。
     /// TextKitは、文字を描くビューの中で、画素の境目に揃えて描く（確かめた範囲では、端数を切り捨てた位置に描いた）。本物は画素の境目に置いたビューに描いているので、
-    /// かたまりも枠を画素の境目に置き、本物との端数は`phase`で描く位置をずらして受け持つ。枠を端数の位置に置くと、本物と同じ位置に置いても、着いて本物に替えたコマで文字が1画素ずれた。
+    /// かたまりも枠を画素の境目に置き、本物との端数は`phase`で描く位置をずらして受け持つ。枠を端数の位置に置くと、本物と同じ位置に置いても、着いて本物に替えたフレームで文字が1ピクセルずれた。
     private func align(_ view: TextLineView, at origin: CGPoint, landingAt landing: CGPoint? = nil) {
         let landing = landing ?? origin
         let scale = container.traitCollection.displayScale
@@ -493,7 +493,7 @@ final class ComposeTextMorph {
         Self.place(view, at: origin)
     }
 
-    /// かたまりの頭の文字のベースラインが`origin`に来るよう置く。描く位置のずれ（`phase`）は変えない。
+    /// かたまりの先頭の文字のベースラインが`origin`に来るよう置く。描く位置のずれ（`phase`）は変えない。
     private static func place(_ view: TextLineView, at origin: CGPoint) {
         let baseline = view.baselineOrigin
         view.center = CGPoint(x: origin.x - baseline.x + view.bounds.midX, y: origin.y - baseline.y + view.bounds.midY)
@@ -602,7 +602,7 @@ final class ComposeTextMorph {
 
     /// 動かしている途中のビューの位置と大きさを、そのとき見えている形で止める。`includingSubviews`なら、子のビューとマスクも止める。不透明度の動きは残す。
     /// 大きさは、`bounds`の原点をコピーせずに大きさだけをコピーする。どのビューも原点を動かさないが、大きさが0から伸びる動き（返信の宛先だけを書いた下書きを開くときの、
-    /// その場で出し入れするかたまりの入れ物）を始めた直後に止めると、表示の層の`bounds`の原点がずれた値（欄の高さの分だけ負）で返り、
+    /// その場で出し入れするかたまりの入れ物）を始めた直後に止めると、presentationレイヤーの`bounds`の原点がずれた値（欄の高さの分だけ負）で返り、
     /// コピーすると中のかたまりがその分だけ下に描かれたため。
     static func freezePosition(_ view: UIView, includingSubviews: Bool = true) {
         if let presentation = view.layer.presentation() {

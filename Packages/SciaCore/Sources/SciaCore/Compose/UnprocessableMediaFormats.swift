@@ -1,16 +1,16 @@
 public import Foundation
 public import Observation
 
-/// 対応形式として返しているのに、サーバーが処理できなかった画像の形式を、サーバーとその版ごとに記録する。
+/// 対応形式として返しているのに、サーバーが処理できなかった画像の形式を、サーバーとそのバージョンごとに記録する。
 ///
 /// `supported_mime_types`に載せた形式でも、送ると`POST /api/v2/media`が500を返すサーバーがある。
-/// 一度失敗したら、同じ版の間はその形式を送らず、起動し直しても保存しておく。版が変われば、サーバーが直ったかもしれないので、もう一度試す。
+/// 一度失敗したら、同じバージョンの間はその形式を送らず、起動し直しても保存しておく。バージョンが変われば、サーバーが直ったかもしれないので、もう一度試す。
 @MainActor
 @Observable
 public final class UnprocessableMediaFormats: UserDefaultsWriter {
     public struct Entry: Sendable, Equatable, Codable {
         public let mimeType: String
-        /// 処理できなかったときのサーバーの版。版を読めていなかったときは空。
+        /// 処理できなかったときのサーバーのバージョン。バージョンを取得できていなかったときは空。
         public let serverVersion: String
         public let date: Date
     }
@@ -29,12 +29,12 @@ public final class UnprocessableMediaFormats: UserDefaultsWriter {
         entries = defaults.data(forKey: key).flatMap { try? JSONDecoder().decode([Entry].self, from: $0) } ?? []
     }
 
-    /// 今の版のサーバーに送らない形式。
+    /// 現在のバージョンのサーバーに送らない形式。
     public func mimeTypes(serverVersion: String?) -> Set<String> {
         Set(entries.filter { $0.serverVersion == (serverVersion ?? "") }.map(\.mimeType))
     }
 
-    /// 形式を、今の版のサーバーでは使わないと記録する。前の版で記録していたものは、版を改めて記録し直す。
+    /// 形式を、現在のバージョンのサーバーでは使わないと記録する。前のバージョンで記録していたものは、バージョンを更新して記録し直す。
     public func record(_ mimeType: String, serverVersion: String?, date: Date = SystemTime.now()) {
         let version = serverVersion ?? ""
         guard !entries.contains(where: { $0.mimeType == mimeType && $0.serverVersion == version }) else { return }

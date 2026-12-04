@@ -26,14 +26,14 @@ public enum LinkTitling {
     }
 
     /// 本文の`url`の前にタイトルを入れるもの。`url`が本文になければnil。
-    /// URLが行の頭にあれば、タイトルを1行にして改行で区切り、文の途中なら空白で区切る。
+    /// URLが行の先頭にあれば、タイトルを1行にして改行で区切り、文の途中なら空白で区切る。
     /// - Parameters:
     ///   - title: `normalizedTitle`で整えたタイトル。
     ///   - location: 選択したURLの、選択した時点の位置。読んでいる間に前で打たれてずれても、いちばん近いものを置き換える。nilなら最初のもの。
     public static func replacement(of url: String, title: String, in text: String, nearestTo location: Int? = nil) -> LinkTitleReplacement? {
         guard let occurrence = occurrence(of: url, nearestTo: location, in: text) else { return nil }
         let before = text[..<String.Index(utf16Offset: occurrence.range.lowerBound, in: text)]
-        // 行の頭は、本文の先頭か改行の直後で、URLの前にその行の空白しかないところ。
+        // 行の先頭は、本文の先頭か改行の直後で、URLの前にその行の空白しかないところ。
         if before.reversed().prefix(while: { !$0.isNewline }).allSatisfy(\.isWhitespace) {
             return LinkTitleReplacement(range: occurrence.range, leading: "", title: title, separator: "\n", url: url)
         }
@@ -42,7 +42,7 @@ public enum LinkTitling {
         return LinkTitleReplacement(range: occurrence.range, leading: followsSpace ? "" : " ", title: title, separator: " ", url: url)
     }
 
-    /// 本文に入れるタイトル。改行を含む空白の続きを1つの空白にし、前後の空白を除く。何も残らなければnil。
+    /// 本文に入れるタイトル。改行を含む連続した空白を1つの空白にし、前後の空白を除く。何も残らなければnil。
     public static func normalizedTitle(_ title: String?) -> String? {
         let words = (title ?? "").split(whereSeparator: \.isWhitespace)
         return words.isEmpty ? nil : words.joined(separator: " ")

@@ -257,7 +257,7 @@ struct LayoutValueInheritanceTests {
         try check(QuoteLayoutPart.self, part: try #require(QuoteLayout.standard.parts.first))
     }
 
-    /// 部品の行の点と長押しは、その部品の値をまとめて扱う。コンテナの行の点は、IDで指す。
+    /// パーツの行のインジケーターと長押しメニューは、そのパーツの値をまとめて扱う。コンテナの行のインジケーターは、IDで参照する。
     @Test func modificationsGroupValuesByPartAndContainer() throws {
         let family = try family("group")
         try setPadding(PostLayout.Padding(top: 2, bottom: 3), of: .avatar, in: family.child)
@@ -292,7 +292,7 @@ struct LayoutValueInheritanceTests {
         #expect(refreshed.tree.layout == fresh.layout)
     }
 
-    /// 編集画面の外で値だけが変わったら、子の番号を保って再読み込みする。ツリーの形が変わったら作り直す。
+    /// 編集画面の外で値だけが変わったら、子のIDを保って再読み込みする。ツリーの形が変わったら作り直す。
     @Test func refreshingKeepsIDsWhenTheShapeIsTheSame() throws {
         let family = try family("refresh")
         let wrapped = try #require(family.child.layoutTree(PostLayoutPart.self).wrapping(.part(.body), in: .horizontal))

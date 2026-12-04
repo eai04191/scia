@@ -1,6 +1,6 @@
 import Foundation
 
-/// sRGBの値で表した色。各成分は、ガンマで符号化された0...1の値。広い色域の色は、0...1の外に出ることがある。
+/// sRGBの値で表した色。各成分はガンマエンコードされた0...1の値（広色域の色は0...1の範囲外になることがある）。
 public struct SRGBColor: Equatable, Sendable {
     public var red: Double
     public var green: Double
@@ -13,11 +13,11 @@ public struct SRGBColor: Equatable, Sendable {
     }
 }
 
-/// 2つの色を混ぜる空間。sRGBの値のまま混ぜると、途中の色が暗くくすむため、どちらかに直してから混ぜる。
+/// 2色を補間（混色）する色空間。sRGBのまま補間すると中間色が暗くくすむため、いずれかの色空間に変換してから補間する。
 public enum ColorMixSpace: Sendable {
-    /// 光の強さに比例する値（ガンマを外した値）で混ぜる。光を重ねたときの色になる。
+    /// 光の強さに比例するリニア値（ガンマを解除した値）で補間する。光を重ね合わせたような色になる。
     case linear
-    /// 知覚上の明るさと色みが均等に変わるOKLabで混ぜる。
+    /// 知覚上の明るさと色相が均等に変化するOKLab空間で補間する。
     case oklab
 }
 
@@ -38,7 +38,7 @@ extension SRGBColor {
         a + (b - a) * t
     }
 
-    /// ガンマを外した値。広い色域の負の値も、符号を保って変換する。
+    /// ガンマを解除したリニア値。広色域の負の値も符号を保って変換する。
     var linear: SIMD3<Double> {
         SIMD3(Self.decode(red), Self.decode(green), Self.decode(blue))
     }
@@ -55,7 +55,7 @@ extension SRGBColor {
         self.init(linear: Self.linear(oklab: lab))
     }
 
-    /// ガンマを外したsRGBの成分を、OKLabにする。変換の係数は、OKLabの定義（https://bottosson.github.io/posts/oklab/ ）による。
+    /// リニアsRGBの成分をOKLabに変換する。変換係数はOKLabの定義（https://bottosson.github.io/posts/oklab/ ）に基づく。
     static func oklab(linear rgb: SIMD3<Double>) -> SIMD3<Double> {
         let l = 0.4122214708 * rgb.x + 0.5363325363 * rgb.y + 0.0514459929 * rgb.z
         let m = 0.2119034982 * rgb.x + 0.6806995451 * rgb.y + 0.1073969566 * rgb.z
@@ -68,7 +68,7 @@ extension SRGBColor {
         )
     }
 
-    /// OKLabを、ガンマを外したsRGBの成分にする。sRGBの外の色は、0〜1の外に出る。
+    /// OKLabをリニアsRGBの成分に変換する。sRGB色域外の色は0〜1の範囲外に出る。
     static func linear(oklab lab: SIMD3<Double>) -> SIMD3<Double> {
         let l3 = lab.x + 0.3963377774 * lab.y + 0.2158037573 * lab.z
         let m3 = lab.x - 0.1055613458 * lab.y - 0.0638541728 * lab.z
@@ -81,14 +81,14 @@ extension SRGBColor {
         )
     }
 
-    /// sRGBのガンマを外す。Display P3も同じ曲線を使う。
+    /// sRGBのガンマを解除（デコード）する。Display P3も同じ伝達曲線を使う。
     static func decode(_ value: Double) -> Double {
         let magnitude = abs(value)
         let decoded = magnitude <= 0.04045 ? magnitude / 12.92 : pow((magnitude + 0.055) / 1.055, 2.4)
         return value < 0 ? -decoded : decoded
     }
 
-    /// sRGBのガンマを掛ける。Display P3も同じ曲線を使う。
+    /// sRGBのガンマを適用（エンコード）する。Display P3も同じ伝達曲線を使う。
     static func encode(_ value: Double) -> Double {
         let magnitude = abs(value)
         let encoded = magnitude <= 0.0031308 ? magnitude * 12.92 : 1.055 * pow(magnitude, 1 / 2.4) - 0.055
@@ -96,8 +96,8 @@ extension SRGBColor {
     }
 }
 
-/// 白より明るい色を、0...1のsRGBの色と、それを何倍の明るさにするか（光の強さに比例する倍率）で表したもの。
-/// HDRの色を作るAPIは、この形で受け取る。
+/// 白より明るい色を、0...1のsRGB値と輝度倍率（光の強さに比例する倍率）で表した構造体。
+/// HDRカラーを生成するAPIは、この形式で値を受け取る。
 public struct ExposedColor: Equatable, Sendable {
     public var color: SRGBColor
     /// 1以上。1ならSDRの色。
@@ -114,10 +114,10 @@ extension SRGBColor {
     }
 }
 
-/// お気に入りとブーストの光の、左から右への色と不透明度。両方光っていれば、左半分がブースト、右半分がお気に入りで、真ん中の混ぜる幅の中で入れ替わる。
+/// お気に入りとブーストの発光エフェクトにおける、左から右への色と不透明度。両方点灯していれば左半分がブースト、右半分がお気に入りとなり、中央のブレンド幅の中で滑らかに切り替わる。
 ///
-/// 2色を別々に薄くして重ねると、真ん中で覆う割合が足りずに暗くなり、上に重ねた色が勝つ。
-/// 1本のグラデーションで、位置ごとに2色の重みから不透明度と色を決める。重みの和は1を超えず、両方光っていれば真ん中も同じ不透明度になる。
+/// 2色を別々のレイヤーで半透明にして重ねると、中央で合成結果が暗くなったり上側の色が強く出たりする。
+/// 1本のグラデーションとして位置ごとに2色の重みから不透明度と色を算出することで、重みの和が1を超えず、両方点灯時は中央も同じ不透明度になる。
 public struct ReactionGlowGradient: Equatable, Sendable {
     public struct Stop: Equatable, Sendable {
         /// 左の端が0、右の端が1。
@@ -138,11 +138,11 @@ public struct ReactionGlowGradient: Equatable, Sendable {
     public var fillsWidthWhenAlone: Bool
 
     /// - Parameters:
-    ///   - boostLevel: ブーストの光の明るさ。点けたり消したりする途中は、0と1のあいだ。
-    ///   - favouriteLevel: お気に入りの光の明るさ。
-    ///   - blendFraction: 真ん中で混ぜる幅の、全体の幅に対する割合。0でくっきり分ける。
-    ///   - fillsWidthWhenAlone: 片方だけのときは、その色で全幅を光らせる。オフなら、片方だけでもその半分だけを光らせる。
-    ///     半分だけ光った帯は、半分まで進んだ進み具合のバーのように見え、足りない印象になるため。
+    ///   - boostLevel: ブースト側の発光の強さ。点灯・消灯アニメーションの途中は0と1の間の値になる。
+    ///   - favouriteLevel: お気に入り側の発光の強さ。
+    ///   - blendFraction: 中央のブレンド幅が全体幅に占める割合。0で境界をくっきり分ける。
+    ///   - fillsWidthWhenAlone: 片方のみ点灯しているときは、その色で全幅を発光させる。falseなら、片方のみでも半分の幅だけ発光させる。
+    ///     半分だけ光ったバーは途中まで進んだプログレスバーのように見え、欠けている印象を与えるため。
     public init(
         boost: SRGBColor,
         favourite: SRGBColor,
@@ -172,20 +172,20 @@ public struct ReactionGlowGradient: Equatable, Sendable {
         return sample(at: location, progress: t)
     }
 
-    /// - Parameter t: 混ぜる幅の中の進み具合。左の端の側が0。
+    /// - Parameter t: ブレンド幅内の進捗（0.0〜1.0）。左端側が0。
     private func sample(at location: Double, progress t: Double) -> Stop {
-        // 入れ替わりの両端で傾きが急に変わると、そこに筋が見えるため、なめらかに入れ替える。
+        // 切り替わりの両端で勾配が急に変化すると境界に筋が見えるため、smoothstepで滑らかに補間する。
         let share = t * t * (3 - 2 * t)
-        // 全幅に広げるときは、もう片方が光っている分だけ、自分の側でない半分を譲る。もう片方が消えていれば全幅を受け持つ。
+        // 全幅に広げる場合は、もう片方が点灯している割合に応じて反対側の領域を譲る。もう片方が消灯していれば全幅を担当する。
         let boostWeight = fillsWidthWhenAlone ? boostLevel * (1 - share * favouriteLevel) : boostLevel * (1 - share)
         let favouriteWeight = fillsWidthWhenAlone ? favouriteLevel * (1 - (1 - share) * boostLevel) : favouriteLevel * share
         let alpha = boostWeight + favouriteWeight
-        // 消えている側の色は描かれないが、隣の区切りとのあいだで混ざらないよう、光っている側の色にしておく。
+        // 消灯側の色は描画されないが、隣接ストップとの補間で色が混ざらないよう、点灯側の色を設定しておく。
         let fraction = alpha > 0 ? favouriteWeight / alpha : (favouriteLevel > boostLevel ? 1 : 0)
         return Stop(location: location, color: boost.mixed(with: favourite, fraction: fraction, in: space), alpha: alpha, favouriteShare: fraction)
     }
 
-    /// 描く側に渡す区切り。描く側は区切りのあいだをsRGBの値のまま直線でつなぐため、混ぜる幅を`steps`に細かく区切って、混ぜる空間の色に寄せる。
+    /// 描画側へ渡すグラデーションストップ列。描画側はストップ間をsRGBのまま線形補間するため、ブレンド幅を`steps`分割して指定色空間の補間結果に近づける。
     public func stops(steps: Int = 16) -> [Stop] {
         let start = 0.5 - blendFraction / 2
         let count = max(steps, 1)

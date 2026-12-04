@@ -4,11 +4,11 @@
 public struct Notice: Sendable {
     /// アプリ内通知の種類。先頭のアイコンと、ボタン類を隠したときに一緒に隠すかを決める。
     public enum Kind: Equatable, Sendable {
-        /// 処理の途中。済めば消えるため、ボタン類を隠しても隠さない。
+        /// 処理中。完了すれば消えるため、ボタン類を隠しても隠さない。
         case progress
-        /// 済んだこと。
+        /// 完了したこと。
         case success
-        /// 失敗。出たままのものは使う人が対処するまで残るため、ボタン類と一緒に隠す。
+        /// 失敗。出たままのものはユーザーが対処するまで残るため、ボタン類と一緒に隠す。
         case failure
         /// 成功でも失敗でもない、起きたことのチップ。ビューアを閉じたので共有を止めたなど。アイコンを付けない。
         case info
@@ -25,16 +25,16 @@ public struct Notice: Sendable {
         case immediate(hint: String, handler: @MainActor () -> Void)
     }
 
-    /// 同じチップかを見分ける。文言や進み具合が変わっても同じ値にする。
+    /// 同じチップかを見分ける。文言や進捗が変わっても同じ値にする。
     public var id: String
     public var kind: Kind
     public var title: String
-    /// 文言のあとに添える、数字の幅をそろえて描く値（進み具合など）。変わっても読み上げ直さない。
+    /// 文言のあとに添える、数字の幅をそろえて描く値（進捗など）。変わっても読み上げ直さない。
     public var value: String?
     /// 同時に出たままになっている、ほかのチップの数。1以上なら、場所を取らないよう「+n件」と添える。VoiceOverでは「ほかにn件」と読む。
     public var additionalCount = 0
     public var action: Action = .none
-    /// `value`が進み具合か。進み具合が変わっただけなら、上へスワイプしてしまったチップをまた出さない。件数や縮めた大きさなど、ほかの値は中身として扱う。
+    /// `value`が進捗か。進捗が変わっただけなら、上へスワイプしてしまったチップをまた出さない。件数や縮小後のサイズなど、ほかの値は中身として扱う。
     public var valueIsProgress = false
 
     public init(id: String, kind: Kind, title: String, value: String? = nil, additionalCount: Int = 0, action: Action = .none, valueIsProgress: Bool = false) {

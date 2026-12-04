@@ -39,7 +39,7 @@ struct ProfileEditRevealTests {
         return (controller, window)
     }
 
-    /// ウィンドウを隠し、編集の画面を外す。外さないと、隠したウィンドウに編集の画面が残り、あとのテストのウィンドウの扱い（ステータスバーの通知、チップの位置）を変えるため。
+    /// ウィンドウを隠し、編集画面を外す。外さないと、隠したウィンドウに編集画面が残り、あとのテストのウィンドウの扱い（ステータスバーの通知、チップの位置）を変えてしまうため。
     private func close(_ window: UIWindow) {
         window.isHidden = true
         window.rootViewController = nil
@@ -49,7 +49,7 @@ struct ProfileEditRevealTests {
         try #require(controller.view.subviews.compactMap { $0 as? UITableView }.first)
     }
 
-    /// 出している画像の欄のアバターが、読み込んだ画像になっている。人のアイコンのままならfalse。
+    /// 表示しているアバター欄が読み込んだ画像になっているかを返す。デフォルトの人物アイコンのままならfalse。
     private func showsAvatarImage(in table: UITableView) -> Bool {
         table.layoutIfNeeded()
         return table.descendants(of: UIImageView.self).contains { $0.contentMode == .scaleAspectFill && $0.image != nil && $0.bounds.width == 80 }
@@ -63,7 +63,7 @@ struct ProfileEditRevealTests {
     }
 
     /// アバターを読み終えるまでは、入力欄を出さずに読み込み中の表示を続ける。読み終えたら、アバターの画像が入った状態で出す。
-    /// 出したあとに、人のアイコンからアバターへ1コマで替わらないようにするため。
+    /// 出したあとに、人物アイコンからアバターへ1フレームで替わらないようにするため。
     @Test func waitsForAvatarBeforeShowingFields() async throws {
         let gate = Gate()
         let data = try png()
@@ -83,7 +83,7 @@ struct ProfileEditRevealTests {
     }
 
     /// 上限を過ぎてアバターが届いたらクロスフェードで入れ、すぐあとにヘッダー画像が届いても、アバターのクロスフェードをかけ直さない。
-    /// かけ直すと、進んでいる途中のクロスフェードが新しい画像同士の遷移に置き換わり、アバターが1コマで替わって見えるため。
+    /// かけ直すと、進んでいる途中のクロスフェードが新しい画像同士の遷移に置き換わり、アバターが1フレームで替わって見えるため。
     @Test func headerArrivalKeepsAvatarCrossfade() async throws {
         let avatarGate = Gate()
         let headerGate = Gate()
@@ -99,13 +99,13 @@ struct ProfileEditRevealTests {
         try await waitUntil { !table.isHidden }
         table.layoutIfNeeded()
         let avatarView = try #require(table.descendants(of: UIImageView.self).first { $0.bounds.width == 80 })
-        // アバターのクロスフェードが、ヘッダー画像が届くまでの間に実際の時間で終わらないよう、アバターの層の時間を止める。
+        // アバターのクロスフェードが、ヘッダー画像が届くまでの間に実際の時間で終わらないよう、アバターのレイヤーの時間を止める。
         _ = LayerClock(freezing: avatarView.layer)
 
         avatarGate.open()
         try await waitUntil { avatarView.layer.animation(forKey: kCATransition) != nil }
         let avatarFade = avatarView.layer.animation(forKey: kCATransition)
-        // ヘッダー画像の枠は、角を16ptで丸めた、表の幅いっぱいの画像のビュー。
+        // ヘッダー画像の領域は、角を16ptで丸めた、テーブル幅いっぱいの画像ビュー。
         let headerView = try #require(table.descendants(of: UIImageView.self).first { $0.layer.cornerRadius == 16 })
         #expect(headerView.image == nil)
         headerGate.open()
@@ -114,7 +114,7 @@ struct ProfileEditRevealTests {
         #expect(avatarView.layer.animation(forKey: kCATransition) === avatarFade, "ヘッダー画像が届いたときに、アバターのクロスフェードをかけ直しました")
     }
 
-    /// キーボードがないとき、表は下のセーフエリアの手前で切れず、画面の下端まで届く。
+    /// キーボードがないとき、テーブルは下のセーフエリアの手前で切れず、画面の下端まで届く。
     @Test func tableReachesBottomWithoutKeyboard() throws {
         let images = MediaImageStore<UIImage>(files: .temporary()) { _, _ in throw URLError(.timedOut) }
         let (controller, window) = try makeController(images: images)

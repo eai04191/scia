@@ -1,20 +1,20 @@
 import SciaCore
 import UIKit
 
-/// チップの中身を決めるときに渡す、前に出ている画面の様子。文言は出す側が、この様子を受け取って決める。決まりはdocs/notices.mdの「置き場所」にある。
+/// チップの表示内容を決める際に渡す、前面の画面の状態。文言は通知を出す側がこの状態を受け取って決める。仕様はdocs/notices.mdの「置き場所」にある。
 struct NoticeContext {
-    /// ビューアで見ているもの。ビューアでなければnil。
+    /// ビューアで表示中の情報。ビューアでなければnil。
     struct Viewer: Equatable {
-        /// いま見ている添付ファイルの、共有や保存で落とすURL。落とせるものがなければnil。
+        /// 現在表示している添付ファイルの、共有や保存でダウンロードするURL。対象がなければnil。
         var currentURL: URL?
     }
 
     var viewer: Viewer?
-    /// チップを出したウインドウ。
+    /// チップを表示したウィンドウ。
     weak var window: UIWindow?
 
-    /// チップを選択して出すアラートや「操作の状況」の画面を、この上に出す。選択した時点のウインドウのいちばん手前の画面。
-    /// チップを出した時点の画面で決めると、その画面（止めるかの確認など）が閉じたあとに選択しても、何も出せないため。
+    /// チップを選択したときに出すアラートや「操作の状況」画面の表示元。選択時点のウィンドウで最前面にあるビューコントローラー。
+    /// チップ表示時点のビューコントローラーを保持すると、その画面（停止確認など）が閉じた後に選択しても表示できなくなるため。
     @MainActor var presenter: UIViewController? {
         window?.rootViewController?.frontmostPresented
     }
@@ -22,46 +22,46 @@ struct NoticeContext {
     static let list = NoticeContext(viewer: nil)
 }
 
-/// 前に出ている画面が、チップの列に伝えること。
+/// 前面の画面がチップの列（`NoticeOverlay`）へ伝える配置情報。
 struct NoticePlacement {
-    /// 列の上端。ウインドウの座標。
+    /// 列の上端位置（ウィンドウ座標）。
     var top: CGFloat
     var viewer: NoticeContext.Viewer?
-    /// その画面の中だけで意味のある、出たままのアプリ内通知。画面を閉じると、画面と一緒に薄くなって消える。
+    /// その画面の中だけで意味のある常駐のアプリ内通知。画面を閉じると、画面と一緒にフェードアウトして消える。
     var screenNotice: Notice?
-    /// 画面だけのチップの不透明度。スワイプして閉じる途中は、背景に合わせて薄くする。
+    /// 画面固有チップの不透明度。スワイプで閉じる途中は背景に合わせて下げる。
     var screenAlpha: CGFloat = 1
-    /// ボタン類を隠している。使う人が対処するまで残るもの（出たままの失敗、ログインし直し）を、場所を空けたまま薄くする。
+    /// ボタン類を非表示にしているかどうか。ユーザーが対処するまで残る通知（失敗通知、再ログインバナー）は、レイアウト上の場所を空けたまま非表示にする。
     var hidesChrome = false
 }
 
-/// チップの列の置き場所を、自分で決める画面。決めない画面は、上のセーフエリアのすぐ下に置く。
+/// チップの列の配置位置を自身で決定する画面。準拠しない画面では上部セーフエリアのすぐ下に配置する。
 ///
-/// 入れ物（ナビゲーション、タブ）は問い合わせを前に出ている子へ渡す。状態バーのスタイルを子に決めさせる`childForStatusBarStyle`と同じ形。
+/// コンテナ（ナビゲーションやタブ）は問い合わせを最前面の子画面へ委譲する。ステータスバーのスタイルを子に決めさせる`childForStatusBarStyle`と同じ設計。
 @MainActor
 protocol NoticeScreen: UIViewController {
-    /// - Parameter below: この画面の下にある画面が置く、列の上端（ウインドウの座標）。重ねて出す画面（ビューア）が、開く途中と閉じる途中の位置を決めるのに使う。
+    /// - Parameter below: 背後の画面が指定する列の上端（ウィンドウ座標）。モーダル表示する画面（ビューア）が開閉途中の位置を計算するのに使う。
     func noticePlacement(below: CGFloat) -> NoticePlacement
 }
 
-/// 重ねて出した画面（SwiftUIのシートなど）の中に置かれて、チップの列の置き場所を決める画面。
-/// 重ねて出した画面そのものが`NoticeScreen`でないとき、その中で見えているこの画面に置き場所を聞く。
+/// モーダル表示された画面（SwiftUIのシートなど）の内部に配置され、チップの列の位置を決める画面。
+/// モーダル画面自体が`NoticeScreen`に準拠していない場合、内部で表示されているこのプロトコル準拠画面に配置位置を問い合わせる。
 @MainActor
 protocol EmbeddedNoticeScreen: NoticeScreen {}
 
-/// アプリ全体のアプリ内通知。セッションごとに1つ持ち、ウインドウごとのチップの列（`NoticeOverlay`）に配る。
+/// アプリ全体のアプリ内通知を管理するクラス。セッションごとに1つ持ち、ウィンドウごとのチップの列（`NoticeOverlay`）へ配信する。
 ///
-/// 中身は「前の画面の様子を受け取ってチップの中身を返す関数」で受け取る。数秒で消えるものは出す時点で列ごとに一度だけ呼んで固定し、
-/// 出たままのものは様子が変わるたびに呼び直す。Macではウインドウごとに列があり、アプリ全体のものは全部のウインドウに出す。
+/// 表示内容は「前面の画面状態を受け取って`Notice`を返すクロージャー」で受け取る。数秒で消える一時的な通知は表示時点で列ごとに一度だけ評価して固定し、
+/// 常駐する通知は画面状態が変わるたびに再評価する。Macではウィンドウごとに列があり、アプリ全体の通知はすべてのウィンドウに表示する。
 @MainActor
 final class NoticeCenter {
     typealias Content = @MainActor (NoticeContext) -> Notice?
 
-    /// ログインし直しの段。トークンが無効だと分かったときだけ出す。
+    /// 再ログインバナーの状態。トークンが無効と判明したときだけ表示する。
     struct Reauthentication {
-        /// 使っているアカウント。複数のアカウントを使えるため、どのアカウントかを添える。
+        /// 対象のアカウント。複数アカウント対応のため、どのアカウントかを添える。
         var handle: String
-        /// ログインし直しを始めてから認可画面が出るまで。
+        /// 再ログインを開始してから認可画面が表示されるまでの状態。
         var isInProgress = false
         var action: @MainActor () -> Void
     }
@@ -73,35 +73,35 @@ final class NoticeCenter {
             }
         }
     }
-    /// 「操作の状況」の画面を、渡した画面の上に開く。出たままのアプリ内通知が2件以上のときに、チップから開く。nilなら開けない。
+    /// 「操作の状況」画面を、指定したビューコントローラーの上に開く。常駐のアプリ内通知が2件以上のときにチップから開く。nilなら開けない。
     var showOperationStatus: (@MainActor (UIViewController) -> Void)?
-    /// 隔離した投稿について、開発者に送る内容の画面を開く。ウィンドウごとに、その行のセッションで開くため、ここに持つ。
+    /// 隔離した投稿について、開発者に送信する内容の画面を開く。ウィンドウごとに、その行のセッションで開くため、ここに保持する。
     var openCrashReport: (@MainActor (Status.ID) -> Void)?
-    /// 隠した投稿のページ。報告の内容を読み込めなかったときも、ブラウザで開けるように保持する。IDはサーバーごとなので、セッションごとに持つ。
+    /// 隠した投稿のページ。報告の内容を読み込めなかったときも、ブラウザで開けるように保持する。IDはサーバーごとなので、セッションごとに保持する。
     var quarantinedPageURLs: [Status.ID: URL] = [:]
     private var persistent: [PersistentNotices.Slot: Content] = [:]
     private let overlays = NSHashTable<NoticeOverlay>.weakObjects()
 
-    /// 出たままのアプリ内通知を出すか、中身の決め方を替える。nilなら消す。
+    /// 常駐のアプリ内通知を表示するか、その内容生成クロージャーを更新する。nilを渡すと非表示にする。
     func setPersistent(_ content: Content?, in slot: PersistentNotices.Slot) {
         persistent[slot] = content
         persistentDidChange()
     }
 
-    /// 出たままのアプリ内通知の元が変わった。列ごとに中身を決め直す。
+    /// 常駐のアプリ内通知のソースが更新されたときに呼ぶ。列ごとに表示内容を再評価する。
     func persistentDidChange() {
         for overlay in overlays.allObjects {
             overlay.contentDidChange()
         }
     }
 
-    /// 前の画面の様子が`context`のときの、`slot`の出たままのアプリ内通知。
+    /// 画面状態が`context`のときの、`slot`に対応する常駐のアプリ内通知を返す。
     func persistentNotice(in slot: PersistentNotices.Slot, context: NoticeContext) -> Notice? {
         persistent[slot]?(context)
     }
 
-    /// 数秒で消えるチップを、全部の列に出す。
-    /// - Parameter slot: このアプリ内通知で`slot`の出たままのチップが消えるなら、その場所で入れ替える（ダウンロード中から保存しましたへ）。
+    /// 数秒で消える一時的なチップをすべての列に表示する。
+    /// - Parameter slot: この通知によって`slot`の常駐チップが消える場合、同じ位置で置き換える（例: 「ダウンロード中」から「保存しました」への遷移）。
     func showTransient(duration: TimeInterval, replacing slot: PersistentNotices.Slot? = nil, _ content: @escaping @MainActor (NoticeContext) -> Notice) {
         for overlay in overlays.allObjects {
             overlay.showTransient(content, duration: duration, replacing: slot)
@@ -112,7 +112,7 @@ final class NoticeCenter {
         showTransient(duration: duration) { _ in notice }
     }
 
-    /// アラートを出す先。手前のウインドウの、いちばん手前の画面。
+    /// アラートの表示先となる、最前面ウィンドウの最前面のビューコントローラー。
     var presenter: UIViewController? {
         let all = overlays.allObjects
         let overlay = all.first { $0.window?.isKeyWindow == true } ?? all.first

@@ -4,11 +4,11 @@ public import Foundation
 public struct CustomEmoji: Codable, Hashable, Sendable {
     public let shortcode: String
     public let url: URL
-    /// アニメーションしない版。
+    /// 静止画バージョン。
     public let staticUrl: URL
-    /// 絵文字を持つサーバー。nilならログインしているサーバー。APIは返さないので、投稿やアカウントを読むときに、書いた人のサーバーを付ける。
-    /// Mastodonは、本文や表示名の絵文字を、書いた人のサーバーの絵文字から付けるため（docs/animated-custom-emoji.mdの「絵文字ごとの描き方」）。
-    /// 投稿やアカウントは、読むたびに付け直す。保存した絵文字（補完で選んだ人の表示名など）は、保存したサーバーを読み戻す。
+    /// 絵文字をホストするサーバー。nilならログイン中のサーバー。APIは返さないため、投稿やアカウントのデコード時に投稿者側のサーバーを設定する。
+    /// Mastodonは本文や表示名の絵文字を投稿者のサーバーの絵文字から割り当てるため（docs/animated-custom-emoji.mdの「絵文字ごとの描き方」）。
+    /// 投稿やアカウントはデコードのたびに付け直す。保存済みの絵文字（補完候補で選んだ人の表示名など）は、保存時のサーバー情報をそのまま復元する。
     public internal(set) var domain: String?
 
     public init(shortcode: String, url: URL, staticUrl: URL, domain: String? = nil) {
@@ -18,7 +18,7 @@ public struct CustomEmoji: Codable, Hashable, Sendable {
         self.domain = domain
     }
 
-    /// 画像のURLは、読み込む画像として受け付けるスキームでなければ、絵文字ごと読めないものとする。
+    /// 画像のURLが読み込み可能なスキームでない場合は、絵文字自体のデコードを失敗させる。
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         shortcode = try container.decode(String.self, forKey: .shortcode)
@@ -27,9 +27,9 @@ public struct CustomEmoji: Codable, Hashable, Sendable {
         domain = container.decodeLossyIfPresent(String.self, forKey: .domain)
     }
 
-    /// 絵文字の画像を、メディアのメニューとビューアで扱う添付ファイルとして表す。
-    /// 元の画像はアニメーションすることがあるため、共有と保存ではそのまま渡し、アニメーションしない版を届くまでの下地にする。
-    /// IDは添付ファイルのIDと混ざらないよう、画像のURLから作る。サーバーごとに同じショートコードで別の絵文字がありうるため、ショートコードでは作らない。
+    /// 絵文字の画像を、メディアメニューとビューアで扱う添付ファイルとして表す。
+    /// 元画像はアニメーションすることがあるため、共有・保存用の`url`にはそのまま渡し、静止画バージョンをプレースホルダー用の`previewUrl`にする。
+    /// IDは添付ファイルのIDと混ざらないよう画像URLから作る。サーバーごとに同じショートコードで別の絵文字がありうるため、ショートコードは使わない。
     public var attachment: MediaAttachment {
         MediaAttachment(id: "emoji:\(url.absoluteString)", type: .image, url: url, previewUrl: staticUrl)
     }
@@ -47,7 +47,7 @@ extension [CustomEmoji] {
 }
 
 extension Account {
-    /// この人が書いた本文や表示名の絵文字を持つサーバー。ログインしているサーバーの人ならnil。
+    /// このアカウントが使う本文や表示名の絵文字が属するサーバー。ログイン中のサーバーのアカウントならnil。
     var emojiDomain: String? { Self.emojiDomain(ofAcct: acct) }
 
     static func emojiDomain(ofAcct acct: String) -> String? {
@@ -57,8 +57,8 @@ extension Account {
 }
 
 extension Status {
-    /// 投稿の行に描くカスタム絵文字。本文、注意書き、投票の選択肢の絵文字に、投稿した人の表示名の絵文字を続ける。
-    /// ブーストなら元の投稿のものに、ブーストした人の表示名の絵文字を続ける。同じ画像の絵文字は、先に出るほうで1度だけ数える。
+    /// 投稿の行に表示するカスタム絵文字。本文、注意書き、投票の選択肢、投稿者の表示名に含まれる絵文字を順に並べる。
+    /// ブーストなら元の投稿の絵文字に、ブーストした人の表示名の絵文字を続ける。同じURLの絵文字は先に出るほうで1度だけ数える。
     public var emojisInRow: [CustomEmoji] {
         var seen: Set<URL> = []
         let booster = reblog == nil ? [] : account.displayNameEmojis
@@ -67,7 +67,7 @@ extension Status {
 }
 
 extension Account {
-    /// 表示名に描くカスタム絵文字を、出てくる順に並べる。`emojis`は自己紹介や補足情報の絵文字も含むため、表示名で使っているものに絞る。
+    /// 表示名に含まれるカスタム絵文字を出現順に並べる。`emojis`は自己紹介や補足情報の絵文字も含むため、表示名で使っているものに絞る。
     public var displayNameEmojis: [CustomEmoji] {
         RichText.plain(displayNameOrUsername, emojis: emojis).blocks.flatMap(\.inlines).compactMap { inline in
             if case .emoji(let emoji) = inline { emoji } else { nil }
@@ -76,7 +76,7 @@ extension Account {
 }
 
 extension MastodonNotification {
-    /// 通知の行に描くカスタム絵文字。対象の投稿の絵文字に、通知した人の表示名の絵文字を続ける。同じ画像の絵文字は、先に出るほうで1度だけ数える。
+    /// 通知の行に表示するカスタム絵文字。対象の投稿の絵文字に、通知した人の表示名の絵文字を続ける。同じURLの絵文字は先に出るほうで1度だけ数える。
     public var emojisInRow: [CustomEmoji] {
         var seen: Set<URL> = []
         return ((status?.emojisInRow ?? []) + account.displayNameEmojis).filter { seen.insert($0.url).inserted }

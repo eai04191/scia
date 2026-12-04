@@ -19,12 +19,12 @@ extension ObjectEntity {
     }
 }
 
-/// 選択された対象。部品は、タップと長押しをこれに渡す。項目の種類の違う対象を同じコンポーネントで扱えるよう、型を消して持つ。
+/// 選択された対象。各部品はタップと長押しをこれに渡す。項目種別の異なる対象を同じコンポーネントで扱えるよう、型消去して保持する。
 @MainActor
 protocol ObjectActionTarget {
     /// メニュー。設定の並びで組む。出す項目がなければnil。
     func menu() -> UIMenu?
-    /// タップを受けるか。主な操作がいま行えない部品（スレッドの中心の投稿、投稿のない通知）は、タップに主な操作を選んでいれば、今どおり選択できないままにする。
+    /// タップを受けるか。主な操作がいま行えない部品（スレッドの中心の投稿、投稿のない通知）は、タップに主な操作を設定していれば、従来どおり選択できないままにする。
     var acceptsTap: Bool { get }
     /// 長押しにメニュー以外を選び、この部品で行えるか。行えなければ、メニューを出す。決まりはdocs/object-actions.mdの「長押しで項目を行う」にある。
     func performsLongPress() -> Bool
@@ -48,7 +48,7 @@ struct ObjectTarget<Item: ObjectActionItem & MenuItemPresentable, Command>: Obje
     let lifecycle: MenuLifecycle
     /// 使えない項目を選んだことを、数秒で消えるチップで知らせる。
     let notify: (Notice) -> Void
-    /// 「アクションバーを開く」で、投稿の下のアクションバーを開閉する。選択した部品を渡し、開閉したら動きが着くまでの秒数を、しなければnilを返す。アクションバーを出せない部品（引用のカード、通知）ではnil。
+    /// 「アクションバーを開く」で、投稿の下のアクションバーを開閉する。選択した部品を渡し、開閉したらアニメーション完了までの秒数を、しなければnilを返す。アクションバーを出せない部品（引用のカード、通知）ではnil。
     var openActionBar: ((UIView) -> TimeInterval?)?
 
     private var actions: ObjectActions<Item> {
@@ -99,7 +99,7 @@ struct ObjectTarget<Item: ObjectActionItem & MenuItemPresentable, Command>: Obje
         }
     }
 
-    /// アクションバーをタップで開閉したときのハプティクス。チューニングで選べば、動きが着いたときに鳴らす。決まりはdocs/post-action-bar.mdの「開閉」にある。
+    /// アクションバーをタップで開閉したときのハプティクス。チューニングで選択していれば、アニメーション完了時に鳴らす。決まりはdocs/post-action-bar.mdの「開閉」にある。
     private func playActionBarHaptic(in view: UIView, at point: CGPoint, landing: TimeInterval) {
         let tuning = AppDependencies.tuning
         let style = tuning.value(of: TuningCatalog.actionBarDrawerHapticStyle)
@@ -149,7 +149,7 @@ struct ObjectTarget<Item: ObjectActionItem & MenuItemPresentable, Command>: Obje
 ///
 /// `UIContextMenuInteraction`には、コードからメニューを出す公開APIがない。選択した位置に1ptの見えない`UIButton`を置き、
 /// `showsMenuAsPrimaryAction`にして`performPrimaryAction()`（iOS 17.4）を送る。`UIControl`では、`performPrimaryAction()`を送ってもメニューが出ない。
-/// ボタンは触れたタッチを受けないので、スクロールや部品のタップを奪わない。
+/// ボタンはタッチを受けないので、スクロールや部品のタップを奪わない。
 @MainActor
 final class TapMenuPresenter {
     static let shared = TapMenuPresenter()
@@ -164,7 +164,7 @@ final class TapMenuPresenter {
     }
 
     /// メニューだけを選択した位置に出す。行や画像は持ち上げない。
-    /// ボタンから出すメニューは、構成のプレビュー（`previewProvider`）を描かない。長押しの持ち上げるプレビューを渡すと、元の場所は隠されるのに
+    /// ボタンから出すメニューは、コンテキストメニュー設定のプレビュー（`previewProvider`）を描画しない。長押しの持ち上げるプレビューを渡すと、元の場所は隠されるのに
     /// プレビューが描かれず、本文の行やサムネイルが消えて見えたため、いつも指の位置の見えない目印をプレビューにする。
     func present(_ menu: UIMenu, in view: UIView, at point: CGPoint, lifecycle: MenuLifecycle) {
         guard place(in: view, at: point) else { return }
@@ -179,7 +179,7 @@ final class TapMenuPresenter {
         body()
     }
 
-    /// 選択した部品から一番近い画面のviewに置く。ウインドウの直下に置くと、応答の連鎖にメニューを出す画面がなく、メニューが出ない。
+    /// 選択した部品から一番近いViewControllerのviewに置く。ウィンドウ直下に置くと、レスポンダチェーンにメニューを出す画面がなく、メニューが表示されない。
     private func place(in view: UIView, at point: CGPoint) -> Bool {
         let controller = sequence(first: view as UIResponder, next: \.next).lazy.compactMap { $0 as? UIViewController }.first
         guard let container = controller?.view else { return false }
@@ -211,7 +211,7 @@ private final class AnchorMenuButton: UIButton {
     override func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration, animator: (any UIContextMenuInteractionAnimating)?) {
         super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
         // 閉じ終わる前に別のメニューを出しても、閉じたほうのコールバックを取り違えないよう、閉じ始めに決めておく。
-        // ボタンはアプリで1つなので、閉じた画面とメニューの中身を次に開くまで握らないよう、ここで手放す。
+        // ボタンはアプリ内で1つのため、閉じた画面やメニューの中身を次に開くまで保持し続けないよう、ここで解放する。
         let lifecycle = lifecycle
         self.lifecycle = MenuLifecycle()
         menu = nil
@@ -234,7 +234,7 @@ private final class AnchorMenuButton: UIButton {
 }
 
 /// 対象の長押しにメニュー以外を選んだときに、長押しを受ける。決まりはdocs/object-actions.mdの「長押しで項目を行う」にある。
-/// 長押しと認める長さは、UIKitの長押しのジェスチャーの既定のままにする。
+/// 長押しと判定する時間は、UIKitの長押しジェスチャーのデフォルト設定のままにする。
 /// リンクやサムネイルのような、自分でタップや長押しを受ける部品の上では受けず、その部品の対象の設定に任せる。
 @MainActor
 final class ObjectLongPress: NSObject, UIGestureRecognizerDelegate {
@@ -267,7 +267,7 @@ final class ObjectLongPress: NSObject, UIGestureRecognizerDelegate {
     }
 
     /// 触れた先から`view`までの間に、自分でタップや長押しを受ける部品（`UIControl`か、コンテキストメニューを持つもの）があれば受けない。
-    /// `view`そのものは数えないので、リンクやサムネイルのような部品そのものに付けても、その部品の上で受ける。
+    /// `view`自身は除外するため、リンクやサムネイルのような部品そのものに付けても、その部品の上でタッチを受ける。
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         var view = touch.view
         while let current = view, current !== gestureRecognizer.view {
@@ -389,7 +389,7 @@ final class ObjectInteraction: NSObject, UIContextMenuInteractionDelegate {
     }
 }
 
-/// 触れた位置を記録するだけで、認識しない。タイムラインの行のタップのように、タップの処理が選択した位置を受け取らないときに、メニューを出す位置にする。
+/// 触れた位置を記録するだけで、ジェスチャーとしては認識しない。タイムラインの行のタップのように、タップの処理が選択した位置を受け取らないときに、メニューを出す位置にする。
 final class TouchLocationRecorder: UIGestureRecognizer {
     private(set) var lastLocation: CGPoint?
 

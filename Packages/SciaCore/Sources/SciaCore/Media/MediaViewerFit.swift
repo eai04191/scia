@@ -1,9 +1,9 @@
 public import CoreGraphics
 
-/// 添付ファイルのビューアで、画像や動画を画面に収める大きさと置き場所。
-/// 画面に収めるときは、画面の端の避ける範囲（アイランドなど）にかからないようにする。拡大して画面より大きくなったら、避ける範囲にも描く。
+/// 添付ファイルのビューアで、画像や動画を画面に収めるサイズと配置位置。
+/// 画面に収めるときは、画面端の回避領域（アイランドなど）にかからないようにする。拡大して画面より大きくなったら、回避領域にも描画する。
 public enum MediaViewerFit {
-    /// 画面の各辺から、画面に収めるときに避ける幅。
+    /// コンテンツを画面に収めるときに、画面の各辺から避ける幅。
     public struct Edges: Equatable, Sendable {
         public var top: CGFloat
         public var left: CGFloat
@@ -20,11 +20,11 @@ public enum MediaViewerFit {
         public static let zero = Edges()
     }
 
-    /// `contentSize`の中身を画面に収めるときに避ける、各辺の幅。`regions`は画面を覆う領域（アイランド、カメラ、ステータスバーなど）で、画面の座標。
-    /// 収めた中身がかかる領域だけを避け、かからない領域は避けない。iPhone Duoの右上のステータスバーの帯のように辺の一部だけを覆う領域で、
-    /// かからない横長や縦長の画像まで縮めないため。
-    /// かかる領域は、上下左右のどの辺から避けるかを、中身がいちばん大きく残る辺にする（同じならそのために失う画面の広さが小さい辺）。
-    /// 避けたあとに別の領域にかかれば、続けて避ける。重なる領域は1つにまとめてから選ぶ。
+    /// `contentSize`のコンテンツを画面に収めるときに避ける各辺の幅。`regions`は画面を覆う領域（アイランド、カメラ、ステータスバーなど）で、画面座標系で表す。
+    /// 収めたコンテンツがかかる領域だけを避け、かからない領域は避けない。iPhone Duoの右上のステータスバー領域のように辺の一部だけを覆う領域で、
+    /// かからない横長や縦長の画像まで縮小しないようにするため。
+    /// かかる領域については、上下左右のどの辺から避けるかを、コンテンツが最も大きく残る辺にする（同じ倍率なら、失われる画面領域が小さい辺を選ぶ）。
+    /// 避けたあとに別の領域にかかる場合は続けて避ける。重なる領域は1つに統合してから選ぶ。
     public static func edges(for contentSize: CGSize, avoiding regions: [CGRect], in boundsSize: CGSize) -> Edges {
         let bounds = CGRect(origin: .zero, size: boundsSize)
         guard contentSize.width > 0, contentSize.height > 0, bounds.width > 0, bounds.height > 0 else { return .zero }
@@ -55,7 +55,7 @@ public enum MediaViewerFit {
         return edges
     }
 
-    /// 重なる枠を、両方を囲む枠にまとめる。まとめた枠がほかの枠と重なれば、続けてまとめる。
+    /// 重なる矩形を、両方をすべて含む1つの矩形に統合する。統合した矩形がほかの矩形と重なる場合も、続けて統合する。
     private static func merged(_ rects: [CGRect]) -> [CGRect] {
         var result: [CGRect] = []
         for rect in rects {
@@ -68,14 +68,14 @@ public enum MediaViewerFit {
         return result
     }
 
-    /// 縦横比を保って、避ける範囲を除いた中に収める倍率。
+    /// 縦横比を保って、回避領域を除いた範囲に収める倍率。
     public static func scale(contentSize: CGSize, in boundsSize: CGSize, avoiding edges: Edges) -> CGFloat {
         let width = max(boundsSize.width - edges.left - edges.right, 0)
         let height = max(boundsSize.height - edges.top - edges.bottom, 0)
         return min(width / contentSize.width, height / contentSize.height)
     }
 
-    /// 収めた枠。画面の座標。
+    /// 画面に収めた表示領域（画面座標系）。
     public static func frame(contentSize: CGSize, in boundsSize: CGSize, avoiding edges: Edges) -> CGRect {
         guard contentSize.width > 0, contentSize.height > 0 else { return CGRect(origin: .zero, size: boundsSize) }
         let scale = scale(contentSize: contentSize, in: boundsSize, avoiding: edges)
@@ -84,9 +84,9 @@ public enum MediaViewerFit {
         return CGRect(origin: CGPoint(x: margins.left, y: margins.top), size: size)
     }
 
-    /// 画面より小さい中身の、各辺から画面の端までの余白。スクロールビューの`contentInset`に使う。
-    /// 避ける範囲を除いた中に収まる間は、画面の真ん中に置き、避ける範囲にかかる分だけずらす。
-    /// 収まらないほど大きくなったら、はみ出した分を避ける範囲の幅の比で両側へ振り分け、拡大の途中で中身が跳ばないようにする。
+    /// 画面より小さいコンテンツにおける、各辺から画面端までの余白。スクロールビューの`contentInset`に使う。
+    /// 回避領域を除いた範囲に収まる間は画面の中央に配置し、回避領域にかかる分だけずらす。
+    /// 収まらないほど大きくなったら、はみ出した分を回避領域の幅の比で両側へ振り分け、拡大の途中で表示位置がジャンプしないようにする。
     public static func margins(contentSize: CGSize, in boundsSize: CGSize, avoiding edges: Edges) -> Edges {
         let horizontal = axisMargins(content: contentSize.width, bounds: boundsSize.width, start: edges.left, end: edges.right)
         let vertical = axisMargins(content: contentSize.height, bounds: boundsSize.height, start: edges.top, end: edges.bottom)

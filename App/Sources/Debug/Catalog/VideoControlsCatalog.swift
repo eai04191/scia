@@ -1,9 +1,9 @@
 import SciaCore
 import UIKit
 
-/// 動画のビューアに重ねる、再生の操作の部品（`VideoControlsView`）の状態。ビューアと同じく、画像の上に画面くらいの高さで置く。
-/// 代替テキストの帯との重なりは、帯の高さに合わせてシークバーを上げるだけで部品の状態は変わらないため、ダミー投稿の実物で見る。
-/// 部品を出しているときにダブルタップしたときやボタンを選択したときは、10秒のボタンの矢印を回す動きだけなので、載せずに実物で見る。
+/// 動画のビューアに重ねる再生コントロール（`VideoControlsView`）の状態。ビューアと同じく、画像の上に画面と同程度の高さで配置する。
+/// 代替テキストのバーとの重なりは、バーの高さに合わせてシークバーを上げるだけでコントロールの状態は変わらないため、ダミー投稿の実物で確認する。
+/// コントロールを出しているときにダブルタップしたときやボタンを選択したときは、10秒スキップボタンの矢印を回転させる動きだけなので、載せずに実物で確認する。
 enum VideoControlsCatalog {
     @MainActor
     static func states() -> [CatalogState] {
@@ -23,10 +23,10 @@ enum VideoControlsCatalog {
             CatalogState(title: "長押しで2倍速にしている") {
                 controls(VideoControlsView.State(isPlaying: true, time: PlaybackTime(elapsed: 6, duration: 20), isMuted: false, hasAudio: true), fastForwarding: true)
             },
-            CatalogState(title: "部品を隠していて、ダブルタップで10秒戻った") {
+            CatalogState(title: "コントロールを隠していて、ダブルタップで10秒戻った") {
                 controls(VideoControlsView.State(isPlaying: true, time: PlaybackTime(elapsed: 6, duration: 20), isMuted: false, hasAudio: true), hidden: true, skipped: false)
             },
-            CatalogState(title: "長押しで2倍速にしていて、部品を隠している") {
+            CatalogState(title: "長押しで2倍速にしていて、コントロールを隠している") {
                 controls(VideoControlsView.State(isPlaying: true, time: PlaybackTime(elapsed: 6, duration: 20), isMuted: false, hasAudio: true), fastForwarding: true, hidden: true)
             },
         ]
@@ -42,7 +42,7 @@ enum VideoControlsCatalog {
         if let skipped {
             controls.showSkipEffect(forward: skipped, duration: 3600)
         }
-        // ビューアは暗い表示に固定しているため、ガラスの色合いを合わせる。
+        // ビューアはダークモードに固定しているため、ガラスの色合いを合わせる。
         controls.overrideUserInterfaceStyle = .dark
         return CatalogBackdrop.image(controls) { backdrop, controls in
             [

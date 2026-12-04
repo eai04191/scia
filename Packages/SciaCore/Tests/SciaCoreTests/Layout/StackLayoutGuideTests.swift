@@ -2,7 +2,7 @@ import CoreGraphics
 import Testing
 @testable import SciaCore
 
-/// 見本のガイド線（docs/appearance.mdの「ガイド線」）を作るための、エンジンが返すコンテナと子の枠。
+/// プレビューのガイド線（docs/appearance.mdの「ガイド線」）を描画するために、レイアウトエンジンが返すコンテナとスロットのフレーム。
 struct StackLayoutGuideTests {
     private typealias Node = StackLayoutNode<PostLayoutPart>
 
@@ -17,14 +17,14 @@ struct StackLayoutGuideTests {
         }
     }
 
-    /// タイムラインの行のように`guideTag`を付けなければ、ガイドを作らない。
+    /// タイムラインの行のように`guideTag`を付けなければ、ガイドを生成しない。
     @Test func untaggedLayoutHasNoGuides() throws {
         let node = PostLayout.standard.stackNode { CGFloat($0.value()) }
         let result = try #require(StackLayout.layout(node, width: 300, measure: Self.measure))
         #expect(result.guides.isEmpty)
     }
 
-    /// 横並びの「余りを使う」子の枠は、中身より広く、残りの幅をすべて占める。コンテナの枠は親が割り当てた幅になる。
+    /// 横並びの「余りを使う」子要素のフレームは、中身より広く、残りの幅をすべて占める。コンテナのフレームは親が割り当てた幅になる。
     @Test func fillSlotIsWiderThanContent() throws {
         var stack = StackLayoutStack<PostLayoutPart>(axis: .horizontal, children: [
             StackLayoutChild(.part(.name), length: .fill),
@@ -40,7 +40,7 @@ struct StackLayoutGuideTests {
         #expect(guide.slots[1].frame.minX == 270)
     }
 
-    /// 横並びは、子を揃えた基準線の高さを残す。中央なら高い子の真ん中、下なら下端。
+    /// 横並びでは、子要素を揃えた基準線の位置を記録する。中央揃えなら最も高い子要素の中央、下揃えなら下端になる。
     @Test(arguments: [(StackLayoutStack<PostLayoutPart>.Alignment.center, CGFloat(20)), (.end, 40), (.start, 0)])
     func horizontalStackRecordsAlignmentLine(alignment: StackLayoutStack<PostLayoutPart>.Alignment, line: CGFloat) throws {
         var stack = StackLayoutStack<PostLayoutPart>(axis: .horizontal, alignment: alignment, children: [
@@ -52,7 +52,7 @@ struct StackLayoutGuideTests {
         #expect(result.guides.first?.alignmentLines == [line])
     }
 
-    /// 縦並びは、子を揃えた横の位置を残す。
+    /// 縦並びでは、子要素を揃えた横方向の位置を記録する。
     @Test func verticalStackRecordsAlignmentLine() throws {
         var stack = StackLayoutStack<PostLayoutPart>(axis: .vertical, alignment: .center, children: [
             StackLayoutChild(.part(.name), length: .fit),
@@ -63,12 +63,12 @@ struct StackLayoutGuideTests {
         #expect(result.guides.first?.alignmentLines == [150])
     }
 
-    /// 字面の上下に空きのある文字の大きさ。
+    /// 字面の上下に余白があるテキストの計測値。
     private static func textMeasure(_ part: PostLayoutPart, _ width: CGFloat) -> StackLayoutMeasure? {
         StackLayoutMeasure(size: CGSize(width: min(width, 50), height: 20), visualTop: 4, visualBottom: 4)
     }
 
-    /// 縦並びの間隔は、字面の端どうしの区間を残す。エンジンは間隔を字面の端どうしで取るため、枠どうしの間とは違う。
+    /// 縦並びの間隔は、字面の端同士の区間を記録する。レイアウトエンジンは間隔を字面の端同士で取るため、フレーム同士の間隔とは異なる。
     @Test func verticalGapsAreBetweenGlyphEdges() throws {
         var stack = StackLayoutStack<PostLayoutPart>(axis: .vertical, children: [
             StackLayoutChild(.part(.name), length: .fit),
@@ -81,7 +81,7 @@ struct StackLayoutGuideTests {
         #expect(gap.start == 16)
     }
 
-    /// グリッドの行の間隔は、行の枠どうしのあいだだけを残す。文字の上端で揃えて下がったアバターの上は、行の中なので含めない。
+    /// グリッドの行間隔は、行のフレーム同士の間だけを記録する。文字の上端揃えで下に下がったアバター上部の余白は、行の内部なので含めない。
     @Test func gridRowGapIsBetweenRows() throws {
         var grid = StackLayoutGrid<PostLayoutPart>(columns: [.fit, .fill], rowSpacing: 8, alignment: .textTop, children: [
             StackLayoutChild(.spacer),
@@ -103,7 +103,7 @@ struct StackLayoutGuideTests {
         #expect(gap.end < avatar.minY)
     }
 
-    /// 中央に寄せた横並びをグリッドのマスに置いても、外枠はマスに収まる。「整列の基準にしない」子の枠は、残りの最初の子の左に置く。
+    /// 中央寄せの横並びをグリッドのセルに置いても、外枠はセル内に収まる。「整列の基準にしない」子要素のフレームは、残りの最初の子要素の左に配置する。
     @Test func centeredRowWithExcludedChildStaysInCell() throws {
         var row = StackLayoutStack<PostLayoutPart>(axis: .horizontal, justification: .center, overflow: .visible, children: [
             StackLayoutChild(.part(.contextText), length: .fit, excludedFromAlignment: true),
@@ -125,7 +125,7 @@ struct StackLayoutGuideTests {
         #expect(excluded.frame.maxX == name.minX - 4)
     }
 
-    /// 中身に合わせる子のコンテナは、測るときに残りの幅を渡されても、外枠は親が割り当てた幅にする。
+    /// 「中身に合わせる」指定の子コンテナは、計測時に残りの幅を渡されても、外枠には親から割り当てられた幅を使う。
     @Test func fitContainerFrameIsTheAssignedSlot() throws {
         var time = StackLayoutStack<PostLayoutPart>(axis: .horizontal, children: [StackLayoutChild(.part(.time), length: .fit)])
         time.guideTag = [1]
@@ -139,8 +139,8 @@ struct StackLayoutGuideTests {
         #expect(inner.frame == CGRect(x: 270, y: 0, width: 30, height: 20))
     }
 
-    /// 中身に合わせる子のコンテナの中に入れ子になったコンテナも、親が割り当てた幅の外へ枠を伸ばさない。
-    /// 測るときに渡された残りの幅いっぱいで並べた枠が残ると、ガイド線が投稿の外まで伸びるため。
+    /// 「中身に合わせる」指定の子コンテナ内にネストされたコンテナも、親から割り当てられた幅を超えてフレームを広げない。
+    /// 計測時に渡された残りの幅いっぱいで配置したフレームが残ると、ガイド線が投稿の外まで伸びてしまうため。
     @Test func nestedContainerInsideFitContainerStaysInSlot() throws {
         var inner = StackLayoutStack<PostLayoutPart>(axis: .horizontal, children: [StackLayoutChild(.part(.time), length: .fit)])
         inner.guideTag = [1, 0]
@@ -162,7 +162,7 @@ struct StackLayoutGuideTests {
         #expect(result.guides.first { $0.tag == [1, 0] }?.frame.width == 30)
     }
 
-    /// 左端の基準にしない子を左へはみ出させて置いたコンテナの枠は、祖先の幅に収めるときも、はみ出させた分を残す。
+    /// 左端の基準にしない子要素を左へはみ出させて配置したコンテナのフレームは、祖先の幅に収めるときも、はみ出させた分を残す。
     @Test func hangingChildSlotSurvivesAncestorClip() throws {
         var row = StackLayoutStack<PostLayoutPart>(axis: .horizontal, children: [
             StackLayoutChild(.part(.contextText), length: .fit, excludedFromAlignment: true),
@@ -183,7 +183,7 @@ struct StackLayoutGuideTests {
         #expect(slot.frame.minX == context.minX)
     }
 
-    /// グリッドは、子のかかる列と行の境目と、子を置いたマスを返す。入れ子のコンテナのガイドは、外側のコンテナの座標に置き直す。
+    /// グリッドは、各列・各行の境界と、子要素を配置したセルの情報を返す。ネストされたコンテナのガイドは、外側のコンテナの座標系に変換する。
     @Test func gridReturnsColumnsRowsAndNestedGuides() throws {
         var names = StackLayoutStack<PostLayoutPart>(axis: .horizontal, children: [
             StackLayoutChild(.part(.name), length: .fit),
@@ -209,7 +209,7 @@ struct StackLayoutGuideTests {
         #expect(inner.slots.map(\.frame.minX) == [50, 104])
     }
 
-    /// 投稿の状態で子を外しても、残ったコンテナは外す前の位置を持ち、編集画面のツリーの項目と結び付く。
+    /// 投稿の表示状態によって子要素が非表示になっても、残ったコンテナは元のパスを保持し、編集画面のツリーの項目と対応付く。
     @Test func tagsSurviveRemovalAndMatchTreePaths() throws {
         let layout = PostLayout.standard
         let tree = PostLayoutTree(layout)
@@ -223,7 +223,7 @@ struct StackLayoutGuideTests {
         #expect(tree.path(of: tree.root.id) == [])
     }
 
-    /// フィルターの警告を置かないレイアウトでは、表示するときに本文を警告と一緒に縦並びに入れる。足した縦並びは位置を持たないので、その子の枠が中の部品を持つ。
+    /// フィルターの警告を配置しないレイアウトでは、表示時に本文と警告を縦並びコンテナで包む。この追加コンテナはパスを持たないため、そのスロットが中の部品情報を保持する。
     @Test func addedContainerSlotKnowsItsParts() throws {
         let layout = PostLayout(root: .grid(PostLayout.Grid(columns: [.fit, .fill], children: [.part(.avatar), .part(.body)])))
         let shown = layout.taggingGuides().ensuringFilterWarning()
@@ -233,7 +233,7 @@ struct StackLayoutGuideTests {
         #expect(wrapped.parts.contains(.body))
     }
 
-    /// グリッドの空白は測らないが、行と列が出ていれば、置いたマスの枠を返す。編集画面で空白の指定の画面を開いたときに不透明度を上げるため。
+    /// グリッドのスペーサーは計測しないが、行と列が存在すれば配置されたセルのフレームを返す。編集画面でスペーサーの設定画面を開いたときに不透明度を上げるため。
     @Test func gridSpacerHasSlot() throws {
         var grid = StackLayoutGrid<PostLayoutPart>(columns: [.fit, .fill], columnSpacing: 10, children: [
             StackLayoutChild(.part(.avatar)),

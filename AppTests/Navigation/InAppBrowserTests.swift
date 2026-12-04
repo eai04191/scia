@@ -35,7 +35,7 @@ struct InAppBrowserTests {
         root.dismiss(animated: false)
     }
 
-    /// Safariはシートの帯の下にモーダルで重ね、Safariを閉じたら（×）、帯だけの空のシートを残さず、シートごと閉じる。
+    /// Safariはシートのバーの下にモーダルで重ね、Safariを閉じたら（×）、バーだけの空のシートを残さず、シートごと閉じる。
     @Test func closingSafariClosesTheSheet() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -53,7 +53,7 @@ struct InAppBrowserTests {
         try await waitUntil { root.presentedViewController == nil }
     }
 
-    /// シートの上端からSafariのバーの真ん中までには、シートを引ける範囲をSafariより手前に重ねる。左右のSafariのボタンの上には重ねない。
+    /// シートの上端からSafariのバーの真ん中までには、シートのドラッグ可能領域をSafariより手前に重ねる。左右のSafariのボタンの上には重ねない。
     @Test func barGrabAreaSitsAboveSafariBar() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -77,7 +77,7 @@ struct InAppBrowserTests {
         root.dismiss(animated: false)
     }
 
-    /// 引ける範囲の高さを0にすると、Safariのバーの上に何も重ねない。
+    /// ドラッグ可能領域の高さを0にすると、Safariのバーの上に何も重ねない。
     @Test func zeroBarGrabHeightAddsNothing() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -133,7 +133,7 @@ struct InAppBrowserTests {
         root.dismiss(animated: false)
     }
 
-    /// シートを動かす動きは、レイヤーのアニメーションで動かす。SwiftUIのスプリングを`UIView.animate(_:changes:)`に渡すと、アプリの中で毎コマ値を入れて動かすので、60Hzで描かれる。
+    /// シートの移動はレイヤーアニメーションで動かす。SwiftUIのスプリングを`UIView.animate(_:changes:)`に渡すと、アプリ側で毎フレーム値を更新して動かすため、60Hzで描画される。
     @Test func sheetMovesOnLayers() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -150,7 +150,7 @@ struct InAppBrowserTests {
         root.dismiss(animated: false)
     }
 
-    /// シートを出し終えたら、出す動きのスプリングを層に残さない。残ると、止まったあとも動いているものとして数えられ続ける。
+    /// シートを出し終えたら、表示アニメーションのスプリングをレイヤーに残さない。残ると、停止後もアニメーション中とみなされ続ける。
     @Test func presentingLeavesNoAnimations() async throws {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
@@ -163,9 +163,9 @@ struct InAppBrowserTests {
         let sheet = try #require(root.presentedViewController as? InAppBrowserSheet)
         try await clock.advance(until: { sheet.safari?.viewIfLoaded?.window != nil })
         let view = try #require(sheet.sheetPresentation?.presentedView)
-        // 出し終えた時点で、出す動きの続きは終わっている。そのあと続けて段の高さへ動くことがあり、その続きも止まれば外れる。
+        // 出し終えた時点で、表示アニメーションの続きは終わっている。そのあと続けて段の高さへ動くことがあり、その続きも止まれば外れる。
         let rests = (view.layer.animationKeys() ?? []).filter { $0.hasPrefix("springToRest.") }
-        // 終わるまで待つ形にすると、外れないときに、固まったとみなす上限まで1コマずつ進めてから落ちる。続きの長さだけ進めてから確かめる。
+        // 終わるまで待つ形にすると、外れないときに、固まったとみなす上限まで1フレームずつ進めてから失敗する。続きの長さだけ進めてから確かめる。
         let longest = rests.compactMap { view.layer.animation(forKey: $0)?.duration }.max() ?? 0
         try await clock.advance(by: longest + LayerClock.frame)
         #expect(Set(view.layer.animationKeys() ?? []).isDisjoint(with: rests))

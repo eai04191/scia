@@ -11,7 +11,7 @@ public struct SafeFileName: Sendable, Hashable, CustomStringConvertible {
     /// ファイルシステムが1段の名前に許す長さ（バイト）。APFSでは255。
     static let maxByteCount = 255
 
-    /// 区切りの`/`とNULを外し、先頭の`.`を外す。`..`も`.`だけの名前も残らない。長すぎれば縮める。
+    /// 区切りの`/`とNULを外し、先頭の`.`を外す。`..`も`.`だけの名前も残らない。長すぎれば切り詰める。
     /// - Parameter fallback: 外すと何も残らないときに使う名前。これも同じく確かめ、それでも何も残らなければ`file`にする。
     public init(_ raw: String, fallback: String = "file") {
         value = Self.sanitized(raw) ?? Self.sanitized(fallback) ?? "file"
@@ -27,8 +27,8 @@ public struct SafeFileName: Sendable, Hashable, CustomStringConvertible {
         return truncated.isEmpty || truncated.hasPrefix(".") ? nil : truncated
     }
 
-    /// 長すぎる名前は、拡張子を残して前の部分を縮める。拡張子を残すと前の部分が残らないとき（拡張子が長い、1つの書記素が長い）は、名前ごと縮める。
-    /// 書記素ではなくUnicodeのスカラー値で縮める。結合文字を重ねた1つの書記素でも長さを超えうるため。
+    /// 長すぎる名前は、拡張子を残して前の部分を切り詰める。拡張子を残すと前の部分が残らないとき（拡張子が長い、1つの書記素が長い）は、名前ごと切り詰める。
+    /// 書記素ではなくUnicodeのスカラー値で切り詰める。結合文字を重ねた1つの書記素でも長さを超えうるため。
     private static func truncated(_ name: String) -> String {
         guard name.utf8.count > maxByteCount else { return name }
         let pathExtension = (name as NSString).pathExtension

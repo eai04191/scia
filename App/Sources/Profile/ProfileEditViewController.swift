@@ -7,11 +7,11 @@ import UniformTypeIdentifiers
 
 /// 自分のプロフィールの編集画面。シートで出す。
 ///
-/// 入力欄、補完、キー操作を持つので、UIKitの表で組む。補足情報の行は、表の編集の状態で消したり並べ替えたりする。
+/// 入力欄、補完、キー操作を持つので、UIKitのテーブルで組む。補足情報の行は、テーブルの編集状態で削除したり並べ替えたりする。
 /// 表示名、自己紹介、補足情報では、投稿欄と同じ補完と絵文字ピッカーでカスタム絵文字を入れられる。自己紹介と補足情報の内容では、サーバーがメンションとハッシュタグもリンクにするので、それも補完する。
 @MainActor
 final class ProfileEditViewController: UIViewController {
-    /// 保存や写真の読み込みに失敗したら、アラートの見出しと一緒に呼ぶ。書いたものはそのまま残る。
+    /// 保存や写真の読み込みに失敗したら、アラートのタイトルと一緒に呼ぶ。書いたものはそのまま残る。
     var onError: (any Error, String) -> Void = { _, _ in }
 
     let editor: ProfileEditor
@@ -49,9 +49,9 @@ final class ProfileEditViewController: UIViewController {
     private let endorsementField = ProfileEditTextField()
     private lazy var featuredTagAddCell = ProfileEditInputCell(input: featuredTagField)
     private lazy var endorsementAddCell = ProfileEditInputCell(input: endorsementField)
-    /// 注目のハッシュタグの区切りに、追加の行を出しているか。補足情報と同じく、出し入れしたときだけ変える。
+    /// 注目のハッシュタグのセクションに、追加の行を出しているか。補足情報と同じく、出し入れしたときだけ変える。
     private var showsFeaturedTagAddRow = false
-    /// 表に映した、注目のハッシュタグと紹介しているユーザーの読み込みの状態。変わったら、その区切りを作り直す。
+    /// テーブルに反映した注目のハッシュタグと紹介しているユーザーの読み込み状態。変わったら、そのセクションを作り直す。
     private var shownSectionStates: [Section: SectionState] = [:]
     private let imagesCell = ProfileEditImagesCell()
     private lazy var displayNameCell = ProfileEditInputCell(input: displayNameField)
@@ -66,12 +66,12 @@ final class ProfileEditViewController: UIViewController {
     private var isObservingEmojiPalette = false
     private var lastKeyboardHeight: CGFloat = 0
     private var isConfirmingDiscard = false
-    /// 補足情報の区切りに、追加の行を出しているか。表に出している行と食い違わないよう、出し入れしたときだけ変える。
+    /// 補足情報のセクションに、追加の行を出しているか。テーブルに表示している行と食い違わないよう、出し入れしたときだけ変更する。
     /// 上限はあとから届いて変わることがあるため、上限から毎回求めない。
     private var showsAddFieldRow = false
-    /// 表に下書きを映した。それまでは表に区切りがないので、行を出し入れしない。
+    /// テーブルに下書きを反映済みかどうか。反映するまではセクションが存在しないため、行を出し入れしない。
     private var isTableLoaded = false
-    /// 読み込み中の表示を薄くしながら、表を出している途中。
+    /// 読み込み中の表示をフェードアウトさせながら、テーブルを表示している途中。
     private var isRevealingTable = false
     /// 絵文字ピッカーが閉じ終わったら行う操作。ピッカーを出している間は、編集画面にモーダルビューを出せず、閉じることもできないため。
     private var afterEmojiSheetCloses: (() -> Void)?
@@ -94,7 +94,7 @@ final class ProfileEditViewController: UIViewController {
         case flags
     }
 
-    /// 注目のハッシュタグと紹介しているユーザーの区切りの、読み込みの状態。
+    /// 注目のハッシュタグと紹介しているユーザーのセクションの読み込み状態。
     private enum SectionState: Equatable {
         case loading
         case loaded
@@ -152,11 +152,11 @@ final class ProfileEditViewController: UIViewController {
     }
 
     private func load() async {
-        // 注目のハッシュタグと紹介しているユーザーは、プロフィールの項目を待たせずに読み、読めた区切りから映す。
+        // 注目のハッシュタグと紹介しているユーザーは、プロフィールの項目を待たせずに読み込み、読み込めたセクションから反映する。
         Task(.action) { [editor] in await editor.loadFeaturedTags() }
         Task(.action) { [editor] in await editor.loadEndorsements() }
         await editor.load()
-        // プロフィールを開くときと同じく、アバターとヘッダー画像を上限まで待ってから表を出す。表を出したあとに画像が1コマで入らないようにするため。
+        // プロフィールを開くときと同じく、アバターとヘッダー画像を上限時間まで待ってからテーブルを表示する。表示したあとに画像がアニメーションなしで急に入るのを防ぐため。
         if case .loaded(let source) = editor.source {
             imagesCell.apply(account: source.account, mediaImages: mediaImages, avatarShape: settings.global.avatar.shape)
             await imagesCell.waitForImages(within: .seconds(tuning.value(of: TuningCatalog.profileAvatarWait)), clock: clock)
@@ -195,7 +195,7 @@ final class ProfileEditViewController: UIViewController {
         #endif
     }
 
-    /// 下書きを入力欄と表に映す。読み込んだあとと、カタログで下書きを外から変えたあとに呼ぶ。
+    /// 下書きを入力欄とテーブルに反映する。読み込んだあとと、カタログで下書きを外部から変更したあとに呼ぶ。
     func showDraft() {
         guard let draft = editor.draft else { return }
         displayNameField.text = draft.displayName
@@ -260,7 +260,7 @@ final class ProfileEditViewController: UIViewController {
     }
 
     private func applyEditorState() {
-        // 下書きを読み終えても、表に映すまでは読み込み中の表示を続ける。画像を待つ間に、空の表を出さないため。
+        // 下書きを読み終えても、テーブルに反映するまでは読み込み中の表示を続ける。画像を待つ間に空のテーブルを出さないため。
         let isLoaded = editor.draft != nil && isTableLoaded
         if tableView.isHidden, isLoaded {
             revealTable()
@@ -299,7 +299,7 @@ final class ProfileEditViewController: UIViewController {
         updateFooters()
     }
 
-    /// 読み込み中の表示を薄くしながら、表をフェードインさせる。
+    /// 読み込み中の表示をフェードアウトさせながら、テーブルをフェードインさせる。
     private func revealTable() {
         let duration = tuning.value(of: TuningCatalog.profileRevealDuration)
         guard duration > 0, view.window != nil else { return }
@@ -317,7 +317,7 @@ final class ProfileEditViewController: UIViewController {
         }
     }
 
-    /// 文字数や問題の文言を変える。行数が変わったら、表を作り直さずに高さを測り直す。
+    /// 文字数やエラー文言を更新する。行数が変わったら、テーブルを作り直さずに高さを再計算する。
     private func updateFooters() {
         guard let draft = editor.draft else { return }
         let footers = [displayNameFooter, noteFooter, fieldsFooter, featuredTagsFooter]
@@ -371,9 +371,9 @@ final class ProfileEditViewController: UIViewController {
         }
     }
 
-    /// 途中で送れなかった保存のあと、表を下書きから作り直す。
-    /// 送れた項目を元の値に取り込むと、下書きは作り直され、補足情報の行のIDが替わり、選んだ画像は元の値になる。
-    /// 表が古いIDのままだと、そのあとの書き直しが下書きに入らない。
+    /// 保存が途中で失敗したあと、テーブルを下書きから作り直す。
+    /// 送信済みの項目を元の値に取り込むと下書きが再生成され、補足情報の行IDが替わり、選択した画像も元の値に戻る。
+    /// テーブルが古いIDのままだと、その後の編集が下書きに反映されないため。
     private func showPartiallySavedDraft() {
         guard let draft = editor.draft else { return }
         if draft.avatar == .keep { replacedImages[.avatar] = nil }
@@ -407,7 +407,7 @@ final class ProfileEditViewController: UIViewController {
         present(sheet, as: .transient, animated: true)
     }
 
-    // MARK: - 部品
+    // MARK: - UI構成
 
     private func configureTable() {
         tableView.translatesAutoresizingMaskIntoConstraints = false
@@ -469,7 +469,7 @@ final class ProfileEditViewController: UIViewController {
         imagesCell.imageFadeDuration = tuning.value(of: TuningCatalog.profileRevealDuration)
         imagesCell.onHeightChange = { [weak self] animated in
             guard let self, isTableLoaded else { return }
-            // 待つ上限を過ぎて届いたヘッダー画像で枠の高さが変わったときは、下の欄ごと動かす。
+            // 待機時間の上限を過ぎて届いたヘッダー画像で枠の高さが変わったときは、下の欄ごとアニメーションで動かす。
             if animated, !UIAccessibility.isReduceMotionEnabled {
                 UIView.animateSpring(duration: self.imagesCell.imageFadeDuration, in: self.tableView) {
                     self.tableView.performBatchUpdates(nil)
@@ -548,7 +548,7 @@ final class ProfileEditViewController: UIViewController {
         let crop = ProfileImageCropViewController(image: cgImage, kind: image, avatarShape: settings.global.avatar.shape)
         let navigation = UINavigationController(rootViewController: crop)
         navigation.modalPresentationStyle = .fullScreen
-        // 画像を見やすいよう黒地にし、バーの文字とボタンもダークモードにそろえる。
+        // 画像を見やすいよう黒い背景にし、バーの文字とボタンもダークモードに揃える。
         navigation.overrideUserInterfaceStyle = .dark
         crop.onCancel = { [weak navigation] in navigation?.dismiss(animated: true) }
         crop.onDone = { [weak self, weak navigation] upload, preview in
@@ -626,7 +626,7 @@ final class ProfileEditViewController: UIViewController {
         }
     }
 
-    /// 上限があとから届いて、追加の行を出すかどうかが変わったら、表の行も出し入れする。
+    /// 上限値が後から届いて追加行の表示可否が変わったら、テーブルの行も出し入れする。
     private func syncAddFieldRow() {
         guard isTableLoaded, showsAddFieldRow != canAddField else { return }
         let path = IndexPath(row: editor.draft?.fields.count ?? 0, section: Section.fields.rawValue)
@@ -663,13 +663,13 @@ final class ProfileEditViewController: UIViewController {
         return [.featuredTags: state(editor.featuredTagsSource), .endorsements: state(editor.endorsementsSource)]
     }
 
-    /// 読み込みの状態が変わった区切りを作り直す。上限があとから届いて追加の行を出すかが変わったら、その行も出し入れする。
+    /// 読み込み状態が変わったセクションを作り直す。上限値が後から届いて追加行の表示可否が変わったら、その行も出し入れする。
     private func syncFeaturedSections() {
         guard isTableLoaded else { return }
         let states = currentSectionStates
         let changed = Section.allCases.filter { states[$0] != nil && states[$0] != shownSectionStates[$0] }
         if !changed.isEmpty {
-            // 区切りごと作り直すと、見出しがほかの区切りと違う大きさで描かれるため、行だけを入れ替える。
+            // セクションごと作り直すと、見出しがほかのセクションと違う大きさで描かれるため、行だけを入れ替える。
             let oldCounts = changed.map { tableView.numberOfRows(inSection: $0.rawValue) }
             shownSectionStates = states
             showsFeaturedTagAddRow = canAddFeaturedTag
@@ -793,13 +793,13 @@ final class ProfileEditViewController: UIViewController {
         return cell
     }
 
-    /// 読めなかった区切りの行。選択すると再読み込みする。
+    /// 読み込みに失敗したセクションの行。選択すると再読み込みする。
     private func sectionFailureCell(_ error: any Error) -> UITableViewCell {
         let cell = UITableViewCell()
         var content = UIListContentConfiguration.subtitleCell()
         content.text = ProfileEditTexts.SectionLoad.reload
         content.textProperties.color = .tintColor
-        // 行を選択すると再読み込みするので、ボタンは並べられない。自分のプロフィールの読み込みなので、401ならログインし直しの段から行える。
+        // 行を選択すると再読み込みするため、ボタンは並べられない。自分のプロフィールの読み込みなので、401なら再ログインの案内から対応できる。
         content.secondaryText = ProfileEditTexts.SectionLoad.failure(reason: FailureText.withoutLogIn(ErrorPresentation(error)))
         content.secondaryTextProperties.color = .secondaryLabel
         content.secondaryTextProperties.font = .preferredFont(forTextStyle: .footnote)
@@ -950,7 +950,7 @@ final class ProfileEditViewController: UIViewController {
         }
     }
 
-    /// 入力欄の文字を下書きに入れる。補完やパレットで入れたときは、入力欄の変更のコールバックが来ないため、ここで合わせる。
+    /// 入力欄のテキストを下書きに反映する。補完や絵文字パレットで入力したときは入力変更のコールバックが来ないため、ここで同期する。
     private func inputDidChange(_ input: any UITextInput) {
         if input === displayNameField {
             editor.draft?.displayName = displayNameField.text ?? ""
@@ -963,7 +963,7 @@ final class ProfileEditViewController: UIViewController {
         }
     }
 
-    /// 自己紹介の行の高さを本文に合わせる。行を作り直さずに測り直し、書いている入力欄のフォーカスを保つ。
+    /// 自己紹介の行の高さを本文に合わせる。セルを作り直さずに高さを再計算し、入力中のフォーカスを保つ。
     private func noteDidChangeHeight() {
         let height = noteView.sizeThatFits(CGSize(width: noteView.bounds.width, height: .greatestFiniteMagnitude)).height
         guard abs(height - noteView.bounds.height) > 0.5 else { return }
@@ -988,7 +988,7 @@ final class ProfileEditViewController: UIViewController {
         emojiSheet.close(notifiesWillClose: false)
     }
 
-    // MARK: - 絵文字のパレット
+    // MARK: - 絵文字パレット
 
     private func makeEmojiPalette() -> EmojiPaletteView {
         let palette = EmojiPaletteView(emojiImages: AppDependencies.emojiImages)
@@ -1042,7 +1042,7 @@ final class ProfileEditViewController: UIViewController {
     }
 
     /// 絵文字ピッカーを出していなければtrueを返す。出していれば閉じ、閉じ終わってから`action`を行ってfalseを返す。
-    /// 絵文字ピッカーの低い段では、後ろの保存や取りやめのボタンも選択できるが、ピッカーを出したままでは確認を重ねたり画面を閉じたりできないため。
+    /// 絵文字ピッカーが低い位置にあるときは背後の保存やキャンセルボタンも選択できるが、ピッカーを表示したままでは確認ダイアログを出したり画面を閉じたりできないため。
     private func closeEmojiSheet(then action: @escaping () -> Void) -> Bool {
         guard let emojiSheet else { return true }
         afterEmojiSheetCloses = action
@@ -1071,7 +1071,7 @@ final class ProfileEditViewController: UIViewController {
     }
 }
 
-// MARK: - 表
+// MARK: - テーブル
 
 extension ProfileEditViewController: UITableViewDataSource, UITableViewDelegate {
     func numberOfSections(in tableView: UITableView) -> Int {
@@ -1156,7 +1156,7 @@ extension ProfileEditViewController: UITableViewDataSource, UITableViewDelegate 
             content.text = indexPath.row == 0 ? ProfileEditTexts.Flag.locked : ProfileEditTexts.Flag.bot
             content.secondaryText = indexPath.row == 0 ? ProfileEditTexts.Flag.lockedDetail : ProfileEditTexts.Flag.botDetail
             content.secondaryTextProperties.color = .secondaryLabel
-            // 説明は、区切りの下の説明と同じ小さい文字にする。`subtitleCell`の既定はそれより一回り大きい。
+            // 説明はセクションフッターと同じ小さい文字にする。`subtitleCell`の既定はそれより一回り大きい。
             content.secondaryTextProperties.font = .preferredFont(forTextStyle: .footnote)
             content.textToSecondaryTextVerticalPadding = 2
             cell.contentConfiguration = content
@@ -1180,7 +1180,7 @@ extension ProfileEditViewController: UITableViewDataSource, UITableViewDelegate 
         }
     }
 
-    /// 見出しは、どの区切りも同じコンポーネントで描く。文字だけを返すと、UIKitがあとから足した区切りの見出しを、ほかより大きい太字で描くことがあったため。
+    /// セクション見出しはすべて同じコンポーネントで描画する。文字列だけを返すと、UIKitが後から追加したセクションの見出しをほかより大きい太字で描画することがあるため。
     func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
         guard let title = headerTitle(of: section) else { return nil }
         let header = tableView.dequeueReusableHeaderFooterView(withIdentifier: ProfileEditHeader.reuseIdentifier) as? ProfileEditHeader ?? ProfileEditHeader(reuseIdentifier: ProfileEditHeader.reuseIdentifier)
@@ -1233,7 +1233,7 @@ extension ProfileEditViewController: UITableViewDataSource, UITableViewDelegate 
         Section(rawValue: indexPath.section) == .fields && indexPath.row < (editor.draft?.fields.count ?? 0)
     }
 
-    /// 補足情報の行の中だけで動かす。追加の行より下や、ほかの区切りへは動かさない。
+    /// 補足情報の行の範囲内だけで移動させる。追加行より下や、ほかのセクションへは移動させない。
     func tableView(_ tableView: UITableView, targetIndexPathForMoveFromRowAt sourceIndexPath: IndexPath, toProposedIndexPath proposedDestinationIndexPath: IndexPath) -> IndexPath {
         let section = Section.fields.rawValue
         let last = max((editor.draft?.fields.count ?? 1) - 1, 0)

@@ -2,9 +2,9 @@ public import Foundation
 import os
 import Security
 
-/// ログインしたアカウントの認証情報を保存する口。テストではメモリ上の実装に差し替える。
+/// ログインしたアカウントの認証情報を保存するインターフェース。テストではメモリ上の実装に差し替える。
 public protocol CredentialStorage: Sendable {
-    /// 順は決まらない。並べる順は呼び出し側で持つ。
+    /// 順序は不定。並び順は呼び出し側で管理する。
     func loadAll() throws -> [Credential]
     /// 同じアカウントがあれば上書きする。
     func save(_ credential: Credential) throws

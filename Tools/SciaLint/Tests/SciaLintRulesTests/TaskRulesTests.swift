@@ -20,9 +20,9 @@ import Testing
         "view.task(id: id) { await load() }",
         "_Concurrency.Task { await load() }",
         "_Concurrency.Task<Void, Never>.detached { await load() }",
-        // 関数として取り出したところで止める
+        // 関数参照として取り出した箇所で検出する
         "let start = Task<Void, Never>.detached",
-        // 引数を複数行に分けても見つける
+        // 引数が複数行に分かれていても検出する
         """
         Task(
             priority: .high
@@ -47,7 +47,7 @@ import Testing
         "await Task.yield()",
         "if Task.isCancelled { return }",
         "let task: Task<Void, Never>? = nil",
-        // 引数を複数行に分けても、目的を名乗っていれば止めない
+        // 引数が複数行に分かれていても、目的を指定していれば許容する
         """
         Task(
             .action
@@ -67,7 +67,7 @@ import Testing
 }
 
 @Suite struct SessionTaskOutsideScopeTests {
-    /// `statement`を、セッションの持ち物の型`Owner`の関数の中に置いて調べる。
+    /// `statement`を、セッションに所属するオブジェクトの型`Owner`のメソッド内に配置して検査する。
     private func violations(_ statement: String, in type: String = "Owner", path: String = "App/Sources/Foo.swift") -> Int {
         let source = "final class \(type) {\n    func start() {\n        \(statement)\n    }\n}"
         return Linter.lint(source: source, path: path, rules: [.sessionTaskOutsideScope(owners: ["Owner"])]).count
@@ -99,7 +99,7 @@ import Testing
         #expect(violations(statement) == 0)
     }
 
-    /// 持ち物の型の中で始める処理だけを調べる。持ち物の型は、どのファイルにあっても、拡張の中でも調べる。
+    /// セッションに所属する型の中で開始する処理だけを検査する。対象となる型は、どのファイルにあってもextension内であっても検査する。
     @Test func checksOnlySessionOwnedTypes() {
         #expect(violations("Task { }", in: "Other") == 0)
         #expect(violations("Task { }", path: "Packages/SciaCore/Sources/SciaCore/Thread/ThreadModel.swift") == 1)
@@ -107,7 +107,7 @@ import Testing
         #expect(Linter.lint(source: source, path: "App/Sources/Debug/Owner+Debug.swift", rules: [.sessionTaskOutsideScope(owners: ["Owner"])]).count == 1)
     }
 
-    /// 持ち物の型は、`TaskScope`を持つ型と、`SessionOwned`を宣言した型。拡張で宣言してもよい。
+    /// セッションに所属する型は、`TaskScope`を持つ型と`SessionOwned`に準拠した型。extensionで準拠してもよい。
     @Test func ownersAreDeclaredByType() {
         let owners = SessionOwnership.ownerTypes(in: [
             "final class Model {\n    private let tasks: TaskScope\n}",

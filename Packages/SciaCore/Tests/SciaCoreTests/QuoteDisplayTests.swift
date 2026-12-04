@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import SciaCore
 
-/// 投稿の中の引用を、`state`とフィルターに従ってどう出すかを確かめる。決まりは`docs/quote.md`。
+/// 投稿内の引用を`state`とフィルターに従ってどう表示するかを検証する。仕様は`docs/quote.md`を参照。
 struct QuoteDisplayTests {
     private let bob = Account(id: "2", username: "bob", acct: "bob", displayName: "Bob", avatar: URL(string: "https://example.social/a.png"))
 
@@ -58,7 +58,7 @@ struct QuoteDisplayTests {
         #expect(RichText.status(status).plainText == "引用した本文")
     }
 
-    /// Fedibirdの`quote_muted`は、引用元の人をミュートかブロックしていることを表す。選択して開くまで隠す。
+    /// Fedibirdの`quote_muted`は、引用元のアカウントをミュートまたはブロックしていることを表す。選択して開くまで隠す。
     @Test func concealsFedibirdQuoteOfMutedAccount() throws {
         var json = try #require(JSONSerialization.jsonObject(with: try fixture("fedibird_status_with_quote")) as? [String: Any])
         var quoted = try #require(json["quote"] as? [String: Any])
@@ -69,14 +69,14 @@ struct QuoteDisplayTests {
         #expect(display(status) == .concealed(.mutedAccount, try #require(status.quote?.quotedStatus)))
     }
 
-    /// FedibirdとMisskeyは、引用元へのリンクを本文の末尾に`span`で足す。中のリンクが持つ`span`で終わりを取り違えない。
+    /// FedibirdとMisskeyは、引用元へのリンクを本文末尾に`span`で付加する。内側のリンクが含む`span`で閉じタグを取り違えない。
     @Test func dropsQuoteInlineSpanFromQuotingStatus() throws {
         let status = try MastodonDecoder.make().decode(Status.self, from: try fixture("fedibird_status_with_quote"))
 
         #expect(RichText.status(status).plainText == "引用した本文")
     }
 
-    /// Fedibirdが本文に足す参照のページへのリンクは、参照が引用元の1件だけのときに消す。ほかの参照もあれば、そこへ行く入口として残す。
+    /// Fedibirdが本文に付加する参照ページへのリンクは、参照先が引用元の1件だけのときに除去する。ほかの参照もある場合は、参照一覧への導線として残す。
     @Test func dropsReferenceLinkOnlyWhenQuoteIsTheOnlyReference() throws {
         let content = #"<p>本文<br><br><span class="quote-inline">RE: <a href="https://example.social/@bob/10">example.social/@bob/10</a></span><span class="reference-link-inline"> <a href="https://example.social/@bob/1/references">[参照]</a></span></p>"#
         let quote = Quote(state: "accepted", quotedStatus: status("10"))
@@ -89,7 +89,7 @@ struct QuoteDisplayTests {
         #expect(text(referenceIDs: ["11"], quote: nil).hasSuffix("[参照]"))
     }
 
-    /// 参照のIDは、投稿をencodeしてdecodeしても残る。落ちると、消したリンクがdecodeしたあとに出る。
+    /// 参照のIDは投稿をencodeしてdecodeしても保持される。欠落すると、除去したリンクがdecode後に表示されてしまう。
     @Test func referenceIDsSurviveReencoding() throws {
         let status = try MastodonDecoder.make().decode(Status.self, from: try fixture("fedibird_status_with_quote"))
         let encoder = JSONEncoder()
@@ -101,7 +101,7 @@ struct QuoteDisplayTests {
         #expect(RichText.status(restored).plainText == "引用した本文")
     }
 
-    /// 同じ本文でも、参照が増えてリンクを残すようになったら、訳文を作り直す。
+    /// 同じ本文でも、参照が増えてリンクを残すようになった場合は、翻訳をやり直す。
     @Test func translationIsRedoneWhenOmissionsChange() {
         let content = #"<p>本文<span class="reference-link-inline"> <a href="https://example.social/@bob/1/references">[参照]</a></span></p>"#
         let quote = Quote(state: "accepted", quotedStatus: status("10"))
@@ -121,21 +121,21 @@ struct QuoteDisplayTests {
         #expect(RichText.status(status("1", content: content)).plainText.contains("RE: "))
     }
 
-    /// 引用のある投稿では、サーバーが互換のために足す`RE: <リンク>`の段落を本文から除く。
+    /// 引用のある投稿では、サーバーが互換性のために付加する`RE: <リンク>`の段落を本文から除く。
     @Test func dropsQuoteInlineFromQuotingStatus() throws {
         let status = try MastodonDecoder.make().decode(Status.self, from: try fixture("status_with_quote"))
 
         #expect(RichText.status(status).plainText == "引用した本文")
     }
 
-    /// 引用のない投稿では、同じクラスの段落も書いた人の本文として残す。
+    /// 引用のない投稿では同じクラスの段落も投稿者の本文として残す。
     @Test func keepsQuoteInlineWithoutQuote() {
         let content = #"<p class="quote-inline">RE: <a href="https://example.social/@bob/1">example.social/@bob/1</a></p><p>本文</p>"#
 
         #expect(RichText.status(status("1", content: content)).plainText.hasPrefix("RE: "))
     }
 
-    /// 出せない`state`でも、`quote`があれば除く。引用のカードの代わりに、出せない理由の1行を出すため。
+    /// 表示できない`state`でも、`quote`があれば除去する。引用カードの代わりに、表示できない理由を1行で表示するため。
     @Test func dropsQuoteInlineWhenQuoteIsUnavailable() {
         let content = #"<p class="quote-inline">RE: <a href="https://example.social/@bob/1">example.social/@bob/1</a></p><p>本文</p>"#
 
@@ -149,7 +149,7 @@ struct QuoteDisplayTests {
         #expect(display(status("1")) == nil)
     }
 
-    /// 知らない`state`は、ドキュメントに従って`unauthorized`として扱う。
+    /// 未知の`state`は、仕様に従って`unauthorized`として扱う。
     @Test func unavailableStatesShowReason() {
         #expect(display(status("1", quote: Quote(state: "pending"))) == .unavailable(.pending))
         #expect(display(status("1", quote: Quote(state: "rejected"))) == .unavailable(.withdrawn))
@@ -159,17 +159,17 @@ struct QuoteDisplayTests {
         #expect(display(status("1", quote: Quote(state: "a_future_state"))) == .unavailable(.unauthorized))
     }
 
-    /// 出せる`state`なのに引用元が読めなかったときは、見られないものとして出す。
+    /// 表示可能な`state`なのに引用元が取得できなかったときは、閲覧不可として表示する。
     @Test func acceptedWithoutQuotedStatusIsUnauthorized() {
         #expect(display(status("1", quote: Quote(state: "accepted"))) == .unavailable(.unauthorized))
     }
 
-    /// 投稿を削除した応答などでは、出せない`state`でも引用元が入る。`state`に従って出さない。
+    /// 投稿削除のレスポンスなどでは、表示できない`state`でも引用元が含まれることがある。`state`に従って表示しない。
     @Test func unavailableStateIgnoresQuotedStatus() {
         #expect(display(status("1", quote: Quote(state: "revoked", quotedStatus: status("10")))) == .unavailable(.withdrawn))
     }
 
-    /// ブロックかミュートしている人の引用元は、選択して開くまで出さない。
+    /// ブロックまたはミュートしているアカウントの引用元は、選択して開くまで非表示にする。
     @Test func blockedAndMutedAreConcealedUntilRevealed() {
         let quoted = status("10")
 
@@ -196,7 +196,7 @@ struct QuoteDisplayTests {
         #expect(display(status("1", quote: Quote(state: "accepted", quotedStatus: quoted))) { filtering.verdict(for: $0) } == .filtered)
     }
 
-    /// カードは1段だけ。引用元の中の引用は、IDが届くときだけ選択できる1行にする。
+    /// 引用カードは1階層のみとし、引用元の中の引用はIDが取得できる場合のみ選択可能な1行として表示する。
     @Test func nestedQuoteLinksOnlyWithID() {
         #expect(NestedQuote(Quote(state: "accepted", quotedStatusID: "5")) == .link("5"))
         #expect(NestedQuote(Quote(state: "muted_account", quotedStatusID: "5")) == .link("5"))
@@ -206,7 +206,7 @@ struct QuoteDisplayTests {
         #expect(NestedQuote(nil) == nil)
     }
 
-    /// 開いたかは引用した投稿で保持し、ブーストの行もそろえる。
+    /// 開いた状態は引用した投稿（元投稿）単位で保持し、そのブースト行でも同じ状態にする。
     @Test func revealsApplyToBoostsOfSameStatus() {
         let original = status("1")
         var reveals = QuoteReveals()
@@ -216,7 +216,7 @@ struct QuoteDisplayTests {
         #expect(!reveals.isRevealed(status("3")))
     }
 
-    /// 引用元の編集は、カードに出す引用元を新しい中身に替える。
+    /// 引用元が編集された場合は、カード内の引用元を新しい内容に差し替える。
     @Test func sourceChangesApplyEdits() {
         var changes = QuoteSourceChanges()
         let status = status("1", quote: Quote(state: "accepted", quotedStatus: status("10", content: "<p>前</p>")))
@@ -226,7 +226,7 @@ struct QuoteDisplayTests {
         #expect(changes.applying(to: self.status("2")).quote == nil)
     }
 
-    /// 引用元の削除は、出せないときの削除の1行にする。引用元の中の引用が消えたら、入れ子の1行も削除にする。
+    /// 引用元が削除された場合は、削除済みの表示（1行）に切り替える。引用元の中の引用が削除された場合も、ネストした1行を削除済みの表示にする。
     @Test func sourceChangesApplyDeletes() {
         var changes = QuoteSourceChanges()
         let nested = status("10", quote: Quote(state: "accepted", quotedStatusID: "5"))
@@ -238,7 +238,7 @@ struct QuoteDisplayTests {
         #expect(display(applied) == .unavailable(.deleted))
     }
 
-    /// 読み込んだあとでミュートかブロックした人の引用元は、選択して開くまで隠し、解除したら戻す。
+    /// 読み込み後にミュートまたはブロックしたアカウントの引用元は、選択して開くまで非表示にし、解除したら元に戻す。
     @Test func sourceChangesConcealMutedAccountsUntilUnmuted() {
         var changes = QuoteSourceChanges()
         let quoted = status("10")
@@ -254,7 +254,7 @@ struct QuoteDisplayTests {
         #expect(display(changes.applying(to: quoting)) == .post(quoted))
     }
 
-    /// 届いた編集より新しい版を再読み込みした引用元は、再読み込みした版のまま出す。
+    /// 受信した編集イベントより新しいバージョンを再読み込みした引用元は、再読み込みしたバージョンのまま表示する。
     @Test func sourceChangesKeepNewerFetchedVersion() {
         var changes = QuoteSourceChanges()
         changes.edit(status("10", content: "<p>1回目の編集</p>", editedAt: Date(timeIntervalSince1970: 10)))

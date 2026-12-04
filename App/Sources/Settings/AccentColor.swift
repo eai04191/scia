@@ -36,12 +36,12 @@ extension UIColor {
         tint.resolvedColor(with: traits) == UIColor.label.resolvedColor(with: traits)
     }
 
-    /// ティントカラーで塗りつぶしたボタン（`filled`）の文字の色。ふだんは白。モノトーンでは地が本文の文字の色になり、ダークでは白い地に白い文字になるので、地の反対の`systemBackground`にする。
+    /// ティントカラーで塗りつぶしたボタン（`filled`）の文字の色。ふだんは白。モノトーンでは背景が本文の文字色になり、ダークモードでは白い背景に白い文字になるため、背景の反対の`systemBackground`にする。
     static func filledForeground(on tint: UIColor, traits: UITraitCollection) -> UIColor {
         isMonochromeTint(tint, traits: traits) ? .systemBackground : .white
     }
 
-    /// 白い文字を載せる地に塗るティントカラー。「コントラストを上げる」では、設定アプリのアイコンの四角と同じく地を濃くして、白い文字との差を広げる。ダークモードの高コントラスト版のシステムカラーは暗い背景との差を広げるために明るくなり、白い文字が見えにくくなるので、ライトモードの高コントラスト版の濃い色を使う。
+    /// 白い文字を載せる背景に塗るティントカラー。「コントラストを上げる」では、設定アプリのアイコンの四角と同じく背景を濃い色にして、白い文字との差を広げる。ダークモードの高コントラスト版のシステムカラーは暗い背景との差を広げるために明るくなり、白い文字が見えにくくなるので、ライトモードの高コントラスト版の濃い色を使う。
     static func whiteForegroundFill(_ tint: UIColor) -> UIColor {
         UIColor { traits in
             guard traits.accessibilityContrast == .high else { return tint.resolvedColor(with: traits) }
@@ -67,9 +67,9 @@ class TintFollowingButton: UIButton {
         }
     }
 
-    /// ティントカラーのガラスのボタン（`prominentGlass`）と、ガラスの中に置いた塗りつぶしのボタンを、モノトーンのときは`monochromeFill`の地と本文の色の文字にする。
-    /// ガラスの上やガラスの中の文字は、文字の色を黒にしても明るく描かれ、ダークの白い地の上で読めないため。ライトとダークで形を揃えるよう、ライトでも同じにする。
-    /// - Parameter monochromeFill: `prominentGlass`なら`.clear`で色を付けないガラスに、塗りつぶしなら淡い地にする。
+    /// ティントカラーのガラスのボタン（`prominentGlass`）と、ガラスの中に置いた塗りつぶしのボタンを、モノトーンのときは`monochromeFill`の背景と本文の文字色にする。
+    /// ガラスの上やガラスの中の文字は、文字の色を黒にしても明るく描かれ、ダークモードの白い背景の上で読めないため。ライトとダークでスタイルを揃えるよう、ライトでも同じにする。
+    /// - Parameter monochromeFill: `prominentGlass`なら`.clear`で色を付けないガラスに、塗りつぶしなら淡い背景にする。
     func appliesGlassAccent(monochromeFill: UIColor = .clear) {
         let monochrome = UIColor.isMonochromeTint(tintColor, traits: traitCollection)
         configuration?.baseBackgroundColor = monochrome ? monochromeFill : .whiteForegroundFill(tintColor)

@@ -13,10 +13,10 @@ struct TabArrangementTests {
     private static let bob = TabItem.profile(accountID: "2", acct: "bob")
     private static let carol = TabItem.profile(accountID: "3", acct: "carol")
 
-    /// 項目ごとのナビゲーション。リストは、アプリと同じく頼まれるたびに新しく作る。作るように頼まれた項目を記録する。
+    /// 項目ごとのナビゲーションコントローラ。リストはアプリと同じく要求されるたびに新しく作る。作成を要求された項目を記録する。
     @MainActor
     private final class Navigations {
-        /// 項目ごとの、いちばん新しく作ったナビゲーション。
+        /// 項目ごとの最新のナビゲーションコントローラ。
         private(set) var all: [TabItem: UINavigationController]
         private(set) var made: [TabItem] = []
 
@@ -136,7 +136,7 @@ struct TabArrangementTests {
         }
     }
 
-    /// 起動し直したときは、前に切り替えタブで開いていた項目から開く。もう切り替えタブになければ先頭から開く。
+    /// 再起動時は、前回切り替えタブで開いていた項目を復元する。もう切り替えタブになければ先頭を開く。
     @Test func restoresSwitchSelection() throws {
         let restored = try Harness(Self.layout(tabs: [.home], switchable: [.local, .federated, .notifications]), restoring: .notifications)
         #expect(restored.switchTitle == "通知")
@@ -198,7 +198,7 @@ struct TabArrangementTests {
         #expect(harness.arrangement.selectedNavigation === navigation)
     }
 
-    /// 選んでいるタブをもう一度選択すると、奥に開いた画面から最初の画面へ戻す。タブの中身は入れ物に入れているので、UIKitに任せず戻す。
+    /// 選択中のタブをもう一度選択すると、プッシュされた画面からルート画面へ戻す。タブの中身をコンテナに入れているため、UIKitに任せず戻す。
     /// タブに並べた項目も、切り替えタブの中の項目も同じ。
     @Test func reselectingTabPopsToRoot() throws {
         let harness = try Harness(Self.layout(tabs: [.home], switchable: [.local]))
@@ -323,7 +323,7 @@ struct TabArrangementTests {
         #expect(harness.made.made.filter { $0 == Self.friends }.count == 2)
     }
 
-    /// アバターを渡した項目は、タブ、切り替えタブ、見出しのメニューでアイコンの代わりにそのアバターを出す。届いたら、作ってあるタブも出し直す。
+    /// アバターを渡した項目は、タブ、切り替えタブ、タイトルメニューでアイコンの代わりにそのアバターを表示する。画像が届いたら作成済みのタブも更新する。
     @Test func avatarReplacesSymbolOnceGiven() throws {
         let harness = try Harness(Self.layout(tabs: [.home, Self.bob], switchable: [Self.carol, .local]))
         let icons: [TabItem: ProfileTabIcons.Icon] = [Self.bob: Self.icon(.red), Self.carol: Self.icon(.blue)]
@@ -343,7 +343,7 @@ struct TabArrangementTests {
         }
         let root = try #require(harness.navigations[Self.carol]?.viewControllers.first)
         let menu = try #require(root.navigationItem.titleMenuProvider?([]))
-        // 「カスタマイズ」を出す設定（端末の設定で、既定は出す）では、見出しのメニューのタイムラインの項目は最初のグループに入る。
+        // 「カスタマイズ」を出す設定（端末の設定で、既定は出す）では、タイトルメニューのタイムラインの項目は最初のグループに入る。
         let timelines = (menu.children.first as? UIMenu)?.children ?? menu.children
         let images = timelines.compactMap { ($0 as? UIAction)?.image }
         #expect(images.first === icons[Self.carol]?.menu)
@@ -369,7 +369,7 @@ struct TabArrangementTests {
         try await waitUntil { tabs.allSatisfy { $0.image?.renderingMode != .alwaysOriginal } }
     }
 
-    /// アクセントカラーを選び直したら、プロフィールのアバターを再読み込みして、選んでいるときの縁を新しい色で描かせる。
+    /// アクセントカラーを選び直したら、プロフィールのアバターを再読み込みして、選択時のリングを新しい色で描かせる。
     @Test func accentColorChangeRequestsIconsAgain() async throws {
         let settings = AppSettings.isolated()
         let harness = try Harness(Self.layout(tabs: [.home, Self.bob], switchable: [.local]), settings: settings)
@@ -392,7 +392,7 @@ struct TabArrangementTests {
         return ProfileTabIcons.Icon(tab: image(), selectedTab: image(), menu: image())
     }
 
-    /// まだ並びにある項目は、忘れるよう頼まれても、並びから外れるまで捨てない。
+    /// まだ並びにある項目は、破棄を要求されても、並びから外れるまで捨てない。
     @Test func forgottenItemStaysWhilePlaced() throws {
         let harness = try Harness(Self.layout(tabs: [.home, Self.friends], switchable: [.local]))
 

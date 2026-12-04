@@ -1,12 +1,12 @@
 import Foundation
 
-/// 親のプリセットのレイアウトの同じ子を指す名前。部品は部品の種類で、コンテナと空白はプリセットに保存するIDで指す（docs/post-layout.mdの「レイアウトの値の受け継ぎ」）。
+/// 親プリセットのレイアウト内で同じ子を指す識別子。部品は部品の種類で、コンテナと空白はプリセットに保存するIDで指す（docs/post-layout.mdの「レイアウトの値の受け継ぎ」）。
 public enum LayoutNodeRef<Part: LayoutPart>: Hashable, Sendable {
     case part(Part)
     case key(String)
 }
 
-/// レイアウトの子ごとの値のうち、プリセットで変える1つの値。アイテムの画面のレイアウトの側の行に当たる（docs/post-layout.mdの「レイアウトの値の受け継ぎ」）。
+/// レイアウトの子ごとの値のうち、プリセットで変更する1つの値。アイテム画面のレイアウト側の行に該当する（docs/post-layout.mdの「レイアウトの値の受け継ぎ」）。
 /// `rawValue`はプリセットに保存するので、一度使った値は変えない。
 public enum LayoutValueField: String, CaseIterable, Sendable {
     // コンテナ
@@ -45,7 +45,7 @@ public enum LayoutValueField: String, CaseIterable, Sendable {
 
     /// コンテナが持つ値。
     public static let boxFields: [Self] = [.kind, .alignment, .justification, .columns, .gap, .rowGap, .overflow]
-    /// ルートのほかの子が持つ値。
+    /// ルート以外の子が持つ値。
     public static let childFields: [Self] = allCases.filter { !boxFields.contains($0) }
 }
 
@@ -60,11 +60,11 @@ public struct LayoutValueRef<Part: LayoutPart>: Hashable, Sendable {
     }
 }
 
-/// 読んでいるプリセットが変えたレイアウトの値。親のレイアウトにない子の値は、戻す先がないので含めない（docs/post-layout.mdの「レイアウトの値の受け継ぎ」）。
+/// 読み込んでいるプリセットが変更したレイアウトの値。親のレイアウトにない子の値は、戻す先がないので含めない（docs/post-layout.mdの「レイアウトの値の受け継ぎ」）。
 public struct LayoutValueModifications<Part: LayoutPart>: Sendable {
-    /// 変えた値のうち、親のレイアウトの同じ子が持つもの。値の行に点を添え、戻す操作を出す。
+    /// 変更した値のうち、親のレイアウトの同じ子が持つもの。値の行に点を添え、戻す操作を出す。
     public let modified: Set<LayoutValueRef<Part>>
-    /// 親のプリセットのレイアウトの子が持つ値。組み込みのプリセットを読んでいるときは空で、どの値も戻せない。
+    /// 親プリセットのレイアウトの子が持つ値。組み込みプリセットを読み込んでいるときは空になり、どの値も戻せない。
     public let inherited: Set<LayoutValueRef<Part>>
     /// 変えた値を1つでも保存している、親のレイアウトにある子。親の同じ子が持たない値（グリッドにしたコンテナの列など）だけを変えた子も含む。
     /// 子の行に点を添え、子の値をまとめて戻す操作を出す。戻すと、親が持たない値のフラグも消える（`AppSettings.resetLayoutValues(of:)`）。
@@ -133,7 +133,7 @@ extension PartLayoutTree {
         return find(root)
     }
 
-    /// ツリーの中で、`prefix`の付いたIDの番号のいちばん大きいもの。なければ0。
+    /// ツリーの中で、`prefix`の付いたIDのうち最大の番号。なければ0。
     public func lastKeyNumber(prefix: String) -> Int {
         var last = 0
         func scan(_ item: Item) {
@@ -163,7 +163,7 @@ extension PartLayoutTree {
         return Self.access(value.field).isHeld(item)
     }
 
-    /// `include`の子が持つ値のすべて。
+    /// `include`を満たす子が持つすべての値。
     func values(where include: (Item) -> Bool) -> Set<LayoutValueRef<Part>> {
         var values: Set<LayoutValueRef<Part>> = []
         func visit(_ item: Item, isRoot: Bool) {
@@ -178,15 +178,15 @@ extension PartLayoutTree {
         return values
     }
 
-    /// 子が持つ値。コンテナは種類や揃え方を、ルートのほかの子は長さや余白を持つ。文字のコンテナの自分の文字は持たない。
+    /// 子が持つ値。コンテナは種類や揃え方を、ルート以外の子は長さや余白を持つ。文字のコンテナ自身の文字は値を持たない。
     static func fields(of item: Item, isRoot: Bool) -> [LayoutValueField] {
         guard !item.isOwnText else { return [] }
         return (item.box == nil ? [] : LayoutValueField.boxFields) + (isRoot ? [] : LayoutValueField.childFields)
     }
 
-    /// IDのないコンテナと空白に、`prefix`と番号でIDを振る。番号は、ツリーの中と`used`のうち、`prefix`の付いたIDの番号のいちばん大きいものに続ける。
-    /// 組み込みのプリセットのレイアウトには、空の`prefix`でツリーの並び順に番号を振る。読むたびに同じIDになるため。
-    /// - Parameter used: ほかのツリーですでに使っている番号の最大。消したコンテナのIDをほかのプリセットがまだ持っているとき、新しいコンテナに同じIDを振らないため。
+    /// IDのないコンテナと空白に、`prefix`と番号でIDを振る。番号は、ツリーの中と`used`のうち、`prefix`の付いたIDの最大番号に続けて割り当てる。
+    /// 組み込みプリセットのレイアウトには、空の`prefix`でツリーの並び順に番号を振る。読み込むたびに同じIDになるため。
+    /// - Parameter used: ほかのツリーですでに使っている番号の最大値。削除したコンテナのIDをほかのプリセットがまだ持っているとき、新しいコンテナに同じIDを振らないため。
     public func assigningKeys(prefix: String, used floor: Int = 0) -> PartLayoutTree {
         var used = max(floor, lastKeyNumber(prefix: prefix))
         func assign(_ item: inout Item) {
@@ -255,8 +255,8 @@ extension PartLayoutTree {
         return tree
     }
 
-    /// 編集画面の外でレイアウトが変わったときに、編集画面が持つツリー。ツリーの形が同じなら値だけを`fresh`から再読み込みし、子の番号（`ID`）を保つ。開いているアイテムの画面が、同じ子を指したままにするため。
-    /// `isRebuilt`は、ツリーの形が変わり、`fresh`に替えたか。替えたら子の番号が変わる。コンテナと空白のIDだけが変わったときも、ツリーの形が変わったとして替える。IDを古いまま編集を続けると、別の子の値として保存するため。
+    /// 編集画面の外でレイアウトが変わったときの、編集画面が保持するツリーの更新結果。ツリーの形が同じなら値だけを`fresh`から再読み込みし、子の番号（`ID`）を保つ。開いているアイテムの画面が、同じ子を指したままにするため。
+    /// `isRebuilt`は、ツリーの形が変わり、`fresh`に切り替えたかどうか。切り替えた場合は子の番号が変わる。コンテナと空白のIDだけが変わったときも、ツリーの形が変わったものとして切り替える。古いIDのまま編集を続けると、別の子の値として保存されてしまうため。
     /// レイアウトもIDも変わっていなければnil。
     public func refreshed(to fresh: PartLayoutTree) -> (tree: PartLayoutTree, isRebuilt: Bool)? {
         guard fresh.layout != layout else { return nil }
@@ -291,7 +291,7 @@ extension PartLayoutTree.Item {
 }
 
 extension PartLayoutTree {
-    /// 1つの値の比べ方とコピーの仕方。
+    /// 1つの値の比較方法とコピー方法。
     struct ValueAccess {
         let isSame: (Item, Item) -> Bool
         let copy: (inout Item, Item) -> Void
@@ -371,11 +371,11 @@ extension PartLayoutTree {
 // MARK: 保存する形
 
 /// プリセットに保存するレイアウトの値。コンテナと空白のIDを含むツリーと、そのプリセットが変えた子ごとの値（docs/post-layout.mdの「レイアウトの値の受け継ぎ」）。
-/// 書く形はレイアウトのファイルと同じで、変えた値だけを書く。書いてある値が変えた値で、書いていない値は親のプリセットの同じ子に従う。
+/// 保存形式はレイアウトファイルと同じで、変えた値だけを記述する。記述されている値が変更された値で、記述されていない値は親プリセットの同じ子に従う。
 public struct LayoutStoredValue<Part: LayoutPart>: Sendable {
     public var tree: PartLayoutTree<Part>
     public var modified: Set<LayoutValueRef<Part>>
-    /// このバージョンが読めない値。読むときは既定の値にし、書くときに元の場所へ戻す（`LayoutUnavailableValues`）。
+    /// このバージョンが読み込めない値。読み込むときは既定の値にし、書き出すときに元の場所へ戻す（`LayoutUnavailableValues`）。
     public var unavailableValues = LayoutUnavailableValues<Part>()
 
     public init(tree: PartLayoutTree<Part>, modified: Set<LayoutValueRef<Part>>) {
@@ -383,8 +383,8 @@ public struct LayoutStoredValue<Part: LayoutPart>: Sendable {
         self.modified = modified
     }
 
-    /// 保存した文字列を読む。書いてある値を変えた値にする。読めなければnil。
-    /// IDのないコンテナと空白には、`prefix`と番号でIDを振る（`PartLayoutTree.assigningKeys`）。組み込みのプリセットのレイアウトは、空の`prefix`でツリーの並び順に振る。
+    /// 保存された文字列を読み込む。記述されている値を変更された値として扱う。読み込めなければnil。
+    /// IDのないコンテナと空白には、`prefix`と番号でIDを振る（`PartLayoutTree.assigningKeys`）。組み込みプリセットのレイアウトは、空の`prefix`でツリーの並び順に振る。
     public init?(text: String, keyPrefix prefix: String = "", usedKeyNumber used: Int = 0) {
         var source = text
         if case .failure = PostLayoutFile.readWithWrittenFields(Data(text.utf8), as: Part.self), let separated = LayoutUnavailableValues<Part>.separating(text) {
@@ -424,7 +424,7 @@ public struct LayoutStoredValue<Part: LayoutPart>: Sendable {
         return unavailableValues.restoring(into: written)
     }
 
-    /// 親のプリセットのレイアウトに従わせた、読むツリー。
+    /// 親プリセットのレイアウトに従わせた、読み込み用のツリー。
     public func resolved(over parent: PartLayoutTree<Part>) -> PartLayoutTree<Part> {
         tree.following(parent, except: modified)
     }
@@ -432,15 +432,15 @@ public struct LayoutStoredValue<Part: LayoutPart>: Sendable {
 
 /// プリセットの、子ごとの値に分けて受け継ぐレイアウトの値（docs/post-layout.mdの「レイアウトの値の受け継ぎ」）。`PresetLibrary`が読むときと、プリセットを削除するときに使う。
 struct LayeredLayoutValue: Sendable {
-    /// 自分の保存した値と、親の読む値から、読む値を作る。読めない値は、そのまま返す。
+    /// 自身の保存値と、親の読み込み値から、読み込み値を作る。読み込めない値はそのまま返す。
     let resolve: @Sendable (_ own: PresetValue, _ parent: PresetValue?) -> PresetValue
-    /// 親を削除したときに子に残す値。子の保存した値、削除した親の保存した値、削除した親の読む値から作る。
+    /// 親を削除したときに子に残す値。子の保存値、削除した親の保存値、削除した親の読み込み値から作る。
     let mergeDeleted: @Sendable (_ child: PresetValue, _ removed: PresetValue, _ removedResolved: PresetValue?) -> PresetValue
-    /// レイアウトのファイルの`kind`。投稿のレイアウトはnil。
+    /// レイアウトファイルの`kind`。投稿のレイアウトはnil。
     let fileKind: String?
-    /// 自分の保存した値を親の読む値に戻すときに、知らないノードを残した値。知らないノードがなければnil（`PartLayoutTree.keepingUnavailable(in:)`）。
+    /// 自身の保存値を親の読み込み値に戻すときに、未知のノードを残した値。未知のノードがなければnil（`PartLayoutTree.keepingUnavailable(in:)`）。
     let keepingUnavailable: @Sendable (_ own: PresetValue, _ parent: PresetValue?) -> PresetValue?
-    /// 親の読む値と同じレイアウトを、自分の保存する値にしたもの。保存する値の知らないフィールドを、親に戻すときにも残すのに使う。
+    /// 親の読み込み値と同じレイアウトを、自身の保存値にしたもの。保存値に含まれる未知のフィールドを、親に戻すときにも残すために使う。
     let followingParent: @Sendable (_ parent: PresetValue?) -> PresetValue
 
     static func of(_ key: String) -> LayeredLayoutValue? {
@@ -471,7 +471,7 @@ struct LayeredLayoutValue: Sendable {
         resolve = { own, parent in
             guard case .text(let text) = own, let stored = LayoutStoredValue<Part>(text: text) else { return own }
             let resolved = stored.resolved(over: Self.tree(parent, as: Part.self))
-            // 読む値は親をたどったあとの値なので、変えた値だけでなく、すべての値を書く。
+            // 読み込み値は親をたどったあとの値なので、変更した値だけでなく、すべての値を書き出す。
             return .text(String(decoding: PostLayoutFile.write(resolved.layout), as: UTF8.self))
         }
         mergeDeleted = { child, removed, removedResolved in
@@ -481,7 +481,7 @@ struct LayeredLayoutValue: Sendable {
             let refs = tree.refs
             let modified = childStored.modified.union(removedModified).filter { refs.contains($0.node) }
             let removedStored: LayoutStoredValue<Part>? = if case .text(let text) = removed { LayoutStoredValue<Part>(text: text) } else { nil }
-            // 削除した親だけが持つ知らないノードは、子のレイアウトにも残す（docs/settings-storage.md）。
+            // 削除した親だけが持つ未知のノードは、子のレイアウトにも残す（docs/settings-storage.md）。
             let kept = removedStored?.tree.keepingUnavailable(in: tree) ?? tree
             var merged = LayoutStoredValue(tree: kept, modified: modified)
             merged.unavailableValues = childStored.unavailableValues.merging(removedStored?.unavailableValues ?? .init()).keeping(nodes: kept.refs)
@@ -489,7 +489,7 @@ struct LayeredLayoutValue: Sendable {
         }
     }
 
-    /// 読む値のツリー。値がなければ、どのプリセットも値を持たないときのレイアウト。
+    /// 読み込み値のツリー。値がなければ、どのプリセットも値を持たないときのレイアウト。
     static func tree<Part: LayoutPart>(_ value: PresetValue?, as _: Part.Type) -> PartLayoutTree<Part> {
         guard case .text(let text)? = value, let stored = LayoutStoredValue<Part>(text: text) else { return LayoutStoredValue<Part>.standard.tree }
         return stored.tree

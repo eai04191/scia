@@ -6,7 +6,7 @@ struct EditHistoryPresentationTests {
     private let first = MediaAttachment(id: "1", type: .image, url: nil, previewUrl: nil)
     private let second = MediaAttachment(id: "2", type: .video, url: nil, previewUrl: nil)
 
-    /// 古い版から並べた`revisions`の履歴。
+    /// 古いバージョンから順に並べた`revisions`の履歴。
     private func history(_ revisions: [(content: String, sensitive: Bool, media: [MediaAttachment], poll: [String]?)]) throws -> StatusEditHistory {
         let account = try MastodonDecoder.make().decode(Account.self, from: Data(Self.account.utf8))
         return StatusEditHistory(
@@ -51,7 +51,7 @@ struct EditHistoryPresentationTests {
         #expect(result[1].notes == [])
     }
 
-    /// 過去の版は、フィルター、閲覧注意、隠した、の順に理由を選んでぼかす。今の投稿の版は渡した理由に従う。
+    /// 過去のバージョンは、フィルター、閲覧注意、非表示の順に理由を選んでぼかす。現在の投稿のバージョンは渡した理由に従う。
     @Test func pastRevisionsAreCoveredByFilterThenSensitiveThenHidden() throws {
         let sensitive = try history([("<p>a</p>", true, [first], nil), ("<p>b</p>", false, [first], nil)])
         let plain = try history([("<p>a</p>", false, [first], nil), ("<p>b</p>", false, [first], nil)])
@@ -61,13 +61,13 @@ struct EditHistoryPresentationTests {
         #expect(entries(plain, isHidden: true)[1].mediaCover == .hidden)
         #expect(entries(plain)[1].mediaCover == nil)
         #expect(entries(sensitive, revealed: [0])[1].mediaCover == nil)
-        // 「メディアの表示」に従い、常に表示なら閲覧注意の版もぼかさず、常に隠すなら閲覧注意のない版もぼかす。
+        // 「メディアの表示」設定に従い、「常に表示」なら閲覧注意のバージョンもぼかさず、「常に隠す」なら閲覧注意のないバージョンもぼかす。
         #expect(entries(sensitive, display: .showsAll)[1].mediaCover == nil)
         #expect(entries(plain, display: .hidesAll)[1].mediaCover == .hidden)
         #expect(entries(sensitive, latestCover: .hidden)[0].mediaCover == .hidden)
     }
 
-    /// 外した添付ファイルは、外す前の版の閲覧注意でぼかす。
+    /// 削除した添付ファイルは、削除前のバージョンの閲覧注意設定でぼかす。
     @Test func removedMediaIsCoveredByThePreviousRevision() throws {
         let result = entries(try history([
             ("<p>a</p>", true, [first, second], nil),

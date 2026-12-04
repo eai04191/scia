@@ -10,14 +10,14 @@ public enum PostingLanguageTexts {
     public static let serverDecides = "サーバーに任せる"
 }
 
-/// 言語を選ぶシートで選ぶ対象。アカウントの既定を選ぶときは、題と、言語を決めない行の文言を変える。
+/// 言語を選ぶシートで選ぶ対象。アカウントの既定を選ぶときは、タイトルと、言語を決めない行の文言を変える。
 public enum PostingLanguagePurpose: Sendable {
     /// 書いている投稿の言語。
     case post
     /// アカウントの既定の言語（docs/account-screen.mdの「投稿のデフォルト」）。
     case accountDefault
 
-    /// シートの題。
+    /// シートのタイトル。
     public var title: String {
         switch self {
         case .post: "投稿の言語"

@@ -1,10 +1,10 @@
 public import Foundation
 
-/// 共有や保存のために、添付ファイルの元のファイルを用意する処理。ビューアを閉じても保存を続けられるよう、ビューアの外（セッション）で持つ。
-/// 決まりはdocs/notices.mdの「場面ごと」の「ダウンロード」と「複数のダウンロード」にある。
+/// 共有や保存のために、添付ファイルの元ファイルを用意する処理。ビューアを閉じても保存を続けられるよう、ビューアの外（セッション）で保持する。
+/// 仕様はdocs/notices.mdの「場面ごと」の「ダウンロード」と「複数のダウンロード」にある。
 ///
-/// 保存は並べて落とし、済んだ順に知らせる。共有は1つだけにし、新しく始めたら前の共有の分を止める。
-/// 同じファイルを保存と共有の両方に求めたら、1回だけ落として両方に使う。
+/// 保存は並行してダウンロードし、完了順に通知する。共有は1件だけにし、新しく開始したら前の共有分を停止する。
+/// 同じファイルを保存と共有の両方で求めたら、1回だけダウンロードして両方に使う。
 @MainActor
 public final class MediaTransfers {
     public enum Purpose: Sendable, Hashable {
@@ -12,10 +12,10 @@ public final class MediaTransfers {
         case share
     }
 
-    /// 用意するファイルと、チップに使うその持ち主。
+    /// 用意するファイルと、チップに使うその対象情報。
     public struct Target: Sendable, Equatable {
         public let url: URL
-        /// 失敗をどの添付ファイルのものか分かる文言にするために持つ。
+        /// 失敗時にどの添付ファイルのものか分かる文言にするために持つ。
         public let kind: MediaAttachment.Kind
         /// 添付ファイルの投稿。「操作の状況」の行から投稿を開くために持つ。
         public let subject: OperationStatus.Subject?
@@ -31,26 +31,26 @@ public final class MediaTransfers {
         public let id: UUID
         public let target: Target
         public internal(set) var purposes: Set<Purpose>
-        /// 落とし始めてからの進み具合。0から1。全体の大きさが分かるまでは0。手元にあって落としていなければnil。
+        /// ダウンロード開始からの進捗。0から1。全体サイズが分かるまでは0。ローカルにあってダウンロードしていなければnil。
         public internal(set) var fraction: Double?
-        /// 落とし終えて写真に足している。もう止められない。
+        /// ダウンロードを終えて写真に追加中。もう停止できない。
         public internal(set) var isFinishing = false
 
-        /// チップに出すか。手元にあったものはすぐ済むため、落とし始めたものだけを出す。
+        /// チップに出すか。ローカルにあったものはすぐ完了するため、ダウンロードを開始したものだけを出す。
         public var isVisible: Bool { fraction != nil }
-        /// 止められるか。写真に足し始めたら止められない。
+        /// 停止できるか。写真に追加し始めたら停止できない。
         public var isStoppable: Bool { !isFinishing }
     }
 
-    /// 済んだこと、失敗したこと。受けた側が、開いているビューアかタイムラインに知らせる。
+    /// 完了したこと、失敗したこと。受けた側が、開いているビューアかタイムラインに通知する。
     public enum Event {
         /// 写真に保存した。
         case saved(Transfer)
         /// 共有に渡すファイルを用意した。
         case shareReady(Transfer, file: URL)
-        /// 落とせなかったか、写真に足せなかった。`purpose`は失敗した操作で、保存と共有の両方を求めていたら保存にする。
+        /// ダウンロードできなかったか、写真に追加できなかった。`purpose`は失敗した操作で、保存と共有の両方を求めていたら保存にする。
         case failed(Transfer, purpose: Purpose, Failure)
-        /// ビューアを閉じたため、共有のために落としている途中のものを止めた。
+        /// ビューアを閉じたため、共有のためにダウンロード中のものを停止した。
         case shareStopped(Transfer)
     }
 
@@ -59,23 +59,23 @@ public final class MediaTransfers {
         case save(any Error)
     }
 
-    /// `url`のファイルの、共有や保存に渡すコピーを返す。手元になければ落とし、落とし始めたら0を、そのあと進み具合を0から1で`onProgress`に渡す。
-    /// 呼び出し側のタスクを取り消したら、通信も止める。
+    /// `url`のファイルの、共有や保存に渡すコピーを返す。ローカルになければダウンロードし、開始したら0を、その後は進捗を0から1で`onProgress`に渡す。
+    /// 呼び出し側のタスクをキャンセルしたら、通信も停止する。
     public typealias Fetch = @MainActor (_ url: URL, _ onProgress: @escaping @MainActor (Double) -> Void) async throws -> URL
-    /// ファイルを写真に足す。
+    /// ファイルを写真に追加する。
     public typealias SaveToPhotos = @MainActor (URL) async throws -> Void
 
-    /// 始めた順。済んだもの、止めたもの、失敗したものは外す。
+    /// 開始した順。完了したもの、停止したもの、失敗したものは外す。
     public private(set) var transfers: [Transfer] = []
     /// `transfers`が変わった。
     public var onChange: (@MainActor () -> Void)?
-    /// 済んだか失敗した。呼ぶ時点で、そのものは`transfers`から外してある。
+    /// 完了したか失敗した。呼ぶ時点で、そのものは`transfers`から外してある。
     public var onEvent: (@MainActor (Event) -> Void)?
 
     private let fetch: Fetch
     private let saveToPhotos: SaveToPhotos
     private var tasks: [Transfer.ID: Task<Void, Never>] = [:]
-    /// 走り終えていない処理の数。止めたものも、取り消しを受けて戻り切るまで数える。止めたあとに何も起きないことを、テストが確かめるのに使う。
+    /// 完了していない処理の数。停止したものも、キャンセルを受けて戻り切るまで数える。停止後に何も起きないことをテストで確認するのに使う。
     public private(set) var runningCount = 0
 
     public init(fetch: @escaping Fetch, saveToPhotos: @escaping SaveToPhotos) {
@@ -88,8 +88,8 @@ public final class MediaTransfers {
     }
 
     /// `target`のファイルを用意して、`purpose`の操作をする。
-    /// 共有なら、ほかのファイルの共有のために落としている途中のものを止める。同じファイルを落としている途中なら、落とし直さずに操作を足す。
-    /// - Returns: 操作を受け持つもののid。
+    /// 共有なら、ほかのファイルの共有のためにダウンロード中のものを停止する。同じファイルをダウンロード中なら、再ダウンロードせずに操作を追加する。
+    /// - Returns: 操作を担当するTransferのid。
     @discardableResult
     public func start(_ purpose: Purpose, _ target: Target) -> Transfer.ID {
         if purpose == .share {
@@ -116,16 +116,16 @@ public final class MediaTransfers {
         return id
     }
 
-    /// 使う人が止めた。チップは出さない。写真に足し始めていたら止めない。
+    /// ユーザーが停止した。チップは出さない。写真に追加し始めていたら停止しない。
     public func stop(_ id: Transfer.ID) {
         guard let transfer = transfer(id), transfer.isStoppable else { return }
         cancel(id)
         onChange?()
     }
 
-    /// ビューアを閉じたので、共有のために落としている途中のものを止める。保存も求めていれば、保存のために落とし続ける。
-    /// チップに出していたものは、止めたことを`shareStopped`で伝える。
-    /// - Parameter shouldStop: 止めるもの。Macではビューアを別々のウィンドウで開くため、閉じたビューアで始めたものだけを止める。
+    /// ビューアを閉じたため、共有のためにダウンロード中のものを停止する。保存も求めていれば、保存のためにダウンロードし続ける。
+    /// チップに出していたものは、停止したことを`shareStopped`で通知する。
+    /// - Parameter shouldStop: 停止する対象。Macではビューアを別々のウィンドウで開くため、閉じたビューアで開始したものだけを停止する。
     public func stopSharing(where shouldStop: (Transfer) -> Bool = { _ in true }) {
         let stopped = dropSharing(where: shouldStop)
         onChange?()
@@ -190,7 +190,7 @@ public final class MediaTransfers {
         onChange?()
     }
 
-    /// 外してから知らせる。止めたあとに届いた結果は捨てる。
+    /// 外してから通知する。停止後に届いた結果は破棄する。
     private func finish(_ id: Transfer.ID, event: (Transfer) -> Event) {
         guard let transfer = transfer(id) else { return }
         tasks[id] = nil
@@ -200,15 +200,15 @@ public final class MediaTransfers {
     }
 }
 
-/// チップに出す、落としている途中のもの。決まりはdocs/notices.mdの「複数のダウンロード」にある。
+/// チップに出す、ダウンロード中の情報。仕様はdocs/notices.mdの「複数のダウンロード」にある。
 public enum MediaTransferChip: Equatable {
-    /// 1つのものの進み具合を出し、ほかを件数で添える。
+    /// 1件の進捗を出し、ほかを件数で添える。
     case single(MediaTransfers.Transfer, others: Int)
-    /// どれの進み具合も出さず、件数だけを出す。
+    /// 個別の進捗は出さず、件数だけを出す。
     case count(Int)
 
-    /// ビューアのチップ。いま見ている添付ファイルのものを出し、ほかは件数で添える。いま見ているものがなければ件数だけを出す。
-    /// - Parameter currentURL: いま見ている添付ファイルのファイルのURL。
+    /// ビューアのチップ。現在見ている添付ファイルの進捗を出し、ほかは件数で添える。現在見ているものがなければ件数だけを出す。
+    /// - Parameter currentURL: 現在見ている添付ファイルのURL。
     public static func viewer(_ transfers: [MediaTransfers.Transfer], currentURL: URL?) -> MediaTransferChip? {
         let visible = transfers.filter(\.isVisible)
         guard !visible.isEmpty else { return nil }
@@ -218,7 +218,7 @@ public enum MediaTransferChip: Equatable {
         return .count(visible.count)
     }
 
-    /// ビューアを閉じたあとのタイムラインのチップ。1つなら進み具合を、2つ以上なら件数を出す。
+    /// ビューアを閉じたあとのタイムラインのチップ。1件なら進捗を、2件以上なら件数を出す。
     public static func timeline(_ transfers: [MediaTransfers.Transfer]) -> MediaTransferChip? {
         let visible = transfers.filter(\.isVisible)
         switch visible.count {

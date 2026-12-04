@@ -1,33 +1,33 @@
 import SciaCore
 import UIKit
 
-/// ウインドウに重ねる、アプリ内通知のチップの列。画面ごとではなくウインドウに1本だけ置き、画面遷移してもその場に残す。
-/// 決まりはdocs/notices.mdの「置き場所」にある。
+/// ウィンドウに重ねるアプリ内通知チップのオーバーレイ。画面ごとではなくウィンドウに1つだけ配置し、画面遷移してもその場に残す。
+/// 仕様はdocs/notices.mdの「置き場所」にある。
 ///
-/// 列は、前に出ている画面（`NoticeScreen`）が上から使っている分のすぐ下に置く。前の画面は、ウインドウのルートの画面から、
-/// 入れ物（タブ、ナビゲーション）は前に出ている子へ、重ねて出した画面は列の位置を決める画面（ビューア）へ、たどって決める。
+/// 列は最前面の画面（`NoticeScreen`）が上から占有している領域のすぐ下に配置する。最前面の画面は、ウィンドウのルートビューコントローラーから、
+/// コンテナ（タブ、ナビゲーション）は表示中の子へ、モーダル表示画面は配置を決める画面（ビューア）へ、それぞれ辿って特定する。
 ///
-/// ウインドウの中では、ルートの画面のすぐ上に置く。シートやアラートは、その上に重なって列を覆う。ビューアを開いたときだけ、ビューアの上へ出す。
+/// ウィンドウ内ではルート画面のすぐ上に配置し、シートやアラートはその上に重なって列を覆う。ビューアを開いたときだけビューアの上へ移動する。
 final class NoticeOverlay: UIView {
     let notices: NoticeCenter
     let column = NoticeColumnView()
     private let tuning: TuningStore
     private let sideMargin: CGFloat = 16
-    /// 出たままのアプリ内通知。前に出ている画面のものと、アプリ全体のものをまとめる。
+    /// 常駐のアプリ内通知。前面の画面固有のものと、アプリ全体のものを統合して保持する。
     private var persistentNotices = PersistentNotices()
-    /// 画面遷移の動きに相乗りしている間。スクロールなどで毎フレーム置き直す頼みは、遷移し終えるまで見送る。
+    /// 画面遷移アニメーションに追従している間はtrue。スクロール等による毎フレームの再配置リクエストは遷移完了まで見送る。
     private var isFollowingTransition = false
-    /// 最後に決めた列の上端。指を離したときに、ここへ動かす。
+    /// 最後に計算した列の上端位置。指を離したときにこの位置へ移動する。
     private var placedTop: CGFloat?
-    /// 上へスワイプしてしまった出たままのアプリ内通知と、そのとき持っていた出たままのアプリ内通知のid。
-    /// 文言や種類が変わるか、新しいアプリ内通知が出るまで、出さない。進み具合が変わっただけでは出さない。
+    /// 上スワイプで閉じた常駐アプリ内通知と、その時点で保持していた常駐通知のID一覧。
+    /// 文言や種類が変わるか新しい通知が追加されるまで再表示しない。進捗が変わっただけでは再表示しない。
     private var dismissedPersistent: (notice: Notice, ids: Set<String>)?
 
-    /// 置き直しの動かし方。
+    /// 再配置時のアニメーション方法。
     enum Movement {
-        /// 呼んだ側のアニメーションに任せる。アニメーションの中でなければ、すぐ置く。毎フレーム置き直すとき（pull to refresh、ビューアのスワイプ）に使う。
+        /// 呼び出し元のアニメーションコンテキストに委ねる。アニメーション中でなければ即座に配置する。毎フレーム再配置する場合（pull to refreshやビューアのスワイプ時）に使う。
         case inherited
-        /// この時間をかけて動かす。タブの切り替え。
+        /// 指定した時間をかけてアニメーションさせる（タブの切り替え時など）。
         case animated(TimeInterval)
     }
 
@@ -50,9 +50,9 @@ final class NoticeOverlay: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    // MARK: 置く
+    // MARK: 配置・登録
 
-    /// `window`に列を重ねる。前に重ねていた列は外す。
+    /// `window`にオーバーレイを配置する。既存のオーバーレイがあれば取り除く。
     @discardableResult
     static func install(in window: UIWindow, center: NoticeCenter, tuning: TuningStore = AppDependencies.tuning) -> NoticeOverlay {
         remove(from: window)
@@ -70,18 +70,18 @@ final class NoticeOverlay: UIView {
         }
     }
 
-    /// `window`に重ねている列。
+    /// `window`に配置されているオーバーレイを返す。
     static func installed(in window: UIWindow?) -> NoticeOverlay? {
         window?.subviews.lazy.compactMap { $0 as? NoticeOverlay }.first
     }
 
-    /// ウインドウの手前へ出す。ビューアを開いたときと、ビューアを閉じる動きを手前の層で描き始めたときに呼ぶ。
+    /// ウィンドウの最前面へ移動する。ビューアを開いたときと、ビューアを閉じるトランジションを最前面レイヤーで開始したときに呼ぶ。
     func bringToFront() {
         superview?.bringSubviewToFront(self)
     }
 
-    /// ビューアを閉じ終えたら、ルートの画面のすぐ上に戻す。ビューアの下に残っているシート（アプリ内のSafariなど）が、また列を覆うようにする。
-    /// ほかのビューアを開いていれば、その上に出したままにする。
+    /// ビューアを閉じ終えたらルートビューのすぐ上へ戻し、背後にあるシート（アプリ内Safariなど）が再び列を覆うようにする。
+    /// 別のビューアが開いている場合は、その上に出したままにする。
     func returnBelowPresentations() {
         guard let window, let root = window.rootViewController?.viewIfLoaded else { return }
         var current = window.rootViewController
@@ -97,9 +97,9 @@ final class NoticeOverlay: UIView {
         window.insertSubview(self, aboveSubview: base)
     }
 
-    // MARK: 前の画面
+    // MARK: 前面の画面
 
-    /// 入れ物のうち、前に出ている子。入れ物でなければnil。
+    /// コンテナビューコントローラーのうち最前面に表示されている子。コンテナでなければnil。
     static func frontChild(of viewController: UIViewController) -> UIViewController? {
         switch viewController {
         case let navigation as UINavigationController: navigation.topViewController
@@ -110,7 +110,7 @@ final class NoticeOverlay: UIView {
         }
     }
 
-    /// 前に出ている画面が伝える置き場所。ルートの画面から入れ物をたどった画面に、重ねて出した列の位置を決める画面があれば、それを重ねる。
+    /// 最前面の画面から配置情報を取得する。ルートからコンテナを辿った画面に、モーダル表示された`NoticeScreen`があればその配置で上書きする。
     private func placement() -> NoticePlacement? {
         guard let root = window?.rootViewController else { return nil }
         var base = root
@@ -128,7 +128,7 @@ final class NoticeOverlay: UIView {
         return placement
     }
 
-    /// `viewController`の中に置かれて見えている、列の位置を決める画面。なければnil。
+    /// `viewController`内に埋め込まれて表示中の`EmbeddedNoticeScreen`を探す。なければnil。
     private static func embeddedScreen(in viewController: UIViewController) -> (any EmbeddedNoticeScreen)? {
         if let screen = viewController as? any EmbeddedNoticeScreen, screen.viewIfLoaded?.window != nil { return screen }
         for child in viewController.children.reversed() {
@@ -137,10 +137,10 @@ final class NoticeOverlay: UIView {
         return nil
     }
 
-    /// 列の位置を決めない画面では、上のセーフエリア（ナビゲーションバーを含む）のすぐ下に置く。
+    /// 配置を指定しない画面では、上部セーフエリア（ナビゲーションバーを含む）のすぐ下に配置する。
     static func defaultTop(of viewController: UIViewController) -> CGFloat {
         guard let view = viewController.viewIfLoaded else { return 0 }
-        // ビューがスクロールビュー（UITableViewController）なら、ビューの座標はスクロール位置だけずれるので、boundsの上端から測る。
+        // ルートビューがスクロールビュー（UITableViewControllerなど）の場合は座標がスクロール量分ずれるため、bounds.minYを基準に計算する。
         return view.convert(CGPoint(x: 0, y: view.bounds.minY + view.safeAreaInsets.top + 8), to: nil).y
     }
 
@@ -148,9 +148,9 @@ final class NoticeOverlay: UIView {
         NoticeContext(viewer: placement.viewer, window: window)
     }
 
-    // MARK: 置き直す
+    // MARK: レイアウト更新
 
-    /// 前に出ている画面か、その画面の様子が変わった。中身を決め直し、列を新しい位置へ動かす。
+    /// 前面の画面またはその状態が変わったときに呼び、表示内容を更新して列を新しい位置へ移動する。
     func update(_ movement: Movement = .inherited) {
         guard let placement = placement() else { return }
         applyTuning()
@@ -161,22 +161,22 @@ final class NoticeOverlay: UIView {
         move(toTop: placement.top, movement)
     }
 
-    /// 画面遷移の動きに相乗りし、前の画面の位置から次の画面の位置へ、同じ進み方で動かす。スワイプで戻る途中は指に合わせて動き、やめたら戻る。
-    /// 動きがなければ、タブを切り替えたときと同じく短く動かす。
+    /// 画面遷移トランジションに相乗りし、遷移元から遷移先の位置へ同じ進行度で移動する。スワイプバックの途中は指に追従し、中断時は元の位置へ戻る。
+    /// トランジションコーディネーターがない場合は、タブ切り替えと同様に短いアニメーションで移動する。
     func follow(_ coordinator: (any UIViewControllerTransitionCoordinator)?) {
         let duration = tuning.value(of: TuningCatalog.noticeAnimationDuration)
         guard let coordinator else {
             update(.animated(duration))
             return
         }
-        // 動きが始まるまでの間にも、次の画面が並べ直すたびに置き直しを頼んでくる。そこで置くと動きの前に行き先へ跳ぶため、頼んだ時点から見送る。
+        // 遷移アニメーション開始前にも遷移先画面のレイアウト更新から再配置が要求される。そこで更新すると遷移前に遷移先位置へ飛んでしまうため、この時点で見送る。
         isFollowingTransition = true
         let started = coordinator.animate(alongsideTransition: { [weak self] _ in
             self?.moveAlongTransition()
         }, completion: { [weak self] _ in
             guard let self else { return }
             isFollowingTransition = false
-            // やめたときは、動きは元の位置へ戻って見えるが、置いた値は次の画面の位置のまま残るため、戻った画面の位置に置き直す。
+            // 遷移をキャンセルした際、アニメーション上は元の位置に戻って見えるがモデル値は遷移先のまま残るため、戻った画面の位置で再配置する。
             update(.inherited)
         })
         if !started {
@@ -185,7 +185,7 @@ final class NoticeOverlay: UIView {
         }
     }
 
-    /// 画面遷移の動きの中で、次の画面の位置へ置く。動きの進み方は画面遷移に任せる。
+    /// トランジションアニメーション内で遷移先画面の位置へ移動する。イージングはトランジション側に委ねる。
     private func moveAlongTransition() {
         guard let placement = placement() else { return }
         move(toTop: placement.top, .inherited)
@@ -199,7 +199,7 @@ final class NoticeOverlay: UIView {
 
     private func move(toTop top: CGFloat, _ movement: Movement) {
         placedTop = top
-        // 指が触れている間は、選択しようとしているチップが逃げないよう動かさない。離したら動かす。
+        // タッチ中は選択しようとしているチップが動いて逃げないよう位置を固定し、離したあとに移動する。
         guard !column.isHeld else { return }
         let frame = columnFrame(top: top)
         guard column.frame != frame else { return }
@@ -207,7 +207,7 @@ final class NoticeOverlay: UIView {
         case .inherited:
             setColumnFrame(frame)
         case .animated(let duration):
-            // 視差効果を減らす設定では、動かさずに置き直す。
+            // 「視差効果を減らす」が有効な場合は、アニメーションせずに位置を更新する。
             guard window != nil, !UIAccessibility.isReduceMotionEnabled else {
                 setColumnFrame(frame)
                 return
@@ -218,7 +218,7 @@ final class NoticeOverlay: UIView {
         }
     }
 
-    /// 大きさが変わったら、動きに遅れて文言が切れないよう、中身をすぐ並べ直す。
+    /// サイズが変わった際、位置アニメーションに遅れて文言が途切れないよう、内部レイアウトは即座に更新する。
     private func setColumnFrame(_ frame: CGRect) {
         if column.bounds.size != frame.size {
             UIView.performWithoutAnimation {
@@ -231,9 +231,8 @@ final class NoticeOverlay: UIView {
 
     private func holdDidChange() {
         if column.isHeld {
-            // 動いている途中なら、いま見えている位置で止める。centerは動きの終わりの位置を指しているため、見えている位置を使う。
-            // 動いていなければ置いた位置のまま留める。動いていないときの`presentation()`は、最後に描画を確定した時点の位置で、
-            // 動かさずに置き直した直後（確定する前）に触れると、古い位置へ跳ぶため。
+            // アニメーション中なら、現在見えている位置で止める。model層のcenterはアニメーション終了位置を指しているためpresentation layerを使う。
+            // 静止中は現在のcenterのまま留める。静止中の`presentation()`は前回描画確定時の値を返すため、アニメーションなしで再配置した直後に触れると古い位置へ飛んでしまう。
             let isMoving = column.layer.animationKeys()?.isEmpty == false
             let shown = isMoving ? column.layer.presentation()?.position ?? column.center : column.center
             column.layer.removeAllAnimations()
@@ -248,9 +247,9 @@ final class NoticeOverlay: UIView {
         update()
     }
 
-    // MARK: 中身
+    // MARK: コンテンツ
 
-    /// アプリ全体の出たままのアプリ内通知が変わった。チップが出るときは、前の画面のその時の位置に置く。
+    /// アプリ全体の常駐通知が更新されたときに呼ぶ。チップ表示時は前面画面の現在位置に配置する。
     func contentDidChange() {
         update()
     }
@@ -258,23 +257,23 @@ final class NoticeOverlay: UIView {
     func reauthenticationDidChange() {
         column.animationDuration = tuning.value(of: TuningCatalog.noticeAnimationDuration)
         column.setReauthentication(notices.reauthentication, animated: window != nil)
-        // 段の出入りで列の高さが変わる。
+        // 再ログインバナーの表示・非表示で列の高さが変わる。
         if let placedTop, !column.isHeld {
             setColumnFrame(columnFrame(top: placedTop))
         }
     }
 
-    /// 出たままのチップに出す1件を選び直す。中身の決め方は様子が変わるたびに呼び直し、同じ表示なら再描画しない。
+    /// 常駐チップとして表示する1件を再選定する。状態が変わるたびに内容生成クロージャーを再評価し、表示内容が同じなら再描画しない。
     private func refreshContent(_ placement: NoticePlacement) {
         let context = context(for: placement)
         persistentNotices.set(placement.screenNotice, in: .screen)
-        // 決め方を外された発生元も、出していたチップを消すため、画面のもの以外のすべての発生元を決め直す。
+        // 通知ソースが解除されたスロットのチップも消去するため、画面固有以外のすべてのスロットを再評価する。
         for slot in PersistentNotices.Slot.allCases where slot != .screen {
             persistentNotices.set(notices.persistentNotice(in: slot, context: context), in: slot)
         }
         var notice = persistentNotices.chipNotice(showAll: showAll(from: context))
         if let dismissed = dismissedPersistent {
-            // 選ばれなかったものでも、新しい出たままのアプリ内通知が出たら、また出す。
+            // 一度閉じられた後でも、新しい常駐通知が追加されたら再表示する。
             if let shown = notice, Self.staysDismissed(shown, dismissed: dismissed.notice), Set(persistentNotices.ids).isSubset(of: dismissed.ids) {
                 notice = nil
             } else {
@@ -284,7 +283,7 @@ final class NoticeOverlay: UIView {
         column.stack.setPersistent(notice, belongsToScreen: persistentNotices.chosenSlot == .screen)
     }
 
-    /// しまったものと同じアプリ内通知で、進み具合のほかは変わっていない。
+    /// 閉じたものと同じ通知であり、進捗以外に変化がないかを判定する。
     private static func staysDismissed(_ notice: Notice, dismissed: Notice) -> Bool {
         notice.id == dismissed.id && notice.kind == dismissed.kind && notice.title == dismissed.title && notice.additionalCount == dismissed.additionalCount
             && (notice.valueIsProgress || notice.value == dismissed.value)
@@ -304,15 +303,15 @@ final class NoticeOverlay: UIView {
         }
     }
 
-    /// 数秒で消えるチップを出す。中身は、出す時点の前の画面の様子で一度だけ決める。
+    /// 数秒で消える一時的なチップを表示する。内容は表示時点の前面画面の状態から一度だけ生成する。
     func showTransient(_ content: @MainActor (NoticeContext) -> Notice, duration: TimeInterval, replacing slot: PersistentNotices.Slot?) {
         guard let placement = placement() else { return }
         applyTuning()
         let context = context(for: placement)
         let notice = content(context)
-        // 新しいアプリ内通知が出たら、しまった出たままのものもまた出す。
+        // 新しい通知が表示されたら、スワイプで閉じた常駐通知の再表示抑制も解除する。
         dismissedPersistent = nil
-        // 入れ替える出たままのチップが、このアプリ内通知で消えるなら、その場所で入れ替える。ほかに出たままのものがあれば、そのあとで出し直す。
+        // 置き換え対象の常駐チップがこの通知で消える場合は、同じ位置で差し替える。ほかに常駐通知が残っていれば、その後に再表示する。
         var replacingID: String?
         if let slot, let shown = column.stack.persistentNotice, persistentNotices.chosenSlot == slot,
            notices.persistentNotice(in: slot, context: context) == nil {
@@ -323,9 +322,9 @@ final class NoticeOverlay: UIView {
         update()
     }
 
-    // MARK: 触れたもの
+    // MARK: ヒットテスト
 
-    /// 列の上だけを受け、ほかは下の画面へ通す。
+    /// 列の領域のみタッチを受け付け、それ以外は背後の画面へ透過させる。
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard !isHidden, isUserInteractionEnabled else { return nil }
         return column.hitTest(convert(point, to: column), with: event)
@@ -336,11 +335,11 @@ final class NoticeOverlay: UIView {
     }
 }
 
-/// 画面遷移のときに、チップの列を前の画面の位置から次の画面の位置へ、画面遷移と同じ進み方で動かす。
+/// ナビゲーション遷移時に、チップの列を遷移元から遷移先の位置へトランジションと同期して移動させるデリゲート。
 @MainActor
 final class NoticeNavigationDelegate: NSObject, UINavigationControllerDelegate {
     func navigationController(_ navigationController: UINavigationController, willShow viewController: UIViewController, animated: Bool) {
-        // 動きがなければ、次の画面が並び終えてから置く。並ぶ前はセーフエリアが分からないため。
+        // トランジションアニメーションがない場合は、遷移先画面のレイアウト完了後に配置する（レイアウト前はセーフエリアが確定していないため）。
         guard let coordinator = navigationController.transitionCoordinator else { return }
         navigationController.noticeOverlay?.follow(coordinator)
     }
@@ -352,7 +351,7 @@ final class NoticeNavigationDelegate: NSObject, UINavigationControllerDelegate {
 }
 
 extension UIViewController {
-    /// この画面のウインドウに重ねているチップの列。画面に載る前はnil。
+    /// この画面のウィンドウに配置されている`NoticeOverlay`。ウィンドウに追加される前はnil。
     var noticeOverlay: NoticeOverlay? {
         NoticeOverlay.installed(in: viewIfLoaded?.window)
     }

@@ -21,7 +21,7 @@ public struct PostCrashReport: Equatable, Sendable {
     /// 本文の文字を置き換えたJSON。誰でも読める投稿ではURLで足りるのでnil。
     public let maskedJSON: String?
 
-    /// - Parameter environment: 文章の末尾に添える、アプリの版と機種の1行。
+    /// - Parameter environment: 文章の末尾に添える、アプリのバージョンと機種の1行。
     public init(response: Data, environment: String) throws {
         guard let object = try? JSONSerialization.jsonObject(with: response), let root = object as? [String: Any] else {
             throw Failure.unreadableResponse

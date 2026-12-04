@@ -43,7 +43,7 @@ public final class SignedInAccountsModel {
     ///   - currentID: チェックマークを付けるアカウント。ダミーのアカウントを出している間はnil。
     ///   - loadProfile: そのアカウントのトークンで、そのアカウント自身を読むもの。トークンが無効なら401の`MastodonAPIError`を投げる。
     ///   - logIn: そのアカウントにログインし直す。使うアカウントは替えない。
-    ///   - tasks: 読み込みを始める持ち主。
+    ///   - tasks: 読み込みを始める所有者。
     public init(
         registry: AccountRegistry,
         currentID: Credential.ID?,

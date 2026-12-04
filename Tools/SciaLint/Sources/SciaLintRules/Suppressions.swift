@@ -1,8 +1,8 @@
 import SwiftSyntax
 
-/// `// scialint:disable <規則>`から`// scialint:enable <規則>`までと、`// scialint:disable:next <規則>`の次の行、
-/// `// scialint:disable:this <規則>`の行で、規則を外す。書き方はSwiftLintの除外のコメントに揃える。
-/// SwiftLintのコメントに書くと、SwiftLintが知らない規則の名前として警告するため、前置きを分けている
+/// `// scialint:disable <規則>`から`// scialint:enable <規則>`まで、`// scialint:disable:next <規則>`の次の行、
+/// `// scialint:disable:this <規則>`の行で規則を除外する。書式はSwiftLintの除外コメントに揃えている。
+/// SwiftLintのコメントとして書くと未知の規則名として警告されるため、プレフィックスを分けている
 struct Suppressions {
     private var regions: [String: [ClosedRange<Int>]] = [:]
     private(set) var errors: [Violation] = []

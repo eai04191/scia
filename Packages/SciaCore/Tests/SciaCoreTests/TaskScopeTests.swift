@@ -51,7 +51,7 @@ struct TaskScopeTests {
         #expect(cancelled)
     }
 
-    /// すぐ始める処理が、最初に待つ前に持ち主を閉じても、その処理を取り消す。
+    /// すぐ始める処理が、最初に待つ前に所有者を閉じても、その処理を取り消す。
     @Test func immediateTaskClosingItsScopeIsCancelled() async throws {
         let scope = TaskScope()
         let gate = Gate()
@@ -135,7 +135,7 @@ struct TaskScopeTests {
         var child: TaskScope? = parent.child()
         child?.run(.action) {
             started.open()
-            // 取り消しを受けても、門が開くまで戻らない後始末。
+            // 取り消しを受けても、Gateが開くまで戻らない後始末。
             await withTaskCancellationHandler {
                 await withCheckedContinuation { continuation in
                     Task { try? await gate.wait(); continuation.resume() }
@@ -223,7 +223,7 @@ struct TaskScopeTests {
         #expect(finished)
     }
 
-    /// 始めるときに名乗った目的を、中の処理と、中で作るTaskに引き継ぐ。名前を付けて始めたときも同じ。
+    /// 始めるときに指定した目的を、中の処理と、中で作るTaskに引き継ぐ。名前を付けて始めたときも同じ。
     @Test func runDeclaresPurpose() async throws {
         let scope = TaskScope()
         var purposes: [RequestPurpose?] = []
@@ -237,7 +237,7 @@ struct TaskScopeTests {
         #expect(purposes == [.display, .display, .prefetch])
     }
 
-    /// 持ち主を通らずに始める処理も、名乗った目的を中へ引き継ぐ。通信しないと明示した処理は、始めたところの目的も引き継がない。
+    /// 所有者を通らずに始める処理も、指定した目的を中へ引き継ぐ。通信しないと明示した処理は、呼び出し元の目的も引き継がない。
     @Test func taskDeclaresPurpose() async {
         var purposes: [RequestPurpose?] = []
         await Task(.prefetch) { purposes.append(RequestPurpose.current) }.value

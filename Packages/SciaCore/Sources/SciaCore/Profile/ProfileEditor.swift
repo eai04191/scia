@@ -5,7 +5,7 @@ public import Observation
 @MainActor
 @Observable
 public final class ProfileEditor {
-    /// 通信の口。テストとカタログでは差し替える。
+    /// 通信インターフェース。テストとカタログでは差し替える。
     public struct API: Sendable {
         public var source: @Sendable () async throws -> ProfileSource
         public var save: @Sendable (ProfileDraft) async throws -> ProfileSource
@@ -53,7 +53,7 @@ public final class ProfileEditor {
         }
     }
 
-    /// 注目のハッシュタグと紹介しているユーザーのセクションの、元の値の読み込み。読めるまで、そのセクションは変えられない。
+    /// 注目のハッシュタグと紹介しているユーザーのセクションの、元の値の読み込み。読めるまで、そのセクションは変更できない。
     public enum SectionSource<Value> {
         case loading
         case loaded(Value)

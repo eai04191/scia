@@ -270,7 +270,7 @@ struct AppDestinationTests {
     }
 
     /// 「外観」の「投稿」と「外観」の「引用」の画面と、投稿の外にも効く外観の項目の画面は、どれもURLで開け、読み戻すと同じ画面になる。
-    /// 項目の行から持ち主の画面へ進むとき（`AppearanceFollowSection`）に、開く先がURLで開けない値にならないようにする。
+    /// 項目の行から所有元の画面へ進むとき（`AppearanceFollowSection`）に、遷移先がURLで開けない値にならないようにする。
     @Test(arguments: AppearancePage.owners)
     func opensEveryAppearancePage(_ page: AppearancePage) throws {
         let destination = AppDestination(appearancePage: page)
@@ -310,8 +310,8 @@ struct AppDestinationTests {
         #expect(!AppDestination.thread(statusID: "123").logDescription.contains("123"))
     }
 
-    /// タブを見せる行き先は、上のモーダルビューを閉じてから開く。モーダルビューを出したままでは見えず、プッシュするのもやめるため。
-    /// 手前に重ねる行き先は、下の画面を残して重ねる。ビューアのメニューから開いた設定を閉じると、ビューアに戻るため。
+    /// タブを表示する遷移先は、上のモーダルビューを閉じてから開く。モーダルビューを出したままでは見えず、プッシュもできないため。
+    /// モーダルとして重ねる遷移先は、下の画面を残して開く。ビューアのメニューから開いた設定を閉じると、ビューアに戻るため。
     @Test func tellsWhichDestinationsShowTabs() {
         #expect(AppDestination.tab(.home).showsTab)
         #expect(AppDestination.userTab(.list(id: "1")).showsTab)

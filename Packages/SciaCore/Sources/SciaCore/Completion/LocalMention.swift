@@ -1,7 +1,7 @@
 public import Foundation
 
 /// 問い合わせずに出す、メンションの候補。返信先の人と、補完で選んだことのある人。
-/// Mastodonには最近やり取りした人を返すAPIがないため、手元で集める。返信先のメンションされた人は、アバターや表示名を持たない。
+/// Mastodonには最近やり取りした人を返すAPIがないため、クライアント側で収集する。返信先のメンションされた人は、アバターや表示名を持たない。
 public struct LocalMention: Codable, Hashable, Sendable, Identifiable {
     public let id: String
     public let username: String
@@ -60,7 +60,7 @@ public struct LocalMention: Codable, Hashable, Sendable, Identifiable {
 }
 
 /// 補完で選んだアカウントを、ログインしているアカウントごとに新しい順で保存する。
-/// `RecentEmojis`と同じく、複数のウィンドウで開いても上書きし合わないよう、手元に持たずに毎回UserDefaultsを読み書きする。
+/// `RecentEmojis`と同じく、複数のウィンドウで開いても上書きし合わないよう、メモリに保持せずに毎回UserDefaultsを読み書きする。
 @MainActor
 public final class RecentMentions: UserDefaultsWriter {
     private let defaults: UserDefaults

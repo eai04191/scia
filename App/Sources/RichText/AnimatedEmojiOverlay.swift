@@ -3,21 +3,21 @@ import TextKit2Label
 import UIKit
 
 /// `LinkLabel`の文字に埋め込んだカスタム絵文字のうち、アニメーションするものを動かす。
-/// UILabelは埋め込んだ画像を動かせないため、文字の中の絵文字は同じ大きさの透明な画像に差し替えて場所だけを取り、
-/// その位置に、Core Animationでコマを送る層を重ねる。コマ送りは描画のサーバーが受け持つので、画面の外や裏に回ったラベルでは描かれない。
-/// 層には全コマを並べた1枚の画像を1度だけ渡し、表示する範囲（`contentsRect`）だけを切り替えてコマを送る。
-/// 同じ長さのアニメーションは、ラベルをまたいでも同じコマを出すよう、時刻で揃えて始める。
+/// UILabelは埋め込んだ画像をアニメーションさせられないため、文字の中の絵文字は同じ大きさの透明な画像に差し替えてスペースだけ確保し、
+/// その位置に、Core Animationでフレームを進めるレイヤーを重ねる。フレーム更新はレンダーサーバーが受け持つため、画面外やバックグラウンドに移行したラベルでは描画されない。
+/// レイヤーには全フレームを並べた1枚の画像を1度だけ渡し、表示する範囲（`contentsRect`）だけを切り替えてフレームを進める。
+/// 同じ長さのアニメーションは、ラベルをまたいでも同じフレームが表示されるよう、時刻で揃えて開始する。
 /// 端末の設定が動く画像を許さなければ動かさず、静止画のまま描く。
 @MainActor
 final class AnimatedEmojiOverlay {
     /// 動かす絵文字。`index`は文字列の中の位置。
     struct Entry {
         let index: Int
-        /// 層が使っている間、同じインスタンスを返せるよう、参照ごと持つ。
+        /// レイヤーが使用している間、同じインスタンスを返せるよう参照ごと保持する。
         let animation: EmojiAnimation
-        /// 動く層の上に重ねる色。編集履歴で足した絵文字を示す。
+        /// アニメーションするレイヤーの上に重ねる色。編集履歴で追加した絵文字を示す。
         let tint: UIColor?
-        /// コマを送る速さの、元の速さに対する割合。
+        /// 再生速度の、元の速度に対する倍率。
         let rate: Double
 
         /// 同じ位置に同じアニメーションを同じ色と速さで描く。
@@ -37,7 +37,7 @@ final class AnimatedEmojiOverlay {
     private var pixelHeights: [URL: Int] = [:]
     private(set) var entries: [Entry] = []
     private var layers: [CALayer] = []
-    /// 層を作ったときの`entries`。変わっていなければ、層を作り直さずに位置だけを合わせる。
+    /// レイヤーを作成したときの`entries`。変わっていなければ、レイヤーを作り直さずに位置だけを合わせる。
     private var layersGeneration = 0
     private var entriesGeneration = 0
     private var observers: [any NSObjectProtocol] = []
@@ -53,8 +53,8 @@ final class AnimatedEmojiOverlay {
         observers = (AnimatedImagePlayback.changeNotifications + [UIApplication.willEnterForegroundNotification]).map { name in
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    // 裏から戻ったときは、裏に回っている間に描画のサーバーがアニメーションを外していることがあるため、層を外して作り直させる。
-                    // 同じ絵文字なら層を使い続けるので、外しておかないと作り直されない。
+                    // バックグラウンドから復帰したときは、バックグラウンド状態の間にレンダーサーバーがアニメーションを破棄していることがあるため、レイヤーを外して作り直させる。
+                    // 同じ絵文字なら既存のレイヤーを使い続けるため、外しておかないと作り直されない。
                     if name == UIApplication.willEnterForegroundNotification {
                         self?.removeLayers()
                     }
@@ -73,12 +73,12 @@ final class AnimatedEmojiOverlay {
     /// まだ届いていない絵文字は読み込みを始め、届いたら`onChange`を呼ぶ。
     /// - Parameters:
     ///   - stillIndices: 動かさず、文字の中の静止画のまま描く絵文字の位置。
-    ///   - displayScale: 描く画面の、1ptあたりのピクセル数。絵文字を描く高さから、読むコマの高さを決める。
+    ///   - displayScale: 描画先画面の1ptあたりのピクセル数。絵文字を描画する高さから、読み込むフレームの高さを決める。
     func prepare(_ text: NSAttributedString?, keepingStill stillIndices: Set<Int> = [], displayScale: CGFloat) -> NSAttributedString? {
         // 組み終えるまで前の`entries`を持っておく。先に手放すと、ストアから捨てられたアニメーションの最後の参照が切れ、再読み込みすることになるため。
         var entries: [Entry] = []
         defer {
-            // セルを再描画するたびに層を作り直さないよう、同じ絵文字を同じ位置に描くなら今の層を使い続ける。
+            // セルを再描画するたびにレイヤーを作り直さないよう、同じ絵文字を同じ位置に描く場合は現在のレイヤーを使い続ける。
             if entries.count != self.entries.count || !zip(entries, self.entries).allSatisfy({ $0.isSame(as: $1) }) {
                 entriesGeneration += 1
             }
@@ -147,7 +147,7 @@ final class AnimatedEmojiOverlay {
         CATransaction.commit()
     }
 
-    /// 層を外す。次の`layout`で作り直す。
+    /// レイヤーを取り外す。次の`layout`で作り直す。
     func removeLayers() {
         layers.forEach { $0.removeFromSuperlayer() }
         layers = []
@@ -161,11 +161,11 @@ final class AnimatedEmojiOverlay {
             let layer = Self.makeLayer(entry.animation.image, scale: scale, rate: entry.rate)
             if let tint = entry.tint {
                 let tintLayer = CALayer()
-                // 層はラベルを並べる途中で作るので、`current`はラベルの特性になる。作ったあとにライトとダークを切り替えても、同じ絵文字なら層を使い続けるため色は前のままになるが、
-                // 足した部分の緑は両方でほぼ同じ色なので、そのために作り直さない。
+                // レイヤーはラベルのレイアウト中に作成するため、`current`はラベルのトレイトになる。作成後にライト/ダークを切り替えても、同じ絵文字ならレイヤーを使い続けるため色は前のままになるが、
+                // 追加箇所の緑色は両方でほぼ同じ色なので、そのために作り直さない。
                 tintLayer.backgroundColor = tint.resolvedColor(with: UITraitCollection.current).cgColor
-                // 絵文字の描かれている画素にだけ重ねる。透明な部分にも重ねると、ラベルが塗った下地と重なって、そこだけ色が濃くなるため。
-                // マスクも同じ時刻で始めるので、絵文字と同じコマを送る。
+                // 絵文字の描かれているピクセルにだけ重ねる。透明な部分にも重ねると、ラベルが塗った背景と重なって、そこだけ色が濃くなるため。
+                // マスクも同じ時刻で開始するため、絵文字と同期してフレームを進める。
                 tintLayer.mask = Self.makeLayer(entry.animation.image, scale: scale, rate: entry.rate)
                 layer.addSublayer(tintLayer)
             }
@@ -175,8 +175,8 @@ final class AnimatedEmojiOverlay {
         layersGeneration = entriesGeneration
     }
 
-    /// `image`のコマを送る層。枠いっぱいに、縦横比を保って描く。
-    /// - Parameter rate: コマを送る速さの、元の速さに対する割合。
+    /// `image`をアニメーション表示するレイヤー。フレームいっぱいにアスペクト比を保って描画する。
+    /// - Parameter rate: 再生速度の、元の速度に対する倍率。
     static func makeLayer(_ image: AnimatedImage, scale: CGFloat, rate: Double = 1) -> CALayer {
         let layer = CALayer()
         layer.contentsGravity = .resizeAspect
@@ -187,11 +187,11 @@ final class AnimatedEmojiOverlay {
         return layer
     }
 
-    /// コマを送るアニメーション。並べた画像の中の、表示する範囲を切り替える。
-    /// 始める位置を今の時刻を1周の長さで割った余りにして、同じ長さのアニメーションを揃える。
+    /// フレームを進めるアニメーション。スプライトシート画像内の表示範囲を切り替える。
+    /// 開始オフセットを現在時刻を1ループの長さで割った余りにし、同じ長さのアニメーションを同期させる。
     /// - Parameters:
-    ///   - rate: コマを送る速さの、元の速さに対する割合。1周の長さを割合で割る。
-    ///   - mediaTime: 画面の描き換えと同じ時間の、今の時刻。
+    ///   - rate: 再生速度の、元の速度に対する倍率。1ループの長さをこの倍率で割る。
+    ///   - mediaTime: レイヤーの時計（Core Animation時間）での現在時刻。
     static func frameAnimation(of image: AnimatedImage, rate: Double = 1, mediaTime: CFTimeInterval = AppDependencies.mediaTime()) -> CAKeyframeAnimation {
         var keyTimes: [NSNumber] = [0]
         var elapsed = 0.0
@@ -202,7 +202,7 @@ final class AnimatedEmojiOverlay {
         let total = image.duration / rate
         let animation = CAKeyframeAnimation(keyPath: "contentsRect")
         animation.values = (0..<image.frameCount).map { NSValue(cgRect: image.contentsRect(ofFrame: $0)) }
-        // 区切りごとに切り替える送り方では、時刻の数をコマの数より1つ多くし、最後を1にする。
+        // ステップごとに切り替える離散補間では、`keyTimes`の要素数をフレーム数より1つ多くし、最後を1にする。
         animation.keyTimes = keyTimes
         animation.calculationMode = .discrete
         animation.duration = total

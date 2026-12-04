@@ -19,7 +19,7 @@ const exportSide = 1024
 const side = 512
 const moveFrames = 40
 
-// ictoolの角丸と縁が切り出す範囲に入らないよう、0.75倍に縮めて中央だけを切り出す。
+// ictoolの角丸と縁が切り抜き範囲に入らないよう、0.75倍に縮小して中央だけを切り抜く。
 func Shrink(icon map[string]any, path string) error {
 	fill, ok := icon["fill"].(map[string]any)
 	if !ok {

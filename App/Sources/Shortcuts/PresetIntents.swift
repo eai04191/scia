@@ -1,10 +1,10 @@
 import AppIntents
 import SciaCore
 
-// App Intentsの名前は、ビルドの時点で中身を読むので、文字列リテラルでここに書く。SciaCoreの値を渡すと、ショートカットのアプリに名前が出ない。
-// そのため、名前の行だけ`user_text_outside_core`から外す。実行の中の文言は、SciaCoreから読む。
+// App Intentsの名前は、ビルド時に中身が解析されるため、文字列リテラルでここに書く。SciaCoreの値を渡すとショートカットアプリに名前が出ない。
+// そのため、名前の行だけ`user_text_outside_core`から除外する。実行時の文言はSciaCoreから読み込む。
 
-/// ショートカットで指すプリセット。
+/// ショートカットで参照するプリセット。
 struct PresetEntity: AppEntity {
     // scialint:disable:next user_text_outside_core
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "プリセット"
@@ -27,7 +27,7 @@ struct PresetQuery: EntityQuery {
         }
     }
 
-    /// アプリの選ぶ画面と同じく、組み込みのプリセットと使う人のプリセットを見出しを付けたセクションに分けて並べる。名前は重なりうるので、セクションで見分ける（docs/preset.md）。
+    /// アプリ内の選択画面と同様、組み込みプリセットとユーザープリセットを見出し付きのセクションに分けて並べる。名前が重複しうるため、セクションで見分ける（docs/preset.md）。
     func suggestedEntities() async throws -> IntentItemCollection<PresetEntity> {
         let (builtIn, user, builtInHeader, userHeader) = await MainActor.run {
             (Self.builtIn(), Self.user(), SettingsTexts.Presets.builtInHeader, SettingsTexts.Presets.userHeader)
@@ -39,7 +39,7 @@ struct PresetQuery: EntityQuery {
         return IntentItemCollection(sections: sections)
     }
 
-    /// 組み込みのプリセット、使う人のプリセットの順。
+    /// 組み込みプリセット、ユーザープリセットの順。
     @MainActor
     private static func all() -> [PresetEntity] {
         builtIn() + user()
@@ -64,7 +64,7 @@ struct PresetQuery: EntityQuery {
     }
 }
 
-/// ショートカットで指すアカウント。
+/// ショートカットで参照するアカウント。
 struct AccountEntity: AppEntity {
     // scialint:disable:next user_text_outside_core
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "アカウント"
@@ -90,15 +90,15 @@ struct AccountQuery: EntityQuery {
         try await MainActor.run { try Self.signedIn().map(AccountEntity.init) }
     }
 
-    /// ログインしているアカウントのハンドル。アカウントの切り替えのメニューと同じ順。
-    /// アカウントの一覧を読めないとき（Keychainを読めないなど）は、ログインしていないことにせず、読めなかったことを返す。
+    /// ログイン中のアカウントのハンドル一覧。アカウント切り替えメニューと同じ順。
+    /// アカウント一覧を読み込めないとき（Keychainにアクセスできない場合など）は、未ログイン扱いにはせずエラーを返す。
     @MainActor
     static func signedIn() throws -> [String] {
         try AppDependencies.accounts.get().accounts.map(\.handle)
     }
 }
 
-/// アプリのプリセットを切り替える。アプリを前に出さずに切り替え、次に表示するときに効かせる（docs/preset.md）。
+/// アプリのプリセットを切り替える。アプリをフォアグラウンドに出さずに切り替え、次回表示時に反映する（docs/preset.md）。
 struct SelectAppPresetIntent: AppIntent {
     // scialint:disable:next user_text_outside_core
     static let title: LocalizedStringResource = "アプリのプリセットを設定"
@@ -144,7 +144,7 @@ private enum PresetShortcut {
             guard let parsed = PresetID(token: token) else { throw ShortcutFailure(.presetNotFound) }
             id = parsed
         }
-        // アプリのプリセットを切り替えるときはアカウントを指さないので、アカウントの一覧を読まない。
+        // アプリのプリセットを切り替えるときはアカウントを指定しないため、アカウント一覧を読み込まない。
         let signedIn: [String] = if case .account = scope { try AccountQuery.signedIn() } else { [] }
         do {
             try AppDependencies.settings.store.applyShortcut(selecting: id, for: scope, signedInAccounts: signedIn)
@@ -154,7 +154,7 @@ private enum PresetShortcut {
     }
 }
 
-/// ショートカットのアプリに出す、失敗の理由。
+/// ショートカットアプリに表示するエラー理由。
 private struct ShortcutFailure: Error, CustomLocalizedStringResourceConvertible {
     let reason: PresetError
 

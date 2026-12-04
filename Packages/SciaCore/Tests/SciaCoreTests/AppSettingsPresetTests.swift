@@ -59,7 +59,7 @@ struct AppSettingsPresetTests {
         #expect(app.accentColor == .blue)
     }
 
-    /// 決まったプリセットを開いた設定は、アプリやアカウントが使っていなくても、そのプリセットを読み書きする。
+    /// 特定のプリセットを開いた設定は、アプリやアカウントが使っていなくても、そのプリセットを読み書きする。
     @Test func editingSpecificPresetDoesNotSwitch() throws {
         let app = makeSettings()
         var home: PresetID = .builtIn(.standard)
@@ -282,7 +282,7 @@ struct AppSettingsPresetTests {
         #expect(!changed.isOpen)
     }
 
-    /// 使っていないプリセットの値を変えても、同じ値をほかのプリセットで読んでいる画面には届かない。プリセットを管理から直している間に、タイムラインを再描画したり翻訳をやり直したりしないため。
+    /// 使っていないプリセットの値を変えても、同じ値をほかのプリセットで参照している画面には通知されない。プリセットを管理画面から編集している間に、タイムラインを再描画したり翻訳をやり直したりしないため。
     @Test func changingUnusedPresetDoesNotNotifyOtherReaders() throws {
         let app = makeSettings()
         app.accentColor = .purple
@@ -345,7 +345,7 @@ struct AppSettingsPresetTests {
         #expect(changed.isOpen)
     }
 
-    /// 親のプリセットを消すと、子を使うアカウントの値をたどる道が変わるので、値を読んでいる画面に届く。値そのものは変わらない。
+    /// 親のプリセットを削除すると、子を使うアカウントの参照経路が変わるため、値を参照している画面に通知が届く。値そのものは変わらない。
     @Test func deletingParentNotifiesReaders() throws {
         let app = makeSettings()
         var base: PresetID = .builtIn(.standard)
@@ -398,7 +398,7 @@ struct AppSettingsPresetTests {
         #expect(app.store.accountEmojiStyles == [.twemoji])
     }
 
-    /// 書いた値は保存し、起動し直しても読める。
+    /// 書き込んだ値は保存され、再起動しても読み込める。
     @Test func persistsPresets() throws {
         let defaults = TestScratch.defaults("AppSettingsPresetTests")
         let settings = AppSettings(defaults: defaults)
@@ -410,7 +410,7 @@ struct AppSettingsPresetTests {
         #expect(relaunched.forAccount("a@example.social").postActionBarLayout == MenuLayout(tokens: ["item:reply"]))
     }
 
-    /// ログアウトしたアカウントの割り当てを忘れる。
+    /// ログアウトしたアカウントの割り当てを削除する。
     @Test func forgetsAccountAssignment() throws {
         let app = makeSettings()
         try app.store.tryUpdateLibrary { library throws(PresetError) in
@@ -498,7 +498,7 @@ struct AppSettingsPresetTests {
         #expect(fixed.value(of: item) == item.defaultValue)
     }
 
-    /// 選び直したあとで再購読した読者には、前に使っていたプリセットの編集は届かない。
+    /// 選び直したあとで再購読したオブザーバーには、前に使っていたプリセットの編集は届かない。
     @Test func cachedReaderStopsObservingPreviousPreset() throws {
         let app = makeSettings()
         app.accentColor = .purple

@@ -20,12 +20,12 @@ public enum TabAddFlightMotion {
     public static let departDelay: Double = 0.22
     public static let flightDuration: Double = 0.55
 
-    /// 軌道の3次ベジェの取っ手。1つ目は飛び立つ点から、2つ目は着く点からのずれ（pt）。
+    /// 軌道の3次ベジェの制御点（ハンドル）。1つ目は飛び立つ点から、2つ目は着く点からのオフセット（pt）。
     public static let startHandle = CGVector(dx: -117, dy: 31)
     public static let endHandle = CGVector(dx: -104, dy: -394)
-    /// 軌道の上の進み具合を、時間に対してどう進めるか。CSSや`CAMediaTimingFunction`と同じcubic-bezier。
+    /// 軌道上の進捗を時間に対してどう進めるか。CSSや`CAMediaTimingFunction`と同じcubic-bezier。
     public static let positionTiming = UnitBezier(x1: 0.55, y1: 0, x2: 0.85, y2: 0.6)
-    /// 飛ぶ間の進み具合（0〜1）に対する、フェードインした大きさと不透明度に掛ける倍率。
+    /// 飛ぶ間の進捗（0〜1）に対する、フェードインした大きさと不透明度に掛ける倍率。
     public static let scaleMultiplier = KeyframeCurve(points: [(0, 1), (0.25, 0.977), (0.508, 0.957), (0.724, 0.957), (0.892, 0.843), (1, 0.28)], smooth: true)
     public static let opacityMultiplier = KeyframeCurve(points: [(0, 1), (0.9, 1), (1, 0)], smooth: false)
 
@@ -42,7 +42,7 @@ public enum TabAddFlightMotion {
         public let opacity: CGFloat
     }
 
-    /// 飛ぶ間の進み具合`progress`（0〜1）での、外側のビューの位置と倍率。
+    /// 飛ぶ間の進捗`progress`（0〜1）での、外側のビューの位置と倍率。
     public static func sample(at progress: Double, from start: CGPoint, to end: CGPoint) -> Sample {
         let t = positionTiming.value(at: progress)
         let handle1 = CGPoint(x: start.x + startHandle.dx, y: start.y + startHandle.dy)
@@ -70,14 +70,14 @@ public struct UnitBezier: Sendable, Equatable {
     public let y2: Double
 
     public init(x1: Double, y1: Double, x2: Double, y2: Double) {
-        precondition((0...1).contains(x1) && (0...1).contains(x2), "取っ手の横の位置は0から1にします")
+        precondition((0...1).contains(x1) && (0...1).contains(x2), "制御点のx座標は0から1にします")
         self.x1 = x1
         self.y1 = y1
         self.x2 = x2
         self.y2 = y2
     }
 
-    /// 時間の割合`x`での進み具合。横の位置がxになる曲線のパラメーターを二分法で求め、その縦の位置を返す。
+    /// 時間の割合`x`での進捗。x座標が`x`になる曲線のパラメーターを二分法で求め、そのy座標を返す。
     public func value(at x: Double) -> Double {
         guard x > 0 else { return 0 }
         guard x < 1 else { return 1 }

@@ -1,6 +1,6 @@
 public import Foundation
 
-/// APIの応答の本文を、人が読むための文字にする。投稿のメニューの「APIの応答」で出す。
+/// APIレスポンスの本文を、人が読みやすい文字列に整形する。投稿のメニューの「APIの応答」で表示する。
 public struct APIResponseText: Equatable, Sendable {
     /// 色分けする字句の種類。
     public enum Kind: Equatable, Sendable {
@@ -28,14 +28,14 @@ public struct APIResponseText: Equatable, Sendable {
     public let text: String
     public let tokens: [Token]
 
-    /// 応答の文字を字句に分けて、インデントし直す。サーバーが付けた値をそのまま確かめられるよう、キーの並び、数、true、false、nullは応答の文字のまま出す。
+    /// レスポンスの文字列を字句に分けて、インデントし直す。サーバーが付けた値をそのまま確認できるよう、キーの並び、数値、true、false、nullはレスポンスの文字列のまま出力する。
     /// 文字列だけは、中のエスケープ（Railsが`<`を`<`と書くものなど）を読める文字に戻す。投稿の本文のHTMLが読めなくなるため。
-    /// 値として読み込んでから書き出すと、並びが失われ、数の書き方（`1.0`や`-0`）も変わるため、`JSONSerialization`は形を確かめるためだけに使う。
-    /// JSONとして読めなければ投げる。
+    /// 値として読み込んでから書き出すと、並びが失われ、数値の表記（`1.0`や`-0`）も変わるため、`JSONSerialization`は構文の検証のためだけに使う。
+    /// JSONとして読めなければエラーを投げる。
     public static func formatted(_ data: Data) throws -> APIResponseText {
         _ = try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
         // `JSONSerialization`はUTF-16とUTF-32も読むが、字句に分けるのはUTF-8だけ。読めたJSONのUTF-8には、0x00（制御文字は文字列の中でもエスケープが要る）も、
-        // 0xFEと0xFF（UTF-8に現れない）もないため、どれかがあればほかの符号化として投げる。Mastodonの応答はUTF-8なので、ほかの符号化は出さない。
+        // 0xFEと0xFF（UTF-8に現れない）もないため、どれかがあればほかのエンコーディングとしてエラーを投げる。MastodonのレスポンスはUTF-8なので、ほかのエンコーディングは出力しない。
         guard !data.contains(where: { $0 == 0x00 || $0 >= 0xFE }) else { throw NotUTF8() }
         // 先頭のBOMは`JSONSerialization`が読み飛ばすので、こちらでも外す。
         let bom: [UInt8] = [0xEF, 0xBB, 0xBF]
@@ -44,7 +44,7 @@ public struct APIResponseText: Equatable, Sendable {
         return APIResponseText(text: writer.text, tokens: writer.tokens)
     }
 
-    /// 形を確かめ済みのJSONを、1文字ずつ進めて書き直す。入れ子を関数の呼び直しでたどらないので、深いJSONでもスタックを使わない。
+    /// 妥当性を検証済みのJSONを、1文字ずつ進めて書き直す。ネストを再帰呼び出しでたどらないので、深いJSONでもコールスタックを使わない。
     private struct Writer {
         let bytes: [UInt8]
         var position = 0
@@ -109,7 +109,7 @@ public struct APIResponseText: Equatable, Sendable {
             return position < bytes.count ? bytes[position] : nil
         }
 
-        /// 引用符で囲んだ文字列を読み、エスケープを戻した文字にする。エスケープの戻し方（サロゲートペアなど）は`JSONSerialization`に任せる。
+        /// 引用符で囲んだ文字列を読み、エスケープを解除した文字列にする。エスケープのデコード（サロゲートペアなど）は`JSONSerialization`に任せる。
         private mutating func readString() throws -> String {
             let start = position
             position += 1

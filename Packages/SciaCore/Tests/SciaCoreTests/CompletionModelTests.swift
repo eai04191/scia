@@ -116,7 +116,7 @@ struct CompletionModelTests {
 
     private let server = Server()
 
-    /// 待つ長さを確かめないテストでは、打ち止めを待たずに問い合わせる。続けて打った語は、問い合わせる前に取り消されるので、最後の語だけを問い合わせる。
+    /// 待ち時間を検証しないテストでは、入力の停止を待たずに問い合わせる。続けて入力した語は、問い合わせる前にキャンセルされるので、最後の語だけを問い合わせる。
     private func makeCompletion(
         limit: Int = 5,
         minimumSearch: Int = 1,
@@ -153,7 +153,7 @@ struct CompletionModelTests {
         return candidates.map(\.completion)
     }
 
-    /// 続けて打った間は問い合わせず、止まってから最後の語だけを問い合わせる。
+    /// 連続して入力している間は問い合わせず、入力が止まってから最後の語だけを問い合わせる。
     @Test func debouncesWhileTyping() async throws {
         let clock = TestClock()
         let completion = makeCompletion(sleep: clock.sleep)
@@ -171,7 +171,7 @@ struct CompletionModelTests {
         #expect(accts(completion.content) == ["@bob1", "@bob2", "@bob3"])
     }
 
-    /// 語が変わる前に始まった問い合わせの応答は、遅れて届いても出さない。
+    /// 語が変わる前に始まった問い合わせの応答は、遅れて届いても反映しない。
     @Test func discardsStaleResponse() async throws {
         let completion = makeCompletion()
         await server.hold("bo")
@@ -196,7 +196,7 @@ struct CompletionModelTests {
         #expect(completion.content == .loading)
     }
 
-    /// 一度引いた語はキャッシュしておき、消して打ち直したときは問い合わせない。
+    /// 一度検索した語はキャッシュしておき、消して入力し直したときは問い合わせない。
     @Test func cachesResults() async throws {
         let completion = makeCompletion()
         completion.textDidChange(mention("bob"))
@@ -209,7 +209,7 @@ struct CompletionModelTests {
         #expect(await server.queries == ["bob", "bo"])
     }
 
-    /// 失敗は候補の場所に出し、再試行で問い合わせ直す。
+    /// エラーは候補欄に表示し、再試行で再び問い合わせる。
     @Test func showsFailureAndRetries() async throws {
         let completion = makeCompletion()
         await server.setFailing(["bob"])
@@ -227,7 +227,7 @@ struct CompletionModelTests {
         #expect(await server.queries == ["bob", "bob"])
     }
 
-    /// 絵文字はリストを一度だけ取り、手元で絞る。ピッカーに出さない絵文字は除く。
+    /// 絵文字はリストを一度だけ取得し、ローカルで絞り込む。ピッカーに出さない絵文字は除く。
     @Test func filtersEmojisLocally() async throws {
         let completion = makeCompletion()
         completion.prefetch()
@@ -245,7 +245,7 @@ struct CompletionModelTests {
         #expect(await server.emojiRequests == 1)
     }
 
-    /// 絵文字のリストを読む前に打ったら、読み終えたところで出す。読めなければ失敗を出し、再試行で再読み込みする。
+    /// 絵文字のリストを読み込む前に入力したら、読み込み完了後に表示する。読み込めなければ失敗を表示し、再試行で再読み込みする。
     @Test func loadsEmojisOnDemandAndRetries() async throws {
         let completion = makeCompletion()
         await server.setFailsEmojis(true)
@@ -262,8 +262,8 @@ struct CompletionModelTests {
         #expect(accts(completion.content).first == ":blobcat:")
     }
 
-    /// 別の画面がこの起動で読み終えた絵文字のリストを残していれば、作ったときから持ち、再読み込みしない。ピッカーに出さない絵文字は除く。
-    /// 絵文字のパレットを開いたときに、読み込み中の段を挟まずに並べるため。
+    /// 別の画面が今回の起動で読み終えた絵文字のリストを残していれば、初期化時から保持し、再読み込みしない。ピッカーに出さない絵文字は除く。
+    /// 絵文字のパレットを開いたときに、読み込み中の表示を挟まずに並べるため。
     @Test func startsWithEmojisLoadedElsewhere() async throws {
         let server = server
         let cache = CustomEmojiCaches(directory: TestScratch.url("CompletionModelTests-loaded-elsewhere"), clock: TestClock()).cache(for: URL(string: "https://example.social")!)
@@ -282,7 +282,7 @@ struct CompletionModelTests {
         #expect(await server.emojiRequests == 1)
     }
 
-    /// 取得元にキャッシュさせると、読めた絵文字のリストをキャッシュし、次の画面の補完に渡せる。読めなかったときは、前に読めたリストを残す。
+    /// 取得元にキャッシュさせると、読み込めた絵文字のリストをキャッシュし、次の画面の補完に渡せる。読み込めなかったときは、前回読み込めたリストを残す。
     @Test func remembersLoadedEmojisInCache() async throws {
         let server = server
         let cache = CustomEmojiCaches(directory: TestScratch.url("CompletionModelTests-emojis"), clock: TestClock()).cache(for: URL(string: "https://example.social")!)
@@ -322,7 +322,7 @@ struct CompletionModelTests {
         #expect(accts(completion.content) == ["👍"])
     }
 
-    /// カスタム絵文字のリストを読む間も、読めなかったときも、Unicodeの絵文字は出す。
+    /// カスタム絵文字のリストを読み込んでいる間も、読み込めなかったときも、Unicodeの絵文字は表示する。
     @Test func showsStandardEmojisWithoutCustomEmojis() async throws {
         let completion = makeCompletion()
         completion.standardEmojiGroups = { [standardGroups] in standardGroups }
@@ -337,7 +337,7 @@ struct CompletionModelTests {
         #expect(candidates.map(\.completion) == ["👍"])
     }
 
-    /// 日本語の文の`：`かもしれない語は、合うものがなければ、一致しないことも読み込み中も失敗も出さない。合えば出す。
+    /// 日本語の文中の`：`かもしれない語は、一致するものがなければ「一致なし」も読み込み中も失敗も表示しない。一致すれば表示する。
     @Test func hidesUnmatchedProse() async throws {
         let completion = makeCompletion()
         completion.standardEmojiGroups = { [standardGroups] in standardGroups }
@@ -355,7 +355,7 @@ struct CompletionModelTests {
         #expect(candidates.map(\.completion) == ["👍"])
     }
 
-    /// 日本語の文の`：`かもしれない語に変わるところへカーソルだけを動かしたら閉じる。出したままの候補を、改行のつもりのReturnで確定しないため。
+    /// 日本語の文中の`：`かもしれない語になる位置へカーソルだけを動かしたら閉じる。表示したままの候補を、改行のつもりのReturnで確定しないため。
     @Test func closesWhenCursorMovesIntoProse() throws {
         let completion = makeCompletion()
         completion.standardEmojiGroups = { [standardGroups] in standardGroups }
@@ -379,7 +379,7 @@ struct CompletionModelTests {
         #expect(custom.insertion(replacing: token, in: "最高!:いいね") == CompletionInsertion(range: 3 ..< 6, text: " :blobcat: ", cursor: 14))
     }
 
-    /// Escで閉じたら、語の位置がずれても出さない。語が変われば出し直す。
+    /// Escで閉じたら、語の位置がずれても表示しない。語が変われば再表示する。
     @Test func dismissHidesUntilQueryChanges() async throws {
         let completion = makeCompletion()
         completion.textDidChange(mention("bob"))
@@ -402,7 +402,7 @@ struct CompletionModelTests {
         #expect(completion.token == nil)
     }
 
-    /// UIKitは打った文字を入れると、本文が変わったコールバックより先にカーソルが動いたコールバックを送る。その順でも新しい語を問い合わせる。
+    /// UIKitは入力した文字を挿入すると、本文変更のコールバックより先にカーソル移動のコールバックを送る。その順序でも新しい語を問い合わせる。
     @Test func selectionBeforeTextChangeStillLoads() async throws {
         let completion = makeCompletion()
         completion.textDidChange(mention("bo"))
@@ -412,7 +412,7 @@ struct CompletionModelTests {
         #expect(await server.queries == ["bob"])
     }
 
-    /// ↑↓で選ぶ候補を移し、端で止める。語が変われば先頭に戻す。
+    /// ↑↓で選択中の候補を移動し、端で止める。語が変われば先頭に戻す。
     @Test func movesSelection() async throws {
         let completion = makeCompletion()
         completion.textDidChange(mention("bob"))
@@ -456,7 +456,7 @@ struct CompletionModelTests {
         #expect(OwnHashtag.matching("NEKO", in: [OwnHashtag(name: "neko", source: .recent)]).count == 1)
     }
 
-    /// 合う自分のタグは検索を待たずに出し、届いた検索結果をその後ろに、同じタグを除いて続ける。
+    /// 一致する自分のタグは検索を待たずに表示し、届いた検索結果を重複を除いてその後ろに続ける。
     @Test func showsOwnHashtagsFirst() async throws {
         let completion = makeCompletion()
         completion.prefetch()
@@ -474,7 +474,7 @@ struct CompletionModelTests {
         #expect(first.source == .featured(statusesCount: 10))
     }
 
-    /// 検索の結果が届いたあとに自分のタグを読めたら、混ぜ直す。
+    /// 検索結果が届いたあとに自分のタグを読み込めたら、統合し直す。
     @Test func mergesOwnHashtagsLoadedLater() async throws {
         let completion = makeCompletion()
         completion.textDidChange(hashtag("犬"))
@@ -490,7 +490,7 @@ struct CompletionModelTests {
         #expect(accts(completion.content) == ["#犬", "#犬写真", "#犬2"])
     }
 
-    /// 自分のタグを読めなくても知らせず、検索の結果だけを出す。次に書き始めたときに再読み込みする。
+    /// 自分のタグを読み込めなくてもエラーを出さず、検索結果だけを表示する。次に書き始めたときに再読み込みする。
     @Test func ownHashtagFailureIsSilent() async throws {
         let completion = makeCompletion()
         await server.setFailsOwnTags(true)
@@ -505,7 +505,7 @@ struct CompletionModelTests {
         try await waitUntil { await server.ownTagRequests == 2 }
     }
 
-    /// プロフィールに載せるタグを変えたら、持っている自分のタグを忘れ、次に書き始めたときに再読み込みする。忘れる前に読み始めた応答では戻さない。
+    /// プロフィールに載せるタグを変えたら、保持している自分のタグを破棄し、次に書き始めたときに再読み込みする。破棄する前に読み始めた応答では戻さない。
     @Test func forgetOwnTagsReloadsOnNextPrefetch() async throws {
         let completion = makeCompletion()
         completion.prefetch()
@@ -523,7 +523,7 @@ struct CompletionModelTests {
         #expect(await server.ownTagRequests == 2)
     }
 
-    /// 出さない候補は、出す中身からも、Tab・Returnで確定する候補からも除く。
+    /// 非表示にする候補は、表示対象からも、Tab・Returnで確定する候補からも除く。
     @Test func hiddenCandidatesAreNotShownOrSelected() async throws {
         let completion = makeCompletion()
         completion.prefetch()
@@ -540,7 +540,7 @@ struct CompletionModelTests {
         #expect(completion.selectedCandidate?.id == "hashtag:猫")
     }
 
-    /// 出さない候補しかなければ、「一致しない」を出さずに候補のリストを出さない。選んでいる位置は、出す候補の中に収める。
+    /// 非表示にする候補しかなければ、「一致しない」を出さずに候補リスト自体を表示しない。選択位置は、表示する候補の範囲内に収める。
     @Test func hiddenOnlyCandidatesShowNothingAndSelectionStaysInside() async throws {
         let completion = makeCompletion()
         completion.textDidChange(hashtag("猫"))
@@ -557,7 +557,7 @@ struct CompletionModelTests {
         #expect(completion.content == nil)
     }
 
-    /// 出さない候補しかなくても、検索に失敗したことは知らせ、選択して再読み込みできるようにする。
+    /// 非表示にする候補しかなくても、検索に失敗したことは表示し、選択して再読み込みできるようにする。
     @Test func hiddenOnlyCandidatesStillShowFailure() async throws {
         let completion = makeCompletion()
         completion.prefetch()
@@ -574,7 +574,7 @@ struct CompletionModelTests {
         }
     }
 
-    /// 前の語の候補で下を選んでいる間に、少ない自分のタグが届いても、選んでいる位置を候補の中に収める。
+    /// 前の語の候補で下の方を選んでいる間に、件数の少ない自分のタグが届いても、選択位置を候補の範囲内に収める。
     @Test func clampsSelectionWhenOwnHashtagsArrive() async throws {
         let completion = makeCompletion()
         completion.textDidChange(hashtag("犬"))
@@ -611,7 +611,7 @@ struct CompletionModelTests {
         #expect(accts(completion.content) == ["#猫写真", "#猫缶", "#猫", "#猫鍋", "#今日の猫"])
     }
 
-    /// 最近の投稿のタグを読めなくても知らせず、ほかの自分のタグは出す。次に書き始めたときに再読み込みする。
+    /// 最近の投稿のタグを読み込めなくてもエラーを出さず、ほかの自分のタグは表示する。次に書き始めたときに再読み込みする。
     @Test func statusTagFailureIsSilentAndRetried() async throws {
         await server.setStatusTags([Hashtag(name: "猫鍋"), Hashtag(name: "猫写真")])
         await server.setFailsStatusTags(true)
@@ -629,7 +629,7 @@ struct CompletionModelTests {
         #expect(accts(completion.content) == ["#猫写真", "#猫鍋", "#猫", "#今日の猫"])
     }
 
-    /// 最近の投稿のタグが遅くても、先に読めたプロフィールのタグとよく使うタグは待たずに出す。
+    /// 最近の投稿のタグが遅くても、先に読み込めたプロフィールのタグとよく使うタグは待たずに表示する。
     @Test func showsOwnTagsBeforeSlowStatusTags() async throws {
         await server.setStatusTags([Hashtag(name: "猫鍋"), Hashtag(name: "猫写真")])
         await server.hold(Server.statusTagsKey)
@@ -643,7 +643,7 @@ struct CompletionModelTests {
         #expect(accts(completion.content) == ["#猫写真", "#猫鍋", "#猫", "#今日の猫"])
     }
 
-    /// 投稿の応答のタグは、自分のタグを忘れても残し、最近の投稿のタグは再読み込みしない。
+    /// 投稿の応答のタグは、自分のタグを破棄しても残し、最近の投稿のタグは再読み込みしない。
     @Test func usedTagsSurviveForgetOwnTags() async throws {
         await server.setStatusTags([Hashtag(name: "猫鍋"), Hashtag(name: "猫写真")])
         let completion = makeCompletion(limit: 10, minimumSearch: 9)
@@ -660,7 +660,7 @@ struct CompletionModelTests {
     }
 
     /// 検索の結果は、最後に使われた日が新しい順、同じ日の中ではその日に使われた数が多い順に並べる。
-    /// 打った語と同じ名前のタグは先頭に置き、日ごとの数がないタグはサーバーの並びのまま後ろに置く。
+    /// 入力した語と同じ名前のタグは先頭に置き、日ごとの数がないタグはサーバーの並びのまま後ろに置く。
     @Test func ordersSearchedHashtagsByRecentUse() {
         func tag(_ name: String, _ uses: [Int]) -> Hashtag {
             Hashtag(name: name, history: uses.map { Hashtag.History(uses: $0, accounts: $0) })
@@ -678,7 +678,7 @@ struct CompletionModelTests {
         #expect(Hashtag.orderedByRecentUse(tags, query: "ねこ").map(\.name) == ["猫f", "猫c", "猫e", "猫b", "猫", "猫a", "猫d"])
     }
 
-    /// 補完は、候補の数より多く検索して並べ直し、候補の数で切る。
+    /// 補完は、上限より多く検索して並べ直し、上限数で切り詰める。
     @Test func showsSearchedHashtagsByRecentUse() async throws {
         let completion = makeCompletion(limit: 2)
         await server.setHashtags([
@@ -701,7 +701,7 @@ struct CompletionModelTests {
         #expect(OwnHashtag.matching("cafe", in: [OwnHashtag(name: "Café", source: .recent)]).count == 1)
     }
 
-    /// 検索が失敗しても、合う自分のタグは選べるまま残し、その下に失敗を出す。
+    /// 検索が失敗しても、一致する自分のタグは選べるまま残し、その下にエラーを表示する。
     @Test func searchFailureKeepsOwnHashtags() async throws {
         let completion = makeCompletion()
         completion.prefetch()
@@ -729,7 +729,7 @@ struct CompletionModelTests {
         #expect(accts(completion.content) == ["@猫1", "@猫2", "@猫3"])
     }
 
-    // MARK: - 手元の候補
+    // MARK: - ローカル候補
 
     private func makeRecentMentions() throws -> RecentMentions {
         let defaults = TestScratch.defaults("CompletionModelTests")
@@ -759,7 +759,7 @@ struct CompletionModelTests {
         #expect(!completion.isLoading)
     }
 
-    /// 手元に候補がなければ、記号だけの時点では何も出さない。
+    /// ローカルに候補がなければ、記号だけの時点では何も出さない。
     @Test func markAloneWithoutLocalCandidatesShowsNothing() async throws {
         let completion = makeCompletion(minimumSearch: 2, recentMentions: try makeRecentMentions())
         completion.textDidChange(mention(""))
@@ -767,7 +767,7 @@ struct CompletionModelTests {
         #expect(!completion.isLoading)
     }
 
-    /// サーバーで探す文字数に届くまでは手元の候補を絞って出し、届いたら検索の結果を手元の候補の後ろに続ける。
+    /// サーバー検索の最小文字数に達するまではローカル候補を絞り込んで表示し、達したら検索結果をローカル候補の後ろに続ける。
     @Test func filtersLocalMentionsUntilSearchLength() async throws {
         let recent = try makeRecentMentions()
         recent.record(LocalMention(account: .stub(id: "9", acct: "zed")))
@@ -804,7 +804,7 @@ struct CompletionModelTests {
         #expect(recent.mentions == [LocalMention(account: alice), LocalMention(account: .stub(id: "bob", acct: "bob"))])
     }
 
-    /// 返信先でメンションされた人は、アカウントをまとめて読んでアバターと表示名を出す。読むのは一度だけで、届いたら出している候補を再描画する。
+    /// 返信先でメンションされた人は、アカウントをまとめて取得してアバターと表示名を表示する。取得は一度だけで、届いたら表示中の候補を再描画する。
     @Test func loadsMentionedReplyParticipants() async throws {
         let completion = makeCompletion(minimumSearch: 2, recentMentions: try makeRecentMentions())
         completion.replyParticipants = {
@@ -862,7 +862,7 @@ struct CompletionModelTests {
         #expect(await server.queries.isEmpty)
     }
 
-    /// 投稿するアカウントを替えたら、替えた先のサーバーの絵文字を再読み込みする。替える前に読み始めた応答は使わない。
+    /// 投稿するアカウントを切り替えたら、切り替え先のサーバーの絵文字を再読み込みする。切り替える前に読み始めた応答は使わない。
     @Test func switchingSourcesForgetsEmojisOfPreviousServer() async throws {
         let gate = Gate()
         let home = CompletionModel.Sources(searchAccounts: { _, _ in [] }, searchHashtags: { _, _ in [] }, customEmojis: {
@@ -900,7 +900,7 @@ struct CompletionModelTests {
         try await waitUntil { completion.personalEmojiSet == .stub("second") }
     }
 
-    /// 投稿するアカウントを替えたら、前のアカウントの個人セットを捨てる。替える前に読み始めた応答は使わない。
+    /// 投稿するアカウントを切り替えたら、前のアカウントの個人セットを破棄する。切り替える前に読み始めた応答は使わない。
     @Test func switchingSourcesForgetsPersonalEmojiSet() async throws {
         let gate = Gate()
         var home = CompletionModel.Sources.unavailable

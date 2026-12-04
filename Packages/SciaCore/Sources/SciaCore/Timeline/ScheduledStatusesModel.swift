@@ -1,56 +1,56 @@
 public import Foundation
 import os
 
-/// 予約した投稿のタイムラインの状態。投稿がないときの表示に使う。
+/// 予約投稿タイムラインの状態。投稿がない場合の表示切り替えに使う。
 public enum ScheduledStatusesContentState: Equatable, Sendable {
     case loading
     case loaded
     case failed(ErrorPresentation)
 }
 
-/// 予約した投稿のタイムラインの画面への命令。iOSでは`ScheduledStatusesViewController`が従う。
+/// 予約投稿タイムライン画面への表示プロトコル。iOSでは`ScheduledStatusesViewController`が準拠する。
 @MainActor
 public protocol ScheduledStatusesDisplay: AnyObject {
-    /// 行に出す自分のアカウント。予約を投稿するのは自分なので、投稿されたときと同じく自分のアバターと名前を出す。
+    /// 行に表示する自身のアカウント情報。予約投稿の作成者は自分自身のため、通常投稿と同じく自分のアバターと名前を表示する。
     var account: Account? { get set }
-    /// 予約を並べ直す。並べる順は画面が決める。
-    /// - Parameter animatingChanges: 使う人の操作の結果（取り消し、日時の変更）なら、行を閉じたり動かしたりする。再読み込みでは動かさない。
+    /// 予約投稿一覧を更新する。ソート順は画面側で決定する。
+    /// - Parameter animatingChanges: ユーザー操作による変更（取り消し、日時変更）の場合は削除・移動アニメーションを付ける。再読み込み時はアニメーションしない。
     func setStatuses(_ statuses: [ScheduledStatus], animatingChanges: Bool)
     func setContentState(_ state: ScheduledStatusesContentState)
 }
 
-/// 予約した投稿のタイムラインの読み込みと、日時の変更や取り消しの通信を受け持ち、結果をタイムラインの画面（`ScheduledStatusesDisplay`）へ命令として伝える。決まりはdocs/tabs.mdの「予約投稿」にある。
+/// 予約投稿タイムラインの読み込みと、日時変更・取り消しのAPI通信を担当し、結果をタイムライン画面（`ScheduledStatusesDisplay`）へ通知する。仕様はdocs/tabs.mdの「予約投稿」にある。
 ///
-/// ストリームがないため購読せず、開くたびと、開いたままアプリに戻ったときに再読み込みする。
+/// ストリームがないため購読せず、画面を開くたび、および開いた状態でフォアグラウンドに復帰したときに再読み込みする。
 @MainActor
 public final class ScheduledStatusesModel {
-    /// 失敗を知らせる操作。
+    /// エラー通知対象の操作種別。
     public enum Operation: Sendable {
         case reschedule
         case cancel
     }
 
-    /// 結果を伝えるタイムラインの画面。
+    /// 結果を通知するタイムライン画面。
     public weak var display: (any ScheduledStatusesDisplay)?
-    /// 日時の変更や取り消しに失敗したときに呼ぶ。失敗の出し方は作る側が決める。
+    /// 日時変更や取り消しに失敗したときに呼ぶ。エラーの表示方法は呼び出し元が決める。
     public var onFailure: (Operation, ErrorPresentation) -> Void = { _, _ in }
-    /// 並べている予約。
+    /// 表示中の予約投稿一覧。
     public private(set) var statuses: [ScheduledStatus] = []
     private let client: MastodonClient
-    /// 行に出す自分のアカウントを返す。セッションが一度読んだものを使い回す。
+    /// 行に表示する自身のアカウント情報を返す。セッションが取得済みの情報を再利用する。
     private let myAccount: () async throws -> Account
-    /// このタイムラインが始めた処理の持ち主。セッションの持ち主の子で、セッションを閉じたときにも閉じる。
+    /// このタイムラインで開始したタスクのスコープ。セッションの`TaskScope`の子であり、セッション終了時にも閉じる。
     private let tasks: TaskScope
     private let logger = SciaLog.logger(category: "scheduled")
-    /// 再読み込みしている途中の読み込み。重ねて読まない。
+    /// 実行中の再読み込みタスク。重複読み込みを防ぐ。
     private var loading: Task<Void, Never>?
-    /// 一度でも読み終えた。読み終える前に予約したものは、再読み込みで入るので足さない。
+    /// 初回読み込みが一度でも完了したかどうか。完了前に予約された投稿は再読み込み結果に含まれるため、手動追加しない。
     private var hasLoaded = false
-    /// タイムラインの中身を手元で変えた回数。読んでいる間に予約、日時の変更、取り消しが済んだら、その前に送った読み込みの応答は古いので使わず、再読み込みする。
+    /// タイムライン内容をローカルで変更した回数。読み込み中に予約追加・日時変更・取り消しが発生した場合、先行する読み込みのレスポンスは古いため破棄して再読み込みする。
     private var changeCount = 0
-    /// 開いて見せている。見せている間にアプリに戻ったら再読み込みする。
+    /// 画面を開いて表示中かどうか。表示中にフォアグラウンドへ復帰した際に再読み込みする。
     private var isShown = false
-    /// 走り終えていない処理の数。止めたあとに何も起きないことを、テストが確かめるのに使う。
+    /// 実行中のタスク数。停止後に処理が走らないことをテストで確認するために使う。
     public var runningTaskCount: Int { tasks.runningCount }
 
     public init(client: MastodonClient, tasks: TaskScope, myAccount: @escaping () async throws -> Account) {
@@ -59,20 +59,20 @@ public final class ScheduledStatusesModel {
         self.tasks = tasks
     }
 
-    /// 画面に出るたびに呼ぶ。
+    /// 画面が表示されるたびに呼ぶ。
     public func appear() {
         isShown = true
-        // 初めて開いたときは使う人の操作として読む。読み終えたタイムラインを開き直したときは、タイムラインを新しく保つための読み込みにする。
+        // 初回表示時はユーザー操作として読み込む。読み込み済みのタイムラインを開き直したときは、最新状態を保つためのバックグラウンド読み込みにする。
         reload(purpose: hasLoaded ? .display : .action)
     }
 
-    /// 画面から消えたときに呼ぶ。
+    /// 画面が非表示になったときに呼ぶ。
     public func disappear() {
         isShown = false
     }
 
-    /// 再読み込みする。読んでいる途中なら、その読み込みに任せる。
-    /// - Parameter purpose: 開き直したときやアプリに戻ったときは`.display`。レート制限で止められている間は送らない。
+    /// 再読み込みする。すでに読み込み中であれば、そのタスクをそのまま返す。
+    /// - Parameter purpose: 再表示時やフォアグラウンド復帰時は`.display`。レート制限による一時停止中は送信しない。
     @discardableResult
     public func reload(purpose: RequestPurpose) -> Task<Void, Never>? {
         if let loading { return loading }
@@ -88,15 +88,15 @@ public final class ScheduledStatusesModel {
         reload(purpose: .display)
     }
 
-    /// 投稿欄で予約できた。読み終えたタイムラインなら、再読み込みせずにその場で入れる。
+    /// 投稿欄で予約が完了したときに呼ぶ。読み込み済みのタイムラインであれば、再読み込みせず即座に追加する。
     public func didSchedule(_ scheduled: ScheduledStatus) {
-        // 読んでいる途中なら、その応答は予約する前のものなので再読み込みさせる。
+        // 読み込み中であれば、そのレスポンスは予約前の状態なので再読み込みを促す。
         changeCount += 1
         guard hasLoaded else { return }
         setStatuses(statuses.filter { $0.id != scheduled.id } + [scheduled], animatingChanges: false)
     }
 
-    /// 予約の再投稿を送れて、元の予約を取り消した。
+    /// 予約の再投稿を送信し、元の予約が取り消されたときに呼ぶ。
     public func didCancel(_ id: ScheduledStatus.ID) {
         changeCount += 1
         guard hasLoaded else { return }
@@ -114,7 +114,7 @@ public final class ScheduledStatusesModel {
         }
         logger.info("scheduled load start")
         do {
-            // 行は自分のアバターと名前で描くので、読めなければタイムラインごと読めなかったことにする。
+            // 各行は自分のアバターと名前で描画するため、アカウント取得に失敗した場合はタイムライン全体の読み込み失敗とする。
             let account = try await myAccount()
             guard !tasks.isClosed else { return }
             display?.account = account
@@ -123,28 +123,28 @@ public final class ScheduledStatusesModel {
                 let changesBefore = changeCount
                 statuses = try await client.scheduledStatuses()
                 guard !tasks.isClosed else { return }
-                // 読んでいる間に手元で変えたら、その結果を古い応答で戻さないよう、再読み込みする。
+                // 読み込み中にローカルで変更が加わった場合、古いレスポンスで上書きしないよう再読み込みする。
                 if changeCount == changesBefore { break }
                 logger.info("scheduled load restart after local change")
             } while true
             hasLoaded = true
-            // 再読み込みで消えたり増えたりする行は、操作によらない変化なので動かさない。
+            // 再読み込みによる行の増減はユーザー操作によらない変化のため、アニメーションさせない。
             setStatuses(statuses, animatingChanges: false)
             display?.setContentState(.loaded)
             logger.info("scheduled load done count=\(statuses.count, privacy: .public)")
         } catch {
             guard !tasks.isClosed, !(error is CancellationError) else { return }
             logger.error("scheduled load failed: \(SciaLog.describe(error), privacy: .public)")
-            // 読めたタイムラインは消さず、再読み込みの失敗はログだけにする。まだ何も読めていなければ、理由をタイムラインの場所に出す。
+            // すでに表示中のタイムラインは消さず、再読み込みの失敗はログ出力のみとする。初回読み込みがまだならタイムライン領域にエラーを表示する。
             if !hasLoaded {
                 display?.setContentState(.failed(ErrorPresentation(error)))
             }
         }
     }
 
-    // MARK: - 日時を変える
+    // MARK: - 日時変更
 
-    /// 予約の日時を変える。選んだ日時を確かめるのは、呼ぶ側。
+    /// 予約投稿の日時を変更する。指定日時のバリデーションは呼び出し元で行う。
     public func reschedule(_ scheduled: ScheduledStatus, to date: Date) {
         logger.info("scheduled reschedule start")
         tasks.run(.action) { [weak self, client] in
@@ -153,7 +153,7 @@ public final class ScheduledStatusesModel {
                 guard let self, !tasks.isClosed else { return }
                 logger.info("scheduled reschedule done")
                 changeCount += 1
-                // 使う人の操作の結果で並びが変わるので、動かして行の行き先を見せる。
+                // ユーザー操作の結果として並び順が変わるため、アニメーションで行の移動先を見せる。
                 setStatuses(statuses.map { $0.id == moved.id ? moved : $0 }, animatingChanges: true)
             } catch {
                 guard let self, !tasks.isClosed, !(error is CancellationError) else { return }
@@ -163,16 +163,16 @@ public final class ScheduledStatusesModel {
         }
     }
 
-    // MARK: - 取り消す
+    // MARK: - 取り消し
 
-    /// 予約を取り消す。取り消してよいか聞くのは、呼ぶ側。
+    /// 予約投稿を取り消す。確認ダイアログの表示は呼び出し元で行う。
     public func cancel(_ scheduled: ScheduledStatus) {
         logger.info("scheduled cancel start")
         tasks.run(.action) { [weak self, client] in
             do {
                 try await client.cancelScheduledStatus(scheduled.id)
             } catch let error as MastodonAPIError where error.statusCode == 404 {
-                // もう投稿されたか、ほかの端末で取り消した。投稿されないことは変わらないので、行を消す。
+                // すでに投稿済みか、他端末で取り消されている。予約からなくなる点は同じなので行を削除する。
                 self?.logger.info("scheduled cancel found nothing")
             } catch {
                 guard let self, !tasks.isClosed, !(error is CancellationError) else { return }
@@ -183,7 +183,7 @@ public final class ScheduledStatusesModel {
             guard let self, !tasks.isClosed else { return }
             logger.info("scheduled cancel done")
             changeCount += 1
-            // 使う人の操作の結果で行が消えるので、標準の削除の動きで閉じる。
+            // ユーザー操作の結果として行が消えるため、標準の削除アニメーションで閉じる。
             setStatuses(statuses.filter { $0.id != scheduled.id }, animatingChanges: true)
         }
     }

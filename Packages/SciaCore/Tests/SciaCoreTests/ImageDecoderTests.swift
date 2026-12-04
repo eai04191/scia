@@ -27,21 +27,21 @@ struct ImageDecoderTests {
         #expect(image.height == 24)
     }
 
-    /// 限りより小さい画像は、拡大しない。
+    /// 上限より小さい画像は拡大しない。
     @Test func doesNotEnlargeSmallImages() async throws {
         let image = try #require(await ImageDecoder.thumbnail(of: try png(width: 40, height: 20), maxPixelSize: 96, dynamicRange: .high))
         #expect(image.width == 40)
         #expect(image.height == 20)
     }
 
-    /// 向きを画素に反映する。
+    /// EXIFの向きをピクセルに反映する。
     @Test func appliesOrientation() async throws {
         let image = try #require(await ImageDecoder.thumbnail(of: try png(width: 40, height: 20, orientation: .right), maxPixelSize: 96, dynamicRange: .standard))
         #expect(image.width == 20)
         #expect(image.height == 40)
     }
 
-    /// 行の高さに合わせて描く絵文字は、高さで縮める大きさを決める。横長でも高さが足りるように長い辺を伸ばし、伸ばすのは高さの8倍まで。
+    /// 行の高さに合わせて描画する絵文字は、高さを基準に縮小サイズを決める。横長でも高さが不足しないように長辺の上限を広げ、上限は高さの8倍までとする。
     @Test(arguments: [(400, 100, 384), (100, 400, 96), (50, 50, 96), (2000, 100, 768)])
     func maxPixelSizeKeepsTheHeight(width: Int, height: Int, expected: Int) throws {
         #expect(ImageDecoder.maxPixelSize(forHeight: 96, of: try png(width: width, height: height)) == expected)

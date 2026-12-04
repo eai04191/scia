@@ -10,7 +10,7 @@ struct PostActionBarContent: Equatable {
     /// アイコンの上下の余白。ボタンのヒット領域の高さは、アイコンにこの余白を足したものになる。
     var padding: CGFloat
     var countFont: UIFont
-    /// ライトモードで、したお気に入りを黄色で描く。オフなら橙。光と同じ色にする。
+    /// ライトモードで、お気に入り済みのアイコンを黄色で描画する。オフならオレンジ色。リアクションの光と同じ色にする。
     var lightFavouriteIsYellow: Bool
     /// ボタンのヒット領域を、アイコンの左端から左（右から左へ書く言語では右）へ広げる長さ。左隣のボタンと重なる部分は、このボタンが受ける。
     var leadingHitReach: CGFloat
@@ -62,7 +62,7 @@ final class PostActionBarView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// 行の並びが変わる前に呼ぶ。バーの幅が変わってボタンの間隔が変わったときに、ボタンを1コマで飛ばさず、前の位置から動かす。
+    /// 行の並びが変わる前に呼ぶ。バーの幅が変わってボタンの間隔が変わったときに、ボタンをアニメーションなしで即座に移動させず、前の位置から動かす。
     func prepareResize(duration: TimeInterval) {
         guard window != nil, bounds.width > 0, duration > 0, !UIAccessibility.isReduceMotionEnabled else { return }
         let origins = Dictionary(uniqueKeysWithValues: buttonViews.filter { !$0.isHidden }.map { (ObjectIdentifier($0), $0.convert(CGPoint.zero, to: self)) })
@@ -132,22 +132,22 @@ final class PostActionBarView: UIView {
         }
     }
 
-    /// ボタンのアイコンの枠。「外観」の「投稿」のプレビューで示す。`space`の座標で返す。
+    /// ボタンのアイコンのフレーム。「外観」の「投稿」のプレビューで示す。`space`の座標系で返す。
     func iconFrames(in space: UIView) -> [CGRect] {
         shownButtons.map { $0.iconFrame(in: space) }
     }
 
-    /// ボタンの、アイコンの上と下の余白の帯。
+    /// ボタンのアイコン上下の余白領域。
     func paddingBands(in space: UIView) -> [CGRect] {
         shownButtons.flatMap { $0.paddingBands(in: space) }
     }
 
-    /// 添えた件数の枠。件数がなければ空。
+    /// 添えた件数のフレーム。件数がなければ空。
     func countFrames(in space: UIView) -> [CGRect] {
         shownButtons.compactMap { $0.countFrame(in: space) }
     }
 
-    /// 画面に出さずに、アクションバーを一度描く。初めて開く前に、アイコンの画像と文字を描く重さを済ませておくため（`TimelineViewController.prepareActionBarIfNeeded`）。
+    /// 画面に出さずに、アクションバーを一度描画する。初めて開く前に、アイコン画像と文字の描画負荷を事前に済ませておくため（`TimelineViewController.prepareActionBarIfNeeded`）。
     func drawForPreparation() {
         guard bounds.width > 0, bounds.height > 0 else { return }
         _ = UIGraphicsImageRenderer(bounds: bounds).image { context in
@@ -166,8 +166,8 @@ final class PostActionBarView: UIView {
         return buttonViews.map(\.fittingHeight).max() ?? 0
     }
 
-    /// バーの枠の外も含めて、`point`（`space`の座標）を受けるボタン。
-    /// バーの枠の外の点は、親からの`hitTest`がボタンまで降りてこないので、投稿の中身の空きが選択されたときにこれで探す。
+    /// バーのフレーム外も含めて、`point`（`space`の座標系）を受けるボタン。
+    /// バーのフレーム外の点は、親からの`hitTest`がボタンまで届かないため、投稿内の空き領域が選択されたときにこれで探す。
     func button(at point: CGPoint, in space: UIView, with event: UIEvent?) -> UIView? {
         // 左へ広げた範囲は左隣のボタンと重なる。親の`hitTest`と同じく、あとに並ぶボタンから探して、広げた側が受ける。
         shownButtons.reversed().lazy.compactMap { $0.hitTest(space.convert(point, to: $0), with: event) }.first
@@ -266,7 +266,7 @@ final class PostActionBarButtonView: UIControl {
     }
 
     var hitSpace = HitSpace()
-    /// ヒット領域の高さの上限。HIGの最小のタップ領域に合わせる。
+    /// ヒット領域を広げる高さの上限。HIGの最小タップ領域に合わせる。
     private static let maximumHitHeight: CGFloat = 44
 
     /// 指を離した位置の判定にも使うので、`hitTest`だけでなくここで広げる。アイコンはボタンの上下の中央にあるので、中央から同じ長さまで広げる。
@@ -285,7 +285,7 @@ final class PostActionBarButtonView: UIControl {
             .contains(point)
     }
 
-    /// 慣性で流れているタイムラインに触れると、UIKitはスクロールを止めるだけで、ボタンにタッチを渡さないことがある。選択しても何も起きなかったときに、このあとに選択の記録が続くかで見分ける。
+    /// 慣性スクロール中のタイムラインに触れると、UIKitはスクロールを止めるだけで、ボタンにタッチを渡さないことがある。選択しても何も起きなかったときに、このあとに選択の記録が続くかで見分ける。
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
         if hit === self, let event, event.type == .touches, event.timestamp != lastDeceleratingTouch, enclosingScrollView?.isDecelerating == true {
@@ -364,7 +364,7 @@ final class PostActionBarButtonView: UIControl {
             switch button.tint {
             case .none: .secondaryLabel
             case .reblog: .systemGreen
-            // 光と同じく、ダークでは黄色、ライトでは選んだ色にする（ReactionGlowView）。
+            // 光と同じく、ダークモードでは黄色、ライトモードでは設定した色にする（ReactionGlowView）。
             case .favourite: traitCollection.userInterfaceStyle == .dark || lightFavouriteIsYellow ? .systemYellow : .systemOrange
             case .bookmark: .systemRed
             }

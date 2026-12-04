@@ -3,7 +3,7 @@ import SciaCore
 import UIKit
 
 /// Unicodeの絵文字を、メインスレッドの外で画像にして持つ。
-/// 文字として描くと、初めて描く絵文字はメインスレッドで絵を作る。絵文字ピッカーを速くスクロールすると、1フレームに何十個も初めて描くことになり、フレームが落ちた。
+/// テキストとして描くと、初回の絵文字はメインスレッドでグリフを生成する。絵文字ピッカーを速くスクロールすると、1フレームで何十個も初回生成が走り、フレームドロップが起きた。
 /// メモリにない絵文字は、作り終えるまで、端末に置いた画像（`EmojiGlyphArchive`）で描く。
 @MainActor
 final class EmojiGlyphImageStore {
@@ -94,7 +94,7 @@ final class EmojiGlyphImageStore {
         images.releaseUnused()
     }
 
-    /// 枠の中央に、文字として描く。枠より広い並び（端末の絵文字の書体が1つの絵にできない並び）は、半分の大きさまで縮める。
+    /// 描画領域の中央にテキストとして描画する。描画領域より広いシーケンス（端末の絵文字フォントが1つのグリフにまとめられない並び）は、最小で半分のサイズまで縮小する。
     @concurrent
     static func draw(_ request: Request) async -> UIImage {
         drawNow(request)

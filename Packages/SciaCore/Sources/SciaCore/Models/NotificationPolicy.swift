@@ -180,7 +180,7 @@ public enum NotificationRequestDecision: Sendable, Equatable {
 }
 
 extension NotificationPolicy.Item {
-    /// 項目の名前。Mastodonのwebの日本語訳から、画面の題と重なる「からの通知」を省く。
+    /// 項目の名前。Mastodonのwebの日本語訳から、画面のタイトルと重なる「からの通知」を省く。
     public var title: String {
         switch self {
         case .notFollowing: "フォローしていないアカウント"
@@ -202,7 +202,7 @@ extension NotificationPolicy.Item {
         }
     }
 
-    /// 無視するかを確かめるダイアログの題。
+    /// 無視するかを確認するダイアログのタイトル。
     public var dropConfirmationTitle: String {
         let name = self == .privateMentions ? title : "\(title)からの通知"
         return "“\(name)”を無視しますか？"

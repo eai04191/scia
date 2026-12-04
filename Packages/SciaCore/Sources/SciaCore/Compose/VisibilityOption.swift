@@ -7,7 +7,7 @@ public struct VisibilityOption: Hashable, Sendable {
     /// glitch-socとHometownのローカル限定のアイコン。公開範囲のアイコンの後ろに付け、投稿欄のオン・オフにも使う。
     public static let localOnlySymbolName = "network.slash"
 
-    /// サーバー独自の公開範囲は、ログインしているサーバーの実装のweb UIの日本語の名前で出す（docs/custom-visibility.md）。
+    /// サーバー独自の公開範囲は、ログイン先サーバーの実装におけるweb UIの日本語名で表示する（docs/custom-visibility.md）。
     /// ほかのサーバーの投稿も、ログインしているサーバーが返した値で届くため。
     /// - Parameters:
     ///   - limitedScope: kmyblueの限定投稿の中身（`Status.limitedScope`）。

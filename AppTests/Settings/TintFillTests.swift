@@ -2,11 +2,11 @@ import Testing
 import UIKit
 @testable import Scia
 
-/// ティントカラーの地と、その上に載せる中身の色。決まりはAGENTS.mdの設計原則にある。
+/// ティントカラーの背景色と、その上に載せる前景色。仕様はAGENTS.mdの設計原則にある。
 @MainActor
 @Suite(.failureState)
 struct TintFillTests {
-    /// `style`（外観モード）と`contrast`のウインドウに載せたビューで決めた色と、そのtrait。traitの上書きは、ウインドウに載せたビューにだけ効く。
+    /// `style`（外観モード）と`contrast`を指定したウィンドウ上のビューで解決した色と、そのtrait。traitの上書きはウィンドウ上のビューにのみ効く。
     private func colors(tint: UIColor, style: UIUserInterfaceStyle, contrast: UIAccessibilityContrast, on surface: TintFill.Surface) throws -> (fill: UIColor, foreground: UIColor, traits: UITraitCollection) {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
@@ -24,20 +24,20 @@ struct TintFillTests {
         return (colors.fill.resolvedColor(with: traits), colors.foreground.resolvedColor(with: traits), traits)
     }
 
-    /// モノトーンでは、ライトでもダークでも、「コントラストを上げる」でも、地と中身が同じ色にならない。
+    /// モノトーンでは、ライトモード・ダークモード・「コントラストを上げる」のいずれでも、背景色と前景色が同じ色にならない。
     @Test(arguments: [UIUserInterfaceStyle.light, .dark], [UIAccessibilityContrast.normal, .high])
     func monochromeForegroundDiffersFromFill(style: UIUserInterfaceStyle, contrast: UIAccessibilityContrast) throws {
         let glass = try colors(tint: .label, style: style, contrast: contrast, on: .glass)
         #expect(glass.fill != glass.foreground)
 
-        // ふつうの画面の上では、本文の色の地に、背景の色の中身を載せる。
+        // 通常の画面上では、ラベル色の背景に、システム背景色の前景を載せる。
         let plain = try colors(tint: .label, style: style, contrast: contrast, on: .plain)
         #expect(plain.fill == UIColor.label.resolvedColor(with: plain.traits))
         #expect(plain.foreground == UIColor.systemBackground.resolvedColor(with: plain.traits))
         #expect(plain.fill != plain.foreground)
     }
 
-    /// 色のあるティントカラーでは、地に白い中身を載せる。
+    /// 有彩色のティントカラーでは、背景に白い前景を載せる。
     @Test(arguments: [TintFill.Surface.plain, .glass])
     func coloredTintUsesWhiteForeground(surface: TintFill.Surface) throws {
         let colors = try colors(tint: .systemBlue, style: .dark, contrast: .normal, on: surface)

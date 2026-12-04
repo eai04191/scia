@@ -1,18 +1,18 @@
 public import Foundation
 
-/// ページのURLに対する共通の項目（`URLMenuAction`）を選択したときの操作。コピーしたことの伝え方、共有のシートの起点、開き方は、メニューを出す場所で決める。
+/// ページのURLに対する共通項目（`URLMenuAction`）を選択したときの操作。コピー完了の通知方法、共有シートの起点、リンクの開き方は、メニューを表示する側で決める。
 public enum URLMenuCommand: Equatable, Sendable {
     case copy(URL)
     case share(URL)
-    /// 開く項目と開く場所の設定から決めた場所で開く。
+    /// メニュー項目とリンクブラウザの設定から決めた方法で開く。
     case open(URL, LinkBrowser)
 }
 
 extension URLMenuAction {
-    /// メニューの項目。`url`がないか、開く項目で選んだ場所で開けなければ、無効のまま並べる。
+    /// メニュー項目を生成する。`url`がないか、指定された開く方法で開けなければ、無効状態で並べる。
     /// - Parameters:
-    ///   - title: 共通の名前の代わりに出す名前。投稿のメニューで、ユーザーの項目をサブメニューにせず並べるときに使う。
-    ///   - linkBrowser: 開く場所の設定。メニューを組むときの値で決める。
+    ///   - title: 既定タイトルの代わりに表示するタイトル。投稿メニューでユーザー関連項目をサブメニューにせず並べる際に使う。
+    ///   - linkBrowser: リンクを開くブラウザの設定。メニュー生成時の値で決める。
     public func node(title: String? = nil, url: URL?, linkBrowser: LinkBrowser) -> MenuNode<URLMenuCommand> {
         .action(title ?? self.title, icon: .symbol(symbolName), command(url: url, linkBrowser: linkBrowser))
     }

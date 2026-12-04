@@ -5,14 +5,14 @@ import TextKit2Label
 import UIKit
 @testable import Scia
 
-/// 行より広いカスタム絵文字を、行の幅まで縮めて置く（`LineFittingAttachment`、`RichTextRenderer.fittingWideEmojis`）。
+/// 行より広いカスタム絵文字を、行の幅まで縮小して配置する（`LineFittingAttachment`、`RichTextRenderer.fittingWideEmojis`）。
 @MainActor
 @Suite(.failureState)
 struct LineFittingAttachmentTests {
     private let font = UIFont.preferredFont(forTextStyle: .body)
     private let width: CGFloat = 328
 
-    /// 縦横比`aspect`の画像の絵文字を読み込ませてから、`blocks`を描く。
+    /// 縦横比`aspect`の絵文字画像を読み込ませてから、`blocks`を描画する。
     private func render(aspect: CGFloat, emojiOnly: Bool = false, _ blocks: (CustomEmoji) -> [RichText.Block]) async throws -> NSAttributedString {
         let url = try #require(URL(string: "https://example.social/emoji/wide\(aspect).png"))
         let emoji = CustomEmoji(shortcode: "wide", url: url, staticUrl: url)
@@ -36,7 +36,7 @@ struct LineFittingAttachmentTests {
         return label
     }
 
-    /// `label`が並べた、カスタム絵文字の枠。ラベルの座標で返す。
+    /// `label`が配置したカスタム絵文字のフレームを、ラベルの座標系で返す。
     private func attachmentFrames(in label: LinkLabel, text: NSAttributedString) -> [CGRect] {
         let layout = label.textLayout(of: text)
         var frames: [CGRect] = []
@@ -66,10 +66,10 @@ struct LineFittingAttachmentTests {
         for frame in frames {
             #expect(frame.minX >= 0 && frame.maxX <= width + 0.01, "\(frame)")
         }
-        #expect(abs((frames.last?.width ?? 0) - width) < 0.01, "インデントのない段落では行の幅いっぱいに縮める")
+        #expect(abs((frames.last?.width ?? 0) - width) < 0.01, "インデントのない段落では行の幅いっぱいに縮小する")
     }
 
-    /// 縮めた絵文字だけの本文は、縮めた絵文字の高さの行に並ぶ。縮める前の大きさで付けた行の高さのままだと、絵文字の上が空く。
+    /// 縮小した絵文字だけの本文は、縮小した絵文字の高さの行に並ぶ。縮小前のサイズで付けた行の高さのままだと、絵文字の上に余白ができる。
     @Test func emojiOnlyLineIsAsTallAsTheFittedEmoji() async throws {
         let text = try await render(aspect: 16, emojiOnly: true) { [.init(inlines: [.emoji($0)])] }
         let label = label(text, drawsWithTextKit: true)
@@ -80,7 +80,7 @@ struct LineFittingAttachmentTests {
         #expect(frame.minY >= -0.01, "\(frame)")
     }
 
-    /// 本文の字面の上下は、縮めて置いた絵文字の大きさで測る。縮める前の大きさで測ると、上下の部品とのあいだが縮めた分だけ空く。
+    /// 本文の字面の上下は、縮小して配置した絵文字のサイズで測る。縮小前のサイズで測ると、上下の要素とのあいだが縮小した分だけ空く。
     @Test func glyphInsetsAreMeasuredFromTheFittedEmoji() async throws {
         let text = try await render(aspect: 16, emojiOnly: true) { [.init(inlines: [.emoji($0)])] }
         let label = label(text, drawsWithTextKit: true)

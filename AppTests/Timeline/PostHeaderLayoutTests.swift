@@ -5,11 +5,11 @@ import TextKit2Label
 import UIKit
 @testable import Scia
 
-/// 名前とハンドルを2段に分ける並べ方と、アバターの下を空けない並べ方。
+/// 名前とハンドルを2段に分けるレイアウトと、アバターの下を空けないレイアウト。
 @Suite(.scratch, .failureState)
 @MainActor
 struct PostHeaderLayoutTests {
-    /// - Parameter displayName: 投稿した人の名前。nilなら作った投稿のまま。
+    /// - Parameter displayName: 投稿者の表示名。nilなら生成した投稿のまま。
     /// - Parameter media: 画像を1枚付け、本文を空にする。
     private func status(displayName: String? = nil, media: Bool = false) throws -> Status {
         let base = try #require(StatusFactory.make(count: 1, startingAt: 100).first)
@@ -39,7 +39,7 @@ struct PostHeaderLayoutTests {
         return timeline.contentConfiguration(for: try status(displayName: displayName, media: media), base: .cell())
     }
 
-    /// タイムラインのセルと同じく高さを測って並べ、部品の枠を返す。
+    /// タイムラインのセルと同じ条件で高さを計測してレイアウトし、各部品のフレームを返す。
     private func frames(of configuration: PostContentConfiguration, width: CGFloat = 402) -> (view: PostContentView, frames: AppearancePreviewFrames) {
         let view = PostContentView(configuration: configuration)
         let size = view.systemLayoutSizeFitting(CGSize(width: width, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
@@ -67,7 +67,7 @@ struct PostHeaderLayoutTests {
         #expect(abs(body.minY - second.maxY - configuration.metrics.nameBodySpacing) < 0.5)
     }
 
-    /// 2段のとき、名前と時刻の最小の間隔は、1段目の名前と時刻のあいだで示す。2段目は時刻と並ばないので、そこから測ると幅が0になる。
+    /// 2段表示のとき、名前と時刻の最小間隔は1段目の名前と時刻の間で計測する。2段目は時刻と横に並ばないため、そこから測ると幅が0になる。
     @Test func stackedNameTimeGapIsMeasuredOnFirstLine() throws {
         let configuration = try configuration(displayName: String(repeating: "とても長い名前", count: 10)) { $0.useStandardLayout(stacksNames: true) }
         let frames = frames(of: configuration).frames
@@ -76,7 +76,7 @@ struct PostHeaderLayoutTests {
         #expect(abs(gap.width - configuration.metrics.nameTimeSpacing) < 0.5, "\(gap)")
     }
 
-    /// 本文のない投稿で2段目がアバターより下にあっても、読み上げで指でなぞったときに投稿に止まるよう、読み上げの枠に2段目を含める。
+    /// 本文のない投稿で2段目がアバターより下にあっても、VoiceOverで指でなぞったときに投稿にフォーカスが止まるよう、アクセシビリティフレームに2段目を含める。
     @Test func accessibilityFrameCoversSecondNameLine() throws {
         let configuration = try configuration(media: true) {
             $0.postLayout = PostLayout.standard(wrapsBelowAvatar: false, stacksNames: true).settingGap(around: .handle, to: .length(80))
@@ -88,7 +88,7 @@ struct PostHeaderLayoutTests {
         #expect(element.accessibilityFrameInContainerSpace.contains(CGPoint(x: second.midX, y: second.midY)))
     }
 
-    /// 名前を1つしか出さない表記では、分ける設定でも1段のまま。
+    /// 名前を1つしか表示しない設定では、2段に分ける設定でも1段のままにする。
     @Test func singleNamePartStaysOnOneLine() throws {
         let configuration = try configuration {
             $0.useStandardLayout(stacksNames: true)
@@ -100,7 +100,7 @@ struct PostHeaderLayoutTests {
         #expect(frames[.nameSecondLineGlyphs] == nil)
     }
 
-    /// 2段に分けたあとに戻すと、2つ目は1段目の、名前の後ろに戻る。
+    /// 2段に分けた後に1段へ戻すと、2つ目の要素は1段目の名前の後ろに戻る。
     @Test func unstackingReturnsSecondPartToFirstLine() throws {
         let stacked = try configuration { $0.useStandardLayout(stacksNames: true) }
         let view = frames(of: stacked).view
@@ -115,9 +115,9 @@ struct PostHeaderLayoutTests {
         #expect(secondary.minX > primary.maxX)
     }
 
-    /// アバターの下を空けないと、本文は行の左の余白から始まる。
-    /// アバターの上端は、名前の1段目の字面（em枠）の上端に揃う。ラベルの行の上端（書体のascender）に揃えると、字面がアバターより下がる。
-    /// 文脈の行がなければ、アバターの上端は行の上の余白の位置にある。
+    /// アバターの下を空けない場合、本文は行の左余白から始まる。
+    /// アバターの上端は名前の1段目の字面（em枠）の上端に揃う。ラベル行の上端（フォントのascender）に揃えると、字面がアバターより下がる。
+    /// コンテキスト行がなければ、アバターの上端は行の上余白の位置になる。
     @Test(arguments: [false, true])
     func avatarTopMatchesNameGlyphTop(stacked: Bool) throws {
         let configuration = try configuration(displayName: "とても長い名前のアカウント") { $0.useStandardLayout(stacksNames: stacked) }
@@ -129,8 +129,8 @@ struct PostHeaderLayoutTests {
         #expect(abs(avatar.minY - configuration.metrics.margins.top) < 0.5)
     }
 
-    /// ブーストした人の行があると、アバターの上端はその行から決まった間隔の位置にあり、名前の文字の大きさや絵文字では動かない。名前の字面の上端はアバターの上端に揃う。
-    /// 時刻を大きくしたときの、アバターを名前に揃えて時刻を上へはみ出させる決まりは、`EmojiDrawingTests`で確かめる。
+    /// ブーストのコンテキスト行がある場合、アバターの上端はその行から一定の間隔の位置にあり、名前のフォントサイズや絵文字サイズの影響を受けない。名前の字面の上端はアバターの上端に揃う。
+    /// 時刻を大きくしたときにアバターを名前に揃えて時刻を上へはみ出させる仕様は、`EmojiDrawingTests`で確認する。
     @Test func boostedAvatarStaysBelowContextLine() throws {
         func frames(displayName: String, _ change: (AppSettings) -> Void) throws -> AppearancePreviewFrames {
             let settings = AppSettings.isolated()
@@ -162,7 +162,7 @@ struct PostHeaderLayoutTests {
         #expect(abs(plainGap - largeGap) < 0.5, "名前だけ \(plainGap) 絵文字と時刻 \(largeGap)")
     }
 
-    /// 投稿のコンテキストの高さは、その行があるときとないときの、中身の位置の差。アバターを置かないレイアウトでも同じ。スレッドを開くときに中身の位置を合わせるのに使う。
+    /// 投稿コンテキストの高さは、コンテキスト行の有無によるコンテンツ位置の差分。アバターを配置しないレイアウトでも同様で、スレッドを開く際にコンテンツ位置を合わせるのに使う。
     @Test(arguments: [false, true])
     func contextHeightIsTheShiftOfTheContent(removesAvatar: Bool) throws {
         let settings = AppSettings.isolated()
@@ -178,7 +178,7 @@ struct PostHeaderLayoutTests {
         #expect(abs(boosted.view.contextHeight - (boostedName.minY - plainName.minY)) < 0.5, "\(boosted.view.contextHeight)")
     }
 
-    /// アバターを、アバターより狭い固定幅のコンテナに入れると、アバターは縮めずにコンテナの扱いではみ出した分を見せる。本文はコンテナのすぐ右から始める。
+    /// アバターより狭い固定幅のコンテナにアバターを入れても、アバター自体は縮小せず、コンテナのoverflow設定に従って表示する。本文はコンテナのすぐ右から始まる。
     @Test(arguments: [(PostLayout.Overflow.fade(20), [0, 0, 40, 60, 60] as [Double]), (.clip, [0, 0, 60, 60]), (.visible, [])])
     func avatarWiderThanFixedBoxFollowsTheBox(overflow: PostLayout.Overflow, locations: [Double]) throws {
         let configuration = try configuration {
@@ -202,7 +202,7 @@ struct PostHeaderLayoutTests {
         #expect((view.hitTest(hidden, with: nil) === avatar) == locations.isEmpty)
     }
 
-    /// 入りきらない名前は、標準のレイアウトのコンテナの扱い（ぼかす、既定のぼかす幅）で、名前とハンドルのコンテナの枠の手前、その幅からぼかす。名前と時刻のあいだは、今までと同じく最小の間隔を取る。
+    /// 収まらない名前は標準レイアウトのコンテナのoverflow設定（フェード、既定のフェード幅）に従い、名前・ハンドルコンテナの終端からその幅分だけ手前からフェードさせる。名前と時刻の間は従来どおり最小間隔を取る。
     @Test(arguments: [false, true])
     func longNameFadesAtTheBoxEdge(stacksNames: Bool) throws {
         let configuration = try configuration(displayName: String(repeating: "とても長い名前", count: 10)) { $0.useStandardLayout(stacksNames: stacksNames) }
@@ -217,7 +217,7 @@ struct PostHeaderLayoutTests {
         #expect(abs(time.minX - visibleEnd - configuration.metrics.nameTimeSpacing) < 0.5, "\(visibleEnd) \(time)")
     }
 
-    /// 切ったアバターの下に返信をつなぐ線を引くときは、見えている部分の中心に引き、切った外の本文に重ねない。
+    /// クリップされたアバターの下に返信をつなぐ線を引くときは、表示されている部分の中心に引き、クリップ外の本文に重ねない。
     @Test func replyLineFollowsClippedAvatar() throws {
         let configuration = try configuration {
             $0.setValue(100, for: AppearanceCatalog.avatarSize)
@@ -249,8 +249,8 @@ struct PostHeaderLayoutTests {
         #expect(abs(name - body) < 0.5, "名前 \(name) 本文 \(body)")
     }
 
-    /// アバターを右に置くと、投稿のコンテキストのアイコンは行の左の余白の内側の先頭に置き、名前の行の枠は文字の列（アバターの左）に収める。
-    /// アバターが左にある前提で求めると、アイコンは左の余白の外へはみ出し、枠はアバターの下まで伸びる。
+    /// アバターを右に配置すると、投稿コンテキストのアイコンは行の左余白の内側先頭に配置し、名前行のフレームはテキスト列（アバターの左）に収める。
+    /// アバターが左にある前提で計算すると、アイコンが左余白の外へはみ出し、フレームがアバターの下まで伸びてしまう。
     @Test func avatarOnTheRightKeepsHeaderInsideTheTextColumn() throws {
         let settings = AppSettings.isolated()
         settings.postLayout = PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, gap: .level(.s2), children: [
@@ -274,7 +274,7 @@ struct PostHeaderLayoutTests {
         #expect(abs(row.minX - leading) < 0.5 && row.maxX <= avatar.minX + 0.5, "名前の行の枠が文字の列に収まっていません: \(row) アバター \(avatar)")
     }
 
-    /// 左に置いた大きなアバターが行の中央より右まで届いても、名前の行の枠は、アバターの右の文字の列に置く。
+    /// 左に配置した大きなアバターが行の中央より右まで届いても、名前行のフレームはアバターの右側のテキスト列に配置する。
     @Test func largeLeadingAvatarKeepsNameRowRightOfIt() throws {
         let configuration = try configuration(displayName: "名前") {
             $0.setValue(100, for: AppearanceCatalog.rowPaddingLeading)
@@ -286,7 +286,7 @@ struct PostHeaderLayoutTests {
         #expect(row.minX >= avatar.maxX - 0.5 && row.width > 0, "名前の行の枠が文字の列にありません: \(row) アバター \(avatar)")
     }
 
-    /// アバターを置かないレイアウトに替えると、前に出していたアバターを残さない。
+    /// アバターを配置しないレイアウトに切り替えると、以前表示していたアバターを残さない。
     @Test func avatarIsHiddenWhenTheLayoutDropsIt() throws {
         let settings = AppSettings.isolated()
         let timeline = TimelineViewController(settings: settings, refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
@@ -308,7 +308,7 @@ struct PostHeaderLayoutTests {
         #expect(body.minY >= avatar.maxY)
     }
 
-    /// アバターの下を空けても、アバターと名前の位置は変わらない。本文を名前に寄せようとして、名前の行を縦に引き伸ばすと、名前が下へずれる。
+    /// アバターの下を空けても、アバターと名前の位置は変わらない。本文を名前に寄せようとして名前行を縦に引き伸ばすと、名前が下へずれてしまう。
     @Test(arguments: [false, true])
     func wrappingKeepsHeaderInPlace(stacked: Bool) throws {
         let plain = frames(of: try configuration { $0.useStandardLayout(stacksNames: stacked) }).frames
@@ -350,8 +350,8 @@ struct PostHeaderLayoutTests {
         #expect(frames[.replyLineBelow] == nil)
     }
 
-    /// 区切り線は、行の本文の左端から引く。アバターの下を空けるときはアバターの列に入れず、空けないときは行の左の余白から引く。
-    /// メンションは投稿の行なので投稿と同じにし、お気に入りやフォローの通知の行、人の行、ギャップと読めなかった投稿の行は、いつも文字の列から引く。
+    /// 区切り線は行の本文の左端から引く。アバターの下を空けるときはアバター列の内側に収めず、空けないときは行の左余白から引く。
+    /// メンションは投稿行と同じ扱いとし、お気に入りやフォローの通知行、アカウント行、ギャップや読み込めなかった投稿の行は常にテキスト列から引く。
     @Test(arguments: [false, true])
     func separatorStartsAtBodyLeading(wraps: Bool) throws {
         let settings = AppSettings.isolated()

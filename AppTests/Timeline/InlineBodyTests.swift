@@ -5,7 +5,7 @@ import TextKit2Label
 import UIKit
 @testable import Scia
 
-/// 本文をほかの文字のコンテナのインラインの子にしたときの、テキストの選択とリンク。決まりはdocs/text-container.mdの「インラインの子」にある。
+/// 本文を別のテキストコンテナのインライン子要素にしたときの、テキスト選択とリンクの挙動。仕様はdocs/text-container.mdの「インラインの子」にある。
 @Suite(.scratch, .failureState)
 @MainActor
 struct InlineBodyTests {
@@ -19,7 +19,7 @@ struct InlineBodyTests {
         return Status(id: base.id, createdAt: createdAt, account: base.account, content: content ?? self.content, spoilerText: "", url: nil)
     }
 
-    /// 本文を`host`の末尾のインラインの子にした投稿の行。
+    /// 本文を`host`末尾のインライン子要素にした投稿行。
     private func row(host: PostLayoutPart = .name, nameIsSingleLine: Bool, content: String? = nil, hostLimit: LayoutLineLimit = .none, opened: @escaping (RichText.LinkDestination) -> Void = { _ in }) throws -> (window: UIWindow, view: UIView) {
         let (window, view, _) = try rowWithController(host: host, nameIsSingleLine: nameIsSingleLine, content: content, hostLimit: hostLimit, opened: opened)
         return (window, view)
@@ -29,7 +29,7 @@ struct InlineBodyTests {
         let settings = AppSettings.isolated()
         settings.postLayout = PostLayout(root: .stack(PostLayout.Stack(axis: .horizontal, gap: .level(.s2), children: [
             .part(.avatar, length: .fit),
-            // 時刻を本文の外に置くときも、時刻の更新を確かめられるよう、箱として置く。
+            // 時刻を本文の外に置くときも、時刻の更新を確認できるよう、独立した要素として配置する。
             .stack(.vertical, [PostLayout.Child(.part(host), length: .fit, isSingleLine: nameIsSingleLine, lineLimit: hostLimit, inlineGap: .level(.s1), trailingInline: [.part(.body)])]
                 + (host == .time ? [] : [.part(.time, length: .fit)])),
         ])))
@@ -37,7 +37,7 @@ struct InlineBodyTests {
         var configuration = controller.contentConfiguration(for: try status(content: content), base: .cell())
         configuration.onOpenLink = opened
         let view = configuration.makeContentView()
-        // 時刻を相対の表記で出すよう、書いた少しあとを今にして再描画する。
+        // 時刻を相対表記で表示するため、投稿時刻の少し後を現在時刻として再描画する。
         let post = try #require(view as? PostContentView)
         post.now = { [createdAt] in createdAt.addingTimeInterval(30) }
         post.configuration = configuration
@@ -56,12 +56,12 @@ struct InlineBodyTests {
         view.subviews.flatMap { subview in [subview as? T].compactMap(\.self) + subviews(of: type, in: subview) }
     }
 
-    /// 本文を描いている名前のラベル。
+    /// 本文を描画している名前ラベル。
     private func nameLabel(in view: UIView) throws -> EmojiLabel {
         try #require(subviews(of: EmojiLabel.self, in: view).first { !$0.isHidden && $0.attributedText?.string.contains("example.com/a") == true })
     }
 
-    /// `label`の中の文字`substring`の、最初の行の区間の中央。ラベルの座標で返す。
+    /// `label`内の文字列`substring`について、最初の行における領域の中央座標をラベルの座標系で返す。
     private func center(of substring: String, in label: EmojiLabel) throws -> CGPoint {
         let text = try #require(label.attributedText)
         let range = (text.string as NSString).range(of: substring)
@@ -78,7 +78,7 @@ struct InlineBodyTests {
         return CGPoint(x: frame.midX, y: frame.midY)
     }
 
-    /// 名前の中の本文のリンクは、名前を1行で描いても、折り返して描いても選択できる。リンクの外の名前の選択は、今までどおり行に渡す。
+    /// 名前内に含まれる本文のリンクは、名前を1行で描画しても折り返して描画しても選択できる。リンク以外の名前部分のタップは、従来どおり行に渡す。
     @Test(arguments: [true, false])
     func linkInBodyInNameOpens(nameIsSingleLine: Bool) throws {
         var opened: [RichText.LinkDestination] = []
@@ -99,7 +99,7 @@ struct InlineBodyTests {
         #expect(view.hitTest(plain, with: nil)?.isDescendant(of: label) != true)
     }
 
-    /// 折り返す名前の中の本文は、本文の部分だけを選ぶ。名前は選んだ範囲にも、コピーにも、読み上げにも入れない。やめたら名前のラベルに戻す。
+    /// 折り返す名前内の本文を選択するときは、本文部分だけを選択する。名前は選択範囲・コピー内容・読み上げのいずれにも含めない。選択を終了したら名前ラベルに戻す。
     @Test func selectingBodyInNameSelectsOnlyBody() throws {
         let (window, view) = try row(nameIsSingleLine: false)
         defer { window.isHidden = true }
@@ -125,7 +125,7 @@ struct InlineBodyTests {
         #expect(label.attributedText?.isEqual(to: shown ?? NSAttributedString()) == true)
     }
 
-    /// 1行で描く名前の中の本文は、入りきらない分を見せずにはみ出させるので、切った本文と同じく選べない。
+    /// 1行で描画する名前内の本文は、収まらない部分を表示せずにはみ出させるため、省略された本文と同様に選択できない。
     @Test func bodyInSingleLineNameCannotBeSelected() throws {
         let (window, view) = try row(nameIsSingleLine: true)
         defer { window.isHidden = true }
@@ -134,7 +134,7 @@ struct InlineBodyTests {
         #expect(!body.canSelectText)
     }
 
-    /// 時刻の中の本文を選んでいる間に、時刻の文字が替わったら、選ぶのをやめてラベルに戻す。時刻は行を組み直さずに再描画するため。
+    /// 時刻内の本文を選択している間に時刻の表記が更新されたら、選択を終了してラベルに戻す。時刻は行を組み直さずに再描画するため。
     @Test func refreshingTimeEndsSelectionOfBodyInTime() throws {
         let (window, view) = try row(host: .time, nameIsSingleLine: false)
         defer { window.isHidden = true }
@@ -150,7 +150,7 @@ struct InlineBodyTests {
         #expect(label.alpha == 1)
     }
 
-    /// 名前の中の縮めたURLを元のURLに広げて選んでいる間に、時刻だけを再描画しても、名前は再描画しないので、選んだまま広げたままにする。
+    /// 名前内の短縮表示されたURLを元のURLに展開して選択している間に時刻だけを再描画しても、名前は再描画しないため、選択状態と展開状態を維持する。
     @Test func refreshingTimeKeepsSelectionOfBodyInName() throws {
         let html = #"<p>見て <a href="https://example.com/a/very/long/path/to/some/page"><span class="invisible">https://</span><span class="ellipsis">example.com/a/very/long/path/</span><span class="invisible">to/some/page</span></a></p>"#
         let (window, view) = try row(nameIsSingleLine: false, content: html)
@@ -168,7 +168,7 @@ struct InlineBodyTests {
         #expect(label.alpha == 0)
     }
 
-    /// 名前の中の縮めたURLを広げて選んでいる間に、本文が編集されて、広げた文字と同じ文字になっても、再描画した文字として選び直す。やめたときに、前の縮めた文字へ戻さない。
+    /// 名前内の短縮表示されたURLを展開して選択している間に本文が編集され、展開後の文字列と同じ内容になっても、再描画されたテキストとして選択し直す。選択終了時に編集前の短縮文字列へ戻さない。
     @Test func editedBodyMatchingExpandedTextIsNotRevertedOnEnd() throws {
         let short = #"<p>見て <a href="https://example.com/a/very/long/path/to/some/page"><span class="invisible">https://</span><span class="ellipsis">example.com/a/very/long/path/</span><span class="invisible">to/some/page</span></a></p>"#
         let whole = "<p>見て https://example.com/a/very/long/path/to/some/page</p>"
@@ -185,7 +185,7 @@ struct InlineBodyTests {
         #expect(label.attributedText?.string.contains("https://example.com/a/very/long/path/to/some/page") == true)
     }
 
-    /// 名前を最大文字数で切っても、後ろにつないだ本文は切らない。読み上げでは、名前も切る前の全文を読む。
+    /// 名前を最大文字数で切り詰めても、後ろに続く本文は切り詰めない。VoiceOverでは、名前も切り詰める前の全文を読み上げる。
     @Test func characterLimitCutsOnlyOwnText() throws {
         let limit = LayoutLineLimit(threshold: 0, truncatedLines: 0, ending: .fade, maximumCharacters: 2, characterEnding: .ellipsis)
         let (window, view) = try row(nameIsSingleLine: false, hostLimit: limit)

@@ -109,7 +109,7 @@ final class NotificationContentView: UIView, UIContentView {
     private let symbolView = UIImageView()
     /// まとめた行で、誰が何をしたかの行の上に並べるアバター。
     private let groupAvatarStack = UIStackView()
-    /// 並べたアバターが行の幅に収まらないとき、行の右の余白の手前で切る枠。アバターの大きさは設定どおりに保つ。
+    /// 並べたアバターが行の幅に収まらないとき、行の右余白の手前でクリッピングするコンテナ。アバターのサイズは設定どおりに保つ。
     private let groupAvatarClip = UIView()
     private var groupAvatarViews: [AvatarView] = []
     /// 並べたアバターの、メニューと長押しの操作。`groupAvatarViews`と同じ順に並べる。
@@ -160,7 +160,7 @@ final class NotificationContentView: UIView, UIContentView {
         headerLabel.numberOfLines = 0
         groupAvatarStack.axis = .horizontal
         groupAvatarStack.alignment = .center
-        // 部品は、制約ではなくレイアウトのエンジンで並べる（docs/notification-layout.md）。
+        // 部品は制約ではなくレイアウトエンジンで配置する（docs/notification-layout.md）。
         for view in [symbolView, groupAvatarClip, headerLabel, bodyView] as [UIView] {
             addSubview(view)
         }
@@ -268,7 +268,7 @@ final class NotificationContentView: UIView, UIContentView {
         current = configuration
         headerInteraction?.target = configuration.accountTarget
         let metrics = configuration.metrics
-        // ベースラインの位置を読むため、大きさの設定を画像そのものに当てておく。
+        // ベースラインの位置を参照するため、シンボル構成を画像そのものに適用しておく。
         symbolView.image = UIImage(systemName: configuration.symbolName, withConfiguration: UIImage.SymbolConfiguration(font: metrics.symbolFont))
         symbolView.tintColor = configuration.symbolColor
         headerLabel.emojiImages = configuration.emojiImages
@@ -307,7 +307,7 @@ final class NotificationContentView: UIView, UIContentView {
         textAccessibilityElement.accessibilityCustomActions = [groupAccountsAction].compactMap(\.self) + bodyView.spoilerAccessibilityActions()
             + readMoreAccessibilityActions(for: configuration) + bodyView.linkAccessibilityActions() + profileAccessibilityActions(for: configuration)
         accessibilityReflectedTruncations = truncatedParts
-        // 枠はlayoutSubviewsで決める。大きさの変わらない再描画（絵文字の画像が届いたときなど）では並べ直しが起きないため、枠を空にせず、並べ直しを頼む。
+        // フレームはlayoutSubviewsで決める。サイズの変わらない再描画（絵文字の画像が届いたときなど）では再レイアウトが起きないため、フレームを空にせず、再レイアウトを要求する。
         // 空にすると、次に並べ直すまで、VoiceOverで指でなぞってもこの行に止まらない。
         setNeedsLayout()
         // 「テキストを選択」で本文を選んでいる間は、選べるテキストビューを本文の要素の後ろに置き、読み上げでも選べるようにする。
@@ -318,7 +318,7 @@ final class NotificationContentView: UIView, UIContentView {
     /// 読み上げの要素を作ったときに、切って「続きを読む」を出していた部品。
     private var accessibilityReflectedTruncations: Set<NotificationLayoutPart> = []
 
-    /// 切って「続きを読む」を出している部品。切っているかは並べるまで分からないので、並べたあとに変わったら読み上げを作り直す。
+    /// 切り詰めているかは配置するまで分からないため、配置後に状態が変わったらアクセシビリティ要素を作り直す。
     private var truncatedParts: Set<NotificationLayoutPart> {
         var parts: Set<NotificationLayoutPart> = []
         if headerLabel.readMoreAccessibilityAction(partTitle: nil) != nil { parts.insert(.header) }
@@ -354,7 +354,7 @@ final class NotificationContentView: UIView, UIContentView {
         }]
     }
 
-    /// 行の高さを測る前に呼ばれる。部品はレイアウトのエンジンで並べ、測るときに幅を渡すので、前もって渡すものはない。
+    /// 行の高さを測る前に呼ばれる。部品はレイアウトエンジンで配置し、計測時に幅を渡すので、事前に渡すものはない。
     func prepareForFitting(width: CGFloat) {}
 
     override func systemLayoutSizeFitting(_ targetSize: CGSize, withHorizontalFittingPriority horizontalFittingPriority: UILayoutPriority, verticalFittingPriority: UILayoutPriority) -> CGSize {
@@ -396,7 +396,7 @@ extension NotificationContentView {
         traitCollection.displayScale > 0 ? traitCollection.displayScale : 1
     }
 
-    /// 行の幅`width`で並べた結果。部品の枠は、行の左右と上の余白の内側を原点にする。
+    /// 行の幅`width`で配置した結果。部品のフレームは、行の左右と上の余白の内側を原点にする。
     private func layoutResult(width: CGFloat) -> StackLayoutResult<NotificationLayoutPart>? {
         if let cachedLayout, cachedLayout.width == width { return cachedLayout.result }
         let margins = current.metrics.margins
@@ -435,7 +435,7 @@ extension NotificationContentView {
         }
     }
 
-    /// 文字のコンテナ`part`の、インラインの間隔の枠。このビューの座標で返す。
+    /// 文字のコンテナ`part`のインライン間隔のフレーム。このビューの座標系で返す。
     func inlineGapFrames(of part: NotificationLayoutPart) -> [CGRect] {
         switch part {
         case .header: headerLabel.inlineGapFrames().map { headerLabel.convert($0, to: self) }
@@ -455,7 +455,7 @@ extension NotificationContentView {
     }
 
     /// 種類のアイコン。投稿の行のアバターの列と同じ幅を取り、アイコンは列の右端から「文字の列との間隔」だけ離して描く（docs/notification-layout.mdの「部品」）。
-    /// アイコンは、画像の余白を除いた枠（揃える枠）で測る。アイコンのベースラインを、隣の文字のベースラインに揃えられるよう返す。
+    /// アイコンは、画像の余白を除いた矩形（alignmentRect）で測る。アイコンのベースラインを、隣の文字のベースラインに揃えられるよう返す。
     private func measureSymbol() -> StackLayoutMeasure? {
         guard let image = symbolView.image else { return nil }
         let metrics = current.metrics
@@ -491,18 +491,18 @@ extension NotificationContentView {
         )
     }
 
-    /// 部品を、自分の座標の枠に置く。枠のない部品は隠す。コンテナからはみ出した部品には、コンテナのはみ出しの扱いをかける（docs/post-layout.mdの「並べ方」）。
-    /// - Parameter overflows: エンジンが返した、部品ごとのはみ出しの見せ方。並べた中身の座標で書いてあり、`origin`がその原点。
+    /// 部品を自分の座標系のフレームに配置する。フレームのない部品は非表示にする。コンテナからはみ出した部品には、コンテナのはみ出し表示を適用する（docs/post-layout.mdの「並べ方」）。
+    /// - Parameter overflows: レイアウトエンジンが返した部品ごとのはみ出し表示。配置した中身の座標系で表されており、`origin`がその原点。
     private func place(_ frames: [NotificationLayoutPart: CGRect], overflows: [NotificationLayoutPart: StackLayoutOverflow], origin: CGPoint) {
         let scale = displayScale
         func aligned(_ rect: CGRect) -> CGRect { rect.pixelAligned(scale: scale) }
-        /// `part`のはみ出しの見せ方を、`frame`に置いたビューの座標にしたもの。
+        /// `part`のはみ出し表示を、`frame`に配置したビューの座標系へ変換したもの。
         func overflow(of part: NotificationLayoutPart, in frame: CGRect) -> StackLayoutOverflow? {
             overflows[part]?.offsetBy(dx: origin.x - frame.minX, dy: origin.y - frame.minY)
         }
         symbolView.isHidden = frames[.symbol] == nil
         if let frame = frames[.symbol], let image = symbolView.image {
-            // 揃える枠の右端を、文字の列との間隔だけ離して置き、画像の余白の分を足した枠にする。
+            // alignmentRectの右端を文字の列との間隔だけ離して配置し、画像の余白分を加えたフレームにする。
             let insets = image.alignmentRectInsets
             let alignmentWidth = image.size.width - insets.left - insets.right
             let x = frame.maxX - current.metrics.symbolSpacing - alignmentWidth - insets.left
@@ -533,7 +533,7 @@ extension NotificationContentView {
 }
 
 extension NotificationContentView {
-    /// 「外観」の「通知」のプレビューで示す、部品ごとの枠。本文の列の部品は、置いた中身の種類で通知の部品に読み替える。
+    /// 「外観」の「通知」のプレビューで示す部品ごとのフレーム。本文の列の部品は、置いた中身の種類で通知の部品に読み替える。
     func previewFrames() -> AppearancePreviewFrames {
         let margins = current.metrics.margins
         var frames: AppearancePreviewFrames = [
@@ -575,7 +575,7 @@ extension NotificationContentView {
         return frames
     }
 
-    /// 誰が何をしたかの行の字面。上端は最初のベースラインから、下端は最後のベースラインから、em枠で測る。上下の間隔は、この上端と下端から測るため。
+    /// 誰が何をしたかの行の字面。上端は最初のベースラインから、下端は最後のベースラインから、emボックスで測る。上下の間隔は、この上端と下端から測るため。
     private func headerGlyphsFrame() -> [CGRect]? {
         guard let label = headerLabel.previewFrame(in: self)?.first else { return nil }
         let top = headerLabel.frame.minY + headerBaselines.first - headerLabel.glyphsTopInset
@@ -616,7 +616,7 @@ extension NotificationContentView {
         let clip = groupAvatarClip.convert(groupAvatarClip.bounds, to: self)
         let avatars = groupAvatarViews.compactMap { view -> CGRect? in
             let frame = view.convert(view.bounds, to: self)
-            // 大きさ0のアバターも場所を示せるよう、切る枠と重ならないときだけ除く。
+            // サイズ0のアバターも位置を示せるよう、クリッピング領域と重ならないときだけ除く。
             guard frame.minX < clip.maxX || frame.width == 0 else { return nil }
             return CGRect(x: frame.minX, y: frame.minY, width: max(min(frame.maxX, clip.maxX) - frame.minX, 0), height: frame.height)
         }
@@ -627,8 +627,8 @@ extension NotificationContentView {
         return frames
     }
 
-    /// 1列に並べた枠の、隣り合うもののあいだ。`AppearanceHighlight.gaps(between:)`は縦の重なりで隣を探すため、
-    /// 大きさを0にして高さのない枠では隣が見つからず、帯がなくなる。1列と分かっているので、左から順に隣とみなす。
+    /// 1列に並べたフレーム間の間隔。`AppearanceHighlight.gaps(between:)`は縦の重なりで隣を探すため、
+    /// サイズを0にして高さがなくなったフレームでは隣が見つからず、ハイライトのバーが表示されなくなる。1列と分かっているので、左から順に隣とみなす。
     private static func gaps(inRow frames: [CGRect]) -> [CGRect] {
         let sorted = frames.sorted { $0.minX < $1.minX }
         return zip(sorted, sorted.dropFirst()).map { left, right in

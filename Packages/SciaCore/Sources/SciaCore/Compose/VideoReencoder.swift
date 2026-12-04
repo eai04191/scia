@@ -58,11 +58,11 @@ public enum VideoReencoder {
         let audioTrack = removesAudio ? nil : try await asset.loadTracks(withMediaType: .audio).first
         let duration = try await asset.load(.duration).seconds
 
-        // 合成では向きだけを反映し、色は元のまま渡す。大きさは書き出す側で縮める。
+        // 合成では向きだけを反映し、色は元のまま渡す。大きさは書き出す側でリサイズする。
         // 合成の色空間をBT.709にすると、HLGの値がそのままBT.709の値として出て、トーンマッピングも色域の変換も起きない。
         var configuration = try await AVVideoComposition.Configuration(for: asset)
         if let frameRate {
-            // 映像が1本なら、合成は元のトラックのコマの時刻を使い、`frameDuration`を見ない。元の時刻を使わない指定にして、上限のフレームレートにする。
+            // 映像が1本なら、合成は元のトラックのフレームの時刻を使い、`frameDuration`を見ない。元の時刻を使わない指定にして、上限のフレームレートにする。
             configuration.sourceTrackIDForFrameTiming = kCMPersistentTrackID_Invalid
             configuration.frameDuration = CMTime(value: 1, timescale: CMTimeScale(frameRate.rounded()))
         }

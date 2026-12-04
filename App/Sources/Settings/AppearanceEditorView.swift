@@ -13,11 +13,11 @@ struct AppearanceEditorView: View {
     /// この画面の外でレイアウトが変わり、ツリーを作り直した回数。
     @State private var treeGeneration = 0
     @State private var opened: Destination?
-    /// 開いたときにレイアウトの画面の上に重ねておく、文字のコンテナの自分の文字の項目。一度重ねたら、戻ってまた開いても重ねないよう、消す。
+    /// 開いたときにレイアウトの画面から続けて開く、文字のコンテナ自身の文字の項目。一度開いたら、戻って再度開いても開かないようにクリアする。
     @State private var openingTreeItem: PostLayoutTree.ID?
     @Environment(\.colorScheme) private var colorScheme
 
-    /// 重ねて開く画面。
+    /// プッシュ遷移で開く画面。
     enum Destination: Hashable {
         /// 部品のアイテムの画面か、グループの画面。
         case page(AppearancePage)
@@ -31,7 +31,7 @@ struct AppearanceEditorView: View {
         }
     }
 
-    /// - Parameter name: 開いたときに重ねておく画面のURLでの名前（`AppearancePage`の`urlName`、`LayoutEditorScreen.layoutURLName`、`LayoutEditorScreen.ownTextURLName(of:)`のどれか）。
+    /// - Parameter name: 開いたときに続けて開く画面のURLでの名前（`AppearancePage`の`urlName`、`LayoutEditorScreen.layoutURLName`、`LayoutEditorScreen.ownTextURLName(of:)`のどれか）。
     init(settings: AppSettings, opening name: String? = nil, tuning: TuningStore = AppDependencies.tuning, now: () -> Date = AppDependencies.now) {
         self.settings = settings
         _samples = State(initialValue: AppearanceSamples(settings: settings, tuning: tuning, now: now()))
@@ -116,7 +116,7 @@ struct AppearanceEditorView: View {
         )
     }
 
-    /// ツリーの下のセクションに出す状態。変えた項目の点もここで決める。
+    /// ツリーの下のセクションに出す状態。変更済みインジケーター（点）の表示もここで決める。
     private var footer: PostLayoutTreeFooter {
         var footer = PostLayoutEditing.footer(appearance: Set(AppearancePage.all.filter { settings.isModified($0) }), settings: settings, isLayoutModified: settings.isPostLayoutModified, isAppearanceModified: settings.isAppearanceModified)
         footer.revealsAllPartsInThread = settings.appearance.revealsAllPartsInThread
@@ -183,7 +183,7 @@ private struct PostLayoutTreeView: View {
 }
 
 /// 「外観」の「投稿」の、1つのアイテムかグループの画面。上に見本を固定し、下にその画面の外観の項目と、置き方のセクション（`placement`）を置く。決まりはdocs/appearance.mdの「プレビュー」と「アイテムの画面」にある。
-/// 最後に触った項目にしか要らない見本は、触っている間だけプレビューに足す。
+/// 最後にフォーカスした項目にしか要らない見本は、フォーカスしている間だけプレビューに追加する。
 struct AppearancePageEditorView<Placement: View>: View {
     let title: String
     /// 項目を並べる画面。コンテナと空白の指定の画面のように、外観の項目を持たない画面ではnil。
@@ -192,7 +192,7 @@ struct AppearancePageEditorView<Placement: View>: View {
     let revision: Int
     /// ガイド線で不透明度を上げる対象。部品とコンテナの指定の画面で渡す。
     let guideFocus: AppearanceGuideFocus?
-    /// 見本で帯にする、レイアウトの子の余白の辺。子の指定の画面で、余白のボックスの図の辺を選んだときに渡す。
+    /// 見本にハイライト表示する、レイアウトの子の余白の辺。子の指定の画面で、余白のボックス図の辺を選択したときに渡す。
     let layoutBand: AppearanceLayoutBand?
     /// ガイド線を引く行。「外観」の「引用」の画面では、カードの中に引く。
     let guideRows: AppearanceGuideRows
@@ -203,17 +203,17 @@ struct AppearancePageEditorView<Placement: View>: View {
     @Bindable var settings: AppSettings
     let placement: Placement
     @State private var samples: AppearanceSamples
-    /// 最後に触った項目。
+    /// 最後にフォーカスした項目。
     @State private var focused: AppearanceFocus?
     /// 「詳しい項目」を開いたか。開いたら、画面を閉じるまで開いたままにする。
     @State private var showsDetails = false
     /// 名前を付けた値から選ぶ項目のうち、この画面で「カスタム」を選んだ項目。値が名前の付いた値になっても数値の行を出し続けるため、値からは決めない。
     @State private var customValueItems: Set<AppearanceValue.ID> = []
-    /// 横のドラッグで値を変えている。見本を、変えた項目の所へ動かすのは離してからにする。
+    /// 横のドラッグで値を変更中。見本を変更した項目の位置へ動かすのは指を離してからにする。
     @State private var editing = AppearanceEditingState()
-    /// 余白のボックスの図で選んでいる辺。
+    /// 余白のボックス図で選択中の辺。
     @State private var paddingSide = PaddingBoxEditor.Side.top
-    /// 「全体」の画面のプレビューに並べる行。画面を閉じたら忘れる。
+    /// 「全体」の画面のプレビューに並べる行。画面を閉じると保持せずリセットされる。
     @State private var globalRows = GlobalAppearancePreviewRows.initial
     /// 「全体」の画面のプレビューの、通知の行の見本。ほかの画面ではnil。
     private let notificationSamples: NotificationAppearancePreviewSamples?
@@ -264,7 +264,7 @@ struct AppearancePageEditorView<Placement: View>: View {
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            // 「外観」の「引用」の見本は、画面ごとに決めた要素だけで組むので、見本の要素を選ばない。「全体」の画面では、投稿を並べている間だけ選ぶ。
+            // 「外観」の「引用」の見本は画面ごとに決めた要素だけで組むため、見本の要素ピッカーは出さない。「全体」の画面では、投稿を並べている間だけ出す。
             if guideRows == .posts, page != .global || globalRows == .posts {
                 ToolbarItem(placement: .topBarTrailing) {
                     PostLayoutSamplePicker(selection: $settings.appearanceSampleElements)
@@ -393,7 +393,7 @@ struct AppearancePageEditorView<Placement: View>: View {
         return settings.appearanceSampleElements.union(page?.sampleElements ?? [])
     }
 
-    /// 触っている項目の、見本の中で示す場所（docs/appearance.mdの「強調表示」）。
+    /// フォーカス中の項目の、見本上でのハイライト対象（docs/appearance.mdの「強調表示」）。
     private var highlight: AppearanceHighlight? {
         switch focused {
         case .value(let item): AppearanceHighlight(item)
@@ -402,7 +402,7 @@ struct AppearancePageEditorView<Placement: View>: View {
         }
     }
 
-    /// 見本を描く外観モード。片方のモードにしか効かない項目を触っている間は、そのモードで描く。端末と違うモードの項目では、値を変えても見本が変わらないため。
+    /// 見本を描画する外観モード。ライト・ダークのどちらか一方にしか効かない項目をフォーカスしている間は、そのモードで描画する。端末と異なるモードの項目では、値を変えても見本が変わらないため。
     private var previewColorScheme: ColorScheme {
         focused?.colorScheme ?? colorScheme
     }
@@ -473,7 +473,7 @@ struct AppearancePageEditorView<Placement: View>: View {
         }
     }
 
-    /// 項目の名前をタップしたとき、その項目を触っている項目にする。触っている項目なら、やめる。
+    /// 項目の名前をタップしたとき、その項目をフォーカス対象にする。すでにフォーカス中なら解除する。
     private func toggleFocus(_ focus: AppearanceFocus) {
         focused = focused == focus ? nil : focus
     }
@@ -531,7 +531,7 @@ struct AppearanceChoiceRow: View {
     var body: some View {
         switch choice.control {
         case .toggle(let keyPath):
-            // スイッチは選択するとすぐ切り替わるので、切り替えたときに触っている項目にする。メニューで選ぶ項目は、メニューを開いたときにする。
+            // スイッチは選択するとすぐ切り替わるため、切り替えたタイミングでフォーカス対象にする。メニューで選ぶ項目は、メニューを開いたときにする。
             let isOn = Binding {
                 settings[keyPath: keyPath]
             } set: { newValue in
@@ -677,7 +677,7 @@ struct AppearanceValueRow: View {
                     isModified: settings.isModified(item),
                     onOpen: onFocus,
                     onTapTitle: onToggleFocus,
-                    // 値を変えても行の高さを変えない。触れている部品が指の下から動かないようにするため。
+                    // 値を変えても行の高さを変えない。操作中のUIパーツが指の下から動かないようにするため。
                     reservesWidestOption: true
                 )
             } else {
@@ -717,7 +717,7 @@ struct AppearanceValueRow: View {
                 text: numberText,
                 unit: unitText,
                 isHighlighted: isFocused,
-                // 文字の大きさは実際の大きさで打つので、本文との差に直す。
+                // フォントサイズは実際のサイズで入力するため、本文との差分に変換する。
                 valueFromInput: { number in role.map { Double(typography.offset(for: $0, standardPointSize: CGFloat(number))) } ?? item.storedValue(fromDisplayNumber: number) },
                 stepperValueText: item.unit == .percent ? "\(numberText)%" : nil,
                 onBeginEditing: onFocus
@@ -744,7 +744,7 @@ struct AppearanceValueRow: View {
         PostTypography.Role.allCases.first { $0.setting == item }
     }
 
-    /// 値の欄に出す数。文字の大きさは、本文との差ではなく、実際の大きさで見せる。
+    /// 数値欄に表示する値。フォントサイズは本文との差分ではなく、実際のサイズで表示する。
     private var numberText: String {
         if let role {
             return Self.format(typography.standardPointSize(role))
@@ -782,7 +782,7 @@ final class AppearanceSamples {
     private let now: Date
     private var samples: AppearancePreviewSamples
     private var hasAnimatedAvatar: Bool
-    /// アニメーション版に替える前に、その画像を読み込み終えるのを待つ長さの上限。読めないときも、静止画のまま止まらないようにする。
+    /// アニメーション版に切り替える前に、画像の読み込み完了を待つ時間の上限。読み込めない場合も待機で処理が止まらないようにする。
     private static let animatedAvatarLoadWait: Duration = .seconds(1)
 
     init(settings: AppSettings, tuning: TuningStore, now: Date) {
@@ -798,9 +798,9 @@ final class AppearanceSamples {
         }
     }
 
-    /// 見本のアバターと絵文字のアニメーション版（`PreviewImages.animatedAvatarURL()`）を作り終えたら、静止画から替える。
-    /// 替える前に、替えたあとのアバターと絵文字の画像を読み込んでおく。読み込む前に替えると、届くまでの間、アバターが灰色に、絵文字が空白になるため。
-    /// アバターは、引数の見本（`entries`と同じ）に出す分だけを読む。出さない見本のアバターまで読むと、大きさの設定によっては、使わない大きな画像でアバターのキャッシュを埋めるため。
+    /// 見本のアバターと絵文字のアニメーション版（`PreviewImages.animatedAvatarURL()`）の生成が完了したら、静止画から切り替える。
+    /// 切り替える前に、切り替え後のアバターと絵文字の画像を読み込んでおく。読み込む前に切り替えると、読み込み完了までの間、アバターが灰色、絵文字が空白になるため。
+    /// アバターは、引数の見本（`entries`と同じ）に表示する分だけを読み込む。表示しない見本のアバターまで読み込むと、サイズ設定によっては使わない大きな画像でアバターのキャッシュを埋めてしまうため。
     func showAnimatedAvatarWhenReady(colorScheme: ColorScheme, elements: Set<AppearanceSampleElement>? = nil, focus: AppearanceFocus? = nil) async {
         guard !hasAnimatedAvatar, let animated = await PreviewImages.animatedAvatarWhenReady(), !Task.isCancelled else { return }
         let next = AppearancePreviewSamples(now: now, sources: PreviewImages.sampleSources())
@@ -813,9 +813,9 @@ final class AppearanceSamples {
         crossfade { samples = next }
     }
 
-    /// 替える前の見本の画像を重ね、替えたあとに薄くして消す。
-    /// カスタム絵文字は端末の時刻に合わせたコマから再生する（`AnimatedEmojiOverlay.frameAnimation`）ので、静止画から替えた瞬間に、1周の途中の色へ一コマで飛ぶため。
-    /// 重ねる画像はコレクションビューの中に置き、フェードの途中にスクロールしても行と一緒に動かす。
+    /// 切り替え前の見本のスナップショットを重ね、切り替え後にフェードアウトさせて消す。
+    /// カスタム絵文字は端末の時刻に同期したフレームから再生する（`AnimatedEmojiOverlay.frameAnimation`）ため、静止画から切り替えた瞬間に、アニメーションループの途中のフレームへアニメーションなしで切り替わるのを緩和する。
+    /// 重ねる画像はコレクションビュー内に配置し、フェード中にスクロールしても行と一緒に動かす。
     private func crossfade(_ change: () -> Void) {
         let duration = tuning.value(of: TuningCatalog.appearancePreviewAnimatedAvatarFadeDuration)
         let collectionView = timeline.collectionView
@@ -864,7 +864,7 @@ final class AppearanceSamples {
     /// プレビューのタイムラインに並べる見本。
     /// - Parameters:
     ///   - elements: 基本の投稿に足す要素。nilなら、要素を1つずつ足した見本をすべて返す。
-    ///   - focus: 触っている項目。`elements`を渡したとき、その項目にしか要らない見本を足す。
+    ///   - focus: フォーカス中の項目。`elements`を渡したとき、その項目にしか要らない見本を足す。
     func entries(colorScheme: ColorScheme, elements: Set<AppearanceSampleElement>? = nil, focus: AppearanceFocus? = nil) -> [TimelineEntry] {
         Self.entries(of: samples, colorScheme: colorScheme, elements: elements, focus: focus, appearance: settings.appearance)
     }

@@ -2,11 +2,11 @@ import SciaCore
 import UIKit
 
 extension UIView {
-    /// UIKitのスプリングで、`root`の中をレイヤーのアニメーションとして止まるところまで動かし（`animateSpringToRest`）、動いている間は120Hzを頼む。動いている途中も、触れたものを受ける。
+    /// UIKitのスプリングで、`root`の中をレイヤーのアニメーションとして止まるところまで動かし（`animateSpringToRest`）、動いている間は120Hzを要求する。動いている途中も、タッチ操作を受け付ける。
     /// 時間で決める動きは、これで書く。`bounce`が0なら、SwiftUIの`.smooth`と同じスプリングになる。
-    /// SwiftUIのスプリングを`UIView.animate(_:changes:)`に渡すと、アプリの中で毎コマ値を入れて動かすので、120Hzで描ける画面でも60Hzで描かれた
+    /// SwiftUIのスプリングを`UIView.animate(_:changes:)`に渡すと、アプリの中で毎フレーム値を入れて動かすので、120Hzで描ける画面でも60Hzで描かれた
     /// （iPhone 16 Proで、デバッグメニューのベンチマーク「スプリングのフレームレート」で確かめた）。
-    /// レイヤーのアニメーションも、頼まないと、シートを出す動きが終わったあとの残りが60Hzで描かれた（iOS 27のシミュレーターで録り、コマごとの位置を比べて確かめた）。
+    /// レイヤーのアニメーションも、要求しないと、シートを出す動きが終わったあとの残りが60Hzで描かれた（iOS 27のシミュレーターで録り、フレームごとの位置を比べて確かめた）。
     /// `duration`が0以下なら動かさずにすぐ変え、完了もすぐ呼ぶ。チューニングで時間を0にすると、0秒のスプリングになるため。
     /// `initialVelocity`は、動く距離を1としたときの、始めの速さ（1秒あたり）。
     /// `beginsFromCurrentState`がfalseなら、動く前の値（直前に動きの外で入れた値を含む）から動かす。trueなら、画面に見えている値から動かす。
@@ -44,8 +44,8 @@ extension UIView {
         }
     }
 
-    /// `view`とその中の層から、`keyPaths`の値を動かしているアニメーション（止まるまでの続きを含む）を外す。`keyPaths`の`bounds`は`bounds.size`なども含む。
-    /// 足し合わせるスプリングは、動きの外で値を入れても、残りが足されて動き続けるため、動いている値をすぐ変えるときは先に外す。
+    /// `view`とそのサブレイヤーから、`keyPaths`の値を動かしているアニメーション（止まるまでの続きを含む）を外す。`keyPaths`の`bounds`は`bounds.size`なども含む。
+    /// 加算型のスプリングは、アニメーションの外で値を入れても残りが足されて動き続けるため、動いている値をすぐ変えるときは先に外す。
     static func removeAnimations(of keyPaths: Set<String>, in view: UIView) {
         removeAnimations(of: keyPaths, from: outermostLayer(of: view), includingSublayers: true)
     }

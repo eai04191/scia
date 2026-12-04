@@ -7,18 +7,18 @@ public enum AppDestination: Equatable, Sendable {
     case tab(TabItem)
     /// `tab/list?id=<リストのID>`、`tab/hashtag?name=<名前>`、`tab/profile?acct=<ハンドル>`、`tab/account-hashtag?acct=<ハンドル>&name=<名前>`。足したタブを選ぶ。
     case userTab(UserTab)
-    /// `settings`で設定を、`settings/<SettingsPage.rawValue>`で設定のトップの画面から入るその画面まで重ねて開く。
+    /// `settings`で設定を、`settings/<SettingsPage.rawValue>`で設定のトップ画面からその画面までプッシュして開く。
     case settings(SettingsPage?)
-    /// `settings/appearance/<名前>`。「外観」の「投稿」の、その部品かグループの画面（`AppearancePage`の`urlName`）か、レイアウトの画面（`LayoutEditorScreen.layoutURLName`）まで重ねて開く。
-    /// `settings/appearance/layout/text/<部品>`で、レイアウトの画面の上に、文字のコンテナの自分の文字の項目（`LayoutEditorScreen.ownTextURLName(of:)`）を重ねて開く。通知と引用の外観も同じ。
+    /// `settings/appearance/<名前>`。「外観」の「投稿」の各項目・グループ画面（`AppearancePage`の`urlName`）か、レイアウトの画面（`LayoutEditorScreen.layoutURLName`）までプッシュして開く。
+    /// `settings/appearance/layout/text/<部品>`で、レイアウト画面の上に、テキストコンテナ内の自身のテキスト項目（`LayoutEditorScreen.ownTextURLName(of:)`）をプッシュして開く。通知と引用の外観も同じ。
     case appearanceGroup(AppearanceGroup.ID)
-    /// `settings/notification-appearance/<名前>`。「外観」の「通知」の、その部品かグループの画面（`NotificationAppearancePage`の`urlName`）か、レイアウトの画面まで重ねて開く。
+    /// `settings/notification-appearance/<名前>`。「外観」の「通知」の各項目・グループ画面（`NotificationAppearancePage`の`urlName`）か、レイアウトの画面までプッシュして開く。
     case notificationAppearanceGroup(AppearanceGroup.ID)
-    /// 「外観」の「引用」の部品の画面（`AppearancePage.init(quoteURLName:)`）か、レイアウトの画面。
+    /// 「外観」の「引用」の項目画面（`AppearancePage.init(quoteURLName:)`）か、レイアウトの画面。
     case quoteAppearancePage(String)
-    /// `settings/account-preset?acct=<ハンドル>`。ログインしているそのアカウントに、プリセットを割り当てる画面まで重ねて開く。`acct`のない`settings/account-preset`は、開いているアカウントの画面。
+    /// `settings/account-preset?acct=<ハンドル>`。ログインしているそのアカウントに、プリセットを割り当てる画面までプッシュして開く。`acct`のない`settings/account-preset`は、開いているアカウントの画面。
     case accountPreset(acct: String)
-    /// `settings/custom-emojis?shortcode=<ショートコード>&domain=<サーバー>`。描き方を変えたカスタム絵文字の一覧から、その絵文字の詳細まで重ねて開く。
+    /// `settings/custom-emojis?shortcode=<ショートコード>&domain=<サーバー>`。表示設定を変えたカスタム絵文字の一覧から、その絵文字の詳細までプッシュして開く。
     case customEmojiDisplay(CustomEmojiID)
     /// `profile/<user@domain>`。ローカルのアカウントは`<user>`だけでもよい。ホームのタブにプロフィールを開く。
     case profile(acct: String)
@@ -35,7 +35,7 @@ public enum AppDestination: Equatable, Sendable {
     case apiResponse(statusID: String)
     /// `quotes?id=<投稿のID>`。選んでいるタブに、その投稿を引用した投稿のタイムラインを開く。
     case quotes(statusID: String)
-    /// `crash-report?id=<投稿のID>`。隔離した投稿について、開発者に送る内容の画面を手前に重ねて開く。
+    /// `crash-report?id=<投稿のID>`。隔離した投稿について、開発者に送る内容の画面をモーダル表示する。
     case crashReport(statusID: String)
     /// `accounts/<followers|following>`で自分の、`?id=<アカウントのID>`でその人のフォロワーかフォローしている人のリストを開く。
     /// `accounts/endorsements?id=<アカウントのID>`で、その人がプロフィールで紹介している人のリストを開く。
@@ -51,19 +51,19 @@ public enum AppDestination: Equatable, Sendable {
     case search(query: String?)
     /// `search/<accounts|hashtags|statuses>?q=<語>`。選んでいるタブに、その語の検索の、その種類だけの結果を開く。
     case searchCategory(query: String, category: SearchCategory)
-    /// `scheduled`。予約投稿のタイムラインを開く。タブに並べていればそのタブを、無効にしていれば手前に重ねて開く。
+    /// `scheduled`。予約投稿のタイムラインを開く。タブに並べていればそのタブを、無効にしていればモーダル表示する。
     case scheduled
     /// `operation-status`。「操作の状況」の画面を開く。
     case operationStatus
     /// `notification-requests`。通知のタブに、保留中の通知のリストを開く。
     case notificationRequests
-    /// `notification-request?id=<保留中の通知のID>`。通知のタブに、保留中の通知のリストと、その人からの通知を重ねて開く。
+    /// `notification-request?id=<保留中の通知のID>`。通知のタブに、保留中の通知のリストと、その人からの通知をプッシュして開く。
     case notificationRequest(id: String)
     /// `notification-policy`。通知のフィルタリングの設定を開く。
     case notificationPolicy
     /// `filters`。自分のフィルターを並べた画面を開く。
     case filters
-    /// `filter-editor`でフィルターを作る画面を、`filter-editor?id=<フィルターのID>`でそのフィルターを変える画面を開く。
+    /// `filter-editor`でフィルターを作成する画面を、`filter-editor?id=<フィルターのID>`でそのフィルターを編集する画面を開く。
     case filterEditor(id: String?)
     /// `domain-blocks`。自分がブロックしたドメインを並べた画面を開く。
     case domainBlocks
@@ -130,7 +130,7 @@ public enum AppDestination: Equatable, Sendable {
         case blocked
     }
 
-    /// 人のリストの画面の開く先。
+    /// アカウント一覧画面の遷移先。
     public init(accountList kind: AccountListKind) {
         self = switch kind {
         case .favouritedBy(let statusID): .accounts(.favourited(statusID: statusID))
@@ -145,7 +145,7 @@ public enum AppDestination: Equatable, Sendable {
         }
     }
 
-    /// 「外観」の「投稿」と「外観」の「引用」の部品とグループの画面と、投稿の外にも効く外観の項目の画面の開く先。
+    /// 「外観」の「投稿」および「引用」の項目・グループ画面と、投稿以外にも効く外観設定画面の遷移先。
     public init(appearancePage page: AppearancePage) {
         self = switch page {
         case .part, .group: .appearanceGroup(page.urlName)
@@ -161,7 +161,7 @@ public enum AppDestination: Equatable, Sendable {
         case language
         /// `compose/schedule`。予約の日時。予約していなければ予約を始める。
         case schedule
-        /// `compose/emoji`。カスタム絵文字のパレット。
+        /// `compose/emoji`。カスタム絵文字ピッカー。
         case emoji
         /// `compose/media-picker`。メディアを選ぶシート。
         case mediaPicker
@@ -173,9 +173,9 @@ public enum AppDestination: Equatable, Sendable {
         case crop(index: Int)
     }
 
-    /// タブを選ぶか、タブにプッシュして見せる行き先か。上にモーダルビューがあると見えず、プッシュもやめるので、モーダルビューを閉じてから開く。決まりはdocs/app-url.mdにある。
-    /// 手前に重ねる行き先は、下の画面を残して重ねる。ビューアのメニューから開いた設定を閉じると、ビューアに戻るため。
-    /// 予約投稿は、タブを無効にしていれば手前に重ねるが、タブに並べていればタブを見せるので、こちらに入れる。
+    /// タブを選ぶか、タブにプッシュして見せる行き先か。上にモーダルビューがあると見えず、プッシュも機能しないので、モーダルビューを閉じてから開く。決まりはdocs/app-url.mdにある。
+    /// モーダル表示する行き先は、下の画面を残したまま上に表示する。ビューアのメニューから開いた設定を閉じると、ビューアに戻るため。
+    /// 予約投稿は、タブを無効にしていればモーダル表示するが、タブに並べていればタブを見せるので、こちらに入れる。
     public var showsTab: Bool {
         switch self {
         case .tab, .userTab, .profile, .myProfile, .thread, .quotes, .editHistory, .apiResponse, .hashtag, .accountHashtag, .search, .searchCategory, .scheduled,
@@ -399,10 +399,10 @@ public enum AppDestination: Equatable, Sendable {
         return url
     }
 
-    /// グループの画面のパスの、分類のIDの前。
+    /// グループ画面のパスにおける、カテゴリIDのプレフィックス。
     private static let appearanceGroupPrefix = "\(SettingsPage.appearance.rawValue)/"
 
-    /// 分類のIDが「外観」の「投稿」の分類なら、その画面。
+    /// IDが「外観」の「投稿」のカテゴリなら、その画面。
     private static func appearanceGroup(id: String) -> AppDestination? {
         id == LayoutEditorScreen.layoutURLName || AppearancePage(urlName: id) != nil || LayoutEditorScreen.ownTextPart(urlName: id) as PostLayoutPart? != nil ? .appearanceGroup(id) : nil
     }
@@ -410,13 +410,13 @@ public enum AppDestination: Equatable, Sendable {
     private static let notificationAppearanceGroupPrefix = "\(SettingsPage.notificationAppearance.rawValue)/"
     private static let quoteAppearancePagePrefix = "\(SettingsPage.quoteAppearance.rawValue)/"
 
-    /// 分類のIDが「外観」の「通知」の分類なら、その画面。
+    /// IDが「外観」の「通知」のカテゴリなら、その画面。
     private static func notificationAppearanceGroup(id: String) -> AppDestination? {
         id == LayoutEditorScreen.layoutURLName || NotificationAppearancePage(urlName: id) != nil || LayoutEditorScreen.ownTextPart(urlName: id) as NotificationLayoutPart? != nil
             ? .notificationAppearanceGroup(id) : nil
     }
 
-    /// 名前が「外観」の「引用」の画面なら、その画面。
+    /// IDが「外観」の「引用」の画面なら、その画面。
     private static func quoteAppearancePage(id: String) -> AppDestination? {
         id == LayoutEditorScreen.layoutURLName || AppearancePage(quoteURLName: id) != nil || LayoutEditorScreen.ownTextPart(urlName: id) as QuoteLayoutPart? != nil ? .quoteAppearancePage(id) : nil
     }
@@ -425,13 +425,13 @@ public enum AppDestination: Equatable, Sendable {
     private static let fixedTabs: [TabItem] = [.home, .local, .federated, .notifications, .search, .bookmarks, .favourites, .scheduled, .followedTags]
 }
 
-/// 設定のトップの画面から重ねて開く画面。`rawValue`は、`scia://settings/<rawValue>`でその画面を直接開くときの名前。
+/// 設定のトップ画面からプッシュして開く画面。`rawValue`は、`scia://settings/<rawValue>`でその画面を直接開くときの名前。
 public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
-    /// 表示の分類。投稿と通知とメディアの外観、動き、ステータスバーの通知、リンク先の読み込みを並べる。
+    /// 表示のカテゴリ。投稿と通知とメディアの外観、アニメーション、ステータスバーの通知、リンク先の読み込みを並べる。
     case display
-    /// 操作の分類。対象ごとの画面（タップと長押しの操作と、その対象のメニューの並び）、リンクを開く場所、ブーストの公開範囲を並べる。
+    /// 操作のカテゴリ。対象ごとの画面（タップと長押しの操作と、その対象のメニューの並び）、リンクを開く場所、ブーストの公開範囲を並べる。
     case interaction
-    /// 作成の分類。
+    /// 作成のカテゴリ。
     case compose
     /// 表示の中の、メディアの画面。HDRの明るさ、サムネイルの画質、代替テキストを並べる。
     case media
@@ -450,7 +450,7 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
     case linkLoading = "link-loading"
     /// 自動で訳す投稿の言語を選ぶ画面。決まりはdocs/auto-translation.mdにある。
     case autoTranslation = "auto-translation"
-    /// 描き方を既定から変えたカスタム絵文字を並べる画面。決まりはdocs/animated-custom-emoji.mdの「絵文字ごとの描き方」にある。
+    /// 表示設定を既定から変更したカスタム絵文字を並べる画面。決まりはdocs/animated-custom-emoji.mdの「絵文字ごとの描き方」にある。
     case customEmojis = "custom-emojis"
     case userDisplays = "user-displays"
     case tabs
@@ -462,11 +462,11 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
     case accountPreset = "account-preset"
     /// プリセットを選ぶ画面から、選ばずにそのプリセットの中身を変える画面。どのプリセットかは画面が持つので、URLでは開かない。
     case presetEditor = "preset-editor"
-    /// プリセットを作る・直す画面。決まりはdocs/preset.mdの「作る・直す」にある。
+    /// プリセットを作成する・編集する画面。決まりはdocs/preset.mdの「作る・直す」にある。
     case presetManagement = "preset-management"
     /// 2つのプリセットを比べる画面。決まりはdocs/preset.mdの「プリセットを比較」にある。
     case presetComparison = "preset-comparison"
-    /// アカウントの画面を、設定のトップの画面に重ねる。
+    /// アカウントの画面を、設定のトップ画面からプッシュして開く。
     case account
     /// ログインしているアカウントを並べ替え、切り替え、ログアウトする画面。決まりはdocs/account-screen.mdの「アカウントを管理」にある。
     case accountManagement = "account-management"
@@ -497,14 +497,14 @@ public enum SettingsPage: String, CaseIterable, Hashable, Sendable {
     case connection
     case connectionTimelines = "connection-timelines"
     case storage
-    /// ストレージの、メディアのキャッシュの表示済みの段。
+    /// ストレージ設定における、表示済みメディアキャッシュの画面。
     case viewedMediaCache = "storage-viewed"
-    /// ストレージの、メディアのキャッシュのプリフェッチの段。
+    /// ストレージ設定における、プリフェッチ済みメディアキャッシュの画面。
     case prefetchedMediaCache = "storage-prefetched"
     case licenses
     case acknowledgments
 
-    /// 設定のトップの画面からこの画面までに重ねる画面。
+    /// 設定のトップ画面からこの画面までのナビゲーション階層。
     public var path: [SettingsPage] {
         switch self {
         case .appearance, .globalAppearance, .notificationAppearance, .quoteAppearance, .media, .profile, .customEmojis, .userDisplays, .linkLoading, .autoTranslation: [.display, self]

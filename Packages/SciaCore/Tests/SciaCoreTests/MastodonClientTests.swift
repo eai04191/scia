@@ -20,7 +20,7 @@ struct MastodonClientTests {
         )
     }
 
-    /// 投稿、予約、編集の本文。キーの順を決めて書き出すので、文字列のまま比べる。
+    /// 投稿・予約・編集リクエストの本文。キー順を固定してシリアライズするため、文字列のまま比較する。
     static func jsonBody(of request: URLRequest) throws -> String {
         String(decoding: try #require(request.httpBody), as: UTF8.self)
     }
@@ -44,7 +44,7 @@ struct MastodonClientTests {
         await #expect(throws: DecodingError.self) { try await client.accountDomain() }
     }
 
-    /// 応答の中で読んだアカウントを、ブーストした人もブーストされた投稿の投稿者も、すべて記録する。送る前にとった番号のものより新しいものとして置き換える。
+    /// レスポンス内で読み込んだアカウント（ブーストしたアカウントと元投稿の投稿者の両方）をすべて記録し、リクエスト送信前に取得した番号のものより新しい情報として上書きする。
     @Test func remembersAccountsReadInResponse() async throws {
         let received = ReceivedAccounts()
         let client = try makeClient(StubTransport([try .fixture("home_timeline")]), receivedAccounts: received)
@@ -57,7 +57,7 @@ struct MastodonClientTests {
         #expect(received.account("3")?.username == "carol")
     }
 
-    /// ハッシュタグのページは自分のサーバーの`/tags/<名前>`で、名前の`/`や`..`はパスの区切りにせず符号化する。
+    /// ハッシュタグのページURLは自サーバーの`/tags/<名前>`とし、タグ名の`/`や`..`はパス区切りにせずパーセントエンコーディングする。
     @Test func tagPageURLEncodesNameAsOneComponent() throws {
         let client = try makeClient(StubTransport([]))
 
@@ -85,7 +85,7 @@ struct MastodonClientTests {
         #expect(page.statuses[1].displayed.id == "113000000000000002")
     }
 
-    /// 読めない投稿があっても、ページの他の投稿は読む。IDが読めた投稿は、読めなかったものとして場所を残す。
+    /// デコードできない投稿があっても、同じページの他の投稿は読み込む。IDを読み取れた投稿については、読み込み失敗項目として位置を残す。
     @Test func homeTimelineKeepsUnreadableStatusesApart() async throws {
         let url = try #require(Bundle.module.url(forResource: "status", withExtension: "json", subdirectory: "Fixtures"))
         let readable = try String(contentsOf: url, encoding: .utf8)
@@ -104,7 +104,7 @@ struct MastodonClientTests {
         ])
     }
 
-    /// 読めない通知は、対象の投稿のURLを開けるように残す。グループそのものが読めなくても、最も新しい通知のIDが読めれば残す。
+    /// デコードできない通知は、対象投稿のURLを開けるように情報を残す。グループ自体が読めなくても、最新の通知IDが読めれば残す。
     @Test func notificationsKeepUnreadableNotificationsApart() async throws {
         let body = #"""
         {"accounts":[],"statuses":[{"id":"1","url":"https://example.social/@alice/1"}],"notification_groups":[
@@ -166,11 +166,11 @@ struct MastodonClientTests {
         }
         #expect(error?.isUnauthorized == true)
         #expect(error?.message == "The access token is invalid")
-        // どのアカウントの通信が断られたかを持ち、そのアカウントでログインし直すボタンを出せるようにする。
+        // どのアカウントの通信で拒否されたかを保持し、そのアカウントで再ログインするボタンを表示できるようにする。
         #expect(error?.account == RequestAccount(id: "https://example.social#1", handle: "@alice@example.social"))
     }
 
-    /// 「別のアカウントで」使うほかのアカウントのクライアントなら、断られた通信のアカウントに`isOtherAccount`を付ける。理由にハンドルを出すため。
+    /// 「別のアカウントで」機能で使う別アカウントのクライアントでは、エラー時のアカウント情報に`isOtherAccount`を付与する。エラーメッセージにハンドルを表示するため。
     @Test func otherAccountClientMarksFailures() async throws {
         let transport = StubTransport([.json(#"{"error":"The access token is invalid"}"#, statusCode: 401)])
         let client = MastodonClient(credential: Credential(instance: try #require(URL(string: "https://example.social")), accessToken: "token", clientID: "client-id", clientSecret: "client-secret", accountID: "1", username: "alice"), transport: transport, isOtherAccount: true)
@@ -181,7 +181,7 @@ struct MastodonClientTests {
         #expect(error?.account?.isOtherAccount == true)
     }
 
-    /// アカウントの他の項目が読めないサーバーでも確かめられるよう、IDだけを読む。
+    /// アカウントの他のフィールドがデコードできないサーバーでも検証できるよう、IDだけを読み込む。
     @Test func verifyCredentialsReadsOnlyID() async throws {
         let transport = StubTransport([.json(#"{"id":"1","avatar":""}"#, statusCode: 200)])
 
@@ -209,8 +209,8 @@ struct MastodonClientTests {
         #expect(query.filter { $0.name == "grouped_types[]" }.map(\.value) == ["favourite", "reblog", "follow"])
     }
 
-    /// グループは、最も新しい人と対象の投稿を引いて組み立て、人数と並べる人を添える。
-    /// `most_recent_notification_id`はMastodonが数値で返すが、並びには`page_max_id`を使う。
+    /// 通知グループは、最新のアカウントと対象投稿を引いて組み立て、通知数とサンプルアカウントを添える。
+    /// `most_recent_notification_id`はMastodonが数値で返すが、ページングのIDには`page_max_id`を使う。
     @Test func groupedNotificationsCarryCountAndSampleAccounts() async throws {
         let transport = StubTransport([try .fixture("grouped_notifications")])
 
@@ -312,7 +312,7 @@ struct MastodonClientTests {
         let client = try makeClient(transport)
 
         #expect(try await client.pin("113000000000000001").pinned)
-        // 固定できない投稿では`pinned`が返らないため、ないときは固定していないものとして読む。
+        // ピン留めできない投稿では`pinned`が返らないため、フィールドがない場合は未固定として扱う。
         #expect(try await !client.unpin("113000000000000001").pinned)
 
         let requests = await transport.requests
@@ -329,8 +329,8 @@ struct MastodonClientTests {
         #expect(request.url?.path() == "/api/v2/notifications/favourite-113000000000000001-489000/dismiss")
     }
 
-    /// 絵文字でリアクションした人は、Fedibirdの`emoji_reactioned_by`を読み、その絵文字の名前のものだけに絞る。
-    /// 絞ったページに人がいなければ、合う人が見つかるまで続けて読み、見つかったページの`max_id`を続きにする。
+    /// 絵文字リアクションしたユーザー一覧は、Fedibirdの`emoji_reactioned_by`を取得し、指定の絵文字名のものだけに絞り込む。
+    /// 絞り込んだページに該当ユーザーがいない場合は、見つかるまで次ページを続けて読み込み、見つかったページの`max_id`を次のカーソルにする。
     @Test func emojiReactionedByFiltersByNameAndSkipsEmptyPages() async throws {
         func account(_ id: String) -> String {
             #"{"id":"\#(id)","username":"u\#(id)","acct":"u\#(id)","display_name":"","avatar":"https://example.social/a.png","avatar_static":"https://example.social/a.png","header":"https://example.social/h.png","header_static":"https://example.social/h.png","note":"","url":"https://example.social/@u\#(id)","fields":[],"locked":false,"bot":false,"followers_count":0,"following_count":0,"statuses_count":0,"emojis":[]}"#
@@ -357,8 +357,8 @@ struct MastodonClientTests {
         #expect(requests.map { request in request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?.queryItems?.first { $0.name == "max_id" }?.value } == [nil, "50", "40"])
     }
 
-    /// 絞ったページが空のまま`max_id`が循環しても、同じページを読み続けずに終わる。
-    /// PleromaとAkkomaでは、すべての絵文字のリアクションを読み、投稿に返った名前（ほかのサーバーのカスタム絵文字は`shortcode@host`）で選ぶ。
+    /// 絞り込んだページが空のまま`max_id`が循環しても、無限ループせず終了する。
+    /// PleromaとAkkomaでは全絵文字のリアクション一覧を取得し、投稿に含まれる名前（他サーバーのカスタム絵文字は`shortcode@host`）で抽出する。
     @Test func pleromaReactedByReadsAccountsOfEmoji() async throws {
         func account(_ id: String) -> String {
             #"{"id":"\#(id)","username":"u\#(id)","acct":"u\#(id)","display_name":"","avatar":"https://example.social/a.png","avatar_static":"https://example.social/a.png","header":"https://example.social/h.png","header_static":"https://example.social/h.png","note":"","url":"https://example.social/@u\#(id)","fields":[],"locked":false,"bot":false,"followers_count":0,"following_count":0,"statuses_count":0,"emojis":[]}"#
@@ -387,7 +387,7 @@ struct MastodonClientTests {
         #expect(await transport.requests.count == 3)
     }
 
-    /// 人のリストは、種類ごとのパスで読み、続きを`Link`ヘッダーの`max_id`で読む。
+    /// アカウントリストは種別ごとのパスから取得し、次ページを`Link`ヘッダーの`max_id`で取得する。
     @Test func accountListsUseTheirPathsAndLinkHeader() async throws {
         let account = #"{"id":"3","username":"carol","acct":"carol@remote.example","display_name":"Carol","avatar":"https://example.social/avatars/carol.png","avatar_static":"https://example.social/avatars/carol.png","header":"https://example.social/headers/original/missing.png","header_static":"https://example.social/headers/original/missing.png","note":"","url":"https://remote.example/@carol","fields":[],"locked":false,"bot":false,"followers_count":0,"following_count":0,"statuses_count":0,"emojis":[]}"#
         let transport = StubTransport([
@@ -432,7 +432,7 @@ struct MastodonClientTests {
         #expect(bodies == ["visibility=private", ""])
     }
 
-    /// ブーストのAPIはブーストそのものを返すため、中の元の投稿を返す。
+    /// ブーストAPIはブースト投稿自体を返すため、内包された元の投稿を返す。
     @Test func reblogReturnsOriginalStatus() async throws {
         let boost = #"{"id":"113000000000000099","created_at":"2026-10-13T03:22:00.000Z","spoiler_text":"","url":null,"content":"","account":{"id":"1","username":"alice","acct":"alice","display_name":"Alice","avatar":"https://example.social/avatars/alice.png","avatar_static":"https://example.social/avatars/alice.png","header":"https://example.social/headers/original/missing.png","header_static":"https://example.social/headers/original/missing.png","note":"","url":"https://example.social/@alice","fields":[],"locked":false,"bot":false,"followers_count":0,"following_count":0,"statuses_count":0,"emojis":[]},"mentions":[],"tags":[],"emojis":[],"media_attachments":[],"sensitive":false,"reblog":"# + Self.interactedStatus + "}"
         let transport = StubTransport([.json(boost, statusCode: 200)])
@@ -494,7 +494,7 @@ struct MastodonClientTests {
         #expect(await transport.requests.first?.url?.path() == "/api/v1/instance/languages")
     }
 
-    /// 引用元のIDは、Mastodonの形では`quoted_status_id`で送る。
+    /// 引用元のIDは、Mastodon形式では`quoted_status_id`として送信する。
     @Test func postStatusSendsQuotedStatusID() async throws {
         let transport = StubTransport([.json(Self.interactedStatus, statusCode: 200)])
 
@@ -503,7 +503,7 @@ struct MastodonClientTests {
         #expect(try Self.jsonBody(of: try #require(await transport.requests.first)) == #"{"quoted_status_id":"113000000000000000","sensitive":false,"status":"見て","visibility":"public"}"#)
     }
 
-    /// Fedibirdの形では`quote_id`で送る。`quoted_status_id`では、引用のない投稿として受け付けられる。
+    /// Fedibird形式では`quote_id`として送信する。`quoted_status_id`では引用なしの投稿として処理されてしまうため。
     @Test func postStatusSendsQuoteIDToFedibird() async throws {
         let transport = StubTransport([.json(Self.interactedStatus, statusCode: 200)])
 
@@ -525,8 +525,8 @@ struct MastodonClientTests {
         #expect(try await makeClient(mastodon).serverCapabilities() == .mastodon)
     }
 
-    /// `configuration.reactions`を返すサーバーでは、`api_versions`にChuckyaの宣言があるかで形を決める。
-    /// v2の`instance`がないサーバーでだけv1を読み、宣言がないものとして扱う。
+    /// `configuration.reactions`を返すサーバーでは、`api_versions`にChuckyaの宣言があるかでリアクション方式を判定する。
+    /// v2の`instance`がないサーバーのみv1にフォールバックし、宣言なしとして扱う。
     @Test func readsReactionStyleFromInstance() async throws {
         let chuckya = StubTransport([.json(#"{"configuration":{"reactions":{"max_reactions":1}},"api_versions":{"mastodon":12,"glitch":1,"chuckya":5}}"#, statusCode: 200)])
         #expect(try await makeClient(chuckya).serverCapabilities().emojiReactions == .chuckya)
@@ -553,7 +553,7 @@ struct MastodonClientTests {
         #expect(await mastodon.requests.count == 1)
     }
 
-    /// 付け外しは、形ごとの経路と名前で送る。
+    /// リアクションの追加・削除は、サーバー方式ごとのエンドポイントと絵文字名で送信する。
     @Test func sendsEmojiReactionInServerStyle() async throws {
         let blobcat = ReactionEmoji(name: "blobcat", url: URL(string: "https://example.social/blobcat.png"))
         var sent: [String] = []
@@ -572,8 +572,8 @@ struct MastodonClientTests {
         ])
     }
 
-    /// サーバーの版、投稿欄の上限、機能の有無は、v2の`instance`を1回だけ読んで同じ応答を使う。
-    /// 1つの項目を読めなくても、ほかの項目は同じ応答から読む。
+    /// サーバーのバージョン、投稿欄の上限、機能の有無は、v2の`instance`を1回だけ取得して同じレスポンスを共有する。
+    /// 1つの項目がデコードできなくても、ほかの項目は同じレスポンスから読み取る。
     @Test func instanceReadersShareOneResponse() async throws {
         let transport = StubTransport([.json(#"{"version":"4.5.0","configuration":{"statuses":{"max_characters":1000}}}"#, statusCode: 200)])
         let client = try makeClient(transport)
@@ -588,7 +588,7 @@ struct MastodonClientTests {
         #expect(await transport.requests.map(\.url?.path) == ["/api/v2/instance"])
     }
 
-    /// 読めなかった応答はキャッシュせず、次の呼び出しで再読み込みする。
+    /// 失敗したレスポンスはキャッシュせず、次の呼び出しで再取得する。
     @Test func instanceIsReadAgainAfterFailure() async throws {
         let transport = StubTransport([.json("<html>Bad Gateway</html>", statusCode: 502), .json(#"{"configuration":{}}"#, statusCode: 200)])
         let client = MastodonClient(credential: try makeClient(transport).credential, transport: transport, retry: RetryPolicy(maxRetries: 0, initialDelay: .zero))
@@ -599,7 +599,7 @@ struct MastodonClientTests {
         #expect(await transport.requests.count == 2)
     }
 
-    /// 200でもJSONのオブジェクトとして読めない応答はキャッシュせず、次の呼び出しで再読み込みする。
+    /// 200でもJSONオブジェクトとしてパースできないレスポンスはキャッシュせず、次の呼び出しで再取得する。
     @Test(arguments: ["", "<html>Maintenance</html>", "[]"])
     func instanceIsReadAgainAfterUnreadableResponse(_ body: String) async throws {
         let transport = StubTransport([.json(body, statusCode: 200), .json(#"{"configuration":{"statuses":{"max_characters":1000}}}"#, statusCode: 200)])
@@ -616,7 +616,7 @@ struct MastodonClientTests {
         #expect(!ServerCapabilities.mastodon.supportsPersonalEmojiSets)
     }
 
-    /// 独自の公開範囲の宣言を、サーバーが返す名前で読む。Sciaが使わない宣言は読み捨てる。
+    /// サーバーが返す名前から独自の公開範囲の対応状況を読み取る。Sciaが使わない宣言は無視する。
     @Test func readsCustomVisibilityDeclarationsFromInstance() async throws {
         let kmyblue = StubTransport([.json(#"{"fedibird_capabilities":["kmyblue_limited_scope","kmyblue_visibility_public_unlisted","kmyblue_visibility_login","visibility_mutual","kmyblue_circle_history","kmyblue_unknown_extension"]}"#, statusCode: 200)])
         #expect(try await makeClient(kmyblue).serverCapabilities().customVisibilities.choices == [.localPublic, .loginOnly, .mutual, .circle])
@@ -626,7 +626,7 @@ struct MastodonClientTests {
         #expect(try await makeClient(akkoma).serverCapabilities().customVisibilities.dialect == .akkoma)
     }
 
-    /// ローカル限定は、glitch-socを`api_versions`の`glitch`で、Hometownを版の`+hometown-`で見分ける。
+    /// ローカル限定投稿の対応状況は、glitch-socを`api_versions`の`glitch`で、Hometownをバージョン文字列の`+hometown-`で判定する。
     @Test(arguments: [
         (#"{"version":"4.5.0","api_versions":{"mastodon":6,"glitch":1}}"#, true),
         (#"{"version":"4.4.0+hometown-1.4.0","api_versions":{"mastodon":6}}"#, true),
@@ -653,7 +653,7 @@ struct MastodonClientTests {
         return components.queryItems ?? []
     }
 
-    /// 引用できる人は、選んでいれば送る。サーバーがいつも「自分のみ」にする公開範囲では`nobody`を送り、選んでいなければ送らない。
+    /// 引用許可範囲は、選択されていれば送信する。サーバーが常に「自分のみ」に固定する公開範囲では`nobody`を送り、未選択なら送信しない。
     @Test func postStatusSendsQuotePolicy() async throws {
         let transport = StubTransport(Array(repeating: .json(Self.interactedStatus, statusCode: 200), count: 3))
         let client = try makeClient(transport)
@@ -690,7 +690,7 @@ struct MastodonClientTests {
         #expect(request.url?.path() == "/api/v1/statuses/113/quotes/200/revoke")
     }
 
-    /// 引用した投稿のリストは、続きの位置を`Link`ヘッダーから読む。
+    /// 引用投稿のリストは、次ページの位置を`Link`ヘッダーから読み取る。
     @Test func quotesReadsNextPositionFromLinkHeader() async throws {
         let link = #"<https://example.social/api/v1/statuses/113/quotes?max_id=77>; rel="next""#
         let transport = StubTransport([.json("[\(Self.interactedStatus)]", statusCode: 200, headers: ["Link": link])])
@@ -722,7 +722,7 @@ struct MastodonClientTests {
         #expect(try form(of: request) == [URLQueryItem(name: name, value: value)])
     }
 
-    /// 既定の引用できる人は、引用に対応していないサーバーでは返らない。
+    /// 既定の引用許可範囲は、引用機能に対応していないサーバーでは返らない。
     @Test func readsDefaultQuotePolicy() async throws {
         let transport = StubTransport([.json(#"{"posting:default:quote_policy":"followers"}"#, statusCode: 200), .json("{}", statusCode: 200)])
         let client = try makeClient(transport)
@@ -731,7 +731,7 @@ struct MastodonClientTests {
         #expect(try await client.preferences().defaultQuotePolicy == nil)
     }
 
-    /// メディアの表示は、返らないか読めない値なら、Mastodonの既定と同じく閲覧注意だけ隠す。
+    /// メディア表示設定は、値が返らないか解釈できない場合、Mastodonの既定と同じく閲覧注意のみを隠す。
     @Test(arguments: [
         (#"{"reading:expand:media":"show_all"}"#, MediaDisplay.showsAll),
         (#"{"reading:expand:media":"hide_all"}"#, .hidesAll),
@@ -768,7 +768,7 @@ struct MastodonClientTests {
         #expect(try Self.jsonBody(of: request) == #"{"media_ids":["113000000000000102","113000000000000100"],"sensitive":false,"status":"","visibility":"public"}"#)
     }
 
-    /// 注意書きの欄を出して空のまま添付付きで送ると、注意書きなしで閲覧注意だけを付ける。
+    /// 注意書き欄を表示したまま空でメディア付き投稿を送ると、注意書きなし・閲覧注意ありとして送信する。
     @Test func postStatusMarksMediaSensitiveWithEmptySpoiler() async throws {
         let transport = StubTransport([.json(Self.interactedStatus, statusCode: 200)])
         let attachment = DraftAttachment(state: .uploaded(MediaAttachment(id: "113000000000000102", type: .image, url: URL(string: "https://example.social/a.png"), previewUrl: nil)))
@@ -811,14 +811,14 @@ struct MastodonClientTests {
         #expect(try await makeClient(transport).preferences().defaultLanguage == "en")
     }
 
-    /// 既定の言語を決めていないアカウントでは、空の文字列を返すサーバーもある。
+    /// 既定の言語を設定していないアカウントでは、空文字列を返すサーバーもある。
     @Test func emptyDefaultLanguageIsNone() async throws {
         let transport = StubTransport([.json(#"{"posting:default:language":""}"#, statusCode: 200)])
 
         #expect(try await makeClient(transport).preferences().defaultLanguage == nil)
     }
 
-    /// 返さない項目は、Mastodonの既定値にする。
+    /// 省略された項目にはMastodonの既定値を使う。
     @Test func missingPreferencesUseMastodonDefaults() async throws {
         let transport = StubTransport([.json("{}", statusCode: 200)])
 
@@ -854,9 +854,9 @@ struct MastodonClientTests {
         #expect(configuration.maxMediaAttachments == 4)
         #expect(configuration.mediaDescriptionLimit == 1500)
         #expect(configuration.supportedMediaTypes == nil)
-        // 上限を返さないサーバーでは、Mastodonの既定値で補わず、分からないままにする。
+        // 上限を返さないサーバーでは、Mastodonの既定値で補完せず不明のままにする。
         #expect(configuration.mediaLimits == MediaLimits(imageSizeLimit: nil, imageMatrixLimit: nil, videoSizeLimit: nil, videoMatrixLimit: nil, videoFrameRateLimit: nil))
-        // 投票の上限は、Mastodonの既定値で補う。Mastodonは投票の上限を定数で持ち、運営者が変えられないため。
+        // 投票の上限は、Mastodonの既定値で補う。Mastodonは投票の上限を定数で持ち、運営者が変更できないため。
         #expect(configuration.pollLimits == .mastodonDefault)
     }
 
@@ -870,8 +870,8 @@ struct MastodonClientTests {
         #expect(configuration.maxMediaAttachments == 8)
     }
 
-    /// 任意のファイル（`application/octet-stream`）を受け付けると返すサーバー（Pleroma）は、形式を絞らないものとして読む。
-    /// 一覧のとおりに読むと、どの画像の形式も受け付けないことになり、送る前に作り直す先がなくなるため。
+    /// 任意のファイル（`application/octet-stream`）を受け付けると返すサーバー（Pleroma）では、形式の制限なしとして扱う。
+    /// そのまま一覧として解釈するとどの画像形式も許可されないことになり、送信前の再エンコード先がなくなるため。
     @Test(arguments: [["application/octet-stream"], ["image/png", "image/heic", "application/octet-stream"]])
     func instanceConfigurationReadsOctetStreamAsAnyType(_ types: [String]) async throws {
         let body = try JSONEncoder().encode(["configuration": ["media_attachments": ["supported_mime_types": types]]])
@@ -896,7 +896,7 @@ struct MastodonClientTests {
         #expect(await transport.requests.map(\.url?.path) == ["/api/v2/instance", "/api/v1/instance"])
     }
 
-    /// `configuration`を返さないPleroma系のサーバー（Akkoma）では、`instance`の一番上にあるPleromaの項目から上限を読む。
+    /// `configuration`を返さないPleroma系サーバー（Akkoma）では、`instance`のトップレベルにあるPleroma固有フィールドから上限を読む。
     @Test func instanceConfigurationReadsPleromaLimitsWithoutConfiguration() async throws {
         let v1 = #"""
         {"uri":"example.social","version":"2.7.2 (compatible; Akkoma 3.20.1)","max_toot_chars":5000,"description_limit":5000,"upload_limit":16000000,"poll_limits":{"max_options":20,"max_option_chars":200,"min_expiration":0,"max_expiration":31536000}}
@@ -910,11 +910,11 @@ struct MastodonClientTests {
         #expect(configuration.maxMediaAttachments == 4)
         #expect(configuration.supportedMediaTypes == nil)
         #expect(configuration.mediaLimits == MediaLimits(imageSizeLimit: 16_000_000, imageMatrixLimit: nil, videoSizeLimit: 16_000_000, videoMatrixLimit: nil, videoFrameRateLimit: nil))
-        // 0の下限は、ほかの上限と同じく読めない値として既定値にする。
+        // 0の下限は無効な値として扱い、既定値にフォールバックする。
         #expect(configuration.pollLimits == PollLimits(maxOptions: 20, maxCharactersPerOption: 200, expirationRange: PollLimits.mastodonDefault.expirationRange.lowerBound...31_536_000))
     }
 
-    /// v2の`instance`がないサーバーでも、版、ドメイン、投稿欄の上限、機能の有無、ストリーミングの接続先は、v1を1回だけ読んで同じ応答を使う。
+    /// v2の`instance`がないサーバーでも、バージョン、ドメイン、投稿上限、機能対応状況、ストリーミングURLは、v1を1回だけ取得して同じレスポンスを共有する。
     @Test func instanceReadersShareOneV1Response() async throws {
         let v1 = #"""
         {"uri":"example.social","version":"2.7.2 (compatible; Akkoma 3.20.1)","urls":{"streaming_api":"wss://example.social"},"max_toot_chars":5000,"pleroma":{"metadata":{"features":["pleroma_emoji_reactions"]}}}
@@ -935,7 +935,7 @@ struct MastodonClientTests {
         #expect(await transport.requests.map(\.url?.path) == ["/api/v2/instance", "/api/v1/instance"])
     }
 
-    /// 下限が上限を超えるような読めない値なら、既定値にする。
+    /// 下限が上限を超える不正な値の場合は、既定値にフォールバックする。
     @Test func pollLimitsFallBackOnInvertedExpiration() {
         #expect(MastodonClient.pollLimits((maxOptions: 6, maxCharactersPerOption: nil, minExpiration: 9_000, maxExpiration: 300)).expirationRange == PollLimits.mastodonDefault.expirationRange)
         #expect(MastodonClient.pollLimits((maxOptions: 6, maxCharactersPerOption: nil, minExpiration: nil, maxExpiration: nil)).maxOptions == 6)
@@ -952,7 +952,7 @@ struct MastodonClientTests {
         #expect(configuration.profileLimits == ProfileLimits(displayName: 40, note: 1000, fields: 6, fieldName: 100, fieldValue: 2000, featuredTags: 20))
     }
 
-    /// 4.6.0より前のMastodonは上限を返さないが、決まった値で検証している。注目のハッシュタグの上限は4.0から返る。
+    /// 4.6.0未満のMastodonはプロフィール上限を返さないが、サーバー側で固定値による検証を行っている。注目のハッシュタグの上限は4.0から返却される。
     @Test func instanceConfigurationUsesFixedProfileLimitsBeforeMastodon46() async throws {
         let transport = StubTransport([try .fixture("instance_v2")])
 
@@ -1011,7 +1011,7 @@ struct MastodonClientTests {
         let url = try #require(await transport.requests.first?.url)
         #expect(url.path() == "/api/v1/accounts/2/statuses")
         let query = Set(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? [])
-        // 外す条件は送らない。
+        // falseのフィルター条件は送信しない。
         #expect(query == [
             URLQueryItem(name: "exclude_replies", value: "true"),
             URLQueryItem(name: "only_media", value: "true"),
@@ -1021,7 +1021,7 @@ struct MastodonClientTests {
         #expect(!statuses.isEmpty)
     }
 
-    /// 補完に出す自分のタグは、ブーストを除いた自分の投稿を、このAPIの上限の40件で読む。
+    /// 補完候補に出す自分のタグは、ブーストを除いた自分の投稿をこのAPIの上限である40件まで取得する。
     @Test func recentStatusTagsReadsOwnPosts() async throws {
         let transport = StubTransport([try .fixture("home_timeline")])
 
@@ -1035,7 +1035,7 @@ struct MastodonClientTests {
         ])
     }
 
-    /// クライアントから作る補完の読み先は、そのアカウントの最近の投稿のタグも読む。ほかのアカウントで書くときに使う。
+    /// クライアントから生成する補完ソースは、そのクライアントのアカウントの最近の投稿からタグも取得する。別アカウントでの投稿作成時に使う。
     @Test func completionSourcesReadStatusTagsOfClientAccount() async throws {
         let transport = StubTransport([try .fixture("home_timeline")])
         let client = try makeClient(transport)
@@ -1056,7 +1056,7 @@ struct MastodonClientTests {
         #expect(relationship == Relationship(id: "2", showingReblogs: false, followedBy: true, requested: true))
     }
 
-    /// 何人分でも1回のリクエストで、IDを並べて送る。
+    /// 複数アカウントの関係はIDを並べて1回のリクエストで取得する。
     @Test func relationshipsRequestAllAccountsAtOnce() async throws {
         let transport = StubTransport([try .fixture("relationships")])
 
@@ -1102,7 +1102,7 @@ struct MastodonClientTests {
         #expect(bodies == ["reblogs=false&notify=true", "notify=false", ""])
     }
 
-    /// ミュートの時間は秒で送り、無期限なら送らない（サーバーの既定の0が無期限）。ミュート、ブロックと解除は、それぞれのパスにPOSTする。
+    /// ミュート期間は秒数で送り、無期限の場合は送信しない（サーバー既定の0が無期限）。ミュート・ブロックおよびそれらの解除は、それぞれのパスにPOSTする。
     @Test func muteBlockAndTheirUndoPostToAccount() async throws {
         let relationship = #"{"id":"2","following":false,"showing_reblogs":true,"notifying":false,"followed_by":false,"requested":false,"blocking":false,"blocked_by":false,"muting":true,"muting_notifications":true,"domain_blocking":false,"endorsed":false,"note":""}"#
         let transport = StubTransport(Array(repeating: .json(relationship, statusCode: 200), count: 5))
@@ -1120,7 +1120,7 @@ struct MastodonClientTests {
         #expect(requests.map { $0.httpBody.map { String(decoding: $0, as: UTF8.self) } ?? "" } == ["duration=3600", "", "", "", ""])
     }
 
-    /// 通報は、添える投稿とルールを配列で送る。ルールは違反のときだけ送る。
+    /// 通報では、対象の投稿IDとルールIDを配列で送信する。ルールIDはカテゴリが違反のときだけ送信する。
     @Test func reportPostsFormToReports() async throws {
         let transport = StubTransport([.json("{}", statusCode: 200), .json("{}", statusCode: 200)])
         let client = try makeClient(transport)
@@ -1147,7 +1147,7 @@ struct MastodonClientTests {
         #expect(!forms[1].contains { $0.name == "rule_ids[]" })
     }
 
-    /// 通報は二重に届かないよう、一時的な失敗でも再送しない。
+    /// 通報が重複送信されないよう、一時的なエラーでもリトライしない。
     @Test func reportIsNotRetried() async throws {
         let transport = StubTransport([.json("", statusCode: 503), .json("{}", statusCode: 200)])
         let client = try makeClient(transport)
@@ -1165,7 +1165,7 @@ struct MastodonClientTests {
         #expect(rules == [InstanceRule(id: "1", text: "スパム禁止", hint: ""), InstanceRule(id: "2", text: "差別禁止")])
     }
 
-    /// メモは`comment`で送り、空なら空の`comment`を送って消す。応答の関係からメモを読む。
+    /// ユーザーメモは`comment`で送信し、削除する場合は空の`comment`を送る。レスポンスのRelationshipからメモを読み取る。
     @Test func setNotePostsCommentAndDecodesNote() async throws {
         let written = #"{"id":"2","following":false,"showing_reblogs":true,"notifying":false,"followed_by":false,"requested":false,"blocking":false,"blocked_by":false,"muting":false,"muting_notifications":false,"domain_blocking":false,"endorsed":false,"note":"前に会った & 話した"}"#
         let cleared = #"{"id":"2","following":false,"showing_reblogs":true,"notifying":false,"followed_by":false,"requested":false,"blocking":false,"blocked_by":false,"muting":false,"muting_notifications":false,"domain_blocking":false,"endorsed":false,"note":""}"#
@@ -1216,7 +1216,7 @@ struct MastodonClientTests {
         #expect(resolved?.acct == "bob@remote.example")
     }
 
-    /// Mastodonはスキームが小文字のhttpかhttpsのときだけ、検索の語をURLとして相手のサーバーに問い合わせる。大文字のスキームのリンクも、小文字にして送る。
+    /// Mastodonはスキームが小文字のhttpまたはhttpsのときだけ、検索クエリをURLとしてリモートサーバーに照会する。大文字のスキームを含むURLも小文字に正規化して送る。
     @Test func resolveAccountAtURLLowercasesTheScheme() async throws {
         let transport = StubTransport([.json(#"{"accounts":[],"statuses":[],"hashtags":[]}"#, statusCode: 200)])
         let url = try #require(URL(string: "HTTPS://Pixelfed.example/Bob"))
@@ -1241,7 +1241,7 @@ struct MastodonClientTests {
             URLQueryItem(name: "resolve", value: "false"),
             URLQueryItem(name: "limit", value: "5"),
         ])
-        // 読めないアカウントがあっても、読めた分は候補にする。
+        // デコードできないアカウントが含まれていても、読めた分は候補として返す。
         #expect(accounts.map(\.acct) == ["carol", "bob@remote.example"])
     }
 
@@ -1255,7 +1255,7 @@ struct MastodonClientTests {
         #expect(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.contains(URLQueryItem(name: "following", value: "true")) == true)
     }
 
-    /// 打っている途中の問い合わせは、一時的な失敗でも再送しない。
+    /// 入力中の補完検索は、一時的なエラーでもリトライしない。
     @Test func completionSearchDoesNotRetry() async throws {
         let transport = StubTransport([try .fixture("error_502", withExtension: "html", statusCode: 502)])
 
@@ -1265,7 +1265,7 @@ struct MastodonClientTests {
         #expect(await transport.requests.count == 1)
     }
 
-    /// リンクカードの取り直しは、リクエストを間隔ごとに1回に収めるため、一時的な失敗でも再送しない。
+    /// リンクカードの再取得では、一定間隔あたり1回のリクエストに抑えるため、一時的なエラーでもリトライしない。
     @Test func multipleStatusesDoesNotRetry() async throws {
         let transport = StubTransport([try .fixture("error_502", withExtension: "html", statusCode: 502)])
 
@@ -1275,7 +1275,7 @@ struct MastodonClientTests {
         #expect(await transport.requests.count == 1)
     }
 
-    /// アカウントはIDを並べて1回で読む。メニューを閉じれば要らなくなるため、一時的な失敗でも再送しない。
+    /// アカウント情報はIDを並べて1回で取得する。メニューを閉じれば不要になるため、一時的なエラーでもリトライしない。
     @Test func multipleAccountsAreReadAtOnceWithoutRetry() async throws {
         let url = try #require(Bundle.module.url(forResource: "account", withExtension: "json", subdirectory: "Fixtures"))
         let account = try String(contentsOf: url, encoding: .utf8)
@@ -1311,7 +1311,7 @@ struct MastodonClientTests {
             URLQueryItem(name: "limit", value: "4"),
         ])
         #expect(hashtags.map(\.name) == ["猫", "猫のいる暮らし", "猫写真"])
-        // 数は文字列で届く。履歴のないタグは0にする。
+        // 使用数は文字列で届く。履歴のないタグは0として扱う。
         #expect(hashtags.map(\.recentUses) == [73, 0, 0])
     }
 
@@ -1324,11 +1324,11 @@ struct MastodonClientTests {
         #expect(emojis.count == 7)
         #expect(emojis.first { $0.shortcode == "hidden_blob" }?.visibleInPicker == false)
         #expect(emojis.first { $0.shortcode == "blobcat" }?.category == "Blobs")
-        // 選択に出すかを返さない絵文字は、出すものとして扱う。
+        // ピッカーに表示するかのフラグがない絵文字は、表示するものとして扱う。
         #expect(emojis.first { $0.shortcode == "no_picker_flag" }?.visibleInPicker == true)
     }
 
-    /// Fedibirdの個人セットを読む。読めない絵文字と、同じカテゴリーに重なった絵文字は外す。
+    /// Fedibirdの個人用絵文字セットを読み込む。不正な絵文字と、同一カテゴリー内の重複絵文字は除外する。
     @Test func personalEmojiSet() async throws {
         let transport = StubTransport([try .fixture("personal_emoji_set_stock")])
 
@@ -1350,7 +1350,7 @@ struct MastodonClientTests {
         #expect(set.categories.map(\.heading) == [.emoji(set.categories[0].entries[0].emoji), .text("空"), .emoji(.custom(hidden))])
     }
 
-    /// Fedibirdが返す画像の幅と高さから、縦横比を読む。幅か高さが0のものと、大きさを返さないものは分からないものとする。
+    /// Fedibirdが返す画像の幅と高さからアスペクト比を計算する。幅または高さが0のものやサイズ未設定のものはnilとする。
     @Test func customEmojisReadFedibirdSize() async throws {
         let transport = StubTransport([try .fixture("custom_emojis_fedibird")])
 
@@ -1361,7 +1361,7 @@ struct MastodonClientTests {
         #expect(emojis.first { $0.shortcode == "no_size" }?.aspectRatio == nil)
     }
 
-    /// Fedibirdが返すエイリアスを、前後の空白を除いて読む。空の語は捨て、返さない絵文字は空にする。
+    /// Fedibirdが返すエイリアスから前後の空白を除去して読み取る。空文字列は除外し、未設定の絵文字では空配列とする。
     @Test func customEmojisReadFedibirdAliases() async throws {
         let transport = StubTransport([try .fixture("custom_emojis_fedibird")])
 
@@ -1371,8 +1371,8 @@ struct MastodonClientTests {
         #expect(emojis.first { $0.shortcode == "no_size" }?.aliases == [])
     }
 
-    /// 同じショートコードの絵文字を返すサーバーでは、Mastodonのwebと同じく、後に来た1件だけを残す。
-    /// 残すと、絵文字のパレットが同じ項目を2つ並べようとして落ちる。
+    /// 重複したショートコードの絵文字を返すサーバーでは、Mastodon Webと同様に後着の1件だけを残す。
+    /// 重複したまま残すと、絵文字ピッカーが同一項目を2つ並べようとしてクラッシュするため。
     @Test func customEmojisKeepLastOfSameShortcode() async throws {
         let transport = StubTransport([try .fixture("custom_emojis_duplicate_shortcode")])
 
@@ -1382,7 +1382,7 @@ struct MastodonClientTests {
         #expect(emojis.last?.url.lastPathComponent == "naruhodo_old.png")
     }
 
-    /// 自分の投稿の数は、文書どおりの文字列でも、Mastodonが返す数でも読む。
+    /// 投稿数は、ドキュメントどおりの文字列形式でもMastodonが返す数値形式でもデコードできる。
     @Test func featuredTags() async throws {
         let transport = StubTransport([try .fixture("featured_tags")])
 
@@ -1392,7 +1392,7 @@ struct MastodonClientTests {
         #expect(tags.map(\.id) == ["627", "628"])
         #expect(tags.map(\.name) == ["nowplaying", "猫写真"])
         #expect(tags.map(\.statusesCount) == [70, 312])
-        // 選択して開く先として読む。
+        // 選択時に開く遷移先URLとして読み取る。
         #expect(tags.first?.url?.absoluteString == "https://example.social/@alice/tagged/nowplaying")
     }
 
@@ -1405,7 +1405,7 @@ struct MastodonClientTests {
         #expect(tags.map(\.name) == ["nowplaying", "猫写真"])
     }
 
-    /// 載せるときは名前を送り、外すときは載せたことのIDを消す。載せるのは、二重に載せて断られないよう再送しない。
+    /// 注目のハッシュタグに追加するときはタグ名を送信し、外すときは登録IDを指定して削除する。重複追加でエラーにならないよう、追加リクエストはリトライしない。
     @Test func featureAndUnfeatureTag() async throws {
         let tag = #"{"id":"13174","name":"猫写真","url":"https://example.social/@alice/tagged/猫写真","statuses_count":23,"last_status_at":"2026-10-22"}"#
         let transport = StubTransport([.json("", statusCode: 503), .json(tag, statusCode: 200), .json("{}", statusCode: 200)])
@@ -1423,7 +1423,7 @@ struct MastodonClientTests {
         #expect(requests[0].httpBody.map { String(decoding: $0, as: UTF8.self) } == "name=%E7%8C%AB%E5%86%99%E7%9C%9F")
     }
 
-    /// 自分の紹介している人は、`Link`ヘッダーの`max_id`で最後まで読む。
+    /// 紹介しているアカウント一覧は、`Link`ヘッダーの`max_id`を辿って最後まで読み込む。
     @Test func endorsementsReadAllPages() async throws {
         let account = #"{"id":"3","username":"carol","acct":"carol@remote.example","display_name":"Carol","avatar":"https://example.social/avatars/carol.png","avatar_static":"https://example.social/avatars/carol.png","header":"https://example.social/headers/original/missing.png","header_static":"https://example.social/headers/original/missing.png","note":"","url":"https://remote.example/@carol","fields":[],"locked":false,"bot":false,"followers_count":0,"following_count":0,"statuses_count":0,"emojis":[]}"#
         let transport = StubTransport([
@@ -1439,7 +1439,7 @@ struct MastodonClientTests {
         #expect(requests[1].url?.query()?.contains("max_id=777") == true)
     }
 
-    /// 紹介は、4.4より前のサーバーにもある`pin`と`unpin`で送り、応答の関係から紹介しているかを読む。
+    /// アカウントの紹介・解除は、Mastodon 4.4より前のサーバーにも対応する`pin`と`unpin`エンドポイントで送信し、レスポンスのRelationshipから紹介状態を読み取る。
     @Test func endorseAndUnendorsePostToPinPaths() async throws {
         let endorsed = #"{"id":"2","following":true,"showing_reblogs":true,"notifying":false,"followed_by":false,"requested":false,"blocking":false,"blocked_by":false,"muting":false,"muting_notifications":false,"domain_blocking":false,"endorsed":true,"note":""}"#
         let transport = StubTransport([.json(endorsed, statusCode: 200), .json(endorsed.replacingOccurrences(of: #""endorsed":true"#, with: #""endorsed":false"#), statusCode: 200)])

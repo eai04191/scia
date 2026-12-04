@@ -5,8 +5,8 @@ import UIKit
 /// プロフィールのフォローのボタン。文字が替わるときに、前後に共通する文字は残して替わる文字だけを入れ替え（`numericText`）、
 /// カプセルの幅と色を同じスプリングで変えるため、SwiftUIで描いてUIKitのヘッダーに載せる。
 ///
-/// 枠の幅は、出しうる文字のうちいちばん長いものに合わせて変えない。カプセルはその右端に寄せて描き、幅の変化はSwiftUIの中だけで動かす。
-/// 枠の幅を文字に合わせて変えると、UIKitの並べ直しとSwiftUIの動きが別々に進み、カプセルが跳んで見えるため。
+/// ボタン領域の幅は、表示しうるタイトルのうち最も長いものに合わせて固定する。カプセルはその右端に寄せて描き、幅の変化はSwiftUIの中だけで動かす。
+/// 外枠の幅を文字に合わせて変えると、UIKitのレイアウト更新とSwiftUIのアニメーションが別々に進み、カプセルが跳んで見えるため。
 /// 色と余白は、UIKitの`UIButton.Configuration`の標準の形（塗りつぶし、ティント、灰色）から取り、ほかのボタンと揃える。
 @MainActor
 final class ProfileFollowButton: UIView {
@@ -19,19 +19,19 @@ final class ProfileFollowButton: UIView {
     struct State: Equatable {
         var title: String
         var style: Style
-        /// 関係を読む前。文字を消して場所だけ取り、無効にする。
+        /// フォロー関係を読み込む前。文字を消してスペースだけ確保し、操作を無効にする。
         var isPlaceholder = false
-        /// 関係を待つのが長引いている。場所を取ったカプセルの中に、アクティビティインジケータを出す。
+        /// フォロー関係の取得に時間がかかっている状態。確保したカプセル内にアクティビティインジケータを表示する。
         var showsActivity = false
         /// フォローを変えている途中。文字の前にアクティビティインジケータを出し、無効にする。
         var isChanging = false
     }
 
-    /// 出しうる文字。枠の幅を、このうちいちばん長いものに合わせる。
+    /// 表示しうるタイトル一覧。ボタンの幅を、このうち最も長いものに合わせる。
     static let titles = FollowState.allButtonTitles
 
     var onTap: (() -> Void)?
-    /// 塗りつぶしたボタンの地と文字の色。nilならティントカラーと白で塗る。
+    /// 塗りつぶしスタイル時の背景色と文字色。nilならティントカラーと白を使う。
     var filledColors: (fill: UIColor, foreground: UIColor)? {
         didSet { refreshColors(animation: nil) }
     }
@@ -39,7 +39,7 @@ final class ProfileFollowButton: UIView {
     private(set) var state: State?
     private let model = ProfileFollowButtonModel()
     private lazy var hosting = UIHostingController(rootView: ProfileFollowButtonView(model: model))
-    /// 標準の形の色を、ティントカラーと外観モードに合わせて読むためのボタン。画面には置かない。
+    /// 標準スタイルの色をティントカラーと外観モードに合わせて取得するためのダミーボタン。画面には配置しない。
     private let colorSource = UIButton(configuration: .filled())
     private var reservedWidth: CGFloat?
 
@@ -51,7 +51,7 @@ final class ProfileFollowButton: UIView {
         model.imagePadding = standard.imagePadding
         hosting.view.backgroundColor = .clear
         hosting.view.translatesAutoresizingMaskIntoConstraints = false
-        // 中身の大きさに合わせず、決めた枠いっぱいに広げる。カプセルは右端に寄せて描く。
+        // 中身の大きさに合わせず、確保した領域いっぱいに広げる。カプセルは右端に寄せて描く。
         hosting.sizingOptions = []
         addSubview(hosting.view)
         NSLayoutConstraint.activate([
@@ -109,7 +109,7 @@ final class ProfileFollowButton: UIView {
         return CGRect(x: bounds.maxX - width, y: 0, width: width, height: bounds.height).contains(point)
     }
 
-    /// 確認のシートを指す場所。
+    /// 確認アクションシートのポップオーバーが指す領域。
     var capsuleFrame: CGRect {
         let width = min(model.capsuleWidth, bounds.width)
         return CGRect(x: bounds.maxX - width, y: 0, width: width, height: bounds.height)
@@ -131,7 +131,7 @@ final class ProfileFollowButton: UIView {
 
     /// 文字を入れたカプセルの大きさ。フォローを変えている途中のインジケータの分も含める。
     private func measure(title: String) -> CGSize {
-        // 測るホストは画面に置かないので、表示先の文字の大きさを渡す。渡さないと、表示先だけ大きさを変えているときに測った幅と合わない。
+        // 計測用のホストは画面に配置しないため、表示先のDynamic Typeサイズを渡す。渡さないと、表示先だけサイズが変わっている場合に計測幅が合わない。
         let measuring = UIHostingController(rootView: ProfileFollowButtonLabel(
             title: title,
             reservedTitle: nil,
@@ -162,7 +162,7 @@ final class ProfileFollowButton: UIView {
         colorSource.traitOverrides.userInterfaceStyle = traitCollection.userInterfaceStyle
         colorSource.traitOverrides.accessibilityContrast = traitCollection.accessibilityContrast
         let background = configuration.updated(for: colorSource).background.backgroundColor ?? .clear
-        // 標準の形の文字の色。塗りつぶしは白（ティントカラーがモノトーンなら地の反対の色）、ティントはティントカラー、灰色は本文の色で描く。
+        // 標準スタイルの文字色。filledは白（モノトーンのティントなら背景の反対色）、tintedはティントカラー、grayは本文色で描く。
         let foreground: UIColor = switch style {
         case .filled: filledColors?.foreground ?? .filledForeground(on: tintColor, traits: traitCollection)
         case .tinted: tintColor
@@ -221,7 +221,7 @@ private struct ProfileFollowButtonView: View {
             }
             .buttonStyle(.plain)
             .disabled(state.isChanging)
-            // 関係を読む前は、無効の表示にすると下地が薄くなるため、表示はそのままで触れないだけにする。
+            // フォロー関係を読む前は、disabled状態にすると背景が薄くなるため、表示はそのままでヒットテストだけ無効にする。
             .allowsHitTesting(!state.isPlaceholder)
             .accessibilityLabel(state.isPlaceholder ? ProfileTexts.Header.relationshipLoading : state.title)
             // 無効の表示にしない代わりに、VoiceOverには選択できるボタンとして示さず、文字として読ませる。
@@ -232,7 +232,7 @@ private struct ProfileFollowButtonView: View {
     }
 }
 
-/// カプセルの中身。枠の幅を測るときにも使う。
+/// カプセルの中身。予約幅の計測時にも使う。
 private struct ProfileFollowButtonLabel: View {
     let title: String
     /// 見せずに幅と高さだけを取る文字。

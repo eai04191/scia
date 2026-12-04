@@ -17,7 +17,7 @@ struct AppSettingsTests {
         #expect(settings.usesOriginalThumbnailsOnExpensiveNetwork)
     }
 
-    /// 標準では、iPhoneの標準の写真と動画より大きなものだけを縮める。
+    /// 既定では、iPhoneの標準の写真と動画より大きなものだけを縮小する。
     @Test func uploadSizeDefaults() throws {
         let settings = AppSettings(defaults: try makeDefaults())
         #expect(settings.imageUploadSize == .long4096)
@@ -336,7 +336,7 @@ struct AppSettingsTests {
         #expect(restored.appearance.animatesCustomEmojis == false)
     }
 
-    /// 新着の挿入は、既定では端末の「視差効果を減らす」に従い、選び直した値は起動し直しても残る。
+    /// 新着の挿入は、既定では端末の「視差効果を減らす」に従い、選び直した値は再起動しても残る。
     @Test func insertionMotionFollowsSystemByDefaultAndPersists() throws {
         let defaults = try makeDefaults()
         let settings = AppSettings(defaults: defaults)
@@ -357,7 +357,7 @@ struct AppSettingsTests {
         #expect(motion.animates(reducesMotion: reducesMotion) == expected)
     }
 
-    /// アクセントカラーは、既定ではシステムと同じ青で、選び直した値は起動し直しても残る。
+    /// アクセントカラーは、既定ではシステムと同じ青で、選び直した値は再起動しても残る。
     @Test func accentColorIsBlueByDefaultAndPersists() throws {
         let defaults = try makeDefaults()
         let settings = AppSettings(defaults: defaults)
@@ -400,7 +400,7 @@ struct AppSettingsTests {
         #expect(AppSettings(defaults: defaults).inAppBrowserHeight == InAppBrowserHeight(spaceAbove: 132))
     }
 
-    /// 数でない値が保存されていても、刻みに寄せられないので、保存していないときと同じく標準にする。
+    /// 非数（NaN）などが保存されていても、刻み値に丸められないため、未設定時と同じく標準にする。
     @Test func inAppBrowserHeightIgnoresNonFiniteStoredValue() throws {
         let defaults = try makeDefaults()
         defaults.set(Double.nan, forKey: "settings.inAppBrowserSpaceAbove")
@@ -423,7 +423,7 @@ struct AppSettingsTests {
         #expect(AppSettings(defaults: defaults).reblogVisibility == .private)
     }
 
-    /// 外観の値は、変えるまで既定値を返し、変えた値は起動し直しても残る。範囲外は範囲に収める。
+    /// 外観の値は、変更するまで既定値を返し、変更した値は再起動しても残る。範囲外は範囲内に収める。
     @Test func persistsAppearanceValues() throws {
         let defaults = try makeDefaults()
         let settings = AppSettings(defaults: defaults)
@@ -439,7 +439,7 @@ struct AppSettingsTests {
     }
 
     /// ＋−で刻みずつ足し引きして既定値に戻したら、既定値と同じ値にする。0.1のような刻みは2進数で表せず、足すたびに誤差が溜まるため。
-    /// 打って入れた、刻みの倍数でない値はそのまま残す。
+    /// 手入力した、刻みの倍数でない値はそのまま残す。
     @Test func steppingBackToDefaultRestoresDefaultValue() throws {
         let settings = AppSettings(defaults: try makeDefaults())
         for item in AppearanceCatalog.values + NotificationAppearanceCatalog.values {
@@ -467,7 +467,7 @@ struct AppSettingsTests {
         #expect(relaunched.value(of: AppearanceTexts.body.size) == 4)
     }
 
-    /// 保存のキーが重なると、別の項目の値を読んでしまう。
+    /// 保存キーが重複すると、別の項目の値を読んでしまう。
     @Test func appearanceIDsAreUnique() {
         let ids = (AppearanceCatalog.values + NotificationAppearanceCatalog.values).map(\.id)
         #expect(Set(ids).count == ids.count)
@@ -496,7 +496,7 @@ struct AppSettingsTests {
         #expect(AppSettings(defaults: defaults).appearance.contextNameStyle == .acctOnly)
     }
 
-    /// 数でない値（NaNや無限）は保存しない。行数などを整数に直すところで落ちるため。
+    /// 有限でない値（NaNや無限大）は保存しない。行数などを整数に変換する処理でクラッシュするため。
     @Test func rejectsNonFiniteAppearanceValues() throws {
         let settings = AppSettings(defaults: try makeDefaults())
         let item = AppearanceCatalog.linkCardDescriptionLines
@@ -597,7 +597,7 @@ struct AppSettingsTests {
         #expect(AppearanceChoices(stored: data) == AppearanceChoices())
     }
 
-    /// 「外観」の「投稿」に移したお気に入りとブーストの光の選択肢も、まとめて戻す対象にし、起動し直しても残る。
+    /// 「外観」の「投稿」に移したお気に入りとブーストの光の選択肢も、まとめて戻す対象にし、再起動しても残る。
     @Test(arguments: [
         { (settings: AppSettings) in settings.appearance.drawsReactionGlowInHDR = false },
         { (settings: AppSettings) in settings.appearance.reactionGlowIcons = .scattered },

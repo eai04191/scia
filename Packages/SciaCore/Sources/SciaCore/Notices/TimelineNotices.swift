@@ -9,7 +9,7 @@ extension Notice {
     /// リンクのメニューの「プロフィールとして開く」で、リンク先を探している途中。サーバーが相手のページを取りに行くため、時間がかかることがある。
     public static let profileLookup = Notice(id: "timeline.profileLookup", kind: .progress, title: "取得中")
 
-    /// 選択しても応答が届くまで画面が変わらない操作（IDで開くスレッド、編集や再投稿の開始、引用の開始、替えたアカウントでの返信先の検索）で、読むのが長引いている。
+    /// 選択しても応答が届くまで画面が変わらない操作（IDで開くスレッド、編集や再投稿の開始、引用の開始、切り替えたアカウントでの返信先の検索）で、読み込みが長引いている。
     public static let slowFetch = Notice(id: "timeline.slowFetch", kind: .progress, title: "取得中")
 
     /// 投稿の削除の応答が長引いている。
@@ -25,12 +25,12 @@ extension Notice {
         "\(index + 1)件目をブーストできませんでした"
     }
 
-    /// まとめて共有するメディアを落としている途中。落とし終えた数と全体の数を出し、選択すると止めるかの確認を出す。決まりはdocs/batch-actions.mdの「共有」にある。
+    /// まとめて共有するメディアをダウンロードしている途中。ダウンロードし終えた数と全体の数を出し、選択すると止めるかの確認を出す。決まりはdocs/batch-actions.mdの「共有」にある。
     public static func batchDownload(completed: Int, total: Int, onStop: @escaping @MainActor () -> Void) -> Notice {
         Notice(id: "timeline.batchDownload", kind: .progress, title: "ダウンロード中", value: "\(completed)/\(total)", action: .disclosure(hint: "ダウンロードを中止するか選べます。", handler: onStop), valueIsProgress: true)
     }
 
-    /// まとめて共有するメディアを落とせなかった。
+    /// まとめて共有するメディアをダウンロードできなかった。
     public static let batchShareFailureTitle = "共有するメディアをダウンロードできませんでした"
 
     /// 投稿のリンクをコピーした。コピーは画面の変化で見えないため知らせる。

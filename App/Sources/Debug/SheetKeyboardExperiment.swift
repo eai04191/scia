@@ -4,8 +4,8 @@ import SciaCore
 import UIKit
 
 /// 低い段のシートの中で入力欄にキーボードを出したとき、シートがどう動くかを確かめる試作。`scia-debug://sheet-keyboard`で開く。
-/// 絵文字のパレットをシートにするか決めるために使う。上に検索欄、下に絵文字の代わりの色の帯を置き、帯の下端をシートの中のキーボードに沿う枠に付ける。
-/// シートの枠、キーボードの枠、キーボードに沿う枠を、画面とinfoのログ（`sheetKeyboard`）に出す。
+/// 絵文字のパレットをシートにするか決めるために使う。上に検索欄、下に絵文字の代わりの色の帯を置き、帯の下端をシート内の`keyboardLayoutGuide`に付ける。
+/// シートのフレーム、キーボードのフレーム、`keyboardLayoutGuide`のフレームを、画面とinfoのログ（`sheetKeyboard`）に出す。
 final class SheetKeyboardExperiment: UIViewController {
     private let field = UISearchTextField()
     private let band = UIView()
@@ -15,7 +15,7 @@ final class SheetKeyboardExperiment: UIViewController {
     private static let lowDetent = UISheetPresentationController.Detent.Identifier("low")
     /// 検索欄にキーボードを出したときに選ぶ段。キーボードの上に絵文字の数段分（200pt）だけ出し、投稿欄のバーが見えるようにする。
     private static let searchDetent = UISheetPresentationController.Detent.Identifier("search")
-    /// 画面の下端からの、検索の段のシートの上端までの高さ。キーボードの高さが届いたら決め直す。
+    /// 画面の下端から検索時のシート上端までの高さ。キーボードの高さが届いたら再計算する。
     private static var searchHeight: CGFloat = 336 + 200
 
     /// - Parameter lowHeight: 低いときのシートの高さ。画面の下のセーフエリアは含まない。

@@ -2,16 +2,16 @@ import Foundation
 import SciaCore
 import UIKit
 
-/// カタログの部品に渡す、通信せずに出せるデータと、読み込みの途中や失敗で止まる画像の読み込み口。
+/// カタログのコンポーネントに渡す、通信せずに出せるデータと、読み込み中や失敗で止まる画像ストア。
 enum CatalogFixtures {
-    /// 単色にグリッドを描いた画像のdata URL。画像の読み込みはURLSessionで行い、data URLもそのまま読めるため、本物の読み込み口のまま通信せずに出せる。
+    /// 単色にグリッドを描いた画像のdata URL。画像の読み込みはURLSessionで行い、data URLもそのまま読めるため、本番のストアのまま通信せずに出せる。
     static func imageURL(width: Int, height: Int, color: UIColor, label: String = "") -> URL? {
         let image = DummyMedia.image(size: CGSize(width: width, height: height), color: color, label: label)
         guard let data = image.jpegData(compressionQuality: 0.8) else { return nil }
         return URL(string: "data:image/jpeg;base64,\(data.base64EncodedString())")
     }
 
-    /// HLGのHDRの画像。読み込むと、タイムラインのサムネイルがHDRと判定する。
+    /// HLG形式のHDR画像。読み込むと、タイムラインのサムネイルがHDRと判定する。
     static func hdrImageURL(width: Int, height: Int, color: UIColor, label: String = "") -> URL? {
         let image = DummyMedia.image(size: CGSize(width: width, height: height), color: color, label: label)
         guard let source = CIImage(image: image),
@@ -21,7 +21,7 @@ enum CatalogFixtures {
         return URL(string: "data:image/png;base64,\(data.base64EncodedString())")
     }
 
-    /// 画像が届くまで出すぼかしの下地。blurhashの説明でよく使われる例の値。
+    /// 画像が届くまで出すぼかし背景。blurhashの説明でよく使われる例の値。
     static let blurhash = "LEHV6nWB2yk8pyo0adR*.7kCMdnj"
 
     /// 読み込みが終わらない。届く前の表示を固定する。
@@ -37,8 +37,8 @@ enum CatalogFixtures {
         throw URLError(.notConnectedToInternet)
     }
 
-    /// アプリのキャッシュと取り合わないよう、カタログの読み込み口ごとに置き場所を分ける。
-    /// `MediaFileCache`は作るときに共有用の置き場所を消すため、アプリと同じ場所を渡すと共有中のファイルまで消える。
+    /// アプリのキャッシュと競合しないよう、カタログのストアごとに保存先ディレクトリを分ける。
+    /// `MediaFileCache`は初期化時に共有用ディレクトリを消すため、アプリと同じ場所を渡すと共有中のファイルまで消える。
     private static func catalogFiles(name: String) -> MediaFileCache {
         let root = URL.temporaryDirectory.appending(path: "Catalog\(name)", directoryHint: .isDirectory)
         return MediaFileCache(directory: root.appending(path: "MediaFiles"), sharingDirectory: root.appending(path: "MediaSharing"))

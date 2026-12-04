@@ -1,9 +1,9 @@
-/// 重さの合計に上限を設け、あふれたら使ってから一番長いものから捨てるキャッシュ。
-/// `NSCache`と違い、上限を超えたとき以外は捨てない。`NSCache`はどれをいつ捨てるかをシステムが決め、使う側では決められない。
-/// iOSシミュレーターでは、アプリが裏に回った通知を送った直後に`NSCache`が中身を捨てた。
-/// 使うたびにキャッシュから求め直すため、使っているものを捨てられると作り直しになる持ち物に使う。
+/// コストの合計に上限を設け、あふれたら最も長く使われていないものから破棄するキャッシュ。
+/// `NSCache`と違い、上限を超えたとき以外は破棄しない。`NSCache`はどれをいつ破棄するかをシステムが決め、使う側では決められない。
+/// iOSシミュレーターでは、アプリがバックグラウンドに移行した通知を受け取った直後に`NSCache`が中身を破棄した。
+/// 使うたびにキャッシュから再計算するため、使用中のものを破棄されると再生成が必要になるオブジェクトに使う。
 ///
-/// 使った順は、キーでつないだ双方向リストで持つ。使う、入れる、一番古いものを捨てるのは、どれも持っている数によらない時間で済む。
+/// 使用順は、キーでつないだ双方向リストで持つ。参照、挿入、最古要素の破棄は、どれも要素数によらない定数時間で済む。
 public struct CostLimitedCache<Key: Hashable, Value> {
     private struct Entry {
         var value: Value
@@ -17,9 +17,9 @@ public struct CostLimitedCache<Key: Hashable, Value> {
     public let totalCostLimit: Int
     public private(set) var totalCost = 0
     private var entries: [Key: Entry] = [:]
-    /// 使ってから一番長いもの。
+    /// 最も長く使われていない要素。
     private var oldest: Key?
-    /// 最後に使ったもの。
+    /// 最後に使われた要素。
     private var newest: Key?
 
     public init(totalCostLimit: Int) {
@@ -29,10 +29,10 @@ public struct CostLimitedCache<Key: Hashable, Value> {
 
     public var count: Int { entries.count }
 
-    /// 持っている値。使ったものとして扱わない。
+    /// 保持している値一覧。参照しても使用履歴は更新しない。
     public var values: [Value] { entries.values.map(\.value) }
 
-    /// 持っているか。使ったものとして扱わない。
+    /// 指定したキーを保持しているか。参照しても使用履歴は更新しない。
     public func contains(_ key: Key) -> Bool {
         entries[key] != nil
     }
@@ -45,8 +45,8 @@ public struct CostLimitedCache<Key: Hashable, Value> {
         return entry.value
     }
 
-    /// 上限を超えたら、使ってから一番長いものから捨てる。入れたものは最後に使ったものになるので、1つで上限を超えるときだけ捨てる。
-    /// - Returns: 捨てたもののキー。
+    /// 上限を超えたら、最も長く使われていないものから破棄する。追加した要素は最後に使ったものになるため、1つで上限を超えるときだけ破棄する。
+    /// - Returns: 破棄した要素のキー。
     @discardableResult
     public mutating func setValue(_ value: Value, forKey key: Key, cost: Int) -> [Key] {
         let cost = max(cost, 0)
@@ -67,7 +67,7 @@ public struct CostLimitedCache<Key: Hashable, Value> {
         return evicted
     }
 
-    /// `key`を使った順のリストから外す。値は残す。
+    /// `key`を使用順のリストから外す。値は残す。
     private mutating func unlink(_ key: Key) {
         guard let entry = entries[key] else { return }
         if let older = entry.older {

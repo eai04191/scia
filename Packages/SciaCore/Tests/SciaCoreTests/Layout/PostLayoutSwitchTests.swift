@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import SciaCore
 
-/// 子の「表示」のオンオフと、ふだんの画面の部品のスイッチ。決まりはdocs/post-layout.mdの「表示」と「編集画面」にある。
+/// 子の「表示」のオンオフと、通常の画面のパーツのスイッチ。仕様はdocs/post-layout.mdの「表示」と「編集画面」にある。
 struct PostLayoutSwitchTests {
     private static func hidden(_ child: PostLayout.Child) -> PostLayout.Child {
         var child = child
@@ -43,7 +43,7 @@ struct PostLayoutSwitchTests {
         #expect(!layout.opensActionBar)
     }
 
-    /// ふだんの画面には、コンテナをすべて開いたツリーの順に部品の行だけを並べる。オフのコンテナの中の部品はオフとして出し、オフの部品の中のインラインの子は自分の値のまま無効にする。
+    /// 通常の画面には、コンテナをすべて展開したツリーの順にパーツの行だけを並べる。オフのコンテナ内のパーツはオフとして表示し、オフのパーツ内のインライン要素は自身の値を保ったまま無効にする。
     @Test func switchesFollowTheTreeOrder() {
         var body = PostLayout.Child.part(.body, leadingInline: [.part(.translationMark)])
         body.isHidden = true
@@ -58,7 +58,7 @@ struct PostLayoutSwitchTests {
         #expect(switches.map(\.isEnabled) == [true, true, true, true, false])
     }
 
-    /// オフのコンテナの中の部品をオンにすると、最も外側のオフの親からPの親までをオンにし、それぞれの中でPへ続かない子をオフにする。新しくオンになるのはPだけ。
+    /// オフのコンテナの中のパーツPをオンにすると、最も外側のオフの親からPの親までをオンにし、それぞれの中でPへ続かない子をオフにする。新しくオンになるのはPだけ。
     @Test func showingAPartInsideHiddenBoxesShowsOnlyThatPart() throws {
         let layout = PostLayout(root: .stack(PostLayout.Stack(axis: .vertical, children: [
             Self.hidden(.stack(.vertical, [

@@ -11,7 +11,7 @@ import UniformTypeIdentifiers
 @MainActor
 @Suite(.failureState)
 struct AvatarImageStoreTests {
-    /// 1コマずつ`delays`秒表示するGIF。
+    /// 各フレームを`delays`秒ずつ表示するGIFデータを作成する。
     private func gif(delays: [Double]) throws -> Data {
         let data = NSMutableData()
         let destination = try #require(CGImageDestinationCreateWithData(data, UTType.gif.identifier as CFString, delays.count, nil))
@@ -27,7 +27,7 @@ struct AvatarImageStoreTests {
         return data as Data
     }
 
-    /// UIImage.animatedImageはコマを均等に流すため、長いコマを繰り返して元の表示時間を保つ。
+    /// UIImage.animatedImageは全フレームを均等な間隔で再生するため、長いフレームを繰り返して元の表示時間を保つ。
     @Test func animatedAvatarKeepsEachFrameDuration() async throws {
         let data = try gif(delays: [0.1, 0.3])
         let store = AvatarImageStore { _ in data }
@@ -49,7 +49,7 @@ struct AvatarImageStoreTests {
         #expect(image.images == nil)
     }
 
-    /// 読めなかったアバターは、行に描いたときは間隔をおいてから再読み込みし、使う人がメニューを開いたときはすぐ再読み込みする。
+    /// 読み込みに失敗したアバターは、行への描画時はバックオフ間隔をおいて再読み込みし、ユーザーがメニューを開いたときは即座に再読み込みする。
     @Test func failedAvatarIsRetriedAfterTheDelayOrWhenTheUserAsks() async throws {
         let png = try #require(UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { _ in }.pngData())
         let reads = Mutex(0)
@@ -77,10 +77,10 @@ struct AvatarImageStoreTests {
         #expect(reads.withLock { $0 } == 3)
     }
 
-    /// 読めなかったアバターは、新着の挿入前に待つたびに再読み込みしない。読めないアバターのために通信が増え、挿入が上限まで遅れるため。
+    /// 読み込みに失敗したアバターは、新着挿入前の待機のたびに再読み込みしない。失敗するアバターのせいで通信が増え、挿入がタイムアウト上限まで遅れるのを防ぐため。
     @Test func loadDoesNotRefetchKeysThatFailed() async throws {
         let fetchCount = Mutex(0)
-        // 5秒の期限が来ないよう、進めない時計を渡す。
+        // 5秒のタイムアウトに到達しないよう、進めないTestClockを渡す。
         let store = AvatarImageStore(clock: TestClock()) { _ in
             fetchCount.withLock { $0 += 1 }
             throw URLError(.fileDoesNotExist)
@@ -94,7 +94,7 @@ struct AvatarImageStoreTests {
         #expect(fetchCount.withLock { $0 } == 1)
     }
 
-    /// 読み込みが終わらなくても、期限で戻る。戻ったあとも読み込みは続け、届いたらキャッシュに入れる。
+    /// 読み込みが完了しなくても期限で戻る。戻った後も読み込み自体は継続し、完了したらキャッシュに保存する。
     @Test func loadReturnsAtDeadlineAndKeepsLoading() async throws {
         let data = try gif(delays: [0.1])
         let arrival = Gate()
@@ -116,7 +116,7 @@ struct AvatarImageStoreTests {
         try await waitUntil { store.cachedImage(for: key) != nil }
     }
 
-    /// 行に描いたときの読み込みは自動の通信として送り、止められている間は送らない。使う人がメニューを開いたときは、使う人の通信として送る。
+    /// 行への描画時の読み込みは自動通信（`.display`）として送信し、制限中は送信しない。ユーザーがメニューを開いたときはユーザー操作（`.action`）として送信する。
     @Test func loadsAreSentWithTheirOrigin() async throws {
         let png = try #require(UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { _ in }.pngData())
         let origins = Mutex<[RequestPurpose?]>([])
@@ -133,8 +133,8 @@ struct AvatarImageStoreTests {
         #expect(origins.withLock { $0 } == [.display, .action])
     }
 
-    /// 文字に差し込むアバターは、届いたら再描画する側に知らせ、再描画で求め直す。裏に回っても読んだアバターを捨てない。
-    /// 捨てると、通知の行が再描画で再読み込みし、読み終えて知らせるとまた再描画するため。
+    /// テキストに埋め込むアバターは、取得完了時に描画側へ通知して再描画時に再度取得する。バックグラウンドに移行しても読み込み済みアバターを破棄しない。
+    /// 破棄すると、通知行の再描画時に再読み込みが走り、完了通知で再び再描画が起きるループになるため。
     @Test func requestedAvatarsSurviveEnteringTheBackground() async throws {
         let png = try #require(UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { _ in }.pngData())
         let reads = Mutex(0)
@@ -154,7 +154,7 @@ struct AvatarImageStoreTests {
         }
     }
 
-    /// メモリ警告で手放すのは、使っていないアバターだけ。描いているアバターは、手放したあとも同じものを返す。
+    /// メモリ警告で解放するのは未使用のアバターのみ。表示中の画像は解放後も同じインスタンスを返す。
     @Test func releasingUnusedMemoryKeepsShownAvatars() async throws {
         let png = try #require(UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { _ in }.pngData())
         let store = AvatarImageStore { _ in png }

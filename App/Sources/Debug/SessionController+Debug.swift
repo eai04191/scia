@@ -5,7 +5,7 @@ import SciaCore
 import UIKit
 
 extension SessionController {
-    /// 確かめるための処理中のチップを、進み具合を少しずつ進めながら`duration`のあいだ出し、済んだら消す。出している途中に呼び直したら、初めから数え直す。
+    /// 確かめるための処理中のチップを、進捗を少しずつ進めながら`duration`のあいだ出し、済んだら消す。出している途中に呼び直したら、初めから数え直す。
     private func showDebugProgress(for duration: Duration, title: String) {
         debugProgressTask?.cancel()
         let elapsed = stopwatch(on: clock)

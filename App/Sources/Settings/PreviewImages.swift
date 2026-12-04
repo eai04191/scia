@@ -6,12 +6,12 @@ import UIKit
 import UniformTypeIdentifiers
 import VideoToolbox
 
-/// 設定の見本の投稿に出す画像。アプリのアイコンの絵から作る。
-/// 見本のアバターと絵文字には、ビルドで書き出した角まで絵の詰まった四角の絵と、その軌跡がうねる動画（Tools/run render-preview-avatar）を使う。
-/// ホーム画面と同じ角丸で切り抜かれたアイコンの絵（`AppIconPreview`）では、アバターの形と角の丸さの設定で切り抜いたときに、角に透明な部分と縁の線が残るため。
-/// 見本のアバターとカードは画像をURLから読むため、画像のPNGをメモリに持ち、このアプリだけのスキームのURLを渡す。
-/// 画像のストアは、このURLを通信に送らずに`data(for:)`から読む。通信の層はhttpとhttps以外を送らないため（docs/network.md）、ファイルに書いて`file:`のURLを渡すと読めない。
-/// どの画像も起動している間に1回だけ読むか作る。
+/// 設定の見本の投稿に出す画像。アプリのアイコン画像から作る。
+/// 見本のアバターと絵文字には、ビルド時に書き出した余白のない正方形のアイコン画像と、その軌跡がうねる動画（Tools/run render-preview-avatar）を使う。
+/// ホーム画面と同じ角丸で切り抜かれたアイコン画像（`AppIconPreview`）では、アバターの形と角丸の半径の設定で切り抜いたときに、角に透明な部分と縁の線が残るため。
+/// 見本のアバターとカードは画像をURLから読み込むため、画像のPNGデータをメモリに保持し、このアプリ独自スキームのURLを渡す。
+/// 画像ストアは、このURLをネットワーク経由で送信せずに`data(for:)`から読み込む。通信層はhttpとhttps以外を送らないため（docs/network.md）、ファイルに書いて`file:`のURLを渡すと読み込めない。
+/// どの画像も起動している間に1回だけ読み込むか生成する。
 @MainActor
 enum PreviewImages {
     private static var images: [URL: Data] = [:]
@@ -22,7 +22,7 @@ enum PreviewImages {
     private static let animatedAvatarName = "avatar-animated"
     private static var animatedAvatarRender: Task<URL?, Never>?
 
-    /// 見本の投稿者のアバター。角まで絵の詰まった四角の絵で、見本のアバターの形だけで角を切り抜かせる。読めなければnil。
+    /// 見本の投稿者のアバター。角まで塗られた正方形の画像で、見本のアバター形状設定のみで角を切り抜かせる。読み込めなければnil。
     static func avatarURL() -> URL? {
         data(named: "avatar") {
             guard let url = Bundle.main.url(forResource: "AppIconSquarePreview", withExtension: "png"), let data = try? Data(contentsOf: url) else {
@@ -67,7 +67,7 @@ enum PreviewImages {
             guard let icon = appIcon() else { return nil }
             let side = icon.size.width / cardIconRatio
             return renderer(size: CGSize(width: side, height: side), scale: icon.scale).image { context in
-                // ダークのsystemGray5はカードの地とほぼ同じ色で、灰色の四角が見えなくなるため、1段明るくする。
+                // ダークモードのsystemGray5はカードの背景とほぼ同じ色で、灰色の四角が見えなくなるため、1段階明るくする。
                 let gray: UIColor = style == .dark ? .systemGray4 : .systemGray5
                 gray.resolvedColor(with: UITraitCollection(userInterfaceStyle: style)).setFill()
                 context.fill(CGRect(x: 0, y: 0, width: side, height: side))
@@ -152,9 +152,9 @@ enum PreviewImages {
     }
 }
 
-/// 見本の投稿者のアバターと絵文字の、アニメーション版。アプリに入れた動画（Tools/run render-preview-avatar）をコマに展開し、APNGにまとめる。
-/// 見本の画像は、タイムラインのアバターと絵文字と同じ画像のストアで描くため、動く画像のデータにする必要がある。APNGのままアプリに入れると約4MBになるので、動画で入れる。
-/// SE3では展開に0.04秒、APNGにまとめるのに0.36秒ほどかかるため、メインスレッドの外で作る。
+/// 見本の投稿者のアバターと絵文字のアニメーション版。アプリに同梱した動画（Tools/run render-preview-avatar）をフレームに展開し、APNGにまとめる。
+/// 見本の画像は、タイムラインのアバターと絵文字と同じ画像ストアで描画するため、アニメーション画像データにする必要がある。APNGのままアプリに同梱すると約4MBになるため、動画として同梱する。
+/// SE3では展開に0.04秒、APNGへのエンコードに0.36秒ほどかかるため、メインスレッド以外で生成する。
 enum AnimatedPreviewAvatar {
     private static let logger = SciaLog.logger(category: "settings")
 
@@ -168,7 +168,7 @@ enum AnimatedPreviewAvatar {
         }
     }
 
-    /// 動画のコマと、そのコマを見せる長さ。長さは、次のコマの表示時刻までで、最後のコマは動画の終わりまで。
+    /// 動画の各フレームと、そのフレームの表示時間。長さは次のフレームの表示時刻までで、最後のフレームは動画の終わりまで。
     private static func frames(of url: URL) async throws -> [(image: CGImage, duration: CMTime)] {
         let asset = AVURLAsset(url: url)
         guard let track = try await asset.loadTracks(withMediaType: .video).first else { throw CocoaError(.fileReadCorruptFile) }

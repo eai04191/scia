@@ -59,7 +59,7 @@ final class ProfileTextMenuInteraction: NSObject, UIContextMenuInteractionDelega
     private let previewPath: (@MainActor (CGRect) -> UIBezierPath)?
     private let lifecycle: MenuLifecycle
     /// メニューを出している間、閉じ終えるまで自分とビューを持っておく。
-    /// 絵文字の画像が届くとヘッダーが補足情報の行を作り直し、持ち主がこの部品を手放す。`UIContextMenuInteraction`の`delegate`は弱参照なので、
+    /// 絵文字の画像が届くとヘッダーが補足情報の行を作り直し、所有者がこのインタラクションを手放す。`UIContextMenuInteraction`の`delegate`は弱参照なので、
     /// そのままでは閉じたことを受け取れず、タイムラインの更新が溜まったままになるため。
     private var shown: (interaction: ProfileTextMenuInteraction, view: UIView)?
 

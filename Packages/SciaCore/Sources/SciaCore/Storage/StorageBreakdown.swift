@@ -1,9 +1,9 @@
 public import Foundation
 
-/// アプリが端末で使っている大きさの内訳。設定の「iPhoneストレージ」の「書類とデータ」を、置き場所ごとに分けたもの。
+/// アプリが端末で使っている容量の内訳。設定の「iPhoneストレージ」の「書類とデータ」を、置き場所ごとに分けたもの。
 public struct StorageBreakdown: Sendable, Equatable {
     public enum Category: Sendable, Hashable, CaseIterable {
-        /// 添付ファイルの元のファイルのキャッシュ。
+        /// 添付ファイルの元データのキャッシュ。
         case mediaFiles
         /// ビューアで開く画像をプリフェッチした置き場。開いていない画像なので、メディアのキャッシュとは分ける。
         case mediaPrefetch
@@ -19,15 +19,15 @@ public struct StorageBreakdown: Sendable, Equatable {
         case settings
         /// 共有拡張からアプリへ渡す途中のメディア（App Groupのコンテナ）。
         case sharedMedia
-        /// ほかに数えたもののどれにも当たらない残り。
+        /// ほかに集計した項目のどれにも該当しない残り。
         case other
     }
 
     public struct Item: Sendable, Equatable {
         public let category: Category
-        /// 大きさ。アプリから中を読めず測れないときはnil。
+        /// サイズ（バイト）。アプリから中を読めず計測できないときはnil。
         public let bytes: Int64?
-        /// そのうち、いま消してよい大きさ。測れないときはnil。
+        /// そのうち、現在削除してよいサイズ（バイト）。計測できないときはnil。
         public let removableBytes: Int64?
 
         public init(category: Category, bytes: Int64?, removableBytes: Int64? = 0) {
@@ -114,7 +114,7 @@ extension StorageBreakdown {
         let leftovers = launchDate.map { StorageUsage.allocatedSize(in: locations.temporary, addedBefore: $0) } ?? 0
         let reports = StorageUsage.allocatedSize(of: locations.discomfortReports)
         let settings = StorageUsage.allocatedSize(of: locations.preferences)
-        // 実機では、アプリ内のSafariのデータはSafariのサービスの持ち物で、アプリからは中を読めない（iOS 27のiPhone SE 3で確かめた）。
+        // 実機では、アプリ内のSafariのデータはSafariサービスの所有物で、アプリからは中を読めない（iOS 27のiPhone SE 3で確認済み）。
         // 0と出すと、何もないように見えて消すボタンも無効になるため、測れないものとして出す。
         let safari = StorageUsage.allocatedSizeIfReadable(of: locations.inAppSafari)
         let emojis = locations.emojis.map { ($0, StorageUsage.allocatedSize(of: $0)) }
@@ -187,10 +187,10 @@ public enum StorageRemoveTarget: CaseIterable, Hashable, Sendable {
     /// 消すボタンの名前。
     public var removeTitle: String { "\(name)を消去" }
 
-    /// 消す前に確かめるときの題。
+    /// 消去前の確認アラートのタイトル。
     public var confirmationTitle: String { "\(name)を消去しますか？" }
 
-    /// 消す前に確かめるときの説明。確かめずに消すボタンではnil。
+    /// 消去前の確認アラートのメッセージ。確認なしで消去するボタンではnil。
     public var confirmationMessage: String? {
         switch self {
         case .caches: nil
@@ -199,7 +199,7 @@ public enum StorageRemoveTarget: CaseIterable, Hashable, Sendable {
         }
     }
 
-    /// 消せる大きさ。測れない項目が1つでもあればnilにして、消せるものがあるかもしれないので有効のままにする。
+    /// 消去可能なサイズ。計測できない項目が1つでもあればnilにして、消せるものがあるかもしれないので有効のままにする。
     public func removableBytes(in breakdown: StorageBreakdown) -> Int64? {
         categories.reduce(Int64(0)) { sum, category in
             guard let sum, let bytes = breakdown.item(category).map(\.removableBytes) ?? 0 else { return nil }

@@ -20,18 +20,18 @@ public struct ProfileAccentColor: Equatable, Sendable {
         self.hue = hue
     }
 
-    /// 選び方の値。
+    /// 色抽出のオプション。
     public struct Options: Equatable, Sendable {
-        /// 混ぜた色の明るさを収める範囲。黒に近い色と白に近い色は、カードの地にすると色に見えないため。
+        /// 混ぜた色の明るさを収める範囲。黒に近い色と白に近い色は、カードの背景にすると色に見えないため。
         public var lightness: ClosedRange<Double> = 0.3 ... 0.88
         /// 画像の色の鮮やかさに掛ける倍率。混ぜると、少しずつ違う色相が打ち消し合って淡くなる分を戻す。
         public var chromaBoost: Double = 1.5
-        /// 灰色にするときの明るさを収める範囲。白や黒に近すぎると、カードが画面の地に溶けるため。
+        /// 灰色にするときの明るさを収める範囲。白や黒に近すぎると、カードが画面の背景に溶けるため。
         public var neutralLightness: ClosedRange<Double> = 0.2 ... 0.86
         /// 色の付いた画素の割合の下限。これより少なく、はっきり鮮やかな画素も`minimumStrongShare`より少なければ、灰色に寄せる。どちらも下限の半分に届かなければ、灰色にする。
         /// ほぼ灰色の絵で、わずかに残った色かぶりや肌の色を、画像の色として出さないため。
         public var minimumColorfulShare: Double = 0.15
-        /// はっきり鮮やかな画素の割合の下限。白や黒の地に小さく鮮やかなロゴを置いたアバターは、色の付いた画素が少なくても色を作る。
+        /// はっきり鮮やかな画素の割合の下限。白や黒の背景に小さく鮮やかなロゴを置いたアバターは、色の付いた画素が少なくても色を作る。
         public var minimumStrongShare: Double = 0.03
         /// はっきり鮮やかとみなす、OKLCHの鮮やかさ。
         public var strongChroma: Double = 0.08
@@ -39,7 +39,7 @@ public struct ProfileAccentColor: Equatable, Sendable {
         public init() {}
     }
 
-    /// 画像を縮めて色を選ぶ。透明な画像ならnil。
+    /// 画像を縮小して色を選ぶ。透明な画像ならnil。
     public init?(image: CGImage, side: Int = 48, options: Options = Options()) {
         guard side > 0,
               let space = CGColorSpace(name: CGColorSpace.sRGB),
@@ -60,7 +60,7 @@ public struct ProfileAccentColor: Equatable, Sendable {
         self.init(premultipliedRGBA: Array(pixels), options: options)
     }
 
-    /// sRGBの、透明度を掛けたRGBAの画素の並びから色を選ぶ。
+    /// sRGBの乗算済みアルファRGBAピクセル配列から色を選ぶ。
     public init?(premultipliedRGBA pixels: [UInt8], options: Options = Options()) {
         let binCount = 36
         var weights = [Double](repeating: 0, count: binCount)
@@ -155,13 +155,13 @@ public struct ProfileAccentColor: Equatable, Sendable {
         Self.fitted(lightness: lightness, chroma: chroma, hue: hue)
     }
 
-    /// Display P3の、ガンマを掛けた成分（0〜1）。
+    /// Display P3のガンマ補正済み成分（0〜1）。
     public var displayP3: (red: Double, green: Double, blue: Double) {
         let rgb = OKLab(lightness: lightness, chroma: chroma, hue: hue).displayP3
         return (SRGBColor.encode(rgb.red), SRGBColor.encode(rgb.green), SRGBColor.encode(rgb.blue))
     }
 
-    /// sRGBの、ガンマを掛けた成分。sRGBの外の色は0〜1の外に出る。
+    /// sRGBのガンマ補正済み成分。sRGBの色域外の色は0〜1の範囲外になる。
     public var srgb: (red: Double, green: Double, blue: Double) {
         let rgb = OKLab(lightness: lightness, chroma: chroma, hue: hue).linearSRGB
         return (SRGBColor.encode(rgb.red), SRGBColor.encode(rgb.green), SRGBColor.encode(rgb.blue))
@@ -217,7 +217,7 @@ struct LinearRGB {
     }
 }
 
-/// Display P3の、ガンマを掛けた成分（0〜1）の色。文字と地のコントラストを測るのに使う。
+/// Display P3のガンマ補正済み成分（0〜1）の色。文字と背景のコントラストを測るのに使う。
 public struct DisplayP3Color: Equatable, Sendable {
     public let red: Double
     public let green: Double
@@ -244,7 +244,7 @@ public struct DisplayP3Color: Equatable, Sendable {
         return (lighter + 0.05) / (darker + 0.05)
     }
 
-    /// `background`の上に、透明度`alpha`で重ねた色。UIKitと同じく、ガンマを掛けた成分のまま混ぜる。
+    /// `background`の上、不透明度`alpha`で重ねた色。UIKitと同じく、ガンマ補正済み成分のまま混ぜる。
     public func composited(over background: DisplayP3Color, alpha: Double) -> DisplayP3Color {
         DisplayP3Color(
             red: background.red + (red - background.red) * alpha,
@@ -253,9 +253,9 @@ public struct DisplayP3Color: Equatable, Sendable {
         )
     }
 
-    /// APCA（0.0.98G-4g）の、`background`の上の文字としてのLc（およそ-108〜106）。地より暗い文字なら正、明るい文字なら負。
-    /// WCAG 2.1の比と違い、文字と地のどちらが明るいかで値が変わり、明るい色の上の黒い文字を高く見積もりすぎない。
-    /// 成分はAPCAのDisplay P3の係数と、2.4乗の簡単なガンマで輝度に直す。灰色では、sRGBで測った値と同じになる。
+    /// APCA（0.0.98G-4g）における、`background`上の文字としてのLc（およそ-108〜106）。背景より暗い文字なら正、明るい文字なら負。
+    /// WCAG 2.1の比と違い、文字と背景のどちらが明るいかで値が変わり、明るい色の上の黒い文字を高く見積もりすぎない。
+    /// 成分はAPCAのDisplay P3の係数と、2.4乗の簡易ガンマ補正で輝度に直す。灰色では、sRGBで測った値と同じになる。
     public func apcaContrast(onBackground background: DisplayP3Color) -> Double {
         func luminance(_ color: DisplayP3Color) -> Double {
             let y = 0.2289829594805780 * pow(max(color.red, 0), 2.4)
@@ -275,12 +275,12 @@ public struct DisplayP3Color: Equatable, Sendable {
         return contrast > -0.1 ? 0 : (contrast + 0.027) * 100
     }
 
-    /// `background`の上の文字として、`target`に届くか。
+    /// `background`の上の文字として、`target`を満たすか。
     public func meets(_ target: ContrastTarget, onBackground background: DisplayP3Color) -> Bool {
         contrast(with: background) >= target.ratio && abs(apcaContrast(onBackground: background)) >= target.lc
     }
 
-    /// `background`の上に重ねたときに、`target`に届く一番小さな透明度。1でも届かなければ1。
+    /// `background`の上に重ねたときに、`target`を満たす最小の不透明度。1でも満たさなければ1。
     /// 控えめな文字を、読める範囲でいちばん薄くするのに使う。
     public func minimumAlpha(over background: DisplayP3Color, target: ContrastTarget) -> Double {
         guard composited(over: background, alpha: 1).meets(target, onBackground: background) else { return 1 }
@@ -294,7 +294,7 @@ public struct DisplayP3Color: Equatable, Sendable {
     }
 }
 
-/// 文字と地に求めるコントラスト。WCAG 2.1の比とAPCAのLcの絶対値の、両方に届くことを求める。
+/// 文字と背景に求めるコントラスト。WCAG 2.1のコントラスト比とAPCAのLc絶対値の両方を満たすことを求める。
 /// APCAで知覚上の読みやすさを、WCAG 2.1でアクセシビリティの基準（AppleのSufficient Contrastも同じ比で測る）を守る。
 public struct ContrastTarget: Equatable, Sendable {
     /// WCAG 2.1のコントラスト比の下限。
@@ -308,7 +308,7 @@ public struct ContrastTarget: Equatable, Sendable {
     }
 }
 
-/// 明るさを動かす色が、文字か地か。APCAは文字と地を入れ替えると値が変わるため、どちらとして測るかを決める。
+/// 明るさを調整する色が文字か背景か。APCAは文字と背景を入れ替えると値が変わるため、どちらとして測るかを決める。
 public enum ContrastRole: Sendable {
     case text
     case background
@@ -320,9 +320,9 @@ extension ProfileAccentColor {
         return DisplayP3Color(red: p3.red, green: p3.green, blue: p3.blue)
     }
 
-    /// 色相を保ったまま明るさだけを動かして、`other`との間で`target`に届くようにする。`role`は、この色が文字か地か。
+    /// 色相を保ったまま明るさだけを調整して、`other`との間で`target`を満たすようにする。`role`は、この色が文字か背景かを表す。
     /// `other`より明るい色なら明るく、暗い色なら暗くする。鮮やかさは、その明るさでDisplay P3に収まるところまで落とす。
-    /// 端まで動かしても届かなければ、端の色にする。
+    /// 端まで動かしても満たさなければ、端の色にする。
     public func ensuringContrast(_ target: ContrastTarget, against other: DisplayP3Color, as role: ContrastRole) -> ProfileAccentColor {
         func meets(_ color: ProfileAccentColor) -> Bool {
             switch role {
@@ -335,7 +335,7 @@ extension ProfileAccentColor {
         func candidate(_ lightness: Double) -> ProfileAccentColor {
             Self.fitted(lightness: lightness, chroma: chroma, hue: hue)
         }
-        // 届く側の端と、届かない今の明るさの間で探す。
+        // 基準を満たす側の端と、満たさない現在の明るさの間で探す。
         var reaching = goesLighter ? 1.0 : 0.0
         var failing = lightness
         for _ in 0 ..< 24 {

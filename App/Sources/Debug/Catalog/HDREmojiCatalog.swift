@@ -9,13 +9,13 @@ enum HDREmojiCatalog {
     @MainActor
     static func states() -> [CatalogState] {
         [
-            CatalogState(title: "本文の中の絵文字（いまの描き方）と、同じ画像をSDR、控えめなHDR、HDRで描いたもの。本文の中がSDRと同じ明るさなら光っていない") {
+            CatalogState(title: "本文の中の絵文字（現在の描画方法）と、同じ画像をSDR、控えめなHDR、HDRで描いたもの。本文の中がSDRと同じ明るさなら光っていない") {
                 comparison()
             },
         ]
     }
 
-    /// 明るさの余地を持つ黄色い丸のHLGのPNG。stellaria.networkの「HDR玉」（:large_yellow_circle_hdr:）と同じく、HLGの画像にする。
+    /// 明るさの余地を持つ黄色い丸を描いたHLG形式のPNG。stellaria.networkの「HDR玉」（:large_yellow_circle_hdr:）と同じく、HLGの画像にする。
     private static let pngData: Data? = {
         let size = CGSize(width: 160, height: 160)
         guard let linear = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3),

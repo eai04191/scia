@@ -166,7 +166,7 @@ final class ComposePollEditor: UIView {
     /// 選択肢の欄と設定の行を、1行に折りたたむか開く。置く側が、投稿欄の高さを変える動きの中で呼ぶ。
     /// 隠す行の`isHidden`は、変わるときだけ代入する。同じ値を動きの途中に入れ直すと、スタックビューが行を高さ0で並べたまま見せてしまうため。
     /// 隠さずに、入れ物の高さだけを0との間で動かす。`isHidden`で隠すと、スタックビューが中身ごと高さ0へ潰して動きの外で並べ直し、
-    /// 閉じ始めに選択肢の文字が○の位置へ一コマで跳んだため。中身は元の大きさのまま上に留め、はみ出した分を切り抜く。
+    /// 閉じ始めに選択肢の文字が○の位置へ1フレームで跳んだため。中身は元の大きさのまま上に留め、はみ出した分を切り抜く。
     ///
     /// 返す処理を、動き終えたら（動かさないなら、すぐ）呼ぶ。開き終えたら、選択肢の欄と設定の行を切り抜くのをやめる。
     /// 締め切りのメニューが閉じて戻ってくるボタンは、入れ物の外から入るため、開いている間も切り抜くと欠けて見える。
@@ -272,7 +272,7 @@ final class ComposePollEditor: UIView {
         }
     }
 
-    /// 折りたたんだ1行に、書いた選択肢を出す。選択肢を1つも書いていなければ、書く場所だと分かる案内を出す。
+    /// 折りたたんだ1行に、入力済みの選択肢を出す。選択肢が1つもなければ、入力欄だと分かるプレースホルダーを出す。
     /// 締め切りは出さない。選択肢のあとに並べると、小さい画面では末尾で切れて読めなかったため。
     private func updateSummary(_ poll: PollDraft) {
         let options = poll.options.filter { !$0.isEmpty }
@@ -290,7 +290,7 @@ final class ComposePollEditor: UIView {
     private func makeOptionRow(index: Int, multiple: Bool) -> OptionRow {
         let indicator = ComposePollOptionMark(multiple: multiple)
         indicator.setContentHuggingPriority(.required, for: .horizontal)
-        // 選択肢の文字が長いと、入力欄に押されてマークが潰れたため、マークは縮めない。
+        // 選択肢の文字が長いと、入力欄に圧迫されてマークが潰れたため、マークは縮小しない。
         indicator.setContentCompressionResistancePriority(.required, for: .horizontal)
         indicator.isAccessibilityElement = false
 

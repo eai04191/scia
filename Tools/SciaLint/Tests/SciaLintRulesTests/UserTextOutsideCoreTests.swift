@@ -12,10 +12,10 @@ import Testing
         #"button.accessibilityLabel = "閉じる""#,
         #"Text(verbatim: "カタカナ")"#,
         #"let label = "漢字""#,
-        // 句読点や全角の記号だけで値をつなげる文も見る
+        // 句読点や全角記号だけで値を結合する文も検出する
         #"let label = "\(name)、@\(acct)""#,
         #"let label = "（\(count)）""#,
-        // ほかの呼び出しに包んで渡したものは、使う人に見えうるので見る
+        // 別の関数呼び出しの引数として渡したものは、ユーザーに表示され得るため検出する
         #"logger.info(describe(Text("読み込み中")))"#,
     ])
     func flagsJapaneseText(_ source: String) {
@@ -26,13 +26,13 @@ import Testing
         #"Text(PostTexts.readMore)"#,
         #"let id = "status.toggled""#,
         #"let symbol = "arrow.2.squarepath""#,
-        // 使う人に見えない文字列は見ない
+        // ユーザーに表示されない文字列は対象外
         #"preconditionFailure("消せない項目を消そうとした")"#,
         #"logger.error("サーバーの版を読めない")"#,
         #"NavigationLink(as: .withoutURL(reason: "比べるプリセットを画面が持つため")) { Detail() }"#,
-        // デバッグ版だけに入るものは見ない
+        // デバッグビルドのみに含まれるものは対象外
         "#if DEBUG\nlet title = \"ダミーの投稿\"\n#endif",
-        // コメントは見ない
+        // コメントは対象外
         "// 読み込み中\nlet x = 1",
     ])
     func ignoresOtherStrings(_ source: String) {
@@ -44,7 +44,7 @@ import Testing
         #expect(violations(#"let title = "読み込み中""#, path: path) == 0)
     }
 
-    /// `#if DEBUG`のほかの枝は、Releaseにも入るので見る
+    /// `#if DEBUG`の`#else`ブロックなどはReleaseビルドにも含まれるため検出する
     @Test func flagsReleaseBranch() {
         #expect(violations("#if DEBUG\nlet a = 1\n#else\nlet title = \"読み込み中\"\n#endif") == 1)
     }

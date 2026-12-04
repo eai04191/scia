@@ -48,7 +48,7 @@ public enum CompletionCandidate: Hashable, Sendable, Identifiable {
     }
 }
 
-/// 手元のメンションの候補を、どこから出したか。
+/// ローカルのメンション候補を、どこから出したか。
 public enum LocalMentionSource: Hashable, Sendable {
     case reply
     case recent
@@ -123,17 +123,17 @@ public enum EmojiCompletion {
 ///
 /// メンションとハッシュタグは、打つのが止まるまで少し待ってから問い合わせ、語が変わったら前の問い合わせを取り消す。
 /// 取り消しが間に合わず届いた古い応答は捨てる。一度引いた語はキャッシュしておき、消して打ち直したときに問い合わせ直さない。
-/// カスタム絵文字はリストをまとめて一度だけ取り、手元で絞る。
+/// カスタム絵文字はリストをまとめて一度だけ取得し、ローカルで絞り込む。
 /// ハッシュタグは、プロフィールに載せているタグと最近使ったタグも一度だけ取り、打った語に合うものを検索結果より上に出す。
 /// 最近使ったタグは、投稿や編集で使ったタグ、最近の投稿のタグ、よく使うタグの順に並べる。投稿で使ったタグは、再読み込みせずに応答から足す。
 /// メンションは、返信先の人と補完で選んだことのある人を、同じく検索結果より上に出す。
 /// サーバーの検索は自分が使ったかを見ず、名前の短い順やサーバー全体の人気で並べるため、よく使うタグや人が候補から押し出されることがある。
-/// 打った文字数がサーバーで探す文字数に届くまでは、問い合わせずに、この手元の候補だけを出す。記号だけの時点から出せるようにするため。
+/// 打った文字数がサーバーで探す文字数に届くまでは、問い合わせずにローカルの候補だけを出す。記号だけの時点から出せるようにするため。
 /// 失敗しても、打つのは止めない。候補の場所で知らせ、選択すると問い合わせ直す。
 @MainActor
 @Observable
 public final class CompletionModel {
-    /// 候補を探す口。テストでは差し替える。
+    /// 候補を探すデータソース。テストでは差し替える。
     public struct Sources: Sendable {
         public var searchAccounts: @Sendable (String, Int) async throws -> [Account]
         public var searchHashtags: @Sendable (String, Int) async throws -> [Hashtag]
@@ -203,7 +203,7 @@ public final class CompletionModel {
         /// 出す候補の数。
         public var limit: Int
         /// メンションとハッシュタグで、記号のあとに何文字打ったらサーバーで探すか。英数字以外は1文字を2文字と数える。
-        /// 届くまでは手元の候補だけを出す。
+        /// 届くまではローカルの候補だけを出す。
         public var minimumSearchQueryLength: Int
 
         public init(debounce: Duration, limit: Int, minimumSearchQueryLength: Int = 1) {
@@ -250,7 +250,7 @@ public final class CompletionModel {
         // 出さない候補しかなければ、「一致しない」と出さずに閉じておく。すでに足したものを打ったときに、ないように見せないため。
         // 失敗と読み込み中は、選択して再読み込みできるよう、候補の場所で知らせ続ける。
         if candidates.isEmpty, !self.candidates.isEmpty, failure == nil, !isLoading { return nil }
-        // 手元の候補だけを出す間は、合うものがなければ何も出さない。「一致しない」と出すと、記号を打つたびに候補のリストが出るため。
+        // ローカルの候補だけを出す間は、合うものがなければ何も出さない。「一致しない」と出すと、記号を打つたびに候補のリストが出るため。
         // 日本語の文の`：`かもしれない語も、合うものがなければ、読み込み中や失敗も含めて何も出さない。文を書くたびに候補のリストが出るため。
         if !searchesServer(token) || token.mayBeProse, candidates.isEmpty { return nil }
         if let failure {
@@ -312,7 +312,7 @@ public final class CompletionModel {
     var isLoadingOwnTags: Bool { ownTagsTask != nil }
     /// 始めた検索のうち、取り消されたものも含めて終えた数。テストで、取り消した検索が終わるまで待つ。
     @ObservationIgnored private(set) var finishedSearchCount = 0
-    /// 補完に出すUnicodeの絵文字。端末で描けるものは設定の絵文字の絵で変わるので、候補を出すたびに読む。
+    /// 補完に出すUnicodeの絵文字。端末で描けるものは設定の絵文字グリフで変わるので、候補を出すたびに読む。
     @ObservationIgnored public var standardEmojiGroups: () -> [StandardEmojiGroup] = { [] }
     /// 返信先の人。書いている途中で返信先が変わることがあるので、候補を出すたびに読む。返信でなければ空。
     @ObservationIgnored public var replyParticipants: () -> [LocalMention] = { [] }
@@ -393,7 +393,7 @@ public final class CompletionModel {
         isDismissed = true
     }
 
-    /// 候補を選んで本文に入れたら呼ぶ。入れた後のカーソルは語の外なので閉じる。アカウントなら保存し、次から手元の候補に出す。
+    /// 候補を選んで本文に入れたら呼ぶ。入れた後のカーソルは語の外なので閉じる。アカウントなら保存し、次からローカルの候補に出す。
     public func didComplete(_ candidate: CompletionCandidate? = nil) {
         switch candidate {
         case .account(let account): recentMentions?.record(LocalMention(account: account))
@@ -488,7 +488,7 @@ public final class CompletionModel {
         failure = nil
         switch token.kind {
         case .emoji:
-            // カスタム絵文字のリストを読む間も、Unicodeの絵文字は手元にあるので先に出す。
+            // カスタム絵文字のリストを読む間も、Unicodeの絵文字はローカルにあるので先に出す。
             show(emojiCandidates(for: token))
             if emojis == nil {
                 isLoading = true
@@ -508,7 +508,7 @@ public final class CompletionModel {
                 show(merged(cached))
                 return
             }
-            // 合う手元の候補があれば、検索を待たずに出す。なければ前の語の候補を、届くまで出したままにする。
+            // 合うローカルの候補があれば、検索を待たずに出す。なければ前の語の候補を、届くまで出したままにする。
             // 打つたびに候補のリストが消えて出る点滅を避けるため。
             showWhileLoading(localCandidates())
             isLoading = true
@@ -547,12 +547,12 @@ public final class CompletionModel {
         EmojiCompletion.candidates(matching: token.query, custom: emojis ?? [], standard: standardEmojiGroups(), limit: settings.limit)
     }
 
-    /// 語の文字数が、サーバーで探す文字数に届いているか。絵文字は手元のリストで絞るので、いつも届いている扱いにする。
+    /// 語の文字数が、サーバーで探す文字数に届いているか。絵文字はローカルのリストで絞り込むので、いつも届いている扱いにする。
     private func searchesServer(_ token: CompletionToken) -> Bool {
         token.kind == .emoji || CompletionTokenizer.queryLength(token.query) >= settings.minimumSearchQueryLength
     }
 
-    /// 今の語に合う手元の候補。ハッシュタグなら自分のタグ、メンションなら返信先の人と補完で選んだことのある人。
+    /// 今の語に合うローカルの候補。ハッシュタグなら自分のタグ、メンションなら返信先の人と補完で選んだことのある人。
     private func localCandidates() -> [CompletionCandidate] {
         switch token?.kind {
         case .hashtag: ownCandidates()
@@ -586,7 +586,7 @@ public final class CompletionModel {
         }
     }
 
-    /// 手元の候補を先に、サーバーの検索結果を後に並べ、同じタグや人は手元の方だけを残して、候補の数で切る。
+    /// ローカルの候補を先に、サーバーの検索結果を後に並べ、同じタグや人はローカルの方だけを残して、候補の数で切る。
     private func merged(_ searched: [CompletionCandidate]) -> [CompletionCandidate] {
         let own = localCandidates()
         let ids = Set(own.map(\.id))
@@ -614,7 +614,7 @@ public final class CompletionModel {
         logger.info("completion: \(key.kind.rawValue, privacy: .public) search failed: \(ErrorPresentation(error).code ?? "unknown", privacy: .public)")
         guard let token, SearchKey(token, limit: settings.limit) == key else { return }
         searchTask = nil
-        // 合う手元の候補は、検索が失敗しても選べるまま残す。
+        // 合うローカルの候補は、検索が失敗しても選べるまま残す。
         candidates = Array(localCandidates().prefix(settings.limit))
         storedSelectedIndex = min(selectedIndex, max(candidates.count - 1, 0))
         isLoading = false
