@@ -28,7 +28,7 @@ import Testing
         #"let symbol = "arrow.2.squarepath""#,
         // ユーザーに表示されない文字列は対象外
         #"preconditionFailure("消せない項目を消そうとした")"#,
-        #"logger.error("サーバーの版を読めない")"#,
+        #"logger.error("サーバーのバージョンを読めない")"#,
         #"NavigationLink(as: .withoutURL(reason: "比べるプリセットを画面が持つため")) { Detail() }"#,
         // デバッグビルドのみに含まれるものは対象外
         "#if DEBUG\nlet title = \"ダミーの投稿\"\n#endif",

@@ -148,7 +148,7 @@ struct AvatarImageStoreTests {
         try await waitUntil { keys.allSatisfy { store.cachedImage(for: $0) != nil } }
         whileInBackground {
             for key in keys {
-                #expect(store.requestImage(for: key) != nil, "裏に回ったときにアバターを捨てました")
+                #expect(store.requestImage(for: key) != nil, "バックグラウンドに移行したときにアバターを捨てました")
             }
             #expect(reads.withLock { $0 } == 3)
         }

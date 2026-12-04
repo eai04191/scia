@@ -8,7 +8,7 @@ import UIKit
 /// compactの表示では、メニューの位置をUIKitが決め、ハイライトのプレビューを渡しても動かない。そこで、メニューを組む前に、ウィンドウの上に重なっている
 /// `UICollectionView`を保持しておき（`prepare(in:)`）、出たあとに新しく現れた`UICollectionView`を、メニューの項目のリストとみなす。
 /// 祖先をたどり、親がウィンドウと同じ大きさで自身はそれより小さいビューを、メニュー全体とみなして`center`を動かす。候補が1つに決まらなければ、ほかの重なりを動かさないよう何もしない。
-/// 開く動きの間も位置を保つよう、メニューを閉じ始めるまで毎コマ確かめる。
+/// 開く動きの間も位置を保つよう、メニューを閉じ始めるまで毎フレーム確認する。
 ///
 /// UIKitがメニューの項目を`UICollectionView`で並べ、メニュー全体のすぐ上にウィンドウと同じ大きさの入れ物を置くという、公開されていない作りに頼っている。
 /// 作りが変わってメニューが見つからなくなったら、UIKitが決めた位置のまま出るだけで、メニューの操作は変わらない。見つからなかったことはログに残す。
@@ -32,7 +32,7 @@ final class ContextMenuPositioner: NSObject {
         existingCollections = window.map { overlayCollections(in: $0).map(ObjectIdentifier.init) } ?? []
     }
 
-    /// メニューが出始めたら、閉じ始めるまで毎コマ、下端が`bottomLimit`より下なら上へ移す。
+    /// メニューが出始めたら、閉じ始めるまで毎フレーム、下端が`bottomLimit`より下なら上へ移す。
     func menuWillAppear(bottomLimit: @escaping @MainActor () -> CGFloat?) {
         displayLink?.invalidate()
         self.bottomLimit = bottomLimit
@@ -59,7 +59,7 @@ final class ContextMenuPositioner: NSObject {
         existingCollections = []
     }
 
-    /// 毎コマ呼ぶ。テストでは直接呼ぶ。
+    /// 毎フレーム呼ぶ。テストでは直接呼ぶ。
     @objc func updatePosition() {
         // 画面を閉じたりログアウトしたりしてウィンドウがなくなったら、閉じるコールバックを待たずに止める。
         guard let window, let limit = bottomLimit?() else {
@@ -72,7 +72,7 @@ final class ContextMenuPositioner: NSObject {
         guard let menu = menuView, let parent = menu.superview else { return }
         didFindMenu = true
         // UIKitはメニューの位置を変形（transform）でも決めるため、変形を含めた位置で下端を測る。変形を除いて`center`と大きさから測ると、移しすぎた。
-        // 開く動きの間はUIKitが毎コマ大きさを変えるので、広がりきるまでの数コマは、UIKitが決めた位置から少しずつ上へずれて見える。
+        // 開く動きの間はUIKitが毎フレーム大きさを変えるので、広がりきるまでの数フレームは、UIKitが決めた位置から少しずつ上へずれて見える。
         let frame = menu.convert(menu.bounds, to: window)
         // 上端はセーフエリアの上端より上へ出さない。UIKitはメニューを自分が決めた位置に収まる高さにしているため、項目が多くて高いメニューを下端に合わせて移すと、
         // 先頭の項目がステータスバーの下に隠れ、中をスクロールしても見えなくなる。そのときは、下端が投稿欄より下に残っても、上端で止める。

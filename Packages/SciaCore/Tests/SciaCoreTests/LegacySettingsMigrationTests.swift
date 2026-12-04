@@ -3,7 +3,7 @@ import Testing
 import SciaTesting
 @testable import SciaCore
 
-/// プリセットより前のバージョンの設定を、プリセットに移行する（docs/preset.mdの「前の版からの移行」）。
+/// プリセットより前のバージョンの設定を、プリセットに移行する（docs/preset.mdの「前のバージョンからの移行」）。
 @Suite(.scratch)
 @MainActor
 struct LegacySettingsMigrationTests {

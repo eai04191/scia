@@ -12,7 +12,7 @@ enum AnimatedImagePlayback {
     }
 
     /// 描くときに組み立て直すもの（文字列、メニュー）が、カスタム絵文字を動かすか。アプリの設定（`animates`）と端末の設定の両方が許すときだけ動かす。
-    /// 動かす場所は元の画像を読み、動かさない場所は動かない版を読むので、どちらを読むかもこれで決める（`EmojiImageStore.choice(animates:)`）。
+    /// 動かす場所は元の画像を読み、動かさない場所は静止画版を読むので、どちらを読むかもこれで決める（`EmojiImageStore.choice(animates:)`）。
     /// `EmojiImageView`に描く場所は、端末の設定が変わったときに組み立て直さないので、アプリの設定だけで決め、端末の設定は`EmojiImageView`が見る。
     static func animatesCustomEmojis(_ animates: Bool) -> Bool {
         animates && isAllowed

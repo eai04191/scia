@@ -127,7 +127,7 @@ struct URLSessionTransportTests {
         }
         try await settled.wait()
         guard started.isOpen else {
-            Issue.record("進み具合が届く前にダウンロードが終わりました: \(await download.result)")
+            Issue.record("進捗が届く前にダウンロードが終わりました: \(await download.result)")
             return
         }
         download.cancel()

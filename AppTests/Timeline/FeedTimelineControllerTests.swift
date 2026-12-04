@@ -32,7 +32,7 @@ struct FeedTimelineControllerTests {
         return String(decoding: envelope, as: UTF8.self)
     }
 
-    /// プッシュして開いたタイムラインを外したら、画面とコントローラーの持ち合いを解く。持ち合いを作る前にコントローラーが止まっていても（トークンが無効と分かったあとに開いたタイムライン）解く。
+    /// プッシュして開いたタイムラインを外したら、画面とコントローラーの循環参照を解く。循環参照を作る前にコントローラーが止まっていても（トークンが無効と分かったあとに開いたタイムライン）解く。
     @Test func removingStackedFeedReleasesStoppedController() throws {
         let viewController: TimelineViewController
         weak var released: FeedTimelineController?

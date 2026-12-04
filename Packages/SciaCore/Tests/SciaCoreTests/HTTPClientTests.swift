@@ -362,7 +362,7 @@ private final class RecordingDownloadTransport: HTTPTransport {
     }
 }
 
-/// 応答の頭を作る。作れなければ投げる。
+/// レスポンスヘッダを作る。作れなければ投げる。
 private func makeResponse(_ url: URL?, statusCode: Int, headers: [String: String]? = nil) throws -> HTTPURLResponse {
     guard let url, let response = HTTPURLResponse(url: url, statusCode: statusCode, httpVersion: nil, headerFields: headers) else {
         throw URLError(.badURL)
@@ -370,7 +370,7 @@ private func makeResponse(_ url: URL?, statusCode: Int, headers: [String: String
     return response
 }
 
-/// 応答の頭と本文の列を、テストが決める口。本文の途中で切れる、リダイレクトされる、といった形を作る。
+/// レスポンスヘッダと本文の列を、テストが決める口。本文の途中で切れる、リダイレクトされる、といった形を作る。
 private final class ScriptedOpenTransport: HTTPTransport {
     private let respond: @Sendable (URLRequest) throws -> (HTTPResponseBody, HTTPURLResponse)
     private let count = Mutex(0)

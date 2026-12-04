@@ -99,7 +99,7 @@ public struct HTTPClient: Sendable {
         return (data, response)
     }
 
-    /// 応答の頭を受け取ったら返し、本文は届いた分から渡す。読むのをやめれば通信も止まる。範囲指定や、ページの頭だけを読むときに使う。
+    /// レスポンスヘッダを受け取ったら返し、本文は届いた分から渡す。読むのをやめれば通信も止まる。範囲指定や、ページの先頭だけを読むときに使う。
     /// 本文が`limit`バイトを超えたら、列を`ResponseTooLarge`で終える。2xx以外は`HTTPStatusError`を投げる。読む途中でやめられるよう、再送しない。
     public func open(_ request: URLRequest, limit: Int, scope: Scope) async throws -> (HTTPResponseBody, HTTPURLResponse) {
         let purpose = try RequestPurpose.declared()

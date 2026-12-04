@@ -21,7 +21,7 @@ struct PageTitleTests {
     }
 
     @Test func fallsBackToFirstTitleElement() {
-        #expect(title(#"<head><title data-server="1">ページの題</title></head><body><title>別の題</title></body>"#) == "ページの題")
+        #expect(title(#"<head><title data-server="1">ページのタイトル</title></head><body><title>別のタイトル</title></body>"#) == "ページのタイトル")
     }
 
     @Test func decodesCharacterReferences() {

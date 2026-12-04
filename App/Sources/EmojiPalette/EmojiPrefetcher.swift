@@ -83,8 +83,8 @@ final class EmojiPrefetcher {
             await files.updateListed(Set(emojis.flatMap { [$0.url, $0.staticUrl] }))
             if prefetches, !Task.isCancelled {
                 thumbnails.load()
-                // 絵文字ピッカーに出る絵文字だけを、絵文字ピッカーと同じく、元の画像か、起動したときに大きすぎると分かっていた元の画像なら動かない版で取得する。
-                // この起動のうちに大きすぎると分かった元の画像も、置き直さないよう、動かない版を取得する。
+                // 絵文字ピッカーに出る絵文字だけを、絵文字ピッカーと同じく、元の画像か、起動したときに大きすぎると分かっていた元の画像なら静止画版で取得する。
+                // この起動のうちに大きすぎると分かった元の画像も、置き直さないよう、静止画版を取得する。
                 _ = await prefetch.run(emojis.filter(\.visibleInPicker).map { oversized.contains($0.url) ? $0.staticUrl : choice.url(of: $0) })
             }
             await files.refreshStats()

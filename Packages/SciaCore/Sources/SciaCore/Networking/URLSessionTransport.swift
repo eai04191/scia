@@ -89,7 +89,7 @@ public struct URLSessionTransport: HTTPTransport {
     }
 }
 
-/// 応答の頭を待つ呼び出しに渡し、本文を届いた分から列に流す。タスクごとに作る。
+/// レスポンスヘッダを待つ呼び出しに渡し、本文を届いた分から列に流す。タスクごとに作る。
 /// 列は読む側を待たずに溜まるため、受け取った量が`limit`を超えたら、その時点で止めて溜めるのをやめる。
 private final class ResponseReceiver: NSObject, URLSessionDataDelegate, Sendable {
     private enum Head {
@@ -113,7 +113,7 @@ private final class ResponseReceiver: NSObject, URLSessionDataDelegate, Sendable
         self.source = source
     }
 
-    /// 応答の頭が届くまで待つ。頭より先に失敗したら投げる。
+    /// レスポンスヘッダが届くまで待つ。ヘッダより先に失敗したら投げる。
     func response() async throws -> HTTPURLResponse {
         try await withCheckedThrowingContinuation { continuation in
             let result: Result<HTTPURLResponse, any Error>? = head.withLock { head in
@@ -244,7 +244,7 @@ private final class DownloadReceiver: NSObject, URLSessionDataDelegate, Sendable
         state = Mutex(State(file: file))
     }
 
-    /// 本文を書き終えるまで待ち、応答の頭を返す。途中で終わったら投げる。投げたときは、ファイルはもう閉じている。
+    /// 本文を書き終えるまで待ち、レスポンスヘッダを返す。途中で終わったら投げる。投げたときは、ファイルはもう閉じている。
     func response() async throws -> HTTPURLResponse {
         try await withCheckedThrowingContinuation { continuation in
             let result: Result<HTTPURLResponse, any Error>? = state.withLock { state in

@@ -28,7 +28,7 @@ enum EditHistoryCatalog {
                 revision("<p>写真</p>", sensitive: true, media: [blue, green]),
                 revision("<p>写真</p>", media: [green]),
             ]),
-            state("今の投稿をタイムラインで開いた（今の版だけ外れ、過去の版は閲覧注意でぼかす）", choice: .revealed, [
+            state("今の投稿をタイムラインで開いた（現在のバージョンのみ外れ、過去のバージョンは閲覧注意でぼかす）", choice: .revealed, [
                 revision("<p>写真を撮った</p>", sensitive: true, media: [blue]),
                 revision("<p>写真を撮った。もう1枚</p>", sensitive: true, media: [blue, green]),
             ]),
@@ -40,7 +40,7 @@ enum EditHistoryCatalog {
                 revision("<p>映画を観た</p>", sensitive: true, media: [blue, green]),
                 revision("<p>映画を観た。最後が良かった</p>", media: [blue]),
             ]),
-            state("フィルターに一致し、タイムラインで開いた（今の版だけ外れる）", choice: .revealed, filterTitles: ["ネタバレ"], [
+            state("フィルターに一致し、タイムラインで開いた（現在のバージョンのみ外れる）", choice: .revealed, filterTitles: ["ネタバレ"], [
                 revision("<p>映画を観た</p>", media: [blue]),
                 revision("<p>映画を観た。最後が良かった</p>", media: [blue, green]),
             ]),
@@ -135,7 +135,7 @@ enum EditHistoryCatalog {
         )
     }
 
-    /// 版ごとの日時は、古い版ほど前にする。
+    /// バージョンごとの日時は、古いバージョンほど前にする。
     private static func revision(
         _ content: String,
         spoiler: String = "",

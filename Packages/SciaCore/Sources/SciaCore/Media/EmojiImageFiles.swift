@@ -204,7 +204,7 @@ public actor EmojiImageFiles {
         logger.info("emoji images listed=\(urls.count, privacy: .public) removed=\(removed, privacy: .public) moved=\(moved, privacy: .public)")
     }
 
-    /// 今の版でないAのフォルダーを消す。
+    /// 現在のバージョンでないAのフォルダーを消す。
     private func removeOtherListedVersions() {
         let current = String(Self.listedVersion)
         let versions = (try? FileManager.default.contentsOfDirectory(at: listedVersionsDirectory, includingPropertiesForKeys: nil)) ?? []

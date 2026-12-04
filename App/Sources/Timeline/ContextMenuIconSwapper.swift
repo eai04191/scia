@@ -8,7 +8,7 @@ import UIKit
 /// UIKitには、表示中のメニューの項目のアイコンを替える手段がない。`updateVisibleMenu`でメニューを取り替えると、メニューのスクロール位置が先頭に戻り、
 /// 表示中の`UIAction`の`image`を書き換えても再描画されない。そこで、プレースホルダーのアイコンにそれだけの`UIImageAsset`を持たせ、
 /// メニューを描いている`UIImageView`のうち、そのアセットの画像を持つものの画像を直接替える。
-/// メニューの行はスクロールやサブメニューを開いたときに作り直されるため、開いている間は毎コマ探し直す。
+/// メニューの行はスクロールやサブメニューを開いたときに作り直されるため、開いている間は毎フレーム探し直す。
 ///
 /// UIKitが項目のアイコンを`UIImageView`で描き、渡した画像（か、それから作った同じアセットの画像）を持つという、公開されていない作りに頼っている。
 /// 作りが変わって見つからなくなっても、プレースホルダーのアイコンのまま残るだけで、メニューの操作は変わらない。
@@ -47,7 +47,7 @@ final class ContextMenuIconSwapper: NSObject {
         icons[ObjectIdentifier(asset)]?.icon = icon
     }
 
-    /// メニューが出始めたら、閉じ始めるまで毎コマ差し替える。
+    /// メニューが出始めたら、閉じ始めるまで毎フレーム差し替える。
     func menuWillAppear(in window: UIWindow?) {
         self.window = window
         displayLink?.invalidate()
@@ -71,7 +71,7 @@ final class ContextMenuIconSwapper: NSObject {
         guard let window, icons.values.contains(where: { $0.icon != nil }) else { return }
         let start = mediaTime()
         var visited = 0
-        // メニューはアプリの画面（タブとその中のタイムライン）の外に重ねて出すため、アプリの画面を包むビューはたどらず、毎コマの手間を減らす。
+        // メニューはアプリの画面（タブとその中のタイムライン）の外に重ねて出すため、アプリの画面を包むビューはたどらず、毎フレームのコストを減らす。
         let root = window.rootViewController?.view
         for subview in window.subviews where root.map({ !$0.isDescendant(of: subview) }) ?? true {
             swapIcons(in: subview, visited: &visited)
@@ -114,7 +114,7 @@ final class ContextMenuIconSwapper: NSObject {
         var hasArrived = false
     }
 
-    /// 毎コマたどる手間。メニューを閉じるときにログに残す。
+    /// 毎フレームたどるコスト。メニューを閉じるときにログに残す。
     private struct Stats {
         var frames = 0
         var totalSeconds: CFTimeInterval = 0

@@ -2,7 +2,7 @@ import Testing
 import UIKit
 
 /// テストで、画面に出ている見え方のままビューを画像に描く。テストの中で`drawHierarchy`を呼ぶのは、これだけにする。
-/// `drawHierarchy(afterScreenUpdates: true)`は、描く範囲によらず1回に20〜40ミリ秒かかる。毎コマ描くと1つのテストが数秒延びるので、1つの描き手で描ける回数を限り、超えたら落とす。
+/// `drawHierarchy(afterScreenUpdates: true)`は、描く範囲によらず1回に20〜40ミリ秒かかる。毎フレーム描くと1つのテストが数秒延びるので、1つの描き手で描ける回数を限り、超えたら落とす。
 /// 比べるコマだけを描く。描き手はテストごとに1つ作る。
 /// 外観の前後の画像（`AppearanceSheets`）のように、すべての項目を描くための、ふだんは走らせないテストだけが`limit`を外す。
 @MainActor

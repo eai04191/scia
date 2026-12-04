@@ -1473,7 +1473,7 @@ final class SessionController {
         if case .hashtag(let name) = feed {
             viewController.screenBarItems += hashtagBarItems(name: name, on: viewController)
         }
-        // 画面がプッシュされている間だけ生かす。コントローラーは画面を強く持つので互いに持ち合うが、外されたときと、ログアウトなどで止めるときに、`stop()`が持ち合いを解く。
+        // 画面がプッシュされている間だけ生かす。コントローラーは画面を強参照するため循環参照になるが、外されたときと、ログアウトなどで止めるときに、`stop()`が循環参照を解く。
         viewController.lifetimeOwner = controller
         viewController.onRemovedFromParent = { [weak controller] in controller?.stop() }
         controller.showStreamingState(streamingHub.state)
@@ -3580,7 +3580,7 @@ final class SessionController {
         controller.setShown(true)
     }
 
-    /// プッシュした画面とコントローラーの持ち合いを、画面を閉じないままログアウトやアカウントの切り替えでセッションを閉じたときにも解く。
+    /// プッシュした画面とコントローラーの循環参照を、画面を閉じないままログアウトやアカウントの切り替えでセッションを閉じたときにも解く。
     private func releaseOnClose(_ viewController: TimelineViewController) {
         tasks.onClose { [weak viewController] in viewController?.lifetimeOwner = nil }
     }

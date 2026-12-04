@@ -416,7 +416,7 @@ struct MediaImageStoreTests {
 
         whileInBackground {
             for url in urls {
-                #expect(store.cachedImage(for: url, maxPixelSize: 8) != nil, "裏に回ったときに画像を捨てました")
+                #expect(store.cachedImage(for: url, maxPixelSize: 8) != nil, "バックグラウンドに移行したときに画像を捨てました")
             }
         }
     }

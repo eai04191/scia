@@ -8,7 +8,7 @@ extension Rule {
     static func sessionTaskOutsideScope(owners: Set<String>) -> Rule {
         Rule(
             id: "session_task_outside_scope",
-            message: "セッションの持ち物で始める処理は、持ち主（TaskScope）のrunで始める。メインアクターへ戻るだけなら、アプリでは`Task(.withoutRequests) {`、SciaCoreでは`Task { @MainActor`と書く",
+            message: "セッションに所属するオブジェクトで始める処理は、所有者（TaskScope）のrunで始める。メインアクターへ戻るだけなら、アプリでは`Task(.withoutRequests) {`、SciaCoreでは`Task { @MainActor`と書く",
             appliesTo: { path in ["App/Sources/", "Packages/SciaCore/Sources/SciaCore/"].contains { path.hasPrefix($0) } },
             find: { tree in
                 tree.taskStarts

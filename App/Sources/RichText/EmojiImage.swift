@@ -4,7 +4,7 @@ import UIKit
 
 /// カスタム絵文字の画像。届いたら再描画する。
 struct EmojiImage: UIViewRepresentable {
-    /// 描くのに読む画像。動かすなら元の画像、動かさないなら動かない版。
+    /// 描くのに読む画像。動かすなら元の画像、動かさないなら静止画版。
     let url: URL
     /// アニメーションを求めるURL。nilなら動かさない。
     let animationURL: URL?

@@ -47,7 +47,7 @@ enum IOSWording {
         ("見られません", []),
     ]
 
-    /// 「足」で終わる、追加の意味でない語の頭
+    /// 「足」で終わる、追加の意味でない語の先頭
     private static let addPrefixes = ["打ち", "不", "補", "満"]
 
     static func containsAvoided(_ text: String) -> Bool {

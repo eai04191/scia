@@ -6,7 +6,7 @@ import UIKit
 /// プロフィール画面。ProfileStoreの状態を、ヘッダーと投稿のタイムラインへつなぐ。
 ///
 /// 画面はナビゲーションにプッシュされて閉じられるまで生きるため、画面の方がこのコントローラーを持つ。
-/// コントローラーから画面へは弱く持ち、互いに持ち合って残り続けないようにする。
+/// コントローラーから画面へは弱参照で持ち、循環参照で残り続けないようにする。
 @MainActor
 final class ProfileController {
     private(set) weak var viewController: TimelineViewController?

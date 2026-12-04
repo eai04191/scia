@@ -34,7 +34,7 @@ struct SpringToRestTests {
         }
 
         let steps = zip(positions.dropFirst(), positions).map { $0 - $1 }
-        // いちばん速いコマより後ろは、毎コマの動きが前のコマより大きくならずに減っていく。打ち切って飛ぶと、そのコマだけ大きく動く。
+        // いちばん速いフレームより後ろは、毎フレームの動きが前のフレームより大きくならずに減っていく。打ち切って飛ぶと、そのフレームだけ大きく動く。
         let fastest = try #require(steps.indices.max { abs(steps[$0]) < abs(steps[$1]) })
         for (index, step) in steps.enumerated().dropFirst(fastest + 1) {
             #expect(abs(step) <= abs(steps[index - 1]) + 0.005, "\(index)コマ目で\(step)pt動きました（前のコマは\(steps[index - 1])pt）")
