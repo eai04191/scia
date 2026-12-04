@@ -12,6 +12,7 @@ import (
 )
 
 const noChanges = "今回のアップデートでは、利用者向けの変更はありません。"
+const summaryLead = "以下は変更を確認したAIによる要約です:"
 const knownServers = "Packages/SciaCore/Sources/SciaCore/Auth/Resources/known-servers.txt"
 const excludeServers = ":(exclude,top,literal)" + knownServers
 
@@ -91,19 +92,20 @@ func render(raw []byte, url string, limit int) (string, error) {
 			lines = append(lines, line)
 		}
 	}
+	link := "GitHubで見る: " + url
 	if len(lines) == 0 {
-		return noChanges, nil
+		return link + "\n\n" + noChanges, nil
 	}
-	footer := "GitHubで見る: " + url
+	header := link + "\n\n" + summaryLead
 	for shown := len(lines); shown >= 0; shown-- {
-		var parts []string
+		parts := []string{header}
 		if shown > 0 {
 			parts = append(parts, strings.Join(lines[:shown], "\n"))
 		}
 		if rest := len(lines) - shown; rest > 0 {
 			parts = append(parts, fmt.Sprintf("ほか%d件はGitHubで確認できます。", rest))
 		}
-		result := strings.Join(append(parts, footer), "\n\n")
+		result := strings.Join(parts, "\n\n")
 		if len(utf16.Encode([]rune(result))) <= limit {
 			return result, nil
 		}

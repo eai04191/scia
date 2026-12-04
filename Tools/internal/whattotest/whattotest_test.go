@@ -11,9 +11,9 @@ import (
 
 func TestRender(t *testing.T) {
 	for _, tc := range []struct{ raw, want string }{
-		{`{"features":["メディアを表示できます。"],"fixes":["チップの位置を修正しました。"]}`, "新機能・改善\n・メディアを表示できます。\n\n不具合修正\n・チップの位置を修正しました。\n\nGitHubで見る: URL"},
-		{`{"features":[],"fixes":["修正"]}`, "不具合修正\n・修正\n\nGitHubで見る: URL"},
-		{`{"features":[],"fixes":[]}`, noChanges},
+		{`{"features":["メディアを表示できます。"],"fixes":["チップの位置を修正しました。"]}`, "GitHubで見る: URL\n\n以下は変更を確認したAIによる要約です:\n\n新機能・改善\n・メディアを表示できます。\n\n不具合修正\n・チップの位置を修正しました。"},
+		{`{"features":[],"fixes":["修正"]}`, "GitHubで見る: URL\n\n以下は変更を確認したAIによる要約です:\n\n不具合修正\n・修正"},
+		{`{"features":[],"fixes":[]}`, "GitHubで見る: URL\n\n" + noChanges},
 	} {
 		got, err := render([]byte(tc.raw), "URL", 4000)
 		if err != nil || got != tc.want {
@@ -30,11 +30,11 @@ func TestRender(t *testing.T) {
 func TestLengthLimitKeepsWholeItemsAndCountsEmoji(t *testing.T) {
 	raw := []byte(`{"features":["😀😀"],"fixes":["` + strings.Repeat("😀", 1990) + `"]}`)
 	got, err := render(raw, "URL", 4000)
-	if err != nil || got != "新機能・改善\n・😀😀\n\nほか1件はGitHubで確認できます。\n\nGitHubで見る: URL" || len(utf16.Encode([]rune(got))) > 4000 {
+	if err != nil || got != "GitHubで見る: URL\n\n以下は変更を確認したAIによる要約です:\n\n新機能・改善\n・😀😀\n\nほか1件はGitHubで確認できます。" || len(utf16.Encode([]rune(got))) > 4000 {
 		t.Fatalf("got %q, %v", got, err)
 	}
 	if _, err := render(raw, strings.Repeat("a", 4000), 4000); err == nil {
-		t.Fatal("accepted an oversized footer")
+		t.Fatal("accepted an oversized header")
 	}
 }
 
