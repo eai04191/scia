@@ -28,7 +28,7 @@ public struct EmojiPaletteSection: Equatable, Sendable, Identifiable {
         case standard(String)
         /// 検索の結果。パレットで検索している間だけ、ほかのグループの代わりに出す。
         case searchResults
-        /// カスタム絵文字のリストを読んでいる間か、読めなかったとき、カスタム絵文字のグループの場所に置く状態の段。絵文字は持たない。
+        /// カスタム絵文字のリストを読み込んでいる間や、読み込めなかったときに、カスタム絵文字のグループの場所に置く状態のセクション。絵文字は持たない。
         case customEmojiStatus
 
         /// グループの見出し。
@@ -39,7 +39,7 @@ public struct EmojiPaletteSection: Equatable, Sendable, Identifiable {
             case .uncategorized: "カスタム"
             case .category(let name): name
             case .standard(let name): name
-            case .searchResults: "検索の結果"
+            case .searchResults: "検索結果"
             case .customEmojiStatus: "カスタム"
             }
         }
@@ -76,8 +76,8 @@ public enum EmojiPalette {
         for emoji in visible where byKey[emoji.shortcode] == nil {
             byKey[emoji.shortcode] = .custom(emoji)
         }
-        // リストは既定の肌の色で並べているので、ほかの色の絵文字（個人セットの絵文字、ほかの色で使った最近のもの）は、肌の色の並びから引く。
-        // 引いたものは、文字はそのままで、肌の色を変えられることを持つ。引く表を作るのは、リストにない絵文字があるときだけにする。
+        // リストは既定の肌の色で並べているので、ほかの色の絵文字（個人セットの絵文字や、ほかの色で使った最近の絵文字）は、肌の色バリエーションから引く。
+        // 引いたものは、文字はそのままで、肌の色を変えられる情報を持つ。検索用の辞書を作るのは、リストにない絵文字があるときだけにする。
         var toned: [String: PaletteEmoji]?
         func tonedForm(_ key: String) -> PaletteEmoji? {
             if toned == nil {
@@ -133,7 +133,7 @@ public enum EmojiPalette {
         return sections
     }
 
-    /// 検索の結果。個人セットのうち検索の語（ショートコード、別名、読みなど）に検索語を含むものを先に、カスタム絵文字のショートコードとエイリアスの一致、Unicodeの絵文字の名前と言葉の一致の順に並べる。
+    /// 検索結果。個人セットのうち検索用の語（ショートコード、別名、読みなど）に検索語を含むものを先に、カスタム絵文字のショートコードとエイリアスの一致、Unicodeの絵文字の名前とキーワードの一致の順に並べる。
     /// 検索欄は日本語の入力のまま打つので、全角の英数字は半角にそろえてからショートコードと比べる。
     public static func searchResults(matching query: String, emojis: [ServerEmoji], personal: PersonalEmojiSet? = nil, standardGroups: [StandardEmojiGroup], limit: Int) -> [PaletteEmoji] {
         let normalized = query.precomposedStringWithCompatibilityMapping
@@ -154,10 +154,10 @@ public enum EmojiPalette {
     }
 }
 
-/// パレットのマスに絵文字を並べる。横長のカスタム絵文字は、高さをあまり縮めずに描けるだけのマスを横に使う。
-/// 絵を描く枠の余白はマスの高さから決めるので、マスの数は縦横比だけで決まり、マスの大きさによらない。
+/// パレットのグリッドに絵文字を並べる。横長のカスタム絵文字は、高さをあまり縮小せずに描画できるだけのマスを横に使う。
+/// 描画領域の余白はマスの高さから決めるので、マスの数は縦横比だけで決まり、マスの大きさによらない。
 public enum EmojiPaletteGrid {
-    /// 絵を描く枠の上下左右の余白の、マスの高さに対する割合。
+    /// 描画領域の上下左右の余白の、マスの高さに対する割合。
     public static let imageInsetFraction = 0.15
 
     /// 絵文字1つを置く場所。`span`は横に使うマスの数。
@@ -173,15 +173,15 @@ public enum EmojiPaletteGrid {
         }
     }
 
-    /// 縦横比（幅/高さ）の絵を、枠の高さの`minimumHeightFraction`以上で描ける一番少ないマスの数。
-    /// `maxSpan`マスでも足りなければ`maxSpan`マスにし、縮めて描く。縦横比が分からないか、1マスで足りるなら1マス。
+    /// 縦横比（幅/高さ）の画像を、描画領域の高さの`minimumHeightFraction`以上で描画できる最小のマス数。
+    /// `maxSpan`マスでも足りなければ`maxSpan`マスにし、縮小して描画する。縦横比が分からないか、1マスで足りるなら1マス。
     public static func span(aspectRatio: Double?, maxSpan: Int, minimumHeightFraction: Double) -> Int {
         let limit = max(maxSpan, 1)
         guard let aspectRatio, aspectRatio.isFinite, aspectRatio > 0 else { return 1 }
         return (1...limit).first { frameAspectRatio(span: $0) / aspectRatio >= minimumHeightFraction } ?? limit
     }
 
-    /// `span`マスの、絵を描く枠の縦横比。
+    /// `span`マス分の描画領域の縦横比。
     static func frameAspectRatio(span: Int) -> Double {
         (Double(span) - imageInsetFraction * 2) / (1 - imageInsetFraction * 2)
     }
@@ -206,7 +206,7 @@ public enum EmojiPaletteGrid {
 
 /// 最近使った絵文字を、サーバーごとに新しい順で保存する。カスタム絵文字はショートコード、Unicodeの絵文字は絵文字そのもので保存する（`PaletteEmoji.recentKey`）。
 /// パレットと補完のどちらで入れても保存する。ショートコードはサーバーごとに違う絵文字を指すので、サーバーをまたいで混ぜない。
-/// 同じサーバーを複数のウィンドウで開くと、ウィンドウごとに作られるので、手元に持たずに毎回UserDefaultsを読み書きする。
+/// 同じサーバーを複数のウィンドウで開くと、ウィンドウごとに作られるので、メモリ上に保持せず毎回UserDefaultsを読み書きする。
 /// 持っていると、片方のウィンドウで選んだものを、もう片方が古い並びで上書きして消すため。
 @MainActor
 public final class RecentEmojis: UserDefaultsWriter {

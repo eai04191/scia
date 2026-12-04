@@ -47,7 +47,7 @@ public struct FilterResult: Codable, Hashable, Sendable {
         case thread
         /// プロフィール。
         case account
-        /// このアプリが知らない場所。
+        /// このアプリにとって未知の適用場所。
         case other(String)
 
         public init(rawValue: String) {
@@ -90,7 +90,7 @@ public struct FilterResult: Codable, Hashable, Sendable {
         case hide
         /// 添付ファイルを、フィルターの名前を示してぼかす。Mastodon 4.4から。
         case blur
-        /// このアプリが知らない扱い。ドキュメントは`warn`と同じに扱うよう求めている。
+        /// このアプリにとって未知のアクション。ドキュメントでは`warn`と同様に扱うよう求めている。
         case other(String)
 
         public init(rawValue: String) {
@@ -153,7 +153,7 @@ extension FilterResult.Action {
         case .warn: "フィルターの名前を出して折りたたみます。"
         case .hide: "タイムラインに表示しません。"
         case .blur: "本文はそのまま表示し、メディアをぼかします。"
-        case .other: "このアプリでは、警告と同じに扱います。"
+        case .other: "このアプリでは、警告と同じように扱います。"
         }
     }
 }

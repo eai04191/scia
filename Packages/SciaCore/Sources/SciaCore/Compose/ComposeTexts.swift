@@ -23,7 +23,7 @@ extension ComposeModel {
             return ComposeContextChip(title: title, symbolName: "pencil", hint: "予約投稿を表示します。", clearLabel: "再投稿をやめる")
         }
         if let title = editChipTitle {
-            return ComposeContextChip(title: title, symbolName: "pencil", hint: "タイムラインの編集している投稿を表示します。", clearLabel: "編集をやめる")
+            return ComposeContextChip(title: title, symbolName: "pencil", hint: "タイムライン上の編集中の投稿を表示します。", clearLabel: "編集をやめる")
         }
         if let quoteTarget {
             let acct = "@\(quoteTarget.displayed.account.acct)"
@@ -63,12 +63,12 @@ extension ComposeAttachmentStatus {
         }
     }
 
-    /// 進み具合を割合で出す状態か。
+    /// 進捗を割合で出す状態か。
     public var showsProgress: Bool {
         self == .exporting || self == .uploading
     }
 
-    /// 添付の読み上げの値。送っている間は、進み具合の割合を続ける。
+    /// 添付の読み上げの値。送信中は、進捗の割合を続ける。
     public func accessibilityValue(progress: Double?) -> String? {
         guard let title else { return nil }
         guard showsProgress, let percent = progress.flatMap(Notice.percentText(of:)) else { return title }
@@ -117,7 +117,7 @@ public enum ComposeTexts {
 
     /// 書いていないときの1行の読み上げのラベル。
     public static let composerLabel = "投稿欄"
-    /// 本文の入力欄の案内。
+    /// 本文の入力欄のプレースホルダー。
     public static let textPlaceholder = "いまどうしてる？"
     public static let textLabel = "本文"
     public static let send = "投稿"
@@ -137,8 +137,8 @@ public enum ComposeTexts {
 
     /// 書いているほかのアカウントの行を消して、今のアカウントに戻すボタン。
     public static let switchToCurrentAccount = "今のアカウントで投稿する"
-    /// 編集や再投稿の間に、投稿するアカウントのメニューに添える、替えられない理由。
-    public static let accountLocked = "編集や再投稿の間は替えられません"
+    /// 編集や再投稿中に、投稿するアカウントのメニューに添える、変更できない理由。
+    public static let accountLocked = "編集や再投稿中は変更できません"
 
     /// 書いているほかのアカウントの行。
     public static func writingAs(username: String) -> String {
@@ -158,7 +158,7 @@ public enum ComposeTexts {
     /// 閲覧注意にしているときの、注意書きのボタンの読み上げの値。
     public static let spoilerSensitiveValue = "添付も閲覧注意"
 
-    /// 注意書きの欄の案内。添付があると、空の注意書きでも閲覧注意になるので、空のまま出している意味が分かるよう、案内を変える。
+    /// 注意書きの欄のプレースホルダー。添付があると、空の注意書きでも閲覧注意になるので、空のまま出している意味が分かるよう、プレースホルダーを変える。
     public static func spoilerPlaceholder(hasAttachments: Bool) -> String {
         hasAttachments ? "注意書き（空なら閲覧注意だけ）" : ComposeToolItem.spoiler.title
     }
@@ -193,7 +193,7 @@ public enum ComposeTexts {
         return PostTexts.EmphasizedText(text: text, emphasis: start..<text.index(start, offsetBy: date.count))
     }
 
-    /// 送れなかったときのアラートの題。
+    /// 送れなかったときのアラートのタイトル。
     public static func postFailedTitle(isScheduled: Bool) -> String {
         isScheduled ? "予約できませんでした" : "投稿できませんでした"
     }
@@ -226,7 +226,7 @@ public enum ComposeTexts {
         return parts.joined(separator: "、")
     }
 
-    /// 添付の帯のサムネイルの操作と読み上げ。
+    /// 添付バーのサムネイルの操作と読み上げ。
     public enum Attachment {
         public static let moveToFirst = "先頭へ移動"
         public static let moveBackward = "前へ移動"
@@ -253,7 +253,7 @@ public enum ComposeTexts {
         /// 選択肢を1つも書いていないときの、折りたたんだ1行の読み上げの値。
         public static let noOptionsValue = "まだ書いていません"
 
-        /// 選択肢の欄の案内。`index`は0から数える。3つ目からは、書くと次の欄が増えることが分かるよう、足す欄として案内する。
+        /// 選択肢の欄のプレースホルダー。`index`は0から数える。3つ目からは、書くと次の欄が増えることが分かるよう、追加の欄として示す。
         public static func optionPlaceholder(index: Int) -> String {
             index < 2 ? optionLabel(index: index) : "選択肢を追加"
         }
@@ -268,7 +268,7 @@ public enum ComposeTexts {
         public static let resultsLabel = "結果"
         public static let remove = "投票を外す"
 
-        /// 選び方のボタンの文言。`short`なら、設定の行の幅に合わせて縮めた文言にする。
+        /// 選び方のボタンの文言。`short`なら、設定の行の幅に合わせて短縮した文言にする。
         public static func multipleTitle(_ multiple: Bool, short: Bool = false) -> String {
             switch (multiple, short) {
             case (false, false): "1つ選ぶ"
@@ -278,7 +278,7 @@ public enum ComposeTexts {
             }
         }
 
-        /// 結果を見せるかのボタンの文言。`short`なら、設定の行の幅に合わせて縮めた文言にする。
+        /// 結果を表示するかのボタンの文言。`short`なら、設定の行の幅に合わせて短縮した文言にする。
         public static func hidesTotalsTitle(_ hidesTotals: Bool, short: Bool = false) -> String {
             switch (hidesTotals, short) {
             case (false, false): "結果を表示"

@@ -99,7 +99,7 @@ public enum SessionTexts {
         public static let loadProfile = "プロフィールを読み込めませんでした"
         public static let notificationPolicy = "通知のフィルタリングを変更できませんでした"
         public static let openStatus = "投稿を開けませんでした"
-        public static let switchWritingAccount = "投稿するアカウントを替えられませんでした"
+        public static let switchWritingAccount = "投稿するアカウントを切り替えられませんでした"
         /// 書いていたアカウントからログアウトして投稿欄を今のアカウントに戻したときか、入れた下書きの返信先か引用元を読み込んだときに、返信先か引用元を付けられなかった。
         public static func droppedTarget(isReply: Bool) -> String {
             isReply ? "返信先を外しました" : "引用元を外しました"

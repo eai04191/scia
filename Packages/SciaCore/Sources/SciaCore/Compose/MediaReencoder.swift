@@ -2,7 +2,7 @@ public import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-/// 送るために作り直したメディアのファイル。
+/// 送信するために再エンコードしたメディアファイル。
 public struct PreparedMedia: Sendable, Equatable {
     public let url: URL
     public let mimeType: String
@@ -18,7 +18,7 @@ public struct PreparedMedia: Sendable, Equatable {
     }
 }
 
-/// サーバーの上限のために縮めたときの、前と後。
+/// サーバーの上限に合わせて縮小したときの変換前後の値。
 public struct MediaReduction: Sendable, Equatable {
     public let fromSize: PixelSize
     public let toSize: PixelSize
@@ -33,11 +33,11 @@ public struct MediaReduction: Sendable, Equatable {
     }
 }
 
-/// 作り直せなかった。
+/// メディアの再エンコードに失敗したエラー。
 public enum MediaReencodingError: Error, Equatable, LocalizedError {
     /// 画像を読めなかった、または書き出せなかった。
     case imageFailed
-    /// 縮めても、サーバーの容量の上限に収まらなかった。
+    /// 縮小しても、サーバーの容量の上限に収まらなかった。
     case cannotFitSizeLimit
     /// 解像度を下げても見られる画質にならないほど長く、サーバーの上限に収められない。
     case videoTooLong
@@ -48,11 +48,11 @@ public enum MediaReencodingError: Error, Equatable, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .imageFailed: "画像を作り直せませんでした。"
-        case .cannotFitSizeLimit: "サーバーの上限に収まるよう縮められませんでした。"
+        case .imageFailed: "画像を変換できませんでした。"
+        case .cannotFitSizeLimit: "サーバーの上限に収まるよう縮小できませんでした。"
         case .videoTooLong: "動画が長すぎてサーバーの上限に収められません。"
         case .videoFailed: "動画を書き出せませんでした。"
-        case .noSupportedFormat: "サーバーが受け付ける形式に画像を作り直せませんでした。"
+        case .noSupportedFormat: "サーバーが受け付ける形式に画像を変換できませんでした。"
         }
     }
 }
@@ -78,12 +78,12 @@ public enum ImageReencoder {
         return properties[kCGImagePropertyHasAlpha] as? Bool == true
     }
 
-    /// 計画どおりの大きさと形式で作り直す。容量の上限を超えたら、収まるまで解像度を下げて作り直す。
+    /// 計画どおりの大きさと形式で再エンコードする。容量の上限を超えたら、収まるまで解像度を下げて再エンコードする。
     ///
     /// 向きは画素に反映し、位置情報などのメタデータは書き出さない。色空間（Display P3など）は画像の色空間として残る。
     /// - Parameters:
-    ///   - crop: 切り抜く範囲。回して切り抜いてから、計画の大きさに縮める。
-    ///   - originalSize: 元の大きさ。切り抜くなら、切り抜いたあとの大きさ。設定どおりに縮めたかを比べるのに使う。
+    ///   - crop: 切り抜く範囲。回転して切り抜いてから、計画の大きさに縮小する。
+    ///   - originalSize: 元の大きさ。切り抜く場合は、切り抜いたあとの大きさ。設定どおりに縮小したかを比較するのに使う。
     ///   - quality: JPEGとHEICの品質。PNGでは使わない。
     ///   - destination: 書き出す先のファイル。拡張子は形式に合わせて付け替える。
     @concurrent
@@ -107,9 +107,9 @@ public enum ImageReencoder {
             let written = try await write(url, crop: crop, size: size, type: type, quality: plan.mimeType == "image/png" ? nil : quality, to: output)
             let byteCount = byteCount(of: output)
             if sizeLimit.map({ byteCount <= $0 }) ?? true {
-                // 設定で選んだ大きさのとおりに縮めただけなら、使う人が選んだ変化なので縮めたことを表示しない。
+                // 設定で選んだ大きさのとおりに縮小しただけなら、使う人が選んだ変化なので縮小したことを表示しない。
                 let matchesSetting = plan.sizeBySetting != originalSize && size == plan.sizeBySetting
-                // 処理できない形式を、大きさを変えずに作り直しただけなら、縮めていないので表示しない。
+                // 処理できない形式を、大きさを変えずに再エンコードしただけなら、縮小していないので表示しない。
                 let convertsFormatOnly = size == originalSize && !plan.exceedsSizeLimit
                 let reduction = matchesSetting || convertsFormatOnly ? nil : MediaReduction(fromSize: originalSize, toSize: written, fromByteCount: originalByteCount, toByteCount: byteCount)
                 return PreparedMedia(url: output, mimeType: plan.mimeType, size: written, reduction: reduction)
@@ -131,12 +131,12 @@ public enum ImageReencoder {
     /// これより小さくしないと容量の上限に収まらないなら、収められないとする。
     static let minimumLongSide = 256
 
-    /// ファイルの容量。同じファイルに書き直すので、URLがキャッシュしている値（`resourceValues`）を使わず、毎回読む。
+    /// ファイルの容量。同じファイルに上書きするので、URLがキャッシュしている値（`resourceValues`）を使わず、毎回読む。
     public static func byteCount(of url: URL) -> Int {
         (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
     }
 
-    /// - Returns: 書き出した大きさ。縮めるときの丸めで、`size`と1画素ずれることがある。
+    /// - Returns: 書き出した大きさ。縮小時の丸めで、`size`と1画素ずれることがある。
     /// 展開は`ImageDecoder.run`の専用のキューで行う。
     private static func write(_ input: URL, crop: ImageCrop?, size: PixelSize, type: UTType, quality: Double?, to url: URL) async throws -> PixelSize {
         try await ImageDecoder.run {
@@ -148,8 +148,8 @@ public enum ImageReencoder {
     }
 
     private static func write(_ source: CGImageSource, crop: ImageCrop?, size: PixelSize, type: UTType, quality: Double?, to url: URL) throws -> PixelSize {
-        // 縮めた画像を作る関数で、向きを画素に反映して読む。メタデータは付いてこない。
-        // 切り抜くときは、元の大きさで読んでから切り抜いて縮める。
+        // 縮小した画像を作る関数で、向きを画素に反映して読む。メタデータは付いてこない。
+        // 切り抜くときは、元の大きさで読んでから切り抜いて縮小する。
         let readLongSide = try crop == nil ? size.longSide : longSide(of: source)
         guard let read = ImageDecoder.thumbnail(of: source, maxPixelSize: readLongSide, dynamicRange: .standard) else { throw MediaReencodingError.imageFailed }
         let image = try crop.map { try cropped(read, crop: $0, size: size) } ?? read
@@ -169,7 +169,7 @@ public enum ImageReencoder {
         return max(width, height)
     }
 
-    /// 向きを反映した画像を、切り抜いて回し、`size`に縮めて描く。
+    /// 向きを反映した画像を切り抜いて回転し、`size`に縮小して描く。
     /// 色空間は元のものを使う。RGBでない色空間（グレースケールなど）は、同じ描き方で描けないためsRGBに描く。
     private static func cropped(_ image: CGImage, crop: ImageCrop, size: PixelSize) throws -> CGImage {
         let full = PixelSize(width: image.width, height: image.height)

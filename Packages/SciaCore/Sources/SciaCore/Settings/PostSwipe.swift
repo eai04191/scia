@@ -8,7 +8,7 @@ public enum PostSwipeItem: Hashable, Sendable, MenuItemKind, MenuItemPresentable
     /// 投稿の下にアクションバーを開閉する。
     case actionBar
 
-    /// 保存する形。「メニューを開く」は`menu`、「アクションバーを開く」は`actionBar`、投稿のメニューの項目は、その項目の`rawValue`をそのまま使う。項目の`rawValue`に`menu`と`actionBar`はない。
+    /// 保存形式。「メニューを開く」は`menu`、「アクションバーを開く」は`actionBar`、投稿メニューの項目はその`rawValue`をそのまま使う。項目の`rawValue`に`menu`と`actionBar`はない。
     public var rawValue: String {
         switch self {
         case .status(let item): item.rawValue
@@ -32,7 +32,7 @@ public enum PostSwipeItem: Hashable, Sendable, MenuItemKind, MenuItemPresentable
     private static let menuRawValue = "menu"
     private static let actionBarRawValue = "actionBar"
 
-    /// 「カスタマイズ」は投稿のメニューの並びの画面を開く項目で、メニューの中でだけ意味があるので、並べられない。
+    /// 「カスタマイズ」は投稿メニューの並び替え画面を開く項目で、メニューの中でだけ意味があるので、並べられない。
     private static func isPlaceable(_ item: StatusMenuItem) -> Bool {
         item != .customize
     }
@@ -41,7 +41,7 @@ public enum PostSwipeItem: Hashable, Sendable, MenuItemKind, MenuItemPresentable
         [.menu, .actionBar] + StatusMenuItem.allCases.filter(isPlaceable).map(Self.status)
     }
 
-    /// 既定では何も出さない。「メニューを開く」「アクションバーを開く」のあとに、投稿のメニューの既定の並びの順に並べる。
+    /// 既定では何も出さない。「メニューを開く」「アクションバーを開く」のあとに、投稿メニューの既定順に並べる。
     public static let defaultLayout: MenuLayout<PostSwipeItem> = {
         let items = StatusMenuItem.defaultLayout.elements.compactMap { element -> PostSwipeItem? in
             guard case .item(let item, _) = element, isPlaceable(item) else { return nil }
@@ -81,7 +81,7 @@ public enum PostSwipeItem: Hashable, Sendable, MenuItemKind, MenuItemPresentable
     }
 
     public static var mainSectionTitle: String { "ボタン" }
-    public static var mainSectionNote: String? { "オンにした項目を、上から順に画面の端の側から並べます。" }
+    public static var mainSectionNote: String? { "オンにした項目を、上から順に画面の端から並べます。" }
     /// スワイプの並びには、区切り線と「その他」の境目を置かない。
     public static var supportsSeparators: Bool { false }
     public static var supportsRowSeparators: Bool { false }
@@ -120,7 +120,7 @@ public enum PostSwipeLabel {
 }
 
 extension MenuLayout where Item == PostSwipeItem {
-    /// スワイプで出すボタン。画面の端の側から並べる順。
+    /// スワイプで表示するボタン。画面の端から並べる順。
     public var swipeItems: [PostSwipeItem] {
         (groups.main + groups.more).flatMap(\.items)
     }

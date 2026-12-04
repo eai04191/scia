@@ -29,7 +29,7 @@ enum AppInfo {
             name: "FediDB",
             license: "CC BY 4.0",
             copyright: "FediDB",
-            usage: "ログイン画面で表示するサーバーの候補。FediDBのサーバーのデータセットからMastodonとその派生のサーバーを選び、月間のアクティブユーザーが多い順に並べて使っています。",
+            usage: "ログイン画面で表示するサーバーの候補。FediDBのサーバーデータセットからMastodonとその派生サーバーを抽出し、月間アクティブユーザー数が多い順に並べて使用しています。",
             source: URL(string: "https://fedidb.com/datasets"),
             licenseURL: URL(string: "https://creativecommons.org/licenses/by/4.0/")
         ),
@@ -37,7 +37,7 @@ enum AppInfo {
             name: "gemoji",
             license: "MIT",
             copyright: "Copyright (c) 2019 GitHub, Inc.",
-            usage: "投稿欄の補完でUnicodeの絵文字を“:+1”や“:thumbsup”のように打って探すための短縮名。",
+            usage: "投稿欄の入力補完でUnicode絵文字を“:+1”や“:thumbsup”のように入力して検索するためのショートコード。",
             source: URL(string: "https://github.com/github/gemoji"),
             licenseURL: URL(string: "https://github.com/github/gemoji/blob/master/LICENSE")
         ),
@@ -45,7 +45,7 @@ enum AppInfo {
             name: "Twemoji",
             license: "CC BY 4.0",
             copyright: "Copyright Twitter, Inc and other contributors",
-            usage: "設定で“Twemoji”を選んだときの絵文字の絵。SVGをカラーフォント（TrueType、COLR形式）に変換して使っています。",
+            usage: "設定で“Twemoji”を選んだときに表示する絵文字の画像。SVGをカラーフォント（TrueType、COLR形式）に変換して使用しています。",
             source: URL(string: "https://github.com/jdecked/twemoji"),
             licenseURL: URL(string: "https://creativecommons.org/licenses/by/4.0/")
         ),
@@ -53,7 +53,7 @@ enum AppInfo {
             name: "Unicode CLDR",
             license: "Unicode License v3",
             copyright: "Copyright © 2015-2024 Unicode, Inc.",
-            usage: "投稿欄の絵文字の検索に使う日本語と英語の名前と言葉（CLDRの絵文字の注釈）。",
+            usage: "投稿欄の絵文字検索に使う日本語・英語の名称とキーワード（CLDRの絵文字アノテーション）。",
             source: URL(string: "https://github.com/unicode-org/cldr-json"),
             licenseURL: URL(string: "https://github.com/unicode-org/cldr-json/blob/48.2.3/LICENSE")
         ),
@@ -61,7 +61,7 @@ enum AppInfo {
             name: "Unicode Emoji",
             license: "Unicode License v3",
             copyright: "Copyright © 1991-2026 Unicode, Inc.",
-            usage: "投稿欄の絵文字ピッカーに並べるUnicodeの絵文字のリストとグループ（emoji-test.txt）。",
+            usage: "投稿欄の絵文字ピッカーに並べるUnicode絵文字のリストとカテゴリ（emoji-test.txt）。",
             source: URL(string: "https://www.unicode.org/emoji/"),
             licenseURL: URL(string: "https://www.unicode.org/license.txt")
         ),

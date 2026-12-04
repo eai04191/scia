@@ -44,12 +44,12 @@ struct PhotoLibrarySaverTests {
 
     /// システムの説明文をそのまま出さず、種類ごとの文言にする。調べるときのために、種類の番号を補足に添える。
     @Test func failureIsPresentedByKind() {
-        #expect(PhotoLibrarySaver.failurePresentation(of: PhotoLibrarySaver.UnsupportedFile()) == ErrorPresentation(message: "写真に入らない形式のファイルです。", code: nil))
+        #expect(PhotoLibrarySaver.failurePresentation(of: PhotoLibrarySaver.UnsupportedFile()) == ErrorPresentation(message: "写真に追加できない形式のファイルです。", code: nil))
         #expect(PhotoLibrarySaver.failurePresentation(of: PHPhotosError(.notEnoughSpace)) == ErrorPresentation(
             message: "ストレージの空き容量が足りません。",
             code: "PHPhotosError \(PHPhotosError.Code.notEnoughSpace.rawValue)"
         ))
-        #expect(PhotoLibrarySaver.failurePresentation(of: PHPhotosError(.invalidResource)).message == "写真に入らない形式のファイルです。")
+        #expect(PhotoLibrarySaver.failurePresentation(of: PHPhotosError(.invalidResource)).message == "写真に追加できない形式のファイルです。")
         #expect(PhotoLibrarySaver.failurePresentation(of: CocoaError(.fileReadNoSuchFile)) == ErrorPresentation(
             message: "写真に追加できませんでした。",
             code: "NSCocoaErrorDomain \(CocoaError.Code.fileReadNoSuchFile.rawValue)"

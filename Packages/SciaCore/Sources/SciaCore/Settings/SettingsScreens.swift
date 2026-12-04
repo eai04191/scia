@@ -145,7 +145,7 @@ extension SettingsItem {
 }
 
 extension SettingsPage {
-    /// 設定のトップの画面の題。
+    /// 設定のトップ画面のタイトル。
     public static let rootTitle = "設定"
 
     /// 設定のトップの画面。最初のセクションは、選んでいるアカウントのための設定で、見出しにそのアカウントのハンドルを出す。
@@ -159,8 +159,7 @@ extension SettingsPage {
         ]
     }
 
-    /// 画面の題。
-    /// この画面のコンポーネントが読む外観の項目。持ち主に従う項目の行を出す（docs/appearance.mdの「設定の画面の作り方」）。
+    /// この画面のコンポーネントが読む外観の項目。所有者に従う項目の行を出す（docs/appearance.mdの「設定の画面の作り方」）。
     @MainActor
     public var appearanceReads: (any AppearanceReads.Type)? {
         switch self {
@@ -169,6 +168,7 @@ extension SettingsPage {
         }
     }
 
+    /// 画面のタイトル。
     /// - Parameter isRightToLeft: 右から左へ書く言語で描いている。スワイプの向きの名前を入れ替える。
     public func title(isRightToLeft: Bool = false) -> String {
         switch self {
@@ -228,7 +228,7 @@ extension SettingsPage {
         }
     }
 
-    /// 親の画面の行に出す名前。親の画面で何の設定か分かるものは、題より短く書く。
+    /// 親の画面の行に出す名前。親の画面で何の設定か分かるものは、画面のタイトルより短く書く。
     public func rowTitle(isRightToLeft: Bool = false) -> String {
         switch self {
         case .statusMenu, .userMenu, .linkMenu, .externalPostMenu, .hashtagMenu, .mediaMenu, .reactionMenu: "メニュー"
@@ -253,7 +253,7 @@ extension SettingsPage {
     /// 外観の選択肢と数値を並べる画面（`appearance`、`notificationAppearance`）は`AppearanceGroup`と`AppearanceChoices`に、
     /// 対象の操作の画面は`ObjectActionsScreen`に、項目を並べ替える画面は`MenuLayout`に、ストレージは`StorageBreakdown`と`StorageRemoveTarget`にある。
     ///
-    /// UIが出せない行（OSの版で使えない自動翻訳など）は、UIが除く。除いて空になったセクションは出さない。
+    /// UIが出せない行（OSのバージョンで使えない自動翻訳など）は、UIが除く。除いて空になったセクションは出さない。
     public var sections: [SettingsSection]? {
         switch self {
         case .display:
@@ -276,7 +276,7 @@ extension SettingsPage {
         case .compose:
             [
                 SettingsSection(rows: [.item(.composeBarIdle), .page(.composeTools)]),
-                SettingsSection(header: "送る前に縮める", rows: [.item(.imageUploadSize), .item(.videoUploadSize)]),
+                SettingsSection(header: "送信前に縮小", rows: [.item(.imageUploadSize), .item(.videoUploadSize)]),
             ]
         case .media:
             [

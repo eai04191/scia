@@ -1,4 +1,4 @@
-/// 自分のプロフィールの編集の画面と、アバターやヘッダー画像の切り抜きの画面に出す文言。
+/// 自分のプロフィール編集画面と、アバターやヘッダー画像の切り抜き画面に出す文言。
 /// 変更を保存せずに閉じるときの確認は`ProfileTexts.Discard`にある。
 public enum ProfileEditTexts {
     public static let title = "プロフィールを編集"
@@ -11,7 +11,7 @@ public enum ProfileEditTexts {
     /// 補足情報、注目のハッシュタグ、紹介しているユーザーの行を消すボタン。
     public static let delete = "削除"
 
-    /// 区切りの見出し。
+    /// セクションの見出し。
     public enum Section {
         public static let displayName = "表示名"
         public static let note = "自己紹介"
@@ -32,10 +32,10 @@ public enum ProfileEditTexts {
         public static let nameAccessibilityLabel = "補足情報のラベル"
         public static let valuePlaceholder = "内容"
         public static let valueAccessibilityLabel = "補足情報の内容"
-        /// 内容を書いて、ラベルを書いていない行があるときに、区切りの下に出す文言。
+        /// 内容を入力してラベルを入力していない行があるときに、セクションの下に出す文言。
         public static let nameMissing = "内容を書いた行にはラベルも書いてください"
 
-        /// ラベルか内容が長すぎる行があるときに、区切りの下に出す文言。
+        /// ラベルか内容が長すぎる行があるときに、セクションの下に出す文言。
         public static func tooLong(limit: Int) -> String {
             "ラベルと内容は\(limit)文字までです"
         }
@@ -49,7 +49,7 @@ public enum ProfileEditTexts {
         public static let endorsementAccessibilityLabel = "紹介するユーザーを追加"
     }
 
-    /// 注目のハッシュタグと紹介しているユーザーの区切りを、読んでいる間と読めなかったときの行。
+    /// 注目のハッシュタグと紹介しているユーザーのセクションを、読み込み中と読み込み失敗時に表示する行。
     public enum SectionLoad {
         public static let loading = "読み込み中"
         /// 読めなかった行の名前。選択すると再読み込みする。
@@ -79,9 +79,9 @@ public enum ProfileEditTexts {
     /// 選んだ写真を読めなかったときの文言。
     public static let imageLoadFailure = "画像を読み込めませんでした"
     /// 選んだ写真を読めなかったときの理由。
-    public static let imageUnreadable = "選んだ画像を読めませんでした。別の画像を選んでください。"
+    public static let imageUnreadable = "選んだ画像を読み込めませんでした。別の画像を選んでください。"
 
-    /// 切り抜きの画面。
+    /// 切り抜き画面。
     public enum Crop {
         public static let done = "完了"
         /// ヘッダー画像の縦横比を選ぶ部品の読み上げ。
@@ -90,7 +90,7 @@ public enum ProfileEditTexts {
 }
 
 extension ProfileImage {
-    /// アバターかヘッダー画像の名前。編集の画面とプロフィールの画面の読み上げに使う。
+    /// アバターかヘッダー画像の名前。編集画面とプロフィール画面の読み上げに使う。
     public var title: String {
         switch self {
         case .avatar: "アバター"
@@ -98,7 +98,7 @@ extension ProfileImage {
         }
     }
 
-    /// 切り抜きの画面の題。
+    /// 切り抜き画面のタイトル。
     public var cropTitle: String {
         switch self {
         case .avatar: "アバターを切り抜く"
@@ -108,7 +108,7 @@ extension ProfileImage {
 }
 
 extension ProfileImageChange {
-    /// 編集の画面の、アバターとヘッダー画像のボタンの読み上げの値。`isSet`は、今のプロフィールに画像があるか。
+    /// 編集画面の、アバターとヘッダー画像のボタンの読み上げの値。`isSet`は、現在のプロフィールに画像があるか。
     public func accessibilityValue(isSet: Bool) -> String {
         switch self {
         case .keep: isSet ? "設定済み" : "未設定"

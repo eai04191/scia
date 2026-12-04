@@ -1,12 +1,12 @@
 public import Foundation
 
-/// 設定の画面と、アカウントの画面から開く画面（投稿のデフォルト、フィルター、通知のフィルタリング）に出す文言。どのUIも同じ文言で出すため、画面を描く側では書かない。
-/// 画面の題と行の名前は`SettingsPage`と`SettingsItem`に、外観の項目の名前は`AppearanceCatalog`と`AppearanceChoice`にある。
+/// 設定画面と、アカウント画面から開く画面（投稿のデフォルト、フィルター、通知のフィルタリング）に表示する文言。どのUIでも同じ文言を使うため、描画側には直接書かない。
+/// 画面のタイトルと行の名前は`SettingsPage`と`SettingsItem`に、外観の項目名は`AppearanceCatalog`と`AppearanceChoice`にある。
 public enum SettingsTexts {
     /// シートを閉じるボタン。
     public static let done = "完了"
     public static let cancel = "キャンセル"
-    /// スワイプして出す削除のボタンと、削除を確かめるアラートのボタン。
+    /// スワイプで表示する削除ボタンと、削除確認アラートのボタン。
     public static let delete = "削除"
     /// サーバーから読み込めなかったときの、空の画面の見出し。
     public static let loadFailed = "読み込めませんでした"
@@ -14,11 +14,11 @@ public enum SettingsTexts {
     public static let reload = "再読み込み"
     /// リストを作るボタン。タブの並びの画面とアカウントの画面のリストで使う。
     public static let createList = "リストを作成"
-    /// 保存した設定が読めず、変えた値を保存しないとき（`AppSettings.isSavingDisabled`）に、設定のトップに出す。
+    /// 保存した設定が読み込めず、変更を保存しない状態（`AppSettings.isSavingDisabled`）のときに設定トップに表示する。
     public static let savingDisabled = "設定を読み込めなかったため、変更は保存されません。"
-    /// 新しいバージョンが足した項目を、このバージョンの編集の画面に出すときの名前（docs/settings-storage.md）。
+    /// 新しいバージョンで追加された項目を、このバージョンの編集画面に表示するときの名前（docs/settings-storage.md）。
     public static let unavailableItem = "このバージョンでは使えない項目"
-    /// 新しいバージョンが足した選択肢が選ばれている設定を、このバージョンの選択肢に出すときの名前。
+    /// 新しいバージョンで追加された選択肢が選ばれている設定を、このバージョンで表示するときの名前。
     public static let unavailableValue = "このバージョンでは使えない値"
 
     /// 件数の値。
@@ -66,9 +66,9 @@ public enum SettingsTexts {
         /// 選択肢を並べるピッカーの名前。ラベルは隠すので、読み上げで使う。
         public static let picker = "アイコン"
         public static let failureLead = "アイコンを変更できませんでした。"
-        /// 主アイコンの名前。
+        /// デフォルトアイコンの名前。
         public static let standard = "青地に白"
-        /// 白地のアイコンの名前。
+        /// 白背景のアイコンの名前。
         public static let light = "白地に青"
     }
 
@@ -80,11 +80,10 @@ public enum SettingsTexts {
         public static let statusBarTickerUnavailable = "このiPhoneでは使えません。"
     }
 
-    /// タブの並びの画面。
     /// プリセットの画面（docs/preset.md）。
     public enum Presets {
         public static let userHeader = "マイプリセット"
-        /// プリセットより前の版の設定を移したプリセットの名前。
+        /// プリセット導入前のバージョンの設定を移行したプリセットの名前。
         public static let migratedName = "移行した設定"
         /// アカウントに割り当てない選択肢と、割り当てていないアカウントの行の値。
         public static let followsApp = "アプリに従う"
@@ -97,38 +96,38 @@ public enum SettingsTexts {
         public static let name = "名前"
         public static let parent = "もとのプリセット"
         public static let nameTaken = "この名前のプリセットはすでにあります。"
-        /// 複製するときに名前を聞くアラートの題。
+        /// 複製時に名前を入力するアラートのタイトル。
         public static let duplicateTitle = "プリセットを複製"
-        /// もとにして作るときに名前を聞くアラートの題。
+        /// もとにして作成するときに名前を入力するアラートのタイトル。
         public static let createTitle = "新規プリセット"
-        /// 名前を聞くアラートの、作るボタン。
+        /// 名前を入力するアラートの作成ボタン。
         public static let create = "作成"
-        /// 作れなかったことを知らせるアラートを閉じるボタン。
+        /// 作成に失敗したときのアラートを閉じるボタン。
         public static let ok = "OK"
-        /// 削除を確かめる確認の題。
+        /// 削除確認アラートのタイトル。
         public static func deleteConfirmTitle(name: String) -> String {
             "“\(name)”を削除しますか？"
         }
-        /// 削除を確かめる確認の本文。使っているアプリかアカウントがあれば`parent`に切り替わることを、なければ取り消せないことを書く。
+        /// 削除確認アラートの本文。使用中のアプリやアカウントがあれば`parent`に切り替わることを、なければ取り消せないことを示す。
         public static func deleteConfirmMessage(parent: String?) -> String {
             guard let parent else { return "この操作は取り消せません。" }
             return "このプリセットを使っているアプリとアカウントは、“\(parent)”に切り替わります。"
         }
         /// プリセットの画面の、アカウントごとの行のセクションの見出し。
         public static let accountsHeader = "アカウントごと"
-        /// アカウントの選ぶ画面の、割り当てない選択肢。選ぶとどの外観になるかが分かるよう、アプリのプリセットの名前を添える。
+        /// アカウントの選択画面で割り当てない場合の選択肢。選んだときにどの外観になるか分かるよう、アプリのプリセット名を添える。
         public static func sameAsApp(name: String) -> String {
             "アプリと同じ（\(name)）"
         }
         /// 組み込みのプリセットのセクションの見出し。
         public static let builtInHeader = "デフォルトプリセット"
-        /// プリセットを作る・直す画面を開く行と、その画面の題。
+        /// プリセットの作成・編集画面を開く行と、その画面のタイトル。
         public static let manage = "プリセットを管理"
-        /// 値を変える画面のサブタイトル。どのプリセットを直しているかを出す。
+        /// 値を変更する画面のサブタイトル。どのプリセットを編集中かを表示する。
         public static func editing(name: String) -> String {
             "“\(name)”を編集中"
         }
-        /// 組み込みのプリセットの画面で、複製してその複製を直す行。
+        /// 組み込みプリセットの画面で、複製して編集するための行。
         public static let duplicateToEdit = "複製して変更"
         /// プリセットの画面の、プリセットを削除する行。
         public static let deletePreset = "プリセットを削除"
@@ -150,13 +149,13 @@ public enum SettingsTexts {
 
         /// プリセットを選ぶ画面の右上のメニューの読み上げ。
         public static let moreMenu = "その他"
-        /// 2つのプリセットを比べる画面を開く項目と、その画面の題。
+        /// 2つのプリセットを比較する画面を開く項目と、その画面のタイトル。
         public static let compare = "プリセットを比較"
         public static let compareBase = "比較元"
         public static let compareTarget = "比較先"
-        /// 比べた2つのプリセットで、読む値が違う項目がないときの一覧。
+        /// 比較した2つのプリセットで、参照する値が異なる項目がないときの表示。
         public static let noDifferences = "違いはありません"
-        /// 並びが違う項目の行の値。選択すると並びを並べた画面を開く。
+        /// 並びが異なる項目の行の値。選択すると並び順を比較する画面を開く。
         public static let layoutDiffers = "並びが異なります"
         public static let postLayoutDiffers = "レイアウトが異なります"
         /// 並びの画面で、非表示にした項目に添える文字。
@@ -179,22 +178,23 @@ public enum SettingsTexts {
             "\(number)%"
         }
 
-        /// 比べた項目のセクションの見出しの読み上げ。設定の画面の階層をつなぐ。画面では、名前をシェブロンでつないで描く。
+        /// 比較した項目のセクション見出しの読み上げ。設定画面の階層をつなぐ。画面上では名前をシェブロンでつないで描画する。
         public static func pathAccessibilityLabel(_ titles: [String]) -> String {
             titles.joined(separator: "、")
         }
 
-        /// 全画面で開くアプリ内のSafariの高さの値。つまみを下げたときの高さを添える。
+        /// 全画面で開くアプリ内Safariの高さの値。シートを下げたときの高さを添える。
         public static func fullScreenInAppBrowser(height: String) -> String {
             "全画面・\(height)"
         }
 
-        /// 比べた項目の行の読み上げの値。
+        /// 比較した項目の行の読み上げ文言。
         public static func comparedValues(base: String, compared: String) -> String {
             "比較元は\(base)、比較先は\(compared)"
         }
     }
 
+    /// タブの並びの画面。
     public enum Tabs {
         public static let showsCustomize = "メニューに“カスタマイズ”を表示"
         public static let showsCustomizeFooter = "切り替えタブのメニューに、この画面を開く“カスタマイズ”を表示します。"
@@ -225,7 +225,7 @@ public enum SettingsTexts {
         /// アプリの大きさの行の下に出す説明。
         public static let appSizeFooter = "このiPhoneに入っているアプリのファイルを合計した大きさです。iPhoneの設定の“Appのサイズ”とは数え方が違い、ずれることがあります。"
         public static let measuring = "測っています"
-        /// 消去を確かめるダイアログのボタン。
+        /// 消去確認ダイアログのボタン。
         public static let remove = "消去"
     }
 
@@ -239,7 +239,7 @@ public enum SettingsTexts {
 
     /// 投稿の外観と通知の外観の画面。
     public enum Appearance {
-        /// テキストの「文字」のセクションの見出し。テキストを複数持つ部品では、テキストの名前を付ける（docs/appearance.mdの「テキスト」）。
+        /// テキストの「文字」セクションの見出し。テキストを複数持つコンポーネントではテキストの名前を付ける（docs/appearance.mdの「テキスト」）。
         public static func textSection(of text: AppearanceText, isNamed: Bool) -> String {
             isNamed ? "\(text.name)の文字" : "文字"
         }
@@ -261,11 +261,11 @@ public enum SettingsTexts {
         }
         /// デフォルトから変えた項目に添えるインジケーターの読み上げ。
         public static let modified = "変更あり"
-        /// 見本の左下の倍率の表示を選択したときの読み上げのヒント。等倍でないとき。
+        /// プレビュー左下の倍率表示を選択したときの読み上げヒント（等倍でないとき）。
         public static let actualSizeHint = "等倍で表示します。"
-        /// 見本の左下の倍率の表示を選択したときの読み上げのヒント。等倍のとき。見本の全体を見本の場所に収める。
+        /// プレビュー左下の倍率表示を選択したときの読み上げヒント（等倍のとき）。プレビュー全体を領域内に収める。
         public static let fitAllHint = "全体を表示します。"
-        /// 見本と項目のリストの境目のつまみ。
+        /// プレビューと項目リストの境界にあるハンドル。
         public static let previewHeight = "見本の場所の高さ"
 
         /// 余白のボックスの図を閉じているときに並べる、4辺の値。辺の名前と値の組を、上、左、下、右の順に渡す。
@@ -285,16 +285,16 @@ public enum SettingsTexts {
 
         /// 画面の最後に置く、普通は触らない細部の項目を開く行。決まりはdocs/appearance.mdの「詳しい項目」にある。
         public static let detailItems = "詳しい項目"
-        /// 投稿のメディアをそのまま描く部品の名前。投稿のメディアに従う行の名前にする。
+        /// 投稿のメディアをそのまま描画するコンポーネントの名前。投稿のメディアに従う行の名前に使う。
         public static let pinnedStatusMedia = "固定された投稿のメディア"
         public static let quoteMedia = "引用のメディア"
         public static let editHistoryMedia = "編集履歴のメディア"
         public static let scheduledStatusMedia = "予約投稿のメディア"
 
-        /// 設定の分類の画面（プロフィールなど）で、持ち主に従う外観の項目の行を並べるセクションの見出し。
+        /// 設定カテゴリの画面（プロフィールなど）で、所有者に従う外観項目の行を並べるセクションの見出し。
         public static let followSection = "外観"
 
-        /// 持ち主に従う項目の行の、名前の下に添える、値を変える画面への経路。設定の分類から始め、名前は括弧で囲まない（プリセットの比較の見出しと同じ書き方）。
+        /// 所有者に従う項目の行で名前の下に添える、値を変更する画面への経路。設定カテゴリから始め、名前は括弧で囲まない（プリセット比較の見出しと同じ形式）。
         public static func followPath(_ owner: AppearancePage) -> PathText {
             let display = SettingsPage.display.title()
             let path = switch owner {
@@ -306,11 +306,11 @@ public enum SettingsTexts {
         }
         /// 名前を付けた値から選ぶ項目で、数値を打つ選択肢。
         public static let customValue = "カスタム"
-        /// 読んでいるプリセットが変えた項目を、親のプリセット（`name`）の値に従わせるメニューの項目。選択したあとも、親を変えれば一緒に変わる。
+        /// 参照中のプリセットで変更した項目を、親プリセット（`name`）の値に従わせるメニュー項目。選択後も親を変更すれば追従する。
         public static func followParent(name: String) -> String {
             "“\(name)”に従う"
         }
-        /// スレッドで開いた投稿では、表示しない設定にした部品も出すかのスイッチ。
+        /// スレッドで開いた投稿では、非表示設定にしたコンポーネントも表示するかのスイッチ。
         public static let revealsAllPartsInThread = "スレッドで開いた投稿はすべて表示"
         /// `revealsAllPartsInThread`の下に出す説明。
         public static let revealsAllPartsInThreadFooter = "表示しない部品も、スレッドで開いた投稿では表示します。"
@@ -326,13 +326,13 @@ public enum SettingsTexts {
         public static let opensFullScreen = "最初から全画面で開く"
     }
 
-    /// 自動翻訳の画面。
-    /// 描き方を変えたカスタム絵文字の画面。決まりはdocs/animated-custom-emoji.mdの「絵文字ごとの描き方」にある。
+    /// 表示設定を変更したカスタム絵文字の画面。仕様はdocs/animated-custom-emoji.mdの「絵文字ごとの描き方」にある。
     public enum CustomEmojis {
         /// 変えた絵文字がないときに出す行。
         public static let empty = "カスタム絵文字のメニューの“表示”で変更した絵文字が、ここに表示されます。"
     }
 
+    /// 自動翻訳の画面。
     public enum AutoTranslation {
         /// 自動翻訳を切り替えるスイッチ。
         public static let toggle = "自動翻訳"
@@ -387,7 +387,7 @@ public enum SettingsTexts {
         public static let logOut = "ログアウト"
     }
 
-    /// アカウントの画面の「外観」。Sciaが従う、APIでは変えられないアカウントの設定を見せる。項目の名前はMastodonのウェブの日本語に合わせる。
+    /// アカウント画面の「外観」。Sciaが従う、APIからは変更できないアカウント設定を表示する。項目名はMastodonのウェブの日本語に合わせる。
     public enum AccountAppearance {
         public static let title = "外観"
         public static let mediaDisplay = "メディアの表示"
@@ -418,28 +418,28 @@ public enum SettingsTexts {
         public static let title = "通知のフィルタリング"
         public static let unsupported = "このサーバーでは使えません"
         public static let unsupportedDescription = "通知のフィルタリングはMastodon 4.3から使えます。"
-        /// 「無視」にしてよいか確かめるダイアログのボタン。
+        /// 「無視」にする確認ダイアログのボタン。
         public static let setDrop = "“無視”に設定"
-        /// 「無視」にしてよいか確かめるダイアログで、代わりに「保留」にするボタン。
+        /// 「無視」にする確認ダイアログで、代わりに「保留」にするボタン。
         public static let setFilter = "“保留”に設定"
         public static let dropMessage = "無視した通知は作成されないため、あとから表示できません。“保留”にすると保留中の通知で個別に確認できます。"
     }
 
-    /// フィルターの画面と、フィルターを作るか変える画面。
+    /// フィルター一覧画面と、フィルターの作成・編集画面。
     public enum Filters {
         public static let title = "フィルター"
         public static let create = "フィルターを作成"
         public static let empty = "フィルターはありません"
         public static let namePlaceholder = "名前"
-        /// フィルターを当てる場所のセクションの見出し。
+        /// フィルターを適用する対象のセクション見出し。
         public static let contexts = "対象"
         /// 一致した投稿をどう扱うかを選ぶピッカー。
         public static let action = "一致した投稿"
-        /// キーワードでなく投稿を指して足したものの数の行。
+        /// キーワードではなく投稿を個別に指定して追加した件数の行。
         public static let statuses = "個別に追加した投稿"
         public static let deleteFilter = "フィルターを削除"
 
-        /// 編集の画面の題。
+        /// 編集画面のタイトル。
         public static func editorTitle(isNew: Bool) -> String {
             isNew ? "新規フィルター" : "フィルターを編集"
         }
@@ -453,7 +453,7 @@ public enum SettingsTexts {
         public static let addKeyword = "キーワードを追加"
         public static let expiry = "期限"
 
-        /// 消してよいか確かめるアラートの題。
+        /// 削除確認アラートのタイトル。
         public static func deleteConfirmation(title: String) -> String {
             "フィルター“\(title)”を削除しますか？"
         }
@@ -465,7 +465,7 @@ public enum SettingsTexts {
     public enum Connection {
         public static let server = "サーバー"
         public static let version = "バージョン"
-        /// サーバーの版をまだ読めていないときの値。
+        /// サーバーのバージョンをまだ取得できていないときの値。
         public static let versionUnknown = "読み込めていません"
         public static let streaming = "ストリーミング"
         public static let rateLimit = "レート制限"
@@ -494,9 +494,9 @@ public enum SettingsTexts {
             return "\(format)の画像を送る"
         }
 
-        /// サーバーが処理できない画像の形式の行の値。どの版のサーバーで記録したかを添える。
+        /// サーバーが処理できない画像形式の行の値。どのバージョンのサーバーで記録したかを添える。
         public static func unprocessableFormatValue(serverVersion: String) -> String {
-            "JPEGで送っています・\(serverVersion.isEmpty ? "版が不明" : serverVersion)"
+            "JPEGで送っています・\(serverVersion.isEmpty ? "バージョン不明" : serverVersion)"
         }
 
         public static let recentFailures = "最近のエラー"
@@ -593,7 +593,7 @@ extension AppearanceValue {
 
     /// 値の欄に出す数。整数なら小数点を付けず、そうでなければ小数点以下1桁で出す。
     public static func numberText(_ value: Double) -> String {
-        // Intに収まらない値は、Intに直すと止まるので、小数点以下を書かない書式で書く。レイアウトの長さは範囲を確かめずに読むため（docs/settings-storage.md）。
+        // Intの範囲に収まらない値はIntに変換するとクラッシュするため、小数点以下を省いた書式で文字列化する。レイアウトの長さは範囲チェックなしで読み込むため（docs/settings-storage.md）。
         guard value.rounded() == value else { return String(format: "%.1f", value) }
         return Int(exactly: value).map(String.init) ?? String(format: "%.0f", value)
     }
@@ -627,14 +627,14 @@ extension MenuRowSize {
     }
 }
 
-/// 画面の階層をたどる道すじを含む文。画面では、道すじの名前をシェブロンのアイコンでつなぐ。
+/// 画面階層のパスを含む文。画面上では各階層の名前をシェブロンアイコンでつなぐ。
 public struct PathText: Sendable {
     public let before: String
     /// 上の階層から順に並べた名前。
     public let path: [String]
     public let after: String
 
-    /// 読み上げ。道すじの名前を「、」でつなぐ。
+    /// 読み上げ。各階層の名前を「、」でつなぐ。
     public var accessibilityLabel: String {
         before + path.joined(separator: "、") + after
     }

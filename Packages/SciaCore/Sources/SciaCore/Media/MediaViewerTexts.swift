@@ -87,12 +87,12 @@ public enum MediaViewerTexts {
         public static let doubleSpeed = "2倍速"
     }
 
-    /// 共有や保存のために落としている途中のものの、チップと確認。
+    /// 共有や保存のためにダウンロード中の処理に対するチップと確認アラートの文言。
     public enum Transfer {
         public static let downloading = "ダウンロード中"
-        /// 落としている途中のチップを選択すると、操作の状況を開くときの読み上げのヒント。
+        /// ダウンロード中のチップを選択すると、操作の状況を開くときの読み上げのヒント。
         public static let showAllHint = "操作の状況を開きます。"
-        /// 落としている途中のチップを選択すると、止めるかの確認を出すときの読み上げのヒント。
+        /// ダウンロード中のチップを選択すると、中止の確認を出すときの読み上げのヒント。
         public static let stopHint = "ダウンロードを中止するか選べます。"
         public static let stopConfirmationTitle = "ダウンロードを中止しますか？"
         public static let stop = "中止"
@@ -105,7 +105,7 @@ public enum MediaViewerTexts {
         public static let notAuthorizedMessage = "写真への追加が許可されていません。設定で\(AppName.display)に写真の追加を許可してください。"
         public static let openSettings = "設定を開く"
         public static let cancel = "キャンセル"
-        public static let unsupportedFile = "写真に入らない形式のファイルです。"
+        public static let unsupportedFile = "写真に追加できない形式のファイルです。"
         public static let notEnoughSpace = "ストレージの空き容量が足りません。"
         public static let notAuthorized = "写真への追加が許可されていません。"
         public static let failure = "写真に追加できませんでした。"

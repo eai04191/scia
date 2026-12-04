@@ -31,7 +31,7 @@ struct SettingsTextsTests {
 
     @Test func unprocessableFormatValueNamesServerVersion() {
         #expect(SettingsTexts.Connection.unprocessableFormatValue(serverVersion: "4.3.0") == "JPEGで送っています・4.3.0")
-        #expect(SettingsTexts.Connection.unprocessableFormatValue(serverVersion: "") == "JPEGで送っています・版が不明")
+        #expect(SettingsTexts.Connection.unprocessableFormatValue(serverVersion: "") == "JPEGで送っています・バージョン不明")
     }
 
     @Test func appearanceNoteShowsOffsetFromStandard() {

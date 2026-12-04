@@ -51,20 +51,20 @@ public struct PixelSize: Sendable, Equatable, CustomStringConvertible {
         return PixelSize(width: side(width), height: side(height))
     }
 
-    /// 画素数が`limit`以下になるよう縮める。
+    /// 画素数が`limit`以下になるよう縮小する。
     func fitting(pixels limit: Int?, even: Bool = false) -> PixelSize {
         guard let limit, pixels > limit else { return self }
         return scaled(by: (Double(limit) / Double(pixels)).squareRoot(), even: even)
     }
 }
 
-/// 送る前に画像を縮める大きさ。使う人が設定で選ぶ。
+/// 送信前に画像を縮小するサイズ。ユーザーが設定で選ぶ。
 public enum ImageUploadSize: String, Sendable, CaseIterable {
     case original
     case long4096
     case long2048
 
-    /// 長辺の上限。縮めないならnil。
+    /// 長辺の上限。縮小しないならnil。
     public var maxLongSide: Int? {
         switch self {
         case .original: nil
@@ -75,20 +75,20 @@ public enum ImageUploadSize: String, Sendable, CaseIterable {
 
     public var title: String {
         switch self {
-        case .original: "縮めない"
+        case .original: "縮小しない"
         case .long4096: "長辺4096px"
         case .long2048: "長辺2048px"
         }
     }
 }
 
-/// 送る前に動画を縮める大きさ。使う人が設定で選ぶ。
+/// 送信前に動画を縮小するサイズ。ユーザーが設定で選ぶ。
 public enum VideoUploadSize: String, Sendable, CaseIterable {
     case original
     case p1080
     case p720
 
-    /// 短辺の上限。縮めないならnil。
+    /// 短辺の上限。縮小しないならnil。
     public var maxShortSide: Int? {
         switch self {
         case .original: nil
@@ -99,7 +99,7 @@ public enum VideoUploadSize: String, Sendable, CaseIterable {
 
     public var title: String {
         switch self {
-        case .original: "縮めない"
+        case .original: "縮小しない"
         case .p1080: "1080p"
         case .p720: "720p"
         }
@@ -110,9 +110,9 @@ public enum VideoUploadSize: String, Sendable, CaseIterable {
 public struct ImagePlan: Sendable, Equatable {
     /// 作り直す形式のMIMEタイプ。
     public let mimeType: String
-    /// 設定の大きさとサーバーの画素数の上限に収めた大きさ。容量の上限を超えたら、作り直しながらさらに縮める。
+    /// 設定の大きさとサーバーの画素数の上限に収めた大きさ。容量の上限を超えたら、作り直しながらさらに縮小する。
     public let size: PixelSize
-    /// 設定の大きさだけに収めた大きさ。これより小さくなったら、サーバーの上限のために縮めたと知らせる。
+    /// 設定の大きさだけに収めた大きさ。これより小さくなったら、サーバーの上限のために縮小したと知らせる。
     public let sizeBySetting: PixelSize
     /// 大きさを変えなくても、容量の上限を超えているので作り直す。
     public let exceedsSizeLimit: Bool
@@ -149,7 +149,7 @@ public struct ImagePlan: Sendable, Equatable {
         hasAlpha: Bool,
         cropping: Bool = false
     ) throws -> ImagePlan? {
-        // アニメーションを保ったまま縮められないので、GIFは作り直さない。
+        // アニメーションを保ったまま縮小できないので、GIFは作り直さない。
         guard mimeType != "image/gif" else { return nil }
         let bySetting = setting.maxLongSide.map { size.scaled(by: Double($0) / Double(size.longSide)) } ?? size
         let target = bySetting.fitting(pixels: limits.imageMatrixLimit)
@@ -197,7 +197,7 @@ public enum VideoPlan: Sendable, Equatable {
     public struct Quality: Sendable, Equatable {
         /// 1920×1080で書き出すときのビットレート（bps）。ほかの大きさでは画素数に比例させる。
         public var bitRate1080p: Int
-        /// 見られる画質の下限の、1920×1080のときのビットレート（bps）。ほかの大きさでは画素数に比例させる。
+        /// 見られる画質の下限となる、1920×1080でのビットレート（bps）。ほかの大きさでは画素数に比例させる。
         public var minimumBitRate1080p: Int
         /// 容量の上限に収めるとき、上限のどれだけまでを使うか。書き出したあとに上限を超えないよう、余裕を残す。
         public var sizeLimitMargin: Double
