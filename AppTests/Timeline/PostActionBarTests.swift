@@ -239,13 +239,73 @@ struct PostActionBarTests {
         #expect(harness.viewController.openActionBarItemID == nil)
     }
 
-    /// 上の投稿のアクションバーを閉じて下の投稿で開いても、選択した投稿の画面上の位置は動かない。
-    @Test func closingRowAboveKeepsPressedRow() throws {
+    /// 上の投稿のアクションバーを閉じて下の投稿で開くと、閉じた投稿とその上のアイテムは動かさず、選択した投稿は閉じた分だけ上がる。
+    /// 選択した投稿の位置を保つと、閉じた分だけ上のアイテムが下がり、2つの投稿で交互に開くたびにタイムラインがずれていく。
+    @Test func closingRowAboveKeepsRowsAbove() throws {
         let (harness, statuses) = try harness()
         defer { harness.tearDown() }
-        let above = TimelineViewController.ItemID.status(statuses[10].id)
+        let top = TimelineViewController.ItemID.status(statuses[9].id)
+        let closing = TimelineViewController.ItemID.status(statuses[10].id)
         let pressed = TimelineViewController.ItemID.status(statuses[11].id)
-        harness.viewController.toggleActionBar(for: above)
+        harness.viewController.toggleActionBar(for: closing)
+        let topY = try #require(harness.windowMinY(of: top))
+        let closingY = try #require(harness.windowMinY(of: closing))
+        let pressedY = try #require(harness.windowMinY(of: pressed))
+        let openedHeight = try #require(harness.visibleCell(of: closing)?.bounds.height)
+
+        harness.viewController.toggleActionBar(for: pressed)
+
+        #expect(abs(try #require(harness.windowMinY(of: top)) - topY) < 0.01)
+        #expect(abs(try #require(harness.windowMinY(of: closing)) - closingY) < 0.01)
+        let shrink = openedHeight - (try #require(harness.visibleCell(of: closing)?.bounds.height))
+        #expect(shrink > 0.5)
+        #expect(abs(try #require(harness.windowMinY(of: pressed)) - (pressedY - shrink)) < 0.01)
+    }
+
+    /// 上の投稿のアクションバーを閉じて下の投稿で開くと、選択した投稿は前の位置から上がりながら、下へ広がって開く。
+    /// 閉じた分と開いた分が同じで下端が動かなくても、下端を保って上へ伸びた行の動き（中身全体を下から動かす）にしない。
+    @Test func closingRowAboveSlidesPressedRowUp() throws {
+        let (harness, statuses) = try harness()
+        defer { harness.tearDown() }
+        let top = TimelineViewController.ItemID.status(statuses[9].id)
+        let closing = TimelineViewController.ItemID.status(statuses[10].id)
+        // 閉じる投稿と同じ本文の投稿で開き、閉じて縮む分と開いて伸びる分を揃える。
+        let pressed = TimelineViewController.ItemID.status(statuses[13].id)
+        #expect(statuses[13].content == statuses[10].content)
+        try harness.scroll(to: top, at: .top)
+        harness.viewController.toggleActionBar(for: closing)
+        let openedHeight = try #require(harness.visibleCell(of: closing)?.bounds.height)
+        let pressedMaxY = try #require(harness.visibleCell(of: pressed).map { $0.convert($0.bounds, to: nil).maxY })
+        // 開いたときに下のアイテムへ付けた動きを外し、閉じて開くときの動きだけを見る。
+        for cell in harness.collectionView.visibleCells {
+            cell.layer.removeAllAnimations()
+            cell.contentView.layer.removeAllAnimations()
+        }
+        // 閉じる前のスナップショットは画面描画後の内容から作るため、開いた状態を先に描画しておく。
+        CATransaction.flush()
+
+        harness.viewController.toggleActionBar(for: pressed)
+
+        let cell = try #require(harness.visibleCell(of: pressed))
+        #expect(abs(cell.convert(cell.bounds, to: nil).maxY - pressedMaxY) < 0.5, "選択した投稿の下端が動かない場合になっていません")
+        let shrink = openedHeight - (try #require(harness.visibleCell(of: closing)?.bounds.height))
+        let shifts = (cell.layer.animationKeys() ?? []).filter { $0.hasPrefix("rowShift") }.compactMap { (cell.layer.animation(forKey: $0) as? CABasicAnimation)?.fromValue as? CGPoint }
+        #expect(shifts.count == 1, "選択した投稿を前の位置から動かしていません")
+        #expect(abs((shifts.first?.y ?? 0) - shrink) < 0.01, "選択した投稿を、上の投稿が縮んだ分だけ前の位置から動かしていません")
+        #expect(!hasRowShift(cell.contentView), "下端を保って上へ伸びる動きにしました")
+        #expect(cell.layer.mask?.animation(forKey: "rowGrowth") != nil, "選択した投稿を下へ広げていません")
+        #expect(try !hasRowShift(#require(harness.visibleCell(of: top))), "上のアイテムを動かしました")
+    }
+
+    /// 閉じる投稿が表示領域の上へ出ていれば、選択した投稿の位置を保つ。
+    @Test func closingRowOutOfViewKeepsPressedRow() throws {
+        let (harness, statuses) = try harness()
+        defer { harness.tearDown() }
+        let closing = TimelineViewController.ItemID.status(statuses[10].id)
+        let pressed = TimelineViewController.ItemID.status(statuses[17].id)
+        harness.viewController.toggleActionBar(for: closing)
+        try harness.scroll(to: .status(statuses[16].id), at: .top)
+        #expect(harness.visibleCell(of: closing) == nil)
         let y = try #require(harness.windowMinY(of: pressed))
 
         harness.viewController.toggleActionBar(for: pressed)

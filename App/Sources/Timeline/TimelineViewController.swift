@@ -303,9 +303,15 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         didSet {
             guard capabilities != oldValue, isViewLoaded else { return }
             // 独自の公開範囲の名前とアイコンは、サーバーの実装で決まる。
-            guard capabilities.customVisibilities.dialect == oldValue.customVisibilities.dialect else { return reconfigure(Set(displayedItemIDs)) }
+            guard capabilities.customVisibilities.dialect == oldValue.customVisibilities.dialect else {
+                reconfigure(Set(displayedItemIDs))
+                return
+            }
             // 引用の決まりは、アクションバーに並べた「引用」が有効かを変えるので、出しているすべてを再描画する。
-            guard capabilities.quotes == oldValue.quotes else { return reconfigure(Set(displayedItemIDs)) }
+            guard capabilities.quotes == oldValue.quotes else {
+                reconfigure(Set(displayedItemIDs))
+                return
+            }
             guard capabilities.supportsEmojiReactions != oldValue.supportsEmojiReactions else { return }
             reconfigure(Set(displayedItemIDs.filter { status(for: $0)?.displayed.emojiReactions.isEmpty == false }))
         }
@@ -786,14 +792,18 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
             ((content as? PostContentView)?.postBody ?? (content as? NotificationContentView)?.postBody)?.prepareResize(duration: duration)
         }
         isShiftingRows = true
-        reconfigure(ids, keeping: anchorID)
+        let kept = reconfigure(ids, keeping: anchorID).flatMap { dataSource.indexPath(for: $0.id) }
         collectionView.layoutIfNeeded()
         isShiftingRows = false
+        var keepsBottoms: [ItemID: Bool] = [:]
         for row in resizedBefore {
             guard let cell = cell(for: row.id) else { continue }
             let growth = cell.bounds.height - row.height
             // 下端を保って上へ伸び縮みした行（`upwardResizingRow`）は、下の行が動かないので、行の切り抜きは要らない。上から切り抜くと、見えていた下の部分が一度隠れる。
-            let keepsBottom = abs(cell.convert(cell.bounds, to: nil).maxY - row.maxY) <= 0.5
+            // 位置を保った行より下の行は、上の行が縮んだ分だけ上がり、自分は下へ伸び縮みする。上がった分と伸びた分が同じで下端が動かなくても、下端を保ったとは扱わない。
+            let isBelowKept = kept.flatMap { kept in dataSource.indexPath(for: row.id).map { $0 > kept } } ?? false
+            let keepsBottom = !isBelowKept && abs(cell.convert(cell.bounds, to: nil).maxY - row.maxY) <= 0.5
+            keepsBottoms[row.id] = keepsBottom
             // 下へ伸びた行は、前の中身の下の端から切り抜きを広げる。前の高さからにすると、前は余白だった部分に、新しい中身が最初のフレームで見える。
             if !keepsBottom, growth > 0.5 {
                 revealGrowth(of: cell, from: row.contentBottom, duration: duration)
@@ -806,8 +816,8 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         var moved: [UIView] = []
         for (id, old) in before {
             if let row = after[id] {
-                // 高さが変わった行は、上端と下端のうち動きの小さいほうで測る。上端だけで測ると、下端を保って上へ伸びた行を、伸びた分だけ下から滑らせてしまい、伸びた中身が下の行に重なる。
-                let shift = [row.minY - old.minY, row.maxY - old.maxY].min { abs($0) < abs($1) } ?? 0
+                // 下端を保って上へ伸び縮みした行は、下端で測る。上端で測ると、伸びた分だけ下から滑らせてしまい、伸びた中身が下の行に重なる。
+                let shift = keepsBottoms[id] == true ? row.maxY - old.maxY : row.minY - old.minY
                 if shiftRow(row.cell.layer, by: shift, duration: duration) {
                     moved.append(row.cell)
                 }
@@ -1296,11 +1306,13 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
 
     /// 内容が変わってセルの高さが変わっても、読んでいる位置が動かないように再描画する。
     /// - Parameter anchorID: 画面上の位置を保つ要素。なければ、表示領域の上端にかかっている要素にする。
-    func reconfigure(_ ids: Set<ItemID>, keeping anchorID: ItemID? = nil) {
-        guard !ids.isEmpty else { return }
+    /// - Returns: 位置を保った行。
+    @discardableResult
+    func reconfigure(_ ids: Set<ItemID>, keeping anchorID: ItemID? = nil) -> ScrollAnchor? {
+        guard !ids.isEmpty else { return nil }
         var snapshot = dataSource.snapshot()
         snapshot.reconfigureItems(Array(ids))
-        applyPreservingAnchor(snapshot, keeping: anchorID, resizing: ids)
+        return applyPreservingAnchor(snapshot, keeping: anchorID, resizing: ids)
     }
 
     /// アクションバーを開いている投稿。同時に1つだけ開く。タイムラインを閉じるか起動し直すと閉じた状態に戻る（docs/post-action-bar.mdの「開閉」）。
@@ -2978,7 +2990,12 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         openActionBarItemID = previous == id ? nil : id
         let ids = Set([previous, id].compactMap(\.self)).intersection(dataSource.snapshot().itemIdentifiers)
         let duration = tuning.value(of: TuningCatalog.actionBarDrawerDuration)
-        reconfigureShiftingRowsBelow(ids, keeping: id, duration: duration, shiftLimit: actionBarHeightUpperBound)
+        // 上で閉じる投稿が見えていれば、その位置を保つ。選択した投稿の位置を保つと、閉じた分だけ上のアイテムが下がり、2つの投稿で交互に開くたびにタイムラインがずれていく。
+        let keeping = previous.flatMap { previous -> ItemID? in
+            guard let closing = dataSource.indexPath(for: previous), let pressed = dataSource.indexPath(for: id), closing < pressed, isVisible(previous) else { return nil }
+            return previous
+        } ?? id
+        reconfigureShiftingRowsBelow(ids, keeping: keeping, duration: duration, shiftLimit: actionBarHeightUpperBound)
         if let opened = openActionBarItemID {
             revealActionBarFromItsTop(of: opened, duration: duration)
         }
