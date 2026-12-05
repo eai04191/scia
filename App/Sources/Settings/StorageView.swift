@@ -6,7 +6,8 @@ import SwiftUI
 struct StorageView: View {
     /// 測る処理と消す処理。コンポーネントカタログでは、ファイルに触れずに状態を作るために差し替える。
     struct Actions {
-        var measure: @Sendable () async -> StorageBreakdown
+        /// 項目を1つ測り終えるたびに、途中の内訳を`progress`に渡し、最後に渡した内訳を返す。
+        var measure: @Sendable (_ progress: @escaping @MainActor @Sendable (StorageBreakdown) -> Void) async -> StorageBreakdown
         var remove: @Sendable (StorageBreakdown.Category) async throws -> Void
         /// メディアのキャッシュの、表示済みの段の中身を並べる画面の処理。
         var mediaFiles: MediaCacheView.Actions
@@ -15,8 +16,10 @@ struct StorageView: View {
     }
 
     let actions: Actions
-    @State private var breakdown: StorageBreakdown?
-    /// 消している途中のボタン。消し終えて測り直すまで、ほかのボタンも無効にする。
+    @State private var breakdown = StorageBreakdown(items: [], appBytes: nil)
+    /// 増やすと測り直す。消したあとに、消した結果を出すために使う。
+    @State private var measurement = 0
+    /// 消している途中のボタン。消し終えるまで、ほかのボタンも無効にする。
     @State private var removing: StorageRemoveTarget?
     @State private var removeError: ErrorPresentation?
     /// 消す前に確かめているボタン。キャッシュと違い、消すと困ることがあるものだけ確かめる。
@@ -33,80 +36,100 @@ struct StorageView: View {
 
     var body: some View {
         List {
-            if let breakdown {
-                Section {
-                    ForEach(breakdown.items.filter { $0.category.isShown(bytes: $0.bytes) }, id: \.category) { item in
-                        switch item.category {
-                        case .mediaFiles:
-                            mediaCacheRows(viewed: item, prefetched: breakdown.item(.mediaPrefetch))
-                        case .mediaPrefetch:
-                            // メディアのキャッシュの下の段に並べる。
-                            EmptyView()
-                        case .emojis:
-                            emojiRows(item, rows: breakdown.emojiRows)
-                        default:
-                            LabeledContent(item.category.title, value: Self.text(item.bytes))
-                        }
-                    }
-                    LabeledContent {
-                        Text(Self.text(breakdown.dataBytes))
-                    } label: {
-                        Text(StorageBreakdown.totalTitle).bold()
-                    }
-                } header: {
-                    Text(StorageBreakdown.dataHeader)
-                } footer: {
-                    if breakdown.hasUnmeasuredItems {
-                        Text(StorageBreakdown.unmeasuredFooter)
+            Section {
+                ForEach(breakdown.shownCategories, id: \.self) { category in
+                    switch category {
+                    case .mediaFiles:
+                        mediaCacheRows(viewed: breakdown.item(.mediaFiles), prefetched: breakdown.item(.mediaPrefetch))
+                    case .mediaPrefetch:
+                        // メディアのキャッシュの下の段に並べる。
+                        EmptyView()
+                    case .emojis:
+                        emojiRows(breakdown.item(.emojis), rows: breakdown.emojiRows)
+                    default:
+                        sizeRow(category.title, bytes: breakdown.item(category).map(\.bytes))
                     }
                 }
-                Section {
-                    ForEach(StorageRemoveTarget.shown(in: breakdown), id: \.self) { target in
-                        removeButton(target, bytes: target.removableBytes(in: breakdown))
-                    }
-                } footer: {
-                    if let removeError {
-                        FailureReason(reason: removeError, lead: SettingsTexts.Storage.removeFailureLead)
-                            .foregroundStyle(.red)
-                    }
+                LabeledContent {
+                    size(breakdown.dataBytes.map { .some($0) })
+                } label: {
+                    Text(StorageBreakdown.totalTitle).bold()
                 }
-                Section {
-                    LabeledContent(StorageBreakdown.appTitle, value: Self.text(breakdown.appBytes))
-                } footer: {
-                    Text(SettingsTexts.Storage.appSizeFooter)
+            } header: {
+                Text(StorageBreakdown.dataHeader)
+            } footer: {
+                if breakdown.hasUnmeasuredItems {
+                    Text(StorageBreakdown.unmeasuredFooter)
                 }
-            } else {
-                HStack {
-                    Spacer()
-                    ProgressView(SettingsTexts.Storage.measuring)
-                    Spacer()
+            }
+            Section {
+                ForEach(StorageRemoveTarget.shown(in: breakdown), id: \.self) { target in
+                    removeButton(target, enabled: target.canRemove(in: breakdown))
                 }
+            } footer: {
+                if let removeError {
+                    FailureReason(reason: removeError, lead: SettingsTexts.Storage.removeFailureLead)
+                        .foregroundStyle(.red)
+                }
+            }
+            Section {
+                sizeRow(StorageBreakdown.appTitle, bytes: breakdown.appBytes.map { .some($0) })
+            } footer: {
+                Text(SettingsTexts.Storage.appSizeFooter)
             }
         }
         .navigationTitle(SettingsPage.storage.title)
         .navigationBarTitleDisplayMode(.inline)
-        .task(.withoutRequests) {
-            breakdown = await actions.measure()
+        .task(.withoutRequests, id: measurement) {
+            _ = await actions.measure { progress in
+                // 測り直すと前の測定はキャンセルされる。キャンセルとここはどちらもメインスレッドで走るので、ここで確かめれば、前の測定が消す前に測った値で上書きしない。
+                guard !Task.isCancelled else { return }
+                breakdown = breakdown.updated(with: progress)
+            }
+        }
+    }
+
+    /// 名前と大きさの行。測っている途中は、大きさの代わりにスピナーを出す。
+    private func sizeRow(_ title: String, bytes: Int64??) -> some View {
+        LabeledContent {
+            size(bytes)
+        } label: {
+            Text(title)
+        }
+    }
+
+    /// 大きさ。`bytes`がnilなら測っている途中、中身がnilなら測れない。
+    @ViewBuilder
+    private func size(_ bytes: Int64??) -> some View {
+        if let bytes {
+            Text(Self.text(bytes))
+        } else {
+            ProgressView()
+                .accessibilityLabel(SettingsTexts.Storage.measuring)
         }
     }
 
     /// メディアのキャッシュを、合計の行の下に、表示済みとプリフェッチの2段に分けて並べる。
     /// 置き場の違う2つを1つの項目として数えつつ、それぞれの大きさと中身を見られるようにする（docs/image-loading.md）。
     @ViewBuilder
-    private func mediaCacheRows(viewed: StorageBreakdown.Item, prefetched: StorageBreakdown.Item?) -> some View {
-        let total: Int64? = if let viewedBytes = viewed.bytes, let prefetchedBytes = prefetched?.bytes { viewedBytes + prefetchedBytes } else { nil }
-        LabeledContent(StorageBreakdown.mediaCacheTitle, value: Self.text(total))
+    private func mediaCacheRows(viewed: StorageBreakdown.Item?, prefetched: StorageBreakdown.Item?) -> some View {
+        let total: Int64?? = if let viewed, let prefetched {
+            if let viewedBytes = viewed.bytes, let prefetchedBytes = prefetched.bytes { viewedBytes + prefetchedBytes } else { .some(nil) }
+        } else {
+            nil
+        }
+        sizeRow(StorageBreakdown.mediaCacheTitle, bytes: total)
         // 中身を見返して、共有や保存をできるようにする。
         NavigationLink(as: .screen(.settings(.viewedMediaCache))) {
             MediaCacheView(category: .mediaFiles, actions: actions.mediaFiles)
         } label: {
-            LabeledContent(SettingsPage.viewedMediaCache.rowTitle, value: Self.text(viewed.bytes))
+            sizeRow(SettingsPage.viewedMediaCache.rowTitle, bytes: viewed.map(\.bytes))
                 .padding(.leading, Self.subrowIndent)
         }
         NavigationLink(as: .screen(.settings(.prefetchedMediaCache))) {
             MediaCacheView(category: .mediaPrefetch, actions: actions.mediaPrefetch)
         } label: {
-            LabeledContent(SettingsPage.prefetchedMediaCache.rowTitle, value: Self.text(prefetched?.bytes))
+            sizeRow(SettingsPage.prefetchedMediaCache.rowTitle, bytes: prefetched.map(\.bytes))
                 .padding(.leading, Self.subrowIndent)
         }
     }
@@ -114,8 +137,8 @@ struct StorageView: View {
     /// 絵文字を、合計の行の下に、サーバーごと、Unicodeの絵文字、ほかのサーバーの絵文字の段に分けて並べる（docs/animated-custom-emoji.mdの「設定のストレージでの出し方」）。
     /// 合計は端末で実際に使っている量で、2つのサーバーが同じ画像を使っていれば、その画像はどちらの段にも数える。
     @ViewBuilder
-    private func emojiRows(_ item: StorageBreakdown.Item, rows: [EmojiStorageRow]) -> some View {
-        LabeledContent(item.category.title, value: Self.text(item.bytes))
+    private func emojiRows(_ item: StorageBreakdown.Item?, rows: [EmojiStorageRow]) -> some View {
+        sizeRow(StorageBreakdown.Category.emojis.title, bytes: item.map(\.bytes))
         ForEach(rows, id: \.kind) { row in
             LabeledContent(row.kind.title, value: Self.text(row.bytes))
                 .padding(.leading, Self.subrowIndent)
@@ -126,8 +149,7 @@ struct StorageView: View {
     private static let subrowIndent: CGFloat = 16
 
     /// 消せる大きさは、上の内訳の値と同じなので出さない。値を並べると、内訳と同じ、選択できない行の形になるため。
-    /// `bytes`がnilなら、測れないだけで消せるものがあるかもしれないので、有効のままにする。
-    private func removeButton(_ target: StorageRemoveTarget, bytes: Int64?) -> some View {
+    private func removeButton(_ target: StorageRemoveTarget, enabled: Bool) -> some View {
         Button {
             if target.confirmationMessage != nil {
                 confirming = target
@@ -143,7 +165,7 @@ struct StorageView: View {
                 }
             }
         }
-        .disabled(removing != nil || bytes == 0)
+        .disabled(removing != nil || !enabled)
         .confirmationDialog(
             target.confirmationTitle,
             isPresented: Binding { confirming == target } set: { if !$0 { confirming = nil } },
@@ -167,8 +189,8 @@ struct StorageView: View {
                     if removeError == nil { removeError = ErrorPresentation(error) }
                 }
             }
-            breakdown = await actions.measure()
             removing = nil
+            measurement += 1
         }
     }
 
@@ -215,9 +237,13 @@ extension StorageView.Actions {
         let oversizedEmojis = AppDependencies.oversizedEmojis
         let glyphArchive = AppDependencies.emojiGlyphArchive
         return Self(
-            measure: {
-                let rows = await emojiRows(files: emojiImageFiles, customEmojis: customEmojis, thumbnails: emojiThumbnails, oversized: oversizedEmojis, glyphs: glyphArchive)
-                return await measure(locations, launchDate: launchDate, emojiRows: rows)
+            measure: { progress in
+                await StorageBreakdown.measure(
+                    locations,
+                    launchDate: launchDate,
+                    emojiRows: { await emojiRows(files: emojiImageFiles, customEmojis: customEmojis, thumbnails: emojiThumbnails, oversized: oversizedEmojis, glyphs: glyphArchive) },
+                    progress: { await progress($0) }
+                )
             },
             remove: { category in
                 switch category {
@@ -266,11 +292,6 @@ extension StorageView.Actions {
             unicodeBytes: glyphs.storedBytes()
         )
         return EmojiStorageRow.rows(sources)
-    }
-
-    @concurrent
-    private static func measure(_ locations: StorageLocations, launchDate: Date?, emojiRows: [EmojiStorageRow]) async -> StorageBreakdown {
-        StorageBreakdown.measure(locations, launchDate: launchDate, emojiRows: emojiRows)
     }
 
     /// 消し終えるまで待つ。URLCacheは`removeAllCachedResponses()`から戻ったあともファイルを裏で消し続け、終わったことを知らせるAPIもない。

@@ -127,7 +127,7 @@ struct StorageUsageTests {
     }
 
     /// 項目に分けた残りを「その他」にし、合計がコンテナとApp Groupのコンテナの大きさと合う。一時ファイルは起動より前の分だけを消してよいものにする。
-    @Test func breakdownSplitsTheContainer() throws {
+    @Test func breakdownSplitsTheContainer() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         try write("Container/Library/Caches/MediaFiles/x/a.jpg", size: 20_000)
         try write("Container/Library/Caches/MediaPrefetch/y/b.jpg", size: 7_000)
@@ -163,7 +163,7 @@ struct StorageUsageTests {
             appBundle: root.appending(path: "App.app")
         )
         let networkCache = size("Container/Library/Caches/net.example/Cache.db") + size("Container/Library/Caches/net.example/fsCachedData")
-        let breakdown = StorageBreakdown.measure(locations, launchDate: launch)
+        let breakdown = await StorageBreakdown.measure(locations, launchDate: launch)
 
         let media = size("Container/Library/Caches/MediaFiles")
         #expect(breakdown.item(.mediaFiles) == .init(category: .mediaFiles, bytes: media, removableBytes: media))
@@ -187,7 +187,7 @@ struct StorageUsageTests {
     }
 
     /// 中を読めないフォルダー（実機のアプリ内のSafariのデータ）は、0ではなく測れないものとし、合計にも入れない。消すのは公開APIで行えるので、消せるものとして扱う。
-    @Test func unreadableSafariDataIsUnmeasured() throws {
+    @Test func unreadableSafariDataIsUnmeasured() async throws {
         let safari = root.appending(path: "Container/SystemData/com.apple.SafariViewService")
         defer {
             try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: safari.path(percentEncoded: false))
@@ -200,33 +200,109 @@ struct StorageUsageTests {
             container: root.appending(path: "Container"), mediaFiles: root.appending(path: "Container/Library/Caches/MediaFiles"), mediaPrefetch: root.appending(path: "Container/Library/Caches/MediaPrefetch"), temporary: root.appending(path: "tmp"),
             discomfortReports: root.appending(path: "d"), preferences: root.appending(path: "p"), emojis: [], removableEmojis: root.appending(path: "e"), networkCache: [], inAppSafari: safari, sharedContainer: nil, appBundle: root.appending(path: "a")
         )
-        let breakdown = StorageBreakdown.measure(locations, launchDate: nil)
+        let breakdown = await StorageBreakdown.measure(locations, launchDate: nil)
         #expect(breakdown.item(.inAppSafari) == .init(category: .inAppSafari, bytes: nil, removableBytes: nil))
         #expect(breakdown.hasUnmeasuredItems)
         #expect(breakdown.dataBytes == StorageUsage.allocatedSize(of: root.appending(path: "Container/Library/Caches/MediaFiles")))
     }
 
     /// まだ作られていないフォルダーは、読めないのではなく何もないので0とする。
-    @Test func missingSafariDataIsZero() {
+    @Test func missingSafariDataIsZero() async {
         let locations = StorageLocations(
             container: root, mediaFiles: root.appending(path: "m"), mediaPrefetch: root.appending(path: "p"), temporary: root.appending(path: "tmp"),
             discomfortReports: root.appending(path: "d"), preferences: root.appending(path: "p"), emojis: [], removableEmojis: root.appending(path: "e"), networkCache: [], inAppSafari: root.appending(path: "s"), sharedContainer: nil, appBundle: root.appending(path: "a")
         )
-        let breakdown = StorageBreakdown.measure(locations, launchDate: nil)
+        let breakdown = await StorageBreakdown.measure(locations, launchDate: nil)
         #expect(breakdown.item(.inAppSafari) == .init(category: .inAppSafari, bytes: 0, removableBytes: 0))
         #expect(!breakdown.hasUnmeasuredItems)
     }
 
     /// 起動の日時が分からないときは、一時ファイルを消してよいものとして数えない。
-    @Test func unknownLaunchDateKeepsTemporaryFiles() throws {
+    @Test func unknownLaunchDateKeepsTemporaryFiles() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         try write("tmp/old")
         let locations = StorageLocations(
             container: root, mediaFiles: root.appending(path: "m"), mediaPrefetch: root.appending(path: "p"), temporary: root.appending(path: "tmp"),
             discomfortReports: root.appending(path: "d"), preferences: root.appending(path: "p"), emojis: [], removableEmojis: root.appending(path: "e"), networkCache: [], inAppSafari: root.appending(path: "s"), sharedContainer: nil, appBundle: root.appending(path: "a")
         )
-        let breakdown = StorageBreakdown.measure(locations, launchDate: nil)
+        let breakdown = await StorageBreakdown.measure(locations, launchDate: nil)
         #expect(breakdown.item(.temporaryFiles)?.removableBytes == 0)
         #expect(breakdown.item(.temporaryFiles)?.bytes ?? 0 > 0)
+    }
+
+    /// 内訳に並べる順に1つずつ測り、測り終えた項目から渡す。「その他」と合計は、ほかの項目をすべて測り終えるまで出さない。
+    @Test func breakdownArrivesItemByItem() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        try write("Container/Library/Caches/MediaFiles/a.jpg", size: 20_000)
+        try write("Container/Library/HTTPStorages/c", size: 4_000)
+        try write("App.app/App")
+        let locations = StorageLocations(
+            container: root.appending(path: "Container"), mediaFiles: root.appending(path: "Container/Library/Caches/MediaFiles"), mediaPrefetch: root.appending(path: "Container/p"), temporary: root.appending(path: "Container/tmp"),
+            discomfortReports: root.appending(path: "Container/d"), preferences: root.appending(path: "Container/pr"), emojis: [], removableEmojis: root.appending(path: "Container/e"), networkCache: [],
+            inAppSafari: root.appending(path: "Container/s"), sharedContainer: nil, appBundle: root.appending(path: "App.app")
+        )
+        let steps = Steps()
+        let final = await StorageBreakdown.measure(locations, launchDate: nil, progress: { await steps.append($0) })
+        let breakdowns = await steps.values
+
+        let withoutOther = StorageBreakdown.Category.allCases.filter { $0 != .other }
+        #expect(breakdowns.map { $0.items.map(\.category) }.prefix(withoutOther.count) == withoutOther.indices.map { Array(withoutOther[...$0]) }[...])
+        #expect(breakdowns.prefix(withoutOther.count).allSatisfy { $0.dataBytes == nil && $0.item(.other) == nil })
+        // 違和感レポートは、測り終えて残っていないと分かったので、測る前も後も出さない。
+        #expect(breakdowns.allSatisfy { !$0.shownCategories.contains(.discomfortReports) })
+        // 測っている途中の項目を含む消すボタンは無効にする。
+        #expect(!StorageRemoveTarget.caches.canRemove(in: breakdowns[0]))
+        #expect(StorageRemoveTarget.caches.canRemove(in: final))
+        #expect(final.isComplete)
+        #expect(final == breakdowns.last)
+        #expect(final.item(.other)?.bytes == StorageUsage.allocatedSize(of: root.appending(path: "Container/Library/HTTPStorages")))
+        #expect(final.dataBytes == StorageUsage.allocatedSize(of: root.appending(path: "Container")))
+    }
+
+    /// 測り直している間は、まだ測り直していない項目に前の値を残し、測り直した項目から差し替える。
+    @Test func remeasuringKeepsPreviousValuesUntilReplaced() {
+        let previous = StorageBreakdown(
+            items: StorageBreakdown.Category.allCases.map { .init(category: $0, bytes: 100) },
+            emojiRows: [.init(kind: .unicode, bytes: 100)],
+            appBytes: 500
+        )
+        let newer = StorageBreakdown(items: [.init(category: .mediaFiles, bytes: 0, removableBytes: 0)], appBytes: nil)
+        let updated = previous.updated(with: newer)
+        #expect(updated.item(.mediaFiles)?.bytes == 0)
+        #expect(updated.item(.other)?.bytes == 100)
+        #expect(updated.emojiRows == previous.emojiRows)
+        #expect(updated.appBytes == 500)
+        #expect(updated.dataBytes == 100 * Int64(StorageBreakdown.Category.allCases.count - 1))
+    }
+
+    /// キャンセルされたら、測っていた項目を渡さず、残りの項目を測らずに戻る。
+    /// 測り直すときに前の測定をキャンセルするので、前の測定が消す前に測った値を、あとから渡さないため。
+    @Test func cancelledMeasurementStops() async throws {
+        let locations = StorageLocations(
+            container: root, mediaFiles: root.appending(path: "m"), mediaPrefetch: root.appending(path: "p"), temporary: root.appending(path: "tmp"),
+            discomfortReports: root.appending(path: "d"), preferences: root.appending(path: "p"), emojis: [], removableEmojis: root.appending(path: "e"), networkCache: [], inAppSafari: root.appending(path: "s"), sharedContainer: nil, appBundle: root.appending(path: "a")
+        )
+        let gate = Gate()
+        let steps = Steps()
+        let task = Task {
+            await StorageBreakdown.measure(locations, launchDate: nil, emojiRows: {
+                try? await gate.wait()
+                return []
+            }, progress: { await steps.append($0) })
+        }
+        try await waitUntil { gate.waiterCount == 1 }
+        task.cancel()
+        let breakdown = await task.value
+        #expect(breakdown.items.map(\.category) == [.mediaFiles, .mediaPrefetch])
+        #expect(await steps.values.last == breakdown)
+        #expect(!breakdown.isComplete)
+    }
+}
+
+private actor Steps {
+    private(set) var values: [StorageBreakdown] = []
+
+    func append(_ value: StorageBreakdown) {
+        values.append(value)
     }
 }

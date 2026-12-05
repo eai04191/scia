@@ -1,6 +1,7 @@
 public import Foundation
 
 /// アプリが端末で使っている容量の内訳。設定の「iPhoneストレージ」の「書類とデータ」を、置き場所ごとに分けたもの。
+/// 項目ごとに測り終えたものから入り、まだ測っている項目は`item(_:)`がnilを返す。
 public struct StorageBreakdown: Sendable, Equatable {
     public enum Category: Sendable, Hashable, CaseIterable {
         /// 添付ファイルの元データのキャッシュ。
@@ -37,31 +38,94 @@ public struct StorageBreakdown: Sendable, Equatable {
         }
     }
 
-    public let items: [Item]
-    /// 「絵文字」の中に並べる行。
-    public let emojiRows: [EmojiStorageRow]
-    /// アプリ本体（バンドル）の大きさ。
-    public let appBytes: Int64
+    private var measured: [Category: Item]
+    /// 「絵文字」の中に並べる行。「絵文字」を測り終えるまでは空。
+    public private(set) var emojiRows: [EmojiStorageRow]
+    /// アプリ本体（バンドル）の大きさ。測り終えるまではnil。
+    public private(set) var appBytes: Int64?
+    /// 「その他」を出すための、コンテナの合計と、測った項目のうちコンテナの中にある分。
+    private var containerBytes: Int64?
+    private var insideBytes: [Category: Int64] = [:]
 
-    public init(items: [Item], emojiRows: [EmojiStorageRow] = [], appBytes: Int64) {
-        self.items = items
+    /// - Parameter items: 測り終えた項目。ない項目は測っている途中として扱う。
+    public init(items: [Item], emojiRows: [EmojiStorageRow] = [], appBytes: Int64?) {
+        measured = Dictionary(items.map { ($0.category, $0) }, uniquingKeysWith: { $1 })
         self.emojiRows = emojiRows
         self.appBytes = appBytes
     }
 
-    /// 書類とデータの合計。測れない項目は入れない。
-    public var dataBytes: Int64 {
-        items.reduce(0) { $0 + ($1.bytes ?? 0) }
+    /// 測り終えた項目を、`Category.allCases`の順に並べたもの。
+    public var items: [Item] {
+        Category.allCases.compactMap { measured[$0] }
+    }
+
+    /// 測り終えた項目。測っている途中ならnil。
+    public func item(_ category: Category) -> Item? {
+        measured[category]
+    }
+
+    /// すべての項目とアプリ本体を測り終えた。
+    public var isComplete: Bool {
+        appBytes != nil && Category.allCases.allSatisfy { measured[$0] != nil }
+    }
+
+    /// 書類とデータの合計。測れない項目は入れない。測っている途中の項目があればnil。
+    public var dataBytes: Int64? {
+        guard Category.allCases.allSatisfy({ measured[$0] != nil }) else { return nil }
+        return items.reduce(0) { $0 + ($1.bytes ?? 0) }
     }
 
     /// 測れない項目がある。合計は、iPhoneの設定の「書類とデータ」より小さくなる。
     public var hasUnmeasuredItems: Bool {
-        items.contains { $0.bytes == nil }
+        measured.values.contains { $0.bytes == nil }
     }
 
-    public func item(_ category: Category) -> Item? {
-        items.first { $0.category == category }
+    /// 内訳に並べる項目。違和感レポートは、測り終えて残っていると分かるまで出さない。
+    public var shownCategories: [Category] {
+        Category.allCases.filter { category in
+            guard let item = measured[category] else { return category != .discomfortReports }
+            return category.isShown(bytes: item.bytes)
+        }
     }
+
+    /// 測り直している途中の内訳`newer`に、まだ測り直していない項目の前の値を残して重ねる。測り直すたびにすべての行を測っている途中に戻さないため。
+    public func updated(with newer: StorageBreakdown) -> StorageBreakdown {
+        var result = newer
+        result.measured.merge(measured) { newer, _ in newer }
+        if newer.measured[.emojis] == nil { result.emojiRows = emojiRows }
+        if result.appBytes == nil { result.appBytes = appBytes }
+        return result
+    }
+
+    fileprivate mutating func record(_ part: MeasuredPart) {
+        switch part {
+        case let .item(item, inside, emojiRows):
+            measured[item.category] = item
+            insideBytes[item.category] = inside
+            if let emojiRows { self.emojiRows = emojiRows }
+        case let .container(bytes):
+            containerBytes = bytes
+        case let .app(bytes):
+            appBytes = bytes
+        }
+        // 残りは、コンテナの合計から、コンテナの中にある項目を引いて出すので、ほかの項目をすべて測り終えてから出す。
+        let others = Category.allCases.filter { $0 != .other }
+        if measured[.other] == nil, let containerBytes, others.allSatisfy({ insideBytes[$0] != nil }) {
+            let counted = others.reduce(0) { $0 + (insideBytes[$1] ?? 0) }
+            measured[.other] = Item(category: .other, bytes: max(0, containerBytes - counted))
+        }
+    }
+}
+
+/// 測る処理の1回分の結果。
+private enum MeasuredPart: Sendable {
+    /// - Parameters:
+    ///   - inside: 項目のうち、コンテナの中にある大きさ。
+    ///   - emojiRows: 「絵文字」の中に並べる行。「絵文字」のときだけ渡す。
+    case item(StorageBreakdown.Item, inside: Int64, emojiRows: [EmojiStorageRow]?)
+    /// コンテナ全体の大きさ。
+    case container(Int64)
+    case app(Int64)
 }
 
 /// 内訳を測る置き場所。
@@ -102,53 +166,80 @@ public struct StorageLocations: Sendable {
 }
 
 extension StorageBreakdown {
-    /// 置き場所ごとの大きさを測る。ファイルを1つずつたどるので、メインスレッドでは呼ばない。
+    /// 置き場所ごとの大きさを、内訳に並べる順に1つずつ測り、測り終えるたびに途中の内訳を`progress`に渡す。
+    /// ファイルを1つずつたどるので、メインスレッドの外で行う。キャンセルされたら、測っていた項目を渡さず、次の項目を測らずに戻る。
     /// - Parameters:
     ///   - launchDate: このプロセスを起動した日時。一時ファイルは、これより前に置いたものだけを消してよいものとして数える。
     ///     下書きの添付やダウンロードの途中のファイルはどれもこのプロセスが作るもので、起動より前のものはどこからも使っていないため。nilなら一時ファイルを消さない。
-    /// - Parameter emojiRows: 「絵文字」の中に並べる行。
-    public static func measure(_ locations: StorageLocations, launchDate: Date?, emojiRows: [EmojiStorageRow] = []) -> StorageBreakdown {
-        let media = StorageUsage.allocatedSize(of: locations.mediaFiles)
-        let prefetch = StorageUsage.allocatedSize(of: locations.mediaPrefetch)
-        let temporary = StorageUsage.allocatedSize(of: locations.temporary)
-        let leftovers = launchDate.map { StorageUsage.allocatedSize(in: locations.temporary, addedBefore: $0) } ?? 0
-        let reports = StorageUsage.allocatedSize(of: locations.discomfortReports)
-        let settings = StorageUsage.allocatedSize(of: locations.preferences)
-        // 実機では、アプリ内のSafariのデータはSafariサービスの所有物で、アプリからは中を読めない（iOS 27のiPhone SE 3で確認済み）。
-        // 0と出すと、何もないように見えて消すボタンも無効になるため、測れないものとして出す。
-        let safari = StorageUsage.allocatedSizeIfReadable(of: locations.inAppSafari)
-        let emojis = locations.emojis.map { ($0, StorageUsage.allocatedSize(of: $0)) }
-        let emojiBytes = emojis.reduce(0) { $0 + $1.1 }
-        let removableEmojiBytes = StorageUsage.allocatedSize(of: locations.removableEmojis)
-        let networkCache = locations.networkCache.map { ($0, StorageUsage.allocatedSize(of: $0)) }
-        let networkCacheBytes = networkCache.reduce(0) { $0 + $1.1 }
-        // 残りは、コンテナの合計から、コンテナの中にある項目を引いて出す。Macでは一時ファイルがコンテナの外にあるため、中にあるかを確かめてから引く。
-        let inside: [(URL, Int64)] = [
-            (locations.mediaFiles, media),
-            (locations.mediaPrefetch, prefetch),
-            (locations.temporary, temporary),
-            (locations.discomfortReports, reports),
-            (locations.preferences, settings),
-            (locations.inAppSafari, safari ?? 0),
-        ] + emojis + networkCache
-        let counted = inside.filter { isInside($0.0, locations.container) }.reduce(0) { $0 + $1.1 }
-        let other = max(0, StorageUsage.allocatedSize(of: locations.container) - counted)
-        return StorageBreakdown(
-            items: [
-                Item(category: .mediaFiles, bytes: media, removableBytes: media),
-                Item(category: .mediaPrefetch, bytes: prefetch, removableBytes: prefetch),
-                Item(category: .emojis, bytes: emojiBytes, removableBytes: removableEmojiBytes),
-                Item(category: .networkCache, bytes: networkCacheBytes, removableBytes: networkCacheBytes),
-                Item(category: .temporaryFiles, bytes: temporary, removableBytes: leftovers),
-                Item(category: .inAppSafari, bytes: safari, removableBytes: safari),
-                Item(category: .discomfortReports, bytes: reports, removableBytes: reports),
-                Item(category: .settings, bytes: settings),
-                Item(category: .sharedMedia, bytes: locations.sharedContainer.map(StorageUsage.allocatedSize(of:)) ?? 0),
-                Item(category: .other, bytes: other),
-            ],
-            emojiRows: emojiRows,
-            appBytes: StorageUsage.allocatedSize(of: locations.appBundle)
-        )
+    ///   - emojiRows: 「絵文字」の中に並べる行を数える。
+    /// - Returns: 最後に渡した内訳。
+    @concurrent
+    @discardableResult
+    public static func measure(
+        _ locations: StorageLocations,
+        launchDate: Date?,
+        emojiRows: @escaping @Sendable () async -> [EmojiStorageRow] = { [] },
+        progress: @escaping @Sendable (StorageBreakdown) async -> Void = { _ in }
+    ) async -> StorageBreakdown {
+        var breakdown = StorageBreakdown(items: [], appBytes: nil)
+        for part in parts(locations, launchDate: launchDate, emojiRows: emojiRows) {
+            if Task.isCancelled { break }
+            let measured = await part()
+            if Task.isCancelled { break }
+            breakdown.record(measured)
+            await progress(breakdown)
+        }
+        return breakdown
+    }
+
+    /// 内訳に並べる順の、測る処理。最後に、「その他」を出すためのコンテナの合計と、アプリ本体を測る。
+    private static func parts(_ locations: StorageLocations, launchDate: Date?, emojiRows: @escaping @Sendable () async -> [EmojiStorageRow]) -> [@Sendable () async -> MeasuredPart] {
+        let container = locations.container
+        /// 置き場所ごとの大きさを測り、コンテナの中にある分と合わせて返す。Macでは一時ファイルがコンテナの外にあるため、中にあるかを確かめてから数える。
+        let sizes = { @Sendable (urls: [URL]) -> (total: Int64, inside: Int64) in
+            urls.reduce((Int64(0), Int64(0))) { sum, url in
+                let size = StorageUsage.allocatedSize(of: url)
+                return (sum.0 + size, sum.1 + (isInside(url, container) ? size : 0))
+            }
+        }
+        let removable = { @Sendable (category: Category, urls: [URL]) -> MeasuredPart in
+            let size = sizes(urls)
+            return .item(Item(category: category, bytes: size.total, removableBytes: size.total), inside: size.inside, emojiRows: nil)
+        }
+        return [
+            { removable(.mediaFiles, [locations.mediaFiles]) },
+            { removable(.mediaPrefetch, [locations.mediaPrefetch]) },
+            {
+                let rows = await emojiRows()
+                let size = sizes(locations.emojis)
+                let item = Item(category: .emojis, bytes: size.total, removableBytes: StorageUsage.allocatedSize(of: locations.removableEmojis))
+                return .item(item, inside: size.inside, emojiRows: rows)
+            },
+            { removable(.networkCache, locations.networkCache) },
+            {
+                let size = sizes([locations.temporary])
+                let leftovers = launchDate.map { StorageUsage.allocatedSize(in: locations.temporary, addedBefore: $0) } ?? 0
+                return .item(Item(category: .temporaryFiles, bytes: size.total, removableBytes: leftovers), inside: size.inside, emojiRows: nil)
+            },
+            {
+                // 実機では、アプリ内のSafariのデータはSafariサービスの所有物で、アプリからは中を読めない（iOS 27のiPhone SE 3で確認済み）。
+                // 0と出すと、何もないように見えて消すボタンも無効になるため、測れないものとして出す。
+                let safari = StorageUsage.allocatedSizeIfReadable(of: locations.inAppSafari)
+                let inside = isInside(locations.inAppSafari, container) ? safari ?? 0 : 0
+                return .item(Item(category: .inAppSafari, bytes: safari, removableBytes: safari), inside: inside, emojiRows: nil)
+            },
+            { removable(.discomfortReports, [locations.discomfortReports]) },
+            {
+                let size = sizes([locations.preferences])
+                return .item(Item(category: .settings, bytes: size.total), inside: size.inside, emojiRows: nil)
+            },
+            {
+                let size = sizes(locations.sharedContainer.map { [$0] } ?? [])
+                return .item(Item(category: .sharedMedia, bytes: size.total), inside: size.inside, emojiRows: nil)
+            },
+            { .container(StorageUsage.allocatedSize(of: container)) },
+            { .app(StorageUsage.allocatedSize(of: locations.appBundle)) },
+        ]
     }
 
     private static func isInside(_ url: URL, _ folder: URL) -> Bool {
@@ -199,17 +290,17 @@ public enum StorageRemoveTarget: CaseIterable, Hashable, Sendable {
         }
     }
 
-    /// 消去可能なサイズ。計測できない項目が1つでもあればnilにして、消せるものがあるかもしれないので有効のままにする。
-    public func removableBytes(in breakdown: StorageBreakdown) -> Int64? {
-        categories.reduce(Int64(0)) { sum, category in
-            guard let sum, let bytes = breakdown.item(category).map(\.removableBytes) ?? 0 else { return nil }
-            return sum + bytes
-        }
+    /// 消せるものがあるか。測っている途中の項目があればfalse。計測できない項目が1つでもあれば、消せるものがあるかもしれないのでtrue。
+    public func canRemove(in breakdown: StorageBreakdown) -> Bool {
+        let items = categories.map { breakdown.item($0) }
+        guard items.allSatisfy({ $0 != nil }) else { return false }
+        return items.contains { $0?.removableBytes != 0 }
     }
 
-    /// `breakdown`の画面に出すボタン。出さない項目（`StorageBreakdown.Category.isShown`）だけを消すボタンは出さない。
+    /// `breakdown`の画面に出すボタン。内訳に出さない項目（`StorageBreakdown.shownCategories`）だけを消すボタンは出さない。
     public static func shown(in breakdown: StorageBreakdown) -> [StorageRemoveTarget] {
-        allCases.filter { target in target.categories.allSatisfy { $0.isShown(bytes: breakdown.item($0)?.bytes) } }
+        let shown = breakdown.shownCategories
+        return allCases.filter { target in target.categories.allSatisfy(shown.contains) }
     }
 }
 

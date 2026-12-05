@@ -2,7 +2,7 @@ import SciaCore
 import SwiftUI
 import UIKit
 
-/// 設定のストレージの画面。ファイルを測ったり消したりせずに、測っている途中、消している途中、消せなかったとき、測れない項目があるとき、GBの大きさを並べる。消すを選択しても何も消さない。
+/// 設定のストレージの画面。ファイルを測ったり消したりせずに、測っている途中、一部を測り終えたとき、消している途中、消せなかったとき、測れない項目があるとき、GBの大きさを並べる。消すを選択しても何も消さない。
 enum StorageCatalog {
     private struct Failure: LocalizedError {
         var errorDescription: String? { "ファイルを消す権限がありません。" }
@@ -11,7 +11,8 @@ enum StorageCatalog {
     @MainActor
     static func states() -> [CatalogState] {
         [
-            state("測っている途中", measure: { try? await Task.sleep(for: .seconds(3_600)); return small }),
+            state("測っている途中", breakdown: StorageBreakdown(items: [], appBytes: nil), measuring: true),
+            state("一部を測り終えた", breakdown: partial, measuring: true),
             state("消している途中（キャッシュ）", removing: .caches),
             state("消せなかった", removeError: ErrorPresentation(Failure())),
             state("消せるものがない", breakdown: empty),
@@ -40,6 +41,13 @@ enum StorageCatalog {
             .init(kind: .otherServers, bytes: 41_000_000),
         ],
         appBytes: 88_200_000
+    )
+
+    /// 表示済みのメディアと絵文字までを測り終えた。
+    private static let partial = StorageBreakdown(
+        items: small.items.filter { [.mediaFiles, .mediaPrefetch, .emojis].contains($0.category) },
+        emojiRows: small.emojiRows,
+        appBytes: nil
     )
 
     private static let empty = StorageBreakdown(
@@ -140,12 +148,18 @@ enum StorageCatalog {
     private static func state(
         _ title: String,
         breakdown: StorageBreakdown = small,
-        measure: (@Sendable () async -> StorageBreakdown)? = nil,
+        measuring: Bool = false,
         removing: StorageRemoveTarget? = nil,
         removeError: ErrorPresentation? = nil
     ) -> CatalogState {
         CatalogState(title: title) {
-            let actions = StorageView.Actions(measure: measure ?? { breakdown }, remove: { _ in }, mediaFiles: mediaCacheActions(entries: { [] }), mediaPrefetch: mediaCacheActions(entries: { [] }))
+            let measure: @Sendable (@escaping @MainActor @Sendable (StorageBreakdown) -> Void) async -> StorageBreakdown = { progress in
+                await progress(breakdown)
+                // 測っている途中の状態は、残りを測り終えないまま止めておく。
+                if measuring { try? await Task.sleep(for: .seconds(3_600)) }
+                return breakdown
+            }
+            let actions = StorageView.Actions(measure: measure, remove: { _ in }, mediaFiles: mediaCacheActions(entries: { [] }), mediaPrefetch: mediaCacheActions(entries: { [] }))
             let controller = UIHostingController(rootView: NavigationStack {
                 StorageView(actions: actions, removing: removing, removeError: removeError)
             })

@@ -10,9 +10,9 @@ enum StorageProbe {
     static func write() {
         let measure = StorageView.Actions.app.measure
         Task {
-            let breakdown = await measure()
+            let breakdown = await measure { _ in }
             let items = breakdown.items.map { "\($0.category): \($0.bytes.map(String.init) ?? "nil") removable=\($0.removableBytes.map(String.init) ?? "nil")" }
-            await write(breakdown: items + ["total: \(breakdown.dataBytes) unmeasured=\(breakdown.hasUnmeasuredItems)"])
+            await write(breakdown: items + ["total: \(breakdown.dataBytes.map(String.init) ?? "nil") unmeasured=\(breakdown.hasUnmeasuredItems)"])
         }
     }
 
