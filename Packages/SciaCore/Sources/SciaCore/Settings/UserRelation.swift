@@ -1,3 +1,5 @@
+import Foundation
+
 /// ユーザーのメニューの、相手との関係で中身が変わる項目（フォロー、フォローの設定、プロフィールで紹介、メモ、ミュート、ブロック、ドメインのブロック）。決まりはdocs/menus.mdの「ユーザーのメニュー」にある。
 extension UserMenuItem {
     public var isRelation: Bool {
@@ -39,26 +41,24 @@ public enum UserRelationChange: Sendable {
     case blockDomain(String)
     case unblockDomain(String)
 
-    /// ユーザーのメニューの、ドメインをブロックする項目の名前。
     public static func blockDomainTitle(_ domain: String) -> String {
-        "\(domain)をブロック"
+        String(localized: "\(domain)をブロック", bundle: .module, comment: "ユーザーのメニューの、ドメインをブロックする項目の名前。")
     }
 
-    /// ユーザーのメニューの、ドメインのブロックを解除する項目の名前。
     public static func unblockDomainTitle(_ domain: String) -> String {
-        "\(domain)のブロックを解除"
+        String(localized: "\(domain)のブロックを解除", bundle: .module, comment: "ユーザーのメニューの、ドメインのブロックを解除する項目の名前。")
     }
 
     /// ミュートの期間の選択肢。Mastodonのwebと同じ並び。
     public static let muteDurations: [(title: String, duration: Duration?)] = [
-        ("無期限", nil),
-        ("5分", .seconds(5 * 60)),
-        ("30分", .seconds(30 * 60)),
-        ("1時間", .seconds(60 * 60)),
-        ("6時間", .seconds(6 * 60 * 60)),
-        ("1日", .seconds(24 * 60 * 60)),
-        ("3日", .seconds(3 * 24 * 60 * 60)),
-        ("7日", .seconds(7 * 24 * 60 * 60)),
+        (String(localized: "無期限", bundle: .module), nil),
+        (String(localized: "5分", bundle: .module), .seconds(5 * 60)),
+        (String(localized: "30分", bundle: .module), .seconds(30 * 60)),
+        (String(localized: "1時間", bundle: .module), .seconds(60 * 60)),
+        (String(localized: "6時間", bundle: .module), .seconds(6 * 60 * 60)),
+        (String(localized: "1日", bundle: .module), .seconds(24 * 60 * 60)),
+        (String(localized: "3日", bundle: .module), .seconds(3 * 24 * 60 * 60)),
+        (String(localized: "7日", bundle: .module), .seconds(7 * 24 * 60 * 60)),
     ]
 }
 
@@ -80,32 +80,31 @@ extension UserRelationChange {
         }
     }
 
-    /// 送れたときのチップ。メニューを閉じると変わったことが見えないため知らせる。承認制アカウントのフォローは、リクエストになったことを伝える。
     public func doneTitle(_ relationship: Relationship) -> String {
         switch self {
-        case .follow: relationship.requested ? "フォローをリクエストしました" : "フォローしました"
-        case .unfollow: "フォローを外しました"
-        case .cancelFollowRequest: "リクエストを取り消しました"
-        case .showReblogs(let shows): shows ? "ブーストを表示します" : "ブーストを表示しません"
-        case .notify(let notifies): notifies ? "投稿を通知します" : "投稿を通知しません"
-        case .endorse(let endorses): endorses ? "プロフィールで紹介しました" : "プロフィールから外しました"
-        case .mute: "ミュートしました"
-        case .unmute: "ミュートを解除しました"
-        case .block: "ブロックしました"
-        case .unblock: "ブロックを解除しました"
-        case .blockDomain(let domain): "\(domain)をブロックしました"
-        case .unblockDomain(let domain): "\(domain)のブロックを解除しました"
+        case .follow: relationship.requested ? String(localized: "フォローをリクエストしました", bundle: .module, comment: "送れたときのチップ。メニューを閉じると変わったことが見えないため知らせる。承認制アカウントのフォローは、リクエストになったことを伝える。") : String(localized: "フォローしました", bundle: .module, comment: "送れたときのチップ。メニューを閉じると変わったことが見えないため知らせる。承認制アカウントのフォローは、リクエストになったことを伝える。")
+        case .unfollow: String(localized: "フォローを外しました", bundle: .module, comment: "送れたときのチップ。メニューを閉じると変わったことが見えないため知らせる。承認制アカウントのフォローは、リクエストになったことを伝える。")
+        case .cancelFollowRequest: String(localized: "リクエストを取り消しました", bundle: .module, comment: "送れたときのチップ。メニューを閉じると変わったことが見えないため知らせる。承認制アカウントのフォローは、リクエストになったことを伝える。")
+        case .showReblogs(let shows): shows ? String(localized: "ブーストを表示します", bundle: .module, comment: "送れたときのチップ。メニューを閉じると変わったことが見えないため知らせる。承認制アカウントのフォローは、リクエストになったことを伝える。") : String(localized: "ブーストを表示しません", bundle: .module, comment: "送れたときのチップ。メニューを閉じると変わったことが見えないため知らせる。承認制アカウントのフォローは、リクエストになったことを伝える。")
+        case .notify(let notifies): notifies ? String(localized: "投稿を通知します", bundle: .module, comment: "送れたときのチップ。メニューを閉じると変わったことが見えないため知らせる。承認制アカウントのフォローは、リクエストになったことを伝える。") : String(localized: "投稿を通知しません", bundle: .module, comment: "送れたときのチップ。メニューを閉じると変わったことが見えないため知らせる。承認制アカウントのフォローは、リクエストになったことを伝える。")
+        case .endorse(let endorses): endorses ? String(localized: "プロフィールで紹介しました", bundle: .module, comment: "送れたときのチップ。メニューを閉じると変わったことが見えないため知らせる。承認制アカウントのフォローは、リクエストになったことを伝える。") : String(localized: "プロフィールから外しました", bundle: .module, comment: "送れたときのチップ。メニューを閉じると変わったことが見えないため知らせる。承認制アカウントのフォローは、リクエストになったことを伝える。")
+        case .mute: String(localized: "ミュートしました", bundle: .module, comment: "送れたときのチップ。メニューを閉じると変わったことが見えないため知らせる。承認制アカウントのフォローは、リクエストになったことを伝える。")
+        case .unmute: String(localized: "ミュートを解除しました", bundle: .module, comment: "送れたときのチップ。メニューを閉じると変わったことが見えないため知らせる。承認制アカウントのフォローは、リクエストになったことを伝える。")
+        case .block: String(localized: "ブロックしました", bundle: .module, comment: "送れたときのチップ。メニューを閉じると変わったことが見えないため知らせる。承認制アカウントのフォローは、リクエストになったことを伝える。")
+        case .unblock: String(localized: "ブロックを解除しました", bundle: .module, comment: "送れたときのチップ。メニューを閉じると変わったことが見えないため知らせる。承認制アカウントのフォローは、リクエストになったことを伝える。")
+        case .blockDomain(let domain): String(localized: "\(domain)をブロックしました", bundle: .module, comment: "送れたときのチップ。メニューを閉じると変わったことが見えないため知らせる。承認制アカウントのフォローは、リクエストになったことを伝える。")
+        case .unblockDomain(let domain): String(localized: "\(domain)のブロックを解除しました", bundle: .module, comment: "送れたときのチップ。メニューを閉じると変わったことが見えないため知らせる。承認制アカウントのフォローは、リクエストになったことを伝える。")
         }
     }
 
     public var failureTitle: String {
         switch self {
-        case .follow, .unfollow, .cancelFollowRequest: "フォローを変更できませんでした"
-        case .showReblogs, .notify: "フォローの設定を変更できませんでした"
-        case .endorse: "プロフィールでの紹介を変更できませんでした"
-        case .mute, .unmute: "ミュートを変更できませんでした"
-        case .block, .unblock: "ブロックを変更できませんでした"
-        case .blockDomain, .unblockDomain: "ドメインのブロックを変更できませんでした"
+        case .follow, .unfollow, .cancelFollowRequest: String(localized: "フォローを変更できませんでした", bundle: .module)
+        case .showReblogs, .notify: String(localized: "フォローの設定を変更できませんでした", bundle: .module)
+        case .endorse: String(localized: "プロフィールでの紹介を変更できませんでした", bundle: .module)
+        case .mute, .unmute: String(localized: "ミュートを変更できませんでした", bundle: .module)
+        case .block, .unblock: String(localized: "ブロックを変更できませんでした", bundle: .module)
+        case .blockDomain, .unblockDomain: String(localized: "ドメインのブロックを変更できませんでした", bundle: .module)
         }
     }
 }

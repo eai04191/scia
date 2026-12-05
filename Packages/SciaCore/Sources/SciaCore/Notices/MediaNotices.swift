@@ -3,7 +3,7 @@ public import Foundation
 /// ビューアで出すチップの中身。カタログでも同じ文言を並べるため、ビューアの外に置く。
 extension Notice {
     /// 写真に保存したこと。数秒で消える。
-    public static let savedToPhotos = Notice(id: "media.saved", kind: .success, title: "写真に保存しました")
+    public static let savedToPhotos = Notice(id: "media.saved", kind: .success, title: String(localized: "写真に保存しました", bundle: .module))
 
     /// 投稿欄から開いたビューアの、アップロードや代替テキストの送信の状態。済んでいればnil。
     /// 失敗したときだけ選択でき、選択すると理由と、再試行か削除を出す。
@@ -16,7 +16,7 @@ extension Notice {
         reduction: MediaReduction? = nil,
         showFailure: @escaping @MainActor () -> Void
     ) -> Notice? {
-        let failureAction = Action.disclosure(hint: "理由と、再試行か削除を選べます。", handler: showFailure)
+        let failureAction = Action.disclosure(hint: String(localized: "理由と、再試行か削除を選べます。", bundle: .module), handler: showFailure)
         guard let status else { return nil }
         guard let title = status.title else { return reduction.map(mediaReducedDetail) }
         return switch status {
@@ -33,24 +33,26 @@ extension Notice {
         let change = reduction.fromSize != reduction.toSize
             ? "\(reduction.fromSize)→\(reduction.toSize)"
             : "\(byteText(reduction.fromByteCount))→\(byteText(reduction.toByteCount))"
-        return Notice(id: "media.draft", kind: .info, title: "上限に合わせて縮小", value: change)
+        return Notice(id: "media.draft", kind: .info, title: String(localized: "上限に合わせて縮小", bundle: .module), value: change)
     }
 
     /// 投稿欄で添付を、サーバーの上限に合わせて縮小した。使う人が選んでいない画質の変化なので、数秒で消えるチップで知らせる。
     public static func mediaReduced(_ kind: MediaAttachment.Kind) -> Notice {
-        Notice(id: "compose.mediaReduced", kind: .info, title: "\(kind == .video ? "動画" : "画像")をサーバーの上限に合わせて縮小しました")
+        Notice(id: "compose.mediaReduced", kind: .info, title: kind == .video ? String(localized: "動画をサーバーの上限に合わせて縮小しました", bundle: .module) : String(localized: "画像をサーバーの上限に合わせて縮小しました", bundle: .module))
     }
 
     /// 投稿欄にペーストしたメディアのうち、添付の上限を超えて足さなかったもの。足した分は列に見えるので、足さなかった分だけを知らせる。
     public static func pastedMediaSkipped(_ kinds: [MediaAttachment.Kind]) -> Notice {
-        let noun = kinds.allSatisfy { $0 == .image } ? "画像" : "メディア"
-        return Notice(id: "compose.pastedMediaSkipped", kind: .info, title: "上限を超えたため、\(noun)\(kinds.count)件を添付しませんでした")
+        let title = kinds.allSatisfy { $0 == .image }
+            ? String(localized: "上限を超えたため、画像\(kinds.count)件を添付しませんでした", bundle: .module)
+            : String(localized: "上限を超えたため、メディア\(kinds.count)件を添付しませんでした", bundle: .module)
+        return Notice(id: "compose.pastedMediaSkipped", kind: .info, title: title)
     }
 
     /// 共有されたメディアのうち、共有拡張が受け取れなかったもの（iCloudから取得できなかった動画など）。受け取れた分は投稿欄の列に見えるので、欠けた分だけを知らせる。
     /// 受け取れなかったものは種類が分からないので「メディア」と書く。共有した直後に出るので、チップの幅に収まるよう「共有された」を省く。
     public static func sharedMediaUnreadable(count: Int) -> Notice {
-        Notice(id: "compose.sharedMediaUnreadable", kind: .info, title: "メディア\(count)件を受け取れませんでした")
+        Notice(id: "compose.sharedMediaUnreadable", kind: .info, title: String(localized: "メディア\(count)件を受け取れませんでした", bundle: .module))
     }
 
     private static func byteText(_ count: Int) -> String {
@@ -70,9 +72,9 @@ extension Notice {
         Notice(
             id: downloadID(of: url),
             kind: .progress,
-            title: "ダウンロード中",
+            title: String(localized: "ダウンロード中", bundle: .module),
             value: percentText(of: fraction),
-            action: onStop.map { .disclosure(hint: "ダウンロードを中止するか選べます。", handler: $0) } ?? .none,
+            action: onStop.map { .disclosure(hint: String(localized: "ダウンロードを中止するか選べます。", bundle: .module), handler: $0) } ?? .none,
             valueIsProgress: true
         )
     }
@@ -85,38 +87,35 @@ extension Notice {
 
     /// ダウンロード中のものを、個別の進捗は出さずに件数で出す。ビューアでいま見ている添付ファイルのものがないときと、ビューアを閉じたあとに2件以上あるとき。
     public static func downloads(count: Int, action: Action) -> Notice {
-        Notice(id: "media.downloads", kind: .progress, title: "ダウンロード中", value: "\(count)件", action: action)
+        Notice(id: "media.downloads", kind: .progress, title: String(localized: "ダウンロード中", bundle: .module), value: String(localized: "\(count)件", bundle: .module), action: action)
     }
 
     /// ビューアを閉じたため、共有のためにダウンロード中のものを中止した。数秒で消える。
-    public static let shareStopped = Notice(id: "media.shareStopped", kind: .info, title: "共有を中止しました")
+    public static let shareStopped = Notice(id: "media.shareStopped", kind: .info, title: String(localized: "共有を中止しました", bundle: .module))
 
     /// 共有や保存の失敗。数秒で消え、選択すると理由が出る。
     public static func transferFailure(title: String, showReason: @escaping @MainActor () -> Void) -> Notice {
-        Notice(id: "media.transferFailure", kind: .failure, title: title, action: .disclosure(hint: "理由を見られます。", handler: showReason))
+        Notice(id: "media.transferFailure", kind: .failure, title: title, action: .disclosure(hint: String(localized: "理由を見られます。", bundle: .module), handler: showReason))
     }
 
-    /// ビューアでいま見ている添付ファイルの、共有や保存の失敗の文言。何の失敗かは見ているもので分かるため、何ができなかったかだけを言う。
     public static func currentTransferFailureTitle(_ failure: MediaTransfers.Failure) -> String {
         switch failure {
-        case .download: "ダウンロードできませんでした"
-        case .save: "写真に保存できませんでした"
+        case .download: String(localized: "ダウンロードできませんでした", bundle: .module, comment: "ビューアでいま見ている添付ファイルの、共有や保存の失敗の文言。何の失敗かは見ているもので分かるため、何ができなかったかだけを言う。")
+        case .save: String(localized: "写真に保存できませんでした", bundle: .module, comment: "ビューアでいま見ている添付ファイルの、共有や保存の失敗の文言。何の失敗かは見ているもので分かるため、何ができなかったかだけを言う。")
         }
     }
 
-    /// いま見ていない添付ファイルと、ビューアを閉じたあとの、共有や保存の失敗の文言。どれの失敗か分かるよう、種類で示す。
-    /// 動画などの投稿は添付ファイルが1つのため、何枚目かより種類のほうが分かりやすい。
     public static func transferFailureTitle(of kind: MediaAttachment.Kind, purpose: MediaTransfers.Purpose) -> String {
         let name = switch kind {
-        case .image: "画像"
-        case .video: "動画"
+        case .image: String(localized: "画像", bundle: .module)
+        case .video: String(localized: "動画", bundle: .module)
         case .gifv: "GIF"
-        case .audio: "音声"
-        case .unknown: "ファイル"
+        case .audio: String(localized: "音声", bundle: .module)
+        case .unknown: String(localized: "ファイル", bundle: .module)
         }
         return switch purpose {
-        case .save: "\(name)を保存できませんでした"
-        case .share: "\(name)を共有できませんでした"
+        case .save: String(localized: "\(name)を保存できませんでした", bundle: .module, comment: "いま見ていない添付ファイルと、ビューアを閉じたあとの、共有や保存の失敗の文言。どれの失敗か分かるよう、種類で示す。動画などの投稿は添付ファイルが1つのため、何枚目かより種類のほうが分かりやすい。")
+        case .share: String(localized: "\(name)を共有できませんでした", bundle: .module, comment: "いま見ていない添付ファイルと、ビューアを閉じたあとの、共有や保存の失敗の文言。どれの失敗か分かるよう、種類で示す。動画などの投稿は添付ファイルが1つのため、何枚目かより種類のほうが分かりやすい。")
         }
     }
 }

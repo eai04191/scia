@@ -74,14 +74,14 @@ public struct PollDisplay: Equatable, Sendable {
         canRevealResults = !showsResults && !hidesTotals
         canReturnToVoting = showsResults && !poll.voted && !isExpired && !poll.options.isEmpty
         canRefresh = showsResults && !poll.expired
-        var parts = [poll.votersCount.map { "\(Self.countText($0, locale: locale))人" } ?? "\(Self.countText(poll.votesCount, locale: locale))票"]
+        var parts = [poll.votersCount.map { String(localized: "\(Self.countText($0, locale: locale))人", bundle: .module) } ?? String(localized: "\(Self.countText(poll.votesCount, locale: locale))票", bundle: .module)]
         if let expiresAt = poll.expiresAt {
-            parts.append(isExpired ? "終了" : Self.remainingText(until: expiresAt, now: now))
+            parts.append(isExpired ? String(localized: "終了", bundle: .module) : Self.remainingText(until: expiresAt, now: now))
         }
         if hidesTotals, !isExpired {
-            parts.append("結果は締め切り後")
+            parts.append(String(localized: "結果は締め切り後", bundle: .module))
         }
-        summary = parts.joined(separator: "・")
+        summary = parts.joinedAsAttributes
         count = total
     }
 
@@ -90,14 +90,13 @@ public struct PollDisplay: Equatable, Sendable {
         count.formatted(.number.locale(locale))
     }
 
-    /// 締め切りまでの残り。投稿の相対時刻の表記と同じ区切りで、切り捨てて数える。
     static func remainingText(until date: Date, now: Date) -> String {
         let seconds = max(Int(date.timeIntervalSince(now)), 0)
         return switch seconds {
-        case ..<60: "残り\(seconds)秒"
-        case ..<3_600: "残り\(seconds / 60)分"
-        case ..<86_400: "残り\(seconds / 3_600)時間"
-        default: "残り\(seconds / 86_400)日"
+        case ..<60: String(localized: "残り\(seconds)秒", bundle: .module, comment: "締め切りまでの残り。投稿の相対時刻の表記と同じ区切りで、切り捨てて数える。")
+        case ..<3_600: String(localized: "残り\(seconds / 60)分", bundle: .module, comment: "締め切りまでの残り。投稿の相対時刻の表記と同じ区切りで、切り捨てて数える。")
+        case ..<86_400: String(localized: "残り\(seconds / 3_600)時間", bundle: .module, comment: "締め切りまでの残り。投稿の相対時刻の表記と同じ区切りで、切り捨てて数える。")
+        default: String(localized: "残り\(seconds / 86_400)日", bundle: .module, comment: "締め切りまでの残り。投稿の相対時刻の表記と同じ区切りで、切り捨てて数える。")
         }
     }
 }

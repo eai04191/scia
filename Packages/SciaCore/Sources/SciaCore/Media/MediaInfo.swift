@@ -26,39 +26,39 @@ public struct MediaInfo: Equatable, Sendable {
         let width = details?.pixelWidth ?? original?.width
         let height = details?.pixelHeight ?? original?.height
         if let width, let height, width > 0, height > 0 {
-            add("解像度", "\(width)×\(height)")
+            add(String(localized: "解像度", bundle: .module), "\(width)×\(height)")
         }
-        add("形式", details?.format ?? Self.format(of: attachment.url ?? attachment.remoteUrl))
-        add("ファイルの大きさ", details?.byteCount.flatMap { $0 > 0 ? Self.byteCountText($0) : nil })
-        add("カラープロファイル", details?.colorProfile)
-        add("ビット深度", details?.bitDepth.map { "\($0) bit" })
-        add("ダイナミックレンジ", details?.dynamicRange.map(Self.dynamicRangeText(_:)))
-        add("アルファチャンネル", details?.hasAlpha == true ? "あり" : nil)
-        add("映像のコーデック", details?.videoCodec)
+        add(String(localized: "形式", bundle: .module), details?.format ?? Self.format(of: attachment.url ?? attachment.remoteUrl))
+        add(String(localized: "ファイルの大きさ", bundle: .module), details?.byteCount.flatMap { $0 > 0 ? Self.byteCountText($0) : nil })
+        add(String(localized: "カラープロファイル", bundle: .module), details?.colorProfile)
+        add(String(localized: "ビット深度", bundle: .module), details?.bitDepth.map { "\($0) bit" })
+        add(String(localized: "ダイナミックレンジ", bundle: .module), details?.dynamicRange.map(Self.dynamicRangeText(_:)))
+        add(String(localized: "アルファチャンネル", bundle: .module), details?.hasAlpha == true ? String(localized: "あり", bundle: .module) : nil)
+        add(String(localized: "映像のコーデック", bundle: .module), details?.videoCodec)
         let frameRate = details?.frameRate ?? original?.frameRate.flatMap(Self.framesPerSecond(_:))
-        add("フレームレート", frameRate.map { "\(Self.decimal($0)) fps" })
+        add(String(localized: "フレームレート", bundle: .module), frameRate.map { "\(Self.decimal($0)) fps" })
         // 秒数は整数にして書くため、サーバーが極端に大きな値を返しても落ちないよう、100年未満に限る。
         if let duration = original?.duration, duration.isFinite, duration > 0, duration < Self.maximumDuration {
-            add("長さ", PlaybackTime(elapsed: duration, duration: duration).elapsedText)
+            add(String(localized: "長さ", bundle: .module), PlaybackTime(elapsed: duration, duration: duration).elapsedText)
         }
         if let bitrate = original?.bitrate, bitrate > 0 {
-            add("ビットレート", Self.bitrateText(bitrate))
+            add(String(localized: "ビットレート", bundle: .module), Self.bitrateText(bitrate))
         }
         switch details?.audio {
-        case .none?: add("音声", "なし")
-        case .codec(let codec)?: add("音声", codec)
+        case .none?: add(String(localized: "音声", bundle: .module), String(localized: "なし", bundle: .module))
+        case .codec(let codec)?: add(String(localized: "音声", bundle: .module), codec)
         case nil: break
         }
         if let capture = details?.capture {
-            add("撮影日時", capture.date.map(Self.captureDateText(_:)))
-            add("カメラ", capture.camera)
-            add("レンズ", capture.lens)
-            add("絞り", capture.fNumber.map { "f/\(Self.decimal($0))" })
-            add("シャッター速度", capture.exposureTime.flatMap(Self.exposureText(_:)))
-            add("ISO感度", capture.iso.map { "\($0)" })
-            add("焦点距離", capture.focalLength.map { "\(Self.decimal($0)) mm" })
+            add(String(localized: "撮影日時", bundle: .module), capture.date.map(Self.captureDateText(_:)))
+            add(String(localized: "カメラ", bundle: .module), capture.camera)
+            add(String(localized: "レンズ", bundle: .module), capture.lens)
+            add(String(localized: "絞り", bundle: .module), capture.fNumber.map { "f/\(Self.decimal($0))" })
+            add(String(localized: "シャッター速度", bundle: .module), capture.exposureTime.flatMap(Self.exposureText(_:)))
+            add(String(localized: "ISO感度", bundle: .module), capture.iso.map { "\($0)" })
+            add(String(localized: "焦点距離", bundle: .module), capture.focalLength.map { "\(Self.decimal($0)) mm" })
             if let latitude = capture.latitude, let longitude = capture.longitude {
-                add("撮影場所", "\(Self.coordinate(latitude)), \(Self.coordinate(longitude))")
+                add(String(localized: "撮影場所", bundle: .module), "\(Self.coordinate(latitude)), \(Self.coordinate(longitude))")
             }
         }
         self.lines = lines
@@ -90,9 +90,9 @@ public struct MediaInfo: Equatable, Sendable {
     static func dynamicRangeText(_ range: MediaFileDetails.DynamicRange) -> String {
         switch range {
         case .standard: "SDR"
-        case .gainMap: "HDR（ゲインマップ）"
-        case .pq: "HDR（PQ）"
-        case .hlg: "HDR（HLG）"
+        case .gainMap: String(localized: "HDR（ゲインマップ）", bundle: .module)
+        case .pq: String(localized: "HDR（PQ）", bundle: .module)
+        case .hlg: String(localized: "HDR（HLG）", bundle: .module)
         }
     }
 

@@ -67,20 +67,18 @@ public final class ConnectionDiagnostics {
 }
 
 extension ConnectionDiagnostics.StreamingState {
-    /// 状態を表す文言。未取得（nil）の場合は未接続として表示する。
     public static func title(of state: Self?) -> String {
         switch state {
-        case .connected: "接続済み"
-        case .connecting, .polling: "接続中"
-        case .stopped, .loginRequired, nil: "未接続"
+        case .connected: String(localized: "接続済み", bundle: .module, comment: "状態を表す文言。未取得（nil）の場合は未接続として表示する。")
+        case .connecting, .polling: String(localized: "接続中", bundle: .module, comment: "状態を表す文言。未取得（nil）の場合は未接続として表示する。")
+        case .stopped, .loginRequired, nil: String(localized: "未接続", bundle: .module, comment: "状態を表す文言。未取得（nil）の場合は未接続として表示する。")
         }
     }
 
-    /// 状態に添える補足。なければnil。
     public static func note(of state: Self?) -> String? {
         switch state {
-        case .polling: "ポーリング中"
-        case .loginRequired: "ログインが必要"
+        case .polling: String(localized: "ポーリング中", bundle: .module, comment: "状態に添える補足。なければnil。")
+        case .loginRequired: String(localized: "ログインが必要", bundle: .module, comment: "状態に添える補足。なければnil。")
         case .connected, .connecting, .stopped, nil: nil
         }
     }

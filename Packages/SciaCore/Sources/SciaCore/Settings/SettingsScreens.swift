@@ -96,33 +96,33 @@ public enum SettingsItem: String, CaseIterable, Hashable, Sendable {
 
     public var title: String {
         switch self {
-        case .accentColor: "アクセントカラー"
-        case .insertionMotion: "最上部での新着の挿入"
-        case .statusBarTicker: "通知をステータスバーに流す"
-        case .linkBrowser: "開く場所"
-        case .inAppBrowserHeight: "シートの高さ"
-        case .reblogVisibility: "公開範囲"
-        case .composeBarIdle: "書いていないとき"
-        case .imageUploadSize: "画像"
-        case .videoUploadSize: "動画"
-        case .mediaDynamicRange: "アプリ"
-        case .viewerMediaDynamicRange: "ビューア"
-        case .originalThumbnailsOnExpensiveNetwork: "高画質のサムネイル"
-        case .ignoresUselessAltText: "仮の代替テキストを無視"
-        case .unfetchedMediaFromOrigin: "投稿元から自動で読み込む"
-        case .profileNoteLength: "自己紹介"
-        case .profilePinned: "固定された投稿を分けて表示"
-        case .profileFeaturedTags: "注目のハッシュタグを表示"
-        case .profileEndorsements: "紹介しているユーザーを表示"
-        case .dynamicProfileAccent: "アバターのカラーに合わせる"
-        case .expandsXPosts: "Xの投稿を展開"
-        case .version: "バージョン"
-        case .build: "ビルド"
-        case .branch: "ブランチ"
+        case .accentColor: String(localized: "アクセントカラー", bundle: .module)
+        case .insertionMotion: String(localized: "最上部での新着の挿入", bundle: .module)
+        case .statusBarTicker: String(localized: "通知をステータスバーに流す", bundle: .module)
+        case .linkBrowser: String(localized: "開く場所", bundle: .module)
+        case .inAppBrowserHeight: String(localized: "シートの高さ", bundle: .module)
+        case .reblogVisibility: String(localized: "公開範囲", bundle: .module)
+        case .composeBarIdle: String(localized: "書いていないとき", bundle: .module)
+        case .imageUploadSize: String(localized: "画像", bundle: .module)
+        case .videoUploadSize: String(localized: "動画", bundle: .module)
+        case .mediaDynamicRange: String(localized: "アプリ", bundle: .module)
+        case .viewerMediaDynamicRange: String(localized: "ビューア", bundle: .module)
+        case .originalThumbnailsOnExpensiveNetwork: String(localized: "高画質のサムネイル", bundle: .module)
+        case .ignoresUselessAltText: String(localized: "仮の代替テキストを無視", bundle: .module)
+        case .unfetchedMediaFromOrigin: String(localized: "投稿元から自動で読み込む", bundle: .module)
+        case .profileNoteLength: String(localized: "自己紹介", bundle: .module)
+        case .profilePinned: String(localized: "固定された投稿を分けて表示", bundle: .module)
+        case .profileFeaturedTags: String(localized: "注目のハッシュタグを表示", bundle: .module)
+        case .profileEndorsements: String(localized: "紹介しているユーザーを表示", bundle: .module)
+        case .dynamicProfileAccent: String(localized: "アバターのカラーに合わせる", bundle: .module)
+        case .expandsXPosts: String(localized: "Xの投稿を展開", bundle: .module)
+        case .version: String(localized: "バージョン", bundle: .module)
+        case .build: String(localized: "ビルド", bundle: .module)
+        case .branch: String(localized: "ブランチ", bundle: .module)
         case .commit: "commit"
-        case .builtAt: "ビルド日時"
-        case .sourceCode: "ソースコード"
-        case .privacyPolicy: "プライバシーポリシー"
+        case .builtAt: String(localized: "ビルド日時", bundle: .module)
+        case .sourceCode: String(localized: "ソースコード", bundle: .module)
+        case .privacyPolicy: String(localized: "プライバシーポリシー", bundle: .module)
         }
     }
 }
@@ -137,16 +137,14 @@ extension SettingsItem {
         }
     }
 
-    /// アプリ内のSafariの高さの行に出す今の値。
     @MainActor
     public static func inAppBrowserHeightValue(in settings: AppSettings) -> String {
-        settings.opensInAppBrowserFullScreen ? "全画面" : settings.inAppBrowserHeight.title
+        settings.opensInAppBrowserFullScreen ? String(localized: "全画面", bundle: .module, comment: "アプリ内のSafariの高さの行に出す今の値。") : settings.inAppBrowserHeight.title
     }
 }
 
 extension SettingsPage {
-    /// 設定のトップ画面のタイトル。
-    public static let rootTitle = "設定"
+    public static let rootTitle = String(localized: "設定", bundle: .module, comment: "設定のトップ画面のタイトル。")
 
     /// 設定のトップの画面。最初のセクションは、選んでいるアカウントのための設定で、見出しにそのアカウントのハンドルを出す。
     public static func rootSections(handle: String) -> [SettingsSection] {
@@ -168,74 +166,72 @@ extension SettingsPage {
         }
     }
 
-    /// 画面のタイトル。
     /// - Parameter isRightToLeft: 右から左へ書く言語で描いている。スワイプの向きの名前を入れ替える。
     public func title(isRightToLeft: Bool = false) -> String {
         switch self {
-        case .display: "表示"
-        case .interaction: "操作"
-        case .compose: "作成"
-        case .media: "メディア"
-        case .profile: "プロフィール"
-        case .about: "情報"
-        case .appIcon: "アプリのアイコン"
-        case .presets: "プリセット"
-        case .accountPreset: "アカウントのプリセット"
-        case .appPreset: "アプリのプリセット"
-        case .presetEditor: "プリセットを編集"
+        case .display: String(localized: "表示", bundle: .module, comment: "画面のタイトル。")
+        case .interaction: String(localized: "操作", bundle: .module, comment: "画面のタイトル。")
+        case .compose: String(localized: "作成", bundle: .module, comment: "画面のタイトル。")
+        case .media: String(localized: "メディア", bundle: .module, comment: "画面のタイトル。")
+        case .profile: String(localized: "プロフィール", bundle: .module, comment: "画面のタイトル。")
+        case .about: String(localized: "情報", bundle: .module, comment: "画面のタイトル。")
+        case .appIcon: String(localized: "アプリのアイコン", bundle: .module, comment: "画面のタイトル。")
+        case .presets: String(localized: "プリセット", bundle: .module, comment: "画面のタイトル。")
+        case .accountPreset: String(localized: "アカウントのプリセット", bundle: .module, comment: "画面のタイトル。")
+        case .appPreset: String(localized: "アプリのプリセット", bundle: .module, comment: "画面のタイトル。")
+        case .presetEditor: String(localized: "プリセットを編集", bundle: .module, comment: "画面のタイトル。")
         case .presetComparison: SettingsTexts.Presets.compare
         case .presetManagement: SettingsTexts.Presets.manage
-        case .appearance: "投稿"
-        case .globalAppearance: "全体"
-        case .notificationAppearance: "通知"
-        case .quoteAppearance: "引用"
-        case .linkLoading: "リンク先の読み込み"
-        case .autoTranslation: "自動翻訳"
-        case .customEmojis: "表示を変更したカスタム絵文字"
-        case .userDisplays: "表示を変更したユーザー"
-        case .tabs: "タブ"
-        case .account: "アカウント"
-        case .accountManagement: "アカウントを管理"
-        case .statusActions: "投稿"
-        case .quotedStatusActions: "引用の投稿"
-        case .notificationActions: "通知"
-        case .userActions: "ユーザー"
-        case .linkActions: "リンク"
-        case .externalPostActions: "ほかのサービスの投稿"
-        case .hashtagActions: "ハッシュタグ"
-        case .mediaActions: "メディア"
-        case .reactionActions: "リアクション"
-        case .statusMenu: "投稿のメニュー"
-        case .statusActionBar: "アクションバー"
+        case .appearance: String(localized: "投稿", bundle: .module, comment: "画面のタイトル。")
+        case .globalAppearance: String(localized: "全体", bundle: .module, comment: "画面のタイトル。")
+        case .notificationAppearance: String(localized: "通知", bundle: .module, comment: "画面のタイトル。")
+        case .quoteAppearance: String(localized: "引用", bundle: .module, comment: "画面のタイトル。")
+        case .linkLoading: String(localized: "リンク先の読み込み", bundle: .module, comment: "画面のタイトル。")
+        case .autoTranslation: String(localized: "自動翻訳", bundle: .module, comment: "画面のタイトル。")
+        case .customEmojis: String(localized: "表示を変更したカスタム絵文字", bundle: .module, comment: "画面のタイトル。")
+        case .userDisplays: String(localized: "表示を変更したユーザー", bundle: .module, comment: "画面のタイトル。")
+        case .tabs: String(localized: "タブ", bundle: .module, comment: "画面のタイトル。")
+        case .account: String(localized: "アカウント", bundle: .module, comment: "画面のタイトル。")
+        case .accountManagement: String(localized: "アカウントを管理", bundle: .module, comment: "画面のタイトル。")
+        case .statusActions: String(localized: "投稿", bundle: .module, comment: "画面のタイトル。")
+        case .quotedStatusActions: String(localized: "引用の投稿", bundle: .module, comment: "画面のタイトル。")
+        case .notificationActions: String(localized: "通知", bundle: .module, comment: "画面のタイトル。")
+        case .userActions: String(localized: "ユーザー", bundle: .module, comment: "画面のタイトル。")
+        case .linkActions: String(localized: "リンク", bundle: .module, comment: "画面のタイトル。")
+        case .externalPostActions: String(localized: "ほかのサービスの投稿", bundle: .module, comment: "画面のタイトル。")
+        case .hashtagActions: String(localized: "ハッシュタグ", bundle: .module, comment: "画面のタイトル。")
+        case .mediaActions: String(localized: "メディア", bundle: .module, comment: "画面のタイトル。")
+        case .reactionActions: String(localized: "リアクション", bundle: .module, comment: "画面のタイトル。")
+        case .statusMenu: String(localized: "投稿のメニュー", bundle: .module, comment: "画面のタイトル。")
+        case .statusActionBar: String(localized: "アクションバー", bundle: .module, comment: "画面のタイトル。")
         case .statusLeadingSwipe: PostSwipeSide.leading.title(isRightToLeft: isRightToLeft)
         case .statusTrailingSwipe: PostSwipeSide.trailing.title(isRightToLeft: isRightToLeft)
-        case .userMenu: "ユーザーのメニュー"
-        case .linkMenu: "リンクのメニュー"
-        case .externalPostMenu: "ほかのサービスの投稿のメニュー"
-        case .profileTextMenu: "プロフィールの文章のメニュー"
-        case .customEmojiMenu: "カスタム絵文字のメニュー"
-        case .hashtagMenu: "ハッシュタグのメニュー"
-        case .mediaMenu: "メディアのメニュー"
-        case .reactionMenu: "リアクションのメニュー"
-        case .composeTools: "投稿欄のボタン"
-        case .connection: "接続の状態"
-        case .connectionTimelines: "受信中のタイムライン"
-        case .storage: "ストレージ"
+        case .userMenu: String(localized: "ユーザーのメニュー", bundle: .module, comment: "画面のタイトル。")
+        case .linkMenu: String(localized: "リンクのメニュー", bundle: .module, comment: "画面のタイトル。")
+        case .externalPostMenu: String(localized: "ほかのサービスの投稿のメニュー", bundle: .module, comment: "画面のタイトル。")
+        case .profileTextMenu: String(localized: "プロフィールの文章のメニュー", bundle: .module, comment: "画面のタイトル。")
+        case .customEmojiMenu: String(localized: "カスタム絵文字のメニュー", bundle: .module, comment: "画面のタイトル。")
+        case .hashtagMenu: String(localized: "ハッシュタグのメニュー", bundle: .module, comment: "画面のタイトル。")
+        case .mediaMenu: String(localized: "メディアのメニュー", bundle: .module, comment: "画面のタイトル。")
+        case .reactionMenu: String(localized: "リアクションのメニュー", bundle: .module, comment: "画面のタイトル。")
+        case .composeTools: String(localized: "投稿欄のボタン", bundle: .module, comment: "画面のタイトル。")
+        case .connection: String(localized: "接続の状態", bundle: .module, comment: "画面のタイトル。")
+        case .connectionTimelines: String(localized: "受信中のタイムライン", bundle: .module, comment: "画面のタイトル。")
+        case .storage: String(localized: "ストレージ", bundle: .module, comment: "画面のタイトル。")
         case .viewedMediaCache: StorageBreakdown.Category.mediaFiles.title
         case .prefetchedMediaCache: StorageBreakdown.Category.mediaPrefetch.title
-        case .licenses: "ライセンス"
-        case .acknowledgments: "謝辞"
+        case .licenses: String(localized: "ライセンス", bundle: .module, comment: "画面のタイトル。")
+        case .acknowledgments: String(localized: "謝辞", bundle: .module, comment: "画面のタイトル。")
         }
     }
 
-    /// 親の画面の行に出す名前。親の画面で何の設定か分かるものは、画面のタイトルより短く書く。
     public func rowTitle(isRightToLeft: Bool = false) -> String {
         switch self {
-        case .statusMenu, .userMenu, .linkMenu, .externalPostMenu, .hashtagMenu, .mediaMenu, .reactionMenu: "メニュー"
-        case .profileTextMenu: "プロフィールの文章"
-        case .customEmojiMenu: "カスタム絵文字"
-        case .viewedMediaCache: "表示済み"
-        case .prefetchedMediaCache: "先読み"
+        case .statusMenu, .userMenu, .linkMenu, .externalPostMenu, .hashtagMenu, .mediaMenu, .reactionMenu: String(localized: "メニュー", bundle: .module, comment: "親の画面の行に出す名前。親の画面で何の設定か分かるものは、画面のタイトルより短く書く。")
+        case .profileTextMenu: String(localized: "プロフィールの文章", bundle: .module, comment: "親の画面の行に出す名前。親の画面で何の設定か分かるものは、画面のタイトルより短く書く。")
+        case .customEmojiMenu: String(localized: "カスタム絵文字", bundle: .module, comment: "親の画面の行に出す名前。親の画面で何の設定か分かるものは、画面のタイトルより短く書く。")
+        case .viewedMediaCache: String(localized: "表示済み", bundle: .module, comment: "親の画面の行に出す名前。親の画面で何の設定か分かるものは、画面のタイトルより短く書く。")
+        case .prefetchedMediaCache: String(localized: "先読み", bundle: .module, comment: "親の画面の行に出す名前。親の画面で何の設定か分かるものは、画面のタイトルより短く書く。")
         default: title(isRightToLeft: isRightToLeft)
         }
     }
@@ -258,8 +254,8 @@ extension SettingsPage {
         switch self {
         case .display:
             [
-                SettingsSection(header: "外観", rows: [.page(.globalAppearance), .page(.appearance), .page(.notificationAppearance), .page(.quoteAppearance), .page(.media), .page(.profile), .item(.accentColor)]),
-                SettingsSection(footer: "“自動”では“視差効果を減らす”がオンのときはアニメーションしません。", rows: [.item(.insertionMotion)]),
+                SettingsSection(header: String(localized: "外観", bundle: .module), rows: [.page(.globalAppearance), .page(.appearance), .page(.notificationAppearance), .page(.quoteAppearance), .page(.media), .page(.profile), .item(.accentColor)]),
+                SettingsSection(footer: String(localized: "“自動”では“視差効果を減らす”がオンのときはアニメーションしません。", bundle: .module), rows: [.item(.insertionMotion)]),
                 SettingsSection(rows: [.item(.statusBarTicker)]),
                 SettingsSection(rows: [.page(.linkLoading), .page(.autoTranslation)]),
                 SettingsSection(rows: [.page(.customEmojis), .page(.userDisplays)]),
@@ -270,22 +266,22 @@ extension SettingsPage {
                     .page(.statusActions), .page(.quotedStatusActions), .page(.notificationActions), .page(.userActions), .page(.linkActions),
                     .page(.externalPostActions), .page(.hashtagActions), .page(.mediaActions), .page(.reactionActions), .page(.profileTextMenu), .page(.customEmojiMenu),
                 ]),
-                SettingsSection(header: "リンク", rows: [.item(.linkBrowser), .item(.inAppBrowserHeight)]),
-                SettingsSection(header: "ブースト", rows: [.item(.reblogVisibility)]),
+                SettingsSection(header: String(localized: "リンク", bundle: .module), rows: [.item(.linkBrowser), .item(.inAppBrowserHeight)]),
+                SettingsSection(header: String(localized: "ブースト", bundle: .module), rows: [.item(.reblogVisibility)]),
             ]
         case .compose:
             [
                 SettingsSection(rows: [.item(.composeBarIdle), .page(.composeTools)]),
-                SettingsSection(header: "送信前に縮小", rows: [.item(.imageUploadSize), .item(.videoUploadSize)]),
+                SettingsSection(header: String(localized: "送信前に縮小", bundle: .module), rows: [.item(.imageUploadSize), .item(.videoUploadSize)]),
             ]
         case .media:
             [
-                SettingsSection(header: "HDRのメディアの明るさ", rows: [.item(.mediaDynamicRange), .item(.viewerMediaDynamicRange)]),
-                SettingsSection(header: "モバイル通信", rows: [.item(.originalThumbnailsOnExpensiveNetwork)]),
-                SettingsSection(footer: "投稿したアプリが自動で付けたと思われる説明にならない代替テキストをないものとして扱います。", rows: [.item(.ignoresUselessAltText)]),
+                SettingsSection(header: String(localized: "HDRのメディアの明るさ", bundle: .module), rows: [.item(.mediaDynamicRange), .item(.viewerMediaDynamicRange)]),
+                SettingsSection(header: String(localized: "モバイル通信", bundle: .module), rows: [.item(.originalThumbnailsOnExpensiveNetwork)]),
+                SettingsSection(footer: String(localized: "投稿したアプリが自動で付けたと思われる説明にならない代替テキストをないものとして扱います。", bundle: .module), rows: [.item(.ignoresUselessAltText)]),
                 // 送り先と通信のきっかけを、オンにする前に読めるように書く。「Xの投稿を展開」と同じく、オンにするときに確認は重ねない。
                 SettingsSection(
-                    footer: "サーバーに保存されていないメディアをタイムラインに表示したときに、投稿元のサーバーから自動で読み込みます。",
+                    footer: String(localized: "サーバーに保存されていないメディアをタイムラインに表示したときに、投稿元のサーバーから自動で読み込みます。", bundle: .module),
                     rows: [.item(.unfetchedMediaFromOrigin)]
                 ),
             ]
@@ -297,13 +293,13 @@ extension SettingsPage {
             ]
         case .linkLoading:
             // 送り先、届くもの、通信のきっかけを、オンにする前に読めるように書く。同意はこの説明で取り、オンにするときに確認は重ねない（docs/link-card.md）。
-            [SettingsSection(footer: """
+            [SettingsSection(footer: String(localized: """
             Xの投稿へのリンクを引用のように表示します。
 
             オンにすると、Xの投稿へのリンクを含む投稿を表示するたびにfxtwitter（Sciaと無関係な外部サービス）へ問い合わせ、アバターやメディアをXから読み込みます。IPアドレスや表示した投稿がfxtwitterとXに伝わり、通信量も増えます。
 
             [fxtwitterのプライバシーについて](https://docs.fxembed.com/guide/faq/)
-            """, rows: [.item(.expandsXPosts)])]
+            """, bundle: .module), rows: [.item(.expandsXPosts)])]
         case .about:
             [
                 SettingsSection(rows: [.item(.version), .item(.build), .item(.branch), .item(.commit), .item(.builtAt)]),
@@ -342,11 +338,10 @@ public enum PostSwipeSide: Hashable, Sendable {
         }
     }
 
-    /// iOSのメールの「スワイプオプション」と同じ名前。先頭の側は、左から右へ書く言語では右にスワイプして出す。
     public func title(isRightToLeft: Bool) -> String {
         switch (self, isRightToLeft) {
-        case (.leading, false), (.trailing, true): "右にスワイプ"
-        default: "左にスワイプ"
+        case (.leading, false), (.trailing, true): String(localized: "右にスワイプ", bundle: .module, comment: "iOSのメールの「スワイプオプション」と同じ名前。先頭の側は、左から右へ書く言語では右にスワイプして出す。")
+        default: String(localized: "左にスワイプ", bundle: .module, comment: "iOSのメールの「スワイプオプション」と同じ名前。先頭の側は、左から右へ書く言語では右にスワイプして出す。")
         }
     }
 }
@@ -354,7 +349,7 @@ public enum PostSwipeSide: Hashable, Sendable {
 extension MenuLayout where Item == PostSwipeItem {
     /// 投稿の操作の画面の、スワイプの行の値。割り当てた項目の名前を並べる。
     public var swipeSummary: TextLists.ItemList {
-        swipeItems.isEmpty ? TextLists.ItemList(single: "なし") : TextLists.items(swipeItems.map(\.title))
+        swipeItems.isEmpty ? TextLists.ItemList(single: String(localized: "なし", bundle: .module)) : TextLists.items(swipeItems.map(\.title))
     }
 }
 
@@ -364,12 +359,11 @@ extension MenuLayout where Item == PostSwipeItem {
 /// 選択は、先頭の欄に「メニューを開く」、その対象の主な操作（`ObjectActionItem.primaryItem`）、アクションバーを持つ対象では「アクションバーを開く」を、
 /// 次の欄に残りのメニューの項目を、既定の並び（`MenuItemKind.defaultLayout`）の順で、メニューと同じ名前とアイコンで並べる。
 public struct ObjectActionsScreen: Hashable, Sendable {
-    public static let tapTitle = "タップ"
-    public static let longPressTitle = "長押し"
-    public static let openMenuTitle = "メニューを開く"
+    public static let tapTitle = String(localized: "タップ", bundle: .module)
+    public static let longPressTitle = String(localized: "長押し", bundle: .module)
+    public static let openMenuTitle = String(localized: "メニューを開く", bundle: .module)
     public static let openMenuSymbolName = "contextualmenu.and.cursorarrow"
-    /// スイッチのセクションの見出し。
-    public static let toggleHeader = "アクションバーを表示している投稿のメニュー"
+    public static let toggleHeader = String(localized: "アクションバーを表示している投稿のメニュー", bundle: .module, comment: "スイッチのセクションの見出し。")
 
     /// 画面。
     public let page: SettingsPage
@@ -390,15 +384,14 @@ public struct ObjectActionsScreen: Hashable, Sendable {
 
         public var title: String {
             switch self {
-            case .actionBarItemsInMenu: "アクションバーにある項目を表示"
-            case .actionBarLongPressItemsInMenu: "ブーストとお気に入りの長押しの項目を表示"
+            case .actionBarItemsInMenu: String(localized: "アクションバーにある項目を表示", bundle: .module)
+            case .actionBarLongPressItemsInMenu: String(localized: "ブーストとお気に入りの長押しの項目を表示", bundle: .module)
             }
         }
     }
 
-    /// タップにも長押しにもメニューを選んでいないときに、選択のセクションの下に出す説明。
     public func noMenuFooter() -> String {
-        "タップでも長押しでもメニューを開かないため、\(page.title)のメニューにしかない操作は使えません。"
+        String(localized: "タップでも長押しでもメニューを開かないため、\(page.title)のメニューにしかない操作は使えません。", bundle: .module, comment: "タップにも長押しにもメニューを選んでいないときに、選択のセクションの下に出す説明。")
     }
 
     /// `page`の画面に並べるもの。対象の操作の画面でなければnil。
@@ -427,11 +420,10 @@ public struct ObjectActionsScreen: Hashable, Sendable {
 }
 
 extension MediaDynamicRange {
-    /// 設定の選択肢の名前。
     public var title: String {
         switch self {
         case .standard: "SDR"
-        case .constrainedHigh: "控えめなHDR"
+        case .constrainedHigh: String(localized: "控えめなHDR", bundle: .module, comment: "設定の選択肢の名前。")
         case .high: "HDR"
         }
     }

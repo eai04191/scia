@@ -21,7 +21,7 @@ public struct MastodonAPIError: HTTPStatusFailure, Equatable, LocalizedError {
     }
 
     public var errorDescription: String? {
-        "サーバーがエラーを返しました（\(statusCode)）: \(message)"
+        String(localized: "サーバーがエラーを返しました（\(statusCode)）: \(message)", bundle: .module)
     }
 
     static func from(statusCode: Int, body: Data, retryAfter: Duration? = nil) -> MastodonAPIError {

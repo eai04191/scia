@@ -138,9 +138,9 @@ public struct SymbolPaletteSection: Hashable, Sendable, Identifiable {
 
         public var title: String {
             switch self {
-            case .recent: "最近使ったアイコン"
+            case .recent: String(localized: "最近使ったアイコン", bundle: .module)
             case .category(let category): category.title
-            case .searchResults: "検索の結果"
+            case .searchResults: String(localized: "検索の結果", bundle: .module)
             }
         }
     }

@@ -10,8 +10,8 @@ public enum BuiltInPreset: String, CaseIterable, Codable, Sendable {
 
     public var title: String {
         switch self {
-        case .standard: "標準"
-        case .compact: "コンパクト"
+        case .standard: String(localized: "標準", bundle: .module)
+        case .compact: String(localized: "コンパクト", bundle: .module)
         }
     }
 
@@ -508,10 +508,8 @@ public struct PresetLibrary: Equatable, Sendable {
 }
 
 public enum PresetTexts {
-    /// ショートカットで、指したプリセットが削除されていたとき。
-    public static let presetNotFound = "プリセットが見つかりません"
-    /// ショートカットで、指したアカウントがログアウトしていたとき。
-    public static let accountNotFound = "アカウントが見つかりません"
+    public static let presetNotFound = String(localized: "プリセットが見つかりません", bundle: .module, comment: "ショートカットで、指したプリセットが削除されていたとき。")
+    public static let accountNotFound = String(localized: "アカウントが見つかりません", bundle: .module, comment: "ショートカットで、指したアカウントがログアウトしていたとき。")
 
     /// 自動で作るプリセットと、複製したプリセットの名前。
     public static func numberedName(_ base: String, number: Int) -> String {

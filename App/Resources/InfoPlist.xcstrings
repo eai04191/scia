@@ -1,0 +1,17 @@
+{
+  "sourceLanguage" : "ja",
+  "strings" : {
+    "NSPhotoLibraryAddUsageDescription" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "添付ファイルのメディアを写真に保存します。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

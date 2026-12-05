@@ -123,37 +123,34 @@ public struct FilterResult: Codable, Hashable, Sendable {
 }
 
 extension FilterResult.Context {
-    /// 対象の名前。Mastodonのwebの日本語訳に揃える。
     public var title: String {
         switch self {
-        case .home: "ホームとリスト"
-        case .notifications: "通知"
-        case .public: "公開タイムライン"
-        case .thread: "会話"
-        case .account: "プロフィール"
+        case .home: String(localized: "ホームとリスト", bundle: .module, comment: "対象の名前。Mastodonのwebの日本語訳に揃える。")
+        case .notifications: String(localized: "通知", bundle: .module, comment: "対象の名前。Mastodonのwebの日本語訳に揃える。")
+        case .public: String(localized: "公開タイムライン", bundle: .module, comment: "対象の名前。Mastodonのwebの日本語訳に揃える。")
+        case .thread: String(localized: "会話", bundle: .module, comment: "対象の名前。Mastodonのwebの日本語訳に揃える。")
+        case .account: String(localized: "プロフィール", bundle: .module, comment: "対象の名前。Mastodonのwebの日本語訳に揃える。")
         case .other(let rawValue): rawValue
         }
     }
 }
 
 extension FilterResult.Action {
-    /// 動作の名前。
     public var title: String {
         switch self {
-        case .warn: "警告"
-        case .hide: "隠す"
-        case .blur: "メディアをぼかす"
+        case .warn: String(localized: "警告", bundle: .module, comment: "動作の名前。")
+        case .hide: String(localized: "隠す", bundle: .module, comment: "動作の名前。")
+        case .blur: String(localized: "メディアをぼかす", bundle: .module, comment: "動作の名前。")
         case .other(let rawValue): rawValue
         }
     }
 
-    /// 動作の説明。
     public var hint: String {
         switch self {
-        case .warn: "フィルターの名前を出して折りたたみます。"
-        case .hide: "タイムラインに表示しません。"
-        case .blur: "本文はそのまま表示し、メディアをぼかします。"
-        case .other: "このアプリでは、警告と同じように扱います。"
+        case .warn: String(localized: "フィルターの名前を出して折りたたみます。", bundle: .module, comment: "動作の説明。")
+        case .hide: String(localized: "タイムラインに表示しません。", bundle: .module, comment: "動作の説明。")
+        case .blur: String(localized: "本文はそのまま表示し、メディアをぼかします。", bundle: .module, comment: "動作の説明。")
+        case .other: String(localized: "このアプリでは、警告と同じように扱います。", bundle: .module, comment: "動作の説明。")
         }
     }
 }

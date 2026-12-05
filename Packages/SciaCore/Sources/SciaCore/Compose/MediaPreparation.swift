@@ -75,9 +75,9 @@ public enum ImageUploadSize: String, Sendable, CaseIterable {
 
     public var title: String {
         switch self {
-        case .original: "縮小しない"
-        case .long4096: "長辺4096px"
-        case .long2048: "長辺2048px"
+        case .original: String(localized: "縮小しない", bundle: .module)
+        case .long4096: String(localized: "長辺4096px", bundle: .module)
+        case .long2048: String(localized: "長辺2048px", bundle: .module)
         }
     }
 }
@@ -99,7 +99,7 @@ public enum VideoUploadSize: String, Sendable, CaseIterable {
 
     public var title: String {
         switch self {
-        case .original: "縮小しない"
+        case .original: String(localized: "縮小しない", bundle: .module)
         case .p1080: "1080p"
         case .p720: "720p"
         }

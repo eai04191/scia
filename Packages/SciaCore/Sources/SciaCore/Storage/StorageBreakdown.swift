@@ -269,24 +269,21 @@ public enum StorageRemoveTarget: CaseIterable, Hashable, Sendable {
 
     public var name: String {
         switch self {
-        case .caches: "キャッシュ"
+        case .caches: String(localized: "キャッシュ", bundle: .module)
         case .inAppSafari: StorageBreakdown.Category.inAppSafari.title
         case .discomfortReports: StorageBreakdown.Category.discomfortReports.title
         }
     }
 
-    /// 消すボタンの名前。
-    public var removeTitle: String { "\(name)を消去" }
+    public var removeTitle: String { String(localized: "\(name)を消去", bundle: .module, comment: "消すボタンの名前。") }
 
-    /// 消去前の確認アラートのタイトル。
-    public var confirmationTitle: String { "\(name)を消去しますか？" }
+    public var confirmationTitle: String { String(localized: "\(name)を消去しますか？", bundle: .module, comment: "消去前の確認アラートのタイトル。") }
 
-    /// 消去前の確認アラートのメッセージ。確認なしで消去するボタンではnil。
     public var confirmationMessage: String? {
         switch self {
         case .caches: nil
-        case .inAppSafari: "ウェブサイトからはログアウトされます。"
-        case .discomfortReports: "この操作は取り消せません。"
+        case .inAppSafari: String(localized: "ウェブサイトからはログアウトされます。", bundle: .module, comment: "消去前の確認アラートのメッセージ。確認なしで消去するボタンではnil。")
+        case .discomfortReports: String(localized: "この操作は取り消せません。", bundle: .module, comment: "消去前の確認アラートのメッセージ。確認なしで消去するボタンではnil。")
         }
     }
 
@@ -305,18 +302,12 @@ public enum StorageRemoveTarget: CaseIterable, Hashable, Sendable {
 }
 
 extension StorageBreakdown {
-    /// 内訳のセクションの見出し。
-    public static let dataHeader = "書類とデータ"
-    /// 内訳の合計の行の名前。
-    public static let totalTitle = "合計"
-    /// 測れなかった項目があるときに、内訳のセクションの下に出す説明。
-    public static let unmeasuredFooter = "“不明”の項目は合計に入っていません。"
-    /// 測れなかった大きさの値。
-    public static let unmeasuredValue = "不明"
-    /// 表示済みとプリフェッチを合わせた、メディアのキャッシュの名前。合計の行の下に、表示済みとプリフェッチの2段に分けて並べる（docs/image-loading.md）。
-    public static let mediaCacheTitle = "メディアのキャッシュ"
-    /// アプリ本体の大きさの行の名前。
-    public static let appTitle = "アプリ本体"
+    public static let dataHeader = String(localized: "書類とデータ", bundle: .module, comment: "内訳のセクションの見出し。")
+    public static let totalTitle = String(localized: "合計", bundle: .module, comment: "内訳の合計の行の名前。")
+    public static let unmeasuredFooter = String(localized: "“不明”の項目は合計に入っていません。", bundle: .module, comment: "測れなかった項目があるときに、内訳のセクションの下に出す説明。")
+    public static let unmeasuredValue = String(localized: "不明", bundle: .module, comment: "測れなかった大きさの値。")
+    public static let mediaCacheTitle = String(localized: "メディアのキャッシュ", bundle: .module, comment: "表示済みとプリフェッチを合わせた、メディアのキャッシュの名前。合計の行の下に、表示済みとプリフェッチの2段に分けて並べる（docs/image-loading.md）。")
+    public static let appTitle = String(localized: "アプリ本体", bundle: .module, comment: "アプリ本体の大きさの行の名前。")
 }
 
 extension StorageBreakdown.Category {
@@ -325,22 +316,20 @@ extension StorageBreakdown.Category {
         self != .discomfortReports || bytes != 0
     }
 
-    /// この項目の中身を並べる画面で、中身がないときに出す文。
-    public var emptyTitle: String { "\(title)はありません" }
+    public var emptyTitle: String { String(localized: "\(title)はありません", bundle: .module, comment: "この項目の中身を並べる画面で、中身がないときに出す文。") }
 
-    /// 項目の名前。
     public var title: String {
         switch self {
-        case .mediaFiles: "表示済みのメディア"
-        case .mediaPrefetch: "先読みしたメディア"
-        case .emojis: "絵文字"
-        case .networkCache: "通信のキャッシュ"
-        case .temporaryFiles: "一時ファイル"
-        case .inAppSafari: "アプリ内のSafariのデータ"
-        case .discomfortReports: "違和感レポート"
-        case .settings: "設定"
-        case .sharedMedia: "共有から受け取り中のメディア"
-        case .other: "その他"
+        case .mediaFiles: String(localized: "表示済みのメディア", bundle: .module, comment: "項目の名前。")
+        case .mediaPrefetch: String(localized: "先読みしたメディア", bundle: .module, comment: "項目の名前。")
+        case .emojis: String(localized: "絵文字", bundle: .module, comment: "項目の名前。")
+        case .networkCache: String(localized: "通信のキャッシュ", bundle: .module, comment: "項目の名前。")
+        case .temporaryFiles: String(localized: "一時ファイル", bundle: .module, comment: "項目の名前。")
+        case .inAppSafari: String(localized: "アプリ内のSafariのデータ", bundle: .module, comment: "項目の名前。")
+        case .discomfortReports: String(localized: "違和感レポート", bundle: .module, comment: "項目の名前。")
+        case .settings: String(localized: "設定", bundle: .module, comment: "項目の名前。")
+        case .sharedMedia: String(localized: "共有から受け取り中のメディア", bundle: .module, comment: "項目の名前。")
+        case .other: String(localized: "その他", bundle: .module, comment: "項目の名前。")
         }
     }
 }

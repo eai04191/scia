@@ -22,7 +22,7 @@ public struct Confirmation<Choice: Hashable & Sendable>: Equatable, Sendable {
         }
 
         public static var cancel: Button {
-            Button("キャンセル", role: .cancel, choice: nil)
+            Button(String(localized: "キャンセル", bundle: .module), role: .cancel, choice: nil)
         }
     }
 
@@ -70,26 +70,6 @@ public enum ComposeStart: Sendable {
     case redraft(Status, actor: String?)
     /// 予約した投稿を再投稿する。
     case rewrite
-
-    /// 投稿するアカウントを切り替えて始める。
-    var switchesAccount: Bool {
-        switch self {
-        case .reply(let switchesAccount), .quote(let switchesAccount): switchesAccount
-        case .mention: true
-        case .edit, .redraft, .rewrite: false
-        }
-    }
-
-    /// 「返信」「引用」のような、確認アラートのタイトルに書く操作の名前。
-    var name: String {
-        switch self {
-        case .reply: "返信"
-        case .quote: "引用"
-        case .mention: "メンション"
-        case .edit: "編集"
-        case .redraft, .rewrite: "再投稿"
-        }
-    }
 }
 
 /// `ComposeStart`を始める前の決定。
@@ -139,14 +119,13 @@ extension Confirmation where Choice == Proceed {
     /// - Parameter endorsed: 相手を自分のプロフィールで紹介している。サーバーはフォローを外すと紹介も消すので、フォローを外すときに添える。
     /// - Parameter actor: 「別のアカウントで」で、ほかのアカウントとして行うときの、そのアカウントの名前（`@username`）。タイトルの先頭に「@usernameで」と入れる。
     public static func relationChange(_ change: UserRelationChange, acct: String, endorsed: Bool = false, actor: String? = nil) -> Confirmation? {
-        let by = actor.map { "\($0)で" } ?? ""
-        return switch change {
+        switch change {
         case .unfollow:
-            .destructive(title: "\(by)@\(acct)のフォローを外しますか？", message: endorsed ? "プロフィールでの紹介も外れます。" : nil, action: "フォローを外す")
+            .destructive(title: actor.map { String(localized: "\($0)で@\(acct)のフォローを外しますか？", bundle: .module) } ?? String(localized: "@\(acct)のフォローを外しますか？", bundle: .module), message: endorsed ? String(localized: "プロフィールでの紹介も外れます。", bundle: .module) : nil, action: String(localized: "フォローを外す", bundle: .module))
         case .cancelFollowRequest:
-            .destructive(title: "\(by)@\(acct)へのフォローリクエストを取り消しますか？", message: nil, action: "リクエストを取り消す")
+            .destructive(title: actor.map { String(localized: "\($0)で@\(acct)へのフォローリクエストを取り消しますか？", bundle: .module) } ?? String(localized: "@\(acct)へのフォローリクエストを取り消しますか？", bundle: .module), message: nil, action: String(localized: "リクエストを取り消す", bundle: .module))
         case .block:
-            .destructive(title: "\(by)@\(acct)をブロックしますか？", message: "相手の投稿と通知が表示されなくなり、お互いのフォローが外れます。", action: "ブロック")
+            .destructive(title: actor.map { String(localized: "\($0)で@\(acct)をブロックしますか？", bundle: .module) } ?? String(localized: "@\(acct)をブロックしますか？", bundle: .module), message: String(localized: "相手の投稿と通知が表示されなくなり、お互いのフォローが外れます。", bundle: .module), action: String(localized: "ブロック", bundle: .module))
         case .blockDomain(let domain):
             blockingDomain(domain, actor: actor)
         case .follow, .showReblogs, .notify, .endorse, .mute, .unmute, .unblock, .unblockDomain:
@@ -158,9 +137,9 @@ extension Confirmation where Choice == Proceed {
     /// - Parameter actor: 「別のアカウントで」で、ほかのアカウントとして行うときの、そのアカウントの名前（`@username`）。
     public static func blockingDomain(_ domain: String, actor: String? = nil) -> Confirmation {
         .destructive(
-            title: "\(actor.map { "\($0)で" } ?? "")\(domain)をブロックしますか？",
+            title: actor.map { String(localized: "\($0)で\(domain)をブロックしますか？", bundle: .module) } ?? String(localized: "\(domain)をブロックしますか？", bundle: .module),
             message: ModerationTexts.blockDomainMessage,
-            action: "ブロック"
+            action: String(localized: "ブロック", bundle: .module)
         )
     }
 
@@ -168,12 +147,12 @@ extension Confirmation where Choice == Proceed {
 
     /// フォローしていない人をリストに足すときは、Mastodonのwebと同じく、フォローしてから足してよいか確かめる。
     public static func followToList(acct: String) -> Confirmation {
-        Confirmation(title: "@\(acct)をフォローしますか？", message: "リストに追加するにはフォローが必要です。", buttons: [.cancel, Button("フォローしてリストに追加", role: .default, choice: .proceed)])
+        Confirmation(title: String(localized: "@\(acct)をフォローしますか？", bundle: .module), message: String(localized: "リストに追加するにはフォローが必要です。", bundle: .module), buttons: [.cancel, Button(String(localized: "フォローしてリストに追加", bundle: .module), role: .default, choice: .proceed)])
     }
 
     /// リストを消すと、メンバーの設定も戻せないので確かめる。
     public static func deletingList(title: String) -> Confirmation {
-        .destructive(title: "リスト“\(title)”を削除しますか？", message: "メンバーの設定も削除され、元に戻せません。", action: "削除")
+        .destructive(title: String(localized: "リスト“\(title)”を削除しますか？", bundle: .module), message: String(localized: "メンバーの設定も削除され、元に戻せません。", bundle: .module), action: String(localized: "削除", bundle: .module))
     }
 
     // MARK: - 投稿
@@ -185,18 +164,18 @@ extension Confirmation where Choice == Proceed {
 
     /// - Parameter actor: ほかのアカウントとして削除するときの、そのアカウントの`@username`。タイトルの先頭に「〜で」と入れる。
     public static func deleting(actor: String?) -> Confirmation {
-        .destructive(title: "\(actor.map { "\($0)で" } ?? "")投稿を削除しますか？", message: "この操作は取り消せません。", action: "削除")
+        .destructive(title: actor.map { String(localized: "\($0)で投稿を削除しますか？", bundle: .module) } ?? String(localized: "投稿を削除しますか？", bundle: .module), message: String(localized: "この操作は取り消せません。", bundle: .module), action: String(localized: "削除", bundle: .module))
     }
 
     /// 引用の取り消しは元に戻せないので確かめる。
     /// - Parameter acct: 引用した人のハンドル。
     public static func revokingQuote(by acct: String) -> Confirmation {
-        .destructive(title: "@\(acct)の引用を取り消しますか？", message: "この投稿からあなたの投稿が表示されなくなり、元に戻せません。", action: "取り消す")
+        .destructive(title: String(localized: "@\(acct)の引用を取り消しますか？", bundle: .module), message: String(localized: "この投稿からあなたの投稿が表示されなくなり、元に戻せません。", bundle: .module), action: String(localized: "取り消す", bundle: .module))
     }
 
     /// 予約の取り消しは元に戻せないので確かめる。
     public static var cancelingSchedule: Confirmation {
-        .destructive(title: "予約を取り消しますか？", message: "取り消した予約は投稿されず、元に戻せません。", action: "取り消す")
+        .destructive(title: String(localized: "予約を取り消しますか？", bundle: .module), message: String(localized: "取り消した予約は投稿されず、元に戻せません。", bundle: .module), action: String(localized: "取り消す", bundle: .module))
     }
 
     /// 書きかけの投稿欄で`start`を始める前に、そのまま進むか、確かめるか、断るかを決める。
@@ -210,10 +189,12 @@ extension Confirmation where Choice == Proceed {
         // 待てば済むので、アラートで操作を止めず、チップで伝える。
         guard !draft.isPosting else { return .waitUntilPosted }
         switch start {
-        case .reply, .mention:
-            return leaving(for: start, draft: draft).map { ComposeStartDecision(.confirm($0), leavesCurrentWork: true) } ?? ComposeStartDecision(.proceed)
-        case .quote:
-            if let leaving = leaving(for: start, draft: draft) {
+        case .reply(let switchesAccount):
+            return leaving(.reply, switchesAccount: switchesAccount, draft: draft).map { ComposeStartDecision(.confirm($0), leavesCurrentWork: true) } ?? ComposeStartDecision(.proceed)
+        case .mention:
+            return leaving(.mention, switchesAccount: true, draft: draft).map { ComposeStartDecision(.confirm($0), leavesCurrentWork: true) } ?? ComposeStartDecision(.proceed)
+        case .quote(let switchesAccount):
+            if let leaving = leaving(.quote, switchesAccount: switchesAccount, draft: draft) {
                 // やめると投稿欄は空に戻るので、外す添付と投票は残らない。
                 return ComposeStartDecision(.confirm(leaving), leavesCurrentWork: true)
             }
@@ -230,24 +211,55 @@ extension Confirmation where Choice == Proceed {
     /// 返信、引用、メンションを始める前に、いましていることをやめてよいか確かめる。やめなくてよければ確かめない（nil）。
     /// 予約の再投稿は、同じアカウントのままなら返信先や引用元を付け替えて続けられるので、投稿するアカウントを切り替えるときだけ確認する。
     /// 予約は書いたアカウントのサーバーにあり、ほかのアカウントでは再投稿できないため。
+    /// - Parameter switchesAccount: 投稿するアカウントを切り替えて始める。
     @MainActor
-    private static func leaving<Thumbnail>(for start: ComposeStart, draft: ComposeModel<Thumbnail>) -> Confirmation? {
-        if let confirmation = leavingEdit(starting: start.name, draft: draft) { return confirmation }
-        guard draft.rewritingSchedule != nil, start.switchesAccount else { return nil }
-        return .destructive(title: "予約の再投稿をやめて\(start.name)しますか？", message: "再投稿の内容は破棄されます。元の予約は残ります。", action: "再投稿をやめる")
+    private static func leaving<Thumbnail>(_ start: Interruption, switchesAccount: Bool, draft: ComposeModel<Thumbnail>) -> Confirmation? {
+        if let confirmation = leavingEdit(start, draft: draft) { return confirmation }
+        guard draft.rewritingSchedule != nil, switchesAccount else { return nil }
+        return .destructive(title: start.leavingScheduleRewriteTitle, message: String(localized: "再投稿の内容は破棄されます。元の予約は残ります。", bundle: .module), action: String(localized: "再投稿をやめる", bundle: .module))
     }
 
     /// 編集か削除して再投稿している途中で返信か引用を選んだら、やめてよいか確かめる。どちらでもなければ確かめない（nil）。
     /// 返信と引用は書いた本文を残して返信先や引用元を付け替えるが、編集と再投稿の本文は元の投稿のもので、
     /// 再投稿では返信先と引用元を変えられないため、引き継がない。
-    /// - Parameter starting: 「返信」「引用」のような、始める操作の名前。
     @MainActor
-    private static func leavingEdit<Thumbnail>(starting: String, draft: ComposeModel<Thumbnail>) -> Confirmation? {
+    private static func leavingEdit<Thumbnail>(_ start: Interruption, draft: ComposeModel<Thumbnail>) -> Confirmation? {
         if draft.editedStatus != nil {
-            return .destructive(title: "編集をやめて\(starting)しますか？", message: discardedDraftMessage(draft), action: "編集をやめる")
+            return .destructive(title: start.leavingEditTitle, message: discardedDraftMessage(draft), action: String(localized: "編集をやめる", bundle: .module))
         }
         guard draft.redraft != nil else { return nil }
-        return .destructive(title: "再投稿をやめて\(starting)しますか？", message: discardedDraftMessage(draft), action: "再投稿をやめる")
+        return .destructive(title: start.leavingRedraftTitle, message: discardedDraftMessage(draft), action: String(localized: "再投稿をやめる", bundle: .module))
+    }
+
+    /// 投稿欄でしている編集や再投稿をやめて始める操作。確認のタイトルを、操作ごとに文を丸ごと持つ。
+    private enum Interruption {
+        case reply
+        case quote
+        case mention
+
+        var leavingEditTitle: String {
+            switch self {
+            case .reply: String(localized: "編集をやめて返信しますか？", bundle: .module)
+            case .quote: String(localized: "編集をやめて引用しますか？", bundle: .module)
+            case .mention: String(localized: "編集をやめてメンションしますか？", bundle: .module)
+            }
+        }
+
+        var leavingRedraftTitle: String {
+            switch self {
+            case .reply: String(localized: "再投稿をやめて返信しますか？", bundle: .module)
+            case .quote: String(localized: "再投稿をやめて引用しますか？", bundle: .module)
+            case .mention: String(localized: "再投稿をやめてメンションしますか？", bundle: .module)
+            }
+        }
+
+        var leavingScheduleRewriteTitle: String {
+            switch self {
+            case .reply: String(localized: "予約の再投稿をやめて返信しますか？", bundle: .module)
+            case .quote: String(localized: "予約の再投稿をやめて引用しますか？", bundle: .module)
+            case .mention: String(localized: "予約の再投稿をやめてメンションしますか？", bundle: .module)
+            }
+        }
     }
 
     /// 削除して再投稿している途中でラベルの×を選択したとき、元の投稿を削除した（かもしれない）なら、捨ててよいか確かめる。
@@ -255,7 +267,7 @@ extension Confirmation where Choice == Proceed {
     @MainActor
     public static func discardingRedraft<Thumbnail>(draft: ComposeModel<Thumbnail>) -> Confirmation? {
         guard draft.redraft?.mayHaveDeleted == true else { return nil }
-        return .destructive(title: "再投稿をやめますか？", message: discardedDraftMessage(draft), action: "再投稿をやめる")
+        return .destructive(title: String(localized: "再投稿をやめますか？", bundle: .module), message: discardedDraftMessage(draft), action: String(localized: "再投稿をやめる", bundle: .module))
     }
 
     /// ＋の「下書きを捨てる」で、捨てると失われる書いたものがあれば確かめる。なければ確かめない（nil）。
@@ -264,15 +276,15 @@ extension Confirmation where Choice == Proceed {
     public static func discardingDraft<Thumbnail>(draft: ComposeModel<Thumbnail>) -> Confirmation? {
         guard draft.hasWrittenContent else { return nil }
         if draft.editedStatus != nil {
-            return .destructive(title: "編集をやめますか？", message: discardedDraftMessage(draft), action: "編集をやめる")
+            return .destructive(title: String(localized: "編集をやめますか？", bundle: .module), message: discardedDraftMessage(draft), action: String(localized: "編集をやめる", bundle: .module))
         }
         if draft.redraft != nil {
-            return .destructive(title: "再投稿をやめますか？", message: discardedDraftMessage(draft), action: "再投稿をやめる")
+            return .destructive(title: String(localized: "再投稿をやめますか？", bundle: .module), message: discardedDraftMessage(draft), action: String(localized: "再投稿をやめる", bundle: .module))
         }
         if draft.rewritingSchedule != nil {
-            return .destructive(title: "予約の再投稿をやめますか？", message: "再投稿の内容は破棄されます。元の予約は残ります。", action: "再投稿をやめる")
+            return .destructive(title: String(localized: "予約の再投稿をやめますか？", bundle: .module), message: String(localized: "再投稿の内容は破棄されます。元の予約は残ります。", bundle: .module), action: String(localized: "再投稿をやめる", bundle: .module))
         }
-        return .destructive(title: "下書きを破棄しますか？", message: discardedDraftMessage(draft), action: "破棄")
+        return .destructive(title: String(localized: "下書きを破棄しますか？", bundle: .module), message: discardedDraftMessage(draft), action: String(localized: "破棄", bundle: .module))
     }
 
     /// 送ると元の投稿を削除することと、書きかけの下書きがあれば破棄してよいかを確認してから、削除して再投稿し始める。
@@ -281,22 +293,29 @@ extension Confirmation where Choice == Proceed {
     @MainActor
     private static func redrafting<Thumbnail>(_ status: Status, draft: ComposeModel<Thumbnail>, actor: String?) -> Confirmation {
         let discards = draft.hasWrittenContent
-        let lost = ["お気に入り", "ブースト", status.poll == nil ? nil : "投票の票"].compactMap(\.self).joined(separator: "、")
         var lines: [String] = []
         if discards {
             lines.append(discardedDraftMessage(draft))
         }
-        lines.append("再投稿すると元の投稿を削除します。\(lost)はなくなり、元の投稿への返信はつながりを失います。")
+        lines.append(status.poll == nil
+            ? String(localized: "再投稿すると元の投稿を削除します。お気に入り、ブーストはなくなり、元の投稿への返信はつながりを失います。", bundle: .module)
+            : String(localized: "再投稿すると元の投稿を削除します。お気に入り、ブースト、投票の票はなくなり、元の投稿への返信はつながりを失います。", bundle: .module))
         if status.pinned {
-            lines.append("プロフィールへの固定も外れます。")
+            lines.append(String(localized: "プロフィールへの固定も外れます。", bundle: .module))
         }
         if let destination = StatusDraft.redraftedAudience(of: status).destination, destination.id == nil {
             lines.append(ComposeTexts.redraftDestinationLost(destination.kind))
         }
+        let title = switch (actor, discards) {
+        case let (actor?, true): String(localized: "\(actor)で下書きを破棄して再投稿しますか？", bundle: .module)
+        case let (actor?, false): String(localized: "\(actor)で削除して再投稿しますか？", bundle: .module)
+        case (nil, true): String(localized: "下書きを破棄して再投稿しますか？", bundle: .module)
+        case (nil, false): String(localized: "削除して再投稿しますか？", bundle: .module)
+        }
         return .destructive(
-            title: "\(actor.map { "\($0)で" } ?? "")\(discards ? "下書きを破棄して再投稿しますか？" : "削除して再投稿しますか？")",
+            title: title,
             message: lines.joined(separator: "\n"),
-            action: discards ? "破棄して再投稿" : "再投稿"
+            action: discards ? String(localized: "破棄して再投稿", bundle: .module) : String(localized: "再投稿", bundle: .module)
         )
     }
 
@@ -305,15 +324,19 @@ extension Confirmation where Choice == Proceed {
     @MainActor
     private static func quoting<Thumbnail>(draft: ComposeModel<Thumbnail>) -> Confirmation? {
         guard draft.hasQuoteConflicts else { return nil }
-        let removing = [draft.attachments.isEmpty ? nil : "添付ファイル", draft.poll == nil ? nil : "投票"].compactMap(\.self).joined(separator: "と")
-        return .destructive(title: "\(removing)を外して引用しますか？", message: "引用する投稿には添付ファイルや投票を付けられません。書いた本文は残ります。", action: "外して引用")
+        let title = switch (!draft.attachments.isEmpty, draft.poll != nil) {
+        case (true, true): String(localized: "添付ファイルと投票を外して引用しますか？", bundle: .module)
+        case (true, false): String(localized: "添付ファイルを外して引用しますか？", bundle: .module)
+        case (false, _): String(localized: "投票を外して引用しますか？", bundle: .module)
+        }
+        return .destructive(title: title, message: String(localized: "引用する投稿には添付ファイルや投票を付けられません。書いた本文は残ります。", bundle: .module), action: String(localized: "外して引用", bundle: .module))
     }
 
     /// 書きかけの下書きがあれば、捨ててよいか確かめてから、予約した投稿の再投稿を始める。なければ確かめない（nil）。
     @MainActor
     private static func rewriting<Thumbnail>(draft: ComposeModel<Thumbnail>) -> Confirmation? {
         guard draft.hasWrittenContent else { return nil }
-        return .destructive(title: "下書きを破棄して再投稿しますか？", message: discardedDraftMessage(draft), action: "破棄して再投稿")
+        return .destructive(title: String(localized: "下書きを破棄して再投稿しますか？", bundle: .module), message: discardedDraftMessage(draft), action: String(localized: "破棄して再投稿", bundle: .module))
     }
 
     /// 書きかけの下書きがあれば破棄してよいかと、投票の付いた投稿なら締め切りがずれることを確認してから編集を始める。
@@ -331,23 +354,29 @@ extension Confirmation where Choice == Proceed {
             lines.append(discardedDraftMessage(draft))
         }
         if hasPoll {
-            lines.append("投票はそのまま残りますが、締め切りは送った時点から数え直すため少しずれます。")
+            lines.append(String(localized: "投票はそのまま残りますが、締め切りは送った時点から数え直すため少しずれます。", bundle: .module))
+        }
+        let title = switch (actor, discards) {
+        case let (actor?, true): String(localized: "\(actor)で下書きを破棄して編集しますか？", bundle: .module)
+        case let (actor?, false): String(localized: "\(actor)で投票の付いた投稿を編集しますか？", bundle: .module)
+        case (nil, true): String(localized: "下書きを破棄して編集しますか？", bundle: .module)
+        case (nil, false): String(localized: "投票の付いた投稿を編集しますか？", bundle: .module)
         }
         return .confirm(Confirmation(
-            title: "\(actor.map { "\($0)で" } ?? "")\(discards ? "下書きを破棄して編集しますか？" : "投票の付いた投稿を編集しますか？")",
+            title: title,
             message: lines.joined(separator: "\n"),
-            buttons: [.cancel, Button(discards ? "破棄して編集" : "編集", role: discards ? .destructive : .default, choice: .proceed)]
+            buttons: [.cancel, Button(discards ? String(localized: "破棄して編集", bundle: .module) : String(localized: "編集", bundle: .module), role: discards ? .destructive : .default, choice: .proceed)]
         ))
     }
 
     @MainActor
     private static func discardedDraftMessage<Thumbnail>(_ draft: ComposeModel<Thumbnail>) -> String {
-        if draft.editedStatus != nil { return "編集中の内容は破棄されます。" }
+        if draft.editedStatus != nil { return String(localized: "編集中の内容は破棄されます。", bundle: .module) }
         switch draft.redraft?.deletion {
-        case .pending: return "再投稿の内容は破棄されます。元の投稿は残ります。"
-        case .uncertain: return "再投稿の内容は破棄されます。元の投稿は削除したかもしれず、その場合は戻せません。"
-        case .done: return "再投稿の内容は破棄されます。元の投稿は削除したため戻せません。"
-        case nil: return "書きかけの下書きは破棄されます。"
+        case .pending: return String(localized: "再投稿の内容は破棄されます。元の投稿は残ります。", bundle: .module)
+        case .uncertain: return String(localized: "再投稿の内容は破棄されます。元の投稿は削除したかもしれず、その場合は戻せません。", bundle: .module)
+        case .done: return String(localized: "再投稿の内容は破棄されます。元の投稿は削除したため戻せません。", bundle: .module)
+        case nil: return String(localized: "書きかけの下書きは破棄されます。", bundle: .module)
         }
     }
 }
@@ -372,38 +401,42 @@ extension Confirmation where Choice == DraftInsertionChoice {
         let obstacle = draft.appendingObstacle(incoming)
         guard draft.canDiscardDraft || obstacle != nil else { return .proceed }
         let isEditing = draft.editedStatus != nil
-        let current = isEditing ? "編集中の投稿" : "下書き"
-        let discard = isEditing ? "編集をやめて" : "下書きを破棄して"
-        let discardButton = Button("\(discard)書き始める", role: .destructive, choice: .discardAndWrite)
-        let cancelButton = Button("キャンセル", role: .cancel, choice: .cancel)
-        let title = isEditing ? "編集中の投稿があります" : "投稿欄に下書きがあります"
+        let discardButton = Button(isEditing ? String(localized: "編集をやめて書き始める", bundle: .module) : String(localized: "下書きを破棄して書き始める", bundle: .module), role: .destructive, choice: .discardAndWrite)
+        let cancelButton = Button(String(localized: "キャンセル", bundle: .module), role: .cancel, choice: .cancel)
+        let title = isEditing ? String(localized: "編集中の投稿があります", bundle: .module) : String(localized: "投稿欄に下書きがあります", bundle: .module)
         guard let obstacle else {
             return .confirm(Confirmation(
                 title: title,
-                message: "\(current)に追加するか、\(discard)書き始めるかを選んでください。",
-                buttons: [Button("\(current)に追加", role: .default, choice: .append), discardButton, cancelButton]
+                message: isEditing
+                    ? String(localized: "編集中の投稿に追加するか、編集をやめて書き始めるかを選んでください。", bundle: .module)
+                    : String(localized: "下書きに追加するか、下書きを破棄して書き始めるかを選んでください。", bundle: .module),
+                buttons: [Button(isEditing ? String(localized: "編集中の投稿に追加", bundle: .module) : String(localized: "下書きに追加", bundle: .module), role: .default, choice: .append), discardButton, cancelButton]
             ))
         }
+        let question = isEditing ? String(localized: "編集をやめて書き始めますか？", bundle: .module) : String(localized: "下書きを破棄して書き始めますか？", bundle: .module)
         return .confirm(Confirmation(
             title: title,
-            message: "\(obstacle.reason(current: current))\(discard)書き始めますか？",
+            message: String(localized: "\(obstacle.reason(isEditing: isEditing))\(question)", bundle: .module, comment: "下書きに足せない理由の文に、捨てて書き始めるかを聞く文を続けたもの。"),
             buttons: [discardButton, cancelButton]
         ))
     }
 }
 
 extension DraftMergeObstacle {
-    /// 足せない理由。`current`は足す先の呼び方（「下書き」「編集中の投稿」）。
-    func reason(current: String) -> String {
+    /// - Parameter isEditing: 足す先が編集中の投稿。そうでなければ下書き。
+    func reason(isEditing: Bool) -> String {
         switch self {
-        case .editingVisibility: "編集では公開範囲を変更できません。"
-        case .editingTarget: "編集では返信先や引用元を変更できません。"
-        case .editingPoll: "編集では投票を追加できません。"
-        case .editingSchedule: "編集では予約できません。"
-        case .replyAndQuote: "返信と引用は同時にできません。"
-        case .quoteWithMediaOrPoll: "引用する投稿にはメディアや投票を付けられません。"
-        case .mediaAndPoll: "メディアと投票は同時に付けられません。"
-        case .differs(let item): "\(current)と\(item.title)が違います。"
+        case .editingVisibility: String(localized: "編集では公開範囲を変更できません。", bundle: .module, comment: "下書きに足せない理由。")
+        case .editingTarget: String(localized: "編集では返信先や引用元を変更できません。", bundle: .module, comment: "下書きに足せない理由。")
+        case .editingPoll: String(localized: "編集では投票を追加できません。", bundle: .module, comment: "下書きに足せない理由。")
+        case .editingSchedule: String(localized: "編集では予約できません。", bundle: .module, comment: "下書きに足せない理由。")
+        case .replyAndQuote: String(localized: "返信と引用は同時にできません。", bundle: .module, comment: "下書きに足せない理由。")
+        case .quoteWithMediaOrPoll: String(localized: "引用する投稿にはメディアや投票を付けられません。", bundle: .module, comment: "下書きに足せない理由。")
+        case .mediaAndPoll: String(localized: "メディアと投票は同時に付けられません。", bundle: .module, comment: "下書きに足せない理由。")
+        case .differs(let item):
+            isEditing
+                ? String(localized: "編集中の投稿と\(item.title)が違います。", bundle: .module, comment: "下書きに足せない理由。入れる下書きと違う項目の名前（「注意書き」「返信先」など）を入れる。")
+                : String(localized: "下書きと\(item.title)が違います。", bundle: .module, comment: "下書きに足せない理由。入れる下書きと違う項目の名前（「注意書き」「返信先」など）を入れる。")
         }
     }
 }
@@ -411,14 +444,14 @@ extension DraftMergeObstacle {
 extension DraftMergeObstacle.Item {
     var title: String {
         switch self {
-        case .spoilerText: "注意書き"
-        case .inReplyTo: "返信先"
-        case .quotedStatus: "引用元"
-        case .poll: "投票"
-        case .scheduledAt: "予約の日時"
-        case .language: "言語"
-        case .quotePolicy: "引用できる人"
-        case .destination: "送り先"
+        case .spoilerText: String(localized: "注意書き", bundle: .module)
+        case .inReplyTo: String(localized: "返信先", bundle: .module)
+        case .quotedStatus: String(localized: "引用元", bundle: .module)
+        case .poll: String(localized: "投票", bundle: .module)
+        case .scheduledAt: String(localized: "予約の日時", bundle: .module)
+        case .language: String(localized: "言語", bundle: .module)
+        case .quotePolicy: String(localized: "引用できる人", bundle: .module)
+        case .destination: String(localized: "送り先", bundle: .module)
         }
     }
 }
@@ -427,50 +460,60 @@ extension RefusalText {
     /// メニューを出してから編集を始めるまでに、投票の締め切りまで5分を切ったか、締め切ったとき。
     public static func cannotEdit(_ obstacle: Status.EditObstacle) -> RefusalText {
         switch obstacle {
-        case .pollClosed: RefusalText(title: "編集できません", message: "投票を締め切ったため、この投稿は編集できません。")
-        case .pollTooClose: RefusalText(title: "編集できません", message: "投票の締め切りまで5分を切ったため、この投稿は編集できません。")
+        case .pollClosed: RefusalText(title: String(localized: "編集できません", bundle: .module), message: String(localized: "投票を締め切ったため、この投稿は編集できません。", bundle: .module))
+        case .pollTooClose: RefusalText(title: String(localized: "編集できません", bundle: .module), message: String(localized: "投票の締め切りまで5分を切ったため、この投稿は編集できません。", bundle: .module))
         }
     }
 
-    /// 共有されたメディアを添付できなかったときのタイトル。
-    static let sharedMediaFailureTitle = "共有されたメディアを添付できませんでした"
+    static let sharedMediaFailureTitle = String(localized: "共有されたメディアを添付できませんでした", bundle: .module, comment: "共有されたメディアを添付できなかったときのタイトル。")
 
     /// 共有拡張が受け取ったファイルが、もう消えていたとき。同じURLを開き直したときなど。
-    public static let sharedMediaGone = RefusalText(title: sharedMediaFailureTitle, message: "もう一度共有してください。")
+    public static let sharedMediaGone = RefusalText(title: sharedMediaFailureTitle, message: String(localized: "もう一度共有してください。", bundle: .module))
 
     /// 書き始めてサーバーの設定を読み終えても、下書きに共有されたメディアを足せなかったとき。足せない理由を出す。
     @MainActor
     public static func sharedMediaUnattachable<Thumbnail>(draft: ComposeModel<Thumbnail>) -> RefusalText {
-        mediaUnattachable(draft: draft, title: sharedMediaFailureTitle, retry: "もう一度共有してください。")
+        let message = switch MediaUnattachableReason(draft) {
+        case .posting: String(localized: "投稿を送っている間は添付できません。送り終えてからもう一度共有してください。", bundle: .module)
+        case .quoting: String(localized: "引用する投稿には添付できません。引用をやめてからもう一度共有してください。", bundle: .module)
+        case .poll: String(localized: "投票の付いた投稿には添付できません。投票を外してからもう一度共有してください。", bundle: .module)
+        case .instanceNotLoaded: String(localized: "サーバーの設定を読み込めませんでした。もう一度共有してください。", bundle: .module)
+        }
+        return RefusalText(title: sharedMediaFailureTitle, message: message)
     }
 
     /// 画面にドロップしたメディアを、書き始めてサーバーの設定を読み終えても、下書きに足せなかったとき。足せない理由を出す。
     @MainActor
     public static func droppedMediaUnattachable<Thumbnail>(draft: ComposeModel<Thumbnail>) -> RefusalText {
-        mediaUnattachable(draft: draft, title: "ドロップしたメディアを添付できませんでした", retry: "もう一度ドロップしてください。")
+        let message = switch MediaUnattachableReason(draft) {
+        case .posting: String(localized: "投稿を送っている間は添付できません。送り終えてからもう一度ドロップしてください。", bundle: .module)
+        case .quoting: String(localized: "引用する投稿には添付できません。引用をやめてからもう一度ドロップしてください。", bundle: .module)
+        case .poll: String(localized: "投票の付いた投稿には添付できません。投票を外してからもう一度ドロップしてください。", bundle: .module)
+        case .instanceNotLoaded: String(localized: "サーバーの設定を読み込めませんでした。もう一度ドロップしてください。", bundle: .module)
+        }
+        return RefusalText(title: String(localized: "ドロップしたメディアを添付できませんでした", bundle: .module), message: message)
     }
 
-    @MainActor
-    private static func mediaUnattachable<Thumbnail>(draft: ComposeModel<Thumbnail>, title: String, retry: String) -> RefusalText {
-        let message = if draft.isPosting {
-            "投稿を送っている間は添付できません。送り終えてから\(retry)"
-        } else if draft.isQuoting {
-            "引用する投稿には添付できません。引用をやめてから\(retry)"
-        } else if draft.poll != nil {
-            "投票の付いた投稿には添付できません。投票を外してから\(retry)"
-        } else {
-            "サーバーの設定を読み込めませんでした。\(retry)"
+    /// 下書きにメディアを足せない理由。
+    private enum MediaUnattachableReason {
+        case posting
+        case quoting
+        case poll
+        case instanceNotLoaded
+
+        @MainActor
+        init<Thumbnail>(_ draft: ComposeModel<Thumbnail>) {
+            self = if draft.isPosting { .posting } else if draft.isQuoting { .quoting } else if draft.poll != nil { .poll } else { .instanceNotLoaded }
         }
-        return RefusalText(title: title, message: message)
     }
 
     /// 投稿を送っている間に、下書きを入れようとしたとき。
-    public static let insertingWhilePosting = RefusalText(title: "書き始められませんでした", message: "投稿を送っている間は書き始められません。送り終えてからもう一度お試しください。")
+    public static let insertingWhilePosting = RefusalText(title: String(localized: "書き始められませんでした", bundle: .module), message: String(localized: "投稿を送っている間は書き始められません。送り終えてからもう一度お試しください。", bundle: .module))
 
     /// 再読み込みして確かめたら、引用できない投稿だったとき。
     /// - Parameter followersOnly: フォロワーだけが引用できる投稿。そうでなければ、投稿者が引用を許していない。
     public static func quoteDenied(followersOnly: Bool) -> RefusalText {
-        RefusalText(title: "この投稿は引用できません", message: followersOnly ? "フォロワーだけが引用できる投稿です。" : "投稿者が引用を許していない投稿です。")
+        RefusalText(title: String(localized: "この投稿は引用できません", bundle: .module), message: followersOnly ? String(localized: "フォロワーだけが引用できる投稿です。", bundle: .module) : String(localized: "投稿者が引用を許していない投稿です。", bundle: .module))
     }
 }
 

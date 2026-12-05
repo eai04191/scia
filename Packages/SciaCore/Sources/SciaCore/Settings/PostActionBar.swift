@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// アクションバーに並べるボタン。投稿のメニューの項目か、投稿のメニューを開く「メニュー」。決まりはdocs/post-action-bar.mdにある。
 public enum PostActionBarItem: Hashable, Sendable, MenuItemKind, MenuItemPresentable {
@@ -49,7 +49,7 @@ public enum PostActionBarItem: Hashable, Sendable, MenuItemKind, MenuItemPresent
     public var title: String {
         switch self {
         case .status(let item): item.title
-        case .menu: "メニュー"
+        case .menu: String(localized: "メニュー", bundle: .module)
         }
     }
 
@@ -74,7 +74,7 @@ public enum PostActionBarItem: Hashable, Sendable, MenuItemKind, MenuItemPresent
         }
     }
 
-    public static var mainSectionTitle: String { "アクションバー" }
+    public static var mainSectionTitle: String { String(localized: "アクションバー", bundle: .module) }
     /// アクションバーの並びには、区切り線と「その他」の境目を置かない。
     public static var supportsSeparators: Bool { false }
     public static var supportsRowSeparators: Bool { false }
@@ -139,19 +139,14 @@ public struct PostActionBarButton: Equatable, Sendable {
         self.isAvailable = isAvailable
     }
 
-    /// アイコンの右に添える件数の文字。1万より小さければ桁区切りで出し、1万以上は「1.2万」「123万」のように万、億、兆の単位で短縮する。
-    /// 単位の前の整数の部分はすべて出し、整数の部分が1桁のときだけ小数を1桁添える。
+    /// アイコンの右に添える件数の文字。OSの数の短縮表記（日本語なら「1.2万」「123万」）で短縮し、短縮しない数は桁区切りで出す。
     /// 短縮すると正確な数は出ないので、正確な数は読み上げと、投稿のメニューの「お気に入りした人」などで見せる。
-    public static func countText(_ count: Int) -> String {
-        guard count >= 10_000 else { return count.formatted(.number.locale(countLocale)) }
-        // 日本語の数の書き方で短縮したときの単位（万、億、兆）。小数を添えるかを、実際に出す単位で決める。
-        let unit = [1_000_000_000_000.0, 100_000_000.0].first { Double(count) >= $0 } ?? 10_000.0
-        let fraction = Double(count) / unit < 10 ? 1 : 0
-        return count.formatted(.number.notation(.compactName).locale(countLocale).precision(.fractionLength(0...fraction)))
+    /// - Parameter locale: 数の書き方。言語はアプリの文言の言語にそろう。
+    public static func countText(_ count: Int, locale: Locale = .current) -> String {
+        let compact = count.formatted(.number.notation(.compactName).locale(locale))
+        // 短縮表記は、短縮しない数（日本語では1万未満）に桁区切りを付けないので、桁区切りを付けて出し直す。
+        return compact == count.formatted(.number.grouping(.never).locale(locale)) ? count.formatted(.number.locale(locale)) : compact
     }
-
-    /// 万や億で短縮するため、端末の言語によらず日本語の数の書き方にする。アプリの文言は日本語だけなので、件数もそれに揃える。
-    private static let countLocale = Locale(identifier: "ja_JP")
 
     /// 投稿のボタン。
     /// - Parameters:

@@ -22,12 +22,11 @@ public enum LinkBrowser: String, CaseIterable, Sendable {
 }
 
 extension LinkBrowser {
-    /// 設定の選択肢の名前。
     public var title: String {
         switch self {
-        case .external: "デフォルトのブラウザ"
-        case .inApp: "アプリ内のSafari（シート）"
-        case .inAppFullScreen: "アプリ内のSafari（全画面）"
+        case .external: String(localized: "デフォルトのブラウザ", bundle: .module, comment: "設定の選択肢の名前。")
+        case .inApp: String(localized: "アプリ内のSafari（シート）", bundle: .module, comment: "設定の選択肢の名前。")
+        case .inAppFullScreen: String(localized: "アプリ内のSafari（全画面）", bundle: .module, comment: "設定の選択肢の名前。")
         }
     }
 }

@@ -1,4 +1,5 @@
 public import CoreGraphics
+import Foundation
 
 /// トリミング画面で、枠内に見えている画像の範囲。スクロールビューのズーム倍率と位置から決まる。
 /// ピンチとドラッグを使えないVoiceOverで、1段階ずつ拡大縮小し、範囲を上下左右へ移動するために使う。
@@ -7,13 +8,12 @@ public struct CropViewport: Equatable, Sendable {
     public enum Direction: CaseIterable, Sendable {
         case up, down, left, right
 
-        /// 操作の名前。範囲がどちらへ動くかで記述する。
         public var actionName: String {
             switch self {
-            case .up: "範囲を上へ"
-            case .down: "範囲を下へ"
-            case .left: "範囲を左へ"
-            case .right: "範囲を右へ"
+            case .up: String(localized: "範囲を上へ", bundle: .module, comment: "操作の名前。範囲がどちらへ動くかで記述する。")
+            case .down: String(localized: "範囲を下へ", bundle: .module, comment: "操作の名前。範囲がどちらへ動くかで記述する。")
+            case .left: String(localized: "範囲を左へ", bundle: .module, comment: "操作の名前。範囲がどちらへ動くかで記述する。")
+            case .right: String(localized: "範囲を右へ", bundle: .module, comment: "操作の名前。範囲がどちらへ動くかで記述する。")
             }
         }
     }
@@ -77,13 +77,12 @@ public struct CropViewport: Equatable, Sendable {
         return moved
     }
 
-    /// 読み上げ用の値。最小倍率からの拡大率と、範囲の中央の位置を画像の幅・高さに対する割合で表す。
     public var accessibilityValue: String {
         let zoom = minimumZoomScale > 0 ? Int((zoomScale / minimumZoomScale * 100).rounded()) : 100
         let center = centerInImage
         let x = imageSize.width > 0 ? Int((center.x / imageSize.width * 100).rounded()) : 50
         let y = imageSize.height > 0 ? Int((center.y / imageSize.height * 100).rounded()) : 50
-        return "拡大\(zoom)%、横\(x)%、縦\(y)%"
+        return String(localized: "拡大\(zoom)%、横\(x)%、縦\(y)%", bundle: .module, comment: "読み上げ用の値。最小倍率からの拡大率と、範囲の中央の位置を画像の幅・高さに対する割合で表す。")
     }
 
     /// 倍率と位置を変更し、画像が枠の外に出ないよう位置を画像内に収めた範囲。

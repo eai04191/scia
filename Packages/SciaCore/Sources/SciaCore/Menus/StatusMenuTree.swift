@@ -201,8 +201,8 @@ public struct StatusMenuTree {
         }
         if includesFollowRequest, let notification, notification.type == .followRequest {
             children.insert(.group([
-                .action("承認", icon: .symbol("checkmark"), .followRequest(.authorize)),
-                .action("却下", icon: .symbol("xmark"), isDestructive: true, .followRequest(.reject)),
+                .action(String(localized: "承認", bundle: .module), icon: .symbol("checkmark"), .followRequest(.authorize)),
+                .action(String(localized: "却下", bundle: .module), icon: .symbol("xmark"), isDestructive: true, .followRequest(.reject)),
             ]), at: 0)
         }
         return Built(
@@ -232,8 +232,8 @@ public struct StatusMenuTree {
     /// - Parameter user: その人のユーザーのメニュー。出す項目がなければnil。
     public static func notificationRequestMenu(user: MenuNode<StatusMenuCommand>?) -> MenuNode<StatusMenuCommand> {
         let answers = MenuNode<StatusMenuCommand>.group([
-            .action("受け入れる", icon: .symbol("checkmark"), .notificationRequest(.accept)),
-            .action("無視", icon: .symbol("xmark"), isDestructive: true, .notificationRequest(.dismiss)),
+            .action(String(localized: "受け入れる", bundle: .module), icon: .symbol("checkmark"), .notificationRequest(.accept)),
+            .action(String(localized: "無視", bundle: .module), icon: .symbol("xmark"), isDestructive: true, .notificationRequest(.dismiss)),
         ])
         return .submenu("", [answers] + (user.map { [$0] } ?? []))
     }
@@ -300,11 +300,11 @@ public struct StatusMenuTree {
             guard status.acceptsReplyAndRewrite else { return nil }
             return .action(item.title, icon: icon, .status(.reply))
         case .favourite:
-            return .action(shown.favourited ? "お気に入りを取り消す" : item.title, icon: shown.favourited ? .symbol(favouriteIcon.fill) : icon, .status(.favourite))
+            return .action(shown.favourited ? String(localized: "お気に入りを取り消す", bundle: .module) : item.title, icon: shown.favourited ? .symbol(favouriteIcon.fill) : icon, .status(.favourite))
         case .reblog:
-            return .action(shown.reblogged ? "ブーストを取り消す" : item.title, icon: icon, isEnabled: canReblog(status), .status(.reblog))
+            return .action(shown.reblogged ? String(localized: "ブーストを取り消す", bundle: .module) : item.title, icon: icon, isEnabled: canReblog(status), .status(.reblog))
         case .bookmark:
-            return .action(shown.bookmarked ? "ブックマークを外す" : item.title, icon: shown.bookmarked ? .symbol("bookmark.slash") : icon, .status(.bookmark))
+            return .action(shown.bookmarked ? String(localized: "ブックマークを外す", bundle: .module) : item.title, icon: shown.bookmarked ? .symbol("bookmark.slash") : icon, .status(.bookmark))
         case .quote:
             return quoteNode(item, on: status)
         case .emojiReaction:
@@ -316,10 +316,10 @@ public struct StatusMenuTree {
             guard let myAccountID,
                   notification != nil || shown.account.id == myAccountID || shown.mentions.contains(where: { $0.id == myAccountID })
             else { return nil }
-            return .action(shown.muted ? "会話のミュートを解除" : item.title, icon: shown.muted ? .symbol("bell") : icon, .status(.muteConversation))
+            return .action(shown.muted ? String(localized: "会話のミュートを解除", bundle: .module) : item.title, icon: shown.muted ? .symbol("bell") : icon, .status(.muteConversation))
         case .pin:
             guard let myAccountID, status.canBePinned(by: myAccountID) else { return nil }
-            return .action(shown.pinned ? "プロフィールの固定を外す" : item.title, icon: shown.pinned ? .symbol("pin.slash") : icon, .status(.pin))
+            return .action(shown.pinned ? String(localized: "プロフィールの固定を外す", bundle: .module) : item.title, icon: shown.pinned ? .symbol("pin.slash") : icon, .status(.pin))
         case .copyLink, .share, .openInBrowser, .openInDefaultBrowser, .openInAppSafari:
             // 共通の項目は、上で中身から組んだ。
             return nil
@@ -329,13 +329,13 @@ public struct StatusMenuTree {
         case .favouritedBy:
             // サーバーの数は、このサーバーが知っている分で、人のリストもこのサーバーが知っている人だけを返すため、数が0なら出さない。
             guard shown.favouritesCount > 0 else { return nil }
-            return .action(item.title, subtitle: "\(shown.favouritesCount.formatted())人", icon: icon, .status(.openFavouritedBy))
+            return .action(item.title, subtitle: String(localized: "\(shown.favouritesCount.formatted())人", bundle: .module), icon: icon, .status(.openFavouritedBy))
         case .rebloggedBy:
             guard shown.reblogsCount > 0 else { return nil }
-            return .action(item.title, subtitle: "\(shown.reblogsCount.formatted())人", icon: icon, .status(.openRebloggedBy))
+            return .action(item.title, subtitle: String(localized: "\(shown.reblogsCount.formatted())人", bundle: .module), icon: icon, .status(.openRebloggedBy))
         case .quotedBy:
             guard shown.quotesCount > 0 else { return nil }
-            return .action(item.title, subtitle: "\(shown.quotesCount.formatted())件", icon: icon, .status(.openQuotes))
+            return .action(item.title, subtitle: String(localized: "\(shown.quotesCount.formatted())件", bundle: .module), icon: icon, .status(.openQuotes))
         case .revokeQuote:
             // どこに出ている投稿でも、自分の投稿を引用していて、引用が認められていれば出す。取り消すと戻せないので、赤で出す。
             guard capabilities.quotes.canRevoke, let myAccountID, shown.quote?.state == .accepted, shown.quote?.quotedStatus?.account.id == myAccountID else { return nil }
@@ -356,7 +356,7 @@ public struct StatusMenuTree {
             // ぼかしている投稿では出さない。開くときは、閲覧注意と同じくぼかしをタップする。
             guard !shown.mediaAttachments.isEmpty, !mediaIsCovered else { return nil }
             let isImageOnly = shown.mediaAttachments.allSatisfy { $0.type == .image }
-            return .action(isImageOnly ? "画像を隠す" : item.title, icon: icon, .hideMedia)
+            return .action(isImageOnly ? String(localized: "画像を隠す", bundle: .module) : item.title, icon: icon, .hideMedia)
         case .copyText:
             guard let text = Self.plainText(of: shown) else { return nil }
             return .action(item.title, icon: icon, .copyText(text))
@@ -365,7 +365,7 @@ public struct StatusMenuTree {
             return .action(item.title, icon: icon, .translate(text))
         case .toggleTranslation:
             guard let translationDisplay else { return nil }
-            return .action(translationDisplay == .original ? "訳文を表示" : item.title, icon: icon, .toggleTranslation)
+            return .action(translationDisplay == .original ? String(localized: "訳文を表示", bundle: .module) : item.title, icon: icon, .toggleTranslation)
         case .selectText:
             guard canSelectText else { return nil }
             return .action(item.title, icon: icon, .selectText)
@@ -405,9 +405,9 @@ public struct StatusMenuTree {
         let subtitle: String? = switch availability {
         // ログインしていない人向けに届いた投稿は、選択してから確かめる。
         case .automatic, .unverified: nil
-        case .manual: "投稿者が承認すると表示されます"
-        case .denied(followersOnly: true): "フォロワーだけが引用できます"
-        case .denied(followersOnly: false): "引用できない投稿です"
+        case .manual: String(localized: "投稿者が承認すると表示されます", bundle: .module)
+        case .denied(followersOnly: true): String(localized: "フォロワーだけが引用できます", bundle: .module)
+        case .denied(followersOnly: false): String(localized: "引用できない投稿です", bundle: .module)
         }
         return .action(item.title, subtitle: subtitle, icon: .symbol(item.symbolName), isEnabled: availability.canQuote, .status(.quote))
     }
@@ -475,9 +475,9 @@ public struct StatusMenuTree {
                 account.reloadRelations(otherAccountRelationIDs(in: found, as: account))
                 return otherAccountItems(for: found, original: status, as: account)
             case .notFound:
-                return [.action("このアカウントからは見られない投稿です", nil)]
+                return [.action(String(localized: "このアカウントからは見られない投稿です", bundle: .module), nil)]
             case .failed(let error):
-                return OtherAccount.lookupFailureNodes(title: "投稿を探せませんでした", error: error, logIn: StatusMenuCommand.logIn)
+                return OtherAccount.lookupFailureNodes(title: String(localized: "投稿を探せませんでした", bundle: .module), error: error, logIn: StatusMenuCommand.logIn)
             }
         }]
     }

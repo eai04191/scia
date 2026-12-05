@@ -32,9 +32,9 @@ public struct OAuthClient: Sendable {
 
         public var errorDescription: String? {
             switch self {
-            case .authorizationDenied(let reason): "認可されませんでした: \(reason)"
-            case .stateMismatch: "認可の応答がこのアプリから送った要求と一致しませんでした"
-            case .missingCode: "認可の応答に認可コードがありませんでした"
+            case .authorizationDenied(let reason): String(localized: "認可されませんでした: \(reason)", bundle: .module)
+            case .stateMismatch: String(localized: "認可の応答がこのアプリから送った要求と一致しませんでした", bundle: .module)
+            case .missingCode: String(localized: "認可の応答に認可コードがありませんでした", bundle: .module)
             }
         }
     }

@@ -8,5 +8,5 @@ public struct ProfileNotFound: LocalizedError, Equatable {
         self.acct = acct
     }
 
-    public var errorDescription: String? { "@\(acct)が見つかりませんでした。" }
+    public var errorDescription: String? { String(localized: "@\(acct)が見つかりませんでした。", bundle: .module) }
 }

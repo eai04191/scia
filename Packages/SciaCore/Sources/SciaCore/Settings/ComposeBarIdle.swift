@@ -1,3 +1,5 @@
+import Foundation
+
 /// 書いていないときの投稿欄の出し方。設定の画面では、`hidesEmptyComposeBar`と`keepsComposeBarOpen`の2つを、この1つの選択で選ぶ。
 public enum ComposeBarIdle: CaseIterable, Sendable {
     /// 空の投稿欄を隠す。下書きや返信先があって出ているときは、折りたたむ。
@@ -22,12 +24,11 @@ extension AppSettings {
 }
 
 extension ComposeBarIdle {
-    /// 設定の選択肢の名前。
     public var title: String {
         switch self {
-        case .hidden: "隠す"
-        case .collapsed: "折りたたむ"
-        case .open: "開いたまま"
+        case .hidden: String(localized: "隠す", bundle: .module, comment: "設定の選択肢の名前。")
+        case .collapsed: String(localized: "折りたたむ", bundle: .module, comment: "設定の選択肢の名前。")
+        case .open: String(localized: "開いたまま", bundle: .module, comment: "設定の選択肢の名前。")
         }
     }
 }

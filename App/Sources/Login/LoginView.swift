@@ -66,9 +66,10 @@ struct LoginView: View {
                 #if DEBUG
                 if let onDummySession {
                     Section {
-                        Button("ダミーのデータで入る") { onDummySession() }
+                        // デバッグビルドだけの文言なので、String Catalogに入れない。
+                        Button { onDummySession() } label: { Text(verbatim: "ダミーのデータで入る") }
                     } footer: {
-                        Text("デバッグビルドだけ。通信せず、ダミーの投稿と通知でホームと通知の画面に入ります。")
+                        Text(verbatim: "デバッグビルドだけ。通信せず、ダミーの投稿と通知でホームと通知の画面に入ります。")
                     }
                 }
                 #endif

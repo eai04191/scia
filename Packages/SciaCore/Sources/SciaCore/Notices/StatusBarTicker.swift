@@ -48,7 +48,8 @@ public struct StatusBarTickerItem: Sendable, Equatable, Identifiable {
             return .handle("@\(notification.account.acct)")
         }
         if !verdict.warningTitles.isEmpty {
-            return .text(RichText.plain("フィルター" + verdict.warningTitles.map { "“\($0)”" }.joined() + "に一致", emojis: []))
+            let names = verdict.warningTitles.map { String(localized: "“\($0)”", bundle: .module, comment: "フィルターに一致したことを示す1行で、フィルターの名前を括る。") }.joined()
+            return .text(RichText.plain(String(localized: "フィルター\(names)に一致", bundle: .module, comment: "通知の投稿がフィルターの警告に一致したときに、本文の代わりに出す1行。"), emojis: []))
         }
         if !status.spoilerText.isEmpty {
             return .text(RichText.plain(status.spoilerText, emojis: status.emojis))

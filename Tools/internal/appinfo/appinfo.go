@@ -231,7 +231,7 @@ func Swift(info Info) string {
 	}
 	lines = append(lines, "    static let contactEmail = "+quote(info.Contact.Email), "    static let contactMastodon = "+quote(info.Contact.Mastodon), "", "    static let acknowledgmentSections: [AcknowledgmentSection] = [")
 	for _, s := range info.Acknowledgments {
-		lines = append(lines, "        AcknowledgmentSection(header: "+quote(s.Header)+", items: [")
+		lines = append(lines, "        AcknowledgmentSection(header: "+localized(s.Header)+", items: [")
 		for _, item := range s.Items {
 			args := []string{"name: " + quote(item.Name)}
 			if item.Site != nil {
@@ -252,10 +252,13 @@ func Swift(info Info) string {
 		if !l.App {
 			continue
 		}
-		lines = append(lines, "        LicenseItem(", "            name: "+quote(l.Name)+",", "            license: "+quote(l.License)+",", "            copyright: "+quote(l.Copyright)+",", "            usage: "+quote(l.Usage)+",", "            source: "+optionalURL(l.Source)+",", "            licenseURL: "+optionalURL(l.URL), "        ),")
+		lines = append(lines, "        LicenseItem(", "            name: "+quote(l.Name)+",", "            license: "+quote(l.License)+",", "            copyright: "+quote(l.Copyright)+",", "            usage: "+localized(l.Usage)+",", "            source: "+optionalURL(l.Source)+",", "            licenseURL: "+optionalURL(l.URL), "        ),")
 	}
 	return strings.Join(append(lines, "    ]", "}", ""), "\n")
 }
+
+// 使う人に見える文言は、アプリのカタログ（App/Resources/Localizable.xcstrings）から引く。
+func localized(text string) string { return "String(localized: " + quote(text) + ")" }
 func Core(info Info) string {
 	return generated + "\n\n/// 使う人に見える文言に入れるアプリの名前。ホーム画面の名前（`project.yml`の`SCIA_DISPLAY_NAME`）は宣伝の動画を撮るビルドで変えるため、そちらは読まない。\npublic enum AppName {\n    public static let display = " + quote(info.Name) + "\n}\n"
 }

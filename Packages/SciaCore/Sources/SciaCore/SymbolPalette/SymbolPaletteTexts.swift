@@ -1,7 +1,9 @@
+import Foundation
+
 /// アイコンのピッカーの文言（docs/symbol-picker.md）。
 public enum SymbolPaletteTexts {
-    public static let title = "アイコン"
-    public static let search = "アイコンを検索"
-    public static let noSymbols = "表示できるアイコンがありません"
-    public static let noResults = "見つかりません"
+    public static let title = String(localized: "アイコン", bundle: .module)
+    public static let search = String(localized: "アイコンを検索", bundle: .module)
+    public static let noSymbols = String(localized: "表示できるアイコンがありません", bundle: .module)
+    public static let noResults = String(localized: "見つかりません", bundle: .module)
 }

@@ -1,3 +1,5 @@
+import Foundation
+
 
 /// チップの列に出たままになっているアプリ内通知を、出た順に持つ。チップは1枚にするため、`chipNotice`で1件を選んで出す。
 /// 決まりはdocs/notices.mdの「チップ」にある。
@@ -65,7 +67,7 @@ public struct PersistentNotices {
         var notice = chosen
         notice.additionalCount += others
         if others > 0, let showAll {
-            notice.action = .disclosure(hint: "操作の状況を開きます。", handler: showAll)
+            notice.action = .disclosure(hint: String(localized: "操作の状況を開きます。", bundle: .module), handler: showAll)
         }
         return notice
     }

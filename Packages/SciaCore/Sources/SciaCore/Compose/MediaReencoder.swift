@@ -48,11 +48,11 @@ public enum MediaReencodingError: Error, Equatable, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .imageFailed: "画像を変換できませんでした。"
-        case .cannotFitSizeLimit: "サーバーの上限に収まるよう縮小できませんでした。"
-        case .videoTooLong: "動画が長すぎてサーバーの上限に収められません。"
-        case .videoFailed: "動画を書き出せませんでした。"
-        case .noSupportedFormat: "サーバーが受け付ける形式に画像を変換できませんでした。"
+        case .imageFailed: String(localized: "画像を変換できませんでした。", bundle: .module)
+        case .cannotFitSizeLimit: String(localized: "サーバーの上限に収まるよう縮小できませんでした。", bundle: .module)
+        case .videoTooLong: String(localized: "動画が長すぎてサーバーの上限に収められません。", bundle: .module)
+        case .videoFailed: String(localized: "動画を書き出せませんでした。", bundle: .module)
+        case .noSupportedFormat: String(localized: "サーバーが受け付ける形式に画像を変換できませんでした。", bundle: .module)
         }
     }
 }

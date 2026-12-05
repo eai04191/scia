@@ -49,7 +49,7 @@ public struct ReconnectingStream: Sendable {
 
     /// pingの応答が時間内に返らなかった。
     public struct PingTimeout: Error, LocalizedError {
-        public var errorDescription: String? { "ストリーミングサーバーから応答がありません" }
+        public var errorDescription: String? { String(localized: "ストリーミングサーバーから応答がありません", bundle: .module) }
     }
 
     private let connect: @Sendable () async throws -> StreamingConnection

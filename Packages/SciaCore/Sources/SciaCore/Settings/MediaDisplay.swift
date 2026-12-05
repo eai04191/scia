@@ -1,3 +1,5 @@
+import Foundation
+
 /// 添付ファイルを、使う人が開いたり隠したりする前に、ぼかすかどうか。
 /// 値はMastodonのアカウントの設定「メディアの表示」（`reading:expand:media`）と同じ。
 /// https://docs.joinmastodon.org/methods/preferences/
@@ -19,12 +21,11 @@ public enum MediaDisplay: String, CaseIterable, Codable, Sendable {
         }
     }
 
-    /// 設定の選択肢と、アカウントの画面に出す値の名前。
     public var title: String {
         switch self {
-        case .hidesSensitive: "閲覧注意だけ隠す"
-        case .showsAll: "常に表示"
-        case .hidesAll: "常に隠す"
+        case .hidesSensitive: String(localized: "閲覧注意だけ隠す", bundle: .module, comment: "設定の選択肢と、アカウントの画面に出す値の名前。")
+        case .showsAll: String(localized: "常に表示", bundle: .module, comment: "設定の選択肢と、アカウントの画面に出す値の名前。")
+        case .hidesAll: String(localized: "常に隠す", bundle: .module, comment: "設定の選択肢と、アカウントの画面に出す値の名前。")
         }
     }
 }

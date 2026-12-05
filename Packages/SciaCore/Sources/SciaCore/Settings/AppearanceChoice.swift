@@ -1,3 +1,5 @@
+import Foundation
+
 /// 「外観」の「投稿」の、数値ではなく選んで決める項目。どのグループの画面に、どの順で、どんな名前で並べるかと、見本のどこを示すかを持つ。
 /// 数値の項目は`AppearanceCatalog.groups`にあり、グループの画面では、選んで決める項目を数値の項目より上に並べる。
 public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
@@ -73,37 +75,37 @@ public enum AppearanceChoice: Hashable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .favouriteSymbol: "お気に入りのアイコン"
-        case .showsSeparators: "投稿のあいだに区切り線を引く"
-        case .contextNameStyle: "ブーストした人の表記"
-        case .showsReplyLabel: "返信のラベルを表示"
-        case .showsAvatarBorder: "アバターの縁取りを表示"
-        case .animatesAvatars: "アバターのアニメーションを再生する"
-        case .showsReplyLines: "返信をつなぐ線を表示"
-        case .timeStyle: "時刻の表記"
-        case .glyphLanguage: "漢字の字形"
-        case .emojiStyle: "絵文字"
-        case .animatesCustomEmojis: "カスタム絵文字のアニメーションを再生する"
-        case .mediaArrangement: "並べ方"
-        case .embedMediaArrangement: "並べ方"
-        case .tiltsStackedPhotos: "写真を傾ける"
-        case .showsMediaBadges: "ALTやGIFのバッジを表示"
-        case .showsLinkCardImage: "画像を表示"
-        case .linkCardThumbnailSide: "画像の位置"
-        case .showsLinkCardSite: "サイト名を表示"
-        case .showsActionBarCounts: "件数を表示"
-        case .drawsReactionGlowInHDR: "HDRに対応した画面では白より明るく光らせる"
-        case .reactionGlowIcons: "アイコン"
-        case .reactionGlowFillsWidthWhenAlone: "片方だけのときは全幅を光らせる"
-        case .reactionGlowLightFavouriteColor: "ライトモードのお気に入りの色"
-        case .mediaDisplay: "表示"
-        case .showsReactionGlow: "光を表示"
+        case .favouriteSymbol: String(localized: "お気に入りのアイコン", bundle: .module)
+        case .showsSeparators: String(localized: "投稿のあいだに区切り線を引く", bundle: .module)
+        case .contextNameStyle: String(localized: "ブーストした人の表記", bundle: .module)
+        case .showsReplyLabel: String(localized: "返信のラベルを表示", bundle: .module)
+        case .showsAvatarBorder: String(localized: "アバターの縁取りを表示", bundle: .module)
+        case .animatesAvatars: String(localized: "アバターのアニメーションを再生する", bundle: .module)
+        case .showsReplyLines: String(localized: "返信をつなぐ線を表示", bundle: .module)
+        case .timeStyle: String(localized: "時刻の表記", bundle: .module)
+        case .glyphLanguage: String(localized: "漢字の字形", bundle: .module)
+        case .emojiStyle: String(localized: "絵文字", bundle: .module)
+        case .animatesCustomEmojis: String(localized: "カスタム絵文字のアニメーションを再生する", bundle: .module)
+        case .mediaArrangement: String(localized: "並べ方", bundle: .module)
+        case .embedMediaArrangement: String(localized: "並べ方", bundle: .module)
+        case .tiltsStackedPhotos: String(localized: "写真を傾ける", bundle: .module)
+        case .showsMediaBadges: String(localized: "ALTやGIFのバッジを表示", bundle: .module)
+        case .showsLinkCardImage: String(localized: "画像を表示", bundle: .module)
+        case .linkCardThumbnailSide: String(localized: "画像の位置", bundle: .module)
+        case .showsLinkCardSite: String(localized: "サイト名を表示", bundle: .module)
+        case .showsActionBarCounts: String(localized: "件数を表示", bundle: .module)
+        case .drawsReactionGlowInHDR: String(localized: "HDRに対応した画面では白より明るく光らせる", bundle: .module)
+        case .reactionGlowIcons: String(localized: "アイコン", bundle: .module)
+        case .reactionGlowFillsWidthWhenAlone: String(localized: "片方だけのときは全幅を光らせる", bundle: .module)
+        case .reactionGlowLightFavouriteColor: String(localized: "ライトモードのお気に入りの色", bundle: .module)
+        case .mediaDisplay: String(localized: "表示", bundle: .module)
+        case .showsReactionGlow: String(localized: "光を表示", bundle: .module)
         case .showsVisibilitySymbol(let visibility): VisibilityOption(visibility.visibility).title
-        case .editedMarkStyle: "種類"
-        case .editedMarkText: "文字"
-        case .editedMarkSymbol: "アイコン"
-        case .showsTextCustomEmojis: "カスタム絵文字を表示"
-        case .animatesTextCustomEmojis: "カスタム絵文字のアニメーションを再生する"
+        case .editedMarkStyle: String(localized: "種類", bundle: .module)
+        case .editedMarkText: String(localized: "文字", bundle: .module)
+        case .editedMarkSymbol: String(localized: "アイコン", bundle: .module)
+        case .showsTextCustomEmojis: String(localized: "カスタム絵文字を表示", bundle: .module)
+        case .animatesTextCustomEmojis: String(localized: "カスタム絵文字のアニメーションを再生する", bundle: .module)
         }
     }
 
@@ -274,10 +276,10 @@ extension AppearanceChoice {
         // 選ぶまではサーバーの設定に従うので、今の値は`AppSettings`から読む。
         case .animatesAvatars: .options(\.animatesAvatars, Self.animationChoices, subtitle: Self.serverAnimationSubtitle)
         case .showsReplyLines: .toggle(\.showsReplyLines)
-        case .timeStyle: .options(\.statusTimeStyle, [(.relative, "相対時刻"), (.absolute, "日時")])
+        case .timeStyle: .options(\.statusTimeStyle, [(.relative, String(localized: "相対時刻", bundle: .module)), (.absolute, String(localized: "日時", bundle: .module))])
         case .glyphLanguage:
             .options(\.glyphLanguage, [
-                (.automatic, "自動"), (.japanese, "日本語"), (.simplifiedChinese, "簡体字中国語"), (.traditionalChinese, "繁体字中国語"), (.korean, "韓国語"),
+                (.automatic, String(localized: "自動", bundle: .module)), (.japanese, String(localized: "日本語", bundle: .module)), (.simplifiedChinese, String(localized: "簡体字中国語", bundle: .module)), (.traditionalChinese, String(localized: "繁体字中国語", bundle: .module)), (.korean, String(localized: "韓国語", bundle: .module)),
             ])
         case .emojiStyle: .options(\.emojiStyle, [(.system, "Apple"), (.twemoji, "Twemoji")])
         case .animatesCustomEmojis: .options(\.animatesCustomEmojis, Self.animationChoices, subtitle: Self.serverAnimationSubtitle)
@@ -286,23 +288,23 @@ extension AppearanceChoice {
             .options(\.mediaDisplay, [(nil, Self.followsAccountTitle)] + MediaDisplay.allCases.map { ($0, $0.title) }) { value, settings in
                 value == nil ? settings.serverMediaDisplay.title : nil
             }
-        case .mediaArrangement: .options(\.mediaArrangement, [(.belowBody, "本文の下に大きく"), (.besideBody, "本文の右に小さく")])
+        case .mediaArrangement: .options(\.mediaArrangement, [(.belowBody, String(localized: "本文の下に大きく", bundle: .module)), (.besideBody, String(localized: "本文の右に小さく", bundle: .module))])
         case .embedMediaArrangement:
-            .options(\.embedMediaArrangement, [(.sameAsPost, "投稿と同じ"), (.besideBody, "本文の右に小さく"), (.belowBody, "本文の下に大きく")])
+            .options(\.embedMediaArrangement, [(.sameAsPost, String(localized: "投稿と同じ", bundle: .module)), (.besideBody, String(localized: "本文の右に小さく", bundle: .module)), (.belowBody, String(localized: "本文の下に大きく", bundle: .module))])
         case .tiltsStackedPhotos: .toggle(\.tiltsStackedPhotos)
         case .showsMediaBadges: .toggle(\.showsMediaBadges)
         case .showsLinkCardImage: .toggle(\.showsLinkCardImage)
-        case .linkCardThumbnailSide: .options(\.linkCardThumbnailSide, [(.left, "左"), (.right, "右")])
+        case .linkCardThumbnailSide: .options(\.linkCardThumbnailSide, [(.left, String(localized: "左", bundle: .module)), (.right, String(localized: "右", bundle: .module))])
         case .showsLinkCardSite: .toggle(\.showsLinkCardSite)
         case .showsActionBarCounts: .toggle(\.showsActionBarCounts)
         case .drawsReactionGlowInHDR: .toggle(\.drawsReactionGlowInHDR)
         case .reactionGlowIcons:
-            .options(\.reactionGlowIcons, [(.none, "表示しない"), (.atBottom, "下の端に1つずつ"), (.scattered, "散らす")])
+            .options(\.reactionGlowIcons, [(.none, String(localized: "表示しない", bundle: .module)), (.atBottom, String(localized: "下の端に1つずつ", bundle: .module)), (.scattered, String(localized: "散らす", bundle: .module))])
         case .reactionGlowFillsWidthWhenAlone: .toggle(\.reactionGlowFillsWidthWhenAlone)
-        case .reactionGlowLightFavouriteColor: .options(\.reactionGlowLightFavouriteColor, [(.orange, "橙"), (.yellow, "黄色")])
+        case .reactionGlowLightFavouriteColor: .options(\.reactionGlowLightFavouriteColor, [(.orange, String(localized: "橙", bundle: .module)), (.yellow, String(localized: "黄色", bundle: .module))])
         case .showsReactionGlow: .toggle(\.showsReactionGlow)
         case .showsVisibilitySymbol(let visibility): .toggle(\.[showsVisibilitySymbol: visibility])
-        case .editedMarkStyle: .options(\.editedMarkStyle, [(.text, "文字"), (.symbol, "アイコン")])
+        case .editedMarkStyle: .options(\.editedMarkStyle, [(.text, String(localized: "文字", bundle: .module)), (.symbol, String(localized: "アイコン", bundle: .module))])
         case .editedMarkText: .text(\.editedMarkText)
         case .favouriteSymbol: .symbol(\.favouriteSymbol)
         case .editedMarkSymbol: .symbol(\.editedMarkSymbol)
@@ -311,39 +313,35 @@ extension AppearanceChoice {
         }
     }
 
-    /// アニメーションを再生するか。「アカウント設定に従う」はサーバーのアカウントの設定に従い、親のプリセットがオンやオフを持っていても選べる（docs/preset.md）。
-    /// サーバーのアカウント設定に従う選択肢の名前。
-    static let followsAccountTitle = "アカウント設定に従う"
+    static let followsAccountTitle = String(localized: "アカウント設定に従う", bundle: .module, comment: "アニメーションを再生するか。「アカウント設定に従う」はサーバーのアカウントの設定に従い、親のプリセットがオンやオフを持っていても選べる（docs/preset.md）。サーバーのアカウント設定に従う選択肢の名前。")
 
-    /// 「アカウント設定に従う」に添える、今のアカウントの値。
     @MainActor private static func serverAnimationSubtitle(_ value: Bool?, _ settings: AppSettings) -> String? {
         guard value == nil else { return nil }
-        return settings.serverAutoplaysAnimations ? "オン" : "オフ"
+        return settings.serverAutoplaysAnimations ? String(localized: "オン", bundle: .module, comment: "「アカウント設定に従う」に添える、今のアカウントの値。") : String(localized: "オフ", bundle: .module, comment: "「アカウント設定に従う」に添える、今のアカウントの値。")
     }
 
     @MainActor private static let animationChoices: [(value: Bool?, title: String)] = [
         (nil, followsAccountTitle),
-        (true, "オン"),
-        (false, "オフ"),
+        (true, String(localized: "オン", bundle: .module)),
+        (false, String(localized: "オフ", bundle: .module)),
     ]
 
     @MainActor private static let nameStyles: [(value: StatusNameStyle, title: String)] = [
-        (.nameAndAcct, "名前、ハンドル"),
-        (.nameOnly, "名前"),
-        (.acctOnly, "ハンドル"),
-        (.acctAndName, "ハンドル、名前"),
-        (.none, "表示しない"),
+        (.nameAndAcct, String(localized: "名前、ハンドル", bundle: .module)),
+        (.nameOnly, String(localized: "名前", bundle: .module)),
+        (.acctOnly, String(localized: "ハンドル", bundle: .module)),
+        (.acctAndName, String(localized: "ハンドル、名前", bundle: .module)),
+        (.none, String(localized: "表示しない", bundle: .module)),
     ]
 }
 
 extension AppearanceCatalog {
-    /// 「外観」の「投稿」の、分類を並べる画面の文言。すべての項目を、親のプリセット（`parentName`）の値に従わせる。
     public static func resetAllTitle(parentName: String) -> String {
-        "すべて“\(parentName)”に従う"
+        String(localized: "すべて“\(parentName)”に従う", bundle: .module, comment: "「外観」の「投稿」の、分類を並べる画面の文言。すべての項目を、親のプリセット（`parentName`）の値に従わせる。")
     }
 
     public static func resetAllConfirmation(parentName: String) -> String {
-        "投稿の外観をすべて“\(parentName)”に従わせますか？"
+        String(localized: "投稿の外観をすべて“\(parentName)”に従わせますか？", bundle: .module)
     }
 
     public static func resetTitle(parentName: String) -> String {
@@ -353,6 +351,6 @@ extension AppearanceCatalog {
 
 extension NotificationAppearanceCatalog {
     public static func resetAllConfirmation(parentName: String) -> String {
-        "通知の外観をすべて“\(parentName)”に従わせますか？"
+        String(localized: "通知の外観をすべて“\(parentName)”に従わせますか？", bundle: .module)
     }
 }

@@ -53,12 +53,11 @@ public struct EmojiStorageSources: Sendable {
 }
 
 extension EmojiStorageRow.Kind {
-    /// 行の表示タイトル。「Unicodeの絵文字」はライセンス画面の表記に合わせる（親項目が「絵文字」のため、「絵文字」だけでは区別できないため）。
     public var title: String {
         switch self {
         case .server(let server): server
-        case .unicode: "Unicodeの絵文字"
-        case .otherServers: "ほかのサーバーの絵文字"
+        case .unicode: String(localized: "Unicodeの絵文字", bundle: .module, comment: "行の表示タイトル。「Unicodeの絵文字」はライセンス画面の表記に合わせる（親項目が「絵文字」のため、「絵文字」だけでは区別できないため）。")
+        case .otherServers: String(localized: "ほかのサーバーの絵文字", bundle: .module, comment: "行の表示タイトル。「Unicodeの絵文字」はライセンス画面の表記に合わせる（親項目が「絵文字」のため、「絵文字」だけでは区別できないため）。")
         }
     }
 }

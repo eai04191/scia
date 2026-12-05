@@ -9,7 +9,7 @@ public struct PostCrashReport: Equatable, Sendable {
 
         public var errorDescription: String? {
             switch self {
-            case .unreadableResponse: "サーバーから届いた内容を読めませんでした。"
+            case .unreadableResponse: String(localized: "サーバーから届いた内容を読めませんでした。", bundle: .module)
             }
         }
     }
@@ -47,10 +47,9 @@ public struct PostCrashReport: Equatable, Sendable {
         return pageURL(of: status)
     }
 
-    /// 公開範囲が分かっているときだけ、理由を書く。URLがない公開の投稿や、公開範囲が分からない投稿も要約になるため。
     private static func withheldNotice(of status: [String: Any]) -> String {
         let visibility = status["visibility"] as? String
-        return visibility == "private" || visibility == "direct" ? "公開投稿でないため本文は送信されません。" : "本文は送信されません。"
+        return visibility == "private" || visibility == "direct" ? String(localized: "公開投稿でないため本文は送信されません。", bundle: .module, comment: "公開範囲が分かっているときだけ、理由を書く。URLがない公開の投稿や、公開範囲が分からない投稿も要約になるため。") : String(localized: "本文は送信されません。", bundle: .module, comment: "公開範囲が分かっているときだけ、理由を書く。URLがない公開の投稿や、公開範囲が分からない投稿も要約になるため。")
     }
 
     private static func pageURL(of status: [String: Any]) -> URL? {
@@ -108,15 +107,15 @@ enum PostStructureSummary {
         let combiningRun = longestCombiningRun(in: text)
         // 該当しない項目は出さない。出ていなければ、その項目はない。
         let lines: [String?] = [
-            "本文: \(text.count)文字・改行\(breaks.total)回（連続は最大\(breaks.longestRun)回）",
-            characterKinds(in: text, customEmojiCount: customEmojiCount).map { "文字の種類: \($0)" },
-            combiningRun > 0 ? "文字に重ねる記号: 最大\(combiningRun)個連続" : nil,
-            tagSummary(tokens).map { "書式: \($0)" },
-            spoiler(status).map { "注意書き: \($0)文字" },
-            attachments(status).map { "添付: \($0)" },
-            poll(status).map { "投票: \($0)" },
-            quoteDepth(status).map { "引用: \($0)段" },
-            status["card"] is [String: Any] ? "リンクカードあり" : nil,
+            String(localized: "本文: \(text.count)文字・改行\(breaks.total)回（連続は最大\(breaks.longestRun)回）", bundle: .module),
+            characterKinds(in: text, customEmojiCount: customEmojiCount).map { String(localized: "文字の種類: \($0)", bundle: .module) },
+            combiningRun > 0 ? String(localized: "文字に重ねる記号: 最大\(combiningRun)個連続", bundle: .module) : nil,
+            tagSummary(tokens).map { String(localized: "書式: \($0)", bundle: .module) },
+            spoiler(status).map { String(localized: "注意書き: \($0)文字", bundle: .module) },
+            attachments(status).map { String(localized: "添付: \($0)", bundle: .module) },
+            poll(status).map { String(localized: "投票: \($0)", bundle: .module) },
+            quoteDepth(status).map { String(localized: "引用: \($0)段", bundle: .module) },
+            status["card"] is [String: Any] ? String(localized: "リンクカードあり", bundle: .module) : nil,
         ]
         return lines.compactMap(\.self)
     }
@@ -153,13 +152,13 @@ enum PostStructureSummary {
         var kinds: [String] = []
         let scalars = Array(text.unicodeScalars)
         let names: [(String, (Unicode.Scalar) -> Bool)] = [
-            ("かな", { PostMasking.Script(of: $0) == .kana }),
-            ("漢字", { PostMasking.Script(of: $0) == .han }),
-            ("英数字", { $0.isASCII && $0.properties.isAlphabetic || ("0"..."9").contains($0) }),
-            ("ハングル", { PostMasking.Script(of: $0) == .hangul }),
-            ("アラビア文字", { PostMasking.Script(of: $0) == .arabic }),
-            ("ヘブライ文字", { PostMasking.Script(of: $0) == .hebrew }),
-            ("そのほかの文字", { scalar in
+            (String(localized: "かな", bundle: .module), { PostMasking.Script(of: $0) == .kana }),
+            (String(localized: "漢字", bundle: .module), { PostMasking.Script(of: $0) == .han }),
+            (String(localized: "英数字", bundle: .module), { $0.isASCII && $0.properties.isAlphabetic || ("0"..."9").contains($0) }),
+            (String(localized: "ハングル", bundle: .module), { PostMasking.Script(of: $0) == .hangul }),
+            (String(localized: "アラビア文字", bundle: .module), { PostMasking.Script(of: $0) == .arabic }),
+            (String(localized: "ヘブライ文字", bundle: .module), { PostMasking.Script(of: $0) == .hebrew }),
+            (String(localized: "そのほかの文字", bundle: .module), { scalar in
                 let script = PostMasking.Script(of: scalar)
                 return script == .otherLetter || (script == .digit && !scalar.isASCII)
             }),
@@ -169,20 +168,20 @@ enum PostStructureSummary {
         }
         let emojiCount = text.reduce(0) { $0 + (PostMasking.isEmoji($1) ? 1 : 0) }
         if emojiCount > 0 {
-            kinds.append("絵文字\(emojiCount)個")
+            kinds.append(String(localized: "絵文字\(emojiCount)個", bundle: .module))
         }
         if customEmojiCount > 0 {
-            kinds.append("カスタム絵文字\(customEmojiCount)個")
+            kinds.append(String(localized: "カスタム絵文字\(customEmojiCount)個", bundle: .module))
         }
         let controlCount = scalars.count { scalar in
             let category = scalar.properties.generalCategory
             return (category == .control && !scalar.properties.isWhitespace) || category == .format
         }
         if controlCount > 0 {
-            kinds.append("見えない制御文字\(controlCount)個")
+            kinds.append(String(localized: "見えない制御文字\(controlCount)個", bundle: .module))
         }
         if kinds.isEmpty {
-            return text.allSatisfy(\.isWhitespace) ? nil : "記号のみ"
+            return text.allSatisfy(\.isWhitespace) ? nil : String(localized: "記号のみ", bundle: .module)
         }
         return kinds.joined(separator: TextLists.plainSeparator)
     }
@@ -209,11 +208,14 @@ enum PostStructureSummary {
             counts[name, default: 0] += 1
         }
         guard !counts.isEmpty else { return nil }
-        let known = [("p", "段落"), ("a", "リンク")]
-        var parts = known.compactMap { tag, label in counts[tag].map { "\(label)\($0)個" } }
-        let others = counts.filter { key, _ in !known.contains { $0.0 == key } }.values.reduce(0, +)
+        let known: [(tag: String, text: (Int) -> String)] = [
+            ("p", { String(localized: "段落\($0)個", bundle: .module) }),
+            ("a", { String(localized: "リンク\($0)個", bundle: .module) }),
+        ]
+        var parts = known.compactMap { tag, text in counts[tag].map(text) }
+        let others = counts.filter { key, _ in !known.contains { $0.tag == key } }.values.reduce(0, +)
         if others > 0 {
-            parts.append("そのほか\(others)個")
+            parts.append(String(localized: "そのほか\(others)個", bundle: .module))
         }
         return parts.joined(separator: TextLists.plainSeparator)
     }
@@ -226,31 +228,35 @@ enum PostStructureSummary {
     private static func attachments(_ status: [String: Any]) -> String? {
         let items = status["media_attachments"] as? [[String: Any]] ?? []
         guard !items.isEmpty else { return nil }
-        let names = [("image", "画像"), ("video", "動画"), ("gifv", "GIF"), ("audio", "音声")]
+        let kinds: [(type: String, text: (_ count: Int, _ sizes: String) -> String)] = [
+            ("image", { String(localized: "画像\($0)枚（\($1)）", bundle: .module) }),
+            ("video", { String(localized: "動画\($0)枚（\($1)）", bundle: .module) }),
+            ("gifv", { String(localized: "GIF\($0)枚（\($1)）", bundle: .module) }),
+            ("audio", { String(localized: "音声\($0)枚（\($1)）", bundle: .module) }),
+        ]
         var parts: [String] = []
-        for (type, name) in names {
+        for (type, text) in kinds {
             let matching = items.filter { $0["type"] as? String == type }
             guard !matching.isEmpty else { continue }
-            let sizes = matching.map(size(of:)).joined(separator: TextLists.plainSeparator)
-            parts.append("\(name)\(matching.count)枚（\(sizes)）")
+            parts.append(text(matching.count, matching.map(size(of:)).joined(separator: TextLists.plainSeparator)))
         }
-        let others = items.count { item in !names.contains { $0.0 == item["type"] as? String } }
+        let others = items.count { item in !kinds.contains { $0.type == item["type"] as? String } }
         if others > 0 {
-            parts.append("そのほか\(others)個")
+            parts.append(String(localized: "そのほか\(others)個", bundle: .module))
         }
         let describedCount = items.count { !($0["description"] as? String ?? "").isEmpty }
-        return (parts + (describedCount > 0 ? ["代替テキストあり\(describedCount)個"] : [])).joined(separator: TextLists.plainSeparator)
+        return (parts + (describedCount > 0 ? [String(localized: "代替テキストあり\(describedCount)個", bundle: .module)] : [])).joined(separator: TextLists.plainSeparator)
     }
 
     private static func size(of attachment: [String: Any]) -> String {
         let meta = (attachment["meta"] as? [String: Any])?["original"] as? [String: Any]
-        guard let width = (meta?["width"] as? NSNumber)?.intValue, let height = (meta?["height"] as? NSNumber)?.intValue else { return "大きさ不明" }
+        guard let width = (meta?["width"] as? NSNumber)?.intValue, let height = (meta?["height"] as? NSNumber)?.intValue else { return String(localized: "大きさ不明", bundle: .module) }
         return "\(width)×\(height)"
     }
 
     private static func poll(_ status: [String: Any]) -> String? {
         guard let poll = status["poll"] as? [String: Any] else { return nil }
-        return "選択肢\((poll["options"] as? [Any])?.count ?? 0)個"
+        return String(localized: "選択肢\((poll["options"] as? [Any])?.count ?? 0)個", bundle: .module)
     }
 
     private static func quoteDepth(_ status: [String: Any]) -> Int? {

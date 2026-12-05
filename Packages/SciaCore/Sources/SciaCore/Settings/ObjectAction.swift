@@ -1,3 +1,5 @@
+import Foundation
+
 /// 対象をタップや長押ししたときに行う操作。決まりはdocs/object-actions.mdにある。
 public enum ObjectAction<Item: MenuItemKind>: Hashable, Sendable {
     /// その対象のメニューを開く。
@@ -35,8 +37,7 @@ public enum ObjectAction<Item: MenuItemKind>: Hashable, Sendable {
 }
 
 extension ObjectAction {
-    /// 「アクションバーを開く」の名前。設定の選択と、行えないことを伝えるチップで使う。
-    public static var openActionBarTitle: String { "アクションバーを開く" }
+    public static var openActionBarTitle: String { String(localized: "アクションバーを開く", bundle: .module, comment: "「アクションバーを開く」の名前。設定の選択と、行えないことを伝えるチップで使う。") }
     public static var openActionBarSymbolName: String { "rectangle.bottomhalf.inset.filled" }
 }
 

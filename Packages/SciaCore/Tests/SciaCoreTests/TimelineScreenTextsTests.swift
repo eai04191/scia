@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import SciaCore
+import SciaTesting
 
 /// タイムライン、通知、予約投稿の画面の文言のうち、複数の値を埋めるものと、条件で文が変わるものを確かめる。
 struct TimelineScreenTextsTests {
@@ -19,6 +20,26 @@ struct TimelineScreenTextsTests {
         #expect(header.text == "引用した投稿をBobが編集しました")
         #expect(header.name.map { String(header.text[$0]) } == "Bob")
         #expect(header.otherAccounts == nil)
+    }
+
+    /// 未知の種類の通知は、サーバーから来た種類の名前を文に入れる。名前に、文で値を入れる位置を表す文字と同じものが入っていても、取り違えずにそのまま出す。
+    @Test(arguments: ["future_\u{FFF9}3\u{FFFB}", "future_\u{FFF9}0\u{FFFB}", "future_\u{FFFC}", "future_\u{E000}\u{E001}", "future_\u{E000}\u{E000}\u{E000}"])
+    func notificationHeaderKeepsUnknownKindAsData(_ rawValue: String) throws {
+        let kind = try JSONDecoder().decode(MastodonNotification.Kind.self, from: JSONEncoder().encode(rawValue))
+        let appearance = NotificationAppearance(kind)
+        let header = PostTexts.notificationHeader(appearance, name: "Alice", otherAccountCount: nil, reactionEmoji: nil)
+
+        #expect(header.text == "Aliceからの通知（\(rawValue)）")
+        #expect(header.name.map { String(header.text[$0]) } == "Alice")
+        #expect(appearance.phrase.before + "Alice" + appearance.phrase.after == header.text)
+    }
+
+    /// 文に入れたほかの値が、値を入れる位置のすぐ前後にあっても、範囲は入れた値だけを指す。
+    @Test func fillKeepsDataNextToSlots() {
+        let (text, ranges) = TextLists.fill(["A", "B"]) { "x\u{E000}\($0[0])\u{E000}\u{E001}\($0[1])\u{E000}" }
+
+        #expect(text == "x\u{E000}A\u{E000}\u{E001}B\u{E000}")
+        #expect(ranges.map { $0.map { String(text[$0]) } } == ["A", "B"])
     }
 
     @Test func notificationHeaderWithoutNameHasNoRanges() {
@@ -74,8 +95,8 @@ struct TimelineScreenTextsTests {
     }
 
     @Test func unreadableDetailTellsWhatTapDoes() {
-        #expect(TimelineScreenTexts.unreadableDetail(isCrashQuarantined: true, opensInBrowser: true) == "表示中にSciaが終了したため隠しています。タップすると詳細を表示します。")
-        #expect(TimelineScreenTexts.unreadableDetail(isCrashQuarantined: false, opensInBrowser: true) == "サーバーから届いた内容を読めませんでした。タップするとブラウザで開きます。")
+        #expect(TimelineScreenTexts.unreadableDetail(isCrashQuarantined: true, opensInBrowser: true) == deviceWording("表示中にSciaが終了したため隠しています。タップすると詳細を表示します。"))
+        #expect(TimelineScreenTexts.unreadableDetail(isCrashQuarantined: false, opensInBrowser: true) == deviceWording("サーバーから届いた内容を読めませんでした。タップするとブラウザで開きます。"))
         #expect(TimelineScreenTexts.unreadableDetail(isCrashQuarantined: false, opensInBrowser: false) == "サーバーから届いた内容を読めませんでした。")
     }
 

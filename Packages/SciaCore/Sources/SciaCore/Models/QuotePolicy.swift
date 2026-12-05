@@ -1,3 +1,5 @@
+import Foundation
+
 /// 自分の投稿を誰が引用できるか。Mastodonが受け付ける3つ。決まりは`docs/quote.md`の「引用できる人を決める」。
 /// https://docs.joinmastodon.org/methods/statuses/#create
 public enum QuotePolicy: String, Sendable, Hashable, CaseIterable {
@@ -7,9 +9,9 @@ public enum QuotePolicy: String, Sendable, Hashable, CaseIterable {
 
     public var title: String {
         switch self {
-        case .public: "誰でも"
-        case .followers: "フォロワーのみ"
-        case .nobody: "自分のみ"
+        case .public: String(localized: "誰でも", bundle: .module)
+        case .followers: String(localized: "フォロワーのみ", bundle: .module)
+        case .nobody: String(localized: "自分のみ", bundle: .module)
         }
     }
 
@@ -39,12 +41,11 @@ public enum QuotePolicy: String, Sendable, Hashable, CaseIterable {
         }
     }
 
-    /// 選べない理由。選べる公開範囲ではnil。
     public static func fixedReason(for visibility: Status.Visibility) -> String? {
         switch visibility {
-        case .private: "フォロワーのみの投稿は、ほかの人が引用できません"
-        case .direct: "メンションした相手のみの投稿は、ほかの人が引用できません"
-        case .custom where isFixed(by: visibility): "この公開範囲の投稿は、ほかの人が引用できません"
+        case .private: String(localized: "フォロワーのみの投稿は、ほかの人が引用できません", bundle: .module, comment: "選べない理由。選べる公開範囲ではnil。")
+        case .direct: String(localized: "メンションした相手のみの投稿は、ほかの人が引用できません", bundle: .module, comment: "選べない理由。選べる公開範囲ではnil。")
+        case .custom where isFixed(by: visibility): String(localized: "この公開範囲の投稿は、ほかの人が引用できません", bundle: .module, comment: "選べない理由。選べる公開範囲ではnil。")
         case .public, .unlisted, .custom, .unknown: nil
         }
     }

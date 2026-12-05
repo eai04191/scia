@@ -53,7 +53,7 @@ public enum PostSwipeItem: Hashable, Sendable, MenuItemKind, MenuItemPresentable
     public var title: String {
         switch self {
         case .status(let item): item.title
-        case .menu: "メニューを開く"
+        case .menu: String(localized: "メニューを開く", bundle: .module)
         case .actionBar: ObjectAction<StatusMenuItem>.openActionBarTitle
         }
     }
@@ -80,8 +80,8 @@ public enum PostSwipeItem: Hashable, Sendable, MenuItemKind, MenuItemPresentable
         }
     }
 
-    public static var mainSectionTitle: String { "ボタン" }
-    public static var mainSectionNote: String? { "オンにした項目を、上から順に画面の端から並べます。" }
+    public static var mainSectionTitle: String { String(localized: "ボタン", bundle: .module) }
+    public static var mainSectionNote: String? { String(localized: "オンにした項目を、上から順に画面の端から並べます。", bundle: .module) }
     /// スワイプの並びには、区切り線と「その他」の境目を置かない。
     public static var supportsSeparators: Bool { false }
     public static var supportsRowSeparators: Bool { false }

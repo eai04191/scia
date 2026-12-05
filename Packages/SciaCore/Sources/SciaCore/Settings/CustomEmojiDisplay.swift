@@ -15,11 +15,11 @@ public enum CustomEmojiDisplay: String, CaseIterable, Codable, Sendable {
 
     public var title: String {
         switch self {
-        case .plays: "表示する"
-        case .playsSlowly: "遅く再生"
-        case .still: "アニメーションしない"
-        case .shortcode: "ショートコードで表示"
-        case .hidden: "表示しない"
+        case .plays: String(localized: "表示する", bundle: .module)
+        case .playsSlowly: String(localized: "遅く再生", bundle: .module)
+        case .still: String(localized: "アニメーションしない", bundle: .module)
+        case .shortcode: String(localized: "ショートコードで表示", bundle: .module)
+        case .hidden: String(localized: "表示しない", bundle: .module)
         }
     }
 

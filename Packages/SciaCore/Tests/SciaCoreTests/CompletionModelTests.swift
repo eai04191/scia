@@ -430,7 +430,7 @@ struct CompletionModelTests {
     /// 止められている間は、補完では自動で再読み込みしないので、選択すれば読み込めると伝える。
     @Test func pausedMessageSaysTapToRetry() {
         let message = CompletionModel.failure(for: AutomaticRequestsPaused(until: Date(timeIntervalSince1970: 1_800_000_000))).text
-        #expect(message.contains("タップして再読み込みできます"))
+        #expect(message.contains(deviceWording("タップして再読み込みできます")))
         #expect(!message.contains("自動で"))
     }
 

@@ -190,7 +190,7 @@ private struct FilterEditorView: View {
                     }
                     // 送り始めた保存は止められないので、送り終えるまで閉じさせない。
                     .disabled(model.isSaving)
-                    .confirmationDialog("", isPresented: $confirmingDiscard) {
+                    .confirmationDialog(Text(verbatim: ""), isPresented: $confirmingDiscard) {
                         Button(SettingsTexts.Filters.discardChanges, role: .destructive) { dismiss() }
                     }
                 }

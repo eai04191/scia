@@ -31,16 +31,15 @@ public struct EmojiPaletteSection: Equatable, Sendable, Identifiable {
         /// カスタム絵文字のリストを読み込んでいる間や、読み込めなかったときに、カスタム絵文字のグループの場所に置く状態のセクション。絵文字は持たない。
         case customEmojiStatus
 
-        /// グループの見出し。
         public var title: String {
             switch self {
-            case .recent: "最近使った絵文字"
+            case .recent: String(localized: "最近使った絵文字", bundle: .module, comment: "グループの見出し。")
             case .personal(_, let name): name
-            case .uncategorized: "カスタム"
+            case .uncategorized: String(localized: "カスタム", bundle: .module, comment: "グループの見出し。")
             case .category(let name): name
             case .standard(let name): name
-            case .searchResults: "検索結果"
-            case .customEmojiStatus: "カスタム"
+            case .searchResults: String(localized: "検索結果", bundle: .module, comment: "グループの見出し。")
+            case .customEmojiStatus: String(localized: "カスタム", bundle: .module, comment: "グループの見出し。")
             }
         }
     }

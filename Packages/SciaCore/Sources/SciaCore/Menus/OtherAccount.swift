@@ -444,7 +444,7 @@ extension OtherAccount {
         guard !accounts.isEmpty else { return nil }
         if accounts.count == 1, let account = accounts.first {
             let credential = account.credential
-            return .submenu("@\(credential.username)で", subtitle: credential.server, icon: .avatar(.otherAccount(account), fallbackSymbol: symbolName), children(account))
+            return .submenu(String(localized: "@\(credential.username)で", bundle: .module), subtitle: credential.server, icon: .avatar(.otherAccount(account), fallbackSymbol: symbolName), children(account))
         }
         return .submenu(title, icon: .symbol(symbolName), accounts.map { account in
             let credential = account.credential
@@ -456,7 +456,7 @@ extension OtherAccount {
     /// メニューの行には理由の文字しか置けないので、ログアウトされていれば、ログインし直す項目を続けて置く。失敗の理由を出す部品と同じく、どこで失敗してもその場でログインし直せるようにするため。
     static func lookupFailureNodes<Command>(title: String, error: any Error, logIn: (RequestAccount) -> Command) -> [MenuNode<Command>] {
         let reason = ErrorPresentation(error)
-        let logInNode = reason.loggedOutAccount.map { [MenuNode<Command>.action("ログインし直す", icon: .symbol("person.crop.circle.badge.exclamationmark"), logIn($0))] } ?? []
+        let logInNode = reason.loggedOutAccount.map { [MenuNode<Command>.action(String(localized: "ログインし直す", bundle: .module), icon: .symbol("person.crop.circle.badge.exclamationmark"), logIn($0))] } ?? []
         return [.action(title, subtitle: reason.text, nil)] + logInNode
     }
 }

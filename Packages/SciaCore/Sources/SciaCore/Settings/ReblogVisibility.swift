@@ -1,3 +1,5 @@
+import Foundation
+
 /// ブーストの公開範囲。設定で選ぶ既定と、メニューで選んでブーストするときに使う。
 /// `rawValue`は設定に保存するため、一度使った値は変えない。
 public enum ReblogVisibility: String, CaseIterable, Sendable {
@@ -21,10 +23,9 @@ public enum ReblogVisibility: String, CaseIterable, Sendable {
 }
 
 extension ReblogVisibility {
-    /// 設定の選択肢の名前。公開範囲を選ぶものは、投稿欄の公開範囲（`VisibilityOption`）と同じ名前にする。
     public var title: String {
         switch self {
-        case .accountDefault: "アカウントのデフォルト"
+        case .accountDefault: String(localized: "アカウントのデフォルト", bundle: .module, comment: "設定の選択肢の名前。公開範囲を選ぶものは、投稿欄の公開範囲（`VisibilityOption`）と同じ名前にする。")
         case .public: VisibilityOption(.public).title
         case .unlisted: VisibilityOption(.unlisted).title
         case .private: VisibilityOption(.private).title

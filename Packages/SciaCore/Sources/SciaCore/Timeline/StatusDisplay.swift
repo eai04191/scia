@@ -147,10 +147,10 @@ public enum StatusTimestamp {
     private static func relativeText(for date: Date, now: Date, format: DateFormat) -> String {
         let seconds = max(Int(now.timeIntervalSince(date)), 0)
         switch seconds {
-        case ..<60: return "\(seconds)秒"
-        case ..<3_600: return "\(seconds / 60)分"
-        case ..<86_400: return "\(seconds / 3_600)時間"
-        case ..<(86_400 * relativeDays): return "\(seconds / 86_400)日"
+        case ..<60: return String(localized: "\(seconds)秒", bundle: .module)
+        case ..<3_600: return String(localized: "\(seconds / 60)分", bundle: .module)
+        case ..<86_400: return String(localized: "\(seconds / 3_600)時間", bundle: .module)
+        case ..<(86_400 * relativeDays): return String(localized: "\(seconds / 86_400)日", bundle: .module)
         default: return format.date(date)
         }
     }

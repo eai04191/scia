@@ -44,8 +44,8 @@ public struct ReactionMenuTree {
             switch item {
             case .toggle:
                 return reaction.me
-                    ? [.action("リアクションを外す", icon: .symbol("face.dashed"), .toggle(turningOn: false))]
-                    : [.action("リアクションする", icon: .symbol(item.symbolName), .toggle(turningOn: true))]
+                    ? [.action(String(localized: "リアクションを外す", bundle: .module), icon: .symbol("face.dashed"), .toggle(turningOn: false))]
+                    : [.action(String(localized: "リアクションする", bundle: .module), icon: .symbol(item.symbolName), .toggle(turningOn: true))]
             case .reactedBy:
                 guard listsReactedAccounts else { return [] }
                 return [.action(item.title, icon: .symbol(item.symbolName), .openReactedBy)]

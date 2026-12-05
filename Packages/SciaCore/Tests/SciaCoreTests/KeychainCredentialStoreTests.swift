@@ -62,5 +62,10 @@ struct KeychainCredentialStoreTests {
         try store.delete(id: legacy.id)
         #expect(try store.loadAll().isEmpty)
     }
+
+    /// エラーの文言のOSStatusは、5桁の負の数でも桁区切りを付けずに出す。
+    @Test func errorDescriptionWritesStatusWithoutGrouping() {
+        #expect(KeychainCredentialStore.KeychainError.unexpectedStatus(-25300).errorDescription == "Keychainの操作に失敗しました（-25300）")
+    }
 }
 #endif

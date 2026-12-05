@@ -3,174 +3,128 @@ public import Foundation
 /// 設定画面と、アカウント画面から開く画面（投稿のデフォルト、フィルター、通知のフィルタリング）に表示する文言。どのUIでも同じ文言を使うため、描画側には直接書かない。
 /// 画面のタイトルと行の名前は`SettingsPage`と`SettingsItem`に、外観の項目名は`AppearanceCatalog`と`AppearanceChoice`にある。
 public enum SettingsTexts {
-    /// シートを閉じるボタン。
-    public static let done = "完了"
-    public static let cancel = "キャンセル"
-    /// スワイプで表示する削除ボタンと、削除確認アラートのボタン。
-    public static let delete = "削除"
-    /// サーバーから読み込めなかったときの、空の画面の見出し。
-    public static let loadFailed = "読み込めませんでした"
-    /// サーバーから読み込めなかったときの、空の画面のボタン。
-    public static let reload = "再読み込み"
-    /// リストを作るボタン。タブの並びの画面とアカウントの画面のリストで使う。
-    public static let createList = "リストを作成"
-    /// 保存した設定が読み込めず、変更を保存しない状態（`AppSettings.isSavingDisabled`）のときに設定トップに表示する。
-    public static let savingDisabled = "設定を読み込めなかったため、変更は保存されません。"
-    /// 新しいバージョンで追加された項目を、このバージョンの編集画面に表示するときの名前（docs/settings-storage.md）。
-    public static let unavailableItem = "このバージョンでは使えない項目"
-    /// 新しいバージョンで追加された選択肢が選ばれている設定を、このバージョンで表示するときの名前。
-    public static let unavailableValue = "このバージョンでは使えない値"
+    public static let done = String(localized: "完了", bundle: .module, comment: "シートを閉じるボタン。")
+    public static let cancel = String(localized: "キャンセル", bundle: .module)
+    public static let delete = String(localized: "削除", bundle: .module, comment: "スワイプで表示する削除ボタンと、削除確認アラートのボタン。")
+    public static let loadFailed = String(localized: "読み込めませんでした", bundle: .module, comment: "サーバーから読み込めなかったときの、空の画面の見出し。")
+    public static let reload = String(localized: "再読み込み", bundle: .module, comment: "サーバーから読み込めなかったときの、空の画面のボタン。")
+    public static let createList = String(localized: "リストを作成", bundle: .module, comment: "リストを作るボタン。タブの並びの画面とアカウントの画面のリストで使う。")
+    public static let savingDisabled = String(localized: "設定を読み込めなかったため、変更は保存されません。", bundle: .module, comment: "保存した設定が読み込めず、変更を保存しない状態（`AppSettings.isSavingDisabled`）のときに設定トップに表示する。")
+    public static let unavailableItem = String(localized: "このバージョンでは使えない項目", bundle: .module, comment: "新しいバージョンで追加された項目を、このバージョンの編集画面に表示するときの名前（docs/settings-storage.md）。")
+    public static let unavailableValue = String(localized: "このバージョンでは使えない値", bundle: .module, comment: "新しいバージョンで追加された選択肢が選ばれている設定を、このバージョンで表示するときの名前。")
 
-    /// 件数の値。
     public static func count(_ count: Int) -> String {
-        "\(count)件"
+        String(localized: "\(count)件", bundle: .module, comment: "件数の値。")
     }
 
-    /// メディアのキャッシュの件数。ほかの件数と違い、桁区切りを付ける。
-    /// iOSでは、この件数だけSwiftUIの`Text`に数を埋めて出していて、`Text`が桁区切りを付けていたため。
     public static func cachedCount(_ count: Int) -> String {
-        "\(count.formatted())件"
+        String(localized: "\(count.formatted())件", bundle: .module, comment: "メディアのキャッシュの件数。ほかの件数と違い、桁区切りを付ける。iOSでは、この件数だけSwiftUIの`Text`に数を埋めて出していて、`Text`が桁区切りを付けていたため。")
     }
 
     /// 情報の画面。
     public enum About {
-        /// ビルドの行を続けてタップしてデバッグメニューを切り替えたときのアラート。
         public static func developerModeChanged(isEnabled: Bool) -> String {
-            isEnabled ? "デバッグメニューをオンにしました" : "デバッグメニューをオフにしました"
+            isEnabled ? String(localized: "デバッグメニューをオンにしました", bundle: .module, comment: "ビルドの行を続けてタップしてデバッグメニューを切り替えたときのアラート。") : String(localized: "デバッグメニューをオフにしました", bundle: .module, comment: "ビルドの行を続けてタップしてデバッグメニューを切り替えたときのアラート。")
         }
 
-        /// ビルドの情報の行の、値をコピーする操作。
-        public static let copy = "コピー"
-        /// ビルドの情報の行の、すべての行をまとめてコピーする操作。
-        public static let copyAll = "すべてコピー"
+        public static let copy = String(localized: "コピー", bundle: .module, comment: "ビルドの情報の行の、値をコピーする操作。")
+        public static let copyAll = String(localized: "すべてコピー", bundle: .module, comment: "ビルドの情報の行の、すべての行をまとめてコピーする操作。")
     }
 
     /// 謝辞の画面。
     public enum Acknowledgments {
-        public static let website = "ウェブサイト"
-        public static let account = "アカウント"
+        public static let website = String(localized: "ウェブサイト", bundle: .module)
+        public static let account = String(localized: "アカウント", bundle: .module)
     }
 
     /// ライセンスの画面。
     public enum Licenses {
-        public static let source = "配布元"
+        public static let source = String(localized: "配布元", bundle: .module)
 
-        /// ライセンスの全文を開くリンク。
         public static func licenseLink(name: String) -> String {
-            "ライセンス（\(name)）"
+            String(localized: "ライセンス（\(name)）", bundle: .module, comment: "ライセンスの全文を開くリンク。")
         }
     }
 
     /// アプリのアイコンの画面。
     public enum AppIcon {
-        /// 選択肢を並べるピッカーの名前。ラベルは隠すので、読み上げで使う。
-        public static let picker = "アイコン"
-        public static let failureLead = "アイコンを変更できませんでした。"
-        /// デフォルトアイコンの名前。
-        public static let standard = "青地に白"
-        /// 白背景のアイコンの名前。
-        public static let light = "白地に青"
+        public static let picker = String(localized: "アイコン", bundle: .module, comment: "選択肢を並べるピッカーの名前。ラベルは隠すので、読み上げで使う。")
+        public static let failureLead = String(localized: "アイコンを変更できませんでした。", bundle: .module)
+        public static let standard = String(localized: "青地に白", bundle: .module, comment: "デフォルトアイコンの名前。")
+        public static let light = String(localized: "白地に青", bundle: .module, comment: "白背景のアイコンの名前。")
     }
 
     /// 表示の画面。
     public enum Display {
-        /// iOS 26.0で、選んだアクセントカラーが選択中のタブを見分けにくくするときに、アクセントカラーのセクションの下に出す説明。
-        public static let accentColorObscuresSelectedTab = "iOS 26.0ではこのカラーを使用すると選択中のタブがほかのタブと区別しにくくなります。iOS 26.1以降での使用を推奨します。"
-        /// ステータスバーの通知を出せない機種で、切り替えの下に出す説明。
-        public static let statusBarTickerUnavailable = "このiPhoneでは使えません。"
+        public static let accentColorObscuresSelectedTab = String(localized: "iOS 26.0ではこのカラーを使用すると選択中のタブがほかのタブと区別しにくくなります。iOS 26.1以降での使用を推奨します。", bundle: .module, comment: "iOS 26.0で、選んだアクセントカラーが選択中のタブを見分けにくくするときに、アクセントカラーのセクションの下に出す説明。")
+        public static let statusBarTickerUnavailable = String(localized: "このiPhoneでは使えません。", bundle: .module, comment: "ステータスバーの通知を出せない機種で、切り替えの下に出す説明。")
     }
 
     /// プリセットの画面（docs/preset.md）。
     public enum Presets {
-        public static let userHeader = "マイプリセット"
-        /// プリセット導入前のバージョンの設定を移行したプリセットの名前。
-        public static let migratedName = "移行した設定"
-        /// アカウントに割り当てない選択肢と、割り当てていないアカウントの行の値。
-        public static let followsApp = "アプリに従う"
-        /// プリセットの画面の、アプリのプリセットを選ぶ行。
-        public static let app = "アプリ"
-        public static let edit = "編集"
-        public static let duplicate = "複製"
-        public static let createChild = "このプリセットをもとに作成"
-        public static let delete = "削除"
-        public static let name = "名前"
-        public static let parent = "もとのプリセット"
-        public static let nameTaken = "この名前のプリセットはすでにあります。"
-        /// 複製時に名前を入力するアラートのタイトル。
-        public static let duplicateTitle = "プリセットを複製"
-        /// もとにして作成するときに名前を入力するアラートのタイトル。
-        public static let createTitle = "新規プリセット"
-        /// 名前を入力するアラートの作成ボタン。
-        public static let create = "作成"
+        public static let userHeader = String(localized: "マイプリセット", bundle: .module)
+        public static let migratedName = String(localized: "移行した設定", bundle: .module, comment: "プリセット導入前のバージョンの設定を移行したプリセットの名前。")
+        public static let followsApp = String(localized: "アプリに従う", bundle: .module, comment: "アカウントに割り当てない選択肢と、割り当てていないアカウントの行の値。")
+        public static let app = String(localized: "アプリ", bundle: .module, comment: "プリセットの画面の、アプリのプリセットを選ぶ行。")
+        public static let edit = String(localized: "編集", bundle: .module)
+        public static let duplicate = String(localized: "複製", bundle: .module)
+        public static let createChild = String(localized: "このプリセットをもとに作成", bundle: .module)
+        public static let delete = String(localized: "削除", bundle: .module)
+        public static let name = String(localized: "名前", bundle: .module)
+        public static let parent = String(localized: "もとのプリセット", bundle: .module)
+        public static let nameTaken = String(localized: "この名前のプリセットはすでにあります。", bundle: .module)
+        public static let duplicateTitle = String(localized: "プリセットを複製", bundle: .module, comment: "複製時に名前を入力するアラートのタイトル。")
+        public static let createTitle = String(localized: "新規プリセット", bundle: .module, comment: "もとにして作成するときに名前を入力するアラートのタイトル。")
+        public static let create = String(localized: "作成", bundle: .module, comment: "名前を入力するアラートの作成ボタン。")
         /// 作成に失敗したときのアラートを閉じるボタン。
         public static let ok = "OK"
-        /// 削除確認アラートのタイトル。
         public static func deleteConfirmTitle(name: String) -> String {
-            "“\(name)”を削除しますか？"
+            String(localized: "“\(name)”を削除しますか？", bundle: .module, comment: "削除確認アラートのタイトル。")
         }
-        /// 削除確認アラートの本文。使用中のアプリやアカウントがあれば`parent`に切り替わることを、なければ取り消せないことを示す。
         public static func deleteConfirmMessage(parent: String?) -> String {
-            guard let parent else { return "この操作は取り消せません。" }
-            return "このプリセットを使っているアプリとアカウントは、“\(parent)”に切り替わります。"
+            guard let parent else { return String(localized: "この操作は取り消せません。", bundle: .module, comment: "削除確認アラートの本文。使用中のアプリやアカウントがあれば`parent`に切り替わることを、なければ取り消せないことを示す。") }
+            return String(localized: "このプリセットを使っているアプリとアカウントは、“\(parent)”に切り替わります。", bundle: .module, comment: "削除確認アラートの本文。使用中のアプリやアカウントがあれば`parent`に切り替わることを、なければ取り消せないことを示す。")
         }
-        /// プリセットの画面の、アカウントごとの行のセクションの見出し。
-        public static let accountsHeader = "アカウントごと"
-        /// アカウントの選択画面で割り当てない場合の選択肢。選んだときにどの外観になるか分かるよう、アプリのプリセット名を添える。
+        public static let accountsHeader = String(localized: "アカウントごと", bundle: .module, comment: "プリセットの画面の、アカウントごとの行のセクションの見出し。")
         public static func sameAsApp(name: String) -> String {
-            "アプリと同じ（\(name)）"
+            String(localized: "アプリと同じ（\(name)）", bundle: .module, comment: "アカウントの選択画面で割り当てない場合の選択肢。選んだときにどの外観になるか分かるよう、アプリのプリセット名を添える。")
         }
-        /// 組み込みのプリセットのセクションの見出し。
-        public static let builtInHeader = "デフォルトプリセット"
-        /// プリセットの作成・編集画面を開く行と、その画面のタイトル。
-        public static let manage = "プリセットを管理"
-        /// 値を変更する画面のサブタイトル。どのプリセットを編集中かを表示する。
+        public static let builtInHeader = String(localized: "デフォルトプリセット", bundle: .module, comment: "組み込みのプリセットのセクションの見出し。")
+        public static let manage = String(localized: "プリセットを管理", bundle: .module, comment: "プリセットの作成・編集画面を開く行と、その画面のタイトル。")
         public static func editing(name: String) -> String {
-            "“\(name)”を編集中"
+            String(localized: "“\(name)”を編集中", bundle: .module, comment: "値を変更する画面のサブタイトル。どのプリセットを編集中かを表示する。")
         }
-        /// 組み込みプリセットの画面で、複製して編集するための行。
-        public static let duplicateToEdit = "複製して変更"
-        /// プリセットの画面の、プリセットを削除する行。
-        public static let deletePreset = "プリセットを削除"
-        /// 「表示」「操作」「作成」の中の、プリセットに含めない設定の情報ボタンを選択して出す説明。
-        public static let notInPreset = "プリセットに含まれず、どのプリセットでも共通です。"
-        /// プリセットに含めない設定の情報ボタンの読み上げ。
-        public static let notInPresetInfo = "プリセットに含まれない設定"
-        /// 組み込みのプリセットに添えるロックのアイコンの読み上げ。
-        public static let builtIn = "組み込み"
-        /// 「標準」の画面の説明。
-        public static let standardFooter = "アプリのデフォルトの値をそのまま使います。"
-        /// 新規作成のボタンの読み上げ。
-        public static let add = "追加"
+        public static let duplicateToEdit = String(localized: "複製して変更", bundle: .module, comment: "組み込みプリセットの画面で、複製して編集するための行。")
+        public static let deletePreset = String(localized: "プリセットを削除", bundle: .module, comment: "プリセットの画面の、プリセットを削除する行。")
+        public static let notInPreset = String(localized: "プリセットに含まれず、どのプリセットでも共通です。", bundle: .module, comment: "「表示」「操作」「作成」の中の、プリセットに含めない設定の情報ボタンを選択して出す説明。")
+        public static let notInPresetInfo = String(localized: "プリセットに含まれない設定", bundle: .module, comment: "プリセットに含めない設定の情報ボタンの読み上げ。")
+        public static let builtIn = String(localized: "組み込み", bundle: .module, comment: "組み込みのプリセットに添えるロックのアイコンの読み上げ。")
+        public static let standardFooter = String(localized: "アプリのデフォルトの値をそのまま使います。", bundle: .module, comment: "「標準」の画面の説明。")
+        public static let add = String(localized: "追加", bundle: .module, comment: "新規作成のボタンの読み上げ。")
 
         /// 組み込みのプリセットを使っているときに値を変え、それを親にしたプリセットを作って切り替えた。
         public static func createdNotice(name: String) -> Notice {
-            Notice(id: "settings.presetCreated", kind: .success, title: "“\(name)”を作成して切り替えました")
+            Notice(id: "settings.presetCreated", kind: .success, title: String(localized: "“\(name)”を作成して切り替えました", bundle: .module))
         }
 
-        /// プリセットを選ぶ画面の右上のメニューの読み上げ。
-        public static let moreMenu = "その他"
-        /// 2つのプリセットを比較する画面を開く項目と、その画面のタイトル。
-        public static let compare = "プリセットを比較"
-        public static let compareBase = "比較元"
-        public static let compareTarget = "比較先"
-        /// 比較した2つのプリセットで、参照する値が異なる項目がないときの表示。
-        public static let noDifferences = "違いはありません"
-        /// 並びが異なる項目の行の値。選択すると並び順を比較する画面を開く。
-        public static let layoutDiffers = "並びが異なります"
-        public static let postLayoutDiffers = "レイアウトが異なります"
-        /// 並びの画面で、非表示にした項目に添える文字。
-        public static let hidden = "非表示"
-        public static let on = "オン"
-        public static let off = "オフ"
+        public static let moreMenu = String(localized: "その他", bundle: .module, comment: "プリセットを選ぶ画面の右上のメニューの読み上げ。")
+        public static let compare = String(localized: "プリセットを比較", bundle: .module, comment: "2つのプリセットを比較する画面を開く項目と、その画面のタイトル。")
+        public static let compareBase = String(localized: "比較元", bundle: .module)
+        public static let compareTarget = String(localized: "比較先", bundle: .module)
+        public static let noDifferences = String(localized: "違いはありません", bundle: .module, comment: "比較した2つのプリセットで、参照する値が異なる項目がないときの表示。")
+        public static let layoutDiffers = String(localized: "並びが異なります", bundle: .module, comment: "並びが異なる項目の行の値。選択すると並び順を比較する画面を開く。")
+        public static let postLayoutDiffers = String(localized: "レイアウトが異なります", bundle: .module)
+        public static let hidden = String(localized: "非表示", bundle: .module, comment: "並びの画面で、非表示にした項目に添える文字。")
+        public static let on = String(localized: "オン", bundle: .module)
+        public static let off = String(localized: "オフ", bundle: .module)
 
         /// 長さの値。`number`は`AppearanceValue.numberText`で書いた数。
         public static func points(_ number: String) -> String {
             "\(number) pt"
         }
 
-        /// 行数の値。
         public static func lines(_ number: String) -> String {
-            "\(number)行"
+            String(localized: "\(number)行", bundle: .module, comment: "行数の値。")
         }
 
         /// %で表示する割合の値。
@@ -180,102 +134,84 @@ public enum SettingsTexts {
 
         /// 比較した項目のセクション見出しの読み上げ。設定画面の階層をつなぐ。画面上では名前をシェブロンでつないで描画する。
         public static func pathAccessibilityLabel(_ titles: [String]) -> String {
-            titles.joined(separator: "、")
+            titles.joinedAsTextList
         }
 
-        /// 全画面で開くアプリ内Safariの高さの値。シートを下げたときの高さを添える。
         public static func fullScreenInAppBrowser(height: String) -> String {
-            "全画面・\(height)"
+            String(localized: "全画面・\(height)", bundle: .module, comment: "全画面で開くアプリ内Safariの高さの値。シートを下げたときの高さを添える。")
         }
 
-        /// 比較した項目の行の読み上げ文言。
         public static func comparedValues(base: String, compared: String) -> String {
-            "比較元は\(base)、比較先は\(compared)"
+            String(localized: "比較元は\(base)、比較先は\(compared)", bundle: .module, comment: "比較した項目の行の読み上げ文言。")
         }
     }
 
     /// タブの並びの画面。
     public enum Tabs {
-        public static let showsCustomize = "メニューに“カスタマイズ”を表示"
-        public static let showsCustomizeFooter = "切り替えタブのメニューに、この画面を開く“カスタマイズ”を表示します。"
+        public static let showsCustomize = String(localized: "メニューに“カスタマイズ”を表示", bundle: .module)
+        public static let showsCustomizeFooter = String(localized: "切り替えタブのメニューに、この画面を開く“カスタマイズ”を表示します。", bundle: .module)
     }
 
     /// メニューやタブの並びを並べ替える画面。
     public enum MenuLayout {
-        public static let addSeparator = "区切り線を追加"
-        public static let addRowSeparator = "横並びを追加"
-        public static let reset = "デフォルトの並びに戻す"
-        /// セクションに項目がないときの行。
-        public static let empty = "なし"
-        /// 横並びに入る項目の読み上げのヒント。
-        public static let rowGroupHint = "メニューで横に並びます。"
-        /// 区切り線の行に出す名前。読み上げにも使う。
-        public static let separator = "区切り線"
-        /// 横並びの区切り線の行の読み上げ。
-        public static let rowSeparatorAccessibilityLabel = "横並びの区切り線"
-        public static let moveUp = "上へ移動"
-        public static let moveDown = "下へ移動"
-        public static let moveToTop = "一番上へ移動"
-        public static let moveToBottom = "一番下へ移動"
+        public static let addSeparator = String(localized: "区切り線を追加", bundle: .module)
+        public static let addRowSeparator = String(localized: "横並びを追加", bundle: .module)
+        public static let reset = String(localized: "デフォルトの並びに戻す", bundle: .module)
+        public static let empty = String(localized: "なし", bundle: .module, comment: "セクションに項目がないときの行。")
+        public static let rowGroupHint = String(localized: "メニューで横に並びます。", bundle: .module, comment: "横並びに入る項目の読み上げのヒント。")
+        public static let separator = String(localized: "区切り線", bundle: .module, comment: "区切り線の行に出す名前。読み上げにも使う。")
+        public static let rowSeparatorAccessibilityLabel = String(localized: "横並びの区切り線", bundle: .module, comment: "横並びの区切り線の行の読み上げ。")
+        public static let moveUp = String(localized: "上へ移動", bundle: .module)
+        public static let moveDown = String(localized: "下へ移動", bundle: .module)
+        public static let moveToTop = String(localized: "一番上へ移動", bundle: .module)
+        public static let moveToBottom = String(localized: "一番下へ移動", bundle: .module)
     }
 
     /// ストレージの画面。
     public enum Storage {
-        public static let removeFailureLead = "消去できませんでした。"
-        /// アプリの大きさの行の下に出す説明。
-        public static let appSizeFooter = "このiPhoneに入っているアプリのファイルを合計した大きさです。iPhoneの設定の“Appのサイズ”とは数え方が違い、ずれることがあります。"
-        public static let measuring = "測っています"
-        /// 消去確認ダイアログのボタン。
-        public static let remove = "消去"
+        public static let removeFailureLead = String(localized: "消去できませんでした。", bundle: .module)
+        public static let appSizeFooter = String(localized: "このiPhoneに入っているアプリのファイルを合計した大きさです。iPhoneの設定の“Appのサイズ”とは数え方が違い、ずれることがあります。", bundle: .module, comment: "アプリの大きさの行の下に出す説明。")
+        public static let measuring = String(localized: "測っています", bundle: .module)
+        public static let remove = String(localized: "消去", bundle: .module, comment: "消去確認ダイアログのボタン。")
     }
 
     /// ストレージのメディアのキャッシュの画面。
     public enum MediaCache {
-        public static let loading = "読み込んでいます"
-        public static let openFailed = "開けませんでした"
-        /// 開こうとしたファイルが、開く前にキャッシュから消えていたときの理由。
-        public static let removedFromCache = "キャッシュから削除されていました。"
+        public static let loading = String(localized: "読み込んでいます", bundle: .module)
+        public static let openFailed = String(localized: "開けませんでした", bundle: .module)
+        public static let removedFromCache = String(localized: "キャッシュから削除されていました。", bundle: .module, comment: "開こうとしたファイルが、開く前にキャッシュから消えていたときの理由。")
     }
 
     /// 投稿の外観と通知の外観の画面。
     public enum Appearance {
-        /// テキストの「文字」セクションの見出し。テキストを複数持つコンポーネントではテキストの名前を付ける（docs/appearance.mdの「テキスト」）。
         public static func textSection(of text: AppearanceText, isNamed: Bool) -> String {
-            isNamed ? "\(text.name)の文字" : "文字"
+            isNamed ? String(localized: "\(text.name)の文字", bundle: .module, comment: "テキストの「文字」セクションの見出し。テキストを複数持つコンポーネントではテキストの名前を付ける（docs/appearance.mdの「テキスト」）。") : String(localized: "文字", bundle: .module, comment: "テキストの「文字」セクションの見出し。テキストを複数持つコンポーネントではテキストの名前を付ける（docs/appearance.mdの「テキスト」）。")
         }
 
-        /// テキストの「絵文字」のセクションの見出し。
         public static func emojiSection(of text: AppearanceText, isNamed: Bool) -> String {
-            isNamed ? "\(text.name)の絵文字" : "絵文字"
+            isNamed ? String(localized: "\(text.name)の絵文字", bundle: .module, comment: "テキストの「絵文字」のセクションの見出し。") : String(localized: "絵文字", bundle: .module, comment: "テキストの「絵文字」のセクションの見出し。")
         }
 
-        /// 「外観」の「投稿」のトップの、レイアウトのセクション。決まりはdocs/post-layout.mdの「プリセットとの関係」にある。
-        public static let layoutSection = "レイアウト"
-        public static let editLayout = "レイアウトを編集"
+        public static let layoutSection = String(localized: "レイアウト", bundle: .module, comment: "「外観」の「投稿」のトップの、レイアウトのセクション。決まりはdocs/post-layout.mdの「プリセットとの関係」にある。")
+        public static let editLayout = String(localized: "レイアウトを編集", bundle: .module)
 
-        /// 投稿の外観の、すべてを戻すボタンの下に出す説明。
-        public static let footer = "文字の大きさはiPhoneの文字サイズが標準のときの大きさです。本文はiPhoneの文字サイズに合わせて伸び縮みし、ほかの文字は本文との差を保ちます。"
+        public static let footer = String(localized: "文字の大きさはiPhoneの文字サイズが標準のときの大きさです。本文はiPhoneの文字サイズに合わせて伸び縮みし、ほかの文字は本文との差を保ちます。", bundle: .module, comment: "投稿の外観の、すべてを戻すボタンの下に出す説明。")
         /// 通知の外観の、すべてを戻す行の下に出す説明。「投稿」の画面へのパスは、シェブロンでつないで描く。
         public static var notificationFooter: PathText {
-            PathText(before: "メンションなどの投稿の外観とアバターの列の幅は、", path: [SettingsPage.display.title(), SettingsPage.appearance.title()], after: "に従います。文字の大きさは投稿の本文との差を保ちます。")
+            PathText(path: [SettingsPage.display.title(), SettingsPage.appearance.title()]) { String(localized: "メンションなどの投稿の外観とアバターの列の幅は、\($0)に従います。文字の大きさは投稿の本文との差を保ちます。", bundle: .module) }
         }
-        /// デフォルトから変えた項目に添えるインジケーターの読み上げ。
-        public static let modified = "変更あり"
-        /// プレビュー左下の倍率表示を選択したときの読み上げヒント（等倍でないとき）。
-        public static let actualSizeHint = "等倍で表示します。"
-        /// プレビュー左下の倍率表示を選択したときの読み上げヒント（等倍のとき）。プレビュー全体を領域内に収める。
-        public static let fitAllHint = "全体を表示します。"
-        /// プレビューと項目リストの境界にあるハンドル。
-        public static let previewHeight = "見本の場所の高さ"
+        public static let modified = String(localized: "変更あり", bundle: .module, comment: "デフォルトから変えた項目に添えるインジケーターの読み上げ。")
+        public static let actualSizeHint = String(localized: "等倍で表示します。", bundle: .module, comment: "プレビュー左下の倍率表示を選択したときの読み上げヒント（等倍でないとき）。")
+        public static let fitAllHint = String(localized: "全体を表示します。", bundle: .module, comment: "プレビュー左下の倍率表示を選択したときの読み上げヒント（等倍のとき）。プレビュー全体を領域内に収める。")
+        public static let previewHeight = String(localized: "見本の場所の高さ", bundle: .module, comment: "プレビューと項目リストの境界にあるハンドル。")
 
         /// 余白のボックスの図を閉じているときに並べる、4辺の値。辺の名前と値の組を、上、左、下、右の順に渡す。
         public static func paddingSummary(_ sides: [(name: String, value: Double)]) -> TextLists.ItemList {
             TextLists.items(sides.map { "\($0.name) \(AppearanceValue.numberText($0.value))" })
         }
 
-        /// 余白のボックスの図の辺の読み上げ。辺の名前（`side`）と値。
         public static func paddingSide(_ side: String, value: Double) -> String {
-            "\(side)、\(AppearanceValue.numberText(value))pt"
+            String(localized: "\(side)、\(AppearanceValue.numberText(value))pt", bundle: .module, comment: "余白のボックスの図の辺の読み上げ。辺の名前（`side`）と値。")
         }
 
         /// 見本の左下に出す倍率。
@@ -283,16 +219,13 @@ public enum SettingsTexts {
             "\(Int((scale * 100).rounded()))%"
         }
 
-        /// 画面の最後に置く、普通は触らない細部の項目を開く行。決まりはdocs/appearance.mdの「詳しい項目」にある。
-        public static let detailItems = "詳しい項目"
-        /// 投稿のメディアをそのまま描画するコンポーネントの名前。投稿のメディアに従う行の名前に使う。
-        public static let pinnedStatusMedia = "固定された投稿のメディア"
-        public static let quoteMedia = "引用のメディア"
-        public static let editHistoryMedia = "編集履歴のメディア"
-        public static let scheduledStatusMedia = "予約投稿のメディア"
+        public static let detailItems = String(localized: "詳しい項目", bundle: .module, comment: "画面の最後に置く、普通は触らない細部の項目を開く行。決まりはdocs/appearance.mdの「詳しい項目」にある。")
+        public static let pinnedStatusMedia = String(localized: "固定された投稿のメディア", bundle: .module, comment: "投稿のメディアをそのまま描画するコンポーネントの名前。投稿のメディアに従う行の名前に使う。")
+        public static let quoteMedia = String(localized: "引用のメディア", bundle: .module)
+        public static let editHistoryMedia = String(localized: "編集履歴のメディア", bundle: .module)
+        public static let scheduledStatusMedia = String(localized: "予約投稿のメディア", bundle: .module)
 
-        /// 設定カテゴリの画面（プロフィールなど）で、所有者に従う外観項目の行を並べるセクションの見出し。
-        public static let followSection = "外観"
+        public static let followSection = String(localized: "外観", bundle: .module, comment: "設定カテゴリの画面（プロフィールなど）で、所有者に従う外観項目の行を並べるセクションの見出し。")
 
         /// 所有者に従う項目の行で名前の下に添える、値を変更する画面への経路。設定カテゴリから始め、名前は括弧で囲まない（プリセット比較の見出しと同じ形式）。
         public static func followPath(_ owner: AppearancePage) -> PathText {
@@ -302,188 +235,159 @@ public enum SettingsTexts {
             case .part, .group: [display, SettingsPage.appearance.title(), owner.title]
             case .quotePart, .quoteBox: [display, SettingsPage.quoteAppearance.title(), owner.title]
             }
-            return PathText(before: "", path: path, after: "")
+            return PathText(path: path)
         }
-        /// 名前を付けた値から選ぶ項目で、数値を打つ選択肢。
-        public static let customValue = "カスタム"
-        /// 参照中のプリセットで変更した項目を、親プリセット（`name`）の値に従わせるメニュー項目。選択後も親を変更すれば追従する。
+        public static let customValue = String(localized: "カスタム", bundle: .module, comment: "名前を付けた値から選ぶ項目で、数値を打つ選択肢。")
         public static func followParent(name: String) -> String {
-            "“\(name)”に従う"
+            String(localized: "“\(name)”に従う", bundle: .module, comment: "参照中のプリセットで変更した項目を、親プリセット（`name`）の値に従わせるメニュー項目。選択後も親を変更すれば追従する。")
         }
-        /// スレッドで開いた投稿では、非表示設定にしたコンポーネントも表示するかのスイッチ。
-        public static let revealsAllPartsInThread = "スレッドで開いた投稿はすべて表示"
-        /// `revealsAllPartsInThread`の下に出す説明。
-        public static let revealsAllPartsInThreadFooter = "表示しない部品も、スレッドで開いた投稿では表示します。"
+        public static let revealsAllPartsInThread = String(localized: "スレッドで開いた投稿はすべて表示", bundle: .module, comment: "スレッドで開いた投稿では、非表示設定にしたコンポーネントも表示するかのスイッチ。")
+        public static let revealsAllPartsInThreadFooter = String(localized: "表示しない部品も、スレッドで開いた投稿では表示します。", bundle: .module, comment: "`revealsAllPartsInThread`の下に出す説明。")
     }
 
     /// アプリ内のSafariの高さを選ぶシート。
     public enum InAppBrowserHeight {
-        /// 設定の行の名前（「シートの高さ」）と違い、ホームの上に出すので、何のシートかを書く。
-        public static let title = "アプリ内のSafariの高さ"
-        public static let topInset = "上の余白"
-        public static let reset = "標準に戻す"
-        public static let footer = "シートを上下にドラッグしてリンクを開いたときの高さを調整します。"
-        public static let opensFullScreen = "最初から全画面で開く"
+        public static let title = String(localized: "アプリ内のSafariの高さ", bundle: .module, comment: "設定の行の名前（「シートの高さ」）と違い、ホームの上に出すので、何のシートかを書く。")
+        public static let topInset = String(localized: "上の余白", bundle: .module)
+        public static let reset = String(localized: "標準に戻す", bundle: .module)
+        public static let footer = String(localized: "シートを上下にドラッグしてリンクを開いたときの高さを調整します。", bundle: .module)
+        public static let opensFullScreen = String(localized: "最初から全画面で開く", bundle: .module)
     }
 
     /// 表示設定を変更したカスタム絵文字の画面。仕様はdocs/animated-custom-emoji.mdの「絵文字ごとの描き方」にある。
     public enum CustomEmojis {
-        /// 変えた絵文字がないときに出す行。
-        public static let empty = "カスタム絵文字のメニューの“表示”で変更した絵文字が、ここに表示されます。"
+        public static let empty = String(localized: "カスタム絵文字のメニューの“表示”で変更した絵文字が、ここに表示されます。", bundle: .module, comment: "変えた絵文字がないときに出す行。")
     }
 
     /// 自動翻訳の画面。
     public enum AutoTranslation {
-        /// 自動翻訳を切り替えるスイッチ。
-        public static let toggle = "自動翻訳"
-        public static let target = "翻訳先"
+        public static let toggle = String(localized: "自動翻訳", bundle: .module, comment: "自動翻訳を切り替えるスイッチ。")
+        public static let target = String(localized: "翻訳先", bundle: .module)
 
-        /// 翻訳先の選択肢のうち、端末の言語に訳すもの。
         public static func deviceLanguage(name: String) -> String {
-            "デバイスの言語（\(name)）"
+            String(localized: "デバイスの言語（\(name)）", bundle: .module, comment: "翻訳先の選択肢のうち、端末の言語に訳すもの。")
         }
 
-        public static let mode = "翻訳モード"
-        /// 翻訳モードの選択肢のうち、Apple Intelligenceを使わないもの。
-        public static let standardMode = "標準"
-        public static let excludedUsers = "自動翻訳しないユーザー"
+        public static let mode = String(localized: "翻訳モード", bundle: .module)
+        public static let standardMode = String(localized: "標準", bundle: .module, comment: "翻訳モードの選択肢のうち、Apple Intelligenceを使わないもの。")
+        public static let excludedUsers = String(localized: "自動翻訳しないユーザー", bundle: .module)
 
-        /// 端末にある言語のセクションの見出し。Apple Intelligenceのモデルで訳しているときは、言語ごとのダウンロードがないので、訳す元の言語として出す。
         public static func installedHeader(usesSharedModel: Bool) -> String {
-            usesSharedModel ? "翻訳元" : "ダウンロード済み"
+            usesSharedModel ? String(localized: "翻訳元", bundle: .module, comment: "端末にある言語のセクションの見出し。Apple Intelligenceのモデルで訳しているときは、言語ごとのダウンロードがないので、訳す元の言語として出す。") : String(localized: "ダウンロード済み", bundle: .module, comment: "端末にある言語のセクションの見出し。Apple Intelligenceのモデルで訳しているときは、言語ごとのダウンロードがないので、訳す元の言語として出す。")
         }
 
-        public static let removeLanguageFooter = PathText(before: "言語は", path: ["“設定”", "“アプリ”", "“翻訳”", "“言語”"], after: "で削除できます。")
+        public static let removeLanguageFooter = PathText(path: [String(localized: "“設定”", bundle: .module), String(localized: "“アプリ”", bundle: .module), String(localized: "“翻訳”", bundle: .module), String(localized: "“言語”", bundle: .module)]) { String(localized: "言語は\($0)で削除できます。", bundle: .module) }
 
-        /// 言語をダウンロードするボタンの読み上げ。
         public static func download(languageName: String) -> String {
-            "\(languageName)をダウンロード"
+            String(localized: "\(languageName)をダウンロード", bundle: .module, comment: "言語をダウンロードするボタンの読み上げ。")
         }
 
-        public static let downloadable = "ダウンロード可能な言語"
+        public static let downloadable = String(localized: "ダウンロード可能な言語", bundle: .module)
     }
 
     /// アカウントの画面。
     public enum Account {
-        public static let announcements = "サーバーのお知らせ"
+        public static let announcements = String(localized: "サーバーのお知らせ", bundle: .module)
 
-        /// サーバーのお知らせの行の、未読の数。
         public static func unreadAnnouncements(count: Int) -> String {
-            "未読\(count)件"
+            String(localized: "未読\(count)件", bundle: .module, comment: "サーバーのお知らせの行の、未読の数。")
         }
 
-        public static let profile = "プロフィール"
-        public static let lists = "リスト"
-        public static let logOut = "ログアウト"
-        /// リストの画面で、リストがないときの見出し。
-        public static let noLists = "リストはありません"
+        public static let profile = String(localized: "プロフィール", bundle: .module)
+        public static let lists = String(localized: "リスト", bundle: .module)
+        public static let logOut = String(localized: "ログアウト", bundle: .module)
+        public static let noLists = String(localized: "リストはありません", bundle: .module, comment: "リストの画面で、リストがないときの見出し。")
     }
 
     /// 「アカウントを管理」の画面。
     public enum SignedInAccounts {
-        /// 401が返ったアカウントの、ハンドルの代わりに出す状態。
-        public static let loggedOut = "ログアウトされています"
-        /// 行を左へスワイプして出すボタン。
-        public static let logOut = "ログアウト"
+        public static let loggedOut = String(localized: "ログアウトされています", bundle: .module, comment: "401が返ったアカウントの、ハンドルの代わりに出す状態。")
+        public static let logOut = String(localized: "ログアウト", bundle: .module, comment: "行を左へスワイプして出すボタン。")
     }
 
     /// アカウント画面の「外観」。Sciaが従う、APIからは変更できないアカウント設定を表示する。項目名はMastodonのウェブの日本語に合わせる。
     public enum AccountAppearance {
-        public static let title = "外観"
-        public static let mediaDisplay = "メディアの表示"
-        public static let expandsSpoilers = "閲覧注意としてマークされた投稿を常に展開する"
-        public static let autoplaysAnimations = "アニメーションGIFを自動再生する"
-        /// アカウントの設定をまだ読めていないときの、値の代わり。
-        public static let loadingValue = "読み込み中"
-        /// Mastodonのウェブの「外観」の画面を開くボタン。
-        public static let changeOnWeb = "ウェブで変更"
-        /// 画面の一番上の説明。値が何か、何に使えるか、ここでは変えられないことを示す。
-        public static let notEditable = "これらはMastodonのウェブで設定した外観の好みです。表示設定の値として使用できますが、ウェブ以外から変更することはできません。"
+        public static let title = String(localized: "外観", bundle: .module)
+        public static let mediaDisplay = String(localized: "メディアの表示", bundle: .module)
+        public static let expandsSpoilers = String(localized: "閲覧注意としてマークされた投稿を常に展開する", bundle: .module)
+        public static let autoplaysAnimations = String(localized: "アニメーションGIFを自動再生する", bundle: .module)
+        public static let loadingValue = String(localized: "読み込み中", bundle: .module, comment: "アカウントの設定をまだ読めていないときの、値の代わり。")
+        public static let changeOnWeb = String(localized: "ウェブで変更", bundle: .module, comment: "Mastodonのウェブの「外観」の画面を開くボタン。")
+        public static let notEditable = String(localized: "これらはMastodonのウェブで設定した外観の好みです。表示設定の値として使用できますが、ウェブ以外から変更することはできません。", bundle: .module, comment: "画面の一番上の説明。値が何か、何に使えるか、ここでは変えられないことを示す。")
     }
 
     /// 投稿のデフォルトの画面。
     public enum PostingDefaults {
-        public static let title = "投稿のデフォルト"
-        public static let visibility = "公開範囲"
-        public static let quotePolicy = "引用できる人"
-        public static let language = "言語"
-        /// 言語を決めていないときの、言語の行の値。
-        public static let languageUnset = "サーバーに任せる"
-        public static let sensitive = "メディアを閲覧注意にする"
-        public static let sensitiveFooter = "メディアを添付すると、注意書きの欄を開きます。"
+        public static let title = String(localized: "投稿のデフォルト", bundle: .module)
+        public static let visibility = String(localized: "公開範囲", bundle: .module)
+        public static let quotePolicy = String(localized: "引用できる人", bundle: .module)
+        public static let language = String(localized: "言語", bundle: .module)
+        public static let languageUnset = String(localized: "サーバーに任せる", bundle: .module, comment: "言語を決めていないときの、言語の行の値。")
+        public static let sensitive = String(localized: "メディアを閲覧注意にする", bundle: .module)
+        public static let sensitiveFooter = String(localized: "メディアを添付すると、注意書きの欄を開きます。", bundle: .module)
     }
 
     /// 通知のフィルタリングの画面。
     public enum NotificationFiltering {
-        public static let title = "通知のフィルタリング"
-        public static let unsupported = "このサーバーでは使えません"
-        public static let unsupportedDescription = "通知のフィルタリングはMastodon 4.3から使えます。"
-        /// 「無視」にする確認ダイアログのボタン。
-        public static let setDrop = "“無視”に設定"
-        /// 「無視」にする確認ダイアログで、代わりに「保留」にするボタン。
-        public static let setFilter = "“保留”に設定"
-        public static let dropMessage = "無視した通知は作成されないため、あとから表示できません。“保留”にすると保留中の通知で個別に確認できます。"
+        public static let title = String(localized: "通知のフィルタリング", bundle: .module)
+        public static let unsupported = String(localized: "このサーバーでは使えません", bundle: .module)
+        public static let unsupportedDescription = String(localized: "通知のフィルタリングはMastodon 4.3から使えます。", bundle: .module)
+        public static let setDrop = String(localized: "“無視”に設定", bundle: .module, comment: "「無視」にする確認ダイアログのボタン。")
+        public static let setFilter = String(localized: "“保留”に設定", bundle: .module, comment: "「無視」にする確認ダイアログで、代わりに「保留」にするボタン。")
+        public static let dropMessage = String(localized: "無視した通知は作成されないため、あとから表示できません。“保留”にすると保留中の通知で個別に確認できます。", bundle: .module)
     }
 
     /// フィルター一覧画面と、フィルターの作成・編集画面。
     public enum Filters {
-        public static let title = "フィルター"
-        public static let create = "フィルターを作成"
-        public static let empty = "フィルターはありません"
-        public static let namePlaceholder = "名前"
-        /// フィルターを適用する対象のセクション見出し。
-        public static let contexts = "対象"
-        /// 一致した投稿をどう扱うかを選ぶピッカー。
-        public static let action = "一致した投稿"
-        /// キーワードではなく投稿を個別に指定して追加した件数の行。
-        public static let statuses = "個別に追加した投稿"
-        public static let deleteFilter = "フィルターを削除"
+        public static let title = String(localized: "フィルター", bundle: .module)
+        public static let create = String(localized: "フィルターを作成", bundle: .module)
+        public static let empty = String(localized: "フィルターはありません", bundle: .module)
+        public static let namePlaceholder = String(localized: "名前", bundle: .module)
+        public static let contexts = String(localized: "対象", bundle: .module, comment: "フィルターを適用する対象のセクション見出し。")
+        public static let action = String(localized: "一致した投稿", bundle: .module, comment: "一致した投稿をどう扱うかを選ぶピッカー。")
+        public static let statuses = String(localized: "個別に追加した投稿", bundle: .module, comment: "キーワードではなく投稿を個別に指定して追加した件数の行。")
+        public static let deleteFilter = String(localized: "フィルターを削除", bundle: .module)
 
-        /// 編集画面のタイトル。
         public static func editorTitle(isNew: Bool) -> String {
-            isNew ? "新規フィルター" : "フィルターを編集"
+            isNew ? String(localized: "新規フィルター", bundle: .module, comment: "編集画面のタイトル。") : String(localized: "フィルターを編集", bundle: .module, comment: "編集画面のタイトル。")
         }
 
-        public static let discardChanges = "変更を破棄"
-        public static let save = "保存"
-        public static let saveFailed = "フィルターを保存できませんでした"
-        public static let keywordPlaceholder = "キーワードまたはフレーズ"
-        public static let wholeWord = "単語全体に一致"
-        public static let keywords = "キーワード"
-        public static let addKeyword = "キーワードを追加"
-        public static let expiry = "期限"
+        public static let discardChanges = String(localized: "変更を破棄", bundle: .module)
+        public static let save = String(localized: "保存", bundle: .module)
+        public static let saveFailed = String(localized: "フィルターを保存できませんでした", bundle: .module)
+        public static let keywordPlaceholder = String(localized: "キーワードまたはフレーズ", bundle: .module)
+        public static let wholeWord = String(localized: "単語全体に一致", bundle: .module)
+        public static let keywords = String(localized: "キーワード", bundle: .module)
+        public static let addKeyword = String(localized: "キーワードを追加", bundle: .module)
+        public static let expiry = String(localized: "期限", bundle: .module)
 
-        /// 削除確認アラートのタイトル。
         public static func deleteConfirmation(title: String) -> String {
-            "フィルター“\(title)”を削除しますか？"
+            String(localized: "フィルター“\(title)”を削除しますか？", bundle: .module, comment: "削除確認アラートのタイトル。")
         }
 
-        public static let deleteFailed = "フィルターを削除できませんでした"
+        public static let deleteFailed = String(localized: "フィルターを削除できませんでした", bundle: .module)
     }
 
     /// 接続の状態の画面。開発者が見る画面なので、ポーリングなどの用語をそのまま使う。
     public enum Connection {
-        public static let server = "サーバー"
-        public static let version = "バージョン"
-        /// サーバーのバージョンをまだ取得できていないときの値。
-        public static let versionUnknown = "読み込めていません"
-        public static let streaming = "ストリーミング"
-        public static let rateLimit = "レート制限"
+        public static let server = String(localized: "サーバー", bundle: .module)
+        public static let version = String(localized: "バージョン", bundle: .module)
+        public static let versionUnknown = String(localized: "読み込めていません", bundle: .module, comment: "サーバーのバージョンをまだ取得できていないときの値。")
+        public static let streaming = String(localized: "ストリーミング", bundle: .module)
+        public static let rateLimit = String(localized: "レート制限", bundle: .module)
 
-        /// レート制限の行の値。自動の通信を止めていれば、明ける時刻を出す。
         public static func rateLimitValue(pausedUntil: Date?) -> String {
-            pausedUntil.map { "\($0.formatted(date: .omitted, time: .standard))まで" } ?? "なし"
+            pausedUntil.map { String(localized: "\($0.formatted(date: .omitted, time: .standard))まで", bundle: .module, comment: "レート制限の行の値。自動の通信を止めていれば、明ける時刻を出す。") } ?? String(localized: "なし", bundle: .module, comment: "レート制限の行の値。自動の通信を止めていれば、明ける時刻を出す。")
         }
 
-        public static let rateLimitFooter = "自動の読み込みを控えています。"
-        public static let disabledFeatures = "使っていない機能"
+        public static let rateLimitFooter = String(localized: "自動の読み込みを控えています。", bundle: .module)
+        public static let disabledFeatures = String(localized: "使っていない機能", bundle: .module)
 
         /// 使っていない機能の行の値。止めたときのステータスと時刻を出す。
         public static func disabledFeatureValue(statusCode: Int, date: Date) -> String {
-            "HTTP \(statusCode)・\(date.formatted(date: .omitted, time: .shortened))"
+            TextLists.attributes(["HTTP \(statusCode)", date.formatted(date: .omitted, time: .shortened)])
         }
 
-        /// サーバーが処理できない画像の形式の行の名前。
         public static func imageTypeTitle(mimeType: String) -> String {
             let format = switch mimeType {
             case "image/heic": "HEIC"
@@ -491,103 +395,98 @@ public enum SettingsTexts {
             case "image/avif": "AVIF"
             default: mimeType
             }
-            return "\(format)の画像を送る"
+            return String(localized: "\(format)の画像を送る", bundle: .module, comment: "サーバーが処理できない画像の形式の行の名前。")
         }
 
-        /// サーバーが処理できない画像形式の行の値。どのバージョンのサーバーで記録したかを添える。
         public static func unprocessableFormatValue(serverVersion: String) -> String {
-            "JPEGで送っています・\(serverVersion.isEmpty ? "バージョン不明" : serverVersion)"
+            TextLists.attributes([
+                String(localized: "JPEGで送っています", bundle: .module, comment: "サーバーが処理できない画像形式の行の値。"),
+                serverVersion.isEmpty ? String(localized: "バージョン不明", bundle: .module, comment: "サーバーが処理できない画像形式を記録したサーバーのバージョンが分からないとき。") : serverVersion,
+            ])
         }
 
-        public static let recentFailures = "最近のエラー"
+        public static let recentFailures = String(localized: "最近のエラー", bundle: .module)
 
-        /// 最近のエラーの行の、時刻と失敗の種類。
         public static func failureDetail(date: Date, kind: String) -> String {
-            "\(date.formatted(date: .omitted, time: .standard))・\(kind)"
+            TextLists.attributes([date.formatted(date: .omitted, time: .standard), kind])
         }
 
-        public static let dropped = "読めなかった項目"
-        public static let droppedFooter = "アプリを起動してからサーバーから届いた内容のうち読めなかった投稿や通知などの数です。"
+        public static let dropped = String(localized: "読めなかった項目", bundle: .module)
+        public static let droppedFooter = String(localized: "アプリを起動してからサーバーから届いた内容のうち読めなかった投稿や通知などの数です。", bundle: .module)
     }
 }
 
 extension OptionalFeature {
-    /// 接続の状態の画面の、使っていない機能の行の名前。
     public var title: String {
         switch self {
-        case .markers: "既読位置の保存"
-        case .preferences: "アカウント設定（公開範囲のデフォルトなど）"
-        case .instanceV2: "サーバーの設定（v2）"
-        case .multipleStatuses: "リンクカードの取り直し"
-        case .multipleAccounts: "メンションされたユーザーのアバター"
-        case .groupedNotifications: "通知のまとめ表示"
-        case .notificationFilter: "保留中の通知"
+        case .markers: String(localized: "既読位置の保存", bundle: .module, comment: "接続の状態の画面の、使っていない機能の行の名前。")
+        case .preferences: String(localized: "アカウント設定（公開範囲のデフォルトなど）", bundle: .module, comment: "接続の状態の画面の、使っていない機能の行の名前。")
+        case .instanceV2: String(localized: "サーバーの設定（v2）", bundle: .module, comment: "接続の状態の画面の、使っていない機能の行の名前。")
+        case .multipleStatuses: String(localized: "リンクカードの取り直し", bundle: .module, comment: "接続の状態の画面の、使っていない機能の行の名前。")
+        case .multipleAccounts: String(localized: "メンションされたユーザーのアバター", bundle: .module, comment: "接続の状態の画面の、使っていない機能の行の名前。")
+        case .groupedNotifications: String(localized: "通知のまとめ表示", bundle: .module, comment: "接続の状態の画面の、使っていない機能の行の名前。")
+        case .notificationFilter: String(localized: "保留中の通知", bundle: .module, comment: "接続の状態の画面の、使っていない機能の行の名前。")
         }
     }
 }
 
 extension StreamingSubscription {
-    /// 受信中のタイムラインの画面に出す名前。タブの名前にそろえる。
     /// - Parameter listTitles: リストのIDから、タブの並びに保存したリストの名前を引く。並びにないリストは名前を出さない。
     public func title(listTitles: [String: String]) -> String {
         switch stream {
-        case "user": "ホームと通知"
+        case "user": String(localized: "ホームと通知", bundle: .module, comment: "受信中のタイムラインの画面に出す名前。タブの名前にそろえる。")
         case "public:local": TabItem.local.title
         case "public": TabItem.federated.title
-        case "list": list.flatMap { listTitles[$0] }.map { "リスト“\($0)”" } ?? "リスト"
-        case "hashtag": tag.map { "#\($0)" } ?? "ハッシュタグ"
+        case "list": list.flatMap { listTitles[$0] }.map { String(localized: "リスト“\($0)”", bundle: .module, comment: "受信中のタイムラインの画面に出す名前。タブの名前にそろえる。") } ?? String(localized: "リスト", bundle: .module, comment: "受信中のタイムラインの画面に出す名前。タブの名前にそろえる。")
+        case "hashtag": tag.map { "#\($0)" } ?? String(localized: "ハッシュタグ", bundle: .module, comment: "受信中のタイムラインの画面に出す名前。タブの名前にそろえる。")
         default: stream
         }
     }
 }
 
 extension ServerFilter {
-    /// フィルターの画面の行に出す、扱いと期限。
     public func rowDetail(now: Date) -> String {
         var parts = [filterAction.title]
         if let expiresAt, expiresAt <= now {
-            parts.append("期限切れ")
+            parts.append(String(localized: "期限切れ", bundle: .module, comment: "フィルターの画面の行に出す、扱いと期限。"))
         } else if let expiresAt {
-            parts.append("\(expiresAt.formatted(date: .abbreviated, time: .shortened))まで")
+            parts.append(String(localized: "\(expiresAt.formatted(date: .abbreviated, time: .shortened))まで", bundle: .module, comment: "フィルターの画面の行に出す、扱いと期限。"))
         }
-        return parts.joined(separator: "・")
+        return parts.joinedAsAttributes
     }
 }
 
 extension AppearanceValue.Unit {
-    /// 値の欄の数に添える単位。割合には添えない。
     public var title: String? {
         switch self {
         case .ratio, .fontWeight: nil
         case .percent: "%"
-        case .lines: "行"
-        case .count: "個"
+        case .lines: String(localized: "行", bundle: .module, comment: "値の欄の数に添える単位。割合には添えない。")
+        case .count: String(localized: "個", bundle: .module, comment: "値の欄の数に添える単位。割合には添えない。")
         case .point, .bodyTextOffset, .textOffset: "pt"
         }
     }
 }
 
 extension AppearanceValue {
-    /// 割合の項目の、値の向きの説明。割合の意味は項目ごとに違うので、単位ではなく項目で決める。
     public var ratioNote: String? {
         switch id {
-        case AppearanceCatalog.mediaTallestAspectRatio.id: "小さいほど縦長のまま表示"
-        case AppearanceCatalog.mediaWidestAspectRatio.id: "大きいほど横長のまま表示"
-        case AppearanceCatalog.quoteIndent.id: "1で本文の1文字分"
-        case AppearanceCatalog.linkCardImageWidthRatio.id: "画像はカードの高さの正方形より広くならない"
+        case AppearanceCatalog.mediaTallestAspectRatio.id: String(localized: "小さいほど縦長のまま表示", bundle: .module, comment: "割合の項目の、値の向きの説明。割合の意味は項目ごとに違うので、単位ではなく項目で決める。")
+        case AppearanceCatalog.mediaWidestAspectRatio.id: String(localized: "大きいほど横長のまま表示", bundle: .module, comment: "割合の項目の、値の向きの説明。割合の意味は項目ごとに違うので、単位ではなく項目で決める。")
+        case AppearanceCatalog.quoteIndent.id: String(localized: "1で本文の1文字分", bundle: .module, comment: "割合の項目の、値の向きの説明。割合の意味は項目ごとに違うので、単位ではなく項目で決める。")
+        case AppearanceCatalog.linkCardImageWidthRatio.id: String(localized: "画像はカードの高さの正方形より広くならない", bundle: .module, comment: "割合の項目の、値の向きの説明。割合の意味は項目ごとに違うので、単位ではなく項目で決める。")
         default: nil
         }
     }
 
-    /// 項目の名前の下に出す、今の値の説明。
     public func note(for value: Double) -> String? {
         switch unit {
         case .point, .fontWeight: nil
-        case .lines: value == 0 ? "表示しない" : nil
-        case .count: self == AppearanceCatalog.emojiOnlyLimit && value == 0 ? "大きくしない" : nil
+        case .lines: value == 0 ? String(localized: "表示しない", bundle: .module, comment: "項目の名前の下に出す、今の値の説明。") : nil
+        case .count: self == AppearanceCatalog.emojiOnlyLimit && value == 0 ? String(localized: "大きくしない", bundle: .module, comment: "項目の名前の下に出す、今の値の説明。") : nil
         case .ratio, .percent: ratioNote
-        case .bodyTextOffset: value == 0 ? "標準" : "標準\(Self.signedNumberText(value))"
-        case .textOffset: value == 0 ? "本文と同じ" : "本文\(Self.signedNumberText(value))"
+        case .bodyTextOffset: value == 0 ? String(localized: "標準", bundle: .module, comment: "項目の名前の下に出す、今の値の説明。") : String(localized: "標準\(Self.signedNumberText(value))", bundle: .module, comment: "項目の名前の下に出す、今の値の説明。")
+        case .textOffset: value == 0 ? String(localized: "本文と同じ", bundle: .module, comment: "項目の名前の下に出す、今の値の説明。") : String(localized: "本文\(Self.signedNumberText(value))", bundle: .module, comment: "項目の名前の下に出す、今の値の説明。")
         }
     }
 
@@ -604,26 +503,22 @@ extension AppearanceValue {
 }
 
 extension MenuRowSize {
-    /// 横に並べる大きさの名前。区切り線の行のメニューの選択肢と、読み上げの値に使う。
     public var title: String {
         switch self {
-        case .medium: "アイコンと名前"
-        case .small: "アイコンのみ"
+        case .medium: String(localized: "アイコンと名前", bundle: .module, comment: "横に並べる大きさの名前。区切り線の行のメニューの選択肢と、読み上げの値に使う。")
+        case .small: String(localized: "アイコンのみ", bundle: .module, comment: "横に並べる大きさの名前。区切り線の行のメニューの選択肢と、読み上げの値に使う。")
         }
     }
 
-    /// 横並びの区切り線の行のラベル。前からあるアイコンと名前の横並びは「横並び」のままにし、アイコンだけのときに大きさを添える。
     public var rowTitle: String {
         switch self {
-        case .medium: "横並び"
-        case .small: "横並び（アイコンのみ）"
+        case .medium: String(localized: "横並び", bundle: .module, comment: "横並びの区切り線の行のラベル。前からあるアイコンと名前の横並びは「横並び」のままにし、アイコンだけのときに大きさを添える。")
+        case .small: String(localized: "横並び（アイコンのみ）", bundle: .module, comment: "横並びの区切り線の行のラベル。前からあるアイコンと名前の横並びは「横並び」のままにし、アイコンだけのときに大きさを添える。")
         }
     }
 
-    /// 区切り線の行のメニューで、選択肢に添える横に並ぶ項目の数。
-    /// iOSでは、SwiftUIの`Text`に数を埋めて出していて、`Text`がデバイスの数字の書き方で書いていたため、同じにする。
     public var capacityTitle: String {
-        "\(capacity.formatted())個まで"
+        String(localized: "\(capacity.formatted())個まで", bundle: .module, comment: "区切り線の行のメニューで、選択肢に添える横に並ぶ項目の数。iOSでは、SwiftUIの`Text`に数を埋めて出していて、`Text`がデバイスの数字の書き方で書いていたため、同じにする。")
     }
 }
 
@@ -634,8 +529,21 @@ public struct PathText: Sendable {
     public let path: [String]
     public let after: String
 
+    /// パスだけの文。
+    public init(path: [String]) {
+        before = ""
+        self.path = path
+        after = ""
+    }
+
+    /// `sentence`に渡した文字の位置にパスを置いた文。言語で語順が変わっても、文を丸ごと1つの文言にできる。
+    public init(path: [String], sentence: (String) -> String) {
+        (before, after) = TextLists.split(sentence)
+        self.path = path
+    }
+
     /// 読み上げ。各階層の名前を「、」でつなぐ。
     public var accessibilityLabel: String {
-        before + path.joined(separator: "、") + after
+        before + path.joinedAsTextList + after
     }
 }

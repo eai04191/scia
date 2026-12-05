@@ -22,12 +22,11 @@ public struct PollDraft: Sendable, Hashable {
     /// 締め切りまでの選択肢。Mastodonのweb UIと同じ並び。サーバーの上限の外のものは`expiryChoices(within:)`で除く。
     public static let expiryChoices = [300, 1_800, 3_600, 21_600, 43_200, 86_400, 259_200, 604_800]
 
-    /// 締め切りまでの表記。日、時間、分のうち割り切れる大きな単位で書く。
     public static func expiryTitle(_ seconds: Int) -> String {
         switch seconds {
-        case let value where value >= 86_400 && value % 86_400 == 0: "\(value / 86_400)日"
-        case let value where value >= 3_600 && value % 3_600 == 0: "\(value / 3_600)時間"
-        default: "\(seconds / 60)分"
+        case let value where value >= 86_400 && value % 86_400 == 0: String(localized: "\(value / 86_400)日", bundle: .module, comment: "締め切りまでの表記。日、時間、分のうち割り切れる大きな単位で書く。")
+        case let value where value >= 3_600 && value % 3_600 == 0: String(localized: "\(value / 3_600)時間", bundle: .module, comment: "締め切りまでの表記。日、時間、分のうち割り切れる大きな単位で書く。")
+        default: String(localized: "\(seconds / 60)分", bundle: .module, comment: "締め切りまでの表記。日、時間、分のうち割り切れる大きな単位で書く。")
         }
     }
 

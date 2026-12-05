@@ -1,3 +1,5 @@
+import Foundation
+
 /// 外観設定のアイテム画面に並べる、外観項目とレイアウト項目のグループ。決まりはdocs/appearance.mdの「アイテムの画面」にある。
 public enum LayoutItemPane: Hashable, Sendable, CaseIterable {
     case appearance
@@ -58,8 +60,8 @@ public enum LayoutItemPaneStyle: String, TuningChoice {
 
     public var tuningTitle: String {
         switch self {
-        case .disclosure: "開閉"
-        case .segmented: "セグメンテッドコントロール"
+        case .disclosure: String(localized: "開閉", bundle: .module)
+        case .segmented: String(localized: "セグメンテッドコントロール", bundle: .module)
         }
     }
 }

@@ -10,6 +10,7 @@ let swiftSettings: [SwiftSetting] = [
 
 let package = Package(
     name: "SciaCore",
+    defaultLocalization: "ja",
     platforms: [.iOS(.v26), .macOS(.v26)],
     products: [
         .library(name: "SciaCore", targets: ["SciaCore"]),
@@ -29,7 +30,7 @@ let package = Package(
         .target(
             name: "SciaCore",
             dependencies: ["MemoryCache", "CCrashMark", .product(name: "SwiftProtobuf", package: "swift-protobuf")],
-            resources: [.copy("Auth/Resources/known-servers.txt"), .copy("EmojiPalette/Resources/standard-emoji.json"), .copy("SymbolPalette/Resources/symbols.json"), .copy("Settings/Resources/menu-defaults.json")],
+            resources: [.copy("Auth/Resources/known-servers.txt"), .copy("EmojiPalette/Resources/standard-emoji.json"), .copy("SymbolPalette/Resources/symbols.json"), .copy("Settings/Resources/menu-defaults.json"), .process("Localizable.xcstrings")],
             swiftSettings: swiftSettings
         ),
         .target(

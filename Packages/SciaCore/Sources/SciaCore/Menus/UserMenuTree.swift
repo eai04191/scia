@@ -288,10 +288,10 @@ public struct UserMenuTree {
             case .profile:
                 guard offersProfile else { return [] }
                 let icon: MenuIcon = profileAvatar.map { .avatar($0, fallbackSymbol: item.symbolName) } ?? .symbol(item.symbolName)
-                return [.action(inSubmenu ? item.title : "@\(subject.acct)のプロフィール", icon: icon, .openProfile)]
+                return [.action(inSubmenu ? item.title : String(localized: "@\(subject.acct)のプロフィール", bundle: .module), icon: icon, .openProfile)]
             case .mention:
                 guard tree.actions != nil else { return [] }
-                return [.action(inSubmenu ? item.title : "@\(subject.acct)にメンション", icon: .symbol(item.symbolName), .mention)]
+                return [.action(inSubmenu ? item.title : String(localized: "@\(subject.acct)にメンション", bundle: .module), icon: .symbol(item.symbolName), .mention)]
             case .copyHandle, .copyUsername, .copyServer:
                 guard let actions = tree.actions, let part = item.handlePart else { return [] }
                 // コピーされる文字を、選ぶ前に見えるようにする。メンションのリンクは、選ぶまで相手を探さないので出せない。
@@ -299,17 +299,17 @@ public struct UserMenuTree {
                 if case .account(_, let acct) = subject.target {
                     subtitle = UserHandle(acct: acct, localServer: actions.localServer).text(of: part)
                 }
-                return [.action(inSubmenu ? item.title : "@\(subject.acct)の\(item.title)", subtitle: subtitle, icon: .symbol(item.symbolName), .copy(part))]
+                return [.action(inSubmenu ? item.title : String(localized: "@\(subject.acct)の\(item.title)", bundle: .module), subtitle: subtitle, icon: .symbol(item.symbolName), .copy(part))]
             case .addToList:
                 guard tree.actions != nil else { return [] }
-                return [.action(inSubmenu ? item.title : "@\(subject.acct)をリストに追加", icon: .symbol(item.symbolName), .addToList)]
+                return [.action(inSubmenu ? item.title : String(localized: "@\(subject.acct)をリストに追加", bundle: .module), icon: .symbol(item.symbolName), .addToList)]
             case .editDisplay:
                 guard tree.actions != nil else { return [] }
                 return [.action(inSubmenu ? item.title : UserDisplayTexts.edit(acct: subject.acct), icon: .symbol(item.symbolName), .editDisplay)]
             case .autoTranslation:
                 // リンクのメンションと文字のままのハンドルは、選ぶまで相手を探さず、対象外かが分からないので出さない。
                 guard case .account(_, let acct) = subject.target, let isExcluded = tree.actions?.isExcludedFromAutoTranslation(acct) else { return [] }
-                return [.action(inSubmenu ? item.title : "@\(subject.acct)を自動翻訳", icon: .symbol(item.symbolName), isSelected: !isExcluded, .excludeFromAutoTranslation(!isExcluded, acct: acct))]
+                return [.action(inSubmenu ? item.title : String(localized: "@\(subject.acct)を自動翻訳", bundle: .module), icon: .symbol(item.symbolName), isSelected: !isExcluded, .excludeFromAutoTranslation(!isExcluded, acct: acct))]
             case .follow, .showReblogs, .notify, .endorse, .note, .mute, .block, .blockDomain, .report:
                 guard let actions = tree.actions, let load else { return [] }
                 return tree.relationNodes(item, actions: actions, load: load, failureSlots: failureSlots)
@@ -325,14 +325,13 @@ public struct UserMenuTree {
         }
     }
 
-    /// サブメニューにせず投稿のメニューに直接並べるときの、ユーザー向け共通項目の名前。
     private static func inlineTitle(of action: URLMenuAction, acct: String) -> String {
         switch action {
-        case .copyLink: "@\(acct)のリンクをコピー"
-        case .share: "@\(acct)を共有"
-        case .openInBrowser: "@\(acct)をブラウザで開く"
-        case .openInDefaultBrowser: "@\(acct)をデフォルトのブラウザで開く"
-        case .openInAppSafari: "@\(acct)をアプリ内のSafariで開く"
+        case .copyLink: String(localized: "@\(acct)のリンクをコピー", bundle: .module, comment: "サブメニューにせず投稿のメニューに直接並べるときの、ユーザー向け共通項目の名前。")
+        case .share: String(localized: "@\(acct)を共有", bundle: .module, comment: "サブメニューにせず投稿のメニューに直接並べるときの、ユーザー向け共通項目の名前。")
+        case .openInBrowser: String(localized: "@\(acct)をブラウザで開く", bundle: .module, comment: "サブメニューにせず投稿のメニューに直接並べるときの、ユーザー向け共通項目の名前。")
+        case .openInDefaultBrowser: String(localized: "@\(acct)をデフォルトのブラウザで開く", bundle: .module, comment: "サブメニューにせず投稿のメニューに直接並べるときの、ユーザー向け共通項目の名前。")
+        case .openInAppSafari: String(localized: "@\(acct)をアプリ内のSafariで開く", bundle: .module, comment: "サブメニューにせず投稿のメニューに直接並べるときの、ユーザー向け共通項目の名前。")
         }
     }
 }
@@ -410,7 +409,7 @@ extension UserMenuTree {
 
     /// 関係を読めなかったことを伝える、無効の行。
     private static var relationFailureNode: MenuNode<UserMenuCommand> {
-        .action("関係を読み込めませんでした", icon: .symbol("exclamationmark.triangle"), isEnabled: false, nil)
+        .action(String(localized: "関係を読み込めませんでした", bundle: .module), icon: .symbol("exclamationmark.triangle"), isEnabled: false, nil)
     }
 
     /// メニューを1回開く間、同じユーザーの項目で分け合う、相手の探し方と関係の読み方。
@@ -435,8 +434,8 @@ extension UserMenuTree {
         switch item {
         case .follow:
             guard !blocked else { return [] }
-            if relationship.following { return [node("フォローを外す", "person.badge.minus", .unfollow)] }
-            if relationship.requested { return [node("フォローリクエストを取り消す", "person.badge.clock", .cancelFollowRequest)] }
+            if relationship.following { return [node(String(localized: "フォローを外す", bundle: .module), "person.badge.minus", .unfollow)] }
+            if relationship.requested { return [node(String(localized: "フォローリクエストを取り消す", bundle: .module), "person.badge.clock", .cancelFollowRequest)] }
             return [node(item.title, "person.badge.plus", .follow)]
         case .showReblogs:
             guard !blocked, followsOrRequests else { return [] }
@@ -447,17 +446,17 @@ extension UserMenuTree {
         case .endorse:
             // サーバーは、フォローしていない相手の紹介を断る。リクエスト中もまだフォローしていない。
             guard !blocked, relationship.following else { return [] }
-            return [node(relationship.endorsed ? "プロフィールから外す" : "プロフィールで紹介する", item.symbolName, .endorse(!relationship.endorsed))]
+            return [node(relationship.endorsed ? String(localized: "プロフィールから外す", bundle: .module) : String(localized: "プロフィールで紹介する", bundle: .module), item.symbolName, .endorse(!relationship.endorsed))]
         case .note:
             // ブロックしていてもメモは書ける。
             return [.action(relationship.note.isEmpty ? item.title : AccountNoteTexts.edit, icon: .symbol(item.symbolName), .editNote(relation))]
         case .mute:
-            if relationship.muting { return [node("ミュートを解除", "speaker.wave.2", .unmute)] }
+            if relationship.muting { return [node(String(localized: "ミュートを解除", bundle: .module), "speaker.wave.2", .unmute)] }
             return [.submenu(item.title, icon: .symbol(item.symbolName), UserRelationChange.muteDurations.map { choice in
                 node(choice.title, nil, .mute(choice.duration))
             })]
         case .block:
-            if relationship.blocking { return [node("ブロックを解除", "hand.raised.slash", .unblock)] }
+            if relationship.blocking { return [node(String(localized: "ブロックを解除", bundle: .module), "hand.raised.slash", .unblock)] }
             return [node(item.title, "hand.raised", isDestructive: true, .block)]
         case .blockDomain:
             // 同じサーバーの人の`acct`にはドメインがなく、自分のサーバーはブロックできない。
@@ -508,9 +507,9 @@ extension UserMenuTree {
                 }
                 return otherAccountItems(for: found, as: account, groups: groups)
             case .notFound:
-                return [.action("このアカウントからは見つからないユーザーです", nil)]
+                return [.action(String(localized: "このアカウントからは見つからないユーザーです", bundle: .module), nil)]
             case .failed(let error):
-                return OtherAccount.lookupFailureNodes(title: "ユーザーを探せませんでした", error: error, logIn: UserMenuCommand.logIn)
+                return OtherAccount.lookupFailureNodes(title: String(localized: "ユーザーを探せませんでした", bundle: .module), error: error, logIn: UserMenuCommand.logIn)
             }
         }]
     }

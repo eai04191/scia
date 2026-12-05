@@ -1,3 +1,5 @@
+import Foundation
+
 /// ボタンやリンクなど、選択できるものに付けるアプリのアクセントカラー。システムの色から選び、ライトとダーク、コントラストを上げる設定に合わせた色はシステムに任せる。
 public enum AccentColorChoice: String, CaseIterable, Sendable {
     case blue
@@ -35,23 +37,22 @@ public enum AccentColorChoice: String, CaseIterable, Sendable {
         self == .monochrome
     }
 
-    /// 選択画面に出す名前。
     public var title: String {
         switch self {
-        case .blue: "ブルー"
-        case .indigo: "インディゴ"
-        case .purple: "パープル"
-        case .pink: "ピンク"
-        case .red: "レッド"
-        case .orange: "オレンジ"
-        case .yellow: "イエロー"
-        case .green: "グリーン"
-        case .mint: "ミント"
-        case .teal: "ティール"
-        case .cyan: "シアン"
-        case .brown: "ブラウン"
-        case .gray: "グレー"
-        case .monochrome: "モノトーン"
+        case .blue: String(localized: "ブルー", bundle: .module, comment: "選択画面に出す名前。")
+        case .indigo: String(localized: "インディゴ", bundle: .module, comment: "選択画面に出す名前。")
+        case .purple: String(localized: "パープル", bundle: .module, comment: "選択画面に出す名前。")
+        case .pink: String(localized: "ピンク", bundle: .module, comment: "選択画面に出す名前。")
+        case .red: String(localized: "レッド", bundle: .module, comment: "選択画面に出す名前。")
+        case .orange: String(localized: "オレンジ", bundle: .module, comment: "選択画面に出す名前。")
+        case .yellow: String(localized: "イエロー", bundle: .module, comment: "選択画面に出す名前。")
+        case .green: String(localized: "グリーン", bundle: .module, comment: "選択画面に出す名前。")
+        case .mint: String(localized: "ミント", bundle: .module, comment: "選択画面に出す名前。")
+        case .teal: String(localized: "ティール", bundle: .module, comment: "選択画面に出す名前。")
+        case .cyan: String(localized: "シアン", bundle: .module, comment: "選択画面に出す名前。")
+        case .brown: String(localized: "ブラウン", bundle: .module, comment: "選択画面に出す名前。")
+        case .gray: String(localized: "グレー", bundle: .module, comment: "選択画面に出す名前。")
+        case .monochrome: String(localized: "モノトーン", bundle: .module, comment: "選択画面に出す名前。")
         }
     }
 }

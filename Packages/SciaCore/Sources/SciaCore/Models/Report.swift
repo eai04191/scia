@@ -1,3 +1,5 @@
+import Foundation
+
 /// 通報の理由の種類。
 /// https://docs.joinmastodon.org/entities/Report/#category
 public enum ReportCategory: String, CaseIterable, Sendable {
@@ -47,23 +49,21 @@ public struct ReportRequest: Equatable, Sendable {
 }
 
 extension ReportCategory {
-    /// 通報の理由の名前。
     public var title: String {
         switch self {
-        case .spam: "スパム"
-        case .violation: "サーバーのルールへの違反"
-        case .legal: "違法な内容"
-        case .other: "その他"
+        case .spam: String(localized: "スパム", bundle: .module, comment: "通報の理由の名前。")
+        case .violation: String(localized: "サーバーのルールへの違反", bundle: .module, comment: "通報の理由の名前。")
+        case .legal: String(localized: "違法な内容", bundle: .module, comment: "通報の理由の名前。")
+        case .other: String(localized: "その他", bundle: .module, comment: "通報の理由の名前。")
         }
     }
 
-    /// 理由の説明。
     public var detail: String {
         switch self {
-        case .spam: "宣伝のリンク、同じ内容の繰り返しなど"
-        case .violation: "違反したルールを選びます"
-        case .legal: "法律に反する内容"
-        case .other: "その他"
+        case .spam: String(localized: "宣伝のリンク、同じ内容の繰り返しなど", bundle: .module, comment: "理由の説明。")
+        case .violation: String(localized: "違反したルールを選びます", bundle: .module, comment: "理由の説明。")
+        case .legal: String(localized: "法律に反する内容", bundle: .module, comment: "理由の説明。")
+        case .other: String(localized: "その他", bundle: .module, comment: "理由の説明。")
         }
     }
 }

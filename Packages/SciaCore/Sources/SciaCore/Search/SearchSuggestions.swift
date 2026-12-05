@@ -200,13 +200,12 @@ public final class SearchSuggestions {
 }
 
 extension SearchSuggestions.Action {
-    /// 候補の行の文言。
     public var title: String {
         switch self {
-        case .search(let query): "“\(query)”を検索"
-        case .openURL: "このURLを開く"
-        case .openHandle(let acct): "@\(acct)を開く"
-        case .openHashtag(let name): "#\(name)を開く"
+        case .search(let query): String(localized: "“\(query)”を検索", bundle: .module, comment: "候補の行の文言。")
+        case .openURL: String(localized: "このURLを開く", bundle: .module, comment: "候補の行の文言。")
+        case .openHandle(let acct): String(localized: "@\(acct)を開く", bundle: .module, comment: "候補の行の文言。")
+        case .openHashtag(let name): String(localized: "#\(name)を開く", bundle: .module, comment: "候補の行の文言。")
         }
     }
 

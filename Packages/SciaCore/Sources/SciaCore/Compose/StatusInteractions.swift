@@ -27,7 +27,7 @@ public final class StatusInteractions {
         public init() {}
 
         public var errorDescription: String? {
-            "サーバーがこの絵文字でのリアクションを受け付けませんでした。ほかのサーバーのカスタム絵文字は、その投稿にすでに付いているものだけを使えます。"
+            String(localized: "サーバーがこの絵文字でのリアクションを受け付けませんでした。ほかのサーバーのカスタム絵文字は、その投稿にすでに付いているものだけを使えます。", bundle: .module)
         }
     }
 
@@ -37,7 +37,7 @@ public final class StatusInteractions {
         public init() {}
 
         public var errorDescription: String? {
-            "このサーバーでは、ほかのサーバーのカスタム絵文字でリアクションできません。"
+            String(localized: "このサーバーでは、ほかのサーバーのカスタム絵文字でリアクションできません。", bundle: .module)
         }
     }
 

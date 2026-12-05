@@ -84,8 +84,8 @@ public enum LocalMediaError: Error, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .unsupportedType: "このメディアの形式は添付できません。"
-        case .loadFailed: "デバイスからメディアを読み込めませんでした。"
+        case .unsupportedType: String(localized: "このメディアの形式は添付できません。", bundle: .module)
+        case .loadFailed: String(localized: "デバイスからメディアを読み込めませんでした。", bundle: .module)
         }
     }
 }

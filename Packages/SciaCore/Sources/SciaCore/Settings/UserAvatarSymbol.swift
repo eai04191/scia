@@ -1,3 +1,5 @@
+import Foundation
+
 public enum UserAvatarSymbol: String, CaseIterable, Sendable {
     case person = "person.fill"
     case cat = "cat.fill"
@@ -14,18 +16,18 @@ public enum UserAvatarSymbol: String, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .person: "人物"
-        case .cat: "猫"
-        case .dog: "犬"
-        case .bird: "鳥"
-        case .fish: "魚"
-        case .leaf: "葉"
-        case .flower: "花"
-        case .sun: "太陽"
-        case .moon: "月"
-        case .star: "星"
-        case .heart: "ハート"
-        case .cup: "カップ"
+        case .person: String(localized: "人物", bundle: .module)
+        case .cat: String(localized: "猫", bundle: .module)
+        case .dog: String(localized: "犬", bundle: .module)
+        case .bird: String(localized: "鳥", bundle: .module)
+        case .fish: String(localized: "魚", bundle: .module)
+        case .leaf: String(localized: "葉", bundle: .module)
+        case .flower: String(localized: "花", bundle: .module)
+        case .sun: String(localized: "太陽", bundle: .module)
+        case .moon: String(localized: "月", bundle: .module)
+        case .star: String(localized: "星", bundle: .module)
+        case .heart: String(localized: "ハート", bundle: .module)
+        case .cup: String(localized: "カップ", bundle: .module)
         }
     }
 }

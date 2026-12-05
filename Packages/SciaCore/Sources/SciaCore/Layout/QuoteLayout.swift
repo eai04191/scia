@@ -1,3 +1,5 @@
+import Foundation
+
 /// 引用カードとXの投稿カードのレイアウトに配置できるコンポーネント。仕様はdocs/quote-layout.mdの「部品」にある。`rawValue`はファイルに保存するため、一度使った値は変更しない。
 public enum QuoteLayoutPart: String, LayoutPart {
     /// 引用した投稿の作者のアバター。
@@ -64,15 +66,14 @@ public enum QuoteLayoutEditorTexts {
         case .spoiler: PostLayoutEditorTexts.title(of: PostLayoutPart.spoiler)
         case .body: PostLayoutEditorTexts.title(of: PostLayoutPart.body)
         case .media: PostLayoutEditorTexts.title(of: PostLayoutPart.media)
-        case .note: "補足の1行"
+        case .note: String(localized: "補足の1行", bundle: .module)
         case .translationMark: PostLayoutEditorTexts.title(of: PostLayoutPart.translationMark)
         }
     }
 
     public static func resetAllConfirmation(parentName: String) -> String {
-        "引用の外観をすべて“\(parentName)”に従わせますか？"
+        String(localized: "引用の外観をすべて“\(parentName)”に従わせますか？", bundle: .module)
     }
 
-    /// コンポーネントに結び付かない、カードの余白設定画面のタイトル。
-    public static let boxTitle = "余白"
+    public static let boxTitle = String(localized: "余白", bundle: .module, comment: "コンポーネントに結び付かない、カードの余白設定画面のタイトル。")
 }

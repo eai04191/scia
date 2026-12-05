@@ -156,8 +156,8 @@ public enum GlobalAppearancePreviewRows: CaseIterable, Hashable, Sendable {
 
     public var title: String {
         switch self {
-        case .posts: "投稿"
-        case .notifications: "通知"
+        case .posts: String(localized: "投稿", bundle: .module)
+        case .notifications: String(localized: "通知", bundle: .module)
         case .accounts: PostLayoutEditorTexts.title(of: AppearanceSampleElement.accountRow)
         }
     }
@@ -247,10 +247,10 @@ public struct AppearancePreviewSamples: Sendable {
             let emojis = avatar.map { [CustomEmoji(shortcode: "scia", url: animated ?? $0, staticUrl: $0)] } ?? []
             self.emojis = emojis
             // 名前の絵文字とカスタム絵文字の大きさを見せるため、名前にも絵文字と本文と同じカスタム絵文字を付ける。
-            scia = Account(id: AppearancePreviewSamples.myAccountID, username: "scia", acct: "scia", displayName: "自分🌱:scia:", avatar: animated, avatarStatic: avatar, emojis: emojis)
-            friend = Account(id: "preview-friend", username: "friend", acct: "friend@example.com", displayName: "他ユーザー🌱:scia:", avatar: animated, avatarStatic: avatar, emojis: emojis)
+            scia = Account(id: AppearancePreviewSamples.myAccountID, username: "scia", acct: "scia", displayName: String(localized: "自分🌱:scia:", bundle: .module), avatar: animated, avatarStatic: avatar, emojis: emojis)
+            friend = Account(id: "preview-friend", username: "friend", acct: "friend@example.com", displayName: String(localized: "他ユーザー🌱:scia:", bundle: .module), avatar: animated, avatarStatic: avatar, emojis: emojis)
             // 投稿のコンテキストの文字の絵文字を見せるため、ブーストした人の名前にカスタム絵文字を付ける。
-            booster = Account(id: "preview-booster", username: "booster", acct: "booster@example.com", displayName: "ブーストした人🌙:scia:", avatar: animated, avatarStatic: avatar, emojis: emojis)
+            booster = Account(id: "preview-booster", username: "booster", acct: "booster@example.com", displayName: String(localized: "ブーストした人🌙:scia:", bundle: .module), avatar: animated, avatarStatic: avatar, emojis: emojis)
             func photo(_ photo: PreviewPhoto, width: Int, height: Int, description: String? = nil) -> MediaAttachment {
                 let url = sources.photos[photo]
                 return MediaAttachment(
@@ -263,7 +263,7 @@ public struct AppearancePreviewSamples: Sendable {
                 )
             }
             // 代替テキストのバッジを見せるため、1枚には代替テキストを付ける。
-            squareImages = [photo(.gridFirst, width: 800, height: 800, description: "窓辺の猫"), photo(.gridSecond, width: 800, height: 800)]
+            squareImages = [photo(.gridFirst, width: 800, height: 800, description: String(localized: "窓辺の猫", bundle: .module)), photo(.gridSecond, width: 800, height: 800)]
             // 縦長と横長の比率の上限を見せる写真。
             tallImage = photo(.tall, width: 1_200, height: 1_800)
             wideImage = photo(.wide, width: 1_600, height: 400)
@@ -271,8 +271,8 @@ public struct AppearancePreviewSamples: Sendable {
                 PreviewCard(
                     url: $0,
                     // 行数を増やしたときの折り返しを見せるため、タイトルも説明も1行に入りきらない長さにする。
-                    title: "eai04191/scia: ストリーミングAPIに対応した、手触りの良いiOS向けMastodonクライアント",
-                    description: "ストリーミングAPIで新着が流れてくる、手触りの良いiOS向けMastodonクライアントです。読んでいる最中に新着が来ても視点が動きません。",
+                    title: String(localized: "eai04191/scia: ストリーミングAPIに対応した、手触りの良いiOS向けMastodonクライアント", bundle: .module),
+                    description: String(localized: "ストリーミングAPIで新着が流れてくる、手触りの良いiOS向けMastodonクライアントです。読んでいる最中に新着が来ても視点が動きません。", bundle: .module),
                     type: .link,
                     providerName: "GitHub",
                     image: cardImage
@@ -284,7 +284,7 @@ public struct AppearancePreviewSamples: Sendable {
                 expired: false,
                 multiple: false,
                 votesCount: 12,
-                options: [Poll.Option(title: "円:scia:", votesCount: nil), Poll.Option(title: "四角🟦", votesCount: nil)],
+                options: [Poll.Option(title: String(localized: "円:scia:", bundle: .module), votesCount: nil), Poll.Option(title: String(localized: "四角🟦", bundle: .module), votesCount: nil)],
                 // 投票の絵文字の倍率と表示を見せるため、選択肢にカスタム絵文字を付ける。
                 emojis: emojis
             )
@@ -293,16 +293,16 @@ public struct AppearancePreviewSamples: Sendable {
                 + emojis.map { EmojiReaction(emoji: ReactionEmoji(customEmoji: $0), count: 3, me: false) }
                 + [("😂", 2), ("🙏", 1), ("❤️", 128), ("👀", 1)].map { EmojiReaction(emoji: ReactionEmoji(name: $0.0), count: $0.1, me: false) }
             ownFilter = FilterResult(
-                filter: FilterResult.Filter(id: "preview-filter", title: "見本🔖", context: [.home], filterAction: .warn),
-                keywordMatches: ["見本"]
+                filter: FilterResult.Filter(id: "preview-filter", title: String(localized: "見本🔖", bundle: .module), context: [.home], filterAction: .warn),
+                keywordMatches: [String(localized: "見本", bundle: .module)]
             )
             // 引用元には、カードの中の部品が出るよう、本文と画像を付ける。引用の絵文字の倍率と表示を見せるため、カードの作者の名前と本文にカスタム絵文字を付ける。
-            let quotedAuthor = Account(id: AppearancePreviewSamples.myAccountID, username: "scia", acct: "scia", displayName: "自分:scia:", avatar: avatar, emojis: emojis)
+            let quotedAuthor = Account(id: AppearancePreviewSamples.myAccountID, username: "scia", acct: "scia", displayName: String(localized: "自分:scia:", bundle: .module), avatar: avatar, emojis: emojis)
             quoted = Status(
                 id: "preview-quoted",
                 createdAt: now.addingTimeInterval(-3_600),
                 account: quotedAuthor,
-                content: "<p>引用された投稿です💬:scia:</p>" + PreviewPhoto.credit([.wide]),
+                content: String(localized: "<p>引用された投稿です💬:scia:</p>", bundle: .module) + PreviewPhoto.credit([.wide]),
                 spoilerText: "",
                 url: nil,
                 emojis: emojis,
@@ -334,8 +334,8 @@ public struct AppearancePreviewSamples: Sendable {
             let quotesSeparately = elements.contains(.linkCard) && elements.contains(.quote)
             // 本文にリンクを入れない。リンクカードを選んでいなくても、本文のリンクからカードを作るため。
             var content = elements.contains(.longBody)
-                ? "<p>段落の1つ目です。設定を変えるとタイムラインの投稿がこのように表示されます🎉:scia:</p><blockquote><p>引用した文です。</p></blockquote><p>段落の2つ目です。</p>"
-                : "<p>設定を変えるとタイムラインの投稿がこのように表示されます🎉:scia:</p>"
+                ? String(localized: "<p>段落の1つ目です。設定を変えるとタイムラインの投稿がこのように表示されます🎉:scia:</p><blockquote><p>引用した文です。</p></blockquote><p>段落の2つ目です。</p>", bundle: .module)
+                : String(localized: "<p>設定を変えるとタイムラインの投稿がこのように表示されます🎉:scia:</p>", bundle: .module)
             if elements.contains(.media) {
                 content += PreviewPhoto.credit([.gridFirst, .gridSecond])
             }
@@ -346,7 +346,7 @@ public struct AppearancePreviewSamples: Sendable {
                 minutes: 30,
                 account: scia,
                 content: content,
-                spoiler: elements.contains(.spoiler) ? "注意書き⚠️:scia:" : "",
+                spoiler: elements.contains(.spoiler) ? String(localized: "注意書き⚠️:scia:", bundle: .module) : "",
                 media: elements.contains(.media) ? squareImages : [],
                 poll: elements.contains(.poll) ? poll : nil,
                 card: elements.contains(.linkCard) ? card : nil,
@@ -362,18 +362,18 @@ public struct AppearancePreviewSamples: Sendable {
             )
             var result = [boosts ? Status(id: "\(id)-boost", createdAt: now.addingTimeInterval(-60), account: booster, content: "", spoilerText: "", url: nil, reblog: main) : main]
             if repliesSeparately {
-                result.append(status("\(id)-reply", minutes: 20, account: scia, content: "<p>返信です。</p>", replyingTo: friend))
+                result.append(status("\(id)-reply", minutes: 20, account: scia, content: String(localized: "<p>返信です。</p>", bundle: .module), replyingTo: friend))
             }
             if quotesSeparately {
                 result.append(quote(id: "\(id)-quote"))
             }
             if elements.contains(.filterWarning) {
-                result.append(status("\(id)-filtered", minutes: 15, account: friend, content: "<p>フィルターに一致した投稿です。</p>", filtered: [ownFilter]))
+                result.append(status("\(id)-filtered", minutes: 15, account: friend, content: String(localized: "<p>フィルターに一致した投稿です。</p>", bundle: .module), filtered: [ownFilter]))
             }
             if elements.contains(.nextPosts) {
                 // 基本の投稿とのあいだに区切り線と行の余白を、2件のあいだに返信の線を出す。ブーストの行は返信の線でつながないので、2件を足す。
-                result.append(status("parent", minutes: 1.1, account: scia, content: "<p>次の投稿です。</p>"))
-                result.append(status("child", minutes: 1, account: friend, content: "<p>返信です。</p>", replyingTo: scia, inReplyTo: "preview-parent"))
+                result.append(status("parent", minutes: 1.1, account: scia, content: String(localized: "<p>次の投稿です。</p>", bundle: .module)))
+                result.append(status("child", minutes: 1, account: friend, content: String(localized: "<p>返信です。</p>", bundle: .module), replyingTo: scia, inReplyTo: "preview-parent"))
             }
             return result
         }
@@ -393,14 +393,14 @@ public struct AppearancePreviewSamples: Sendable {
             case .value(AppearanceCatalog.mediaBesideSide), .choice(.tiltsStackedPhotos): onlyEmbedIsBeside ? quoteSample : []
             // 公開範囲のアイコンの要素は、フォロワーのみの投稿で見せる。ほかの公開範囲のスイッチは、その公開範囲の投稿で見せる。
             case .choice(.showsVisibilitySymbol(let visibility)) where visibility != .private:
-                [status("visibility", minutes: 6, account: scia, content: "<p>\(VisibilityOption(visibility.visibility).title)の投稿です。</p>", visibility: visibility.visibility)]
+                [status("visibility", minutes: 6, account: scia, content: String(localized: "<p>\(VisibilityOption(visibility.visibility).title)の投稿です。</p>", bundle: .module), visibility: visibility.visibility)]
             default: []
             }
         }
 
         /// 長い本文を切って「続きを読む」を出すところを見せるため、1行ずつの段落を、既定の切り始める行数より1行だけ多く並べる。切り始める行数を少し増やすと切らなくなり、値の違いが見本に出る。
         private var long: Status {
-            status("long", minutes: 7.2, account: scia, content: (1...33).map { "<p>長い本文の\($0)行目です。</p>" }.joined())
+            status("long", minutes: 7.2, account: scia, content: (1...33).map { String(localized: "<p>長い本文の\($0)行目です。</p>", bundle: .module) }.joined())
         }
 
         /// 絵文字だけの本文を見せるため、先頭にメンションの付いた、絵文字だけの返信。メンションは大きくしない。
@@ -428,7 +428,7 @@ public struct AppearancePreviewSamples: Sendable {
                 createdAt: quoted.createdAt,
                 account: filters ? friend : quoted.account,
                 content: quoted.content,
-                spoilerText: elements.contains(.quoteSpoiler) ? "注意書き⚠️:scia:" : "",
+                spoilerText: elements.contains(.quoteSpoiler) ? String(localized: "注意書き⚠️:scia:", bundle: .module) : "",
                 url: nil,
                 emojis: quoted.emojis,
                 mediaAttachments: quoted.mediaAttachments,
@@ -442,7 +442,7 @@ public struct AppearancePreviewSamples: Sendable {
                 id: id,
                 createdAt: now.addingTimeInterval(-60),
                 account: friend,
-                content: "<p>投稿を引用した投稿です。</p>",
+                content: String(localized: "<p>投稿を引用した投稿です。</p>", bundle: .module),
                 spoilerText: "",
                 url: nil,
                 quote: Quote(state: "accepted", quotedStatus: quoted)
@@ -524,9 +524,9 @@ public struct NotificationAppearancePreviewSamples: Sendable {
 
     private static func notifications(date: Date, sources: PreviewSampleSources) -> [MastodonNotification] {
         let avatar = sources.avatar
-        let scia = Account(id: myAccountID, username: "scia", acct: "scia", displayName: "自分", avatar: avatar)
-        let friend = Account(id: "preview-friend", username: "friend", acct: "friend@example.com", displayName: "他ユーザー", avatar: avatar)
-        let others = ["さくら", "もみじ", "つばき"].enumerated().map { index, name in
+        let scia = Account(id: myAccountID, username: "scia", acct: "scia", displayName: String(localized: "自分", bundle: .module), avatar: avatar)
+        let friend = Account(id: "preview-friend", username: "friend", acct: "friend@example.com", displayName: String(localized: "他ユーザー", bundle: .module), avatar: avatar)
+        let others = [String(localized: "さくら", bundle: .module), String(localized: "もみじ", bundle: .module), String(localized: "つばき", bundle: .module)].enumerated().map { index, name in
             Account(id: "preview-other-\(index)", username: "other\(index)", acct: "other\(index)@example.com", displayName: name, avatar: avatar)
         }
         func photo(_ photo: PreviewPhoto) -> MediaAttachment {
@@ -534,14 +534,14 @@ public struct NotificationAppearancePreviewSamples: Sendable {
             return MediaAttachment(id: photo.rawValue, type: .image, url: url, previewUrl: url, meta: MediaAttachment.Meta(original: MediaAttachment.Size(width: 800, height: 800)))
         }
         let photos = Self.photos
-        let quoted = Status(id: "preview-quoted", createdAt: date, account: friend, content: "<p>引用した投稿です。</p>", spoilerText: "", url: nil)
+        let quoted = Status(id: "preview-quoted", createdAt: date, account: friend, content: String(localized: "<p>引用した投稿です。</p>", bundle: .module), spoilerText: "", url: nil)
         // 本文の行数とサムネイルと引用を示す行を見せるため、長い本文に画像を並べ、投稿を引用した自分の投稿にする。
         // 写真のクレジットは、本文を設定した行数で切っても見えるよう、本文の先頭に書く。
         let reshown = Status(
             id: "preview-reshown",
             createdAt: date,
             account: scia,
-            content: PreviewPhoto.credit(photos) + "<p>ブーストされた自分の投稿です。本文が長いときは設定した行数で切ります。誰が何をしたかの行を主役にするため、本文は控えめな色で短く出します。添付ファイルは小さなサムネイルを1列に並べます。</p>",
+            content: PreviewPhoto.credit(photos) + String(localized: "<p>ブーストされた自分の投稿です。本文が長いときは設定した行数で切ります。誰が何をしたかの行を主役にするため、本文は控えめな色で短く出します。添付ファイルは小さなサムネイルを1列に並べます。</p>", bundle: .module),
             spoilerText: "",
             url: nil,
             mediaAttachments: photos.map(photo),
@@ -551,7 +551,7 @@ public struct NotificationAppearancePreviewSamples: Sendable {
             id: "preview-mentioning",
             createdAt: date,
             account: friend,
-            content: #"<p><span class="h-card"><a href="https://example.com/@scia" class="u-url mention">@<span>scia</span></a></span> メンションです。</p>"#,
+            content: String(localized: #"<p><span class="h-card"><a href="https://example.com/@scia" class="u-url mention">@<span>scia</span></a></span> メンションです。</p>"#, bundle: .module),
             spoilerText: "",
             url: nil,
             mentions: [Mention(id: scia.id, username: scia.username, url: nil, acct: scia.acct)]
@@ -568,7 +568,7 @@ public struct NotificationAppearancePreviewSamples: Sendable {
             MastodonNotification(id: "preview-mention", type: .mention, createdAt: date, account: friend, status: mention),
             // 注意書きの部品を見せる、注意書きのある自分の投稿の再掲。
             MastodonNotification(id: "preview-reblog-spoiler", type: .reblog, createdAt: date, account: friend, status: Status(
-                id: "preview-reshown-spoiler", createdAt: date, account: scia, content: "<p>注意書きを開くと出る本文です。</p>", spoilerText: "注意書き", url: nil
+                id: "preview-reshown-spoiler", createdAt: date, account: scia, content: String(localized: "<p>注意書きを開くと出る本文です。</p>", bundle: .module), spoilerText: String(localized: "注意書き", bundle: .module), url: nil
             )),
         ]
     }

@@ -40,12 +40,11 @@ public enum ListRepliesPolicy: String, CaseIterable, Sendable {
     /// 返信を流さない。`Optional.none`と取り違えないよう、名前を変えている。
     case noReplies = "none"
 
-    /// 選ぶときの名前。Mastodonのwebの日本語の文言に揃える。
     public var title: String {
         switch self {
-        case .followed: "フォロー中のユーザー全員"
-        case .list: "リストのメンバー"
-        case .noReplies: "表示しない"
+        case .followed: String(localized: "フォロー中のユーザー全員", bundle: .module, comment: "選ぶときの名前。Mastodonのwebの日本語の文言に揃える。")
+        case .list: String(localized: "リストのメンバー", bundle: .module, comment: "選ぶときの名前。Mastodonのwebの日本語の文言に揃える。")
+        case .noReplies: String(localized: "表示しない", bundle: .module, comment: "選ぶときの名前。Mastodonのwebの日本語の文言に揃える。")
         }
     }
 }

@@ -486,16 +486,14 @@ public final class ProfileStore {
 }
 
 extension FollowState {
-    /// プロフィールのフォローのボタンの文言。ボタンを出さない状態ではnil。
-    /// 関係を読む前（`unknown`）は、届いたときに場所が動かないよう、フォローする前と同じ文言で場所を取る。
     public var buttonTitle: String? {
         switch self {
-        case .myself: "プロフィールを編集"
+        case .myself: String(localized: "プロフィールを編集", bundle: .module, comment: "プロフィールのフォローのボタンの文言。ボタンを出さない状態ではnil。関係を読む前（`unknown`）は、届いたときに場所が動かないよう、フォローする前と同じ文言で場所を取る。")
         case .loadFailed, .blocked, .moved: nil
-        case .unknown: "フォローする"
-        case .notFollowing(let locked): locked ? "フォローをリクエスト" : "フォローする"
-        case .requested: "リクエスト中"
-        case .following: "フォロー中"
+        case .unknown: String(localized: "フォローする", bundle: .module, comment: "プロフィールのフォローのボタンの文言。ボタンを出さない状態ではnil。関係を読む前（`unknown`）は、届いたときに場所が動かないよう、フォローする前と同じ文言で場所を取る。")
+        case .notFollowing(let locked): locked ? String(localized: "フォローをリクエスト", bundle: .module, comment: "プロフィールのフォローのボタンの文言。ボタンを出さない状態ではnil。関係を読む前（`unknown`）は、届いたときに場所が動かないよう、フォローする前と同じ文言で場所を取る。") : String(localized: "フォローする", bundle: .module, comment: "プロフィールのフォローのボタンの文言。ボタンを出さない状態ではnil。関係を読む前（`unknown`）は、届いたときに場所が動かないよう、フォローする前と同じ文言で場所を取る。")
+        case .requested: String(localized: "リクエスト中", bundle: .module, comment: "プロフィールのフォローのボタンの文言。ボタンを出さない状態ではnil。関係を読む前（`unknown`）は、届いたときに場所が動かないよう、フォローする前と同じ文言で場所を取る。")
+        case .following: String(localized: "フォロー中", bundle: .module, comment: "プロフィールのフォローのボタンの文言。ボタンを出さない状態ではnil。関係を読む前（`unknown`）は、届いたときに場所が動かないよう、フォローする前と同じ文言で場所を取る。")
         }
     }
 }

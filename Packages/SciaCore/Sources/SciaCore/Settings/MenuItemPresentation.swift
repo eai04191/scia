@@ -29,9 +29,9 @@ public protocol MenuItemPresentable {
 extension MenuItemPresentable {
     public func symbolName(favouriteIcon: FavouriteIcon) -> String { symbolName }
     public var detail: String? { nil }
-    public static var mainSectionTitle: String { "メニュー" }
+    public static var mainSectionTitle: String { String(localized: "メニュー", bundle: .module) }
     public static var mainSectionNote: String? { nil }
-    public static var moreSectionTitle: String { "その他" }
+    public static var moreSectionTitle: String { String(localized: "その他", bundle: .module) }
     public static var moreSectionNote: String? { nil }
     public static var supportsSeparators: Bool { true }
     public static var supportsRowSeparators: Bool { true }
@@ -86,46 +86,46 @@ extension StatusMenuItem: MenuItemContentProviding {
 
     public var content: MenuItemContent {
         switch self {
-        case .openThread: .own(title: "スレッドを開く", symbolName: "text.bubble")
-        case .reply: .own(title: "返信", symbolName: "arrowshape.turn.up.left")
-        case .favourite: .own(title: "お気に入り", symbolName: "star")
-        case .reblog: .own(title: "ブースト", symbolName: "arrow.2.squarepath")
-        case .bookmark: .own(title: "ブックマーク", symbolName: "bookmark")
-        case .quote: .own(title: "引用", symbolName: "quote.bubble")
-        case .emojiReaction: .own(title: "リアクション", symbolName: "face.smiling")
-        case .reblogWithVisibility: .own(title: "公開範囲を選んでブースト", symbolName: "arrow.2.squarepath")
-        case .otherAccounts: .own(title: "別のアカウントで", symbolName: "person.2")
-        case .pin: .own(title: "プロフィールに固定", symbolName: "pin")
-        case .muteConversation: .own(title: "会話をミュート", symbolName: "bell.slash")
+        case .openThread: .own(title: String(localized: "スレッドを開く", bundle: .module), symbolName: "text.bubble")
+        case .reply: .own(title: String(localized: "返信", bundle: .module), symbolName: "arrowshape.turn.up.left")
+        case .favourite: .own(title: String(localized: "お気に入り", bundle: .module), symbolName: "star")
+        case .reblog: .own(title: String(localized: "ブースト", bundle: .module), symbolName: "arrow.2.squarepath")
+        case .bookmark: .own(title: String(localized: "ブックマーク", bundle: .module), symbolName: "bookmark")
+        case .quote: .own(title: String(localized: "引用", bundle: .module), symbolName: "quote.bubble")
+        case .emojiReaction: .own(title: String(localized: "リアクション", bundle: .module), symbolName: "face.smiling")
+        case .reblogWithVisibility: .own(title: String(localized: "公開範囲を選んでブースト", bundle: .module), symbolName: "arrow.2.squarepath")
+        case .otherAccounts: .own(title: String(localized: "別のアカウントで", bundle: .module), symbolName: "person.2")
+        case .pin: .own(title: String(localized: "プロフィールに固定", bundle: .module), symbolName: "pin")
+        case .muteConversation: .own(title: String(localized: "会話をミュート", bundle: .module), symbolName: "bell.slash")
         case .copyLink: .url(.copyLink)
-        case .copyText: .own(title: "テキストをコピー", symbolName: "doc.on.doc")
-        case .selectText: .own(title: "テキストを選択", symbolName: "character.cursor.ibeam")
+        case .copyText: .own(title: String(localized: "テキストをコピー", bundle: .module), symbolName: "doc.on.doc")
+        case .selectText: .own(title: String(localized: "テキストを選択", bundle: .module), symbolName: "character.cursor.ibeam")
         case .share: .url(.share)
-        case .select: .own(title: "選択", symbolName: "checkmark.circle")
+        case .select: .own(title: String(localized: "選択", bundle: .module), symbolName: "checkmark.circle")
         case .openInBrowser: .url(.openInBrowser)
         case .openInDefaultBrowser: .url(.openInDefaultBrowser)
         case .openInAppSafari: .url(.openInAppSafari)
-        case .editHistory: .own(title: "編集履歴", symbolName: "clock.arrow.circlepath")
-        case .favouritedBy: .own(title: "お気に入りした人", symbolName: "star.circle")
-        case .rebloggedBy: .own(title: "ブーストした人", symbolName: "arrow.2.circlepath.circle")
-        case .quotedBy: .own(title: "引用した投稿", symbolName: "text.quote")
-        case .quotePolicy: .own(title: "引用できる人", symbolName: "person.badge.shield.checkmark")
-        case .revokeQuote: .own(title: "引用を取り消す", symbolName: "nosign")
-        case .edit: .own(title: "編集", symbolName: "pencil")
-        case .delete: .own(title: "削除", symbolName: "trash")
-        case .redraft: .own(title: "削除して再投稿", symbolName: "square.and.pencil")
-        case .dismissNotification: .own(title: "通知を削除", symbolName: "xmark.bin")
-        case .hideMedia: .own(title: "メディアを隠す", symbolName: "eye.slash")
-        case .systemTranslate: .own(title: "翻訳", symbolName: "translate")
-        case .toggleTranslation: .own(title: "原文を表示", symbolName: "text.alignleft")
-        case .notifyingUser: .own(title: "通知したユーザー", symbolName: "bell")
-        case .author: .own(title: "投稿したユーザー", symbolName: "person.crop.circle")
-        case .booster: .own(title: "ブーストしたユーザー", symbolName: "person.crop.circle.badge.plus")
-        case .mentionedUsers: .own(title: "メンションされたユーザー", symbolName: "at")
-        case .customEmojis: .own(title: "カスタム絵文字", symbolName: "face.smiling")
-        case .apiResponse: .own(title: "APIの応答", symbolName: "curlybraces")
-        case .hashtags: .own(title: "ハッシュタグ", symbolName: "number")
-        case .customize: .own(title: "カスタマイズ", symbolName: "slider.horizontal.3")
+        case .editHistory: .own(title: String(localized: "編集履歴", bundle: .module), symbolName: "clock.arrow.circlepath")
+        case .favouritedBy: .own(title: String(localized: "お気に入りした人", bundle: .module), symbolName: "star.circle")
+        case .rebloggedBy: .own(title: String(localized: "ブーストした人", bundle: .module), symbolName: "arrow.2.circlepath.circle")
+        case .quotedBy: .own(title: String(localized: "引用した投稿", bundle: .module), symbolName: "text.quote")
+        case .quotePolicy: .own(title: String(localized: "引用できる人", bundle: .module), symbolName: "person.badge.shield.checkmark")
+        case .revokeQuote: .own(title: String(localized: "引用を取り消す", bundle: .module), symbolName: "nosign")
+        case .edit: .own(title: String(localized: "編集", bundle: .module), symbolName: "pencil")
+        case .delete: .own(title: String(localized: "削除", bundle: .module), symbolName: "trash")
+        case .redraft: .own(title: String(localized: "削除して再投稿", bundle: .module), symbolName: "square.and.pencil")
+        case .dismissNotification: .own(title: String(localized: "通知を削除", bundle: .module), symbolName: "xmark.bin")
+        case .hideMedia: .own(title: String(localized: "メディアを隠す", bundle: .module), symbolName: "eye.slash")
+        case .systemTranslate: .own(title: String(localized: "翻訳", bundle: .module), symbolName: "translate")
+        case .toggleTranslation: .own(title: String(localized: "原文を表示", bundle: .module), symbolName: "text.alignleft")
+        case .notifyingUser: .own(title: String(localized: "通知したユーザー", bundle: .module), symbolName: "bell")
+        case .author: .own(title: String(localized: "投稿したユーザー", bundle: .module), symbolName: "person.crop.circle")
+        case .booster: .own(title: String(localized: "ブーストしたユーザー", bundle: .module), symbolName: "person.crop.circle.badge.plus")
+        case .mentionedUsers: .own(title: String(localized: "メンションされたユーザー", bundle: .module), symbolName: "at")
+        case .customEmojis: .own(title: String(localized: "カスタム絵文字", bundle: .module), symbolName: "face.smiling")
+        case .apiResponse: .own(title: String(localized: "APIの応答", bundle: .module), symbolName: "curlybraces")
+        case .hashtags: .own(title: String(localized: "ハッシュタグ", bundle: .module), symbolName: "number")
+        case .customize: .own(title: String(localized: "カスタマイズ", bundle: .module), symbolName: "slider.horizontal.3")
         }
     }
 }
@@ -133,30 +133,30 @@ extension StatusMenuItem: MenuItemContentProviding {
 extension UserMenuItem: MenuItemContentProviding {
     public var content: MenuItemContent {
         switch self {
-        case .profile: .own(title: "プロフィール", symbolName: "person.crop.circle")
-        case .mention: .own(title: "メンション", symbolName: "square.and.pencil")
-        case .copyHandle: .own(title: "ハンドルをコピー", symbolName: "at")
-        case .copyUsername: .own(title: "ユーザー名をコピー", symbolName: "person")
-        case .copyServer: .own(title: "サーバーをコピー", symbolName: "server.rack")
+        case .profile: .own(title: String(localized: "プロフィール", bundle: .module), symbolName: "person.crop.circle")
+        case .mention: .own(title: String(localized: "メンション", bundle: .module), symbolName: "square.and.pencil")
+        case .copyHandle: .own(title: String(localized: "ハンドルをコピー", bundle: .module), symbolName: "at")
+        case .copyUsername: .own(title: String(localized: "ユーザー名をコピー", bundle: .module), symbolName: "person")
+        case .copyServer: .own(title: String(localized: "サーバーをコピー", bundle: .module), symbolName: "server.rack")
         case .copyLink: .url(.copyLink)
         case .share: .url(.share)
         case .openInBrowser: .url(.openInBrowser)
         case .openInDefaultBrowser: .url(.openInDefaultBrowser)
         case .openInAppSafari: .url(.openInAppSafari)
-        case .follow: .own(title: "フォロー", symbolName: "person.badge.plus")
-        case .addToList: .own(title: "リストに追加", symbolName: "text.badge.plus")
-        case .showReblogs: .own(title: "ブーストを表示", symbolName: "arrow.2.squarepath")
-        case .autoTranslation: .own(title: "自動翻訳", symbolName: "translate")
+        case .follow: .own(title: String(localized: "フォロー", bundle: .module), symbolName: "person.badge.plus")
+        case .addToList: .own(title: String(localized: "リストに追加", bundle: .module), symbolName: "text.badge.plus")
+        case .showReblogs: .own(title: String(localized: "ブーストを表示", bundle: .module), symbolName: "arrow.2.squarepath")
+        case .autoTranslation: .own(title: String(localized: "自動翻訳", bundle: .module), symbolName: "translate")
         case .editDisplay: .own(title: UserDisplayTexts.edit, symbolName: "person.crop.square")
-        case .notify: .own(title: "投稿を通知", symbolName: "bell")
-        case .endorse: .own(title: "プロフィールで紹介", symbolName: "person.text.rectangle")
-        case .note: .own(title: "メモを追加", symbolName: "note.text")
-        case .mute: .own(title: "ミュート", symbolName: "speaker.slash")
-        case .block: .own(title: "ブロック", symbolName: "hand.raised")
-        case .blockDomain: .own(title: "ドメインをブロック", symbolName: "network.slash")
-        case .report: .own(title: "通報", symbolName: "flag")
-        case .otherAccounts: .own(title: "別のアカウントで", symbolName: "person.2")
-        case .customize: .own(title: "カスタマイズ", symbolName: "slider.horizontal.3")
+        case .notify: .own(title: String(localized: "投稿を通知", bundle: .module), symbolName: "bell")
+        case .endorse: .own(title: String(localized: "プロフィールで紹介", bundle: .module), symbolName: "person.text.rectangle")
+        case .note: .own(title: String(localized: "メモを追加", bundle: .module), symbolName: "note.text")
+        case .mute: .own(title: String(localized: "ミュート", bundle: .module), symbolName: "speaker.slash")
+        case .block: .own(title: String(localized: "ブロック", bundle: .module), symbolName: "hand.raised")
+        case .blockDomain: .own(title: String(localized: "ドメインをブロック", bundle: .module), symbolName: "network.slash")
+        case .report: .own(title: String(localized: "通報", bundle: .module), symbolName: "flag")
+        case .otherAccounts: .own(title: String(localized: "別のアカウントで", bundle: .module), symbolName: "person.2")
+        case .customize: .own(title: String(localized: "カスタマイズ", bundle: .module), symbolName: "slider.horizontal.3")
         }
     }
 }
@@ -168,10 +168,10 @@ extension LinkMenuItem: MenuItemContentProviding {
         case .openInDefaultBrowser: .url(.openInDefaultBrowser)
         // 投稿とハッシュタグのURLはMastodonのhttpsのページだが、本文のリンクはほかのスキームもありうる。
         case .openInAppSafari: .url(.openInAppSafari)
-        case .openAsProfile: .own(title: "プロフィールとして開く", symbolName: "person.crop.circle")
+        case .openAsProfile: .own(title: String(localized: "プロフィールとして開く", bundle: .module), symbolName: "person.crop.circle")
         case .copyLink: .url(.copyLink)
         case .share: .url(.share)
-        case .customize: .own(title: "カスタマイズ", symbolName: "slider.horizontal.3")
+        case .customize: .own(title: String(localized: "カスタマイズ", bundle: .module), symbolName: "slider.horizontal.3")
         }
     }
 }
@@ -183,11 +183,11 @@ extension ExternalPostMenuItem: MenuItemContentProviding {
         case .openInDefaultBrowser: .url(.openInDefaultBrowser)
         case .openInAppSafari: .url(.openInAppSafari)
         case .copyLink: .url(.copyLink)
-        case .copyText: .own(title: "テキストをコピー", symbolName: "doc.on.doc")
+        case .copyText: .own(title: String(localized: "テキストをコピー", bundle: .module), symbolName: "doc.on.doc")
         case .share: .url(.share)
-        case .systemTranslate: .own(title: "翻訳", symbolName: "translate")
-        case .toggleTranslation: .own(title: "原文を表示", symbolName: "text.alignleft")
-        case .customize: .own(title: "カスタマイズ", symbolName: "slider.horizontal.3")
+        case .systemTranslate: .own(title: String(localized: "翻訳", bundle: .module), symbolName: "translate")
+        case .toggleTranslation: .own(title: String(localized: "原文を表示", bundle: .module), symbolName: "text.alignleft")
+        case .customize: .own(title: String(localized: "カスタマイズ", bundle: .module), symbolName: "slider.horizontal.3")
         }
     }
 }
@@ -195,11 +195,11 @@ extension ExternalPostMenuItem: MenuItemContentProviding {
 extension ProfileTextMenuItem: MenuItemContentProviding {
     public var content: MenuItemContent {
         switch self {
-        case .copyText: .own(title: "テキストをコピー", symbolName: "doc.on.doc")
-        case .copyLabel: .own(title: "ラベルをコピー", symbolName: "tag")
-        case .systemTranslate: .own(title: "翻訳", symbolName: "translate")
-        case .customEmojis: .own(title: "カスタム絵文字", symbolName: "face.smiling")
-        case .customize: .own(title: "カスタマイズ", symbolName: "slider.horizontal.3")
+        case .copyText: .own(title: String(localized: "テキストをコピー", bundle: .module), symbolName: "doc.on.doc")
+        case .copyLabel: .own(title: String(localized: "ラベルをコピー", bundle: .module), symbolName: "tag")
+        case .systemTranslate: .own(title: String(localized: "翻訳", bundle: .module), symbolName: "translate")
+        case .customEmojis: .own(title: String(localized: "カスタム絵文字", bundle: .module), symbolName: "face.smiling")
+        case .customize: .own(title: String(localized: "カスタマイズ", bundle: .module), symbolName: "slider.horizontal.3")
         }
     }
 }
@@ -207,18 +207,18 @@ extension ProfileTextMenuItem: MenuItemContentProviding {
 extension HashtagMenuItem: MenuItemContentProviding {
     public var content: MenuItemContent {
         switch self {
-        case .timeline: .own(title: "すべての投稿", symbolName: "number")
-        case .follow: .own(title: "フォロー", symbolName: "plus.circle")
-        case .mute: .own(title: "ミュート", symbolName: "speaker.slash")
-        case .feature: .own(title: "プロフィールで紹介", symbolName: "person.text.rectangle")
-        case .accountStatuses: .own(title: "投稿したユーザーの投稿", symbolName: "person.crop.square")
-        case .addToCompose: .own(title: "投稿欄に追加", symbolName: "square.and.pencil")
+        case .timeline: .own(title: String(localized: "すべての投稿", bundle: .module), symbolName: "number")
+        case .follow: .own(title: String(localized: "フォロー", bundle: .module), symbolName: "plus.circle")
+        case .mute: .own(title: String(localized: "ミュート", bundle: .module), symbolName: "speaker.slash")
+        case .feature: .own(title: String(localized: "プロフィールで紹介", bundle: .module), symbolName: "person.text.rectangle")
+        case .accountStatuses: .own(title: String(localized: "投稿したユーザーの投稿", bundle: .module), symbolName: "person.crop.square")
+        case .addToCompose: .own(title: String(localized: "投稿欄に追加", bundle: .module), symbolName: "square.and.pencil")
         case .openInBrowser: .url(.openInBrowser)
         case .openInDefaultBrowser: .url(.openInDefaultBrowser)
         case .openInAppSafari: .url(.openInAppSafari)
         case .copyLink: .url(.copyLink)
         case .share: .url(.share)
-        case .customize: .own(title: "カスタマイズ", symbolName: "slider.horizontal.3")
+        case .customize: .own(title: String(localized: "カスタマイズ", bundle: .module), symbolName: "slider.horizontal.3")
         }
     }
 }
@@ -237,11 +237,11 @@ public enum URLMenuAction: Sendable {
 
     public var title: String {
         switch self {
-        case .copyLink: "リンクをコピー"
-        case .share: "共有"
-        case .openInBrowser: "ブラウザで開く"
-        case .openInDefaultBrowser: "デフォルトのブラウザで開く"
-        case .openInAppSafari: "アプリ内のSafariで開く"
+        case .copyLink: String(localized: "リンクをコピー", bundle: .module)
+        case .share: String(localized: "共有", bundle: .module)
+        case .openInBrowser: String(localized: "ブラウザで開く", bundle: .module)
+        case .openInDefaultBrowser: String(localized: "デフォルトのブラウザで開く", bundle: .module)
+        case .openInAppSafari: String(localized: "アプリ内のSafariで開く", bundle: .module)
         }
     }
 
@@ -281,15 +281,15 @@ extension TabItem: MenuItemPresentable {
 
     public var title: String {
         switch self {
-        case .home: "ホーム"
-        case .local: "ローカル"
-        case .federated: "連合"
-        case .notifications: "通知"
-        case .search: "検索"
-        case .bookmarks: "ブックマーク"
-        case .favourites: "お気に入り"
-        case .scheduled: "予約投稿"
-        case .followedTags: "フォロー中のハッシュタグ"
+        case .home: String(localized: "ホーム", bundle: .module)
+        case .local: String(localized: "ローカル", bundle: .module)
+        case .federated: String(localized: "連合", bundle: .module)
+        case .notifications: String(localized: "通知", bundle: .module)
+        case .search: String(localized: "検索", bundle: .module)
+        case .bookmarks: String(localized: "ブックマーク", bundle: .module)
+        case .favourites: String(localized: "お気に入り", bundle: .module)
+        case .scheduled: String(localized: "予約投稿", bundle: .module)
+        case .followedTags: String(localized: "フォロー中のハッシュタグ", bundle: .module)
         case .list(_, let title): title
         case .hashtag(let name, let title): title.isEmpty ? "#\(name)" : title
         case .accountHashtag(_, _, let name, let title): title.isEmpty ? "#\(name)" : title
@@ -298,13 +298,10 @@ extension TabItem: MenuItemPresentable {
         }
     }
 
-    /// ハッシュタグは、名前を付けたら元のハッシュタグを添える。
-    /// ユーザーのハッシュタグは、同じハッシュタグの項目と見分けられるよう、誰の投稿かを添える。
-    /// プロフィールは、名前だけでは分からないハンドル（ほかのサーバーの人のサーバー、付けた名前のときはハンドル全体）を添える。
     public var detail: String? {
         switch self {
         case .hashtag(let name, let title): title.isEmpty ? nil : "#\(name)"
-        case .accountHashtag(_, let acct, let name, let title): title.isEmpty ? "@\(acct)の投稿" : "#\(name)、@\(acct)の投稿"
+        case .accountHashtag(_, let acct, let name, let title): title.isEmpty ? String(localized: "@\(acct)の投稿", bundle: .module, comment: "ハッシュタグは、名前を付けたら元のハッシュタグを添える。ユーザーのハッシュタグは、同じハッシュタグの項目と見分けられるよう、誰の投稿かを添える。プロフィールは、名前だけでは分からないハンドル（ほかのサーバーの人のサーバー、付けた名前のときはハンドル全体）を添える。") : String(localized: "#\(name)、@\(acct)の投稿", bundle: .module, comment: "ハッシュタグは、名前を付けたら元のハッシュタグを添える。ユーザーのハッシュタグは、同じハッシュタグの項目と見分けられるよう、誰の投稿かを添える。プロフィールは、名前だけでは分からないハンドル（ほかのサーバーの人のサーバー、付けた名前のときはハンドル全体）を添える。")
         case .profile(_, let acct, let title): title.isEmpty && !acct.contains("@") ? nil : "@\(acct)"
         default: nil
         }
@@ -328,9 +325,9 @@ extension TabItem: MenuItemPresentable {
         }
     }
 
-    public static var mainSectionTitle: String { "タブバー" }
-    public static var moreSectionTitle: String { "切り替えタブ" }
-    public static var moreSectionNote: String? { "タブバーの最後のタブにまとめて表示されます。" }
+    public static var mainSectionTitle: String { String(localized: "タブバー", bundle: .module) }
+    public static var moreSectionTitle: String { String(localized: "切り替えタブ", bundle: .module) }
+    public static var moreSectionNote: String? { String(localized: "タブバーの最後のタブにまとめて表示されます。", bundle: .module) }
     /// タブは1つずつ並ぶだけで、グループを分けるものがないため、区切り線を足させない。
     public static var supportsSeparators: Bool { false }
     public static var supportsRowSeparators: Bool { false }
@@ -342,20 +339,20 @@ extension TabItem: MenuItemPresentable {
 extension ComposeToolItem: MenuItemPresentable {
     public var title: String {
         switch self {
-        case .visibility: "公開範囲"
-        case .media: "メディアを添付"
-        case .expand: "広げて書く"
-        case .spoiler: "注意書き"
-        case .poll: "投票"
-        case .schedule: "予約"
-        case .language: "言語"
-        case .linkTitle: "リンクにタイトルを付ける"
-        case .customEmoji: "カスタム絵文字"
-        case .customize: "カスタマイズ"
-        case .mention: "メンション"
-        case .hashtag: "ハッシュタグ"
-        case .discardDraft: "下書きを破棄"
-        case .account: "投稿するアカウント"
+        case .visibility: String(localized: "公開範囲", bundle: .module)
+        case .media: String(localized: "メディアを添付", bundle: .module)
+        case .expand: String(localized: "広げて書く", bundle: .module)
+        case .spoiler: String(localized: "注意書き", bundle: .module)
+        case .poll: String(localized: "投票", bundle: .module)
+        case .schedule: String(localized: "予約", bundle: .module)
+        case .language: String(localized: "言語", bundle: .module)
+        case .linkTitle: String(localized: "リンクにタイトルを付ける", bundle: .module)
+        case .customEmoji: String(localized: "カスタム絵文字", bundle: .module)
+        case .customize: String(localized: "カスタマイズ", bundle: .module)
+        case .mention: String(localized: "メンション", bundle: .module)
+        case .hashtag: String(localized: "ハッシュタグ", bundle: .module)
+        case .discardDraft: String(localized: "下書きを破棄", bundle: .module)
+        case .account: String(localized: "投稿するアカウント", bundle: .module)
         }
     }
 
@@ -378,9 +375,9 @@ extension ComposeToolItem: MenuItemPresentable {
         }
     }
 
-    public static var mainSectionTitle: String { "＋のメニュー" }
-    public static var moreSectionTitle: String { "ツールバー" }
-    public static var moreSectionNote: String? { "入りきらない項目は＋のメニューに表示されます。" }
+    public static var mainSectionTitle: String { String(localized: "＋のメニュー", bundle: .module) }
+    public static var moreSectionTitle: String { String(localized: "ツールバー", bundle: .module) }
+    public static var moreSectionNote: String? { String(localized: "入りきらない項目は＋のメニューに表示されます。", bundle: .module) }
     /// ツールバーは横並びの区切り線に関わらず横に並ぶ。
     public static var arrangesRowsInMoreSection: Bool { false }
 }
@@ -388,10 +385,10 @@ extension ComposeToolItem: MenuItemPresentable {
 extension ReactionMenuItem: MenuItemContentProviding {
     public var content: MenuItemContent {
         switch self {
-        case .toggle: .own(title: "リアクションする・外す", symbolName: "face.smiling")
-        case .reactedBy: .own(title: "リアクションした人", symbolName: "person.2")
-        case .open: .own(title: "開く", symbolName: "arrow.up.left.and.arrow.down.right")
-        case .customize: .own(title: "カスタマイズ", symbolName: "slider.horizontal.3")
+        case .toggle: .own(title: String(localized: "リアクションする・外す", bundle: .module), symbolName: "face.smiling")
+        case .reactedBy: .own(title: String(localized: "リアクションした人", bundle: .module), symbolName: "person.2")
+        case .open: .own(title: String(localized: "開く", bundle: .module), symbolName: "arrow.up.left.and.arrow.down.right")
+        case .customize: .own(title: String(localized: "カスタマイズ", bundle: .module), symbolName: "slider.horizontal.3")
         }
     }
 }
@@ -399,17 +396,17 @@ extension ReactionMenuItem: MenuItemContentProviding {
 extension CustomEmojiMenuItem: MenuItemContentProviding {
     public var content: MenuItemContent {
         switch self {
-        case .copyShortcode: .own(title: "ショートコードをコピー", symbolName: "doc.on.doc")
-        case .display: .own(title: "表示", symbolName: "eye")
-        case .open: .own(title: "開く", symbolName: "arrow.up.left.and.arrow.down.right")
-        case .share: .own(title: "共有", symbolName: "square.and.arrow.up")
-        case .saveToPhotos: .own(title: "写真に保存", symbolName: "square.and.arrow.down")
+        case .copyShortcode: .own(title: String(localized: "ショートコードをコピー", bundle: .module), symbolName: "doc.on.doc")
+        case .display: .own(title: String(localized: "表示", bundle: .module), symbolName: "eye")
+        case .open: .own(title: String(localized: "開く", bundle: .module), symbolName: "arrow.up.left.and.arrow.down.right")
+        case .share: .own(title: String(localized: "共有", bundle: .module), symbolName: "square.and.arrow.up")
+        case .saveToPhotos: .own(title: String(localized: "写真に保存", bundle: .module), symbolName: "square.and.arrow.down")
         case .copyLink: .url(.copyLink)
         case .openInBrowser: .url(.openInBrowser)
         case .openInDefaultBrowser: .url(.openInDefaultBrowser)
         case .openInAppSafari: .url(.openInAppSafari)
-        case .info: .own(title: "メディアの情報", symbolName: "info.circle")
-        case .customize: .own(title: "カスタマイズ", symbolName: "slider.horizontal.3")
+        case .info: .own(title: String(localized: "メディアの情報", bundle: .module), symbolName: "info.circle")
+        case .customize: .own(title: String(localized: "カスタマイズ", bundle: .module), symbolName: "slider.horizontal.3")
         }
     }
 }
@@ -417,18 +414,18 @@ extension CustomEmojiMenuItem: MenuItemContentProviding {
 extension MediaMenuItem: MenuItemContentProviding {
     public var content: MenuItemContent {
         switch self {
-        case .open: .own(title: "開く", symbolName: "arrow.up.left.and.arrow.down.right")
-        case .share: .own(title: "共有", symbolName: "square.and.arrow.up")
-        case .saveToPhotos: .own(title: "写真に保存", symbolName: "square.and.arrow.down")
-        case .altText: .own(title: "代替テキスト", symbolName: "text.below.photo")
-        case .translateText: .own(title: "画像の文字を翻訳", symbolName: "translate")
+        case .open: .own(title: String(localized: "開く", bundle: .module), symbolName: "arrow.up.left.and.arrow.down.right")
+        case .share: .own(title: String(localized: "共有", bundle: .module), symbolName: "square.and.arrow.up")
+        case .saveToPhotos: .own(title: String(localized: "写真に保存", bundle: .module), symbolName: "square.and.arrow.down")
+        case .altText: .own(title: String(localized: "代替テキスト", bundle: .module), symbolName: "text.below.photo")
+        case .translateText: .own(title: String(localized: "画像の文字を翻訳", bundle: .module), symbolName: "translate")
         case .copyLink: .url(.copyLink)
         case .openInBrowser: .url(.openInBrowser)
         case .openInDefaultBrowser: .url(.openInDefaultBrowser)
         case .openInAppSafari: .url(.openInAppSafari)
-        case .status: .own(title: "投稿", symbolName: "text.bubble")
-        case .info: .own(title: "メディアの情報", symbolName: "info.circle")
-        case .customize: .own(title: "カスタマイズ", symbolName: "slider.horizontal.3")
+        case .status: .own(title: String(localized: "投稿", bundle: .module), symbolName: "text.bubble")
+        case .info: .own(title: String(localized: "メディアの情報", bundle: .module), symbolName: "info.circle")
+        case .customize: .own(title: String(localized: "カスタマイズ", bundle: .module), symbolName: "slider.horizontal.3")
         }
     }
 }

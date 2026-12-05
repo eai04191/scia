@@ -14,8 +14,8 @@ public enum MediaUploadError: Error, Equatable, Sendable, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .rejected(let error): error.serverMessage ?? "サーバーがメディアを受け付けませんでした。"
-        case .processingFailed(let error): error.serverMessage ?? "サーバーでメディアを変換できませんでした。"
+        case .rejected(let error): error.serverMessage ?? String(localized: "サーバーがメディアを受け付けませんでした。", bundle: .module)
+        case .processingFailed(let error): error.serverMessage ?? String(localized: "サーバーでメディアを変換できませんでした。", bundle: .module)
         }
     }
 }
@@ -30,7 +30,7 @@ public enum StatusPostError: Error, Equatable, Sendable, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .attachmentsNotReady: "アップロードが済んでいないメディアがあります。"
+        case .attachmentsNotReady: String(localized: "アップロードが済んでいないメディアがあります。", bundle: .module)
         }
     }
 }
@@ -42,7 +42,7 @@ public enum RedraftMediaError: Error, Equatable, Sendable, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .notReleased: "サーバーが元の投稿を削除し終えていないため、元の投稿のメディアを付けられませんでした。しばらくしてからもう一度投稿するか、元の投稿のメディアを外してください。"
+        case .notReleased: String(localized: "サーバーが元の投稿を削除し終えていないため、元の投稿のメディアを付けられませんでした。しばらくしてからもう一度投稿するか、元の投稿のメディアを外してください。", bundle: .module)
         }
     }
 }

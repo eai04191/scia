@@ -1,3 +1,5 @@
+import Foundation
+
 /// レイアウトのコンポーネント「添付のアイコン」に並べるアイコン。仕様はdocs/post-layout.mdの「部品」にある。
 public enum AttachmentSymbol: Hashable, Sendable {
     case image
@@ -19,15 +21,14 @@ public enum AttachmentSymbol: Hashable, Sendable {
         }
     }
 
-    /// 読み上げで、アイコンの代わりに読む名前。
     public var title: String {
         switch self {
-        case .image: "画像"
-        case .video: "動画"
-        case .audio: "音声"
-        case .poll: "投票"
-        case .linkCard: "リンクカード"
-        case .quote: "引用"
+        case .image: String(localized: "画像", bundle: .module, comment: "読み上げで、アイコンの代わりに読む名前。")
+        case .video: String(localized: "動画", bundle: .module, comment: "読み上げで、アイコンの代わりに読む名前。")
+        case .audio: String(localized: "音声", bundle: .module, comment: "読み上げで、アイコンの代わりに読む名前。")
+        case .poll: String(localized: "投票", bundle: .module, comment: "読み上げで、アイコンの代わりに読む名前。")
+        case .linkCard: String(localized: "リンクカード", bundle: .module, comment: "読み上げで、アイコンの代わりに読む名前。")
+        case .quote: String(localized: "引用", bundle: .module, comment: "読み上げで、アイコンの代わりに読む名前。")
         }
     }
 
@@ -46,6 +47,6 @@ public enum AttachmentSymbol: Hashable, Sendable {
 
     /// VoiceOverで読み上げるテキスト。
     public static func spokenText(_ symbols: [AttachmentSymbol]) -> String {
-        symbols.map(\.title).joined(separator: "、")
+        symbols.map(\.title).joinedAsTextList
     }
 }

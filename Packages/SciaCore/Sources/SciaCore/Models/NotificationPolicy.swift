@@ -180,43 +180,39 @@ public enum NotificationRequestDecision: Sendable, Equatable {
 }
 
 extension NotificationPolicy.Item {
-    /// 項目の名前。Mastodonのwebの日本語訳から、画面のタイトルと重なる「からの通知」を省く。
     public var title: String {
         switch self {
-        case .notFollowing: "フォローしていないアカウント"
-        case .notFollowers: "フォローされていないアカウント"
-        case .newAccounts: "新しいアカウント"
-        case .privateMentions: "外部からの非公開の返信"
-        case .limitedAccounts: "モデレーションされたアカウント"
+        case .notFollowing: String(localized: "フォローしていないアカウント", bundle: .module, comment: "項目の名前。Mastodonのwebの日本語訳から、画面のタイトルと重なる「からの通知」を省く。")
+        case .notFollowers: String(localized: "フォローされていないアカウント", bundle: .module, comment: "項目の名前。Mastodonのwebの日本語訳から、画面のタイトルと重なる「からの通知」を省く。")
+        case .newAccounts: String(localized: "新しいアカウント", bundle: .module, comment: "項目の名前。Mastodonのwebの日本語訳から、画面のタイトルと重なる「からの通知」を省く。")
+        case .privateMentions: String(localized: "外部からの非公開の返信", bundle: .module, comment: "項目の名前。Mastodonのwebの日本語訳から、画面のタイトルと重なる「からの通知」を省く。")
+        case .limitedAccounts: String(localized: "モデレーションされたアカウント", bundle: .module, comment: "項目の名前。Mastodonのwebの日本語訳から、画面のタイトルと重なる「からの通知」を省く。")
         }
     }
 
-    /// 項目の説明。Mastodonのwebの日本語訳に揃える。日数（3日と30日）は、APIで返らず、webも文言に決まった値で書いているため、同じ値にする。
     public var hint: String {
         switch self {
-        case .notFollowing: "手動で通知を受け入れたアカウントは対象外です"
-        case .notFollowers: "フォローされていてもフォローから3日経っていない場合は対象になります"
-        case .newAccounts: "作成から30日以内のアカウントが対象です"
-        case .privateMentions: "メンションした相手からの返信、およびフォローしているアカウントからの返信は対象外です"
-        case .limitedAccounts: "モデレーターにより制限されたアカウントから送られる通知が対象です"
+        case .notFollowing: String(localized: "手動で通知を受け入れたアカウントは対象外です", bundle: .module, comment: "項目の説明。Mastodonのwebの日本語訳に揃える。日数（3日と30日）は、APIで返らず、webも文言に決まった値で書いているため、同じ値にする。")
+        case .notFollowers: String(localized: "フォローされていてもフォローから3日経っていない場合は対象になります", bundle: .module, comment: "項目の説明。Mastodonのwebの日本語訳に揃える。日数（3日と30日）は、APIで返らず、webも文言に決まった値で書いているため、同じ値にする。")
+        case .newAccounts: String(localized: "作成から30日以内のアカウントが対象です", bundle: .module, comment: "項目の説明。Mastodonのwebの日本語訳に揃える。日数（3日と30日）は、APIで返らず、webも文言に決まった値で書いているため、同じ値にする。")
+        case .privateMentions: String(localized: "メンションした相手からの返信、およびフォローしているアカウントからの返信は対象外です", bundle: .module, comment: "項目の説明。Mastodonのwebの日本語訳に揃える。日数（3日と30日）は、APIで返らず、webも文言に決まった値で書いているため、同じ値にする。")
+        case .limitedAccounts: String(localized: "モデレーターにより制限されたアカウントから送られる通知が対象です", bundle: .module, comment: "項目の説明。Mastodonのwebの日本語訳に揃える。日数（3日と30日）は、APIで返らず、webも文言に決まった値で書いているため、同じ値にする。")
         }
     }
 
-    /// 無視するかを確認するダイアログのタイトル。
     public var dropConfirmationTitle: String {
-        let name = self == .privateMentions ? title : "\(title)からの通知"
-        return "“\(name)”を無視しますか？"
+        let name = self == .privateMentions ? title : String(localized: "\(title)からの通知", bundle: .module)
+        return String(localized: "“\(name)”を無視しますか？", bundle: .module, comment: "無視するかを確認するダイアログのタイトル。")
     }
 }
 
 extension NotificationPolicy.Value {
-    /// 選択肢の名前。
     public var title: String {
         switch self {
-        case .accept: "受け入れ"
-        case .filter: "保留"
-        case .drop: "無視"
-        case .unknown: "不明"
+        case .accept: String(localized: "受け入れ", bundle: .module, comment: "選択肢の名前。")
+        case .filter: String(localized: "保留", bundle: .module, comment: "選択肢の名前。")
+        case .drop: String(localized: "無視", bundle: .module, comment: "選択肢の名前。")
+        case .unknown: String(localized: "不明", bundle: .module, comment: "選択肢の名前。")
         }
     }
 }

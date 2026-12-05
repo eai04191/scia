@@ -67,7 +67,7 @@ struct SettingsScreensTests {
 
         #expect(menu.rowTitle == "メニュー")
         #expect(menu.title == "ユーザーのメニュー")
-        #expect(screen.noMenuFooter() == "タップでも長押しでもメニューを開かないため、ユーザーのメニューにしかない操作は使えません。")
+        #expect(screen.noMenuFooter() == deviceWording("タップでも長押しでもメニューを開かないため、ユーザーのメニューにしかない操作は使えません。"))
     }
 
     /// 投稿のみがアクションバー、スワイプ、およびアクションバー表示時の投稿メニュー設定を持つ。引用投稿と通知は独自のメニューを持たない。

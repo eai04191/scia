@@ -110,12 +110,11 @@ public final class ListMembershipModel {
         case remove
         case follow
 
-        /// 失敗を知らせる文言。
         public var failureTitle: String {
             switch self {
-            case .add: "リストに追加できませんでした"
-            case .remove: "リストから外せませんでした"
-            case .follow: "フォローできませんでした"
+            case .add: String(localized: "リストに追加できませんでした", bundle: .module, comment: "失敗を知らせる文言。")
+            case .remove: String(localized: "リストから外せませんでした", bundle: .module, comment: "失敗を知らせる文言。")
+            case .follow: String(localized: "フォローできませんでした", bundle: .module, comment: "失敗を知らせる文言。")
             }
         }
     }

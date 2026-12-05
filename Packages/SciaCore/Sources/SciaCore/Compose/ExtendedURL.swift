@@ -1,3 +1,5 @@
+import Foundation
+
 /// ペーストか共有で入れたURLの後ろに、空白を挟まずに文字が続き、その文字までURLになったもの。決まりはdocs/compose.mdの「URLの後ろに続いた文字」にある。
 public struct ExtendedURL: Equatable, Sendable {
     /// ペーストか共有で入れたURL。
@@ -84,15 +86,14 @@ public struct ExtendedURLPrompt: Equatable, Sendable {
     /// `found`が空ならnil。
     public init?(_ found: [ExtendedURL], scheduling: Bool) {
         guard let first = found.first else { return nil }
-        let action = scheduling ? "予約" : "投稿"
         lines = found.enumerated().map { index, item in
             Line(id: index, url: item.insertedURL, continuation: String(item.continuation.prefix(Self.continuationLength)))
         }
         title = found.count == 1 && first.continuation.count <= Self.titleQuoteLength
-            ? "“\(first.continuation)”もリンクになります"
-            : "URLの後ろの文字もリンクになります"
-        separateTitle = "改行を入れて\(action)"
-        postAsIsTitle = "そのまま\(action)"
-        accessibilityDescription = lines.map { "改行を入れると、\($0.url)の次の行が“\($0.continuation)”になります。" }.joined()
+            ? String(localized: "“\(first.continuation)”もリンクになります", bundle: .module)
+            : String(localized: "URLの後ろの文字もリンクになります", bundle: .module)
+        separateTitle = scheduling ? String(localized: "改行を入れて予約", bundle: .module) : String(localized: "改行を入れて投稿", bundle: .module)
+        postAsIsTitle = scheduling ? String(localized: "そのまま予約", bundle: .module) : String(localized: "そのまま投稿", bundle: .module)
+        accessibilityDescription = lines.map { String(localized: "改行を入れると、\($0.url)の次の行が“\($0.continuation)”になります。", bundle: .module) }.joined()
     }
 }

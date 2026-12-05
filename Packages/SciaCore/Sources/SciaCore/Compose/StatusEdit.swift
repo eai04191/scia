@@ -70,11 +70,10 @@ extension Status {
         /// 投票の締め切りまで5分を切った。締め切りの分からない投票もここに入れる。
         case pollTooClose
 
-        /// メニューの無効の「編集」に添える理由。
         public var menuReason: String {
             switch self {
-            case .pollClosed: "投票を締め切った投稿は編集できません"
-            case .pollTooClose: "締め切りまで5分を切った投票は編集できません"
+            case .pollClosed: String(localized: "投票を締め切った投稿は編集できません", bundle: .module, comment: "メニューの無効の「編集」に添える理由。")
+            case .pollTooClose: String(localized: "締め切りまで5分を切った投票は編集できません", bundle: .module, comment: "メニューの無効の「編集」に添える理由。")
             }
         }
     }

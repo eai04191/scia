@@ -26,12 +26,12 @@ public struct FavouriteIcon: Equatable, Sendable {
         })
     }()
 
-    public static let otherTitle = "その他…"
+    public static let otherTitle = String(localized: "その他…", bundle: .module)
 
     public var title: String {
         switch self {
-        case .star: "星"
-        case .heart: "ハート"
+        case .star: String(localized: "星", bundle: .module)
+        case .heart: String(localized: "ハート", bundle: .module)
         default: outline
         }
     }

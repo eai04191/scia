@@ -88,13 +88,11 @@ public struct ServerFilter: Decodable, Hashable, Sendable, Identifiable {
 }
 
 extension ServerFilter {
-    /// 期限を変える選択肢のうち、変えないものの名前。
-    public static let keepExpiryTitle = "変更しない"
+    public static let keepExpiryTitle = String(localized: "変更しない", bundle: .module, comment: "期限を変える選択肢のうち、変えないものの名前。")
 
-    /// 今の期限を伝える文。
     public func currentExpiryText(now: Date) -> String {
-        guard let expiresAt else { return "今の期限は無期限です。" }
+        guard let expiresAt else { return String(localized: "今の期限は無期限です。", bundle: .module, comment: "今の期限を伝える文。") }
         let date = expiresAt.formatted(date: .abbreviated, time: .shortened)
-        return expiresAt <= now ? "\(date)に期限が切れています。" : "今の期限は\(date)です。"
+        return expiresAt <= now ? String(localized: "\(date)に期限が切れています。", bundle: .module, comment: "今の期限を伝える文。") : String(localized: "今の期限は\(date)です。", bundle: .module, comment: "今の期限を伝える文。")
     }
 }

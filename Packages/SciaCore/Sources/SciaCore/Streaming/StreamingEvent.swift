@@ -45,7 +45,7 @@ public struct StreamingServerError: Error, Equatable, LocalizedError {
     public let status: Int?
 
     public var errorDescription: String? {
-        "ストリーミングサーバーがエラーを返しました（\(status.map(String.init) ?? "-")）: \(message)"
+        String(localized: "ストリーミングサーバーがエラーを返しました（\(status.map(String.init) ?? "-")）: \(message)", bundle: .module)
     }
 }
 

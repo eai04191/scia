@@ -8,8 +8,8 @@ public enum InstanceAddress {
 
         public var errorDescription: String? {
             switch self {
-            case .empty: "サーバーを入力してください"
-            case .invalid(let input): "サーバーのアドレスとして読めません: \(input)"
+            case .empty: String(localized: "サーバーを入力してください", bundle: .module)
+            case .invalid(let input): String(localized: "サーバーのアドレスとして読めません: \(input)", bundle: .module)
             }
         }
     }

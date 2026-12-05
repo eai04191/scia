@@ -90,7 +90,7 @@ public struct ExternalPostMenuTree {
                 return [.action(item.title, icon: .symbol(item.symbolName), .translate(text))]
             case .toggleTranslation:
                 guard let translationDisplay else { return [] }
-                return [.action(translationDisplay == .original ? "訳文を表示" : item.title, icon: .symbol(item.symbolName), .toggleTranslation)]
+                return [.action(translationDisplay == .original ? String(localized: "訳文を表示", bundle: .module) : item.title, icon: .symbol(item.symbolName), .toggleTranslation)]
             case .customize:
                 return [.action(item.title, icon: .symbol(item.symbolName), .customize)]
             // 共通の項目は、上で中身から組んだ。

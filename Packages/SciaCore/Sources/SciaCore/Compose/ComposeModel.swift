@@ -585,13 +585,12 @@ public final class ComposeModel<Thumbnail: Sendable> {
         return text.hasPrefix(initialDraft.text) ? String(text.dropFirst(initialDraft.text.count)) : text
     }
 
-    /// 編集のラベルの文字。返信の編集なら、誰への返信かも書く。返信先はメンションの中から探し、見つからなければ相手を書かない。
     public var editChipTitle: String? {
         guard let editedStatus else { return nil }
-        guard editedStatus.inReplyToId != nil else { return "投稿を編集中" }
-        if editedStatus.inReplyToAccountId == myAccountID { return "自分への返信を編集中" }
-        guard let acct = editedStatus.mentions.first(where: { $0.id == editedStatus.inReplyToAccountId })?.acct else { return "返信を編集中" }
-        return "@\(acct)への返信を編集中"
+        guard editedStatus.inReplyToId != nil else { return String(localized: "投稿を編集中", bundle: .module, comment: "編集のラベルの文字。返信の編集なら、誰への返信かも書く。返信先はメンションの中から探し、見つからなければ相手を書かない。") }
+        if editedStatus.inReplyToAccountId == myAccountID { return String(localized: "自分への返信を編集中", bundle: .module, comment: "編集のラベルの文字。返信の編集なら、誰への返信かも書く。返信先はメンションの中から探し、見つからなければ相手を書かない。") }
+        guard let acct = editedStatus.mentions.first(where: { $0.id == editedStatus.inReplyToAccountId })?.acct else { return String(localized: "返信を編集中", bundle: .module, comment: "編集のラベルの文字。返信の編集なら、誰への返信かも書く。返信先はメンションの中から探し、見つからなければ相手を書かない。") }
+        return String(localized: "@\(acct)への返信を編集中", bundle: .module, comment: "編集のラベルの文字。返信の編集なら、誰への返信かも書く。返信先はメンションの中から探し、見つからなければ相手を書かない。")
     }
 
     /// 返信先を付け替える。nilなら新しい投稿に戻す。
@@ -696,25 +695,21 @@ public final class ComposeModel<Thumbnail: Sendable> {
         }
     }
 
-    /// 予約の再投稿のラベルの文字。返信か引用の予約なら、そう書く。予約から戻した返信先と引用元は投稿を持たないので、相手は書かない。
-    /// 再投稿している間に付け替えた返信先と引用元は、投稿を持っているので、相手を書く。
     public var rewriteChipTitle: String? {
         guard rewritingSchedule != nil else { return nil }
-        if let quoteTarget { return "@\(quoteTarget.displayed.account.acct)の投稿の引用の予約を再投稿中" }
-        if let replyTo { return "@\(replyTo.displayed.account.acct)への返信の予約を再投稿中" }
-        if initialDraft.quotedStatusID != nil { return "予約した引用を再投稿中" }
-        if initialDraft.inReplyToID != nil { return "予約した返信を再投稿中" }
-        return "予約を再投稿中"
+        if let quoteTarget { return String(localized: "@\(quoteTarget.displayed.account.acct)の投稿の引用の予約を再投稿中", bundle: .module, comment: "予約の再投稿のラベルの文字。返信か引用の予約なら、そう書く。予約から戻した返信先と引用元は投稿を持たないので、相手は書かない。再投稿している間に付け替えた返信先と引用元は、投稿を持っているので、相手を書く。") }
+        if let replyTo { return String(localized: "@\(replyTo.displayed.account.acct)への返信の予約を再投稿中", bundle: .module, comment: "予約の再投稿のラベルの文字。返信か引用の予約なら、そう書く。予約から戻した返信先と引用元は投稿を持たないので、相手は書かない。再投稿している間に付け替えた返信先と引用元は、投稿を持っているので、相手を書く。") }
+        if initialDraft.quotedStatusID != nil { return String(localized: "予約した引用を再投稿中", bundle: .module, comment: "予約の再投稿のラベルの文字。返信か引用の予約なら、そう書く。予約から戻した返信先と引用元は投稿を持たないので、相手は書かない。再投稿している間に付け替えた返信先と引用元は、投稿を持っているので、相手を書く。") }
+        if initialDraft.inReplyToID != nil { return String(localized: "予約した返信を再投稿中", bundle: .module, comment: "予約の再投稿のラベルの文字。返信か引用の予約なら、そう書く。予約から戻した返信先と引用元は投稿を持たないので、相手は書かない。再投稿している間に付け替えた返信先と引用元は、投稿を持っているので、相手を書く。") }
+        return String(localized: "予約を再投稿中", bundle: .module, comment: "予約の再投稿のラベルの文字。返信か引用の予約なら、そう書く。予約から戻した返信先と引用元は投稿を持たないので、相手は書かない。再投稿している間に付け替えた返信先と引用元は、投稿を持っているので、相手を書く。")
     }
 
-    /// 削除して再投稿のラベルの文字。返信か引用なら、そう書く。元の投稿を削除したあとは、もうないことが分かるように書く。
-    /// 返信先と引用元の投稿は持たないので、相手は書かない。
     public var redraftChipTitle: String? {
         guard let redraft else { return nil }
-        if redraft.deletion == .done { return "削除した投稿を再投稿中" }
-        if initialDraft.quotedStatusID != nil { return "引用を削除して再投稿中" }
-        if initialDraft.inReplyToID != nil { return "返信を削除して再投稿中" }
-        return "削除して再投稿中"
+        if redraft.deletion == .done { return String(localized: "削除した投稿を再投稿中", bundle: .module, comment: "削除して再投稿のラベルの文字。返信か引用なら、そう書く。元の投稿を削除したあとは、もうないことが分かるように書く。返信先と引用元の投稿は持たないので、相手は書かない。") }
+        if initialDraft.quotedStatusID != nil { return String(localized: "引用を削除して再投稿中", bundle: .module, comment: "削除して再投稿のラベルの文字。返信か引用なら、そう書く。元の投稿を削除したあとは、もうないことが分かるように書く。返信先と引用元の投稿は持たないので、相手は書かない。") }
+        if initialDraft.inReplyToID != nil { return String(localized: "返信を削除して再投稿中", bundle: .module, comment: "削除して再投稿のラベルの文字。返信か引用なら、そう書く。元の投稿を削除したあとは、もうないことが分かるように書く。返信先と引用元の投稿は持たないので、相手は書かない。") }
+        return String(localized: "削除して再投稿中", bundle: .module, comment: "削除して再投稿のラベルの文字。返信か引用なら、そう書く。元の投稿を削除したあとは、もうないことが分かるように書く。返信先と引用元の投稿は持たないので、相手は書かない。")
     }
 
     /// 捨てると失われる、自分で書いたものがある。編集と予約の再投稿は書き換えていなくても、始めたこと自体を失うものとして扱う。
@@ -1357,8 +1352,8 @@ public final class ComposeModel<Thumbnail: Sendable> {
             let release = attachments.lazy.compactMap { [localMedia] attachment in
                 attachment.isHeldByRedraftedStatus ? localMedia[attachment.id]?.failure : nil
             }.first
-            postError = release.map { ErrorPresentation($0).leading("元の投稿を削除しましたが、投稿しませんでした。") }
-                ?? ErrorPresentation(message: "メディアを送信できなかったため、投稿しませんでした。", code: nil)
+            postError = release.map { ErrorPresentation($0).leading(String(localized: "元の投稿を削除しましたが、投稿しませんでした。", bundle: .module)) }
+                ?? ErrorPresentation(message: String(localized: "メディアを送信できなかったため、投稿しませんでした。", bundle: .module), code: nil)
             return false
         }
     }
@@ -1412,7 +1407,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
             logger.info("compose: redrafted status already gone")
         } catch where Self.deletionDidNotHappen(error) {
             logger.error("compose: redrafted status delete refused: \(SciaLog.describe(error), privacy: .public)")
-            postError = ErrorPresentation(error).leading("元の投稿を削除できなかったため、投稿しませんでした。")
+            postError = ErrorPresentation(error).leading(String(localized: "元の投稿を削除できなかったため、投稿しませんでした。", bundle: .module))
             return false
         } catch {
             // 5xxは、届いたか分からないものとして扱う。Mastodonは投稿を消してから応答を返すので、プロキシの502や504でも消えていることがあるため。
@@ -1422,7 +1417,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
                 redraft?.deletion = .uncertain
             }
             guard !(error is CancellationError) else { return false }
-            postError = ErrorPresentation(error).leading("元の投稿を削除できたか分からないため、投稿しませんでした。もう一度投稿すると、元の投稿の削除からやり直します。")
+            postError = ErrorPresentation(error).leading(String(localized: "元の投稿を削除できたか分からないため、投稿しませんでした。もう一度投稿すると、元の投稿の削除からやり直します。", bundle: .module))
             return false
         }
         redraft?.deletion = .done
@@ -1460,7 +1455,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
     private func acceptsSchedule() -> Bool {
         guard let scheduledAt, !ScheduledPosting.accepts(scheduledAt, now: now()) else { return true }
         logger.info("compose: schedule too soon")
-        postError = ErrorPresentation(message: "予約の日時は今から5分より後にしてください。", code: nil)
+        postError = ErrorPresentation(message: String(localized: "予約の日時は今から5分より後にしてください。", bundle: .module), code: nil)
         return false
     }
 

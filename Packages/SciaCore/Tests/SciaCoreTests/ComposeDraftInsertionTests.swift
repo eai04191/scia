@@ -101,7 +101,7 @@ struct ComposeDraftInsertionTests {
         let decision = Confirmation.inserting(incoming, into: model)
         #expect(choices(decision) == [.discardAndWrite, .cancel])
         guard case .confirm(let confirmation) = decision else { return }
-        #expect(try #require(confirmation.message).hasPrefix(expected.reason(current: "下書き")))
+        #expect(try #require(confirmation.message).hasPrefix(expected.reason(isEditing: false)))
         #expect(!model.insert(incoming, replacing: false))
     }
 

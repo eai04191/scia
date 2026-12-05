@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import SciaCore
+import SciaTesting
 
 /// 使う人に見える文言のうち、値を組み込むものと、ほかの文言と揃えるものを確かめる。
 /// どのUIも同じ文言になるよう、文言はSciaCoreに置く。
@@ -36,7 +37,7 @@ struct UITextsTests {
         #expect(MediaCover.title(of: nil) == "閲覧注意")
         #expect(MediaCover.title(of: .hidden) == "非表示")
         #expect(MediaCover.title(of: .filtered(["ネタバレ", "広告"])) == "フィルター: ネタバレ・広告")
-        #expect(PostTexts.mediaCoverAccessibilityLabel(.hidden) == "非表示、タップして表示")
+        #expect(PostTexts.mediaCoverAccessibilityLabel(.hidden) == deviceWording("非表示、タップして表示"))
     }
 
     /// フィルターの警告は文を丸ごと返し、色を変える名前の範囲を添える。

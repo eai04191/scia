@@ -69,7 +69,7 @@ public struct HashtagMenuTree {
             case .accountStatuses:
                 guard let account else { return [] }
                 // ほかのサーバーのユーザーなら、ユーザーのメニューの見出しと同じく、サーバー名をサブタイトルに出す。
-                return [.action("@\(account.username)の投稿", subtitle: UserHeading(acct: account.acct).subtitle, icon: .symbol(item.symbolName), .openAccountStatuses(account))]
+                return [.action(String(localized: "@\(account.username)の投稿", bundle: .module), subtitle: UserHeading(acct: account.acct).subtitle, icon: .symbol(item.symbolName), .openAccountStatuses(account))]
             case .addToCompose:
                 guard actions?.addToCompose != nil else { return [] }
                 return [.action(item.title, icon: .symbol(item.symbolName), .addToCompose)]
@@ -100,7 +100,7 @@ public struct HashtagMenuTree {
         let name = name
         func nodes(isMuted: Bool) -> [MenuNode<HashtagMenuCommand>] {
             if isMuted {
-                return [.action("ミュートを解除", icon: .symbol("speaker.wave.2"), .unmute)]
+                return [.action(String(localized: "ミュートを解除", bundle: .module), icon: .symbol("speaker.wave.2"), .unmute)]
             }
             return [.submenu(item.title, icon: .symbol(item.symbolName), UserRelationChange.muteDurations.map { choice in
                 .action(choice.title, .mute(choice.duration))
@@ -115,7 +115,7 @@ public struct HashtagMenuTree {
             do {
                 return nodes(isMuted: try await muteActions.load(name))
             } catch {
-                return [.action("ミュートを読み込めませんでした", icon: .symbol("exclamationmark.triangle"), isEnabled: false, nil)]
+                return [.action(String(localized: "ミュートを読み込めませんでした", bundle: .module), icon: .symbol("exclamationmark.triangle"), isEnabled: false, nil)]
             }
         }]
     }
@@ -127,9 +127,9 @@ extension HashtagMenuTree {
     fileprivate func featureNodes(_ featureActions: HashtagToggleActions, item: HashtagMenuItem) -> [MenuNode<HashtagMenuCommand>] {
         toggleNodes(
             featureActions,
-            on: .action("プロフィールから外す", icon: .symbol(item.symbolName), .unfeature),
-            off: .action("プロフィールで紹介する", icon: .symbol(item.symbolName), .feature),
-            failure: "注目のハッシュタグを読み込めませんでした"
+            on: .action(String(localized: "プロフィールから外す", bundle: .module), icon: .symbol(item.symbolName), .unfeature),
+            off: .action(String(localized: "プロフィールで紹介する", bundle: .module), icon: .symbol(item.symbolName), .feature),
+            failure: String(localized: "注目のハッシュタグを読み込めませんでした", bundle: .module)
         )
     }
 
@@ -138,9 +138,9 @@ extension HashtagMenuTree {
     fileprivate func followNodes(_ followActions: HashtagToggleActions, item: HashtagMenuItem) -> [MenuNode<HashtagMenuCommand>] {
         toggleNodes(
             followActions,
-            on: .action("フォローを外す", icon: .symbol("minus.circle"), .unfollow),
-            off: .action("フォロー", icon: .symbol(item.symbolName), .follow),
-            failure: "フォローしているハッシュタグを読み込めませんでした"
+            on: .action(String(localized: "フォローを外す", bundle: .module), icon: .symbol("minus.circle"), .unfollow),
+            off: .action(String(localized: "フォロー", bundle: .module), icon: .symbol(item.symbolName), .follow),
+            failure: String(localized: "フォローしているハッシュタグを読み込めませんでした", bundle: .module)
         )
     }
 

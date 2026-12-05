@@ -36,33 +36,33 @@ extension AppSettings {
 public enum UserDisplayError: Error { case missingServer }
 
 public enum UserDisplayTexts {
-    public static let empty = "表示を変更したユーザーはいません"
-    public static let title = "表示のカスタマイズ"
-    public static let edit = "表示をカスタマイズ"
-    public static func edit(acct: String) -> String { "@\(acct)の表示をカスタマイズ" }
+    public static let empty = String(localized: "表示を変更したユーザーはいません", bundle: .module)
+    public static let title = String(localized: "表示のカスタマイズ", bundle: .module)
+    public static let edit = String(localized: "表示をカスタマイズ", bundle: .module)
+    public static func edit(acct: String) -> String { String(localized: "@\(acct)の表示をカスタマイズ", bundle: .module) }
     public static func customizationWarning(for rule: UserDisplayRule) -> String? {
         let identity: String? = switch (rule.name != nil, rule.avatarFile != nil) {
-        case (true, true): "表示名とアバターを変更しています"
-        case (true, false): "表示名を変更しています"
-        case (false, true): "アバターの表示を変更しています"
+        case (true, true): String(localized: "表示名とアバターを変更しています", bundle: .module)
+        case (true, false): String(localized: "表示名を変更しています", bundle: .module)
+        case (false, true): String(localized: "アバターの表示を変更しています", bundle: .module)
         case (false, false): nil
         }
-        let animation = rule.stopsAnimation ? "アバターのアニメーションを停止しています" : nil
+        let animation = rule.stopsAnimation ? String(localized: "アバターのアニメーションを停止しています", bundle: .module) : nil
         let messages = [identity, animation].compactMap { $0 }
         return messages.isEmpty ? nil : messages.joined(separator: "\n")
     }
-    public static let original = "元のプロフィール"
-    public static let name = "表示名"
-    public static let avatar = "アバター"
-    public static let chooseSymbol = "アイコンを選択"
-    public static let symbol = "アイコン"
-    public static let backgroundColor = "背景色"
-    public static let imageCreationFailure = "アバターを作成できませんでした"
-    public static let chooseImage = "画像を選択"
-    public static let resetName = "元の表示名を使用"
-    public static let resetAvatar = "元のアバターを使用"
-    public static let scope = "変更はこのデバイスの\(AppName.display)にのみ適用されます。"
-    public static let stopsAnimation = "アバターのアニメーションを停止"
-    public static let save = "保存"
-    public static let saveFailure = "変更を保存できませんでした"
+    public static let original = String(localized: "元のプロフィール", bundle: .module)
+    public static let name = String(localized: "表示名", bundle: .module)
+    public static let avatar = String(localized: "アバター", bundle: .module)
+    public static let chooseSymbol = String(localized: "アイコンを選択", bundle: .module)
+    public static let symbol = String(localized: "アイコン", bundle: .module)
+    public static let backgroundColor = String(localized: "背景色", bundle: .module)
+    public static let imageCreationFailure = String(localized: "アバターを作成できませんでした", bundle: .module)
+    public static let chooseImage = String(localized: "画像を選択", bundle: .module)
+    public static let resetName = String(localized: "元の表示名を使用", bundle: .module)
+    public static let resetAvatar = String(localized: "元のアバターを使用", bundle: .module)
+    public static let scope = String(localized: "変更はこのデバイスの\(AppName.display)にのみ適用されます。", bundle: .module)
+    public static let stopsAnimation = String(localized: "アバターのアニメーションを停止", bundle: .module)
+    public static let save = String(localized: "保存", bundle: .module)
+    public static let saveFailure = String(localized: "変更を保存できませんでした", bundle: .module)
 }

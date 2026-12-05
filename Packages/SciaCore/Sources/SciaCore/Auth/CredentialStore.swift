@@ -18,7 +18,8 @@ public struct KeychainCredentialStore: CredentialStorage {
 
         public var errorDescription: String? {
             switch self {
-            case .unexpectedStatus(let status): "Keychainの操作に失敗しました（\(status)）"
+            // 整数のまま埋めると桁区切りが付くので、文字列にして埋める。
+            case .unexpectedStatus(let status): String(localized: "Keychainの操作に失敗しました（\(String(status))）", bundle: .module)
             }
         }
     }

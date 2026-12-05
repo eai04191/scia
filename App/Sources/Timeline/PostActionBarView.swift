@@ -346,7 +346,7 @@ final class PostActionBarButtonView: UIControl {
             countLabel.font = style.countFont
             appliedCountFont = style.countFont
         }
-        let countText = button.count.map(PostActionBarButton.countText)
+        let countText = button.count.map { PostActionBarButton.countText($0) }
         if countLabel.text != countText { countLabel.text = countText }
         countLabel.isHidden = button.count == nil
         setNeedsLayout()

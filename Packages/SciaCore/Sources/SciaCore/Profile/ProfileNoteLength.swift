@@ -1,3 +1,5 @@
+import Foundation
+
 /// プロフィールの自己紹介をどこまで表示してから「さらに表示」で展開するか。
 public enum ProfileNoteLength: String, CaseIterable, Sendable {
     /// `collapsedLineCount`行で折りたたむ。
@@ -16,11 +18,10 @@ public enum ProfileNoteLength: String, CaseIterable, Sendable {
         }
     }
 
-    /// 設定の選択肢の名前。
     public var title: String {
         switch self {
-        case .collapsed: "\(Self.collapsedLineCount)行"
-        case .full: "すべて"
+        case .collapsed: String(localized: "\(Self.collapsedLineCount)行", bundle: .module, comment: "設定の選択肢の名前。")
+        case .full: String(localized: "すべて", bundle: .module, comment: "設定の選択肢の名前。")
         }
     }
 }

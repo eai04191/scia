@@ -346,6 +346,6 @@ extension MenuLayout.Groups {
 
     /// メニューのツリーにする。
     public func nodes<Command>(_ elements: (Item) -> [MenuNode<Command>]) -> [MenuNode<Command>] {
-        arranged(elements, group: { MenuNode.group($0, row: $1) }, more: { MenuNode.submenu("その他", icon: .symbol("ellipsis.circle"), $0) })
+        arranged(elements, group: { MenuNode.group($0, row: $1) }, more: { MenuNode.submenu(String(localized: "その他", bundle: .module), icon: .symbol("ellipsis.circle"), $0) })
     }
 }

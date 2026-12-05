@@ -1,3 +1,5 @@
+import Foundation
+
 /// 「外観」の「通知」で開く、1つの部品か、部品に結び付かないグループの画面。決まりはdocs/notification-layout.mdの「「外観」の「通知」の項目」と「編集画面」にある。
 public enum NotificationAppearancePage: Hashable, Sendable {
     case part(NotificationLayoutPart)
@@ -104,14 +106,14 @@ public enum NotificationAppearancePage: Hashable, Sendable {
 public enum NotificationLayoutEditorTexts {
     public static func title(of part: NotificationLayoutPart) -> String {
         switch part {
-        case .symbol: "種類のアイコン"
-        case .groupAvatars: "まとめた通知のアバター"
-        case .header: "誰が何をしたかの行"
-        case .handle: "フォローなどのハンドル"
+        case .symbol: String(localized: "種類のアイコン", bundle: .module)
+        case .groupAvatars: String(localized: "まとめた通知のアバター", bundle: .module)
+        case .header: String(localized: "誰が何をしたかの行", bundle: .module)
+        case .handle: String(localized: "フォローなどのハンドル", bundle: .module)
         case .spoiler: PostLayoutEditorTexts.title(of: PostLayoutPart.spoiler)
-        case .body: "再掲する投稿の本文"
-        case .thumbnails: "再掲する投稿のサムネイル"
-        case .quoteNote: "引用のある投稿を示す行"
+        case .body: String(localized: "再掲する投稿の本文", bundle: .module)
+        case .thumbnails: String(localized: "再掲する投稿のサムネイル", bundle: .module)
+        case .quoteNote: String(localized: "引用のある投稿を示す行", bundle: .module)
         }
     }
 }

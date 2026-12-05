@@ -1929,12 +1929,11 @@ public enum SearchCategory: String, CaseIterable, Hashable, Sendable {
     case hashtags
     case statuses
 
-    /// 結果の見出しと、その種類だけの画面のタイトル。
     public var title: String {
         switch self {
-        case .accounts: "ユーザー"
-        case .hashtags: "ハッシュタグ"
-        case .statuses: "投稿"
+        case .accounts: String(localized: "ユーザー", bundle: .module, comment: "結果の見出しと、その種類だけの画面のタイトル。")
+        case .hashtags: String(localized: "ハッシュタグ", bundle: .module, comment: "結果の見出しと、その種類だけの画面のタイトル。")
+        case .statuses: String(localized: "投稿", bundle: .module, comment: "結果の見出しと、その種類だけの画面のタイトル。")
         }
     }
 }

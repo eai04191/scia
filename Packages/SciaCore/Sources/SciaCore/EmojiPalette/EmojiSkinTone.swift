@@ -1,3 +1,5 @@
+import Foundation
+
 /// 絵文字の肌の色。Unicodeの肌の色の修飾（U+1F3FB〜U+1F3FF）の明るいほうからの順。決まりはdocs/compose.mdの「絵文字の肌の色」にある。
 public enum EmojiSkinTone: Int, CaseIterable, Hashable, Sendable {
     /// 肌の色を付けない。絵文字の書体の既定の色（黄色）で描かれる。
@@ -8,15 +10,14 @@ public enum EmojiSkinTone: Int, CaseIterable, Hashable, Sendable {
     case mediumDark
     case dark
 
-    /// メニューの項目の名前。肌の色の名前は、絵文字の名前と同じくCLDRの日本語の名前にする。
     public var title: String {
         switch self {
-        case .none: "肌の色なし"
-        case .light: "薄い肌色"
-        case .mediumLight: "やや薄い肌色"
-        case .medium: "中間の肌色"
-        case .mediumDark: "やや濃い肌色"
-        case .dark: "濃い肌色"
+        case .none: String(localized: "肌の色なし", bundle: .module, comment: "メニューの項目の名前。肌の色の名前は、絵文字の名前と同じくCLDRの日本語の名前にする。")
+        case .light: String(localized: "薄い肌色", bundle: .module, comment: "メニューの項目の名前。肌の色の名前は、絵文字の名前と同じくCLDRの日本語の名前にする。")
+        case .mediumLight: String(localized: "やや薄い肌色", bundle: .module, comment: "メニューの項目の名前。肌の色の名前は、絵文字の名前と同じくCLDRの日本語の名前にする。")
+        case .medium: String(localized: "中間の肌色", bundle: .module, comment: "メニューの項目の名前。肌の色の名前は、絵文字の名前と同じくCLDRの日本語の名前にする。")
+        case .mediumDark: String(localized: "やや濃い肌色", bundle: .module, comment: "メニューの項目の名前。肌の色の名前は、絵文字の名前と同じくCLDRの日本語の名前にする。")
+        case .dark: String(localized: "濃い肌色", bundle: .module, comment: "メニューの項目の名前。肌の色の名前は、絵文字の名前と同じくCLDRの日本語の名前にする。")
         }
     }
 
@@ -92,7 +93,7 @@ extension StandardEmoji {
     public var skinToneDescription: String? {
         let tones = currentSkinTones
         guard tones.first != .none else { return nil }
-        return tones.first == tones.second ? tones.first.title : "\(tones.first.title)、\(tones.second.title)"
+        return tones.first == tones.second ? tones.first.title : TextLists.joined([tones.first.title, tones.second.title])
     }
 
     /// 肌の色を変えられないものとして扱う絵文字。端末が肌の色を付けた並びを描けないときに使う。

@@ -25,14 +25,14 @@ public struct ErrorPresentation: Hashable, Sendable {
             let apiError = error as? MastodonAPIError
             self = Self.presentation(statusCode: error.statusCode, serverMessage: apiError?.serverMessage, account: apiError?.account)
         case is ResponseTooLarge:
-            self.init(message: "サーバーから届いた内容が大きすぎるため、読むのをやめました。", code: nil)
+            self.init(message: String(localized: "サーバーから届いた内容が大きすぎるため、読むのをやめました。", bundle: .module), code: nil)
         case let error as URLError:
             self = Self.presentation(of: error)
         case let error as AutomaticRequestsPaused:
             // 再開の時刻になったら、失敗した読み込みはアプリがやり直す。
-            self.init(message: "短い間にリクエストが多すぎたため、サーバーに一時的に止められています。\(error.until.formatted(date: .omitted, time: .shortened))を過ぎたら自動で再読み込みします。", code: nil)
+            self.init(message: String(localized: "短い間にリクエストが多すぎたため、サーバーに一時的に止められています。\(error.until.formatted(date: .omitted, time: .shortened))を過ぎたら自動で再読み込みします。", bundle: .module), code: nil)
         case is DecodingError:
-            self.init(message: "サーバーから届いた内容を読めませんでした。", code: nil)
+            self.init(message: String(localized: "サーバーから届いた内容を読めませんでした。", bundle: .module), code: nil)
         default:
             self.init(message: error.localizedDescription, code: nil)
         }
@@ -43,9 +43,8 @@ public struct ErrorPresentation: Hashable, Sendable {
         ErrorPresentation(message: "\(lead)\n\(text)", code: nil, loggedOutAccount: loggedOutAccount)
     }
 
-    /// 補足を括弧で添えて1行にしたもの。アラートなど、補足だけを小さく出せないところで使う。
     @_spi(FailureDisplay) public var text: String {
-        code.map { "\(message)（\($0)）" } ?? message
+        code.map { String(localized: "\(message)（\($0)）", bundle: .module, comment: "補足を括弧で添えて1行にしたもの。アラートなど、補足だけを小さく出せないところで使う。") } ?? message
     }
 
     /// - Parameter serverMessage: REST APIがJSONで返した理由。API以外の通信ではnil。
@@ -55,16 +54,16 @@ public struct ErrorPresentation: Hashable, Sendable {
         // MastodonのREST APIは、トークンが無効なときだけ401を返す（`AuthorizationCheck`）。
         // アカウントの付かない401（ログイン画面の通信、画像やファイルのホスト）は、ログアウトではないので、403と同じ文にする。
         if statusCode == 401, let account {
-            let message = account.isOtherAccount ? "\(account.handle)はログアウトされています。" : "ログアウトされています。"
+            let message = account.isOtherAccount ? String(localized: "\(account.handle)はログアウトされています。", bundle: .module) : String(localized: "ログアウトされています。", bundle: .module)
             return Self(message: message, code: "HTTP 401", loggedOutAccount: account)
         }
         let message = switch statusCode {
-        case 401, 403: "アクセスが拒否されました。"
-        case 404, 410, 501: "見つからないか、このサーバーでは使えません。"
-        case 429: "短い間にリクエストが多すぎたため、サーバーに一時的に止められています。しばらくしてからもう一度お試しください。"
-        case 500..<600: "サーバーが一時的に応答できません。しばらくしてからもう一度お試しください。"
+        case 401, 403: String(localized: "アクセスが拒否されました。", bundle: .module)
+        case 404, 410, 501: String(localized: "見つからないか、このサーバーでは使えません。", bundle: .module)
+        case 429: String(localized: "短い間にリクエストが多すぎたため、サーバーに一時的に止められています。しばらくしてからもう一度お試しください。", bundle: .module)
+        case 500..<600: String(localized: "サーバーが一時的に応答できません。しばらくしてからもう一度お試しください。", bundle: .module)
         // 文字数の超過など、理由がJSONで返る失敗は、その理由がいちばん役に立つ。
-        default: serverMessage ?? "サーバーがリクエストを受け付けませんでした。"
+        default: serverMessage ?? String(localized: "サーバーがリクエストを受け付けませんでした。", bundle: .module)
         }
         return Self(message: message, code: "HTTP \(statusCode)")
     }
@@ -72,18 +71,18 @@ public struct ErrorPresentation: Hashable, Sendable {
     private static func presentation(of error: URLError) -> Self {
         let message = switch error.code {
         case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff, .callIsActive:
-            "インターネットに接続できません。"
+            String(localized: "インターネットに接続できません。", bundle: .module)
         case .timedOut:
-            "サーバーから時間内に応答がありませんでした。"
+            String(localized: "サーバーから時間内に応答がありませんでした。", bundle: .module)
         case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed:
-            "サーバーに接続できませんでした。"
+            String(localized: "サーバーに接続できませんでした。", bundle: .module)
         case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
              .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot, .clientCertificateRejected, .clientCertificateRequired:
-            "サーバーと安全に接続できませんでした。"
+            String(localized: "サーバーと安全に接続できませんでした。", bundle: .module)
         case .badServerResponse, .cannotParseResponse, .cannotDecodeContentData, .cannotDecodeRawData, .zeroByteResource:
-            "サーバーから届いた内容を読めませんでした。"
+            String(localized: "サーバーから届いた内容を読めませんでした。", bundle: .module)
         default:
-            "通信できませんでした。"
+            String(localized: "通信できませんでした。", bundle: .module)
         }
         return Self(message: message, code: "URLError \(error.code.rawValue)")
     }

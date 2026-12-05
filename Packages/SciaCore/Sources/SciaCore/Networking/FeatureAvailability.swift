@@ -70,5 +70,5 @@ public actor FeatureAvailability {
 public struct FeatureUnavailable: Error, Equatable, LocalizedError {
     public let feature: OptionalFeature
 
-    public var errorDescription: String? { "このサーバーでは使えない機能です。" }
+    public var errorDescription: String? { String(localized: "このサーバーでは使えない機能です。", bundle: .module) }
 }

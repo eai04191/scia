@@ -1,3 +1,5 @@
+import Foundation
+
 /// 編集履歴のリビジョンごとに、何を見せるかを決める。リビジョンの組み合わせ、添付ファイルをぼかす理由、見出し、変更の注記、メディアと投票の文言を、描画方法に依存しない値で返す。
 /// 文字の書体や色、サムネイルの並べ方は、描く側が決める。
 public enum EditHistoryPresentation {
@@ -96,12 +98,12 @@ public enum EditHistoryPresentation {
             return isSensitive ? .sensitive : .hidden
         }
         let revisionCover = isLatest ? latestCover : cover(of: revision)
-        let title = entry.isOriginal ? "最初の投稿" : "\(entry.editNumber)回目の編集"
+        let title = entry.isOriginal ? String(localized: "最初の投稿", bundle: .module) : String(localized: "\(entry.editNumber)回目の編集", bundle: .module)
         return Entry(
             revision: revision,
             editNumber: entry.editNumber,
-            title: isLatest ? "いまの投稿（\(title)）" : title,
-            notes: (changesFirstBlockLayout(entry.body) ? ["段落の形を変えた"] : []) + entry.changes.compactMap { note(for: $0, in: revision) },
+            title: isLatest ? String(localized: "いまの投稿（\(title)）", bundle: .module) : title,
+            notes: (changesFirstBlockLayout(entry.body) ? [String(localized: "段落の形を変えた", bundle: .module)] : []) + entry.changes.compactMap { note(for: $0, in: revision) },
             spoiler: entry.spoiler,
             body: entry.body.blocks.isEmpty ? nil : entry.body,
             mediaCover: revisionCover,
@@ -123,10 +125,10 @@ public enum EditHistoryPresentation {
 
     private static func note(for change: StatusEditHistory.Change, in revision: StatusRevision) -> String? {
         switch change {
-        case .sensitiveAdded: "閲覧注意を付けた"
-        case .sensitiveRemoved: "閲覧注意を外した"
+        case .sensitiveAdded: String(localized: "閲覧注意を付けた", bundle: .module)
+        case .sensitiveRemoved: String(localized: "閲覧注意を外した", bundle: .module)
         case .mediaReordered:
-            revision.mediaAttachments.allSatisfy { $0.type == .image } ? "画像の並びを変えた" : "メディアの並びを変えた"
+            revision.mediaAttachments.allSatisfy { $0.type == .image } ? String(localized: "画像の並びを変えた", bundle: .module) : String(localized: "メディアの並びを変えた", bundle: .module)
         case .mediaAdded, .mediaRemoved, .mediaDescriptionChanged, .pollOptions: nil
         }
     }
@@ -134,11 +136,11 @@ public enum EditHistoryPresentation {
     private static func mediaChange(for change: StatusEditHistory.Change, cover: MediaCover?) -> MediaChange? {
         switch change {
         case .mediaAdded(let attachment):
-            MediaChange(attachment: attachment, title: "\(attachment.type.displayName)を追加", detail: nil, isRemoved: false, cover: cover)
+            MediaChange(attachment: attachment, title: String(localized: "\(attachment.type.displayName)を追加", bundle: .module), detail: nil, isRemoved: false, cover: cover)
         case .mediaRemoved(let attachment):
-            MediaChange(attachment: attachment, title: "\(attachment.type.displayName)を削除", detail: nil, isRemoved: true, cover: cover)
+            MediaChange(attachment: attachment, title: String(localized: "\(attachment.type.displayName)を削除", bundle: .module), detail: nil, isRemoved: true, cover: cover)
         case .mediaDescriptionChanged(let attachment, let description):
-            MediaChange(attachment: attachment, title: "代替テキストを変更", detail: description, isRemoved: false, cover: cover)
+            MediaChange(attachment: attachment, title: String(localized: "代替テキストを変更", bundle: .module), detail: description, isRemoved: false, cover: cover)
         case .sensitiveAdded, .sensitiveRemoved, .mediaReordered, .pollOptions:
             nil
         }
@@ -153,23 +155,22 @@ public enum EditHistoryPresentation {
         return options.map { option in
             let accessibilityText = switch option.change {
             case .unchanged: option.title
-            case .inserted: "追加：\(option.title)"
-            case .removed: "削除：\(option.title)"
+            case .inserted: String(localized: "追加：\(option.title)", bundle: .module)
+            case .removed: String(localized: "削除：\(option.title)", bundle: .module)
             }
-            return PollOptionLine(text: "・\(option.title)", change: option.change, accessibilityText: accessibilityText)
+            return PollOptionLine(text: String(localized: "・\(option.title)", bundle: .module), change: option.change, accessibilityText: accessibilityText)
         }
     }
 }
 
 extension MediaAttachment.Kind {
-    /// 使う人に見せる種類の名前。「画像」「動画」など。
     public var displayName: String {
         switch self {
-        case .image: "画像"
+        case .image: String(localized: "画像", bundle: .module, comment: "使う人に見せる種類の名前。「画像」「動画」など。")
         case .gifv: "GIF"
-        case .video: "動画"
-        case .audio: "音声"
-        case .unknown: "ファイル"
+        case .video: String(localized: "動画", bundle: .module, comment: "使う人に見せる種類の名前。「画像」「動画」など。")
+        case .audio: String(localized: "音声", bundle: .module, comment: "使う人に見せる種類の名前。「画像」「動画」など。")
+        case .unknown: String(localized: "ファイル", bundle: .module, comment: "使う人に見せる種類の名前。「画像」「動画」など。")
         }
     }
 }
