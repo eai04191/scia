@@ -718,7 +718,12 @@ final class MediaViewerController: UIViewController {
         }
         page.onImageChange = { [weak self, weak page] crossfadeDuration in
             guard let self, let page, self.morphFollowsPage, page.index == self.currentIndex, let image = page.transitionImage else { return }
-            self.morph.setImage(image, crossfadeDuration: crossfadeDuration)
+            // 複製が起点の画像からクロスフェードしている途中なら、続ける。消すと、起点の画像が1フレームで消える。
+            if crossfadeDuration > 0 {
+                self.morph.setImage(image, crossfadeDuration: crossfadeDuration)
+            } else {
+                self.morph.replaceImageKeepingFade(image)
+            }
         }
         pages[index] = page
         return page
@@ -1278,6 +1283,11 @@ extension MediaViewerController {
             morph.image = fading.image
             morph.setImage(image, crossfadeDuration: fading.remaining, from: fading.alpha)
         }
+        if decorationAlpha > 0, let tile, tile.viewerLook.drawsOwnImage, let tileImage, let image = morph.image, tileImage !== image {
+            // 起点はビューアと違う画像を描いているので、起点の画像から始めて、開くあいだにビューアの画像へ入れ替える。
+            morph.image = tileImage
+            morph.setImage(image, crossfadeDuration: timing.openDuration)
+        }
         // サムネイルの位置から始めるなら一覧のダイナミックレンジから、ビューアの画像の位置から始めるならビューアのダイナミックレンジから移す。
         morph.dynamicRangeUnderFadePortion = CGFloat(timing.dynamicRangeUnderFadePortion)
         if let tile {
@@ -1754,9 +1764,12 @@ extension MediaViewerController {
             }
             hide(tile)
         }
-        if resolvedWhileOpen, let tile, tile.showsAttachment(currentItem.id) {
-            // タイルはサムネイルを読み終えていなければぼかしを描いている。戻るあいだに複製もタイルの画像へクロスフェードし、着地で1フレームで替わらないようにする。
-            morph.setImage(tile.thumbnailImage, crossfadeDuration: timing.closeDuration)
+        if let tile, resolvedWhileOpen || tile.viewerLook.drawsOwnImage, tile.showsAttachment(currentItem.id) {
+            // タイルはサムネイルを読み終えていなければぼかしを、ビューアと違う画像を描くなら（色を抜いたアバターなど）その画像を描いている。
+            // 戻るあいだに複製もタイルの画像へクロスフェードし、着地で1フレームで替わらないようにする。
+            // 開く途中にタイルの画像から入れ替えていたなら、いま見えている割合から戻す。不透明なまま重ねると、ビューアの画像が1フレームで覆う。
+            let visible = morph.fadingImage.flatMap { $0.image === tile.thumbnailImage ? 1 - $0.alpha : nil } ?? 1
+            morph.setImage(tile.thumbnailImage, crossfadeDuration: timing.closeDuration, from: visible)
         }
         guard let window = view.window else {
             dismiss(animated: false)
@@ -1865,7 +1878,7 @@ extension MediaViewerController {
         let image = FocusCroppedImageView()
         // タイムラインの中に置くので、そのままでは一覧のダイナミックレンジで描く。最前面の複製と同じダイナミックレンジにそろえる。
         image.traitOverrides.mediaDynamicRange = traitCollection.mediaDynamicRange
-        image.image = morph.image
+        image.showImage(of: morph)
         image.focus = morph.focus
         image.layer.cornerCurve = morph.layer.cornerCurve
         image.layer.maskedCorners = morph.layer.maskedCorners
@@ -2209,9 +2222,8 @@ final class ImagePageController: MediaPageController {
 
     override var drawsImage: Bool { true }
 
-    /// 不透明度が減るほど残りの時間も減るとみなす。薄くする動きはスプリングなので、残りの時間とはずれるが、引き継ぐ複製の動きがわずかに速いか遅いだけになる。
     override var fadingTransitionImage: (image: UIImage, alpha: CGFloat, remaining: TimeInterval)? {
-        zoomView.fadingImage.map { ($0.image, $0.alpha, placeholderFadeDuration * $0.alpha) }
+        zoomView.fadingImage
     }
 
     override func stateDump() -> String {

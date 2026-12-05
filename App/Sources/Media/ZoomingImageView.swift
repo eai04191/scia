@@ -190,8 +190,8 @@ final class ZoomingImageView: UIScrollView, UIScrollViewDelegate {
         return image.frame.offsetBy(dx: bounds.minX - scroll.bounds.minX, dy: bounds.minY - scroll.bounds.minY)
     }
 
-    /// 前の画像から薄く入れ替えている途中なら、前の画像と、いま見えている不透明度。
-    var fadingImage: (image: UIImage, alpha: CGFloat)? {
+    /// 前の画像から薄く入れ替えている途中なら、前の画像と、いま見えている不透明度と、残りの時間。
+    var fadingImage: (image: UIImage, alpha: CGFloat, remaining: TimeInterval)? {
         imageView.fadingImage
     }
 

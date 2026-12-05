@@ -1,7 +1,10 @@
 import UIKit
 
 /// 前の画像を薄くして消すために、画像ビューに重ねた複製。
-private final class FadingImageCopy: UIImageView {}
+private final class FadingImageCopy: UIImageView {
+    var startAlpha: CGFloat = 1
+    var duration: TimeInterval = 0
+}
 
 extension UIImageView {
     /// いま出している画像の複製を手前に重ね、`duration`秒かけて薄くして消す。続けて画像を差し替えると、前の画像から薄く入れ替わって見える。
@@ -23,6 +26,8 @@ extension UIImageView {
         copy.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         copy.isUserInteractionEnabled = false
         copy.alpha = startAlpha
+        copy.startAlpha = startAlpha
+        copy.duration = duration
         addSubview(copy)
         UIView.animateSpring(duration: duration, in: copy) {
             copy.alpha = 0
@@ -36,10 +41,12 @@ extension UIImageView {
         subviews.filter { $0 is FadingImageCopy }
     }
 
-    /// 薄くしている途中の前の画像と、いま見えている不透明度。薄くしていなければnil。
-    var fadingImage: (image: UIImage, alpha: CGFloat)? {
-        guard let copy = subviews.last(where: { $0 is FadingImageCopy }) as? UIImageView, let image = copy.image else { return nil }
-        let alpha = CGFloat(copy.layer.presentation()?.opacity ?? Float(copy.alpha))
-        return alpha > 0 ? (image, alpha) : nil
+    /// 薄くしている途中の前の画像と、いま見えている不透明度と、残りの時間。薄くしていなければnil。
+    /// まだ描いていない複製は、始めの不透明度で見えるものとする。描く前はプレゼンテーションレイヤーがなく、モデルの値は薄くしたあとの0のため。
+    /// 残りの時間は、不透明度が減るほど減るとみなす。薄くする動きはスプリングなので実際とはずれるが、引き継ぐ側の動きがわずかに速いか遅いだけになる。
+    var fadingImage: (image: UIImage, alpha: CGFloat, remaining: TimeInterval)? {
+        guard let copy = subviews.last(where: { $0 is FadingImageCopy }) as? FadingImageCopy, let image = copy.image, copy.startAlpha > 0 else { return nil }
+        let alpha = copy.layer.presentation().map { CGFloat($0.opacity) } ?? copy.startAlpha
+        return alpha > 0 ? (image, alpha, copy.duration * min(alpha / copy.startAlpha, 1)) : nil
     }
 }

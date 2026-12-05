@@ -51,4 +51,59 @@ struct FocusCroppedImageViewTests {
         #expect(view.lastCrossfadeDuration == 0)
         #expect(imageView.subviews.isEmpty)
     }
+
+    /// 細部が増えた画像へ差し替えても、前の画像から入れ替えている途中のクロスフェードは続ける。引っ越したアカウントのアバターの色を抜いた画像から、ビューアの元の画像へ入れ替える途中に、元の画像が届いたときの経路。
+    @Test func replacingKeepingFadeContinuesCrossfade() throws {
+        let view = FocusCroppedImageView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+        let source = Self.image()
+        let preview = Self.image()
+        let full = Self.image()
+        view.image = source
+        view.setImage(preview, crossfadeDuration: 1)
+
+        view.replaceImageKeepingFade(full)
+
+        #expect(view.image === full)
+        let fading = try #require(Self.imageView(of: view).fadingImage)
+        #expect(fading.image === source)
+    }
+
+    /// 別の複製へコピーすると、入れ替えている途中の前の画像も、同じ不透明度からコピーする。開く途中にバーの奥へ置く複製が、入れ替え先の画像だけを描いて、起点の画像が1フレームで消えないようにする。
+    @Test func showImageOfCopiesCrossfadeInProgress() throws {
+        let morph = FocusCroppedImageView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+        let source = Self.image()
+        let target = Self.image()
+        morph.image = source
+        morph.setImage(target, crossfadeDuration: 1)
+
+        let copy = FocusCroppedImageView(frame: morph.bounds)
+        copy.showImage(of: morph)
+
+        #expect(copy.image === target)
+        let fading = try #require(Self.imageView(of: copy).fadingImage)
+        #expect(fading.image === source)
+        #expect(fading.alpha == 1)
+        #expect(fading.remaining == 1)
+    }
+
+    /// 入れ替えていない複製をコピーするときは、前の画像を重ねない。
+    @Test func showImageOfWithoutCrossfadeDrawsOnlyImage() throws {
+        let morph = FocusCroppedImageView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+        let image = Self.image()
+        morph.image = image
+
+        let copy = FocusCroppedImageView(frame: morph.bounds)
+        copy.showImage(of: morph)
+
+        #expect(copy.image === image)
+        #expect(try Self.imageView(of: copy).fadingImage == nil)
+    }
+
+    private static func image() -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 20, height: 20)).image { _ in }
+    }
+
+    private static func imageView(of view: FocusCroppedImageView) throws -> UIImageView {
+        try #require(view.subviews.first { ($0 as? UIImageView)?.image === view.image } as? UIImageView)
+    }
 }

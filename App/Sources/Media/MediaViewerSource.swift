@@ -51,17 +51,23 @@ struct MediaViewerSourceLook {
     /// 起点が背景に落としている影の不透明度。影を落とさなければ0。タイムラインで重ねた写真は、スタックの影を落としている。
     /// ビューアは開閉で動かす画像に同じ形の影を付け、起点の近くではこの不透明度にする。
     var shadowOpacity: Float
+    /// 起点が、ビューアと違う画像を描いている。引っ越したアカウントのアバターとヘッダー画像は、色を抜いて描く。
+    /// ビューアは開閉で動かす画像を、起点の近くでは起点の画像にし、ビューアの画像とのあいだでクロスフェードする。
+    var drawsOwnImage: Bool
 
     // 省略できる引数にしないよう、イニシャライザーを書く（`var`のオプショナルは、自動で作るイニシャライザーでは省略できる）。
-    init(paperBorder: (width: CGFloat, cornerRadius: CGFloat)?, contentOpacity: CGFloat, dimming: CGFloat, shadowOpacity: Float) {
+    init(paperBorder: (width: CGFloat, cornerRadius: CGFloat)?, contentOpacity: CGFloat, dimming: CGFloat, shadowOpacity: Float, drawsOwnImage: Bool) {
         self.paperBorder = paperBorder
         self.contentOpacity = contentOpacity
         self.dimming = dimming
         self.shadowOpacity = shadowOpacity
+        self.drawsOwnImage = drawsOwnImage
     }
 
     /// フチも影もなく、画像をそのまま描く見え方。
-    static let plain = MediaViewerSourceLook(paperBorder: nil, contentOpacity: 1, dimming: 0, shadowOpacity: 0)
+    static let plain = MediaViewerSourceLook(paperBorder: nil, contentOpacity: 1, dimming: 0, shadowOpacity: 0, drawsOwnImage: false)
+    /// フチも影もなく、ビューアと違う画像を描く見え方。
+    static let ownImage = MediaViewerSourceLook(paperBorder: nil, contentOpacity: 1, dimming: 0, shadowOpacity: 0, drawsOwnImage: true)
 }
 
 /// 起点を隠している、隠す側1つ分のトークン。隠す側（開いているビューア、サムネイルへ戻る動き、持ち上げた画像）は、隠すときにこれを作って保持し、不要になったら`release()`で解放する。

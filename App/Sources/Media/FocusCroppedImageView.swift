@@ -100,6 +100,28 @@ final class FocusCroppedImageView: UIView {
         setNeedsLayout()
     }
 
+    /// アニメーションなしで差し替える。`setImage`と違い、前の画像から入れ替えている途中なら、その入れ替えは続ける。
+    func replaceImageKeepingFade(_ newImage: UIImage?) {
+        imageView.image = newImage
+        blendView.image = newImage
+        setNeedsLayout()
+    }
+
+    /// 前の画像から薄く入れ替えている途中なら、前の画像と、いま見えている不透明度と、残りの時間。
+    var fadingImage: (image: UIImage, alpha: CGFloat, remaining: TimeInterval)? {
+        imageView.fadingImage
+    }
+
+    /// `other`と同じ画像を描く。`other`が前の画像から入れ替えている途中なら、同じ不透明度から、残りの時間で入れ替える。
+    func showImage(of other: FocusCroppedImageView) {
+        guard let fading = other.fadingImage else {
+            setImage(other.image, crossfadeDuration: 0)
+            return
+        }
+        setImage(fading.image, crossfadeDuration: 0)
+        setImage(other.image, crossfadeDuration: fading.remaining, from: fading.alpha)
+    }
+
     var focus: MediaFocus? {
         didSet {
             if focus != oldValue { setNeedsLayout() }
