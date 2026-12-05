@@ -40,7 +40,7 @@ Tools/run sim axe '<端末>' draw 200,600 200,400 200,400.5 200,400 --duration 1
 
 - `ready`なら、そのまま使う。ただしユーザーが手で触ったことはありうるので、確認に必要な設定は前提にせず、確かめる直前に入れる
 - `claimed`なら、次をすべて行う
-  - `Tools/run sim reset '<端末>'`を走らせる
+  - `Tools/run sim reset '<端末>'`を走らせる。設定を既定に戻し、ほかのサーバーのアカウントを開いていれば、stellaria.networkのアカウントで開き直す
   - このworktreeのビルドを入れる。`make check`か`make test`が通ったあとコードを変えていなければ、`DerivedData/checked/Scia.app`を入れる。`make test`はテストのたびに入れるので、`make test`だけなら要らない
   - 入れ終えたら`Tools/run sim ready '<端末>'`で記録する。途中で失敗したら記録しない。次に借りたとき`claimed`のまま読めて、やり直せるようにするため
 

@@ -417,5 +417,34 @@ func (r runner) reset(sim string) error {
 		}
 	}
 	fmt.Printf("設定を既定に戻した（%d個）: %s\n", count, sim)
+	return r.selectSharedAccount(sim, container, domain, data)
+}
+
+// ローカルのサーバーのアカウント（`add-local-account`で足したもの）を開いたまま返された端末でも、次の借り手がstellaria.networkで使えるようにする。
+// ウインドウはそれぞれ開いていたアカウントを`UISceneSession.userInfo`に持ち、`accounts.current`より先に使うので、ほかのアカウントを開いていたウインドウの保存も消す。
+func (r runner) selectSharedAccount(sim, container, domain string, data []byte) error {
+	current, order, err := accountSelection(data)
+	if err != nil {
+		return err
+	}
+	shared := sharedAccount(order)
+	if shared == "" {
+		return nil
+	}
+	if current != shared {
+		if err = r.run("xcrun", "simctl", "spawn", sim, "defaults", "write", domain, currentAccountKey, "-string", shared); err != nil {
+			return err
+		}
+		fmt.Printf("選んでいるアカウントを%sに戻した（%s から）: %s\n", sharedAccountServer, current, sim)
+	}
+	savedState := filepath.Join(container, "Library/Saved Application State", bundleID+".savedState")
+	others, err := windowAccountsOtherThan(savedState, shared)
+	if err != nil || len(others) == 0 {
+		return err
+	}
+	if err = os.RemoveAll(savedState); err != nil {
+		return err
+	}
+	fmt.Printf("ほかのアカウント（%s）を開いていたウインドウの保存を消した: %s\n", strings.Join(others, "、"), sim)
 	return nil
 }
