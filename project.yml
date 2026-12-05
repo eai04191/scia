@@ -106,6 +106,8 @@ targets:
         # 設定で選べる、白地に青のアイコン（App/Sources/Settings/AppIconChoice.swift）
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: AppIconLight
         TARGETED_DEVICE_FAMILY: "1,2"
+        # 文言をString Catalog（App/Resources/Localizable.xcstrings）と照らし合わせるため、ビルドで文言を書き出す（Tools/run sync-strings）
+        SWIFT_EMIT_LOC_STRINGS: YES
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         # iPadとMac（Designed for iPad）では、4つの向きすべてに対応しないとウィンドウの大きさを自由に変えられない。

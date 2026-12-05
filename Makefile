@@ -9,7 +9,7 @@ SIM_ARCH ?= $(shell uname -m)
 # 値はXcodeがStringListとして空白で分けるので、二重引用符で囲み、シェルが分けないよう一重引用符で囲む
 CACHE_XCCONFIG := -xcconfig Config/Cache.xcconfig 'SWIFT_OTHER_PREFIX_MAPPINGS="$(CURDIR)=/^wt"' 'CLANG_OTHER_PREFIX_MAPPINGS="$(CURDIR)=/^wt"'
 
-.PHONY: generate app-info check-app-info proto check-proto setting-keys check-settings-compat test-settings-compat lint test-lint test-sim-guard test-report-image-guard test-what-to-test test-coined-words test-pause-comma test-agent-workflow test-core test-memory-cache test-release build-release-strict build warnings test test-here test-on-sim sim-keyboard scenario-build scenario-setup scenario-reset scenario-run archive testflight testflight-external promo readme-screenshots readme-icons update-known-servers check check-here check-steps check-test check-test-here hooks scheduled-push scheduled-push-uninstall menu-editor clean
+.PHONY: generate app-info check-app-info strings check-strings proto check-proto setting-keys check-settings-compat test-settings-compat lint test-lint test-sim-guard test-report-image-guard test-what-to-test test-coined-words test-pause-comma test-agent-workflow test-core test-memory-cache test-release build-release-strict build warnings test test-here test-on-sim sim-keyboard scenario-build scenario-setup scenario-reset scenario-run archive testflight testflight-external promo readme-screenshots readme-icons update-known-servers check check-here check-steps check-test check-test-here hooks scheduled-push scheduled-push-uninstall menu-editor clean
 
 ## project.ymlからXcodeプロジェクトを生成する
 generate:
@@ -24,6 +24,14 @@ app-info:
 ## 書き出したものがConfig/app-info.jsonと合っているかを調べる
 check-app-info:
 	Tools/run generate-app-info --check
+
+## ビルドが書き出した文言とInfo.plistから、String Catalog（SciaCoreとAppのLocalizable.xcstrings、AppのInfoPlist.xcstrings）を書き出す。文言を足したり変えたりしたら走らせてcommitする
+strings: build
+	Tools/run sync-strings $(DERIVED_DATA) $(SIM_ARCH)
+
+## String Catalogがソースの文言と合っているかを調べる。ビルドしてから走らせる。make checkとmake check-testは、アプリのビルドのあとに走らせる
+check-strings:
+	Tools/run sync-strings --check $(DERIVED_DATA) $(SIM_ARCH)
 
 ## 設定の保存の形（Packages/SciaCore/Proto）からSwiftのコードを生成する。.protoを変えたら走らせ、生成したコードと一緒にcommitする（docs/settings-storage.md）
 ## 生成用のプラグインは、SciaCoreが固定したバージョンのswift-protobufからビルドする
@@ -294,6 +302,7 @@ check-steps:
 	@rm -rf $(CHECK_LOGS)
 	@$(MAKE) --no-print-directory -j4 warnings logged-lint $(addprefix logged-,$(CHECK_TESTS)); status=$$?; cat $(CHECK_LOGS)/*.failed 2>/dev/null; exit $$status
 	@$(MAKE) --no-print-directory index-lint
+	@$(MAKE) --no-print-directory check-strings
 
 ## アプリのビルドが書いたインデックスで、読む型（AppearanceReads）の使わないプロパティを、型まで突き合わせて探す（Tools/SciaLintのscia-index-lint）。
 ## ビルドしてから走らせる。make checkとmake check-testは、アプリのビルドのあとに走らせる
@@ -320,6 +329,7 @@ check-test-here: generate
 	@mkdir -p $(DERIVED_DATA) && Tools/run check-stamp tree > $(CHECK_TREE)
 	@Tools/run step-time run warnings $(MAKE) --no-print-directory warnings
 	@$(MAKE) --no-print-directory index-lint
+	@$(MAKE) --no-print-directory check-strings
 	@rm -rf $(CHECK_REST_STATUS) $(TEST_STATUS) $(CHECK_LOGS); \
 	stop() { kill -TERM -- -$$rest -$$tests 2>/dev/null; wait; exit $$1; }; \
 	trap 'stop 129' HUP; trap 'stop 130' INT; trap 'stop 143' TERM; \
