@@ -24,6 +24,18 @@ enum ProfileHeaderCatalog {
         ]
     )
 
+    /// 引っ越したアカウント。アバターとヘッダー画像は色付きのものを渡し、グレースケールで描かれるかを見る。
+    private static func movedAccount(to target: Account) -> Account {
+        Fixtures.account(
+            displayName: "カタログのアカウント",
+            acct: "catalog@old.example",
+            avatar: Fixtures.imageURL(width: 200, height: 200, color: .systemOrange),
+            header: Fixtures.imageURL(width: 1_500, height: 500, color: .systemIndigo),
+            note: "<p>Relocated to <a href=\"https://new.example/@catalog\">@catalog</a></p>",
+            moved: target
+        )
+    }
+
     /// 固定された投稿の棚に並べる、形の違うカード。長い本文、添付ファイル付き、閲覧注意の警告、閲覧注意の添付ファイル、短い本文。
     private static let pinnedStatuses: [Status] = {
         func status(_ id: String, _ content: String, spoilerText: String = "", media: [MediaAttachment] = [], sensitive: Bool = false, daysAgo: Double) -> Status {
@@ -134,6 +146,30 @@ enum ProfileHeaderCatalog {
                     try settings.userDisplays.save(.init(name: "自分が覚えている長い表示名・折り返しても設定への入口が読める", stopsAnimation: true), for: account, in: settings)
                 } catch { preconditionFailure("カタログの設定を保存できない") }
                 return header(account, .following, settings: settings)
+            },
+            CatalogState(title: "引っ越したアカウント（フォローしていないのでボタンなし、グレースケールのアバターとヘッダー画像）") {
+                header(movedAccount(to: Fixtures.account(displayName: "新しいアカウント", acct: "catalog@new.example")), .moved)
+            },
+            CatalogState(title: "引っ越したアカウントをフォロー中で、引っ越し先の名前とハンドルが長い") {
+                header(
+                    movedAccount(to: Fixtures.account(
+                        displayName: "とても長い表示名で名前の欄に入りきらない引っ越し先のアカウント",
+                        acct: "a_very_long_username_after_moving@a.very.long.server.name.example",
+                        avatar: Fixtures.imageURL(width: 200, height: 200, color: .systemPink)
+                    )),
+                    .following
+                )
+            },
+            CatalogState(title: "引っ越したアカウントで、自分用の表示も変えている（引っ越しのカードが上）") {
+                let suite = "net.mizle.scia.catalog.movedUserDisplay"
+                guard let defaults = UserDefaults(suiteName: suite) else { preconditionFailure("カタログのUserDefaultsを作れない") }
+                defaults.removePersistentDomain(forName: suite)
+                let settings = AppSettings(defaults: defaults)
+                let account = movedAccount(to: Fixtures.account(displayName: "新しいアカウント", acct: "catalog@new.example"))
+                do {
+                    try settings.userDisplays.save(.init(name: "自分が覚えている名前", stopsAnimation: true), for: account, in: settings)
+                } catch { preconditionFailure("カタログの設定を保存できない") }
+                return header(account, .moved, settings: settings)
             },
             CatalogState(title: "フォローしていない（ヘッダー画像、自己紹介、確認済みのリンク）") { header(fullAccount, .notFollowing(locked: false)) },
             CatalogState(title: "フォローしていない承認制のアカウント") {
@@ -402,7 +438,7 @@ enum ProfileHeaderCatalog {
             text: content.text
         ))
         header.onToggleFollow = { [weak header] _ in
-            content = content.replacing(followState: nextFollowState(after: content.followState, locked: account.locked))
+            content = content.replacing(followState: nextFollowState(after: content.followState, locked: account.locked, moved: account.moved != nil))
             header?.apply(content)
         }
         // 再試行を選択したら再読み込みの途中にし、少し待って読めたことにする。
@@ -426,13 +462,13 @@ enum ProfileHeaderCatalog {
         return header
     }
 
-    /// フォローのボタンを選択したときに進める先。承認制なら承認待ちを挟み、外したら承認制のまま戻す。
-    private static func nextFollowState(after state: FollowState, locked: Bool) -> FollowState {
+    /// フォローのボタンを選択したときに進める先。承認制なら承認待ちを挟み、外したら承認制のまま戻す。引っ越したアカウントは、外したらボタンを出さない。
+    private static func nextFollowState(after state: FollowState, locked: Bool, moved: Bool) -> FollowState {
         switch state {
         case .notFollowing(locked: true): .requested
         case .notFollowing(locked: false): .following
-        case .requested, .following: .notFollowing(locked: locked)
-        case .myself, .unknown, .loadFailed, .blocked: state
+        case .requested, .following: moved ? .moved : .notFollowing(locked: locked)
+        case .myself, .unknown, .loadFailed, .blocked, .moved: state
         }
     }
 }

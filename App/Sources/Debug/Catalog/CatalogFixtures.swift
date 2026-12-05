@@ -78,7 +78,8 @@ enum CatalogFixtures {
         note: String = "",
         fields: [Account.Field] = [],
         locked: Bool = false,
-        bot: Bool = false
+        bot: Bool = false,
+        moved: Account? = nil
     ) -> Account {
         Account(
             id: acct,
@@ -94,7 +95,8 @@ enum CatalogFixtures {
             bot: bot,
             followersCount: 1_234,
             followingCount: 56,
-            statusesCount: 7_890
+            statusesCount: 7_890,
+            moved: moved
         )
     }
 }
