@@ -67,6 +67,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 ## 行に出す文言
 
 - 行に出す文言はSciaCoreから読む。UIで書くと、同じ行がUIによって違う文言になる
+  - 文言はSciaCoreのString Catalog（`Packages/SciaCore/Sources/SciaCore/Localizable.xcstrings`）から引く。「タップ」を含む文言はmacOSで動くと「クリック」になる
   - 投稿と通知の行: `PostTexts`（固定された投稿、「続きを読む」、注意書きとフィルターの警告、ぼかしの文言、投票のボタン、まとめた通知の「ほかN人」）、`ReplyLabel.title`、`QuoteDisplay.Reason.title`、`MediaCover.title(of:)`
   - 通知の文は`NotificationAppearance.phrase`、投票の票数と期限は`PollDisplay.summary`、一覧の空と終わりの文は`TimelineTexts`
   - 公開範囲の名前とアイコン: `VisibilityOption`の`title`と`symbolName`。サーバー独自の公開範囲は投稿の`limitedScope`と、ログインしているサーバーの`ServerCapabilities.customVisibilities.dialect`を渡して作る。投稿欄のボタンは`ComposeModel.visibilityOption`、選べる独自の公開範囲は`ComposeModel.customVisibilities`、サークルやリストの一覧は`ComposeModel.audienceDestinations(_:)`（docs/custom-visibility.md）
