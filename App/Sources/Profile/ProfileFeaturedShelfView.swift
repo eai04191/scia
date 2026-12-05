@@ -203,7 +203,7 @@ final class ProfileEndorsementsShelfView: ProfileShelfView {
 
     private func makeCard(for account: Account, content: Content) -> UIView {
         let card = ProfileEndorsedCard(account: account, content: content, emojiImages: emojiImages, avatarImages: avatarImages, settings: settings)
-        card.addAction(UIAction { [weak self] _ in self?.onOpen?(account) }, for: .primaryActionTriggered)
+        card.onTap = { [weak self] in self?.onOpen?(account) }
         menuInteractions.append(ProfileTextMenuInteraction(
             on: card,
             menu: { [weak self, weak card] in
@@ -240,6 +240,8 @@ final class ProfileEndorsedCard: UIControl {
     static let width: CGFloat = 104
     static let cornerRadius: CGFloat = 16
     private static let avatarSide: CGFloat = 56
+
+    var onTap: (() -> Void)?
 
     private let avatarView: AvatarView
     private let nameLabel = EmojiLabel()
@@ -299,11 +301,19 @@ final class ProfileEndorsedCard: UIControl {
         accessibilityTraits = .button
         // 人のリストの行と同じく、描いた名前を読ませる。カスタム絵文字の`:shortcode:`を読ませないため。
         accessibilityLabel = TextLists.account(name: nameLabel.attributedText?.string ?? settings.userDisplays.display(of: account, in: settings).name, acct: account.acct)
+
+        addAction(UIAction { [weak self] _ in self?.onTap?() }, for: .touchUpInside)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    /// 読み上げでダブルタップしたときも開く。`UIControl`はタップで`touchUpInside`を送るが、読み上げの操作では送らないため。
+    override func accessibilityActivate() -> Bool {
+        onTap?()
+        return true
     }
 
     override var isHighlighted: Bool {
