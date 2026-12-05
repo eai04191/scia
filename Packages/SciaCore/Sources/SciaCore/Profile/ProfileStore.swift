@@ -35,6 +35,9 @@ public enum FollowState: Equatable, Sendable {
     case following
     /// ブロックしている、またはされている。フォローできない。
     case blocked
+    /// 別のアカウントへ引っ越していて、フォローもリクエストもしていない。Mastodonは引っ越したアカウントへのフォローを断るので、ボタンを出さない。
+    /// 関係を読む前もこの状態にし、場所取りのボタンを出さない。
+    case moved
 }
 
 /// プロフィールの読み込みで失敗したもの。読めたものはnil。
@@ -198,10 +201,14 @@ public final class ProfileStore {
 
     public var followState: FollowState {
         if isMyself { return .myself }
-        guard let relationship else { return relationshipFailed ? .loadFailed : .unknown }
+        guard let relationship else {
+            if relationshipFailed { return .loadFailed }
+            return account.moved == nil ? .unknown : .moved
+        }
         if relationship.blocking || relationship.blockedBy { return .blocked }
         if relationship.following { return .following }
         if relationship.requested { return .requested }
+        if account.moved != nil { return .moved }
         return .notFollowing(locked: account.locked)
     }
 
@@ -396,7 +403,7 @@ public final class ProfileStore {
         switch followState {
         case .notFollowing: follows = true
         case .following, .requested: follows = false
-        case .myself, .unknown, .loadFailed, .blocked: return false
+        case .myself, .unknown, .loadFailed, .blocked, .moved: return false
         }
         isChangingFollow = true
         defer { isChangingFollow = false }
@@ -484,7 +491,7 @@ extension FollowState {
     public var buttonTitle: String? {
         switch self {
         case .myself: "プロフィールを編集"
-        case .loadFailed, .blocked: nil
+        case .loadFailed, .blocked, .moved: nil
         case .unknown: "フォローする"
         case .notFollowing(let locked): locked ? "フォローをリクエスト" : "フォローする"
         case .requested: "リクエスト中"

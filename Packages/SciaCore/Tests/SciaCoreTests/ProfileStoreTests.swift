@@ -104,6 +104,27 @@ struct ProfileStoreTests {
         #expect(store.followState == .unknown)
     }
 
+    /// 引っ越したアカウントは、フォローもリクエストもしていなければ、関係を読む前からボタンを出さず、フォローも送らない。
+    /// フォロー中とリクエスト中は、外せるようにボタンを出す。
+    @Test func movedAccountHidesFollowUnlessFollowing() async throws {
+        let target = try account()
+        let moved = Account(id: "2", username: "bob", acct: "bob@old.example", displayName: "Bob", avatar: target.avatar, moved: Account(id: "3", username: "bob", acct: "bob@new.example", displayName: "Bob", avatar: target.avatar))
+        let calls = Calls()
+        let store = ProfileStore(account: moved, myAccountID: "1", postsFilter: .standard, relationshipCache: localRelationships(), api: makeAPI(calls: calls, account: moved))
+        #expect(store.followState == .moved)
+        #expect(store.followState.buttonTitle == nil)
+
+        _ = await store.loadProfile()
+        #expect(store.followState == .moved)
+        #expect(try await store.toggleFollow() == false)
+        #expect(await calls.follows.isEmpty)
+
+        store.apply(Relationship(id: "2", following: true))
+        #expect(store.followState == .following)
+        store.apply(Relationship(id: "2", requested: true))
+        #expect(store.followState == .requested)
+    }
+
     @Test func editedAccountReplacesOnlySameAccount() throws {
         let known = try account()
         let store = ProfileStore(account: known, myAccountID: "2", postsFilter: .standard, relationshipCache: localRelationships(), api: makeAPI(account: known))

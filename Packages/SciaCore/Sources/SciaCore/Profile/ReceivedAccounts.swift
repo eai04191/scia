@@ -86,6 +86,11 @@ public final class ReceivedAccounts: Sendable {
         return value
     }
 
+    /// `decode`の中で読んだアカウントを集めない。
+    static func withoutRecording<T>(_ decode: () throws -> T) rethrows -> T {
+        try $collector.withValue(nil) { try decode() }
+    }
+
     /// 読み終えたアカウントを、読んでいる応答の集める先に足す。集めていなければ何もしない。
     static func record(_ account: Account) {
         collector?.append(account)

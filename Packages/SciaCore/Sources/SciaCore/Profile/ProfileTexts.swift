@@ -33,6 +33,12 @@ public enum ProfileTexts {
         /// ほかのサーバーのアカウントであることを示す1行と、その横のボタン。
         public static let remoteAccount = "ほかのサーバーのアカウント"
         public static let openOriginal = "元のサーバーで開く"
+        /// 引っ越したアカウントの、引っ越し先のカードの上に出す文。
+        public static let moved = "新しいアカウントに引っ越しました"
+        /// 引っ越し先のカードの読み上げ。カードを1つのボタンとして読ませる。
+        public static func movedAccessibilityLabel(name: String, acct: String) -> String {
+            TextLists.joined([moved, TextLists.account(name: name, acct: acct)])
+        }
         /// 補足情報の値のリンク先に、このアカウントへのリンクがあると確かめられたときの読み上げの値。
         public static let verified = "確認済み"
         public static let followingListAccessibilityName = "フォローしている人のリスト"

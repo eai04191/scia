@@ -482,7 +482,7 @@ extension FollowState {
         case .notFollowing: .follow
         case .following: .unfollow
         case .requested: .cancelFollowRequest
-        case .myself, .unknown, .loadFailed, .blocked: nil
+        case .myself, .unknown, .loadFailed, .blocked, .moved: nil
         }
     }
 }

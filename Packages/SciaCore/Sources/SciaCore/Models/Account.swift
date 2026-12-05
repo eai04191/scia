@@ -31,6 +31,11 @@ public struct Account: Codable, Hashable, Sendable, Identifiable {
     public let followersCount: Int
     public let followingCount: Int
     public let statusesCount: Int
+    /// 引っ越し先。構造体は自分自身を直接持てないため、参照型の`AccountBox`に入れる。
+    private let movedBox: AccountBox?
+
+    /// 別のアカウントへ引っ越していれば、引っ越し先。Mastodonは引っ越し先の`moved`を返さないので、たどれるのは1段だけ。
+    public var moved: Account? { movedBox?.value }
 
     /// https://docs.joinmastodon.org/entities/Account/#Field
     public struct Field: Codable, Hashable, Sendable {
@@ -67,7 +72,8 @@ public struct Account: Codable, Hashable, Sendable, Identifiable {
         bot: Bool = false,
         followersCount: Int = 0,
         followingCount: Int = 0,
-        statusesCount: Int = 0
+        statusesCount: Int = 0,
+        moved: Account? = nil
     ) {
         self.id = id
         self.username = username
@@ -88,6 +94,7 @@ public struct Account: Codable, Hashable, Sendable, Identifiable {
         self.followersCount = followersCount
         self.followingCount = followingCount
         self.statusesCount = statusesCount
+        movedBox = moved.map(AccountBox.init)
     }
 
     /// 画像とプロフィールのURLは、空や不正な値ならnilにする。絵文字と補足情報は、読めない要素を外し、なければ空にする。
@@ -112,11 +119,43 @@ public struct Account: Codable, Hashable, Sendable, Identifiable {
         followersCount = try container.decodeCount(forKey: .followersCount)
         followingCount = try container.decodeCount(forKey: .followingCount)
         statusesCount = try container.decodeCount(forKey: .statusesCount)
+        // Mastodonは入れ子の引っ越し先に`moved`を付けない。記録すると、引っ越し先もさらに引っ越したと分かっているキャッシュを、引っ越していない形で上書きする。
+        movedBox = try ReceivedAccounts.withoutRecording { try container.decodeIfPresent(AccountBox.self, forKey: .movedBox) }
         ReceivedAccounts.record(self)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, username, acct, displayName, avatar, avatarStatic, header, headerStatic, avatarDescription, headerDescription
+        case note, url, fields, emojis, locked, bot, followersCount, followingCount, statusesCount
+        case movedBox = "moved"
     }
 
     /// 表示名が空ならユーザー名を使う。
     public var displayNameOrUsername: String {
         displayName.isEmpty ? username : displayName
+    }
+}
+
+final class AccountBox: Codable, Hashable, Sendable {
+    let value: Account
+
+    init(_ value: Account) {
+        self.value = value
+    }
+
+    init(from decoder: any Decoder) throws {
+        value = try Account(from: decoder)
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        try value.encode(to: encoder)
+    }
+
+    static func == (lhs: AccountBox, rhs: AccountBox) -> Bool {
+        lhs.value == rhs.value
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(value)
     }
 }
