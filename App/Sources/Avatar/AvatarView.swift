@@ -15,13 +15,16 @@ final class AvatarView: UIView {
         /// 縁に細い線を引く。
         let showsBorder: Bool
         let animates: Bool
+        /// 色を抜いて描く。引っ越したアカウントのプロフィールで使う。色を抜くときは動かさない。
+        let isGrayscale: Bool
 
         /// 形と縁取りは、アバターを描く部品が「全体」に従って読んだ値（`appearance`）から取る。`animates`は、画像が動くか、静止画で描くかを決めたあとの値。
-        init(url: URL?, appearance: AvatarAppearance, animates: Bool) {
+        init(url: URL?, appearance: AvatarAppearance, animates: Bool, isGrayscale: Bool = false) {
             self.url = url
             shape = appearance.shape
             showsBorder = appearance.showsBorder
             self.animates = animates
+            self.isGrayscale = isGrayscale
         }
     }
 
@@ -34,6 +37,8 @@ final class AvatarView: UIView {
     private var observers: [any NSObjectProtocol] = []
     /// 描く画像が変わったときに呼ぶ。2つ目は、読み込みを待って届いた画像か。端末に残っていた画像をすぐに描いたときと、画像を消したときはfalse。
     var onShowImage: ((UIImage?, _ arrived: Bool) -> Void)?
+    /// 読み込んだ画像。色を抜いて描くときも、抜く前の画像を持つ。
+    private var loadedImage: UIImage?
 
     /// - Parameter playsAnimatedImages: 端末の設定が動く画像を許すか。`content.animates`でも、許さなければ静止画で描く。
     init(store: AvatarImageStore<UIImage>, playsAnimatedImages: @escaping () -> Bool = { AnimatedImagePlayback.isAllowed }) {
@@ -73,6 +78,8 @@ final class AvatarView: UIView {
 
     func apply(_ content: Content?) {
         guard content != self.content else { return }
+        // 読む画像は同じでも描き方が変わるので、再読み込みして再描画する。
+        if content?.isGrayscale != self.content?.isGrayscale { cancelLoad() }
         self.content = content
         updateBorderWidth()
         setNeedsLayout()
@@ -98,7 +105,7 @@ final class AvatarView: UIView {
             show(nil)
             return
         }
-        let key = Self.key(url: url, animates: content.animates, side: bounds.width, scale: scale, playsAnimatedImages: playsAnimatedImages())
+        let key = Self.key(url: url, animates: content.animates && !content.isGrayscale, side: bounds.width, scale: scale, playsAnimatedImages: playsAnimatedImages())
         guard key != loadingKey else { return }
         cancelLoad()
         loadingKey = key
@@ -134,8 +141,10 @@ final class AvatarView: UIView {
     private func show(_ image: UIImage?, arrived: Bool = false) {
         imageView.layer.removeAllAnimations()
         imageView.alpha = 1
-        imageView.image = image
-        onShowImage?(image, arrived)
+        loadedImage = image
+        let shown = content?.isGrayscale == true ? image?.grayscaled() : image
+        imageView.image = shown
+        onShowImage?(shown, arrived)
     }
 
     private func cancelLoad() {
@@ -148,7 +157,8 @@ final class AvatarView: UIView {
 /// プロフィールでは、アバターをタップしてビューアで大きく見る。
 extension AvatarView: MediaViewerSource {
     var thumbnailImage: UIImage? { imageView.image }
-    var loadedThumbnail: UIImage? { imageView.image }
+    /// 色を抜いて描いていても、元の色の画像を返す。ビューアの仮表示にするため。
+    var loadedThumbnail: UIImage? { loadedImage }
 
     var placeholderColor: UIColor? {
         backgroundColor?.resolvedColor(with: traitCollection)
@@ -156,7 +166,7 @@ extension AvatarView: MediaViewerSource {
 
     var thumbnailFocus: MediaFocus? { nil }
     var overlappingViews: [UIView] { [] }
-    var viewerLook: MediaViewerSourceLook { .plain }
+    var viewerLook: MediaViewerSourceLook { content?.isGrayscale == true ? .ownImage : .plain }
 
     func makeDecorationCopy() -> UIView {
         emptyDecorationCopy()
@@ -167,5 +177,13 @@ extension AvatarView: MediaViewerSource {
     var isConcealedForViewer: Bool {
         get { layer.mask != nil }
         set { layer.mask = newValue ? CALayer() : nil }
+    }
+}
+
+extension UIImage {
+    /// 色を抜いた画像。動く画像は扱わない。
+    func grayscaled() -> UIImage? {
+        guard let cgImage, let gray = GrayscaleImage.make(from: cgImage) else { return nil }
+        return UIImage(cgImage: gray, scale: scale, orientation: imageOrientation)
     }
 }

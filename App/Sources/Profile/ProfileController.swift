@@ -149,6 +149,8 @@ final class ProfileController {
             guard let self else { return nil }
             return self.viewController?.profileFeaturedTagMenu(for: tag, of: store.account, from: view)
         }
+        header.onOpenMoved = { [weak viewController] account in viewController?.onOpenProfile?(account) }
+        header.menuForMoved = { [weak viewController] account, view in viewController?.profileEndorsedUserMenu(for: account, from: view) }
         header.onOpenEndorsed = { [weak viewController] account in viewController?.onOpenProfile?(account) }
         header.menuForEndorsed = { [weak viewController] account, view in viewController?.profileEndorsedUserMenu(for: account, from: view) }
         header.onOpenAllEndorsements = { [weak self] in
@@ -204,6 +206,9 @@ final class ProfileController {
             viewController?.headerDidChangeSize()
         }
         if header.redrawEndorsements(ifUsing: urls) {
+            viewController?.headerDidChangeSize()
+        }
+        if header.redrawMoved(ifUsing: urls) {
             viewController?.headerDidChangeSize()
         }
         guard (store.account.emojis + settings.userDisplays.display(of: store.account, in: settings).emojis).hasImage(in: urls) else { return }

@@ -35,6 +35,13 @@ final class ProfileHeaderView: UIView {
     }
 
     var onEditUserDisplay: (() -> Void)?
+    /// 引っ越したアカウントの、引っ越し先のカードが選択された。引っ越し先を渡す。
+    var onOpenMoved: ((Account) -> Void)?
+    /// 引っ越し先のカードを長押ししたときの、ユーザーのメニュー。nilを返せばメニューを出さない。
+    var menuForMoved: ((Account, UIView) -> UIMenu?)?
+    private let movedCard: ProfileMovedCard
+    private var movedContainer: UIView?
+    private var movedMenuInteraction: ProfileTextMenuInteraction?
     private let userDisplayWarning = UIHostingController(rootView: ProfileCustomizationWarning(message: "", action: {}))
     private var userDisplayContainer: UIView?
 
@@ -271,6 +278,7 @@ final class ProfileHeaderView: UIView {
     private var content: Content?
     private var bannerTask: Task<Void, Never>?
     private var bannerURL: URL?
+    private var isBannerGrayscale = false
     /// カードの色の、確保するコントラストとダークモードでの暗くし方。端末の「コントラストを上げる」がオンなら、目標を上げて使う。
     var accentOptions = ProfileCardPalette.Options()
     /// アバターが届いてカードの色が変わるときの、クロスディゾルブの時間。
@@ -295,6 +303,7 @@ final class ProfileHeaderView: UIView {
         privateNoteView = ProfilePrivateNoteView(settings: settings)
         pinnedShelf = ProfilePinnedShelfView(emojiImages: emojiImages, mediaImages: mediaImages, settings: settings)
         endorsementsShelf = ProfileEndorsementsShelfView(emojiImages: emojiImages, avatarImages: avatarImages, settings: settings)
+        movedCard = ProfileMovedCard(emojiImages: emojiImages, avatarImages: avatarImages, settings: settings)
         super.init(frame: .zero)
         configureSubviews()
     }
@@ -487,6 +496,18 @@ final class ProfileHeaderView: UIView {
             acctButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 44),
         ])
         let identity = inset([nameLabel, acctRow], spacing: 2)
+        movedCard.onOpen = { [weak self] account in self?.onOpenMoved?(account) }
+        movedMenuInteraction = ProfileTextMenuInteraction(
+            on: movedCard,
+            menu: { [weak self] in
+                guard let self, let account = movedCard.content?.account else { return nil }
+                return menuForMoved?(account, movedCard)
+            },
+            previewPath: { bounds in UIBezierPath(roundedRect: bounds, cornerRadius: ProfileCardMetrics.cornerRadius) },
+            lifecycle: textMenuLifecycleForwarding()
+        )
+        let moved = inset([movedCard])
+        movedContainer = moved
         userDisplayWarning.sizingOptions = .intrinsicContentSize
         userDisplayWarning.view.backgroundColor = .clear
         let customization = inset([userDisplayWarning.view])
@@ -519,7 +540,7 @@ final class ProfileHeaderView: UIView {
         let tabs = inset([tabRow])
         let contentStack = UIStackView()
         // 固定された投稿は投稿のタイムラインに近いところに残し、注目のハッシュタグと紹介しているユーザーはその上に置く。
-        for view in [identity, customization, note, privateNote, about, featuredTagsShelf, endorsementsShelf, pinnedShelf, tabs] as [UIView] {
+        for view in [identity, moved, customization, note, privateNote, about, featuredTagsShelf, endorsementsShelf, pinnedShelf, tabs] as [UIView] {
             contentStack.addArrangedSubview(view)
         }
         noteContainer = note
@@ -756,12 +777,24 @@ final class ProfileHeaderView: UIView {
             userDisplayWarning.view.invalidateIntrinsicContentSize()
         }
         userDisplayContainer?.isHidden = displayWarning == nil
-        if previous?.account.id != account.id { avatarAccent = nil }
+        if let moved = account.moved {
+            movedCard.apply(ProfileMovedCard.Content(
+                account: moved,
+                avatar: content.avatar,
+                animatesCustomEmojis: content.animatesCustomEmojis,
+                text: content.text,
+                display: settings.userDisplays.display(of: moved, in: settings).snapshot,
+                emojiDisplays: settings.customEmojiDisplays
+            ))
+        }
+        movedContainer?.isHidden = account.moved == nil
+        let isMoved = account.moved != nil
+        if previous?.account.id != account.id || (previous?.account.moved != nil) != isMoved { avatarAccent = nil }
 
         let avatar = settings.userDisplays.display(of: account, in: settings).avatar(animates: content.avatar.animates)
-        avatarView.apply(AvatarView.Content(url: avatar.url, appearance: content.avatar, animates: avatar.animates))
+        avatarView.apply(AvatarView.Content(url: avatar.url, appearance: content.avatar, animates: avatar.animates, isGrayscale: isMoved))
         avatarRingView.layer.cornerRadius = content.avatar.shape.cornerRadius(side: Self.avatarSize) + Self.avatarRing
-        loadBanner(account.headerStatic)
+        loadBanner(account.headerStatic, grayscale: isMoved)
         avatarView.accessibilityValue = content.avatarDescription
         bannerView.accessibilityValue = content.headerDescription
 
@@ -1038,9 +1071,11 @@ final class ProfileHeaderView: UIView {
 
 
     /// URLがなければ、ヘッダー画像を出さずに下地の色のままにする。
-    private func loadBanner(_ url: URL?) {
-        guard url != bannerURL else { return }
+    /// - Parameter grayscale: 色を抜いて出す。引っ越したアカウントで使う。
+    private func loadBanner(_ url: URL?, grayscale: Bool) {
+        guard url != bannerURL || grayscale != isBannerGrayscale else { return }
         bannerURL = url
+        isBannerGrayscale = grayscale
         bannerTask?.cancel()
         setBanner(nil)
         guard let url else { return }
@@ -1058,6 +1093,9 @@ final class ProfileHeaderView: UIView {
     }
 
     private func setBanner(_ image: UIImage?) {
+        bannerView.originalImage = image
+        let image = isBannerGrayscale ? image?.grayscaled() : image
+        bannerView.isGrayscale = isBannerGrayscale
         bannerView.image = image
         let isReal = image.map(Self.isRealBanner) ?? false
         let cgImage = isReal ? image?.cgImage : nil
@@ -1167,6 +1205,14 @@ final class ProfileHeaderView: UIView {
         return before != (featuredTagsShelf.isHidden, endorsementsShelf.isHidden, featuredTagsShelf.tags, endorsementsShelf.content)
     }
 
+    /// 引っ越し先の表示名に、`urls`のカスタム絵文字を使っていれば再描画する。再描画したらtrue。
+    @discardableResult
+    func redrawMoved(ifUsing urls: Set<URL>) -> Bool {
+        guard movedCard.uses(emojiURLs: urls) else { return false }
+        movedCard.redraw()
+        return true
+    }
+
     /// 紹介しているユーザーの表示名に、`urls`のカスタム絵文字を使っている人がいれば再描画する。再描画したらtrue。
     @discardableResult
     func redrawEndorsements(ifUsing urls: Set<URL>) -> Bool {
@@ -1269,7 +1315,12 @@ final class ProfileHeaderView: UIView {
 private final class ProfileBannerView: UIImageView, MediaViewerSource {
     var overlappingViews: [UIView] = []
     var thumbnailFocus: MediaFocus? { nil }
-    var viewerLook: MediaViewerSourceLook { .plain }
+    /// 色を抜いて描いている。引っ越したアカウントで使う。
+    var isGrayscale = false
+    /// 色を抜く前の画像。ビューアの仮表示と、持ち上げたときのメニューで共有・コピーする画像は、元の色で出す。
+    var originalImage: UIImage?
+    var loadedThumbnail: UIImage? { originalImage }
+    var viewerLook: MediaViewerSourceLook { isGrayscale ? .ownImage : .plain }
 
     func makeDecorationCopy() -> UIView {
         emptyDecorationCopy()
