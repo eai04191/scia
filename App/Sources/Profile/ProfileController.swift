@@ -96,7 +96,6 @@ final class ProfileController {
         store = ProfileStore(
             account: account,
             myAccountID: client.credential.accountID,
-            postsFilter: settings.profilePostsFilter,
             relationshipCache: relationshipCache,
             featuredShelves: Self.featuredShelves(in: settings),
             api: ProfileStore.API(client: client)
@@ -808,7 +807,6 @@ final class ProfileController {
     }
 
     private func changePostsFilter(_ filter: ProfilePostsFilter) {
-        settings.profilePostsFilter = filter
         if store.setPostsFilter(filter) != nil {
             loadInitial()
         }

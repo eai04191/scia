@@ -373,15 +373,6 @@ struct AppSettingsTests {
         #expect(AccentColorChoice.allCases.filter(\.underlinesLinks) == [.gray, .monochrome])
     }
 
-    @Test func persistsProfilePostsFilter() throws {
-        let defaults = try makeDefaults()
-        #expect(AppSettings(defaults: defaults).profilePostsFilter == .standard)
-
-        AppSettings(defaults: defaults).profilePostsFilter = ProfilePostsFilter(showsReplies: true, showsBoosts: false)
-
-        #expect(AppSettings(defaults: defaults).profilePostsFilter == ProfilePostsFilter(showsReplies: true, showsBoosts: false))
-    }
-
     /// 読んでいる間もタイムラインが流れ続けるよう、既定はアプリ内のSafariで開く。
     @Test func opensLinksInAppByDefault() throws {
         #expect(AppSettings(defaults: try makeDefaults()).linkBrowser == .inApp)

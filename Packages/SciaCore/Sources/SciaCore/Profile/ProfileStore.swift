@@ -175,7 +175,7 @@ public final class ProfileStore {
         account: Account,
         myAccountID: String?,
         tab: ProfileTab = .posts,
-        postsFilter: ProfilePostsFilter,
+        postsFilter: ProfilePostsFilter = .standard,
         pageSize: Int = 40,
         relationshipCache: RelationshipCache,
         featuredShelves: FeaturedShelves = FeaturedShelves(),

@@ -10,19 +10,6 @@ struct AppRetainedValues: UserDefaultsWriter {
         nonmutating set { defaults.set(newValue, forKey: Keys.userDisplayDomains) }
     }
 
-    var profilePostsFilter: ProfilePostsFilter {
-        get {
-            ProfilePostsFilter(
-                showsReplies: defaults.object(forKey: Keys.profileShowsReplies) as? Bool ?? ProfilePostsFilter.standard.showsReplies,
-                showsBoosts: defaults.object(forKey: Keys.profileShowsBoosts) as? Bool ?? ProfilePostsFilter.standard.showsBoosts
-            )
-        }
-        nonmutating set {
-            defaults.set(newValue.showsReplies, forKey: Keys.profileShowsReplies)
-            defaults.set(newValue.showsBoosts, forKey: Keys.profileShowsBoosts)
-        }
-    }
-
     var appearanceSampleElements: Set<AppearanceSampleElement> {
         get { defaults.stringArray(forKey: Keys.appearanceSampleElements).map { Set($0.compactMap(AppearanceSampleElement.init(rawValue:))) } ?? AppearanceSampleElement.defaultSelection }
         nonmutating set { defaults.set(newValue.map(\.rawValue).sorted(), forKey: Keys.appearanceSampleElements) }
@@ -68,8 +55,6 @@ struct AppRetainedValues: UserDefaultsWriter {
 
     private enum Keys {
         static let userDisplayDomains = "settings.userDisplayDomains"
-        static let profileShowsReplies = "settings.profileShowsReplies"
-        static let profileShowsBoosts = "settings.profileShowsBoosts"
         static let appearanceSampleElements = "settings.appearanceSampleElements"
         /// `AccountScopedDefaults`で、アカウントごとのキーにする名前。
         static let switchTabItem = "switchTabItem"

@@ -274,13 +274,6 @@ public final class AppSettings {
         set { write(.text(newValue.rawValue), Keys.accentColor) }
     }
 
-    /// プロフィール画面の「投稿」に、返信とブーストを混ぜるか。どのアカウントのプロフィールにも効かせる。
-    /// プリセットに含めない。設定の画面の外で、使っているうちに変わるため（docs/preset.md）。
-    public var profilePostsFilter: ProfilePostsFilter {
-        get { store.profilePostsFilter }
-        set { store.profilePostsFilter = newValue }
-    }
-
     /// 本文のURLのリンクを、既定のブラウザとアプリ内のSafariのどちらで開くか。
     public var linkBrowser: LinkBrowser {
         get { choice(Keys.linkBrowser, default: .inApp) }
@@ -1435,10 +1428,6 @@ public final class SettingsStore {
 
     var autoTranslationModelRevision = 0
 
-    var profilePostsFilter: ProfilePostsFilter {
-        didSet { retained.profilePostsFilter = profilePostsFilter }
-    }
-
     var emojiSkinTone: EmojiSkinTone {
         didSet {
             document.synced.emojiSkinTone = Int32(emojiSkinTone.rawValue)
@@ -1537,7 +1526,6 @@ public final class SettingsStore {
         customEmojiDisplayRules = SettingsDocumentFields.customEmojiDisplayRules(document.synced.customEmojiDisplayRules)
         // 知らない方式は、持っていないときと同じく既定値で読む。保存先の値は、方式を選び直すまで変えない。
         autoTranslationStrategy = (document.device.hasAutoTranslationStrategy ? TranslationStrategy(rawValue: document.device.autoTranslationStrategy) : nil) ?? .lowLatency
-        profilePostsFilter = retained.profilePostsFilter
         emojiSkinTone = (document.synced.hasEmojiSkinTone ? EmojiSkinTone(rawValue: Int(document.synced.emojiSkinTone)) : nil) ?? .none
         showsTabMenuCustomize = document.synced.hasShowsTabMenuCustomize ? document.synced.showsTabMenuCustomize : true
         appearanceSampleElements = retained.appearanceSampleElements
