@@ -128,6 +128,6 @@ extension [StandardEmojiGroup] {
     /// 肌の色を変えられる絵文字を、`tone`の色にしたリスト。
     public func withSkinTone(_ tone: EmojiSkinTone) -> [StandardEmojiGroup] {
         guard tone != .none else { return self }
-        return map { group in StandardEmojiGroup(title: group.title, emojis: group.emojis.map { $0.withSkinTone(tone) }) }
+        return map { group in StandardEmojiGroup(key: group.key, emojis: group.emojis.map { $0.withSkinTone(tone) }) }
     }
 }

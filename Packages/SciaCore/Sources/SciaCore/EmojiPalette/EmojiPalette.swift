@@ -24,8 +24,8 @@ public struct EmojiPaletteSection: Equatable, Sendable, Identifiable {
         /// カテゴリーの付いていない絵文字。
         case uncategorized
         case category(String)
-        /// Unicodeの絵文字のグループ。名前を持つ。
-        case standard(String)
+        /// Unicodeの絵文字のグループ。
+        case standard(StandardEmojiGroup.Key)
         /// 検索の結果。パレットで検索している間だけ、ほかのグループの代わりに出す。
         case searchResults
         /// カスタム絵文字のリストを読み込んでいる間や、読み込めなかったときに、カスタム絵文字のグループの場所に置く状態のセクション。絵文字は持たない。
@@ -37,7 +37,7 @@ public struct EmojiPaletteSection: Equatable, Sendable, Identifiable {
             case .personal(_, let name): name
             case .uncategorized: String(localized: "カスタム", bundle: .module, comment: "グループの見出し。")
             case .category(let name): name
-            case .standard(let name): name
+            case .standard(let key): key.title
             case .searchResults: String(localized: "検索結果", bundle: .module, comment: "グループの見出し。")
             case .customEmojiStatus: String(localized: "カスタム", bundle: .module, comment: "グループの見出し。")
             }
@@ -127,7 +127,7 @@ public enum EmojiPalette {
             sections.append(EmojiPaletteSection(kind: .category(name), emojis: (categorized[name] ?? []).map(PaletteEmoji.custom)))
         }
         for group in standardGroups where !group.emojis.isEmpty {
-            sections.append(EmojiPaletteSection(kind: .standard(group.title), emojis: group.emojis.map(PaletteEmoji.standard)))
+            sections.append(EmojiPaletteSection(kind: .standard(group.key), emojis: group.emojis.map(PaletteEmoji.standard)))
         }
         return sections
     }

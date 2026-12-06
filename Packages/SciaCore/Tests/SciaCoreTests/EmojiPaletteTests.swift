@@ -6,6 +6,12 @@ import SciaTesting
 @Suite(.scratch)
 @MainActor
 struct EmojiPaletteTests {
+    /// アプリに入れたデータのグループは、どれもキーから見出しを引ける。見出しのないグループが入ると、データを読めず空になる。
+    @Test func bundledGroupsHaveTitles() {
+        #expect(!StandardEmojiCatalog.groups.isEmpty)
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(StandardEmojiGroup.self, from: Data(#"{"key":"Component","emojis":[]}"#.utf8)) }
+    }
+
     private func emoji(_ shortcode: String, category: String? = nil, visible: Bool = true, aliases: [String] = []) throws -> ServerEmoji {
         let url = try #require(URL(string: "https://example.social/emoji/\(shortcode).png"))
         return ServerEmoji(shortcode: shortcode, url: url, staticUrl: url, visibleInPicker: visible, category: category, aliases: aliases)
@@ -44,7 +50,7 @@ struct EmojiPaletteTests {
     /// 個人セットのカテゴリーは、最近使ったもののあと、サーバーのカスタム絵文字の前に、サーバーが返す順で並べる。空のカテゴリーは作らない。
     /// ピッカーに出さないカスタム絵文字と、Unicodeの絵文字のリストにない絵文字も、個人セットにあれば並べ、最近使ったものにも出す。
     @Test func placesPersonalSetAfterRecent() throws {
-        let groups = [StandardEmojiGroup(title: "動物と自然", emojis: [standard("🐈", "ネコ", ["猫"])])]
+        let groups = [StandardEmojiGroup(key: .animalsAndNature, emojis: [standard("🐈", "ネコ", ["猫"])])]
         let hidden = try emoji("hidden", visible: false)
         let personal = PersonalEmojiSet(categories: [
             .init(id: "b", name: "同じ名前", entries: [.init(emoji: .standard(StandardEmoji(emoji: "👍🏽", name: "サムズアップ", keywords: [], version: ""))), .init(emoji: .custom(hidden))]),
@@ -52,7 +58,7 @@ struct EmojiPaletteTests {
             .init(id: "a", name: "同じ名前", entries: [.init(emoji: .standard(StandardEmoji(emoji: "🐈", name: "ねこ", keywords: [], version: ""))), .init(emoji: .custom(try emoji("shown")))]),
         ])
         let sections = EmojiPalette.sections(emojis: [try emoji("shown"), hidden], personal: personal, standardGroups: groups, recentKeys: ["hidden", "👍🏽", "🐈"], recentLimit: 10)
-        #expect(sections.map(\.kind) == [.recent, .personal(id: "b", name: "同じ名前"), .personal(id: "a", name: "同じ名前"), .uncategorized, .standard("動物と自然")])
+        #expect(sections.map(\.kind) == [.recent, .personal(id: "b", name: "同じ名前"), .personal(id: "a", name: "同じ名前"), .uncategorized, .standard(.animalsAndNature)])
         #expect(sections.map { $0.emojis.map(\.recentKey) } == [["hidden", "👍🏽", "🐈"], ["👍🏽", "hidden"], ["🐈", "shown"], ["shown"], ["🐈"]])
         // Unicodeの絵文字のリストにある絵文字は、どのセクションでも同じものにする。
         #expect(sections[2].emojis.first == sections[4].emojis.first)
@@ -72,7 +78,7 @@ struct EmojiPaletteTests {
 
     /// 個人セットのカテゴリーの見出しを、セクションに渡す。見出しのUnicodeの絵文字は、セクションの中と同じく、Unicodeの絵文字のリストのものにそろえる。
     @Test func passesPersonalSetHeadingToSection() throws {
-        let groups = [StandardEmojiGroup(title: "動物と自然", emojis: [standard("🐈", "ネコ", ["猫"])])]
+        let groups = [StandardEmojiGroup(key: .animalsAndNature, emojis: [standard("🐈", "ネコ", ["猫"])])]
         let cat = PaletteEmoji.standard(StandardEmoji(emoji: "🐈", name: "ねこ", keywords: [], version: ""))
         let personal = PersonalEmojiSet(categories: [
             .init(id: "a", name: "絵文字", heading: .emoji(cat), entries: [.init(emoji: .custom(try emoji("shown"))), .init(emoji: cat)]),
@@ -212,15 +218,15 @@ struct EmojiPaletteTests {
 
     /// Unicodeの絵文字は、カスタム絵文字の後ろにグループごとに並べ、最近使ったものにも入る。
     @Test func appendsStandardGroupsAfterCustomEmojis() throws {
-        let groups = [StandardEmojiGroup(title: "動物と自然", emojis: [standard("🐈", "ネコ", ["猫"])])]
+        let groups = [StandardEmojiGroup(key: .animalsAndNature, emojis: [standard("🐈", "ネコ", ["猫"])])]
         let sections = EmojiPalette.sections(emojis: [try emoji("blobcat")], standardGroups: groups, recentKeys: ["🐈", "blobcat"], recentLimit: 10)
-        #expect(sections.map(\.kind) == [.recent, .uncategorized, .standard("動物と自然")])
+        #expect(sections.map(\.kind) == [.recent, .uncategorized, .standard(.animalsAndNature)])
         #expect(sections.first?.emojis.map(\.recentKey) == ["🐈", "blobcat"])
     }
 
     /// ひらがなとカタカナ、全角と半角、大文字と小文字を区別せずに、名前と一致、キーワードと一致、キーワードの前方一致、キーワードの部分一致の順に並べる。
     @Test func searchesStandardEmojiByKeywords() {
-        let groups = [StandardEmojiGroup(title: "動物と自然", emojis: [
+        let groups = [StandardEmojiGroup(key: .animalsAndNature, emojis: [
             standard("🐱", "ネコの顔", ["顔", "ネコ"]),
             standard("🐈", "ネコ", ["猫", "ペット"]),
             standard("🐈‍⬛", "黒猫", ["ブラックキャット", "black cat"]),
@@ -234,7 +240,7 @@ struct EmojiPaletteTests {
 
     /// 英語は単語の先頭だけで探し、単語の途中には一致させない。
     @Test func englishQueryMatchesWordPrefixesOnly() {
-        let groups = [StandardEmojiGroup(title: "物", emojis: [
+        let groups = [StandardEmojiGroup(key: .objects, emojis: [
             standard("🎓", "卒業帽", ["education", "graduation"]),
             standard("🐈", "ネコ", ["cat", "pet"]),
             standard("🐈‍⬛", "黒猫", ["black cat"]),
@@ -244,7 +250,7 @@ struct EmojiPaletteTests {
 
     /// 英語の名前と短縮名はキーワードより先に並べ、前方一致したものは一致した語の短い順にする。
     @Test func ranksNamesBeforeKeywords() {
-        let groups = [StandardEmojiGroup(title: "記号", emojis: [
+        let groups = [StandardEmojiGroup(key: .symbols, emojis: [
             StandardEmoji(emoji: "🥰", name: "ハートの笑顔", englishName: "smiling face with hearts", keywords: ["heart"], version: "1.0"),
             StandardEmoji(emoji: "❤️", name: "赤いハート", englishName: "red heart", keywords: ["love"], shortcodes: ["heart"], version: "1.0"),
             StandardEmoji(emoji: "💌", name: "ラブレター", englishName: "love letter", keywords: ["heartfelt"], version: "1.0"),
@@ -257,7 +263,7 @@ struct EmojiPaletteTests {
     /// 補完の検索語には空白を入力できないため、英語は名前とキーワードの単語を空白なしでつなげて入力しても探せる。`_`は単語の区切りとして読み飛ばす。
     /// CLDRの英語キーワードは「New York」を`new`と`york`のように単語に分けて持つため、単語はキーワードをまたいでつなげる。
     @Test func englishQueryMatchesJoinedWords() {
-        let groups = [StandardEmojiGroup(title: "旅行と場所", emojis: [
+        let groups = [StandardEmojiGroup(key: .travelAndPlaces, emojis: [
             StandardEmoji(emoji: "🗽", name: "自由の女神", englishName: "Statue of Liberty", keywords: ["new", "york", "liberty"], version: "0.6"),
             StandardEmoji(emoji: "🎡", name: "観覧車", englishName: "ferris wheel", keywords: ["park", "wheel"], version: "0.6"),
         ])]
@@ -274,7 +280,7 @@ struct EmojiPaletteTests {
 
     /// 単語をつなげた一致は、名前やキーワードが前方一致するものより後に並べる。
     @Test func ranksJoinedWordsAfterPrefixes() {
-        let groups = [StandardEmojiGroup(title: "旅行と場所", emojis: [
+        let groups = [StandardEmojiGroup(key: .travelAndPlaces, emojis: [
             StandardEmoji(emoji: "🗽", name: "自由の女神", englishName: "Statue of Liberty", keywords: ["new", "york"], version: "0.6"),
             StandardEmoji(emoji: "🎍", name: "門松", englishName: "pine decoration", keywords: ["newyear"], version: "0.6"),
         ])]
@@ -283,7 +289,7 @@ struct EmojiPaletteTests {
 
     /// 補完では、単語をつなげて一致したUnicodeの絵文字を、部分一致するカスタム絵文字より後に並べる。
     @Test func completionPutsJoinedWordsLast() throws {
-        let groups = [StandardEmojiGroup(title: "動物と自然", emojis: [
+        let groups = [StandardEmojiGroup(key: .animalsAndNature, emojis: [
             StandardEmoji(emoji: "🐱", name: "ネコの顔", englishName: "cat face", keywords: ["cat"], version: "0.6"),
         ])]
         let custom = [try emoji("blobcatface"), try emoji("catfish")]
@@ -314,7 +320,7 @@ struct EmojiPaletteTests {
 
     /// 検索の結果は、カスタム絵文字の一致を先に、Unicodeの絵文字の一致を後に並べる。
     @Test func searchResultsPutCustomEmojisFirst() throws {
-        let groups = [StandardEmojiGroup(title: "動物と自然", emojis: [standard("🐈", "ネコ", ["cat"])])]
+        let groups = [StandardEmojiGroup(key: .animalsAndNature, emojis: [standard("🐈", "ネコ", ["cat"])])]
         let results = EmojiPalette.searchResults(matching: "cat", emojis: [try emoji("blobcat")], standardGroups: groups, limit: 10)
         #expect(results.map(\.recentKey) == ["blobcat", "🐈"])
     }
@@ -341,7 +347,7 @@ struct EmojiPaletteTests {
     /// 補完では、エイリアスで一致した絵文字を、同じ一致度でショートコードが一致した絵文字のすぐ後に並べる。
     /// 前方一致は名前と一致するUnicodeの絵文字より後、部分一致のみのものは、部分一致するカスタム絵文字の後でUnicodeの絵文字より前。
     @Test func completionPutsAliasMatchesAfterShortcodeMatches() throws {
-        let groups = [StandardEmojiGroup(title: "動物と自然", emojis: [
+        let groups = [StandardEmojiGroup(key: .animalsAndNature, emojis: [
             standard("🐈", "ねこ", []),
             standard("🐱", "ネコの顔", ["こねこ"]),
         ])]

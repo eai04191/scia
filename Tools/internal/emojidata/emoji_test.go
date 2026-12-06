@@ -17,7 +17,7 @@ func TestBuild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if missing != 0 || len(d.Groups) != 2 || len(d.Groups[0].Emojis) != 1 {
+	if missing != 0 || len(d.Groups) != 2 || d.Groups[0].Key != "People & Body" || len(d.Groups[0].Emojis) != 1 {
 		t.Fatalf("%+v %d", d, missing)
 	}
 	e := d.Groups[0].Emojis[0]

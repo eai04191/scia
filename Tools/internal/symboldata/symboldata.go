@@ -10,10 +10,10 @@ import (
 	"strings"
 )
 
+// Category は、アイコンの分類。見出しはSciaCoreのString Catalogにあり、キーから引く。
 type Category struct {
-	Key   string `json:"key"`
-	Title string `json:"title"`
-	Icon  string `json:"icon"`
+	Key  string `json:"key"`
+	Icon string `json:"icon"`
 }
 type Symbol struct {
 	Name       string   `json:"n"`
@@ -95,12 +95,7 @@ func Build(categories []Category, releases map[string]map[string]string, availab
 		if c.Key == "all" || c.Key == "whatsnew" {
 			continue
 		}
-		title, ok := titles[c.Key]
-		if !ok {
-			return data, fmt.Errorf("訳のない分類がある: ['%s']", c.Key)
-		}
 		index[c.Key] = len(data.Categories)
-		c.Title = title
 		data.Categories = append(data.Categories, c)
 	}
 	names := map[string]bool{}
@@ -141,3 +136,5 @@ func Build(categories []Category, releases map[string]map[string]string, availab
 	}
 	return data, nil
 }
+
+var localized = map[string]bool{"ar": true, "bn": true, "el": true, "gu": true, "he": true, "hi": true, "ja": true, "km": true, "kn": true, "ko": true, "ml": true, "mni": true, "mr": true, "my": true, "or": true, "pa": true, "rtl": true, "ru": true, "sat": true, "si": true, "ta": true, "te": true, "th": true, "zh": true}

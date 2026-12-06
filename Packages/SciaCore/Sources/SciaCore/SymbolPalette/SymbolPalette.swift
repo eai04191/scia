@@ -64,7 +64,6 @@ public struct PaletteSymbol: Hashable, Sendable, Decodable {
 /// アイコンの分類。
 public struct SymbolCategory: Hashable, Sendable, Decodable {
     public let key: String
-    /// 日本語の名前。
     public let title: String
     /// グループのボタンに出すアイコンの名前。
     public let icon: String
@@ -73,6 +72,57 @@ public struct SymbolCategory: Hashable, Sendable, Decodable {
         self.key = key
         self.title = title
         self.icon = icon
+    }
+
+    /// データには`CoreGlyphs.bundle`の分類のキーだけがあり、見出しはここで引く。見出しのない分類があれば、データを読めない。
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let key = try container.decode(String.self, forKey: .key)
+        guard let title = Self.title(key: key) else {
+            throw DecodingError.dataCorruptedError(forKey: .key, in: container, debugDescription: "見出しのない分類: \(key)")
+        }
+        try self.init(key: key, title: title, icon: container.decode(String.self, forKey: .icon))
+    }
+
+    private static func title(key: String) -> String? {
+        switch key {
+        case "draw": String(localized: "描画", bundle: .module, comment: "アイコンのピッカーの分類の見出し。")
+        case "variable": String(localized: "可変カラー", bundle: .module, comment: "アイコンのピッカーの分類の見出し。")
+        case "multicolor": String(localized: "マルチカラー", bundle: .module, comment: "アイコンのピッカーの分類の見出し。")
+        case "communication": String(localized: "コミュニケーション", bundle: .module, comment: "アイコンのピッカーの分類の見出し。")
+        case "weather": String(localized: "天気", bundle: .module, comment: "アイコンのピッカーの分類の見出し。")
+        case "maps": String(localized: "マップ", bundle: .module, comment: "アイコンのピッカーの分類の見出し。")
+        case "objectsandtools": String(localized: "オブジェクトとツール", bundle: .module, comment: "アイコンのピッカーの分類の見出し。")
+        case "devices": String(localized: "デバイス", bundle: .module, comment: "アイコンのピッカーの分類の見出し。")
+        case "cameraandphotos": String(localized: "カメラと写真", bundle: .module, comment: "アイコンのピッカーの分類の見出し。")
+        case "gaming": String(localized: "ゲーム", bundle: .module, comment: "アイコンのピッカーの分類の見出し。")
+        case "connectivity": String(localized: "接続", bundle: .module, comment: "アイコンのピッカーの分類の見出し。")
+        case "transportation": String(localized: "交通機関", bundle: .module, comment: "アイコンのピッカーの分類の見出し。")
+        case "automotive": String(localized: "自動車", bundle: .module, comment: "アイコンのピッカーの分類の見出し。")
+        case "accessibility": String(localized: "アクセシビリティ", bundle: .module, comment: "アイコンのピッカーの分類の見出し。")
+        case "privacyandsecurity": String(localized: "プライバシーとセキュリティ", bundle: .module, comment: "アイコンのピッカーの分類の見出し。")
+        case "human": String(localized: "人", bundle: .module, comment: "アイコンのピッカーの分類の見出し。")
+        case "home": String(localized: "ホーム（アイコンの分類）", defaultValue: "ホーム", bundle: .module, comment: "アイコンのピッカーの分類の見出し。アプリのほかの“ホーム”と訳し分けるため、別のキーにしている。")
+        case "fitness": String(localized: "フィットネス", bundle: .module, comment: "アイコンのピッカーの分類の見出し。")
+        case "nature": String(localized: "自然", bundle: .module, comment: "アイコンのピッカーの分類の見出し。")
+        case "editing": String(localized: "編集（アイコンの分類）", defaultValue: "編集", bundle: .module, comment: "アイコンのピッカーの分類の見出し。アプリのほかの“編集”と訳し分けるため、別のキーにしている。")
+        case "textformatting": String(localized: "テキストフォーマット", bundle: .module, comment: "アイコンのピッカーの分類の見出し。")
+        case "media": String(localized: "メディア（アイコンの分類）", defaultValue: "メディア", bundle: .module, comment: "アイコンのピッカーの分類の見出し。アプリのほかの“メディア”と訳し分けるため、別のキーにしている。")
+        case "keyboard": String(localized: "キーボード", bundle: .module, comment: "アイコンのピッカーの分類の見出し。")
+        case "commerce": String(localized: "コマース", bundle: .module, comment: "アイコンのピッカーの分類の見出し。")
+        case "time": String(localized: "時間", bundle: .module, comment: "アイコンのピッカーの分類の見出し。")
+        case "health": String(localized: "ヘルスケア", bundle: .module, comment: "アイコンのピッカーの分類の見出し。")
+        case "shapes": String(localized: "図形", bundle: .module, comment: "アイコンのピッカーの分類の見出し。")
+        case "arrows": String(localized: "矢印", bundle: .module, comment: "アイコンのピッカーの分類の見出し。")
+        case "indices": String(localized: "インデックス", bundle: .module, comment: "アイコンのピッカーの分類の見出し。")
+        case "math": String(localized: "数学", bundle: .module, comment: "アイコンのピッカーの分類の見出し。")
+        default: nil
+        }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case key
+        case icon
     }
 }
 

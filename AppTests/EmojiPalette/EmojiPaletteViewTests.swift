@@ -107,7 +107,7 @@ struct EmojiPaletteViewTests {
         let all = StandardEmojiCatalog.groups.flatMap(\.emojis)
         let thumbsUp = try #require(all.first { $0.emoji == "👍" })
         let grinning = try #require(all.first { $0.emoji == "😀" })
-        palette.setContent(.sections([EmojiPaletteSection(kind: .standard("a"), emojis: [.standard(thumbsUp), .standard(grinning)])], customStatus: nil))
+        palette.setContent(.sections([EmojiPaletteSection(kind: .standard(.smileysAndEmotion), emojis: [.standard(thumbsUp), .standard(grinning)])], customStatus: nil))
         palette.layoutIfNeeded()
         let collectionView = try #require(Self.descendants(of: palette).compactMap { $0 as? UICollectionView }.first)
 
@@ -296,7 +296,7 @@ struct EmojiPaletteViewTests {
         palette.frame = window.bounds
         window.addSubview(palette)
         let emojis = ["😀", "😃", "😄"].map { PaletteEmoji.standard(StandardEmoji(emoji: $0, name: $0, keywords: [], version: "1.0")) }
-        palette.setContent(.sections([EmojiPaletteSection(kind: .standard("顔と感情"), emojis: emojis)], customStatus: nil))
+        palette.setContent(.sections([EmojiPaletteSection(kind: .standard(.smileysAndEmotion), emojis: emojis)], customStatus: nil))
         palette.layoutIfNeeded()
         let collectionView = try #require(Self.descendants(of: palette).compactMap { $0 as? UICollectionView }.first)
         let cells = Self.cells(in: collectionView)

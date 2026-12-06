@@ -34,7 +34,7 @@ enum StandardEmojiAvailability {
             if let systemGroups { return systemGroups }
             let font = CTFontCreateWithName("AppleColorEmoji" as CFString, 20, nil)
             let groups = StandardEmojiCatalog.groups.map { group in
-                StandardEmojiGroup(title: group.title, emojis: group.emojis.filter { emoji in
+                StandardEmojiGroup(key: group.key, emojis: group.emojis.filter { emoji in
                     (Double(emoji.version) ?? 0) < checkedFromVersion || isSingleGlyph(emoji.emoji, font: font)
                 }.map { emoji in
                     // 肌の色を付けたシーケンスは、元の絵文字より後のバージョンで追加されたものがある（うさ耳の人やレスリングは17.0）。

@@ -371,9 +371,9 @@ final class EmojiPaletteView: PalettePickerView {
             // セルと同じ画像を読む。
             guard case .custom(let emoji) = Self.iconEmoji(of: section), let image = emojiImages.image(for: EmojiPaletteCell.choice(of: emojiImages).url(of: emoji)) else { return nil }
             return Self.icon(from: image)
-        case .standard(let title):
+        case .standard(let key):
             // Unicodeの絵文字のグループは、iOSの絵文字キーボードと同じく、SF Symbolsのアイコンにする。時計や虫めがねと同じ色で並ぶ。
-            return UIImage(systemName: StandardEmojiGroup.symbolName(forTitle: title) ?? "square.grid.2x2")
+            return UIImage(systemName: key.symbolName)
         }
     }
 

@@ -20,7 +20,14 @@ struct SymbolPaletteTests {
         let keys = SymbolCatalog.categories.map(\.key)
         #expect(!keys.contains("all") && !keys.contains("whatsnew"))
         #expect(SymbolCatalog.categories.allSatisfy { !$0.title.isEmpty && $0.title != $0.key })
+        // アプリのほかの文言と訳し分けるために別のキーにした見出しは、キーではなく値を出す。
+        #expect(SymbolCatalog.categories.first { $0.key == "editing" }?.title == "編集")
         #expect(SymbolCatalog.symbols.allSatisfy { $0.categories.allSatisfy(SymbolCatalog.categories.indices.contains) })
+    }
+
+    /// データを作り直して見出しのない分類が入ったら、黙ってキーを出さずに、読めなかったことにする。
+    @Test func categoryWithoutTitleFailsToDecode() {
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(SymbolCategory.self, from: Data(#"{"key":"newcategory","icon":"star"}"#.utf8)) }
     }
 
     /// バンドルにデータがないときの理由には、バンドルにあるファイルとソースの更新日時が入る。差分ビルドがコピーを飛ばしたのか、コピーしたあとに消えたのかを、落ちた1回の記録から見分けるため。

@@ -298,7 +298,7 @@ struct CompletionModelTests {
         #expect(cache.emojis?.count == 5)
     }
 
-    private let standardGroups = [StandardEmojiGroup(title: "動物と自然", emojis: [
+    private let standardGroups = [StandardEmojiGroup(key: .animalsAndNature, emojis: [
         StandardEmoji(emoji: "🐱", name: "ネコの顔", englishName: "cat face", keywords: ["ネコ"], shortcodes: ["cat"], version: "0.6"),
         StandardEmoji(emoji: "😺", name: "笑うネコ", englishName: "grinning cat", keywords: ["blob"], version: "0.6"),
         StandardEmoji(emoji: "👍", name: "サムズアップ", englishName: "thumbs up", keywords: ["いいね"], shortcodes: ["+1", "thumbsup"], version: "0.6"),

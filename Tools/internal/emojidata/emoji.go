@@ -15,7 +15,8 @@ const unicodeVersion = "17.0"
 const cldrVersion = "48.2.3"
 const gemojiVersion = "v4.1.0"
 
-var groupTitles = map[string]string{"Smileys & Emotion": "顔と感情", "People & Body": "人と体", "Animals & Nature": "動物と自然", "Food & Drink": "食べ物と飲み物", "Travel & Places": "旅行と場所", "Activities": "活動", "Objects": "物", "Symbols": "記号", "Flags": "旗"}
+// ピッカーに並べないグループ。Componentは肌の色や髪型の部品で、単独では絵文字にならない。
+var excludedGroups = map[string]bool{"Component": true}
 var toneNames = []string{"light skin tone", "medium-light skin tone", "medium skin tone", "medium-dark skin tone", "dark skin tone"}
 
 type Annotation struct {
@@ -32,7 +33,8 @@ type Emoji struct {
 	Tones    []string `json:"t,omitempty"`
 }
 type Group struct {
-	Title  string  `json:"title"`
+	// emoji-test.txtのグループの名前。見出しはSciaCoreのString Catalogにある。
+	Key    string  `json:"key"`
 	Emojis []Emoji `json:"emojis"`
 }
 type Data struct {
@@ -180,8 +182,8 @@ func Build(text string, ja, en map[string]Annotation, aliases map[string][]strin
 		if e.group != group {
 			group = e.group
 			current = -1
-			if title, ok := groupTitles[group]; ok {
-				data.Groups = append(data.Groups, Group{title, []Emoji{}})
+			if !excludedGroups[group] {
+				data.Groups = append(data.Groups, Group{group, []Emoji{}})
 				current = len(data.Groups) - 1
 			}
 		}

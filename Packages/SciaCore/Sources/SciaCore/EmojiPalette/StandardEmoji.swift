@@ -85,11 +85,55 @@ public struct StandardEmoji: Hashable, Sendable, Decodable {
 
 /// Unicodeの絵文字のグループ（顔と感情、人と体など）。並びはemoji-test.txtの順で、iOSの絵文字キーボードとほぼ同じ。
 public struct StandardEmojiGroup: Hashable, Sendable, Decodable {
-    public let title: String
+    /// emoji-test.txtのグループ。データにはこの名前だけがあり、見出しとボタンのアイコンはここから引く。知らないグループのあるデータは読めない。
+    public enum Key: String, Hashable, Sendable, Decodable {
+        case smileysAndEmotion = "Smileys & Emotion"
+        case peopleAndBody = "People & Body"
+        case animalsAndNature = "Animals & Nature"
+        case foodAndDrink = "Food & Drink"
+        case travelAndPlaces = "Travel & Places"
+        case activities = "Activities"
+        case objects = "Objects"
+        case symbols = "Symbols"
+        case flags = "Flags"
+
+        public var title: String {
+            switch self {
+            case .smileysAndEmotion: String(localized: "顔と感情", bundle: .module, comment: "絵文字ピッカーのグループの見出し。")
+            case .peopleAndBody: String(localized: "人と体", bundle: .module, comment: "絵文字ピッカーのグループの見出し。")
+            case .animalsAndNature: String(localized: "動物と自然", bundle: .module, comment: "絵文字ピッカーのグループの見出し。")
+            case .foodAndDrink: String(localized: "食べ物と飲み物", bundle: .module, comment: "絵文字ピッカーのグループの見出し。")
+            case .travelAndPlaces: String(localized: "旅行と場所", bundle: .module, comment: "絵文字ピッカーのグループの見出し。")
+            case .activities: String(localized: "活動", bundle: .module, comment: "絵文字ピッカーのグループの見出し。")
+            case .objects: String(localized: "物", bundle: .module, comment: "絵文字ピッカーのグループの見出し。")
+            case .symbols: String(localized: "記号", bundle: .module, comment: "絵文字ピッカーのグループの見出し。")
+            case .flags: String(localized: "旗", bundle: .module, comment: "絵文字ピッカーのグループの見出し。")
+            }
+        }
+
+        /// グループのボタンのSF Symbolsの名前。
+        public var symbolName: String {
+            switch self {
+            case .smileysAndEmotion: "face.smiling"
+            case .peopleAndBody: "hand.raised"
+            case .animalsAndNature: "pawprint"
+            case .foodAndDrink: "fork.knife"
+            case .travelAndPlaces: "car"
+            case .activities: "soccerball"
+            case .objects: "lightbulb"
+            case .symbols: "number"
+            case .flags: "flag"
+            }
+        }
+    }
+
+    public let key: Key
     public let emojis: [StandardEmoji]
 
-    public init(title: String, emojis: [StandardEmoji]) {
-        self.title = title
+    public var title: String { key.title }
+
+    public init(key: Key, emojis: [StandardEmoji]) {
+        self.key = key
         self.emojis = emojis
     }
 }
