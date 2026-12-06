@@ -22,6 +22,8 @@ enum HashtagGloss {
     /// ハッシュタグの後ろに足す文字。
     static func suffix(_ gloss: String, target: String) -> String {
         switch Locale.Language(identifier: target).languageCode?.identifier {
+        // 括弧は投稿の言語（`target`）で決め、アプリの文言の言語では変えない。
+        // scialint:disable:next unlocalized_text
         case "ja", "zh": "（\(gloss)）"
         default: " (\(gloss))"
         }

@@ -84,6 +84,8 @@ public enum SymbolCatalog {
         let symbols: [PaletteSymbol]
     }
 
+    // 読み込めなかった理由は、テストの失敗で開発者が読む文なので、カタログに入れない。
+    // scialint:disable unlocalized_text
     private static let loaded: Result<File, LoadFailure> = {
         guard let url = Bundle.module.url(forResource: "symbols", withExtension: "json") else {
             let source = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Resources/symbols.json")
@@ -115,6 +117,8 @@ public enum SymbolCatalog {
             .map { "\($0.lastPathComponent)（\(modified($0))）" }
         return "\(resources.path)に\(fileName)がない。あるファイル: \(listed.isEmpty ? "なし" : listed.joined(separator: "、"))。ソースの\(source.path)の更新日時: \(modified(source))"
     }
+
+    // scialint:enable unlocalized_text
 
     /// データを読めなかった理由。テストで失敗の理由を出すため。
     static var loadFailure: String? {

@@ -1,5 +1,8 @@
 import Foundation
 
+// デバッグメニュー（デバッグ版だけ）に出す文なので、カタログに入れない。
+// scialint:disable unlocalized_text
+
 public enum ScrollHitchTexts {
     public static let menuTitle = "スクロールのhitchを表示"
     public static let resetTitle = "hitchの計測をリセット"

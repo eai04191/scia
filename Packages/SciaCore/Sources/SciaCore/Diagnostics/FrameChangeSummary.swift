@@ -1,3 +1,6 @@
+// ベンチマーク（デバッグ版だけ）で開発者が読む文なので、カタログに入れない。
+// scialint:disable unlocalized_text
+
 /// 表示の時計が刻むたびに読んだ値から、刻みの間隔と、値が何刻みごとに変わったかをまとめる。
 /// 動きが毎フレーム描かれているかを、ベンチマークで計測するため。
 public struct FrameChangeSummary: Equatable, Sendable {

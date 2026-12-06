@@ -361,11 +361,14 @@ public enum StatusURLs {
         return result
     }
 
+    // 本文の文字を調べるための対応表で、画面に出す文言ではない。
+    // scialint:disable unlocalized_text
     /// 閉じ括弧から、対になる開き括弧。UnicodeのBidi_Paired_Bracketのうち、本文で使いそうなもの。
     private static let openingBrackets: [Character: Character] = [
         ")": "(", "]": "[", "}": "{", "）": "（", "］": "［", "｝": "｛", "｠": "｟",
         "」": "「", "』": "『", "】": "【", "〕": "〔", "〗": "〖", "〙": "〘", "〛": "〚", "〉": "〈", "》": "《",
     ]
+    // scialint:enable unlocalized_text
     private static let openings = Set(openingBrackets.values)
 
     /// 対になる開き括弧のない閉じ括弧の位置。なければ終わり。

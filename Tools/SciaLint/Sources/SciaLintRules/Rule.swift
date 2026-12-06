@@ -44,6 +44,7 @@ public enum Linter {
         .synthesizedServerValueDecoding,
         .tuningItemNotInSections,
         .userTextOutsideCore,
+        .unlocalizedText,
         .appearanceReadOutsideReads,
         .appearanceSourceOutsideReads,
         .screenPresentation,

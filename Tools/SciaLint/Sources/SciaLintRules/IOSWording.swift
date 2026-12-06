@@ -2,7 +2,7 @@ import SwiftSyntax
 
 // 使う人に見える文言は、iOSの日本語UIの標準の言い回し（設定アプリ、メール、Safariなどの表記）に倣う。前に直した言い回しが戻らないよう、文字列リテラルで見つけたら止める。
 // 並べた語しか見つけないので、ここにない言い回しはAGENTS.mdの「文言」の方針で判断する。
-// 使う人に見えない文字列（preconditionFailureなどの理由、ログ）は見ない。デバッグ版だけの画面（App/Sources/Debug、違和感レポート）と、チューニングの見出しも見ない
+// 使う人に見えない文字列（preconditionFailureなどの理由、ログ、`String(localized:)`の`comment:`）は見ない。デバッグ版だけの画面（App/Sources/Debug、違和感レポート）と、チューニングの見出しも見ない
 extension Rule {
     static let iosWording = Rule(
         id: "ios_wording",
@@ -13,7 +13,7 @@ extension Rule {
         },
         find: { tree in
             tree.all(StringLiteralExprSyntax.self)
-                .filter { IOSWording.containsAvoided($0.literalText) && !$0.isOutsideUI }
+                .filter { IOSWording.containsAvoided($0.literalText) && !$0.isOutsideUI && !$0.isLocalizationComment }
                 .map(\.positionAfterSkippingLeadingTrivia)
         }
     )

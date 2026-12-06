@@ -1,6 +1,9 @@
 public import Foundation
 import OSLog
 
+// 違和感レポート（デバッグ版だけの画面）で開発者が読む文なので、カタログに入れない。
+// scialint:disable unlocalized_text
+
 /// 実行中のプロセスが出したログのうち、Sciaのsubsystemのものを読む。
 /// OSLogStoreに残るのはinfo以上のレベルで、debugレベルのログは含まれない。
 public enum RecentLogReader {

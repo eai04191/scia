@@ -49,6 +49,8 @@ import Testing
         #"logger.error("端末の状態を読めない")"#,
         #"Self.logger.info("下書きを捨てた")"#,
         #"SciaLog.logger(category: "compose").notice("下書きを捨てた")"#,
+        // 訳す人に向けたcomment:は画面に出ない
+        #"let title = String(localized: "削除", bundle: .module, comment: "行を消すボタン。")"#,
         // コメントは対象外
         "// 下書きを捨てる\nlet x = 1",
     ])

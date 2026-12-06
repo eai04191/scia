@@ -326,8 +326,11 @@ enum PostMasking {
         return switch Script(of: scalar) {
         case .latin: scalar.properties.isUppercase ? "A" : "a"
         case .digit: "0"
+        // 文字の種類だけを残す伏せ字で、画面に出す文言ではない。
+        // scialint:disable unlocalized_text
         case .kana: "あ"
         case .han: "亜"
+        // scialint:enable unlocalized_text
         case .hangul: "가"
         case .arabic: "ا"
         case .hebrew: "א"

@@ -1,5 +1,8 @@
 public import Foundation
 
+// 違和感レポート（デバッグ版だけの画面）で開発者が読む文なので、カタログに入れない。
+// scialint:disable unlocalized_text
+
 /// 違和感レポートのログから、確保した時刻の直前にユーザーがした操作を古い順に並べる。
 public enum OperationTimeline {
     public struct Step: Sendable, Equatable {

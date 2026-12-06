@@ -1,6 +1,9 @@
 import Foundation
 import OSLog
 
+// 違和感レポート（デバッグ版だけの画面）で開発者が読む文なので、カタログに入れない。
+// scialint:disable unlocalized_text
+
 /// 違和感レポートで「直前に何をしたか」を組み立てるために、ログに残すユーザーの操作。
 /// ログの本文は`名前 引数...`の形で書き、`OperationTimeline`が読み戻して文章にする。
 public enum UserAction: Sendable, Equatable {

@@ -11,7 +11,7 @@ public enum PostTexts {
 
     /// 行の高さを測るためだけに組む1行の文字で、画面には出さない。日本語のフォールバックフォントの行の高さも測るため、日本語の文字を入れる。
     /// 訳すときも訳さない。
-    public static let lineHeightSample = "あA"
+    public static let lineHeightSample = "あA" // scialint:disable:this unlocalized_text
 
     public static let readMore = String(localized: "続きを読む", bundle: .module, comment: "長い本文を切ったときに、末尾に出すボタン。")
 
