@@ -66,19 +66,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 
 ## 行に出す文言
 
-- 行に出す文言はSciaCoreから読む。UIで書くと、同じ行がUIによって違う文言になる
-  - 文言はSciaCoreのString Catalog（`Packages/SciaCore/Sources/SciaCore/Localizable.xcstrings`）から引く。「タップ」を含む文言はmacOSで動くと「クリック」になる
-  - 投稿と通知の行: `PostTexts`（固定された投稿、「続きを読む」、注意書きとフィルターの警告、ぼかしの文言、投票のボタン、まとめた通知の「ほかN人」）、`ReplyLabel.title`、`QuoteDisplay.Reason.title`、`MediaCover.title(of:)`
-  - 通知の文は`NotificationAppearance.phrase`、投票の票数と期限は`PollDisplay.summary`、一覧の空と終わりの文は`TimelineTexts`
-  - 公開範囲の名前とアイコン: `VisibilityOption`の`title`と`symbolName`。サーバー独自の公開範囲は投稿の`limitedScope`と、ログインしているサーバーの`ServerCapabilities.customVisibilities.dialect`を渡して作る。投稿欄のボタンは`ComposeModel.visibilityOption`、選べる独自の公開範囲は`ComposeModel.customVisibilities`、サークルやリストの一覧は`ComposeModel.audienceDestinations(_:)`（docs/custom-visibility.md）
-  - フォローのボタン: `FollowState.buttonTitle`。検索の種類と候補の行: `SearchCategory.title`、`SearchSuggestions.Action`の`title`と`symbolName`
-  - 各画面: `NotificationPolicy.Item`と`Value`、`FilterResult.Context`と`Action`、`ReportCategory`、`StorageBreakdown.Category`、`ConnectionDiagnostics.StreamingState.title(of:)`の`title`など、値の型に文言がある
-- 値の型に結び付かない画面の文言は、画面ごとの`…Texts`にある。iOSのアプリは使う人に見える文言をすべてここか値の型から読む（`make lint`の`user_text_outside_core`で止めている）ので、iOSの画面にある文言はどれもSciaCoreで見つかる
-  - タイムライン: `TimelineScreenTexts`、`BatchActionTexts`（まとめてブースト）、`StreamingStatusTexts`（pull to refreshのときに見える接続の状態）、`ScheduledStatusTexts`、`SearchScreenTexts`、`AnnouncementTexts`、`EditHistoryTexts`、`MediaViewerTexts`
-  - アカウント一式: `SessionTexts`（操作の失敗の見出しなど）、`HashtagChangeTexts`、`TabMenuTexts`、`NoticeTexts`、`OperationStatusTexts`、`StatusBarTickerTexts`、`LoginTexts`、`AccountSwitchTexts`、`CrashReportTexts`、`APIResponseTexts`、`InAppBrowserSheetTexts`
-  - プロフィールとリスト: `ProfileTexts`、`AccountNoteTexts`、`ProfileEditTexts`、`ReportTexts`、`ListTexts`、`ModerationTexts`（ミュートとブロックのリスト）
-  - 投稿欄: `ComposeTexts`。設定: `SettingsTexts`
-  - 「キャンセル」「再試行」のような短い語も、画面ごとの`…Texts`に別々に置いてある。共通の定数はない
+- 行に出す文言はSciaCore（値の型の`title`や画面ごとの`…Texts`、String Catalog）から読む（`user_text_outside_core` lintで強制）。「キャンセル」「再試行」のような短い語も共通定数にせず画面ごとの`…Texts`に置く。「タップ」を含む文言はmacOSで動くと「クリック」になる
 
 ## 投稿
 
@@ -109,20 +97,8 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 
 ## 設定
 
-- 設定の画面に何を、どの順で、どんな名前で並べるかは、SciaCoreから読む。UIはセクションと行を上から描き、行の部品（スイッチ、選択、値の行）を選ぶ
-  - トップの画面は`SettingsPage.rootSections(handle:)`、各画面のタイトルは`SettingsPage.title`、親の画面の行に出す名前は`rowTitle`
-  - 並びが決まっている画面（表示、操作、作成、メディア、リンク先の読み込み、情報）は`SettingsPage.sections`。行はほかの画面へ入る行（`.page`）か、その場で値を変える行（`.item`、`SettingsItem`）。UIが出せない行は除く
-  - 対象の操作の画面（投稿、ユーザーなど）は`ObjectActionsScreen`。対象の名前と設定の場所は`ObjectEntity`
-  - 選択肢の名前は値の型の`title`（`AccentColorChoice`、`InsertionMotion`、`LinkBrowser`、`ReblogVisibility`、`ComposeBarIdle`、`MediaDynamicRange`、`ImageUploadSize`、`VideoUploadSize`）
-  - ストレージの画面は、内訳が`StorageBreakdown`、消すボタンが`StorageRemoveTarget`
-- 「外観」の「投稿」と「外観」の「通知」の画面は、レイアウトの部品ごとの画面と、部品に結び付かないグループの画面に分ける（`AppearancePage`と`NotificationAppearancePage`）。画面に並べるテキスト、数値の項目、選んで決める項目は、その型の`texts`、`values`、`choices`。数値の項目の定義は`AppearanceCatalog`と`NotificationAppearanceCatalog`、選んで決める項目の定義は`AppearanceChoice`（名前、部品、選べなくする条件、見本で示す場所）。どの画面でも、選んで決める項目を数値の項目より上に並べる。`AppearancePage`の`sections`は、種類によらず1つのセクションにまとめる項目で、`otherChoices`のセクションの下に、読んだ順に並べる（`otherChoices`と`mainValues`には含まない）
-- 外観の設定のトップの画面の部品の行は`PartLayoutTree.partSwitches`。スイッチをオンにするのは`PartLayoutTree.showing(_:)`、オフにするのは`setting(isHidden:of:)`。レイアウトの画面の行に名前の下に出す状態は`PostLayoutEditorTexts.status(isHidden:visibility:)`
-- 外観の設定のアイテムの画面で、外観とレイアウトのどちらを開いて始めるかは`LayoutItemOrigin.initialPane`、開閉を付けるかと、外観プレビューとレイアウトプレビューのどちらを出すかは`LayoutItemPanes`、グループの名前は`LayoutItemPane.title`。4辺の余白をボックスの図で決める項目は、画面の型の`paddingBoxes`。レイアウトの画面のURLでの名前は`LayoutEditorScreen.layoutURLName`
-- プレビューに並べる見本は`AppearancePreviewSamples`と`NotificationAppearancePreviewSamples`。「全体」の画面で並べる行の選択肢と、開いたときに選ぶ行は`GlobalAppearancePreviewRows`。UIは見本に使う画像を用意して場所を渡し（`PreviewSampleSources`）、`ImageStores`の`localData`で通信せずに返す
-- iOSのアプリの外観の設定で親のプリセットに従わせる操作は、トップの画面の「すべて“親のプリセットの名前”に従う」（`AppearanceCatalog.resetAllTitle(parentName:)`）、トップの画面とレイアウトの画面の部品とグループの行と「レイアウト」の行の長押しのメニューと、項目の行ごとの「“親のプリセットの名前”に従う」（`SettingsTexts.Appearance.followParent(name:)`）の3つ
+- 設定画面の構成・並び・名称はSciaCore（`SettingsPage`、`AppearancePage`、`NotificationAppearancePage`、`ObjectActionsScreen`、`SymbolPalette`等）から読み、UIは描画のみ行う。どの画面でも選んで決める項目を数値の項目より上に並べる
 - 揃えて出すために応答を待つものは、`ResponseWait.limit`がたったら待つのをやめる（[vision.md](vision.md)の「想定外の応答への向き合い方」）
-- お気に入りのアイコンは「全体」の`GlobalAppearance.favouriteIcon`で読み、登録前は`outline`、登録済みは`fill`で描く。ピッカーの候補は端末で使えるアイコンを`SymbolPalette.pairedOutlines(in:)`に渡して求める。
-- アイコンのピッカー（[symbol-picker.md](symbol-picker.md)）に並べるものは`SymbolPalette.content(query:symbols:categories:recentNames:recentLimit:)`が、検索語の有無で、グループごとの並びか検索の結果を返す。データは`SymbolCatalog`、端末で使えて描けるアイコンへの絞り込みは`SymbolPalette.available(_:on:isDrawable:)`（描けるかの確かめ方だけをUIが渡す）、最近使ったアイコンは`RecentSymbols`、文言は`SymbolPaletteTexts`と`SymbolPaletteSection.Kind.title`
 
 ## SciaCoreにあるが、iOSの画面の作りに合わせた部品
 

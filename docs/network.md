@@ -4,8 +4,7 @@
 
 ## 入口
 
-- 通信はすべて`HTTPClient`を通す。ストリーミングの接続は`StreamingClient`が、同じGateと同じ分け方で開く
-- URLSessionを使うのは`URLSessionTransport`だけにする。ほかの場所でURLSessionを直接使う書き方は、`make lint`の`url_session_outside_network_layer`で止める
+- 通信はすべて`HTTPClient`を通す（`URLSession`直接利用は`url_session_outside_network_layer` lintで禁止）。ストリーミングの接続は`StreamingClient`が同じGateと同じ分け方で開く
 - httpとhttps（WebSocketはwsとwssも）以外のURLは送らない。URLSessionは`file:`や`data:`も読めるため、サーバーが返したURLで端末のファイルを読みに行かないようにする。デバッグのダミー投稿の`data:`のURLは、デバッグ用の障害の差し込み（`FaultInjectingTransport`）が返す
 - 動画の再生（`AVPlayerItem(url:)`）だけは、この入口に通さない。AVFoundationが、範囲を区切って読む長さやプリフェッチの量を自分で決めて読むため。通すには独自のスキームで受けて中身をすべてこちらで返す仕組み（`AVAssetResourceLoader`）が要り、シークやプリフェッチを作り直すことになる。再生は使う人が開いたときだけの通信なので、外れるのは自動の通信を止める決まりだけで済む
 - HEADは転送先でもHEADのまま送る。URLSessionは303の転送先へGETに変えて送り、本文まで受け取るため
@@ -32,7 +31,7 @@
 - 動画の再生は、使う人が開いたときだけの通信なので操作に入れる
 - 設定は「モバイル通信」の「高画質のサムネイル」の1つにし、メディアの質を上げる通信をまとめて切り替える。低データモードでは設定によらず送らない。端末の設定で使う人が通信量を減らすよう求めているため
 - 大きく描くカスタム絵文字の再読み込みは、「高画質のサムネイル」に従わない。メディアのサムネイルの設定のため。モバイル通信でも送り、低データモードでは送らない。端末に元の画像があれば、通信しないので、回線によらず端末の画像から作り直す
-- 送ってよいかを回線と設定から決めるのは、`NetworkUsePolicy`だけにする。呼び出し側は目的を名乗って送ってよいかを聞き、読むもの（プレビューか元の画像か）を選ぶ。回線の状態を直接読んで分ける書き方は、`make lint`の`network_conditions_outside_policy`で止める
+- 送ってよいかを回線と設定から決めるのは`NetworkUsePolicy`だけにする（回線状態の直接参照は`network_conditions_outside_policy` lintで禁止）。呼び出し側は目的を名乗って送ってよいかを聞き、読むもの（プレビューか元の画像か）を選ぶ
 - 質を上げるとプリフェッチのリクエストには、同じ決まりで`URLRequest`の`allowsConstrainedNetworkAccess`と`allowsExpensiveNetworkAccess`を付ける。呼び出し側が聞いたあとでWi-Fiからモバイル通信に変わっても、OSが送らない。OSが送らなかったら、回線で控えた失敗にする（下の「失敗の分け方」）
 
 ## サーバーの`instance`
