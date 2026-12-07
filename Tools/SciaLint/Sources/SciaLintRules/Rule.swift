@@ -49,6 +49,7 @@ public enum Linter {
         .appearanceSourceOutsideReads,
         .screenPresentation,
         .userDefaultsWriteOutsideWriter(writers: defaultsWriters),
+        .uiViewRepresentableWithoutSizeThatFits,
     ] }
 
     /// `path`（リポジトリのルートからの相対パス）の`source`を、当てはまる規則で調べる。

@@ -72,6 +72,8 @@ struct AboutSettingsView: View {
 }
 
 /// 長押しで、長押しした位置に「コピー」と「すべてコピー」の編集メニューを出す。iPhoneの設定の「情報」の行と同じ出し方。
+// 中身を持たない透明なオーバーレイ用のUIViewで、親の提案サイズに従うためsizeThatFitsは不要
+// scialint:disable:next uiview_representable_without_size_that_fits
 private struct CopyMenuArea: UIViewRepresentable {
     let value: String
     let all: String

@@ -384,6 +384,8 @@ final class WindowAnchor {
 }
 
 /// 背景に置いて、`anchor`に自分のビューを入れる。
+// 中身を持たない背景用UIViewで、親の提案サイズに従うためsizeThatFitsは不要
+// scialint:disable:next uiview_representable_without_size_that_fits
 struct WindowAnchorView: UIViewRepresentable {
     let anchor: WindowAnchor
 

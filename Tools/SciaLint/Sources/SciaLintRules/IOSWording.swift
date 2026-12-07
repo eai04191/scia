@@ -6,7 +6,7 @@ import SwiftSyntax
 extension Rule {
     static let iosWording = Rule(
         id: "ios_wording",
-        message: "iOSの標準の言い回しにする。既定→デフォルト、捨てる→破棄、消す→削除か消去、止める→中止、端末→デバイスかストレージ、足す→追加、出す・見せる→表示、やり直してください→もう一度お試しください、起動し直す→再起動、変えられませんでした→変更できませんでした、見られません→表示できません、押すと→タップすると（VoiceOverのヒントでは操作を言わず、起きることだけを書く）", // coined-words: allow
+        message: "iOSの標準の言い回しにする。既定→デフォルト、捨てる→破棄、消す→削除か消去、止める→中止、端末→デバイスかストレージ、足す→追加、出す・見せる→表示、やり直してください→もう一度お試しください、起動し直す→再起動、変えられませんでした→変更できませんでした、見られません→表示できません、押すと→タップすると、進行中末尾の「…」禁止、「SF Symbols」禁止、フィルターに当たる→一致する（VoiceOverのヒントでは操作を言わず、起きることだけを書く）", // coined-words: allow
         appliesTo: { path in
             ["App/Sources/", "ShareExtension/", "Packages/SciaCore/Sources/SciaCore/"].contains { path.hasPrefix($0) }
                 && !["App/Sources/Debug/", "App/Sources/DiscomfortReport/", "Packages/SciaCore/Sources/SciaCore/Tuning/"].contains { path.hasPrefix($0) }
@@ -45,13 +45,19 @@ enum IOSWording {
         ("押すと", []), // coined-words: allow
         ("変えられませんでした", []),
         ("見られません", []),
+        ("SF Symbols", []),
+        ("中…", []),
+        ("中...", []),
     ]
 
     /// 「足」で終わる、追加の意味でない語の先頭
     private static let addPrefixes = ["打ち", "不", "補", "満"]
 
     static func containsAvoided(_ text: String) -> Bool {
-        avoided.contains { entry in
+        if text.contains("フィルター"), text.contains("当た") {
+            return true
+        }
+        return avoided.contains { entry in
             entry.allowedPrefixes.reduce(text) { $0.replacingOccurrences(of: $1 + entry.phrase, with: "") }.contains(entry.phrase)
         }
     }

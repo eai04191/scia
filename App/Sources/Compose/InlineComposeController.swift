@@ -4503,6 +4503,7 @@ final class ComposeLineField: GlyphLanguageTextField {
 
     /// 書いたときの高さを、同じ書体で測るための入力欄。画面には置かない。
     private static let filledHeightProbe: UITextField = {
+        // swiftlint:disable:next direct_uitext_init
         let field = UITextField()
         field.text = " "
         return field

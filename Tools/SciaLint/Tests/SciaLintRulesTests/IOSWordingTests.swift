@@ -27,6 +27,9 @@ import Testing
         #"logger.info(describe(Text("下書きを捨てる")))"#,
         // 文字列補間で分割されていても、文字列リテラルの部分で検出する
         #"let title = "\(handle)の下書きを捨てて\(action)""#,
+        #"let label = String(localized: "読み込み中…", bundle: .module)"#,
+        #"let label = String(localized: "SF Symbolsから選ぶ", bundle: .module)"#,
+        #"let label = String(localized: "フィルターに当たりました", bundle: .module)"#,
     ])
     func flagsAvoidedWording(_ source: String) {
         #expect(violations(source) == 1)
@@ -51,6 +54,7 @@ import Testing
         #"SciaLog.logger(category: "compose").notice("下書きを捨てた")"#,
         // 訳す人に向けたcomment:は画面に出ない
         #"let title = String(localized: "削除", bundle: .module, comment: "行を消すボタン。")"#,
+        #"let icon = String(localized: "アイコン", bundle: .module, comment: "Choose an SF Symbols name")"#,
         // コメントは対象外
         "// 下書きを捨てる\nlet x = 1",
     ])

@@ -15,6 +15,15 @@ only_rules:
   - test_file_without_scratch
   - failure_reason_outside_display
   - swiftui_animation_in_uikit
+  - ui_import_in_core
+  - unsafe_concurrency_escape
+  - xctest_in_unit_tests
+  - no_nscache
+  - no_ui_search_tab
+  - no_tab_more_controller
+  - direct_uitext_init
+  - legacy_uikit_animation
+  - test_time_limit_instead_of_stall_limit
 
 included:
   - App
@@ -80,7 +89,8 @@ custom_rules:
   # サーバーから返る件数とURLは、デコード時に検証する（ServerValues.swift）。件数はオーバーフローしないよう範囲に収め、URLは用途ごとにスキームを検証する。
   # IntやURLとして直接デコードすると、範囲外の数値で計算がクラッシュしたり、file:などのURLで端末内のファイルやほかのアプリを開いたりする
   server_value_without_check:
-    included: "Packages/SciaCore/Sources/SciaCore/(Models|Networking|Streaming|XPosts)/.*\\.swift"
+    included: "Packages/SciaCore/Sources/SciaCore/.*\\.swift"
+    excluded: "(Packages/SciaCore/Sources/SciaCore/Settings/|Packages/SciaCore/Sources/SciaCore/ServerValues\\.swift)"
     regex: "\\b(decode|decodeIfPresent)\\((Int|URL)\\.self"
     excluded_match_kinds:
       - comment
@@ -177,6 +187,109 @@ custom_rules:
       - doccomment
       - string
     message: "URLSessionはURLSessionTransport.swiftでだけ使う。通信はHTTPClient（APIの外はAppDependencies.http）を、WebSocketはStreamingClientを通す（docs/network.md）"
+    severity: error
+
+  # SciaCoreはUIに依存しないロジック層。UIKit/AppKit/SwiftUIをimportすると別のUIから再利用できなくなる
+  ui_import_in_core:
+    included: "Packages/SciaCore/Sources/SciaCore/.*\\.swift"
+    regex: "(?m)^\\s*(?:@testable\\s+|@_exported\\s+|@_spi\\([^)]*\\)\\s+|internal\\s+|private\\s+|public\\s+|package\\s+)?import\\s+(UIKit|AppKit|SwiftUI)\\b"
+    excluded_match_kinds:
+      - comment
+      - doccomment
+      - string
+    message: "SciaCoreではUIKit/AppKit/SwiftUIをimportしない"
+    severity: error
+
+  # Swift 6のstrict concurrencyの警告を@unchecked Sendableやnonisolated(unsafe)で握りつぶさない
+  unsafe_concurrency_escape:
+    included: "(App/Sources|ShareExtension|Packages/SciaCore/Sources)/.*\\.swift"
+    excluded: "Packages/SciaCore/Sources/SciaCore/Settings/Generated/"
+    regex: "@unchecked\\s+Sendable|nonisolated\\(unsafe\\)"
+    excluded_match_kinds:
+      - comment
+      - doccomment
+      - string
+    message: "@unchecked Sendableやnonisolated(unsafe)で警告を消さず、設計で解決する"
+    severity: error
+
+  # ユニットテストはSwift Testingで書く（UIテストを除く）
+  xctest_in_unit_tests:
+    included: "(AppTests|Packages/SciaCore/Tests|Packages/MemoryCache/Tests|Packages/TextKit2Label/Tests)/.*\\.swift"
+    regex: "(?m)^\\s*import\\s+XCTest\\b"
+    excluded_match_kinds:
+      - comment
+      - doccomment
+      - string
+    message: "ユニットテストはXCTestではなくSwift Testing（import Testing）で書く"
+    severity: error
+
+  # NSCacheはバックグラウンド移行やmacOSテスト時に中身を勝手に破棄して再読み込みを繰り返すため、MemoryCacheを使う
+  no_nscache:
+    included: "(App/Sources|ShareExtension|Packages/SciaCore/Sources)/.*\\.swift"
+    regex: "\\bNSCache\\b"
+    excluded_match_kinds:
+      - comment
+      - doccomment
+      - string
+    message: "NSCacheではなくMemoryCacheを使う"
+    severity: error
+
+  # iOS 27でUISearchTabは切り替えタブと同じ末尾に独立して配置され衝突するため使わない
+  no_ui_search_tab:
+    included: "App/Sources/.*\\.swift"
+    regex: "\\bUISearchTab\\b"
+    excluded_match_kinds:
+      - comment
+      - doccomment
+      - string
+    message: "UISearchTabは使わない"
+    severity: error
+
+  # UIKitの「その他」タブはタブごとのナビゲーションスタックを壊すため使わない
+  no_tab_more_controller:
+    included: "App/Sources/.*\\.swift"
+    regex: "\\b(moreNavigationController|customizableViewControllers)\\b"
+    excluded_match_kinds:
+      - comment
+      - doccomment
+      - string
+    message: "UIKitのその他タブ（moreNavigationController / customizableViewControllers）は使わない"
+    severity: error
+
+  # 人が書く文字の入力欄はGlyphLanguageTextView / GlyphLanguageTextFieldを使う
+  direct_uitext_init:
+    included: "(App/Sources|ShareExtension)/.*\\.swift"
+    excluded: "(App/Sources/Debug/|App/Sources/RichText/GlyphLanguageTextView\\.swift|App/Sources/APIResponse/APIResponseViewController\\.swift)"
+    regex: "\\bUI(TextView|TextField)\\s*\\("
+    excluded_match_kinds:
+      - comment
+      - doccomment
+      - string
+    message: "UITextView / UITextFieldを直接生成せず、GlyphLanguageTextView / GlyphLanguageTextFieldを使う"
+    severity: error
+
+  # 新規のUIKitアニメーションでUIView.animate(withDuration:)を使わずUIView.animateSpring(duration:bounce:in:)を使う
+  legacy_uikit_animation:
+    included: "(App/Sources|ShareExtension)/.*\\.swift"
+    excluded: "(App/Sources/Debug/|App/Sources/Avatar/AvatarView\\.swift|App/Sources/Compose/(ImageCropViewController|InlineComposeController|LinkTitleEffects)\\.swift|App/Sources/Media/(PhotoStackView|ScrubBar|VideoControlsView)\\.swift|App/Sources/Notices/(NoticeChip|NoticeColumnView|NoticeOverlay|NoticeStackView|StatusBarTicker|StatusBarTickerView|UIKitSpring)\\.swift|App/Sources/Profile/(ProfileEditViewController|ProfileHeaderView)\\.swift|App/Sources/Timeline/TimelineViewController\\.swift)"
+    regex: "\\bUIView\\.animate\\(\\s*withDuration:"
+    excluded_match_kinds:
+      - comment
+      - doccomment
+      - string
+    message: "UIKitの動きはUIView.animate(withDuration:)ではなくUIView.animateSpring(duration:bounce:in:)で書く"
+    severity: error
+
+  # 実時間のかかるテストでは全体時間の上限(.timeLimit)ではなく、無応答を検出する.stallLimitを使う
+  test_time_limit_instead_of_stall_limit:
+    included: "(AppTests|Packages/SciaCore/Tests|Packages/MemoryCache/Tests|Packages/TextKit2Label/Tests)/.*\\.swift"
+    excluded: "Packages/SciaCore/Tests/SciaCoreTests/(URLSessionTransportTests|URLSessionWebSocketTests)\\.swift"
+    regex: "\\.timeLimit\\s*\\("
+    excluded_match_kinds:
+      - comment
+      - doccomment
+      - string
+    message: "テストには.timeLimitではなく.stallLimitとStallProgress.current.noteを使う"
     severity: error
 
 strict: true

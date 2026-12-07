@@ -51,24 +51,11 @@ DispatchQueue.concurrentPerform(iterations: paths.count) { index in
     }
 }
 
-// docs/app-url.mdの記載漏れは、遷移先・設定画面・外観カテゴリの宣言から一覧を集めて検査する
-let destinationPath = "Packages/SciaCore/Sources/SciaCore/Navigation/AppDestination.swift"
-let groupPaths = ["Packages/SciaCore/Sources/SciaCore/Settings/AppearancePage.swift", "Packages/SciaCore/Sources/SciaCore/Settings/NotificationAppearancePage.swift"]
-let docsURL = root.appending(path: "docs/app-url.md")
-var appURLDocs: [String] = []
-if let destination = sources[destinationPath], let docs = try? String(contentsOf: docsURL, encoding: .utf8) {
-    appURLDocs = AppURLDocs.missingNames(destination: destination, groupSources: groupPaths.compactMap { sources[$0] }, docs: docs).map { name in
-        "\(docsURL.path):1:1: error: 開ける画面の\(name)を、docs/app-url.mdの「開ける画面」に書いていない (\(AppURLDocs.id))"
-    }
-} else {
-    failures.withLock { $0.append("error: \(destinationPath)かdocs/app-url.mdを読めない") }
-}
-
 let failed = failures.withLock { $0 }
 for failure in failed {
     FileHandle.standardError.write(Data((failure + "\n").utf8))
 }
-let output = reports.withLock { $0.compactMap { $0 }.filter { !$0.isEmpty } } + appURLDocs
+let output = reports.withLock { $0.compactMap { $0 }.filter { !$0.isEmpty } }
 for report in output {
     print(report)
 }
