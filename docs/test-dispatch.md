@@ -43,6 +43,19 @@
 
 `make check`で並べて走らせるlintとmacOSのテストは、対象ごとに`DerivedData/check-logs/<対象>.log`へ書く。落ちた対象は`==== 落ちた: <対象>`から`==== ここまで: <対象>`の間に、ログ全体から選んだ失敗の行とログの末尾を入れた区間を`<対象>.failed`に書き、並べた対象が全部終わってから出す（`Tools/run check-logged`）。別のMacもこの間の行をそのまま返す。
 
+### 別のMacの片付け
+
+別のMacは回の初めに、枠のロックを持ったまま次を片付ける（`Tools/internal/remoteworker/cleanup.go`）。
+
+- 作業コピーの`DerivedData`は、6GBを超えていたら丸ごと消す。作業コピーは受け取った中身で置き換えるが、`.gitignore`の対象は残すので、消さないと溜まり続ける。毎回は消さず、差分ビルドに使う
+- 端末の中にiOSが溜める次のキャッシュは、合わせて4GBを超えていたら中身を消す。起動していれば一度終了させ、状態がShutdownになったことを確かめてから消し、そのあと起動し直す。起動中に消してよいかは確かめていない
+  - `Library/Caches/com.apple.coresymbolicationd`
+  - `Library/Application Support/com.apple.PosterKit/temp`
+  - `Library/Application Support/PRBPosterExtensionDataStore`（壁紙が初期状態に戻る）
+  - `var/db/diagnostics`
+
+`simctl erase`は使わない。「別のMacの準備」で作ったキーチェーンなどの状態も消えるため。
+
 ## 手元の端末
 
 ローカルで走らせる`make test`の端末は、そのworktreeが借りていれば、貸し出しの期限を延ばしてそれを使い、終わっても返さない。借りていなければ入口が借りて、ほかのworktreeが使ったあとなら設定を既定に戻し、終わったら返す。
