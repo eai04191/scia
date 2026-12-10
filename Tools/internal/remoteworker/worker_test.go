@@ -116,3 +116,47 @@ func TestFailedResultsOnlyIncludeCurrentRun(t *testing.T) {
 		}
 	}
 }
+
+func writeSized(t *testing.T, path string, size int64) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	// diskUsageは実際に使うブロックで数えるので、穴のあるファイルにせず中身を書く。
+	if _, err := f.Write(make([]byte, size)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+const testLimit = 1 << 20
+
+func TestTrimDerivedDataOnlyOverLimit(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		size    int64
+		removed bool
+	}{
+		{name: "上限未満なら差分ビルドのために残す", size: testLimit / 2},
+		{name: "上限を超えたら消す", size: testLimit, removed: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := worker{work: t.TempDir()}
+			writeSized(t, filepath.Join(w.work, "DerivedData/Build/products"), c.size)
+			writeSized(t, filepath.Join(w.work, "Sources/kept"), 1)
+			if err := w.trimDerivedData(testLimit); err != nil {
+				t.Fatal(err)
+			}
+			if exists(filepath.Join(w.work, "DerivedData")) == c.removed {
+				t.Errorf("DerivedData removed: %v", !c.removed)
+			}
+			if !exists(filepath.Join(w.work, "Sources/kept")) {
+				t.Error("removed outside DerivedData")
+			}
+		})
+	}
+}

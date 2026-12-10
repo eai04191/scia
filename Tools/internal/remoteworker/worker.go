@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"scia.tools/internal/simcache"
 	"scia.tools/internal/steptime"
 	"scia.tools/internal/tool"
 	"strconv"
@@ -298,8 +299,14 @@ func (w *worker) execute(sims []string) (err error) {
 			return e
 		}
 	}
+	if err := w.trimDerivedData(derivedDataLimit); err != nil {
+		return err
+	}
 	if err := w.prepare(); err != nil {
 		return err
+	}
+	if err := simcache.Clean(os.Stdout, simcache.Simctl{Ctx: w.ctx}, w.sim, simcache.Limit); err != nil {
+		return fmt.Errorf("error: %w", err)
 	}
 	if err := w.boot(); err != nil {
 		return err

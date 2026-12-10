@@ -7,8 +7,8 @@ import (
 )
 
 type Device struct {
-	Name, UDID, State, DeviceTypeIdentifier string
-	IsAvailable                             *bool
+	Name, UDID, State, DeviceTypeIdentifier, DataPath string
+	IsAvailable                                       *bool
 }
 
 // 同名の端末が複数のランタイムにある場合も、simctlが返した順に選ぶ。
