@@ -215,3 +215,47 @@ func TestStringsdataFilesTakesObjectAsCompiledTime(t *testing.T) {
 		t.Fatalf("コンパイルしたあとに変えたソースを読んだ: %v", err)
 	}
 }
+
+// コンパイラーは中身の変わらない.oも上書きしないので、ソースをコンパイルし直しても.oと.stringsdataが古いまま残ることがある。
+// コンパイルのたびに書く診断ファイル（.dia）がソースより新しければ読む。
+func TestStringsdataFilesTakesDiagnosticsAsCompiledTime(t *testing.T) {
+	root := t.TempDir()
+	objects := filepath.Join(root, "objects")
+	source := filepath.Join(root, "App/Sources/Feature.swift")
+	stringsdata := filepath.Join(objects, "Feature.stringsdata")
+	object := filepath.Join(objects, "Feature.o")
+	diagnostics := filepath.Join(objects, "Feature.dia")
+	for _, path := range []string{source, stringsdata, object, diagnostics} {
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, nil, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mapping, err := json.Marshal(map[string]any{source: map[string]any{"object": object, "diagnostics": diagnostics}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(objects, "Scia-OutputFileMap.json"), mapping, 0644); err != nil {
+		t.Fatal(err)
+	}
+	catalog := Catalog{Module: "Scia", Sources: "App/Sources/"}
+	base := time.Now()
+	setTimes := func(diagnosticsTime time.Duration) {
+		for path, offset := range map[string]time.Duration{stringsdata: 0, object: 0, source: time.Minute, diagnostics: diagnosticsTime} {
+			if err := os.Chtimes(path, base.Add(offset), base.Add(offset)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	setTimes(2 * time.Minute)
+	if files, err := stringsdataFiles(root, objects, catalog); err != nil || len(files) != 1 {
+		t.Fatalf("ソースのあとにコンパイルしたのに読まない: %v %v", files, err)
+	}
+	setTimes(0)
+	if _, err := stringsdataFiles(root, objects, catalog); err == nil || !strings.Contains(err.Error(), "make build") {
+		t.Fatalf("コンパイルしたあとに変えたソースを読んだ: %v", err)
+	}
+}

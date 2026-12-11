@@ -117,7 +117,8 @@ func Run(args []string) error {
 
 // stringsdataFiles は、ビルドの対応表に載ったソースのうち、カタログに入れるものの.stringsdataを返す。
 // .stringsdataはソースと同じ名前でObjects-normalに書かれる。ないか、ソースをコンパイルしたあとに変えていれば失敗する。
-// コンパイラーは、中身が変わらない.stringsdataを上書きしないので、コンパイルした時刻は.oと新しいほうで見る。
+// コンパイラーは、中身が変わらない.stringsdataと.oを上書きしない。ソースの時刻だけ進めてコンパイルし直しても、どちらも古いまま残る。
+// そのため、コンパイルした時刻は、コンパイルのたびに書く診断ファイル（.dia）も合わせた最も新しいもので見る。
 func stringsdataFiles(root, objects string, catalog Catalog) ([]string, error) {
 	mapPath := filepath.Join(objects, catalog.Module+"-OutputFileMap.json")
 	data, err := os.ReadFile(mapPath)
@@ -125,7 +126,8 @@ func stringsdataFiles(root, objects string, catalog Catalog) ([]string, error) {
 		return nil, fmt.Errorf("error: %s がありません。make buildのあとに走らせる", mapPath)
 	}
 	var mapping map[string]struct {
-		Object string `json:"object"`
+		Object      string `json:"object"`
+		Diagnostics string `json:"diagnostics"`
 	}
 	if err := json.Unmarshal(data, &mapping); err != nil {
 		return nil, fmt.Errorf("%s: %w", mapPath, err)
@@ -148,8 +150,10 @@ func stringsdataFiles(root, objects string, catalog Catalog) ([]string, error) {
 			return nil, fmt.Errorf("error: %s がありません。make buildのあとに走らせる", file)
 		}
 		compiled := built.ModTime()
-		if object, err := os.Stat(mapping[source].Object); err == nil && object.ModTime().After(compiled) {
-			compiled = object.ModTime()
+		for _, output := range []string{mapping[source].Object, mapping[source].Diagnostics} {
+			if info, err := os.Stat(output); err == nil && info.ModTime().After(compiled) {
+				compiled = info.ModTime()
+			}
 		}
 		edited, err := os.Stat(source)
 		if err != nil {
