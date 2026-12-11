@@ -50,9 +50,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     /// アプリ内のSafariのシートの裏に隠れているときや、設定で空の投稿欄を隠しているときに、投稿欄に触れられないため、その入口にする。
     var onFocusInlineCompose: (() -> Void)?
     private lazy var focusInlineComposeItem: UIBarButtonItem = {
-        let item = UIBarButtonItem(image: UIImage(systemName: "square.and.pencil"), primaryAction: UIAction { [weak self] _ in self?.onFocusInlineCompose?() })
-        item.accessibilityLabel = TimelineScreenTexts.focusInlineCompose
-        return item
+        UIBarButtonItem(title: TimelineScreenTexts.focusInlineCompose, image: UIImage(systemName: "square.and.pencil"), primaryAction: UIAction { [weak self] _ in self?.onFocusInlineCompose?() })
     }()
     private var showsFocusInlineCompose = false
     /// ログイン中のアカウントのID。ブーストできる投稿かの判定に使う。

@@ -81,19 +81,13 @@ struct PresetManagementView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Menu {
+                Menu(SettingsTexts.Presets.moreMenu, systemImage: "ellipsis") {
                     Button(SettingsTexts.Presets.compare, systemImage: "square.split.2x1", action: openComparison)
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .accessibilityLabel(SettingsTexts.Presets.moreMenu)
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
+                Button(SettingsTexts.Presets.add, systemImage: "plus") {
                     create(parent: .builtIn(.standard))
-                } label: {
-                    Image(systemName: "plus")
-                        .accessibilityLabel(SettingsTexts.Presets.add)
                 }
             }
         }

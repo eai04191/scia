@@ -10,7 +10,7 @@ public enum ProfileTexts {
     }
 
     public static let retry = String(localized: "再試行", bundle: .module, comment: "プロフィールを読めなかったときの、再試行のボタン。")
-    public static let userMenu = String(localized: "ユーザーのメニュー", bundle: .module, comment: "右上の、ユーザーのメニューを出すボタンの読み上げ。")
+    public static let userMenu = String(localized: "ユーザーのメニュー", bundle: .module, comment: "右上の、ユーザーのメニューを出すボタンの名前。")
 
     /// ヘッダーに出す文言。
     public enum Header {

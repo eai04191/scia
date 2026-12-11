@@ -44,7 +44,7 @@ public enum TimelineScreenTexts {
 
     public static let hashtagMenu = String(localized: "ハッシュタグ", bundle: .module, comment: "ハッシュタグのタイムラインの右上の、ハッシュタグのメニューを出すボタンの名前。")
 
-    public static let notificationPolicy = String(localized: "通知のフィルタリング", bundle: .module, comment: "保留中の通知の画面の右上の、通知のフィルタリングの設定を開くボタンの読み上げ。")
+    public static let notificationPolicy = String(localized: "通知のフィルタリング", bundle: .module, comment: "保留中の通知の画面の右上の、通知のフィルタリングの設定を開くボタンの名前。")
 
     /// 投稿を選んでまとめて操作する間の、タイトルとツールバー。
     public enum PostSelection {

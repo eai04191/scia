@@ -598,8 +598,7 @@ final class ProfileController {
 
     /// 開いているユーザーのメニューを出すボタン。表示中に並びの設定を変更しても反映されるよう、選択するたびにメニューを組み立てる。
     private func makeUserMenuItem() -> UIBarButtonItem {
-        let item = UIBarButtonItem(image: UIImage(systemName: "ellipsis"))
-        item.accessibilityLabel = ProfileTexts.userMenu
+        let item = UIBarButtonItem(title: ProfileTexts.userMenu, image: UIImage(systemName: "ellipsis"))
         item.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak self, weak item] completion in
             guard let self, let item else {
                 completion([])

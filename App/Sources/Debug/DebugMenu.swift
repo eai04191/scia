@@ -81,9 +81,7 @@ extension UIViewController {
             UIMenu(options: .displayInline, children: [buildInfo]),
             UIMenu(options: .displayInline, children: tools),
         ] + extraSections
-        let item = UIBarButtonItem(image: UIImage(systemName: "ladybug"), menu: UIMenu(children: sections))
-        item.accessibilityLabel = "デバッグメニュー"
-        return item
+        return UIBarButtonItem(title: "デバッグメニュー", image: UIImage(systemName: "ladybug"), menu: UIMenu(children: sections))
     }
 }
 

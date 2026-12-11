@@ -16,8 +16,7 @@ final class NotificationRequestsController {
         let viewController = TimelineViewController(texts: .notificationRequests, settings: settings) { [weak model] in await model?.refresh() }
         let controller = NotificationRequestsController(model: model, viewController: viewController)
         viewController.lifetimeOwner = controller
-        let item = UIBarButtonItem(image: UIImage(systemName: "slider.horizontal.3"), primaryAction: UIAction { _ in openPolicy() })
-        item.accessibilityLabel = TimelineScreenTexts.notificationPolicy
+        let item = UIBarButtonItem(title: TimelineScreenTexts.notificationPolicy, image: UIImage(systemName: "slider.horizontal.3"), primaryAction: UIAction { _ in openPolicy() })
         viewController.screenBarItems = [item]
         return (controller, viewController)
     }
@@ -80,18 +79,15 @@ final class AccountNotificationsController {
         viewController.onRetry = { [weak model] in model?.retry() }
     }
 
-    /// 文字のボタンにすると見出しが押し出されて消えるため、Mastodonのwebと同じくアイコンにし、読み上げに名前を付ける。
+    /// 文字のボタンにすると見出しが押し出されて消えるため、Mastodonのwebと同じくアイコンにする。
     private static func barItem(for decision: NotificationRequestDecision, _ perform: @escaping () -> Void) -> UIBarButtonItem {
         switch decision {
         case .accept:
-            let item = UIBarButtonItem(image: UIImage(systemName: "checkmark"), primaryAction: UIAction { _ in perform() })
+            let item = UIBarButtonItem(title: decision.title, image: UIImage(systemName: "checkmark"), primaryAction: UIAction { _ in perform() })
             item.style = .prominent
-            item.accessibilityLabel = decision.title
             return item
         case .dismiss:
-            let item = UIBarButtonItem(image: UIImage(systemName: "xmark"), primaryAction: UIAction { _ in perform() })
-            item.accessibilityLabel = decision.title
-            return item
+            return UIBarButtonItem(title: decision.title, image: UIImage(systemName: "xmark"), primaryAction: UIAction { _ in perform() })
         }
     }
 

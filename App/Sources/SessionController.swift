@@ -1742,7 +1742,7 @@ final class SessionController {
 
     /// 通知のタブの右上に保留中の通知を開くボタンを置き、人数を添える。決まりはdocs/notification-filter.mdの「入口」にある。
     private func installNotificationRequests() {
-        let item = UIBarButtonItem(image: UIImage(systemName: "tray"), primaryAction: UIAction { [weak self] _ in
+        let item = UIBarButtonItem(title: SessionTexts.pendingRequests(countText: nil), image: UIImage(systemName: "tray"), primaryAction: UIAction { [weak self] _ in
             guard let self else { return }
             openNotificationRequests(from: notifications.viewController)
         })
@@ -2177,8 +2177,7 @@ final class SessionController {
         let deferred = UIDeferredMenuElement.uncached { completion in
             completion(menu().children)
         }
-        let item = UIBarButtonItem(image: UIImage(systemName: "person.crop.circle"), menu: UIMenu(children: [deferred]))
-        item.accessibilityLabel = SessionTexts.accountButton
+        let item = UIBarButtonItem(title: SessionTexts.accountButton, image: UIImage(systemName: "person.crop.circle"), menu: UIMenu(children: [deferred]))
         item.accessibilityValue = credential.handle
         return item
     }

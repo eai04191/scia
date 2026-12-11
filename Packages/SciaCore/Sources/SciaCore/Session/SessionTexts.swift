@@ -3,7 +3,7 @@ import Foundation
 /// アカウントの画面一式（タブ、メニュー、操作の結果）に出す文言のうち、値の型に結び付かないもの。
 /// どのUIも同じ文言で出すため、画面を組む側では書かない。
 public enum SessionTexts {
-    public static let accountButton = String(localized: "アカウント", bundle: .module, comment: "アカウントのボタン（左上）の読み上げ。")
+    public static let accountButton = String(localized: "アカウント", bundle: .module, comment: "アカウントのボタン（左上）の名前。")
     public static let announcements = String(localized: "サーバーのお知らせ", bundle: .module, comment: "アカウントのメニューの、サーバーのお知らせを開く項目。")
 
     public static func unreadAnnouncements(count: Int) -> String {
@@ -16,7 +16,7 @@ public enum SessionTexts {
 
     /// - Parameter countText: 保留中の通知を送った人の数を、バッジと同じ書き方にしたもの。いなければnil。
     public static func pendingRequests(countText: String?) -> String {
-        guard let countText else { return String(localized: "保留中の通知", bundle: .module, comment: "通知のタブの、保留中の通知を開くボタンの読み上げ。") }
+        guard let countText else { return String(localized: "保留中の通知", bundle: .module, comment: "通知のタブの、保留中の通知を開くボタンの名前と、人数がいないときの読み上げ。") }
         return String(localized: "保留中の通知、\(countText)人", bundle: .module, comment: "通知のタブの、保留中の通知を開くボタンの読み上げ。")
     }
 

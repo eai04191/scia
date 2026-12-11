@@ -7,7 +7,7 @@ public enum ProfileEditTexts {
     public static let save = String(localized: "保存", bundle: .module)
     public static let saveFailure = String(localized: "プロフィールを保存できませんでした", bundle: .module)
     public static let retry = String(localized: "再試行", bundle: .module, comment: "プロフィールを読めなかったときの、再試行のボタン。")
-    public static let customEmoji = String(localized: "カスタム絵文字", bundle: .module, comment: "入力欄の下に出す、カスタム絵文字のパレットを開くボタンの読み上げ。")
+    public static let customEmoji = String(localized: "カスタム絵文字", bundle: .module, comment: "入力欄の下に出す、カスタム絵文字のパレットを開くボタンの名前。")
     public static let delete = String(localized: "削除", bundle: .module, comment: "補足情報、注目のハッシュタグ、紹介しているユーザーの行を消すボタン。")
 
     /// セクションの見出し。

@@ -521,8 +521,7 @@ final class ProfileEditViewController: UIViewController {
     /// キーボードの上に、絵文字ピッカーを開くボタンを置く。
     private func makeInputAccessory() -> UIView {
         let toolbar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
-        let emoji = UIBarButtonItem(image: UIImage(systemName: "face.smiling"), primaryAction: UIAction { [weak self] _ in self?.presentEmojiPalette() })
-        emoji.accessibilityLabel = ProfileEditTexts.customEmoji
+        let emoji = UIBarButtonItem(title: ProfileEditTexts.customEmoji, image: UIImage(systemName: "face.smiling"), primaryAction: UIAction { [weak self] _ in self?.presentEmojiPalette() })
         toolbar.items = [emoji, .flexibleSpace()]
         toolbar.sizeToFit()
         return toolbar

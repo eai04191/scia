@@ -100,14 +100,14 @@ public enum SettingsTexts {
         public static let notInPresetInfo = String(localized: "プリセットに含まれない設定", bundle: .module, comment: "プリセットに含めない設定の情報ボタンの読み上げ。")
         public static let builtIn = String(localized: "組み込み", bundle: .module, comment: "組み込みのプリセットに添えるロックのアイコンの読み上げ。")
         public static let standardFooter = String(localized: "アプリのデフォルトの値をそのまま使います。", bundle: .module, comment: "「標準」の画面の説明。")
-        public static let add = String(localized: "追加", bundle: .module, comment: "新規作成のボタンの読み上げ。")
+        public static let add = String(localized: "追加", bundle: .module, comment: "プリセットを管理する画面の右上の、新規作成のボタンの名前。")
 
         /// 組み込みのプリセットを使っているときに値を変え、それを親にしたプリセットを作って切り替えた。
         public static func createdNotice(name: String) -> Notice {
             Notice(id: "settings.presetCreated", kind: .success, title: String(localized: "“\(name)”を作成して切り替えました", bundle: .module))
         }
 
-        public static let moreMenu = String(localized: "その他", bundle: .module, comment: "プリセットを選ぶ画面の右上のメニューの読み上げ。")
+        public static let moreMenu = String(localized: "その他", bundle: .module, comment: "プリセットを管理する画面の右上のメニューの名前。")
         public static let compare = String(localized: "プリセットを比較", bundle: .module, comment: "2つのプリセットを比較する画面を開く項目と、その画面のタイトル。")
         public static let compareBase = String(localized: "比較元", bundle: .module)
         public static let compareTarget = String(localized: "比較先", bundle: .module)
