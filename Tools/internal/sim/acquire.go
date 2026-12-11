@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"scia.tools/internal/simcache"
 	"scia.tools/internal/tool"
 	"slices"
 	"strconv"
@@ -123,6 +124,12 @@ func (r runner) acquire(args []string) error {
 				cleanup := r
 				cleanup.ctx = context.WithoutCancel(r.ctx)
 				_ = cleanup.withGuard(func() error { return cleanup.releaseOne(me, sim) })
+			}
+			if !slices.Contains(held, sim) {
+				if err = simcache.Clean(os.Stderr, simcache.Simctl{Ctx: r.ctx}, sim, simcache.Limit); err != nil {
+					release()
+					return fail("%sのキャッシュを片付けられない: %v", sim, err)
+				}
 			}
 			cmd := exec.Command("xcrun", "simctl", "bootstatus", sim, "-b")
 			cmd.Stderr = os.Stderr

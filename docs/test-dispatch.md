@@ -45,20 +45,27 @@
 
 ### 別のMacの片付け
 
-別のMacは回の初めに、枠のロックを持ったまま次を片付ける（`Tools/internal/remoteworker/cleanup.go`）。
+別のMacは回の初めに、枠のロックを持ったまま次を片付ける。
 
-- 作業コピーの`DerivedData`は、6GBを超えていたら丸ごと消す。作業コピーは受け取った中身で置き換えるが、`.gitignore`の対象は残すので、消さないと溜まり続ける。毎回は消さず、差分ビルドに使う
-- 端末の中にiOSが溜める次のキャッシュは、合わせて4GBを超えていたら中身を消す。起動していれば一度終了させ、状態がShutdownになったことを確かめてから消し、そのあと起動し直す。起動中に消してよいかは確かめていない
-  - `Library/Caches/com.apple.coresymbolicationd`
-  - `Library/Application Support/com.apple.PosterKit/temp`
-  - `Library/Application Support/PRBPosterExtensionDataStore`（壁紙が初期状態に戻る）
-  - `var/db/diagnostics`
-
-`simctl erase`は使わない。「別のMacの準備」で作ったキーチェーンなどの状態も消えるため。
+- 作業コピーの`DerivedData`は、6GBを超えていたら丸ごと消す（`Tools/internal/remoteworker/cleanup.go`）。作業コピーは受け取った中身で置き換えるが、`.gitignore`の対象は残すので、消さないと溜まり続ける。毎回は消さず、差分ビルドに使う
+- 端末のキャッシュを片付ける（「端末のキャッシュの片付け」）。`boot()`が起動し直す
 
 ## 手元の端末
 
 ローカルで走らせる`make test`の端末は、そのworktreeが借りていれば、貸し出しの期限を延ばしてそれを使い、終わっても返さない。借りていなければ入口が借りて、ほかのworktreeが使ったあとなら設定を既定に戻し、終わったら返す。
+
+## 端末のキャッシュの片付け
+
+端末の中にiOSが溜める次のキャッシュは、合わせて4GBを超えていたら中身を消す（`Tools/internal/simcache`）。起動していれば一度終了させ、状態がShutdownになったことを確かめてから消す。起動中に消してよいかは確かめていない。
+
+- `Library/Caches/com.apple.coresymbolicationd`
+- `Library/Application Support/com.apple.PosterKit/temp`
+- `Library/Application Support/PRBPosterExtensionDataStore`（壁紙が初期状態に戻る）
+- `var/db/diagnostics`
+
+別のMacでは回の初めに、手元では`Tools/run sim acquire`がそのworktreeのまだ借りていない端末を貸すときに、起動を待つ前に片付ける。同じworktreeが借りたままの端末は、使っている途中のことがあるので触らない。
+
+`simctl erase`は使わない。「別のMacの準備」で作ったキーチェーンや、端末のログインも消えるため。
 
 ## 貸し出しを止める
 
