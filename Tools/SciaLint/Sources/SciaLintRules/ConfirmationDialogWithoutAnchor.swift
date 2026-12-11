@@ -19,21 +19,3 @@ extension Rule {
 }
 
 private let anchorControls: Set<String> = ["Button", "Picker", "Menu", "Toggle"]
-
-/// `Button { ... }.disabled(...)`のような修飾子の連なりの、ルートで作るビューの名前。ルートが呼び出しでなければnil
-private func modifierRoot(of expression: ExprSyntax) -> String? {
-    var current = expression
-    while let call = current.as(FunctionCallExprSyntax.self) {
-        if let member = call.calledExpression.as(MemberAccessExprSyntax.self), let base = member.base {
-            // `SwiftUI.Button(...)`は修飾子ではなく、モジュールで修飾して作るビュー
-            if base.as(DeclReferenceExprSyntax.self)?.baseName.text == "SwiftUI" { return member.declName.baseName.text }
-            current = base
-        } else {
-            return call.calledName
-        }
-    }
-    if let member = current.as(MemberAccessExprSyntax.self), let base = member.base {
-        return modifierRoot(of: base)
-    }
-    return nil
-}
