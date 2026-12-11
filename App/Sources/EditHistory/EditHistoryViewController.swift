@@ -13,8 +13,7 @@ final class EditHistoryViewController: UIViewController {
 
     /// 本文のリンクがタップされたときに、その行き先を渡して呼ぶ。
     var onOpenLink: ((RichText.LinkDestination) -> Void)?
-    /// 本文のリンクのメニューの開く項目で、開く場所を決めてURLを開く。
-    var onOpenURL: ((URL, LinkBrowser) -> Void)?
+    var onOpenURL: (@MainActor (URL, LinkBrowser) -> Void)?
     /// リンクのメニューの「プロフィールとして開く」で、リンク先をプロフィールとして探して開く。
     var onOpenProfileURL: ((URL) -> Void)?
     /// ハッシュタグのメニューの「ユーザーの投稿」で、そのユーザーのハッシュタグの付いた投稿を開く。
@@ -202,6 +201,8 @@ final class EditHistoryViewController: UIViewController {
             sourceTile: { [weak self] attachmentID in
                 self?.entryViews[editNumber]?.mediaGrid(at: place)?.tile(for: attachmentID)
             },
+            // Macの別のウィンドウのビューアは、元のウィンドウでこの画面を閉じたあとも残るため、この画面を通さずにセッションの開く処理を渡す。
+            openURL: onOpenURL,
             originServer: UserHandle.domain(ofAcct: status.account.acct)
         )
     }

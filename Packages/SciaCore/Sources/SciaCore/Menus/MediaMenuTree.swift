@@ -32,7 +32,6 @@ public struct MediaMenuTree {
     public var fileURL: URL?
     /// 開く場所の設定。nilなら、置く側がURLを扱えないので、URLの項目を出さない。
     public var linkBrowser: LinkBrowser?
-    /// 開く項目を出すか。開く先のないビューア（編集履歴から開いたときなど）では、リンクのコピーだけを出す。
     public var opensURLs = true
     /// ビューアでファイルの中身から読んだ値。メディアの情報を詳しくする。タイムラインではnil。
     public var details: MediaFileDetails?

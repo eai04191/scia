@@ -1571,6 +1571,72 @@ struct MediaViewerControllerTests {
         #expect(opened == [url])
     }
 
+    @Test func editHistoryViewerOpensFileURLAfterClosing() async throws {
+        let url = try #require(URL(string: "https://x.example/1.png"))
+        var opened: [URL] = []
+        let account = Account(id: "1", username: "alice", acct: "alice", displayName: "Alice", avatar: nil)
+        let status = Status(id: "1", createdAt: Date(timeIntervalSince1970: 0), account: account, content: "<p>a</p>", spoilerText: "", url: nil)
+        let revision = StatusRevision(content: "<p>a</p>", createdAt: Date(timeIntervalSince1970: 0), account: account, mediaAttachments: [image("1", url: url)])
+        let history = EditHistoryViewController(status: status, settings: settings, fetch: { [revision] }, describe: { ErrorPresentation($0) }, emojiImages: .offline, mediaImages: .offline)
+        history.onOpenURL = { url, _ in opened.append(url) }
+        let window = try showInWindow(history)
+        defer { window.isHidden = true }
+        try await waitUntil { firstSubview(EditHistoryEntryView.self, in: history.view) != nil }
+        let entry = try #require(firstSubview(EditHistoryEntryView.self, in: history.view))
+        let selectMedia = try #require(entry.onSelectMedia)
+
+        selectMedia(revision.mediaAttachments, 0, .revision)
+        try await chooseOpenInBrowser(in: history)
+
+        #expect(opened == [url])
+    }
+
+    @Test func scheduledStatusesViewerOpensFileURLAfterClosing() async throws {
+        let url = try #require(URL(string: "https://x.example/1.png"))
+        var opened: [URL] = []
+        let list = ScheduledStatusesViewController(now: { Date(timeIntervalSince1970: 0) }, calendar: Calendar(identifier: .gregorian))
+        // 一覧は指定しなければアプリ全体の設定で行を描き、ほかのテストと同じハンドルの表示を記録してしまうため、テストの設定で描く。
+        list.listStyle = PostListStyle(settings: settings, tuning: TuningStore(defaults: nil), network: AppDependencies.network)
+        list.account = Account(id: "1", username: "alice", acct: "alice", displayName: "Alice", avatar: nil)
+        list.onOpenURL = { url, _ in opened.append(url) }
+        let window = try showInWindow(list)
+        defer { window.isHidden = true }
+        let scheduled = ScheduledStatus(id: "1", scheduledAt: Date(timeIntervalSince1970: 1_900_000_000), params: ScheduledStatus.Params(text: "予約"), mediaAttachments: [image("1", url: url)])
+        list.setStatuses([scheduled], animatingChanges: false)
+        list.collectionView.layoutIfNeeded()
+        let cell = try #require(list.collectionView.cellForItem(at: IndexPath(item: 0, section: 0)))
+        let configuration = try #require(cell.contentConfiguration as? PostContentConfiguration)
+        let grid = try #require(firstSubview(MediaGridView.self, in: cell.contentView))
+        let selectMedia = try #require(configuration.onSelectMedia)
+
+        selectMedia(0, grid)
+        try await chooseOpenInBrowser(in: list)
+
+        #expect(opened == [url])
+    }
+
+    private func showInWindow(_ root: UIViewController) throws -> UIWindow {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        // ビューアは開いた画面の設定でメニューを組むため、テストの設定を当てる。
+        WindowSettings(window: window, followsTint: false).use(settings)
+        window.rootViewController = root
+        window.isHidden = false
+        return window
+    }
+
+    private func chooseOpenInBrowser(in presenter: UIViewController) async throws {
+        try await waitUntil { (presenter.presentedViewController as? MediaViewerController)?.isBeingPresented == false }
+        let viewer = try #require(presenter.presentedViewController as? MediaViewerController)
+        try #require(menuAction("ブラウザで開く", in: viewer)).performWithSender(nil, target: nil)
+        try await waitUntil { presenter.presentedViewController == nil }
+    }
+
+    private func firstSubview<View: UIView>(_ type: View.Type, in view: UIView) -> View? {
+        if let match = view as? View { return match }
+        return view.subviews.lazy.compactMap { self.firstSubview(type, in: $0) }.first
+    }
+
     /// ビューアはタイムラインを残したまま覆うため、開いている間はタイムラインの投稿を見たと報告せず、閉じ終わったら報告する。
     @Test func timelineReportsVisibleStatusesOnlyAfterViewerCloses() async throws {
         let harness = try TimelineHarness(notices: notices)

@@ -719,6 +719,7 @@ final class SessionController {
         myAccountReference.session = self
         scheduled.viewController.mediaTransfers = mediaTransfers
         scheduled.viewController.notices = notices
+        scheduled.viewController.onOpenURL = { [weak self] url, browser in self?.open(url, in: browser) }
         session.statuses.onQuoteSourcesChange = { [weak self] changes, change in self?.applyQuoteSourceChanges(changes, affecting: change) }
         composer.onShowScheduledStatuses = { [weak self] in self?.open(.scheduled) }
         scheduled.onRewrite = { [weak self] status in self?.confirmRewriting(status) }
@@ -3904,6 +3905,7 @@ final class SessionController {
         })
         list.viewController.mediaTransfers = mediaTransfers
         list.viewController.notices = notices
+        list.viewController.onOpenURL = { [weak self] url, browser in self?.open(url, in: browser) }
         list.onRewrite = { [weak self] status in self?.confirmRewriting(status) }
         session.statuses.register(list.model)
         pushedScheduled.append(list)

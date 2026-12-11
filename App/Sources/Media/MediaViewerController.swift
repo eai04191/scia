@@ -730,8 +730,6 @@ final class MediaViewerController: UIViewController {
     }
 
     /// 表示できないページの「ブラウザで開く」。メニューの「ブラウザで開く」と同じく、開く場所の設定に従い、ビューアを閉じてから開く。
-    /// 開く先を持たないビューア（編集履歴から開いたときなど）では、既定のブラウザで開く。
-    /// アプリで表示できない種類のページが、これまでそのビューアでも既定のブラウザで開いていたため。
     private func openInBrowser(_ url: URL) {
         guard onOpenURL != nil else {
             UIApplication.shared.open(url)

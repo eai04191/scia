@@ -23,6 +23,7 @@ final class ScheduledStatusesViewController: UICollectionViewController {
     /// 添付をビューアで開いたときの、保存と共有の受け持ちとアプリ内通知。
     var mediaTransfers: MediaTransferCenter?
     var notices: NoticeCenter?
+    var onOpenURL: (@MainActor (URL, LinkBrowser) -> Void)?
     /// 注意書きを開いている予約。
     private var expandedSpoilers: Set<ScheduledStatus.ID> = []
     /// 添付のぼかし。タイムラインと同じく、閲覧注意と注意書きのある予約は最初からぼかし、タップで外す。
@@ -319,7 +320,9 @@ final class ScheduledStatusesViewController: UICollectionViewController {
             at: index,
             subject: nil,
             from: self,
-            sourceTile: { [weak grid] id in grid?.tile(for: id) }
+            sourceTile: { [weak grid] id in grid?.tile(for: id) },
+            // Macの別のウィンドウのビューアは、元のウィンドウでこの画面を閉じたあとも残るため、この画面を通さずにセッションの開く処理を渡す。
+            openURL: onOpenURL
         )
     }
 }
