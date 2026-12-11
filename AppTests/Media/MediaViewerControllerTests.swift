@@ -1506,6 +1506,71 @@ struct MediaViewerControllerTests {
         #expect(unavailable.attributes.contains(.disabled))
     }
 
+    /// Macの別のウィンドウで開いたビューアにも開く項目を出し、選ぶとビューアを閉じてから、ビューアを開いたタイムラインの処理でURLを開く。
+    @Test func separateWindowViewerOpensFileURLAfterClosing() async throws {
+        let url = try #require(URL(string: "https://x.example/1.png"))
+        var opened: [URL] = []
+        var closed = false
+        let request = MediaWindow.Request(
+            attachments: [image("1", url: url)],
+            startIndex: 0,
+            store: .offline,
+            dragToDismiss: drag,
+            timing: timing,
+            transfers: nil,
+            notices: nil,
+            subject: nil,
+            originServer: nil,
+            openURL: { url, _ in opened.append(url) },
+            settings: settings
+        )
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let windowSettings = WindowSettings(window: window, followsTint: false)
+        windowSettings.use(settings)
+        let root = MediaWindowRootController(request: request) { closed = true }
+        window.rootViewController = root
+        window.isHidden = false
+        defer { window.isHidden = true }
+        try await waitUntil { (root.presentedViewController as? MediaViewerController)?.isBeingPresented == false }
+        let viewer = try #require(root.presentedViewController as? MediaViewerController)
+
+        try #require(menuAction("ブラウザで開く", in: viewer)).performWithSender(nil, target: nil)
+
+        try await waitUntil { root.presentedViewController == nil }
+        #expect(closed)
+        #expect(opened == [url])
+    }
+
+    /// タイムラインから開いたビューアの開く項目は、開いた画面が解放されたあとも、その画面に渡されたセッションの開く処理で開く。
+    /// Macでは別のウィンドウのビューアを残したまま、元のウィンドウでプロフィールなどの画面を閉じられるため。
+    @Test func viewerOpensURLAfterSourceTimelineIsReleased() async throws {
+        let url = try #require(URL(string: "https://x.example/1.png"))
+        var opened: [URL] = []
+        weak var released: TimelineViewController?
+        var openURL: (@MainActor (URL, LinkBrowser) -> Void)?
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        do {
+            let timeline = TimelineViewController(settings: settings, refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
+            timeline.onOpenURL = { url, _ in opened.append(url) }
+            window.rootViewController = timeline
+            timeline.openMedia([image("1", url: url)], at: 0, subject: nil) { _ in nil }
+            let viewer = try #require(timeline.presentedViewController as? MediaViewerController)
+            openURL = viewer.onOpenURL
+            viewer.dismiss(animated: false)
+            window.rootViewController = nil
+            released = timeline
+        }
+        try await waitUntil { released == nil }
+
+        let open = try #require(openURL)
+        open(url, .external)
+        #expect(opened == [url])
+    }
+
     /// ビューアはタイムラインを残したまま覆うため、開いている間はタイムラインの投稿を見たと報告せず、閉じ終わったら報告する。
     @Test func timelineReportsVisibleStatusesOnlyAfterViewerCloses() async throws {
         let harness = try TimelineHarness(notices: notices)

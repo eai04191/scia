@@ -82,7 +82,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     /// 投稿の本文のリンクがタップされたときに、行き先と、本文を描いた投稿（ブーストなら元の投稿）を渡して呼ぶ。
     var onOpenLink: ((RichText.LinkDestination, Status) -> Void)?
     /// メニューの開く項目で、開く場所を決めてURLを開く。
-    var onOpenURL: ((URL, LinkBrowser) -> Void)?
+    var onOpenURL: (@MainActor (URL, LinkBrowser) -> Void)?
     /// リンクのメニューの「プロフィールとして開く」で、リンク先をプロフィールとして探して開く。
     var onOpenProfileURL: ((URL) -> Void)?
     /// ハッシュタグのメニューの「投稿したユーザーの投稿」で、そのユーザーのハッシュタグの付いた投稿を開く。

@@ -18,7 +18,7 @@ struct MediaViewerOpener {
     ///   - sourceTile: 開閉の起点にするビューを返す。見つからなければnilを返し、画像を動かさずに薄くして開閉する。
     ///   - onDismiss: 同じウィンドウで開いたビューアを閉じ終えたときに呼ぶ。Macの別のウィンドウでは呼ばない。
     ///   - originServer: 添付ファイルの付いた投稿の投稿者のハンドルのサーバー。自分のサーバーにない添付ファイルを元のサーバーから読むときに名前を出す。
-    ///   - openURL: メニューの開く項目で、ファイルのURLを開く。ビューアを閉じ終えてから呼ぶ。Macの別のウィンドウでは使わず、開く項目を出さない。
+    ///   - openURL: メニューの開く項目で、ファイルのURLを開く。ビューアを閉じ終えてから呼ぶ。nilなら開く項目を出さない。
     func open(
         _ attachments: [MediaAttachment],
         at index: Int,
@@ -44,6 +44,7 @@ struct MediaViewerOpener {
                 notices: notices,
                 subject: subject,
                 originServer: originServer,
+                openURL: openURL,
                 settings: presenter.traitCollection.appSettings
             )
             MediaWindow.open(request, from: presenter.view.window?.windowScene)

@@ -133,7 +133,8 @@ extension TimelineViewController {
             sourceTile: sourceTile,
             // タイムラインは裏に残ったままなので再表示の通知が来ない。開いている間に届いた新着を、閉じたタイミングで報告する。
             onDismiss: { [weak self] in self?.reportVisibleItems() },
-            openURL: { [weak self] url, browser in self?.openURL(url, in: browser) },
+            // Macの別のウィンドウのビューアは、元のウィンドウでこの画面を閉じたあとも残るため、この画面を通さずにセッションの開く処理を渡す。
+            openURL: onOpenURL,
             originServer: originServer
         )
     }

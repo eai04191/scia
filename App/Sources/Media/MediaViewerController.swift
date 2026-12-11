@@ -59,7 +59,7 @@ final class MediaViewerController: UIViewController {
     private var dismissPanAnchor: CGPoint = .zero
     /// 閉じ終わったときに呼ぶ。複製がサムネイルへ戻る動きは、このあとも続く。
     var onDismiss: (() -> Void)?
-    /// メニューの開く項目で、ファイルのURLを開く。ビューアを閉じ終えてから呼ぶ。nilなら開く項目を出さない（Macの別のウィンドウや、編集履歴から開いたとき）。
+    /// メニューの開く項目で、ファイルのURLを開く。ビューアを閉じ終えてから呼ぶ。nilなら開く項目を出さない（編集履歴から開いたときなど）。
     var onOpenURL: (@MainActor (URL, LinkBrowser) -> Void)?
     /// 閉じ終えたら開くURL。アプリ内のSafariのシートがビューアの下に隠れないよう、閉じてから開く。
     private var urlToOpenAfterDismiss: (url: URL, browser: LinkBrowser)?
@@ -730,7 +730,7 @@ final class MediaViewerController: UIViewController {
     }
 
     /// 表示できないページの「ブラウザで開く」。メニューの「ブラウザで開く」と同じく、開く場所の設定に従い、ビューアを閉じてから開く。
-    /// 開く先を持たないビューア（Macの別のウィンドウ、編集履歴から開いたとき）では、既定のブラウザで開く。
+    /// 開く先を持たないビューア（編集履歴から開いたときなど）では、既定のブラウザで開く。
     /// アプリで表示できない種類のページが、これまでそのビューアでも既定のブラウザで開いていたため。
     private func openInBrowser(_ url: URL) {
         guard onOpenURL != nil else {

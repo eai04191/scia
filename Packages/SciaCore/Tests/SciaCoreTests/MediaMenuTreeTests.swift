@@ -55,7 +55,7 @@ struct MediaMenuTreeTests {
         #expect(MenuNodeTests.describe(menu.nodes(groups: MenuFixture.media.groups)) == "共有(無効),写真に保存(無効)|その他[メディアの情報[640×480,PNG],カスタマイズ]")
     }
 
-    /// 開く先のないビューア（Macの別のウィンドウや編集履歴から開いたとき）では、開く項目を出さず、リンクのコピーは残す。
+    /// 開く先のないビューア（編集履歴から開いたときなど）では、開く項目を出さず、リンクのコピーは残す。
     @Test func keepsCopyLinkWithoutOpeningURLs() {
         var menu = timelineMenu(for: attachment(.image))
         menu.opensURLs = false

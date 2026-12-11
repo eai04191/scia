@@ -24,6 +24,8 @@ enum MediaWindow {
         let subject: OperationStatus.Subject?
         /// 添付ファイルの付いた投稿の投稿者のハンドルのサーバー。
         let originServer: String?
+        /// メニューの開く項目で、ファイルのURLを開く。ビューアを開いたタイムラインのウィンドウで開く。nilなら開く項目を出さない。
+        let openURL: (@MainActor (URL, LinkBrowser) -> Void)?
         /// 開いたウィンドウのアカウントの設定。ビューアのウィンドウも、同じ設定で描く。
         let settings: AppSettings
     }
@@ -96,7 +98,7 @@ final class MediaWindowSceneDelegate: UIResponder, UIWindowSceneDelegate {
 }
 
 /// ビューアのウィンドウの土台。画面に載ってからビューアを出す。
-private final class MediaWindowRootController: UIViewController {
+final class MediaWindowRootController: UIViewController {
     private var request: MediaWindow.Request?
     private let onClose: @MainActor () -> Void
 
@@ -132,6 +134,7 @@ private final class MediaWindowRootController: UIViewController {
             // 戻る先のサムネイルがないので、画像を動かさずに薄くして開閉する。
             sourceTile: { _ in nil },
             onDismiss: onClose,
+            openURL: request.openURL,
             originServer: request.originServer
         )
     }
