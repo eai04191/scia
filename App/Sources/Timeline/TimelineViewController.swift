@@ -780,7 +780,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
             return
         }
         let before = visibleRows(snapshottingBelow: ids, within: shiftLimit)
-        let separatorsBefore = visibleSeparators()
+        let separatorsBefore = visibleSeparators(copyingBelow: before.filter { ids.contains($0.key) }.map(\.value.minY).min(), within: shiftLimit)
         // 縮むかは再描画するまで分からないので、再描画する行のスナップショットは先に取っておく。
         let resizedBefore = ids.compactMap { id in
             cell(for: id).map { (id: id, height: $0.bounds.height, contentBottom: contentBottom(of: $0), maxY: $0.convert($0.bounds, to: nil).maxY, parts: rowParts(of: $0), snapshot: concealsShrink ? $0.snapshotView(afterScreenUpdates: false) : nil) }
@@ -832,18 +832,34 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
                 moved.append(row.cell)
             }
         }
+        // 区切り線は、その線が下端に付く行で、再描画の前と後を対応づける。表示領域の外へ出た線のビューは、タイムラインが隠すので、ビューからは行き先が分からないため。
+        let separatorsByOwnerBefore = Dictionary(
+            separatorsBefore.values.compactMap { separator in separatorOwner(at: separator.minY, among: before).map { ($0, separator) } },
+            uniquingKeysWith: { first, _ in first }
+        )
+        var shownOwners: Set<ItemID> = []
         for (key, separator) in visibleSeparators() {
-            let shift: CGFloat? = if let old = separatorsBefore[key]?.minY {
-                separator.minY - old
-            } else {
-                // 行の下端に付く区切り線なので、その行の下端と同じだけ動かす。
-                after.filter { $0.value.minY <= separator.minY && separator.minY <= $0.value.maxY + 1 }
-                    .min { abs($0.value.maxY - separator.minY) < abs($1.value.maxY - separator.minY) }
-                    .flatMap { edgeShifts[$0.key]?.bottom }
-            }
+            let owner = separatorOwner(at: separator.minY, among: after)
+            if let owner { shownOwners.insert(owner) }
+            let oldMinY = if let owner { separatorsByOwnerBefore[owner]?.minY } else { separatorsBefore[key]?.minY }
+            // 前に出ていなかった線は、行の下端に付く線なので、その行の下端と同じだけ動かす。
+            let shift = oldMinY.map { separator.minY - $0 } ?? owner.flatMap { edgeShifts[$0]?.bottom }
             if let shift, shiftRow(separator.view.layer, by: shift, duration: duration) {
                 moved.append(separator.view)
             }
+        }
+        // 押し下げられて表示領域の外へ出た線は、タイムラインが隠すので、再描画する前に作っておいた複製を、行の下端と同じだけ動かして外へ送る。
+        // 送らないと、動き始めのフレームから、動いている途中の行のあいだに線がなくなる。
+        let bounds = collectionView.convert(collectionView.bounds, to: nil)
+        for (owner, old) in separatorsByOwnerBefore where !shownOwners.contains(owner) {
+            guard let copy = old.copy, let oldMaxY = before[owner]?.maxY,
+                  let newMaxY = after[owner]?.maxY ?? dataSource.indexPath(for: owner).flatMap({ collectionView.layoutAttributesForItem(at: $0) }).map({ collectionView.convert($0.frame, to: nil).maxY })
+            else { continue }
+            let minY = old.minY + newMaxY - oldMaxY
+            // 表示領域の中で消えた線（下の行と返信の線でつながったなど）は、外へ送らない。
+            guard minY >= bounds.maxY || minY + old.height <= bounds.minY else { continue }
+            sendOut(copy, from: old.minY, to: minY, duration: duration)
+            moved.append(copy)
         }
         for view in moved {
             collectionView.bringSubviewToFront(view)
@@ -883,12 +899,34 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         duration > 0 && view.window != nil && !UIAccessibility.isReduceMotionEnabled
     }
 
-    /// タイムラインに並ぶ区切り線のビューと、そのウィンドウ上での上端。区切り線はUIKitの非公開のビューなので、行のセルでも背景でもない、高さが細い線のビューとして見分ける。
-    private func visibleSeparators() -> [ObjectIdentifier: (view: UIView, minY: CGFloat)] {
-        collectionView.subviews.reduce(into: [:]) { result, view in
-            guard !(view is UICollectionViewCell), !view.isHidden, view.bounds.height <= 2, view.bounds.width > 0 else { return }
-            result[ObjectIdentifier(view)] = (view, view.convert(view.bounds, to: nil).minY)
+    /// タイムラインに並ぶ区切り線のビューと、そのウィンドウ上での上端と高さと、表示領域の外へ押し出されたときに動かす複製。
+    /// 区切り線はUIKitの非公開のビューなので、行のセルでも背景でもない、高さが細い線のビューとして見分ける。外へ送っている途中の線の複製は数えない。
+    /// 複製は、線が背景色だけのビューなので、同じ色のビューで作る。スナップショットは、1本ごとに行のスナップショットと同じくらいの時間がかかる。
+    /// - Parameter changedTop: 再描画する行のうち、一番上の見えている行の上端。複製は、それより下の線だけ作る。理由は`visibleRows`と同じ。
+    /// - Parameter shiftLimit: 行が動く長さの上限。渡すと、その長さだけ上か下へ動いたらタイムラインの外へ出る線の複製だけを作る。
+    private func visibleSeparators(copyingBelow changedTop: CGFloat? = nil, within shiftLimit: CGFloat? = nil) -> [ObjectIdentifier: (view: UIView, minY: CGFloat, height: CGFloat, copy: UIView?)] {
+        let bounds = collectionView.convert(collectionView.bounds, to: nil)
+        return collectionView.subviews.reduce(into: [:]) { result, view in
+            guard !(view is UICollectionViewCell), !view.isHidden, view.bounds.height <= 2, view.bounds.width > 0, view.layer.animation(forKey: Self.sendOutName) == nil else { return }
+            let frame = view.convert(view.bounds, to: nil)
+            let isBelow = changedTop.map { frame.minY > $0 } == true
+            let mayLeave = shiftLimit.map { frame.minY + $0 > bounds.maxY || frame.maxY - $0 < bounds.minY } ?? true
+            var copy: UIView?
+            if isBelow && mayLeave {
+                let line = UIView()
+                line.backgroundColor = view.backgroundColor
+                line.frame = view.frame
+                copy = line
+            }
+            result[ObjectIdentifier(view)] = (view, frame.minY, frame.height, copy)
         }
+    }
+
+    /// 区切り線が下端に付く行。区切り線の上端を含む行のうち、下端が一番近い行にする。
+    private func separatorOwner(at minY: CGFloat, among rows: [ItemID: (cell: UICollectionViewCell, minY: CGFloat, maxY: CGFloat, snapshot: UIView?)]) -> ItemID? {
+        rows.filter { $0.value.minY <= minY && minY <= $0.value.maxY + 1 }
+            .min { abs($0.value.maxY - minY) < abs($1.value.maxY - minY) }?
+            .key
     }
 
     /// 行の中身の部品と、再描画する前の、親の座標での上端、高さ、隠れていたか、行のセルの座標でのフレーム。
@@ -1218,8 +1256,11 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         remove.toValue = 1
         remove.duration = CASpringAnimation.rowSpring(keyPath: "position", duration: duration).settlingDuration
         remove.delegate = RowShiftCompletion { snapshot.removeFromSuperview() }
-        snapshot.layer.add(remove, forKey: "rowShiftEnd")
+        snapshot.layer.add(remove, forKey: Self.sendOutName)
     }
+
+    /// 外へ送るスナップショットを、動き終えたら外す動きの名前。
+    private static let sendOutName = "rowShiftEnd"
 
     /// 見えている行の、ウィンドウ上での上端と下端と、表示領域の外へ押し出されたときに動かすスナップショット。
     /// 画面の座標で比べるのは、読んでいる位置を保つためにスクロール位置を補正した分を、行の動きに数えないため。

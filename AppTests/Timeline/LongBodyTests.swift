@@ -91,6 +91,43 @@ struct LongBodyTests {
         }
     }
 
+    /// 広げて下の行が表示領域の外へ押し出されても、動き始めのフレームでは、前に出ていた区切り線がすべて前の位置に残る。
+    /// 並べ直した時点で行き先が表示領域の外になった区切り線は、UIKitが隠すため、残さないと、動き始めのフレームから投稿のあいだの線が消える。
+    @Test func expandingKeepsSeparatorsPushedOutOfView() throws {
+        let harness = try TimelineHarness()
+        defer { harness.tearDown() }
+        let statuses = StatusFactory.make(count: 30, startingAt: 1_000)
+        let status = long(statuses[1], lines: 60)
+        harness.setStatuses([statuses[0], status] + statuses.dropFirst(2))
+        try harness.scroll(to: .status(status.id), at: .top)
+        let lines = separatorLines(in: harness)
+        #expect(lines.count > 1, "広げる投稿の下に区切り線が出ていません")
+
+        harness.viewController.expandBody(.status(status.id))
+
+        #expect(harness.visibleCell(of: .status(statuses[2].id)) == nil, "広げても下の行が表示領域に残っていて、押し出される線を確かめられません")
+        let starts = separatorLines(in: harness, atAnimationStart: true)
+        let missing = lines.filter { line in
+            !starts.contains { abs($0.minY - line.minY) < 0.5 && abs($0.minX - line.minX) < 0.5 && abs($0.width - line.width) < 0.5 }
+        }
+        #expect(missing.isEmpty, "動き始めのフレームで、前に出ていた区切り線が消えています: \(missing)")
+    }
+
+    /// タイムラインに並ぶ区切り線の、ウィンドウ上のフレーム。区切り線はUIKitの非公開のビューなので、行のセルでない、高さが細い線のビューとして見分ける。
+    /// - Parameter atAnimationStart: 行を動かす足し合わせの動き（`rowShift`）の始まりの位置で測る。
+    private func separatorLines(in harness: TimelineHarness, atAnimationStart: Bool = false) -> [CGRect] {
+        harness.collectionView.subviews.compactMap { view in
+            guard !(view is UICollectionViewCell), !view.isHidden, view.bounds.height <= 2, view.bounds.width > 0 else { return nil }
+            let frame = view.convert(view.bounds, to: harness.window)
+            guard atAnimationStart else { return frame }
+            let offset = (view.layer.animationKeys() ?? []).filter { $0.hasPrefix("rowShift") }.reduce(CGFloat(0)) { sum, key in
+                guard let move = view.layer.animation(forKey: key) as? CABasicAnimation, move.isAdditive, let from = move.fromValue as? CGPoint else { return sum }
+                return sum + from.y
+            }
+            return frame.offsetBy(dx: 0, dy: offset)
+        }
+    }
+
     /// 上端が表示領域より上にある行を広げても、その行の位置は動かない。
     @Test func expandingRowAboveVisibleTopKeepsItsPosition() throws {
         let harness = try TimelineHarness()
