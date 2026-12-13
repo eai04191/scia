@@ -915,7 +915,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
             if isBelow && mayLeave {
                 let line = UIView()
                 line.backgroundColor = view.backgroundColor
-                line.frame = view.frame
+                takeOver(view, with: line)
                 copy = line
             }
             result[ObjectIdentifier(view)] = (view, frame.minY, frame.height, copy)
@@ -1262,6 +1262,16 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     /// 外へ送るスナップショットを、動き終えたら外す動きの名前。
     private static let sendOutName = "rowShiftEnd"
 
+    /// 外へ送る`copy`を、元の行か区切り線の位置に置く。元のビューが前の動き（`shiftRow`）の途中なら、その動きも引き継ぐ。
+    /// 外へ送る動きは、動きを足す前の位置からの差だけを足すため、引き継がないと、前の動きの着地位置から動き始め、動き始めのフレームで飛ぶ。
+    private func takeOver(_ view: UIView, with copy: UIView) {
+        copy.frame = view.frame
+        for key in view.layer.animationKeys() ?? [] {
+            guard let move = view.layer.animation(forKey: key) as? CABasicAnimation, move.keyPath == "position", move.isAdditive, key.hasPrefix("rowShift") else { continue }
+            copy.layer.add(move, forKey: key)
+        }
+    }
+
     /// 見えている行の、ウィンドウ上での上端と下端と、表示領域の外へ押し出されたときに動かすスナップショット。
     /// 画面の座標で比べるのは、読んでいる位置を保つためにスクロール位置を補正した分を、行の動きに数えないため。
     /// 動きの途中の行も、動きを足す前の位置で測る。前の動きは足し合わせたまま続くので、次の動きはずれた分だけを足せばつながる。
@@ -1279,7 +1289,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
             let isBelow = changedTop.map { row.frame.minY > $0 } == true
             let mayLeave = shiftLimit.map { row.frame.minY + $0 > bounds.maxY || row.frame.maxY - $0 < bounds.minY } ?? true
             let snapshot = isBelow && mayLeave ? row.cell.snapshotView(afterScreenUpdates: false) : nil
-            snapshot?.frame = row.cell.frame
+            if let snapshot { takeOver(row.cell, with: snapshot) }
             result[row.id] = (row.cell, row.frame.minY, row.frame.maxY, snapshot)
         }
     }

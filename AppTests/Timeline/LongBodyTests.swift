@@ -113,11 +113,48 @@ struct LongBodyTests {
         #expect(missing.isEmpty, "動き始めのフレームで、前に出ていた区切り線が消えています: \(missing)")
     }
 
+    /// 下の行が動いている途中にまた広げて、その行と区切り線が表示領域の外へ押し出されても、動き始めのフレームでは、前に出ていた行と線がすべて前の位置に残る。
+    /// 外へ送るスナップショットが、動いている途中の行と線の動きを引き継がないと、前の動きの残りの分だけ飛ぶ。
+    @Test func pushingOutMovingRowsKeepsTheirMotion() async throws {
+        let harness = try TimelineHarness(size: CGSize(width: 393, height: 2_400))
+        defer { harness.tearDown() }
+        let statuses = StatusFactory.make(count: 30, startingAt: 1_000)
+        let first = long(statuses[1], lines: 33)
+        let second = long(statuses[2], lines: 80)
+        harness.setStatuses([statuses[0], first, second] + statuses.dropFirst(3))
+        try harness.scroll(to: .status(first.id), at: .top)
+        let below = statuses.dropFirst(3).map { TimelineViewController.ItemID.status($0.id) }
+        let rows = below.compactMap { harness.visibleCell(of: $0) }.map { $0.convert($0.bounds, to: harness.window) }
+        let lines = separatorLines(in: harness)
+        // 描かれる前の行はスナップショットを取れないため、描かれるのを待つ。
+        try await waitUntil {
+            harness.collectionView.subviews.filter { !$0.isHidden && $0.bounds.width > 0 }.allSatisfy { $0.snapshotView(afterScreenUpdates: false) != nil }
+        }
+
+        harness.viewController.expandBody(.status(first.id))
+        let moving = below.filter { harness.visibleCell(of: $0) != nil }
+        #expect(!moving.isEmpty, "1つ目を広げると、2つ目の下の行が表示領域に残りません")
+        harness.viewController.expandBody(.status(second.id))
+
+        #expect(moving.allSatisfy { harness.visibleCell(of: $0) == nil }, "2つ目を広げても、動いている途中の行が表示領域の外へ押し出されません")
+        let starts = viewFrames(in: harness, atAnimationStart: true) { _ in true }
+        let missing = (rows + lines).filter { old in
+            !starts.contains { abs($0.minY - old.minY) < 0.5 && abs($0.minX - old.minX) < 0.5 && abs($0.width - old.width) < 0.5 && abs($0.height - old.height) < 0.5 }
+        }
+        #expect(missing.isEmpty, "動き始めのフレームで、前に出ていた行か区切り線が前の位置にありません: \(missing)")
+    }
+
     /// タイムラインに並ぶ区切り線の、ウィンドウ上のフレーム。区切り線はUIKitの非公開のビューなので、行のセルでない、高さが細い線のビューとして見分ける。
     /// - Parameter atAnimationStart: 行を動かす足し合わせの動き（`rowShift`）の始まりの位置で測る。
     private func separatorLines(in harness: TimelineHarness, atAnimationStart: Bool = false) -> [CGRect] {
+        viewFrames(in: harness, atAnimationStart: atAnimationStart) { !($0 is UICollectionViewCell) && $0.bounds.height <= 2 }
+    }
+
+    /// タイムラインの直下に並ぶビュー（行のセル、区切り線、外へ送るスナップショット）のうち、`include`が選んだものの、ウィンドウ上のフレーム。
+    /// - Parameter atAnimationStart: 行を動かす足し合わせの動き（`rowShift`）の始まりの位置で測る。
+    private func viewFrames(in harness: TimelineHarness, atAnimationStart: Bool, where include: (UIView) -> Bool) -> [CGRect] {
         harness.collectionView.subviews.compactMap { view in
-            guard !(view is UICollectionViewCell), !view.isHidden, view.bounds.height <= 2, view.bounds.width > 0 else { return nil }
+            guard include(view), !view.isHidden, view.bounds.width > 0 else { return nil }
             let frame = view.convert(view.bounds, to: harness.window)
             guard atAnimationStart else { return frame }
             let offset = (view.layer.animationKeys() ?? []).filter { $0.hasPrefix("rowShift") }.reduce(CGFloat(0)) { sum, key in
