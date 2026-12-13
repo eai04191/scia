@@ -374,11 +374,50 @@ enum CatalogFrame {
     /// 組み立てを1回で済ませると、名前や本文、リアクションのカスタム絵文字が空いたままになるため。
     @MainActor
     static func post(_ configuration: @escaping @MainActor () -> PostContentConfiguration) -> UIView {
-        let view = PostContentView(configuration: configuration())
-        AppDependencies.emojiImages.addListener(owner: view) { [weak view] _ in
-            view?.configuration = configuration()
+        let row = CatalogRowView(configuration: configuration())
+        AppDependencies.emojiImages.addListener(owner: row) { [weak row] _ in
+            row?.configuration = configuration()
         }
-        return bordered(view)
+        return bordered(row)
+    }
+}
+
+/// 投稿や通知の行の中身を、タイムラインのセルの外に置くビュー。
+/// 行の中身は高さを制約でも固有の大きさでも返さず、セルが幅を渡して測る。制約で置くと高さが決まらないため、セルの代わりに測った高さを固有の大きさとして返す。
+final class CatalogRowView: UIView {
+    private let content: any UIView & UIContentView
+    private var measuredWidth: CGFloat = 0
+
+    var configuration: any UIContentConfiguration {
+        get { content.configuration }
+        set {
+            content.configuration = newValue
+            invalidateIntrinsicContentSize()
+        }
+    }
+
+    init(configuration: any UIContentConfiguration) {
+        content = configuration.makeContentView()
+        super.init(frame: .zero)
+        content.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(content)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override var intrinsicContentSize: CGSize {
+        guard bounds.width > 0 else { return CGSize(width: UIView.noIntrinsicMetric, height: UIView.noIntrinsicMetric) }
+        return CGSize(width: UIView.noIntrinsicMetric, height: content.sizeThatFits(CGSize(width: bounds.width, height: .greatestFiniteMagnitude)).height)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard bounds.width != measuredWidth else { return }
+        measuredWidth = bounds.width
+        invalidateIntrinsicContentSize()
     }
 }
 

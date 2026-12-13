@@ -404,12 +404,12 @@ enum PostRowCatalog {
                 @MainActor func configuration() -> any UIContentConfiguration {
                     notifications.contentConfiguration(for: notification, base: .cell())
                 }
-                let view = configuration().makeContentView()
+                let row = CatalogRowView(configuration: configuration())
                 // 名前の前のアバターは、届くまで灰色の枠で出す。タイムラインと同じく、届いたら組み立て直す。
-                AppDependencies.avatarImages.addListener(owner: view) { [weak view] _ in
-                    view?.configuration = configuration()
+                AppDependencies.avatarImages.addListener(owner: row) { [weak row] _ in
+                    row?.configuration = configuration()
                 }
-                return CatalogFrame.bordered(view)
+                return CatalogFrame.bordered(row)
             }
         }
         let longBody = "<p>" + String(repeating: "お気に入りに登録された自分の投稿が長いときに、再掲する本文を何行で切るかを確かめるための文。", count: 4) + "</p>"
