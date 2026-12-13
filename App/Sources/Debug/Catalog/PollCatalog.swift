@@ -39,7 +39,7 @@ enum PollCatalog {
                     poll: poll,
                     card: card
                 )
-                return CatalogFrame.post { timeline.contentConfiguration(for: status, base: .cell()) }
+                return CatalogFrame.row { timeline.contentConfiguration(for: status, base: .cell()) }
             }
         }
         return [

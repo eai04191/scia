@@ -45,7 +45,7 @@ enum PostActionBarCatalog {
                     emojiReactions: reactions,
                     repliesCount: counts.replies
                 )
-                return CatalogFrame.post {
+                return CatalogFrame.row {
                     var configuration = timeline.contentConfiguration(for: status, base: .cell())
                     var bar = timeline.postContentBuilder.actionBar(for: status, countFont: configuration.metrics.actionBarCountFont) { !unavailable.contains($0) }
                     bar.buttons = PostActionBarButton.buttons(for: status, items: items, showsCounts: showsCounts) { !unavailable.contains($0) }

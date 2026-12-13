@@ -39,7 +39,7 @@ enum EmojiReactionCatalog {
                     url: nil,
                     emojiReactions: reactions
                 )
-                return CatalogFrame.post { timeline.contentConfiguration(for: status, base: .cell()) }
+                return CatalogFrame.row { timeline.contentConfiguration(for: status, base: .cell()) }
             }
         }
         return [

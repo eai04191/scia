@@ -353,8 +353,10 @@ final class CatalogControllerHost: UIView {
 /// タイムラインの中に出すコンポーネントを置く枠。
 enum CatalogFrame {
     /// タイムラインの中の表示と同じく背景の上に置き、範囲が分かるよう枠を付ける。`height`を渡すと、その高さにする。
+    /// 行の中身は、渡す側が意識しなくても高さが決まるよう、ここで`CatalogRowView`に入れる。
     @MainActor
     static func bordered(_ content: UIView, height: CGFloat? = nil) -> UIView {
+        let content = (content as? any UIView & UIContentView).map { CatalogRowView(content: $0) } ?? content
         let frame = UIView()
         frame.backgroundColor = .systemBackground
         frame.layer.borderColor = UIColor.separator.cgColor
@@ -370,12 +372,16 @@ enum CatalogFrame {
         return frame
     }
 
-    /// タイムラインの投稿の行の中身を枠に置く。カスタム絵文字の画像は後から届くので、タイムラインと同じく、届いたら組み立て直す。
-    /// 組み立てを1回で済ませると、名前や本文、リアクションのカスタム絵文字が空いたままになるため。
+    /// 投稿や通知の行の中身を枠に置く。カスタム絵文字とアバターの画像は後から届くので、タイムラインと同じく、届いたら組み立て直す。
+    /// 組み立てを1回で済ませると、名前や本文のカスタム絵文字は空いたまま、通知の名前の前のアバターは灰色の枠のままになるため。
+    /// 組み立て直すときは、高さも測り直すよう、中身のビューではなく`CatalogRowView`を更新する。
     @MainActor
-    static func post(_ configuration: @escaping @MainActor () -> PostContentConfiguration) -> UIView {
-        let row = CatalogRowView(configuration: configuration())
+    static func row(_ configuration: @escaping @MainActor () -> any UIContentConfiguration) -> UIView {
+        let row = CatalogRowView(content: configuration().makeContentView())
         AppDependencies.emojiImages.addListener(owner: row) { [weak row] _ in
+            row?.configuration = configuration()
+        }
+        AppDependencies.avatarImages.addListener(owner: row) { [weak row] _ in
             row?.configuration = configuration()
         }
         return bordered(row)
@@ -383,7 +389,7 @@ enum CatalogFrame {
 }
 
 /// 投稿や通知の行の中身を、タイムラインのセルの外に置くビュー。
-/// 行の中身は高さを制約でも固有の大きさでも返さず、セルが幅を渡して測る。制約で置くと高さが決まらないため、セルの代わりに測った高さを固有の大きさとして返す。
+/// 投稿と通知の行の中身は高さを制約でも固有の大きさでも返さず、セルが幅を渡して測る。制約で置くと高さが決まらないため、セルの代わりに測った高さを固有の大きさとして返す。
 final class CatalogRowView: UIView {
     private let content: any UIView & UIContentView
     private var measuredWidth: CGFloat = 0
@@ -396,11 +402,17 @@ final class CatalogRowView: UIView {
         }
     }
 
-    init(configuration: any UIContentConfiguration) {
-        content = configuration.makeContentView()
+    init(content: any UIView & UIContentView) {
+        self.content = content
         super.init(frame: .zero)
-        content.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        content.translatesAutoresizingMaskIntoConstraints = false
         addSubview(content)
+        NSLayoutConstraint.activate([
+            content.topAnchor.constraint(equalTo: topAnchor),
+            content.bottomAnchor.constraint(equalTo: bottomAnchor),
+            content.leadingAnchor.constraint(equalTo: leadingAnchor),
+            content.trailingAnchor.constraint(equalTo: trailingAnchor),
+        ])
     }
 
     @available(*, unavailable)
@@ -410,7 +422,8 @@ final class CatalogRowView: UIView {
 
     override var intrinsicContentSize: CGSize {
         guard bounds.width > 0 else { return CGSize(width: UIView.noIntrinsicMetric, height: UIView.noIntrinsicMetric) }
-        return CGSize(width: UIView.noIntrinsicMetric, height: content.sizeThatFits(CGSize(width: bounds.width, height: .greatestFiniteMagnitude)).height)
+        let fitted = content.systemLayoutSizeFitting(CGSize(width: bounds.width, height: UIView.layoutFittingCompressedSize.height), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
+        return CGSize(width: UIView.noIntrinsicMetric, height: fitted.height)
     }
 
     override func layoutSubviews() {

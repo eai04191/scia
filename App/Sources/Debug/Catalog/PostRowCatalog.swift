@@ -41,7 +41,7 @@ enum PostRowCatalog {
                 if revealsWarning { timeline.toggleSpoiler(.filter, of: status) }
                 if expandsSpoiler { timeline.toggleSpoiler(of: status) }
                 if expandsBody { timeline.longBodyExpansion.expand(.status(status.displayed.id)) }
-                return CatalogFrame.post {
+                return CatalogFrame.row {
                     var configuration = timeline.contentConfiguration(for: status, isPinned: isPinned, base: .cell())
                     configuration.replyConnection = connection
                     return configuration
@@ -52,7 +52,7 @@ enum PostRowCatalog {
         private func translation(_ title: String, _ status: Status, isTranslating: Bool) -> CatalogState {
             let home = home
             return CatalogState(title: title) {
-                CatalogFrame.post {
+                CatalogFrame.row {
                     var configuration = home.contentConfiguration(for: status, isPinned: false, base: .cell())
                     configuration.isTranslated = !isTranslating
                     configuration.isTranslating = isTranslating
@@ -253,7 +253,7 @@ enum PostRowCatalog {
             CatalogState(title: title) {
                 let timeline = isEmbedsBelow ? embedsBelow : isEmbedsOnly ? embedsOnly : isStraight ? straight : isMine ? mine : home
                 if expandsSpoiler { timeline.toggleSpoiler(of: status) }
-                return CatalogFrame.post { timeline.contentConfiguration(for: status, base: .cell()) }
+                return CatalogFrame.row { timeline.contentConfiguration(for: status, base: .cell()) }
             }
         }
         let colors: [UIColor] = [.systemBlue, .systemGreen, .systemOrange, .systemPurple, .systemPink]
@@ -326,7 +326,7 @@ enum PostRowCatalog {
             CatalogState(title: title) {
                 if revealsMedia { home.mediaCovers.reveal(status) }
                 if expandsSpoiler { home.toggleSpoiler(of: status) }
-                return CatalogFrame.post { home.contentConfiguration(for: status, base: .cell()) }
+                return CatalogFrame.row { home.contentConfiguration(for: status, base: .cell()) }
             }
         }
         let link = "https://news.example/articles/2026/10/link-card"
@@ -401,15 +401,7 @@ enum PostRowCatalog {
                     groupKey: "\(type.rawValue)-\(id)", notificationsCount: group?.count ?? 1, sampleAccounts: group?.accounts
                 )
                 if expandsSpoiler, let status { notifications.toggleSpoiler(of: status) }
-                @MainActor func configuration() -> any UIContentConfiguration {
-                    notifications.contentConfiguration(for: notification, base: .cell())
-                }
-                let row = CatalogRowView(configuration: configuration())
-                // 名前の前のアバターは、届くまで灰色の枠で出す。タイムラインと同じく、届いたら組み立て直す。
-                AppDependencies.avatarImages.addListener(owner: row) { [weak row] _ in
-                    row?.configuration = configuration()
-                }
-                return CatalogFrame.bordered(row)
+                return CatalogFrame.row { notifications.contentConfiguration(for: notification, base: .cell()) }
             }
         }
         let longBody = "<p>" + String(repeating: "お気に入りに登録された自分の投稿が長いときに、再掲する本文を何行で切るかを確かめるための文。", count: 4) + "</p>"
@@ -499,14 +491,14 @@ enum PostRowCatalog {
                 if revealsQuotedWarning, let quoted = quote.quotedStatus { home.toggleSpoiler(.filter, of: quoted) }
                 if expandsQuotedSpoiler, let quoted = quote.quotedStatus { home.toggleSpoiler(of: quoted) }
                 if revealsQuote { home.quoteReveals.reveal(status) }
-                return CatalogFrame.post { home.contentConfiguration(for: status, base: .cell()) }
+                return CatalogFrame.row { home.contentConfiguration(for: status, base: .cell()) }
             }
         }
         /// 引用元の本文の自動翻訳の状態。実物では、訳す言語を選んで訳文が届くまで待つ必要がある。
         func translation(_ title: String, _ quote: Quote, isTranslated: Bool) -> CatalogState {
             CatalogState(title: title) {
                 let status = status(content: "<p>引用した投稿の本文。</p>", quote: quote)
-                return CatalogFrame.post {
+                return CatalogFrame.row {
                     var configuration = home.contentConfiguration(for: status, base: .cell())
                     configuration.embed?.translation = EmbeddedPostView.Content.Translation(isTranslated: isTranslated, wipeDuration: 0, shiftDuration: 0, wordDuration: 0, fadeWidth: 0)
                     if let text = configuration.embed?.text {
