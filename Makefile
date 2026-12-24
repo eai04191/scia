@@ -159,7 +159,8 @@ warnings: build
 ## 例: make test ONLY='SciaTests/LinkLabelTests SciaTests/TimelineNoticeTests/progressGainingDigitWidensWithAnimation()'
 ## 例: make test SIM='iPhone 16 Pro'
 TEST_TREE := $(DERIVED_DATA)/test-tree
-TEST_ARGS = -project $(PROJECT) -scheme $(SCHEME) -destination 'platform=iOS Simulator,name=$(SIM)' -derivedDataPath $(DERIVED_DATA) $(CACHE_XCCONFIG) -collect-test-diagnostics never
+# 行き先は端末の名前ではなく識別子で渡す（Tools/run sim destination）。名前だけではXcodeが対応する最新のiOSより古い端末が見つからない
+TEST_ARGS = -project $(PROJECT) -scheme $(SCHEME) -destination '$(TEST_DESTINATION)' -derivedDataPath $(DERIVED_DATA) $(CACHE_XCCONFIG) -collect-test-diagnostics never
 ## 決めた端末をSIMに入れて呼び直す。テストの間ずっと、プロセスの引数に端末の名前が残り、Tools/run sim busyが使用中のプロセスとして見つけられるようにするため
 ## SIMもONLYもなければ、テストを任せる別のMacとローカルの空いている枠で実行するので、端末は借りなくてよい（docs/test-dispatch.md）。ローカルではtest-here
 test:
@@ -167,7 +168,7 @@ test:
 
 ## ローカルの端末で実行する
 test-here: generate
-	@sim=$$(Tools/run sim leased '$(SIM)') && $(MAKE) --no-print-directory test-on-sim SIM="$$sim"
+	@sim=$$(Tools/run sim leased '$(SIM)') && destination=$$(Tools/run sim destination "$$sim") && $(MAKE) --no-print-directory test-on-sim SIM="$$sim" TEST_DESTINATION="$$destination"
 
 ## make testから、走らせる端末を決めたあとに呼ぶ。直接は走らせない
 test-on-sim:

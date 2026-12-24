@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"scia.tools/internal/sim"
 	"scia.tools/internal/tool"
 	"sort"
 	"strings"
@@ -95,13 +96,13 @@ func SystemUICheck(args []string) error {
 	if len(args) < 2 {
 		return fmt.Errorf("使い方: Tools/run system-ui-check <端末の名前> <DerivedDataのパス> <コンパイルキャッシュの引数>...")
 	}
-	sim, derived := args[0], args[1]
-	data, err := tool.Output("xcrun", "simctl", "getenv", sim, "SIMULATOR_RUNTIME_BUILD_VERSION")
+	device, derived := args[0], args[1]
+	data, err := tool.Output("xcrun", "simctl", "getenv", device, "SIMULATOR_RUNTIME_BUILD_VERSION")
 	if err != nil {
 		return err
 	}
 	build := strings.TrimSpace(string(data))
-	data, err = tool.Output("xcrun", "simctl", "getenv", sim, "SIMULATOR_RUNTIME_VERSION")
+	data, err = tool.Output("xcrun", "simctl", "getenv", device, "SIMULATOR_RUNTIME_VERSION")
 	if err != nil {
 		return err
 	}
@@ -122,7 +123,11 @@ func SystemUICheck(args []string) error {
 		return err
 	}
 	fmt.Printf("シミュレーターのiOS %s（%s）と今のコードでは、まだSciaSystemUITestsを通していないので走らせます\n", version, build)
-	command := append([]string{"-project", "Scia.xcodeproj", "-scheme", "SciaSystemUITests", "-destination", "platform=iOS Simulator,name=" + sim, "-derivedDataPath", derived}, args[2:]...)
+	destination, err := sim.Destination(device)
+	if err != nil {
+		return err
+	}
+	command := append([]string{"-project", "Scia.xcodeproj", "-scheme", "SciaSystemUITests", "-destination", destination, "-derivedDataPath", derived}, args[2:]...)
 	command = append(command, "-collect-test-diagnostics", "never", "test")
 	if err := tool.Run("xcodebuild", command...); err != nil {
 		return err

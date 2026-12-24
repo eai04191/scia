@@ -84,7 +84,7 @@ func busyProcs(sim, exclude string) (string, error) {
 	pattern := regex.MustCompile(regexp.QuoteMeta(d.Name) + `(?![0-9])|` + regexp.QuoteMeta(d.UDID))
 	agent := regexp.MustCompile(`/claude-code/.*/MacOS/claude `)
 	app := regexp.MustCompile(`^/Applications/Claude\.app/Contents/MacOS/Claude\b`)
-	bookkeeping := regexp.MustCompile(`(?:Tools/run sim|/sim) (acquire|release|ready|status|busy|leased|__[a-z_]+)( |$)`)
+	bookkeeping := regexp.MustCompile(`(?:Tools/run sim|/sim) (acquire|release|ready|status|busy|leased|destination|__[a-z_]+)( |$)`)
 	var found []string
 	for _, pid := range order {
 		p := procs[pid]

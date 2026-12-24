@@ -75,6 +75,26 @@ func findDevice(name string) (device, error) {
 	}
 	return device{}, fail("端末が見つからない: %s", name)
 }
+
+// Destination は名前で選んだシミュレーターを、xcodebuildの-destinationに渡す形で返す。
+// 名前では渡さない。OSを書かずに名前で渡すと、xcodebuildは使っているXcodeが対応する最新のiOSの端末しか探さず、それより古いiOSの端末は見つからない。
+// 同じ名前の端末が複数あれば、iOSがいちばん新しいものにする。標準の端末（iPhone Airなど）は入れたiOSのランタイムごとに同じ名前で作られるため。
+func Destination(name string) (string, error) {
+	ds, err := devices()
+	if err != nil {
+		return "", err
+	}
+	var newest device
+	for _, d := range ds {
+		if d.Name == name && (d.IsAvailable == nil || *d.IsAvailable) && naturalLess(newest.Runtime, d.Runtime) {
+			newest = d
+		}
+	}
+	if newest.UDID == "" {
+		return "", fail("使えるシミュレーターが見つからない: %s", name)
+	}
+	return "platform=iOS Simulator,id=" + newest.UDID, nil
+}
 func naturalLess(a, b string) bool {
 	ar, br := []rune(a), []rune(b)
 	for len(ar) > 0 && len(br) > 0 {

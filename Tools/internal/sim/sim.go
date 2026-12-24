@@ -63,14 +63,14 @@ func Run(args []string) (err error) {
 	}()
 	r := runner{ctx, time.Now, leaseSeconds}
 	if len(args) == 0 {
-		return fail("使い方: Tools/run sim shot|dump|reset|busy|ready '<端末>' [オプション]、Tools/run sim open '<端末>' <URL>、Tools/run sim ctl '<端末>' <simctlの操作> [引数...]、Tools/run sim axe '<端末>' <操作> [引数...]、Tools/run sim acquire [--wait <秒>] ['<端末>']、Tools/run sim release [--numbered]、Tools/run sim status、Tools/run sim leased ['<端末>']、Tools/run sim drag <x1> <y1> <x2> <y2>")
+		return fail("使い方: Tools/run sim shot|dump|reset|busy|ready|destination '<端末>' [オプション]、Tools/run sim open '<端末>' <URL>、Tools/run sim ctl '<端末>' <simctlの操作> [引数...]、Tools/run sim axe '<端末>' <操作> [引数...]、Tools/run sim acquire [--wait <秒>] ['<端末>']、Tools/run sim release [--numbered]、Tools/run sim status、Tools/run sim leased ['<端末>']、Tools/run sim drag <x1> <y1> <x2> <y2>")
 	}
 	operation := args[0]
 	args = args[1:]
 	switch operation {
 	case "shot":
 		return r.shot(args)
-	case "dump", "reset", "busy", "ready":
+	case "dump", "reset", "busy", "ready", "destination":
 		if len(args) != 1 {
 			return fail("使い方: Tools/run sim %s '<端末>'", operation)
 		}
@@ -99,6 +99,13 @@ func Run(args []string) (err error) {
 				return err
 			}
 			fmt.Println("入れ終えた: " + args[0])
+			return nil
+		case "destination":
+			destination, err := Destination(args[0])
+			if err != nil {
+				return err
+			}
+			fmt.Println(destination)
 			return nil
 		}
 	case "open":

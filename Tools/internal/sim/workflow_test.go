@@ -146,3 +146,24 @@ func TestBackgroundProcessIsAssociatedWithWorktree(t *testing.T) {
 		t.Fatalf("other worktree: %d: %s", code, out)
 	}
 }
+func TestDestinationPicksNewestAvailableDeviceByIdentifier(t *testing.T) {
+	f := newSimFixture(t)
+	f.script("xcrun", `[ "$*" = 'simctl list devices -j' ] || exit 90
+cat <<'JSON'
+{"devices":{
+"com.apple.CoreSimulator.SimRuntime.iOS-27-2":[{"name":"Scia 1","udid":"scia-27-2","isAvailable":true},{"name":"iPhone Air","udid":"air-27-2","isAvailable":true}],
+"com.apple.CoreSimulator.SimRuntime.iOS-27-10":[{"name":"iPhone Air","udid":"air-27-10","isAvailable":true}],
+"com.apple.CoreSimulator.SimRuntime.iOS-28-0":[{"name":"iPhone Air","udid":"air-28-0","isAvailable":false},{"name":"iPhone 17","udid":"17-28-0","isAvailable":false}],
+"com.apple.CoreSimulator.SimRuntime.iOS-26-5":[{"name":"iPhone Air","udid":"air-26-5","isAvailable":true}]}}
+JSON`)
+	for name, id := range map[string]string{"Scia 1": "scia-27-2", "iPhone Air": "air-27-10"} {
+		if out, code := f.run("destination", name); code != 0 || out != "platform=iOS Simulator,id="+id+"\n" {
+			t.Errorf("%s: exit %d: %s", name, code, out)
+		}
+	}
+	for _, name := range []string{"iPhone 17", "iPhone"} {
+		if out, code := f.run("destination", name); code == 0 || !strings.Contains(out, name) {
+			t.Errorf("%s: exit %d: %s", name, code, out)
+		}
+	}
+}

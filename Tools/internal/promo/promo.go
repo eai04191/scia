@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"scia.tools/internal/sim"
 	"scia.tools/internal/tool"
 	"strconv"
 	"strings"
@@ -131,7 +132,10 @@ func markers(text string) (float64, float64, bool) {
 	return start, end, hasStart && hasEnd
 }
 func (r runner) simulator(test, output string) error {
-	destination := "platform=iOS Simulator,name=" + r.device
+	destination, err := sim.Destination(r.device)
+	if err != nil {
+		return err
+	}
 	if err := r.command(true, "xcrun", "simctl", "bootstatus", r.device, "-b"); err != nil {
 		return err
 	}
@@ -284,7 +288,10 @@ func Screenshots(args []string) error {
 		return err
 	}
 	r := runner{ctx, args[0], filepath.Join(work, "test.log")}
-	destination := "platform=iOS Simulator,name=" + r.device
+	destination, err := sim.Destination(r.device)
+	if err != nil {
+		return err
+	}
 	if err := r.command(true, "xcrun", "simctl", "bootstatus", r.device, "-b"); err != nil {
 		return err
 	}

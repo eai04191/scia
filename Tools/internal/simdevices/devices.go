@@ -9,6 +9,8 @@ import (
 type Device struct {
 	Name, UDID, State, DeviceTypeIdentifier, DataPath string
 	IsAvailable                                       *bool
+	// Runtime はcom.apple.CoreSimulator.SimRuntime.iOS-27-2のようなランタイムの識別子。
+	Runtime string `json:"-"`
 }
 
 // 同名の端末が複数のランタイムにある場合も、simctlが返した順に選ぶ。
@@ -27,12 +29,16 @@ func Read(data []byte) ([]Device, error) {
 	}
 	var result []Device
 	for decoder.More() {
-		if _, err := decoder.Token(); err != nil {
+		runtime, err := decoder.Token()
+		if err != nil {
 			return nil, err
 		}
 		var group []Device
 		if err := decoder.Decode(&group); err != nil {
 			return nil, err
+		}
+		for i := range group {
+			group[i].Runtime = runtime.(string)
 		}
 		result = append(result, group...)
 	}
