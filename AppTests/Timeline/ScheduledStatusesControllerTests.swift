@@ -38,11 +38,11 @@ struct ScheduledStatusesControllerTests {
                 return calls
             }
             switch call {
-            case 0: return Self.body(["60"])
+            case 0: return (200, Self.body(["60"]))
             case 1:
                 try await gate.wait()
-                return Self.body(["60"])
-            default: return Self.body(["60", "70"])
+                return (200, Self.body(["60"]))
+            default: return (200, Self.body(["60", "70"]))
             }
         }
         let controller = try makeController(transport: transport)
@@ -64,7 +64,7 @@ struct ScheduledStatusesControllerTests {
         let gate = Gate()
         let transport = ScriptedTransport { _ in
             try await gate.wait()
-            return Self.body([])
+            return (200, Self.body([]))
         }
         let tasks = TaskScope()
         let controller = try makeController(tasks: tasks, transport: transport)
@@ -81,7 +81,7 @@ struct ScheduledStatusesControllerTests {
     /// 区切り線は、タイムラインの投稿と同じく、行と行のあいだにだけ、本文の左端から引く。区切り線を出さない設定では引かない。
     @Test(.scratch, arguments: [false, true])
     func separatorsFollowPostAppearance(wraps: Bool) async throws {
-        let controller = try makeController(transport: ScriptedTransport { _ in Self.body(["60", "70", "80"]) })
+        let controller = try makeController(transport: ScriptedTransport { _ in (200, Self.body(["60", "70", "80"])) })
         let settings = AppSettings.isolated()
         settings.useStandardLayout(wrapsBelowAvatar: wraps)
         controller.viewController.listStyle = PostListStyle(settings: settings, tuning: TuningStore(defaults: nil), network: AppDependencies.network)
@@ -118,17 +118,5 @@ struct ScheduledStatusBodyTests {
 
         // 改行は、投稿の本文の`<br>`と同じく、段落の中の改行（U+2028）で描く。
         #expect(body.string == source.replacingOccurrences(of: "\n", with: "\u{2028}"))
-    }
-}
-
-/// 呼ばれるたびに、渡されたクロージャが返すレスポンスボディをHTTP 200で返す。
-private struct ScriptedTransport: HTTPTransport {
-    let body: @Sendable (URLRequest) async throws -> Data
-
-    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let url = try #require(request.url)
-        let data = try await body(request)
-        let response = try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
-        return (data, response)
     }
 }

@@ -153,27 +153,6 @@ struct OtherAccountsLogoutTests {
     }
 }
 
-private final class MemoryStorage: CredentialStorage {
-    private let items: Mutex<[Credential]>
-
-    init(_ credentials: [Credential]) {
-        items = Mutex(credentials)
-    }
-
-    func loadAll() throws -> [Credential] { items.withLock { $0 } }
-
-    func save(_ credential: Credential) throws {
-        items.withLock { items in
-            items.removeAll { $0.id == credential.id }
-            items.append(credential)
-        }
-    }
-
-    func delete(id: Credential.ID) throws {
-        items.withLock { $0.removeAll { $0.id == id } }
-    }
-}
-
 private struct NoRequestTransport: HTTPTransport {
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         throw URLError(.notConnectedToInternet)

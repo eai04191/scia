@@ -348,22 +348,6 @@ private final class Box<Value> {
     }
 }
 
-/// 応答をクロージャで組み立てるHTTPTransport。
-private struct ScriptedTransport: HTTPTransport {
-    let respond: @Sendable (URLRequest) async -> (Int, Data)
-
-    init(_ respond: @escaping @Sendable (URLRequest) async -> (Int, Data)) {
-        self.respond = respond
-    }
-
-    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let (statusCode, body) = await respond(request)
-        let url = try #require(request.url)
-        let response = try #require(HTTPURLResponse(url: url, statusCode: statusCode, httpVersion: nil, headerFields: nil))
-        return (body, response)
-    }
-}
-
 /// テストの途中で切り替える、応答の出し分け。
 private final class Switch: Sendable {
     private let state: Mutex<Bool>
