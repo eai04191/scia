@@ -42,7 +42,7 @@ struct TimelineNoticeTests {
     }
 
     /// 指が触れている間（VoiceOverフォーカスが乗っている間も含む）は、画面遷移しても移動させず、離したら移動させる。
-    @Test func heldChipStaysUntilReleased() throws {
+    @Test func heldChipStaysUntilReleased() async throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
         harness.viewController.showNotice(failure)
@@ -50,7 +50,7 @@ struct TimelineNoticeTests {
         let chip = try #require(harness.overlay.column.stack.chips.first)
 
         chip.accessibilityElementDidBecomeFocused()
-        try pushLowerScreen(on: harness, below: before)
+        try await pushLowerScreen(on: harness, below: before)
         #expect(try chipMinY(in: harness) == before)
 
         chip.accessibilityElementDidLoseFocus()
@@ -89,7 +89,7 @@ struct TimelineNoticeTests {
         let start = try chipMinY(in: harness)
         let chip = try #require(column.stack.chips.first)
 
-        try pushLowerScreen(on: harness, below: start)
+        try await pushLowerScreen(on: harness, below: start)
         let end = try chipMinY(in: harness)
         try await clock.advance(by: 0.2)
         let shown = try #require(column.layer.presentation()?.position.y)
@@ -329,55 +329,69 @@ struct TimelineNoticeTests {
     }
 
     /// 画面遷移したら、チップは前の画面と一緒に流れず、次の画面の位置へ動く。戻れば元の位置に戻る。
-    @Test func chipMovesToPushedScreenAndBack() throws {
+    @Test func chipMovesToPushedScreenAndBack() async throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
         harness.viewController.showNotice(failure)
         let onTimeline = try chipMinY(in: harness)
 
-        let pushed = try pushLowerScreen(on: harness, below: onTimeline)
+        let pushed = try await pushLowerScreen(on: harness, below: onTimeline)
         #expect(try abs(chipMinY(in: harness) - pushed.top) < 1)
         #expect(harness.overlay.column.stack.chips.count == 1)
 
-        pushed.navigationController?.popViewController(animated: false)
-        harness.window.layoutIfNeeded()
+        try await changeScreen(on: harness) { $0.popViewController(animated: false) }
         #expect(try chipMinY(in: harness) == onTimeline)
     }
 
     /// 配置位置を指定しない画面では、上部のセーフエリアのすぐ下に配置する。
-    @Test func chipSitsBelowSafeAreaOnPlainScreen() throws {
+    @Test func chipSitsBelowSafeAreaOnPlainScreen() async throws {
         let harness = try TimelineHarness()
         defer { harness.tearDown() }
-        let navigation = try #require(harness.viewController.navigationController)
-        let delegate = NoticeNavigationDelegate()
-        navigation.delegate = delegate
         harness.viewController.showNotice(failure)
 
         let pushed = UIViewController()
-        navigation.pushViewController(pushed, animated: false)
-        harness.window.layoutIfNeeded()
+        try await changeScreen(on: harness) { $0.pushViewController(pushed, animated: false) }
         #expect(try abs(chipMinY(in: harness) - (pushed.view.safeAreaInsets.top + 8)) < 1)
     }
 
     /// タイムラインより100pt下にチップを配置する画面を、アニメーションなしでプッシュする。チップを移動させるトリガーとして使う。
     @discardableResult
-    private func pushLowerScreen(on harness: TimelineHarness, below top: CGFloat) throws -> LowerNoticeScreen {
-        let navigation = try #require(harness.viewController.navigationController)
-        let delegate = NoticeNavigationDelegate()
-        navigation.delegate = delegate
+    private func pushLowerScreen(on harness: TimelineHarness, below top: CGFloat) async throws -> LowerNoticeScreen {
         let screen = LowerNoticeScreen(top: top + 100)
-        screen.navigationDelegate = delegate
-        navigation.pushViewController(screen, animated: false)
-        harness.window.layoutIfNeeded()
+        try await changeScreen(on: harness) { $0.pushViewController(screen, animated: false) }
         return screen
+    }
+
+    /// 画面をアニメーションなしで切り替え、チップを移動させる`didShow`が届くまで待つ。
+    /// ウィンドウを表示した直後に切り替えると、iOS 27.3ではレイアウトの間ではなく次のrun loopで届く。
+    private func changeScreen(on harness: TimelineHarness, _ change: (UINavigationController) -> Void) async throws {
+        let navigation = try #require(harness.viewController.navigationController)
+        let delegate = ShownScreenDelegate()
+        navigation.delegate = delegate
+        change(navigation)
+        harness.window.layoutIfNeeded()
+        try await waitUntil { delegate.shown === navigation.topViewController }
+    }
+}
+
+/// アプリのデリゲートへそのまま渡し、表示された画面を記録する。
+private final class ShownScreenDelegate: NSObject, UINavigationControllerDelegate {
+    private let base = NoticeNavigationDelegate()
+    private(set) var shown: UIViewController?
+
+    func navigationController(_ navigationController: UINavigationController, willShow viewController: UIViewController, animated: Bool) {
+        base.navigationController(navigationController, willShow: viewController, animated: animated)
+    }
+
+    func navigationController(_ navigationController: UINavigationController, didShow viewController: UIViewController, animated: Bool) {
+        base.navigationController(navigationController, didShow: viewController, animated: animated)
+        shown = viewController
     }
 }
 
 /// チップの列を、決まった位置（ウィンドウ座標）に配置する画面。
 private final class LowerNoticeScreen: UIViewController, NoticeScreen {
     let top: CGFloat
-    /// ナビゲーションのdelegateは弱参照されるため、画面の生存期間中ここで保持する。
-    var navigationDelegate: NoticeNavigationDelegate?
 
     init(top: CGFloat) {
         self.top = top
