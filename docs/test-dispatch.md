@@ -98,7 +98,7 @@ SCIA_REMOTE_SIMS=('Scia Remote 1' 'Scia Remote 2')
   ```
 
 - `runner`で、`security create-keychain -p '' login.keychain`、`security default-keychain -s login.keychain`、`security list-keychains -d user -s login.keychain`、`security set-keychain-settings login.keychain`を走らせる。GUIセッションがないとログインキーチェーンができず、SciaCoreのKeychainのテストが落ちる
-- `runner`で、`xcrun simctl create 'Scia Remote <番号>' com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-2`で、`SCIA_REMOTE_SIMS`の端末を作る
+- `runner`で、`xcrun simctl create 'Scia Remote <番号>' com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro`で、`SCIA_REMOTE_SIMS`の端末を作る。ランタイムを省くと、入っているうちで一番新しいiOSになる
 - `runner`で、作った端末ごとに`simslim on <UDID> --except photos`を走らせる。ローカルの`Scia 1`〜`4`と同じく、メモリを減らすため
 
 ## 落ちたテストの記録
