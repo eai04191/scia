@@ -11,6 +11,7 @@ final class OtherAccounts {
     private let tasks: TaskScope
     private let shared: SignedInAccounts
     private let registry: @MainActor () -> AccountRegistry?
+    private let defaults: UserDefaults
     /// このウィンドウで開いているアカウントの設定。別アカウント用のUIもウィンドウ側の外観設定で描画する。
     private let settings: AppSettings
     /// 絵文字パレットのカスタム絵文字メニューが使用するセッション単位のコンテキスト。
@@ -25,12 +26,14 @@ final class OtherAccounts {
     ///   - tasks: 再取得処理を実行するセッションのタスクスコープ。
     ///   - shared: ウィンドウ間で共有するアカウントごとの状態ストア。
     ///   - registry: ログイン済みアカウントのレジストリ。
-    init(current: Credential, tasks: TaskScope, settings: AppSettings, shared: SignedInAccounts = AppDependencies.signedInAccounts, registry: @escaping @MainActor () -> AccountRegistry? = { try? AppDependencies.accounts.get() }) {
+    ///   - defaults: 最近使った絵文字の保存先。
+    init(current: Credential, tasks: TaskScope, settings: AppSettings, shared: SignedInAccounts = AppDependencies.signedInAccounts, registry: @escaping @MainActor () -> AccountRegistry? = { try? AppDependencies.accounts.get() }, defaults: UserDefaults = .standard) {
         self.settings = settings
         self.registry = registry
         self.current = current
         self.tasks = tasks
         self.shared = shared
+        self.defaults = defaults
     }
 
     private func signedIn(_ account: OtherAccount) -> SignedInAccount {
@@ -129,7 +132,7 @@ final class OtherAccounts {
         let sources = CompletionModel.Sources(client: client).readingPersonalEmojiSet(with: client) { try await account.loadedCapabilities { try await client.serverCapabilities() } }
         let picker = EmojiReactionPicker(completion: TextInputCompletion(
             completion: CompletionModel(sources: sources, settings: TuningCatalog.completionSettings(in: AppDependencies.tuning)),
-            recentEmojis: RecentEmojis(defaults: .standard, instance: credential.instance),
+            recentEmojis: RecentEmojis(defaults: defaults, instance: credential.instance),
             settings: settings
         ))
         picker.paletteMenu = paletteMenu

@@ -75,6 +75,10 @@ final class SessionController {
     let client: MastodonClient
     /// 投稿のメニューの「別のアカウントで」に並べる、ログインしているほかのアカウント。
     private let otherAccounts: OtherAccounts
+    /// ログイン済みのアカウント。読めないときはnil。
+    private let registry: @MainActor () -> AccountRegistry?
+    /// 最近使った絵文字や検索した語のような、設定（`AppSettings`）のほかに端末へ残す値の保存先。
+    private let defaults: UserDefaults
     /// 時間をおく処理の時計。テストでは手で進める時計に差し替える。
     var clock: any Clock<Duration> = AppDependencies.clock
     /// 編集できるかやミュートの期限を決める今の日付。テストでは決まった日付に差し替える。
@@ -118,7 +122,7 @@ final class SessionController {
     }()
     /// 「投稿のデフォルト」の言語のシートに渡すもの。最近選んだ言語は候補に並べるために読むだけで、既定に選んだ言語は記録させない。
     private var postingDefaultLanguages: PostingLanguageSource {
-        PostingLanguageSource(recent: RecentPostingLanguages(defaults: .standard, account: credential.handle), load: postingLanguages.languages)
+        PostingLanguageSource(recent: RecentPostingLanguages(defaults: defaults, account: credential.handle), load: postingLanguages.languages)
     }
     private lazy var deletion: StatusDeletion = {
         let deletion = StatusDeletion(session: session, composer: composer.model, tasks: tasks) { [weak composer] in
@@ -194,7 +198,7 @@ final class SessionController {
     private lazy var emojiReactionPicker = {
         let picker = EmojiReactionPicker(completion: TextInputCompletion(
             completion: CompletionModel(sources: completionSources, settings: TuningCatalog.completionSettings(in: AppDependencies.tuning)),
-            recentEmojis: RecentEmojis(defaults: .standard, instance: credential.instance),
+            recentEmojis: RecentEmojis(defaults: defaults, instance: credential.instance),
             settings: settings
         ))
         picker.paletteMenu = paletteMenuContext
@@ -327,9 +331,31 @@ final class SessionController {
     ///     このセッションのアカウントのほか、「別のアカウントで」の操作で無効と分かったほかのアカウントも渡す。
     ///   - draft: ウィンドウが持っている下書き。ウィンドウで初めて作る画面一式ならnilで、`draftTasks`の子で作る。渡したら、作ったあとに`rebindDraft()`で付け替える。
     ///   - draftTasks: 下書きの送信とアップロードのタスクの所有者。ウィンドウを閉じるまで閉じない。
-    init(credential: Credential, accountMenu: @escaping @MainActor () -> UIMenu, logOut: (@MainActor () -> Void)?, accountManagement: AccountManagement, draft: ComposeModel<UIImage>?, draftTasks: TaskScope, onReauthenticate: @escaping (SessionController, Credential) async -> Void) {
+    ///   - transport: REST APIの通信。
+    ///   - connector: ストリーミングの接続。
+    ///   - http: APIの外の通信。
+    ///   - defaults: 設定（`AppSettings`）のほかに端末へ残す値の保存先。
+    ///   - signedInAccounts: ログインしているアカウントごとの、ウィンドウをまたいで共有するコンポーネント。
+    ///   - registry: ログイン済みのアカウント。読めないときはnil。
+    init(
+        credential: Credential,
+        accountMenu: @escaping @MainActor () -> UIMenu,
+        logOut: (@MainActor () -> Void)?,
+        accountManagement: AccountManagement,
+        draft: ComposeModel<UIImage>?,
+        draftTasks: TaskScope,
+        transport: any HTTPTransport = URLSessionTransport(),
+        connector: any WebSocketConnector = URLSessionWebSocketConnector(),
+        http: HTTPClient = AppDependencies.http,
+        defaults: UserDefaults = .standard,
+        signedInAccounts: SignedInAccounts = AppDependencies.signedInAccounts,
+        registry: @escaping @MainActor () -> AccountRegistry? = { try? AppDependencies.accounts.get() },
+        onReauthenticate: @escaping (SessionController, Credential) async -> Void
+    ) {
         self.credential = credential
-        operationStatus = OperationStatus(store: OperationFailureStore(defaults: .standard, account: credential.handle), now: AppDependencies.now)
+        self.defaults = defaults
+        self.registry = registry
+        operationStatus = OperationStatus(store: OperationFailureStore(defaults: defaults, account: credential.handle), now: AppDependencies.now)
         let settings = AppDependencies.settings.forAccount(credential.handle)
         self.settings = settings
         self.onReauthenticate = onReauthenticate
@@ -338,14 +364,14 @@ final class SessionController {
         self.accountManagement = accountManagement
         let tuning = AppDependencies.tuning
         #if DEBUG
-        let transport = BurstMonitoringTransport(base: FaultInjectingTransport(base: ScenarioMode.server?.transport ?? URLSessionTransport()), monitor: RequestBurstLog.monitor)
+        let transport = BurstMonitoringTransport(base: FaultInjectingTransport(base: ScenarioMode.server?.transport ?? transport), monitor: RequestBurstLog.monitor)
         let session = AccountSession(
             credential: credential,
             transport: transport,
-            connector: FaultInjectingWebSocketConnector(base: ScenarioMode.server?.connector ?? URLSessionWebSocketConnector()),
-            http: AppDependencies.http,
+            connector: FaultInjectingWebSocketConnector(base: ScenarioMode.server?.connector ?? connector),
+            http: http,
             settings: settings,
-            defaults: .standard,
+            defaults: defaults,
             // デバッグビルドでのみレスポンスボディも記録する。
             requestLog: RequestLog(includesBody: true),
             tuning: tuning,
@@ -353,14 +379,14 @@ final class SessionController {
             pollOperations: Self.pollOperations(client:)
         )
         #else
-        let transport = BurstMonitoringTransport(base: URLSessionTransport(), monitor: RequestBurstLog.monitor)
+        let transport = BurstMonitoringTransport(base: transport, monitor: RequestBurstLog.monitor)
         let session = AccountSession(
             credential: credential,
             transport: transport,
-            connector: URLSessionWebSocketConnector(),
-            http: AppDependencies.http,
+            connector: connector,
+            http: http,
             settings: settings,
-            defaults: .standard,
+            defaults: defaults,
             tuning: tuning,
             translation: Self.translationSetup(settings: settings),
             pollOperations: Self.pollOperations(client:)
@@ -370,7 +396,7 @@ final class SessionController {
         let tasks = session.tasks
         self.tasks = tasks
         let client = session.client
-        otherAccounts = OtherAccounts(current: credential, tasks: tasks, settings: settings)
+        otherAccounts = OtherAccounts(current: credential, tasks: tasks, settings: settings, shared: signedInAccounts, registry: registry, defaults: defaults)
         let streamingHub = session.streamingHub
         let home = FeedTimelineController(feed: .home, session: session)
         let local = FeedTimelineController(feed: .local, session: session)
@@ -555,13 +581,16 @@ final class SessionController {
         }
         let customEmojis = AppDependencies.customEmojis.cache(for: credential.instance)
         self.customEmojis = customEmojis
+        #if DEBUG
+        let debugCustomEmojiHost: @MainActor () -> String? = { defaults.string(forKey: "debug.customEmojiHost") }
+        #endif
         var completionSources = CompletionModel.Sources(
             searchAccounts: { query, limit in try await client.searchAccountsForCompletion(query, limit: limit) },
             searchHashtags: { query, limit in try await client.searchHashtagsForCompletion(query, limit: limit) },
             customEmojis: {
                 #if DEBUG
                 // 検証用。ほかのサーバーの絵文字のリストを、ログインせずに絵文字ピッカーへ出す。
-                if let host = UserDefaults.standard.string(forKey: "debug.customEmojiHost"), let url = URL(string: "https://\(host)/api/v1/custom_emojis") {
+                if let host = await debugCustomEmojiHost(), let url = URL(string: "https://\(host)/api/v1/custom_emojis") {
                     let decoder = JSONDecoder()
                     decoder.keyDecodingStrategy = .convertFromSnakeCase
                     return ServerEmoji.lastOfEachShortcode(try decoder.decode([ServerEmoji].self, from: try await AppDependencies.remoteFetch.data(from: url)))
@@ -587,7 +616,7 @@ final class SessionController {
             return emojis
         }
         self.completionSources = completionSources
-        let completion = CompletionModel(sources: completionSources, settings: TuningCatalog.completionSettings(in: AppDependencies.tuning), recentMentions: RecentMentions(defaults: .standard, account: credential.handle))
+        let completion = CompletionModel(sources: completionSources, settings: TuningCatalog.completionSettings(in: AppDependencies.tuning), recentMentions: RecentMentions(defaults: defaults, account: credential.handle))
         let postingLanguages = PostingLanguageCache { try await client.postingLanguages() }
         self.postingLanguages = postingLanguages
         // 送った結果は、送り始めたときの画面一式に知らせる。下書きはウィンドウが持つので、送っている間にアカウントを替えると、替えた先の画面一式の一覧に入れないため。
@@ -609,8 +638,8 @@ final class SessionController {
         composer = InlineComposeController(
             model: draft ?? ComposeModel<UIImage>(tasks: draftTasks.child(), home: homeComposeAccount, backgroundTime: BackgroundTime.request),
             completion: completion,
-            recentEmojis: RecentEmojis(defaults: .standard, instance: credential.instance),
-            languages: PostingLanguageSource(recent: RecentPostingLanguages(defaults: .standard, account: credential.handle), load: postingLanguages.languages),
+            recentEmojis: RecentEmojis(defaults: defaults, instance: credential.instance),
+            languages: PostingLanguageSource(recent: RecentPostingLanguages(defaults: defaults, account: credential.handle), load: postingLanguages.languages),
             settings: settings
         )
         rootViewController = tabBarController
@@ -1867,7 +1896,7 @@ final class SessionController {
     private func makeAnnouncements(isEmbedded: Bool, close: @escaping @MainActor (@escaping () -> Void) -> Void) -> AnnouncementsViewController {
         let completion = TextInputCompletion(
             completion: CompletionModel(sources: completionSources, settings: TuningCatalog.completionSettings(in: AppDependencies.tuning)),
-            recentEmojis: RecentEmojis(defaults: .standard, instance: credential.instance),
+            recentEmojis: RecentEmojis(defaults: defaults, instance: credential.instance),
             settings: settings
         )
         completion.paletteMenu = paletteMenuContext
@@ -1961,7 +1990,7 @@ final class SessionController {
         search.onResultRowSelect = { [weak self] row, model, source in self?.selectSearchResultRow(row, of: model, from: source) }
         search.suggestions = SearchSuggestions(
             client: client,
-            recents: RecentSearches(defaults: .standard, account: credential.handle),
+            recents: RecentSearches(defaults: defaults, account: credential.handle),
             settings: TuningCatalog.completionSettings(in: AppDependencies.tuning),
             tasks: tasks.child()
         )
@@ -2105,8 +2134,8 @@ final class SessionController {
             editor.charactersReservedPerURL = configuration.charactersReservedPerURL
         }
         let completion = TextInputCompletion(
-            completion: CompletionModel(sources: completionSources, settings: TuningCatalog.completionSettings(in: AppDependencies.tuning), recentMentions: RecentMentions(defaults: .standard, account: credential.handle)),
-            recentEmojis: RecentEmojis(defaults: .standard, instance: credential.instance),
+            completion: CompletionModel(sources: completionSources, settings: TuningCatalog.completionSettings(in: AppDependencies.tuning), recentMentions: RecentMentions(defaults: defaults, account: credential.handle)),
+            recentEmojis: RecentEmojis(defaults: defaults, instance: credential.instance),
             settings: settings
         )
         // 紹介しているユーザーの追加の行は、サーバーがフォローしていない相手を断るので、フォローしている人だけから探す。
@@ -2532,7 +2561,7 @@ final class SessionController {
                 }
             }
         }
-        composer.completion.switchSources(source.makeCompletionSources(), recentMentions: RecentMentions(defaults: .standard, account: source.credential.handle))
+        composer.completion.switchSources(source.makeCompletionSources(), recentMentions: RecentMentions(defaults: defaults, account: source.credential.handle))
         // 開いている絵文字のパレットや補完が、替えた先のサーバーの絵文字とタグを再読み込みするよう、書き始めたときと同じく読み始める。
         composer.completion.prefetch()
         if source.id == credential.id {
@@ -3468,7 +3497,7 @@ final class SessionController {
 
     /// 「アカウントを管理」の画面に渡すもの。設定を出すたびに作り、画面を出すたびに再読み込みする。
     private var signedInAccountsContext: SignedInAccountsContext? {
-        guard let registry = try? AppDependencies.accounts.get() else { return nil }
+        guard let registry = registry() else { return nil }
         let model = SignedInAccountsModel(
             registry: registry,
             currentID: accountManagement.currentID(),
@@ -4417,7 +4446,7 @@ final class SessionController {
     /// ログインしているアカウントが変わったら、ほかのアカウントの一覧を合わせ、書いているほかのアカウントからログアウトしていれば下書きをこのアカウントに戻す。
     /// このアカウントからのログアウトは、ウィンドウが画面一式を作り直すので、ここでは扱わない。
     private func observeAccounts() {
-        guard let registry = try? AppDependencies.accounts.get() else { return }
+        guard let registry = registry() else { return }
         tasks.run(.display) { [weak self] in
             for await ids in Observations({ Set(registry.accounts.map(\.id)) }) {
                 guard let self else { return }
@@ -4530,7 +4559,7 @@ final class SessionController {
             reauthenticate()
             return
         }
-        guard let other = (try? AppDependencies.accounts.get())?.accounts.first(where: { $0.id == account.id }) else {
+        guard let other = registry()?.accounts.first(where: { $0.id == account.id }) else {
             logger.info("reauthentication skipped: account removed")
             return
         }
@@ -4861,7 +4890,7 @@ final class SessionController {
             // ログインしていないアカウントに割り当てると、使われない割り当てが残るので開かない。
             // ハンドルは先頭の@があってもなくても読む。
             func normalized(_ handle: String) -> String { handle.trimmingPrefix("@").lowercased() }
-            guard let handle = (try? AppDependencies.accounts.get())?.accounts.map(\.handle).first(where: { normalized($0) == normalized(acct) }) else {
+            guard let handle = registry()?.accounts.map(\.handle).first(where: { normalized($0) == normalized(acct) }) else {
                 logger.error("open account preset: not signed in")
                 return
             }
