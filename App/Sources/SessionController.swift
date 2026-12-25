@@ -2679,7 +2679,7 @@ final class SessionController {
     }
 
     /// 編集履歴を、操作したタイムラインの上に重ねて開く。履歴は開いた画面が読む。
-    /// - Parameter filterTitles: 添付ファイルをぼかすフィルターのうち、操作したタイムラインで一致したものの名前。
+    /// - Parameter filterTitles: 添付ファイルをぼかすフィルターのうち、操作したタイムラインで一致したものの名前。URLから開くときは`EditHistoryPresentation.filterTitles(for:myAccountID:now:)`。
     private func openEditHistory(of status: Status, filterTitles: [String], from source: UIViewController?) {
         let client = client
         // トークンが無効なら、理由はチップの列の一番上の再ログインのバナーへ案内する。ログインし直したあとは、再試行で読める。
@@ -4156,7 +4156,8 @@ final class SessionController {
         case .editHistory(let statusID):
             let client = client
             push("edit history", { try await client.status(statusID) }) { [weak self] status, source in
-                self?.openEditHistory(of: status, filterTitles: [], from: source)
+                guard let self else { return }
+                openEditHistory(of: status, filterTitles: EditHistoryPresentation.filterTitles(for: status, myAccountID: credential.accountID), from: source)
             }
         case .apiResponse(let statusID):
             openAPIResponse(statusID: statusID, from: tabs.selectedNavigation?.topViewController)

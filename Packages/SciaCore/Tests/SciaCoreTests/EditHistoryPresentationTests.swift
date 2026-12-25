@@ -67,6 +67,25 @@ struct EditHistoryPresentationTests {
         #expect(entries(sensitive, latestCover: .hidden)[0].mediaCover == .hidden)
     }
 
+    /// URLで開いた編集履歴は、スレッドの場所で使う、期限の切れていない「ぼかす」フィルターでぼかす。自分の投稿には使わない。
+    @Test func historyOpenedByURLUsesThreadFilters() throws {
+        let now = Date(timeIntervalSince1970: 1000)
+        func filter(_ title: String, _ context: FilterResult.Context, _ action: FilterResult.Action, expiresIn seconds: TimeInterval? = nil) -> FilterResult {
+            FilterResult(filter: FilterResult.Filter(id: title, title: title, context: [context], filterAction: action, expiresAt: seconds.map { now.addingTimeInterval($0) }))
+        }
+        let bob = Account(id: "2", username: "bob", acct: "bob", displayName: "", avatar: nil)
+        let status = Status(
+            id: "100", createdAt: Date(timeIntervalSince1970: 0), account: bob, content: "", spoilerText: "", url: nil, mediaAttachments: [first],
+            filtered: [
+                filter("スレッド", .thread, .blur), filter("ホーム", .home, .blur), filter("警告", .thread, .warn),
+                filter("期限の前", .thread, .blur, expiresIn: 60), filter("期限切れ", .thread, .blur, expiresIn: -60),
+            ]
+        )
+
+        #expect(EditHistoryPresentation.filterTitles(for: status, myAccountID: "1", now: now) == ["スレッド", "期限の前"])
+        #expect(EditHistoryPresentation.filterTitles(for: status, myAccountID: bob.id, now: now) == [])
+    }
+
     /// 削除した添付ファイルは、削除前のバージョンの閲覧注意設定でぼかす。
     @Test func removedMediaIsCoveredByThePreviousRevision() throws {
         let result = entries(try history([

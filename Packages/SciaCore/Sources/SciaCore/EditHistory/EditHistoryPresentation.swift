@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 /// 編集履歴のリビジョンごとに、何を見せるかを決める。リビジョンの組み合わせ、添付ファイルをぼかす理由、見出し、変更の注記、メディアと投票の文言を、描画方法に依存しない値で返す。
 /// 文字の書体や色、サムネイルの並べ方は、描く側が決める。
@@ -40,6 +40,12 @@ public enum EditHistoryPresentation {
         public let change: DiffChange
         /// 読み上げ用テキスト。追加・削除された選択肢にはその旨を先頭に付ける。
         public let accessibilityText: String
+    }
+
+    /// URLのように、タイムラインを通らずに開く編集履歴で、`entries(for:latestCover:isHidden:filterTitles:revealedEditNumbers:display:)`に渡すフィルターの名前。場所がないので、スレッドと同じ場所のフィルターで決める。
+    /// タイムラインのメニューから開くときは、これではなく、そのタイムラインの判定（`FilterWarnings.verdict(for:now:)`の`mediaTitles`）を渡す。
+    public static func filterTitles(for status: Status, myAccountID: String, now: Date = SystemTime.now()) -> [String] {
+        StatusFiltering(context: .thread, myAccountID: myAccountID).verdict(for: status, now: now).mediaTitles
     }
 
     /// 現在の投稿のリビジョンから順に並べる。
