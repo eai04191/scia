@@ -43,6 +43,12 @@ struct TimelineLoadTriggerTests {
         #expect(reported.map(\.direction) == [.fromOlder, .fromNewer])
     }
 
+    /// 選択したギャップは、画面を動かしている途中かによらず、表示領域の中央より上なら古い側から、下なら新しい側から読む。
+    @Test func selectedGapDirectionFollowsPositionOnScreen() {
+        #expect(TimelineLoadTrigger.gapDirection(for: row(y: 200), in: visibleRect) == .fromOlder)
+        #expect(TimelineLoadTrigger.gapDirection(for: row(y: 500), in: visibleRect) == .fromNewer)
+    }
+
     /// 動かしている間は、画面上の位置によらず向きで決める。上へ戻るなら古い側から、下へ読み進めるなら新しい側から。
     @Test func scrollingDirectionOverridesPosition() {
         let gaps = [(id: "upper", frame: row(y: 200)), (id: "lower", frame: row(y: 500))]

@@ -49,7 +49,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 
 - 画面は`TimelineDisplay`に従う。モデルからの命令（位置を保つ行、上端に置く行、消える行を動かすか）を守るのがUIの役目
 - どの行を既読として報告し、どんな間は報告しないかは`ReadVisibility`
-- 末尾の何行手前で続きを読み、どのギャップをどちらの端から読むかは`TimelineLoadTrigger`。結果を`approachEnd()`と`approachGap(_:from:)`に渡す
+- 末尾の何行手前で続きを読み、どのギャップをどちらの端から読むかは`TimelineLoadTrigger`。末尾に近いかは、行が新しく画面に出たときだけ判定して`approachEnd()`を呼ぶ。続きを読み終えた直後に呼び直すと、行を増やさない応答が続くサーバーへリクエストを送り続ける。近づいたギャップは`approachGap(_:from:)`に渡す。ギャップ行を選択したら、`gapDirection(for:in:)`で決めた向きを`selectGap(_:from:)`に渡す
 - 本文を先に組み立てる行は`TimelineTextPrefetch.indices`。表示範囲と前回の表示範囲を渡すと、準備件数を増やさずに高速スクロールの移動先を優先する
 - 引用元のカードは`session.statuses.quoteSources`を当てて出し、`onQuoteSourcesChange`で再描画する
 - サムネイルにどの画像を読むかは`MediaThumbnailSelection`に、`NetworkConditionsMonitor.thumbnailPolicy(settings:tuning:)`の条件を渡して決める

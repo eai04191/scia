@@ -7,7 +7,8 @@ public enum TimelineLoadTrigger {
     /// 末尾から何行手前に入ったら、古い投稿を読み始めるか。
     public static let endThreshold = 10
 
-    /// 行の表示時に呼び出し、末尾に近ければtrueを返す。trueの場合は`approachEnd()`を呼ぶ（読み込み中に呼んでも一覧側で重複読み込みは防がれる）。
+    /// 行が新しく画面に出たときに呼び出し、末尾に近ければtrueを返す。trueの場合は`approachEnd()`を呼ぶ（読み込み中に呼んでも一覧側で重複読み込みは防がれる）。
+    /// 続きを読み終えた直後には呼び直さない。行を増やさない応答が続くと、リクエストを送り続けてしまうため。
     /// - Parameters:
     ///   - index: 表示した行の一覧内インデックス。ギャップや読み込み中行も1行として数える。
     ///   - count: 一覧の総行数。
@@ -47,9 +48,18 @@ public enum TimelineLoadTrigger {
             let direction: TimelineStore.GapDirection = switch scrollDirection {
             case .towardNewer: .fromOlder
             case .towardOlder: .fromNewer
-            case nil: gap.frame.midY < visibleRect.midY ? .fromOlder : .fromNewer
+            case nil: gapDirection(for: gap.frame, in: visibleRect)
             }
             return (gap.id, direction)
         }
+    }
+
+    /// ギャップ行の表示位置から決めた、読み込み方向。ユーザーがギャップ行を選択したときに`selectGap(_:from:)`へ渡す。
+    /// 表示領域の中央より上にあれば古い側から、下にあれば新しい側から読み込み、中央にある投稿の側をアンカーにする。
+    /// - Parameters:
+    ///   - frame: ギャップ行のフレーム。
+    ///   - visibleRect: `approachingGaps(_:in:scrollDirection:tuning:)`に渡すものと同じ矩形。
+    public static func gapDirection(for frame: CGRect, in visibleRect: CGRect) -> TimelineStore.GapDirection {
+        frame.midY < visibleRect.midY ? .fromOlder : .fromNewer
     }
 }

@@ -3517,7 +3517,7 @@ extension TimelineViewController: UICollectionViewDelegate {
         collectionView.deselectItem(at: indexPath, animated: true)
         guard !loadingGapIDs.contains(gapID), let frame = collectionView.layoutAttributesForItem(at: indexPath)?.frame else { return }
         let visibleRect = collectionView.bounds.inset(by: collectionView.adjustedContentInset)
-        onGapSelect?(gapID, frame.midY < visibleRect.midY ? .fromOlder : .fromNewer)
+        onGapSelect?(gapID, TimelineLoadTrigger.gapDirection(for: frame, in: visibleRect))
     }
 
     /// 投稿のスレッドを開けるか。スレッドの中心の投稿は、開いているスレッドそのものなので開かない。
