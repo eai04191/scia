@@ -236,10 +236,15 @@ public final class OtherAccount {
     }
 
     /// 前に見つけた`status`を探し直し、見つかった投稿でメニューに出る人の関係も再読み込みする。「別のアカウントで」を出したメニューを開くときに呼び、次に開いたときから使う。
+    /// メニューを出したウィンドウを閉じても、探し終えるまで続ける。見つけた投稿は、ほかのウィンドウのメニューでも使うため。
     /// - Parameters:
     ///   - people: 投稿のほかにメニューに出る人（ブーストした人、通知した人）。まだ見つけていない人を探す。
     ///   - relationIDs: 見つかった投稿で、関係の項目を出す人のID。組んだメニューの`otherAccountRelationIDs`を渡す。
-    public func refresh(_ status: Status, people: [Account], relationIDs: @MainActor (_ found: Status, OtherAccount) -> [String]) async {
+    func startRefreshing(_ status: Status, people: [Account], relationIDs: @escaping @MainActor (_ found: Status, OtherAccount) -> [String]) {
+        tasks.run(.action) { [weak self] in await self?.refresh(status, people: people, relationIDs: relationIDs) }
+    }
+
+    func refresh(_ status: Status, people: [Account], relationIDs: @MainActor (_ found: Status, OtherAccount) -> [String]) async {
         async let lookedUp = lookup(status)
         await resolve(people)
         guard case .found(let found) = await lookedUp else { return }

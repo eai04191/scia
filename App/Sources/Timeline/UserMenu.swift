@@ -33,23 +33,20 @@ struct UserMenu {
         return tree
     }
 
-    /// 単独で出すメニュー（アバターや人のリストの行、本文や自己紹介のメンション）。開くたびに、その人の関係を再読み込みする。出す項目がなければnil。
+    /// 単独で出すメニュー（アバターや人のリストの行、本文や自己紹介のメンション）。メニューを開くたびに呼ぶ。出す項目がなければnil。
     /// - Parameters:
     ///   - avatar: 「プロフィール」に付けるその人のアバター。
     ///   - avatarImage: アバターの画像。nilを返したらアイコンを付ける。
     func built(groups: MenuLayout<UserMenuItem>.Groups, openProfile: @escaping @MainActor () -> Void, avatar: MenuAvatar?, avatarImage: @escaping @MainActor (MenuAvatar) -> UIImage?) -> BuiltMenu<UserMenuCommand>? {
-        let root = tree.menu(groups: groups, avatar: avatar)
-        reloadRelation(groups: groups)
-        return root.map { BuiltMenu(root: $0, renderer: renderer(openProfile: openProfile, avatarImage: avatarImage)) }
+        tree.open(groups: groups, avatar: avatar).map { BuiltMenu(root: $0, renderer: renderer(openProfile: openProfile, avatarImage: avatarImage)) }
     }
 
-    /// プロフィール画面のナビゲーションバーの「…」に出すメニュー。開くたびに、その人の関係を再読み込みする。出す項目がなければnil。
+    /// プロフィール画面のナビゲーションバーの「…」に出すメニュー。メニューを開くたびに呼ぶ。出す項目がなければnil。
     /// - Parameters:
     ///   - avatarImage: 「別のアカウントで」のアカウントの行のアバターの画像。nilを返したらアイコンを付ける。
     ///   - didRenderDeferred: 開いてから読む中身を描き終えたあとに呼ぶ。描きながら集めた、まだ読んでいないアバターを読み始める。
     func profileScreenMenu(groups: MenuLayout<UserMenuItem>.Groups, avatarImage: @escaping @MainActor (MenuAvatar) -> UIImage?, didRenderDeferred: @escaping @MainActor () -> Void) -> UIMenu? {
-        let root = tree.profileScreenMenu(groups: groups)
-        reloadRelation(groups: groups)
+        let root = tree.openOnProfileScreen(groups: groups)
         var renderer = renderer(openProfile: nil, avatarImage: avatarImage)
         renderer.didRenderDeferred = didRenderDeferred
         // ナビゲーションバーのボタンから出すので、中身を読む項目を含むサブメニューは、読み終えてから出す。
@@ -59,15 +56,6 @@ struct UserMenu {
     /// プロフィールのハンドルを選択したときのメニュー。コピーの項目を決まった順に出す。出す項目がなければnil。
     func handleMenu() -> UIMenu? {
         tree.handleMenu().map { renderer(openProfile: nil) { _ in nil }.menu($0) }
-    }
-
-    /// 関係で中身が変わる項目を出していれば、その人の関係を再読み込みする。「別のアカウントで」を出していれば、ほかのアカウントでの関係も再読み込みする。
-    /// 組んだメニューはキャッシュしていた関係のまま出し、再読み込みした関係は次に開いたときから使う。
-    private func reloadRelation(groups: MenuLayout<UserMenuItem>.Groups) {
-        let tree = tree
-        tree.refreshOtherAccounts(groups: groups)
-        guard let id = tree.relationReloadID(groups: groups) else { return }
-        actions?.reloadRelations([id])
     }
 
     /// - Parameters:

@@ -410,7 +410,7 @@ public enum UserMenuItem: String, BundledMenuDefaults {
     public var dependsOnRelationship: Bool {
         switch self {
         case .follow, .showReblogs, .notify, .endorse, .note, .mute, .block, .blockDomain: true
-        // 「別のアカウントで」内の関係は、そのアカウントで再読み込みする（`UserMenuTree.refreshOtherAccounts(groups:)`）。
+        // 「別のアカウントで」内の関係は、そのアカウントで再読み込みする（`UserMenuTree.refreshOtherAccounts(of:groups:)`）。
         case .profile, .mention, .copyHandle, .copyUsername, .copyServer, .copyLink, .share, .openInBrowser, .openInDefaultBrowser, .openInAppSafari, .addToList, .autoTranslation, .editDisplay, .report, .otherAccounts, .customize: false
         }
     }

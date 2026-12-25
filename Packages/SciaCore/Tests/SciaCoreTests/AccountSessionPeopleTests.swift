@@ -134,6 +134,47 @@ struct AccountSessionPeopleTests {
         #expect(transport.requests(to: "/api/v1/accounts/relationships").count == 2)
     }
 
+    private struct EchoTranslator: StatusTranslating {
+        func translate(_ parts: [TranslationPart], from source: String, to target: String, strategy: TranslationStrategy) async throws -> [TranslationPart] { parts }
+    }
+
+    /// ユーザーのメニューは、相手との関係、自動翻訳の対象外かどうか、ログインしているほかのアカウントを、`AccountSession`から読む。
+    @Test func userMenuReadsFromSession() async throws {
+        let bob = Account(id: "2", username: "bob", acct: "bob@remote.example", displayName: "", avatar: nil, url: URL(string: "https://remote.example/@bob"))
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        let relationships = try encoder.encode([Relationship(id: bob.id, following: true)])
+        let transport = RoutedTransport { request in
+            (200, request.url?.path() == "/api/v1/accounts/relationships" ? relationships : Data("[]".utf8))
+        }
+        let me = try Credential.testing("me")
+        let registry = try AccountRegistry(storage: CredentialsInMemory([me, try .testing("other")]), defaults: TestScratch.defaults("people.accounts"))
+        let settings = AppSettings(defaults: TestScratch.defaults("people.menu"))
+        settings.isAutoTranslationEnabled = true
+        let accounts = SignedInAccounts(settings: settings, registry: { registry }, transport: transport)
+        let session = AccountSession.testing(
+            credential: me, transport: transport, settings: settings.forAccount(me.handle), signedInAccounts: accounts,
+            translation: StatusTranslationSetup(translator: EchoTranslator(), targetLanguage: { "ja" }, strategy: { .lowLatency })
+        )
+        defer { session.close() }
+        let actions = UserMenuActions(
+            session: session, mention: { _ in }, copy: { _, _, _ in }, changeRelation: { _, _ in }, editNote: { _ in }, report: { _, _, _ in }, addToList: { _ in },
+            editDisplay: { _ in }, excludeFromAutoTranslation: { _, _ in }, performAsOtherAccount: { _, _ in }, logIn: { _ in }, findProfileURL: { _, _ in }
+        )
+        let groups = MenuLayout<UserMenuItem>.Groups(main: [.init([.follow, .autoTranslation, .otherAccounts])], more: [])
+        func open() -> String {
+            let tree = UserMenuTree(subject: UserMenuSubject(.account(bob)), actions: actions, linkBrowser: .inApp)
+            return MenuNodeTests.describe(tree.open(groups: groups, avatar: nil)?.children ?? [])
+        }
+
+        _ = open()
+        try await waitUntil { session.knownRelation(of: .account(id: bob.id, acct: bob.acct)) != nil }
+        #expect(transport.requests(to: "/api/v1/accounts/relationships").count == 1)
+        _ = session.excludeFromAutoTranslation(true, acct: bob.acct)
+
+        #expect(open() == "フォローを外す,自動翻訳,@otherで[…]")
+    }
+
     private func identify(_ lookup: LatestLookup, _ target: UserMenuTarget, after gate: Gate? = nil, into chosen: Chosen) {
         lookup.identify(target, finding: {
             try await gate?.wait()

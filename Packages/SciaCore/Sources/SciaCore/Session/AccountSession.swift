@@ -82,9 +82,12 @@ public final class AccountSession {
     private var lists: [WeakList] = []
     /// このアカウントが使うプリセットの設定。
     public let settings: AppSettings
+    /// ログインしているほかのアカウント。「別のアカウントで」に、アカウントの切り替えのメニューと同じ順で並べる。ログインとログアウトがすぐ入るよう、使うたびに読む。読むだけでは何も送らない。
+    public var otherAccounts: [OtherAccount] { signedInAccounts?.others(than: credential.id).map(\.account) ?? [] }
     let tuning: TuningStore
     let clock: any Clock<Duration>
     private let translationSetup: StatusTranslationSetup?
+    private let signedInAccounts: SignedInAccounts?
     let logger = SciaLog.logger(category: "session")
 
     /// - Parameters:
@@ -93,7 +96,7 @@ public final class AccountSession {
     ///   - defaults: サーバーごとに保存する値（処理できない画像の形式）の置き場所。`AppSettings`に渡したものと同じ。
     ///   - translation: 自動翻訳の、UIが用意するコンポーネント。訳せないUIではnil。
     ///   - pollOperations: セッションのクライアントから、投票の通信の口を作る。省略すると、そのクライアントで送る。
-    ///   - signedInAccounts: アプリに1つの、ログインしているアカウントの表。自分の注目のハッシュタグを変えたことを、同じアカウントを開いているほかのウィンドウと「別のアカウントで」にも伝える。アカウントを1つしか使わないテストではnil。
+    ///   - signedInAccounts: アプリに1つの、ログインしているアカウントの表。`otherAccounts`に並べるほか、自分の注目のハッシュタグを変えたことを、同じアカウントを開いているほかのウィンドウと「別のアカウントで」にも伝える。アカウントを1つしか使わないテストではnil。
     ///   - requestLog: 失敗の記録。デバッグ版では応答の本文も残すものを渡す。
     ///   - tuning: ストリーミングの新着の扱いを、つなぎ始めるたびに読む。
     ///   - clock: ストリーミングの再接続や、トークンを確かめ直さない間、レート制限や期間を決めたミュートが明けるまでを数える。テストでは手で進める時計を渡す。
@@ -119,6 +122,7 @@ public final class AccountSession {
         self.tuning = tuning
         self.clock = clock
         translationSetup = translation
+        self.signedInAccounts = signedInAccounts
         let statuses = SessionStatuses()
         self.statuses = statuses
         let rateLimit = RateLimitGate(now: now, clock: clock)

@@ -19,7 +19,7 @@ struct UserDisplayMenuTests {
         )
         let handlers = URLMenuHandlers(linkBrowser: .inApp, copy: { _ in }, share: { _ in }, open: { _, _ in }, openSettings: { _ in Issue.record("メニューの並びの設定を開いています") })
         let menu = UserMenu(subject: UserMenuSubject(mentionLink: url, acct: "alice"), actions: actions, handlers: handlers, host: nil)
-        let root = try #require(menu.tree.menu(groups: .single(.editDisplay), avatar: nil))
+        let root = try #require(menu.tree.open(groups: .single(.editDisplay), avatar: nil))
         let command = try #require(root.flattenedChildren.compactMap(\.command).first)
         menu.perform(command, openProfile: { Issue.record("プロフィールを開いています") })
         guard case .profileURL(let receivedURL, let acct) = received else {

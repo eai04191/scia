@@ -57,6 +57,7 @@ public struct HashtagMenuTree {
     }
 
     /// 本文のハッシュタグの長押しで単独で出すメニュー。見出しに`#名前`を置く。出す項目がなければnil。
+    /// 組むと、次に開いたときのために、出している項目の状態を再読み込みするので、メニューを開くときに呼ぶ。
     @MainActor
     public func menu(groups: MenuLayout<HashtagMenuItem>.Groups) -> MenuNode<HashtagMenuCommand>? {
         let children = nodes(groups: groups)
@@ -65,7 +66,7 @@ public struct HashtagMenuTree {
 
     /// 投稿のメニューの「ハッシュタグ」に並べる、`#名前`のサブメニュー。出す項目がなければnil。
     @MainActor
-    public func submenu(groups: MenuLayout<HashtagMenuItem>.Groups) -> MenuNode<HashtagMenuCommand>? {
+    func submenu(groups: MenuLayout<HashtagMenuItem>.Groups) -> MenuNode<HashtagMenuCommand>? {
         let children = nodes(groups: groups)
         return children.isEmpty ? nil : .submenu("#\(name)", icon: .symbol(StatusMenuItem.hashtags.symbolName), children)
     }
@@ -199,7 +200,7 @@ public struct HashtagMenuActions {
 
     /// 組んでも再読み込みしない形。メニューを開かずに組むとき（アクションバーのボタンが有効かを決めるとき）に使う。
     /// 再読み込みは、メニューを開いたときに次に開くときのために行うもので、開かないなら要らない。スクロールで投稿を組むたびに通信しないようにする。
-    public var withoutRefresh: HashtagMenuActions {
+    var withoutRefresh: HashtagMenuActions {
         HashtagMenuActions(
             mute: mute.map { HashtagMuteActions(known: $0.known, refresh: {}, load: $0.load, mute: $0.mute, unmute: $0.unmute) },
             follow: follow?.withoutRefresh,

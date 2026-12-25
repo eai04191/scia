@@ -1,6 +1,6 @@
 import Foundation
-import SciaCore
 import Testing
+@testable import SciaCore
 
 /// 投稿のメニューの出し分けを確かめる。決まりはdocs/menus.mdにある。
 @MainActor
@@ -34,12 +34,22 @@ struct StatusMenuTreeTests {
     }
 
     private func tree(_ status: Status?, notification: MastodonNotification? = nil, myAccountID: String? = nil, actions: UserMenuActions? = nil) -> StatusMenuTree {
-        var tree = StatusMenuTree(status: status, notification: notification, now: Date(timeIntervalSince1970: 0), linkBrowser: .inApp)
-        tree.myAccountID = myAccountID
-        tree.userActions = actions
-        tree.userMenu = MenuFixture.user.groups
-        tree.hashtagMenu = MenuFixture.hashtag.groups
-        return tree
+        StatusMenuTree(status: status, notification: notification, now: Date(timeIntervalSince1970: 0), context: .fixture(myAccountID: myAccountID, userActions: actions)) { _ in nil }
+    }
+
+    /// どの相手とも、関係をキャッシュしている。
+    /// - Parameter reload: メニューを開いたときに、関係を再読み込みする相手を受け取る。
+    private func actions(reload: @escaping @MainActor ([String]) -> Void) -> UserMenuActions {
+        UserMenuActions(
+            mention: { _ in }, copy: { _, _, _ in }, localServer: "example.social",
+            resolveTarget: { _ in throw CancellationError() }, loadRelation: { _, _ in nil },
+            knownRelation: { target in
+                guard case .account(let id, let acct) = target else { return nil }
+                return .relation(UserRelation(accountID: id, acct: acct, relationship: Relationship(id: id)))
+            },
+            reloadRelations: reload,
+            changeRelation: { _, _ in }, editNote: { _ in }, report: { _, _, _ in }, addToList: { _ in }, editDisplay: { _ in }, accounts: AccountCache { _ in [] }
+        )
     }
 
     private func outline(_ tree: StatusMenuTree, layout: MenuLayout<StatusMenuItem> = MenuFixture.status) -> String {
@@ -98,7 +108,7 @@ struct StatusMenuTreeTests {
     /// 「リアクション」は、絵文字のリアクションに対応したサーバーでだけ出し、ブックマークと引用と同じグループに置く。
     @Test func emojiReactionAppearsOnlyOnSupportingServer() {
         var supporting = tree(status())
-        supporting.capabilities.supportsEmojiReactions = true
+        supporting.context.capabilities.supportsEmojiReactions = true
         #expect(outline(supporting).contains("|ブックマーク,リアクション|"))
         #expect(!titles(tree(status())).contains("リアクション"))
     }
@@ -163,11 +173,37 @@ struct StatusMenuTreeTests {
         #expect(MenuNodeTests.describe(single?.children ?? []) == "通知を削除")
     }
 
-    /// 保留中の通知の行では、受け入れると無視を先に置き、その下にユーザーのメニューを並べる。ユーザーのメニューに出す項目がなければ2つだけにする。
-    @Test func notificationRequestMenuPutsAnswersFirst() {
-        let user = MenuNode<StatusMenuCommand>.submenu("@bob", [.action("プロフィール", .openThread)])
-        #expect(MenuNodeTests.describe(StatusMenuTree.notificationRequestMenu(user: user).children) == "受け入れる,無視!|@bob[プロフィール]")
-        #expect(MenuNodeTests.describe(StatusMenuTree.notificationRequestMenu(user: nil).children) == "受け入れる,無視!")
+    /// 保留中の通知の行では、受け入れると無視を先に置き、その下にその人のユーザーのメニューを並べる。開いたら、その人との関係を再読み込みする。
+    /// ユーザーのメニューに出す項目がなければ2つだけにし、関係も読まない。
+    @Test func notificationRequestPutsAnswersFirst() {
+        let bob = account("2", "bob")
+        var reloads: [[String]] = []
+        var context = StatusMenuContext.fixture(userActions: actions { reloads.append($0) })
+        context.userMenu = MenuLayout<UserMenuItem>.Groups(main: [.init([.profile, .block])], more: [])
+        #expect(MenuNodeTests.describe(StatusMenuTree.openNotificationRequest(from: bob, context: context).children) == "受け入れる,無視!|@bob[プロフィール,ブロック!]")
+        #expect(reloads == [["2"]])
+
+        context.userMenu = MenuLayout<UserMenuItem>.Groups(main: [], more: [])
+        #expect(MenuNodeTests.describe(StatusMenuTree.openNotificationRequest(from: bob, context: context).children) == "受け入れる,無視!")
+        #expect(reloads.count == 1)
+    }
+
+    /// 投稿のメニューを開くと、出す人全員との関係を1回でまとめて再読み込みする。開かずに組んだときと、関係で中身が変わる項目を出さない並びで開いたときは読まない。
+    @Test func openingReloadsRelationsOfShownUsersAtOnce() {
+        var reloads: [[String]] = []
+        var post = tree(status(reblog: status(account: account("2", "bob@remote.example"))), actions: actions { reloads.append($0) })
+        let groups = MenuFixture.status.groups
+
+        #expect(post.isAvailable(.author))
+        #expect(post.unopenedMenu(groups: groups) != nil)
+        #expect(reloads.isEmpty)
+
+        #expect(MenuNodeTests.describe(post.open(groups: groups, includesFollowRequest: true)?.children ?? []) == outline(post))
+        #expect(reloads == [["2", "1"]])
+
+        post.context.userMenu = MenuLayout<UserMenuItem>.Groups(main: [.init([.profile, .report])], more: [])
+        #expect(post.open(groups: groups, includesFollowRequest: true) != nil)
+        #expect(reloads.count == 1)
     }
 
     /// 「その他」より下の項目はサブメニューに入る。非表示の項目は出さず、区切り線で分けたグループに従う。
@@ -217,7 +253,7 @@ struct StatusMenuTreeTests {
         let post = status().settingEmojiReaction(ReactionEmoji(customEmoji: emoji), true)
         func menu(supports: Bool) -> String {
             var reacted = tree(post)
-            reacted.capabilities.supportsEmojiReactions = supports
+            reacted.context.capabilities.supportsEmojiReactions = supports
             reacted.customEmoji = { (emoji: CustomEmoji) in
                 var menu = CustomEmojiMenuTree(emoji: emoji)
                 menu.open = true
@@ -334,7 +370,7 @@ struct StatusMenuTreeTests {
         let title = "引用"
         func fedibird(_ status: Status) -> StatusMenuTree {
             var tree = tree(status, myAccountID: "9")
-            tree.capabilities.quotes = .fedibird
+            tree.context.capabilities.quotes = .fedibird
             return tree
         }
 
@@ -355,7 +391,7 @@ struct StatusMenuTreeTests {
         let title = "引用"
         func pleroma(_ status: Status) -> StatusMenuTree {
             var tree = tree(status, myAccountID: "9")
-            tree.capabilities.quotes = .pleroma
+            tree.context.capabilities.quotes = .pleroma
             return tree
         }
 
@@ -377,7 +413,7 @@ struct StatusMenuTreeTests {
         let mine = Status(id: "50", createdAt: Date(timeIntervalSince1970: 50), account: account("9", "me"), content: "<p>元</p>", spoilerText: "", url: nil)
         let quoting = Status(id: "100", createdAt: Date(timeIntervalSince1970: 100), account: alice, content: "<p>見て</p>", spoilerText: "", url: nil, quote: Quote(state: "accepted", quotedStatus: mine))
         var tree = tree(quoting, myAccountID: "9")
-        tree.capabilities.quotes = .fedibird
+        tree.context.capabilities.quotes = .fedibird
 
         #expect(node(titled: "引用を取り消す", in: tree) == nil)
     }
@@ -394,7 +430,7 @@ struct StatusMenuTreeTests {
     /// 状態で名前とアイコンを切り替える。お気に入りしていれば取り消し、無効のときは理由を添える。
     @Test func itemsFollowStatusState() throws {
         var menu = tree(status().settingFavourited(true), myAccountID: "9")
-        menu.favouriteIcon = .heart
+        menu.context.favouriteIcon = .heart
         let built = menu.menu(groups: .single(.favourite), includesFollowRequest: false)
         let favourite = try #require(built.root?.flattenedChildren.first)
         #expect(favourite.title == "お気に入りを取り消す")

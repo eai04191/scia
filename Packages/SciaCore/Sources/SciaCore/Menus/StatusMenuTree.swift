@@ -105,20 +105,22 @@ public struct OtherAccountCommand {
 
 /// 投稿のメニュー。並びは設定の投稿のメニューに従い、関係するユーザーはユーザーのメニューのサブメニューにする。決まりはdocs/menus.mdにある。
 /// 項目ごとの出す条件、名前とアイコンの切り替え、無効にする理由はここだけが知る。画面の状態に頼る条件（スレッドを開けるか、ぼかしているか、本文を選べるか）は、メニューを出す場所が渡す。
+///
+/// メニューを開くときは`open(groups:includesFollowRequest:)`で組む。開かずに、項目を出せるかや今の名前だけを決めるときは、何も送らない`isAvailable(_:)`と`unopenedMenu(groups:)`を使う。
 @MainActor
 public struct StatusMenuTree {
     /// メニューを出した要素の投稿。通知なら対象の投稿。投稿のない通知ではnil。
     public let status: Status?
     /// 通知のメニューなら、その通知。
     public let notification: MastodonNotification?
+    /// メニューを見ているアカウントと、その設定で決まる値。
+    public var context: StatusMenuContext
+    /// カスタム絵文字画像のメディアメニュー。メディアを共有や保存できるかは配置側で決まるため、配置側が組む。nilを返した絵文字は出さない。
+    public var customEmoji: @MainActor (CustomEmoji) -> MenuNode<CustomEmojiMenuCommand>?
+    /// 今の時刻。締め切りの近い投票を編集できないかを決める。
+    let now: Date
     /// メニューを出した行の投稿。通報に添える投稿を、この投稿から決める。引用のカードのメニューでは、カードの投稿ではなく行の投稿になる。
     public var rowStatus: Status?
-    /// 自分のアカウントのID。分からないタイムラインではnilで、自分の投稿でだけ出る項目と、ブーストに関わる項目を出さない。
-    public var myAccountID: String?
-    /// 今の時刻。締め切りの近い投票を編集できないかを決める。
-    public var now: Date
-    /// 開く場所の設定。メニューを組むときの値で決める。
-    public var linkBrowser: LinkBrowser
     /// 行のスレッドを開けるか。スレッドの中心の投稿では開けない。
     public var canOpenThread = false
     /// 添付ファイルをぼかしているか。ぼかしている投稿では「メディアを隠す」を出さない。
@@ -129,25 +131,6 @@ public struct StatusMenuTree {
     public var translationDisplay: TranslationDisplay?
     /// タイムラインで投稿を選び始められるか。投稿を選べるタイムラインの行でだけ選べる。
     public var canSelectPosts = false
-    /// サーバーの、Mastodonにない機能の有無。絵文字のリアクションと引用の項目を、出すか、有効にするかを決める。
-    public var capabilities = ServerCapabilities.mastodon
-    /// ログインしているサーバーのカスタム絵文字を、ショートコードで引くもの。リアクションに画像のURLを付けないサーバーで、行に出している画像と同じ絵文字を「カスタム絵文字」に並べるのに使う。
-    public var localReactionEmojis: [String: CustomEmoji] = [:]
-    /// ユーザーのメニューの並びと、メンション、ハンドルをコピー、関係の項目を組むもの。
-    public var userMenu: MenuLayout<UserMenuItem>.Groups = UserMenuItem.defaultLayout.groups
-    public var userActions: UserMenuActions?
-    /// ハッシュタグのメニューの並びと、ミュートを読むもの。
-    public var hashtagMenu: MenuLayout<HashtagMenuItem>.Groups = HashtagMenuItem.defaultLayout.groups
-    public var hashtagActions: HashtagMenuActions?
-    /// カスタム絵文字画像のメディアメニュー。メディアを共有や保存できるかは配置側で決まるため、配置側が組む。
-    public var customEmoji: @MainActor (CustomEmoji) -> MenuNode<CustomEmojiMenuCommand>? = { _ in nil }
-    /// 「別のアカウントで」に並べる、ログインしているほかのアカウント。空なら項目を出さない。
-    public var otherAccounts: [OtherAccount] = []
-    /// 「別のアカウントで」の中の、そのアカウントのハッシュタグのフォロー、ミュート、プロフィールでの紹介を読んで変えるもの。nilなら、それらの項目を出さない。
-    /// アカウントはウィンドウをまたいで共有するが、済んだことと失敗は操作したウィンドウに出すので、メニューを出す側が渡す。
-    public var otherAccountHashtagActions: @MainActor (OtherAccount) -> HashtagMenuActions? = { _ in nil }
-    /// 「別のアカウントで」の中の並び。投稿のメニューの、ほかのメニューの中に出すときの並び（`submenuGroups`）を渡す。
-    public var otherAccountGroups: MenuLayout<StatusMenuItem>.Groups = StatusMenuItem.defaultLayout.groups
     /// ユーザーのメニューのサブメニューに付ける、その人のアバター。nilならアバターを付けない。
     /// 「別のアカウントで」の中身では、人のIDがそのアカウントのサーバーのものなので、今のアカウントで同じ人を探して付ける。
     var userAvatar: (MenuUser) -> MenuAvatar? = { .user($0) }
@@ -157,38 +140,101 @@ public struct StatusMenuTree {
     /// 「通知した人」に出す人。まとめた通知では並べた人をみな出す。
     /// 「別のアカウントで」の中身では、そのサーバーで探した人を入れる。
     var notifyingAccounts: [Account]
+    /// ハッシュタグの項目を組むときに、ハッシュタグの状態を再読み込みするか。メニューを開くときだけtrueにする。
+    /// 開かずに組むたびに読むと、スクロールで投稿を組むたびに送ることになるため。
+    private var refreshesHashtags = false
 
-    public var favouriteIcon: FavouriteIcon = .star
-
-    public init(status: Status?, notification: MastodonNotification?, now: Date, linkBrowser: LinkBrowser) {
+    public init(status: Status?, notification: MastodonNotification?, now: Date, context: StatusMenuContext, customEmoji: @escaping @MainActor (CustomEmoji) -> MenuNode<CustomEmojiMenuCommand>?) {
         self.status = status
         self.notification = notification
-        rowStatus = status
         self.now = now
-        self.linkBrowser = linkBrowser
+        self.context = context
+        self.customEmoji = customEmoji
+        rowStatus = status
         booster = status?.reblog != nil ? status?.account : nil
         notifyingAccounts = notification?.sampleAccounts ?? []
     }
 
-    /// 組んだメニュー。出す項目がなければ`root`はnil。
-    public struct Built {
-        public let root: MenuNode<StatusMenuCommand>?
+    /// メニューを開くときの中身。メニューを開くたびに1回呼ぶ。出す項目がなければnil。メディアのメニューの「投稿」に入れるときも、これで組む。
+    ///
+    /// 中身は、キャッシュしている状態でその場で組む。次に開いたときのために、メニューに出るものの次の状態を、ここで再読み込みする。
+    /// - メニューに出る人との関係（1回でまとめて送る）と、出しているハッシュタグの状態
+    /// - ほかのアカウントのアバターとサーバーの機能。まだ読めていないアカウントだけ
+    /// - ほかのアカウントから見た、前に見つけた投稿と、そこに出る人との関係。「別のアカウントで」を出すときだけ
+    /// - Parameters:
+    ///   - groups: 組む並び。設定の並びは`AppSettings.statusMenuGroups(showsActionBar:)`で決める。タップや長押しに割り当てた1項目だけを組むときは、その項目だけの並びを渡す。
+    ///   - includesFollowRequest: フォローリクエストの通知で、`groups`の前に、承認と却下を置くか。設定の並びで組むときだけtrueにする。
+    public func open(groups: MenuLayout<StatusMenuItem>.Groups, includesFollowRequest: Bool) -> MenuNode<StatusMenuCommand>? {
+        for account in context.otherAccounts {
+            account.loadProfile()
+            account.loadCapabilities()
+        }
+        var tree = self
+        tree.refreshesHashtags = true
+        let built = tree.menu(groups: groups, includesFollowRequest: includesFollowRequest)
+        if !built.shownUserIDs.isEmpty, context.userMenu.needsRelationship {
+            context.userActions?.reloadRelations(built.shownUserIDs)
+        }
+        built.refreshOtherAccountUsers()
+        if built.showsOtherAccounts, let status {
+            for account in context.otherAccounts where account.known(status) != nil {
+                account.startRefreshing(status, people: built.otherAccountPeople, relationIDs: built.otherAccountRelationIDs)
+            }
+        }
+        return built.root
+    }
+
+    /// 保留中の通知の行のメニューを開くときの中身。メニューを開くたびに1回呼ぶ。「受け入れる」と「無視」を1つのグループで置き、その下にその人のユーザーのメニューを並べる。
+    /// 2つは並びの設定に載せない固定の項目。決まりはdocs/notification-filter.mdにある。その人との関係は、投稿のメニューと同じく、次に開いたときのために再読み込みする。
+    /// - Parameter account: 通知を保留した相手（`NotificationRequest.account`）。
+    public static func openNotificationRequest(from account: Account, context: StatusMenuContext) -> MenuNode<StatusMenuCommand> {
+        let user = MenuUser.account(account)
+        let tree = UserMenuTree(subject: UserMenuSubject(user), actions: context.userActions, linkBrowser: context.linkBrowser)
+        let submenu = tree.submenu(groups: context.userMenu, avatar: .user(user))
+        tree.reload(groups: context.userMenu)
+        let answers = MenuNode<StatusMenuCommand>.group([
+            .action(String(localized: "受け入れる", bundle: .module), icon: .symbol("checkmark"), .notificationRequest(.accept)),
+            .action(String(localized: "無視", bundle: .module), icon: .symbol("xmark"), isDestructive: true, .notificationRequest(.dismiss)),
+        ])
+        return .submenu("", [answers] + (submenu.map { [$0.map { .user(user, $0) }] } ?? []))
+    }
+
+    /// メニューを開かずに組んだ中身。出す項目がなければnil。スワイプのボタンのように、項目を出せるかと、今の名前とアイコンだけを決めるのに使う。何も送らない。
+    /// 画面に出すと関係やハッシュタグの状態が古いまま残るので、出すときは`open(groups:includesFollowRequest:)`で組む。
+    public func unopenedMenu(groups: MenuLayout<StatusMenuItem>.Groups) -> MenuNode<StatusMenuCommand>? {
+        menu(groups: groups, includesFollowRequest: false).root
+    }
+
+    /// 1項目の操作可否。アクションバーのボタンを薄く描くかを決めるのに使う。何も送らない。
+    /// メニューを開くときの更新情報は組まず、項目の生成と判定はメニューと共有する。
+    public func isAvailable(_ item: StatusMenuItem) -> Bool {
+        var seenUserIDs: Set<String> = []
+        let children = nodes(for: item) { users in
+            users.filter { seenUserIDs.insert($0.id).inserted }.compactMap { userNode(for: $0) }
+        }
+        return MenuItemOutcome(singleItemMenu: MenuNode.group(children)).isAvailable
+    }
+
+    /// 組んだメニューと、開いたときに再読み込みするもの。出す項目がなければ`root`はnil。
+    struct Built {
+        let root: MenuNode<StatusMenuCommand>?
         /// ユーザーのメニューを出した人のID。メニューを開いたときに、関係をまとめて1回で再読み込みする。
-        public let shownUserIDs: [String]
+        let shownUserIDs: [String]
         /// 「別のアカウントで」を組んだか。組んだときだけ、前に見つけた投稿を探し直す。
-        public let showsOtherAccounts: Bool
-        /// 「別のアカウントで」の中で、そのアカウントから見た投稿に、関係の項目を出す人のID。探し直したあとに、関係をまとめて再読み込みする。
-        public let otherAccountRelationIDs: @MainActor (_ found: Status, OtherAccount) -> [String]
+        let showsOtherAccounts: Bool
+        /// 「別のアカウントで」の中で、そのアカウントから見た投稿に、関係の項目を出す人のID。投稿を探し直したあとに呼び、関係をまとめて再読み込みする。
+        /// 探している間にメニューを閉じても呼び、中でメニューを組み直すので、`StatusMenuContext`のクロージャもそのときに呼ばれる。
+        let otherAccountRelationIDs: @MainActor (_ found: Status, OtherAccount) -> [String]
         /// 「別のアカウントで」の中で、見つけた投稿のほかに出す人（ブーストした人、通知した人）。探し直すときに、まだ見つけていない人をそのサーバーで探す。
-        public let otherAccountPeople: [Account]
-        /// ユーザーのメニューの「別のアカウントで」の、ほかのアカウントのアバターと、前に見つけた人との関係を再読み込みする。メニューを開くときに呼ぶ。
-        public let refreshOtherAccountUsers: @MainActor () -> Void
+        let otherAccountPeople: [Account]
+        /// ユーザーのメニューの「別のアカウントで」の、ほかのアカウントのアバターと、前に見つけた人との関係を再読み込みする。
+        let refreshOtherAccountUsers: @MainActor () -> Void
     }
 
     /// 投稿のメニュー。フォローリクエストの通知では、設定の並びの前に、承認と却下を設定によらず置く。
     /// - Parameter groups: 組む並び。タップや長押しに割り当てた1項目だけを組むときは、その項目だけの並びを渡し、承認と却下は置かない。
     /// - Parameter includesFollowRequest: 承認と却下を置くか。設定の並びで組むときだけtrueにする。
-    public func menu(groups: MenuLayout<StatusMenuItem>.Groups, includesFollowRequest: Bool) -> Built {
+    func menu(groups: MenuLayout<StatusMenuItem>.Groups, includesFollowRequest: Bool) -> Built {
         var shownUserIDs: [String] = []
         var shownUsers: [MenuUser] = []
         var seenUserIDs: Set<String> = []
@@ -219,29 +265,9 @@ public struct StatusMenuTree {
             otherAccountPeople: otherAccountPeople,
             refreshOtherAccountUsers: { [self, shownUsers] in
                 // 人ごとに送らず、ほかのアカウントごとにまとめて1回で読む。
-                UserMenuTree.refreshOtherAccounts(of: shownUsers.map(userTree(for:)), groups: userMenu)
+                UserMenuTree.refreshOtherAccounts(of: shownUsers.map(userTree(for:)), groups: context.userMenu)
             }
         )
-    }
-
-    /// 1項目の操作可否。メニューを開くときの更新情報は組まず、項目の生成と判定はメニューと共有する。
-    public func isAvailable(_ item: StatusMenuItem) -> Bool {
-        var seenUserIDs: Set<String> = []
-        let children = nodes(for: item) { users in
-            users.filter { seenUserIDs.insert($0.id).inserted }.compactMap { userNode(for: $0) }
-        }
-        return MenuItemOutcome(singleItemMenu: MenuNode.group(children)).isAvailable
-    }
-
-    /// 保留中の通知の行のメニュー。「受け入れる」と「無視」を1つのグループで置き、その下にその人のユーザーのメニューを並べる。
-    /// 2つは並びの設定に載せない固定の項目。決まりはdocs/notification-filter.mdにある。
-    /// - Parameter user: その人のユーザーのメニュー。出す項目がなければnil。
-    public static func notificationRequestMenu(user: MenuNode<StatusMenuCommand>?) -> MenuNode<StatusMenuCommand> {
-        let answers = MenuNode<StatusMenuCommand>.group([
-            .action(String(localized: "受け入れる", bundle: .module), icon: .symbol("checkmark"), .notificationRequest(.accept)),
-            .action(String(localized: "無視", bundle: .module), icon: .symbol("xmark"), isDestructive: true, .notificationRequest(.dismiss)),
-        ])
-        return .submenu("", [answers] + (user.map { [$0] } ?? []))
     }
 
     /// - Parameter users: ユーザーのメニューのサブメニューを組む。まだ出していない人だけを組む。
@@ -276,7 +302,7 @@ public struct StatusMenuTree {
             return users(status?.displayed.mentions.map(MenuUser.mention) ?? [])
         case .customEmojis:
             // 投稿の行に出しているリアクションのカスタム絵文字も含める。行に見えている絵文字をどれでも調べられるようにするため（docs/emoji-reaction.md）。
-            let reactionEmojis = notification == nil && capabilities.supportsEmojiReactions ? status?.displayed.emojiReactions.compactMap { $0.emoji.resolvingImage(in: localReactionEmojis).customEmoji } ?? [] : []
+            let reactionEmojis = notification == nil && context.capabilities.supportsEmojiReactions ? status?.displayed.emojiReactions.compactMap { $0.emoji.resolvingImage(in: context.localReactionEmojis).customEmoji } ?? [] : []
             var seen: Set<URL> = []
             let emojis = ((notification?.emojisInRow ?? status?.emojisInRow ?? []) + reactionEmojis).filter { seen.insert($0.url).inserted }
             return emojis.compactMap { emoji in customEmoji(emoji)?.map { .customEmoji(emoji, $0) } }
@@ -295,18 +321,19 @@ public struct StatusMenuTree {
     /// 投稿への操作。ユーザーの項目は`userNode(for:)`で組むため、nilを返す。
     private func statusNode(_ item: StatusMenuItem, on status: Status) -> MenuNode<StatusMenuCommand>? {
         let shown = status.displayed
-        let icon = MenuIcon.symbol(item.symbolName(favouriteIcon: favouriteIcon))
+        let myAccountID = context.myAccountID
+        let icon = MenuIcon.symbol(item.symbolName(favouriteIcon: context.favouriteIcon))
         if let action = item.urlAction {
             // `url`はMastodonのAPIでnullを取りうるため、ないときは無効のまま並べる。`uri`はActivityPubのIDで、ブラウザで開けるページとは限らないため代わりにしない。
             // ブーストなら元の投稿のページを指す。
-            return action.node(url: shown.url, linkBrowser: linkBrowser).map(StatusMenuCommand.url)
+            return action.node(url: shown.url, linkBrowser: context.linkBrowser).map(StatusMenuCommand.url)
         }
         switch item {
         case .reply:
             guard status.acceptsReplyAndRewrite else { return nil }
             return .action(item.title, icon: icon, .status(.reply))
         case .favourite:
-            return .action(shown.favourited ? String(localized: "お気に入りを取り消す", bundle: .module) : item.title, icon: shown.favourited ? .symbol(favouriteIcon.fill) : icon, .status(.favourite))
+            return .action(shown.favourited ? String(localized: "お気に入りを取り消す", bundle: .module) : item.title, icon: shown.favourited ? .symbol(context.favouriteIcon.fill) : icon, .status(.favourite))
         case .reblog:
             return .action(shown.reblogged ? String(localized: "ブーストを取り消す", bundle: .module) : item.title, icon: icon, isEnabled: canReblog(status), .status(.reblog))
         case .bookmark:
@@ -314,7 +341,7 @@ public struct StatusMenuTree {
         case .quote:
             return quoteNode(item, on: status)
         case .emojiReaction:
-            guard capabilities.supportsEmojiReactions else { return nil }
+            guard context.capabilities.supportsEmojiReactions else { return nil }
             return .action(item.title, icon: icon, .status(.react))
         case .muteConversation:
             // サーバーはどの会話でもミュートできるが、通知が届かない会話をミュートしても変わらないため、自分が加わっていそうな投稿でだけ出す。
@@ -344,7 +371,7 @@ public struct StatusMenuTree {
             return .action(item.title, subtitle: String(localized: "\(shown.quotesCount.formatted())件", bundle: .module), icon: icon, .status(.openQuotes))
         case .revokeQuote:
             // どこに出ている投稿でも、自分の投稿を引用していて、引用が認められていれば出す。取り消すと戻せないので、赤で出す。
-            guard capabilities.quotes.canRevoke, let myAccountID, shown.quote?.state == .accepted, shown.quote?.quotedStatus?.account.id == myAccountID else { return nil }
+            guard context.capabilities.quotes.canRevoke, let myAccountID, shown.quote?.state == .accepted, shown.quote?.quotedStatus?.account.id == myAccountID else { return nil }
             return .action(item.title, icon: icon, isDestructive: true, .status(.revokeQuote))
         case .edit:
             guard let myAccountID, status.isAuthored(by: myAccountID), status.acceptsReplyAndRewrite else { return nil }
@@ -385,21 +412,22 @@ public struct StatusMenuTree {
     /// 投稿のメニューに置く、ユーザーのメニューのサブメニュー。
     /// Mastodonは通報する相手の投稿しか添えられないため、メニューを開いた投稿をその人が書いたときだけ添える。
     private func userNode(for user: MenuUser) -> MenuNode<StatusMenuCommand>? {
-        userTree(for: user).submenu(groups: userMenu, avatar: userAvatar(user))?.map { .user(user, $0) }
+        userTree(for: user).submenu(groups: context.userMenu, avatar: userAvatar(user))?.map { .user(user, $0) }
     }
 
     private func userTree(for user: MenuUser) -> UserMenuTree {
         let shown = rowStatus?.displayed
-        return UserMenuTree(subject: UserMenuSubject(user), actions: userActions, linkBrowser: linkBrowser, reportableStatusID: shown?.account.id == user.id ? shown?.id : nil)
+        return UserMenuTree(subject: UserMenuSubject(user), actions: context.userActions, linkBrowser: context.linkBrowser, reportableStatusID: shown?.account.id == user.id ? shown?.id : nil)
     }
 
     /// 投稿のハッシュタグごとの、ハッシュタグのメニューのサブメニュー。中身は本文のハッシュタグを長押ししたときと同じ。
     /// サーバーと同じ決まりでそろえた名前が同じタグは、1度だけ出す。
     private func hashtagNodes(of shown: Status) -> [MenuNode<StatusMenuCommand>] {
         var seen: Set<String> = []
+        let actions = refreshesHashtags ? context.hashtagActions : context.hashtagActions?.withoutRefresh
         return shown.tags.filter { seen.insert(Hashtag.normalizedName($0.name)).inserted }.compactMap { tag in
-            HashtagMenuTree(name: tag.name, url: tag.url, account: shown.account, linkBrowser: linkBrowser, actions: hashtagActions)
-                .submenu(groups: hashtagMenu)?
+            HashtagMenuTree(name: tag.name, url: tag.url, account: shown.account, linkBrowser: context.linkBrowser, actions: actions)
+                .submenu(groups: context.hashtagMenu)?
                 .map { .hashtag(tag, $0) }
         }
     }
@@ -407,7 +435,7 @@ public struct StatusMenuTree {
     /// 引用の項目。引用に対応していないサーバー（Mastodonの形で`quote_approval`がない）では出さない。有効にするかを決められないため。
     /// 投稿者の承認が要るときと、引用できないときは、そのことをサブタイトルに添える。決まりはdocs/quote.mdの「引用して投稿する」にある。
     private func quoteNode(_ item: StatusMenuItem, on status: Status) -> MenuNode<StatusMenuCommand>? {
-        guard let availability = capabilities.quotes.availability(of: status, myAccountID: myAccountID) else { return nil }
+        guard let availability = context.capabilities.quotes.availability(of: status, myAccountID: context.myAccountID) else { return nil }
         let subtitle: String? = switch availability {
         // ログインしていない人向けに届いた投稿は、選択してから確かめる。
         case .automatic, .unverified: nil
@@ -434,7 +462,7 @@ public struct StatusMenuTree {
     /// 引用に対応していないサーバーの投稿（`quote_approval`がない）と、ほかの人の投稿では出さない。
     /// フォロワーのみとメンションした相手のみの投稿は、サーバーがいつも「自分のみ」にするので、無効にして理由を添える。
     private func quotePolicyMenu(for status: Status, item: StatusMenuItem) -> MenuNode<StatusMenuCommand>? {
-        guard let myAccountID, status.isAuthored(by: myAccountID), let approval = status.displayed.quoteApproval else { return nil }
+        guard let myAccountID = context.myAccountID, status.isAuthored(by: myAccountID), let approval = status.displayed.quoteApproval else { return nil }
         let icon = MenuIcon.symbol(item.symbolName)
         if let reason = QuotePolicy.fixedReason(for: status.displayed.visibility) {
             return .action(item.title, subtitle: reason, icon: icon, isEnabled: false, nil)
@@ -460,7 +488,7 @@ public struct StatusMenuTree {
 
     /// 「別のアカウントで」のサブメニュー。
     private func otherAccountsMenu(for status: Status, item: StatusMenuItem) -> MenuNode<StatusMenuCommand>? {
-        OtherAccount.accountsMenu(otherAccounts, title: item.title, symbolName: item.symbolName) { account in
+        OtherAccount.accountsMenu(context.otherAccounts, title: item.title, symbolName: item.symbolName) { account in
             otherAccountNodes(for: status, as: account)
         }
     }
@@ -515,14 +543,14 @@ public struct StatusMenuTree {
     func otherAccountRelationIDs(in found: Status, as account: OtherAccount) -> [String] {
         guard let status else { return [] }
         let tree = otherAccountTree(for: found, original: status, as: account)
-        guard tree.userMenu.needsRelationship else { return [] }
+        guard tree.context.userMenu.needsRelationship else { return [] }
         // 人を集めるだけなので、ハッシュタグは組まない。組むと、ハッシュタグのリストの再読み込みを、メニューを組んだときと重ねて送るため。
         return tree.menu(groups: otherAccountStatusGroups.excluding([.hashtags]), includesFollowRequest: false).shownUserIDs
     }
 
     /// 「別のアカウントで」の中の投稿のメニューの並び。投稿のメニューの並びから、出さない項目を除く。
     private var otherAccountStatusGroups: MenuLayout<StatusMenuItem>.Groups {
-        otherAccountGroups.excluding(Self.sameForEveryAccountItems)
+        context.otherAccountGroups.excluding(Self.sameForEveryAccountItems)
     }
 
     /// 見つけた投稿のほかに「別のアカウントで」の中に出す人。そのサーバーでのIDが分からないため、プロフィールのURLで探す。
@@ -538,20 +566,24 @@ public struct StatusMenuTree {
 
     /// 「別のアカウントで」の中のユーザーのメニューの並び。ユーザーのメニューの並びから、出さない項目を除く。
     private var otherAccountUserGroups: MenuLayout<UserMenuItem>.Groups {
-        userMenu.excluding(UserMenuTree.otherAccountExcludedItems)
+        context.userMenu.excluding(UserMenuTree.otherAccountExcludedItems)
     }
 
     /// `account`から見た投稿`found`のメニューを、そのアカウントとして組むもの。
     /// - Parameter status: メニューを出した、今のアカウントでの投稿。人のアバターを探すのに使う。
     private func otherAccountTree(for found: Status, original status: Status, as account: OtherAccount) -> StatusMenuTree {
-        var tree = StatusMenuTree(status: found, notification: nil, now: now, linkBrowser: linkBrowser)
-        tree.favouriteIcon = favouriteIcon
-        tree.myAccountID = account.credential.accountID
-        tree.capabilities = account.capabilities
-        tree.userActions = account.userActions
-        tree.userMenu = otherAccountUserGroups
-        tree.hashtagMenu = hashtagMenu.excluding(Self.sameForEveryAccountHashtagItems)
-        tree.hashtagActions = otherAccountHashtagActions(account)
+        var context = context
+        context.myAccountID = account.credential.accountID
+        context.capabilities = account.capabilities
+        context.localReactionEmojis = [:]
+        context.userActions = account.userActions
+        context.userMenu = otherAccountUserGroups
+        context.hashtagActions = context.otherAccountHashtagActions(account)
+        context.hashtagMenu = context.hashtagMenu.excluding(Self.sameForEveryAccountHashtagItems)
+        context.otherAccounts = []
+        // 「カスタム絵文字」は、どのアカウントで行っても同じ結果になるので、並びから除いてある。
+        var tree = StatusMenuTree(status: found, notification: nil, now: now, context: context) { _ in nil }
+        tree.refreshesHashtags = refreshesHashtags
         tree.booster = booster.flatMap(account.person)
         tree.notifyingAccounts = notifyingAccounts.compactMap(account.person)
         // IDはそのアカウントのサーバーのものなので、今のアカウントで同じ人をプロフィールのURLで探してアバターを付ける。
@@ -566,7 +598,7 @@ public struct StatusMenuTree {
     }
 
     private func canReblog(_ status: Status) -> Bool {
-        guard let myAccountID else { return false }
+        guard let myAccountID = context.myAccountID else { return false }
         return status.canBeReblogged(by: myAccountID)
     }
 

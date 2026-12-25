@@ -36,6 +36,7 @@ public struct MediaMenuTree {
     /// ビューアでファイルの中身から読んだ値。メディアの情報を詳しくする。タイムラインではnil。
     public var details: MediaFileDetails?
     /// 投稿の投稿のメニューの中身。「投稿」のサブメニューにして出す。
+    /// 投稿のメニューを開くのと同じなので、`StatusMenuTree.open(groups:includesFollowRequest:)`で組んだものを渡す。関係やハッシュタグの状態の再読み込みも、そこで行う。
     public var statusMenu: [MenuNode<StatusMenuCommand>]?
 
     public init(kind: MediaAttachment.Kind, attachment: MediaAttachment?) {

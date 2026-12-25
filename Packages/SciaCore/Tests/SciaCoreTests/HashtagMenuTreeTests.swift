@@ -1,6 +1,6 @@
 import Foundation
-import SciaCore
 import Testing
+@testable import SciaCore
 
 /// ハッシュタグのメニューの組み方を確かめる。決まりはdocs/menus.mdの「ハッシュタグのメニュー」にある。
 @MainActor

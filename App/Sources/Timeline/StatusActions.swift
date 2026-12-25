@@ -62,43 +62,21 @@ extension TimelineViewController {
         let renderer = statusMenuRenderer(status: status, notification: notification, request: request, id: id, selectableBody: body, emojis: emojis)
         // ユーザーリストの行では、そのユーザー向けのユーザーメニューを単独のメニューとして出す。投稿のメニューに入れるサブメニューの形のままだと、項目がそのサブメニュー1つだけのメニューになるため。
         if case .account(let account) = entry {
-            let userGroups = settings.userMenuLayout.groups
             let user = MenuUser.account(account)
             var tree = UserMenuTree(subject: UserMenuSubject(user), actions: userMenuActions, linkBrowser: settings.linkBrowser)
             tree.otherAccountGroups = userMenuSubmenuGroups
-            defer {
-                reloadRelations([account.id], groups: userGroups)
-                tree.refreshOtherAccounts(groups: userGroups)
+            return tree.open(groups: settings.userMenuLayout.groups, avatar: .user(user)).map { root in
+                BuiltMenu(root: root.map { .user(user, $0) }, renderer: renderer) { [weak self] in self?.loadPendingMenuIcons() }
             }
-            guard let root = tree.menu(groups: userGroups, avatar: .user(user)) else { return nil }
-            return BuiltMenu(root: root.map { .user(user, $0) }, renderer: renderer) { [weak self] in self?.loadPendingMenuIcons() }
         }
         // 保留中の通知の行では、受け入れると無視の下に、その人へのユーザーのメニューをサブメニューで出す。
         if let request {
-            let userGroups = userMenuSubmenuGroups
-            let user = MenuUser.account(request.account)
-            let tree = UserMenuTree(subject: UserMenuSubject(user), actions: userMenuActions, linkBrowser: settings.linkBrowser)
-            defer {
-                reloadRelations([request.account.id], groups: userGroups)
-                tree.refreshOtherAccounts(groups: userGroups)
-            }
-            let node = tree.submenu(groups: userGroups, avatar: .user(user))
-            return BuiltMenu(root: StatusMenuTree.notificationRequestMenu(user: node?.map { .user(user, $0) }), renderer: renderer) { [weak self] in self?.loadPendingMenuIcons() }
+            return BuiltMenu(root: StatusMenuTree.openNotificationRequest(from: request.account, context: statusMenuContext), renderer: renderer) { [weak self] in self?.loadPendingMenuIcons() }
         }
-        var tree = statusMenuTree(status: status, notification: notification, id: id, canSelectText: body != nil)
-        tree.customEmoji = { emojis.node(for: $0) }
-        // メニューを開くので、ハッシュタグの状態と、ほかのアカウントのアバターを、次に開くときのために再読み込みする。
-        tree.hashtagActions = hashtagMenuActions
-        tree.otherAccounts = otherAccounts?.list() ?? []
-        let built = tree.menu(groups: groups ?? defaultStatusMenuGroups(for: id, status: status), includesFollowRequest: groups == nil)
-        reloadRelations(built.shownUserIDs, groups: tree.userMenu)
-        built.refreshOtherAccountUsers()
-        // 前に別のアカウントで見つけた投稿は、組んだメニューではキャッシュしていた状態で出し、探し直した状態は次に開いたときから使う。
-        if built.showsOtherAccounts, let status {
-            otherAccounts?.refresh(status, people: built.otherAccountPeople, relationIDs: built.otherAccountRelationIDs)
-        }
+        let tree = statusMenuTree(status: status, notification: notification, id: id, canSelectText: body != nil) { emojis.node(for: $0) }
+        let root = tree.open(groups: groups ?? defaultStatusMenuGroups(for: id, status: status), includesFollowRequest: groups == nil)
         // メニュー構成中に集めた、アバター未取得のユーザーをまとめて読み込む。
-        return built.root.map { BuiltMenu(root: $0, renderer: renderer) { [weak self] in self?.loadPendingMenuIcons() } }
+        return root.map { BuiltMenu(root: $0, renderer: renderer) { [weak self] in self?.loadPendingMenuIcons() } }
     }
 
     /// 設定の並び順で構成する投稿メニューの項目グループ。並びを渡して構成するメニュー（ほかのメニューの中のサブメニュー、割り当てた1項目）は、ここを通らない。
@@ -108,13 +86,11 @@ extension TimelineViewController {
         return settings.statusMenuGroups(showsActionBar: showsActionBar)
     }
 
-    /// 投稿のメニューのツリー。項目の出し分けに要る画面の状態を渡す。カスタム絵文字のメディアのメニューは、組む側が足す。
-    /// 組むだけでは通信しない。メニューに出る人の関係を再読み込みするのは、メニューを出す側が行う。
-    func statusMenuTree(status: Status?, notification: MastodonNotification?, id: ItemID, canSelectText: Bool) -> StatusMenuTree {
-        var tree = StatusMenuTree(status: status, notification: notification, now: now(), linkBrowser: settings.linkBrowser)
-        tree.favouriteIcon = settings.global.favouriteIcon
+    /// 投稿のメニューのツリー。項目の出し分けに要る画面の状態を渡す。
+    /// - Parameter customEmoji: カスタム絵文字のメディアのメニュー。
+    func statusMenuTree(status: Status?, notification: MastodonNotification?, id: ItemID, canSelectText: Bool, customEmoji: @escaping @MainActor (CustomEmoji) -> MenuNode<CustomEmojiMenuCommand>?) -> StatusMenuTree {
+        var tree = StatusMenuTree(status: status, notification: notification, now: now(), context: statusMenuContext, customEmoji: customEmoji)
         tree.rowStatus = self.status(for: id)
-        tree.myAccountID = myAccountID
         tree.canOpenThread = status.map(canOpenThread(of:)) ?? false
         tree.mediaIsCovered = status.map { mediaCover(for: $0) != nil } ?? false
         tree.canSelectText = canSelectText
@@ -124,29 +100,26 @@ extension TimelineViewController {
             tree.translationDisplay = translations?.isShowingOriginal(TranslationSource(shown)) == true ? .original : .translation
         }
         tree.canSelectPosts = canSelectPost(id)
-        tree.capabilities = capabilities
-        tree.localReactionEmojis = localReactionEmojis
-        tree.userMenu = userMenuSubmenuGroups
-        tree.userActions = userMenuActions
-        tree.hashtagMenu = settings.hashtagMenuLayout.submenuGroups(actions: settings.hashtagActions)
-        tree.hashtagActions = hashtagMenuActions?.withoutRefresh
-        tree.otherAccounts = otherAccounts?.list(loadsProfiles: false) ?? []
-        tree.otherAccountHashtagActions = { [otherAccounts] in otherAccounts?.hashtagActions(for: $0) }
-        tree.otherAccountGroups = settings.statusMenuLayout.submenuGroups(actions: settings.statusActions)
         return tree
+    }
+
+    /// 投稿のメニューに渡す、このタイムラインのアカウントと設定で決まる値。
+    private var statusMenuContext: StatusMenuContext {
+        StatusMenuContext(
+            settings: settings,
+            myAccountID: myAccountID,
+            capabilities: capabilities,
+            localReactionEmojis: localReactionEmojis,
+            userActions: userMenuActions,
+            hashtagActions: hashtagMenuActions,
+            otherAccounts: otherAccounts?.list(loadsProfiles: false) ?? [],
+            otherAccountHashtagActions: { [otherAccounts] in otherAccounts?.hashtagActions(for: $0) }
+        )
     }
 
     /// ほかのメニューの中にサブメニューとして出すときのユーザーメニューの並び順。ユーザーメニューの「別のアカウントで」の中身も、この並び順で構成する。
     var userMenuSubmenuGroups: MenuLayout<UserMenuItem>.Groups {
         settings.userMenuLayout.submenuGroups(actions: settings.userActions)
-    }
-
-    /// メニューに出るユーザーとの関係を、まとめて1回で再読み込みする。構成したメニューはキャッシュしていた関係のまま出し、再読み込みした関係は次に開いたときから使う。
-    /// キャッシュになかったユーザーとの関係の項目は、この再読み込みを待って中身を渡す。関係で中身が変わる項目を出していなければ読まない。
-    /// - Parameter groups: ユーザーメニューを構成した並び順。サブメニューでは隠した関係の項目も出るので、構成した並び順で決める。
-    private func reloadRelations(_ ids: [String], groups: MenuLayout<UserMenuItem>.Groups) {
-        guard !ids.isEmpty, groups.needsRelationship else { return }
-        userMenuActions?.reloadRelations(ids)
     }
 
     /// 投稿メニューのレンダラーと、選択された操作の実行処理。

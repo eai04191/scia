@@ -1,6 +1,6 @@
 import Foundation
-import SciaCore
 import Testing
+@testable import SciaCore
 
 /// ユーザーのメニューの組み方と、関係の項目が関係に合わせて中身を変えることを確かめる。決まりはdocs/menus.mdの「ユーザーのメニュー」にある。
 @MainActor
@@ -12,14 +12,16 @@ struct UserMenuTreeTests {
     }
 
     /// - Parameter known: クライアント側で分かっている相手との関係。渡さなければ、どの相手の関係もキャッシュしていない。
+    /// - Parameter reload: メニューを開いたときに、関係を再読み込みする相手を受け取る。
     /// - Parameter isExcluded: その人を自動翻訳の対象外にしているか。渡さなければ、自動翻訳の項目を出さない。
     private func actions(
         known: @escaping @MainActor (UserMenuTarget) -> KnownRelation? = { _ in nil },
+        reload: @escaping @MainActor ([String]) -> Void = { _ in },
         isExcluded: @escaping @MainActor (String) -> Bool? = { _ in nil }
     ) -> UserMenuActions {
         UserMenuActions(
             mention: { _ in }, copy: { _, _, _ in }, localServer: "example.social",
-            resolveTarget: { _ in throw CancellationError() }, loadRelation: { _, _ in nil }, knownRelation: known, reloadRelations: { _ in },
+            resolveTarget: { _ in throw CancellationError() }, loadRelation: { _, _ in nil }, knownRelation: known, reloadRelations: reload,
             changeRelation: { _, _ in }, editNote: { _ in }, report: { _, _, _ in }, addToList: { _ in }, editDisplay: { _ in },
             isExcludedFromAutoTranslation: isExcluded, accounts: AccountCache { _ in [] }
         )
@@ -50,19 +52,20 @@ struct UserMenuTreeTests {
             UserMenuSubject(mentionLink: try #require(alice.url), acct: "alice"),
             UserMenuSubject(handle: alice.acct),
         ]
+        var reloads: [[String]] = []
         for subject in subjects {
-            let tree = UserMenuTree(subject: subject, actions: actions(), linkBrowser: .inApp)
+            let tree = UserMenuTree(subject: subject, actions: actions(reload: { reloads.append($0) }), linkBrowser: .inApp)
             let groups = MenuLayout<UserMenuItem>.Groups.single(.editDisplay)
-            let menu = try #require(tree.menu(groups: groups, avatar: nil))
-            let profile = try #require(tree.profileScreenMenu(groups: groups))
+            let menu = try #require(tree.open(groups: groups, avatar: nil))
+            let profile = try #require(tree.openOnProfileScreen(groups: groups))
             for node in [menu, profile] {
                 let commands = node.flattenedChildren.compactMap(\.command)
                 #expect(commands.contains { if case .editDisplay = $0 { true } else { false } })
             }
             let inline = try #require(tree.submenu(groups: groups, avatar: nil))
             #expect(inline.title == UserDisplayTexts.edit(acct: subject.acct))
-            #expect(tree.relationReloadID(groups: groups) == nil)
         }
+        #expect(reloads.isEmpty)
     }
 
     @Test func displayCustomizationNeedsSessionActions() {
@@ -406,19 +409,24 @@ struct UserMenuTreeTests {
     // MARK: - 単独で出すメニュー
 
     /// 単独で出すメニューは、見出しの2行目にサーバー名を置く。プロフィール画面のメニューは見出しを置かず、「プロフィール」を出さない。
-    /// 関係を再読み込みするのは、関係で中身が変わる項目を出しているときだけ。
+    /// どちらも、開いたら関係を再読み込みする。関係で中身が変わる項目を出していないときと、相手を探すまでIDが分からないリンクのメンションでは読まない。
     @Test func standaloneAndProfileScreenMenus() throws {
-        let tree = UserMenuTree(subject: UserMenuSubject(.account(alice)), actions: nil, linkBrowser: .inApp)
-        let standalone = try #require(tree.menu(groups: MenuFixture.user.groups, avatar: .user(.account(alice))))
-        let profile = try #require(tree.profileScreenMenu(groups: MenuFixture.user.groups))
+        var reloads: [[String]] = []
+        let actions = actions(reload: { reloads.append($0) })
+        let tree = UserMenuTree(subject: UserMenuSubject(.account(alice)), actions: actions, linkBrowser: .inApp)
+        let standalone = try #require(tree.open(groups: MenuFixture.user.groups, avatar: .user(.account(alice))))
+        #expect(reloads == [["2"]])
+        let profile = try #require(tree.openOnProfileScreen(groups: MenuFixture.user.groups))
+        #expect(reloads == [["2"], ["2"]])
 
         #expect(standalone.title == "@alice\nremote.example")
         #expect(standalone.flattenedChildren.first?.title == "プロフィール")
         #expect(profile.title.isEmpty)
         #expect(!profile.flattenedChildren.map(\.title).contains("プロフィール"))
-        #expect(tree.relationReloadID(groups: MenuFixture.user.groups) == "2")
-        #expect(tree.relationReloadID(groups: layout(visible: [.profile, .report])) == nil)
-        let link = UserMenuTree(subject: UserMenuSubject(mentionLink: try #require(alice.url), acct: "alice"), actions: nil, linkBrowser: .inApp)
-        #expect(link.relationReloadID(groups: MenuFixture.user.groups) == nil)
+
+        _ = tree.open(groups: layout(visible: [.profile, .report]), avatar: nil)
+        let link = UserMenuTree(subject: UserMenuSubject(mentionLink: try #require(alice.url), acct: "alice"), actions: actions, linkBrowser: .inApp)
+        _ = link.open(groups: MenuFixture.user.groups, avatar: nil)
+        #expect(reloads.count == 2)
     }
 }

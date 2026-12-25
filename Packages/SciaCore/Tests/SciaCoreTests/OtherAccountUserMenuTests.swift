@@ -242,8 +242,8 @@ struct OtherAccountUserMenuTests {
         _ = await bob.lookUpPerson(at: try #require(Self.aliceURL))
         let tree = UserMenuTree(subject: UserMenuSubject(.account(alice)), actions: actions([bob]), linkBrowser: .inApp)
 
-        tree.refreshOtherAccounts(groups: MenuLayout<UserMenuItem>.Groups(main: [.init([.follow])], more: []))
-        tree.refreshOtherAccounts(groups: groups)
+        _ = tree.open(groups: MenuLayout<UserMenuItem>.Groups(main: [.init([.follow])], more: []), avatar: nil)
+        _ = tree.open(groups: groups, avatar: nil)
         try await waitUntil { fetched.withLock { $0 } == [["500"]] }
     }
 
@@ -282,12 +282,11 @@ struct OtherAccountUserMenuTests {
                 id: "100", createdAt: Date(timeIntervalSince1970: 100), account: people[0], content: "", spoilerText: "", uri: "https://remote.example/statuses/100", url: nil,
                 mentions: people.dropFirst().map { Mention(id: $0.id, username: $0.username, url: $0.url, acct: $0.acct) }
             ),
-            notification: nil, now: Date(timeIntervalSince1970: 0), linkBrowser: .inApp
-        )
-        tree.userMenu = MenuLayout<UserMenuItem>.Groups(main: [.init([.follow, .otherAccounts])], more: [])
-        tree.userActions = actions([bob])
+            notification: nil, now: Date(timeIntervalSince1970: 0), context: .fixture(userActions: actions([bob]))
+        ) { _ in nil }
+        tree.context.userMenu = MenuLayout<UserMenuItem>.Groups(main: [.init([.follow, .otherAccounts])], more: [])
 
-        tree.menu(groups: MenuLayout<StatusMenuItem>.Groups(main: [.init([.author, .mentionedUsers])], more: []), includesFollowRequest: false).refreshOtherAccountUsers()
+        #expect(tree.open(groups: MenuLayout<StatusMenuItem>.Groups(main: [.init([.author, .mentionedUsers])], more: []), includesFollowRequest: false) != nil)
         try await waitUntil { !fetched.withLock { $0 }.isEmpty }
         #expect(fetched.withLock { $0 } == [["51", "52", "53"]])
     }
@@ -300,12 +299,11 @@ struct OtherAccountUserMenuTests {
         let bobWithStatus = try account(search: { _ in [found] }, resolveAccount: { _ in otherAlice })
         var tree = StatusMenuTree(
             status: Status(id: "100", createdAt: Date(timeIntervalSince1970: 100), account: alice, content: "", spoilerText: "", uri: uri, url: nil),
-            notification: nil, now: Date(timeIntervalSince1970: 0), linkBrowser: .inApp
-        )
-        tree.userMenu = MenuLayout<UserMenuItem>.Groups(main: [.init([.follow, .otherAccounts])], more: [])
-        tree.userActions = actions([bobWithStatus])
-        tree.otherAccounts = [bobWithStatus]
-        tree.otherAccountGroups = .single(.author)
+            notification: nil, now: Date(timeIntervalSince1970: 0), context: .fixture(userActions: actions([bobWithStatus]))
+        ) { _ in nil }
+        tree.context.userMenu = MenuLayout<UserMenuItem>.Groups(main: [.init([.follow, .otherAccounts])], more: [])
+        tree.context.otherAccounts = [bobWithStatus]
+        tree.context.otherAccountGroups = .single(.author)
 
         let author = try #require(tree.menu(groups: .single(.author), includesFollowRequest: false).root?.flattenedChildren.first)
         #expect(author.flattenedChildren.contains { $0.title == "@bobで" })

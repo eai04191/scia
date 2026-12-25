@@ -231,14 +231,14 @@ extension TimelineViewController {
     private func swipeButton(for item: PostSwipeItem, entry: TimelineEntry, id: ItemID, tree: StatusMenuTree) -> PostSwipeButton? {
         switch item {
         case .menu:
-            guard tree.menu(groups: defaultStatusMenuGroups(for: id, status: entry.targetStatus), includesFollowRequest: false).root != nil else { return nil }
+            guard tree.unopenedMenu(groups: defaultStatusMenuGroups(for: id, status: entry.targetStatus)) != nil else { return nil }
             return PostSwipeButton(title: TimelineScreenTexts.swipeMenu, symbolName: item.symbolName)
         case .actionBar:
             guard actionBarOpening(in: entry) == .toggles else { return nil }
             let title = openActionBarItemID == id ? TimelineScreenTexts.closeActionBar : item.title
             return PostSwipeButton(title: title, symbolName: item.symbolName)
         case .status(let statusItem):
-            let root = tree.menu(groups: .single(statusItem), includesFollowRequest: false).root
+            let root = tree.unopenedMenu(groups: .single(statusItem))
             switch MenuItemOutcome(singleItemMenu: root) {
             case .unavailable:
                 return nil

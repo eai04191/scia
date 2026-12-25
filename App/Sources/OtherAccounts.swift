@@ -22,7 +22,7 @@ final class OtherAccounts {
 
     /// - Parameters:
     ///   - current: このセッションのアカウント（一覧には含めない）。
-    ///   - tasks: 再取得処理を実行するセッションのタスクスコープ。
+    ///   - tasks: ハッシュタグの操作の結果を待つ処理を実行する、セッションのタスクスコープ。
     ///   - shared: ウィンドウ間で共有するアカウントごとの状態ストア。
     ///   - defaults: 最近使った絵文字の保存先。
     init(current: Credential, tasks: TaskScope, settings: AppSettings, shared: SignedInAccounts = AppDependencies.signedInAccounts, defaults: UserDefaults = .standard) {
@@ -42,7 +42,7 @@ final class OtherAccounts {
     }
 
     /// 現在ログインしている他のアカウント一覧。アカウント切り替えメニューと同じ順序で、開くたびに参照して追加・ログアウトを反映する。
-    /// - Parameter loadsProfiles: 未取得のアバターとサーバー対応状況を再読み込みするか。メニューを開くときのみ読み込み、アクションバーのボタン有効化判定など非表示時には通信しない（スクロール時の不要な外部サーバー通信を防ぐため）。
+    /// - Parameter loadsProfiles: 未取得のアバターとサーバー対応状況を再読み込みするか。投稿のメニューの分は、メニューを開くときに`StatusMenuTree.open(groups:includesFollowRequest:)`が読み込むので、falseを渡す。
     func list(loadsProfiles: Bool = true) -> [OtherAccount] {
         let listed = shared.others(than: current.id).map(\.account)
         guard loadsProfiles else { return listed }
@@ -53,16 +53,6 @@ final class OtherAccounts {
             account.loadCapabilities()
         }
         return listed
-    }
-
-    /// 以前に取得済みの`status`と関連アカウントの関係性を、そのアカウントで再取得する。「別のアカウントで」メニュー表示時に呼び、次回以降の表示に反映する。
-    /// - Parameters:
-    ///   - people: 投稿者以外にメニューへ表示するアカウント。構成済みメニューの`otherAccountPeople`を渡す。
-    ///   - relationIDs: 取得済み投稿において関係項目を表示するアカウントのID一覧。`otherAccountRelationIDs`を渡す。
-    func refresh(_ status: Status, people: [Account], relationIDs: @escaping @MainActor (Status, OtherAccount) -> [String]) {
-        for account in list(loadsProfiles: false) where account.known(status) != nil {
-            tasks.run(.action) { await account.refresh(status, people: people, relationIDs: relationIDs) }
-        }
     }
 
     /// 「アカウントを管理」画面で、指定アカウント自身の情報をそのトークンで取得するクロージャーを返す。

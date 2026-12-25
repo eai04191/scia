@@ -2746,6 +2746,7 @@ final class SessionController {
     /// ユーザーのメニューのメンション、ハンドルとその一部のコピー、関係の項目。メンションは、編集の途中でも編集中の本文に入れる。
     private var userMenuActions: UserMenuActions {
         UserMenuActions(
+            session: session,
             mention: { [weak self] target in
                 self?.resolveIdentity(of: target, failureTitle: SessionTexts.Failure.mention) { identity in
                     UserAction.mention.record()
@@ -2759,12 +2760,6 @@ final class SessionController {
                     notify()
                 }
             },
-            localServer: credential.server,
-            resolveTarget: { [session] target in try await session.identity(of: target) },
-            loadRelation: { [session] target, identity in try await session.relation(of: target, identity: identity) },
-            knownRelation: { [session] target in session.knownRelation(of: target) },
-            // メニューに出る人の関係を、まとめて1回で再読み込みする。関係をキャッシュしていない人は、開いたメニューがこの再読み込みを待つので、操作として送る。
-            reloadRelations: { [session] ids in session.relationships.reload(ids, purpose: .action) },
             changeRelation: { [weak self] change, relation in
                 self?.confirmChanging(change, of: relation)
             },
@@ -2782,15 +2777,11 @@ final class SessionController {
             editDisplay: { [weak self] target in
                 self?.openUserDisplayEditor(for: target)
             },
-            isExcludedFromAutoTranslation: { [session] acct in session.isExcludedFromAutoTranslation(acct: acct) },
             excludeFromAutoTranslation: { [weak self] isExcluded, acct in
                 guard let self else { return }
                 let title = session.excludeFromAutoTranslation(isExcluded, acct: acct)
                 notices.showTransient(Notice(id: "user.autoTranslationChanged", kind: .success, title: title), duration: AppDependencies.tuning.value(of: TuningCatalog.mediaSavedChipDuration))
             },
-            accounts: accounts,
-            // メニューを組むたびに呼ばれるので、アバターを読まない。開いたときにメニューが読む。
-            otherAccounts: { [weak self] in self?.otherAccounts.list(loadsProfiles: false) ?? [] },
             performAsOtherAccount: { [weak self] account, action in
                 self?.perform(action, as: account)
             },

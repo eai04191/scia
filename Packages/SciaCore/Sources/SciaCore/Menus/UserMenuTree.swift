@@ -96,6 +96,7 @@ public struct UserMenuActions {
     /// `resolveTarget`で決めた相手と自分の関係を読む。相手が自分でも読む。キャッシュした関係を再読み込みしている途中なら、それを待つ。
     public let loadRelation: @MainActor (UserMenuTarget, UserIdentity) async throws -> UserRelation?
     /// ローカルで分かっている相手との関係。相手のIDが分からないか、関係をキャッシュしていなければnil。
+    /// リンクのメンションでは、相手を探し終えたあとにも呼ぶ。探している間にメニューを閉じても呼ぶので、メニューと一緒に捨てるものを中で使わない。
     public let knownRelation: @MainActor (UserMenuTarget) -> KnownRelation?
     /// 相手たちとの関係をまとめて1回で再読み込みし、キャッシュする。自分のメモを出すため、自分も含める。
     public let reloadRelations: @MainActor ([String]) -> Void
@@ -169,6 +170,8 @@ public struct UserMenuActions {
 /// ユーザーのメニュー。投稿のメニューのサブメニュー、アバターや人のリストの行、本文や自己紹介のメンション、プロフィール画面の「…」で、同じ並びから組む。
 /// 決まりはdocs/menus.mdの「ユーザーのメニュー」にある。項目の名前、並び、出す条件、見出しはここだけが知る。
 /// 選択したときの動き（共有のシートを出す起点、プロフィールを開く先）と、人のアバターの画像は、出す場所が決める。
+///
+/// メニューを開くときは、`open(groups:avatar:)`か`openOnProfileScreen(groups:)`で組む。投稿のメニューの中のサブメニューは、`StatusMenuTree`が組む。
 @MainActor
 public struct UserMenuTree {
     public let subject: UserMenuSubject
@@ -192,7 +195,7 @@ public struct UserMenuTree {
     /// カスタマイズのほかの中身が1つで、「その他」にカスタマイズのほかに何もなければ、サブメニューにせず「@acctのプロフィール」のように直接並べ、カスタマイズは出さない。出す項目がなければnil。
     /// 関係の再読み込みは、投稿のメニューに出る人をまとめて1回で頼むため、ここでは頼まない。
     /// - Parameter avatar: その人のアバター。nilならアバターを付けない。
-    public func submenu(groups: MenuLayout<UserMenuItem>.Groups, avatar: MenuAvatar?) -> MenuNode<UserMenuCommand>? {
+    func submenu(groups: MenuLayout<UserMenuItem>.Groups, avatar: MenuAvatar?) -> MenuNode<UserMenuCommand>? {
         // 関係の項目は読んでから中身が決まり、名前に相手を入れられないため、1つだけでもサブメニューにする。
         let others = groups.excludingCustomize
         // 「別のアカウントで」も、名前に相手を入れられないため同じ。
@@ -206,19 +209,41 @@ public struct UserMenuTree {
         return .submenu(heading.title, subtitle: heading.subtitle, icon: avatar.map { .avatar($0, fallbackSymbol: nil) }, children)
     }
 
-    /// 単独で出すメニュー（アバターや人のリストの行、本文や自己紹介のメンション）。サブメニューの項目がないので、「プロフィール」にその人のアバターを付ける。
-    /// 単独で出すメニューの見出しでは、UIKitがサブタイトルを描かないため、サーバー名を2行目に置く。出す項目がなければnil。
+    /// 単独で出すメニュー（アバターや人のリストの行、本文や自己紹介のメンション）を開くときの中身。メニューを開くたびに1回呼ぶ。出す項目がなければnil。
+    /// 中身は、キャッシュしている関係でその場で組む。次に開いたときのために、その人との関係と、ほかのアカウントのアバターとその人との関係を、ここで再読み込みする。
     /// - Parameter avatar: 「プロフィール」に付けるその人のアバター。出せなければアイコンを付ける。
-    public func menu(groups: MenuLayout<UserMenuItem>.Groups, avatar: MenuAvatar?) -> MenuNode<UserMenuCommand>? {
+    public func open(groups: MenuLayout<UserMenuItem>.Groups, avatar: MenuAvatar?) -> MenuNode<UserMenuCommand>? {
+        let root = menu(groups: groups, avatar: avatar)
+        reload(groups: groups)
+        return root
+    }
+
+    /// プロフィール画面のナビゲーションバーの「…」に出すメニューを開くときの中身。`open(groups:avatar:)`と同じく、開くたびに1回呼び、次に開いたときのために再読み込みする。
+    /// 開いているプロフィールを開くだけの「プロフィール」は出さない。見出しも置かない。開いているプロフィールの人のメニューなので、見れば分かるため。出す項目がなければnil。
+    public func openOnProfileScreen(groups: MenuLayout<UserMenuItem>.Groups) -> MenuNode<UserMenuCommand>? {
+        let root = profileScreenMenu(groups: groups)
+        reload(groups: groups)
+        return root
+    }
+
+    /// `groups`で組んだメニューを開いたときの再読み込み。
+    /// その人との関係は、関係で中身が変わる項目を出しているときだけ読む。リンクのメンションは、相手を探すまでIDが分からないので、ここでは読まず、相手を探したあとに関係を読むところ（`UserMenuActions.loadRelation`）で再読み込みする。
+    func reload(groups: MenuLayout<UserMenuItem>.Groups) {
+        Self.refreshOtherAccounts(of: [self], groups: groups)
+        guard let id = subject.id, groups.needsRelationship else { return }
+        actions?.reloadRelations([id])
+    }
+
+    /// 単独で出すメニューの中身。サブメニューの項目がないので、「プロフィール」にその人のアバターを付ける。
+    /// 単独で出すメニューの見出しでは、UIKitがサブタイトルを描かないため、サーバー名を2行目に置く。
+    func menu(groups: MenuLayout<UserMenuItem>.Groups, avatar: MenuAvatar?) -> MenuNode<UserMenuCommand>? {
         let children = nodes(groups: groups, offersProfile: true, profileAvatar: avatar)
         guard !children.isEmpty else { return nil }
         let heading = UserHeading(acct: subject.acct)
         return .submenu(heading.subtitle.map { "\(heading.title)\n\($0)" } ?? heading.title, children)
     }
 
-    /// プロフィール画面のナビゲーションバーの「…」に出すメニュー。開いているプロフィールを開くだけの「プロフィール」は出さない。
-    /// 見出しは置かない。開いているプロフィールの人のメニューなので、見れば分かるため。出す項目がなければnil。
-    public func profileScreenMenu(groups: MenuLayout<UserMenuItem>.Groups) -> MenuNode<UserMenuCommand>? {
+    func profileScreenMenu(groups: MenuLayout<UserMenuItem>.Groups) -> MenuNode<UserMenuCommand>? {
         let children = nodes(groups: groups, offersProfile: false, profileAvatar: nil)
         return children.isEmpty ? nil : .submenu("", children)
     }
@@ -229,14 +254,6 @@ public struct UserMenuTree {
         let groups = MenuLayout<UserMenuItem>.Groups(main: [.init(UserMenuItem.copyItems)], more: [])
         let children = nodes(groups: groups, offersProfile: false, profileAvatar: nil)
         return children.isEmpty ? nil : .submenu("", children)
-    }
-
-    /// 単独で出すメニューとプロフィール画面のメニューで、開くたびに関係を再読み込みする相手のID。
-    /// 関係で中身が変わる項目を出していなければ再読み込みしないのでnil。リンクのメンションは、相手を探すまでIDが分からないため、
-    /// ここではなく、相手を探したあとに関係を読むところ（`UserMenuActions.loadRelation`）で再読み込みする。
-    public func relationReloadID(groups: MenuLayout<UserMenuItem>.Groups) -> String? {
-        guard let id = subject.id, groups.needsRelationship else { return nil }
-        return id
     }
 
     private func nodes(groups: MenuLayout<UserMenuItem>.Groups, offersProfile: Bool, profileAvatar: MenuAvatar?) -> [MenuNode<UserMenuCommand>] {
@@ -526,15 +543,11 @@ extension UserMenuTree {
         }
     }
 
-    /// 「別のアカウントで」を出す並びなら、ほかのアカウントのアバターを読み、前に見つけたこの人との関係を、そのアカウントで再読み込みする。
-    /// 組んだメニューはキャッシュしていた関係のまま出し、再読み込みした関係は次に開いたときから使う。メニューを開くときだけ呼ぶ。組むたびに呼ぶと、スクロールで投稿を組むたびにほかのサーバーへ通信するため。
-    /// - Parameter groups: メニューを組んだ並び。
-    public func refreshOtherAccounts(groups: MenuLayout<UserMenuItem>.Groups) {
-        Self.refreshOtherAccounts(of: [self], groups: groups)
-    }
-
-    /// `trees`の人たちの「別のアカウントで」を、ほかのアカウントごとに、関係をまとめて1回で再読み込みする。投稿のメニューのように、1つのメニューに何人も出るときに使う。
-    /// - Parameter groups: メニューを組んだ並び。
+    /// 「別のアカウントで」を出す並びなら、ほかのアカウントのアバターを読み、前に見つけた`trees`の人たちとの関係を、ほかのアカウントごとにまとめて1回で再読み込みする。
+    /// メニューを開くときだけ呼ぶ。組むたびに呼ぶと、スクロールで投稿を組むたびにほかのサーバーへ通信するため。
+    /// - Parameters:
+    ///   - trees: メニューに出る人のメニュー。投稿のメニューのように、1つのメニューに何人も出るときは、全員分を渡す。
+    ///   - groups: メニューを組んだ並び。
     static func refreshOtherAccounts(of trees: [UserMenuTree], groups: MenuLayout<UserMenuItem>.Groups) {
         guard let actions = trees.lazy.compactMap(\.actions).first, (groups.main + groups.more).contains(where: { $0.items.contains(.otherAccounts) }) else { return }
         guard trees.contains(where: { $0.subject.personLookup != nil }) else { return }

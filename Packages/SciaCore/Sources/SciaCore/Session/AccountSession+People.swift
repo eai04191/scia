@@ -85,6 +85,49 @@ extension AccountSession {
     }
 }
 
+extension UserMenuActions {
+    /// `session`のアカウントで見ているユーザーのメニューの動き。相手を探すこと、関係を読むこと、自動翻訳の対象外かどうか、「別のアカウントで」に並べるアカウントは、`session`から取る。
+    /// 投稿欄やシートを開くこと、済んだことと失敗を出すことは画面によって違うので、UIが渡す。どれも渡し忘れると選択しても何も起きないので、既定値を置かない。
+    @MainActor
+    public init(
+        session: AccountSession,
+        mention: @escaping @MainActor (UserMenuTarget) -> Void,
+        copy: @escaping @MainActor (UserMenuTarget, UserHandlePart, _ notify: @escaping @MainActor () -> Void) -> Void,
+        changeRelation: @escaping @MainActor (UserRelationChange, UserRelation) -> Void,
+        editNote: @escaping @MainActor (UserRelation) -> Void,
+        report: @escaping @MainActor (_ accountID: String, _ acct: String, _ statusID: String?) -> Void,
+        addToList: @escaping @MainActor (UserMenuTarget) -> Void,
+        editDisplay: @escaping @MainActor (UserMenuTarget) -> Void,
+        excludeFromAutoTranslation: @escaping @MainActor (Bool, _ acct: String) -> Void,
+        performAsOtherAccount: @escaping @MainActor (OtherAccount, OtherAccountUserAction) -> Void,
+        logIn: @escaping @MainActor (RequestAccount) -> Void,
+        findProfileURL: @escaping @MainActor (UserMenuTarget, _ proceed: @escaping @MainActor (URL) -> Void) -> Void
+    ) {
+        self.init(
+            mention: mention,
+            copy: copy,
+            localServer: session.credential.server,
+            resolveTarget: { try await session.identity(of: $0) },
+            loadRelation: { try await session.relation(of: $0, identity: $1) },
+            knownRelation: { session.knownRelation(of: $0) },
+            // 関係をキャッシュしていない人は、開いたメニューがこの再読み込みを待つので、操作として送る。
+            reloadRelations: { session.relationships.reload($0, purpose: .action) },
+            changeRelation: changeRelation,
+            editNote: editNote,
+            report: report,
+            addToList: addToList,
+            editDisplay: editDisplay,
+            isExcludedFromAutoTranslation: { session.isExcludedFromAutoTranslation(acct: $0) },
+            excludeFromAutoTranslation: excludeFromAutoTranslation,
+            accounts: session.accounts,
+            otherAccounts: { session.otherAccounts },
+            performAsOtherAccount: performAsOtherAccount,
+            logIn: logIn,
+            findProfileURL: findProfileURL
+        )
+    }
+}
+
 extension AccountRelationships {
     /// 相手のIDが分かっていて、自分か、関係をキャッシュしている相手なら、その関係。
     func known(_ target: UserMenuTarget, myID: String) -> KnownRelation? {

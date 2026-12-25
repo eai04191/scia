@@ -23,7 +23,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - `AccountRegistry`と`KeychainCredentialStore(service:)`: ログインしたアカウント。サービス名はUIで決める
 - `SignedInAccounts`: ログインしているアカウントごとの「別のアカウントで」用のコンポーネント（`SignedInAccount`）の表。アプリに1つ持ち、ウィンドウごとに作らない。1つのアカウントに、`OtherAccount`、そのアカウントのクライアント、ハッシュタグの状態（`AccountHashtags`）、投稿欄の上限と既定値を持つ。使われたアカウントの分だけ作り、ログインし直しても同じものを使い続け、ログアウトしたら閉じて捨てる。ストリーミングはつながない
   - ほかのアカウントとして送るときは、`SignedInAccount.client`を使う。送るたびにまだログインしているかを確かめて今のトークンで送り、ログアウトしていれば何も送らずに`RemovedAccount`を投げる。`MastodonClient`をUIで作ると、ログアウトしたあとも送ってしまう
-  - ウィンドウごとに持つのは絵文字のパレットのメニュー、リアクションの絵文字ピッカー、ハッシュタグ操作の完了・失敗チップの表示先だけ。ハッシュタグのメニューの操作は、`AccountHashtags.menuActions(addToCompose:change:)`で作ったものを、メニューを出すウィンドウが`StatusMenuTree.otherAccountHashtagActions`に渡す（iOSは`App/Sources/OtherAccounts.swift`）
+  - ウィンドウごとに持つのは絵文字のパレットのメニュー、リアクションの絵文字ピッカー、ハッシュタグ操作の完了・失敗チップの表示先だけ。ハッシュタグのメニューの操作は、`AccountHashtags.menuActions(addToCompose:change:)`で作ったものを、メニューを出すウィンドウが`StatusMenuContext.otherAccountHashtagActions`に渡す（iOSは`App/Sources/OtherAccounts.swift`）
 - ログアウトは`AccountLogout.logOut(_:from:defaults:settings:images:)`。アカウントのリストから消し、そのアカウントのために保存した設定、メディアのキャッシュ、そのサーバーのカスタム絵文字のリストを消す。呼んだあと、そのアカウントのセッションを閉じ、残ったアカウントかログインの画面を出すのはUI。使う人がログアウトを選んだときだけ呼ぶ
 
 ## ログイン
@@ -105,13 +105,18 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - 自分の投稿を引用できる人の変更は`QuoteControl.setPolicy(_:of:onFinish:)`、自分の投稿への引用の取り消しは、`Confirmation.revokingQuote(by:)`で確かめてから`QuoteControl.revoke(_:onFinish:)`。どちらも結果をどの一覧にも当てる。ある投稿を引用した投稿のタイムラインは、`SavedStatusesModel`を`.quotes(of:)`で作る（[quote.md](quote.md)）
 - 選んだ投稿のまとめてブーストは`BatchReblog(session:interactions:)`、まとめて共有は`BatchShare(tasks:fetch:)`（[batch-actions.md](batch-actions.md)）。選んだタイムラインを離れても続けるので、画面ではなくセッションに1つずつ持つ。送る順、間隔、続けて始めた分の並べ方、失敗したところからの続きは中で決まる
   - UIが書くのは、進捗（`onProgressChange`）と失敗（`BatchReblog.onFailure`、`BatchShare.onFinish`）の出し方、止める前の確認、共有のシート。失敗の「続きからブースト」は`canResume(_:)`がtrueのときだけ出し、選択されたら`resume(_:)`を呼ぶ
-- 引用できるか、引用を取り消せるかは、サーバーで違うので、`session.capabilities.quotes`（`QuoteRules`）に聞く。投稿の`quoteApproval`を直接見ない。投稿のメニュー（`StatusMenuTree`）には`capabilities`を渡す（[quote.md](quote.md)の「Fedibirdの形」）
+- 引用できるか、引用を取り消せるかは、サーバーで違うので、`session.capabilities.quotes`（`QuoteRules`）に聞く。投稿の`quoteApproval`を直接見ない。投稿のメニューには`StatusMenuContext.capabilities`で渡す（[quote.md](quote.md)の「Fedibirdの形」）
 - 新しく投稿するときの既定（公開範囲、引用できる人、言語、閲覧注意）の画面は`PostingDefaultsModel`。保存は`AccountSession.updatePostingDefault(_:)`を通り、`onPreferencesLoad`で届くので、そこで`applyComposeDefaults(to:)`を呼んで投稿欄に反映する（[account-screen.md](account-screen.md)）
 
 ## メニューと確認と失敗
 
 - ユーザーの表示の編集は共通の`UserMenuTree`が`editDisplay`命令を出し、`UserMenuActions.editDisplay`へ選んだ対象を渡す。UIは対象を解決し、既存の表示編集画面を開く。メニューの既定では非表示。
-- 何を出すかはSciaCoreが決め、UIは描くだけにする。確認は`Confirmation`、メニューは`MenuNode`（`StatusMenuTree`など）。投稿のボタンの操作可否だけが要る場合は`StatusMenuTree.isAvailable(_:)`で、メニューを開くときの更新情報を組まずに判定する
+- 何を出すかはSciaCoreが決め、UIは描くだけにする。確認は`Confirmation`、メニューは`MenuNode`（`StatusMenuTree`など）
+- 投稿とユーザーのメニューは、開くたびに、名前が`open`で始まる関数を1回呼んで組む。次に開いたときのための再読み込み（人との関係、ハッシュタグの状態、ほかのアカウントの分）も中で行うので、UIから別に呼ばない
+  - 投稿のメニューは`StatusMenuTree.open(groups:includesFollowRequest:)`。並びは`AppSettings.statusMenuGroups(showsActionBar:)`で決める。アカウントと設定で決まる値は`StatusMenuContext`、メニューを出す行や画面で決まる値は`StatusMenuTree`のプロパティで渡す。メディアのメニューの「投稿」（`MediaMenuTree.statusMenu`）にも、これで組んだものを渡す
+  - 保留中の通知の行のメニューは`StatusMenuTree.openNotificationRequest(from:context:)`
+  - ユーザーのメニューは`UserMenuTree.open(groups:avatar:)`で、開いているプロフィールの「…」だけは`openOnProfileScreen(groups:)`。メンションや関係の項目の動きは`UserMenuActions(session:…)`で作る
+  - 開かずに、投稿の項目を出せるかや今の名前だけを決めるとき（アクションバーのボタン、スワイプのボタン）は、何も送らない`StatusMenuTree.isAvailable(_:)`と`unopenedMenu(groups:)`を使う
 - 受け持たない項目を外した並びは、`MenuLayout(defaultElements:)`で作る
 - タップ、長押し、スワイプのボタン、アクションバーのボタンで選択された操作は、`ObjectActionResponse(to:from:primaryIsAvailable:actionBar:singleItemMenu:)`で、何をするかを決めてから行う。行えないときに何もしないか、チップを出すか、ふだんのメニューを出すかは、選択した場所で違う（[object-actions.md](object-actions.md)の「項目を行う」）
   - 長押しでは、返りが`objectMenu`なら長押しを受けずにふだんのメニューを出す。行のタップを受けるかは`ObjectActions.acceptsTap(primaryIsAvailable:)`で決める

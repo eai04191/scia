@@ -3017,12 +3017,10 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     /// 組むだけで通信しない。メニューを出すときと違い、メニューに出る人の関係は再読み込みせず、カスタム絵文字の画像も読まない。
     func offlineStatusMenuTree(for status: Status, id: ItemID, canSelectText: Bool) -> StatusMenuTree {
         let notification: MastodonNotification? = if case .notification(let notification) = entry(for: id) { notification } else { nil }
-        var tree = statusMenuTree(status: status, notification: notification, id: id, canSelectText: canSelectText)
         let emojiGroups = settings.customEmojiMenuLayout.groups
-        tree.customEmoji = { [weak self] emoji in
+        return statusMenuTree(status: status, notification: notification, id: id, canSelectText: canSelectText) { [weak self] emoji in
             self?.customEmojiMenuTree(for: emoji).submenu(groups: emojiGroups)
         }
-        return tree
     }
 
     /// 中身を置いたときに、本文を「テキストを選択」で選べるか。本文があり、注意書きで折りたたんでいないときに選べる。
