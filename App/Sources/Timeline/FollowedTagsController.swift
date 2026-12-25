@@ -8,7 +8,7 @@ import SciaCore
 final class FollowedTagsController {
     private(set) lazy var viewController = TimelineViewController(texts: .followedTags, settings: settings) { [weak self] in await self?.refresh() }
     private let store: FollowedTagsStore
-    private let followedTags: LatestValueCache<[Hashtag]>
+    private let client: MastodonClient
     /// この画面が始めた処理の所有者。セッションの所有者の子で、ログアウトやアカウントの切り替えで止まる。
     private let tasks: TaskScope
     private let logger = SciaLog.logger(category: "followedTags")
@@ -16,22 +16,29 @@ final class FollowedTagsController {
     private var isShown = false
 
     /// `session`の部品で作り、`session`に登録する。電波の回復などのやり直しと、トークンが無効と分かったときに止めるのを`session`から受け取る。
-    /// - Parameter followedTags: ハッシュタグのメニューがフォローしているかを決めるのと同じ、フォロー中のハッシュタグ。どちらで再読み込みしても、もう一方に効く。
+    /// ハッシュタグのメニューがフォローしているかを決めるのと同じもの（`AccountSession.hashtags`）を読む。どちらで再読み込みしても、もう一方に効く。
     private let settings: AppSettings
 
-    init(followedTags: LatestValueCache<[Hashtag]>, session: AccountSession) {
+    init(session: AccountSession) {
         settings = session.settings
+        client = session.client
         tasks = session.tasks.child()
-        self.followedTags = followedTags
-        // 再読み込みは、始める側が通信の目的を指定して始める（`loadNow`）。ここでは、いちばん新しい再読み込みの結果を受け取る。
-        store = FollowedTagsStore { try await followedTags.latest() }
+        let hashtags = session.hashtags
+        store = FollowedTagsStore { try await hashtags.reloadFollowed() }
         viewController.onRetry = { [weak self] in self?.load(purpose: .action) }
         session.register(self)
+        hashtags.addListener(owner: self) { [weak self] event in
+            switch event {
+            case .changed(.follow, let name): self?.didFollow(name)
+            case .changed(.unfollow, let name): self?.didUnfollow(name)
+            case .followedLoaded(let tags): self?.cacheDidLoad(tags)
+            case .changed, .featuredLoaded, .featuredChanged: break
+            }
+        }
     }
 
     /// メニューを開いたときなど、ほかで再読み込みしたハッシュタグを出す。読み込み中なら、その読み込みが出す。
-    /// 再読み込みした結果を受け取れるのは1つだけなので、画面を組むセッションが受け取って、開いている画面すべてに渡す。
-    func cacheDidLoad(_ tags: [Hashtag]) {
+    private func cacheDidLoad(_ tags: [Hashtag]) {
         guard store.receive(tags) else { return }
         show(cause: .background)
     }
@@ -50,13 +57,13 @@ final class FollowedTagsController {
     }
 
     /// アプリの中でフォローしたタグを、再読み込みするのを待たずに先頭に入れる。
-    func didFollow(_ tag: Hashtag) {
-        store.didFollow(tag)
+    private func didFollow(_ name: String) {
+        store.didFollow(Hashtag(name: name, url: client.tagPageURL(name)))
         if store.isLoaded { show(cause: .background) }
     }
 
     /// アプリの中でフォローを外したタグを、再読み込みするのを待たずに除く。使う人の操作で消えるので、閉じる動きで消す。
-    func didUnfollow(_ name: String) {
+    private func didUnfollow(_ name: String) {
         store.didUnfollow(name)
         if store.isLoaded { show(cause: .userAction) }
     }
@@ -78,11 +85,9 @@ final class FollowedTagsController {
     }
 
     private func loadNow(purpose: RequestPurpose, during operation: String) async {
-        // 読み込み中なら、走っている読み込みに任せる。重ねて再読み込みすると、同じものを2回読むため。
-        guard !store.isLoading else { return }
-        followedTags.reload(purpose: purpose)
         do {
-            guard try await store.load() else { return }
+            // 読み込み中なら、走っている読み込みに任せる。
+            guard try await RequestPurpose.$current.withValue(purpose, operation: { try await store.load() }) else { return }
             show(cause: .background)
             logger.info("followedTags \(operation, privacy: .public) done count=\(self.store.tags.count, privacy: .public)")
         } catch {

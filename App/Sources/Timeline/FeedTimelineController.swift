@@ -137,11 +137,6 @@ final class FeedTimelineController: SessionOwned {
     }
     #endif
 
-    /// ミュートしたハッシュタグの付いた投稿とブーストを除く。
-    func setTag(_ name: String, excluded: Bool) {
-        model.setTag(name, excluded: excluded)
-    }
-
     /// ミュートかブロックした相手の投稿とブーストを除く。
     func setAccount(_ id: String, excluded: Bool) {
         model.setAccount(id, excluded: excluded)

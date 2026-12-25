@@ -78,6 +78,13 @@ public final class SessionStatuses {
         changeQuoteSources(.status(id)) { $0.delete(id) }
     }
 
+    /// ハッシュタグをミュートしたことと、解除したか期限が切れたことを、どの一覧にも伝える。`AccountHashtags`が呼ぶ。
+    func setTag(_ name: String, excluded: Bool) {
+        for list in lists.compactMap(\.list) {
+            list.setTag(name, excluded: excluded)
+        }
+    }
+
     /// 引用元の変化を保持し、変わったときだけ`onQuoteSourcesChange`を呼ぶ。
     /// ストリーミングで届いた編集と削除、ミュートとブロックの変化にも使う。
     public func changeQuoteSources(_ change: QuoteSourceChange, _ apply: (inout QuoteSourceChanges) -> Void) {
@@ -100,9 +107,13 @@ public protocol SessionStatusList: AnyObject {
     func receivePosted(_ status: Status)
     /// `quotingID`の投稿による引用が取り消された。引用した投稿のタイムラインだけが、その投稿を除く。既定では何もしない。
     func quoteWasRevoked(by quotingID: Status.ID)
+    /// ハッシュタグをミュートした（`excluded`がtrue）か、解除した。そのハッシュタグの付いた投稿を除くのは、タイムラインと通知だけ。
+    /// プロフィール、スレッド、ユーザーのハッシュタグのタイムライン、ブックマークなど、ほかの一覧は除かない（docs/menus.mdの「ハッシュタグのメニュー」）。既定では何もしない。
+    func setTag(_ name: String, excluded: Bool)
 }
 
 extension SessionStatusList {
+    public func setTag(_ name: String, excluded: Bool) {}
     public func receivePosted(_ status: Status) {}
     public func quoteWasRevoked(by quotingID: Status.ID) {}
 }

@@ -1,5 +1,6 @@
 import Foundation
 import SciaTesting
+import Synchronization
 import Testing
 @_spi(FailureDisplay) @testable import SciaCore
 
@@ -57,8 +58,11 @@ struct CompletionModelTests {
             return [FeaturedTag(id: "1", name: "猫写真", statusesCount: 10), FeaturedTag(id: "2", name: "今日の猫", statusesCount: 300)]
         }
 
+        private(set) var recentTagRequests = 0
+
         func recent() -> [Hashtag] {
-            [Hashtag(name: "猫"), Hashtag(name: "猫写真"), Hashtag(name: "犬")]
+            recentTagRequests += 1
+            return [Hashtag(name: "猫"), Hashtag(name: "猫写真"), Hashtag(name: "犬")]
         }
 
         private(set) var statusTagRequests = 0
@@ -116,24 +120,61 @@ struct CompletionModelTests {
 
     private let server = Server()
 
+    /// プロフィールに載せているタグを変えられるサーバー。
+    private final class FeaturedServer: Sendable {
+        struct Tag {
+            let id: String
+            let name: String
+            var statusesCount = 1
+        }
+
+        private let state: Mutex<(tags: [Tag], isDown: Bool, reads: Int)>
+
+        init(_ tags: [Tag]) {
+            state = Mutex((tags, false, 0))
+        }
+
+        var reads: Int { state.withLock { $0.reads } }
+        func setDown(_ isDown: Bool) { state.withLock { $0.isDown = isDown } }
+        func setTags(_ tags: [Tag]) { state.withLock { $0.tags = tags } }
+
+        @MainActor
+        func session() -> AccountSession {
+            .testing(transport: RoutedTransport { [self] request in
+                state.withLock { state in
+                    let path = request.url?.path() ?? ""
+                    if request.httpMethod == "DELETE" {
+                        state.tags.removeAll { path.hasSuffix("/\($0.id)") }
+                        return (200, Data("{}".utf8))
+                    }
+                    state.reads += 1
+                    let rows = state.tags.map { #"{"id":"\#($0.id)","name":"\#($0.name)","statuses_count":\#($0.statusesCount)}"# }
+                    return state.isDown ? (500, Data()) : (200, Data("[\(rows.joined(separator: ","))]".utf8))
+                }
+            })
+        }
+    }
+
     /// 待ち時間を検証しないテストでは、入力の停止を待たずに問い合わせる。続けて入力した語は、問い合わせる前にキャンセルされるので、最後の語だけを問い合わせる。
     private func makeCompletion(
         limit: Int = 5,
         minimumSearch: Int = 1,
         recentMentions: RecentMentions? = nil,
+        hashtags: AccountHashtags? = nil,
         sleep: @escaping @Sendable (Duration) async throws -> Void = { _ in try Task.checkCancellation() }
     ) -> CompletionModel {
         let server = server
+        let sources = CompletionModel.Sources(
+            searchAccounts: { try await server.accounts($0, limit: $1) },
+            searchHashtags: { try await server.hashtags($0, limit: $1) },
+            customEmojis: { try await server.emojis() },
+            featuredTags: { try await server.featured() },
+            recentTags: { await server.recent() },
+            statusTags: { try await server.statusTags() },
+            accounts: { await server.accounts($0) }
+        )
         return CompletionModel(
-            sources: CompletionModel.Sources(
-                searchAccounts: { try await server.accounts($0, limit: $1) },
-                searchHashtags: { try await server.hashtags($0, limit: $1) },
-                customEmojis: { try await server.emojis() },
-                featuredTags: { try await server.featured() },
-                recentTags: { await server.recent() },
-                statusTags: { try await server.statusTags() },
-                accounts: { await server.accounts($0) }
-            ),
+            sources: hashtags.map(sources.sharingFeaturedTags(with:)) ?? sources,
             settings: CompletionModel.Settings(debounce: .milliseconds(30), limit: limit, minimumSearchQueryLength: minimumSearch),
             recentMentions: recentMentions,
             sleep: sleep
@@ -505,22 +546,108 @@ struct CompletionModelTests {
         try await waitUntil { await server.ownTagRequests == 2 }
     }
 
-    /// プロフィールに載せるタグを変えたら、保持している自分のタグを破棄し、次に書き始めたときに再読み込みする。破棄する前に読み始めた応答では戻さない。
-    @Test func forgetOwnTagsReloadsOnNextPrefetch() async throws {
-        let completion = makeCompletion()
+    /// 出している候補のうち、プロフィールに載せているタグ。
+    private func featuredNames(_ completion: CompletionModel) -> [String] {
+        guard case .candidates(let candidates) = completion.content else { return [] }
+        return candidates.compactMap {
+            if case .ownHashtag(let tag) = $0, case .featured = tag.source { tag.name } else { nil }
+        }
+    }
+
+    private static let catPhotos = FeaturedServer.Tag(id: "1", name: "猫写真")
+    private static let todaysCat = FeaturedServer.Tag(id: "2", name: "今日の猫")
+
+    /// 書いている途中にプロフィールに載せるタグを変えたら、変えたものだけが候補から替わり、変えていないものは、再読み込みを待つ間も候補に残る。
+    /// サーバーはよく使うタグからプロフィールのタグを除いて返すので、よく使うタグは次に書き始めたときに再読み込みする。最近の投稿のタグと、投稿で使ったタグは変わらない。
+    @Test(.requestPurpose(.action)) func keepsOwnTagsWhileFeaturedTagsChange() async throws {
+        await server.setStatusTags([Hashtag(name: "猫鍋")])
+        let session = FeaturedServer([Self.catPhotos, Self.todaysCat]).session()
+        defer { session.close() }
+        let completion = makeCompletion(limit: 10, minimumSearch: 9, hashtags: session.hashtags)
         completion.prefetch()
         try await waitUntil { !completion.isLoadingOwnTags }
+        completion.didUse([Tag(name: "猫缶", url: nil)])
+        completion.textDidChange(hashtag("猫"))
+        #expect(accts(completion.content) == ["#猫写真", "#猫缶", "#猫鍋", "#猫", "#今日の猫"])
+
+        #expect(try await session.hashtags.send(.unfeature, to: "今日の猫"))
+        #expect(featuredNames(completion).contains("猫写真"))
+        try await waitUntil { featuredNames(completion) == ["猫写真"] }
+        #expect(accts(completion.content) == ["#猫写真", "#猫缶", "#猫鍋", "#猫"])
+        #expect(await server.recentTagRequests == 1)
+
+        completion.prefetch()
+        try await waitUntil { !completion.isLoadingOwnTags }
+        #expect(await server.recentTagRequests == 2)
+        #expect(await server.statusTagRequests == 1)
         completion.prefetch()
         #expect(!completion.isLoadingOwnTags)
+    }
 
-        completion.forgetOwnTags()
+    /// 別の端末で変えたことが、ハッシュタグのメニューを開いたときの再読み込みで分かったら、候補も変える。投稿の数だけが変わったのなら、よく使うタグは再読み込みしない。
+    @Test(.requestPurpose(.action), arguments: [true, false])
+    func followsFeaturedTagsReadByMenu(isRemoved: Bool) async throws {
+        let featured = FeaturedServer([Self.catPhotos, Self.todaysCat])
+        let session = featured.session()
+        defer { session.close() }
+        let completion = makeCompletion(limit: 10, minimumSearch: 9, hashtags: session.hashtags)
+        completion.prefetch()
+        try await waitUntil { !completion.isLoadingOwnTags }
         completion.textDidChange(hashtag("猫"))
-        try await waitUntil { !completion.isLoading }
-        #expect(accts(completion.content) == ["#猫", "#猫写真", "#猫2"])
+        #expect(featuredNames(completion) == ["猫写真", "今日の猫"])
+
+        featured.setTags(isRemoved ? [Self.todaysCat] : [Self.catPhotos, FeaturedServer.Tag(id: "2", name: "今日の猫", statusesCount: 5)])
+        session.hashtags.menuActions { _, _ in }.feature?.refresh()
+        try await waitUntil {
+            guard case .candidates(let candidates) = completion.content else { return false }
+            return candidates.contains(.ownHashtag(OwnHashtag(name: "今日の猫", source: .featured(statusesCount: isRemoved ? 1 : 5)))) && featuredNames(completion).contains("猫写真") == !isRemoved
+        }
+
+        completion.prefetch()
+        #expect(completion.isLoadingOwnTags == isRemoved)
+    }
+
+    /// 変えたあとの再読み込みに失敗したら、持っているタグを出したままにし、次に書き始めたときに再読み込みする。
+    @Test(.requestPurpose(.action)) func reloadsFeaturedTagsOnNextWritingAfterFailure() async throws {
+        let featured = FeaturedServer([Self.catPhotos, Self.todaysCat])
+        let session = featured.session()
+        defer { session.close() }
+        let completion = makeCompletion(limit: 10, minimumSearch: 9, hashtags: session.hashtags)
+        completion.prefetch()
+        try await waitUntil { !completion.isLoadingOwnTags }
+        completion.textDidChange(hashtag("猫"))
+        featured.setTags([Self.catPhotos])
+        featured.setDown(true)
+        let reads = featured.reads
+        session.hashtags.featuredDidChange()
+        try await waitUntil { featured.reads > reads }
+
+        featured.setDown(false)
         completion.prefetch()
         try await waitUntil { !completion.isLoadingOwnTags }
 
-        #expect(await server.ownTagRequests == 2)
+        #expect(featuredNames(completion) == ["猫写真"])
+    }
+
+    /// ほかのアカウントとして書いている間は、そのアカウントのタグを出しているので、前のアカウントのタグが変わっても替えない。そのアカウントのタグが変われば替える。
+    @Test(.requestPurpose(.action)) func followsOnlyWritingAccount() async throws {
+        let window = FeaturedServer([Self.catPhotos, Self.todaysCat])
+        let windowSession = window.session()
+        let otherSession = FeaturedServer([FeaturedServer.Tag(id: "1", name: "猫の手"), FeaturedServer.Tag(id: "2", name: "猫の目")]).session()
+        defer { windowSession.close(); otherSession.close() }
+        let completion = makeCompletion(limit: 10, minimumSearch: 9, hashtags: windowSession.hashtags)
+        completion.switchSources(CompletionModel.Sources.unavailable.sharingFeaturedTags(with: otherSession.hashtags), recentMentions: nil)
+        completion.prefetch()
+        try await waitUntil { !completion.isLoadingOwnTags }
+        completion.textDidChange(hashtag("猫"))
+        #expect(featuredNames(completion) == ["猫の手", "猫の目"])
+
+        #expect(try await windowSession.hashtags.send(.unfeature, to: "猫写真"))
+        try await waitUntil { windowSession.hashtags.menuActions { _, _ in }.feature?.known("猫写真") == false }
+        #expect(featuredNames(completion) == ["猫の手", "猫の目"])
+
+        #expect(try await otherSession.hashtags.send(.unfeature, to: "猫の手"))
+        try await waitUntil { featuredNames(completion) == ["猫の目"] }
     }
 
     /// 非表示にする候補は、表示対象からも、Tab・Returnで確定する候補からも除く。
@@ -641,22 +768,6 @@ struct CompletionModelTests {
         await server.release(Server.statusTagsKey)
         try await waitUntil { !completion.isLoadingOwnTags }
         #expect(accts(completion.content) == ["#猫写真", "#猫鍋", "#猫", "#今日の猫"])
-    }
-
-    /// 投稿の応答のタグは、自分のタグを破棄しても残し、最近の投稿のタグは再読み込みしない。
-    @Test func usedTagsSurviveForgetOwnTags() async throws {
-        await server.setStatusTags([Hashtag(name: "猫鍋"), Hashtag(name: "猫写真")])
-        let completion = makeCompletion(limit: 10, minimumSearch: 9)
-        completion.prefetch()
-        try await waitUntil { !completion.isLoadingOwnTags }
-        completion.didUse([Tag(name: "猫缶", url: nil)])
-        completion.forgetOwnTags()
-        completion.prefetch()
-        try await waitUntil { !completion.isLoadingOwnTags }
-        #expect(await server.ownTagRequests == 2)
-        #expect(await server.statusTagRequests == 1)
-        completion.textDidChange(hashtag("猫"))
-        #expect(accts(completion.content) == ["#猫写真", "#猫缶", "#猫鍋", "#猫", "#今日の猫"])
     }
 
     /// 検索の結果は、最後に使われた日が新しい順、同じ日の中ではその日に使われた数が多い順に並べる。

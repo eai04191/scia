@@ -55,12 +55,12 @@ struct ServerFilterCacheTests {
         #expect(server.requests == 1)
     }
 
-    /// 読めたら、読んだ値を`onValueChange`で渡す。後から始めた再読み込みに追い越された古い応答と、読めなかったときは渡さない。
-    @Test func onValueChangeReportsOnlyLatestSuccess() async throws {
+    /// 読めたら、読んだ値を`onLoad`で渡す。後から始めた再読み込みに追い越された古い応答と、読めなかったときは渡さない。
+    @Test func onLoadReportsOnlyLatestSuccess() async throws {
         let server = Server(titles: ["a"], holds: true)
         let cache = makeCache(server)
         var reported: [[String]] = []
-        cache.onValueChange = { reported.append($0.map(\.title)) }
+        cache.onLoad = { reported.append($0.map(\.title)) }
 
         cache.reload(purpose: .action)
         try await waitUntil { server.requests == 1 }

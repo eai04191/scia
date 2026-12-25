@@ -69,6 +69,29 @@ struct SavedStatusesModelTests {
         #expect(display.statusIDs.isEmpty)
     }
 
+    /// ハッシュタグをミュートしても、保存した投稿は並んだままにする。
+    @Test func mutingTagKeepsSavedStatuses() async throws {
+        let status = Status(
+            id: "1",
+            createdAt: Date(timeIntervalSince1970: 1_700_000_000),
+            account: Account(id: "2", username: "bob", acct: "bob", displayName: "Bob", avatar: nil),
+            content: "<p>#scia</p>",
+            spoilerText: "",
+            url: nil,
+            tags: [Tag(name: "scia", url: nil)]
+        )
+        let (model, display) = makeModel(transport: Self.transport([[status.settingBookmarked(true)]]))
+        defer { model.stop() }
+        let statuses = SessionStatuses()
+        statuses.register(model)
+        model.startIfNeeded()
+        try await waitUntil { display.contentState == .loaded }
+
+        statuses.setTag("scia", excluded: true)
+
+        #expect(display.statusIDs == ["1"])
+    }
+
     /// 最初の読み込みに失敗したら、モデルが失敗を保持していて、pull to refreshでやり直す。
     @Test func refreshRetriesFailedInitialLoad() async throws {
         let (model, display) = makeModel(transport: Self.transport([try Self.saved([1])], failsFirst: true))

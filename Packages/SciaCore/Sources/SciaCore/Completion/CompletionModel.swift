@@ -148,6 +148,8 @@ public final class CompletionModel {
         public var cachedCustomEmojis: @MainActor @Sendable () -> CustomEmojiCache.Snapshot? = { nil }
         /// 自分の絵文字の個人セット。サーバーが対応していなければnil（docs/personal-emoji-set.md）。
         public var personalEmojiSet: @Sendable () async throws -> PersonalEmojiSet? = { nil }
+        /// プロフィールに載せているタグの変化を伝えるもの。`sharingFeaturedTags(with:)`で渡す。
+        var hashtags: AccountHashtags?
 
         public init(
             searchAccounts: @escaping @Sendable (String, Int) async throws -> [Account],
@@ -177,6 +179,15 @@ public final class CompletionModel {
                 statusTags: { try await client.recentStatusTags(of: client.credential.accountID) },
                 accounts: { try await client.accounts($0) }
             )
+        }
+
+        /// プロフィールに載せているタグを、ハッシュタグのメニューと同じものから読ませる。書いているアカウントのもの（`AccountSession.hashtags`か`SignedInAccount.hashtags`）を渡す。
+        /// アプリのどこかで変えるか、メニューを開いたときの再読み込みで変わったと分かると、候補も変わる。渡さないと、外したタグが候補に残る。
+        public func sharingFeaturedTags(with hashtags: AccountHashtags) -> Self {
+            var sources = self
+            sources.hashtags = hashtags
+            sources.featuredTags = { try await hashtags.featuredForCompletion() }
+            return sources
         }
 
         /// サーバーが対応していれば、個人セットを読ませる。
@@ -303,11 +314,14 @@ public final class CompletionModel {
     @ObservationIgnored private var featuredTags: [FeaturedTag]?
     @ObservationIgnored private var recentTags: [Hashtag]?
     @ObservationIgnored private var statusTags: [Hashtag]?
+    /// 持っているプロフィールのタグと、よく使うタグが古い。次に書き始めたときに再読み込みし、読めるまでは持っているものを出す。
+    @ObservationIgnored private var featuredTagsAreStale = false
+    @ObservationIgnored private var recentTagsAreStale = false
+    /// `sources.hashtags`から受け取る間だけ持つ。替えると、前のアカウントの変化は届かなくなる。
+    @ObservationIgnored private var hashtagsListener: HashtagsListener?
     /// 起動してから投稿や編集で使ったタグ。新しく使ったものから並ぶ。投稿のたびに最近の投稿を再読み込みせずに済ませるため、応答のタグをここに足す。
     @ObservationIgnored private var usedTags: [Hashtag] = []
     @ObservationIgnored private var ownTagsTask: Task<Void, Never>?
-    /// 自分のタグを忘れた回数。忘れる前に読み始めた応答で、古いタグに戻さない。
-    @ObservationIgnored private var ownTagsGeneration = 0
     /// 自分のタグを読んでいる間はtrue。テストで、読み終えて候補に混ぜ直すまで待つ。
     var isLoadingOwnTags: Bool { ownTagsTask != nil }
     /// 始めた検索のうち、取り消されたものも含めて終えた数。テストで、取り消した検索が終わるまで待つ。
@@ -350,6 +364,7 @@ public final class CompletionModel {
         self.recentMentions = recentMentions
         self.sleep = sleep
         adoptCachedEmojis()
+        listenToHashtags()
     }
 
     /// 本文が変わったら、カーソルの位置の語を渡す。語が変われば、閉じていても出し直す。
@@ -423,9 +438,7 @@ public final class CompletionModel {
     public func prefetch() {
         loadEmojisIfNeeded()
         loadParticipantAccounts()
-        if featuredTags == nil || recentTags == nil || statusTags == nil {
-            loadOwnTags()
-        }
+        loadOwnTags()
     }
 
     /// 投稿や編集の応答の投稿に付いていたタグを、最近使ったタグの先頭に足す。
@@ -433,14 +446,38 @@ public final class CompletionModel {
         usedTags = Hashtag.unique(tags.map { Hashtag(name: $0.name, url: $0.url) } + usedTags)
     }
 
-    /// 自分のタグを忘れ、次に書き始めたときに再読み込みする。プロフィールに載せるタグを変えたあとに呼ぶ。
-    /// よく使うタグも忘れるのは、サーバーがプロフィールに載せているタグを除いて返すため。
-    /// 最近の投稿のタグと投稿で使ったタグは、プロフィールのタグに左右されないので残す。
-    public func forgetOwnTags() {
-        ownTagsGeneration += 1
-        ownTagsTask = nil
-        featuredTags = nil
-        recentTags = nil
+    private final class HashtagsListener {}
+
+    private func listenToHashtags() {
+        let listener = HashtagsListener()
+        hashtagsListener = listener
+        sources.hashtags?.addListener(owner: listener) { [weak self] event in
+            switch event {
+            case .featuredChanged: self?.featuredTagsDidChange()
+            case .featuredLoaded(let tags): self?.receiveFeaturedTags(tags)
+            case .changed, .followedLoaded: break
+            }
+        }
+    }
+
+    /// プロフィールに載せるタグを変えたら、次に書き始めたときに再読み込みする。書いている途中に候補から消さないよう、読めるまでは持っているものを出す。
+    /// よく使うタグも再読み込みするのは、サーバーがプロフィールに載せているタグを除いて返すため。
+    /// 最近の投稿のタグと投稿で使ったタグは、プロフィールのタグに左右されないので再読み込みしない。
+    private func featuredTagsDidChange() {
+        featuredTagsAreStale = true
+        recentTagsAreStale = true
+    }
+
+    /// ハッシュタグのメニューなどが再読み込みしたタグに替える。まだ1度も読めていなければ、書き始めたときに読む。
+    private func receiveFeaturedTags(_ tags: [FeaturedTag]) {
+        guard let known = featuredTags else { return }
+        featuredTagsAreStale = false
+        guard tags != known else { return }
+        featuredTags = tags
+        if Set(tags.map(\.id)) != Set(known.map(\.id)) {
+            recentTagsAreStale = true
+        }
+        mergeOwnTags()
     }
 
     /// 投稿欄で投稿するアカウントを替えたときに、替えた先のサーバーで探すようにする。決まりはdocs/compose.mdの「ほかのアカウントで書く」にある。
@@ -462,9 +499,12 @@ public final class CompletionModel {
         personalEmojiSetTask = nil
         personalEmojiSet = nil
         adoptCachedEmojis()
-        forgetOwnTags()
+        ownTagsTask = nil
+        featuredTags = nil
+        recentTags = nil
         statusTags = nil
         usedTags = []
+        listenToHashtags()
         participantAccounts = [:]
         requestedParticipantIDs = []
         cache = [:]
@@ -725,14 +765,18 @@ public final class CompletionModel {
         failure = Self.failure(for: error)
     }
 
-    /// まだ持っていないものを並べて読み、届いたものから持って候補に混ぜる。最近の投稿のタグは投稿を読むので遅く、ほかを待たせないため。
+    /// まだ持っていないものと古いものを並べて読み、届いたものから持って候補に混ぜる。最近の投稿のタグは投稿を読むので遅く、ほかを待たせないため。
     /// 読めなかったものはログに残し、次に書き始めたときに再読み込みする。
     private func loadOwnTags() {
         guard ownTagsTask == nil else { return }
-        let loadsFeatured = featuredTags == nil
-        let loadsRecent = recentTags == nil
+        let loadsFeatured = featuredTags == nil || featuredTagsAreStale
+        let loadsRecent = recentTags == nil || recentTagsAreStale
         let loadsStatus = statusTags == nil
-        let generation = ownTagsGeneration
+        guard loadsFeatured || loadsRecent || loadsStatus else { return }
+        // 読んでいる間にまた変わったら、読み終えても古いままにして、その次に書き始めたときに再読み込みする。
+        if loadsFeatured { featuredTagsAreStale = false }
+        if loadsRecent { recentTagsAreStale = false }
+        let generation = serverGeneration
         ownTagsTask = Task { [weak self, sources] in
             await RequestPurpose.$current.withValue(.display) {
                 await withTaskGroup(of: OwnTagsResult.self) { group in
@@ -746,12 +790,12 @@ public final class CompletionModel {
                         group.addTask { .status(await Self.result(sources.statusTags)) }
                     }
                     for await result in group {
-                        guard let self, generation == self.ownTagsGeneration else { continue }
+                        guard let self, generation == self.serverGeneration else { continue }
                         self.didLoadOwnTags(result)
                     }
                 }
             }
-            guard let self, generation == ownTagsGeneration else { return }
+            guard let self, generation == serverGeneration else { return }
             ownTagsTask = nil
             logger.info("completion: own tags featured=\(self.featuredTags?.count ?? -1, privacy: .public) recent=\(self.recentTags?.count ?? -1, privacy: .public) status=\(self.statusTags?.count ?? -1, privacy: .public)")
         }
@@ -774,13 +818,21 @@ public final class CompletionModel {
     private func didLoadOwnTags(_ result: OwnTagsResult) {
         switch result {
         case .featured(.success(let tags)): featuredTags = tags
-        case .featured(.failure(let error)): logger.info("completion: featured tags failed: \(ErrorPresentation(error).code ?? "unknown", privacy: .public)")
+        case .featured(.failure(let error)):
+            featuredTagsAreStale = true
+            logger.info("completion: featured tags failed: \(ErrorPresentation(error).code ?? "unknown", privacy: .public)")
         case .recent(.success(let tags)): recentTags = tags
-        case .recent(.failure(let error)): logger.info("completion: recent tags failed: \(ErrorPresentation(error).code ?? "unknown", privacy: .public)")
+        case .recent(.failure(let error)):
+            recentTagsAreStale = true
+            logger.info("completion: recent tags failed: \(ErrorPresentation(error).code ?? "unknown", privacy: .public)")
         case .status(.success(let tags)): statusTags = tags
         case .status(.failure(let error)): logger.info("completion: status tags failed: \(ErrorPresentation(error).code ?? "unknown", privacy: .public)")
         }
-        // 打っているタグの候補に、読めた自分のタグを混ぜ直す。
+        mergeOwnTags()
+    }
+
+    /// 打っているタグの候補に、今の自分のタグを混ぜ直す。
+    private func mergeOwnTags() {
         guard let token, token.kind == .hashtag else { return }
         if failure != nil {
             showWhileLoading(ownCandidates())

@@ -231,9 +231,9 @@ extension SessionController {
         case .marker(let timeline, let id):
             saveMarkerForDebug(timeline, id: id)
         case .followTag(let name):
-            followHashtag(name)
+            changeHashtag(name, .follow)
         case .unfollowTag(let name):
-            unfollowHashtag(name)
+            changeHashtag(name, .unfollow)
         case .statusBarTickerLoop(let isOn):
             statusBarTicker.setLooping(isOn, items: DummyNotifications.samples)
         case .inject(let tab, let file):

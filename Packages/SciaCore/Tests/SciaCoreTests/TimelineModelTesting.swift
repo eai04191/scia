@@ -202,6 +202,7 @@ extension AccountSession {
         http: HTTPClient? = nil,
         settings: AppSettings? = nil,
         defaults: UserDefaults? = nil,
+        signedInAccounts: SignedInAccounts? = nil,
         translation: StatusTranslationSetup? = nil,
         clock: any Clock<Duration> = TestClock(),
         now: @escaping @Sendable () -> Date = { Date(timeIntervalSince1970: 1_800_000_000) }
@@ -214,6 +215,7 @@ extension AccountSession {
             http: http ?? HTTPClient(transport: transport, retry: RetryPolicy(maxRetries: 0, initialDelay: .zero), clock: clock, now: now),
             settings: settings ?? AppSettings(defaults: defaults),
             defaults: defaults,
+            signedInAccounts: signedInAccounts,
             tuning: TuningStore(defaults: nil),
             translation: translation,
             clock: clock,

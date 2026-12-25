@@ -270,13 +270,6 @@ final class SessionController {
     /// セッションで読んだアカウント。メニューと投稿欄の補完に、メンションされたユーザーのアバターを出すのに使う。
     /// 補完のデータソースは`init`の中で`self`より先に作るので、それより前に作る。
     private let accounts: AccountCache
-    /// 読んだ自分のフィルター。ハッシュタグのメニューの「ミュート」を、メニューを組むときに決めるのに使う。
-    private let serverFilters: ServerFilterCache
-    /// 自分の注目のハッシュタグ。ハッシュタグのメニューの「プロフィールで紹介する」と、投稿欄のハッシュタグの補完で同じものを使う。
-    private let ownFeaturedTags: LatestValueCache<[FeaturedTag]>
-    /// フォローしているハッシュタグ。ハッシュタグのメニューの「フォロー」を、メニューを組むときに決めるのに使う。
-    /// タブの並びに反映する読み込み（`loadTabSources`）とは別に持つ。並びは起動したときとアプリに戻ったときに読み、メニューは開くたびに再読み込みするため。
-    private let followedTags: LatestValueCache<[Hashtag]>
     /// 「フォロー中のハッシュタグ」のタブ。
     private let followedTagsList: FollowedTagsController
     /// 補完の候補を読み込むデータソース。投稿欄とプロフィールの編集で使う。
@@ -384,6 +377,7 @@ final class SessionController {
             http: http,
             settings: settings,
             defaults: defaults,
+            signedInAccounts: signedInAccounts,
             // デバッグビルドでのみレスポンスボディも記録する。
             requestLog: RequestLog(includesBody: true),
             tuning: tuning,
@@ -399,6 +393,7 @@ final class SessionController {
             http: http,
             settings: settings,
             defaults: defaults,
+            signedInAccounts: signedInAccounts,
             tuning: tuning,
             translation: Self.translationSetup(settings: settings),
             pollOperations: Self.pollOperations(client:)
@@ -417,16 +412,8 @@ final class SessionController {
         let notifications = NotificationsController(session: session)
         let bookmarks = SavedStatusesController(kind: .bookmarks, session: session)
         let favourites = SavedStatusesController(kind: .favourites, session: session)
-        let followedTags = LatestValueCache<[Hashtag]>(label: "followedTags") { [client] in try await client.followedTags() }
-        let followedTagsList = FollowedTagsController(followedTags: followedTags, session: session)
-        self.followedTags = followedTags
+        let followedTagsList = FollowedTagsController(session: session)
         self.followedTagsList = followedTagsList
-        followedTags.onValueChange = { [weak followedTagsList, pushedFollowedTags] tags in
-            followedTagsList?.cacheDidLoad(tags)
-            for list in pushedFollowedTags.allObjects {
-                list.cacheDidLoad(tags)
-            }
-        }
         // 自分のアカウントを読むのはselfなので、作り終えてからつなぐ。
         let myAccountReference = SessionReference()
         let scheduled = ScheduledStatusesController(client: client, tasks: tasks.child(), settings: settings, myAccount: {
@@ -583,15 +570,6 @@ final class SessionController {
         let redraft = session.composeRedraftService()
         let accounts = session.accounts
         self.accounts = accounts
-        serverFilters = ServerFilterCache(label: "filters") { [client] in try await client.filters() }
-        let ownFeaturedTags = LatestValueCache<[FeaturedTag]>(label: "featuredTags") { [client] in try await client.featuredTags() }
-        self.ownFeaturedTags = ownFeaturedTags
-        // キャッシュが自分で始めた通信も、ログアウトやアカウントの切り替えで止める。
-        tasks.onClose { [weak serverFilters, weak ownFeaturedTags, weak followedTags] in
-            serverFilters?.close()
-            ownFeaturedTags?.close()
-            followedTags?.close()
-        }
         let customEmojis = AppDependencies.customEmojis.cache(for: credential.instance)
         self.customEmojis = customEmojis
         #if DEBUG
@@ -611,16 +589,11 @@ final class SessionController {
                 #endif
                 return try await client.customEmojis()
             },
-            featuredTags: {
-                // 補完が読むのは、まだ持っていないか、前に読めなかったときだけなので、そのたびに再読み込みする。
-                await ownFeaturedTags.refresh(purpose: .display)
-                return try await ownFeaturedTags.latest()
-            },
             recentTags: { try await client.featuredTagSuggestions() },
             statusTags: { [accountID = credential.accountID] in try await client.recentStatusTags(of: accountID) },
             // 読めなかった人は返らないだけで、失敗はAccountCacheがログに残す。
             accounts: { ids in await Array(accounts.load(ids).values) }
-        ).remembering(customEmojisIn: customEmojis).readingPersonalEmojiSet(with: client) { [session] in try await session.loadedCapabilities() }
+        ).sharingFeaturedTags(with: session.hashtags).remembering(customEmojisIn: customEmojis).readingPersonalEmojiSet(with: client) { [session] in try await session.loadedCapabilities() }
         // パレットや補完がカスタム絵文字のリストを読めたときにも、リアクションの画像を引くリストを合わせる。
         let loadCustomEmojis = completionSources.customEmojis
         completionSources.customEmojis = { [localReactionEmojiRelay] in
@@ -681,6 +654,11 @@ final class SessionController {
             writingAccountSwitcher.choose(id ?? self.credential.id)
         }
         writingAccountSwitcher.onSlowChange = { [weak self] _ in self?.showSlowFetchProgress() }
+        session.hashtags.addListener(owner: self) { [weak self] event in
+            // 開いている自分のプロフィールの棚は、自分のタグをキャッシュせずに読むので、変えたら再読み込みする。
+            guard let self, case .featuredChanged = event else { return }
+            profiles.reloadFeatured(of: self.credential.accountID)
+        }
         session.onCredentialsInvalid = { [weak self] in self?.credentialsDidBecomeInvalid() }
         session.onCapabilitiesLoad = { [weak self] capabilities in
             if let style = capabilities.emojiReactions {
@@ -1795,7 +1773,7 @@ final class SessionController {
         })
         notifications.onReload = { [weak notificationPolicy] in notificationPolicy?.reload(purpose: .display) }
         // ハッシュタグのメニューの「ミュート」が見る、キャッシュしているフィルターを再読み込みする。
-        filters.onChange = { [serverFilters] in serverFilters.reload(purpose: .action) }
+        filters.onChange = { [hashtags = session.hashtags] in hashtags.filtersDidChange() }
         notificationPolicy.onFailure = { [weak self] reason in
             guard let self else { return }
             let title = SessionTexts.Failure.notificationPolicy
@@ -2138,7 +2116,7 @@ final class SessionController {
     func presentProfileEditor(debugNote: String? = nil, debugField: String? = nil, debugCrop: ProfileImage? = nil) {
         let editor = ProfileEditor(api: ProfileEditor.API(client: client))
         // 注目のハッシュタグか紹介しているユーザーを送れたら、途中で送れなくなっても、キャッシュしている自分のタグと開いている自分のプロフィールのセクションを再読み込みする。
-        editor.onFeaturedChange = { [weak self] in self?.ownFeaturedTagsDidChange() }
+        editor.onFeaturedChange = { [hashtags = session.hashtags] in hashtags.featuredDidChange() }
         // そのあとに注目のハッシュタグや紹介を送れずにシートが閉じられなくても、保存できたプロフィールは開いている自分のプロフィールに反映する。
         editor.onProfileSaved = { [weak self] saved in
             self?.cachedMyAccount = saved.account
@@ -2411,10 +2389,11 @@ final class SessionController {
     private func composeSource(for account: OtherAccount) -> ComposeSource {
         let client = otherAccounts.client(for: account)
         let displaySettings = otherAccounts.displaySettings(for: account)
+        let hashtags = otherAccounts.hashtags(of: account)
         return ComposeSource(
             credential: account.credential,
             makeCompletionSources: {
-                CompletionModel.Sources(client: client).remembering(customEmojisIn: AppDependencies.customEmojis.cache(for: account.credential.instance))
+                CompletionModel.Sources(client: client).sharingFeaturedTags(with: hashtags).remembering(customEmojisIn: AppDependencies.customEmojis.cache(for: account.credential.instance))
                     .readingPersonalEmojiSet(with: client) { try await account.loadedCapabilities() }
             },
             displaySettings: displaySettings,
@@ -2785,223 +2764,24 @@ final class SessionController {
 
     /// ハッシュタグのメニューの、自分の状態を読んで変える項目と「投稿欄に追加」。投稿欄に入れるのは、編集の途中なら編集中の本文に入れ、ほかのアカウントで書いていればそのアカウントの下書きに入れる。
     private var hashtagMenuActions: HashtagMenuActions {
-        HashtagMenuActions(mute: hashtagMuteActions, follow: hashtagFollowActions, feature: hashtagFeatureActions, addToCompose: { [weak self] name in
+        session.hashtags.menuActions { [weak self] name in
             UserAction.addHashtagToCompose.record()
             self?.composer.addHashtag(name)
-        })
+        } change: { [weak self] change, name in
+            self?.changeHashtag(name, change)
+        }
     }
 
-    /// ハッシュタグのメニューの「フォロー」。キャッシュしたフォロー中のハッシュタグでフォローしているかを決め、メニューを開くたびに再読み込みする。
-    private var hashtagFollowActions: HashtagToggleActions {
-        let followedTags = followedTags
-        return HashtagToggleActions(
-            known: { name in followedTags.value.map { $0.contains(named: name) } },
-            // まだ読めていなければ、開いたメニューがこの再読み込みを待つので、操作として送る。
-            refresh: { followedTags.refresh(purpose: .action) },
-            load: { name in try await followedTags.latest().contains(named: name) },
-            turnOn: { [weak self] name in self?.followHashtag(name) },
-            turnOff: { [weak self] name in self?.unfollowHashtag(name) }
-        )
-    }
-
-    /// ハッシュタグをフォローし、「フォロー中のハッシュタグ」の画面に反映する。決まりはdocs/menus.mdの「ハッシュタグのメニュー」にある。
-    func followHashtag(_ name: String) {
-        let client = client
-        logger.info("hashtag follow")
-        // 送り終える前にメニューを開き直して選択しても、同じ要求を重ねて送らない。
-        tasks.run(key: "hashtagFollow:\(name)", .skippingWhileRunning, .action) { [weak self] in
-            guard let self else { return }
+    /// ハッシュタグをフォロー、ミュート、プロフィールで紹介し、済んだことか失敗を知らせる。
+    func changeHashtag(_ name: String, _ change: HashtagChange) {
+        tasks.run(.action) { [weak self, hashtags = session.hashtags] in
             do {
-                try await client.followTag(name)
-                hashtagDidFollow(name)
-                notices.showTransient(Notice(id: "hashtag.followChanged", kind: .success, title: HashtagChangeTexts.followed(name)), duration: AppDependencies.tuning.value(of: TuningCatalog.mediaSavedChipDuration))
-            } catch {
-                logger.error("hashtag follow failed: \(SciaLog.describe(error), privacy: .public)")
-                // 応答が届かなかっただけでフォローしていることがあるので、再読み込みする。
-                followedTags.reload(purpose: .action)
-                handle(error, title: HashtagChangeTexts.followFailure)
-            }
-        }
-    }
-
-    /// ハッシュタグのフォローを外し、「フォロー中のハッシュタグ」の画面から除く。タブの並びには触れない。タブはフォローと関係なく置くため。
-    func unfollowHashtag(_ name: String) {
-        let client = client
-        logger.info("hashtag unfollow")
-        tasks.run(key: "hashtagFollow:\(name)", .skippingWhileRunning, .action) { [weak self] in
-            guard let self else { return }
-            do {
-                try await client.unfollowTag(name)
-                hashtagDidUnfollow(name)
-                notices.showTransient(Notice(id: "hashtag.followChanged", kind: .success, title: HashtagChangeTexts.unfollowed(name)), duration: AppDependencies.tuning.value(of: TuningCatalog.mediaSavedChipDuration))
-            } catch {
-                logger.error("hashtag unfollow failed: \(SciaLog.describe(error), privacy: .public)")
-                followedTags.reload(purpose: .action)
-                handle(error, title: HashtagChangeTexts.unfollowFailure)
-            }
-        }
-    }
-
-    /// フォローしたハッシュタグを、再読み込みするのを待たずに「フォロー中のハッシュタグ」の画面に入れ、メニューが使うフォロー中のハッシュタグを再読み込みする。
-    private func hashtagDidFollow(_ name: String) {
-        for list in [followedTagsList] + pushedFollowedTags.allObjects {
-            list.didFollow(Hashtag(name: name, url: client.tagPageURL(name)))
-        }
-        followedTags.reload(purpose: .action)
-    }
-
-    /// フォローを外したハッシュタグを、再読み込みするのを待たずに「フォロー中のハッシュタグ」の画面から除き、メニューが使うフォロー中のハッシュタグを再読み込みする。
-    private func hashtagDidUnfollow(_ name: String) {
-        for list in [followedTagsList] + pushedFollowedTags.allObjects {
-            list.didUnfollow(name)
-        }
-        followedTags.reload(purpose: .action)
-    }
-
-    /// ハッシュタグのメニューの「プロフィールで紹介する」。キャッシュしている自分の注目のハッシュタグで載せているかを決め、メニューを開くたびに再読み込みする。
-    private var hashtagFeatureActions: HashtagToggleActions {
-        let ownFeaturedTags = ownFeaturedTags
-        return HashtagToggleActions(
-            known: { name in ownFeaturedTags.value.map { $0.first(named: name) != nil } },
-            // まだ読めていなければ、開いたメニューがこの再読み込みを待つので、操作として送る。
-            refresh: { ownFeaturedTags.refresh(purpose: .action) },
-            load: { name in try await ownFeaturedTags.latest().first(named: name) != nil },
-            turnOn: { [weak self] name in self?.featureHashtag(name) },
-            turnOff: { [weak self] name in self?.unfeatureHashtag(name) }
-        )
-    }
-
-    /// ハッシュタグを自分のプロフィールの注目のハッシュタグに載せる。上限を超えたときなどは、サーバーが返す理由を知らせる。
-    private func featureHashtag(_ name: String) {
-        let client = client
-        logger.info("hashtag feature")
-        // 送り終える前にメニューを開き直して選択しても、同じ要求を重ねて送らない。二重に載せようとすると、サーバーが断るため。
-        tasks.run(key: "hashtagFeature:\(name)", .skippingWhileRunning, .action) { [weak self] in
-            guard let self else { return }
-            do {
-                _ = try await client.featureTag(name)
-                ownFeaturedTagsDidChange()
-                notices.showTransient(Notice(id: "hashtag.featureChanged", kind: .success, title: HashtagChangeTexts.featured(name)), duration: AppDependencies.tuning.value(of: TuningCatalog.mediaSavedChipDuration))
-            } catch {
-                logger.error("hashtag feature failed: \(SciaLog.describe(error), privacy: .public)")
-                // 応答が届かなかっただけで載っていることがあるので、再読み込みする。
-                ownFeaturedTags.reload(purpose: .action)
-                handle(error, title: HashtagChangeTexts.featureFailure)
-            }
-        }
-    }
-
-    /// ハッシュタグを自分のプロフィールの注目のハッシュタグから外す。外すIDは、外すときに再読み込みした注目のハッシュタグで決める。
-    /// 別の端末やwebで消したり足し直したりしたタグを、メニューを組んだときにキャッシュしていた古いIDで消さないため。もう載っていなければ、外れているとして知らせる。
-    private func unfeatureHashtag(_ name: String) {
-        let client = client
-        logger.info("hashtag unfeature")
-        tasks.run(key: "hashtagFeature:\(name)", .skippingWhileRunning, .action) { [weak self] in
-            guard let self else { return }
-            do {
-                ownFeaturedTags.reload(purpose: .action)
-                if let featured = try await ownFeaturedTags.latest().first(named: name) {
-                    try await client.unfeatureTag(featured.id)
-                }
-                ownFeaturedTagsDidChange()
-                notices.showTransient(Notice(id: "hashtag.featureChanged", kind: .success, title: HashtagChangeTexts.unfeatured(name)), duration: AppDependencies.tuning.value(of: TuningCatalog.mediaSavedChipDuration))
-            } catch {
-                logger.error("hashtag unfeature failed: \(SciaLog.describe(error), privacy: .public)")
-                ownFeaturedTags.reload(purpose: .action)
-                handle(error, title: HashtagChangeTexts.featureFailure)
-            }
-        }
-    }
-
-    /// 自分の注目のハッシュタグを変えたあとに、キャッシュしている注目のハッシュタグ、投稿欄の補完の自分のタグ、開いている自分のプロフィールの棚を再読み込みする。
-    private func ownFeaturedTagsDidChange() {
-        ownFeaturedTags.reload(purpose: .action)
-        composer.completion.forgetOwnTags()
-        profiles.reloadFeatured(of: credential.accountID)
-    }
-
-    /// ハッシュタグのメニューのミュート。キャッシュしている自分のフィルターでミュートしているかを決め、メニューを開くたびに再読み込みする。
-    private var hashtagMuteActions: HashtagMuteActions {
-        let serverFilters = serverFilters
-        let now = now
-        return HashtagMuteActions(
-            known: { name in serverFilters.value.map { HashtagMute.find(name, in: $0, now: now()) != nil } },
-            // まだ読めていなければ、開いたメニューがこの再読み込みを待つので、操作として送る。
-            refresh: { serverFilters.refresh(purpose: .action) },
-            load: { name in HashtagMute.find(name, in: try await serverFilters.latest(), now: now()) != nil },
-            mute: { [weak self] name, duration in self?.muteHashtag(name, duration: duration) },
-            unmute: { [weak self] name in self?.unmuteHashtag(name) }
-        )
-    }
-
-    /// ハッシュタグをミュートするフィルターを作り、タイムラインと通知から、そのタグの付いた投稿を閉じる動きで除いて、あとから届いても足さない。
-    /// 開いているプロフィールとスレッドからは除かない。期限を付けたら、期限が来たときにまた足す。
-    private func muteHashtag(_ name: String, duration: Duration?) {
-        let client = client
-        logger.info("hashtag mute")
-        // 送り終える前にメニューを開き直して選択しても、同じ要求を重ねて送らない。
-        tasks.run(key: "hashtagMute:\(name)", .skippingWhileRunning, .action) { [weak self] in
-            guard let self else { return }
-            do {
-                try await HashtagMute.mute(name, duration: duration, client: client)
-                serverFilters.reload(purpose: .action)
-                excludeInLists(tag: name, excluded: true)
-                if let duration {
-                    includeAfterHashtagMuteExpires(name, duration: duration)
-                }
-                notices.showTransient(Notice(id: "hashtag.muteChanged", kind: .success, title: HashtagChangeTexts.muted(name)), duration: AppDependencies.tuning.value(of: TuningCatalog.mediaSavedChipDuration))
-            } catch {
-                logger.error("hashtag mute failed: \(SciaLog.describe(error), privacy: .public)")
-                handle(error, title: HashtagChangeTexts.muteFailure)
-            }
-        }
-    }
-
-    /// ハッシュタグのミュートを解除する。除いた投稿は戻さず、再読み込みしたときに戻る。ユーザーのミュートの解除と同じ。
-    /// 解く条件は、解除するときにフィルターを再読み込みして決める。メニューを組んだときにキャッシュしていた条件で消すと、
-    /// その後に別の端末やwebで同じフィルターに足した条件まで、フィルターごと消してしまうため。もうミュートしていなければ、何も消さない。
-    private func unmuteHashtag(_ name: String) {
-        let client = client
-        logger.info("hashtag unmute")
-        tasks.run(key: "hashtagMute:\(name)", .skippingWhileRunning, .action) { [weak self, now] in
-            guard let self else { return }
-            do {
-                serverFilters.reload(purpose: .action)
-                if let muted = HashtagMute.find(name, in: try await serverFilters.latest(), now: now()) {
-                    try await muted.unmute(client: client)
-                    serverFilters.reload(purpose: .action)
-                }
-                excludeInLists(tag: name, excluded: false)
-                notices.showTransient(Notice(id: "hashtag.muteChanged", kind: .success, title: HashtagChangeTexts.unmuted(name)), duration: AppDependencies.tuning.value(of: TuningCatalog.mediaSavedChipDuration))
-            } catch {
-                logger.error("hashtag unmute failed: \(SciaLog.describe(error), privacy: .public)")
-                handle(error, title: HashtagChangeTexts.muteFailure)
-            }
-        }
-    }
-
-    private func excludeInLists(tag name: String, excluded: Bool) {
-        for feed in feeds {
-            feed.setTag(name, excluded: excluded)
-        }
-        notifications.setTag(name, excluded: excluded)
-    }
-
-    /// 期限を付けたハッシュタグのミュートが切れたら、フィルターを再読み込みし、もうミュートしていなければ、また足すようにする。ユーザーのミュートと同じく、少し余裕を見てから読む。
-    private func includeAfterHashtagMuteExpires(_ name: String, duration: Duration) {
-        let serverFilters = serverFilters
-        // ミュートし直したら、前の期限の待ちを止めて待ち直す。
-        tasks.run(key: "muteExpiry:tag:\(name)", .replacing, .display) { [weak self, clock, now] in
-            do {
-                try await clock.sleep(for: duration + .seconds(60))
-                // キャッシュしているフィルターも新しくし、次に開くメニューでミュートが明けたことを出す。
-                serverFilters.reload(purpose: .display)
-                guard HashtagMute.find(name, in: try await serverFilters.latest(), now: now()) == nil else { return }
-                self?.excludeInLists(tag: name, excluded: false)
+                guard try await hashtags.send(change, to: name) else { return }
+                self?.notices.showTransient(Notice(id: change.noticeID, kind: .success, title: change.doneTitle(name)), duration: AppDependencies.tuning.value(of: TuningCatalog.mediaSavedChipDuration))
             } catch is CancellationError {
-                // セッションを止めたか、同じハッシュタグをミュートし直した。
+                // ログアウトかアカウントの切り替えで、画面一式を閉じた。
             } catch {
-                self?.logger.error("filters reload after hashtag mute expired failed: \(SciaLog.describe(error), privacy: .public)")
+                self?.handle(error, title: change.failureTitle)
             }
         }
     }
@@ -3531,7 +3311,7 @@ final class SessionController {
     /// フォロー中のハッシュタグを開く。タブを無効にしていれば、選んでいるタブにプッシュする。
     private func showFollowedTags() {
         guard !showTabIfEnabled(.followedTags), let navigation = tabs.selectedNavigation else { return }
-        let controller = FollowedTagsController(followedTags: followedTags, session: session)
+        let controller = FollowedTagsController(session: session)
         let viewController = controller.viewController
         configure(viewController)
         viewController.onSearchRowSelect = { [weak self, weak viewController] row in
@@ -3639,8 +3419,7 @@ final class SessionController {
         // 引用元はタイムラインから除かず、届いたときからミュートかブロックしていたのと同じく、選択して開くまで隠す。
         let concealedAs: Quote.State? = relationship.blocking ? .blockedAccount : relationship.muting ? .mutedAccount : nil
         session.statuses.changeQuoteSources(.account(relationship.id)) { $0.setAccount(relationship.id, concealedAs: concealedAs) }
-        // ユーザーのハッシュタグのタイムラインは、その人の投稿だけを並べるため、プロフィール画面のタイムラインと同じく除かない。
-        for feed in feeds where !feed.feed.isAccountHashtag {
+        for feed in feeds {
             feed.setAccount(relationship.id, excluded: relationship.blocking || relationship.muting)
         }
         notifications.setAccount(relationship.id, excluded: relationship.blocking || (relationship.muting && relationship.mutingNotifications))
@@ -5208,6 +4987,17 @@ private extension TabItem {
         switch self {
         case .bookmarks, .favourites, .scheduled, .followedTags, .list: true
         case .home, .local, .federated, .notifications, .search, .hashtag, .accountHashtag, .profile: false
+        }
+    }
+}
+
+private extension HashtagChange {
+    /// 済んだことのチップのID。続けて変えたら、同じ状態のチップを替える。
+    var noticeID: String {
+        switch self {
+        case .follow, .unfollow: "hashtag.followChanged"
+        case .feature, .unfeature: "hashtag.featureChanged"
+        case .mute, .unmute: "hashtag.muteChanged"
         }
     }
 }

@@ -86,14 +86,19 @@ final class OtherAccounts {
         return { await signedIn.composeDefaults() }
     }
 
+    /// `account`のハッシュタグの状態。ウィンドウをまたいで共有する。
+    func hashtags(of account: OtherAccount) -> AccountHashtags {
+        signedIn(account).hashtags
+    }
+
     /// `account`としてハッシュタグのフォロー・ミュート・プロフィールでの紹介状態を取得および変更するアクション群を返す。完了と失敗はこのウィンドウに通知する。
     func hashtagActions(for account: OtherAccount) -> HashtagMenuActions {
-        signedIn(account).hashtags.menuActions { [weak self] change, name in self?.send(change, to: name, as: account) }
+        hashtags(of: account).menuActions { [weak self] change, name in self?.send(change, to: name, as: account) }
     }
 
     /// `account`としてハッシュタグの状態を変え、完了と失敗をこのウィンドウに通知する。
     func send(_ change: HashtagChange, to name: String, as account: OtherAccount) {
-        let hashtags = signedIn(account).hashtags
+        let hashtags = hashtags(of: account)
         tasks.run(.action) { [weak self] in
             do {
                 guard try await hashtags.send(change, to: name) else { return }

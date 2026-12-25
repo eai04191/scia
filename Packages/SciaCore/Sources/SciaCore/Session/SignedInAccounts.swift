@@ -14,6 +14,8 @@ public final class SignedInAccounts {
     private let transport: any HTTPTransport
     private let tasks = TaskScope()
     private var accounts: [Credential.ID: SignedInAccount] = [:]
+    /// 開いているウィンドウのアカウントのものと、「別のアカウントで」のもの。
+    private var hashtags: [WeakHashtags] = []
     private var observing = false
 
     /// - Parameters:
@@ -40,8 +42,18 @@ public final class SignedInAccounts {
         let account = SignedInAccount(credential: credential, settings: settings.forAccount(credential.handle), tasks: tasks.child()) { client(credential, received: $0) }
         if signedIn(credential.id) != nil {
             accounts[credential.id] = account
+            connect(account.hashtags, of: credential.id)
         }
         return account
+    }
+
+    /// 同じアカウントの`AccountHashtags`どうしを、自分の注目のハッシュタグを変えたことが伝わるようにつなぐ。弱く持つので、外す必要はない。
+    func connect(_ hashtags: AccountHashtags, of id: Credential.ID) {
+        self.hashtags.removeAll { $0.hashtags == nil }
+        self.hashtags.append(WeakHashtags(id: id, hashtags: hashtags))
+        hashtags.others = { [weak self, weak hashtags] in
+            self?.hashtags.filter { $0.id == id && $0.hashtags !== hashtags }.compactMap(\.hashtags) ?? []
+        }
     }
 
     /// 「アカウントを管理」の画面で、そのアカウント自身を読むもの。コンポーネントを作らずに読む。
@@ -91,6 +103,12 @@ public final class SignedInAccounts {
             accounts[id] = nil
         }
     }
+}
+
+@MainActor
+private struct WeakHashtags {
+    let id: Credential.ID
+    weak var hashtags: AccountHashtags?
 }
 
 /// ログインしているアカウント1つ分の、ウィンドウをまたいで共有するコンポーネント。ログアウトするまで持つ。

@@ -29,6 +29,7 @@ final class TestAccountSessions {
             http: HTTPClient(transport: transport),
             settings: AppSettings(defaults: defaults),
             defaults: defaults,
+            signedInAccounts: nil,
             tuning: tuning
         )
         sessions.append(session)

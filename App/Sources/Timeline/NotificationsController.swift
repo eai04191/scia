@@ -111,14 +111,6 @@ final class NotificationsController: SessionOwned {
         model.didAcceptRequest()
     }
 
-    /// ミュートしたハッシュタグの付いた投稿の通知を除く。
-    func setTag(_ name: String, excluded: Bool) {
-        model.setTag(name, excluded: excluded)
-        for screen in accountScreens.allObjects {
-            screen.setTag(name, excluded: excluded)
-        }
-    }
-
     /// 通知を隠すミュートか、ブロックをした相手からの通知を除く。
     func setAccount(_ id: String, excluded: Bool) {
         model.setAccount(id, excluded: excluded)

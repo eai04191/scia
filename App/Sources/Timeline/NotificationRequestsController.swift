@@ -95,10 +95,6 @@ final class AccountNotificationsController {
         model.removeNotification(notification)
     }
 
-    func setTag(_ name: String, excluded: Bool) {
-        model.setTag(name, excluded: excluded)
-    }
-
     func setAccount(_ id: String, excluded: Bool) {
         model.setAccount(id, excluded: excluded)
     }

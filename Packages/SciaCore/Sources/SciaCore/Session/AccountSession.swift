@@ -36,6 +36,9 @@ public final class AccountSession {
     public let statuses: SessionStatuses
     /// `client`とストリーミングが受け取ったアカウントの、IDごとに一番新しいもの。IDからアカウントを引く（メニューや補完に出すアバター、IDだけを持つ画面の行き先、プロフィールを開くときに最初に出すアカウント）。
     public let accounts: AccountCache
+    /// 自分のハッシュタグの状態（フォロー、注目のハッシュタグ、ミュート）と、それを変える手順。ハッシュタグのメニュー、「フォロー中のハッシュタグ」の画面、投稿欄の補完で同じものを使う。
+    /// ミュートしたハッシュタグの投稿は、`statuses`に登録したタイムラインと通知から除かれる。
+    public let hashtags: AccountHashtags
     /// セッションで読んだ相手との関係。プロフィール、メニュー、人のリストで同じものを使い、どこで変えても揃える。
     public let relationships: RelationshipCache
     /// 現在のバージョンのサーバーが処理できないと分かった画像の形式。サーバーごとに端末に保存する。
@@ -86,6 +89,7 @@ public final class AccountSession {
     ///   - defaults: サーバーごとに保存する値（処理できない画像の形式）の置き場所。`AppSettings`に渡したものと同じ。
     ///   - translation: 自動翻訳の、UIが用意するコンポーネント。訳せないUIではnil。
     ///   - pollOperations: セッションのクライアントから、投票の通信の口を作る。省略すると、そのクライアントで送る。
+    ///   - signedInAccounts: アプリに1つの、ログインしているアカウントの表。自分の注目のハッシュタグを変えたことを、同じアカウントを開いているほかのウィンドウと「別のアカウントで」にも伝える。アカウントを1つしか使わないテストではnil。
     ///   - requestLog: 失敗の記録。デバッグ版では応答の本文も残すものを渡す。
     ///   - tuning: ストリーミングの新着の扱いを、つなぎ始めるたびに読む。
     ///   - clock: ストリーミングの再接続や、トークンを確かめ直さない間、レート制限が明けるまでを数える。テストでは手で進める時計を渡す。
@@ -97,6 +101,7 @@ public final class AccountSession {
         http: HTTPClient,
         settings: AppSettings,
         defaults: UserDefaults,
+        signedInAccounts: SignedInAccounts?,
         requestLog: RequestLog = RequestLog(includesBody: false),
         tuning: TuningStore,
         translation: StatusTranslationSetup? = nil,
@@ -138,6 +143,9 @@ public final class AccountSession {
         tasks.onClose { unauthorized.authorization = nil }
         // 開いているスレッドなどの購読を、閉じる順に頼らずに止めるため、申し込みが残っていても切る。
         tasks.onClose { [weak streamingHub] in streamingHub?.shutDown() }
+        // 閉じたあとに変えようとしても知らせない。選択した画面がもうないため。
+        hashtags = AccountHashtags(client: client, tasks: tasks.child(), closedReason: CancellationError(), statuses: statuses, clock: clock, now: now)
+        signedInAccounts?.connect(hashtags, of: credential.id)
         let relationships = RelationshipCache { ids in try await client.relationships(ids) }
         self.relationships = relationships
         // キャッシュが自分で始めた通信も、ログアウトやアカウントの切り替えで止める。
