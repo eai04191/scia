@@ -56,4 +56,29 @@ struct PostSwipeButtonTests {
 
         #expect(configuration.actions.map(\.title) == ["メニュー"])
     }
+
+    /// 開いても見え方が変わらない投稿では、「アクションバーを開く」のボタンを出さず、割り当てた長押しも受けずにふだんのメニューを出す。
+    /// スレッドで開いた投稿は標準のレイアウトで組むので、アクションバーを置かないレイアウトを選んでいても、アクションバーがいつも出ている。
+    @Test(arguments: [false, true])
+    func actionBarOpensOnlyWhereItChangesPost(isThreadFocus: Bool) throws {
+        let harness = try TimelineHarness()
+        defer { harness.tearDown() }
+        harness.settings.postLayout = .compact
+        harness.settings.appearance.revealsAllPartsInThread = true
+        harness.settings.postTrailingSwipeLayout = MenuLayout(elements: [.item(.actionBar, isVisible: true)])
+        harness.settings.statusActions.longPress = .actionBar
+        let statuses = StatusFactory.make(count: 3, startingAt: 1_000)
+        if isThreadFocus { harness.viewController.threadFocusID = statuses[0].id }
+        harness.setStatuses(statuses)
+        harness.scroll(toFraction: 0)
+        let indexPath = IndexPath(item: 0, section: 0)
+
+        let swipe = harness.viewController.postSwipe(at: indexPath, side: .trailing)
+        let target = try #require(harness.viewController.rowTarget(at: indexPath))
+        let menu = harness.viewController.collectionView(harness.collectionView, contextMenuConfigurationForItemsAt: [indexPath], point: .zero)
+
+        #expect((swipe == nil) == isThreadFocus)
+        #expect(target.performsLongPress() == !isThreadFocus)
+        #expect((menu == nil) == !isThreadFocus)
+    }
 }

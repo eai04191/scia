@@ -100,6 +100,9 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - ユーザーの表示の編集は共通の`UserMenuTree`が`editDisplay`命令を出し、`UserMenuActions.editDisplay`へ選んだ対象を渡す。UIは対象を解決し、既存の表示編集画面を開く。メニューの既定では非表示。
 - 何を出すかはSciaCoreが決め、UIは描くだけにする。確認は`Confirmation`、メニューは`MenuNode`（`StatusMenuTree`など）。投稿のボタンの操作可否だけが要る場合は`StatusMenuTree.isAvailable(_:)`で、メニューを開くときの更新情報を組まずに判定する
 - 受け持たない項目を外した並びは、`MenuLayout(defaultElements:)`で作る
+- タップ、長押し、スワイプのボタン、アクションバーのボタンで選択された操作は、`ObjectActionResponse(to:from:primaryIsAvailable:actionBar:singleItemMenu:)`で、何をするかを決めてから行う。行えないときに何もしないか、チップを出すか、ふだんのメニューを出すかは、選択した場所で違う（[object-actions.md](object-actions.md)の「項目を行う」）
+  - 長押しでは、返りが`objectMenu`なら長押しを受けずにふだんのメニューを出す。行のタップを受けるかは`ObjectActions.acceptsTap(primaryIsAvailable:)`で決める
+  - 投稿の行で「アクションバーを開く」が開閉するかは`AppSettings.actionBarOpening(isThreadFocus:)`で決め、スワイプのボタンを出すかも同じ値で決める
 - 失敗の文言は`ErrorPresentation`（`@_spi(FailureDisplay) import SciaCore`で読む）
 - 選択しても応答が届くまで画面が変わらない操作は、待つのが長引いたら、待っていることを知らせる。引用、編集、再投稿を始めるのを待つ間は`ComposeStarter.onSlowChange`、削除は`StatusDeletion.slowActivity`に渡した`SlowActivity`で受ける。後から選択したものだけを生かす操作は`LatestLookup`、ほかの操作は`SlowActivity.track(_:)`で待つ。待っていることを出すまでの長さは、どれも`TuningCatalog.profileLookupChipDelay`から読んで渡す
 - 付け外しの操作（お気に入り、ブースト、ブックマーク、会話のミュート、固定、リアクション）の失敗の見出しと、済んだことのチップの文言は、`StatusInteractions.Action`の`failureTitle(addsOnly:)`と`doneTitle(wasOn:)`。どの操作で済んだことを知らせるかは[object-actions.md](object-actions.md)の「結果のチップ」にある。ほかのアカウントで行ったときは、`OtherAccountTexts.title(_:handle:)`でどのアカウントで行ったかを先頭に付ける。相手との関係の変更は`UserRelationChange`の`doneTitle(_:)`と`failureTitle`、ミュートの期間の選択肢は`UserRelationChange.muteDurations`

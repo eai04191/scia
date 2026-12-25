@@ -45,7 +45,7 @@ extension TimelineViewController {
             settings: settings,
             primaryIsAvailable: status.map(canOpenThread(of:)) ?? false,
             primary: { [weak self] _ in
-                guard let self, let status, canOpenThread(of: status) else { return }
+                guard let self, let status else { return }
                 recordOpenThread()
                 onOpenThread?(status, rowFrame(of: id))
             },
@@ -53,10 +53,15 @@ extension TimelineViewController {
             lifecycle: rowMenuLifecycle,
             notify: { [weak self] in self?.showNotice($0) }
         )
-        if canShowActionBar(in: entry) {
-            target.openActionBar = { [weak self] _ in self?.toggleActionBar(for: id) }
-        }
+        target.actionBar = actionBarOpening(in: entry)
+        target.toggleActionBar = { [weak self] in self?.toggleActionBar(for: id) }
         return target
+    }
+
+    /// 行のアクションバーを開閉できるか。
+    func actionBarOpening(in entry: TimelineEntry) -> ActionBarOpening {
+        guard canShowActionBar(in: entry), let status = entry.operatedPost else { return .unsupported }
+        return settings.actionBarOpening(isThreadFocus: isThreadFocus(status))
     }
 
     /// アクションバーのボタンを選択したときに、その項目を実行する。投稿メニューの項目は、タップに割り当てた1項目と同じ構成方法で実行し、「メニュー」は行の投稿のメニューをボタンから出す。
@@ -69,7 +74,7 @@ extension TimelineViewController {
             guard let menu = contextMenu(for: entry, id: id) else { return }
             TapMenuPresenter.shared.present(menu, in: button, at: point, lifecycle: rowMenuLifecycle)
         case .status(let statusItem):
-            rowStatusTarget(.status, entry: entry, id: id, opening: entry.targetStatus).perform(statusItem, in: button, at: point)
+            rowStatusTarget(.status, entry: entry, id: id, opening: entry.targetStatus).perform(.item(statusItem), from: .actionBarButton, in: button, at: point)
         }
     }
 
@@ -229,7 +234,7 @@ extension TimelineViewController {
             guard tree.menu(groups: defaultStatusMenuGroups(for: id, status: entry.targetStatus), includesFollowRequest: false).root != nil else { return nil }
             return PostSwipeButton(title: TimelineScreenTexts.swipeMenu, symbolName: item.symbolName)
         case .actionBar:
-            guard settings.postLayout.opensActionBar, canShowActionBar(in: entry) else { return nil }
+            guard actionBarOpening(in: entry) == .toggles else { return nil }
             let title = openActionBarItemID == id ? TimelineScreenTexts.closeActionBar : item.title
             return PostSwipeButton(title: title, symbolName: item.symbolName)
         case .status(let statusItem):
@@ -253,7 +258,7 @@ extension TimelineViewController {
     private func performSwipeItem(_ item: PostSwipeItem, id: ItemID, from button: UIView) {
         guard let entry = entry(for: id) else { return }
         let point = CGPoint(x: button.bounds.midX, y: button.bounds.midY)
-        rowStatusTarget(.status, entry: entry, id: id, opening: entry.targetStatus).perform(action: item.action, in: button, at: point)
+        rowStatusTarget(.status, entry: entry, id: id, opening: entry.targetStatus).perform(item.action, from: .swipeButton, in: button, at: point)
     }
 }
 

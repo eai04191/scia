@@ -331,6 +331,19 @@ struct PostActionBarTests {
         #expect(harness.viewController.toggleActionBar(for: .status(statuses[10].id)) == 0)
     }
 
+    /// 今スレッドを開けない投稿の「スレッドを開く」のボタンも、ほかの選択できない項目と同じく、選択したらチップで知らせる。
+    @Test func unavailableThreadButtonShowsNotice() throws {
+        let (harness, statuses) = try harness()
+        defer { harness.tearDown() }
+        let button = UIView(frame: CGRect(x: 0, y: 0, width: 80, height: 40))
+        harness.viewController.view.addSubview(button)
+
+        harness.viewController.performActionBarItem(.status(.openThread), id: .status(statuses[10].id), from: button)
+
+        let notice = Notice.objectActionUnavailable(itemTitle: StatusMenuItem.openThread.title, reason: nil)
+        #expect(harness.overlay.column.stack.chips.first?.notice?.title == notice.title)
+    }
+
     /// スレッドの中心の投稿ですべての部品を表示する設定では、その投稿には常に表示されているため、開閉操作は何もせず他の投稿のアクションバーも閉じない。
     @Test func toggleDoesNothingOnThreadFocusRevealingAllParts() throws {
         let (harness, statuses) = try harness()

@@ -26,30 +26,31 @@ protocol ObjectActionTarget {
     func menu() -> UIMenu?
     /// タップを受けるか。主な操作がいま行えない部品（スレッドの中心の投稿、投稿のない通知）は、タップに主な操作を設定していれば、従来どおり選択できないままにする。
     var acceptsTap: Bool { get }
-    /// 長押しにメニュー以外を選び、この部品で行えるか。行えなければ、メニューを出す。決まりはdocs/object-actions.mdの「長押しで項目を行う」にある。
+    /// 長押しを受けて、選んだ操作を行うか。falseなら、メニューを出す。決まりはdocs/object-actions.mdの「長押しで項目を行う」にある。
     func performsLongPress() -> Bool
     /// `trigger`に選んだ操作を行う。`view`は選択した部品、`point`はその座標で、メニューはそこに出す。
     func perform(_ trigger: ObjectTrigger, in view: UIView, at point: CGPoint)
     var lifecycle: MenuLifecycle { get }
 }
 
-/// 選択された対象と、その主な操作の処理と、メニューの組み方。決まりはdocs/object-actions.mdの「項目を行う」にある。
-/// タップや長押しに割り当てた1項目をどう行うかは、SciaCoreで組んだメニューのツリーを見て決める（`MenuItemOutcome`）。
+/// 選択された対象と、その主な操作の処理と、メニューの組み方。選択された操作をどう行うかはSciaCoreの`ObjectActionResponse`で決め、ここではそのとおりに行う。
 @MainActor
 struct ObjectTarget<Item: ObjectActionItem & MenuItemPresentable, Command>: ObjectActionTarget {
     let entity: ObjectEntity<Item>
     var settings: AppSettings
     /// 主な操作がいま行えるか。
     var primaryIsAvailable = true
-    /// 主な操作。今のタップの処理で行う。メニューの項目を組んで行うと、開く動きの起点などがタップと違うため。選択した部品を渡す。
+    /// 主な操作の、今のタップの処理。選択した部品を渡す。
     let primary: (UIView) -> Void
     /// 渡した並びでメニューを組む。nilなら設定の並びで組む。出す項目がなければnil。
     let buildMenu: (MenuLayout<Item>.Groups?) -> BuiltMenu<Command>?
     let lifecycle: MenuLifecycle
     /// 使えない項目を選んだことを、数秒で消えるチップで知らせる。
     let notify: (Notice) -> Void
-    /// 「アクションバーを開く」で、投稿の下のアクションバーを開閉する。選択した部品を渡し、開閉したらアニメーション完了までの秒数を、しなければnilを返す。アクションバーを出せない部品（引用のカード、通知）ではnil。
-    var openActionBar: ((UIView) -> TimeInterval?)?
+    /// 「アクションバーを開く」で、投稿の下のアクションバーを開閉できるか。
+    var actionBar = ActionBarOpening.unsupported
+    /// 投稿の下のアクションバーを開閉する。アニメーション完了までの秒数を返す。
+    var toggleActionBar: () -> TimeInterval? = { nil }
 
     private var actions: ObjectActions<Item> {
         settings[keyPath: entity.actions]
@@ -60,43 +61,58 @@ struct ObjectTarget<Item: ObjectActionItem & MenuItemPresentable, Command>: Obje
     }
 
     var acceptsTap: Bool {
-        !actions.performsPrimary(.tap) || primaryIsAvailable
+        actions.acceptsTap(primaryIsAvailable: primaryIsAvailable)
     }
 
     func performsLongPress() -> Bool {
-        switch actions.longPress {
-        case .menu:
-            return false
-        case .actionBar:
-            return openActionBar != nil
-        case .item(let item):
-            if item == Item.primaryItem { return primaryIsAvailable }
-            return MenuItemOutcome(singleItemMenu: buildMenu(.single(item))?.root).isAvailable
-        }
+        if case .objectMenu = respond(to: actions.longPress, from: .longPress).response { false } else { true }
     }
 
     func perform(_ trigger: ObjectTrigger, in view: UIView, at point: CGPoint) {
-        perform(action: actions[trigger], in: view, at: point, trigger: trigger)
+        let source: ObjectActionSource = switch trigger {
+        case .tap: .tap
+        case .longPress: .longPress
+        }
+        perform(actions[trigger], from: source, in: view, at: point)
     }
 
-    /// 選んだ操作を行う。タップと長押しに割り当てた操作と、投稿のスワイプのボタンで使う。スワイプのボタンでは`trigger`を渡さない。
-    func perform(action: ObjectAction<Item>, in view: UIView, at point: CGPoint, trigger: ObjectTrigger? = nil) {
-        switch action {
-        case .menu:
+    /// 選択された操作を、`view`の`point`で行う。タップと長押しに割り当てた操作と、投稿のスワイプとアクションバーのボタンで使う。
+    func perform(_ action: ObjectAction<Item>, from source: ObjectActionSource, in view: UIView, at point: CGPoint) {
+        let (response, built) = respond(to: action, from: source)
+        switch response {
+        case .primary:
+            primary(view)
+        case .perform(let command):
+            TapMenuPresenter.shared.perform(in: view, at: point) { built?.renderer.perform(command) }
+        case .submenu(let submenu):
+            guard let built else { return }
+            TapMenuPresenter.shared.present(UIMenu(title: submenu.headingTitle, subtitle: submenu.subtitle, children: built.elements(submenu.children)), in: view, at: point, lifecycle: lifecycle)
+        case .menu(let nodes):
+            guard let built else { return }
+            TapMenuPresenter.shared.present(UIMenu(children: built.elements(nodes)), in: view, at: point, lifecycle: lifecycle)
+        case .objectMenu:
             guard let menu = menu() else { return }
             TapMenuPresenter.shared.present(menu, in: view, at: point, lifecycle: lifecycle)
-        case .actionBar:
-            guard let openActionBar else {
-                notify(.objectActionUnavailable(itemTitle: ObjectAction<Item>.openActionBarTitle, reason: nil))
-                return
-            }
+        case .toggleActionBar:
             // 長押しでは、長押しを受けた時点でハプティクスを返しているので重ねない。決まりはdocs/post-action-bar.mdの「開閉」にある。
-            if let landing = openActionBar(view), trigger == .tap {
+            if let landing = toggleActionBar(), source == .tap {
                 playActionBarHaptic(in: view, at: point, landing: landing)
             }
-        case .item(let item):
-            perform(item, in: view, at: point)
+        case .unavailable(let notice):
+            notify(notice)
+        case .nothing:
+            break
         }
+    }
+
+    /// 操作をどう行うかと、それを決めるのに組んだ、その項目だけのメニュー。
+    private func respond(to action: ObjectAction<Item>, from source: ObjectActionSource) -> (response: ObjectActionResponse<Command>, built: BuiltMenu<Command>?) {
+        var built: BuiltMenu<Command>?
+        let response = ObjectActionResponse(to: action, from: source, primaryIsAvailable: primaryIsAvailable, actionBar: actionBar) { item in
+            built = buildMenu(.single(item))
+            return built?.root
+        }
+        return (response, built)
     }
 
     /// アクションバーをタップで開閉したときのハプティクス。チューニングで選択していれば、アニメーション完了時に鳴らす。決まりはdocs/post-action-bar.mdの「開閉」にある。
@@ -113,35 +129,6 @@ struct ObjectTarget<Item: ObjectActionItem & MenuItemPresentable, Command>: Obje
             guard let view, view.window != nil else { return }
             style.play(intensity: intensity, in: view, at: point)
         }
-    }
-
-    /// 対象のメニューの項目を1つ、メニューを出さずに行う。タップや長押しに割り当てた項目と、アクションバーのボタンで使う。
-    func perform(_ item: Item, in view: UIView, at point: CGPoint) {
-        if item == Item.primaryItem {
-            // 主な操作がいま行えない部品では何もしない。呼ぶ側の処理が、行えるかを確かめる。
-            primary(view)
-            return
-        }
-        // その対象のメニューと同じ組み方で、`item`だけを組む。
-        let built = buildMenu(.single(item))
-        switch MenuItemOutcome(singleItemMenu: built?.root) {
-        case .perform(let command):
-            TapMenuPresenter.shared.perform(in: view, at: point) { built?.renderer.perform(command) }
-        case .unavailable(let reason):
-            notify(unavailable(item, reason: reason))
-        case .submenu(let submenu):
-            // サブメニューの名前だけの1行のメニューを出すと、もう1回選択しないと中身に届かないため、中身を出す。
-            guard let built else { return }
-            TapMenuPresenter.shared.present(UIMenu(title: submenu.headingTitle, subtitle: submenu.subtitle, children: built.elements(submenu.children)), in: view, at: point, lifecycle: lifecycle)
-        case .menu(let nodes):
-            guard let built else { return }
-            TapMenuPresenter.shared.present(UIMenu(children: built.elements(nodes)), in: view, at: point, lifecycle: lifecycle)
-        }
-    }
-
-    /// 使えない項目を選んだことを伝えるチップ。無効の理由があれば、それを文言にする。
-    private func unavailable(_ item: Item, reason: String?) -> Notice {
-        .objectActionUnavailable(itemTitle: item.title, reason: reason)
     }
 }
 

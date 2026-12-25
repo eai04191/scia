@@ -2670,9 +2670,14 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         return appearance.revealingAllParts
     }
 
+    /// スレッドで開いた投稿か。
+    func isThreadFocus(_ status: Status) -> Bool {
+        status.displayed.id == threadFocusID
+    }
+
     /// `status`の行を組むときの、子の「表示」を当てる前のレイアウト。スレッドで開いた投稿は、選んでいれば標準のレイアウトで組む（docs/post-layout.md）。
     func baseLayout(for status: Status) -> PostLayout {
-        let layout: PostLayout = if settings.appearance.revealsAllPartsInThread, let threadFocusID, status.displayed.id == threadFocusID { .standard } else { settings.postLayout }
+        let layout = settings.postLayout(isThreadFocus: isThreadFocus(status))
         // 子を外す前に位置を付け、外したあとも編集画面のツリーの項目と結び付くようにする。
         return showsLayoutGuides ? layout.taggingGuides() : layout
     }
@@ -3034,7 +3039,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     /// - Returns: 開閉したら、動きが着くまでの時間（スプリングの知覚上の長さ）。動かさずに開閉したら0。
     @discardableResult
     func toggleActionBar(for id: ItemID) -> TimeInterval? {
-        guard let status = entries[id]?.operatedPost, baseLayout(for: status).opensActionBar else { return nil }
+        guard let entry = entries[id], actionBarOpening(in: entry) == .toggles else { return nil }
         let previous = openActionBarItemID
         openActionBarItemID = previous == id ? nil : id
         let ids = Set([previous, id].compactMap(\.self)).intersection(dataSource.snapshot().itemIdentifiers)
@@ -3522,7 +3527,7 @@ extension TimelineViewController: UICollectionViewDelegate {
 
     /// 投稿のスレッドを開けるか。スレッドの中心の投稿は、開いているスレッドそのものなので開かない。
     func canOpenThread(of status: Status) -> Bool {
-        onOpenThread != nil && status.displayed.id != threadFocusID
+        onOpenThread != nil && !isThreadFocus(status)
     }
 
     /// 要素の行のウィンドウ上でのフレーム。スレッドを開くアニメーションの起点にする。行が画面になければ`.zero`。

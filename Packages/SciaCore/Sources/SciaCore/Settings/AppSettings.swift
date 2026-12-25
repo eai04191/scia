@@ -963,6 +963,7 @@ public final class AppSettings {
     }
 
     /// 投稿のタップ、長押し、スワイプのどれかに「アクションバーを開く」を割り当てているか。
+    /// 開いたときに見え方が変わるかは投稿ごとに違うので、これではなく`actionBarOpening(isThreadFocus:)`で決める。
     public var opensActionBarByGesture: Bool {
         statusActions.tap == .actionBar || statusActions.longPress == .actionBar
             || postLeadingSwipeLayout.swipeItems.contains(.actionBar) || postTrailingSwipeLayout.swipeItems.contains(.actionBar)
