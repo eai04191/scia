@@ -78,11 +78,6 @@ final class NotificationsController: SessionOwned {
         model.enterForeground()
     }
 
-    /// ストリーミングの接続の状態を、オーバースクロールしたときに見せる表示へ伝える。
-    func showStreamingState(_ state: ConnectionDiagnostics.StreamingState?) {
-        model.showStreamingState(state)
-    }
-
     #if DEBUG
     /// `scia-debug://inject/notifications`で読んだ通知を、ストリーミングで届いた通知と同じ経路で流す。
     func inject(_ notifications: [MastodonNotification]) {

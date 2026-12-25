@@ -371,10 +371,16 @@ struct FeedTimelineModelTests {
         try await waitUntil { model.runningTaskCount == 0 }
         let before = requests.withLock { $0 }
 
+        model.streamingStateDidChange(.connected)
+        #expect(display.streamingState == .connected)
+
         model.markUnavailableOnServer()
 
         #expect(display.contentState == .unavailable)
+        #expect(display.streamingState == .some(nil))
         #expect(!model.isSubscribedToStreaming)
+        model.streamingStateDidChange(.connected)
+        #expect(display.streamingState == .some(nil), "購読していないのに、接続中と伝えました")
         await model.refresh()
         model.recover()
         model.enterForeground()

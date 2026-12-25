@@ -113,11 +113,6 @@ final class FeedTimelineController: SessionOwned {
         model.enterForeground()
     }
 
-    /// ストリーミングの接続の状態を、オーバースクロールしたときに見せる表示へ伝える。
-    func showStreamingState(_ state: ConnectionDiagnostics.StreamingState?) {
-        model.showStreamingState(state)
-    }
-
     #if DEBUG
     /// `scia-debug://arrivals/release`で保留を解いたとき。
     func releaseHeldArrivals() {

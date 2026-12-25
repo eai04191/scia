@@ -101,19 +101,33 @@ struct AccountSessionStoresTests {
         #expect(transport.requests(to: "/api/v1/instance").isEmpty)
     }
 
-    /// ストリーミングの状態は、UIが渡さなくても接続状態に反映され、そのあとでUIに通知する。
-    @Test func streamingStateReachesDiagnosticsBeforeUI() async throws {
+    /// ストリーミングの状態は、UIが渡さなくても、接続の状態の画面に出す値と、タイムラインと通知に届く。つながったあとに作ったものにも、今の状態が届く。
+    @Test func streamingStateReachesDiagnosticsAndTimelines() async throws {
         let session = AccountSession.testing(transport: transport(), connector: ScriptedConnector([.init()]))
         defer { session.close() }
-        var statesWhenNotified: [ConnectionDiagnostics.StreamingState?] = []
-        session.onStreamingChange = { statesWhenNotified.append(session.diagnostics.streaming) }
+        let tuning = TuningStore(defaults: nil)
+        func makeFeed(_ feed: TimelineFeed) -> (FeedTimelineModel, RecordingTimelineDisplay) {
+            let model = FeedTimelineModel(feed: feed, session: session, tuning: tuning, clock: TestClock(), now: SystemTime.now)
+            let display = RecordingTimelineDisplay()
+            model.streamingStatus = display
+            return (model, display)
+        }
+        let (home, homeDisplay) = makeFeed(.home)
+        let notifications = NotificationsModel(session: session, tuning: tuning, clock: TestClock(), now: SystemTime.now)
+        let notificationsDisplay = RecordingTimelineDisplay()
+        notifications.streamingStatus = notificationsDisplay
+        #expect(homeDisplay.streamingState == .some(nil), "まだつなぎに行っていない")
 
         let subscription = session.streamingHub.subscribe(StreamingSubscription(stream: "user")) { _ in }
         defer { subscription.cancel() }
         try await waitUntil { session.diagnostics.streaming == .connected }
 
-        #expect(statesWhenNotified.last == .connected)
         #expect(session.diagnostics.streamingSubscriptions.map(\.stream) == ["user"])
+        #expect(homeDisplay.streamingState == .connected)
+        #expect(notificationsDisplay.streamingState == .connected)
+        let (local, localDisplay) = makeFeed(.local)
+        #expect(localDisplay.streamingState == .connected)
+        withExtendedLifetime((home, notifications, local)) {}
     }
 
     /// 処理できなかった画像の形式は、読めたサーバーのバージョンで記録し、同じバージョンの間は送信しない形式として返す。

@@ -458,16 +458,8 @@ final class SessionController {
         filters = FiltersModel(api: FiltersModel.API(client: client), tasks: tasks.child())
         announcements = AnnouncementsModel(operations: AnnouncementsModel.Operations(client: client), streamingHub: streamingHub, tasks: tasks.child())
         diagnostics = session.diagnostics
-        // コントローラーはHubを持っているので、弱く持って循環させない。
         let pushedFeeds = PushedFeedRegistry()
         self.pushedFeeds = pushedFeeds
-        session.onStreamingChange = { [weak streamingHub, weak home, weak local, weak federated, weak notifications, weak serverFeeds, weak pushedFeeds] in
-            guard let streamingHub else { return }
-            for feed in [home, local, federated] + (serverFeeds?.controllers ?? []) + (pushedFeeds?.controllers ?? []) {
-                feed?.showStreamingState(streamingHub.state)
-            }
-            notifications?.showStreamingState(streamingHub.state)
-        }
         self.client = client
         let profiles = ProfileRegistry()
         self.profiles = profiles
@@ -1095,7 +1087,6 @@ final class SessionController {
             (navigation.viewControllers.first as? TimelineViewController)?.scrollToNewest()
         }
         controller.viewController.onAppearing = { [weak controller] in controller?.startIfNeeded() }
-        controller.showStreamingState(streamingHub.state)
         controller.setEnabled(tabs.placement.location(of: TabItem(controller.feed)) != .disabled)
     }
 
@@ -1495,7 +1486,6 @@ final class SessionController {
         // 画面がプッシュされている間だけ生かす。コントローラーは画面を強参照するため循環参照になるが、外されたときと、ログアウトなどで止めるときに、`stop()`が循環参照を解く。
         viewController.lifetimeOwner = controller
         viewController.onRemovedFromParent = { [weak controller] in controller?.stop() }
-        controller.showStreamingState(streamingHub.state)
         pushedFeeds.add(controller)
         navigation.push(viewController, as: destination)
         controller.startIfNeeded()

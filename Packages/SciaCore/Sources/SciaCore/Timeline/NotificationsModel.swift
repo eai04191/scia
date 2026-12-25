@@ -13,8 +13,12 @@ public final class NotificationsModel {
         set { presenter.display = newValue }
     }
     private let presenter = TimelinePresenter()
-    /// タイムラインを最上部からpull to refreshしたときに表示する、ストリーミング状態の表示先。
-    public weak var streamingStatus: (any StreamingStatusDisplay)?
+    /// タイムラインをオーバースクロールしたときに見せる、新着が届く経路の状態の表示先。弱く持つ。いつつないでも、今の状態を伝える。
+    public var streamingStatus: (any StreamingStatusDisplay)? {
+        get { arrivalPath.display }
+        set { arrivalPath.display = newValue }
+    }
+    private let arrivalPath = StreamingStatusPresenter()
     /// 未読数が変化したときに呼ぶ（タブのバッジ表示用）。第2引数は実際の未読数がより多い可能性があるかどうか。
     public var onUnreadCountChange: ((Int, Bool) -> Void)?
     /// ストリーミングで新しい通知を受信したときに呼ぶ（ステータスバー通知用）。第2引数は通知内の投稿に適用したサーバーフィルターの判定結果。
@@ -42,10 +46,6 @@ public final class NotificationsModel {
     private var isDisabled = false
     /// `user`ストリームの購読。初回読み込み完了後に購読し、停止時やバックグラウンド移行時には解除する。
     private var streamingSubscription: StreamingHub.Subscription?
-    /// 切断中の通知を取得する補完の状態。ストリーミングの状態と並べて、pull to refresh時に表示する。
-    private var catchUp = CatchUpStatus()
-    /// ストリーミングで届く通知の受信レート。pull to refresh時に表示する。
-    private var arrivalRate = ArrivalRate()
     private var hasLoadedInitial = false
     private var isInForeground = true
     private var readPosition: ReadPositionSaver?
@@ -270,7 +270,7 @@ public final class NotificationsModel {
             }
             showEntries(cause: .background, footer: .loaded(reachedEnd: store.reachedEnd))
             hasLoadedInitial = true
-            updateCatchUp { $0.finish(at: now()) }
+            arrivalPath.updateCatchUp { $0.finish(at: now()) }
             presenter.setContentState(.loaded)
             logger.info("notifications loadInitial done count=\(notifications.count, privacy: .public)")
             startStreaming()
@@ -444,23 +444,17 @@ public final class NotificationsModel {
         }
     }
 
-    /// ストリーミングの接続状態を、pull to refresh時の状態表示へ反映する。
-    public func showStreamingState(_ state: ConnectionDiagnostics.StreamingState?) {
-        streamingStatus?.setState(state)
+    public func streamingStateDidChange(_ state: ConnectionDiagnostics.StreamingState?) {
+        arrivalPath.setConnection(state)
     }
 
     /// 補完で429や503により制限されていた場合は一時停止中として表示する。補完結果の反映をブロックしないよう別タスクで確認する。
     private func showPauseAfterFill() {
-        let attempt = catchUp.attempt
+        let attempt = arrivalPath.catchUp.attempt
         run(.display) { model in
             guard let until = await model.client.automaticRequestsPausedUntil() else { return }
-            model.updateCatchUp { $0.pause(after: attempt, until: until) }
+            model.arrivalPath.updateCatchUp { $0.pause(after: attempt, until: until) }
         }
-    }
-
-    private func updateCatchUp(_ change: (inout CatchUpStatus) -> Void) {
-        change(&catchUp)
-        streamingStatus?.setCatchUp(catchUp)
     }
 
     private func stopStreaming() {
@@ -503,8 +497,7 @@ public final class NotificationsModel {
     }
 
     private func receive(_ notification: MastodonNotification) {
-        arrivalRate.record(at: now())
-        streamingStatus?.setArrivalRate(arrivalRate)
+        arrivalPath.recordArrival(at: now())
         // receiveの戻り値は保留キューが空から1件になったかどうかであり、受け入れたかではない。挿入待ち中に続けて届いた通知も流すため、保留数の増加で判定する。
         let pendingCount = store.pending.count
         if store.receive(notification) {
@@ -554,17 +547,17 @@ public final class NotificationsModel {
                 model.logger.info("notifications fill start")
                 // メソッド呼び出し時ではなく読み込み開始直前に状態を更新する。開始待ちの間に前の補完が終わると、状態がリセットされてしまうため。
                 // 補完実行中ならストアはnilを返し、現在の補完が継続して読み込むため、その完了時に状態を戻す。
-                model.updateCatchUp { $0.begin() }
+                model.arrivalPath.updateCatchUp { $0.begin() }
                 guard let added = try await model.store.fillFromLatest(maxPages: maxPages, progress: { count in
-                    model.updateCatchUp { $0.progress(readCount: count) }
+                    model.arrivalPath.updateCatchUp { $0.progress(readCount: count) }
                 }), !model.isStopped else { return }
-                model.updateCatchUp { $0.finish(at: model.now()) }
+                model.arrivalPath.updateCatchUp { $0.finish(at: model.now()) }
                 model.showPauseAfterFill()
                 model.logger.info("notifications fill done added=\(added.count, privacy: .public)")
                 model.showFilledEntries(since: before)
             } catch {
                 // 失敗しても、次回接続時に同じ基準位置から再試行する。
-                model.updateCatchUp { $0.fail(error) }
+                model.arrivalPath.updateCatchUp { $0.fail(error) }
                 model.showPauseAfterFill()
                 model.handle(error, during: "fill") { _ in }
                 // 補完中に追加で要求された補完の途中で失敗しても、先行して取得できた通知はエラー前にストアへ反映されている。

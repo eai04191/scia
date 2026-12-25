@@ -28,7 +28,10 @@ final class RecordingTimelineDisplay: TimelineDisplay, StreamingStatusDisplay {
     private(set) var isOutageNoticeShown = false
     private(set) var loadingGapIDs: Set<String> = []
     private(set) var gapFailures: [String: ErrorPresentation] = [:]
+    /// 最後に伝えられた接続の状態。一度も伝えられていなければ、外側がnil。
+    private(set) var streamingState: ConnectionDiagnostics.StreamingState??
     private(set) var catchUp: CatchUpStatus?
+    private(set) var arrivalRate: ArrivalRate?
     /// 送られた命令の数。止めたあとに何も送られないことを確かめるのに使う。
     private(set) var commandCount = 0
     var isUserInteracting = false
@@ -86,13 +89,17 @@ final class RecordingTimelineDisplay: TimelineDisplay, StreamingStatusDisplay {
 
     func currentAnchorID() -> TimelineEntry.ID? { anchorID }
 
-    func setState(_ state: ConnectionDiagnostics.StreamingState?) {}
+    func setState(_ state: ConnectionDiagnostics.StreamingState?) {
+        streamingState = .some(state)
+    }
 
     func setCatchUp(_ status: CatchUpStatus) {
         catchUp = status
     }
 
-    func setArrivalRate(_ rate: ArrivalRate) {}
+    func setArrivalRate(_ rate: ArrivalRate) {
+        arrivalRate = rate
+    }
 }
 
 /// リクエストのパスごとに応答を決め、受け取ったリクエストを記録するHTTPTransport。

@@ -54,8 +54,6 @@ public final class AccountSession {
     public let polls: PollVoting
     /// 投稿の本文の自動翻訳（docs/auto-translation.md）。訳すコンポーネント（`StatusTranslationSetup`）を渡さなければnil。
     public let translations: StatusTranslationStore?
-    /// ストリーミングの状態か申し込みが変わったときに呼ぶ。`streamingHub.onChange`はセッションが使うので、UIはここに置く。
-    public var onStreamingChange: () -> Void = {}
     /// 自動翻訳の設定（オンオフ、訳す言語、対象外の人、翻訳先、方式）が変わり、`translations`に入れ終えたあとに呼ぶ。出している投稿を再描画する。
     public var onTranslationSettingsChange: () -> Void = {}
     /// トークンが無効になり、ストリーミングと登録したタイムラインを止めたあとに呼ぶ。ログインし直しを促す表示はアプリが出す。
@@ -178,7 +176,9 @@ public final class AccountSession {
         streamingHub.onChange = { [weak self, weak streamingHub] in
             guard let streamingHub else { return }
             diagnostics.setStreaming(streamingHub.state, subscriptions: streamingHub.subscriptions)
-            self?.onStreamingChange()
+            for list in self?.lists.compactMap(\.list) ?? [] {
+                list.streamingStateDidChange(diagnostics.streaming)
+            }
         }
         streamingHub.onUnauthorized = { [weak self] in self?.reportStreamingUnauthorized() }
         authorization.onChange = { [weak self] state in
@@ -296,11 +296,12 @@ public final class AccountSession {
         tasks.run(.display) { _ = await authorization.reportStreamingUnauthorized() }
     }
 
-    /// タイムラインを登録し、やり直しと止めるのを受け取らせる。弱く持つので、外す必要はない。
+    /// タイムラインを登録し、やり直し、止めること、ストリーミングの接続の状態を受け取らせる。弱く持つので、外す必要はない。
     /// トークンが無効と分かったあとに登録したタイムラインは、その場で止める。無効になったときに止めたタイムラインと同じく、ログインし直すまで読まないようにするため。
     public func register(_ list: some SessionList) {
         lists.removeAll { $0.list == nil }
         lists.append(WeakList(list: list))
+        list.streamingStateDidChange(diagnostics.streaming)
         if authorization.state == .invalid {
             list.stop()
         }
@@ -522,11 +523,14 @@ public protocol SessionList: AnyObject {
     func recover()
     /// トークンが無効と分かったときに呼ぶ。読み込みを打ち切り、以後の結果を捨てる。
     func stop()
+    /// ストリーミングの接続の状態が変わったときと、登録したときに呼ぶ。まだつなぎに行っていなければnil。状態を画面に出さない一覧は何もしない。
+    func streamingStateDidChange(_ state: ConnectionDiagnostics.StreamingState?)
     /// `AccountSession.saveReadPositions()`で呼ぶ。既読位置があれば待たずに保存し、保存し終えるまで待つ。既読位置のない一覧は何もしない。
     func saveReadPosition() async
 }
 
 extension SessionList {
+    public func streamingStateDidChange(_ state: ConnectionDiagnostics.StreamingState?) {}
     public func saveReadPosition() async {}
 }
 

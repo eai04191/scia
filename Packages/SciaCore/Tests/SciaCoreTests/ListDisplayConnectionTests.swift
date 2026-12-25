@@ -94,6 +94,20 @@ struct ListDisplayConnectionTests {
         #expect(display.isOutageNoticeShown)
     }
 
+    /// 新着が届く経路の状態の表示先も、いつつないでも、今の状態を1つも欠かさず受け取る。
+    @Test func connectedStreamingStatusReceivesEveryState() {
+        let presenter = StreamingStatusPresenter()
+        presenter.setConnection(.polling)
+        presenter.updateCatchUp { $0.begin() }
+        presenter.recordArrival(at: Date(timeIntervalSince1970: 1_800_000_000))
+
+        let display = RecordingTimelineDisplay()
+        presenter.display = display
+        #expect(display.streamingState == .polling)
+        #expect(display.catchUp?.phase == .loading(readCount: 0))
+        #expect(display.arrivalRate?.perMinute(at: Date(timeIntervalSince1970: 1_800_000_001)) == 1)
+    }
+
     /// 画面がない間に決めた位置の行が、つなぐ前に消えていたら、位置を指定しない。
     @Test func removedRowIsNotUsedAsPosition() throws {
         let presenter = TimelinePresenter()

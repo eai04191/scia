@@ -18,8 +18,12 @@ public final class FeedTimelineModel {
         set { presenter.display = newValue }
     }
     private let presenter = TimelinePresenter()
-    /// タイムラインをpull to refreshしたときに表示する、ストリーミング状態の表示先。
-    public weak var streamingStatus: (any StreamingStatusDisplay)?
+    /// タイムラインをオーバースクロールしたときに見せる、新着が届く経路の状態の表示先。弱く持つ。いつつないでも、今の状態を伝える。
+    public var streamingStatus: (any StreamingStatusDisplay)? {
+        get { arrivalPath.display }
+        set { arrivalPath.display = newValue }
+    }
+    private let arrivalPath = StreamingStatusPresenter()
     private let store: TimelineStore
     private let client: MastodonClient
     private let streamingHub: StreamingHub
@@ -48,10 +52,6 @@ public final class FeedTimelineModel {
     /// タイムラインのストリーム購読。初回読み込み完了後に購読し、停止時やバックグラウンド移行時には解除する。
     private var streamingSubscription: StreamingHub.Subscription?
     public var isSubscribedToStreaming: Bool { streamingSubscription != nil }
-    /// 切断中の投稿を取得する補完の状態。ストリーミングの状態と並べて、pull to refresh時に表示する。
-    private var catchUp = CatchUpStatus()
-    /// ストリーミングで届く新着の受信レート。pull to refresh時に表示する。
-    private var arrivalRate = ArrivalRate()
     /// 初回読み込みが完了したかどうか。空のホームでも、読み込み完了後であればストリーミングに接続する。
     private var hasLoadedInitial = false
     /// 初回読み込みの完了時に、成功・失敗を問わず1回だけ呼ばれるコールバック。起動時に、他の通信をホーム表示まで待機させるために使う。
@@ -178,7 +178,7 @@ public final class FeedTimelineModel {
         isUnavailable = true
         logger.info("\(self.feed.name, privacy: .public) unavailable on server")
         stopReading()
-        streamingStatus?.setState(nil)
+        arrivalPath.setConnection(nil)
         setContentState(.unavailable)
         presenter.setFooterState(.idle)
     }
@@ -313,24 +313,18 @@ public final class FeedTimelineModel {
         }
     }
 
-    /// ストリーミングの接続状態を、pull to refresh時の状態表示へ反映する。
-    public func showStreamingState(_ state: ConnectionDiagnostics.StreamingState?) {
+    public func streamingStateDidChange(_ state: ConnectionDiagnostics.StreamingState?) {
         // 利用不可のタイムラインは購読しないため、接続中であっても未接続として表示する。
-        streamingStatus?.setState(isUnavailable ? nil : state)
+        arrivalPath.setConnection(isUnavailable ? nil : state)
     }
 
     /// 補完で429や503により制限されていた場合は一時停止中として表示する。補完結果の反映をブロックしないよう別タスクで確認する。
     private func showPauseAfterFill() {
-        let attempt = catchUp.attempt
+        let attempt = arrivalPath.catchUp.attempt
         run(.display) { model in
             guard let until = await model.client.automaticRequestsPausedUntil() else { return }
-            model.updateCatchUp { $0.pause(after: attempt, until: until) }
+            model.arrivalPath.updateCatchUp { $0.pause(after: attempt, until: until) }
         }
-    }
-
-    private func updateCatchUp(_ change: (inout CatchUpStatus) -> Void) {
-        change(&catchUp)
-        streamingStatus?.setCatchUp(catchUp)
     }
 
     private func stopStreaming() {
@@ -407,7 +401,7 @@ public final class FeedTimelineModel {
             presenter.show(store.entries, placingAtTop: topID, cause: .background, footer: .loaded(reachedEnd: store.reachedEnd))
             updateUnreadCount()
             hasLoadedInitial = true
-            updateCatchUp { $0.finish(at: now(), isRegenerating: store.isRegenerating) }
+            arrivalPath.updateCatchUp { $0.finish(at: now(), isRegenerating: store.isRegenerating) }
             setContentState(store.isEmpty && store.isRegenerating ? .regenerating : .loaded)
             logger.info("\(self.feed.name, privacy: .public) loadInitial done count=\(statuses.count, privacy: .public) regenerating=\(self.store.isRegenerating, privacy: .public)")
             startStreaming()
@@ -501,15 +495,15 @@ public final class FeedTimelineModel {
                 model.logger.info("\(model.feed.name, privacy: .public) fill start")
                 // メソッド呼び出し時ではなく読み込み開始直前に状態を更新する。開始待ちの間に前の補完が終わると、状態がリセットされてしまうため。
                 // 補完実行中ならストアはnilを返し、現在の補完が継続して読み込むため、その完了時に状態を戻す。
-                model.updateCatchUp { $0.begin() }
+                model.arrivalPath.updateCatchUp { $0.begin() }
                 guard let added = try await model.store.fillFromLatest(maxPages: maxPages, progress: { count in
-                    model.updateCatchUp { $0.progress(readCount: count) }
+                    model.arrivalPath.updateCatchUp { $0.progress(readCount: count) }
                 }), !model.isStopped else { return }
                 // 再生成中かどうかは、下の再試行予約と同じくストアの直近の読み込み状態で判定する。補完が206を受けて残りを読んでいる間に
                 // 末尾の読み込みが200で終わると、補完結果は揃っていないのに再生成中でない扱いになり、再試行が予約されず時刻も進んでしまう。
                 // 発生するのは再生成中に補完と末尾読み込みが競合したときのみであり、補完ごとの結果を返すようストアを変更する必要があるためスコープ外としている。
                 // 状態表示と再試行予約が食い違わないよう、同じ値を参照する。
-                model.updateCatchUp { $0.finish(at: model.now(), isRegenerating: model.store.isRegenerating) }
+                model.arrivalPath.updateCatchUp { $0.finish(at: model.now(), isRegenerating: model.store.isRegenerating) }
                 model.showPauseAfterFill()
                 model.logger.info("\(model.feed.name, privacy: .public) fill done added=\(added.count, privacy: .public) gaps=\(model.store.gaps.count, privacy: .public) regenerating=\(model.store.isRegenerating, privacy: .public)")
                 if model.store.isRegenerating {
@@ -518,7 +512,7 @@ public final class FeedTimelineModel {
                 model.showFilledEntries(since: before)
             } catch {
                 // 失敗しても、次回接続時に同じ基準位置から再試行する。
-                model.updateCatchUp { $0.fail(error) }
+                model.arrivalPath.updateCatchUp { $0.fail(error) }
                 model.showPauseAfterFill()
                 model.handle(error, during: "fill") { _ in }
                 // エラー前に取得できたページは、すでにストアへ反映されている。
@@ -657,8 +651,7 @@ public final class FeedTimelineModel {
             }
         }
         if case .update = event {
-            arrivalRate.record(at: now())
-            streamingStatus?.setArrivalRate(arrivalRate)
+            arrivalPath.recordArrival(at: now())
         }
         apply(store.receive(event))
     }
