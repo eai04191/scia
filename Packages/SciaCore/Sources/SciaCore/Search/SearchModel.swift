@@ -45,11 +45,13 @@ public final class SearchModel {
     private var isSettlingSubmission = false
     /// 打っている途中の候補から引き継いだ行。その種類の結果が届くまで、見出しの下に出す。確定した直後にリストが空にならず、同じ行がその場に残るようにするため。
     private var carried: [SearchCategory: [TimelineEntry]] = [:]
-    /// 最後に始めた読み込み。古い読み込みの結果を捨てるのに使う。
-    private var generation = 0
     private let logger = SciaLog.logger(category: "search")
     /// この検索が始めた処理の所有者。セッションの所有者の子で、セッションを閉じたときと、画面を閉じたときに閉じる。
     private let tasks: TaskScope
+    /// 種類ごとの読み込み。種類どうしは並行に読む。
+    private let loads: [SearchCategory: LoadQueue]
+    /// URLを1回の問い合わせで読み込ませる読み込み。
+    private let urlLoads: LoadQueue
     private var isStopped: Bool { tasks.isClosed }
     /// 走り終えていない処理の数。止めたあとに何も起きないことを、テストが確かめるのに使う。
     public var runningTaskCount: Int { tasks.runningCount }
@@ -70,6 +72,8 @@ public final class SearchModel {
         self.handles = handles
         self.client = client
         self.tasks = tasks
+        loads = Dictionary(uniqueKeysWithValues: Self.categories(of: scope).map { ($0, LoadQueue(tasks: tasks)) })
+        urlLoads = LoadQueue(tasks: tasks)
         let query = input.query
         var pagers: [SearchCategory: SearchPager] = [:]
         for category in Self.categories(of: scope) {
@@ -120,8 +124,6 @@ public final class SearchModel {
     public func refresh() async {
         guard !isStopped else { return }
         logger.info("refresh")
-        // 読み込んでいる途中なら、終わってから再読み込みする。Pagerは重ねて読まないため、途中で世代だけを進めると、走っている読み込みの結果も捨てて、読み込み中のまま止まる。
-        await tasks.waitForRunning()
         for task in load(isRefresh: true, purpose: .action) {
             await task.value
         }
@@ -143,7 +145,7 @@ public final class SearchModel {
         }
         for category in failed {
             states[category] = .loading
-            loadInitial(category, generation: generation, isRefresh: false, purpose: .action)
+            loadInitial(category, isRefresh: false, purpose: .action)
         }
         render(arrived: true, cause: .background)
     }
@@ -161,8 +163,6 @@ public final class SearchModel {
     /// URLなら、まとめて1回で読み込ませる。ほかは種類ごとに並行に読む。始めた処理を返す。
     @discardableResult
     private func load(isRefresh: Bool, purpose: RequestPurpose) -> [Task<Void, Never>] {
-        generation += 1
-        let generation = generation
         if !isRefresh {
             for category in categories {
                 states[category] = .loading
@@ -170,10 +170,10 @@ public final class SearchModel {
             render(arrived: true, cause: .background)
         }
         if isResolvingURL {
-            let task = run(purpose) { model in
+            let task = load(in: urlLoads, purpose) { model in
                 do {
                     let results = try await model.client.search(model.input.query, category: nil, resolve: true, limit: Self.previewCount)
-                    guard generation == model.generation, !model.isStopped else { return }
+                    guard !model.isStopped else { return }
                     for category in model.categories {
                         model.pagers[category]?.adopt(results)
                         model.states[category] = .loaded
@@ -185,7 +185,6 @@ public final class SearchModel {
                         model.reportFound(in: results)
                     }
                 } catch {
-                    guard generation == model.generation else { return }
                     model.handle(error, during: "resolve url") { presentation in
                         for category in model.categories where !isRefresh || model.states[category] != .loaded {
                             model.states[category] = .failed(presentation)
@@ -196,25 +195,24 @@ public final class SearchModel {
             }
             return task.map { [$0] } ?? []
         }
-        return categories.compactMap { loadInitial($0, generation: generation, isRefresh: isRefresh, purpose: purpose) }
+        return categories.compactMap { loadInitial($0, isRefresh: isRefresh, purpose: purpose) }
     }
 
     @discardableResult
-    private func loadInitial(_ category: SearchCategory, generation: Int, isRefresh: Bool, purpose: RequestPurpose) -> Task<Void, Never>? {
-        guard let pager = pagers[category] else { return nil }
-        return run(purpose) { model in
+    private func loadInitial(_ category: SearchCategory, isRefresh: Bool, purpose: RequestPurpose) -> Task<Void, Never>? {
+        guard let pager = pagers[category], let queue = loads[category] else { return nil }
+        return load(in: queue, purpose) { model in
             do {
-                guard try await pager.loadInitial(), generation == model.generation, !model.isStopped else { return }
+                guard try await pager.loadInitial(), !model.isStopped else { return }
                 model.states[category] = .loaded
                 // 先頭から再読み込みしたので、前の続きの読み込みの失敗はもう関係しない。
                 model.nextFailures[category] = nil
                 model.render(arrived: true, cause: .background)
                 model.logger.info("loadInitial done category=\(category.rawValue, privacy: .public) count=\(pager.count, privacy: .public)")
                 if !isRefresh, category == .accounts {
-                    await model.reportWrittenPerson(in: pager.accounts, generation: generation)
+                    await model.reportWrittenPerson(in: pager.accounts)
                 }
             } catch {
-                guard generation == model.generation else { return }
                 // 再読み込みに失敗しても、前の結果があれば残す。
                 model.handle(error, during: "loadInitial \(category.rawValue)") { presentation in
                     if !isRefresh || model.states[category] != .loaded {
@@ -240,19 +238,18 @@ public final class SearchModel {
     }
 
     private func loadNext(purpose: RequestPurpose) {
-        guard !isStopped, let category = pagedCategory, let pager = pagers[category], states[category] == .loaded,
+        guard !isStopped, let category = pagedCategory, let pager = pagers[category], let queue = loads[category], states[category] == .loaded,
               !presenter.isLoadingOlder, !pager.isLoading, !pager.reachedEnd, pager.count > 0 else { return }
         nextFailures[category] = nil
         presenter.requestOlder()
-        let generation = generation
-        run(purpose) { model in
+        load(in: queue, purpose) { model in
             do {
-                let added = try await model.presenter.loadRequestedOlder { try await pager.loadNext() }
-                guard let added, generation == model.generation, !model.isStopped else { return }
+                // 順番を待つ間に先頭から再読み込みして続きがなくなっていれば、読まずに0件になる。末尾は読んだときと同じく替える。
+                let added = try await model.presenter.loadRequestedOlder { try await pager.loadNext() } ?? 0
+                guard !model.isStopped else { return }
                 model.render(cause: .background)
                 model.logger.info("loadNext done category=\(category.rawValue, privacy: .public) added=\(added, privacy: .public) reachedEnd=\(pager.reachedEnd, privacy: .public)")
             } catch {
-                guard generation == model.generation else { return }
                 model.handle(error, during: "loadNext \(category.rawValue)") { model.nextFailures[category] = $0 }
                 model.render(cause: .background)
             }
@@ -263,11 +260,11 @@ public final class SearchModel {
     private var nextFailures: [SearchCategory: ErrorPresentation] = [:]
 
     /// ハンドルを確定したとき、結果にそのハンドルの人がいれば知らせる。
-    private func reportWrittenPerson(in accounts: [Account], generation: Int) async {
+    private func reportWrittenPerson(in accounts: [Account]) async {
         guard case .handle(let written) = input else { return }
         for account in accounts where await handles.matches(account.acct, written) {
-            // サーバーのドメインを読む間に、探し直したり止めたりすることがある。
-            guard generation == self.generation, !isStopped else { return }
+            // サーバーのドメインを読む間に止めることがある。
+            guard !isStopped else { return }
             onFound?(.account(account))
             return
         }
@@ -401,8 +398,8 @@ public final class SearchModel {
     }
 
     @discardableResult
-    private func run(_ purpose: RequestPurpose, _ operation: @escaping @MainActor (SearchModel) async -> Void) -> Task<Void, Never>? {
-        tasks.run(purpose) { [weak self] in
+    private func load(in queue: LoadQueue, _ purpose: RequestPurpose, _ operation: @escaping @MainActor (SearchModel) async -> Void) -> Task<Void, Never>? {
+        queue.add(purpose) { [weak self] in
             guard let self else { return }
             await operation(self)
         }

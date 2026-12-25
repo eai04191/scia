@@ -24,7 +24,6 @@ public final class NotificationRequestsModel {
     private var reachedEnd = false
     /// 先頭のページを読んでいる途中か。続きを読んでいる途中かは`presenter`が持つ。
     private var isLoadingFirstPage = false
-    private var isLoading: Bool { isLoadingFirstPage || presenter.isLoadingOlder }
     private var nextMaxID: String?
     /// 回答を送信中のリクエストID。重複送信を防ぐ。
     private var answeringIDs: Set<String> = []
@@ -33,6 +32,7 @@ public final class NotificationRequestsModel {
     private let client: MastodonClient
     /// この一覧で開始したタスクのスコープ。セッションの`TaskScope`の子であり、セッション終了時にも閉じる。
     private let tasks: TaskScope
+    private let loads: LoadQueue
     private let logger = SciaLog.logger(category: "notificationRequests")
     /// 実行中のタスク数。停止後に処理が走らないことをテストで確認するために使う。
     public var runningTaskCount: Int { tasks.runningCount }
@@ -40,13 +40,14 @@ public final class NotificationRequestsModel {
     public init(client: MastodonClient, tasks: TaskScope) {
         self.client = client
         self.tasks = tasks
+        loads = LoadQueue(tasks: tasks)
     }
 
     /// - Parameter purpose: ユーザーが画面を開いたときや再試行を選択したときは`.action`。
     @discardableResult
     public func start(purpose: RequestPurpose) -> Task<Void, Never>? {
         presenter.setContentState(.loading)
-        return tasks.run(purpose) { [weak self] in
+        return loads.add(purpose) { [weak self] in
             guard let self else { return }
             do {
                 guard try await loadFirstPage() else { return }
@@ -63,7 +64,7 @@ public final class NotificationRequestsModel {
             await start(purpose: .action)?.value
             return
         }
-        await tasks.run(.action) { [weak self] in
+        await loads.add(.action) { [weak self] in
             guard let self else { return }
             do {
                 _ = try await loadFirstPage()
@@ -87,9 +88,8 @@ public final class NotificationRequestsModel {
         }
     }
 
-    /// 先頭ページで置き換える。読み込み中の場合はfalseを返す。
+    /// 先頭ページで置き換える。停止後に結果が届いた場合は、置き換えずfalseを返す。
     private func loadFirstPage() async throws -> Bool {
-        guard !isLoading else { return false }
         let page = try await fetchFirstPage()
         guard !tasks.isClosed else { return false }
         requests = []
@@ -106,18 +106,28 @@ public final class NotificationRequestsModel {
     }
 
     private func loadOlder(purpose: RequestPurpose) {
-        guard !isLoading, !reachedEnd, let maxID = nextMaxID, !requests.isEmpty else { return }
+        guard !isLoadingFirstPage, !presenter.isLoadingOlder, !reachedEnd, !requests.isEmpty else { return }
         presenter.requestOlder()
-        tasks.run(purpose) { [weak self] in
+        loads.add(purpose) { [weak self] in
             guard let self else { return }
             do {
-                let page = try await presenter.loadRequestedOlder { try await self.client.notificationRequests(maxID: maxID, limit: Self.pageSize) }
+                let older = try await presenter.loadRequestedOlder { try await self.fetchOlderPage() }
                 guard !tasks.isClosed else { return }
-                apply(page, after: maxID)
+                guard let older else {
+                    presenter.setFooterState(.loaded(reachedEnd: reachedEnd))
+                    return
+                }
+                apply(older.page, after: older.maxID)
             } catch {
                 handle(error, during: "loadOlder") { self.presenter.setFooterState(.failed($0)) }
             }
         }
+    }
+
+    /// 続きを読む。順番を待つ間に先頭から置き換えて続きがなくなっていれば、読まずにnilを返す。
+    private func fetchOlderPage() async throws -> (page: NotificationRequestPage, maxID: String)? {
+        guard !reachedEnd, let maxID = nextMaxID else { return nil }
+        return (try await client.notificationRequests(maxID: maxID, limit: Self.pageSize), maxID)
     }
 
     /// 同じカーソルを返し続けるサーバーで同じページを無限ループしないよう、次ページの位置が進まなければ終端とみなす。
@@ -194,6 +204,7 @@ public final class AccountNotificationsModel {
     public let filtering: StatusFiltering
     private let store: NotificationStore
     private let tasks: TaskScope
+    private let loads: LoadQueue
     private let logger = SciaLog.logger(category: "accountNotifications")
     public var runningTaskCount: Int { tasks.runningCount }
 
@@ -204,12 +215,13 @@ public final class AccountNotificationsModel {
             try await client.notifications(query, from: accountID)
         }
         self.tasks = tasks
+        loads = LoadQueue(tasks: tasks)
     }
 
     @discardableResult
     public func start(purpose: RequestPurpose) -> Task<Void, Never>? {
         presenter.setContentState(.loading)
-        return tasks.run(purpose) { [weak self] in
+        return loads.add(purpose) { [weak self] in
             guard let self else { return }
             do {
                 guard try await loadFirstPage() else { return }
@@ -226,7 +238,7 @@ public final class AccountNotificationsModel {
             await start(purpose: .action)?.value
             return
         }
-        await tasks.run(.action) { [weak self] in
+        await loads.add(.action) { [weak self] in
             guard let self else { return }
             do {
                 _ = try await loadFirstPage()
@@ -241,6 +253,7 @@ public final class AccountNotificationsModel {
         loadOlder(purpose: .display)
     }
 
+    /// エラー表示の再試行が選択されたときに呼ぶ。
     public func retry() {
         if store.isEmpty {
             start(purpose: .action)
@@ -249,6 +262,7 @@ public final class AccountNotificationsModel {
         }
     }
 
+    /// 最新ページで置き換える。停止後に結果が届いた場合は、置き換えずfalseを返す。
     private func loadFirstPage() async throws -> Bool {
         guard let notifications = try await store.loadInitial(), !tasks.isClosed else { return false }
         show(cause: .background, footer: .loaded(reachedEnd: store.reachedEnd))
@@ -259,16 +273,12 @@ public final class AccountNotificationsModel {
     private func loadOlder(purpose: RequestPurpose) {
         guard !presenter.isLoadingOlder, !store.isLoading, !store.reachedEnd, !store.isEmpty else { return }
         presenter.requestOlder()
-        tasks.run(purpose) { [weak self] in
+        loads.add(purpose) { [weak self] in
             guard let self else { return }
             do {
-                let added = try await presenter.loadRequestedOlder { try await self.store.loadOlder() }
+                // 頼んだあとに行がすべて消えたか、先頭から置き換えたかで続きがなくなっていれば、読まない。末尾は読んだときと同じく替える。
+                _ = try await presenter.loadRequestedOlder { try await self.store.loadOlder() }
                 guard !tasks.isClosed else { return }
-                guard added != nil else {
-                    // 頼んだあとに行がすべて消えて、続きがなくなった。ほかの読み込みが先に始まっていたときは、末尾はその結果に任せる。
-                    if !store.isLoading { presenter.setFooterState(.loaded(reachedEnd: store.reachedEnd)) }
-                    return
-                }
                 show(cause: .background, footer: .loaded(reachedEnd: store.reachedEnd))
             } catch {
                 handle(error, during: "loadOlder") { self.presenter.setFooterState(.failed($0)) }

@@ -3,10 +3,98 @@ import SciaTesting
 import Testing
 @testable import SciaCore
 
-/// pull to refreshがいつ終わるか。どの一覧のモデルにも同じ決まりを当てはめる。決まりはdocs/pull-status.mdの「pull to refresh」にある。
+/// いつpull to refreshしても最新を読み、読み終えるまで終わらないこと。どの一覧のモデルにも同じ決まりを当てはめる。決まりはdocs/pull-status.mdの「pull to refresh」にある。
 @Suite(.serialized)
 @MainActor
 struct ListRefreshTests {
+    /// 続きを読んでいる途中のpull to refreshは、最新を読み終えるまで終わらない。
+    @Test(arguments: TestedList.allCases)
+    func refreshWhileLoadingOlderReadsNewest(list: TestedList) async throws {
+        let server = ListServer(list)
+        let model = list.makeModel(server)
+        defer { model.stop() }
+        try await model.load()
+        let older = Gate(), newest = Gate()
+        server.answer { request in
+            try await (request.position == .older ? older : newest).wait()
+            return .page
+        }
+        model.approachEnd()
+        try await waitUntil { older.waiterCount == 1 }
+        server.grow(to: server.newest + 1)
+
+        let refresh = RefreshInProgress(model)
+        older.open()
+        try await waitUntil { newest.waiterCount >= 1 || refresh.hasEnded }
+        #expect(!refresh.hasEnded, "最新を読む前に終わりました")
+
+        newest.open()
+        try await waitUntil { refresh.hasEnded }
+        #expect(model.display.entries.first?.id == list.entryID(server.newest))
+    }
+
+    /// 続きを読み終えて並べた中で画面がその先を頼んでも、待っていたpull to refreshは最新を読む。その先は、読み終えるまで末尾を読み込み中にしておく。
+    @Test(arguments: TestedList.allCases)
+    func refreshReadsNewestAfterFollowingPageIsRequested(list: TestedList) async throws {
+        let server = ListServer(list, maxPageSize: 2)
+        let model = list.makeModel(server)
+        defer { model.stop() }
+        try await model.load()
+        let older = Gate(), newest = Gate(), following = Gate()
+        server.answer { request in
+            switch (request.position, request.ordinal) {
+            case (.older, 1): try await older.wait()
+            case (.older, _): try await following.wait()
+            case (.newest, _), (.bounded, _): try await newest.wait()
+            }
+            return .page
+        }
+        model.approachEnd()
+        try await waitUntil { older.waiterCount == 1 }
+        server.grow(to: server.newest + 1)
+        model.display.onceWhenShowingEntries = {
+            model.approachEnd()
+            newest.open()
+        }
+
+        let refresh = RefreshInProgress(model)
+        older.open()
+        try await waitUntil { refresh.hasEnded }
+        #expect(model.display.entries.first?.id == list.entryID(server.newest))
+        #expect(model.display.footerState == .loading)
+
+        following.open()
+        try await waitUntil { model.tasks.runningCount == 0 }
+        #expect(server.requestCount(.older) == 2)
+        #expect(model.display.footerState == .idle)
+    }
+
+    /// 順番を待っていた続きは、先頭から置き換えて続きがなくなったら読まない。末尾は、読み込み中のまま残さない。
+    @Test(arguments: [TestedList.bookmarks, .search, .notificationRequests, .accountNotifications])
+    func followingPageIsNotReadAfterRefreshFindsNothing(list: TestedList) async throws {
+        let server = ListServer(list, maxPageSize: 2)
+        let model = list.makeModel(server)
+        defer { model.stop() }
+        try await model.load()
+        let older = Gate()
+        server.answer { request in
+            guard request.position == .older else { return .lastPage([]) }
+            try await older.wait()
+            return .page
+        }
+        model.approachEnd()
+        try await waitUntil { older.waiterCount == 1 }
+        model.display.onceWhenShowingEntries = { model.approachEnd() }
+
+        let refresh = RefreshInProgress(model)
+        older.open()
+        try await waitUntil { refresh.hasEnded && model.tasks.runningCount == 0 }
+
+        #expect(model.display.entries.isEmpty)
+        #expect(server.requestCount(.older) == 1)
+        #expect(model.display.footerState != .loading)
+    }
+
     /// pull to refreshしたあとに止まったら、読み込みが始まる前でも、読んでいる途中でも、そこで終わる。
     @Test(arguments: TestedList.allCases, [true, false])
     func refreshEndsWhenStopped(list: TestedList, beforeLoading: Bool) async throws {

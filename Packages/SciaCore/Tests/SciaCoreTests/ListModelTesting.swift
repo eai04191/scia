@@ -156,10 +156,21 @@ enum TestedList: CaseIterable, CustomTestStringConvertible {
         }
     }
 
+    /// `ListServer`が`id`のIDで返した行の、並びの中でのID。
+    func entryID(_ id: Int) -> TimelineEntry.ID {
+        switch self {
+        case .home, .bookmarks, .search: .status("\(id)")
+        case .notifications, .accountNotifications: .notification("\(id)")
+        case .notificationRequests: .notificationRequest("\(id)")
+        }
+    }
+
     fileprivate func body(_ ids: [Int]) throws -> Data {
         switch self {
-        case .home, .bookmarks:
+        case .home:
             return try TimelineModelFixtures.body(ids)
+        case .bookmarks:
+            return try TimelineModelFixtures.body(ids.map { try TimelineModelFixtures.status($0).settingBookmarked(true) })
         case .search:
             return Data(#"{"accounts":[],"hashtags":[],"statuses":\#(String(decoding: try TimelineModelFixtures.body(ids), as: UTF8.self))}"#.utf8)
         case .accountNotifications:
