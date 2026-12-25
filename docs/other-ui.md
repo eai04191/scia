@@ -43,6 +43,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
     - 変わったことは`addListener(owner:showing:_:)`で受け取る。プロフィールの画面は出している人のIDを`showing`に渡し、`followChanged`でアカウントを、自分のプロフィールなら`endorsementsChanged`で紹介しているユーザーを再読み込みする。フォローのボタンは`ProfileStore`が受け取って変える。ミュートとブロックの人のリストは`hiddenChanged`で行を外す
     - ミュートかブロックをした人の投稿と通知は、`session.statuses`に登録した一覧から除かれる。期間を決めたミュートが明けたら、また並べる
     - 「ブロックしたドメイン」のリストは`DomainBlocksModel(session:)`、プロフィールの編集は`ProfileEditor(session:)`で作る。変えたことが`relationships`と`hashtags`に伝わる
+  - `notificationActions`（`NotificationActions`）: フォローリクエストの承認と却下（`answer(_:to:)`）と、通知の削除（`dismiss(_:)`）。済んだ通知は`session.statuses`に登録した通知の一覧から除かれ、変わった関係は`relationships`に伝わる。失敗の見出しは`FollowRequestDecision.failureTitle`と`SessionTexts.Failure.dismissNotification`
   - `hashtags`（`AccountHashtags`）: フォローしているハッシュタグ、プロフィールの注目のハッシュタグ、ハッシュタグのミュートと、それを変える手順（[menus.md](menus.md)の「ハッシュタグのメニュー」）。ほかのアカウントの分は`SignedInAccount.hashtags`
     - メニューは`menuActions(addToCompose:change:)`で作る。選択された変更を`send(_:to:)`で送り、済んだことと失敗をUIが出す。ミュートしたハッシュタグの投稿は、`session.statuses`に登録したタイムラインと通知から除かれる
     - 変わったことは`addListener(owner:_:)`で受け取る。「フォロー中のハッシュタグ」の画面と、開いている自分のプロフィールに反映する

@@ -1845,7 +1845,6 @@ final class SessionController {
             await requests.answer(request, decision)?.value
             return requests.isAnswered(request.id)
         })
-        notifications.track(controller)
         session.statuses.register(controller.model)
         configure(viewController)
         source.navigationController?.push(viewController, as: .notificationRequest(id: request.id))
@@ -3529,53 +3528,25 @@ final class SessionController {
         }
     }
 
-    /// 承認か却下が済んだら、サーバーと同じく、そのユーザーからのリクエストの通知を通知のタイムラインから除く。
-    /// 404は、承認を待っているリクエストがもうないこと（相手が取り消した、ほかの端末で片づけたなど）なので、済んだときと同じく除く。
-    /// 失敗はもう一度選択すれば済むので、お気に入りの失敗と同じく、チップの列に出す。
+    /// 済んだら、`NotificationActions`が通知の一覧から除く。
     private func answerFollowRequest(_ decision: FollowRequestDecision, to request: MastodonNotification) {
-        let account = request.account
-        let client = client
-        tasks.run(.action) { [weak self] in
-            do {
-                switch decision {
-                case .authorize: _ = try await client.authorizeFollowRequest(from: account.id)
-                case .reject: _ = try await client.rejectFollowRequest(from: account.id)
-                }
-                self?.notifications.removeFollowRequests(answering: request)
-            } catch let error as MastodonAPIError where error.statusCode == 404 {
-                guard let self else { return }
-                logger.info("follow request \(String(describing: decision), privacy: .public) not found")
-                notifications.removeFollowRequests(answering: request)
-            } catch {
-                guard let self else { return }
-                let title = decision.failureTitle
-                logger.error("follow request \(String(describing: decision), privacy: .public) failed: \(SciaLog.describe(error), privacy: .public)")
-                let reason = failureReason(for: error)
-                operationStatus.recordFailure(title: title, reason: reason)
-                showFailureNotice(.interactionFailure(title: title) { [weak self] in
-                    self?.presentAlert(title: title, reason: reason)
-                })
-            }
-        }
+        sendNotificationAction(failureTitle: decision.failureTitle) { try await $0.answer(decision, to: request) }
     }
 
-    /// 通知を削除し、済んだら通知のタイムラインから除く。404は、通知がもうないこと（ほかの端末で削除したなど）なので、済んだときと同じく除く。
-    /// 失敗はもう一度選択すれば済むので、お気に入りの失敗と同じく、チップの列に出す。
     private func dismissNotification(_ notification: MastodonNotification) {
         UserAction.dismissNotification.record()
-        let client = client
-        tasks.run(.action) { [weak self] in
+        sendNotificationAction(failureTitle: SessionTexts.Failure.dismissNotification) { try await $0.dismiss(notification) }
+    }
+
+    /// 失敗はもう一度選択すれば済むので、お気に入りの失敗と同じく、チップの列に出す。
+    private func sendNotificationAction(failureTitle title: String, _ action: @escaping @MainActor (NotificationActions) async throws -> Void) {
+        tasks.run(.action) { [weak self, session] in
             do {
-                try await client.dismissNotificationGroup(notification.groupKey)
-                self?.notifications.removeNotification(notification)
-            } catch let error as MastodonAPIError where error.statusCode == 404 {
-                guard let self else { return }
-                logger.info("dismissed notification not found")
-                notifications.removeNotification(notification)
+                try await action(session.notificationActions)
+            } catch is CancellationError {
+                // ログアウトかアカウントの切り替えで、画面一式を閉じた。
             } catch {
                 guard let self else { return }
-                let title = SessionTexts.Failure.dismissNotification
-                logger.error("dismiss notification failed: \(SciaLog.describe(error), privacy: .public)")
                 let reason = failureReason(for: error)
                 operationStatus.recordFailure(title: title, reason: reason)
                 showFailureNotice(.interactionFailure(title: title) { [weak self] in

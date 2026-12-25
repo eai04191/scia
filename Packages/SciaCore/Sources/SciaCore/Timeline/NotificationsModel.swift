@@ -645,13 +645,13 @@ public final class NotificationsModel {
         showEntries(cause: .userAction)
     }
 
-    /// ユーザーが削除した通知を除外する。グループの場合はキーでグループごと除外する。
+    /// ユーザーが削除した通知を除外する。グループの場合はキーでグループごと除外する。`SessionStatuses`から呼ばれる。
     public func removeNotification(_ notification: MastodonNotification) {
         guard !isStopped, store.removeNotification(notification.id, groupKey: notification.groupKey) else { return }
         showEntries(cause: .userAction)
     }
 
-    /// 処理済みのフォローリクエスト通知と、同一ユーザーからの他のフォローリクエスト通知を除外する。承認または却下の完了時に呼ぶ。
+    /// 処理済みのフォローリクエスト通知と、同一ユーザーからの他のフォローリクエスト通知を除外する。承認か却下が済んだときに`SessionStatuses`から呼ばれる。
     public func removeFollowRequests(answering request: MastodonNotification) {
         guard !isStopped, store.removeFollowRequests(answering: request) else { return }
         showEntries(cause: .userAction)

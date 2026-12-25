@@ -27,8 +27,6 @@ final class NotificationsController: SessionOwned {
     }
     /// 通知のタイムラインを最上部からさらにオーバースクロールしたときに見せる、ストリーミングの状態。
     private let streamingStatusView = StreamingStatusPullView()
-    /// 開いている、保留中の通知の1人分の画面。通知のタイムラインと同じく、投稿の操作や削除を反映する。
-    private let accountScreens = NSHashTable<AccountNotificationsController>.weakObjects()
 
     private let settings: AppSettings
 
@@ -101,29 +99,8 @@ final class NotificationsController: SessionOwned {
     }
     #endif
 
-    /// 保留中の通知の1人分の画面を開いた。閉じるまで、投稿の操作や削除を反映する。
-    func track(_ screen: AccountNotificationsController) {
-        accountScreens.add(screen)
-    }
-
     /// 保留中の通知を受け入れた。サーバーが取り込み終えたら通知のタイムラインを再読み込みする。
     func didAcceptRequest() {
         model.didAcceptRequest()
-    }
-
-    /// 使う人が削除した通知を除く。
-    func removeNotification(_ notification: MastodonNotification) {
-        model.removeNotification(notification)
-        for screen in accountScreens.allObjects {
-            screen.removeNotification(notification)
-        }
-    }
-
-    /// 片づけたフォローリクエストの通知と、同じユーザーからのリクエストの通知を除く。
-    func removeFollowRequests(answering request: MastodonNotification) {
-        model.removeFollowRequests(answering: request)
-        for screen in accountScreens.allObjects {
-            screen.removeFollowRequests(answering: request)
-        }
     }
 }

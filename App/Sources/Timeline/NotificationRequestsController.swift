@@ -90,12 +90,4 @@ final class AccountNotificationsController {
             return UIBarButtonItem(title: decision.title, image: UIImage(systemName: "xmark"), primaryAction: UIAction { _ in perform() })
         }
     }
-
-    func removeNotification(_ notification: MastodonNotification) {
-        model.removeNotification(notification)
-    }
-
-    func removeFollowRequests(answering request: MastodonNotification) {
-        model.removeFollowRequests(answering: request)
-    }
 }

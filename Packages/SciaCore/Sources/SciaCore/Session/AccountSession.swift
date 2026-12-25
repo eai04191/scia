@@ -42,6 +42,8 @@ public final class AccountSession {
     /// ほかの人との関係と、それを変える手順。プロフィール、メニュー、人のリストで同じものを使い、どこで変えても、開いている画面すべてに伝わる。
     /// ミュートかブロックをした人の投稿と通知は、`statuses`に登録した一覧から除かれる。
     public let relationships: AccountRelationships
+    /// フォローリクエストの承認と却下、通知の削除。済んだ通知は、`statuses`に登録した通知の一覧から除かれる。
+    public let notificationActions: NotificationActions
     /// 現在のバージョンのサーバーが処理できないと分かった画像の形式。サーバーごとに端末に保存する。
     public let mediaFormats: UnprocessableMediaFormats
     /// 接続の状態。ストリーミングの状態とサーバーのバージョンは、セッションが入れる。
@@ -148,6 +150,7 @@ public final class AccountSession {
         hashtags = AccountHashtags(client: client, tasks: tasks.child(), closedReason: CancellationError(), statuses: statuses, clock: clock, now: now)
         signedInAccounts?.connect(hashtags, of: credential.id)
         relationships = AccountRelationships(api: AccountRelationships.API(client: client), tasks: tasks.child(), statuses: statuses, clock: clock) { [weak accounts] in accounts?.account($0)?.acct }
+        notificationActions = NotificationActions(client: client, relationships: relationships, statuses: statuses, tasks: tasks.child())
         // キャッシュが自分で始めた通信も、ログアウトやアカウントの切り替えで止める。
         tasks.onClose { [weak accounts] in accounts?.close() }
         let mediaFormats = UnprocessableMediaFormats(defaults: defaults, instance: credential.instance)
