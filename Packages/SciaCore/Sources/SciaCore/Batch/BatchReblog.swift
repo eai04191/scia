@@ -1,3 +1,5 @@
+import Foundation
+
 /// まとめてブーストする投稿と、それぞれの送り方。決まりはdocs/batch-actions.mdの「ブースト」にある。
 public struct BatchReblogPlan: Sendable {
     public struct Step: Sendable {
@@ -26,145 +28,164 @@ public struct BatchReblogPlan: Sendable {
 }
 
 /// 選んだ投稿をまとめて扱うときの共通の決まり。
-public enum BatchTargets {
+enum BatchTargets {
     /// 同じ投稿（ブーストなら元の投稿）を、先に選んだほうの順番で1度だけ残す。固定した投稿とふだんの行のように、同じ投稿を2つの行で選べるため。
-    public static func unique(_ statuses: [Status]) -> [Status] {
+    static func unique(_ statuses: [Status]) -> [Status] {
         var seen: Set<Status.ID> = []
         return statuses.filter { seen.insert($0.displayed.id).inserted }
     }
 }
 
-/// まとめてブーストを、選んだ順に1件ずつ送る。サーバーの応答を待ってから次へ進み、1件ごとに間隔をあける。
-/// 失敗したらそこで止め、もう一度`run()`を呼ぶと、失敗した投稿から続ける。
+/// 選んだ投稿を、選んだ順にまとめてブーストする。選んだタイムラインを離れても続けるので、画面ではなくセッションに1つ持つ。決まりはdocs/batch-actions.mdの「ブースト」にある。
+///
+/// 送っている間に次を始めたら、前の分のあとに並べ、1件ずつ最後まで送る。途中で失敗するか中止したら、並べた分も止まる。
+/// 中止したあとに次を始めたら、中止した分の送っている途中の投稿を待たずに送る。同じ投稿を送るときだけ、その応答を待つ。
 @MainActor
 public final class BatchReblog {
-    public enum Outcome: Sendable {
-        /// 全部ブーストした。
-        case finished
-        /// `stop()`で止めた。済んだ分はそのまま残す。
-        case stopped
-        /// `index`番目（0から数える）の投稿で失敗した。
-        case failed(index: Int, any Error)
-        /// 前に呼んだ`run()`がまだ走っているので、何もしなかった。失敗のチップを続けて選択したときなど。
-        case alreadyRunning
+    /// 進捗。続けて始めた分も合わせて数える。
+    public struct Progress: Equatable, Sendable {
+        /// ブーストし終えた投稿の数。
+        public let completed: Int
+        public let total: Int
 
-        public var isAlreadyRunning: Bool {
-            if case .alreadyRunning = self { true } else { false }
+        /// 0から1。
+        public var fraction: Double { Double(completed) / Double(total) }
+    }
+
+    /// ブーストできない投稿があって、そこで止まったこと。
+    public struct Failure {
+        /// 何件目で失敗したか。失敗のチップと、理由を出すアラートの見出しにする。
+        public let title: String
+        /// ブーストできなかった投稿。
+        public let subject: OperationStatus.Subject
+        public let error: any Error
+        fileprivate let run: BatchReblogRun
+    }
+
+    /// 同じ操作の結果を待っている投稿だったので送らなかった。その結果を待ってから続きを送れば済む。
+    private struct Busy: LocalizedError {
+        var errorDescription: String? { BatchActionTexts.busy }
+    }
+
+    /// 送っている間の進捗。送っていなければnil。
+    public private(set) var progress: Progress? {
+        didSet {
+            guard progress != oldValue else { return }
+            onProgressChange?(progress)
         }
     }
 
-    /// ブーストを取り消す。受け付けたら戻る。
-    public typealias Unreblog = @MainActor (Status) async throws -> Void
-    /// ブーストする。受け付けたら戻る。
-    public typealias Reblog = @MainActor (Status) async throws -> Void
+    /// `progress`が変わった。
+    public var onProgressChange: (@MainActor (Progress?) -> Void)?
+    /// ブーストできない投稿があって止まった。中止したあとに次を始めていても、送っている途中だった投稿の失敗を伝える。
+    public var onFailure: (@MainActor (Failure) -> Void)?
 
-    public private(set) var steps: [BatchReblogPlan.Step]
-    /// 済んだ投稿の数。次に送るのは`steps[completedCount]`。
-    public private(set) var completedCount = 0
-    public var total: Int { steps.count }
-    /// 済んだ数が変わった。
-    public var onProgress: (@MainActor () -> Void)?
-
+    private let interactions: StatusInteractions
+    private let myAccountID: String
+    private let visibility: @MainActor () -> ReblogVisibility
     private let interval: @MainActor () -> Duration
     private let clock: any Clock<Duration>
-    private let unreblog: Unreblog
-    private let reblog: Reblog
-    private let isRemovalPending: @MainActor (any Error) -> Bool
-    private let removalRetryDelays: [Duration]
-    private let isReblogged: @MainActor (Status) -> Bool
-    private var isStopRequested = false
-    /// `run()`が走っている。同じ投稿へ2本で送ると、片方が結果を待っている操作に当たって失敗するため、1本にする。
-    public private(set) var isRunning = false
-    private var waiting: Task<Void, any Error>?
+    private let tasks: TaskScope
+    /// 今の分。`isSending`がfalseなら、失敗して続きを待っている。
+    private var current: (run: BatchReblogRun, isSending: Bool)?
+    /// 始めた順の、まだ終わっていない分。中止した分も、送っている途中の投稿を送り終えるまで残る。
+    private var unfinished: [BatchReblogRun] = []
 
-    /// - Parameters:
-    ///   - interval: 1件ごとにあける間隔。ほかのサーバーは、ブーストを秒までの日時で並べるため。
-    ///   - isRemovalPending: 取り消した直後のブーストの失敗が、取り消したブーストをサーバーがまだ消し終えていないためのものか。
-    ///     Mastodonは取り消しを受け付けても、ブーストを裏の処理で後から消し、消し終えるまでは「既にブーストされています」の422で断る。
-    ///   - removalRetryDelays: `isRemovalPending`に当たる失敗のあと、ブーストを再送するまで待つ長さ。使い切ったら失敗にする。
-    ///     ブーストは再送しても結果が変わらないので、自動で再送してよい。
-    ///   - isReblogged: 送る直前に、投稿がブースト済みかを確かめる。選んでから送るまでの間に、ほかのタイムラインでブーストしていることがあるため。
-    ///     ブースト済みなら、取り消してから付け直す。
-    public init(
-        plan: BatchReblogPlan,
+    /// - Parameter interactions: ブーストの付け外しを送り、タイムラインに反映するコンポーネント。1件だけのブーストと同じものを渡す。
+    public convenience init(session: AccountSession, interactions: StatusInteractions) {
+        self.init(
+            interactions: interactions,
+            myAccountID: session.credential.accountID,
+            visibility: { [settings = session.settings] in settings.reblogVisibility },
+            interval: { [tuning = session.tuning] in .seconds(tuning.value(of: TuningCatalog.batchReblogInterval)) },
+            clock: session.clock,
+            tasks: session.tasks.child()
+        )
+    }
+
+    init(
+        interactions: StatusInteractions,
+        myAccountID: String,
+        visibility: @escaping @MainActor () -> ReblogVisibility,
         interval: @escaping @MainActor () -> Duration,
-        clock: any Clock<Duration> = SystemTime.clock,
-        isRemovalPending: @escaping @MainActor (any Error) -> Bool = { _ in false },
-        removalRetryDelays: [Duration] = [.seconds(1), .seconds(2), .seconds(4), .seconds(8)],
-        isReblogged: @escaping @MainActor (Status) -> Bool = { $0.displayed.reblogged },
-        unreblog: @escaping Unreblog,
-        reblog: @escaping Reblog
+        clock: any Clock<Duration>,
+        tasks: TaskScope
     ) {
-        steps = plan.steps
+        self.interactions = interactions
+        self.myAccountID = myAccountID
+        self.visibility = visibility
         self.interval = interval
         self.clock = clock
-        self.isRemovalPending = isRemovalPending
-        self.removalRetryDelays = removalRetryDelays
-        self.isReblogged = isReblogged
-        self.unreblog = unreblog
-        self.reblog = reblog
+        self.tasks = tasks
     }
 
-    /// 残りを選んだ順に送る。最初の1件は待たずに送り、そのあとは1件ごとに間隔をあける。
-    /// 止められるのは投稿と投稿の間だけにする。取り消してから付け直す途中で止めると、取り消したまま残るため。
-    /// 呼んだタスクが取り消されたら（ログアウトやアカウントの切り替えでセッションを閉じたときなど）、間隔の待ちもやめて止める。
-    public func run() async -> Outcome {
-        guard !isRunning else { return .alreadyRunning }
-        isRunning = true
-        defer { isRunning = false }
-        isStopRequested = false
-        var isFirst = true
-        while completedCount < steps.count {
-            if !isFirst {
-                let wait = Task { [clock, interval = interval()] in try await clock.sleep(for: interval) }
-                waiting = wait
-                await withTaskCancellationHandler {
-                    _ = try? await wait.value
-                } onCancel: {
-                    wait.cancel()
-                }
-                waiting = nil
-            }
-            guard !isStopRequested, !Task.isCancelled else { return .stopped }
-            isFirst = false
-            let index = completedCount
-            let step = steps[index]
-            do {
-                if step.reblogsAgain || isReblogged(step.status) {
-                    try await unreblog(step.status)
-                    // 続きから送るときは、取り消し済みなので付けるだけにする。付けるときは、取り消したあとの状態から送る。
-                    steps[index].reblogsAgain = false
-                    steps[index].status = step.status.displayed.settingReblogged(false)
-                    try await reblogAfterUnreblog(steps[index].status)
-                } else {
-                    try await reblog(step.status)
-                }
-            } catch {
-                return .failed(index: index, error)
-            }
-            completedCount += 1
-            onProgress?()
-        }
-        return .finished
-    }
-
-    /// 取り消した直後のブーストを、サーバーが取り消したブーストを消し終えるまで、間をおいて再送する。
-    private func reblogAfterUnreblog(_ status: Status) async throws {
-        var delays = removalRetryDelays[...]
-        while true {
-            do {
-                try await reblog(status)
-                return
-            } catch where isRemovalPending(error) {
-                guard let delay = delays.popFirst() else { throw error }
-                try await clock.sleep(for: delay)
-            }
+    /// 選んだ順の投稿をブーストする。公開範囲は、始めたときのブーストの公開範囲の設定に従う。
+    /// 前の分を送っている間なら、そのあとに並べる。前の分が失敗して止まっていれば、新しい分に替え、前の分の残りは送らない。
+    public func start(_ statuses: [Status]) {
+        let plan = BatchReblogPlan(statuses: statuses, myAccountID: myAccountID)
+        guard !plan.steps.isEmpty, !tasks.isClosed else { return }
+        if let current, current.isSending, current.run.append(plan, visibility: visibility()) {
+            showProgress(of: current.run)
+        } else {
+            send(makeRun(plan))
         }
     }
 
-    /// 次の投稿へ進む前に止める。送っている途中の投稿は、送り終えてから止まる。
+    /// 次の投稿へ進む前に止める。並べた分も送らない。送っている途中の投稿は、送り終えてから止まる。
     public func stop() {
-        isStopRequested = true
-        waiting?.cancel()
+        guard let current, current.isSending else { return }
+        current.run.stop()
+    }
+
+    /// 失敗した投稿からの続きが残っているか。新しい分に替わったか、続きを送り終えていればfalse。
+    public func canResume(_ failure: Failure) -> Bool {
+        current?.run === failure.run
+    }
+
+    /// 失敗した投稿から、選んだ順に続きを送る。並べた分も送る。続きが残っていないか、もう送っていれば何もしない。
+    public func resume(_ failure: Failure) {
+        guard let current, current.run === failure.run, !current.isSending, !tasks.isClosed else { return }
+        send(current.run)
+    }
+
+    private func makeRun(_ plan: BatchReblogPlan) -> BatchReblogRun {
+        let run = BatchReblogRun(plan: plan, visibility: visibility(), interval: interval, clock: clock) { [interactions] in
+            interactions.mayBeReblogged($0)
+        } unreblog: { [interactions] status in
+            guard try await interactions.set(.reblog, to: false, on: status) else { throw Busy() }
+        } reblog: { [interactions] status, visibility in
+            guard try await interactions.set(.reblog, to: true, on: status, reblogVisibility: visibility) else { throw Busy() }
+        }
+        run.onProgress = { [weak self, weak run] in
+            guard let self, let run, current?.run === run else { return }
+            showProgress(of: run)
+        }
+        return run
+    }
+
+    private func send(_ run: BatchReblogRun) {
+        current = (run, true)
+        showProgress(of: run)
+        let earlier = unfinished
+        unfinished.append(run)
+        tasks.run(.action) { [weak self] in
+            let outcome = await run.run(after: earlier)
+            self?.didEnd(run, outcome)
+        }
+    }
+
+    private func didEnd(_ run: BatchReblogRun, _ outcome: BatchReblogRun.Outcome) {
+        unfinished.removeAll { $0 === run }
+        if current?.run === run {
+            current = if case .failed = outcome { (run, false) } else { nil }
+            progress = nil
+        }
+        if case .failed(let index, let status, let error) = outcome {
+            onFailure?(Failure(title: Notice.batchReblogFailureTitle(index: index), subject: OperationStatus.Subject(status), error: error, run: run))
+        }
+    }
+
+    private func showProgress(of run: BatchReblogRun) {
+        progress = Progress(completed: run.completedCount, total: run.total)
     }
 }

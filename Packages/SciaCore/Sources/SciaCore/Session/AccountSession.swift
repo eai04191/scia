@@ -82,7 +82,8 @@ public final class AccountSession {
     private var lists: [WeakList] = []
     /// このアカウントが使うプリセットの設定。
     public let settings: AppSettings
-    private let tuning: TuningStore
+    let tuning: TuningStore
+    let clock: any Clock<Duration>
     private let translationSetup: StatusTranslationSetup?
     private let logger = SciaLog.logger(category: "session")
 
@@ -116,6 +117,7 @@ public final class AccountSession {
         self.requestLog = requestLog
         self.settings = settings
         self.tuning = tuning
+        self.clock = clock
         translationSetup = translation
         let statuses = SessionStatuses()
         self.statuses = statuses

@@ -1,5 +1,5 @@
 import Foundation
-import SciaCore
+@testable import SciaCore
 import SciaTesting
 import Testing
 
@@ -33,6 +33,20 @@ struct BatchActionsTests {
 
     private func attachment(_ name: String, type: MediaAttachment.Kind = .image) -> MediaAttachment {
         MediaAttachment(id: name, type: type, url: URL(string: "https://files.example/\(name)"), previewUrl: nil)
+    }
+
+    /// 1回分を送る処理。間隔を渡さなければ、あけずに送る。
+    private func makeRun(
+        _ statuses: [Status],
+        interval: Duration = .zero,
+        clock: TestClock = TestClock(),
+        isReblogged: @escaping @MainActor (Status) -> Bool = { $0.displayed.reblogged },
+        unreblog: @escaping @MainActor (Status) async throws -> Void,
+        reblog: @escaping @MainActor (Status) async throws -> Void
+    ) -> BatchReblogRun {
+        BatchReblogRun(plan: BatchReblogPlan(statuses: statuses, myAccountID: me), visibility: .accountDefault, interval: { interval }, clock: clock, isReblogged: isReblogged, unreblog: unreblog) { status, _ in
+            try await reblog(status)
+        }
     }
 
     // MARK: 選択順
@@ -89,8 +103,7 @@ struct BatchActionsTests {
         let clock = TestClock()
         var sent: [String] = []
         let gate = Gate()
-        let plan = BatchReblogPlan(statuses: [status("1"), status("2", reblogged: true), status("3")], myAccountID: me)
-        let run = BatchReblog(plan: plan, interval: { .seconds(1) }, clock: clock) { status in
+        let run = makeRun([status("1"), status("2", reblogged: true), status("3")], interval: .seconds(1), clock: clock) { status in
             sent.append("unreblog \(status.id)")
         } reblog: { status in
             sent.append("reblog \(status.id)")
@@ -123,15 +136,14 @@ struct BatchActionsTests {
     /// 失敗したらそこで止め、もう一度実行すると失敗した投稿から再開する。取り消したあとのブーストで失敗した投稿は、再開時には付けるだけにする。
     @Test func failureStopsAndRetryResumesFromFailedStep() async throws {
         let log = Log()
-        let plan = BatchReblogPlan(statuses: [status("1"), status("2", reblogged: true), status("3")], myAccountID: me)
-        let run = BatchReblog(plan: plan, interval: { .zero }, clock: TestClock()) { status in
+        let run = makeRun([status("1"), status("2", reblogged: true), status("3")]) { status in
             log.sent.append("unreblog \(status.id)")
         } reblog: { status in
             if status.id == "2", log.failsReblog { throw Failure() }
             log.sent.append("reblog \(status.id)")
         }
 
-        guard case .failed(let index, _) = await run.run() else {
+        guard case .failed(let index, _, _) = await run.run() else {
             Issue.record("失敗で止まっていない")
             return
         }
@@ -153,14 +165,13 @@ struct BatchActionsTests {
         let clock = TestClock()
         let log = Log()
         var rejections = 2
-        let plan = BatchReblogPlan(statuses: [status("1", reblogged: true)], myAccountID: me)
-        let run = BatchReblog(plan: plan, interval: { .zero }, clock: clock, isRemovalPending: { $0 is Failure }, removalRetryDelays: [.seconds(1), .seconds(2)]) { status in
+        let run = makeRun([status("1", reblogged: true)], clock: clock) { status in
             log.sent.append("unreblog \(status.id)")
         } reblog: { status in
             log.sent.append("reblog \(status.id) reblogged=\(status.reblogged)")
             if rejections > 0 {
                 rejections -= 1
-                throw Failure()
+                throw MastodonAPIError(statusCode: 422, message: "既にブーストされています")
             }
         }
 
@@ -181,8 +192,7 @@ struct BatchActionsTests {
     @Test func postBoostedAfterPlanningIsRebloggedAgain() async throws {
         let log = Log()
         var boostedElsewhere: Set<String> = []
-        let plan = BatchReblogPlan(statuses: [status("1"), status("2")], myAccountID: me)
-        let run = BatchReblog(plan: plan, interval: { .zero }, clock: TestClock(), isReblogged: { boostedElsewhere.contains($0.id) || $0.reblogged }) { status in
+        let run = makeRun([status("1"), status("2")], isReblogged: { boostedElsewhere.contains($0.id) || $0.reblogged }) { status in
             log.sent.append("unreblog \(status.id)")
         } reblog: { status in
             log.sent.append("reblog \(status.id)")
@@ -220,34 +230,10 @@ struct BatchActionsTests {
         #expect(interactions.mayBeReblogged(status("2", reblogged: true)))
     }
 
-    /// 実行中にもう一度実行しても、重複して送信しない。失敗チップを連続して選択したときに、同じ投稿へ2回送信しないため。
-    @Test func runDoesNotOverlap() async throws {
-        let gate = Gate()
-        let log = Log()
-        let plan = BatchReblogPlan(statuses: [status("1")], myAccountID: me)
-        let run = BatchReblog(plan: plan, interval: { .zero }, clock: TestClock()) { _ in } reblog: { status in
-            log.sent.append("reblog \(status.id)")
-            try await gate.wait()
-        }
-
-        let first = Task { await run.run() }
-        try await waitUntil { gate.waiterCount == 1 }
-        #expect(run.isRunning)
-        #expect(await run.run().isAlreadyRunning)
-        gate.open()
-        guard case .finished = await first.value else {
-            Issue.record("送り終えていない")
-            return
-        }
-        #expect(log.sent == ["reblog 1"])
-        #expect(!run.isRunning)
-    }
-
     /// セッションを閉じて呼び出したタスクがキャンセルされたら、間隔の待機も中止して停止する。
     @Test func cancellingRunStopsWaitingForInterval() async throws {
         let clock = TestClock()
-        let plan = BatchReblogPlan(statuses: [status("1"), status("2")], myAccountID: me)
-        let run = BatchReblog(plan: plan, interval: { .seconds(5) }, clock: clock) { _ in } reblog: { _ in }
+        let run = makeRun([status("1"), status("2")], interval: .seconds(5), clock: clock) { _ in } reblog: { _ in }
 
         let task = Task { await run.run() }
         try await waitUntil { clock.sleeperCount == 1 }
@@ -265,8 +251,7 @@ struct BatchActionsTests {
     @Test func stopEndsBeforeNextStep() async throws {
         let clock = TestClock()
         var sent: [String] = []
-        let plan = BatchReblogPlan(statuses: [status("1"), status("2")], myAccountID: me)
-        let run = BatchReblog(plan: plan, interval: { .seconds(1) }, clock: clock) { _ in } reblog: { status in
+        let run = makeRun([status("1"), status("2")], interval: .seconds(1), clock: clock) { _ in } reblog: { status in
             sent.append(status.id)
         }
 
@@ -280,6 +265,69 @@ struct BatchActionsTests {
         }
         #expect(sent == ["1"])
         #expect(run.completedCount == 1)
+    }
+
+    /// 先に始めた分が同じ投稿を送っている間は、送り終えるのを待ってから送る。取り消した直後のブーストを再送するまでの間も待つ。
+    /// ブースト済みかは、待ったあとの状態で確かめる。
+    @Test func runWaitsWhileEarlierRunSendsSamePost() async throws {
+        let clock = TestClock()
+        let log = Log()
+        var isReblogged = true
+        let earlier = makeRun([status("1")], clock: clock, isReblogged: { _ in isReblogged }) { _ in
+            log.sent.append("earlier unreblog")
+            isReblogged = false
+        } reblog: { _ in
+            log.sent.append("earlier reblog")
+            guard !log.failsReblog else { throw MastodonAPIError(statusCode: 422, message: "既にブーストされています") }
+            isReblogged = true
+        }
+        let next = makeRun([status("1")], isReblogged: { _ in isReblogged }) { _ in
+            log.sent.append("next unreblog")
+        } reblog: { _ in
+            log.sent.append("next reblog")
+        }
+
+        let earlierOutcome = Task { await earlier.run() }
+        try await waitUntil { clock.sleeperCount(remaining: .seconds(1)) >= 1 }
+        let nextOutcome = Task { await next.run(after: [earlier]) }
+        try await waitUntil { next.waiting != nil }
+        #expect(log.sent == ["earlier unreblog", "earlier reblog"])
+
+        log.failsReblog = false
+        clock.advance(by: .seconds(1))
+        guard case .finished = await earlierOutcome.value, case .finished = await nextOutcome.value else {
+            Issue.record("送り終えていない")
+            return
+        }
+        #expect(log.sent == ["earlier unreblog", "earlier reblog", "earlier reblog", "next unreblog", "next reblog"])
+    }
+
+    /// 先に始めた分が同じ投稿を送り終えるのを待っている間に、停止するか、セッションを閉じて呼び出したタスクがキャンセルされたら、待たずに終了する。
+    @Test(arguments: [true, false])
+    func stoppingEndsWaitForEarlierRun(cancelsTask: Bool) async throws {
+        let gate = Gate()
+        var sent: [String] = []
+        let earlier = makeRun([status("1")]) { _ in } reblog: { _ in try await gate.wait() }
+        let next = makeRun([status("1")]) { _ in } reblog: { sent.append($0.id) }
+        let earlierOutcome = Task { await earlier.run() }
+        try await waitUntil { gate.waiterCount >= 1 }
+        let nextOutcome = Task { await next.run(after: [earlier]) }
+        try await waitUntil { next.waiting != nil }
+
+        if cancelsTask {
+            nextOutcome.cancel()
+        } else {
+            next.stop()
+        }
+
+        guard case .stopped = await nextOutcome.value else {
+            Issue.record("止まっていない")
+            return
+        }
+        #expect(sent.isEmpty)
+        #expect(gate.waiterCount == 1)
+        gate.open()
+        _ = await earlierOutcome.value
     }
 
     /// 一括ブーストで付け直すとき、ブースト／取り消しの向きを指定して送信する。失敗したら元の状態に戻す。

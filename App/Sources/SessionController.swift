@@ -229,11 +229,10 @@ final class SessionController {
     private lazy var mediaTransfers = MediaTransferCenter(operationStatus: operationStatus, notices: notices)
     /// タイムラインで選んだ投稿に、まとめてブーストや共有をする。選んだタイムラインを離れても続ける。
     private lazy var batchActions = BatchActionCenter(
+        session: session,
         interactions: interactions,
         notices: notices,
         operationStatus: operationStatus,
-        tasks: tasks,
-        clock: clock,
         fetch: { url, onProgress in try await AppDependencies.mediaDownloads.fileForSharing(for: url, onProgress: onProgress) }
     ) { [weak self] error in
         self?.failureReason(for: error) ?? ErrorPresentation(error)
@@ -1261,10 +1260,7 @@ final class SessionController {
         viewController.otherAccounts = otherAccounts
         viewController.onOtherAccountAction = { [weak self] command in self?.perform(command) }
         viewController.onPostSelectionChange = { [weak self] isSelecting in self?.composer.yieldsToToolbar = isSelecting }
-        viewController.onBatchReblog = { [weak self] statuses in
-            guard let self else { return }
-            batchActions.reblog(statuses, myAccountID: credential.accountID, visibility: settings.reblogVisibility)
-        }
+        viewController.onBatchReblog = { [weak self] statuses in self?.batchActions.reblog(statuses) }
         viewController.onBatchShare = { [weak self] statuses in self?.batchActions.share(statuses) }
         viewController.onFollowRequestDecision = { [weak self] decision, request in self?.answerFollowRequest(decision, to: request) }
         viewController.onVote = { [weak self, weak viewController] choices, status in

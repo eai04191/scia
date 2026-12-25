@@ -90,7 +90,7 @@ extension Notice {
         Notice(id: "media.downloads", kind: .progress, title: String(localized: "ダウンロード中", bundle: .module), value: String(localized: "\(count)件", bundle: .module), action: action)
     }
 
-    /// ビューアを閉じたため、共有のためにダウンロード中のものを中止した。数秒で消える。
+    /// ビューアを閉じたか、ダウンロードの途中でキャッシュを消したため、共有を中止した。数秒で消える。
     public static let shareStopped = Notice(id: "media.shareStopped", kind: .info, title: String(localized: "共有を中止しました", bundle: .module))
 
     /// 共有や保存の失敗。数秒で消え、選択すると理由が出る。
