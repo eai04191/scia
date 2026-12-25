@@ -21,6 +21,7 @@ final class RecordingTimelineDisplay: TimelineDisplay, StreamingStatusDisplay {
     private(set) var entriesCalls: [EntriesCall] = []
     var entries: [TimelineEntry] { entriesCalls.last?.entries ?? [] }
     var statusIDs: [Status.ID] { entries.compactMap(\.status?.id) }
+    var gapIDs: [String] { entries.compactMap { if case .gap(let gap) = $0 { gap.id } else { nil } } }
     private(set) var contentState = TimelineContentState.loaded
     private(set) var footerState = TimelineFooterState.idle
     private(set) var unreadCount = 0
@@ -32,15 +33,25 @@ final class RecordingTimelineDisplay: TimelineDisplay, StreamingStatusDisplay {
     private(set) var commandCount = 0
     var isUserInteracting = false
     var anchorID: TimelineEntry.ID?
+    /// 次に行のある並びを渡されたら、その中で1度だけ呼ぶ。`TimelineViewController`が、並びを渡された中で末尾に近い行を描き、続きを頼み返すのをまねる。
+    var onceWhenShowingEntries: (() -> Void)?
 
     func setEntries(_ entries: [TimelineEntry], keeping anchorID: TimelineEntry.ID?, placingAtTop topID: TimelineEntry.ID?, keepsOffset: Bool, cause: TimelineChangeCause, keepingRowContentsOf base: [TimelineEntry]?) {
         commandCount += 1
         entriesCalls.append(EntriesCall(entries: entries, anchorID: anchorID, topID: topID, keepsOffset: keepsOffset, animatesRemoval: cause.animatesRemoval, base: base))
+        didShowEntries()
     }
 
     func transition(to entries: [TimelineEntry]) {
         commandCount += 1
         entriesCalls.append(EntriesCall(entries: entries, anchorID: nil, topID: nil, keepsOffset: true, animatesRemoval: false, base: nil, isTransition: true))
+        didShowEntries()
+    }
+
+    private func didShowEntries() {
+        guard !entries.isEmpty, let action = onceWhenShowingEntries else { return }
+        onceWhenShowingEntries = nil
+        action()
     }
 
     func setContentState(_ state: TimelineContentState) {

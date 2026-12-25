@@ -125,9 +125,8 @@ final class AccountListController {
         return run(purpose) { controller in
             do {
                 guard let accounts = try await controller.store.loadInitial() else { return }
-                controller.showEntries(cause: .background)
+                controller.showEntries(cause: .background, footer: .loaded(reachedEnd: controller.store.reachedEnd))
                 controller.viewController?.setContentState(.loaded)
-                controller.viewController?.setFooterState(controller.store.reachedEnd ? .reachedEnd : .idle)
                 controller.onLoadedChange?(true)
                 controller.logger.info("accountList loadInitial done count=\(accounts.count, privacy: .public)")
             } catch {
@@ -146,8 +145,7 @@ final class AccountListController {
         }
         do {
             guard let accounts = try await store.loadInitial() else { return }
-            showEntries(cause: .background)
-            viewController?.setFooterState(store.reachedEnd ? .reachedEnd : .idle)
+            showEntries(cause: .background, footer: .loaded(reachedEnd: store.reachedEnd))
             logger.info("accountList refresh done count=\(accounts.count, privacy: .public)")
         } catch {
             handle(error, during: "refresh") { _ in }
@@ -168,8 +166,7 @@ final class AccountListController {
         run(purpose) { controller in
             do {
                 guard let added = try await controller.store.loadOlder() else { return }
-                controller.showEntries(cause: .background)
-                controller.viewController?.setFooterState(controller.store.reachedEnd ? .reachedEnd : .idle)
+                controller.showEntries(cause: .background, footer: .loaded(reachedEnd: controller.store.reachedEnd))
                 controller.logger.info("accountList loadOlder done added=\(added.count, privacy: .public)")
             } catch {
                 controller.handle(error, during: "loadOlder") { controller.viewController?.setFooterState(.failed($0)) }
@@ -186,14 +183,23 @@ final class AccountListController {
     }
 
     /// メンバー追加・削除後に表示を更新する。空状態メッセージ（「メンバーはいません」等）の出し分けも反映するため状態を更新する。
+    /// 続きを読んでいる途中か、続きを読めなかったままなら、フッターはそのまま残す。
     private func showMemberChange(cause: TimelineChangeCause) {
-        showEntries(cause: cause)
-        viewController?.setContentState(.loaded)
-        viewController?.setFooterState(store.reachedEnd ? .reachedEnd : .idle)
+        guard let viewController else { return }
+        let footer = switch viewController.footerState {
+        case .loading, .failed: viewController.footerState
+        case .idle, .reachedEnd: TimelineFooterState.loaded(reachedEnd: store.reachedEnd)
+        }
+        showEntries(cause: cause, footer: footer)
+        viewController.setContentState(.loaded)
     }
 
-    private func showEntries(cause: TimelineChangeCause) {
-        viewController?.setEntries(store.accounts.map(TimelineEntry.account), cause: cause)
+    /// 画面は並びを渡された中で続きを頼み、フッターを読み込み中にすることがあるので、フッターは並びを渡す前に替えておき、渡したあとは今の状態をもう一度渡すだけにする。
+    private func showEntries(cause: TimelineChangeCause, footer: TimelineFooterState) {
+        guard let viewController else { return }
+        viewController.setFooterState(footer)
+        viewController.setEntries(store.accounts.map(TimelineEntry.account), cause: cause)
+        viewController.setFooterState(viewController.footerState)
     }
 
     private func handle(_ error: any Error, during operation: String, show: (ErrorPresentation) -> Void) {

@@ -8,7 +8,11 @@ public final class NotificationsModel {
     private static let pageSize = 40
 
     /// 結果を通知するタイムライン画面。
-    public weak var display: (any TimelineDisplay)?
+    public var display: (any TimelineDisplay)? {
+        get { presenter.display }
+        set { presenter.display = newValue }
+    }
+    private let presenter = TimelinePresenter()
     /// タイムラインを最上部からpull to refreshしたときに表示する、ストリーミング状態の表示先。
     public weak var streamingStatus: (any StreamingStatusDisplay)?
     /// 未読数が変化したときに呼ぶ（タブのバッジ表示用）。第2引数は実際の未読数がより多い可能性があるかどうか。
@@ -31,9 +35,9 @@ public final class NotificationsModel {
     /// 実行中のタスク数。停止後に処理が走らないことをテストで確認するために使う。
     public var runningTaskCount: Int { tasks.runningCount }
     /// タイムライン全体の状態。失敗状態のままなら、通信回復やpull to refreshで再試行する。
-    public private(set) var contentState = TimelineContentState.loaded
+    public var contentState: TimelineContentState { presenter.contentState }
     /// 末尾の読み込み状態。失敗状態のままなら、通信回復で再試行する。
-    public private(set) var footerState = TimelineFooterState.idle
+    public var footerState: TimelineFooterState { presenter.footerState }
     /// 設定で無効化されているかどうか。購読せず、有効に戻したら再接続して無効期間を補完する。
     private var isDisabled = false
     /// `user`ストリームの購読。初回読み込み完了後に購読し、停止時やバックグラウンド移行時には解除する。
@@ -117,7 +121,7 @@ public final class NotificationsModel {
     public func start(purpose: RequestPurpose) {
         guard !isStopped else { return }
         hasStarted = true
-        setContentState(.loading)
+        presenter.setContentState(.loading)
         run(purpose) { await $0.loadInitial() }
     }
 
@@ -184,16 +188,6 @@ public final class NotificationsModel {
         }
     }
 
-    private func setContentState(_ state: TimelineContentState) {
-        contentState = state
-        display?.setContentState(state)
-    }
-
-    private func setFooterState(_ state: TimelineFooterState) {
-        footerState = state
-        display?.setFooterState(state)
-    }
-
     /// pull to refreshしたときに、最新の通知を取得して上に追加する。追加するのは先頭の通知より新しいもののみで、スクロール位置は維持する。
     /// 初回読み込みが失敗状態のままなら再試行する。保留中の新着は待機間隔を待たずに挿入する。
     public func refresh() async {
@@ -201,7 +195,7 @@ public final class NotificationsModel {
         logger.info("notifications refresh")
         if !hasLoadedInitial {
             if case .failed = contentState {
-                setContentState(.loading)
+                presenter.setContentState(.loading)
                 await run(.action) { await $0.loadInitial() }?.value
             }
             return
@@ -258,16 +252,15 @@ public final class NotificationsModel {
             if let markerID {
                 store.applySavedMarker(markerID)
             }
-            showEntries(cause: .background)
+            showEntries(cause: .background, footer: .loaded(reachedEnd: store.reachedEnd))
             hasLoadedInitial = true
             updateCatchUp { $0.finish(at: now()) }
-            setContentState(.loaded)
-            setFooterState(store.reachedEnd ? .reachedEnd : .idle)
+            presenter.setContentState(.loaded)
             logger.info("notifications loadInitial done count=\(notifications.count, privacy: .public)")
             startStreaming()
             onReload()
         } catch {
-            handle(error, during: "loadInitial") { setContentState(.failed($0)) }
+            handle(error, during: "loadInitial") { presenter.setContentState(.failed($0)) }
         }
     }
 
@@ -277,35 +270,41 @@ public final class NotificationsModel {
     }
 
     private func loadOlder(purpose: RequestPurpose) {
-        guard !isStopped, !store.isLoading, !store.reachedEnd, !store.isEmpty else { return }
-        setFooterState(.loading)
+        guard !isStopped, !presenter.isLoadingOlder, !store.isLoading, !store.reachedEnd, !store.isEmpty else { return }
+        presenter.requestOlder()
         run(purpose) { model in
             do {
-                guard let added = try await model.store.loadOlder(), !model.isStopped else { return }
-                model.showEntries(cause: .background)
-                model.setFooterState(model.store.reachedEnd ? .reachedEnd : .idle)
+                let added = try await model.presenter.loadRequestedOlder { try await model.store.loadOlder() }
+                guard !model.isStopped else { return }
+                guard let added else {
+                    // 頼んだあとに行がすべて消えて、続きがなくなった。ほかの読み込みが先に始まっていたときは、末尾はその結果に任せる。
+                    if !model.store.isLoading { model.presenter.setFooterState(.loaded(reachedEnd: model.store.reachedEnd)) }
+                    return
+                }
+                model.showEntries(cause: .background, footer: .loaded(reachedEnd: model.store.reachedEnd))
                 model.logger.info("notifications loadOlder done added=\(added.count, privacy: .public)")
             } catch {
-                model.handle(error, during: "loadOlder") { model.setFooterState(.failed($0)) }
+                model.handle(error, during: "loadOlder") { model.presenter.setFooterState(.failed($0)) }
             }
         }
     }
 
     /// 選択したギャップを1ページ分読み込む。閲覧側に隣接する行をアンカーにしてスクロール位置を保つ。
     public func selectGap(_ id: String, from direction: TimelineStore.GapDirection) {
-        guard !isStopped, !store.loadingGapIDs.contains(id) else { return }
+        guard !isStopped, !presenter.isLoadingGap(id), !store.loadingGapIDs.contains(id) else { return }
         let entries = store.entries
         guard let index = entries.firstIndex(where: { $0.id == .gap(id) }) else { return }
         let neighborIndex = direction == .fromOlder ? entries.index(after: index) : entries.index(before: index)
         let anchorID = entries.indices.contains(neighborIndex) ? entries[neighborIndex].id : nil
-        display?.setGapStates(loading: store.loadingGapIDs.union([id]), failures: store.gapFailures.filter { $0.key != id })
+        presenter.requestGap(id)
+        showGapStates()
         run(.action) { model in
             do {
-                let added = try await model.store.loadGap(id, from: direction)
+                let added = try await model.presenter.loadRequestedGap(id) { try await model.store.loadGap(id, from: direction) }
                 guard !model.isStopped else { return }
                 model.showGapStates()
                 guard let added else { return }
-                model.display?.show(model.store.entries, keeping: anchorID, cause: .background)
+                model.presenter.show(model.store.entries, keeping: anchorID, cause: .background)
                 model.updateUnreadCount()
                 model.logger.info("notifications loadGap done added=\(added.count, privacy: .public)")
             } catch {
@@ -316,7 +315,7 @@ public final class NotificationsModel {
     }
 
     private func showGapStates() {
-        display?.setGapStates(loading: store.loadingGapIDs, failures: store.gapFailures)
+        presenter.showGapStates(loading: store.loadingGapIDs, failures: store.gapFailures)
     }
 
     // MARK: - ストリーミング
@@ -420,8 +419,7 @@ public final class NotificationsModel {
                     return
                 }
                 guard !model.isStopped else { return }
-                model.showEntries(cause: .background, placingAtTop: model.store.entries.first?.id)
-                model.setFooterState(model.store.reachedEnd ? .reachedEnd : .idle)
+                model.showEntries(cause: .background, placingAtTop: model.store.entries.first?.id, footer: .loaded(reachedEnd: model.store.reachedEnd))
                 model.onReload()
             } catch {
                 // 取得に失敗した場合は現在のタイムラインを維持する。次回のpull to refreshやアプリ再起動時に反映される。
@@ -566,8 +564,8 @@ public final class NotificationsModel {
         // 待機中に同じ通知がストリーミングで挿入済みでも、ギャップが配置されていることがある。
         // 読み取り不可通知だけが増えた場合も再描画されるよう、表示用のエントリー配列で比較する。
         guard store.entries != before else { return }
-        showEntries(cause: .background)
-        setFooterState(store.reachedEnd ? .reachedEnd : .idle)
+        // 0件の状態から最新ページを読み込んだときは、その先に古い通知が残っている可能性がある。
+        showEntries(cause: .background, footer: presenter.footerKeepingOlderLoad(.loaded(reachedEnd: store.reachedEnd)))
     }
 
     /// 最初の通知を受信してから一定間隔をおいて、溜まった通知をバッチ挿入する（ホームと同じ間隔を使用）。
@@ -726,9 +724,10 @@ public final class NotificationsModel {
     }
 
     /// - Parameter cause: 変更の原因。ユーザー操作による結果なら、削除行を閉じるアニメーション付きで消す。
-    private func showEntries(cause: TimelineChangeCause, placingAtTop topID: TimelineEntry.ID? = nil) {
+    /// - Parameter footer: 変更に合わせて替わる末尾の状態。
+    private func showEntries(cause: TimelineChangeCause, placingAtTop topID: TimelineEntry.ID? = nil, footer: TimelineFooterState? = nil) {
         showGapStates()
-        display?.show(store.entries, keeping: resumeAnchorID, placingAtTop: topID, cause: cause)
+        presenter.show(store.entries, keeping: resumeAnchorID, placingAtTop: topID, cause: cause, footer: footer)
         updateUnreadCount()
     }
 

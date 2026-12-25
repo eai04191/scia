@@ -11,7 +11,11 @@ public final class SavedStatusesModel {
 
     public let kind: SavedStatusesKind
     /// 結果を通知するタイムライン画面。
-    public weak var display: (any TimelineDisplay)?
+    public var display: (any TimelineDisplay)? {
+        get { presenter.display }
+        set { presenter.display = newValue }
+    }
+    private let presenter = TimelinePresenter()
     /// このタイムラインに適用するサーバーのフィルター。公式Webクライアントと同様にホーム文脈のフィルターを適用し、「隠す」に一致した投稿も隠さず警告付きで折りたたむ（ユーザー自身が保存した投稿であるため）。
     public let filtering: StatusFiltering
     private let store: SavedStatusesStore
@@ -22,9 +26,9 @@ public final class SavedStatusesModel {
     /// 実行中のタスク数。停止後に処理が走らないことをテストで確認するために使う。
     public var runningTaskCount: Int { tasks.runningCount }
     /// タイムライン全体の状態。失敗状態のままなら、通信回復やpull to refreshで再試行する。
-    public private(set) var contentState = TimelineContentState.loaded
+    public var contentState: TimelineContentState { presenter.contentState }
     /// 末尾の読み込み状態。失敗状態のままなら、通信回復で再試行する。
-    public private(set) var footerState = TimelineFooterState.idle
+    public var footerState: TimelineFooterState { presenter.footerState }
     private var hasStarted = false
     /// タブを開いて表示中かどうか。表示開始時に最新ページを読み込み、非表示になったときに解除済みの行を削除する。
     private var isShown = false
@@ -56,17 +60,16 @@ public final class SavedStatusesModel {
     private func start(purpose: RequestPurpose) -> Task<Void, Never>? {
         guard !isStopped else { return nil }
         hasStarted = true
-        setContentState(.loading)
+        presenter.setContentState(.loading)
         return run(purpose) { model in
             model.logger.info("\(model.name, privacy: .public) loadInitial start")
             do {
                 guard try await model.store.loadInitial(), !model.isStopped else { return }
-                model.display?.show(model.store.entries, cause: .background)
-                model.setContentState(.loaded)
-                model.setFooterState(model.store.reachedEnd ? .reachedEnd : .idle)
+                model.presenter.show(model.store.entries, cause: .background, footer: .loaded(reachedEnd: model.store.reachedEnd))
+                model.presenter.setContentState(.loaded)
                 model.logger.info("\(model.name, privacy: .public) loadInitial done count=\(model.store.entries.count, privacy: .public)")
             } catch {
-                model.handle(error, during: "loadInitial") { model.setContentState(.failed($0)) }
+                model.handle(error, during: "loadInitial") { model.presenter.setContentState(.failed($0)) }
             }
         }
     }
@@ -129,16 +132,6 @@ public final class SavedStatusesModel {
         }
     }
 
-    private func setContentState(_ state: TimelineContentState) {
-        contentState = state
-        display?.setContentState(state)
-    }
-
-    private func setFooterState(_ state: TimelineFooterState) {
-        footerState = state
-        display?.setFooterState(state)
-    }
-
     /// タイムラインをpull to refreshしたときに、最新ページを読み込んで先頭の投稿より新しく追加された分を上に挿入する。
     /// 初回読み込みが失敗状態のままなら再試行する。
     public func refresh() async {
@@ -170,17 +163,16 @@ public final class SavedStatusesModel {
     }
 
     private func loadOlder(purpose: RequestPurpose) {
-        guard !isStopped, !store.isLoading, store.isLoaded, !store.reachedEnd else { return }
-        setFooterState(.loading)
+        guard !isStopped, !presenter.isLoadingOlder, !store.isLoading, store.isLoaded, !store.reachedEnd else { return }
+        presenter.requestOlder()
         run(purpose) { model in
             do {
-                let added = try await model.store.loadOlder()
+                let added = try await model.presenter.loadRequestedOlder { try await model.store.loadOlder() }
                 guard !model.isStopped else { return }
-                model.setFooterState(model.store.reachedEnd ? .reachedEnd : .idle)
-                model.showEntries(cause: .background)
+                model.showEntries(cause: .background, footer: .loaded(reachedEnd: model.store.reachedEnd))
                 model.logger.info("\(model.name, privacy: .public) loadOlder done added=\(added, privacy: .public) reachedEnd=\(model.store.reachedEnd, privacy: .public)")
             } catch {
-                model.handle(error, during: "loadOlder") { model.setFooterState(.failed($0)) }
+                model.handle(error, during: "loadOlder") { model.presenter.setFooterState(.failed($0)) }
             }
         }
     }
@@ -192,9 +184,10 @@ public final class SavedStatusesModel {
         guard !isStopped, store.isLoaded, !store.isLoading else { return nil }
         return run(purpose) { model in
             do {
-                guard try await model.store.refreshNewest(), !model.isStopped else { return }
-                model.setFooterState(model.store.reachedEnd ? .reachedEnd : .idle)
-                model.showEntries(cause: .background)
+                let change = try await model.store.refreshNewest()
+                guard change != .none, !model.isStopped else { return }
+                let footer = TimelineFooterState.loaded(reachedEnd: model.store.reachedEnd)
+                model.showEntries(cause: .background, footer: change == .replaced ? footer : model.presenter.footerKeepingOlderLoad(footer))
                 model.logger.info("\(model.name, privacy: .public) refresh done count=\(model.store.entries.count, privacy: .public)")
             } catch {
                 model.handle(error, during: "refresh") { _ in }
@@ -205,17 +198,18 @@ public final class SavedStatusesModel {
     /// 選択したギャップを1ページ分読み込む。選択した方向に隣接する行をアンカーにしてスクロール位置を保つ。
     /// このエンドポイントの仕様上、ギャップ間は上からしか読み込めないため、方向に応じて変えるのは位置維持用のアンカー行のみとする。
     public func selectGap(_ id: String, from direction: TimelineStore.GapDirection) {
-        guard !isStopped, !store.loadingGapIDs.contains(id), let index = store.entries.firstIndex(where: { $0.id == .gap(id) }) else { return }
+        guard !isStopped, !presenter.isLoadingGap(id), let index = store.entries.firstIndex(where: { $0.id == .gap(id) }) else { return }
         let neighborIndex = direction == .fromOlder ? store.entries.index(after: index) : store.entries.index(before: index)
         let anchorID = store.entries.indices.contains(neighborIndex) ? store.entries[neighborIndex].id : nil
-        display?.setGapStates(loading: store.loadingGapIDs.union([id]), failures: store.gapFailures.filter { $0.key != id })
+        presenter.requestGap(id)
+        showGapStates()
         run(.action) { model in
             do {
-                let changed = try await model.store.loadGap(id)
+                let changed = try await model.presenter.loadRequestedGap(id) { try await model.store.loadGap(id) }
                 guard !model.isStopped else { return }
                 model.showGapStates()
                 guard changed != nil else { return }
-                model.display?.show(model.store.entries, keeping: anchorID, cause: .background)
+                model.presenter.show(model.store.entries, keeping: anchorID, cause: .background)
                 model.logger.info("\(model.name, privacy: .public) loadGap done count=\(model.store.entries.count, privacy: .public)")
             } catch {
                 model.showGapStates()
@@ -225,7 +219,7 @@ public final class SavedStatusesModel {
     }
 
     private func showGapStates() {
-        display?.setGapStates(loading: store.loadingGapIDs, failures: store.gapFailures)
+        presenter.showGapStates(loading: store.loadingGapIDs, failures: store.gapFailures)
     }
 
     /// アプリ内で行った登録・解除の操作がサーバーに受理されたときに呼ぶ。登録した投稿は先頭に追加する。
@@ -281,14 +275,10 @@ public final class SavedStatusesModel {
     /// 先頭に追加した際は、最上部にいても新着時のように自動追従せず、表示領域の上端にかかっている行の位置を保つ
     /// （自身が保存した投稿や他端末で保存した投稿は、閲覧中の行をずらしてまで見せるものではないため）。
     /// - Parameter cause: 変更の原因。ユーザー操作による結果なら、削除行を閉じるアニメーション付きで消す。
-    private func showEntries(cause: TimelineChangeCause) {
+    /// - Parameter footer: 変更に合わせて替わる末尾の状態。省けば今の状態のままにする。
+    private func showEntries(cause: TimelineChangeCause, footer: TimelineFooterState? = nil) {
         showGapStates()
-        if cause.animatesRemoval {
-            display?.show(store.entries, cause: .userAction)
-        } else {
-            display?.show(store.entries, keeping: display?.currentAnchorID(), cause: .background)
-        }
-        setFooterState(footerState)
+        presenter.show(store.entries, keeping: cause.animatesRemoval ? nil : display?.currentAnchorID(), cause: cause, footer: footer ?? footerState)
     }
 
     private func handle(_ error: any Error, during operation: String, show: (ErrorPresentation) -> Void) {

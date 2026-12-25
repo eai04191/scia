@@ -144,7 +144,17 @@ public final class SavedStatusesStore {
         return entries != before
     }
 
-    /// 最新のページを読み、手元の先頭より新しい分を先頭に足す。ほかの端末で付けた分を拾うため。並びが変わればtrueを返す。
+    /// `refreshNewest()`で、並びがどう変わったか。
+    public enum NewestChange: Equatable, Sendable {
+        /// 変わらなかった。
+        case none
+        /// 手元の行に足した。末尾の続きの位置は変わらない。
+        case merged
+        /// 読んだページで置き換えた。末尾の続きの位置も、そのページの続きに替わる。
+        case replaced
+    }
+
+    /// 最新のページを読み、手元の先頭より新しい分を先頭に足す。ほかの端末で付けた分を拾うため。
     ///
     /// 重なりは、サーバーのページで読んだ手元の行で探す。その行がページに1つもなく、ページの先がまだあれば、手元との間が埋まらないので、
     /// 読んだページを先頭に足し、手元との間にギャップを置く。手元を置き換えると、下まで読んでいた位置を失うため。
@@ -152,15 +162,16 @@ public final class SavedStatusesStore {
     /// ページの先がなければ、手元の行はもうサーバーの並びにないので、タイムラインを読んだページで置き換える。サーバーのページで読んだ行が手元に1つもないときも置き換える。
     /// 先頭の行は外したまま残した行のことがあり、サーバーの並びにはないため、先頭に限らず探す。
     /// 重なりより前にある、アプリの中で先頭に入れた行は、サーバーの順の位置へ移す。
-    /// 読み込み中か、まだ読み込んでいなければ何もせずfalseを返す。
+    /// 読み込み中か、まだ読み込んでいなければ何もしない。
     @discardableResult
-    public func refreshNewest() async throws -> Bool {
-        guard !isLoading, isLoaded else { return false }
+    public func refreshNewest() async throws -> NewestChange {
+        guard !isLoading, isLoaded else { return .none }
         isLoading = true
         defer { isLoading = false }
 
         let page = try await fetch(nil)
         let before = entries
+        var change = NewestChange.merged
         let known = fromServerIDs.intersection(entries.map(\.id))
         let incoming = Self.entries(of: page)
         if let overlap = incoming.firstIndex(where: { known.contains($0.id) }) {
@@ -182,9 +193,10 @@ public final class SavedStatusesStore {
             let unsaved = entries.filter { $0.status.map { !kind.isSaved($0) } ?? false }
             replace(with: page)
             entries += newEntries(unsaved[...])
+            change = .replaced
         }
         insertSavedDuringLoad()
-        return entries != before
+        return entries != before ? change : .none
     }
 
     /// ギャップを上から1ページ読み、並びが変わればtrueを返す。そのギャップがない、または読み込み中なら何もせずnilを返す。

@@ -190,7 +190,7 @@ struct SavedStatusesStoreTests {
         let store = makeStore(pages)
 
         try await store.loadInitial()
-        #expect(try await store.refreshNewest())
+        #expect(try await store.refreshNewest() == .merged)
         #expect(ids(store) == [.status("7"), .status("6"), .status("5"), .status("4")])
 
         try await store.loadOlder()
@@ -215,7 +215,7 @@ struct SavedStatusesStoreTests {
         let store = makeStore(pages)
 
         try await store.loadInitial()
-        #expect(try await store.refreshNewest())
+        #expect(try await store.refreshNewest() == .merged)
 
         let gap = try #require(store.gaps.first)
         #expect(gap.newerID == "c8")
@@ -231,7 +231,7 @@ struct SavedStatusesStoreTests {
         let store = makeStore(Pages([Self.page(["5", "4"], next: "c1"), Self.page(["9", "8"], next: nil)]))
 
         try await store.loadInitial()
-        try await store.refreshNewest()
+        #expect(try await store.refreshNewest() == .replaced)
 
         #expect(ids(store) == [.status("9"), .status("8")])
         #expect(store.gaps.isEmpty)
@@ -373,7 +373,7 @@ struct SavedStatusesStoreTests {
         let pages = Pages([])
         let store = makeStore(pages)
 
-        #expect(try await !store.refreshNewest())
+        #expect(try await store.refreshNewest() == .none)
         #expect(pages.maxIDs.isEmpty)
     }
 

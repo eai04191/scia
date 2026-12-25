@@ -30,7 +30,11 @@ public final class SearchModel {
     public let input: SearchInput
     public let scope: Scope
     /// 結果を伝える画面。
-    public weak var display: (any TimelineDisplay)?
+    public var display: (any TimelineDisplay)? {
+        get { presenter.display }
+        set { presenter.display = newValue }
+    }
+    private let presenter = TimelinePresenter()
     /// URLやハンドルが1つに決まったときに呼ぶ。最初の読み込みでだけ呼び、pull to refreshしたときは呼ばない。
     public var onFound: ((Found) -> Void)?
     private let credential: Credential
@@ -100,7 +104,7 @@ public final class SearchModel {
     public func start() {
         guard !isStopped else { return }
         isSettlingSubmission = true
-        display?.setContentState(.loading)
+        presenter.setContentState(.loading)
         load(isRefresh: false, purpose: .action)
     }
 
@@ -237,13 +241,14 @@ public final class SearchModel {
 
     private func loadNext(purpose: RequestPurpose) {
         guard !isStopped, let category = pagedCategory, let pager = pagers[category], states[category] == .loaded,
-              !pager.isLoading, !pager.reachedEnd, pager.count > 0 else { return }
+              !presenter.isLoadingOlder, !pager.isLoading, !pager.reachedEnd, pager.count > 0 else { return }
         nextFailures[category] = nil
-        display?.setFooterState(.loading)
+        presenter.requestOlder()
         let generation = generation
         run(purpose) { model in
             do {
-                guard let added = try await pager.loadNext(), generation == model.generation, !model.isStopped else { return }
+                let added = try await model.presenter.loadRequestedOlder { try await pager.loadNext() }
+                guard let added, generation == model.generation, !model.isStopped else { return }
                 model.render(cause: .background)
                 model.logger.info("loadNext done category=\(category.rawValue, privacy: .public) added=\(added, privacy: .public) reachedEnd=\(pager.reachedEnd, privacy: .public)")
             } catch {
@@ -313,7 +318,7 @@ public final class SearchModel {
             carried[category] = nil
         }
         if cause.animatesRemoval {
-            display?.show(entries, cause: .userAction)
+            presenter.show(entries, cause: .userAction)
         } else if isSettlingSubmission {
             display?.transition(to: entries)
             if !categories.contains(where: { states[$0] == .loading || states[$0] == nil }) {
@@ -322,11 +327,11 @@ public final class SearchModel {
         } else if arrived {
             display?.setEntries(entries, keeping: nil, placingAtTop: nil, keepsOffset: true, cause: .background, keepingRowContentsOf: nil)
         } else {
-            display?.show(entries, keeping: display?.currentAnchorID(), cause: .background)
+            presenter.show(entries, keeping: display?.currentAnchorID(), cause: .background)
         }
-        display?.setContentState(contentState(isEmpty: entries.isEmpty))
+        presenter.setContentState(contentState(isEmpty: entries.isEmpty))
         // 行がないときは、見つからなかったことをリストの全面に出す。フッターの終わりの文にも同じ文が出て重なるため、終わりを出さない。
-        display?.setFooterState(entries.isEmpty && footerState == .reachedEnd ? .idle : footerState)
+        presenter.setFooterState(entries.isEmpty && footerState == .reachedEnd ? .idle : footerState)
     }
 
     private func rows(of pager: SearchPager) -> [TimelineEntry] {
@@ -379,7 +384,7 @@ public final class SearchModel {
         case .failed(let presentation):
             return scope == .all ? .failed(presentation) : .reachedEnd
         case .loaded:
-            return pager.isLoading ? .loading : pager.reachedEnd ? .reachedEnd : .idle
+            return presenter.isLoadingOlder || pager.isLoading ? .loading : .loaded(reachedEnd: pager.reachedEnd)
         }
     }
 

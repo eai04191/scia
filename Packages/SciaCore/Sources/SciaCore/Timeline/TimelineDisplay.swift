@@ -17,6 +17,12 @@ public enum TimelineFooterState: Equatable, Sendable {
     case loading
     case failed(ErrorPresentation)
     case reachedEnd
+
+    /// 読み込みが終わったあとの状態。
+    /// - Parameter reachedEnd: 並びの終わりまで読んだ。
+    public static func loaded(reachedEnd: Bool) -> Self {
+        reachedEnd ? .reachedEnd : .idle
+    }
 }
 
 /// タイムラインの画面への命令。読み込み、ストリーミング、既読位置を受け持つ側（`FeedTimelineModel`など）が、結果を画面へ伝えるのに使う。

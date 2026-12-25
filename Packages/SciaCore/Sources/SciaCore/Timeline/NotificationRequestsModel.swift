@@ -10,7 +10,11 @@ public final class NotificationRequestsModel {
     private static let pageSize = 40
 
     /// 結果を通知する画面。
-    public weak var display: (any TimelineDisplay)?
+    public var display: (any TimelineDisplay)? {
+        get { presenter.display }
+        set { presenter.display = newValue }
+    }
+    private let presenter = TimelinePresenter()
     /// 受け入れまたは無視に失敗したときに呼ぶ。エラーの伝え方は呼び出し元が決める。
     public var onFailure: (NotificationRequestDecision, ErrorPresentation) -> Void = { _, _ in }
     /// 受け入れまたは無視が完了したときに呼ぶ。保留人数の再読み込みと、受け入れた通知の取り込み待ちに使う。
@@ -18,7 +22,9 @@ public final class NotificationRequestsModel {
     /// サーバーから返された順。
     public private(set) var requests: [NotificationRequest] = []
     private var reachedEnd = false
-    private var isLoading = false
+    /// 先頭のページを読んでいる途中か。続きを読んでいる途中かは`presenter`が持つ。
+    private var isLoadingFirstPage = false
+    private var isLoading: Bool { isLoadingFirstPage || presenter.isLoadingOlder }
     private var nextMaxID: String?
     /// 回答を送信中のリクエストID。重複送信を防ぐ。
     private var answeringIDs: Set<String> = []
@@ -39,14 +45,14 @@ public final class NotificationRequestsModel {
     /// - Parameter purpose: ユーザーが画面を開いたときや再試行を選択したときは`.action`。
     @discardableResult
     public func start(purpose: RequestPurpose) -> Task<Void, Never>? {
-        display?.setContentState(.loading)
+        presenter.setContentState(.loading)
         return tasks.run(purpose) { [weak self] in
             guard let self else { return }
             do {
                 guard try await loadFirstPage() else { return }
-                display?.setContentState(.loaded)
+                presenter.setContentState(.loaded)
             } catch {
-                handle(error, during: "loadInitial") { self.display?.setContentState(.failed($0)) }
+                handle(error, during: "loadInitial") { self.presenter.setContentState(.failed($0)) }
             }
         }
     }
@@ -84,9 +90,7 @@ public final class NotificationRequestsModel {
     /// 先頭ページで置き換える。読み込み中の場合はfalseを返す。
     private func loadFirstPage() async throws -> Bool {
         guard !isLoading else { return false }
-        isLoading = true
-        defer { isLoading = false }
-        let page = try await client.notificationRequests(maxID: nil, limit: Self.pageSize)
+        let page = try await fetchFirstPage()
         guard !tasks.isClosed else { return false }
         requests = []
         apply(page, after: nil)
@@ -94,19 +98,24 @@ public final class NotificationRequestsModel {
         return true
     }
 
+    /// 並びを渡す前に読み込み中の記録を外し、並びを渡された画面が続きを頼み返せるようにする。
+    private func fetchFirstPage() async throws -> NotificationRequestPage {
+        isLoadingFirstPage = true
+        defer { isLoadingFirstPage = false }
+        return try await client.notificationRequests(maxID: nil, limit: Self.pageSize)
+    }
+
     private func loadOlder(purpose: RequestPurpose) {
         guard !isLoading, !reachedEnd, let maxID = nextMaxID, !requests.isEmpty else { return }
-        isLoading = true
-        display?.setFooterState(.loading)
+        presenter.requestOlder()
         tasks.run(purpose) { [weak self] in
             guard let self else { return }
-            defer { isLoading = false }
             do {
-                let page = try await client.notificationRequests(maxID: maxID, limit: Self.pageSize)
+                let page = try await presenter.loadRequestedOlder { try await self.client.notificationRequests(maxID: maxID, limit: Self.pageSize) }
                 guard !tasks.isClosed else { return }
                 apply(page, after: maxID)
             } catch {
-                handle(error, during: "loadOlder") { self.display?.setFooterState(.failed($0)) }
+                handle(error, during: "loadOlder") { self.presenter.setFooterState(.failed($0)) }
             }
         }
     }
@@ -118,12 +127,11 @@ public final class NotificationRequestsModel {
         nextMaxID = page.nextMaxID
         reachedEnd = page.nextMaxID == nil || page.nextMaxID == maxID || page.requests.isEmpty
         // 読み込みによる行の追加はユーザー操作によらない変化のため、アニメーションさせない。
-        show(cause: .background)
-        display?.setFooterState(reachedEnd ? .reachedEnd : .idle)
+        show(cause: .background, footer: .loaded(reachedEnd: reachedEnd))
     }
 
-    private func show(cause: TimelineChangeCause) {
-        display?.show(requests.map(TimelineEntry.notificationRequest), cause: cause)
+    private func show(cause: TimelineChangeCause, footer: TimelineFooterState? = nil) {
+        presenter.show(requests.map(TimelineEntry.notificationRequest), cause: cause, footer: footer)
     }
 
     // MARK: - 回答
@@ -178,7 +186,11 @@ public final class NotificationRequestsModel {
 public final class AccountNotificationsModel {
     private static let pageSize = 40
 
-    public weak var display: (any TimelineDisplay)?
+    public var display: (any TimelineDisplay)? {
+        get { presenter.display }
+        set { presenter.display = newValue }
+    }
+    private let presenter = TimelinePresenter()
     public let filtering: StatusFiltering
     private let store: NotificationStore
     private let tasks: TaskScope
@@ -196,14 +208,14 @@ public final class AccountNotificationsModel {
 
     @discardableResult
     public func start(purpose: RequestPurpose) -> Task<Void, Never>? {
-        display?.setContentState(.loading)
+        presenter.setContentState(.loading)
         return tasks.run(purpose) { [weak self] in
             guard let self else { return }
             do {
                 guard try await loadFirstPage() else { return }
-                display?.setContentState(.loaded)
+                presenter.setContentState(.loaded)
             } catch {
-                handle(error, during: "loadInitial") { self.display?.setContentState(.failed($0)) }
+                handle(error, during: "loadInitial") { self.presenter.setContentState(.failed($0)) }
             }
         }
     }
@@ -239,37 +251,45 @@ public final class AccountNotificationsModel {
 
     private func loadFirstPage() async throws -> Bool {
         guard let notifications = try await store.loadInitial(), !tasks.isClosed else { return false }
-        display?.show(store.entries, cause: .background)
-        display?.setFooterState(store.reachedEnd ? .reachedEnd : .idle)
+        show(cause: .background, footer: .loaded(reachedEnd: store.reachedEnd))
         logger.info("accountNotifications load done count=\(notifications.count, privacy: .public)")
         return true
     }
 
     private func loadOlder(purpose: RequestPurpose) {
-        guard !store.isLoading, !store.reachedEnd, !store.isEmpty else { return }
-        display?.setFooterState(.loading)
+        guard !presenter.isLoadingOlder, !store.isLoading, !store.reachedEnd, !store.isEmpty else { return }
+        presenter.requestOlder()
         tasks.run(purpose) { [weak self] in
             guard let self else { return }
             do {
-                guard try await store.loadOlder() != nil, !tasks.isClosed else { return }
-                display?.show(store.entries, cause: .background)
-                display?.setFooterState(store.reachedEnd ? .reachedEnd : .idle)
+                let added = try await presenter.loadRequestedOlder { try await self.store.loadOlder() }
+                guard !tasks.isClosed else { return }
+                guard added != nil else {
+                    // 頼んだあとに行がすべて消えて、続きがなくなった。ほかの読み込みが先に始まっていたときは、末尾はその結果に任せる。
+                    if !store.isLoading { presenter.setFooterState(.loaded(reachedEnd: store.reachedEnd)) }
+                    return
+                }
+                show(cause: .background, footer: .loaded(reachedEnd: store.reachedEnd))
             } catch {
-                handle(error, during: "loadOlder") { self.display?.setFooterState(.failed($0)) }
+                handle(error, during: "loadOlder") { self.presenter.setFooterState(.failed($0)) }
             }
         }
+    }
+
+    private func show(cause: TimelineChangeCause, footer: TimelineFooterState? = nil) {
+        presenter.show(store.entries, cause: cause, footer: footer)
     }
 
     /// 投稿への操作（お気に入り等）の結果を、表示中の通知に含まれる投稿に反映する。
     public func updateStatus(_ id: Status.ID, _ transform: (Status) -> Status) {
         guard store.updateStatus(id, transform) else { return }
-        display?.show(store.entries, cause: .background)
+        show(cause: .background)
     }
 
     /// 削除された投稿に関する通知を除外する。
     public func removeStatus(_ id: Status.ID) {
         guard store.removeStatus(id) else { return }
-        display?.show(store.entries, cause: .userAction)
+        show(cause: .userAction)
     }
 
     /// ミュートしたハッシュタグ付きの投稿の通知を除外する。通知タイムラインと同様に、解除しても再読み込みするまで復元しない。
@@ -279,7 +299,7 @@ public final class AccountNotificationsModel {
             return
         }
         guard store.excludeTag(name) else { return }
-        display?.show(store.entries, cause: .userAction)
+        show(cause: .userAction)
     }
 
     /// 通知を非表示にするミュート、またはブロックした相手からの通知を除外する。通知タイムラインと同様に、解除しても再読み込みするまで復元しない。
@@ -289,19 +309,19 @@ public final class AccountNotificationsModel {
             return
         }
         guard store.excludeAccount(id) else { return }
-        display?.show(store.entries, cause: .userAction)
+        show(cause: .userAction)
     }
 
     /// 処理済みのフォローリクエスト通知と、同一ユーザーからの他のフォローリクエスト通知を除外する。
     public func removeFollowRequests(answering request: MastodonNotification) {
         guard store.removeFollowRequests(answering: request) else { return }
-        display?.show(store.entries, cause: .userAction)
+        show(cause: .userAction)
     }
 
     /// 通知メニューから削除された通知を除外する。
     public func removeNotification(_ notification: MastodonNotification) {
         guard store.removeNotification(notification.id, groupKey: notification.groupKey) else { return }
-        display?.show(store.entries, cause: .userAction)
+        show(cause: .userAction)
     }
 
     private func handle(_ error: any Error, during operation: String, show: (ErrorPresentation) -> Void) {

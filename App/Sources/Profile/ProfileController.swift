@@ -410,7 +410,7 @@ final class ProfileController {
             guard let added = try await timeline.fillFromLatest(maxPages: maxPages), timeline === store.timeline else { return }
             logger.info("profile read new added=\(added.count, privacy: .public) gaps=\(timeline.gaps.count, privacy: .public)")
             if wasEmpty {
-                viewController.setFooterState(timeline.reachedEnd ? .reachedEnd : .idle)
+                viewController.setFooterState(.loaded(reachedEnd: timeline.reachedEnd))
             }
         } catch {
             guard !(error is CancellationError) else { return }
@@ -513,7 +513,9 @@ final class ProfileController {
 
     /// - Parameter replacing: タイムラインを切り替えたかどうか。タブを選択した位置に残し、その下の中身だけを差し替える。
     /// - Parameter cause: 並びを変える原因。ユーザー操作の結果なら、消える行を閉じるアニメーションで消す。
-    private func showEntries(replacing: Bool = false, cause: TimelineChangeCause) {
+    /// - Parameter footer: 並びと一緒に替わるフッターの状態。タイムラインの画面は、並びを渡された中で続きを頼み、フッターを読み込み中にすることがあるので、
+    ///   並びを渡す前に替えておき、渡したあとは今の状態をもう一度渡すだけにする。
+    private func showEntries(replacing: Bool = false, cause: TimelineChangeCause, footer: TimelineFooterState? = nil) {
         // 固定された投稿の棚とその下のタブは、タイムラインと一緒に出す。棚はタブより上にあるので、どちらのタブでも出す。
         let isRevealed = listReveal == .revealed
         // 一度表示したら非表示に戻さない。最初のタイムラインを読めなかったときは、タイムラインより先にタブを出している（`showListFailure`）。
@@ -533,7 +535,13 @@ final class ProfileController {
         if changesSections || changesPinned || changesFeatured {
             viewController?.headerDidChangeSize()
         }
+        if let footer {
+            viewController?.setFooterState(footer)
+        }
         viewController?.setEntries(listReveal == .revealed ? shownEntries() : [], keepsOffset: replacing, cause: cause)
+        if footer != nil, let viewController {
+            viewController.setFooterState(viewController.footerState)
+        }
     }
 
     /// 固定された投稿の棚を今の状態にする。棚にも、タイムラインの行と同じサーバーのフィルターの警告とぼかしを当てる。
@@ -570,11 +578,9 @@ final class ProfileController {
                 }
                 controller.listReveal = .revealed
                 controller.shelvesWaitTask?.cancel()
-                controller.showEntries(replacing: true, cause: .background)
                 // 待つ間に別のタイムラインへ切り替えていたら、フッターはそのタイムラインの読み込み中や失敗の表示のまま残す。
-                if controller.shownTimeline === controller.store.timeline {
-                    controller.viewController?.setFooterState(controller.shownTimeline.reachedEnd ? .reachedEnd : .idle)
-                }
+                let isShowingSelected = controller.shownTimeline === controller.store.timeline
+                controller.showEntries(replacing: true, cause: .background, footer: isShowingSelected ? .loaded(reachedEnd: controller.shownTimeline.reachedEnd) : nil)
                 controller.viewController?.fadeInVisibleItems(duration: controller.revealDuration)
                 controller.header.fadeInSections(duration: controller.revealDuration)
             }
@@ -692,8 +698,7 @@ final class ProfileController {
                         controller.revealListIfReady()
                         return
                     }
-                    controller.showEntries(replacing: true, cause: .background)
-                    controller.viewController?.setFooterState(timeline.reachedEnd ? .reachedEnd : .idle)
+                    controller.showEntries(replacing: true, cause: .background, footer: .loaded(reachedEnd: timeline.reachedEnd))
                 }
             } catch {
                 guard timeline === controller.store.timeline else { return }
@@ -711,8 +716,7 @@ final class ProfileController {
         run(purpose) { controller in
             do {
                 guard try await timeline.loadOlder() != nil, timeline === controller.store.timeline else { return }
-                controller.showEntries(cause: .background)
-                controller.viewController?.setFooterState(timeline.reachedEnd ? .reachedEnd : .idle)
+                controller.showEntries(cause: .background, footer: .loaded(reachedEnd: timeline.reachedEnd))
             } catch {
                 guard timeline === controller.store.timeline else { return }
                 controller.showListFailure(error)
@@ -740,7 +744,7 @@ final class ProfileController {
             if let added = try await timeline.fillFromLatest(maxPages: maxPages), timeline === store.timeline {
                 logger.info("profile refresh done added=\(added.count, privacy: .public) gaps=\(timeline.gaps.count, privacy: .public)")
                 if wasEmpty {
-                    viewController.setFooterState(timeline.reachedEnd ? .reachedEnd : .idle)
+                    viewController.setFooterState(.loaded(reachedEnd: timeline.reachedEnd))
                 }
             }
         } catch {

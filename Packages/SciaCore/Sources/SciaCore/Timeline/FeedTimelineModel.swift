@@ -13,7 +13,11 @@ public final class FeedTimelineModel {
     /// このタイムラインに適用するサーバーのフィルター。画面の警告の折りたたみにも同じものを使う。
     public let filtering: StatusFiltering
     /// 結果を通知するタイムライン画面。
-    public weak var display: (any TimelineDisplay)?
+    public var display: (any TimelineDisplay)? {
+        get { presenter.display }
+        set { presenter.display = newValue }
+    }
+    private let presenter = TimelinePresenter()
     /// タイムラインをpull to refreshしたときに表示する、ストリーミング状態の表示先。
     public weak var streamingStatus: (any StreamingStatusDisplay)?
     private let store: TimelineStore
@@ -32,9 +36,9 @@ public final class FeedTimelineModel {
     public let now: () -> Date
     public var isStopped: Bool { tasks.isClosed }
     /// タイムライン全体の状態。失敗状態のままなら、通信回復やpull to refreshで再試行する。
-    public private(set) var contentState = TimelineContentState.loaded
+    public var contentState: TimelineContentState { presenter.contentState }
     /// 末尾の読み込み状態。失敗状態のままなら、通信回復で再試行する。
-    public private(set) var footerState = TimelineFooterState.idle
+    public var footerState: TimelineFooterState { presenter.footerState }
     /// 設定で無効化されているか、サーバーが読み取りを許可していない状態。購読せず、有効に戻したら再接続して無効期間を補完する。
     private var isDisabled: Bool { isDisabledInSettings || isUnavailable }
     private var isDisabledInSettings = false
@@ -176,7 +180,7 @@ public final class FeedTimelineModel {
         stopReading()
         streamingStatus?.setState(nil)
         setContentState(.unavailable)
-        setFooterState(.idle)
+        presenter.setFooterState(.idle)
     }
 
     /// ストリーム購読と、遅延再読み込み・ポーリングを停止する。
@@ -339,13 +343,7 @@ public final class FeedTimelineModel {
 
     private func setContentState(_ state: TimelineContentState) {
         // 利用不可と判明したあとに完了した読み込みは、読み込み済みや失敗として扱わない。
-        contentState = isUnavailable ? .unavailable : state
-        display?.setContentState(contentState)
-    }
-
-    private func setFooterState(_ state: TimelineFooterState) {
-        footerState = state
-        display?.setFooterState(state)
+        presenter.setContentState(isUnavailable ? .unavailable : state)
     }
 
     /// - Parameter purpose: 自動読み込みなら`.display`。レート制限による一時停止中は送信せず失敗させる。
@@ -405,12 +403,11 @@ public final class FeedTimelineModel {
             guard !isStopped else { return }
             // 前回読んだ箇所から続きを読めるよう、既読位置の投稿を最上部に配置する。新着投稿はその上に並ぶ。
             let topID = markerID.flatMap { id in store.statuses.contains { $0.id == id } ? TimelineEntry.ID.status(id) : nil }
-            display?.show(store.entries, placingAtTop: topID, cause: .background)
+            presenter.show(store.entries, placingAtTop: topID, cause: .background, footer: .loaded(reachedEnd: store.reachedEnd))
             updateUnreadCount()
             hasLoadedInitial = true
             updateCatchUp { $0.finish(at: now(), isRegenerating: store.isRegenerating) }
             setContentState(store.isEmpty && store.isRegenerating ? .regenerating : .loaded)
-            setFooterState(store.reachedEnd ? .reachedEnd : .idle)
             logger.info("\(self.feed.name, privacy: .public) loadInitial done count=\(statuses.count, privacy: .public) regenerating=\(self.store.isRegenerating, privacy: .public)")
             startStreaming()
         } catch {
@@ -431,19 +428,24 @@ public final class FeedTimelineModel {
     }
 
     private func loadOlder(purpose: RequestPurpose) {
-        guard !isStopped, !isUnavailable, !store.isLoading, !store.reachedEnd, !store.isEmpty else { return }
-        setFooterState(.loading)
+        guard !isStopped, !isUnavailable, !presenter.isLoadingOlder, !store.isLoading, !store.reachedEnd, !store.isEmpty else { return }
+        presenter.requestOlder()
         run(purpose) { model in
             model.logger.info("\(model.feed.name, privacy: .public) loadOlder start")
             do {
-                guard let added = try await model.store.loadOlder(), !model.isStopped else { return }
-                model.display?.show(model.store.entries, keeping: model.resumeAnchorID, cause: .background)
+                let added = try await model.presenter.loadRequestedOlder { try await model.store.loadOlder() }
+                guard !model.isStopped else { return }
+                guard let added else {
+                    // 頼んだあとに行がすべて消えて、続きがなくなった。ほかの読み込みが先に始まっていたときは、末尾はその結果に任せる。
+                    if !model.store.isLoading { model.presenter.setFooterState(.loaded(reachedEnd: model.store.reachedEnd)) }
+                    return
+                }
+                model.presenter.show(model.store.entries, keeping: model.resumeAnchorID, cause: .background, footer: .loaded(reachedEnd: model.store.reachedEnd))
                 // 再構築すると期限切れフィルターの投稿が復帰して未読数が変わることがある。既読通知は位置が進まないと再計算しないため、ここで更新する。
                 model.updateUnreadCount()
-                model.setFooterState(model.store.reachedEnd ? .reachedEnd : .idle)
                 model.logger.info("\(model.feed.name, privacy: .public) loadOlder done added=\(added.count, privacy: .public) reachedEnd=\(model.store.reachedEnd, privacy: .public)")
             } catch {
-                model.handle(error, during: "loadOlder") { model.setFooterState(.failed($0)) }
+                model.handle(error, during: "loadOlder") { model.presenter.setFooterState(.failed($0)) }
             }
         }
     }
@@ -534,11 +536,8 @@ public final class FeedTimelineModel {
     private func showFilledEntries(since before: [TimelineEntry]) {
         // 待機中に同じ投稿がストリーミングで挿入済みでも、ギャップだけが追加されていることがある。
         guard store.entries != before else { return }
-        showEntries(cause: .background)
-        if before.isEmpty {
-            // 空のホームに最新ページを読み込んだ。その先に古い投稿が残っている可能性がある。
-            setFooterState(store.reachedEnd ? .reachedEnd : .idle)
-        }
+        // 空のホームに最新ページを読み込んだときは、その先に古い投稿が残っている可能性がある。
+        showEntries(cause: .background, footer: presenter.footerKeepingOlderLoad(.loaded(reachedEnd: store.reachedEnd)))
     }
 
     /// 復帰後に開始した補完がすべて終わり、その間に受信した新着も挿入し終えたら、最上部での自動追従に戻す。
@@ -601,15 +600,16 @@ public final class FeedTimelineModel {
         } else {
             autoLoadFailedGapIDs.remove(id)
         }
-        guard !isStopped, !store.loadingGapIDs.contains(id), let index = store.entries.firstIndex(where: { $0.id == .gap(id) }) else { return }
+        guard !isStopped, !presenter.isLoadingGap(id), !store.loadingGapIDs.contains(id), let index = store.entries.firstIndex(where: { $0.id == .gap(id) }) else { return }
         let neighborIndex = direction == .fromOlder ? store.entries.index(after: index) : store.entries.index(before: index)
         let anchorID = store.entries.indices.contains(neighborIndex) ? store.entries[neighborIndex].id : nil
-        display?.setGapStates(loading: store.loadingGapIDs.union([id]), failures: store.gapFailures.filter { $0.key != id })
+        presenter.requestGap(id)
+        showGapStates()
         let gapBefore = store.gaps.first { $0.id == id }
         run(isAutomatic ? .display : .action) { model in
             model.logger.info("\(model.feed.name, privacy: .public) loadGap start id=\(id, privacy: .public) direction=\(String(describing: direction), privacy: .public) automatic=\(isAutomatic, privacy: .public)")
             do {
-                let added = try await model.store.loadGap(id, from: direction)
+                let added = try await model.presenter.loadRequestedGap(id) { try await model.store.loadGap(id, from: direction) }
                 guard !model.isStopped else { return }
                 // 再生成中の空レスポンス等でギャップが縮まらなかった場合、再描画後に即座に同じギャップを再読み込みしてしまうため、
                 // エラー時と同様にタップされるまで自動では読み込まない。
@@ -618,7 +618,7 @@ public final class FeedTimelineModel {
                 }
                 model.showGapStates()
                 guard let added else { return }
-                model.display?.show(model.store.entries, keeping: anchorID, cause: .background)
+                model.presenter.show(model.store.entries, keeping: anchorID, cause: .background)
                 model.updateUnreadCount()
                 model.logger.info("\(model.feed.name, privacy: .public) loadGap done added=\(added.count, privacy: .public)")
             } catch {
@@ -804,14 +804,15 @@ public final class FeedTimelineModel {
     /// 自動補完中にギャップを読み込めなかったときも、エントリー一覧と一緒にエラー状態を表示する。
     /// - Parameter cause: 変更の原因。ユーザー操作による結果なら、削除行を閉じるアニメーション付きで消す。
     /// - Parameter base: タイムラインがこの配列から行の追加・削除のみを行っており、既存行の内容を変更していない場合の比較元。
-    private func showEntries(cause: TimelineChangeCause, keepingRowContentsOf base: [TimelineEntry]? = nil) {
+    /// - Parameter footer: 変更に合わせて替わる末尾の状態。
+    private func showEntries(cause: TimelineChangeCause, keepingRowContentsOf base: [TimelineEntry]? = nil, footer: TimelineFooterState? = nil) {
         showGapStates()
-        display?.show(store.entries, keeping: resumeAnchorID, cause: cause, keepingRowContentsOf: base)
+        presenter.show(store.entries, keeping: resumeAnchorID, cause: cause, keepingRowContentsOf: base, footer: footer)
         updateUnreadCount()
     }
 
     private func showGapStates() {
-        display?.setGapStates(loading: store.loadingGapIDs, failures: store.gapFailures)
+        presenter.showGapStates(loading: store.loadingGapIDs, failures: store.gapFailures)
     }
 
     /// 画面に表示されている投稿が変わったときに呼ぶ。スクロールの毎フレームで呼ばれるため、既読位置が進んだときだけ未読数を再計算する。
