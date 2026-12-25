@@ -1921,6 +1921,14 @@ public enum AccountListKind: Hashable, Sendable {
     case mutes
     /// 自分がブロックしている人。
     case blocks
+
+    /// 誰のリストか。その人のアカウントのID。投稿に反応した人のリストのように、誰のものでもなければnil。
+    var ownerID: String? {
+        switch self {
+        case .followers(let accountID), .following(let accountID), .endorsements(let accountID): accountID
+        case .favouritedBy, .rebloggedBy, .emojiReactionedBy, .listMembers, .mutes, .blocks: nil
+        }
+    }
 }
 
 /// 検索で探す種類。`rawValue`は`api/v2/search`の`type`に渡す値。

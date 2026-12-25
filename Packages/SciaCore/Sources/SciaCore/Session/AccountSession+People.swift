@@ -108,3 +108,21 @@ extension LatestLookup {
         start(.action, find, isStillWanted: { true }, completion: completion)
     }
 }
+
+/// 人のリストの見出しの下に出す、誰のリストかのハンドル。決まりはdocs/account-list.mdにある。
+extension AccountSession {
+    /// 誰のリストかのハンドル（`@acct`）。自分のリストか、その人を受け取っていれば、読まずに分かる。
+    /// 誰のものでもないリスト（投稿をお気に入りした人など）と、まだ受け取っていない人のリストではnil。まだ受け取っていない人の分は`loadOwnerHandle(of:)`で読む。
+    public func ownerHandle(of list: AccountListKind) -> String? {
+        guard let id = list.ownerID else { return nil }
+        if id == credential.accountID { return "@\(credential.username)" }
+        return accounts.account(id).map { "@\($0.acct)" }
+    }
+
+    /// 誰のリストかのハンドル。まだ受け取っていない人なら読む。誰のものでもないリストと、読めなかったときはnil。
+    public func loadOwnerHandle(of list: AccountListKind) async -> String? {
+        if let known = ownerHandle(of: list) { return known }
+        guard let id = list.ownerID else { return nil }
+        return await accounts.load([id])[id].map { "@\($0.acct)" }
+    }
+}

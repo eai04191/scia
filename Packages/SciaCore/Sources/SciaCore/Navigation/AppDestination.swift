@@ -137,6 +137,21 @@ public enum AppDestination: Equatable, Sendable {
         case reblogged(statusID: String)
         case muted
         case blocked
+
+        /// 開くリスト。
+        /// - Parameter myID: ログイン中のアカウントのID。誰のリストかを省いた行き先では、自分のリストを開く。
+        public func kind(myID: String) -> AccountListKind {
+            switch self {
+            case .followers(let accountID): .followers(accountID: accountID ?? myID)
+            case .following(let accountID): .following(accountID: accountID ?? myID)
+            case .endorsements(let accountID): .endorsements(accountID: accountID)
+            case .favourited(let statusID): .favouritedBy(statusID)
+            case .emojiReactioned(let statusID, let name): .emojiReactionedBy(statusID, name: name)
+            case .reblogged(let statusID): .rebloggedBy(statusID)
+            case .muted: .mutes
+            case .blocked: .blocks
+            }
+        }
     }
 
     /// アカウント一覧画面の遷移先。

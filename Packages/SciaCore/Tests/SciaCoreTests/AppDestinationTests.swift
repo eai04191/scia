@@ -375,4 +375,23 @@ struct AppDestinationTests {
         #expect(!AppDestination.UserTab.accountHashtag(acct: "bob@example.com", name: "cat").needsDomain(toMatch: hashtagItem, handles: unknown))
     }
 
+    /// URLの人のリストは、誰のリストかを省いたら自分のリストにする。逆に、開いているリストからは同じURLを作る。
+    @Test(arguments: [
+        (AppDestination.AccountList.followers(accountID: nil), AccountListKind.followers(accountID: "50")),
+        (.following(accountID: nil), .following(accountID: "50")),
+        (.followers(accountID: "9"), .followers(accountID: "9")),
+        (.following(accountID: "9"), .following(accountID: "9")),
+        (.endorsements(accountID: "9"), .endorsements(accountID: "9")),
+        (.favourited(statusID: "123"), .favouritedBy("123")),
+        (.reblogged(statusID: "123"), .rebloggedBy("123")),
+        (.emojiReactioned(statusID: "123", name: "👍"), .emojiReactionedBy("123", name: "👍")),
+        (.muted, .mutes),
+        (.blocked, .blocks),
+    ])
+    func accountListOpensItsKind(list: AppDestination.AccountList, kind: AccountListKind) {
+        #expect(list.kind(myID: "50") == kind)
+        if list != .followers(accountID: nil), list != .following(accountID: nil) {
+            #expect(AppDestination(accountList: kind) == .accounts(list))
+        }
+    }
 }

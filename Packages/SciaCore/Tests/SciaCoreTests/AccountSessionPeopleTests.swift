@@ -165,4 +165,25 @@ struct AccountSessionPeopleTests {
         try await waitUntil { !lookup.isWaiting }
         #expect(chosen.ids == ["3", "found"])
     }
+
+    // MARK: - 誰のリストか
+
+    /// 自分のリストと、受け取ってある人のリストは、読まずに分かる。まだ受け取っていない人のリストは読む。誰のものでもないリストには出さない。
+    @Test(.requestPurpose(.action)) func listOwnerIsKnownOrLoaded() async throws {
+        let bob = try Self.body(Self.person("2", "bob@remote.example"))
+        let transport = RoutedTransport { request in
+            (200, request.url?.path() == "/api/v1/accounts" ? Data("[".utf8) + bob + Data("]".utf8) : Data("[]".utf8))
+        }
+        let session = try open(transport)
+        defer { session.close() }
+
+        #expect(session.ownerHandle(of: .followers(accountID: "50")) == "@me")
+        #expect(await session.loadOwnerHandle(of: .followers(accountID: "50")) == "@me")
+        #expect(transport.requests(to: "/api/v1/accounts").isEmpty)
+        #expect(session.ownerHandle(of: .following(accountID: "2")) == nil)
+        #expect(await session.loadOwnerHandle(of: .following(accountID: "2")) == "@bob@remote.example")
+        #expect(session.ownerHandle(of: .endorsements(accountID: "2")) == "@bob@remote.example")
+        #expect(await session.loadOwnerHandle(of: .favouritedBy("100")) == nil)
+        #expect(await session.loadOwnerHandle(of: .followers(accountID: "404")) == nil)
+    }
 }

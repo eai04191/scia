@@ -1647,7 +1647,7 @@ final class SessionController {
         controller.onEditUserDisplay = { [weak self] in self?.presentUserDisplayEditor(for: $0) }
         controller.onOpenAccountList = { [weak self, weak viewController] kind in
             guard let viewController else { return }
-            self?.openAccountList(kind, ownerAcct: account.acct, from: viewController)
+            self?.openAccountList(kind, from: viewController)
         }
         controller.onOpenLink = { [weak self, weak viewController] destination in
             guard let viewController else { return }
@@ -1670,16 +1670,21 @@ final class SessionController {
         default: nil
         }
         guard let kind else { return }
-        openAccountList(kind, ownerAcct: notification.type == .follow ? credential.username : nil, from: source)
+        openAccountList(kind, from: source)
     }
 
-    /// - Parameter ownerAcct: フォローとフォロワーのリストなら、誰のリストかを示すハンドル。見出しの下に出す。
-    private func openAccountList(_ kind: AccountListKind, ownerAcct: String? = nil, from source: UIViewController) {
+    /// 誰かのリスト（フォロー、フォロワー、紹介しているユーザー）なら、見出しの下にその人のハンドルを出す。まだ受け取っていない人なら、読めてから出す。
+    private func openAccountList(_ kind: AccountListKind, from source: UIViewController) {
         // リアクションした人を読む形は、読むときに決める。URLから直接開いたときは、サーバーの機能がまだ読めていないため。
         let (controller, viewController) = AccountListController.make(kind: kind, client: client, settings: settings, tasks: tasks.child()) { [session] in
             try await session.loadedCapabilities().emojiReactions ?? .fedibird
         }
-        viewController.navigationItem.subtitle = ownerAcct.map { "@\($0)" }
+        viewController.navigationItem.subtitle = session.ownerHandle(of: kind)
+        if viewController.navigationItem.subtitle == nil {
+            tasks.run(.display) { [weak viewController, session] in
+                viewController?.navigationItem.subtitle = await session.loadOwnerHandle(of: kind)
+            }
+        }
         UserAction.openAccountList.record()
         configure(viewController)
         source.navigationController?.push(viewController, as: AppDestination(accountList: kind))
@@ -4158,23 +4163,10 @@ final class SessionController {
             presentCrashReport(statusID: statusID)
         case .accounts(let list):
             guard let source = tabs.selectedNavigation?.topViewController else { return }
-            switch list {
-            case .followers(let accountID):
-                openAccountList(.followers(accountID: accountID ?? credential.accountID), ownerAcct: accountID == nil ? credential.username : nil, from: source)
-            case .following(let accountID):
-                openAccountList(.following(accountID: accountID ?? credential.accountID), ownerAcct: accountID == nil ? credential.username : nil, from: source)
-            case .favourited(let statusID):
-                openAccountList(.favouritedBy(statusID), from: source)
-            case .reblogged(let statusID):
-                openAccountList(.rebloggedBy(statusID), from: source)
-            case .emojiReactioned(let statusID, let name):
-                openAccountList(.emojiReactionedBy(statusID, name: name), from: source)
-            case .endorsements(let accountID):
-                openAccountList(.endorsements(accountID: accountID), from: source)
-            case .muted:
-                presentModerationList(.mutes)
-            case .blocked:
-                presentModerationList(.blocks)
+            let kind = list.kind(myID: credential.accountID)
+            switch kind {
+            case .mutes, .blocks: presentModerationList(kind)
+            default: openAccountList(kind, from: source)
             }
         case .hashtag(let name):
             if let source = tabs.selectedNavigation?.topViewController {
