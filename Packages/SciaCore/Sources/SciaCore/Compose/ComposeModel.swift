@@ -143,19 +143,28 @@ public final class ComposeModel<Thumbnail: Sendable> {
     public private(set) var otherAccount: ComposeAccount<Thumbnail>?
     /// ウィンドウに開いているアカウント。下書きはウィンドウが持ち、アカウントを替えて画面を作り直したら`rebind(home:writing:)`で替える。
     @ObservationIgnored public private(set) var homeAccount: ComposeAccount<Thumbnail>
-    /// 書いていたアカウントからログアウトして外した返信先か引用元。ウィンドウのアカウントのサーバーで探し終えるまで投稿させない（`resolvePendingRetarget(_:)`）。
-    /// 返信のつもりの投稿が、探している間に新しい投稿として送られないようにするため。
-    public private(set) var pendingRetarget: PendingRetarget?
+    /// 書いていたアカウントからログアウトして外した返信先か引用元。書いているアカウントのサーバーで探し終えるまで投稿させない（`resolvePendingRetarget(_:)`）。
+    /// 返信のつもりの投稿が、探している間に新しい投稿として送られないようにするため。探すのは`WritingAccountSwitcher`。
+    public private(set) var pendingRetarget: Target?
 
-    /// ログアウトで外し、探し直している返信先か引用元。
-    public struct PendingRetarget: Sendable {
+    /// 返信先か引用元の投稿。
+    public struct Target: Sendable {
         public let status: Status
         public let isReply: Bool
     }
 
+    /// 付いているか、探している返信先か引用元。探している間にアカウントを替えても、付いているものと同じに扱う。
+    var target: Target? {
+        if let replyTo { return Target(status: replyTo, isReply: true) }
+        if let quoteTarget { return Target(status: quoteTarget, isReply: false) }
+        return pendingRetarget
+    }
+
     /// 入れた下書き（`insert`）の返信先か引用元で、IDから投稿を読み込んでいるもの。読み終えるまで投稿させない（`resolveInsertedTarget(_:for:)`）。
-    /// 読み込めるまでは、投稿欄にラベルが出ず、×で外せないため。
+    /// 読み込めるまでは、投稿欄にラベルが出ず、×で外せないため。読み込むのは`WritingAccountSwitcher`。
     public private(set) var pendingInsertedTarget: InsertedTarget?
+    /// `pendingInsertedTarget`が新しく付いたら呼ぶ。`WritingAccountSwitcher`が読み込みを始めるのに使う。
+    @ObservationIgnored var onTargetInserted: () -> Void = {}
 
     /// 「投稿するアカウント」で選び、替えた先のサーバーの機能を読み終えるのを待っている切り替え。待っている間は投稿させない（`finishAccountSwitch`）。
     /// 選んだアカウントで送るつもりの投稿が、読んでいる間に前のアカウントから送られないようにするため。
@@ -876,7 +885,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
     /// `incoming`を下書きに入れる。決まりはdocs/compose.mdの「下書きを入れる」にある。送っている間と、足せないときは何もせずfalseを返す。
     /// - Parameter replacing: 今の下書きを捨ててから入れる。
     /// - Parameter media: `incoming`の添付の、端末の側で持つもの。アップロードが済んでいない添付は、これを読み込んで送る。
-    /// 返信先と引用元はIDだけを受け取る。新しく付いたら`pendingInsertedTarget`に置き、呼ぶ側が投稿を読み込んで`resolveInsertedTarget(_:for:)`に渡す。
+    /// 返信先と引用元はIDだけを受け取る。新しく付いたら`pendingInsertedTarget`に置き、`WritingAccountSwitcher`が投稿を読み込んで付けるまで投稿させない。
     @discardableResult
     public func insert(_ incoming: StatusDraft, media: [DraftAttachment.ID: LocalMedia<Thumbnail>] = [:], replacing: Bool) -> Bool {
         guard !isPosting else { return false }
@@ -920,20 +929,21 @@ public final class ComposeModel<Thumbnail: Sendable> {
         } else if let id = merged.quotedStatusID, id != base.quotedStatusID {
             pendingInsertedTarget = InsertedTarget(id: id, isReply: false)
         }
-        // ログアウトで外した返信先か引用元は、入れたものに替わるので、もう探さない。
-        if pendingInsertedTarget != nil {
-            pendingRetarget = nil
-        }
         noteInsertedText(incoming.text)
         // 返信先と引用元が変わっても、本文が同じなら前に送った内容を再送してしまう（`submission(of:)`）ので、前に送った内容を忘れる。
         lastSubmitted = nil
+        if pendingInsertedTarget != nil {
+            // ログアウトで外した返信先か引用元は、入れたものに替わるので、もう探さない。
+            pendingRetarget = nil
+            onTargetInserted()
+        }
         return true
     }
 
     /// 入れた下書きの返信先か引用元を読み込み終えたら呼ぶ。読み込めた投稿を付け、読み込めなければ外して、投稿できるようにする。
     /// 読み込んでいる間に返信先を付け替えるか下書きを捨てていたら、もう待っていないので何もしない。
     /// - Parameter found: 書いているアカウントのサーバーで読み込んだ投稿。読み込めないか引用できなければnil。
-    public func resolveInsertedTarget(_ found: Status?, for target: InsertedTarget) {
+    func resolveInsertedTarget(_ found: Status?, for target: InsertedTarget) {
         guard pendingInsertedTarget == target else { return }
         pendingInsertedTarget = nil
         if let found {
@@ -1026,7 +1036,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
     }
 
     /// 「投稿するアカウント」で選んだアカウントへ、替えた先のサーバーの機能を読み終えてから替えるのを待ち始める。前に待っていたものはやめる。
-    public func beginAccountSwitch() -> PendingAccountSwitch {
+    func beginAccountSwitch() -> PendingAccountSwitch {
         accountSwitchGeneration += 1
         let pending = PendingAccountSwitch(generation: accountSwitchGeneration)
         pendingAccountSwitch = pending
@@ -1034,7 +1044,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
     }
 
     /// 待っていた切り替えを、替えずにやめる。替えた先のサーバーの機能を読めなかったときなどに呼ぶ。ほかの切り替えを待っていれば何もしない。
-    public func cancelAccountSwitch(_ pending: PendingAccountSwitch) {
+    func cancelAccountSwitch(_ pending: PendingAccountSwitch) {
         guard pendingAccountSwitch == pending else { return }
         pendingAccountSwitch = nil
     }
@@ -1042,7 +1052,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
     /// 待っていた切り替えで、`account`に替える。返信先か引用元を替えた先のサーバーで探し直していれば、`replyTo`か`quoteTarget`に渡して付け直す。
     /// 替えたらtrue。待つのをやめていたら（下書きを空にした、入れ替えた、ほかの経路でアカウントを替えた、選び直した）、何もせずfalseを返す。
     @discardableResult
-    public func finishAccountSwitch(_ pending: PendingAccountSwitch, to account: ComposeAccount<Thumbnail>?, replyTo: Status? = nil, quoteTarget: Status? = nil) -> Bool {
+    func finishAccountSwitch(_ pending: PendingAccountSwitch, to account: ComposeAccount<Thumbnail>?, replyTo: Status? = nil, quoteTarget: Status? = nil) -> Bool {
         guard pendingAccountSwitch == pending, switchAccount(to: account) else { return false }
         // 付け直すと公開範囲を返信先や引用元から決め直すので、替えた先で使えなかった公開範囲を選び直させるのを、付け直したあとも保つ。
         let needsChoice = draft.needsVisibilityChoice
@@ -1064,7 +1074,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
         // 返信先や引用元を外して決め直すとローカル限定が外れるので、返信と引用の途中でも先に確かめる。
         // アカウントの既定でローカル限定になるだけの下書きも、自分で選んだときと同じく扱う。
         if isLocalOnly, !(account ?? homeAccount).supportsLocalOnly() { return false }
-        guard !isReplying, !isQuoting else { return true }
+        guard !isReplying, !isQuoting, pendingRetarget == nil else { return true }
         switch visibility {
         case .public, .unlisted, .private, .direct: return true
         case .custom, .unknown: break
@@ -1115,33 +1125,30 @@ public final class ComposeModel<Thumbnail: Sendable> {
         onAccountChange(account)
     }
 
-
     /// `rebind(home:writing:)`で、下書きをどう扱ったか。
-    public enum Rebinding {
-        /// 書いていたアカウントのまま。
+    enum Rebinding: Equatable {
+        /// 書いていたアカウントのまま。探していた返信先か引用元があれば、呼ぶ側が探し直す。
         case kept
         /// ウィンドウのアカウントに付いていった。
         case followed
-        /// ウィンドウのアカウントに付いていくには、返信先か引用元を新しいサーバーで探し直す必要がある。それまでは書いていたアカウントのまま残す。
-        /// 呼ぶ側が探し、付け直せたら`switchAccount(to: nil)`と同じく替える。
-        case awaitingRetarget(Status, isReply: Bool)
-        /// ウィンドウのアカウントに付いていくには、今の公開範囲かローカル限定をそのサーバーで使えるかを、サーバーの機能を読んでから決める必要がある。
-        /// 画面を作り直した直後は、新しいアカウントのサーバーの機能をまだ読んでいないため。それまでは書いていたアカウントのまま残す。
-        /// 呼ぶ側が読み、`switchAccount(to: nil)`と同じく替える。
-        case awaitingCapabilities
-        /// 書いていたアカウントからログアウトしていたので、ウィンドウのアカウントに戻した。返信先か引用元を外していたら`dropped`に入り、`pendingRetarget`にも残る。
-        /// 呼ぶ側が探し、`resolvePendingRetarget(_:)`で付け直すか外す。
-        case returned(dropped: Status?, isReply: Bool)
+        /// ウィンドウのアカウントに付いていくには、新しいサーバーの機能を読み、返信先か引用元があれば探し直す必要がある。それまでは書いていたアカウントのまま残す。
+        /// 今の公開範囲かローカル限定を使えるかも、読んでから決める。画面を作り直した直後は、新しいアカウントのサーバーの機能をまだ読んでいないため。
+        /// 呼ぶ側が、「投稿するアカウント」でウィンドウのアカウントを選んだときと同じく替える。
+        case awaitingSwitch
+        /// 書いていたアカウントからログアウトしていたので、ウィンドウのアカウントに戻した。付いているか探していた返信先か引用元は`pendingRetarget`に残るので、呼ぶ側が探す。
+        /// 入れた下書きの返信先か引用元で、まだ読み込めていなかったものは、ログアウトしたアカウントのサーバーのIDしか分からず、もう読めないので外して`lost`に入れる。
+        case returned(lost: InsertedTarget?)
         /// 書いていたアカウントからログアウトしていて、ウィンドウのアカウントでは続けられない下書き（その投稿の編集や再投稿）なので捨てた。
         case discarded
     }
 
     /// アカウントを替えて画面を作り直したときに、新しい画面の、ウィンドウのアカウントと書いているアカウントに再接続する。決まりはdocs/compose.mdの「アカウントを変えるとき」にある。
+    /// このあとに要る読み込みは、`WritingAccountSwitcher.rebind()`が行う。
     /// - Parameters:
     ///   - home: 新しい画面の、ウィンドウのアカウント。
     ///   - writing: 書いていたアカウントを、新しい画面で作り直したもの。そのアカウントからログアウトしていればnil。書いていたのが`home`と同じアカウントなら使わない。
     @discardableResult
-    public func rebind(home: ComposeAccount<Thumbnail>, writing: ComposeAccount<Thumbnail>?) -> Rebinding {
+    func rebind(home: ComposeAccount<Thumbnail>, writing: ComposeAccount<Thumbnail>?) -> Rebinding {
         // 画面を作り直すと、読んでいた処理は止まるので、待つのをやめる。
         pendingAccountSwitch = nil
         let writingID = writingAccount.id
@@ -1161,26 +1168,25 @@ public final class ComposeModel<Thumbnail: Sendable> {
                 reset()
                 return .discarded
             }
-            let dropped = replyTo ?? quoteTarget
-            let isReply = replyTo != nil
+            let lost = pendingInsertedTarget
+            if let lost {
+                resolveInsertedTarget(nil, for: lost)
+            }
+            let dropped = target
             // 添付の準備を待って送る途中なら、待つのをやめる。準備が済んだあとに、使う人が選んでいないウィンドウのアカウントで送らないため。
             cancelWaitingForMedia()
             moveToAnotherServer(nil)
-            pendingRetarget = dropped.map { PendingRetarget(status: $0, isReply: isReply) }
-            return .returned(dropped: dropped, isReply: isReply)
+            pendingRetarget = dropped
+            return .returned(lost: lost)
         }
         otherAccount = writing
         guard followsHome, canMoveToAnotherServer else {
             onAccountChange(writing)
             return .kept
         }
-        if let target = replyTo ?? quoteTarget {
+        guard target == nil, pendingInsertedTarget == nil, audienceFits(nil) else {
             onAccountChange(writing)
-            return .awaitingRetarget(target, isReply: replyTo != nil)
-        }
-        guard audienceFits(nil) else {
-            onAccountChange(writing)
-            return .awaitingCapabilities
+            return .awaitingSwitch
         }
         moveToAnotherServer(nil)
         return .followed
@@ -1188,8 +1194,8 @@ public final class ComposeModel<Thumbnail: Sendable> {
 
     /// ログアウトで外した返信先か引用元を探し終えたら呼ぶ。見つかった投稿を付け直し、見つからなければ外したままにして、投稿できるようにする。
     /// 探している間に返信先を付け直すか下書きを捨てていたら、もう探していないので何もしない。
-    /// - Parameter found: ウィンドウのアカウントのサーバーで見つけた投稿。見つからないか引用できなければnil。
-    public func resolvePendingRetarget(_ found: Status?) {
+    /// - Parameter found: 書いているアカウントのサーバーで見つけた投稿。見つからないか引用できなければnil。
+    func resolvePendingRetarget(_ found: Status?) {
         guard let pending = pendingRetarget else { return }
         pendingRetarget = nil
         guard let found else { return }

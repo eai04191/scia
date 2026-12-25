@@ -1710,40 +1710,6 @@ final class InlineComposeController: NSObject, SessionOwned {
         return placeholder
     }
 
-    /// 「投稿するアカウント」で選んだアカウントに替え、替えた先のサーバーで見つけた返信先か引用元を付け直す。
-    /// - Parameters:
-    ///   - account: 投稿するアカウント。nilなら今のアカウント。
-    ///   - replyTo: 替えた先のサーバーの返信先。
-    ///   - quoteTarget: 替えた先のサーバーの引用元。
-    /// ログアウトで外した返信先か引用元を探し終えたら、見つかった投稿を付け直すか、外したままにして投稿できるようにする。
-    func resolvePendingRetarget(_ found: Status?) {
-        model.resolvePendingRetarget(found)
-        update()
-    }
-
-    /// 入れた下書きの返信先か引用元を読み込み終えたら、読み込めた投稿を付けるか、外して投稿できるようにする。
-    func resolveInsertedTarget(_ found: Status?, for target: ComposeModel<UIImage>.InsertedTarget) {
-        model.resolveInsertedTarget(found, for: target)
-        update()
-    }
-
-    /// 「投稿するアカウント」で選んだアカウントへ替えるのを待ち始める。待っている間は送らせない（`ComposeModel.pendingAccountSwitch`）。
-    func beginAccountSwitch() -> ComposeModel<UIImage>.PendingAccountSwitch {
-        let pending = model.beginAccountSwitch()
-        update()
-        return pending
-    }
-
-    func cancelAccountSwitch(_ pending: ComposeModel<UIImage>.PendingAccountSwitch) {
-        model.cancelAccountSwitch(pending)
-        update()
-    }
-
-    func finishAccountSwitch(_ pending: ComposeModel<UIImage>.PendingAccountSwitch, to account: ComposeAccount<UIImage>?, replyTo: Status? = nil, quoteTarget: Status? = nil) {
-        model.finishAccountSwitch(pending, to: account, replyTo: replyTo, quoteTarget: quoteTarget)
-        update()
-    }
-
     /// ＋の右上に重ねる言語のコードのバッジ。＋のアイコンに少しかかる位置に置き、選択しても＋のメニューが開くよう、触れたものを受けない。
     private func configureLanguageBadge() {
         languageBadge.font = Self.languageCodeFont(for: addButton.traitCollection)

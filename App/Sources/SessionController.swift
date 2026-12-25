@@ -171,22 +171,22 @@ final class SessionController {
         tasks.onClose { [weak lookup] in lookup?.cancel() }
         return lookup
     }()
-    /// 書いていたアカウントからログアウトして外した返信先か引用元を探す操作と、入れた下書きの返信先か引用元を読み込む操作の入口。後から始めたものだけを生かす。
-    /// 探すのが長引いたら「取得中」のチップを出す。選び直して止めた検索は、チップに数えない。
-    private lazy var writingAccountLookup: LatestLookup = {
-        let lookup = LatestLookup(clock: clock) { .seconds(AppDependencies.tuning.value(of: TuningCatalog.profileLookupChipDelay)) }
-        lookup.onSlowChange = { [weak self] _ in self?.showSlowFetchProgress() }
-        tasks.onClose { [weak lookup] in lookup?.cancel() }
-        return lookup
-    }()
-    /// 投稿欄の「投稿するアカウント」で、替えた先のサーバーの機能を読み、返信先や引用元を探してから替える操作の入口。後から選んだアカウントだけに替える。
-    /// 書いていたアカウントからログアウトして外した返信先を探す処理や、入れた下書きの返信先を読み込む処理（`writingAccountLookup`）を止めないよう、入口を分ける。
-    private lazy var accountSwitchLookup: LatestLookup = {
-        let lookup = LatestLookup(clock: clock) { .seconds(AppDependencies.tuning.value(of: TuningCatalog.profileLookupChipDelay)) }
-        lookup.onSlowChange = { [weak self] _ in self?.showSlowFetchProgress() }
-        tasks.onClose { [weak lookup] in lookup?.cancel() }
-        return lookup
-    }()
+    /// 書いているアカウントを替え、そのサーバーで返信先と引用元を探す手順。探すのが長引いたら「取得中」のチップを出す。
+    private lazy var writingAccountSwitcher = WritingAccountSwitcher(
+        composer: composer.model,
+        session: session,
+        home: homeComposeAccount,
+        accounts: signedInAccounts,
+        makeAccount: { [unowned self] in composeAccount(for: $0.account) },
+        tasks: tasks,
+        clock: clock,
+        slowAfter: { .seconds(AppDependencies.tuning.value(of: TuningCatalog.profileLookupChipDelay)) },
+        onFailure: { [weak self] failure in
+            self?.showFailureNotice(.interactionFailure(title: failure.title) { [weak self] in
+                self?.presentAlert(title: failure.title, reason: failure.reason)
+            })
+        }
+    )
     /// 引用元の中の引用のように、IDしか分からない投稿のスレッドを開く操作の入口。後から選択したものだけを開く。
     /// 読むのが長引いたら「取得中」のチップを出す。
     private lazy var statusOpening: LatestLookup = {
@@ -676,7 +676,11 @@ final class SessionController {
         composer.onSwitchToHomeAccount = { [weak self] in self?.composer.model.switchAccount(to: nil) }
         composer.writingAccountChoices = { [weak self] in self?.writingAccountChoices() ?? [] }
         composer.hasOtherWritingAccounts = { [weak self] in self?.otherAccounts.hasOthers ?? false }
-        composer.onChooseWritingAccount = { [weak self] id in self?.chooseWritingAccount(id) }
+        composer.onChooseWritingAccount = { [weak self] id in
+            guard let self else { return }
+            writingAccountSwitcher.choose(id ?? self.credential.id)
+        }
+        writingAccountSwitcher.onSlowChange = { [weak self] _ in self?.showSlowFetchProgress() }
         session.onCredentialsInvalid = { [weak self] in self?.credentialsDidBecomeInvalid() }
         session.onCapabilitiesLoad = { [weak self] capabilities in
             if let style = capabilities.emojiReactions {
@@ -1645,7 +1649,7 @@ final class SessionController {
     /// プロフィールを探すのが長引いている間、「取得中」のチップと「操作の状況」の行を出す。
     /// 読むのを待つ操作のどれかが長引いている間、「取得中」を出す。
     private func showSlowFetchProgress() {
-        let isSlow = composeStarter.isSlow || statusOpening.isSlow || writingAccountLookup.isSlow || accountSwitchLookup.isSlow
+        let isSlow = composeStarter.isSlow || statusOpening.isSlow || writingAccountSwitcher.isSlow
         showSlowProgress(isSlow, in: .slowFetch, notice: .slowFetch, activityID: "slow.fetch")
     }
 
@@ -2384,67 +2388,6 @@ final class SessionController {
         }
     }
 
-    /// 「投稿するアカウント」で選んだアカウントに替える。決まりはdocs/compose.mdの「ほかのアカウントで書く」にある。
-    /// 今の公開範囲とローカル限定を替えた先で使えるかは、替えた先のサーバーの機能で決めるので、読み終えてから替える。使えなければ、公開範囲を未選択にして替える。読めなければ替えずに知らせる。
-    /// 読んでいる間は投稿させず、下書きを空にするか入れ替えるか、ほかの経路でアカウントを替えたら、替えない（`ComposeModel.pendingAccountSwitch`）。
-    /// 返信か引用を書いていれば、替えた先のサーバーで返信先か引用元をURIで探して付け直し、見つからなければ替えずに知らせる。
-    /// 読んでいる間や探している間にほかのアカウントを選び直したら、後から選んだものだけに替える。返信先や引用元を替えていたら、何もしない。
-    /// 引用元は、替えた先のアカウントで引用できなければ替えずに知らせる。フォロワーだけが引用できる投稿などで、替えた先では断られるため。
-    /// - Parameter id: 選んだアカウントの`Credential.id`。今のアカウントならnil。
-    private func chooseWritingAccount(_ id: String?) {
-        // 選んでいる間にログアウトしたアカウントには替えない。
-        guard let source = composeSource(for: id ?? credential.id) else { return }
-        let writing = id == nil ? nil : source.makeAccount()
-        let model = composer.model
-        let target = model.replyTo ?? model.quoteTarget
-        let isReply = model.replyTo != nil
-        let pending = composer.beginAccountSwitch()
-        accountSwitchLookup.start(.action) { () -> OtherAccount.Lookup? in
-            try await source.loadCapabilities()
-            guard let target else { return nil }
-            return await source.lookup(target)
-        } isStillWanted: { [weak self] in
-            self?.composer.model.pendingAccountSwitch == pending
-        } completion: { [weak self] result in
-            guard let self else { return }
-            // 待っている間に返信先や引用元を替えていたら、替えない。待つのはやめて、送れるようにする。
-            guard (composer.model.replyTo ?? composer.model.quoteTarget)?.displayed.uri == target?.displayed.uri else {
-                composer.cancelAccountSwitch(pending)
-                return
-            }
-            let username = source.credential.username
-            let reason: ErrorPresentation
-            switch result {
-            case .failure(let error):
-                // 使える公開範囲が分からないまま替えると、使えるものまで未選択にするので、読めなければ替えない。
-                reason = ErrorPresentation(error)
-            case .success(_) where id.map({ otherAccounts.account(id: $0) == nil }) == true:
-                // 探している間にログアウトしたアカウントには替えない。
-                composer.cancelAccountSwitch(pending)
-                return
-            case .success(nil):
-                composer.finishAccountSwitch(pending, to: writing)
-                return
-            case .success(.found(let found)):
-                // 引用に対応していないサーバーでも、引用できないものとして替えない。
-                if isReply || source.quoteRules().availability(of: found, myAccountID: source.credential.accountID)?.canQuote == true {
-                    composer.finishAccountSwitch(pending, to: writing, replyTo: isReply ? found : nil, quoteTarget: isReply ? nil : found)
-                    return
-                }
-                reason = ErrorPresentation(message: SessionTexts.cannotQuote(username: username), code: nil)
-            case .success(.notFound):
-                reason = ErrorPresentation(message: SessionTexts.cannotSee(username: username, isReply: isReply), code: nil)
-            case .success(.failed(let error)):
-                reason = ErrorPresentation(error)
-            }
-            composer.cancelAccountSwitch(pending)
-            let title = SessionTexts.Failure.switchWritingAccount
-            showFailureNotice(.interactionFailure(title: title) { [weak self] in
-                self?.presentAlert(title: title, reason: reason)
-            })
-        }
-    }
-
     /// 投稿欄で`id`のアカウントとして書くときの読み先。ログアウトしていればnil。
     private func composeSource(for id: Credential.ID) -> ComposeSource? {
         if id == credential.id { return homeComposeSource }
@@ -2455,17 +2398,12 @@ final class SessionController {
     private var homeComposeSource: ComposeSource {
         ComposeSource(
             credential: credential,
-            makeAccount: { [homeComposeAccount] in homeComposeAccount },
             makeCompletionSources: { [completionSources] in completionSources },
             displaySettings: settings,
             loadDisplayDomain: nil,
             defaults: { [session] in await session.composeDefaults() },
             avatarURL: cachedMyAccount?.avatarStatic,
-            loadAvatarURL: { [weak self] in try? await self?.myAccount(purpose: .display).avatarStatic },
-            loadCapabilities: { [session] in _ = try await session.loadedCapabilities() },
-            quoteRules: { [session] in session.capabilities.quotes },
-            lookup: { [weak self] status in await self?.lookUpOnHome(status) ?? .notFound },
-            loadStatus: { [client] id in try await client.status(id) }
+            loadAvatarURL: { [weak self] in try? await self?.myAccount(purpose: .display).avatarStatic }
         )
     }
 
@@ -2475,7 +2413,6 @@ final class SessionController {
         let displaySettings = otherAccounts.displaySettings(for: account)
         return ComposeSource(
             credential: account.credential,
-            makeAccount: { self.composeAccount(for: account) },
             makeCompletionSources: {
                 CompletionModel.Sources(client: client).remembering(customEmojisIn: AppDependencies.customEmojis.cache(for: account.credential.instance))
                     .readingPersonalEmojiSet(with: client) { try await account.loadedCapabilities() }
@@ -2493,24 +2430,8 @@ final class SessionController {
             },
             defaults: otherAccounts.composeDefaults(of: account),
             avatarURL: account.profile?.avatarStatic,
-            loadAvatarURL: { await account.loadedProfile()?.avatarStatic },
-            loadCapabilities: { _ = try await account.loadedCapabilities() },
-            quoteRules: { account.capabilities.quotes },
-            lookup: { status in await account.lookup(status) },
-            loadStatus: { id in try await client.status(id) }
+            loadAvatarURL: { await account.loadedProfile()?.avatarStatic }
         )
-    }
-
-    /// 今のアカウントのサーバーで、`status`（ブーストなら元の投稿）をURIで探す。ほかのアカウントのサーバーの投稿を、今のアカウントの投稿に引き直すのに使う。
-    /// URIが同じ投稿だけを使う。検索はURIに近いほかの投稿を返すことがあり、違う投稿に返信しないため。
-    private func lookUpOnHome(_ status: Status) async -> OtherAccount.Lookup {
-        guard let uri = status.displayed.uri else { return .notFound }
-        do {
-            let results = try await client.search(uri, category: .statuses, resolve: true, limit: 5).statuses
-            return results.map(\.displayed).first { $0.uri == uri }.map { .found($0) } ?? .notFound
-        } catch {
-            return .failed(error)
-        }
     }
 
     /// `account`として書くときの送り先。今のアカウントのタイムラインには入れず、送れたら、どのアカウントで送ったかを知らせる。
@@ -4219,111 +4140,18 @@ final class SessionController {
 
     // MARK: - 投稿
 
-    /// ウィンドウが持つ下書きを、この画面一式のアカウントに付け替える。決まりはdocs/compose.mdの「アカウントを変えるとき」にある。
-    /// 画面一式を作り直したときと、書いているほかのアカウントからログアウトしたときに呼ぶ。投稿欄は、開いていても閉じたカプセルで始める。
+    /// ウィンドウが持つ下書きを、この画面一式のアカウントに付け替える。前の画面一式を止めてから呼ぶ。投稿欄は、開いていても閉じたカプセルで始める。
     func rebindDraft() {
-        let model = composer.model
-        let writingID = model.writingAccountID
-        let writing = writingID == credential.id ? nil : composeSource(for: writingID)?.makeAccount()
-        switch model.rebind(home: homeComposeAccount, writing: writing) {
-        case .awaitingRetarget, .awaitingCapabilities:
-            // 「投稿するアカウント」で今のアカウントを選んだときと同じく、サーバーの機能を読み、返信先か引用元を探してから替え、見つからなければ替えずに知らせる。
-            chooseWritingAccount(nil)
-        case .returned(let dropped?, let isReply):
-            reattach(dropped, isReply: isReply)
-        case .returned(nil, _), .kept, .followed, .discarded:
-            break
-        }
-        // 前の画面一式で読み込み始めた、入れた下書きの返信先か引用元は、画面一式を閉じたときに止まっているので、再読み込みする。
-        if let target = model.pendingInsertedTarget {
-            loadInsertedTarget(target)
-        }
+        writingAccountSwitcher.rebind()
     }
 
-    /// 書いていたアカウントからログアウトして外した返信先か引用元を、このアカウントのサーバーで探して付け直す。見つからないか引用できなければ、外したことを知らせる。
-    /// 探し終えるまで投稿欄は投稿させない（`ComposeModel.pendingRetarget`）。探している間に返信先を付け直すか下書きを捨てていたら、何もしない。
-    private func reattach(_ target: Status, isReply: Bool) {
-        let source = homeComposeSource
-        writingAccountLookup.start(.action) { () -> OtherAccount.Lookup in
-            // 引用できるかは、このアカウントのサーバーの引用の決まりで決めるので、読み終えてから探す。
-            if !isReply { try? await source.loadCapabilities() }
-            return await source.lookup(target)
-        } isStillWanted: { [weak self] in
-            self?.composer.model.pendingRetarget?.status.displayed.uri == target.displayed.uri
-        } completion: { [weak self] result in
-            guard let self, case .success(let lookup) = result else { return }
-            let title = SessionTexts.Failure.droppedTarget(isReply: isReply)
-            let reason: ErrorPresentation
-            switch lookup {
-            case .found(let found):
-                if isReply || source.quoteRules().availability(of: found, myAccountID: source.credential.accountID)?.canQuote == true {
-                    composer.resolvePendingRetarget(found)
-                    return
-                }
-                reason = ErrorPresentation(message: SessionTexts.cannotQuote(username: credential.username), code: nil)
-            case .notFound:
-                reason = ErrorPresentation(message: SessionTexts.cannotSee(username: credential.username, isReply: isReply), code: nil)
-            case .failed(let error):
-                reason = ErrorPresentation(error)
-            }
-            composer.resolvePendingRetarget(nil)
-            showFailureNotice(.interactionFailure(title: title) { [weak self] in
-                self?.presentAlert(title: title, reason: reason)
-            })
-        }
-    }
-
-    /// 入れた下書きの返信先か引用元を、書いているアカウントのサーバーでIDから読み込んで付ける。読み込めないか引用できなければ、外したことを知らせる。
-    /// 読み込み終えるまで投稿欄は投稿させない（`ComposeModel.pendingInsertedTarget`）。読み込んでいる間に返信先を付け替えるか下書きを捨てていたら、何もしない。
-    private func loadInsertedTarget(_ target: ComposeModel<UIImage>.InsertedTarget) {
-        let isReply = target.isReply
-        guard let source = composeSource(for: composer.model.writingAccountID) else {
-            composer.resolveInsertedTarget(nil, for: target)
-            return
-        }
-        writingAccountLookup.start(.action) { () -> Status in
-            // 引用できるかは、このアカウントのサーバーの引用の決まりで決めるので、読み終えてから読み込む。
-            if !isReply { try? await source.loadCapabilities() }
-            return try await source.loadStatus(target.id)
-        } isStillWanted: { [weak self] in
-            self?.composer.model.pendingInsertedTarget == target
-        } completion: { [weak self] result in
-            guard let self else { return }
-            let reason: ErrorPresentation
-            switch result {
-            case .success(let found):
-                if isReply {
-                    composer.resolveInsertedTarget(found, for: target)
-                    return
-                }
-                if source.quoteRules().availability(of: found, myAccountID: source.credential.accountID)?.canQuote == true {
-                    composer.resolveInsertedTarget(found, for: target)
-                    return
-                }
-                reason = ErrorPresentation(message: SessionTexts.cannotQuote(username: source.credential.username), code: nil)
-            case .failure(let error):
-                reason = ErrorPresentation(error)
-            }
-            composer.resolveInsertedTarget(nil, for: target)
-            let title = SessionTexts.Failure.droppedTarget(isReply: isReply)
-            showFailureNotice(.interactionFailure(title: title) { [weak self] in
-                self?.presentAlert(title: title, reason: reason)
-            })
-        }
-    }
-
-    /// ログインしているアカウントが変わったら、ほかのアカウントの一覧を合わせ、書いているほかのアカウントからログアウトしていれば下書きをこのアカウントに戻す。
-    /// このアカウントからのログアウトは、ウィンドウが画面一式を作り直すので、ここでは扱わない。
+    /// ログインしているアカウントが変わったら、ほかのアカウントの一覧を合わせる。
     private func observeAccounts() {
         guard let registry = registry() else { return }
         tasks.run(.display) { [weak self] in
-            for await ids in Observations({ Set(registry.accounts.map(\.id)) }) {
+            for await _ in Observations({ Set(registry.accounts.map(\.id)) }) {
                 guard let self else { return }
                 _ = otherAccounts.list(loadsProfiles: false)
-                let writingID = composer.model.writingAccountID
-                if writingID != credential.id, !ids.contains(writingID) {
-                    rebindDraft()
-                }
             }
         }
     }
@@ -4512,9 +4340,6 @@ final class SessionController {
             guard composer.beginEditing(inserting: incoming, replacing: replacing) else {
                 presentRefusal(.insertingWhilePosting)
                 return
-            }
-            if let target = composer.model.pendingInsertedTarget {
-                loadInsertedTarget(target)
             }
             onInserted()
         }

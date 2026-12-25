@@ -54,6 +54,16 @@ public final class SignedInAccounts {
         signedIn(id) != nil
     }
 
+    /// `id`のアカウントのオブジェクト。ログアウトしていればnil。
+    func signedInAccount(_ id: Credential.ID) -> SignedInAccount? {
+        signedIn(id).map(account)
+    }
+
+    /// ログインしているアカウント。読めなければnil。
+    var signedInIDs: Set<Credential.ID>? {
+        registry().map { Set($0.accounts.map(\.id)) }
+    }
+
     private func signedIn(_ id: Credential.ID) -> Credential? {
         registry()?.accounts.first { $0.id == id }
     }

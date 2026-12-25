@@ -196,6 +196,7 @@ extension AccountSession {
     /// テストのセッション。設定の保存先を`TestScratch`で作るので、使うテストかスイートに`.scratch`を付ける。
     /// - Parameter http: APIの外の通信の口。省略すると、`transport`で送る。
     static func testing(
+        credential: Credential = TimelineModelFixtures.credential(),
         transport: any HTTPTransport,
         connector: any WebSocketConnector = StubWebSocketConnector(messages: []),
         http: HTTPClient? = nil,
@@ -207,7 +208,7 @@ extension AccountSession {
     ) -> AccountSession {
         let defaults = defaults ?? TestScratch.defaults("AccountSession.testing")
         return AccountSession(
-            credential: TimelineModelFixtures.credential(),
+            credential: credential,
             transport: transport,
             connector: connector,
             http: http ?? HTTPClient(transport: transport, retry: RetryPolicy(maxRetries: 0, initialDelay: .zero), clock: clock, now: now),

@@ -170,10 +170,7 @@ struct ComposeModelAccountTests {
         model.choose(.custom(.mutual))
 
         let mastodon = ComposeAccount<Never>(id: "mastodon", myAccountID: "50", media: .unavailable) { _ in }
-        guard case .awaitingCapabilities = model.rebind(home: mastodon, writing: home) else {
-            Issue.record("サーバーの機能を読むのを待たなかった")
-            return
-        }
+        #expect(model.rebind(home: mastodon, writing: home) == .awaitingSwitch)
         #expect(model.writingAccountID == "home")
         #expect(!model.draft.needsVisibilityChoice)
 
@@ -428,7 +425,7 @@ struct ComposeModelAccountTests {
 
         let rebinding = model.rebind(home: home("b", myAccountID: "2", uploads: uploads, posted: posted), writing: home("a", myAccountID: "1", uploads: uploads, posted: posted))
 
-        guard case .followed = rebinding else { Issue.record("\(rebinding)"); return }
+        #expect(rebinding == .followed)
         #expect(model.otherAccount == nil)
         #expect(model.myAccountID == "2")
         #expect(model.text == "書きかけ")
@@ -450,9 +447,7 @@ struct ComposeModelAccountTests {
 
         let rebinding = model.rebind(home: home("b", myAccountID: "2", uploads: uploads, posted: posted), writing: home("a", myAccountID: "1", uploads: uploads, posted: posted))
 
-        guard case .awaitingRetarget(let target, let isReply) = rebinding else { Issue.record("\(rebinding)"); return }
-        #expect(target.id == "10")
-        #expect(isReply)
+        #expect(rebinding == .awaitingSwitch)
         #expect(model.otherAccount?.id == "a")
         #expect(model.replyTo?.id == "10")
         #expect(changes == ["a"])
@@ -467,7 +462,7 @@ struct ComposeModelAccountTests {
 
         let rebinding = model.rebind(home: home("b", myAccountID: "2", uploads: uploads, posted: posted), writing: home("a", myAccountID: "1", uploads: uploads, posted: posted))
 
-        guard case .kept = rebinding else { Issue.record("\(rebinding)"); return }
+        #expect(rebinding == .kept)
         #expect(model.otherAccount?.id == "a")
         #expect(model.editedStatus?.id == "10")
     }
@@ -484,11 +479,11 @@ struct ComposeModelAccountTests {
         try await waitUntil { model.attachments.first?.serverID == "c.example-p.jpg" }
 
         let toB = model.rebind(home: home("b", myAccountID: "2", uploads: uploads, posted: posted), writing: home("c", myAccountID: "3", uploads: uploads, posted: posted))
-        guard case .kept = toB else { Issue.record("\(toB)"); return }
+        #expect(toB == .kept)
         #expect(model.otherAccount?.id == "c")
 
         let toC = model.rebind(home: home("c", myAccountID: "3", uploads: uploads, posted: posted), writing: nil)
-        guard case .kept = toC else { Issue.record("\(toC)"); return }
+        #expect(toC == .kept)
         #expect(model.otherAccount == nil)
         #expect(model.canPost)
         #expect(model.attachments.first?.serverID == "c.example-p.jpg")
@@ -509,13 +504,13 @@ struct ComposeModelAccountTests {
 
         let rebinding = model.rebind(home: renewed, writing: nil)
 
-        guard case .kept = rebinding else { Issue.record("\(rebinding)"); return }
+        #expect(rebinding == .kept)
         #expect(model.replyTo?.id == "10")
         await model.submit()
         #expect(posted.texts.withLock { $0 } == ["renewed:10"])
     }
 
-    /// 書いていたアカウントからログアウトしていたら、下書きを残してウィンドウのアカウントに戻す。返信先はそのサーバーでのIDなので外し、呼ぶ側が探し直せるよう返す。
+    /// 書いていたアカウントからログアウトしていたら、下書きを残してウィンドウのアカウントに戻す。返信先はそのサーバーでのIDなので外し、探し直せるよう残す。
     @Test func returnsToWindowAccountWhenWritingAccountIsLoggedOut() throws {
         let posted = Posted()
         let uploads = Uploads()
@@ -526,9 +521,9 @@ struct ComposeModelAccountTests {
 
         let rebinding = model.rebind(home: home("a", myAccountID: "1", uploads: uploads, posted: posted), writing: nil)
 
-        guard case .returned(let dropped, let isReply) = rebinding else { Issue.record("\(rebinding)"); return }
-        #expect(dropped?.id == "10")
-        #expect(isReply)
+        #expect(rebinding == .returned(lost: nil))
+        #expect(model.pendingRetarget?.status.id == "10")
+        #expect(model.pendingRetarget?.isReply == true)
         #expect(model.otherAccount == nil)
         #expect(model.replyTo == nil)
         #expect(model.text.hasSuffix("了解"))
@@ -545,7 +540,7 @@ struct ComposeModelAccountTests {
 
         let rebinding = model.rebind(home: home("a", myAccountID: "1", uploads: uploads, posted: posted), writing: nil)
 
-        guard case .discarded = rebinding else { Issue.record("\(rebinding)"); return }
+        #expect(rebinding == .discarded)
         #expect(model.editedStatus == nil)
         #expect(model.otherAccount == nil)
         #expect(!model.hasWrittenContent)

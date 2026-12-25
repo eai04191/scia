@@ -73,7 +73,9 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 ## 投稿
 
 - 投稿欄は`ComposeModel`。`AccountSession.applyComposeDefaults(to:)`が済むまで`canPost`はfalseのまま。値だけが要るときは`composeDefaults()`で読む。書き始めたときに待たせないよう、セッションを始めたら`preloadComposeDefaults()`で先に読んでおく
-- 下書き（`ComposeModel`）は、アカウントの画面一式ではなくウィンドウが持つ。アカウントを替えて画面一式を作り直したら、新しい画面一式の`ComposeAccount`を`rebind(home:writing:)`に渡し、返った`Rebinding`に従って返信先を探し直す。ログアウトで外した返信先は`pendingRetarget`に残り、探し終えたら`resolvePendingRetarget(_:)`を呼ぶまで投稿させない。送った結果は送り始めたときの`ComposeAccount`の`onSubmitted`、`onScheduleRewritten`、`onRedraftDeleted`に渡る（[compose.md](compose.md)の「アカウントを変えるとき」）。書いているアカウント（`writingAccountID`）からログアウトしたときも同じ`rebind`を呼ぶ
+- 下書き（`ComposeModel`）は、アカウントの画面一式ではなくウィンドウが持つ。送った結果は送り始めたときの`ComposeAccount`の`onSubmitted`、`onScheduleRewritten`、`onRedraftDeleted`に渡る（[compose.md](compose.md)の「アカウントを変えるとき」）
+- 書いているアカウントを替えるのは`WritingAccountSwitcher`。画面一式ごとに1つ作り、アカウントを替えて画面一式を作り直したら、前の画面一式を止めてから`rebind()`、「投稿するアカウント」で選択したら`choose(_:)`を呼ぶ。返信先と引用元を新しいサーバーで探すのも、入れた下書きの返信先と引用元を読み込むのも、書いているほかのアカウントからログアウトしたときに戻すのも、ここで行う。作らないと、返信先や引用元の付いた下書きを入れたあと、投稿できないままになる
+  - 探している間は投稿させない。替えられなかったことと、返信先か引用元を外したことは`onFailure`で届くので、必ず知らせる
 - 送れた結果（`onSubmitted`）は`session.statuses.reflect(_:usingTagsIn:)`に渡す。どの一覧へ配るかはそこで決まる
 - 返信、引用、編集、再投稿、予約の再投稿、ほかのアカウントでのメンションを始めるときと、共有されたものやクラッシュの報告など、渡された下書きを入れるときは、どれも`ComposeStarter`を通す。書きかけの投稿欄で、進むか、確かめるか、断るかを決め、引用できるか分からない投稿と、編集や再投稿の元の本文を、始める前に読む。選択したアカウントからログアウトしていれば始めない。UIが書くのは、確認や断りの出し方（`ComposeStarter.Screen`）と、始めるときに`ComposeModel`を呼んで投稿欄を開くところだけ
   - 応答を待つ間に別のものを始めたら、前に選択したものは始めず、断りも失敗も伝えない。待たずに始める返信なども通さないと、書いている返信が、あとから届いた応答で引用に替わる
