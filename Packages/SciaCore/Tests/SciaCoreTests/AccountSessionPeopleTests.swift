@@ -1,0 +1,151 @@
+import Foundation
+import SciaTesting
+import Synchronization
+import Testing
+@testable import SciaCore
+
+/// ハンドルやリンクから人を探すことと、ユーザーのメニューの相手を決めること。決まりはdocs/profile.mdとdocs/menus.mdにある。
+@MainActor
+@Suite(.scratch)
+struct AccountSessionPeopleTests {
+    /// 検索が決まった順に人を返し、サーバーのドメインを答えるサーバー。
+    private struct Server {
+        /// 検索の応答。1つずつ返し、最後のものは続けて返す。
+        var found: [Account?]
+        /// nilなら読めない。
+        var domain: String? = "example.com"
+
+        func transport() throws -> RoutedTransport {
+            let bodies = try found.map { account in
+                let account = try account.map { String(decoding: try AccountSessionPeopleTests.body($0), as: UTF8.self) } ?? ""
+                return Data(#"{"accounts":[\#(account)],"statuses":[],"hashtags":[]}"#.utf8)
+            }
+            let searches = Mutex(0)
+            return RoutedTransport { [domain] request in
+                switch request.url?.path() {
+                case "/api/v2/search":
+                    let index = searches.withLock { count in
+                        defer { count += 1 }
+                        return min(count, bodies.count - 1)
+                    }
+                    return (200, bodies[index])
+                case "/api/v2/instance":
+                    guard let domain else { return (500, Data()) }
+                    return (200, Data(#"{"domain":"\#(domain)"}"#.utf8))
+                default:
+                    return (200, Data("[]".utf8))
+                }
+            }
+        }
+    }
+
+    private nonisolated static func person(_ id: String, _ acct: String, displayName: String = "") -> Account {
+        Account(id: id, username: String(acct.prefix { $0 != "@" }), acct: acct, displayName: displayName, avatar: nil)
+    }
+
+    private nonisolated static func body(_ account: Account) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        return try encoder.encode(account)
+    }
+
+    private func open(_ transport: RoutedTransport, host: String = "example.com") throws -> AccountSession {
+        let credential = Credential(instance: try #require(URL(string: "https://\(host)")), accessToken: "token", clientID: "id", clientSecret: "secret", accountID: "50", username: "me")
+        let settings = AppSettings(defaults: TestScratch.defaults("people")).forAccount(credential.handle)
+        return .testing(credential: credential, transport: transport, settings: settings)
+    }
+
+    // MARK: - ハンドルから探す
+
+    /// 似た名前の人が返ったら、見つからなかったものとし、次に求められたらもう一度探す。頼んだ人が見つかったら、次は探さない。
+    @Test(.requestPurpose(.action)) func handleFindsOnlyWrittenPerson() async throws {
+        let transport = try Server(found: [Self.person("66", "alice_2@example.org"), nil, Self.person("10", "Alice@example.net")]).transport()
+        let session = try open(transport)
+        defer { session.close() }
+
+        await #expect(throws: ProfileNotFound.self) { try await session.account(handle: "alice@example.net") }
+        await #expect(throws: ProfileNotFound.self) { try await session.account(handle: "alice@example.net") }
+        #expect(try await session.account(handle: "@alice@example.net").id == "10")
+        #expect(try await session.account(handle: "alice@example.net").id == "10")
+        #expect(transport.requests(to: "/api/v2/search").count == 3)
+        #expect(transport.requests(to: "/api/v2/instance").isEmpty, "ほかのサーバーの人では、サーバーのドメインを読まなくてよい")
+    }
+
+    /// ハンドルのサーバー名（example.com）と、つなぐ先のサーバーの名前（social.example.com）が違うサーバーでは、どちらで書いてあっても、同じサーバーの人が見つかる。
+    @Test(.requestPurpose(.action), arguments: ["alice@example.com", "alice@social.example.com"])
+    func handleFindsLocalPersonByEitherServerName(handle: String) async throws {
+        let transport = try Server(found: [Self.person("7", "alice")]).transport()
+        let session = try open(transport, host: "social.example.com")
+        defer { session.close() }
+
+        #expect(try await session.account(handle: handle).id == "7")
+        #expect(transport.requests(to: "/api/v2/instance").count == (handle == "alice@example.com" ? 1 : 0), "ログインに使った名前で分かるときは、ドメインを読まない")
+    }
+
+    /// サーバーのドメインを読めなければ、ログインに使った名前だけで比べる。
+    @Test(.requestPurpose(.action)) func handleIsComparedByLoginNameWhenDomainIsUnavailable() async throws {
+        let session = try open(try Server(found: [Self.person("7", "alice")], domain: nil).transport(), host: "social.example.com")
+        defer { session.close() }
+
+        #expect(try await session.account(handle: "alice@social.example.com").id == "7")
+        await #expect(throws: ProfileNotFound.self) { try await session.account(handle: "alice@example.com") }
+    }
+
+    /// つなぐ先のサーバーの名前で見つけた人をキャッシュしていても、表示のカスタマイズでは、ハンドルのサーバー名で書いたときだけ開く。
+    @Test(.requestPurpose(.action)) func userDisplayKeepsItsOwnRule() async throws {
+        let session = try open(try Server(found: [Self.person("7", "alice")]).transport(), host: "social.example.com")
+        defer { session.close() }
+
+        #expect(try await session.account(handle: "alice@social.example.com").id == "7")
+        await #expect(throws: ProfileNotFound.self) { try await session.resolveUserDisplayAccount(acct: "alice@social.example.com") }
+        #expect(try await session.resolveUserDisplayAccount(acct: "alice@example.com").id == "7")
+    }
+
+    // MARK: - ユーザーのメニューの相手
+
+    /// IDが分かっている相手は探さない。リンクの相手はプロフィールのURLかハンドルで探し、見つからなければ、書かれたハンドルを添えて失敗にする。
+    @Test(.requestPurpose(.action)) func identityIsFoundOnlyWhenNeeded() async throws {
+        let transport = try Server(found: [Self.person("7", "alice@example.net"), nil]).transport()
+        let session = try open(transport)
+        defer { session.close() }
+        let url = try #require(URL(string: "https://example.net/@alice"))
+
+        #expect(try await session.identity(of: .account(id: "3", acct: "bob")).id == "3")
+        #expect(transport.requests(to: "/api/v2/search").isEmpty)
+        #expect(try await session.identity(of: .profileURL(url, shownAcct: "alice")).acct == "alice@example.net")
+        let missing = try await #require(throws: ProfileNotFound.self) { try await session.identity(of: .handle("carol@example.net")) }
+        #expect(missing.acct == "carol@example.net")
+    }
+
+    private func identify(_ lookup: LatestLookup, _ target: UserMenuTarget, after gate: Gate? = nil, into chosen: Chosen) {
+        lookup.identify(target, finding: {
+            try await gate?.wait()
+            return UserIdentity(id: "found", acct: "found@example.net")
+        }, completion: { result in
+            if case .success(let identity) = result { chosen.ids.append(identity.id) }
+        })
+    }
+
+    @MainActor
+    private final class Chosen {
+        var ids: [String] = []
+    }
+
+    /// 探している途中に選び直したら、後から選んだものだけを使う。IDが分かっている相手を選んだときは、その場で使い、前の待ちも止める。
+    @Test func laterChoiceReplacesWaitingOne() async throws {
+        let lookup = LatestLookup(clock: TestClock(), slowAfter: { nil })
+        let chosen = Chosen()
+        let gate = Gate()
+        identify(lookup, .handle("alice@example.net"), after: gate, into: chosen)
+        try await waitUntil { gate.waiterCount >= 1 }
+
+        identify(lookup, .account(id: "3", acct: "bob"), into: chosen)
+        #expect(chosen.ids == ["3"])
+        #expect(!lookup.isWaiting)
+
+        identify(lookup, .handle("carol@example.net"), into: chosen)
+        gate.open()
+        try await waitUntil { !lookup.isWaiting }
+        #expect(chosen.ids == ["3", "found"])
+    }
+}

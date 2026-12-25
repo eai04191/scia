@@ -2,20 +2,22 @@ extension AccountSession {
     public func resolveUserDisplayAccount(acct: String, sharesRequests: Bool = true) async throws -> Account {
         let requested = acct.hasPrefix("@") ? String(acct.dropFirst()) : acct
         let client = client
-        let resolved: Account?
+        // 保存するときのキーで比べる。同じサーバーの人は、ハンドルのサーバー名で書かれているときだけ受け取る。
+        let isRequested: @MainActor (Account) async throws -> Bool = { [self] found in
+            let prepared = try await prepareUserDisplay(found, sharesRequests: sharesRequests)
+            guard let key = settings.userDisplayKey(acct: requested) else { return false }
+            return settings.userDisplayKey(acct: prepared.acct) == key
+        }
+        let found: Account?
         if sharesRequests {
-            resolved = try await accounts.resolve(.acct(requested), search: { try await client.resolveAccount(requested) })
+            found = try await accounts.resolve(handle: requested, isRequested: isRequested) { try await client.resolveAccount(requested) }
+        } else if let searched = try await client.resolveAccount(requested), try await isRequested(searched) {
+            found = accounts.latest(of: searched)
         } else {
-            resolved = try await client.resolveAccount(requested)
+            found = nil
         }
-        guard let account = resolved else {
-            throw ProfileNotFound(acct: acct)
-        }
-        let prepared = try await prepareUserDisplay(account, sharesRequests: sharesRequests)
-        guard let key = settings.userDisplayKey(acct: requested), settings.userDisplayKey(acct: prepared.acct) == key else {
-            throw ProfileNotFound(acct: acct)
-        }
-        return accounts.latest(of: prepared)
+        guard let found else { throw ProfileNotFound(acct: acct) }
+        return found
     }
 
     public func prepareUserDisplay(_ account: Account, sharesRequests: Bool = true) async throws -> Account {

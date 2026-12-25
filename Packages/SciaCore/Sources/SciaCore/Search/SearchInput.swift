@@ -58,10 +58,4 @@ public enum SearchInput: Equatable, Sendable {
               !domain.contains(where: { $0.isWhitespace || "/@:?#".contains($0) }) else { return nil }
         return String(body)
     }
-
-    /// ハンドルの形の語が、`account`を指しているか。同じサーバーのユーザーの`acct`はサーバー名を含まないため、`credential`のサーバー名を付けて比べる。
-    public func names(_ account: Account, on credential: Credential) -> Bool {
-        guard case .handle(let acct) = self else { return false }
-        return credential.handle(ofAcct: account.acct).lowercased() == credential.handle(ofAcct: acct).lowercased()
-    }
 }

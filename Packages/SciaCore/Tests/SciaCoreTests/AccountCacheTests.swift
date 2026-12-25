@@ -142,8 +142,8 @@ struct AccountCacheTests {
             return found
         }
 
-        #expect(try await cache.resolve(.acct("Alice@Remote.example"), search: search)?.id == "7")
-        #expect(try await cache.resolve(.acct("alice@remote.example"), search: search)?.id == "7")
+        #expect(try await cache.resolve(handle: "Alice@Remote.example", isRequested: { _ in true }, search: search)?.id == "7")
+        #expect(try await cache.resolve(handle: "alice@remote.example", isRequested: { _ in true }, search: search)?.id == "7")
         #expect(searches.withLock { $0 } == 1)
         #expect(cache.account("7")?.acct == "alice@remote.example")
     }
@@ -160,9 +160,9 @@ struct AccountCacheTests {
             return Account(id: "7", username: "alice", acct: "alice@remote.example", displayName: "", avatar: nil)
         }
 
-        let first = Task { try await cache.resolve(.profileURL(url), search: search) }
+        let first = Task { try await cache.resolve(profileURL: url, search: search) }
         try await waitUntil { gate.waiterCount == 1 }
-        let second = Task { try await cache.resolve(.profileURL(url), search: search) }
+        let second = Task { try await cache.resolve(profileURL: url, search: search) }
         gate.open()
 
         #expect(try await first.value?.id == "7")
@@ -183,9 +183,9 @@ struct AccountCacheTests {
             return nil
         }
 
-        await #expect(throws: URLError.self) { try await cache.resolve(.acct("nobody"), search: search) }
-        #expect(try await cache.resolve(.acct("nobody"), search: search) == nil)
-        #expect(try await cache.resolve(.acct("nobody"), search: search) == nil)
+        await #expect(throws: URLError.self) { try await cache.resolve(handle: "nobody", isRequested: { _ in true }, search: search) }
+        #expect(try await cache.resolve(handle: "nobody", isRequested: { _ in true }, search: search) == nil)
+        #expect(try await cache.resolve(handle: "nobody", isRequested: { _ in true }, search: search) == nil)
         #expect(searches.withLock { $0 } == 3)
     }
 
@@ -195,7 +195,7 @@ struct AccountCacheTests {
         let gate = Gate()
         let url = try #require(URL(string: "https://remote.example/@alice"))
         let first = Task {
-            try await cache.resolve(.profileURL(url)) {
+            try await cache.resolve(profileURL: url) {
                 try await gate.wait()
                 return Account(id: "7", username: "alice", acct: "alice@remote.example", displayName: "", avatar: nil)
             }
@@ -205,29 +205,49 @@ struct AccountCacheTests {
         cache.close()
         await #expect(throws: CancellationError.self) { try await first.value }
         await #expect(throws: CancellationError.self) {
-            try await cache.resolve(.acct("alice@remote.example")) {
+            try await cache.resolve(handle: "alice@remote.example", isRequested: { _ in true }) {
                 Issue.record("止めたあとに探した")
                 return nil
             }
         }
     }
 
-    /// ほかの経路が同じハンドルでキャッシュした似た名前の人は、文字のままのハンドルからは受け取らない。
-    @Test func handleLookupRejectsRememberedDifferentPerson() async throws {
-        let cache = AccountCache { _ in [] }
-        let other = Account(id: "9", username: "alice_backup", acct: "alice_backup@example.social", displayName: "", avatar: nil)
-        _ = try await cache.resolve(.acct("alice@example.social")) { other }
+    /// 頼んだ人と違う人が見つかったら、見つからなかったものとしてキャッシュせず、次に探し直す。
+    @Test func differentPersonIsSearchedAgain() async throws {
+        let cache = makeCache(Server())
+        let other = Account(id: "9", username: "alice_2", acct: "alice_2@example.social", displayName: "", avatar: nil)
+        let alice = Account(id: "1", username: "alice", acct: "alice@example.social", displayName: "", avatar: nil)
+        func resolve(_ search: @escaping @Sendable () async throws -> Account?) async throws -> Account? {
+            try await cache.resolve(handle: "alice@example.social", isRequested: { $0.id == "1" }, search: search)
+        }
 
-        let found = try await cache.resolve(handle: "alice@example.social", localServer: "local.example") { other }
-
-        #expect(found == nil)
+        #expect(try await resolve { other } == nil)
+        #expect(try await resolve { alice }?.id == "1")
+        let remembered = try await resolve {
+            Issue.record("見つけた人を、もう一度探しました")
+            return nil
+        }
+        #expect(remembered?.id == "1")
     }
 
-    @Test func handleLookupReturnsWrittenPerson() async throws {
-        let cache = AccountCache { _ in [] }
-        let alice = Account(id: "1", username: "alice", acct: "Alice@Example.social", displayName: "", avatar: nil)
+    /// 同じハンドルを違う決まりで比べる経路があるので、キャッシュした人も、ほかの経路の検索で見つかった人も、それぞれの決まりで比べる。
+    @Test func eachCallerComparesFoundPerson() async throws {
+        let cache = makeCache(Server())
+        let alice = Account(id: "1", username: "alice", acct: "alice", displayName: "", avatar: nil)
+        let gate = Gate()
+        let first = Task {
+            try await cache.resolve(handle: "alice@example.social", isRequested: { _ in true }) {
+                try await gate.wait()
+                return alice
+            }
+        }
+        try await waitUntil { gate.waiterCount == 1 }
+        let second = Task { try await cache.resolve(handle: "alice@example.social", isRequested: { _ in false }) { alice } }
+        gate.open()
 
-        #expect(try await cache.resolve(handle: "alice@example.social", localServer: "local.example") { alice }?.id == "1")
+        #expect(try await first.value?.id == "1")
+        #expect(try await second.value == nil)
+        #expect(try await cache.resolve(handle: "alice@example.social", isRequested: { _ in false }) { alice } == nil)
     }
 
     private func account(_ id: String, _ displayName: String) -> Account {
@@ -311,7 +331,7 @@ struct AccountCacheTests {
         let fresh = Account(id: "7", username: "alice", acct: "alice@remote.example", displayName: "Fresh", avatar: nil)
 
         let search = Task {
-            try await cache.resolve(.profileURL(url)) {
+            try await cache.resolve(profileURL: url) {
                 try await gate.wait()
                 return old
             }
@@ -322,6 +342,6 @@ struct AccountCacheTests {
 
         #expect(try await search.value == fresh)
         #expect(cache.account("7") == fresh)
-        #expect(try await cache.resolve(.profileURL(url)) { old } == fresh)
+        #expect(try await cache.resolve(profileURL: url) { old } == fresh)
     }
 }

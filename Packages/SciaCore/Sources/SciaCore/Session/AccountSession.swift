@@ -85,7 +85,7 @@ public final class AccountSession {
     let tuning: TuningStore
     let clock: any Clock<Duration>
     private let translationSetup: StatusTranslationSetup?
-    private let logger = SciaLog.logger(category: "session")
+    let logger = SciaLog.logger(category: "session")
 
     /// - Parameters:
     ///   - http: API以外の通信クライアント。アプリで1つ作ったものを渡す。Xの投稿を読むのに使う。

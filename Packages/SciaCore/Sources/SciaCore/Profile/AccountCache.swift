@@ -42,6 +42,9 @@ public final class AccountCache {
         received.account(id)
     }
 
+    /// キャッシュしたアカウントのうち、ハンドルが`acct`の人。
+    /// - Parameter localDomain: ログインしているサーバーの、ハンドルのサーバー名（`MastodonClient.accountDomain()`）。同じサーバーの人の`acct`にはサーバー名が付かないので補う。
+    ///   まだ読めていなければnilを渡す。同じサーバーの人は見つからず、ほかのサーバーの人だけが見つかる。
     public func account(acct: String, localDomain: String?) -> Account? {
         received.account(acct: acct, localDomain: localDomain)
     }
@@ -102,21 +105,41 @@ public final class AccountCache {
         }
     }
 
-    /// 文字のままのハンドル`handle`（`user@domain`）の人を探す。キャッシュした人も含め、書かれたハンドルと同じ人だけを返す。ほかの経路が同じハンドルでキャッシュした、似た名前の人を受け取らないため。
-    public func resolve(handle: String, localServer: String, search: @escaping @Sendable () async throws -> Account?) async throws -> Account? {
-        guard let account = try await resolve(.acct(handle), search: search), account.hasHandle(handle, localServer: localServer) else { return nil }
-        return account
+    /// ハンドル`handle`（`user@domain`）の人を探す。前に見つけていればそれを返し、探している途中ならその検索を待ち、どちらでもなければ`search`で探す。
+    /// 見つからなかったとき、検索が失敗したとき、見つかった人が頼んだ人でなかったときはキャッシュせず、次に求められたときに探し直す。
+    /// - Parameter isRequested: 見つかった人が、頼んだ人か。サーバーの検索は、完全に一致する人がいないと似た名前の人を返すことがあるので、必ず比べる（`HandleMatcher`）。キャッシュした人と、ほかの経路の検索で見つかった人も比べる。
+    func resolve(
+        handle: String,
+        isRequested: @MainActor (Account) async throws -> Bool,
+        search: @escaping @Sendable () async throws -> Account?
+    ) async throws -> Account? {
+        try await resolve(.acct(handle), isRequested: isRequested, search: search)
     }
 
-    /// `lookup`で探したアカウント。前に見つけていればそれを返し、探している途中ならその検索を待ち、どちらでもなければ`search`で探す。
-    /// 見つからなかったときと、検索が失敗したときはキャッシュせず、次に求められたときに探し直す。
-    public func resolve(_ lookup: AccountLookup, search: @escaping @Sendable () async throws -> Account?) async throws -> Account? {
+    /// プロフィールのページのURLの人を探す。`resolve(handle:isRequested:search:)`と同じく、見つけた人だけをキャッシュする。サーバーはURLのページの人だけを返すので、見つかった人は比べない。
+    func resolve(profileURL url: URL, search: @escaping @Sendable () async throws -> Account?) async throws -> Account? {
+        try await resolve(.profileURL(url), isRequested: { _ in true }, search: search)
+    }
+
+    private func resolve(
+        _ lookup: AccountLookup,
+        isRequested: @MainActor (Account) async throws -> Bool,
+        search: @escaping @Sendable () async throws -> Account?
+    ) async throws -> Account? {
         let lookup = lookup.normalized
+        guard let found = try await find(lookup, search: search), try await isRequested(found) else { return nil }
+        resolvedIDs[lookup] = found.id
+        // 探している間に、もっと新しいものを受け取っていれば、そちらを返す。
+        return latest(of: found)
+    }
+
+    /// 前に見つけたか、いま探して見つかった人。頼んだ人かは、まだ比べていない。
+    private func find(_ lookup: AccountLookup, search: @escaping @Sendable () async throws -> Account?) async throws -> Account? {
         if let id = resolvedIDs[lookup], let account = received.account(id) {
             return account
         }
         if let task = resolving[lookup] {
-            return try await task.value.map(latest(of:))
+            return try await task.value
         }
         guard !isClosed else { throw CancellationError() }
         let order = received.nextOrder()
@@ -125,9 +148,7 @@ public final class AccountCache {
         defer { resolving[lookup] = nil }
         guard let account = try await task.value else { return nil }
         received.remember([account], order: order)
-        resolvedIDs[lookup] = account.id
-        // 探している間に、もっと新しいものを受け取っていれば、そちらを返す。
-        return latest(of: account)
+        return account
     }
 }
 

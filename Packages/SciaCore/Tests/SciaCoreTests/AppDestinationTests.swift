@@ -342,14 +342,37 @@ struct AppDestinationTests {
         #expect(!AppDestination.compose(.tools).showsTab)
     }
 
-    @Test func matchesUserTabsLikeTheLayout() throws {
-        let credential = Credential(instance: try #require(URL(string: "https://example.social")), accessToken: "", clientID: "", clientSecret: "", accountID: "1", username: "me")
-        #expect(AppDestination.UserTab.profile(acct: "bob@example.social").matches(.profile(accountID: "2", acct: "bob"), credential: credential))
-        #expect(AppDestination.UserTab.profile(acct: "@Bob").matches(.profile(accountID: "2", acct: "bob"), credential: credential))
-        #expect(!AppDestination.UserTab.profile(acct: "bob@other.example").matches(.profile(accountID: "2", acct: "bob"), credential: credential))
-        #expect(AppDestination.UserTab.hashtag(name: "ＳＣＩＡ").matches(.hashtag(name: "scia"), credential: credential))
-        #expect(AppDestination.UserTab.accountHashtag(acct: "bob@example.social", name: "Café").matches(.accountHashtag(accountID: "2", acct: "bob", name: "cafe"), credential: credential))
-        #expect(AppDestination.UserTab.list(id: "3").matches(.list(id: "3", title: "a"), credential: credential))
-        #expect(!AppDestination.UserTab.list(id: "3").matches(.hashtag(name: "3"), credential: credential))
+    @MainActor
+    @Test func matchesUserTabsLikeTheLayout() {
+        let handles = HandleMatcher(server: "example.social", knownDomain: { "example.social" }, loadDomain: { nil })
+        #expect(AppDestination.UserTab.profile(acct: "bob@example.social").matches(.profile(accountID: "2", acct: "bob"), handles: handles))
+        #expect(AppDestination.UserTab.profile(acct: "@Bob").matches(.profile(accountID: "2", acct: "bob"), handles: handles))
+        #expect(!AppDestination.UserTab.profile(acct: "bob@other.example").matches(.profile(accountID: "2", acct: "bob"), handles: handles))
+        #expect(AppDestination.UserTab.hashtag(name: "ＳＣＩＡ").matches(.hashtag(name: "scia"), handles: handles))
+        #expect(AppDestination.UserTab.accountHashtag(acct: "bob@example.social", name: "Café").matches(.accountHashtag(accountID: "2", acct: "bob", name: "cafe"), handles: handles))
+        #expect(AppDestination.UserTab.list(id: "3").matches(.list(id: "3", title: "a"), handles: handles))
+        #expect(!AppDestination.UserTab.list(id: "3").matches(.hashtag(name: "3"), handles: handles))
     }
+
+    /// ハンドルのサーバー名が、つなぐ先のサーバーの名前と違うサーバーでは、ドメインを読めてから、並びのタブと同じ人だと分かる。
+    /// ドメインを待つのは、読めば決まりが変わるときだけにする。
+    @MainActor
+    @Test func matchesLocalPersonOnceDomainIsKnown() {
+        let unknown = HandleMatcher(server: "social.example.com", knownDomain: { nil }, loadDomain: { nil })
+        let known = HandleMatcher(server: "social.example.com", knownDomain: { "example.com" }, loadDomain: { nil })
+        let item = TabItem.profile(accountID: "2", acct: "bob")
+        let tab = AppDestination.UserTab.profile(acct: "bob@example.com")
+        #expect(!tab.matches(item, handles: unknown))
+        #expect(tab.needsDomain(toMatch: item, handles: unknown))
+        #expect(tab.matches(item, handles: known))
+        #expect(!tab.needsDomain(toMatch: item, handles: known))
+
+        #expect(AppDestination.UserTab.profile(acct: "bob@social.example.com").matches(item, handles: unknown))
+        #expect(!AppDestination.UserTab.profile(acct: "carol@example.com").needsDomain(toMatch: item, handles: unknown))
+        #expect(!AppDestination.UserTab.hashtag(name: "scia").needsDomain(toMatch: item, handles: unknown))
+        let hashtagItem = TabItem.accountHashtag(accountID: "2", acct: "bob", name: "scia")
+        #expect(AppDestination.UserTab.accountHashtag(acct: "bob@example.com", name: "scia").needsDomain(toMatch: hashtagItem, handles: unknown))
+        #expect(!AppDestination.UserTab.accountHashtag(acct: "bob@example.com", name: "cat").needsDomain(toMatch: hashtagItem, handles: unknown))
+    }
+
 }

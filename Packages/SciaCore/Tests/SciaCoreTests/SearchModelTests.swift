@@ -32,7 +32,8 @@ struct SearchModelTests {
         }
     }
 
-    nonisolated private static func body(accounts: [Int] = [], statuses: [Int] = [], hashtags: [String] = []) throws -> Data {
+    /// - Parameter acct: ユーザーの`acct`。既定では、番号ごとに違うほかのサーバーの人にする。
+    nonisolated private static func body(accounts: [Int] = [], acct: String? = nil, statuses: [Int] = [], hashtags: [String] = []) throws -> Data {
         let statusesJSON = String(decoding: try TimelineModelFixtures.body(statuses), as: UTF8.self)
         let url = try #require(Bundle.module.url(forResource: "account", withExtension: "json", subdirectory: "Fixtures"))
         let template = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
@@ -40,16 +41,16 @@ struct SearchModelTests {
             var account = template
             account["id"] = "a\(number)"
             account["username"] = "user\(number)"
-            account["acct"] = "user\(number)@remote.example"
+            account["acct"] = acct ?? "user\(number)@remote.example"
             return String(decoding: try JSONSerialization.data(withJSONObject: account), as: UTF8.self)
         }
         let hashtagsJSON = hashtags.map { #"{"name":"\#($0)","url":"https://example.social/tags/x","history":[]}"# }
         return Data(#"{"accounts":[\#(accountsJSON.joined(separator: ","))],"statuses":\#(statusesJSON),"hashtags":[\#(hashtagsJSON.joined(separator: ","))]}"#.utf8)
     }
 
-    private func makeModel(_ text: String, scope: SearchModel.Scope = .all, carriedAccounts: [Account] = [], carriedHashtags: [Hashtag] = [], transport: RoutedTransport) throws -> (SearchModel, RecordingTimelineDisplay) {
+    private func makeModel(_ text: String, scope: SearchModel.Scope = .all, carriedAccounts: [Account] = [], carriedHashtags: [Hashtag] = [], handles: HandleMatcher? = nil, transport: RoutedTransport) throws -> (SearchModel, RecordingTimelineDisplay) {
         let input = try #require(SearchInput(text))
-        let model = SearchModel(input: input, scope: scope, carriedAccounts: carriedAccounts, carriedHashtags: carriedHashtags, client: MastodonClient(credential: TimelineModelFixtures.credential(), transport: transport), tasks: TaskScope())
+        let model = SearchModel(input: input, scope: scope, carriedAccounts: carriedAccounts, carriedHashtags: carriedHashtags, handles: handles ?? TimelineModelFixtures.handles(), client: MastodonClient(credential: TimelineModelFixtures.credential(), transport: transport), tasks: TaskScope())
         let display = RecordingTimelineDisplay()
         model.display = display
         return (model, display)
@@ -210,6 +211,47 @@ struct SearchModelTests {
         model.start()
         try await waitUntil { model.runningTaskCount == 0 }
         #expect(found == ["a1"])
+    }
+
+    /// ハンドルのサーバー名が、つなぐ先のサーバーの名前と違っていても、同じサーバーの人なら渡す。ドメインを読めなければ、別の人かもしれないので渡さない。
+    @Test(arguments: ["example.com", nil])
+    func handleReportsLocalAccountByServerDomain(domain: String?) async throws {
+        let transport = Self.transport { query in
+            query.type == "accounts" ? try Self.body(accounts: [1], acct: "user1") : try Self.body()
+        }
+        let (model, _) = try makeModel("@user1@example.com", handles: TimelineModelFixtures.handles(domain: domain), transport: transport)
+        defer { model.stop() }
+        var found: [String] = []
+        model.onFound = { if case .account(let account) = $0 { found.append(account.id) } }
+
+        model.start()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(found == (domain == nil ? [] : ["a1"]))
+    }
+
+    /// サーバーのドメインを読む間に探すのを止めたら、同じサーバーの人だと分かっても渡さない。
+    @Test func localAccountFoundAfterStopIsNotReported() async throws {
+        let transport = Self.transport { query in
+            query.type == "accounts" ? try Self.body(accounts: [1], acct: "user1") : try Self.body()
+        }
+        let gate = Gate()
+        let compared = Mutex(false)
+        let handles = HandleMatcher(server: TimelineModelFixtures.credential().server, knownDomain: { nil }, loadDomain: {
+            // 止めたことで待ちが取り消されても、ドメインは分かったことにする。
+            try? await gate.wait()
+            compared.withLock { $0 = true }
+            return "example.com"
+        })
+        let (model, _) = try makeModel("@user1@example.com", handles: handles, transport: transport)
+        var found: [String] = []
+        model.onFound = { if case .account(let account) = $0 { found.append(account.id) } }
+
+        model.start()
+        try await waitUntil { gate.waiterCount >= 1 }
+        model.stop()
+        gate.open()
+        try await waitUntil { compared.withLock { $0 } && model.runningTaskCount == 0 }
+        #expect(found.isEmpty)
     }
 
     /// 「すべて見る」の画面は、見出しを付けずにその種類だけを並べ、続きを読む。

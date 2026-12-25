@@ -68,7 +68,7 @@ struct OtherAccountMenuTests {
             unpin: { _ in throw Failure() },
             addEmojiReaction: { id, emoji, _ in try await addEmojiReaction(id, emoji) },
             removeEmojiReaction: { _, _, _ in throw Failure() }
-        ), profile: profile, relationships: relationships, changeRelation: changeRelation, resolveAccount: resolveAccount, deleteStatus: deleteStatus, capabilities: capabilities)
+        ), profile: profile, relationships: relationships, changeRelation: changeRelation, resolveAccount: resolveAccount, deleteStatus: deleteStatus, capabilities: capabilities, resolveHandle: { _ in nil }, accountDomain: { throw Failure() })
     }
 
     private func account(_ username: String, server: String = "other.example", accountID: String = "50", _ operations: OtherAccount.Operations) throws -> OtherAccount {

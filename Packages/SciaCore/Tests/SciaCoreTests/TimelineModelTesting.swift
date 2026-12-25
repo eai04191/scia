@@ -132,6 +132,12 @@ enum TimelineModelFixtures {
         )
     }
 
+    /// `credential()`のアカウントでの、ハンドルの比べ方。
+    /// - Parameter domain: サーバーのドメイン。nilなら読めない。
+    @MainActor static func handles(domain: String? = nil) -> HandleMatcher {
+        HandleMatcher(server: credential().server, knownDomain: { nil }, loadDomain: { domain })
+    }
+
     static func status(_ id: Int) throws -> Status {
         let avatar = try #require(URL(string: "https://example.social/avatars/bob.png"))
         return Status(

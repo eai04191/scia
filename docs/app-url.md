@@ -14,4 +14,5 @@
 
 - 開ける画面とURLの定義は`Packages/SciaCore/Sources/SciaCore/Navigation/AppDestination.swift`（および`AppDestinationTests.swift`）を正とする。直接表示は`screen_presentation` lintが止める
 - 開いている画面が持つ状態（比較中の2つのプリセット、ツリーを作るたびに振り直す番号など）で中身が決まり、URLで表すと別のものになる画面は、開く先を足さず入口に理由を書いて渡す（`Pushed.withoutURL(reason:)`）
+- ハンドルで人を指す画面（`profile`、`account-hashtag`、`note`、`report`、`list-membership`）は、書かれたハンドルの人だけを開く。見つからなければ、開かずにアラートで知らせる。タブに置いた人を指す`tab/profile`と`tab/account-hashtag`も、同じ決まりで並びのタブと比べる。ハンドルの比べ方は[profile.md](profile.md)の「プロフィールを開くまで」にある
 - デバッグ版だけの画面と操作（`scia-debug://`）は[debug-urls.md](debug-urls.md)にある

@@ -98,11 +98,20 @@ public enum AppDestination: Equatable, Sendable {
         case profile(acct: String)
         case accountHashtag(acct: String, name: String)
 
-        /// - Parameter credential: ログイン中のアカウント。同じサーバーの人のハンドルにサーバー名を補う。
-        public func matches(_ item: TabItem, credential: Credential) -> Bool {
-            func sameAcct(_ lhs: String, _ rhs: String) -> Bool {
-                credential.handle(ofAcct: String(lhs.trimmingPrefix("@"))).lowercased() == credential.handle(ofAcct: String(rhs.trimmingPrefix("@"))).lowercased()
-            }
+        /// 通信をせずに、読めている名前だけで比べる。違うとしたときも、`needsDomain(toMatch:handles:)`がtrueなら、同じタブかもしれない。
+        /// - Parameter handles: ログイン中のアカウントの、ハンドルの比べ方（`AccountSession.handles`）。
+        @MainActor
+        public func matches(_ item: TabItem, handles: HandleMatcher) -> Bool {
+            matches(item) { handles.matchesByKnownNames($0, $1) }
+        }
+
+        /// サーバーのドメインを読めば、同じタブだと分かるかもしれないか。trueなら`AccountSession.loadUserDisplayDomain()`を待ってから比べ直す。
+        @MainActor
+        public func needsDomain(toMatch item: TabItem, handles: HandleMatcher) -> Bool {
+            matches(item) { handles.needsDomain($0, $1) }
+        }
+
+        private func matches(_ item: TabItem, sameAcct: (String, String) -> Bool) -> Bool {
             func sameTag(_ lhs: String, _ rhs: String) -> Bool {
                 Hashtag.normalizedName(lhs) == Hashtag.normalizedName(rhs)
             }
@@ -110,7 +119,7 @@ public enum AppDestination: Equatable, Sendable {
             case (.list(let id), .list(let itemID, _)): id == itemID
             case (.hashtag(let name), .hashtag(let itemName, _)): sameTag(name, itemName)
             case (.profile(let acct), .profile(_, let itemAcct, _)): sameAcct(acct, itemAcct)
-            case (.accountHashtag(let acct, let name), .accountHashtag(_, let itemAcct, let itemName, _)): sameAcct(acct, itemAcct) && sameTag(name, itemName)
+            case (.accountHashtag(let acct, let name), .accountHashtag(_, let itemAcct, let itemName, _)): sameTag(name, itemName) && sameAcct(acct, itemAcct)
             default: false
             }
         }

@@ -255,7 +255,7 @@ extension TestedList {
                 recover: { model.recover() }, statusList: model, tasks: tasks
             )
         case .search:
-            let model = SearchModel(input: .text("猫"), scope: .only(.statuses), client: client, tasks: tasks)
+            let model = SearchModel(input: .text("猫"), scope: .only(.statuses), handles: TimelineModelFixtures.handles(), client: client, tasks: tasks)
             model.display = display
             return ListModelDriver(display: display, start: { model.start() }, refresh: { await model.refresh() }, approachEnd: { model.approachEnd() }, statusList: model, tasks: tasks)
         case .notificationRequests:

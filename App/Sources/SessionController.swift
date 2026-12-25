@@ -1523,49 +1523,21 @@ final class SessionController {
 
     /// プロフィールのURLでアカウントを探して開く。自分のサーバーが知らないアカウントも、相手のサーバーに問い合わせて探す。
     private func openProfile(resolving url: URL, acct: String, from source: UIViewController) {
-        let client = client
-        let accounts = accounts
-        let logger = logger
-        openProfile(from: source) {
-            guard let account = try await accounts.resolve(.profileURL(url), search: { try await client.resolveAccount(at: url) }) else {
-                logger.error("profile not found host=\(SciaLog.host(of: url), privacy: .public) url=\(url.absoluteString, privacy: .private(mask: .hash))")
-                throw ProfileNotFound(acct: acct)
-            }
+        openProfile(from: source) { [session] in
+            guard let account = try await session.account(at: url) else { throw ProfileNotFound(acct: acct) }
             return account
         }
     }
 
     /// プロフィールの文章に文字のまま書かれたハンドルでアカウントを探して開く。
     private func openProfile(resolvingHandle acct: String, from source: UIViewController) {
-        openProfile(from: source, finding: accountFinder(handle: acct))
-    }
-
-    /// 文字のまま書かれたハンドルの人を探す処理。書かれたハンドルと一致する人だけを受け取る。見つからなければ`ProfileNotFound`を投げる。
-    private func accountFinder(handle acct: String) -> @Sendable () async throws -> Account {
-        let client = client
-        let accounts = accounts
-        let localServer = credential.server
-        let logger = logger
-        return {
-            let found = try await accounts.resolve(handle: acct, localServer: localServer) { try await client.resolveAccount(acct) }
-            guard let found else {
-                logger.info("profile not found for plain handle acct=\(acct, privacy: .private(mask: .hash))")
-                throw ProfileNotFound(acct: acct)
-            }
-            return found
-        }
+        openProfile(from: source) { [session] in try await session.account(handle: acct) }
     }
 
     /// リンクのメニューの「プロフィールとして開く」。リンク先をプロフィールとして探し、見つかれば開く。探すにはサーバーが相手のページを取りに行くため、時間がかかりやすい。
     private func openProfile(resolvingLink url: URL, from source: UIViewController) {
-        let client = client
-        let accounts = accounts
-        let logger = logger
-        openProfile(from: source) {
-            guard let account = try await accounts.resolve(.profileURL(url), search: { try await client.resolveAccount(at: url) }) else {
-                logger.info("profile not found for link host=\(SciaLog.host(of: url), privacy: .public) url=\(url.absoluteString, privacy: .private(mask: .hash))")
-                throw LinkProfileNotFound()
-            }
+        openProfile(from: source) { [session] in
+            guard let account = try await session.account(at: url) else { throw LinkProfileNotFound() }
             return account
         }
     }
@@ -2043,7 +2015,7 @@ final class SessionController {
     ///   - carried: 打っている途中の候補。そのユーザーとハッシュタグを、結果が届くまで引き継ぐ。
     ///   - presenter: 結果を並べるリスト。URLやハンドルが1つに決まったときに、この上に開く。
     private func makeSearchModel(_ input: SearchInput, scope: SearchModel.Scope, carried: SearchSuggestions.Content?, presenter viewController: TimelineViewController) -> SearchModel {
-        let model = SearchModel(input: input, scope: scope, carriedAccounts: carried?.accounts ?? [], carriedHashtags: carried?.hashtags ?? [], client: client, tasks: tasks.child())
+        let model = SearchModel(input: input, scope: scope, carriedAccounts: carried?.accounts ?? [], carriedHashtags: carried?.hashtags ?? [], handles: session.handles, client: client, tasks: tasks.child())
         // URLやハンドルが1つに決まったら、結果のタイムラインの上に開く。待つ間にタブを移ったり、ほかの画面を開いたりしていたら開かない。
         model.onFound = { [weak self, weak viewController] found in
             // 添付ファイルのビューアのように元の画面をウインドウに残したまま重ねる画面は、ナビゲーションの外にあるため、重ねている画面で見る。検索欄（`UISearchController`）は除く。
@@ -2766,24 +2738,20 @@ final class SessionController {
     private var userMenuActions: UserMenuActions {
         UserMenuActions(
             mention: { [weak self] target in
-                self?.resolveIdentity(of: target, failureTitle: SessionTexts.Failure.mention) { _, acct in
+                self?.resolveIdentity(of: target, failureTitle: SessionTexts.Failure.mention) { identity in
                     UserAction.mention.record()
-                    self?.composer.mention(acct)
+                    self?.composer.mention(identity.acct)
                 }
             },
             copy: { [weak self] target, part, notify in
-                self?.resolveIdentity(of: target, failureTitle: part.copyFailureTitle) { _, acct in
+                self?.resolveIdentity(of: target, failureTitle: part.copyFailureTitle) { identity in
                     guard let self else { return }
-                    UIPasteboard.general.string = UserHandle(acct: acct, localServer: self.credential.server).text(of: part)
+                    UIPasteboard.general.string = UserHandle(acct: identity.acct, localServer: self.credential.server).text(of: part)
                     notify()
                 }
             },
             localServer: credential.server,
-            resolveTarget: { [weak self] target in
-                guard let self else { throw CancellationError() }
-                let found = try await self.identity(of: target)
-                return UserIdentity(id: found.id, acct: found.acct)
-            },
+            resolveTarget: { [session] target in try await session.identity(of: target) },
             loadRelation: { [weak self] target, identity in
                 try await self?.relation(of: target, identity: identity)
             },
@@ -2803,8 +2771,8 @@ final class SessionController {
                 self?.presentReport(accountID: accountID, acct: acct, statusID: statusID)
             },
             addToList: { [weak self] target in
-                self?.resolveIdentity(of: target, failureTitle: ListMembershipModel.Operation.add.failureTitle) { id, acct in
-                    self?.presentListMembership(accountID: id, acct: acct)
+                self?.resolveIdentity(of: target, failureTitle: ListMembershipModel.Operation.add.failureTitle) { identity in
+                    self?.presentListMembership(accountID: identity.id, acct: identity.acct)
                 }
             },
             editDisplay: { [weak self] target in
@@ -2830,10 +2798,10 @@ final class SessionController {
                 FailureRecovery.logIn(account, from: self?.rootViewController.view)
             },
             findProfileURL: { [weak self] target, proceed in
-                self?.resolveIdentity(of: target, failureTitle: SessionTexts.Failure.profileLink) { id, acct in
+                self?.resolveIdentity(of: target, failureTitle: SessionTexts.Failure.profileLink) { identity in
                     guard let self else { return }
-                    guard let url = self.accounts.account(id)?.url else {
-                        self.handle(ProfileNotFound(acct: acct), title: SessionTexts.Failure.profileLink)
+                    guard let url = self.accounts.account(identity.id)?.url else {
+                        self.handle(ProfileNotFound(acct: identity.acct), title: SessionTexts.Failure.profileLink)
                         return
                     }
                     proceed(url)
@@ -2842,39 +2810,13 @@ final class SessionController {
         )
     }
 
-    /// ユーザーのメニューの相手のIDと`acct`。リンクから選んだ相手は、プロフィールのURLかハンドルで引く。見つからなければ`ProfileNotFound`を投げる。
-    private func identity(of target: UserMenuTarget) async throws -> (id: String, acct: String) {
-        switch target {
-        case .account(let id, let acct):
-            return (id, acct)
-        case .profileURL(let url, let shownAcct):
-            let client = client
-            guard let account = try await accounts.resolve(.profileURL(url), search: { try await client.resolveAccount(at: url) }) else {
-                logger.error("user menu target not found host=\(SciaLog.host(of: url), privacy: .public) url=\(url.absoluteString, privacy: .private(mask: .hash))")
-                throw ProfileNotFound(acct: shownAcct)
-            }
-            return (account.id, account.acct)
-        case .handle(let acct):
-            let account = try await accountFinder(handle: acct)()
-            return (account.id, account.acct)
-        }
-    }
-
-    /// 相手のIDと`acct`を決めて`proceed`に渡す。決められなければ知らせて、`proceed`を呼ばない。
+    /// ユーザーのメニューで選択した操作の相手を決めて`proceed`に渡す。決められなければ知らせて、`proceed`を呼ばない。
     /// 探している途中に選び直したら、前のものは止めて結果を使わない。投稿欄と文字のコピーは見ている画面によらないので、待つ間に画面遷移しても使う。
-    private func resolveIdentity(of target: UserMenuTarget, failureTitle: String, proceed: @escaping @MainActor (String, String) -> Void) {
-        if case .account(let id, let acct) = target {
-            identityLookup.cancel()
-            proceed(id, acct)
-            return
-        }
-        identityLookup.start(.action, debugDelayed { [weak self] in
-            guard let self else { throw CancellationError() }
-            return try await identity(of: target)
-        }, isStillWanted: { true }) { [weak self] result in
+    private func resolveIdentity(of target: UserMenuTarget, failureTitle: String, proceed: @escaping @MainActor (UserIdentity) -> Void) {
+        identityLookup.identify(target, finding: debugDelayed { [session] in try await session.identity(of: target) }) { [weak self] result in
             switch result {
             case .success(let identity):
-                proceed(identity.id, identity.acct)
+                proceed(identity)
             case .failure(let error):
                 self?.logger.error("user menu target resolve failed: \(SciaLog.describe(error), privacy: .public)")
                 self?.handle(error, title: failureTitle)
@@ -3081,7 +3023,7 @@ final class SessionController {
     private func openUserDisplayEditor(for target: UserMenuTarget) {
         openUserDisplayEditor { @MainActor [weak self] in
             guard let self else { throw CancellationError() }
-            let identity = try await identity(of: target)
+            let identity = try await session.identity(of: target)
             let account: Account
             if let cached = accounts.account(identity.id) {
                 account = cached
@@ -4077,6 +4019,19 @@ final class SessionController {
             guard composer.model.canPasteMedia else {
                 discardSharedMedia(media)
                 logger.error("shared media dropped posting=\(self.composer.model.isPosting, privacy: .public)")
+        guard case .userTab(let tab) = destination, layoutItem(for: tab) == nil, needsDomain(toFind: tab) else {
+            openKnown(destination)
+            return
+        }
+        // サーバーのドメインを読むまでは、並びのタブと同じ人かを見分けられないことがある。待つ間に画面が替わったら開かない。
+        let (front, top) = (rootViewController.frontmostPresented, tabs.selectedNavigation?.topViewController)
+        lookUp("user tab", { [session] in await session.loadUserDisplayDomain() }, isStillWanted: { [weak self, weak front, weak top] in
+            guard let self else { return false }
+            return rootViewController.frontmostPresented === front && tabs.selectedNavigation?.topViewController === top
+        }) { [weak self] _ in self?.openKnown(destination) }
+    }
+
+    private func openKnown(_ destination: AppDestination) {
                 presentRefusal(unattachable(composer.model))
                 return
             }
@@ -4098,16 +4053,7 @@ final class SessionController {
             tabs.show(.home)
         }
         guard let root = tabs.selectedNavigation?.viewControllers.first else { return }
-        let client = client
-        let accounts = accounts
-        let logger = logger
-        openProfile(from: root) {
-            guard let account = try await accounts.resolve(.acct(acct), search: { try await client.resolveAccount(acct) }) else {
-                logger.error("profile not found acct=\(acct, privacy: .private(mask: .hash))")
-                throw ProfileNotFound(acct: acct)
-            }
-            return account
-        }
+        openProfile(from: root) { [session] in try await session.account(handle: acct) }
     }
 
     /// 外から頼まれた画面を開く。アプリのURL（`scia://`）と、これから足すショートカットは、ここを通す。
@@ -4144,6 +4090,14 @@ final class SessionController {
             return
         }
         browser.closeFullScreen()
+    /// サーバーのドメインを読めば、足したタブの行き先に合う並びの項目が見つかるかもしれないか。
+    private func needsDomain(toFind tab: AppDestination.UserTab) -> Bool {
+        settings.tabLayout(for: credential.handle).elements.contains { element in
+            guard case .item(let item, _) = element else { return false }
+            return tab.needsDomain(toMatch: item, handles: session.handles)
+        }
+    }
+
         if keepingBrowser, rootViewController.presentedViewController is InAppBrowserSheet, browser.lowerToShowScreenBehind() {
             rootViewController.closeScreensAboveInAppBrowser(completion: open)
             return
@@ -4169,7 +4123,7 @@ final class SessionController {
 
     /// 足したタブの行き先に合う、並びの項目。
     private func layoutItem(for tab: AppDestination.UserTab) -> TabItem? {
-        for case .item(let item, _) in settings.tabLayout(for: credential.handle).elements where tab.matches(item, credential: credential) {
+        for case .item(let item, _) in settings.tabLayout(for: credential.handle).elements where tab.matches(item, handles: session.handles) {
             return item
         }
         return nil
@@ -4263,7 +4217,7 @@ final class SessionController {
                 openFeed(.hashtag(name: name), as: .hashtag(name: name), from: source)
             }
         case .accountHashtag(let acct, let name):
-            push("account hashtag", resolvingAccount(acct)) { [weak self] account, source in
+            push("account hashtag", { [session] in try await session.account(handle: acct) }) { [weak self] account, source in
                 self?.openAccountHashtag(name, of: account, from: source)
             }
         case .search(let query):
@@ -4319,17 +4273,15 @@ final class SessionController {
         case .inAppBrowserHeight(let page):
             showInAppBrowserHeight(returningTo: page)
         case .note(let acct):
-            let client = client
-            let resolve = resolvingAccount(acct)
-            lookUp("note", {
-                let account = try await resolve()
+            lookUp("note", { [session, client] in
+                let account = try await session.account(handle: acct)
                 guard let relationship = try await client.relationship(with: account.id) else { throw ProfileNotFound(acct: acct) }
                 return UserRelation(accountID: account.id, acct: account.acct, relationship: relationship)
             }) { [weak self] relation in
                 self?.presentNoteEditor(for: relation)
             }
         case .report(let acct):
-            lookUp("report", resolvingAccount(acct)) { [weak self] account in
+            lookUp("report", { [session] in try await session.account(handle: acct) }) { [weak self] account in
                 self?.presentReport(accountID: account.id, acct: account.acct, statusID: nil)
             }
         case .compose(let screen):
@@ -4338,7 +4290,7 @@ final class SessionController {
             guard let input = SearchInput(query), let navigation = tabs.selectedNavigation else { return }
             navigation.push(makeSearchResults(input, scope: .only(category)), as: destination)
         case .listMembership(let acct):
-            lookUp("list membership", resolvingAccount(acct)) { [weak self] account in
+            lookUp("list membership", { [session] in try await session.account(handle: acct) }) { [weak self] account in
                 self?.presentListMembership(accountID: account.id, acct: account.acct)
             }
         case .listMembers(let id):
@@ -4349,16 +4301,6 @@ final class SessionController {
             }) { [weak self] list, source in
                 self?.openListMembers(listID: list.id, title: list.title, from: source)
             }
-        }
-    }
-
-    /// `acct`の人を探す処理。見つからなければ失敗にする。
-    private func resolvingAccount(_ acct: String) -> @Sendable () async throws -> Account {
-        let client = client
-        let accounts = accounts
-        return {
-            guard let account = try await accounts.resolve(.acct(acct), search: { try await client.resolveAccount(acct) }) else { throw ProfileNotFound(acct: acct) }
-            return account
         }
     }
 

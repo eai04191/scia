@@ -37,7 +37,7 @@ public final class SearchModel {
     private let presenter = TimelinePresenter()
     /// URLやハンドルが1つに決まったときに呼ぶ。最初の読み込みでだけ呼び、pull to refreshしたときは呼ばない。
     public var onFound: ((Found) -> Void)?
-    private let credential: Credential
+    private let handles: HandleMatcher
     private let client: MastodonClient
     private let pagers: [SearchCategory: SearchPager]
     private var states: [SearchCategory: SectionState] = [:]
@@ -63,11 +63,12 @@ public final class SearchModel {
     /// - Parameters:
     ///   - carriedAccounts: 打っている途中の候補のユーザー。3つの種類を並べるときに、ユーザーの結果が届くまで出す。
     ///   - carriedHashtags: 打っている途中の候補のハッシュタグ。3つの種類を並べるときに、ハッシュタグの結果が届くまで出す。
-    public init(input: SearchInput, scope: Scope = .all, carriedAccounts: [Account] = [], carriedHashtags: [Hashtag] = [], client: MastodonClient, tasks: TaskScope) {
+    ///   - handles: ハンドルを確定したときに、結果からその人を見分ける比べ方（`AccountSession.handles`）。
+    public init(input: SearchInput, scope: Scope = .all, carriedAccounts: [Account] = [], carriedHashtags: [Hashtag] = [], handles: HandleMatcher, client: MastodonClient, tasks: TaskScope) {
         self.input = input
         self.scope = scope
+        self.handles = handles
         self.client = client
-        credential = client.credential
         self.tasks = tasks
         let query = input.query
         var pagers: [SearchCategory: SearchPager] = [:]
@@ -209,9 +210,8 @@ public final class SearchModel {
                 model.nextFailures[category] = nil
                 model.render(arrived: true, cause: .background)
                 model.logger.info("loadInitial done category=\(category.rawValue, privacy: .public) count=\(pager.count, privacy: .public)")
-                if !isRefresh, category == .accounts, case .handle = model.input,
-                   let account = pager.accounts.first(where: { model.input.names($0, on: model.credential) }) {
-                    model.onFound?(.account(account))
+                if !isRefresh, category == .accounts {
+                    await model.reportWrittenPerson(in: pager.accounts, generation: generation)
                 }
             } catch {
                 guard generation == model.generation else { return }
@@ -261,6 +261,17 @@ public final class SearchModel {
 
     /// 続きの読み込みに失敗した種類と、その失敗。フッターに出す。
     private var nextFailures: [SearchCategory: ErrorPresentation] = [:]
+
+    /// ハンドルを確定したとき、結果にそのハンドルの人がいれば知らせる。
+    private func reportWrittenPerson(in accounts: [Account], generation: Int) async {
+        guard case .handle(let written) = input else { return }
+        for account in accounts where await handles.matches(account.acct, written) {
+            // サーバーのドメインを読む間に、探し直したり止めたりすることがある。
+            guard generation == self.generation, !isStopped else { return }
+            onFound?(.account(account))
+            return
+        }
+    }
 
     /// URLを読み込ませた結果が、投稿かユーザーの1つに決まれば知らせる。
     private func reportFound(in results: SearchResults) {

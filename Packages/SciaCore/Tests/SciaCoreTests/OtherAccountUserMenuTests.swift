@@ -20,7 +20,8 @@ struct OtherAccountUserMenuTests {
         search: @escaping @Sendable (String) async throws -> [Status] = { _ in [] },
         resolveAccount: @escaping @Sendable (URL) async throws -> Account? = { _ in nil },
         relationships: @escaping @Sendable ([String]) async throws -> [Relationship] = { ids in ids.map { Relationship(id: $0) } },
-        resolveHandle: @escaping @Sendable (String) async throws -> Account? = { _ in nil }
+        resolveHandle: @escaping @Sendable (String) async throws -> Account? = { _ in nil },
+        accountDomain: @escaping @Sendable () async throws -> String = { throw Failure() }
     ) throws -> OtherAccount {
         let credential = Credential(instance: try #require(URL(string: "https://other.example")), accessToken: "token", clientID: "id", clientSecret: "secret", accountID: "50", username: username)
         let operations = OtherAccount.Operations(
@@ -39,7 +40,8 @@ struct OtherAccountUserMenuTests {
             resolveAccount: resolveAccount,
             deleteStatus: { _ in throw Failure() },
             capabilities: { throw Failure() },
-            resolveHandle: resolveHandle
+            resolveHandle: resolveHandle,
+            accountDomain: accountDomain
         )
         return OtherAccount(credential: credential, operations: operations, tasks: TaskScope())
     }
@@ -197,6 +199,28 @@ struct OtherAccountUserMenuTests {
         let bobMenu = try #require(tree.menu(groups: groups, avatar: nil)?.flattenedChildren.first { $0.title == "@bobで" })
 
         #expect(MenuNodeTests.describe(await loaded(bobMenu.children)) == "このアカウントからは見つからないユーザーです(無効)")
+    }
+
+    /// ほかのアカウントのサーバーの人は、つなぐ先のサーバーの名前（other.example）と違うドメインで書かれていても、そのサーバーのドメインを読んで見分ける。読むのは1回だけにする。
+    /// 読めなければ、別の人かもしれないので見つからなかったことにする。
+    @Test(arguments: ["example.com", nil])
+    func findsLocalPersonByServerDomain(domain: String?) async throws {
+        let loads = Mutex(0)
+        let bob = try account(resolveHandle: { handle in
+            let username = String(handle.prefix { $0 != "@" })
+            return Account(id: username, username: username, acct: username, displayName: "", avatar: nil)
+        }, accountDomain: {
+            loads.withLock { $0 += 1 }
+            guard let domain else { throw Failure() }
+            return domain
+        })
+
+        _ = await bob.lookUpPerson(.acct("alice@example.com"))
+        _ = await bob.lookUpPerson(.acct("carol@example.com"))
+
+        #expect(bob.person(.acct("alice@example.com"))?.id == (domain == nil ? nil : "alice"))
+        #expect(bob.person(.acct("carol@example.com"))?.id == (domain == nil ? nil : "carol"))
+        #expect(loads.withLock { $0 } == (domain == nil ? 2 : 1))
     }
 
     /// 見つからなければ無効の行で知らせ、探せなければ理由を添えて無効の行で知らせる。

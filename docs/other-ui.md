@@ -37,7 +37,9 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - 画面を出すときに`start(networkRecoveryCount:)`を1度呼び、`NetworkConditionsMonitor.recoveryCount`を渡す。リトライの監視と、アニメーションの設定を始める。通信はしない
 - そのあと`loadServerInfo()`を1度呼び、サーバーのバージョン、投稿欄の既定値、サーバーの機能を読む。起動してすぐのタイムラインの読み込みと同時に送ると、サーバーで順番待ちになってタイムラインが遅れるので、最初のタイムラインを読み終えてから呼ぶ（iOSでは`FeedTimelineModel.onInitialLoadFinished`）。`onPreferencesLoad`、`onCapabilitiesLoad`、`onCredentialsInvalid`は、呼ぶ前に置く
 - アカウントごとに1つ持つコンポーネントは、セッションが作って持つ。UIでは作らない
-  - `accounts`（`AccountCache`）: IDからアカウントを引く。IDやハンドルしか持たない行き先（`AppDestination.profile(acct:)`など）は、ここから引く。セッションのクライアントとストリーミングが受け取ったアカウントを、読み始めた順で一番新しいものにして保持している。人のアバターや名前と、プロフィールを開くときに最初に出すアカウントは、ここから取る（[profile.md](profile.md)の「開いたときに出すアカウント」）
+  - `accounts`（`AccountCache`）: IDからアカウントを引く。セッションのクライアントとストリーミングが受け取ったアカウントを、読み始めた順で一番新しいものにして保持している。人のアバターや名前と、プロフィールを開くときに最初に出すアカウントは、ここから取る（[profile.md](profile.md)の「開いたときに出すアカウント」）
+    - ハンドルしか持たない行き先（`AppDestination.profile(acct:)`など）は`AccountSession.account(handle:)`で、プロフィールのページのURLは`account(at:)`で探す。サーバーの検索は似た名前の人を返すことがあるので、書かれたハンドルの人だけを返し、違えば`ProfileNotFound`を投げる
+    - 2つのハンドルが同じ人を指すかは、`AccountSession.handles`（`HandleMatcher`）で比べる。`acct`にはログインしているサーバーの名前が付かず、ハンドルのサーバー名とつなぐ先のサーバー名が違うこともあるので、文字のままでは比べない。`SearchModel`にも渡す
   - `relationships`（`AccountRelationships`）: ほかの人との関係（フォロー、ミュート、ブロック、プロフィールでの紹介など）と、それを変える手順（[menus.md](menus.md)の「ユーザーのメニュー」）。ほかのアカウントの分は`OtherAccount.relationships`で、使い方は同じ
     - 変更は`send(_:to:)`で送る。確かめてから送るものは先に`Confirmation.relationChange`を出す。結果が`alreadySending`なら、同じ変更を送っている途中なので何も出さない。済んだことは`UserRelationChange.doneTitle(_:)`、失敗は`failureTitle`で出す。メモの保存と「リストに追加」の中のフォローは、それぞれのシートが送るので、応答を`receive(_:changesFollow:)`に渡す
     - 変わったことは`addListener(owner:showing:_:)`で受け取る。プロフィールの画面は出している人のIDを`showing`に渡し、`followChanged`でアカウントを、自分のプロフィールなら`endorsementsChanged`で紹介しているユーザーを再読み込みする。フォローのボタンは`ProfileStore`が受け取って変える。ミュートとブロックの人のリストは`hiddenChanged`で行を外す

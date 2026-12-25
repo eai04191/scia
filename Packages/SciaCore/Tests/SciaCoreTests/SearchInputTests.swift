@@ -33,19 +33,6 @@ struct SearchInputTests {
         #expect(SearchInput("https://") == .text("https://"))
         #expect(SearchInput("ftp://example.social/x") == .text("ftp://example.social/x"))
     }
-
-    /// 同じサーバーのユーザーの`acct`はサーバー名を含まないため、ログインしているサーバーの名前を付けて比べる。大文字と小文字は区別しない。
-    @Test func handleNamesAccount() throws {
-        let credential = Credential(instance: try #require(URL(string: "https://home.example")), accessToken: "t", clientID: "c", clientSecret: "s", accountID: "1", username: "me")
-        let avatar = try #require(URL(string: "https://home.example/a.png"))
-        let local = Account(id: "2", username: "alice", acct: "alice", displayName: "", avatar: avatar)
-        let remote = Account(id: "3", username: "Bob", acct: "Bob@remote.example", displayName: "", avatar: avatar)
-
-        #expect(try #require(SearchInput("@alice@home.example")).names(local, on: credential))
-        #expect(try #require(SearchInput("bob@REMOTE.example")).names(remote, on: credential))
-        #expect(try #require(SearchInput("alice@remote.example")).names(local, on: credential) == false)
-        #expect(try #require(SearchInput("alice")).names(local, on: credential) == false)
-    }
 }
 
 struct SearchRowTests {

@@ -22,6 +22,8 @@ public final class OtherAccount {
         public var resolveAccount: @Sendable (URL) async throws -> Account?
         /// `user@domain`の形のハンドルで人を探す。そのサーバーが知らない人も、相手のサーバーに問い合わせて探す。見つからなければnil。
         public var resolveHandle: @Sendable (String) async throws -> Account?
+        /// そのアカウントのサーバーの、ハンドルのサーバー名（`MastodonClient.accountDomain()`）。ログインに使ったサーバーの名前と違うことがある。
+        public var accountDomain: @Sendable () async throws -> String
         /// そのアカウントの投稿を、添付ごと削除する。
         public var deleteStatus: @Sendable (Status.ID) async throws -> Void
         /// そのアカウントのサーバーの、Mastodonにない機能の有無。
@@ -36,7 +38,8 @@ public final class OtherAccount {
             resolveAccount: @escaping @Sendable (URL) async throws -> Account?,
             deleteStatus: @escaping @Sendable (Status.ID) async throws -> Void,
             capabilities: @escaping @Sendable () async throws -> ServerCapabilities,
-            resolveHandle: @escaping @Sendable (String) async throws -> Account? = { _ in nil }
+            resolveHandle: @escaping @Sendable (String) async throws -> Account?,
+            accountDomain: @escaping @Sendable () async throws -> String
         ) {
             self.search = search
             self.interactions = interactions
@@ -45,6 +48,7 @@ public final class OtherAccount {
             self.changeRelation = changeRelation
             self.resolveAccount = resolveAccount
             self.resolveHandle = resolveHandle
+            self.accountDomain = accountDomain
             self.deleteStatus = deleteStatus
             self.capabilities = capabilities
         }
@@ -61,7 +65,8 @@ public final class OtherAccount {
                 // web UIと同じく、添付もすぐ消す。今のアカウントで削除するときと同じ。
                 deleteStatus: { try await client.deleteStatus($0, deleteMedia: true) },
                 capabilities: { try await client.serverCapabilities() },
-                resolveHandle: { try await client.resolveAccount($0) }
+                resolveHandle: { try await client.resolveAccount($0) },
+                accountDomain: { try await client.accountDomain() }
             )
         }
     }
@@ -99,6 +104,10 @@ public final class OtherAccount {
     ) { [weak self] id in
         self?.people.values.first { $0.id == id }?.acct
     }
+    /// ハンドルが同じ人を指すかの、このアカウントのサーバーでの比べ方。
+    private lazy var handles = HandleMatcher(server: credential.server, knownDomain: { [weak self] in self?.domain }, loadDomain: { [weak self] in await self?.loadDomain() })
+    /// 読めた、そのアカウントのサーバーの、ハンドルのサーバー名。読めなければ、次に要るときに再読み込みする。
+    private var domain: String?
     /// プロフィールのURLごとの、そのサーバーで見つけた人。見つからなかった人は入れない。
     private var people: [AccountLookup: Account] = [:]
     /// 探せたが見つからなかった人のプロフィールのURL。開いたメニューで探すのを待たないために使う。探し直しは続け、見つかったら除く。
@@ -309,12 +318,13 @@ public final class OtherAccount {
                     self?.peopleFailures[lookup] = error
                     return
                 }
-                self?.peopleFailures[lookup] = nil
-                if let self, let found = resolved, Self.isSamePerson(found, as: lookup, localServer: credential.server) {
-                    people[lookup] = found
+                guard let self else { return }
+                peopleFailures[lookup] = nil
+                if let resolved, await isRequested(resolved, by: lookup) {
+                    people[lookup] = resolved
                     peopleNotFound.remove(lookup)
                 } else {
-                    self?.peopleNotFound.insert(lookup)
+                    peopleNotFound.insert(lookup)
                 }
             }
             peopleSearches[lookup] = started
@@ -325,11 +335,18 @@ public final class OtherAccount {
         }
     }
 
-    private static func isSamePerson(_ found: Account, as lookup: AccountLookup, localServer: String) -> Bool {
+    private func isRequested(_ found: Account, by lookup: AccountLookup) async -> Bool {
         switch lookup {
         case .profileURL(let url): found.url == url
-        case .acct(let handle): found.hasHandle(handle, localServer: localServer)
+        case .acct(let handle): await handles.matches(found.acct, handle)
         }
+    }
+
+    private func loadDomain() async -> String? {
+        if let loaded = try? await operations.accountDomain() {
+            domain = loaded
+        }
+        return domain
     }
 
     /// そのアカウントと`ids`の人の関係を、まとめて1回で再読み込みする。
