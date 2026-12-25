@@ -114,7 +114,10 @@ public final class NotificationsModel {
             isUserInteracting: { [weak self] in self?.display?.isUserInteracting == true },
             onFailure: { [weak self] error in self?.handle(error, during: "marker save") { _ in } }
         )
-        tasks.onClose { [weak self] in self?.stopStreaming() }
+        tasks.onClose { [weak self] in
+            self?.stopStreaming()
+            self?.resumeFillWaiters()
+        }
     }
 
     /// - Parameter purpose: ユーザーが画面を開いたときや再試行を選択したときは`.action`。通信回復などで再試行するときは`.display`（レート制限中の一時停止時は送信しない）。
@@ -226,6 +229,11 @@ public final class NotificationsModel {
         activeFills -= 1
         guard activeFills == 0 else { return }
         endResumeIfSettled()
+        resumeFillWaiters()
+    }
+
+    /// 補完を待っているpull to refreshを終わらせる。始まる前に止まった補完は本体が走らず、`endFill()`を呼ばないので、止まったときにも呼ぶ。
+    private func resumeFillWaiters() {
         let waiters = fillWaiters
         fillWaiters.removeAll()
         waiters.forEach { $0.resume() }

@@ -207,6 +207,7 @@ public final class FeedTimelineModel {
         stopStreaming()
         regeneratingRetryTask = nil
         pollingTask = nil
+        resumeFillWaiters()
     }
 
     /// バックグラウンド移行時に呼ぶ。バックグラウンドでは接続が切断されるため自ら切断し、既読位置を保存する。
@@ -556,6 +557,11 @@ public final class FeedTimelineModel {
         activeFills -= 1
         guard activeFills == 0 else { return }
         endResumeIfSettled()
+        resumeFillWaiters()
+    }
+
+    /// 補完を待っているpull to refreshを終わらせる。始まる前に止まった補完は本体が走らず、`endFill()`を呼ばないので、止まったときにも呼ぶ。
+    private func resumeFillWaiters() {
         let waiters = fillWaiters
         fillWaiters.removeAll()
         waiters.forEach { $0.resume() }
