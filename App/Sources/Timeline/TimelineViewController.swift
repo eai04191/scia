@@ -23,6 +23,8 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     var onApproachingEnd: (() -> Void)?
     /// 失敗表示の再試行ボタンで呼ぶ。
     var onRetry: (() -> Void)?
+    /// 失敗表示の「ログインし直す」ボタンで、ログアウトされたアカウントを渡して呼ぶ。
+    var onLogIn: ((RequestAccount) -> Void)?
     /// 画面に表示されている投稿が変わったときに、表示中の投稿のIDを渡して呼ぶ。
     var onVisibleStatusesChange: (([Status.ID]) -> Void)?
     /// 画面に表示されている通知が変わったときに、表示中の通知のIDを渡して呼ぶ。
@@ -1880,16 +1882,15 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         case .loading:
             return UIContentUnavailableConfiguration.loading()
         case .loaded:
-            return emptyConfiguration(text: texts.empty, secondaryText: texts.emptyDetail, buttonTitle: TimelineScreenTexts.reload)
+            return emptyConfiguration(text: texts.empty, secondaryText: texts.emptyDetail)
         case .regenerating:
             return emptyConfiguration(
                 text: TimelineScreenTexts.regeneratingTitle,
-                secondaryText: TimelineScreenTexts.regeneratingDetail,
-                buttonTitle: TimelineScreenTexts.reload
+                secondaryText: TimelineScreenTexts.regeneratingDetail
             )
-        case .failed(let message):
-            var configuration = emptyConfiguration(text: TimelineScreenTexts.loadFailure, secondaryText: nil, buttonTitle: TimelineScreenTexts.retry)
-            configuration.secondaryAttributedText = message.attributedText(textStyle: .body)
+        case .failed(let failure):
+            var configuration = emptyConfiguration(text: TimelineScreenTexts.loadFailure, secondaryText: nil, failure: failure)
+            configuration.secondaryAttributedText = failure.attributedText(textStyle: .body)
             return configuration
         case .unavailable:
             // 再読み込みしても読めないので、再試行のボタンは置かない。
@@ -1900,14 +1901,23 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     }
 
     /// 投稿がない状態から再読み込みできるよう、どの表示にも再試行ボタンを置く。
-    private func emptyConfiguration(text: String, secondaryText: String?, buttonTitle: String) -> UIContentUnavailableConfiguration {
+    private func emptyConfiguration(text: String, secondaryText: String?, failure: ErrorPresentation? = nil) -> UIContentUnavailableConfiguration {
         var configuration = UIContentUnavailableConfiguration.empty()
         configuration.text = text
         configuration.secondaryText = secondaryText
         configuration.button = .borderedTinted()
-        configuration.button.title = buttonTitle
-        configuration.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.onRetry?() }
+        configuration.button.title = failure.map { TimelineScreenTexts.recovery(from: $0) } ?? TimelineScreenTexts.reload
+        configuration.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.recover(from: failure) }
         return configuration
+    }
+
+    /// 失敗表示のボタンを選択したとき。ログアウトされていれば、再試行しても読めないので、ログインし直す。
+    private func recover(from failure: ErrorPresentation?) {
+        if let account = failure?.loggedOutAccount {
+            onLogIn?(account)
+        } else {
+            onRetry?()
+        }
     }
 
     /// 違和感レポートに含める、スクロール位置と表示中の投稿の状態。
@@ -2546,7 +2556,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         let footerRegistration = UICollectionView.SupplementaryRegistration<TimelineFooterView>(
             elementKind: UICollectionView.elementKindSectionFooter
         ) { [weak self] footer, _, _ in
-            footer.onRetry = { self?.onRetry?() }
+            footer.onRecover = { self?.recover(from: $0) }
             self?.configure(footer)
         }
         let headerRegistration = UICollectionView.SupplementaryRegistration<TimelineHeaderContainerView>(
@@ -2604,10 +2614,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
             content.text = SearchScreenTexts.showAll
             content.textProperties.color = .tintColor
         case .failed(_, let failure):
-            // 選択すると再読み込みするため、選択できることを色で示す。理由は下に小さく添える。
-            content.text = TimelineScreenTexts.loadFailureTapToRetry
-            content.textProperties.color = .tintColor
-            content.secondaryAttributedText = failure.attributedText(textStyle: .footnote)
+            showFailure(failure, in: &content)
         case .action(let action):
             content.image = UIImage(systemName: action.symbolName)
             content.text = action.title
@@ -2645,16 +2652,20 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
             content.text = TimelineScreenTexts.loading
             content.textProperties.color = .secondaryLabel
         } else if let failure {
-            // 選択すると再読み込みするため、選択できることを色で示す。理由は下に小さく添える。
-            content.text = TimelineScreenTexts.loadFailureTapToRetry
-            content.textProperties.color = .tintColor
-            content.secondaryAttributedText = failure.attributedText(textStyle: .footnote)
+            showFailure(failure, in: &content)
             content.secondaryTextProperties.alignment = .center
         } else {
             content.text = TimelineScreenTexts.loadGap
             content.textProperties.color = .tintColor
         }
         return content
+    }
+
+    /// 読み込めなかった行。選択すると再読み込みするなら、選択できることを色で示す。理由は下に小さく添える。
+    private func showFailure(_ failure: ErrorPresentation, in content: inout UIListContentConfiguration) {
+        content.text = TimelineScreenTexts.rowFailure(failure)
+        content.textProperties.color = failure.loggedOutAccount == nil ? .tintColor : .secondaryLabel
+        content.secondaryAttributedText = failure.attributedText(textStyle: .footnote)
     }
 
     /// 投稿のセルの中身を組み立てる。今のチューニングと設定を読むため、使うたびに作る。

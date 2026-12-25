@@ -97,6 +97,11 @@ public final class SavedStatusesModel {
         tasks.close()
     }
 
+    /// トークンが無効と分かったときに、セッションが呼ぶ。`stop()`で画面を外したあとなら何もしない。
+    public func stopUntilLogin(as account: RequestAccount) {
+        loader.stopUntilLogin(as: account)
+    }
+
     /// タイムラインをpull to refreshしたときに、最新ページを読み込んで先頭の投稿より新しく追加された分を上に挿入する。
     /// 初回読み込みが失敗状態のままなら再試行する。
     public func refresh() async {
@@ -115,8 +120,13 @@ public final class SavedStatusesModel {
 
     /// 選択したギャップを1ページ分読み込む。選択した方向に隣接する行をアンカーにしてスクロール位置を保つ。
     /// このエンドポイントの仕様上、ギャップ間は上からしか読み込めないため、方向に応じて変えるのは位置維持用のアンカー行のみとする。
+    /// ログアウトされて止まっていれば、その行に理由を出す。
     public func selectGap(_ id: String, from direction: TimelineStore.GapDirection) {
-        guard !isStopped, !presenter.isLoadingGap(id), let index = store.entries.firstIndex(where: { $0.id == .gap(id) }) else { return }
+        guard !isStopped else {
+            presenter.showLoginRequired(forGap: id)
+            return
+        }
+        guard !presenter.isLoadingGap(id), let index = store.entries.firstIndex(where: { $0.id == .gap(id) }) else { return }
         let neighborIndex = direction == .fromOlder ? store.entries.index(after: index) : store.entries.index(before: index)
         let anchorID = store.entries.indices.contains(neighborIndex) ? store.entries[neighborIndex].id : nil
         presenter.requestGap(id)

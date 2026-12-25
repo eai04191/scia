@@ -12,6 +12,8 @@ final class ScheduledStatusesViewController: UICollectionViewController {
     /// pull to refreshしたとき。読み込み終えるまで`UIRefreshControl`を表示し続ける。
     var onRefresh: () async -> Void = {}
     var onRetry: () -> Void = {}
+    /// 「ログインし直す」を選択したとき。
+    var onLogIn: (RequestAccount) -> Void = { _ in }
     var onReschedule: (ScheduledStatus) -> Void = { _ in }
     var onRewrite: (ScheduledStatus) -> Void = { _ in }
     var onCancel: (ScheduledStatus) -> Void = { _ in }
@@ -193,12 +195,17 @@ final class ScheduledStatusesViewController: UICollectionViewController {
             var configuration = UIContentUnavailableConfiguration.empty()
             configuration.image = UIImage(systemName: "exclamationmark.triangle")
             configuration.text = ScheduledStatusTexts.loadFailure
-            // 1つしか置けないボタンは「再読み込み」に使う。予約投稿は現在のアカウントのものなので、401なら再ログイン手順からやり直せる。
             configuration.secondaryText = FailureText.withoutLogIn(presentation)
             var button = UIButton.Configuration.borderless()
-            button.title = ScheduledStatusTexts.reload
+            button.title = TimelineScreenTexts.recovery(from: presentation, retry: ScheduledStatusTexts.reload)
             configuration.button = button
-            configuration.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.onRetry() }
+            configuration.buttonProperties.primaryAction = UIAction { [weak self] _ in
+                if let account = presentation.loggedOutAccount {
+                    self?.onLogIn(account)
+                } else {
+                    self?.onRetry()
+                }
+            }
             contentUnavailableConfiguration = configuration
         case .loaded:
             guard statuses.isEmpty else {

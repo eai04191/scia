@@ -164,6 +164,13 @@ public final class NotificationsModel {
         tasks.close()
     }
 
+    /// トークンが無効と分かったときに、セッションが呼ぶ。`stop()`で画面を外したあとなら何もしない。
+    public func stopUntilLogin(as account: RequestAccount) {
+        guard !isStopped else { return }
+        stop()
+        presenter.showLoginRequired(for: account)
+    }
+
     /// バックグラウンド移行時に呼ぶ。接続を切断し、既読位置を保存する。
     /// バックグラウンドで接続を停止するプラットフォーム（iOS）から呼び、停止しないプラットフォーム（macOS）では呼ばなくてよい。既読位置は読み進めてから一定時間経過後に保存される。
     public func enterBackground() {
@@ -305,9 +312,13 @@ public final class NotificationsModel {
         }
     }
 
-    /// 選択したギャップを1ページ分読み込む。閲覧側に隣接する行をアンカーにしてスクロール位置を保つ。
+    /// 選択したギャップを1ページ分読み込む。閲覧側に隣接する行をアンカーにしてスクロール位置を保つ。ログアウトされて止まっていれば、その行に理由を出す。
     public func selectGap(_ id: String, from direction: TimelineStore.GapDirection) {
-        guard !isStopped, !presenter.isLoadingGap(id), !store.loadingGapIDs.contains(id) else { return }
+        guard !isStopped else {
+            presenter.showLoginRequired(forGap: id)
+            return
+        }
+        guard !presenter.isLoadingGap(id), !store.loadingGapIDs.contains(id) else { return }
         let entries = store.entries
         guard let index = entries.firstIndex(where: { $0.id == .gap(id) }) else { return }
         let neighborIndex = direction == .fromOlder ? entries.index(after: index) : entries.index(before: index)

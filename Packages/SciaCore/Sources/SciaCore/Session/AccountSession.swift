@@ -303,9 +303,11 @@ public final class AccountSession {
         lists.append(WeakList(list: list))
         list.streamingStateDidChange(diagnostics.streaming)
         if authorization.state == .invalid {
-            list.stop()
+            list.stopUntilLogin(as: requestAccount)
         }
     }
+
+    private var requestAccount: RequestAccount { RequestAccount(credential, isOtherAccount: false) }
 
     /// 登録したタイムライン（`register(_:)`）の既読位置を待たずに保存し、全部保存し終えるまで待つ。
     /// アプリを終了する前など、保存を待ってから進みたいときに呼ぶ。ストリーミングは切らない。失敗しても投げず、次の機会に保存し直す。
@@ -337,7 +339,7 @@ public final class AccountSession {
         logger.info("credentials invalid")
         streamingHub.stopUntilLogin()
         for list in lists.compactMap(\.list) {
-            list.stop()
+            list.stopUntilLogin(as: requestAccount)
         }
         onCredentialsInvalid()
     }
@@ -521,8 +523,9 @@ public final class AccountSession {
 public protocol SessionList: AnyObject {
     /// 電波が戻ったときや、レート制限が明けたときに呼ぶ。失敗したままの読み込みをすぐやり直す。
     func recover()
-    /// トークンが無効と分かったときに呼ぶ。読み込みを打ち切り、以後の結果を捨てる。
-    func stop()
+    /// トークンが無効と分かったときに呼ぶ。読み込みを打ち切り、以後の結果を捨てる。読めなかったところには、ログインし直すと読めることを出す（docs/notices.md）。
+    /// - Parameter account: ログインし直すアカウント。
+    func stopUntilLogin(as account: RequestAccount)
     /// ストリーミングの接続の状態が変わったときと、登録したときに呼ぶ。まだつなぎに行っていなければnil。状態を画面に出さない一覧は何もしない。
     func streamingStateDidChange(_ state: ConnectionDiagnostics.StreamingState?)
     /// `AccountSession.saveReadPositions()`で呼ぶ。既読位置があれば待たずに保存し、保存し終えるまで待つ。既読位置のない一覧は何もしない。

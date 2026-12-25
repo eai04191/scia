@@ -16,6 +16,8 @@ final class ListServer: HTTPTransport {
         case lastPage([Int])
         /// `MastodonClient`が自分では再送しない失敗を返す。
         case refused
+        /// トークンが無効だと答える。
+        case loggedOut
     }
 
     /// 一覧のAPIへの1回のリクエスト。
@@ -115,6 +117,8 @@ final class ListServer: HTTPTransport {
             ids = rows
         case .refused:
             return try respond(403, Data(#"{"error":"This action is not allowed"}"#.utf8))
+        case .loggedOut:
+            return try respond(401, Data(#"{"error":"The access token was revoked"}"#.utf8))
         }
         return try respond(200, try list.body(ids))
     }
@@ -255,6 +259,11 @@ struct ListModelDriver {
 
     func stop() {
         tasks.close()
+    }
+
+    /// トークンが無効と分かったときに、セッションが止めるのと同じく止める。
+    func stopUntilLogin(as account: RequestAccount) {
+        (model as? any SessionList)?.stopUntilLogin(as: account)
     }
 
     /// 最初の読み込みを始め、行が並ぶまで待つ。

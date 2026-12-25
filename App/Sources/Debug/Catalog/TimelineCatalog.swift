@@ -7,6 +7,7 @@ enum TimelineCatalog {
     private static let offline = ErrorPresentation(URLError(.notConnectedToInternet))
     private static let badGateway = ErrorPresentation(MastodonAPIError(statusCode: 502, message: "Bad Gateway"))
     private static let tooManyRequests = ErrorPresentation(MastodonAPIError(statusCode: 429, message: "Too Many Requests"))
+    private static let loggedOut = ErrorPresentation.loginRequired(RequestAccount(id: "https://example.com#1", handle: "@user@example.com"))
 
     /// 投稿が1件もないときにタイムラインの全面に出す表示。
     @MainActor
@@ -26,6 +27,7 @@ enum TimelineCatalog {
             state("インターネットに接続できない", home, .failed(offline)),
             state("サーバーが応答できない（HTTP 502）", home, .failed(badGateway)),
             state("リクエストが多すぎて止められた（HTTP 429）", home, .failed(tooManyRequests)),
+            state("ログアウトされている", home, .failed(loggedOut)),
         ]
     }
 
@@ -44,6 +46,7 @@ enum TimelineCatalog {
             state("インターネットに接続できない", .failed(offline)),
             state("サーバーが応答できない（HTTP 502）", .failed(badGateway)),
             state("リクエストが多すぎて止められた（HTTP 429）", .failed(tooManyRequests)),
+            state("ログアウトされている", .failed(loggedOut)),
             state("ホームの末尾まで読んだ", .reachedEnd),
             state("通知の末尾まで読んだ", .reachedEnd, reachedEndText: TimelineViewController.Texts.notifications.reachedEnd),
             state("ヘッダーのあるタイムライン（プロフィール）に投稿がない", .reachedEnd, reachedEndText: TimelineViewController.Texts.profile.empty),
@@ -86,6 +89,7 @@ enum TimelineCatalog {
                 failure: tooManyRequests,
                 base: base
             )),
+            row("ログアウトされていて、読み込んでいない投稿を読み込めない", home.gapContentConfiguration(isLoading: false, failure: loggedOut, base: base)),
         ]
     }
 }

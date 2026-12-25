@@ -157,7 +157,7 @@ extension AccountListModel: SessionList {
         loader.retryFailedLoads()
     }
 
-    public func stop() {
-        tasks.close()
+    public func stopUntilLogin(as account: RequestAccount) {
+        loader.stopUntilLogin(as: account)
     }
 }

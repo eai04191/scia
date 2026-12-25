@@ -60,7 +60,7 @@ public enum SessionTexts {
     public static let linkPageUnreadable = String(localized: "リンク先のページを読み込めませんでした。", bundle: .module, comment: "リンクのタイトルを付けられなかった理由。ページを読めなかった。")
     public static let linkPageNoTitle = String(localized: "リンク先のページにタイトルがありませんでした。", bundle: .module, comment: "リンクのタイトルを付けられなかった理由。ページにタイトルがなかった。")
 
-    public static let reauthenticationListMessage = String(localized: "ログインし直すと読み込めます。", bundle: .module, comment: "ログアウトされたアカウントのリストの、読み込めない理由。")
+    static let reauthenticationListMessage = String(localized: "ログインし直すと読み込めます。", bundle: .module, comment: "ログアウトされたアカウントのリストの、読み込めない理由。")
     public static let linkProfileNotFound = String(localized: "リンク先のプロフィールが見つかりませんでした。", bundle: .module, comment: "リンクのメニューの「プロフィールとして開く」で、リンク先がプロフィールとして見つからなかった理由。")
     public static let listNotFound = String(localized: "リストが見つかりませんでした。", bundle: .module, comment: "`scia://list-members`で開いたリストが、自分のリストの中に見つからなかった。")
     public static let filterNotFound = String(localized: "フィルターが見つかりませんでした。", bundle: .module, comment: "`scia://filter-editor?id=`で開こうとしたフィルターが、自分のフィルターにない。")

@@ -177,7 +177,7 @@ struct AccountSessionTests {
         let list = RecordingList()
         session.register(list)
         var stoppedListsWhenNotified: Int?
-        session.onCredentialsInvalid = { stoppedListsWhenNotified = list.stopCount }
+        session.onCredentialsInvalid = { stoppedListsWhenNotified = list.loggedOutAccounts.count }
 
         session.reportUnauthorized()
         try await waitUntil { stoppedListsWhenNotified != nil }
@@ -202,7 +202,7 @@ struct AccountSessionTests {
 
         #expect(error?.isUnauthorized == true)
         #expect(notified == 1)
-        #expect(list.stopCount == 1)
+        #expect(list.loggedOutAccounts == [RequestAccount(session.credential, isOtherAccount: false)])
         #expect(session.streamingHub.state == .loginRequired)
     }
 
@@ -258,7 +258,7 @@ struct AccountSessionTests {
         session.reportUnauthorized()
 
         #expect(notified)
-        #expect(list.stopCount == 1)
+        #expect(list.loggedOutAccounts.count == 1)
         #expect(transport.requests(to: "/api/v1/accounts/verify_credentials").isEmpty)
     }
 
@@ -280,7 +280,7 @@ struct AccountSessionTests {
         try await waitUntil { session.tasks.runningCount == ongoingTasks }
 
         #expect(transport.requests(to: "/api/v1/accounts/verify_credentials").count == 1)
-        #expect(list.stopCount == 0)
+        #expect(list.loggedOutAccounts.isEmpty)
         #expect(!notified)
     }
 
@@ -545,14 +545,15 @@ struct AccountSessionTests {
 @MainActor
 private final class RecordingList: SessionList {
     private(set) var recoverCount = 0
-    private(set) var stopCount = 0
+    /// 止めたときに受け取った、ログインし直すアカウント。
+    private(set) var loggedOutAccounts: [RequestAccount] = []
 
     func recover() {
         recoverCount += 1
     }
 
-    func stop() {
-        stopCount += 1
+    func stopUntilLogin(as account: RequestAccount) {
+        loggedOutAccounts.append(account)
     }
 
     private(set) var savedReadPositionCount = 0

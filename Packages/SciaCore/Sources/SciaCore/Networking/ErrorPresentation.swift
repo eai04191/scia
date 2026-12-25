@@ -43,6 +43,16 @@ public struct ErrorPresentation: Hashable, Sendable {
         ErrorPresentation(message: "\(lead)\n\(text)", code: nil, loggedOutAccount: loggedOutAccount)
     }
 
+    /// ログアウトされていて一覧を読めない理由。SciaCoreの一覧のモデルは、止まったときに自分でこれを画面に渡す。
+    public static func loginRequired(_ account: RequestAccount) -> ErrorPresentation {
+        ErrorPresentation(message: SessionTexts.reauthenticationListMessage, code: nil, loggedOutAccount: account)
+    }
+
+    /// 一覧に出す理由。ログアウトされていて読めなかったなら、401の文と番号の代わりに、ログインし直すと読めることを出す。
+    var askingToLogIn: ErrorPresentation {
+        loggedOutAccount.map(Self.loginRequired) ?? self
+    }
+
     @_spi(FailureDisplay) public var text: String {
         code.map { String(localized: "\(message)（\($0)）", bundle: .module, comment: "補足を括弧で添えて1行にしたもの。アラートなど、補足だけを小さく出せないところで使う。") } ?? message
     }

@@ -124,6 +124,11 @@ extension FollowedTagsModel: SessionList {
         loader.retryFailedLoads(purpose: .display)
     }
 
+    public func stopUntilLogin(as account: RequestAccount) {
+        loader.stopUntilLogin(as: account)
+    }
+
+    /// 読み込みを打ち切る。画面を外したときに呼ぶ。
     public func stop() {
         tasks.close()
     }

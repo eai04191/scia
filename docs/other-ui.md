@@ -79,6 +79,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
   - 読み始めたあとに画面をつないでも、別の画面に替えてもよい。つないだときに、今の並びと状態が届く
   - `SearchModel`は、打っている途中の候補が並んでいる画面をつないでから始める。候補を、最初の結果へ動きで置き換えるため
   - 新着が届く経路の状態の表示（`streamingStatus`）を出す一覧は[pull-status.md](pull-status.md)に並べてある
+- 中央と末尾に出す失敗（`TimelineContentState.failed`、`TimelineFooterState.failed`）に`loggedOutAccount`があれば、再試行のボタンの代わりに、そのアカウントにログインし直すボタンを置く。ボタンの名前は`TimelineScreenTexts.recovery(from:retry:)`、読み込めなかったギャップの行と検索の結果の行の文は`rowFailure(_:)`。トークンが無効と分かったら、セッションが登録した一覧を止め、この失敗を自分で画面に渡させるので、UIから止めたり、読み込み中の表示を替えたりしない（[notices.md](notices.md)の「場面ごと」）
 - ブックマーク、お気に入り、引用した投稿（`SavedStatusesModel`）と、フォロー中のハッシュタグ（`FollowedTagsModel`）には、`TimelineModel`の関数のほかに、その一覧のあるタブを選んでいるかを`setTabSelected(_:)`で、アプリに戻ったことを`enterForeground()`で伝える。タブに置かずに開いたときは、開いた先のタブを選んでいるかを伝える。伝えないと、ほかの端末で変えた分が入らず、ブックマークなどでは外した行も残り続ける。`setVisible(_:)`とは違い、スレッドやビューアを上に重ねても、タブを選んでいる間はtrueのままにする
 - 人のリスト（お気に入りした人、フォロワー、リストのメンバー、ミュート、ブロックなど）は、どれも`AccountListModel`を種類（`AccountListKind`）だけ替えて作る。見出しと、人がいないときの文は`TimelineTexts.accountList(_:)`、行のスワイプで解除する操作の名前とアイコンは`AccountListKind.removalTitle`と`removalChange`
   - ミュートとブロックの解除は`ServerActions.change(_:of:as:)`で送る。行は、サーバーが受け付けたら除かれる

@@ -3,12 +3,15 @@ import UIKit
 
 /// タイムライン末尾の、古い投稿や通知の読み込み状態を出すフッター。
 final class TimelineFooterView: UICollectionReusableView {
-    var onRetry: (() -> Void)?
+    /// 読み込めなかったときのボタンを選択したら、出している理由を渡して呼ぶ。
+    var onRecover: ((ErrorPresentation) -> Void)?
 
+    private var failure: ErrorPresentation?
     private let indicator = UIActivityIndicatorView(style: .medium)
     private let label = UILabel()
-    private lazy var retryButton = UIButton(configuration: .plain(), primaryAction: UIAction(title: TimelineScreenTexts.retry) { [weak self] _ in
-        self?.onRetry?()
+    private lazy var retryButton = UIButton(configuration: .plain(), primaryAction: UIAction { [weak self] _ in
+        guard let self, let failure else { return }
+        onRecover?(failure)
     })
     private let stack = UIStackView()
 
@@ -54,6 +57,8 @@ final class TimelineFooterView: UICollectionReusableView {
         case .failed(let presentation):
             indicator.stopAnimating()
             label.attributedText = presentation.attributedText(sentence: TimelineScreenTexts.footerFailure(reason:), textStyle: .footnote)
+            failure = presentation
+            retryButton.configuration?.title = TimelineScreenTexts.recovery(from: presentation)
             retryButton.isHidden = false
         case .reachedEnd:
             indicator.stopAnimating()

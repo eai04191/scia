@@ -11,9 +11,15 @@ public enum TimelineScreenTexts {
 
     public static let reload = String(localized: "再読み込み", bundle: .module, comment: "1件もないときの表示のボタン。")
     public static let retry = String(localized: "再試行", bundle: .module, comment: "読み込めなかったときの表示のボタン。")
-    public static let loadFailure = String(localized: "読み込めませんでした", bundle: .module, comment: "1件もないまま読み込めなかったときの見出し。")
+    public static let loadFailure = String(localized: "読み込めませんでした", bundle: .module, comment: "1件もないまま読み込めなかったときの見出しと、ログアウトされていて読み込めなかった行の文。")
     public static let regeneratingTitle = String(localized: "ホームを準備しています", bundle: .module, comment: "サーバーがホームを作り直しているときの見出しと説明。")
     public static let regeneratingDetail = String(localized: "しばらく使っていなかったため、サーバーがホームを作り直しています。少し待ってから再読み込みしてください。", bundle: .module)
+
+    /// 読み込めなかった一覧の中央と末尾に置くボタンの名前。ログアウトされていれば、再試行しても読めないので、`ErrorPresentation.loggedOutAccount`でログインし直すボタンにする。
+    /// - Parameter retry: ログアウトされていないときの、再試行のボタンの名前。
+    public static func recovery(from failure: ErrorPresentation, retry: String = retry) -> String {
+        failure.loggedOutAccount == nil ? retry : NoticeTexts.logIn
+    }
 
     public static func footerFailure(reason: String) -> String {
         String(localized: "読み込めませんでした: \(reason)", bundle: .module, comment: "タイムラインの末尾に出す、続きを読み込めなかった文。理由の文言を埋める。")
@@ -31,7 +37,12 @@ public enum TimelineScreenTexts {
         }
     }
 
-    public static let loadFailureTapToRetry = String(localized: "読み込めませんでした。タップして再試行", bundle: .module, comment: "選択すると再読み込みする行で、読み込めなかったとき。読み込んでいない投稿の行と、検索の結果の行に出す。")
+    /// 読み込めなかったギャップの行と、検索の結果の種類ごとの行の文。ログアウトされていれば選択しても再試行しないので、そう書かない。
+    public static func rowFailure(_ failure: ErrorPresentation) -> String {
+        failure.loggedOutAccount == nil ? loadFailureTapToRetry : loadFailure
+    }
+
+    private static let loadFailureTapToRetry = String(localized: "読み込めませんでした。タップして再試行", bundle: .module, comment: "選択すると再読み込みする行で、読み込めなかったとき。読み込んでいない投稿の行と、検索の結果の行に出す。")
     public static let loading = String(localized: "読み込み中", bundle: .module, comment: "読み込んでいない投稿の行で、読み込んでいる間。")
     public static let loadGap = String(localized: "読み込んでいない投稿を読み込む", bundle: .module, comment: "読み込んでいない投稿の行。")
 

@@ -197,6 +197,13 @@ public final class FeedTimelineModel {
         tasks.close()
     }
 
+    /// トークンが無効と分かったときに、セッションが呼ぶ。`stop()`で画面を外したあとなら何もしない。
+    public func stopUntilLogin(as account: RequestAccount) {
+        guard !isStopped else { return }
+        stop()
+        presenter.showLoginRequired(for: account)
+    }
+
     /// 停止時（`stop()`またはセッション終了時）に呼ぶコールバックを追加する。購読解除後に追加順で実行される。
     public func onStop(_ action: @escaping @MainActor () -> Void) {
         tasks.onClose(action)
@@ -581,8 +588,12 @@ public final class FeedTimelineModel {
         regeneratingRetryTask = nil
     }
 
-    /// ギャップがタップされたときに呼ぶ。失敗して自動読み込み対象外になったギャップも読み込む。
+    /// ギャップがタップされたときに呼ぶ。失敗して自動読み込み対象外になったギャップも読み込む。ログアウトされて止まっていれば、その行に理由を出す。
     public func selectGap(_ id: String, from direction: TimelineStore.GapDirection) {
+        guard !isStopped else {
+            presenter.showLoginRequired(forGap: id)
+            return
+        }
         loadGap(id, from: direction, isAutomatic: false)
     }
 

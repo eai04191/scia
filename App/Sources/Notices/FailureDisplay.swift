@@ -208,7 +208,8 @@ private struct FailureAlertModifier: ViewModifier {
 
 enum FailureText {
     /// ボタンを配置できない箇所（選択すると再読み込みする行の説明など）に出す理由のテキスト。「ログインし直す」ボタンは付かないため、
-    /// 401にならない通信か、401になり得るのが現在のアカウントのみで再認証バナーから対処できる箇所に限って使う。
+    /// 401にならない通信か、401になり得るのが現在のアカウントのみで再認証バナーから対処できる箇所か、
+    /// 1つだけ置けるボタンを`TimelineScreenTexts.recovery(from:retry:)`で替える一覧に限って使う。
     static func withoutLogIn(_ reason: ErrorPresentation) -> String {
         reason.text
     }
@@ -216,8 +217,7 @@ enum FailureText {
 
 extension ErrorPresentation {
     /// 文言の下に補足（ステータスコードなど）を一段小さく薄い色で添える。補足は調査用のため、読まなくても内容が分かるようにする。
-    /// 「ログインし直す」ボタンは付かないため、`FailureText.withoutLogIn`と同じくボタンを配置できない箇所だけで使う。
-    /// タイムラインの読み込み失敗のように、401時に再試行ボタンがログインし直しに切り替わる箇所（`SessionController.showReauthenticationPrompt`）が該当する。
+    /// 「ログインし直す」ボタンは付かないため、`FailureText.withoutLogIn`と同じ箇所だけで使う。
     /// - Parameter sentence: 理由の文言から表示する文全体を生成するクロージャー。理由を別の文に埋め込む箇所で渡す。
     func attributedText(sentence: (String) -> String = { $0 }, textStyle: UIFont.TextStyle, color: UIColor = .secondaryLabel) -> NSAttributedString {
         let result = NSMutableAttributedString(string: sentence(message), attributes: [

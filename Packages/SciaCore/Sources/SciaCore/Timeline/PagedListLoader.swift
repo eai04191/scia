@@ -129,6 +129,13 @@ final class PagedListLoader {
         }
     }
 
+    /// トークンが無効と分かったので止め、読めなかったところに、ログインし直すと読めることを出す。画面を外して止めたあとなら何もしない。
+    func stopUntilLogin(as account: RequestAccount) {
+        guard !tasks.isClosed else { return }
+        tasks.close()
+        presenter.showLoginRequired(for: account)
+    }
+
     /// 一覧が、ここを通さずに受け取った先頭のページを、読めたときと同じく画面に渡す。
     func showReceivedPage() {
         guard !tasks.isClosed, let list else { return }

@@ -26,6 +26,10 @@ final class TimelinePresenter {
     /// 読み込みを頼んでから、ストアの読み込みが戻るまでのギャップ。続きと同じ理由で、頼んだときに記録する。
     /// ストアの記録だけを画面に渡すと、続けて2つ頼んだときに、先に頼んだほうが読み込み中にならない。
     private var requestedGapIDs: Set<String> = []
+    /// ログアウトされて止まっている理由。止まっていなければnil。
+    private var loginRequired: ErrorPresentation?
+    /// 止まったあとに選択したギャップ。選択していないギャップには理由を出さない。
+    private var gapIDsRequiringLogin: Set<String> = []
 
     private func presentCurrentState(on display: any TimelineDisplay) {
         guard hasPresented else { return }
@@ -42,14 +46,14 @@ final class TimelinePresenter {
 
     func setContentState(_ state: TimelineContentState) {
         hasPresented = true
-        contentState = state
-        display?.setContentState(state)
+        contentState = settled(state)
+        display?.setContentState(contentState)
     }
 
     func setFooterState(_ state: TimelineFooterState) {
         hasPresented = true
-        footerState = state
-        display?.setFooterState(state)
+        footerState = settled(state)
+        display?.setFooterState(footerState)
     }
 
     func setUnreadCount(_ count: Int, isLowerBound: Bool) {
@@ -72,16 +76,20 @@ final class TimelinePresenter {
         _ entries: [TimelineEntry], keeping anchorID: TimelineEntry.ID? = nil, placingAtTop topID: TimelineEntry.ID? = nil, keepsOffset: Bool = false, cause: TimelineChangeCause,
         keepingRowContentsOf base: [TimelineEntry]? = nil, footer: TimelineFooterState? = nil
     ) {
+        record(entries)
         if let footer {
             // 先頭から置き換えたあとに読む続きが残っていれば、読み込み中のままにする。
-            footerState = isLoadingOlder ? .loading : footer
+            footerState = settled(isLoadingOlder ? .loading : footer)
         }
-        record(entries)
         if display == nil, let id = topID ?? anchorID {
             unplacedID = id
         }
         display?.setEntries(entries, keeping: anchorID, placingAtTop: topID, keepsOffset: keepsOffset, cause: cause, keepingRowContentsOf: base)
-        if footer != nil {
+        if loginRequired != nil {
+            // 止まったあとに最後の行を除くと、理由を出す場所が末尾から中央に替わる。
+            setContentState(contentState)
+            setFooterState(footerState)
+        } else if footer != nil {
             display?.setFooterState(footerState)
         }
     }
@@ -139,9 +147,44 @@ final class TimelinePresenter {
     ///   - ids: ストアが読み込んでいるギャップ。補完の続きで読むギャップのように、`requestGap(_:)`を通らないものもある。
     ///   - failures: ストアが読めなかったギャップ。再読み込みを頼んだものは、画面に出さない。
     func showGapStates(loading ids: Set<String>, failures: [String: ErrorPresentation]) {
-        let loading = ids.union(requestedGapIDs)
-        let failures = failures.filter { !loading.contains($0.key) }
+        let loading = loginRequired == nil ? ids.union(requestedGapIDs) : []
+        var failures = failures.filter { !loading.contains($0.key) }.mapValues(\.askingToLogIn)
+        for id in gapIDsRequiringLogin {
+            failures[id] = loginRequired
+        }
         gapStates = (loading, failures)
         display?.setGapStates(loading: loading, failures: failures)
+    }
+
+    // MARK: - ログアウト
+
+    /// トークンが無効と分かって一覧を止めたあとに呼ぶ。読めた行は残し、行がなければ中央に、あれば末尾に、ログインし直すと読めることを出す。
+    /// 並びの終わりまで読んだ末尾と、サーバーが読ませない一覧は、ログインし直しても変わらないので、そのままにする。
+    func showLoginRequired(for account: RequestAccount) {
+        loginRequired = .loginRequired(account)
+        if let gapStates { showGapStates(loading: [], failures: gapStates.failures) }
+        setContentState(contentState)
+        setFooterState(footerState)
+    }
+
+    /// 止まったあとに選択したギャップの行に、読めない理由を出す。画面を外して止めたときは何もしない。
+    func showLoginRequired(forGap id: String) {
+        guard loginRequired != nil else { return }
+        gapIDsRequiringLogin.insert(id)
+        showGapStates(loading: [], failures: gapStates?.failures ?? [:])
+    }
+
+    private func settled(_ state: TimelineContentState) -> TimelineContentState {
+        if let loginRequired, state != .unavailable {
+            return entries.isEmpty ? .failed(loginRequired) : .loaded
+        }
+        return if case .failed(let failure) = state { .failed(failure.askingToLogIn) } else { state }
+    }
+
+    private func settled(_ state: TimelineFooterState) -> TimelineFooterState {
+        if let loginRequired, contentState != .unavailable, state != .reachedEnd {
+            return entries.isEmpty ? .idle : .failed(loginRequired)
+        }
+        return if case .failed(let failure) = state { .failed(failure.askingToLogIn) } else { state }
     }
 }

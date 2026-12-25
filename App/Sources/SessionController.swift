@@ -735,6 +735,7 @@ final class SessionController {
         session.statuses.onQuoteSourcesChange = { [weak self] changes, change in self?.applyQuoteSourceChanges(changes, affecting: change) }
         composer.onShowScheduledStatuses = { [weak self] in self?.open(.scheduled) }
         scheduled.onRewrite = { [weak self] status in self?.confirmRewriting(status) }
+        scheduled.viewController.onLogIn = { [weak self] in self?.reauthenticate($0) }
         installAccountButton(on: scheduled.viewController)
         installNotificationRequests()
         installAccountButton(on: searchRoot)
@@ -1209,11 +1210,7 @@ final class SessionController {
     private func configure(_ viewController: TimelineViewController) {
         timelines.add(viewController)
         viewController.notices = notices
-        if authorization.state == .invalid {
-            showReauthenticationPrompt(on: viewController)
-            // トークンが無効と分かったあとに作ったタイムラインは、セッションが止めていて読み込まないので、空のまま残さず、ログインし直しを促す。
-            viewController.setContentState(.failed(Self.reauthenticationListMessage))
-        }
+        viewController.onLogIn = { [weak self] in self?.reauthenticate($0) }
         viewController.setCoveredByInAppBrowser(browserCoversTimelines)
         viewController.holdsSettingsChanges = shownSettingsCount > 0
         viewController.onFocusInlineCompose = { [weak self] in self?.composer.beginEditing() }
@@ -3141,6 +3138,7 @@ final class SessionController {
         list.viewController.notices = notices
         list.viewController.onOpenURL = { [weak self] url, browser in self?.open(url, in: browser) }
         list.onRewrite = { [weak self] status in self?.confirmRewriting(status) }
+        list.viewController.onLogIn = { [weak self] in self?.reauthenticate($0) }
         session.statuses.register(list.model)
         pushedScheduled.append(list)
         list.viewController.listStyle.holdsChanges = shownSettingsCount > 0
@@ -3472,24 +3470,7 @@ final class SessionController {
         notices.reauthentication = NoticeCenter.Reauthentication(handle: credential.handle, isInProgress: isReauthenticating) { [weak self] in
             self?.reauthenticate()
         }
-        for timeline in timelines.allObjects {
-            showReauthenticationPrompt(on: timeline)
-        }
     }
-
-    /// タイムラインの再試行ボタンも、ログインし直しにする。止めた後の再試行は何も読まず、ログインし直すまで読み込めないため。
-    private func showReauthenticationPrompt(on viewController: TimelineViewController) {
-        viewController.onRetry = { [weak self] in self?.reauthenticate() }
-        // 読み込みの途中で止めたタイムラインが、読み込み中のまま残らないようにする。
-        if viewController.contentState == .loading {
-            viewController.setContentState(.failed(Self.reauthenticationListMessage))
-        }
-        if viewController.footerState == .loading {
-            viewController.setFooterState(.failed(Self.reauthenticationListMessage))
-        }
-    }
-
-    private static let reauthenticationListMessage = ErrorPresentation(message: SessionTexts.reauthenticationListMessage, code: nil)
 
     /// 失敗の理由のボタンから、そのアカウントにログインし直す。このセッションのアカウントなら、再ログインのバナーと同じ流れにする。
     func reauthenticate(_ account: RequestAccount) {
