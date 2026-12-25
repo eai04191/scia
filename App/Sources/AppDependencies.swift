@@ -211,9 +211,7 @@ enum AppDependencies {
         #else
         let transport = BurstMonitoringTransport(base: URLSessionTransport(), monitor: RequestBurstLog.monitor)
         #endif
-        return SignedInAccounts(settings: settings, registry: { try? accounts.get() }) {
-            MastodonClient(credential: $0, transport: transport, isOtherAccount: true, receivedAccounts: $1)
-        }
+        return SignedInAccounts(settings: settings, registry: { try? accounts.get() }, transport: transport)
     }()
 
     static let oauth = OAuthClient(

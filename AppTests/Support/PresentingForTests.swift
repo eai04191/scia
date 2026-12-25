@@ -32,6 +32,18 @@ extension UIViewController {
     }
 }
 
+extension UIAlertController {
+    /// 出ているアラートを閉じ、`matches`に合うボタンの処理を行う。ボタンをコードから選択する公開の方法がないため、渡した処理を取り出して呼ぶ。
+    func selectForTesting(where matches: (UIAlertAction) -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+        let matching = actions.first(where: matches)
+        let action = try #require(matching, sourceLocation: sourceLocation)
+        typealias Handler = @convention(block) (UIAlertAction) -> Void
+        let handler = try #require(action.value(forKey: "handler").map { unsafeBitCast($0 as AnyObject, to: Handler.self) }, sourceLocation: sourceLocation)
+        try await dismissForTesting(sourceLocation: sourceLocation)
+        handler(action)
+    }
+}
+
 extension TuningStore {
     /// アプリ内のSafariのシートを動かさずに出すチューニング。実際の時間で動かすと、動きの終わりを待つテストがテスト用のMacで終わらない。
     static func withoutBrowserMotion() -> TuningStore {

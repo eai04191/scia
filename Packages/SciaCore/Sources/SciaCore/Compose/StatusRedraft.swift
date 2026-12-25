@@ -44,10 +44,10 @@ public struct ComposeRedraftService {
     }
 
     /// `client`で送る口を組む。新しい投稿に付け直すので、添付は残して削除する。
-    public init(client: @escaping @MainActor @Sendable () -> MastodonClient) {
+    public init(client: MastodonClient) {
         self.init(
-            deleteStatus: { try await client().deleteStatus($0, deleteMedia: false) },
-            waitUntilReleased: { try await client().waitUntilReleased($0) }
+            deleteStatus: { try await client.deleteStatus($0, deleteMedia: false) },
+            waitUntilReleased: { try await client.waitUntilReleased($0) }
         )
     }
 

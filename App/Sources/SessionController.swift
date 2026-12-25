@@ -396,7 +396,7 @@ final class SessionController {
         let tasks = session.tasks
         self.tasks = tasks
         let client = session.client
-        otherAccounts = OtherAccounts(current: credential, tasks: tasks, settings: settings, shared: signedInAccounts, registry: registry, defaults: defaults)
+        otherAccounts = OtherAccounts(current: credential, tasks: tasks, settings: settings, shared: signedInAccounts, defaults: defaults)
         let streamingHub = session.streamingHub
         let home = FeedTimelineController(feed: .home, session: session)
         let local = FeedTimelineController(feed: .local, session: session)
@@ -2355,8 +2355,9 @@ final class SessionController {
 
     /// 投稿欄で`account`として書き始める。決まりはdocs/compose.mdの「ほかのアカウントで書く」にある。
     /// 編集や再投稿の途中なら、今のアカウントで返信を始めるときと同じく、やめてよいか聞く。投稿するアカウントは、`proceed`に渡したものを投稿欄の入り口が替える。
-    private func write(as account: OtherAccount, starting: ComposeStart, _ proceed: @escaping (ComposeAccount<UIImage>) -> Void) {
-        startComposing(starting) { [weak self] in
+    /// - Parameter original: 投稿のメニューから始めるときの、今のアカウントから見た投稿。始められなかったら、この投稿の失敗として「最近の失敗」に残す。
+    private func write(as account: OtherAccount, starting: ComposeStart, original: Status? = nil, _ proceed: @escaping (ComposeAccount<UIImage>) -> Void) {
+        startComposing(starting, as: account, original: original) { [weak self] in
             guard let self else { return }
             proceed(composeAccount(for: account))
         }
@@ -2471,7 +2472,7 @@ final class SessionController {
             makeAccount: { self.composeAccount(for: account) },
             makeCompletionSources: {
                 CompletionModel.Sources(client: client).remembering(customEmojisIn: AppDependencies.customEmojis.cache(for: account.credential.instance))
-                    .readingPersonalEmojiSet(with: client) { try await account.loadedCapabilities { try await client.serverCapabilities() } }
+                    .readingPersonalEmojiSet(with: client) { try await account.loadedCapabilities() }
             },
             displaySettings: displaySettings,
             loadDisplayDomain: { [weak self] in
@@ -2508,9 +2509,9 @@ final class SessionController {
 
     /// `account`として書くときの送り先。今のアカウントのタイムラインには入れず、送れたら、どのアカウントで送ったかを知らせる。
     /// 失敗は投稿欄に出し、このセッションのログインし直しの案内にはつなげない。
-    /// 書いている間にそのアカウントにログインし直しても新しいトークンで送るよう、送るたびにそのアカウントの今の認証情報でクライアントを作る。
+    /// 書いている間にそのアカウントからログアウトしていれば送られず、ログインし直していれば新しいトークンで送られる（`SignedInAccounts`）。
     private func composeAccount(for account: OtherAccount) -> ComposeAccount<UIImage> {
-        let client = otherAccounts.latestClient(for: account)
+        let client = otherAccounts.client(for: account)
         let handle = account.credential.handle
         // 処理できない画像の形式は、今のアカウントのサーバーのバージョンごとに記録している。ほかのアカウントのサーバーのバージョンは読まないので記録せず、
         // 処理できなかったときにJPEGで再送するのを、送るたびに行う。
@@ -2532,20 +2533,15 @@ final class SessionController {
                 self?.showToggledNotice(OtherAccountTexts.title(OtherAccountTexts.posted, handle: handle))
             }
         }, onScheduleRewritten: { [weak self] id in
-            self?.cancelRewrittenSchedule(id, as: client())
+            self?.cancelRewrittenSchedule(id, as: client)
         }, customVisibilities: { [weak account] in
             account?.capabilities.customVisibilities ?? .none
         }, supportsLocalOnly: { [weak account] in
             account?.capabilities.supportsLocalOnly ?? false
         }, loadAudienceDestinations: { kind in
-            try await client().audienceDestinations(kind)
+            try await client.audienceDestinations(kind)
         }) { draft in
-            try await client().submit(draft) { [weak account] in
-                guard let account else { throw CancellationError() }
-                // 読めていなければ、送るのと同じく、そのアカウントの今の認証情報で読む。
-                let latest = await client()
-                return try await account.loadedCapabilities { try await latest.serverCapabilities() }.quotes
-            }
+            try await client.submit(draft) { try await account.loadedCapabilities().quotes }
         }
     }
 
@@ -2602,18 +2598,9 @@ final class SessionController {
 
     /// ほかのアカウントとして、ハッシュタグをフォロー、ミュート、プロフィールで紹介する。済んだことと失敗は、このウィンドウの`otherAccounts`のチップで出す。
     private func perform(_ command: HashtagMenuCommand, on name: String, as account: OtherAccount) {
-        let actions = otherAccounts.hashtagActions(for: account)
-        switch command {
-        case .mute(let duration): actions.mute?.mute(name, duration)
-        case .unmute: actions.mute?.unmute(name)
-        case .follow: actions.follow?.turnOn(name)
-        case .unfollow: actions.follow?.turnOff(name)
-        case .feature: actions.feature?.turnOn(name)
-        case .unfeature: actions.feature?.turnOff(name)
-        case .url, .openTimeline, .openAccountStatuses, .addToCompose, .customize:
-            // 「別のアカウントで」の並びから除いているので来ない（`StatusMenuTree.sameForEveryAccountHashtagItems`）。
-            break
-        }
+        // ほかの項目は「別のアカウントで」の並びから除いているので来ない（`StatusMenuTree.sameForEveryAccountHashtagItems`）。
+        guard let change = command.change else { return }
+        otherAccounts.send(change, to: name, as: account)
     }
 
     private func perform(_ statusAction: StatusAction, on status: Status, as account: OtherAccount, original: Status) {
@@ -2643,20 +2630,20 @@ final class SessionController {
             return
         case .reply:
             UserAction.reply.record()
-            write(as: account, starting: .reply(switchesAccount: true)) { [weak self] writing in self?.composer.reply(to: status, as: writing) }
+            write(as: account, starting: .reply(switchesAccount: true), original: original) { [weak self] writing in self?.composer.reply(to: status, as: writing) }
             return
         case .quote:
             UserAction.quote.record()
             // そのアカウントのサーバーで探した投稿なので、引用できるかはログインしている人向けの形で分かっている。
-            write(as: account, starting: .quote(switchesAccount: true)) { [weak self] writing in self?.composer.quote(status, as: writing) }
+            write(as: account, starting: .quote(switchesAccount: true), original: original) { [weak self] writing in self?.composer.quote(status, as: writing) }
             return
         case .edit:
             UserAction.editStatus.record()
-            startEditing(status, as: account)
+            startEditing(status, as: account, original: original)
             return
         case .redraft:
             UserAction.redraftStatus.record()
-            startRedrafting(status, as: account)
+            startRedrafting(status, as: account, original: original)
             return
         case .editHistory, .openFavouritedBy, .openRebloggedBy, .openQuotes, .setQuotePolicy, .revokeQuote, .viewAPIResponse:
             // 「別のアカウントで」の並びから除いているので来ない（`StatusMenuTree.sameForEveryAccountItems`）。
@@ -2682,7 +2669,7 @@ final class SessionController {
 
     /// ほかのアカウントとして投稿を削除する。今のアカウントで削除するときと同じく、元に戻せないので確かめてから送る。
     private func confirmDeleting(_ status: Status, as account: OtherAccount, original: Status) {
-        presentOnTop(UIAlertController(Confirmation.deleting(actor: "@\(account.credential.username)"), preferredStyle: .alert) { [weak self] _ in
+        presentOnTop(UIAlertController(Confirmation.deleting(actor: account.actor), preferredStyle: .alert) { [weak self] _ in
             self?.delete(status, as: account, original: original)
         }, as: .transient, animated: true)
     }
@@ -2712,8 +2699,7 @@ final class SessionController {
 
     /// ほかのアカウントとしての関係の変更。取り消しにくい変更は、どのアカウントで行うかを見出しに入れて確かめてから送る。
     private func confirmChanging(_ change: UserRelationChange, of relation: UserRelation, as account: OtherAccount) {
-        // 見出しは、メニューの行と同じくサーバー名を省く。ハンドルの全体を入れると、長いサーバー名の途中で折り返して読みにくいため。
-        guard let confirmation = Confirmation.relationChange(change, acct: relation.acct, endorsed: relation.relationship.endorsed, actor: "@\(account.credential.username)") else {
+        guard let confirmation = Confirmation.relationChange(change, acct: relation.acct, endorsed: relation.relationship.endorsed, actor: account.actor) else {
             send(change, to: relation, as: account)
             return
         }
@@ -3294,24 +3280,14 @@ final class SessionController {
         notices.showTransient(Notice(id: "user.relationChanged", kind: .success, title: change.doneTitle(relationship)), duration: AppDependencies.tuning.value(of: TuningCatalog.mediaSavedChipDuration))
     }
 
-    /// 「別のアカウントで」開けるシートが送るときのクライアント。ほかのアカウントなら、送るたびにそのアカウントの今の認証情報で作る。
-    /// 失敗の理由の「ログインし直す」でログインし直したあと、同じシートで再送しても、新しいトークンで送るため。
-    private func sheetClient(as otherAccount: OtherAccount?) -> @MainActor @Sendable () -> MastodonClient {
-        if let otherAccount {
-            return otherAccounts.latestClient(for: otherAccount)
-        }
-        let client = client
-        return { client }
-    }
-
     /// 相手のプロフィールに書く、自分にしか見えないメモのシートを開く。保存したら、シートを閉じて知らせ、開いているその人のプロフィールにも反映する。
     /// - Parameter otherAccount: 「別のアカウントで」から開いたときの、そのアカウント。そのアカウントとして書き、どのアカウントで書いたかを知らせる。
     ///   今のアカウントのプロフィールや関係は変えず、失敗はこのセッションのログインし直しの案内につなげない。
     private func presentNoteEditor(for relation: UserRelation, as otherAccount: OtherAccount? = nil) {
-        let client = sheetClient(as: otherAccount)
+        let client = otherAccount.map(otherAccounts.client) ?? client
         let actorHandle = otherAccount?.credential.handle
         let editor = AccountNoteEditor(accountID: relation.accountID, note: relation.relationship.note) { id, comment in
-            try await client().setNote(id, comment: comment)
+            try await client.setNote(id, comment: comment)
         }
         logger.info("account note sheet opened (empty: \(relation.relationship.note.isEmpty, privacy: .public))")
         let controller = AccountNoteViewController(editor: editor, acct: relation.acct, tasks: tasks.child(), settings: settings)
@@ -3338,11 +3314,11 @@ final class SessionController {
     /// 通報のシートを開く。送れたら、シートを閉じて知らせる。
     /// - Parameter otherAccount: 「別のアカウントで」から開いたときの、そのアカウント。そのアカウントのサーバーへ送り、どのアカウントで送ったかを知らせる。
     private func presentReport(accountID: String, acct: String, statusID: String?, as otherAccount: OtherAccount? = nil) {
-        let client = sheetClient(as: otherAccount)
+        let client = otherAccount.map(otherAccounts.client) ?? client
         let actorHandle = otherAccount?.credential.handle
         let draft = ReportDraft(accountID: accountID, acct: acct, statusID: statusID, api: ReportDraft.API(
-            rules: { try await client().instanceRules() },
-            submit: { try await client().report($0) }
+            rules: { try await client.instanceRules() },
+            submit: { try await client.report($0) }
         ))
         logger.info("report sheet opened (status: \(statusID != nil, privacy: .public))")
         let sheet = ReportView.sheet(draft: draft) { [weak self] in
@@ -3358,7 +3334,7 @@ final class SessionController {
     /// - Parameter otherAccount: 「別のアカウントで」から開いたときの、そのアカウント。そのアカウントのリストを出し、どのアカウントで失敗したかを添える。
     ///   今のアカウントのプロフィールや関係、タブは変えず、失敗はこのセッションのログインし直しの案内につなげない。
     private func presentListMembership(accountID: String, acct: String, as otherAccount: OtherAccount? = nil) {
-        let client = sheetClient(as: otherAccount)
+        let client = otherAccount.map(otherAccounts.client) ?? client
         let actorHandle = otherAccount?.credential.handle
         let myAccountID = otherAccount?.credential.accountID ?? credential.accountID
         let model = ListMembershipModel(isMyself: accountID == myAccountID, api: ListMembershipModel.API(client: client, accountID: accountID, acct: acct), tasks: tasks.child())
@@ -3376,7 +3352,7 @@ final class SessionController {
         logger.info("list membership sheet opened")
         let sheet = ListMembershipView.sheet(model: model, acct: acct) { [weak self, weak model] onCreate in
             guard let model else { return }
-            self?.listEditor.presentCreate(create: { try await model.create(title: $0) }, otherAccount: otherAccount.map { "@\($0.credential.username)" }, onCreate: onCreate)
+            self?.listEditor.presentCreate(create: { try await model.create(title: $0) }, otherAccount: otherAccount?.actor, onCreate: onCreate)
         }
         presentOnTop(sheet, as: .screen(.listMembership(acct: acct)), animated: true)
         model.load()
@@ -3760,7 +3736,11 @@ final class SessionController {
 
     /// 書きかけの投稿欄で`start`を始める。そのまま始めるか、聞いてから始めるか、始められないと知らせるかは、`Confirmation.starting`が決める。
     /// 返信、引用、編集、再投稿を始める入口は、どれもここを通す。
-    private func startComposing(_ start: ComposeStart, _ proceed: @escaping () -> Void) {
+    /// - Parameters:
+    ///   - account: 「別のアカウントで」で始めるときの、そのアカウント。メニューや確認を出している間にログアウトしていれば、投稿欄に触れずに知らせる。
+    ///   - original: `account`で始めるときの、今のアカウントから見た投稿。
+    private func startComposing(_ start: ComposeStart, as account: OtherAccount? = nil, original: Status? = nil, _ proceed: @escaping () -> Void) {
+        guard canStart(start, as: account, original: original) else { return }
         switch Confirmation.starting(start, draft: composer.model, now: now()) {
         case .proceed:
             proceed()
@@ -3770,13 +3750,21 @@ final class SessionController {
             notices.showTransient(.startWhilePosting, duration: AppDependencies.tuning.value(of: TuningCatalog.noticeFailureChipDuration))
         case .confirm(let confirmation, let leavesCurrentWork):
             presentOnTop(UIAlertController(confirmation, preferredStyle: .alert) { [weak self] _ in
+                guard let self, canStart(start, as: account, original: original) else { return }
                 // 送っている間はやめず、始めもしない。送り終えれば空に戻るので、そのあと選び直してもらう。
                 if leavesCurrentWork {
-                    guard self?.composer.cancelStatusEdit() == true else { return }
+                    guard composer.cancelStatusEdit() else { return }
                 }
                 proceed()
             }, as: .transient, animated: true)
         }
+    }
+
+    /// `account`として書き始められるか。ログアウトしていれば、始められなかったことを知らせる。
+    private func canStart(_ start: ComposeStart, as account: OtherAccount?, original: Status?) -> Bool {
+        guard let credential = account?.credential, otherAccounts.account(id: credential.id) == nil else { return true }
+        showOtherAccountFailure(title: OtherAccountTexts.title(start.failureTitle, handle: credential.handle), error: RemovedAccount(handle: credential.handle), recording: original.map { OperationStatus.Subject($0) })
+        return false
     }
 
     /// 自分が引用できるかが分かっていれば、すぐ引用を始める。公開とハッシュタグのストリーミングで届いた投稿は、
@@ -3823,26 +3811,27 @@ final class SessionController {
 
     /// 編集の元にする本文をサーバーから取得し、取得できたら投稿欄で編集を始める。同じ投稿を編集している途中なら、再読み込みせずに投稿欄を開く。
     /// 読めなかったら、お気に入りの失敗と同じく、チップの列に出す。
-    /// - Parameter account: 投稿を書いたほかのアカウント。今のアカウントならnil。そのアカウントのサーバーから本文を読み、投稿するアカウントをそのアカウントにして編集する。
-    ///   失敗は、このセッションのログインし直しの案内につなげず、どのアカウントで失敗したかを添えて知らせる。
-    private func startEditing(_ status: Status, as account: OtherAccount? = nil) {
+    /// - Parameters:
+    ///   - account: 投稿を書いたほかのアカウント。今のアカウントならnil。そのアカウントのサーバーから本文を読み、投稿するアカウントをそのアカウントにして編集する。
+    ///     失敗は、このセッションのログインし直しの案内につなげず、どのアカウントで失敗したかを添えて知らせる。
+    ///   - original: `account`で編集するときの、今のアカウントから見た投稿。`status`のIDは`account`のサーバーのものなので、失敗はこちらで残す。
+    private func startEditing(_ status: Status, as account: OtherAccount? = nil, original: Status? = nil) {
         let target = status.displayed
         if composer.model.editedStatus?.id == target.id, composer.model.otherAccount?.id == account?.credential.id {
             composer.beginEditing()
             return
         }
         let client = account.map(otherAccounts.client) ?? client
-        let writing = account.map(composeAccount(for:))
         let slowFetch = slowFetch
         tasks.run(.action) { [weak self] in
             do {
                 let source = try await slowFetch.track { try await client.statusSource(target.id) }
-                self?.confirmEditing(target, source: source, as: writing, actor: account.map { "@\($0.credential.username)" })
+                self?.confirmEditing(target, source: source, as: account, original: original)
             } catch {
                 guard let self else { return }
                 logger.error("edit source failed: \(SciaLog.describe(error), privacy: .public)")
                 if let account {
-                    showOtherAccountFailure(title: OtherAccountTexts.title(SessionTexts.Failure.startEditing, handle: account.credential.handle), error: error, recording: OperationStatus.Subject(status))
+                    showOtherAccountFailure(title: OtherAccountTexts.title(SessionTexts.Failure.startEditing, handle: account.credential.handle), error: error, recording: OperationStatus.Subject(original ?? status))
                     return
                 }
                 let title = SessionTexts.Failure.startEditing
@@ -3857,15 +3846,16 @@ final class SessionController {
 
     /// 再投稿の元にする本文をサーバーから取得し、取得できたら、送ると元の投稿を削除することを確かめてから、投稿欄で再投稿を始める。
     /// 同じ投稿を再投稿している途中なら、再読み込みせずに投稿欄を開く。読めなかったら、編集と同じく、チップの列に出す。
-    /// - Parameter account: 投稿を書いたほかのアカウント。今のアカウントならnil。`startEditing`と同じく、そのアカウントとして再投稿する。
-    private func startRedrafting(_ status: Status, as account: OtherAccount? = nil) {
+    /// - Parameters:
+    ///   - account: 投稿を書いたほかのアカウント。今のアカウントならnil。`startEditing`と同じく、そのアカウントとして再投稿する。
+    ///   - original: `account`で再投稿するときの、今のアカウントから見た投稿。
+    private func startRedrafting(_ status: Status, as account: OtherAccount? = nil, original: Status? = nil) {
         let target = status.displayed
         if composer.model.redraft?.status.id == target.id, composer.model.otherAccount?.id == account?.credential.id {
             composer.beginEditing()
             return
         }
         let client = account.map(otherAccounts.client) ?? client
-        let writing = account.map(composeAccount(for:))
         let defaults = account.map(otherAccounts.composeDefaults(of:))
         let slowFetch = slowFetch
         tasks.run(.action) { [weak self] in
@@ -3875,12 +3865,12 @@ final class SessionController {
                     (try await client.statusSource(target.id), await defaults?().configuration)
                 }
                 let configuration = Self.composeConfiguration(loadedConfiguration)
-                self?.confirmRedrafting(target, source: source, as: writing, configuration: configuration, actor: account.map { "@\($0.credential.username)" })
+                self?.confirmRedrafting(target, source: source, as: account, configuration: configuration, original: original)
             } catch {
                 guard let self else { return }
                 logger.error("redraft source failed: \(SciaLog.describe(error), privacy: .public)")
                 if let account {
-                    showOtherAccountFailure(title: OtherAccountTexts.title(SessionTexts.Failure.startRedrafting, handle: account.credential.handle), error: error, recording: OperationStatus.Subject(status))
+                    showOtherAccountFailure(title: OtherAccountTexts.title(SessionTexts.Failure.startRedrafting, handle: account.credential.handle), error: error, recording: OperationStatus.Subject(original ?? status))
                     return
                 }
                 let title = SessionTexts.Failure.startRedrafting
@@ -3894,12 +3884,13 @@ final class SessionController {
     }
 
     /// 本文を読んでから聞く。先に聞くと、読んでいる間に書いたものを、聞かずに捨ててしまうため。
-    /// - Parameter writing: 投稿を書いたほかのアカウントとして書くときの送り先。今のアカウントならnil。
-    /// - Parameter configuration: `writing`のサーバーの上限。
-    /// - Parameter actor: ほかのアカウントとして書くときの、そのアカウントの`@username`。確かめる見出しの初めに入れる。
-    private func confirmRedrafting(_ status: Status, source: StatusSource, as writing: ComposeAccount<UIImage>? = nil, configuration: InstanceConfiguration? = nil, actor: String? = nil) {
-        startComposing(.redraft(status, actor: actor)) { [weak self] in
-            self?.composer.redraft(status, source: source, as: writing, configuration: configuration)
+    /// - Parameter account: 投稿を書いたほかのアカウント。今のアカウントならnil。
+    /// - Parameter configuration: `account`のサーバーの上限。
+    /// - Parameter original: `account`で再投稿するときの、今のアカウントから見た投稿。
+    private func confirmRedrafting(_ status: Status, source: StatusSource, as account: OtherAccount? = nil, configuration: InstanceConfiguration? = nil, original: Status? = nil) {
+        startComposing(.redraft(status, actor: account?.actor), as: account, original: original) { [weak self] in
+            guard let self else { return }
+            composer.redraft(status, source: source, as: account.map(composeAccount(for:)), configuration: configuration)
         }
     }
 
@@ -3983,16 +3974,16 @@ final class SessionController {
 
     /// 書きかけの下書きがあれば捨ててよいかを、投票の付いた投稿なら締め切りがずれることを、聞いてから編集を始める。どちらもなければすぐ始める。
     /// 本文を読んでから聞く。先に聞くと、読んでいる間に書いたものを、聞かずに捨ててしまうため。
-    /// - Parameter writing: 投稿を書いたほかのアカウントとして書くときの送り先。今のアカウントならnil。
-    /// - Parameter actor: ほかのアカウントとして書くときの、そのアカウントの`@username`。確かめる見出しの初めに入れる。
-    private func confirmEditing(_ status: Status, source: StatusSource, as writing: ComposeAccount<UIImage>? = nil, actor: String? = nil) {
-        startComposing(.edit(status, actor: actor)) { [weak self] in
+    /// - Parameter account: 投稿を書いたほかのアカウント。今のアカウントならnil。
+    /// - Parameter original: `account`で編集するときの、今のアカウントから見た投稿。
+    private func confirmEditing(_ status: Status, source: StatusSource, as account: OtherAccount? = nil, original: Status? = nil) {
+        startComposing(.edit(status, actor: account?.actor), as: account, original: original) { [weak self] in
             guard let self else { return }
             // 聞いている間に締め切りが近づいたら、投票なしで送って投票を消さないよう、編集を始めない。
             if let obstacle = status.editObstacle(now: now()) {
                 presentRefusal(.cannotEdit(obstacle))
             } else {
-                composer.edit(status, source: source, as: writing)
+                composer.edit(status, source: source, as: account.map(composeAccount(for:)))
             }
         }
     }

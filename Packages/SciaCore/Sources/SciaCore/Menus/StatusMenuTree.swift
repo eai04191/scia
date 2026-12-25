@@ -95,6 +95,12 @@ public struct OtherAccountCommand {
         /// 投稿のハッシュタグを、そのアカウントでフォロー、ミュート、プロフィールで紹介する。
         case hashtag(Tag, HashtagMenuCommand)
     }
+
+    public init(account: OtherAccount, original: Status, action: Action) {
+        self.account = account
+        self.original = original
+        self.action = action
+    }
 }
 
 /// 投稿のメニュー。並びは設定の投稿のメニューに従い、関係するユーザーはユーザーのメニューのサブメニューにする。決まりはdocs/menus.mdにある。

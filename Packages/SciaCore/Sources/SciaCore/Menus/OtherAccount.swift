@@ -100,11 +100,13 @@ public final class OtherAccount {
     private var peopleFailures: [AccountLookup: any Error] = [:]
     /// プロフィールのURLごとの、走っている人の検索。同じ人を探しているときは、再送せずに待つ。
     private var peopleSearches: [AccountLookup: Task<Void, Never>] = [:]
-    /// そのアカウント自身のプロフィール。読めるまでnil。
+    /// 確認のタイトルの先頭に「〜で」と入れる、このアカウントの名前（`@username`）。メニューの行と同じくサーバー名を省く。ハンドルの全体を入れると、長いサーバー名の途中で折り返して読みにくいため。
+    public var actor: String { "@\(credential.username)" }
+    /// そのアカウント自身のプロフィール。読めるまでnil。このオブジェクトは`@Observable`でなく、読めても知らせないので、読み終えたら使うところは`loadedProfile()`で待つ。
     public private(set) var profile: Account?
     private var profileLoad: Task<Void, Never>?
 
-    /// - Parameter tasks: 検索を始めるセッションの所有者。ログアウトやアカウントの切り替えで止める。
+    /// - Parameter tasks: 検索を始める所有者。そのアカウントからログアウトしたら閉じる。閉じたあとに頼まれた検索は、送らずに`RemovedAccount`の失敗にする。
     public init(credential: Credential, operations: Operations, tasks: TaskScope) {
         self.credential = credential
         self.operations = operations
@@ -115,7 +117,7 @@ public final class OtherAccount {
         tasks.onClose { [weak relationships] in relationships?.close() }
     }
 
-    /// そのアカウント自身のプロフィールを、まだ読んでいなければ読む。読めなければ、次に呼ばれたときに再読み込みする。
+    /// そのアカウント自身のプロフィールを、まだ読んでいなければ読む。読めなければ、次に呼ばれたときに再読み込みする。読み終えるのを待つなら`loadedProfile()`を使う。
     public func loadProfile() {
         guard profile == nil, profileLoad == nil else { return }
         profileLoad = tasks.run(.display) { [weak self, operations] in
@@ -125,7 +127,7 @@ public final class OtherAccount {
         }
     }
 
-    /// そのアカウントのサーバーの、Mastodonにない機能の有無。読めないうちと、読めなかったときはMastodonと同じ。
+    /// そのアカウントのサーバーの、Mastodonにない機能の有無。読めないうちと、読めなかったときはMastodonと同じ。`profile`と同じく、読めても知らせないので、読めた値が要るところは`loadedCapabilities()`で待つ。
     public private(set) var capabilities = ServerCapabilities.mastodon {
         didSet {
             if let style = capabilities.emojiReactions {
@@ -139,11 +141,10 @@ public final class OtherAccount {
     /// サーバーの機能の有無を読んでいる途中か。
     public var isLoadingCapabilities: Bool { capabilitiesState == .loading }
 
-    /// そのアカウントのサーバーの機能の有無を読む。読めたら再読み込みせず、読めなかったら次に呼ばれたときに再読み込みする。
+    /// そのアカウントのサーバーの機能の有無を読む。読めたら再読み込みせず、読めなかったら次に呼ばれたときに再読み込みする。読み終えるのを待つなら`loadedCapabilities()`を使う。
     public func loadCapabilities() {
         guard capabilitiesState == .unknown else { return }
-        capabilitiesState = .loading
-        capabilitiesLoad = tasks.run(.display) { [weak self, operations] in
+        let load = tasks.run(.display) { [weak self, operations] in
             let loaded = try? await operations.capabilities()
             guard let self, capabilitiesState == .loading else { return }
             if let loaded {
@@ -153,17 +154,18 @@ public final class OtherAccount {
                 capabilitiesState = .unknown
             }
         }
+        guard let load else { return }
+        capabilitiesLoad = load
+        capabilitiesState = .loading
     }
 
     /// 読めた、そのアカウントのサーバーの機能の有無。読めていればそれを返し、読んでいる途中なら終わるのを待つ。それでも読めていなければ読み、読めなければ投げる。
     /// Mastodonと同じとみなして進むと取り違えるところ（引用できるか、引用を送るパラメーターの名前）で使う。
-    /// - Parameter fetch: 読めていないときに読むもの。省くと、このアカウントを作ったときの認証情報で読む。
-    ///   そのアカウントにログインし直したあとは、新しい認証情報のクライアントで読むものを渡す。
-    public func loadedCapabilities(fetch: (@Sendable () async throws -> ServerCapabilities)? = nil) async throws -> ServerCapabilities {
+    public func loadedCapabilities() async throws -> ServerCapabilities {
         loadCapabilities()
         await capabilitiesLoad?.value
         if capabilitiesState == .loaded { return capabilities }
-        let loaded = try await (fetch ?? operations.capabilities)()
+        let loaded = try await operations.capabilities()
         capabilities = loaded
         capabilitiesState = .loaded
         return loaded
@@ -192,7 +194,7 @@ public final class OtherAccount {
         } else {
             let revision = revisions[uri, default: 0]
             guard let started = tasks.run(.action, { [weak self] in await self?.search(uri, since: revision) }) else {
-                return .failed(CancellationError())
+                return .failed(RemovedAccount(handle: credential.handle))
             }
             search = started
             searches[uri] = started
@@ -202,6 +204,8 @@ public final class OtherAccount {
             searches[uri] = nil
         }
         if let found = statuses[uri] { return .found(found) }
+        // ログアウトで止めた検索は、見つからなかったのとは分ける。
+        if tasks.isClosed { return .failed(RemovedAccount(handle: credential.handle)) }
         if let failure = failures[uri] { return .failed(failure) }
         return .notFound
     }
@@ -266,6 +270,7 @@ public final class OtherAccount {
         let lookup = lookup.normalized
         await resolve(lookups: [lookup])
         if let found = people[lookup] { return .found(found) }
+        if tasks.isClosed { return .failed(RemovedAccount(handle: credential.handle)) }
         if let failure = peopleFailures[lookup] { return .failed(failure) }
         return .notFound
     }

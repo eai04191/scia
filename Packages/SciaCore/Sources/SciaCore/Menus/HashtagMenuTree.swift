@@ -20,6 +20,19 @@ public enum HashtagMenuCommand: Equatable, Sendable {
     case unfeature
     /// このメニューの並び替え設定画面を開く。
     case customize
+
+    /// 自分のハッシュタグの状態を変える項目なら、その変更。ほかの項目ならnil。
+    public var change: HashtagChange? {
+        switch self {
+        case .mute(let duration): .mute(duration)
+        case .unmute: .unmute
+        case .follow: .follow
+        case .unfollow: .unfollow
+        case .feature: .feature
+        case .unfeature: .unfeature
+        case .url, .openTimeline, .openAccountStatuses, .addToCompose, .customize: nil
+        }
+    }
 }
 
 /// ハッシュタグのメニュー。本文のハッシュタグの長押しと、投稿のメニューの「ハッシュタグ」で、同じ並びから組む。決まりはdocs/menus.mdの「メニューの単位」にある。

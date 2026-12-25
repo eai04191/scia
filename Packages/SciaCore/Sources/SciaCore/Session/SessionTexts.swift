@@ -88,6 +88,7 @@ public enum SessionTexts {
         }
         public static let mention = String(localized: "メンションできませんでした", bundle: .module)
         public static let profileLink = String(localized: "リンクを取得できませんでした", bundle: .module)
+        public static let startReply = String(localized: "返信を始められませんでした", bundle: .module, comment: "ログアウトしたアカウントとして返信を始めようとしたときの見出し。")
         public static let startQuote = String(localized: "引用を始められませんでした", bundle: .module)
         public static let startEditing = String(localized: "編集を始められませんでした", bundle: .module)
         public static let startRedrafting = String(localized: "再投稿を始められませんでした", bundle: .module)
@@ -158,6 +159,31 @@ public enum HashtagChangeTexts {
     public static let unfollowFailure = String(localized: "ハッシュタグのフォローを外せませんでした", bundle: .module)
     public static let featureFailure = String(localized: "プロフィールでの紹介を変更できませんでした", bundle: .module)
     public static let muteFailure = String(localized: "ミュートを変更できませんでした", bundle: .module)
+}
+
+extension HashtagChange {
+    /// 済んだことを知らせる文。
+    /// - Parameter name: `#`を除いた名前。
+    public func doneTitle(_ name: String) -> String {
+        switch self {
+        case .follow: HashtagChangeTexts.followed(name)
+        case .unfollow: HashtagChangeTexts.unfollowed(name)
+        case .feature: HashtagChangeTexts.featured(name)
+        case .unfeature: HashtagChangeTexts.unfeatured(name)
+        case .mute: HashtagChangeTexts.muted(name)
+        case .unmute: HashtagChangeTexts.unmuted(name)
+        }
+    }
+
+    /// 失敗の見出し。
+    public var failureTitle: String {
+        switch self {
+        case .follow: HashtagChangeTexts.followFailure
+        case .unfollow: HashtagChangeTexts.unfollowFailure
+        case .feature, .unfeature: HashtagChangeTexts.featureFailure
+        case .mute, .unmute: HashtagChangeTexts.muteFailure
+        }
+    }
 }
 
 /// タイムラインの「タブ」ボタンのメニューと、タブの名前を変えるアラート、タブを選ぶメニューの文言。

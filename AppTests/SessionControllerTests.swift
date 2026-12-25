@@ -180,6 +180,79 @@ struct SessionControllerTests {
         #expect(second.composer.model.text == "書きかけ")
     }
 
+    // MARK: - ほかのアカウント
+
+    /// ほかのアカウントとして書き始める操作。
+    enum OtherAccountWriting: CaseIterable {
+        case reply, quote, edit, redraft, mention
+
+        func action(on status: Status) -> OtherAccountCommand.Action {
+            switch self {
+            case .reply: .status(status, .reply)
+            case .quote: .status(status, .quote)
+            case .edit: .status(status, .edit)
+            case .redraft: .status(status, .redraft)
+            case .mention: .user(.mention(acct: status.account.acct))
+            }
+        }
+    }
+
+    /// メニューを出している間に、ほかのウィンドウでそのアカウントからログアウトしていたら、書き始めず、書きかけの投稿欄にも触れずに知らせる。
+    @Test(arguments: OtherAccountWriting.allCases)
+    func loggedOutAccountDoesNotStartWriting(writing: OtherAccountWriting) async throws {
+        let accounts = try [SessionHarness.credential(), SessionHarness.credential()]
+        let harness = try SessionHarness(accounts: accounts, transport: ScriptedTransport { _ in (200, Data("{}".utf8)) })
+        let session = harness.makeSession(for: accounts[0])
+        defer { session.stop() }
+        let window = try SessionHarness.show(session)
+        defer { window.isHidden = true }
+        let chips = NoticeOverlay.install(in: window, center: session.notices).column.stack
+        session.composer.model.text = "書きかけ"
+        let other = harness.signedInAccounts.account(accounts[1]).account
+        let status = Self.status("1", by: accounts[1])
+
+        try harness.registry.remove(accounts[1].id)
+        session.home.viewController.onOtherAccountAction?(OtherAccountCommand(account: other, original: status, action: writing.action(on: status)))
+
+        try await waitUntil { chips.transientNotice != nil }
+        #expect(chips.transientNotice?.title.hasPrefix(accounts[1].handle) == true)
+        #expect(session.composer.model.text == "書きかけ")
+        #expect(session.composer.model.writingAccountID == accounts[0].id)
+    }
+
+    /// 編集をやめてよいかを確かめている間にログアウトしていたら、やめてほかのアカウントで書き始めることを選択しても、編集を続ける。
+    @Test func loggingOutWhileConfirmingKeepsEditing() async throws {
+        let accounts = try [SessionHarness.credential(), SessionHarness.credential()]
+        let harness = try SessionHarness(accounts: accounts, transport: ScriptedTransport { _ in (200, Data("{}".utf8)) })
+        let session = harness.makeSession(for: accounts[0])
+        defer { session.stop() }
+        let window = try SessionHarness.show(session)
+        defer { window.isHidden = true }
+        let chips = NoticeOverlay.install(in: window, center: session.notices).column.stack
+        let edited = Self.status("2", by: accounts[0])
+        #expect(session.composer.edit(edited, source: StatusSource(id: edited.id, text: "直している文", spoilerText: "")))
+        let other = harness.signedInAccounts.account(accounts[1]).account
+        let status = Self.status("1", by: accounts[1])
+
+        session.home.viewController.onOtherAccountAction?(OtherAccountCommand(account: other, original: status, action: .status(status, .reply)))
+        var alert: UIAlertController?
+        try await waitUntil {
+            alert = session.rootViewController.frontmostPresented as? UIAlertController
+            return alert?.isBeingPresented == false
+        }
+        try harness.registry.remove(accounts[1].id)
+        try await #require(alert).selectForTesting { $0.style != .cancel }
+
+        try await waitUntil { chips.transientNotice != nil }
+        #expect(session.composer.model.editedStatus?.id == edited.id)
+        #expect(session.composer.model.text == "直している文")
+    }
+
+    private static func status(_ id: String, by author: Credential) -> Status {
+        let account = Account(id: author.accountID, username: author.username, acct: author.username, displayName: author.username, avatar: nil)
+        return Status(id: id, createdAt: Date(timeIntervalSince1970: 0), account: account, content: "投稿", spoilerText: "", uri: "https://example.social/statuses/\(id)", url: nil)
+    }
+
     // MARK: - タブ
 
     /// `scia://`でタブを開くと、重なっている画面を閉じ終えてから、そのタブに切り替える。
@@ -293,8 +366,8 @@ private final class SessionHarness {
     let credential: Credential
     private let transport: ScriptedTransport
     private let defaults = TestScratch.defaults("SessionControllerTests")
-    private let registry: AccountRegistry
-    private let signedInAccounts: SignedInAccounts
+    let registry: AccountRegistry
+    let signedInAccounts: SignedInAccounts
     private let draftTasks = TaskScope()
 
     /// - Parameters:
@@ -306,9 +379,7 @@ private final class SessionHarness {
         self.transport = transport
         let registry = try AccountRegistry(storage: MemoryStorage(accounts), defaults: defaults)
         self.registry = registry
-        signedInAccounts = SignedInAccounts(settings: AppDependencies.settings, registry: { registry }) {
-            MastodonClient(credential: $0, transport: transport, isOtherAccount: true, receivedAccounts: $1)
-        }
+        signedInAccounts = SignedInAccounts(settings: AppDependencies.settings, registry: { registry }, transport: transport)
         for account in accounts {
             AppDependencies.settings.setTabLayout(MenuLayout(elements: tabs), for: account.handle)
         }

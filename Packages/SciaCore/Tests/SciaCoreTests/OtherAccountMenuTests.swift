@@ -483,13 +483,18 @@ struct OtherAccountMenuTests {
         #expect(calls.withLock { $0 } == 1)
     }
 
-    /// 読めなければ投げる。読めていないときに読むものを渡されたら、それで読む。ログインし直したあとの認証情報で読むため。
-    @Test func loadedCapabilitiesThrowsOrReadsWithGivenFetch() async throws {
-        let bob = try account("bob", operations(search: { _ in [] }))
+    /// 読めなければ投げ、Mastodonと同じ値のまま進ませない。次に呼ばれたら再読み込みする。
+    @Test func loadedCapabilitiesThrowsUntilRead() async throws {
+        let answers = Mutex(false)
+        let bob = try account("bob", operations(search: { _ in [] }, capabilities: {
+            guard answers.withLock({ $0 }) else { throw Failure() }
+            return ServerCapabilities(fedibirdCapabilities: [], featureQuote: true)
+        }))
 
         await #expect(throws: (any Error).self) { _ = try await bob.loadedCapabilities() }
         #expect(bob.capabilities.quotes == .mastodon)
-        #expect(try await bob.loadedCapabilities { ServerCapabilities(fedibirdCapabilities: [], featureQuote: true) }.quotes == .fedibird)
+        answers.withLock { $0 = true }
+        #expect(try await bob.loadedCapabilities().quotes == .fedibird)
         #expect(bob.capabilities.quotes == .fedibird)
     }
 

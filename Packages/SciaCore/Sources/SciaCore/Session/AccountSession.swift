@@ -332,17 +332,17 @@ public final class AccountSession {
     /// 投稿欄がメディアのアップロードに使うサービス。処理できない画像の形式を、このサーバーのバージョンごとに記録する。
     /// - Parameter makeThumbnail: 添付のサムネイルを、UIの画像の型で作る。
     public func composeMediaService<Thumbnail>(makeThumbnail: @escaping (LocalMediaFile) async -> Thumbnail?) -> ComposeMediaService<Thumbnail> {
-        ComposeMediaService(client: { [client] in client }, settings: settings, tuning: tuning, formats: mediaFormats, serverVersion: { [diagnostics] in diagnostics.serverVersion }, makeThumbnail: makeThumbnail)
+        ComposeMediaService(client: client, settings: settings, tuning: tuning, formats: mediaFormats, serverVersion: { [diagnostics] in diagnostics.serverVersion }, makeThumbnail: makeThumbnail)
     }
 
     /// 投稿欄が「削除して再投稿」に使うサービス。
     public func composeRedraftService() -> ComposeRedraftService {
-        ComposeRedraftService { [client] in client }
+        ComposeRedraftService(client: client)
     }
 
     /// ユーザーのメニューの「リストに追加」の通信API。
     public func listMembershipAPI(accountID: String, acct: String) -> ListMembershipModel.API {
-        ListMembershipModel.API(client: { [client] in client }, accountID: accountID, acct: acct)
+        ListMembershipModel.API(client: client, accountID: accountID, acct: acct)
     }
 
     // MARK: - 投稿欄の既定値

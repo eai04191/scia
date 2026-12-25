@@ -20,7 +20,10 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - 設定のストレージの「絵文字」の中の行は、`EmojiStorageRow.rows(_:)`で数える
 - `CrashMark`と`PostQuarantine`、`PostCrashReport`: クラッシュした投稿の隔離と、開発者に送る文章（[crash-quarantine.md](crash-quarantine.md)）。行の処理の前にマークを付け、隠すのと送る画面はUIで書く
 - `AccountRegistry`と`KeychainCredentialStore(service:)`: ログインしたアカウント。サービス名はUIで決める
-- ログインしているアカウントごとの「別のアカウントで」用のコンポーネント（`OtherAccount`、そのアカウントのクライアント、ハッシュタグの状態、投稿欄の上限と既定値）は、アプリに1つ持ち、ウィンドウごとに作らない。使われたアカウントの分だけ作り、アカウントごとの`TaskScope`の子で始める。`AccountRegistry.accounts`を購読し、ログアウトしたアカウントと、ログインし直してトークンが変わったアカウントのコンポーネントは、その`TaskScope`を閉じて捨てる。ストリーミングはつながない。ウィンドウごとに持つのは絵文字のパレットのメニュー、リアクションの絵文字ピッカー、ハッシュタグ操作の完了・失敗チップの表示先だけ。ハッシュタグの操作は`StatusMenuTree.otherAccountHashtagActions`で、メニューを出すウィンドウが渡す（iOSは`App/Sources/SignedInAccounts.swift`と`OtherAccounts.swift`）
+- `SignedInAccounts`: ログインしているアカウントごとの「別のアカウントで」用のコンポーネント（`SignedInAccount`）の表。アプリに1つ持ち、ウィンドウごとに作らない。1つのアカウントに、`OtherAccount`、そのアカウントのクライアント、ハッシュタグの状態（`AccountHashtags`）、投稿欄の上限と既定値を持つ。使われたアカウントの分だけ作り、ログインし直しても同じものを使い続け、ログアウトしたら閉じて捨てる。ストリーミングはつながない
+  - ほかのアカウントとして送るときは、`SignedInAccount.client`を使う。送るたびにまだログインしているかを確かめて今のトークンで送り、ログアウトしていれば何も送らずに`RemovedAccount`を投げる。`MastodonClient`をUIで作ると、ログアウトしたあとも送ってしまう
+  - そのアカウントとして書き始める前にも、`others(than:)`にそのアカウントがあるかを確かめる。確認のアラートを出したら、選択したあとにも確かめる。なければ、投稿欄に触れずに`ComposeStart.failureTitle`と`RemovedAccount`の理由を出す
+  - ウィンドウごとに持つのは絵文字のパレットのメニュー、リアクションの絵文字ピッカー、ハッシュタグ操作の完了・失敗チップの表示先だけ。ハッシュタグのメニューの操作は、`AccountHashtags.menuActions(addToCompose:change:)`で作ったものを、メニューを出すウィンドウが`StatusMenuTree.otherAccountHashtagActions`に渡す（iOSは`App/Sources/OtherAccounts.swift`）
 - ログアウトは`AccountLogout.logOut(_:from:defaults:settings:images:)`。アカウントのリストから消し、そのアカウントのために保存した設定、メディアのキャッシュ、そのサーバーのカスタム絵文字のリストを消す。呼んだあと、そのアカウントのセッションを閉じ、残ったアカウントかログインの画面を出すのはUI。使う人がログアウトを選んだときだけ呼ぶ
 
 ## ログイン

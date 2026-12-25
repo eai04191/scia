@@ -1678,13 +1678,13 @@ public struct ComposeMediaService<Thumbnail> {
         self.preparation = preparation
     }
 
-    /// `client`で送信するサービスを組む。書いている間にログインし直しても新しいトークンで送れるよう、送るたびに`client`を呼ぶ。
+    /// `client`で送信するサービスを組む。
     /// - Parameters:
     ///   - formats: 処理できなかった画像の形式を、サーバーのバージョンごとに記録する先。今のアカウントなら`AccountSession.composeMediaService`が渡す。
     ///     nilなら記録せず、処理できなかったときにJPEGで再送するのを、送るたびに行う。
     ///   - serverVersion: 接続しているサーバーのバージョン。読めていなければnilを返し、バージョンの分からないサーバーとして記録する。
     public init(
-        client: @escaping @MainActor @Sendable () -> MastodonClient,
+        client: MastodonClient,
         settings: AppSettings,
         tuning: TuningStore,
         formats: UnprocessableMediaFormats? = nil,
@@ -1692,9 +1692,9 @@ public struct ComposeMediaService<Thumbnail> {
         makeThumbnail: @escaping (LocalMediaFile) async -> Thumbnail?
     ) {
         self.init(
-            upload: { try await client().uploadMedia($0) },
-            waitUntilProcessed: { try await client().waitUntilProcessed($0) },
-            updateDescription: { try await client().updateMediaDescription($0, description: $1) },
+            upload: { try await client.uploadMedia($0) },
+            waitUntilProcessed: { try await client.waitUntilProcessed($0) },
+            updateDescription: { try await client.updateMediaDescription($0, description: $1) },
             makeThumbnail: makeThumbnail,
             unprocessableImageTypes: { formats?.mimeTypes(serverVersion: serverVersion()) ?? [] },
             recordUnprocessableImageType: { formats?.record($0, serverVersion: serverVersion()) },

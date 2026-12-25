@@ -70,6 +70,17 @@ public enum ComposeStart: Sendable {
     case redraft(Status, actor: String?)
     /// 予約した投稿を再投稿する。
     case rewrite
+
+    /// 始められなかったことを知らせるときの見出し。
+    public var failureTitle: String {
+        switch self {
+        case .reply: SessionTexts.Failure.startReply
+        case .quote: SessionTexts.Failure.startQuote
+        case .mention: SessionTexts.Failure.mention
+        case .edit: SessionTexts.Failure.startEditing
+        case .redraft, .rewrite: SessionTexts.Failure.startRedrafting
+        }
+    }
 }
 
 /// `ComposeStart`を始める前の決定。
