@@ -47,6 +47,9 @@ final class VideoControlsView: UIView {
     var isInteracting: Bool { isScrubbing || isMenuOpen }
 
     private(set) var state = State()
+    private var isHidingControls = false
+    /// 読み込めなかったので、再生を始められない。
+    private var isUnplayable = false
 
     private let dimmingView = UIView()
     // 映像の上に置く中央のボタンは、標準の再生画面と同じく、下の映像の色を透かす透明なガラスにする。
@@ -71,6 +74,8 @@ final class VideoControlsView: UIView {
     private var controls: [UIView] { [backButton, playButton, forwardButton, muteButton, speedButton, bar] }
     /// 隠すときに薄くするもの。暗くする背景はタッチを受けないため、タッチを受けるコントロールとは分ける。
     private var fadingViews: [UIView] { controls + [dimmingView] }
+    /// 再生できない間は出さないもの。中央のボタンは選択しても始まらず、同じ場所に出す読み込めなかったことの表示と重なる。背景は、その表示が暗くする。
+    private var playbackViews: [UIView] { [backButton, playButton, forwardButton, dimmingView] }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -110,9 +115,20 @@ final class VideoControlsView: UIView {
 
     /// コントロールを隠す。隠している間はタッチを受けず、下の動画に渡す。アニメーションの途中でも、現在の状態から切り替える。
     func setControlsHidden(_ hidden: Bool, animated: Bool) {
+        isHidingControls = hidden
+        updateControlsVisibility(animated: animated)
+    }
+
+    /// 読み込めなかったので、再生を始められない間、中央のボタンを出さない。
+    func setUnplayable(_ unplayable: Bool, animated: Bool) {
+        isUnplayable = unplayable
+        updateControlsVisibility(animated: animated)
+    }
+
+    private func updateControlsVisibility(animated: Bool) {
         let changes = {
             for view in self.fadingViews {
-                view.alpha = hidden ? 0 : 1
+                view.alpha = self.isHidingControls || (self.isUnplayable && self.playbackViews.contains(view)) ? 0 : 1
             }
         }
         if animated {
@@ -126,7 +142,7 @@ final class VideoControlsView: UIView {
     private func setScrubbingAppearance(_ scrubbing: Bool) {
         UIView.animate(withDuration: 0.2, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
             for view in self.fadingViews where view !== self.bar {
-                view.alpha = scrubbing ? 0 : 1
+                view.alpha = scrubbing || (self.isUnplayable && self.playbackViews.contains(view)) ? 0 : 1
             }
             self.bar.transform = scrubbing ? CGAffineTransform(scaleX: 1.04, y: 1.04) : .identity
         }

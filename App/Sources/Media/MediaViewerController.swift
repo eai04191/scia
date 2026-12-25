@@ -513,7 +513,7 @@ final class MediaViewerController: UIViewController {
     /// 閉じる操作と閉じるアニメーションを始めたときに、ページ内のオーバーレイ（動画コントロールと暗くする背景）のスナップショット。
     /// 動かしている間はページを空のマスクで隠すため、スナップショットを撮らないと、つかんだ瞬間にオーバーレイが1フレームで消える。
     /// オーバーレイは動く画像と位置が合わなくなるため、ボタン類のように指の位置で不透明度を決めず、始めたところからフェードアウトして消す。
-    private var pageOverlayCopy: UIView?
+    private var pageOverlayCopies: [UIView] = []
 
     /// 開く途中で左右にめくったときに、止めた動きの途中の見え方のスナップショット。薄くし終えたらnil。
     private(set) var interruptedMotionCopy: UIView?
@@ -1313,23 +1313,23 @@ extension MediaViewerController {
         morph.alpha = 1
         morph.isHidden = false
         morphShadow.follow(morph, alpha: 1)
-        attachPageOverlayCopy(from: copiesPageOverlay ? page : nil)
+        attachPageOverlayCopies(from: copiesPageOverlay ? page : nil)
         setPageHidden(true)
         hide(tile)
     }
 
-    private func attachPageOverlayCopy(from page: MediaPageController?) {
-        pageOverlayCopy?.removeFromSuperview()
-        pageOverlayCopy = nil
-        guard let overlay = page?.transitionOverlay, overlay.window != nil,
-              let copy = overlay.snapshotView(afterScreenUpdates: false)
-        else { return }
-        copy.frame = overlay.convert(overlay.bounds, to: view)
-        copy.isUserInteractionEnabled = false
-        view.insertSubview(copy, aboveSubview: morphOverlap?.view ?? morph)
-        pageOverlayCopy = copy
-        UIView.animateSpring(duration: Self.chromeFadeDuration, in: copy) {
-            copy.alpha = 0
+    private func attachPageOverlayCopies(from page: MediaPageController?) {
+        pageOverlayCopies.forEach { $0.removeFromSuperview() }
+        pageOverlayCopies = []
+        for overlay in page?.transitionOverlays ?? [] where overlay.window != nil {
+            guard let copy = overlay.snapshotView(afterScreenUpdates: false) else { continue }
+            copy.frame = overlay.convert(overlay.bounds, to: view)
+            copy.isUserInteractionEnabled = false
+            view.insertSubview(copy, aboveSubview: pageOverlayCopies.last ?? morphOverlap?.view ?? morph)
+            pageOverlayCopies.append(copy)
+            UIView.animateSpring(duration: Self.chromeFadeDuration, in: copy) {
+                copy.alpha = 0
+            }
         }
     }
 
@@ -1379,9 +1379,9 @@ extension MediaViewerController {
         morphOverlap = nil
         morphFollowsPage = false
         setPageHidden(false)
-        pageOverlayCopy?.removeFromSuperview()
-        pageOverlayCopy = nil
-        if let overlay = pages[currentIndex]?.transitionOverlay {
+        pageOverlayCopies.forEach { $0.removeFromSuperview() }
+        pageOverlayCopies = []
+        for overlay in pages[currentIndex]?.transitionOverlays ?? [] {
             // 開き終えたときと、閉じずに戻し終えたときは、オーバーレイを透明な状態からフェードインさせる。
             overlay.alpha = 0
             UIView.animateSpring(duration: Self.chromeFadeDuration, in: overlay) {
@@ -1791,20 +1791,20 @@ extension MediaViewerController {
         overlay.addSubview(morph)
         morphShadow.follow(morph, alpha: 1)
         morphOverlap?.move(to: overlay)
-        if let copy = pageOverlayCopy {
+        for copy in pageOverlayCopies {
             // フェードアウトしている途中のオーバーレイの複製も、閉じる動きを描くレイヤーへ移し、見えている不透明度からフェードアウトし続ける。
             let alpha = CGFloat(copy.layer.presentation()?.opacity ?? Float(copy.alpha))
             copy.layer.removeAllAnimations()
             copy.frame = view.convert(copy.frame, to: window)
             copy.alpha = alpha
             overlay.addSubview(copy)
-            pageOverlayCopy = nil
             UIView.animateSpring(duration: Self.chromeFadeDuration * alpha, in: copy) {
                 copy.alpha = 0
             } completion: {
                 copy.removeFromSuperview()
             }
         }
+        pageOverlayCopies = []
         window.addSubview(overlay)
         // チップの列は、閉じる動きを描く層の手前に残す。閉じ終えたら、ルートの画面のすぐ上に戻す。
         let noticeOverlay = self.overlay
@@ -2027,8 +2027,8 @@ class MediaPageController: UIViewController {
     /// 前の画像からクロスフェードで入れ替えている途中なら、前の画像と、いま見えている不透明度と、入れ替え終えるまでの時間。
     var fadingTransitionImage: (image: UIImage, alpha: CGFloat, remaining: TimeInterval)? { nil }
 
-    /// ページの中に出しているオーバーレイUI。開閉と閉じる操作のあいだ、ビューアがボタン類と一緒にフェードさせる。出していなければnil。
-    var transitionOverlay: UIView? { nil }
+    /// ページの中に出しているオーバーレイUI。下に重なっているものから順に並べる。開閉と閉じる操作のあいだ、ビューアがボタン類と一緒にフェードさせる。
+    var transitionOverlays: [UIView] { [] }
 
     /// 違和感レポートに残す、ページの状態。
     func stateDump() -> String { "" }
@@ -2106,7 +2106,7 @@ final class ImagePageController: MediaPageController {
     /// 読み込み中と、読み込めなかったことの表示。
     private let statusView = MediaStatusView()
     /// 閉じ始めに、ビューアが読み込み中や失敗の表示を薄くして消せるよう渡す。
-    override var transitionOverlay: UIView? { statusView.state == .hidden ? nil : statusView }
+    override var transitionOverlays: [UIView] { statusView.state == .hidden ? [] : [statusView] }
     private var loadTask: Task<Void, Never>?
     /// 前に開いたときの元のファイルがキャッシュに残っているかを確かめる。
     private var originalCheckTask: Task<Void, Never>?
@@ -2534,11 +2534,16 @@ final class PlayerPageController: MediaPageController {
     /// 再生コントロールUI。
     private var controls: VideoControlsView?
 
-    /// 読み込み中や失敗の表示は、操作コントロールを出している間は隠しているので、どちらか見えているほうを返す。
-    override var transitionOverlay: UIView? {
-        if loadStatusView.state != .hidden, loadStatusView.alpha > 0 { return loadStatusView }
-        guard !isChromeHidden, let controls, controls.isShowingControls else { return nil }
-        return controls
+    /// 操作コントロールを出している間、読み込み中のインジケーターは隠しているが、読み込めなかったことは一緒に見せているので、見えているものを全部返す。
+    override var transitionOverlays: [UIView] {
+        var overlays: [UIView] = []
+        if loadStatusView.state != .hidden, loadStatusView.alpha > 0 {
+            overlays.append(loadStatusView)
+        }
+        if !isChromeHidden, let controls, controls.isShowingControls {
+            overlays.append(controls)
+        }
+        return overlays
     }
     /// 音声のトラックがあるか。なければ消音のボタンを出さない。
     private var hasAudio = false
@@ -2584,7 +2589,10 @@ final class PlayerPageController: MediaPageController {
 
     /// 最初のフレームの描画を待っている。音声は映像を描かないので待たない。
     private(set) var isWaitingForDisplay = false
-    private var hasFailedAudio = false
+    /// 読み込めずに終わった。
+    private var hasFailed: Bool {
+        if case .failed = loadStatusView.state { true } else { false }
+    }
     /// 読み込み中のインジケーターを回している。
     var isShowingLoadingIndicator: Bool { loadStatusView.state == .loading && loadStatusView.alpha > 0 }
     /// 読み込めなかったことを出している。出していなければnil。
@@ -2789,9 +2797,11 @@ final class PlayerPageController: MediaPageController {
     /// 読み込めずに終わったら、インジケーターの代わりに読み込めなかったことを出す。サムネイルは、出せていればそのまま見せる。
     /// 音声は最初のコマを待たないが、読み込めなかったことは同じく出す。
     func playbackDidFail() {
-        guard isWaitingForDisplay || (item.kind == .audio && !hasFailedAudio) else { return }
-        hasFailedAudio = item.kind == .audio
+        guard isWaitingForDisplay || (item.kind == .audio && !hasFailed) else { return }
         loadStatusView.onOpen = browserFallbackAction()
+        // 標準の再生画面は、読み込めなかった項目の代わりに、斜線の入った再生アイコンを中央に描く。こちらの表示の文と重なるので、再生画面ごと隠す。
+        playerController.view.isHidden = true
+        controls?.setUnplayable(true, animated: true)
         stopWaitingForDisplay(showing: .failed(Self.failureText(of: item.kind)))
         onLoadFailure?()
     }
@@ -2808,13 +2818,16 @@ final class PlayerPageController: MediaPageController {
         loadingIndicatorTask = nil
         readyForDisplayObservation = nil
         itemStatusObservation = nil
-        updateLoadStatusVisibility(animated: false)
-        loadStatusView.setState(state, animated: true)
+        // コントロールを出していて隠していたインジケーターは、フェードアウトの途中を見せないよう、替えてから全体を出す。
+        let wasVisible = loadStatusView.alpha > 0
+        loadStatusView.setState(state, animated: wasVisible)
+        updateLoadStatusVisibility(animated: !wasVisible)
     }
 
-    /// 動画の操作コントロールを出している間は、中央の再生ボタンと重なるので、読み込み中や失敗の表示を隠す。
+    /// 操作コントロールを出している間は、中央の再生ボタンと重なるので、読み込み中のインジケーターを隠す。
+    /// 読み込めなかったことは隠さず、中央のボタンのほうを出さない（`VideoControlsView.setUnplayable`）。隠すと、選択しても始まらないボタンだけが残り、失敗したことが見えなくなるため。
     private func updateLoadStatusVisibility(animated: Bool) {
-        let alpha: CGFloat = controls != nil && !isChromeHidden && !isEditingDescription ? 0 : 1
+        let alpha: CGFloat = controls != nil && !isChromeHidden && !isEditingDescription && !hasFailed ? 0 : 1
         guard animated else {
             loadStatusView.alpha = alpha
             return
@@ -2855,6 +2868,15 @@ final class PlayerPageController: MediaPageController {
         timeObserver = nil
         statusObservation = nil
         player.pause()
+        if hasFailed {
+            // 替えたファイルは読めることがあるので、前のファイルを読み込めなかったことの表示を外し、待ち直す。
+            playerController.view.isHidden = false
+            controls?.setUnplayable(false, animated: false)
+            loadStatusView.setState(.hidden, animated: false)
+            if item.kind != .audio {
+                waitForDisplay()
+            }
+        }
         setUpPlayer()
         player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
         if wasPlaying {
@@ -2894,7 +2916,6 @@ final class PlayerPageController: MediaPageController {
             player = AVPlayer(playerItem: playerItem)
             playerController.player = player
         }
-        hasFailedAudio = false
         if isWaitingForDisplay || item.kind == .audio {
             itemStatusObservation = playerItem.publisher(for: \.status)
                 .filter { $0 == .failed }
@@ -3499,7 +3520,7 @@ final class UnsupportedPageController: MediaPageController {
         probeTasks = []
     }
 
-    override var transitionOverlay: UIView? { statusView }
+    override var transitionOverlays: [UIView] { [statusView] }
 }
 
 /// 画面の下に出す代替テキスト。

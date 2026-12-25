@@ -11,6 +11,11 @@ enum MediaStatusCatalog {
             CatalogState(title: "読み込み中") { status(.loading) },
             CatalogState(title: "GIFを読み込めなかった") { status(.failed(PlayerPageController.failureText(of: .gifv))) },
             CatalogState(title: "動画を読み込めなかった") { status(.failed(PlayerPageController.failureText(of: .video))) },
+            CatalogState(title: "音声を読み込めなかった") { status(.failed(PlayerPageController.failureText(of: .audio))) },
+            CatalogState(title: "動画を読み込めず、操作コントロールを出している") { failedWithControls() },
+            CatalogState(title: "動画を読み込めず、操作コントロールを出している（文字を最大にしている）") {
+                failedWithControls(contentSize: .accessibilityExtraExtraExtraLarge)
+            },
             CatalogState(title: "画像を読み込めなかった") { status(.failed(MediaViewerTexts.imageLoadFailure)) },
             CatalogState(title: "アプリで表示できない種類のファイル") { status(.failed(MediaViewerTexts.unsupportedFile)) },
             CatalogState(title: "自分のサーバーにないファイル（自分のサーバーで表示できない種類）") { unfetched(own: .undisplayable(mimeType: "application/pdf")) },
@@ -30,6 +35,35 @@ enum MediaStatusCatalog {
                 status(.failed(PlayerPageController.failureText(of: .video)), contentSize: .accessibilityExtraExtraExtraLarge)
             },
         ]
+    }
+
+    /// ビューアと同じ重なりで、読み込めなかったことの表示に操作コントロールを重ねる。中央のボタンが出ないことと、下のコントロールが表示と重ならないことを見る。
+    @MainActor
+    private static func failedWithControls(contentSize: UIContentSizeCategory? = nil) -> UIView {
+        let status = MediaStatusView()
+        status.onOpen = {}
+        status.setState(.failed(PlayerPageController.failureText(of: .video)), animated: false)
+        let controls = VideoControlsView()
+        controls.setUnplayable(true, animated: false)
+        controls.overrideUserInterfaceStyle = .dark
+        let page = UIView()
+        for view in [status, controls] {
+            view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            page.addSubview(view)
+        }
+        if let contentSize {
+            page.traitOverrides.preferredContentSizeCategory = contentSize
+        }
+        return CatalogBackdrop.image(page) { backdrop, page in
+            [
+                page.topAnchor.constraint(equalTo: backdrop.topAnchor),
+                page.bottomAnchor.constraint(equalTo: backdrop.bottomAnchor),
+                page.leadingAnchor.constraint(equalTo: backdrop.leadingAnchor),
+                page.trailingAnchor.constraint(equalTo: backdrop.trailingAnchor),
+                // iPhoneの縦の画面に近い高さにする。低くすると、文字を最大にしたときに、実物では重ならない「ブラウザで開く」とシークバーが重なる。
+                page.heightAnchor.constraint(equalToConstant: 640),
+            ]
+        }
     }
 
     private static let largeVideo = MediaFileHead(url: URL(filePath: "/"), kind: .video, byteCount: 180_000_000)

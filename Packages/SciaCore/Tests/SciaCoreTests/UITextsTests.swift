@@ -40,6 +40,12 @@ struct UITextsTests {
         #expect(PostTexts.mediaCoverAccessibilityLabel(.hidden) == deviceWording("非表示、タップして表示"))
     }
 
+    /// ビューアで読み込めなかったことは、動画、GIF、音声のどれだったかが分かる、違う文で言う。
+    @Test func playbackFailureTellsKindsApart() {
+        let kinds: [MediaAttachment.Kind] = [.video, .gifv, .audio]
+        #expect(Set(kinds.map(MediaViewerTexts.playbackFailure(of:))).count == kinds.count)
+    }
+
     /// フィルターの警告は文を丸ごと返し、色を変える名前の範囲を添える。
     @Test func filterWarningMarksFilterNames() {
         let warning = PostTexts.filterWarning(titles: ["ネタバレ", "広告"])

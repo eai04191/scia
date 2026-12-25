@@ -764,8 +764,6 @@ struct MediaViewerControllerTests {
         let missing = LocalMediaFile(url: URL(filePath: "/tmp/scia-missing-\(UUID().uuidString).mp4"), mimeType: "video/mp4", kind: .gifv)
         let page = PlayerPageController(item: MediaViewerItem(id: "g", kind: .gifv, description: "", file: missing, thumbnail: nil, status: .ready), preview: UIImage(systemName: "photo"))
         page.clock = clock
-        // コントロールを表示している間は読み込み中や失敗の表示を隠すため、非表示にして確認する。
-        page.setChromeHidden(true, animated: false)
         page.loadViewIfNeeded()
 
         try await waitUntil { !page.isWaitingForDisplay }
@@ -773,7 +771,6 @@ struct MediaViewerControllerTests {
         #expect(!page.isShowingLoadingIndicator)
         #expect(page.shownFailure == "GIFを読み込めませんでした")
         #expect(page.isShowingPoster)
-        #expect(page.transitionOverlay != nil)
     }
 
     /// 動画のコントロールを表示している間は、中央の再生ボタンと重ならないよう、インジケーターを隠す。
@@ -788,6 +785,7 @@ struct MediaViewerControllerTests {
 
         page.setChromeHidden(false, animated: false)
         #expect(!page.isShowingLoadingIndicator)
+        #expect(centerButtonAlphas(in: try #require(page.view.subviews.lazy.compactMap { $0 as? VideoControlsView }.first)) == [1, 1, 1])
         page.setChromeHidden(true, animated: false)
         #expect(page.isShowingLoadingIndicator)
     }
@@ -795,24 +793,38 @@ struct MediaViewerControllerTests {
     /// サーバーの添付ファイルに再生するURLがなければ、描けるときは来ないので、インジケーターを回さずに、読み込めなかったことを出す。
     @Test func serverAttachmentWithoutURLShowsFailure() {
         let page = PlayerPageController(item: MediaViewerItem(MediaAttachment(id: "1", type: .video, url: nil, previewUrl: nil)), preview: UIImage(systemName: "photo"))
-        page.setChromeHidden(true, animated: false)
         page.loadViewIfNeeded()
         #expect(!page.isWaitingForDisplay)
         #expect(page.shownFailure == "動画を読み込めませんでした")
         #expect(page.isShowingPoster)
     }
 
-    /// 動画のコントロールを表示している間は、中央の再生ボタンと重ならないよう、読み込み失敗の表示も隠す。
-    @Test func failureHidesWhileVideoControlsAreShown() {
-        let page = PlayerPageController(item: MediaViewerItem(MediaAttachment(id: "1", type: .video, url: nil, previewUrl: nil)))
-        page.setChromeHidden(true, animated: false)
+    /// 操作コントロールを出していても、読み込めなかったことは隠さない。選択しても始まらず、その表示とも重なる中央のボタンのほうを出さない。
+    /// 開閉の間にビューアがフェードできるよう、一緒に見えている表示とコントロールの両方を渡す。
+    @Test(arguments: [MediaAttachment.Kind.video, .gifv, .audio])
+    func failureStaysVisibleWhileControlsAreShown(kind: MediaAttachment.Kind) throws {
+        let page = PlayerPageController(item: MediaViewerItem(MediaAttachment(id: "1", type: kind, url: nil, previewUrl: nil)))
         page.loadViewIfNeeded()
-        #expect(page.shownFailure != nil)
+        let controls = try #require(page.view.subviews.lazy.compactMap { $0 as? VideoControlsView }.first)
 
-        page.setChromeHidden(false, animated: false)
-        #expect(page.shownFailure == nil)
+        #expect(controls.isShowingControls)
+        #expect(page.shownFailure != nil)
+        #expect(centerButtonAlphas(in: controls) == [0, 0, 0])
+        #expect(page.transitionOverlays.count == 2)
+
         page.setChromeHidden(true, animated: false)
         #expect(page.shownFailure != nil)
+        page.setChromeHidden(false, animated: false)
+        #expect(page.shownFailure != nil)
+        #expect(centerButtonAlphas(in: controls) == [0, 0, 0])
+    }
+
+    /// 中央の、10秒戻る、再生、10秒進むのボタンの不透明度。
+    private func centerButtonAlphas(in controls: VideoControlsView) -> [CGFloat] {
+        let labels = [MediaViewerTexts.Video.skipBackward, MediaViewerTexts.Video.playButton(isPlaying: false), MediaViewerTexts.Video.skipForward]
+        return labels.compactMap { label in
+            controls.subviews.flatMap(\.subviews).first { $0.accessibilityLabel == label }?.alpha
+        }
     }
 
     /// インジケーターを表示している間に閉じ始めたら、ビューアがフェードアウトできるよう、トランジションオーバーレイとしてインジケーターを渡す。
@@ -821,12 +833,12 @@ struct MediaViewerControllerTests {
         let page = PlayerPageController(item: MediaViewerItem(id: "g", kind: .gifv, description: "", file: nil, thumbnail: nil, status: .ready))
         page.clock = clock
         page.loadingIndicatorDelay = 0
-        // コントロールを表示している間は読み込み中や失敗の表示を隠すため、非表示にして確認する。
+        // コントロールを表示している間は読み込み中のインジケーターを隠すため、非表示にして確認する。
         page.setChromeHidden(true, animated: false)
         page.loadViewIfNeeded()
-        #expect(page.transitionOverlay == nil)
+        #expect(page.transitionOverlays.isEmpty)
         try await waitUntil { page.isShowingLoadingIndicator }
-        #expect(page.transitionOverlay != nil)
+        #expect(page.transitionOverlays.count == 1)
     }
 
     /// 投稿の動画を読み込めなかったら、「ブラウザで開く」を添え、選択すると元のサーバーのURLを開く。自分のサーバーのコピーが読めなくても、元のファイルなら見られることがあるため。
@@ -836,8 +848,6 @@ struct MediaViewerControllerTests {
         let page = PlayerPageController(item: MediaViewerItem(MediaAttachment(id: "1", type: .gifv, url: missing, previewUrl: nil, remoteUrl: remote)))
         var opened: [URL] = []
         page.onOpenInBrowser = { opened.append($0) }
-        // コントロールを表示している間は読み込み中や失敗の表示を隠すため、非表示にして確認する。
-        page.setChromeHidden(true, animated: false)
         page.loadViewIfNeeded()
         try await waitUntil { page.shownFailure != nil }
         #expect(page.offersBrowserFallback)
@@ -851,8 +861,6 @@ struct MediaViewerControllerTests {
         let missing = LocalMediaFile(url: URL(filePath: "/tmp/scia-missing-\(UUID().uuidString).mp4"), mimeType: "video/mp4", kind: .gifv)
         let page = PlayerPageController(item: MediaViewerItem(id: "g", kind: .gifv, description: "", file: missing, thumbnail: nil, status: .ready))
         page.onOpenInBrowser = { _ in }
-        // コントロールを表示している間は読み込み中や失敗の表示を隠すため、非表示にして確認する。
-        page.setChromeHidden(true, animated: false)
         page.loadViewIfNeeded()
         try await waitUntil { page.shownFailure != nil }
         #expect(!page.offersBrowserFallback)
@@ -876,9 +884,9 @@ struct MediaViewerControllerTests {
         let attachment = MediaAttachment(id: "1", type: .image, url: URL(string: "https://x.example/original/1.png"), previewUrl: nil)
         let page = ImagePageController(item: MediaViewerItem(attachment), store: store, preview: UIImage(systemName: "photo"))
         page.loadViewIfNeeded()
-        #expect(page.transitionOverlay == nil)
+        #expect(page.transitionOverlays.isEmpty)
         try await waitUntil { page.shownFailure != nil }
-        #expect(page.transitionOverlay != nil)
+        #expect(!page.transitionOverlays.isEmpty)
     }
 
     /// アプリで表示できない種類のファイルも、読み込めなかったときと同じ表示で、ブラウザで開けるようにする。

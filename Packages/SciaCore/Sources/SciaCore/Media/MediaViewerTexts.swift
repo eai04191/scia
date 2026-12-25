@@ -44,9 +44,14 @@ public enum MediaViewerTexts {
     }
 
     public static func playbackFailure(of kind: MediaAttachment.Kind) -> String {
-        kind == .gifv
-            ? String(localized: "GIFを読み込めませんでした", bundle: .module, comment: "動画やGIFを読み込めなかったときの文。画像の「画像を読み込めませんでした」と揃え、種類の名前で言う。")
-            : String(localized: "動画を読み込めませんでした", bundle: .module, comment: "動画やGIFを読み込めなかったときの文。画像の「画像を読み込めませんでした」と揃え、種類の名前で言う。")
+        switch kind {
+        case .gifv:
+            String(localized: "GIFを読み込めませんでした", bundle: .module, comment: "動画、GIF、音声を読み込めなかったときの文。画像の「画像を読み込めませんでした」と揃え、種類の名前で言う。")
+        case .audio:
+            String(localized: "音声を読み込めませんでした", bundle: .module, comment: "動画、GIF、音声を読み込めなかったときの文。画像の「画像を読み込めませんでした」と揃え、種類の名前で言う。")
+        case .video, .image, .unknown:
+            String(localized: "動画を読み込めませんでした", bundle: .module, comment: "動画、GIF、音声を読み込めなかったときの文。画像の「画像を読み込めませんでした」と揃え、種類の名前で言う。")
+        }
     }
 
     /// 画面の下に出す代替テキストと、代替テキストの入力欄。
