@@ -35,6 +35,21 @@ struct ConfirmationTests {
         #expect(Confirmation.relationChange(.unfollow, acct: "bob", endorsed: true)?.message == "プロフィールでの紹介も外れます。")
     }
 
+    /// 「別のアカウントで」で行う操作の確認は、どのアカウントで行うかをタイトルの先頭に入れる。入れないと、今のアカウントで行うように読める。
+    @Test func confirmationsAsOtherAccountNameActor() {
+        let acct = "bob@remote.example"
+        let confirmations = [
+            Confirmation.relationChange(.unfollow, acct: acct, actor: "@work"),
+            Confirmation.relationChange(.cancelFollowRequest, acct: acct, actor: "@work"),
+            Confirmation.relationChange(.block, acct: acct, actor: "@work"),
+            Confirmation.relationChange(.blockDomain("remote.example"), acct: acct, actor: "@work"),
+            Confirmation.followToList(acct: acct, actor: "@work"),
+            Confirmation.deleting(actor: "@work"),
+        ]
+        #expect(confirmations.map { $0?.title.hasPrefix("@workで") } == Array(repeating: true, count: confirmations.count))
+        #expect(Confirmation.followToList(acct: acct).title.hasPrefix("@bob"))
+    }
+
     /// プロフィールのフォローのボタンは、状態から送る変更を決め、ユーザーのメニューと同じ確認を使う。
     @Test func followButtonChangesFollowByState() {
         // UserRelationChangeは比べられないので、ケースの名前で比べる。

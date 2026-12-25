@@ -51,7 +51,7 @@ enum ListMembershipCatalog {
                 await task?.value
                 after(model)
             }
-            let controller = UIHostingController(rootView: ListMembershipView(model: model, acct: "bob@remote.example", requestCreate: { _ in }, dismiss: {}))
+            let controller = UIHostingController(rootView: ListMembershipView(model: model, acct: "bob@remote.example", actor: nil, requestCreate: { _ in }, dismiss: {}))
             return CatalogControllerHost(controller, height: 420)
         }
     }

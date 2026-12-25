@@ -3350,7 +3350,7 @@ final class SessionController {
             }
         }
         logger.info("list membership sheet opened")
-        let sheet = ListMembershipView.sheet(model: model, acct: acct) { [weak self, weak model] onCreate in
+        let sheet = ListMembershipView.sheet(model: model, acct: acct, actor: otherAccount?.actor) { [weak self, weak model] onCreate in
             guard let model else { return }
             self?.listEditor.presentCreate(create: { try await model.create(title: $0) }, otherAccount: otherAccount?.actor, onCreate: onCreate)
         }

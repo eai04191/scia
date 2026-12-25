@@ -7,6 +7,8 @@ import UIKit
 struct ListMembershipView: View {
     let model: ListMembershipModel
     let acct: String
+    /// 「別のアカウントで」から開いたときの、そのアカウントの名前（`@username`）。フォローの確認に入れる。
+    let actor: String?
     /// 「リストを作成」で、名前を入れるアラートを出す。作れたら、作ったリストを渡す。
     let requestCreate: (@escaping @MainActor (MastodonList) -> Void) -> Void
     let dismiss: () -> Void
@@ -40,7 +42,7 @@ struct ListMembershipView: View {
     }
 
     private var followConfirmation: Confirmation<Proceed> {
-        .followToList(acct: acct)
+        .followToList(acct: acct, actor: actor)
     }
 
     @ViewBuilder
@@ -112,9 +114,9 @@ struct ListMembershipView: View {
     }
 
     /// シートで出す画面。半分の高さから開き、引き上げられる。
-    static func sheet(model: ListMembershipModel, acct: String, requestCreate: @escaping (@escaping @MainActor (MastodonList) -> Void) -> Void) -> UIViewController {
+    static func sheet(model: ListMembershipModel, acct: String, actor: String?, requestCreate: @escaping (@escaping @MainActor (MastodonList) -> Void) -> Void) -> UIViewController {
         weak var presented: UIViewController?
-        let controller = UIHostingController(rootView: ListMembershipView(model: model, acct: acct, requestCreate: requestCreate) {
+        let controller = UIHostingController(rootView: ListMembershipView(model: model, acct: acct, actor: actor, requestCreate: requestCreate) {
             presented?.dismiss(animated: true)
         })
         controller.sheetPresentationController?.detents = [.medium(), .large()]

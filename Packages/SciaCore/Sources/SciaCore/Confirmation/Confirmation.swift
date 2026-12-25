@@ -157,8 +157,9 @@ extension Confirmation where Choice == Proceed {
     // MARK: - リスト
 
     /// フォローしていない人をリストに足すときは、Mastodonのwebと同じく、フォローしてから足してよいか確かめる。
-    public static func followToList(acct: String) -> Confirmation {
-        Confirmation(title: String(localized: "@\(acct)をフォローしますか？", bundle: .module), message: String(localized: "リストに追加するにはフォローが必要です。", bundle: .module), buttons: [.cancel, Button(String(localized: "フォローしてリストに追加", bundle: .module), role: .default, choice: .proceed)])
+    /// - Parameter actor: 「別のアカウントで」で、ほかのアカウントとして行うときの、そのアカウントの名前（`@username`）。
+    public static func followToList(acct: String, actor: String? = nil) -> Confirmation {
+        Confirmation(title: actor.map { String(localized: "\($0)で@\(acct)をフォローしますか？", bundle: .module) } ?? String(localized: "@\(acct)をフォローしますか？", bundle: .module), message: String(localized: "リストに追加するにはフォローが必要です。", bundle: .module), buttons: [.cancel, Button(String(localized: "フォローしてリストに追加", bundle: .module), role: .default, choice: .proceed)])
     }
 
     /// リストを消すと、メンバーの設定も戻せないので確かめる。
