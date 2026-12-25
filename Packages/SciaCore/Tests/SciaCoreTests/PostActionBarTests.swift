@@ -116,6 +116,26 @@ struct PostActionBarTests {
         #expect(layout.itemsRemovedFromMenu(barItems: false, longPressItems: true) == [.favouritedBy])
     }
 
+    /// 投稿のメニューから項目を除くのは、アクションバーを出している投稿だけ。並べたボタンの項目と、その長押しの項目のどちらを除くかは、別々の設定で決まる。
+    @Test(arguments: [true, false], [true, false])
+    func statusMenuOmitsActionBarItems(showsItems: Bool, showsLongPressItems: Bool) {
+        let settings = AppSettings(defaults: TestScratch.defaults("PostActionBarStatusMenu"))
+        settings.statusMenuLayout = MenuFixture.status
+        settings.showsActionBarItemsInMenu = showsItems
+        settings.showsActionBarLongPressItemsInMenu = showsLongPressItems
+        func items(_ groups: MenuLayout<StatusMenuItem>.Groups) -> Set<StatusMenuItem> {
+            Set((groups.main + groups.more).flatMap(\.items))
+        }
+        let all = items(MenuFixture.status.groups)
+        let barItems: Set<StatusMenuItem> = [.reply, .reblog, .favourite, .bookmark]
+        let longPressItems: Set<StatusMenuItem> = [.quote, .quotedBy, .rebloggedBy, .favouritedBy]
+        #expect(all.isSuperset(of: barItems.union(longPressItems)))
+
+        #expect(items(settings.statusMenuGroups(showsActionBar: false)) == all)
+        let removed = (showsItems ? [] : barItems).union(showsLongPressItems ? [] : longPressItems)
+        #expect(items(settings.statusMenuGroups(showsActionBar: true)) == all.subtracting(removed))
+    }
+
     /// 既定ではアクションバーの項目も長押しメニューの項目もメニューに出さない。変更した値は保存する。
     @Test func persistsMenuRemovalSettings() {
         let defaults = TestScratch.defaults("PostActionBarMenuRemoval")

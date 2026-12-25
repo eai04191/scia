@@ -981,6 +981,18 @@ public final class AppSettings {
         set { write(.bool(newValue), Keys.showsActionBarLongPressItemsInMenu) }
     }
 
+    /// 投稿のメニューを設定の並びで開くときの、組む並び。アクションバーを出している投稿では、アクションバーに並べた項目と、そのボタンの長押しで出す項目を、上の2つの設定に従って除く。無効な項目も除く（docs/post-action-bar.mdの「ボタン」）。
+    /// タップや長押しに割り当てた1項目と、ほかのメニューの中に出すサブメニューでは、除かないので、これを使わない。
+    /// - Parameter showsActionBar: メニューの投稿に、アクションバーを出しているか。引用のカードのメニューでは、行の投稿にアクションバーを出していてもfalseを渡す。アクションバーは引用元への操作ではないため。
+    public func statusMenuGroups(showsActionBar: Bool) -> MenuLayout<StatusMenuItem>.Groups {
+        let groups = statusMenuLayout.groups
+        guard showsActionBar else { return groups }
+        return groups.excluding(postActionBarLayout.itemsRemovedFromMenu(
+            barItems: !showsActionBarItemsInMenu,
+            longPressItems: !showsActionBarLongPressItemsInMenu
+        ))
+    }
+
     /// 投稿欄の部品を足す項目の並び。どれをツールバーに常に出し、どれを＋のメニューに入れるか。
     public var composeToolLayout: MenuLayout<ComposeToolItem> {
         get { layout(Keys.composeToolLayout, default: ComposeToolItem.defaultLayout) }

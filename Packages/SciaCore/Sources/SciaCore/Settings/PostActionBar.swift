@@ -87,11 +87,11 @@ extension MenuLayout where Item == PostActionBarItem {
         (groups.main + groups.more).flatMap(\.items)
     }
 
-    /// アクションバーを出している投稿のメニューから除く項目。
+    /// アクションバーを出している投稿のメニューから除く項目。UIは、除いたあとの並びを`AppSettings.statusMenuGroups(showsActionBar:)`で受け取る。
     /// - Parameters:
     ///   - barItems: アクションバーに並べた項目を除くか。
     ///   - longPressItems: アクションバーに並べたボタンの、長押しで出す項目を除くか。
-    public func itemsRemovedFromMenu(barItems: Bool, longPressItems: Bool) -> Set<StatusMenuItem> {
+    func itemsRemovedFromMenu(barItems: Bool, longPressItems: Bool) -> Set<StatusMenuItem> {
         var removed = Set<StatusMenuItem>()
         for item in actionBarItems {
             if barItems, case .status(let statusItem) = item {

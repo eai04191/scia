@@ -101,16 +101,11 @@ extension TimelineViewController {
         return built.root.map { BuiltMenu(root: $0, renderer: renderer) { [weak self] in self?.loadPendingMenuIcons() } }
     }
 
-    /// 設定の並び順で構成する投稿メニューの項目グループ。アクションバーを出している投稿のメニューでは、設定に従って、アクションバーに並べた項目とボタンの長押しで出す項目を、無効なものも含めて除く（docs/post-action-bar.mdの「ボタン」）。並びを渡して構成するメニュー（ほかのメニューの中のサブメニュー、割り当てた1項目）は、ここを通らないので除かない。
-    /// 引用のカードのメニューは、カードのある投稿の`id`で引用元の投稿について構成するので、メニューの投稿がその投稿そのものでなければ除かない。アクションバーは引用元への操作ではないため。
+    /// 設定の並び順で構成する投稿メニューの項目グループ。並びを渡して構成するメニュー（ほかのメニューの中のサブメニュー、割り当てた1項目）は、ここを通らない。
+    /// 引用のカードのメニューは、カードのある投稿の`id`で引用元の投稿について構成するので、メニューの投稿がその投稿そのものでなければ、アクションバーを出していない投稿として扱う。
     func defaultStatusMenuGroups(for id: ItemID, status: Status?) -> MenuLayout<StatusMenuItem>.Groups {
-        let groups = settings.statusMenuLayout.groups
-        guard let status, self.status(for: id)?.id == status.id, showsActionBar(itemID: id, shown: status.displayed) else { return groups }
-        let removed = settings.postActionBarLayout.itemsRemovedFromMenu(
-            barItems: !settings.showsActionBarItemsInMenu,
-            longPressItems: !settings.showsActionBarLongPressItemsInMenu
-        )
-        return groups.excluding(removed)
+        let showsActionBar = status.map { self.status(for: id)?.id == $0.id && showsActionBar(itemID: id, shown: $0.displayed) } ?? false
+        return settings.statusMenuGroups(showsActionBar: showsActionBar)
     }
 
     /// 投稿のメニューのツリー。項目の出し分けに要る画面の状態を渡す。カスタム絵文字のメディアのメニューは、組む側が足す。
