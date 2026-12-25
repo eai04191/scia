@@ -115,6 +115,9 @@ public final class ComposeModel<Thumbnail: Sendable> {
     @ObservationIgnored private var initialDraft: StatusDraft
     /// 公開範囲を自分で選んだ。後から既定値が届いても上書きしない。
     private var hasChosenVisibility = false
+    /// 書いたものが残ったまま、返信先か引用元か、書いているアカウントが替わる前の範囲。選び直すまで、これより広い範囲にしない。
+    /// 選んだものとしては扱わず、替えた先の既定が届くまで投稿させない。決まりはdocs/custom-visibility.mdの「書きかけの投稿欄」にある。
+    @ObservationIgnored private var audienceLimit: AudienceLimit?
     /// ローカル限定を自分で選んだか、下書きや予約で値を入れた。返信先や引用元から決め直すまで、上書きしない。
     @ObservationIgnored private var hasChosenLocalOnly = false
     /// アカウントの既定で、新しい投稿をローカル限定にするか（Hometownの`posting:default:federation`）。送らなかったときにサーバーが使う値。
@@ -422,7 +425,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
         return (draft.visibility, draft.needsVisibilityChoice, draft.localOnly)
     }
 
-    /// 返信先か引用元と、既定値から決まる公開範囲にする。送り先は選び直す。
+    /// 返信先か引用元と、既定値から決まる公開範囲にする。`audienceLimit`があれば、それと狭いほうにする。送り先は、`audienceLimit`の範囲にしたときのほかは選び直す。
     private func applyResolvedAudience() {
         let audience = resolvedAudience(from: defaultVisibility ?? .public)
         draft.visibility = audience.visibility
@@ -431,6 +434,34 @@ public final class ComposeModel<Thumbnail: Sendable> {
             draft.localOnly = audience.localOnly
         }
         draft.destination = nil
+        guard let audienceLimit else { return }
+        let reach = audienceLimit.visibility.compareReach(to: audience.visibility)
+        if isReplying, audience.visibility == .custom(.limited) {
+            // 限定投稿への返信の範囲は、公開範囲のメニューになく選び直せないので、比べられなくても返信先と同じ範囲にする。
+            guard reach == .narrower else { return }
+        } else if reach == .wider {
+            return
+        }
+        // 比べられずに未選択にするときも、相手をやめたら戻せるよう、替わる前の範囲を入れておく。
+        draft.visibility = audienceLimit.visibility
+        draft.destination = audienceLimit.destination
+        if reach == .incomparable || audienceLimit.isReplyOnly {
+            draft.needsVisibilityChoice = true
+        }
+    }
+
+    private struct AudienceLimit {
+        let visibility: Status.Visibility
+        let destination: AudienceDestination?
+
+        /// 限定投稿への返信の範囲。返信先と組でだけ使え、公開範囲のメニューにはない。
+        var isReplyOnly: Bool { visibility == .custom(.limited) && destination == nil }
+    }
+
+    /// 書いたものがあれば、替わったあとに広げない、今の範囲。公開より広い範囲はないので、公開なら保つものがない。既定が届く前の仮の公開も、これで保たない。
+    private var audienceToKeep: AudienceLimit? {
+        guard hasWrittenContent, visibility != .public else { return nil }
+        return AudienceLimit(visibility: visibility, destination: draft.destination)
     }
 
     /// 書いているアカウントのサーバーが、ローカル限定を受け付けるか（docs/custom-visibility.mdの「ローカル限定」）。
@@ -579,6 +610,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
             draft.destination.flatMap { $0.kind == kind ? $0 : nil } ?? AudienceDestination(kind: kind)
         }
         hasChosenVisibility = true
+        audienceLimit = nil
     }
 
     /// サークルやリストの送り先を選ぶ。選んでいる公開範囲の送り先と種類が違えば何もしない。
@@ -606,7 +638,8 @@ public final class ComposeModel<Thumbnail: Sendable> {
     ///
     /// 自分で書いた本文は残し、前の返信先から自動で入れた宛先だけを入れ替える。宛先を書き換えていたら、本文はそのまま残して新しい宛先を前に足す。
     /// 注意書きも、前の返信先から引き継いだままなら入れ替え、自分で書き換えていれば残す。引き継いだ注意書きがないのに欄を出していれば、自分で開いた欄なので、空でも残す（添付の閲覧注意を外さないため）。
-    /// 公開範囲は選び直しにする。新しい投稿で選んだ公開範囲のまま、フォロワー限定の投稿へ公開で返信してしまわないため。
+    /// 公開範囲は、新しい返信先と既定から決め直す。新しい投稿で選んだ公開範囲のまま、フォロワー限定の投稿へ公開で返信してしまわないため。
+    /// 書いたものが残っていれば、今の公開範囲より広げず、ローカル限定も外さない。決まりはdocs/custom-visibility.mdの「書きかけの投稿欄」にある。
     ///
     /// 送信を待つ間は変えない。送っている下書きと食い違い、成功して空に戻すときに新しい返信先まで消してしまうため。
     /// 同じ投稿を選び直したときも変えない。失敗した投稿を同じIdempotency-Keyで再送できるようにするため。
@@ -656,6 +689,10 @@ public final class ComposeModel<Thumbnail: Sendable> {
         pendingInsertedTarget = nil
         let typed = typedText
         let isRewriting = rewritingSchedule != nil
+        let limit = audienceToKeep
+        let keepsLocalOnly = hasWrittenContent && isLocalOnly
+        // 替えた先のサーバーで使えずに未選択になった範囲は、相手を替えても、選び直すまで未選択のままにする。
+        let keepsUnselected = hasWrittenContent && hasChosenVisibility && self.draft.needsVisibilityChoice
         let keepsSpoiler = isRewriting || (showsSpoiler && (spoilerText != initialDraft.spoilerText || initialDraft.spoilerText.isEmpty))
         let current = self.draft
         initialDraft = draft
@@ -700,7 +737,16 @@ public final class ComposeModel<Thumbnail: Sendable> {
         } else {
             hasChosenVisibility = false
             hasChosenLocalOnly = false
+            audienceLimit = limit
             applyResolvedAudience()
+            if keepsLocalOnly {
+                self.draft.localOnly = true
+                hasChosenLocalOnly = true
+            }
+            if keepsUnselected {
+                self.draft.needsVisibilityChoice = true
+                hasChosenVisibility = true
+            }
         }
     }
 
@@ -954,6 +1000,9 @@ public final class ComposeModel<Thumbnail: Sendable> {
                 if let limit = StatusDraft.maxVisibility(quoting: found), !canChoose(visibility) {
                     // どちらが狭いか決められなければ、勝手に変えずに選び直させる（docs/custom-visibility.mdの「届く範囲を比べる」）。
                     if visibility.compareReach(to: limit) == .incomparable {
+                        // 引用をやめたら、入れた公開範囲に戻す。
+                        audienceLimit = audienceToKeep
+                        hasChosenVisibility = false
                         draft.needsVisibilityChoice = true
                     } else {
                         visibility = limit
@@ -967,11 +1016,13 @@ public final class ComposeModel<Thumbnail: Sendable> {
             return
         }
         // 入れた公開範囲は、外したあとも広げない。書いて隠した注意書きも残す。
-        let kept = hasChosenVisibility ? visibility : nil
+        let kept = hasChosenVisibility ? draft : nil
         let hidden = hiddenSpoilerText
         retarget(to: StatusDraft(), replyTo: nil, quoteTarget: nil)
         if let kept {
-            visibility = kept
+            visibility = kept.visibility
+            draft.destination = kept.destination
+            draft.needsVisibilityChoice = kept.needsVisibilityChoice
             hasChosenVisibility = true
         }
         if !showsSpoiler {
@@ -984,6 +1035,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
         pendingInsertedTarget = nil
         hiddenSpoilerText = ""
         self.draft = Self.showingWrittenSpoiler(draft)
+        audienceLimit = nil
         hasChosenLocalOnly = draft.localOnly != nil
     }
 
@@ -1055,7 +1107,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
     func finishAccountSwitch(_ pending: PendingAccountSwitch, to account: ComposeAccount<Thumbnail>?, replyTo: Status? = nil, quoteTarget: Status? = nil) -> Bool {
         guard pendingAccountSwitch == pending, switchAccount(to: account) else { return false }
         // 付け直すと公開範囲を返信先や引用元から決め直すので、替えた先で使えなかった公開範囲を選び直させるのを、付け直したあとも保つ。
-        let needsChoice = draft.needsVisibilityChoice
+        let needsChoice = hasChosenVisibility && draft.needsVisibilityChoice
         if let replyTo {
             setReplyTarget(replyTo)
         } else if let quoteTarget {
@@ -1069,12 +1121,14 @@ public final class ComposeModel<Thumbnail: Sendable> {
     }
 
     /// 移す先のアカウントのサーバーで、今選んでいる公開範囲とローカル限定を使えるか（docs/custom-visibility.mdの「書きかけの投稿欄」）。
-    /// 返信先か引用元があれば、移すと外して公開範囲を既定から決め直すので、使えるものとして扱う。
+    /// 返信か引用の途中で何も書いていなければ、移すと公開範囲を既定から決め直すので、使えるものとして扱う。
     private func audienceFits(_ account: ComposeAccount<Thumbnail>?) -> Bool {
         // 返信先や引用元を外して決め直すとローカル限定が外れるので、返信と引用の途中でも先に確かめる。
         // アカウントの既定でローカル限定になるだけの下書きも、自分で選んだときと同じく扱う。
         if isLocalOnly, !(account ?? homeAccount).supportsLocalOnly() { return false }
-        guard !isReplying, !isQuoting, pendingRetarget == nil else { return true }
+        guard hasWrittenContent || (!isReplying && !isQuoting && pendingRetarget == nil) else { return true }
+        // 限定投稿への返信の範囲は、替えた先で見つけた返信先から決め直す。
+        if audienceToKeep?.isReplyOnly == true { return true }
         switch visibility {
         case .public, .unlisted, .private, .direct: return true
         case .custom, .unknown: break
@@ -1099,6 +1153,16 @@ public final class ComposeModel<Thumbnail: Sendable> {
     /// 今の公開範囲かローカル限定を新しいサーバーで使えなければ、公開範囲を未選択にして、選び直すまで送らせない。
     private func moveToAnotherServer(_ account: ComposeAccount<Thumbnail>?) {
         let fits = audienceFits(account)
+        // サークルやリストのIDはアカウントごとのものなので、持っていかずに選び直させる。
+        if let kind = draft.destination?.kind {
+            draft.destination = AudienceDestination(kind: kind)
+        }
+        let limit = audienceToKeep
+        if hasWrittenContent, isLocalOnly {
+            // アカウントの既定でオンになっているだけのローカル限定も、既定を忘れたときに外さない。
+            draft.localOnly = true
+            hasChosenLocalOnly = true
+        }
         pendingRetarget = nil
         otherAccount = account
         if isReplying || isQuoting {
@@ -1106,9 +1170,12 @@ public final class ComposeModel<Thumbnail: Sendable> {
         }
         lastSubmitted = nil
         forgetServerDefaults()
-        // サークルやリストのIDはアカウントごとのものなので、持っていかずに選び直させる。
-        if let kind = draft.destination?.kind {
-            draft.destination = AudienceDestination(kind: kind)
+        if !hasChosenVisibility {
+            audienceLimit = limit
+            if hasWrittenContent {
+                // 返信先か引用元を外したときに、前のアカウントの既定で狭めた分を戻す。
+                applyResolvedAudience()
+            }
         }
         if !writingAccount.supportsLocalOnly() {
             draft.localOnly = nil
