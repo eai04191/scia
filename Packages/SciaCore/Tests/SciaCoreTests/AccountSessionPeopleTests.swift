@@ -117,6 +117,23 @@ struct AccountSessionPeopleTests {
         #expect(missing.acct == "carol@example.net")
     }
 
+    /// リンクの相手はメニューを開いたときにはIDが分からないので、関係の項目を組むときに再読み込みする。IDが分かっている相手は、メニューを開いたときにまとめて再読み込みするので、重ねて読まない。
+    @Test(.requestPurpose(.action)) func relationOfLinkedPersonIsReloaded() async throws {
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        let relationships = try encoder.encode([Relationship(id: "7", following: true)])
+        let transport = RoutedTransport { _ in (200, relationships) }
+        let session = try open(transport)
+        defer { session.close() }
+        let bob = UserIdentity(id: "7", acct: "bob@example.net")
+
+        #expect(try await session.relation(of: .account(id: bob.id, acct: bob.acct), identity: bob).relationship.following)
+        _ = try await session.relation(of: .account(id: bob.id, acct: bob.acct), identity: bob)
+        #expect(transport.requests(to: "/api/v1/accounts/relationships").count == 1)
+        _ = try await session.relation(of: .handle(bob.acct), identity: bob)
+        #expect(transport.requests(to: "/api/v1/accounts/relationships").count == 2)
+    }
+
     private func identify(_ lookup: LatestLookup, _ target: UserMenuTarget, after gate: Gate? = nil, into chosen: Chosen) {
         lookup.identify(target, finding: {
             try await gate?.wait()

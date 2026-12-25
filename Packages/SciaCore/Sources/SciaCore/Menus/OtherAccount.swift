@@ -372,10 +372,8 @@ public final class OtherAccount {
                 return UserRelation(accountID: identity.id, acct: identity.acct, relationship: relationship)
             },
             knownRelation: { [weak self] target in
-                guard let self, case .account(let id, let acct) = target else { return nil }
-                let relation = relationships[id].map { UserRelation(accountID: id, acct: acct, relationship: $0) }
-                guard id != credential.accountID else { return .myself(relation) }
-                return relation.map { .relation($0) }
+                guard let self else { return nil }
+                return relationships.known(target, myID: credential.accountID)
             },
             reloadRelations: { [weak self] ids in
                 self?.relationships.reload(ids, purpose: .action)

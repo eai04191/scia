@@ -34,7 +34,7 @@ extension AccountSession {
     }
 }
 
-/// ユーザーのメニューの相手を決めるところ。決まりはdocs/menus.mdの「ユーザーのメニュー」にある。
+/// ユーザーのメニューの相手を決めて、関係を読むところ。決まりはdocs/menus.mdの「ユーザーのメニュー」にある。
 extension AccountSession {
     /// ユーザーのメニューの相手。IDが分かっていれば探さない。リンクから選択した相手はプロフィールのURLかハンドルで探し、見つからなければ`ProfileNotFound`を投げる。
     /// 選択した操作（メンション、ハンドルのコピー、「リストに追加」、リンクの項目）の相手を決めるときは、探している途中に選び直したら後から選んだものだけを使うよう、`LatestLookup.identify(_:finding:completion:)`に渡す。
@@ -51,6 +51,47 @@ extension AccountSession {
             found = try await account(handle: acct)
         }
         return UserIdentity(id: found.id, acct: found.acct)
+    }
+
+    /// ユーザーのメニューの関係の項目のために、相手との関係を読む。自分のメモを出すため、自分との関係も読む。
+    /// - Parameter identity: `identity(of:)`で決めた相手。
+    public func relation(of target: UserMenuTarget, identity: UserIdentity) async throws -> UserRelation {
+        // リンクの相手は、探すまでIDが分からず、メニューを開いたときにまとめて再読み込みできないので、ここで再読み込みする。
+        if case .account = target {} else {
+            relationships.reload([identity.id], purpose: .action)
+        }
+        guard let relationship = try await relationships.relationship(identity.id) else {
+            throw ProfileNotFound(acct: identity.acct)
+        }
+        return UserRelation(accountID: identity.id, acct: identity.acct, relationship: relationship)
+    }
+
+    /// 相手のIDが分かっていて、自分か、関係をキャッシュしている相手なら、その関係。メニューを組むときに、読まずにその場で関係の項目を組むのに使う。
+    public func knownRelation(of target: UserMenuTarget) -> KnownRelation? {
+        relationships.known(target, myID: credential.accountID)
+    }
+
+    /// その人を自動翻訳の対象外にしているか。自動翻訳を使えないかオフなら、ユーザーのメニューに項目を出さないのでnil。
+    public func isExcludedFromAutoTranslation(acct: String) -> Bool? {
+        guard translations != nil, settings.isAutoTranslationEnabled else { return nil }
+        return settings.isExcludedFromAutoTranslation(acct: acct, localServer: credential.server)
+    }
+
+    /// その人を自動翻訳の対象外にするか、対象に戻す。
+    /// - Returns: 済んだことを知らせるチップの文言。
+    public func excludeFromAutoTranslation(_ isExcluded: Bool, acct: String) -> String {
+        settings.setExcludedFromAutoTranslation(isExcluded, acct: acct, localServer: credential.server)
+        return SessionTexts.autoTranslation(handle: credential.handle(ofAcct: acct), isExcluded: isExcluded)
+    }
+}
+
+extension AccountRelationships {
+    /// 相手のIDが分かっていて、自分か、関係をキャッシュしている相手なら、その関係。
+    func known(_ target: UserMenuTarget, myID: String) -> KnownRelation? {
+        guard case .account(let id, let acct) = target else { return nil }
+        let relation = self[id].map { UserRelation(accountID: id, acct: acct, relationship: $0) }
+        guard id != myID else { return .myself(relation) }
+        return relation.map { .relation($0) }
     }
 }
 

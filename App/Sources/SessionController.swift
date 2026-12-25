@@ -2752,15 +2752,10 @@ final class SessionController {
             },
             localServer: credential.server,
             resolveTarget: { [session] target in try await session.identity(of: target) },
-            loadRelation: { [weak self] target, identity in
-                try await self?.relation(of: target, identity: identity)
-            },
-            knownRelation: { [weak self] target in
-                self?.knownRelation(of: target)
-            },
-            reloadRelations: { [weak self] ids in
-                self?.reloadRelations(ids)
-            },
+            loadRelation: { [session] target, identity in try await session.relation(of: target, identity: identity) },
+            knownRelation: { [session] target in session.knownRelation(of: target) },
+            // メニューに出る人の関係を、まとめて1回で再読み込みする。関係をキャッシュしていない人は、開いたメニューがこの再読み込みを待つので、操作として送る。
+            reloadRelations: { [session] ids in session.relationships.reload(ids, purpose: .action) },
             changeRelation: { [weak self] change, relation in
                 self?.confirmChanging(change, of: relation)
             },
@@ -2778,14 +2773,10 @@ final class SessionController {
             editDisplay: { [weak self] target in
                 self?.openUserDisplayEditor(for: target)
             },
-            isExcludedFromAutoTranslation: { [weak self] acct in
-                guard let self, translations != nil, settings.isAutoTranslationEnabled else { return nil }
-                return settings.isExcludedFromAutoTranslation(acct: acct, localServer: credential.server)
-            },
+            isExcludedFromAutoTranslation: { [session] acct in session.isExcludedFromAutoTranslation(acct: acct) },
             excludeFromAutoTranslation: { [weak self] isExcluded, acct in
                 guard let self else { return }
-                settings.setExcludedFromAutoTranslation(isExcluded, acct: acct, localServer: credential.server)
-                let title = SessionTexts.autoTranslation(handle: credential.handle(ofAcct: acct), isExcluded: isExcluded)
+                let title = session.excludeFromAutoTranslation(isExcluded, acct: acct)
                 notices.showTransient(Notice(id: "user.autoTranslationChanged", kind: .success, title: title), duration: AppDependencies.tuning.value(of: TuningCatalog.mediaSavedChipDuration))
             },
             accounts: accounts,
@@ -2822,33 +2813,6 @@ final class SessionController {
                 self?.handle(error, title: failureTitle)
             }
         }
-    }
-
-    /// ユーザーのメニューの関係の項目のために、相手との関係を読む。自分のメモを出すため、自分との関係も読む。
-    /// 読んだ関係はキャッシュしておき、次にメニューを開いたときと、開き直したプロフィールで使う。
-    private func relation(of target: UserMenuTarget, identity: UserIdentity) async throws -> UserRelation? {
-        // リンクのメンションは、相手を探すまでIDが分からず、メニューを開いたときにまとめて再読み込みできないため、ここで再読み込みする。
-        if case .account = target {} else {
-            session.relationships.reload([identity.id], purpose: .action)
-        }
-        guard let relationship = try await session.relationships.relationship(identity.id) else {
-            throw ProfileNotFound(acct: identity.acct)
-        }
-        return UserRelation(accountID: identity.id, acct: identity.acct, relationship: relationship)
-    }
-
-    /// 相手のIDが分かっていて、自分か、関係をキャッシュしている相手なら、その関係。メニューを組むときに、読まずにその場で関係の項目を組むのに使う。
-    private func knownRelation(of target: UserMenuTarget) -> KnownRelation? {
-        guard case .account(let id, let acct) = target else { return nil }
-        let relation = session.relationships[id].map { UserRelation(accountID: id, acct: acct, relationship: $0) }
-        guard id != credential.accountID else { return .myself(relation) }
-        return relation.map { .relation($0) }
-    }
-
-    /// メニューに出る人の関係を、まとめて1回で再読み込みする。別の端末で変えた関係も、次に開いたときから反映する。
-    private func reloadRelations(_ ids: [String]) {
-        // 関係をキャッシュしていない人は、開いたメニューがこの再読み込みを待つので、操作として送る。
-        session.relationships.reload(ids, purpose: .action)
     }
 
     /// フォローを外す、リクエストを取り消す、ブロックは、誤操作に備えて確かめてから送る。プロフィール画面のフォローのボタンと同じく、フォローとミュートは確かめずに送る。
