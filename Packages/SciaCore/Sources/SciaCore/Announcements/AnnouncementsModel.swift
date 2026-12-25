@@ -215,24 +215,25 @@ public final class AnnouncementsModel {
         // アカウントボタンの未読マークと件数は、送信した時点でカウントから外す。
         update(id) { $0.read = true }
         logger.info("announcement dismiss start")
-        tasks.run(.action) { [weak self, operations] in
+        // 送り終える前に手放されても、最後まで送るよう、送り終えるまでモデルを手放さない。
+        tasks.run(.action) { [self] in
             do {
                 try await operations.dismiss(id)
-                self?.logger.info("announcement dismiss done")
+                logger.info("announcement dismiss done")
                 // 既読にする前に送った読み込みの応答は、未読のままなので使わせない。
-                self?.changeCount += 1
+                changeCount += 1
             } catch let error as MastodonAPIError where error.statusCode == 404 {
                 // 取り下げられたあと。既読にするものがないので、再送しない。
-                self?.logger.info("announcement dismiss found nothing")
+                logger.info("announcement dismiss found nothing")
             } catch {
-                guard let self, !tasks.isClosed, !(error is CancellationError) else { return }
+                guard !tasks.isClosed, !(error is CancellationError) else { return }
                 // 使う人にできることがないのでエラーを出さない。未読に戻し、次に行が画面に出たときに再送する。
                 logger.error("announcement dismiss failed: \(SciaLog.describe(error), privacy: .public)")
                 dismissing.remove(id)
                 update(id) { $0.read = false }
                 return
             }
-            self?.dismissing.remove(id)
+            dismissing.remove(id)
         }
     }
 
@@ -368,19 +369,20 @@ public final class AnnouncementsModel {
         // 取り消せる操作なので、サーバーの結果を待たずに表示へ反映する。
         update(id) { $0.reactions = Self.setting(name, isOn, in: $0.reactions, customEmoji: customEmoji) }
         logger.info("announcement reaction start on=\(isOn, privacy: .public)")
-        tasks.run(.action) { [weak self, operations] in
+        // 送り終える前に手放されても、最後まで送るよう、送り終えるまでモデルを手放さない。
+        tasks.run(.action) { [self] in
             do {
                 if isOn {
                     try await operations.addReaction(id, name)
                 } else {
                     try await operations.removeReaction(id, name)
                 }
-                self?.logger.info("announcement reaction done")
-                self?.pendingReactions[key] = nil
+                logger.info("announcement reaction done")
+                pendingReactions[key] = nil
                 // 選択する前に送った読み込みの応答は、選択した結果を含まないので使わせない。
-                self?.changeCount += 1
+                changeCount += 1
             } catch {
-                guard let self, !tasks.isClosed, !(error is CancellationError) else { return }
+                guard !tasks.isClosed, !(error is CancellationError) else { return }
                 logger.error("announcement reaction failed: \(SciaLog.describe(error), privacy: .public)")
                 let countIncludesChange = pendingReactions[key]?.countIncludesChange ?? true
                 pendingReactions[key] = nil

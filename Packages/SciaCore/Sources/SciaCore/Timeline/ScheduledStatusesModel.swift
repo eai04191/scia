@@ -147,16 +147,17 @@ public final class ScheduledStatusesModel {
     /// 予約投稿の日時を変更する。指定日時のバリデーションは呼び出し元で行う。
     public func reschedule(_ scheduled: ScheduledStatus, to date: Date) {
         logger.info("scheduled reschedule start")
-        tasks.run(.action) { [weak self, client] in
+        // 送り終える前に画面を閉じても、最後まで送るよう、送り終えるまでモデルを手放さない。
+        tasks.run(.action) { [self] in
             do {
                 let moved = try await client.rescheduleStatus(scheduled.id, to: date)
-                guard let self, !tasks.isClosed else { return }
+                guard !tasks.isClosed else { return }
                 logger.info("scheduled reschedule done")
                 changeCount += 1
                 // ユーザー操作の結果として並び順が変わるため、アニメーションで行の移動先を見せる。
                 setStatuses(statuses.map { $0.id == moved.id ? moved : $0 }, animatingChanges: true)
             } catch {
-                guard let self, !tasks.isClosed, !(error is CancellationError) else { return }
+                guard !tasks.isClosed, !(error is CancellationError) else { return }
                 logger.error("scheduled reschedule failed: \(SciaLog.describe(error), privacy: .public)")
                 onFailure(.reschedule, ErrorPresentation(error))
             }
@@ -168,19 +169,20 @@ public final class ScheduledStatusesModel {
     /// 予約投稿を取り消す。確認ダイアログの表示は呼び出し元で行う。
     public func cancel(_ scheduled: ScheduledStatus) {
         logger.info("scheduled cancel start")
-        tasks.run(.action) { [weak self, client] in
+        // 送り終える前に画面を閉じても、最後まで送るよう、送り終えるまでモデルを手放さない。
+        tasks.run(.action) { [self] in
             do {
                 try await client.cancelScheduledStatus(scheduled.id)
             } catch let error as MastodonAPIError where error.statusCode == 404 {
                 // すでに投稿済みか、他端末で取り消されている。予約からなくなる点は同じなので行を削除する。
-                self?.logger.info("scheduled cancel found nothing")
+                logger.info("scheduled cancel found nothing")
             } catch {
-                guard let self, !tasks.isClosed, !(error is CancellationError) else { return }
+                guard !tasks.isClosed, !(error is CancellationError) else { return }
                 logger.error("scheduled cancel failed: \(SciaLog.describe(error), privacy: .public)")
                 onFailure(.cancel, ErrorPresentation(error))
                 return
             }
-            guard let self, !tasks.isClosed else { return }
+            guard !tasks.isClosed else { return }
             logger.info("scheduled cancel done")
             changeCount += 1
             // ユーザー操作の結果として行が消えるため、標準の削除アニメーションで閉じる。

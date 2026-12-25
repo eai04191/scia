@@ -21,7 +21,7 @@ public final class StreamingHub {
         case outage(isOngoing: Bool)
     }
 
-    /// 申し込みをやめるときに`cancel()`する。やめた後は、何も届かない。
+    /// 購読の申し込み。`cancel()`を呼ぶか、手放すとやめる。やめた後は、何も届かない。
     @MainActor
     public final class Subscription {
         private weak var hub: StreamingHub?
@@ -30,6 +30,10 @@ public final class StreamingHub {
         fileprivate init(hub: StreamingHub, id: Int) {
             self.hub = hub
             self.id = id
+        }
+
+        isolated deinit {
+            cancel()
         }
 
         public func cancel() {

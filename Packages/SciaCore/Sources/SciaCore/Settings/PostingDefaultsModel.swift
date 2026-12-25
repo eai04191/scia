@@ -119,9 +119,9 @@ public final class PostingDefaultsModel {
         pending.append(change)
         selections += 1
         let previous = sending
-        sending = tasks.run(.action) { [weak self] in
+        // 送り終える前に画面を閉じても、選んだ変更は最後まで送るよう、送り終えるまでモデルを手放さない。
+        sending = tasks.run(.action) { [self] in
             await previous?.value
-            guard let self else { return }
             do {
                 let saved = try await api.save(change)
                 if let saved { confirmed = saved }

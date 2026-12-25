@@ -120,6 +120,21 @@ struct StreamingHubTests {
         subscription.cancel()
     }
 
+    /// 申し込みは、`cancel()`を呼ばずに手放してもやめる。画面と一緒に手放したタイムラインの購読を残さないため。
+    @Test func releasingTheSubscriptionUnsubscribes() async throws {
+        let connector = ScriptedConnector([.init()])
+        let hub = makeHub(connector)
+        let home = Recorder()
+        var subscription: StreamingHub.Subscription? = hub.subscribe(.user, home.record)
+        try await waitUntil { hub.isConnected }
+
+        withExtendedLifetime(subscription) {}
+        subscription = nil
+
+        #expect(hub.subscriptions == [])
+        #expect(hub.state == .stopped)
+    }
+
     @Test func joiningWhileConnectedReceivesConnectedAtOnce() async throws {
         let connector = ScriptedConnector([.init()])
         let hub = makeHub(connector)

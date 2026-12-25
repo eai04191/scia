@@ -44,10 +44,6 @@ public final class ThreadModel {
         }
     }
 
-    isolated deinit {
-        streamingSubscription?.cancel()
-    }
-
     /// 実行中のタスク数。クローズ後に処理が走らないことをテストで確認するために使う。
     public var runningTaskCount: Int { tasks.runningCount }
 

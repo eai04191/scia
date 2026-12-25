@@ -142,8 +142,8 @@ public final class NotificationRequestsModel {
     public func answer(_ request: NotificationRequest, _ decision: NotificationRequestDecision) -> Task<Void, Never>? {
         guard !answeringIDs.contains(request.id), !answeredIDs.contains(request.id) else { return nil }
         logger.info("notificationRequests answer start decision=\(String(describing: decision), privacy: .public)")
-        let task = tasks.run(.action) { [weak self] in
-            guard let self else { return }
+        // 送り終える前に画面を閉じても、最後まで送るよう、送り終えるまでモデルを手放さない。
+        let task = tasks.run(.action) { [self] in
             defer { answeringIDs.remove(request.id) }
             do {
                 try await client.answerNotificationRequest(request.id, decision)

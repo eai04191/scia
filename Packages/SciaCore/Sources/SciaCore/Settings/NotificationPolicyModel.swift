@@ -84,9 +84,10 @@ public final class NotificationPolicyModel {
         selections[item] = selection
         let previous = sending
         logger.info("notificationPolicy select item=\(item.rawValue, privacy: .public) value=\(value.rawValue ?? "", privacy: .public)")
-        let task = tasks.run(.action) { [weak self] in
+        // 送り終える前に画面を閉じても、選んだ値は最後まで送るよう、送り終えるまでモデルを手放さない。
+        let task = tasks.run(.action) { [self] in
             await previous?.value
-            guard let self, !tasks.isClosed else { return }
+            guard !tasks.isClosed else { return }
             // 送る前に同じ項目を選び直していれば、後の回に任せる。
             guard selections[item] == selection else { return }
             do {

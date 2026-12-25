@@ -51,7 +51,8 @@ public final class StatusDeletion {
     /// - Parameter onFailure: 消せなかったときに呼ぶ。一覧にも投稿欄にも触れない。
     public func delete(_ status: Status, onFailure: @escaping @MainActor (any Error) async -> Void) {
         let id = status.displayed.id
-        tasks.run(key: "delete:\(id)", .skippingWhileRunning, .action) { [weak self, deleteStatus, slowActivity] in
+        // 送り終える前に手放されても、最後まで送るよう、送り終えるまで`self`を手放さない。
+        tasks.run(key: "delete:\(id)", .skippingWhileRunning, .action) { [self, slowActivity] in
             do {
                 if let slowActivity {
                     try await slowActivity.track { try await deleteStatus(id) }
@@ -62,7 +63,6 @@ public final class StatusDeletion {
                 await onFailure(error)
                 return
             }
-            guard let self else { return }
             statuses.removeStatus(id)
             didDelete(id)
         }

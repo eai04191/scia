@@ -22,7 +22,8 @@ public final class QuoteControl {
     /// - Parameter onFinish: 変えられたらnil、変えられなければ理由を渡して呼ぶ。
     public func setPolicy(_ policy: QuotePolicy, of status: Status, onFinish: @escaping @MainActor ((any Error)?) async -> Void) {
         let id = status.displayed.id
-        tasks.run(key: "quotePolicy:\(id)", .skippingWhileRunning, .action) { [client, statuses] in
+        // 送り終える前に手放されても、最後まで送るよう、送り終えるまで`self`を手放さない。
+        tasks.run(key: "quotePolicy:\(id)", .skippingWhileRunning, .action) { [self] in
             do {
                 let updated = try await client.setQuotePolicy(policy, of: id)
                 statuses.updateStatus(id) { $0.adoptingQuoteApproval(of: updated) }
@@ -39,7 +40,8 @@ public final class QuoteControl {
     public func revoke(_ quoting: Status, onFinish: @escaping @MainActor ((any Error)?) async -> Void) {
         let shown = quoting.displayed
         guard let quotedID = shown.quote?.quotedStatusID else { return }
-        tasks.run(key: "revokeQuote:\(shown.id)", .skippingWhileRunning, .action) { [client, statuses] in
+        // 送り終える前に手放されても、最後まで送るよう、送り終えるまで`self`を手放さない。
+        tasks.run(key: "revokeQuote:\(shown.id)", .skippingWhileRunning, .action) { [self] in
             do {
                 let revoked = try await client.revokeQuote(of: quotedID, by: shown.id)
                 // 応答に引用がなければ、取り消した状態をクライアント側で作る。行を取り消す前のまま残さないため。

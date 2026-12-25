@@ -125,8 +125,8 @@ public final class DomainBlocksModel {
         let domain = DomainInput.normalize(input)
         guard !domain.isEmpty else { return nil }
         logger.info("domainBlocks block")
-        return tasks.run(key: "domain:\(domain)", .skippingWhileRunning, .action) { [weak self] in
-            guard let self else { return }
+        // 送り終える前に画面を閉じても、最後まで送るよう、送り終えるまでモデルを手放さない。
+        return tasks.run(key: "domain:\(domain)", .skippingWhileRunning, .action) { [self] in
             do {
                 try await api.block(domain)
                 guard !tasks.isClosed else { return }
@@ -148,8 +148,8 @@ public final class DomainBlocksModel {
     @discardableResult
     public func unblock(_ domain: String, completion: @escaping @MainActor (ErrorPresentation?) -> Void) -> Task<Void, Never>? {
         logger.info("domainBlocks unblock")
-        return tasks.run(key: "domain:\(domain)", .skippingWhileRunning, .action) { [weak self] in
-            guard let self else { return }
+        // 送り終える前に画面を閉じても、最後まで送るよう、送り終えるまでモデルを手放さない。
+        return tasks.run(key: "domain:\(domain)", .skippingWhileRunning, .action) { [self] in
             do {
                 try await api.unblock(domain)
                 guard !tasks.isClosed else { return }

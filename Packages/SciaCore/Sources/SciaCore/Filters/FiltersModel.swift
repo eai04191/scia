@@ -91,8 +91,8 @@ public final class FiltersModel {
     public func save(_ draft: FilterDraft, completion: @escaping @MainActor (ErrorPresentation?) -> Void) -> Task<Void, Never>? {
         guard draft.canSave, !isSaving else { return nil }
         logger.info("filters save new=\(draft.original == nil, privacy: .public)")
-        let task = tasks.run(.action) { [weak self] in
-            guard let self else { return }
+        // 送り終える前に画面を閉じても、最後まで送るよう、送り終えるまでモデルを手放さない。
+        let task = tasks.run(.action) { [self] in
             defer { isSaving = false }
             do {
                 let saved = try await api.save(draft)
@@ -117,9 +117,8 @@ public final class FiltersModel {
         // 保存の応答が削除のあとに届くと、消したフィルターをリストに戻してしまう。
         guard !isSaving else { return nil }
         logger.info("filters delete")
-        // 送り終える前に選択し直しても、同じ要求を重ねて送らない。
-        return tasks.run(key: "delete:\(id)", .skippingWhileRunning, .action) { [weak self] in
-            guard let self else { return }
+        // 送り終える前に選択し直しても、同じ要求を重ねて送らない。送り終える前に画面を閉じても、最後まで送るよう、送り終えるまでモデルを手放さない。
+        return tasks.run(key: "delete:\(id)", .skippingWhileRunning, .action) { [self] in
             do {
                 try await api.delete(id)
                 guard !tasks.isClosed else { return }
