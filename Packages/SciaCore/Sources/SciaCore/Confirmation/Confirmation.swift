@@ -1,4 +1,4 @@
-public import Foundation
+import Foundation
 
 /// 操作の前に使う人に確認する内容。タイトル、説明、ボタンを持ち、描画側がアラートやアクションシートにする。
 /// `Choice`は、選択されたボタンが選んだもの。キャンセルのボタンは、閉じたときに片付けるものがなければ選ばない。
@@ -54,8 +54,8 @@ public struct RefusalText: Equatable, Sendable {
     }
 }
 
-/// 書きかけの投稿欄で、新しく始める操作。決め方は`Confirmation.starting(_:draft:now:)`にある。
-public enum ComposeStart: Sendable {
+/// 書きかけの投稿欄で、新しく始める操作。決め方は`Confirmation.starting(_:draft:now:)`にある。UIは`ComposeStarter`で始める。
+enum ComposeStart: Sendable {
     /// 返信先を付けて書く。
     /// - Parameter switchesAccount: 投稿するアカウントを切り替えて始める（「別のアカウントで」）。
     case reply(switchesAccount: Bool)
@@ -72,7 +72,7 @@ public enum ComposeStart: Sendable {
     case rewrite
 
     /// 始められなかったことを知らせるときの見出し。
-    public var failureTitle: String {
+    var failureTitle: String {
         switch self {
         case .reply: SessionTexts.Failure.startReply
         case .quote: SessionTexts.Failure.startQuote
@@ -84,7 +84,7 @@ public enum ComposeStart: Sendable {
 }
 
 /// `ComposeStart`を始める前の決定。
-public enum ComposeStartDecision: Equatable, Sendable {
+enum ComposeStartDecision: Equatable, Sendable {
     /// 確かめずに始める。
     case proceed
     /// 確かめてから始める。
@@ -105,13 +105,13 @@ public enum ComposeStartDecision: Equatable, Sendable {
     }
 
     /// 確かめるときの文言。確かめなければnil。
-    public var confirmation: Confirmation<Proceed>? {
+    var confirmation: Confirmation<Proceed>? {
         if case .confirm(let confirmation, _) = self { confirmation } else { nil }
     }
 }
 
 /// 確かめずに進めるか、確かめるか、始められないことを知らせるか。
-public enum ConfirmationDecision<Choice: Hashable & Sendable>: Equatable, Sendable {
+enum ConfirmationDecision<Choice: Hashable & Sendable>: Equatable, Sendable {
     case proceed
     case confirm(Confirmation<Choice>)
     case refuse(RefusalText)
@@ -196,7 +196,7 @@ extension Confirmation where Choice == Proceed {
     /// 下書き（共有されたものやクラッシュの報告）を入れるときは、下書きに足すかも選ぶので、`inserting(_:into:)`で決める。
     /// - Parameter now: 編集で、投票の締め切りまでの残りを見る今の日付。
     @MainActor
-    public static func starting<Thumbnail>(_ start: ComposeStart, draft: ComposeModel<Thumbnail>, now: Date) -> ComposeStartDecision {
+    static func starting<Thumbnail>(_ start: ComposeStart, draft: ComposeModel<Thumbnail>, now: Date) -> ComposeStartDecision {
         // 送っている間は、失敗したときに再送できるよう下書きを残すので、どれも始められない。
         // 待てば済むので、アラートで操作を止めず、チップで伝える。
         guard !draft.isPosting else { return .waitUntilPosted }
@@ -408,7 +408,7 @@ extension Confirmation where Choice == DraftInsertionChoice {
     /// 足せない組み合わせなら、理由を添えて、捨てて書き始めるかだけを聞く。空の状態で足せるなら聞かずに足す。決まりはdocs/compose.mdの「下書きを入れる」にある。
     /// 投稿を送っている間は、送り終えて下書きを空に戻すときに一緒に消えるので、書き始めない。
     @MainActor
-    public static func inserting<Thumbnail>(_ incoming: StatusDraft, into draft: ComposeModel<Thumbnail>) -> ConfirmationDecision<DraftInsertionChoice> {
+    static func inserting<Thumbnail>(_ incoming: StatusDraft, into draft: ComposeModel<Thumbnail>) -> ConfirmationDecision<DraftInsertionChoice> {
         guard !draft.isPosting else { return .refuse(.insertingWhilePosting) }
         let obstacle = draft.appendingObstacle(incoming)
         guard draft.canDiscardDraft || obstacle != nil else { return .proceed }

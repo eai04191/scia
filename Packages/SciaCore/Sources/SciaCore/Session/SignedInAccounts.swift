@@ -50,6 +50,10 @@ public final class SignedInAccounts {
         return { try await client.ownAccount() }
     }
 
+    func isSignedIn(_ id: Credential.ID) -> Bool {
+        signedIn(id) != nil
+    }
+
     private func signedIn(_ id: Credential.ID) -> Credential? {
         registry()?.accounts.first { $0.id == id }
     }

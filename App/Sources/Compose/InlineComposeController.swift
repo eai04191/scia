@@ -727,9 +727,9 @@ final class InlineComposeController: NSObject, SessionOwned {
         return true
     }
 
-    /// 消した投稿の編集や再投稿をやめて空に戻す直前に呼ぶ（`ComposeModel.statusWasDeleted(_:accountID:willReset:)`）。
+    /// 編集や再投稿をやめて空に戻すのをSciaCoreが行うとき、その直前に呼ぶ（`ComposeModel.statusWasDeleted(_:accountID:willReset:)`、`ComposeStarter`）。
     /// 開いているピッカーは、`edit(_:source:)`と同じ理由で閉じる。
-    func willResetForDeletedStatus() {
+    func willReset() {
         mediaPicker?.close(notifiesWillClose: true)
     }
 

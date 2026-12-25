@@ -19,17 +19,13 @@ struct SignedInAccountsTests {
 
         @MainActor
         init() throws {
-            me = try SignedInAccountsTests.credential("me")
-            other = try SignedInAccountsTests.credential("other")
+            me = try .testing("me")
+            other = try .testing("other")
             let registry = try AccountRegistry(storage: CredentialsInMemory([me, other]), defaults: TestScratch.defaults("SignedInAccountsTests"))
             self.registry = registry
             settings = AppSettings(defaults: TestScratch.defaults("SignedInAccountsTests.settings"))
             accounts = SignedInAccounts(settings: settings, registry: { registry }, transport: server)
         }
-    }
-
-    private static func credential(_ username: String, token: String = "token") throws -> Credential {
-        Credential(instance: try #require(URL(string: "https://\(username).example")), accessToken: token, clientID: "client", clientSecret: "secret", accountID: username, username: username)
     }
 
     private static let status = Status(
@@ -118,7 +114,7 @@ struct SignedInAccountsTests {
         let signedIn = fixture.accounts.account(fixture.other)
         try await signedIn.account.delete(Self.status)
 
-        let renewed = try Self.credential("other", token: "new")
+        let renewed = try Credential.testing("other", token: "new")
         try fixture.registry.renew(renewed)
         try await signedIn.account.delete(Self.status)
         #expect(try await signedIn.hashtags.send(.follow, to: "swift"))
@@ -132,7 +128,7 @@ struct SignedInAccountsTests {
     @Test(.requestPurpose(.action)) func checksBeforeEveryAttempt() async throws {
         let server = AccountServer()
         server.statusCode = 502
-        let other = try Self.credential("other")
+        let other = try Credential.testing("other")
         let current = Mutex<Credential?>(other)
         let clock = TestClock()
         let client = HTTPClient(transport: SignedInTransport(account: other, base: server) { _ in current.withLock { $0 } }, retry: RetryPolicy(maxRetries: 1, initialDelay: .seconds(1)), clock: clock)
@@ -213,28 +209,6 @@ struct SignedInAccountsTests {
         try fixture.registry.remove(fixture.me.id)
         #expect(await me.composeDefaults().preferences == nil)
         #expect(fixture.server.requests.count == count)
-    }
-}
-
-/// 保存先の代わり。
-private final class CredentialsInMemory: CredentialStorage {
-    private let items: Mutex<[Credential]>
-
-    init(_ credentials: [Credential]) {
-        items = Mutex(credentials)
-    }
-
-    func loadAll() throws -> [Credential] { items.withLock { $0 } }
-
-    func save(_ credential: Credential) throws {
-        items.withLock { items in
-            items.removeAll { $0.id == credential.id }
-            items.append(credential)
-        }
-    }
-
-    func delete(id: Credential.ID) throws {
-        items.withLock { $0.removeAll { $0.id == id } }
     }
 }
 

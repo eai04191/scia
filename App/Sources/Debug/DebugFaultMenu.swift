@@ -42,7 +42,7 @@ enum DebugFaultMenu {
                 toggle("メニューのアバターを3秒遅らせる", image: "person.crop.circle.badge.clock", isOn: DebugFaults.slowMenuIconDelay != nil) { isOn in
                     handle(.slowMenuIcons(seconds: isOn ? 3 : nil))
                 },
-                toggle("プロフィールを探すのを3秒遅らせる", image: "person.crop.circle.badge.questionmark", isOn: DebugFaults.slowLookupDelay != nil) { isOn in
+                toggle("プロフィールと書き始める前の読み込みを3秒遅らせる", image: "person.crop.circle.badge.questionmark", isOn: DebugFaults.slowLookupDelay != nil) { isOn in
                     handle(.slowLookups(seconds: isOn ? 3 : nil))
                 },
             ]),

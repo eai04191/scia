@@ -64,7 +64,7 @@ enum DebugURL: Equatable {
     /// `scia-debug://menu-icons/slow`で、以後の投稿のメニューで、まだ読んでいないユーザーのアバターを3秒遅らせてから読む。
     /// `?seconds=<秒>`で遅らせる時間を変える。`scia-debug://menu-icons/normal`で戻す。
     case slowMenuIcons(seconds: Double?)
-    /// `scia-debug://lookup/slow`で、以後のプロフィールを開く操作と、メンションとハンドルのコピーで、相手を探すのを3秒遅らせる。
+    /// `scia-debug://lookup/slow`で、以後のプロフィールを開く操作と、メンションとハンドルのコピーで相手を探すのと、引用、編集、再投稿を始める前の投稿の読み込みを3秒遅らせる。
     /// `?seconds=<秒>`で遅らせる時間を変える。`scia-debug://lookup/normal`で戻す。
     case slowLookups(seconds: Double?)
     /// `scia-debug://upload/slow`で、以後の投稿欄のメディアのアップロードを5秒遅らせる。

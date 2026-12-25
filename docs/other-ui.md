@@ -22,7 +22,6 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - `AccountRegistry`と`KeychainCredentialStore(service:)`: ログインしたアカウント。サービス名はUIで決める
 - `SignedInAccounts`: ログインしているアカウントごとの「別のアカウントで」用のコンポーネント（`SignedInAccount`）の表。アプリに1つ持ち、ウィンドウごとに作らない。1つのアカウントに、`OtherAccount`、そのアカウントのクライアント、ハッシュタグの状態（`AccountHashtags`）、投稿欄の上限と既定値を持つ。使われたアカウントの分だけ作り、ログインし直しても同じものを使い続け、ログアウトしたら閉じて捨てる。ストリーミングはつながない
   - ほかのアカウントとして送るときは、`SignedInAccount.client`を使う。送るたびにまだログインしているかを確かめて今のトークンで送り、ログアウトしていれば何も送らずに`RemovedAccount`を投げる。`MastodonClient`をUIで作ると、ログアウトしたあとも送ってしまう
-  - そのアカウントとして書き始める前にも、`others(than:)`にそのアカウントがあるかを確かめる。確認のアラートを出したら、選択したあとにも確かめる。なければ、投稿欄に触れずに`ComposeStart.failureTitle`と`RemovedAccount`の理由を出す
   - ウィンドウごとに持つのは絵文字のパレットのメニュー、リアクションの絵文字ピッカー、ハッシュタグ操作の完了・失敗チップの表示先だけ。ハッシュタグのメニューの操作は、`AccountHashtags.menuActions(addToCompose:change:)`で作ったものを、メニューを出すウィンドウが`StatusMenuTree.otherAccountHashtagActions`に渡す（iOSは`App/Sources/OtherAccounts.swift`）
 - ログアウトは`AccountLogout.logOut(_:from:defaults:settings:images:)`。アカウントのリストから消し、そのアカウントのために保存した設定、メディアのキャッシュ、そのサーバーのカスタム絵文字のリストを消す。呼んだあと、そのアカウントのセッションを閉じ、残ったアカウントかログインの画面を出すのはUI。使う人がログアウトを選んだときだけ呼ぶ
 
@@ -76,7 +75,9 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - 投稿欄は`ComposeModel`。`AccountSession.applyComposeDefaults(to:)`が済むまで`canPost`はfalseのまま。値だけが要るときは`composeDefaults()`で読む。書き始めたときに待たせないよう、セッションを始めたら`preloadComposeDefaults()`で先に読んでおく
 - 下書き（`ComposeModel`）は、アカウントの画面一式ではなくウィンドウが持つ。アカウントを替えて画面一式を作り直したら、新しい画面一式の`ComposeAccount`を`rebind(home:writing:)`に渡し、返った`Rebinding`に従って返信先を探し直す。ログアウトで外した返信先は`pendingRetarget`に残り、探し終えたら`resolvePendingRetarget(_:)`を呼ぶまで投稿させない。送った結果は送り始めたときの`ComposeAccount`の`onSubmitted`、`onScheduleRewritten`、`onRedraftDeleted`に渡る（[compose.md](compose.md)の「アカウントを変えるとき」）。書いているアカウント（`writingAccountID`）からログアウトしたときも同じ`rebind`を呼ぶ
 - 送れた結果（`onSubmitted`）は`session.statuses.reflect(_:usingTagsIn:)`に渡す。どの一覧へ配るかはそこで決まる
-- 書きかけの投稿欄で返信、引用、編集、再投稿を始める前に、進むか、確かめるか、断るかは`Confirmation.starting(_:draft:now:)`が決める（共有されたものやクラッシュの報告など、渡された下書きを入れるときは`Confirmation.inserting`）。後から選んだ投稿の読み込みだけを使うのは`LatestLookup`
+- 返信、引用、編集、再投稿、予約の再投稿、ほかのアカウントでのメンションを始めるときと、共有されたものやクラッシュの報告など、渡された下書きを入れるときは、どれも`ComposeStarter`を通す。書きかけの投稿欄で、進むか、確かめるか、断るかを決め、引用できるか分からない投稿と、編集や再投稿の元の本文を、始める前に読む。選択したアカウントからログアウトしていれば始めない。UIが書くのは、確認や断りの出し方（`ComposeStarter.Screen`）と、始めるときに`ComposeModel`を呼んで投稿欄を開くところだけ
+  - 応答を待つ間に別のものを始めたら、前に選択したものは始めず、断りも失敗も伝えない。待たずに始める返信なども通さないと、書いている返信が、あとから届いた応答で引用に替わる
+  - 書いている下書きに文を足すだけの操作（今のアカウントのメンション、ハッシュタグ）は、通さずに`ComposeModel`へ足す
 - 投稿欄の文言: 本文の上のラベル（返信先、引用元、編集、再投稿）は`ComposeModel.contextChip`、投稿ボタンの名前は`sendButtonTitle`、添付の状態は`ComposeAttachmentStatus.title`、絵文字のパレットの見出しは`EmojiPaletteSection.Kind.title`。添付を縮小した、ペーストした添付を足さなかった、ビューアでの添付の状態のチップは`Notice.mediaReduced(_:)`、`Notice.pastedMediaSkipped(_:)`、`Notice.draftStatus(_:progress:reduction:showFailure:)`
 - メディアのサービスは`session.composeMediaService(makeThumbnail:)`、削除して再投稿するサービスは`session.composeRedraftService()`。UIは添付のサムネイルの作り方だけを渡す。ほかのアカウントで書くときは、`ComposeMediaService(client:settings:tuning:makeThumbnail:)`と`ComposeRedraftService(client:)`にそのアカウントのクライアントを渡す
 - 投稿欄に渡すファイル（`LocalMediaFile`）は、`init(copying:in:mimeType:kind:)`でコピーして作る。`remove()`はファイルを置いたフォルダーごと消すので、使う人のファイルの場所を`init(url:mimeType:kind:)`にそのまま渡すと、そのファイルのあるフォルダーが消える
@@ -93,7 +94,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - 何を出すかはSciaCoreが決め、UIは描くだけにする。確認は`Confirmation`、メニューは`MenuNode`（`StatusMenuTree`など）。投稿のボタンの操作可否だけが要る場合は`StatusMenuTree.isAvailable(_:)`で、メニューを開くときの更新情報を組まずに判定する
 - 受け持たない項目を外した並びは、`MenuLayout(defaultElements:)`で作る
 - 失敗の文言は`ErrorPresentation`（`@_spi(FailureDisplay) import SciaCore`で読む）
-- 選択しても応答が届くまで画面が変わらない操作は、`SlowActivity.track(_:)`で囲み、`isSlow`の間は待っていることを知らせる。削除は`StatusDeletion.slowActivity`に渡す。待っていることを出すまでの長さ（`SlowActivity`と`LatestLookup(slowAfter:)`に渡す）は、`TuningCatalog.profileLookupChipDelay`から読む
+- 選択しても応答が届くまで画面が変わらない操作は、待つのが長引いたら、待っていることを知らせる。引用、編集、再投稿を始めるのを待つ間は`ComposeStarter.onSlowChange`、削除は`StatusDeletion.slowActivity`に渡した`SlowActivity`で受ける。後から選択したものだけを生かす操作は`LatestLookup`、ほかの操作は`SlowActivity.track(_:)`で待つ。待っていることを出すまでの長さは、どれも`TuningCatalog.profileLookupChipDelay`から読んで渡す
 - 付け外しの操作（お気に入り、ブースト、ブックマーク、会話のミュート、固定、リアクション）の失敗の見出しと、済んだことのチップの文言は、`StatusInteractions.Action`の`failureTitle(addsOnly:)`と`doneTitle(wasOn:)`。どの操作で済んだことを知らせるかは[object-actions.md](object-actions.md)の「結果のチップ」にある。ほかのアカウントで行ったときは、`OtherAccountTexts.title(_:handle:)`でどのアカウントで行ったかを先頭に付ける。相手との関係の変更は`UserRelationChange`の`doneTitle(_:)`と`failureTitle`、ミュートの期間の選択肢は`UserRelationChange.muteDurations`
 - メニューをキャッシュした値でその場で組むためのキャッシュは`LatestValueCache`（自分のフィルターは`ServerFilterCache`）。読み込み中の行を出してから中身を差し替えずに済む
 - 「リストに追加」の通信の入口は`session.listMembershipAPI(accountID:acct:)`
