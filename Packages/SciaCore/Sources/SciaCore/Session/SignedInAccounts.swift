@@ -123,7 +123,7 @@ public final class SignedInAccount {
     /// このアカウントで読んだ人を描く設定。ユーザーの表示の差し替えは端末に1つなので、どのウィンドウからも同じものを使う。
     public let displaySettings: AppSettings
     public let account: OtherAccount
-    public let hashtags: AccountHashtags
+    public var hashtags: AccountHashtags { account.hashtags }
     /// このクライアントで読んだアカウント。表示側からの参照は弱参照のため、ここで保持する。
     private let accounts: AccountCache
     private var configuration: InstanceConfiguration?
@@ -142,9 +142,9 @@ public final class SignedInAccount {
         self.accounts = accounts
         // `ReceivedAccounts`の変化を読むのは1か所だけなので、ここで一度だけつなぐ。
         settings.userDisplays.connect(accounts: accounts, settings: settings, received: received, tasks: tasks)
-        account = OtherAccount(credential: credential, operations: .init(client: client), tasks: tasks)
         // 同じタグへの変更を重ねて送らない仕組みが、ほかの処理まで止めないよう、子で始める。
-        hashtags = AccountHashtags(client: client, tasks: tasks.child(), closedReason: RemovedAccount(handle: credential.handle))
+        let hashtags = AccountHashtags(client: client, tasks: tasks.child(), closedReason: RemovedAccount(handle: credential.handle))
+        account = OtherAccount(credential: credential, operations: .init(client: client), hashtags: hashtags, tasks: tasks)
     }
 
     /// 投稿欄で使うサーバーの上限とアカウントの設定。読めたものをキャッシュし、読めなかったものは次に呼ばれたときに再読み込みする。

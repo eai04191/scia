@@ -101,6 +101,9 @@ public struct OtherAccountCommand {
         self.original = original
         self.action = action
     }
+
+    /// 操作を行うアカウント。`ServerActions`と`ComposeStarter`に渡す。
+    public var actingAccount: ActingAccount { .other(account, original: original) }
 }
 
 /// 投稿のメニュー。並びは設定の投稿のメニューに従い、関係するユーザーはユーザーのメニューのサブメニューにする。決まりはdocs/menus.mdにある。
@@ -578,7 +581,7 @@ public struct StatusMenuTree {
         context.localReactionEmojis = [:]
         context.userActions = account.userActions
         context.userMenu = otherAccountUserGroups
-        context.hashtagActions = context.otherAccountHashtagActions(account)
+        context.hashtagActions = account.hashtagActions
         context.hashtagMenu = context.hashtagMenu.excluding(Self.sameForEveryAccountHashtagItems)
         context.otherAccounts = []
         // 「カスタム絵文字」は、どのアカウントで行っても同じ結果になるので、並びから除いてある。

@@ -16,7 +16,7 @@ public final class ComposeStarter<Thumbnail: Sendable> {
         let chooseInsertion: @MainActor (_ confirmation: Confirmation<DraftInsertionChoice>, _ choose: @escaping @MainActor (DraftInsertionChoice) -> Void) -> Void
         let refuse: @MainActor (RefusalText) -> Void
         let showNotice: @MainActor (Notice) -> Void
-        let showFailure: @MainActor (Failure) -> Void
+        let showFailure: @MainActor (ActionFailure) -> Void
         let openComposer: @MainActor () -> Void
         let willResetComposer: @MainActor () -> Void
 
@@ -33,7 +33,7 @@ public final class ComposeStarter<Thumbnail: Sendable> {
             chooseInsertion: @escaping @MainActor (_ confirmation: Confirmation<DraftInsertionChoice>, _ choose: @escaping @MainActor (DraftInsertionChoice) -> Void) -> Void,
             refuse: @escaping @MainActor (RefusalText) -> Void,
             showNotice: @escaping @MainActor (Notice) -> Void,
-            showFailure: @escaping @MainActor (Failure) -> Void,
+            showFailure: @escaping @MainActor (ActionFailure) -> Void,
             openComposer: @escaping @MainActor () -> Void,
             willResetComposer: @escaping @MainActor () -> Void
         ) {
@@ -45,17 +45,6 @@ public final class ComposeStarter<Thumbnail: Sendable> {
             self.openComposer = openComposer
             self.willResetComposer = willResetComposer
         }
-    }
-
-    /// 始められなかったこと。
-    public struct Failure {
-        /// 見出し。ほかのアカウントとして始めるときは、どのアカウントかを先頭に付ける。
-        public let title: String
-        public let error: any Error
-        /// 「最近の失敗」に残す投稿。ほかのアカウントとして始めるときも、今のアカウントから見た投稿。メンションのように投稿がなければnil。
-        public let status: Status?
-        /// 「別のアカウントで」で始めるときの、そのアカウント。今のアカウントならnil。
-        public let account: OtherAccount?
     }
 
     private let composer: ComposeModel<Thumbnail>
@@ -108,38 +97,33 @@ public final class ComposeStarter<Thumbnail: Sendable> {
     }
 
     /// 返信を始める。
-    /// - Parameters:
-    ///   - account: 「別のアカウントで」で始めるときの、そのアカウント。
-    ///   - original: `account`で始めるときの、今のアカウントから見た投稿。
-    public func reply(as account: OtherAccount? = nil, original: Status? = nil, _ begin: @escaping @MainActor () -> Void) {
+    public func reply(as account: ActingAccount, _ begin: @escaping @MainActor () -> Void) {
         lookup.cancel()
-        start(.reply(switchesAccount: account != nil), as: account, original: original, begin)
+        start(.reply(switchesAccount: account.other != nil), as: account, begin)
     }
 
     /// ほかのアカウントに切り替えて、メンションを入れて書き始める。今のアカウントのメンションは、書いている下書きに足すだけなので通さない。
     public func mention(as account: OtherAccount, _ begin: @escaping @MainActor () -> Void) {
         lookup.cancel()
-        start(.mention, as: account, original: nil, begin)
+        start(.mention, as: .other(account, original: nil), begin)
     }
 
     /// 予約した投稿の再投稿を始める。
     public func rewrite(_ begin: @escaping @MainActor () -> Void) {
         lookup.cancel()
-        start(.rewrite, as: nil, original: nil, begin)
+        start(.rewrite, as: .current, begin)
     }
 
     /// 引用を始める。自分が引用できるかが分かっていれば、すぐ始める。公開とハッシュタグのストリーミングで届いた投稿は、
     /// ログインしていない人向けの形で届き、引用できるかが分からないので、再読み込みして確かめてから始める。引用できなければ、理由を伝える。
-    /// - Parameters:
-    ///   - account: 「別のアカウントで」で始めるときの、そのアカウント。`status`はそのアカウントのサーバーで探した投稿なので、引用できるかは分かっている。
-    ///   - original: `account`で始めるときの、今のアカウントから見た投稿。
-    public func quote(_ status: Status, as account: OtherAccount? = nil, original: Status? = nil, _ begin: @escaping @MainActor () -> Void) {
+    /// - Parameter account: ほかのアカウントなら、`status`はそのアカウントのサーバーで探した投稿なので、引用できるかは分かっている。
+    public func quote(_ status: Status, as account: ActingAccount, _ begin: @escaping @MainActor () -> Void) {
         lookup.cancel()
-        let start = ComposeStart.quote(switchesAccount: account != nil)
+        let start = ComposeStart.quote(switchesAccount: account.other != nil)
         let quotes = session.capabilities.quotes
         let myAccountID = session.credential.accountID
-        guard account == nil, quotes.availability(of: status, myAccountID: myAccountID) == .unverified else {
-            self.start(start, as: account, original: original, begin)
+        guard account.other == nil, quotes.availability(of: status, myAccountID: myAccountID) == .unverified else {
+            self.start(start, as: account, begin)
             return
         }
         let client = session.client
@@ -148,36 +132,35 @@ public final class ComposeStarter<Thumbnail: Sendable> {
             guard let self else { return }
             switch result.map({ quotes.availability(of: $0, myAccountID: myAccountID) }) {
             case .success(.automatic), .success(.manual):
-                self.start(start, as: nil, original: nil, begin)
+                self.start(start, as: account, begin)
             case .success(.denied(let followersOnly)):
                 screen.refuse(.quoteDenied(followersOnly: followersOnly))
             case .success(.unverified), .success(nil):
                 screen.refuse(.quoteDenied(followersOnly: false))
             case .failure(let error):
-                fail(start, error: error, status: status, account: nil)
+                fail(start, error: error, status: status, account: account)
             }
         }
     }
 
     /// 編集の元の本文を読み、読めたら確かめてから編集を始める。同じ投稿を編集している途中なら、再読み込みせずに投稿欄を開く。
     /// - Parameters:
-    ///   - account: 投稿を書いたほかのアカウント。今のアカウントならnil。
-    ///   - original: `account`で編集するときの、今のアカウントから見た投稿。
+    ///   - account: 投稿を書いたアカウント。
     ///   - begin: 読んだ本文を渡して呼ぶ。
-    public func edit(_ status: Status, as account: OtherAccount? = nil, original: Status? = nil, _ begin: @escaping @MainActor (StatusSource) -> Void) {
+    public func edit(_ status: Status, as account: ActingAccount, _ begin: @escaping @MainActor (StatusSource) -> Void) {
         lookup.cancel()
         let target = status.displayed
         if composer.editedStatus?.id == target.id, isWriting(as: account) {
             screen.openComposer()
             return
         }
-        let start = ComposeStart.edit(target, actor: account?.actor)
+        let start = ComposeStart.edit(target, actor: account.other?.actor)
         let client = client(for: account)
         load { try await client.statusSource(target.id) } completion: { [weak self] result in
             guard let self else { return }
             switch result {
             case .success(let source):
-                self.start(start, as: account, original: original) { [weak self] in
+                self.start(start, as: account) { [weak self] in
                     guard let self else { return }
                     // 聞いている間に締め切りが近づいたら、投票なしで送って投票を消さないよう、編集を始めない。
                     if let obstacle = target.editObstacle(now: now()) {
@@ -187,33 +170,32 @@ public final class ComposeStarter<Thumbnail: Sendable> {
                     }
                 }
             case .failure(let error):
-                fail(start, error: error, status: original ?? status, account: account)
+                fail(start, error: error, status: status, account: account)
             }
         }
     }
 
     /// 再投稿の元の本文を読み、読めたら、送ると元の投稿を削除することを確かめてから再投稿を始める。同じ投稿を再投稿している途中なら、再読み込みせずに投稿欄を開く。
     /// - Parameters:
-    ///   - account: 投稿を書いたほかのアカウント。今のアカウントならnil。
-    ///   - original: `account`で再投稿するときの、今のアカウントから見た投稿。
-    ///   - begin: 読んだ本文と、`account`のサーバーの上限を渡して呼ぶ。上限は、投票の締め切りをそのサーバーで選べるものにするために使う。読めないか、今のアカウントならnil。
-    public func redraft(_ status: Status, as account: OtherAccount? = nil, original: Status? = nil, _ begin: @escaping @MainActor (StatusSource, InstanceConfiguration?) -> Void) {
+    ///   - account: 投稿を書いたアカウント。
+    ///   - begin: 読んだ本文と、`account`のサーバーの上限を渡して呼ぶ。上限は、投票の締め切りをそのサーバーで選べるものにするために使う。読めないか、ウィンドウのアカウントならnil。
+    public func redraft(_ status: Status, as account: ActingAccount, _ begin: @escaping @MainActor (StatusSource, InstanceConfiguration?) -> Void) {
         lookup.cancel()
         let target = status.displayed
         if composer.redraft?.status.id == target.id, isWriting(as: account) {
             screen.openComposer()
             return
         }
-        let start = ComposeStart.redraft(target, actor: account?.actor)
+        let start = ComposeStart.redraft(target, actor: account.other?.actor)
         let client = client(for: account)
-        let signedIn = account.map { accounts.account($0.credential) }
+        let signedIn = account.other.map { accounts.account($0.credential) }
         load { (try await client.statusSource(target.id), await signedIn?.composeDefaults().configuration) } completion: { [weak self] result in
             guard let self else { return }
             switch result {
             case .success(let (source, configuration)):
-                self.start(start, as: account, original: original) { begin(source, configuration) }
+                self.start(start, as: account) { begin(source, configuration) }
             case .failure(let error):
-                fail(start, error: error, status: original ?? status, account: account)
+                fail(start, error: error, status: status, account: account)
             }
         }
     }
@@ -251,8 +233,8 @@ public final class ComposeStarter<Thumbnail: Sendable> {
     }
 
     /// `start`を、そのまま始めるか、確かめてから始めるか、始められないと伝える。
-    private func start(_ start: ComposeStart, as account: OtherAccount?, original: Status?, _ begin: @escaping @MainActor () -> Void) {
-        guard canStart(start, as: account, original: original) else { return }
+    private func start(_ start: ComposeStart, as account: ActingAccount, _ begin: @escaping @MainActor () -> Void) {
+        guard canStart(start, as: account) else { return }
         switch Confirmation.starting(start, draft: composer, now: now()) {
         case .proceed:
             begin()
@@ -262,7 +244,7 @@ public final class ComposeStarter<Thumbnail: Sendable> {
             screen.showNotice(.startWhilePosting)
         case .confirm(let confirmation, let leavesCurrentWork):
             screen.confirm(confirmation) { [weak self] in
-                guard let self, canStart(start, as: account, original: original) else { return }
+                guard let self, canStart(start, as: account) else { return }
                 if leavesCurrentWork {
                     // 送っている間はやめず、始めもしない。送り終えれば空に戻るので、そのあと選び直してもらう。
                     guard !composer.isPosting else { return }
@@ -275,23 +257,26 @@ public final class ComposeStarter<Thumbnail: Sendable> {
     }
 
     /// `account`として書き始められるか。メニューや確認を出している間にログアウトしていれば、投稿欄に触れずに伝える。
-    private func canStart(_ start: ComposeStart, as account: OtherAccount?, original: Status?) -> Bool {
-        guard let account, !accounts.isSignedIn(account.credential.id) else { return true }
-        fail(start, error: RemovedAccount(handle: account.credential.handle), status: original, account: account)
+    private func canStart(_ start: ComposeStart, as account: ActingAccount) -> Bool {
+        guard let credential = account.other?.credential, !accounts.isSignedIn(credential.id) else { return true }
+        fail(start, error: RemovedAccount(handle: credential.handle), status: nil, account: account)
         return false
     }
 
-    private func fail(_ start: ComposeStart, error: any Error, status: Status?, account: OtherAccount?) {
+    /// - Parameter status: ウィンドウのアカウントとして始められなかった投稿。
+    private func fail(_ start: ComposeStart, error: any Error, status: Status?, account: ActingAccount) {
         logger.error("compose start failed: \(SciaLog.describe(error), privacy: .public)")
-        screen.showFailure(Failure(title: OtherAccountTexts.title(start.failureTitle, handle: account?.credential.handle), error: error, status: status, account: account))
+        screen.showFailure(ActionFailure(
+            title: account.naming(start.failureTitle), reason: ErrorPresentation(error), style: .chip(recording: account.failureSubject(for: status))
+        ))
     }
 
-    private func isWriting(as account: OtherAccount?) -> Bool {
-        composer.otherAccount?.id == account?.credential.id
+    private func isWriting(as account: ActingAccount) -> Bool {
+        composer.otherAccount?.id == account.other?.credential.id
     }
 
-    private func client(for account: OtherAccount?) -> MastodonClient {
-        account.map { accounts.account($0.credential).client } ?? session.client
+    private func client(for account: ActingAccount) -> MastodonClient {
+        account.other.map { accounts.account($0.credential).client } ?? session.client
     }
 
     private func load<Value: Sendable>(_ work: @escaping @Sendable () async throws -> Value, completion: @escaping @MainActor (Result<Value, any Error>) -> Void) {

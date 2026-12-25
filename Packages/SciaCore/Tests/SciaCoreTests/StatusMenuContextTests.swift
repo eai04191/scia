@@ -20,7 +20,7 @@ struct StatusMenuContextTests {
 
         let context = StatusMenuContext(
             settings: settings, myAccountID: nil, capabilities: .mastodon, localReactionEmojis: [:], userActions: nil, hashtagActions: nil,
-            otherAccounts: [], otherAccountHashtagActions: { _ in nil }
+            otherAccounts: []
         )
 
         #expect(items(context.userMenu) == [.profile, .share])

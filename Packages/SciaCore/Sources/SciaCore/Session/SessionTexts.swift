@@ -40,13 +40,13 @@ public enum SessionTexts {
     }
 
     /// - Parameter policy: 変えた先の名前（`QuotePolicy.title`）。
-    public static func quotePolicyChanged(to policy: String) -> String {
+    static func quotePolicyChanged(to policy: String) -> String {
         String(localized: "引用できる人を“\(policy)”に変更しました", bundle: .module, comment: "引用できる人を変えられたことのチップ。")
     }
 
-    public static let quotePolicyFailure = String(localized: "引用できる人を変更できませんでした", bundle: .module)
-    public static let quoteRevoked = String(localized: "引用を取り消しました", bundle: .module)
-    public static let quoteRevokeFailure = String(localized: "引用を取り消せませんでした", bundle: .module)
+    static let quotePolicyFailure = String(localized: "引用できる人を変更できませんでした", bundle: .module)
+    static let quoteRevoked = String(localized: "引用を取り消しました", bundle: .module)
+    static let quoteRevokeFailure = String(localized: "引用を取り消せませんでした", bundle: .module)
 
     public static func autoTranslation(handle: String, isExcluded: Bool) -> String {
         isExcluded ? String(localized: "\(handle)を自動翻訳しません", bundle: .module, comment: "ユーザーのメニューで、その人を自動翻訳の対象から外したか戻したかのチップ。") : String(localized: "\(handle)を自動翻訳します", bundle: .module, comment: "ユーザーのメニューで、その人を自動翻訳の対象から外したか戻したかのチップ。")
@@ -164,7 +164,7 @@ public enum HashtagChangeTexts {
 extension HashtagChange {
     /// 済んだことを知らせる文。
     /// - Parameter name: `#`を除いた名前。
-    public func doneTitle(_ name: String) -> String {
+    func doneTitle(_ name: String) -> String {
         switch self {
         case .follow: HashtagChangeTexts.followed(name)
         case .unfollow: HashtagChangeTexts.unfollowed(name)
@@ -176,7 +176,7 @@ extension HashtagChange {
     }
 
     /// 失敗の見出し。
-    public var failureTitle: String {
+    var failureTitle: String {
         switch self {
         case .follow: HashtagChangeTexts.followFailure
         case .unfollow: HashtagChangeTexts.unfollowFailure

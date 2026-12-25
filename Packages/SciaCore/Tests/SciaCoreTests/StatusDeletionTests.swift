@@ -41,70 +41,38 @@ struct StatusDeletionTests {
         statuses.onQuoteSourcesChange = { _, change in quoteChanges.append(change) }
         var sent: [Status.ID] = []
         var deleted: [Status.ID] = []
-        let deletion = StatusDeletion(deleteStatus: { sent.append($0) }, statuses: statuses, tasks: TaskScope()) { deleted.append($0) }
+        let deletion = StatusDeletion(deleteStatus: { sent.append($0) }, statuses: statuses) { id, accountID in
+            #expect(accountID == nil)
+            deleted.append(id)
+        }
 
-        deletion.delete(status(id: "20", reblogging: status(id: "10"))) { _ in Issue.record("失敗しないはず") }
-        try await waitUntil { deleted == ["10"] }
+        #expect(try await deletion.delete(status(id: "20", reblogging: status(id: "10")), as: nil))
 
         #expect(sent == ["10"])
+        #expect(deleted == ["10"])
         #expect(lists.map(\.removed) == [["10"], ["10"]])
         #expect(quoteChanges == [.status("10")])
         #expect(statuses.quoteSources != QuoteSourceChanges())
     }
 
-    /// 消せなかったら、一覧にも投稿欄にも触れずに失敗を渡す。
+    /// 消せなかったら、一覧にも投稿欄にも触れずに投げる。次に選択したら、また送る。
     @Test func failureLeavesListsUntouched() async throws {
         let statuses = SessionStatuses()
         let list = RecordingList()
         statuses.register(list)
-        var failures = 0
-        let deletion = StatusDeletion(deleteStatus: { _ in throw MastodonAPIError(statusCode: 500, message: "") }, statuses: statuses, tasks: TaskScope()) { _ in
-            Issue.record("消せていない")
-        }
-
-        deletion.delete(status(id: "10")) { _ in failures += 1 }
-        try await waitUntil { failures == 1 }
-
-        #expect(list.removed.isEmpty)
-        #expect(statuses.quoteSources == QuoteSourceChanges())
-    }
-
-    /// 送り終える前に選択し直しても、同じ削除を重ねて送らない。
-    @Test func skipsWhileDeletingSameStatus() async throws {
-        let gate = Gate()
         var sent = 0
-        var deleted = 0
         let deletion = StatusDeletion(deleteStatus: { _ in
             sent += 1
-            try await gate.wait()
-        }, statuses: SessionStatuses(), tasks: TaskScope()) { _ in deleted += 1 }
+            throw MastodonAPIError(statusCode: 500, message: "")
+        }, statuses: statuses) { _, _ in Issue.record("消せていない") }
 
-        deletion.delete(status(id: "10")) { _ in }
-        try await waitUntil { sent == 1 }
-        deletion.delete(status(id: "10")) { _ in }
-        gate.open()
-        try await waitUntil { deleted == 1 }
+        for _ in 1...2 {
+            await #expect(throws: MastodonAPIError.self) { _ = try await deletion.delete(status(id: "10"), as: nil) }
+        }
 
-        #expect(sent == 1)
-    }
-
-    /// 削除の応答が長引いたら知らせ、届いたら戻す。応答が届くまで投稿が残って、表示が変わらないため。
-    @Test func slowDeletionIsReported() async throws {
-        let gate = Gate()
-        let clock = TestClock()
-        let slow = SlowActivity(clock: clock) { .milliseconds(300) }
-        var deleted = 0
-        let deletion = StatusDeletion(deleteStatus: { _ in try await gate.wait() }, statuses: SessionStatuses(), tasks: TaskScope()) { _ in deleted += 1 }
-        deletion.slowActivity = slow
-
-        deletion.delete(status(id: "10")) { _ in }
-        try await waitUntil { gate.waiterCount >= 1 && clock.sleeperCount(remaining: .milliseconds(300)) >= 1 }
-        try await clock.advance(afterSleeping: .milliseconds(300))
-        try await waitUntil { slow.isSlow }
-
-        gate.open()
-        try await waitUntil { deleted == 1 }
-        #expect(!slow.isSlow)
+        #expect(sent == 2)
+        #expect(list.removed.isEmpty)
+        #expect(statuses.quoteSources == QuoteSourceChanges())
     }
 
     /// 消えた一覧は、外さなくても配り先から消える。
@@ -187,21 +155,5 @@ struct ComposeModelStatusDeletionTests {
         #expect(model.text == "直した本文")
         gate.open()
         await submitting.value
-    }
-
-    /// 投稿欄を`ComposeModel`で渡さないUIでも、セッションのクライアントで添付ごと消し、消せたら投稿欄へ伝える口を呼ぶ。
-    @Test(.scratch) func sessionInitDeletesWithMediaAndNotifies() async throws {
-        let transport = RoutedTransport { _ in (200, Data("{}".utf8)) }
-        let session = AccountSession.testing(transport: transport)
-        defer { session.close() }
-        var deleted: [Status.ID] = []
-        let deletion = StatusDeletion(session: session, tasks: session.tasks.child()) { deleted.append($0) }
-
-        deletion.delete(status(id: "10")) { _ in Issue.record("失敗しないはず") }
-        try await waitUntil { deleted == ["10"] }
-
-        let request = try #require(transport.requests(to: "/api/v1/statuses/10").first)
-        #expect(request.httpMethod == "DELETE")
-        #expect(request.url?.query()?.contains("delete_media=true") == true)
     }
 }

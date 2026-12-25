@@ -7,7 +7,7 @@ import Testing
 /// 画面と一緒に手放したモデルは、ストリーミングの購読をやめ、選んだ変更は最後まで送る。
 /// `TaskScope`は手放すと閉じて実行中の処理を取り消すので、送る処理がモデルを持っていないと、選んだ変更が失敗も出ずに消える。
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .scratch)
 struct ReleasedModelTests {
     private func client(_ transport: RoutedTransport) -> MastodonClient {
         MastodonClient(credential: TimelineModelFixtures.credential(), transport: transport)
@@ -148,7 +148,8 @@ struct ReleasedModelTests {
     }
 
     /// 変更を選び、それを送るオブジェクトを返す。返したものを手放すと、画面と一緒に手放したことになる。
-    private func select(_ change: Change, client: MastodonClient, tasks: TaskScope) async throws -> AnyObject {
+    private func select(_ change: Change, transport: RoutedTransport, tasks: TaskScope) async throws -> AnyObject {
+        let client = client(transport)
         switch change {
         case .postingDefault:
             let initial = ServerPreferences(defaultVisibility: .public, defaultSensitive: false, expandsSpoilers: false, defaultLanguage: "ja", defaultQuotePolicy: .public)
@@ -205,21 +206,24 @@ struct ReleasedModelTests {
                 model.addReaction("cat", customEmoji: nil, to: "8")
             }
             return model
-        case .deletingStatus:
-            let deletion = StatusDeletion(
-                deleteStatus: { try await client.deleteStatus($0, deleteMedia: true) }, statuses: SessionStatuses(), tasks: tasks, didDelete: { _ in }
-            )
-            deletion.delete(try TimelineModelFixtures.status(3)) { _ in }
-            return deletion
-        case .quotePolicy, .revokingQuote:
-            let control = QuoteControl(client: client, statuses: SessionStatuses(), tasks: tasks)
-            if change == .quotePolicy {
-                control.setPolicy(.nobody, of: try TimelineModelFixtures.status(3)) { _ in }
-            } else {
-                control.revoke(try TimelineModelFixtures.status(4).replacingQuote(Quote(state: Quote.State.accepted.rawValue, quotedStatusID: "3"))) { _ in }
-            }
-            return control
+        case .deletingStatus: return try send(.delete, on: TimelineModelFixtures.status(3), transport: transport, tasks: tasks)
+        case .quotePolicy: return try send(.setQuotePolicy(.nobody), on: TimelineModelFixtures.status(3), transport: transport, tasks: tasks)
+        case .revokingQuote:
+            let quoting = try TimelineModelFixtures.status(4).replacingQuote(Quote(state: Quote.State.accepted.rawValue, quotedStatusID: "3"))
+            return try send(.revokeQuote, on: quoting, transport: transport, tasks: tasks)
         }
+    }
+
+    /// メニューで選択した操作を送る。
+    private func send(_ action: StatusAction, on status: Status, transport: RoutedTransport, tasks: TaskScope) throws -> ServerActions {
+        let session = AccountSession.testing(transport: transport)
+        let actions = ServerActions(session: session, interactions: StatusInteractions(operations: .init(client: session.client)) { _, _ in }, tasks: tasks) { _, _ in }
+        guard case .send(let step) = actions.step(for: action, on: status, as: .current) else {
+            Issue.record("送る操作ではない")
+            return actions
+        }
+        step.send { _ in }
+        return actions
     }
 
     /// 選んだ直後、送り始める前に手放しても、送る。
@@ -227,7 +231,7 @@ struct ReleasedModelTests {
     func changeSelectedJustBeforeReleaseIsSent(_ change: Change) async throws {
         let server = Server(isOpen: true)
         let session = TaskScope()
-        var owner: AnyObject? = try await select(change, client: client(RoutedTransport(server.respond)), tasks: session.child())
+        var owner: AnyObject? = try await select(change, transport: RoutedTransport(server.respond), tasks: session.child())
         withExtendedLifetime(owner) {}
         owner = nil
         try await waitUntil { session.runningCount == 0 }
@@ -240,7 +244,7 @@ struct ReleasedModelTests {
     func changeBeingSentSurvivesRelease(_ change: Change) async throws {
         let server = Server(isOpen: false)
         let session = TaskScope()
-        var owner: AnyObject? = try await select(change, client: client(RoutedTransport(server.respond)), tasks: session.child())
+        var owner: AnyObject? = try await select(change, transport: RoutedTransport(server.respond), tasks: session.child())
         try await waitUntil { server.gate.waiterCount == 1 }
         withExtendedLifetime(owner) {}
         owner = nil

@@ -71,13 +71,10 @@ struct OtherAccountMenuTests {
         ), profile: profile, relationships: relationships, changeRelation: changeRelation, resolveAccount: resolveAccount, deleteStatus: deleteStatus, capabilities: capabilities, resolveHandle: { _ in nil }, accountDomain: { throw Failure() })
     }
 
-    private func account(_ username: String, server: String = "other.example", accountID: String = "50", tasks: TaskScope = TaskScope(), _ operations: OtherAccount.Operations) throws -> OtherAccount {
-        OtherAccount(credential: try credential(username, server: server, accountID: accountID), operations: operations, tasks: tasks)
-    }
-
-    /// 状態を読む回数を数える、フォローしているハッシュタグの操作。
-    private func followedHashtags(refresh: @escaping @MainActor () -> Void) -> HashtagMenuActions {
-        HashtagMenuActions(mute: nil, follow: HashtagToggleActions(known: { _ in false }, refresh: refresh, load: { _ in false }, turnOn: { _ in }, turnOff: { _ in }))
+    private func account(
+        _ username: String, server: String = "other.example", accountID: String = "50", tasks: TaskScope = TaskScope(), hashtags: AccountHashtags = .fixture(), _ operations: OtherAccount.Operations
+    ) throws -> OtherAccount {
+        OtherAccount(credential: try credential(username, server: server, accountID: accountID), operations: operations, hashtags: hashtags, tasks: tasks)
     }
 
     private func tree(_ status: Status, accounts: [OtherAccount], groups: MenuLayout<StatusMenuItem>.Groups = StatusMenuItem.defaultLayout.groups) -> StatusMenuTree {
@@ -294,21 +291,15 @@ struct OtherAccountMenuTests {
     }
 
     /// ハッシュタグは、そのアカウントでのフォローなどの状態で項目を出し、そのアカウントとして行う命令にする。どのアカウントでも同じ結果になる項目は出さない。
-    @Test func showsHashtagMenusAsOtherAccount() async throws {
+    @Test(.requestPurpose(.action)) func showsHashtagMenusAsOtherAccount() async throws {
         let found = Status(id: "7000", createdAt: Date(timeIntervalSince1970: 100), account: alice, content: "", spoilerText: "", uri: uri, url: nil, tags: [Tag(name: "swift", url: nil)])
-        let bob = try account("bob", operations { _ in [found] })
-        let hashtagActions = HashtagMenuActions(mute: nil, follow: HashtagToggleActions(
-            known: { _ in true },
-            refresh: {},
-            load: { _ in true },
-            turnOn: { _ in },
-            turnOff: { _ in }
-        ))
+        let bob = try account("bob", hashtags: .fixture(followed: ["swift"]), operations { _ in [found] })
         let groups = MenuLayout<StatusMenuItem>.Groups(main: [.init([.hashtags])], more: [])
         _ = await bob.lookup(status(uri: uri))
+        _ = try await bob.hashtags.reloadFollowed()
 
         var shown = tree(status(uri: uri), accounts: [bob], groups: groups)
-        shown.context.otherAccountHashtagActions = { $0 === bob ? hashtagActions : nil }
+        shown.context.hashtagMenu = .init(main: [.init([.follow])], more: [])
         let menu = try #require(node(shown))
         #expect(MenuNodeTests.describe(menu.children) == "#swift[フォローを外す]")
         let unfollow = try #require(menu.flattenedChildren.first?.flattenedChildren.first)
@@ -321,26 +312,19 @@ struct OtherAccountMenuTests {
     }
 
     /// 関係を読む人を集めるときは、ハッシュタグを組まず、ハッシュタグの再読み込みを重ねて送らない。
-    @Test func collectingRelationIDsDoesNotRefreshHashtags() async throws {
+    @Test(.requestPurpose(.action)) func collectingRelationIDsDoesNotRefreshHashtags() async throws {
         let found = Status(id: "7000", createdAt: Date(timeIntervalSince1970: 100), account: alice, content: "", spoilerText: "", uri: uri, url: nil, tags: [Tag(name: "swift", url: nil)])
-        let bob = try account("bob", operations { _ in [found] })
-        let refreshes = Mutex(0)
-        let hashtagActions = HashtagMenuActions(mute: nil, follow: HashtagToggleActions(
-            known: { _ in false },
-            refresh: { refreshes.withLock { $0 += 1 } },
-            load: { _ in false },
-            turnOn: { _ in },
-            turnOff: { _ in }
-        ))
+        let loads = Mutex(0)
+        let bob = try account("bob", hashtags: .fixture { loads.withLock { $0 += 1 } }, operations { _ in [found] })
         let groups = MenuLayout<StatusMenuItem>.Groups(main: [.init([.author, .hashtags])], more: [])
         _ = await bob.lookup(status(uri: uri))
-        var shown = tree(status(uri: uri), accounts: [bob], groups: groups)
-        shown.context.otherAccountHashtagActions = { $0 === bob ? hashtagActions : nil }
-        let built = shown.menu(groups: .single(.otherAccounts), includesFollowRequest: false)
-        let before = refreshes.withLock { $0 }
+        let built = tree(status(uri: uri), accounts: [bob], groups: groups).menu(groups: .single(.otherAccounts), includesFollowRequest: false)
+        _ = try await bob.hashtags.reloadFollowed()
+        let before = loads.withLock { $0 }
 
         #expect(built.otherAccountRelationIDs(found, bob) == ["1"])
-        #expect(refreshes.withLock { $0 } == before)
+        _ = try await bob.hashtags.reloadFollowed()
+        #expect(loads.withLock { $0 } == before + 1)
     }
 
     /// 削除したら、キャッシュした投稿からも除き、次に開いたときは探し直す。
@@ -790,7 +774,7 @@ struct OtherAccountMenuTests {
 
     /// メニューを開くと、ほかのアカウントのアバターとサーバーの機能を読む。「別のアカウントで」を出していれば、前に見つけた投稿も探し直し、出しているハッシュタグの状態も読む。
     /// まだ探していないアカウントの投稿は、そのアカウントを開いたときに探すので、ここでは探さない。
-    @Test func openingRefreshesOtherAccounts() async throws {
+    @Test(.requestPurpose(.action)) func openingRefreshesOtherAccounts() async throws {
         let found = Status(id: "7000", createdAt: Date(timeIntervalSince1970: 100), account: alice, content: "", spoilerText: "", uri: uri, url: nil, tags: [Tag(name: "swift", url: nil)])
         let me = alice
         let searches = Mutex<[String]>([])
@@ -801,37 +785,39 @@ struct OtherAccountMenuTests {
             }, profile: { me }, capabilities: { ServerCapabilities(fedibirdCapabilities: [.emojiReaction]) })
         }
         let tasks = TaskScope()
-        let bob = try account("bob", tasks: tasks, operations("bob"))
+        let loads = Mutex(0)
+        let bob = try account("bob", tasks: tasks, hashtags: .fixture { loads.withLock { $0 += 1 } }, operations("bob"))
         let carol = try account("carol", tasks: tasks, operations("carol"))
         _ = await bob.lookup(status(uri: uri))
-        var refreshes = 0
-        var shown = tree(status(uri: uri), accounts: [bob, carol], groups: .init(main: [.init([.favourite, .hashtags])], more: []))
-        shown.context.otherAccountHashtagActions = { _ in followedHashtags { refreshes += 1 } }
+        let shown = tree(status(uri: uri), accounts: [bob, carol], groups: .init(main: [.init([.favourite, .hashtags])], more: []))
 
         #expect(shown.open(groups: .single(.reply), includesFollowRequest: false) != nil)
         await tasks.waitForRunning()
         #expect(bob.profile != nil && carol.profile != nil)
         #expect(bob.capabilities.supportsEmojiReactions && carol.capabilities.supportsEmojiReactions)
         #expect(searches.withLock { $0 } == ["bob"])
-        #expect(refreshes == 0)
+        _ = try await bob.hashtags.reloadFollowed()
+        #expect(loads.withLock { $0 } == 1)
 
         #expect(shown.open(groups: .single(.otherAccounts), includesFollowRequest: false) != nil)
         await tasks.waitForRunning()
         #expect(searches.withLock { $0 } == ["bob", "bob"])
-        #expect(refreshes == 1)
+        try await waitUntil { loads.withLock { $0 } >= 2 }
     }
 
     /// メニューを開かずに、項目を出せるかと今の名前だけを決めるときは、前に見つけた投稿があっても何も送らない。スクロールで投稿を組むたびに呼ぶため。
-    @Test func decidingWithoutOpeningSendsNothing() async throws {
+    @Test(.requestPurpose(.action)) func decidingWithoutOpeningSendsNothing() async throws {
         let found = Status(id: "7000", createdAt: Date(timeIntervalSince1970: 100), account: alice, content: "", spoilerText: "", uri: uri, url: nil, tags: [Tag(name: "swift", url: nil)])
         let tasks = TaskScope()
-        let bob = try account("bob", tasks: tasks, operations { _ in [found] })
+        let loads = Mutex(0)
+        let bob = try account("bob", tasks: tasks, hashtags: .fixture { loads.withLock { $0 += 1 } }, operations { _ in [found] })
         _ = await bob.lookup(found)
         await tasks.waitForRunning()
         var refreshes = 0
         var shown = tree(found, accounts: [bob], groups: .init(main: [.init([.author, .hashtags])], more: []))
-        shown.context.hashtagActions = followedHashtags { refreshes += 1 }
-        shown.context.otherAccountHashtagActions = { _ in followedHashtags { refreshes += 1 } }
+        shown.context.hashtagActions = HashtagMenuActions(
+            mute: nil, follow: HashtagToggleActions(known: { _ in false }, refresh: { refreshes += 1 }, load: { _ in false }, turnOn: { _ in }, turnOff: { _ in })
+        )
 
         for item in StatusMenuItem.allCases {
             #expect(shown.isAvailable(item) == MenuItemOutcome(singleItemMenu: shown.unopenedMenu(groups: .single(item))).isAvailable)
@@ -839,5 +825,7 @@ struct OtherAccountMenuTests {
         #expect(shown.isAvailable(.hashtags) && shown.isAvailable(.otherAccounts))
         #expect(tasks.runningCount == 0)
         #expect(refreshes == 0)
+        _ = try await bob.hashtags.reloadFollowed()
+        #expect(loads.withLock { $0 } == 1)
     }
 }

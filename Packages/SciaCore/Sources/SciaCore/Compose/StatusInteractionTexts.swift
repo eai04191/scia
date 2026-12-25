@@ -4,7 +4,7 @@ import Foundation
 /// 済んだことをいつ知らせるかは、docs/object-actions.mdの「結果のチップ」にある。
 extension StatusInteractions.Action {
     /// - Parameter addsOnly: 今の状態によらず付ける操作（メニューで公開範囲を選んだブースト）。外すことがないので、付けられなかったことを言う。
-    public func failureTitle(addsOnly: Bool = false) -> String {
+    func failureTitle(addsOnly: Bool = false) -> String {
         switch self {
         case .favourite: String(localized: "お気に入りを変更できませんでした", bundle: .module, comment: "失敗の見出し。")
         case .reblog: addsOnly ? String(localized: "ブーストできませんでした", bundle: .module, comment: "失敗の見出し。") : String(localized: "ブーストを変更できませんでした", bundle: .module, comment: "失敗の見出し。")
@@ -16,7 +16,7 @@ extension StatusInteractions.Action {
     }
 
     /// - Parameter wasOn: 操作の前に付いていた。付いていたものは外したことを言う。
-    public func doneTitle(wasOn: Bool) -> String {
+    func doneTitle(wasOn: Bool) -> String {
         switch self {
         case .favourite: wasOn ? String(localized: "お気に入りを取り消しました", bundle: .module, comment: "済んだことのチップの文言。どちらにしたかを出す。") : String(localized: "お気に入りしました", bundle: .module, comment: "済んだことのチップの文言。どちらにしたかを出す。")
         case .reblog: wasOn ? String(localized: "ブーストを取り消しました", bundle: .module, comment: "済んだことのチップの文言。どちらにしたかを出す。") : String(localized: "ブーストしました", bundle: .module, comment: "済んだことのチップの文言。どちらにしたかを出す。")
@@ -36,8 +36,8 @@ public enum OtherAccountTexts {
         return String(localized: "\(handle)で\(title)", bundle: .module, comment: "済んだことか失敗の文`title`を、`handle`のアカウントで行ったことが分かる文にして返す。")
     }
 
-    public static let deleted = String(localized: "投稿を削除しました", bundle: .module)
-    public static let deleteFailure = String(localized: "投稿を削除できませんでした", bundle: .module)
+    static let deleted = String(localized: "投稿を削除しました", bundle: .module)
+    static let deleteFailure = String(localized: "投稿を削除できませんでした", bundle: .module)
     public static let edited = String(localized: "編集しました", bundle: .module)
     public static let scheduled = String(localized: "予約しました", bundle: .module)
     public static let posted = String(localized: "投稿しました", bundle: .module)

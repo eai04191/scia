@@ -3,32 +3,25 @@ import SciaCore
 
 /// 投稿メニューの「別のアカウントで」に表示するログイン中の他アカウントを管理する。仕様はdocs/other-accounts.mdにある。
 /// アカウントごとのクライアントや取得済み投稿はウィンドウ間で共有する`SignedInAccounts`から取得する。
-/// このクラスではウィンドウごとに必要な状態（絵文字パレットのメニュー、リアクション用絵文字ピッカー、ハッシュタグ操作の通知先）のみを保持する。
+/// このクラスではウィンドウごとに必要な状態（絵文字パレットのメニュー、リアクション用絵文字ピッカー）のみを保持する。
 /// 401を受信した場合はそのアカウントがログアウトされたとみなし、現在アカウントの再ログインバナーには連動させず操作失敗の理由として通知する。
 @MainActor
 final class OtherAccounts {
     private let current: Credential
-    private let tasks: TaskScope
     private let shared: SignedInAccounts
     private let defaults: UserDefaults
     /// このウィンドウで開いているアカウントの設定。別アカウント用のUIもウィンドウ側の外観設定で描画する。
     private let settings: AppSettings
     /// 絵文字パレットのカスタム絵文字メニューが使用するセッション単位のコンテキスト。
     var paletteMenu = EmojiPaletteMenuContext()
-    /// ハッシュタグ変更の完了を、実行したアカウントを添えて通知する。
-    var onHashtagDone: (OtherAccount, String) -> Void = { _, _ in }
-    /// ハッシュタグ変更の失敗を、実行したアカウントを添えて通知する。
-    var onHashtagFailure: (OtherAccount, String, any Error) -> Void = { _, _, _ in }
 
     /// - Parameters:
     ///   - current: このセッションのアカウント（一覧には含めない）。
-    ///   - tasks: ハッシュタグの操作の結果を待つ処理を実行する、セッションのタスクスコープ。
     ///   - shared: ウィンドウ間で共有するアカウントごとの状態ストア。
     ///   - defaults: 最近使った絵文字の保存先。
-    init(current: Credential, tasks: TaskScope, settings: AppSettings, shared: SignedInAccounts = AppDependencies.signedInAccounts, defaults: UserDefaults = .standard) {
+    init(current: Credential, settings: AppSettings, shared: SignedInAccounts = AppDependencies.signedInAccounts, defaults: UserDefaults = .standard) {
         self.settings = settings
         self.current = current
-        self.tasks = tasks
         self.shared = shared
         self.defaults = defaults
     }
@@ -74,29 +67,6 @@ final class OtherAccounts {
     func composeDefaults(of account: OtherAccount) -> @MainActor () async -> (configuration: InstanceConfiguration?, preferences: ServerPreferences?) {
         let signedIn = signedIn(account)
         return { await signedIn.composeDefaults() }
-    }
-
-    /// `account`のハッシュタグの状態。ウィンドウをまたいで共有する。
-    func hashtags(of account: OtherAccount) -> AccountHashtags {
-        signedIn(account).hashtags
-    }
-
-    /// `account`としてハッシュタグのフォロー・ミュート・プロフィールでの紹介状態を取得および変更するアクション群を返す。完了と失敗はこのウィンドウに通知する。
-    func hashtagActions(for account: OtherAccount) -> HashtagMenuActions {
-        hashtags(of: account).menuActions { [weak self] change, name in self?.send(change, to: name, as: account) }
-    }
-
-    /// `account`としてハッシュタグの状態を変え、完了と失敗をこのウィンドウに通知する。
-    func send(_ change: HashtagChange, to name: String, as account: OtherAccount) {
-        let hashtags = hashtags(of: account)
-        tasks.run(.action) { [weak self] in
-            do {
-                guard try await hashtags.send(change, to: name) else { return }
-                self?.onHashtagDone(account, change.doneTitle(name))
-            } catch {
-                self?.onHashtagFailure(account, change.failureTitle, error)
-            }
-        }
     }
 
     /// アカウントごとのリアクション用絵文字ピッカー。対象サーバーのカスタム絵文字と最近使った絵文字を表示する。ログアウトしてから入り直したアカウントでは作り直す。

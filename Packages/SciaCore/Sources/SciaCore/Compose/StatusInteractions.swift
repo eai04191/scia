@@ -111,11 +111,11 @@ public final class StatusInteractions {
     /// サーバーの絵文字リアクションAPIの形式。サーバーの機能を取得できたときに設定する。リアクションは取得後しか表示しないため、付け外し時には設定済み。
     public var emojiReactionStyle = EmojiReactionStyle.fedibird
     /// 結果を待っている操作。同じ投稿への同じ操作を重ねて送らない。
-    public private(set) var inFlight: Set<Key> = []
+    private(set) var inFlight: Set<Key> = []
 
-    public struct Key: Hashable, Sendable {
-        public let statusID: Status.ID
-        public let action: Action
+    struct Key: Hashable, Sendable {
+        let statusID: Status.ID
+        let action: Action
     }
 
     /// サーバーが操作を受け付けたとき。操作と、結果を反映した投稿（ブーストなら元の投稿）を渡す。
@@ -140,7 +140,7 @@ public final class StatusInteractions {
     /// 失敗したら表示を戻してから投げる。
     /// - Parameter reblogVisibility: ブーストするときの公開範囲。ほかの操作と、ブーストを取り消すときは使わない。
     @discardableResult
-    public func toggle(_ action: Action, on status: Status, reblogVisibility: ReblogVisibility = .accountDefault) async throws -> Bool {
+    func toggle(_ action: Action, on status: Status, reblogVisibility: ReblogVisibility = .accountDefault) async throws -> Bool {
         try await set(action, to: !Self.isOn(action, in: status.displayed), on: status, reblogVisibility: reblogVisibility)
     }
 
@@ -148,7 +148,7 @@ public final class StatusInteractions {
     /// まとめてブーストで、取り消してから付け直すのに使う。失敗したら表示を戻してから投げる。
     /// - Parameter reblogVisibility: ブーストするときの公開範囲。ほかの操作と、ブーストを取り消すときは使わない。
     @discardableResult
-    public func set(_ action: Action, to turningOn: Bool, on status: Status, reblogVisibility: ReblogVisibility = .accountDefault) async throws -> Bool {
+    func set(_ action: Action, to turningOn: Bool, on status: Status, reblogVisibility: ReblogVisibility = .accountDefault) async throws -> Bool {
         let target = status.displayed
         let key = Key(statusID: target.id, action: action)
         // 結果を応答から丸ごと取り込むサーバーでは、その投稿のお気に入りかリアクションの結果を待っている間は、ほかのお気に入りとリアクションを送らない。
@@ -222,12 +222,12 @@ public final class StatusInteractions {
     /// `status`（ブーストなら元の投稿）がブースト済みかもしれないか。結果を待っている操作の見込み、受け付けた結果、渡した投稿のどれかがブースト済みならtrue。
     /// 迷ったときにブースト済みとみなすのは、まとめてブーストで、ブーストしていない投稿を取り消しても何も起きないが、
     /// ブースト済みの投稿を取り消さずにブーストすると、前のブーストが返って選んだ順に並ばないため。
-    public func mayBeReblogged(_ status: Status) -> Bool {
+    func mayBeReblogged(_ status: Status) -> Bool {
         let target = status.displayed
         return latest[target.id]?.reblogged ?? (settledReblogs[target.id] == true || target.reblogged)
     }
 
-    public static func isOn(_ action: Action, in status: Status) -> Bool {
+    static func isOn(_ action: Action, in status: Status) -> Bool {
         switch action {
         case .favourite: status.favourited
         case .reblog: status.reblogged

@@ -1364,7 +1364,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
         }
     }
 
-    /// この端末の「削除」で自分の投稿を消せたときに呼ぶ。今のアカウントで消したなら`StatusDeletion`が呼ぶ。
+    /// この端末の「削除」で自分の投稿を消せたときに呼ぶ。`ServerActions`に`ComposeModel`を渡していれば、そこから呼ばれる。
     /// 編集している投稿なら、編集をやめて空に戻す。送っている間は、再送できるよう下書きを残す。
     /// 削除して再投稿している元の投稿なら、添付も消え、新しい投稿に付けられないので、再投稿をやめる（`redraftedStatusWasDeleted(_:stopsRedrafting:accountID:)`）。
     /// - Parameters:

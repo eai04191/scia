@@ -11,12 +11,6 @@ import os
 /// 画面一式を作るときに1つ作る。入れた下書きの返信先と引用元を読むのと、書いているほかのアカウントからログアウトしたときに戻すのは、作っておけば自分で始める。
 @MainActor
 public final class WritingAccountSwitcher<Thumbnail: Sendable> {
-    /// 替えられなかったこと、または返信先か引用元を外したこと。
-    public struct Failure {
-        public let title: String
-        public let reason: ErrorPresentation
-    }
-
     /// 投稿を探すサーバー。
     private struct Server: Sendable {
         let credential: Credential
@@ -48,7 +42,7 @@ public final class WritingAccountSwitcher<Thumbnail: Sendable> {
     private let home: ComposeAccount<Thumbnail>
     private let accounts: SignedInAccounts
     private let makeAccount: @MainActor (SignedInAccount) -> ComposeAccount<Thumbnail>
-    private let onFailure: @MainActor (Failure) -> Void
+    private let onFailure: @MainActor (ActionFailure) -> Void
     private let tasks: TaskScope
     private let lookup: LatestLookup
     private let logger = SciaLog.logger(category: "compose")
@@ -70,7 +64,7 @@ public final class WritingAccountSwitcher<Thumbnail: Sendable> {
         tasks: TaskScope,
         clock: any Clock<Duration> = SystemTime.clock,
         slowAfter: @escaping @MainActor () -> Duration,
-        onFailure: @escaping @MainActor (Failure) -> Void
+        onFailure: @escaping @MainActor (ActionFailure) -> Void
     ) {
         self.composer = composer
         self.session = session
@@ -183,7 +177,7 @@ public final class WritingAccountSwitcher<Thumbnail: Sendable> {
         }
         composer.cancelAccountSwitch(pending)
         logger.info("compose: writing account not switched")
-        onFailure(Failure(title: SessionTexts.Failure.switchWritingAccount, reason: refusal))
+        onFailure(ActionFailure(title: SessionTexts.Failure.switchWritingAccount, reason: refusal, style: .chip(recording: nil)))
         // 替えるために止めた、元のアカウントのサーバーで探す処理を始め直す。
         findPendingTarget()
     }
@@ -247,7 +241,7 @@ public final class WritingAccountSwitcher<Thumbnail: Sendable> {
 
     private func drop(isReply: Bool, reason: ErrorPresentation) {
         logger.info("compose: target dropped")
-        onFailure(Failure(title: SessionTexts.Failure.droppedTarget(isReply: isReply), reason: reason))
+        onFailure(ActionFailure(title: SessionTexts.Failure.droppedTarget(isReply: isReply), reason: reason, style: .chip(recording: nil)))
     }
 
     /// `id`のアカウントとして書くときの送り先。ログアウトしていればnil。

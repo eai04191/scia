@@ -15,10 +15,6 @@ public struct StatusMenuContext {
     public var hashtagActions: HashtagMenuActions?
     /// 「別のアカウントで」に並べる、ログインしているほかのアカウント。空なら項目を出さない。
     public var otherAccounts: [OtherAccount]
-    /// 「別のアカウントで」の中の、そのアカウントのハッシュタグのフォロー、ミュート、プロフィールでの紹介を読んで変えるもの。nilを返したら、それらの項目を出さない。
-    /// アカウントはウィンドウをまたいで共有するが、済んだことと失敗は操作したウィンドウに出すので、メニューを出す側が渡す。
-    /// 開いてから投稿を探したときは、見つけたあとに呼ぶ。探している間にメニューを閉じても呼ぶので、メニューと一緒に捨てるものを中で使わない。
-    public var otherAccountHashtagActions: @MainActor (OtherAccount) -> HashtagMenuActions?
 
     /// ユーザーのメニューのサブメニューの並び。
     var userMenu: MenuLayout<UserMenuItem>.Groups
@@ -40,8 +36,7 @@ extension StatusMenuContext {
         localReactionEmojis: [String: CustomEmoji],
         userActions: UserMenuActions?,
         hashtagActions: HashtagMenuActions?,
-        otherAccounts: [OtherAccount],
-        otherAccountHashtagActions: @escaping @MainActor (OtherAccount) -> HashtagMenuActions?
+        otherAccounts: [OtherAccount]
     ) {
         self.init(
             myAccountID: myAccountID,
@@ -50,7 +45,6 @@ extension StatusMenuContext {
             userActions: userActions,
             hashtagActions: hashtagActions,
             otherAccounts: otherAccounts,
-            otherAccountHashtagActions: otherAccountHashtagActions,
             userMenu: settings.userMenuLayout.submenuGroups(actions: settings.userActions),
             hashtagMenu: settings.hashtagMenuLayout.submenuGroups(actions: settings.hashtagActions),
             otherAccountGroups: settings.statusMenuLayout.submenuGroups(actions: settings.statusActions),

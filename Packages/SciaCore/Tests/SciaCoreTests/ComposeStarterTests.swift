@@ -35,7 +35,7 @@ struct ComposeStarterTests {
         private(set) var confirmations: [(confirmation: SciaCore.Confirmation<Proceed>, proceed: @MainActor () -> Void)] = []
         private(set) var insertions: [@MainActor (DraftInsertionChoice) -> Void] = []
         private(set) var refusals: [RefusalText] = []
-        private(set) var failures: [ComposeStarter<Never>.Failure] = []
+        private(set) var failures: [ActionFailure] = []
         private(set) var openCount = 0
         var now = Date(timeIntervalSince1970: 0)
 
@@ -59,16 +59,16 @@ struct ComposeStarterTests {
         /// 画面に何も出していない。
         var isQuiet: Bool { confirmations.isEmpty && insertions.isEmpty && refusals.isEmpty && failures.isEmpty }
 
-        func start(_ waiting: Waiting, as account: OtherAccount? = nil) {
+        func start(_ waiting: Waiting, as account: ActingAccount = .current) {
             switch waiting {
-            case .quote: starter.quote(ComposeStarterTests.streamed) { [self] in begun.append("quote"); composer.setQuoteTarget(ComposeStarterTests.streamed) }
+            case .quote: starter.quote(ComposeStarterTests.streamed, as: .current) { [self] in begun.append("quote"); composer.setQuoteTarget(ComposeStarterTests.streamed) }
             case .edit: starter.edit(ComposeStarterTests.own, as: account) { [self] in begun.append("edit"); composer.beginEditing(ComposeStarterTests.own, source: $0) }
             case .redraft: starter.redraft(ComposeStarterTests.own, as: account) { [self] source, _ in begun.append("redraft"); composer.beginRedrafting(ComposeStarterTests.own, source: source) }
             }
         }
 
         func reply() {
-            starter.reply { [self] in begun.append("reply"); composer.setReplyTarget(ComposeStarterTests.status("30", visibility: .private)) }
+            starter.reply(as: .current) { [self] in begun.append("reply"); composer.setReplyTarget(ComposeStarterTests.status("30", visibility: .private)) }
         }
     }
 
@@ -102,7 +102,7 @@ struct ComposeStarterTests {
 
         switch next {
         case .reply: fixture.reply()
-        case .knownQuote: fixture.starter.quote(Self.status("50", approval: QuoteApproval(currentUser: "automatic"))) { fixture.begun.append(next.rawValue) }
+        case .knownQuote: fixture.starter.quote(Self.status("50", approval: QuoteApproval(currentUser: "automatic")), as: .current) { fixture.begun.append(next.rawValue) }
         case .mentionAsOtherAccount: fixture.starter.mention(as: fixture.other) { fixture.begun.append(next.rawValue) }
         case .rewrite: fixture.starter.rewrite { fixture.begun.append(next.rawValue) }
         case .sharedText: fixture.starter.insert(StatusDraft(text: "共有した文")) { _ in fixture.begun.append(next.rawValue) }
@@ -190,7 +190,7 @@ struct ComposeStarterTests {
     /// 引用できると分かっている投稿は、再読み込みせずに始める。
     @Test func knownQuoteStartsWithoutLoading() throws {
         let fixture = try Fixture()
-        fixture.starter.quote(Self.status("50", approval: QuoteApproval(currentUser: "manual"))) { fixture.begun.append("quote") }
+        fixture.starter.quote(Self.status("50", approval: QuoteApproval(currentUser: "manual")), as: .current) { fixture.begun.append("quote") }
         #expect(fixture.begun == ["quote"])
         #expect(fixture.transport.requests.isEmpty)
     }
@@ -201,8 +201,7 @@ struct ComposeStarterTests {
         fixture.gate.open()
         fixture.start(.quote)
         try await waitUntil { !fixture.failures.isEmpty }
-        #expect(fixture.failures.first?.status?.id == Self.streamed.id)
-        #expect(fixture.failures.first?.account == nil)
+        #expect(fixture.failures.first?.style == .chip(recording: OperationStatus.Subject(Self.streamed)))
         #expect(fixture.begun.isEmpty)
     }
 
@@ -228,7 +227,7 @@ struct ComposeStarterTests {
         let fixture = try Fixture()
         fixture.gate.open()
         let poll = Poll(id: "1", expiresAt: Date(timeIntervalSince1970: 3600), expired: false, multiple: false, votesCount: 0, votersCount: 0, options: [], emojis: [], voted: false, ownVotes: [])
-        fixture.starter.edit(Self.status("40", poll: poll)) { _ in fixture.begun.append("edit") }
+        fixture.starter.edit(Self.status("40", poll: poll), as: .current) { _ in fixture.begun.append("edit") }
         try await waitUntil { !fixture.confirmations.isEmpty }
 
         fixture.now = Date(timeIntervalSince1970: 3500)
@@ -285,13 +284,14 @@ struct ComposeStarterTests {
         fixture.gate.open()
         fixture.composer.beginEditing(Self.status("60"), source: StatusSource(id: "60", text: "直している文", spoilerText: ""))
         let original = Self.status("100")
+        let account = ActingAccount.other(fixture.other, original: original)
         func start() {
             switch operation {
-            case .reply: fixture.starter.reply(as: fixture.other, original: original) { fixture.begun.append("reply") }
-            case .quote: fixture.starter.quote(Self.own, as: fixture.other, original: original) { fixture.begun.append("quote") }
+            case .reply: fixture.starter.reply(as: account) { fixture.begun.append("reply") }
+            case .quote: fixture.starter.quote(Self.own, as: account) { fixture.begun.append("quote") }
             case .mention: fixture.starter.mention(as: fixture.other) { fixture.begun.append("mention") }
-            case .edit: fixture.starter.edit(Self.own, as: fixture.other, original: original) { _ in fixture.begun.append("edit") }
-            case .redraft: fixture.starter.redraft(Self.own, as: fixture.other, original: original) { _, _ in fixture.begun.append("redraft") }
+            case .edit: fixture.starter.edit(Self.own, as: account) { _ in fixture.begun.append("edit") }
+            case .redraft: fixture.starter.redraft(Self.own, as: account) { _, _ in fixture.begun.append("redraft") }
             }
         }
 
@@ -308,9 +308,9 @@ struct ComposeStarterTests {
         }
 
         let failure = try #require(fixture.failures.first)
-        #expect(failure.error is RemovedAccount)
+        #expect(failure.reason == ErrorPresentation(RemovedAccount(handle: fixture.other.credential.handle)))
         #expect(failure.title.hasPrefix(fixture.other.credential.handle))
-        #expect(failure.status?.id == (operation == .mention ? nil : original.id))
+        #expect(failure.style == .chip(recording: operation == .mention ? nil : OperationStatus.Subject(original)))
         #expect(fixture.begun.isEmpty)
         #expect(fixture.composer.text == "直している文")
         #expect(fixture.composer.editedStatus != nil)

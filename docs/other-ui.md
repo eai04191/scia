@@ -23,7 +23,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - `AccountRegistry`と`KeychainCredentialStore(service:)`: ログインしたアカウント。サービス名はUIで決める
 - `SignedInAccounts`: ログインしているアカウントごとの「別のアカウントで」用のコンポーネント（`SignedInAccount`）の表。アプリに1つ持ち、ウィンドウごとに作らない。1つのアカウントに、`OtherAccount`、そのアカウントのクライアント、ハッシュタグの状態（`AccountHashtags`）、投稿欄の上限と既定値を持つ。使われたアカウントの分だけ作り、ログインし直しても同じものを使い続け、ログアウトしたら閉じて捨てる。ストリーミングはつながない
   - ほかのアカウントとして送るときは、`SignedInAccount.client`を使う。送るたびにまだログインしているかを確かめて今のトークンで送り、ログアウトしていれば何も送らずに`RemovedAccount`を投げる。`MastodonClient`をUIで作ると、ログアウトしたあとも送ってしまう
-  - ウィンドウごとに持つのは絵文字のパレットのメニュー、リアクションの絵文字ピッカー、ハッシュタグ操作の完了・失敗チップの表示先だけ。ハッシュタグのメニューの操作は、`AccountHashtags.menuActions(addToCompose:change:)`で作ったものを、メニューを出すウィンドウが`StatusMenuContext.otherAccountHashtagActions`に渡す（iOSは`App/Sources/OtherAccounts.swift`）
+  - ウィンドウごとに持つのは絵文字のパレットのメニューとリアクションの絵文字ピッカーだけ（iOSは`App/Sources/OtherAccounts.swift`）
 - ログアウトは`AccountLogout.logOut(_:from:defaults:settings:images:)`。アカウントのリストから消し、そのアカウントのために保存した設定、メディアのキャッシュ、そのサーバーのカスタム絵文字のリストを消す。呼んだあと、そのアカウントのセッションを閉じ、残ったアカウントかログインの画面を出すのはUI。使う人がログアウトを選んだときだけ呼ぶ
 
 ## ログイン
@@ -100,9 +100,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - メディアのサービスは`session.composeMediaService(makeThumbnail:)`、削除して再投稿するサービスは`session.composeRedraftService()`。UIは添付のサムネイルの作り方だけを渡す。ほかのアカウントで書くときは、`ComposeMediaService(client:settings:tuning:makeThumbnail:)`と`ComposeRedraftService(client:)`にそのアカウントのクライアントを渡す
 - 投稿欄に渡すファイル（`LocalMediaFile`）は、`init(copying:in:mimeType:kind:)`でコピーして作る。`remove()`はファイルを置いたフォルダーごと消すので、使う人のファイルの場所を`init(url:mimeType:kind:)`にそのまま渡すと、そのファイルのあるフォルダーが消える
 - リンクにタイトルを付けるときは、`PageTitleLoader`でページを読む。大きいページもog:titleを読み終えるか上限（`ResponseLimit.pageTitle`）まで読み進める。付けられなかった理由は`LinkTitleFailure`
-- 削除は`Confirmation.deleting`で確かめてから`StatusDeletion.delete(_:onFailure:)`。どの一覧からも除き、投稿欄の編集や再投稿もやめる。ほかのアカウントの投稿を消したら、`ComposeModel.statusWasDeleted(_:accountID:willReset:)`をそのアカウントのIDで呼ぶ
-  - `StatusDeletion`は、`init(session:composer:tasks:willResetComposer:)`で`ComposeModel`を渡して作る。削除を送る側から`ComposeModel`に届かない作りのUIは、`init(session:tasks:didDelete:)`で作り、`didDelete`の中で投稿欄へ伝える。同じ手順をUIで書き直さない
-- 自分の投稿を引用できる人の変更は`QuoteControl.setPolicy(_:of:onFinish:)`、自分の投稿への引用の取り消しは、`Confirmation.revokingQuote(by:)`で確かめてから`QuoteControl.revoke(_:onFinish:)`。どちらも結果をどの一覧にも当てる。ある投稿を引用した投稿のタイムラインは、`SavedStatusesModel`を`.quotes(of:)`で作る（[quote.md](quote.md)）
+- 投稿への操作（お気に入りや削除など）は、「メニューと確認と失敗」の`ServerActions`で送る。ある投稿を引用した投稿のタイムラインは、`SavedStatusesModel`を`.quotes(of:)`で作る（[quote.md](quote.md)）
 - 選んだ投稿のまとめてブーストは`BatchReblog(session:interactions:)`、まとめて共有は`BatchShare(tasks:fetch:)`（[batch-actions.md](batch-actions.md)）。選んだタイムラインを離れても続けるので、画面ではなくセッションに1つずつ持つ。送る順、間隔、続けて始めた分の並べ方、失敗したところからの続きは中で決まる
   - UIが書くのは、進捗（`onProgressChange`）と失敗（`BatchReblog.onFailure`、`BatchShare.onFinish`）の出し方、止める前の確認、共有のシート。失敗の「続きからブースト」は`canResume(_:)`がtrueのときだけ出し、選択されたら`resume(_:)`を呼ぶ
 - 引用できるか、引用を取り消せるかは、サーバーで違うので、`session.capabilities.quotes`（`QuoteRules`）に聞く。投稿の`quoteApproval`を直接見ない。投稿のメニューには`StatusMenuContext.capabilities`で渡す（[quote.md](quote.md)の「Fedibirdの形」）
@@ -122,8 +120,14 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
   - 長押しでは、返りが`objectMenu`なら長押しを受けずにふだんのメニューを出す。行のタップを受けるかは`ObjectActions.acceptsTap(primaryIsAvailable:)`で決める
   - 投稿の行で「アクションバーを開く」が開閉するかは`AppSettings.actionBarOpening(isThreadFocus:)`で決め、スワイプのボタンを出すかも同じ値で決める
 - 失敗の文言は`ErrorPresentation`（`@_spi(FailureDisplay) import SciaCore`で読む）
-- 選択しても応答が届くまで画面が変わらない操作は、待つのが長引いたら、待っていることを知らせる。引用、編集、再投稿を始めるのを待つ間は`ComposeStarter.onSlowChange`、削除は`StatusDeletion.slowActivity`に渡した`SlowActivity`で受ける。後から選択したものだけを生かす操作は`LatestLookup`、ほかの操作は`SlowActivity.track(_:)`で待つ。待っていることを出すまでの長さは、どれも`TuningCatalog.profileLookupChipDelay`から読んで渡す
-- 付け外しの操作（お気に入り、ブースト、ブックマーク、会話のミュート、固定、リアクション）の失敗の見出しと、済んだことのチップの文言は、`StatusInteractions.Action`の`failureTitle(addsOnly:)`と`doneTitle(wasOn:)`。どの操作で済んだことを知らせるかは[object-actions.md](object-actions.md)の「結果のチップ」にある。ほかのアカウントで行ったときは、`OtherAccountTexts.title(_:handle:)`でどのアカウントで行ったかを先頭に付ける。相手との関係の変更は`UserRelationChange`の`doneTitle(_:)`と`failureTitle`、ミュートの期間の選択肢は`UserRelationChange.muteDurations`
+- 選択しても応答が届くまで画面が変わらない操作は、待つのが長引いたら、待っていることを知らせる。引用、編集、再投稿を始めるのを待つ間は`ComposeStarter.onSlowChange`、削除は`ServerActions.slowDeletion`に渡した`SlowActivity`で受ける。後から選択したものだけを生かす操作は`LatestLookup`、ほかの操作は`SlowActivity.track(_:)`で待つ。待っていることを出すまでの長さは、どれも`TuningCatalog.profileLookupChipDelay`から読んで渡す
+- メニュー、スワイプのボタン、アクションバーで選択した操作は、「別のアカウントで」の中の操作も含めて`ServerActions`に渡す。画面一式ごとに1つ作る。確かめてから送るか、済んだことをチップで伝えるか、失敗をチップとアラートのどちらで出すか、「最近の失敗」に残すかは操作とアカウントの組み合わせで違うので、UIで決めず、返された値のとおりに出す（[object-actions.md](object-actions.md)の「結果のチップ」と[other-accounts.md](other-accounts.md)の「共通」）
+  - 投稿の操作は`step(for:on:as:)`、絵文字ピッカーで選択した絵文字は`addReaction(_:on:as:)`、行に出ているリアクションは`toggleReaction(_:on:)`、人との関係とハッシュタグの変更は`change(_:of:as:)`に渡す。誰として行うかは`ActingAccount`で渡し、「別のアカウントで」では`OtherAccountCommand.actingAccount`をそのまま使う
+  - `ServerAction`の`confirmation`があれば出し、進むボタンが選択されたら`send(_:)`を呼ぶ。`StatusActionStep.open`が返ったら、投稿欄か画面を開く。返信、引用、編集、再投稿は、同じ`ActingAccount`を`ComposeStarter`に渡して始める
+  - 失敗（`ActionFailure`）は`style`のとおりに出す。`ComposeStarter`と`WritingAccountSwitcher`の失敗も同じ形で届くので、出す処理は1つでよい
+  - 変わった投稿、関係、ハッシュタグは、`session.statuses`、`session.relationships`、`session.hashtags`から開いている画面に伝わる。UIが自分で反映するのは、`StatusInteractions.onSettle`で受ける付け外しのうち、2つだけ。受け取った操作と投稿はブックマークとお気に入りのタイムライン（`SavedStatusesModel.statusDidSettle(_:_:)`）に渡し、固定なら開いている自分のプロフィールの固定した投稿を再読み込みする
+  - 操作を送る側から投稿欄の`ComposeModel`に届かない作りのUIは、`init(session:interactions:tasks:didDelete:)`で作り、`didDelete`の中で`ComposeModel.statusWasDeleted(_:accountID:willReset:)`を呼ぶ。呼ばないと、消した投稿の編集や再投稿が投稿欄に残る
+- ミュートの期間の選択肢は`UserRelationChange.muteDurations`。投稿欄からほかのアカウントとして送れたことのように、`ServerActions`を通さない結果を伝えるときは、`OtherAccountTexts.title(_:handle:)`でどのアカウントで行ったかを先頭に付ける
 - メニューをキャッシュした値でその場で組むためのキャッシュは`LatestValueCache`（自分のフィルターは`ServerFilterCache`）。読み込み中の行を出してから中身を差し替えずに済む
 - 「リストに追加」の通信の入口は`session.listMembershipAPI(accountID:acct:)`
 

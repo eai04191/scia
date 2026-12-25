@@ -104,6 +104,8 @@ public final class OtherAccount {
     ) { [weak self] id in
         self?.people.values.first { $0.id == id }?.acct
     }
+    /// そのアカウントのハッシュタグの状態と、それを変える手順。
+    public let hashtags: AccountHashtags
     /// ハンドルが同じ人を指すかの、このアカウントのサーバーでの比べ方。
     private lazy var handles = HandleMatcher(server: credential.server, knownDomain: { [weak self] in self?.domain }, loadDomain: { [weak self] in await self?.loadDomain() })
     /// 読めた、そのアカウントのサーバーの、ハンドルのサーバー名。読めなければ、次に要るときに再読み込みする。
@@ -123,9 +125,10 @@ public final class OtherAccount {
     private var profileLoad: Task<Void, Never>?
 
     /// - Parameter tasks: 検索を始める所有者。そのアカウントからログアウトしたら閉じる。閉じたあとに頼まれた検索は、送らずに`RemovedAccount`の失敗にする。
-    public init(credential: Credential, operations: Operations, tasks: TaskScope) {
+    public init(credential: Credential, operations: Operations, hashtags: AccountHashtags, tasks: TaskScope) {
         self.credential = credential
         self.operations = operations
+        self.hashtags = hashtags
         self.tasks = tasks
     }
 
@@ -392,23 +395,28 @@ public final class OtherAccount {
         )
     }
 
+    /// そのアカウントとしてのハッシュタグのメニューを組むもの。選択した変更は、メニューの命令として返すので、ここでは受け取らない。
+    var hashtagActions: HashtagMenuActions {
+        hashtags.menuActions { _, _ in }
+    }
+
     /// そのアカウントとして読む人。`UserMenuActions`が求めるので持つが、アバターは今のアカウントで探すため使わない。
     private lazy var accounts = AccountCache { _ in [] }
 
     /// そのアカウントから見た投稿`status`の状態を反転する。同じ操作の結果を待っている間は何もせずfalseを返す。
     @discardableResult
-    public func toggle(_ action: StatusInteractions.Action, on status: Status, reblogVisibility: ReblogVisibility = .accountDefault) async throws -> Bool {
+    func toggle(_ action: StatusInteractions.Action, on status: Status, reblogVisibility: ReblogVisibility = .accountDefault) async throws -> Bool {
         try await interactions.toggle(action, on: status, reblogVisibility: reblogVisibility)
     }
 
     /// そのアカウントとして、`status`に`emoji`でリアクションする。すでに付けている絵文字なら、付けたままにする（docs/emoji-reaction.md）。
     /// - Returns: 送ったか。同じ操作の結果を待っている間はfalse。
-    public func react(with emoji: ReactionEmoji, on status: Status) async throws -> Bool {
+    func react(with emoji: ReactionEmoji, on status: Status) async throws -> Bool {
         try await interactions.set(.emojiReaction(emoji), to: true, on: status)
     }
 
     /// そのアカウントの投稿`status`を削除し、キャッシュした投稿からも除く。
-    public func delete(_ status: Status) async throws {
+    func delete(_ status: Status) async throws {
         try await operations.deleteStatus(status.id)
         didDelete(status.id)
     }

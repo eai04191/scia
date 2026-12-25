@@ -170,18 +170,14 @@ extension Confirmation where Choice == Proceed {
     // MARK: - 投稿
 
     /// 削除は元に戻せないので確かめる。
-    public static var deleting: Confirmation {
-        deleting(actor: nil)
-    }
-
     /// - Parameter actor: ほかのアカウントとして削除するときの、そのアカウントの`@username`。タイトルの先頭に「〜で」と入れる。
-    public static func deleting(actor: String?) -> Confirmation {
+    static func deleting(actor: String?) -> Confirmation {
         .destructive(title: actor.map { String(localized: "\($0)で投稿を削除しますか？", bundle: .module) } ?? String(localized: "投稿を削除しますか？", bundle: .module), message: String(localized: "この操作は取り消せません。", bundle: .module), action: String(localized: "削除", bundle: .module))
     }
 
     /// 引用の取り消しは元に戻せないので確かめる。
     /// - Parameter acct: 引用した人のハンドル。
-    public static func revokingQuote(by acct: String) -> Confirmation {
+    static func revokingQuote(by acct: String) -> Confirmation {
         .destructive(title: String(localized: "@\(acct)の引用を取り消しますか？", bundle: .module), message: String(localized: "この投稿からあなたの投稿が表示されなくなり、元に戻せません。", bundle: .module), action: String(localized: "取り消す", bundle: .module))
     }
 

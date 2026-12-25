@@ -115,7 +115,7 @@ extension UserRelationChange {
 
     /// サーバーが受け付けたときのチップの文言。
     /// - Parameter relationship: 変わったあとの関係。ドメインのブロックを変えたあとに読めなかったときはnil。
-    public func doneTitle(_ relationship: Relationship?) -> String {
+    func doneTitle(_ relationship: Relationship?) -> String {
         switch self {
         case .follow: relationship?.requested == true ? String(localized: "フォローをリクエストしました", bundle: .module, comment: "送れたときのチップ。メニューを閉じると変わったことが見えないため知らせる。承認制アカウントのフォローは、リクエストになったことを伝える。") : String(localized: "フォローしました", bundle: .module, comment: "送れたときのチップ。メニューを閉じると変わったことが見えないため知らせる。承認制アカウントのフォローは、リクエストになったことを伝える。")
         case .unfollow: String(localized: "フォローを外しました", bundle: .module, comment: "送れたときのチップ。メニューを閉じると変わったことが見えないため知らせる。承認制アカウントのフォローは、リクエストになったことを伝える。")

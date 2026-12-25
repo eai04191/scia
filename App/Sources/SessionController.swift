@@ -96,10 +96,8 @@ final class SessionController {
     /// `scia-debug://autoscroll`で動かしている間に、落ちたフレームを数える。
     let debugScrollHitches = ScrollHitchMonitor()
     #endif
-    /// 今のアカウントでの投稿の削除。消せたら、どの一覧からも除き、投稿欄の編集や再投稿もやめる。
     /// サーバーが受け付ける言語。投稿欄の言語のシートと「投稿のデフォルト」で使う。
     private let postingLanguages: PostingLanguageCache
-    private lazy var quoteControl = QuoteControl(session: session, tasks: tasks)
     private lazy var accountAppearance = AccountPreferencesModel(
         initial: session.preferences,
         load: { [weak session] in
@@ -126,12 +124,13 @@ final class SessionController {
     private var postingDefaultLanguages: PostingLanguageSource {
         PostingLanguageSource(recent: RecentPostingLanguages(defaults: defaults, account: credential.handle), load: postingLanguages.languages)
     }
-    private lazy var deletion: StatusDeletion = {
-        let deletion = StatusDeletion(session: session, composer: composer.model, tasks: tasks) { [weak composer] in
+    /// メニューで選択した操作のうち、サーバーに送って済むものを行う手順。今のアカウントとしても、「別のアカウントで」で選択したアカウントとしても使う。
+    private lazy var serverActions: ServerActions = {
+        let actions = ServerActions(session: session, interactions: interactions, composer: composer.model, tasks: tasks) { [weak composer] in
             composer?.willReset()
         }
-        deletion.slowActivity = slowDeletion
-        return deletion
+        actions.slowDeletion = slowDeletion
+        return actions
     }()
     /// 投稿欄で返信、引用、編集、再投稿などを始める手順。引用できるかの確認と、編集や再投稿の元の本文を待つ間も、後から選択したものに譲り、前に選択したものは始めない。
     /// 待つのが長引いたら、プロフィールを探すときと同じ時間で「取得中」のチップを出す。
@@ -181,11 +180,7 @@ final class SessionController {
         tasks: tasks,
         clock: clock,
         slowAfter: { .seconds(AppDependencies.tuning.value(of: TuningCatalog.profileLookupChipDelay)) },
-        onFailure: { [weak self] failure in
-            self?.showFailureNotice(.interactionFailure(title: failure.title) { [weak self] in
-                self?.presentAlert(title: failure.title, reason: failure.reason)
-            })
-        }
+        onFailure: { [weak self] in self?.show($0) }
     )
     /// 引用元の中の引用のように、IDしか分からない投稿のスレッドを開く操作の入口。後から選択したものだけを開く。
     /// 読むのが長引いたら「取得中」のチップを出す。
@@ -406,7 +401,7 @@ final class SessionController {
         self.tasks = tasks
         let client = session.client
         self.signedInAccounts = signedInAccounts
-        otherAccounts = OtherAccounts(current: credential, tasks: tasks, settings: settings, shared: signedInAccounts, defaults: defaults)
+        otherAccounts = OtherAccounts(current: credential, settings: settings, shared: signedInAccounts, defaults: defaults)
         let streamingHub = session.streamingHub
         let home = FeedTimelineController(feed: .home, session: session)
         let local = FeedTimelineController(feed: .local, session: session)
@@ -488,9 +483,13 @@ final class SessionController {
         AppDependencies.postCrashGuard.activate(accountID: credential.id)
         interactions = StatusInteractions(operations: .init(client: client), update: updateStatusEverywhere)
         // 付けた投稿は、サーバーが受け付けたところでブックマークやお気に入りのタイムラインの先頭に入れる。外したときは行を残す。
+        // 固定した投稿は、開いている自分のプロフィールで再読み込みする。
         interactions.onSettle = { [pushedSavedLists] action, status in
             for list in [bookmarks, favourites] + pushedSavedLists.allObjects {
                 list.statusDidSettle(action, status)
+            }
+            if action == .pin {
+                profiles.reloadPinned(of: credential.accountID)
             }
         }
         polls = session.polls
@@ -1234,11 +1233,12 @@ final class SessionController {
         viewController.capabilities = session.capabilities
         viewController.localReactionEmojis = localReactionEmojis
         viewController.onToggleEmojiReaction = { [weak self] status, emoji in
-            self?.toggle(.emojiReaction(emoji), on: status)
+            guard let self else { return }
+            run(serverActions.toggleReaction(emoji, on: status))
         }
         viewController.onAddEmojiReaction = { [weak self, weak viewController] status in
             guard let viewController else { return }
-            self?.chooseEmojiReaction(for: status, from: viewController)
+            self?.chooseEmojiReaction(for: status, as: .current, from: viewController)
         }
         viewController.onOpenEmojiReactionedBy = { [weak self, weak viewController] status, emoji in
             guard let viewController else { return }
@@ -1256,7 +1256,7 @@ final class SessionController {
         viewController.onChangeLongBodyExpansion = { [weak self, weak viewController] expansion, key in
             self?.shareLongBodyExpansion(expansion, changed: key, from: viewController)
         }
-        viewController.onStatusAction = { [weak self, weak viewController] action, status in self?.perform(action, on: status, from: viewController) }
+        viewController.onStatusAction = { [weak self, weak viewController] action, status in self?.perform(action, on: status, as: .current, from: viewController) }
         viewController.otherAccounts = otherAccounts
         viewController.onOtherAccountAction = { [weak self] command in self?.perform(command) }
         viewController.onPostSelectionChange = { [weak self] isSelecting in self?.composer.yieldsToToolbar = isSelecting }
@@ -1702,7 +1702,7 @@ final class SessionController {
         controller.onChangeRelation = { [weak self] change, account in
             guard let self else { return }
             let relationship = session.relationships[account.id] ?? Relationship(id: account.id)
-            confirmChanging(change, of: UserRelation(accountID: account.id, acct: account.acct, relationship: relationship))
+            run(serverActions.change(change, of: UserRelation(accountID: account.id, acct: account.acct, relationship: relationship), as: .current))
         }
         controller.observe(session.relationships)
         viewController.onOpenProfile = { [weak self] account in
@@ -2209,90 +2209,115 @@ final class SessionController {
 
     // MARK: - 投稿への操作
 
-    /// - Parameter timeline: 操作したタイムライン。編集履歴は、このタイムラインの上に重ねて開く。
-    private func perform(_ action: StatusAction, on status: Status, from timeline: TimelineViewController?) {
-        switch action {
+    /// 投稿のメニュー、スワイプのボタン、アクションバー、「別のアカウントで」で選択した操作を行う。
+    /// - Parameters:
+    ///   - status: 操作する投稿。`account`がほかのアカウントなら、そのアカウントのサーバーで見つけた投稿。
+    ///   - timeline: 操作したタイムライン。編集履歴やリストは、このタイムラインの上に重ねて開く。
+    private func perform(_ action: StatusAction, on status: Status, as account: ActingAccount, from timeline: TimelineViewController?) {
+        switch serverActions.step(for: action, on: status, as: account) {
+        case .send(let action): run(action)
+        case .open(let screen): open(screen, for: status, as: account, from: timeline)
+        case nil: break
+        }
+    }
+
+    /// 投稿への操作のうち、投稿欄か画面を開くもの。
+    private func open(_ screen: StatusActionScreen, for status: Status, as account: ActingAccount, from timeline: TimelineViewController?) {
+        switch screen {
         case .reply:
             UserAction.reply.record()
-            composeStarter.reply { [weak self] in self?.composer.reply(to: status) }
+            composeStarter.reply(as: account) { [weak self] in
+                guard let self else { return }
+                composer.reply(to: status, as: composeAccount(for: account))
+            }
         case .quote:
             UserAction.quote.record()
-            composeStarter.quote(status) { [weak self] in self?.composer.quote(status) }
-        case .react:
-            guard let source = timeline ?? tabs.selectedNavigation?.topViewController else { return }
-            chooseEmojiReaction(for: status, from: source)
-        case .favourite:
-            UserAction.toggleFavourite.record()
-            toggle(.favourite, on: status)
-        case .reblog:
-            UserAction.toggleReblog.record()
-            toggle(.reblog, on: status, reblogVisibility: settings.reblogVisibility)
-        case .reblogWithVisibility(let visibility):
-            UserAction.toggleReblog.record()
-            toggle(.reblog, on: status, reblogVisibility: visibility, addsOnly: true)
-        case .bookmark:
-            UserAction.toggleBookmark.record()
-            let done = StatusInteractions.Action.bookmark.doneTitle(wasOn: status.displayed.bookmarked)
-            toggle(.bookmark, on: status) { [weak self] in
-                self?.showToggledNotice(done)
-            }
-        case .muteConversation:
-            UserAction.toggleConversationMute.record()
-            let done = StatusInteractions.Action.muteConversation.doneTitle(wasOn: status.displayed.muted)
-            toggle(.muteConversation, on: status) { [weak self] in
-                self?.showToggledNotice(done)
-            }
-        case .pin:
-            UserAction.togglePin.record()
-            let done = StatusInteractions.Action.pin.doneTitle(wasOn: status.displayed.pinned)
-            // 固定の数の上限を超えたときは、サーバーの422の文言が理由に出る。
-            toggle(.pin, on: status) { [weak self] in
+            composeStarter.quote(status, as: account) { [weak self] in
                 guard let self else { return }
-                profiles.reloadPinned(of: credential.accountID)
-                showToggledNotice(done)
+                composer.quote(status, as: composeAccount(for: account))
             }
+        case .edit:
+            UserAction.editStatus.record()
+            composeStarter.edit(status, as: account) { [weak self] source in
+                guard let self else { return }
+                composer.edit(status.displayed, source: source, as: composeAccount(for: account))
+            }
+        case .redraft:
+            UserAction.redraftStatus.record()
+            composeStarter.redraft(status, as: account) { [weak self] source, configuration in
+                guard let self else { return }
+                composer.redraft(status.displayed, source: source, as: composeAccount(for: account), configuration: Self.composeConfiguration(configuration))
+            }
+        case .emojiPicker:
+            chooseEmojiReaction(for: status, as: account, from: timeline ?? tabs.selectedNavigation?.topViewController)
         case .editHistory:
             UserAction.openEditHistory.record()
             // フィルターの結果はブーストの外側にだけ付くことがあるため、判定にはブーストごと渡す。
             let filterTitles = timeline?.filterWarnings.verdict(for: status).mediaTitles ?? []
             openEditHistory(of: status.displayed, filterTitles: filterTitles, from: timeline)
-        case .openFavouritedBy:
+        case .favouritedBy:
             guard let timeline else { return }
             openAccountList(.favouritedBy(status.displayed.id), from: timeline)
-        case .openRebloggedBy:
+        case .rebloggedBy:
             guard let timeline else { return }
             openAccountList(.rebloggedBy(status.displayed.id), from: timeline)
-        case .openQuotes:
+        case .quotes:
             guard let timeline else { return }
             openQuotes(of: status.displayed.id, from: timeline)
-        case .setQuotePolicy(let policy):
-            setQuotePolicy(policy, of: status)
-        case .revokeQuote:
-            confirmRevokingQuote(by: status)
-        case .edit:
-            UserAction.editStatus.record()
-            composeStarter.edit(status) { [weak self] in self?.composer.edit(status.displayed, source: $0) }
-        case .delete:
-            confirmDeleting(status)
-        case .redraft:
-            UserAction.redraftStatus.record()
-            composeStarter.redraft(status) { [weak self] source, _ in self?.composer.redraft(status.displayed, source: source) }
-        case .viewAPIResponse:
+        case .apiResponse:
             // ブーストなら、ブーストの応答に元の投稿が入っているので、ブーストのIDで読む。
             openAPIResponse(statusID: status.id, from: timeline)
         }
     }
 
-    /// 「別のアカウントで」で選んだ操作を、そのアカウントとして行う。今のアカウントのタイムラインは変わらないので、どのアカウントで何をしたかを知らせる。
-    /// 失敗の理由は、このセッションのログインし直しの案内につなげず、そのまま出す。そのアカウントのトークンが無効でも、このセッションのものではないため。
+    /// 確かめてから送る操作なら確認を出し、送って、結果を出す。変わった投稿や関係は、`SessionStatuses`などから開いている画面に伝わるので、ここでは反映しない。
+    private func run(_ action: ServerAction) {
+        guard let confirmation = action.confirmation else {
+            send(action)
+            return
+        }
+        presentOnTop(UIAlertController(confirmation, preferredStyle: .alert) { [weak self] _ in
+            self?.send(action)
+        }, as: .transient, animated: true)
+    }
+
+    private func send(_ action: ServerAction) {
+        action.send { [weak self] outcome in
+            switch outcome {
+            case .done(let notice):
+                guard let notice else { return }
+                self?.notices.showTransient(notice, duration: AppDependencies.tuning.value(of: TuningCatalog.mediaSavedChipDuration))
+            case .failed(let failure):
+                self?.show(failure)
+            }
+        }
+    }
+
+    private func show(_ failure: ActionFailure) {
+        switch failure.style {
+        case .chip(let subject):
+            if let subject {
+                operationStatus.recordFailure(title: failure.title, reason: failure.reason, subject: subject)
+            }
+            showFailureNotice(.interactionFailure(title: failure.title) { [weak self] in
+                self?.presentAlert(title: failure.title, reason: failure.reason)
+            })
+        case .alert:
+            presentAlert(title: failure.title, reason: failure.reason)
+        }
+    }
+
+    /// 「別のアカウントで」で選択した操作を、そのアカウントとして行う。
     private func perform(_ command: OtherAccountCommand) {
         switch command.action {
         case .status(let status, let action):
-            perform(action, on: status, as: command.account, original: command.original)
+            perform(action, on: status, as: command.actingAccount, from: nil)
         case .user(let action):
             perform(action, as: command.account)
         case .hashtag(let tag, let hashtagCommand):
-            perform(hashtagCommand, on: tag.name, as: command.account)
+            // ほかの項目は「別のアカウントで」の並びから除いているので来ない（`StatusMenuTree.sameForEveryAccountHashtagItems`）。
+            guard let change = hashtagCommand.change else { return }
+            run(serverActions.change(change, of: tag.name, as: command.actingAccount))
         }
     }
 
@@ -2300,7 +2325,7 @@ final class SessionController {
     private func perform(_ action: OtherAccountUserAction, as account: OtherAccount) {
         switch action {
         case .relation(let change, let relation):
-            confirmChanging(change, of: relation, as: account)
+            run(serverActions.change(change, of: relation, as: .other(account, original: nil)))
         case .note(let relation):
             presentNoteEditor(for: relation, as: account)
         case .report(let accountID, let acct, let statusID):
@@ -2356,7 +2381,7 @@ final class SessionController {
     private func composeSource(for account: OtherAccount) -> ComposeSource {
         let client = otherAccounts.client(for: account)
         let displaySettings = otherAccounts.displaySettings(for: account)
-        let hashtags = otherAccounts.hashtags(of: account)
+        let hashtags = account.hashtags
         return ComposeSource(
             credential: account.credential,
             makeCompletionSources: {
@@ -2399,11 +2424,11 @@ final class SessionController {
             switch submitted {
             case .edited(let edited):
                 account?.didEdit(edited)
-                self?.showToggledNotice(OtherAccountTexts.title(OtherAccountTexts.edited, handle: handle))
+                self?.showSubmittedNotice(OtherAccountTexts.title(OtherAccountTexts.edited, handle: handle))
             case .scheduled:
-                self?.showToggledNotice(OtherAccountTexts.title(OtherAccountTexts.scheduled, handle: handle))
+                self?.showSubmittedNotice(OtherAccountTexts.title(OtherAccountTexts.scheduled, handle: handle))
             case .posted:
-                self?.showToggledNotice(OtherAccountTexts.title(OtherAccountTexts.posted, handle: handle))
+                self?.showSubmittedNotice(OtherAccountTexts.title(OtherAccountTexts.posted, handle: handle))
             }
         }, onScheduleRewritten: { [weak self] id in
             self?.cancelRewrittenSchedule(id, as: client)
@@ -2416,6 +2441,11 @@ final class SessionController {
         }) { draft in
             try await client.submit(draft) { try await account.loadedCapabilities().quotes }
         }
+    }
+
+    /// 今のアカウントならnil。
+    private func composeAccount(for account: ActingAccount) -> ComposeAccount<UIImage>? {
+        account.other.map { composeAccount(for: $0) }
     }
 
     /// 投稿するアカウントを替えたら、補完と絵文字をそのアカウントのサーバーで探すようにし、ほかのアカウントなら投稿欄に書いているアカウントを出して、上限と既定値を読む。
@@ -2468,143 +2498,6 @@ final class SessionController {
         #endif
     }
 
-
-    /// ほかのアカウントとして、ハッシュタグをフォロー、ミュート、プロフィールで紹介する。済んだことと失敗は、このウィンドウの`otherAccounts`のチップで出す。
-    private func perform(_ command: HashtagMenuCommand, on name: String, as account: OtherAccount) {
-        // ほかの項目は「別のアカウントで」の並びから除いているので来ない（`StatusMenuTree.sameForEveryAccountHashtagItems`）。
-        guard let change = command.change else { return }
-        otherAccounts.send(change, to: name, as: account)
-    }
-
-    private func perform(_ statusAction: StatusAction, on status: Status, as account: OtherAccount, original: Status) {
-        let shown = status.displayed
-        let (action, visibility, wasOn, addsOnly): (StatusInteractions.Action, ReblogVisibility, Bool, Bool)
-        switch statusAction {
-        case .favourite:
-            UserAction.toggleFavourite.record()
-            (action, visibility, wasOn, addsOnly) = (.favourite, .accountDefault, shown.favourited, false)
-        case .reblog:
-            UserAction.toggleReblog.record()
-            (action, visibility, wasOn, addsOnly) = (.reblog, settings.reblogVisibility, shown.reblogged, false)
-        case .reblogWithVisibility(let chosen):
-            UserAction.toggleReblog.record()
-            (action, visibility, wasOn, addsOnly) = (.reblog, chosen, false, true)
-        case .bookmark:
-            UserAction.toggleBookmark.record()
-            (action, visibility, wasOn, addsOnly) = (.bookmark, .accountDefault, shown.bookmarked, false)
-        case .muteConversation:
-            UserAction.toggleConversationMute.record()
-            (action, visibility, wasOn, addsOnly) = (.muteConversation, .accountDefault, shown.muted, false)
-        case .pin:
-            UserAction.togglePin.record()
-            (action, visibility, wasOn, addsOnly) = (.pin, .accountDefault, shown.pinned, false)
-        case .delete:
-            confirmDeleting(status, as: account, original: original)
-            return
-        case .reply:
-            UserAction.reply.record()
-            composeStarter.reply(as: account, original: original) { [weak self] in
-                guard let self else { return }
-                composer.reply(to: status, as: composeAccount(for: account))
-            }
-            return
-        case .quote:
-            UserAction.quote.record()
-            composeStarter.quote(status, as: account, original: original) { [weak self] in
-                guard let self else { return }
-                composer.quote(status, as: composeAccount(for: account))
-            }
-            return
-        case .edit:
-            UserAction.editStatus.record()
-            composeStarter.edit(status, as: account, original: original) { [weak self] source in
-                guard let self else { return }
-                composer.edit(shown, source: source, as: composeAccount(for: account))
-            }
-            return
-        case .redraft:
-            UserAction.redraftStatus.record()
-            composeStarter.redraft(status, as: account, original: original) { [weak self] source, configuration in
-                guard let self else { return }
-                composer.redraft(shown, source: source, as: composeAccount(for: account), configuration: Self.composeConfiguration(configuration))
-            }
-            return
-        case .editHistory, .openFavouritedBy, .openRebloggedBy, .openQuotes, .setQuotePolicy, .revokeQuote, .viewAPIResponse:
-            // 「別のアカウントで」の並びから除いているので来ない（`StatusMenuTree.sameForEveryAccountItems`）。
-            return
-        case .react:
-            chooseEmojiReaction(for: status, as: account, original: original)
-            return
-        }
-        let handle = account.credential.handle
-        let failureTitle = OtherAccountTexts.title(action.failureTitle(addsOnly: addsOnly), handle: handle)
-        let done = OtherAccountTexts.title(action.doneTitle(wasOn: wasOn), handle: handle)
-        tasks.run(.action) { [weak self] in
-            do {
-                guard try await account.toggle(action, on: status, reblogVisibility: visibility) else { return }
-                self?.showToggledNotice(done)
-            } catch {
-                guard let self else { return }
-                logger.error("other account toggle \(String(describing: action), privacy: .public) failed: \(SciaLog.describe(error), privacy: .public)")
-                showOtherAccountFailure(title: failureTitle, error: error, recording: OperationStatus.Subject(original))
-            }
-        }
-    }
-
-    /// ほかのアカウントとして投稿を削除する。今のアカウントで削除するときと同じく、元に戻せないので確かめてから送る。
-    private func confirmDeleting(_ status: Status, as account: OtherAccount, original: Status) {
-        presentOnTop(UIAlertController(Confirmation.deleting(actor: account.actor), preferredStyle: .alert) { [weak self] _ in
-            self?.delete(status, as: account, original: original)
-        }, as: .transient, animated: true)
-    }
-
-    /// 今のアカウントのタイムラインには、ほかのアカウントの投稿として残るので、どのアカウントで消したかを知らせる。
-    /// 失敗は、ほかの操作と同じく、このセッションのログインし直しの案内につなげずに知らせる。
-    private func delete(_ status: Status, as account: OtherAccount, original: Status) {
-        UserAction.deleteStatus.record()
-        let handle = account.credential.handle
-        let failureTitle = OtherAccountTexts.title(OtherAccountTexts.deleteFailure, handle: handle)
-        // 送り終える前に確かめ直して選択しても、同じ削除を重ねて送らない。
-        let slowDeletion = slowDeletion
-        tasks.run(key: "otherAccountDelete:\(account.credential.id):\(status.id)", .skippingWhileRunning, .action) { [weak self] in
-            do {
-                try await slowDeletion.track { try await account.delete(status) }
-                guard let self else { return }
-                showToggledNotice(OtherAccountTexts.title(OtherAccountTexts.deleted, handle: handle))
-                // そのアカウントで編集か再投稿をしている投稿なら、今のアカウントで消したときと同じくやめる。
-                composer.model.statusWasDeleted(status.id, accountID: account.credential.id) { [weak composer] in composer?.willReset() }
-            } catch {
-                guard let self else { return }
-                logger.error("other account delete failed: \(SciaLog.describe(error), privacy: .public)")
-                showOtherAccountFailure(title: failureTitle, error: error, recording: OperationStatus.Subject(original))
-            }
-        }
-    }
-
-    /// ほかのアカウントとしての関係の変更。取り消しにくい変更は、どのアカウントで行うかを見出しに入れて確かめてから送る。
-    private func confirmChanging(_ change: UserRelationChange, of relation: UserRelation, as account: OtherAccount) {
-        guard let confirmation = Confirmation.relationChange(change, acct: relation.acct, endorsed: relation.relationship.endorsed, actor: account.actor) else {
-            send(change, to: relation, as: account)
-            return
-        }
-        presentOnTop(UIAlertController(confirmation, preferredStyle: .alert) { [weak self] _ in
-            self?.send(change, to: relation, as: account)
-        }, as: .transient, animated: true)
-    }
-
-    /// ほかのアカウントとして関係の変更を送る。今のアカウントのタイムラインやプロフィール、キャッシュしている関係は変えないので、どのアカウントで何をしたかを知らせる。
-    /// 失敗は、投稿への操作と同じく、このセッションのログインし直しの案内につなげずに知らせる。
-    private func send(_ change: UserRelationChange, to relation: UserRelation, as account: OtherAccount) {
-        let handle = account.credential.handle
-        tasks.run(.action) { [weak self] in
-            do {
-                guard case .sent(let relationship) = try await account.relationships.send(change, to: relation.accountID) else { return }
-                self?.showRelationChanged(OtherAccountTexts.title(change.doneTitle(relationship), handle: handle))
-            } catch {
-                self?.showOtherAccountFailure(title: OtherAccountTexts.title(change.failureTitle, handle: handle), error: error)
-            }
-        }
-    }
 
     /// 隔離した投稿の行とチップから、送る内容の画面を開けるようにし、起動後に一度だけチップを出す。決まりはdocs/crash-quarantine.mdにある。
     private func startCrashQuarantine() {
@@ -2731,16 +2624,7 @@ final class SessionController {
 
     /// ハッシュタグをフォロー、ミュート、プロフィールで紹介し、済んだことか失敗を知らせる。
     func changeHashtag(_ name: String, _ change: HashtagChange) {
-        tasks.run(.action) { [weak self, hashtags = session.hashtags] in
-            do {
-                guard try await hashtags.send(change, to: name) else { return }
-                self?.notices.showTransient(Notice(id: change.noticeID, kind: .success, title: change.doneTitle(name)), duration: AppDependencies.tuning.value(of: TuningCatalog.mediaSavedChipDuration))
-            } catch is CancellationError {
-                // ログアウトかアカウントの切り替えで、画面一式を閉じた。
-            } catch {
-                self?.handle(error, title: change.failureTitle)
-            }
-        }
+        run(serverActions.change(change, of: name, as: .current))
     }
 
     /// ユーザーのメニューのメンション、ハンドルとその一部のコピー、関係の項目。メンションは、編集の途中でも編集中の本文に入れる。
@@ -2761,7 +2645,8 @@ final class SessionController {
                 }
             },
             changeRelation: { [weak self] change, relation in
-                self?.confirmChanging(change, of: relation)
+                guard let self else { return }
+                run(serverActions.change(change, of: relation, as: .current))
             },
             editNote: { [weak self] relation in
                 self?.presentNoteEditor(for: relation)
@@ -2813,33 +2698,6 @@ final class SessionController {
                 self?.handle(error, title: failureTitle)
             }
         }
-    }
-
-    /// フォローを外す、リクエストを取り消す、ブロックは、誤操作に備えて確かめてから送る。プロフィール画面のフォローのボタンと同じく、フォローとミュートは確かめずに送る。
-    private func confirmChanging(_ change: UserRelationChange, of relation: UserRelation) {
-        guard let confirmation = Confirmation.relationChange(change, acct: relation.acct, endorsed: relation.relationship.endorsed) else {
-            send(change, to: relation)
-            return
-        }
-        presentOnTop(UIAlertController(confirmation, preferredStyle: .alert) { [weak self] _ in
-            self?.send(change, to: relation)
-        }, as: .transient, animated: true)
-    }
-
-    /// 関係の変更を送り、済んだことを知らせる。開いている画面と一覧には、`AccountRelationships`から伝わる。
-    private func send(_ change: UserRelationChange, to relation: UserRelation) {
-        tasks.run(.action) { [weak self, relationships = session.relationships] in
-            do {
-                guard case .sent(let relationship) = try await relationships.send(change, to: relation.accountID) else { return }
-                self?.showRelationChanged(change.doneTitle(relationship))
-            } catch {
-                self?.handle(error, title: change.failureTitle)
-            }
-        }
-    }
-
-    private func showRelationChanged(_ title: String) {
-        notices.showTransient(Notice(id: "user.relationChanged", kind: .success, title: title), duration: AppDependencies.tuning.value(of: TuningCatalog.mediaSavedChipDuration))
     }
 
     /// 相手のプロフィールに書く、自分にしか見えないメモのシートを開く。保存したら、シートを閉じて知らせ、開いているその人のプロフィールにも反映する。
@@ -3263,28 +3121,10 @@ final class SessionController {
             showNotice: { [weak self] in
                 self?.notices.showTransient($0, duration: AppDependencies.tuning.value(of: TuningCatalog.noticeFailureChipDuration))
             },
-            showFailure: { [weak self] in self?.showComposeStartFailure($0) },
+            showFailure: { [weak self] in self?.show($0) },
             openComposer: { [weak self] in self?.composer.beginEditing() },
             willResetComposer: { [weak self] in self?.composer.willReset() }
         )
-    }
-
-    /// 書き始められなかったら、お気に入りの失敗と同じく、チップの列に出す。
-    /// ほかのアカウントとして始められなかったときは、このセッションのログインし直しの案内につなげない。
-    private func showComposeStartFailure(_ failure: ComposeStarter<UIImage>.Failure) {
-        let subject = failure.status.map { OperationStatus.Subject($0) }
-        guard failure.account == nil else {
-            showOtherAccountFailure(title: failure.title, error: failure.error, recording: subject)
-            return
-        }
-        tasks.run(.action) { [weak self] in
-            guard let self else { return }
-            let reason = failureReason(for: failure.error)
-            operationStatus.recordFailure(title: failure.title, reason: reason, subject: subject)
-            showFailureNotice(.interactionFailure(title: failure.title) { [weak self] in
-                self?.presentAlert(title: failure.title, reason: reason)
-            })
-        }
     }
 
     /// 投稿欄から今のアカウントで送れた結果を、ストリーミングのイベントを待たずに一覧へ反映する。何をどこへ反映するかは`SessionStatuses.reflect(_:usingTagsIn:)`にある。
@@ -3365,70 +3205,6 @@ final class SessionController {
         }
     }
 
-    /// 削除は元に戻せないので、確かめてから送る。
-    /// 引用できる人を変える。変えられたらチップで知らせ、失敗はもう一度選択すれば済むので、お気に入りの失敗と同じくチップの列に出す。
-    private func setQuotePolicy(_ policy: QuotePolicy, of status: Status) {
-        UserAction.setQuotePolicy.record()
-        quoteControl.setPolicy(policy, of: status) { [weak self] error in
-            guard let self else { return }
-            guard let error else {
-                showToggledNotice(SessionTexts.quotePolicyChanged(to: policy.title))
-                return
-            }
-            await showQuoteFailure(title: SessionTexts.quotePolicyFailure, error: error, status: status)
-        }
-    }
-
-    /// 引用の取り消しは元に戻せないので、確かめてから送る。
-    private func confirmRevokingQuote(by quoting: Status) {
-        presentOnTop(UIAlertController(Confirmation.revokingQuote(by: quoting.displayed.account.acct), preferredStyle: .alert) { [weak self] _ in
-            self?.revokeQuote(by: quoting)
-        }, as: .transient, animated: true)
-    }
-
-    private func revokeQuote(by quoting: Status) {
-        UserAction.revokeQuote.record()
-        quoteControl.revoke(quoting) { [weak self] error in
-            guard let self else { return }
-            guard let error else {
-                showToggledNotice(SessionTexts.quoteRevoked)
-                return
-            }
-            await showQuoteFailure(title: SessionTexts.quoteRevokeFailure, error: error, status: quoting)
-        }
-    }
-
-    private func showQuoteFailure(title: String, error: any Error, status: Status) async {
-        logger.error("quote control failed: \(SciaLog.describe(error), privacy: .public)")
-        let reason = failureReason(for: error)
-        operationStatus.recordFailure(title: title, reason: reason, subject: OperationStatus.Subject(status))
-        showFailureNotice(.interactionFailure(title: title) { [weak self] in
-            self?.presentAlert(title: title, reason: reason)
-        })
-    }
-
-    private func confirmDeleting(_ status: Status) {
-        presentOnTop(UIAlertController(Confirmation.deleting, preferredStyle: .alert) { [weak self] _ in
-            self?.delete(status)
-        }, as: .transient, animated: true)
-    }
-
-    /// 消えたらどの一覧からも除き、編集か削除して再投稿している投稿なら、それもやめる（`StatusDeletion`）。
-    /// 失敗はもう一度選択すれば済むので、お気に入りの失敗と同じく、チップの列に出す。
-    private func delete(_ status: Status) {
-        UserAction.deleteStatus.record()
-        deletion.delete(status) { [weak self] error in
-            guard let self else { return }
-            let title = OtherAccountTexts.deleteFailure
-            logger.error("delete failed: \(SciaLog.describe(error), privacy: .public)")
-            let reason = failureReason(for: error)
-            operationStatus.recordFailure(title: title, reason: reason, subject: OperationStatus.Subject(status))
-            showFailureNotice(.interactionFailure(title: title) { [weak self] in
-                self?.presentAlert(title: title, reason: reason)
-            })
-        }
-    }
-
     /// 済んだら、`NotificationActions`が通知の一覧から除く。
     private func answerFollowRequest(_ decision: FollowRequestDecision, to request: MastodonNotification) {
         sendNotificationAction(failureTitle: decision.failureTitle) { try await $0.answer(decision, to: request) }
@@ -3483,88 +3259,28 @@ final class SessionController {
         }
     }
 
-    /// 「別のアカウントで」の操作の失敗を、チップの列に数秒出す。選択すると理由が出る。
-    /// 理由は今のアカウントの失敗と同じく`ErrorPresentation`で決め、そのアカウントがログアウトされていれば、そのアカウントでログインし直すボタンが付く。
-    /// 今のアカウントの再ログインのバナーは、このセッションのアカウントのトークンが無効なときだけのものなので、出さない。
-    /// - Parameter subject: 「最近の失敗」に残すときの対象。nilなら残さない。
-    private func showOtherAccountFailure(title: String, error: any Error, recording subject: OperationStatus.Subject? = nil) {
-        let reason = ErrorPresentation(error)
-        if let subject {
-            operationStatus.recordFailure(title: title, reason: reason, subject: subject)
-        }
-        showFailureNotice(.interactionFailure(title: title) { [weak self] in
-            self?.presentAlert(title: title, reason: reason)
-        })
-    }
-
     /// もう一度選択すれば済む失敗を、チップの列に数秒出す。選択すると理由が出る。
     private func showFailureNotice(_ notice: Notice) {
         notices.showTransient(notice, duration: AppDependencies.tuning.value(of: TuningCatalog.noticeFailureChipDuration))
     }
 
-    /// 行に見える変化がない操作（ブックマーク、会話のミュート、固定）が済んだことを知らせる。メニューを閉じると、変わったことが見えないため。
-    /// お気に入りとブーストは、行の光の動きで分かるのでチップを出さない。決まりはdocs/object-actions.mdの「結果のチップ」にある。
-    private func showToggledNotice(_ title: String) {
+    /// 投稿欄からほかのアカウントとして送れたことを知らせる。
+    private func showSubmittedNotice(_ title: String) {
         notices.showTransient(Notice(id: "status.toggled", kind: .success, title: title), duration: AppDependencies.tuning.value(of: TuningCatalog.mediaSavedChipDuration))
     }
 
-    /// もう一度選択すれば済む失敗なので、操作を止めるアラートにせず、チップの列に数秒で消えるチップを出し、選択すると理由を出す。
-    /// 消えたあとも確かめられるよう、「最近の失敗」に残す。
-    /// - Parameter turningOn: 今の状態によらず、その向きにする。nilなら反転する。
-    /// - Parameter onSuccess: サーバーが受け付けたら呼ぶ。同じ操作の結果を待っている間に選択されて送らなかったときは呼ばない。
-    /// - Parameter addsOnly: メニューで公開範囲を選んだブースト。失敗の見出しを、付けられなかったことを言う文言にする。
-    private func toggle(_ action: StatusInteractions.Action, on status: Status, turningOn: Bool? = nil, reblogVisibility: ReblogVisibility = .accountDefault, addsOnly: Bool = false, onSuccess: (() -> Void)? = nil) {
-        let interactions = interactions
-        let failureTitle = action.failureTitle(addsOnly: addsOnly)
-        tasks.run(.action) { [weak self] in
-            do {
-                let sent = if let turningOn {
-                    try await interactions.set(action, to: turningOn, on: status, reblogVisibility: reblogVisibility)
-                } else {
-                    try await interactions.toggle(action, on: status, reblogVisibility: reblogVisibility)
-                }
-                guard sent else { return }
-                onSuccess?()
-            } catch {
-                guard let self else { return }
-                // 絵文字のリアクションは、絵文字がサーバーの中身なので、種類だけを公開扱いで残す（docs/logging.md）。
-                let actionName = if case .emojiReaction = action { "emojiReaction" } else { String(describing: action) }
-                logger.error("toggle \(actionName, privacy: .public) failed: \(SciaLog.describe(error), privacy: .public)")
-                let reason = failureReason(for: error)
-                operationStatus.recordFailure(title: failureTitle, reason: reason, subject: OperationStatus.Subject(status))
-                showFailureNotice(.interactionFailure(title: failureTitle) { [weak self] in
-                    self?.presentAlert(title: failureTitle, reason: reason)
-                })
-            }
+    /// 絵文字ピッカーを開き、選択された絵文字で`status`にリアクションする。自分がすでにしている絵文字なら、付けたままにする。
+    /// ほかのアカウントでは、そのアカウントのサーバーの絵文字を並べる。
+    private func chooseEmojiReaction(for status: Status, as account: ActingAccount, from source: UIViewController?) {
+        let react: (ReactionEmoji) -> Void = { [weak self] emoji in
+            guard let self else { return }
+            run(serverActions.addReaction(emoji, on: status, as: account))
         }
-    }
-
-    /// 「別のアカウントで」のリアクション。そのアカウントのサーバーの絵文字ピッカーを開き、選んだ絵文字でそのアカウントとしてリアクションする。
-    /// 今のアカウントのタイムラインの投稿は変えないので、どのアカウントでリアクションしたかを知らせる。
-    private func chooseEmojiReaction(for status: Status, as account: OtherAccount, original: Status) {
-        let handle = account.credential.handle
-        let picker = otherAccounts.emojiReactionPicker(for: account)
-        rootViewController.withFrontmostPresented { [weak self] host in
-            picker.present(from: host) { [weak self] emoji in
-                self?.tasks.run(.action) { [weak self] in
-                    do {
-                        guard try await account.react(with: emoji, on: status) else { return }
-                        self?.showToggledNotice(OtherAccountTexts.title(StatusInteractions.Action.emojiReaction(emoji).doneTitle(wasOn: false), handle: handle))
-                    } catch {
-                        guard let self else { return }
-                        logger.error("other account emoji reaction failed: \(SciaLog.describe(error), privacy: .public)")
-                        showOtherAccountFailure(title: OtherAccountTexts.title(StatusInteractions.Action.emojiReaction(emoji).failureTitle(addsOnly: true), handle: handle), error: error, recording: OperationStatus.Subject(original))
-                    }
-                }
-            }
-        }
-    }
-
-    /// 絵文字ピッカーを開き、選んだ絵文字で`status`にリアクションする。自分がすでにしている絵文字を選んだら、付けたままにする。
-    func chooseEmojiReaction(for status: Status, from viewController: UIViewController) {
-        guard session.supportsEmojiReactions else { return }
-        emojiReactionPicker.present(from: viewController.navigationController ?? viewController) { [weak self] emoji in
-            self?.toggle(.emojiReaction(emoji), on: status, turningOn: true)
+        if let other = account.other {
+            let picker = otherAccounts.emojiReactionPicker(for: other)
+            rootViewController.withFrontmostPresented { picker.present(from: $0, onChoose: react) }
+        } else if session.supportsEmojiReactions, let source {
+            emojiReactionPicker.present(from: source.navigationController ?? source, onChoose: react)
         }
     }
 
@@ -3728,12 +3444,6 @@ final class SessionController {
     func start() {
         hasStarted = true
         startCrashQuarantine()
-        otherAccounts.onHashtagDone = { [weak self] account, title in
-            self?.notices.showTransient(Notice(id: "hashtag.otherAccountChanged", kind: .success, title: OtherAccountTexts.title(title, handle: account.credential.handle)), duration: AppDependencies.tuning.value(of: TuningCatalog.mediaSavedChipDuration))
-        }
-        otherAccounts.onHashtagFailure = { [weak self] account, title, error in
-            self?.showOtherAccountFailure(title: OtherAccountTexts.title(title, handle: account.credential.handle), error: error)
-        }
         observeAccounts()
         let network = AppDependencies.network
         session.start { network.recoveryCount }
@@ -4696,17 +4406,6 @@ private extension TabItem {
         switch self {
         case .bookmarks, .favourites, .scheduled, .followedTags, .list: true
         case .home, .local, .federated, .notifications, .search, .hashtag, .accountHashtag, .profile: false
-        }
-    }
-}
-
-private extension HashtagChange {
-    /// 済んだことのチップのID。続けて変えたら、同じ状態のチップを替える。
-    var noticeID: String {
-        switch self {
-        case .follow, .unfollow: "hashtag.followChanged"
-        case .feature, .unfeature: "hashtag.featureChanged"
-        case .mute, .unmute: "hashtag.muteChanged"
         }
     }
 }

@@ -112,8 +112,7 @@ extension TimelineViewController {
             localReactionEmojis: localReactionEmojis,
             userActions: userMenuActions,
             hashtagActions: hashtagMenuActions,
-            otherAccounts: otherAccounts?.list(loadsProfiles: false) ?? [],
-            otherAccountHashtagActions: { [otherAccounts] in otherAccounts?.hashtagActions(for: $0) }
+            otherAccounts: otherAccounts?.list(loadsProfiles: false) ?? []
         )
     }
 
