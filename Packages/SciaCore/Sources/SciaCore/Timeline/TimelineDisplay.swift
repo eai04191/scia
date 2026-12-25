@@ -80,8 +80,8 @@ public protocol StreamingStatusDisplay: AnyObject {
 }
 
 extension TimelineDisplay {
-    /// 並びを渡す命令を、指定しない項目を既定にして送る。
-    func show(_ entries: [TimelineEntry], keeping anchorID: TimelineEntry.ID? = nil, placingAtTop topID: TimelineEntry.ID? = nil, cause: TimelineChangeCause, keepingRowContentsOf base: [TimelineEntry]? = nil) {
-        setEntries(entries, keeping: anchorID, placingAtTop: topID, keepsOffset: false, cause: cause, keepingRowContentsOf: base)
+    /// 並びを渡す命令（`setEntries`）を、指定しない項目を既定にして送る。モデルを通さず、UIが自分で並びを渡すときに使う。
+    public func show(_ entries: [TimelineEntry], keeping anchorID: TimelineEntry.ID? = nil, placingAtTop topID: TimelineEntry.ID? = nil, keepsOffset: Bool = false, cause: TimelineChangeCause, keepingRowContentsOf base: [TimelineEntry]? = nil) {
+        setEntries(entries, keeping: anchorID, placingAtTop: topID, keepsOffset: keepsOffset, cause: cause, keepingRowContentsOf: base)
     }
 }
