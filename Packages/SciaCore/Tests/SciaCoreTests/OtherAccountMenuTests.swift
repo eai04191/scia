@@ -48,7 +48,7 @@ struct OtherAccountMenuTests {
         search: @escaping @Sendable (String) async throws -> [Status],
         favourite: @escaping @Sendable (Status.ID) async throws -> Status = { _ in throw Failure() },
         profile: @escaping @Sendable () async throws -> Account = { throw Failure() },
-        relationships: @escaping RelationshipCache.Fetch = { _ in throw Failure() },
+        relationships: @escaping @Sendable ([String]) async throws -> [Relationship] = { _ in throw Failure() },
         changeRelation: @escaping @Sendable (UserRelationChange, String) async throws -> Relationship = { _, _ in throw Failure() },
         resolveAccount: @escaping @Sendable (URL) async throws -> Account? = { _ in nil },
         deleteStatus: @escaping @Sendable (Status.ID) async throws -> Void = { _ in throw Failure() },
@@ -680,11 +680,9 @@ struct OtherAccountMenuTests {
             sent.withLock { $0.append("\(change)/\(id)") }
             return Relationship(id: id, following: true)
         }))
-        let relation = UserRelation(accountID: "500", acct: "alice@remote.example", relationship: Relationship(id: "500"))
 
-        let changed = try await bob.change(.follow, of: relation)
+        #expect(try await bob.relationships.send(.follow, to: "500") == .sent(Relationship(id: "500", following: true)))
 
-        #expect(changed.following)
         #expect(sent.withLock { $0 } == ["follow/500"])
         guard case .relation(let known) = bob.userActions.knownRelation(.account(id: "500", acct: "alice@remote.example")) else {
             Issue.record("関係を保持していません")
@@ -700,9 +698,8 @@ struct OtherAccountMenuTests {
         }))
         bob.reloadRelations(["500", "501"])
         try await waitUntil { bob.userActions.knownRelation(.account(id: "501", acct: "carol@remote.example")) != nil }
-        let relation = UserRelation(accountID: "500", acct: "alice@remote.example", relationship: Relationship(id: "500"))
 
-        _ = try await bob.change(.blockDomain("remote.example"), of: relation)
+        _ = try await bob.relationships.send(.blockDomain("remote.example"), to: "500")
 
         guard case .relation(let known) = bob.userActions.knownRelation(.account(id: "500", acct: "alice@remote.example")) else {
             Issue.record("変えた相手の関係を保持していません")

@@ -202,6 +202,8 @@ struct ListModelDriver {
     var approachGap: (String) -> Void = { _ in }
     var selectGap: (String) -> Void = { _ in }
     var recover: () -> Void = {}
+    /// 投稿の変化やミュートを受け取る一覧。受け取らない一覧ではnil。
+    var statusList: (any SessionStatusList)?
     let tasks: TaskScope
 
     func stop() {
@@ -231,7 +233,7 @@ extension TestedList {
             return ListModelDriver(
                 display: display, start: { model.start(purpose: .action) }, refresh: { await model.refresh() }, approachEnd: { model.approachEnd() },
                 approachGap: { model.approachGap($0, from: .fromNewer) }, selectGap: { model.selectGap($0, from: .fromNewer) },
-                recover: { model.recover() }, tasks: tasks
+                recover: { model.recover() }, statusList: model, tasks: tasks
             )
         case .notifications:
             let model = NotificationsModel(
@@ -242,7 +244,7 @@ extension TestedList {
             return ListModelDriver(
                 display: display, start: { model.start(purpose: .action) }, refresh: { await model.refresh() }, approachEnd: { model.approachEnd() },
                 approachGap: { model.selectGap($0, from: .fromNewer) }, selectGap: { model.selectGap($0, from: .fromNewer) },
-                recover: { model.recover() }, tasks: tasks
+                recover: { model.recover() }, statusList: model, tasks: tasks
             )
         case .bookmarks:
             let model = SavedStatusesModel(kind: .bookmarks, client: client, tasks: tasks)
@@ -250,12 +252,12 @@ extension TestedList {
             return ListModelDriver(
                 display: display, start: { model.startIfNeeded() }, refresh: { await model.refresh() }, approachEnd: { model.approachEnd() },
                 approachGap: { model.selectGap($0, from: .fromNewer) }, selectGap: { model.selectGap($0, from: .fromNewer) },
-                recover: { model.recover() }, tasks: tasks
+                recover: { model.recover() }, statusList: model, tasks: tasks
             )
         case .search:
             let model = SearchModel(input: .text("猫"), scope: .only(.statuses), client: client, tasks: tasks)
             model.display = display
-            return ListModelDriver(display: display, start: { model.start() }, refresh: { await model.refresh() }, approachEnd: { model.approachEnd() }, tasks: tasks)
+            return ListModelDriver(display: display, start: { model.start() }, refresh: { await model.refresh() }, approachEnd: { model.approachEnd() }, statusList: model, tasks: tasks)
         case .notificationRequests:
             let model = NotificationRequestsModel(client: client, tasks: tasks)
             model.display = display
@@ -263,7 +265,7 @@ extension TestedList {
         case .accountNotifications:
             let model = AccountNotificationsModel(accountID: "2", client: client, tasks: tasks)
             model.display = display
-            return ListModelDriver(display: display, start: { model.start(purpose: .action) }, refresh: { await model.refresh() }, approachEnd: { model.approachEnd() }, tasks: tasks)
+            return ListModelDriver(display: display, start: { model.start(purpose: .action) }, refresh: { await model.refresh() }, approachEnd: { model.approachEnd() }, statusList: model, tasks: tasks)
         }
     }
 }

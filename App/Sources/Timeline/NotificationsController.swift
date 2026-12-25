@@ -111,14 +111,6 @@ final class NotificationsController: SessionOwned {
         model.didAcceptRequest()
     }
 
-    /// 通知を隠すミュートか、ブロックをした相手からの通知を除く。
-    func setAccount(_ id: String, excluded: Bool) {
-        model.setAccount(id, excluded: excluded)
-        for screen in accountScreens.allObjects {
-            screen.setAccount(id, excluded: excluded)
-        }
-    }
-
     /// 使う人が削除した通知を除く。
     func removeNotification(_ notification: MastodonNotification) {
         model.removeNotification(notification)

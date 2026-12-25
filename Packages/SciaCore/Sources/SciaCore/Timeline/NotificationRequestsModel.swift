@@ -303,12 +303,12 @@ public final class AccountNotificationsModel {
     }
 
     /// 通知を非表示にするミュート、またはブロックした相手からの通知を除外する。通知タイムラインと同様に、解除しても再読み込みするまで復元しない。
-    public func setAccount(_ id: String, excluded: Bool) {
-        guard excluded else {
-            store.includeAccount(id)
+    public func setAccount(_ relationship: Relationship) {
+        guard relationship.hidesNotifications else {
+            store.includeAccount(relationship.id)
             return
         }
-        guard store.excludeAccount(id) else { return }
+        guard store.excludeAccount(relationship.id) else { return }
         show(cause: .userAction)
     }
 

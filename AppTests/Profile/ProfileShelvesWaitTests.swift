@@ -47,7 +47,7 @@ struct ProfileShelvesWaitTests {
         let (controller, viewController) = ProfileController.make(
             account: Self.account,
             client: client,
-            relationshipCache: RelationshipCache { _ in [] },
+            relationships: AccountRelationships(api: AccountRelationships.API(client: client), tasks: tasks),
             settings: .isolated(),
             tasks: tasks,
             onError: { _, _ in }

@@ -785,7 +785,7 @@ struct FeedTimelineModelTests {
         try await waitUntil { display.statusIDs == ["1"] }
 
         if mutesAuthor {
-            model.setAccount("2", excluded: true)
+            model.setAccount(Relationship(id: "2", muting: true))
         } else {
             model.setTag("Scia", excluded: true)
         }

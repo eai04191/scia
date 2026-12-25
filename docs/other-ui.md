@@ -37,17 +37,22 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - 画面を出すときに`start(networkRecoveryCount:)`を1度呼び、`NetworkConditionsMonitor.recoveryCount`を渡す。リトライの監視と、アニメーションの設定を始める。通信はしない
 - そのあと`loadServerInfo()`を1度呼び、サーバーのバージョン、投稿欄の既定値、サーバーの機能を読む。起動してすぐのタイムラインの読み込みと同時に送ると、サーバーで順番待ちになってタイムラインが遅れるので、最初のタイムラインを読み終えてから呼ぶ（iOSでは`FeedTimelineModel.onInitialLoadFinished`）。`onPreferencesLoad`、`onCapabilitiesLoad`、`onCredentialsInvalid`は、呼ぶ前に置く
 - アカウントごとに1つ持つコンポーネントは、セッションが作って持つ。UIでは作らない
-  - `accounts`（`AccountCache`）と`relationships`（`RelationshipCache`）: IDからアカウントと関係を引く。IDやハンドルしか持たない行き先（`AppDestination.profile(acct:)`など）は、ここから引く。`accounts`はセッションのクライアントとストリーミングが受け取ったアカウントを、読み始めた順で一番新しいものにして保持している。人のアバターや名前と、プロフィールを開くときに最初に出すアカウントは、ここから取る（[profile.md](profile.md)の「開いたときに出すアカウント」）
+  - `accounts`（`AccountCache`）: IDからアカウントを引く。IDやハンドルしか持たない行き先（`AppDestination.profile(acct:)`など）は、ここから引く。セッションのクライアントとストリーミングが受け取ったアカウントを、読み始めた順で一番新しいものにして保持している。人のアバターや名前と、プロフィールを開くときに最初に出すアカウントは、ここから取る（[profile.md](profile.md)の「開いたときに出すアカウント」）
+  - `relationships`（`AccountRelationships`）: ほかの人との関係（フォロー、ミュート、ブロック、プロフィールでの紹介など）と、それを変える手順（[menus.md](menus.md)の「ユーザーのメニュー」）。ほかのアカウントの分は`OtherAccount.relationships`で、使い方は同じ
+    - 変更は`send(_:to:)`で送る。確かめてから送るものは先に`Confirmation.relationChange`を出す。結果が`alreadySending`なら、同じ変更を送っている途中なので何も出さない。済んだことは`UserRelationChange.doneTitle(_:)`、失敗は`failureTitle`で出す。メモの保存と「リストに追加」の中のフォローは、それぞれのシートが送るので、応答を`receive(_:changesFollow:)`に渡す
+    - 変わったことは`addListener(owner:showing:_:)`で受け取る。プロフィールの画面は出している人のIDを`showing`に渡し、`followChanged`でアカウントを、自分のプロフィールなら`endorsementsChanged`で紹介しているユーザーを再読み込みする。フォローのボタンは`ProfileStore`が受け取って変える。ミュートとブロックの人のリストは`hiddenChanged`で行を外す
+    - ミュートかブロックをした人の投稿と通知は、`session.statuses`に登録した一覧から除かれる。期間を決めたミュートが明けたら、また並べる
+    - 「ブロックしたドメイン」のリストは`DomainBlocksModel(session:)`、プロフィールの編集は`ProfileEditor(session:)`で作る。変えたことが`relationships`と`hashtags`に伝わる
   - `hashtags`（`AccountHashtags`）: フォローしているハッシュタグ、プロフィールの注目のハッシュタグ、ハッシュタグのミュートと、それを変える手順（[menus.md](menus.md)の「ハッシュタグのメニュー」）。ほかのアカウントの分は`SignedInAccount.hashtags`
     - メニューは`menuActions(addToCompose:change:)`で作る。選択された変更を`send(_:to:)`で送り、済んだことと失敗をUIが出す。ミュートしたハッシュタグの投稿は、`session.statuses`に登録したタイムラインと通知から除かれる
     - 変わったことは`addListener(owner:_:)`で受け取る。「フォロー中のハッシュタグ」の画面と、開いている自分のプロフィールに反映する
-    - プロフィールの編集で保存したら`featuredDidChange()`を、フィルターの画面でフィルターを変えたら`filtersDidChange()`を呼ぶ
+    - フィルターの画面でフィルターを変えたら`filtersDidChange()`を呼ぶ
     - 投稿欄の補完（`CompletionModel`）の取得元には、`CompletionModel.Sources.sharingFeaturedTags(with:)`で、書いているアカウントのものを渡す
   - `diagnostics`（`ConnectionDiagnostics`）: 接続の状態の画面に出す値。ストリーミングの状態とサーバーのバージョン（`diagnostics.serverVersion`）は、セッションが入れる
   - `xPosts`（`XPostStore`）、`polls`（`PollVoting`）、`translations`（`StatusTranslationStore`）: Xの投稿、投票、自動翻訳。設定の変化（Xの投稿の展開、自動翻訳の言語など）は、セッションがストアへ流す。自動翻訳は訳すコンポーネント（`StatusTranslationSetup`）をセッションに渡したUIだけが持つ。`hasTranslationLanguages`がfalseなら、UIは先読みする翻訳候補の組み立てを省ける
   - 届いたものを再描画するのはUI。`xPosts.onChange`、`translations?.onChange`、`onTranslationSettingsChange`で受ける
 - ストリーミングの状態の変化は、`streamingHub.onChange`ではなく`onStreamingChange`で受ける。`streamingHub.onChange`は1つしか置けず、セッションが使う
-- 一覧のモデルは`init(…session:…)`で作る。`session`を受け取らない一覧（`ThreadModel`、`SearchModel`、`AccountNotificationsModel`、UIが持つ一覧）は、`session.statuses.register(_:)`で登録する。登録した一覧は削除、編集、お気に入りなどで変わった投稿と、ミュートしたハッシュタグを受け取る
+- 一覧のモデルは`init(…session:…)`で作る。`session`を受け取らない一覧（`ThreadModel`、`SearchModel`、`AccountNotificationsModel`、UIが持つ一覧）は、`session.statuses.register(_:)`で登録する。登録した一覧は削除、編集、お気に入りなどで変わった投稿、ミュートかブロックをした人、ミュートしたハッシュタグを受け取る
 - アカウントの設定（`onPreferencesLoad`）は、注意書きを最初から開くか（`ServerPreferences.expandsSpoilers`を`SpoilerExpansion`へ）に使う。アニメーションを再生するかとメディアの表示は、セッションが設定（`AppSettings`）へ保存する。添付ファイルをぼかすかは`MediaCovers`に`AppSettings.mediaDisplay`を渡して決める
 - `tasks: TaskScope`を受け取るモデル（`ThreadModel`、`SearchModel`、`NotificationRequestsModel`、`AccountNotificationsModel`など）には、`session.tasks.child()`を渡す。`TaskScope`は手放すと閉じるので、画面を閉じたときに`close()`を呼ばなくてよい。モデルを所有するオブジェクトが解放されれば、読み込みもストリーミングの購読も止まる。設定の変更、ブロック、取り消しのような、使う人が選んだ変更の送信だけは止めず、送り終えるまでモデルが残る
 - `backgroundTime`の引数と`enterBackground()`、`enterForeground()`は、OSがバックグラウンドでアプリを止めるUIだけが使う

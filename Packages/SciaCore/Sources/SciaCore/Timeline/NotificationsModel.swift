@@ -635,13 +635,13 @@ public final class NotificationsModel {
 
     /// 通知を非表示にするミュート、またはブロックした相手からの通知を除外し、以後届いても追加しない。ユーザー操作による結果なので、閉じるアニメーション付きで削除する。
     /// 解除したら再び追加する。除外済みの通知は、再読み込みするまで復元しない。
-    public func setAccount(_ id: String, excluded: Bool) {
+    public func setAccount(_ relationship: Relationship) {
         guard !isStopped else { return }
-        guard excluded else {
-            store.includeAccount(id)
+        guard relationship.hidesNotifications else {
+            store.includeAccount(relationship.id)
             return
         }
-        guard store.excludeAccount(id) else { return }
+        guard store.excludeAccount(relationship.id) else { return }
         showEntries(cause: .userAction)
     }
 

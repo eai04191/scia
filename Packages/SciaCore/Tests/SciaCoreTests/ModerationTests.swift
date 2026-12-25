@@ -84,8 +84,8 @@ struct ModerationTests {
         #expect(AccountListKind.blocks.contains(Relationship(id: "2", blocking: true)) == true)
         #expect(AccountListKind.blocks.contains(Relationship(id: "2", muting: true)) == false)
         #expect(AccountListKind.followers(accountID: "1").contains(Relationship(id: "2")) == nil)
-        #expect(AccountListKind.mutes.removalChange.map { String(describing: $0) } == "unmute")
-        #expect(AccountListKind.blocks.removalChange.map { String(describing: $0) } == "unblock")
+        #expect(AccountListKind.mutes.removalChange == .unmute)
+        #expect(AccountListKind.blocks.removalChange == .unblock)
         #expect(AccountListKind.listMembers(listID: "1").removalChange == nil)
     }
 
@@ -150,8 +150,6 @@ struct ModerationTests {
     @Test func blockNormalizesAndUnblockRemoves() async {
         let server = Server(pages: [nil: DomainBlockPage(domains: ["a.example"], nextMaxID: nil)])
         let model = DomainBlocksModel(api: server.api, tasks: TaskScope())
-        var changed: [String] = []
-        model.onChange = { changed.append($0) }
         await model.reload(purpose: .action)?.value
 
         var results: [ErrorPresentation?] = []
@@ -162,7 +160,6 @@ struct ModerationTests {
         #expect(server.unblocked.withLock { $0 } == ["a.example"])
         #expect(model.domains == ["remote.example"])
         #expect(results == [nil, nil])
-        #expect(changed == ["remote.example", "a.example"])
         #expect(model.block("  ") { _ in } == nil)
     }
 
@@ -251,7 +248,8 @@ struct DomainBlocksRaceTests {
     /// 読み込み中に別の画面（ユーザーメニュー）からドメインブロックが変更された場合、進行中のレスポンスを破棄し、完了後に再読み込みする。
     @Test func outsideChangeDuringLoadReloadsAfterward() async throws {
         let server = Server(pages: [nil: DomainBlockPage(domains: ["a.example"], nextMaxID: nil)])
-        let model = DomainBlocksModel(api: server.api, tasks: TaskScope())
+        let relationships = AccountRelationships(api: RelationshipServer().api, tasks: TaskScope())
+        let model = DomainBlocksModel(api: server.api, tasks: TaskScope(), relationships: relationships)
         await model.reload(purpose: .action)?.value
         let gate = Gate()
         server.loadGate.withLock { $0 = gate }
@@ -259,7 +257,7 @@ struct DomainBlocksRaceTests {
         let load = model.reload(purpose: .display)
         try await waitUntil { gate.waiterCount == 1 }
         server.pages.withLock { $0[nil] = DomainBlockPage(domains: ["new.example", "a.example"], nextMaxID: nil) }
-        model.didChangeOutside()
+        _ = try await relationships.send(.blockDomain("new.example"), to: "2")
         gate.open()
         await load?.value
         try await waitUntil { model.domains == ["new.example", "a.example"] && model.runningTaskCount == 0 }
@@ -270,18 +268,50 @@ struct DomainBlocksRaceTests {
     /// 初回読み込み中に外部で変更された場合でも、そのレスポンスを破棄し、読み込み完了後に再読み込みする。
     @Test func outsideChangeDuringFirstLoadReloadsAfterward() async throws {
         let server = Server(pages: [nil: DomainBlockPage(domains: ["a.example"], nextMaxID: nil)])
-        let model = DomainBlocksModel(api: server.api, tasks: TaskScope())
+        let relationships = AccountRelationships(api: RelationshipServer().api, tasks: TaskScope())
+        let model = DomainBlocksModel(api: server.api, tasks: TaskScope(), relationships: relationships)
         let gate = Gate()
         server.loadGate.withLock { $0 = gate }
 
         let load = model.reload(purpose: .display)
         try await waitUntil { gate.waiterCount == 1 }
         server.pages.withLock { $0[nil] = DomainBlockPage(domains: ["new.example", "a.example"], nextMaxID: nil) }
-        model.didChangeOutside()
+        _ = try await relationships.send(.blockDomain("new.example"), to: "2")
         gate.open()
         await load?.value
         try await waitUntil { model.domains == ["new.example", "a.example"] && model.runningTaskCount == 0 }
 
         #expect(server.loads.withLock { $0 } == 2)
+    }
+
+    /// この画面で変えたら、そのドメインの人との関係を忘れさせ、出しているプロフィールの分を再読み込みさせる。自分が変えたことで、自分を再読み込みしない。
+    @Test(arguments: [true, false])
+    func changeForgetsRelationsOnDomain(blocks: Bool) async throws {
+        let server = Server(pages: [nil: DomainBlockPage(domains: blocks ? [] : ["remote.example"], nextMaxID: nil)])
+        let people = RelationshipServer(Relationship(id: "2", domainBlocking: blocks), Relationship(id: "3"))
+        let accts = ["2": "bob@remote.example", "3": "carol@other.example"]
+        let relationships = AccountRelationships(api: people.api, tasks: TaskScope()) { accts[$0] }
+        relationships.receive(Relationship(id: "2", following: true))
+        relationships.receive(Relationship(id: "3", following: true))
+        let profile = NSObject()
+        var shown: [Relationship] = []
+        relationships.addListener(owner: profile, showing: "2") { event in
+            if case .updated(let relationship) = event { shown.append(relationship) }
+        }
+        let model = DomainBlocksModel(api: server.api, tasks: TaskScope(), relationships: relationships)
+        await model.reload(purpose: .action)?.value
+
+        if blocks {
+            await model.block("remote.example") { _ in }?.value
+        } else {
+            await model.unblock("remote.example") { _ in }?.value
+        }
+        try await waitUntil { shown == [Relationship(id: "2", domainBlocking: blocks)] }
+
+        #expect(relationships["3"]?.following == true)
+        #expect(people.loads == ["読む 2"])
+        #expect(server.loads.withLock { $0 } == 1)
+        #expect(model.domains == (blocks ? ["remote.example"] : []))
+        withExtendedLifetime(profile) {}
     }
 }

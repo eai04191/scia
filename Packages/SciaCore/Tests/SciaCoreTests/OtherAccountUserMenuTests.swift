@@ -19,7 +19,7 @@ struct OtherAccountUserMenuTests {
         _ username: String = "bob",
         search: @escaping @Sendable (String) async throws -> [Status] = { _ in [] },
         resolveAccount: @escaping @Sendable (URL) async throws -> Account? = { _ in nil },
-        relationships: @escaping RelationshipCache.Fetch = { ids in ids.map { Relationship(id: $0) } },
+        relationships: @escaping @Sendable ([String]) async throws -> [Relationship] = { ids in ids.map { Relationship(id: $0) } },
         resolveHandle: @escaping @Sendable (String) async throws -> Account? = { _ in nil }
     ) throws -> OtherAccount {
         let credential = Credential(instance: try #require(URL(string: "https://other.example")), accessToken: "token", clientID: "id", clientSecret: "secret", accountID: "50", username: username)

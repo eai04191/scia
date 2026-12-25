@@ -25,8 +25,6 @@ final class ProfileController {
     var onEditUserDisplay: ((Account) -> Void)?
     /// フォローかフォロワーの数が選択されたときに、開く人のリストを渡して呼ぶ。
     var onOpenAccountList: ((AccountListKind) -> Void)?
-    /// フォローのボタンで、紹介している相手のフォローを外した。サーバーは紹介も消すので、自分のプロフィールの棚を再読み込みするのに使う。
-    var onEndorsementRemoved: (() -> Void)?
     /// この画面で開始した処理の所有者。セッションの所有者の子で、セッションを閉じたときと、画面を閉じてこのコントローラーが解放されたときに閉じる。
     private let tasks: TaskScope
     /// 表示しているタイムラインと、そのタイムラインのタブ。切り替えたタイムラインが届くまでは、前のタイムラインを出し続ける。
@@ -61,7 +59,7 @@ final class ProfileController {
     static func make(
         account: Account,
         client: MastodonClient,
-        relationshipCache: RelationshipCache,
+        relationships: AccountRelationships,
         settings: AppSettings,
         tasks: TaskScope,
         onError: @escaping (any Error, String) -> Void
@@ -72,7 +70,7 @@ final class ProfileController {
         let controller = ProfileController(
             account: account,
             client: client,
-            relationshipCache: relationshipCache,
+            relationships: relationships,
             settings: settings,
             viewController: viewController,
             tasks: tasks,
@@ -86,7 +84,7 @@ final class ProfileController {
     private init(
         account: Account,
         client: MastodonClient,
-        relationshipCache: RelationshipCache,
+        relationships: AccountRelationships,
         settings: AppSettings,
         viewController: TimelineViewController,
         tasks: TaskScope,
@@ -96,7 +94,7 @@ final class ProfileController {
         store = ProfileStore(
             account: account,
             myAccountID: client.credential.accountID,
-            relationshipCache: relationshipCache,
+            relationships: relationships,
             featuredShelves: Self.featuredShelves(in: settings),
             api: ProfileStore.API(client: client)
         )
@@ -197,6 +195,9 @@ final class ProfileController {
         // 画面に出ていない間に届いた絵文字は、出たときに再描画する（`addListener(whileShownIn:onLoad:)`）。
         viewController.emojiImages.addListener(whileShownIn: header) { [weak self] urls in
             self?.emojiImagesDidLoad(urls)
+        }
+        relationships.addListener(owner: self, showing: account.id) { [weak self] event in
+            self?.relationshipsDidChange(event)
         }
     }
 
@@ -331,14 +332,25 @@ final class ProfileController {
         showEntries(cause: .userAction)
     }
 
-    /// ユーザーのメニューで変えた関係を反映する。フォローを変えたら、フォロワー数のためにアカウントを再読み込みする。
-    func apply(_ relationship: Relationship, reloadsAccount: Bool) {
-        store.apply(relationship)
-        guard reloadsAccount else { return }
+    /// この画面のボタンか、ほかの画面で、だれかとの関係を変えた。フォローのボタンは`store`が受け取って変えるので、ここでは関係の応答に入らないものを再読み込みする。
+    private func relationshipsDidChange(_ event: AccountRelationships.Event) {
+        switch event {
+        case .followChanged(store.account.id):
+            reloadAccount()
+        case .endorsementsChanged where store.isMyself:
+            reloadFeatured()
+        case .updated, .followChanged, .hiddenChanged, .endorsementsChanged, .domainChanged:
+            break
+        }
+    }
+
+    /// フォローを変えたあとに、フォロワー数のためにアカウントを再読み込みする。
+    private func reloadAccount() {
         run(.action) { controller in
             do {
                 try await controller.store.reloadAccount()
             } catch {
+                // フォローは済んでいて、数が古いままなのはサーバーの反映が遅れたときと見分けがつかないため、通知せずログだけ残す。
                 controller.logger.error("account reload after relation change failed: \(SciaLog.describe(error), privacy: .public)")
             }
         }
@@ -351,9 +363,6 @@ final class ProfileController {
 
     /// 開いているプロフィールのアカウントのID。
     var accountID: String { store.account.id }
-
-    /// 開いているプロフィールのアカウントの`acct`。
-    var acct: String { store.account.acct }
 
     // MARK: - 表示中の再読み込み
 
@@ -842,22 +851,10 @@ final class ProfileController {
 
     private func toggleFollow() {
         run(.action) { controller in
-            let wasEndorsed = controller.store.relationship?.endorsed == true
             do {
-                guard try await controller.store.toggleFollow() else { return }
-                if wasEndorsed, controller.store.relationship?.endorsed != true {
-                    controller.onEndorsementRemoved?()
-                }
+                try await controller.store.toggleFollow()
             } catch {
-                controller.logger.error("follow change failed: \(SciaLog.describe(error), privacy: .public)")
                 controller.onError(error, UserRelationChange.follow.failureTitle)
-                return
-            }
-            do {
-                try await controller.store.reloadAccount()
-            } catch {
-                // フォローは済んでいて、数が古いままなのはサーバーの反映が遅れたときと見分けがつかないため、通知せずログだけ残す。
-                controller.logger.error("account reload after follow change failed: \(SciaLog.describe(error), privacy: .public)")
             }
         }
     }

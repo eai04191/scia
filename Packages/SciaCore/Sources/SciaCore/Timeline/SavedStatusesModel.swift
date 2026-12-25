@@ -260,13 +260,13 @@ public final class SavedStatusesModel {
     }
 
     /// ミュートまたはブロックした相手の投稿を除外し、以後読み込んでも追加しない。ユーザー操作による結果なので、閉じるアニメーション付きで削除する。
-    public func setAccount(_ id: String, excluded: Bool) {
+    public func setAccount(_ relationship: Relationship) {
         guard !isStopped else { return }
-        guard excluded else {
-            store.includeAccount(id)
+        guard relationship.hidesStatuses else {
+            store.includeAccount(relationship.id)
             return
         }
-        guard store.excludeAccount(id) else { return }
+        guard store.excludeAccount(relationship.id) else { return }
         showEntries(cause: .userAction)
     }
 

@@ -81,8 +81,8 @@ final class SessionController {
     private let registry: @MainActor () -> AccountRegistry?
     /// 最近使った絵文字や検索した語のような、設定（`AppSettings`）のほかに端末へ残す値の保存先。
     private let defaults: UserDefaults
-    /// 時間をおく処理の時計。テストでは手で進める時計に差し替える。
-    var clock: any Clock<Duration> = AppDependencies.clock
+    /// 時間をおく処理の時計。
+    let clock: any Clock<Duration>
     /// 編集できるかやミュートの期限を決める今の日付。テストでは決まった日付に差し替える。
     var now: () -> Date = AppDependencies.now
     /// このセッションで始めた処理の所有者。各タイムライン、開いた画面、投稿欄は、この子スコープで処理を始める。
@@ -258,8 +258,6 @@ final class SessionController {
     private let moderation: ModerationScreens
     /// 開いているスレッドの画面。投稿への操作の結果を反映するために持つ。閉じたものは自然に消える。
     private let threads: ThreadRegistry
-    /// 開いている検索の結果。投稿への操作の結果を反映するために持つ。閉じたものは自然に消える。
-    private let searches: SearchRegistry
     /// 検索のタブの一番下の画面。
     private let searchRoot = SearchViewController()
     private var cachedMyAccount: Account?
@@ -342,6 +340,7 @@ final class SessionController {
     ///   - defaults: 設定（`AppSettings`）のほかに端末へ残す値の保存先。
     ///   - signedInAccounts: ログインしているアカウントごとの、ウィンドウをまたいで共有するコンポーネント。
     ///   - registry: ログイン済みのアカウント。読めないときはnil。
+    ///   - clock: 時間をおく処理の時計。テストでは手で進める時計を渡す。
     init(
         credential: Credential,
         accountMenu: @escaping @MainActor () -> UIMenu,
@@ -355,9 +354,11 @@ final class SessionController {
         defaults: UserDefaults = .standard,
         signedInAccounts: SignedInAccounts = AppDependencies.signedInAccounts,
         registry: @escaping @MainActor () -> AccountRegistry? = { try? AppDependencies.accounts.get() },
+        clock: any Clock<Duration> = AppDependencies.clock,
         onReauthenticate: @escaping (SessionController, Credential) async -> Void
     ) {
         self.credential = credential
+        self.clock = clock
         self.defaults = defaults
         self.registry = registry
         operationStatus = OperationStatus(store: OperationFailureStore(defaults: defaults, account: credential.handle), now: AppDependencies.now)
@@ -382,7 +383,8 @@ final class SessionController {
             requestLog: RequestLog(includesBody: true),
             tuning: tuning,
             translation: Self.translationSetup(settings: settings),
-            pollOperations: Self.pollOperations(client:)
+            pollOperations: Self.pollOperations(client:),
+            clock: clock
         )
         #else
         let transport = BurstMonitoringTransport(base: transport, monitor: RequestBurstLog.monitor)
@@ -396,7 +398,8 @@ final class SessionController {
             signedInAccounts: signedInAccounts,
             tuning: tuning,
             translation: Self.translationSetup(settings: settings),
-            pollOperations: Self.pollOperations(client:)
+            pollOperations: Self.pollOperations(client:),
+            clock: clock
         )
         #endif
         self.session = session
@@ -472,16 +475,11 @@ final class SessionController {
             notifications?.showStreamingState(streamingHub.state)
         }
         self.client = client
-        let profiles = ProfileRegistry(relationships: session.relationships)
+        let profiles = ProfileRegistry()
         self.profiles = profiles
-        moderation = ModerationScreens(client: client, tasks: tasks.child(), relationships: session.relationships, accounts: session.accounts, openProfiles: ModerationScreens.OpenProfiles(
-            accountIDs: { [weak profiles] domain in profiles?.accountIDs(onDomain: domain) ?? [] },
-            apply: { [weak profiles] relationship in profiles?.apply(relationship, reloadsAccount: true) }
-        ))
+        moderation = ModerationScreens(session: session)
         let threads = ThreadRegistry()
         self.threads = threads
-        let searches = SearchRegistry()
-        self.searches = searches
         // 同じ投稿がいくつものタブと開いているプロフィールやスレッドにあることがあるため、どれにも反映する。
         let statuses = session.statuses
         let updateStatusEverywhere: StatusInteractions.Update = { id, transform in
@@ -1673,16 +1671,12 @@ final class SessionController {
 
     /// プロフィール画面を作り、投稿への操作とリンクを開けるようにする。プッシュするものとタブに置くもので使う。
     private func makeProfile(_ account: Account, tasks: TaskScope) -> (ProfileController, TimelineViewController) {
-        let (controller, viewController) = ProfileController.make(account: accounts.latest(of: account), client: client, relationshipCache: profiles.relationships, settings: settings, tasks: tasks) { [weak self] error, title in
+        let (controller, viewController) = ProfileController.make(account: accounts.latest(of: account), client: client, relationships: session.relationships, settings: settings, tasks: tasks) { [weak self] error, title in
             self?.handle(error, title: title)
         }
         configure(viewController)
         controller.onEditProfile = { [weak self] in self?.presentProfileEditor() }
         controller.onEditUserDisplay = { [weak self] in self?.presentUserDisplayEditor(for: $0) }
-        controller.onEndorsementRemoved = { [weak self] in
-            guard let self else { return }
-            profiles.reloadFeatured(of: credential.accountID)
-        }
         controller.onOpenAccountList = { [weak self, weak viewController] kind in
             guard let viewController else { return }
             self?.openAccountList(kind, ownerAcct: account.acct, from: viewController)
@@ -1726,7 +1720,7 @@ final class SessionController {
 
     // MARK: - ミュートとブロック
 
-    /// ミュートかブロックの人のリスト。行のスワイプでの解除は、ユーザーのメニューと同じく送り、送れたら`ModerationScreens`が行を消す。決まりはdocs/moderation-lists.mdにある。
+    /// ミュートかブロックの人のリスト。行のスワイプでの解除は、ユーザーのメニューと同じく送る。決まりはdocs/moderation-lists.mdにある。
     /// 人を選択したときは、出している画面（アカウントの画面か、URLで開いたシート）を閉じてから、タブの画面にプロフィールを開く。
     private func makeModerationList(_ kind: AccountListKind) -> TimelineViewController {
         let (controller, viewController) = AccountListController.make(kind: kind, client: client, settings: settings, tasks: tasks.child())
@@ -1737,7 +1731,7 @@ final class SessionController {
             let relationship = session.relationships[account.id] ?? Relationship(id: account.id)
             confirmChanging(change, of: UserRelation(accountID: account.id, acct: account.acct, relationship: relationship))
         }
-        moderation.register(controller)
+        controller.observe(session.relationships)
         viewController.onOpenProfile = { [weak self] account in
             self?.closeScreensForDestination { [weak self] in
                 guard let self, let source = tabs.selectedNavigation?.topViewController else { return }
@@ -2072,7 +2066,6 @@ final class SessionController {
                 openProfile(account, from: viewController)
             }
         }
-        searches.add(model)
         session.statuses.register(model)
         return model
     }
@@ -2114,9 +2107,7 @@ final class SessionController {
     ///   - debugField: デバッグURLで渡した、読み込んだあとに足す補足情報の内容。
     ///   - debugCrop: デバッグURLで渡した、読み込んだあとにダミーの画像で切り抜きを開く画像。
     func presentProfileEditor(debugNote: String? = nil, debugField: String? = nil, debugCrop: ProfileImage? = nil) {
-        let editor = ProfileEditor(api: ProfileEditor.API(client: client))
-        // 注目のハッシュタグか紹介しているユーザーを送れたら、途中で送れなくなっても、キャッシュしている自分のタグと開いている自分のプロフィールのセクションを再読み込みする。
-        editor.onFeaturedChange = { [hashtags = session.hashtags] in hashtags.featuredDidChange() }
+        let editor = ProfileEditor(session: session)
         // そのあとに注目のハッシュタグや紹介を送れずにシートが閉じられなくても、保存できたプロフィールは開いている自分のプロフィールに反映する。
         editor.onProfileSaved = { [weak self] saved in
             self?.cachedMyAccount = saved.account
@@ -2629,22 +2620,12 @@ final class SessionController {
     /// 失敗は、投稿への操作と同じく、このセッションのログインし直しの案内につなげずに知らせる。
     private func send(_ change: UserRelationChange, to relation: UserRelation, as account: OtherAccount) {
         let handle = account.credential.handle
-        let failureTitle = OtherAccountTexts.title(change.failureTitle, handle: handle)
-        logger.info("other account relation change: \(String(describing: change), privacy: .public)")
-        // 送り終える前にもう一度選択しても、同じ相手への変更は重ねて送らない。
-        tasks.run(key: "otherAccountRelation:\(account.credential.id):\(relation.accountID)", .skippingWhileRunning, .action) { [weak self] in
+        tasks.run(.action) { [weak self] in
             do {
-                let relationship = try await account.change(change, of: relation)
-                guard let self else { return }
-                notices.showTransient(Notice(id: "user.relationChanged", kind: .success, title: OtherAccountTexts.title(change.doneTitle(relationship), handle: handle)), duration: AppDependencies.tuning.value(of: TuningCatalog.mediaSavedChipDuration))
-            } catch is RelationChangeAppliedError {
-                // 関係を再読み込みできなくても、変更はサーバーが受け付けているので、済んだことを知らせる。
-                guard let self else { return }
-                notices.showTransient(Notice(id: "user.relationChanged", kind: .success, title: OtherAccountTexts.title(change.doneTitle(Relationship(id: relation.accountID)), handle: handle)), duration: AppDependencies.tuning.value(of: TuningCatalog.mediaSavedChipDuration))
+                guard case .sent(let relationship) = try await account.relationships.send(change, to: relation.accountID) else { return }
+                self?.showRelationChanged(OtherAccountTexts.title(change.doneTitle(relationship), handle: handle))
             } catch {
-                guard let self else { return }
-                logger.error("other account relation change failed: \(SciaLog.describe(error), privacy: .public)")
-                showOtherAccountFailure(title: failureTitle, error: error)
+                self?.showOtherAccountFailure(title: OtherAccountTexts.title(change.failureTitle, handle: handle), error: error)
             }
         }
     }
@@ -2911,9 +2892,9 @@ final class SessionController {
     private func relation(of target: UserMenuTarget, identity: UserIdentity) async throws -> UserRelation? {
         // リンクのメンションは、相手を探すまでIDが分からず、メニューを開いたときにまとめて再読み込みできないため、ここで再読み込みする。
         if case .account = target {} else {
-            profiles.relationships.reload([identity.id], purpose: .action)
+            session.relationships.reload([identity.id], purpose: .action)
         }
-        guard let relationship = try await profiles.relationships.relationship(identity.id) else {
+        guard let relationship = try await session.relationships.relationship(identity.id) else {
             throw ProfileNotFound(acct: identity.acct)
         }
         return UserRelation(accountID: identity.id, acct: identity.acct, relationship: relationship)
@@ -2922,7 +2903,7 @@ final class SessionController {
     /// 相手のIDが分かっていて、自分か、関係をキャッシュしている相手なら、その関係。メニューを組むときに、読まずにその場で関係の項目を組むのに使う。
     private func knownRelation(of target: UserMenuTarget) -> KnownRelation? {
         guard case .account(let id, let acct) = target else { return nil }
-        let relation = profiles.relationships[id].map { UserRelation(accountID: id, acct: acct, relationship: $0) }
+        let relation = session.relationships[id].map { UserRelation(accountID: id, acct: acct, relationship: $0) }
         guard id != credential.accountID else { return .myself(relation) }
         return relation.map { .relation($0) }
     }
@@ -2930,7 +2911,7 @@ final class SessionController {
     /// メニューに出る人の関係を、まとめて1回で再読み込みする。別の端末で変えた関係も、次に開いたときから反映する。
     private func reloadRelations(_ ids: [String]) {
         // 関係をキャッシュしていない人は、開いたメニューがこの再読み込みを待つので、操作として送る。
-        profiles.relationships.reload(ids, purpose: .action)
+        session.relationships.reload(ids, purpose: .action)
     }
 
     /// フォローを外す、リクエストを取り消す、ブロックは、誤操作に備えて確かめてから送る。プロフィール画面のフォローのボタンと同じく、フォローとミュートは確かめずに送る。
@@ -2944,58 +2925,20 @@ final class SessionController {
         }, as: .transient, animated: true)
     }
 
-    /// 関係の変更を送り、結果を開いているプロフィールに反映する。ミュートとブロックは、Mastodonのドキュメントに従い、ホームと通知のタイムラインからも相手を除く。
+    /// 関係の変更を送り、済んだことを知らせる。開いている画面と一覧には、`AccountRelationships`から伝わる。
     private func send(_ change: UserRelationChange, to relation: UserRelation) {
-        let client = client
-        let id = relation.accountID
-        logger.info("user relation change: \(String(describing: change), privacy: .public)")
-        // 送り終える前にメニューを開き直すと、サーバーからは前の関係が読めるため、同じ相手への変更は送り終えるまで重ねて送らない。
-        tasks.run(key: "relation:\(id)", .skippingWhileRunning, .action) { [weak self] in
-            guard let self else { return }
+        tasks.run(.action) { [weak self, relationships = session.relationships] in
             do {
-                let relationship = try await client.send(change, to: id)
-                apply(relationship, after: change)
-            } catch let error as RelationChangeAppliedError {
-                logger.error("user relation reload after change failed: \(SciaLog.describe(error.underlying), privacy: .public)")
-                if let domain = change.domain {
-                    moderation.domainBlocksDidChange(domain)
-                }
-                session.relationships.reload([id], purpose: .display)
-                notices.showTransient(Notice(id: "user.relationChanged", kind: .success, title: change.doneTitle(Relationship(id: id))), duration: AppDependencies.tuning.value(of: TuningCatalog.mediaSavedChipDuration))
+                guard case .sent(let relationship) = try await relationships.send(change, to: relation.accountID) else { return }
+                self?.showRelationChanged(change.doneTitle(relationship))
             } catch {
-                logger.error("user relation change failed: \(SciaLog.describe(error), privacy: .public)")
-                handle(error, title: change.failureTitle)
+                self?.handle(error, title: change.failureTitle)
             }
         }
     }
 
-    private func apply(_ relationship: Relationship, after change: UserRelationChange) {
-        if let domain = change.domain {
-            moderation.domainBlocksDidChange(domain)
-        }
-        profiles.apply(relationship, reloadsAccount: change.changesFollow)
-        moderation.apply(relationship)
-        switch change {
-        case .mute, .unmute, .block, .unblock:
-            excludeInLists(relationship)
-            if case .mute(let duration?) = change {
-                includeAfterMuteExpires(relationship.id, duration: duration)
-            }
-        case .follow, .showReblogs, .notify:
-            break
-        case .unfollow, .cancelFollowRequest, .endorse:
-            break
-        case .blockDomain, .unblockDomain:
-            break
-        }
-        // 紹介を変えたときと、サーバーが紹介も消すフォローの解除とブロックのあとは、開いている自分のプロフィールの紹介しているユーザーを再読み込みする。
-        switch change {
-        case .endorse, .unfollow, .block, .blockDomain:
-            profiles.reloadFeatured(of: credential.accountID)
-        case .follow, .cancelFollowRequest, .showReblogs, .notify, .mute, .unmute, .unblock, .unblockDomain:
-            break
-        }
-        notices.showTransient(Notice(id: "user.relationChanged", kind: .success, title: change.doneTitle(relationship)), duration: AppDependencies.tuning.value(of: TuningCatalog.mediaSavedChipDuration))
+    private func showRelationChanged(_ title: String) {
+        notices.showTransient(Notice(id: "user.relationChanged", kind: .success, title: title), duration: AppDependencies.tuning.value(of: TuningCatalog.mediaSavedChipDuration))
     }
 
     /// 相手のプロフィールに書く、自分にしか見えないメモのシートを開く。保存したら、シートを閉じて知らせ、開いているその人のプロフィールにも反映する。
@@ -3003,6 +2946,7 @@ final class SessionController {
     ///   今のアカウントのプロフィールや関係は変えず、失敗はこのセッションのログインし直しの案内につなげない。
     private func presentNoteEditor(for relation: UserRelation, as otherAccount: OtherAccount? = nil) {
         let client = otherAccount.map(otherAccounts.client) ?? client
+        let relationships = otherAccount?.relationships ?? session.relationships
         let actorHandle = otherAccount?.credential.handle
         let editor = AccountNoteEditor(accountID: relation.accountID, note: relation.relationship.note) { id, comment in
             try await client.setNote(id, comment: comment)
@@ -3010,12 +2954,8 @@ final class SessionController {
         logger.info("account note sheet opened (empty: \(relation.relationship.note.isEmpty, privacy: .public))")
         let controller = AccountNoteViewController(editor: editor, acct: relation.acct, tasks: tasks.child(), settings: settings)
         controller.onSaved = { [weak self] relationship in
+            relationships.receive(relationship)
             guard let self else { return }
-            if let otherAccount {
-                otherAccount.didChange(relationship)
-            } else {
-                profiles.apply(relationship, reloadsAccount: false)
-            }
             let title = relationship.note.isEmpty ? SessionTexts.noteDeleted : SessionTexts.noteSaved
             notices.showTransient(Notice(id: "user.noteSaved", kind: .success, title: OtherAccountTexts.title(title, handle: actorHandle)), duration: AppDependencies.tuning.value(of: TuningCatalog.mediaSavedChipDuration))
         }
@@ -3059,13 +2999,8 @@ final class SessionController {
         model.onFailure = { [weak self] operation, reason in
             self?.reportListFailure(title: OtherAccountTexts.title(operation.failureTitle, handle: actorHandle), reason: reason)
         }
-        // 開いているその人のプロフィールと、キャッシュしている関係にも入れる。
-        model.onFollowed = { [weak self] relationship in
-            if let otherAccount {
-                otherAccount.didChange(relationship)
-            } else {
-                self?.profiles.apply(relationship, reloadsAccount: true)
-            }
+        model.onFollowed = { [relationships = otherAccount?.relationships ?? session.relationships] relationship in
+            relationships.receive(relationship, changesFollow: true)
         }
         logger.info("list membership sheet opened")
         let sheet = ListMembershipView.sheet(model: model, acct: acct, actor: otherAccount?.actor) { [weak self, weak model] onCreate in
@@ -3412,43 +3347,6 @@ final class SessionController {
             self?.listEditor.presentCreate()
         } deleteList: { [weak self] id, title in
             self?.listEditor.confirmDelete(listID: id, title: title)
-        }
-    }
-
-    /// ミュートかブロックしている相手を、投稿と通知のタイムラインから除く。どちらでもなくなったら、また足すようにする。
-    private func excludeInLists(_ relationship: Relationship) {
-        // 引用元はタイムラインから除かず、届いたときからミュートかブロックしていたのと同じく、選択して開くまで隠す。
-        let concealedAs: Quote.State? = relationship.blocking ? .blockedAccount : relationship.muting ? .mutedAccount : nil
-        session.statuses.changeQuoteSources(.account(relationship.id)) { $0.setAccount(relationship.id, concealedAs: concealedAs) }
-        for feed in feeds {
-            feed.setAccount(relationship.id, excluded: relationship.blocking || relationship.muting)
-        }
-        notifications.setAccount(relationship.id, excluded: relationship.blocking || (relationship.muting && relationship.mutingNotifications))
-        for list in savedLists {
-            list.setAccount(relationship.id, excluded: relationship.blocking || relationship.muting)
-        }
-        if relationship.blocking || relationship.muting {
-            searches.excludeAccount(relationship.id)
-        }
-    }
-
-    /// 期間を決めたミュートは、期限が来たら関係を再読み込みし、ミュートが明けていれば、タイムラインから除くのをやめる。
-    /// 再読み込みするのは、その間にブロックしたり、期間を選び直したりしていることがあるため。読めなければ、起動し直すまで除いたままにする。
-    /// Mastodonは期限の時刻に予約したジョブ（`DeleteMuteWorker`）でミュートを消すため、ちょうどの時刻ではまだ残っていることがある。1分おいてから読む。
-    private func includeAfterMuteExpires(_ accountID: String, duration: Duration) {
-        let relationships = profiles.relationships
-        tasks.run(key: "muteExpiry:account:\(accountID)", .replacing, .display) { [weak self, clock] in
-            do {
-                try await clock.sleep(for: duration + .seconds(60))
-                // キャッシュしている関係も新しくし、次に開くメニューでミュートが明けたことを出す。
-                relationships.reload([accountID], purpose: .display)
-                guard let relationship = try await relationships.relationship(accountID), !relationship.muting else { return }
-                self?.excludeInLists(relationship)
-            } catch is CancellationError {
-                // セッションを止めたか、同じ相手をミュートし直した。
-            } catch {
-                self?.logger.error("relationship reload after mute expired failed: \(SciaLog.describe(error), privacy: .public)")
-            }
         }
     }
 
@@ -4726,32 +4624,6 @@ private final class PushedFeedRegistry {
 
 }
 
-/// 開いている検索の結果。投稿への操作の結果を、開いているものすべてに反映する。閉じたものは自然に消える。
-@MainActor
-private final class SearchRegistry {
-    private struct Entry {
-        weak var model: SearchModel?
-    }
-
-    private var entries: [Entry] = []
-
-    func add(_ model: SearchModel) {
-        entries.removeAll { $0.model == nil }
-        entries.append(Entry(model: model))
-    }
-
-    private var models: [SearchModel] {
-        entries.removeAll { $0.model == nil }
-        return entries.compactMap(\.model)
-    }
-
-    func excludeAccount(_ id: String) {
-        for model in models {
-            model.excludeAccount(id)
-        }
-    }
-}
-
 /// 開いているスレッドの画面を弱く持つ。
 @MainActor
 private final class ThreadRegistry {
@@ -4798,32 +4670,10 @@ private final class ProfileRegistry {
     }
 
     private var entries: [Entry] = []
-    /// 読んだ関係のキャッシュ。開き直したプロフィールで前に読んだ関係から始め、ユーザーのメニューの関係の項目をその場で組むのに使う。
-    let relationships: RelationshipCache
-
-    init(relationships: RelationshipCache) {
-        self.relationships = relationships
-    }
 
     func add(_ controller: ProfileController) {
         entries.removeAll { $0.controller == nil }
         entries.append(Entry(controller: controller))
-    }
-
-    /// ユーザーのメニューで変えた関係を、開いている相手のプロフィールに反映してキャッシュする。
-    /// - Parameter reloadsAccount: フォローを変えた。フォローのAPIは関係だけを返し、フォロワー数は古いままなので、アカウントを再読み込みする。
-    func apply(_ relationship: Relationship, reloadsAccount: Bool) {
-        relationships[relationship.id] = relationship
-        entries.removeAll { $0.controller == nil }
-        for entry in entries where entry.controller?.accountID == relationship.id {
-            entry.controller?.apply(relationship, reloadsAccount: reloadsAccount)
-        }
-    }
-
-    /// 開いているプロフィールのうち、`domain`の人のアカウントのID。
-    func accountIDs(onDomain domain: String) -> [String] {
-        entries.removeAll { $0.controller == nil }
-        return entries.compactMap(\.controller).filter { UserHandle.domain(ofAcct: $0.acct).map { UserHandle.mayBeSameDomain($0, domain) } ?? false }.map(\.accountID)
     }
 
     /// 編集して保存した自分のプロフィールを、開いている自分のプロフィールに反映する。

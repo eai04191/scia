@@ -21,7 +21,7 @@ public struct ProfilePostsFilter: Sendable, Equatable {
     public static let standard = ProfilePostsFilter(showsReplies: false, showsBoosts: true)
 }
 
-/// フォローのボタンに出す状態。
+/// フォローのボタンに出す状態。プロフィールのほかの場所（人のリストなど）にボタンを出すときも、`init(account:relationship:isMyself:relationshipFailed:)`で決める。
 public enum FollowState: Equatable, Sendable {
     /// 自分のアカウント。ボタンを出さない。
     case myself
@@ -38,6 +38,32 @@ public enum FollowState: Equatable, Sendable {
     /// 別のアカウントへ引っ越していて、フォローもリクエストもしていない。Mastodonは引っ越したアカウントへのフォローを断るので、ボタンを出さない。
     /// 関係を読む前もこの状態にし、場所取りのボタンを出さない。
     case moved
+
+    /// - Parameters:
+    ///   - relationship: 相手との関係。読めていなければnil。
+    ///   - isMyself: 自分のアカウントか。
+    ///   - relationshipFailed: 関係を読めなかったか。前に読んだ関係があれば、そちらで決める。
+    public init(account: Account, relationship: Relationship?, isMyself: Bool, relationshipFailed: Bool) {
+        self = if isMyself {
+            .myself
+        } else if let relationship {
+            if relationship.blocking || relationship.blockedBy {
+                .blocked
+            } else if relationship.following {
+                .following
+            } else if relationship.requested {
+                .requested
+            } else if account.moved != nil {
+                .moved
+            } else {
+                .notFollowing(locked: account.locked)
+            }
+        } else if relationshipFailed {
+            .loadFailed
+        } else {
+            account.moved == nil ? .unknown : .moved
+        }
+    }
 }
 
 /// プロフィールの読み込みで失敗したもの。読めたものはnil。
@@ -67,10 +93,7 @@ public final class ProfileStore {
     /// 通信の口。テストでは差し替える。
     public struct API: Sendable {
         public var account: @Sendable (String) async throws -> Account
-        public var relationship: @Sendable (String) async throws -> Relationship?
         public var statuses: @Sendable (String, AccountStatusFilter, TimelineQuery) async throws -> TimelinePage
-        public var follow: @Sendable (String) async throws -> Relationship
-        public var unfollow: @Sendable (String) async throws -> Relationship
         /// アカウントがプロフィールに載せているハッシュタグ。
         public var featuredTags: @Sendable (String) async throws -> [FeaturedTag]
         /// アカウントがプロフィールで紹介している人の、最初のページ。
@@ -78,18 +101,12 @@ public final class ProfileStore {
 
         public init(
             account: @escaping @Sendable (String) async throws -> Account,
-            relationship: @escaping @Sendable (String) async throws -> Relationship?,
             statuses: @escaping @Sendable (String, AccountStatusFilter, TimelineQuery) async throws -> TimelinePage,
-            follow: @escaping @Sendable (String) async throws -> Relationship,
-            unfollow: @escaping @Sendable (String) async throws -> Relationship,
             featuredTags: @escaping @Sendable (String) async throws -> [FeaturedTag] = { _ in [] },
             endorsements: @escaping @Sendable (String, Int) async throws -> AccountListPage = { _, _ in AccountListPage(accounts: [], nextMaxID: nil) }
         ) {
             self.account = account
-            self.relationship = relationship
             self.statuses = statuses
-            self.follow = follow
-            self.unfollow = unfollow
             self.featuredTags = featuredTags
             self.endorsements = endorsements
         }
@@ -97,10 +114,7 @@ public final class ProfileStore {
         public init(client: MastodonClient) {
             self.init(
                 account: { try await client.account($0) },
-                relationship: { try await client.relationship(with: $0) },
                 statuses: { try await client.accountStatuses($0, filter: $1, query: $2) },
-                follow: { try await client.follow($0) },
-                unfollow: { try await client.unfollow($0) },
                 featuredTags: { try await client.featuredTags(of: $0) },
                 endorsements: { try await client.accounts(in: .endorsements(accountID: $0), maxID: nil, limit: $1) }
             )
@@ -108,10 +122,9 @@ public final class ProfileStore {
     }
 
     public private(set) var account: Account
-    /// 読み込む前は、前に同じ相手を開いたときに読んだ関係。
-    public private(set) var relationship: Relationship? {
-        didSet { relationshipCache[account.id] = relationship }
-    }
+    /// 相手との関係。読み込む前は、前に読んだ関係。ほかの画面で変えたものも、メニューを開いたときの再読み込みで分かったものも、`AccountRelationships`から届いて変わる。
+    /// ドメインのブロックを変えて関係を忘れたときは、再読み込みできるまで前のものを残す。
+    public private(set) var relationship: Relationship?
     /// 固定された投稿。ヘッダーの下に棚として並べる。フィルターで出さない投稿は除く。
     public var pinned: [Status] {
         let now = now()
@@ -153,9 +166,6 @@ public final class ProfileStore {
     /// 今のタイムライン。切り替えるたびに作り直す。
     @ObservationIgnored public private(set) var timeline: TimelineStore
 
-    /// フォローを変えた回数。前に読んだ関係から始めると、関係を再読み込みしている途中でもフォローを送れるため、
-    /// フォローより前に頼んだ再読み込みの応答が後から届いたら、古い関係として捨てる。
-    private var followChanges = 0
     /// 固定された投稿を読み始めた回数。固定と解除を続けて選択すると再読み込みが重なるため、遅れて届いた古い応答を捨てる。
     private var pinnedLoads = 0
     /// 注目のハッシュタグと紹介している人を読み始めた回数。プロフィールで紹介したり外したりして再読み込みが重なったとき、遅れて届いた古い応答を捨てる。
@@ -165,22 +175,24 @@ public final class ProfileStore {
     private var accountChanges = 0
     /// 削除した投稿のID。削除の前に読み始めた固定された投稿の応答で、戻さないようにする。
     private var deletedIDs: Set<Status.ID> = []
-    private let isMyself: Bool
+    /// 自分のプロフィールか。
+    public let isMyself: Bool
     /// プロフィールのタイムラインに当てるサーバーのフィルター。
     public let filtering: StatusFiltering
     private let api: API
     private let pageSize: Int
-    @ObservationIgnored private let relationshipCache: RelationshipCache
+    @ObservationIgnored private let relationships: AccountRelationships
     /// フィルターの期限と比べる今の日付。
     @ObservationIgnored private let now: @MainActor () -> Date
 
+    /// - Parameter relationships: 相手との関係の読み込みと変更。ウィンドウのアカウントの`AccountSession.relationships`を渡す。
     public init(
         account: Account,
         myAccountID: String?,
         tab: ProfileTab = .posts,
         postsFilter: ProfilePostsFilter = .standard,
         pageSize: Int = 40,
-        relationshipCache: RelationshipCache,
+        relationships: AccountRelationships,
         featuredShelves: FeaturedShelves = FeaturedShelves(),
         now: @escaping @MainActor () -> Date = SystemTime.now,
         api: API
@@ -189,27 +201,29 @@ public final class ProfileStore {
         self.featuredShelves = featuredShelves
         self.account = account
         isMyself = account.id == myAccountID
-        self.relationshipCache = relationshipCache
-        relationship = relationshipCache[account.id]
+        self.relationships = relationships
+        relationship = relationships[account.id]
         filtering = StatusFiltering(context: .account, myAccountID: myAccountID)
         self.tab = tab
         self.postsFilter = postsFilter
         self.pageSize = pageSize
         self.api = api
         timeline = Self.makeTimeline(accountID: account.id, filter: Self.statusFilter(tab: tab, postsFilter: postsFilter), filtering: filtering, pageSize: pageSize, api: api)
+        relationships.addListener(owner: self) { [weak self] event in
+            guard case .updated(let relationship) = event else { return }
+            self?.relationshipDidUpdate(relationship)
+        }
+    }
+
+    private func relationshipDidUpdate(_ updated: Relationship) {
+        guard updated.id == account.id else { return }
+        // 関係はメニューを開くたびに再読み込みするので、同じなら入れない。入れるとヘッダーを再描画する。
+        if relationship != updated { relationship = updated }
+        if relationshipFailed { relationshipFailed = false }
     }
 
     public var followState: FollowState {
-        if isMyself { return .myself }
-        guard let relationship else {
-            if relationshipFailed { return .loadFailed }
-            return account.moved == nil ? .unknown : .moved
-        }
-        if relationship.blocking || relationship.blockedBy { return .blocked }
-        if relationship.following { return .following }
-        if relationship.requested { return .requested }
-        if account.moved != nil { return .moved }
-        return .notFollowing(locked: account.locked)
+        FollowState(account: account, relationship: relationship, isMyself: isMyself, relationshipFailed: relationshipFailed)
     }
 
     /// アカウント、関係、ヘッダーの棚を並行して読み、届いたものから差し替える。どれかが失敗しても、他の結果は反映する。
@@ -231,8 +245,8 @@ public final class ProfileStore {
         }
         let id = account.id
         let api = api
+        let relationships = relationships
         let pageSize = pageSize
-        let followChangesAtRequest = followChanges
         accountChanges += 1
         let accountChange = accountChanges
         pinnedLoads += 1
@@ -243,7 +257,7 @@ public final class ProfileStore {
         return await withTaskGroup(of: (Part, Result<Loaded, any Error>).self) { group -> ProfileLoadFailures in
             group.addTask { (.account, await Result { .account(try await api.account(id)) }) }
             // 自分のプロフィールでも読む。自分に書いたメモが関係に入って返るため。
-            group.addTask { (.relationship, await Result { .relationship(try await api.relationship(id)) }) }
+            group.addTask { (.relationship, await Result { .relationship(try await relationships.reloadRelationship(of: id)) }) }
             // 固定された投稿はタイムラインの補足なので、読めなかったものは並べない。読めなかったことはデコードの記録に残る。
             group.addTask { (.pinned, await Result { .pinned(try await api.statuses(id, AccountStatusFilter(pinned: true), TimelineQuery(limit: pageSize)).statuses) }) }
             if shelves.tags {
@@ -260,9 +274,7 @@ public final class ProfileStore {
                     guard accountChange == accountChanges else { continue }
                     self.account = account
                 case .success(.relationship(let relationship)):
-                    guard followChanges == followChangesAtRequest else { continue }
-                    self.relationship = relationship
-                    relationshipFailed = false
+                    didLoadRelationship(relationship)
                 case .success(.pinned(let pinned)):
                     // あとから読み始めた再読み込みがあれば、その結果に任せる。タイムラインを出すのは待たせない。
                     if pinnedLoad == pinnedLoads {
@@ -373,10 +385,15 @@ public final class ProfileStore {
         guard !isReloadingRelationship else { return }
         isReloadingRelationship = true
         defer { isReloadingRelationship = false }
-        let followChangesAtRequest = followChanges
-        let reloaded = try await api.relationship(account.id)
-        guard followChanges == followChangesAtRequest else { return }
-        relationship = reloaded
+        didLoadRelationship(try await relationships.reloadRelationship(of: account.id))
+    }
+
+    /// 読めた関係は、読めたときに`AccountRelationships`から届いているので、ここでは入れない。入れると、そのあとに届いた変更を、読んだ時点の関係に戻すことがある。
+    /// サーバーが返さなかったときだけは届かないので、前の関係をなくす。
+    private func didLoadRelationship(_ loaded: Relationship?) {
+        if loaded == nil, relationships[account.id] == nil {
+            relationship = nil
+        }
         relationshipFailed = false
     }
 
@@ -394,34 +411,16 @@ public final class ProfileStore {
         return tab == .posts ? rebuildTimeline() : nil
     }
 
-    /// フォローしていなければフォローし、フォロー中かリクエスト中なら外す。送っている途中なら何もしない。
-    /// 送ったらtrue。フォローのAPIは関係だけを返し、フォロワー数は古いままなので、送ったら`reloadAccount()`で再読み込みする。
+    /// フォローしていなければフォローし、フォロー中かリクエスト中なら外す。外すときと取り消すときは、呼ぶ前に`Confirmation.relationChange`で確かめる。
+    /// ボタンのない状態か、ユーザーのメニューからも含めて同じ変更を送っている途中なら、何もせずfalseを返す。
+    /// 変わった関係は、開いているほかの画面にも伝わる。フォローのAPIは関係だけを返し、フォロワー数は古いままなので、画面は`AccountRelationships.Event.followChanged`を受け取って`reloadAccount()`で再読み込みする。
     @discardableResult
     public func toggleFollow() async throws -> Bool {
-        guard !isChangingFollow else { return false }
-        let follows: Bool
-        switch followState {
-        case .notFollowing: follows = true
-        case .following, .requested: follows = false
-        case .myself, .unknown, .loadFailed, .blocked, .moved: return false
-        }
+        guard !isChangingFollow, let change = followState.toggleChange else { return false }
         isChangingFollow = true
         defer { isChangingFollow = false }
-        let followChangesAtRequest = followChanges
-        let changed = try await follows ? api.follow(account.id) : api.unfollow(account.id)
-        // 応答を待つ間に、ユーザーのメニューで関係を変えていたら（`apply`）、そちらが新しいので戻さない。
-        guard followChanges == followChangesAtRequest else { return true }
-        relationship = changed
-        followChanges += 1
+        guard case .sent = try await relationships.send(change, to: account.id) else { return false }
         return true
-    }
-
-    /// ユーザーのメニューなど、ほかの画面で変えた関係を反映する。前に頼んだ再読み込みの応答が後から届いても、古い関係として捨てる。
-    public func apply(_ relationship: Relationship) {
-        guard relationship.id == account.id else { return }
-        self.relationship = relationship
-        relationshipFailed = false
-        followChanges += 1
     }
 
     /// 編集して保存した自分のプロフィールを反映する。ほかのアカウントのものなら何もしない。

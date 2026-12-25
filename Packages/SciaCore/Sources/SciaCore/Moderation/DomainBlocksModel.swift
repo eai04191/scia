@@ -16,8 +16,8 @@ public final class DomainBlocksModel {
     public private(set) var reachedEnd = false
     public private(set) var isLoadingMore = false
 
-    /// 足すか解除するのをサーバーが受け付けたときに、そのドメインで呼ぶ。
-    @ObservationIgnored public var onChange: (String) -> Void = { _ in }
+    /// ここで足すか解除したことを伝え、ユーザーのメニューで変えたことを受け取る相手。
+    @ObservationIgnored private let relationships: AccountRelationships?
     @ObservationIgnored private var nextMaxID: String?
     @ObservationIgnored private var loading: Task<Void, Never>?
     /// 足したか解除した回数。読んでいる間に受け付けたら、その前に送った読み込みの応答で古いリストに戻さない。
@@ -59,9 +59,20 @@ public final class DomainBlocksModel {
         }
     }
 
-    public init(api: API, tasks: TaskScope) {
+    /// - Parameter relationships: 自分とほかの人との関係。ここでドメインのブロックを変えたら、そのドメインの人との関係を再読み込みさせる。ユーザーのメニューで変えたら、ここを再読み込みする。
+    init(api: API, tasks: TaskScope, relationships: AccountRelationships? = nil) {
         self.api = api
         self.tasks = tasks
+        self.relationships = relationships
+        relationships?.addListener(owner: self) { [weak self] event in
+            guard case .domainChanged = event else { return }
+            self?.didChangeOutside()
+        }
+    }
+
+    /// `session`のアカウントのリスト。
+    public convenience init(session: AccountSession) {
+        self.init(api: API(client: session.client), tasks: session.tasks.child(), relationships: session.relationships)
     }
 
     /// 最初のページから再読み込みする。読んでいる途中なら、その読み込みに任せる。読めなければ、読めたリストを残す。
@@ -134,7 +145,7 @@ public final class DomainBlocksModel {
                 if domains?.contains(domain) == false {
                     domains?.insert(domain, at: 0)
                 }
-                onChange(domain)
+                relationships?.domainDidChange(domain, blocks: true)
                 completion(nil)
             } catch {
                 guard let presentation = handle(error, during: "block") else { return }
@@ -158,7 +169,7 @@ public final class DomainBlocksModel {
                     unblockedDuringLoad.insert(domain)
                 }
                 domains?.removeAll { $0 == domain }
-                onChange(domain)
+                relationships?.domainDidChange(domain, blocks: false)
                 completion(nil)
             } catch {
                 guard let presentation = handle(error, during: "unblock") else { return }
@@ -169,7 +180,7 @@ public final class DomainBlocksModel {
 
     /// ほかの入口（ユーザーのメニュー）でドメインのブロックが変わった。まだ読み始めていなければ、開いたときに読むので何もしない。
     /// 読んでいる途中なら、初めて読んでいるときも、その応答は変わる前のものなので捨て、読み終えてから再読み込みする。
-    public func didChangeOutside() {
+    private func didChangeOutside() {
         guard domains != nil || loading != nil else { return }
         changeCount += 1
         if loading != nil {

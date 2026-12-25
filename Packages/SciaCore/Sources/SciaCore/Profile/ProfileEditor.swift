@@ -16,8 +16,10 @@ public final class ProfileEditor {
         public var unfeatureTag: @Sendable (String) async throws -> Void
         /// 自分が紹介しているアカウント。最後まで読んだもの。
         public var endorsements: @Sendable () async throws -> [Account]
-        public var endorse: @Sendable (String) async throws -> Void
-        public var unendorse: @Sendable (String) async throws -> Void
+        /// 紹介し、変わったあとの相手との関係を返す。
+        public var endorse: @Sendable (String) async throws -> Relationship
+        /// 紹介から外し、変わったあとの相手との関係を返す。
+        public var unendorse: @Sendable (String) async throws -> Relationship
 
         public init(
             source: @escaping @Sendable () async throws -> ProfileSource,
@@ -26,8 +28,8 @@ public final class ProfileEditor {
             featureTag: @escaping @Sendable (String) async throws -> FeaturedTag = { _ in throw CancellationError() },
             unfeatureTag: @escaping @Sendable (String) async throws -> Void = { _ in throw CancellationError() },
             endorsements: @escaping @Sendable () async throws -> [Account] = { [] },
-            endorse: @escaping @Sendable (String) async throws -> Void = { _ in throw CancellationError() },
-            unendorse: @escaping @Sendable (String) async throws -> Void = { _ in throw CancellationError() }
+            endorse: @escaping @Sendable (String) async throws -> Relationship = { _ in throw CancellationError() },
+            unendorse: @escaping @Sendable (String) async throws -> Relationship = { _ in throw CancellationError() }
         ) {
             self.source = source
             self.save = save
@@ -47,8 +49,8 @@ public final class ProfileEditor {
                 featureTag: { try await client.featureTag($0) },
                 unfeatureTag: { try await client.unfeatureTag($0) },
                 endorsements: { try await client.endorsements() },
-                endorse: { _ = try await client.endorse($0) },
-                unendorse: { _ = try await client.unendorse($0) }
+                endorse: { try await client.endorse($0) },
+                unendorse: { try await client.unendorse($0) }
             )
         }
     }
@@ -84,8 +86,11 @@ public final class ProfileEditor {
     /// 編集中の紹介しているアカウント。読み込むまでは空。
     public private(set) var endorsedAccounts: [Account] = []
     /// 保存で、注目のハッシュタグか紹介しているアカウントを1つでも送れたときに呼ぶ。途中で送れなくなったときも呼ぶ。
-    /// 開いている自分のプロフィールの棚と、キャッシュしている自分のタグを再読み込みするのに使う。
+    /// 開いている自分のプロフィールの棚と、キャッシュしている自分のタグを再読み込みするのに使う。`init(session:)`で作れば、`AccountSession.hashtags`に伝わる。
     @ObservationIgnored public var onFeaturedChange: (@MainActor () -> Void)?
+    /// 保存で、紹介するか外すのを1人送れるたびに、変わったあとの相手との関係で呼ぶ。
+    /// ユーザーのメニューの項目が、キャッシュした前の関係で組まれないようにするのに使う。`init(session:)`で作れば、`AccountSession.relationships`に伝わる。
+    @ObservationIgnored public var onRelationshipChange: (@MainActor (Relationship) -> Void)?
     /// 保存で、プロフィールの項目を送れたときに呼ぶ。そのあとに注目のハッシュタグや紹介しているアカウントを送れなくても呼ぶ。
     /// サーバーにはもう保存されているので、開いている自分のプロフィールに反映するのに使う。
     @ObservationIgnored public var onProfileSaved: (@MainActor (ProfileSource) -> Void)?
@@ -98,6 +103,13 @@ public final class ProfileEditor {
         self.limits = limits
         self.charactersReservedPerURL = charactersReservedPerURL
         self.api = api
+    }
+
+    /// `session`のアカウントのプロフィールの編集。変えた注目のハッシュタグと紹介しているユーザーは、`session`の`hashtags`と`relationships`に伝わる。
+    public convenience init(session: AccountSession) {
+        self.init(api: API(client: session.client))
+        onFeaturedChange = { [hashtags = session.hashtags] in hashtags.featuredDidChange() }
+        onRelationshipChange = { [relationships = session.relationships] in relationships.receive($0) }
     }
 
     /// プロフィールの項目と、注目のハッシュタグと、紹介しているアカウントを並べて読む。どれかが読めなくても、ほかは編集できる。
@@ -294,11 +306,13 @@ public final class ProfileEditor {
         let (removed, added) = await (removal, addition)
         for (account, result) in zip(removing, removed) where result.isSuccess {
             current.removeAll { $0.id == account.id }
-            changedFeaturedWhileSaving = true
         }
         for (account, result) in zip(adding, added) where result.isSuccess {
             current.append(account)
+        }
+        for case .success(let relationship) in removed + added {
             changedFeaturedWhileSaving = true
+            onRelationshipChange?(relationship)
         }
         endorsementsSource = .loaded(current)
         try Self.throwFirstFailure(of: removed)

@@ -1,8 +1,9 @@
 import Foundation
 @testable import SciaCore
+import SciaTesting
 import Testing
 
-/// 投稿欄から送った結果を、セッションの一覧へ配る。
+/// 投稿欄から送った結果と、ミュートやブロックをした人を、セッションの一覧へ配る。
 @MainActor
 struct SessionStatusesTests {
     /// 渡された変化を記録する一覧。`receivesPosted`なら、送った投稿を受け取る。
@@ -76,5 +77,37 @@ struct SessionStatusesTests {
         #expect(lists.map { $0.updated.map(\.content) } == [["<p>直した</p>"], ["<p>直した</p>"]])
         #expect(lists.allSatisfy { $0.posted.isEmpty })
         #expect(quoteChanges == [.status("1")])
+    }
+
+    /// 隠した人の行は、どの一覧からも、使う人の操作の結果として閉じる動きで除く。通知を隠さないミュートでは、通知は並べたままにする。
+    /// 解除したら、そのあとに読んだ行は並べる。
+    @Test(arguments: TestedList.allCases.filter { $0 != .notificationRequests }, [
+        Relationship(id: "2", muting: true),
+        Relationship(id: "2", muting: true, mutingNotifications: true),
+        Relationship(id: "2", blocking: true),
+    ])
+    func hiddenPersonLeavesEveryList(list: TestedList, relationship: Relationship) async throws {
+        let server = ListServer(list, newestID: 3)
+        let driver = list.makeModel(server)
+        defer { driver.stop() }
+        let statuses = SessionStatuses()
+        let statusList = try #require(driver.statusList)
+        statuses.register(statusList)
+        try await driver.load()
+        let isNotifications = list == .notifications || list == .accountNotifications
+
+        statuses.setAccount(relationship)
+
+        guard !isNotifications || relationship.blocking || relationship.mutingNotifications else {
+            #expect(driver.display.entries.count == 3)
+            return
+        }
+        #expect(driver.display.entries.isEmpty)
+        #expect(driver.display.entriesCalls.last?.animatesRemoval == true)
+
+        statuses.setAccount(Relationship(id: "2"))
+        server.grow(to: 4)
+        await driver.refresh()
+        #expect(!driver.display.entries.isEmpty)
     }
 }

@@ -1,4 +1,4 @@
-/// セッションが持つ、投稿を並べる一覧（`SessionStatusList`）へ、自分の操作で変わった投稿を配る。`AccountSession.statuses`に1つある。
+/// セッションが持つ、投稿を並べる一覧（`SessionStatusList`）へ、自分の操作で変わった投稿と、ミュートやブロックをした人、ミュートしたハッシュタグを配る。`AccountSession.statuses`に1つある。
 /// 投稿欄から送った結果（`SubmittedDraft`）も、`reflect(_:usingTagsIn:)`でここから配る。
 ///
 /// 同じ投稿が、いくつものタイムライン、通知、開いているプロフィールやスレッドにあることがあるため、どれにも同じ変化を当てる。
@@ -85,6 +85,16 @@ public final class SessionStatuses {
         }
     }
 
+    /// 相手のミュートかブロックを変えたことと、期間を決めたミュートが明けたことを、どの一覧にも伝える。`AccountRelationships`が呼ぶ。
+    /// 引用元のカードは一覧から除かず、届いたときからミュートかブロックしていたのと同じく、選択して開くまで隠す。
+    func setAccount(_ relationship: Relationship) {
+        for list in lists.compactMap(\.list) {
+            list.setAccount(relationship)
+        }
+        let concealedAs: Quote.State? = relationship.blocking ? .blockedAccount : relationship.muting ? .mutedAccount : nil
+        changeQuoteSources(.account(relationship.id)) { $0.setAccount(relationship.id, concealedAs: concealedAs) }
+    }
+
     /// 引用元の変化を保持し、変わったときだけ`onQuoteSourcesChange`を呼ぶ。
     /// ストリーミングで届いた編集と削除、ミュートとブロックの変化にも使う。
     public func changeQuoteSources(_ change: QuoteSourceChange, _ apply: (inout QuoteSourceChanges) -> Void) {
@@ -110,10 +120,14 @@ public protocol SessionStatusList: AnyObject {
     /// ハッシュタグをミュートした（`excluded`がtrue）か、解除した。そのハッシュタグの付いた投稿を除くのは、タイムラインと通知だけ。
     /// プロフィール、スレッド、ユーザーのハッシュタグのタイムライン、ブックマークなど、ほかの一覧は除かない（docs/menus.mdの「ハッシュタグのメニュー」）。既定では何もしない。
     func setTag(_ name: String, excluded: Bool)
+    /// 相手のミュートかブロックを変えたか、期間を決めたミュートが明けた。`relationship`は変わったあとの関係。どんなミュートで除くかは、一覧が決める。
+    /// プロフィール、スレッド、ユーザーのハッシュタグのタイムラインは除かない（docs/menus.mdの「ユーザーのメニュー」）。既定では何もしない。
+    func setAccount(_ relationship: Relationship)
 }
 
 extension SessionStatusList {
     public func setTag(_ name: String, excluded: Bool) {}
+    public func setAccount(_ relationship: Relationship) {}
     public func receivePosted(_ status: Status) {}
     public func quoteWasRevoked(by quotingID: Status.ID) {}
 }

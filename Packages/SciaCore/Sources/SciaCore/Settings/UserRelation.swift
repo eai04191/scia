@@ -23,8 +23,8 @@ public struct UserRelation: Sendable {
     }
 }
 
-/// 関係の項目で選んだ変更。
-public enum UserRelationChange: Sendable {
+/// 関係の項目で選んだ変更。`AccountRelationships.send(_:to:)`で送る。
+public enum UserRelationChange: Hashable, Sendable {
     case follow
     case unfollow
     case cancelFollowRequest
@@ -80,9 +80,44 @@ extension UserRelationChange {
         }
     }
 
-    public func doneTitle(_ relationship: Relationship) -> String {
+    /// 自分がプロフィールで紹介している人が変わりうる。サーバーは、フォローが外れた人の紹介も消す。
+    var changesEndorsements: Bool {
         switch self {
-        case .follow: relationship.requested ? String(localized: "フォローをリクエストしました", bundle: .module, comment: "送れたときのチップ。メニューを閉じると変わったことが見えないため知らせる。承認制アカウントのフォローは、リクエストになったことを伝える。") : String(localized: "フォローしました", bundle: .module, comment: "送れたときのチップ。メニューを閉じると変わったことが見えないため知らせる。承認制アカウントのフォローは、リクエストになったことを伝える。")
+        case .endorse, .unfollow, .block, .blockDomain: true
+        case .follow, .cancelFollowRequest, .showReblogs, .notify, .mute, .unmute, .unblock, .unblockDomain: false
+        }
+    }
+
+    /// 相手の投稿や通知を一覧に並べるかが変わる。ドメインのブロックでは、ホームと通知のタイムラインから除かない（docs/moderation-lists.md）。
+    var changesHidden: Bool {
+        switch self {
+        case .mute, .unmute, .block, .unblock: true
+        case .follow, .unfollow, .cancelFollowRequest, .showReblogs, .notify, .endorse, .blockDomain, .unblockDomain: false
+        }
+    }
+
+    /// 変えるもの。同じものを変える変更は、最後に選んだものが勝つ。
+    enum Subject {
+        case follow, showReblogs, notify, endorse, mute, block, domain
+    }
+
+    var subject: Subject {
+        switch self {
+        case .follow, .unfollow, .cancelFollowRequest: .follow
+        case .showReblogs: .showReblogs
+        case .notify: .notify
+        case .endorse: .endorse
+        case .mute, .unmute: .mute
+        case .block, .unblock: .block
+        case .blockDomain, .unblockDomain: .domain
+        }
+    }
+
+    /// サーバーが受け付けたときのチップの文言。
+    /// - Parameter relationship: 変わったあとの関係。ドメインのブロックを変えたあとに読めなかったときはnil。
+    public func doneTitle(_ relationship: Relationship?) -> String {
+        switch self {
+        case .follow: relationship?.requested == true ? String(localized: "フォローをリクエストしました", bundle: .module, comment: "送れたときのチップ。メニューを閉じると変わったことが見えないため知らせる。承認制アカウントのフォローは、リクエストになったことを伝える。") : String(localized: "フォローしました", bundle: .module, comment: "送れたときのチップ。メニューを閉じると変わったことが見えないため知らせる。承認制アカウントのフォローは、リクエストになったことを伝える。")
         case .unfollow: String(localized: "フォローを外しました", bundle: .module, comment: "送れたときのチップ。メニューを閉じると変わったことが見えないため知らせる。承認制アカウントのフォローは、リクエストになったことを伝える。")
         case .cancelFollowRequest: String(localized: "リクエストを取り消しました", bundle: .module, comment: "送れたときのチップ。メニューを閉じると変わったことが見えないため知らせる。承認制アカウントのフォローは、リクエストになったことを伝える。")
         case .showReblogs(let shows): shows ? String(localized: "ブーストを表示します", bundle: .module, comment: "送れたときのチップ。メニューを閉じると変わったことが見えないため知らせる。承認制アカウントのフォローは、リクエストになったことを伝える。") : String(localized: "ブーストを表示しません", bundle: .module, comment: "送れたときのチップ。メニューを閉じると変わったことが見えないため知らせる。承認制アカウントのフォローは、リクエストになったことを伝える。")

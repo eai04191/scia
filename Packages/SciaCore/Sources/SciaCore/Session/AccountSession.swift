@@ -39,8 +39,9 @@ public final class AccountSession {
     /// 自分のハッシュタグの状態（フォロー、注目のハッシュタグ、ミュート）と、それを変える手順。ハッシュタグのメニュー、「フォロー中のハッシュタグ」の画面、投稿欄の補完で同じものを使う。
     /// ミュートしたハッシュタグの投稿は、`statuses`に登録したタイムラインと通知から除かれる。
     public let hashtags: AccountHashtags
-    /// セッションで読んだ相手との関係。プロフィール、メニュー、人のリストで同じものを使い、どこで変えても揃える。
-    public let relationships: RelationshipCache
+    /// ほかの人との関係と、それを変える手順。プロフィール、メニュー、人のリストで同じものを使い、どこで変えても、開いている画面すべてに伝わる。
+    /// ミュートかブロックをした人の投稿と通知は、`statuses`に登録した一覧から除かれる。
+    public let relationships: AccountRelationships
     /// 現在のバージョンのサーバーが処理できないと分かった画像の形式。サーバーごとに端末に保存する。
     public let mediaFormats: UnprocessableMediaFormats
     /// 接続の状態。ストリーミングの状態とサーバーのバージョンは、セッションが入れる。
@@ -92,7 +93,7 @@ public final class AccountSession {
     ///   - signedInAccounts: アプリに1つの、ログインしているアカウントの表。自分の注目のハッシュタグを変えたことを、同じアカウントを開いているほかのウィンドウと「別のアカウントで」にも伝える。アカウントを1つしか使わないテストではnil。
     ///   - requestLog: 失敗の記録。デバッグ版では応答の本文も残すものを渡す。
     ///   - tuning: ストリーミングの新着の扱いを、つなぎ始めるたびに読む。
-    ///   - clock: ストリーミングの再接続や、トークンを確かめ直さない間、レート制限が明けるまでを数える。テストでは手で進める時計を渡す。
+    ///   - clock: ストリーミングの再接続や、トークンを確かめ直さない間、レート制限や期間を決めたミュートが明けるまでを数える。テストでは手で進める時計を渡す。
     ///   - now: 429や503の応答が示した再開の時刻を、待つ長さに直すための今の日付。
     public init(
         credential: Credential,
@@ -146,13 +147,9 @@ public final class AccountSession {
         // 閉じたあとに変えようとしても知らせない。選択した画面がもうないため。
         hashtags = AccountHashtags(client: client, tasks: tasks.child(), closedReason: CancellationError(), statuses: statuses, clock: clock, now: now)
         signedInAccounts?.connect(hashtags, of: credential.id)
-        let relationships = RelationshipCache { ids in try await client.relationships(ids) }
-        self.relationships = relationships
+        relationships = AccountRelationships(api: AccountRelationships.API(client: client), tasks: tasks.child(), statuses: statuses, clock: clock) { [weak accounts] in accounts?.account($0)?.acct }
         // キャッシュが自分で始めた通信も、ログアウトやアカウントの切り替えで止める。
-        tasks.onClose { [weak accounts, weak relationships] in
-            accounts?.close()
-            relationships?.close()
-        }
+        tasks.onClose { [weak accounts] in accounts?.close() }
         let mediaFormats = UnprocessableMediaFormats(defaults: defaults, instance: credential.instance)
         self.mediaFormats = mediaFormats
         let diagnostics = ConnectionDiagnostics(rateLimit: rateLimit, features: features, requestLog: requestLog, mediaFormats: mediaFormats)

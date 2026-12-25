@@ -52,10 +52,9 @@ struct ConfirmationTests {
 
     /// プロフィールのフォローのボタンは、状態から送る変更を決め、ユーザーのメニューと同じ確認を使う。
     @Test func followButtonChangesFollowByState() {
-        // UserRelationChangeは比べられないので、ケースの名前で比べる。
-        #expect(FollowState.notFollowing(locked: false).toggleChange.map { String(describing: $0) } == "follow")
-        #expect(FollowState.following.toggleChange.map { String(describing: $0) } == "unfollow")
-        #expect(FollowState.requested.toggleChange.map { String(describing: $0) } == "cancelFollowRequest")
+        #expect(FollowState.notFollowing(locked: false).toggleChange == .follow)
+        #expect(FollowState.following.toggleChange == .unfollow)
+        #expect(FollowState.requested.toggleChange == .cancelFollowRequest)
         #expect(FollowState.unknown.toggleChange == nil)
     }
 

@@ -136,9 +136,4 @@ final class FeedTimelineController: SessionOwned {
         model.releaseHeldArrivals()
     }
     #endif
-
-    /// ミュートかブロックした相手の投稿とブーストを除く。
-    func setAccount(_ id: String, excluded: Bool) {
-        model.setAccount(id, excluded: excluded)
-    }
 }

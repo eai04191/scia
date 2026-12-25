@@ -15,7 +15,7 @@ public final class OtherAccount {
         /// そのアカウント自身のプロフィール。アカウントの行のアバターに使う。
         public var profile: @Sendable () async throws -> Account
         /// そのアカウントと相手たちの関係をまとめて読む。
-        public var relationships: RelationshipCache.Fetch
+        public var relationships: @Sendable ([String]) async throws -> [Relationship]
         /// 関係の変更を、そのサーバーでのIDの相手へ送る。
         public var changeRelation: @Sendable (UserRelationChange, String) async throws -> Relationship
         /// プロフィールのURLで人を探す。そのサーバーが知らない人も、相手のサーバーに問い合わせて探す。見つからなければnil。
@@ -31,7 +31,7 @@ public final class OtherAccount {
             search: @escaping @Sendable (String) async throws -> [Status],
             interactions: StatusInteractions.Operations,
             profile: @escaping @Sendable () async throws -> Account,
-            relationships: @escaping RelationshipCache.Fetch,
+            relationships: @escaping @Sendable ([String]) async throws -> [Relationship],
             changeRelation: @escaping @Sendable (UserRelationChange, String) async throws -> Relationship,
             resolveAccount: @escaping @Sendable (URL) async throws -> Account?,
             deleteStatus: @escaping @Sendable (Status.ID) async throws -> Void,
@@ -90,8 +90,15 @@ public final class OtherAccount {
     private lazy var interactions = StatusInteractions(operations: operations.interactions) { [weak self] id, transform in
         self?.update(id, transform)
     }
-    /// そのアカウントと、そのサーバーでのIDの相手との関係。
-    private let relationships: RelationshipCache
+    /// そのアカウントと、そのサーバーでのIDの相手との関係と、それを変える手順。今のアカウントの画面には伝わらない。
+    /// ログアウトしたあとに変えようとすると、送らずに`RemovedAccount`の失敗になる。
+    public private(set) lazy var relationships = AccountRelationships(
+        api: AccountRelationships.API(load: operations.relationships, send: operations.changeRelation),
+        tasks: tasks.child(),
+        closedReason: RemovedAccount(handle: credential.handle)
+    ) { [weak self] id in
+        self?.people.values.first { $0.id == id }?.acct
+    }
     /// プロフィールのURLごとの、そのサーバーで見つけた人。見つからなかった人は入れない。
     private var people: [AccountLookup: Account] = [:]
     /// 探せたが見つからなかった人のプロフィールのURL。開いたメニューで探すのを待たないために使う。探し直しは続け、見つかったら除く。
@@ -111,10 +118,6 @@ public final class OtherAccount {
         self.credential = credential
         self.operations = operations
         self.tasks = tasks
-        let relationships = RelationshipCache(fetch: operations.relationships)
-        self.relationships = relationships
-        // キャッシュが自分で始めた通信も、セッションと一緒に止める。
-        tasks.onClose { [weak relationships] in relationships?.close() }
     }
 
     /// そのアカウント自身のプロフィールを、まだ読んでいなければ読む。読めなければ、次に呼ばれたときに再読み込みする。読み終えるのを待つなら`loadedProfile()`を使う。
@@ -333,31 +336,6 @@ public final class OtherAccount {
     public func reloadRelations(_ ids: [String]) {
         guard !ids.isEmpty else { return }
         relationships.reload(ids, purpose: .action)
-    }
-
-    /// そのアカウントとして、そのサーバーでのIDの相手へ関係の変更を送り、結果をキャッシュする。
-    public func change(_ change: UserRelationChange, of relation: UserRelation) async throws -> Relationship {
-        let relationship: Relationship
-        do {
-            relationship = try await operations.changeRelation(change, relation.accountID)
-        } catch let error as RelationChangeAppliedError {
-            if let domain = change.domain { forgetRelations(onDomain: domain) }
-            throw error
-        }
-        if let domain = change.domain { forgetRelations(onDomain: domain) }
-        relationships[relation.accountID] = relationship
-        return relationship
-    }
-
-    /// 見つけた人のハンドルでドメインを見分け、そのドメインの人と、見分けられない人の関係を忘れる。
-    private func forgetRelations(onDomain domain: String) {
-        let accts = Dictionary(people.values.map { ($0.id, $0.acct) }) { first, _ in first }
-        relationships.forgetRelations(onDomain: domain) { accts[$0] }
-    }
-
-    /// そのアカウントのシート（メモ、リストに追加）で変わった関係をキャッシュする。次に開いたメニューの項目に出す。
-    public func didChange(_ relationship: Relationship) {
-        relationships[relationship.id] = relationship
     }
 
     /// そのアカウントとしてのユーザーのメニューの、関係の項目を組むもの。

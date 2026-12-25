@@ -53,3 +53,10 @@ public struct Relationship: Codable, Hashable, Sendable {
         self.note = note
     }
 }
+
+extension Relationship {
+    /// ミュートかブロックをしていて、相手の投稿をタイムラインなどに並べない。
+    var hidesStatuses: Bool { blocking || muting }
+    /// 通知も隠すミュートかブロックをしていて、相手からの通知を並べない。
+    var hidesNotifications: Bool { blocking || (muting && mutingNotifications) }
+}

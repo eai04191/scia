@@ -59,9 +59,4 @@ final class SavedStatusesController: SessionOwned {
     func statusDidSettle(_ action: StatusInteractions.Action, _ status: Status) {
         model.statusDidSettle(action, status)
     }
-
-    /// ミュートかブロックした相手の投稿を除く。
-    func setAccount(_ id: String, excluded: Bool) {
-        model.setAccount(id, excluded: excluded)
-    }
 }

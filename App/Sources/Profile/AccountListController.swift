@@ -17,7 +17,7 @@ final class AccountListController {
     private let tasks: TaskScope
     private let client: MastodonClient
     private let kind: AccountListKind
-    /// ミュート・ブロック一覧で行から解除するときに呼ぶコールバック。関係変更のリクエストはセッション側が送り、成功後に`apply(_:)`で行を削除する。
+    /// ミュート・ブロック一覧で行から解除するときに呼ぶコールバック。関係変更のリクエストはセッション側が送る。成功すると`observe(_:)`で渡した`AccountRelationships`から届くので、そのときに行を削除する。
     var onChangeRelation: ((UserRelationChange, Account) -> Void)?
     /// リストメンバー一覧を表示している場合のリストID。
     private let listID: String?
@@ -74,14 +74,22 @@ final class AccountListController {
         }
     }
 
-    /// 関係性の変更によりこのリストに該当しなくなったアカウントの行を削除する。ユーザー操作（スワイプや長押しメニュー）による削除のため、標準の削除アニメーションで閉じる。
+    /// ミュート・ブロック一覧で、どの画面で解除しても行を削除できるよう、関係性の変更を受け取る。
+    func observe(_ relationships: AccountRelationships) {
+        relationships.addListener(owner: self) { [weak self] event in
+            guard case .hiddenChanged(let relationship, let byUser) = event else { return }
+            self?.removeIfUnlisted(relationship, byUser: byUser)
+        }
+    }
+
+    /// 関係性の変更によりこのリストに該当しなくなったアカウントの行を削除する。ユーザー操作（スワイプや長押しメニュー）による削除は、標準の削除アニメーションで閉じる。期限付きミュートの期限切れでは、表示位置を動かさない。
     /// まだ行として表示されていなくても、読み込み中のレスポンスに含まれていた場合に除外できるようストアへも通知する。
-    func apply(_ relationship: Relationship) {
+    private func removeIfUnlisted(_ relationship: Relationship, byUser: Bool) {
         guard kind.contains(relationship) == false else { return }
         let isShown = store.accounts.contains { $0.id == relationship.id }
         store.remove(accountID: relationship.id)
         guard isShown else { return }
-        showMemberChange(cause: .userAction)
+        showMemberChange(cause: byUser ? .userAction : .background)
         logger.info("accountList removed by relation change")
     }
 

@@ -153,7 +153,7 @@ struct NotificationRequestsModelTests {
         model.display = display
         await model.start(purpose: .action)?.value
 
-        model.setAccount("2", excluded: true)
+        model.setAccount(Relationship(id: "2", blocking: true))
 
         #expect(display.entries.isEmpty)
         #expect(display.entriesCalls.last?.animatesRemoval == true)

@@ -401,7 +401,7 @@ struct SearchModelTests {
         model.removeStatus("2")
         #expect(display.statusIDs == ["1"])
         #expect(display.entriesCalls.last?.animatesRemoval == true)
-        model.excludeAccount("2")
+        model.setAccount(Relationship(id: "2", muting: true))
         #expect(display.statusIDs.isEmpty)
     }
 }

@@ -293,14 +293,16 @@ struct ProfileEditTests {
             tags.removeAll { $0.id == id }
         }
 
-        func endorse(_ id: String) {
+        func endorse(_ id: String) -> Relationship {
             sent.append("endorse:\(id)")
             endorsed.append(id)
+            return Relationship(id: id, following: true, endorsed: true)
         }
 
-        func unendorse(_ id: String) {
+        func unendorse(_ id: String) -> Relationship {
             sent.append("unendorse:\(id)")
             endorsed.removeAll { $0 == id }
+            return Relationship(id: id, following: true)
         }
 
         func setFailsFeature(_ name: String?) { failsFeature = name }
@@ -511,11 +513,13 @@ struct ProfileEditTests {
         #expect(editor.addFeaturedTag("犬"))
     }
 
-    /// 紹介しているユーザーは元の値と比較し、削除と追加を並行に送信する。
+    /// 紹介しているユーザーは元の値と比較し、削除と追加を並行に送信する。変わったあとの関係を伝え、開いているほかの画面が前の関係を出し続けないようにする。
     @MainActor
     @Test func saveEndorsementsRemovesAndAdds() async throws {
         let server = FeaturedServer(tags: [], endorsed: ["2"])
         let editor = makeEditor(server, endorsements: [account("2")])
+        var relationships: [Relationship] = []
+        editor.onRelationshipChange = { relationships.append($0) }
         await editor.loadAll()
         editor.removeEndorsement(at: 0)
         #expect(editor.addEndorsement(account("3")))
@@ -524,6 +528,7 @@ struct ProfileEditTests {
         _ = try await editor.save()
 
         #expect(await server.sent.sorted() == ["endorse:3", "unendorse:2"])
+        #expect(relationships.sorted { $0.id < $1.id } == [Relationship(id: "2", following: true), Relationship(id: "3", following: true, endorsed: true)])
         #expect(!editor.hasChanges)
     }
 

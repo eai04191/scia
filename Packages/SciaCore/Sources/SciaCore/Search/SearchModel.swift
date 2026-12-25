@@ -284,9 +284,10 @@ public final class SearchModel {
         render(cause: .userAction)
     }
 
-    /// ミュートかブロックした相手の投稿を除く。使う人の操作の結果なので、閉じる動きで消す。再読み込みすれば、サーバーが除いた結果に戻る。
-    public func excludeAccount(_ id: String) {
-        guard !isStopped, pagers[.statuses]?.removeStatuses(where: { entry in
+    /// ミュートかブロックした相手の投稿を除く。使う人の操作の結果なので、閉じる動きで消す。解除しても戻さない。再読み込みすれば、サーバーが除いた結果に戻る。
+    public func setAccount(_ relationship: Relationship) {
+        let id = relationship.id
+        guard !isStopped, relationship.hidesStatuses, pagers[.statuses]?.removeStatuses(where: { entry in
             guard case .status(let status) = entry else { return false }
             return status.account.id == id || status.reblog?.account.id == id
         }) == true else { return }

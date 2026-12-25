@@ -18,6 +18,7 @@ struct ModerationAccountListTests {
         let controller: AccountListController
         let viewController: TimelineViewController
         let window: UIWindow
+        let relationships: AccountRelationships
         let tasks: TaskScope
         let load: Task<Void, Never>?
 
@@ -49,6 +50,9 @@ struct ModerationAccountListTests {
         let tasks = TaskScope()
         let settings = AppSettings(defaults: TestScratch.defaults("ModerationAccountListTests"))
         let (controller, viewController) = AccountListController.make(kind: kind, client: client, settings: settings, tasks: tasks)
+        // 送った変更は、そのとおりに変わったものとして返す。
+        let relationships = AccountRelationships(api: AccountRelationships.API(load: { _ in [] }, send: { change, id in Relationship(id: id, muting: change == .mute(nil)) }), tasks: tasks)
+        controller.observe(relationships)
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
@@ -59,7 +63,7 @@ struct ModerationAccountListTests {
             await load?.value
         }
         window.layoutIfNeeded()
-        return Opened(controller: controller, viewController: viewController, window: window, tasks: tasks, load: load)
+        return Opened(controller: controller, viewController: viewController, window: window, relationships: relationships, tasks: tasks, load: load)
     }
 
     /// 解除した関係が届いたら、その人の行を消し、下の行が詰める動きで上がる。まだミュートしている関係では消さない。
@@ -68,10 +72,10 @@ struct ModerationAccountListTests {
         defer { opened.close() }
         #expect(opened.cell(of: "12") != nil)
 
-        opened.controller.apply(Relationship(id: "12", muting: true))
+        _ = try await opened.relationships.send(.mute(nil), to: "12")
         #expect(opened.cell(of: "12") != nil, "まだミュートしている人の行を消しました")
 
-        opened.controller.apply(Relationship(id: "12", muting: false))
+        _ = try await opened.relationships.send(.unmute, to: "12")
 
         #expect(opened.cell(of: "12") == nil, "解除した人の行が残っています")
         let below = try #require(opened.cell(of: "13"))
@@ -86,7 +90,7 @@ struct ModerationAccountListTests {
         defer { opened.close() }
         try await waitUntil { gate.waiterCount == 1 }
 
-        opened.controller.apply(Relationship(id: "12", muting: false))
+        _ = try await opened.relationships.send(.unmute, to: "12")
         gate.open()
         await opened.load?.value
 
@@ -98,14 +102,14 @@ struct ModerationAccountListTests {
     @Test func swipeSendsUnblock() async throws {
         let opened = try await open(.blocks)
         defer { opened.close() }
-        var sent: [(String, String)] = []
-        opened.controller.onChangeRelation = { change, account in sent.append((String(describing: change), account.id)) }
+        var sent: [(UserRelationChange, String)] = []
+        opened.controller.onChangeRelation = { change, account in sent.append((change, account.id)) }
 
         #expect(opened.viewController.accountRemoval.title == "ブロックを解除")
         let remove = try #require(opened.viewController.onRemoveAccount)
         remove(Opened.dummy("11"))
 
-        #expect(sent.map(\.0) == ["unblock"])
+        #expect(sent.map(\.0) == [.unblock])
         #expect(sent.map(\.1) == ["11"])
         #expect(opened.cell(of: "11") != nil)
     }

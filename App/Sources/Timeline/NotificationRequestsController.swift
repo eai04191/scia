@@ -95,10 +95,6 @@ final class AccountNotificationsController {
         model.removeNotification(notification)
     }
 
-    func setAccount(_ id: String, excluded: Bool) {
-        model.setAccount(id, excluded: excluded)
-    }
-
     func removeFollowRequests(answering request: MastodonNotification) {
         model.removeFollowRequests(answering: request)
     }

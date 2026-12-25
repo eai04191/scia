@@ -59,12 +59,14 @@ struct ProfileRelationshipActivityTests {
         )
         let client = MastodonClient(credential: credential, transport: transport, retry: retry)
         let tasks = TaskScope()
-        let cache = RelationshipCache { _ in [] }
-        cache[Self.account.id] = cached
+        let relationships = AccountRelationships(api: AccountRelationships.API(client: client), tasks: tasks)
+        if let cached {
+            relationships.receive(cached)
+        }
         let (controller, viewController) = ProfileController.make(
             account: Self.account,
             client: client,
-            relationshipCache: cache,
+            relationships: relationships,
             settings: .isolated(),
             tasks: tasks,
             onError: { _, _ in }

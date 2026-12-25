@@ -49,7 +49,7 @@ struct SignedInAccountsTests {
             case .react: _ = try await account.react(with: ReactionEmoji(name: "🤔"), on: SignedInAccountsTests.status)
             case .delete: try await account.delete(SignedInAccountsTests.status)
             case .changeRelation:
-                _ = try await account.change(.block, of: UserRelation(accountID: "alice", acct: "alice@remote.example", relationship: Relationship(id: "alice")))
+                _ = try await account.relationships.send(.block, to: "alice")
             case .readStatus: _ = try await signedIn.client.status("100")
             case .lookUpStatus:
                 if case .failed(let error) = await account.lookup(SignedInAccountsTests.status) { throw error }

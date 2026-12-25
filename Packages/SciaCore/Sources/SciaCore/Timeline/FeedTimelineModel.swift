@@ -773,13 +773,13 @@ public final class FeedTimelineModel {
     /// ミュートまたはブロックした相手の投稿とブーストを除外し、以後届いても追加しない。ユーザー操作による結果なので、閉じるアニメーション付きで削除する。
     /// 解除したら再び追加する。除外済みの投稿は、再読み込みするまで復元しない。
     /// ユーザーのハッシュタグのタイムラインはその人の投稿だけを並べるので、プロフィール画面のタイムラインと同じく除外しない（docs/tabs.md）。
-    public func setAccount(_ id: String, excluded: Bool) {
+    public func setAccount(_ relationship: Relationship) {
         guard !isStopped, !feed.isAccountHashtag else { return }
-        guard excluded else {
-            store.includeAccount(id)
+        guard relationship.hidesStatuses else {
+            store.includeAccount(relationship.id)
             return
         }
-        guard store.excludeAccount(id) else { return }
+        guard store.excludeAccount(relationship.id) else { return }
         showEntries(cause: .userAction)
     }
 
