@@ -89,8 +89,10 @@ public final class PostingDefaultsModel {
     }
 
     /// 再読み込みする。読んでいる途中なら、その読み込みに任せる。
+    /// 使う人が頼んだとき（`.action`）は、応答を待たずに前の失敗を消し、読み込み中に戻す。
     @discardableResult
     public func reload(purpose: RequestPurpose) -> Task<Void, Never>? {
+        if purpose == .action, !tasks.isClosed { loadFailure = nil }
         if let loading { return loading }
         loading = tasks.run(purpose) { [weak self] in
             guard let self else { return }

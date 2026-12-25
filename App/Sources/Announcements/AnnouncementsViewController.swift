@@ -32,6 +32,8 @@ final class AnnouncementsViewController: UIViewController {
     private let stack = UIStackView()
     private var items: [AnnouncementListItem] = []
     private var state = AnnouncementsContentState.loading
+    /// 失敗を出したあとの再読み込みの応答を待っている。行が並んでいれば、失敗の行の場所に読み込み中を出す。
+    private var isRetrying = false
     /// 並べているお知らせの行。再描画しても同じお知らせの行は使い回し、押されている状態のボタンの下で行を作り替えない。
     private var entryViews: [Announcement.ID: AnnouncementEntryView] = [:]
     /// 画面に出ている。出ている間に見えた行を既読にする。
@@ -191,8 +193,12 @@ final class AnnouncementsViewController: UIViewController {
                 views.append(unreadableRow())
             }
         }
-        if case .failed(let reason) = state, !items.isEmpty {
-            views.insert(contentsOf: [failureRow(reason), separator()], at: 0)
+        if !items.isEmpty {
+            if case .failed(let reason) = state {
+                views.insert(contentsOf: [failureRow(reason), separator()], at: 0)
+            } else if isRetrying {
+                views.insert(contentsOf: [retryingRow, separator()], at: 0)
+            }
         }
         entryViews = used
         for view in stack.arrangedSubviews where !views.contains(view) {
@@ -291,6 +297,17 @@ final class AnnouncementsViewController: UIViewController {
         column.spacing = 6
         return padded(column)
     }
+
+    /// 再描画のたびに作り直すと、回っている途中のインジケーターが最初の向きに戻るので、1つを使い回す。
+    private lazy var retryingRow: UIView = {
+        let indicator = UIActivityIndicatorView(style: .medium)
+        indicator.startAnimating()
+        let column = UIStackView(arrangedSubviews: [indicator])
+        column.axis = .vertical
+        column.alignment = .center
+        indicator.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        return padded(column)
+    }()
 
     private func padded(_ content: UIView) -> UIView {
         let container = UIView()
@@ -415,6 +432,11 @@ extension AnnouncementsViewController: AnnouncementsDisplay {
 
     func setContentState(_ state: AnnouncementsContentState) {
         guard state != self.state else { return }
+        if case .failed = self.state {
+            isRetrying = state == .loading
+        } else {
+            isRetrying = false
+        }
         self.state = state
         render()
     }

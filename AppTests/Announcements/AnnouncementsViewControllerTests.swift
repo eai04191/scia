@@ -107,6 +107,51 @@ struct AnnouncementsViewControllerTests {
         window.isHidden = true
     }
 
+    /// 行を並べたまま再試行したら、応答を待つ間は、一番上の失敗の行の場所に読み込み中を出す。失敗を出していなければ、読み込み中でも行だけを並べる。
+    @Test func retryReplacesFailureRowWithLoading() async throws {
+        let responses = [Gate(), Gate()]
+        let attempts = Mutex(0)
+        let operations = AnnouncementsModel.Operations(
+            list: {
+                let attempt = attempts.withLock { attempts in
+                    defer { attempts += 1 }
+                    return attempts
+                }
+                try await responses[attempt].wait()
+                if attempt == 0 { throw MastodonAPIError(statusCode: 403, message: "Forbidden") }
+                return AnnouncementList(announcements: [Self.announcement("1", at: 0)])
+            },
+            dismiss: { _ in }, addReaction: { _, _ in }, removeReaction: { _, _ in }
+        )
+        let model = AnnouncementsModel(operations: operations, streamingHub: nil, tasks: TaskScope())
+        model.apply(.announcement(Self.announcement("1", at: 0)))
+        let (window, controller) = try show(model)
+        defer { window.isHidden = true }
+        let rows = try #require(Self.entries(in: controller.view).first?.superview as? UIStackView)
+        let isEntryOnTop = { rows.arrangedSubviews.first is AnnouncementEntryView }
+        #expect(model.contentState == .loading)
+        #expect(isEntryOnTop())
+
+        responses[0].open()
+        try await waitUntil { model.runningTaskCount == 0 }
+        let failureRow = try #require(rows.arrangedSubviews.first)
+        let retry = try #require(Self.descendants(of: UIButton.self, in: failureRow).first)
+        retry.performPrimaryAction()
+
+        let retryingRow = try #require(rows.arrangedSubviews.first)
+        #expect(retryingRow !== failureRow)
+        #expect(Self.descendants(of: UIActivityIndicatorView.self, in: retryingRow).map(\.isAnimating) == [true])
+        #expect(Self.entries(in: rows).count == 1)
+
+        responses[1].open()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(isEntryOnTop())
+    }
+
+    private static func descendants<View: UIView>(of type: View.Type, in view: UIView) -> [View] {
+        view.subviews.flatMap { subview in ((subview as? View).map { [$0] } ?? []) + descendants(of: type, in: subview) }
+    }
+
     /// 再描画しても、同じリアクションのボタンは作り替えない。押されている状態のボタンのタップを取り消さないため。
     @Test func reusesReactionButtonsOnRedraw() {
         let view = ReactionChipsView()

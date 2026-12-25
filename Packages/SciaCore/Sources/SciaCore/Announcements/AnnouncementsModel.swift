@@ -3,6 +3,7 @@ import os
 
 /// お知らせのリストの状態。行がないときの表示と、読み込みの失敗の表示に使う。
 public enum AnnouncementsContentState: Equatable, Sendable {
+    /// まだ読めていないか、読めなかったあとに使う人が頼んだ再読み込みの応答を待っている。後のときは、`failed`で残した行も残っている。
     case loading
     case loaded
     /// シートで開いたときかpull to refreshしたときに読めなかった。読めていた行は残す。
@@ -238,11 +239,14 @@ public final class AnnouncementsModel {
     // MARK: - 読み込み
 
     /// 再読み込みする。読んでいる途中なら、その読み込みに任せる。
-    /// - Parameter isVisible: シートで開いたときかpull to refreshしたときか。失敗をシートに出す。
+    /// - Parameter isVisible: シートで開いたときかpull to refreshしたときか。失敗をシートに出す。前の失敗を出していれば、応答を待たずに読み込み中に戻す。
     @discardableResult
     func reload(purpose: RequestPurpose, isVisible: Bool = false) -> Task<Void, Never>? {
         if isVisible {
             loadingIsVisible = true
+            if case .failed = contentState, !tasks.isClosed {
+                setContentState(.loading)
+            }
         }
         if let loading { return loading }
         loading = tasks.run(purpose) { [weak self] in
