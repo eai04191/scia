@@ -274,18 +274,20 @@ public final class TimelineStore {
         while true {
             let page = try await fetch(TimelineQuery(maxID: maxID, limit: pageSize))
             state.isRegenerating = page.isRegenerating
+            let rowCount = state.entries.count
             let added = merge(page)
-            // 再生成中のレスポンスは返された投稿の間にも未出現の投稿が残りうるため、開始位置から返された最古投稿までをギャップにする。
-            if page.isRegenerating, let oldestFetched = Self.oldestID(of: page) {
-                rebuild(statuses: allStatuses, gaps: gaps + [TimelineGap(newerID: maxID, olderID: oldestFetched)])
+            guard !page.isRegenerating else {
+                // 再生成中のレスポンスは返された投稿の間にも未出現の投稿が残りうるため、開始位置から返された最古投稿までをギャップにする。
+                if let oldestFetched = Self.oldestID(of: page) {
+                    rebuild(statuses: allStatuses, gaps: gaps + [TimelineGap(newerID: maxID, olderID: oldestFetched)])
+                }
+                return added
             }
-            if page.isEmpty && !page.isRegenerating {
-                state.reachedEnd = true
-            }
+            guard added.isEmpty, state.entries.count == rowCount else { return added }
             // 削除済み投稿やミュート・ブロック対象からの投稿のみだった場合はタイムラインに残らないため、そのページ最古の投稿の先へ進む。
-            // それでもページネーション位置が進まなければ、同じページを無限に読み込まないよう終了する。
-            let pageOldestID = (page.statuses.map(\.id) + page.unreadable.map(\.id)).reduce(tailID) { oldest, id in oldest.map { Self.older($0, id) } ?? id }
-            guard added.isEmpty, !page.isEmpty, page.unreadable.isEmpty, !page.isRegenerating, let next = pageOldestID, next != maxID else {
+            // 0件が返るか、`max_id`によらず同じページを返すサーバーで位置が進まなければ、終端とみなす。終端にしないと、末尾に近づくたびに同じページを読み込む。
+            guard let next = page.ids.reduce(tailID, { oldest, id in oldest.map { Self.older($0, id) } ?? id }), !page.isEmpty, StatusID.isNewer(maxID, than: next) else {
+                state.reachedEnd = true
                 return added
             }
             maxID = next

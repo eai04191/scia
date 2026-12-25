@@ -145,14 +145,13 @@ public final class NotificationStore {
         while true {
             let removals = removalCount
             let page = try await fetch(TimelineQuery(maxID: maxID, limit: pageSize))
-            if page.isEmpty {
-                reachedEnd = true
-            }
+            let rowCount = entries.count
             let added = merge(page, fetchedAfter: removals)
+            guard added.isEmpty, entries.count == rowCount else { return added }
             // 削除済み投稿の通知やミュート・ブロック対象からの通知のみだった場合はタイムラインに残らないため、そのページ最古の通知の先へ進む。
-            // それでもページネーション位置が進まなければ、同じページを無限に読み込まないよう終了する。
-            let pageOldestID = page.ids.reduce(itemIDs.last) { oldest, id in oldest.map { Self.older($0, id) } ?? id }
-            guard added.isEmpty, !page.isEmpty, page.unreadable.isEmpty, let next = pageOldestID, next != maxID else {
+            // 0件が返るか、`max_id`によらず同じページを返すサーバーで位置が進まなければ、終端とみなす。終端にしないと、末尾に近づくたびに同じページを読み込む。
+            guard let next = page.ids.reduce(itemIDs.last, { oldest, id in oldest.map { Self.older($0, id) } ?? id }), !page.isEmpty, StatusID.isNewer(maxID, than: next) else {
+                reachedEnd = true
                 return added
             }
             maxID = next

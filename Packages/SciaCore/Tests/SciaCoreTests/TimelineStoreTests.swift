@@ -113,6 +113,47 @@ struct TimelineStoreTests {
         #expect(queue.maxIDs == [nil, "30"])
     }
 
+    /// `max_id`を見ずに同じページを返し続けるサーバーでは、行も続きの位置も変わらなかったところで終わりにする。読めなかった投稿の行も数える。
+    /// 終わりにしないと、末尾が近づくたびに同じ続きを頼み続ける。
+    @Test func repeatedOlderPageReachesEnd() async throws {
+        let repeated = Result<TimelinePage, any Error>.success(
+            TimelinePage(statuses: try statuses([30, 29]), unreadable: [UnreadableItem(id: "28", url: nil)], isRegenerating: false)
+        )
+        let queue = PageQueue([try page([30, 29]), repeated, repeated])
+        let store = makeStore(queue)
+        try await store.expectChanges(during: { store in try await store.loadInitial() }) {
+            $0.entries = try entries([30, 29])
+            $0.oldestLoadedID = "29"
+        }
+
+        // 読めなかった投稿の行が増えたので、まだ終わりではない。
+        try await store.expectChanges(during: { store in try await store.loadOlder() }) {
+            $0.unreadableItems = [UnreadableItem(id: "28", url: nil)]
+            $0.entries = try entries([30, 29]) + [.unreadable(UnreadableItem(id: "28", url: nil))]
+            $0.oldestLoadedID = "28"
+        }
+        let older = try await store.expectChanges(during: { store in try await store.loadOlder() }) {
+            $0.reachedEnd = true
+        }
+        #expect(older == [])
+        #expect(queue.maxIDs == [nil, "29", "28"])
+    }
+
+    /// ホームを再生成している途中の応答は、続きがまだ揃っていないので、手元と同じ投稿だけが返っても終わりにしない。
+    @Test func repeatedPageWhileRegeneratingIsNotEnd() async throws {
+        let queue = PageQueue([try page([30, 29]), try page([29], regenerating: true)])
+        let store = makeStore(queue)
+        try await store.expectChanges(during: { store in try await store.loadInitial() }) {
+            $0.entries = try entries([30, 29])
+            $0.oldestLoadedID = "29"
+        }
+
+        _ = try await store.expectChanges(during: { store in try await store.loadOlder() }) {
+            $0.isRegenerating = true
+            $0.entries.append(.gap(TimelineGap(newerID: "29", olderID: "29")))
+        }
+    }
+
     @Test func regeneratingEmptyPageIsNotEnd() async throws {
         let queue = PageQueue([try page([], regenerating: true)])
         let store = makeStore(queue)

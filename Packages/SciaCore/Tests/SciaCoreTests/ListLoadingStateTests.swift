@@ -7,6 +7,25 @@ import Testing
 @Suite(.serialized)
 @MainActor
 struct ListLoadingStateTests {
+    /// 続きを頼んでも手元と同じ行しか返さないサーバーでは、1回読んだところで終わりにし、末尾が近づくたびに頼み続けない。
+    @Test(arguments: [TestedList.home, .notifications, .accountNotifications])
+    func listEndsWhenServerRepeatsThePage(list: TestedList) async throws {
+        let server = ListServer(list) { _ in .lastPage([1000, 999]) }
+        let model = list.makeModel(server)
+        defer { model.stop() }
+        try await model.load()
+        #expect(model.display.footerState == .idle)
+
+        for _ in 0..<3 {
+            model.approachEnd()
+            try await waitUntil { model.tasks.runningCount == 0 }
+        }
+
+        #expect(server.requestCount(.older) == 1)
+        #expect(model.display.footerState == .reachedEnd)
+        #expect(model.display.entries.count == 2)
+    }
+
     // MARK: - ギャップ
 
     /// 続けて2つのギャップを読み始めたら、どちらも、頼んだときから応答が届くまで読み込み中にする。

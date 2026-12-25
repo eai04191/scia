@@ -358,7 +358,7 @@ struct FilteredTimelineTests {
     /// 続きを古い方へ読む位置は、その投稿のIDのまま残す。上げると、その間を再読み込みするうえ、タイムラインが空になったときに末尾の位置を失うため。
     @Test func deletingHiddenStatusForgetsIt() async throws {
         let hidden = status("29", filtered: [filter("x", .hide)])
-        let (store, queries) = store(pages: [[status("30"), hidden], [status("29")]])
+        let (store, queries) = store(pages: [[status("30"), hidden], [status("29"), status("28")]])
         try await store.expectChanges(during: { store in try await store.loadInitial() }) {
             $0.entries = [.status(status("30"))]
             $0.hiddenStatuses = [hidden]
@@ -371,7 +371,10 @@ struct FilteredTimelineTests {
         }
         // 隠していた投稿なので、並びは変わらない。
         #expect(!removed)
-        try await store.expectChanges(during: { store in try await store.loadOlder() }) { _ in }
+        try await store.expectChanges(during: { store in try await store.loadOlder() }) {
+            $0.entries = [.status(status("30")), .status(status("28"))]
+            $0.oldestLoadedID = "28"
+        }
         #expect(queries().last?.maxID == "29")
     }
 }

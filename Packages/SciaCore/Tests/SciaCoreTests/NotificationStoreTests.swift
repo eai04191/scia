@@ -71,6 +71,28 @@ struct NotificationStoreTests {
         #expect(try await store.loadOlder() == nil)
     }
 
+    /// `max_id`を見ずに同じページを返し続けるサーバーでは、行も続きの位置も変わらなかったところで終わりにする。読めなかった通知の行も数える。
+    @Test func repeatedOlderPageReachesEnd() async throws {
+        let first = NotificationPage(notifications: try notifications([30, 29]))
+        let repeated = NotificationPage(notifications: first.notifications, unreadable: [UnreadableItem(id: "28", url: nil)])
+        let queries = Mutex<[TimelineQuery]>([])
+        let store = NotificationStore(pageSize: Self.pageSize) { query in
+            queries.withLock { queries in
+                queries.append(query)
+                return queries.count == 1 ? first : repeated
+            }
+        }
+        _ = try await store.loadInitial()
+
+        // 読めなかった通知の行が増えたので、まだ終わりではない。
+        #expect(try await store.loadOlder() == [])
+        #expect(!store.reachedEnd)
+        #expect(try await store.loadOlder() == [])
+        #expect(store.reachedEnd)
+        #expect(try await store.loadOlder() == nil)
+        #expect(queries.withLock { $0.map(\.maxID) } == [nil, "29", "28"])
+    }
+
     @Test func insertsPendingInIDOrderAndDropsDuplicates() async throws {
         let queue = PageQueue([try page([30, 29, 28])])
         let store = makeStore(queue)
