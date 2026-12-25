@@ -1664,20 +1664,23 @@ final class SessionController {
 
     /// 誰かのリスト（フォロー、フォロワー、紹介しているユーザー）なら、見出しの下にその人のハンドルを出す。まだ受け取っていない人なら、読めてから出す。
     private func openAccountList(_ kind: AccountListKind, from source: UIViewController) {
-        // リアクションした人を読む形は、読むときに決める。URLから直接開いたときは、サーバーの機能がまだ読めていないため。
-        let (controller, viewController) = AccountListController.make(kind: kind, client: client, settings: settings, tasks: tasks.child()) { [session] in
-            try await session.loadedCapabilities().emojiReactions ?? .fedibird
-        }
+        let (model, viewController) = makeAccountList(kind)
         viewController.navigationItem.subtitle = session.ownerHandle(of: kind)
         if viewController.navigationItem.subtitle == nil {
             tasks.run(.display) { [weak viewController, session] in
                 viewController?.navigationItem.subtitle = await session.loadOwnerHandle(of: kind)
             }
         }
+        source.navigationController?.push(viewController, as: AppDestination(accountList: kind))
+        model.startIfNeeded()
+    }
+
+    private func makeAccountList(_ kind: AccountListKind) -> (AccountListModel, TimelineViewController) {
+        let model = AccountListModel(kind: kind, session: session)
+        let viewController = TimelineViewController.accountList(model, settings: settings)
         UserAction.openAccountList.record()
         configure(viewController)
-        source.navigationController?.push(viewController, as: AppDestination(accountList: kind))
-        controller.start(purpose: .action)
+        return (model, viewController)
     }
 
     // MARK: - ミュートとブロック
@@ -1685,22 +1688,19 @@ final class SessionController {
     /// ミュートかブロックの人のリスト。行のスワイプでの解除は、ユーザーのメニューと同じく送る。決まりはdocs/moderation-lists.mdにある。
     /// 人を選択したときは、出している画面（アカウントの画面か、URLで開いたシート）を閉じてから、タブの画面にプロフィールを開く。
     private func makeModerationList(_ kind: AccountListKind) -> TimelineViewController {
-        let (controller, viewController) = AccountListController.make(kind: kind, client: client, settings: settings, tasks: tasks.child())
-        UserAction.openAccountList.record()
-        configure(viewController)
-        controller.onChangeRelation = { [weak self] change, account in
-            guard let self else { return }
+        let (model, viewController) = makeAccountList(kind)
+        viewController.onRemoveAccount = { [weak self] account in
+            guard let self, let change = kind.removalChange else { return }
             let relationship = session.relationships[account.id] ?? Relationship(id: account.id)
             run(serverActions.change(change, of: UserRelation(accountID: account.id, acct: account.acct, relationship: relationship), as: .current))
         }
-        controller.observe(session.relationships)
         viewController.onOpenProfile = { [weak self] account in
             self?.closeScreensForDestination { [weak self] in
                 guard let self, let source = tabs.selectedNavigation?.topViewController else { return }
                 openProfile(account, from: source)
             }
         }
-        controller.start(purpose: .action)
+        model.startIfNeeded()
         return viewController
     }
 
@@ -2758,29 +2758,23 @@ final class SessionController {
 
     /// リストのメンバーの画面を開いたタイムラインにプッシュする。決まりはdocs/lists.mdの「メンバー」にある。
     private func openListMembers(listID: String, title: String, from source: UIViewController) {
-        let (controller, viewController) = AccountListController.make(kind: .listMembers(listID: listID), client: client, settings: settings, tasks: tasks.child())
+        let (model, viewController) = makeAccountList(.listMembers(listID: listID))
         viewController.navigationItem.subtitle = title
-        controller.onMemberFailure = { [weak self] title, error in
-            self?.tasks.run(.action) { [weak self] in
-                guard let self else { return }
-                reportListFailure(title: title, reason: await listFailureReason(for: error))
-            }
-        }
-        let add = UIBarButtonItem(title: SessionTexts.addListMember, image: UIImage(systemName: "plus"), primaryAction: UIAction { [weak self, weak controller] _ in
-            guard let controller else { return }
-            self?.presentListMemberSearch(for: controller)
+        viewController.onRemoveAccount = { [weak model] account in model?.changeMember(account, adds: false) }
+        model.onMemberFailure = { [weak self] operation, reason in self?.reportListFailure(title: operation.failureTitle, reason: reason) }
+        let add = UIBarButtonItem(title: SessionTexts.addListMember, image: UIImage(systemName: "plus"), primaryAction: UIAction { [weak self, weak model] _ in
+            guard let model else { return }
+            self?.presentListMemberSearch(for: model)
         })
         add.isEnabled = false
-        controller.onLoadedChange = { [weak add] in add?.isEnabled = $0 }
+        model.onLoadedChange = { [weak add] in add?.isEnabled = $0 }
         viewController.screenBarItems = [add]
-        UserAction.openAccountList.record()
-        configure(viewController)
         source.navigationController?.push(viewController, as: .listMembers(id: listID))
-        controller.start(purpose: .action)
+        model.startIfNeeded()
     }
 
     /// メンバーの画面の＋で、フォローしている人を探して足すシートを開く。
-    private func presentListMemberSearch(for members: AccountListController) {
+    private func presentListMemberSearch(for members: AccountListModel) {
         let client = client
         let sheet = ListMemberSearchView.sheet(
             search: { try await client.searchFollowedAccounts($0, limit: 20) },

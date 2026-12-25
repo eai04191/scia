@@ -44,7 +44,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
     - 人のリストが誰のものかのハンドルは`ownerHandle(of:)`、まだ受け取っていない人なら`loadOwnerHandle(of:)`
   - `relationships`（`AccountRelationships`）: ほかの人との関係（フォロー、ミュート、ブロック、プロフィールでの紹介など）と、それを変える手順（[menus.md](menus.md)の「ユーザーのメニュー」）。ほかのアカウントの分は`OtherAccount.relationships`で、使い方は同じ
     - 変更は`send(_:to:)`で送る。確かめてから送るものは先に`Confirmation.relationChange`を出す。結果が`alreadySending`なら、同じ変更を送っている途中なので何も出さない。済んだことは`UserRelationChange.doneTitle(_:)`、失敗は`failureTitle`で出す。メモの保存と「リストに追加」の中のフォローは、それぞれのシートが送るので、応答を`receive(_:changesFollow:)`に渡す
-    - 変わったことは`addListener(owner:showing:_:)`で受け取る。プロフィールの画面は出している人のIDを`showing`に渡し、`followChanged`でアカウントを、自分のプロフィールなら`endorsementsChanged`で紹介しているユーザーを再読み込みする。フォローのボタンは`ProfileStore`が受け取って変える。ミュートとブロックの人のリストは`hiddenChanged`で行を外す
+    - 変わったことは`addListener(owner:showing:_:)`で受け取る。プロフィールの画面は出している人のIDを`showing`に渡し、`followChanged`でアカウントを、自分のプロフィールなら`endorsementsChanged`で紹介しているユーザーを再読み込みする。フォローのボタンは`ProfileStore`が受け取って変える。ミュートとブロックの人のリスト（`AccountListModel`）では、解除した人の行が自分で除かれる
     - ミュートかブロックをした人の投稿と通知は、`session.statuses`に登録した一覧から除かれる。期間を決めたミュートが明けたら、また並べる
     - 「ブロックしたドメイン」のリストは`DomainBlocksModel(session:)`、プロフィールの編集は`ProfileEditor(session:)`で作る。変えたことが`relationships`と`hashtags`に伝わる
   - `notificationActions`（`NotificationActions`）: フォローリクエストの承認と却下（`answer(_:to:)`）と、通知の削除（`dismiss(_:)`）。済んだ通知は`session.statuses`に登録した通知の一覧から除かれ、変わった関係は`relationships`に伝わる。失敗の見出しは`FollowRequestDecision.failureTitle`と`SessionTexts.Failure.dismissNotification`
@@ -80,6 +80,9 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
   - `SearchModel`は、打っている途中の候補が並んでいる画面をつないでから始める。候補を、最初の結果へ動きで置き換えるため
   - 新着が届く経路の状態の表示（`streamingStatus`）を出す一覧は[pull-status.md](pull-status.md)に並べてある
 - ブックマーク、お気に入り、引用した投稿（`SavedStatusesModel`）と、フォロー中のハッシュタグ（`FollowedTagsModel`）には、`TimelineModel`の関数のほかに、その一覧のあるタブを選んでいるかを`setTabSelected(_:)`で、アプリに戻ったことを`enterForeground()`で伝える。タブに置かずに開いたときは、開いた先のタブを選んでいるかを伝える。伝えないと、ほかの端末で変えた分が入らず、ブックマークなどでは外した行も残り続ける。`setVisible(_:)`とは違い、スレッドやビューアを上に重ねても、タブを選んでいる間はtrueのままにする
+- 人のリスト（お気に入りした人、フォロワー、リストのメンバー、ミュート、ブロックなど）は、どれも`AccountListModel`を種類（`AccountListKind`）だけ替えて作る。見出しと、人がいないときの文は`TimelineTexts.accountList(_:)`、行のスワイプで解除する操作の名前とアイコンは`AccountListKind.removalTitle`と`removalChange`
+  - ミュートとブロックの解除は`ServerActions.change(_:of:as:)`で送る。行は、サーバーが受け付けたら除かれる
+  - リストのメンバーは`changeMember(_:adds:completion:)`で足したり外したりする。失敗は`onMemberFailure`で届くので、必ず出す。足す人を探す画面は、`isLoaded`がtrueになるまで開けないようにする（[lists.md](lists.md)の「メンバー」）
 - `ScheduledStatusesModel`は、画面が`ScheduledStatusesDisplay`なのと、画面に出るたびに`appear()`、消えたときに`disappear()`を呼ぶところだけが違う。`appear()`で最新の予約を読む
 - `AnnouncementsModel`は、セッションを始めたときに`start()`を1度、シートを開くたびに`appear()`を呼ぶ。`ListMembershipModel`は、シートを開いたときに`load()`を呼ぶ
 

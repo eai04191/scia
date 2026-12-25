@@ -81,7 +81,7 @@ struct SessionStatusesTests {
 
     /// 隠した人の行は、どの一覧からも、使う人の操作の結果として閉じる動きで除く。通知を隠さないミュートでは、通知は並べたままにする。
     /// 解除したら、そのあとに読んだ行は並べる。
-    @Test(arguments: TestedList.allCases.filter { $0 != .notificationRequests }, [
+    @Test(arguments: TestedList.allCases.filter { ![.notificationRequests, .followers].contains($0) }, [
         Relationship(id: "2", muting: true),
         Relationship(id: "2", muting: true, mutingNotifications: true),
         Relationship(id: "2", blocking: true),

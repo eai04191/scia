@@ -70,7 +70,7 @@ struct ListRefreshTests {
     }
 
     /// 順番を待っていた続きは、先頭から置き換えて続きがなくなったら読まない。末尾は、読み込み中のまま残さない。
-    @Test(arguments: [TestedList.bookmarks, .search, .notificationRequests, .accountNotifications])
+    @Test(arguments: [TestedList.bookmarks, .search, .notificationRequests, .accountNotifications, .followers])
     func followingPageIsNotReadAfterRefreshFindsNothing(list: TestedList) async throws {
         let server = ListServer(list, maxPageSize: 2)
         let model = list.makeModel(server)

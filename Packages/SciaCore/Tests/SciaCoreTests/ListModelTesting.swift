@@ -132,7 +132,7 @@ final class ListServer: HTTPTransport {
 
 /// 同じ手順で確かめる、一覧のモデル。
 enum TestedList: CaseIterable, CustomTestStringConvertible {
-    case home, notifications, bookmarks, search, notificationRequests, accountNotifications
+    case home, notifications, bookmarks, search, notificationRequests, accountNotifications, followers
 
     var path: String {
         switch self {
@@ -142,6 +142,7 @@ enum TestedList: CaseIterable, CustomTestStringConvertible {
         case .bookmarks: "/api/v1/bookmarks"
         case .search: "/api/v2/search"
         case .notificationRequests: "/api/v1/notifications/requests"
+        case .followers: "/api/v1/accounts/2/followers"
         }
     }
 
@@ -153,6 +154,7 @@ enum TestedList: CaseIterable, CustomTestStringConvertible {
         case .search: "検索"
         case .notificationRequests: "保留中の通知"
         case .accountNotifications: "1人からの通知"
+        case .followers: "フォロワー"
         }
     }
 
@@ -162,6 +164,7 @@ enum TestedList: CaseIterable, CustomTestStringConvertible {
         case .home, .bookmarks, .search: .status("\(id)")
         case .notifications, .accountNotifications: .notification("\(id)")
         case .notificationRequests: .notificationRequest("\(id)")
+        case .followers: .account("\(id)")
         }
     }
 
@@ -189,6 +192,8 @@ enum TestedList: CaseIterable, CustomTestStringConvertible {
             return try JSONSerialization.data(withJSONObject: ids.map { id in
                 ["id": "\(id)", "created_at": "2026-12-01T00:00:00.000Z", "updated_at": "2026-12-01T00:00:00.000Z", "notifications_count": "2", "account": Self.account]
             })
+        case .followers:
+            return try JSONSerialization.data(withJSONObject: ids.map { id in Self.account.merging(["id": "\(id)"]) { $1 } })
         }
     }
 
@@ -278,6 +283,8 @@ extension TestedList {
             NotificationRequestsModel(client: client, tasks: tasks)
         case .accountNotifications:
             AccountNotificationsModel(accountID: "2", client: client, tasks: tasks)
+        case .followers:
+            AccountListModel(kind: .followers(accountID: "2"), client: client, tasks: tasks) { .fedibird }
         }
         return ListModelDriver(list: self, model: model, tasks: tasks)
     }
