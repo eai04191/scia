@@ -18,6 +18,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - カスタム絵文字の画像は`ImageStores`が`emojiImageFiles`（`EmojiImageFiles`）に、端末に残した`api/v1/custom_emojis`の応答に載っている画像（A）とそれ以外（B）を分けて置く。応答が変わったら（`CustomEmojiCaches.onListsChanged`）、`EmojiImageFiles.updateListed(_:)`で分け直し、`EmojiPrefetch`でプリフェッチする。絵文字ピッカーのサムネイルは`emojiThumbnails`（`EmojiThumbnails`）。決まりは[animated-custom-emoji.md](animated-custom-emoji.md)
 - 絵文字の画像を、ほかの画面で描くより高く求めるとき（絵文字ピッカーのプレビューやマスなど）は、`EmojiImageStore`の`image(for:pixelHeight:retriesNow:requester:)`と`animation(for:pixelHeight:requester:)`に、`addListener`に渡した所有者を渡す。再読み込みし終えたことはその所有者にだけ知らせ、前の画像で描けているほかの画面を再描画させない。所有者を渡さずに求めた画面があれば、すべてに知らせる
 - 設定のストレージの「絵文字」の中の行は、`EmojiStorageRow.rows(_:)`で数える
+- `MediaDownloads(files:localImageDirectory:download:)`: 添付ファイルを共有や保存に渡すときの、ファイルの用意。`ImageStores.mediaFiles`、`SettingsStore.userDisplayImageDirectory`、`MediaDownloads.network(_:)`を渡して作る。作ると、前に中断したダウンロードのファイルを消すので、2つ作らない。`fileForSharing(for:onProgress:)`がキャッシュになければダウンロードし、渡してよいコピーを返す。まとめて共有（`BatchShare`）の`fetch`にも同じものを使う
 - `CrashMark`と`PostQuarantine`、`PostCrashReport`: クラッシュした投稿の隔離と、開発者に送る文章（[crash-quarantine.md](crash-quarantine.md)）。行の処理の前にマークを付け、隠すのと送る画面はUIで書く
 - `AccountRegistry`と`KeychainCredentialStore(service:)`: ログインしたアカウント。サービス名はUIで決める
 - `SignedInAccounts`: ログインしているアカウントごとの「別のアカウントで」用のコンポーネント（`SignedInAccount`）の表。アプリに1つ持ち、ウィンドウごとに作らない。1つのアカウントに、`OtherAccount`、そのアカウントのクライアント、ハッシュタグの状態（`AccountHashtags`）、投稿欄の上限と既定値を持つ。使われたアカウントの分だけ作り、ログインし直しても同じものを使い続け、ログアウトしたら閉じて捨てる。ストリーミングはつながない

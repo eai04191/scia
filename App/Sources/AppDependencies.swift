@@ -165,7 +165,15 @@ enum AppDependencies {
 
     static var mediaImages: MediaImageStore<UIImage> { images.media }
 
-    static let mediaDownloads = MediaDownloads(files: mediaFiles, localImageDirectory: settings.store.userDisplayImageDirectory)
+    static let mediaDownloads = MediaDownloads(files: mediaFiles, localImageDirectory: settings.store.userDisplayImageDirectory, download: mediaDownload)
+
+    /// 共有と保存に渡すファイルのダウンロード。デバッグ版では「ダウンロードを30秒遅らせる」の間、進捗を進めながら待ってから始める。
+    static let mediaDownload: MediaDownloads.Download = { url, directory, onProgress in
+        #if DEBUG
+        try await DebugFaults.waitBeforeDownload(onProgress)
+        #endif
+        return try await MediaDownloads.network(http)(url, directory, onProgress)
+    }
 
     static let network = NetworkConditionsMonitor()
 

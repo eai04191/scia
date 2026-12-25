@@ -1,42 +1,48 @@
-import Foundation
+public import Foundation
 import os
-import SciaCore
 import UniformTypeIdentifiers
 
 /// 添付ファイルの元のファイルを、共有や保存に渡せるようにする。ディスクキャッシュになければダウンロードしておく。
 ///
 /// 動画、GIF、音声は再生をURLから直接行い、ファイルをローカルに持たないため、共有や保存を求められたときにダウンロードする。
 /// 画像は表示のために読み込んだ元のファイルがキャッシュにあるが、整理で消えていたら同じように再ダウンロードする。
+///
+/// 作ると、ダウンロード中のファイルの置き場所を空にする。1つの共有と保存、まとめて共有（`BatchShare`）のどれでも使えるよう、アプリに1つだけ作る。
 @MainActor
-final class MediaDownloads {
+public final class MediaDownloads {
     /// `url`のファイルを`directory`へダウンロードし、保存先を返す。`onProgress`には0から1の進捗を渡す。
     /// 呼び出し側のタスクを取り消したら、通信も止める。
-    typealias Download = @Sendable (_ url: URL, _ directory: URL, _ onProgress: @escaping @Sendable (Double) -> Void) async throws -> URL
+    public typealias Download = @Sendable (_ url: URL, _ directory: URL, _ onProgress: @escaping @Sendable (Double) -> Void) async throws -> URL
 
     private let files: MediaFileCache
     /// ダウンロード中のファイルを置く場所。完了したらキャッシュへ移す。
     private let stagingDirectory: URL
-    private let download: Download
     private let localImageDirectory: URL?
+    private let download: Download
     private let logger = SciaLog.logger(category: "media")
 
-    /// - Parameter stagingDirectory: ダウンロード中のファイルを置く場所。前回の起動で中断されたファイルを消すため、初期化時に中身を空にする。
-    init(
+    /// - Parameters:
+    ///   - files: ダウンロードしたファイルを置くキャッシュ（`ImageStores.mediaFiles`）。
+    ///   - stagingDirectory: ダウンロード中のファイルを置く場所。前回の起動で中断されたファイルを消すため、初期化時に中身を空にする。
+    ///   - localImageDirectory: 「表示をカスタマイズ」で端末に作った画像の置き場所（`SettingsStore.userDisplayImageDirectory`）。ここにある画像はサーバーにないので、ダウンロードせずに渡す。
+    ///   - download: ダウンロードする処理。通信の入口でダウンロードするなら`network(_:)`。
+    public init(
         files: MediaFileCache,
         stagingDirectory: URL = .temporaryDirectory.appending(path: "MediaDownloads"),
-        localImageDirectory: URL? = nil,
-        download: @escaping Download = MediaDownloads.network
+        localImageDirectory: URL?,
+        download: @escaping Download
     ) {
-        self.localImageDirectory = localImageDirectory
         self.files = files
         self.stagingDirectory = stagingDirectory
+        self.localImageDirectory = localImageDirectory
         self.download = download
         try? FileManager.default.removeItem(at: stagingDirectory)
     }
 
     /// `url`のファイルの、共有や保存に渡すコピーを返す。キャッシュになければダウンロードしてからコピーする。
+    /// 使う人が選択した操作なので、`RequestPurpose.action`を名乗って呼ぶ。自動の通信が止められている間も送る。
     /// - Parameter onProgress: ダウンロード開始時に0、その後は0から1の進捗をメインアクターで受け取る。キャッシュにあれば呼ばない。
-    func fileForSharing(for url: URL, onProgress: @escaping @MainActor (Double) -> Void) async throws -> URL {
+    public func fileForSharing(for url: URL, onProgress: @escaping @MainActor (Double) -> Void) async throws -> URL {
         if url.isFileURL, let localImageDirectory, url.deletingLastPathComponent().standardizedFileURL.path == localImageDirectory.standardizedFileURL.path {
             let generation = await files.generation
             let name = await MediaOriginalFileName.name(ofFileAt: url, for: url) ?? url.lastPathComponent
@@ -68,23 +74,16 @@ final class MediaDownloads {
         }
     }
 
-    /// 通信の入口（`HTTPClient`）でダウンロードする。共有先でファイル名として見えるため、名前はURLのものを残し、拡張子がなければ応答の形式から付ける。
-    /// 使う人が選択した操作なので、自動の通信が止められている間も送る。2xx以外の応答は、本文を添付ファイルとして残さずに`HTTPStatusError`で失敗させる。
-    nonisolated static let network: Download = { url, folder, onProgress in
-        #if DEBUG
-        if let delay = DebugFaults.slowDownloadDelay {
-            let steps = 20
-            for step in 1...steps {
-                try await AppDependencies.clock.sleep(for: delay / steps)
-                onProgress(Double(step) / Double(steps) * 0.99)
-            }
+    /// 通信の入口（`HTTPClient`）でダウンロードする処理。共有先でファイル名として見えるため、名前はURLのものを残し、拡張子がなければ応答の形式から付ける。
+    /// 2xx以外の応答は、本文を添付ファイルとして残さずに`HTTPStatusError`で失敗させる。
+    public nonisolated static func network(_ http: HTTPClient) -> Download {
+        { url, folder, onProgress in
+            let (location, response) = try await http.download(URLRequest(url: url), limit: ResponseLimit.download, scope: .host, progress: onProgress)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let file = folder.appending(fileName: SafeFileName(fileName(for: url, mimeType: response.mimeType), fallback: "media"))
+            try FileManager.default.moveItem(at: location, to: file)
+            return file
         }
-        #endif
-        let (location, response) = try await AppDependencies.http.download(URLRequest(url: url), limit: ResponseLimit.download, scope: .host, progress: onProgress)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let file = folder.appending(fileName: SafeFileName(fileName(for: url, mimeType: response.mimeType), fallback: "media"))
-        try FileManager.default.moveItem(at: location, to: file)
-        return file
     }
 
     /// 置くファイルの名前。URLの最後の部分を使い、拡張子がなければ`mimeType`から付ける。

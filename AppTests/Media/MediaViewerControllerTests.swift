@@ -1088,7 +1088,7 @@ struct MediaViewerControllerTests {
     }
 
     private func makeDownloads(files: MediaFileCache = .temporary(), download: @escaping MediaDownloads.Download) -> MediaDownloads {
-        MediaDownloads(files: files, stagingDirectory: TestScratch.url("MediaViewerControllerTests"), download: download)
+        MediaDownloads(files: files, stagingDirectory: TestScratch.url("MediaViewerControllerTests"), localImageDirectory: nil, download: download)
     }
 
     private func makeTransfers(

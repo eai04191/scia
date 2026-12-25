@@ -147,6 +147,16 @@ enum DebugFaults {
         downloadDelay.withLock { $0 = delay }
     }
 
+    /// 設定した時間だけ、進捗を少しずつ進めながら待つ。設定していなければ待たない。
+    static func waitBeforeDownload(_ onProgress: @Sendable (Double) -> Void) async throws {
+        guard let delay = slowDownloadDelay else { return }
+        let steps = 20
+        for step in 1...steps {
+            try await AppDependencies.clock.sleep(for: delay / steps)
+            onProgress(Double(step) / Double(steps) * 0.99)
+        }
+    }
+
     /// 設定すると、以後の投稿のメニューで、まだ読んでいないユーザーのアバターを、その時間だけ遅らせてから読む。
     /// 一度読んだ画像は端末に残って読み込みがすぐ終わるため、開いている間にアイコンからアバターへ替わるところを確かめるのに使う。
     private static let menuIconDelay = Mutex<Duration?>(nil)
