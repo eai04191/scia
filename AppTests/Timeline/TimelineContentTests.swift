@@ -242,6 +242,37 @@ struct TimelineContentTests {
         }
     }
 
+    /// 末尾が見えている間に続きを読めなかったら、フッターを「再試行」まで入る高さにする。読んでいる行は動かさない。
+    @Test func visibleFooterGrowsToFitFailure() throws {
+        let harness = try TimelineHarness()
+        defer { harness.tearDown() }
+        let statuses = StatusFactory.make(count: 40, startingAt: 1_000)
+        harness.setStatuses(statuses)
+        harness.viewController.setFooterState(.loading)
+        let row = try TimelineViewController.ItemID.status(#require(statuses.last).id)
+        // 行の高さは見積もりから測った高さに替わるので、最後の行を測ってから末尾へ動かす。
+        try harness.scroll(to: row, at: .bottom)
+        harness.scroll(toFraction: 1)
+        let beforeFailure = try #require(harness.windowMinY(of: row))
+
+        harness.viewController.setFooterState(.failed(ErrorPresentation(message: "サーバーに接続できませんでした。しばらくしてからやり直してください。", code: "HTTP 503")))
+        #expect(harness.windowMinY(of: row) == beforeFailure)
+        let footer = try #require(harness.collectionView.visibleSupplementaryViews(ofKind: UICollectionView.elementKindSectionFooter).first)
+        let needed = footer.systemLayoutSizeFitting(
+            CGSize(width: footer.bounds.width, height: UIView.layoutFittingCompressedSize.height),
+            withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel
+        )
+        #expect(footer.bounds.height >= needed.height - 0.5)
+        #expect(abs(footer.frame.maxY - harness.collectionView.contentSize.height) < 0.5)
+
+        // 末尾まで進んでから再試行しても、スクロール位置が末尾より先に残らない。
+        harness.scroll(toFraction: 1)
+        harness.viewController.setFooterState(.loading)
+        harness.window.layoutIfNeeded()
+        let view = harness.collectionView
+        #expect(view.contentOffset.y <= view.contentSize.height + view.adjustedContentInset.bottom - view.bounds.height + 0.5)
+    }
+
     /// ヘッダーのないタイムラインでは、投稿がないことを全面の表示で示すので、末尾まで読んでもフッターに同じ文言を重ねない。
     @Test func emptyListWithoutHeaderShowsEmptyTextOnlyInFullScreen() throws {
         let harness = try TimelineHarness()

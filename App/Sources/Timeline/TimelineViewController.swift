@@ -1851,7 +1851,19 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         footerState = state
         if let footer = collectionView.visibleSupplementaryViews(ofKind: UICollectionView.elementKindSectionFooter).first as? TimelineFooterView {
             configure(footer)
+            growIfClipped(footer)
         }
+    }
+
+    /// 見えているフッターの中身を替えても、レイアウトは高さを測り直さない。今の高さに入らなければ、セルが自分の高さを変えたときと同じ手順で、フッターだけを測り直させる。
+    /// `invalidateSupplementaryElements(ofKind:at:)`でフッターだけを指定しても、行の測った高さは全部見積もりに戻る。
+    /// 低くはしない。末尾まで進んだところで低くすると、スクロール位置が末尾より先に残るため。
+    private func growIfClipped(_ footer: TimelineFooterView) {
+        let layout = collectionView.collectionViewLayout
+        guard let current = collectionView.layoutAttributesForSupplementaryElement(ofKind: UICollectionView.elementKindSectionFooter, at: IndexPath(item: 0, section: 0)) else { return }
+        let preferred = footer.preferredLayoutAttributesFitting(current)
+        guard preferred.size.height > current.size.height, layout.shouldInvalidateLayout(forPreferredLayoutAttributes: preferred, withOriginalAttributes: current) else { return }
+        layout.invalidateLayout(with: layout.invalidationContext(forPreferredLayoutAttributes: preferred, withOriginalAttributes: current))
     }
 
     override func updateContentUnavailableConfiguration(using state: UIContentUnavailableConfigurationState) {
