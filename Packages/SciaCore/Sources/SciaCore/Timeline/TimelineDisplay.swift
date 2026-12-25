@@ -9,6 +9,11 @@ public enum TimelineContentState: Equatable, Sendable {
     case failed(ErrorPresentation)
     /// サーバーがこのタイムラインを読ませない。読まず、購読もしない（docs/tabs.md）。
     case unavailable
+
+    /// 失敗したままなら、その理由。
+    var failure: ErrorPresentation? {
+        if case .failed(let presentation) = self { presentation } else { nil }
+    }
 }
 
 /// 末尾の読み込みの状態。フッターに出す。
@@ -22,6 +27,11 @@ public enum TimelineFooterState: Equatable, Sendable {
     /// - Parameter reachedEnd: 並びの終わりまで読んだ。
     public static func loaded(reachedEnd: Bool) -> Self {
         reachedEnd ? .reachedEnd : .idle
+    }
+
+    /// 失敗したままなら、その理由。
+    var failure: ErrorPresentation? {
+        if case .failed(let presentation) = self { presentation } else { nil }
     }
 }
 

@@ -15,14 +15,14 @@ public final class SavedStatusesModel {
         get { presenter.display }
         set { presenter.display = newValue }
     }
-    private let presenter = TimelinePresenter()
+    private let loader: PagedListLoader
+    private var presenter: TimelinePresenter { loader.presenter }
     /// このタイムラインに適用するサーバーのフィルター。公式Webクライアントと同様にホーム文脈のフィルターを適用し、「隠す」に一致した投稿も隠さず警告付きで折りたたむ（ユーザー自身が保存した投稿であるため）。
     public let filtering: StatusFiltering
     private let store: SavedStatusesStore
     private let logger = SciaLog.logger(category: "timeline")
     /// このタイムラインで開始したタスクのスコープ。セッションの`TaskScope`の子であり、セッション終了時にも閉じる。
     private let tasks: TaskScope
-    private let loads: LoadQueue
     private var isStopped: Bool { tasks.isClosed }
     /// 実行中のタスク数。停止後に処理が走らないことをテストで確認するために使う。
     public var runningTaskCount: Int { tasks.runningCount }
@@ -30,13 +30,12 @@ public final class SavedStatusesModel {
     public var contentState: TimelineContentState { presenter.contentState }
     /// 末尾の読み込み状態。失敗状態のままなら、通信回復で再試行する。
     public var footerState: TimelineFooterState { presenter.footerState }
-    private var hasStarted = false
     /// タブを開いて表示中かどうか。表示開始時に最新ページを読み込み、非表示になったときに解除済みの行を削除する。
     private var isShown = false
 
     public init(kind: SavedStatusesKind, client: MastodonClient, tasks: TaskScope) {
         self.tasks = tasks
-        loads = LoadQueue(tasks: tasks)
+        loader = PagedListLoader(name: kind.name, logger: logger, tasks: tasks)
         let pageSize = Self.pageSize
         store = SavedStatusesStore(kind: kind) { maxID in
             switch kind {
@@ -47,40 +46,20 @@ public final class SavedStatusesModel {
         }
         self.kind = kind
         filtering = StatusFiltering(context: kind.filter.context, myAccountID: client.credential.accountID, hidesMatches: kind.filter.hidesMatches)
+        loader.list = self
     }
 
     private var name: String { kind.name }
 
     /// 未開始であれば開始する。開くまで読み込まない（開いたことのないタイムラインのために起動時毎回通信するのを防ぐため）。
     public func startIfNeeded() {
-        guard !hasStarted else { return }
-        start(purpose: .action)
-    }
-
-    /// - Parameter purpose: ユーザーが画面を開いたときや再試行を選択したときは`.action`。通信回復などで再試行するときは`.display`（レート制限中の一時停止時は送信しない）。
-    @discardableResult
-    private func start(purpose: RequestPurpose) -> Task<Void, Never>? {
-        guard !isStopped else { return nil }
-        hasStarted = true
-        presenter.setContentState(.loading)
-        return load(purpose) { model in
-            model.logger.info("\(model.name, privacy: .public) loadInitial start")
-            do {
-                guard try await model.store.loadInitial(), !model.isStopped else { return }
-                model.presenter.show(model.store.entries, cause: .background, footer: .loaded(reachedEnd: model.store.reachedEnd))
-                model.presenter.setContentState(.loaded)
-                model.logger.info("\(model.name, privacy: .public) loadInitial done count=\(model.store.entries.count, privacy: .public)")
-            } catch {
-                model.handle(error, during: "loadInitial") { model.presenter.setContentState(.failed($0)) }
-            }
-        }
+        loader.startIfNeeded()
     }
 
     #if DEBUG
     /// 開始済みのタイムラインのみ再読み込みする。障害テスト用のデバッグURLで、未表示のタイムラインまで読み込み始めないようにする。
     public func reloadIfStarted() {
-        guard hasStarted else { return }
-        start(purpose: .action)
+        loader.startOverIfStarted()
     }
     #endif
 
@@ -91,7 +70,7 @@ public final class SavedStatusesModel {
         guard shown != isShown else { return }
         isShown = shown
         if shown {
-            refreshWhileShown()
+            loader.refreshWhileShown(purpose: .display)
         } else if !isStopped, store.pruneUnsaved() {
             logger.info("\(self.name, privacy: .public) pruned unsaved")
             showEntries(cause: .background)
@@ -102,23 +81,14 @@ public final class SavedStatusesModel {
     public func enterForeground() {
         guard !isStopped else { return }
         if isShown {
-            refreshWhileShown()
+            loader.refreshWhileShown(purpose: .display)
         }
-        retryFailedLoads()
+        loader.retryFailedLoads()
     }
 
     /// 通信が回復したときやレート制限が解除されたときに呼ぶ。失敗状態の読み込みを即座に再試行する。
     public func recover() {
-        guard !isStopped else { return }
-        retryFailedLoads()
-    }
-
-    private func retryFailedLoads() {
-        if case .failed = contentState {
-            start(purpose: .display)
-        } else if case .failed = footerState {
-            loadOlder(purpose: .display)
-        }
+        loader.retryFailedLoads()
     }
 
     /// 読み込みを中断し、以後の結果を破棄する。セッション終了時は、これを呼ばなくても親の`TaskScope`が閉じることで停止する。
@@ -126,78 +96,20 @@ public final class SavedStatusesModel {
         tasks.close()
     }
 
-    /// タイムライン全体か末尾の読み込みを頼む。ギャップは、ほかの読み込みと並行に読むので通さない。
-    /// - Parameter key: 付けると、同じキーの読み込みが終わるまでは、重ねて頼まない。
-    @discardableResult
-    private func load(key: String? = nil, _ purpose: RequestPurpose, _ operation: @escaping @MainActor (SavedStatusesModel) async -> Void) -> Task<Void, Never>? {
-        loads.add(key: key, purpose) { [weak self] in
-            guard let self else { return }
-            await operation(self)
-        }
-    }
-
     /// タイムラインをpull to refreshしたときに、最新ページを読み込んで先頭の投稿より新しく追加された分を上に挿入する。
     /// 初回読み込みが失敗状態のままなら再試行する。
     public func refresh() async {
-        guard !isStopped, hasStarted else { return }
-        logger.info("\(self.name, privacy: .public) refresh")
-        if case .failed = contentState {
-            await start(purpose: .action)?.value
-            return
-        }
-        await load(.action) { await $0.refreshNewest() }?.value
+        await loader.refresh()
     }
 
     /// エラー表示の再試行が選択されたときに呼ぶ。
     public func retry() {
-        // 読み込み実行中ならその結果を待つ。
-        guard !store.isLoading else { return }
-        if store.isEmpty {
-            start(purpose: .action)
-        } else {
-            loadOlder(purpose: .action)
-        }
+        loader.retry()
     }
 
     /// 末尾に近づいたときに呼ぶ（しきい値は`TimelineLoadTrigger.isApproachingEnd(displaying:count:)`）。古い投稿を自動で読み込む。
     public func approachEnd() {
-        guard !store.isLoading else { return }
-        loadOlder(purpose: .display)
-    }
-
-    private func loadOlder(purpose: RequestPurpose) {
-        guard !isStopped, !presenter.isLoadingOlder, store.isLoaded, !store.reachedEnd else { return }
-        presenter.requestOlder()
-        load(purpose) { model in
-            do {
-                let added = try await model.presenter.loadRequestedOlder { try await model.store.loadOlder() }
-                guard !model.isStopped else { return }
-                model.showEntries(cause: .background, footer: .loaded(reachedEnd: model.store.reachedEnd))
-                model.logger.info("\(model.name, privacy: .public) loadOlder done added=\(added, privacy: .public) reachedEnd=\(model.store.reachedEnd, privacy: .public)")
-            } catch {
-                model.handle(error, during: "loadOlder") { model.presenter.setFooterState(.failed($0)) }
-            }
-        }
-    }
-
-    /// 表示開始時とアプリ復帰時に、最新ページを読み込む。前に頼んだ分が終わっていなければ、重ねて頼まない。
-    /// 初回読み込みが済んでいなければ、その読み込みに任せる。
-    private func refreshWhileShown() {
-        guard store.isLoaded else { return }
-        load(key: "refreshWhileShown", .display) { await $0.refreshNewest() }
-    }
-
-    /// 最新ページを読み込み、ローカルより新しい分を先頭に追加する。失敗しても現在のタイムライン表示は維持し、次回表示時に再読み込みする。
-    private func refreshNewest() async {
-        do {
-            let change = try await store.refreshNewest()
-            guard change != .none, !isStopped else { return }
-            let footer = TimelineFooterState.loaded(reachedEnd: store.reachedEnd)
-            showEntries(cause: .background, footer: change == .replaced ? footer : presenter.footerKeepingOlderLoad(footer))
-            logger.info("\(self.name, privacy: .public) refresh done count=\(self.store.entries.count, privacy: .public)")
-        } catch {
-            handle(error, during: "refresh") { _ in }
-        }
+        loader.approachEnd()
     }
 
     /// 選択したギャップを1ページ分読み込む。選択した方向に隣接する行をアンカーにしてスクロール位置を保つ。
@@ -219,7 +131,7 @@ public final class SavedStatusesModel {
                 logger.info("\(self.name, privacy: .public) loadGap done count=\(self.store.entries.count, privacy: .public)")
             } catch {
                 showGapStates()
-                handle(error, during: "loadGap") { _ in }
+                loader.handle(error, during: "loadGap") { _ in }
             }
         }
     }
@@ -276,22 +188,35 @@ public final class SavedStatusesModel {
         showEntries(cause: .userAction)
     }
 
-    /// 一覧を再描画する。フッターの文言は行の有無で変わるため、あわせて更新する。
-    ///
-    /// 先頭に追加した際は、最上部にいても新着時のように自動追従せず、表示領域の上端にかかっている行の位置を保つ
-    /// （自身が保存した投稿や他端末で保存した投稿は、閲覧中の行をずらしてまで見せるものではないため）。
+    /// 一覧を再描画する。フッターの文言は行の有無で変わるため、末尾の状態は今のままでももう一度渡す。
     /// - Parameter cause: 変更の原因。ユーザー操作による結果なら、削除行を閉じるアニメーション付きで消す。
-    /// - Parameter footer: 変更に合わせて替わる末尾の状態。省けば今の状態のままにする。
-    private func showEntries(cause: TimelineChangeCause, footer: TimelineFooterState? = nil) {
-        showGapStates()
-        presenter.show(store.entries, keeping: cause.animatesRemoval ? nil : display?.currentAnchorID(), cause: cause, footer: footer ?? footerState)
+    private func showEntries(cause: TimelineChangeCause) {
+        show(cause: cause, footer: footerState)
+    }
+}
+
+extension SavedStatusesModel: PagedList {
+    var count: Int { store.entries.count }
+
+    var reachedEnd: Bool { store.reachedEnd }
+
+    func loadFirstPage() async throws {
+        try await store.loadInitial()
     }
 
-    private func handle(_ error: any Error, during operation: String, show: (ErrorPresentation) -> Void) {
-        // 停止後に届いた結果や停止に伴うキャンセルは、すでに画面に無関係なため無視する。
-        guard !isStopped, !(error is CancellationError), (error as? URLError)?.code != .cancelled else { return }
-        logger.error("\(self.name, privacy: .public) \(operation, privacy: .public) failed: \(SciaLog.describe(error), privacy: .public)")
-        show(ErrorPresentation(error))
+    func loadNewest() async throws -> NewestChange {
+        try await store.refreshNewest()
+    }
+
+    func loadOlderPage() async throws {
+        try await store.loadOlder()
+    }
+
+    /// 先頭に追加した際は、最上部にいても新着時のように自動追従せず、表示領域の上端にかかっている行の位置を保つ
+    /// （自身が保存した投稿や他端末で保存した投稿は、閲覧中の行をずらしてまで見せるものではないため）。
+    func show(cause: TimelineChangeCause, footer: TimelineFooterState?) {
+        showGapStates()
+        presenter.show(store.entries, keeping: cause.animatesRemoval ? nil : display?.currentAnchorID(), cause: cause, footer: footer)
     }
 }
 

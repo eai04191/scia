@@ -14,16 +14,15 @@ public final class NotificationRequestsModel {
         get { presenter.display }
         set { presenter.display = newValue }
     }
-    private let presenter = TimelinePresenter()
+    private let loader: PagedListLoader
+    private var presenter: TimelinePresenter { loader.presenter }
     /// 受け入れまたは無視に失敗したときに呼ぶ。エラーの伝え方は呼び出し元が決める。
     public var onFailure: (NotificationRequestDecision, ErrorPresentation) -> Void = { _, _ in }
     /// 受け入れまたは無視が完了したときに呼ぶ。保留人数の再読み込みと、受け入れた通知の取り込み待ちに使う。
     public var onAnswered: (NotificationRequestDecision) -> Void = { _ in }
     /// サーバーから返された順。
     public private(set) var requests: [NotificationRequest] = []
-    private var reachedEnd = false
-    /// 先頭のページを読んでいる途中か。続きを読んでいる途中かは`presenter`が持つ。
-    private var isLoadingFirstPage = false
+    private(set) var reachedEnd = false
     private var nextMaxID: String?
     /// 回答を送信中のリクエストID。重複送信を防ぐ。
     private var answeringIDs: Set<String> = []
@@ -32,7 +31,6 @@ public final class NotificationRequestsModel {
     private let client: MastodonClient
     /// この一覧で開始したタスクのスコープ。セッションの`TaskScope`の子であり、セッション終了時にも閉じる。
     private let tasks: TaskScope
-    private let loads: LoadQueue
     private let logger = SciaLog.logger(category: "notificationRequests")
     /// 実行中のタスク数。停止後に処理が走らないことをテストで確認するために使う。
     public var runningTaskCount: Int { tasks.runningCount }
@@ -40,94 +38,29 @@ public final class NotificationRequestsModel {
     public init(client: MastodonClient, tasks: TaskScope) {
         self.client = client
         self.tasks = tasks
-        loads = LoadQueue(tasks: tasks)
+        loader = PagedListLoader(name: "notificationRequests", logger: logger, tasks: tasks)
+        loader.list = self
     }
 
     /// - Parameter purpose: ユーザーが画面を開いたときや再試行を選択したときは`.action`。
     @discardableResult
     public func start(purpose: RequestPurpose) -> Task<Void, Never>? {
-        presenter.setContentState(.loading)
-        return loads.add(purpose) { [weak self] in
-            guard let self else { return }
-            do {
-                guard try await loadFirstPage() else { return }
-                presenter.setContentState(.loaded)
-            } catch {
-                handle(error, during: "loadInitial") { self.presenter.setContentState(.failed($0)) }
-            }
-        }
+        loader.start(purpose: purpose)
     }
 
     /// pull to refreshしたときに、先頭ページから再読み込みして置き換える。取得に失敗した場合は前のリストをそのまま残す。
     public func refresh() async {
-        if requests.isEmpty {
-            await start(purpose: .action)?.value
-            return
-        }
-        await loads.add(.action) { [weak self] in
-            guard let self else { return }
-            do {
-                _ = try await loadFirstPage()
-            } catch {
-                handle(error, during: "refresh") { _ in }
-            }
-        }?.value
+        await loader.refresh(startsOver: requests.isEmpty)
     }
 
     /// 末尾に近づいたときに呼ぶ（しきい値は`TimelineLoadTrigger.isApproachingEnd(displaying:count:)`）。
     public func approachEnd() {
-        loadOlder(purpose: .display)
+        loader.approachEnd()
     }
 
     /// エラー表示の再試行が選択されたときに呼ぶ。
     public func retry() {
-        if requests.isEmpty {
-            start(purpose: .action)
-        } else {
-            loadOlder(purpose: .action)
-        }
-    }
-
-    /// 先頭ページで置き換える。停止後に結果が届いた場合は、置き換えずfalseを返す。
-    private func loadFirstPage() async throws -> Bool {
-        let page = try await fetchFirstPage()
-        guard !tasks.isClosed else { return false }
-        requests = []
-        apply(page, after: nil)
-        logger.info("notificationRequests load done count=\(self.requests.count, privacy: .public)")
-        return true
-    }
-
-    /// 並びを渡す前に読み込み中の記録を外し、並びを渡された画面が続きを頼み返せるようにする。
-    private func fetchFirstPage() async throws -> NotificationRequestPage {
-        isLoadingFirstPage = true
-        defer { isLoadingFirstPage = false }
-        return try await client.notificationRequests(maxID: nil, limit: Self.pageSize)
-    }
-
-    private func loadOlder(purpose: RequestPurpose) {
-        guard !isLoadingFirstPage, !presenter.isLoadingOlder, !reachedEnd, !requests.isEmpty else { return }
-        presenter.requestOlder()
-        loads.add(purpose) { [weak self] in
-            guard let self else { return }
-            do {
-                let older = try await presenter.loadRequestedOlder { try await self.fetchOlderPage() }
-                guard !tasks.isClosed else { return }
-                guard let older else {
-                    presenter.setFooterState(.loaded(reachedEnd: reachedEnd))
-                    return
-                }
-                apply(older.page, after: older.maxID)
-            } catch {
-                handle(error, during: "loadOlder") { self.presenter.setFooterState(.failed($0)) }
-            }
-        }
-    }
-
-    /// 続きを読む。順番を待つ間に先頭から置き換えて続きがなくなっていれば、読まずにnilを返す。
-    private func fetchOlderPage() async throws -> (page: NotificationRequestPage, maxID: String)? {
-        guard !reachedEnd, let maxID = nextMaxID else { return nil }
-        return (try await client.notificationRequests(maxID: maxID, limit: Self.pageSize), maxID)
+        loader.retry()
     }
 
     /// 同じカーソルを返し続けるサーバーで同じページを無限ループしないよう、次ページの位置が進まなければ終端とみなす。
@@ -136,12 +69,6 @@ public final class NotificationRequestsModel {
         requests += page.requests.filter { seen.insert($0.id).inserted }
         nextMaxID = page.nextMaxID
         reachedEnd = page.nextMaxID == nil || page.nextMaxID == maxID || page.requests.isEmpty
-        // 読み込みによる行の追加はユーザー操作によらない変化のため、アニメーションさせない。
-        show(cause: .background, footer: .loaded(reachedEnd: reachedEnd))
-    }
-
-    private func show(cause: TimelineChangeCause, footer: TimelineFooterState? = nil) {
-        presenter.show(requests.map(TimelineEntry.notificationRequest), cause: cause, footer: footer)
     }
 
     // MARK: - 回答
@@ -161,7 +88,7 @@ public final class NotificationRequestsModel {
                 // すでに存在しない（他端末で処理済み等）。保留リストからなくなる点は同じなので、成功時と同様に削除する。
                 logger.info("notificationRequests answer found nothing")
             } catch {
-                handle(error, during: "answer") { self.onFailure(decision, $0) }
+                loader.handle(error, during: "answer") { self.onFailure(decision, $0) }
                 return
             }
             guard !tasks.isClosed else { return }
@@ -169,7 +96,7 @@ public final class NotificationRequestsModel {
             answeredIDs.insert(request.id)
             requests.removeAll { $0.id == request.id }
             // ユーザー操作で消える行のため、閉じるアニメーション付きで削除する。
-            show(cause: .userAction)
+            show(cause: .userAction, footer: nil)
             onAnswered(decision)
         }
         if task != nil {
@@ -183,10 +110,24 @@ public final class NotificationRequestsModel {
         answeredIDs.contains(id)
     }
 
-    private func handle(_ error: any Error, during operation: String, show: (ErrorPresentation) -> Void) {
-        guard !(error is CancellationError), (error as? URLError)?.code != .cancelled, !tasks.isClosed else { return }
-        logger.error("notificationRequests \(operation, privacy: .public) failed: \(SciaLog.describe(error), privacy: .public)")
-        show(ErrorPresentation(error))
+}
+
+extension NotificationRequestsModel: PagedList {
+    var count: Int { requests.count }
+
+    func loadFirstPage() async throws {
+        let page = try await client.notificationRequests(maxID: nil, limit: Self.pageSize)
+        requests = []
+        apply(page, after: nil)
+    }
+
+    func loadOlderPage() async throws {
+        guard !reachedEnd, let maxID = nextMaxID else { return }
+        apply(try await client.notificationRequests(maxID: maxID, limit: Self.pageSize), after: maxID)
+    }
+
+    func show(cause: TimelineChangeCause, footer: TimelineFooterState?) {
+        presenter.show(requests.map(TimelineEntry.notificationRequest), cause: cause, footer: footer)
     }
 }
 
@@ -200,11 +141,11 @@ public final class AccountNotificationsModel {
         get { presenter.display }
         set { presenter.display = newValue }
     }
-    private let presenter = TimelinePresenter()
+    private let loader: PagedListLoader
+    private var presenter: TimelinePresenter { loader.presenter }
     public let filtering: StatusFiltering
     private let store: NotificationStore
     private let tasks: TaskScope
-    private let loads: LoadQueue
     private let logger = SciaLog.logger(category: "accountNotifications")
     public var runningTaskCount: Int { tasks.runningCount }
 
@@ -215,79 +156,32 @@ public final class AccountNotificationsModel {
             try await client.notifications(query, from: accountID)
         }
         self.tasks = tasks
-        loads = LoadQueue(tasks: tasks)
+        loader = PagedListLoader(name: "accountNotifications", logger: logger, tasks: tasks)
+        loader.list = self
     }
 
     @discardableResult
     public func start(purpose: RequestPurpose) -> Task<Void, Never>? {
-        presenter.setContentState(.loading)
-        return loads.add(purpose) { [weak self] in
-            guard let self else { return }
-            do {
-                guard try await loadFirstPage() else { return }
-                presenter.setContentState(.loaded)
-            } catch {
-                handle(error, during: "loadInitial") { self.presenter.setContentState(.failed($0)) }
-            }
-        }
+        loader.start(purpose: purpose)
     }
 
     /// pull to refreshしたときに、最新ページから再読み込みして置き換える。取得に失敗した場合は前の通知リストをそのまま残す。
     public func refresh() async {
-        if store.isEmpty {
-            await start(purpose: .action)?.value
-            return
-        }
-        await loads.add(.action) { [weak self] in
-            guard let self else { return }
-            do {
-                _ = try await loadFirstPage()
-            } catch {
-                handle(error, during: "refresh") { _ in }
-            }
-        }?.value
+        await loader.refresh(startsOver: store.isEmpty)
     }
 
     /// 末尾に近づいたときに呼ぶ（しきい値は`TimelineLoadTrigger.isApproachingEnd(displaying:count:)`）。
     public func approachEnd() {
-        loadOlder(purpose: .display)
+        loader.approachEnd()
     }
 
     /// エラー表示の再試行が選択されたときに呼ぶ。
     public func retry() {
-        if store.isEmpty {
-            start(purpose: .action)
-        } else {
-            loadOlder(purpose: .action)
-        }
+        loader.retry()
     }
 
-    /// 最新ページで置き換える。停止後に結果が届いた場合は、置き換えずfalseを返す。
-    private func loadFirstPage() async throws -> Bool {
-        guard let notifications = try await store.loadInitial(), !tasks.isClosed else { return false }
-        show(cause: .background, footer: .loaded(reachedEnd: store.reachedEnd))
-        logger.info("accountNotifications load done count=\(notifications.count, privacy: .public)")
-        return true
-    }
-
-    private func loadOlder(purpose: RequestPurpose) {
-        guard !presenter.isLoadingOlder, !store.isLoading, !store.reachedEnd, !store.isEmpty else { return }
-        presenter.requestOlder()
-        loads.add(purpose) { [weak self] in
-            guard let self else { return }
-            do {
-                // 頼んだあとに行がすべて消えたか、先頭から置き換えたかで続きがなくなっていれば、読まない。末尾は読んだときと同じく替える。
-                _ = try await presenter.loadRequestedOlder { try await self.store.loadOlder() }
-                guard !tasks.isClosed else { return }
-                show(cause: .background, footer: .loaded(reachedEnd: store.reachedEnd))
-            } catch {
-                handle(error, during: "loadOlder") { self.presenter.setFooterState(.failed($0)) }
-            }
-        }
-    }
-
-    private func show(cause: TimelineChangeCause, footer: TimelineFooterState? = nil) {
-        presenter.show(store.entries, cause: cause, footer: footer)
+    private func show(cause: TimelineChangeCause) {
+        show(cause: cause, footer: nil)
     }
 
     /// 投稿への操作（お気に入り等）の結果を、表示中の通知に含まれる投稿に反映する。
@@ -333,11 +227,23 @@ public final class AccountNotificationsModel {
         guard store.removeNotification(notification.id, groupKey: notification.groupKey) else { return }
         show(cause: .userAction)
     }
+}
 
-    private func handle(_ error: any Error, during operation: String, show: (ErrorPresentation) -> Void) {
-        guard !(error is CancellationError), (error as? URLError)?.code != .cancelled, !tasks.isClosed else { return }
-        logger.error("accountNotifications \(operation, privacy: .public) failed: \(SciaLog.describe(error), privacy: .public)")
-        show(ErrorPresentation(error))
+extension AccountNotificationsModel: PagedList {
+    var count: Int { store.entries.count }
+
+    var reachedEnd: Bool { store.reachedEnd }
+
+    func loadFirstPage() async throws {
+        _ = try await store.loadInitial()
+    }
+
+    func loadOlderPage() async throws {
+        _ = try await store.loadOlder()
+    }
+
+    func show(cause: TimelineChangeCause, footer: TimelineFooterState?) {
+        presenter.show(store.entries, cause: cause, footer: footer)
     }
 }
 

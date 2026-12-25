@@ -144,16 +144,6 @@ public final class SavedStatusesStore {
         return entries != before
     }
 
-    /// `refreshNewest()`で、並びがどう変わったか。
-    public enum NewestChange: Equatable, Sendable {
-        /// 変わらなかった。
-        case none
-        /// 手元の行に足した。末尾の続きの位置は変わらない。
-        case merged
-        /// 読んだページで置き換えた。末尾の続きの位置も、そのページの続きに替わる。
-        case replaced
-    }
-
     /// 最新のページを読み、手元の先頭より新しい分を先頭に足す。ほかの端末で付けた分を拾うため。
     ///
     /// 重なりは、サーバーのページで読んだ手元の行で探す。その行がページに1つもなく、ページの先がまだあれば、手元との間が埋まらないので、
