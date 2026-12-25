@@ -762,6 +762,37 @@ struct FeedTimelineModelTests {
         #expect(transport.requests(to: "/api/v1/timelines/home").count == loads)
     }
 
+    /// ミュートしたハッシュタグとユーザーの投稿は、タイムラインから除く。ユーザーのハッシュタグのタイムラインはその人の投稿だけを並べるので、どちらをミュートしても除かない。
+    @Test(arguments: [TimelineFeed.home, .hashtag(name: "scia"), .accountHashtag(accountID: "2", name: "scia")], [true, false])
+    func mutingKeepsAccountHashtag(feed: TimelineFeed, mutesAuthor: Bool) async throws {
+        let status = Status(
+            id: "1",
+            createdAt: Date(timeIntervalSince1970: 1_700_000_000),
+            account: Account(id: "2", username: "bob", acct: "bob", displayName: "Bob", avatar: nil),
+            content: "<p>#scia</p>",
+            spoilerText: "",
+            url: nil,
+            tags: [Tag(name: "scia", url: nil)]
+        )
+        let page = try TimelineModelFixtures.body([status])
+        let transport = RoutedTransport { request in
+            let query = URLComponents(url: try #require(request.url), resolvingAgainstBaseURL: false)?.queryItems ?? []
+            return (200, query.contains { ["max_id", "min_id", "since_id"].contains($0.name) } ? Data("[]".utf8) : page)
+        }
+        let (model, display) = makeModel(feed: feed, transport: transport)
+        defer { model.stop() }
+        model.start(purpose: .action)
+        try await waitUntil { display.statusIDs == ["1"] }
+
+        if mutesAuthor {
+            model.setAccount("2", excluded: true)
+        } else {
+            model.setTag("Scia", excluded: true)
+        }
+
+        #expect(display.statusIDs == (feed.isAccountHashtag ? ["1"] : []))
+    }
+
     /// ユーザーのハッシュタグのタイムラインは、画面に出たら新着を読み、出ている間は間隔をおいて再読み込みする。見えなくなったらやめる。
     @Test func setShownPollsAccountHashtag() async throws {
         let transport = RoutedTransport { request in
