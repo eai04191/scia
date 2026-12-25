@@ -705,6 +705,8 @@ public final class FeedTimelineModel {
     #endif
 
     /// スクロールが停止したとき、または行の選択操作が終わったときに呼ぶ。待機中の新着を挿入し、既読位置を即座に保存する。
+    /// 操作中かは確かめないので、選択操作が終わってもスクロールが続いている間は呼ばず、停止したときに呼ぶ。
+    /// UIKitは、指を止めて離したことを伝える時点では`isTracking`にまだtrueを返すので、ここで`TimelineDisplay.isUserInteracting`を見ると、停止しても新着が挿入されない。
     /// 呼ばれなくても、既読位置は読み進めてから一定時間経過後に保存される（`markRead(_:)`）。
     public func interactionDidSettle() {
         readPosition?.saveNow()

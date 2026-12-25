@@ -205,4 +205,48 @@ struct RowHoldTests {
         #expect(!harness.viewController.isUserInteracting)
         #expect(settled == 1)
     }
+
+    /// 慣性で動いている途中に投稿の選択を終えたときは、止まってから一度だけ通知することを確認する。
+    /// その場で通知すると、溜めていた新着が動いている途中に入るため。
+    @Test func endingSelectionDuringMomentumNotifiesAfterScrollStops() throws {
+        let harness = try TimelineHarness()
+        defer { harness.tearDown() }
+        let existing = StatusFactory.make(count: 30, startingAt: 1_000)
+        harness.setStatuses(existing)
+        harness.viewController.onBatchReblog = { _ in }
+        harness.viewController.onBatchShare = { _ in }
+        var settled = 0
+        harness.viewController.onInteractionSettle = { settled += 1 }
+        harness.viewController.beginPostSelection(with: .status(existing[0].id))
+        let momentum = try SimulatedMomentum(of: harness.collectionView)
+
+        harness.viewController.endPostSelection()
+        #expect(settled == 0)
+
+        momentum.stop()
+        harness.viewController.scrollViewDidEndDecelerating(harness.collectionView)
+        #expect(settled == 1)
+    }
+}
+
+/// スクロールビューを、慣性で動いている途中にする。慣性を始める公開のAPIはなく、UIKitに動かさせると実際の時間で進んで負荷で結果が変わるので、`isDecelerating`だけを差し替える。
+@MainActor
+private final class SimulatedMomentum {
+    private let scrollView: UIScrollView
+    private let original: AnyClass
+
+    init(of scrollView: UIScrollView) throws {
+        self.scrollView = scrollView
+        original = try #require(object_getClass(scrollView))
+        let decelerating: AnyClass = try #require(objc_allocateClassPair(original, "SimulatedMomentum_\(UUID().uuidString)", 0))
+        let isDecelerating: @convention(block) (AnyObject) -> Bool = { _ in true }
+        #expect(class_addMethod(decelerating, #selector(getter: UIScrollView.isDecelerating), imp_implementationWithBlock(isDecelerating), "B@:"))
+        objc_registerClassPair(decelerating)
+        object_setClass(scrollView, decelerating)
+        #expect(scrollView.isDecelerating)
+    }
+
+    func stop() {
+        object_setClass(scrollView, original)
+    }
 }

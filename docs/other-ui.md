@@ -63,6 +63,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - 画面は`TimelineDisplay`に従う。モデルからの命令（位置を保つ行、上端に置く行、消える行を動かすか）を守るのがUIの役目
 - どの行を既読として報告し、どんな間は報告しないかは`ReadVisibility`
 - 末尾の何行手前で続きを読み、どのギャップをどちらの端から読むかは`TimelineLoadTrigger`。末尾に近いかは、行が新しく画面に出たときだけ判定して`approachEnd()`を呼ぶ。続きを読み終えた直後に呼び直すと、行を増やさない応答が続くサーバーへリクエストを送り続ける。近づいたギャップは`approachGap(_:from:)`に渡す。ギャップ行を選択したら、`gapDirection(for:in:)`で決めた向きを`selectGap(_:from:)`に渡す
+- スクロールが止まったときと、まとめて行う操作のために行を選ぶのをやめたときは、`interactionDidSettle()`を呼ぶ。`TimelineDisplay.isUserInteracting`がtrueの間に溜めた新着は、ここで入る。選ぶのをやめたときにまだスクロールしていれば、止まってから呼ぶ
 - 本文を先に組み立てる行は`TimelineTextPrefetch.indices`。表示範囲と前回の表示範囲を渡すと、準備件数を増やさずに高速スクロールの移動先を優先する
 - 引用元のカードは`session.statuses.quoteSources`を当てて出し、`onQuoteSourcesChange`で再描画する
 - サムネイルにどの画像を読むかは`MediaThumbnailSelection`に、`NetworkConditionsMonitor.thumbnailPolicy(settings:tuning:)`の条件を渡して決める
@@ -98,9 +99,9 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - 削除は`Confirmation.deleting`で確かめてから`StatusDeletion.delete(_:onFailure:)`。どの一覧からも除き、投稿欄の編集や再投稿もやめる。ほかのアカウントの投稿を消したら、`ComposeModel.statusWasDeleted(_:accountID:willReset:)`をそのアカウントのIDで呼ぶ
   - `StatusDeletion`は、`init(session:composer:tasks:willResetComposer:)`で`ComposeModel`を渡して作る。削除を送る側から`ComposeModel`に届かない作りのUIは、`init(session:tasks:didDelete:)`で作り、`didDelete`の中で投稿欄へ伝える。同じ手順をUIで書き直さない
 - 自分の投稿を引用できる人の変更は`QuoteControl.setPolicy(_:of:onFinish:)`、自分の投稿への引用の取り消しは、`Confirmation.revokingQuote(by:)`で確かめてから`QuoteControl.revoke(_:onFinish:)`。どちらも結果をどの一覧にも当てる。ある投稿を引用した投稿のタイムラインは、`SavedStatusesModel`を`.quotes(of:)`で作る（[quote.md](quote.md)）
-- 引用できるか、引用を取り消せるかは、サーバーで違うので、`session.capabilities.quotes`（`QuoteRules`）に聞く。投稿の`quoteApproval`を直接見ない。投稿のメニュー（`StatusMenuTree`）には`capabilities`を渡す（[quote.md](quote.md)の「Fedibirdの形」）
 - 選んだ投稿のまとめてブーストは`BatchReblog(session:interactions:)`、まとめて共有は`BatchShare(tasks:fetch:)`（[batch-actions.md](batch-actions.md)）。選んだタイムラインを離れても続けるので、画面ではなくセッションに1つずつ持つ。送る順、間隔、続けて始めた分の並べ方、失敗したところからの続きは中で決まる
   - UIが書くのは、進捗（`onProgressChange`）と失敗（`BatchReblog.onFailure`、`BatchShare.onFinish`）の出し方、止める前の確認、共有のシート。失敗の「続きからブースト」は`canResume(_:)`がtrueのときだけ出し、選択されたら`resume(_:)`を呼ぶ
+- 引用できるか、引用を取り消せるかは、サーバーで違うので、`session.capabilities.quotes`（`QuoteRules`）に聞く。投稿の`quoteApproval`を直接見ない。投稿のメニュー（`StatusMenuTree`）には`capabilities`を渡す（[quote.md](quote.md)の「Fedibirdの形」）
 - 新しく投稿するときの既定（公開範囲、引用できる人、言語、閲覧注意）の画面は`PostingDefaultsModel`。保存は`AccountSession.updatePostingDefault(_:)`を通り、`onPreferencesLoad`で届くので、そこで`applyComposeDefaults(to:)`を呼んで投稿欄に反映する（[account-screen.md](account-screen.md)）
 
 ## メニューと確認と失敗
