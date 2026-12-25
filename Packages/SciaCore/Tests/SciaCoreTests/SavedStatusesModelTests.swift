@@ -47,6 +47,57 @@ struct SavedStatusesModelTests {
         #expect(display.footerState == model.footerState)
     }
 
+    /// 見せ始めるたびに最新のページを読むが、最初のページか、前に頼んだ最新のページをまだ読んでいれば、重ねて頼まない。
+    @Test func showingRepeatedlyReadsNewestOnce() async throws {
+        let gate = Gate()
+        let server = ListServer(.bookmarks) { _ in
+            try await gate.wait()
+            return .page
+        }
+        let model = SavedStatusesModel(kind: .bookmarks, client: MastodonClient(credential: TimelineModelFixtures.credential(), transport: server), tasks: TaskScope())
+        defer { model.stop() }
+        model.startIfNeeded()
+        model.setShown(true)
+        gate.open()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(server.requestCount(.newest) == 1)
+
+        let newest = Gate()
+        server.answer { _ in
+            try await newest.wait()
+            return .page
+        }
+        [false, true, false, true].forEach(model.setShown)
+        newest.open()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(server.requestCount(.newest) == 2)
+    }
+
+    /// 続きを読めなかったまま、見せているタブへ戻ったら、最新のページを読み、続きも再読み込みする。続きをまた読めなくても、最新のページの分は足す。
+    @Test(arguments: [true, false])
+    func returningToAppReadsNewestAndRetriesOlder(olderRecovers: Bool) async throws {
+        let server = ListServer(.bookmarks, maxPageSize: 2) { $0.position == .older ? .refused : .page }
+        let model = SavedStatusesModel(kind: .bookmarks, client: MastodonClient(credential: TimelineModelFixtures.credential(), transport: server), tasks: TaskScope())
+        let display = RecordingTimelineDisplay()
+        model.display = display
+        defer { model.stop() }
+        model.startIfNeeded()
+        model.setShown(true)
+        try await waitUntil { display.statusIDs == ["1000", "999"] && model.runningTaskCount == 0 }
+        model.approachEnd()
+        try await waitUntil { display.footerState.isFailed && model.runningTaskCount == 0 }
+
+        server.grow(to: 1001)
+        if olderRecovers {
+            server.answer { _ in .page }
+        }
+        model.enterForeground()
+        try await waitUntil { model.runningTaskCount == 0 }
+
+        #expect(display.statusIDs == ["1001", "1000", "999"] + (olderRecovers ? ["998", "997"] : []))
+        #expect(display.footerState.isFailed == !olderRecovers)
+    }
+
     /// 見ていない間に外したら、すぐタイムラインから消す。見ている間は、付け直せるよう残す。
     @Test func unsavingPrunesOnlyWhileHidden() async throws {
         let (model, display) = makeModel(transport: Self.transport([try Self.saved([2, 1])]))
@@ -124,8 +175,7 @@ struct SavedStatusesModelTests {
         #expect(display.statusIDs == ["1"])
     }
 
-    /// 見せ始めたときの読み込みの最中に「再読み込み」を選択しても、読み込み中の表示のまま残さない。
-    /// 重ねて読まないので、最初から再読み込みする処理は何も読まずに終わり、表示を戻すものがなくなる。
+    /// 見せ始めたときの読み込みの最中に「再読み込み」を選択したら、その読み込みに任せて重ねて読まない。読み込み中の表示のまま残さない。
     @Test func retryDuringRefreshDoesNotLeaveLoading() async throws {
         let refreshing = Gate()
         let calls = Mutex(0)
@@ -152,6 +202,7 @@ struct SavedStatusesModelTests {
 
         #expect(display.contentState == .loaded)
         #expect(display.statusIDs == ["1"])
+        #expect(calls.withLock { $0 } == 2)
     }
 
     /// 引用した投稿のタイムラインでは、引用を取り消した行を、見ている間でも、閉じる動きで消す。取り消しは戻せないため。

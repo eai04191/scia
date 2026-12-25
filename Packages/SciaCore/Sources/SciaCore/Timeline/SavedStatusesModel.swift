@@ -22,6 +22,7 @@ public final class SavedStatusesModel {
     private let logger = SciaLog.logger(category: "timeline")
     /// このタイムラインで開始したタスクのスコープ。セッションの`TaskScope`の子であり、セッション終了時にも閉じる。
     private let tasks: TaskScope
+    private let loads: LoadQueue
     private var isStopped: Bool { tasks.isClosed }
     /// 実行中のタスク数。停止後に処理が走らないことをテストで確認するために使う。
     public var runningTaskCount: Int { tasks.runningCount }
@@ -35,6 +36,7 @@ public final class SavedStatusesModel {
 
     public init(kind: SavedStatusesKind, client: MastodonClient, tasks: TaskScope) {
         self.tasks = tasks
+        loads = LoadQueue(tasks: tasks)
         let pageSize = Self.pageSize
         store = SavedStatusesStore(kind: kind) { maxID in
             switch kind {
@@ -61,7 +63,7 @@ public final class SavedStatusesModel {
         guard !isStopped else { return nil }
         hasStarted = true
         presenter.setContentState(.loading)
-        return run(purpose) { model in
+        return load(purpose) { model in
             model.logger.info("\(model.name, privacy: .public) loadInitial start")
             do {
                 guard try await model.store.loadInitial(), !model.isStopped else { return }
@@ -89,7 +91,7 @@ public final class SavedStatusesModel {
         guard shown != isShown else { return }
         isShown = shown
         if shown {
-            refreshNewest(purpose: .display)
+            refreshWhileShown()
         } else if !isStopped, store.pruneUnsaved() {
             logger.info("\(self.name, privacy: .public) pruned unsaved")
             showEntries(cause: .background)
@@ -99,10 +101,10 @@ public final class SavedStatusesModel {
     /// フォアグラウンドに復帰したときに呼ぶ。表示中のままなら、離れていた間に追加された分を取得する。
     public func enterForeground() {
         guard !isStopped else { return }
-        retryFailedLoads()
         if isShown {
-            refreshNewest(purpose: .display)
+            refreshWhileShown()
         }
+        retryFailedLoads()
     }
 
     /// 通信が回復したときやレート制限が解除されたときに呼ぶ。失敗状態の読み込みを即座に再試行する。
@@ -124,9 +126,11 @@ public final class SavedStatusesModel {
         tasks.close()
     }
 
+    /// タイムライン全体か末尾の読み込みを頼む。ギャップは、ほかの読み込みと並行に読むので通さない。
+    /// - Parameter key: 付けると、同じキーの読み込みが終わるまでは、重ねて頼まない。
     @discardableResult
-    private func run(_ purpose: RequestPurpose, _ operation: @escaping @MainActor (SavedStatusesModel) async -> Void) -> Task<Void, Never>? {
-        tasks.run(purpose) { [weak self] in
+    private func load(key: String? = nil, _ purpose: RequestPurpose, _ operation: @escaping @MainActor (SavedStatusesModel) async -> Void) -> Task<Void, Never>? {
+        loads.add(key: key, purpose) { [weak self] in
             guard let self else { return }
             await operation(self)
         }
@@ -141,14 +145,12 @@ public final class SavedStatusesModel {
             await start(purpose: .action)?.value
             return
         }
-        // タブ表示時等の読み込みが実行中であれば、ストアは重複読み込みを行わないため、完了後に読み込む。
-        await tasks.waitForRunning()
-        await refreshNewest(purpose: .action)?.value
+        await load(.action) { await $0.refreshNewest() }?.value
     }
 
     /// エラー表示の再試行が選択されたときに呼ぶ。
     public func retry() {
-        // 読み込み実行中ならその結果を待つ。ストアは重複読み込みしないため、ここで読み込み中表示にすると状態を戻せなくなる。
+        // 読み込み実行中ならその結果を待つ。
         guard !store.isLoading else { return }
         if store.isEmpty {
             start(purpose: .action)
@@ -159,13 +161,14 @@ public final class SavedStatusesModel {
 
     /// 末尾に近づいたときに呼ぶ（しきい値は`TimelineLoadTrigger.isApproachingEnd(displaying:count:)`）。古い投稿を自動で読み込む。
     public func approachEnd() {
+        guard !store.isLoading else { return }
         loadOlder(purpose: .display)
     }
 
     private func loadOlder(purpose: RequestPurpose) {
-        guard !isStopped, !presenter.isLoadingOlder, !store.isLoading, store.isLoaded, !store.reachedEnd else { return }
+        guard !isStopped, !presenter.isLoadingOlder, store.isLoaded, !store.reachedEnd else { return }
         presenter.requestOlder()
-        run(purpose) { model in
+        load(purpose) { model in
             do {
                 let added = try await model.presenter.loadRequestedOlder { try await model.store.loadOlder() }
                 guard !model.isStopped else { return }
@@ -177,21 +180,23 @@ public final class SavedStatusesModel {
         }
     }
 
+    /// 表示開始時とアプリ復帰時に、最新ページを読み込む。前に頼んだ分が終わっていなければ、重ねて頼まない。
+    /// 初回読み込みが済んでいなければ、その読み込みに任せる。
+    private func refreshWhileShown() {
+        guard store.isLoaded else { return }
+        load(key: "refreshWhileShown", .display) { await $0.refreshNewest() }
+    }
+
     /// 最新ページを読み込み、ローカルより新しい分を先頭に追加する。失敗しても現在のタイムライン表示は維持し、次回表示時に再読み込みする。
-    @discardableResult
-    /// - Parameter purpose: pull to refresh時は`.action`。タブ表示開始時やアプリ復帰時は`.display`。
-    private func refreshNewest(purpose: RequestPurpose) -> Task<Void, Never>? {
-        guard !isStopped, store.isLoaded, !store.isLoading else { return nil }
-        return run(purpose) { model in
-            do {
-                let change = try await model.store.refreshNewest()
-                guard change != .none, !model.isStopped else { return }
-                let footer = TimelineFooterState.loaded(reachedEnd: model.store.reachedEnd)
-                model.showEntries(cause: .background, footer: change == .replaced ? footer : model.presenter.footerKeepingOlderLoad(footer))
-                model.logger.info("\(model.name, privacy: .public) refresh done count=\(model.store.entries.count, privacy: .public)")
-            } catch {
-                model.handle(error, during: "refresh") { _ in }
-            }
+    private func refreshNewest() async {
+        do {
+            let change = try await store.refreshNewest()
+            guard change != .none, !isStopped else { return }
+            let footer = TimelineFooterState.loaded(reachedEnd: store.reachedEnd)
+            showEntries(cause: .background, footer: change == .replaced ? footer : presenter.footerKeepingOlderLoad(footer))
+            logger.info("\(self.name, privacy: .public) refresh done count=\(self.store.entries.count, privacy: .public)")
+        } catch {
+            handle(error, during: "refresh") { _ in }
         }
     }
 
@@ -203,17 +208,18 @@ public final class SavedStatusesModel {
         let anchorID = store.entries.indices.contains(neighborIndex) ? store.entries[neighborIndex].id : nil
         presenter.requestGap(id)
         showGapStates()
-        run(.action) { model in
+        tasks.run(.action) { [weak self] in
+            guard let self else { return }
             do {
-                let changed = try await model.presenter.loadRequestedGap(id) { try await model.store.loadGap(id) }
-                guard !model.isStopped else { return }
-                model.showGapStates()
+                let changed = try await presenter.loadRequestedGap(id) { try await self.store.loadGap(id) }
+                guard !isStopped else { return }
+                showGapStates()
                 guard changed != nil else { return }
-                model.presenter.show(model.store.entries, keeping: anchorID, cause: .background)
-                model.logger.info("\(model.name, privacy: .public) loadGap done count=\(model.store.entries.count, privacy: .public)")
+                presenter.show(store.entries, keeping: anchorID, cause: .background)
+                logger.info("\(self.name, privacy: .public) loadGap done count=\(self.store.entries.count, privacy: .public)")
             } catch {
-                model.showGapStates()
-                model.handle(error, during: "loadGap") { _ in }
+                showGapStates()
+                handle(error, during: "loadGap") { _ in }
             }
         }
     }

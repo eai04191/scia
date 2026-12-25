@@ -33,7 +33,8 @@ final class TimelinePresenter {
         keepingRowContentsOf base: [TimelineEntry]? = nil, footer: TimelineFooterState? = nil
     ) {
         if let footer {
-            footerState = footer
+            // 先頭から置き換えたあとに読む続きが残っていれば、読み込み中のままにする。
+            footerState = isLoadingOlder ? .loading : footer
         }
         display?.show(entries, keeping: anchorID, placingAtTop: topID, cause: cause, keepingRowContentsOf: base)
         if footer != nil {
