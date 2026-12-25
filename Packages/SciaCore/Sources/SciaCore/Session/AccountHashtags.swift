@@ -118,35 +118,20 @@ public final class AccountHashtags {
     /// ウィンドウのアカウントでミュートしたら、タイムラインと通知の一覧から、そのハッシュタグの付いた投稿を除く。
     /// - Returns: 送ったか。同じハッシュタグの同じ状態を変えた結果を待っている間は、送らずにfalseを返す。メニューを開き直して選択し直したときに、二重に載せようとしてサーバーに断られることなどがあるため。
     public func send(_ change: HashtagChange, to name: String) async throws -> Bool {
-        guard !tasks.isClosed else { throw closedReason }
-        logger.info("hashtag change: \(String(describing: change), privacy: .public)")
-        let outcome = Outcome(closedReason)
-        let sending = tasks.run(key: "\(change.subject):\(name)", .skippingWhileRunning, .action) { [self] in
-            outcome.result = await Result { try await self.apply(change, to: name) }
-            if case .success = outcome.result {
-                didApply(change, to: name)
-            } else {
+        let sending = try tasks.startSending(key: "\(change.subject):\(name)", closedReason: closedReason) { [self] in
+            logger.info("hashtag change: \(String(describing: change), privacy: .public)")
+            do {
+                try await apply(change, to: name)
+            } catch {
+                logger.error("hashtag change failed: \(SciaLog.describe(error), privacy: .public)")
                 reload(change.subject)
+                throw error
             }
+            didApply(change, to: name)
         }
         guard let sending else { return false }
-        await sending.value
-        do {
-            try outcome.result.get()
-        } catch {
-            logger.error("hashtag change failed: \(SciaLog.describe(error), privacy: .public)")
-            throw tasks.isClosed ? closedReason : error
-        }
+        try await sending.value()
         return true
-    }
-
-    /// 送った結果。送り始める前に止まったら、閉じた理由のままになる。
-    private final class Outcome {
-        var result: Result<Void, any Error>
-
-        init(_ closedReason: any Error) {
-            result = .failure(closedReason)
-        }
     }
 
     private func apply(_ change: HashtagChange, to name: String) async throws {
