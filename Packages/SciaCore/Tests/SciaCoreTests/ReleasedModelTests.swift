@@ -148,8 +148,10 @@ struct ReleasedModelTests {
     }
 
     /// 変更を選び、それを送るオブジェクトを返す。返したものを手放すと、画面と一緒に手放したことになる。
-    private func select(_ change: Change, transport: RoutedTransport, tasks: TaskScope) async throws -> AnyObject {
+    /// - Parameter session: セッションの所有者。オブジェクトより長く持つ。
+    private func select(_ change: Change, transport: RoutedTransport, session: TaskScope) async throws -> AnyObject {
         let client = client(transport)
+        let tasks = session.child()
         switch change {
         case .postingDefault:
             let initial = ServerPreferences(defaultVisibility: .public, defaultSensitive: false, expandsSpoilers: false, defaultLanguage: "ja", defaultQuotePolicy: .public)
@@ -184,13 +186,13 @@ struct ReleasedModelTests {
             model.unblock("example.com") { _ in }
             return model
         case .answeringNotificationRequest:
-            let model = NotificationRequestsModel(client: client, tasks: tasks)
+            let model = NotificationRequestsModel(client: client, tasks: session)
             model.startIfNeeded()
             try await waitUntil { model.runningTaskCount == 0 }
             model.answer(try #require(model.requests.first), .accept)
             return model
         case .rescheduling, .cancelingSchedule:
-            let model = ScheduledStatusesModel(client: client, tasks: tasks, myAccount: { throw CancellationError() })
+            let model = ScheduledStatusesModel(client: client, tasks: session, myAccount: { _ in throw CancellationError() })
             let schedule = ScheduledStatus(id: "60", scheduledAt: Date(timeIntervalSince1970: 1_900_000_000), params: ScheduledStatus.Params(text: "予約60"))
             if change == .rescheduling {
                 model.reschedule(schedule, to: Date(timeIntervalSince1970: 1_900_100_000))
@@ -232,7 +234,7 @@ struct ReleasedModelTests {
     func changeSelectedJustBeforeReleaseIsSent(_ change: Change) async throws {
         let server = Server(isOpen: true)
         let session = TaskScope()
-        var owner: AnyObject? = try await select(change, transport: RoutedTransport(server.respond), tasks: session.child())
+        var owner: AnyObject? = try await select(change, transport: RoutedTransport(server.respond), session: session)
         withExtendedLifetime(owner) {}
         owner = nil
         try await waitUntil { session.runningCount == 0 }
@@ -245,7 +247,7 @@ struct ReleasedModelTests {
     func changeBeingSentSurvivesRelease(_ change: Change) async throws {
         let server = Server(isOpen: false)
         let session = TaskScope()
-        var owner: AnyObject? = try await select(change, transport: RoutedTransport(server.respond), tasks: session.child())
+        var owner: AnyObject? = try await select(change, transport: RoutedTransport(server.respond), session: session)
         try await waitUntil { server.gate.waiterCount == 1 }
         withExtendedLifetime(owner) {}
         owner = nil

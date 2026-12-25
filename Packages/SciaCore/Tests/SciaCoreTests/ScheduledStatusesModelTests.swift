@@ -6,8 +6,11 @@ import Testing
 
 /// 予約投稿のタイムラインの読み込みと操作。決まりはdocs/tabs.mdの「予約投稿」にある。
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .scratch)
 struct ScheduledStatusesModelTests {
+    /// モデルが始める処理の親。手放すと閉じるので、テストの間は持っておく。
+    private let tasks = TaskScope()
+
     /// 予約投稿のタイムラインの画面の偽物。送られた並びと状態を記録する。
     private final class RecordingDisplay: ScheduledStatusesDisplay {
         var account: Account?
@@ -31,8 +34,8 @@ struct ScheduledStatusesModelTests {
 
     private static let account = Account(id: "1", username: "alice", acct: "alice", displayName: "Alice", avatar: nil)
 
-    private func makeModel(transport: RoutedTransport, tasks: TaskScope = TaskScope()) -> (ScheduledStatusesModel, RecordingDisplay) {
-        let model = ScheduledStatusesModel(client: MastodonClient(credential: TimelineModelFixtures.credential(), transport: transport), tasks: tasks, myAccount: { Self.account })
+    private func makeModel(transport: RoutedTransport) -> (ScheduledStatusesModel, RecordingDisplay) {
+        let model = ScheduledStatusesModel(client: MastodonClient(credential: TimelineModelFixtures.credential(), transport: transport), tasks: tasks, myAccount: { _ in Self.account })
         let display = RecordingDisplay()
         model.display = display
         return (model, display)
@@ -96,6 +99,87 @@ struct ScheduledStatusesModelTests {
         #expect(loaded.account == Self.account)
         #expect(loaded.contentState == .loaded)
     }
+
+    // MARK: - 電波の回復とログアウト
+
+    /// 最初の読み込みに失敗したままなら、電波が戻ったときに、選択されなくても読む。読めている一覧は読まない。
+    @Test func failedListIsReadWhenNetworkReturns() async throws {
+        let fails = Mutex(true)
+        let transport = RoutedTransport { _ in
+            fails.withLock { $0 } ? (403, Data(#"{"error":"だめ"}"#.utf8)) : (200, Self.body(["60"]))
+        }
+        let purposes = Mutex<[RequestPurpose]>([])
+        let model = ScheduledStatusesModel(client: MastodonClient(credential: TimelineModelFixtures.credential(), transport: transport), tasks: tasks, myAccount: { purpose in
+            purposes.withLock { $0.append(purpose) }
+            return Self.account
+        })
+        let display = RecordingDisplay()
+        model.display = display
+        model.recover()
+        #expect(model.runningTaskCount == 0)
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
+        guard case .failed = display.contentState else {
+            Issue.record("失敗を伝えていません: \(display.contentState)")
+            return
+        }
+
+        fails.withLock { $0 = false }
+        model.recover()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(display.ids == ["60"])
+        #expect(display.contentState == .loaded)
+        #expect(purposes.withLock { $0 } == [.action, .display])
+
+        model.recover()
+        #expect(model.runningTaskCount == 0)
+    }
+
+    /// トークンが無効と分かって止まったら、読めた予約は残し、1件もなければ、ログインし直すと読めることを出す。止まったあとにつないだ画面にも出す。
+    @Test(arguments: [["60"], [], nil])
+    func loggedOutListShowsReason(ids: [String]?) async throws {
+        let session = AccountSession.testing(transport: RoutedTransport { request in
+            guard request.url?.path() == "/api/v1/scheduled_statuses", let ids else { return (401, Data(#"{"error":"The access token was revoked"}"#.utf8)) }
+            return (200, Self.body(ids))
+        })
+        defer { session.close() }
+        let model = ScheduledStatusesModel(session: session, myAccount: { _ in Self.account })
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
+        // 予約投稿そのものは読めたなら、ほかの読み込みで無効と分かる。
+        _ = try? await RequestPurpose.$current.withValue(.action) { try await session.client.bookmarks(maxID: nil, limit: 1) }
+        #expect(session.authorization.state == .invalid)
+
+        let reason = ErrorPresentation.loginRequired(RequestAccount(session.credential, isOtherAccount: false))
+        for model in [model, ScheduledStatusesModel(session: session, myAccount: { _ in Self.account })] {
+            let display = RecordingDisplay()
+            model.display = display
+            #expect(display.contentState == (display.ids.isEmpty ? .failed(reason) : .loaded))
+        }
+        #expect(model.statuses.map(\.id) == ids ?? [])
+    }
+
+    /// 変更を送ってはじめてトークンが無効と分かり、読み込みが止まっても、送れなかったことを伝える。
+    @Test func changeRejectedByRevokedTokenIsReported() async throws {
+        let session = AccountSession.testing(transport: RoutedTransport { request in
+            request.httpMethod == "GET" ? (200, Self.body(["60"])) : (401, Data(#"{"error":"The access token was revoked"}"#.utf8))
+        })
+        defer { session.close() }
+        let model = ScheduledStatusesModel(session: session, myAccount: { _ in Self.account })
+        var failures: [ScheduledStatusesModel.Operation] = []
+        model.onFailure = { operation, _ in failures.append(operation) }
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
+        let schedule = try #require(model.statuses.first)
+
+        model.cancel(schedule)
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(session.authorization.state == .invalid)
+        #expect(failures == [.cancel])
+        #expect(model.statuses.map(\.id) == ["60"])
+    }
+
+    // MARK: - 操作
 
     /// 取り消そうとした予約がもうなければ、投稿されないことは変わらないので、行を動かして消す。
     @Test func cancellingMissingScheduleRemovesRow() async throws {

@@ -88,7 +88,7 @@ public final class FeedTimelineModel {
 
     /// - Parameter backgroundTime: バックグラウンドで既読位置を保存し終えるまで、OSにバックグラウンド実行延長を要求するクロージャ。終了時に呼ぶ完了ハンドラーを返し、OSの許可時間が尽きたら延長を終了して`onExpire`を呼ぶ。
     ///   バックグラウンドでアプリを一時停止するプラットフォーム（iOS）で渡し、停止しないプラットフォーム（macOS）では省略する。
-    public init(
+    init(
         feed: TimelineFeed,
         client: MastodonClient,
         streamingHub: StreamingHub,

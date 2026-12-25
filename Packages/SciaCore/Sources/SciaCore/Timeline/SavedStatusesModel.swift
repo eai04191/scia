@@ -33,7 +33,7 @@ public final class SavedStatusesModel {
     /// この一覧のあるタブを選択しているかどうか（`setTabSelected(_:)`）。
     private var isTabSelected = false
 
-    public init(kind: SavedStatusesKind, client: MastodonClient, tasks: TaskScope) {
+    init(kind: SavedStatusesKind, client: MastodonClient, tasks: TaskScope) {
         self.tasks = tasks
         loader = PagedListLoader(name: kind.name, logger: logger, tasks: tasks)
         let pageSize = Self.pageSize

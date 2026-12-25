@@ -19,10 +19,11 @@ final class ScheduledStatusesController {
     /// 実行中のタスク数。停止後に何も起きないことをテストで確認するために使う。
     var runningTaskCount: Int { model.runningTaskCount }
 
-    init(client: MastodonClient, tasks: TaskScope, settings: AppSettings, myAccount: @escaping () async throws -> Account) {
-        model = ScheduledStatusesModel(client: client, tasks: tasks, myAccount: myAccount)
+    /// - Parameter myAccount: 行に出す自分のアカウントを、渡した目的の通信で読んで返す。
+    init(session: AccountSession, myAccount: @escaping (RequestPurpose) async throws -> Account) {
+        model = ScheduledStatusesModel(session: session, myAccount: myAccount)
         viewController = ScheduledStatusesViewController(now: AppDependencies.now, calendar: calendar)
-        viewController.listStyle = PostListStyle(settings: settings, tuning: AppDependencies.tuning, network: AppDependencies.network)
+        viewController.listStyle = PostListStyle(settings: session.settings, tuning: AppDependencies.tuning, network: AppDependencies.network)
         model.display = viewController
         model.onFailure = { [weak self] operation, error in
             self?.presentFailure(title: operation.failureTitle, reason: error)

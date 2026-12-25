@@ -57,9 +57,13 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
   - `xPosts`（`XPostStore`）、`polls`（`PollVoting`）、`translations`（`StatusTranslationStore`）: Xの投稿、投票、自動翻訳。設定の変化（Xの投稿の展開、自動翻訳の言語など）は、セッションがストアへ流す。自動翻訳は訳すコンポーネント（`StatusTranslationSetup`）をセッションに渡したUIだけが持つ。`hasTranslationLanguages`がfalseなら、UIは先読みする翻訳候補の組み立てを省ける
   - 届いたものを再描画するのはUI。`xPosts.onChange`、`translations?.onChange`、`onTranslationSettingsChange`で受ける
 - ストリーミングの接続の状態は`diagnostics.streaming`から読む（Observationで追える）。`streamingHub.onChange`は1つしか置けず、セッションが使うので、UIは置かない。タイムラインと通知（`FeedTimelineModel`、`NotificationsModel`）にはセッションが渡すので、オーバースクロールで見せる表示を`streamingStatus`につなぐだけでよい（[pull-status.md](pull-status.md)）
-- 一覧のモデルは`init(…session:…)`で作る。`session`を受け取らない一覧（`ThreadModel`、`SearchModel`、`AccountNotificationsModel`、UIが持つ一覧）は、`session.statuses.register(_:)`で登録する。登録した一覧は削除、編集、お気に入りなどで変わった投稿、ミュートかブロックをした人、ミュートしたハッシュタグを受け取る
+- 一覧のモデルは`init(…session:…)`で作る。作るとセッションに登録され、次のことを自分で行うので、UIは伝えなくてよい
+  - 削除、編集、お気に入りなどで変わった投稿、ミュートかブロックをした人、ミュートしたハッシュタグを反映する
+  - 最初か続きの読み込みに失敗したままなら、電波が戻ったときとレート制限が明けたときに読む
+  - トークンが無効と分かったら止まる
+- `session`を受け取らない一覧（`ThreadModel`、UIが持つ一覧）は、`session.statuses.register(_:)`で登録すると、変わった投稿、ミュートかブロックをした人、ミュートしたハッシュタグを受け取る
 - アカウントの設定（`onPreferencesLoad`）は、注意書きを最初から開くか（`ServerPreferences.expandsSpoilers`を`SpoilerExpansion`へ）に使う。アニメーションを再生するかとメディアの表示は、セッションが設定（`AppSettings`）へ保存する。添付ファイルをぼかすかは`MediaCovers`に`AppSettings.mediaDisplay`を渡して決める
-- `tasks: TaskScope`を受け取るモデル（`ThreadModel`、`SearchModel`、`NotificationRequestsModel`、`AccountNotificationsModel`など）には、`session.tasks.child()`を渡す。`TaskScope`は手放すと閉じるので、画面を閉じたときに`close()`を呼ばなくてよい。モデルを所有するオブジェクトが解放されれば、読み込みもストリーミングの購読も止まる。設定の変更、ブロック、取り消しのような、使う人が選んだ変更の送信だけは止めず、送り終えるまでモデルが残る
+- `tasks: TaskScope`を受け取るモデル（`ThreadModel`、`FiltersModel`、`NotificationPolicyModel`など）には、`session.tasks.child()`を渡す。`TaskScope`は手放すと閉じるので、画面を閉じたときに`close()`を呼ばなくてよい。モデルを所有するオブジェクトが解放されれば、読み込みもストリーミングの購読も止まる。設定の変更、ブロック、取り消しのような、使う人が選んだ変更の送信だけは止めず、送り終えるまでモデルが残る
 - `backgroundTime`の引数と`enterBackground()`、`enterForeground()`は、OSがバックグラウンドでアプリを止めるUIだけが使う
 
 ## タイムライン

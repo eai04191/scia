@@ -7,6 +7,9 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct SearchModelTests {
+    /// モデルが始める処理の親。手放すと閉じるので、テストの間は持っておく。
+    private let tasks = TaskScope()
+
     /// 検索の1回の問い合わせ。
     struct Query: Sendable {
         let type: String?
@@ -50,7 +53,7 @@ struct SearchModelTests {
 
     private func makeModel(_ text: String, scope: SearchModel.Scope = .all, carriedAccounts: [Account] = [], carriedHashtags: [Hashtag] = [], handles: HandleMatcher? = nil, transport: RoutedTransport) throws -> (SearchModel, RecordingTimelineDisplay) {
         let input = try #require(SearchInput(text))
-        let model = SearchModel(input: input, scope: scope, carriedAccounts: carriedAccounts, carriedHashtags: carriedHashtags, handles: handles ?? TimelineModelFixtures.handles(), client: MastodonClient(credential: TimelineModelFixtures.credential(), transport: transport), tasks: TaskScope())
+        let model = SearchModel(input: input, scope: scope, carriedAccounts: carriedAccounts, carriedHashtags: carriedHashtags, handles: handles ?? TimelineModelFixtures.handles(), client: MastodonClient(credential: TimelineModelFixtures.credential(), transport: transport), tasks: tasks)
         let display = RecordingTimelineDisplay()
         model.display = display
         return (model, display)
@@ -338,6 +341,126 @@ struct SearchModelTests {
         #expect(display.statusIDs == ["7"])
         #expect(found == 1)
         #expect(transport.requests.map(Query.init).allSatisfy { $0.type == nil })
+    }
+
+    /// 失敗したあとに電波が戻って自動で読んだときは、URLが1つの投稿に決まっても開かない。使う人は、確定してから時間が経って、ほかのことをしているかもしれないため。
+    @Test func recoveredURLIsNotReported() async throws {
+        let fails = Mutex(true)
+        let transport = Self.transport { query in
+            fails.withLock { $0 } ? nil : try Self.body(statuses: query.type == nil ? [7] : [])
+        }
+        let (model, display) = try makeModel("https://remote.example/@bob/7", transport: transport)
+        defer { model.stop() }
+        var found = 0
+        model.onFound = { _ in found += 1 }
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(display.contentState.failure != nil)
+
+        fails.withLock { $0 = false }
+        model.recover()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(display.statusIDs == ["7"])
+        #expect(found == 0)
+        #expect(transport.requests.map(Query.init).allSatisfy { $0.type == nil })
+    }
+
+    /// 電波が戻ったら、読めなかった種類だけを読む。ハンドルが1人に決まっても開かない。
+    @Test func recoveryReadsOnlyFailedCategory() async throws {
+        let fails = Mutex(true)
+        let transport = Self.transport { query in
+            switch query.type {
+            case "accounts": fails.withLock { $0 } ? nil : try Self.body(accounts: [1])
+            case "statuses": try Self.body(statuses: [1])
+            default: try Self.body()
+            }
+        }
+        let (model, display) = try makeModel("@user1@remote.example", transport: transport)
+        defer { model.stop() }
+        var found = 0
+        model.onFound = { _ in found += 1 }
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(Self.rows(display) == ["[accounts]", "failed-accounts", "[statuses]", "s1"])
+
+        fails.withLock { $0 = false }
+        model.recover()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(Self.rows(display) == ["[accounts]", "@a1", "[statuses]", "s1"])
+        #expect(found == 0)
+        #expect(transport.requests.map(Query.init).filter { $0.type == "statuses" }.count == 1)
+    }
+
+    /// ユーザーの最初の読み込みと、投稿の続きの両方を読めていなければ、電波が戻ったときに両方を読む。
+    @Test func recoveryReadsFailedCategoryAndFailedNextPage() async throws {
+        let fails = Mutex(true)
+        let transport = Self.transport { query in
+            let isRefused = fails.withLock { $0 }
+            return switch query.type {
+            case "accounts": isRefused ? nil : try Self.body(accounts: [1])
+            case "statuses": query.offset == 0 ? try Self.body(statuses: [3, 2]) : isRefused ? nil : try Self.body(statuses: [1])
+            default: try Self.body()
+            }
+        }
+        let (model, display) = try makeModel("猫", transport: transport)
+        defer { model.stop() }
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
+        model.approachEnd()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(Self.rows(display) == ["[accounts]", "failed-accounts", "[statuses]", "s3", "s2"])
+        #expect(display.footerState.isFailed)
+
+        fails.withLock { $0 = false }
+        model.recover()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(Self.rows(display) == ["[accounts]", "@a1", "[statuses]", "s3", "s2", "s1"])
+        #expect(!display.footerState.isFailed)
+    }
+
+    private static let loggedOut = RequestAccount(TimelineModelFixtures.credential(), isOtherAccount: false)
+
+    /// 3つの種類を並べている途中に、トークンが無効と分かって止まったら、届いた結果を残し、届いていない種類の見出しの下と末尾に理由を出す。
+    @Test func stoppingShowsReasonUnderUnreadCategory() async throws {
+        let gate = Gate()
+        let transport = RoutedTransport { request in
+            let query = Query(request)
+            if query.type == "accounts" { try await gate.wait() }
+            return (200, query.type == "statuses" ? try Self.body(statuses: [2, 1]) : try Self.body())
+        }
+        let (model, display) = try makeModel("猫", transport: transport)
+        model.startIfNeeded()
+        try await waitUntil { gate.waiterCount >= 1 && Self.rows(display) == ["[statuses]", "s2", "s1"] }
+
+        model.stopUntilLogin(as: Self.loggedOut)
+        #expect(Self.rows(display) == ["[accounts]", "failed-accounts", "[statuses]", "s2", "s1"])
+        #expect(display.entries.dropFirst().first == .search(.failed(.accounts, .loginRequired(Self.loggedOut))))
+        #expect(display.contentState == .loaded)
+        #expect(display.footerState == .failed(.loginRequired(Self.loggedOut)))
+    }
+
+    /// どの種類も読めずに止まったら、種類ごとに同じ理由を並べず、全体の失敗にする。サーバーが3つとも401で断ったときも同じ。引き継いだ候補も残さない。
+    @Test(arguments: [true, false])
+    func loggedOutSearchFailsAsWhole(isStopped: Bool) async throws {
+        let gate = Gate(isOpen: !isStopped)
+        let transport = RoutedTransport { _ in
+            try await gate.wait()
+            return (401, Data(#"{"error":"The access token was revoked"}"#.utf8))
+        }
+        let hashtag = try MastodonDecoder.make().decode(Hashtag.self, from: Data(#"{"name":"neko","url":"https://example.social/tags/neko","history":[]}"#.utf8))
+        let (model, display) = try makeModel("猫", carriedHashtags: [hashtag], transport: transport)
+        defer { model.stop() }
+        model.startIfNeeded()
+        #expect(Self.rows(display) == ["[hashtags]", "#neko"])
+        if isStopped {
+            try await waitUntil { gate.waiterCount >= 3 }
+            model.stopUntilLogin(as: Self.loggedOut)
+        } else {
+            try await waitUntil { model.runningTaskCount == 0 }
+        }
+        #expect(display.entries.isEmpty)
+        #expect(display.contentState == .failed(.loginRequired(Self.loggedOut)))
+        #expect(display.footerState == .idle)
     }
 
     /// 続きの読み込みに失敗したあとでも、再読み込みできたら失敗の表示を消す。

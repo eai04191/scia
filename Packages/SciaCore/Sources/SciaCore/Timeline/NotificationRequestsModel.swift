@@ -29,16 +29,26 @@ public final class NotificationRequestsModel {
     /// 回答済みのリクエストID。回答前に送信した読み込みのレスポンスに含まれていても、一覧に戻さない。
     private var answeredIDs: Set<String> = []
     private let client: MastodonClient
-    /// この一覧で開始したタスクのスコープ。セッションの`TaskScope`の子であり、セッション終了時にも閉じる。
+    /// 読み込みの所有者。このモデルが解放されたときにも止まる。
     private let tasks: TaskScope
+    /// 受け入れと無視を送る処理の所有者。トークンが無効と分かって読み込みを止めても閉じず、送れなかったことを伝える。
+    private let sending: TaskScope
     private let logger = SciaLog.logger(category: "notificationRequests")
     /// 実行中のタスク数。停止後に処理が走らないことをテストで確認するために使う。
-    public var runningTaskCount: Int { tasks.runningCount }
+    var runningTaskCount: Int { tasks.runningCount + sending.runningCount }
 
-    public init(client: MastodonClient, tasks: TaskScope) {
+    /// `session`の部品で作り、`session`に登録する。電波の回復などのやり直しと、トークンが無効と分かったときに止めるのを`session`から受け取る。
+    public convenience init(session: AccountSession) {
+        self.init(client: session.client, tasks: session.tasks)
+        session.register(self)
+    }
+
+    /// - Parameter tasks: このモデルが始める処理の、親の所有者。
+    init(client: MastodonClient, tasks: TaskScope) {
         self.client = client
-        self.tasks = tasks
-        loader = PagedListLoader(name: "notificationRequests", logger: logger, tasks: tasks)
+        self.tasks = tasks.child()
+        sending = tasks.child()
+        loader = PagedListLoader(name: "notificationRequests", logger: logger, tasks: self.tasks)
         loader.list = self
     }
 
@@ -78,7 +88,7 @@ public final class NotificationRequestsModel {
         guard !answeringIDs.contains(request.id), !answeredIDs.contains(request.id) else { return nil }
         logger.info("notificationRequests answer start decision=\(String(describing: decision), privacy: .public)")
         // 送り終える前に画面を閉じても、最後まで送るよう、送り終えるまでモデルを手放さない。
-        let task = tasks.run(.action) { [self] in
+        let task = sending.run(.action) { [self] in
             defer { answeringIDs.remove(request.id) }
             do {
                 try await client.answerNotificationRequest(request.id, decision)
@@ -86,10 +96,12 @@ public final class NotificationRequestsModel {
                 // すでに存在しない（他端末で処理済み等）。保留リストからなくなる点は同じなので、成功時と同様に削除する。
                 logger.info("notificationRequests answer found nothing")
             } catch {
-                loader.handle(error, during: "answer") { self.onFailure(decision, $0) }
+                guard !sending.isClosed, !(error is CancellationError) else { return }
+                logger.error("notificationRequests answer failed: \(SciaLog.describe(error), privacy: .public)")
+                onFailure(decision, ErrorPresentation(error))
                 return
             }
-            guard !tasks.isClosed else { return }
+            guard !sending.isClosed else { return }
             logger.info("notificationRequests answer done")
             answeredIDs.insert(request.id)
             requests.removeAll { $0.id == request.id }
@@ -131,6 +143,16 @@ extension NotificationRequestsModel: PagedList {
 
 extension NotificationRequestsModel: TimelineModel {}
 
+extension NotificationRequestsModel: SessionList {
+    public func recover() {
+        loader.retryFailedLoads()
+    }
+
+    public func stopUntilLogin(as account: RequestAccount) {
+        loader.stopUntilLogin(as: account)
+    }
+}
+
 /// 保留中の通知リクエスト対象ユーザー1人分の通知タイムライン。通知タブと同じグルーピング方式で、保留外の通知も含めて表示する。仕様はdocs/notification-filter.mdにある。
 /// ストリーミング、既読位置、未読数は持たない。
 @MainActor
@@ -145,18 +167,28 @@ public final class AccountNotificationsModel {
     private var presenter: TimelinePresenter { loader.presenter }
     public let filtering: StatusFiltering?
     private let store: NotificationStore
+    /// この一覧が始めた処理の所有者。このモデルが解放されたときにも止まる。
     private let tasks: TaskScope
     private let logger = SciaLog.logger(category: "accountNotifications")
-    public var runningTaskCount: Int { tasks.runningCount }
+    var runningTaskCount: Int { tasks.runningCount }
 
-    public init(accountID: String, client: MastodonClient, tasks: TaskScope) {
+    /// `session`の部品で作り、`session`に登録する。電波の回復などのやり直しと、トークンが無効と分かったときに止めるのを`session`から、
+    /// 削除、編集、ミュート、ブロックなどの変化を`session.statuses`から受け取る。
+    public convenience init(accountID: String, session: AccountSession) {
+        self.init(accountID: accountID, client: session.client, tasks: session.tasks)
+        session.register(self)
+        session.statuses.register(self)
+    }
+
+    /// - Parameter tasks: このモデルが始める処理の、親の所有者。
+    init(accountID: String, client: MastodonClient, tasks: TaskScope) {
         let filtering = StatusFiltering(context: .notifications, myAccountID: client.credential.accountID)
         self.filtering = filtering
         store = NotificationStore(pageSize: Self.pageSize, filtering: filtering) { query in
             try await client.notifications(query, from: accountID)
         }
-        self.tasks = tasks
-        loader = PagedListLoader(name: "accountNotifications", logger: logger, tasks: tasks)
+        self.tasks = tasks.child()
+        loader = PagedListLoader(name: "accountNotifications", logger: logger, tasks: self.tasks)
         loader.list = self
     }
 
@@ -249,3 +281,13 @@ extension AccountNotificationsModel: PagedList {
 extension AccountNotificationsModel: SessionStatusList {}
 
 extension AccountNotificationsModel: TimelineModel {}
+
+extension AccountNotificationsModel: SessionList {
+    public func recover() {
+        loader.retryFailedLoads()
+    }
+
+    public func stopUntilLogin(as account: RequestAccount) {
+        loader.stopUntilLogin(as: account)
+    }
+}

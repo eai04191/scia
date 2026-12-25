@@ -8,24 +8,18 @@ import UIKit
 
 /// 予約投稿タイムラインの読み込み。仕様はdocs/tabs.mdの「予約投稿」にある。
 @MainActor
-@Suite(.failureState)
+@Suite(.failureState, .scratch)
 struct ScheduledStatusesControllerTests {
+    private let sessions = TestAccountSessions()
+
     nonisolated private static func body(_ ids: [String]) -> Data {
         let items = ids.map { #"{"id":"\#($0)","scheduled_at":"2026-10-28T00:00:00.000Z","params":{"text":"予約\#($0)"},"media_attachments":[]}"# }
         return Data("[\(items.joined(separator: ","))]".utf8)
     }
 
-    private func makeController(tasks: TaskScope = TaskScope(), transport: some HTTPTransport) throws -> ScheduledStatusesController {
-        let credential = Credential(
-            instance: try #require(URL(string: "https://example.social")),
-            accessToken: "token",
-            clientID: "client-id",
-            clientSecret: "client-secret",
-            accountID: "1",
-            username: "alice"
-        )
+    private func makeController(transport: some HTTPTransport) throws -> ScheduledStatusesController {
         let account = Account(id: "1", username: "alice", acct: "alice", displayName: "Alice", avatar: URL(string: "https://example.social/a.png"))
-        return ScheduledStatusesController(client: MastodonClient(credential: credential, transport: transport), tasks: tasks, settings: AppDependencies.settings, myAccount: { account })
+        return ScheduledStatusesController(session: try sessions.make(transport: transport), myAccount: { _ in account })
     }
 
     /// 読み込み中に新しい予約投稿を作成できた場合、先行していた読み込みの古いレスポンスで予約行を消さない。再読み込みして最新のレスポンスを使う。
@@ -59,27 +53,26 @@ struct ScheduledStatusesControllerTests {
         #expect(calls.withLock { $0 } == 3)
     }
 
-    /// pull to refreshの読み込みも、タイムラインを所有するTaskScopeの子で走らせる。ログアウトで閉じたら止まる。
+    /// pull to refreshの読み込みも、セッションが所有する処理として走らせる。ログアウトでセッションを閉じたら止まる。
     @Test func refreshRunsInsideScope() async throws {
         let gate = Gate()
         let transport = ScriptedTransport { _ in
             try await gate.wait()
             return (200, Self.body([]))
         }
-        let tasks = TaskScope()
-        let controller = try makeController(tasks: tasks, transport: transport)
+        let controller = try makeController(transport: transport)
 
         let refreshing = Task { await controller.viewController.onRefresh() }
         try await waitUntil { gate.waiterCount == 1 }
         #expect(controller.runningTaskCount == 1)
-        tasks.close()
+        sessions.sessions.last?.close()
         await refreshing.value
 
         #expect(controller.runningTaskCount == 0)
     }
 
     /// 区切り線は、タイムラインの投稿と同じく、行と行のあいだにだけ、本文の左端から引く。区切り線を出さない設定では引かない。
-    @Test(.scratch, arguments: [false, true])
+    @Test(arguments: [false, true])
     func separatorsFollowPostAppearance(wraps: Bool) async throws {
         let controller = try makeController(transport: ScriptedTransport { _ in (200, Self.body(["60", "70", "80"])) })
         let settings = AppSettings.isolated()

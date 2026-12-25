@@ -413,9 +413,9 @@ final class SessionController {
         self.followedTagsList = followedTagsList
         // 自分のアカウントを読むのはselfなので、作り終えてからつなぐ。
         let myAccountReference = SessionReference()
-        let scheduled = ScheduledStatusesController(client: client, tasks: tasks.child(), settings: settings, myAccount: {
+        let scheduled = ScheduledStatusesController(session: session, myAccount: { purpose in
             guard let session = myAccountReference.session else { throw CancellationError() }
-            return try await session.myAccount()
+            return try await session.myAccount(purpose: purpose)
         })
         let serverFeeds = ServerFeedRegistry { [weak session] item in
             guard let session else { return nil }
@@ -443,7 +443,6 @@ final class SessionController {
         self.bookmarks = bookmarks
         self.favourites = favourites
         self.scheduled = scheduled
-        session.statuses.register(scheduled.model)
         self.home = home
         self.local = local
         self.federated = federated
@@ -1769,7 +1768,7 @@ final class SessionController {
     /// 保留中の通知のリストを開く。
     @discardableResult
     private func openNotificationRequests(from source: UIViewController) -> (NotificationRequestsController, TimelineViewController) {
-        let (controller, viewController) = NotificationRequestsController.make(client: client, settings: settings, tasks: tasks.child(), openPolicy: { [weak self] in
+        let (controller, viewController) = NotificationRequestsController.make(session: session, openPolicy: { [weak self] in
             self?.showNotificationPolicy()
         })
         controller.model.onAnswered = { [weak self] decision in
@@ -1799,12 +1798,11 @@ final class SessionController {
 
     /// 保留中の通知の1人分の、その人からの通知を開く。受け入れるか無視が済んだら、保留中の通知の画面に戻る。
     private func openAccountNotifications(of request: NotificationRequest, in requests: NotificationRequestsModel, from source: UIViewController) {
-        let (controller, viewController) = AccountNotificationsController.make(request: request, client: client, settings: settings, tasks: tasks.child(), answer: { [weak requests] decision in
+        let (controller, viewController) = AccountNotificationsController.make(request: request, session: session, answer: { [weak requests] decision in
             guard let requests else { return false }
             await requests.answer(request, decision)?.value
             return requests.isAnswered(request.id)
         })
-        session.statuses.register(controller.model)
         configure(viewController)
         source.navigationController?.push(viewController, as: .notificationRequest(id: request.id))
         controller.model.startIfNeeded()
@@ -2004,7 +2002,7 @@ final class SessionController {
     ///   - carried: 打っている途中の候補。そのユーザーとハッシュタグを、結果が届くまで引き継ぐ。
     ///   - presenter: 結果を並べるリスト。URLやハンドルが1つに決まったときに、この上に開く。
     private func makeSearchModel(_ input: SearchInput, scope: SearchModel.Scope, carried: SearchSuggestions.Content?, presenter viewController: TimelineViewController) -> SearchModel {
-        let model = SearchModel(input: input, scope: scope, carriedAccounts: carried?.accounts ?? [], carriedHashtags: carried?.hashtags ?? [], handles: session.handles, client: client, tasks: tasks.child())
+        let model = SearchModel(input: input, scope: scope, carriedAccounts: carried?.accounts ?? [], carriedHashtags: carried?.hashtags ?? [], session: session)
         // URLやハンドルが1つに決まったら、結果のタイムラインの上に開く。待つ間にタブを移ったり、ほかの画面を開いたりしていたら開かない。
         model.onFound = { [weak self, weak viewController] found in
             // 添付ファイルのビューアのように元の画面をウインドウに残したまま重ねる画面は、ナビゲーションの外にあるため、重ねている画面で見る。検索欄（`UISearchController`）は除く。
@@ -2022,7 +2020,6 @@ final class SessionController {
                 openProfile(account, from: viewController)
             }
         }
-        session.statuses.register(model)
         return model
     }
 
@@ -3130,16 +3127,15 @@ final class SessionController {
         pushedScheduled.removeAll { $0.viewController.navigationController == nil }
         // いちばん上に出ていれば、重ねてプッシュしない。
         guard !pushedScheduled.contains(where: { $0.viewController === navigation.topViewController }) else { return }
-        let list = ScheduledStatusesController(client: client, tasks: tasks.child(), settings: settings, myAccount: { [weak self] in
+        let list = ScheduledStatusesController(session: session, myAccount: { [weak self] purpose in
             guard let self else { throw CancellationError() }
-            return try await myAccount()
+            return try await myAccount(purpose: purpose)
         })
         list.viewController.mediaTransfers = mediaTransfers
         list.viewController.notices = notices
         list.viewController.onOpenURL = { [weak self] url, browser in self?.open(url, in: browser) }
         list.onRewrite = { [weak self] status in self?.confirmRewriting(status) }
         list.viewController.onLogIn = { [weak self] in self?.reauthenticate($0) }
-        session.statuses.register(list.model)
         pushedScheduled.append(list)
         list.viewController.listStyle.holdsChanges = shownSettingsCount > 0
         navigation.push(list.viewController, as: .scheduled)

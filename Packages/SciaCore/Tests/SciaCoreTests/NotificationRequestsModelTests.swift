@@ -8,6 +8,9 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct NotificationRequestsModelTests {
+    /// モデルが始める処理の親。手放すと閉じるので、テストの間は持っておく。
+    private let tasks = TaskScope()
+
     nonisolated private static let account = #"{"id":"2","username":"bob","acct":"bob@remote.example","display_name":"Bob","avatar":"https://example.social/avatars/bob.png","avatar_static":"https://example.social/avatars/bob.png","header":"https://example.social/headers/original/missing.png","header_static":"https://example.social/headers/original/missing.png","note":"","url":"https://remote.example/@bob","fields":[],"locked":false,"bot":false,"followers_count":0,"following_count":0,"statuses_count":0,"emojis":[]}"#
 
     nonisolated private static func requestsBody(_ ids: [String]) -> Data {
@@ -24,7 +27,7 @@ struct NotificationRequestsModelTests {
     }
 
     private func makeRequests(_ transport: RoutedTransport) -> (NotificationRequestsModel, RecordingTimelineDisplay) {
-        let model = NotificationRequestsModel(client: client(transport), tasks: TaskScope())
+        let model = NotificationRequestsModel(client: client(transport), tasks: tasks)
         let display = RecordingTimelineDisplay()
         model.display = display
         return (model, display)
@@ -85,6 +88,30 @@ struct NotificationRequestsModelTests {
         #expect(failures.withLock { $0 } == [.dismiss])
     }
 
+    /// 答えを送ってはじめてトークンが無効と分かり、読み込みが止まっても、送れなかったことを伝える。
+    @Test(.scratch) func answerRejectedByRevokedTokenIsReported() async throws {
+        let session = AccountSession.testing(transport: RoutedTransport { request in
+            switch request.url?.path() {
+            case "/api/v1/notifications/requests": (200, Self.requestsBody(["10"]))
+            default: (401, Data(#"{"error":"The access token was revoked"}"#.utf8))
+            }
+        })
+        defer { session.close() }
+        let model = NotificationRequestsModel(session: session)
+        let display = RecordingTimelineDisplay()
+        model.display = display
+        var failures: [ErrorPresentation] = []
+        model.onFailure = { _, failure in failures.append(failure) }
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
+
+        await model.answer(try #require(model.requests.first), .accept)?.value
+
+        #expect(session.authorization.state == .invalid)
+        #expect(failures.map(\.loggedOutAccount) == [RequestAccount(session.credential, isOtherAccount: false)])
+        #expect(requestIDs(display) == ["10"])
+    }
+
     /// 404は、もうないことなので、済んだときと同じく消す。
     @Test func missingRequestIsRemoved() async throws {
         let transport = RoutedTransport { request in
@@ -137,7 +164,7 @@ struct NotificationRequestsModelTests {
         let transport = RoutedTransport { request in
             request.url?.path() == "/api/v1/notifications" ? (200, Self.accountNotificationsBody) : (404, Data("{}".utf8))
         }
-        let model = AccountNotificationsModel(accountID: "2", client: client(transport), tasks: TaskScope())
+        let model = AccountNotificationsModel(accountID: "2", client: client(transport), tasks: tasks)
         let display = RecordingTimelineDisplay()
         model.display = display
 
@@ -153,7 +180,7 @@ struct NotificationRequestsModelTests {
     /// 通知のタイムラインと同じく、ブロックした相手の通知を閉じる動きで除く。
     @Test func accountNotificationsDropBlockedAccount() async throws {
         let transport = RoutedTransport { _ in (200, Self.accountNotificationsBody) }
-        let model = AccountNotificationsModel(accountID: "2", client: client(transport), tasks: TaskScope())
+        let model = AccountNotificationsModel(accountID: "2", client: client(transport), tasks: tasks)
         let display = RecordingTimelineDisplay()
         model.display = display
         model.startIfNeeded()

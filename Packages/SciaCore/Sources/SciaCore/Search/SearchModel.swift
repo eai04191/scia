@@ -35,7 +35,7 @@ public final class SearchModel {
         set { presenter.display = newValue }
     }
     private let presenter = TimelinePresenter()
-    /// URLやハンドルが1つに決まったときに呼ぶ。最初の読み込みでだけ呼び、pull to refreshしたときは呼ばない。
+    /// URLやハンドルが1つに決まったときに呼ぶ。確定したときと再試行を選択したときだけ呼び、pull to refreshしたときと、失敗したあとに自動で読んだときは呼ばない。
     public var onFound: ((Found) -> Void)?
     private let handles: HandleMatcher
     private let client: MastodonClient
@@ -55,23 +55,39 @@ public final class SearchModel {
     private let urlLoads: LoadQueue
     private var isStopped: Bool { tasks.isClosed }
     /// 走り終えていない処理の数。止めたあとに何も起きないことを、テストが確かめるのに使う。
-    public var runningTaskCount: Int { tasks.runningCount }
+    var runningTaskCount: Int { tasks.runningCount }
 
     private enum SectionState: Equatable {
         case loading
         case loaded
         case failed(ErrorPresentation)
+
+        /// 読めなかったなら、その理由。
+        var failure: ErrorPresentation? {
+            if case .failed(let presentation) = self { presentation } else { nil }
+        }
     }
 
+    /// `session`の部品で作り、`session`に登録する。電波の回復などのやり直しと、トークンが無効と分かったときに止めるのを`session`から、
+    /// 削除、編集、ミュート、ブロックなどの変化を`session.statuses`から受け取る。
     /// - Parameters:
     ///   - carriedAccounts: 打っている途中の候補のユーザー。3つの種類を並べるときに、ユーザーの結果が届くまで出す。
     ///   - carriedHashtags: 打っている途中の候補のハッシュタグ。3つの種類を並べるときに、ハッシュタグの結果が届くまで出す。
-    ///   - handles: ハンドルを確定したときに、結果からその人を見分ける比べ方（`AccountSession.handles`）。
-    public init(input: SearchInput, scope: Scope = .all, carriedAccounts: [Account] = [], carriedHashtags: [Hashtag] = [], handles: HandleMatcher, client: MastodonClient, tasks: TaskScope) {
+    public convenience init(input: SearchInput, scope: Scope = .all, carriedAccounts: [Account] = [], carriedHashtags: [Hashtag] = [], session: AccountSession) {
+        self.init(input: input, scope: scope, carriedAccounts: carriedAccounts, carriedHashtags: carriedHashtags, handles: session.handles, client: session.client, tasks: session.tasks)
+        session.register(self)
+        session.statuses.register(self)
+    }
+
+    /// - Parameters:
+    ///   - handles: ハンドルを確定したときに、結果からその人を見分ける比べ方。
+    ///   - tasks: この検索が始める処理の、親の所有者。
+    init(input: SearchInput, scope: Scope = .all, carriedAccounts: [Account] = [], carriedHashtags: [Hashtag] = [], handles: HandleMatcher, client: MastodonClient, tasks: TaskScope) {
         self.input = input
         self.scope = scope
         self.handles = handles
         self.client = client
+        let tasks = tasks.child()
         self.tasks = tasks
         loads = Dictionary(uniqueKeysWithValues: Self.categories(of: scope).map { ($0, LoadQueue(tasks: tasks)) })
         urlLoads = LoadQueue(tasks: tasks)
@@ -126,28 +142,34 @@ public final class SearchModel {
     }
 
     /// 読めなかった種類を再読み込みする。失敗の行を選択したときに、その種類を渡して呼ぶ。
-    /// - Parameter category: 再読み込みする種類。nilなら、最初の読み込みに失敗した種類と、続きの読み込みに失敗した種類をすべて再読み込みする。
+    /// - Parameter category: 再読み込みする種類。nilなら、最初の読み込みに失敗した種類をすべて再読み込みし、1つもなければ、読めなかった続きを読む。
     public func retry(_ category: SearchCategory?) {
-        guard !isStopped else { return }
-        // URLは1回の問い合わせで読み込ませるため、失敗したら同じ問い合わせをやり直す。種類ごとの検索では、投稿のURLを読み込まないため。
-        if isResolvingURL, categories.contains(where: { if case .failed = states[$0] { true } else { false } }) {
-            load(isRefresh: false, purpose: .action)
-            return
-        }
-        let failed = categories.filter { if case .failed = states[$0] { $0 == category || category == nil } else { false } }
-        guard !failed.isEmpty else {
-            loadNext(purpose: .action)
-            return
-        }
-        for category in failed {
-            states[category] = .loading
-            loadInitial(category, isRefresh: false, purpose: .action)
-        }
-        render(arrived: true, cause: .background)
+        guard !retryInitial(category.map { [$0] } ?? categories, purpose: .action) else { return }
+        loadNext(purpose: .action)
     }
 
     public func retry() {
         retry(nil)
+    }
+
+    /// 最初の読み込みに失敗した種類を再読み込みする。
+    /// - Returns: 再読み込みする種類があったか。
+    @discardableResult
+    private func retryInitial(_ candidates: [SearchCategory], purpose: RequestPurpose) -> Bool {
+        guard !isStopped else { return true }
+        // URLは1回の問い合わせで読み込ませるため、失敗したら同じ問い合わせをやり直す。種類ごとの検索では、投稿のURLを読み込まないため。
+        if isResolvingURL, categories.contains(where: { states[$0]?.failure != nil }) {
+            load(isRefresh: false, purpose: purpose)
+            return true
+        }
+        let failed = candidates.filter { states[$0]?.failure != nil }
+        guard !failed.isEmpty else { return false }
+        for category in failed {
+            states[category] = .loading
+            loadInitial(category, isRefresh: false, purpose: purpose)
+        }
+        render(arrived: true, cause: .background)
+        return true
     }
 
     /// 末尾が近づいたときに呼ぶ（どこまで近づいたらかは`TimelineLoadTrigger.isApproachingEnd(displaying:count:)`）。続きを読む。
@@ -158,6 +180,24 @@ public final class SearchModel {
     /// 読み込みを打ち切り、以後の結果を捨てる。
     public func stop() {
         tasks.close()
+    }
+
+    /// 通信が戻ったときやレート制限が明けたときに、読めなかった種類と続きを読む。
+    public func recover() {
+        retryInitial(categories, purpose: .display)
+        guard !nextFailures.isEmpty else { return }
+        loadNext(purpose: .display)
+    }
+
+    /// トークンが無効と分かったときに、セッションが呼ぶ。`stop()`で画面を外したあとなら何もしない。
+    public func stopUntilLogin(as account: RequestAccount) {
+        guard !isStopped else { return }
+        stop()
+        for category in categories where states[category] != .loaded {
+            states[category] = .failed(.loginRequired(account))
+        }
+        render(cause: .background)
+        presenter.showLoginRequired(for: account)
     }
 
     /// URLなら、まとめて1回で読み込ませる。ほかは種類ごとに並行に読む。始めた処理を返す。
@@ -181,7 +221,7 @@ public final class SearchModel {
                     }
                     model.render(arrived: true, cause: .background)
                     model.logger.info("resolve url done accounts=\(results.accounts.count, privacy: .public) statuses=\(results.statuses.count, privacy: .public)")
-                    if !isRefresh {
+                    if !isRefresh, purpose == .action {
                         model.reportFound(in: results)
                     }
                 } catch {
@@ -209,7 +249,7 @@ public final class SearchModel {
                 model.nextFailures[category] = nil
                 model.render(arrived: true, cause: .background)
                 model.logger.info("loadInitial done category=\(category.rawValue, privacy: .public) count=\(pager.count, privacy: .public)")
-                if !isRefresh, category == .accounts {
+                if !isRefresh, purpose == .action, category == .accounts {
                     await model.reportWrittenPerson(in: pager.accounts)
                 }
             } catch {
@@ -311,8 +351,7 @@ public final class SearchModel {
             switch states[category] {
             case .failed(let presentation):
                 // 投稿の失敗はフッターに出す。ほかの種類は、見出しの下に失敗の行を出す。
-                // URLは1回の問い合わせなので、種類ごとに出さず、リスト全体の失敗にする。
-                if scope == .all, category != .statuses, !isResolvingURL {
+                if scope == .all, category != .statuses, !failsAsWhole {
                     entries += [.search(.heading(category)), .search(.failed(category, presentation))]
                 }
             case .loaded:
@@ -341,6 +380,11 @@ public final class SearchModel {
         presenter.setContentState(contentState(isEmpty: entries.isEmpty))
         // 行がないときは、見つからなかったことをリストの全面に出す。フッターの終わりの文にも同じ文が出て重なるため、終わりを出さない。
         presenter.setFooterState(entries.isEmpty && footerState == .reachedEnd ? .idle : footerState)
+    }
+
+    /// 失敗を種類ごとに出さず、リスト全体の失敗にするか。URLは1回の問い合わせなのでまとめる。ログアウトされていて1つも読めていなければ、どの種類も同じ理由になるのでまとめる。
+    private var failsAsWhole: Bool {
+        isResolvingURL || categories.allSatisfy { states[$0]?.failure?.loggedOutAccount != nil }
     }
 
     private func rows(of pager: SearchPager) -> [TimelineEntry] {
@@ -391,7 +435,7 @@ public final class SearchModel {
             // 3つを並べるときは、ほかの種類が先に届いても、投稿を読んでいることを末尾に出す。
             return .loading
         case .failed(let presentation):
-            return scope == .all ? .failed(presentation) : .reachedEnd
+            return scope == .all && !failsAsWhole ? .failed(presentation) : .reachedEnd
         case .loaded:
             return presenter.isLoadingOlder || pager.isLoading ? .loading : .loaded(reachedEnd: pager.reachedEnd)
         }
@@ -412,6 +456,8 @@ public final class SearchModel {
         show(ErrorPresentation(error))
     }
 }
+
+extension SearchModel: SessionList {}
 
 extension SearchModel: SessionStatusList {}
 

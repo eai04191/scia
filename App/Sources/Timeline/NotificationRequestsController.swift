@@ -11,9 +11,9 @@ final class NotificationRequestsController {
     let model: NotificationRequestsModel
 
     /// - Parameter openPolicy: 右上のボタンで、通知のフィルタリングの設定を開く。
-    static func make(client: MastodonClient, settings: AppSettings, tasks: TaskScope, openPolicy: @escaping () -> Void) -> (NotificationRequestsController, TimelineViewController) {
-        let model = NotificationRequestsModel(client: client, tasks: tasks)
-        let viewController = TimelineViewController(texts: .notificationRequests, settings: settings) { [weak model] in await model?.refresh() }
+    static func make(session: AccountSession, openPolicy: @escaping () -> Void) -> (NotificationRequestsController, TimelineViewController) {
+        let model = NotificationRequestsModel(session: session)
+        let viewController = TimelineViewController(texts: .notificationRequests, settings: session.settings) { [weak model] in await model?.refresh() }
         let controller = NotificationRequestsController(model: model, viewController: viewController)
         viewController.lifetimeOwner = controller
         let item = UIBarButtonItem(title: TimelineScreenTexts.notificationPolicy, image: UIImage(systemName: "slider.horizontal.3"), primaryAction: UIAction { _ in openPolicy() })
@@ -39,12 +39,11 @@ final class AccountNotificationsController {
     /// - Parameter answer: 受け入れるか無視するかを送る。済んだらtrueを返す。
     static func make(
         request: NotificationRequest,
-        client: MastodonClient,
-        settings: AppSettings,
-        tasks: TaskScope,
+        session: AccountSession,
         answer: @escaping (NotificationRequestDecision) async -> Bool
     ) -> (AccountNotificationsController, TimelineViewController) {
-        let model = AccountNotificationsModel(accountID: request.account.id, client: client, tasks: tasks)
+        let settings = session.settings
+        let model = AccountNotificationsModel(accountID: request.account.id, session: session)
         let viewController = TimelineViewController(texts: .accountNotifications(name: settings.userDisplays.display(of: request.account, in: settings).name), settings: settings) { [weak model] in await model?.refresh() }
         let controller = AccountNotificationsController(model: model, viewController: viewController)
         viewController.lifetimeOwner = controller

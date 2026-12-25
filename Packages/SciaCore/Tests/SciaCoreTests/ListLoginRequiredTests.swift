@@ -7,16 +7,13 @@ import Testing
 @Suite(.serialized, .scratch)
 @MainActor
 struct ListLoginRequiredTests {
-    /// `AccountSession`に登録する一覧。
-    nonisolated static let sessionLists: [TestedList] = [.home, .notifications, .bookmarks, .followers]
-
     private let account = RequestAccount(TimelineModelFixtures.credential(), isOtherAccount: false)
     private var reason: ErrorPresentation { .loginRequired(account) }
 
     // MARK: - 中央と末尾
 
     /// 最初のページを読んでいる途中に止まっても、読み込み中のまま残さない。
-    @Test(arguments: sessionLists)
+    @Test(arguments: TestedList.allCases)
     func stoppingWhileLoadingShowsReason(list: TestedList) async throws {
         let gate = Gate()
         let server = ListServer(list) { _ in
@@ -35,7 +32,7 @@ struct ListLoginRequiredTests {
     }
 
     /// 一度も開いていない一覧でも、開いたときにつないだ画面に理由が出る。
-    @Test(arguments: sessionLists)
+    @Test(arguments: TestedList.allCases)
     func unopenedListShowsReason(list: TestedList) {
         let server = ListServer(list)
         let model = list.makeModel(server)
@@ -49,7 +46,7 @@ struct ListLoginRequiredTests {
     }
 
     /// 0件まで読み終えた一覧でも、もう新しい行を読めないので、行がないことの代わりに理由を出す。
-    @Test(arguments: sessionLists)
+    @Test(arguments: TestedList.allCases)
     func emptyListShowsReason(list: TestedList) async throws {
         let model = list.makeModel(ListServer(list) { _ in .lastPage([]) })
         model.start()
@@ -61,7 +58,7 @@ struct ListLoginRequiredTests {
 
     /// 続きを読んでいる途中に止まったら、読めた行を残し、末尾に理由を出す。
     /// - Parameter hasSent: 続きのリクエストを送ってから止まるか。送る前に止まったら、頼んだ処理は始まらずに終わる。
-    @Test(arguments: sessionLists, [true, false])
+    @Test(arguments: TestedList.allCases, [true, false])
     func stoppingWhileLoadingOlderShowsReasonAtEnd(list: TestedList, hasSent: Bool) async throws {
         let gate = Gate()
         let server = ListServer(list)
@@ -94,7 +91,7 @@ struct ListLoginRequiredTests {
     }
 
     /// 続きがあるまま止まったら、続きを頼んでいなくても、末尾に理由を出す。
-    @Test(arguments: sessionLists)
+    @Test(arguments: TestedList.allCases)
     func listWithOlderRowsShowsReasonAtEnd(list: TestedList) async throws {
         let model = list.makeModel(ListServer(list))
         try await model.load()
@@ -104,7 +101,7 @@ struct ListLoginRequiredTests {
     }
 
     /// 並びの終わりまで読んだ末尾は、ログインし直しても続きがないので、そのままにする。
-    @Test(arguments: [TestedList.home, .notifications, .followers])
+    @Test(arguments: [TestedList.home, .notifications, .notificationRequests, .accountNotifications, .followers])
     func reachedEndStays(list: TestedList) async throws {
         let model = list.makeModel(ListServer(list) { $0.position == .newest ? .lastPage([2, 1]) : .lastPage([]) })
         try await model.load()
@@ -117,7 +114,7 @@ struct ListLoginRequiredTests {
     }
 
     /// 画面を外して止めた一覧には、そのあとログアウトされたと分かっても、何も伝えない。
-    @Test(arguments: sessionLists)
+    @Test(arguments: TestedList.allCases)
     func closedListIsNotTold(list: TestedList) async throws {
         let model = list.makeModel(ListServer(list))
         try await model.load()
@@ -232,6 +229,9 @@ struct ListLoginRequiredTests {
                 SavedStatusesModel(kind: .bookmarks, session: session),
                 FollowedTagsModel(session: session),
                 AccountListModel(kind: .followers(accountID: "2"), session: session),
+                SearchModel(input: .text("猫"), scope: .only(.statuses), session: session),
+                NotificationRequestsModel(session: session),
+                AccountNotificationsModel(accountID: "2", session: session),
             ]
         }
         let loading = makeLists(), unopened = makeLists()

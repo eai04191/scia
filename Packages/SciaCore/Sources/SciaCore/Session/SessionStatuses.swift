@@ -4,9 +4,7 @@
 /// 同じ投稿が、いくつものタイムライン、通知、開いているプロフィールやスレッドにあることがあるため、どれにも同じ変化を当てる。
 /// ストリーミングで届いた変化は、各一覧が自分で受けるので、ここでは配らない。
 ///
-/// 一覧は、`FeedTimelineModel`、`NotificationsModel`、`SavedStatusesModel`を`init(…session:…)`で作ると登録される。
-/// `session`を受け取らない一覧（`ThreadModel`、`SearchModel`、`AccountNotificationsModel`、アプリが作る一覧）は、作ったときに`register(_:)`で登録する。
-/// 予約投稿の一覧（`ScheduledStatusesModel`）も`register(_:)`で登録する。
+/// SciaCoreの一覧のモデルは、`init(…session:…)`で作ると登録される。`session`を受け取らない一覧（`ThreadModel`とアプリが作る一覧）は、作ったときに`register(_:)`で登録する。
 /// 弱く持つので、外す必要はない。
 ///
 /// 引用元のカードは、一覧が持つ投稿を書き換えずに、ここで保持した変化（`quoteSources`）を出すときに当てる。

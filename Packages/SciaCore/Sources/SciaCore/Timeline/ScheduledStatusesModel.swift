@@ -33,7 +33,7 @@ public final class ScheduledStatusesModel {
     /// 結果を通知するタイムライン画面。弱く持つ。読み始めたあとに入れると、今の予約と状態をその画面に伝える。
     public weak var display: (any ScheduledStatusesDisplay)? {
         didSet {
-            guard let display, display !== oldValue, hasStarted else { return }
+            guard let display, display !== oldValue, hasPresented else { return }
             display.account = account
             display.setStatuses(statuses, animatingChanges: false)
             display.setContentState(contentState)
@@ -41,16 +41,20 @@ public final class ScheduledStatusesModel {
     }
     /// タイムライン全体の状態。
     public private(set) var contentState = ScheduledStatusesContentState.loading
+    /// 状態を一度でも渡したか。渡す前につないだ画面には何も渡さない。
+    private var hasPresented = false
     private var account: Account?
     /// 日時変更や取り消しに失敗したときに呼ぶ。エラーの表示方法は呼び出し元が決める。
     public var onFailure: (Operation, ErrorPresentation) -> Void = { _, _ in }
     /// 表示中の予約投稿一覧。
     public private(set) var statuses: [ScheduledStatus] = []
     private let client: MastodonClient
-    /// 行に表示する自身のアカウント情報を返す。セッションが取得済みの情報を再利用する。
-    private let myAccount: () async throws -> Account
-    /// このタイムラインで開始したタスクのスコープ。セッションの`TaskScope`の子であり、セッション終了時にも閉じる。
+    /// 行に表示する自身のアカウント情報を、渡した目的の通信で読んで返す。セッションが取得済みの情報を再利用する。
+    private let myAccount: (RequestPurpose) async throws -> Account
+    /// 読み込みの所有者。このモデルが解放されたときにも止まる。
     private let tasks: TaskScope
+    /// 日時の変更と取り消しを送る処理の所有者。トークンが無効と分かって読み込みを止めても閉じず、送れなかったことを伝える。
+    private let sending: TaskScope
     private let logger = SciaLog.logger(category: "scheduled")
     /// 実行中の再読み込みタスク。重複読み込みを防ぐ。
     private var loading: Task<Void, Never>?
@@ -62,12 +66,22 @@ public final class ScheduledStatusesModel {
     /// 画面を開いて表示中かどうか。表示中にフォアグラウンドへ復帰した際に再読み込みする。
     private var isShown = false
     /// 実行中のタスク数。停止後に処理が走らないことをテストで確認するために使う。
-    public var runningTaskCount: Int { tasks.runningCount }
+    public var runningTaskCount: Int { tasks.runningCount + sending.runningCount }
 
-    public init(client: MastodonClient, tasks: TaskScope, myAccount: @escaping () async throws -> Account) {
+    /// `session`の部品で作り、`session`に登録する。電波の回復などのやり直しと、トークンが無効と分かったときに止めるのを`session`から、投稿欄で予約した投稿を`session.statuses`から受け取る。
+    /// - Parameter myAccount: 行に出す自分のアカウントを、渡した目的の通信で読んで返す。もう読めていれば、送らずにそれを返す。
+    public convenience init(session: AccountSession, myAccount: @escaping (RequestPurpose) async throws -> Account) {
+        self.init(client: session.client, tasks: session.tasks, myAccount: myAccount)
+        session.register(self)
+        session.statuses.register(self)
+    }
+
+    /// - Parameter tasks: このモデルが始める処理の、親の所有者。
+    init(client: MastodonClient, tasks: TaskScope, myAccount: @escaping (RequestPurpose) async throws -> Account) {
         self.client = client
         self.myAccount = myAccount
-        self.tasks = tasks
+        self.tasks = tasks.child()
+        sending = tasks.child()
     }
 
     public func startIfNeeded() {
@@ -104,7 +118,7 @@ public final class ScheduledStatusesModel {
         if let loading { return loading }
         hasStarted = true
         loading = tasks.run(purpose) { [weak self] in
-            await self?.load()
+            await self?.load(purpose: purpose)
             self?.loading = nil
         }
         return loading
@@ -136,18 +150,19 @@ public final class ScheduledStatusesModel {
     }
 
     private func setContentState(_ state: ScheduledStatusesContentState) {
+        hasPresented = true
         contentState = state
         display?.setContentState(state)
     }
 
-    private func load() async {
+    private func load(purpose: RequestPurpose) async {
         if !hasLoaded {
             setContentState(.loading)
         }
         logger.info("scheduled load start")
         do {
             // 各行は自分のアバターと名前で描画するため、アカウント取得に失敗した場合はタイムライン全体の読み込み失敗とする。
-            let account = try await myAccount()
+            let account = try await myAccount(purpose)
             guard !tasks.isClosed else { return }
             self.account = account
             display?.account = account
@@ -181,16 +196,16 @@ public final class ScheduledStatusesModel {
     public func reschedule(_ scheduled: ScheduledStatus, to date: Date) {
         logger.info("scheduled reschedule start")
         // 送り終える前に画面を閉じても、最後まで送るよう、送り終えるまでモデルを手放さない。
-        tasks.run(.action) { [self] in
+        sending.run(.action) { [self] in
             do {
                 let moved = try await client.rescheduleStatus(scheduled.id, to: date)
-                guard !tasks.isClosed else { return }
+                guard !sending.isClosed else { return }
                 logger.info("scheduled reschedule done")
                 changeCount += 1
                 // ユーザー操作の結果として並び順が変わるため、アニメーションで行の移動先を見せる。
                 setStatuses(statuses.map { $0.id == moved.id ? moved : $0 }, animatingChanges: true)
             } catch {
-                guard !tasks.isClosed, !(error is CancellationError) else { return }
+                guard !sending.isClosed, !(error is CancellationError) else { return }
                 logger.error("scheduled reschedule failed: \(SciaLog.describe(error), privacy: .public)")
                 onFailure(.reschedule, ErrorPresentation(error))
             }
@@ -203,19 +218,19 @@ public final class ScheduledStatusesModel {
     public func cancel(_ scheduled: ScheduledStatus) {
         logger.info("scheduled cancel start")
         // 送り終える前に画面を閉じても、最後まで送るよう、送り終えるまでモデルを手放さない。
-        tasks.run(.action) { [self] in
+        sending.run(.action) { [self] in
             do {
                 try await client.cancelScheduledStatus(scheduled.id)
             } catch let error as MastodonAPIError where error.statusCode == 404 {
                 // すでに投稿済みか、他端末で取り消されている。予約からなくなる点は同じなので行を削除する。
                 logger.info("scheduled cancel found nothing")
             } catch {
-                guard !tasks.isClosed, !(error is CancellationError) else { return }
+                guard !sending.isClosed, !(error is CancellationError) else { return }
                 logger.error("scheduled cancel failed: \(SciaLog.describe(error), privacy: .public)")
                 onFailure(.cancel, ErrorPresentation(error))
                 return
             }
-            guard !tasks.isClosed else { return }
+            guard !sending.isClosed else { return }
             logger.info("scheduled cancel done")
             changeCount += 1
             // ユーザー操作の結果として行が消えるため、標準の削除アニメーションで閉じる。
@@ -225,3 +240,18 @@ public final class ScheduledStatusesModel {
 }
 
 extension ScheduledStatusesModel: RefreshableModel {}
+
+extension ScheduledStatusesModel: SessionList {
+    /// 最初の読み込みに失敗したままなら、再読み込みする。
+    public func recover() {
+        guard case .failed = contentState else { return }
+        reload(purpose: .display)
+    }
+
+    /// トークンが無効と分かったときに、セッションが呼ぶ。読めた予約は残し、1件もなければ、ログインし直すと読めることを出す。
+    public func stopUntilLogin(as account: RequestAccount) {
+        guard !tasks.isClosed else { return }
+        tasks.close()
+        setContentState(statuses.isEmpty ? .failed(.loginRequired(account)) : .loaded)
+    }
+}
