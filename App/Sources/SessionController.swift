@@ -2215,7 +2215,7 @@ final class SessionController {
     func showOperationStatus(from presenter: UIViewController? = nil) {
         operationStatus.reloadFailures()
         weak var sheet: UIViewController?
-        let controller = OperationStatusView.makeSheet(notices: operationStatus) { [weak self, weak presenter] subject in
+        let controller = OperationStatusView.makeSheet(notices: operationStatus, settings: settings) { [weak self, weak presenter] subject in
             sheet?.dismiss(animated: true) {
                 guard let viewer = presenter as? MediaViewerController else {
                     self?.open(subject)
@@ -2380,8 +2380,8 @@ final class SessionController {
             displaySettings: settings,
             loadDisplayDomain: nil,
             defaults: { [session] in await session.composeDefaults() },
-            avatarURL: cachedMyAccount?.avatarStatic,
-            loadAvatarURL: { [weak self] in try? await self?.myAccount(purpose: .display).avatarStatic }
+            profile: cachedMyAccount,
+            loadProfile: { [weak self] in try? await self?.myAccount(purpose: .display) }
         )
     }
 
@@ -2408,8 +2408,8 @@ final class SessionController {
                 }
             },
             defaults: otherAccounts.composeDefaults(of: account),
-            avatarURL: account.profile?.avatarStatic,
-            loadAvatarURL: { await account.loadedProfile()?.avatarStatic }
+            profile: account.profile,
+            loadProfile: { await account.loadedProfile() }
         )
     }
 
@@ -3195,6 +3195,7 @@ final class SessionController {
         let model = SignedInAccountsModel(
             registry: registry,
             currentID: accountManagement.currentID(),
+            settings: settings,
             tasks: tasks.child(),
             loadProfile: { [otherAccounts, client, credential] account in
                 guard account.id != credential.id else { return { try await client.ownAccount() } }

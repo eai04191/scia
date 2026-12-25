@@ -45,7 +45,7 @@ public final class UserDisplay {
         public let animates: Bool
     }
 
-    public struct Snapshot: Equatable {
+    public struct Snapshot: Sendable, Equatable {
         public let name: String
         public let emojis: [CustomEmoji]
         public let avatar: URL?

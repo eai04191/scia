@@ -15,15 +15,19 @@ public final class OperationStatus {
         public let displayedID: Status.ID
         /// タイムラインになかったときに開く、投稿のページ。
         public let url: URL?
+        /// 投稿した人の`acct`。今のアカウントのサーバーから見たもの。これを残す前に保存した失敗では、nil。
+        public let acct: String?
+        /// 投稿した人の、サーバーにある名前。画面には`authorName(in:)`を出す。
         public let authorName: String
         /// 本文を1行にしたもの。注意書きつきの投稿は、タイムラインと同じく注意書きだけにする。
         /// 「操作の状況」の行では画像を描かないため、名前と本文のカスタム絵文字は省く。
         public let excerpt: String
 
-        public init(statusID: Status.ID, displayedID: Status.ID, url: URL?, authorName: String, excerpt: String) {
+        public init(statusID: Status.ID, displayedID: Status.ID, url: URL?, acct: String?, authorName: String, excerpt: String) {
             self.statusID = statusID
             self.displayedID = displayedID
             self.url = url
+            self.acct = acct
             self.authorName = authorName
             self.excerpt = excerpt
         }
@@ -38,9 +42,18 @@ public final class OperationStatus {
                 statusID: status.id,
                 displayedID: displayed.id,
                 url: displayed.url,
+                acct: displayed.account.acct,
                 authorName: name.isEmpty ? displayed.account.acct : name,
                 excerpt: Self.textWithoutEmojis(text)
             )
+        }
+
+        /// 行に出す、投稿した人の名前。「表示をカスタマイズ」で変えていれば、変えた名前。
+        /// - Parameter settings: 今のアカウントの設定。
+        @MainActor
+        public func authorName(in settings: AppSettings) -> String {
+            guard let key = acct.flatMap(settings.userDisplayKey(acct:)) else { return authorName }
+            return settings.userDisplays.rules[key]?.name ?? authorName
         }
 
         /// カスタム絵文字を省き、段落と改行を空白でつないだ1行の文字。

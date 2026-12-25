@@ -1145,7 +1145,7 @@ extension ProfileEditViewController: UITableViewDataSource, UITableViewDelegate 
             guard editor.endorsementsSource.value != nil else { return sectionLoadingCell() }
             guard let account = editor.endorsedAccounts[safe: indexPath.row] else { return endorsementAddCell }
             let cell = tableView.dequeueReusableCell(withIdentifier: ProfileEditAccountCell.reuseIdentifier, for: indexPath)
-            (cell as? ProfileEditAccountCell)?.configure(account: account, avatar: settings.global.avatar, language: settings.global.textLanguages(), settings: settings)
+            (cell as? ProfileEditAccountCell)?.configure(account: account, display: settings.userDisplays.display(of: account, in: settings), avatar: settings.global.avatar, language: settings.global.textLanguages(), settings: settings)
             return cell
         case .flags:
             let cell = UITableViewCell()

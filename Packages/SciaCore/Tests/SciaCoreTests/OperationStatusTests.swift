@@ -1,7 +1,9 @@
 import Foundation
+import SciaTesting
 import Testing
 @_spi(FailureDisplay) @testable import SciaCore
 
+@Suite(.scratch)
 @MainActor
 struct OperationStatusTests {
     private let reason = ErrorPresentation(message: "サーバーで問題が起きています。", code: "HTTP 502")
@@ -63,6 +65,22 @@ struct OperationStatusTests {
 
         #expect(subject.authorName == "Bob")
         #expect(subject.excerpt == "やった できた")
+    }
+
+    /// 「表示をカスタマイズ」で名前を変えた人の投稿なら、変えた名前を出す。変えていなければ、カスタム絵文字を省いたサーバーの名前のまま。
+    @Test func subjectNamesAuthorAsCustomized() throws {
+        let settings = AppSettings(defaults: TestScratch.defaults("OperationStatusTests")).forAccount("@me@example.net")
+        settings.setUserDisplayDomain("example.net")
+        let image = try #require(URL(string: "https://example.social/e.png"))
+        let author = Account(id: "2", username: "bob", acct: "bob", displayName: "Bob :cat:", avatar: nil, emojis: [CustomEmoji(shortcode: "cat", url: image, staticUrl: image)])
+        let subject = OperationStatus.Subject(Status(id: "1", createdAt: Date(timeIntervalSince1970: 0), account: author, content: "", spoilerText: "", url: nil))
+        #expect(subject.authorName(in: settings) == "Bob")
+
+        try settings.userDisplays.save(UserDisplayRule(name: "職場のbob"), for: author, in: settings)
+
+        #expect(subject.authorName(in: settings) == "職場のbob")
+        // ほかのサーバーのアカウントから見た`bob`は、別の人。
+        #expect(subject.authorName(in: settings.forAccount("@me@other.example")) == "Bob")
     }
 
     @Test func subjectOfSpoileredStatusShowsOnlyTheSpoiler() {

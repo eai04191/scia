@@ -612,13 +612,19 @@ final class ProfileEditAccountCell: UITableViewCell {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func configure(account: Account, avatar: AvatarAppearance, language: TextLanguages, settings: AppSettings) {
-        avatarView.apply(AvatarView.Content(url: account.avatarStatic, appearance: avatar, animates: false))
+    /// - Parameter display: 「表示をカスタマイズ」で変えた表示。nilなら、サーバーにある名前とアバターのまま出す。
+    func configure(account: Account, display: UserDisplay?, avatar: AvatarAppearance, language: TextLanguages, settings: AppSettings) {
+        let (name, emojis, avatarURL) = if let display {
+            (display.name, display.emojis, display.avatarStatic)
+        } else {
+            (account.displayNameOrUsername, account.emojis, account.avatarStatic)
+        }
+        avatarView.apply(AvatarView.Content(url: avatarURL, appearance: avatar, animates: false))
         nameLabel.attributedText = RichTextRenderer(font: .preferredFont(forTextStyle: .body), textColor: .label, settings: settings, emojiImages: AppDependencies.emojiImages, animatesEmojis: false, language: language, emojiStyle: AccountLabelAppearance(AppearanceSource(settings: settings)).text.emojiStyle ?? .system)
-            .render(.plain(account.displayNameOrUsername, emojis: account.emojis))
+            .render(.plain(name, emojis: emojis))
             .truncatingTail(alignment: .natural)
         handleLabel.text = "@\(account.acct)"
         // 人のリストの行と同じく、描いた名前を読ませる。カスタム絵文字の`:shortcode:`を読ませないため。
-        accessibilityLabel = TextLists.account(name: nameLabel.attributedText?.string ?? account.displayNameOrUsername, acct: account.acct)
+        accessibilityLabel = TextLists.account(name: nameLabel.attributedText?.string ?? name, acct: account.acct)
     }
 }

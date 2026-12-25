@@ -7,7 +7,7 @@ import SciaTesting
 @MainActor
 struct OperationFailureStoreTests {
     private let reason = ErrorPresentation(message: "サーバーが一時的に応答できません。", code: "HTTP 502")
-    private let subject = OperationStatus.Subject(statusID: "2", displayedID: "1", url: URL(string: "https://example.social/@bob/1"), authorName: "Bob", excerpt: "本文")
+    private let subject = OperationStatus.Subject(statusID: "2", displayedID: "1", url: URL(string: "https://example.social/@bob/1"), acct: "bob", authorName: "Bob", excerpt: "本文")
     private let date = Date(timeIntervalSince1970: 1_790_000_000)
 
     private func credential(_ username: String) throws -> Credential {
@@ -30,6 +30,25 @@ struct OperationFailureStoreTests {
         let restored = OperationStatus(store: .init(defaults: defaults, account: "alice@example.social")) { date }
 
         #expect(restored.failures == [failure])
+    }
+
+    /// 投稿した人の`acct`を残す前のバージョンが保存した失敗も、残さず読み戻す。1件でも読めないと、保存した失敗が全部消えるため。
+    @Test func restoresFailuresSavedWithoutAcct() throws {
+        let defaults = TestScratch.defaults("OperationFailureStoreTests")
+        let key = AccountScopedDefaults.key("operationFailures", account: "alice@example.social")
+        OperationStatus(store: .init(defaults: defaults, account: "alice@example.social")) { date }
+            .recordFailure(title: "お気に入りを変更できませんでした", reason: reason, subject: subject)
+        let saved = try #require(defaults.data(forKey: key))
+        var failures = try #require(JSONSerialization.jsonObject(with: saved) as? [[String: Any]])
+        var savedSubject = try #require(failures[0]["subject"] as? [String: Any])
+        #expect(savedSubject.removeValue(forKey: "acct") as? String == "bob")
+        failures[0]["subject"] = savedSubject
+        defaults.set(try JSONSerialization.data(withJSONObject: failures), forKey: key)
+
+        let restored = OperationStatus(store: .init(defaults: defaults, account: "alice@example.social")) { date }
+
+        #expect(restored.failures.map(\.subject?.authorName) == ["Bob"])
+        #expect(restored.failures.map(\.subject?.acct) == [nil])
     }
 
     /// ログインし直すボタンのためのアカウントは、読み戻した失敗には残らない。

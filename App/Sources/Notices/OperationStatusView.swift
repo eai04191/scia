@@ -6,6 +6,8 @@ import UIKit
 /// タブの「通知」（Mastodonの通知）と混同しないよう、「通知」という言葉は使わない。
 struct OperationStatusView: View {
     let notices: OperationStatus
+    /// 投稿した人の名前を描く、今のアカウントの設定。
+    let settings: AppSettings
     /// 行の投稿を開く。「操作の状況」を閉じてから開くのは呼び出し側で行う。
     let onOpen: (OperationStatus.Subject) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -36,7 +38,7 @@ struct OperationStatusView: View {
                 if !notices.activities.isEmpty {
                     Section(OperationStatusTexts.activitiesHeader) {
                         ForEach(notices.activities) { activity in
-                            ActivityRow(activity: activity) { notices.stop(activity.id) }
+                            ActivityRow(activity: activity, settings: settings) { notices.stop(activity.id) }
                         }
                     }
                 }
@@ -46,7 +48,7 @@ struct OperationStatusView: View {
                             .foregroundStyle(.secondary)
                     }
                     ForEach(notices.failures) { failure in
-                        FailureRow(failure: failure, time: notices.timeText(of: failure), accessibilityTime: notices.accessibilityTimeText(of: failure), onOpen: onOpen)
+                        FailureRow(failure: failure, settings: settings, time: notices.timeText(of: failure), accessibilityTime: notices.accessibilityTimeText(of: failure), onOpen: onOpen)
                             .swipeActions {
                                 Button(OperationStatusTexts.delete, role: .destructive) {
                                     withAnimation { notices.removeFailure(failure.id) }
@@ -79,6 +81,7 @@ struct OperationStatusView: View {
 
 private struct ActivityRow: View {
     let activity: OperationStatus.Activity
+    let settings: AppSettings
     /// 行から処理を停止するコールバック。キャンセル不可の処理ではボタンを表示しない。
     let onStop: () -> Void
 
@@ -96,7 +99,7 @@ private struct ActivityRow: View {
                     }
                 }
                 if let subject = activity.subject {
-                    SubjectLine(subject: subject)
+                    SubjectLine(subject: subject, settings: settings)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -169,6 +172,7 @@ private struct ProgressRingStopButton: View {
 
 private struct FailureRow: View {
     let failure: OperationStatus.Failure
+    let settings: AppSettings
     let time: String
     let accessibilityTime: String
     let onOpen: (OperationStatus.Subject) -> Void
@@ -215,7 +219,7 @@ private struct FailureRow: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(4)
             if let subject = failure.subject {
-                SubjectLine(subject: subject)
+                SubjectLine(subject: subject, settings: settings)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -227,10 +231,11 @@ private struct FailureRow: View {
 /// 名前は1行で省略し、本文は次の行から表示する。1行につなげると長い名前で埋まって本文が見えなくなるため。
 private struct SubjectLine: View {
     let subject: OperationStatus.Subject
+    let settings: AppSettings
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(subject.authorName)
+            Text(subject.authorName(in: settings))
                 .fontWeight(.semibold)
                 .lineLimit(1)
             Text(subject.excerpt)
@@ -251,8 +256,8 @@ private struct SubjectLine: View {
 extension OperationStatusView {
     /// ハーフモーダルで開き、引き上げると全画面に広がるシートを生成する。
     @MainActor
-    static func makeSheet(notices: OperationStatus, onOpen: @escaping (OperationStatus.Subject) -> Void) -> UIViewController {
-        let controller = UIHostingController(rootView: OperationStatusView(notices: notices, onOpen: onOpen))
+    static func makeSheet(notices: OperationStatus, settings: AppSettings, onOpen: @escaping (OperationStatus.Subject) -> Void) -> UIViewController {
+        let controller = UIHostingController(rootView: OperationStatusView(notices: notices, settings: settings, onOpen: onOpen))
         if let sheet = controller.sheetPresentationController {
             sheet.detents = [.medium(), .large()]
             sheet.prefersGrabberVisible = true

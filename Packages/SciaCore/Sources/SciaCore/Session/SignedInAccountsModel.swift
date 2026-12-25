@@ -9,28 +9,23 @@ public final class SignedInAccountsModel {
     public struct Row: Identifiable, Sendable {
         public let credential: Credential
         public let isCurrent: Bool
-        /// 読めたプロフィール。読めるまでと読めなかったときはnil。
-        public let profile: Account?
+        /// 行に出す名前とアバター。「表示をカスタマイズ」で変えていれば、変えたもの。読めるまでと読めなかったときはnil。
+        public let display: UserDisplay.Snapshot?
         /// 今の資格情報で401が返った。
         public let isLoggedOut: Bool
 
         public var id: Credential.ID { credential.id }
 
         /// 行の名前。読めるまでは`@username`。
-        public var name: String { profile?.displayNameOrUsername ?? "@\(credential.username)" }
+        public var name: String { display?.name ?? "@\(credential.username)" }
 
-        /// 名前に入るカスタム絵文字。自分のアカウントの`acct`にはサーバー名がないので、ログインしたサーバーの絵文字とする。
-        public var emojis: [CustomEmoji] {
-            (profile?.emojis ?? []).map { emoji in
-                var emoji = emoji
-                if emoji.domain == nil { emoji.domain = credential.server }
-                return emoji
-            }
-        }
+        /// 名前に入るカスタム絵文字。
+        public var emojis: [CustomEmoji] { display?.emojis ?? [] }
     }
 
     @ObservationIgnored private let registry: AccountRegistry
     @ObservationIgnored private let currentID: Credential.ID?
+    @ObservationIgnored private let settings: AppSettings
     @ObservationIgnored private let loadProfile: @MainActor (Credential) -> @Sendable () async throws -> Account
     @ObservationIgnored private let logIn: @MainActor (Credential) async -> Void
     @ObservationIgnored private let tasks: TaskScope
@@ -41,18 +36,21 @@ public final class SignedInAccountsModel {
 
     /// - Parameters:
     ///   - currentID: チェックマークを付けるアカウント。ダミーのアカウントを出している間はnil。
+    ///   - settings: 端末の設定。どのアカウントのものでもよい。行の名前とアバターは、行ごとにそのアカウントの設定から引く。
     ///   - loadProfile: そのアカウントのトークンで、そのアカウント自身を読むもの。トークンが無効なら401の`MastodonAPIError`を投げる。
     ///   - logIn: そのアカウントにログインし直す。使うアカウントは替えない。
     ///   - tasks: 読み込みを始める所有者。
     public init(
         registry: AccountRegistry,
         currentID: Credential.ID?,
+        settings: AppSettings,
         tasks: TaskScope,
         loadProfile: @escaping @MainActor (Credential) -> @Sendable () async throws -> Account,
         logIn: @escaping @MainActor (Credential) async -> Void
     ) {
         self.registry = registry
         self.currentID = currentID
+        self.settings = settings
         self.tasks = tasks
         self.loadProfile = loadProfile
         self.logIn = logIn
@@ -63,10 +61,18 @@ public final class SignedInAccountsModel {
             Row(
                 credential: credential,
                 isCurrent: credential.id == currentID,
-                profile: profiles[credential.id],
+                display: profiles[credential.id].map { profile in
+                    let settings = displaySettings(of: credential)
+                    return settings.userDisplays.display(of: profile, in: settings).snapshot
+                },
                 isLoggedOut: loggedOut[credential.id] == credential
             )
         }
+    }
+
+    /// 自分の`acct`にはサーバー名がなく、渡した設定のアカウントのサーバー名を補って引く。ほかのアカウントの設定で引くと、そのサーバーにいる同じ名前の別の人の表示になる。
+    private func displaySettings(of credential: Credential) -> AppSettings {
+        settings.forAccount(credential.handle)
     }
 
     /// すべてのアカウントを再読み込みする。再読み込みしている間は、前に読めたものを出したままにする。
@@ -98,6 +104,9 @@ public final class SignedInAccountsModel {
             do {
                 let account = try await fetch()
                 guard let self, !Task.isCancelled else { return }
+                // 前にタイムラインなどで受け取った表示があれば、それより新しいこのプロフィールに替える。
+                let settings = displaySettings(of: credential)
+                settings.userDisplays.receive(account, in: settings)
                 profiles[id] = account
                 loggedOut[id] = nil
             } catch let error as MastodonAPIError where error.isUnauthorized {

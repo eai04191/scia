@@ -38,7 +38,7 @@ enum OperationStatusCatalog {
                     title: "ダウンロード中",
                     value: "100%",
                     fraction: 1,
-                    subject: OperationStatus.Subject(statusID: "long", displayedID: "long", url: nil, authorName: "とても長い表示名のアカウントで、名前だけで1行を使い切ってしまうかもしれない人", excerpt: "止めるボタンと並べたときに本文がどこで切れるかを確かめるための長い本文です。")
+                    subject: OperationStatus.Subject(statusID: "long", displayedID: "long", url: nil, acct: nil, authorName: "とても長い表示名のアカウントで、名前だけで1行を使い切ってしまうかもしれない人", excerpt: "止めるボタンと並べたときに本文がどこで切れるかを確かめるための長い本文です。")
                 ), onStop: {})
             },
             state("上限の\(OperationStatus.failureLimit)件") { notices in
@@ -54,6 +54,7 @@ enum OperationStatusCatalog {
                         statusID: "long",
                         displayedID: "long",
                         url: nil,
+                        acct: nil,
                         authorName: "とても長い表示名のアカウントで、名前だけで1行を使い切ってしまうかもしれない人",
                         excerpt: "長い本文の冒頭を2行で切るかを確かめるための本文です。改行を含む投稿も1行にまとめて出します。ここから先は切れて見えないはずの文です。"
                     )
@@ -93,6 +94,7 @@ enum OperationStatusCatalog {
             statusID: "catalog-\(index)",
             displayedID: "catalog-\(index)",
             url: nil,
+            acct: nil,
             authorName: "カタログのアカウント",
             excerpt: "「操作の状況」のリストを確かめるための投稿 \(index)。"
         )
@@ -128,6 +130,6 @@ enum OperationStatusCatalog {
 
     @MainActor
     private static func host(_ notices: OperationStatus) -> CatalogControllerHost {
-        CatalogControllerHost(UIHostingController(rootView: OperationStatusView(notices: notices) { _ in }), height: 480)
+        CatalogControllerHost(UIHostingController(rootView: OperationStatusView(notices: notices, settings: AppDependencies.settings) { _ in }), height: 480)
     }
 }

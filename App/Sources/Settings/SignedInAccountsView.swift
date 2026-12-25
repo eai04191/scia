@@ -121,8 +121,8 @@ private struct SignedInAccountRow: View {
 
     @ViewBuilder
     private var avatar: some View {
-        if let profile = row.profile {
-            AvatarImage(url: profile.avatarStatic, appearance: settings.global.avatar)
+        if let display = row.display {
+            AvatarImage(url: display.avatarStatic, appearance: settings.global.avatar)
         } else {
             Image(systemName: "person.crop.circle")
                 .font(.title2)
