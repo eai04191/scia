@@ -342,17 +342,69 @@ struct MediaReencoderTests {
     @Test(arguments: [false, true])
     func exportWritesAudioUnlessRemoved(removesAudio: Bool) async throws {
         let directory = try makeDirectory()
+        let source = try await makeVideoWithAudio(in: directory)
+        let output = directory.appending(path: "small.mp4")
+        // ほかのビルドと重なるとコーデックが100倍以上遅くなるので、読み始めの上限には長い値を渡し、遅さで失敗にしない。
+        try await VideoReencoder.export(
+            source, size: PixelSize(width: 160, height: 90), frameRate: nil, bitRate: 200_000, audioBitRate: 128_000, removesAudio: removesAudio,
+            destination: output, readingStart: VideoReadingStart(audioLimit: .seconds(3600)), progress: noteExport()
+        )
+        #expect(try #require(await VideoReencoder.info(of: output)).hasAudio == !removesAudio)
+    }
+
+    /// 音声の処理が応答せず読み始めが戻らないときは、上限まで待って失敗にする。あとから戻ったら読み出しをやめ、ファイルを残さない。
+    @Test func failsWhenReadingDoesNotStartWithinTheLimit() async throws {
+        let directory = try makeDirectory()
+        let source = try await makeVideoWithAudio(in: directory)
+        let output = directory.appending(path: "small.mp4")
+        let clock = TestClock()
+        let start = HeldReadingStart()
+        defer { start.release() }
+        let export = Task {
+            try await VideoReencoder.export(
+                source, size: PixelSize(width: 160, height: 90), frameRate: nil, bitRate: 200_000, audioBitRate: 128_000, destination: output,
+                clock: clock, readingStart: VideoReadingStart(startReading: start.run), progress: { _ in }
+            )
+        }
+        try await waitUntil { start.isHeld }
+
+        try await clock.advance(afterSleeping: ResponseWait.limit)
+        await #expect(throws: MediaReencodingError.videoFailed) { try await export.value }
+
+        start.release()
+        try await waitUntil { start.readerStatus == .cancelled }
+        #expect(!FileManager.default.fileExists(atPath: output.path(percentEncoded: false)))
+    }
+
+    /// 読み始めが戻るのを待っている間に添付を外したら、戻るのを待たずに終わる。
+    @Test func cancellingEndsWithoutWaitingForReadingToStart() async throws {
+        let directory = try makeDirectory()
+        let source = try await makeVideoWithAudio(in: directory)
+        let output = directory.appending(path: "small.mp4")
+        let start = HeldReadingStart()
+        defer { start.release() }
+        let export = Task {
+            try await VideoReencoder.export(
+                source, size: PixelSize(width: 160, height: 90), frameRate: nil, bitRate: 200_000, audioBitRate: 128_000, destination: output,
+                clock: TestClock(), readingStart: VideoReadingStart(startReading: start.run), progress: { _ in }
+            )
+        }
+        try await waitUntil { start.isHeld }
+
+        export.cancel()
+        await #expect(throws: CancellationError.self) { try await export.value }
+
+        start.release()
+        try await waitUntil { start.readerStatus == .cancelled }
+        #expect(!FileManager.default.fileExists(atPath: output.path(percentEncoded: false)))
+    }
+
+    private func makeVideoWithAudio(in directory: URL) async throws -> URL {
         let video = directory.appending(path: "video.mov")
         try await writeVideo(width: 320, height: 180, to: video)
         let source = directory.appending(path: "clip.mp4")
         try await TestVideo.addingSilentAudio(to: video, destination: source)
-
-        let output = directory.appending(path: "small.mp4")
-        try await VideoReencoder.export(
-            source, size: PixelSize(width: 160, height: 90), frameRate: nil, bitRate: 200_000, audioBitRate: 128_000, removesAudio: removesAudio,
-            destination: output, progress: noteExport()
-        )
-        #expect(try #require(await VideoReencoder.info(of: output)).hasAudio == !removesAudio)
+        return source
     }
 
     /// リサイズして書き出した動画には位置情報を書き込まない。
@@ -487,6 +539,37 @@ struct MediaReencoderTests {
         for (actualLuma, expectedLuma) in zip(actual, expected) {
             #expect(abs(actualLuma - expectedLuma) < 0.03, "書き出した明るさ \(actual)、Appleの変換 \(expected)")
         }
+    }
+}
+
+/// `release()`を呼ぶまで戻らない読み始め。応答しない音声の処理の代わりにする。
+private final class HeldReadingStart: Sendable {
+    private struct State {
+        nonisolated(unsafe) var reader: AVAssetReader?
+        var isReleased = false
+    }
+
+    private let state = Mutex(State())
+    private let gate = DispatchSemaphore(value: 0)
+
+    /// 読み始めが呼ばれ、戻らずに止まっている。
+    var isHeld: Bool { state.withLock { $0.reader != nil && !$0.isReleased } }
+
+    var readerStatus: AVAssetReader.Status? { state.withLock { $0.reader?.status } }
+
+    @Sendable func run(_ reader: AVAssetReader) -> Bool {
+        nonisolated(unsafe) let reader = reader
+        state.withLock { $0.reader = reader }
+        gate.wait()
+        return reader.startReading()
+    }
+
+    func release() {
+        let isFirst = state.withLock { state in
+            defer { state.isReleased = true }
+            return !state.isReleased
+        }
+        if isFirst { gate.signal() }
     }
 }
 

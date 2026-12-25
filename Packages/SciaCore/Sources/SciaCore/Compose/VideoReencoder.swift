@@ -53,71 +53,35 @@ public enum VideoReencoder {
         clock: any Clock<Duration> = SystemTime.clock,
         progress: @escaping @Sendable (Double) -> Void
     ) async throws {
-        let asset = AVURLAsset(url: url)
-        guard let videoTrack = try await asset.loadTracks(withMediaType: .video).first else { throw MediaReencodingError.videoFailed }
-        let audioTrack = removesAudio ? nil : try await asset.loadTracks(withMediaType: .audio).first
-        let duration = try await asset.load(.duration).seconds
-
-        // 合成では向きだけを反映し、色は元のまま渡す。大きさは書き出す側でリサイズする。
-        // 合成の色空間をBT.709にすると、HLGの値がそのままBT.709の値として出て、トーンマッピングも色域の変換も起きない。
-        var configuration = try await AVVideoComposition.Configuration(for: asset)
-        if let frameRate {
-            // 映像が1本なら、合成は元のトラックのフレームの時刻を使い、`frameDuration`を見ない。元の時刻を使わない指定にして、上限のフレームレートにする。
-            configuration.sourceTrackIDForFrameTiming = kCMPersistentTrackID_Invalid
-            configuration.frameDuration = CMTime(value: 1, timescale: CMTimeScale(frameRate.rounded()))
-        }
-        let composition = AVVideoComposition(configuration: configuration)
-
-        try? FileManager.default.removeItem(at: destination)
-        let reader = try AVAssetReader(asset: asset)
-        let writer = try AVAssetWriter(outputURL: destination, fileType: .mp4)
-        writer.shouldOptimizeForNetworkUse = true
-
-        // 読み出す側で色をBT.709にすると、AVAssetExportSessionのSDRのプリセットと同じ、Appleの標準の変換でSDRにする。
-        let videoOutput = AVAssetReaderVideoCompositionOutput(
-            videoTracks: [videoTrack],
-            videoSettings: [
-                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
-                AVVideoColorPropertiesKey: Self.sdrColorProperties,
-            ]
+        try await export(
+            url, size: size, frameRate: frameRate, bitRate: bitRate, audioBitRate: audioBitRate, removesAudio: removesAudio, destination: destination,
+            clock: clock, readingStart: VideoReadingStart(), progress: progress
         )
-        videoOutput.videoComposition = composition
-        videoOutput.alwaysCopiesSampleData = false
-        guard reader.canAdd(videoOutput) else { throw MediaReencodingError.videoFailed }
-        reader.add(videoOutput)
-        let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.h264,
-            AVVideoWidthKey: size.width,
-            AVVideoHeightKey: size.height,
-            AVVideoScalingModeKey: AVVideoScalingModeResizeAspect,
-            AVVideoColorPropertiesKey: Self.sdrColorProperties,
-            AVVideoCompressionPropertiesKey: [
-                AVVideoAverageBitRateKey: bitRate,
-                AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
-            ],
-        ])
-        videoInput.expectsMediaDataInRealTime = false
-        guard writer.canAdd(videoInput) else { throw MediaReencodingError.videoFailed }
-        writer.add(videoInput)
+    }
 
-        var audio: (output: AVAssetReaderTrackOutput, input: AVAssetWriterInput)?
-        if let audioTrack {
-            let output = AVAssetReaderTrackOutput(track: audioTrack, outputSettings: [AVFormatIDKey: kAudioFormatLinearPCM])
-            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
-                AVFormatIDKey: kAudioFormatMPEG4AAC,
-                AVNumberOfChannelsKey: 2,
-                AVSampleRateKey: 44_100,
-                AVEncoderBitRateKey: audioBitRate,
-            ])
-            input.expectsMediaDataInRealTime = false
-            if reader.canAdd(output), writer.canAdd(input) {
-                reader.add(output)
-                writer.add(input)
-                audio = (output, input)
-            }
+    /// 読み始めが戻らないときの動きをテストで確かめられるよう、読み始めを差し替えて書き出す。
+    @concurrent
+    static func export(
+        _ url: URL,
+        size: PixelSize,
+        frameRate: Double?,
+        bitRate: Int,
+        audioBitRate: Int,
+        removesAudio: Bool = false,
+        destination: URL,
+        clock: any Clock<Duration> = SystemTime.clock,
+        readingStart: VideoReadingStart,
+        progress: @escaping @Sendable (Double) -> Void
+    ) async throws {
+        try? FileManager.default.removeItem(at: destination)
+        let pipeline = try await readingStart.run(clock: clock) {
+            try await Pipeline(
+                url, size: size, frameRate: frameRate, bitRate: bitRate, audioBitRate: audioBitRate, removesAudio: removesAudio, destination: destination
+            )
         }
-
-        guard reader.startReading(), writer.startWriting() else { throw MediaReencodingError.videoFailed }
+        let (reader, writer, audio, duration) = (pipeline.reader, pipeline.writer, pipeline.audio, pipeline.duration)
+        let (videoOutput, videoInput) = pipeline.video
+        guard writer.startWriting() else { throw MediaReencodingError.videoFailed }
         writer.startSession(atSourceTime: .zero)
         // 映像と音声は、書き出す側が交互に受け取りたがるので、受け取れる方へ順に渡す。片方だけを先に流し切ると、もう片方を待って止まる。
         var isVideoDone = false
@@ -166,5 +130,84 @@ public enum VideoReencoder {
         await writer.finishWriting()
         guard writer.status == .completed else { throw MediaReencodingError.videoFailed }
         progress(1)
+    }
+
+    /// 1本の動画を読み出す側と書き出す側を組んだもの。
+    struct Pipeline {
+        let reader: AVAssetReader
+        let writer: AVAssetWriter
+        let video: (output: AVAssetReaderOutput, input: AVAssetWriterInput)
+        /// 音声を書かないならnil。
+        let audio: (output: AVAssetReaderOutput, input: AVAssetWriterInput)?
+        /// 元の動画の長さ（秒）。
+        let duration: Double
+
+        init(_ url: URL, size: PixelSize, frameRate: Double?, bitRate: Int, audioBitRate: Int, removesAudio: Bool, destination: URL) async throws {
+            let asset = AVURLAsset(url: url)
+            guard let videoTrack = try await asset.loadTracks(withMediaType: .video).first else { throw MediaReencodingError.videoFailed }
+            let audioTrack = removesAudio ? nil : try await asset.loadTracks(withMediaType: .audio).first
+            duration = try await asset.load(.duration).seconds
+
+            // 合成では向きだけを反映し、色は元のまま渡す。大きさは書き出す側でリサイズする。
+            // 合成の色空間をBT.709にすると、HLGの値がそのままBT.709の値として出て、トーンマッピングも色域の変換も起きない。
+            var configuration = try await AVVideoComposition.Configuration(for: asset)
+            if let frameRate {
+                // 映像が1本なら、合成は元のトラックのフレームの時刻を使い、`frameDuration`を見ない。元の時刻を使わない指定にして、上限のフレームレートにする。
+                configuration.sourceTrackIDForFrameTiming = kCMPersistentTrackID_Invalid
+                configuration.frameDuration = CMTime(value: 1, timescale: CMTimeScale(frameRate.rounded()))
+            }
+
+            reader = try AVAssetReader(asset: asset)
+            writer = try AVAssetWriter(outputURL: destination, fileType: .mp4)
+            writer.shouldOptimizeForNetworkUse = true
+
+            // 読み出す側で色をBT.709にすると、AVAssetExportSessionのSDRのプリセットと同じ、Appleの標準の変換でSDRにする。
+            let videoOutput = AVAssetReaderVideoCompositionOutput(
+                videoTracks: [videoTrack],
+                videoSettings: [
+                    kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                    AVVideoColorPropertiesKey: VideoReencoder.sdrColorProperties,
+                ]
+            )
+            videoOutput.videoComposition = AVVideoComposition(configuration: configuration)
+            videoOutput.alwaysCopiesSampleData = false
+            guard reader.canAdd(videoOutput) else { throw MediaReencodingError.videoFailed }
+            reader.add(videoOutput)
+            let videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: [
+                AVVideoCodecKey: AVVideoCodecType.h264,
+                AVVideoWidthKey: size.width,
+                AVVideoHeightKey: size.height,
+                AVVideoScalingModeKey: AVVideoScalingModeResizeAspect,
+                AVVideoColorPropertiesKey: VideoReencoder.sdrColorProperties,
+                AVVideoCompressionPropertiesKey: [
+                    AVVideoAverageBitRateKey: bitRate,
+                    AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
+                ],
+            ])
+            videoInput.expectsMediaDataInRealTime = false
+            guard writer.canAdd(videoInput) else { throw MediaReencodingError.videoFailed }
+            writer.add(videoInput)
+            video = (videoOutput, videoInput)
+
+            guard let audioTrack else {
+                audio = nil
+                return
+            }
+            let audioOutput = AVAssetReaderTrackOutput(track: audioTrack, outputSettings: [AVFormatIDKey: kAudioFormatLinearPCM])
+            let audioInput = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+                AVFormatIDKey: kAudioFormatMPEG4AAC,
+                AVNumberOfChannelsKey: 2,
+                AVSampleRateKey: 44_100,
+                AVEncoderBitRateKey: audioBitRate,
+            ])
+            audioInput.expectsMediaDataInRealTime = false
+            guard reader.canAdd(audioOutput), writer.canAdd(audioInput) else {
+                audio = nil
+                return
+            }
+            reader.add(audioOutput)
+            writer.add(audioInput)
+            audio = (audioOutput, audioInput)
+        }
     }
 }
