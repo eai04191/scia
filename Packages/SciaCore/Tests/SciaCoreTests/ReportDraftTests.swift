@@ -14,8 +14,8 @@ struct ReportDraftTests {
         }
     }
 
-    private func draft(acct: String = "bob", statusID: String? = nil, rules: [InstanceRule] = [], failsRules: Bool = false, submitted: Submissions = Submissions(), failsSubmit: Bool = false) -> ReportDraft {
-        ReportDraft(accountID: "2", acct: acct, statusID: statusID, api: ReportDraft.API(
+    private func draft(acct: String = "bob", statusID: String? = nil, actorHandle: String? = nil, rules: [InstanceRule] = [], failsRules: Bool = false, submitted: Submissions = Submissions(), failsSubmit: Bool = false) -> ReportDraft {
+        ReportDraft(accountID: "2", acct: acct, statusID: statusID, actorHandle: actorHandle, api: ReportDraft.API(
             rules: {
                 if failsRules { throw Failure() }
                 return rules
@@ -50,6 +50,22 @@ struct ReportDraftTests {
         #expect(report.request?.comment == report.comment)
     }
 
+    /// 理由の説明は、名前の言い直しにしない。
+    @Test(arguments: ReportCategory.allCases)
+    func categoryDetailAddsToTitle(category: ReportCategory) {
+        #expect(category.detail != category.title)
+    }
+
+    /// ほかのアカウントとして送るときは、送れたことと送れなかったことに、どのアカウントでかを添える。
+    @Test func resultsNameOtherAccount() {
+        let mine = draft()
+        let others = draft(actorHandle: "@me@other.example")
+        #expect(others.submitFailureLead == OtherAccountTexts.title(mine.submitFailureLead, handle: "@me@other.example"))
+        #expect(others.submittedTitle == OtherAccountTexts.title(mine.submittedTitle, handle: "@me@other.example"))
+        #expect(others.submitFailureLead.hasPrefix("@me@other.example"))
+        #expect(!mine.submitFailureLead.contains("@"))
+    }
+
     /// 文字数は、サーバーと同じくコードポイントで数える。結合文字の絵文字は、表示では1文字でも複数に数える。
     @Test func commentLengthCountsCodePoints() {
         let report = draft()
@@ -60,7 +76,7 @@ struct ReportDraftTests {
     /// サーバーが長さなどで断ったら、返した理由を送れなかった理由として出す。
     @Test func rejectionShowsServerReason() async {
         let reason = "Validation failed: Comment is too long (maximum is 1000 characters)"
-        let report = ReportDraft(accountID: "2", acct: "bob", statusID: nil, api: ReportDraft.API(
+        let report = ReportDraft(accountID: "2", acct: "bob", statusID: nil, actorHandle: nil, api: ReportDraft.API(
             rules: { [] },
             submit: { _ in throw MastodonAPIError.from(statusCode: 422, body: Data(#"{"error":"\#(reason)"}"#.utf8)) }
         ))

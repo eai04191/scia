@@ -5,9 +5,11 @@ public enum ReportTexts {
     public static let title = String(localized: "通報", bundle: .module)
     public static let cancel = String(localized: "キャンセル", bundle: .module)
     public static let submit = String(localized: "送信", bundle: .module)
-    public static let includesStatus = String(localized: "長押しした投稿を添える", bundle: .module, comment: "長押しした投稿から開いたときの、その投稿を添えるスイッチ。")
+    public static let includesStatus = String(localized: "この投稿を添える", bundle: .module, comment: "投稿からメニューを開いて、投稿を書いた人を通報するときの、その投稿を添えるスイッチ。")
     public static let categorySection = String(localized: "理由", bundle: .module)
     public static let commentSection = String(localized: "補足", bundle: .module)
+    /// 理由の前に置く文。画面では`ReportDraft.submitFailureLead`を使う。
+    static let submitFailure = String(localized: "通報できませんでした。", bundle: .module, comment: "通報を送れなかったことを示す文。続けて理由を示す。")
     public static let forward = String(localized: "相手のサーバーにも送る", bundle: .module)
 
     public static func forwardDetail(domain: String) -> String {

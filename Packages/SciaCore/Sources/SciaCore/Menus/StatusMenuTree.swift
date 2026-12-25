@@ -383,7 +383,7 @@ public struct StatusMenuTree {
     }
 
     /// 投稿のメニューに置く、ユーザーのメニューのサブメニュー。
-    /// Mastodonは通報する相手の投稿しか添えられないため、長押しした投稿をその人が書いたときだけ添える。
+    /// Mastodonは通報する相手の投稿しか添えられないため、メニューを開いた投稿をその人が書いたときだけ添える。
     private func userNode(for user: MenuUser) -> MenuNode<StatusMenuCommand>? {
         userTree(for: user).submenu(groups: userMenu, avatar: userAvatar(user))?.map { .user(user, $0) }
     }

@@ -34,6 +34,10 @@ enum ReportSheetCatalog {
                 draft.comment = "宣伝のリンクを繰り返し送ってきます。"
                 Task { _ = await draft.submit() }
             },
+            state("ほかのアカウントで送れなかった", actorHandle: "@with_underscores@a-very-long-server-name.example", submit: { _ in throw Failure() }) { draft in
+                draft.category = .other
+                Task { _ = await draft.submit() }
+            },
             state("通報するアカウントがログアウトされている", submit: { _ in
                 throw MastodonAPIError(statusCode: 401, message: "The access token is invalid", account: RequestAccount(id: "https://fedibird.com#9004", handle: "@Eai@fedibird.com"))
             }) { draft in
@@ -62,12 +66,13 @@ enum ReportSheetCatalog {
         _ title: String,
         acct: String = "bob",
         statusID: String? = nil,
+        actorHandle: String? = nil,
         rules: @escaping @Sendable () async throws -> [InstanceRule] = { ReportSheetCatalog.rules },
         submit: @escaping @Sendable (ReportRequest) async throws -> Void = { _ in },
         fill: @escaping @MainActor (ReportDraft) -> Void
     ) -> CatalogState {
         CatalogState(title: title) {
-            let draft = ReportDraft(accountID: "2", acct: acct, statusID: statusID, api: ReportDraft.API(rules: rules, submit: submit))
+            let draft = ReportDraft(accountID: "2", acct: acct, statusID: statusID, actorHandle: actorHandle, api: ReportDraft.API(rules: rules, submit: submit))
             fill(draft)
             let controller = UIHostingController(rootView: ReportView(draft: draft, onSubmitted: {}))
             return CatalogControllerHost(controller, height: 640)

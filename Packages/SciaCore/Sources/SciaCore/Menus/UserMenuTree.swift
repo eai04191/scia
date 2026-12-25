@@ -176,7 +176,7 @@ public struct UserMenuTree {
     public let actions: UserMenuActions?
     /// 開く場所の設定。メニューを組むときの値で決める。
     public let linkBrowser: LinkBrowser
-    /// 通報に添えられる投稿。Mastodonは通報する相手の投稿しか添えられないため、長押しした投稿を相手が書いたときだけ渡す。
+    /// 通報に添えられる投稿。Mastodonは通報する相手の投稿しか添えられないため、メニューを開いた投稿を相手が書いたときだけ渡す。
     public var reportableStatusID: String?
     /// 「別のアカウントで」の中の並び。ユーザーメニューをほかのメニューの中に出すときの並び（`submenuGroups`）を渡す。nilなら、組む並びを使う。
     public var otherAccountGroups: MenuLayout<UserMenuItem>.Groups?

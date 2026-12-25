@@ -135,7 +135,7 @@ struct ComposerRevealTests {
         let harness = try TimelineHarness(notices: notices)
         defer { harness.tearDown() }
         let root = harness.viewController
-        let draft = ReportDraft(accountID: "2", acct: "bob", statusID: nil, api: ReportDraft.API(rules: { [] }, submit: { _ in }))
+        let draft = ReportDraft(accountID: "2", acct: "bob", statusID: nil, actorHandle: nil, api: ReportDraft.API(rules: { [] }, submit: { _ in }))
         draft.comment = "spam"
         let sheet = ReportView.sheet(draft: draft) {}
         try await root.presentForTesting(sheet)

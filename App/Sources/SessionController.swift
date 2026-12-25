@@ -2883,15 +2883,14 @@ final class SessionController {
     /// - Parameter otherAccount: 「別のアカウントで」から開いたときの、そのアカウント。そのアカウントのサーバーへ送り、どのアカウントで送ったかを知らせる。
     private func presentReport(accountID: String, acct: String, statusID: String?, as otherAccount: OtherAccount? = nil) {
         let client = otherAccount.map(otherAccounts.client) ?? client
-        let actorHandle = otherAccount?.credential.handle
-        let draft = ReportDraft(accountID: accountID, acct: acct, statusID: statusID, api: ReportDraft.API(
+        let draft = ReportDraft(accountID: accountID, acct: acct, statusID: statusID, actorHandle: otherAccount?.credential.handle, api: ReportDraft.API(
             rules: { try await client.instanceRules() },
             submit: { try await client.report($0) }
         ))
         logger.info("report sheet opened (status: \(statusID != nil, privacy: .public))")
         let sheet = ReportView.sheet(draft: draft) { [weak self] in
             self?.logger.info("report submitted")
-            self?.notices.showTransient(Notice(id: "user.reported", kind: .success, title: OtherAccountTexts.title(SessionTexts.reported, handle: actorHandle)), duration: AppDependencies.tuning.value(of: TuningCatalog.mediaSavedChipDuration))
+            self?.notices.showTransient(Notice(id: "user.reported", kind: .success, title: draft.submittedTitle), duration: AppDependencies.tuning.value(of: TuningCatalog.mediaSavedChipDuration))
         }
         presentOnTop(sheet, as: .screen(.report(acct: acct)), animated: true)
     }

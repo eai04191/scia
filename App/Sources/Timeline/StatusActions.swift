@@ -361,7 +361,7 @@ extension TimelineViewController {
 
     /// このタイムラインの行から出すユーザーメニュー。共有シートはその行から出す。
     func makeUserMenu(for user: MenuUser, id: ItemID) -> UserMenu {
-        // Mastodonは通報する相手の投稿しか添えられないため、長押しした投稿をその人が書いたときだけ添える。
+        // Mastodonは通報する相手の投稿しか添えられないため、メニューを開いた投稿をその人が書いたときだけ添える。
         let shown = status(for: id)?.displayed
         var menu = UserMenu(subject: UserMenuSubject(user), actions: userMenuActions, handlers: urlHandlers(id: id), host: self, reportableStatusID: shown?.account.id == user.id ? shown?.id : nil)
         menu.otherAccountGroups = userMenuSubmenuGroups

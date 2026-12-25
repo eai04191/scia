@@ -58,12 +58,13 @@ extension ReportCategory {
         }
     }
 
-    public var detail: String {
+    /// 名前だけでは分からないことの説明。名前で分かる理由ではnil。
+    public var detail: String? {
         switch self {
         case .spam: String(localized: "宣伝のリンク、同じ内容の繰り返しなど", bundle: .module, comment: "理由の説明。")
         case .violation: String(localized: "違反したルールを選びます", bundle: .module, comment: "理由の説明。")
         case .legal: String(localized: "法律に反する内容", bundle: .module, comment: "理由の説明。")
-        case .other: String(localized: "その他", bundle: .module, comment: "理由の説明。")
+        case .other: nil
         }
     }
 }

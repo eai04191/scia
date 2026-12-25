@@ -46,7 +46,7 @@ struct ReportView: View {
                 }
                 if let error = draft.submitError {
                     Section {
-                        FailureReason(reason: ErrorPresentation(error), includesCode: false)
+                        FailureReason(reason: ErrorPresentation(error), lead: draft.submitFailureLead, includesCode: false)
                             .foregroundStyle(.red)
                     }
                 }
@@ -87,9 +87,11 @@ struct ReportView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(category.title)
-                    Text(category.detail)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    if let detail = category.detail {
+                        Text(detail)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 Spacer(minLength: 8)
                 if draft.category == category {

@@ -24,8 +24,10 @@ public final class ReportDraft {
 
     public let accountID: String
     public let acct: String
-    /// 投稿のメニューから開いたときの、添えられる相手の投稿。
+    /// 投稿からメニューを開いたときの、添えられる相手の投稿。
     public let statusID: String?
+    /// 「別のアカウントで」から開いたときの、通報するアカウントのハンドル（`Credential.handle`）。今のアカウントならnil。
+    public let actorHandle: String?
     /// 添えられる投稿があれば、既定で添える。
     public var includesStatus = true
     /// 選ぶまで送れない。
@@ -41,10 +43,11 @@ public final class ReportDraft {
 
     private let api: API
 
-    public init(accountID: String, acct: String, statusID: String?, api: API) {
+    public init(accountID: String, acct: String, statusID: String?, actorHandle: String?, api: API) {
         self.accountID = accountID
         self.acct = acct
         self.statusID = statusID
+        self.actorHandle = actorHandle
         self.api = api
     }
 
@@ -93,6 +96,16 @@ public final class ReportDraft {
         } catch {
             rules = .failed(error)
         }
+    }
+
+    /// 送れなかった理由の前に置く文。ほかのアカウントとして送ったときは、どのアカウントで送れなかったかを添える。
+    public var submitFailureLead: String {
+        OtherAccountTexts.title(ReportTexts.submitFailure, handle: actorHandle)
+    }
+
+    /// 送れたことを知らせるチップの文。ほかのアカウントとして送ったときは、どのアカウントで送ったかを添える。
+    public var submittedTitle: String {
+        OtherAccountTexts.title(SessionTexts.reported, handle: actorHandle)
     }
 
     /// 送れたらtrue。送れなければ、理由を`submitError`に残してfalse。
