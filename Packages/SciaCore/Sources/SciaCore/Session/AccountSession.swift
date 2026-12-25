@@ -96,7 +96,7 @@ public final class AccountSession {
     ///   - defaults: サーバーごとに保存する値（処理できない画像の形式）の置き場所。`AppSettings`に渡したものと同じ。
     ///   - translation: 自動翻訳の、UIが用意するコンポーネント。訳せないUIではnil。
     ///   - pollOperations: セッションのクライアントから、投票の通信の口を作る。省略すると、そのクライアントで送る。
-    ///   - signedInAccounts: アプリに1つの、ログインしているアカウントの表。`otherAccounts`に並べるほか、自分の注目のハッシュタグを変えたことを、同じアカウントを開いているほかのウィンドウと「別のアカウントで」にも伝える。アカウントを1つしか使わないテストではnil。
+    ///   - signedInAccounts: アプリに1つの、ログインしているアカウントの表。`otherAccounts`に並べるほか、自分の注目のハッシュタグを変えたことを、同じアカウントを開いているほかのウィンドウと「別のアカウントで」にも伝え、読んだ設定を、ほかのアカウントとして書くときの既定値にも使わせる。アカウントを1つしか使わないテストではnil。
     ///   - requestLog: 失敗の記録。デバッグ版では応答の本文も残すものを渡す。
     ///   - tuning: ストリーミングの新着の扱いを、つなぎ始めるたびに読む。
     ///   - clock: ストリーミングの再接続や、トークンを確かめ直さない間、レート制限や期間を決めたミュートが明けるまでを数える。テストでは手で進める時計を渡す。
@@ -450,8 +450,7 @@ public final class AccountSession {
     public func loadPreferences() async -> ServerPreferences? {
         await preferencesLoad.run(cached: { preferences }) {
             do {
-                let version = preferencesVersion
-                adoptPreferences(try await client.preferences(), readAt: version)
+                try await reloadPreferences()
             } catch {
                 logger.info("preferences unavailable error=\(SciaLog.describe(error), privacy: .public)")
             }
@@ -461,16 +460,21 @@ public final class AccountSession {
     /// アカウントの設定を再読み込みする。ほかのクライアントで変えた値を拾うために、設定を見せる画面を開くときに呼ぶ。読めなければ投げ、保持している設定は変えない。
     @discardableResult
     public func reloadPreferences() async throws -> ServerPreferences {
-        let version = preferencesVersion
-        return adoptPreferences(try await client.preferences(), readAt: version)
+        let versions = preferencesVersions
+        return adoptPreferences(try await client.preferences(), readAt: versions)
+    }
+
+    /// 設定を読み始めるときに読んでおく回数。`shared`は、同じアカウントのほかのウィンドウも含めて数えたもの。
+    private var preferencesVersions: (own: Int, shared: Int) {
+        (preferencesVersion, signedInAccounts?.preferencesVersion(of: credential.id) ?? 0)
     }
 
     /// 読んだ設定を入れ、配る。読み始めたあとに、ほかの読み込みや保存が設定を入れ替えていたら、読んだのはその前の値なので使わず、今の設定を返す。
-    @discardableResult
-    private func adoptPreferences(_ loaded: ServerPreferences, readAt version: Int) -> ServerPreferences {
-        if preferencesVersion != version, let preferences { return preferences }
+    private func adoptPreferences(_ loaded: ServerPreferences, readAt versions: (own: Int, shared: Int)) -> ServerPreferences {
+        if preferencesVersion != versions.own, let preferences { return preferences }
         preferencesVersion += 1
         preferences = loaded
+        signedInAccounts?.adoptPreferences(loaded, of: credential.id, readAt: versions.shared)
         settings.rememberServerAnimations(loaded.autoplaysAnimations, of: credential.handle)
         settings.rememberServerMediaDisplay(loaded.mediaDisplay, of: credential.handle)
         onPreferencesLoad(loaded)
@@ -484,9 +488,10 @@ public final class AccountSession {
         try await client.updatePostingDefault(change)
         // 保存の前に読み始めた応答を、ここから先は使わせない。
         preferencesVersion += 1
-        let version = preferencesVersion
+        signedInAccounts?.didSavePreferences(of: credential.id)
+        let versions = preferencesVersions
         guard let updated = (try? await client.preferences()) ?? preferences.map(change.applied(to:)) else { return nil }
-        return adoptPreferences(updated, readAt: version)
+        return adoptPreferences(updated, readAt: versions)
     }
 
     /// 投稿欄で使う、インスタンスの上限とアカウントの設定。読めなかった値はnilで、次に呼ばれたときに再読み込みする。

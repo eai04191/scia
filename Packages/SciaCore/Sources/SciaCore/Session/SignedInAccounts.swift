@@ -16,6 +16,8 @@ public final class SignedInAccounts {
     private var accounts: [Credential.ID: SignedInAccount] = [:]
     /// 開いているウィンドウのアカウントのものと、「別のアカウントで」のもの。
     private var hashtags: [WeakHashtags] = []
+    /// アカウントごとの、投稿の既定を保存した回数。同じアカウントのウィンドウが2つあると、片方で保存したことをもう片方のセッションは知らないので、ここで数える。
+    private var preferenceSaves: [Credential.ID: Int] = [:]
     private var observing = false
 
     /// - Parameters:
@@ -54,6 +56,24 @@ public final class SignedInAccounts {
         hashtags.others = { [weak self, weak hashtags] in
             self?.hashtags.filter { $0.id == id && $0.hashtags !== hashtags }.compactMap(\.hashtags) ?? []
         }
+    }
+
+    /// `id`のアカウントの画面一式が読んだ設定を、ほかのアカウントとして書くときの既定値にも使う。
+    /// そのアカウントとしてまだ書いていなければ、書き始めるときに読むので、何もしない。
+    /// - Parameter version: 読み始めたときの`preferencesVersion(of:)`。そのあとにどれかのウィンドウで既定を保存していたら、読んだのは保存する前の値なので使わない。
+    func adoptPreferences(_ preferences: ServerPreferences, of id: Credential.ID, readAt version: Int) {
+        guard preferencesVersion(of: id) == version else { return }
+        accounts[id]?.preferences = preferences
+    }
+
+    /// `id`のアカウントの設定が、保存で何回変わったか。
+    func preferencesVersion(of id: Credential.ID) -> Int {
+        preferenceSaves[id, default: 0]
+    }
+
+    /// `id`のアカウントの投稿の既定を保存できたときに、変えた設定を渡す前に呼ぶ。
+    func didSavePreferences(of id: Credential.ID) {
+        preferenceSaves[id, default: 0] += 1
     }
 
     /// 「アカウントを管理」の画面で、そのアカウント自身を読むもの。コンポーネントを作らずに読む。
@@ -127,7 +147,7 @@ public final class SignedInAccount {
     /// このクライアントで読んだアカウント。表示側からの参照は弱参照のため、ここで保持する。
     private let accounts: AccountCache
     private var configuration: InstanceConfiguration?
-    private var preferences: ServerPreferences?
+    fileprivate(set) var preferences: ServerPreferences?
     /// 走っている上限と設定の読み込み。書き始めたときと投稿するアカウントを替えたときに重ねて呼ばれても、再送せずに待つ。
     private var composeDefaultsLoad: Task<Void, Never>?
 
@@ -167,7 +187,8 @@ public final class SignedInAccount {
             let (loadedConfiguration, loadedPreferences) = await (fetchedConfiguration, fetchedPreferences)
             guard let self else { return }
             if let loadedConfiguration { configuration = loadedConfiguration }
-            if let loadedPreferences { preferences = loadedPreferences }
+            // 読んでいる間に画面一式から受け取った設定（`SignedInAccounts.adoptPreferences(_:of:readAt:)`）を、前の値に戻さない。
+            preferences = preferences ?? loadedPreferences
             composeDefaultsLoad = nil
         }
         composeDefaultsLoad = load

@@ -210,6 +210,92 @@ struct SignedInAccountsTests {
         #expect(await me.composeDefaults().preferences == nil)
         #expect(fixture.server.requests.count == count)
     }
+
+    /// 画面一式がアカウントの設定を新しくする方法。
+    enum PreferencesUpdate: CaseIterable, Sendable {
+        /// ウィンドウをそのアカウントに切り替える。
+        case load
+        /// 「投稿のデフォルト」を開く。
+        case reload
+        /// 「投稿のデフォルト」を保存する。
+        case save
+    }
+
+    /// そのアカウントのウィンドウで設定を新しくしたら、ほかのアカウントのウィンドウからそのアカウントとして書くときも、再読み込みせずに新しい既定値で始める。
+    @Test(.requestPurpose(.action), arguments: PreferencesUpdate.allCases)
+    func windowUpdatesComposeDefaults(by update: PreferencesUpdate) async throws {
+        let fixture = try Fixture()
+        fixture.server.defaultVisibility = .public
+        let signedIn = fixture.accounts.account(fixture.other)
+        let me = fixture.accounts.account(fixture.me)
+        #expect(await signedIn.composeDefaults().preferences?.defaultVisibility == .public)
+        #expect(await me.composeDefaults().preferences?.defaultVisibility == .public)
+
+        fixture.server.defaultVisibility = .private
+        let session = AccountSession.testing(credential: fixture.other, transport: fixture.server, signedInAccounts: fixture.accounts)
+        defer { session.close() }
+        switch update {
+        case .load: await session.loadPreferences()
+        case .reload: _ = try await session.reloadPreferences()
+        case .save: _ = try await session.updatePostingDefault(.visibility(.private))
+        }
+
+        let count = fixture.server.requests.count
+        #expect(await signedIn.composeDefaults().preferences?.defaultVisibility == .private)
+        #expect(await me.composeDefaults().preferences?.defaultVisibility == .public)
+        #expect(fixture.server.requests.count == count)
+    }
+
+    /// 書き始めたときの読み込みが、保存した既定値より遅れて届いても、前の値に戻さない。
+    @Test(.requestPurpose(.action)) func lateLoadDoesNotUndoSavedComposeDefaults() async throws {
+        let fixture = try Fixture()
+        fixture.server.defaultVisibility = .public
+        let gate = Gate()
+        fixture.server.preferencesGate = gate
+        let signedIn = fixture.accounts.account(fixture.other)
+        let loading = Task { await signedIn.composeDefaults() }
+        try await waitUntil { gate.waiterCount == 1 }
+
+        fixture.server.preferencesGate = nil
+        fixture.server.defaultVisibility = .private
+        let session = AccountSession.testing(credential: fixture.other, transport: fixture.server, signedInAccounts: fixture.accounts)
+        defer { session.close() }
+        _ = try await session.updatePostingDefault(.visibility(.private))
+        gate.open()
+
+        #expect(await loading.value.preferences?.defaultVisibility == .private)
+        #expect(await signedIn.composeDefaults().preferences?.defaultVisibility == .private)
+    }
+
+    /// 同じアカウントのウィンドウが2つあるとき、片方が保存の前に読み始めた設定が遅れて届いても、もう片方で保存した既定値を前の値に戻さない。保存したあとに書き始めたときも同じ。
+    @Test(.requestPurpose(.action), arguments: [true, false])
+    func lateLoadInAnotherWindowDoesNotUndoSavedComposeDefaults(wroteBeforeSaving: Bool) async throws {
+        let fixture = try Fixture()
+        fixture.server.defaultVisibility = .public
+        if wroteBeforeSaving {
+            #expect(await fixture.accounts.account(fixture.other).composeDefaults().preferences?.defaultVisibility == .public)
+        }
+        let gate = Gate()
+        fixture.server.preferencesGate = gate
+        let reading = AccountSession.testing(credential: fixture.other, transport: fixture.server, signedInAccounts: fixture.accounts)
+        let saving = AccountSession.testing(credential: fixture.other, transport: fixture.server, signedInAccounts: fixture.accounts)
+        defer {
+            reading.close()
+            saving.close()
+        }
+        let loading = Task { await reading.loadPreferences() }
+        try await waitUntil { gate.waiterCount == 1 }
+
+        fixture.server.preferencesGate = nil
+        fixture.server.defaultVisibility = .private
+        _ = try await saving.updatePostingDefault(.visibility(.private))
+        let signedIn = fixture.accounts.account(fixture.other)
+        #expect(await signedIn.composeDefaults().preferences?.defaultVisibility == .private)
+        gate.open()
+        _ = await loading.value
+
+        #expect(await signedIn.composeDefaults().preferences?.defaultVisibility == .private)
+    }
 }
 
 /// 受け取ったリクエストを記録し、パスに合わせて答える。
@@ -218,6 +304,8 @@ private final class AccountServer: HTTPTransport {
         var requests: [URLRequest] = []
         var statusCode = 200
         var displayName = "Alice"
+        var defaultVisibility = Status.Visibility.private
+        var preferencesGate: Gate?
     }
 
     private let state = Mutex(State())
@@ -235,16 +323,32 @@ private final class AccountServer: HTTPTransport {
         set { state.withLock { $0.displayName = newValue } }
     }
 
+    /// 「投稿のデフォルト」の公開範囲。
+    var defaultVisibility: Status.Visibility {
+        get { state.withLock { $0.defaultVisibility } }
+        set { state.withLock { $0.defaultVisibility = newValue } }
+    }
+
+    /// 開くまで、アカウントの設定を返さない。返す値は、リクエストを受けたときのもの。
+    var preferencesGate: Gate? {
+        get { state.withLock { $0.preferencesGate } }
+        set { state.withLock { $0.preferencesGate = newValue } }
+    }
+
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let url = try #require(request.url)
-        let (statusCode, name) = state.withLock { state in
+        let received = state.withLock { state in
             state.requests.append(request)
-            return (state.statusCode, state.displayName)
+            return state
+        }
+        let (statusCode, name) = (received.statusCode, received.displayName)
+        if url.path() == "/api/v1/preferences" {
+            try await received.preferencesGate?.wait()
         }
         let body = switch url.path() {
         case "/api/v1/accounts/alice": try Self.json(Account(id: "alice", username: "alice", acct: "alice@remote.example", displayName: name, avatar: nil))
         case "/api/v1/tags/swift/follow": Data(#"{"name":"swift","url":"https://other.example/tags/swift","history":[]}"#.utf8)
-        case "/api/v1/preferences": Data(#"{"posting:default:visibility":"private","posting:default:sensitive":false,"posting:default:language":null}"#.utf8)
+        case "/api/v1/preferences": Data(#"{"posting:default:visibility":"\#(received.defaultVisibility.rawValue)","posting:default:sensitive":false,"posting:default:language":null}"#.utf8)
         case "/api/v1/followed_tags", "/api/v1/featured_tags", "/api/v2/filters": Data("[]".utf8)
         default: Data("{}".utf8)
         }
