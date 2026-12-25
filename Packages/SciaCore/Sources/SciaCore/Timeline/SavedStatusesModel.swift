@@ -30,8 +30,8 @@ public final class SavedStatusesModel {
     public var contentState: TimelineContentState { presenter.contentState }
     /// 末尾の読み込み状態。失敗状態のままなら、通信回復で再試行する。
     public var footerState: TimelineFooterState { presenter.footerState }
-    /// タブを開いて表示中かどうか。表示開始時に最新ページを読み込み、非表示になったときに解除済みの行を削除する。
-    private var isShown = false
+    /// この一覧のあるタブを選択しているかどうか（`setTabSelected(_:)`）。
+    private var isTabSelected = false
 
     public init(kind: SavedStatusesKind, client: MastodonClient, tasks: TaskScope) {
         self.tasks = tasks
@@ -63,13 +63,14 @@ public final class SavedStatusesModel {
     }
     #endif
 
-    /// タブの表示・非表示を通知する。
-    /// 表示開始時は、他端末やWebで追加された分を取り込むため最新ページを読み込む。
-    /// 非表示になったときは、解除済みだが表示上残していた行のうち、サーバー側で受理されたものを削除する（非表示中の削除なのでアニメーションは付けない）。
-    public func setShown(_ shown: Bool) {
-        guard shown != isShown else { return }
-        isShown = shown
-        if shown {
+    /// この一覧のあるタブを選択しているかどうかが変わったときに呼ぶ。画面に表示されているか（`TimelineModel.setVisible(_:)`）とは違い、
+    /// スレッドやビューアを上に重ねても、タブを選択している間はtrueのままにする。閉じて戻る途中の画面で行が消えないようにするため（docs/tabs.md）。
+    /// タブを選択したときは、他端末やWebで追加された分を取り込むため最新ページを読み込む。
+    /// ほかのタブへ移ったときは、解除済みだが表示上残していた行のうち、サーバー側で受理されたものを削除する（見えない間の削除なのでアニメーションは付けない）。
+    public func setTabSelected(_ isSelected: Bool) {
+        guard isSelected != isTabSelected else { return }
+        isTabSelected = isSelected
+        if isSelected {
             loader.refreshWhileShown(purpose: .display)
         } else if !isStopped, store.pruneUnsaved() {
             logger.info("\(self.name, privacy: .public) pruned unsaved")
@@ -80,7 +81,7 @@ public final class SavedStatusesModel {
     /// フォアグラウンドに復帰したときに呼ぶ。表示中のままなら、離れていた間に追加された分を取得する。
     public func enterForeground() {
         guard !isStopped else { return }
-        if isShown {
+        if isTabSelected {
             loader.refreshWhileShown(purpose: .display)
         }
         loader.retryFailedLoads()
@@ -141,7 +142,7 @@ public final class SavedStatusesModel {
     }
 
     /// アプリ内で行った登録・解除の操作がサーバーに受理されたときに呼ぶ。登録した投稿は先頭に追加する。
-    /// 解除した投稿は、画面表示中ならやり直せるよう残し、非表示なら即座に削除する（他タブで解除した行を次回表示時に残さないため）。
+    /// 解除した投稿は、この一覧のあるタブを選択していればやり直せるよう残し、ほかのタブにいれば即座に削除する（他タブで解除した行を次回表示時に残さないため）。
     public func statusDidSettle(_ action: StatusInteractions.Action, _ status: Status) {
         guard !isStopped, action == kind.action else { return }
         if kind.isSaved(status.displayed) {
@@ -150,7 +151,7 @@ public final class SavedStatusesModel {
             showEntries(cause: .background)
         } else {
             store.markUnsaved(status)
-            guard !isShown, store.pruneUnsaved() else { return }
+            guard !isTabSelected, store.pruneUnsaved() else { return }
             logger.info("\(self.name, privacy: .public) pruned unsaved while hidden")
             showEntries(cause: .background)
         }

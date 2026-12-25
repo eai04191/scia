@@ -12,8 +12,8 @@ final class FollowedTagsController {
     /// この画面が始めた処理の所有者。セッションの所有者の子で、ログアウトやアカウントの切り替えで止まる。
     private let tasks: TaskScope
     private let logger = SciaLog.logger(category: "followedTags")
-    /// タブで見せているか。見せ始めたときに再読み込みする。
-    private var isShown = false
+    /// この一覧のあるタブを選んでいるか。
+    private var isTabSelected = false
 
     /// `session`の部品で作り、`session`に登録する。電波の回復などのやり直しと、トークンが無効と分かったときに止めるのを`session`から受け取る。
     /// ハッシュタグのメニューがフォローしているかを決めるのと同じもの（`AccountSession.hashtags`）を読む。どちらで再読み込みしても、もう一方に効く。
@@ -43,16 +43,16 @@ final class FollowedTagsController {
         show(cause: .background)
     }
 
-    /// タブで見せ始めたか、見せなくなったかを伝える。見せ始めたら、ほかの端末やwebで変えたフォローを拾うため再読み込みする。
-    func setShown(_ shown: Bool) {
-        defer { isShown = shown }
-        guard shown, !isShown else { return }
+    /// この一覧のあるタブを選んでいるかを伝える。選んだら、ほかの端末やwebで変えたフォローを拾うため再読み込みする。
+    func setTabSelected(_ isSelected: Bool) {
+        defer { isTabSelected = isSelected }
+        guard isSelected, !isTabSelected else { return }
         load(purpose: .action)
     }
 
-    /// バックグラウンドから戻ったときに呼ぶ。見せていれば再読み込みする。
+    /// バックグラウンドから戻ったときに呼ぶ。タブを選んでいれば再読み込みする。
     func enterForeground() {
-        guard isShown else { return }
+        guard isTabSelected else { return }
         load(purpose: .display)
     }
 

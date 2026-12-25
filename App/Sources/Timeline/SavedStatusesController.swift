@@ -41,9 +41,9 @@ final class SavedStatusesController: SessionOwned {
     }
     #endif
 
-    /// タブで見せ始めたか、見せなくなったかを伝える。
-    func setShown(_ shown: Bool) {
-        model.setShown(shown)
+    /// この一覧のあるタブを選んでいるかを伝える。
+    func setTabSelected(_ isSelected: Bool) {
+        model.setTabSelected(isSelected)
     }
 
     /// バックグラウンドから戻ったときに呼ぶ。

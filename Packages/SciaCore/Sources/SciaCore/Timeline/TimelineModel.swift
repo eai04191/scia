@@ -31,6 +31,8 @@ public protocol TimelineModel: RefreshableModel {
     func markRead(_ rows: [TimelineEntry.ID])
     /// スクロールが止まったときと、行を選択する操作をやめたときに呼ぶ。操作の途中に届いた新着を入れ、既読位置を保存する。
     func interactionDidSettle()
+    /// 画面に出たときにtrue、見えなくなったときにfalseを渡して呼ぶ。見せている間だけ新着を読む一覧（ユーザーのハッシュタグなど）が使う。
+    func setVisible(_ isVisible: Bool)
 }
 
 extension TimelineModel {
@@ -39,4 +41,5 @@ extension TimelineModel {
     public func approachGap(_ id: String, from direction: TimelineStore.GapDirection) {}
     public func markRead(_ rows: [TimelineEntry.ID]) {}
     public func interactionDidSettle() {}
+    public func setVisible(_ isVisible: Bool) {}
 }

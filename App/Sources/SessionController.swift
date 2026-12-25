@@ -846,19 +846,18 @@ final class SessionController {
         }
     }
 
-    /// ブックマークとお気に入りのタイムラインに、タブで見せているかを伝える。見せ始めたら最新の分を読み、見せなくなったら外した行を消す。
-    /// 上にスレッドやビューアを重ねても、タブで見せていることは変わらないので、消さない。
+    /// ブックマーク、お気に入り、フォロー中のハッシュタグの一覧に、その一覧のあるタブを選んでいるかを伝える。
     private func applyShownSavedLists() {
         for list in [bookmarks, favourites] {
-            list.setShown(TabItem(list.kind).map(tabs.isShowing) ?? false)
+            list.setTabSelected(TabItem(list.kind).map(tabs.isShowing) ?? false)
         }
-        followedTagsList.setShown(tabs.isShowing(.followedTags))
-        // アカウントの画面からプッシュしたものは、プッシュした先のタブを選んでいる間、見せている扱いにする。
+        followedTagsList.setTabSelected(tabs.isShowing(.followedTags))
+        // アカウントの画面からプッシュしたものでは、プッシュした先のタブを選んでいるかを伝える。
         for list in pushedSavedLists.allObjects {
-            list.setShown(list.viewController.navigationController === tabs.selectedNavigation)
+            list.setTabSelected(list.viewController.navigationController === tabs.selectedNavigation)
         }
         for list in pushedFollowedTags.allObjects {
-            list.setShown(list.viewController.navigationController === tabs.selectedNavigation)
+            list.setTabSelected(list.viewController.navigationController === tabs.selectedNavigation)
         }
     }
 
@@ -2968,7 +2967,7 @@ final class SessionController {
         releaseOnClose(viewController)
         pushedSavedLists.add(controller)
         navigation.push(viewController, as: .tab(item))
-        controller.setShown(true)
+        controller.setTabSelected(true)
     }
 
     /// 投稿を引用した投稿のタイムラインを、`source`の上にプッシュする。プッシュしたものは、ナビゲーションから外されたら止める。決まりはdocs/quote.mdの「引用した投稿のタイムライン」にある。
@@ -2982,7 +2981,7 @@ final class SessionController {
         releaseOnClose(viewController)
         pushedSavedLists.add(controller)
         source.navigationController?.push(viewController, as: .quotes(statusID: statusID))
-        controller.setShown(true)
+        controller.setTabSelected(true)
     }
 
     /// プッシュした画面とコントローラーの循環参照を、画面を閉じないままログアウトやアカウントの切り替えでセッションを閉じたときにも解く。
@@ -3005,7 +3004,7 @@ final class SessionController {
         releaseOnClose(viewController)
         pushedFollowedTags.add(controller)
         navigation.push(viewController, as: .tab(.followedTags))
-        controller.setShown(true)
+        controller.setTabSelected(true)
     }
 
     /// 並びにないリストのタイムラインを、名前を読んでから選んでいるタブにプッシュする。

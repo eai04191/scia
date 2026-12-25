@@ -31,7 +31,7 @@ struct SavedStatusesModelTests {
         return (model, display)
     }
 
-    /// 見せ始めたら最新のページを読み、先頭に足しても、表示領域の上端にかかっている行の位置を保つ。
+    /// タブを選んだら最新のページを読み、先頭に足しても、表示領域の上端にかかっている行の位置を保つ。
     @Test func showingReadsNewestKeepingCurrentAnchor() async throws {
         let (model, display) = makeModel(transport: Self.transport([try Self.saved([2, 1]), try Self.saved([3, 2, 1])]))
         defer { model.stop() }
@@ -41,13 +41,13 @@ struct SavedStatusesModelTests {
         #expect(display.statusIDs == ["2", "1"])
         display.anchorID = .status("2")
 
-        model.setShown(true)
+        model.setTabSelected(true)
         try await waitUntil { display.statusIDs == ["3", "2", "1"] }
         #expect(display.entriesCalls.last?.anchorID == .status("2"))
         #expect(display.footerState == model.footerState)
     }
 
-    /// 見せ始めるたびに最新のページを読むが、最初のページか、前に頼んだ最新のページをまだ読んでいれば、重ねて頼まない。
+    /// タブを選ぶたびに最新のページを読むが、最初のページか、前に頼んだ最新のページをまだ読んでいれば、重ねて頼まない。
     @Test func showingRepeatedlyReadsNewestOnce() async throws {
         let gate = Gate()
         let server = ListServer(.bookmarks) { _ in
@@ -57,7 +57,7 @@ struct SavedStatusesModelTests {
         let model = SavedStatusesModel(kind: .bookmarks, client: MastodonClient(credential: TimelineModelFixtures.credential(), transport: server), tasks: TaskScope())
         defer { model.stop() }
         model.startIfNeeded()
-        model.setShown(true)
+        model.setTabSelected(true)
         gate.open()
         try await waitUntil { model.runningTaskCount == 0 }
         #expect(server.requestCount(.newest) == 1)
@@ -67,13 +67,13 @@ struct SavedStatusesModelTests {
             try await newest.wait()
             return .page
         }
-        [false, true, false, true].forEach(model.setShown)
+        [false, true, false, true].forEach(model.setTabSelected)
         newest.open()
         try await waitUntil { model.runningTaskCount == 0 }
         #expect(server.requestCount(.newest) == 2)
     }
 
-    /// 続きを読めなかったまま、見せているタブへ戻ったら、最新のページを読み、続きも再読み込みする。続きをまた読めなくても、最新のページの分は足す。
+    /// 続きを読めなかったまま、そのタブを選び直したら、最新のページを読み、続きも再読み込みする。続きをまた読めなくても、最新のページの分は足す。
     @Test(arguments: [true, false])
     func returningToAppReadsNewestAndRetriesOlder(olderRecovers: Bool) async throws {
         let server = ListServer(.bookmarks, maxPageSize: 2) { $0.position == .older ? .refused : .page }
@@ -82,7 +82,7 @@ struct SavedStatusesModelTests {
         model.display = display
         defer { model.stop() }
         model.startIfNeeded()
-        model.setShown(true)
+        model.setTabSelected(true)
         try await waitUntil { display.statusIDs == ["1000", "999"] && model.runningTaskCount == 0 }
         model.approachEnd()
         try await waitUntil { display.footerState.isFailed && model.runningTaskCount == 0 }
@@ -105,14 +105,14 @@ struct SavedStatusesModelTests {
         model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded }
 
-        model.setShown(true)
+        model.setTabSelected(true)
         try await waitUntil { model.runningTaskCount == 0 }
         // 選択したときにブックマークを外し、サーバーが受け付けたら知らせる。StatusInteractionsと同じ順に送る。
         model.updateStatus("2") { $0.settingBookmarked(false) }
         model.statusDidSettle(.bookmark, try TimelineModelFixtures.status(2).settingBookmarked(false))
         #expect(display.statusIDs == ["2", "1"], "見ている間に外した行を消しました")
 
-        model.setShown(false)
+        model.setTabSelected(false)
         #expect(display.statusIDs == ["1"])
 
         model.updateStatus("1") { $0.settingBookmarked(false) }
@@ -175,7 +175,7 @@ struct SavedStatusesModelTests {
         #expect(display.statusIDs == ["1"])
     }
 
-    /// 見せ始めたときの読み込みの最中に「再読み込み」を選択したら、その読み込みに任せて重ねて読まない。読み込み中の表示のまま残さない。
+    /// タブを選んだときの読み込みの最中に「再読み込み」を選択したら、その読み込みに任せて重ねて読まない。読み込み中の表示のまま残さない。
     @Test func retryDuringRefreshDoesNotLeaveLoading() async throws {
         let refreshing = Gate()
         let calls = Mutex(0)
@@ -193,7 +193,7 @@ struct SavedStatusesModelTests {
         defer { model.stop() }
         model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded }
-        model.setShown(true)
+        model.setTabSelected(true)
         try await waitUntil { refreshing.waiterCount == 1 }
 
         model.retry()
@@ -216,7 +216,7 @@ struct SavedStatusesModelTests {
         defer { model.stop() }
         model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded }
-        model.setShown(true)
+        model.setTabSelected(true)
         try await waitUntil { model.runningTaskCount == 0 }
         #expect(transport.requests.first?.url?.path() == "/api/v1/statuses/1/quotes")
 
@@ -247,7 +247,7 @@ struct SavedStatusesModelTests {
         defer { model.stop() }
         model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded }
-        model.setShown(true)
+        model.setTabSelected(true)
         try await waitUntil { staleResponse.waiterCount == 1 }
 
         model.updateStatus("2") { $0.replacingQuote(Quote(state: "revoked")) }

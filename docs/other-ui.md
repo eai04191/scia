@@ -78,6 +78,8 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
   - 画面を開くときに`startIfNeeded()`を呼ぶ。何度呼んでも、読み始めるのは1度だけ。起動してすぐ読む一覧では起動したときに呼ぶ
   - 読み始めたあとに画面をつないでも、別の画面に替えてもよい。つないだときに、今の並びと状態が届く
   - `SearchModel`は、打っている途中の候補が並んでいる画面をつないでから始める。候補を、最初の結果へ動きで置き換えるため
+  - 新着が届く経路の状態の表示（`streamingStatus`）を出す一覧は[pull-status.md](pull-status.md)に並べてある
+- ブックマーク、お気に入り、引用した投稿（`SavedStatusesModel`）には、`TimelineModel`の関数のほかに、その一覧のあるタブを選んでいるかを`setTabSelected(_:)`で、アプリに戻ったことを`enterForeground()`で伝える。タブに置かずに開いたときは、開いた先のタブを選んでいるかを伝える。伝えないと、ほかの端末で足した分が入らず、外した行も残り続ける。`setVisible(_:)`とは違い、スレッドやビューアを上に重ねても、タブを選んでいる間はtrueのままにする
 - `ScheduledStatusesModel`は、画面が`ScheduledStatusesDisplay`なのと、画面に出るたびに`appear()`、消えたときに`disappear()`を呼ぶところだけが違う。`appear()`で最新の予約を読む
 - `AnnouncementsModel`は、セッションを始めたときに`start()`を1度、シートを開くたびに`appear()`を呼ぶ。`ListMembershipModel`は、シートを開いたときに`load()`を呼ぶ
 

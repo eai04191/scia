@@ -84,7 +84,7 @@ struct SavedStatusesControllerTests {
         let top = TimelineEntry.ID.status(Self.saved[0].id)
         let before = try windowMinY(of: top, in: controller, window: window)
 
-        controller.setShown(true)
+        controller.setTabSelected(true)
         try await waitUntil { controller.viewController.displayedItemIDs.count >= Self.saved.count + 1 }
         #expect(controller.viewController.displayedItemIDs.count == Self.saved.count + 1)
 
@@ -100,7 +100,7 @@ struct SavedStatusesControllerTests {
         let controller = try makeController(pages: [Self.saved, Self.saved])
         let window = try await show(controller)
         defer { window.isHidden = true }
-        controller.setShown(true)
+        controller.setTabSelected(true)
         let first = Self.saved[0].settingBookmarked(false)
         let second = Self.saved[1].settingBookmarked(false)
 
@@ -109,7 +109,7 @@ struct SavedStatusesControllerTests {
         controller.statusDidSettle(.bookmark, first)
         #expect(controller.viewController.displayedItemIDs.contains(.status(first.id)))
 
-        controller.setShown(false)
+        controller.setTabSelected(false)
         #expect(!controller.viewController.displayedItemIDs.contains(.status(first.id)))
 
         controller.model.updateStatus(second.id) { $0.settingBookmarked(false) }
@@ -127,7 +127,7 @@ struct SavedStatusesControllerTests {
         let window = try await show(controller)
         defer { window.isHidden = true }
 
-        controller.setShown(true)
+        controller.setTabSelected(true)
         try await waitUntil { controller.viewController.displayedItemIDs.count >= Self.saved.count + others.count + 1 }
         #expect(controller.viewController.displayedItemIDs.count == Self.saved.count + others.count + 1)
         try await waitUntil { !controller.viewController.isScrollingToTop }

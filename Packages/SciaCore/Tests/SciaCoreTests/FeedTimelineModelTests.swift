@@ -782,7 +782,7 @@ struct FeedTimelineModelTests {
         try await waitUntil { display.contentState == .loaded && model.runningTaskCount == 0 }
         let loads = transport.requests(to: "/api/v1/timelines/home").count
 
-        model.setShown(true)
+        model.setVisible(true)
 
         #expect(model.runningTaskCount == 0)
         #expect(clock.sleeperCount == 0)
@@ -833,14 +833,14 @@ struct FeedTimelineModelTests {
         try await waitUntil { display.contentState == .loaded && model.runningTaskCount == 0 }
         let loads = transport.requests(to: "/api/v1/accounts/2/statuses").count
 
-        model.setShown(true)
+        model.setVisible(true)
         try await waitUntil { transport.requests(to: "/api/v1/accounts/2/statuses").count >= loads + 1 && clock.sleeperCount(remaining: .seconds(TuningCatalog.shownFeedPollingInterval.defaultValue)) >= 1 }
         #expect(transport.requests(to: "/api/v1/accounts/2/statuses").count == loads + 1)
         clock.advance(by: .seconds(TuningCatalog.shownFeedPollingInterval.defaultValue))
         try await waitUntil { transport.requests(to: "/api/v1/accounts/2/statuses").count >= loads + 2 }
         #expect(transport.requests(to: "/api/v1/accounts/2/statuses").count == loads + 2)
 
-        model.setShown(false)
+        model.setVisible(false)
         try await waitUntil { model.runningTaskCount == 0 }
         #expect(clock.sleeperCount == 0)
     }

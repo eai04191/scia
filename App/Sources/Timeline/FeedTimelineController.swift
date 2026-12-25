@@ -52,7 +52,6 @@ final class FeedTimelineController: SessionOwned {
         model.isHoldingArrivals = { DebugFaults.isHoldingArrivals }
         #endif
         streamingStatusView.install(in: viewController.collectionView)
-        viewController.onVisibilityChange = { [weak model] isShown in model?.setShown(isShown) }
         #if DEBUG
         viewController.debugActions = makeDebugActions()
         #endif

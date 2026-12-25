@@ -24,6 +24,7 @@ extension TimelineViewController {
         onVisibleStatusesChange = { [weak model] ids in model?.markRead(ids.map(TimelineEntry.ID.status)) }
         onVisibleNotificationsChange = { [weak model] ids in model?.markRead(ids.map(TimelineEntry.ID.notification)) }
         onInteractionSettle = { [weak model] in model?.interactionDidSettle() }
+        onVisibilityChange = { [weak model] isVisible in model?.setVisible(isVisible) }
         model.display = self
     }
 }

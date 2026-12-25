@@ -73,7 +73,7 @@ public final class FeedTimelineModel {
     /// サーバーがホームを再生成中だったため、時間をおいて補完を再試行するタスク。再試行が完了するまで次の予約は行わない。
     private var regeneratingRetryTask: Task<Void, Never>?
     /// 画面が前面に表示されているかどうか。ストリームで完結しないタイムラインでは、表示中のみ定期的に新着を再読み込みする。
-    private var isShown = false
+    private var isVisible = false
     /// 画面表示中に新着を定期再読み込みするポーリングタスク。
     private var pollingTask: Task<Void, Never>?
     /// 実行中の補完数と、すべての完了を待っているpull to refreshの継続。
@@ -234,7 +234,7 @@ public final class FeedTimelineModel {
         hasStartedFillAfterResume = false
         startStreaming()
         // ストリームに接続できない環境でも、表示中のタイムラインはすぐ読み込む。接続時の補完と重複した場合はストア側で1つにまとめられる。
-        if feed.readsWhileShown, isShown, !isDisabled {
+        if feed.readsWhileShown, isVisible, !isDisabled {
             fillFromLatest(purpose: .display)
         }
         startPolling()
@@ -247,10 +247,10 @@ public final class FeedTimelineModel {
     /// ポーリングが必要なタイムライン（`TimelineFeed.readsWhileShown`：ユーザーのハッシュタグ）のみ、表示時に非表示中の新着を取得し、
     /// 表示中は一定間隔で再読み込みして、非表示になったら停止する。非表示中は取得せず、通信を表示中の1タイムライン分に抑える。
     /// 他のタイムラインはストリーミングで新着を受信するため、呼んでも取得しない。
-    public func setShown(_ isShown: Bool) {
-        guard feed.readsWhileShown, self.isShown != isShown else { return }
-        self.isShown = isShown
-        guard isShown else {
+    public func setVisible(_ isVisible: Bool) {
+        guard feed.readsWhileShown, self.isVisible != isVisible else { return }
+        self.isVisible = isVisible
+        guard isVisible else {
             stopPolling()
             return
         }
@@ -265,14 +265,14 @@ public final class FeedTimelineModel {
     }
 
     /// ストリーム由来の補完トリガー（接続時、切断中のポーリング、投稿受信時）で読み込む。
-    /// ユーザーのハッシュタグは非表示中には読み込まない。表示されたときに`setShown`で読み込むため、非表示中の新着も取りこぼさない。
+    /// ユーザーのハッシュタグは非表示中には読み込まない。表示されたときに`setVisible`で読み込むため、非表示中の新着も取りこぼさない。
     private func fillFromLatestIfShownWhenNeeded() {
-        guard !feed.readsWhileShown || isShown else { return }
+        guard !feed.readsWhileShown || isVisible else { return }
         fillFromLatest(purpose: .display)
     }
 
     private func startPolling() {
-        guard isShown, !isStopped, !isDisabled, isInForeground, pollingTask == nil else { return }
+        guard isVisible, !isStopped, !isDisabled, isInForeground, pollingTask == nil else { return }
         pollingTask = tasks.run(.display) { [weak self, clock] in
             while let interval = self?.tuning.value(of: TuningCatalog.shownFeedPollingInterval) {
                 try? await clock.sleep(for: .seconds(interval))
@@ -302,10 +302,10 @@ public final class FeedTimelineModel {
     }
 
     /// 失敗状態の初回読み込みまたは末尾の読み込みを再試行する。初回読み込みが完了すれば、その時点でストリーミングに接続する。
-    /// ユーザーのハッシュタグは非表示中には読み込まず、表示されたときに`setShown`で再試行する。
+    /// ユーザーのハッシュタグは非表示中には読み込まず、表示されたときに`setVisible`で再試行する。
     /// 無効化中のタイムラインも不要な通信を防ぐため読み込まず、有効に戻したときに`setEnabled`で再試行する。
     private func retryFailedLoads() {
-        guard !isDisabled, !feed.readsWhileShown || isShown else { return }
+        guard !isDisabled, !feed.readsWhileShown || isVisible else { return }
         if case .failed = contentState {
             start(purpose: .display)
         } else if case .failed = footerState {
