@@ -236,7 +236,7 @@ final class SessionController {
         clock: clock,
         fetch: { url, onProgress in try await AppDependencies.mediaDownloads.fileForSharing(for: url, onProgress: onProgress) }
     ) { [weak self] error in
-        await self?.failureReason(for: error) ?? ErrorPresentation(error)
+        self?.failureReason(for: error) ?? ErrorPresentation(error)
     }
     /// 401を受けたときに、トークンが無効になったかを決める。
     private var authorization: AuthorizationCheck { session.authorization }
@@ -1104,7 +1104,7 @@ final class SessionController {
     /// 並びに出たプロフィールのタブを整える。アカウントを読めたら、プロフィール画面に差し替え、前に出ている間は新着を読ませる。
     private func configureProfileTab(_ loading: ProfileTabLoadingViewController, for item: TabItem, in navigation: ContentNavigationController) {
         installAccountButton(on: loading)
-        loading.describe = { [weak self] error in await self?.failureReason(for: error) ?? ErrorPresentation(error) }
+        loading.describe = { [weak self] error in self?.failureReason(for: error) ?? ErrorPresentation(error) }
         configure(navigation) { navigation in
             (navigation.viewControllers.first as? TimelineViewController)?.scrollToNewest()
         }
@@ -1936,7 +1936,7 @@ final class SessionController {
         let title = SessionTexts.Failure.announcementReaction
         tasks.run(.action) { [weak self] in
             guard let self else { return }
-            let reason = await failureReason(for: error)
+            let reason = failureReason(for: error)
             operationStatus.recordFailure(title: title, reason: reason)
             showFailureNotice(.interactionFailure(title: title) { [weak self] in
                 self?.presentAlert(title: title, reason: reason)
@@ -2660,7 +2660,7 @@ final class SessionController {
         let controller = PostCrashReportView.makeController(fallbackURL: notices.quarantinedPageURLs[statusID]) {
             try PostCrashReport(response: try await client.statusResponse(statusID), environment: environment)
         } describe: { [weak self] error in
-            await self?.failureReason(for: error) ?? ErrorPresentation(error)
+            self?.failureReason(for: error) ?? ErrorPresentation(error)
         } sendByMail: { [weak self] text, host in
             self?.sendCrashReportByMail(text, from: host)
         } sendByMastodon: { [weak self] text, host in
@@ -2696,7 +2696,7 @@ final class SessionController {
         let viewController = APIResponseViewController {
             try await client.statusResponse(statusID)
         } describe: { [weak self] error in
-            await self?.failureReason(for: error) ?? ErrorPresentation(error)
+            self?.failureReason(for: error) ?? ErrorPresentation(error)
         }
         viewController.notices = notices
         source?.navigationController?.push(viewController, as: .apiResponse(statusID: statusID))
@@ -2710,7 +2710,7 @@ final class SessionController {
         let viewController = EditHistoryViewController(status: status, settings: settings) {
             try await client.statusHistory(status.id)
         } describe: { [weak self] error in
-            await self?.failureReason(for: error) ?? ErrorPresentation(error)
+            self?.failureReason(for: error) ?? ErrorPresentation(error)
         }
         editHistories.add(viewController)
         viewController.mediaCovers = mediaCovers
@@ -3379,7 +3379,7 @@ final class SessionController {
         }
         tasks.run(.action) { [weak self] in
             guard let self else { return }
-            let reason = await failureReason(for: failure.error)
+            let reason = failureReason(for: failure.error)
             operationStatus.recordFailure(title: failure.title, reason: reason, subject: subject)
             showFailureNotice(.interactionFailure(title: failure.title) { [weak self] in
                 self?.presentAlert(title: failure.title, reason: reason)
@@ -3500,7 +3500,7 @@ final class SessionController {
 
     private func showQuoteFailure(title: String, error: any Error, status: Status) async {
         logger.error("quote control failed: \(SciaLog.describe(error), privacy: .public)")
-        let reason = await failureReason(for: error)
+        let reason = failureReason(for: error)
         operationStatus.recordFailure(title: title, reason: reason, subject: OperationStatus.Subject(status))
         showFailureNotice(.interactionFailure(title: title) { [weak self] in
             self?.presentAlert(title: title, reason: reason)
@@ -3521,7 +3521,7 @@ final class SessionController {
             guard let self else { return }
             let title = OtherAccountTexts.deleteFailure
             logger.error("delete failed: \(SciaLog.describe(error), privacy: .public)")
-            let reason = await failureReason(for: error)
+            let reason = failureReason(for: error)
             operationStatus.recordFailure(title: title, reason: reason, subject: OperationStatus.Subject(status))
             showFailureNotice(.interactionFailure(title: title) { [weak self] in
                 self?.presentAlert(title: title, reason: reason)
@@ -3550,7 +3550,7 @@ final class SessionController {
                 guard let self else { return }
                 let title = decision.failureTitle
                 logger.error("follow request \(String(describing: decision), privacy: .public) failed: \(SciaLog.describe(error), privacy: .public)")
-                let reason = await failureReason(for: error)
+                let reason = failureReason(for: error)
                 operationStatus.recordFailure(title: title, reason: reason)
                 showFailureNotice(.interactionFailure(title: title) { [weak self] in
                     self?.presentAlert(title: title, reason: reason)
@@ -3576,7 +3576,7 @@ final class SessionController {
                 guard let self else { return }
                 let title = SessionTexts.Failure.dismissNotification
                 logger.error("dismiss notification failed: \(SciaLog.describe(error), privacy: .public)")
-                let reason = await failureReason(for: error)
+                let reason = failureReason(for: error)
                 operationStatus.recordFailure(title: title, reason: reason)
                 showFailureNotice(.interactionFailure(title: title) { [weak self] in
                     self?.presentAlert(title: title, reason: reason)
@@ -3658,7 +3658,7 @@ final class SessionController {
                 // 絵文字のリアクションは、絵文字がサーバーの中身なので、種類だけを公開扱いで残す（docs/logging.md）。
                 let actionName = if case .emojiReaction = action { "emojiReaction" } else { String(describing: action) }
                 logger.error("toggle \(actionName, privacy: .public) failed: \(SciaLog.describe(error), privacy: .public)")
-                let reason = await failureReason(for: error)
+                let reason = failureReason(for: error)
                 operationStatus.recordFailure(title: failureTitle, reason: reason, subject: OperationStatus.Subject(status))
                 showFailureNotice(.interactionFailure(title: failureTitle) { [weak self] in
                     self?.presentAlert(title: failureTitle, reason: reason)
@@ -3744,7 +3744,7 @@ final class SessionController {
                 timeline?.finishVoting(pollID, succeeded: false)
                 guard let self else { return }
                 logger.error("vote failed: \(SciaLog.describe(error), privacy: .public)")
-                let reason = await failureReason(for: error)
+                let reason = failureReason(for: error)
                 operationStatus.recordFailure(title: title, reason: reason, subject: OperationStatus.Subject(status))
                 showFailureNotice(.interactionFailure(title: title) { [weak self] in
                     self?.presentAlert(title: title, reason: reason)
@@ -3767,7 +3767,7 @@ final class SessionController {
                 timeline?.finishRefreshingPoll(pollID)
                 guard let self else { return }
                 logger.error("poll refresh failed: \(SciaLog.describe(error), privacy: .public)")
-                let reason = await failureReason(for: error)
+                let reason = failureReason(for: error)
                 operationStatus.recordFailure(title: title, reason: reason, subject: OperationStatus.Subject(status))
                 showFailureNotice(.interactionFailure(title: title) { [weak self] in
                     self?.presentAlert(title: title, reason: reason)
@@ -3783,13 +3783,13 @@ final class SessionController {
         }
         tasks.run(.action) { [weak self] in
             guard let self else { return }
-            let reason = await self.failureReason(for: error)
+            let reason = self.failureReason(for: error)
             self.presentAlert(title: title, reason: reason)
         }
     }
 
     /// 失敗の理由。401なら、ログアウトされたとして、ログインし直しの段も出す。理由にはログインし直すボタンが付く。
-    private func failureReason(for error: any Error) async -> ErrorPresentation {
+    private func failureReason(for error: any Error) -> ErrorPresentation {
         if let apiError = error as? MastodonAPIError, apiError.isUnauthorized {
             authorization.reportUnauthorized()
         }
@@ -4811,7 +4811,7 @@ extension SessionController: ListEditorHost {
     }
 
     func listFailureReason(for error: any Error) async -> ErrorPresentation {
-        await failureReason(for: error)
+        failureReason(for: error)
     }
 
     func reportListFailure(title: String, reason: ErrorPresentation) {
