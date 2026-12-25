@@ -2073,6 +2073,12 @@ final class SessionController {
         }
     }
 
+    /// 選んでいるタブの画面に、`statusID`の投稿を起点にしたスレッドを開く。選択した行の代わりに、画面のセーフエリアの上端に置いて開く。
+    private func openThread(statusID: Status.ID) {
+        guard let source = tabs.selectedNavigation?.topViewController else { return }
+        openThread(statusID: statusID, rowFrame: source.view.convert(source.view.safeAreaLayoutGuide.layoutFrame, to: nil), from: source)
+    }
+
     /// 自分のプロフィールの編集をシートで開く。保存したら、開いている自分のプロフィールに反映する。
     /// - Parameters:
     ///   - debugNote: デバッグURLで渡した、読み込んだあとに置き換える自己紹介。
@@ -2192,15 +2198,13 @@ final class SessionController {
         (presenter ?? rootViewController).presentOnFrontmost(controller, as: .screen(.operationStatus), animated: true)
     }
 
-    /// 投稿の詳細の画面はまだないため、今見えているタイムライン（ホーム、通知、開いているプロフィール）にあればそこへ動かし、なければ投稿のページを開く。
+    /// 「操作の状況」の行の投稿を開く。選んでいるタブのいちばん手前のタイムラインにあればそこへ動かし、なければそのタブにスレッドを開く。
     private func open(_ subject: OperationStatus.Subject) {
         if let timeline = TimelineViewController.shown(in: tabs.selectedNavigation?.topViewController),
            timeline.scrollToStatus(subject.statusID, displayedID: subject.displayedID, at: .centeredVertically) {
             return
         }
-        if let url = subject.url {
-            UIApplication.shared.open(url)
-        }
+        openThread(statusID: subject.displayedID)
     }
 
     // MARK: - 投稿への操作
@@ -3988,19 +3992,6 @@ final class SessionController {
             guard composer.model.canPasteMedia else {
                 discardSharedMedia(media)
                 logger.error("shared media dropped posting=\(self.composer.model.isPosting, privacy: .public)")
-        guard case .userTab(let tab) = destination, layoutItem(for: tab) == nil, needsDomain(toFind: tab) else {
-            openKnown(destination)
-            return
-        }
-        // サーバーのドメインを読むまでは、並びのタブと同じ人かを見分けられないことがある。待つ間に画面が替わったら開かない。
-        let (front, top) = (rootViewController.frontmostPresented, tabs.selectedNavigation?.topViewController)
-        lookUp("user tab", { [session] in await session.loadUserDisplayDomain() }, isStillWanted: { [weak self, weak front, weak top] in
-            guard let self else { return false }
-            return rootViewController.frontmostPresented === front && tabs.selectedNavigation?.topViewController === top
-        }) { [weak self] _ in self?.openKnown(destination) }
-    }
-
-    private func openKnown(_ destination: AppDestination) {
                 presentRefusal(unattachable(composer.model))
                 return
             }
@@ -4032,6 +4023,19 @@ final class SessionController {
     }
 
     private func openAfterDismissal(_ destination: AppDestination) {
+        guard case .userTab(let tab) = destination, layoutItem(for: tab) == nil, needsDomain(toFind: tab) else {
+            openKnown(destination)
+            return
+        }
+        // サーバーのドメインを読むまでは、並びのタブと同じ人かを見分けられないことがある。待つ間に画面が替わったら開かない。
+        let (front, top) = (rootViewController.frontmostPresented, tabs.selectedNavigation?.topViewController)
+        lookUp("user tab", { [session] in await session.loadUserDisplayDomain() }, isStillWanted: { [weak self, weak front, weak top] in
+            guard let self else { return false }
+            return rootViewController.frontmostPresented === front && tabs.selectedNavigation?.topViewController === top
+        }) { [weak self] _ in self?.openKnown(destination) }
+    }
+
+    private func openKnown(_ destination: AppDestination) {
         // タブを見せる行き先は、上のモーダルビューを、書きかけのある画面も含めてすべて閉じてから開く。重ねたままでは見えず、プッシュするのもやめるため。
         // アプリ内のSafariは伏せた高さへ下げて残す。伏せたシートの上に後ろの画面が見えるため。
         // 送られた行き先は使う人の新しい操作なので、出ていた画面より優先する。並びにないか無効にしているタブは開かないので、閉じずにやめる。
@@ -4059,14 +4063,6 @@ final class SessionController {
             return
         }
         browser.closeFullScreen()
-    /// サーバーのドメインを読めば、足したタブの行き先に合う並びの項目が見つかるかもしれないか。
-    private func needsDomain(toFind tab: AppDestination.UserTab) -> Bool {
-        settings.tabLayout(for: credential.handle).elements.contains { element in
-            guard case .item(let item, _) = element else { return false }
-            return tab.needsDomain(toMatch: item, handles: session.handles)
-        }
-    }
-
         if keepingBrowser, rootViewController.presentedViewController is InAppBrowserSheet, browser.lowerToShowScreenBehind() {
             rootViewController.closeScreensAboveInAppBrowser(completion: open)
             return
@@ -4096,6 +4092,14 @@ final class SessionController {
             return item
         }
         return nil
+    }
+
+    /// サーバーのドメインを読めば、足したタブの行き先に合う並びの項目が見つかるかもしれないか。
+    private func needsDomain(toFind tab: AppDestination.UserTab) -> Bool {
+        settings.tabLayout(for: credential.handle).elements.contains { element in
+            guard case .item(let item, _) = element else { return false }
+            return tab.needsDomain(toMatch: item, handles: session.handles)
+        }
     }
 
     /// 行き先の画面を開く。タブを見せる行き先は、上のモーダルビューを閉じたあとに呼ぶ。
@@ -4149,9 +4153,7 @@ final class SessionController {
         case .userDisplay(let acct):
             openUserDisplayEditor(acct: acct)
         case .thread(let statusID):
-            guard let source = tabs.selectedNavigation?.topViewController else { return }
-            // 選択した行の代わりに、画面のセーフエリアの上端に置いて開く。
-            openThread(statusID: statusID, rowFrame: source.view.convert(source.view.safeAreaLayoutGuide.layoutFrame, to: nil), from: source)
+            openThread(statusID: statusID)
         case .editHistory(let statusID):
             let client = client
             push("edit history", { try await client.status(statusID) }) { [weak self] status, source in
