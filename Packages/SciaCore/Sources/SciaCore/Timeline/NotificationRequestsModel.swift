@@ -48,7 +48,7 @@ public final class NotificationRequestsModel {
 
     /// pull to refreshしたときに、先頭ページから再読み込みして置き換える。取得に失敗した場合は前のリストをそのまま残す。
     public func refresh() async {
-        await loader.refresh(startsOver: requests.isEmpty)
+        await loader.refresh(showsLoading: requests.isEmpty)
     }
 
     /// 末尾に近づいたときに呼ぶ（しきい値は`TimelineLoadTrigger.isApproachingEnd(displaying:count:)`）。
@@ -166,7 +166,7 @@ public final class AccountNotificationsModel {
 
     /// pull to refreshしたときに、最新ページから再読み込みして置き換える。取得に失敗した場合は前の通知リストをそのまま残す。
     public func refresh() async {
-        await loader.refresh(startsOver: store.isEmpty)
+        await loader.refresh(showsLoading: store.isEmpty)
     }
 
     /// 末尾に近づいたときに呼ぶ（しきい値は`TimelineLoadTrigger.isApproachingEnd(displaying:count:)`）。

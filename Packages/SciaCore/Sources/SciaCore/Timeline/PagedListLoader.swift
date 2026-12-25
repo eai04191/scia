@@ -85,11 +85,11 @@ final class PagedListLoader {
     }
 
     /// pull to refreshしたときに、最新を読む。読み終えるまで戻らない。最初の読み込みに失敗したままなら、それをやり直す。
-    /// - Parameter startsOver: 最初のページを読めていても、最初と同じく読み込み中の表示を出して読む。
-    func refresh(startsOver: Bool = false) async {
+    /// - Parameter showsLoading: 全体を読み込み中の表示に替えて、最初のページから読むか。省くと、最初の読み込みに失敗したままのときだけ替える。
+    func refresh(showsLoading: Bool? = nil) async {
         guard !tasks.isClosed, hasStarted else { return }
         logger.info("\(self.name, privacy: .public) refresh")
-        if startsOver || presenter.contentState.failure != nil {
+        if showsLoading ?? (presenter.contentState.failure != nil) {
             await start(purpose: .action)?.value
         } else {
             await load(.action) { await $0.readNewest(of: $1) }?.value
@@ -120,12 +120,20 @@ final class PagedListLoader {
     }
 
     /// 失敗したままの読み込みをやり直す。読めている一覧は読まない。
-    func retryFailedLoads() {
+    /// - Parameter purpose: 使う人がタブを選んだときのように、操作の結果としてやり直すなら`.action`。
+    func retryFailedLoads(purpose: RequestPurpose = .display) {
         if presenter.contentState.failure != nil {
-            start(purpose: .display)
+            start(purpose: purpose)
         } else if presenter.footerState.failure != nil {
-            loadOlder(purpose: .display)
+            loadOlder(purpose: purpose)
         }
+    }
+
+    /// 一覧が、ここを通さずに受け取った先頭のページを、読めたときと同じく画面に渡す。
+    func showReceivedPage() {
+        guard !tasks.isClosed, let list else { return }
+        hasStarted = true
+        showFirstPage(of: list)
     }
 
     private func loadOlder(purpose: RequestPurpose) {
@@ -148,19 +156,23 @@ final class PagedListLoader {
         do {
             try await reading(list.loadFirstPage)
             guard !tasks.isClosed else { return }
-            hasLoaded = true
-            list.show(cause: .background, footer: .loaded(reachedEnd: list.reachedEnd))
-            presenter.setContentState(.loaded)
+            showFirstPage(of: list)
             logger.info("\(self.name, privacy: .public) loadInitial done count=\(list.count, privacy: .public)")
         } catch {
             handle(error, during: "loadInitial") { presenter.setContentState(.failed($0)) }
         }
     }
 
+    private func showFirstPage(of list: any PagedList) {
+        hasLoaded = true
+        list.show(cause: .background, footer: .loaded(reachedEnd: list.reachedEnd))
+        presenter.setContentState(.loaded)
+    }
+
     /// 最新を読む。失敗しても、前の並びを残す。
     private func readNewest(of list: any PagedList) async {
-        // 順番を待つ間に最初の読み込みに失敗していたら、最初のページから読む。
-        guard hasLoaded else {
+        // 最初の読み込みに失敗したままなら、順番を待つ間に失敗したときも、最初のページから読む。
+        guard hasLoaded, presenter.contentState.failure == nil else {
             await readFirstPage(of: list)
             return
         }

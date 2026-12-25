@@ -50,7 +50,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
   - `notificationActions`（`NotificationActions`）: フォローリクエストの承認と却下（`answer(_:to:)`）と、通知の削除（`dismiss(_:)`）。済んだ通知は`session.statuses`に登録した通知の一覧から除かれ、変わった関係は`relationships`に伝わる。失敗の見出しは`FollowRequestDecision.failureTitle`と`SessionTexts.Failure.dismissNotification`
   - `hashtags`（`AccountHashtags`）: フォローしているハッシュタグ、プロフィールの注目のハッシュタグ、ハッシュタグのミュートと、それを変える手順（[menus.md](menus.md)の「ハッシュタグのメニュー」）。ほかのアカウントの分は`SignedInAccount.hashtags`
     - メニューは`menuActions(addToCompose:change:)`で作る。選択された変更を`send(_:to:)`で送り、済んだことと失敗をUIが出す。ミュートしたハッシュタグの投稿は、`session.statuses`に登録したタイムラインと通知から除かれる
-    - 変わったことは`addListener(owner:_:)`で受け取る。「フォロー中のハッシュタグ」の画面と、開いている自分のプロフィールに反映する
+    - 変わったことは`addListener(owner:_:)`で受け取り、開いている自分のプロフィールに反映する。「フォロー中のハッシュタグ」（`FollowedTagsModel`）には自分で反映される
     - フィルターの画面でフィルターを変えたら`filtersDidChange()`を呼ぶ
     - 投稿欄の補完（`CompletionModel`）の取得元には、`CompletionModel.Sources.sharingFeaturedTags(with:)`で、書いているアカウントのものを渡す
   - `diagnostics`（`ConnectionDiagnostics`）: 接続の状態の画面に出す値。ストリーミングの状態とサーバーのバージョン（`diagnostics.serverVersion`）は、セッションが入れる
@@ -79,7 +79,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
   - 読み始めたあとに画面をつないでも、別の画面に替えてもよい。つないだときに、今の並びと状態が届く
   - `SearchModel`は、打っている途中の候補が並んでいる画面をつないでから始める。候補を、最初の結果へ動きで置き換えるため
   - 新着が届く経路の状態の表示（`streamingStatus`）を出す一覧は[pull-status.md](pull-status.md)に並べてある
-- ブックマーク、お気に入り、引用した投稿（`SavedStatusesModel`）には、`TimelineModel`の関数のほかに、その一覧のあるタブを選んでいるかを`setTabSelected(_:)`で、アプリに戻ったことを`enterForeground()`で伝える。タブに置かずに開いたときは、開いた先のタブを選んでいるかを伝える。伝えないと、ほかの端末で足した分が入らず、外した行も残り続ける。`setVisible(_:)`とは違い、スレッドやビューアを上に重ねても、タブを選んでいる間はtrueのままにする
+- ブックマーク、お気に入り、引用した投稿（`SavedStatusesModel`）と、フォロー中のハッシュタグ（`FollowedTagsModel`）には、`TimelineModel`の関数のほかに、その一覧のあるタブを選んでいるかを`setTabSelected(_:)`で、アプリに戻ったことを`enterForeground()`で伝える。タブに置かずに開いたときは、開いた先のタブを選んでいるかを伝える。伝えないと、ほかの端末で変えた分が入らず、ブックマークなどでは外した行も残り続ける。`setVisible(_:)`とは違い、スレッドやビューアを上に重ねても、タブを選んでいる間はtrueのままにする
 - `ScheduledStatusesModel`は、画面が`ScheduledStatusesDisplay`なのと、画面に出るたびに`appear()`、消えたときに`disappear()`を呼ぶところだけが違う。`appear()`で最新の予約を読む
 - `AnnouncementsModel`は、セッションを始めたときに`start()`を1度、シートを開くたびに`appear()`を呼ぶ。`ListMembershipModel`は、シートを開いたときに`load()`を呼ぶ
 

@@ -1,7 +1,7 @@
 import Foundation
-import SciaCore
 import SciaTesting
 import Testing
+@testable import SciaCore
 
 /// 「フォロー中のハッシュタグ」の持ち方を確かめる。決まりはdocs/tabs.mdの「フォロー中のハッシュタグ」にある。
 @MainActor

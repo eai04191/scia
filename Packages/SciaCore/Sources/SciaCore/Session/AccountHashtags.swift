@@ -221,7 +221,7 @@ public final class AccountHashtags {
     }
 
     /// フォローしているハッシュタグを、呼び出し側が名乗った目的で再読み込みして返す。読んでいる間にほかで再読み込みを始めたら、いちばん新しいものを返す。
-    public func reloadFollowed() async throws -> [Hashtag] {
+    func reloadFollowed() async throws -> [Hashtag] {
         followed.reload(purpose: try RequestPurpose.declared())
         return try await followed.latest()
     }

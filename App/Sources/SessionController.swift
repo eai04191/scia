@@ -851,13 +851,13 @@ final class SessionController {
         for list in [bookmarks, favourites] {
             list.setTabSelected(TabItem(list.kind).map(tabs.isShowing) ?? false)
         }
-        followedTagsList.setTabSelected(tabs.isShowing(.followedTags))
+        followedTagsList.model.setTabSelected(tabs.isShowing(.followedTags))
         // アカウントの画面からプッシュしたものでは、プッシュした先のタブを選んでいるかを伝える。
         for list in pushedSavedLists.allObjects {
             list.setTabSelected(list.viewController.navigationController === tabs.selectedNavigation)
         }
         for list in pushedFollowedTags.allObjects {
-            list.setTabSelected(list.viewController.navigationController === tabs.selectedNavigation)
+            list.model.setTabSelected(list.viewController.navigationController === tabs.selectedNavigation)
         }
     }
 
@@ -3000,11 +3000,11 @@ final class SessionController {
             selectSearchResultRow(row, of: nil, from: viewController)
         }
         viewController.lifetimeOwner = controller
-        viewController.onRemovedFromParent = { [weak controller] in controller?.stop() }
+        viewController.onRemovedFromParent = { [weak controller] in controller?.model.stop() }
         releaseOnClose(viewController)
         pushedFollowedTags.add(controller)
         navigation.push(viewController, as: .tab(.followedTags))
-        controller.setTabSelected(true)
+        controller.model.setTabSelected(true)
     }
 
     /// 並びにないリストのタイムラインを、名前を読んでから選んでいるタブにプッシュする。
@@ -3986,7 +3986,7 @@ final class SessionController {
             list.enterForeground()
         }
         for list in [followedTagsList] + pushedFollowedTags.allObjects {
-            list.enterForeground()
+            list.model.enterForeground()
         }
         scheduled.enterForeground()
         for list in pushedScheduled {
