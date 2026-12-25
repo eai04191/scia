@@ -17,11 +17,7 @@ final class SavedStatusesController: SessionOwned {
     init(kind: SavedStatusesKind, session: AccountSession) {
         settings = session.settings
         model = SavedStatusesModel(kind: kind, session: session)
-        model.display = viewController
-        viewController.filterWarnings = FilterWarnings(filtering: model.filtering)
-        viewController.onApproachingEnd = { [weak model] in model?.approachEnd() }
-        viewController.onRetry = { [weak model] in model?.retry() }
-        viewController.onGapSelect = { [weak model] id, direction in model?.selectGap(id, from: direction) }
+        viewController.connect(to: model)
         // 開くまで読まない。開いたことのないタイムラインのために、起動のたびに通信しないため。
         viewController.onAppearing = { [weak model] in model?.startIfNeeded() }
     }

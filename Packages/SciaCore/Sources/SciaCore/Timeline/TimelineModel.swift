@@ -1,0 +1,42 @@
+/// 画面を開いたら読み始め、pull to refreshと再試行で再読み込みする一覧のモデル。始め方と再読み込みのしかたは、どの一覧でも同じ。
+@MainActor
+public protocol RefreshableModel: AnyObject {
+    /// 画面を開くときに呼ぶ。まだ始めていなければ読み始める。何度呼んでもよい。
+    func startIfNeeded()
+    /// pull to refreshしたときに呼ぶ。読み終えるまで戻らないので、戻るまで更新コントロールを出しておく。
+    /// 最初の読み込みに失敗したままなら、それをやり直す。再読み込みに失敗したら、並んでいる行を残す。
+    func refresh() async
+    /// 全体か末尾の失敗の表示で、再試行を選択したときに呼ぶ。失敗した読み込みをやり直す。
+    func retry()
+}
+
+/// 投稿、通知、人、ハッシュタグを、画面（`TimelineDisplay`）に並べる一覧のモデル。
+///
+/// 画面を`display`に入れ、画面で起きたことをこの関数へ伝える。どの一覧でも全部つないでよい。ギャップや既読位置のない一覧では、伝えても何も起きない。
+@MainActor
+public protocol TimelineModel: RefreshableModel {
+    /// 並びと状態を伝える画面。弱く持つ。
+    /// 読み始めたあとに入れるか、別の画面に替えると、今の並びと状態をその画面に伝える。まだ始めていなければ、始めるまで何も伝えない。
+    var display: (any TimelineDisplay)? { get set }
+    /// 並べる投稿に当てるサーバーのフィルター。`FilterWarnings`に渡し、一致した投稿を警告で折りたたむ。当てない一覧ではnil。
+    var filtering: StatusFiltering? { get }
+    /// 末尾に近づいたときに呼ぶ。続きを読む。どこまで近づいたら呼ぶかは`TimelineLoadTrigger.isApproachingEnd(displaying:count:)`で決める。
+    func approachEnd()
+    /// ギャップの行を選択したときに呼ぶ。向きは`TimelineLoadTrigger.gapDirection(for:in:)`で決める。
+    func selectGap(_ id: String, from direction: TimelineStore.GapDirection)
+    /// 読み込み中でないギャップが表示領域に近づいたときに呼ぶ。スクロールするたびに呼んでよい。近づいただけで読むかは一覧による。
+    /// どこまで近づいたら呼ぶかと向きは、`TimelineLoadTrigger.approachingGaps(_:in:scrollDirection:tuning:)`で決める。
+    func approachGap(_ id: String, from direction: TimelineStore.GapDirection)
+    /// 画面に出ている行が変わったときに、その行のIDをそのまま渡して呼ぶ。どの行を数え、どんな間は呼ばないかは`ReadVisibility`で決める。
+    func markRead(_ rows: [TimelineEntry.ID])
+    /// スクロールが止まったときと、行を選択する操作をやめたときに呼ぶ。操作の途中に届いた新着を入れ、既読位置を保存する。
+    func interactionDidSettle()
+}
+
+extension TimelineModel {
+    public var filtering: StatusFiltering? { nil }
+    public func selectGap(_ id: String, from direction: TimelineStore.GapDirection) {}
+    public func approachGap(_ id: String, from direction: TimelineStore.GapDirection) {}
+    public func markRead(_ rows: [TimelineEntry.ID]) {}
+    public func interactionDidSettle() {}
+}

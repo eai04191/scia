@@ -8,9 +8,13 @@ import os
 @MainActor
 public final class ThreadModel {
     /// 結果を伝えるタイムライン画面。
-    public weak var display: (any TimelineDisplay)?
+    public var display: (any TimelineDisplay)? {
+        get { presenter.display }
+        set { presenter.display = newValue }
+    }
+    private let presenter = TimelinePresenter()
     /// スレッドに適用するサーバーのフィルター。画面の警告の折りたたみにも同じものを使う。
-    public let filtering: StatusFiltering
+    public let filtering: StatusFiltering?
     /// 画面遷移の最中なら、遷移完了後に`work`を実行する。遷移の途中で行を追加すると、メインスレッドがブロックされてアニメーションがカクつくため、呼び出し元が画面遷移に合わせて渡す。
     public var afterTransition: (_ work: @escaping @MainActor () -> Void) -> Void = { $0() }
     /// 初回の会話の読み込み結果を反映し終えたときに呼ぶ。展開アニメーションのために空けていた余白を戻すなど、画面側の後処理に使う。
@@ -26,7 +30,8 @@ public final class ThreadModel {
     /// 会話の読み込み中かどうか。接続時やポーリング時に重複して読み込まないために使う。
     private var isLoading = false
     /// 会話の読み込み状態。フッターに表示する。
-    public private(set) var footerState = TimelineFooterState.idle
+    public var footerState: TimelineFooterState { presenter.footerState }
+    private var hasStarted = false
     private let logger = SciaLog.logger(category: "thread")
     /// この画面で開始したタスクのスコープ（所有者）。セッションの`TaskScope`の子であり、セッション終了時や画面を閉じてこのモデルが破棄されたときに閉じる。
     private let tasks: TaskScope
@@ -50,8 +55,10 @@ public final class ThreadModel {
     public var focusID: Status.ID { store.focusID }
 
     /// 画面をプッシュする前に呼ぶ。選択した投稿のみを表示し、会話の読み込みを開始する。
-    public func start() {
-        display?.show(store.entries, cause: .background)
+    public func startIfNeeded() {
+        guard !hasStarted else { return }
+        hasStarted = true
+        presenter.show(store.entries, cause: .background)
         load(purpose: .action)
         startStreaming()
     }
@@ -68,16 +75,14 @@ public final class ThreadModel {
         load(purpose: .action)
     }
 
-    private func setFooterState(_ state: TimelineFooterState) {
-        footerState = state
-        display?.setFooterState(state)
-    }
+    /// 会話はまとめて届くので、読む続きはない。
+    public func approachEnd() {}
 
     /// 会話を読み込む。取得結果は、選択した投稿の位置を保ったまま配置する。
     /// - Parameter purpose: 画面を開いたときやpull to refresh時は`.action`。接続時やポーリング時は`.display`。
     private func load(purpose: RequestPurpose) {
         guard !tasks.isClosed else { return }
-        setFooterState(.loading)
+        presenter.setFooterState(.loading)
         loadTask?.cancel()
         store.beginLoading()
         isLoading = true
@@ -103,17 +108,15 @@ public final class ThreadModel {
             } catch {
                 guard !Task.isCancelled else { return }
                 logger.error("thread context failed: \(SciaLog.describe(error), privacy: .public)")
-                setFooterState(.failed(ErrorPresentation(error)))
+                presenter.setFooterState(.failed(ErrorPresentation(error)))
             }
         }
     }
 
     private func showLoaded(isFirstLoad: Bool) {
-        guard let display else { return }
         let focus = TimelineEntry.ID.status(store.focusID)
         // 再読み込み時は、現在のスクロール位置を保つ。
-        display.show(store.entries, keeping: isFirstLoad ? focus : nil, cause: .background)
-        setFooterState(.idle)
+        presenter.show(store.entries, keeping: isFirstLoad ? focus : nil, cause: .background, footer: .idle)
         guard isFirstLoad else { return }
         onFirstLoadShown?()
     }
@@ -121,19 +124,19 @@ public final class ThreadModel {
     /// 投稿への操作結果を反映する。
     public func updateStatus(_ id: Status.ID, _ transform: (Status) -> Status) {
         guard store.updateStatus(id, transform) else { return }
-        display?.show(store.entries, cause: .background)
+        presenter.show(store.entries, cause: .background)
     }
 
     /// 削除された投稿を除外する。ユーザー操作による結果なので、閉じるアニメーション付きで削除する。
     public func removeStatus(_ id: Status.ID) {
         guard store.removeStatus(id) else { return }
-        display?.show(store.entries, cause: .userAction)
+        presenter.show(store.entries, cause: .userAction)
     }
 
     /// 投稿欄から送信した投稿を、ストリーミングの受信を待たずに追加する。スレッドへの返信でなければ何もしない。
     public func receivePosted(_ status: Status) {
         guard store.receive(.update(status)) else { return }
-        display?.show(store.entries, cause: .background)
+        presenter.show(store.entries, cause: .background)
     }
 
     // MARK: - ストリーミング
@@ -167,7 +170,7 @@ public final class ThreadModel {
         case .event(let event):
             // ユーザー操作によらない変更なので、削除時もアニメーションを付けず、閲覧中の行を動かさない。
             guard store.receive(event) else { return }
-            display?.show(store.entries, cause: .background)
+            presenter.show(store.entries, cause: .background)
         case .outage:
             break
         }
@@ -175,3 +178,5 @@ public final class ThreadModel {
 }
 
 extension ThreadModel: SessionStatusList {}
+
+extension ThreadModel: TimelineModel {}

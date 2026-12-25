@@ -56,20 +56,45 @@ struct ScheduledStatusesModelTests {
             }
         }
         let (model, display) = makeModel(transport: transport)
-        await model.reload(purpose: .action)?.value
+        await model.refresh()
         #expect(display.ids == ["60"])
         #expect(display.account == Self.account)
         #expect(display.contentState == .loaded)
 
-        let loading = model.reload(purpose: .display)
+        model.appear()
         try await waitUntil { gate.waiterCount == 1 }
         model.didSchedule(ScheduledStatus(id: "70", scheduledAt: Date(timeIntervalSince1970: 1_900_000_000), params: ScheduledStatus.Params(text: "予約70")))
         #expect(display.ids == ["60", "70"])
         gate.open()
-        await loading?.value
+        try await waitUntil { model.runningTaskCount == 0 }
 
         #expect(Set(display.ids) == ["60", "70"])
         #expect(calls.withLock { $0 } == 3)
+    }
+
+    /// 読み始めたあとにつないだ画面にも、今の予約と状態を伝える。始める前につないだだけでは、何も伝えない。
+    @Test func displayConnectedAfterStartShowsCurrentState() async throws {
+        let gate = Gate()
+        let (model, first) = makeModel(transport: RoutedTransport { _ in
+            try await gate.wait()
+            return (200, Self.body(["60", "70"]))
+        })
+        #expect(first.statusesCalls.isEmpty)
+        model.startIfNeeded()
+        try await waitUntil { gate.waiterCount >= 1 }
+
+        let loading = RecordingDisplay()
+        model.display = loading
+        #expect(loading.contentState == .loading)
+        gate.open()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(loading.contentState == .loaded)
+
+        let loaded = RecordingDisplay()
+        model.display = loaded
+        #expect(loaded.ids == ["60", "70"])
+        #expect(loaded.account == Self.account)
+        #expect(loaded.contentState == .loaded)
     }
 
     /// 取り消そうとした予約がもうなければ、投稿されないことは変わらないので、行を動かして消す。
@@ -83,7 +108,7 @@ struct ScheduledStatusesModelTests {
         let (model, display) = makeModel(transport: transport)
         var failures: [ScheduledStatusesModel.Operation] = []
         model.onFailure = { operation, _ in failures.append(operation) }
-        await model.reload(purpose: .action)?.value
+        await model.refresh()
 
         model.cancel(ScheduledStatus(id: "60", scheduledAt: Date(timeIntervalSince1970: 1_900_000_000), params: ScheduledStatus.Params(text: "予約60")))
         try await waitUntil { model.runningTaskCount == 0 }
@@ -104,7 +129,7 @@ struct ScheduledStatusesModelTests {
         let (model, display) = makeModel(transport: transport)
         var failures: [ScheduledStatusesModel.Operation] = []
         model.onFailure = { operation, _ in failures.append(operation) }
-        await model.reload(purpose: .action)?.value
+        await model.refresh()
         let callsBefore = display.statusesCalls.count
 
         model.reschedule(ScheduledStatus(id: "60", scheduledAt: Date(timeIntervalSince1970: 1_900_000_000), params: ScheduledStatus.Params(text: "予約60")), to: Date(timeIntervalSince1970: 1_900_003_600))
@@ -125,18 +150,19 @@ struct ScheduledStatusesModelTests {
         }
         let (model, display) = makeModel(transport: transport)
 
-        await model.reload(purpose: .action)?.value
+        await model.refresh()
         guard case .failed = display.contentState else {
             Issue.record("読めなかったことを出していません: \(display.contentState)")
             return
         }
 
         fails.withLock { $0 = false }
-        await model.reload(purpose: .action)?.value
+        await model.refresh()
         #expect(display.contentState == .loaded)
 
         fails.withLock { $0 = true }
-        await model.reload(purpose: .display)?.value
+        model.appear()
+        try await waitUntil { model.runningTaskCount == 0 }
         #expect(display.contentState == .loaded)
         #expect(display.ids == ["60"])
     }

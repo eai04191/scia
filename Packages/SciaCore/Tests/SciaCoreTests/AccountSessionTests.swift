@@ -295,7 +295,7 @@ struct AccountSessionTests {
 
         session.reportUnauthorized()
         try await waitUntil { notified }
-        model.start(purpose: .action)
+        model.startIfNeeded()
 
         #expect(model.runningTaskCount == 0)
         #expect(transport.requests(to: "/api/v1/timelines/home").isEmpty)
@@ -312,7 +312,7 @@ struct AccountSessionTests {
         try await waitUntil { notified }
 
         let model = FeedTimelineModel(feed: .hashtag(name: "scia"), session: session, tuning: TuningStore(defaults: nil), clock: TestClock(), now: { Self.now }) { _, _ in {} }
-        model.start(purpose: .action)
+        model.startIfNeeded()
 
         #expect(model.runningTaskCount == 0)
         #expect(transport.requests(to: "/api/v1/timelines/tag/scia").isEmpty, "トークンが無効と分かったあとに作ったタイムラインが読み込みました")

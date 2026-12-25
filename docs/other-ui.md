@@ -65,22 +65,21 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 ## タイムライン
 
 - 画面は`TimelineDisplay`に従う。モデルからの命令（位置を保つ行、上端に置く行、消える行を動かすか）を守るのがUIの役目
-- どの行を既読として報告し、どんな間は報告しないかは`ReadVisibility`
-- 末尾の何行手前で続きを読み、どのギャップをどちらの端から読むかは`TimelineLoadTrigger`。末尾に近いかは、行が新しく画面に出たときだけ判定して`approachEnd()`を呼ぶ。続きを読み終えた直後に呼び直すと、行を増やさない応答が続くサーバーへリクエストを送り続ける。近づいたギャップは`approachGap(_:from:)`に渡す。ギャップ行を選択したら、`gapDirection(for:in:)`で決めた向きを`selectGap(_:from:)`に渡す
+- どの行を既読として報告し、どんな間は報告しないかは`ReadVisibility`。選んだ行のIDをそのまま`markRead(_:)`に渡す
+- 末尾の何行手前で続きを読み、どのギャップをどちらの端から読むかは`TimelineLoadTrigger`。末尾に近いかは、行が新しく画面に出たときだけ判定して`approachEnd()`を呼ぶ。続きを読み終えた直後に呼び直すと、行を増やさない応答が続くサーバーへリクエストを送り続ける。近づいたギャップは`approachGap(_:from:)`に渡す。ギャップの行を選択したら、`gapDirection(for:in:)`で決めた向きを`selectGap(_:from:)`に渡す
 - スクロールが止まったときと、まとめて行う操作のために行を選ぶのをやめたときは、`interactionDidSettle()`を呼ぶ。`TimelineDisplay.isUserInteracting`がtrueの間に溜めた新着は、ここで入る。選ぶのをやめたときにまだスクロールしていれば、止まってから呼ぶ
 - 本文を先に組み立てる行は`TimelineTextPrefetch.indices`。表示範囲と前回の表示範囲を渡すと、準備件数を増やさずに高速スクロールの移動先を優先する
 - 引用元のカードは`session.statuses.quoteSources`を当てて出し、`onQuoteSourcesChange`で再描画する
 - サムネイルにどの画像を読むかは`MediaThumbnailSelection`に、`NetworkConditionsMonitor.thumbnailPolicy(settings:tuning:)`の条件を渡して決める
 - 添付ファイルのビューアで画像や動画を画面に収める大きさと置き場所は`MediaViewerFit`。避ける辺は中身の大きさと予約領域（`UIView.ReservedRegion`の`occlusion`）のフレームを`edges(for:avoiding:in:)`に渡して決める。収めた中身がかかる領域だけを避ける。拡大して画面より大きくなったら避けない
 
-- 一覧のモデルの始め方はモデルごとに違う
-  - `FeedTimelineModel`、`NotificationsModel`: 起動のときに読むなら`start(purpose:)`、開くまで読まないなら、画面に出るたびに`startIfNeeded()`。`startIfNeeded()`は何度呼んでもよい
-  - `SavedStatusesModel`: 画面に出るたびに`startIfNeeded()`
-  - `ScheduledStatusesModel`: 画面に出るたびに`appear()`、消えたときに`disappear()`
-  - `ThreadModel`、`SearchModel`: 画面にプッシュする前に`start()`を1度
-  - `NotificationRequestsModel`、`AccountNotificationsModel`: `start(purpose:)`を1度。再試行でも同じものを呼ぶ
-  - `AnnouncementsModel`: セッションを始めたときに`start()`を1度、シートを開くたびに`appear()`
-  - `ListMembershipModel`: シートを開いたときに`load()`
+- 投稿、通知、人を並べる一覧のモデルは、どれも`TimelineModel`に従い、同じ形で始め、つなぎ、再読み込みする
+  - `display`に画面を入れ、画面で起きたことを`TimelineModel`の関数へ伝える。どの一覧でも全部つないでよく、ギャップや既読位置のない一覧では何も起きない。画面とモデルをつなぐコードは1つでよい（iOSでは`TimelineViewController.connect(to:)`）
+  - 画面を開くときに`startIfNeeded()`を呼ぶ。何度呼んでも、読み始めるのは1度だけ。起動してすぐ読む一覧では起動したときに呼ぶ
+  - 読み始めたあとに画面をつないでも、別の画面に替えてもよい。つないだときに、今の並びと状態が届く
+  - `SearchModel`は、打っている途中の候補が並んでいる画面をつないでから始める。候補を、最初の結果へ動きで置き換えるため
+- `ScheduledStatusesModel`は、画面が`ScheduledStatusesDisplay`なのと、画面に出るたびに`appear()`、消えたときに`disappear()`を呼ぶところだけが違う。`appear()`で最新の予約を読む
+- `AnnouncementsModel`は、セッションを始めたときに`start()`を1度、シートを開くたびに`appear()`を呼ぶ。`ListMembershipModel`は、シートを開いたときに`load()`を呼ぶ
 
 ## 行に出す文言
 

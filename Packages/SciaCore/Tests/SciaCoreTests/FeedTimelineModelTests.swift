@@ -46,7 +46,7 @@ struct FeedTimelineModelTests {
         }
         let (model, display) = makeModel(transport: transport)
         defer { model.stop() }
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded }
         var completed = false
         model.debugPreload(100) { success in
@@ -76,7 +76,7 @@ struct FeedTimelineModelTests {
         }
         let (model, display) = makeModel(transport: transport)
         defer { model.stop() }
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded }
         var outcome: Bool?
         model.debugPreload(3) { outcome = $0 }
@@ -97,7 +97,7 @@ struct FeedTimelineModelTests {
         }
         let (model, display) = makeModel(transport: transport)
         defer { model.stop() }
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded }
         var outcome: Bool?
         model.debugPreload(100) { outcome = $0 }
@@ -128,7 +128,7 @@ struct FeedTimelineModelTests {
         let (model, display) = makeModel(transport: Self.homeTransport([3, 2, 1], marker: "2"))
         defer { model.stop() }
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         #expect(display.contentState == .loading)
         try await waitUntil { display.contentState == .loaded }
 
@@ -137,6 +137,27 @@ struct FeedTimelineModelTests {
         #expect(display.unreadCount == 1)
         #expect(model.contentState == .loaded)
         #expect(display.footerState == model.footerState)
+    }
+
+    /// 読み終えたあとにつないだ画面でも、既読位置の投稿を最上部に置く。そのあとにつないだ画面では、位置を指定しない。
+    @Test func displayConnectedAfterInitialLoadStartsAtMarker() async throws {
+        let (model, _) = makeModel(transport: Self.homeTransport([3, 2, 1], marker: "2"))
+        defer { model.stop() }
+        model.display = nil
+        model.startIfNeeded()
+        try await waitUntil { model.contentState == .loaded && model.runningTaskCount == 0 }
+
+        let first = RecordingTimelineDisplay()
+        model.display = first
+        #expect(first.statusIDs == ["3", "2", "1"])
+        #expect(first.entriesCalls.last?.topID == .status("2"))
+        #expect(first.unreadCount == 1)
+
+        let second = RecordingTimelineDisplay()
+        model.display = second
+        #expect(second.statusIDs == ["3", "2", "1"])
+        #expect(second.entriesCalls.last?.topID == nil)
+        #expect(second.entriesCalls.last?.keepsOffset == true)
     }
 
     /// 既読位置の応答を待たずに、最新のページを読み始める。届いたら、既読位置の投稿を最上部に置く。
@@ -157,7 +178,7 @@ struct FeedTimelineModelTests {
         let (model, display) = makeModel(transport: transport)
         defer { model.stop() }
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { markerGate.waiterCount >= 1 && !transport.requests(to: "/api/v1/timelines/home").isEmpty }
         #expect(display.contentState == .loading)
 
@@ -183,7 +204,7 @@ struct FeedTimelineModelTests {
         let (model, display) = makeModel(transport: transport)
         defer { model.stop() }
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded }
 
         #expect(display.statusIDs == ["9", "8", "7"])
@@ -198,7 +219,7 @@ struct FeedTimelineModelTests {
         let (model, _) = makeModel(feed: feed, transport: transport)
         defer { model.stop() }
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { model.runningTaskCount == 0 }
         #expect(transport.requests(to: path).first?.url?.query() == query)
     }
@@ -210,7 +231,7 @@ struct FeedTimelineModelTests {
         var finishedStates: [TimelineContentState] = []
         model.onInitialLoadFinished = { finishedStates.append(display.contentState) }
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { model.runningTaskCount == 0 && !finishedStates.isEmpty }
         #expect(finishedStates == [.loaded])
 
@@ -236,7 +257,7 @@ struct FeedTimelineModelTests {
         var finishedStates: [TimelineContentState] = []
         model.onInitialLoadFinished = { finishedStates.append(display.contentState) }
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { model.runningTaskCount == 1 }
         #expect(finishedStates.isEmpty)
 
@@ -255,7 +276,7 @@ struct FeedTimelineModelTests {
         var finishedCount = 0
         model.onInitialLoadFinished = { finishedCount += 1 }
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { model.runningTaskCount == 0 && finishedCount >= 1 }
         #expect(finishedCount == 1)
     }
@@ -277,7 +298,7 @@ struct FeedTimelineModelTests {
         let (model, display) = makeModel(transport: transport)
         defer { model.stop() }
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { model.runningTaskCount == 0 }
         guard case .failed = model.contentState else {
             Issue.record("最初の読み込みの失敗を保持していません: \(model.contentState)")
@@ -310,7 +331,7 @@ struct FeedTimelineModelTests {
         }
         let (model, display) = makeModel(transport: transport)
         defer { model.stop() }
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { model.runningTaskCount == 0 }
         guard case .failed = model.contentState else {
             Issue.record("最初の読み込みが失敗していません: \(model.contentState)")
@@ -344,7 +365,7 @@ struct FeedTimelineModelTests {
         let requests = Mutex(0)
         let (model, display) = makeModel(feed: .local, transport: Self.localTransport { requests.withLock { $0 += 1 } })
         defer { model.stop() }
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { model.isSubscribedToStreaming }
         // つながったときの補完が走っていれば、それが終わってから数え始める。
         try await waitUntil { model.runningTaskCount == 0 }
@@ -387,7 +408,7 @@ struct FeedTimelineModelTests {
         let gate = Gate()
         let (model, display) = makeModel(feed: .local, transport: Self.localTransport(gate: gate) { requests.withLock { $0 += 1 } })
         defer { model.stop() }
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { gate.waiterCount == 1 }
 
         model.markUnavailableOnServer()
@@ -404,7 +425,7 @@ struct FeedTimelineModelTests {
         let (model, display) = makeModel(transport: transport)
         defer { model.stop() }
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { display.contentState != .loading }
 
         #expect(display.contentState == .regenerating)
@@ -428,7 +449,7 @@ struct FeedTimelineModelTests {
         let (model, display) = makeModel(transport: transport, hub: TimelineModelFixtures.hub(ScriptedConnector([])))
         defer { model.stop() }
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { latestGate.waiterCount == 1 }
         // 最新のページを読んでいる間に補完を求め、読み終えたあと続けて読ませる。
         let refresh = Task { await model.refresh() }
@@ -449,7 +470,7 @@ struct FeedTimelineModelTests {
         let (model, display) = makeModel(transport: Self.homeTransport([1]), hub: TimelineModelFixtures.hub(connector), tuning: tuning, clock: clock)
         defer { model.stop() }
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         // つながったときの補完まで終える。
         try await waitUntil { display.contentState == .loaded && model.isSubscribedToStreaming && display.catchUp?.attempt == 1 && display.catchUp?.phase == .idle && model.runningTaskCount == 0 }
         display.isUserInteracting = true
@@ -485,7 +506,7 @@ struct FeedTimelineModelTests {
         let (model, display) = makeModel(transport: transport, hub: TimelineModelFixtures.hub(connector), tuning: tuning, clock: clock)
         defer { model.stop() }
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded && display.catchUp?.attempt == 1 && display.catchUp?.phase == .idle && model.runningTaskCount == 0 }
         display.anchorID = .status("2")
         model.enterBackground()
@@ -520,7 +541,7 @@ struct FeedTimelineModelTests {
         let (model, display) = makeModel(transport: transport, hub: TimelineModelFixtures.hub(connector), tuning: tuning, clock: clock)
         defer { model.stop() }
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded && display.catchUp?.attempt == 1 && display.catchUp?.phase == .idle && model.runningTaskCount == 0 }
         display.anchorID = .status("2")
         model.enterBackground()
@@ -556,7 +577,7 @@ struct FeedTimelineModelTests {
         let (model, display) = makeModel(transport: transport, hub: TimelineModelFixtures.hub(ScriptedConnector([.init(), .init()])))
         defer { model.stop() }
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded && display.catchUp?.attempt == 1 && display.catchUp?.phase == .idle && model.runningTaskCount == 0 }
         display.anchorID = .status("2")
         model.approachEnd()
@@ -581,7 +602,7 @@ struct FeedTimelineModelTests {
         }
         let (model, display) = makeModel(transport: transport)
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         // 既読位置と最新のページを並行に読むので、どちらも止まってから止める。
         try await waitUntil { gate.waiterCount >= 2 }
         let commandsBeforeStop = display.commandCount
@@ -599,9 +620,9 @@ struct FeedTimelineModelTests {
         let (model, display) = makeModel(transport: transport, backgroundTime: backgroundTime)
         defer { model.stop() }
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded && model.runningTaskCount == 0 }
-        model.markRead(["2"])
+        model.markRead([.status("2")])
         #expect(display.unreadCount == 0)
         model.enterBackground()
         #expect(backgroundTime.requestedNames == ["save home marker"])
@@ -628,9 +649,9 @@ struct FeedTimelineModelTests {
         let (model, display) = makeModel(transport: transport, backgroundTime: backgroundTime)
         defer { model.stop() }
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded && model.runningTaskCount == 0 }
-        model.markRead(["2"])
+        model.markRead([.status("2")])
         model.enterBackground()
         try await waitUntil { gate.waiterCount == 1 }
         backgroundTime.expireAll()
@@ -656,11 +677,11 @@ struct FeedTimelineModelTests {
         defer { model.stop() }
         let delay = Duration.seconds(TuningCatalog.readPositionSaveDelay.defaultValue)
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded && model.runningTaskCount == 0 }
-        model.markRead(["1"])
+        model.markRead([.status("1")])
         try await clock.advance(by: delay / 2, afterSleeping: delay)
-        model.markRead(["2"])
+        model.markRead([.status("2")])
         clock.advance(by: delay / 2)
         // 2つめに読み進めてからは、まだ決まった時間が経っていない。
         try await waitUntil { clock.sleeperCount(remaining: delay / 2) >= 1 }
@@ -680,16 +701,16 @@ struct FeedTimelineModelTests {
         defer { model.stop() }
         let delay = Duration.seconds(TuningCatalog.readPositionSaveDelay.defaultValue)
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded && model.runningTaskCount == 0 }
         model.receivePosted(try TimelineModelFixtures.status(11))
         try await waitUntil { display.statusIDs == ["11", "14", "12", "10"] && model.runningTaskCount == 0 }
-        model.markRead(["11"])
+        model.markRead([.status("11")])
         try await clock.advance(afterSleeping: delay)
         try await waitUntil { Self.markerSaves(transport).count >= 1 && model.runningTaskCount == 0 }
         #expect(Self.markerSaves(transport).count == 1)
 
-        model.markRead(["14"])
+        model.markRead([.status("14")])
         try await clock.advance(afterSleeping: delay)
         try await waitUntil { model.runningTaskCount == 0 }
         #expect(Self.markerSaves(transport) == ["home%5Blast_read_id%5D=11", "home%5Blast_read_id%5D=14"])
@@ -702,9 +723,9 @@ struct FeedTimelineModelTests {
         let (model, display) = makeModel(transport: transport, clock: clock)
         defer { model.stop() }
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded && model.runningTaskCount == 0 }
-        model.markRead(["2"])
+        model.markRead([.status("2")])
         model.interactionDidSettle()
         try await waitUntil { Self.markerSaves(transport).count >= 1 && clock.sleeperCount(remaining: .seconds(TuningCatalog.readPositionSaveDelay.defaultValue)) >= 1 }
         #expect(Self.markerSaves(transport).count == 1)
@@ -727,9 +748,9 @@ struct FeedTimelineModelTests {
         }
         let (model, display) = makeModel(transport: transport)
         defer { model.stop() }
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded && model.runningTaskCount == 0 }
-        model.markRead(["2"])
+        model.markRead([.status("2")])
 
         let finished = Mutex(false)
         let saving = Task {
@@ -751,7 +772,7 @@ struct FeedTimelineModelTests {
         let clock = TestClock()
         let (model, display) = makeModel(transport: transport, clock: clock)
         defer { model.stop() }
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded && model.runningTaskCount == 0 }
         let loads = transport.requests(to: "/api/v1/timelines/home").count
 
@@ -781,7 +802,7 @@ struct FeedTimelineModelTests {
         }
         let (model, display) = makeModel(feed: feed, transport: transport)
         defer { model.stop() }
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { display.statusIDs == ["1"] }
 
         if mutesAuthor {
@@ -802,7 +823,7 @@ struct FeedTimelineModelTests {
         let clock = TestClock()
         let (model, display) = makeModel(feed: .accountHashtag(accountID: "2", name: "scia"), transport: transport, clock: clock)
         defer { model.stop() }
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded && model.runningTaskCount == 0 }
         let loads = transport.requests(to: "/api/v1/accounts/2/statuses").count
 

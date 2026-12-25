@@ -60,7 +60,7 @@ struct NotificationsModelTests {
         let (model, display) = makeModel(transport: transport)
         defer { model.stop() }
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { markerGate.waiterCount >= 1 && !transport.requests(to: "/api/v2/notifications").isEmpty }
         #expect(display.contentState == .loading)
 
@@ -76,7 +76,7 @@ struct NotificationsModelTests {
         let badge = Mutex<(Int, Bool)?>(nil)
         model.onUnreadCountChange = { count, isLowerBound in badge.withLock { $0 = (count, isLowerBound) } }
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded }
 
         #expect(display.entries.map(\.id) == ["34975864", "34975863", "34975862", "34975861"].map { .notification($0) })
@@ -102,7 +102,7 @@ struct NotificationsModelTests {
         }
         let (model, display) = makeModel(transport: transport)
         defer { model.stop() }
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { model.runningTaskCount == 0 }
         guard case .failed = model.contentState else {
             Issue.record("最初の読み込みが失敗していません: \(model.contentState)")
@@ -151,7 +151,7 @@ struct NotificationsModelTests {
         let (model, display) = makeModel(transport: transport, hub: TimelineModelFixtures.hub(ScriptedConnector([])))
         defer { model.stop() }
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { firstFillGate.waiterCount == 1 }
         #expect(display.entries.first?.id == .notification("34975863"))
         // 1回目の補完の応答を待つ間に補完を求め、読み終えたあと続けて読ませる。
@@ -176,7 +176,7 @@ struct NotificationsModelTests {
         let arrivals = Mutex<[MastodonNotification.ID]>([])
         model.onArrival = { notification, _ in arrivals.withLock { $0.append(notification.id) } }
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded && display.catchUp?.attempt == 1 && display.catchUp?.phase == .idle && model.runningTaskCount == 0 }
         firstMessage.open()
         try await waitUntil { clock.sleeperCount(remaining: .seconds(2)) >= 1 }
@@ -197,7 +197,7 @@ struct NotificationsModelTests {
         let (model, display) = makeModel(transport: try Self.transport(), hub: TimelineModelFixtures.hub(connector))
         defer { model.stop() }
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded && display.catchUp?.attempt == 1 && display.catchUp?.phase == .idle && model.runningTaskCount == 0 }
         firstMessage.open()
 
@@ -221,7 +221,7 @@ struct NotificationsModelTests {
             }.first
         }
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded && display.catchUp?.attempt == 1 && display.catchUp?.phase == .idle && model.runningTaskCount == 0 }
         #expect(mentionContent() != "<p>113000000000000010</p>")
         firstMessage.open()
@@ -252,7 +252,7 @@ struct NotificationsModelTests {
         let (model, display) = makeModel(transport: transport, hub: TimelineModelFixtures.hub(connector), tuning: tuning, clock: clock)
         defer { model.stop() }
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded && display.catchUp?.attempt == 1 && display.catchUp?.phase == .idle && model.runningTaskCount == 0 }
         display.anchorID = .notification("34975864")
         model.enterBackground()
@@ -278,10 +278,10 @@ struct NotificationsModelTests {
         let (model, display) = makeModel(transport: transport, clock: clock)
         defer { model.stop() }
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded && model.runningTaskCount == 0 }
         display.isUserInteracting = true
-        model.markRead(["34975862"])
+        model.markRead([.notification("34975862")])
         try await waitUntil { clock.sleeperCount == 1 }
         #expect(Self.markerSaves(transport).isEmpty, "操作の途中に保存しました")
 
@@ -300,10 +300,10 @@ struct NotificationsModelTests {
         defer { model.stop() }
         let delay = Duration.seconds(TuningCatalog.readPositionSaveDelay.defaultValue)
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded && model.runningTaskCount == 0 }
         display.isUserInteracting = true
-        model.markRead(["34975862"])
+        model.markRead([.notification("34975862")])
         try await waitUntil { clock.sleeperCount(remaining: delay) >= 1 }
         // 操作の最中は、決まった時間が経っても保存せず、待ち直す。
         clock.advance(by: delay)
@@ -314,6 +314,18 @@ struct NotificationsModelTests {
         clock.advance(by: delay)
         try await waitUntil { model.runningTaskCount == 0 }
         #expect(Self.markerSaves(transport) == ["notifications%5Blast_read_id%5D=34975862"])
+    }
+
+    /// 見えている行に通知がなければ、画面には何も伝えない。スクロールの毎フレームで呼ばれるため。
+    @Test func markReadWithoutNotificationsTellsNothing() async throws {
+        let (model, display) = makeModel(transport: try Self.transport())
+        defer { model.stop() }
+        model.startIfNeeded()
+        try await waitUntil { display.contentState == .loaded && model.runningTaskCount == 0 }
+
+        let commands = display.commandCount
+        model.markRead([.status("1")])
+        #expect(display.commandCount == commands)
     }
 
     private static func markerSaves(_ transport: RoutedTransport) -> [String] {

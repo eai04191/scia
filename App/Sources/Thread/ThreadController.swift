@@ -27,11 +27,9 @@ final class ThreadController: SessionOwned {
     private init(model: ThreadModel, focusID: Status.ID, viewController: TimelineViewController) {
         self.model = model
         self.viewController = viewController
-        model.display = viewController
-        viewController.filterWarnings = FilterWarnings(filtering: model.filtering)
+        viewController.connect(to: model)
         viewController.threadFocusID = focusID
         viewController.hidesReplyLabelBelowParent = true
-        viewController.onRetry = { [weak model] in model?.retry() }
         model.afterTransition = { [weak viewController] work in
             // 画面遷移の最中なら、遷移し終わってから行う。遷移の途中に行を足すと、メインスレッドが止まって動きが跳ぶため。
             guard let coordinator = viewController?.transitionCoordinator else {
@@ -57,8 +55,8 @@ final class ThreadController: SessionOwned {
     var loadTask: Task<Void, Never>? { model.loadTask }
 
     /// 画面にプッシュする前に呼ぶ。選択した投稿だけを並べ、会話を読み始める。
-    func start() {
-        model.start()
+    func startIfNeeded() {
+        model.startIfNeeded()
     }
 
     func enterBackground() {

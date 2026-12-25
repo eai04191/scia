@@ -89,19 +89,19 @@ extension SessionController {
             DebugFaults.corruptListElements()
             feeds.forEach { $0.reloadIfStarted() }
             savedLists.forEach { $0.reloadIfStarted() }
-            notifications.start(purpose: .action)
+            notifications.reloadIfStarted()
         case .status(let statusCode, let retryAfter, let target):
             DebugFaults.fail(withStatus: statusCode, retryAfter: retryAfter, target: target)
             feeds.forEach { $0.reloadIfStarted() }
             savedLists.forEach { $0.reloadIfStarted() }
-            notifications.start(purpose: .action)
+            notifications.reloadIfStarted()
         case .statusCleared:
             DebugFaults.fail(withStatus: nil)
         case .unsupported(let feature):
             DebugFaults.makeUnsupported(feature)
             feeds.forEach { $0.reloadIfStarted() }
             savedLists.forEach { $0.reloadIfStarted() }
-            notifications.start(purpose: .action)
+            notifications.reloadIfStarted()
         case .regenerating(let isOn):
             DebugFaults.setRegeneratingHome(isOn)
         case .streaming(let isOnline):

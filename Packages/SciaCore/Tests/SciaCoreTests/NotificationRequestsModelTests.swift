@@ -49,7 +49,8 @@ struct NotificationRequestsModelTests {
         let (model, display) = makeRequests(transport)
         let answered = Mutex<[NotificationRequestDecision]>([])
         model.onAnswered = { decision in answered.withLock { $0.append(decision) } }
-        await model.start(purpose: .action)?.value
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
         #expect(requestIDs(display) == ["10", "9"])
         #expect(display.entriesCalls.last?.animatesRemoval == false)
 
@@ -74,7 +75,8 @@ struct NotificationRequestsModelTests {
         let (model, display) = makeRequests(transport)
         let failures = Mutex<[NotificationRequestDecision]>([])
         model.onFailure = { decision, _ in failures.withLock { $0.append(decision) } }
-        await model.start(purpose: .action)?.value
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
 
         await model.answer(try #require(model.requests.first), .dismiss)?.value
 
@@ -92,7 +94,8 @@ struct NotificationRequestsModelTests {
             }
         }
         let (model, display) = makeRequests(transport)
-        await model.start(purpose: .action)?.value
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
 
         await model.answer(try #require(model.requests.first), .dismiss)?.value
 
@@ -111,7 +114,8 @@ struct NotificationRequestsModelTests {
             }
         }
         let (model, display) = makeRequests(transport)
-        await model.start(purpose: .action)?.value
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
         let request = try #require(model.requests.first)
 
         let first = model.answer(request, .accept)
@@ -137,7 +141,8 @@ struct NotificationRequestsModelTests {
         let display = RecordingTimelineDisplay()
         model.display = display
 
-        await model.start(purpose: .action)?.value
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
 
         #expect(display.contentState == .loaded)
         #expect(display.entries.map(\.id) == [.notification("20"), .notification("19")])
@@ -151,7 +156,8 @@ struct NotificationRequestsModelTests {
         let model = AccountNotificationsModel(accountID: "2", client: client(transport), tasks: TaskScope())
         let display = RecordingTimelineDisplay()
         model.display = display
-        await model.start(purpose: .action)?.value
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
 
         model.setAccount(Relationship(id: "2", blocking: true))
 
@@ -334,7 +340,7 @@ struct NotificationRequestsModelTests {
         let reloads = Mutex(0)
         model.onReload = { reloads.withLock { $0 += 1 } }
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded && model.runningTaskCount == 0 }
         #expect(latestPageLoads(transport) == 1)
         display.anchorID = display.entries.last?.id
@@ -365,7 +371,7 @@ struct NotificationRequestsModelTests {
         let hub = TimelineModelFixtures.hub(ScriptedConnector([.init(messages: [#"{"stream":["user"],"event":"notifications_merged"}"#], firstMessageGate: event)]))
         let (model, display) = makeNotifications(transport, hub: hub, clock: TestClock())
         defer { model.stop() }
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded && hub.isConnected && model.runningTaskCount == 0 }
         model.approachEnd()
         try await waitUntil { older.waiterCount == 1 }
@@ -386,7 +392,7 @@ struct NotificationRequestsModelTests {
         let hub = TimelineModelFixtures.hub(connector)
         let (model, display) = makeNotifications(transport, hub: hub, clock: TestClock())
         defer { model.stop() }
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded && hub.isConnected && model.runningTaskCount == 0 }
         model.didAcceptRequest()
         #expect(transport.requests(to: "/api/v1/notifications/requests/merged").isEmpty)
@@ -407,7 +413,7 @@ struct NotificationRequestsModelTests {
         let (model, display) = makeNotifications(transport, hub: TimelineModelFixtures.hub(connector, clock: clock), clock: clock)
         defer { model.stop() }
 
-        model.start(purpose: .action)
+        model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded }
         model.didAcceptRequest()
         try await waitUntil { clock.sleeperCount(remaining: .seconds(2)) >= 1 }

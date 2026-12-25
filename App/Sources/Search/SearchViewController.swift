@@ -215,7 +215,7 @@ final class SearchViewController: UIViewController, UISearchBarDelegate, UISearc
         showsSuggestions = false
         updateListVisibility()
         model.display = list
-        model.start()
+        model.startIfNeeded()
     }
 
     /// 候補を並べる。前に確定した語の結果は見せない。欄の語と違う結果が見えるため。
@@ -239,7 +239,7 @@ final class SearchViewController: UIViewController, UISearchBarDelegate, UISearc
         guard showsSuggestions, let results, let list else { return }
         showsSuggestions = false
         updateListVisibility()
-        results.attach(list)
+        results.display = list
         if let resultsOffset {
             let collectionView = list.collectionView
             collectionView.layoutIfNeeded()

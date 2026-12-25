@@ -42,10 +42,8 @@ public final class NotificationRequestsModel {
         loader.list = self
     }
 
-    /// - Parameter purpose: ユーザーが画面を開いたときや再試行を選択したときは`.action`。
-    @discardableResult
-    public func start(purpose: RequestPurpose) -> Task<Void, Never>? {
-        loader.start(purpose: purpose)
+    public func startIfNeeded() {
+        loader.startIfNeeded()
     }
 
     /// pull to refreshしたときに、先頭ページから再読み込みして置き換える。取得に失敗した場合は前のリストをそのまま残す。
@@ -131,6 +129,8 @@ extension NotificationRequestsModel: PagedList {
     }
 }
 
+extension NotificationRequestsModel: TimelineModel {}
+
 /// 保留中の通知リクエスト対象ユーザー1人分の通知タイムライン。通知タブと同じグルーピング方式で、保留外の通知も含めて表示する。仕様はdocs/notification-filter.mdにある。
 /// ストリーミング、既読位置、未読数は持たない。
 @MainActor
@@ -143,7 +143,7 @@ public final class AccountNotificationsModel {
     }
     private let loader: PagedListLoader
     private var presenter: TimelinePresenter { loader.presenter }
-    public let filtering: StatusFiltering
+    public let filtering: StatusFiltering?
     private let store: NotificationStore
     private let tasks: TaskScope
     private let logger = SciaLog.logger(category: "accountNotifications")
@@ -160,9 +160,8 @@ public final class AccountNotificationsModel {
         loader.list = self
     }
 
-    @discardableResult
-    public func start(purpose: RequestPurpose) -> Task<Void, Never>? {
-        loader.start(purpose: purpose)
+    public func startIfNeeded() {
+        loader.startIfNeeded()
     }
 
     /// pull to refreshしたときに、最新ページから再読み込みして置き換える。取得に失敗した場合は前の通知リストをそのまま残す。
@@ -248,3 +247,5 @@ extension AccountNotificationsModel: PagedList {
 }
 
 extension AccountNotificationsModel: SessionStatusList {}
+
+extension AccountNotificationsModel: TimelineModel {}

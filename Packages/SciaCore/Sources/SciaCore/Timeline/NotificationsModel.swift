@@ -22,7 +22,7 @@ public final class NotificationsModel {
     /// タイムラインの初回読み込み時およびpull to refresh時に呼ぶ。保留中の通知リクエスト件数の再取得に使う。
     public var onReload: () -> Void = {}
     /// 通知内の投稿に適用するサーバーのフィルター。ステータスバーへ流す通知にもタイムラインと同様に適用する。
-    public let filtering: StatusFiltering
+    public let filtering: StatusFiltering?
     private let store: NotificationStore
     private let client: MastodonClient
     private let streamingHub: StreamingHub
@@ -121,7 +121,7 @@ public final class NotificationsModel {
     }
 
     /// - Parameter purpose: ユーザーが画面を開いたときや再試行を選択したときは`.action`。通信回復などで再試行するときは`.display`（レート制限中の一時停止時は送信しない）。
-    public func start(purpose: RequestPurpose) {
+    private func start(purpose: RequestPurpose) {
         guard !isStopped else { return }
         hasStarted = true
         presenter.setContentState(.loading)
@@ -130,11 +130,19 @@ public final class NotificationsModel {
 
     private var hasStarted = false
 
-    /// 未開始であれば開始する。無効化されていたため起動時に開始しなかった通知を、有効化時に開始するために使う。
+    /// 未開始であれば開始する。起動したときに読むなら起動したときに、開くまで読まないなら画面に出るたびに呼ぶ。
     public func startIfNeeded() {
         guard !hasStarted else { return }
         start(purpose: .action)
     }
+
+    #if DEBUG
+    /// 開始済みであれば、最初から再読み込みする。障害テスト用のデバッグURLで使う。
+    public func reloadIfStarted() {
+        guard hasStarted else { return }
+        start(purpose: .action)
+    }
+    #endif
 
     /// 設定の有効・無効を切り替える。無効時は購読を解除し、有効に戻した際は読み込み済みであれば再接続する。
     public func setEnabled(_ isEnabled: Bool) {
@@ -461,7 +469,7 @@ public final class NotificationsModel {
         streamingSubscription.cancel()
         self.streamingSubscription = nil
         // 購読解除後はイベントが届かないため、障害通知の表示を消す。
-        display?.setOutageNotice(false)
+        presenter.setOutageNotice(false)
     }
 
     private func streamingDidChange(_ activity: StreamingHub.Activity) {
@@ -490,7 +498,7 @@ public final class NotificationsModel {
             fillFromLatest(purpose: .display)
             startMergeChecks()
         case .outage(let isOngoing):
-            display?.setOutageNotice(isOngoing)
+            presenter.setOutageNotice(isOngoing)
         }
     }
 
@@ -503,7 +511,7 @@ public final class NotificationsModel {
             scheduleInsertion()
         }
         if store.pending.count > pendingCount {
-            onArrival?(notification, notification.status.map { filtering.verdict(for: $0) } ?? .none)
+            onArrival?(notification, notification.status.flatMap { filtering?.verdict(for: $0) } ?? .none)
         }
         // 挿入までに読み込みを終えられるよう、受信直後にアバター画像のプリフェッチを開始する。
         display?.prefetchAvatars(of: store.pending.map(TimelineEntry.notification))
@@ -712,11 +720,13 @@ public final class NotificationsModel {
         }
     }
 
-    /// 画面に表示されている通知が変わったときに呼ぶ。読み進め方を問わず呼ぶ。
+    /// 画面に表示されている行が変わったときに呼ぶ。読み進め方を問わず呼ぶ。
     /// 対象となる行と呼び出しを抑制する条件は`ReadVisibility`で決める。
     /// 通知はタブを開いて閲覧するだけのことが多いため、一覧を操作中でなければ（`TimelineDisplay.isUserInteracting`）待機せず即座に既読位置を保存する。
     /// 操作中の場合は、`interactionDidSettle()`で保存するか、操作終了から`TuningCatalog.readPositionSaveDelay`経過後に保存する。
-    public func markRead(_ ids: [MastodonNotification.ID]) {
+    public func markRead(_ rows: [TimelineEntry.ID]) {
+        let ids = rows.compactMap { if case .notification(let id) = $0 { id } else { nil } }
+        guard !ids.isEmpty else { return }
         store.markRead(ids)
         updateUnreadCount()
         if display?.isUserInteracting == true {
@@ -742,7 +752,7 @@ public final class NotificationsModel {
     }
 
     private func updateUnreadCount() {
-        display?.setUnreadCount(store.unreadCount, isLowerBound: store.hasUnloadedUnread)
+        presenter.setUnreadCount(store.unreadCount, isLowerBound: store.hasUnloadedUnread)
         onUnreadCountChange?(store.unreadCount, store.hasUnloadedUnread)
     }
 
@@ -779,3 +789,5 @@ extension NotificationsModel: SessionList {
 }
 
 extension NotificationsModel: SessionStatusList {}
+
+extension NotificationsModel: TimelineModel {}

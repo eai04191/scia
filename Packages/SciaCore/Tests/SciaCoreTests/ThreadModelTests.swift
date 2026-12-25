@@ -44,7 +44,7 @@ struct ThreadModelTests {
         var firstLoadShownCount = 0
         model.onFirstLoadShown = { firstLoadShownCount += 1 }
 
-        model.start()
+        model.startIfNeeded()
         #expect(display.statusIDs == ["2"])
         #expect(display.footerState == .loading)
         try await waitUntil { deferred.count >= 1 }
@@ -58,12 +58,38 @@ struct ThreadModelTests {
         #expect(firstLoadShownCount == 1)
     }
 
+    /// 会話が届いたあとにつないだ画面にも、会話を並べ、選択した投稿を最上部に置く。
+    @Test func displayConnectedAfterLoadingStartsAtFocus() async throws {
+        let (model, _) = try makeModel(transport: Self.transport())
+        model.display = nil
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
+
+        let display = RecordingTimelineDisplay()
+        model.display = display
+        #expect(display.statusIDs == ["1", "2"])
+        #expect(display.entriesCalls.last?.topID == .status("2"))
+        #expect(display.footerState == .idle)
+    }
+
+    /// もう一度始めても、再読み込みしない。
+    @Test func startingAgainDoesNotReload() async throws {
+        let transport = Self.transport()
+        let (model, _) = try makeModel(transport: transport)
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
+
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(transport.requests(to: "/api/v1/statuses/2/context").count == 1)
+    }
+
     /// 会話を読めなかったら、フッターに失敗を出し、再試行で再読み込みする。
     @Test func retryReloadsAfterFailure() async throws {
         let failsContext = Mutex(true)
         let (model, display) = try makeModel(transport: Self.transport { failsContext.withLock { $0 } })
 
-        model.start()
+        model.startIfNeeded()
         try await waitUntil { model.runningTaskCount == 0 }
         guard case .failed = display.footerState else {
             Issue.record("失敗を伝えていません: \(display.footerState)")

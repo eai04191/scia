@@ -1,8 +1,23 @@
-/// 一覧のモデルが画面（`TimelineDisplay`）に出している状態を持ち、並び、末尾、ギャップの状態を渡す順を守る。
-/// 一覧のモデルは、この3つを`TimelineDisplay`へ直接渡さず、ここを通す。
+/// 一覧のモデルが画面（`TimelineDisplay`）に出している並びと状態を持ち、並び、末尾、ギャップの状態を渡す順を守る。
+/// 一覧のモデルは、並びと状態を`TimelineDisplay`へ直接渡さず、ここを通す。直接渡すと、あとからつないだ画面に出ない。
 @MainActor
 final class TimelinePresenter {
-    weak var display: (any TimelineDisplay)?
+    /// つないだ画面に、今の並びと状態を渡す。
+    weak var display: (any TimelineDisplay)? {
+        didSet {
+            guard let display, display !== oldValue else { return }
+            presentCurrentState(on: display)
+        }
+    }
+    /// 並びか状態を一度でも渡したか。渡す前につないだ画面には何も渡さない。
+    /// 検索は、候補が並んでいる画面につないでから始め、候補を最初の結果に動きで置き換える。つないだだけで空の並びを渡すと、候補が先に消える。
+    private var hasPresented = false
+    private var entries: [TimelineEntry] = []
+    /// 画面がない間に渡した並びの、位置を合わせる行。次につないだ画面で、表示領域の上端に置く。
+    private var unplacedID: TimelineEntry.ID?
+    private var gapStates: (loading: Set<String>, failures: [String: ErrorPresentation])?
+    private var unread: (count: Int, isLowerBound: Bool)?
+    private var isOutageNoticeShown: Bool?
     private(set) var contentState = TimelineContentState.loaded
     private(set) var footerState = TimelineFooterState.idle
     /// 続きの読み込みを頼んでから、ストアの読み込みが戻るまでの間か。
@@ -12,14 +27,39 @@ final class TimelinePresenter {
     /// ストアの記録だけを画面に渡すと、続けて2つ頼んだときに、先に頼んだほうが読み込み中にならない。
     private var requestedGapIDs: Set<String> = []
 
+    private func presentCurrentState(on display: any TimelineDisplay) {
+        guard hasPresented else { return }
+        let topID = unplacedID.flatMap { id in entries.contains { $0.id == id } ? id : nil }
+        unplacedID = nil
+        if let gapStates { display.setGapStates(loading: gapStates.loading, failures: gapStates.failures) }
+        display.setEntries(entries, keeping: nil, placingAtTop: topID, keepsOffset: topID == nil, cause: .background, keepingRowContentsOf: nil)
+        display.setContentState(contentState)
+        // 並びを渡された画面が続きを頼み返すと替わるので、渡し終えてから今の状態を送る。
+        display.setFooterState(footerState)
+        if let unread { display.setUnreadCount(unread.count, isLowerBound: unread.isLowerBound) }
+        if let isOutageNoticeShown { display.setOutageNotice(isOutageNoticeShown) }
+    }
+
     func setContentState(_ state: TimelineContentState) {
+        hasPresented = true
         contentState = state
         display?.setContentState(state)
     }
 
     func setFooterState(_ state: TimelineFooterState) {
+        hasPresented = true
         footerState = state
         display?.setFooterState(state)
+    }
+
+    func setUnreadCount(_ count: Int, isLowerBound: Bool) {
+        unread = (count, isLowerBound)
+        display?.setUnreadCount(count, isLowerBound: isLowerBound)
+    }
+
+    func setOutageNotice(_ isShown: Bool) {
+        isOutageNoticeShown = isShown
+        display?.setOutageNotice(isShown)
     }
 
     // MARK: - 並びと末尾
@@ -29,17 +69,32 @@ final class TimelinePresenter {
     /// 画面は並びを渡された中で末尾に近い行を描き、その場で続きを頼み返すことがある（`TimelineLoadTrigger.isApproachingEnd(displaying:count:)`）。
     /// 並びのあとに末尾の状態を渡すと、頼み返された続きの読み込み中を上書きするので、`footer`を先に今の状態にしておき、並びを渡し終えてから今の状態を送る。
     func show(
-        _ entries: [TimelineEntry], keeping anchorID: TimelineEntry.ID? = nil, placingAtTop topID: TimelineEntry.ID? = nil, cause: TimelineChangeCause,
+        _ entries: [TimelineEntry], keeping anchorID: TimelineEntry.ID? = nil, placingAtTop topID: TimelineEntry.ID? = nil, keepsOffset: Bool = false, cause: TimelineChangeCause,
         keepingRowContentsOf base: [TimelineEntry]? = nil, footer: TimelineFooterState? = nil
     ) {
         if let footer {
             // 先頭から置き換えたあとに読む続きが残っていれば、読み込み中のままにする。
             footerState = isLoadingOlder ? .loading : footer
         }
-        display?.show(entries, keeping: anchorID, placingAtTop: topID, cause: cause, keepingRowContentsOf: base)
+        record(entries)
+        if display == nil, let id = topID ?? anchorID {
+            unplacedID = id
+        }
+        display?.setEntries(entries, keeping: anchorID, placingAtTop: topID, keepsOffset: keepsOffset, cause: cause, keepingRowContentsOf: base)
         if footer != nil {
             display?.setFooterState(footerState)
         }
+    }
+
+    /// 使う人の操作の結果として、並びを動きで置き換える。
+    func transition(to entries: [TimelineEntry]) {
+        record(entries)
+        display?.transition(to: entries)
+    }
+
+    private func record(_ entries: [TimelineEntry]) {
+        hasPresented = true
+        self.entries = entries
     }
 
     /// 並びに行を足すか除くかしただけの変化のあとの、末尾の状態。続きを読んでいる途中か、続きを読めなかったままなら、その状態を残す。
@@ -85,6 +140,8 @@ final class TimelinePresenter {
     ///   - failures: ストアが読めなかったギャップ。再読み込みを頼んだものは、画面に出さない。
     func showGapStates(loading ids: Set<String>, failures: [String: ErrorPresentation]) {
         let loading = ids.union(requestedGapIDs)
-        display?.setGapStates(loading: loading, failures: failures.filter { !loading.contains($0.key) })
+        let failures = failures.filter { !loading.contains($0.key) }
+        gapStates = (loading, failures)
+        display?.setGapStates(loading: loading, failures: failures)
     }
 }

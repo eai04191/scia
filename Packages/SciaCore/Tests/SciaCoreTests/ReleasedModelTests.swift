@@ -36,17 +36,17 @@ struct ReleasedModelTests {
             let model = FeedTimelineModel(
                 feed: .home, client: client, streamingHub: hub, tuning: TuningStore(defaults: nil), clock: TestClock(), now: SystemTime.now, tasks: tasks
             )
-            model.start(purpose: .action)
+            model.startIfNeeded()
             return model
         case .notifications:
             let model = NotificationsModel(
                 client: client, streamingHub: hub, tuning: TuningStore(defaults: nil), clock: TestClock(), now: SystemTime.now, tasks: tasks
             )
-            model.start(purpose: .action)
+            model.startIfNeeded()
             return model
         case .thread:
             let model = ThreadModel(focus: try TimelineModelFixtures.status(3), client: client, streamingHub: hub, tasks: tasks)
-            model.start()
+            model.startIfNeeded()
             return model
         case .announcements:
             let model = AnnouncementsModel(operations: .init(client: client), streamingHub: hub, tasks: tasks)
@@ -185,7 +185,8 @@ struct ReleasedModelTests {
             return model
         case .answeringNotificationRequest:
             let model = NotificationRequestsModel(client: client, tasks: tasks)
-            await model.start(purpose: .action)?.value
+            model.startIfNeeded()
+            try await waitUntil { model.runningTaskCount == 0 }
             model.answer(try #require(model.requests.first), .accept)
             return model
         case .rescheduling, .cancelingSchedule:

@@ -29,7 +29,7 @@ public final class SearchModel {
 
     public let input: SearchInput
     public let scope: Scope
-    /// 結果を伝える画面。
+    /// 結果を伝える画面。検索欄で打ち直して候補を並べる間はnilにし、結果に戻すときに同じ画面を入れる。
     public var display: (any TimelineDisplay)? {
         get { presenter.display }
         set { presenter.display = newValue }
@@ -41,6 +41,7 @@ public final class SearchModel {
     private let client: MastodonClient
     private let pagers: [SearchCategory: SearchPager]
     private var states: [SearchCategory: SectionState] = [:]
+    private var hasStarted = false
     /// 確定してから、最初の結果がそろうまでの間か。この間に届いた結果は、確定した操作の結果として動きで見せる。確定から間をおかずに届くため、動かさずに入れると、確定の動きの途中で行が跳ねて見えるため。
     private var isSettlingSubmission = false
     /// 打っている途中の候補から引き継いだ行。その種類の結果が届くまで、見出しの下に出す。確定した直後にリストが空にならず、同じ行がその場に残るようにするため。
@@ -105,19 +106,14 @@ public final class SearchModel {
 
     private var categories: [SearchCategory] { Self.categories(of: scope) }
 
-    /// 探し始める。リストに残っていた候補の行を最初の結果に置き換えるまでを、確定した操作の結果として動きで見せる。
-    public func start() {
-        guard !isStopped else { return }
+    /// まだ始めていなければ、探し始める。画面に残っていた候補の行を最初の結果に置き換えるまでを、確定した操作の結果として動きで見せる。
+    /// 候補が並んでいる画面を`display`に入れてから呼ぶ。
+    public func startIfNeeded() {
+        guard !isStopped, !hasStarted else { return }
+        hasStarted = true
         isSettlingSubmission = true
         presenter.setContentState(.loading)
         load(isRefresh: false, purpose: .action)
-    }
-
-    /// 結果を伝える画面を付け替え、今の結果を並べ直す。検索欄で打ち直してから閉じ、候補から結果に戻すときに使う。
-    public func attach(_ display: any TimelineDisplay) {
-        self.display = display
-        guard !isStopped else { return }
-        render(arrived: true, cause: .background)
     }
 
     /// 結果のリストでpull to refreshしたときに、同じ語でもう一度探す。読めるまでは、前の結果を残す。
@@ -129,9 +125,9 @@ public final class SearchModel {
         }
     }
 
-    /// 読めなかった種類を再読み込みする。失敗の表示の再試行と、失敗の行を選択したときに呼ぶ。
+    /// 読めなかった種類を再読み込みする。失敗の行を選択したときに、その種類を渡して呼ぶ。
     /// - Parameter category: 再読み込みする種類。nilなら、最初の読み込みに失敗した種類と、続きの読み込みに失敗した種類をすべて再読み込みする。
-    public func retry(_ category: SearchCategory? = nil) {
+    public func retry(_ category: SearchCategory?) {
         guard !isStopped else { return }
         // URLは1回の問い合わせで読み込ませるため、失敗したら同じ問い合わせをやり直す。種類ごとの検索では、投稿のURLを読み込まないため。
         if isResolvingURL, categories.contains(where: { if case .failed = states[$0] { true } else { false } }) {
@@ -148,6 +144,10 @@ public final class SearchModel {
             loadInitial(category, isRefresh: false, purpose: .action)
         }
         render(arrived: true, cause: .background)
+    }
+
+    public func retry() {
+        retry(nil)
     }
 
     /// 末尾が近づいたときに呼ぶ（どこまで近づいたらかは`TimelineLoadTrigger.isApproachingEnd(displaying:count:)`）。続きを読む。
@@ -329,12 +329,12 @@ public final class SearchModel {
         if cause.animatesRemoval {
             presenter.show(entries, cause: .userAction)
         } else if isSettlingSubmission {
-            display?.transition(to: entries)
+            presenter.transition(to: entries)
             if !categories.contains(where: { states[$0] == .loading || states[$0] == nil }) {
                 isSettlingSubmission = false
             }
         } else if arrived {
-            display?.setEntries(entries, keeping: nil, placingAtTop: nil, keepsOffset: true, cause: .background, keepingRowContentsOf: nil)
+            presenter.show(entries, keepsOffset: true, cause: .background)
         } else {
             presenter.show(entries, keeping: display?.currentAnchorID(), cause: .background)
         }
@@ -414,3 +414,5 @@ public final class SearchModel {
 }
 
 extension SearchModel: SessionStatusList {}
+
+extension SearchModel: TimelineModel {}

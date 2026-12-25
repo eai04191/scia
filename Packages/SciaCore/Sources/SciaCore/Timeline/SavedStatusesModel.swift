@@ -18,7 +18,7 @@ public final class SavedStatusesModel {
     private let loader: PagedListLoader
     private var presenter: TimelinePresenter { loader.presenter }
     /// このタイムラインに適用するサーバーのフィルター。公式Webクライアントと同様にホーム文脈のフィルターを適用し、「隠す」に一致した投稿も隠さず警告付きで折りたたむ（ユーザー自身が保存した投稿であるため）。
-    public let filtering: StatusFiltering
+    public let filtering: StatusFiltering?
     private let store: SavedStatusesStore
     private let logger = SciaLog.logger(category: "timeline")
     /// このタイムラインで開始したタスクのスコープ。セッションの`TaskScope`の子であり、セッション終了時にも閉じる。
@@ -230,3 +230,5 @@ extension SavedStatusesModel: SessionList {
 }
 
 extension SavedStatusesModel: SessionStatusList {}
+
+extension SavedStatusesModel: TimelineModel {}

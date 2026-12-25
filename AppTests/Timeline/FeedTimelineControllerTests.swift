@@ -54,7 +54,7 @@ struct FeedTimelineControllerTests {
         let transport = ScriptedTransport { _ in (206, Data("[]".utf8)) }
         let controller = try makeController(transport: transport)
 
-        controller.start(purpose: .action)
+        controller.startIfNeeded()
         try await waitUntil { controller.viewController.contentState != .loading }
 
         #expect(controller.viewController.contentState == .regenerating)
@@ -82,7 +82,7 @@ struct FeedTimelineControllerTests {
         let controller = try makeController(transport: transport, connector: connector, tuning: tuning, clock: clock)
         defer { controller.stop() }
 
-        controller.start(purpose: .action)
+        controller.startIfNeeded()
         // 最初の読み込みと、つながったときの補完。補完も206なので、再読み込みを予約する。
         try await waitUntil { homeRequests.withLock { $0 } >= 2 && clock.sleeperCount(remaining: .seconds(5)) >= 1 }
         controller.setEnabled(false)
@@ -105,7 +105,7 @@ struct FeedTimelineControllerTests {
 
         let session = try #require(sessions.sessions.last)
         let ongoingTasks = session.tasks.runningCount
-        controller.start(purpose: .action)
+        controller.startIfNeeded()
         // 既読位置と最新のページを並行に読むので、どちらも止まってから止める。
         try await waitUntil { gate.waiterCount >= 2 }
         controller.stop()
@@ -127,7 +127,7 @@ struct FeedTimelineControllerTests {
         let controller = try makeController(transport: transport)
         let session = try #require(sessions.sessions.last)
 
-        controller.start(purpose: .action)
+        controller.startIfNeeded()
         // 既読位置と最新のページを並行に読むので、どちらも止まってから閉じる。
         try await waitUntil { gate.waiterCount >= 2 }
         session.close()
@@ -137,7 +137,7 @@ struct FeedTimelineControllerTests {
 
         #expect(session.authorization.state == .valid, "止めた読み込みの401を、セッションに知らせました")
         // 閉じたあとは、始め直しても読まない。
-        controller.start(purpose: .action)
+        controller.startIfNeeded()
         #expect(controller.runningTaskCount == 0)
     }
 
@@ -152,7 +152,7 @@ struct FeedTimelineControllerTests {
         let controller = try makeController(transport: transport, connector: connector, tuning: tuning, clock: clock)
         defer { controller.stop() }
 
-        controller.start(purpose: .action)
+        controller.startIfNeeded()
         try await waitUntil { connector.isConnected }
         connector.send(try updateMessage(try #require(arriving.first)))
         // 届いた新着は、間隔をおいてから挿入する。
@@ -180,7 +180,7 @@ struct FeedTimelineControllerTests {
         let controller = try makeController(feed: .local, transport: transport, connector: connector, tuning: tuning, clock: clock)
         defer { controller.stop() }
 
-        controller.start(purpose: .action)
+        controller.startIfNeeded()
         try await waitUntil { connector.isConnected }
         #expect(controller.viewController.displayedStatusIDs == existing.map(\.id))
         connector.send(try updateMessage(try #require(arriving.first), stream: ["public:local"]))
@@ -200,7 +200,7 @@ struct FeedTimelineControllerTests {
         let controller = try makeController(transport: transport)
         defer { controller.stop() }
 
-        controller.start(purpose: .action)
+        controller.startIfNeeded()
         try await waitUntil { controller.viewController.contentState == .loaded }
 
         #expect(controller.viewController.unreadCount == 3)
@@ -211,7 +211,7 @@ struct FeedTimelineControllerTests {
         let controller = try makeController(transport: try HomeTransport(home: []), connector: connector)
         defer { controller.stop() }
 
-        controller.start(purpose: .action)
+        controller.startIfNeeded()
         try await waitUntil { connector.connectionCount == 1 }
         controller.enterBackground()
         controller.enterForeground()
@@ -237,7 +237,7 @@ struct FeedTimelineControllerTests {
         let controller = try makeController(transport: transport, connector: connector)
         defer { controller.stop() }
 
-        controller.start(purpose: .action)
+        controller.startIfNeeded()
         await gate.waitUntilWaiting()
         controller.enterBackground()
         await gate.open()
@@ -302,7 +302,7 @@ struct FeedTimelineControllerTests {
         defer { window.isHidden = true }
         let refreshControl = try #require(controller.viewController.collectionView.refreshControl)
 
-        controller.start(purpose: .action)
+        controller.startIfNeeded()
         try await waitUntil { connector.isConnected && controller.viewController.contentState == TimelineViewController.ContentState.loaded }
         servesNewer.isOn = true
         refreshControl.beginRefreshing()
@@ -325,7 +325,7 @@ struct FeedTimelineControllerTests {
         defer { window.isHidden = true }
         let refreshControl = try #require(controller.viewController.collectionView.refreshControl)
 
-        controller.start(purpose: .action)
+        controller.startIfNeeded()
         await gate.waitUntilWaiting()
         refreshControl.beginRefreshing()
         refreshControl.sendActions(for: .valueChanged)

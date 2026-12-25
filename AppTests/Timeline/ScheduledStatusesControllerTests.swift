@@ -46,14 +46,14 @@ struct ScheduledStatusesControllerTests {
             }
         }
         let controller = try makeController(transport: transport)
-        await controller.reload(purpose: .action)?.value
+        await controller.viewController.onRefresh()
         #expect(controller.viewController.statuses.map(\.id) == ["60"])
 
-        let loading = controller.reload(purpose: .display)
+        controller.model.appear()
         try await waitUntil { gate.waiterCount == 1 }
         controller.model.didSchedule(ScheduledStatus(id: "70", scheduledAt: Date(timeIntervalSince1970: 1_900_000_000), params: ScheduledStatus.Params(text: "予約70")))
         gate.open()
-        await loading?.value
+        try await waitUntil { controller.runningTaskCount == 0 }
 
         #expect(Set(controller.viewController.statuses.map(\.id)) == ["60", "70"])
         #expect(calls.withLock { $0 } == 3)
@@ -85,7 +85,7 @@ struct ScheduledStatusesControllerTests {
         let settings = AppSettings.isolated()
         settings.useStandardLayout(wrapsBelowAvatar: wraps)
         controller.viewController.listStyle = PostListStyle(settings: settings, tuning: TuningStore(defaults: nil), network: AppDependencies.network)
-        await controller.reload(purpose: .action)?.value
+        await controller.viewController.onRefresh()
         let base = UIListSeparatorConfiguration(listAppearance: .plain)
         func separator(at item: Int) -> UIListSeparatorConfiguration {
             controller.viewController.separator(base, at: IndexPath(item: item, section: 0))

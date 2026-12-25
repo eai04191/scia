@@ -24,9 +24,7 @@ final class NotificationRequestsController {
     private init(model: NotificationRequestsModel, viewController: TimelineViewController) {
         self.model = model
         self.viewController = viewController
-        model.display = viewController
-        viewController.onApproachingEnd = { [weak model] in model?.approachEnd() }
-        viewController.onRetry = { [weak model] in model?.retry() }
+        viewController.connect(to: model)
         viewController.onNotificationRequestDecision = { [weak model] decision, request in model?.answer(request, decision) }
     }
 }
@@ -73,10 +71,7 @@ final class AccountNotificationsController {
     private init(model: AccountNotificationsModel, viewController: TimelineViewController) {
         self.model = model
         self.viewController = viewController
-        model.display = viewController
-        viewController.filterWarnings = FilterWarnings(filtering: model.filtering)
-        viewController.onApproachingEnd = { [weak model] in model?.approachEnd() }
-        viewController.onRetry = { [weak model] in model?.retry() }
+        viewController.connect(to: model)
     }
 
     /// 文字のボタンにすると見出しが押し出されて消えるため、Mastodonのwebと同じくアイコンにする。

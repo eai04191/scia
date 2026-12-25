@@ -1,6 +1,6 @@
 public import CoreGraphics
 
-/// タイムラインのどの行を「表示中」として既読通知（`FeedTimelineModel.markRead(_:)`等）に渡すかを判定する。
+/// タイムラインのどの行を「表示中」として既読通知（`TimelineModel.markRead(_:)`）に渡すかを判定する。
 /// 未読数とサーバー保存用の既読位置がこれで決まるため、iOSとmacOSで共通のロジックを使う。
 public enum ReadVisibility {
     /// 既読を通知すべきかどうかを返す。非表示中（別タブ表示中や、メディアビューア・アプリ内Safariが前面にある状態）は通知しない。

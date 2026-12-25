@@ -39,7 +39,7 @@ struct ThreadControllerTests {
         defer { window.isHidden = true }
         let refreshControl = try #require(viewController.collectionView.refreshControl)
 
-        controller.start()
+        controller.startIfNeeded()
         try await waitUntil { transport.context.waiterCount == 1 }
         let earlierLoad = try #require(controller.loadTask)
         refreshControl.beginRefreshing()
@@ -84,7 +84,7 @@ struct ThreadControllerTests {
         let session = TaskScope()
         let (controller, viewController) = ThreadController.make(focus: Self.focus, client: client, streamingHub: streamingHub, settings: AppDependencies.settings, tasks: session.child())
 
-        controller.start()
+        controller.startIfNeeded()
         try await waitUntil { transport.context.waiterCount == 1 }
         #expect(streamingHub.subscriptions == [.user])
         session.close()

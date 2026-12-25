@@ -30,8 +30,18 @@ public final class ScheduledStatusesModel {
         case cancel
     }
 
-    /// 結果を通知するタイムライン画面。
-    public weak var display: (any ScheduledStatusesDisplay)?
+    /// 結果を通知するタイムライン画面。弱く持つ。読み始めたあとに入れると、今の予約と状態をその画面に伝える。
+    public weak var display: (any ScheduledStatusesDisplay)? {
+        didSet {
+            guard let display, display !== oldValue, hasStarted else { return }
+            display.account = account
+            display.setStatuses(statuses, animatingChanges: false)
+            display.setContentState(contentState)
+        }
+    }
+    /// タイムライン全体の状態。
+    public private(set) var contentState = ScheduledStatusesContentState.loading
+    private var account: Account?
     /// 日時変更や取り消しに失敗したときに呼ぶ。エラーの表示方法は呼び出し元が決める。
     public var onFailure: (Operation, ErrorPresentation) -> Void = { _, _ in }
     /// 表示中の予約投稿一覧。
@@ -44,6 +54,7 @@ public final class ScheduledStatusesModel {
     private let logger = SciaLog.logger(category: "scheduled")
     /// 実行中の再読み込みタスク。重複読み込みを防ぐ。
     private var loading: Task<Void, Never>?
+    private var hasStarted = false
     /// 初回読み込みが一度でも完了したかどうか。完了前に予約された投稿は再読み込み結果に含まれるため、手動追加しない。
     private var hasLoaded = false
     /// タイムライン内容をローカルで変更した回数。読み込み中に予約追加・日時変更・取り消しが発生した場合、先行する読み込みのレスポンスは古いため破棄して再読み込みする。
@@ -59,7 +70,12 @@ public final class ScheduledStatusesModel {
         self.tasks = tasks
     }
 
-    /// 画面が表示されるたびに呼ぶ。
+    public func startIfNeeded() {
+        guard !hasStarted else { return }
+        reload(purpose: .action)
+    }
+
+    /// 画面が表示されるたびに呼ぶ。最新の予約を読む。`startIfNeeded()`で読み始めていれば、その読み込みに任せる。
     public func appear() {
         isShown = true
         // 初回表示時はユーザー操作として読み込む。読み込み済みのタイムラインを開き直したときは、最新状態を保つためのバックグラウンド読み込みにする。
@@ -71,11 +87,22 @@ public final class ScheduledStatusesModel {
         isShown = false
     }
 
+    /// タイムラインをpull to refreshしたときに再読み込みする。読み込み中なら、その読み込みが終わるのを待つ。
+    public func refresh() async {
+        await reload(purpose: .action)?.value
+    }
+
+    /// エラー表示の再試行が選択されたときに呼ぶ。
+    public func retry() {
+        reload(purpose: .action)
+    }
+
     /// 再読み込みする。すでに読み込み中であれば、そのタスクをそのまま返す。
     /// - Parameter purpose: 再表示時やフォアグラウンド復帰時は`.display`。レート制限による一時停止中は送信しない。
     @discardableResult
-    public func reload(purpose: RequestPurpose) -> Task<Void, Never>? {
+    private func reload(purpose: RequestPurpose) -> Task<Void, Never>? {
         if let loading { return loading }
+        hasStarted = true
         loading = tasks.run(purpose) { [weak self] in
             await self?.load()
             self?.loading = nil
@@ -108,15 +135,21 @@ public final class ScheduledStatusesModel {
         display?.setStatuses(statuses, animatingChanges: animatingChanges)
     }
 
+    private func setContentState(_ state: ScheduledStatusesContentState) {
+        contentState = state
+        display?.setContentState(state)
+    }
+
     private func load() async {
         if !hasLoaded {
-            display?.setContentState(.loading)
+            setContentState(.loading)
         }
         logger.info("scheduled load start")
         do {
             // 各行は自分のアバターと名前で描画するため、アカウント取得に失敗した場合はタイムライン全体の読み込み失敗とする。
             let account = try await myAccount()
             guard !tasks.isClosed else { return }
+            self.account = account
             display?.account = account
             var statuses: [ScheduledStatus]
             repeat {
@@ -130,14 +163,14 @@ public final class ScheduledStatusesModel {
             hasLoaded = true
             // 再読み込みによる行の増減はユーザー操作によらない変化のため、アニメーションさせない。
             setStatuses(statuses, animatingChanges: false)
-            display?.setContentState(.loaded)
+            setContentState(.loaded)
             logger.info("scheduled load done count=\(statuses.count, privacy: .public)")
         } catch {
             guard !tasks.isClosed, !(error is CancellationError) else { return }
             logger.error("scheduled load failed: \(SciaLog.describe(error), privacy: .public)")
             // すでに表示中のタイムラインは消さず、再読み込みの失敗はログ出力のみとする。初回読み込みがまだならタイムライン領域にエラーを表示する。
             if !hasLoaded {
-                display?.setContentState(.failed(ErrorPresentation(error)))
+                setContentState(.failed(ErrorPresentation(error)))
             }
         }
     }
@@ -190,3 +223,5 @@ public final class ScheduledStatusesModel {
         }
     }
 }
+
+extension ScheduledStatusesModel: RefreshableModel {}

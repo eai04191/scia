@@ -46,19 +46,12 @@ final class FeedTimelineController: SessionOwned {
         settings = session.settings
         self.client = session.client
         self.tuning = tuning
-        model.display = viewController
+        viewController.connect(to: model)
         model.streamingStatus = streamingStatusView
         #if DEBUG
         model.isHoldingArrivals = { DebugFaults.isHoldingArrivals }
         #endif
-        viewController.filterWarnings = FilterWarnings(filtering: model.filtering)
-        viewController.onApproachingEnd = { [weak model] in model?.approachEnd() }
-        viewController.onRetry = { [weak model] in model?.retry() }
-        viewController.onVisibleStatusesChange = { [weak model] ids in model?.markRead(ids) }
-        viewController.onInteractionSettle = { [weak model] in model?.interactionDidSettle() }
         streamingStatusView.install(in: viewController.collectionView)
-        viewController.onGapSelect = { [weak model] id, direction in model?.selectGap(id, from: direction) }
-        viewController.onGapApproach = { [weak model] id, direction in model?.approachGap(id, from: direction) }
         viewController.onVisibilityChange = { [weak model] isShown in model?.setShown(isShown) }
         #if DEBUG
         viewController.debugActions = makeDebugActions()
@@ -67,11 +60,6 @@ final class FeedTimelineController: SessionOwned {
             // プッシュしたタイムラインは、画面がこのコントローラーを生かしているため、相互参照を解いて解放できるようにする。
             viewController?.lifetimeOwner = nil
         }
-    }
-
-    /// - Parameter purpose: 使う人が開いたときは`.action`。電波の回復などでやり直すときは`.display`。レート制限で止められている間は送らない。
-    func start(purpose: RequestPurpose) {
-        model.start(purpose: purpose)
     }
 
     private static func texts(for feed: TimelineFeed) -> TimelineViewController.Texts {
@@ -87,7 +75,7 @@ final class FeedTimelineController: SessionOwned {
         }
     }
 
-    /// まだ始めていなければ始める。開くまで読まないタイムラインを、初めて開いたときに始めるのに使う。
+    /// まだ始めていなければ始める。
     func startIfNeeded() {
         model.startIfNeeded()
     }

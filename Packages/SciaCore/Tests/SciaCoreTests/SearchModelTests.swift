@@ -83,7 +83,7 @@ struct SearchModelTests {
         let (model, display) = try makeModel("猫", transport: transport)
         defer { model.stop() }
 
-        model.start()
+        model.startIfNeeded()
         try await waitUntil { model.runningTaskCount == 0 }
 
         #expect(Self.rows(display) == ["[accounts]", "@a1", "@a2", "@a3", "@a4", "@a5", "all-accounts", "[hashtags]", "#a", "#b", "[statuses]", "s3", "s2", "s1"])
@@ -109,7 +109,7 @@ struct SearchModelTests {
         }
         let (model, display) = try makeModel("猫", transport: transport)
         defer { model.stop() }
-        model.start()
+        model.startIfNeeded()
         try await waitUntil { model.runningTaskCount == 0 }
         #expect(display.footerState == .idle)
 
@@ -132,7 +132,7 @@ struct SearchModelTests {
         }
         let (model, display) = try makeModel("猫", transport: transport)
         defer { model.stop() }
-        model.start()
+        model.startIfNeeded()
         try await waitUntil { model.runningTaskCount == 0 }
 
         #expect(Self.rows(display) == ["[accounts]", "@a1"])
@@ -143,7 +143,7 @@ struct SearchModelTests {
     @Test func nothingFound() async throws {
         let (model, display) = try makeModel("猫", transport: Self.transport { _ in try Self.body() })
         defer { model.stop() }
-        model.start()
+        model.startIfNeeded()
         try await waitUntil { model.runningTaskCount == 0 }
 
         #expect(display.entries.isEmpty)
@@ -164,7 +164,7 @@ struct SearchModelTests {
         }
         let (model, display) = try makeModel("猫", transport: transport)
         defer { model.stop() }
-        model.start()
+        model.startIfNeeded()
         try await waitUntil { model.runningTaskCount == 0 }
         #expect(Self.rows(display) == ["[accounts]", "failed-accounts", "[statuses]", "s1"])
 
@@ -185,7 +185,7 @@ struct SearchModelTests {
         var found: [SearchModel.Found] = []
         model.onFound = { found.append($0) }
 
-        model.start()
+        model.startIfNeeded()
         try await waitUntil { model.runningTaskCount == 0 }
 
         #expect(transport.requests.count == 1)
@@ -208,7 +208,7 @@ struct SearchModelTests {
         var found: [String] = []
         model.onFound = { if case .account(let account) = $0 { found.append(account.id) } }
 
-        model.start()
+        model.startIfNeeded()
         try await waitUntil { model.runningTaskCount == 0 }
         #expect(found == ["a1"])
     }
@@ -224,7 +224,7 @@ struct SearchModelTests {
         var found: [String] = []
         model.onFound = { if case .account(let account) = $0 { found.append(account.id) } }
 
-        model.start()
+        model.startIfNeeded()
         try await waitUntil { model.runningTaskCount == 0 }
         #expect(found == (domain == nil ? [] : ["a1"]))
     }
@@ -246,7 +246,7 @@ struct SearchModelTests {
         var found: [String] = []
         model.onFound = { if case .account(let account) = $0 { found.append(account.id) } }
 
-        model.start()
+        model.startIfNeeded()
         try await waitUntil { gate.waiterCount >= 1 }
         model.stop()
         gate.open()
@@ -262,7 +262,7 @@ struct SearchModelTests {
         }
         let (model, display) = try makeModel("猫", scope: .only(.hashtags), transport: transport)
         defer { model.stop() }
-        model.start()
+        model.startIfNeeded()
         try await waitUntil { model.runningTaskCount == 0 }
         #expect(Self.rows(display) == ["#a", "#b"])
         #expect(transport.requests.map(Query.init).map(\.limit) == [40])
@@ -281,7 +281,7 @@ struct SearchModelTests {
         }
         let (model, display) = try makeModel("https://remote.example/@bob/1", transport: transport)
         defer { model.stop() }
-        model.start()
+        model.startIfNeeded()
         try await waitUntil { transport.requests.count >= 1 }
         #expect(transport.requests.count == 1)
         #expect(display.contentState == .loading)
@@ -302,7 +302,7 @@ struct SearchModelTests {
         }
         let (model, display) = try makeModel("猫", transport: transport)
         defer { model.stop() }
-        model.start()
+        model.startIfNeeded()
         try await waitUntil { transport.requests.count >= 3 }
         #expect(transport.requests.count == 3)
 
@@ -325,7 +325,7 @@ struct SearchModelTests {
         defer { model.stop() }
         var found = 0
         model.onFound = { _ in found += 1 }
-        model.start()
+        model.startIfNeeded()
         try await waitUntil { model.runningTaskCount == 0 }
         guard case .failed = display.contentState else {
             Issue.record("失敗を伝えていません: \(display.contentState)")
@@ -350,7 +350,7 @@ struct SearchModelTests {
         }
         let (model, display) = try makeModel("猫", transport: transport)
         defer { model.stop() }
-        model.start()
+        model.startIfNeeded()
         try await waitUntil { model.runningTaskCount == 0 }
         model.approachEnd()
         try await waitUntil { model.runningTaskCount == 0 }
@@ -372,7 +372,7 @@ struct SearchModelTests {
         let (model, display) = try makeModel("猫", transport: transport)
         defer { model.stop() }
         display.anchorID = .search("heading-hashtags")
-        model.start()
+        model.startIfNeeded()
         try await waitUntil { model.runningTaskCount == 0 }
 
         #expect(Self.rows(display) == ["[accounts]", "@a1", "[hashtags]", "#a"])
@@ -399,7 +399,7 @@ struct SearchModelTests {
         let hashtag = try MastodonDecoder.make().decode(Hashtag.self, from: Data(#"{"name":"neko","url":"https://example.social/tags/neko","history":[]}"#.utf8))
         let (model, display) = try makeModel("猫", carriedAccounts: [account], carriedHashtags: [hashtag], transport: transport)
         defer { model.stop() }
-        model.start()
+        model.startIfNeeded()
 
         #expect(Self.rows(display) == ["[accounts]", "@\(account.id)", "[hashtags]", "#neko"])
         #expect(display.entriesCalls.first?.isTransition == true)
@@ -420,12 +420,12 @@ struct SearchModelTests {
         }
         let (model, _) = try makeModel("猫", transport: transport)
         defer { model.stop() }
-        model.start()
+        model.startIfNeeded()
         try await waitUntil { model.runningTaskCount == 0 }
 
         let other = RecordingTimelineDisplay()
         model.display = nil
-        model.attach(other)
+        model.display = other
         #expect(other.statusIDs == ["2", "1"])
         #expect(other.contentState == .loaded)
     }
@@ -437,7 +437,7 @@ struct SearchModelTests {
         }
         let (model, display) = try makeModel("猫", transport: transport)
         defer { model.stop() }
-        model.start()
+        model.startIfNeeded()
         try await waitUntil { model.runningTaskCount == 0 }
 
         model.removeStatus("2")

@@ -38,29 +38,25 @@ final class NotificationsController: SessionOwned {
     ) {
         settings = session.settings
         model = NotificationsModel(session: session, tuning: tuning, clock: clock, now: now, backgroundTime: BackgroundTime.request)
-        model.display = viewController
+        viewController.connect(to: model)
         model.streamingStatus = streamingStatusView
         #if DEBUG
         model.isHoldingArrivals = { DebugFaults.isHoldingArrivals }
         #endif
-        viewController.filterWarnings = FilterWarnings(filtering: model.filtering)
-        viewController.onApproachingEnd = { [weak model] in model?.approachEnd() }
-        viewController.onRetry = { [weak model] in model?.retry() }
-        viewController.onGapSelect = { [weak model] id, direction in model?.selectGap(id, from: direction) }
-        viewController.onVisibleNotificationsChange = { [weak model] ids in model?.markRead(ids) }
-        viewController.onInteractionSettle = { [weak model] in model?.interactionDidSettle() }
         streamingStatusView.install(in: viewController.collectionView)
     }
 
-    /// - Parameter purpose: ユーザーが開いたときは`.action`。通信の回復などで再試行するときは`.display`。レート制限で止められている間は送信しない。
-    func start(purpose: RequestPurpose) {
-        model.start(purpose: purpose)
-    }
-
-    /// まだ始めていなければ始める。無効にしていて起動のときに始めなかった通知を、有効にしたときに始めるのに使う。
+    /// まだ始めていなければ始める。
     func startIfNeeded() {
         model.startIfNeeded()
     }
+
+    #if DEBUG
+    /// 始めていれば再読み込みする。障害を起こすデバッグURLで使う。
+    func reloadIfStarted() {
+        model.reloadIfStarted()
+    }
+    #endif
 
     /// 設定で有効か無効かを切り替える。
     func setEnabled(_ isEnabled: Bool) {

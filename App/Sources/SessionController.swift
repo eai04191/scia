@@ -1498,7 +1498,7 @@ final class SessionController {
         controller.showStreamingState(streamingHub.state)
         pushedFeeds.add(controller)
         navigation.push(viewController, as: destination)
-        controller.start(purpose: .action)
+        controller.startIfNeeded()
         return viewController
     }
 
@@ -1807,7 +1807,7 @@ final class SessionController {
         }
         configure(viewController)
         source.navigationController?.push(viewController, as: .notificationRequests)
-        controller.model.start(purpose: .action)
+        controller.model.startIfNeeded()
         return (controller, viewController)
     }
 
@@ -1821,7 +1821,7 @@ final class SessionController {
         session.statuses.register(controller.model)
         configure(viewController)
         source.navigationController?.push(viewController, as: .notificationRequest(id: request.id))
-        controller.model.start(purpose: .action)
+        controller.model.startIfNeeded()
     }
 
     /// サーバーのお知らせを、単独のシートで開く。アカウントのメニューとURLから開くときに使う。リンクを選択したら、シートを閉じてから、選んでいるタブの画面に開く。「操作の状況」と同じ。
@@ -1982,19 +1982,17 @@ final class SessionController {
         let viewController = TimelineViewController(texts: .search(scope, query: input.query), settings: settings) { await owner?.refresh() }
         let model = makeSearchModel(input, scope: scope, carried: nil, presenter: viewController)
         owner = model
-        model.display = viewController
+        viewController.connect(to: model)
         viewController.lifetimeOwner = model
         // 画面を外したら、読み込みをやめる。走っている読み込みがモデルを持ち続け、通信が終わるまで残るため。
         // 別の語を確定して結果を差し替えたときと、「すべて見る」の画面から戻ったときに外れる。
         viewController.onRemovedFromParent = { [weak model] in model?.stop() }
-        viewController.onApproachingEnd = { [weak model] in model?.approachEnd() }
-        viewController.onRetry = { [weak model] in model?.retry() }
         viewController.onSearchRowSelect = { [weak self, weak viewController, weak model] row in
             guard let self, let viewController else { return }
             selectSearchResultRow(row, of: model, from: viewController)
         }
         configure(viewController)
-        model.start()
+        model.startIfNeeded()
         return viewController
     }
 
@@ -2052,7 +2050,7 @@ final class SessionController {
         configure(viewController)
         threads.add(controller)
         session.statuses.register(controller.model)
-        controller.start()
+        controller.startIfNeeded()
         viewController.placeOnAppearing(.status(focus.id), atWindowY: rowFrame.minY)
         guard let navigation = source.navigationController else { return }
         ThreadPushDelegate.push(viewController, on: navigation, as: .thread(statusID: focus.id), duration: viewController.tuning.value(of: TuningCatalog.threadOpenDuration))
@@ -3451,7 +3449,7 @@ final class SessionController {
         // 無効にしている項目は、有効にしたときか開いたときに始める。
         if tabs.placement.location(of: .home) != .disabled {
             home.model.onInitialLoadFinished = { [weak self] in self?.startAfterHome() }
-            home.start(purpose: .action)
+            home.startIfNeeded()
         } else {
             startAfterHome()
         }

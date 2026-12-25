@@ -11,7 +11,7 @@ public final class FeedTimelineModel {
 
     public let feed: TimelineFeed
     /// このタイムラインに適用するサーバーのフィルター。画面の警告の折りたたみにも同じものを使う。
-    public let filtering: StatusFiltering
+    public let filtering: StatusFiltering?
     /// 結果を通知するタイムライン画面。
     public var display: (any TimelineDisplay)? {
         get { presenter.display }
@@ -129,7 +129,7 @@ public final class FeedTimelineModel {
     }
 
     /// - Parameter purpose: ユーザーが画面を開いたときや再試行を選択したときは`.action`。通信回復などで再試行するときは`.display`（レート制限中の一時停止時は送信しない）。
-    public func start(purpose: RequestPurpose) {
+    private func start(purpose: RequestPurpose) {
         guard !isStopped else { return }
         hasStarted = true
         guard !isUnavailable else {
@@ -141,7 +141,7 @@ public final class FeedTimelineModel {
         tasks.runImmediately(purpose) { [weak self] in await self?.loadInitial() }
     }
 
-    /// 未開始であれば開始する。開くまで読み込まないタイムラインを初めて開いたときに使う。
+    /// 未開始であれば開始する。起動したときに読むタイムラインでは起動したときに、開くまで読み込まないタイムラインでは画面に出るたびに呼ぶ。
     public func startIfNeeded() {
         guard !hasStarted else { return }
         start(purpose: .action)
@@ -339,7 +339,7 @@ public final class FeedTimelineModel {
         streamingSubscription.cancel()
         self.streamingSubscription = nil
         // 購読解除後はイベントが届かないため、障害通知の表示を消す。
-        display?.setOutageNotice(false)
+        presenter.setOutageNotice(false)
     }
 
     private func setContentState(_ state: TimelineContentState) {
@@ -472,7 +472,7 @@ public final class FeedTimelineModel {
             logger.info("\(self.feed.name, privacy: .public) poll")
             fillFromLatestIfShownWhenNeeded()
         case .outage(let isOngoing):
-            display?.setOutageNotice(isOngoing)
+            presenter.setOutageNotice(isOngoing)
         }
     }
 
@@ -825,11 +825,12 @@ public final class FeedTimelineModel {
         presenter.showGapStates(loading: store.loadingGapIDs, failures: store.gapFailures)
     }
 
-    /// 画面に表示されている投稿が変わったときに呼ぶ。スクロールの毎フレームで呼ばれるため、既読位置が進んだときだけ未読数を再計算する。
+    /// 画面に表示されている行が変わったときに呼ぶ。スクロールの毎フレームで呼ばれるため、既読位置が進んだときだけ未読数を再計算する。
     /// 対象となる行と呼び出しを抑制する条件は`ReadVisibility`で決める。
     /// 読み進め方（スクロール、新着ボタンで先頭へ戻る等）を問わず呼ぶ。進んだ既読位置は、更新が止まって`TuningCatalog.readPositionSaveDelay`が経過し、
     /// かつ一覧を操作中でなければ（`TimelineDisplay.isUserInteracting`）サーバーに保存する。
-    public func markRead(_ ids: [Status.ID]) {
+    public func markRead(_ rows: [TimelineEntry.ID]) {
+        let ids = rows.compactMap { if case .status(let id) = $0 { id } else { nil } }
         let readIDToSave = store.readIDToSave
         if store.markRead(ids) {
             updateUnreadCount()
@@ -848,7 +849,7 @@ public final class FeedTimelineModel {
     }
 
     private func updateUnreadCount() {
-        display?.setUnreadCount(store.unreadCount, isLowerBound: store.hasUnloadedUnread)
+        presenter.setUnreadCount(store.unreadCount, isLowerBound: store.hasUnloadedUnread)
     }
 
     private func handle(_ error: any Error, during operation: String, show: (ErrorPresentation) -> Void) {
@@ -947,3 +948,5 @@ extension FeedTimelineModel: SessionList {
 }
 
 extension FeedTimelineModel: SessionStatusList {}
+
+extension FeedTimelineModel: TimelineModel {}

@@ -205,17 +205,48 @@ enum TestedList: CaseIterable, CustomTestStringConvertible {
 /// 一覧のモデルを、種類によらず同じ手順で動かす。
 @MainActor
 struct ListModelDriver {
-    let display: RecordingTimelineDisplay
-    let start: () -> Void
-    let refresh: () async -> Void
-    let approachEnd: () -> Void
-    /// ギャップが画面に近づいたことを伝える。近づいただけで読むのは、ホームなどの投稿のタイムラインだけ。ほかは選択したときと同じにする。
-    var approachGap: (String) -> Void = { _ in }
-    var selectGap: (String) -> Void = { _ in }
-    var recover: () -> Void = {}
-    /// 投稿の変化やミュートを受け取る一覧。受け取らない一覧ではnil。
-    var statusList: (any SessionStatusList)?
+    let list: TestedList
+    let model: any TimelineModel
+    let display = RecordingTimelineDisplay()
     let tasks: TaskScope
+    /// 投稿の変化やミュートを受け取る一覧。受け取らない一覧ではnil。
+    var statusList: (any SessionStatusList)? { model as? any SessionStatusList }
+
+    fileprivate init(list: TestedList, model: any TimelineModel, tasks: TaskScope) {
+        self.list = list
+        self.model = model
+        self.tasks = tasks
+        model.display = display
+    }
+
+    func start() {
+        model.startIfNeeded()
+    }
+
+    func refresh() async {
+        await model.refresh()
+    }
+
+    func approachEnd() {
+        model.approachEnd()
+    }
+
+    /// ギャップが画面に近づいたことを伝える。近づいただけで読むのは、ホームなどの投稿のタイムラインだけ。ほかは選択したときと同じにする。
+    func approachGap(_ id: String) {
+        if list == .home {
+            model.approachGap(id, from: .fromNewer)
+        } else {
+            selectGap(id)
+        }
+    }
+
+    func selectGap(_ id: String) {
+        model.selectGap(id, from: .fromNewer)
+    }
+
+    func recover() {
+        (model as? any SessionList)?.recover()
+    }
 
     func stop() {
         tasks.close()
@@ -232,51 +263,22 @@ extension TestedList {
     @MainActor
     func makeModel(_ server: ListServer) -> ListModelDriver {
         let client = MastodonClient(credential: TimelineModelFixtures.credential(), transport: server)
-        let display = RecordingTimelineDisplay()
         let tasks = TaskScope()
-        switch self {
+        let now = { Date(timeIntervalSince1970: 1_800_000_000) }
+        let model: any TimelineModel = switch self {
         case .home:
-            let model = FeedTimelineModel(
-                feed: .home, client: client, streamingHub: TimelineModelFixtures.hub(), tuning: TuningStore(defaults: nil), clock: TestClock(),
-                now: { Date(timeIntervalSince1970: 1_800_000_000) }, tasks: tasks
-            )
-            model.display = display
-            return ListModelDriver(
-                display: display, start: { model.start(purpose: .action) }, refresh: { await model.refresh() }, approachEnd: { model.approachEnd() },
-                approachGap: { model.approachGap($0, from: .fromNewer) }, selectGap: { model.selectGap($0, from: .fromNewer) },
-                recover: { model.recover() }, statusList: model, tasks: tasks
-            )
+            FeedTimelineModel(feed: .home, client: client, streamingHub: TimelineModelFixtures.hub(), tuning: TuningStore(defaults: nil), clock: TestClock(), now: now, tasks: tasks)
         case .notifications:
-            let model = NotificationsModel(
-                client: client, streamingHub: TimelineModelFixtures.hub(), tuning: TuningStore(defaults: nil), clock: TestClock(),
-                now: { Date(timeIntervalSince1970: 1_800_000_000) }, tasks: tasks
-            )
-            model.display = display
-            return ListModelDriver(
-                display: display, start: { model.start(purpose: .action) }, refresh: { await model.refresh() }, approachEnd: { model.approachEnd() },
-                approachGap: { model.selectGap($0, from: .fromNewer) }, selectGap: { model.selectGap($0, from: .fromNewer) },
-                recover: { model.recover() }, statusList: model, tasks: tasks
-            )
+            NotificationsModel(client: client, streamingHub: TimelineModelFixtures.hub(), tuning: TuningStore(defaults: nil), clock: TestClock(), now: now, tasks: tasks)
         case .bookmarks:
-            let model = SavedStatusesModel(kind: .bookmarks, client: client, tasks: tasks)
-            model.display = display
-            return ListModelDriver(
-                display: display, start: { model.startIfNeeded() }, refresh: { await model.refresh() }, approachEnd: { model.approachEnd() },
-                approachGap: { model.selectGap($0, from: .fromNewer) }, selectGap: { model.selectGap($0, from: .fromNewer) },
-                recover: { model.recover() }, statusList: model, tasks: tasks
-            )
+            SavedStatusesModel(kind: .bookmarks, client: client, tasks: tasks)
         case .search:
-            let model = SearchModel(input: .text("猫"), scope: .only(.statuses), handles: TimelineModelFixtures.handles(), client: client, tasks: tasks)
-            model.display = display
-            return ListModelDriver(display: display, start: { model.start() }, refresh: { await model.refresh() }, approachEnd: { model.approachEnd() }, statusList: model, tasks: tasks)
+            SearchModel(input: .text("猫"), scope: .only(.statuses), handles: TimelineModelFixtures.handles(), client: client, tasks: tasks)
         case .notificationRequests:
-            let model = NotificationRequestsModel(client: client, tasks: tasks)
-            model.display = display
-            return ListModelDriver(display: display, start: { model.start(purpose: .action) }, refresh: { await model.refresh() }, approachEnd: { model.approachEnd() }, tasks: tasks)
+            NotificationRequestsModel(client: client, tasks: tasks)
         case .accountNotifications:
-            let model = AccountNotificationsModel(accountID: "2", client: client, tasks: tasks)
-            model.display = display
-            return ListModelDriver(display: display, start: { model.start(purpose: .action) }, refresh: { await model.refresh() }, approachEnd: { model.approachEnd() }, statusList: model, tasks: tasks)
+            AccountNotificationsModel(accountID: "2", client: client, tasks: tasks)
         }
+        return ListModelDriver(list: self, model: model, tasks: tasks)
     }
 }

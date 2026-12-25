@@ -29,17 +29,11 @@ final class ScheduledStatusesController {
         }
         viewController.onAppearing = { [weak model] in model?.appear() }
         viewController.onDisappearing = { [weak model] in model?.disappear() }
-        viewController.onRefresh = { [weak model] in await model?.reload(purpose: .action)?.value }
-        viewController.onRetry = { [weak model] in model?.reload(purpose: .action) }
+        viewController.onRefresh = { [weak model] in await model?.refresh() }
+        viewController.onRetry = { [weak model] in model?.retry() }
         viewController.onReschedule = { [weak self] scheduled in self?.presentReschedule(scheduled) }
         viewController.onRewrite = { [weak self] scheduled in self?.onRewrite(scheduled) }
         viewController.onCancel = { [weak self] scheduled in self?.confirmCancel(scheduled) }
-    }
-
-    /// 再読み込みする。読んでいる途中なら、その読み込みに任せる。
-    @discardableResult
-    func reload(purpose: RequestPurpose) -> Task<Void, Never>? {
-        model.reload(purpose: purpose)
     }
 
     func enterForeground() {
