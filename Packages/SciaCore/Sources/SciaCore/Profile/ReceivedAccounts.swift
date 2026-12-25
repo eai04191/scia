@@ -75,7 +75,10 @@ public final class ReceivedAccounts: Sendable {
             }
             return accepted
         }
-        if !accepted.isEmpty { updates.withLock { _ = $0?.yield(accepted) } }
+        guard !accepted.isEmpty, let continuation = updates.withLock({ $0 }) else { return }
+        // `updates`のロックを持ったまま流すと、受け取るタスクの取り消しと重なったときに互いを待って固まる。
+        // 取り消す側はタスクの状態のロックを持ったまま`onTermination`で`updates`を待ち、流す側は受け取るタスクを再開するために同じ状態のロックを待つ。
+        continuation.yield(accepted)
     }
 
     /// `decode`の中で読んだアカウントを、`order`の番号でキャッシュする。
