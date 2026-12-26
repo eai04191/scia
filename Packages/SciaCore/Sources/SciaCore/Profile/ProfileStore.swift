@@ -149,7 +149,8 @@ public final class ProfileStore {
     }
     /// 読めなかった関係を再読み込みしている途中。
     public private(set) var isReloadingRelationship = false
-    /// フォローやフォローの解除を送っている途中。
+    /// フォローのボタンで選択した変更（フォロー、フォローの解除、リクエストの取り消し）の応答を待っている途中。
+    /// ユーザーのメニューなどで先に選択した同じ変更を待っているときは、ボタンを選択したあとだけtrueになる。
     public private(set) var isChangingFollow = false
     public private(set) var tab: ProfileTab
     public private(set) var postsFilter: ProfilePostsFilter
@@ -380,15 +381,21 @@ public final class ProfileStore {
     }
 
     /// フォローしていなければフォローし、フォロー中かリクエスト中なら外す。外すときと取り消すときは、呼ぶ前に`Confirmation.relationChange`で確かめる。
-    /// ボタンのない状態か、ユーザーのメニューからも含めて同じ変更を送っている途中なら、何もせずfalseを返す。
+    /// ボタンのない状態か、前に選択した変更の応答を待っている途中なら、何もせずfalseを返す。
+    /// ユーザーのメニューなどで同じ変更を送っている途中なら、重ねて送らず、その応答が届くまで`isChangingFollow`をtrueに保ってからfalseを返す。すぐに戻すと、選択しても何も起きなかったように見えるため。その変更に失敗しても投げない。失敗は、先に選択した側が知らせる。
     /// 変わった関係は、開いているほかの画面にも伝わる。フォローのAPIは関係だけを返し、フォロワー数は古いままなので、`AccountRelationships.Event.followChanged`を受け取ったらアカウントを再読み込みする。
     @discardableResult
     func toggleFollow() async throws -> Bool {
         guard !isChangingFollow, let change = followState.toggleChange else { return false }
         isChangingFollow = true
         defer { isChangingFollow = false }
-        guard case .sent = try await relationships.send(change, to: account.id) else { return false }
-        return true
+        switch try await relationships.send(change, to: account.id) {
+        case .sent:
+            return true
+        case .alreadySending:
+            await relationships.waitForResponse(to: change, sentTo: account.id)
+            return false
+        }
     }
 
     /// 編集して保存した自分のプロフィールを反映する。ほかのアカウントのものなら何もしない。

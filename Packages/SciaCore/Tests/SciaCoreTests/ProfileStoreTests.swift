@@ -318,24 +318,32 @@ struct ProfileStoreTests {
         #expect(stores.map(\.followState) == [.notFollowing(locked: false), .notFollowing(locked: false)])
     }
 
-    /// ユーザーのメニューから同じ変更を送っている途中なら、ボタンを選択しても重ねて送らない。応答が届けば、ボタンにも出る。
-    @Test func buttonDoesNotRepeatMenuChange() async throws {
+    /// ユーザーのメニューから同じ変更を送っている途中にボタンを選択したら、重ねて送らずに、その応答が届くまで、フォローを変えている途中にする。選択するまでは、途中にしない。
+    /// メニューの変更に失敗したら、選択する前に戻り、ボタンからは失敗を伝えない。理由は、メニューの側が1回だけ伝える。
+    @Test(arguments: [false, true])
+    func buttonWaitsForSameChangeFromMenu(menuFails: Bool) async throws {
         let known = try account()
         let server = RelationshipServer()
         let gate = SciaTesting.Gate()
         server.hold(.follow, gate)
+        if menuFails { server.refuse(.follow) }
         let relationships = relationships(server)
         let store = ProfileStore(account: known, myAccountID: "1", postsFilter: .standard, relationships: relationships, api: makeAPI(account: known))
         _ = await store.loadProfile()
 
         let menu = Task { try await relationships.send(.follow, to: "2") }
         try await waitUntil { gate.waiterCount == 1 }
-        #expect(try await store.toggleFollow() == false)
+        #expect(!store.isChangingFollow)
+        let button = Task { try await store.toggleFollow() }
+        try await waitUntil { store.isChangingFollow }
         gate.open()
-        _ = try await menu.value
+        let isSent = (try? await menu.value) != nil
+        #expect(isSent == !menuFails)
+        #expect(try await button.value == false)
 
         #expect(server.sent == ["→follow 2"])
-        #expect(store.followState == .following)
+        #expect(!store.isChangingFollow)
+        #expect(store.followState == (menuFails ? .notFollowing(locked: false) : .following))
     }
 
     /// メニューを開いたときの再読み込みで分かった関係も、開いているプロフィールに出る。同じ関係が届いただけなら、画面を更新しない。

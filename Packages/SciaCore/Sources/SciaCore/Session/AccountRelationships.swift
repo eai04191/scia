@@ -186,6 +186,11 @@ public final class AccountRelationships {
         sending[id, default: []].map(\.change)
     }
 
+    /// `id`の人へ送っている途中の`change`の応答を待つ。送っていなければ、待たずに戻る。失敗しても戻るだけで、理由は先に頼んだ側に渡る。
+    func waitForResponse(to change: UserRelationChange, sentTo id: String) async {
+        await sending[id]?.last { $0.change == change }?.task.value
+    }
+
     /// 前の変更を待ってから送るので、終わるのはいつも先頭のもの。
     private func didFinishSending(to id: String) {
         sending[id]?.removeFirst()
