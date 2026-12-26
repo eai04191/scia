@@ -12,6 +12,8 @@ final class TimelinePresenter {
     /// 並びか状態を一度でも渡したか。渡す前につないだ画面には何も渡さない。
     /// 検索は、候補が並んでいる画面につないでから始め、候補を最初の結果に動きで置き換える。つないだだけで空の並びを渡すと、候補が先に消える。
     private var hasPresented = false
+    /// 使う人の操作の結果を、`transition(to:fromTop:)`で並べている途中か。途中でつないだ画面にも、並んでいる行から動きで置き換えて渡す。
+    var isTransitioning = false
     private var entries: [TimelineEntry] = []
     /// 画面がない間に渡した並びの、位置を合わせる行。次につないだ画面で、表示領域の上端に置く。
     private var unplacedID: TimelineEntry.ID?
@@ -46,7 +48,11 @@ final class TimelinePresenter {
         let topID = unplacedID.flatMap { id in entries.contains { $0.id == id } ? id : nil }
         unplacedID = nil
         if let gapStates { display.setGapStates(loading: gapStates.loading, failures: gapStates.failures) }
-        display.setEntries(entries, keeping: nil, placingAtTop: topID, keepsOffset: topID == nil, cause: .background, keepingRowContentsOf: nil)
+        if isTransitioning {
+            display.transition(to: entries, fromTop: false)
+        } else {
+            display.setEntries(entries, keeping: nil, placingAtTop: topID, keepsOffset: topID == nil, cause: .background, keepingRowContentsOf: nil)
+        }
         display.setContentState(contentState)
         // 並びを渡された画面が続きを頼み返すと替わるので、渡し終えてから今の状態を送る。
         display.setFooterState(footerState)

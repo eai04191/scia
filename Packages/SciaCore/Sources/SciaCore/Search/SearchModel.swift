@@ -43,7 +43,10 @@ public final class SearchModel {
     private var states: [SearchCategory: SectionState] = [:]
     private var hasStarted = false
     /// 確定してから、最初の結果がそろうまでの間か。この間に届いた結果は、確定した操作の結果として動きで見せる。確定から間をおかずに届くため、動かさずに入れると、確定の動きの途中で行が跳ねて見えるため。
-    private var isSettlingSubmission = false
+    private var isSettlingSubmission: Bool {
+        get { presenter.isTransitioning }
+        set { presenter.isTransitioning = newValue }
+    }
     /// 打っている途中の候補から引き継いだ行。その種類の結果が届くまで、見出しの下に出す。確定した直後にリストが空にならず、同じ行がその場に残るようにするため。
     private var carried: [SearchCategory: [TimelineEntry]] = [:]
     private let logger = SciaLog.logger(category: "search")

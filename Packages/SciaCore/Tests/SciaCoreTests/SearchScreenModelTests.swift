@@ -286,6 +286,33 @@ struct SearchScreenModelTests {
         #expect(opened.events == ["出す", "確定 cat", "結果を離れる \(Self.candidates("cat").joined(separator: " "))"])
     }
 
+    /// 結果がそろう前に打ち直しをやめて結果へ戻したら、確定した操作の続きとして、候補からその時点の結果へ動きで置き換える。そろったあとに戻したら、動かさずに置き換える。
+    @Test(arguments: [false, true])
+    func returningTransitionsOnlyUntilResultsSettle(hasSettled: Bool) async throws {
+        let server = Server()
+        let gate = server.hold("cat")
+        let opened = Opened(server)
+        defer { opened.close() }
+        let model = try #require(opened.model)
+        model.submit("cat")
+        try await waitUntil { server.searches.count >= 3 }
+        if hasSettled {
+            gate.open()
+            try await waitUntil { opened.rows == Self.results("cat") }
+        }
+        model.beginEditing("cat")
+        try await waitUntil { opened.rows.contains("search-cat") }
+        let shown = opened.display.entriesCalls.count
+
+        #expect(model.returnToResults() == "cat")
+
+        let calls = opened.display.entriesCalls.dropFirst(shown)
+        #expect(calls.map(\.isTransition) == [!hasSettled])
+        #expect(calls.allSatisfy { $0.keepsOffset && !$0.isFromTop })
+        #expect(opened.rows == (hasSettled ? Self.results("cat") : []))
+        #expect(opened.display.contentState == (hasSettled ? .loaded : .loading))
+    }
+
     /// 結果を並べている間は、画面が欄の語を替えても結果のまま。変換の途中の文字では候補を変えず、確定したら、同じ文字でも探す。
     @Test func onlyConfirmedTextWhileTypingChangesCandidates() async throws {
         let server = Server()
