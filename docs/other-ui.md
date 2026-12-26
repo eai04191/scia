@@ -22,7 +22,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - `CrashMark`と`PostQuarantine`、`PostCrashReport`: クラッシュした投稿の隔離と、開発者に送る文章（[crash-quarantine.md](crash-quarantine.md)）。行の処理の前にマークを付け、隠すのと送る画面はUIで書く
 - `AccountRegistry`と`KeychainCredentialStore(service:)`: ログインしたアカウント。サービス名はUIで決める
 - `SignedInAccounts`: ログインしているアカウントごとの「別のアカウントで」用のコンポーネント（`SignedInAccount`）の表。アプリに1つ持ち、ウィンドウごとに作らない。1つのアカウントに、`OtherAccount`、そのアカウントのクライアント、ハッシュタグの状態（`AccountHashtags`）、投稿欄の上限と既定値を持つ。使われたアカウントの分だけ作り、ログインし直しても同じものを使い続け、ログアウトしたら閉じて捨てる。ストリーミングはつながない
-  - ほかのアカウントとして送るときは、`SignedInAccount.client`を使う。送るたびにまだログインしているかを確かめて今のトークンで送り、ログアウトしていれば何も送らずに`RemovedAccount`を投げる。`MastodonClient`はUIでは作れない
+  - ほかのアカウントとして送るときは、`SignedInAccount.client`を使う（メモ、通報、「リストに追加」のシートでは、モデルが自分で選ぶ）。送るたびにまだログインしているかを確かめて今のトークンで送り、ログアウトしていれば何も送らずに`RemovedAccount`を投げる。`MastodonClient`はUIでは作れない
   - ウィンドウごとに持つのは絵文字のパレットのメニューとリアクションの絵文字ピッカーだけ（iOSは`App/Sources/OtherAccounts.swift`）
 - ログアウトは`AccountLogout.logOut(_:from:defaults:settings:images:)`。アカウントのリストから消し、そのアカウントのために保存した設定、メディアのキャッシュ、そのサーバーのカスタム絵文字のリストを消す。呼んだあと、そのアカウントのセッションを閉じ、残ったアカウントかログインの画面を出すのはUI。使う人がログアウトを選んだときだけ呼ぶ
 
@@ -39,12 +39,14 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - そのあと`loadServerInfo()`を1度呼び、サーバーのバージョン、投稿欄の既定値、サーバーの機能を読む。起動してすぐのタイムラインの読み込みと同時に送ると、サーバーで順番待ちになってタイムラインが遅れるので、最初のタイムラインを読み終えてから呼ぶ（iOSでは`FeedTimelineModel.onInitialLoadFinished`）。`onPreferencesLoad`、`onCapabilitiesLoad`、`onCredentialsInvalid`は、呼ぶ前に置く
 - アカウントごとに1つ持つコンポーネントは、セッションが作って持つ。UIでは作らない
   - `accounts`（`AccountCache`）: IDからアカウントを引く。セッションのクライアントとストリーミングが受け取ったアカウントを、読み始めた順で一番新しいものにして保持している。人のアバターや名前と、プロフィールを開くときに最初に出すアカウントは、ここから取る（[profile.md](profile.md)の「開いたときに出すアカウント」）
-    - ハンドルしか持たない行き先（`AppDestination.profile(acct:)`など）は`AccountSession.account(handle:)`で、プロフィールのページのURLは`account(at:)`で探す。サーバーの検索は似た名前の人を返すことがあるので、書かれたハンドルの人だけを返し、違えば`ProfileNotFound`を投げる
+    - ハンドルしか持たない行き先（`AppDestination.profile(acct:)`など）は`AccountSession.account(handle:)`で、プロフィールのページのURLは`account(at:)`で探す。サーバーの検索は似た名前の人を返すことがあるので、書かれたハンドルの人だけを返し、違えば`ProfileNotFound`を投げる。サーバーのドメインを読めず、書かれた人か決められなければ、読めなかった理由を投げる
     - 2つのハンドルが同じ人を指すかは、`AccountSession.handles`（`HandleMatcher`）で比べる。`acct`にはログインしているサーバーの名前が付かず、ハンドルのサーバー名とつなぐ先のサーバー名が違うこともあるので、文字のままでは比べない。`SearchModel`にも渡す
     - 人のリストが誰のものかのハンドルは`ownerHandle(of:)`、まだ受け取っていない人なら`loadOwnerHandle(of:)`
   - `relationships`（`AccountRelationships`）: ほかの人との関係（フォロー、ミュート、ブロック、プロフィールでの紹介など）と、それを変える手順（[menus.md](menus.md)の「ユーザーのメニュー」）。ほかのアカウントの分は`OtherAccount.relationships`で、使い方は同じ
-    - 変更は`send(_:to:)`で送る。確かめてから送るものは先に`Confirmation.relationChange`を出す。結果が`alreadySending`なら、同じ変更を送っている途中なので何も出さない。済んだことは`UserRelationChange.doneTitle(_:)`、失敗は`failureTitle`で出す。メモの保存と「リストに追加」の中のフォローは、それぞれのシートが送るので、応答を`receive(_:changesFollow:)`に渡す
-    - 変わったことは開いているプロフィール（`ProfileModel`）と、ミュートとブロックの人のリスト（`AccountListModel`）に自分で反映される
+    - 変更は`ServerActions.change(_:of:as:)`で送る。確かめるか、済んだことと失敗をどう出すかも、そこで決まる（「メニューと確認と失敗」）。フォローのボタンのように、変わったことがその場で分かり、済んだことを知らせないものは`send(_:to:)`で直接送る。確かめてから送るものは先に`Confirmation.relationChange`を出し、失敗は`UserRelationChange.failureTitle`と理由で出す。結果が`alreadySending`なら、同じ変更を送っている途中なので何も出さない
+    - メモの保存と「リストに追加」の中のフォローで変わった関係は、シートのモデルが入れるので、UIから伝えるものはない
+    - 変わったことは開いているプロフィール（`ProfileModel`）と、ミュートとブロックの人のリスト（`AccountListModel`）に自分で反映される。ほかに関係を出すところ（人のリストの行に足すフォローのボタンなど）は、UIが`addListener(owner:showing:_:)`で受け取って再描画する。`showing`に渡すクロージャでは、呼ばれた時点で並べている全員のIDを返す。ドメインのブロックを変えると、そのドメインの人との関係をキャッシュから忘れ、ここで返した人の分だけを再読み込みして伝えるため
+    - 関係を変えるボタンは`changesBeingSent(to:)`に途中の変更がある間、選択できなくする。フォローのボタンなら、`changesFollow`がtrueの変更だけを見る。ほかの画面で選択した変更も入り、送り始めたときと、失敗も含めて送り終えたときに`sendingChanged`が届く
     - ミュートかブロックをした人の投稿と通知は、`session.statuses`に登録した一覧から除かれる。期間を決めたミュートが明けたら、また並べる
     - 「ブロックしたドメイン」のリストは`DomainBlocksModel(session:)`、プロフィールの編集は`ProfileEditor(session:)`で作る。変えたことが`relationships`と`hashtags`に伝わり、保存したプロフィールは開いている自分のプロフィールに反映される
   - `notificationActions`（`NotificationActions`）: フォローリクエストの承認と却下（`answer(_:to:)`）と、通知の削除（`dismiss(_:)`）。済んだ通知は`session.statuses`に登録した通知の一覧から除かれ、変わった関係は`relationships`に伝わる。失敗の見出しは`FollowRequestDecision.failureTitle`と`SessionTexts.Failure.dismissNotification`
@@ -60,7 +62,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
     - 開いているリストのタイムラインに反映することは`onEvent`で受ける。なくなったリストのタイムラインを止めて閉じるのと、アプリの中で変えた名前をタブと見出しに出すのがUIの分
   - `diagnostics`（`ConnectionDiagnostics`）: 接続の状態の画面に出す値。ストリーミングの状態とサーバーのバージョン（`diagnostics.serverVersion`）は、セッションが入れる
   - `xPosts`（`XPostStore`）、`polls`（`PollVoting`）、`translations`（`StatusTranslationStore`）: Xの投稿、投票、自動翻訳。設定の変化（Xの投稿の展開、自動翻訳の言語など）は、セッションがストアへ流す。自動翻訳は訳すコンポーネント（`StatusTranslationSetup`）をセッションに渡したUIだけが持つ。`hasTranslationLanguages`がfalseなら、UIは先読みする翻訳候補の組み立てを省ける
-  - 届いたものを再描画するのはUI。`xPosts.onChange`、`translations?.onChange`、`onTranslationSettingsChange`で受ける
+  - 届いたものを再描画するのはUI。`xPosts.onChange`、`translations?.onChange`、`onTranslationSettingsChange`で受ける。人との関係は`relationships.addListener(owner:showing:_:)`で受ける
 - ストリーミングの接続の状態は`diagnostics.streaming`から読む（Observationで追える）。`streamingHub.onChange`は1つしか置けず、セッションが使うので、UIは置かない。タイムラインと通知（`FeedTimelineModel`、`NotificationsModel`）にはセッションが渡すので、オーバースクロールで見せる表示を`streamingStatus`につなぐだけでよい（[pull-status.md](pull-status.md)）
 - 一覧のモデルは`init(…session:…)`で作る。作るとセッションに登録され、次のことを自分で行うので、UIは伝えなくてよい
   - 削除、編集、お気に入りなどで変わった投稿、ミュートかブロックをした人、ミュートしたハッシュタグを反映する
@@ -88,7 +90,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
   - `display`に画面を入れ、画面で起きたことを`TimelineModel`の関数へ伝える。どの一覧でも全部つないでよく、ギャップや既読位置のない一覧では何も起きない。画面とモデルをつなぐコードは1つでよい（iOSでは`TimelineViewController.connect(to:)`）
   - 画面を開くときに`startIfNeeded()`を呼ぶ。何度呼んでも、読み始めるのは1度だけ。起動してすぐ読む一覧では起動したときに呼ぶ
   - 読み始めたあとに画面をつないでも、別の画面に替えてもよい。つないだときに、今の並びと状態が届く
-  - pull to refreshしたら`refresh()`を呼び、戻るまで更新コントロールを出し続ける。`ActionFailure`が返ったら、必ず出す。画面のほかの場所に出していない失敗で、出さないと、最新になったように見える。どの一覧でも同じ形で返る（予約投稿も同じ）。待っている間に画面を閉じたら出さない
+  - pull to refreshしたら`refresh()`を呼び、戻るまで更新コントロールを出し続ける。`ActionFailure`が返ったら、必ず出す。画面のほかの場所に出していない失敗で、出さないと、最新になったように見える。どの一覧でも同じ形で返る（予約投稿も同じ）。待っている間に、引いた画面が閉じられるか、ほかの画面の後ろになったら出さない（[notices.md](notices.md)の「場面ごと」）
   - 新着が届く経路の状態の表示（`streamingStatus`）を出す一覧は[pull-status.md](pull-status.md)に並べてある
 - 中央と末尾に出す失敗（`TimelineContentState.failed`、`TimelineFooterState.failed`）に`loggedOutAccount`があれば、再試行のボタンの代わりに、そのアカウントにログインし直すボタンを置く。ボタンの名前は`TimelineScreenTexts.recovery(from:retry:)`、読み込めなかったギャップの行と検索の結果の行の文は`rowFailure(_:)`。トークンが無効と分かったら、セッションが登録した一覧を止め、この失敗を自分で画面に渡させるので、UIから止めたり、読み込み中の表示を替えたりしない（[notices.md](notices.md)の「場面ごと」）
 - ブックマーク、お気に入り、引用した投稿（`SavedStatusesModel`）と、フォロー中のハッシュタグ（`FollowedTagsModel`）には、`TimelineModel`の関数のほかに、その一覧のあるタブを選んでいるかを`setTabSelected(_:)`で、アプリに戻ったことを`enterForeground()`で伝える。タブに置かずに開いたときは、開いた先のタブを選んでいるかを伝える。伝えないと、ほかの端末で変えた分が入らず、ブックマークなどでは外した行も残り続ける。`setVisible(_:)`とは違い、スレッドやビューアを上に重ねても、タブを選んでいる間はtrueのままにする
@@ -103,7 +105,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
   - `onFound`で届いた投稿か人は、検索の画面がいちばん手前に見えているときだけ開く
 - スレッド（`ThreadModel`）には、選択した投稿をそのまま渡す。ブーストならブーストされた投稿のスレッドになるので、中心の投稿は`focusID`で読む
 - プロフィール（`ProfileModel`）は、投稿の並びを`TimelineModel`の関数でつなぎ、その上のヘッダーには`store`の値（名前、数、フォローのボタンなど）と、棚（`shelves`）とタブ（`showsTabs`）を出す。並びと棚を読み終えるのを待って一緒に出すのも、タブを替えても次が届くまで前の並びを残すのも、モデルが行う（[profile.md](profile.md)）
-  - `store`と`isRelationshipSlow`はObservationで追って描く。`shelves`と`showsTabs`は、並びと同じコマで替えられるよう、替わったときに呼ばれる`onHeaderChange`で描く。画面遷移に合わせて待たせるなら、`afterTransition`を入れる
+  - `store`と`isRelationshipSlow`はObservationで追って描く。`shelves`と`showsTabs`は、並びと同じコマで替えられるよう、`onHeaderChange`で描く。固定された投稿に出すフィルターの警告は、期限が切れると変わるので、棚が同じでも並びを渡すたびに呼ばれる。画面遷移に合わせて待たせるなら、`afterTransition`を入れる
   - ヘッダーがあるので、行がないときの読み込み中と失敗（`TimelineContentState`）は、画面の中央ではなくヘッダーの下に出す
   - タブは`select(_:)`、「投稿」の絞り込みは`setPostsFilter(_:)`、フォローのボタンは`toggleFollow()`、関係を読めなかったときの再試行は`reloadRelationship()`を呼ぶ。`toggleFollow()`は確かめずに送るので、`FollowState.toggleChange`に確認（`Confirmation.relationChange`）があれば先に出す。送れなければ`onFollowFailure`に届く
   - タブに置くプロフィールは`readsNewWhileShown: true`で作り、画面に出ているかを`setVisible(_:)`で伝える（[tabs.md](tabs.md)の「プロフィール」）。`enterBackground()`と`enterForeground()`も呼ぶのは、OSがバックグラウンドでアプリを止めるUIだけ
@@ -120,11 +122,12 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 ## 投稿
 
 - 投稿欄は`ComposeModel`。`AccountSession.applyComposeDefaults(to:)`が済むまで`canPost`はfalseのまま。値だけが要るときは`composeDefaults()`で読む。書き始めたときに待たせないよう、セッションを始めたら`preloadComposeDefaults()`で先に読んでおく
+  - 本文、注意書き、投票の選択肢の入力欄で、取り消しかやり直しをしたら`didUndoEditing()`、切り取りかコピーをしたら`noteCopiedText(_:)`、ペーストしたら`didPaste(_:token:)`を呼ぶ。本文を全部選択して1文字に打ち替えたときは、入力欄の文字が変わったあとに、`text`を空にしてから、打った文字を入れる。文字が変わる前に空にすると、空にした本文が入力欄へ書き戻され、取り消しても前の文が戻らないことがある。打った文字をいつもどおり`text`に入れてから、空にして入れ直すと、消した文として残るのが前の文ではなく打った1文字になり、取り消して前の文が戻っても、公開範囲は広いまま残る。2文字以上に替わるとき、絵文字ピッカーなどから入れた文字に置き換えるとき、注意書きと投票の選択肢を打ち替えるときは、空にしない。全部消したら引き継いだ公開範囲を忘れ、消した文が戻ったら範囲も戻すため（[custom-visibility.md](custom-visibility.md)の「書きかけの投稿欄」）。文字が変わったことだけでは、戻したのか打ち直したのか見分けられない
 - 下書き（`ComposeModel`）は、アカウントの画面一式ではなくウィンドウが持つ。送った結果は送り始めたときの`ComposeAccount`の`onSubmitted`、`onScheduleRewritten`、`onRedraftDeleted`に渡る（[compose.md](compose.md)の「アカウントを変えるとき」）
 - 書いているアカウントを替えるのは`WritingAccountSwitcher`。画面一式ごとに1つ作り、アカウントを替えて画面一式を作り直したら、前の画面一式を止めてから`rebind()`、「投稿するアカウント」で選択したら`choose(_:)`を呼ぶ。返信先と引用元を新しいサーバーで探すのも、入れた下書きの返信先と引用元を読み込むのも、書いているほかのアカウントからログアウトしたときに戻すのも、ここで行う。作らないと、返信先や引用元の付いた下書きを入れたあと、投稿できないままになる
   - 探している間は投稿させない。替えられなかったことと、返信先か引用元を外したことは`onFailure`で届くので、必ず知らせる
 - 送れた結果（`onSubmitted`）は`session.statuses.reflect(_:usingTagsIn:)`に渡す。どの一覧へ配るかはそこで決まる
-- 返信、引用、編集、再投稿、予約の再投稿、ほかのアカウントでのメンションを始めるときと、共有されたものやクラッシュの報告など、渡された下書きを入れるときは、どれも`ComposeStarter`を通す。書きかけの投稿欄で、進むか、確かめるか、断るかを決め、引用できるか分からない投稿と、編集や再投稿の元の本文を、始める前に読む。選択したアカウントからログアウトしていれば始めない。UIが書くのは、確認や断りの出し方（`ComposeStarter.Screen`）と、始めるときに`ComposeModel`を呼んで投稿欄を開くところだけ
+- 返信、引用、編集、再投稿、予約の再投稿、ほかのアカウントでのメンションを始めるときと、共有されたものやクラッシュの報告など、渡された下書きを入れるときは、どれも`ComposeStarter`を通す。書きかけの投稿欄で、進むか、確かめるか、断るかを決め、引用できるか分からない投稿と、編集や再投稿の元の本文を、始める前に読む。選択したアカウントからログアウトしていれば始めない。UIが書くのは、確認や断りの出し方（`ComposeStarter.Screen`）と、始めるときに`ComposeModel`を呼んで投稿欄を開くところだけ。確認を閉じたら、ボタンを選択せずに閉じられたときも、必ず1回答えを渡す。渡さないと、前に選択した操作の応答が届いても続きが始まらない。聞いている間に投稿欄が替わっていれば決め直すので、答えを渡した中で、次の確認か断りが呼ばれることがある
   - 応答を待つ間に別のものを始めたら、前に選択したものは始めず、断りも失敗も伝えない。待たずに始める返信なども通さないと、書いている返信が、あとから届いた応答で引用に替わる
   - 書いている下書きに文を足すだけの操作（今のアカウントのメンション、ハッシュタグ）は、通さずに`ComposeModel`へ足す
 - 投稿欄の文言: 本文の上のラベル（返信先、引用元、編集、再投稿）は`ComposeModel.contextChip`、投稿ボタンの名前は`sendButtonTitle`、添付の状態は`ComposeAttachmentStatus.title`、絵文字のパレットの見出しは`EmojiPaletteSection.Kind.title`。添付を縮小した、ペーストした添付を足さなかった、ビューアでの添付の状態のチップは`Notice.mediaReduced(_:)`、`Notice.pastedMediaSkipped(_:)`、`Notice.draftStatus(_:progress:reduction:showFailure:)`
@@ -133,7 +136,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - リンクにタイトルを付けるときは、`PageTitleLoader`でページを読む。大きいページもog:titleを読み終えるか上限（`ResponseLimit.pageTitle`）まで読み進める。付けられなかった理由は`LinkTitleFailure`
 - 投稿への操作（お気に入りや削除など）は、「メニューと確認と失敗」の`ServerActions`で送る。ある投稿を引用した投稿のタイムラインは、`SavedStatusesModel`を`.quotes(of:)`で作る（[quote.md](quote.md)）
 - 選んだ投稿のまとめてブーストは`BatchReblog(session:interactions:)`、まとめて共有は`BatchShare(tasks:fetch:)`（[batch-actions.md](batch-actions.md)）。選んだタイムラインを離れても続けるので、画面ではなくセッションに1つずつ持つ。送る順、間隔、続けて始めた分の並べ方、失敗したところからの続きは中で決まる
-  - UIが書くのは、進捗（`onProgressChange`）と失敗（`BatchReblog.onFailure`、`BatchShare.onFinish`）の出し方、止める前の確認、共有のシート。失敗の「続きからブースト」は`canResume(_:)`がtrueのときだけ出し、選択されたら`resume(_:)`を呼ぶ
+  - UIが書くのは、進捗（`onProgressChange`）と、失敗と中止（`BatchReblog.onFailure`、`BatchShare.onFinish`）の出し方、止める前の確認、共有のシート。`BatchShare.onFinish`に`stopped`が届いたら、失敗にせず`Notice.shareStopped`を出す。失敗の「続きからブースト」は`canResume(_:)`がtrueのときだけ出し、選択されたら`resume(_:)`を呼ぶ
 - 引用できるか、引用を取り消せるかは、サーバーで違うので、`session.capabilities.quotes`（`QuoteRules`）に聞く。投稿の`quoteApproval`を直接見ない。投稿のメニューには`StatusMenuContext.capabilities`で渡す（[quote.md](quote.md)の「Fedibirdの形」）
 - 新しく投稿するときの既定（公開範囲、引用できる人、言語、閲覧注意）の画面は`PostingDefaultsModel`。保存は`AccountSession.updatePostingDefault(_:)`を通り、`onPreferencesLoad`で届くので、そこで`applyComposeDefaults(to:)`を呼んで投稿欄に反映する（[account-screen.md](account-screen.md)）
 
@@ -155,13 +158,16 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - 選択しても応答が届くまで画面が変わらない操作は、待つのが長引いたら、待っていることを知らせる。引用、編集、再投稿を始めるのを待つ間は`ComposeStarter.onSlowChange`、削除は`ServerActions.slowDeletion`に渡した`SlowActivity`で受ける。後から選択したものだけを生かす操作は`LatestLookup`、ほかの操作は`SlowActivity.track(_:)`で待つ。待っていることを出すまでの長さは、どれも`TuningCatalog.profileLookupChipDelay`から読んで渡す
 - メニュー、スワイプのボタン、アクションバーで選択した操作は、「別のアカウントで」の中の操作も含めて`ServerActions`に渡す。画面一式ごとに1つ作る。確かめてから送るか、済んだことをチップで伝えるか、失敗をチップとアラートのどちらで出すか、「最近の失敗」に残すかは操作とアカウントの組み合わせで違うので、UIで決めず、返された値のとおりに出す（[object-actions.md](object-actions.md)の「結果のチップ」と[other-accounts.md](other-accounts.md)の「共通」）
   - 投稿の操作は`step(for:on:as:)`、絵文字ピッカーで選択した絵文字は`addReaction(_:on:as:)`、行に出ているリアクションは`toggleReaction(_:on:)`、人との関係とハッシュタグの変更は`change(_:of:as:)`に渡す。誰として行うかは`ActingAccount`で渡し、「別のアカウントで」では`OtherAccountCommand.actingAccount`をそのまま使う
-  - `ServerAction`の`confirmation`があれば出し、進むボタンが選択されたら`send(_:)`を呼ぶ。`StatusActionStep.open`が返ったら、投稿欄か画面を開く。返信、引用、編集、再投稿は、同じ`ActingAccount`を`ComposeStarter`に渡して始める
+  - `ServerAction`の`confirmation`があれば出し、進むボタンが選択されたら`send(_:)`を呼ぶ。同じ操作の結果を待っていて送らなかったときは、渡したクロージャが呼ばれない。ボタンの途中の表示をここで戻す作りにすると、選択できないまま残る。`StatusActionStep.open`が返ったら、投稿欄か画面を開く。返信、引用、編集、再投稿は、同じ`ActingAccount`を`ComposeStarter`に渡して始める
   - 失敗（`ActionFailure`）は`style`のとおりに出す。`ComposeStarter`と`WritingAccountSwitcher`の失敗も同じ形で届くので、出す処理は1つでよい
   - `interactions`には`StatusInteractions(session:)`で作ったものを渡す。変わった投稿、関係、ハッシュタグは、開いている一覧とプロフィールに自分で反映されるので、UIから伝えるものはない
   - 操作を送る側から投稿欄の`ComposeModel`に届かない作りのUIは、`init(session:interactions:tasks:didDelete:)`で作り、`didDelete`の中で`ComposeModel.statusWasDeleted(_:accountID:willReset:)`を呼ぶ。呼ばないと、消した投稿の編集や再投稿が投稿欄に残る
-- ミュートの期間の選択肢は`UserRelationChange.muteDurations`。投稿欄からほかのアカウントとして送れたことのように、`ServerActions`を通さない結果を伝えるときは、`OtherAccountTexts.title(_:handle:)`でどのアカウントで行ったかを先頭に付ける
+- ミュートの期間の選択肢は`UserRelationChange.muteDurations`。`ServerActions`とシートのモデルが渡す結果には、どのアカウントで行ったかを付けてある。投稿欄からほかのアカウントとして送れたことは、UIが`OtherAccountTexts.title(_:handle:)`で先頭に付ける
 - メニューをキャッシュした値でその場で組むためのキャッシュは`LatestValueCache`（自分のフィルターは`ServerFilterCache`）。読み込み中の行を出してから中身を差し替えずに済む
-- 「リストに追加」の通信の入口は`session.listMembershipAPI(accountID:acct:)`。シートで作ったリストもタブの並びに入る。「別のアカウントで」開いたシートには、そのアカウントのクライアントで作った`ListMembershipModel.API`を渡す
+- ユーザーのメニューから開くメモ、通報、「リストに追加」のシートのモデルは、`ActingAccount`を渡して`session.noteEditor(for:as:)`、`session.reportDraft(accountID:acct:statusID:as:)`、`session.listMembership(accountID:acct:as:onFailure:)`で作る。送るクライアント、変わった関係を入れる相手、作ったリストをタブの並びに入れるか、文に付けるアカウントの名前は、この中で決まる。「別のアカウントで」を出すUIは、`AccountSession`に`SignedInAccounts`を渡しておく。渡さずに`.other`で作るとクラッシュする
+  - メモの`save()`の結果は、`ServerAction`の結果と同じ出し方にする。`done`ならシートを閉じ、`failed`なら入力を残して閉じない。nilなら何も出さない
+  - 通報の`submit()`は、送れたら数秒出すチップを返す。送れなければ`submitFailureLead`と`submitError`をシートの中に出す
+  - 「リストに追加」の失敗は`onFailure`に`ActionFailure`で届く。フォローの確認は`followConfirmation`、リストを作れなかったときの見出しは`createFailureTitle`を使う
 - ステータスバーに流す通知（[status-bar-ticker.md](status-bar-ticker.md)）の、どの1件をいつまで出すかは`StatusBarTickerModel`が決める。セッションに1つ作り、`NotificationsModel.onArrival`で届いた通知を`receive(_:verdict:)`へ渡し、`onChange`で届いた1件を描く。流せない間に届いたものは捨てるので、呼ぶ側で溜めたり、流せるかを先に確かめたりしない。OSのステータスバーを隠して描くUIは、戻し始めたら`isStatusBarReturning`をtrue、戻し終えたらfalseにする
 
 ## 設定
