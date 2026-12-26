@@ -42,7 +42,7 @@ struct PostRenderSettingsTests {
         let settings = AppSettings.isolated()
         let cache = PostRenderSettings(settings: settings)
         let builder = PostContentBuilder(tuning: TuningStore(defaults: nil), renderSettings: cache, emojiImages: .offline, mediaImages: .offline, avatarImages: .offline)
-        let controller = TimelineViewController(settings: settings, refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
+        let controller = TimelineViewController(settings: settings, refresh: { nil }, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
         let status = try #require(StatusFactory.make(count: 1, startingAt: 100).first)
         _ = cache.read()
         _ = controller.bodyTruncationRule(for: status)

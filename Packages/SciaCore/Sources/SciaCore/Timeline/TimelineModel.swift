@@ -5,7 +5,9 @@ public protocol RefreshableModel: AnyObject {
     func startIfNeeded()
     /// pull to refreshしたときに呼ぶ。読み終えるまで戻らないので、戻るまで更新コントロールを出しておく。
     /// 最初の読み込みに失敗したままなら、それをやり直す。再読み込みに失敗したら、並んでいる行を残す。
-    func refresh() async
+    /// - Returns: 再読み込みに失敗したことを、一覧のどこにも出していないときの失敗。UIが必ず出す。更新コントロールを閉じるだけだと、最新になったように見えるため。
+    ///   中央か末尾に出した失敗と、オーバースクロールしたときに見える失敗（`StreamingStatusDisplay`）は渡さず、nilを返す。
+    func refresh() async -> ActionFailure?
     /// 全体か末尾の失敗の表示で、再試行を選択したときに呼ぶ。失敗した読み込みをやり直す。
     func retry()
 }

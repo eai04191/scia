@@ -65,10 +65,11 @@ public final class ThreadModel {
     }
 
     /// タイムラインをpull to refreshしたときに、会話と選択した投稿を再読み込みする。スレッドは時系列で上に新着が追加される構造ではないため、全体を再取得する。
-    public func refresh() async {
+    public func refresh() async -> ActionFailure? {
         logger.info("thread refresh")
         load(purpose: .action)
         await loadTask?.value
+        return nil
     }
 
     /// エラー表示の再試行が選択されたときに呼ぶ。

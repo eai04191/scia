@@ -322,14 +322,10 @@ final class InAppBrowser: NSObject, @MainActor SFSafariViewControllerDelegate, U
     private static let stillFramesBeforeStopping = 2
 
     /// 折りたたんだシートの上のモーダルビューが、Safariの見えている範囲（`shape`）にかかるか。かかるなら、Safariのバーがその画面の上に出ないよう隠す。
-    /// メニューも、シートの上のモーダルビューとして出る（iOSの`_UIContextMenuActionsOnlyViewController`）が、その画面のビューはメニューの中身を持たない小さなビューで、Safariの範囲にかからないので隠さない。
-    /// 隠すと、Safariを持たない折りたたんだシートだけが残って見える。アラートは画面全体を暗くするので、範囲にかからなくても隠す。
+    /// メニューはSafariの範囲にかからないので隠さない（`overlaps`）。隠すと、Safariを持たない折りたたんだシートだけが残って見える。アラートは画面全体を暗くするので、範囲にかからなくても隠す。
     private static func isCovered(_ sheet: InAppBrowserSheet, shape: InAppBrowserSheetShape) -> Bool {
         guard let presented = sheet.presentedViewController else { return false }
-        if presented is UIAlertController { return true }
-        guard let view = presented.viewIfLoaded, let window = view.window else { return true }
-        let frame = window.convert(view.convert(view.bounds, to: window), to: nil)
-        return frame.intersects(shape.frame)
+        return presented is UIAlertController || presented.overlaps(shape.frame)
     }
 
     /// 折りたたんだシートで待つのをやめ、全画面に広げる。広げ終えたら、裏に隠れたシートを片付ける。

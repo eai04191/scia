@@ -136,7 +136,7 @@ extension TimelineViewController {
     /// 見本のメンションやハッシュタグの遷移先は実在しないため、選択しても開かない。
     /// 自分のフィルターに一致した自分の投稿の注記や、自分の投稿への通知を見せるため、見本の`myAccountID`を自分のアカウントとして構成する。
     static func appearancePreview(texts: Texts, filterContext: FilterResult.Context, myAccountID: String, tuning: TuningStore, settings: AppSettings) -> TimelineViewController {
-        let timeline = TimelineViewController(texts: texts, settings: settings, refresh: {}, tuning: tuning)
+        let timeline = TimelineViewController(texts: texts, settings: settings, refresh: { nil }, tuning: tuning)
         timeline.isAppearancePreview = true
         // 見本の絵文字のリアクションと「＋」を、ログインしているサーバーによらず出す。選択しても何もしない。
         timeline.capabilities.supportsEmojiReactions = true

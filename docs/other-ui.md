@@ -87,6 +87,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
   - `display`に画面を入れ、画面で起きたことを`TimelineModel`の関数へ伝える。どの一覧でも全部つないでよく、ギャップや既読位置のない一覧では何も起きない。画面とモデルをつなぐコードは1つでよい（iOSでは`TimelineViewController.connect(to:)`）
   - 画面を開くときに`startIfNeeded()`を呼ぶ。何度呼んでも、読み始めるのは1度だけ。起動してすぐ読む一覧では起動したときに呼ぶ
   - 読み始めたあとに画面をつないでも、別の画面に替えてもよい。つないだときに、今の並びと状態が届く
+  - pull to refreshしたら`refresh()`を呼び、戻るまで更新コントロールを出し続ける。`ActionFailure`が返ったら、必ず出す。画面のほかの場所に出していない失敗で、出さないと、最新になったように見える。どの一覧でも同じ形で返る（予約投稿も同じ）。待っている間に画面を閉じたら出さない
   - 新着が届く経路の状態の表示（`streamingStatus`）を出す一覧は[pull-status.md](pull-status.md)に並べてある
 - 中央と末尾に出す失敗（`TimelineContentState.failed`、`TimelineFooterState.failed`）に`loggedOutAccount`があれば、再試行のボタンの代わりに、そのアカウントにログインし直すボタンを置く。ボタンの名前は`TimelineScreenTexts.recovery(from:retry:)`、読み込めなかったギャップの行と検索の結果の行の文は`rowFailure(_:)`。トークンが無効と分かったら、セッションが登録した一覧を止め、この失敗を自分で画面に渡させるので、UIから止めたり、読み込み中の表示を替えたりしない（[notices.md](notices.md)の「場面ごと」）
 - ブックマーク、お気に入り、引用した投稿（`SavedStatusesModel`）と、フォロー中のハッシュタグ（`FollowedTagsModel`）には、`TimelineModel`の関数のほかに、その一覧のあるタブを選んでいるかを`setTabSelected(_:)`で、アプリに戻ったことを`enterForeground()`で伝える。タブに置かずに開いたときは、開いた先のタブを選んでいるかを伝える。伝えないと、ほかの端末で変えた分が入らず、ブックマークなどでは外した行も残り続ける。`setVisible(_:)`とは違い、スレッドやビューアを上に重ねても、タブを選んでいる間はtrueのままにする
@@ -163,8 +164,8 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 ## 設定
 
 - 設定画面の構成・並び・名称はSciaCore（`SettingsPage`、`AppearancePage`、`NotificationAppearancePage`、`ObjectActionsScreen`、`SymbolPalette`等）から読み、UIは描画のみ行う。どの画面でも選んで決める項目を数値の項目より上に並べる
-- 揃えて出すために応答を待つものは、`ResponseWait.limit`がたったら待つのをやめる（[vision.md](vision.md)の「想定外の応答への向き合い方」）
 - フィルター（`FiltersModel`）、ブロックしたドメイン（`DomainBlocksModel`）、投稿のデフォルト（`PostingDefaultsModel`）、通知のフィルタリング（`NotificationPolicyModel`）のモデルは、前に読めた値があるときに再読み込みに失敗すると、値を残したまま`loadFailure`に理由を入れる。値がなければ、画面いっぱいに理由を出す。値があれば、出しているのが最新の値ではないかもしれないことを出せる（iOSでは出さない）
+- 揃えて出すために応答を待つものは、`ResponseWait.limit`がたったら待つのをやめる（[vision.md](vision.md)の「想定外の応答への向き合い方」）
 
 ## SciaCoreにあるが、iOSの画面の作りに合わせた部品
 

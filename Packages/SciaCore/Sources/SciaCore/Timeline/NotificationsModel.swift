@@ -208,24 +208,25 @@ public final class NotificationsModel {
 
     /// pull to refreshしたときに、最新の通知を取得して上に追加する。追加するのは先頭の通知より新しいもののみで、スクロール位置は維持する。
     /// 初回読み込みが失敗状態のままなら再試行する。保留中の新着は待機間隔を待たずに挿入する。
-    public func refresh() async {
-        guard !isStopped, hasStarted, !isDisabled else { return }
+    public func refresh() async -> ActionFailure? {
+        guard !isStopped, hasStarted, !isDisabled else { return nil }
         logger.info("notifications refresh")
         if !hasLoadedInitial {
             if case .failed = contentState {
                 presenter.setContentState(.loading)
                 await run(.action) { await $0.loadInitial() }?.value
             }
-            return
+            return nil
         }
         // 補完実行中であれば、ストアはその補完の後に続けて読み込む。続きを読み終えるまでリフレッシュを完了させないよう、実行中の補完もすべて待つ。
         fillFromLatest(purpose: .action)
         if activeFills > 0 {
             await withCheckedContinuation { fillWaiters.append($0) }
         }
-        guard !isStopped else { return }
+        guard !isStopped else { return nil }
         insertPending()
         onReload()
+        return nil
     }
 
     /// 復帰後に開始した補完がすべて終わり、その間に受信した新着も挿入し終えたら、最上部での自動追従に戻す。

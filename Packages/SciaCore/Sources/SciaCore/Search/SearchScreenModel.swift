@@ -154,7 +154,7 @@ public final class SearchScreenModel: TimelineModel {
     }
 
     /// 結果を並べていれば、同じ語でもう一度探す。候補を並べている間は何もしない。
-    public func refresh() async {
+    public func refresh() async -> ActionFailure? {
         await shownResults?.refresh()
     }
 

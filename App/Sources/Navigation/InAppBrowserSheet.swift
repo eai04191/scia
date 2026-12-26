@@ -90,10 +90,11 @@ final class InAppBrowserSheet: UIViewController {
     }
 
     /// 後ろの画面を触れる状態か。全画面に広げているときと、シートの上にモーダルビューを出しているときは触れない。
-    var leavesScreenBehindUsable: Bool {
-        guard sheetPresentation?.passesTouchesOutsideSheet == true else { return false }
-        let front = frontmostPresented
-        return front === self || front === safari
+    var leavesScreenBehindUsable: Bool { leavesScreenBehindUsable(under: frontmostPresented) }
+
+    /// - Parameter front: このシートから上の、いちばん手前の画面とみなすもの。
+    func leavesScreenBehindUsable(under front: UIViewController) -> Bool {
+        sheetPresentation?.passesTouchesOutsideSheet == true && (front === self || front === safari)
     }
 
     /// Safariのバーの上端の、画面の上の位置。動いている途中なら、いま描かれている位置を返す。

@@ -102,6 +102,7 @@ public enum SessionTexts {
         public static let vote = String(localized: "投票できませんでした", bundle: .module)
         public static let refreshPoll = String(localized: "投票の結果を更新できませんでした", bundle: .module)
         public static let open = String(localized: "開けませんでした", bundle: .module)
+        static let refresh = String(localized: "再読み込みできませんでした", bundle: .module, comment: "ブックマークやプロフィールなどの一覧でpull to refreshして、読めなかったときの見出し。並んでいるものは残っている。")
         public static let announcementReaction = String(localized: "リアクションを変更できませんでした", bundle: .module, comment: "お知らせのリアクション。投稿のリアクションの失敗（`StatusInteractions.Action.failureTitle`）と同じ文言。")
     }
 }

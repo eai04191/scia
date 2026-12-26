@@ -59,6 +59,10 @@ public final class ScheduledStatusesModel {
     /// 実行中の再読み込みタスク。重複読み込みを防ぐ。
     private var loading: Task<Void, Never>?
     private var hasStarted = false
+    /// 読めた予約を並べたまま、最後の読み込みに失敗した理由。
+    private var reloadFailure: ErrorPresentation?
+    /// ログアウトされて止まった理由。止まっていなければnil。
+    private var loginRequired: ErrorPresentation?
     /// 初回読み込みが一度でも完了したかどうか。完了前に予約された投稿は再読み込み結果に含まれるため、手動追加しない。
     private var hasLoaded = false
     /// タイムライン内容をローカルで変更した回数。読み込み中に予約追加・日時変更・取り消しが発生した場合、先行する読み込みのレスポンスは古いため破棄して再読み込みする。
@@ -102,8 +106,11 @@ public final class ScheduledStatusesModel {
     }
 
     /// タイムラインをpull to refreshしたときに再読み込みする。読み込み中なら、その読み込みが終わるのを待つ。
-    public func refresh() async {
+    public func refresh() async -> ActionFailure? {
         await reload(purpose: .action)?.value
+        // 止まったあとは、予約が並んでいなければ、同じ理由をタイムラインの場所に出している。
+        let failure = loginRequired == nil ? reloadFailure : statuses.isEmpty ? nil : loginRequired
+        return failure.map(ActionFailure.refresh)
     }
 
     /// エラー表示の再試行が選択されたときに呼ぶ。
@@ -147,6 +154,14 @@ public final class ScheduledStatusesModel {
     private func setStatuses(_ statuses: [ScheduledStatus], animatingChanges: Bool) {
         self.statuses = statuses
         display?.setStatuses(statuses, animatingChanges: animatingChanges)
+        // 止まる前に送った変更が届いて最後の予約がなくなると、理由を出す場所が替わる。
+        showLoginRequired()
+    }
+
+    /// ログアウトされて止まっていれば、予約が並んでいるときはそのまま残し、1件もなければ、ログインし直すと読めることを出す。
+    private func showLoginRequired() {
+        guard let loginRequired else { return }
+        setContentState(statuses.isEmpty ? .failed(loginRequired) : .loaded)
     }
 
     private func setContentState(_ state: ScheduledStatusesContentState) {
@@ -156,6 +171,7 @@ public final class ScheduledStatusesModel {
     }
 
     private func load(purpose: RequestPurpose) async {
+        reloadFailure = nil
         if !hasLoaded {
             setContentState(.loading)
         }
@@ -183,8 +199,10 @@ public final class ScheduledStatusesModel {
         } catch {
             guard !tasks.isClosed, !(error is CancellationError) else { return }
             logger.error("scheduled load failed: \(SciaLog.describe(error), privacy: .public)")
-            // すでに表示中のタイムラインは消さず、再読み込みの失敗はログ出力のみとする。初回読み込みがまだならタイムライン領域にエラーを表示する。
-            if !hasLoaded {
+            // すでに表示中のタイムラインは消さず、pull to refreshした側へ渡す。初回読み込みがまだならタイムライン領域にエラーを表示する。
+            if hasLoaded {
+                reloadFailure = ErrorPresentation(error)
+            } else {
                 setContentState(.failed(ErrorPresentation(error)))
             }
         }
@@ -252,6 +270,7 @@ extension ScheduledStatusesModel: SessionList {
     public func stopUntilLogin(as account: RequestAccount) {
         guard !tasks.isClosed else { return }
         tasks.close()
-        setContentState(statuses.isEmpty ? .failed(.loginRequired(account)) : .loaded)
+        loginRequired = .loginRequired(account)
+        showLoginRequired()
     }
 }

@@ -8,7 +8,7 @@ import UIKit
 @MainActor
 struct PostContentViewTests {
     private func makeViewController() -> TimelineViewController {
-        TimelineViewController(settings: .isolated(), refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
+        TimelineViewController(settings: .isolated(), refresh: { nil }, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
     }
 
     /// タイムラインのセルと同様に、十分大きな目標高さと`fittingSizeLevel`の垂直優先度で高さを計測する。
@@ -580,7 +580,7 @@ extension PostContentViewTests {
         let base = try status(content: "")
         let author = Account(id: "3", username: "carol", acct: "carol", displayName: "名前 :blobcat: 😀", avatar: nil, emojis: [blobcat])
         let post = Status(id: base.id, createdAt: base.createdAt, account: author, content: "<p>本文 :blobcat: の絵文字 😀</p><p>最後の段落 :blobcat: 😀</p>", spoilerText: "", url: nil, emojis: [blobcat])
-        let controller = TimelineViewController(settings: settings, refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: store, avatarImages: .offline)
+        let controller = TimelineViewController(settings: settings, refresh: { nil }, tuning: TuningStore(defaults: nil), emojiImages: store, avatarImages: .offline)
         let view = try #require(controller.contentConfiguration(for: post, base: .cell()).makeContentView() as? PostContentView)
         let size = view.systemLayoutSizeFitting(CGSize(width: 402, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
         view.frame = CGRect(origin: .zero, size: size)

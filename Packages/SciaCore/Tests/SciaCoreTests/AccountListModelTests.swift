@@ -212,7 +212,7 @@ struct AccountListModelTests {
         gate.open()
         try await opened.waitUntilLoaded()
         opened.model.approachEnd()
-        await opened.model.refresh()
+        _ = await opened.model.refresh()
 
         #expect(opened.model.isLoaded)
         #expect(changes == [true])

@@ -67,10 +67,15 @@ final class PagedListLoader {
     }
 
     #if DEBUG
-    /// 始めている一覧だけ、最初から読む。
-    func startOverIfStarted() {
+    /// 始めている一覧だけ、再読み込みする。行が並んでいれば、残したまま最新を読む。
+    /// 行があるのに最初から読むと、読めなかったときに、行の奥で最初の読み込みに失敗したままになる。使う人の操作ではそうならず、pull to refreshの失敗も出なくなる。
+    func reloadIfStarted() {
         guard hasStarted else { return }
-        start(purpose: .action)
+        if presenter.isEmpty {
+            start(purpose: .action)
+        } else {
+            load(.action) { _ = await $0.readNewest(of: $1) }
+        }
     }
     #endif
 
@@ -85,22 +90,26 @@ final class PagedListLoader {
     }
 
     /// pull to refreshしたときに、最新を読む。読み終えるまで戻らない。最初の読み込みに失敗したままなら、それをやり直す。
-    /// - Parameter showsLoading: 全体を読み込み中の表示に替えて、最初のページから読むか。省くと、最初の読み込みに失敗したままのときだけ替える。
-    func refresh(showsLoading: Bool? = nil) async {
-        guard !tasks.isClosed, hasStarted else { return }
-        logger.info("\(self.name, privacy: .public) refresh")
-        if showsLoading ?? (presenter.contentState.failure != nil) {
-            await start(purpose: .action)?.value
-        } else {
-            await load(.action) { await $0.readNewest(of: $1) }?.value
+    /// - Parameter showsLoading: 全体を読み込み中の表示に替えて、最初のページから読むか。省くと、最初の読み込みに失敗したままのときだけ替える。順番を待つ間に前の読み込みで並んだら、その行を残したまま最新を読む。
+    /// - Returns: 並んでいる行を残したまま読めなかったときの失敗。中央に出した失敗は渡さない。
+    func refresh(showsLoading: Bool? = nil) async -> ActionFailure? {
+        guard hasStarted else { return nil }
+        var failure: ErrorPresentation?
+        if !tasks.isClosed {
+            logger.info("\(self.name, privacy: .public) refresh")
+            if showsLoading ?? (presenter.contentState.failure != nil) {
+                presenter.setContentState(.loading)
+            }
+            await load(.action) { failure = await $0.readNewest(of: $1) }?.value
         }
+        return (failure ?? presenter.refreshFailureAfterLogout).map(ActionFailure.refresh)
     }
 
     /// 見せ始めたときとアプリに戻ったときに、最新を読む。前に頼んだ分が終わっていなければ、重ねて頼まない。
     /// 最初のページをまだ読めていなければ、その読み込みに任せる。
     func refreshWhileShown(purpose: RequestPurpose) {
         guard hasLoaded else { return }
-        load(key: "refreshWhileShown", purpose) { await $0.readNewest(of: $1) }
+        load(key: "refreshWhileShown", purpose) { _ = await $0.readNewest(of: $1) }
     }
 
     /// エラー表示の再試行が選択されたときに、失敗した読み込みをやり直す。読んでいる途中なら、その結果に任せる。
@@ -177,20 +186,24 @@ final class PagedListLoader {
     }
 
     /// 最新を読む。失敗しても、前の並びを残す。
-    private func readNewest(of list: any PagedList) async {
-        // 最初の読み込みに失敗したままなら、順番を待つ間に失敗したときも、最初のページから読む。
-        guard hasLoaded, presenter.contentState.failure == nil else {
+    /// - Returns: 前の並びを残したまま読めなかった理由。
+    private func readNewest(of list: any PagedList) async -> ErrorPresentation? {
+        // 最初の読み込みに失敗したままか、全体を読み込み中の表示に替えたままなら、最初のページから読む。
+        guard hasLoaded, presenter.contentState == .loaded else {
             await readFirstPage(of: list)
-            return
+            return nil
         }
         do {
             let change = try await reading(list.loadNewest)
-            guard change != .none, !tasks.isClosed else { return }
+            guard change != .none, !tasks.isClosed else { return nil }
             let footer = TimelineFooterState.loaded(reachedEnd: list.reachedEnd)
             list.show(cause: .background, footer: change == .replaced ? footer : presenter.footerKeepingOlderLoad(footer))
             logger.info("\(self.name, privacy: .public) refresh done count=\(list.count, privacy: .public)")
+            return nil
         } catch {
-            handle(error, during: "refresh") { _ in }
+            var failure: ErrorPresentation?
+            handle(error, during: "refresh") { failure = $0 }
+            return failure
         }
     }
 

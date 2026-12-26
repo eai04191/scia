@@ -30,7 +30,7 @@ struct SearchScreenTests {
         let session = try sessions.make(transport: ScriptedTransport(Self.respond))
         let model = SearchScreenModel(recents: RecentSearches(defaults: TestScratch.defaults("SearchScreenTests"), account: "@alice@example.social"), session: session)
         let search = SearchViewController()
-        search.makeList = { TimelineViewController(texts: .search(.all, query: ""), settings: session.settings) {} }
+        search.makeList = { TimelineViewController(texts: .search(.all, query: ""), settings: session.settings) { nil } }
         search.model = model
         let window = try Self.window(showing: search)
         defer {

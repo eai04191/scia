@@ -1,4 +1,4 @@
-/// 選択した操作の失敗と、その出し方。`ServerActions`、`ComposeStarter`、`WritingAccountSwitcher`、`ProfileModel`、`AccountLists`が渡すので、UIはこのとおりに出す。
+/// 選択した操作の失敗と、その出し方。`ServerActions`、`ComposeStarter`、`WritingAccountSwitcher`、`ProfileModel`、`AccountLists`と、一覧の再読み込み（`RefreshableModel.refresh()`）が渡すので、UIはこのとおりに出す。
 /// 理由にログアウトされたアカウントがあれば（`ErrorPresentation.loggedOutAccount`）、そのアカウントでログインし直すボタンを添える。
 public struct ActionFailure {
     public enum Style: Equatable {
@@ -19,4 +19,9 @@ public struct ActionFailure {
     public let title: String
     public let reason: ErrorPresentation
     public let style: Style
+
+    /// 使う人が頼んだ再読み込みの失敗。もう一度pull to refreshすれば済むので、チップにする。
+    static func refresh(_ reason: ErrorPresentation) -> ActionFailure {
+        ActionFailure(title: SessionTexts.Failure.refresh, reason: reason, style: .chip(recording: .init(subject: nil)))
+    }
 }

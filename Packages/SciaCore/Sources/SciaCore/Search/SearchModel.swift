@@ -139,16 +139,25 @@ public final class SearchModel {
         hasStarted = true
         isSettlingSubmission = true
         presenter.setContentState(.loading)
-        load(isRefresh: false, fromTop: true, purpose: .action)
+        load(fromTop: true, purpose: .action)
     }
 
     /// 結果のリストでpull to refreshしたときに、同じ語でもう一度探す。読めるまでは、前の結果を残す。
-    public func refresh() async {
-        guard !isStopped else { return }
-        logger.info("refresh")
-        for task in load(isRefresh: true, purpose: .action) {
-            await task.value
+    public func refresh() async -> ActionFailure? {
+        let refresh = Refresh()
+        if !isStopped {
+            logger.info("refresh")
+            for task in load(refresh, purpose: .action) {
+                await task.value
+            }
         }
+        return (refresh.failure ?? presenter.refreshFailureAfterLogout).map(ActionFailure.refresh)
+    }
+
+    /// pull to refreshの1回分。
+    private final class Refresh {
+        /// 前の結果を残したまま読めなかった理由。
+        var failure: ErrorPresentation?
     }
 
     /// 読めなかった種類を再読み込みする。失敗の行を選択したときに、その種類を渡して呼ぶ。
@@ -169,14 +178,14 @@ public final class SearchModel {
         guard !isStopped else { return true }
         // URLは1回の問い合わせで読み込ませるため、失敗したら同じ問い合わせをやり直す。種類ごとの検索では、投稿のURLを読み込まないため。
         if isResolvingURL, categories.contains(where: { states[$0]?.failure != nil }) {
-            load(isRefresh: false, purpose: purpose)
+            load(purpose: purpose)
             return true
         }
         let failed = candidates.filter { states[$0]?.failure != nil }
         guard !failed.isEmpty else { return false }
         for category in failed {
             states[category] = .loading
-            loadInitial(category, isRefresh: false, purpose: purpose)
+            loadInitial(category, purpose: purpose)
         }
         render(arrived: true, cause: .background)
         return true
@@ -211,10 +220,12 @@ public final class SearchModel {
     }
 
     /// URLなら、まとめて1回で読み込ませる。ほかは種類ごとに並行に読む。始めた処理を返す。
-    /// - Parameter fromTop: 確定した直後なので、読み込み中の並びを一番上から見せる。
+    /// - Parameters:
+    ///   - refresh: pull to refreshなら、その1回分。前の結果を残したまま読む。
+    ///   - fromTop: 確定した直後なので、読み込み中の並びを一番上から見せる。
     @discardableResult
-    private func load(isRefresh: Bool, fromTop: Bool = false, purpose: RequestPurpose) -> [Task<Void, Never>] {
-        if !isRefresh {
+    private func load(_ refresh: Refresh? = nil, fromTop: Bool = false, purpose: RequestPurpose) -> [Task<Void, Never>] {
+        if refresh == nil {
             for category in categories {
                 states[category] = .loading
             }
@@ -232,13 +243,13 @@ public final class SearchModel {
                     }
                     model.render(arrived: true, cause: .background)
                     model.logger.info("resolve url done accounts=\(results.accounts.count, privacy: .public) statuses=\(results.statuses.count, privacy: .public)")
-                    if !isRefresh, purpose == .action {
+                    if refresh == nil, purpose == .action {
                         model.reportFound(in: results)
                     }
                 } catch {
                     model.handle(error, during: "resolve url") { presentation in
-                        for category in model.categories where !isRefresh || model.states[category] != .loaded {
-                            model.states[category] = .failed(presentation)
+                        for category in model.categories {
+                            model.show(presentation, in: category, during: refresh)
                         }
                     }
                     model.render(cause: .background)
@@ -246,11 +257,20 @@ public final class SearchModel {
             }
             return task.map { [$0] } ?? []
         }
-        return categories.compactMap { loadInitial($0, isRefresh: isRefresh, purpose: purpose) }
+        return categories.compactMap { loadInitial($0, during: refresh, purpose: purpose) }
+    }
+
+    /// 読めなかったことを、その種類の場所に出す。再読み込みに失敗しても、前の結果があれば残し、pull to refreshした側へ渡す。
+    private func show(_ failure: ErrorPresentation, in category: SearchCategory, during refresh: Refresh?) {
+        if let refresh, states[category] == .loaded {
+            refresh.failure = failure
+        } else {
+            states[category] = .failed(failure)
+        }
     }
 
     @discardableResult
-    private func loadInitial(_ category: SearchCategory, isRefresh: Bool, purpose: RequestPurpose) -> Task<Void, Never>? {
+    private func loadInitial(_ category: SearchCategory, during refresh: Refresh? = nil, purpose: RequestPurpose) -> Task<Void, Never>? {
         guard let pager = pagers[category], let queue = loads[category] else { return nil }
         return load(in: queue, purpose) { model in
             do {
@@ -260,16 +280,11 @@ public final class SearchModel {
                 model.nextFailures[category] = nil
                 model.render(arrived: true, cause: .background)
                 model.logger.info("loadInitial done category=\(category.rawValue, privacy: .public) count=\(pager.count, privacy: .public)")
-                if !isRefresh, purpose == .action, category == .accounts {
+                if refresh == nil, purpose == .action, category == .accounts {
                     await model.reportWrittenPerson(in: pager.accounts)
                 }
             } catch {
-                // 再読み込みに失敗しても、前の結果があれば残す。
-                model.handle(error, during: "loadInitial \(category.rawValue)") { presentation in
-                    if !isRefresh || model.states[category] != .loaded {
-                        model.states[category] = .failed(presentation)
-                    }
-                }
+                model.handle(error, during: "loadInitial \(category.rawValue)") { model.show($0, in: category, during: refresh) }
                 model.render(arrived: true, cause: .background)
             }
         }

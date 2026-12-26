@@ -8,7 +8,7 @@ import UIKit
 @Suite(.scratch, .serialized, .failureState)
 struct TimelineContentTests {
     private func makeViewController() -> TimelineViewController {
-        TimelineViewController(settings: .isolated(), refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
+        TimelineViewController(settings: .isolated(), refresh: { nil }, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
     }
 
     @Test func bodyIsRenderedFromHTML() throws {
@@ -75,7 +75,7 @@ struct TimelineContentTests {
         let notification = MastodonNotification(id: "1", type: .reblog, createdAt: Date(timeIntervalSince1970: 0), account: status.account, status: status)
         let settings = AppSettings.isolated()
         settings.notificationLayout = try #require(PartLayoutTree(NotificationLayout.standard).setting(lineLimit: LayoutLineLimit(threshold: 5, truncatedLines: 5, ending: .ellipsis), inlineGap: .none, of: .part(.body))).layout
-        let vc = TimelineViewController(settings: settings, refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
+        let vc = TimelineViewController(settings: settings, refresh: { nil }, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
 
         let content = try #require(vc.contentConfiguration(for: notification, base: .cell()) as? NotificationContentConfiguration)
 

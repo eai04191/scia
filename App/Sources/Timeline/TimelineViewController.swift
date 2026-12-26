@@ -254,7 +254,9 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     private let texts: Texts
     /// タイムラインのpull to refreshで、最新の状態を読む。読み終えるまで更新コントロールを出し続ける。
     /// どのタイムラインでも同じ操作で再読み込みできるよう、タイムラインを持つ側に必ず決めさせる。
-    private let refresh: @MainActor () async -> Void
+    private let refresh: @MainActor () async -> ActionFailure?
+    /// pull to refreshで読めなかったとき。並んでいる行は残っているので、セッションがチップで知らせる。
+    var onRefreshFailure: ((ActionFailure, _ pulledOn: PushAnchor) -> Void)?
     private let refreshControl = UIRefreshControl()
     private var refreshTask: Task<Void, Never>?
     let tuning: TuningStore
@@ -356,7 +358,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     init(
         texts: Texts = .home,
         settings: AppSettings,
-        refresh: @escaping @MainActor () async -> Void,
+        refresh: @escaping @MainActor () async -> ActionFailure?,
         tuning: TuningStore = AppDependencies.tuning,
         emojiImages: EmojiImageStore<UIImage> = AppDependencies.emojiImages,
         mediaImages: MediaImageStore<UIImage> = AppDependencies.mediaImages,
@@ -547,11 +549,13 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     /// 読んでいる途中にもう一度pull to refreshしても、読み込みは重ねず、今の読み込みが終わったところで閉じる。
     private func beginRefresh() {
         guard refreshTask == nil else { return }
-        refreshTask = Task(.action) { [weak self] in
+        let anchor = PushAnchor(self)
+        refreshTask = Task(.action) { [weak self, refresh] in
+            let failure = await refresh()
             guard let self else { return }
-            await refresh()
             refreshTask = nil
             refreshControl.endRefreshing()
+            if let failure { onRefreshFailure?(failure, anchor) }
         }
     }
 

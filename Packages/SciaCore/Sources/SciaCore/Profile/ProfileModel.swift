@@ -390,17 +390,20 @@ public final class ProfileModel {
 
     /// 一番新しい投稿より後の投稿を読んで足す。空のタイムラインなら、最新のページを読む。読めなければ、前の並びを残す。
     /// - Parameter header: 一緒に頼んだヘッダーの読み込み。読み終えてから並べる。
-    private func readNewest(of feed: Feed, with header: Task<Void, Never>? = nil) async {
+    /// - Returns: 投稿を読めなかった理由。
+    private func readNewest(of feed: Feed, with header: Task<Void, Never>? = nil) async -> ErrorPresentation? {
+        var failure: ErrorPresentation?
         do {
             let maxPages = Int(tuning.value(of: TuningCatalog.fillPageLimit))
             let added = try await feed.store.fillFromLatest(maxPages: maxPages) ?? []
             logger.info("profile read newest added=\(added.count, privacy: .public) gaps=\(feed.store.gaps.count, privacy: .public)")
         } catch {
-            handle(error, during: "read newest", of: feed) { _ in }
+            handle(error, during: "read newest", of: feed) { failure = $0 }
         }
         await header?.value
-        guard !feed.tasks.isClosed else { return }
+        guard !feed.tasks.isClosed else { return nil }
         showEntries(cause: .background, footer: presenter.footerKeepingOlderLoad(.loaded(reachedEnd: feed.store.reachedEnd)))
+        return failure
     }
 
     /// アプリがバックグラウンドに入ったときに呼ぶ。戻るまで、新着を読まない。
@@ -435,7 +438,7 @@ public final class ProfileModel {
     private func readNewestWhileShown() -> Task<Void, Never>? {
         let feed = selected
         guard feed.firstPage == .shown else { return nil }
-        return feed.loads.add(key: Self.pollKey, .display) { [weak self] in await self?.readNewest(of: feed) }
+        return feed.loads.add(key: Self.pollKey, .display) { [weak self] in _ = await self?.readNewest(of: feed) }
     }
 
     // MARK: - 続き
@@ -476,22 +479,25 @@ extension ProfileModel: TimelineModel {
     }
 
     /// ヘッダーと最新の投稿を、両方読み終えるまで戻らない。最初の読み込みに失敗したままなら、ヘッダーと一緒に最初のページから読む。
-    public func refresh() async {
-        guard hasStarted, !tasks.isClosed else { return }
+    public func refresh() async -> ActionFailure? {
+        guard hasStarted else { return nil }
+        guard !tasks.isClosed else { return presenter.refreshFailureAfterLogout.map(ActionFailure.refresh) }
         logger.info("profile refresh")
+        var failure: ErrorPresentation?
         let header = loadHeader(.action)
         let feed = selected
         let newest = feed.firstPage == .failed ? loadFirstPage(.action) : feed.loads.add(.action) { [weak self] in
             guard let self else { return }
             // 前に頼んだ最初のページを読めずに順番が来たら、最初のページから読む。
             if feed.firstPage == .shown {
-                await readNewest(of: feed, with: header)
+                failure = await readNewest(of: feed, with: header)
             } else {
                 await readFirstPage(of: feed)
             }
         }
         await newest?.value
         await header?.value
+        return (failure ?? presenter.refreshFailureAfterLogout).map(ActionFailure.refresh)
     }
 
     public func retry() {

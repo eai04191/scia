@@ -364,7 +364,7 @@ struct SearchScreenModelTests {
         #expect(server.searches.count == 3)
 
         model.beginEditing("")
-        await model.refresh()
+        #expect(await model.refresh() == nil)
         model.retry()
         model.approachEnd()
         #expect(opened.isIdle)
@@ -378,7 +378,8 @@ struct SearchScreenModelTests {
         try await waitUntil { opened.isIdle }
         #expect(server.searches.last == "cat statuses")
         #expect(server.searches.count == 5)
-        await model.refresh()
+        server.refuse("hashtags")
+        #expect(await model.refresh() != nil)
         #expect(server.searches.count == 8)
     }
 

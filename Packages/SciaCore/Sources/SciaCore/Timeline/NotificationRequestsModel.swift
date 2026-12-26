@@ -66,7 +66,7 @@ public final class NotificationRequestsModel {
     }
 
     /// pull to refreshしたときに、先頭ページから再読み込みして置き換える。取得に失敗した場合は前のリストをそのまま残す。
-    public func refresh() async {
+    public func refresh() async -> ActionFailure? {
         await loader.refresh(showsLoading: requests.isEmpty)
     }
 
@@ -206,7 +206,7 @@ public final class AccountNotificationsModel {
     }
 
     /// pull to refreshしたときに、最新ページから再読み込みして置き換える。取得に失敗した場合は前の通知リストをそのまま残す。
-    public func refresh() async {
+    public func refresh() async -> ActionFailure? {
         await loader.refresh(showsLoading: store.isEmpty)
     }
 

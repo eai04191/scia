@@ -29,6 +29,8 @@ final class TimelinePresenter {
     private var gapIDsRequiringLogin: Set<String> = []
     /// 渡した並びに行がないか。
     var isEmpty: Bool { entries.isEmpty }
+    /// ログアウトされて止まったあとに、pull to refreshで読めなかった理由。行がなければ、同じ理由を中央に出しているのでnil。
+    var refreshFailureAfterLogout: ErrorPresentation? { entries.isEmpty ? nil : loginRequired }
 
     /// 頼んだ読み込みの記録。並べるものを替えたら、丸ごと新しくする。前の読み込みは始まったときの記録を変えるので、遅れて戻っても、新しい記録は変わらない。
     private final class Requests {

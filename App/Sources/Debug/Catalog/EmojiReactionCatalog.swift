@@ -23,7 +23,7 @@ enum EmojiReactionCatalog {
             settings: @escaping @MainActor () -> AppSettings = { AppDependencies.settings }
         ) -> CatalogState {
             CatalogState(title: title) {
-                let timeline = TimelineViewController(texts: .home, settings: settings(), refresh: {})
+                let timeline = TimelineViewController(texts: .home, settings: settings(), refresh: { nil })
                 timeline.myAccountID = author.id
                 timeline.capabilities.supportsEmojiReactions = true
                 timeline.onToggleEmojiReaction = { _, _ in }

@@ -29,7 +29,7 @@ struct NotificationContentViewTests {
     /// 不足分は行の下余白で吸収し、テキストラベルは必要な高さを保つ。
     @Test(arguments: [false, true])
     func labelsKeepTheirHeightWhenRowIsSlightlyShort(withMedia: Bool) throws {
-        let vc = TimelineViewController(settings: .isolated(), refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, mediaImages: .offline, avatarImages: .offline)
+        let vc = TimelineViewController(settings: .isolated(), refresh: { nil }, tuning: TuningStore(defaults: nil), emojiImages: .offline, mediaImages: .offline, avatarImages: .offline)
         let base = try #require(StatusFactory.make(count: 1, startingAt: 100).first)
         let status = Status(
             id: base.id,
@@ -57,7 +57,7 @@ struct NotificationContentViewTests {
     /// 個別の通知行やグループ化された通知行でアバターのタップから開くプロフィールは、VoiceOverでは通知要素のカスタムアクションで開く。グループ化された行ではアカウントごとにアクションを用意する。
     @Test(arguments: [false, true])
     func profilesOpenFromVoiceOverActions(grouped: Bool) throws {
-        let vc = TimelineViewController(settings: .isolated(), refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, mediaImages: .offline, avatarImages: .offline)
+        let vc = TimelineViewController(settings: .isolated(), refresh: { nil }, tuning: TuningStore(defaults: nil), emojiImages: .offline, mediaImages: .offline, avatarImages: .offline)
         let status = try #require(StatusFactory.make(count: 1, startingAt: 100).first)
         let bob = Account(id: "2", username: "bob", acct: "bob", displayName: "Bob", avatar: nil)
         let carol = Account(id: "3", username: "carol", acct: "carol", displayName: "Carol", avatar: nil)
@@ -87,7 +87,7 @@ struct NotificationContentViewTests {
     /// グループ化された絵文字リアクションの通知行も、画面表示と同様に「ほかN人」を読み上げる。絵文字は画像ではなく名前で読み上げる。
     @Test(arguments: [false, true])
     func groupedEmojiReactionReadsOtherAccounts(custom: Bool) throws {
-        let vc = TimelineViewController(settings: .isolated(), refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, mediaImages: .offline, avatarImages: .offline)
+        let vc = TimelineViewController(settings: .isolated(), refresh: { nil }, tuning: TuningStore(defaults: nil), emojiImages: .offline, mediaImages: .offline, avatarImages: .offline)
         let status = try #require(StatusFactory.make(count: 1, startingAt: 100).first)
         let bob = Account(id: "2", username: "bob", acct: "bob", displayName: "Bob", avatar: nil)
         let carol = Account(id: "3", username: "carol", acct: "carol", displayName: "Carol", avatar: nil)
@@ -116,7 +116,7 @@ struct NotificationContentViewTests {
         let settings = AppSettings.isolated()
         settings.setValue(0, for: AppearanceCatalog.avatarCornerRatio)
         settings.appearance.showsAvatarBorder = false
-        let vc = TimelineViewController(settings: settings, refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, mediaImages: .offline, avatarImages: .offline)
+        let vc = TimelineViewController(settings: settings, refresh: { nil }, tuning: TuningStore(defaults: nil), emojiImages: .offline, mediaImages: .offline, avatarImages: .offline)
         let bob = Account(id: "2", username: "bob", acct: "bob", displayName: "Bob", avatar: nil)
         let notification = MastodonNotification(id: "1", type: .follow, createdAt: Date(timeIntervalSince1970: 0), account: bob, status: nil)
         let configuration = try #require(vc.contentConfiguration(for: notification, base: .cell()) as? NotificationContentConfiguration)
@@ -142,7 +142,7 @@ struct NotificationContentViewTests {
             reads.withLock { $0 += 1 }
             return png
         }
-        let vc = TimelineViewController(settings: AppSettings.isolated(), refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, mediaImages: .offline, avatarImages: avatars)
+        let vc = TimelineViewController(settings: AppSettings.isolated(), refresh: { nil }, tuning: TuningStore(defaults: nil), emojiImages: .offline, mediaImages: .offline, avatarImages: avatars)
         let bob = Account(id: "2", username: "bob", acct: "bob", displayName: "Bob", avatar: URL(string: "https://files.example.social/avatars/bob.png"))
         let notification = MastodonNotification(id: "1", type: .follow, createdAt: Date(timeIntervalSince1970: 0), account: bob, status: nil)
         func header() -> NSAttributedString? {
@@ -228,7 +228,7 @@ struct NotificationContentViewTests {
 @MainActor
 struct NotificationAppearanceTests {
     private func makeViewController(_ settings: AppSettings) -> TimelineViewController {
-        TimelineViewController(settings: settings, refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, mediaImages: .offline, avatarImages: .offline)
+        TimelineViewController(settings: settings, refresh: { nil }, tuning: TuningStore(defaults: nil), emojiImages: .offline, mediaImages: .offline, avatarImages: .offline)
     }
 
     /// 各種パターンの通知行を生成する。対象の投稿には、本文、注意書き、画像、投票、引用を含める。

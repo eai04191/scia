@@ -693,13 +693,9 @@ final class SessionController {
         }
         notices.showOperationStatus = { [weak self] presenter in self?.showOperationStatus(from: presenter) }
         myAccountReference.session = self
-        scheduled.viewController.mediaTransfers = mediaTransfers
-        scheduled.viewController.notices = notices
-        scheduled.viewController.onOpenURL = { [weak self] url, browser in self?.open(url, in: browser) }
+        configure(scheduled)
         session.statuses.onQuoteSourcesChange = { [weak self] changes, change in self?.applyQuoteSourceChanges(changes, affecting: change) }
         composer.onShowScheduledStatuses = { [weak self] in self?.open(.scheduled) }
-        scheduled.onRewrite = { [weak self] status in self?.confirmRewriting(status) }
-        scheduled.viewController.onLogIn = { [weak self] in self?.reauthenticate($0) }
         installAccountButton(on: scheduled.viewController)
         installNotificationRequests()
         installAccountButton(on: searchRoot)
@@ -1152,6 +1148,7 @@ final class SessionController {
         timelines.add(viewController)
         viewController.notices = notices
         viewController.onLogIn = { [weak self] in self?.reauthenticate($0) }
+        viewController.onRefreshFailure = { [weak self] in self?.showRefreshFailure($0, pulledOn: $1) }
         viewController.setCoveredByInAppBrowser(browserCoversTimelines)
         viewController.holdsSettingsChanges = shownSettingsCount > 0
         viewController.onFocusInlineCompose = { [weak self] in self?.composer.beginEditing() }
@@ -2190,6 +2187,12 @@ final class SessionController {
         }
     }
 
+    /// pull to refreshで読めなかったことを知らせる。待つ間に、引いた画面の手前にほかの画面が出たら知らせない。手前の画面を読めなかったように見えるため。
+    private func showRefreshFailure(_ failure: ActionFailure, pulledOn anchor: PushAnchor) {
+        guard anchor.isStillInFront, !browser.showsFullScreen else { return }
+        show(failure)
+    }
+
     /// 「別のアカウントで」で選択した操作を、そのアカウントとして行う。
     private func perform(_ command: OtherAccountCommand) {
         switch command.action {
@@ -3021,14 +3024,20 @@ final class SessionController {
             guard let self else { throw CancellationError() }
             return try await myAccount(purpose: purpose)
         })
-        list.viewController.mediaTransfers = mediaTransfers
-        list.viewController.notices = notices
-        list.viewController.onOpenURL = { [weak self] url, browser in self?.open(url, in: browser) }
-        list.onRewrite = { [weak self] status in self?.confirmRewriting(status) }
-        list.viewController.onLogIn = { [weak self] in self?.reauthenticate($0) }
+        configure(list)
         pushedScheduled.append(list)
         list.viewController.listStyle.holdsChanges = shownSettingsCount > 0
         navigation.push(list.viewController, as: .scheduled)
+    }
+
+    /// 予約投稿の画面から、リンク、再投稿、ログイン、失敗のチップを使えるようにする。タブに並べた画面にも、プッシュして開いた画面にも使う。
+    private func configure(_ scheduled: ScheduledStatusesController) {
+        scheduled.viewController.mediaTransfers = mediaTransfers
+        scheduled.viewController.notices = notices
+        scheduled.viewController.onOpenURL = { [weak self] url, browser in self?.open(url, in: browser) }
+        scheduled.viewController.onLogIn = { [weak self] in self?.reauthenticate($0) }
+        scheduled.viewController.onRefreshFailure = { [weak self] in self?.showRefreshFailure($0, pulledOn: $1) }
+        scheduled.onRewrite = { [weak self] status in self?.confirmRewriting(status) }
     }
 
     /// 書きかけの下書きがあれば捨ててよいかを聞いてから、予約した投稿の再投稿を始める。

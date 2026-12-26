@@ -235,7 +235,7 @@ struct FeedTimelineModelTests {
         try await waitUntil { model.runningTaskCount == 0 && !finishedStates.isEmpty }
         #expect(finishedStates == [.loaded])
 
-        await model.refresh()
+        _ = await model.refresh()
         #expect(finishedStates == [.loaded])
     }
 
@@ -381,7 +381,7 @@ struct FeedTimelineModelTests {
         #expect(!model.isSubscribedToStreaming)
         model.streamingStateDidChange(.connected)
         #expect(display.streamingState == .some(nil), "購読していないのに、接続中と伝えました")
-        await model.refresh()
+        _ = await model.refresh()
         model.recover()
         model.enterForeground()
         model.retry()
@@ -458,7 +458,7 @@ struct FeedTimelineModelTests {
         model.startIfNeeded()
         try await waitUntil { latestGate.waiterCount == 1 }
         // 最新のページを読んでいる間に補完を求め、読み終えたあと続けて読ませる。
-        let refresh = Task { await model.refresh() }
+        let refresh = Task { _ = await model.refresh() }
         try await waitUntil { model.fillWaiterCount == 1 && model.runningTaskCount == 1 }
         latestGate.open()
         await refresh.value

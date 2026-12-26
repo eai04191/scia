@@ -105,6 +105,141 @@ struct SessionControllerTests {
         ]
     }
 
+    // MARK: - 再読み込み
+
+    /// 並んだ行を再読み込みさせて、失敗させる一覧。
+    @MainActor
+    private struct RefreshedList {
+        let session: SessionController
+        let window: UIWindow
+        let chips: NoticeStackView
+        let navigation: UINavigationController
+        let collectionView: UICollectionView
+        let refreshControl: UIRefreshControl
+
+        /// 並んだ一覧で、pull to refreshする。
+        func pull() {
+            refreshControl.beginRefreshing()
+            refreshControl.sendActions(for: .valueChanged)
+        }
+
+        func close() {
+            session.stop()
+            window.isHidden = true
+        }
+    }
+
+    /// 一覧を開き、行が並ぶまで待つ。そのあとのリクエストは、どれも`gate`を待ってから断られる。
+    private func openRefreshedList(_ item: TabItem, isInTab: Bool, gate: Gate) async throws -> RefreshedList {
+        let refuses = Mutex(false)
+        let statuses = try #require(try Self.startupBodies()["/api/v1/timelines/home"])
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        let credential = try SessionHarness.credential()
+        let me = try encoder.encode(Account(id: credential.accountID, username: credential.username, acct: credential.username, displayName: "Alice", avatar: nil))
+        let harness = try SessionHarness(accounts: [credential], tabs: [.item(.home, isVisible: true), .item(.notifications, isVisible: true), .item(item, isVisible: isInTab), .more], transport: ScriptedTransport { request in
+            if refuses.withLock({ $0 }) {
+                try await gate.wait()
+                return (403, Data(#"{"error":"This action is not allowed"}"#.utf8))
+            }
+            return switch request.url?.path() {
+            case "/api/v1/bookmarks": (200, statuses)
+            case "/api/v1/scheduled_statuses": (200, Data(#"[{"id":"60","scheduled_at":"2126-10-28T00:00:00.000Z","params":{"text":"予約"},"media_attachments":[]}]"#.utf8))
+            // 予約の行には自分のアバターと名前を出すので、読めないと一覧も出ない。
+            case "/api/v1/accounts/\(credential.accountID)": (200, me)
+            default: (200, Data("[]".utf8))
+            }
+        })
+        let session = harness.makeSession(for: harness.credential)
+        let window = try SessionHarness.show(session)
+        let chips = NoticeOverlay.install(in: window, center: session.notices).column.stack
+        session.open(try Self.tabURL(item.rawValue))
+        window.layoutIfNeeded()
+        let navigation = try #require(session.tabs.selectedNavigation)
+        #expect(navigation.viewControllers.count == (isInTab ? 1 : 2))
+        let list = try #require(navigation.topViewController?.view.descendants(of: UICollectionView.self).first)
+        try await waitUntil { list.numberOfItems(inSection: 0) > 0 }
+        refuses.withLock { $0 = true }
+        return RefreshedList(session: session, window: window, chips: chips, navigation: navigation, collectionView: list, refreshControl: try #require(list.refreshControl))
+    }
+
+    /// 並んでいる一覧をpull to refreshして読めなかったら、並びを残したままチップで伝え、「最近の失敗」にも残す。タブに並べた画面でも、タブに並べずにプッシュして開いた画面でも同じ。
+    @Test(arguments: [TabItem.bookmarks, .scheduled], [true, false])
+    func refreshFailureIsShownAsChip(item: TabItem, isInTab: Bool) async throws {
+        let gate = Gate()
+        gate.open()
+        let list = try await openRefreshedList(item, isInTab: isInTab, gate: gate)
+        defer { list.close() }
+        let count = list.collectionView.numberOfItems(inSection: 0)
+
+        list.pull()
+        try await waitUntil { list.chips.transientNotice != nil }
+        #expect(list.session.operationStatus.failures.map(\.title) == [list.chips.transientNotice?.title])
+        #expect(!list.refreshControl.isRefreshing)
+        #expect(list.collectionView.numberOfItems(inSection: 0) == count)
+    }
+
+    /// 再読み込みの応答を待つ間に、手前に出るもの。
+    enum FrontChange: CaseIterable {
+        case menu, alert
+        case anotherTab, nextScreen, previousScreen, viewer, sheet
+
+        /// 引いた一覧が、手前に出たままか。
+        var keepsListInFront: Bool { self == .menu || self == .alert }
+    }
+
+    /// pull to refreshの応答を待つ間に、ほかの画面が手前に出たら、読めなくても知らせず、「最近の失敗」にも残さない。メニューとアラートは引いた一覧の操作の続きなので、出していても知らせる。
+    @Test(arguments: [TabItem.bookmarks, .scheduled], FrontChange.allCases)
+    func refreshFailureIsShownOnlyWhileListIsInFront(item: TabItem, change: FrontChange) async throws {
+        let gate = Gate()
+        let list = try await openRefreshedList(item, isInTab: false, gate: gate)
+        defer { list.close() }
+        weak let screen = list.navigation.topViewController
+        let root = list.session.rootViewController
+        list.pull()
+        try await waitUntil { gate.waiterCount >= 1 }
+
+        switch change {
+        case .menu:
+            let button = UIButton(primaryAction: nil)
+            button.menu = UIMenu(children: [UIAction(title: "コピー") { _ in }])
+            button.showsMenuAsPrimaryAction = true
+            button.frame = CGRect(x: 100, y: 300, width: 44, height: 44)
+            // ウィンドウに直接置くと、メニューを出す画面が見つからず、メニューが出ない。
+            try #require(list.navigation.topViewController?.view).addSubview(button)
+            button.performPrimaryAction()
+            try await waitUntil { root.presentedViewController?.isBeingPresented == false }
+        case .alert:
+            let alert = UIAlertController(title: "確認", message: nil, preferredStyle: .alert)
+            try await root.presentForTesting(alert)
+        case .anotherTab:
+            list.session.open(try Self.tabURL("notifications"))
+            #expect(list.session.tabs.isShowing(.notifications))
+        case .nextScreen:
+            list.navigation.pushViewController(UIViewController(), animated: false)
+        case .previousScreen:
+            list.navigation.popViewController(animated: false)
+        case .viewer:
+            let viewer = UIViewController()
+            viewer.modalPresentationStyle = .overFullScreen
+            try await root.presentForTesting(viewer)
+        case .sheet:
+            try await root.presentForTesting(UIViewController())
+        }
+        list.window.layoutIfNeeded()
+        #expect(screen == nil || list.refreshControl.isRefreshing)
+        #expect(list.chips.transientNotice == nil)
+
+        gate.open()
+        try await waitUntil { screen == nil || !list.refreshControl.isRefreshing }
+        #expect((list.chips.transientNotice != nil) == change.keepsListInFront)
+        #expect(list.session.operationStatus.failures.isEmpty != change.keepsListInFront)
+
+        if let presented = root.presentedViewController {
+            try await presented.dismissForTesting()
+        }
+    }
+
     // MARK: - ログインし直し
 
     /// ログインし直しを始めるボタン。

@@ -59,6 +59,9 @@ final class ListServer: HTTPTransport {
         }
     }
 
+    /// `.refused`の応答の中身。
+    static let refusal = Data(#"{"error":"This action is not allowed"}"#.utf8)
+
     private let list: TestedList
     private let maxPageSize: Int
     private let newestID: Mutex<Int>
@@ -117,7 +120,7 @@ final class ListServer: HTTPTransport {
         case .lastPage(let rows):
             ids = rows
         case .refused:
-            return try respond(403, Data(#"{"error":"This action is not allowed"}"#.utf8))
+            return try respond(403, Self.refusal)
         case .loggedOut:
             return try respond(401, Data(#"{"error":"The access token was revoked"}"#.utf8))
         }
@@ -238,7 +241,8 @@ struct ListModelDriver {
         model.startIfNeeded()
     }
 
-    func refresh() async {
+    @discardableResult
+    func refresh() async -> ActionFailure? {
         await model.refresh()
     }
 

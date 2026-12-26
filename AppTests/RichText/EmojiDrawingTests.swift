@@ -125,7 +125,7 @@ struct EmojiDrawingTests {
         let base = try #require(StatusFactory.make(count: 1, startingAt: 100).first)
         let author = Account(id: "3", username: "carol", acct: "carol", displayName: ":red:名前😀", avatar: nil, emojis: [red])
         let post = Status(id: base.id, createdAt: base.createdAt, account: author, content: "<p>😀本文 :red: の絵文字</p>", spoilerText: "", url: nil, emojis: [red])
-        let controller = TimelineViewController(settings: settings, refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: store, avatarImages: .offline)
+        let controller = TimelineViewController(settings: settings, refresh: { nil }, tuning: TuningStore(defaults: nil), emojiImages: store, avatarImages: .offline)
         let view = controller.contentConfiguration(for: post, base: .cell()).makeContentView()
         let size = view.systemLayoutSizeFitting(CGSize(width: 402, height: 0), withHorizontalFittingPriority: .required, verticalFittingPriority: .fittingSizeLevel)
         view.frame = CGRect(origin: .zero, size: size)

@@ -131,7 +131,7 @@ struct FollowedTagsModelTests {
         gate.open()
 
         // 読み込みは頼まれた順に走るので、これが終われば、先に頼んだ分も残っていない。
-        await opened.model.refresh()
+        _ = await opened.model.refresh()
         #expect(opened.names == ["dog"])
         #expect(opened.server.reads.count == 2)
     }
@@ -164,7 +164,7 @@ struct FollowedTagsModelTests {
 
         opened.model.enterForeground()
 
-        await opened.model.refresh()
+        _ = await opened.model.refresh()
         #expect(opened.server.reads == (isSelected ? [.action, .display, .action] : [.action, .action]))
     }
 
@@ -197,7 +197,7 @@ struct FollowedTagsModelTests {
 
         var hasEnded = false
         Task.immediate {
-            await opened.model.refresh()
+            _ = await opened.model.refresh()
             hasEnded = true
         }
         first.open()
@@ -219,7 +219,7 @@ struct FollowedTagsModelTests {
         let gate = Gate()
         opened.server.answer(["dog"], after: gate)
 
-        let refreshing = Task { await opened.model.refresh() }
+        let refreshing = Task { _ = await opened.model.refresh() }
         try await waitUntil { gate.waiterCount == 1 }
         #expect(opened.display.contentState.failure != nil)
 
@@ -227,6 +227,22 @@ struct FollowedTagsModelTests {
         await refreshing.value
         #expect(opened.names == ["dog"])
         #expect(opened.display.contentState == .loaded)
+    }
+
+    /// 読めている一覧をpull to refreshして読めなかったら、並んでいるタグを残したまま理由を渡す。読めないままの一覧では、理由は中央に出ているので渡さない。
+    @Test(arguments: [true, false])
+    func refreshFailureIsReturnedWhenTagsAreShown(isLoaded: Bool) async throws {
+        let opened = Opened(["dog"])
+        defer { opened.session.close() }
+        if !isLoaded { opened.server.fail() }
+        opened.model.setTabSelected(true)
+        try await (isLoaded ? opened.waitForNames(["dog"]) : opened.waitForFailure())
+        opened.server.fail()
+
+        let failure = await opened.model.refresh()
+        #expect((failure != nil) == isLoaded)
+        #expect((opened.display.contentState.failure != nil) == !isLoaded)
+        #expect(opened.names == (isLoaded ? ["dog"] : []))
     }
 
     /// 電波が戻ったら、読めないままのときだけ、表示のための読み込みとしてやり直す。
@@ -241,7 +257,7 @@ struct FollowedTagsModelTests {
 
         opened.model.recover()
 
-        await opened.model.refresh()
+        _ = await opened.model.refresh()
         #expect(opened.names == ["dog"])
         #expect(opened.server.reads == (isFailed ? [.action, .display, .action] : [.action, .action]))
     }

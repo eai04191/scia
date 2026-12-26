@@ -107,7 +107,7 @@ extension FollowedTagsModel: TimelineModel {
     }
 
     /// 読めなければ前に読んだものを残す。まだ読めていなければ、失敗の表示を残したまま読む。
-    public func refresh() async {
+    public func refresh() async -> ActionFailure? {
         await loader.refresh(showsLoading: false)
     }
 

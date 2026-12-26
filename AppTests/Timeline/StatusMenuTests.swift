@@ -16,7 +16,7 @@ struct StatusMenuTests {
     /// - Parameter myAccountID: 自分のアカウントのID。自分の投稿でだけ出る項目を試すときに渡す。
     /// - Parameter userMenuActions: ユーザーメニューの「メンション」と「ハンドルをコピー」を構築するためのアクション。渡さなければこの2つは表示されない。
     private func menu(for entry: TimelineEntry, settings: AppSettings? = nil, myAccountID: String? = nil, userMenuActions: UserMenuActions? = nil) throws -> UIMenu? {
-        let viewController = TimelineViewController(settings: try settings ?? makeSettings(), refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
+        let viewController = TimelineViewController(settings: try settings ?? makeSettings(), refresh: { nil }, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
         viewController.myAccountID = myAccountID
         viewController.userMenuActions = userMenuActions
         return viewController.contextMenu(for: entry, id: entry.id)
@@ -117,7 +117,7 @@ struct StatusMenuTests {
 
     /// プロフィール画面のメニューも、開くたびにその人の関係を再読み込みする。
     @Test func profileUserMenuReloadsRelation() throws {
-        let viewController = TimelineViewController(settings: try makeSettings(), refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
+        let viewController = TimelineViewController(settings: try makeSettings(), refresh: { nil }, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
         let reloads = ReloadRecorder()
         viewController.userMenuActions = userMenuActions(reload: { reloads.requests.append($0) })
 
@@ -170,7 +170,7 @@ struct StatusMenuTests {
             element == .item(.mentionedUsers, isVisible: false) ? .item(.mentionedUsers, isVisible: true) : element
         })
         let viewController = TimelineViewController(
-            settings: settings, refresh: {},
+            settings: settings, refresh: { nil },
             tuning: TuningStore(defaults: nil),
             emojiImages: .offline,
             avatarImages: AvatarImageStore { url in
@@ -212,7 +212,7 @@ struct StatusMenuTests {
             tags: [Tag(name: "cat", url: nil), Tag(name: "dog", url: nil), Tag(name: "fox", url: nil)]
         )
         let refreshes = ReloadRecorder()
-        let viewController = TimelineViewController(settings: try makeSettings(), refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
+        let viewController = TimelineViewController(settings: try makeSettings(), refresh: { nil }, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
         viewController.hashtagMenuActions = HashtagMenuActions(mute: HashtagMuteActions(
             known: { name in
                 switch name {

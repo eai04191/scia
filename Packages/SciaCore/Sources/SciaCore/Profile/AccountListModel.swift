@@ -143,7 +143,7 @@ extension AccountListModel: TimelineModel {
         loader.startIfNeeded()
     }
 
-    public func refresh() async {
+    public func refresh() async -> ActionFailure? {
         await loader.refresh()
     }
 

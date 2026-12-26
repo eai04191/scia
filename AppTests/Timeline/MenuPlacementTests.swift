@@ -21,7 +21,7 @@ struct MenuPlacementTests {
 
     /// 関係を保持している相手として組ませ、関係の項目もその場で並べる。
     private func makeViewController(settings: AppSettings) -> TimelineViewController {
-        let viewController = TimelineViewController(settings: settings, refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
+        let viewController = TimelineViewController(settings: settings, refresh: { nil }, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
         viewController.userMenuActions = UserMenuActions(
             mention: { _ in }, copy: { _, _, _ in }, localServer: "example.social",
             resolveTarget: { _ in throw CancellationError() }, loadRelation: { _, _ in nil },

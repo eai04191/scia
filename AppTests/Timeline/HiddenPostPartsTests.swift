@@ -33,7 +33,7 @@ struct HiddenPostPartsTests {
     private func timeline(_ change: (AppSettings) -> Void) -> TimelineViewController {
         let settings = AppSettings.isolated()
         change(settings)
-        return TimelineViewController(settings: settings, refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
+        return TimelineViewController(settings: settings, refresh: { nil }, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
     }
 
     /// タイムラインのセルと同じ条件で高さを計測してレイアウトする。

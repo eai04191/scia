@@ -155,7 +155,7 @@ struct SavedStatusesModelTests {
             return
         }
 
-        await model.refresh()
+        _ = await model.refresh()
         #expect(display.contentState == .loaded)
         #expect(display.statusIDs == ["1"])
     }

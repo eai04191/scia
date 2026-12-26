@@ -124,18 +124,29 @@ struct PushAnchorTests {
 
         presentation.select(.collapsed, animated: false)
         #expect(anchor.isStillShowing)
+        #expect(anchor.isStillInFront)
         presentation.select(.medium, animated: false)
         #expect(anchor.isStillShowing)
+        #expect(anchor.isStillInFront)
         presentation.select(.large, animated: false)
         #expect(!anchor.isStillShowing)
+        #expect(!anchor.isStillInFront)
 
         presentation.select(.collapsed, animated: false)
         let screen = UIViewController()
         screen.modalPresentationStyle = .overFullScreen
         try await sheet.frontmostPresented.presentForTesting(screen)
         #expect(!anchor.isStillShowing)
+        #expect(!anchor.isStillInFront)
         try await screen.dismissForTesting()
         #expect(anchor.isStillShowing)
+
+        // アラートは、下げたSafariの上に出ても、後ろの画面の操作の続き。
+        let alert = UIAlertController(title: "確認", message: nil, preferredStyle: .alert)
+        try await sheet.frontmostPresented.presentForTesting(alert)
+        #expect(!anchor.isStillShowing)
+        #expect(anchor.isStillInFront)
+        try await alert.dismissForTesting()
 
         root.dismiss(animated: false)
     }

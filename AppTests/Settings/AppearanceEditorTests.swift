@@ -85,7 +85,7 @@ struct AppearanceEditorTests {
     @Test func builderUsesBodyText() throws {
         let settings = try makeSettings()
         settings.setValue(4, for: AppearanceTexts.body.size)
-        let timeline = TimelineViewController(settings: settings, refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
+        let timeline = TimelineViewController(settings: settings, refresh: { nil }, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
         let status = try #require(StatusFactory.make(count: 1, startingAt: 100).first)
         let configuration = timeline.contentConfiguration(for: status, base: .cell())
         let font = try #require(configuration.body.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)

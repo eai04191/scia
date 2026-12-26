@@ -33,7 +33,7 @@ struct InlineBodyTests {
             .stack(.vertical, [PostLayout.Child(.part(host), length: .fit, isSingleLine: nameIsSingleLine, lineLimit: hostLimit, inlineGap: .level(.s1), trailingInline: [.part(.body)])]
                 + (host == .time ? [] : [.part(.time, length: .fit)])),
         ])))
-        let controller = TimelineViewController(settings: settings, refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
+        let controller = TimelineViewController(settings: settings, refresh: { nil }, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
         var configuration = controller.contentConfiguration(for: try status(content: content), base: .cell())
         configuration.onOpenLink = opened
         let view = configuration.makeContentView()

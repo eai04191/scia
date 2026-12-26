@@ -197,7 +197,7 @@ struct SearchModelTests {
         #expect(display.footerState == .reachedEnd)
 
         // pull to refreshしても、もう一度は開かない。
-        await model.refresh()
+        _ = await model.refresh()
         #expect(found.count == 1)
     }
 
@@ -309,7 +309,7 @@ struct SearchModelTests {
         try await waitUntil { transport.requests.count >= 3 }
         #expect(transport.requests.count == 3)
 
-        let refreshing = Task { await model.refresh() }
+        let refreshing = Task { _ = await model.refresh() }
         gate.open()
         await refreshing.value
         try await waitUntil { model.runningTaskCount == 0 }
@@ -482,8 +482,55 @@ struct SearchModelTests {
             return
         }
 
-        await model.refresh()
+        _ = await model.refresh()
         #expect(display.footerState == .idle)
+    }
+
+    /// pull to refreshで読めなかった種類は、前の結果を残し、理由を渡す。前から読めていない種類の失敗は、その種類の行に出ているので渡さない。
+    @Test func refreshFailureKeepsResults() async throws {
+        let refused = Mutex<Set<String>>(["accounts"])
+        let transport = Self.transport { query in
+            guard let type = query.type, !refused.withLock({ $0.contains(type) }) else { return nil }
+            return switch type {
+            case "accounts": try Self.body(accounts: [1])
+            case "hashtags": try Self.body(hashtags: ["a"])
+            default: try Self.body(statuses: [2])
+            }
+        }
+        let (model, display) = try makeModel("猫", transport: transport)
+        defer { model.stop() }
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
+        let rows = ["[accounts]", "failed-accounts", "[hashtags]", "#a", "[statuses]", "s2"]
+        #expect(Self.rows(display) == rows)
+        #expect(await model.refresh() == nil)
+        #expect(Self.rows(display) == rows)
+
+        refused.withLock { $0 = ["accounts", "hashtags"] }
+        #expect(await model.refresh() != nil)
+        #expect(Self.rows(display) == rows)
+
+        refused.withLock { $0 = [] }
+        #expect(await model.refresh() == nil)
+        #expect(Self.rows(display) == ["[accounts]", "@a1", "[hashtags]", "#a", "[statuses]", "s2"])
+    }
+
+    /// URLの結果も、pull to refreshで読めなければ残し、理由を渡す。最初から読めていなければ、理由は中央に出ているので渡さない。
+    @Test func refreshFailureKeepsResolvedURL() async throws {
+        let isRefused = Mutex(true)
+        let transport = Self.transport { _ in isRefused.withLock { $0 } ? nil : try Self.body(statuses: [7]) }
+        let (model, display) = try makeModel("https://remote.example/@bob/7", transport: transport)
+        defer { model.stop() }
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(await model.refresh() == nil)
+        #expect(display.contentState.failure != nil)
+
+        isRefused.withLock { $0 = false }
+        #expect(await model.refresh() == nil)
+        isRefused.withLock { $0 = true }
+        #expect(await model.refresh() != nil)
+        #expect(Self.rows(display) == ["[statuses]", "s7"])
     }
 
     /// 確定してから最初の結果がそろうまでは、確定した操作の結果として動きで見せる。そろったあとに再読み込みして届いた結果は、動かさずに、行を基準にせずスクロール位置を保つ。
@@ -502,7 +549,7 @@ struct SearchModelTests {
         #expect(display.entriesCalls.allSatisfy { $0.isTransition })
 
         let settled = display.entriesCalls.count
-        await model.refresh()
+        _ = await model.refresh()
         let later = display.entriesCalls.dropFirst(settled)
         #expect(!later.isEmpty)
         #expect(later.allSatisfy { !$0.isTransition && $0.anchorID == nil && $0.keepsOffset })

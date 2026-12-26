@@ -359,23 +359,24 @@ public final class FeedTimelineModel {
 
     /// タイムラインをpull to refreshしたときに、最新の投稿を取得して上に追加する。追加するのは先頭の投稿より新しいもののみで、スクロール位置は維持する。
     /// 初回読み込みが失敗状態のままなら再試行する。保留中の新着は待機間隔を待たずに挿入する。
-    public func refresh() async {
-        guard !isStopped, hasStarted, !isDisabled else { return }
+    public func refresh() async -> ActionFailure? {
+        guard !isStopped, hasStarted, !isDisabled else { return nil }
         logger.info("\(self.feed.name, privacy: .public) refresh")
         if !hasLoadedInitial {
             if case .failed = contentState {
                 setContentState(.loading)
                 await run(.action) { await $0.loadInitial() }?.value
             }
-            return
+            return nil
         }
         // 補完実行中であれば、ストアはその補完の後に続けて読み込む。続きを読み終えるまでリフレッシュを完了させないよう、実行中の補完もすべて待つ。
         fillFromLatest(purpose: .action)
         if activeFills > 0 {
             await withCheckedContinuation { fillWaiters.append($0) }
         }
-        guard !isStopped else { return }
+        guard !isStopped else { return nil }
         insertPending()
+        return nil
     }
 
     /// エラー表示の再試行が選択されたときに呼ぶ。

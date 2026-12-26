@@ -40,7 +40,7 @@ struct ScheduledStatusesControllerTests {
             }
         }
         let controller = try makeController(transport: transport)
-        await controller.viewController.onRefresh()
+        _ = await controller.viewController.onRefresh()
         #expect(controller.viewController.statuses.map(\.id) == ["60"])
 
         controller.model.appear()
@@ -62,7 +62,7 @@ struct ScheduledStatusesControllerTests {
         }
         let controller = try makeController(transport: transport)
 
-        let refreshing = Task { await controller.viewController.onRefresh() }
+        let refreshing = Task { _ = await controller.viewController.onRefresh() }
         try await waitUntil { gate.waiterCount == 1 }
         #expect(controller.runningTaskCount == 1)
         sessions.sessions.last?.close()
@@ -78,7 +78,7 @@ struct ScheduledStatusesControllerTests {
         let settings = AppSettings.isolated()
         settings.useStandardLayout(wrapsBelowAvatar: wraps)
         controller.viewController.listStyle = PostListStyle(settings: settings, tuning: TuningStore(defaults: nil), network: AppDependencies.network)
-        await controller.viewController.onRefresh()
+        _ = await controller.viewController.onRefresh()
         let base = UIListSeparatorConfiguration(listAppearance: .plain)
         func separator(at item: Int) -> UIListSeparatorConfiguration {
             controller.viewController.separator(base, at: IndexPath(item: item, section: 0))

@@ -11,6 +11,13 @@ extension UIViewController {
         return presenter
     }
 
+    /// この画面のビューが、`area`（画面の座標）にかかるか。
+    /// メニューもモーダルビューとして出る（iOSの`_UIContextMenuActionsOnlyViewController`）が、その画面のビューはメニューの中身を持たない小さなビューで、ウィンドウの隅のほかにはかからない。
+    func overlaps(_ area: CGRect) -> Bool {
+        guard let view = viewIfLoaded, let window = view.window else { return true }
+        return window.convert(view.convert(view.bounds, to: window), to: nil).intersects(area)
+    }
+
     /// モーダルビューのどれかを閉じている途中なら、閉じ終えてから`body`を呼ぶ。途中でなければ、すぐ呼ぶ。
     /// 閉じている途中は、閉じていく画面にもその下の画面にも重ねられず、UIKitが出さずに捨てる。その下の画面を閉じ始めても、閉じられずに残る。
     /// 待つ間にこの画面がなくなったら、呼ばない。

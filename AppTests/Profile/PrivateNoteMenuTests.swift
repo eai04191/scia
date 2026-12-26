@@ -11,7 +11,7 @@ struct PrivateNoteMenuTests {
     private func makeViewController() -> TimelineViewController {
         let settings = AppSettings(defaults: TestScratch.defaults("PrivateNoteMenuTests"))
         settings.useMenuFixtures()
-        return TimelineViewController(settings: settings, refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
+        return TimelineViewController(settings: settings, refresh: { nil }, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
     }
 
     /// グループごとの項目の名前。

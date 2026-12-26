@@ -51,7 +51,7 @@ struct GlyphLanguageTests {
         let defaults = TestScratch.defaults("GlyphLanguageTests")
         let settings = AppSettings(defaults: defaults)
         settings.appearance.glyphLanguage = glyphLanguage
-        return TimelineViewController(settings: settings, refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
+        return TimelineViewController(settings: settings, refresh: { nil }, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
     }
 
     private func status(_ content: String, language: String?, spoiler: String = "") -> Status {

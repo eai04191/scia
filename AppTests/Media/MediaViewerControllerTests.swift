@@ -1562,7 +1562,7 @@ struct MediaViewerControllerTests {
         window.isHidden = false
         defer { window.isHidden = true }
         do {
-            let timeline = TimelineViewController(settings: settings, refresh: {}, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
+            let timeline = TimelineViewController(settings: settings, refresh: { nil }, tuning: TuningStore(defaults: nil), emojiImages: .offline, avatarImages: .offline)
             timeline.onOpenURL = { url, _ in opened.append(url) }
             window.rootViewController = timeline
             timeline.openMedia([image("1", url: url)], at: 0, subject: nil) { _ in nil }

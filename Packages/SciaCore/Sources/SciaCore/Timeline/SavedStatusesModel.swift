@@ -59,7 +59,7 @@ public final class SavedStatusesModel {
     #if DEBUG
     /// 開始済みのタイムラインのみ再読み込みする。障害テスト用のデバッグURLで、未表示のタイムラインまで読み込み始めないようにする。
     public func reloadIfStarted() {
-        loader.startOverIfStarted()
+        loader.reloadIfStarted()
     }
     #endif
 
@@ -104,7 +104,7 @@ public final class SavedStatusesModel {
 
     /// タイムラインをpull to refreshしたときに、最新ページを読み込んで先頭の投稿より新しく追加された分を上に挿入する。
     /// 初回読み込みが失敗状態のままなら再試行する。
-    public func refresh() async {
+    public func refresh() async -> ActionFailure? {
         await loader.refresh()
     }
 

@@ -10,7 +10,9 @@ final class ScheduledStatusesViewController: UICollectionViewController {
     var onAppearing: () -> Void = {}
     var onDisappearing: () -> Void = {}
     /// pull to refreshしたとき。読み込み終えるまで`UIRefreshControl`を表示し続ける。
-    var onRefresh: () async -> Void = {}
+    var onRefresh: () async -> ActionFailure? = { nil }
+    /// pull to refreshで読めなかったとき。並んでいる予約は残っているので、セッションがチップで知らせる。
+    var onRefreshFailure: (ActionFailure, _ pulledOn: PushAnchor) -> Void = { _, _ in }
     var onRetry: () -> Void = {}
     /// 「ログインし直す」を選択したとき。
     var onLogIn: (RequestAccount) -> Void = { _ in }
@@ -77,9 +79,12 @@ final class ScheduledStatusesViewController: UICollectionViewController {
         collectionView.dataSource = dataSource
         let refresh = UIRefreshControl()
         refresh.addAction(UIAction { [weak self, weak refresh] _ in
-            Task(.action) { @MainActor in
-                await self?.onRefresh()
+            guard let self else { return }
+            let anchor = PushAnchor(self)
+            Task(.action) { @MainActor [weak self] in
+                let failure = await self?.onRefresh()
                 refresh?.endRefreshing()
+                if let failure { self?.onRefreshFailure(failure, anchor) }
             }
         }, for: .valueChanged)
         collectionView.refreshControl = refresh

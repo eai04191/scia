@@ -155,7 +155,7 @@ struct NotificationsModelTests {
         try await waitUntil { firstFillGate.waiterCount == 1 }
         #expect(display.entries.first?.id == .notification("34975863"))
         // 1回目の補完の応答を待つ間に補完を求め、読み終えたあと続けて読ませる。
-        let refresh = Task { await model.refresh() }
+        let refresh = Task { _ = await model.refresh() }
         try await waitUntil { model.fillWaiterCount == 1 && model.runningTaskCount == 1 }
         firstFillGate.open()
         await refresh.value

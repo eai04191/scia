@@ -190,7 +190,7 @@ struct NotificationRequestsModelTests {
         #expect(model.answer(request, .accept) == nil)
         gate.open()
         await first?.value
-        await model.refresh()
+        _ = await model.refresh()
 
         #expect(requestIDs(display) == ["9"])
         #expect(transport.requests(to: "/api/v1/notifications/requests/10/accept").count == 1)

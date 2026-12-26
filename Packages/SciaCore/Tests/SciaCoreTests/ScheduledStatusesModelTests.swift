@@ -59,7 +59,7 @@ struct ScheduledStatusesModelTests {
             }
         }
         let (model, display) = makeModel(transport: transport)
-        await model.refresh()
+        _ = await model.refresh()
         #expect(display.ids == ["60"])
         #expect(display.account == Self.account)
         #expect(display.contentState == .loaded)
@@ -179,6 +179,27 @@ struct ScheduledStatusesModelTests {
         #expect(model.statuses.map(\.id) == ["60"])
     }
 
+    /// 取り消しの応答を待つ間に止まり、応答が届いて予約がなくなったら、「予約した投稿はありません」ではなく、ログインし直すと読めることを出す。
+    @Test func cancelFinishedAfterLoggingOutShowsReason() async throws {
+        let account = RequestAccount(TimelineModelFixtures.credential(), isOtherAccount: false)
+        let gate = Gate()
+        let (model, display) = makeModel(transport: RoutedTransport { request in
+            if request.httpMethod == "DELETE" { try await gate.wait() }
+            return (200, request.httpMethod == "DELETE" ? Data("{}".utf8) : Self.body(["60"]))
+        })
+        _ = await model.refresh()
+        model.cancel(try #require(model.statuses.first))
+        try await waitUntil { gate.waiterCount == 1 }
+        model.stopUntilLogin(as: account)
+        #expect(display.contentState == .loaded)
+
+        gate.open()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(display.ids.isEmpty)
+        #expect(display.contentState == .failed(.loginRequired(account)))
+        #expect(await model.refresh() == nil)
+    }
+
     // MARK: - 操作
 
     /// 取り消そうとした予約がもうなければ、投稿されないことは変わらないので、行を動かして消す。
@@ -192,7 +213,7 @@ struct ScheduledStatusesModelTests {
         let (model, display) = makeModel(transport: transport)
         var failures: [ScheduledStatusesModel.Operation] = []
         model.onFailure = { operation, _ in failures.append(operation) }
-        await model.refresh()
+        _ = await model.refresh()
 
         model.cancel(ScheduledStatus(id: "60", scheduledAt: Date(timeIntervalSince1970: 1_900_000_000), params: ScheduledStatus.Params(text: "予約60")))
         try await waitUntil { model.runningTaskCount == 0 }
@@ -213,7 +234,7 @@ struct ScheduledStatusesModelTests {
         let (model, display) = makeModel(transport: transport)
         var failures: [ScheduledStatusesModel.Operation] = []
         model.onFailure = { operation, _ in failures.append(operation) }
-        await model.refresh()
+        _ = await model.refresh()
         let callsBefore = display.statusesCalls.count
 
         model.reschedule(ScheduledStatus(id: "60", scheduledAt: Date(timeIntervalSince1970: 1_900_000_000), params: ScheduledStatus.Params(text: "予約60")), to: Date(timeIntervalSince1970: 1_900_003_600))
@@ -223,7 +244,7 @@ struct ScheduledStatusesModelTests {
         #expect(display.statusesCalls.count == callsBefore)
     }
 
-    /// 読めた予約投稿は、再読み込みに失敗しても消さない。まだ何も読めていなければ、理由をタイムラインの場所に出す。
+    /// 読めた予約投稿は、再読み込みに失敗しても消さず、pull to refreshした側へ理由を渡す。まだ何も読めていなければ、理由をタイムラインの場所に出し、渡さない。
     @Test func reloadFailureKeepsLoadedList() async throws {
         let fails = Mutex(true)
         let transport = RoutedTransport { _ in
@@ -234,20 +255,53 @@ struct ScheduledStatusesModelTests {
         }
         let (model, display) = makeModel(transport: transport)
 
-        await model.refresh()
-        guard case .failed = display.contentState else {
+        #expect(await model.refresh() == nil)
+        guard case .failed(let reason) = display.contentState else {
             Issue.record("読めなかったことを出していません: \(display.contentState)")
             return
         }
 
         fails.withLock { $0 = false }
-        await model.refresh()
+        #expect(await model.refresh() == nil)
         #expect(display.contentState == .loaded)
 
         fails.withLock { $0 = true }
+        // 画面に出たときの読み込みが終わっていなければ、その結果に任せる。
         model.appear()
-        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(await model.refresh()?.reason == reason)
+        #expect(transport.requests.count == 3)
         #expect(display.contentState == .loaded)
         #expect(display.ids == ["60"])
+
+        fails.withLock { $0 = false }
+        #expect(await model.refresh() == nil)
+    }
+
+    /// ログアウトされて止まったら、その前に読めなかったことがあっても、予約が並んでいれば、ログインし直すと読めることをpull to refreshした側へ渡す。並んでいなければ、同じ理由がタイムラインの場所に出ている。
+    @Test(arguments: [["60"], []], [true, false])
+    func loggedOutListReturnsLoginRequired(ids: [String], isReading: Bool) async throws {
+        let account = RequestAccount(TimelineModelFixtures.credential(), isOtherAccount: false)
+        let held = Mutex<Gate?>(nil)
+        let refuses = Mutex(false)
+        let (model, display) = makeModel(transport: RoutedTransport { _ in
+            try await held.withLock { $0 }?.wait()
+            return refuses.withLock { $0 } ? (403, Data(#"{"error":"だめ"}"#.utf8)) : (200, Self.body(ids))
+        })
+        _ = await model.refresh()
+        refuses.withLock { $0 = true }
+        #expect(await model.refresh() != nil)
+        let expected: ErrorPresentation? = ids.isEmpty ? nil : .loginRequired(account)
+        if isReading {
+            let gate = Gate()
+            held.withLock { $0 = gate }
+            let refreshing = Task { await model.refresh()?.reason }
+            try await waitUntil { gate.waiterCount == 1 }
+            model.stopUntilLogin(as: account)
+            #expect(await refreshing.value == expected)
+        } else {
+            model.stopUntilLogin(as: account)
+        }
+        #expect(await model.refresh()?.reason == expected)
+        #expect(display.contentState == (ids.isEmpty ? .failed(.loginRequired(account)) : .loaded))
     }
 }

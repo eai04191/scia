@@ -237,7 +237,7 @@ struct ProfileModelTests {
         let opened = Opened(server)
         try await opened.load()
         server.change { $0.posts = Array((1...440).reversed()) }
-        await opened.model.refresh()
+        _ = await opened.model.refresh()
         let gap = try #require(opened.display.gapIDs.first)
         _ = server.hold(.posts)
         let media = server.hold(.media)
@@ -475,7 +475,7 @@ struct ProfileModelTests {
         try await waitUntil { opened.display.statusIDs.last == "1" }
 
         var hasRefreshed = false
-        let refresh = Task { await opened.model.refresh(); hasRefreshed = true }
+        let refresh = Task { _ = await opened.model.refresh(); hasRefreshed = true }
         try await waitUntil { server.requests(.account).count >= 2 }
         server.change { $0.posts.insert(81, at: 0) }
         #expect(!hasRefreshed)
@@ -495,7 +495,7 @@ struct ProfileModelTests {
         let gate = server.hold(.pinned)
 
         var hasRefreshed = false
-        let refresh = Task { await opened.model.refresh(); hasRefreshed = true }
+        let refresh = Task { _ = await opened.model.refresh(); hasRefreshed = true }
         try await waitUntil { gate.waiterCount == 1 && opened.model.store.timeline.entries.count >= 2 }
         #expect(!hasRefreshed)
         // 新しい投稿は、棚と一緒に出す。
@@ -507,6 +507,53 @@ struct ProfileModelTests {
         #expect(opened.model.store.account.followersCount == 7)
     }
 
+    /// 投稿を読めたら、ヘッダーを読めなくても渡さない。投稿を読めなければ、並んでいる行を残して理由を渡す。
+    @Test func onlyRowFailureIsReturned() async throws {
+        let server = ProfileServer { $0.posts = [10]; $0.pinned = [5] }
+        let opened = Opened(server)
+        try await opened.load()
+        server.refuse(.account, .pinned)
+        #expect(await opened.model.refresh() == nil)
+        server.refuse(.posts)
+        #expect(await opened.model.refresh() != nil)
+        #expect(opened.display.statusIDs == ["10"])
+        #expect(opened.display.contentState == .loaded)
+    }
+
+    /// 引いたあとにタブを替えたら、替える前のタブを読めなくても渡さない。
+    @Test func refreshFailureOfPreviousTabIsNotReturned() async throws {
+        let server = ProfileServer { $0.posts = [10]; $0.media = [8] }
+        let opened = Opened(server)
+        try await opened.load()
+        let posts = server.holdThenDisconnect(.posts)
+        let refresh = Task { await opened.model.refresh()?.reason }
+        try await waitUntil { posts.waiterCount == 1 }
+
+        opened.model.select(.media)
+        posts.open()
+        #expect(await refresh.value == nil)
+        try await opened.settle()
+        #expect(opened.display.statusIDs == ["8"])
+    }
+
+    /// 投稿を読めなかったあと、ヘッダーを待つ間にタブを替えても渡さない。
+    @Test func refreshFailureBeforeSwitchingTabIsNotReturned() async throws {
+        let server = ProfileServer { $0.posts = [10]; $0.media = [8] }
+        let opened = Opened(server)
+        try await opened.load()
+        server.refuse(.posts)
+        let header = server.hold(.account)
+        let refresh = Task { await opened.model.refresh()?.reason }
+        let posts = opened.model.store.timeline
+        try await waitUntil { header.waiterCount == 1 && server.requests(.posts).count >= 2 && !posts.state.isFilling }
+
+        opened.model.select(.media)
+        header.open()
+        #expect(await refresh.value == nil)
+        try await opened.settle()
+        #expect(opened.display.statusIDs == ["8"])
+    }
+
     /// 最初の読み込みの途中に引いても、読み終えるまで戻らない。
     @Test func refreshWhileOpeningWaitsForRows() async throws {
         let server = ProfileServer { $0.posts = [10] }
@@ -515,7 +562,7 @@ struct ProfileModelTests {
         opened.model.startIfNeeded()
         try await waitUntil { gate.waiterCount == 1 }
 
-        let refresh = Task { await opened.model.refresh() }
+        let refresh = Task { _ = await opened.model.refresh() }
         try await waitUntil { server.requests(.account).count >= 2 }
         gate.open()
         await refresh.value
@@ -533,7 +580,7 @@ struct ProfileModelTests {
         server.accept()
         server.release(.posts)
 
-        let refresh = Task { await opened.model.refresh() }
+        let refresh = Task { _ = await opened.model.refresh() }
         try await waitUntil { server.requests(.account).count >= 2 }
         gate.open()
         await refresh.value
@@ -557,7 +604,7 @@ struct ProfileModelTests {
         server.change { $0.followersCount = 7 }
         let gate = server.hold(.pinned), account = server.hold(.account)
         let refresh = Task {
-            await opened.model.refresh()
+            _ = await opened.model.refresh()
             return opened.model.store.account.followersCount
         }
         try await waitUntil { opened.clock.sleeperCount(remaining: ResponseWait.limit) == 1 }
@@ -598,7 +645,7 @@ struct ProfileModelTests {
         let opened = Opened(server)
         try await opened.load()
         server.refuse()
-        await opened.model.refresh()
+        _ = await opened.model.refresh()
         #expect(opened.model.shelves.pinned.map(\.id) == ["5"])
         server.accept()
         let sent = server.requests.count
