@@ -474,6 +474,9 @@ final class InlineComposeControllerTests {
     /// 折りたたみ行を選択すると展開して選択肢にフォーカスが移り、本文に戻ると再び折りたたむ。スペースが足りていれば、本文を書いていても開いたままにする。
     @Test func pollFoldsWhileWritingTextOnlyWhenItDoesNotFit() async throws {
         defer { window.isHidden = true }
+        // 選択肢の欄にフォーカスが移ると端末の実際のキーボードが上がる。その通知が混ざらないよう、テストから送った通知だけを受けさせる。
+        let keyboard = NotificationCenter()
+        let composer = try installComposer(keyboardNotifications: keyboard) { _ in }
         composer.beginEditing()
         composer.model.addPoll()
         for (index, option) in ["a", "b", "c", "d"].enumerated() {
@@ -482,12 +485,12 @@ final class InlineComposeControllerTests {
         try await waitUntilSettled()
         let textView = try #require(textViews(in: window).first)
         textView.becomeFirstResponder()
-        postKeyboardFrame(height: 0)
+        postKeyboardFrame(height: 0, to: keyboard)
         try await waitUntilSettled()
         #expect(composer.stateDump().contains("folded=false"), "場所が足りているのに折りたたみました\n\(composer.stateDump())")
 
         // 画面の高さの半分以上をキーボードが占め、投票欄をすべて表示すると本文のスペースが残らない。
-        postKeyboardFrame(height: 500)
+        postKeyboardFrame(height: 500, to: keyboard)
         try await waitUntilSettled()
         #expect(composer.stateDump().contains("folded=true"), "場所が足りないのに折りたたんでいません\n\(composer.stateDump())")
 
@@ -500,7 +503,7 @@ final class InlineComposeControllerTests {
         textView.becomeFirstResponder()
         try await waitUntilSettled()
         // キーボードのフレーム変更通知が続いても、展開し直さない。
-        postKeyboardFrame(height: 500)
+        postKeyboardFrame(height: 500, to: keyboard)
         try await waitUntilSettled()
         #expect(composer.stateDump().contains("folded=true"), "本文に戻っても折りたたんでいません\n\(composer.stateDump())")
         #expect(composer.overlappingRows.isEmpty, "行が重なりました\n\(composer.stateDump())")
