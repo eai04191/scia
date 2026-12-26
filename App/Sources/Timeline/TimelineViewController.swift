@@ -2917,10 +2917,11 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         }
         configuration.filterWarning = filterWarning(of: status, base: base)
         configuration.spoiler = spoiler(of: status, base: base, builder: builder)
-        // フィルターの警告を閉じている間は、注意書きの文字と添付のアイコンも出さない（docs/post-layout.mdの「表示」）。
+        // フィルターの警告を閉じている間は、注意書きの文字、添付のアイコン、翻訳のアイコンも出さない（docs/post-layout.mdの「表示」）。
         if configuration.filterWarning?.isCollapsed == true {
             configuration.spoilerText = nil
             configuration.attachmentSymbols = []
+            configuration.translationMarkPiece = nil
         }
         let ownMatchTitles = filterWarnings.verdict(for: status).ownMatchTitles
         if !ownMatchTitles.isEmpty {

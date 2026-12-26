@@ -539,8 +539,8 @@ struct PostContentBuilder {
         texts[.name] = placed.contains(.name) ? embedName(.plain(display.name, emojis: display.emojis), base: base) : nil
         texts[.handle] = placed.contains(.handle) ? embedHandle(quoted.account.acct) : nil
         texts[.body] = withoutBlankLeftByHiddenEmojis(renderer.render(translation?.text ?? .status(quoted)), of: quoted, appearanceText: quote.body.text)
-        // 本文を描くときに先頭に空きを作らなかったときは、インラインの子としてつなぐ空きを作る。
-        if translation != nil, !renderer.marksTranslation, renderer.marksTranslation(of: translation?.text ?? .status(quoted)) {
+        // 本文を描くときに先頭に空きを作らなかったときは、インラインの子としてつなぐ空きを作る。フィルターの警告を閉じている間は、本文と一緒にアイコンも出さない。
+        if translation != nil, filterWarning?.isCollapsed != true, !renderer.marksTranslation, renderer.marksTranslation(of: translation?.text ?? .status(quoted)) {
             texts[.translationMark] = RichTextRenderer.translationMarkPiece(font: font, scale: markScale)
         }
         let own = texts
