@@ -4,6 +4,7 @@ import os
 /// 確定した語で探し、結果を並べる画面（`TimelineDisplay`）へ伝える。決まりはdocs/search.mdにある。
 ///
 /// 3つの種類を並行に読み、届いたものから見せる。ストリームも既読位置もない。
+/// 3つを並べる検索の画面は`SearchScreenModel`で作る。UIがこのモデルを作るのは、「すべて見る」で開く1つの種類だけのリストのとき。
 @MainActor
 public final class SearchModel {
     /// 何を並べるか。
@@ -29,14 +30,13 @@ public final class SearchModel {
 
     public let input: SearchInput
     public let scope: Scope
-    /// 結果を伝える画面。検索欄で打ち直して候補を並べる間はnilにし、結果に戻すときに同じ画面を入れる。
     public var display: (any TimelineDisplay)? {
         get { presenter.display }
         set { presenter.display = newValue }
     }
     private let presenter = TimelinePresenter()
     /// URLやハンドルが1つに決まったときに呼ぶ。確定したときと再試行を選択したときだけ呼び、pull to refreshしたときと、失敗したあとに自動で読んだときは呼ばない。
-    public var onFound: ((Found) -> Void)?
+    var onFound: ((Found) -> Void)?
     private let handles: HandleMatcher
     private let client: MastodonClient
     private let pagers: [SearchCategory: SearchPager]
@@ -68,13 +68,24 @@ public final class SearchModel {
         }
     }
 
-    /// `session`の部品で作り、`session`に登録する。電波の回復などのやり直しと、トークンが無効と分かったときに止めるのを`session`から、
+    /// 1つの種類だけを並べる。`session`の部品で作り、`session`に登録する。電波の回復などのやり直しと、トークンが無効と分かったときに止めるのを`session`から、
     /// 削除、編集、ミュート、ブロックなどの変化を`session.statuses`から受け取る。
+    public convenience init(input: SearchInput, category: SearchCategory, session: AccountSession) {
+        self.init(input: input, scope: .only(category), handles: session.handles, client: session.client, tasks: session.tasks)
+        register(in: session)
+    }
+
+    /// 3つの種類を並べ、`session`に登録する。
     /// - Parameters:
-    ///   - carriedAccounts: 打っている途中の候補のユーザー。3つの種類を並べるときに、ユーザーの結果が届くまで出す。
-    ///   - carriedHashtags: 打っている途中の候補のハッシュタグ。3つの種類を並べるときに、ハッシュタグの結果が届くまで出す。
-    public convenience init(input: SearchInput, scope: Scope = .all, carriedAccounts: [Account] = [], carriedHashtags: [Hashtag] = [], session: AccountSession) {
-        self.init(input: input, scope: scope, carriedAccounts: carriedAccounts, carriedHashtags: carriedHashtags, handles: session.handles, client: session.client, tasks: session.tasks)
+    ///   - carriedAccounts: 候補に並んでいるユーザー。ユーザーの結果が届くまで残す。
+    ///   - carriedHashtags: 候補に並んでいるハッシュタグ。ハッシュタグの結果が届くまで残す。
+    ///   - tasks: この検索が始める処理の、親の所有者。
+    convenience init(input: SearchInput, carriedAccounts: [Account], carriedHashtags: [Hashtag], session: AccountSession, tasks: TaskScope) {
+        self.init(input: input, scope: .all, carriedAccounts: carriedAccounts, carriedHashtags: carriedHashtags, handles: session.handles, client: session.client, tasks: tasks)
+        register(in: session)
+    }
+
+    private func register(in session: AccountSession) {
         session.register(self)
         session.statuses.register(self)
     }
@@ -122,14 +133,13 @@ public final class SearchModel {
 
     private var categories: [SearchCategory] { Self.categories(of: scope) }
 
-    /// まだ始めていなければ、探し始める。画面に残っていた候補の行を最初の結果に置き換えるまでを、確定した操作の結果として動きで見せる。
-    /// 候補が並んでいる画面を`display`に入れてから呼ぶ。
+    /// まだ始めていなければ、探し始める。画面に並んでいた候補を最初の結果に置き換えるまでを、確定した操作の結果として動きで見せ、結果は一番上から見せる。
     public func startIfNeeded() {
         guard !isStopped, !hasStarted else { return }
         hasStarted = true
         isSettlingSubmission = true
         presenter.setContentState(.loading)
-        load(isRefresh: false, purpose: .action)
+        load(isRefresh: false, fromTop: true, purpose: .action)
     }
 
     /// 結果のリストでpull to refreshしたときに、同じ語でもう一度探す。読めるまでは、前の結果を残す。
@@ -201,13 +211,14 @@ public final class SearchModel {
     }
 
     /// URLなら、まとめて1回で読み込ませる。ほかは種類ごとに並行に読む。始めた処理を返す。
+    /// - Parameter fromTop: 確定した直後なので、読み込み中の並びを一番上から見せる。
     @discardableResult
-    private func load(isRefresh: Bool, purpose: RequestPurpose) -> [Task<Void, Never>] {
+    private func load(isRefresh: Bool, fromTop: Bool = false, purpose: RequestPurpose) -> [Task<Void, Never>] {
         if !isRefresh {
             for category in categories {
                 states[category] = .loading
             }
-            render(arrived: true, cause: .background)
+            render(arrived: true, fromTop: fromTop, cause: .background)
         }
         if isResolvingURL {
             let task = load(in: urlLoads, purpose) { model in
@@ -344,7 +355,8 @@ public final class SearchModel {
 
     /// 今の状態から並びと、リスト全体とフッターの状態を作って伝える。
     /// - Parameter arrived: 種類の結果が届いた。届いた種類はほかの種類の上に入ることがあり、行を基準に保つと、最上部にいても先に届いた種類の位置に留まって、上に入った結果が画面の外に出るため、スクロール位置をそのまま保つ。
-    private func render(arrived: Bool = false, cause: TimelineChangeCause) {
+    /// - Parameter fromTop: 確定した直後の並びなので、一番上から見せる。候補をスクロールしていても、結果が途中から見えないようにするため。
+    private func render(arrived: Bool = false, fromTop: Bool = false, cause: TimelineChangeCause) {
         var entries: [TimelineEntry] = []
         for category in categories {
             guard let pager = pagers[category] else { continue }
@@ -368,7 +380,7 @@ public final class SearchModel {
         if cause.animatesRemoval {
             presenter.show(entries, cause: .userAction)
         } else if isSettlingSubmission {
-            presenter.transition(to: entries)
+            presenter.transition(to: entries, fromTop: fromTop)
             if !categories.contains(where: { states[$0] == .loading || states[$0] == nil }) {
                 isSettlingSubmission = false
             }

@@ -109,9 +109,10 @@ final class TimelinePresenter {
     }
 
     /// 使う人の操作の結果として、並びを動きで置き換える。
-    func transition(to entries: [TimelineEntry]) {
+    /// - Parameter fromTop: 一番上から見せる。
+    func transition(to entries: [TimelineEntry], fromTop: Bool) {
         record(entries)
-        display?.transition(to: entries)
+        display?.transition(to: entries, fromTop: fromTop)
     }
 
     private func record(_ entries: [TimelineEntry]) {

@@ -7,6 +7,8 @@ import Testing
 @Suite(.serialized, .scratch)
 struct SearchSuggestionsTests {
     private static let settings = CompletionModel.Settings(debounce: .milliseconds(200), limit: 4, minimumSearchQueryLength: 2)
+    /// 候補を探す処理の所有者。手放すと閉じるので、テストの間は持っておく。
+    private let tasks = TaskScope()
 
     /// ユーザーの検索には1人、ハッシュタグの検索には1つを返す。
     nonisolated private static func transport() -> RoutedTransport {
@@ -22,14 +24,14 @@ struct SearchSuggestionsTests {
     private func make(transport: RoutedTransport = transport(), clock: TestClock = TestClock()) -> (SearchSuggestions, RecentSearches) {
         let recents = RecentSearches(defaults: TestScratch.defaults("SearchSuggestionsTests"), account: "@me@example.social")
         let client = MastodonClient(credential: TimelineModelFixtures.credential(), transport: transport)
-        return (SearchSuggestions(client: client, recents: recents, settings: Self.settings, clock: clock, tasks: TaskScope()), recents)
+        return (SearchSuggestions(client: client, recents: recents, settings: Self.settings, clock: clock, tasks: tasks), recents)
     }
 
     /// 語の形に応じた行を、すぐに出す。URLでは、ユーザーとハッシュタグを探さない。
     @Test func actionsFollowInputShape() throws {
         let transport = Self.transport()
         let (suggestions, _) = make(transport: transport)
-        defer { suggestions.stop() }
+        defer { tasks.close() }
 
         suggestions.update(" 猫 ")
         #expect(suggestions.content.actions == [.search("猫")])
@@ -48,7 +50,7 @@ struct SearchSuggestionsTests {
         let clock = TestClock()
         let transport = Self.transport()
         let (suggestions, _) = make(transport: transport, clock: clock)
-        defer { suggestions.stop() }
+        defer { tasks.close() }
 
         suggestions.update("ne")
         try await waitUntil { clock.sleeperCount(dueWithin: .milliseconds(200)) == 1 }
@@ -66,7 +68,7 @@ struct SearchSuggestionsTests {
     @Test func shortQueryDoesNotLookUp() async throws {
         let transport = Self.transport()
         let (suggestions, _) = make(transport: transport)
-        defer { suggestions.stop() }
+        defer { tasks.close() }
 
         suggestions.update("n")
         #expect(suggestions.runningTaskCount == 0)
@@ -77,7 +79,7 @@ struct SearchSuggestionsTests {
     /// 語が空なら、最近の検索を出す。確定した語は先頭に足し、同じ語は先頭へ動かす。
     @Test func emptyShowsRecents() {
         let (suggestions, recents) = make()
-        defer { suggestions.stop() }
+        defer { tasks.close() }
 
         suggestions.submit("猫")
         suggestions.submit("犬")

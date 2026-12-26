@@ -639,10 +639,7 @@ final class SessionController {
         for viewController in [home.viewController, local.viewController, federated.viewController, notifications.viewController, bookmarks.viewController, favourites.viewController, followedTagsList.viewController] {
             configureTabRoot(viewController)
         }
-        followedTagsList.viewController.onSearchRowSelect = { [weak self, weak viewController = followedTagsList.viewController] row in
-            guard let self, let viewController else { return }
-            selectSearchResultRow(row, of: nil, from: viewController)
-        }
+        openHashtagOnSelect(in: followedTagsList.viewController)
         // 並びにあるリストとハッシュタグは、タブを組んだときに作ってある。それ以後に作るものも、ここで同じように整える。
         serverFeeds.onCreate = { [weak self] item, controller, navigation in
             self?.configureServerFeed(controller, for: item, in: navigation)
@@ -1863,24 +1860,26 @@ final class SessionController {
 
     // MARK: - 検索
 
-    /// 検索の画面に、候補と結果を並べるリストと、確定した語の結果を読むモデルを作らせる。
     private func prepare(_ search: SearchViewController) {
-        search.makeResults = { [weak self] input, carried, list in
-            self?.makeSearchModel(input, scope: .all, carried: carried, presenter: list)
+        let model = SearchScreenModel(recents: RecentSearches(defaults: defaults, account: credential.handle), session: session)
+        model.onFound = { [weak self, weak search] found in
+            guard let search else { return }
+            self?.open(found, from: search)
         }
-        search.makeList = { [weak self, weak search, settings] in
-            let list = TimelineViewController(texts: .search(.all, query: ""), settings: settings) { await search?.refreshResults() }
+        search.makeList = { [weak self, weak model, settings] in
+            let list = TimelineViewController(texts: .search(.all, query: ""), settings: settings) { await model?.refresh() }
             self?.configure(list)
             return list
         }
-        search.onOpenHashtag = { [weak self] name, source in self?.openFeed(.hashtag(name: name), as: .hashtag(name: name), from: source) }
-        search.onResultRowSelect = { [weak self] row, model, source in self?.selectSearchResultRow(row, of: model, from: source) }
-        search.suggestions = SearchSuggestions(
-            client: client,
-            recents: RecentSearches(defaults: defaults, account: credential.handle),
-            settings: TuningCatalog.completionSettings(in: AppDependencies.tuning),
-            tasks: tasks.child()
-        )
+        search.onOpen = { [weak self] destination, source in
+            switch destination {
+            case .hashtag(let name): self?.openFeed(.hashtag(name: name), as: .hashtag(name: name), from: source)
+            case .results(let input, let category):
+                guard let self else { return }
+                source.navigationController?.push(makeSearchResults(input, category: category), as: .searchCategory(query: input.query, category: category))
+            }
+        }
+        search.model = model
     }
 
     /// 検索のタブを開く。語があれば確定する。検索を無効にしていれば、選んでいるタブに検索の画面をプッシュする。
@@ -1902,67 +1901,41 @@ final class SessionController {
         navigation.push(search, as: .search(query: query))
     }
 
-    /// 確定した語の結果のリストを作り、探し始める。「すべて見る」でプッシュする、1つの種類だけの結果に使う。決まりはdocs/search.mdにある。
-    private func makeSearchResults(_ input: SearchInput, scope: SearchModel.Scope) -> TimelineViewController {
-        weak var owner: SearchModel?
-        let viewController = TimelineViewController(texts: .search(scope, query: input.query), settings: settings) { await owner?.refresh() }
-        let model = makeSearchModel(input, scope: scope, carried: nil, presenter: viewController)
-        owner = model
+    /// 確定した語の、1つの種類だけの結果のリストを作り、探し始める。「すべて見る」でプッシュする。決まりはdocs/search.mdにある。
+    private func makeSearchResults(_ input: SearchInput, category: SearchCategory) -> TimelineViewController {
+        let model = SearchModel(input: input, category: category, session: session)
+        let viewController = TimelineViewController(texts: .search(.only(category), query: input.query), settings: settings) { [weak model] in await model?.refresh() }
         viewController.connect(to: model)
         viewController.lifetimeOwner = model
         // 画面を外したら、読み込みをやめる。走っている読み込みがモデルを持ち続け、通信が終わるまで残るため。
-        // 別の語を確定して結果を差し替えたときと、「すべて見る」の画面から戻ったときに外れる。
         viewController.onRemovedFromParent = { [weak model] in model?.stop() }
-        viewController.onSearchRowSelect = { [weak self, weak viewController, weak model] row in
-            guard let self, let viewController else { return }
-            selectSearchResultRow(row, of: model, from: viewController)
-        }
+        openHashtagOnSelect(in: viewController)
         configure(viewController)
         model.startIfNeeded()
         return viewController
     }
 
-    /// 検索の結果のハッシュタグ、「すべて見る」、失敗の行を選択したときの扱い。検索の画面と「すべて見る」でプッシュする画面で共有する。
-    /// - Parameter model: 行を並べた結果。打っている途中の候補のハッシュタグを選択したときはnil。
-    private func selectSearchResultRow(_ row: SearchRow, of model: SearchModel?, from source: UIViewController) {
-        switch row {
-        case .hashtag(let hashtag):
-            openFeed(.hashtag(name: hashtag.name), as: .hashtag(name: hashtag.name), from: source)
-        case .showAll(let category):
-            guard let model else { return }
-            source.navigationController?.push(makeSearchResults(model.input, scope: .only(category)), as: .searchCategory(query: model.input.query, category: category))
-        case .failed(let category, _):
-            model?.retry(category)
-        case .heading, .action, .recentsHeading, .recent:
-            // 打っている途中の候補にだけ出る行は、検索の画面が扱う。
-            break
+    /// ハッシュタグだけを行にするリストで、行を選択したらそのハッシュタグのタイムラインを開く。
+    private func openHashtagOnSelect(in viewController: TimelineViewController) {
+        viewController.onSearchRowSelect = { [weak self, weak viewController] row in
+            guard let viewController, case .hashtag(let hashtag) = row else { return }
+            self?.openFeed(.hashtag(name: hashtag.name), as: .hashtag(name: hashtag.name), from: viewController)
         }
     }
 
-    /// 確定した語の結果を読むモデルを作る。結果を伝える画面と読み始めは、呼び出し側が決める。
-    /// - Parameters:
-    ///   - carried: 打っている途中の候補。そのユーザーとハッシュタグを、結果が届くまで引き継ぐ。
-    ///   - presenter: 結果を並べるリスト。URLやハンドルが1つに決まったときに、この上に開く。
-    private func makeSearchModel(_ input: SearchInput, scope: SearchModel.Scope, carried: SearchSuggestions.Content?, presenter viewController: TimelineViewController) -> SearchModel {
-        let model = SearchModel(input: input, scope: scope, carriedAccounts: carried?.accounts ?? [], carriedHashtags: carried?.hashtags ?? [], session: session)
-        // URLやハンドルが1つに決まったら、結果のタイムラインの上に開く。待つ間にタブを移ったり、ほかの画面を開いたりしていたら開かない。
-        model.onFound = { [weak self, weak viewController] found in
-            // 添付ファイルのビューアのように元の画面をウインドウに残したまま重ねる画面は、ナビゲーションの外にあるため、重ねている画面で見る。検索欄（`UISearchController`）は除く。
-            guard let self, let viewController, viewController.view.window != nil,
-                  viewController.navigationController?.topViewController === (viewController.parent ?? viewController) else { return }
-            let presented = viewController.navigationController?.presentedViewController
-            guard presented == nil || presented is UISearchController else { return }
-            // 検索欄で打ち直している間は、前の語で決まっても開かない。欄の語と違うものが開くため。
-            if let search = viewController.parent as? SearchViewController, !search.isShowingResults { return }
-            switch found {
-            case .status(let status):
-                // 選択した行がないため、タイムラインのセーフエリアの上端に置いて開く。
-                openThread(of: status, rowFrame: viewController.view.convert(viewController.view.safeAreaLayoutGuide.layoutFrame, to: nil), from: viewController)
-            case .account(let account):
-                openProfile(account, from: viewController)
-            }
+    /// 確定したURLやハンドルが1つに決まったら、結果のリストの上に開く。待つ間にタブを移ったり、ほかの画面を開いたりしていたら開かない。
+    private func open(_ found: SearchModel.Found, from search: SearchViewController) {
+        guard let list = search.shownList, list.view.window != nil, search.navigationController?.topViewController === search else { return }
+        // 添付ファイルのビューアのように元の画面をウインドウに残したまま重ねる画面は、ナビゲーションの外にあるため、重ねている画面で見る。検索欄（`UISearchController`）は除く。
+        let presented = search.navigationController?.presentedViewController
+        guard presented == nil || presented is UISearchController else { return }
+        switch found {
+        case .status(let status):
+            // 選択した行がないため、タイムラインのセーフエリアの上端に置いて開く。
+            openThread(of: status, rowFrame: list.view.convert(list.view.safeAreaLayoutGuide.layoutFrame, to: nil), from: list)
+        case .account(let account):
+            openProfile(account, from: list)
         }
-        return model
     }
 
     // MARK: - スレッド
@@ -2922,10 +2895,7 @@ final class SessionController {
         let controller = FollowedTagsController(session: session)
         let viewController = controller.viewController
         configure(viewController)
-        viewController.onSearchRowSelect = { [weak self, weak viewController] row in
-            guard let self, let viewController else { return }
-            selectSearchResultRow(row, of: nil, from: viewController)
-        }
+        openHashtagOnSelect(in: viewController)
         viewController.lifetimeOwner = controller
         viewController.onRemovedFromParent = { [weak controller] in controller?.model.stop() }
         releaseOnClose(viewController)
@@ -3844,7 +3814,7 @@ final class SessionController {
             composer.present(screen)
         case .searchCategory(let query, let category):
             guard let input = SearchInput(query), let navigation = tabs.selectedNavigation else { return }
-            navigation.push(makeSearchResults(input, scope: .only(category)), as: destination)
+            navigation.push(makeSearchResults(input, category: category), as: destination)
         case .listMembership(let acct):
             lookUp("list membership", { [session] in try await session.account(handle: acct) }) { [weak self] account in
                 self?.presentListMembership(accountID: account.id, acct: account.acct)

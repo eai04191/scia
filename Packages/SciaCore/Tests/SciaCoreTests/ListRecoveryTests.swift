@@ -94,7 +94,7 @@ struct ListRecoveryTests {
             try await waitUntil { display.contentState == .loaded && !display.entries.isEmpty }
             return display
         }
-        let search = SearchModel(input: .text("猫"), scope: .only(.statuses), session: session)
+        let search = SearchModel(input: .text("猫"), category: .statuses, session: session)
         let notifications = AccountNotificationsModel(accountID: "2", session: session)
         let results = try await show(search), fromAccount = try await show(notifications)
 

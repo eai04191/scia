@@ -230,7 +230,7 @@ struct ListLoginRequiredTests {
                 SavedStatusesModel(kind: .bookmarks, session: session),
                 FollowedTagsModel(session: session),
                 AccountListModel(kind: .followers(accountID: "2"), session: session),
-                SearchModel(input: .text("猫"), scope: .only(.statuses), session: session),
+                SearchModel(input: .text("猫"), category: .statuses, session: session),
                 NotificationRequestsModel(session: session),
                 AccountNotificationsModel(accountID: "2", session: session),
                 ProfileModel(account: Account(id: "2", username: "bob", acct: "bob", displayName: "Bob", avatar: nil), session: session, readsNewWhileShown: false),

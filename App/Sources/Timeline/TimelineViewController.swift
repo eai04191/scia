@@ -1406,8 +1406,23 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         }
     }
 
-    func transition(to newEntries: [TimelineEntry]) {
+    func transition(to newEntries: [TimelineEntry], fromTop: Bool) {
+        let returnsToTop = fromTop && !isAtTop
+        let animates = view.window != nil && !UIAccessibility.isReduceMotionEnabled
+        if returnsToTop, !animates {
+            isRestoringAnchor = true
+            // 慣性で動いている途中なら止める。止めないと、慣性で動かす位置と取り合う。
+            collectionView.setContentOffset(CGPoint(x: collectionView.contentOffset.x, y: topOffset), animated: false)
+            collectionView.layoutIfNeeded()
+            isRestoringAnchor = false
+        }
         updateEntries(newEntries, keeping: nil, placingAtTop: nil, keepsOffset: true, animatesRemoval: false, animatesChanges: true, keepingRowContentsOf: nil)
+        if returnsToTop, animates {
+            scrollToTop(
+                duration: tuning.value(of: TuningCatalog.scrollToTopDuration),
+                bounce: tuning.value(of: TuningCatalog.scrollToTopBounce)
+            )
+        }
     }
 
     /// - Parameter animatesChanges: 使う人の操作の結果として、足す、消す、並べ替えるをどれも動きで見せる。動かせなければ`keepsOffset`などの指定どおりに置き換える。

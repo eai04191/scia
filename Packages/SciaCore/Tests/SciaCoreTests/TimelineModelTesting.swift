@@ -14,8 +14,10 @@ final class RecordingTimelineDisplay: TimelineDisplay, StreamingStatusDisplay {
         let keepsOffset: Bool
         let animatesRemoval: Bool
         let base: [TimelineEntry]?
-        /// `transition(to:)`で送られた。
+        /// `transition(to:fromTop:)`で送られた。
         var isTransition = false
+        /// 一番上へ戻してから見せるよう頼まれた。
+        var isFromTop = false
     }
 
     private(set) var entriesCalls: [EntriesCall] = []
@@ -45,9 +47,9 @@ final class RecordingTimelineDisplay: TimelineDisplay, StreamingStatusDisplay {
         didShowEntries()
     }
 
-    func transition(to entries: [TimelineEntry]) {
+    func transition(to entries: [TimelineEntry], fromTop: Bool) {
         commandCount += 1
-        entriesCalls.append(EntriesCall(entries: entries, anchorID: nil, topID: nil, keepsOffset: true, animatesRemoval: false, base: nil, isTransition: true))
+        entriesCalls.append(EntriesCall(entries: entries, anchorID: nil, topID: nil, keepsOffset: !fromTop, animatesRemoval: false, base: nil, isTransition: true, isFromTop: fromTop))
         didShowEntries()
     }
 

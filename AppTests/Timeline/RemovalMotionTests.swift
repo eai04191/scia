@@ -48,10 +48,35 @@ struct RemovalMotionTests {
         harness.setStatuses(statuses.filter { $0.id != inserted.id })
         let below = try #require(statuses.dropFirst(2).first)
 
-        harness.viewController.transition(to: statuses.map(TimelineEntry.status))
+        harness.viewController.transition(to: statuses.map(TimelineEntry.status), fromTop: false)
 
         let cell = try #require(harness.visibleCell(of: .status(below.id)))
         #expect(isAnimating(cell), "足した行の下の行が動いていません")
+    }
+
+    /// 一番上から見せるよう頼まれたときにスクロールしていたら、残る行を見えている位置から動かして一番上へ戻す。検索の確定で使う。
+    /// 一度に一番上へ移すと、残る行も一瞬で別の位置に変わって見えるため。
+    /// - Parameter scrolled: 消える先頭の行の、上の端だけが隠れる位置、下の端だけが見える位置、画面の外に出ている位置。
+    @Test(arguments: [20.0, 130.0, 3_000.0])
+    func transitionFromTopMovesRowsFromWhereTheyAre(scrolled: CGFloat) throws {
+        let harness = try TimelineHarness()
+        defer { harness.tearDown() }
+        let statuses = StatusFactory.make(count: 60, startingAt: 1_000)
+        harness.setStatuses(statuses)
+        harness.collectionView.contentOffset.y += scrolled
+        harness.collectionView.layoutIfNeeded()
+        let visibleTop = harness.collectionView.adjustedContentInset.top
+        let row = try #require(statuses.dropFirst().map { TimelineViewController.ItemID.status($0.id) }.first { id in
+            harness.windowMinY(of: id).map { $0 >= visibleTop } ?? false
+        })
+        let before = try #require(harness.windowMinY(of: row))
+
+        harness.viewController.transition(to: statuses.dropFirst().map(TimelineEntry.status), fromTop: true)
+
+        let start = try #require(harness.initialWindowMinY(of: row), "見えていた行が画面から消えました")
+        #expect(abs(start - before) <= tolerance, "見えていた行が一度に\(start - before)pt動きました")
+        harness.frames.runUntilStopped()
+        #expect(harness.viewController.isAtTop)
     }
 
     /// 使う人の操作によらない削除は、動かさずに読んでいる位置を保つ。

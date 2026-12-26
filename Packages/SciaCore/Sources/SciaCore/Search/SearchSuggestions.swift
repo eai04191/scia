@@ -37,7 +37,7 @@ public final class RecentSearches: UserDefaultsWriter {
     }
 }
 
-/// 検索欄に打っている途中に出す候補。決まりはdocs/search.mdの「打っている途中」にある。
+/// 検索欄に打っている途中に出す候補。決まりはdocs/search.mdの「打っている途中」にある。いつ探し、いつ並べるかは`SearchScreenModel`が決める。
 @MainActor
 public final class SearchSuggestions {
     /// 打った語に応じて、候補の上に出す行。選択すると確定と同じことをする。
@@ -53,22 +53,15 @@ public final class SearchSuggestions {
     }
 
     /// 出す中身。語が空なら、最近の検索だけを持つ。
-    public struct Content: Equatable, Sendable {
-        public var actions: [Action] = []
-        public var accounts: [Account] = []
-        public var hashtags: [Hashtag] = []
-        public var recents: [String] = []
-
-        public init(actions: [Action] = [], accounts: [Account] = [], hashtags: [Hashtag] = [], recents: [String] = []) {
-            self.actions = actions
-            self.accounts = accounts
-            self.hashtags = hashtags
-            self.recents = recents
-        }
+    struct Content: Equatable, Sendable {
+        var actions: [Action] = []
+        var accounts: [Account] = []
+        var hashtags: [Hashtag] = []
+        var recents: [String] = []
 
         /// 候補のリストに並べる行。打った語に応じた行、ユーザー、ハッシュタグ、最近の検索の順にし、ユーザーとハッシュタグと最近の検索には見出しを付ける。
         /// ユーザーとハッシュタグは、確定した結果と同じ行で描くため、結果と同じ見出しと行を使う。
-        public var entries: [TimelineEntry] {
+        var entries: [TimelineEntry] {
             var entries = actions.map { TimelineEntry.search(.action($0)) }
             if !accounts.isEmpty {
                 entries += [.search(.heading(.accounts))] + accounts.map(TimelineEntry.account)
@@ -84,19 +77,21 @@ public final class SearchSuggestions {
     }
 
     /// 中身が変わったときに呼ぶ。
-    public var onChange: ((Content) -> Void)?
-    public private(set) var content = Content()
+    var onChange: ((Content) -> Void)?
+    private(set) var content = Content()
     private let client: MastodonClient
     private let recents: RecentSearches
     private let settings: CompletionModel.Settings
     private let clock: any Clock<Duration>
     private let tasks: TaskScope
     private let logger = SciaLog.logger(category: "search")
+    /// 使う人が打った語。`content`のユーザーとハッシュタグは、この語か、この語の候補が届く前なら前に打った語のもの。
+    private var typed: SearchInput?
     /// 走り終えていない処理の数。止めたあとに何も起きないことを、テストが確かめるのに使う。
-    public var runningTaskCount: Int { tasks.runningCount }
+    var runningTaskCount: Int { tasks.runningCount }
 
     /// - Parameter settings: 投稿欄の補完と同じ、問い合わせるまでの待ち時間、表示件数、サーバーで探す最小文字数。
-    public init(client: MastodonClient, recents: RecentSearches, settings: CompletionModel.Settings, clock: any Clock<Duration> = SystemTime.clock, tasks: TaskScope) {
+    init(client: MastodonClient, recents: RecentSearches, settings: CompletionModel.Settings, clock: any Clock<Duration>, tasks: TaskScope) {
         self.client = client
         self.recents = recents
         self.settings = settings
@@ -105,8 +100,9 @@ public final class SearchSuggestions {
     }
 
     /// 検索欄の語が変わったときに呼ぶ。行はすぐ出し、ユーザーとハッシュタグは間をおいて探す。前の問い合わせは取り消す。
-    public func update(_ text: String) {
-        guard let input = SearchInput(text) else {
+    func update(_ text: String) {
+        typed = SearchInput(text)
+        guard let input = typed else {
             tasks.cancel(key: Self.lookupKey)
             set(Content(recents: recents.queries))
             return
@@ -146,28 +142,26 @@ public final class SearchSuggestions {
     }
 
     /// 語を確定したときに呼ぶ。最近の検索に残し、候補の問い合わせをやめる。
-    public func submit(_ text: String) {
+    /// URLで渡された語のように、打った語と違う語なら、今の候補はその語のものではないので捨てる。
+    func submit(_ text: String) {
         tasks.cancel(key: Self.lookupKey)
         recents.record(text)
+        guard SearchInput(text) != typed else { return }
+        set(Content())
     }
 
     /// 最近の検索から1つ消す。
-    public func removeRecent(_ query: String) {
+    func removeRecent(_ query: String) {
         recents.remove(query)
         guard content.actions.isEmpty else { return }
         set(Content(recents: recents.queries))
     }
 
     /// 最近の検索をすべて消す。
-    public func removeAllRecents() {
+    func removeAllRecents() {
         recents.removeAll()
         guard content.actions.isEmpty else { return }
         set(Content())
-    }
-
-    /// 問い合わせを打ち切り、以後の結果を捨てる。
-    public func stop() {
-        tasks.close()
     }
 
     private static let lookupKey = "suggest"

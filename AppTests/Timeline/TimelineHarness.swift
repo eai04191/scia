@@ -124,6 +124,17 @@ final class TimelineHarness {
         return total
     }
 
+    /// 動き始めの、投稿のセル上端の、ウィンドウ座標でのY位置。UIKitは行とスクロール位置をすぐに最後の値へ変え、前との差を足し合わせる動きで見せるので、動きの始まりの値を足す。
+    func initialWindowMinY(of id: TimelineViewController.ItemID) -> CGFloat? {
+        guard let cell = visibleCell(of: id), let minY = windowMinY(of: id) else { return nil }
+        let layer = collectionView.layer
+        let scrolled = (layer.animationKeys() ?? []).reduce(CGFloat.zero) { total, key in
+            guard let move = layer.animation(forKey: key) as? CABasicAnimation, move.isAdditive, move.keyPath == "bounds.origin", let from = move.fromValue as? CGPoint else { return total }
+            return total + from.y
+        }
+        return minY + initialOffsetY(of: cell, in: cell) - scrolled
+    }
+
     func visibleCell(of id: TimelineViewController.ItemID) -> UICollectionViewCell? {
         collectionView.layoutIfNeeded()
         return collectionView.visibleCells.first { cell in
