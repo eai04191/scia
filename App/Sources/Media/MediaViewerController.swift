@@ -3290,11 +3290,17 @@ final class PlayerPageController: MediaPageController {
         playerController.player?.actionAtItemEnd = looping ? .none : .pause
     }
 
+    @objc private func doubleTapped(_ recognizer: UITapGestureRecognizer) {
+        doubleTapped(atX: recognizer.location(in: view).x)
+    }
+
     /// 左右をダブルタップしたら10秒戻る・進み、その側に短く表示する。真ん中では何もしない。
     /// 隠している操作コントロールは出さない。映像だけを見ているときに、一時停止のボタンなどが映像に重なって出ないようにするため。
     /// コントロールを出しているときは出したままにし、隠すまでの時間を数え直す。
-    @objc private func doubleTapped(_ recognizer: UITapGestureRecognizer) {
-        guard let seconds = Self.skipSeconds(forDoubleTapAt: recognizer.location(in: view).x, width: view.bounds.width) else { return }
+    /// 読み込めずに終わっていたら何もしない。動かす先がなく、短く出す表示が、読み込めなかったことの表示に重なるため。
+    /// - Parameter x: ページの左端からの距離。
+    func doubleTapped(atX x: CGFloat) {
+        guard !hasFailed, let seconds = Self.skipSeconds(forDoubleTapAt: x, width: view.bounds.width) else { return }
         skip(by: seconds)
         controls?.showSkipEffect(forward: seconds > 0, duration: skipEffectDuration)
         scheduleAutoHide()

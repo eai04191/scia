@@ -640,6 +640,25 @@ struct MediaViewerControllerTests {
         #expect(PlayerPageController.skipSeconds(forDoubleTapAt: x, width: 402) == expected)
     }
 
+    /// 操作コントロールを隠している間に左右をダブルタップしたら、10秒動かしたことを短く出す。読み込めなかった動画では動かす先がなく、そのことの表示とも重なるので、コントロールを隠していてもいなくても出さない。
+    @Test(arguments: [true, false], [true, false])
+    func doubleTapShowsSkipOnlyWhenPlayable(hasFailed: Bool, isChromeHidden: Bool) throws {
+        let source = MediaAttachment(id: "1", type: .video, url: nil, previewUrl: nil)
+        let item = hasFailed ? MediaViewerItem(source) : MediaViewerItem(id: "v", kind: .video, description: "", file: nil, thumbnail: nil, status: .ready)
+        let page = PlayerPageController(item: item)
+        page.loadViewIfNeeded()
+        page.view.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
+        page.setChromeHidden(isChromeHidden, animated: false)
+        #expect((page.shownFailure != nil) == hasFailed)
+        let controls = try #require(page.view.subviews.lazy.compactMap { $0 as? VideoControlsView }.first)
+        let shown = { controls.subviews.filter { $0.alpha > 0 }.count }
+        let count = shown()
+
+        page.doubleTapped(atX: 10)
+        page.doubleTapped(atX: 390)
+        #expect(shown() - count == (isChromeHidden && !hasFailed ? 2 : 0))
+    }
+
     /// 10秒の矢印は、回っている途中で続けて回しても、元の向き（1回転の倍数）で止まる。少なくとも半回転は回して、回ったと分かるようにする。
     @Test(arguments: [0, 0.5, 1.2, 2 * Double.pi, 2 * Double.pi + 0.3])
     func skipArrowAlwaysStopsUpright(current: Double) {
