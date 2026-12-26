@@ -310,12 +310,12 @@ public struct AppearancePreviewSamples: Sendable {
             )
         }
 
-        /// 要素を1つずつ足した見本と、項目を触っている間だけ足す見本のすべて。
         /// 要素を1つずつ足した見本で、`element`を見せるために足す要素。自動翻訳は、引用元の本文の翻訳のアイコンも見せるため、引用も足す。
         static func elementsShowing(_ element: AppearanceSampleElement) -> Set<AppearanceSampleElement> {
             element == .translation ? [.translation, .quote] : [element]
         }
 
+        /// 要素を1つずつ足した見本と、項目を触っている間だけ足す見本のすべて。
         var all: [Status] {
             var result = compose([], id: Self.mainID)
             for element in AppearanceSampleElement.allCases {

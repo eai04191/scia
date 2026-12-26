@@ -400,7 +400,6 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         if isViewLoaded { applyBarItems() }
     }
 
-    /// `rightBarButtonItems`は右から並ぶため、先頭に足したボタンがいちばん右に来る。
     /// デバッグメニューのボタンを、`DeveloperMode`に合わせて出したり消したりする。読み込み済みの画面にも、切り替えた時点で反映する。
     private func observeDeveloperMode() {
         withObservationTracking {
@@ -421,6 +420,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         #endif
     }
 
+    /// `rightBarButtonItems`は右から並ぶため、先頭に足したボタンがいちばん右に来る。
     func applyBarItems() {
         // 投稿を選んでいる間は、右上のボタンを出さない。選び終えたら並べ直す。
         guard !isSelectingPosts else { return }
@@ -534,7 +534,6 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         onScroll?(collectionView)
     }
 
-    /// 他のタブにいる間に表示が変わっても既読にしないため、画面に出たときに改めて報告する。
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
         // 前面にないウィンドウで開いた画面は、前面に戻る通知が届くまで報告しない。
@@ -559,6 +558,7 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         }
     }
 
+    /// 他のタブにいる間に表示が変わっても既読にしないため、画面に出たときに改めて報告する。
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         reportVisibleItems()
@@ -726,9 +726,6 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         dataSource.apply(snapshot, animatingDifferences: false)
     }
 
-    /// 絵文字の画像が届いたら、その絵文字を使う投稿だけを再描画する。読んでいる位置は保つ。
-    /// 文字が横へずれたり次の行へ移ったりする動きは、ラベルが付ける（`EmojiArrivalTransition`）。
-    /// 折り返しが変わって見えている行の高さが変わるときは、下の行ごと動かしてつなぐ（`reconfigureShiftingRowsBelow`）。
     /// 画面に出ていれば`redraw`で再描画し、出ていなければ画面に出るまで溜める。
     /// 絵文字とXの投稿のストアは、読めなかったものを再読み込みしてよくなったときにも知らせ、再描画した行が求めると読みに行く。
     /// 隠れたまま再描画すると、見えていない行の分まで読みに行くため（docs/network.md）。
@@ -747,6 +744,9 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         reconfigure(ids)
     }
 
+    /// 絵文字の画像が届いたら、その絵文字を使う投稿だけを再描画する。読んでいる位置は保つ。
+    /// 文字が横へずれたり次の行へ移ったりする動きは、ラベルが付ける（`EmojiArrivalTransition`）。
+    /// 折り返しが変わって見えている行の高さが変わるときは、下の行ごと動かしてつなぐ（`reconfigureShiftingRowsBelow`）。
     private func emojiImagesDidLoad(_ urls: Set<URL>) {
         reconfigureWhenShown(itemsUsingEmojis(urls)) { reconfigureShiftingRowsBelow($0, duration: tuning.value(of: TuningCatalog.customEmojiArrivalDuration)) }
     }

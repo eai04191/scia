@@ -694,7 +694,6 @@ struct RichTextRenderer: Sendable {
         Self.scaleUnicodeEmojis(in: string, range: range, scale: unicodeEmojiScale)
     }
 
-    /// `RichTextRenderer`で描かない文字列の、Unicodeの絵文字を`scale`の割合の大きさにする。描画方法は`scaleUnicodeEmojis(in:range:)`と同じ。
     /// `RichText`で描かない文字（リンクカード、フィルターの名前など）に、テキストの漢字の字形と絵文字の字形を当てる。
     /// 絵文字の倍率を当てる前に呼ぶ。倍率は、当てたフォントのサイズを変えるため。
     @MainActor
@@ -710,6 +709,7 @@ struct RichTextRenderer: Sendable {
         languages?.apply(to: string)
     }
 
+    /// `RichTextRenderer`で描かない文字列の、Unicodeの絵文字を`scale`の割合の大きさにする。描画方法は`scaleUnicodeEmojis(in:range:)`と同じ。
     static func scaleUnicodeEmojis(in string: NSMutableAttributedString, range: NSRange, scale unicodeEmojiScale: CGFloat) {
         guard unicodeEmojiScale != 1 else { return }
         let text = string.string as NSString

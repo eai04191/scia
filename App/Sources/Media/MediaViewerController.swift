@@ -1262,12 +1262,12 @@ extension MediaViewerController {
         tile.unrotatedFrame(in: view)
     }
 
+    static let allCorners: CACornerMask = [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+
     /// 複製を見せ、ページの画像とタイムラインのサムネイルを隠す。複製の画像は、ページが描いている画像か、まだ描いていなければサムネイルの画像。
     /// どちらもなければ（アプリで表示できないファイルなど）、ページのスナップショットを使う。
     /// 画像を描くページなら、最初に画像がなくても、届いた時点で複製を差し替える。
     /// - Parameter decorationAlpha: サムネイルに重ねた表示の不透明度。サムネイルの位置から始めるなら1、ビューアの画像の位置から始めるなら0。
-    static let allCorners: CACornerMask = [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
-
     /// - Parameters:
     ///   - rotation: 複製を回す角度（ラジアン）。回した起点から始めるときに、その角度を渡す。
     ///   - border: 複製の縁に描く白いフチの幅。フチの付いた起点から始めるときに、そのフチの幅を渡す。`frame`はフチを含めた枠。

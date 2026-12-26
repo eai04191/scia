@@ -203,12 +203,12 @@ public final class AppSettings {
         customEmojiDisplays.display(of: emoji)
     }
 
-    /// `emoji`の描き方を変える。既定（`plays`）にしたら、一覧から外す。ほかの描き方から変えたときは、一覧の位置を変えない。
     /// 新しいバージョンが足した描き方を選んだカスタム絵文字。一覧と詳細の画面で「このバージョンでは使えない値」として出し、選び直せるようにする（docs/settings-storage.md）。
     public var unavailableCustomEmojiDisplays: [CustomEmoji] {
         store.unavailableCustomEmojiDisplays
     }
 
+    /// `emoji`の描き方を変える。既定（`plays`）にしたら、一覧から外す。ほかの描き方から変えたときは、一覧の位置を変えない。
     public func setCustomEmojiDisplay(_ display: CustomEmojiDisplay, of emoji: CustomEmoji) {
         guard let domain = emoji.domain ?? emojiLocalServer else { return }
         let id = CustomEmojiID(shortcode: emoji.shortcode, domain: domain)
@@ -686,7 +686,6 @@ public final class AppSettings {
         set { writeActions(newValue, Keys.mediaActions) }
     }
 
-    /// アクションバーに並べるボタンの並び。決まりはdocs/post-action-bar.mdにある。
     /// 投稿の行のレイアウト。プリセットが持つ設定の値の1つ（docs/post-layout.mdの「プリセットとの関係」）。
     /// 持っていなければ、親の組み込みのプリセットのレイアウト（標準なら`PostLayout.standard`）。読めない値は、持っていないときと同じにする。
     public var postLayout: PostLayout {
@@ -945,6 +944,7 @@ public final class AppSettings {
         return builtIn.spacing?[level] ?? level.value()
     }
 
+    /// アクションバーに並べるボタンの並び。決まりはdocs/post-action-bar.mdにある。
     public var postActionBarLayout: MenuLayout<PostActionBarItem> {
         get { layout(Keys.postActionBarLayout, default: PostActionBarItem.defaultLayout) }
         set { write(.list(newValue.tokens), Keys.postActionBarLayout) }

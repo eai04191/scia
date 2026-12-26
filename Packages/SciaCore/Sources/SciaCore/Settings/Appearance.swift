@@ -206,11 +206,11 @@ public enum AppearanceCatalog {
     public static let xPostPaddingTrailing = AppearanceValue(id: "timeline.xPostPaddingTrailing", title: String(localized: "右の余白", bundle: .module), range: 0...100, step: 1, spacing: .s2)
     /// 引用とXの投稿のカードの内側の余白の4辺。
     public static let quotePadding = AppearancePaddingBox(contentTitle: String(localized: "引用", bundle: .module), top: xPostPaddingTop, leading: xPostPaddingLeading, bottom: xPostPaddingBottom, trailing: xPostPaddingTrailing)
-    /// 引用とXの投稿のカードの、作者の行に出すアバターの一辺。
     /// 翻訳アイコンの大きさ（本文の文字サイズに対する倍率、docs/text-container.mdの「翻訳のアイコン」）。
     public static let translationMarkScale = AppearanceValue(id: "timeline.translationMarkScale", title: String(localized: "大きさ", bundle: .module), range: 0.5...4, step: 0.1, defaultValue: 1, unit: .ratio)
     /// 引用とXの投稿のカードにおける翻訳アイコンの大きさ（カード本文の文字サイズに対する倍率）。
     public static let quoteTranslationMarkScale = AppearanceValue(id: "timeline.quoteTranslationMarkScale", title: String(localized: "大きさ", bundle: .module), range: 0.5...4, step: 0.1, defaultValue: 1, unit: .ratio)
+    /// 引用とXの投稿のカードの、作者の行に出すアバターの一辺。
     public static let xPostAvatarSize = AppearanceValue(id: "timeline.xPostAvatarSize", title: String(localized: "アバターの大きさ", bundle: .module), range: 0...200, step: 1, defaultValue: 18, role: .free)
     /// 投票の選択肢どうしのあいだ。
     public static let pollOptionSpacing = AppearanceValue(id: "timeline.pollOptionSpacing", title: String(localized: "選択肢のあいだ", bundle: .module), range: 0...100, step: 1, spacing: .s2, isDetail: true)

@@ -34,7 +34,6 @@ public struct SharedMediaInbox: Sendable {
             .flatMap { try fileManager.contentsOfDirectory(at: $0.folder, includingPropertiesForKeys: nil) }
     }
 
-    /// `id`の共有のファイルを消す。投稿欄の一時ディレクトリへコピーし終えたときと、受け取らなかったときに呼ぶ。
     /// 受け取ってから`maximumAge`より経った共有を消す。アプリは共有を開かれたときにすぐ受け取って消すので、残っているのは、
     /// 拡張が途中で終わったりアプリが開かれなかったりして、受け取られないままになったもの。アプリを起動したときに呼ぶ。
     public func removeStale(now: Date, maximumAge: TimeInterval = 24 * 60 * 60) {
@@ -48,6 +47,7 @@ public struct SharedMediaInbox: Sendable {
         }
     }
 
+    /// `id`の共有のファイルを消す。投稿欄の一時ディレクトリへコピーし終えたときと、受け取らなかったときに呼ぶ。
     public func remove(id: UUID) {
         try? FileManager.default.removeItem(at: folder(of: id))
     }

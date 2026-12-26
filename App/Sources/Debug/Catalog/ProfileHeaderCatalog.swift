@@ -106,7 +106,6 @@ enum ProfileHeaderCatalog {
         )
     }
 
-    /// 3行に収まらない自己紹介。「さらに表示」を選択すると、その場で全文に広がる。
     private static let featuredTags: [FeaturedTag] = [
         FeaturedTag(id: "1", name: "nowplaying", statusesCount: 1_234),
         FeaturedTag(id: "2", name: "猫写真", statusesCount: 312),
@@ -121,6 +120,7 @@ enum ProfileHeaderCatalog {
         Fixtures.account(displayName: "ボブ", acct: "bob@remote.example", avatar: nil),
     ]
 
+    /// 3行に収まらない自己紹介。「さらに表示」を選択すると、その場で全文に広がる。
     private static let longNoteAccount = Fixtures.account(
         displayName: "長い自己紹介のアカウント",
         acct: "long@remote.example",

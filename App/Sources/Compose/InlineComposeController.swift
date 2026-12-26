@@ -389,10 +389,10 @@ final class InlineComposeController: NSObject, SessionOwned {
     private var mediaViewerGeneration = 0
     /// 出しているアラートを閉じたら、入力欄にキーボードを戻す。シートやビューアの上に出したときはfalse。
     private var alertReturnsFocus = true
-    /// 補完の候補のリスト。タイムラインに重ねて欄の上に出し、広げて欄の上に場所がなければ打っている行のすぐ下に重ねる。
     var completionDisplaySettings: AppSettings? {
         didSet { completionList.userDisplaySettings = completionDisplaySettings }
     }
+    /// 補完の候補のリスト。タイムラインに重ねて欄の上に出し、広げて欄の上に場所がなければ打っている行のすぐ下に重ねる。
     private lazy var completionList = CompletionList(settings: settings)
     /// 欄の上に出すときの、候補のリストの下端を欄の上端に付ける制約。
     private var completionListAboveBar: NSLayoutConstraint?
@@ -4093,13 +4093,13 @@ final class InlineComposeController: NSObject, SessionOwned {
 }
 
 extension InlineComposeController: UITextViewDelegate {
-    /// 入力バーを引いても中身は動かさない。入力欄も同じ通知を受けるため、バーのスクロールビューだけを止める。
     /// 変形の途中に本文をスクロールし始めたら、終わりの形にする。変形で動かしている複製は、置き換える前に見えていた範囲しかないため。
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         guard scrollView === textView else { return }
         linkTitleEffects.finishMorph()
     }
 
+    /// 入力バーを引いても中身は動かさない。入力欄も同じ通知を受けるため、バーのスクロールビューだけを止める。
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         // 候補のリストを欄に重ねている間に本文をスクロールしたら、打っている行に付けた候補のリストも動かす。
         if scrollView === textView {
@@ -4408,8 +4408,6 @@ private final class ComposeTextView: GlyphLanguageTextView {
     /// クリップボードのメディアを添付できるか。
     var canPasteMedia: () -> Bool = { false }
 
-    /// クリップボードにメディアしかなくても、「ペースト」を出す。UITextViewは、`pasteConfiguration`に画像と動画を足しても、
-    /// 文字のないときは「ペースト」を出さない（シミュレーターで確かめた）。選択したあとは、標準のペーストが`pasteDelegate`に項目を渡す。
     /// 重ねたUIパーツを、文字を描くビューより先に選択させる。入力欄は文字を描くビューを子のビューの前へ並べ直すため、重ねたUIパーツの上を選択しても、文字を描くビューが受け取っていた。
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         overlayControl(point) ?? super.hitTest(point, with: event)
@@ -4422,6 +4420,8 @@ private final class ComposeTextView: GlyphLanguageTextView {
         return super.gestureRecognizerShouldBegin(gestureRecognizer)
     }
 
+    /// クリップボードにメディアしかなくても、「ペースト」を出す。UITextViewは、`pasteConfiguration`に画像と動画を足しても、
+    /// 文字のないときは「ペースト」を出さない（シミュレーターで確かめた）。選択したあとは、標準のペーストが`pasteDelegate`に項目を渡す。
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         let canPerform = super.canPerformAction(action, withSender: sender)
         guard action == #selector(paste(_:)), !canPerform else { return canPerform }

@@ -893,7 +893,6 @@ enum PostLayoutShape {
     ])
 }
 
-/// レイアウトの保存形式（JSON）の読み書き。agentがデバッグ用URLで渡した文字列も読み込むため、読み込み時に検証する。仕様はdocs/post-layout.mdの「保存の形」にある。
 /// このバージョンで未知の部品や種類のノード（`PartLayout.Node.unavailable`）。保存形式のJSONオブジェクトを、書き出し時にそのまま出力する。
 public struct LayoutUnavailableNode: Hashable, Sendable {
     /// 保存した形のJSONのオブジェクトを、キーの順に並べて書いたもの。
@@ -908,6 +907,7 @@ public struct LayoutUnavailableNode: Hashable, Sendable {
     }
 }
 
+/// レイアウトの保存形式（JSON）の読み書き。agentがデバッグ用URLで渡した文字列も読み込むため、読み込み時に検証する。仕様はdocs/post-layout.mdの「保存の形」にある。
 public enum PostLayoutFile {
     public static let version = 2
     /// コンテナの入れ子の深さの上限。

@@ -59,8 +59,8 @@ struct PostContentConfiguration: UIContentConfiguration {
     var nameParts: [NSAttributedString] {
         [name, handle].compactMap(\.self)
     }
-    /// 部品の並べ方。プリセットのレイアウトを、段の長さで長さにしたもの（docs/post-layout.md）。
     private static let defaultLayoutNode = PostLayout.standard.stackNode { CGFloat($0.value()) }
+    /// 部品の並べ方。プリセットのレイアウトを、段の長さで長さにしたもの（docs/post-layout.md）。
     var layoutNode: StackLayoutNode<PostLayoutPart> = defaultLayoutNode
     var nameLayouts: TextLayoutCache?
     /// 投稿した人の名前。名前の行の書き方によらず、VoiceOverの、プロフィールを開く操作の名前に使う。
@@ -1338,7 +1338,6 @@ final class PostContentView: UIView, UIContentView {
         return actions
     }
 
-    /// アクションバーの上下の、何も受けない空きを選択されたら、その列のボタンが受ける。部品が受ける場所は部品に渡す。
     @objc private func bodyTapped(_ recognizer: UITapGestureRecognizer) {
         current.onTapBody?()
     }
@@ -1363,6 +1362,7 @@ final class PostContentView: UIView, UIContentView {
         return labels.first { $0.inlineChild(at: convert(point, to: $0)) == contextPart }
     }
 
+    /// アクションバーの上下の、何も受けない空きを選択されたら、その列のボタンが受ける。部品が受ける場所は部品に渡す。
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
         guard hit === self || hit === bodyView else { return hit }
@@ -1665,12 +1665,12 @@ extension PostContentView {
         return StackLayoutMeasure(size: CGSize(width: side, height: side), firstBaseline: baseline, alignmentTop: contextAlignmentTop(baseline: baseline))
     }
 
-    /// 見本のガイド線（docs/appearance.mdの「ガイド線」）。行の座標で返す。位置を付けたレイアウトで組んだ見本の行のほかでは空。
     /// 引用のカードの中の、見本のガイド線。行の座標で返す。
     var quoteLayoutGuides: [AppearanceGuide] {
         bodyView.quoteLayoutGuides(in: self)
     }
 
+    /// 見本のガイド線（docs/appearance.mdの「ガイド線」）。行の座標で返す。位置を付けたレイアウトで組んだ見本の行のほかでは空。
     var stackLayoutGuides: [AppearanceGuide] {
         guard let result = layoutResult(width: bounds.width), !result.guides.isEmpty else { return [] }
         let margins = current.metrics.margins

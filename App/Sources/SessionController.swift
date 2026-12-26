@@ -288,9 +288,9 @@ final class SessionController {
     private var longBodyExpansion = LongBodyExpansion()
     /// タイムラインで見えている画像のプリフェッチ。ログアウトしたら、セッションの所有者（`TaskScope`）と一緒に止める。
     private lazy var mediaPrefetcher = MediaPrefetcher(scope: tasks, store: AppDependencies.mediaImages, network: AppDependencies.network, settings: settings)
-    /// fxtwitterから読んだXの投稿。ホームと通知とプロフィールで同じ投稿を1回だけ読む。
     /// 投稿の本文の自動翻訳。iOS 26.4より前ではnil（docs/auto-translation.md）。
     private var translations: StatusTranslationStore? { session.translations }
+    /// fxtwitterから読んだXの投稿。ホームと通知とプロフィールで同じ投稿を1回だけ読む。
     private var xPosts: XPostStore { session.xPosts }
     private var composerObscuredHeight: CGFloat = 0
     /// 本文のリンクを開くアプリ内のSafari。シートが覆っている高さも、投稿欄と同じくプッシュした画面の下の余白にする。
@@ -1426,12 +1426,12 @@ final class SessionController {
         return viewController
     }
 
-    /// `url`を`browser`で開く。アプリ内のSafariはhttpとhttps以外のURLで例外を出して落ちるため、呼ぶ側が`LinkBrowser.browser(for:)`などで確かめてから渡す。
     /// 絵文字のパレットのカスタム絵文字のメニューに渡すコンポーネント。
     private var paletteMenuContext: EmojiPaletteMenuContext {
         EmojiPaletteMenuContext(notices: notices, transfers: mediaTransfers) { [weak self] url, browser in self?.open(url, in: browser) }
     }
 
+    /// `url`を`browser`で開く。アプリ内のSafariはhttpとhttps以外のURLで例外を出して落ちるため、呼ぶ側が`LinkBrowser.browser(for:)`などで確かめてから渡す。
     private func open(_ url: URL, in browser: LinkBrowser) {
         switch browser {
         case .external: UIApplication.shared.open(url)
@@ -1514,7 +1514,6 @@ final class SessionController {
 
     private static let profileLookupActivityID = "profile.lookup"
 
-    /// プロフィールを探すのが長引いている間、「取得中」のチップと「操作の状況」の行を出す。
     /// 読むのを待つ操作のどれかが長引いている間、「取得中」を出す。
     private func showSlowFetchProgress() {
         let isSlow = composeStarter.isSlow || statusOpening.isSlow || writingAccountSwitcher.isSlow
@@ -1532,6 +1531,7 @@ final class SessionController {
         }
     }
 
+    /// プロフィールを探すのが長引いている間、「取得中」のチップと「操作の状況」の行を出す。
     private func showProfileLookupProgress(_ isSlow: Bool) {
         guard isSlow else {
             operationStatus.end(Self.profileLookupActivityID)
@@ -1833,7 +1833,6 @@ final class SessionController {
         rootViewController.presentOnFrontmost(PostingDefaultsView.makeSheet(model: postingDefaults, languages: postingDefaultLanguages), as: .screen(.postingDefaults), animated: true)
     }
 
-    /// 通知のフィルタリングの設定をシートで開く。
     func showFilters() {
         rootViewController.presentOnFrontmost(FiltersView.makeSheet(model: filters, now: now, settings: settings), as: .screen(.filters), animated: true)
     }
@@ -1843,6 +1842,7 @@ final class SessionController {
         rootViewController.presentOnFrontmost(FiltersView.makeEditorSheet(model: filters, now: now, settings: settings, filter: filter), as: .screen(.filterEditor(id: filter?.id)), animated: true)
     }
 
+    /// 通知のフィルタリングの設定をシートで開く。
     func showNotificationPolicy(from presenter: UIViewController? = nil) {
         (presenter ?? rootViewController).presentOnFrontmost(NotificationPolicyView.makeSheet(model: notificationPolicy), as: .screen(.notificationPolicy), animated: true)
     }
@@ -3158,7 +3158,6 @@ final class SessionController {
         }
     }
 
-    /// 投票の通信ハンドラー。デバッグビルドでは、ダミー投稿の投票だけ、通信せずに`DummyPolls`が答える。
     /// リアクションの画像を引くために、サーバーのカスタム絵文字のリストを読む。端末に残したリストがあれば先に使い、この起動で読んでいなければ再読み込みする。
     /// 読めなければ、画像のないリアクションはショートコードの文字のまま出る。あとでパレットや補完が読めたら、そのリストを使う。
     private func loadLocalReactionEmojis() {
@@ -3175,6 +3174,7 @@ final class SessionController {
         }
     }
 
+    /// 投票の通信ハンドラー。デバッグビルドでは、ダミー投稿の投票だけ、通信せずに`DummyPolls`が答える。
     private static func pollOperations(client: MastodonClient) -> PollVoting.Operations {
         #if DEBUG
         PollVoting.Operations(

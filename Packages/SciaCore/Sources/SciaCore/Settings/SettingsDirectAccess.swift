@@ -89,7 +89,6 @@ extension AppSettings {
         ]
     }
 
-    /// 画面操作時と同様に、参照中のプリセットへ書き込む。タブ設定は`account`のアカウントに対して書き込む。
     /// 将来のバージョンが保存した値を模擬するため、現バージョンで解釈できない値も検証せずプリセットに書き込む。旧バージョンで未知の値を表示・編集・保持できるか検証する用途（docs/settings-storage.md）。
     /// キーは登録済みのプリセットキーに限る。
     public func setAsNewerVersion(_ value: PresetValue, forKey key: String) throws(SettingsDirectAccessError) {
@@ -98,6 +97,7 @@ extension AppSettings {
         write(value, key)
     }
 
+    /// 画面操作時と同様に、参照中のプリセットへ書き込む。タブ設定は`account`のアカウントに対して書き込む。
     public func setDirectly(_ value: PresetValue, forKey key: String, account: String) throws(SettingsDirectAccessError) {
         switch key {
         case PostLayoutPart.presetKey: try setLayoutDirectly(value, forKey: key, as: PostLayoutPart.self)

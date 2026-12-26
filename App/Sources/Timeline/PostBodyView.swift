@@ -263,13 +263,13 @@ final class PostBodyView: UIView {
         Self.shown(reactionsView)
     }
 
-    /// 表示中のアクションバー。読み上げの要素に加える。
     /// 行の並びが変わる前に呼ぶ。本文の折り返しとアクションバーのボタンの間隔が変わったときに、前の位置から動かす。
     func prepareResize(duration: TimeInterval) {
         textLabel.prepareReflow()
         actionBar?.prepareResize(duration: duration)
     }
 
+    /// 表示中のアクションバー。読み上げの要素に加える。
     var actionBar: PostActionBarView? {
         Self.shown(actionBarView)
     }

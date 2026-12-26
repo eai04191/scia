@@ -1464,14 +1464,14 @@ public final class ComposeModel<Thumbnail: Sendable> {
         cancelWaitingForMedia()
     }
 
-    /// 削除して再投稿する元の投稿を、添付を残して削除する。削除できたら（もう消えていたときを含む）trueを返す。
-    /// サーバーが断ったら元の投稿は残っているので、再投稿を続けられる。応答を受け取れなかったら、届いたか分からないものとして、再送するときに削除から再送する。
     /// 削除が届かなかったと分かる失敗。サーバーが断った（5xxでない応答）か、ログアウトしたアカウントなので送らなかった。
     private static func deletionDidNotHappen(_ error: any Error) -> Bool {
         if let error = error as? MastodonAPIError { return error.statusCode < 500 }
         return error is RemovedAccount
     }
 
+    /// 削除して再投稿する元の投稿を、添付を残して削除する。削除できたら（もう消えていたときを含む）trueを返す。
+    /// サーバーが断ったら元の投稿は残っているので、再投稿を続けられる。応答を受け取れなかったら、届いたか分からないものとして、再送するときに削除から再送する。
     private func deleteRedraftedStatus(_ id: Status.ID) async -> Bool {
         logger.info("compose: deleting redrafted status")
         do {

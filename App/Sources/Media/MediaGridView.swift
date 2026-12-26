@@ -542,14 +542,14 @@ final class MediaTileView: UIButton, MediaViewerSource {
         !standsInForOtherAttachments || attachment?.id == id
     }
 
-    /// 閲覧注意でぼかしている間は画像を読まず、blurhashのぼかしだけを描く。ぼかしを外さない投稿で通信しないようにする。
-    /// ぼかしていなければ、読み込むまでblurhashを下地にし、届いたら差し替える。
-    /// どの画像を読むかは枠の大きさで決まるため、大きさが決まる`layoutSubviews`で選ぶ。
     /// 長押しでメディアのメニューを出す添付ファイル。ぼかしている間と、何も出していないときはnil。
     var menuAttachment: MediaAttachment? {
         isCovered || isHidden ? nil : attachment
     }
 
+    /// 閲覧注意でぼかしている間は画像を読まず、blurhashのぼかしだけを描く。ぼかしを外さない投稿で通信しないようにする。
+    /// ぼかしていなければ、読み込むまでblurhashを下地にし、届いたら差し替える。
+    /// どの画像を読むかは枠の大きさで決まるため、大きさが決まる`layoutSubviews`で選ぶ。
     func apply(_ attachment: MediaAttachment?, hiddenCount: Int, isCovered: Bool, policy: MediaThumbnailPolicy) {
         appliedAttachment = attachment
         self.isCovered = isCovered

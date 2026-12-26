@@ -26,9 +26,9 @@ struct SettingsView: View {
     let openInAppBrowserHeight: @MainActor (AppSettings) -> Void
     /// 謝辞の画面で、設定の画面を閉じて、ハンドルの人のプロフィールを開く。
     let openProfile: @MainActor (_ acct: String) -> Void
-    /// トップの画面にいるかを、載せている側（`SettingsHostingController`）へ伝える。
     let openUserDisplay: @MainActor (String) -> Void
     let userDisplayLoader: UserDisplayLoader
+    /// トップの画面にいるかを、載せている側（`SettingsHostingController`）へ伝える。
     let navigation: SettingsNavigationState
     @Environment(\.dismiss) private var dismiss
     @Environment(\.layoutDirection) private var layoutDirection

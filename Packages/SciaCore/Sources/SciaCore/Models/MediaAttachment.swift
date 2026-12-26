@@ -42,7 +42,6 @@ public struct MediaAttachment: Codable, Hashable, Sendable, Identifiable {
         self.blurhash = blurhash
     }
 
-    /// 幅を高さで割った値。大きさの分からない添付ファイル（音声など）ではnil。
     /// URLはサーバーによって空で返るため、読めなければnilにする。
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -68,6 +67,7 @@ public struct MediaAttachment: Codable, Hashable, Sendable, Identifiable {
         remoteUrl ?? url
     }
 
+    /// 幅を高さで割った値。大きさの分からない添付ファイル（音声など）ではnil。
     public var aspectRatio: Double? {
         for size in [meta?.original, meta?.small] {
             if let width = size?.width, let height = size?.height, width > 0, height > 0 {
