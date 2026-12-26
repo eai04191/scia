@@ -267,7 +267,7 @@ public final class ComposeStarter<Thumbnail: Sendable> {
     private func fail(_ start: ComposeStart, error: any Error, status: Status?, account: ActingAccount) {
         logger.error("compose start failed: \(SciaLog.describe(error), privacy: .public)")
         screen.showFailure(ActionFailure(
-            title: account.naming(start.failureTitle), reason: ErrorPresentation(error), style: .chip(recording: account.failureSubject(for: status))
+            title: account.naming(start.failureTitle), reason: ErrorPresentation(error), style: .chip(recording: account.failureRecording(for: status))
         ))
     }
 

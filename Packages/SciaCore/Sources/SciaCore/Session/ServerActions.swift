@@ -139,7 +139,7 @@ public final class ServerActions {
         _ action: StatusInteractions.Action, wasOn: Bool, failureTitle: String, on status: Status, as account: ActingAccount, _ operation: @escaping @MainActor () async throws -> Bool
     ) -> ServerAction {
         let doneTitle = account.other == nil && action.isVisibleInRow ? nil : action.doneTitle(wasOn: wasOn)
-        let report = Report(name: action.logName, noticeID: Self.statusNoticeID, failureTitle: failureTitle, failureStyle: .chip(recording: account.failureSubject(for: status)))
+        let report = Report(name: action.logName, noticeID: Self.statusNoticeID, failureTitle: failureTitle, failureStyle: .chip(recording: account.failureRecording(for: status)))
         return self.action(report, as: account, recording: action.userAction) {
             try await operation() ? .done(doneTitle) : .skipped
         }
@@ -148,7 +148,7 @@ public final class ServerActions {
     /// ウィンドウのアカウントで消したら、どの一覧からも行が消えるので、済んだことは伝えない。
     private func delete(_ status: Status, as account: ActingAccount) -> ServerAction {
         let report = Report(
-            name: "delete", noticeID: Self.statusNoticeID, failureTitle: OtherAccountTexts.deleteFailure, failureStyle: .chip(recording: account.failureSubject(for: status))
+            name: "delete", noticeID: Self.statusNoticeID, failureTitle: OtherAccountTexts.deleteFailure, failureStyle: .chip(recording: account.failureRecording(for: status))
         )
         return action(report, as: account, confirmation: .deleting(actor: account.other?.actor), recording: .deleteStatus) { [deletion] in
             guard try await deletion.delete(status, as: account.other) else { return .skipped }
@@ -158,7 +158,7 @@ public final class ServerActions {
 
     private func setQuotePolicy(_ policy: QuotePolicy, of status: Status) -> ServerAction {
         let report = Report(
-            name: "quotePolicy", noticeID: Self.statusNoticeID, failureTitle: SessionTexts.quotePolicyFailure, failureStyle: .chip(recording: OperationStatus.Subject(status))
+            name: "quotePolicy", noticeID: Self.statusNoticeID, failureTitle: SessionTexts.quotePolicyFailure, failureStyle: .chip(recording: .init(subject: OperationStatus.Subject(status)))
         )
         return action(report, as: .current, recording: .setQuotePolicy) { [quotes] in
             try await quotes.setPolicy(policy, of: status) ? .done(SessionTexts.quotePolicyChanged(to: policy.title)) : .skipped
@@ -167,7 +167,7 @@ public final class ServerActions {
 
     private func revokeQuote(by quoting: Status) -> ServerAction {
         let report = Report(
-            name: "revokeQuote", noticeID: Self.statusNoticeID, failureTitle: SessionTexts.quoteRevokeFailure, failureStyle: .chip(recording: OperationStatus.Subject(quoting))
+            name: "revokeQuote", noticeID: Self.statusNoticeID, failureTitle: SessionTexts.quoteRevokeFailure, failureStyle: .chip(recording: .init(subject: OperationStatus.Subject(quoting)))
         )
         return action(report, as: .current, confirmation: .revokingQuote(by: quoting.displayed.account.acct), recording: .revokeQuote) { [quotes] in
             try await quotes.revoke(quoting) ? .done(SessionTexts.quoteRevoked) : .skipped

@@ -45,17 +45,10 @@ final class SessionController {
     private var tabFeeds: [FeedTimelineController] { [home, local, federated] + serverFeeds.controllers }
     /// タブのタイムラインと、プッシュしているハッシュタグのタイムライン。
     var feeds: [FeedTimelineController] { tabFeeds + pushedFeeds.controllers }
-    /// 直近に読んだ自分のリスト。並びを最初の並びに戻したときに、リストを足し直すのに使う。
-    /// リストの右上のメニューで、今の設定を出すのにも使う。アプリの中で作ったり変えたりしたら、再読み込みせずに入れる。
-    private var loadedLists: [MastodonList]?
-    /// アプリの中でリストを作ったり、変えたり、消したりした回数。読み始める前と読み終えたときで違えば、読んだ結果はその変更より古いので使わない。
-    private var listChangeCount = 0
     /// 「タブに追加」で足した項目のアイコンを飛ばす処理。並びはタブバーへ後から反映するので、反映し終えてから行き先の切り替えタブを探す。
     private var pendingTabAddFlight: (() -> Void)?
-    /// リストを作る、変える、消す。
-    private lazy var listEditor = ListEditor(client: client, tasks: tasks.child(), host: self)
-    /// 読んでいる最中のもの（`lists`）。起動したときは、始めたときと前面に出たときの両方で読みに来るため、重ねて読まない。
-    private var loadingTabSources: Set<String> = []
+    /// リストを作る、名前を変える、消すときのアラートと、右上のメニュー。
+    private lazy var listEditor = ListEditor(lists: session.lists, tasks: tasks.child(), presenter: rootViewController)
     /// アカウントの切り替えなどのメニュー。開くたびに呼んで組み立て直す。
     private let accountMenu: @MainActor () -> UIMenu
     /// 確かめてからログアウトする。ログアウトさせないアカウント（ダミー）ではnil。
@@ -69,7 +62,7 @@ final class SessionController {
     /// 自分で残した投稿のタブ。ブックマーク、お気に入り。
     var savedLists: [SavedStatusesController] { [bookmarks, favourites] + pushedSavedLists.allObjects }
     /// アカウント1つ分の部品（通信、ストリーミング、401の確かめ、電波の回復などのやり直し）と、その決まり。
-    private let session: AccountSession
+    let session: AccountSession
     /// 各タブで共有する、ストリーミングの接続。
     private var streamingHub: StreamingHub { session.streamingHub }
     let client: MastodonClient
@@ -620,6 +613,8 @@ final class SessionController {
         }
         writingAccountSwitcher.onSlowChange = { [weak self] _ in self?.showSlowFetchProgress() }
         session.onCredentialsInvalid = { [weak self] in self?.credentialsDidBecomeInvalid() }
+        session.lists.onEvent = { [weak self] in self?.listsDidChange($0) }
+        session.lists.onFailure = { [weak self] in self?.show($0) }
         session.onCapabilitiesLoad = { [weak self] capabilities in
             if let style = capabilities.emojiReactions {
                 self?.interactions.emojiReactionStyle = style
@@ -780,8 +775,6 @@ final class SessionController {
         } onChange: { [weak self] in
             Task(.withoutRequests) { @MainActor [weak self] in
                 guard let self, !tasks.isClosed else { return }
-                // 最初の並びに戻したら、リストが消えるので足し直す。足し直した変更は、もう一度ここへ来て反映する。
-                addMissingServerItemsToTabLayout()
                 let layout = settings.tabLayout(for: handle)
                 // ハッシュタグ、ユーザーのハッシュタグ、プロフィールは、「タブから外す」で並びから外したら、タイムラインを止めて捨てる。
                 let userAdded = Set(Self.userAddedItems(in: layout))
@@ -1114,53 +1107,32 @@ final class SessionController {
         }
     }
 
-    /// 自分のリストを読み、タブの並びに反映する。決まりはdocs/tabs.mdの「リスト」にある。
-    /// 読めなかったときは、並びを変えない。
-    func loadTabSources() {
-        let listChangeCount = listChangeCount
-        loadTabSource("lists", fetch: { try await $0.lists() }) { session, lists in
-            // 読んでいる間にアプリの中で作ったり消したりしていたら、読んだ結果にはその変更が入っていないことがあり、作ったリストを外したり、消したリストを戻したりしてしまう。
-            // ローカルにはすでに変更を反映しているため、この結果は使わず、次に起動したときかアプリに戻ったときに再読み込みする。
-            guard session.listChangeCount == listChangeCount else {
-                session.logger.info("lists load discarded after local change")
-                return
+    /// リストの名前が変わったか、なくなったことを、開いているタイムラインに反映する。タブの並びには`AccountLists`が反映する。
+    private func listsDidChange(_ event: AccountLists.Event) {
+        switch event {
+        case .renamed(let id, let title):
+            let item = TabItem.list(id: id, title: title)
+            serverFeeds.controller(for: item)?.viewController.title = title
+            for feed in pushedFeeds.controllers where feed.feed == .list(id: id) {
+                feed.viewController.title = title
             }
-            session.apply(lists: lists)
+            tabs.retitle(item)
+        case .deleted(let id):
+            forgetLists([id])
+            // アカウントの画面からプッシュした、消したリストのタイムラインは、その画面から閉じる。
+            for feed in pushedFeeds.controllers where feed.feed == .list(id: id) {
+                guard let navigation = feed.viewController.navigationController, let index = navigation.viewControllers.firstIndex(of: feed.viewController), index > 0 else { continue }
+                navigation.popToViewController(navigation.viewControllers[index - 1], animated: true)
+            }
+        case .missing(let ids):
+            forgetLists(ids)
         }
     }
 
-    private func loadTabSource<Value: Sendable>(
-        _ name: String,
-        fetch: @escaping @Sendable (MastodonClient) async throws -> Value,
-        apply: @escaping @MainActor (SessionController, Value) -> Void
-    ) {
-        guard loadingTabSources.insert(name).inserted else { return }
-        let client = client
-        tasks.run(.display) { [weak self] in
-            defer { self?.loadingTabSources.remove(name) }
-            do {
-                let value = try await fetch(client)
-                guard let self else { return }
-                apply(self, value)
-            } catch {
-                self?.logger.error("\(name, privacy: .public) load failed: \(SciaLog.describe(error), privacy: .public)")
-            }
-        }
-    }
-
-    /// 読んだリストを並びに反映し、もうないリストのタイムラインを止める。
-    private func apply(lists: [MastodonList]) {
-        loadedLists = lists
-        logger.info("lists loaded count=\(lists.count, privacy: .public)")
-        setTabLayout(settings.tabLayout(for: credential.handle).syncingLists(lists))
-        tabs.forget(serverFeeds.removeAll(where: \.isList, except: Set(lists.map { TabItem.list(id: $0.id, title: $0.title) })))
-    }
-
-    /// 最初の並びに戻したときに、直近に読んだリストを無効のまま足し直す。並びにあるものは外しも書き換えもしない。
-    /// ハッシュタグ、ユーザーのハッシュタグ、プロフィールは、設定の画面が最初の並びを書くときに残す（`keepingUserAddedItems`）。
-    private func addMissingServerItemsToTabLayout() {
-        let items = (loadedLists ?? []).map { TabItem.list(id: $0.id, title: $0.title) }
-        setTabLayout(settings.tabLayout(for: credential.handle).addingMissing(items))
+    /// なくなったリストのタブのタイムラインを止める。開いていたら、UIKitが選んだ先頭のタブへ移る。
+    private func forgetLists(_ ids: Set<String>) {
+        let items = Set(ids.map { TabItem.list(id: $0, title: "") })
+        tabs.forget(serverFeeds.removeAll(where: items.contains, except: []))
     }
 
     private static func userAddedItems(in layout: MenuLayout<TabItem>) -> [TabItem] {
@@ -2242,9 +2214,9 @@ final class SessionController {
 
     private func show(_ failure: ActionFailure) {
         switch failure.style {
-        case .chip(let subject):
-            if let subject {
-                operationStatus.recordFailure(title: failure.title, reason: failure.reason, subject: subject)
+        case .chip(let recording):
+            if let recording {
+                operationStatus.recordFailure(title: failure.title, reason: failure.reason, subject: recording.subject)
             }
             showFailureNotice(.interactionFailure(title: failure.title) { [weak self] in
                 self?.presentAlert(title: failure.title, reason: failure.reason)
@@ -2697,10 +2669,10 @@ final class SessionController {
     /// - Parameter otherAccount: 「別のアカウントで」から開いたときの、そのアカウント。そのアカウントのリストを出し、どのアカウントで失敗したかを添える。
     ///   今のアカウントのプロフィールや関係、タブは変えず、失敗はこのセッションのログインし直しの案内につなげない。
     private func presentListMembership(accountID: String, acct: String, as otherAccount: OtherAccount? = nil) {
-        let client = otherAccount.map(otherAccounts.client) ?? client
         let actorHandle = otherAccount?.credential.handle
         let myAccountID = otherAccount?.credential.accountID ?? credential.accountID
-        let model = ListMembershipModel(isMyself: accountID == myAccountID, api: ListMembershipModel.API(client: client, accountID: accountID, acct: acct), tasks: tasks.child())
+        let api = otherAccount.map { ListMembershipModel.API(client: otherAccounts.client(for: $0), accountID: accountID, acct: acct) } ?? session.listMembershipAPI(accountID: accountID, acct: acct)
+        let model = ListMembershipModel(isMyself: accountID == myAccountID, api: api, tasks: tasks.child())
         model.onFailure = { [weak self] operation, reason in
             self?.reportListFailure(title: OtherAccountTexts.title(operation.failureTitle, handle: actorHandle), reason: reason)
         }
@@ -2710,10 +2682,18 @@ final class SessionController {
         logger.info("list membership sheet opened")
         let sheet = ListMembershipView.sheet(model: model, acct: acct, actor: otherAccount?.actor) { [weak self, weak model] onCreate in
             guard let model else { return }
-            self?.listEditor.presentCreate(create: { try await model.create(title: $0) }, otherAccount: otherAccount?.actor, onCreate: onCreate)
+            self?.listEditor.presentCreate(in: model, actor: otherAccount?.actor, onCreate: onCreate)
         }
         presentOnTop(sheet, as: .screen(.listMembership(acct: acct)), animated: true)
         model.load()
+    }
+
+    /// リストに人を足すか外せなかったことを、「操作の状況」に残してチップで知らせる。選択し直せば済むため。選択すると理由が出る。
+    private func reportListFailure(title: String, reason: ErrorPresentation) {
+        operationStatus.recordFailure(title: title, reason: reason)
+        showFailureNotice(.interactionFailure(title: title) { [weak self] in
+            self?.presentAlert(title: title, reason: reason)
+        })
     }
 
     /// リストのメンバーの画面を開いたタイムラインにプッシュする。決まりはdocs/lists.mdの「メンバー」にある。
@@ -2862,6 +2842,7 @@ final class SessionController {
                 domainBlocks: moderation.domainBlocks,
                 blockDomain: { [weak self] in self?.presentBlockDomain() }
             ),
+            lists: session.lists,
             createList: { [weak self] in self?.listEditor.presentCreate() },
             deleteList: { [weak self] id, title in self?.listEditor.confirmDelete(listID: id, title: title) }
         )
@@ -3413,7 +3394,7 @@ final class SessionController {
         otherAccounts.loadProfiles()
         // 投稿欄の「投稿するアカウント」の行に出す、このアカウント自身のアバター。
         tasks.run(.display) { [weak self] in _ = try? await self?.myAccount(purpose: .display) }
-        loadTabSources()
+        session.lists.reload(purpose: .display)
         announcements.start()
         // サーバーのバージョン、投稿欄が使う上限と既定値、サーバーの機能を読む。注意書きを最初から開いておくかは、読めたら`onPreferencesLoad`でタイムラインに反映する。
         // 読めなければ前の値のままにし、次に投稿欄で書き始めたときに再読み込みする。
@@ -3852,7 +3833,7 @@ final class SessionController {
         case .account:
             rootViewController.presentAccountScreen(settings: settings, account: credential.handle, context: accountScreenContext)
         case .lists:
-            rootViewController.presentAccountLists(settings: settings, account: credential.handle, context: accountScreenContext)
+            rootViewController.presentAccountLists(accountScreenContext)
         case .inAppBrowserHeight(let page):
             showInAppBrowserHeight(returningTo: page)
         case .note(let acct):
@@ -3932,9 +3913,9 @@ final class SessionController {
         announcements.enterForeground()
         threads.enterForeground()
         profileTabs.enterForeground()
-        // ほかの端末で作ったり消したりしたリストや、フォローしたハッシュタグを、戻ったときに並びへ反映する。
+        // ほかの端末で作ったり消したりしたリストを、戻ったときにタブの並びへ反映する。
         if hasStartedAfterHome {
-            loadTabSources()
+            session.lists.reload(purpose: .display)
         }
     }
 
@@ -4216,63 +4197,6 @@ final class TabReselectionDelegate: NSObject, UITabBarControllerDelegate {
     /// 切り替えタブのように並びの項目でないタブは、識別子をそのまま残す。
     private static func logName(of tab: UITab) -> String {
         TabItem(rawValue: tab.identifier)?.logName ?? tab.identifier
-    }
-}
-
-// MARK: - リストの編集
-
-extension SessionController: ListEditorHost {
-    var listPresenter: UIViewController { rootViewController }
-
-    func knownList(_ id: String) -> MastodonList? {
-        loadedLists?.first { $0.id == id }
-    }
-
-    /// 作ったリストは、「タブに追加」と同じく、有効にして切り替えタブの末尾に入れる。自分のリストを再読み込みするのは待たない。
-    func listDidCreate(_ list: MastodonList) {
-        listChangeCount += 1
-        loadedLists = (loadedLists ?? []).filter { $0.id != list.id } + [list]
-        setTabLayout(settings.tabLayout(for: credential.handle).adding(.list(id: list.id, title: list.title)))
-    }
-
-    /// 変えたリストを保持し、名前が変わっていれば、並びの名前と、タブバーとタイムラインの見出しの名前をすぐ変える。
-    func listDidUpdate(_ list: MastodonList) {
-        listChangeCount += 1
-        let previous = knownList(list.id)
-        loadedLists = loadedLists.map { lists in lists.map { $0.id == list.id ? list : $0 } } ?? [list]
-        guard previous?.title != list.title else { return }
-        let item = TabItem.list(id: list.id, title: list.title)
-        serverFeeds.controller(for: item)?.viewController.title = list.title
-        for feed in pushedFeeds.controllers where feed.feed == .list(id: list.id) {
-            feed.viewController.title = list.title
-        }
-        tabs.retitle(item)
-        setTabLayout(settings.tabLayout(for: credential.handle).replacing(item))
-    }
-
-    /// 消したリストを、自分のリストを再読み込みするのを待たずに並びから外し、タイムラインを止める。開いていたら、UIKitが選んだ先頭のタブへ移る。
-    func listDidDelete(_ id: String) {
-        listChangeCount += 1
-        loadedLists = loadedLists?.filter { $0.id != id }
-        let item = TabItem.list(id: id, title: "")
-        setTabLayout(settings.tabLayout(for: credential.handle).removing(item))
-        tabs.forget(serverFeeds.removeAll(where: { $0 == item }, except: []))
-        // アカウントの画面からプッシュした、消したリストのタイムラインは、その画面から閉じる。
-        for feed in pushedFeeds.controllers where feed.feed == .list(id: id) {
-            guard let navigation = feed.viewController.navigationController, let index = navigation.viewControllers.firstIndex(of: feed.viewController), index > 0 else { continue }
-            navigation.popToViewController(navigation.viewControllers[index - 1], animated: true)
-        }
-    }
-
-    func listFailureReason(for error: any Error) async -> ErrorPresentation {
-        failureReason(for: error)
-    }
-
-    func reportListFailure(title: String, reason: ErrorPresentation) {
-        operationStatus.recordFailure(title: title, reason: reason)
-        showFailureNotice(.interactionFailure(title: title) { [weak self] in
-            self?.presentAlert(title: title, reason: reason)
-        })
     }
 }
 

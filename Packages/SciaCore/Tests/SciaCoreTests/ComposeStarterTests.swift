@@ -201,7 +201,7 @@ struct ComposeStarterTests {
         fixture.gate.open()
         fixture.start(.quote)
         try await waitUntil { !fixture.failures.isEmpty }
-        #expect(fixture.failures.first?.style == .chip(recording: OperationStatus.Subject(Self.streamed)))
+        #expect(fixture.failures.first?.style == .chip(recording: .init(subject: OperationStatus.Subject(Self.streamed))))
         #expect(fixture.begun.isEmpty)
     }
 
@@ -310,7 +310,7 @@ struct ComposeStarterTests {
         let failure = try #require(fixture.failures.first)
         #expect(failure.reason == ErrorPresentation(RemovedAccount(handle: fixture.other.credential.handle)))
         #expect(failure.title.hasPrefix(fixture.other.credential.handle))
-        #expect(failure.style == .chip(recording: operation == .mention ? nil : OperationStatus.Subject(original)))
+        #expect(failure.style == .chip(recording: operation == .mention ? nil : .init(subject: OperationStatus.Subject(original))))
         #expect(fixture.begun.isEmpty)
         #expect(fixture.composer.text == "直している文")
         #expect(fixture.composer.editedStatus != nil)

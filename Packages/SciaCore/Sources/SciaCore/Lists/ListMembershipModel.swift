@@ -65,11 +65,16 @@ public final class ListMembershipModel {
             self.create = create
         }
 
-        /// `client`のアカウントのリストを読み、変える。
+        /// 「別のアカウントで」で選択した`client`のアカウントのリストを読み、変える。ウィンドウのアカウントなら、作ったリストをタブの並びにも入れるので、`AccountSession.listMembershipAPI(accountID:acct:)`を使う。
         /// - Parameters:
         ///   - accountID: リストに入れる人のID。
         ///   - acct: その人のハンドル。関係を読めなかったときの理由に出す。
         public init(client: MastodonClient, accountID: String, acct: String) {
+            self.init(client: client, accountID: accountID, acct: acct) { _ in }
+        }
+
+        /// - Parameter didCreate: 作れたリストを、シートに渡す前に受け取る。
+        init(client: MastodonClient, accountID: String, acct: String, didCreate: @escaping @MainActor @Sendable (MastodonList) -> Void) {
             self.init(
                 lists: { try await client.lists() },
                 listsContaining: { try await client.lists(containing: accountID) },
@@ -80,7 +85,11 @@ public final class ListMembershipModel {
                 add: { try await client.addAccounts([accountID], toList: $0) },
                 remove: { try await client.removeAccounts([accountID], fromList: $0) },
                 follow: { try await client.follow(accountID) },
-                create: { try await client.createList(title: $0) }
+                create: { title in
+                    let list = try await client.createList(title: title)
+                    await didCreate(list)
+                    return list
+                }
             )
         }
     }
@@ -208,7 +217,7 @@ public final class ListMembershipModel {
         }
     }
 
-    /// リストを作り、シートの並びに足す。作れなければ投げる。入れた名前を残して入力に戻すのと、タブの並びに足すのは、呼んだ側が行う。
+    /// リストを作り、シートの並びに足す。作れなければ投げる。入れた名前を残して入力に戻すのは、呼んだ側が行う。
     /// 作ったリストにその人を足すのは、呼んだ側が`toggle`で行う。フォローの確認も、ふだんと同じ道を通すため。
     public func create(title: String) async throws -> MastodonList {
         do {

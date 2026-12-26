@@ -53,6 +53,11 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
     - 変わったことは「フォロー中のハッシュタグ」（`FollowedTagsModel`）と、開いている自分のプロフィール（`ProfileModel`）の注目のハッシュタグに自分で反映される
     - フィルターの画面でフィルターを変えたら`filtersDidChange()`を呼ぶ
     - 投稿欄の補完（`CompletionModel`）の取得元には、`CompletionModel.Sources.sharingFeaturedTags(with:)`で、書いているアカウントのものを渡す
+  - `lists`（`AccountLists`）: 自分のリストと、作る、名前と設定を変える、消す手順（[lists.md](lists.md)、[tabs.md](tabs.md)の「リスト」）
+    - 最初のタイムラインを読み終えてからと、アプリに戻ったときに`reload(purpose: .display)`を呼ぶ。読んだ結果も変えた結果も、タブの並び（`AppSettings.tabLayout(for:)`）に自分で反映されるので、UIはその並びを追って描く
+    - リストを並べる画面には`content`を出す。まだ読めていないこと、読めなかったこと、リストがないことを分けてある。`failed`には`reload(purpose: .action)`を呼ぶボタンを添える
+    - リストのタイムラインのメニューは、`list(_:)`で今の設定を見て組む。nilならまだ読めていないので、返信の表示と「ホームに表示しない」は出さない。返信の表示は`setRepliesPolicy(_:of:)`、「ホームに表示しない」は`setExclusive(_:of:)`、消すのは`Confirmation.deletingList(title:)`で確かめてから`delete(_:)`。どれも送れなければ`onFailure`に届く。作る`create(title:completion:)`と名前を変える`rename(_:to:completion:)`は、入れた名前を残して入力に戻せるよう、理由を`completion`に渡す
+    - 開いているリストのタイムラインに反映することは`onEvent`で受ける。なくなったリストのタイムラインを止めて閉じるのと、アプリの中で変えた名前をタブと見出しに出すのがUIの分
   - `diagnostics`（`ConnectionDiagnostics`）: 接続の状態の画面に出す値。ストリーミングの状態とサーバーのバージョン（`diagnostics.serverVersion`）は、セッションが入れる
   - `xPosts`（`XPostStore`）、`polls`（`PollVoting`）、`translations`（`StatusTranslationStore`）: Xの投稿、投票、自動翻訳。設定の変化（Xの投稿の展開、自動翻訳の言語など）は、セッションがストアへ流す。自動翻訳は訳すコンポーネント（`StatusTranslationSetup`）をセッションに渡したUIだけが持つ。`hasTranslationLanguages`がfalseなら、UIは先読みする翻訳候補の組み立てを省ける
   - 届いたものを再描画するのはUI。`xPosts.onChange`、`translations?.onChange`、`onTranslationSettingsChange`で受ける
@@ -144,7 +149,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
   - 操作を送る側から投稿欄の`ComposeModel`に届かない作りのUIは、`init(session:interactions:tasks:didDelete:)`で作り、`didDelete`の中で`ComposeModel.statusWasDeleted(_:accountID:willReset:)`を呼ぶ。呼ばないと、消した投稿の編集や再投稿が投稿欄に残る
 - ミュートの期間の選択肢は`UserRelationChange.muteDurations`。投稿欄からほかのアカウントとして送れたことのように、`ServerActions`を通さない結果を伝えるときは、`OtherAccountTexts.title(_:handle:)`でどのアカウントで行ったかを先頭に付ける
 - メニューをキャッシュした値でその場で組むためのキャッシュは`LatestValueCache`（自分のフィルターは`ServerFilterCache`）。読み込み中の行を出してから中身を差し替えずに済む
-- 「リストに追加」の通信の入口は`session.listMembershipAPI(accountID:acct:)`
+- 「リストに追加」の通信の入口は`session.listMembershipAPI(accountID:acct:)`。シートで作ったリストもタブの並びに入る。「別のアカウントで」開いたシートには、そのアカウントのクライアントで作った`ListMembershipModel.API`を渡す
 
 ## 設定
 

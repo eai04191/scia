@@ -283,7 +283,7 @@ extension SessionController {
             do {
                 try await change(client)
                 self?.logger.info("debug \(operation, privacy: .public) done")
-                self?.loadTabSources()
+                self?.session.lists.reload(purpose: .action)
             } catch {
                 self?.logger.error("debug \(operation, privacy: .public) failed: \(SciaLog.describe(error), privacy: .public)")
             }

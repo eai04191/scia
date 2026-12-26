@@ -42,6 +42,8 @@ public final class AccountSession {
     /// ほかの人との関係と、それを変える手順。プロフィール、メニュー、人のリストで同じものを使い、どこで変えても、開いている画面すべてに伝わる。
     /// ミュートかブロックをした人の投稿と通知は、`statuses`に登録した一覧から除かれる。
     public let relationships: AccountRelationships
+    /// 自分のリストと、それを作る、変える、消す手順。変えたことはタブの並びに反映される。
+    public let lists: AccountLists
     /// フォローリクエストの承認と却下、通知の削除。済んだ通知は、`statuses`に登録した通知の一覧から除かれる。
     public let notificationActions: NotificationActions
     /// 現在のバージョンのサーバーが処理できないと分かった画像の形式。サーバーごとに端末に保存する。
@@ -77,7 +79,7 @@ public final class AccountSession {
     public var onCapabilitiesLoad: (ServerCapabilities) -> Void = { _ in }
     private var capabilitiesState: CapabilitiesState = .unknown
     private var capabilitiesLoad: Task<Void, Never>?
-    private var lists: [WeakList] = []
+    private var registeredLists: [WeakList] = []
     /// このアカウントが使うプリセットの設定。
     public let settings: AppSettings
     /// ログインしているほかのアカウント。「別のアカウントで」に、アカウントの切り替えのメニューと同じ順で並べる。ログインとログアウトがすぐ入るよう、使うたびに読む。読むだけでは何も送らない。
@@ -154,6 +156,7 @@ public final class AccountSession {
         hashtags = AccountHashtags(client: client, tasks: tasks.child(), closedReason: CancellationError(), statuses: statuses, clock: clock, now: now)
         signedInAccounts?.connect(hashtags, of: credential.id)
         relationships = AccountRelationships(api: AccountRelationships.API(client: client), tasks: tasks.child(), statuses: statuses, clock: clock) { [weak accounts] in accounts?.account($0)?.acct }
+        lists = AccountLists(client: client, settings: settings, account: credential.handle, tasks: tasks.child())
         notificationActions = NotificationActions(client: client, relationships: relationships, statuses: statuses, tasks: tasks.child())
         // キャッシュが自分で始めた通信も、ログアウトやアカウントの切り替えで止める。
         tasks.onClose { [weak accounts] in accounts?.close() }
@@ -176,7 +179,7 @@ public final class AccountSession {
         streamingHub.onChange = { [weak self, weak streamingHub] in
             guard let streamingHub else { return }
             diagnostics.setStreaming(streamingHub.state, subscriptions: streamingHub.subscriptions)
-            for list in self?.lists.compactMap(\.list) ?? [] {
+            for list in self?.registeredLists.compactMap(\.list) ?? [] {
                 list.streamingStateDidChange(diagnostics.streaming)
             }
         }
@@ -299,8 +302,8 @@ public final class AccountSession {
     /// タイムラインを登録し、やり直し、止めること、ストリーミングの接続の状態を受け取らせる。弱く持つので、外す必要はない。
     /// トークンが無効と分かったあとに登録したタイムラインは、その場で止める。無効になったときに止めたタイムラインと同じく、ログインし直すまで読まないようにするため。
     public func register(_ list: some SessionList) {
-        lists.removeAll { $0.list == nil }
-        lists.append(WeakList(list: list))
+        registeredLists.removeAll { $0.list == nil }
+        registeredLists.append(WeakList(list: list))
         list.streamingStateDidChange(diagnostics.streaming)
         if authorization.state == .invalid {
             list.stopUntilLogin(as: requestAccount)
@@ -313,7 +316,7 @@ public final class AccountSession {
     /// アプリを終了する前など、保存を待ってから進みたいときに呼ぶ。ストリーミングは切らない。失敗しても投げず、次の機会に保存し直す。
     /// 既読位置は、読み進めてから決まった時間が経ったときと、各タイムラインの`enterBackground()`でも保存するので、ふだんは呼ばなくてよい。
     public func saveReadPositions() async {
-        for list in lists.compactMap(\.list) {
+        for list in registeredLists.compactMap(\.list) {
             await list.saveReadPosition()
         }
     }
@@ -329,7 +332,7 @@ public final class AccountSession {
         loadCapabilities()
         // つながっていなければ、待っている間隔を飛ばして再接続する。
         streamingHub.recover()
-        for list in lists.compactMap(\.list) {
+        for list in registeredLists.compactMap(\.list) {
             list.recover()
         }
     }
@@ -338,7 +341,7 @@ public final class AccountSession {
     private func credentialsDidBecomeInvalid() {
         logger.info("credentials invalid")
         streamingHub.stopUntilLogin()
-        for list in lists.compactMap(\.list) {
+        for list in registeredLists.compactMap(\.list) {
             list.stopUntilLogin(as: requestAccount)
         }
         onCredentialsInvalid()
@@ -357,9 +360,9 @@ public final class AccountSession {
         ComposeRedraftService(client: client)
     }
 
-    /// ユーザーのメニューの「リストに追加」の通信API。
+    /// ユーザーのメニューの「リストに追加」の通信API。シートで作ったリストは、タブの並びにも入る。
     public func listMembershipAPI(accountID: String, acct: String) -> ListMembershipModel.API {
-        ListMembershipModel.API(client: client, accountID: accountID, acct: acct)
+        ListMembershipModel.API(client: client, accountID: accountID, acct: acct) { [lists] in lists.didCreate($0) }
     }
 
     // MARK: - 投稿欄の既定値

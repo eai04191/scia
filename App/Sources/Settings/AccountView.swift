@@ -37,6 +37,8 @@ struct AccountScreenContext {
     let appearance: (model: AccountPreferencesModel, webURL: URL)
     /// ミュートしたユーザー、ブロックしたユーザー、ブロックしたドメインの画面に渡すもの。
     let moderation: ModerationScreenContext
+    /// 自分のリスト。
+    let lists: AccountLists
     /// 名前を入れるアラートを出して、リストを作る。
     let createList: @MainActor () -> Void
     /// 確かめてから、リストを消す。
@@ -79,7 +81,7 @@ struct AccountView: View {
                 row(TabItem.followedTags.title, opens: .followedTags)
                 row(TabItem.scheduled.title, opens: .scheduled)
                 NavigationLink(SettingsTexts.Account.lists, as: .screen(.lists)) {
-                    AccountListsView(settings: settings, account: account, context: context)
+                    AccountListsView(context: context)
                 }
             } header: {
                 Text(account)
@@ -145,56 +147,62 @@ private struct AccountScreenRow: View {
 }
 
 /// 自分のリストを並べる。選択するとそのタイムラインを開き、右上の＋で作り、左へスワイプして消す。
-/// リストは、サーバーから読んでタブの並びに反映してあるもの（docs/tabs.mdの「リスト」）を出す。
 private struct AccountListsView: View {
-    let settings: AppSettings
-    let account: String
     let context: AccountScreenContext
 
-    private var lists: [(id: String, title: String)] {
-        settings.tabLayout(for: account).elements.compactMap { element in
-            guard case .item(.list(let id, let title), _) = element else { return nil }
-            return (id, title)
-        }
+    var body: some View {
+        content
+            .topEdgeEffectHiddenOnMac()
+            .navigationTitle(SettingsTexts.Account.lists)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button(SettingsTexts.createList, systemImage: "plus", action: context.createList)
+                }
+            }
     }
 
-    var body: some View {
-        List {
-            ForEach(lists, id: \.id) { list in
-                AccountScreenRow(title: list.title) { context.open(.list(id: list.id, title: list.title)) }
-                    .swipeActions {
-                        // 確かめてから消すので、スワイプしきっても行は残し、消せたら並びから外れる。
-                        Button(SettingsTexts.delete) { context.deleteList(list.id, list.title) }
-                            .tint(.red)
-                    }
+    @ViewBuilder
+    private var content: some View {
+        switch context.lists.content {
+        case .loaded(let lists):
+            List {
+                ForEach(lists) { list in
+                    AccountScreenRow(title: list.title) { context.open(.list(id: list.id, title: list.title)) }
+                        .swipeActions {
+                            // 確かめてから消すので、スワイプしきっても行は残し、消せたら並びから外れる。
+                            Button(SettingsTexts.delete) { context.deleteList(list.id, list.title) }
+                                .tint(.red)
+                        }
+                }
             }
-        }
-        .overlay {
-            if lists.isEmpty {
-                ContentUnavailableView(SettingsTexts.Account.noLists, systemImage: "list.bullet")
+            .overlay {
+                if lists.isEmpty {
+                    ContentUnavailableView(SettingsTexts.Account.noLists, systemImage: "list.bullet")
+                }
             }
-        }
-        .topEdgeEffectHiddenOnMac()
-        .navigationTitle(SettingsTexts.Account.lists)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button(SettingsTexts.createList, systemImage: "plus", action: context.createList)
+        case .failed(let failure):
+            ContentUnavailableView {
+                Label(SettingsTexts.loadFailed, systemImage: "exclamationmark.triangle")
+            } description: {
+                FailureReason(reason: failure)
+            } actions: {
+                Button(SettingsTexts.reload) { context.lists.reload(purpose: .action) }
             }
+        case .loading:
+            ProgressView()
         }
     }
 }
 
 /// `scia://lists`で開く、リストの画面の単独のシート。アカウントの画面からは、その中で進むので使わない。
 private struct AccountListsSheet: View {
-    let settings: AppSettings
-    let account: String
     let context: AccountScreenContext
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            AccountListsView(settings: settings, account: account, context: context)
+            AccountListsView(context: context)
                 .toolbar {
                     // 右上は「リストを作成」に使うので、閉じるボタンは左に置く。
                     ToolbarItem(placement: .cancellationAction) {
@@ -207,8 +215,8 @@ private struct AccountListsSheet: View {
 
 extension UIViewController {
     /// リストの画面を、いちばん手前の画面にシートで重ねて出す。
-    func presentAccountLists(settings: AppSettings, account: String, context: AccountScreenContext) {
-        presentOnFrontmost(UIHostingController(rootView: AccountListsSheet(settings: settings, account: account, context: context)), as: .screen(.lists))
+    func presentAccountLists(_ context: AccountScreenContext) {
+        presentOnFrontmost(UIHostingController(rootView: AccountListsSheet(context: context)), as: .screen(.lists))
     }
 
     /// アカウントの画面を、いちばん手前の画面にシートで重ねて出す。

@@ -16,11 +16,12 @@ public enum ActingAccount {
 
     /// 「最近の失敗」に残す投稿。ほかのアカウントのサーバーのIDでは、ウィンドウのアカウントで投稿を開けないので、メニューを出した投稿にする。
     /// - Parameter status: 操作した投稿。
-    func failureSubject(for status: Status?) -> OperationStatus.Subject? {
-        switch self {
-        case .current: status.map { OperationStatus.Subject($0) }
-        case .other(_, let original): original.map { OperationStatus.Subject($0) }
+    func failureRecording(for status: Status?) -> ActionFailure.Recording? {
+        let target = switch self {
+        case .current: status
+        case .other(_, let original): original
         }
+        return target.map { ActionFailure.Recording(subject: OperationStatus.Subject($0)) }
     }
 
     /// 済んだことと失敗の文の先頭に、どのアカウントで行ったかを付ける。ウィンドウのアカウントなら、そのまま返す。

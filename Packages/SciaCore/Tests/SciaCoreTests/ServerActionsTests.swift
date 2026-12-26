@@ -175,7 +175,7 @@ struct ServerActionsTests {
     /// お気に入りとブーストとリアクションは行を見れば分かり、消した投稿は行がなくなるので、ウィンドウのアカウントでは済んだことを伝えない。
     /// ほかのアカウントでは、ウィンドウのアカウントのタイムラインが変わらないので、どれも伝える。
     private static func rule(for tested: Case) -> Rule {
-        let recorded = ActionFailure.Style.chip(recording: OperationStatus.Subject(tested.asOther ? original : own))
+        let recorded = ActionFailure.Style.chip(recording: .init(subject: OperationStatus.Subject(tested.asOther ? original : own)))
         let notRecorded = tested.asOther ? ActionFailure.Style.chip(recording: nil) : .alert
         let actor = tested.asOther ? "@other" : nil
         func toggle(_ action: StatusInteractions.Action, tellsCurrentAccount: Bool = false, addsOnly: Bool = false) -> Rule {
