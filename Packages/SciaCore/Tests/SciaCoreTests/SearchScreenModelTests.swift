@@ -225,6 +225,25 @@ struct SearchScreenModelTests {
         #expect(returned.keepsOffset && returned.topID == nil && !returned.isFromTop)
     }
 
+    /// 最近の検索が並んでいるときに確定したら、その語を打ったときと同じ行にその場で替えてから、閉じる動きで消す。最近の検索を全部閉じる動きで消すと、薄くなっていく行に、中央の読み込み中が重なって見えるため。
+    @Test func recentsAreReplacedByActionRowBeforeClosing() throws {
+        let server = Server()
+        let opened = Opened(server)
+        defer { opened.close() }
+        let model = try #require(opened.model)
+        opened.recents.record("cat")
+        opened.recents.record("dog")
+        model.startIfNeeded()
+        #expect(opened.rows == ["[recents]", "recent-dog", "recent-cat"])
+
+        let shown = opened.display.entriesCalls.count
+        #expect(model.select(.recent("cat")) == nil)
+        let calls = opened.display.entriesCalls.dropFirst(shown)
+        #expect(calls.map { $0.entries.map(\.id) } == [[.search("action-search(\"cat\")")], []])
+        #expect(calls.map(\.isTransition) == [false, true])
+        #expect(opened.display.contentState == .loading)
+    }
+
     /// 空の語は確定しない。
     @Test func emptyWordIsNotSubmitted() throws {
         let server = Server()

@@ -84,6 +84,10 @@ public final class SearchScreenModel: TimelineModel {
     /// 使う人が打った語を確定したときは、候補のユーザーとハッシュタグを、その種類の結果が届くまで残す。URLなどで違う語を渡されたときは残さない。
     public func submit(_ text: String) {
         guard let input = SearchInput(text) else { return }
+        if !suggestions.content.recents.isEmpty {
+            // 最近の検索を全部閉じる動きで消すと、薄くなっていく行に中央の読み込み中が重なって見えるので、その語を打ったときと同じ行に、先に替えておく。
+            update(text, isComposing: false)
+        }
         isShowingResults = true
         suggestions.submit(text)
         submission?.results.stop()

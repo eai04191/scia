@@ -79,6 +79,26 @@ struct RemovalMotionTests {
         #expect(harness.viewController.isAtTop)
     }
 
+    /// すべての行を閉じるときは、閉じ終えるのを待たずに、行がないときの表示を全面に出す。待つと、行が消えてから出るまで、何も出ない間ができるため。検索の確定で使う。
+    @Test func emptyContentAppearsWhileAllRowsClose() throws {
+        let harness = try TimelineHarness()
+        defer { harness.tearDown() }
+        let viewController = harness.viewController
+        harness.setStatuses(StatusFactory.make(count: 3, startingAt: 1_000))
+        harness.window.layoutIfNeeded()
+
+        viewController.transition(to: [], fromTop: true)
+        viewController.setContentState(.loading)
+        harness.window.layoutIfNeeded()
+        let closingCells = harness.collectionView.subviews.compactMap { $0 as? UICollectionViewCell }.filter { isAnimating($0) }
+        #expect(!closingCells.isEmpty, "行が、閉じる動きを付けずに消えました")
+        #expect(viewController.contentUnavailableConfiguration != nil, "行を閉じている間に、読み込み中が出ていません")
+
+        viewController.transition(to: StatusFactory.make(count: 2, startingAt: 2_000).map(TimelineEntry.status), fromTop: false)
+        harness.window.layoutIfNeeded()
+        #expect(viewController.contentUnavailableConfiguration == nil, "次の行が届いたあとも、読み込み中が残っています")
+    }
+
     /// 使う人の操作によらない削除は、動かさずに読んでいる位置を保つ。
     @Test func removalNotByUserDoesNotAnimate() throws {
         let harness = try TimelineHarness()

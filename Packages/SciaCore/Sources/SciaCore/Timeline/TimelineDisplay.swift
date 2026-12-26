@@ -49,10 +49,10 @@ public protocol TimelineDisplay: AnyObject {
     func setEntries(_ entries: [TimelineEntry], keeping anchorID: TimelineEntry.ID?, placingAtTop topID: TimelineEntry.ID?, keepsOffset: Bool, cause: TimelineChangeCause, keepingRowContentsOf base: [TimelineEntry]?)
     /// 使う人の操作の結果として、表示中の行を`entries`で置き換える。足す、消す、並べ替えるをどれも動きで見せる。動かせなければ、動かさずに置き換える。
     /// 検索の確定のように、操作のすぐあとに届く結果も操作の結果として見せるときに使う。
-    /// 行が全部消えるときは、閉じ終えるまで、`setContentState(_:)`で届いた読み込み中や0件の表示を出さない。薄くなっていく行に重なって見えるため。
+    /// 行が全部消えるときも、`setContentState(_:)`で届いた読み込み中や0件の表示は、閉じ終えるのを待たずに出す。待つと、行が消えてから出るまで、何も出ない間ができるため。
     /// - Parameter fromTop: 一番上から見せる。下へスクロールしていれば、残る行ごと動かして一番上へ戻す。falseなら、スクロール位置をそのまま保つ。
     func transition(to entries: [TimelineEntry], fromTop: Bool)
-    /// 行がないときに、全体に出す表示を替える。`transition(to:fromTop:)`で行が全部消える動きの途中に届いたら、閉じ終えてから出す。
+    /// 行がないときに、全体に出す表示を替える。
     func setContentState(_ state: TimelineContentState)
     func setFooterState(_ state: TimelineFooterState)
     /// 読み込み中のギャップを読み込み中の表示に、読めなかったギャップを読めなかった表示にする。
