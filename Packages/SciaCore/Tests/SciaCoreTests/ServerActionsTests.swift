@@ -248,6 +248,44 @@ struct ServerActionsTests {
         #expect(fixture.list.removed.isEmpty)
     }
 
+    /// 確かめずに送る変更は、相手との関係を渡さなくても、渡したときと同じように送って伝える。確かめてから送る変更は、確認の文に関係が要るので、関係なしでは作れない。
+    @Test(arguments: [
+        UserRelationChange.follow, .unfollow, .cancelFollowRequest, .showReblogs(true), .notify(true), .endorse(true), .mute(nil), .unmute, .block, .unblock,
+        .blockDomain("remote.example"), .unblockDomain("remote.example"),
+    ], [false, true])
+    func changeWithoutConfirmationNeedsNoRelation(_ change: UserRelationChange, asOther: Bool) async throws {
+        let person = Account(id: Self.relation.accountID, username: "bob", acct: Self.relation.acct, displayName: "Bob", avatar: nil)
+        var sent: [[String]] = []
+        var titles: [String?] = []
+        for passesRelation in [true, false] {
+            let fixture = try Fixture()
+            let account = fixture.account(asOther: asOther)
+            let related = fixture.actions.change(change, of: Self.relation, as: account)
+            let action = passesRelation ? related : fixture.actions.change(change, of: person, as: account)
+            if !passesRelation { #expect((action == nil) == (related.confirmation != nil)) }
+            guard let action else { return }
+            var outcomes: [ServerAction.Outcome] = []
+            action.send { outcomes.append($0) }
+            try await waitUntil { !outcomes.isEmpty }
+            guard case .done(let notice) = outcomes.first else {
+                Issue.record("済んだことになっていない")
+                return
+            }
+            sent.append(fixture.changes)
+            titles.append(notice?.title)
+        }
+        #expect(sent[0] == sent[1])
+        #expect(titles[0] == titles[1])
+    }
+
+    /// ミュートとブロックの人のリストには、読んだ関係がない。行を外す変更は、関係を渡さずに送れるものに限る。
+    @Test(arguments: [AccountListKind.mutes, .blocks])
+    func removalFromPeopleListNeedsNoRelation(kind: AccountListKind) throws {
+        let fixture = try Fixture()
+        let person = Account(id: "7", username: "bob", acct: "bob@remote.example", displayName: "Bob", avatar: nil)
+        #expect(fixture.actions.change(try #require(kind.removalChange), of: person, as: .current) != nil)
+    }
+
     /// 前の操作の結果を待っている間に、同じ操作をもう一度選択しても、重ねて送らず、結果も1回だけ伝える。
     @Test(arguments: Case.all)
     func sameOperationIsNotSentTwice(_ tested: Case) async throws {

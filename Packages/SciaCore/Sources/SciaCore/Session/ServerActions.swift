@@ -179,11 +179,23 @@ public final class ServerActions {
     /// 人との関係を変える。フォローを外す、フォローリクエストを取り消す、ブロックする操作は、誤って選択すると戻しにくいので確かめる。
     /// - Parameter relation: 相手と、メニューを組んだときの関係。`account`がほかのアカウントなら、IDはそのアカウントのサーバーのもの。
     public func change(_ change: UserRelationChange, of relation: UserRelation, as account: ActingAccount) -> ServerAction {
+        let confirmation = Confirmation.relationChange(change, acct: relation.acct, endorsed: relation.relationship.endorsed, actor: account.other?.actor)
+        return self.change(change, ofAccount: relation.accountID, as: account, confirmation: confirmation)
+    }
+
+    /// 確かめずに送る関係の変更を、相手との関係を渡さずに行う。ミュートとブロックの人のリストでの解除のように、関係を読んでいない画面で使う。
+    /// - Parameter person: 相手。`account`がほかのアカウントなら、そのアカウントのサーバーで見つけたもの。
+    /// - Returns: 確かめてから送る変更ではnil。確認の文に、相手をプロフィールで紹介しているかが要るので、`UserRelation`を渡すほうを使う。
+    public func change(_ change: UserRelationChange, of person: Account, as account: ActingAccount) -> ServerAction? {
+        guard Confirmation.relationChange(change, acct: person.acct) == nil else { return nil }
+        return self.change(change, ofAccount: person.id, as: account, confirmation: nil)
+    }
+
+    private func change(_ change: UserRelationChange, ofAccount id: String, as account: ActingAccount, confirmation: Confirmation<Proceed>?) -> ServerAction {
         let relationships = account.other?.relationships ?? session.relationships
         let report = Report(name: "relation", noticeID: "user.relationChanged", failureTitle: change.failureTitle, failureStyle: Self.peopleFailureStyle(account))
-        let confirmation = Confirmation.relationChange(change, acct: relation.acct, endorsed: relation.relationship.endorsed, actor: account.other?.actor)
         return action(report, as: account, confirmation: confirmation) {
-            guard case .sent(let relationship) = try await relationships.send(change, to: relation.accountID) else { return .skipped }
+            guard case .sent(let relationship) = try await relationships.send(change, to: id) else { return .skipped }
             return .done(change.doneTitle(relationship))
         }
     }

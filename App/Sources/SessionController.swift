@@ -1622,9 +1622,8 @@ final class SessionController {
     private func makeModerationList(_ kind: AccountListKind) -> TimelineViewController {
         let (model, viewController) = makeAccountList(kind)
         viewController.onRemoveAccount = { [weak self] account in
-            guard let self, let change = kind.removalChange else { return }
-            let relationship = session.relationships[account.id] ?? Relationship(id: account.id)
-            run(serverActions.change(change, of: UserRelation(accountID: account.id, acct: account.acct, relationship: relationship), as: .current))
+            guard let self, let change = kind.removalChange, let action = serverActions.change(change, of: account, as: .current) else { return }
+            run(action)
         }
         viewController.onOpenProfile = { [weak self] account in
             self?.closeScreensForDestination { [weak self] in

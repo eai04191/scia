@@ -93,7 +93,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - 中央と末尾に出す失敗（`TimelineContentState.failed`、`TimelineFooterState.failed`）に`loggedOutAccount`があれば、再試行のボタンの代わりに、そのアカウントにログインし直すボタンを置く。ボタンの名前は`TimelineScreenTexts.recovery(from:retry:)`、読み込めなかったギャップの行と検索の結果の行の文は`rowFailure(_:)`。トークンが無効と分かったら、セッションが登録した一覧を止め、この失敗を自分で画面に渡させるので、UIから止めたり、読み込み中の表示を替えたりしない（[notices.md](notices.md)の「場面ごと」）
 - ブックマーク、お気に入り、引用した投稿（`SavedStatusesModel`）と、フォロー中のハッシュタグ（`FollowedTagsModel`）には、`TimelineModel`の関数のほかに、その一覧のあるタブを選んでいるかを`setTabSelected(_:)`で、アプリに戻ったことを`enterForeground()`で伝える。タブに置かずに開いたときは、開いた先のタブを選んでいるかを伝える。伝えないと、ほかの端末で変えた分が入らず、ブックマークなどでは外した行も残り続ける。`setVisible(_:)`とは違い、スレッドやビューアを上に重ねても、タブを選んでいる間はtrueのままにする
 - 人のリスト（お気に入りした人、フォロワー、リストのメンバー、ミュート、ブロックなど）は、どれも`AccountListModel`を種類（`AccountListKind`）だけ替えて作る。見出しと、人がいないときの文は`TimelineTexts.accountList(_:)`、行のスワイプで解除する操作の名前とアイコンは`AccountListKind.removalTitle`と`removalChange`
-  - ミュートとブロックの解除は`ServerActions.change(_:of:as:)`で送る。行は、サーバーが受け付けたら除かれる
+  - ミュートとブロックの解除は`removalChange`と行の`Account`を`ServerActions.change(_:of:as:)`に渡して送る。確かめずに送る変更なので、相手との関係は読まなくてよい。行は、サーバーが受け付けたら除かれる
   - リストのメンバーは`changeMember(_:adds:)`で足したり外したりする。失敗は`onMemberFailure`で届くので、必ず出す
   - 足す人を探す画面のモデルは`ListMemberSearchModel(members:session:)`で、メンバーの画面のモデルから作る（[lists.md](lists.md)の「メンバー」）。`isLoaded`がtrueになるまでは開けないようにする。検索欄の下に`content`を出し、検索欄の文字は、変換の途中かと一緒に`update(_:isComposing:)`へ渡す。変換を確定して文字が変わらなくても、もう一度渡す
 - 検索の画面は`SearchScreenModel(recents:session:)`で作る。検索欄の下の1つのリストに、打っている間は候補と最近の検索を、確定したら結果を並べる（[search.md](search.md)）。リストは`TimelineModel`の関数でつなぎ、検索欄で起きたことは`beginEditing(_:)`、`update(_:isComposing:)`、`submit(_:)`、`returnToResults()`で伝える
