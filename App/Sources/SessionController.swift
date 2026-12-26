@@ -198,8 +198,6 @@ final class SessionController {
     }()
     /// 「接続の状態」画面に出す、このセッションの接続の状態。
     let diagnostics: ConnectionDiagnostics
-    /// 投稿のIDと変換を受け取り、表示しているすべてのタイムラインで、その投稿とそれをブーストした投稿を変える。
-    private let updateStatusEverywhere: StatusInteractions.Update
     let interactions: StatusInteractions
     /// 投稿にリアクションする絵文字ピッカー。開くときに、カスタム絵文字と最近使った絵文字を読む。
     private lazy var emojiReactionPicker = {
@@ -247,8 +245,6 @@ final class SessionController {
     private var hasStartedAfterHome = false
     /// 画面遷移に、チップの列を相乗りさせる。
     private let navigationDelegate = NoticeNavigationDelegate()
-    /// 開いているプロフィール画面。投稿への操作の結果を反映するために持つ。閉じたものは自然に消える。
-    private let profiles: ProfileRegistry
     private let moderation: ModerationScreens
     /// 開いているスレッドの画面。投稿への操作の結果を反映するために持つ。閉じたものは自然に消える。
     private let threads: ThreadRegistry
@@ -460,33 +456,15 @@ final class SessionController {
         let pushedFeeds = PushedFeedRegistry()
         self.pushedFeeds = pushedFeeds
         self.client = client
-        let profiles = ProfileRegistry()
-        self.profiles = profiles
         moderation = ModerationScreens(session: session)
         let threads = ThreadRegistry()
         self.threads = threads
-        // 同じ投稿がいくつものタブと開いているプロフィールやスレッドにあることがあるため、どれにも反映する。
-        let statuses = session.statuses
-        let updateStatusEverywhere: StatusInteractions.Update = { id, transform in
-            statuses.updateStatus(id, transform)
-        }
-        self.updateStatusEverywhere = updateStatusEverywhere
         AppDependencies.postCrashGuard.activate(accountID: credential.id)
-        interactions = StatusInteractions(operations: .init(client: client), update: updateStatusEverywhere)
-        // 付けた投稿は、サーバーが受け付けたところでブックマークやお気に入りのタイムラインの先頭に入れる。外したときは行を残す。
-        // 固定した投稿は、開いている自分のプロフィールで再読み込みする。
-        interactions.onSettle = { [pushedSavedLists] action, status in
-            for list in [bookmarks, favourites] + pushedSavedLists.allObjects {
-                list.statusDidSettle(action, status)
-            }
-            if action == .pin {
-                profiles.reloadPinned(of: credential.accountID)
-            }
-        }
+        interactions = StatusInteractions(session: session)
         polls = session.polls
         let timelines = timelines
-        let statusRefresher = StatusRefresher(client: client) { refetched in
-            updateStatusEverywhere(refetched.id) { $0.adoptingRefreshed(of: refetched) }
+        let statusRefresher = StatusRefresher(client: client) { [statuses = session.statuses] refetched in
+            statuses.updateStatus(refetched.id) { $0.adoptingRefreshed(of: refetched) }
         }
         self.statusRefresher = statusRefresher
         // セッションを閉じたら、取り直している途中でも止める。前のアカウントのトークンで取り直し続けないため。
@@ -641,11 +619,6 @@ final class SessionController {
             writingAccountSwitcher.choose(id ?? self.credential.id)
         }
         writingAccountSwitcher.onSlowChange = { [weak self] _ in self?.showSlowFetchProgress() }
-        session.hashtags.addListener(owner: self) { [weak self] event in
-            // 開いている自分のプロフィールの棚は、自分のタグをキャッシュせずに読むので、変えたら再読み込みする。
-            guard let self, case .featuredChanged = event else { return }
-            profiles.reloadFeatured(of: self.credential.accountID)
-        }
         session.onCredentialsInvalid = { [weak self] in self?.credentialsDidBecomeInvalid() }
         session.onCapabilitiesLoad = { [weak self] capabilities in
             if let style = capabilities.emojiReactions {
@@ -1092,7 +1065,8 @@ final class SessionController {
     /// 並びに出たプロフィールのタブを整える。アカウントを読めたら、プロフィール画面に差し替え、前に出ている間は新着を読ませる。
     private func configureProfileTab(_ loading: ProfileTabLoadingViewController, for item: TabItem, in navigation: ContentNavigationController) {
         installAccountButton(on: loading)
-        loading.describe = { [weak self] error in self?.failureReason(for: error) ?? ErrorPresentation(error) }
+        loading.onLogIn = { [weak self] in self?.reauthenticate($0) }
+        session.register(loading)
         configure(navigation) { navigation in
             (navigation.viewControllers.first as? TimelineViewController)?.scrollToNewest()
         }
@@ -1100,18 +1074,17 @@ final class SessionController {
             self?.loadProfileTabIcon(of: account, for: item)
         }
         loading.onLoad = { [weak self, weak navigation] account in
-            guard let self, let navigation, let tasks = profileTabs.tasks(for: item) else { return }
-            let (controller, viewController) = makeProfile(account, tasks: tasks.child())
+            guard let self, let navigation else { return }
+            let (controller, viewController) = makeProfile(account, readsNewWhileShown: true)
             configureTabRoot(viewController)
             viewController.screenBarItems.append(tabToggleItem(for: item))
             // 切り替えタブの中なら、見出しのメニューで項目を切り替える。タブの並びは一番下の画面に付けているので、差し替える画面に移す。
             viewController.navigationItem.titleMenuProvider = navigation.viewControllers.first?.navigationItem.titleMenuProvider
-            controller.readsNewWhileShown()
             // 差し替えると画面が出始めて読み始めるので、その前にバックグラウンドかどうかを伝える。
-            profileTabs.setController(controller, for: item)
+            profileTabs.setModel(controller.model, for: item)
             // 読んでいる間に奥の画面をプッシュすることはないので、一番下の画面だけを差し替える。
             navigation.replaceRoot(with: viewController, as: .profile(acct: account.acct))
-            controller.start()
+            controller.model.startIfNeeded()
         }
     }
 
@@ -1615,19 +1588,18 @@ final class SessionController {
     }
 
     private func pushProfile(_ account: Account, from source: UIViewController) {
-        let (controller, viewController) = makeProfile(account, tasks: tasks.child())
+        let (controller, viewController) = makeProfile(account, readsNewWhileShown: false)
         viewController.screenBarItems.append(tabToggleItem(for: .profile(accountID: account.id, acct: account.acct), avatarURL: settings.userDisplays.display(of: account, in: settings).avatarStatic))
         UserAction.openProfile.record()
         source.navigationController?.push(viewController, as: .profile(acct: account.acct))
-        controller.start()
+        controller.model.startIfNeeded()
     }
 
     /// プロフィール画面を作り、投稿への操作とリンクを開けるようにする。プッシュするものとタブに置くもので使う。
-    private func makeProfile(_ account: Account, tasks: TaskScope) -> (ProfileController, TimelineViewController) {
-        let (controller, viewController) = ProfileController.make(account: accounts.latest(of: account), client: client, relationships: session.relationships, settings: settings, tasks: tasks) { [weak self] error, title in
-            self?.handle(error, title: title)
-        }
+    private func makeProfile(_ account: Account, readsNewWhileShown: Bool) -> (ProfileController, TimelineViewController) {
+        let (controller, viewController) = ProfileController.make(account: account, session: session, readsNewWhileShown: readsNewWhileShown)
         configure(viewController)
+        controller.model.onFollowFailure = { [weak self] in self?.show($0) }
         controller.onEditProfile = { [weak self] in self?.presentProfileEditor() }
         controller.onEditUserDisplay = { [weak self] in self?.presentUserDisplayEditor(for: $0) }
         controller.onOpenAccountList = { [weak self, weak viewController] kind in
@@ -1638,8 +1610,6 @@ final class SessionController {
             guard let viewController else { return }
             self?.open(destination, inProfileFrom: viewController)
         }
-        profiles.add(controller)
-        session.statuses.register(controller)
         return (controller, viewController)
     }
 
@@ -2067,11 +2037,7 @@ final class SessionController {
     ///   - debugCrop: デバッグURLで渡した、読み込んだあとにダミーの画像で切り抜きを開く画像。
     func presentProfileEditor(debugNote: String? = nil, debugField: String? = nil, debugCrop: ProfileImage? = nil) {
         let editor = ProfileEditor(session: session)
-        // そのあとに注目のハッシュタグや紹介を送れずにシートが閉じられなくても、保存できたプロフィールは開いている自分のプロフィールに反映する。
-        editor.onProfileSaved = { [weak self] saved in
-            self?.cachedMyAccount = saved.account
-            self?.profiles.apply(edited: saved.account)
-        }
+        editor.onProfileSaved = { [weak self] saved in self?.cachedMyAccount = saved.account }
         // 上限を読めなければ、4.6.0より前のMastodonの値のまま使う。超えた分はサーバーが拒む。
         tasks.run(.action) { [weak self] in
             guard let configuration = await self?.session.loadInstanceConfiguration() else { return }
@@ -4046,16 +4012,16 @@ private final class ServerFeedRegistry {
 }
 
 /// タブに置いたプロフィール。項目ごとに、アカウントを読むまでの画面から始めるナビゲーションを持つ。
-/// 読めたら、セッションがプロフィール画面に差し替え、`setController`で渡す。プロフィール画面は、ナビゲーションの一番下の画面が生かしている。
+/// 読めたら、セッションがプロフィール画面に差し替え、そのモデルを`setModel`で渡す。プロフィール画面とモデルは、ナビゲーションの一番下の画面が生かしている。
 @MainActor
 private final class ProfileTabRegistry {
     private struct Entry {
         let navigation: ContentNavigationController
         /// アカウントを読む画面。プロフィール画面に差し替えたあとも、アバターを再読み込みするのに使う。
         let loading: ProfileTabLoadingViewController
-        /// この項目で始めた処理の所有者。外したときに閉じ、読み込みと新着の再読み込みを止める。
+        /// アカウントとアバターを読む処理の所有者。外したときに閉じる。
         let tasks: TaskScope
-        weak var controller: ProfileController?
+        weak var model: ProfileModel?
     }
 
     private let make: (TabItem) -> (ProfileTabLoadingViewController, TaskScope)?
@@ -4091,11 +4057,11 @@ private final class ProfileTabRegistry {
         entries[item]?.loading
     }
 
-    /// アカウントを読めて作ったプロフィール画面を渡す。読んでいる間にバックグラウンドへ入っていたら、そのことを伝える。
-    func setController(_ controller: ProfileController, for item: TabItem) {
-        entries[item]?.controller = controller
+    /// アカウントを読めて作ったプロフィール画面のモデルを渡す。読んでいる間にバックグラウンドへ入っていたら、そのことを伝える。
+    func setModel(_ model: ProfileModel, for item: TabItem) {
+        entries[item]?.model = model
         if !isInForeground {
-            controller.enterBackground()
+            model.enterBackground()
         }
     }
 
@@ -4105,14 +4071,14 @@ private final class ProfileTabRegistry {
     func enterForeground() {
         isInForeground = true
         for entry in entries.values {
-            entry.controller?.enterForeground()
+            entry.model?.enterForeground()
         }
     }
 
     func enterBackground() {
         isInForeground = false
         for entry in entries.values {
-            entry.controller?.enterBackground()
+            entry.model?.enterBackground()
         }
     }
 
@@ -4122,6 +4088,7 @@ private final class ProfileTabRegistry {
         var removed: [TabItem] = []
         for (item, entry) in entries where !items.contains(item) {
             entry.tasks.close()
+            entry.model?.stop()
             entries[item] = nil
             removed.append(item)
         }
@@ -4186,45 +4153,6 @@ private final class ThreadRegistry {
 @MainActor
 private final class SessionReference {
     weak var session: SessionController?
-}
-
-/// 開いているプロフィール画面を弱く持つ。
-@MainActor
-private final class ProfileRegistry {
-    private struct Entry {
-        weak var controller: ProfileController?
-    }
-
-    private var entries: [Entry] = []
-
-    func add(_ controller: ProfileController) {
-        entries.removeAll { $0.controller == nil }
-        entries.append(Entry(controller: controller))
-    }
-
-    /// 編集して保存した自分のプロフィールを、開いている自分のプロフィールに反映する。
-    func apply(edited account: Account) {
-        entries.removeAll { $0.controller == nil }
-        for entry in entries where entry.controller?.accountID == account.id {
-            entry.controller?.apply(edited: account)
-        }
-    }
-
-    /// `accountID`のプロフィールを開いていれば、固定された投稿を再読み込みする。
-    func reloadPinned(of accountID: String) {
-        entries.removeAll { $0.controller == nil }
-        for entry in entries where entry.controller?.accountID == accountID {
-            entry.controller?.reloadPinned()
-        }
-    }
-
-    /// `accountID`のプロフィールを開いていれば、注目のハッシュタグと紹介しているユーザーを再読み込みする。
-    func reloadFeatured(of accountID: String) {
-        entries.removeAll { $0.controller == nil }
-        for entry in entries where entry.controller?.accountID == accountID {
-            entry.controller?.reloadFeatured()
-        }
-    }
 }
 
 /// 選んでいるタブをもう一度選択したとき、奥の画面を開いていれば標準どおり最初の画面へ戻し、最初の画面にいれば`reselectRoot(of:)`の動きをする。

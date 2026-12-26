@@ -91,9 +91,11 @@ public final class ProfileEditor {
     /// 保存で、紹介するか外すのを1人送れるたびに、変わったあとの相手との関係で呼ぶ。
     /// ユーザーのメニューの項目が、キャッシュした前の関係で組まれないようにするのに使う。`init(session:)`で作れば、`AccountSession.relationships`に伝わる。
     @ObservationIgnored public var onRelationshipChange: (@MainActor (Relationship) -> Void)?
-    /// 保存で、プロフィールの項目を送れたときに呼ぶ。そのあとに注目のハッシュタグや紹介しているアカウントを送れなくても呼ぶ。
-    /// サーバーにはもう保存されているので、開いている自分のプロフィールに反映するのに使う。
+    /// 保存で、プロフィールの項目を送れたときに呼ぶ。サーバーにはもう保存されているので、そのあとに注目のハッシュタグや紹介しているアカウントを送れなくても呼ぶ。
+    /// 開いている自分のプロフィールには、`init(session:)`で作れば自分で反映するので、UIがキャッシュしている自分のアカウントを替えるのに使う。
     @ObservationIgnored public var onProfileSaved: (@MainActor (ProfileSource) -> Void)?
+    /// 保存した自分のプロフィールを、開いている画面に反映する。UIが`onProfileSaved`を入れても外れないよう、別に持つ。
+    @ObservationIgnored private var showSavedAccount: ((Account) -> Void)?
     /// 上限。サーバーの設定を読めなければ、4.6.0より前のMastodonの値のまま使う。超えた分はサーバーが422で拒む。
     public var limits: ProfileLimits
     public var charactersReservedPerURL: Int
@@ -105,11 +107,12 @@ public final class ProfileEditor {
         self.api = api
     }
 
-    /// `session`のアカウントのプロフィールの編集。変えた注目のハッシュタグと紹介しているユーザーは、`session`の`hashtags`と`relationships`に伝わる。
+    /// `session`のアカウントのプロフィールの編集。変えた注目のハッシュタグと紹介しているユーザーは`session`の`hashtags`と`relationships`に、保存したプロフィールは開いている自分のプロフィール（`ProfileModel`）に伝わる。
     public convenience init(session: AccountSession) {
         self.init(api: API(client: session.client))
         onFeaturedChange = { [hashtags = session.hashtags] in hashtags.featuredDidChange() }
         onRelationshipChange = { [relationships = session.relationships] in relationships.receive($0) }
+        showSavedAccount = { [statuses = session.statuses] in statuses.accountWasEdited($0) }
     }
 
     /// プロフィールの項目と、注目のハッシュタグと、紹介しているアカウントを並べて読む。どれかが読めなくても、ほかは編集できる。
@@ -265,6 +268,7 @@ public final class ProfileEditor {
         let saved = try await api.save(draft)
         source = .loaded(saved)
         self.draft = ProfileDraft(source: saved)
+        showSavedAccount?(saved.account)
         onProfileSaved?(saved)
         return saved
     }

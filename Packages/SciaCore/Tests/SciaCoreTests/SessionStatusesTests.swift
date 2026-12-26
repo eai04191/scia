@@ -5,6 +5,7 @@ import Testing
 
 /// 投稿欄から送った結果と、ミュートやブロックをした人を、セッションの一覧へ配る。
 @MainActor
+@Suite(.scratch)
 struct SessionStatusesTests {
     /// 渡された変化を記録する一覧。`receivesPosted`なら、送った投稿を受け取る。
     private final class RecordingList: SessionStatusList {
@@ -80,7 +81,7 @@ struct SessionStatusesTests {
     }
 
     /// 隠した人の行は、どの一覧からも、使う人の操作の結果として閉じる動きで除く。通知を隠さないミュートでは、通知は並べたままにする。
-    /// 解除したら、そのあとに読んだ行は並べる。
+    /// 解除したら、そのあとに読んだ行は並べる。プロフィールの投稿は、その人のものでも除かない。
     @Test(arguments: TestedList.allCases.filter { ![.notificationRequests, .followers].contains($0) }, [
         Relationship(id: "2", muting: true),
         Relationship(id: "2", muting: true, mutingNotifications: true),
@@ -94,11 +95,12 @@ struct SessionStatusesTests {
         let statusList = try #require(driver.statusList)
         statuses.register(statusList)
         try await driver.load()
-        let isNotifications = list == .notifications || list == .accountNotifications
+        let hidesNotifications = relationship.blocking || relationship.mutingNotifications
+        let keepsRows = list == .profile || [.notifications, .accountNotifications].contains(list) && !hidesNotifications
 
         statuses.setAccount(relationship)
 
-        guard !isNotifications || relationship.blocking || relationship.mutingNotifications else {
+        guard !keepsRows else {
             #expect(driver.display.entries.count == 3)
             return
         }

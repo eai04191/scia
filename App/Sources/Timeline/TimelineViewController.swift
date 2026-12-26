@@ -1847,10 +1847,15 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
     func setContentState(_ state: ContentState) {
         contentState = state
         setNeedsUpdateContentUnavailableConfiguration()
+        if headerView != nil { redrawFooter() }
     }
 
     func setFooterState(_ state: FooterState) {
         footerState = state
+        redrawFooter()
+    }
+
+    private func redrawFooter() {
         if let footer = collectionView.visibleSupplementaryViews(ofKind: UICollectionView.elementKindSectionFooter).first as? TimelineFooterView {
             configure(footer)
             growIfClipped(footer)
@@ -2583,7 +2588,17 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
         // ヘッダーのあるタイムラインでは、投稿がないことも全面の表示ではなくフッターで示す。ヘッダーのないタイムラインでは全面の表示が示すので、フッターには出さない。
         // データソースを作る途中でも呼ばれるため、データソースではなく表示中の要素から数える。
         let reachedEndText = entries.isEmpty ? (headerView == nil ? "" : texts.empty) : texts.reachedEnd
-        footer.apply(footerState, reachedEndText: reachedEndText)
+        footer.apply(shownFooterState, reachedEndText: reachedEndText)
+    }
+
+    /// ヘッダーのあるタイムラインに行がない間は、全面に出す読み込み中と失敗を、フッターに出す。
+    private var shownFooterState: FooterState {
+        guard headerView != nil, entries.isEmpty else { return footerState }
+        return switch contentState {
+        case .loading: .loading
+        case .failed(let failure): .failed(failure)
+        case .loaded, .regenerating, .unavailable: footerState
+        }
     }
 
     /// 読めなかった投稿や通知の行。読めなかったことを隠さず、開けるならブラウザで開けることを示す。

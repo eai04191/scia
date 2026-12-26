@@ -5,20 +5,20 @@ import os
 ///
 /// ウィンドウのアカウントは`AccountSession.relationships`、「別のアカウントで」は`OtherAccount.relationships`を使う。
 /// - 読んだ関係はキャッシュする。ユーザーのメニューの関係の項目は、キャッシュした関係でその場で組む。読み込み中の行を出してから中身を差し替えると、開く途中のサブメニューの動きが崩れるため
-/// - 変更は`send(_:to:)`で送る。変わったことは、開いている画面すべてに`addListener(owner:showing:_:)`で伝わるので、どの画面で変えても同じになる
+/// - 変更は`send(_:to:)`で送る。変わったことは、開いているプロフィール（`ProfileModel`）と人のリスト（`AccountListModel`）に伝わるので、どの画面で変えても同じになる
 /// - ミュートかブロックをした人の投稿と通知は、`SessionStatuses`に登録した一覧から除かれる
 ///
 /// 同じアカウントを開いているほかのウィンドウには伝わらない。
 @MainActor
 public final class AccountRelationships {
     /// APIの呼び出し処理。テストでは差し替える。
-    public struct API: Sendable {
+    struct API: Sendable {
         /// 相手たちとの関係を、まとめて読む。
-        public var load: @Sendable ([String]) async throws -> [Relationship]
+        var load: @Sendable ([String]) async throws -> [Relationship]
         /// 変更を相手へ送り、変わったあとの関係を返す。サーバーが受け付けたあとに関係を読めなければ、`RelationChangeAppliedError`を投げる。
-        public var send: @Sendable (UserRelationChange, String) async throws -> Relationship
+        var send: @Sendable (UserRelationChange, String) async throws -> Relationship
 
-        public init(
+        init(
             load: @escaping @Sendable ([String]) async throws -> [Relationship],
             send: @escaping @Sendable (UserRelationChange, String) async throws -> Relationship
         ) {
@@ -26,13 +26,13 @@ public final class AccountRelationships {
             self.send = send
         }
 
-        public init(client: MastodonClient) {
+        init(client: MastodonClient) {
             self.init(load: { try await client.relationships($0) }, send: { try await client.send($0, to: $1) })
         }
     }
 
     /// 起きたこと。
-    public enum Event {
+    enum Event {
         /// 相手との関係が分かった。変更の応答でも、再読み込みでも届く。前と同じでも届く。
         case updated(Relationship)
         /// そのIDの人の、フォロワー数が変わりうる変更をした。応答の関係には数がないので、出している画面はアカウントを再読み込みする。
@@ -94,7 +94,7 @@ public final class AccountRelationships {
     ///   - statuses: ミュートかブロックをした人の投稿と通知を除く一覧。「別のアカウントで」では、今のアカウントの一覧を変えないのでnil。
     ///   - clock: 期間を決めたミュートが明けるのを待つ時計。
     ///   - acct: IDから、分かっているハンドルを引く。ドメインのブロックで関係を忘れる人を見分けるのに使う。
-    public init(
+    init(
         api: API,
         tasks: TaskScope,
         closedReason: any Error = CancellationError(),
@@ -116,7 +116,7 @@ public final class AccountRelationships {
 
     /// 起きたことを受け取る。`owner`が解放されたら呼ばれなくなる。
     /// - Parameter accountID: 画面に出している人のID。ドメインのブロックを変えると、そのドメインの人との関係を忘れるので、出している人の分だけは、すぐに再読み込みして伝える。
-    public func addListener(owner: AnyObject, showing accountID: String? = nil, _ receive: @escaping @MainActor (Event) -> Void) {
+    func addListener(owner: AnyObject, showing accountID: String? = nil, _ receive: @escaping @MainActor (Event) -> Void) {
         listeners.removeAll { $0.owner == nil }
         listeners.append(Listener(owner: owner, accountID: accountID, receive: receive))
     }

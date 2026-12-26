@@ -25,7 +25,7 @@ public enum TimelineFooterState: Equatable, Sendable {
 
     /// 読み込みが終わったあとの状態。
     /// - Parameter reachedEnd: 並びの終わりまで読んだ。
-    public static func loaded(reachedEnd: Bool) -> Self {
+    static func loaded(reachedEnd: Bool) -> Self {
         reachedEnd ? .reachedEnd : .idle
     }
 

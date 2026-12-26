@@ -1,10 +1,10 @@
-/// セッションが持つ、投稿を並べる一覧（`SessionStatusList`）へ、自分の操作で変わった投稿と、ミュートやブロックをした人、ミュートしたハッシュタグ、削除した通知を配る。`AccountSession.statuses`に1つある。
+/// セッションが持つ、投稿を並べる一覧（`SessionStatusList`）へ、自分の操作で変わった投稿と、ミュートやブロックをした人、ミュートしたハッシュタグ、削除した通知、編集した自分のプロフィールを配る。`AccountSession.statuses`に1つある。
 /// 投稿欄から送った結果（`SubmittedDraft`）も、`reflect(_:usingTagsIn:)`でここから配る。
 ///
 /// 同じ投稿が、いくつものタイムライン、通知、開いているプロフィールやスレッドにあることがあるため、どれにも同じ変化を当てる。
 /// ストリーミングで届いた変化は、各一覧が自分で受けるので、ここでは配らない。
 ///
-/// SciaCoreの一覧のモデルは、`init(…session:…)`で作ると登録される。`session`を受け取らない一覧（`ThreadModel`とアプリが作る一覧）は、作ったときに`register(_:)`で登録する。
+/// SciaCoreの一覧のモデルは、`init(…session:…)`で作ると登録される。`session`を受け取らない一覧（`ThreadModel`と、UIが自分で投稿を並べる画面）は、作ったときに`register(_:)`で登録する。
 /// 弱く持つので、外す必要はない。
 ///
 /// 引用元のカードは、一覧が持つ投稿を書き換えずに、ここで保持した変化（`quoteSources`）を出すときに当てる。
@@ -100,6 +100,20 @@ public final class SessionStatuses {
         }
     }
 
+    /// お気に入り、ブックマーク、固定などを、サーバーが受け付けたことを伝える。`StatusInteractions`が呼ぶ。
+    func statusDidSettle(_ action: StatusInteractions.Action, _ status: Status) {
+        for list in lists.compactMap(\.list) {
+            list.statusDidSettle(action, status)
+        }
+    }
+
+    /// 編集して保存した自分のプロフィールを、開いている自分のプロフィールに反映する。`ProfileEditor`が呼ぶ。
+    func accountWasEdited(_ account: Account) {
+        for list in lists.compactMap(\.list) {
+            list.accountWasEdited(account)
+        }
+    }
+
     /// 答えたフォローリクエストの通知を、通知の一覧から除く。`NotificationActions`が呼ぶ。
     func removeFollowRequests(answering request: MastodonNotification) {
         for list in lists.compactMap(\.list) {
@@ -135,6 +149,11 @@ public protocol SessionStatusList: AnyObject {
     /// 相手のミュートかブロックを変えたか、期間を決めたミュートが明けた。`relationship`は変わったあとの関係。どんなミュートで除くかは、一覧が決める。
     /// プロフィール、スレッド、ユーザーのハッシュタグのタイムラインは除かない（docs/menus.mdの「ユーザーのメニュー」）。既定では何もしない。
     func setAccount(_ relationship: Relationship)
+    /// お気に入り、ブックマーク、固定などを、サーバーが受け付けた。`status`は受け付けたあとの投稿（ブーストなら元の投稿）。
+    /// 付けた投稿が並ぶブックマークやお気に入りのタイムラインと、固定した投稿が並ぶ自分のプロフィールだけが受け取る。既定では何もしない。
+    func statusDidSettle(_ action: StatusInteractions.Action, _ status: Status)
+    /// 自分のプロフィールを編集して保存した。自分のプロフィールだけが受け取る。既定では何もしない。
+    func accountWasEdited(_ account: Account)
     /// 使う人が通知を削除した。グループなら、グループごと除く。既定では何もしない。
     func removeNotification(_ notification: MastodonNotification)
     /// フォローリクエストに答えた。同じ人からの、ほかのリクエストの通知も除く。既定では何もしない。
@@ -144,6 +163,8 @@ public protocol SessionStatusList: AnyObject {
 extension SessionStatusList {
     public func setTag(_ name: String, excluded: Bool) {}
     public func setAccount(_ relationship: Relationship) {}
+    public func statusDidSettle(_ action: StatusInteractions.Action, _ status: Status) {}
+    public func accountWasEdited(_ account: Account) {}
     public func removeNotification(_ notification: MastodonNotification) {}
     public func removeFollowRequests(answering request: MastodonNotification) {}
     public func receivePosted(_ status: Status) {}

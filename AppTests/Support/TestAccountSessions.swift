@@ -11,7 +11,8 @@ final class TestAccountSessions {
     func make(
         transport: some HTTPTransport,
         connector: some WebSocketConnector = MessageQueueConnector(),
-        tuning: TuningStore = TuningStore(defaults: nil)
+        tuning: TuningStore = TuningStore(defaults: nil),
+        clock: any Clock<Duration> = SystemTime.clock
     ) throws -> AccountSession {
         let credential = Credential(
             instance: try #require(URL(string: "https://example.social")),
@@ -30,7 +31,8 @@ final class TestAccountSessions {
             settings: AppSettings(defaults: defaults),
             defaults: defaults,
             signedInAccounts: nil,
-            tuning: tuning
+            tuning: tuning,
+            clock: clock
         )
         sessions.append(session)
         return session

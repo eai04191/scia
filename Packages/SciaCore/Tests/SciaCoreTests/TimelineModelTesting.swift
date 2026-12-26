@@ -85,7 +85,15 @@ final class RecordingTimelineDisplay: TimelineDisplay, StreamingStatusDisplay {
 
     func prefetchAvatars(of entries: [TimelineEntry]) {}
 
-    func waitForAvatars(of entries: () -> [TimelineEntry], within timeout: Duration) async {}
+    /// 開くまで、アバターの待ちを終えない。
+    var avatarGate: Gate?
+    /// アバターを待つよう頼まれた行。頼まれた順。
+    private(set) var avatarWaits: [[TimelineEntry.ID]] = []
+
+    func waitForAvatars(of entries: () -> [TimelineEntry], within timeout: Duration) async {
+        avatarWaits.append(entries().map(\.id))
+        try? await avatarGate?.wait()
+    }
 
     func currentAnchorID() -> TimelineEntry.ID? { anchorID }
 

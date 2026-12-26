@@ -4,11 +4,11 @@ import Testing
 @testable import SciaCore
 
 /// 続きとギャップを読んでいる間と、読めなかったあとに、画面へ渡す状態。どの一覧のモデルにも同じ決まりを当てはめる。
-@Suite(.serialized)
+@Suite(.serialized, .scratch)
 @MainActor
 struct ListLoadingStateTests {
     /// 続きを頼んでも手元と同じ行しか返さないサーバーでは、1回読んだところで終わりにし、末尾が近づくたびに頼み続けない。
-    @Test(arguments: [TestedList.home, .notifications, .accountNotifications])
+    @Test(arguments: [TestedList.home, .notifications, .accountNotifications, .profile])
     func listEndsWhenServerRepeatsThePage(list: TestedList) async throws {
         let server = ListServer(list) { _ in .lastPage([1000, 999]) }
         let model = list.makeModel(server)
@@ -30,7 +30,7 @@ struct ListLoadingStateTests {
 
     /// 続けて2つのギャップを読み始めたら、どちらも、頼んだときから応答が届くまで読み込み中にする。
     /// 画面は、近づいたギャップの数だけ続けて頼む（`TimelineViewController.reportApproachingGaps()`）。
-    @Test(arguments: [TestedList.home, .notifications, .bookmarks])
+    @Test(arguments: TestedList.withGaps)
     func gapsRequestedTogetherAreBothLoading(list: TestedList) async throws {
         let server = ListServer(list)
         let model = list.makeModel(server)
@@ -58,7 +58,7 @@ struct ListLoadingStateTests {
     }
 
     /// 読めなかったギャップを選択し直したら、読んでいる間は前の失敗を出さない。
-    @Test(arguments: [TestedList.home, .notifications, .bookmarks])
+    @Test(arguments: TestedList.withGaps)
     func failedGapStopsShowingFailureWhileLoading(list: TestedList) async throws {
         let server = ListServer(list)
         let model = list.makeModel(server)
@@ -82,6 +82,25 @@ struct ListLoadingStateTests {
         #expect(model.display.gapFailures.isEmpty)
         gate.open()
         try await waitUntil { model.display.loadingGapIDs.isEmpty }
+    }
+
+    /// ギャップを読んだら、選択した向きの隣の行を動かさずに並べる。
+    @Test(arguments: TestedList.withGaps, [TimelineStore.GapDirection.fromOlder, .fromNewer])
+    func readingGapKeepsNeighbor(list: TestedList, direction: TimelineStore.GapDirection) async throws {
+        let server = ListServer(list)
+        let model = list.makeModel(server)
+        defer { model.stop() }
+        try await model.load()
+        server.grow(to: server.newest + 400)
+        await model.refresh()
+        let gap = try #require(model.display.gapIDs.first)
+        let entries = model.display.entries
+        let index = try #require(entries.firstIndex { $0.id == .gap(gap) })
+        let shown = model.display.entriesCalls.count
+
+        model.model.selectGap(gap, from: direction)
+        try await waitUntil { model.display.entries.count > entries.count && model.tasks.runningCount == 0 }
+        #expect(model.display.entriesCalls.dropFirst(shown).first?.anchorID == entries[direction == .fromOlder ? index + 1 : index - 1].id)
     }
 
     // MARK: - 末尾
@@ -121,7 +140,7 @@ struct ListLoadingStateTests {
 
     /// 続きを読めなかったあとに、切れていた間の新しい行を先頭に足しても、続きを読めなかったことを残す。
     /// 残しておけば、電波が戻ったときに続きを再読み込みする。
-    @Test(arguments: [TestedList.home, .notifications, .bookmarks])
+    @Test(arguments: TestedList.withGaps)
     func addingNewRowsKeepsOlderFailure(list: TestedList) async throws {
         let server = ListServer(list)
         let model = list.makeModel(server)

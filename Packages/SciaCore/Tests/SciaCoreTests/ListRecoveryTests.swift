@@ -5,7 +5,7 @@ import Testing
 @testable import SciaCore
 
 /// 電波が戻ったときとレート制限が明けたときに、読めなかったままの一覧を、選択されなくても読むこと。どの一覧のモデルにも同じ決まりを当てはめる。
-@Suite(.serialized)
+@Suite(.serialized, .scratch)
 @MainActor
 struct ListRecoveryTests {
     /// 答えるたびに、リクエストの目的を記録する。

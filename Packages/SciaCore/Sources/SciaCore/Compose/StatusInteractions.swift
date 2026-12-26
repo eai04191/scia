@@ -119,9 +119,9 @@ public final class StatusInteractions {
     }
 
     /// サーバーが操作を受け付けたとき。操作と、結果を反映した投稿（ブーストなら元の投稿）を渡す。
-    /// ブックマークやお気に入りのタイムラインに、付けた投稿を入れるのに使う。失敗して戻したときは呼ばない。
+    /// ブックマークやお気に入りのタイムラインに付けた投稿を入れるのと、自分のプロフィールの固定した投稿を再読み込みするのに使う。失敗して戻したときは呼ばない。
     /// 同じ投稿へのほかの操作の結果を待っている間に選択した操作の状態も、渡す投稿に含める。
-    public var onSettle: (@MainActor (Action, Status) -> Void)?
+    var onSettle: (@MainActor (Action, Status) -> Void)?
     /// 結果を待っている操作がある投稿の最新状態。あとから選択した操作には、先に選択した操作の見込みの状態が入っているため、選択したときの投稿で置き換え、受け付けた結果と戻した状態を重ねる。
     /// `onSettle`に、先に選択した操作の開始時点の古い状態を渡さないため。
     private var latest: [Status.ID: Status] = [:]
@@ -131,9 +131,20 @@ public final class StatusInteractions {
     /// サーバーが受け付けた、投稿ごとの最後のブーストの状態。まとめてブーストで、選んだときの投稿より新しい状態を知るために使う。
     private var settledReblogs: [Status.ID: Bool] = [:]
 
-    public init(operations: Operations, update: @escaping Update) {
+    init(operations: Operations, update: @escaping Update) {
         self.operations = operations
         self.update = update
+    }
+
+    /// ウィンドウのアカウントとしての付け外し。変わった投稿と、サーバーが受け付けたことは、`session.statuses`から開いている一覧に伝わる。
+    public convenience init(session: AccountSession) {
+        let statuses = session.statuses
+        self.init(operations: Operations(client: session.client)) { id, transform in
+            statuses.updateStatus(id, transform)
+        }
+        onSettle = { action, status in
+            statuses.statusDidSettle(action, status)
+        }
     }
 
     /// `status`（ブーストなら元の投稿）の状態を反転する。同じ操作の結果を待っている間は何もせずfalseを返す。

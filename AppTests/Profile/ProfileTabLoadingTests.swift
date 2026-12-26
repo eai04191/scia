@@ -38,18 +38,27 @@ struct ProfileTabLoadingTests {
         let tasks = TaskScope()
         var accounts: [Account] = []
         var loaded: [Account] = []
-        /// 読めなかった回数。
-        var failures = 0
+        /// 「ログインし直す」を選択したアカウント。
+        var loginRequests: [RequestAccount] = []
         private var window: UIWindow?
 
         init(fetcher: Fetcher) {
             loading = ProfileTabLoadingViewController(title: "@bob", tasks: tasks) { try fetcher.fetch() }
             loading.onAccount = { [weak self] in self?.accounts.append($0) }
             loading.onLoad = { [weak self] in self?.loaded.append($0) }
-            loading.describe = { [weak self] error in
-                self?.failures += 1
-                return ErrorPresentation(error)
-            }
+            loading.onLogIn = { [weak self] in self?.loginRequests.append($0) }
+        }
+
+        /// 頼んだ読み込みが終わるまで待つ。
+        func settle() async throws {
+            try await waitUntil { tasks.runningCount == 0 }
+        }
+
+        /// 読めなかったときの表示。
+        var failure: UIContentUnavailableConfiguration? {
+            loading.view.layoutIfNeeded()
+            let configuration = loading.contentUnavailableConfiguration as? UIContentUnavailableConfiguration
+            return configuration?.text == ProfileTexts.loadFailure ? configuration : nil
         }
 
         func show() throws {
@@ -92,7 +101,7 @@ struct ProfileTabLoadingTests {
         defer { opened.close() }
 
         opened.loading.loadAccount()
-        try await waitUntil { opened.failures == 1 }
+        try await opened.settle()
 
         try opened.show()
 
@@ -108,7 +117,7 @@ struct ProfileTabLoadingTests {
         let opened = Opened(fetcher: fetcher)
         defer { opened.close() }
         opened.loading.loadAccount()
-        try await waitUntil { opened.failures == 1 }
+        try await opened.settle()
 
         opened.loading.loadAccount()
         try await waitUntil { opened.accounts.map(\.id) == ["2"] }
@@ -117,6 +126,60 @@ struct ProfileTabLoadingTests {
         #expect(opened.accounts.map(\.id) == ["2", "2"])
         #expect(fetcher.purposes.count == 2)
         #expect(opened.loaded.isEmpty)
+    }
+
+    /// 電波が戻ったときなどに、読めなかったものだけを読む。まだ読んでいないものと、読めたものは読まない。開いていれば、読めたら画面を差し替えさせる。
+    @Test func recoveryReadsOnlyFailedAccount() async throws {
+        let fetcher = Fetcher([.failure(URLError(.notConnectedToInternet)), .failure(URLError(.notConnectedToInternet)), .success(Self.account)])
+        let opened = Opened(fetcher: fetcher)
+        defer { opened.close() }
+        opened.loading.recover()
+        #expect(opened.tasks.runningCount == 0)
+
+        opened.loading.loadAccount()
+        try await opened.settle()
+        try opened.show()
+        try await waitUntil { opened.failure != nil }
+
+        opened.loading.recover()
+        try await waitUntil { opened.loaded.map(\.id) == ["2"] }
+        #expect(fetcher.purposes == [.display, .display, .display])
+
+        opened.loading.recover()
+        #expect(opened.tasks.runningCount == 0)
+    }
+
+    /// ログアウトされたら、読んでいる途中でも、理由と「ログインし直す」を出す。そのあとは読まない。
+    @Test func asksToLogInAfterLogout() async throws {
+        let account = RequestAccount(try SessionHarness.credential(), isOtherAccount: false)
+        let fetcher = Fetcher([.success(Self.account)])
+        let opened = Opened(fetcher: fetcher)
+        defer { opened.close() }
+        opened.loading.loadAccount()
+
+        opened.loading.stopUntilLogin(as: account)
+        try await opened.settle()
+        try opened.show()
+        let failure = try #require(opened.failure)
+        #expect(failure.button.title == TimelineScreenTexts.recovery(from: .loginRequired(account)))
+        try #require(failure.buttonProperties.primaryAction).performWithSender(nil, target: nil)
+        #expect(opened.loginRequests == [account])
+
+        opened.loading.loadAccount()
+        #expect(opened.tasks.runningCount == 0)
+        #expect(opened.loaded.isEmpty)
+    }
+
+    /// ログアウトされる前に読めていたアカウントは、開いたときに渡す。理由は、差し替えたプロフィール画面が出す。
+    @Test func givesLoadedAccountAfterLogout() async throws {
+        let opened = Opened(fetcher: Fetcher([.success(Self.account)]))
+        defer { opened.close() }
+        opened.loading.loadAccount()
+        try await opened.settle()
+
+        opened.loading.stopUntilLogin(as: RequestAccount(try SessionHarness.credential(), isOtherAccount: false))
+        try opened.show()
+        #expect(opened.loaded.map(\.id) == ["2"])
     }
 
     /// 設定する前に読めていたアカウントは、設定したときに渡す。

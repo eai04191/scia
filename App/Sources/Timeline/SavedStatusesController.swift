@@ -50,9 +50,4 @@ final class SavedStatusesController: SessionOwned {
     func enterForeground() {
         model.enterForeground()
     }
-
-    /// アプリの中で付け外しした操作を、サーバーが受け付けたときに呼ぶ。
-    func statusDidSettle(_ action: StatusInteractions.Action, _ status: Status) {
-        model.statusDidSettle(action, status)
-    }
 }

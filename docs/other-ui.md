@@ -44,13 +44,13 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
     - 人のリストが誰のものかのハンドルは`ownerHandle(of:)`、まだ受け取っていない人なら`loadOwnerHandle(of:)`
   - `relationships`（`AccountRelationships`）: ほかの人との関係（フォロー、ミュート、ブロック、プロフィールでの紹介など）と、それを変える手順（[menus.md](menus.md)の「ユーザーのメニュー」）。ほかのアカウントの分は`OtherAccount.relationships`で、使い方は同じ
     - 変更は`send(_:to:)`で送る。確かめてから送るものは先に`Confirmation.relationChange`を出す。結果が`alreadySending`なら、同じ変更を送っている途中なので何も出さない。済んだことは`UserRelationChange.doneTitle(_:)`、失敗は`failureTitle`で出す。メモの保存と「リストに追加」の中のフォローは、それぞれのシートが送るので、応答を`receive(_:changesFollow:)`に渡す
-    - 変わったことは`addListener(owner:showing:_:)`で受け取る。プロフィールの画面は出している人のIDを`showing`に渡し、`followChanged`でアカウントを、自分のプロフィールなら`endorsementsChanged`で紹介しているユーザーを再読み込みする。フォローのボタンは`ProfileStore`が受け取って変える。ミュートとブロックの人のリスト（`AccountListModel`）では、解除した人の行が自分で除かれる
+    - 変わったことは開いているプロフィール（`ProfileModel`）と、ミュートとブロックの人のリスト（`AccountListModel`）に自分で反映される
     - ミュートかブロックをした人の投稿と通知は、`session.statuses`に登録した一覧から除かれる。期間を決めたミュートが明けたら、また並べる
-    - 「ブロックしたドメイン」のリストは`DomainBlocksModel(session:)`、プロフィールの編集は`ProfileEditor(session:)`で作る。変えたことが`relationships`と`hashtags`に伝わる
+    - 「ブロックしたドメイン」のリストは`DomainBlocksModel(session:)`、プロフィールの編集は`ProfileEditor(session:)`で作る。変えたことが`relationships`と`hashtags`に伝わり、保存したプロフィールは開いている自分のプロフィールに反映される
   - `notificationActions`（`NotificationActions`）: フォローリクエストの承認と却下（`answer(_:to:)`）と、通知の削除（`dismiss(_:)`）。済んだ通知は`session.statuses`に登録した通知の一覧から除かれ、変わった関係は`relationships`に伝わる。失敗の見出しは`FollowRequestDecision.failureTitle`と`SessionTexts.Failure.dismissNotification`
   - `hashtags`（`AccountHashtags`）: フォローしているハッシュタグ、プロフィールの注目のハッシュタグ、ハッシュタグのミュートと、それを変える手順（[menus.md](menus.md)の「ハッシュタグのメニュー」）。ほかのアカウントの分は`SignedInAccount.hashtags`
     - メニューは`menuActions(addToCompose:change:)`で作る。選択された変更を`send(_:to:)`で送り、済んだことと失敗をUIが出す。ミュートしたハッシュタグの投稿は、`session.statuses`に登録したタイムラインと通知から除かれる
-    - 変わったことは`addListener(owner:_:)`で受け取り、開いている自分のプロフィールに反映する。「フォロー中のハッシュタグ」（`FollowedTagsModel`）には自分で反映される
+    - 変わったことは「フォロー中のハッシュタグ」（`FollowedTagsModel`）と、開いている自分のプロフィール（`ProfileModel`）の注目のハッシュタグに自分で反映される
     - フィルターの画面でフィルターを変えたら`filtersDidChange()`を呼ぶ
     - 投稿欄の補完（`CompletionModel`）の取得元には、`CompletionModel.Sources.sharingFeaturedTags(with:)`で、書いているアカウントのものを渡す
   - `diagnostics`（`ConnectionDiagnostics`）: 接続の状態の画面に出す値。ストリーミングの状態とサーバーのバージョン（`diagnostics.serverVersion`）は、セッションが入れる
@@ -61,7 +61,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
   - 削除、編集、お気に入りなどで変わった投稿、ミュートかブロックをした人、ミュートしたハッシュタグを反映する
   - 最初か続きの読み込みに失敗したままなら、電波が戻ったときとレート制限が明けたときに読む
   - トークンが無効と分かったら止まる
-- `session`を受け取らない一覧（`ThreadModel`、UIが持つ一覧）は、`session.statuses.register(_:)`で登録すると、変わった投稿、ミュートかブロックをした人、ミュートしたハッシュタグを受け取る
+- `session`を受け取らない一覧（`ThreadModel`と、UIが自分で投稿を並べる画面）は、`session.statuses.register(_:)`で登録すると、変わった投稿、ミュートかブロックをした人、ミュートしたハッシュタグを受け取る
 - アカウントの設定（`onPreferencesLoad`）は、注意書きを最初から開くか（`ServerPreferences.expandsSpoilers`を`SpoilerExpansion`へ）に使う。アニメーションを再生するかとメディアの表示は、セッションが設定（`AppSettings`）へ保存する。添付ファイルをぼかすかは`MediaCovers`に`AppSettings.mediaDisplay`を渡して決める
 - `tasks: TaskScope`を受け取るモデル（`ThreadModel`、`FiltersModel`、`NotificationPolicyModel`など）には、`session.tasks.child()`を渡す。`TaskScope`は手放すと閉じるので、画面を閉じたときに`close()`を呼ばなくてよい。モデルを所有するオブジェクトが解放されれば、読み込みもストリーミングの購読も止まる。設定の変更、ブロック、取り消しのような、使う人が選んだ変更の送信だけは止めず、送り終えるまでモデルが残る
 - `backgroundTime`の引数と`enterBackground()`、`enterForeground()`は、OSがバックグラウンドでアプリを止めるUIだけが使う
@@ -88,6 +88,12 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - 人のリスト（お気に入りした人、フォロワー、リストのメンバー、ミュート、ブロックなど）は、どれも`AccountListModel`を種類（`AccountListKind`）だけ替えて作る。見出しと、人がいないときの文は`TimelineTexts.accountList(_:)`、行のスワイプで解除する操作の名前とアイコンは`AccountListKind.removalTitle`と`removalChange`
   - ミュートとブロックの解除は`ServerActions.change(_:of:as:)`で送る。行は、サーバーが受け付けたら除かれる
   - リストのメンバーは`changeMember(_:adds:completion:)`で足したり外したりする。失敗は`onMemberFailure`で届くので、必ず出す。足す人を探す画面は、`isLoaded`がtrueになるまで開けないようにする（[lists.md](lists.md)の「メンバー」）
+- プロフィール（`ProfileModel`）は、投稿の並びを`TimelineModel`の関数でつなぎ、その上のヘッダーには`store`の値（名前、数、フォローのボタンなど）と、棚（`shelves`）とタブ（`showsTabs`）を出す。並びと棚を読み終えるのを待って一緒に出すのも、タブを替えても次が届くまで前の並びを残すのも、モデルが行う（[profile.md](profile.md)）
+  - `store`と`isRelationshipSlow`はObservationで追って描く。`shelves`と`showsTabs`は、並びと同じコマで替えられるよう、替わったときに呼ばれる`onHeaderChange`で描く。画面遷移に合わせて待たせるなら、`afterTransition`を入れる
+  - ヘッダーがあるので、行がないときの読み込み中と失敗（`TimelineContentState`）は、画面の中央ではなくヘッダーの下に出す
+  - タブは`select(_:)`、「投稿」の絞り込みは`setPostsFilter(_:)`、フォローのボタンは`toggleFollow()`、関係を読めなかったときの再試行は`reloadRelationship()`を呼ぶ。`toggleFollow()`は確かめずに送るので、`FollowState.toggleChange`に確認（`Confirmation.relationChange`）があれば先に出す。送れなければ`onFollowFailure`に届く
+  - タブに置くプロフィールは`readsNewWhileShown: true`で作り、`setVisible(_:)`のほかに`enterForeground()`と`enterBackground()`も呼ぶ（[tabs.md](tabs.md)の「プロフィール」）
+  - ほかの画面で変えたフォロー、固定、注目のハッシュタグ、紹介しているユーザーと、編集した自分のプロフィールは、自分で反映する
 - `ScheduledStatusesModel`は、画面が`ScheduledStatusesDisplay`なのと、画面に出るたびに`appear()`、消えたときに`disappear()`を呼ぶところだけが違う。`appear()`で最新の予約を読む
 - `AnnouncementsModel`は、セッションを始めたときに`start()`を1度、シートを開くたびに`appear()`を呼ぶ。`ListMembershipModel`は、シートを開いたときに`load()`を呼ぶ
 
@@ -134,7 +140,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
   - 投稿の操作は`step(for:on:as:)`、絵文字ピッカーで選択した絵文字は`addReaction(_:on:as:)`、行に出ているリアクションは`toggleReaction(_:on:)`、人との関係とハッシュタグの変更は`change(_:of:as:)`に渡す。誰として行うかは`ActingAccount`で渡し、「別のアカウントで」では`OtherAccountCommand.actingAccount`をそのまま使う
   - `ServerAction`の`confirmation`があれば出し、進むボタンが選択されたら`send(_:)`を呼ぶ。`StatusActionStep.open`が返ったら、投稿欄か画面を開く。返信、引用、編集、再投稿は、同じ`ActingAccount`を`ComposeStarter`に渡して始める
   - 失敗（`ActionFailure`）は`style`のとおりに出す。`ComposeStarter`と`WritingAccountSwitcher`の失敗も同じ形で届くので、出す処理は1つでよい
-  - 変わった投稿、関係、ハッシュタグは、`session.statuses`、`session.relationships`、`session.hashtags`から開いている画面に伝わる。UIが自分で反映するのは、`StatusInteractions.onSettle`で受ける付け外しのうち、2つだけ。受け取った操作と投稿はブックマークとお気に入りのタイムライン（`SavedStatusesModel.statusDidSettle(_:_:)`）に渡し、固定なら開いている自分のプロフィールの固定した投稿を再読み込みする
+  - `interactions`には`StatusInteractions(session:)`で作ったものを渡す。変わった投稿、関係、ハッシュタグは、開いている一覧とプロフィールに自分で反映されるので、UIから伝えるものはない
   - 操作を送る側から投稿欄の`ComposeModel`に届かない作りのUIは、`init(session:interactions:tasks:didDelete:)`で作り、`didDelete`の中で`ComposeModel.statusWasDeleted(_:accountID:willReset:)`を呼ぶ。呼ばないと、消した投稿の編集や再投稿が投稿欄に残る
 - ミュートの期間の選択肢は`UserRelationChange.muteDurations`。投稿欄からほかのアカウントとして送れたことのように、`ServerActions`を通さない結果を伝えるときは、`OtherAccountTexts.title(_:handle:)`でどのアカウントで行ったかを先頭に付ける
 - メニューをキャッシュした値でその場で組むためのキャッシュは`LatestValueCache`（自分のフィルターは`ServerFilterCache`）。読み込み中の行を出してから中身を差し替えずに済む

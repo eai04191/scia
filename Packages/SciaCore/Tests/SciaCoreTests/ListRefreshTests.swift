@@ -4,7 +4,7 @@ import Testing
 @testable import SciaCore
 
 /// いつpull to refreshしても最新を読み、読み終えるまで終わらないこと。どの一覧のモデルにも同じ決まりを当てはめる。決まりはdocs/pull-status.mdの「pull to refresh」にある。
-@Suite(.serialized)
+@Suite(.serialized, .scratch)
 @MainActor
 struct ListRefreshTests {
     /// 続きを読んでいる途中のpull to refreshは、最新を読み終えるまで終わらない。

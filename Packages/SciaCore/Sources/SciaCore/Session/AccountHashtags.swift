@@ -37,7 +37,7 @@ public enum HashtagChange: Hashable, Sendable {
 @MainActor
 public final class AccountHashtags {
     /// 起きたこと。
-    public enum Event {
+    enum Event {
         /// サーバーが、`send(_:to:)`で送った変更を受け付けた。
         case changed(HashtagChange, String)
         /// フォローしているハッシュタグを再読み込みできた。前と同じでも届く。
@@ -103,7 +103,7 @@ public final class AccountHashtags {
     }
 
     /// 起きたことを受け取る。`owner`が解放されたら呼ばれなくなる。
-    public func addListener(owner: AnyObject, _ receive: @escaping @MainActor (Event) -> Void) {
+    func addListener(owner: AnyObject, _ receive: @escaping @MainActor (Event) -> Void) {
         listeners.removeAll { $0.owner == nil }
         listeners.append(Listener(owner: owner, receive: receive))
     }
@@ -206,9 +206,9 @@ public final class AccountHashtags {
         }
     }
 
-    /// 自分の注目のハッシュタグを、プロフィールの編集のように、`send(_:to:)`を通さずに変えたあとに呼ぶ。
+    /// 自分の注目のハッシュタグを、`send(_:to:)`を通さずに変えたあとに、`ProfileEditor`が呼ぶ。
     /// 同じアカウントのほかのウィンドウと「別のアカウントで」にも伝え、それぞれ再読み込みする。外したタグが、投稿欄の補完に残らないようにするため。
-    public func featuredDidChange() {
+    func featuredDidChange() {
         for hashtags in [self] + others() {
             hashtags.reload(.feature)
             hashtags.notify(.featuredChanged)

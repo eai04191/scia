@@ -67,7 +67,7 @@ struct SavedStatusesControllerTests {
         let top = TimelineEntry.ID.status(Self.saved[0].id)
         let before = try windowMinY(of: top, in: controller, window: window)
 
-        controller.statusDidSettle(.bookmark, Self.newest[0])
+        controller.model.statusDidSettle(.bookmark, Self.newest[0])
 
         #expect(controller.viewController.displayedItemIDs.first == .status(Self.newest[0].id))
         // 最上部での追従は、足した直後は位置を保ち、そのあと最上部へ動かすため、動き終わるまで待ってから測る。
@@ -106,14 +106,14 @@ struct SavedStatusesControllerTests {
 
         // 選択したときにブックマークを外し、サーバーが受け付けたら知らせる。StatusInteractionsと同じ順に送る。
         controller.model.updateStatus(first.id) { $0.settingBookmarked(false) }
-        controller.statusDidSettle(.bookmark, first)
+        controller.model.statusDidSettle(.bookmark, first)
         #expect(controller.viewController.displayedItemIDs.contains(.status(first.id)))
 
         controller.setTabSelected(false)
         #expect(!controller.viewController.displayedItemIDs.contains(.status(first.id)))
 
         controller.model.updateStatus(second.id) { $0.settingBookmarked(false) }
-        controller.statusDidSettle(.bookmark, second)
+        controller.model.statusDidSettle(.bookmark, second)
         #expect(!controller.viewController.displayedItemIDs.contains(.status(second.id)))
     }
 

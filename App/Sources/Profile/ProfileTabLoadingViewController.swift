@@ -28,15 +28,15 @@ final class ProfileTabLoadingViewController: UIViewController {
     }
     /// 開いている画面に、読めたアカウントを渡す。開く前に読めていたら、開いたときに渡す。
     var onLoad: ((Account) -> Void)?
-    /// 読めなかったときに出す理由。
-    var describe: @MainActor (any Error) async -> ErrorPresentation = { ErrorPresentation($0) }
+    /// ログアウトされて読めなかったときのボタンを選択したら、ログアウトされたアカウントを渡して呼ぶ。
+    var onLogIn: ((RequestAccount) -> Void)?
 
     /// - Parameters:
     ///   - title: アカウントを読み込む前から表示するタイトル。
-    ///   - tasks: 読み込みタスクの所有者。セッションの所有者の子で、ログアウトやタブから外したときにキャンセルする。
+    ///   - tasks: 読み込みタスクの、親の所有者。タブから外したときに閉じる。
     init(title: String, tasks: TaskScope, fetch: @escaping @Sendable () async throws -> Account) {
         self.fetch = fetch
-        self.tasks = tasks
+        self.tasks = tasks.child()
         super.init(nibName: nil, bundle: nil)
         navigationItem.title = title
     }
@@ -81,6 +81,7 @@ final class ProfileTabLoadingViewController: UIViewController {
     }
 
     private func load() {
+        guard !tasks.isClosed else { return }
         state = .loading
         setNeedsUpdateContentUnavailableConfiguration()
         loadTask?.cancel()
@@ -94,11 +95,9 @@ final class ProfileTabLoadingViewController: UIViewController {
                 if hasAppeared {
                     onLoad?(account)
                 }
-            } catch is CancellationError {
-                return
             } catch {
-                guard let self else { return }
-                state = .failed(await describe(error))
+                guard let self, !Task.isCancelled else { return }
+                state = .failed(ErrorPresentation(error))
                 setNeedsUpdateContentUnavailableConfiguration()
             }
         }
@@ -113,9 +112,33 @@ final class ProfileTabLoadingViewController: UIViewController {
             configuration.text = ProfileTexts.loadFailure
             configuration.secondaryAttributedText = reason.attributedText(textStyle: .body)
             configuration.button = .borderedTinted()
-            configuration.button.title = ProfileTexts.retry
-            configuration.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.load() }
+            configuration.button.title = TimelineScreenTexts.recovery(from: reason, retry: ProfileTexts.retry)
+            configuration.buttonProperties.primaryAction = UIAction { [weak self] _ in
+                if let account = reason.loggedOutAccount {
+                    self?.onLogIn?(account)
+                } else {
+                    self?.load()
+                }
+            }
             contentUnavailableConfiguration = configuration
         }
+    }
+}
+
+/// 一覧ではないが、読めなかったアカウントを一覧と同じときに読めるよう、セッションに登録する。
+extension ProfileTabLoadingViewController: SessionList {
+    /// 読めなかったままなら、選択しなくても読む。開いていれば、読めたらプロフィール画面に差し替わる。
+    func recover() {
+        guard case .failed = state else { return }
+        load()
+    }
+
+    /// 読めているアカウントは、開いたときに渡せるよう残す。
+    func stopUntilLogin(as account: RequestAccount) {
+        guard !tasks.isClosed else { return }
+        tasks.close()
+        if case .loaded = state { return }
+        state = .failed(.loginRequired(account))
+        setNeedsUpdateContentUnavailableConfiguration()
     }
 }

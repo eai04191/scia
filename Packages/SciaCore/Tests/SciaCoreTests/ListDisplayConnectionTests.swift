@@ -4,7 +4,7 @@ import Testing
 @testable import SciaCore
 
 /// 一覧のモデルに、いつ画面をつないでも、今の並びと状態が出ること。どの一覧のモデルにも同じ決まりを当てはめる。
-@Suite(.serialized)
+@Suite(.serialized, .scratch)
 @MainActor
 struct ListDisplayConnectionTests {
     /// 読み終えたあとにつないだ画面にも、並びと状態を伝える。

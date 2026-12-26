@@ -75,7 +75,7 @@ struct ReleasedModelTests {
     /// 選んだらすぐ送る変更。
     enum Change: CaseIterable {
         case postingDefault, notificationPolicy, savingFilter, deletingFilter, blockingDomain, unblockingDomain, answeringNotificationRequest
-        case rescheduling, cancelingSchedule, readingAnnouncement, reactingToAnnouncement, deletingStatus, quotePolicy, revokingQuote
+        case rescheduling, cancelingSchedule, readingAnnouncement, reactingToAnnouncement, deletingStatus, quotePolicy, revokingQuote, following
 
         /// 送るはずのリクエスト。
         var request: String {
@@ -94,6 +94,7 @@ struct ReleasedModelTests {
             case .deletingStatus: "DELETE /api/v1/statuses/3"
             case .quotePolicy: "PUT /api/v1/statuses/3/interaction_policy"
             case .revokingQuote: "POST /api/v1/statuses/3/quotes/4/revoke"
+            case .following: "POST /api/v1/accounts/2/follow"
             }
         }
     }
@@ -214,6 +215,15 @@ struct ReleasedModelTests {
         case .revokingQuote:
             let quoting = try TimelineModelFixtures.status(4).replacingQuote(Quote(state: Quote.State.accepted.rawValue, quotedStatusID: "3"))
             return try send(.revokeQuote, on: quoting, transport: transport, tasks: tasks)
+        case .following:
+            let relationships = AccountRelationships(api: AccountRelationships.API(client: client), tasks: session)
+            relationships.receive(Relationship(id: "2"))
+            let model = ProfileModel(
+                account: Account(id: "2", username: "bob", acct: "bob", displayName: "Bob", avatar: nil), myAccountID: "1", api: ProfileStore.API(client: client), relationships: relationships,
+                settings: AppSettings(defaults: TestScratch.defaults("ReleasedModelTests")), tuning: TuningStore(defaults: nil), clock: TestClock(), readsNewWhileShown: false, tasks: session
+            )
+            model.toggleFollow()
+            return model
         }
     }
 

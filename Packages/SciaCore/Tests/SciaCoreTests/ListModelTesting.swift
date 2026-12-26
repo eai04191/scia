@@ -97,7 +97,8 @@ final class ListServer: HTTPTransport {
         func respond(_ statusCode: Int, _ body: Data) throws -> (Data, HTTPURLResponse) {
             (body, try #require(HTTPURLResponse(url: url, statusCode: statusCode, httpVersion: nil, headerFields: headers)))
         }
-        guard url.path() == list.path, request.httpMethod ?? "GET" == "GET" else {
+        // 固定された投稿は、プロフィールの投稿と同じパスで読む。
+        guard url.path() == list.path, url.query()?.contains("pinned=true") != true, request.httpMethod ?? "GET" == "GET" else {
             return try respond(200, Data("{}".utf8))
         }
         let page = received.withLock { received in
@@ -134,9 +135,12 @@ final class ListServer: HTTPTransport {
     }
 }
 
-/// 同じ手順で確かめる、一覧のモデル。
+/// 同じ手順で確かめる、一覧のモデル。プロフィールは設定を`TestScratch`に置くので、使うスイートに`.scratch`を付ける。
 enum TestedList: CaseIterable, CustomTestStringConvertible {
-    case home, notifications, bookmarks, search, notificationRequests, accountNotifications, followers
+    case home, notifications, bookmarks, search, notificationRequests, accountNotifications, followers, profile
+
+    /// 新しい分だけを先頭に足し、間が空いたらギャップを置く一覧。
+    static let withGaps: [TestedList] = [.home, .notifications, .bookmarks, .profile]
 
     var path: String {
         switch self {
@@ -147,6 +151,7 @@ enum TestedList: CaseIterable, CustomTestStringConvertible {
         case .search: "/api/v2/search"
         case .notificationRequests: "/api/v1/notifications/requests"
         case .followers: "/api/v1/accounts/2/followers"
+        case .profile: "/api/v1/accounts/2/statuses"
         }
     }
 
@@ -159,13 +164,14 @@ enum TestedList: CaseIterable, CustomTestStringConvertible {
         case .notificationRequests: "保留中の通知"
         case .accountNotifications: "1人からの通知"
         case .followers: "フォロワー"
+        case .profile: "プロフィール"
         }
     }
 
     /// `ListServer`が`id`のIDで返した行の、並びの中でのID。
     func entryID(_ id: Int) -> TimelineEntry.ID {
         switch self {
-        case .home, .bookmarks, .search: .status("\(id)")
+        case .home, .bookmarks, .search, .profile: .status("\(id)")
         case .notifications, .accountNotifications: .notification("\(id)")
         case .notificationRequests: .notificationRequest("\(id)")
         case .followers: .account("\(id)")
@@ -174,7 +180,7 @@ enum TestedList: CaseIterable, CustomTestStringConvertible {
 
     fileprivate func body(_ ids: [Int]) throws -> Data {
         switch self {
-        case .home:
+        case .home, .profile:
             return try TimelineModelFixtures.body(ids)
         case .bookmarks:
             return try TimelineModelFixtures.body(ids.map { try TimelineModelFixtures.status($0).settingBookmarked(true) })
@@ -294,6 +300,12 @@ extension TestedList {
             AccountNotificationsModel(accountID: "2", client: client, tasks: tasks)
         case .followers:
             AccountListModel(kind: .followers(accountID: "2"), client: client, tasks: tasks) { .fedibird }
+        case .profile:
+            ProfileModel(
+                account: Account(id: "2", username: "bob", acct: "bob", displayName: "Bob", avatar: nil), myAccountID: "1", api: ProfileStore.API(client: client),
+                relationships: AccountRelationships(api: AccountRelationships.API(client: client), tasks: tasks), settings: AppSettings(defaults: TestScratch.defaults("TestedList")),
+                tuning: TuningStore(defaults: nil), clock: TestClock(), readsNewWhileShown: false, tasks: tasks
+            )
         }
         return ListModelDriver(list: self, model: model, tasks: tasks)
     }

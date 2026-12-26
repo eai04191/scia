@@ -200,7 +200,7 @@ struct ProfileStoreTests {
 
         let load = Task { await store.loadProfile() }
         try await waitUntil { await gate.isEntered }
-        try await store.reloadAccount()
+        _ = await store.loadProfile([.account])
         #expect(store.account.statusesCount == 2)
         await gate.open()
         _ = await load.value
@@ -372,7 +372,7 @@ struct ProfileStoreTests {
         #expect(store.followState == .following)
     }
 
-    /// サーバーが関係を返さなくなったら、前の関係を残さない。
+    /// サーバーが関係を返さなくなったら、前の関係を残さない。関係は分からないままなので、次に読めなかったら、読めなかったことを示す。
     @Test func missingRelationshipClearsPreviousOne() async throws {
         let known = try account()
         let server = RelationshipServer(Relationship(id: "2", following: true))
@@ -381,9 +381,13 @@ struct ProfileStoreTests {
         #expect(store.followState == .following)
         server.hide("2")
 
-        try await store.reloadRelationship()
+        #expect(await store.reloadRelationship() == nil)
 
         #expect(store.followState == .unknown)
+
+        server.failLoads()
+        _ = await store.reloadRelationship()
+        #expect(store.followState == .loadFailed)
     }
 
     /// 再読み込みに失敗しても、前に読んだ関係があれば、読めなかった表示にせずそのまま出す。
@@ -397,7 +401,7 @@ struct ProfileStoreTests {
 
         let failures = await store.loadProfile()
 
-        #expect(failures.relationship is RelationshipServer.Failure)
+        #expect(failures[.relationship] is RelationshipServer.Failure)
         #expect(store.followState == .following)
     }
 
@@ -459,14 +463,14 @@ struct ProfileStoreTests {
         let failures = await store.loadProfile()
 
         #expect(store.isShelvesSettled)
-        #expect((failures.featuredTags != nil) == failsTags)
-        #expect((failures.endorsements != nil) == failsEndorsements)
+        #expect((failures[.featuredTags] != nil) == failsTags)
+        #expect((failures[.endorsements] != nil) == failsEndorsements)
         #expect(store.featuredTags.isEmpty == failsTags)
         #expect(store.endorsements.isEmpty == failsEndorsements)
-        #expect(Set(failures.all.map(\.part)) == Set((failsTags ? ["featuredTags"] : []) + (failsEndorsements ? ["endorsements"] : [])))
+        #expect(failures.count == (failsTags ? 1 : 0) + (failsEndorsements ? 1 : 0))
     }
 
-    /// 設定で隠した棚は読まず、読まなくてもタイムラインを待たせない。読むようにしたら、その場で読む。
+    /// 設定で隠した棚は読まず、読まなくてもタイムラインを待たせない。読むようにしたら、足した棚だけを読めばよい。
     @Test func readsOnlyShownFeaturedShelvesAndReadsAddedOne() async throws {
         let known = try account()
         let tag = FeaturedTag(id: "7", name: "猫写真", statusesCount: 3)
@@ -496,15 +500,19 @@ struct ProfileStoreTests {
         #expect(tagReads.withLock { $0 } == 0)
         #expect(endorsementReads.withLock { $0 } == 0)
 
-        try await store.setFeaturedShelves(ProfileStore.FeaturedShelves(tags: true, endorsements: false))
+        let added = store.setFeaturedShelves(ProfileStore.FeaturedShelves(tags: true, endorsements: false))
+        #expect(added == [.featuredTags])
+        _ = await store.loadProfile(added)
 
         #expect(store.featuredTags == [tag])
         #expect(tagReads.withLock { $0 } == 1)
         #expect(endorsementReads.withLock { $0 } == 0)
 
-        // 読まなくするだけでは読まない。
-        try await store.setFeaturedShelves(ProfileStore.FeaturedShelves(tags: false, endorsements: false))
+        // 読まなくするだけなら、読むものはない。
+        #expect(store.setFeaturedShelves(ProfileStore.FeaturedShelves(tags: false, endorsements: false)).isEmpty)
+        _ = await store.loadProfile([.featuredTags, .endorsements])
         #expect(tagReads.withLock { $0 } == 1)
+        #expect(endorsementReads.withLock { $0 } == 0)
     }
 
     /// 読んでいる途中の棚を読まなくしたら、その棚の応答を待たずに、読み終えたことにする。
@@ -523,16 +531,15 @@ struct ProfileStoreTests {
         try await waitUntil { gate.waiterCount == 1 && store.endorsements == [known] }
         #expect(!store.isShelvesSettled)
 
-        try await store.setFeaturedShelves(ProfileStore.FeaturedShelves(tags: false, endorsements: !turnsOffBoth))
+        _ = store.setFeaturedShelves(ProfileStore.FeaturedShelves(tags: false, endorsements: !turnsOffBoth))
 
         #expect(store.isShelvesSettled)
         gate.open()
         _ = await load.value
     }
 
-    /// 自分のプロフィールで載せるものを変えたあと、注目のハッシュタグと紹介している人だけを再読み込みする。
-    /// 読めなかったほうは前のまま残し、投げる。
-    @Test func reloadFeaturedReplacesWhatWasRead() async throws {
+    /// 自分のプロフィールで載せるものを変えたあとのように、注目のハッシュタグと紹介している人だけを再読み込みできる。読めなかったほうは、前のまま残す。
+    @Test func reloadingShelvesReplacesWhatWasRead() async throws {
         let known = try account()
         let before = FeaturedTag(id: "7", name: "猫写真", statusesCount: 3)
         let after = FeaturedTag(id: "8", name: "犬写真", statusesCount: 1)
@@ -557,14 +564,16 @@ struct ProfileStoreTests {
         let store = ProfileStore(account: known, myAccountID: "2", postsFilter: .standard, relationships: relationships(), api: api)
         _ = await store.loadProfile()
 
-        await #expect(throws: Failure.self) { try await store.reloadFeatured() }
+        let failures = await store.loadProfile([.featuredTags, .endorsements])
 
+        #expect(failures[.featuredTags] == nil)
+        #expect(failures[.endorsements] is Failure)
         #expect(store.featuredTags == [before, after])
         #expect(store.endorsements == [known])
     }
 
     /// 続けて再読み込みしたとき、先に読み始めた再読み込みの応答が遅れて届いても、あとの再読み込みの結果を戻さない。
-    @Test func olderFeaturedReloadDoesNotOverwriteNewerOne() async throws {
+    @Test func olderShelfReloadDoesNotOverwriteNewerOne() async throws {
         let known = try account()
         let old = FeaturedTag(id: "7", name: "猫写真", statusesCount: 3)
         let gate = Gate()
@@ -584,12 +593,12 @@ struct ProfileStoreTests {
         }
         let store = ProfileStore(account: known, myAccountID: "2", postsFilter: .standard, relationships: relationships(), api: api)
         _ = await store.loadProfile()
-        let earlier = Task { try await store.reloadFeatured() }
+        let earlier = Task { await store.loadProfile([.featuredTags]) }
         try await waitUntil { await gate.isEntered }
 
-        try await store.reloadFeatured()
+        _ = await store.loadProfile([.featuredTags])
         await gate.open()
-        try await earlier.value
+        _ = await earlier.value
 
         #expect(store.featuredTags.isEmpty)
     }
@@ -726,9 +735,9 @@ struct ProfileStoreTests {
 
         let failures = await store.loadProfile()
 
-        #expect(failures.account is Failure)
-        #expect(failures.relationship == nil)
-        #expect(failures.pinned == nil)
+        #expect(failures[.account] is Failure)
+        #expect(failures[.relationship] == nil)
+        #expect(failures[.pinned] == nil)
         #expect(store.account == known)
         #expect(store.followState == .requested)
         #expect(store.pinned == [pinned])
@@ -747,9 +756,9 @@ struct ProfileStoreTests {
 
         let failures = await store.loadProfile()
 
-        #expect(failures.pinned is Failure)
-        #expect(failures.account == nil)
-        #expect(failures.relationship == nil)
+        #expect(failures[.pinned] is Failure)
+        #expect(failures[.account] == nil)
+        #expect(failures[.relationship] == nil)
         #expect(store.followState == .following)
     }
 
@@ -761,16 +770,16 @@ struct ProfileStoreTests {
         let store = ProfileStore(account: known, myAccountID: "1", postsFilter: .standard, relationships: relationships(server), api: makeAPI(account: known))
 
         let failures = await store.loadProfile()
-        #expect(failures.relationship is RelationshipServer.Failure)
-        #expect(failures.account == nil)
+        #expect(failures[.relationship] is RelationshipServer.Failure)
+        #expect(failures[.account] == nil)
         #expect(store.followState == .loadFailed)
 
         // 再読み込みにも失敗したら、読めなかったままにする。
-        await #expect(throws: RelationshipServer.Failure.self) { try await store.reloadRelationship() }
+        #expect(await store.reloadRelationship() is RelationshipServer.Failure)
         #expect(store.followState == .loadFailed)
         #expect(!store.isReloadingRelationship)
 
-        try await store.reloadRelationship()
+        #expect(await store.reloadRelationship() == nil)
         #expect(store.followState == .following)
     }
 
@@ -815,7 +824,7 @@ struct ProfileStoreTests {
     }
 
     /// フォローのAPIは関係だけを返すので、フォロワー数はアカウントを再読み込みして変える。
-    @Test func reloadAccountReflectsFollowersCountAfterFollow() async throws {
+    @Test func reloadingAccountReflectsFollowersCountAfterFollow() async throws {
         let known = try account()
         let followedAccount = Account(id: known.id, username: known.username, acct: known.acct, displayName: known.displayName, avatar: known.avatar, followersCount: 1)
         let server = RelationshipServer()
@@ -826,7 +835,7 @@ struct ProfileStoreTests {
         #expect(store.account.followersCount == 0)
 
         #expect(try await store.toggleFollow())
-        try await store.reloadAccount()
+        _ = await store.loadProfile([.account])
 
         #expect(store.followState == .following)
         #expect(store.account.followersCount == 1)

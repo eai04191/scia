@@ -101,7 +101,7 @@ struct ListLoginRequiredTests {
     }
 
     /// 並びの終わりまで読んだ末尾は、ログインし直しても続きがないので、そのままにする。
-    @Test(arguments: [TestedList.home, .notifications, .notificationRequests, .accountNotifications, .followers])
+    @Test(arguments: [TestedList.home, .notifications, .notificationRequests, .accountNotifications, .followers, .profile])
     func reachedEndStays(list: TestedList) async throws {
         let model = list.makeModel(ListServer(list) { $0.position == .newest ? .lastPage([2, 1]) : .lastPage([]) })
         try await model.load()
@@ -113,7 +113,7 @@ struct ListLoginRequiredTests {
         #expect(model.display.contentState == .loaded)
     }
 
-    /// 画面を外して止めた一覧には、そのあとログアウトされたと分かっても、何も伝えない。
+    /// 画面を外して止めた一覧には、そのあとログアウトされたと分かっても、末尾へ近づいても、何も伝えない。
     @Test(arguments: TestedList.allCases)
     func closedListIsNotTold(list: TestedList) async throws {
         let model = list.makeModel(ListServer(list))
@@ -123,6 +123,7 @@ struct ListLoginRequiredTests {
 
         model.stopUntilLogin(as: account)
         model.selectGap("999")
+        model.approachEnd()
         #expect(model.display.commandCount == count)
     }
 
@@ -140,7 +141,7 @@ struct ListLoginRequiredTests {
     }
 
     /// 止まったあとにギャップの行を選択したら、その行にだけ理由を出す。選択していない行は変えない。
-    @Test(arguments: [TestedList.home, .notifications, .bookmarks])
+    @Test(arguments: TestedList.withGaps)
     func selectedGapShowsReason(list: TestedList) async throws {
         let (model, server) = try await loadWithTwoGaps(list)
         let sent = server.requestCount(.bounded)
@@ -159,7 +160,7 @@ struct ListLoginRequiredTests {
     }
 
     /// ギャップを読んでいる途中に止まったら、読み込み中のまま残さず、選択する前の行に戻す。
-    @Test(arguments: [TestedList.home, .notifications, .bookmarks])
+    @Test(arguments: TestedList.withGaps)
     func gapStopsLoading(list: TestedList) async throws {
         let (model, server) = try await loadWithTwoGaps(list)
         let gap = model.display.gapIDs[0]
@@ -201,7 +202,7 @@ struct ListLoginRequiredTests {
     }
 
     /// ギャップの読み込みが401で断られた行も同じ。
-    @Test(arguments: [TestedList.home, .notifications, .bookmarks])
+    @Test(arguments: TestedList.withGaps)
     func rejectedGapShowsReason(list: TestedList) async throws {
         let (model, server) = try await loadWithTwoGaps(list)
         defer { model.stop() }
@@ -232,6 +233,7 @@ struct ListLoginRequiredTests {
                 SearchModel(input: .text("猫"), scope: .only(.statuses), session: session),
                 NotificationRequestsModel(session: session),
                 AccountNotificationsModel(accountID: "2", session: session),
+                ProfileModel(account: Account(id: "2", username: "bob", acct: "bob", displayName: "Bob", avatar: nil), session: session, readsNewWhileShown: false),
             ]
         }
         let loading = makeLists(), unopened = makeLists()

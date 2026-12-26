@@ -31,12 +31,11 @@ final class ThreadController: SessionOwned {
         viewController.threadFocusID = focusID
         viewController.hidesReplyLabelBelowParent = true
         model.afterTransition = { [weak viewController] work in
-            // 画面遷移の最中なら、遷移し終わってから行う。遷移の途中に行を足すと、メインスレッドが止まって動きが跳ぶため。
-            guard let coordinator = viewController?.transitionCoordinator else {
+            guard let viewController else {
                 work()
                 return
             }
-            coordinator.animate(alongsideTransition: nil) { _ in work() }
+            viewController.afterTransition(work)
         }
         model.onFirstLoadShown = { [weak viewController] in
             guard let viewController else { return }
