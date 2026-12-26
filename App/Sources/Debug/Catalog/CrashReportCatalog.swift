@@ -40,7 +40,7 @@ enum CrashReportCatalog {
 
     @MainActor
     private static func host(_ load: @escaping @MainActor () async throws -> PostCrashReport) -> UIView {
-        let controller = PostCrashReportView.makeController(fallbackURL: URL(string: "https://stellaria.network/@alice/1"), load: load) { ErrorPresentation($0) } sendByMail: { _, _ in } sendByMastodon: { _, _ in }
+        let controller = PostCrashReportView.makeController(fallbackURL: URL(string: "https://stellaria.network/@alice/1"), load: load, sendByMail: { _, _ in }, sendByMastodon: { _, _ in })
         return CatalogControllerHost(controller, height: 640)
     }
 }

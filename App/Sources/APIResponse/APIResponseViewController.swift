@@ -6,32 +6,16 @@ import UIKit
 /// タイムラインが持っている投稿は読んだあとにモデルへ変換していて、元の応答を持っていないため、開くたびにサーバーから再読み込みする。
 /// 出すのは開いた時点の値で、タイムラインに流れてきた時点の値とは、その後の編集などで違うことがある。
 final class APIResponseViewController: UIViewController {
-    private enum State {
-        case loading
-        case failed(ErrorPresentation)
-        case loaded(APIResponseText)
-    }
-
     /// アプリ全体のアプリ内通知。コピーしたことを知らせる。
     var notices: NoticeCenter?
 
-    private let fetch: @MainActor () async throws -> Data
-    private let describe: @MainActor (any Error) async -> ErrorPresentation
+    private let response: ContentLoader<APIResponseText>
     private let tuning: TuningStore
     private let textView = UITextView()
-    private var state = State.loading
-    private var loadTask: Task<Void, Never>?
 
-    /// - Parameters:
-    ///   - fetch: 応答の本文を読む。
-    ///   - describe: 読めなかったときに出す理由。
-    init(
-        fetch: @escaping @MainActor () async throws -> Data,
-        describe: @escaping @MainActor (any Error) async -> ErrorPresentation,
-        tuning: TuningStore = AppDependencies.tuning
-    ) {
-        self.fetch = fetch
-        self.describe = describe
+    /// - Parameter fetch: 応答の本文を読む。
+    init(tuning: TuningStore = AppDependencies.tuning, fetch: @escaping @MainActor () async throws -> Data) {
+        response = ContentLoader { try APIResponseText.formatted(try await fetch()) }
         self.tuning = tuning
         super.init(nibName: nil, bundle: nil)
         title = StatusMenuItem.apiResponse.title
@@ -60,28 +44,13 @@ final class APIResponseViewController: UIViewController {
         let copy = UIBarButtonItem(title: APIResponseTexts.copy, image: UIImage(systemName: "doc.on.doc"), primaryAction: UIAction { [weak self] _ in self?.copyText() })
         let share = UIBarButtonItem(barButtonSystemItem: .action, target: self, action: #selector(shareText(_:)))
         navigationItem.rightBarButtonItems = [share, copy]
-        load()
-    }
-
-    private func load() {
-        state = .loading
+        response.onChange = { [weak self] in self?.render() }
+        response.startIfNeeded()
         render()
-        loadTask?.cancel()
-        loadTask = Task(.action) { [weak self] in
-            guard let self else { return }
-            do {
-                state = .loaded(try APIResponseText.formatted(try await fetch()))
-            } catch is CancellationError {
-                return
-            } catch {
-                state = .failed(await describe(error))
-            }
-            render()
-        }
     }
 
     private var loaded: APIResponseText? {
-        guard case .loaded(let response) = state else { return nil }
+        guard case .loaded(let response) = response.state else { return nil }
         return response
     }
 
@@ -126,7 +95,7 @@ final class APIResponseViewController: UIViewController {
     }
 
     override func updateContentUnavailableConfiguration(using state: UIContentUnavailableConfigurationState) {
-        switch self.state {
+        switch response.state {
         case .loading:
             contentUnavailableConfiguration = UIContentUnavailableConfiguration.loading()
         case .failed(let reason):
@@ -135,7 +104,7 @@ final class APIResponseViewController: UIViewController {
             configuration.secondaryAttributedText = reason.attributedText(textStyle: .body)
             configuration.button = .borderedTinted()
             configuration.button.title = APIResponseTexts.retry
-            configuration.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.load() }
+            configuration.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.response.retry() }
             contentUnavailableConfiguration = configuration
         case .loaded:
             contentUnavailableConfiguration = nil

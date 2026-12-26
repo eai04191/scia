@@ -1585,7 +1585,7 @@ struct MediaViewerControllerTests {
         let account = Account(id: "1", username: "alice", acct: "alice", displayName: "Alice", avatar: nil)
         let status = Status(id: "1", createdAt: Date(timeIntervalSince1970: 0), account: account, content: "<p>a</p>", spoilerText: "", url: nil)
         let revision = StatusRevision(content: "<p>a</p>", createdAt: Date(timeIntervalSince1970: 0), account: account, mediaAttachments: [image("1", url: url)])
-        let history = EditHistoryViewController(status: status, settings: settings, fetch: { [revision] }, describe: { ErrorPresentation($0) }, emojiImages: .offline, mediaImages: .offline)
+        let history = EditHistoryViewController(status: status, settings: settings, fetch: { [revision] }, emojiImages: .offline, mediaImages: .offline)
         history.onOpenURL = { url, _ in opened.append(url) }
         let window = try showInWindow(history)
         defer { window.isHidden = true }

@@ -2420,8 +2420,6 @@ final class SessionController {
         let environment = CrashReportTexts.environment(version: BuildInfo.current.version, build: BuildInfo.current.build, device: DeviceModel.identifier, systemVersion: UIDevice.current.systemVersion)
         let controller = PostCrashReportView.makeController(fallbackURL: notices.quarantinedPageURLs[statusID]) {
             try PostCrashReport(response: try await client.statusResponse(statusID), environment: environment)
-        } describe: { [weak self] error in
-            self?.failureReason(for: error) ?? ErrorPresentation(error)
         } sendByMail: { [weak self] text, host in
             self?.sendCrashReportByMail(text, from: host)
         } sendByMastodon: { [weak self] text, host in
@@ -2454,11 +2452,7 @@ final class SessionController {
     /// 投稿をサーバーから再読み込みしたAPIの応答を、操作した画面にプッシュする。
     private func openAPIResponse(statusID: Status.ID, from source: UIViewController?) {
         let client = client
-        let viewController = APIResponseViewController {
-            try await client.statusResponse(statusID)
-        } describe: { [weak self] error in
-            self?.failureReason(for: error) ?? ErrorPresentation(error)
-        }
+        let viewController = APIResponseViewController { try await client.statusResponse(statusID) }
         viewController.notices = notices
         source?.navigationController?.push(viewController, as: .apiResponse(statusID: statusID))
     }
@@ -2468,11 +2462,7 @@ final class SessionController {
     private func openEditHistory(of status: Status, filterTitles: [String], from source: UIViewController?) {
         let client = client
         // トークンが無効なら、理由はチップの列の一番上の再ログインのバナーへ案内する。ログインし直したあとは、再試行で読める。
-        let viewController = EditHistoryViewController(status: status, settings: settings) {
-            try await client.statusHistory(status.id)
-        } describe: { [weak self] error in
-            self?.failureReason(for: error) ?? ErrorPresentation(error)
-        }
+        let viewController = EditHistoryViewController(status: status, settings: settings, fetch: { try await client.statusHistory(status.id) })
         editHistories.add(viewController)
         viewController.mediaCovers = mediaCovers
         viewController.filterTitles = filterTitles

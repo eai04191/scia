@@ -5,12 +5,6 @@ import UIKit
 ///
 /// 開くたびにサーバーから取得する。編集は少ないうえ、開いている間に編集されることもまれなため、ローカルにキャッシュしない。
 final class EditHistoryViewController: UIViewController {
-    private enum State {
-        case loading
-        case failed(ErrorPresentation)
-        case loaded(StatusEditHistory)
-    }
-
     /// 本文のリンクがタップされたときに、その行き先を渡して呼ぶ。
     var onOpenLink: ((RichText.LinkDestination) -> Void)?
     var onOpenURL: (@MainActor (URL, LinkBrowser) -> Void)?
@@ -34,37 +28,39 @@ final class EditHistoryViewController: UIViewController {
     var mediaTransfers: MediaTransferCenter?
 
     private let status: Status
-    private let fetch: @MainActor () async throws -> [StatusRevision]
-    private let describe: @MainActor (any Error) async -> ErrorPresentation
+    private let history: ContentLoader<StatusEditHistory>
     private let tuning: TuningStore
     private let builder: EditHistoryContentBuilder
     private let mediaImages: MediaImageStore<UIImage>
     private let scrollView: UIScrollView = EditHistoryScrollView()
     private let stack = UIStackView()
-    private var state = State.loading
     /// ぼかしを外したバージョン。過去のバージョンの添付ファイルと、外した添付ファイルのぼかしに使う。
     private var revealedEditNumbers: Set<Int> = []
     /// 並べているバージョン。ビューアを閉じるときに、選択したサムネイルを探す。再描画すると入れ替わる。
     private var entryViews: [Int: EditHistoryEntryView] = [:]
-    private var loadTask: Task<Void, Never>?
 
     /// - Parameters:
     ///   - status: 履歴を開く投稿。ブーストなら元の投稿を渡す。
     ///   - fetch: バージョンを古い順に読む。
-    ///   - describe: 読めなかったときに出す理由。
     init(
         status: Status,
         settings: AppSettings,
         fetch: @escaping @MainActor () async throws -> [StatusRevision],
-        describe: @escaping @MainActor (any Error) async -> ErrorPresentation,
         tuning: TuningStore = AppDependencies.tuning,
         emojiImages: EmojiImageStore<UIImage> = AppDependencies.emojiImages,
         mediaImages: MediaImageStore<UIImage> = AppDependencies.mediaImages,
         network: NetworkConditionsMonitor = AppDependencies.network
     ) {
         self.status = status
-        self.fetch = fetch
-        self.describe = describe
+        history = ContentLoader {
+            StatusEditHistory(
+                revisions: try await fetch(),
+                mentions: status.mentions,
+                tags: status.tags,
+                language: status.language,
+                minimumUnchangedRatio: tuning.value(of: TuningCatalog.editHistoryMinimumUnchangedRatio)
+            )
+        }
         self.tuning = tuning
         self.mediaImages = mediaImages
         builder = EditHistoryContentBuilder(tuning: tuning, settings: settings, emojiImages: emojiImages, network: network)
@@ -102,31 +98,9 @@ final class EditHistoryViewController: UIViewController {
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (self: Self, _) in
             self.render()
         }
-        load()
-    }
-
-    private func load() {
-        state = .loading
+        history.onChange = { [weak self] in self?.render() }
+        history.startIfNeeded()
         render()
-        loadTask?.cancel()
-        loadTask = Task(.action) { [weak self] in
-            guard let self else { return }
-            do {
-                let revisions = try await fetch()
-                state = .loaded(StatusEditHistory(
-                    revisions: revisions,
-                    mentions: status.mentions,
-                    tags: status.tags,
-                    language: status.language,
-                    minimumUnchangedRatio: tuning.value(of: TuningCatalog.editHistoryMinimumUnchangedRatio)
-                ))
-            } catch is CancellationError {
-                return
-            } catch {
-                state = .failed(await describe(error))
-            }
-            render()
-        }
     }
 
     private func render() {
@@ -134,7 +108,7 @@ final class EditHistoryViewController: UIViewController {
         setNeedsUpdateContentUnavailableConfiguration()
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         entryViews = [:]
-        guard case .loaded(let history) = state else { return }
+        guard case .loaded(let history) = history.state else { return }
         let contents = builder.contents(
             for: history,
             language: status.language,
@@ -224,7 +198,7 @@ final class EditHistoryViewController: UIViewController {
     }
 
     override func updateContentUnavailableConfiguration(using state: UIContentUnavailableConfigurationState) {
-        switch self.state {
+        switch history.state {
         case .loading:
             contentUnavailableConfiguration = UIContentUnavailableConfiguration.loading()
         case .failed(let reason):
@@ -233,7 +207,7 @@ final class EditHistoryViewController: UIViewController {
             configuration.secondaryAttributedText = reason.attributedText(textStyle: .body)
             configuration.button = .borderedTinted()
             configuration.button.title = EditHistoryTexts.retry
-            configuration.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.load() }
+            configuration.buttonProperties.primaryAction = UIAction { [weak self] _ in self?.history.retry() }
             contentUnavailableConfiguration = configuration
         case .loaded:
             contentUnavailableConfiguration = nil
