@@ -3628,7 +3628,8 @@ final class SessionController {
     }
 
     /// 決まったタブに開く行き先（`.tab`、`.userTab`、保留中の通知）なら、そのタブが並びにあって有効か。ほかの行き先はtrue。
-    /// 検索、ブックマーク、お気に入り、予約投稿、フォロー中のハッシュタグ、リストは、タブを無効にしていても選んでいるタブにプッシュして開くので、true。
+    /// ブックマーク、お気に入り、予約投稿、フォロー中のハッシュタグ、リストは、タブを無効にしていても選んでいるタブにプッシュして開くので、true。
+    /// 検索でプッシュして開くのは`.search`だけで、無効にした検索のタブ（`.tab(.search)`）は開かない。
     private func canShowTab(of destination: AppDestination) -> Bool {
         let item: TabItem?
         switch destination {

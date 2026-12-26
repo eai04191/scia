@@ -70,7 +70,8 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - アカウントの設定（`onPreferencesLoad`）は、注意書きを最初から開くか（`ServerPreferences.expandsSpoilers`を`SpoilerExpansion`へ）に使う。アニメーションを再生するかとメディアの表示は、セッションが設定（`AppSettings`）へ保存する。添付ファイルをぼかすかは`MediaCovers`に`AppSettings.mediaDisplay`を渡して決める
 - `tasks: TaskScope`を受け取るモデル（`ThreadModel`、`FiltersModel`、`NotificationPolicyModel`など）には、`session.tasks.child()`を渡す。`TaskScope`は手放すと閉じるので、画面を閉じたときに`close()`を呼ばなくてよい。モデルを所有するオブジェクトが解放されれば、読み込みもストリーミングの購読も止まる。設定の変更、ブロック、取り消しのような、使う人が選んだ変更の送信だけは止めず、送り終えるまでモデルが残る
 - 編集履歴、APIの応答、クラッシュの報告のように、開いたときに1度読んで出す画面は`ContentLoader`に読む処理を渡して作る。開いたら`startIfNeeded()`、「再試行」を選択したら`retry()`を呼び、`state`のとおりに描く。画面と一緒に手放せば、読むのをやめる
-- `backgroundTime`の引数と`enterBackground()`、`enterForeground()`は、OSがバックグラウンドでアプリを止めるUIだけが使う
+- `backgroundTime`の引数と`enterBackground()`は、OSがバックグラウンドでアプリを止めるUIだけが使う。`FeedTimelineModel`、`NotificationsModel`、`ThreadModel`、`AnnouncementsModel`と、タブに置く`ProfileModel`の`enterForeground()`は、`enterBackground()`で止めた購読や読み込みを再開するので、`enterBackground()`を呼んだUIだけが呼ぶ
+- `SavedStatusesModel`、`FollowedTagsModel`、`ScheduledStatusesModel`の`enterForeground()`は、開いたままアプリに戻ったときの再読み込み（[tabs.md](tabs.md)）なので、どのUIでもアプリに戻ったときに呼ぶ
 
 ## タイムライン
 

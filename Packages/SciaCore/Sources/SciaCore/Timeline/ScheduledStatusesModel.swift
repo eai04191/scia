@@ -131,6 +131,7 @@ public final class ScheduledStatusesModel {
         return loading
     }
 
+    /// アプリに戻ったときに呼ぶ。開いたままなら再読み込みする（docs/tabs.mdの「予約投稿」）。
     public func enterForeground() {
         guard isShown else { return }
         reload(purpose: .display)
