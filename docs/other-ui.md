@@ -75,7 +75,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 
 ## タイムライン
 
-- 画面は`TimelineDisplay`に従う。モデルからの命令（位置を保つ行、上端に置く行、消える行を動かすか）を守るのがUIの役目
+- 画面は`TimelineDisplay`に従う。モデルからの命令（位置を保つ行、上端に置く行、消える行を動かすか）を守るのがUIの役目。位置を保つ行を渡されなければ、見えている一番上の行の位置を保つ。`TimelineEntry.holdsReadingPosition`がfalseの行（検索の見出しなど）は、ほかに見えている行がないときだけ保つ（[search.md](search.md)の「確定したとき」）
 - どの行を既読として報告し、どんな間は報告しないかは`ReadVisibility`。選んだ行のIDをそのまま`markRead(_:)`に渡す
 - 末尾の何行手前で続きを読み、どのギャップをどちらの端から読むかは`TimelineLoadTrigger`。末尾に近いかは、行が新しく画面に出たときだけ判定して`approachEnd()`を呼ぶ。続きを読み終えた直後に呼び直すと、行を増やさない応答が続くサーバーへリクエストを送り続ける。近づいたギャップは`approachGap(_:from:)`に渡す。ギャップの行を選択したら、`gapDirection(for:in:)`で決めた向きを`selectGap(_:from:)`に渡す
 - スクロールが止まったときと、まとめて行う操作のために行を選ぶのをやめたときは、`interactionDidSettle()`を呼ぶ。`TimelineDisplay.isUserInteracting`がtrueの間に溜めた新着は、ここで入る。行を選んでいる間は、スクロールが止まっても呼ばず、選ぶのをやめたときに呼ぶ（[batch-actions.md](batch-actions.md)の「選んでいる間」）。選ぶのをやめたときにまだスクロールしていれば、止まってから呼ぶ
@@ -98,7 +98,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
   - 足す人を探す画面のモデルは`ListMemberSearchModel(members:session:)`で、メンバーの画面のモデルから作る（[lists.md](lists.md)の「メンバー」）。`isLoaded`がtrueになるまでは開けないようにする。検索欄の下に`content`を出し、検索欄の文字は、変換の途中かと一緒に`update(_:isComposing:)`へ渡す。変換を確定して文字が変わらなくても、もう一度渡す
 - 検索の画面は`SearchScreenModel(recents:session:)`で作る。検索欄の下の1つのリストに、打っている間は候補と最近の検索を、確定したら結果を並べる（[search.md](search.md)）。リストは`TimelineModel`の関数でつなぎ、検索欄で起きたことは`beginEditing(_:)`、`update(_:isComposing:)`、`submit(_:)`、`returnToResults()`で伝える
   - 結果を並べている間（`isShowingResults`）に使う人が検索欄の文字を変えたら、`update(_:isComposing:)`ではなく`beginEditing(_:)`を呼ぶ。消すボタンのように、フォーカスを入れずに変わったときも呼ぶ。呼ばないと、文字を消しても前の結果が残る
-  - `onSubmit`で欄の語を替えてフォーカスを外し、`showsList`がfalseの間はリストを隠す。`onLeaveResults`でスクロール位置を記録し、`returnToResults()`で結果に戻したら置き直す
+  - `onSubmit`で欄の語を替えてフォーカスを外し、`showsList`がfalseの間はリストを隠す。`onLeaveResults`で読んでいた行と画面の上での高さを記録し、`returnToResults()`で結果に戻したら、その行を同じ高さに置く。スクロール位置だけを記録すると、打ち直している間に上に入った結果の分だけ、読んでいた行がずれる
   - 投稿と人のほかの行（`TimelineEntry.search`）を選択したら`select(_:)`へ渡し、返ったものを開く。「すべて見る」のリストは`SearchModel(input:category:session:)`で作る
   - `onFound`で届いた投稿か人は、検索の画面がいちばん手前に見えているときだけ開く
 - スレッド（`ThreadModel`）には、選択した投稿をそのまま渡す。ブーストならブーストされた投稿のスレッドになるので、中心の投稿は`focusID`で読む

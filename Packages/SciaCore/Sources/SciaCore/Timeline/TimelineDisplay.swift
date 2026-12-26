@@ -41,7 +41,7 @@ public enum TimelineFooterState: Equatable, Sendable {
 @MainActor
 public protocol TimelineDisplay: AnyObject {
     /// 表示中の行を、新しい順に並んだ`entries`で置き換える。読んでいる位置の行は、画面上で動かさない。
-    /// - Parameter anchorID: 位置を保つ行。nilなら、表示領域の上端にかかっている行。最上部にいれば、最上部に留まって新着を見せる。
+    /// - Parameter anchorID: 位置を保つ行。nilなら、表示領域の上端にかかっている行（`holdsReadingPosition`がfalseの行を除く）。最上部にいれば、最上部に留まって新着を見せる。
     /// - Parameter topID: 表示領域の上端に置く行。既読位置から読み始めるときに使う。
     /// - Parameter keepsOffset: 行を基準にせず、スクロール位置をそのまま保つ。
     /// - Parameter cause: 並びを変える原因。使う人の操作の結果なら、消える行を閉じる動きで消す。

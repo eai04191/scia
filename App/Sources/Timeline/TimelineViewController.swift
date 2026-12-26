@@ -1563,6 +1563,14 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
             if let anchor {
                 offsetLeapWatch = (anchor.id, collectionView.contentOffset.y, mediaTime() + 1)
             }
+            // 検索で、自動で読んだ種類が0件なら、見出しと読めなかったことの行が消える。位置を保つと一番上の行より上が空くときは、最上部まで動かして詰める。
+            if collectionView.contentOffset.y < topOffset, !isUserScrolling, previous.contains(where: { entries[$0] == nil && !$1.holdsReadingPosition }) {
+                if settings.insertionMotion.animates(reducesMotion: UIAccessibility.isReduceMotionEnabled) {
+                    scrollToTop(duration: tuning.value(of: TuningCatalog.insertionScrollDuration), bounce: tuning.value(of: TuningCatalog.insertionScrollBounce))
+                } else {
+                    collectionView.contentOffset.y = topOffset
+                }
+            }
         }
         if threadFocusID != nil {
             updateBottomInset()
@@ -3633,18 +3641,59 @@ extension TimelineViewController {
         let distanceFromVisibleTop: CGFloat
     }
 
+    /// 並びをほかのものに替える前に見ていた位置。元の並びに戻したら`restore(_:)`に渡す。
+    struct ReadingPosition {
+        /// 並びが替わるときに位置を保つ行。最上部にいたか、行がなければnil。
+        fileprivate let anchor: ScrollAnchor?
+        fileprivate let isAtTop: Bool
+        fileprivate let offset: CGFloat
+    }
+
+    var readingPosition: ReadingPosition {
+        ReadingPosition(anchor: isAtTop ? nil : readingAnchor(), isAtTop: isAtTop, offset: collectionView.contentOffset.y)
+    }
+
+    /// 読んでいた行を、画面の上で同じ高さに置く。並びを替えている間に、上に行が入っていることがあるため。
+    /// その行がなくなっていれば、同じスクロール位置にする。最上部にいたら、最上部に戻す。
+    func restore(_ position: ReadingPosition) {
+        isRestoringAnchor = true
+        collectionView.layoutIfNeeded()
+        if position.isAtTop {
+            collectionView.contentOffset.y = topOffset
+        } else if let anchor = position.anchor, dataSource.indexPath(for: anchor.id) != nil {
+            restore(anchor)
+        } else {
+            collectionView.contentOffset.y = position.offset
+        }
+        collectionView.layoutIfNeeded()
+        let inset = collectionView.adjustedContentInset
+        let maxOffset = max(collectionView.contentSize.height + inset.bottom - collectionView.bounds.height, topOffset)
+        collectionView.contentOffset.y = min(max(collectionView.contentOffset.y, topOffset), maxOffset)
+        isRestoringAnchor = false
+        reportVisibleItems()
+        reportApproachingGaps()
+        updateNewArrivalsButtonArrow()
+    }
+
+    /// 並びが替わるときに、位置を保つ行。
+    /// - Parameter candidates: 基準にしてよい行。nilなら、見えている行のどれでもよい。
+    private func readingAnchor(among candidates: Set<ItemID>? = nil) -> ScrollAnchor? {
+        currentAnchor(among: candidates, where: { entries[$0]?.holdsReadingPosition ?? true }) ?? currentAnchor(among: candidates)
+    }
+
     /// 表示領域の上端にかかっている、最も上の投稿を基準にする。
     /// 上端にかかる分が半画素に満たない行は、見えていない行として扱う。行の位置は高さを足し合わせて決まるため、
     /// 上の行の下端が表示領域の上端にぴったり重なるはずのときも、浮動小数点の誤差でわずかに下へずれ、隠れた上の行を基準に選んでしまうため。
     /// - Parameter candidates: 基準にしてよい行。nilなら、見えている行のどれでもよい。
-    func currentAnchor(among candidates: Set<ItemID>? = nil) -> ScrollAnchor? {
+    /// - Parameter isEligible: `candidates`のうち、基準にしてよい行か。
+    func currentAnchor(among candidates: Set<ItemID>? = nil, where isEligible: (ItemID) -> Bool = { _ in true }) -> ScrollAnchor? {
         collectionView.layoutIfNeeded()
         let visibleTop = collectionView.contentOffset.y + collectionView.adjustedContentInset.top
         let halfPixel = 0.5 / max(collectionView.traitCollection.displayScale, 1)
         let topmost = collectionView.indexPathsForVisibleItems
             .compactMap { indexPath -> (ItemID, CGRect)? in
                 guard let id = dataSource.itemIdentifier(for: indexPath),
-                      candidates?.contains(id) ?? true,
+                      candidates?.contains(id) ?? true, isEligible(id),
                       let frame = collectionView.layoutAttributesForItem(at: indexPath)?.frame
                 else { return nil }
                 return (id, frame)
@@ -3859,7 +3908,7 @@ extension TimelineViewController {
         let remainingAnchorID = anchorID.flatMap { snapshot.indexOfItem($0) != nil && isVisible($0) ? $0 : nil }
         let remaining = Set(snapshot.itemIdentifiers)
         let upward = remainingAnchorID == nil ? upwardResizingRow(ids, among: remaining) : nil
-        guard var anchor = remainingAnchorID.flatMap(anchor(of:)) ?? currentAnchor(among: remaining) else {
+        guard var anchor = remainingAnchorID.flatMap(anchor(of:)) ?? readingAnchor(among: remaining) else {
             FrameWork.measure("snapshot.apply") { dataSource.apply(snapshot, animatingDifferences: false) }
             return nil
         }

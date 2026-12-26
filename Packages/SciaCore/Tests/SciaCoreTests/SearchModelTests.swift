@@ -555,6 +555,214 @@ struct SearchModelTests {
         #expect(later.allSatisfy { !$0.isTransition && $0.anchorID == nil && $0.keepsOffset })
     }
 
+    /// 投稿を読んでいる途中に、読めなかった種類を再読み込みしたとき。使う人が再試行したなら、上に入った結果が見えるよう、スクロール位置をそのまま保つ。
+    /// 電波が戻って自動で読んだなら、応答が届くまで失敗の行を残し、結果が入るときも、また読めなかったときも、読んでいる行を基準に位置を保つ（最上部にいるときだけ、上に入った結果を見せる）。
+    @Test(arguments: [false, true], [false, true])
+    func onlyRequestedRetryMovesReadingRow(isAutomatic: Bool, failsAgain: Bool) async throws {
+        let fails = Mutex(true)
+        let transport = Self.transport { query in
+            switch query.type {
+            case "accounts": fails.withLock { $0 } ? nil : try Self.body(accounts: Array(1...6))
+            case "statuses": try Self.body(statuses: Array((1...20).reversed()))
+            default: try Self.body()
+            }
+        }
+        let (model, display) = try makeModel("猫", transport: transport)
+        defer { model.stop() }
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(Self.rows(display).starts(with: ["[accounts]", "failed-accounts", "[statuses]", "s20"]))
+        display.anchorID = .status("10")
+        let shown = display.entriesCalls.count
+
+        fails.withLock { $0 = failsAgain }
+        if isAutomatic {
+            model.recover()
+        } else {
+            model.retry(.accounts)
+        }
+        try await waitUntil { model.runningTaskCount == 0 }
+
+        let calls = display.entriesCalls.dropFirst(shown)
+        #expect(calls.map(\.entries.count) == (isAutomatic ? [] : [21]) + [failsAgain ? 23 : 28])
+        #expect(calls.allSatisfy { !$0.isTransition && !$0.animatesRemoval && $0.anchorID == nil && $0.topID == nil && $0.keepsOffset == !isAutomatic })
+    }
+
+    /// ユーザーもハッシュタグも読めなかったあとに電波が戻ったら、下のハッシュタグから順に、読めなかったことの行を届いた結果と入れ替える。
+    /// 途中でまた電波が戻っても、重ねて読まない。
+    @Test func recoveryReplacesFailureRowsFromBottom() async throws {
+        let isDown = Mutex(true)
+        let gates = ["accounts": Gate(), "hashtags": Gate()]
+        let transport = RoutedTransport { request in
+            let query = Query(request)
+            guard query.type != "statuses" else { return (200, try Self.body(statuses: [1])) }
+            guard !isDown.withLock({ $0 }) else { return (422, Data()) }
+            try await gates[query.type ?? ""]?.wait()
+            return (200, query.type == "accounts" ? try Self.body(accounts: [1]) : try Self.body(hashtags: ["a"]))
+        }
+        let (model, display) = try makeModel("猫", transport: transport)
+        defer { model.stop() }
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
+        let failed = ["[accounts]", "failed-accounts", "[hashtags]", "failed-hashtags", "[statuses]", "s1"]
+        #expect(Self.rows(display) == failed)
+
+        isDown.withLock { $0 = false }
+        model.recover()
+        try await waitUntil { gates["hashtags"]?.waiterCount ?? 0 >= 1 }
+        model.recover()
+        #expect(Self.rows(display) == failed)
+
+        gates["hashtags"]?.open()
+        try await waitUntil { gates["accounts"]?.waiterCount ?? 0 >= 1 }
+        #expect(Self.rows(display) == ["[accounts]", "failed-accounts", "[hashtags]", "#a", "[statuses]", "s1"])
+
+        gates["accounts"]?.open()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(Self.rows(display) == ["[accounts]", "@a1", "[hashtags]", "#a", "[statuses]", "s1"])
+        let types = transport.requests.map { Query($0).type }
+        #expect(types.dropFirst(3) == ["hashtags", "accounts"])
+    }
+
+    /// 自動で読んでいるか順番を待っている種類は、また電波が戻っても、使う人が再試行しても、あとで重ねて読まない。先の読み込みも失敗したときに、同じ要求を続けて送らないため。
+    @Test(arguments: [true, false])
+    func failingRecoveryIsNotRepeated(isRetried: Bool) async throws {
+        let isRecovering = Mutex(false)
+        let gate = Gate()
+        let transport = RoutedTransport { request in
+            let query = Query(request)
+            guard query.type != "statuses" else { return (200, try Self.body(statuses: [1])) }
+            if query.type == "hashtags", isRecovering.withLock({ $0 }) { try await gate.wait() }
+            return (422, Data())
+        }
+        let (model, display) = try makeModel("猫", transport: transport)
+        defer { model.stop() }
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
+        let failed = ["[accounts]", "failed-accounts", "[hashtags]", "failed-hashtags", "[statuses]", "s1"]
+        #expect(Self.rows(display) == failed)
+        let sent = transport.requests.count
+
+        isRecovering.withLock { $0 = true }
+        model.recover()
+        try await waitUntil { gate.waiterCount >= 1 }
+        if isRetried {
+            model.retry(.accounts)
+            #expect(Self.rows(display) != failed)
+            try await waitUntil { Self.rows(display) == failed }
+        } else {
+            for _ in 0..<3 { model.recover() }
+        }
+        gate.open()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(transport.requests.dropFirst(sent).map { Query($0).type } == ["hashtags", "accounts"])
+
+        // 終わったあとに電波が戻ったら、改めて読む。
+        model.recover()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(transport.requests.dropFirst(sent + 2).map { Query($0).type } == ["hashtags", "accounts"])
+    }
+
+    /// 順番を待つ間にpull to refreshで読めた種類は、あとで自動では読まない。
+    @Test func recoverySkipsCategoryReadByRefresh() async throws {
+        let isRecovering = Mutex(false)
+        let gate = Gate()
+        let transport = RoutedTransport { request in
+            let query = Query(request)
+            guard query.type != "statuses" else { return (200, try Self.body(statuses: [1])) }
+            guard isRecovering.withLock({ $0 }) else { return (422, Data()) }
+            if query.type == "hashtags" { try await gate.wait() }
+            return (200, query.type == "accounts" ? try Self.body(accounts: [1]) : try Self.body(hashtags: ["a"]))
+        }
+        let (model, display) = try makeModel("猫", transport: transport)
+        defer { model.stop() }
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
+        let sent = transport.requests.count
+
+        isRecovering.withLock { $0 = true }
+        model.recover()
+        try await waitUntil { gate.waiterCount >= 1 }
+        let refreshing = Task { _ = await model.refresh() }
+        try await waitUntil { Self.rows(display).contains("@a1") }
+        gate.open()
+        await refreshing.value
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(Self.rows(display) == ["[accounts]", "@a1", "[hashtags]", "#a", "[statuses]", "s1"])
+        #expect(transport.requests.dropFirst(sent).filter { Query($0).type == "accounts" }.count == 1)
+    }
+
+    /// pull to refreshで読めた結果は、並んで待っていた自動の読み込みや再試行が、そのあとで失敗しても消さない。URLの結果も同じ。
+    @Test(arguments: ["accounts", "hashtags", "statuses", "url"], [true, false])
+    func refreshedResultSurvivesFailureOfWaitingLoad(type: String, isAutomatic: Bool) async throws {
+        let count = Mutex(0)
+        let gate = Gate()
+        let transport = RoutedTransport { request in
+            let query = Query(request)
+            let body = try Self.body(accounts: query.type == "accounts" ? [1] : [], statuses: query.type == nil || query.type == "statuses" ? [2] : [], hashtags: query.type == "hashtags" ? ["a"] : [])
+            guard (query.type ?? "url") == type else { return (200, body) }
+            // 最初と、並んで待っていた分は読めず、pull to refreshの分だけ読める。
+            let number = count.withLock { count in
+                count += 1
+                return count
+            }
+            guard number == 2 else { return (422, Data()) }
+            try await gate.wait()
+            return (200, body)
+        }
+        let (model, display) = try makeModel(type == "url" ? "https://remote.example/@bob/7" : "猫", transport: transport)
+        defer { model.stop() }
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
+
+        var failure: ActionFailure?
+        let refreshing = Task { failure = await model.refresh() }
+        try await waitUntil { gate.waiterCount >= 1 }
+        if isAutomatic { model.recover() } else { model.retry() }
+        gate.open()
+        await refreshing.value
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(failure == nil)
+        #expect(count.withLock { $0 } == 3)
+        #expect(Self.rows(display) == (type == "url" ? ["[statuses]", "s2"] : ["[accounts]", "@a1", "[hashtags]", "#a", "[statuses]", "s2"]))
+        #expect(display.contentState == .loaded)
+        #expect(!display.footerState.isFailed)
+    }
+
+    /// 自動で読んでいる途中に、残っている読めなかったことの行を選択したら、頼んだときと同じに見せる。失敗の行をすぐに外し、上に入った結果が見えるようスクロール位置をそのまま保ち、ハンドルが1人に決まれば開く。
+    @Test func retryWhileRecoveringShowsResultAsRequested() async throws {
+        let isDown = Mutex(true)
+        let gate = Gate()
+        let transport = RoutedTransport { request in
+            let query = Query(request)
+            guard query.type == "accounts" else { return (200, try Self.body(statuses: query.type == "statuses" ? [1] : [])) }
+            guard !isDown.withLock({ $0 }) else { return (422, Data()) }
+            try await gate.wait()
+            return (200, try Self.body(accounts: [1]))
+        }
+        let (model, display) = try makeModel("@user1@remote.example", transport: transport)
+        defer { model.stop() }
+        var found = 0
+        model.onFound = { _ in found += 1 }
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
+        isDown.withLock { $0 = false }
+        model.recover()
+        try await waitUntil { gate.waiterCount >= 1 }
+        let shown = display.entriesCalls.count
+
+        model.retry(.accounts)
+        #expect(Self.rows(display) == ["[statuses]", "s1"])
+        gate.open()
+        try await waitUntil { model.runningTaskCount == 0 }
+
+        #expect(Self.rows(display) == ["[accounts]", "@a1", "[statuses]", "s1"])
+        #expect(found == 1)
+        let calls = display.entriesCalls.dropFirst(shown).filter { $0.entries.count == 4 }
+        #expect(calls.allSatisfy { $0.keepsOffset })
+        #expect(!calls.isEmpty)
+    }
+
     /// 確定した直後は、打っている途中の候補のユーザーとハッシュタグを、その種類の結果が届くまで見出しの下に出す。
     /// 候補のリストに残っていた行のうち、引き継がない行（「“語”を検索」など）は閉じる動きで消す。
     @Test func carriedRowsStayUntilTheirCategoryArrives() async throws {

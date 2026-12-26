@@ -29,7 +29,8 @@ public final class SearchScreenModel: TimelineModel {
     public var onShowsListChange: ((Bool) -> Void)?
     /// 語を確定したときに、結果を並べ始める直前に呼ぶ。検索欄の語をこの語に替え、フォーカスを外す。
     public var onSubmit: ((String) -> Void)?
-    /// 並べている結果を候補に替える直前に呼ぶ。`returnToResults()`で結果に戻したときに置き直せるよう、スクロール位置を記録しておく。
+    /// 並べている結果を候補に替える直前に呼ぶ。`returnToResults()`で結果に戻したときに置き直せるよう、読んでいた行（`holdsReadingPosition`がtrueの行のうち、見えている一番上の行）と、その行の画面の上での高さを記録しておく。
+    /// 打ち直している間に、読めなかった種類が読めて上に入ることがあるので、スクロール位置だけでは戻せない。
     public var onLeaveResults: (() -> Void)?
     /// 確定したURLかハンドルが、投稿か人の1つに決まったときに呼ぶ。検索の画面がいちばん手前に見えていれば、それを開く。
     /// 見るのは決まった時点の状態だけにする。待つ間に離れても、決まる前に検索の結果へ戻っていれば開く。検索欄で打ち直している間に決まったら、呼ばない。
@@ -100,6 +101,8 @@ public final class SearchScreenModel: TimelineModel {
     }
 
     /// 検索欄を閉じたときに呼ぶ。確定した語があれば、候補をやめてその結果に戻す。
+    /// 戻したら、`onLeaveResults`で記録した行を同じ高さに置く。その行がなくなっていれば同じスクロール位置に、最上部にいたなら最上部に戻す。
+    /// 最初の結果がそろう前なら、この関数が戻る前に、その時点の並びが`transition(to:fromTop:)`で、スクロール位置を保つ指定で届く。行を元の高さへ置き直すのは、この関数が戻ってからにする。先に置き直すと、あとから届いた並びでずれる。
     /// - Returns: 結果に戻したら、その語。閉じたあとも語を出しておく検索欄では、この語に替える。結果を並べているか、確定した語がなければnil。
     @discardableResult
     public func returnToResults() -> String? {

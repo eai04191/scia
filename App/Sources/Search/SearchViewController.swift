@@ -16,8 +16,8 @@ final class SearchViewController: UIViewController, UISearchBarDelegate, UISearc
     private let searchController = UISearchController(searchResultsController: nil)
     /// 候補と結果を並べるリスト。
     private var list: TimelineViewController?
-    /// 打ち直す前に結果を見ていたスクロール位置。打ち直してから検索欄を閉じ、結果に戻すときに置き直す。
-    private var resultsOffset: CGFloat?
+    /// 打ち直す前に結果を見ていた位置。打ち直してから検索欄を閉じ、結果に戻すときに置き直す。
+    private var resultsPosition: TimelineViewController.ReadingPosition?
     /// 開いたときに検索欄へフォーカスを入れるか。最初に見せるときだけにし、語を渡して開いたときは入れない。
     var focusesOnAppear = true
 
@@ -79,7 +79,7 @@ final class SearchViewController: UIViewController, UISearchBarDelegate, UISearc
         list.onRemoveRecentSearch = { [weak model] query in model?.removeRecent(query) }
         list.onRemoveAllRecentSearches = { [weak model] in model?.removeAllRecents() }
         model.onSubmit = { [weak self] text in self?.didSubmit(text) }
-        model.onLeaveResults = { [weak self, weak list] in self?.resultsOffset = list?.collectionView.contentOffset.y }
+        model.onLeaveResults = { [weak self, weak list] in self?.resultsPosition = list?.readingPosition }
         model.onShowsListChange = { [weak list] showsList in list?.view.isHidden = !showsList }
         list.view.isHidden = !model.showsList
         list.connect(to: model)
@@ -136,11 +136,8 @@ final class SearchViewController: UIViewController, UISearchBarDelegate, UISearc
     }
 
     func didDismissSearchController(_ searchController: UISearchController) {
-        guard model?.returnToResults() != nil, let collectionView = list?.collectionView, let resultsOffset else { return }
-        collectionView.layoutIfNeeded()
-        let inset = collectionView.adjustedContentInset
-        let maxOffset = max(collectionView.contentSize.height + inset.bottom - collectionView.bounds.height, -inset.top)
-        collectionView.contentOffset.y = min(resultsOffset, maxOffset)
+        guard model?.returnToResults() != nil, let resultsPosition else { return }
+        list?.restore(resultsPosition)
     }
 
     func updateSearchResults(for searchController: UISearchController) {
@@ -170,7 +167,7 @@ final class SearchViewController: UIViewController, UISearchBarDelegate, UISearc
 
     private func didSubmit(_ text: String) {
         focusesOnAppear = false
-        resultsOffset = nil
+        resultsPosition = nil
         searchController.searchBar.text = text
         searchController.searchBar.resignFirstResponder()
     }

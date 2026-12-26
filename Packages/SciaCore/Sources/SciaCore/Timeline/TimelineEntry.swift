@@ -42,6 +42,13 @@ public enum TimelineEntry: Hashable, Sendable, Identifiable {
         }
     }
 
+    /// 並びが替わるときに、読んでいる位置として保つ行か。falseの行は、ほかに見えている行がないときだけ保つ。
+    /// 検索の見出し、読めなかったことの行、「すべて見る」はfalse。あとから読めた結果は見出しの下に入るので、見出しの位置を保つと、読んでいる投稿が下へ動くため。
+    public var holdsReadingPosition: Bool {
+        guard case .search(let row) = self else { return true }
+        return if case .hashtag = row { true } else { false }
+    }
+
     /// クラッシュの記録と隔離に使う、この行が描く投稿のID。ブーストは元の投稿のIDにする。同じ投稿を別の人がブーストした行も同じように落ちるため。
     public var quarantinableStatusID: Status.ID? {
         switch self {
