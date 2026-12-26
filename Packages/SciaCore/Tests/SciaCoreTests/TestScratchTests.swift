@@ -23,6 +23,33 @@ struct TestScratchTests {
         #expect(!FileManager.default.fileExists(atPath: plist.path(percentEncoded: false)))
     }
 
+    /// `defaults(_:)`は、型ごとの読み書きもメモリーだけで行う。本物の保存先から読めば、キーの一覧にOSの設定も混ざる。
+    @Test(.scratch) func defaultsStayInMemory() {
+        let defaults = TestScratch.defaults("TestScratchTests")
+        defaults.set(5, forKey: "integer")
+        defaults.set(true, forKey: "bool")
+        defaults.set(1.5, forKey: "double")
+        defaults.set("a", forKey: "string")
+        defaults.set(["a", "b"], forKey: "strings")
+        defaults.set(["a": "b"], forKey: "dictionary")
+        defaults.set(Data([1]), forKey: "data")
+
+        #expect(defaults.dictionaryRepresentation().keys.sorted() == ["bool", "data", "dictionary", "double", "integer", "string", "strings"])
+        #expect(defaults.integer(forKey: "integer") == 5)
+        #expect(defaults.bool(forKey: "bool"))
+        #expect(defaults.double(forKey: "double") == 1.5)
+        #expect(defaults.string(forKey: "string") == "a")
+        #expect(defaults.stringArray(forKey: "strings") == ["a", "b"])
+        #expect(defaults.dictionary(forKey: "dictionary") as? [String: String] == ["a": "b"])
+        #expect(defaults.data(forKey: "data") == Data([1]))
+        #expect(TestScratch.defaults("TestScratchTests").object(forKey: "integer") == nil)
+
+        defaults.removeObject(forKey: "integer")
+        defaults.set(nil, forKey: "string")
+        #expect(defaults.object(forKey: "integer") == nil)
+        #expect(defaults.object(forKey: "string") == nil)
+    }
+
     /// 終わったプロセスが残したものは消し、走っているプロセスのものと、ほかの名前のものは残す。
     @Test(.scratch) func removesLeftoversOfFinishedProcessesOnly() throws {
         let folder = TestScratch.url("TestScratchTests")

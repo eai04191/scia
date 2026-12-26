@@ -2,7 +2,7 @@ public import Foundation
 public import Testing
 import Synchronization
 
-/// テストの間だけ使う一時ファイルと設定の保存先。`.scratch`を付けたテストが終わったら消す。
+/// テストの間だけ使う一時ファイルと設定。`.scratch`を付けたテストが終わったら消す。
 ///
 /// テストは毎回違う名前で作るため、消さないと走らせるたびに溜まる。アプリのテストはアプリと同じコンテナを使うので、端末のtmpと
 /// Library/Preferencesに、SciaCoreのテストはMacのユーザーのtmpとLibrary/Preferencesに、何万も残っていた。
@@ -25,16 +25,18 @@ public enum TestScratch {
         return url
     }
 
-    /// `name`で始まる名前の、空の設定の保存先。
+    /// 空の設定。メモリーにだけ持つ。`name`は、テストが失敗したときに残す中身の名前になる。
+    /// テストごとに本物の保存先を作らない。Macの`cfprefsd`は、保存先を1つ作るごとに`~/Library/Preferences`を1つ開き、長いと十数秒は閉じない。開けるのは512個までで、
+    /// SciaCoreのテストが1回に約1500個を続けて作ったときは上限に達し、すべてのアプリの設定が、`cfprefsd`を終了するまで読み書きできなくなった。
     public static func defaults(_ name: String, sourceLocation: SourceLocation = #_sourceLocation) -> UserDefaults {
-        let suite = suiteName(name, sourceLocation: sourceLocation)
-        guard let defaults = UserDefaults(suiteName: suite) else {
-            preconditionFailure("テスト用の設定の保存先を作れませんでした")
+        guard let defaults = MemoryDefaults(suiteName: "\(prefix).\(getpid()).memory") else {
+            preconditionFailure("テスト用の設定を作れませんでした")
         }
+        register(.memory(name, defaults.storage), sourceLocation: sourceLocation)
         return defaults
     }
 
-    /// `name`で始まる、設定の保存先の名前。保存先の中身を名前で読むテスト（`persistentDomain(forName:)`）が使う。
+    /// `name`で始まる、設定の保存先の名前。保存先の中身を名前で読むテスト（`persistentDomain(forName:)`）と、保存先を作り直して読むテストだけが使う。ほかは`defaults(_:)`を使う。
     public static func suiteName(_ name: String, sourceLocation: SourceLocation = #_sourceLocation) -> String {
         let suite = "\(prefix).\(getpid()).\(name).\(UUID().uuidString)"
         register(.defaults(suite), sourceLocation: sourceLocation)
@@ -73,6 +75,7 @@ public enum TestScratch {
     enum Item {
         case item(URL)
         case defaults(String)
+        case memory(String, MemoryDefaults.Storage)
     }
 
     final class Registry: Sendable {
@@ -92,6 +95,12 @@ public enum TestScratch {
                 case .defaults(let suite):
                     CFPreferencesAppSynchronize(suite as CFString)
                     url = URL.libraryDirectory.appending(path: "Preferences/\(suite).plist")
+                case .memory(let name, let storage):
+                    if let data = try? PropertyListSerialization.data(fromPropertyList: storage.dictionary, format: .xml, options: 0) {
+                        emit(data, "scratch-\(index)-\(name).plist")
+                        manifest.append("scratch-\(index)-\(name).plist: メモリーに持つ設定")
+                    }
+                    continue
                 }
                 let files: [URL]
                 if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
@@ -136,6 +145,8 @@ public enum TestScratch {
                     CFPreferencesAppSynchronize(suite as CFString)
                     let plist = URL.libraryDirectory.appending(path: "Preferences/\(suite).plist")
                     try? FileManager.default.removeItem(at: plist)
+                case .memory:
+                    break
                 }
             }
         }
