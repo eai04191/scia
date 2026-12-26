@@ -197,7 +197,7 @@ struct EmbeddedPostLayoutTests {
         return content
     }
 
-    /// 本文を「いつも」にすれば、注意書きを閉じていても本文を表示し、VoiceOverでも読み上げる。
+    /// 本文の「表示する条件」を「なし」にすれば、注意書きを閉じていても本文を表示し、VoiceOverでも読み上げる。
     @Test func alwaysBodyIsShownAndReadUnderClosedSpoiler() throws {
         let layout = QuoteLayout(root: .stack(QuoteLayout.Stack(axis: .vertical, children: [.part(.spoiler, length: .fit), .part(.body, length: .fit)])))
         let view = laidOut(content(layout: layout))

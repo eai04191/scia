@@ -67,8 +67,8 @@ enum NoticeCatalog {
                     fromSize: PixelSize(width: 4032, height: 3024), toSize: PixelSize(width: 4032, height: 3024), fromByteCount: 18_200_000, toByteCount: 15_100_000
                 )) {})
             },
-            CatalogState(title: "画像をサーバーの上限に合わせて縮めました（数秒で消える）") { stack(transient: .mediaReduced(.image)) },
-            CatalogState(title: "動画をサーバーの上限に合わせて縮めました（数秒で消える）") { stack(transient: .mediaReduced(.video)) },
+            CatalogState(title: "画像をサーバーの上限に合わせて縮小しました（数秒で消える）") { stack(transient: .mediaReduced(.image)) },
+            CatalogState(title: "動画をサーバーの上限に合わせて縮小しました（数秒で消える）") { stack(transient: .mediaReduced(.video)) },
             CatalogState(title: "ペーストした画像が上限を超えた（数秒で消える）") { stack(transient: .pastedMediaSkipped([.image])) },
             CatalogState(title: "ペーストした動画を含むメディアが上限を超えた、件数が2桁（数秒で消える）") {
                 stack(transient: .pastedMediaSkipped([.video] + Array(repeating: .image, count: 11)))

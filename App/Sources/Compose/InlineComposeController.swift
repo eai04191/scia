@@ -3239,7 +3239,7 @@ final class InlineComposeController: NSObject, SessionOwned {
         presentKeepingInput(alert, from: presenter)
     }
 
-    /// ＋の「下書きを捨てる」。捨てると失われる書いたものがあれば、捨ててよいか聞く。
+    /// ＋の「下書きを破棄」。捨てると失われる書いたものがあれば、捨ててよいか聞く。
     /// 聞いている間に送り始めていたら、`discardDraft()`が捨てずに断る。
     private func confirmDiscardingDraft() {
         guard model.canDiscardDraft else { return }

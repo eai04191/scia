@@ -173,7 +173,7 @@ final class StatusBarTicker {
     /// デバッグループで通知を表示し続けているかどうか。デバッグメニューのチェックマークに使う。
     var isLooping: Bool { loopTask != nil }
 
-    /// デバッグメニューの「ステータスバーの通知を出し続ける」用。有効な間、`items`を順に1件ずつ出現・表示・消去のサイクルで流す。
+    /// デバッグメニューの「ステータスバーの通知」の「出し続ける」用。有効な間、`items`を順に1件ずつ出現・表示・消去のサイクルで流す。
     /// 前の1件が消え終わってから少し間隔を空けて次を出し、毎回カプセルが展開する動きから確認できるようにする。
     func setLooping(_ isOn: Bool, items: [StatusBarTickerItem]) {
         loopTask?.cancel()

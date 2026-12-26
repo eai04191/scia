@@ -16,7 +16,7 @@ public enum BuiltInPreset: String, CaseIterable, Codable, Sendable {
     }
 
     /// アプリの既定値から変える値。キーは`AppSettings`がプリセットに持つ値のキー（`AppSettings+Modified.swift`の行と画面からたどれることを、テストで確かめる）。
-    /// gapの項目は個々に並べず、段の単位（`spacingUnit`）から決める。設定を読むたびに引くので、組み立てた辞書を持っておく。
+    /// gapの項目は個々に並べず、段ごとの長さ（`spacing`）から決める。設定を読むたびに引くので、組み立てた辞書を持っておく。
     public var values: [String: PresetValue] {
         switch self {
         case .standard: Self.standardValues
@@ -45,7 +45,7 @@ public enum BuiltInPreset: String, CaseIterable, Codable, Sendable {
         "objectActions.status.longPress": .text("item:openThread"),
     ])
 
-    /// `values`に、gapの項目を段の単位から求めた値を足す。
+    /// `values`に、gapの項目を段ごとの長さから求めた値を足す。
     private func withSpacing(_ values: [String: PresetValue]) -> [String: PresetValue] {
         guard let spacing else { return values }
         var result = values

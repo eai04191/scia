@@ -108,7 +108,7 @@ final class EmojiPaletteView: PalettePickerView {
         self.thumbnails = thumbnails
         self.glyphArchive = glyphArchive
         self.thumbnailBuilder = thumbnailBuilder
-        // サムネイルをメモリにマップする。マップするだけで中身は読まないので、すぐ済む。
+        // サムネイルのファイルをマップし、記録の位置を読む。画素は読まない。起動時に`EmojiThumbnailBuilder`が先に呼んでいれば、ここでは何もしない。
         thumbnails.load()
         self.glyphImages = glyphImages
         super.init(

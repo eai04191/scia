@@ -3,7 +3,7 @@ import Foundation
 import SciaTesting
 import Testing
 
-/// 投稿欄の＋の「下書きを捨てる」が有効か。決まりはdocs/compose.mdの「＋のメニューとツールバー」にある。
+/// 投稿欄の＋の「下書きを破棄」が有効か。決まりはdocs/compose.mdの「＋のメニューとツールバー」にある。
 @MainActor
 struct ComposeModelDiscardTests {
     private func makeModel(post: @escaping (StatusDraft) async throws -> Void = { _ in }) -> ComposeModel {

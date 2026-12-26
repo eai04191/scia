@@ -1,7 +1,7 @@
 import SwiftSyntax
 
 // 画面を足すときに、`scia://`で開く先（AppDestination）を足し忘れないよう、画面は開く先か「画面でない」ことを受け取る入口（App/Sources/Navigation/ScreenPresentation.swift）
-// からだけ出す（AGENTS.mdの「シミュレーター」、docs/app-url.md）。UIKitの`present(_:animated:)`、`pushViewController(_:animated:)`、`setViewControllers(_:animated:)`と、
+// からだけ出す（docs/app-url.md）。UIKitの`present(_:animated:)`、`pushViewController(_:animated:)`、`setViewControllers(_:animated:)`と、
 // SwiftUIの`NavigationLink`、`sheet`、`popover`、`fullScreenCover`、`navigationDestination`をじかに使うことを止める。
 // 親のクラスの実装を呼ぶ`super.`と、デバッグ版だけに入るもの（App/Sources/Debug）は見ない
 extension Rule {

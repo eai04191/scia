@@ -1,7 +1,7 @@
 /// 投稿パーツ以外のコンポーネントが参照する外観項目（docs/appearance.mdの「設定の画面の作り方」）。
 /// 独自の設定画面を持たないコンポーネントは、すべての項目を所有者の設定に従って参照する。
 
-/// 編集履歴の行。投稿行と表示を揃えるため、本文とメディアは投稿パーツの設定に従う。
+/// 編集履歴の行。投稿の行と揃えるため、メディアと段落の間隔は投稿の設定に従う。漢字の字形と絵文字の見せ方は「全体」に従う。文字の大きさはOSのリストの副題で、添付ファイルの変更を示す行だけfootnoteにする。
 public struct EditHistoryAppearance: AppearanceReads {
     public let media: PostPartAppearance.Media
     public let paragraphSpacing: Double

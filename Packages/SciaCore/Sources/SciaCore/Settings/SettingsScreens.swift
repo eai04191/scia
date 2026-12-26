@@ -246,8 +246,16 @@ extension SettingsPage {
     }
 
     /// 画面に並べるセクション。並びが決まっている画面だけが返す。
-    /// 外観の選択肢と数値を並べる画面（`appearance`、`notificationAppearance`）は`AppearanceGroup`と`AppearanceChoices`に、
+    /// 「外観」の「投稿」「引用」「全体」（`appearance`、`quoteAppearance`、`globalAppearance`）は`AppearancePage`に、「通知」（`notificationAppearance`）は`NotificationAppearancePage`に、
     /// 対象の操作の画面は`ObjectActionsScreen`に、項目を並べ替える画面は`MenuLayout`に、ストレージは`StorageBreakdown`と`StorageRemoveTarget`にある。
+    /// プリセットの画面はdocs/preset.mdの「設定の画面」に、自動翻訳はdocs/auto-translation.mdに、「表示を変更したカスタム絵文字」はdocs/animated-custom-emoji.mdの「絵文字ごとの描き方」にある。
+    ///
+    /// 「接続の状態」（`connection`）は、サーバーとバージョン、ストリーミングと受信中のタイムライン、レート制限、使っていない機能と送れない画像の形式、最近のエラー、読めなかった項目の順に、セクションを分けて並べる。
+    /// 受信中のタイムライン、使っていない機能と画像の形式、最近のエラーは、ないときは出さず、レート制限の説明は止めているときだけ出す。開いている間は1秒ごとに再読み込みする。
+    ///
+    /// 「受信中のタイムライン」（`connectionTimelines`）は`ConnectionDiagnostics.streamingSubscriptions`の順に並べる。
+    /// 「表示を変更したユーザー」（`userDisplays`）は、プリセットに含まれないことの説明を先頭に置き、変えた人をハンドルの順に並べる。
+    /// 「ライセンス」と「謝辞」は`Config/app-info.json`から作る`AppInfo`の`licenses`と`acknowledgmentSections`の順に並べる。
     ///
     /// UIが出せない行（OSのバージョンで使えない自動翻訳など）は、UIが除く。除いて空になったセクションは出さない。
     public var sections: [SettingsSection]? {

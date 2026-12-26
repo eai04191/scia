@@ -201,8 +201,8 @@ public enum SettingsTexts {
             PathText(path: [SettingsPage.display.title(), SettingsPage.appearance.title()]) { String(localized: "メンションなどの投稿の外観とアバターの列の幅は、\($0)に従います。文字の大きさは投稿の本文との差を保ちます。", bundle: .module) }
         }
         public static let modified = String(localized: "変更あり", bundle: .module, comment: "デフォルトから変えた項目に添えるインジケーターの読み上げ。")
-        public static let actualSizeHint = String(localized: "等倍で表示します。", bundle: .module, comment: "プレビュー左下の倍率表示を選択したときの読み上げヒント（等倍でないとき）。")
-        public static let fitAllHint = String(localized: "全体を表示します。", bundle: .module, comment: "プレビュー左下の倍率表示を選択したときの読み上げヒント（等倍のとき）。プレビュー全体を領域内に収める。")
+        public static let actualSizeHint = String(localized: "等倍で表示します。", bundle: .module, comment: "プレビュー右下の倍率表示を選択したときの読み上げヒント（等倍でないとき）。")
+        public static let fitAllHint = String(localized: "全体を表示します。", bundle: .module, comment: "プレビュー右下の倍率表示を選択したときの読み上げヒント（等倍のとき）。プレビュー全体を領域内に収める。")
         public static let previewHeight = String(localized: "見本の場所の高さ", bundle: .module, comment: "プレビューと項目リストの境界にあるハンドル。")
 
         /// 余白のボックスの図を閉じているときに並べる、4辺の値。辺の名前と値の組を、上、左、下、右の順に渡す。
@@ -214,7 +214,7 @@ public enum SettingsTexts {
             String(localized: "\(side)、\(AppearanceValue.numberText(value))pt", bundle: .module, comment: "余白のボックスの図の辺の読み上げ。辺の名前（`side`）と値。")
         }
 
-        /// 見本の左下に出す倍率。
+        /// 見本の右下に出す倍率。
         public static func zoomPercent(_ scale: Double) -> String {
             "\(Int((scale * 100).rounded()))%"
         }
@@ -301,7 +301,7 @@ public enum SettingsTexts {
 
     /// 「アカウントを管理」の画面。
     public enum SignedInAccounts {
-        public static let loggedOut = String(localized: "ログアウトされています", bundle: .module, comment: "401が返ったアカウントの、ハンドルの代わりに出す状態。")
+        public static let loggedOut = String(localized: "ログアウトされています", bundle: .module, comment: "401が返ったアカウントの、ハンドルの下に出す状態。")
         public static let logOut = String(localized: "ログアウト", bundle: .module, comment: "行を左へスワイプして出すボタン。")
     }
 

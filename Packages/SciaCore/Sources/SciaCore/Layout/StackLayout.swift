@@ -113,7 +113,7 @@ public struct StackLayoutStack<Part: Hashable & Sendable>: Sendable {
         case center
         /// 縦並びでは右端、横並びでは枠の下端。
         case end
-        /// 横並びで、最初のベースライン。ベースラインのない部品は視覚上の上端で揃える。
+        /// 横並びで、最初のベースライン。ベースラインのない子は視覚上の上端を、ほかの子のベースラインの高さに置く。
         case firstBaseline
         /// 横並びで、視覚上の上端（字面の上端）。縦並びでは左端。
         case textTop

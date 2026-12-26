@@ -194,7 +194,7 @@ struct SettingsStorageTests {
         #expect(kept == expected)
     }
 
-    /// 未知のトークンを含むメニューの並びを「デフォルトに戻す」と、既定の並びに戻しつつ未知のトークンを保持する。
+    /// 未知のトークンを含むメニューの並びを「デフォルトの並びに戻す」と、既定の並びに戻しつつ未知のトークンを保持する。
     @Test func resettingMenuKeepsUnavailableTokens() throws {
         let defaults = makeDefaults()
         let settings = AppSettings(defaults: defaults)
@@ -256,7 +256,7 @@ struct SettingsStorageTests {
         #expect(saved.root.grid.children[1] == unknown)
     }
 
-    /// 未知のノードを含むレイアウトを「デフォルトに戻す」と、親のレイアウトに戻しつつ、未知のノードを直前にある既知のノードの後ろに残す。
+    /// 未知のノードを含むレイアウトを「“標準”に従う」にすると、親のレイアウトに戻しつつ、未知のノードを直前にある既知のノードの後ろに残す。
     @Test func resettingLayoutKeepsUnknownNodeAfterNearestKnownNode() throws {
         let standard = LayoutStoredValue<PostLayoutPart>.standard
         // 最初の2つの子要素を入れ替え、未知のノードを後ろ側（元は先頭だった子要素）の後ろに置く。リセットすると、未知のノードは元の先頭要素の後ろに移動する。

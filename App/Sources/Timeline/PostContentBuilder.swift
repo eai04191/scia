@@ -429,7 +429,7 @@ struct PostContentBuilder {
         var renderer = bodyRenderer(of: status, font: values.typography.font(.body), color: .label, text: post.body.text, isBody: true)
         renderer.emojiOnly = emojiOnlyEnlargement
         // 翻訳のアイコンを本文の最初のインラインの子に置いたときは、本文を描くときに先頭に空きを作る。先に作っておいた本文の並びを使えるようにするため。
-        // ほかの場所に置いたときは、描く前にインラインの子としてつなぐ（`bodyInline(for:translationMark:)`）。
+        // ほかの場所に置いたときは、描く前にインラインの子としてつなぐ（`bodyInline(marksInRenderer:hasContent:)`）。
         let inline = bodyInlineItem
         renderer.marksTranslation = (translation != nil || isTranslating) && inline?.leading.first?.part == .translationMark
         renderer.translationMarkScale = CGFloat(post.translationMark.scale)

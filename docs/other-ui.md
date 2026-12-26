@@ -170,7 +170,9 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 
 ## SciaCoreにあるが、iOSの画面の作りに合わせた部品
 
-`MediaBarSwap`、`TextMorphPlan`、`DragToDismiss`、`SpringDriver`、`FrameTicker`、`SpringScroll`は、iOSの画面の重なりや動きに合わせてある。UIKitをimportしないので別のUIでもビルドできるが、同じ画面の作りでなければ使わない。
+`TextMorphPlan`（投稿欄のカプセルの1行から入力欄へ文字を動かす計画）、`MediaBarSwap`と`DragToDismiss`（ビューアの開閉）は、iOSの画面の重なりや動きに合わせてある。UIKitをimportしないので別のUIでもビルドできるが、同じ画面の作りでなければ使わない。
+
+`SpringScroll`、`SpringDriver`、`FrameTicker`はこれに入らず、どのUIでも使える。`SpringDriver`と`FrameTicker`には、再描画ごとに経過時間を送る`FrameSource`を渡す（iOS版は`App/Sources/Timeline/DisplayLinkFrameSource.swift`の`DisplayLinkFrameSource`）。
 
 ## ユーザーごとの表示
 

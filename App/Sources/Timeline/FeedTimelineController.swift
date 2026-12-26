@@ -25,7 +25,7 @@ final class FeedTimelineController: SessionOwned {
     #if DEBUG
     /// ダミー投稿の「ステータスバーの通知」が選ばれたとき。通知はホームのタイムラインではなく、ステータスバーに流す。
     var onDummyNotifications: (() -> Void)?
-    /// デバッグメニューの「ステータスバーの通知を出し続ける」を切り替えたとき。渡す値は切り替えたあとの状態。
+    /// デバッグメニューの「ステータスバーの通知」の「出し続ける」を切り替えたとき。渡す値は切り替えたあとの状態。
     var onSetStatusBarTickerLooping: ((Bool) -> Void)?
     /// ステータスバーの通知を出し続けているか。デバッグメニューのチェックマークに使う。
     var isStatusBarTickerLooping: (() -> Bool)?

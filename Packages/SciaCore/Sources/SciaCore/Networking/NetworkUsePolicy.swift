@@ -16,7 +16,7 @@ public struct NetworkConditions: Equatable, Sendable {
 /// 経路ごとに分けると、控える経路と控えない経路が混ざり、新しく足した経路が決まりから漏れるため。
 public struct NetworkUsePolicy: Equatable, Sendable {
     public var conditions: NetworkConditions
-    /// 設定の「モバイル通信で高画質のサムネイルを使う」。
+    /// 設定の「モバイル通信」の「高画質のサムネイル」。
     public var sendsEnhancementOnExpensiveNetwork: Bool
 
     public init(conditions: NetworkConditions, sendsEnhancementOnExpensiveNetwork: Bool) {

@@ -94,7 +94,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
     /// 見本に渡したプリセットのアクセントカラーと設定を、見本に当て続ける（`AppearanceTimelinePreviewController`と同じ）。
     private var previewSettings: WindowSettings?
 
-    /// 外観プレビュー。見本を100%で止め、拡大も移動もせず、縦のスクロールだけで見る。トップの画面と、アイテムの画面の外観プレビューで使う（docs/appearance.mdの「トップの画面の見本」）。
+    /// 外観プレビュー。見本を100%で止め、拡大も移動もせず、縦のスクロールだけで見る。トップの画面と、アイテムの画面の外観プレビューで使う（docs/appearance.mdの「外観プレビュー」）。
     private(set) var locksActualSize = false
     /// 外観プレビューとレイアウトプレビューを切り替える途中の、倍率と位置の始めと行き先。
     private var modeTransition: ModeTransition?
@@ -312,7 +312,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
     // MARK: 外観プレビューとレイアウトプレビューの切り替え
 
     /// 外観プレビューとレイアウトプレビューの切り替えを始める。倍率と位置は、`viewport`（切り替えたあとのプレビュー領域のサイズ）での行き先へ、`updateModeTransition`で進める。
-    /// レイアウトプレビューへは「全体を表示」の倍率へ、外観プレビューへは100%で投稿の左上を見せる位置へ動かす。
+    /// レイアウトプレビューへは全体の表示の倍率へ、外観プレビューへは100%で投稿の左上を見せる位置へ動かす。
     func beginModeTransition(toLayout: Bool, viewport: CGSize) {
         guard isViewLoaded else {
             locksActualSize = !toLayout
@@ -357,7 +357,7 @@ final class ZoomableAppearancePreviewController: UIViewController, UIScrollViewD
         endModeTransition(keepsCurrent: true)
     }
 
-    /// 切り替えの行き先。レイアウトプレビューへは「全体を表示」の倍率、外観プレビューへは100%で投稿の左上を見せる位置。
+    /// 切り替えの行き先。レイアウトプレビューへは全体の表示の倍率、外観プレビューへは100%で投稿の左上を見せる位置。
     private func modeTarget(toLayout: Bool, viewport: CGSize) -> AppearancePreviewZoom {
         toLayout
             ? AppearancePreviewZoom.fitted(content: contentSize, viewport: viewport, margin: Self.fitMargin, labelSpace: labelSpace)

@@ -131,6 +131,6 @@ func Isolation(args []string) error {
 	if set("web-fetch", "feature-dev:code-explorer", "feature-dev:code-architect", "feature-dev:code-reviewer")[kind] || isolation == "worktree" || isolation == "remote" {
 		return nil
 	}
-	fmt.Fprintf(os.Stderr, "subagent（%s）を、親と同じworktreeで起動しようとしている。書き込めるsubagentは`isolation: \"worktree\"`を付けて別のworktreeで動かす（AGENTS.mdの「並行して作業するスレッドは、worktreeも分ける」）。\n", kind)
+	fmt.Fprintf(os.Stderr, "subagent（%s）を、親と同じworktreeで起動しようとしている。書き込めるsubagentは`isolation: \"worktree\"`を付けて別のworktreeで動かす。\n", kind)
 	return tool.ExitCode(2)
 }

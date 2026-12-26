@@ -368,7 +368,7 @@ struct LayoutItemSections<Kind: LayoutEditorKind>: View {
 
     // MARK: 子
 
-    /// 長さの決め方。固定値の値は、選び直しても前の値から始められるよう、選択肢と分けて持つ。
+    /// 長さの決め方。固定値を選ぶと、アバターの大きさから始める。
     private enum LengthKind: Hashable {
         case fit, fill, fixed
     }

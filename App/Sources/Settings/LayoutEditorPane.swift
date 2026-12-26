@@ -2,7 +2,7 @@ import SciaCore
 import SwiftUI
 import UIKit
 
-/// 見本の場所、つまみ、境界線、その下のリスト。外観の設定のトップの画面とアイテムの画面で使う。決まりはdocs/appearance.mdの「アイテムの画面」と「トップの画面の見本」にある。
+/// 見本の場所、つまみ、境界線、その下のリスト。外観の設定のトップの画面とアイテムの画面で使う。決まりはdocs/appearance.mdの「アイテムの画面」「外観プレビュー」「見本の場所の高さ」にある。
 /// 外観プレビューでは、見本の場所の高さを見本の高さに合わせ、つまみを出さない。レイアウトプレビューでは、見本の場所の高さをつまみで決める。
 /// プレビューを切り替えるときと見本の高さが変わったときは、見本の場所の高さ、つまみ、境界線、リストの位置と、見本の倍率を、1つのスプリングでコマごとに置く。
 final class AppearancePreviewPaneController<List: UIViewController>: UIViewController {

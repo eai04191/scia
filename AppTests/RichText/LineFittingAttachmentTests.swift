@@ -5,7 +5,7 @@ import TextKit2Label
 import UIKit
 @testable import Scia
 
-/// 行より広いカスタム絵文字を、行の幅まで縮小して配置する（`LineFittingAttachment`、`RichTextRenderer.fittingWideEmojis`）。
+/// 行より広いカスタム絵文字を、行の幅まで縮小して配置する（`LineFittingAttachment`）。
 @MainActor
 @Suite(.failureState)
 struct LineFittingAttachmentTests {

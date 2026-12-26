@@ -6,7 +6,7 @@ import SwiftSyntax
 extension Rule {
     static let userTextOutsideCore = Rule(
         id: "user_text_outside_core",
-        message: "使う人に見える文言はSciaCoreに置き、ここでは読むだけにする。値を埋める文言は、埋める値を受け取って文を丸ごと返す関数にする（AGENTS.mdの「文言」）",
+        message: "使う人に見える文言はSciaCoreに置き、ここでは読むだけにする。値を埋める文言は、埋める値を受け取って文を丸ごと返す関数にする（AGENTS.mdの「文言の判断基準」）",
         appliesTo: { path in
             path.hasPrefix("App/Sources/")
                 && !["App/Sources/Debug/", "App/Sources/DiscomfortReport/"].contains { path.hasPrefix($0) }

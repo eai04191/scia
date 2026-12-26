@@ -521,7 +521,7 @@ extension TimelineViewController {
         profileURLHandlers { [weak barButtonItem] in $0.sourceItem = barButtonItem }
     }
 
-    /// ハッシュタグのタイムラインの右上に置く、ハッシュタグのメニューを出すボタン。決まりはdocs/tabs.mdの「フォローしているハッシュタグ」にある。
+    /// ハッシュタグのタイムラインの右上に置く、ハッシュタグのメニューを出すボタン。決まりはdocs/tabs.mdの「ハッシュタグ」にある。
     /// そのタイムラインを開いている画面なので「すべての投稿」を出さず、投稿がないので「投稿したユーザーの投稿」も出さない。並びは開くたびに設定から読む。
     func makeHashtagMenuItem(name: String, url: URL) -> UIBarButtonItem {
         // 右上に入り切らず「さらに表示」にまとめられたときも、何のボタンか分かるよう名前を付ける。

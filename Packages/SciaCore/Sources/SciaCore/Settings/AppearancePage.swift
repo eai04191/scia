@@ -1,7 +1,7 @@
 /// 「外観」の「投稿」画面の単位。レイアウトの部品ごとの画面と、部品に結び付かないグループの画面。決まりはdocs/appearance.mdの「項目の並び」にある。
 public enum AppearancePage: Hashable, Sendable {
     case part(PostLayoutPart)
-    /// 部品に結び付かない分類（余白、お気に入りとブーストの光、アプリ全体）。
+    /// 部品に結び付かない分類（余白、お気に入りとブーストの光）。
     case group(AppearanceGroup.ID)
     /// 「外観」の「引用」における、引用レイアウトの部品ごとの画面（docs/quote-layout.mdの「「外観」の「引用」」）。
     case quotePart(QuoteLayoutPart)

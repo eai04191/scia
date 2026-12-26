@@ -2,7 +2,7 @@ import Testing
 import UIKit
 @testable import Scia
 
-/// ティントカラーの背景色と、その上に載せる前景色。仕様はAGENTS.mdの設計原則にある。
+/// ティントカラーの背景色と、その上に載せる前景色。決まりは`TintFill`の説明（App/Sources/Settings/TintBadge.swift）にある。
 @MainActor
 @Suite(.failureState)
 struct TintFillTests {

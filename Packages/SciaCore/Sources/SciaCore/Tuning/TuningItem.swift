@@ -1581,7 +1581,7 @@ public enum TuningCatalog {
         defaultValue: 0.6
     )
 
-    /// 切り離した文字が次の行の先頭へ動き、カメラが左へ戻るスプリングの時間。
+    /// 切り離した文字が次の行の先頭へ動き、カメラが左へ戻る時間。横の動きとカメラは決まった時間で止まる曲線で動かし、下へ落ちる動きだけは、この0.45倍の長さのスプリングで動かす。
     public static let extendedURLDropDuration = NumberTuning(
         id: "compose.extendedURLDropDuration",
         title: "URLの後ろの文字：次の行へ動く時間（秒）",

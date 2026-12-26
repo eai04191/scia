@@ -4,7 +4,7 @@ import SciaTesting
 import UIKit
 @testable import Scia
 
-/// 「外観」の「投稿」で、投稿の部品を表示しない設定のテスト。仕様はdocs/appearance.mdの「部品を表示しない」にある。
+/// 「外観」の「投稿」で、投稿の部品を表示しない設定のテスト。仕様はdocs/appearance.mdの「部品の中を表示しない」にある。
 @Suite(.scratch, .failureState)
 @MainActor
 struct HiddenPostPartsTests {

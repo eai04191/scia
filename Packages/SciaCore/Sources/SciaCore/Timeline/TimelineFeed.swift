@@ -10,7 +10,7 @@ public enum TimelineFeed: Hashable, Sendable {
     case list(id: String)
     /// ハッシュタグ。`name`は`#`を除いた名前。
     case hashtag(name: String)
-    /// あるアカウントの、ハッシュタグの付いた投稿。`name`は`#`を除いた名前。タブには置かず、ハッシュタグのメニューから開く。
+    /// あるアカウントの、ハッシュタグの付いた投稿。`name`は`#`を除いた名前。ハッシュタグのメニューから開くほか、タブにも置ける（docs/tabs.mdの「ユーザーのハッシュタグ」）。
     case accountHashtag(accountID: String, name: String)
 
     /// ログに残す名前。ハッシュタグの名前は、何に関心があるかが分かるので含めない（docs/logging.md）。

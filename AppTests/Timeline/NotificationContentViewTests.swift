@@ -299,7 +299,7 @@ struct NotificationAppearanceTests {
         #expect(swapped[.notificationAccount] == nil)
     }
 
-    /// 再掲する投稿の部品の表示条件はレイアウトに従う。本文を「いつも」にすれば注意書きが閉じていても本文を構築し、注意書きを「注意書きを開いたとき」にすれば閉じている間は注意書きを構築しない。
+    /// 再掲する投稿の部品の表示条件はレイアウトに従う。本文の「表示する条件」を「なし」にすれば注意書きが閉じていても本文を構築し、注意書きを「注意書きを開いたとき」にすれば閉じている間は注意書きを構築しない。
     @Test func quotedPartsFollowTheirVisibility() throws {
         let favourite = try #require(notifications().first { $0.type == .favourite })
         let settings = AppSettings.isolated()

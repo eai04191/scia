@@ -116,7 +116,7 @@ struct ConfirmationTests {
         #expect(confirmation?.message == "書きかけの下書きは破棄されます。")
     }
 
-    /// ＋の「下書きを捨てる」は、書いたものがあるときだけ確かめ、予約の再投稿の途中ならそれをやめることを聞く。
+    /// ＋の「下書きを破棄」は、書いたものがあるときだけ確かめ、予約の再投稿の途中ならそれをやめることを聞く。
     @Test func discardingDraftConfirmsOnlyWithWrittenDraft() {
         #expect(Confirmation.discardingDraft(draft: draft(poll: true)) == nil)
         let confirmation = Confirmation.discardingDraft(draft: draft(text: "書きかけ"))

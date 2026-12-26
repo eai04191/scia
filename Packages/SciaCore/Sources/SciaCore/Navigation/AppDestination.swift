@@ -1,7 +1,7 @@
 public import Foundation
 
 /// アプリの外から直接開ける画面。`scia://<host>/<path>?<query>`のURLで表し、アプリのURLと、これから足すショートカットは、この型を通して画面を開く。
-/// 画面を足したら、ここにも足して、外から開けるようにする（AGENTS.mdの「シミュレーター」）。
+/// 画面を足したら、ここにも足して、外から開けるようにする（docs/app-url.mdの「開ける画面」）。
 public enum AppDestination: Equatable, Sendable {
     /// `tab/<home|local|federated|notifications|search|bookmarks|favourites|scheduled|followed-tags>`。最初からあるタブを選ぶ。
     case tab(TabItem)

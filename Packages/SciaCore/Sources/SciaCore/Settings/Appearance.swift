@@ -65,7 +65,7 @@ public struct AppearanceValue: Sendable, Identifiable, Hashable {
 
     /// 長さの項目の役割。
     public enum Role: Sendable, Hashable {
-        /// gapの段。既定値は段の長さで、組み込みのプリセットは段の単位を変えて決める。
+        /// gapの段。既定値は段の長さで、組み込みのプリセットは段ごとの長さを変えて決める。
         case spacing(SpacingScale.Level)
         /// 段によらない長さ（大きさ、線の太さ、radiusなど）。
         case free
@@ -228,7 +228,7 @@ public enum AppearanceCatalog {
 
     /// アクションバーのボタンのアイコンの大きさ。0ptのアイコンは書体の標準の大きさで描かれるため、1ptを下限にする。
     public static let actionBarIconSize = AppearanceValue(id: "actionBar.iconSize", title: String(localized: "アイコンの大きさ", bundle: .module), range: 1...100, step: 1, defaultValue: 14, role: .free)
-    /// アクションバーのボタンの、アイコンの上下の余白。ボタンのヒット領域の高さは、アイコンにこの余白を足したものになる。
+    /// アクションバーのボタンの、アイコンの上下の余白。ボタンの高さはアイコンにこの余白を足したものになる。ヒット領域はバーの上下の空きへ合計44ptまで広がる（docs/post-action-bar.mdの「並べ方」）。
     public static let actionBarPadding = AppearanceValue(id: "actionBar.padding", title: String(localized: "ボタンの上下の余白", bundle: .module), range: 0...100, step: 1, defaultValue: 0, role: .free, isDetail: true)
 
     // MARK: お気に入りとブーストの光

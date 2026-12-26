@@ -55,7 +55,8 @@ public final class EmojiThumbnails: Sendable {
         self.pixelHeight = max(pixelHeight, 1)
     }
 
-    /// ファイルを読み込む。2回目からは何もしない。メインスレッドの外で呼ぶ。
+    /// ファイルをマップし、記録の位置と大きさを順に読む。画素は読まない。2回目からは何もしない。
+    /// 起動時にメインスレッドの外で呼び、絵文字ピッカーを作るときはメインスレッドでも呼ぶ。
     public func load() {
         let needsLoad = state.withLock { state in
             defer { state.isLoaded = true }

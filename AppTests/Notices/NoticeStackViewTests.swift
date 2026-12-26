@@ -175,7 +175,7 @@ struct NoticeStackViewTests {
         #expect(!chip.isUserInteractionEnabled)
     }
 
-    /// VoiceOverの「しまう」の操作で、スワイプしたときと同じくしまう。数秒で消えるものはそのまま消し、出たままのものは置く側に知らせる。
+    /// VoiceOverの「閉じる」の操作で、スワイプしたときと同じくしまう。数秒で消えるものはそのまま消し、出たままのものは置く側に知らせる。
     @Test func dismissActionRemovesChips() throws {
         let stack = makeStack()
         var dismissed: [String] = []

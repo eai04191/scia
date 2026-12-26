@@ -19,7 +19,7 @@ struct MenuLayoutSettingsView<Item: MenuItemKind & MenuItemPresentable>: View {
     var actions: [MenuLayoutAction] = []
     /// 左へスワイプして消せる項目。タブの並びのリスト。
     var itemDeletion: MenuLayoutItemDeletion<Item>?
-    /// 「最初の並びに戻す」で、並びを親のプリセットの並びに従わせる。nilなら既定の並びを書く。プリセットに含めない並び（タブ）はnil（docs/preset.md）。
+    /// 「デフォルトの並びに戻す」で、並びを親のプリセットの並びに従わせる。nilなら既定の並びを書く。プリセットに含めない並び（タブ）はnil（docs/preset.md）。
     var reset: (() -> Void)?
 
     var body: some View {
@@ -78,7 +78,7 @@ private struct MenuLayoutList<Item: MenuItemKind & MenuItemPresentable>: UIViewC
 /// ジェネリッククラスは拡張でObjective-Cのプロトコルに準拠できないため、delegateのメソッドも本体に置く。
 final class MenuLayoutViewController<Item: MenuItemKind & MenuItemPresentable>: UIViewController, UICollectionViewDelegate {
     var onChange: (MenuLayout<Item>) -> Void
-    /// 「最初の並びに戻す」で呼ぶ。戻した並びは`update(_:)`で届く。nilなら、既定の並びを書く。
+    /// 「デフォルトの並びに戻す」で呼ぶ。戻した並びは`update(_:)`で届く。nilなら、既定の並びを書く。
     var onReset: (() -> Void)?
 
     /// 区切り線は同じ値が並ぶため、リストで見分けるIDを行ごとに振る。

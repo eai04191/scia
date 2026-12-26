@@ -166,7 +166,7 @@ final class MediaGridView: UIView {
     /// 添付ファイルのサムネイル。ビューアを開くときと閉じるときに、拡大と縮小の起点にする。表示していなければnil。
     /// 1列に並べていて、横のスクロールで行の外に出ているときは、見える位置までスクロールしてから返す。
     /// ビューアでめくった先の画像へ閉じるとき、行の外へ縮んで消えないようにするため。
-    /// 重ねているときは、その添付ファイルの写真を返す。4枚目より後ろは、3枚目の写真の位置にあるものとして、3枚目の写真を返す。
+    /// 重ねているときは、その添付ファイルの写真を返す。描いていない添付ファイル（傾けるときは4枚目より後ろ、傾けないときは5枚目より後ろ）は、いちばん奥に描いた写真を返す。
     func tile(for attachmentID: MediaAttachment.ID) -> MediaTileView? {
         if let content, content.isStacked {
             guard !content.isCovered, let index = content.attachments.firstIndex(where: { $0.id == attachmentID }), window != nil else { return nil }

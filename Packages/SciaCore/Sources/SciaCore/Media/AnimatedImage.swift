@@ -43,7 +43,7 @@ public struct AnimatedImage: Sendable {
     /// 縮小して描画する際は、表示範囲のすぐ外の画素まで補間して混ぜるため、隣のフレームと接していると、その端が線や欠片になって見えていた。
     public static let gutter = 2
 
-    /// `index`番目のフレームが`sheet`内のどこにあるか。左上を原点とし、幅と高さを1とする正規化座標で返す。`CALayer.contentsRect`にそのまま渡せる。
+    /// `index`番目のフレームが`sheet`内のどこにあるか。左上を原点とし、幅と高さを1とする正規化座標で返す。iOSの`CALayer.contentsRect`にはそのまま渡せる。
     public func contentsRect(ofFrame index: Int) -> CGRect {
         let sheetWidth = Double(sheet.width)
         let sheetHeight = Double(sheet.height)

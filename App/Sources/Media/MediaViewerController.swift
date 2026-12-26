@@ -795,7 +795,7 @@ final class MediaViewerController: UIViewController {
     private static func pageKind(of item: MediaViewerItem) -> PageKind {
         switch item.kind {
         case .image: .image
-        // 投稿欄で選んだGIFは動画ではなく画像ファイルで、AVPlayerでは再生できないため、最初のフレームを画像として見せる。
+        // 投稿欄で選んだGIFは動画ではなく画像ファイルで、AVPlayerでは再生できないため、画像のページで開き、コマに分けて動かす（docs/image-loading.mdの「ビューアで動く画像」）。
         // GIFとして送る動画は動画のファイルなので、再生する。
         case .gifv where item.serverAttachment == nil && item.localFile?.kind != .video: .image
         case .video, .gifv, .audio: .player
@@ -944,7 +944,7 @@ final class MediaViewerController: UIViewController {
             let previousKind = items[index].kind
             items[index] = item
             guard let page = pages[index] else { continue }
-            // 動画をGIFとして送るよう切り替えたら、操作UIを外してループ再生にするため、同じ再生ページでも作り直す。
+            // 動画をGIFとして送るよう切り替えたら、音を消してループ再生にするため、同じ再生ページでも作り直す。
             if Self.pageKind(of: page) == Self.pageKind(of: item), previousKind == item.kind {
                 page.update(item)
             } else {
@@ -2514,9 +2514,9 @@ extension ImagePageController {
     }
 }
 
-/// 動画、GIF、音声のページ。GIFはループして音を出さず、操作コントロールも出さない。
+/// 動画、GIF、音声のページ。GIFはループして音を出さない。
 ///
-/// 動画と音声には、標準の再生UIのコントロールの代わりに`VideoControlsView`を重ねる。タップで、ビューアのボタンや説明とまとめて出し入れする。
+/// どれにも標準の再生UIのコントロールの代わりに`VideoControlsView`を重ねる。タップで、ビューアのボタンや説明とまとめて出し入れする。
 /// 再生している間は、最後に触れてから`controlsHideDelay`秒で、ビューアに非表示を要求する。長押ししている間は2倍速で再生する。
 final class PlayerPageController: MediaPageController {
     private let playerController = AVPlayerViewController()

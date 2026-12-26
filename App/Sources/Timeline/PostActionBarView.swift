@@ -7,7 +7,7 @@ import UIKit
 struct PostActionBarContent: Equatable {
     var buttons: [PostActionBarButton]
     var iconSize: CGFloat
-    /// アイコンの上下の余白。ボタンのヒット領域の高さは、アイコンにこの余白を足したものになる。
+    /// アイコンの上下の余白。ボタンの高さはアイコンにこの余白を足したものになる。ヒット領域はバーの上下の空きへ合計44ptまで広がる（docs/post-action-bar.mdの「並べ方」）。
     var padding: CGFloat
     var countFont: UIFont
     /// ライトモードで、お気に入り済みのアイコンを黄色で描画する。オフならオレンジ色。リアクションの光と同じ色にする。

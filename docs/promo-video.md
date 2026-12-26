@@ -121,7 +121,7 @@ make readme-screenshots SIM='<シミュレーターの名前>'
 ## 時刻
 
 - 投稿の時刻は起動した時刻から「N分」ちょうどより1秒前にずらして作る。相対時刻は分の切り捨てなので、起動から1分以内に撮り終えれば表示が変わらない
-- 日時の表示（`absolute`）で撮るなら、撮影モードの時計が要る。`StatusTimestamp`は日時でも今の時刻と比べて書き方を変えるので、`PostContentConfiguration`が渡している`.now`をその時計に替える。カードの取り直し（`LinkCardRefreshSchedule.note(_:now:)`）にも同じ時計を渡す
+- 日時の表示（`absolute`）で撮るなら、撮影モードの時計が要る。`StatusTimestamp`は日時でも今の時刻と比べて書き方を変えるので、`PostContentView.now`（既定は`AppDependencies.now`）をその時計に替える。カードの取り直し（`StatusRefresher`の`now`）にも同じ時計を渡す
 
 ## 写真ピッカー
 

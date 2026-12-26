@@ -278,7 +278,7 @@ extension Confirmation where Choice == Proceed {
         return .destructive(title: String(localized: "再投稿をやめますか？", bundle: .module), message: discardedDraftMessage(draft), action: String(localized: "再投稿をやめる", bundle: .module))
     }
 
-    /// ＋の「下書きを捨てる」で、捨てると失われる書いたものがあれば確かめる。なければ確かめない（nil）。
+    /// ＋の「下書きを破棄」で、捨てると失われる書いたものがあれば確かめる。なければ確かめない（nil）。
     /// 編集や再投稿の途中なら、それをやめることをタイトルとボタンにする。
     @MainActor
     public static func discardingDraft<Thumbnail>(draft: ComposeModel<Thumbnail>) -> Confirmation? {
