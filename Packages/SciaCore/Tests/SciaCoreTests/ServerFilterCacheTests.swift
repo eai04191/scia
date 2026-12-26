@@ -55,6 +55,18 @@ struct ServerFilterCacheTests {
         #expect(server.requests == 1)
     }
 
+    /// 前と同じ値を読んだときも`onLoad`で渡す。
+    @Test func onLoadReportsSameValueAgain() async throws {
+        let cache = makeCache(Server(titles: ["a"]))
+        var loaded: [[String]] = []
+        cache.onLoad = { loaded.append($0.map(\.title)) }
+
+        _ = try await cache.latest()
+        cache.reload(purpose: .action)
+        _ = try await cache.latest()
+        #expect(loaded == [["a"], ["a"]])
+    }
+
     /// 読めたら、読んだ値を`onLoad`で渡す。後から始めた再読み込みに追い越された古い応答と、読めなかったときは渡さない。
     @Test func onLoadReportsOnlyLatestSuccess() async throws {
         let server = Server(titles: ["a"], holds: true)
