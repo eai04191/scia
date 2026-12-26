@@ -31,6 +31,8 @@ public enum ListTexts {
         public static let delete = String(localized: "削除", bundle: .module)
     }
 
+    public static let addMember = String(localized: "メンバーを追加", bundle: .module, comment: "リストの画面の、メンバーを足すボタン。")
+
     /// 「メンバーを追加」のシート。
     public enum MemberSearch {
         public static let title = String(localized: "メンバーを追加", bundle: .module)

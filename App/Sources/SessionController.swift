@@ -2656,7 +2656,7 @@ final class SessionController {
         viewController.navigationItem.subtitle = title
         viewController.onRemoveAccount = { [weak model] account in model?.changeMember(account, adds: false) }
         model.onMemberFailure = { [weak self] operation, reason in self?.reportListFailure(title: operation.failureTitle, reason: reason) }
-        let add = UIBarButtonItem(title: SessionTexts.addListMember, image: UIImage(systemName: "plus"), primaryAction: UIAction { [weak self, weak model] _ in
+        let add = UIBarButtonItem(title: ListTexts.addMember, image: UIImage(systemName: "plus"), primaryAction: UIAction { [weak self, weak model] _ in
             guard let model else { return }
             self?.presentListMemberSearch(for: model)
         })

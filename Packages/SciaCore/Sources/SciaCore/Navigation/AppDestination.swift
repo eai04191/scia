@@ -6,6 +6,7 @@ public enum AppDestination: Equatable, Sendable {
     /// `tab/<home|local|federated|notifications|search|bookmarks|favourites|scheduled|followed-tags>`。最初からあるタブを選ぶ。
     case tab(TabItem)
     /// `tab/list?id=<リストのID>`、`tab/hashtag?name=<名前>`、`tab/profile?acct=<ハンドル>`、`tab/account-hashtag?acct=<ハンドル>&name=<名前>`。足したタブを選ぶ。
+    /// リストは、並びになければ自分のリストを読んで探し、選んでいるタブに開く。自分のリストにもなければ、開けなかったことと`SessionTexts.listNotFound`を出す。
     case userTab(UserTab)
     /// `settings`で設定を、`settings/<SettingsPage.rawValue>`で設定のトップ画面からその画面までプッシュして開く。
     case settings(SettingsPage?)
@@ -87,6 +88,7 @@ public enum AppDestination: Equatable, Sendable {
     /// `list-membership?acct=<ハンドル>`。その人を入れるリストを選ぶ画面を開く。
     case listMembership(acct: String)
     /// `list-members?id=<リストのID>`。選んでいるタブに、そのリストのメンバーの画面を開く。
+    /// 自分のリストを読んで探し、なければ画面を開かずに、開けなかったことと`SessionTexts.listNotFound`を出す。
     case listMembers(id: String)
     /// `compose/<画面>`。投稿欄で書き始め、投稿欄から開く画面を開く。
     case compose(ComposeScreen)

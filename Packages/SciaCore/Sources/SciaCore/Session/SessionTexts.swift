@@ -29,8 +29,6 @@ public enum SessionTexts {
 
     public static let statusBarTickerDemo = String(localized: "通知はここに流れます", bundle: .module, comment: "ステータスバーの通知のデモで流す文。")
 
-    public static let addListMember = String(localized: "メンバーを追加", bundle: .module, comment: "リストの画面の、メンバーを足すボタン。")
-
     /// - Parameter date: 予約した日時を短く書いたもの（`ScheduleDateText.shortTitle`）。
     public static func scheduled(at date: String) -> String {
         String(localized: "\(date)に予約しました", bundle: .module, comment: "予約できたことのチップ。")
@@ -69,6 +67,7 @@ public enum SessionTexts {
 
     static let reauthenticationListMessage = String(localized: "ログインし直すと読み込めます。", bundle: .module, comment: "ログアウトされたアカウントのリストの、読み込めない理由。")
     public static let linkProfileNotFound = String(localized: "リンク先のプロフィールが見つかりませんでした。", bundle: .module, comment: "リンクのメニューの「プロフィールとして開く」で、リンク先がプロフィールとして見つからなかった理由。")
+    /// `scia://tab/list`と`scia://list-members`で渡されたIDのリストが、自分のリストの中にない理由。画面は開かず、開けなかったことと一緒に出す。
     public static let listNotFound = String(localized: "リストが見つかりませんでした。", bundle: .module, comment: "`scia://list-members`で開いたリストが、自分のリストの中に見つからなかった。")
     public static let filterNotFound = String(localized: "フィルターが見つかりませんでした。", bundle: .module, comment: "`scia://filter-editor?id=`で開こうとしたフィルターが、自分のフィルターにない。")
 
