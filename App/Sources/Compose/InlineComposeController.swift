@@ -607,12 +607,13 @@ final class InlineComposeController: NSObject, SessionOwned {
             togglePoll()
         }
         for (index, option) in options.enumerated() {
-            setPollOption(option, at: index)
+            model.setPollOption(option, at: index)
         }
         // 前に入れた選択肢が多ければ、後ろから空にして詰める。残すと、少ない選択肢に置き換えられない。
         for index in (options.count..<(model.poll?.options.count ?? 0)).reversed() {
-            setPollOption("", at: index)
+            model.setPollOption("", at: index)
         }
+        pollOptionsDidChange()
         if wasWritingText {
             textView.becomeFirstResponder()
         }
@@ -1304,13 +1305,11 @@ final class InlineComposeController: NSObject, SessionOwned {
         }
     }
 
-    /// 選択肢を書き換える。書くと欄が増えたり、後ろの空の欄が詰められたりする。
+    /// 下書きの選択肢を書き換えたあとに呼ぶ。書くと欄が増えたり、後ろの空の欄が詰められたりする。
     /// 詰められる欄にフォーカスがあると、欄が画面から外れた時点で書き終えたとして投稿欄が閉じるため、詰める前に、残る最後の欄へフォーカスを移す。
     /// 絵文字ピッカーを出している間は欄がフォーカスを持たないが、シートで入れる先は最後に書いていた欄なので、それも残る最後の欄へ移す。
     /// 移さないと、詰めた欄がなくなったとして、入れる先が本文に替わる。
-    private func setPollOption(_ text: String, at index: Int) {
-        guard model.poll != nil else { return }
-        model.setPollOption(text, at: index)
+    private func pollOptionsDidChange() {
         let fields = pollEditor.fields
         let count = model.poll?.options.count ?? 0
         if count > 0 {
@@ -1358,8 +1357,8 @@ final class InlineComposeController: NSObject, SessionOwned {
             field.onSubmit = { [weak self] in self?.submit() }
             field.completionKeys = completionKeys()
             field.addAction(UIAction { [weak self, weak field] _ in
-                guard let self, let field, let index = pollEditor.fields.firstIndex(where: { $0 === field }) else { return }
-                setPollOption(field.text ?? "", at: index)
+                guard let self, let field, pollFieldIndex(of: field) != nil else { return }
+                inputDidChange(field)
                 textCompletion.textDidChange(in: field)
             }, for: .editingChanged)
         }
@@ -1577,11 +1576,11 @@ final class InlineComposeController: NSObject, SessionOwned {
               let end = textView.position(from: begin, offset: insertion.range.upperBound),
               let range = textView.textRange(from: start, to: end)
         else { return }
-        textView.replace(range, withText: insertion.text)
+        textView.write(insertion.text, replacing: range)
         textView.selectedRange = NSRange(location: insertion.cursor, length: 0)
         logger.info("compose: word inserted")
         // 入力欄のコールバックが来なくても、下書きを入力欄に合わせる。
-        model.text = textView.text
+        inputDidChange(textView)
         textDidChange()
     }
 
@@ -1603,7 +1602,7 @@ final class InlineComposeController: NSObject, SessionOwned {
         }
         logger.info("compose: link title applied")
         // 入力欄のコールバックが来なくても、下書きを入力欄に合わせる。
-        model.text = textView.text
+        inputDidChange(textView)
         textDidChange()
     }
 
@@ -2041,6 +2040,13 @@ final class InlineComposeController: NSObject, SessionOwned {
         if lastFocusedInput === spoilerField, model.showsSpoiler { return spoilerField }
         if let index = pollFieldIndex(of: lastFocusedInput) { return pollEditor.fields[index] }
         return textView
+    }
+
+    /// 下書きの、`input`に書いている欄。
+    private func composeField(of input: any ComposeInput) -> ComposeField? {
+        if input === textView { return .text }
+        if input === spoilerField { return .spoiler }
+        return pollFieldIndex(of: input).map { .pollOption($0) }
     }
 
     /// 出している投票の選択肢の入力欄なら、その位置。
@@ -3583,16 +3589,13 @@ final class InlineComposeController: NSObject, SessionOwned {
             guard let self, let replyTo = model.replyTo else { return [] }
             return LocalMention.replyParticipants(of: replyTo, myAccountID: model.myAccountID)
         }
+        textCompletion.replace = { input, range, text in (input as? any ComposeInput)?.write(text, replacing: range) }
         // 入力欄のコールバックが来なくても、下書きを入力欄に合わせる。
         textCompletion.onApply = { [weak self] input in
-            guard let self else { return }
+            guard let self, let input = input as? any ComposeInput else { return }
+            inputDidChange(input)
             if input === textView {
-                model.text = textView.text
                 textDidChange()
-            } else if input === spoilerField {
-                model.spoilerText = spoilerField.text ?? ""
-            } else if let index = pollFieldIndex(of: input) {
-                setPollOption(pollEditor.fields[index].text ?? "", at: index)
             }
         }
     }
@@ -3891,7 +3894,7 @@ final class InlineComposeController: NSObject, SessionOwned {
         spoilerField.onSubmit = { [weak self] in self?.submit() }
         spoilerField.addAction(UIAction { [weak self] _ in
             guard let self else { return }
-            model.spoilerText = spoilerField.text ?? ""
+            inputDidChange(spoilerField)
             textCompletion.textDidChange(in: spoilerField)
         }, for: .editingChanged)
         spoilerField.completionKeys = completionKeys()
@@ -4116,8 +4119,23 @@ extension InlineComposeController: UITextViewDelegate {
         barFling = (velocity: scrollView.panGestureRecognizer.velocity(in: scrollView).y, time: mediaTime())
     }
 
+    /// 入力欄の文が変わったことを、下書きに伝える。
+    private func inputDidChange(_ input: any ComposeInput) {
+        guard let field = composeField(of: input) else { return }
+        if input.isRewriting || isReplacingLink {
+            // カーソルの位置は、書き換わったところと関係がない。
+            model.inputDidChange(input.currentText, in: field)
+        } else {
+            model.inputDidChange(input.currentText, in: field, replacing: input.replacedSelection, caret: input.caret, by: input.undoStep, startsUndo: input.startsUndo)
+        }
+        input.replacedSelection = nil
+        if case .pollOption = field {
+            pollOptionsDidChange()
+        }
+    }
+
     func textViewDidChange(_ textView: UITextView) {
-        model.text = textView.text
+        inputDidChange(self.textView)
         if !isReplacingLink {
             linkTitleEffects.textDidChange(textView.text)
         }
@@ -4164,6 +4182,15 @@ extension InlineComposeController: UITextViewDelegate {
         }
     }
 
+    /// 作文ツールで文が全部替わっても、書いた文を直したものなので、消してから書いたものとして扱わせない。
+    func textViewWritingToolsWillBegin(_ textView: UITextView) {
+        self.textView.isRewriting = true
+    }
+
+    func textViewWritingToolsDidEnd(_ textView: UITextView) {
+        self.textView.isRewriting = false
+    }
+
     func textViewDidChangeSelection(_ textView: UITextView) {
         // ハイライトしている間に、ハイライトしていない場所を選択してカーソルを動かしたら、ハイライトするのをやめる。
         if !isReplacingLink {
@@ -4178,6 +4205,7 @@ extension InlineComposeController: UITextViewDelegate {
     /// 入力欄を止める（`isEditable`を外す）とキーボードが外れて書き終えたことになり、失敗したときに書いていたところへ戻れないため、フォーカスは残す。
     func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
         guard !model.isPosting else { return false }
+        self.textView.willReplace(range)
         // 変形の途中に打たれたら、打つ前に終わりの形にする。透明にしていた文字の色を、打った文字の位置がずれる前に戻すため。
         linkTitleEffects.finishMorph()
         return true
@@ -4357,6 +4385,7 @@ extension InlineComposeController: UITextFieldDelegate {
     /// 投票の選択肢は、サーバーの文字数の上限を超えて打てないようにする。変換中の文字は確定するまで数えない。
     func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
         guard !model.isPosting else { return false }
+        (textField as? any ComposeInput)?.willReplace(range)
         guard textField !== spoilerField, textField.markedTextRange == nil,
               let current = textField.text, let swapped = Range(range, in: current) else { return true }
         let result = current.replacingCharacters(in: swapped, with: string)
@@ -4390,7 +4419,10 @@ extension InlineComposeController: UITextFieldDelegate {
 
 /// Returnは改行と変換の確定に使うため、送信はボタンと、ハードウェアキーボードの⌘Returnだけにする。
 /// 補完の候補を出している間だけ、Tab・Returnで確定、↑↓で選ぶ候補を移し、Escで閉じる（web UIと同じ）。
-private final class ComposeTextView: GlyphLanguageTextView {
+private final class ComposeTextView: GlyphLanguageTextView, ComposeInput {
+    var currentText: String { text }
+    var isRewriting = false
+    var replacedSelection: Range<Int>?
     var onSubmit: () -> Void = {}
     /// 幅が変わったときに知らせる。折り返す行の数が変わるので、本文の高さを測り直せるようにする。
     /// スクロールでも`bounds`は変わるため、幅が変わったときだけ知らせる。
@@ -4435,6 +4467,16 @@ private final class ComposeTextView: GlyphLanguageTextView {
         )
     }
 
+    override func replace(_ range: UITextRange, withText text: String) {
+        replacedSelection = nil
+        super.replace(range, withText: text)
+    }
+
+    func write(_ text: String, replacing range: UITextRange) {
+        willReplace(range)
+        super.replace(range, withText: text)
+    }
+
     @objc private func submitFromKeyboard() {
         onSubmit()
     }
@@ -4463,7 +4505,10 @@ private final class ComposeToolsView: UIStackView {
 }
 
 /// 投稿欄の1行の入力欄（注意書き、投票の選択肢）。本文と同じく、⌘Returnで投稿し、補完の候補をキーボードで選べる。
-final class ComposeLineField: GlyphLanguageTextField {
+final class ComposeLineField: GlyphLanguageTextField, ComposeInput {
+    var currentText: String { text ?? "" }
+    var isRewriting = false
+    var replacedSelection: Range<Int>?
     var onSubmit: () -> Void = {}
     var completionKeys = CompletionKeys()
 
@@ -4485,11 +4530,30 @@ final class ComposeLineField: GlyphLanguageTextField {
         return size
     }
 
+    /// 本文の`textViewWritingToolsWillBegin(_:)`にあたるもの。UITextFieldは実装していないので、`super`を呼ぶとクラッシュする。
+    override func willPresentWritingTools() {
+        isRewriting = true
+    }
+
+    override func didDismissWritingTools() {
+        isRewriting = false
+    }
+
     override var keyCommands: [UIKeyCommand]? {
         let submit = UIKeyCommand(title: ComposeTexts.send, action: #selector(submitFromKeyboard), input: "\r", modifierFlags: .command)
         return (super.keyCommands ?? []) + [submit] + completionKeys.commands(
             move: #selector(moveCompletion(_:)), confirm: #selector(confirmCompletion), dismiss: #selector(dismissCompletion)
         )
+    }
+
+    override func replace(_ range: UITextRange, withText text: String) {
+        replacedSelection = nil
+        super.replace(range, withText: text)
+    }
+
+    func write(_ text: String, replacing range: UITextRange) {
+        willReplace(range)
+        super.replace(range, withText: text)
     }
 
     @objc private func submitFromKeyboard() {

@@ -470,6 +470,466 @@ final class InlineComposeControllerTests {
         #expect(fieldTexts[1] == fieldTexts[0], "注意書きが標準の入力欄と違います: \(fieldTexts)")
     }
 
+    /// 投稿欄の、文字を書く欄。
+    enum WritingField: CaseIterable {
+        case text, spoiler, poll
+    }
+
+    /// フォロワー限定の投稿への返信を`field`の欄に書いてから返信をやめ、範囲が残っている投稿欄。書いた欄を返す。
+    private func writeDetachedReply(in field: WritingField) async throws -> any UITextInput & UIView {
+        composer.model.apply(configuration: nil, defaultVisibility: .public, defaultSensitive: nil)
+        composer.model.setReplyTarget(Status(
+            id: "10", createdAt: Date(timeIntervalSince1970: 0), account: try status(id: "10").account, content: "", spoilerText: "", url: nil, visibility: .private
+        ))
+        composer.beginEditing()
+        switch field {
+        case .text: break
+        case .spoiler: composer.model.showsSpoiler = true
+        case .poll: composer.model.addPoll()
+        }
+        try await waitUntilSettled()
+        let input: any UITextInput & UIView = switch field {
+        case .text: try #require(textViews(in: window).first)
+        case .spoiler: try #require(textFields(in: window).first { $0.placeholder?.hasPrefix("注意書き") == true })
+        case .poll: try #require(textFields(in: window).first { $0.placeholder?.hasPrefix("注意書き") != true })
+        }
+        input.becomeFirstResponder()
+        input.insertText("内緒の話")
+        composer.model.setReplyTarget(nil)
+        try await waitUntilSettled()
+        #expect(composer.model.visibility == .private)
+        return input
+    }
+
+    private func selectAll(in input: any UITextInput) {
+        input.selectedTextRange = input.textRange(from: input.beginningOfDocument, to: input.endOfDocument)
+    }
+
+    private func text(in input: any UITextInput) -> String {
+        input.textRange(from: input.beginningOfDocument, to: input.endOfDocument).flatMap(input.text(in:)) ?? ""
+    }
+
+    /// 全部なくなった文を戻す方法。
+    enum Restoring {
+        case undo, paste
+        /// 外した注意書きの欄を、もう一度出す。
+        case showingSpoiler
+    }
+
+    /// 書いたものが全部なくなったあとに文が戻っても、公開範囲は変えない。
+    @Test(arguments: [(WritingField.text, Restoring.undo), (.spoiler, .undo), (.poll, .undo), (.text, .paste), (.spoiler, .paste), (.poll, .paste), (.spoiler, .showingSpoiler)])
+    func returningTextKeepsReach(field: WritingField, way: Restoring) async throws {
+        defer { window.isHidden = true }
+        let input = try await writeDetachedReply(in: field)
+        if way == .showingSpoiler {
+            composer.model.showsSpoiler = false
+            try await waitUntilSettled()
+        } else {
+            selectAll(in: input)
+            input.deleteBackward()
+            #expect(!input.hasText)
+        }
+        #expect(composer.model.visibility == .public)
+
+        switch way {
+        case .undo: input.undoManager?.undo()
+        case .paste: (input as UIView).paste(itemProviders: [NSItemProvider(object: "内緒の話" as NSString)])
+        case .showingSpoiler: composer.model.showsSpoiler = true
+        }
+        try await waitUntil { text(in: input) == "内緒の話" }
+        try await waitUntilSettled()
+        #expect(composer.model.visibility == .public)
+    }
+
+    /// 選択した文字を別の文字に置き換える方法。
+    enum Replacement {
+        /// キーボードから1文字を打つ。
+        case character
+        /// 変換候補の選択などで、キーボードから2文字以上が一度に入る。
+        case word
+        case paste
+        /// ユーザーのメニューの「メンション」で、カーソルの位置に入れる。入るのは本文だけ。
+        case mention
+        case emoji
+    }
+
+    /// キーボードから打ったときと同じく、`input`の`range`を変えてよいかを聞く。テストから入れた文字では、UIKitが聞かない。
+    private func askToReplace(_ range: UITextRange, of input: any UITextInput, with replacement: String) {
+        let range = NSRange(location: input.offset(from: input.beginningOfDocument, to: range.start), length: input.offset(from: range.start, to: range.end))
+        if let textView = input as? UITextView {
+            #expect(textView.delegate?.textView?(textView, shouldChangeTextIn: range, replacementText: replacement) == true)
+        } else if let field = input as? UITextField {
+            #expect(field.delegate?.textField?(field, shouldChangeCharactersIn: range, replacementString: replacement) == true)
+        }
+    }
+
+    /// `input`の選択した文字を、`way`で置き換える。
+    private func replaceSelection(of input: any UITextInput & UIView, by way: Replacement) async throws {
+        let before = text(in: input)
+        switch way {
+        case .character, .word:
+            let replacement = way == .character ? "あ" : "書き換えた文"
+            askToReplace(try #require(input.selectedTextRange), of: input, with: replacement)
+            // キーボードから打つと、聞かれてから文字が変わるまでの間に、下書きの変更が入力欄に反映される。
+            try await waitUntilSettled()
+            input.insertText(replacement)
+        case .paste:
+            (input as UIView).paste(itemProviders: [NSItemProvider(object: "ペーストした文" as NSString)])
+        case .mention:
+            composer.mention("carol")
+        case .emoji:
+            let button = try #require(buttons(in: window).first { $0.accessibilityLabel == ComposeToolItem.customEmoji.title })
+            button.sendActions(for: .primaryActionTriggered)
+            try await clock.advance { window.rootViewController?.presentedViewController?.isBeingPresented == false }
+            let palette = try #require(window.rootViewController?.presentedViewController?.view.descendants(of: EmojiPaletteView.self).first)
+            palette.onSelect(.standard(StandardEmoji(emoji: "😀", name: "", keywords: [], version: "")))
+        }
+        try await waitUntil { text(in: input) != before }
+        try await waitUntilSettled()
+    }
+
+    /// 残った文を全部選択して置き換えたら、欄、文字数、入れ方によらず、消してから書いたものとして扱う。前の相手の範囲で、新しく書いた文を送らない。
+    @Test(arguments: [
+        (WritingField.text, Replacement.character), (.text, .word), (.text, .paste), (.text, .mention), (.text, .emoji),
+        (.spoiler, .character), (.spoiler, .word), (.spoiler, .paste), (.spoiler, .emoji),
+        (.poll, .character), (.poll, .word), (.poll, .paste), (.poll, .emoji),
+    ])
+    func replacingAllTextForgetsReach(field: WritingField, way: Replacement) async throws {
+        defer {
+            window.rootViewController?.dismiss(animated: false)
+            window.isHidden = true
+        }
+        let input = try await writeDetachedReply(in: field)
+        selectAll(in: input)
+        try await replaceSelection(of: input, by: way)
+        #expect(!text(in: input).contains("内緒の話"))
+        #expect(composer.model.visibility == .public)
+    }
+
+    /// 全部選択して打ち替えてから取り消したら、前の文が戻る。公開範囲は、打ち替えたあとのまま変えない。
+    @Test(arguments: [Replacement.character, .word])
+    func undoingReplacementRestoresText(way: Replacement) async throws {
+        defer { window.isHidden = true }
+        let textView = try #require(try await writeDetachedReply(in: .text) as? UITextView)
+        selectAll(in: textView)
+        try await replaceSelection(of: textView, by: way)
+        #expect(composer.model.visibility == .public)
+
+        textView.undoManager?.undo()
+        #expect(composer.model.text == "内緒の話")
+        #expect(composer.model.visibility == .public)
+    }
+
+    /// 自動で入れた宛先と注意書きは、消したあとに取り消しで戻しても、自動で入れたものとして扱う。同じ文字を自分で打ったら、書いたものとして範囲を残す。
+    @Test(arguments: [WritingField.text, .spoiler], [true, false])
+    func tellsUndonePrefillFromRetypedOne(field: WritingField, undoes: Bool) async throws {
+        defer { window.isHidden = true }
+        _ = try await writeDetachedReply(in: .poll)
+        composer.model.setReplyTarget(Status(
+            id: "11", createdAt: Date(timeIntervalSince1970: 0), account: try status(id: "11").account, content: "", spoilerText: "ネタバレ", url: nil
+        ))
+        try await waitUntilSettled()
+        let input: any UITextInput & UIView = field == .text
+            ? try #require(textViews(in: window).first)
+            : try #require(textFields(in: window).first { $0.placeholder?.hasPrefix("注意書き") == true })
+        input.becomeFirstResponder()
+        input.selectedTextRange = input.textRange(from: input.endOfDocument, to: input.endOfDocument)
+
+        // 終わりの1文字を消してから、残りを全部置き換え、置き換えたところだけを戻す。
+        input.deleteBackward()
+        let rest = text(in: input)
+        #expect(rest == (field == .text ? "@bob" : "ネタバ"))
+        try await waitUntilSettled()
+        selectAll(in: input)
+        try await replaceSelection(of: input, by: .character)
+        if undoes {
+            input.undoManager?.undo()
+        } else {
+            input.deleteBackward()
+            input.insertText(rest)
+        }
+        #expect(text(in: input) == rest)
+
+        composer.model.removePoll()
+        try await waitUntilSettled()
+        #expect(composer.model.visibility == (undoes ? .public : .private))
+    }
+
+    /// 自動で入れた宛先と注意書きは、そのあとに書いた文から続けて1文字ずつ消し、1回の取り消しで全部戻しても、自動で入れたものとして扱う。
+    /// 返信をやめて自分の文を消し、残ったのがそれだけになったら、範囲を残さない。
+    @Test(arguments: [WritingField.text, .spoiler])
+    func prefillErasedAlongWithWritingIsRestoredByUndo(field: WritingField) async throws {
+        defer { window.isHidden = true }
+        composer.model.apply(configuration: nil, defaultVisibility: .public, defaultSensitive: nil)
+        composer.model.setReplyTarget(Status(
+            id: "10", createdAt: Date(timeIntervalSince1970: 0), account: try status(id: "10").account, content: "", spoilerText: "ネタバレ", url: nil,
+            mentions: [Mention(id: "3", username: "carol", url: nil, acct: "carol")], visibility: .private
+        ))
+        composer.beginEditing()
+        try await waitUntilSettled()
+        let input: any UITextInput & UIView = field == .text
+            ? try #require(textViews(in: window).first)
+            : try #require(textFields(in: window).first { $0.placeholder?.hasPrefix("注意書き") == true })
+        input.becomeFirstResponder()
+        let prefill = text(in: input)
+        #expect(prefill == (field == .text ? "@bob @carol " : "ネタバレ"))
+        func moveCaretToEnd() {
+            input.selectedTextRange = input.textRange(from: input.endOfDocument, to: input.endOfDocument)
+        }
+        moveCaretToEnd()
+        // ペーストすると、続けて消す分と取り消しの単位が分かれる。打った文字だと、続けて消した分とまとまる。
+        (input as UIView).paste(itemProviders: [NSItemProvider(object: "あいう" as NSString)])
+        try await waitUntil { text(in: input) != prefill }
+        try await waitUntilSettled()
+        #expect(text(in: input) == prefill + "あいう")
+
+        while input.hasText {
+            input.deleteBackward()
+            try await waitUntilSettled()
+        }
+        input.undoManager?.undo()
+        try #require(text(in: input) == prefill + "あいう", "続けて消した文字が、1回の取り消しで全部は戻りませんでした")
+
+        if field == .text {
+            input.selectedTextRange = input.position(from: input.beginningOfDocument, offset: 5).flatMap { input.textRange(from: input.beginningOfDocument, to: $0) }
+            input.deleteBackward()
+            #expect(text(in: input) == "@carol あいう")
+        }
+        composer.model.setReplyTarget(nil)
+        try await waitUntilSettled()
+        #expect(composer.model.visibility == .private)
+        moveCaretToEnd()
+        for _ in "あいう" { input.deleteBackward() }
+        #expect(text(in: input) == (field == .text ? "@carol " : prefill))
+        #expect(composer.model.visibility == .public)
+    }
+
+    /// 自動で入れた宛先か注意書きと同じ文字を自分でも書き、自動で入れたほうを消してから2回取り消したら、戻った宛先と注意書きは自動で入れたものとして扱う。
+    /// 途中で同じ文になった、自動で入れた文字の残り方が違うところとは取り違えない。
+    @Test(arguments: [WritingField.text, .spoiler])
+    func prefillErasedBesideSameWritingIsRestoredByUndoingTwice(field: WritingField) async throws {
+        defer { window.isHidden = true }
+        composer.model.apply(configuration: nil, defaultVisibility: .public, defaultSensitive: nil)
+        composer.model.setReplyTarget(Status(
+            id: "10", createdAt: Date(timeIntervalSince1970: 0), account: try status(id: "10").account, content: "", spoilerText: "www", url: nil,
+            mentions: [Mention(id: "3", username: "amy", url: nil, acct: "amy")], visibility: .private
+        ))
+        composer.beginEditing()
+        try await waitUntilSettled()
+        let input: any UITextInput & UIView = field == .text
+            ? try #require(textViews(in: window).first)
+            : try #require(textFields(in: window).first { $0.placeholder?.hasPrefix("注意書き") == true })
+        input.becomeFirstResponder()
+        let prefill = text(in: input)
+        #expect(prefill == (field == .text ? "@bob @amy " : "www"))
+        func moveCaret(to offset: Int) throws {
+            let caret = try #require(input.position(from: input.beginningOfDocument, offset: offset))
+            input.selectedTextRange = input.textRange(from: caret, to: caret)
+        }
+        func erase(_ count: Int) async throws {
+            for _ in 0 ..< count { input.deleteBackward() }
+            try await waitUntilSettled()
+        }
+
+        // 本文では後ろに、注意書きでは前に同じ文字を書いてから、自動で入れたほうを1つ消す。
+        // 選択してから消すかペーストすると、UIKitが前後の空白まで変えて、同じ文にならない。
+        let addition = field == .text ? "@amy " : "w"
+        try moveCaret(to: field == .text ? prefill.count : 0)
+        input.insertText(addition)
+        try await waitUntilSettled()
+        let added = text(in: input)
+        #expect(added == (field == .text ? "@bob @amy @amy " : "wwww"))
+        try moveCaret(to: field == .text ? 10 : 4)
+        try await erase(addition.count)
+        #expect(text(in: input) == prefill)
+        for expected in [added, prefill] {
+            input.undoManager?.undo()
+            try await waitUntilSettled()
+            try #require(text(in: input) == expected)
+        }
+
+        // 自動で入れたものの一部と自分の文だけにして返信をやめてから、自分の文を消す。
+        if field == .text {
+            try moveCaret(to: 5)
+            try await erase(5)
+        }
+        let rest = text(in: input)
+        #expect(rest == (field == .text ? "@amy " : "www"))
+        try moveCaret(to: rest.count)
+        input.insertText("あ")
+        composer.model.setReplyTarget(nil)
+        try await waitUntilSettled()
+        #expect(composer.model.visibility == .private)
+        try moveCaret(to: rest.count + 1)
+        try await erase(1)
+        #expect(text(in: input) == rest)
+        #expect(composer.model.visibility == .public)
+    }
+
+    /// 自動で入れた宛先か注意書きの終わりを消し、同じ文字を打ち直したあと、1回の取り消しで元の文に戻したら、戻った文字は自動で入れたものとして扱う。打ち直してからまた消していても同じ。
+    /// UIKitは続けて消して打った分を、1回の取り消しにまとめる。
+    @Test(arguments: [WritingField.text, .spoiler], [false, true])
+    func prefillErasedAndRetypedIsRestoredByOneUndo(field: WritingField, erasesAgain: Bool) async throws {
+        defer { window.isHidden = true }
+        composer.model.apply(configuration: nil, defaultVisibility: .public, defaultSensitive: nil)
+        composer.model.setReplyTarget(Status(
+            id: "10", createdAt: Date(timeIntervalSince1970: 0), account: try status(id: "10").account, content: "", spoilerText: "www", url: nil,
+            mentions: [Mention(id: "3", username: "amy", url: nil, acct: "amy")], visibility: .private
+        ))
+        composer.beginEditing()
+        try await waitUntilSettled()
+        let input: any UITextInput & UIView = field == .text
+            ? try #require(textViews(in: window).first)
+            : try #require(textFields(in: window).first { $0.placeholder?.hasPrefix("注意書き") == true })
+        input.becomeFirstResponder()
+        let prefill = text(in: input)
+        #expect(prefill == (field == .text ? "@bob @amy " : "www"))
+        func moveCaret(to offset: Int) throws {
+            let caret = try #require(input.position(from: input.beginningOfDocument, offset: offset))
+            input.selectedTextRange = input.textRange(from: caret, to: caret)
+        }
+        func erase(_ count: Int) async throws {
+            for _ in 0 ..< count {
+                input.deleteBackward()
+                try await waitUntilSettled()
+            }
+        }
+
+        // 宛先の終わりの空白は書いたものに数えないので、その前の文字まで打ち直す。
+        let retyped = prefill.suffix(field == .text ? 2 : 1)
+        try moveCaret(to: prefill.count)
+        try await erase(retyped.count)
+        for character in retyped {
+            input.insertText(String(character))
+            try await waitUntilSettled()
+        }
+        #expect(text(in: input) == prefill)
+        if erasesAgain { try await erase(retyped.count) }
+        input.undoManager?.undo()
+        try await waitUntilSettled()
+        try #require(text(in: input) == prefill, "続けて消して打った文字が、1回の取り消しで元の文に戻りませんでした")
+        #expect(input.undoManager?.canUndo == false)
+
+        // 自動で入れたものの一部と自分の文だけにして返信をやめてから、自分の文を消す。
+        if field == .text {
+            try moveCaret(to: 5)
+            try await erase(5)
+        }
+        let rest = text(in: input)
+        #expect(rest == (field == .text ? "@amy " : "www"))
+        try moveCaret(to: rest.count)
+        input.insertText("あ")
+        composer.model.setReplyTarget(nil)
+        try await waitUntilSettled()
+        #expect(composer.model.visibility == .private)
+        try moveCaret(to: rest.count + 1)
+        try await erase(1)
+        #expect(text(in: input) == rest)
+        #expect(composer.model.visibility == .public)
+    }
+
+    /// 一部だけを置き換えたら、残りの文があるので範囲を残す。
+    @Test(arguments: [Replacement.character, .word, .paste])
+    func replacingPartOfTextKeepsReach(way: Replacement) async throws {
+        defer { window.isHidden = true }
+        let textView = try #require(try await writeDetachedReply(in: .text) as? UITextView)
+        textView.selectedRange = NSRange(location: 1, length: 3)
+        try await replaceSelection(of: textView, by: way)
+        #expect(composer.model.text.hasPrefix("内"))
+        #expect(composer.model.visibility == .private)
+    }
+
+    /// 別の投稿への返信に替えて残った文は、宛先を残して自分の文だけを全部置き換えたときも、消してから書いたものとして扱う。
+    @Test(arguments: [Replacement.character, .word])
+    func replacingAllTextAfterMentionForgetsReach(way: Replacement) async throws {
+        defer { window.isHidden = true }
+        let textView = try #require(try await writeDetachedReply(in: .text) as? UITextView)
+        composer.model.setReplyTarget(try status(id: "11"))
+        try await waitUntilSettled()
+        #expect(textView.text == "@bob 内緒の話")
+        #expect(composer.model.visibility == .private)
+
+        textView.selectedRange = NSRange(location: 5, length: 4)
+        try await replaceSelection(of: textView, by: way)
+        #expect(composer.model.text.hasPrefix("@bob ") && !composer.model.text.contains("内緒の話"))
+        #expect(composer.model.visibility == .public)
+    }
+
+    /// 全部選択した文を変換しながら打ち替えたら、変換の途中から確定まで、新しく書いた文の範囲にする。
+    @Test(arguments: WritingField.allCases)
+    func composingOverAllTextForgetsReach(field: WritingField) async throws {
+        defer { window.isHidden = true }
+        let input = try await writeDetachedReply(in: field)
+        selectAll(in: input)
+        for marked in ["k", "か", "かk", "かき", "柿"] {
+            askToReplace(try #require(input.markedTextRange ?? input.selectedTextRange), of: input, with: marked)
+            input.setMarkedText(marked, selectedRange: NSRange(location: marked.utf16.count, length: 0))
+            #expect(composer.model.visibility == .public, "「\(marked)」を変換しているとき")
+        }
+        input.unmarkText()
+        try await waitUntilSettled()
+        #expect(!text(in: input).contains("内緒の話"))
+        #expect(composer.model.visibility == .public)
+    }
+
+    /// 作文ツールが文を全部書き換えても、前の文を書き換えたものなので範囲を残す。作文ツールを使い終えてから全部置き換えたら、消してから書いたものとして扱う。
+    @Test(arguments: WritingField.allCases)
+    func rewritingAllTextWithWritingToolsKeepsReach(field: WritingField) async throws {
+        defer { window.isHidden = true }
+        let input = try await writeDetachedReply(in: field)
+        for (isRewriting, way, expected) in [(true, Replacement.word, Status.Visibility.private), (false, .character, .public)] {
+            // UIKitは、本文ではデリゲートに、1行の欄では欄そのものに、作文ツールが書き換えを始めるときと終えたときを知らせる。
+            if let textView = input as? UITextView {
+                isRewriting ? textView.delegate?.textViewWritingToolsWillBegin?(textView) : textView.delegate?.textViewWritingToolsDidEnd?(textView)
+            } else {
+                isRewriting ? input.willPresentWritingTools?() : input.didDismissWritingTools?()
+            }
+            selectAll(in: input)
+            try await replaceSelection(of: input, by: way)
+            #expect(composer.model.visibility == expected)
+        }
+    }
+
+    /// つづりの候補、自動修正の取り消し、翻訳で全部替わっても、前の文を直したものなので範囲を残す。
+    /// UIKitはどれも`replace(_:withText:)`で替える。キーボードはその前に、替えてよいかを聞く。
+    @Test(arguments: WritingField.allCases, [true, false])
+    func correctingAllTextKeepsReach(field: WritingField, asks: Bool) async throws {
+        defer { window.isHidden = true }
+        let input = try await writeDetachedReply(in: field)
+        selectAll(in: input)
+        let range = try #require(input.selectedTextRange)
+        if asks {
+            askToReplace(range, of: input, with: "直した文")
+        }
+        input.replace(range, withText: "直した文")
+        try await waitUntilSettled()
+        let written: String? = switch field {
+        case .text: composer.model.text
+        case .spoiler: composer.model.spoilerText
+        case .poll: composer.model.poll?.options.first
+        }
+        #expect(written == "直した文")
+        #expect(composer.model.visibility == .private)
+    }
+
+    /// 作文ツールの書き換えを取り消しても、やり直しても、範囲を残す。
+    @Test func undoingRewriteKeepsReach() async throws {
+        defer { window.isHidden = true }
+        let textView = try #require(try await writeDetachedReply(in: .text) as? UITextView)
+        textView.delegate?.textViewWritingToolsWillBegin?(textView)
+        selectAll(in: textView)
+        try await replaceSelection(of: textView, by: .word)
+        textView.delegate?.textViewWritingToolsDidEnd?(textView)
+
+        for (isRedo, expected) in [(false, "内緒の話"), (true, "書き換えた文")] {
+            // 作文ツールは書き換えた文を、取り消しは戻した文を選択したままにする。
+            selectAll(in: textView)
+            isRedo ? textView.undoManager?.redo() : textView.undoManager?.undo()
+            #expect(composer.model.text == expected)
+            #expect(composer.model.visibility == .private)
+        }
+    }
+
     /// 投票欄を出して本文を書いているとき、すべて表示すると本文に最小行数も残らないなら、選択肢欄を1行に折りたたむ。
     /// 折りたたみ行を選択すると展開して選択肢にフォーカスが移り、本文に戻ると再び折りたたむ。スペースが足りていれば、本文を書いていても開いたままにする。
     @Test func pollFoldsWhileWritingTextOnlyWhenItDoesNotFit() async throws {

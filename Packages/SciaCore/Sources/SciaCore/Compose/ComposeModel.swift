@@ -15,21 +15,16 @@ public final class ComposeModel<Thumbnail: Sendable> {
     /// 注意書きの欄を隠している間も残す、書いた注意書き。欄を出し直したら戻す。
     private var hiddenSpoilerText = ""
 
+    /// 本文。使う人が入力欄で変えたときは、ここに入れずに`inputDidChange(_:in:replacing:caret:by:startsUndo:)`で伝える。
     public var text: String {
         get { draft.text }
-        set { draft.text = newValue }
+        set { inputDidChange(newValue, in: .text) }
     }
 
-    /// 注意書きの欄の文。欄を隠している間は、隠す前に書いていた文。
+    /// 注意書きの欄の文。欄を隠している間は、隠す前に書いていた文。使う人が入力欄で変えたときは、`text`と同じ。
     public var spoilerText: String {
         get { draft.hasSpoiler ? draft.spoilerText : hiddenSpoilerText }
-        set {
-            if draft.hasSpoiler {
-                draft.spoilerText = newValue
-            } else {
-                hiddenSpoilerText = newValue
-            }
-        }
+        set { inputDidChange(newValue, in: .spoiler) }
     }
 
     /// 注意書きの欄を出している。隠しているときは注意書きなしで投稿する。
@@ -39,9 +34,17 @@ public final class ComposeModel<Thumbnail: Sendable> {
         set {
             guard newValue != draft.hasSpoiler else { return }
             let written = spoilerText
-            draft.hasSpoiler = newValue
-            draft.spoilerText = newValue ? written : ""
-            hiddenSpoilerText = newValue ? "" : written
+            if newValue {
+                draft.hasSpoiler = true
+                draft.spoilerText = written
+                hiddenSpoilerText = ""
+            } else {
+                edit {
+                    draft.hasSpoiler = false
+                    draft.spoilerText = ""
+                    hiddenSpoilerText = written
+                }
+            }
         }
     }
 
@@ -78,7 +81,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
     /// 付ける投票。投票の欄を出していなければnil。添付とは一緒に付けられないため、添付があるときは足せない。
     public var poll: PollDraft? {
         get { draft.poll }
-        set { draft.poll = newValue }
+        set { edit { draft.poll = newValue } }
     }
     /// サーバーが受け付ける投票の上限。読めるまではMastodonの既定値にする。
     public private(set) var pollLimits = InstanceConfiguration.beforeLoading.pollLimits
@@ -115,9 +118,10 @@ public final class ComposeModel<Thumbnail: Sendable> {
     @ObservationIgnored private var initialDraft: StatusDraft
     /// 公開範囲を自分で選んだ。後から既定値が届いても上書きしない。
     private var hasChosenVisibility = false
-    /// 書いたものが残ったまま、返信先か引用元か、書いているアカウントが替わる前の範囲。選び直すまで、これより広い範囲にしない。
-    /// 選んだものとしては扱わず、替えた先の既定が届くまで投稿させない。決まりはdocs/custom-visibility.mdの「書きかけの投稿欄」にある。
-    @ObservationIgnored private var audienceLimit: AudienceLimit?
+    /// 書いたものが残っているので、返信先か引用元か、書いているアカウントが替わる前から引き継いでいる範囲。
+    @ObservationIgnored private var kept = KeptAudience()
+    /// 本文と注意書きのうち、返信先から自動で入れて残っている文字。やめたか替えた返信先のものも含む。
+    @ObservationIgnored private var prefilled: [ComposeField: PrefilledText]
     /// ローカル限定を自分で選んだか、下書きや予約で値を入れた。返信先や引用元から決め直すまで、上書きしない。
     @ObservationIgnored private var hasChosenLocalOnly = false
     /// アカウントの既定で、新しい投稿をローカル限定にするか（Hometownの`posting:default:federation`）。送らなかったときにサーバーが使う値。
@@ -246,6 +250,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
         let draft = replyTo.map { StatusDraft.reply(to: $0, myAccountID: home.myAccountID) } ?? StatusDraft()
         initialDraft = draft
         self.draft = Self.showingWrittenSpoiler(draft)
+        prefilled = [.text: PrefilledText(draft.text), .spoiler: PrefilledText(draft.spoilerText)]
         self.replyTo = replyTo
         homeAccount = home
     }
@@ -396,9 +401,9 @@ public final class ComposeModel<Thumbnail: Sendable> {
     }
 
     /// 選択肢を書き換える。最後の欄に書くと上限まで空の欄が増え、後ろに空の欄が並ぶと詰める。決まりは`PollDraft.setOption`にある。
+    /// 使う人が入力欄で変えたときは、`text`と同じ。
     public func setPollOption(_ text: String, at index: Int) {
-        guard !isPosting else { return }
-        poll?.setOption(text, at: index, limits: pollLimits)
+        inputDidChange(text, in: .pollOption(index))
     }
 
     /// 投票の欄を外す。書いた選択肢も捨てる。
@@ -425,17 +430,18 @@ public final class ComposeModel<Thumbnail: Sendable> {
         return (draft.visibility, draft.needsVisibilityChoice, draft.localOnly)
     }
 
-    /// 返信先か引用元と、既定値から決まる公開範囲にする。`audienceLimit`があれば、それと狭いほうにする。送り先は、`audienceLimit`の範囲にしたときのほかは選び直す。
+    /// 選んでいない公開範囲とローカル限定を、返信先か引用元と、既定値から決め直す。引き継いだ範囲があれば、それと狭いほうにする。送り先は、引き継いだ範囲にしたときのほかは選び直す。
     private func applyResolvedAudience() {
         let audience = resolvedAudience(from: defaultVisibility ?? .public)
-        draft.visibility = audience.visibility
-        draft.needsVisibilityChoice = audience.needsChoice
         if !hasChosenLocalOnly {
-            draft.localOnly = audience.localOnly
+            draft.localOnly = kept.isLocalOnly ? true : audience.localOnly
         }
+        guard !hasChosenVisibility else { return }
+        draft.visibility = audience.visibility
+        draft.needsVisibilityChoice = audience.needsChoice || kept.isUnselected
         draft.destination = nil
-        guard let audienceLimit else { return }
-        let reach = audienceLimit.visibility.compareReach(to: audience.visibility)
+        guard let limit = kept.limit else { return }
+        let reach = limit.visibility.compareReach(to: audience.visibility)
         if isReplying, audience.visibility == .custom(.limited) {
             // 限定投稿への返信の範囲は、公開範囲のメニューになく選び直せないので、比べられなくても返信先と同じ範囲にする。
             guard reach == .narrower else { return }
@@ -443,25 +449,73 @@ public final class ComposeModel<Thumbnail: Sendable> {
             return
         }
         // 比べられずに未選択にするときも、相手をやめたら戻せるよう、替わる前の範囲を入れておく。
-        draft.visibility = audienceLimit.visibility
-        draft.destination = audienceLimit.destination
-        if reach == .incomparable || audienceLimit.isReplyOnly {
+        draft.visibility = limit.visibility
+        draft.destination = limit.destination
+        if reach == .incomparable || limit.isReplyOnly {
             draft.needsVisibilityChoice = true
         }
     }
 
-    private struct AudienceLimit {
-        let visibility: Status.Visibility
-        let destination: AudienceDestination?
-
-        /// 限定投稿への返信の範囲。返信先と組でだけ使え、公開範囲のメニューにはない。
-        var isReplyOnly: Bool { visibility == .custom(.limited) && destination == nil }
+    /// 書いたものがあれば、替わったあとに引き継ぐ、今の範囲。
+    private var audienceToKeep: KeptAudience {
+        guard hasContentToPost else { return KeptAudience() }
+        return KeptAudience(
+            // 公開より広い範囲はないので、公開なら保つものがない。既定が届く前の仮の公開も、これで保たない。
+            limit: visibility == .public ? nil : KeptAudience.Limit(visibility: visibility, destination: draft.destination),
+            // 替えた先のサーバーで使えずに未選択になった範囲は、相手を替えても、選び直すまで未選択のままにする。
+            isUnselected: kept.isUnselected || (hasChosenVisibility && draft.needsVisibilityChoice),
+            isLocalOnly: isLocalOnly
+        )
     }
 
-    /// 書いたものがあれば、替わったあとに広げない、今の範囲。公開より広い範囲はないので、公開なら保つものがない。既定が届く前の仮の公開も、これで保たない。
-    private var audienceToKeep: AudienceLimit? {
-        guard hasWrittenContent, visibility != .public else { return nil }
-        return AudienceLimit(visibility: visibility, destination: draft.destination)
+    /// 使う人が入力欄の文を変えたら呼ぶ。位置と範囲はUTF-16で数える。
+    /// - Parameter selection: 選択していて、`text`に変わったときに置き換わった範囲。その文を消してから書いたものとして扱う（docs/custom-visibility.mdの「書きかけの投稿欄」）。
+    ///   変換中の文字の変換、作文ツールの書き換え、取り消し、やり直しでは、選択した文を消して書き始めたのではないので渡さない。
+    /// - Parameter caret: 変わったあとのカーソルの位置。変換中なら、変換中の文字の終わり。同じ文字が続くところでは、文を比べただけでは、自動で入れた文字と自分で書いた文字のどちらが消えたのかを決められないため。
+    /// - Parameter step: 取り消しかやり直しで変わったなら、そのどちらか。戻った文字が、返信先から自動で入れたものか、同じ文字を自分で書いたものかを、文を比べただけでは決められないため。
+    /// - Parameter startsUndo: この変更から、取り消しの新しい1回分が始まる。前の変更と一緒に1回の取り消しで戻るなら、falseにする。取り消しで戻った文と同じ文が、1回分の途中にもあることがあるため。
+    public func inputDidChange(_ text: String, in field: ComposeField, replacing selection: Range<Int>? = nil, caret: Int? = nil, by step: ComposeUndoStep? = nil, startsUndo: Bool = true) {
+        guard let old = self.text(in: field) else { return }
+        // 送っている間は、送った投票と食い違わせない。
+        if case .pollOption = field, isPosting { return }
+        if let selection {
+            var rest = Array(old.utf16)
+            rest.removeSubrange(selection.clamped(to: rest.indices))
+            edit { setText(String(decoding: rest, as: UTF16.self), in: field, caret: selection.lowerBound, by: nil, startsUndo: startsUndo) }
+        }
+        edit {
+            setText(text, in: field, caret: caret, by: step, startsUndo: startsUndo && selection == nil)
+            if case .pollOption(let index) = field {
+                draft.poll?.setOption(text, at: index, limits: pollLimits)
+            }
+        }
+    }
+
+    /// 欄の今の文。外した投票の欄のように、その欄がなければnil。
+    private func text(in field: ComposeField) -> String? {
+        switch field {
+        case .text: text
+        case .spoiler: spoilerText
+        case .pollOption(let index): poll.flatMap { $0.options.indices.contains(index) ? $0.options[index] : nil }
+        }
+    }
+
+    private func setText(_ text: String, in field: ComposeField, caret: Int?, by step: ComposeUndoStep?, startsUndo: Bool) {
+        prefilled[field]?.textDidChange(from: self.text(in: field) ?? "", to: text, caret: caret, by: step, startsUndo: startsUndo)
+        switch field {
+        case .text: draft.text = text
+        case .spoiler where draft.hasSpoiler: draft.spoilerText = text
+        case .spoiler: hiddenSpoilerText = text
+        case .pollOption(let index): draft.poll?.options[index] = text
+        }
+    }
+
+    /// 使う人が、書いたものを変える。全部なくなったら、引き継いだ範囲を忘れ、今の相手と既定から決め直す。次に書く投稿を、前の相手の範囲で始めないため。
+    private func edit(_ change: () -> Void) {
+        change()
+        guard !kept.isEmpty, !hasContentToPost else { return }
+        kept = KeptAudience()
+        applyResolvedAudience()
     }
 
     /// 書いているアカウントのサーバーが、ローカル限定を受け付けるか（docs/custom-visibility.mdの「ローカル限定」）。
@@ -503,6 +557,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
         guard canChooseLocalOnly, showsLocalOnly else { return }
         draft.localOnly = isOn
         hasChosenLocalOnly = true
+        kept.isLocalOnly = false
     }
 
     /// 書いているアカウントのサーバーで使える独自の公開範囲（docs/custom-visibility.md）。
@@ -610,7 +665,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
             draft.destination.flatMap { $0.kind == kind ? $0 : nil } ?? AudienceDestination(kind: kind)
         }
         hasChosenVisibility = true
-        audienceLimit = nil
+        kept.forgetRange()
     }
 
     /// サークルやリストの送り先を選ぶ。選んでいる公開範囲の送り先と種類が違えば何もしない。
@@ -691,12 +746,10 @@ public final class ComposeModel<Thumbnail: Sendable> {
         pendingInsertedTarget = nil
         let typed = typedText
         let isRewriting = rewritingSchedule != nil
-        let limit = audienceToKeep
-        let keepsLocalOnly = hasWrittenContent && isLocalOnly
-        // 替えた先のサーバーで使えずに未選択になった範囲は、相手を替えても、選び直すまで未選択のままにする。
-        let keepsUnselected = hasWrittenContent && hasChosenVisibility && self.draft.needsVisibilityChoice
+        let kept = audienceToKeep
         let keepsSpoiler = isRewriting || (showsSpoiler && (spoilerText != initialDraft.spoilerText || initialDraft.spoilerText.isEmpty))
         let current = self.draft
+        let mentionLength = current.text.utf16.count - typed.utf16.count
         initialDraft = draft
         self.replyTo = replyTo
         self.quoteTarget = quoteTarget
@@ -712,11 +765,13 @@ public final class ComposeModel<Thumbnail: Sendable> {
         next.scheduledAt = current.scheduledAt
         next.language = current.language
         next.quotePolicy = current.quotePolicy
+        prefilled[.text, default: PrefilledText()].replacePrefix(ofLength: mentionLength, withLength: draft.text.utf16.count)
         if keepsSpoiler {
             next.spoilerText = current.spoilerText
             next.hasSpoiler = current.hasSpoiler
             self.draft = next
         } else {
+            prefilled[.spoiler] = PrefilledText(draft.spoilerText)
             load(next)
         }
         let currentVisibility = current.visibility
@@ -739,16 +794,8 @@ public final class ComposeModel<Thumbnail: Sendable> {
         } else {
             hasChosenVisibility = false
             hasChosenLocalOnly = false
-            audienceLimit = limit
+            self.kept = kept
             applyResolvedAudience()
-            if keepsLocalOnly {
-                self.draft.localOnly = true
-                hasChosenLocalOnly = true
-            }
-            if keepsUnselected {
-                self.draft.needsVisibilityChoice = true
-                hasChosenVisibility = true
-            }
         }
     }
 
@@ -772,13 +819,32 @@ public final class ComposeModel<Thumbnail: Sendable> {
     /// 捨てると失われる、自分で書いたものがある。編集と予約の再投稿は書き換えていなくても、始めたこと自体を失うものとして扱う。
     /// 返信先から自動で入れた宛先と注意書きは数えない。
     public var hasWrittenContent: Bool {
+        hasContentBesideTexts
+            || !typedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || (!spoilerText.isEmpty && spoilerText != initialDraft.spoilerText)
+    }
+
+    /// `hasWrittenContent`のうち、投稿に付くものがある。公開範囲を引き継ぐかを、これで決める。
+    /// 返信先から自動で入れた宛先と注意書きは、一部を消したあとに残っているものも数えない。
+    /// 欄を隠した注意書きも、投稿に付かず、見えてもいないので数えない。数えると、何も書いていないように見える投稿欄から、次の投稿が前の相手の範囲で始まる。
+    private var hasContentToPost: Bool {
+        hasContentBesideTexts
+            || (!typedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && isWritten(text, in: .text))
+            || (draft.hasSpoiler && draft.spoilerText != initialDraft.spoilerText && isWritten(draft.spoilerText, in: .spoiler))
+    }
+
+    /// 本文と注意書きのほかに、捨てると失われるものがある。
+    private var hasContentBesideTexts: Bool {
         editedStatus != nil
             || rewritingSchedule != nil
             || redraft != nil
-            || !typedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !attachments.isEmpty
-            || (!spoilerText.isEmpty && spoilerText != initialDraft.spoilerText)
             || !(poll?.filledOptions.isEmpty ?? true)
+    }
+
+    /// 欄の`text`に、自分で書いた文字がある。
+    private func isWritten(_ text: String, in field: ComposeField) -> Bool {
+        !(prefilled[field]?.removed(from: text) ?? text).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// 下書きを捨てて空の状態（`reset()`のあと）に戻せる。空の状態のときと、送っている間は戻せない。送れなかったときに再送できるよう、下書きを残すため。
@@ -818,9 +884,11 @@ public final class ComposeModel<Thumbnail: Sendable> {
         ExtendedURL.find(in: text, inserted: insertedURLs)
     }
 
-    private func forgetInsertedURLs() {
+    /// 前の下書きにペーストした文字のURLと、返信先から自動で入れた文字を忘れる。
+    private func forgetPreviousText() {
         insertedURLs = []
         insertedGeneration += 1
+        prefilled = [:]
     }
 
     /// `extendedURLs`の続いた文字の前に改行を入れる。
@@ -847,7 +915,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
         redraft = nil
         hasChosenLanguage = true
         hasChosenQuotePolicy = true
-        forgetInsertedURLs()
+        forgetPreviousText()
         lastSubmitted = nil
         hasChosenVisibility = false
         return true
@@ -880,7 +948,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
         // 引用できる人を送っていない予約は、既定にする。まだ届いていなければ、届いたときに`apply`が入れる。
         quotePolicy = draft.quotePolicy ?? defaultQuotePolicy
         hasChosenQuotePolicy = draft.quotePolicy != nil
-        forgetInsertedURLs()
+        forgetPreviousText()
         lastSubmitted = nil
         // 予約したときの公開範囲を、あとから届く既定の公開範囲で上書きしない。公開範囲を送っていない予約は、既定の公開範囲が届くのを待つ。
         hasChosenVisibility = scheduled.params.visibility != nil
@@ -916,7 +984,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
         redraft = StatusRedraft(status: status)
         hasChosenLanguage = true
         hasChosenQuotePolicy = true
-        forgetInsertedURLs()
+        forgetPreviousText()
         lastSubmitted = nil
         // 元の投稿の公開範囲を、あとから届く既定の公開範囲で上書きしない。
         hasChosenVisibility = true
@@ -951,8 +1019,9 @@ public final class ComposeModel<Thumbnail: Sendable> {
         let base = draft
         let previousVisibility = visibility
         let shown = Self.showingWrittenSpoiler(merged)
-        if shown.hasSpoiler {
+        if shown.hasSpoiler, !base.hasSpoiler {
             hiddenSpoilerText = ""
+            prefilled[.spoiler] = nil
         }
         draft = shown
         for attachment in incoming.attachments {
@@ -1007,7 +1076,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
                     // どちらが狭いか決められなければ、勝手に変えずに選び直させる（docs/custom-visibility.mdの「届く範囲を比べる」）。
                     if visibility.compareReach(to: limit) == .incomparable {
                         // 引用をやめたら、入れた公開範囲に戻す。
-                        audienceLimit = audienceToKeep
+                        kept.limit = audienceToKeep.limit
                         hasChosenVisibility = false
                         draft.needsVisibilityChoice = true
                     } else {
@@ -1024,6 +1093,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
         // 入れた公開範囲は、外したあとも広げない。書いて隠した注意書きも残す。
         let kept = hasChosenVisibility ? draft : nil
         let hidden = hiddenSpoilerText
+        let prefilledSpoiler = prefilled[.spoiler]
         retarget(to: StatusDraft(), replyTo: nil, quoteTarget: nil)
         if let kept {
             visibility = kept.visibility
@@ -1033,6 +1103,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
         }
         if !showsSpoiler {
             hiddenSpoilerText = hidden
+            prefilled[.spoiler] = prefilledSpoiler
         }
     }
 
@@ -1041,7 +1112,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
         pendingInsertedTarget = nil
         hiddenSpoilerText = ""
         self.draft = Self.showingWrittenSpoiler(draft)
-        audienceLimit = nil
+        kept = KeptAudience()
         hasChosenLocalOnly = draft.localOnly != nil
     }
 
@@ -1065,7 +1136,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
         removeAllAttachments()
         initialDraft = StatusDraft()
         load(initialDraft)
-        forgetInsertedURLs()
+        forgetPreviousText()
         lastSubmitted = nil
         hasChosenVisibility = false
         applyResolvedAudience()
@@ -1128,20 +1199,14 @@ public final class ComposeModel<Thumbnail: Sendable> {
     }
 
     /// 移す先のアカウントのサーバーで、今選んでいる公開範囲とローカル限定を使えるか（docs/custom-visibility.mdの「書きかけの投稿欄」）。
-    /// 返信か引用の途中で何も書いていなければ、移すと公開範囲を既定から決め直すので、使えるものとして扱う。
-    private func audienceFits(_ account: ComposeAccount<Thumbnail>?) -> Bool {
+    /// - Parameter isWritten: falseなら、何も書いていないものとして答える。返信か引用の途中なら、移すと公開範囲を既定から決め直すので、使えるものとして扱う。
+    private func audienceFits(_ account: ComposeAccount<Thumbnail>, isWritten: Bool) -> Bool {
         // 返信先や引用元を外して決め直すとローカル限定が外れるので、返信と引用の途中でも先に確かめる。
         // アカウントの既定でローカル限定になるだけの下書きも、自分で選んだときと同じく扱う。
-        if isLocalOnly, !(account ?? homeAccount).supportsLocalOnly() { return false }
-        guard hasWrittenContent || (!isReplying && !isQuoting && pendingRetarget == nil) else { return true }
+        if isLocalOnly, isWritten || !kept.isLocalOnly, !account.supportsLocalOnly() { return false }
+        guard isWritten || (!isReplying && !isQuoting && pendingRetarget == nil && !kept.hasRange) else { return true }
         // 限定投稿への返信の範囲は、替えた先で見つけた返信先から決め直す。
-        if audienceToKeep?.isReplyOnly == true { return true }
-        switch visibility {
-        case .public, .unlisted, .private, .direct: return true
-        case .custom, .unknown: break
-        }
-        let target = (account ?? homeAccount).customVisibilities()
-        return target.choices.contains { $0.visibility(in: target.dialect) == visibility }
+        return audienceToKeep.limit?.isReplyOnly == true || account.canUse(visibility)
     }
 
     /// 送っていない下書きで、ほかのサーバーへ移せるか。
@@ -1159,16 +1224,18 @@ public final class ComposeModel<Thumbnail: Sendable> {
     /// 書いているアカウントを、ほかのサーバーのアカウントにする。返信先と引用元を外し、添付は新しいサーバーの上限を読んでからアップロードし直す。
     /// 今の公開範囲かローカル限定を新しいサーバーで使えなければ、公開範囲を未選択にして、選び直すまで送らせない。
     private func moveToAnotherServer(_ account: ComposeAccount<Thumbnail>?) {
-        let fits = audienceFits(account)
+        let destination = account ?? homeAccount
+        let fits = audienceFits(destination, isWritten: hasContentToPost)
+        let fitsWithoutWriting = audienceFits(destination, isWritten: false)
         // サークルやリストのIDはアカウントごとのものなので、持っていかずに選び直させる。
         if let kind = draft.destination?.kind {
             draft.destination = AudienceDestination(kind: kind)
         }
-        let limit = audienceToKeep
-        if hasWrittenContent, isLocalOnly {
+        let limit = audienceToKeep.limit
+        if hasContentToPost, isLocalOnly, !hasChosenLocalOnly {
             // アカウントの既定でオンになっているだけのローカル限定も、既定を忘れたときに外さない。
             draft.localOnly = true
-            hasChosenLocalOnly = true
+            kept.isLocalOnly = true
         }
         pendingRetarget = nil
         otherAccount = account
@@ -1178,8 +1245,8 @@ public final class ComposeModel<Thumbnail: Sendable> {
         lastSubmitted = nil
         forgetServerDefaults()
         if !hasChosenVisibility {
-            audienceLimit = limit
-            if hasWrittenContent {
+            kept.limit = limit
+            if hasContentToPost {
                 // 返信先か引用元を外したときに、前のアカウントの既定で狭めた分を戻す。
                 applyResolvedAudience()
             }
@@ -1187,14 +1254,19 @@ public final class ComposeModel<Thumbnail: Sendable> {
         if !writingAccount.supportsLocalOnly() {
             draft.localOnly = nil
             hasChosenLocalOnly = false
+            kept.isLocalOnly = false
         }
         for attachment in attachments {
             prepareReupload(attachment.id)
         }
         if !fits {
             draft.needsVisibilityChoice = true
-            // あとから届く既定の公開範囲で、選び直すまで送れない状態を外さない。
-            hasChosenVisibility = true
+            // あとから届く既定の公開範囲で、選び直すまで送れない状態を外さない。書いたもののためだけに未選択にしたなら、書いたものを消したら外す。
+            if fitsWithoutWriting {
+                kept.isUnselected = true
+            } else {
+                hasChosenVisibility = true
+            }
         }
         onAccountChange(account)
     }
@@ -1258,7 +1330,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
             onAccountChange(writing)
             return .kept
         }
-        guard target == nil, pendingInsertedTarget == nil, audienceFits(nil) else {
+        guard target == nil, pendingInsertedTarget == nil, audienceFits(homeAccount, isWritten: hasContentToPost) else {
             onAccountChange(writing)
             return .awaitingSwitch
         }
@@ -1818,20 +1890,22 @@ extension ComposeModel {
             logger.info("compose: picker selection changed while waiting for media")
             resumeMediaWait(.cancelled)
         }
-        let removed = Set(changes.removed)
-        for attachment in attachments where localMedia[attachment.id]?.assetIdentifier.map(removed.contains) ?? false {
-            discardAttachment(attachment.id)
-        }
-        let added = Set(changes.added)
-        // Mastodonのweb UIと同じく、既定で閲覧注意にする人は、最初の添付を足したときに注意書きの欄を開く。開いた欄で閲覧注意が付いたと分かる。
-        if attachments.isEmpty, defaultSensitive, selection.contains(where: { added.contains($0.assetIdentifier) }) {
-            showsSpoiler = true
-        }
-        for picked in selection where added.contains(picked.assetIdentifier) {
-            let attachment = DraftAttachment()
-            attachments.append(attachment)
-            localMedia[attachment.id] = LocalMedia(assetIdentifier: picked.assetIdentifier, load: picked.load)
-            startUpload(attachment.id)
+        edit {
+            let removed = Set(changes.removed)
+            for attachment in attachments where localMedia[attachment.id]?.assetIdentifier.map(removed.contains) ?? false {
+                discardAttachment(attachment.id)
+            }
+            let added = Set(changes.added)
+            // Mastodonのweb UIと同じく、既定で閲覧注意にする人は、最初の添付を足したときに注意書きの欄を開く。開いた欄で閲覧注意が付いたと分かる。
+            if attachments.isEmpty, defaultSensitive, selection.contains(where: { added.contains($0.assetIdentifier) }) {
+                showsSpoiler = true
+            }
+            for picked in selection where added.contains(picked.assetIdentifier) {
+                let attachment = DraftAttachment()
+                attachments.append(attachment)
+                localMedia[attachment.id] = LocalMedia(assetIdentifier: picked.assetIdentifier, load: picked.load)
+                startUpload(attachment.id)
+            }
         }
     }
 
@@ -1873,7 +1947,7 @@ extension ComposeModel {
         if let assetIdentifier = localMedia[id]?.assetIdentifier {
             pickerSelection.didRemoveInDraft(assetIdentifier, pickerIsOpen: pickerIsOpen)
         }
-        discardAttachment(id)
+        edit { discardAttachment(id) }
     }
 
     /// 失敗した添付を再送する。サーバーが受け付けたあと、変換を待つ間の問い合わせが失敗したのなら、ファイルを再送せずに、サーバーに残っている同じIDで待ち直す。

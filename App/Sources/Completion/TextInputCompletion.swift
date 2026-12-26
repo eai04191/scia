@@ -18,6 +18,8 @@ final class TextInputCompletion {
     var kinds: (any UITextInput) -> Set<CompletionKind> = { _ in Set(CompletionKind.allCases) }
     /// 入力欄の文字を変えられない間（投稿を送っている間など）はtrueを返す。
     var isLocked: () -> Bool = { false }
+    /// 補完やパレットで選んだものを、入力欄の範囲に入れる。
+    var replace: (any UITextInput, UITextRange, String) -> Void = { $0.replace($1, withText: $2) }
     /// 補完やパレットで入力欄の文字を変えたあとに呼ぶ。入力欄のコールバックが来なくても、持っている文字を入力欄に合わせられるようにする。
     var onApply: (any UITextInput) -> Void = { _ in }
     /// 候補を選んだときに、入力欄に入れる前に呼ぶ。trueを返したら入力欄に入れない。
@@ -283,7 +285,7 @@ final class TextInputCompletion {
               let end = input.position(from: begin, offset: insertion.range.upperBound),
               let range = input.textRange(from: start, to: end)
         else { return false }
-        input.replace(range, withText: insertion.text)
+        replace(input, range, insertion.text)
         if let cursor = input.position(from: begin, offset: insertion.cursor) {
             input.selectedTextRange = input.textRange(from: cursor, to: cursor)
         }

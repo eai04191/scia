@@ -49,4 +49,14 @@ public struct ComposeAccount<Thumbnail> {
         self.loadAudienceDestinations = loadAudienceDestinations
         self.submit = submit
     }
+
+    /// そのアカウントのサーバーで、この公開範囲を使えるか。
+    func canUse(_ visibility: Status.Visibility) -> Bool {
+        switch visibility {
+        case .public, .unlisted, .private, .direct: return true
+        case .custom, .unknown: break
+        }
+        let custom = customVisibilities()
+        return custom.choices.contains { $0.visibility(in: custom.dialect) == visibility }
+    }
 }
