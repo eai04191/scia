@@ -635,6 +635,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
     }
 
     /// 返信先を付け替える。nilなら新しい投稿に戻す。
+    /// 返信を始めるときは`ComposeStarter.reply(as:_:)`の`begin`の中で呼ぶ。通さずに呼ぶと、先に選択した引用などの応答があとから届き、書いている返信と入れ替わる。
     ///
     /// 自分で書いた本文は残し、前の返信先から自動で入れた宛先だけを入れ替える。宛先を書き換えていたら、本文はそのまま残して新しい宛先を前に足す。
     /// 注意書きも、前の返信先から引き継いだままなら入れ替え、自分で書き換えていれば残す。引き継いだ注意書きがないのに欄を出していれば、自分で開いた欄なので、空でも残す（添付の閲覧注意を外さないため）。
@@ -656,8 +657,9 @@ public final class ComposeModel<Thumbnail: Sendable> {
     }
 
     /// 引用元を付け替える。nilなら引用をやめる。返信と引用は一緒に付けないため、返信先があれば外す。
+    /// 引用を始めるときは`ComposeStarter.quote(_:as:_:)`の`begin`の中で呼ぶ。引用できるかは、ここでは確かめない。
     /// 自分で書いた本文と注意書き、公開範囲の扱いは、返信先を付け替えるときと同じ。
-    /// Mastodonは引用に添付と投票を付けられないため、付けるときは添付と投票を外す。外してよいかは、呼ぶ側が先に聞く。
+    /// Mastodonは引用に添付と投票を付けられないため、付けるときは添付と投票を外す。外してよいかは、`ComposeStarter`が先に聞く。
     public func setQuoteTarget(_ status: Status?) {
         guard !isPosting else { return }
         if let status, status.displayed.id == quoteTarget?.displayed.id {
@@ -827,10 +829,11 @@ public final class ComposeModel<Thumbnail: Sendable> {
     }
 
     /// 自分の投稿の編集を始める。今の下書きは捨てる。送っている間は始めずfalseを返す。
+    /// `ComposeStarter.edit(_:as:_:)`の`begin`の中で呼ぶ。今の下書きを捨ててよいかは、そこで聞く。
     /// 投票を再送できない投稿（締め切りまで5分を切った）でも、下書きを変えずにfalseを返す。
     /// 本文と注意書きは、HTMLの`content`ではなく、書いたときのソースから入れる。
-    @discardableResult
     /// - Parameter account: 投稿を書いたアカウント。今のアカウントならnil。投稿するアカウントをそのアカウントにしてから始める。
+    @discardableResult
     public func beginEditing(_ status: Status, source: StatusSource, now: Date = SystemTime.now(), as account: ComposeAccount<Thumbnail>? = nil) -> Bool {
         guard !isPosting, let draft = StatusDraft.edit(of: status, source: source, now: now) else { return false }
         enterAccount(account)
@@ -851,6 +854,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
     }
 
     /// 予約した投稿を再投稿し始める。今の下書きは捨てる。送っている間は始めずfalseを返す。
+    /// `ComposeStarter.rewrite(_:)`の`begin`の中で呼ぶ。今の下書きを捨ててよいかは、そこで聞く。
     /// 予約したときの内容と日時を戻す。元の予約は、送れたあとに取り消させる。
     @discardableResult
     public func beginRewriting(_ scheduled: ScheduledStatus) -> Bool {
@@ -884,11 +888,12 @@ public final class ComposeModel<Thumbnail: Sendable> {
     }
 
     /// 自分の投稿を削除して再投稿し始める。今の下書きは捨てる。送っている間は始めずfalseを返す。
+    /// `ComposeStarter.redraft(_:as:_:)`の`begin`の中で呼ぶ。今の下書きを捨ててよいかは、そこで聞く。
     /// 元の投稿は、送るときに削除する。本文と注意書きは、HTMLの`content`ではなく、書いたときのソースから入れる。
-    @discardableResult
     /// - Parameter account: 投稿を書いたアカウント。今のアカウントならnil。投稿するアカウントをそのアカウントにしてから始める。
     /// - Parameter configuration: `account`のサーバーの上限。読めていれば渡す。投票の締め切りを、そのサーバーで選べるものにするため。
     ///   アカウントを替えると上限は読む前の値に戻り、あとから`apply`で読んでも、決めた締め切りは選び直さない。
+    @discardableResult
     public func beginRedrafting(_ status: Status, source: StatusSource, as account: ComposeAccount<Thumbnail>? = nil, configuration: InstanceConfiguration? = nil) -> Bool {
         guard !isPosting else { return false }
         enterAccount(account)
@@ -929,9 +934,10 @@ public final class ComposeModel<Thumbnail: Sendable> {
     }
 
     /// `incoming`を下書きに入れる。決まりはdocs/compose.mdの「下書きを入れる」にある。送っている間と、足せないときは何もせずfalseを返す。
+    /// `ComposeStarter.insert(_:write:cancel:)`の`write`の中で呼ぶ。足すか、今の下書きを捨てるかは、そこで聞く。
+    /// 返信先と引用元はIDだけを受け取る。新しく付いたら`pendingInsertedTarget`に置き、`WritingAccountSwitcher`が投稿を読み込んで付けるまで投稿させない。
     /// - Parameter replacing: 今の下書きを捨ててから入れる。
     /// - Parameter media: `incoming`の添付の、端末の側で持つもの。アップロードが済んでいない添付は、これを読み込んで送る。
-    /// 返信先と引用元はIDだけを受け取る。新しく付いたら`pendingInsertedTarget`に置き、`WritingAccountSwitcher`が投稿を読み込んで付けるまで投稿させない。
     @discardableResult
     public func insert(_ incoming: StatusDraft, media: [DraftAttachment.ID: LocalMedia<Thumbnail>] = [:], replacing: Bool) -> Bool {
         guard !isPosting else { return false }
@@ -1071,6 +1077,7 @@ public final class ComposeModel<Thumbnail: Sendable> {
     }
 
     /// 投稿するアカウントを替える。nilなら今のアカウントに戻す。決まりはdocs/compose.mdの「ほかのアカウントで書く」にある。
+    /// 「投稿するアカウント」で選択したアカウントに替えるときは`WritingAccountSwitcher.choose(_:)`を使う。ここで替えると、返信先と引用元は新しいサーバーで探されずに外れる。
     /// 書いた本文、注意書き、投票、予約、言語は残す。返信先と引用元は、前のアカウントのサーバーでのIDなので外す。
     /// 添付は、新しいサーバーの上限を`apply`で読んでから、そのサーバーへアップロードし直す。
     /// 今の公開範囲かローカル限定を新しいサーバーで使えなければ、公開範囲を未選択にして、選び直すまで送らせない（docs/custom-visibility.mdの「書きかけの投稿欄」）。
