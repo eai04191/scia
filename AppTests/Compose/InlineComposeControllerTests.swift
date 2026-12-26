@@ -331,6 +331,35 @@ final class InlineComposeControllerTests {
         #expect(composer.stateDump().contains("editing: true"))
     }
 
+    /// 書いているアカウントのサーバーの投稿を指していて、今のアカウントに戻せない書きかけ。
+    enum FixedAccountDraft: CaseIterable {
+        case editing, redrafting, rewritingSchedule
+    }
+
+    /// 書いているほかのアカウントの行の×は、今のアカウントに戻せない間は隠す。選択しても何も起きないため。
+    @Test(arguments: FixedAccountDraft.allCases)
+    func accountClearButtonHidesWhileAccountIsFixed(draft: FixedAccountDraft) async throws {
+        defer { window.isHidden = true }
+        composer.writingAccount = InlineComposeController.WritingAccount(username: "bob", avatar: nil)
+        composer.beginEditing()
+        try await waitUntilSettled()
+        let clear = try #require(buttons(in: window).first { $0.accessibilityLabel == ComposeTexts.switchToCurrentAccount })
+        #expect(clear.alpha == 1)
+
+        let source = StatusSource(id: "10", text: "前の本文", spoilerText: "")
+        let started = switch draft {
+        case .editing: composer.model.beginEditing(try status(id: "10"), source: source)
+        case .redrafting: composer.model.beginRedrafting(try status(id: "10"), source: source)
+        case .rewritingSchedule: composer.model.beginRewriting(ScheduledStatus(id: "70", scheduledAt: Date(timeIntervalSince1970: 2_000_000_000), params: ScheduledStatus.Params(text: "予約した本文")))
+        }
+        #expect(started)
+        try await waitUntilSettled()
+
+        #expect(clear.alpha == 0)
+        #expect(!clear.isUserInteractionEnabled)
+        #expect(!clear.isAccessibilityElement)
+    }
+
     /// メディア選択シートを出したまま投稿ボタンで送信したら、シートが閉じた時点で編集終了を通知する。
     /// 通知しないと、編集開始時に閉じたアプリ内Safariが、次の編集終了まで戻らない。
     @Test func postingFromAboveSheetReportsEndOfEditing() async throws {

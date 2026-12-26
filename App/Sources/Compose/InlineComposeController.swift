@@ -179,7 +179,7 @@ final class InlineComposeController: NSObject, SessionOwned {
     /// 書いているほかのアカウントの行。ほかのアカウントで書いているときだけ、返信や編集のラベルの上に出す。
     private lazy var accountRow = makeAccountRow()
     private let accountAvatarView = UIImageView()
-    /// 書いているアカウントの行の×。今のアカウントに戻す。編集と再投稿の間は、そのアカウントの投稿を指していて戻せないので隠す。
+    /// 書いているアカウントの行の×。今のアカウントに戻す。編集、削除して再投稿、予約の再投稿の間は、そのアカウントの投稿を指していて戻せないので隠す。
     private lazy var accountClearButton: UIButton = {
         var configuration = UIButton.Configuration.plain()
         configuration.image = UIImage(systemName: "xmark.circle.fill")
@@ -3021,9 +3021,9 @@ final class InlineComposeController: NSObject, SessionOwned {
         }
         setRowShown(replyRow, isOpen && chip != nil)
         setRowShown(accountRow, isOpen && writingAccount != nil)
-        // 編集と再投稿の間は戻せないので、×を隠す。やめるのは編集のラベルの×で、やめると今のアカウントに戻る。
+        // 編集、削除して再投稿、予約の再投稿の間は戻せないので、×を隠す。やめるのはそれぞれのラベルの×で、やめると今のアカウントに戻る。
         // 隠しても場所は空けたままにし、行の高さと名前の位置を変えない。
-        accountClearButton.alpha = model.editedStatus == nil && model.redraft == nil ? 1 : 0
+        accountClearButton.alpha = model.pointsToServerPost ? 0 : 1
         accountClearButton.isUserInteractionEnabled = accountClearButton.alpha > 0
         accountClearButton.isAccessibilityElement = accountClearButton.alpha > 0
 
