@@ -65,6 +65,55 @@ struct AnnouncementsViewControllerTests {
         window.isHidden = true
     }
 
+    /// お知らせの画面を閉じる道筋。
+    enum Closing: CaseIterable {
+        /// 単独のシートを閉じる。
+        case sheet
+        /// 絵文字ピッカーのようなシートを重ねたまま、下の画面からまとめて閉じる。
+        case sheetUnderAnotherSheet
+        /// アカウントの画面の中で、戻るボタンで離れる。
+        case back
+        /// アカウントの画面ごと閉じる。
+        case enclosingScreen
+    }
+
+    /// どの閉じ方でも、閉じたことをモデルへ伝える。伝えないと、次に開いたときに再読み込みしない。
+    @Test(arguments: Closing.allCases)
+    func everyWayOfClosingIsReported(_ closing: Closing) async throws {
+        let operations = AnnouncementsModel.Operations(list: { AnnouncementList(announcements: [Self.announcement("1", at: 0, read: false)]) }, dismiss: { _ in }, addReaction: { _, _ in }, removeReaction: { _, _ in })
+        let model = AnnouncementsModel(operations: operations, streamingHub: nil, tasks: TaskScope())
+        let isMarked = { model.items.contains { if case .announcement(_, showsUnreadMark: true) = $0 { true } else { false } } }
+        let isEmbedded = closing == .back || closing == .enclosingScreen
+        let completion = TextInputCompletion(completion: CompletionModel(sources: .unavailable, settings: TuningCatalog.completionSettings(in: AppDependencies.tuning)), recentEmojis: nil, settings: AppDependencies.settings)
+        let controller = AnnouncementsViewController(model: model, completion: completion, isEmbedded: isEmbedded, settings: AppDependencies.settings)
+        let root = UIViewController()
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = root
+        window.isHidden = false
+        defer { window.isHidden = true }
+
+        let navigation = isEmbedded ? UINavigationController(rootViewController: UIViewController()) : AnnouncementsNavigationController(rootViewController: controller)
+        try await root.presentForTesting(navigation)
+        if isEmbedded {
+            navigation.pushViewController(controller, animated: false)
+        }
+        try await waitUntil { isMarked() }
+
+        switch closing {
+        case .sheet: controller.dismiss(animated: false)
+        case .sheetUnderAnotherSheet:
+            let another = UIViewController()
+            another.modalPresentationStyle = .pageSheet
+            try await controller.presentForTesting(another)
+            #expect(isMarked())
+            root.dismiss(animated: false)
+        case .back: navigation.popViewController(animated: false)
+        case .enclosingScreen: root.dismiss(animated: false)
+        }
+        try await waitUntil { !isMarked() }
+    }
+
     /// 下へ読み進めている間に、上へお知らせが届いても、読んでいる行を画面の同じ位置に保つ。
     @Test func keepsReadingRowWhenAnnouncementArrivesAbove() async throws {
         let rows = (0..<6).map { Self.announcement("\($0)", at: TimeInterval($0)) }

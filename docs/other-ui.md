@@ -106,7 +106,8 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
   - ほかの画面で変えたフォロー、固定、注目のハッシュタグ、紹介しているユーザーと、編集した自分のプロフィールは、自分で反映する
 - 保留中の通知（`NotificationRequestsModel`）には、人数を持つ`NotificationPolicyModel`と、通知のタブの`NotificationsModel`を渡す。受け入れか無視が済んだあとの人数の再読み込みと、受け入れた通知の取り込みを待つのは、モデルが行う（[notification-filter.md](notification-filter.md)）。通知のタブに置くボタンのバッジと読み上げは`SessionTexts.pendingRequestsBadge(count:)`と`pendingRequests(count:)`
 - `ScheduledStatusesModel`は、画面が`ScheduledStatusesDisplay`なのと、画面に出るたびに`appear()`、消えたときに`disappear()`を呼ぶところだけが違う。`appear()`で最新の予約を読む
-- `AnnouncementsModel`は、セッションを始めたときに`start()`を1度、シートを開くたびに`appear()`を呼ぶ。`ListMembershipModel`は、シートを開いたときに`load()`を呼ぶ
+- お知らせ（`AnnouncementsModel`）は、セッションを始めたときに`start()`を1度呼ぶ。シートが画面に出るたびに`appear()`を呼んでよいが、閉じたら必ず`disappear()`を呼ぶ。呼ばないと、次に開いたときに再読み込みせず、前の未読ドットも残る。行（`items`）、状態、未読の数はObservationで追える
+- `ListMembershipModel`は、シートを開いたときに`load()`を呼ぶ
 
 ## 行に出す文言
 

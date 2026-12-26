@@ -248,6 +248,42 @@ struct AnnouncementsModelTests {
         #expect(display.unreadMarks == ["3"])
     }
 
+    /// 絵文字ピッカーを閉じて戻ったときのように、開いたままもう一度呼ばれたら、未読の点を残し、再読み込みもしない。閉じて開いたら再読み込みする。
+    @Test func appearingAgainWhileShownDoesNothing() async throws {
+        let server = Server(lists: [AnnouncementList(announcements: [Self.announcement("1")])])
+        let (model, display) = try await loaded(server)
+        model.appear()
+        try await waitUntil { model.runningTaskCount == 0 }
+        model.didShow("1")
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(server.recorded == ["list", "list", "dismiss 1"])
+
+        model.appear()
+        #expect(model.runningTaskCount == 0)
+        #expect(display.unreadMarks == ["1"])
+
+        model.disappear()
+        model.appear()
+        #expect(display.unreadMarks.isEmpty)
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(server.recorded.filter { $0 == "list" }.count == 3)
+    }
+
+    /// 命令を受け取らない画面も、並べる行、状態、未読の数を追って描ける。
+    @Test func rowsAndStateAreObservable() async throws {
+        let model = AnnouncementsModel(operations: Server(lists: [AnnouncementList(announcements: [Self.announcement("1")])]).operations, streamingHub: nil, tasks: TaskScope())
+        var values = Observations({ "\(model.items.map(\.id)) \(model.contentState) \(model.unreadCount)" }).makeAsyncIterator()
+        #expect(await values.next() == "[] loading 0")
+        model.start()
+        while let value = await values.next(), value != #"["announcement:1"] loaded 1"# {}
+        #expect(model.items.map(\.id) == ["announcement:1"])
+
+        var marks = Observations({ model.items == [.announcement(Self.announcement("1"), showsUnreadMark: true)] }).makeAsyncIterator()
+        #expect(await marks.next() == false)
+        model.appear()
+        #expect(await marks.next() == true)
+    }
+
     /// 既読の送信に失敗したら未読に戻し、次に行が出たときに再送する。
     @Test func retriesDismissAfterFailure() async throws {
         let server = Server(lists: [AnnouncementList(announcements: [Self.announcement("1")])], failing: ["dismiss 1"])

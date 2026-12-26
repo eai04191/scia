@@ -1,4 +1,5 @@
 import Foundation
+public import Observation
 import os
 
 /// お知らせのリストの状態。行がないときの表示と、読み込みの失敗の表示に使う。
@@ -36,6 +37,7 @@ public protocol AnnouncementsDisplay: AnyObject {
 ///
 /// セッションの間ずっと`user`のストリームを購読し、つながるたびにお知らせを再読み込みする。シートを開いていない間も、アカウントのボタンに未読の数を出すため。
 @MainActor
+@Observable
 public final class AnnouncementsModel {
     /// API呼び出しのインターフェース。テストでは差し替える。
     public struct Operations: Sendable {
@@ -83,41 +85,46 @@ public final class AnnouncementsModel {
         var countIncludesChange = true
     }
 
-    /// 結果を伝えるお知らせのリストの画面。開いている間だけ付く。
-    public weak var display: (any AnnouncementsDisplay)? {
+    /// 結果を伝えるお知らせのリストの画面。開いている間だけ付く。`items`と`contentState`を追って描く画面では使わなくてよい。
+    @ObservationIgnored public weak var display: (any AnnouncementsDisplay)? {
         didSet { showItems() }
     }
     /// 未読の数が変わったときに呼ぶ。アカウントボタンの未読マークと、メニューの項目の件数に使う。
-    public var onUnreadCountChange: (Int) -> Void = { _ in }
+    @ObservationIgnored public var onUnreadCountChange: (Int) -> Void = { _ in }
     /// リアクションの付け外しに失敗して戻したときに呼ぶ。どう表示するかや表示理由は呼び出し側が決める。
-    public var onReactionFailure: (any Error) -> Void = { _ in }
+    @ObservationIgnored public var onReactionFailure: (any Error) -> Void = { _ in }
     /// 新しい順に並べたお知らせ。
     public private(set) var announcements: [Announcement] = []
     /// 読めなかったお知らせ。
     public private(set) var unreadable: [UnreadableItem] = []
     public private(set) var unreadCount = 0
     public private(set) var contentState: AnnouncementsContentState = .loading
+    /// リストに並べる行。お知らせを新しい順に、そのあとに読めなかったお知らせを並べる。
+    public var items: [AnnouncementListItem] {
+        let marked = markedUnread ?? []
+        return announcements.map { .announcement($0, showsUnreadMark: marked.contains($0.id)) } + unreadable.map(AnnouncementListItem.unreadable)
+    }
 
     private let operations: Operations
     private let streamingHub: StreamingHub?
     /// このモデルが開始したタスクの所有者（`TaskScope`）。セッションの`TaskScope`の子であり、セッションを閉じたときにも閉じられる。
     private let tasks: TaskScope
     private let logger = SciaLog.logger(category: "announcements")
-    private var streamingSubscription: StreamingHub.Subscription?
-    private var isInForeground = true
+    @ObservationIgnored private var streamingSubscription: StreamingHub.Subscription?
+    @ObservationIgnored private var isInForeground = true
     /// `start()`を呼んだ。それより前に戻っても購読しない。起動したときは、ホームの最初の読み込みを終えてから始めるため。
-    private var hasStarted = false
+    @ObservationIgnored private var hasStarted = false
     /// 実行中の再読み込みタスク。重複して読み込まないようにする。
-    private var loading: Task<Void, Never>?
+    @ObservationIgnored private var loading: Task<Void, Never>?
     /// 今の読み込みを、シートで開いたときかpull to refreshしたときに始めたか。失敗をシートに出すかを決める。
-    private var loadingIsVisible = false
-    private var hasLoaded = false
+    @ObservationIgnored private var loadingIsVisible = false
+    @ObservationIgnored private var hasLoaded = false
     /// お知らせのリストの中身をローカルで変更した回数。読んでいる間にストリーミングで届いた変化を、古い応答で戻さないよう、変わっていたら再読み込みする。
-    private var changeCount = 0
+    @ObservationIgnored private var changeCount = 0
     /// 既読を送っていて、結果を待っているお知らせ。再読み込みで未読に戻さない。
-    private var dismissing: Set<Announcement.ID> = []
+    @ObservationIgnored private var dismissing: Set<Announcement.ID> = []
     /// 結果を待っているリアクション。再読み込みで選択する前に戻さない。
-    private var pendingReactions: [ReactionKey: PendingReaction] = [:]
+    @ObservationIgnored private var pendingReactions: [ReactionKey: PendingReaction] = [:]
     /// シートを開いている間に未読だったお知らせ。既読にしても、閉じるまで未読マークを残す。開いていなければnil。
     private var markedUnread: Set<Announcement.ID>?
     /// 走り終えていない処理の数。止めたあとに何も起きないことを、テストが確かめるのに使う。
@@ -190,14 +197,16 @@ public final class AnnouncementsModel {
 
     // MARK: - シート
 
-    /// シートを開いたときに呼ぶ。現在の未読に未読マークを付け、再読み込みする。
+    /// シートが画面に出るたびに呼んでよい。開いたときは、現在の未読に未読マークを付けて再読み込みする。
+    /// 絵文字ピッカーを閉じて戻ったときのように、`disappear()`を挟まずに呼ばれたら何もしない。
     public func appear() {
+        guard markedUnread == nil else { return }
         markedUnread = Set(announcements.filter(\.isUnread).map(\.id))
         showItems()
         reload(purpose: .action, isVisible: true)
     }
 
-    /// シートを閉じたときに呼ぶ。未読マークを消す。
+    /// シートを閉じたときに必ず呼ぶ。未読マークを消す。呼ばないと、次に開いたときに再読み込みしない。
     public func disappear() {
         markedUnread = nil
     }
@@ -459,8 +468,6 @@ public final class AnnouncementsModel {
 
     private func showItems() {
         guard let display else { return }
-        let marked = markedUnread ?? []
-        let items = announcements.map { AnnouncementListItem.announcement($0, showsUnreadMark: marked.contains($0.id)) } + unreadable.map(AnnouncementListItem.unreadable)
         display.setItems(items)
         display.setContentState(contentState)
     }
