@@ -2,7 +2,7 @@ import Foundation
 public import Observation
 import os
 
-/// ユーザーのメニューの「リストに追加」のシートで、その人をどのリストに入れるか。決まりはdocs/lists.mdの「リストに追加」にある。
+/// ユーザーのメニューの「リストに追加」のシートで、その人をどのリストに入れるか。`AccountSession.listMembership(accountID:acct:as:onFailure:)`で作る。決まりはdocs/lists.mdの「リストに追加」にある。
 /// 選択したらすぐチェックマークを変え、送れなければ元に戻す。リストごとに送る順を守り、あとから選択した方を先に届けない。
 @MainActor
 @Observable
@@ -27,13 +27,13 @@ public final class ListMembershipModel {
     public enum ToggleResult: Equatable, Sendable {
         /// 足すか外すのを送り始めた。
         case sent
-        /// フォローが要る。確かめてから`followAndAdd`を呼ぶ。
+        /// フォローが要る。`followConfirmation`を出し、進むボタンを選択したら`followAndAdd`を呼ぶ。
         case needsFollow
         /// 足せない相手か、まだ読み込んでいない。
         case unavailable
     }
 
-    /// 通信。セッションが作る。
+    /// 通信。テストとカタログでは差し替える。
     public struct API: Sendable {
         /// 自分のリスト。
         public let lists: @Sendable () async throws -> [MastodonList]
@@ -65,15 +65,10 @@ public final class ListMembershipModel {
             self.create = create
         }
 
-        /// 「別のアカウントで」で選択した`client`のアカウントのリストを読み、変える。ウィンドウのアカウントなら、作ったリストをタブの並びにも入れるので、`AccountSession.listMembershipAPI(accountID:acct:)`を使う。
         /// - Parameters:
         ///   - accountID: リストに入れる人のID。
         ///   - acct: その人のハンドル。関係を読めなかったときの理由に出す。
-        public init(client: MastodonClient, accountID: String, acct: String) {
-            self.init(client: client, accountID: accountID, acct: acct) { _ in }
-        }
-
-        /// - Parameter didCreate: 作れたリストを、シートに渡す前に受け取る。
+        ///   - didCreate: 作れたリストを、シートに渡す前に受け取る。
         init(client: MastodonClient, accountID: String, acct: String, didCreate: @escaping @MainActor @Sendable (MastodonList) -> Void) {
             self.init(
                 lists: { try await client.lists() },
@@ -94,6 +89,8 @@ public final class ListMembershipModel {
         }
     }
 
+    /// リストに入れる人のハンドル。
+    public let acct: String
     public private(set) var phase: Phase = .loading
     /// 自分のリスト。サーバーが返す順。
     public private(set) var lists: [MastodonList] = []
@@ -128,10 +125,14 @@ public final class ListMembershipModel {
         }
     }
 
-    /// 足す、外す、フォローに失敗したときに呼ぶ。どう表示するかは作る側が決める。
-    @ObservationIgnored public var onFailure: (Operation, ErrorPresentation) -> Void = { _, _ in }
-    /// フォローできたときに呼ぶ。セッションがキャッシュしている関係を新しくする。
-    @ObservationIgnored public var onFollowed: (Relationship) -> Void = { _ in }
+    /// `toggle(_:)`が`needsFollow`を返したときに出す確認。
+    public var followConfirmation: Confirmation<Proceed> { .followToList(acct: acct, actor: account.other?.actor) }
+    /// リストを作れなかったときに、理由と一緒に出す見出し。
+    public var createFailureTitle: String { ListTexts.createFailure(account: account.other?.actor) }
+
+    @ObservationIgnored private let account: ActingAccount
+    @ObservationIgnored private let didFollow: (Relationship) -> Void
+    @ObservationIgnored private let onFailure: (ActionFailure) -> Void
     /// サーバーが受け付けた、その人が入っているリスト。送れなかったリストは、この値に戻す。
     @ObservationIgnored private var confirmedListIDs: Set<String> = []
     /// リストごとに、最後に選択した回の番号。送り終えたときに、その後に選択し直していれば、戻さない。
@@ -144,10 +145,23 @@ public final class ListMembershipModel {
     @ObservationIgnored private let logger = SciaLog.logger(category: "listMembership")
     public var runningTaskCount: Int { tasks.runningCount }
 
-    public init(isMyself: Bool, api: API, tasks: TaskScope) {
+    /// カタログが、通信せずに状態を並べるための入口。ウィンドウのアカウントとして作り、変わった関係と失敗は、どこにも伝えない。
+    public convenience init(acct: String, isMyself: Bool, api: API, tasks: TaskScope) {
+        self.init(acct: acct, account: .current, isMyself: isMyself, api: api, tasks: tasks, didFollow: { _ in }, onFailure: { _ in })
+    }
+
+    /// - Parameters:
+    ///   - account: どのアカウントのリストか。確認と失敗の文に、そのアカウントの名前を付ける。
+    ///   - didFollow: フォローして変わった関係を受け取る。
+    ///   - onFailure: 足す、外す、フォローに失敗したときに呼ぶ。
+    init(acct: String, account: ActingAccount, isMyself: Bool, api: API, tasks: TaskScope, didFollow: @escaping (Relationship) -> Void, onFailure: @escaping (ActionFailure) -> Void) {
+        self.acct = acct
+        self.account = account
         self.isMyself = isMyself
         self.api = api
         self.tasks = tasks
+        self.didFollow = didFollow
+        self.onFailure = onFailure
     }
 
     /// リストと、その人が入っているリストと、関係を読む。どれかが読めなければ、読めなかったことを出す。
@@ -204,7 +218,7 @@ public final class ListMembershipModel {
                 guard !tasks.isClosed else { return }
                 isFollowing = false
                 self.relationship = relationship
-                onFollowed(relationship)
+                didFollow(relationship)
                 logger.info("listMembership follow done")
                 if availability == .available {
                     send(.add, listID: listID)
@@ -212,12 +226,13 @@ public final class ListMembershipModel {
             } catch {
                 isFollowing = false
                 guard let presentation = handle(error, during: "follow") else { return }
-                onFailure(.follow, presentation)
+                fail(.follow, presentation)
             }
         }
     }
 
-    /// リストを作り、シートの並びに足す。作れなければ投げる。入れた名前を残して入力に戻すのは、呼んだ側が行う。
+    /// リストを作り、シートの並びに足す。作れなければ投げるので、`createFailureTitle`と理由を出す。
+    /// 入れた名前を残して入力に戻すのは、呼んだ側が行う。
     /// 作ったリストにその人を足すのは、呼んだ側が`toggle`で行う。フォローの確認も、ふだんと同じ道を通すため。
     public func create(title: String) async throws -> MastodonList {
         do {
@@ -279,7 +294,7 @@ public final class ListMembershipModel {
                     }
                 }
                 finish(listID, selection: selection)
-                onFailure(change.operation, presentation)
+                fail(change.operation, presentation)
             }
         }
         sending[listID] = task
@@ -289,6 +304,11 @@ public final class ListMembershipModel {
         guard selections[listID] == selection else { return }
         selections[listID] = nil
         sending[listID] = nil
+    }
+
+    /// もう一度選択すれば済むので、チップで伝えて「最近の失敗」に残す。
+    private func fail(_ operation: Operation, _ reason: ErrorPresentation) {
+        onFailure(ActionFailure(title: account.naming(operation.failureTitle), reason: reason, style: .chip(recording: .init(subject: nil))))
     }
 
     /// 失敗をログに残して、表示するエラー内容を返す。終了後やキャンセルならnil。

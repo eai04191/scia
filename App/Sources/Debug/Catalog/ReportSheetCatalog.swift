@@ -74,7 +74,7 @@ enum ReportSheetCatalog {
         CatalogState(title: title) {
             let draft = ReportDraft(accountID: "2", acct: acct, statusID: statusID, actorHandle: actorHandle, api: ReportDraft.API(rules: rules, submit: submit))
             fill(draft)
-            let controller = UIHostingController(rootView: ReportView(draft: draft, onSubmitted: {}))
+            let controller = UIHostingController(rootView: ReportView(draft: draft, onSubmitted: { _ in }))
             return CatalogControllerHost(controller, height: 640)
         }
     }

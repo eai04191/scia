@@ -26,11 +26,9 @@ final class ListEditor {
     }
 
     /// 「リストに追加」のシートで、名前を入れるアラートを出してリストを作る。作ったリストはシートにも並ぶ。
-    /// - Parameters:
-    ///   - actor: 「別のアカウントで」から開いたシートの、そのアカウントの`@username`。
-    ///   - onCreate: 作れたら呼ぶ。
-    func presentCreate(in membership: ListMembershipModel, actor: String?, onCreate: @escaping @MainActor (MastodonList) -> Void) {
-        presentNameInput(title: ListTexts.create, actionTitle: ListTexts.createAction, failureTitle: ListTexts.createFailure(account: actor)) { [tasks] title, completion in
+    /// - Parameter onCreate: 作れたら呼ぶ。
+    func presentCreate(in membership: ListMembershipModel, onCreate: @escaping @MainActor (MastodonList) -> Void) {
+        presentNameInput(title: ListTexts.create, actionTitle: ListTexts.createAction, failureTitle: membership.createFailureTitle) { [tasks] title, completion in
             tasks.run(.action) {
                 do {
                     onCreate(try await membership.create(title: title))

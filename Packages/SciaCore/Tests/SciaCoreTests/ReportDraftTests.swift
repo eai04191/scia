@@ -57,11 +57,14 @@ struct ReportDraftTests {
     }
 
     /// ほかのアカウントとして送るときは、送れたことと送れなかったことに、どのアカウントでかを添える。
-    @Test func resultsNameOtherAccount() {
+    @Test func resultsNameOtherAccount() async {
         let mine = draft()
         let others = draft(actorHandle: "@me@other.example")
+        mine.category = ReportCategory.other
+        others.category = ReportCategory.other
         #expect(others.submitFailureLead == OtherAccountTexts.title(mine.submitFailureLead, handle: "@me@other.example"))
-        #expect(others.submittedTitle == OtherAccountTexts.title(mine.submittedTitle, handle: "@me@other.example"))
+        let submittedTitle = await mine.submit()?.title
+        #expect(await others.submit()?.title == submittedTitle.map { OtherAccountTexts.title($0, handle: "@me@other.example") })
         #expect(others.submitFailureLead.hasPrefix("@me@other.example"))
         #expect(!mine.submitFailureLead.contains("@"))
     }
@@ -83,7 +86,7 @@ struct ReportDraftTests {
         report.category = ReportCategory.other
         report.comment = String(repeating: "あ", count: 1_001)
 
-        #expect(await report.submit() == false)
+        #expect(await report.submit() == nil)
         #expect(report.submitError.map { ErrorPresentation($0).message } == reason)
         #expect(report.canSubmit)
     }
@@ -116,7 +119,7 @@ struct ReportDraftTests {
         report.category = ReportCategory.other
         report.comment = "理由"
 
-        #expect(await report.submit() == false)
+        #expect(await report.submit() == nil)
         #expect(report.submitError != nil)
         #expect(report.comment == "理由")
         #expect(report.canSubmit)
@@ -127,7 +130,7 @@ struct ReportDraftTests {
         let report = draft(submitted: submitted)
         report.category = ReportCategory.legal
 
-        #expect(await report.submit())
+        #expect(await report.submit() != nil)
         #expect(await submitted.requests == [ReportRequest(accountID: "2", category: .legal)])
     }
 

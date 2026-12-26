@@ -273,16 +273,15 @@ struct AccountListsTests {
 
     // MARK: - ほかの画面とのつながり
 
-    /// 「リストに追加」のシートで作った自分のリストも、タブの並びに入る。「別のアカウントで」開いたシートで作ったリストは入れない。
+    /// 「リストに追加」のシートで作った自分のリストも、タブの並びに入る。「別のアカウントで」開いたシートで作ったリストは入れないことは、`AccountSessionUserSheetsTests`で確かめる。
     @Test(.requestPurpose(.action)) func listCreatedInSheetEntersLayout() async throws {
         let server = ListsServer()
         let opened = Opened(server)
-        _ = try await ListMembershipModel.API(client: opened.session.client, accountID: "7", acct: "carol").create("ほかのアカウント")
-        #expect(opened.tabs.isEmpty)
 
-        _ = try await opened.session.listMembershipAPI(accountID: "7", acct: "carol").create("仕事")
-        #expect(opened.tabs == ["2 仕事"])
-        #expect(opened.lists.list("2") != nil)
+        _ = try await opened.session.listMembership(accountID: "7", acct: "carol", as: .current) { _ in }.create(title: "仕事")
+
+        #expect(opened.tabs == ["1 仕事"])
+        #expect(opened.lists.list("1") != nil)
     }
 
     /// シートでリストを作っている間に閉じたら、作れた応答が届いても並びに入れない。シートの処理は、セッションを閉じても止まらない。
@@ -291,7 +290,8 @@ struct AccountListsTests {
         let opened = Opened(server)
         let saved = opened.layout
         let gate = server.hold(.create)
-        async let created = opened.session.listMembershipAPI(accountID: "7", acct: "carol").create("仕事")
+        let model = opened.session.listMembership(accountID: "7", acct: "carol", as: .current) { _ in }
+        async let created = model.create(title: "仕事")
         try await waitUntil { gate.waiterCount == 1 }
         opened.session.close()
         gate.open()

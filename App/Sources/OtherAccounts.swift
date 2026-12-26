@@ -91,7 +91,7 @@ final class OtherAccounts {
         return picker
     }
 
-    /// `account`としてAPIを呼ぶクライアント。投稿欄やシートのように、出している間にログアウトやログインし直しがあるところにも、そのまま渡してよい（`SignedInAccounts`）。
+    /// `account`としてAPIを呼ぶクライアント。投稿欄のように、出している間にログアウトやログインし直しがあるところにも、そのまま渡してよい（`SignedInAccounts`）。
     func client(for account: OtherAccount) -> MastodonClient {
         signedIn(account).client
     }

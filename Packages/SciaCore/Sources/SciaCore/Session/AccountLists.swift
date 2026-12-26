@@ -138,7 +138,7 @@ public final class AccountLists {
         }
     }
 
-    /// 作った自分のリストを、再読み込みを待たずに反映する。「リストに追加」のシートで作ったリストも、ここへ届く（`AccountSession.listMembershipAPI(accountID:acct:)`）。
+    /// 作った自分のリストを、再読み込みを待たずに反映する。「リストに追加」のシートで作ったリストも、ここへ届く（`AccountSession.listMembership(accountID:acct:as:onFailure:)`）。
     func didCreate(_ list: MastodonList) {
         guard !tasks.isClosed else { return }
         changeCount += 1

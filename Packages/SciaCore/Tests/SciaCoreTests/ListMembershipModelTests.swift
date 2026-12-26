@@ -64,8 +64,10 @@ struct ListMembershipModelTests {
         }
     }
 
-    private func makeModel(_ server: Server, isMyself: Bool = false) async -> ListMembershipModel {
-        let model = ListMembershipModel(isMyself: isMyself, api: server.api, tasks: TaskScope())
+    private func makeModel(
+        _ server: Server, isMyself: Bool = false, didFollow: @escaping (Relationship) -> Void = { _ in }, onFailure: @escaping (ActionFailure) -> Void = { _ in }
+    ) async -> ListMembershipModel {
+        let model = ListMembershipModel(acct: "carol", account: .current, isMyself: isMyself, api: server.api, tasks: TaskScope(), didFollow: didFollow, onFailure: onFailure)
         await model.load()?.value
         return model
     }
@@ -107,9 +109,8 @@ struct ListMembershipModelTests {
 
     /// 送れなければ、チェックマークを元に戻して知らせる。
     @Test func revertsAndReportsFailure() async throws {
-        let model = await makeModel(Server(failsAdd: true))
         var failures: [String] = []
-        model.onFailure = { operation, _ in failures.append(operation.failureTitle) }
+        let model = await makeModel(Server(failsAdd: true), onFailure: { failures.append($0.title) })
 
         _ = model.toggle("1")
         try await waitUntil { model.runningTaskCount == 0 }
@@ -139,7 +140,7 @@ struct ListMembershipModelTests {
         let gate = Gate()
         let server = Server(addGate: gate)
         let parent = TaskScope()
-        var model: ListMembershipModel? = ListMembershipModel(isMyself: false, api: server.api, tasks: parent.child())
+        var model: ListMembershipModel? = ListMembershipModel(acct: "carol", isMyself: false, api: server.api, tasks: parent.child())
         await model?.load()?.value
         _ = model?.toggle("1")
         try await waitUntil { gate.waiterCount == 1 }
@@ -171,9 +172,8 @@ struct ListMembershipModelTests {
     /// 承認制の相手は、リクエスト中のまま足す。
     @Test func followThenAddsWhenRequested() async throws {
         let server = Server(relationship: Relationship(id: "7"), followed: Relationship(id: "7", requested: true))
-        let model = await makeModel(server)
         var followed: [Relationship] = []
-        model.onFollowed = { followed.append($0) }
+        let model = await makeModel(server, didFollow: { followed.append($0) })
 
         model.followAndAdd("1")
         try await waitUntil { model.runningTaskCount == 0 }
@@ -185,9 +185,8 @@ struct ListMembershipModelTests {
 
     @Test func followFailureDoesNotAdd() async throws {
         let server = Server(relationship: Relationship(id: "7"), failsFollow: true)
-        let model = await makeModel(server)
         var failures = 0
-        model.onFailure = { _, _ in failures += 1 }
+        let model = await makeModel(server, onFailure: { _ in failures += 1 })
 
         model.followAndAdd("1")
         try await waitUntil { model.runningTaskCount == 0 }

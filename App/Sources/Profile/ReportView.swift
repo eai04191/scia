@@ -4,8 +4,8 @@ import SwiftUI
 /// 通報のシート。理由の種類、違反したルール、コメント、ほかのサーバーへの転送を1枚で選ぶ。決まりはdocs/menus.mdの「ユーザーのメニュー」にある。
 struct ReportView: View {
     @Bindable var draft: ReportDraft
-    /// 送れたあと、シートを閉じてから呼ぶ。
-    let onSubmitted: @MainActor () -> Void
+    /// 送れたあと、シートを閉じてから、送れたことのチップを渡す。
+    let onSubmitted: @MainActor (Notice) -> Void
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -163,16 +163,16 @@ struct ReportView: View {
 
     private func submit() {
         Task(.action) {
-            guard await draft.submit() else { return }
+            guard let notice = await draft.submit() else { return }
             dismiss()
-            onSubmitted()
+            onSubmitted(notice)
         }
     }
 }
 
 extension ReportView {
     /// UIKitの画面から出すシート。
-    static func sheet(draft: ReportDraft, onSubmitted: @escaping @MainActor () -> Void) -> UIViewController {
+    static func sheet(draft: ReportDraft, onSubmitted: @escaping @MainActor (Notice) -> Void) -> UIViewController {
         UIHostingController(rootView: ReportView(draft: draft, onSubmitted: onSubmitted))
     }
 }

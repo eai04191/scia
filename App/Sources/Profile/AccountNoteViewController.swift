@@ -1,22 +1,18 @@
 import Observation
-import os
 import SciaCore
 import UIKit
 
 /// 相手のプロフィールに記入するプライベートメモの編集シート。仕様はdocs/profile.mdの「メモ」にある。
 /// サーバーはメモを整形しないので、補完と絵文字ピッカーは付けない。
 final class AccountNoteViewController: UIViewController {
-    /// 保存できたら、シートを閉じる前に呼ぶ。
-    var onSaved: (Relationship) -> Void = { _ in }
-    /// 保存失敗時にアラートのタイトルと一緒に呼ぶコールバック。入力内容はそのまま維持される。
-    var onError: (any Error, String) -> Void = { _, _ in }
+    /// 保存できたか失敗したときに、使う人に伝える結果を渡す。保存できたときは、シートを閉じる前に呼ぶ。
+    var onFinish: (ServerAction.Outcome) -> Void = { _ in }
 
     let editor: AccountNoteEditor
     private let acct: String
     /// 保存タスクのスコープ。セッションのタスクスコープの子であり、ログアウトやアカウント切り替え時にキャンセルされ、前のアカウントのトークンで送信し続けないようにする。
     private let tasks: TaskScope
     private let settings: AppSettings
-    private let logger = SciaLog.logger(category: "profile")
 
     private let tableView = UITableView(frame: .zero, style: .insetGrouped)
     private let textView = ProfileEditTextView()
@@ -114,17 +110,10 @@ final class AccountNoteViewController: UIViewController {
     private func save() {
         guard editor.canSave else { return }
         tasks.run(key: "save", .skippingWhileRunning, .action) { [weak self] in
-            guard let self else { return }
-            do {
-                let saved = try await editor.save()
-                logger.info("account note saved (empty: \(saved.note.isEmpty, privacy: .public))")
-                onSaved(saved)
+            guard let self, let outcome = await editor.save() else { return }
+            onFinish(outcome)
+            if case .done = outcome {
                 dismiss(animated: true)
-            } catch where HTTPFailure(error) == nil {
-                // ログアウトやアカウント切り替えでキャンセルされた場合（通信中なら`URLError(.cancelled)`になる）。シートもセッション終了とともに閉じるためエラーは表示しない。
-            } catch {
-                logger.error("account note save failed: \(SciaLog.describe(error), privacy: .public)")
-                onError(error, AccountNoteTexts.saveFailure)
             }
         }
     }

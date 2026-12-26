@@ -1,4 +1,4 @@
-/// 選択した操作を、どのアカウントとして行うか。`ServerActions`と`ComposeStarter`に渡す。
+/// 選択した操作を、どのアカウントとして行うか。`ServerActions`と`ComposeStarter`と、ユーザーのメニューのシートのモデルを作る`AccountSession`の関数（`noteEditor(for:as:)`など）に渡す。
 public enum ActingAccount {
     /// ウィンドウのアカウント。
     case current

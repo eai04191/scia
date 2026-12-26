@@ -6,9 +6,6 @@ import UIKit
 /// 選択するたびにその場で足したり外したりする。決まりはdocs/lists.mdの「リストに追加」にある。
 struct ListMembershipView: View {
     let model: ListMembershipModel
-    let acct: String
-    /// 「別のアカウントで」から開いたときの、そのアカウントの名前（`@username`）。フォローの確認に入れる。
-    let actor: String?
     /// 「リストを作成」で、名前を入れるアラートを出す。作れたら、作ったリストを渡す。
     let requestCreate: (@escaping @MainActor (MastodonList) -> Void) -> Void
     let dismiss: () -> Void
@@ -19,7 +16,7 @@ struct ListMembershipView: View {
         NavigationStack {
             content
                 .navigationTitle(ListTexts.Membership.title)
-                .navigationSubtitle("@\(acct)")
+                .navigationSubtitle("@\(model.acct)")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
@@ -28,21 +25,17 @@ struct ListMembershipView: View {
                 }
         }
         .alert(
-            followConfirmation.title,
+            model.followConfirmation.title,
             isPresented: Binding { followingListID != nil } set: { if !$0 { followingListID = nil } },
             presenting: followingListID
         ) { listID in
             Button(ListTexts.Membership.cancel, role: .cancel) {}
-            Button(followConfirmation.buttons.last?.title ?? "") {
+            Button(model.followConfirmation.buttons.last?.title ?? "") {
                 model.followAndAdd(listID)
             }
         } message: { _ in
-            Text(followConfirmation.message ?? "")
+            Text(model.followConfirmation.message ?? "")
         }
-    }
-
-    private var followConfirmation: Confirmation<Proceed> {
-        .followToList(acct: acct, actor: actor)
     }
 
     @ViewBuilder
@@ -114,9 +107,9 @@ struct ListMembershipView: View {
     }
 
     /// シートで出す画面。半分の高さから開き、引き上げられる。
-    static func sheet(model: ListMembershipModel, acct: String, actor: String?, requestCreate: @escaping (@escaping @MainActor (MastodonList) -> Void) -> Void) -> UIViewController {
+    static func sheet(model: ListMembershipModel, requestCreate: @escaping (@escaping @MainActor (MastodonList) -> Void) -> Void) -> UIViewController {
         weak var presented: UIViewController?
-        let controller = UIHostingController(rootView: ListMembershipView(model: model, acct: acct, actor: actor, requestCreate: requestCreate) {
+        let controller = UIHostingController(rootView: ListMembershipView(model: model, requestCreate: requestCreate) {
             presented?.dismiss(animated: true)
         })
         controller.sheetPresentationController?.detents = [.medium(), .large()]

@@ -2161,14 +2161,16 @@ final class SessionController {
     }
 
     private func send(_ action: ServerAction) {
-        action.send { [weak self] outcome in
-            switch outcome {
-            case .done(let notice):
-                guard let notice else { return }
-                self?.notices.showTransient(notice, duration: AppDependencies.tuning.value(of: TuningCatalog.mediaSavedChipDuration))
-            case .failed(let failure):
-                self?.show(failure)
-            }
+        action.send { [weak self] in self?.show($0) }
+    }
+
+    private func show(_ outcome: ServerAction.Outcome) {
+        switch outcome {
+        case .done(let notice):
+            guard let notice else { return }
+            notices.showTransient(notice, duration: AppDependencies.tuning.value(of: TuningCatalog.mediaSavedChipDuration))
+        case .failed(let failure):
+            show(failure)
         }
     }
 
@@ -2208,15 +2210,16 @@ final class SessionController {
 
     /// 「別のアカウントで」で選んだ人への操作を、そのアカウントとして行う。
     private func perform(_ action: OtherAccountUserAction, as account: OtherAccount) {
+        let actingAccount = ActingAccount.other(account, original: nil)
         switch action {
         case .relation(let change, let relation):
-            run(serverActions.change(change, of: relation, as: .other(account, original: nil)))
+            run(serverActions.change(change, of: relation, as: actingAccount))
         case .note(let relation):
-            presentNoteEditor(for: relation, as: account)
+            presentNoteEditor(for: relation, as: actingAccount)
         case .report(let accountID, let acct, let statusID):
-            presentReport(accountID: accountID, acct: acct, statusID: statusID, as: account)
+            presentReport(accountID: accountID, acct: acct, statusID: statusID, as: actingAccount)
         case .addToList(let accountID, let acct):
-            presentListMembership(accountID: accountID, acct: acct, as: account)
+            presentListMembership(accountID: accountID, acct: acct, as: actingAccount)
         case .mention(let acct):
             UserAction.mention.record()
             composeStarter.mention(as: account) { [weak self] in
@@ -2524,14 +2527,14 @@ final class SessionController {
                 run(serverActions.change(change, of: relation, as: .current))
             },
             editNote: { [weak self] relation in
-                self?.presentNoteEditor(for: relation)
+                self?.presentNoteEditor(for: relation, as: .current)
             },
             report: { [weak self] accountID, acct, statusID in
-                self?.presentReport(accountID: accountID, acct: acct, statusID: statusID)
+                self?.presentReport(accountID: accountID, acct: acct, statusID: statusID, as: .current)
             },
             addToList: { [weak self] target in
                 self?.resolveIdentity(of: target, failureTitle: ListMembershipModel.Operation.add.failureTitle) { identity in
-                    self?.presentListMembership(accountID: identity.id, acct: identity.acct)
+                    self?.presentListMembership(accountID: identity.id, acct: identity.acct, as: .current)
                 }
             },
             editDisplay: { [weak self] target in
@@ -2575,46 +2578,20 @@ final class SessionController {
         }
     }
 
-    /// 相手のプロフィールに書く、自分にしか見えないメモのシートを開く。保存したら、シートを閉じて知らせ、開いているその人のプロフィールにも反映する。
-    /// - Parameter otherAccount: 「別のアカウントで」から開いたときの、そのアカウント。そのアカウントとして書き、どのアカウントで書いたかを知らせる。
-    ///   今のアカウントのプロフィールや関係は変えず、失敗はこのセッションのログインし直しの案内につなげない。
-    private func presentNoteEditor(for relation: UserRelation, as otherAccount: OtherAccount? = nil) {
-        let client = otherAccount.map(otherAccounts.client) ?? client
-        let relationships = otherAccount?.relationships ?? session.relationships
-        let actorHandle = otherAccount?.credential.handle
-        let editor = AccountNoteEditor(accountID: relation.accountID, note: relation.relationship.note) { id, comment in
-            try await client.setNote(id, comment: comment)
-        }
+    /// 相手のプロフィールに書く、自分にしか見えないメモのシートを開く。
+    private func presentNoteEditor(for relation: UserRelation, as account: ActingAccount) {
         logger.info("account note sheet opened (empty: \(relation.relationship.note.isEmpty, privacy: .public))")
-        let controller = AccountNoteViewController(editor: editor, acct: relation.acct, tasks: tasks.child(), settings: settings)
-        controller.onSaved = { [weak self] relationship in
-            relationships.receive(relationship)
-            guard let self else { return }
-            let title = relationship.note.isEmpty ? SessionTexts.noteDeleted : SessionTexts.noteSaved
-            notices.showTransient(Notice(id: "user.noteSaved", kind: .success, title: OtherAccountTexts.title(title, handle: actorHandle)), duration: AppDependencies.tuning.value(of: TuningCatalog.mediaSavedChipDuration))
-        }
-        controller.onError = { [weak self] error, title in
-            if otherAccount != nil {
-                self?.presentAlert(title: OtherAccountTexts.title(title, handle: actorHandle), reason: ErrorPresentation(error))
-            } else {
-                self?.handle(error, title: title)
-            }
-        }
+        let controller = AccountNoteViewController(editor: session.noteEditor(for: relation, as: account), acct: relation.acct, tasks: tasks.child(), settings: settings)
+        controller.onFinish = { [weak self] in self?.show($0) }
         presentOnTop(controller.wrappedInNavigation(), as: .screen(.note(acct: relation.acct)), animated: true)
     }
 
-    /// 通報のシートを開く。送れたら、シートを閉じて知らせる。
-    /// - Parameter otherAccount: 「別のアカウントで」から開いたときの、そのアカウント。そのアカウントのサーバーへ送り、どのアカウントで送ったかを知らせる。
-    private func presentReport(accountID: String, acct: String, statusID: String?, as otherAccount: OtherAccount? = nil) {
-        let client = otherAccount.map(otherAccounts.client) ?? client
-        let draft = ReportDraft(accountID: accountID, acct: acct, statusID: statusID, actorHandle: otherAccount?.credential.handle, api: ReportDraft.API(
-            rules: { try await client.instanceRules() },
-            submit: { try await client.report($0) }
-        ))
+    /// 通報のシートを開く。
+    private func presentReport(accountID: String, acct: String, statusID: String?, as account: ActingAccount) {
         logger.info("report sheet opened (status: \(statusID != nil, privacy: .public))")
-        let sheet = ReportView.sheet(draft: draft) { [weak self] in
+        let sheet = ReportView.sheet(draft: session.reportDraft(accountID: accountID, acct: acct, statusID: statusID, as: account)) { [weak self] notice in
             self?.logger.info("report submitted")
-            self?.notices.showTransient(Notice(id: "user.reported", kind: .success, title: draft.submittedTitle), duration: AppDependencies.tuning.value(of: TuningCatalog.mediaSavedChipDuration))
+            self?.show(.done(notice))
         }
         presentOnTop(sheet, as: .screen(.report(acct: acct)), animated: true)
     }
@@ -2622,23 +2599,12 @@ final class SessionController {
     // MARK: - リスト
 
     /// ユーザーのメニューの「リストに追加」のシートを開く。決まりはdocs/lists.mdの「リストに追加」にある。
-    /// - Parameter otherAccount: 「別のアカウントで」から開いたときの、そのアカウント。そのアカウントのリストを出し、どのアカウントで失敗したかを添える。
-    ///   今のアカウントのプロフィールや関係、タブは変えず、失敗はこのセッションのログインし直しの案内につなげない。
-    private func presentListMembership(accountID: String, acct: String, as otherAccount: OtherAccount? = nil) {
-        let actorHandle = otherAccount?.credential.handle
-        let myAccountID = otherAccount?.credential.accountID ?? credential.accountID
-        let api = otherAccount.map { ListMembershipModel.API(client: otherAccounts.client(for: $0), accountID: accountID, acct: acct) } ?? session.listMembershipAPI(accountID: accountID, acct: acct)
-        let model = ListMembershipModel(isMyself: accountID == myAccountID, api: api, tasks: tasks.child())
-        model.onFailure = { [weak self] operation, reason in
-            self?.reportListFailure(title: OtherAccountTexts.title(operation.failureTitle, handle: actorHandle), reason: reason)
-        }
-        model.onFollowed = { [relationships = otherAccount?.relationships ?? session.relationships] relationship in
-            relationships.receive(relationship, changesFollow: true)
-        }
+    private func presentListMembership(accountID: String, acct: String, as account: ActingAccount) {
+        let model = session.listMembership(accountID: accountID, acct: acct, as: account) { [weak self] in self?.show($0) }
         logger.info("list membership sheet opened")
-        let sheet = ListMembershipView.sheet(model: model, acct: acct, actor: otherAccount?.actor) { [weak self, weak model] onCreate in
+        let sheet = ListMembershipView.sheet(model: model) { [weak self, weak model] onCreate in
             guard let model else { return }
-            self?.listEditor.presentCreate(in: model, actor: otherAccount?.actor, onCreate: onCreate)
+            self?.listEditor.presentCreate(in: model, onCreate: onCreate)
         }
         presentOnTop(sheet, as: .screen(.listMembership(acct: acct)), animated: true)
         model.load()
@@ -3794,11 +3760,11 @@ final class SessionController {
                 guard let relationship = try await client.relationship(with: account.id) else { throw ProfileNotFound(acct: acct) }
                 return UserRelation(accountID: account.id, acct: account.acct, relationship: relationship)
             }) { [weak self] relation in
-                self?.presentNoteEditor(for: relation)
+                self?.presentNoteEditor(for: relation, as: .current)
             }
         case .report(let acct):
             lookUp("report", { [session] in try await session.account(handle: acct) }) { [weak self] account in
-                self?.presentReport(accountID: account.id, acct: account.acct, statusID: nil)
+                self?.presentReport(accountID: account.id, acct: account.acct, statusID: nil, as: .current)
             }
         case .compose(let screen):
             composer.present(screen)
@@ -3807,7 +3773,7 @@ final class SessionController {
             navigation.push(makeSearchResults(input, category: category), as: destination)
         case .listMembership(let acct):
             lookUp("list membership", { [session] in try await session.account(handle: acct) }) { [weak self] account in
-                self?.presentListMembership(accountID: account.id, acct: account.acct)
+                self?.presentListMembership(accountID: account.id, acct: account.acct, as: .current)
             }
         case .listMembers(let id):
             let client = client

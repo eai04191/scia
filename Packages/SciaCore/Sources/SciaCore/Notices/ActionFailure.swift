@@ -1,4 +1,4 @@
-/// 選択した操作の失敗と、その出し方。`ServerActions`、`ComposeStarter`、`WritingAccountSwitcher`、`ProfileModel`、`AccountLists`と、一覧の再読み込み（`RefreshableModel.refresh()`）が渡すので、UIはこのとおりに出す。
+/// 選択した操作の失敗と、その出し方。`ServerActions`、`ComposeStarter`、`WritingAccountSwitcher`、`ProfileModel`、`AccountLists`、`AccountNoteEditor`、`ListMembershipModel`と、一覧の再読み込み（`RefreshableModel.refresh()`）が渡すので、UIはこのとおりに出す。
 /// 理由にログアウトされたアカウントがあれば（`ErrorPresentation.loggedOutAccount`）、そのアカウントでログインし直すボタンを添える。
 public struct ActionFailure {
     public enum Style: Equatable {

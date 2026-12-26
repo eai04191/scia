@@ -47,7 +47,7 @@ struct ConfirmationTests {
             Confirmation.deleting(actor: "@work"),
         ]
         #expect(confirmations.map { $0?.title.hasPrefix("@workで") } == Array(repeating: true, count: confirmations.count))
-        #expect(Confirmation.followToList(acct: acct).title.hasPrefix("@bob"))
+        #expect(Confirmation.followToList(acct: acct, actor: nil).title.hasPrefix("@bob"))
     }
 
     /// プロフィールのフォローのボタンは、状態から送る変更を決め、ユーザーのメニューと同じ確認を使う。

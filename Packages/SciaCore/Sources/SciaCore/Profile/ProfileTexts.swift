@@ -97,7 +97,7 @@ public enum AccountNoteTexts {
     public static let title = String(localized: "メモ", bundle: .module, comment: "入力画面のタイトルと入力欄の読み上げ、プロフィールの欄の見出し。")
     public static let save = String(localized: "保存", bundle: .module)
     public static let placeholder = String(localized: "メモを追加", bundle: .module)
-    public static let saveFailure = String(localized: "メモを保存できませんでした", bundle: .module)
+    static let saveFailure = String(localized: "メモを保存できませんでした", bundle: .module)
     public static let edit = String(localized: "メモを編集", bundle: .module, comment: "プロフィールの文章のメニューの先頭に足す項目と、メモがあるときのユーザーのメニューの項目。")
     public static let editHint = String(localized: "メモを編集します。", bundle: .module, comment: "プロフィールの欄を選択したときの、読み上げのヒント。")
 

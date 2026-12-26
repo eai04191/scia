@@ -57,9 +57,9 @@ public enum SessionTexts {
         isExcluded ? String(localized: "\(handle)を自動翻訳しません", bundle: .module, comment: "ユーザーのメニューで、その人を自動翻訳の対象から外したか戻したかのチップ。") : String(localized: "\(handle)を自動翻訳します", bundle: .module, comment: "ユーザーのメニューで、その人を自動翻訳の対象から外したか戻したかのチップ。")
     }
 
-    public static let noteSaved = String(localized: "メモを保存しました", bundle: .module)
-    public static let noteDeleted = String(localized: "メモを削除しました", bundle: .module)
-    public static let reported = String(localized: "通報しました", bundle: .module)
+    static let noteSaved = String(localized: "メモを保存しました", bundle: .module)
+    static let noteDeleted = String(localized: "メモを削除しました", bundle: .module)
+    static let reported = String(localized: "通報しました", bundle: .module)
 
     public static let linkTitleLoading = String(localized: "タイトルを読み込み中", bundle: .module, comment: "投稿欄でリンクのタイトルを読んでいる間、「操作の状況」の進行中に並べる名前。")
     public static let linkPageUnreadable = String(localized: "リンク先のページを読み込めませんでした。", bundle: .module, comment: "リンクのタイトルを付けられなかった理由。ページを読めなかった。")

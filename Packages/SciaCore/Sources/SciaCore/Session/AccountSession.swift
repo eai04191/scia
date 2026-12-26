@@ -87,7 +87,7 @@ public final class AccountSession {
     let tuning: TuningStore
     let clock: any Clock<Duration>
     private let translationSetup: StatusTranslationSetup?
-    private let signedInAccounts: SignedInAccounts?
+    let signedInAccounts: SignedInAccounts?
     let logger = SciaLog.logger(category: "session")
 
     /// - Parameters:
@@ -96,7 +96,7 @@ public final class AccountSession {
     ///   - defaults: サーバーごとに保存する値（処理できない画像の形式）の置き場所。`AppSettings`に渡したものと同じ。
     ///   - translation: 自動翻訳の、UIが用意するコンポーネント。訳せないUIではnil。
     ///   - pollOperations: セッションのクライアントから、投票の通信の口を作る。省略すると、そのクライアントで送る。
-    ///   - signedInAccounts: アプリに1つの、ログインしているアカウントの表。`otherAccounts`に並べるほか、自分の注目のハッシュタグを変えたことを、同じアカウントを開いているほかのウィンドウと「別のアカウントで」にも伝え、読んだ設定を、ほかのアカウントとして書くときの既定値にも使わせる。アカウントを1つしか使わないテストではnil。
+    ///   - signedInAccounts: アプリに1つの、ログインしているアカウントの表。`otherAccounts`に並べるほか、自分の注目のハッシュタグを変えたことを、同じアカウントを開いているほかのウィンドウと「別のアカウントで」にも伝え、読んだ設定を、ほかのアカウントとして書くときの既定値にも使わせる。ほかのアカウントとして送るクライアントもここから取る。アカウントを1つしか使わないテストではnil。
     ///   - requestLog: 失敗の記録。デバッグ版では応答の本文も残すものを渡す。
     ///   - tuning: ストリーミングの新着の扱いを、つなぎ始めるたびに読む。
     ///   - clock: ストリーミングの再接続や、トークンを確かめ直さない間、レート制限や期間を決めたミュートが明けるまでを数える。テストでは手で進める時計を渡す。
@@ -358,11 +358,6 @@ public final class AccountSession {
     /// 投稿欄が「削除して再投稿」に使うサービス。
     public func composeRedraftService() -> ComposeRedraftService {
         ComposeRedraftService(client: client)
-    }
-
-    /// ユーザーのメニューの「リストに追加」の通信API。シートで作ったリストは、タブの並びにも入る。
-    public func listMembershipAPI(accountID: String, acct: String) -> ListMembershipModel.API {
-        ListMembershipModel.API(client: client, accountID: accountID, acct: acct) { [lists] in lists.didCreate($0) }
     }
 
     // MARK: - 投稿欄の既定値

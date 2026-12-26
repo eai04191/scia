@@ -37,7 +37,7 @@ enum ListMembershipCatalog {
         after: @escaping @MainActor (ListMembershipModel) -> Void = { _ in }
     ) -> CatalogState {
         CatalogState(title: title) {
-            let model = ListMembershipModel(isMyself: false, api: ListMembershipModel.API(
+            let model = ListMembershipModel(acct: "bob@remote.example", isMyself: false, api: ListMembershipModel.API(
                 lists: lists,
                 listsContaining: { [ListMembershipCatalog.lists[1]] },
                 relationship: { relationship },
@@ -51,7 +51,7 @@ enum ListMembershipCatalog {
                 await task?.value
                 after(model)
             }
-            let controller = UIHostingController(rootView: ListMembershipView(model: model, acct: "bob@remote.example", actor: nil, requestCreate: { _ in }, dismiss: {}))
+            let controller = UIHostingController(rootView: ListMembershipView(model: model, requestCreate: { _ in }, dismiss: {}))
             return CatalogControllerHost(controller, height: 420)
         }
     }

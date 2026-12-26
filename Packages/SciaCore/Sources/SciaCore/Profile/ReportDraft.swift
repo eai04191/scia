@@ -1,6 +1,6 @@
 public import Observation
 
-/// 通報のシートの状態。決まりはdocs/menus.mdの「ユーザーのメニュー」にある。
+/// 通報のシートの状態。`AccountSession.reportDraft(accountID:acct:statusID:as:)`で作る。決まりはdocs/menus.mdの「ユーザーのメニュー」にある。
 @MainActor
 @Observable
 public final class ReportDraft {
@@ -26,8 +26,6 @@ public final class ReportDraft {
     public let acct: String
     /// 投稿からメニューを開いたときの、添えられる相手の投稿。
     public let statusID: String?
-    /// 「別のアカウントで」から開いたときの、通報するアカウントのハンドル（`Credential.handle`）。今のアカウントならnil。
-    public let actorHandle: String?
     /// 添えられる投稿があれば、既定で添える。
     public var includesStatus = true
     /// 選ぶまで送れない。
@@ -41,8 +39,11 @@ public final class ReportDraft {
     /// 送れなかった理由。書いた内容は残し、もう一度送れるようにする。
     public private(set) var submitError: (any Error)?
 
+    private let actorHandle: String?
     private let api: API
 
+    /// テストとカタログが、通信せずに作るための入口。
+    /// - Parameter actorHandle: 「別のアカウントで」から開いたときの、通報するアカウントのハンドル（`Credential.handle`）。今のアカウントならnil。
     public init(accountID: String, acct: String, statusID: String?, actorHandle: String?, api: API) {
         self.accountID = accountID
         self.acct = acct
@@ -103,23 +104,19 @@ public final class ReportDraft {
         OtherAccountTexts.title(ReportTexts.submitFailure, handle: actorHandle)
     }
 
-    /// 送れたことを知らせるチップの文。ほかのアカウントとして送ったときは、どのアカウントで送ったかを添える。
-    public var submittedTitle: String {
-        OtherAccountTexts.title(SessionTexts.reported, handle: actorHandle)
-    }
-
-    /// 送れたらtrue。送れなければ、理由を`submitError`に残してfalse。
-    public func submit() async -> Bool {
-        guard let request else { return false }
+    /// 送る。送れなければ、理由を`submitError`に残す。
+    /// - Returns: 送れたら、シートを閉じてから数秒出すチップ。送れなければnil。
+    public func submit() async -> Notice? {
+        guard let request else { return nil }
         isSubmitting = true
         defer { isSubmitting = false }
         submitError = nil
         do {
             try await api.submit(request)
-            return true
+            return Notice(id: "user.reported", kind: .success, title: OtherAccountTexts.title(SessionTexts.reported, handle: actorHandle))
         } catch {
             submitError = error
-            return false
+            return nil
         }
     }
 }

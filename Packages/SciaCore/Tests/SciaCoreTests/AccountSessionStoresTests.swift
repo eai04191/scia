@@ -196,19 +196,15 @@ struct AccountSessionStoresTests {
         try await waitUntil { translator.targets.withLock { $0 } == ["ja"] }
     }
 
-    /// 「リストに追加」のAPIは、相手との関係が返らなければ、見つからなかったユーザーのハンドルをエラーに含める。
-    @Test func listMembershipAPIReportsMissingRelationship() async throws {
-        let session = AccountSession.testing(transport: RoutedTransport { request in
-            request.url?.path() == "/api/v1/accounts/relationships" ? (200, Data("[]".utf8)) : (404, Data())
-        })
+    /// 「リストに追加」のシートは、相手との関係が返らなければ、見つからなかったユーザーのハンドルを理由に含める。
+    @Test func listMembershipReportsMissingRelationship() async {
+        let session = AccountSession.testing(transport: RoutedTransport { _ in (200, Data("[]".utf8)) })
         defer { session.close() }
-        let api = session.listMembershipAPI(accountID: "9", acct: "carol@remote.example")
+        let model = session.listMembership(accountID: "9", acct: "carol@remote.example", as: .current) { _ in }
 
-        let error = await #expect(throws: ProfileNotFound.self) {
-            try await RequestPurpose.$current.withValue(.action) { try await api.relationship() }
-        }
+        await model.load()?.value
 
-        #expect(error == ProfileNotFound(acct: "carol@remote.example"))
+        #expect(model.phase == .failed(ErrorPresentation(ProfileNotFound(acct: "carol@remote.example"))))
     }
 
     /// 閉じたら、セッションが持つキャッシュが始めた通信も止める。
