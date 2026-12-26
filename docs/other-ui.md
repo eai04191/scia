@@ -22,7 +22,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - `CrashMark`と`PostQuarantine`、`PostCrashReport`: クラッシュした投稿の隔離と、開発者に送る文章（[crash-quarantine.md](crash-quarantine.md)）。行の処理の前にマークを付け、隠すのと送る画面はUIで書く
 - `AccountRegistry`と`KeychainCredentialStore(service:)`: ログインしたアカウント。サービス名はUIで決める
 - `SignedInAccounts`: ログインしているアカウントごとの「別のアカウントで」用のコンポーネント（`SignedInAccount`）の表。アプリに1つ持ち、ウィンドウごとに作らない。1つのアカウントに、`OtherAccount`、そのアカウントのクライアント、ハッシュタグの状態（`AccountHashtags`）、投稿欄の上限と既定値を持つ。使われたアカウントの分だけ作り、ログインし直しても同じものを使い続け、ログアウトしたら閉じて捨てる。ストリーミングはつながない
-  - ほかのアカウントとして送るときは、`SignedInAccount.client`を使う。送るたびにまだログインしているかを確かめて今のトークンで送り、ログアウトしていれば何も送らずに`RemovedAccount`を投げる。`MastodonClient`をUIで作ると、ログアウトしたあとも送ってしまう
+  - ほかのアカウントとして送るときは、`SignedInAccount.client`を使う。送るたびにまだログインしているかを確かめて今のトークンで送り、ログアウトしていれば何も送らずに`RemovedAccount`を投げる。`MastodonClient`はUIでは作れない
   - ウィンドウごとに持つのは絵文字のパレットのメニューとリアクションの絵文字ピッカーだけ（iOSは`App/Sources/OtherAccounts.swift`）
 - ログアウトは`AccountLogout.logOut(_:from:defaults:settings:images:)`。アカウントのリストから消し、そのアカウントのために保存した設定、メディアのキャッシュ、そのサーバーのカスタム絵文字のリストを消す。呼んだあと、そのアカウントのセッションを閉じ、残ったアカウントかログインの画面を出すのはUI。使う人がログアウトを選んだときだけ呼ぶ
 
@@ -181,7 +181,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - `UserDisplayStore.save(_:for:in:imageData:)`と`remove(forKey:)`を編集・解除の入口にする。画像データはUIで切り抜いて渡す。永続化は`SettingsStore`へ委譲し、全ログインアカウントで共通、端末内保存、プリセット対象外。
 - SwiftUIは`UserDisplay`の読み取りを購読する。UIKitで描画済みの文字や画像を持つ画面は`UserDisplayStore.observeChanges()`を既存の再描画の購読に含める。画面ごとに変更設定のキーや優先順位を判断しない。
 - `AccountSession`は`ReceivedAccounts`の更新をセッションの`TaskScope`で購読し、既存の`AccountCache`で最新の情報を確認して表示モデルへ伝える。元情報は変更しない。表示モデルは直近の最大2,000人を保持し、画面が持ち続けているモデルは保持枠から外れても共有と更新を維持する。
-- セッション以外で作るクライアントも、同じ取得元の`ReceivedAccounts`・`AccountCache`・`AppSettings`を`UserDisplayStore.connect(accounts:settings:received:tasks:)`へ渡す。取得元の`TaskScope`は呼び出し側で保持し、終了時に閉じる。`ReceivedAccounts`の変化を読めるのは1か所だけなので、1つの取得元をつなぐのは1回にする。2回つなぐと、前のつなぎに変化が届かなくなる。`UserDisplayStore`は端末に1つなので、どのウィンドウから読む人も、つないだ1か所の変化で再描画される。ウィンドウに開いたアカウントのセッションとは取得元を分ける。
+- ほかのアカウントのクライアントが受け取った変化は、`SignedInAccounts`が同じように伝える。UIからつなぐものはない。`UserDisplayStore`は端末に1つなので、どのウィンドウから読む人も再描画される。
 - ローカルユーザーのキーには接続先でなくWebFingerドメインを使う。`AccountSession.loadUserDisplayDomain()`で取得・保持する。セッションを使わないUIは`MastodonClient.accountDomain()`の結果をアカウントごとの`AppSettings.setUserDisplayDomain(_:)`へ渡す。未取得ならローカルユーザーの保存は失敗する。編集前は`prepareUserDisplay(_:)`を待つ。一覧のハンドルから開くときは`resolveUserDisplayAccount(acct:)`で一致する人だけを解決する。
 - ハンドルしかない一覧では`UserDisplayLoader`で共有モデルを取得する。独自のアカウントキャッシュは持たず、未取得の元情報の通信と取消を画面の`TaskScope`で管理する。取得処理には`AccountSession.resolveUserDisplayAccount(acct:sharesRequests:)`へ`sharesRequests: false`を渡す。共有キャッシュの検索を待つと行の取り消しが検索へ伝わらないため、行の通信は共有しない。
 - 選択画像は`SettingsStore.userDisplayImageDirectory`に置く。テストでは一時ディレクトリを渡す。アバターの読み込みは`ImageStores.avatars`を使う。

@@ -2,6 +2,9 @@ public import Foundation
 import os
 
 /// ログイン済みアカウントとしてMastodon APIを呼ぶ。
+///
+/// ウィンドウのアカウントのものは`AccountSession.client`、ほかのアカウントのものは`SignedInAccount.client`を使う。ほかの作り方をすると、ログアウトしたあとも送ってしまうので、SciaCoreの外では作れない。
+/// メニュー、スワイプ、アクションバーで選択された、投稿と人とハッシュタグへの操作（お気に入り、フォロー、ミュートなど）は、UIからここの関数を直接呼ばず、`ServerActions`で送る。直接送ると、変わった結果が、開いているほかの一覧やプロフィールに反映されず、前の変更と送る順も守られないため。
 public struct MastodonClient: Sendable {
     public let credential: Credential
     private let isOtherAccount: Bool
@@ -31,7 +34,7 @@ public struct MastodonClient: Sendable {
     ///     `AccountSession`が作るクライアント（`AccountSession.client`）は、トークンが無効になったとセッションへ知らせるものを渡してあるので、
     ///     そのクライアントで受けた401は、呼び出し側が拾わなくても、自動の通信を止めてログインし直しを促す（`AccountSession.onCredentialsInvalid`）。
     ///     ほかのアカウントのクライアントには、今のセッションへ知らせるものを渡さない。
-    public init(
+    init(
         credential: Credential,
         transport: any HTTPTransport,
         rateLimit: RateLimitGate = RateLimitGate(),

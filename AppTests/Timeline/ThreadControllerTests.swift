@@ -7,29 +7,17 @@ import UIKit
 @testable import Scia
 
 @MainActor
-@Suite(.failureState)
+@Suite(.failureState, .scratch)
 struct ThreadControllerTests {
     private static let focus = StatusFactory.make(count: 1, startingAt: 100)[0]
+    private let sessions = TestAccountSessions()
 
     /// pull to refreshすると、読んでいた途中の会話の読み込みを止めて再読み込みする。止めた読み込みが終わっても、再読み込みの途中のままにし、
     /// つながったときに読み込みを重ねない。重ねると、pull to refreshの再読み込みが止められ、読み終える前に更新コントロールが閉じる。
     @Test func pullToRefreshStaysLoadingAfterCancellingEarlierLoad() async throws {
         let transport = ThreadTransport()
-        let credential = Credential(
-            instance: try #require(URL(string: "https://example.social")),
-            accessToken: "token",
-            clientID: "client-id",
-            clientSecret: "client-secret",
-            accountID: "1",
-            username: "alice"
-        )
-        let client = MastodonClient(credential: credential, transport: transport)
-        let connector = MessageQueueConnector()
-        let streaming = StreamingClient(credential: credential, connector: connector)
-        let streamingHub = StreamingHub(livePolicy: { TuningCatalog.liveUpdates(in: TuningStore(defaults: nil)) }) {
-            try await streaming.open(baseURL: try await client.streamingURL())
-        }
-        let (controller, viewController) = ThreadController.make(focus: Self.focus, client: client, streamingHub: streamingHub, settings: AppDependencies.settings, tasks: TaskScope())
+        let account = try sessions.make(transport: transport)
+        let (controller, viewController) = ThreadController.make(focus: Self.focus, client: account.client, streamingHub: account.streamingHub, settings: AppDependencies.settings, tasks: TaskScope())
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 393, height: 852)
@@ -49,7 +37,7 @@ struct ThreadControllerTests {
 
         // 止めた読み込みが終わってから、つながったイベントを届ける。イベントは申し込んだ順に届くため、後から申し込んだ相手に届いたら、スレッドも受け取っている。
         let connected = Mutex(false)
-        let subscription = streamingHub.subscribe(.user) { activity in
+        let subscription = account.streamingHub.subscribe(.user) { activity in
             if activity == .connected { connected.withLock { $0 = true } }
         }
         defer { subscription.cancel() }
@@ -68,29 +56,17 @@ struct ThreadControllerTests {
     /// セッションが開いている画面を並べて止めていたころは、スレッドを止め忘れ、前のアカウントで読み続けていた。
     @Test func closingSessionStopsLoadAndSubscription() async throws {
         let transport = ThreadTransport()
-        let credential = Credential(
-            instance: try #require(URL(string: "https://example.social")),
-            accessToken: "token",
-            clientID: "client-id",
-            clientSecret: "client-secret",
-            accountID: "1",
-            username: "alice"
-        )
-        let client = MastodonClient(credential: credential, transport: transport)
-        let streaming = StreamingClient(credential: credential, connector: MessageQueueConnector())
-        let streamingHub = StreamingHub(livePolicy: { TuningCatalog.liveUpdates(in: TuningStore(defaults: nil)) }) {
-            try await streaming.open(baseURL: try await client.streamingURL())
-        }
+        let account = try sessions.make(transport: transport)
         let session = TaskScope()
-        let (controller, viewController) = ThreadController.make(focus: Self.focus, client: client, streamingHub: streamingHub, settings: AppDependencies.settings, tasks: session.child())
+        let (controller, viewController) = ThreadController.make(focus: Self.focus, client: account.client, streamingHub: account.streamingHub, settings: AppDependencies.settings, tasks: session.child())
 
         controller.startIfNeeded()
         try await waitUntil { transport.context.waiterCount == 1 }
-        #expect(streamingHub.subscriptions == [.user])
+        #expect(account.streamingHub.subscriptions == [.user])
         session.close()
 
         try await waitUntil { controller.runningTaskCount == 0 && transport.context.waiterCount == 0 }
-        #expect(streamingHub.subscriptions.isEmpty)
+        #expect(account.streamingHub.subscriptions.isEmpty)
         #expect(transport.contextRequests == 1)
         _ = viewController
     }

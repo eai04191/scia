@@ -108,7 +108,9 @@ public final class UserDisplayStore {
         revision += 1
     }
 
-    public func connect(accounts: AccountCache, settings: AppSettings, received: ReceivedAccounts, tasks: TaskScope) {
+    /// `received`に届いたアカウントの変化を、`settings`のアカウントから見た表示に反映し続ける。`tasks`を閉じるとやめる。
+    /// `received`の変化を読めるのは1か所だけなので、1つの`received`をつなぐのは1回にする。2回つなぐと、前のつなぎに変化が届かなくなる。
+    func connect(accounts: AccountCache, settings: AppSettings, received: ReceivedAccounts, tasks: TaskScope) {
         let changes = received.changes
         let id = ObjectIdentifier(tasks)
         sources[id] = AccountSource(accounts: accounts, settings: settings)
