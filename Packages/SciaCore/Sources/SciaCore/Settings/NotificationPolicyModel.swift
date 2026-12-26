@@ -9,7 +9,7 @@ import os
 public final class NotificationPolicyModel {
     /// 画面に出す設定。選んだ値は、送り終える前から入れる。まだ読めていなければnil。
     public private(set) var policy: NotificationPolicy?
-    /// 最初の読み込みに失敗した理由。読めたらnil。
+    /// 最後の読み込みに失敗した理由。前に読めた値が残っていても入れる。次に読めたか、使う人が頼んだ再読み込みを始めたらnil。
     public private(set) var loadFailure: ErrorPresentation?
     /// サーバーに通知のフィルタリングがあるか。ないと分かったら（Mastodon 4.2以前）、そのセッションの間はfalseにし、入口を出さない。
     public private(set) var isSupported = true
@@ -50,23 +50,20 @@ public final class NotificationPolicyModel {
                 let selectionsBefore = nextSelection
                 let policy = try await client.notificationPolicy()
                 guard !tasks.isClosed else { return }
+                loadFailure = nil
                 // 読んでいる間に選んだら、選ぶ前の値で上書きしない。人数だけを入れる。
                 guard nextSelection == selectionsBefore else {
                     self.policy = self.policy.map { NotificationPolicy(values: $0.values, pendingRequestsCount: policy.pendingRequestsCount, pendingNotificationsCount: policy.pendingNotificationsCount) }
                     return
                 }
                 receive(policy)
-                loadFailure = nil
                 logger.info("notificationPolicy load done pending=\(policy.pendingRequestsCount, privacy: .public)")
             } catch is FeatureUnavailable {
                 guard !tasks.isClosed else { return }
                 isSupported = false
             } catch {
                 guard let presentation = handle(error, during: "load") else { return }
-                // 読めた設定は消さず、まだ何も読めていなければ理由を出す。
-                if self.policy == nil {
-                    loadFailure = presentation
-                }
+                loadFailure = presentation
             }
         }
         return loading

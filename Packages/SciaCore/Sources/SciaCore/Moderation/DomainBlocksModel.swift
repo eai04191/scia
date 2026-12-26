@@ -8,7 +8,7 @@ import os
 public final class DomainBlocksModel {
     /// サーバーが返す順（新しくブロックした順）。まだ読めていなければnil。
     public private(set) var domains: [String]?
-    /// 最初の読み込みに失敗した理由。読めたらnil。
+    /// 最後の読み込みに失敗した理由。前に読めた値が残っていても入れる。次に読めたか、使う人が頼んだ再読み込みを始めたらnil。
     public private(set) var loadFailure: ErrorPresentation?
     /// 続きのページを読めなかった理由。再読み込みするか、続きを読めたらnil。
     public private(set) var loadMoreFailure: ErrorPresentation?
@@ -95,9 +95,7 @@ public final class DomainBlocksModel {
                 logger.info("domainBlocks load done count=\(page.domains.count, privacy: .public)")
             } catch {
                 guard let presentation = handle(error, during: "load") else { return }
-                if domains == nil {
-                    loadFailure = presentation
-                }
+                loadFailure = presentation
             }
         }
         return loading

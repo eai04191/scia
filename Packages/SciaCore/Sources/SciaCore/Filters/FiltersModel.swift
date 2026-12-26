@@ -8,7 +8,7 @@ import os
 public final class FiltersModel {
     /// 読んだフィルター。名前の順に並べる。まだ読めていなければnil。
     public private(set) var filters: [ServerFilter]?
-    /// 最初の読み込みに失敗した理由。読めたらnil。
+    /// 最後の読み込みに失敗した理由。前に読めた値が残っていても入れる。次に読めたか、使う人が頼んだ再読み込みを始めたらnil。
     public private(set) var loadFailure: ErrorPresentation?
     /// 保存を送っている途中か。
     public private(set) var isSaving = false
@@ -76,10 +76,7 @@ public final class FiltersModel {
                 logger.info("filters load done count=\(loaded.count, privacy: .public)")
             } catch {
                 guard let presentation = handle(error, during: "load") else { return }
-                // 読めたリストは消さず、まだ何も読めていなければ理由を出す。
-                if filters == nil {
-                    loadFailure = presentation
-                }
+                loadFailure = presentation
             }
         }
         return loading

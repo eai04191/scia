@@ -164,6 +164,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 
 - 設定画面の構成・並び・名称はSciaCore（`SettingsPage`、`AppearancePage`、`NotificationAppearancePage`、`ObjectActionsScreen`、`SymbolPalette`等）から読み、UIは描画のみ行う。どの画面でも選んで決める項目を数値の項目より上に並べる
 - 揃えて出すために応答を待つものは、`ResponseWait.limit`がたったら待つのをやめる（[vision.md](vision.md)の「想定外の応答への向き合い方」）
+- フィルター（`FiltersModel`）、ブロックしたドメイン（`DomainBlocksModel`）、投稿のデフォルト（`PostingDefaultsModel`）、通知のフィルタリング（`NotificationPolicyModel`）のモデルは、前に読めた値があるときに再読み込みに失敗すると、値を残したまま`loadFailure`に理由を入れる。値がなければ、画面いっぱいに理由を出す。値があれば、出しているのが最新の値ではないかもしれないことを出せる（iOSでは出さない）
 
 ## SciaCoreにあるが、iOSの画面の作りに合わせた部品
 

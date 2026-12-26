@@ -53,7 +53,7 @@ public final class PostingDefaultsModel {
     public var preferences: ServerPreferences? {
         confirmed.map { pending.reduce($0) { $1.applied(to: $0) } }
     }
-    /// 最初の読み込みに失敗した理由。読めたらnil。
+    /// 最後の読み込みに失敗した理由。前に読めた値が残っていても入れる。次に読めたか、使う人が頼んだ再読み込みを始めたらnil。
     public private(set) var loadFailure: ErrorPresentation?
     /// 保存できなかったときに呼ぶ。どう表示するかは作る側が決める。
     @ObservationIgnored public var onFailure: (ErrorPresentation) -> Void = { _ in }
@@ -106,8 +106,7 @@ public final class PostingDefaultsModel {
                 loadFailure = nil
             } catch {
                 guard let presentation = handle(error, during: "load") else { return }
-                // 読めた既定は消さず、まだ何も読めていなければ理由を出す。
-                if confirmed == nil { loadFailure = presentation }
+                loadFailure = presentation
             }
         }
         return loading

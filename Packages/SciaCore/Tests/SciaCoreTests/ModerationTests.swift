@@ -178,7 +178,6 @@ struct ModerationTests {
         #expect(results.count == 2)
         #expect(results.allSatisfy { $0 != nil })
         #expect(model.domains == ["a.example"])
-        #expect(model.loadFailure == nil)
     }
 
     /// 再読み込みの途中でドメインを追加した場合、それより前に送信された読み込みのレスポンスで、追加したドメインが消えたリストに上書きされないようにする。
