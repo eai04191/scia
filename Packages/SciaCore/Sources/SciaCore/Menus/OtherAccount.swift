@@ -107,7 +107,10 @@ public final class OtherAccount {
     /// そのアカウントのハッシュタグの状態と、それを変える手順。
     public let hashtags: AccountHashtags
     /// ハンドルが同じ人を指すかの、このアカウントのサーバーでの比べ方。
-    private lazy var handles = HandleMatcher(server: credential.server, knownDomain: { [weak self] in self?.domain }, loadDomain: { [weak self] in await self?.loadDomain() })
+    private lazy var handles = HandleMatcher(server: credential.server, knownDomain: { [weak self] in self?.domain }, loadDomain: { [weak self] in
+        guard let self else { throw CancellationError() }
+        return try await loadDomain()
+    })
     /// 読めた、そのアカウントのサーバーの、ハンドルのサーバー名。読めなければ、次に要るときに再読み込みする。
     private var domain: String?
     /// プロフィールのURLごとの、そのサーバーで見つけた人。見つからなかった人は入れない。
@@ -346,15 +349,15 @@ public final class OtherAccount {
     private func isRequested(_ found: Account, by lookup: AccountLookup) async -> Bool {
         switch lookup {
         case .profileURL(let url): found.url == url
-        case .acct(let handle): await handles.matches(found.acct, handle)
+        // サーバーのドメインを読めず、書かれた人か確かめられなければ、別の人かもしれないので使わない。
+        case .acct(let handle): (try? await handles.matches(found.acct, handle)) == true
         }
     }
 
-    private func loadDomain() async -> String? {
-        if let loaded = try? await operations.accountDomain() {
-            domain = loaded
-        }
-        return domain
+    private func loadDomain() async throws -> String {
+        let loaded = try await operations.accountDomain()
+        domain = loaded
+        return loaded
     }
 
     /// そのアカウントと`ids`の人の関係を、まとめて1回で再読み込みする。

@@ -35,16 +35,16 @@ struct SearchModelTests {
         }
     }
 
-    /// - Parameter acct: ユーザーの`acct`。既定では、番号ごとに違うほかのサーバーの人にする。
-    nonisolated private static func body(accounts: [Int] = [], acct: String? = nil, statuses: [Int] = [], hashtags: [String] = []) throws -> Data {
+    /// - Parameter accts: `accounts`と同じ順の、ユーザーの`acct`。省くと、番号ごとに違うほかのサーバーの人にする。
+    nonisolated private static func body(accounts: [Int] = [], accts: [String]? = nil, statuses: [Int] = [], hashtags: [String] = []) throws -> Data {
         let statusesJSON = String(decoding: try TimelineModelFixtures.body(statuses), as: UTF8.self)
         let url = try #require(Bundle.module.url(forResource: "account", withExtension: "json", subdirectory: "Fixtures"))
         let template = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-        let accountsJSON = try accounts.map { number in
+        let accountsJSON = try zip(accounts, accts ?? accounts.map { "user\($0)@remote.example" }).map { number, acct in
             var account = template
             account["id"] = "a\(number)"
-            account["username"] = "user\(number)"
-            account["acct"] = acct ?? "user\(number)@remote.example"
+            account["username"] = String(acct.prefix { $0 != "@" })
+            account["acct"] = acct
             return String(decoding: try JSONSerialization.data(withJSONObject: account), as: UTF8.self)
         }
         let hashtagsJSON = hashtags.map { #"{"name":"\#($0)","url":"https://example.social/tags/x","history":[]}"# }
@@ -220,7 +220,7 @@ struct SearchModelTests {
     @Test(arguments: ["example.com", nil])
     func handleReportsLocalAccountByServerDomain(domain: String?) async throws {
         let transport = Self.transport { query in
-            query.type == "accounts" ? try Self.body(accounts: [1], acct: "user1") : try Self.body()
+            query.type == "accounts" ? try Self.body(accounts: [1], accts: ["user1"]) : try Self.body()
         }
         let (model, _) = try makeModel("@user1@example.com", handles: TimelineModelFixtures.handles(domain: domain), transport: transport)
         defer { model.stop() }
@@ -232,10 +232,62 @@ struct SearchModelTests {
         #expect(found == (domain == nil ? [] : ["a1"]))
     }
 
+    /// 書いたとおりの人が結果にいれば、自分のサーバーの同じユーザー名の人が前に並んでいても、サーバーのドメインを読まずに渡す。読むと、その応答が届くまでプロフィールが開かないため。
+    @Test func handleReportsExactAccountWithoutReadingDomain() async throws {
+        let transport = Self.transport { query in
+            query.type == "accounts" ? try Self.body(accounts: [1, 2], accts: ["user1", "user1@remote.example"]) : try Self.body()
+        }
+        let domainReads = Mutex(0)
+        let handles = HandleMatcher(server: TimelineModelFixtures.credential().server, knownDomain: { nil }, loadDomain: {
+            domainReads.withLock { $0 += 1 }
+            throw URLError(.notConnectedToInternet)
+        })
+        let (model, _) = try makeModel("@user1@remote.example", handles: handles, transport: transport)
+        defer { model.stop() }
+        var found: [String] = []
+        model.onFound = { if case .account(let account) = $0 { found.append(account.id) } }
+
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(found == ["a2"])
+        #expect(domainReads.withLock { $0 } == 0)
+    }
+
+    /// サーバーのドメインを読んでいる間も、pull to refreshはその応答を待たずに探し直して終わる。ドメインが分かったら、同じサーバーの人を渡す。
+    @Test func refreshDoesNotWaitForServerDomain() async throws {
+        let transport = Self.transport { query in
+            query.type == "accounts" ? try Self.body(accounts: [1], accts: ["user1"]) : try Self.body()
+        }
+        let gate = Gate()
+        let handles = HandleMatcher(server: TimelineModelFixtures.credential().server, knownDomain: { nil }, loadDomain: {
+            try await gate.wait()
+            return "example.com"
+        })
+        let (model, _) = try makeModel("@user1@example.com", handles: handles, transport: transport)
+        defer { model.stop() }
+        var found: [String] = []
+        model.onFound = { if case .account(let account) = $0 { found.append(account.id) } }
+        model.startIfNeeded()
+        try await waitUntil { gate.waiterCount >= 1 }
+
+        var isRefreshed = false
+        Task {
+            _ = await model.refresh()
+            isRefreshed = true
+        }
+        try await waitUntil { isRefreshed }
+        #expect(transport.requests.map(Query.init).filter { $0.type == "accounts" }.count == 2)
+        #expect(found.isEmpty)
+
+        gate.open()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(found == ["a1"])
+    }
+
     /// サーバーのドメインを読む間に探すのを止めたら、同じサーバーの人だと分かっても渡さない。
     @Test func localAccountFoundAfterStopIsNotReported() async throws {
         let transport = Self.transport { query in
-            query.type == "accounts" ? try Self.body(accounts: [1], acct: "user1") : try Self.body()
+            query.type == "accounts" ? try Self.body(accounts: [1], accts: ["user1"]) : try Self.body()
         }
         let gate = Gate()
         let compared = Mutex(false)

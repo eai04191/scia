@@ -14,24 +14,42 @@ struct AccountSessionPeopleTests {
         var found: [Account?]
         /// nilなら読めない。
         var domain: String? = "example.com"
+        /// ドメインの読み込みを、続けて断る回数。
+        var failingDomainReads = 0
+        /// ハンドルが完全に一致する人を聞かれたときの答え（`accounts/lookup`）。載っていないハンドルの人はいないと答える。nilなら聞かれても答えられない。
+        var exact: [String: Account]?
+        /// 検索の応答を止める門。
+        var searchGate: Gate?
 
         func transport() throws -> RoutedTransport {
             let bodies = try found.map { account in
                 let account = try account.map { String(decoding: try AccountSessionPeopleTests.body($0), as: UTF8.self) } ?? ""
                 return Data(#"{"accounts":[\#(account)],"statuses":[],"hashtags":[]}"#.utf8)
             }
+            let exactBodies = try exact?.mapValues { try AccountSessionPeopleTests.body($0) }
             let searches = Mutex(0)
-            return RoutedTransport { [domain] request in
+            let domainReads = Mutex(0)
+            return RoutedTransport { [domain, failingDomainReads, searchGate] request in
                 switch request.url?.path() {
                 case "/api/v2/search":
+                    try await searchGate?.wait()
                     let index = searches.withLock { count in
                         defer { count += 1 }
                         return min(count, bodies.count - 1)
                     }
                     return (200, bodies[index])
                 case "/api/v2/instance":
-                    guard let domain else { return (500, Data()) }
+                    let reads = domainReads.withLock { count in
+                        defer { count += 1 }
+                        return count
+                    }
+                    guard let domain, reads >= failingDomainReads else { return (500, Data()) }
                     return (200, Data(#"{"domain":"\#(domain)"}"#.utf8))
+                case "/api/v1/accounts/lookup":
+                    guard let exactBodies else { return (500, Data()) }
+                    let acct = request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?.queryItems?.first { $0.name == "acct" }?.value
+                    guard let body = acct.flatMap({ exactBodies[$0] }) else { return (404, Data(#"{"error":"Record not found"}"#.utf8)) }
+                    return (200, body)
                 default:
                     return (200, Data("[]".utf8))
                 }
@@ -82,13 +100,82 @@ struct AccountSessionPeopleTests {
         #expect(transport.requests(to: "/api/v2/instance").count == (handle == "alice@example.com" ? 1 : 0), "ログインに使った名前で分かるときは、ドメインを読まない")
     }
 
-    /// サーバーのドメインを読めなければ、ログインに使った名前だけで比べる。
-    @Test(.requestPurpose(.action)) func handleIsComparedByLoginNameWhenDomainIsUnavailable() async throws {
+    /// サーバーのドメインを読めなくても、ログインに使った名前で書かれた人は見つかり、似た名前の人は見つからなかったものとする。
+    /// ハンドルのサーバー名で書かれていて同じ人か決められなければ、見つからなかったことにせず、読めなかった理由を投げる。
+    @Test(.requestPurpose(.action)) func unavailableDomainIsReportedAsFailure() async throws {
         let session = try open(try Server(found: [Self.person("7", "alice")], domain: nil).transport(), host: "social.example.com")
         defer { session.close() }
 
         #expect(try await session.account(handle: "alice@social.example.com").id == "7")
-        await #expect(throws: ProfileNotFound.self) { try await session.account(handle: "alice@example.com") }
+        await #expect(throws: ProfileNotFound.self) { try await session.account(handle: "alice_2@example.com") }
+        let failure = try await #require(throws: MastodonAPIError.self) { try await session.account(handle: "alice@example.com") }
+        #expect(failure.statusCode == 500)
+    }
+
+    /// サーバーのドメインを読めていなくても、書かれたハンドルの人をサーバーに聞いて、探して見つかった人と同じだと分かれば見つかる。ドメインの応答は待たず、開き直しても、もう一度は聞かない。
+    @Test(.requestPurpose(.action)) func unknownDomainIsSettledByAskingServer() async throws {
+        let alice = Self.person("7", "alice")
+        let transport = try Server(found: [alice], domain: nil, exact: ["alice@example.com": alice]).transport()
+        let session = try open(transport, host: "social.example.com")
+        defer { session.close() }
+
+        #expect(try await session.account(handle: "alice@example.com").id == "7")
+        #expect(try await session.account(handle: "@Alice@example.com").id == "7")
+        #expect(transport.requests(to: "/api/v1/accounts/lookup").count == 1)
+        #expect(transport.requests(to: "/api/v2/instance").isEmpty)
+    }
+
+    /// サーバーのドメインを読めていなければ、書かれたハンドルの人を、探すのと並べて聞く。見つけてから聞くと、開くのがその応答の分だけ遅れる。ログインに使ったサーバーの名前で書かれていれば聞かない。
+    @Test(.requestPurpose(.action), arguments: [("alice@example.com", 1), ("alice@social.example.com", 0)])
+    func exactPersonIsAskedWhileSearching(handle: String, count: Int) async throws {
+        let alice = Self.person("7", "alice")
+        let search = Gate()
+        let transport = try Server(found: [alice], domain: nil, exact: [handle: alice], searchGate: search).transport()
+        let session = try open(transport, host: "social.example.com")
+        defer { session.close() }
+
+        let opening = Task { try await session.account(handle: handle).id }
+        try await waitUntil { search.waiterCount >= 1 && transport.requests(to: "/api/v1/accounts/lookup").count >= count }
+        search.open()
+        #expect(try await opening.value == "7")
+        #expect(transport.requests(to: "/api/v1/accounts/lookup").count == count)
+    }
+
+    /// 書かれたハンドルの人が、探して見つかった人と別にいるか、サーバーにいなければ、見つからなかったものとする。
+    /// 探し終える前に答えが届いていれば、見つかった人と比べるときに聞き直さない。いないと答えたハンドルだけ、次に探すときに聞き直す。
+    @Test(.requestPurpose(.action), arguments: [(Self.person("8", "alice@other.example"), 1), (nil, 2)] as [(Account?, Int)])
+    func differentPersonIsRejectedByAskingServer(exact: Account?, countAfterReopening: Int) async throws {
+        let handle = "alice@other.example"
+        let search = Gate()
+        let transport = try Server(found: [Self.person("7", "alice")], domain: nil, exact: exact.map { [handle: $0] } ?? [:], searchGate: search).transport()
+        let session = try open(transport, host: "social.example.com")
+        defer { session.close() }
+        func count() -> Int { transport.requests(to: "/api/v1/accounts/lookup").count }
+
+        let opening = Task { try await session.account(handle: handle) }
+        try await waitUntil { search.waiterCount >= 1 && count() >= 1 }
+        let answer = try await session.accounts.exactID(handle: handle) {
+            Issue.record("並べて聞いた答えを使わずに、もう一度聞いた")
+            return nil
+        }
+        #expect(answer == exact?.id)
+        search.open()
+
+        await #expect(throws: ProfileNotFound.self) { try await opening.value }
+        #expect(count() == 1)
+        await #expect(throws: ProfileNotFound.self) { try await session.account(handle: handle) }
+        #expect(count() == countAfterReopening)
+    }
+
+    /// 「表示をカスタマイズ」で、見つけた人のサーバーのドメインを読めずに失敗したら、選び直したときは人を探さず、ドメインから読む。
+    @Test(.requestPurpose(.action)) func userDisplayRetryDoesNotSearchAgain() async throws {
+        let transport = try Server(found: [Self.person("7", "alice")], failingDomainReads: 1).transport()
+        let session = try open(transport, host: "social.example.com")
+        defer { session.close() }
+
+        await #expect(throws: UserDisplayError.self) { try await session.resolveUserDisplayAccount(acct: "alice@example.com") }
+        #expect(try await session.resolveUserDisplayAccount(acct: "alice@example.com").id == "7")
+        #expect(transport.requests(to: "/api/v2/search").count == 1)
     }
 
     /// つなぐ先のサーバーの名前で見つけた人をキャッシュしていても、表示のカスタマイズでは、ハンドルのサーバー名で書いたときだけ開く。

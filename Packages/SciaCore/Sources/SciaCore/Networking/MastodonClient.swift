@@ -1176,6 +1176,17 @@ public struct MastodonClient: Sendable {
         return try await get(Results.self, path: "api/v2/search", query: query).0.accounts.first
     }
 
+    /// ハンドル`acct`（`user@domain`）と完全に一致する、自分のサーバーが知っているアカウント。いなければnil。`resolveAccount(_:)`と違い、似た名前の人は返らず、相手のサーバーには問い合わせない。
+    /// ログインしているサーバーの人は、サーバーが自分のドメインと比べるので、ドメインを読んでいなくても見分けられる。
+    /// https://docs.joinmastodon.org/methods/accounts/#lookup
+    func lookupAccount(_ acct: String) async throws -> Account? {
+        do {
+            return try await get(Account.self, path: "api/v1/accounts/lookup", query: [URLQueryItem(name: "acct", value: acct)]).0
+        } catch let error as MastodonAPIError where error.statusCode == 404 {
+            return nil
+        }
+    }
+
     /// 投稿欄のメンションの補完に使う。web UIと同じく、打つたびに相手のサーバーへ問い合わせると遅いので、自分のサーバーが知っているアカウントだけを探す。
     /// `api/v2/search`の`type=accounts`もサーバーの中では同じ検索をするが、アカウントだけを返す専用のエンドポイントで、web UIの補完と同じこちらを使う。
     /// 打っている途中の問い合わせなので、一時的な失敗でも再送しない。待つより、次に打った文字で問い合わせ直すほうが早い。

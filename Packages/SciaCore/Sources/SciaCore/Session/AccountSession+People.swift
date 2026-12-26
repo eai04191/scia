@@ -5,22 +5,44 @@ import os
 extension AccountSession {
     /// ハンドルが同じ人を指すかの、このアカウントのサーバーでの比べ方。
     public var handles: HandleMatcher {
-        HandleMatcher(server: credential.server, knownDomain: { [settings] in settings.userDisplayDomain }, loadDomain: { [weak self] in await self?.loadUserDisplayDomain() })
+        HandleMatcher(server: credential.server, knownDomain: { [settings] in settings.userDisplayDomain }, loadDomain: { [weak self] in
+            guard let self else { throw CancellationError() }
+            return try await userDisplayDomain()
+        })
     }
 
     /// ハンドル（`user@domain`。先頭の`@`はあってもよい）の人を探す。自分のサーバーが知らない人も、相手のサーバーに問い合わせて探す。
     /// サーバーは、完全に一致する人がいないと似た名前の人を返すことがある。書かれたハンドルの人でなければ、見つからなかったものとして`ProfileNotFound`を投げる。次に求められたら、もう一度探す。
+    /// 書かれたハンドルの人か確かめられなければ、見つからなかったことにはせず、確かめられなかった理由を投げる。
     public func account(handle acct: String) async throws -> Account {
         let handle = String(acct.trimmingPrefix("@"))
-        let (client, handles) = (client, handles)
-        let found = try await accounts.resolve(handle: handle, isRequested: { await handles.matches($0.acct, handle) }) {
-            try await client.resolveAccount(handle)
+        let (client, accounts) = (client, accounts)
+        let mayNeedDomain = handles.mayNeedDomain(toFind: handle)
+        let found = try await accounts.resolve(handle: handle, isRequested: { try await isAccount($0, writtenAs: handle) }) {
+            if mayNeedDomain {
+                // 見つけてから`isAccount(_:writtenAs:)`で聞くと、開くのがその応答の分だけ遅れるので、探すのと並べて聞いておく。
+                await accounts.askExactID(handle: handle) { try await client.lookupAccount(handle) }
+            }
+            return try await client.resolveAccount(handle)
         }
         guard let found else {
             logger.info("profile not found acct=\(handle, privacy: .private(mask: .hash))")
             throw ProfileNotFound(acct: acct)
         }
         return found
+    }
+
+    /// 探して見つかった`found`が、ハンドル`handle`の人か。
+    /// サーバーのドメインをまだ読めていなくて、分かっている名前だけでは決まらなければ、ドメインの応答を待たず、そのハンドルの人をサーバーに聞いて決める。聞けなければドメインを読んで比べ、それも読めなければ理由を投げる。
+    private func isAccount(_ found: Account, writtenAs handle: String) async throws -> Bool {
+        let (client, handles) = (client, handles)
+        if handles.matchesByKnownNames(found.acct, handle) { return true }
+        guard handles.needsDomain(found.acct, handle) else { return false }
+        do {
+            return try await accounts.exactID(handle: handle) { try await client.lookupAccount(handle) } == found.id
+        } catch {
+            return try await handles.matches(found.acct, handle)
+        }
     }
 
     /// プロフィールのページのURL（本文や自己紹介のメンションのリンク）の人を探す。自分のサーバーが知らない人も、相手のサーバーに問い合わせて探す。見つからなければnil。

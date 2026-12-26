@@ -374,16 +374,25 @@ public final class AccountSession {
         }
     }
 
-    public func loadUserDisplayDomain() async -> String? {
-        await userDisplayDomainLoad.run(cached: { settings.userDisplayDomain }) {
+    /// ハンドルに付く、サーバーのドメイン。一度読めたら使い回す。読めなければ理由を投げ、次に呼ばれたときに再読み込みする。
+    func userDisplayDomain() async throws -> String {
+        let domain = try await userDisplayDomainLoad.run(cached: { settings.userDisplayDomain }) {
             do {
                 let domain = try await client.accountDomain()
                 try Task.checkCancellation()
                 settings.setUserDisplayDomain(domain)
             } catch {
                 logger.info("user display domain unavailable error=\(SciaLog.describe(error), privacy: .public)")
+                throw error
             }
         }
+        guard let domain else { throw UserDisplayError.missingServer }
+        return domain
+    }
+
+    /// ハンドルに付く、サーバーのドメイン。`userDisplayDomain()`と違い、読めなければnil。
+    public func loadUserDisplayDomain() async -> String? {
+        try? await userDisplayDomain()
     }
 
     /// 投稿欄が使う上限と既定値を、書き始める前に読んでおく。書き始めてから読むと、応答の遅いサーバーでは、届くまで投稿できないため。
@@ -559,8 +568,8 @@ private final class SharedLoad {
     var waiterCount: Int { waiters?.count ?? 0 }
 
     /// - Parameter cached: 読めていれば、その値。
-    /// - Parameter load: 読んで、読めたら`cached`が返す場所に入れる。
-    func run<Value>(cached: () -> Value?, load: () async -> Void) async -> Value? {
+    /// - Parameter load: 読んで、読めたら`cached`が返す場所に入れる。投げた理由は、自分で読んだ呼び出しにそのまま返す。
+    func run<Value>(cached: () -> Value?, load: () async throws -> Void) async rethrows -> Value? {
         // 待っていた読み込みが読めずに終わったら、自分で再読み込みする。目的が違うと、レート制限で止められている間に送られるかが違うため。
         while waiters != nil {
             await withCheckedContinuation { waiters?.append($0) }
@@ -568,10 +577,12 @@ private final class SharedLoad {
         }
         if let value = cached() { return value }
         waiters = []
-        await load()
-        let waiting = waiters ?? []
-        waiters = nil
-        waiting.forEach { $0.resume() }
+        defer {
+            let waiting = waiters ?? []
+            waiters = nil
+            waiting.forEach { $0.resume() }
+        }
+        try await load()
         return cached()
     }
 }

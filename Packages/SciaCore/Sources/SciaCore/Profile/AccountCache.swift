@@ -23,6 +23,12 @@ public final class AccountCache {
     private var inFlight: [String: Task<[Account], Never>] = [:]
     /// 探して見つかったアカウントのID。
     private var resolvedIDs: [AccountLookup: String] = [:]
+    /// 探して見つけたが、頼んだ人かを比べられずに失敗したアカウントのID。
+    private var uncomparedIDs: [AccountLookup: String] = [:]
+    /// 小文字にそろえたハンドルごとの、サーバーがそのハンドルの人だと答えたアカウントのID。いないと答えたらnil。
+    private var exactIDs: [String: String?] = [:]
+    /// `exactIDs`に入れる答えを待っている途中の、小文字にそろえたハンドルと、その問い合わせ。同じハンドルを続けて聞いても、二重に送らない。
+    private var askingExactIDs: [String: Task<String?, any Error>] = [:]
     /// 探している途中の値と、その検索。同じ値を続けて探しても、二重に送らない。
     private var resolving: [AccountLookup: Task<Account?, any Error>] = [:]
     private var isClosed = false
@@ -103,10 +109,14 @@ public final class AccountCache {
         for task in resolving.values {
             task.cancel()
         }
+        for task in askingExactIDs.values {
+            task.cancel()
+        }
     }
 
     /// ハンドル`handle`（`user@domain`）の人を探す。前に見つけていればそれを返し、探している途中ならその検索を待ち、どちらでもなければ`search`で探す。
     /// 見つからなかったとき、検索が失敗したとき、見つかった人が頼んだ人でなかったときはキャッシュせず、次に求められたときに探し直す。
+    /// `isRequested`が投げたときは、見つかった人をまだ比べていない人としてキャッシュしてから投げ、次に求められたときに比べるところからやり直す。違う人だと分かったら、続けて探し直す。
     /// - Parameter isRequested: 見つかった人が、頼んだ人か。サーバーの検索は、完全に一致する人がいないと似た名前の人を返すことがあるので、必ず比べる（`HandleMatcher`）。キャッシュした人と、ほかの経路の検索で見つかった人も比べる。
     func resolve(
         handle: String,
@@ -114,6 +124,29 @@ public final class AccountCache {
         search: @escaping @Sendable () async throws -> Account?
     ) async throws -> Account? {
         try await resolve(.acct(handle), isRequested: isRequested, search: search)
+    }
+
+    /// ハンドル`handle`の人のID。いなければnil。まだ聞いていなければ`lookUp`でサーバーに聞き、聞いている途中ならその答えを待つ。
+    func exactID(handle: String, lookUp: @escaping @Sendable () async throws -> Account?) async throws -> String? {
+        let handle = handle.lowercased()
+        if let answer = exactIDs[handle] { return answer }
+        if let task = askingExactIDs[handle] { return try await task.value }
+        guard !isClosed else { throw CancellationError() }
+        let task = Task { try await lookUp()?.id }
+        askingExactIDs[handle] = task
+        defer { askingExactIDs[handle] = nil }
+        let answer = try await task.value
+        exactIDs[handle] = .some(answer)
+        return answer
+    }
+
+    /// 人を探すのと並べて、見つかった人と比べるときに`exactID(handle:lookUp:)`で使う答えを、待たずに聞き始める。前に探したときにいないと答えたハンドルは、聞き直す。失敗したら、使うときに聞き直す。
+    func askExactID(handle: String, lookUp: @escaping @Sendable () async throws -> Account?) {
+        let handle = handle.lowercased()
+        if exactIDs[handle] == .some(nil) {
+            exactIDs.removeValue(forKey: handle)
+        }
+        Task { _ = try? await exactID(handle: handle, lookUp: lookUp) }
     }
 
     /// プロフィールのページのURLの人を探す。`resolve(handle:isRequested:search:)`と同じく、見つけた人だけをキャッシュする。サーバーはURLのページの人だけを返すので、見つかった人は比べない。
@@ -127,9 +160,26 @@ public final class AccountCache {
         search: @escaping @Sendable () async throws -> Account?
     ) async throws -> Account? {
         let lookup = lookup.normalized
-        guard let found = try await find(lookup, search: search), try await isRequested(found) else { return nil }
+        if let id = uncomparedIDs[lookup], let found = received.account(id), let requested = try await compare(found, with: lookup, isRequested) {
+            return requested
+        }
+        guard let found = try await find(lookup, search: search) else { return nil }
+        return try await compare(found, with: lookup, isRequested)
+    }
+
+    /// 見つけた人が頼んだ人なら、キャッシュして返す。違う人ならnil。
+    private func compare(_ found: Account, with lookup: AccountLookup, _ isRequested: @MainActor (Account) async throws -> Bool) async throws -> Account? {
+        let matches: Bool
+        do {
+            matches = try await isRequested(found)
+        } catch {
+            uncomparedIDs[lookup] = found.id
+            throw error
+        }
+        uncomparedIDs[lookup] = nil
+        guard matches else { return nil }
         resolvedIDs[lookup] = found.id
-        // 探している間に、もっと新しいものを受け取っていれば、そちらを返す。
+        // 待っている間に、もっと新しいものを受け取っていれば、そちらを返す。
         return latest(of: found)
     }
 

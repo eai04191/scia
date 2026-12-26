@@ -230,6 +230,36 @@ struct AccountCacheTests {
         #expect(remembered?.id == "1")
     }
 
+    /// 見つけた人が頼んだ人かを比べられずに失敗したら、次は探さずに、比べるところからやり直す。
+    @Test func personNotComparedYetIsNotSearchedAgain() async throws {
+        let cache = makeCache(Server())
+        let alice = Account(id: "1", username: "alice", acct: "alice", displayName: "", avatar: nil)
+
+        await #expect(throws: URLError.self) {
+            try await cache.resolve(handle: "alice@example.social", isRequested: { _ in throw URLError(.notConnectedToInternet) }, search: { alice })
+        }
+        let found = try await cache.resolve(handle: "alice@example.social", isRequested: { $0.id == "1" }) {
+            Issue.record("見つけた人を、もう一度探しました")
+            return alice
+        }
+
+        #expect(found?.id == "1")
+    }
+
+    /// 比べられずに失敗したあと、見つけていたのが違う人だと分かったら、その場で探し直す。
+    @Test func personFoundDifferentLaterIsSearchedAgainAtOnce() async throws {
+        let cache = makeCache(Server())
+        let other = Account(id: "9", username: "alice_2", acct: "alice_2@example.social", displayName: "", avatar: nil)
+        let alice = Account(id: "1", username: "alice", acct: "alice@example.social", displayName: "", avatar: nil)
+
+        await #expect(throws: URLError.self) {
+            try await cache.resolve(handle: "alice@example.social", isRequested: { _ in throw URLError(.notConnectedToInternet) }, search: { other })
+        }
+        let found = try await cache.resolve(handle: "alice@example.social", isRequested: { $0.id == "1" }, search: { alice })
+
+        #expect(found?.id == "1")
+    }
+
     /// 同じハンドルを違う決まりで比べる経路があるので、キャッシュした人も、ほかの経路の検索で見つかった人も、それぞれの決まりで比べる。
     @Test func eachCallerComparesFoundPerson() async throws {
         let cache = makeCache(Server())

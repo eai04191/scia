@@ -313,7 +313,7 @@ public final class SearchModel {
                 model.render(arrivedFor: purpose, cause: .background)
                 model.logger.info("loadInitial done category=\(category.rawValue, privacy: .public) count=\(pager.count, privacy: .public)")
                 if refresh == nil, purpose == .action, category == .accounts {
-                    await model.reportWrittenPerson(in: pager.accounts)
+                    model.reportWrittenPerson(in: pager.accounts)
                 }
             } catch {
                 model.handle(error, during: "loadInitial \(category.rawValue)") { model.show($0, in: category, during: refresh) }
@@ -358,14 +358,25 @@ public final class SearchModel {
     /// 続きの読み込みに失敗した種類と、その失敗。フッターに出す。
     private var nextFailures: [SearchCategory: ErrorPresentation] = [:]
 
-    /// ハンドルを確定したとき、結果にそのハンドルの人がいれば知らせる。
-    private func reportWrittenPerson(in accounts: [Account]) async {
+    /// ハンドルを確定したとき、結果にそのハンドルの人がいれば知らせる。読めている名前だけで全員を比べ、いなければ、サーバーのドメインを読んでから比べ直す。
+    private func reportWrittenPerson(in accounts: [Account]) {
         guard case .handle(let written) = input else { return }
-        for account in accounts where await handles.matches(account.acct, written) {
-            // サーバーのドメインを読む間に止めることがある。
-            guard !isStopped else { return }
+        if let account = accounts.first(where: { handles.matchesByKnownNames($0.acct, written) }) {
             onFound?(.account(account))
             return
+        }
+        guard accounts.contains(where: { handles.needsDomain($0.acct, written) }) else { return }
+        // ユーザーの読み込みの順番の中で待つと、ドメインの応答が届くまで、pull to refreshが始まらない。
+        tasks.run(.action) { [weak self, handles] in
+            for account in accounts {
+                // ドメインを読めず、書かれた人か確かめられなければ知らせない。結果には並ぶので、そこから開ける。
+                guard let isWritten = try? await handles.matches(account.acct, written) else { return }
+                guard isWritten else { continue }
+                // ドメインを読む間に止めることがある。
+                guard let self, !isStopped else { return }
+                onFound?(.account(account))
+                return
+            }
         }
     }
 

@@ -10,23 +10,23 @@ import Foundation
 public struct HandleMatcher {
     private let server: String
     private let knownDomain: @MainActor () -> String?
-    private let loadDomain: @MainActor () async -> String?
+    private let loadDomain: @MainActor () async throws -> String
 
     /// - Parameters:
     ///   - server: ログインに使ったサーバーの名前（`Credential.server`）。
     ///   - knownDomain: もう読めている、サーバーのドメイン（`MastodonClient.accountDomain()`）。
-    ///   - loadDomain: サーバーのドメインを読む。読めなければnil。
-    public init(server: String, knownDomain: @escaping @MainActor () -> String?, loadDomain: @escaping @MainActor () async -> String?) {
+    ///   - loadDomain: サーバーのドメインを読む。読めなければ理由を投げる。
+    public init(server: String, knownDomain: @escaping @MainActor () -> String?, loadDomain: @escaping @MainActor () async throws -> String) {
         self.server = server
         self.knownDomain = knownDomain
         self.loadDomain = loadDomain
     }
 
-    /// 同じ人を指すか。読めている名前だけで決まらなければ、サーバーのドメインを読んでから比べる。読めなければ、ログインに使ったサーバーの名前だけで比べる。
-    public func matches(_ acct: String, _ other: String) async -> Bool {
+    /// 同じ人を指すか。読めている名前だけで決まらなければ、サーバーのドメインを読んでから比べる。読めなければどちらとも決められないので、読めなかった理由を投げる。
+    public func matches(_ acct: String, _ other: String) async throws -> Bool {
         if matchesByKnownNames(acct, other) { return true }
-        guard needsDomain(acct, other), let domain = await loadDomain() else { return false }
-        return matches(acct, other, domain: domain)
+        guard needsDomain(acct, other) else { return false }
+        return matches(acct, other, domain: try await loadDomain())
     }
 
     /// 通信をせずに、読めている名前だけで比べる。違うとしたときも、`needsDomain(_:_:)`がtrueなら、同じ人かもしれない。
@@ -38,6 +38,11 @@ public struct HandleMatcher {
     public func needsDomain(_ acct: String, _ other: String) -> Bool {
         guard knownDomain() == nil, let person = Person(acct, localServers: [server]), let written = Person(other, localServers: [server]) else { return false }
         return person.username == written.username && (person.server == nil) != (written.server == nil)
+    }
+
+    /// ハンドルが`handle`の人を探すと、見つかった人と比べるのに、まだ読んでいないサーバーのドメインが要るかもしれないか。ログインに使ったサーバーの名前か、サーバー名なしで書かれていれば要らない。
+    func mayNeedDomain(toFind handle: String) -> Bool {
+        knownDomain() == nil && Person(handle, localServers: [server])?.server != nil
     }
 
     private func matches(_ acct: String, _ other: String, domain: String?) -> Bool {

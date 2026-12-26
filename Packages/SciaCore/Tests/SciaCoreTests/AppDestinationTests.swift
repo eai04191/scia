@@ -344,7 +344,7 @@ struct AppDestinationTests {
 
     @MainActor
     @Test func matchesUserTabsLikeTheLayout() {
-        let handles = HandleMatcher(server: "example.social", knownDomain: { "example.social" }, loadDomain: { nil })
+        let handles = HandleMatcher(server: "example.social", knownDomain: { "example.social" }, loadDomain: { throw URLError(.notConnectedToInternet) })
         #expect(AppDestination.UserTab.profile(acct: "bob@example.social").matches(.profile(accountID: "2", acct: "bob"), handles: handles))
         #expect(AppDestination.UserTab.profile(acct: "@Bob").matches(.profile(accountID: "2", acct: "bob"), handles: handles))
         #expect(!AppDestination.UserTab.profile(acct: "bob@other.example").matches(.profile(accountID: "2", acct: "bob"), handles: handles))
@@ -358,8 +358,8 @@ struct AppDestinationTests {
     /// ドメインを待つのは、読めば決まりが変わるときだけにする。
     @MainActor
     @Test func matchesLocalPersonOnceDomainIsKnown() {
-        let unknown = HandleMatcher(server: "social.example.com", knownDomain: { nil }, loadDomain: { nil })
-        let known = HandleMatcher(server: "social.example.com", knownDomain: { "example.com" }, loadDomain: { nil })
+        let unknown = HandleMatcher(server: "social.example.com", knownDomain: { nil }, loadDomain: { throw URLError(.notConnectedToInternet) })
+        let known = HandleMatcher(server: "social.example.com", knownDomain: { "example.com" }, loadDomain: { throw URLError(.notConnectedToInternet) })
         let item = TabItem.profile(accountID: "2", acct: "bob")
         let tab = AppDestination.UserTab.profile(acct: "bob@example.com")
         #expect(!tab.matches(item, handles: unknown))
