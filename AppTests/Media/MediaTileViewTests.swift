@@ -47,6 +47,20 @@ struct MediaTileViewTests {
         #expect(copy.subviews.contains { ($0 as? FocusCroppedImageView)?.image === thumbnail }, "サムネイルを複製に載せていません")
     }
 
+    /// 投稿欄で選んだものも、ビューアで動く動画とGIFではサムネイルを複製に載せる。
+    @Test(arguments: [(MediaAttachment.Kind.video, true), (.gifv, true), (.image, false)])
+    func decorationCopyOfLocalMediaIncludesThumbnailWhenMoving(kind: MediaAttachment.Kind, includesThumbnail: Bool) {
+        let tile = MediaTileView(store: .offline)
+        tile.frame = CGRect(x: 0, y: 0, width: 160, height: 90)
+        let thumbnail = UIGraphicsImageRenderer(size: CGSize(width: 16, height: 9)).image { _ in }
+        tile.applyLocal(thumbnail: thumbnail, kind: kind, description: "")
+        tile.layoutIfNeeded()
+
+        let copy = tile.makeDecorationCopy()
+
+        #expect(copy.subviews.contains { ($0 as? FocusCroppedImageView)?.image === thumbnail } == includesThumbnail)
+    }
+
     /// 画像では、複製とサムネイルが同じ絵なので載せない。載せると、透明な部分が重なって濃く見える。
     @Test func decorationCopyOfImageHasNoThumbnail() {
         let tile = MediaTileView(store: .offline)

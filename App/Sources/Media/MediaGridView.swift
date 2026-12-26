@@ -600,7 +600,7 @@ final class MediaTileView: UIButton, MediaViewerSource {
     }
 
     /// 投稿欄で選んだローカルのメディアを描く。サーバーから取得せず、投稿欄で作ったサムネイルをそのまま出す。
-    /// ローカルのGIFはビューアでも最初のフレームを画像として見せるため、動画だけをサムネイルと違うフレームを描くものとして扱う。
+    /// 動画とGIFはビューアではサムネイルと違うコマを描くものとして扱う。
     /// - Parameter kind: 種類。ファイルを読み込む前で分からなければnilで、読み上げでは「メディア」にする。
     func applyLocal(thumbnail: UIImage?, kind: MediaAttachment.Kind?, description: String) {
         loadTask?.cancel()
@@ -609,7 +609,7 @@ final class MediaTileView: UIButton, MediaViewerSource {
         appliedAttachment = nil
         attachment = nil
         source = nil
-        showsMovingImage = kind == .video
+        showsMovingImage = kind == .video || kind == .gifv
         thumbnailView.focus = nil
         loadedThumbnail = thumbnail
         thumbnailView.image = thumbnail
