@@ -27,7 +27,7 @@ struct AccountRelationshipsTests {
                 relationships[relationship.id] = relationship
                 events.append("関係 \(relationship.id)")
             case .followChanged(let id): events.append("フォロー \(id)")
-            case .hiddenChanged(let relationship, let byUser): events.append("隠す \(relationship.id) \(relationship.hidesStatuses) 操作=\(byUser)")
+            case .settled(let relationship, let byUser): events.append("変更後 \(relationship.id) 隠す=\(relationship.hidesStatuses) 操作=\(byUser)")
             case .endorsementsChanged: events.append("紹介")
             case .domainChanged(let domain): events.append("ドメイン \(domain)")
             }
@@ -283,19 +283,19 @@ struct AccountRelationshipsTests {
 
     /// 変えたものごとに、画面が再読み込みするものを伝える。紹介は、サーバーがフォローと一緒に外す変更でも伝える。
     @Test(arguments: [
-        (UserRelationChange.follow, ["関係 2", "フォロー 2"]),
-        (.unfollow, ["関係 2", "フォロー 2", "紹介"]),
-        (.cancelFollowRequest, ["関係 2", "フォロー 2"]),
-        (.showReblogs(false), ["関係 2"]),
-        (.notify(true), ["関係 2"]),
-        (.endorse(true), ["関係 2", "紹介"]),
-        (.endorse(false), ["関係 2", "紹介"]),
-        (.mute(nil), ["関係 2", "隠す 2 true 操作=true"]),
-        (.unmute, ["関係 2", "隠す 2 false 操作=true"]),
-        (.block, ["関係 2", "フォロー 2", "隠す 2 true 操作=true", "紹介"]),
-        (.unblock, ["関係 2", "隠す 2 false 操作=true"]),
-        (.blockDomain("remote.example"), ["ドメイン remote.example", "関係 2", "フォロー 2", "紹介"]),
-        (.unblockDomain("remote.example"), ["ドメイン remote.example", "関係 2", "フォロー 2"]),
+        (UserRelationChange.follow, ["関係 2", "フォロー 2", "変更後 2 隠す=false 操作=true"]),
+        (.unfollow, ["関係 2", "フォロー 2", "変更後 2 隠す=false 操作=true", "紹介"]),
+        (.cancelFollowRequest, ["関係 2", "フォロー 2", "変更後 2 隠す=false 操作=true"]),
+        (.showReblogs(false), ["関係 2", "変更後 2 隠す=false 操作=true"]),
+        (.notify(true), ["関係 2", "変更後 2 隠す=false 操作=true"]),
+        (.endorse(true), ["関係 2", "変更後 2 隠す=false 操作=true", "紹介"]),
+        (.endorse(false), ["関係 2", "変更後 2 隠す=false 操作=true", "紹介"]),
+        (.mute(nil), ["関係 2", "変更後 2 隠す=true 操作=true"]),
+        (.unmute, ["関係 2", "変更後 2 隠す=false 操作=true"]),
+        (.block, ["関係 2", "フォロー 2", "変更後 2 隠す=true 操作=true", "紹介"]),
+        (.unblock, ["関係 2", "変更後 2 隠す=false 操作=true"]),
+        (.blockDomain("remote.example"), ["ドメイン remote.example", "関係 2", "フォロー 2", "変更後 2 隠す=false 操作=true", "紹介"]),
+        (.unblockDomain("remote.example"), ["ドメイン remote.example", "関係 2", "フォロー 2", "変更後 2 隠す=false 操作=true"]),
     ])
     func tellsWhatToReload(change: UserRelationChange, expected: [String]) async throws {
         let relationships = make(RelationshipServer())
@@ -402,7 +402,7 @@ struct AccountRelationshipsTests {
         #expect(server.loads == ["読む 2"])
         #expect(relationships["2"]?.muting == !hasExpired)
         #expect(list.changes == (hasExpired ? ["2 true", "2 false"] : ["2 true"]))
-        #expect(screen.events == ["関係 2", "隠す 2 true 操作=true", "関係 2"] + (hasExpired ? ["隠す 2 false 操作=false"] : []))
+        #expect(screen.events == ["関係 2", "変更後 2 隠す=true 操作=true", "関係 2"] + (hasExpired ? ["変更後 2 隠す=false 操作=false"] : []))
     }
 
     /// 解除するか、期間を決めずにミュートし直したら、前の期限はもう待たない。

@@ -122,6 +122,21 @@ struct AccountListModelTests {
         #expect(opened.display.entriesCalls.last?.animatesRemoval == true)
     }
 
+    /// 別の端末で先に解除してあった人は、ユーザーのメニューから何を変えても、応答で分かったときに、閉じる動きで除く。メニューを開いたときの再読み込みで分かっただけでは、行を動かさない。
+    @Test(.requestPurpose(.action), arguments: [AccountListKind.mutes, .blocks], [UserRelationChange.follow, .unfollow, .showReblogs(false), .notify(true), .endorse(true)])
+    func personReleasedElsewhereLeavesListOnAnyChange(kind: AccountListKind, change: UserRelationChange) async throws {
+        let opened = Opened(kind, server: Server())
+        defer { opened.session.close() }
+        try await opened.waitUntilLoaded()
+
+        _ = try await opened.session.relationships.reloadRelationship(of: "12")
+        #expect(opened.ids == ["11", "12", "13"])
+
+        _ = try await opened.session.relationships.send(change, to: "12")
+        #expect(opened.ids == ["11", "13"])
+        #expect(opened.display.entriesCalls.last?.animatesRemoval == true)
+    }
+
     /// 期間を決めたミュートが明けた人の行は、使う人の操作の結果ではないので、閉じる動きを付けずに除く。
     @Test(.requestPurpose(.action)) func expiredMuteLeavesListWithoutAnimation() async throws {
         let clock = TestClock()

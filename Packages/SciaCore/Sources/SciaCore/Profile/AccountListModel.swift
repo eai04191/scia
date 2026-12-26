@@ -51,7 +51,7 @@ public final class AccountListModel {
         }
         session.register(self)
         session.relationships.addListener(owner: self) { [weak self] event in
-            guard case .hiddenChanged(let relationship, let byUser) = event else { return }
+            guard case .settled(let relationship, let byUser) = event else { return }
             self?.removeIfUnlisted(relationship, byUser: byUser)
         }
     }

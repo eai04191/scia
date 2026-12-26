@@ -37,9 +37,9 @@ public final class AccountRelationships {
         case updated(Relationship)
         /// そのIDの人の、フォロワー数が変わりうる変更をした。応答の関係には数がないので、出している画面はアカウントを再読み込みする。
         case followChanged(String)
-        /// ミュートかブロックを変えた。期間を決めたミュートが明けたときも届き、そのときは`byUser`がfalse。
-        /// ミュートとブロックの人のリストが、入らなくなった人の行を消すのに使う。`byUser`がfalseなら、使う人の操作の結果ではないので、見ている位置を動かさない。
-        case hiddenChanged(Relationship, byUser: Bool)
+        /// `send(_:to:)`の応答で、変わったあとの関係が分かった。期間を決めたミュートが明けたときも届き、そのときは`byUser`がfalse。
+        /// ミュートとブロックの人のリストが、もう入らない人の行を消すのに使う。別の端末で先に解除してあったことが、フォローなどの応答で分かることもあるので、何を変えても届く。`byUser`がfalseなら、使う人の操作の結果ではないので、見ている位置を動かさない。
+        case settled(Relationship, byUser: Bool)
         /// 自分がプロフィールで紹介している人が変わりうる変更をした。フォローの解除とブロックでも、サーバーが紹介を消すので届く。開いている自分のプロフィールは、紹介しているユーザーを再読み込みする。
         case endorsementsChanged
         /// `send(_:to:)`で、そのドメインのブロックを変えた。「ブロックしたドメイン」の画面が再読み込みするのに使う。
@@ -222,8 +222,9 @@ public final class AccountRelationships {
         if change.changesFollow || change.domain != nil {
             notify(.followChanged(id))
         }
-        if change.changesHidden, let relationship {
-            hiddenDidChange(relationship, byUser: true)
+        if let relationship {
+            if change.changesHidden { statuses?.setAccount(relationship) }
+            notify(.settled(relationship, byUser: true))
         }
         switch change {
         case .mute(let duration?):
@@ -272,11 +273,6 @@ public final class AccountRelationships {
         }
     }
 
-    private func hiddenDidChange(_ relationship: Relationship, byUser: Bool) {
-        statuses?.setAccount(relationship)
-        notify(.hiddenChanged(relationship, byUser: byUser))
-    }
-
     private static func muteExpiryKey(_ id: String) -> String { "muteExpiry:\(id)" }
 
     /// 期間を決めたミュートは、期限が来たら関係を再読み込みし、ミュートが明けていれば、一覧から除くのをやめる。
@@ -288,7 +284,8 @@ public final class AccountRelationships {
             do {
                 try await clock.sleep(for: duration + .seconds(60))
                 guard let self, let relationship = try await reloadRelationship(of: id), !relationship.muting else { return }
-                hiddenDidChange(relationship, byUser: false)
+                self.statuses?.setAccount(relationship)
+                notify(.settled(relationship, byUser: false))
             } catch is CancellationError {
                 // 所有者が閉じたか、期限が来る前に、期間を選び直したかミュートを解除した。
             } catch {

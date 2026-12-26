@@ -237,7 +237,7 @@ public final class ProfileModel {
             loadHeader(.action, [.account])
         case .endorsementsChanged where store.isMyself:
             loadHeader(.action, store.featuredShelves.parts)
-        case .updated, .followChanged, .hiddenChanged, .endorsementsChanged, .domainChanged:
+        case .updated, .followChanged, .settled, .endorsementsChanged, .domainChanged:
             break
         }
     }
