@@ -294,7 +294,7 @@ struct DomainBlocksRaceTests {
         relationships.receive(Relationship(id: "3", following: true))
         let profile = NSObject()
         var shown: [Relationship] = []
-        relationships.addListener(owner: profile, showing: "2") { event in
+        relationships.addListener(owner: profile, showing: { ["2"] }) { event in
             if case .updated(let relationship) = event { shown.append(relationship) }
         }
         let model = DomainBlocksModel(api: server.api, tasks: TaskScope(), relationships: relationships)

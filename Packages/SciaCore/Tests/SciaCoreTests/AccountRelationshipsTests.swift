@@ -10,13 +10,24 @@ struct AccountRelationshipsTests {
     /// 届いたことを記録する画面。
     @MainActor
     private final class Screen {
+        /// `sendingChanged`が届いた時点の、送っている途中の変更と、キャッシュした関係。
+        struct Sending: Equatable {
+            let changes: [UserRelationChange]
+            let relationship: Relationship?
+        }
+
         private(set) var events: [String] = []
+        private(set) var sendings: [Sending] = []
         /// 最後に届いた、相手ごとの関係。
         private(set) var relationships: [String: Relationship] = [:]
+        /// 出している人のID。
+        var shownIDs: [String]
+        private let source: AccountRelationships
 
-        /// - Parameter accountID: 出している人のID。
-        init(_ relationships: AccountRelationships, showing accountID: String? = nil) {
-            relationships.addListener(owner: self, showing: accountID) { [weak self] event in
+        init(_ relationships: AccountRelationships, showing shownIDs: String...) {
+            source = relationships
+            self.shownIDs = shownIDs
+            relationships.addListener(owner: self, showing: { [weak self] in self?.shownIDs ?? [] }) { [weak self] event in
                 self?.receive(event)
             }
         }
@@ -26,6 +37,7 @@ struct AccountRelationshipsTests {
             case .updated(let relationship):
                 relationships[relationship.id] = relationship
                 events.append("関係 \(relationship.id)")
+            case .sendingChanged(let id): sendings.append(Sending(changes: source.changesBeingSent(to: id), relationship: source[id]))
             case .followChanged(let id): events.append("フォロー \(id)")
             case .settled(let relationship, let byUser): events.append("変更後 \(relationship.id) 隠す=\(relationship.hidesStatuses) 操作=\(byUser)")
             case .endorsementsChanged: events.append("紹介")
@@ -146,6 +158,32 @@ struct AccountRelationshipsTests {
         _ = try await first.value
     }
 
+    /// 送り始めたことと送り終えたことを、どの画面にも伝える。前の変更の応答を待つ変更は、頼まれたときに伝える。重ねて送らなかった分は伝えない。
+    /// 送り終えたと伝えるときは、途中の変更から外れていて、変わったあとの関係が入っている。
+    @Test func tellsStartAndEndOfSending() async throws {
+        let server = RelationshipServer()
+        let gate = Gate()
+        server.hold(.follow, gate)
+        let relationships = make(server)
+        let screen = Screen(relationships)
+
+        let follow = Task { try await relationships.send(.follow, to: "2") }
+        try await waitUntil { gate.waiterCount == 1 }
+        let mute = Task { try await relationships.send(.mute(nil), to: "2") }
+        try await waitUntil { relationships.changesBeingSent(to: "2").count >= 2 }
+        #expect(try await relationships.send(.mute(nil), to: "2") == .alreadySending)
+        gate.open()
+        _ = try await follow.value
+        _ = try await mute.value
+
+        #expect(screen.sendings == [
+            Screen.Sending(changes: [.follow], relationship: nil),
+            Screen.Sending(changes: [.follow, .mute(nil)], relationship: nil),
+            Screen.Sending(changes: [.mute(nil)], relationship: Relationship(id: "2", following: true)),
+            Screen.Sending(changes: [], relationship: Relationship(id: "2", following: true, muting: true, mutingNotifications: true)),
+        ])
+    }
+
     /// 閉じたら、待っている変更は送らない。閉じたあとに頼んだ変更も送らず、どちらも閉じた理由の失敗になる。
     @Test func closedScopeSendsNothingMore() async throws {
         let server = RelationshipServer()
@@ -164,6 +202,23 @@ struct AccountRelationshipsTests {
         await #expect(throws: ClosedReason.self) { _ = try await block.value }
         await #expect(throws: ClosedReason.self) { _ = try await relationships.send(.mute(nil), to: "3") }
         #expect(server.sent == ["→follow 2"])
+    }
+
+    /// 頼まれてから送り始めるまでの間に閉じても、送っている途中の変更は残らない。
+    @Test func closingLeavesNoChangeBeingSent() async throws {
+        let server = RelationshipServer()
+        let tasks = TaskScope()
+        let relationships = make(server, tasks: tasks)
+        let screen = NSObject()
+        relationships.addListener(owner: screen) { event in
+            if case .sendingChanged = event { tasks.close() }
+        }
+
+        await #expect(throws: ClosedReason.self) { _ = try await relationships.send(.follow, to: "2") }
+
+        #expect(server.sent.isEmpty)
+        #expect(relationships.changesBeingSent(to: "2").isEmpty)
+        withExtendedLifetime(screen) {}
     }
 
     // MARK: - 再読み込みと変更の前後
@@ -306,8 +361,8 @@ struct AccountRelationshipsTests {
         #expect(screens.map(\.events) == [expected, expected])
     }
 
-    /// 失敗した変更は、何も伝えない。
-    @Test func failureTellsNothing() async throws {
+    /// 失敗した変更は、送り終えたことだけを伝える。関係は変わっていないので、ほかには何も伝えない。
+    @Test func failureTellsOnlyEndOfSending() async throws {
         let server = RelationshipServer()
         server.refuse(.block)
         let statuses = SessionStatuses()
@@ -318,6 +373,7 @@ struct AccountRelationshipsTests {
 
         await #expect(throws: RelationshipServer.Failure.self) { _ = try await relationships.send(.block, to: "2") }
 
+        #expect(screen.sendings == [Screen.Sending(changes: [.block], relationship: nil), Screen.Sending(changes: [], relationship: nil)])
         #expect(screen.events.isEmpty)
         #expect(list.changes.isEmpty)
         #expect(relationships["2"] == nil)
@@ -493,6 +549,20 @@ struct AccountRelationshipsTests {
         #expect(bystander.events.contains("ドメイン remote.example") == (origin != .screen))
         #expect(relationships["5"]?.following == true)
         #expect(relationships["6"]?.following == true)
+    }
+
+    /// 人のリストのように何人も出している画面には、ドメインのブロックを変えた時点で出している全員の分を、まとめて1回で再読み込みして伝える。受け取り始めたあとに、続きを読んで増えた人も入る。
+    @Test func domainBlockReloadsEveryoneOnScreen() async throws {
+        let server = RelationshipServer()
+        let relationships = make(server, accts: ["2": "bob@remote.example", "3": "carol@remote.example", "4": "dave@remote.example", "5": "erin@other.example"])
+        let list = Screen(relationships, showing: "2", "5")
+        list.shownIDs.append("3")
+
+        relationships.domainDidChange("remote.example", blocks: true)
+        try await waitUntil { list.relationships.count >= 2 }
+
+        #expect(list.relationships.keys.sorted() == ["2", "3"])
+        #expect(server.loads == ["読む 2,3"])
     }
 
     /// 解除したときは、紹介は変わらない。

@@ -148,7 +148,7 @@ public final class ProfileModel {
         self.tasks = tasks.child()
         actions = tasks.child()
         selected = Feed(tab: store.tab, store: store.timeline, tasks: self.tasks.child())
-        relationships.addListener(owner: self, showing: account.id) { [weak self] event in
+        relationships.addListener(owner: self, showing: { [account.id] }) { [weak self] event in
             self?.relationshipsDidChange(event)
         }
     }
@@ -237,7 +237,7 @@ public final class ProfileModel {
             loadHeader(.action, [.account])
         case .endorsementsChanged where store.isMyself:
             loadHeader(.action, store.featuredShelves.parts)
-        case .updated, .followChanged, .settled, .endorsementsChanged, .domainChanged:
+        case .updated, .sendingChanged, .followChanged, .settled, .endorsementsChanged, .domainChanged:
             break
         }
     }

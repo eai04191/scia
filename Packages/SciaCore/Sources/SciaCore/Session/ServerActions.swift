@@ -286,6 +286,7 @@ public struct ServerAction {
 
     /// サーバーに送る。
     /// - Parameter finish: 結果を渡して1回だけ呼ぶ。同じ操作の結果を待っていて送らなかったときと、ウィンドウのアカウントのセッションを閉じたあとは呼ばない。
+    ///   ボタンの途中の表示を、これで戻す作りにしない。呼ばれなかったときに、選択できないまま残る。人との関係を変えるボタンの途中の表示は、`AccountRelationships.changesBeingSent(to:)`で決める。
     public func send(_ finish: @escaping @MainActor (Outcome) -> Void) {
         start(finish)
     }
