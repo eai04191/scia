@@ -565,21 +565,20 @@ struct AppSettingsTests {
         #expect(choices.contextNameStyle == AppearanceChoices().contextNameStyle)
     }
 
-    /// 引用とXの投稿の並べ方は、「投稿と同じ」なら投稿の並べ方に従い、ほかは投稿によらずその並べ方にする。重ねた写真の選択肢は、どちらかで重ねるときに効く。
+    /// 引用とXの投稿の並べ方は、「投稿と同じ」なら投稿の並べ方に従い、ほかは投稿によらずその並べ方にする。
     @Test(arguments: [
-        (EmbedMediaArrangement.sameAsPost, MediaArrangement.belowBody, MediaArrangement.belowBody, false),
-        (.sameAsPost, .besideBody, .besideBody, true),
-        (.besideBody, .belowBody, .besideBody, true),
-        (.belowBody, .besideBody, .belowBody, true),
-        (.belowBody, .belowBody, .belowBody, false),
+        (EmbedMediaArrangement.sameAsPost, MediaArrangement.belowBody, MediaArrangement.belowBody),
+        (.sameAsPost, .besideBody, .besideBody),
+        (.besideBody, .belowBody, .besideBody),
+        (.belowBody, .besideBody, .belowBody),
+        (.belowBody, .belowBody, .belowBody),
     ])
-    func embedMediaArrangementResolvesAgainstPost(embed: EmbedMediaArrangement, post: MediaArrangement, resolved: MediaArrangement, stacks: Bool) {
+    func embedMediaArrangementResolvesAgainstPost(embed: EmbedMediaArrangement, post: MediaArrangement, resolved: MediaArrangement) {
         var choices = AppearanceChoices()
         choices.mediaArrangement = post
         choices.embedMediaArrangement = embed
 
         #expect(choices.resolvedEmbedMediaArrangement == resolved)
-        #expect(choices.stacksMediaBesideBody == stacks)
     }
 
     /// 保存がないか、JSONとして読めなければ、すべて既定値にする。

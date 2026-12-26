@@ -115,11 +115,6 @@ public struct AppearanceChoices: Codable, Hashable, Sendable {
         embedMediaArrangement.resolved(post: mediaArrangement)
     }
 
-    /// 投稿または引用・Xの投稿カードのどちらかで、添付ファイルを本文の右に重ねて表示しているか。重ねた写真のみに適用される選択肢を有効にするかを判定する。
-    public var stacksMediaBesideBody: Bool {
-        mediaArrangement == .besideBody || resolvedEmbedMediaArrangement == .besideBody
-    }
-
     /// スレッドで開いた投稿で、非表示のパーツをすべて表示するときの選択肢。パーツ自体の有無はレイアウトで決まるため、スレッドで開いた投稿は標準レイアウトで組む（docs/post-layout.md）。
     /// パーツ内部のスイッチ（サイト名を表示、件数を表示など）は表示されるパーツ内の設定なので変更しない。ブーストした人の表記の「表示しない」のみ、投稿コンテキストのテキストパーツを表示するため既定の表記に戻す。
     public var revealingAllParts: Self {
