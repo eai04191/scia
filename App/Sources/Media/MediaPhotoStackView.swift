@@ -149,6 +149,8 @@ final class MediaPhotoStackView: PhotoStackView {
             photo.isHidden = false
             // 奥の写真のバッジは、隅からのぞいて手前の写真のものに見えるため出さない。
             photo.tile.hidesBadge = index > 0 || !content.showsBadges
+            // 奥の写真の再生アイコンは、ビューアの開閉で手前の写真を隠している間だけ見えるため出さない。
+            photo.tile.hidesPlay = index > 0
             // 中身を描かない写真（傾けないときの奥の写真）は、ぼかすときと同じく画像を読まず、blurhashだけを下地にする。見えない画像を通信しないため。
             photo.tile.apply(attachments[index], hiddenCount: 0, isCovered: content.isCovered || !photo.showsContent, policy: content.thumbnailPolicy)
         }

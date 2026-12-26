@@ -472,12 +472,17 @@ final class MediaTileView: UIButton, MediaViewerSource {
         didSet { updateDecoration() }
     }
 
+    /// 動画の再生アイコンを出さない。タイムラインで重ねた写真の、奥の写真に使う。
+    var hidesPlay = false {
+        didSet { updateDecoration() }
+    }
+
     /// 開くとタイムラインより明るくなる設定か。サムネイルがHDRなら、HDRのバッジを出す。
     private var marksHDR = false {
         didSet { updateDecoration() }
     }
 
-    /// 動画の再生アイコンを出す。
+    /// 再生アイコンを出す種類（動画）か。
     private var showsPlay = false
     /// 中央に出す記号。
     private var symbol: MediaTileDecoration.Symbol?
@@ -494,7 +499,7 @@ final class MediaTileView: UIButton, MediaViewerSource {
         let showsHDR = marksHDR && isHDRThumbnail
         // 消していても大きさと位置は決めておき、「外観」の「投稿」のプレビューで、バッジがあった位置を示せるようにする。
         decorationView.decoration = MediaTileDecoration(
-            showsPlay: showsPlay,
+            showsPlay: showsPlay && !hidesPlay,
             badgeMarks: marks + (showsHDR ? [.hdr] : []),
             showsBadge: !hidesBadge,
             symbol: symbol,

@@ -144,6 +144,21 @@ struct TimelineMediaTests {
         #expect(zip(dimmings, dimmings.dropFirst()).allSatisfy { $1 > $0 }, "奥ほど暗くなっていません: \(dimmings)")
     }
 
+    /// バッジと再生アイコンは、手前の写真にだけ出す。奥の写真のものは、ビューアの開閉で手前の写真を隠している間に見える。
+    @Test func onlyFrontPhotoIsDecorated() throws {
+        let videos = (1...3).map { MediaAttachment(id: "\($0)", type: .video, url: nil, previewUrl: nil, description: "説明") }
+        var content = MediaGridView.Content(attachments: videos, cover: nil, tallestAspectRatio: 0.75, thumbnailPolicy: .offline, spacing: 4)
+        content.arrangement = .stack(side: 64)
+        content.tiltsStack = true
+        let stack = MediaPhotoStackView(store: .offline)
+        stack.apply(content, coverAccessibilityLabel: "")
+
+        let decorations = try videos.indices.map { try #require(stack.tile(at: $0)).decorationLayout.decoration }
+
+        #expect(decorations.map(\.showsBadge) == [true, false, false])
+        #expect(decorations.map(\.showsPlay) == [true, false, false])
+    }
+
     /// サムネイルの高さは添付ファイルの縦横比で決まり、画像が届く前から確定している。
     @Test func gridHeightFollowsAttachmentAspectRatio() throws {
         let harness = try TimelineHarness()
