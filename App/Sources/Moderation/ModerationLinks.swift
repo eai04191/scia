@@ -30,6 +30,7 @@ struct ModerationLinks: View {
     private func accountList(_ kind: AccountListKind, title: String) -> some View {
         EmbeddedViewController { context.makeAccountList(kind) }
             .ignoresSafeArea()
+            .showsNoticesAboveSheet()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
     }

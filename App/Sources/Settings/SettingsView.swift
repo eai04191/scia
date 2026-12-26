@@ -469,9 +469,7 @@ private final class SettingsHostingController: UIHostingController<SettingsView>
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        let overlay = NoticeOverlay.installed(in: view.window)
-        overlay?.bringToFront()
-        overlay?.update()
+        noticeOverlay?.raiseAboveSheet()
     }
 
     /// 大きなタイトルの伸縮や、下層画面への遷移でナビゲーションバーの高さが変わったら、列をそのすぐ下へ置き直す。
@@ -484,14 +482,7 @@ private final class SettingsHostingController: UIHostingController<SettingsView>
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         guard isBeingDismissed else { return }
-        // 閉じ始めたら、列をシートの下へ戻す。閉じる途中のシートの上にチップが浮いたままにならないようにする。閉じるのをやめたら手前へ戻す。
-        let window = view.window
-        NoticeOverlay.installed(in: window)?.returnBelowPresentations()
-        transitionCoordinator?.animate(alongsideTransition: nil) { context in
-            guard context.isCancelled, let overlay = NoticeOverlay.installed(in: window) else { return }
-            overlay.bringToFront()
-            overlay.update()
-        }
+        noticeOverlay?.returnBelowClosingSheet(along: transitionCoordinator)
     }
 
     override func viewDidDisappear(_ animated: Bool) {

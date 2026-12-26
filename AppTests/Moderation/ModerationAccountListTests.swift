@@ -101,4 +101,28 @@ struct ModerationAccountListTests {
         try await waitUntil { !list.displayedItemIDs.contains(.account("11")) }
         #expect(list.displayedItemIDs == [.account("12"), .account("13")])
     }
+
+    /// URLで開いたシートでpull to refreshして読めなかったら、チップをシートの上に出す。
+    @Test func refreshFailureIsShownAboveSheet() async throws {
+        let refuses = Mutex(false)
+        let harness = try SessionHarness(transport: ScriptedTransport { request in
+            refuses.withLock({ $0 }) ? (403, Data(#"{"error":"This action is not allowed"}"#.utf8)) : Self.respond(to: request)
+        })
+        let session = harness.makeSession(for: harness.credential)
+        defer { session.stop() }
+        let window = try SessionHarness.show(session)
+        defer { window.isHidden = true }
+        let overlay = NoticeOverlay.install(in: window, center: session.notices)
+        session.open(try #require(URL(string: "\(AppURL.scheme)://accounts/muted").flatMap(AppURL.init)))
+        let sheet = try #require(session.rootViewController.presentedViewController as? UINavigationController)
+        let list = try #require(sheet.viewControllers.first as? TimelineViewController)
+        try await waitUntil { list.displayedItemIDs.contains(.account("11")) && !sheet.isBeingPresented }
+
+        refuses.withLock { $0 = true }
+        list.collectionView.refreshControl?.sendActions(for: .valueChanged)
+        try await waitUntil { overlay.column.stack.transientNotice != nil }
+        let container = try #require(sequence(first: sheet.view, next: \.superview).first { $0.superview === window })
+        #expect(try #require(window.subviews.firstIndex(of: overlay)) > #require(window.subviews.firstIndex(of: container)))
+        #expect(overlay.column.frame.minY >= sheet.navigationBar.convert(sheet.navigationBar.bounds, to: window).maxY)
+    }
 }

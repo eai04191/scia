@@ -62,6 +62,7 @@ struct AccountView: View {
                 NavigationLink(as: .screen(.announcements)) {
                     EmbeddedViewController(make: context.makeAnnouncements)
                         .ignoresSafeArea()
+                        .showsNoticesAboveSheet()
                         .navigationTitle(SettingsTexts.Account.announcements)
                         .navigationBarTitleDisplayMode(.inline)
                 } label: {

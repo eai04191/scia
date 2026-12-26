@@ -1639,7 +1639,7 @@ final class SessionController {
     /// `scia://accounts/<muted|blocked>`で開く、単独のシート。アカウントの画面からは、その中で進むので使わない。
     private func presentModerationList(_ kind: AccountListKind) {
         let viewController = makeModerationList(kind)
-        let navigation = UINavigationController(rootViewController: viewController)
+        let navigation = NoticeSheetNavigationController(rootViewController: viewController)
         // 閉じるボタンは、お知らせのシートと同じ形にする。右上はデバッグメニューのボタンが使うので、左に置く。
         viewController.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak navigation] _ in
             navigation?.dismiss(animated: true)
@@ -1745,7 +1745,7 @@ final class SessionController {
             shown?.dismiss(animated: true, completion: open)
         }
         shown = controller
-        let navigation = AnnouncementsNavigationController(rootViewController: controller)
+        let navigation = NoticeSheetNavigationController(rootViewController: controller)
         presentedAnnouncements = navigation
         (presenter ?? rootViewController).presentOnFrontmost(navigation, as: .screen(.announcements), animated: true)
     }

@@ -19,10 +19,8 @@ final class AnnouncementsViewController: UIViewController {
     var notices: NoticeCenter?
 
     private let model: AnnouncementsModel
-    /// アカウントの画面の中の1画面として置いている。単独のシートならfalse。閉じるボタンを置かず、離れたときの片づけと、チップの列を出す場所を自分で受け持つ。
+    /// アカウントの画面の中の1画面として置いている。単独のシートならfalse。閉じるボタンを置かず、離れたときの片づけを自分で受け持つ。
     private let isEmbedded: Bool
-    /// 中の1画面として出ていたウインドウ。離れるときに、チップの列を戻すのに使う。
-    private weak var shownWindow: UIWindow?
     private let completion: TextInputCompletion
     private let settings: AppSettings
     private let emojiImages: EmojiImageStore<UIImage>
@@ -126,11 +124,6 @@ final class AnnouncementsViewController: UIViewController {
         isShown = true
         visibleIDs = []
         showVisibleEntries()
-        // 中の1画面では、チップの列を自分でアカウントの画面のシートの上へ出す。単独のシートでは`AnnouncementsNavigationController`が出す。
-        if isEmbedded {
-            shownWindow = view.window
-            NoticeOverlay.installed(in: view.window)?.bringToFront()
-        }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -141,9 +134,6 @@ final class AnnouncementsViewController: UIViewController {
         // 中の1画面は、上に重ねるものが見えなくするシートではないので、見えなくなるのは戻ったときとアカウントの画面を閉じたときだけ。
         guard isEmbedded || isBeingDismissed || navigationController?.isBeingDismissed == true else { return }
         model.disappear()
-        if isEmbedded {
-            NoticeOverlay.installed(in: shownWindow)?.returnBelowPresentations()
-        }
     }
 
     override func viewDidLayoutSubviews() {
@@ -496,40 +486,4 @@ extension AnnouncementsViewController: LinkMenuHost {
 
     /// お知らせの本文には投稿した人がいないため、ハッシュタグのメニューに「ユーザーの投稿」は出ない。
     func openHashtag(_ name: String, of account: Account) {}
-}
-
-/// お知らせのシートの入れ物。開いている間は、アプリ内通知のチップの列をシートの上へ出し、ナビゲーションバーのすぐ下に置く。
-/// シートの中で起きた失敗（リアクション）や、リンクのメニューのコピーのチップが、シートに覆われて見えなくならないようにするため。
-final class AnnouncementsNavigationController: UINavigationController, NoticeScreen {
-    func noticePlacement(below: CGFloat) -> NoticePlacement {
-        guard let view = viewIfLoaded, view.window != nil else { return NoticePlacement(top: below) }
-        return NoticePlacement(top: view.convert(CGPoint(x: 0, y: navigationBar.frame.maxY + 8), to: nil).y)
-    }
-
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        NoticeOverlay.installed(in: view.window)?.bringToFront()
-    }
-
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        guard isBeingDismissed else { return }
-        // 閉じ始めたら、列をシートの下へ戻す。閉じる途中のシートの上にチップが浮いたままにならないようにする。
-        let window = view.window
-        transitionCoordinator?.animate(alongsideTransition: nil) { context in
-            guard !context.isCancelled else {
-                NoticeOverlay.installed(in: window)?.bringToFront()
-                return
-            }
-            NoticeOverlay.installed(in: window)?.returnBelowPresentations()
-        }
-    }
-}
-
-/// アカウントの画面の中の1画面として置いたお知らせは、チップの列を、その画面のナビゲーションバーのすぐ下に置く。
-extension AnnouncementsViewController: EmbeddedNoticeScreen {
-    func noticePlacement(below: CGFloat) -> NoticePlacement {
-        guard isEmbedded, let view = viewIfLoaded, view.window != nil else { return NoticePlacement(top: below) }
-        return NoticePlacement(top: view.convert(CGPoint(x: 0, y: view.safeAreaInsets.top + 8), to: nil).y)
-    }
 }

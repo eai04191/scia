@@ -21,7 +21,7 @@ struct AnnouncementsViewControllerTests {
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 390, height: 600)
         let controller = AnnouncementsViewController(model: model, completion: TextInputCompletion(completion: CompletionModel(sources: .unavailable, settings: TuningCatalog.completionSettings(in: AppDependencies.tuning)), recentEmojis: nil, settings: AppDependencies.settings), settings: AppDependencies.settings)
-        window.rootViewController = AnnouncementsNavigationController(rootViewController: controller)
+        window.rootViewController = NoticeSheetNavigationController(rootViewController: controller)
         window.isHidden = false
         window.layoutIfNeeded()
         return (window, controller)
@@ -37,32 +37,22 @@ struct AnnouncementsViewControllerTests {
         return view.subviews.flatMap(entries(in:))
     }
 
-    /// 単独のシートでは閉じるボタンを置く。アカウントの画面の中の1画面では戻るボタンで離れるので置かず、チップの列をナビゲーションバーのすぐ下に置かせる。
-    @Test func embeddedScreenHasNoCloseButtonAndPlacesNotices() async throws {
+    /// 単独のシートでは閉じるボタンを置く。アカウントの画面の中の1画面では戻るボタンで離れるので置かない。
+    @Test func embeddedScreenHasNoCloseButton() {
         let operations = AnnouncementsModel.Operations(list: { AnnouncementList(announcements: []) }, dismiss: { _ in }, addReaction: { _, _ in }, removeReaction: { _, _ in })
         func controller(isEmbedded: Bool) -> AnnouncementsViewController {
             let model = AnnouncementsModel(operations: operations, streamingHub: nil, tasks: TaskScope())
             let completion = TextInputCompletion(completion: CompletionModel(sources: .unavailable, settings: TuningCatalog.completionSettings(in: AppDependencies.tuning)), recentEmojis: nil, settings: AppDependencies.settings)
             return AnnouncementsViewController(model: model, completion: completion, isEmbedded: isEmbedded, settings: AppDependencies.settings)
         }
-        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(x: 0, y: 0, width: 390, height: 600)
 
         let standalone = controller(isEmbedded: false)
         standalone.loadViewIfNeeded()
         #expect(standalone.navigationItem.rightBarButtonItem != nil)
 
         let embedded = controller(isEmbedded: true)
-        let navigation = UINavigationController(rootViewController: embedded)
-        window.rootViewController = navigation
-        window.isHidden = false
-        window.layoutIfNeeded()
+        embedded.loadViewIfNeeded()
         #expect(embedded.navigationItem.rightBarButtonItem == nil)
-        #expect(embedded.noticePlacement(below: 0).top == navigation.navigationBar.frame.maxY + 8)
-        // 中の1画面でなければ、下の画面が決めた位置をそのまま使う。
-        #expect(standalone.noticePlacement(below: 40).top == 40)
-        window.isHidden = true
     }
 
     /// お知らせの画面を閉じる道筋。
@@ -93,7 +83,7 @@ struct AnnouncementsViewControllerTests {
         window.isHidden = false
         defer { window.isHidden = true }
 
-        let navigation = isEmbedded ? UINavigationController(rootViewController: UIViewController()) : AnnouncementsNavigationController(rootViewController: controller)
+        let navigation = isEmbedded ? UINavigationController(rootViewController: UIViewController()) : NoticeSheetNavigationController(rootViewController: controller)
         try await root.presentForTesting(navigation)
         if isEmbedded {
             navigation.pushViewController(controller, animated: false)

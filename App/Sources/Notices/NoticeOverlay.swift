@@ -7,7 +7,7 @@ import UIKit
 /// 列は最前面の画面（`NoticeScreen`）が上から占有している領域のすぐ下に配置する。最前面の画面は、ウィンドウのルートビューコントローラーから、
 /// コンテナ（タブ、ナビゲーション）は表示中の子へ、モーダル表示画面は配置を決める画面（ビューア）へ、それぞれ辿って特定する。
 ///
-/// ウィンドウ内ではルート画面のすぐ上に配置し、シートやアラートはその上に重なって列を覆う。ビューアを開いたときだけビューアの上へ移動する。
+/// ウィンドウ内ではルート画面のすぐ上に配置し、シートやアラートはその上に重なって列を覆う。ビューアや、中で起きたことを知らせるシート（設定の画面など）を開いている間だけ、その上へ移動する。
 final class NoticeOverlay: UIView {
     let notices: NoticeCenter
     let column = NoticeColumnView()
@@ -17,6 +17,8 @@ final class NoticeOverlay: UIView {
     private var persistentNotices = PersistentNotices()
     /// 画面遷移アニメーションに追従している間はtrue。スクロール等による毎フレームの再配置リクエストは遷移完了まで見送る。
     private var isFollowingTransition = false
+    /// 列を上に残したまま閉じているシート。閉じ終えるか、閉じるのをやめるまで、列の位置を変えない。
+    private weak var closingSheet: UIViewController?
     /// 最後に計算した列の上端位置。指を離したときにこの位置へ移動する。
     private var placedTop: CGFloat?
     /// 上スワイプで閉じた常駐アプリ内通知と、その時点で保持していた常駐通知のID一覧。
@@ -81,12 +83,12 @@ final class NoticeOverlay: UIView {
     }
 
     /// ビューアを閉じ終えたらルートビューのすぐ上へ戻し、背後にあるシート（アプリ内Safariなど）が再び列を覆うようにする。
-    /// 別のビューアが開いている場合は、その上に出したままにする。
+    /// 列を上に出す画面がほかに開いている場合は、その上に出したままにする。
     func returnBelowPresentations() {
         guard let window, let root = window.rootViewController?.viewIfLoaded else { return }
         var current = window.rootViewController
         while let next = current?.presentedViewController {
-            if next is any NoticeScreen, !next.isBeingDismissed { return }
+            if !next.isBeingDismissed, next is any NoticeScreen || Self.embeddedScreen(in: next) != nil { return }
             current = next
         }
         var base: UIView = root
@@ -95,6 +97,58 @@ final class NoticeOverlay: UIView {
         }
         guard base.superview === window else { return }
         window.insertSubview(self, aboveSubview: base)
+    }
+
+    // MARK: シートの上へ出す
+
+    /// シートか、シートの中の1画面が出たら呼ぶ。列をシートの上へ出し、その画面が決める位置に置く。
+    func raiseAboveSheet() {
+        bringToFront()
+        update()
+    }
+
+    /// `raiseAboveSheet()`を呼んだ画面が離れたら呼ぶ。列をシートの下へ戻し、後ろの画面が決める位置に置く。
+    func returnBelowSheet() {
+        returnBelowPresentations()
+        update()
+    }
+
+    /// `raiseAboveSheet()`を呼んだシートを閉じ始めたら呼ぶ。読んでいるチップがシートの後ろに隠れたり、閉じるのをやめたときに動いたりしないよう、閉じ終えるまで、列をシートの上の見えている位置に残す。
+    func stayAbove(closing sheet: UIViewController) {
+        closingSheet = sheet
+    }
+
+    /// `stayAbove(closing:)`で列を残したシートを閉じ終えたら呼ぶ。列をシートの下へ戻し、見えている位置から、後ろの画面が決める位置へ動かす。
+    func returnBelowClosedSheet() {
+        returnBelowPresentations()
+        follow(nil)
+    }
+
+    /// `raiseAboveSheet()`を呼んだシートを閉じ始めたら呼ぶ。閉じる途中のシートの上にチップが浮いたままにならないよう、すぐシートの下へ戻す。閉じるのをやめたら、上へ出し直す。
+    func returnBelowClosingSheet(along coordinator: (any UIViewControllerTransitionCoordinator)?) {
+        returnBelowSheet()
+        coordinator?.animate(alongsideTransition: nil) { [weak self] context in
+            if context.isCancelled { self?.raiseAboveSheet() }
+        }
+    }
+
+    /// `raiseAboveSheet()`を呼んだ1画面から、シートの中で前の画面へ戻り始めたら呼ぶ。戻ると列はシートの下に隠れるので、戻り終えたところで1フレームで消えないよう、位置を変えずに画面と一緒に薄くする。
+    /// シートのほうが列を上に出したままにする（設定の画面）なら、前の画面でも見えるので薄くしない。
+    func fadeOutLeavingEmbeddedScreen(along coordinator: (any UIViewControllerTransitionCoordinator)?) {
+        guard let coordinator, !(window?.rootViewController?.frontmostPresented is any NoticeScreen) else { return }
+        isFollowingTransition = true
+        coordinator.animate(alongsideTransition: { [weak self] _ in
+            self?.alpha = 0
+        }, completion: { [weak self] context in
+            guard let self else { return }
+            isFollowingTransition = false
+            if context.isCancelled {
+                update()
+            } else {
+                returnBelowSheet()
+            }
+            alpha = 1
+        })
     }
 
     // MARK: 前面の画面
@@ -157,7 +211,7 @@ final class NoticeOverlay: UIView {
         refreshContent(placement)
         column.setChromeHidden(placement.hidesChrome, animated: true)
         column.stack.screenAlpha = placement.screenAlpha
-        if case .inherited = movement, isFollowingTransition { return }
+        if case .inherited = movement, isFollowingTransition || closingSheet?.isBeingDismissed == true { return }
         move(toTop: placement.top, movement)
     }
 
