@@ -1911,7 +1911,7 @@ final class SessionController {
         }
     }
 
-    /// 確定したURLやハンドルが1つに決まったら、結果のリストの上に開く。待つ間にタブを移ったり、ほかの画面を開いたりしていたら開かない。
+    /// 確定したURLやハンドルが1つに決まったら、結果のリストの上に開く。ほかのタブやほかの画面にいるときに決まったら開かない。待つ間に離れても、決まる前に戻っていれば開く。
     private func open(_ found: SearchModel.Found, from search: SearchViewController) {
         guard let list = search.shownList, list.view.window != nil, search.navigationController?.topViewController === search else { return }
         // 添付ファイルのビューアのように元の画面をウインドウに残したまま重ねる画面は、ナビゲーションの外にあるため、重ねている画面で見る。検索欄（`UISearchController`）は除く。

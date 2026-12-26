@@ -78,7 +78,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - 画面は`TimelineDisplay`に従う。モデルからの命令（位置を保つ行、上端に置く行、消える行を動かすか）を守るのがUIの役目
 - どの行を既読として報告し、どんな間は報告しないかは`ReadVisibility`。選んだ行のIDをそのまま`markRead(_:)`に渡す
 - 末尾の何行手前で続きを読み、どのギャップをどちらの端から読むかは`TimelineLoadTrigger`。末尾に近いかは、行が新しく画面に出たときだけ判定して`approachEnd()`を呼ぶ。続きを読み終えた直後に呼び直すと、行を増やさない応答が続くサーバーへリクエストを送り続ける。近づいたギャップは`approachGap(_:from:)`に渡す。ギャップの行を選択したら、`gapDirection(for:in:)`で決めた向きを`selectGap(_:from:)`に渡す
-- スクロールが止まったときと、まとめて行う操作のために行を選ぶのをやめたときは、`interactionDidSettle()`を呼ぶ。`TimelineDisplay.isUserInteracting`がtrueの間に溜めた新着は、ここで入る。選ぶのをやめたときにまだスクロールしていれば、止まってから呼ぶ
+- スクロールが止まったときと、まとめて行う操作のために行を選ぶのをやめたときは、`interactionDidSettle()`を呼ぶ。`TimelineDisplay.isUserInteracting`がtrueの間に溜めた新着は、ここで入る。行を選んでいる間は、スクロールが止まっても呼ばず、選ぶのをやめたときに呼ぶ（[batch-actions.md](batch-actions.md)の「選んでいる間」）。選ぶのをやめたときにまだスクロールしていれば、止まってから呼ぶ
 - 本文を先に組み立てる行は`TimelineTextPrefetch.indices`。表示範囲と前回の表示範囲を渡すと、準備件数を増やさずに高速スクロールの移動先を優先する
 - 引用元のカードは`session.statuses.quoteSources`を当てて出し、`onQuoteSourcesChange`で再描画する
 - サムネイルにどの画像を読むかは`MediaThumbnailSelection`に、`NetworkConditionsMonitor.thumbnailPolicy(settings:tuning:)`の条件を渡して決める
@@ -97,6 +97,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
   - リストのメンバーは`changeMember(_:adds:)`で足したり外したりする。失敗は`onMemberFailure`で届くので、必ず出す
   - 足す人を探す画面のモデルは`ListMemberSearchModel(members:session:)`で、メンバーの画面のモデルから作る（[lists.md](lists.md)の「メンバー」）。`isLoaded`がtrueになるまでは開けないようにする。検索欄の下に`content`を出し、検索欄の文字は、変換の途中かと一緒に`update(_:isComposing:)`へ渡す。変換を確定して文字が変わらなくても、もう一度渡す
 - 検索の画面は`SearchScreenModel(recents:session:)`で作る。検索欄の下の1つのリストに、打っている間は候補と最近の検索を、確定したら結果を並べる（[search.md](search.md)）。リストは`TimelineModel`の関数でつなぎ、検索欄で起きたことは`beginEditing(_:)`、`update(_:isComposing:)`、`submit(_:)`、`returnToResults()`で伝える
+  - 結果を並べている間（`isShowingResults`）に使う人が検索欄の文字を変えたら、`update(_:isComposing:)`ではなく`beginEditing(_:)`を呼ぶ。消すボタンのように、フォーカスを入れずに変わったときも呼ぶ。呼ばないと、文字を消しても前の結果が残る
   - `onSubmit`で欄の語を替えてフォーカスを外し、`showsList`がfalseの間はリストを隠す。`onLeaveResults`でスクロール位置を記録し、`returnToResults()`で結果に戻したら置き直す
   - 投稿と人のほかの行（`TimelineEntry.search`）を選択したら`select(_:)`へ渡し、返ったものを開く。「すべて見る」のリストは`SearchModel(input:category:session:)`で作る
   - `onFound`で届いた投稿か人は、検索の画面がいちばん手前に見えているときだけ開く
@@ -105,7 +106,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
   - `store`と`isRelationshipSlow`はObservationで追って描く。`shelves`と`showsTabs`は、並びと同じコマで替えられるよう、替わったときに呼ばれる`onHeaderChange`で描く。画面遷移に合わせて待たせるなら、`afterTransition`を入れる
   - ヘッダーがあるので、行がないときの読み込み中と失敗（`TimelineContentState`）は、画面の中央ではなくヘッダーの下に出す
   - タブは`select(_:)`、「投稿」の絞り込みは`setPostsFilter(_:)`、フォローのボタンは`toggleFollow()`、関係を読めなかったときの再試行は`reloadRelationship()`を呼ぶ。`toggleFollow()`は確かめずに送るので、`FollowState.toggleChange`に確認（`Confirmation.relationChange`）があれば先に出す。送れなければ`onFollowFailure`に届く
-  - タブに置くプロフィールは`readsNewWhileShown: true`で作り、`setVisible(_:)`のほかに`enterForeground()`と`enterBackground()`も呼ぶ（[tabs.md](tabs.md)の「プロフィール」）
+  - タブに置くプロフィールは`readsNewWhileShown: true`で作り、画面に出ているかを`setVisible(_:)`で伝える（[tabs.md](tabs.md)の「プロフィール」）。`enterBackground()`と`enterForeground()`も呼ぶのは、OSがバックグラウンドでアプリを止めるUIだけ
   - ほかの画面で変えたフォロー、固定、注目のハッシュタグ、紹介しているユーザーと、編集した自分のプロフィールは、自分で反映する
 - 保留中の通知（`NotificationRequestsModel`）には、人数を持つ`NotificationPolicyModel`と、通知のタブの`NotificationsModel`を渡す。受け入れか無視が済んだあとの人数の再読み込みと、受け入れた通知の取り込みを待つのは、モデルが行う（[notification-filter.md](notification-filter.md)）。通知のタブに置くボタンのバッジと読み上げは`SessionTexts.pendingRequestsBadge(count:)`と`pendingRequests(count:)`
 - `ScheduledStatusesModel`は、画面が`ScheduledStatusesDisplay`なのと、画面に出るたびに`appear()`、消えたときに`disappear()`を呼ぶところだけが違う。`appear()`で最新の予約を読む

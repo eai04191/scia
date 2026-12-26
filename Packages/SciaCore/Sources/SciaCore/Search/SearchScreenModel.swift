@@ -32,6 +32,7 @@ public final class SearchScreenModel: TimelineModel {
     /// 並べている結果を候補に替える直前に呼ぶ。`returnToResults()`で結果に戻したときに置き直せるよう、スクロール位置を記録しておく。
     public var onLeaveResults: (() -> Void)?
     /// 確定したURLかハンドルが、投稿か人の1つに決まったときに呼ぶ。検索の画面がいちばん手前に見えていれば、それを開く。
+    /// 見るのは決まった時点の状態だけにする。待つ間に離れても、決まる前に検索の結果へ戻っていれば開く。検索欄で打ち直している間に決まったら、呼ばない。
     public var onFound: ((SearchModel.Found) -> Void)?
 
     private let session: AccountSession
@@ -60,6 +61,7 @@ public final class SearchScreenModel: TimelineModel {
     // MARK: - 検索欄
 
     /// 検索欄にフォーカスが入ったときに、欄の語を渡して呼ぶ。結果を並べていれば、欄の語と違う結果が見えないよう候補に替え、一番上から見せる。
+    /// 結果を並べている間（`isShowingResults`）に、使う人が欄の文字を変えたときにも呼ぶ。消すボタンのように、フォーカスを入れずに変わることもあるため。渡した語の候補も探すので、続けて`update(_:isComposing:)`を呼ばなくてよい。
     public func beginEditing(_ text: String) {
         suggestions.update(text)
         guard isShowingResults else { return }
@@ -70,7 +72,7 @@ public final class SearchScreenModel: TimelineModel {
     }
 
     /// 検索欄の文字が変わったときに呼び、候補を探す。
-    /// 結果を並べている間は何もしない。語を確定したときや検索欄を閉じたときに、UIが欄の語を替えたことで呼ばれても、結果を並べたままにするため。
+    /// 結果を並べている間は何もしない。語を確定したときや検索欄を閉じたときに、UIが欄の語を替えたことで呼ばれても、結果を並べたままにするため。使う人が文字を変えたときは、`beginEditing(_:)`を呼ぶ。
     /// - Parameter isComposing: 日本語などを変換している途中か（iOSでは`UITextInput.markedTextRange`がnilでない）。変換の途中の文字では探さないので、文字が変わらなくても、確定したときにもう一度呼ぶ。
     public func update(_ text: String, isComposing: Bool) {
         guard !isComposing, !isShowingResults else { return }

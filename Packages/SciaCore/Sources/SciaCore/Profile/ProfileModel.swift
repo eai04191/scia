@@ -407,12 +407,13 @@ public final class ProfileModel {
     }
 
     /// アプリがバックグラウンドに入ったときに呼ぶ。戻るまで、新着を読まない。
+    /// OSがバックグラウンドでアプリを止めるプラットフォーム（iOS）だけが呼び、止めないプラットフォーム（macOS）では呼ばない。呼ばなければ、見せている間は読み続ける。
     public func enterBackground() {
         isInForeground = false
         restartPolling()
     }
 
-    /// アプリに戻ったときに呼ぶ。見せているままなら、離れていた間の新着を読む。
+    /// アプリに戻ったときに呼ぶ。見せているままなら、離れていた間の新着を読む。`enterBackground()`を呼んだUIだけが呼ぶ。
     public func enterForeground() {
         isInForeground = true
         restartPolling()

@@ -74,6 +74,7 @@ public final class ScheduledStatusesModel {
 
     /// `session`の部品で作り、`session`に登録する。電波の回復などのやり直しと、トークンが無効と分かったときに止めるのを`session`から、投稿欄で予約した投稿を`session.statuses`から受け取る。
     /// - Parameter myAccount: 行に出す自分のアカウントを、渡した目的の通信で読んで返す。もう読めていれば、送らずにそれを返す。
+    ///   このモデルがその目的で始めた処理の中で呼ぶので、待って読むだけなら、受け取った目的は使わなくてよい。別の`Task`で読むときだけ、その目的で始める。
     public convenience init(session: AccountSession, myAccount: @escaping (RequestPurpose) async throws -> Account) {
         self.init(client: session.client, tasks: session.tasks, myAccount: myAccount)
         session.register(self)
