@@ -1,6 +1,7 @@
 import Foundation
 import SciaCore
 import SciaTesting
+import SwiftUI
 import Synchronization
 import Testing
 import UIKit
@@ -75,7 +76,7 @@ struct SessionControllerTests {
     private static let homeIDs = ["3", "2", "1"]
 
     /// 使われたら画面が変わる応答。パスごと。
-    private static func startupBodies() throws -> [String: Data] {
+    private static func startupBodies(homeIDs: [Status.ID] = Self.homeIDs) throws -> [String: Data] {
         let encoder = JSONEncoder()
         encoder.keyEncodingStrategy = .convertToSnakeCase
         encoder.dateEncodingStrategy = .iso8601
@@ -238,6 +239,336 @@ struct SessionControllerTests {
         if let presented = root.presentedViewController {
             try await presented.dismissForTesting()
         }
+    }
+
+    // MARK: - 操作の状況
+
+    /// 「操作の状況」の下に出ている、閉じても使う人が何も失わない画面のURL。`nothing`なら何も出ていない。
+    enum ScreenUnderOperationStatus: String, CaseIterable {
+        case nothing, settings, announcements
+    }
+
+    /// 「操作の状況」の下に出ている、閉じると使う人が失うものがあり、残すとタブに画面を開いても見えない画面。
+    enum ScreenKeptUnderOperationStatus: CaseIterable {
+        /// 答えを待っているアラート。
+        case alert
+        /// 設定の上に出した、答えを待っているアラート。下の設定も閉じられない。
+        case alertAboveSettings
+        /// アプリ内のSafariの上に出した、答えを待っているアラート。
+        case alertAboveBrowser
+        /// コメントを書いている通報。
+        case report
+        /// 理由だけを選んだ通報。コメントを書くまでは、下へのスワイプで閉じられる。
+        case reportWithoutComment
+        /// 決める前の、予約の日時のシート。
+        case scheduleDate
+        /// 投稿する前に答えを待っている、URLの後ろに続いた文字のシート。
+        case extendedURL
+        /// 検索の文字を打っている、投稿の言語のシート。
+        case languageSearch
+        /// ナビゲーションに載せた、書きかけのある画面。メモやプロフィールの編集など。
+        case editor
+        /// 書きかけのある画面の上に出した、閉じても何も失わないシート。閉じても、書きかけの画面がタブを隠したままなので投稿は見えない。
+        case sheetAboveEditor
+        /// プロフィールの編集のシートの上に全画面で出した、画像の切り抜き。
+        case crop
+        /// 全画面に広げた、投稿欄の絵文字ピッカー。閉じると、書いている途中の投稿欄も折りたたまれる。
+        case expandedEmojiPalette
+        /// 伏せたアプリ内のSafariの上に出した、投稿欄の絵文字ピッカー。
+        case emojiPaletteAboveBrowser
+        /// 設定の上に開いた、アプリ内のSafari。
+        case browserAboveSettings
+        /// iPhoneの横向きで開いた、伏せた高さのないアプリ内のSafari。
+        case browserInLandscape
+    }
+
+    /// 「操作の状況」で選択する投稿。
+    enum SelectedFailure: CaseIterable {
+        /// ホームに並んでいる。
+        case inTimeline
+        /// ホームになく、サーバーから読める。
+        case readable
+        /// ホームになく、読むのも断られる。
+        case unreadable
+    }
+
+    /// 「操作の状況」で投稿を選択する、ホームを並べた画面一式。
+    @MainActor
+    private struct ShownHome {
+        /// ホームにない投稿。
+        static let unlistedID = "50"
+
+        let harness: SessionHarness
+        let session: SessionController
+        let window: UIWindow
+        /// ホームが投稿まで動くコマ。
+        let frames = ManualFrameSource()
+        let oldestID: Status.ID
+
+        /// 「操作の状況」を開いて投稿を選択し、開いていたシートを返す。並んでいる投稿なら、いちばん下のものを選択する。
+        func select(_ selection: SelectedFailure) async throws -> UIViewController {
+            let root = session.rootViewController
+            session.open(try SessionControllerTests.url("operation-status"))
+            try await waitUntil { root.frontmostPresented is UIHostingController<OperationStatusView> && !root.frontmostPresented.isBeingPresented }
+            let sheet = try #require(root.frontmostPresented as? UIHostingController<OperationStatusView>)
+            let id = selection == .inTimeline ? oldestID : Self.unlistedID
+            sheet.rootView.onOpen(OperationStatus.Subject(statusID: id, displayedID: id, url: try Self.page(of: id), acct: "bob", authorName: "Bob", excerpt: "投稿"))
+            return sheet
+        }
+
+        /// 投稿のページ。
+        static func page(of id: Status.ID) throws -> URL {
+            try #require(URL(string: "https://example.social/@bob/\(id)"))
+        }
+
+        /// いちばん手前の画面の上に、アプリ内のSafariを中くらいの高さで開く。
+        func openBrowser() async throws -> InAppBrowserSheet {
+            let root = session.rootViewController
+            session.browser.open(try #require(URL(string: "https://example.com/1")), from: root)
+            try await waitUntil {
+                guard let sheet = root.frontmostPresented as? InAppBrowserSheet, !sheet.isBeingPresented else { return false }
+                return sheet.sheetPresentation?.selected == .medium
+            }
+            return try #require(root.frontmostPresented as? InAppBrowserSheet)
+        }
+
+        /// 投稿欄で書き始め、絵文字ピッカーを低い段で開く。
+        func openEmojiPalette() async throws -> UIViewController {
+            let root = session.rootViewController
+            let behind = root.frontmostPresented
+            session.open(try SessionControllerTests.url("compose/emoji"))
+            try await waitUntil { root.frontmostPresented !== behind && !root.frontmostPresented.isBeingPresented }
+            return root.frontmostPresented
+        }
+
+        func close() {
+            session.stop()
+            window.isHidden = true
+        }
+    }
+
+    /// - Parameter ids: ホームに並べる投稿。
+    private func showHome(_ ids: [Status.ID] = Self.homeIDs, for selection: SelectedFailure) async throws -> ShownHome {
+        let bodies = try Self.startupBodies(homeIDs: ids)
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        encoder.dateEncodingStrategy = .iso8601
+        let status = Status(id: ShownHome.unlistedID, createdAt: Date(timeIntervalSince1970: 0), account: Account(id: "2", username: "bob", acct: "bob", displayName: "Bob", avatar: nil), content: "投稿", spoilerText: "", url: nil)
+        let body = try encoder.encode(status)
+        let statusPath = "/api/v1/statuses/\(ShownHome.unlistedID)"
+        let harness = try SessionHarness(transport: ScriptedTransport { request in
+            let path = request.url?.path() ?? ""
+            guard path == statusPath else { return (200, bodies[path] ?? Data("[]".utf8)) }
+            return selection == .unreadable ? (403, Data(#"{"error":"This action is not allowed"}"#.utf8)) : (200, body)
+        })
+        let session = harness.makeSession(for: harness.credential)
+        let shown = ShownHome(harness: harness, session: session, window: try SessionHarness.show(session), oldestID: try #require(ids.last))
+        shown.frames.afterEachFrame = { [weak window = shown.window] in window?.layoutIfNeeded() }
+        session.home.viewController.frameSource = shown.frames
+        session.start()
+        try await waitUntil { session.home.viewController.displayedStatusIDs == ids }
+        return shown
+    }
+
+    /// 「操作の状況」で投稿を選択したら、下に出ていたシートも閉じて、選んでいるタブで見せる。ホームに並んでいればそこへ動かし、なければスレッドを開く。読めなければアラートで知らせる。
+    @Test(arguments: ScreenUnderOperationStatus.allCases, SelectedFailure.allCases)
+    func operationStatusShowsSelectedStatusInTab(under screen: ScreenUnderOperationStatus, selection: SelectedFailure) async throws {
+        let shown = try await showHome(for: selection)
+        defer { shown.close() }
+        let root = shown.session.rootViewController
+        if screen != .nothing {
+            shown.session.open(try Self.url(screen.rawValue))
+            try await waitUntil { root.presentedViewController?.isBeingPresented == false }
+        }
+
+        _ = try await shown.select(selection)
+        let navigation = try #require(shown.session.tabs.selectedNavigation)
+        switch selection {
+        case .inTimeline:
+            try await waitUntil { root.presentedViewController == nil }
+        case .readable:
+            try await waitUntil { navigation.viewControllers.count >= 2 }
+            #expect(root.presentedViewController == nil)
+        case .unreadable:
+            try await waitUntil { root.presentedViewController is UIAlertController }
+        }
+        #expect(navigation.viewControllers.count == (selection == .readable ? 2 : 1))
+        #expect(shown.harness.openedURLs.isEmpty)
+    }
+
+    /// 「操作の状況」の下に、タブのすぐ上に開いたアプリ内のSafariがあれば、閉じずに伏せた高さへ下げ、選んでいるタブで見せる。
+    @Test(arguments: SelectedFailure.allCases)
+    func operationStatusLowersBrowserToShowSelectedStatus(selection: SelectedFailure) async throws {
+        let shown = try await showHome(for: selection)
+        defer { shown.close() }
+        let root = shown.session.rootViewController
+        let browser = try await shown.openBrowser()
+
+        _ = try await shown.select(selection)
+        let navigation = try #require(shown.session.tabs.selectedNavigation)
+        switch selection {
+        case .inTimeline:
+            try await waitUntil { root.frontmostPresented === browser }
+        case .readable:
+            try await waitUntil { navigation.viewControllers.count >= 2 }
+        case .unreadable:
+            try await waitUntil { root.frontmostPresented is UIAlertController }
+        }
+        #expect(root.presentedViewController === browser)
+        #expect(browser.sheetPresentation?.selected == .collapsed)
+        #expect(navigation.viewControllers.count == (selection == .readable ? 2 : 1))
+        #expect(shown.harness.openedURLs.isEmpty)
+    }
+
+    /// 投稿欄で書いている途中に、低い段の絵文字ピッカーの上で「操作の状況」の投稿を選択したら、ピッカーを閉じずに、その後ろのタブで見せる。閉じると、書いている途中の投稿欄も折りたたまれる。
+    @Test(arguments: SelectedFailure.allCases)
+    func operationStatusShowsSelectedStatusBehindEmojiPalette(selection: SelectedFailure) async throws {
+        let shown = try await showHome(for: selection)
+        defer { shown.close() }
+        let root = shown.session.rootViewController
+        let palette = try await shown.openEmojiPalette()
+
+        let sheet = try await shown.select(selection)
+        try await waitUntil { sheet.presentingViewController == nil }
+        let navigation = try #require(shown.session.tabs.selectedNavigation)
+        switch selection {
+        case .inTimeline:
+            #expect(root.frontmostPresented === palette)
+        case .readable:
+            try await waitUntil { navigation.viewControllers.count >= 2 }
+        case .unreadable:
+            try await waitUntil { root.frontmostPresented is UIAlertController }
+        }
+        #expect(root.presentedViewController === palette)
+        #expect(navigation.viewControllers.count == (selection == .readable ? 2 : 1))
+        #expect(shown.harness.openedURLs.isEmpty)
+    }
+
+    /// 「操作の状況」で投稿を選択したときに、閉じると使う人が失うものがある画面が下に出ていたら、「操作の状況」だけを閉じる。ホームに並んでいれば残した画面の後ろで動かし、なければ投稿のページをブラウザで開く。
+    @Test(arguments: ScreenKeptUnderOperationStatus.allCases, [SelectedFailure.inTimeline, .readable])
+    func operationStatusKeepsScreenWithSomethingToLose(kept: ScreenKeptUnderOperationStatus, selection: SelectedFailure) async throws {
+        let shown = try await showHome((1...40).reversed().map(String.init), for: selection)
+        defer { shown.close() }
+        let root = shown.session.rootViewController
+        let list = try #require(shown.session.home.viewController.view.descendants(of: UICollectionView.self).first)
+        let offset = list.contentOffset.y
+        let front = try await present(kept, in: shown)
+        let lowest = try #require(root.presentedViewController)
+        let detent = (lowest as? InAppBrowserSheet)?.sheetPresentation?.selected
+
+        let sheet = try await shown.select(selection)
+        try #require(sheet.isBeingDismissed && !front.isBeingDismissed && !lowest.isBeingDismissed)
+        if selection == .inTimeline {
+            try await waitUntil { shown.frames.isRunning }
+            shown.frames.runUntilStopped()
+            #expect(list.contentOffset.y > offset)
+            #expect(shown.harness.openedURLs.isEmpty)
+        } else {
+            let page = try ShownHome.page(of: ShownHome.unlistedID)
+            try await waitUntil { !shown.harness.openedURLs.isEmpty }
+            #expect(shown.harness.openedURLs == [page])
+        }
+        #expect(shown.session.tabs.selectedNavigation?.viewControllers.count == 1)
+        #expect(root.frontmostPresented === front)
+        #expect(root.presentedViewController === lowest)
+        #expect((lowest as? InAppBrowserSheet)?.sheetPresentation?.selected == detent)
+    }
+
+    /// `kept`をいちばん手前に出し、それを返す。
+    private func present(_ kept: ScreenKeptUnderOperationStatus, in shown: ShownHome) async throws -> UIViewController {
+        let session = shown.session
+        let root = session.rootViewController
+        let screen: UIViewController
+        switch kept {
+        case .expandedEmojiPalette:
+            let palette = try await shown.openEmojiPalette()
+            palette.sheetPresentationController?.selectedDetentIdentifier = .large
+            return palette
+        case .emojiPaletteAboveBrowser:
+            _ = try await shown.openBrowser()
+            return try await shown.openEmojiPalette()
+        case .browserAboveSettings:
+            session.open(try Self.url("settings"))
+            try await waitUntil { root.presentedViewController?.isBeingPresented == false }
+            return try await shown.openBrowser()
+        case .browserInLandscape:
+            shown.window.traitOverrides.verticalSizeClass = .compact
+            return try await shown.openBrowser()
+        case .alert:
+            screen = UIAlertController(title: "確認", message: nil, preferredStyle: .alert)
+        case .alertAboveSettings:
+            session.open(try Self.url("settings"))
+            try await waitUntil { root.presentedViewController?.isBeingPresented == false }
+            screen = UIAlertController(title: "確認", message: nil, preferredStyle: .alert)
+        case .alertAboveBrowser:
+            _ = try await shown.openBrowser()
+            screen = UIAlertController(title: "確認", message: nil, preferredStyle: .alert)
+        case .report, .reportWithoutComment:
+            let draft = ReportDraft(accountID: "2", acct: "bob", statusID: nil, actorHandle: nil, api: ReportDraft.API(rules: { [] }, submit: { _ in }))
+            draft.category = .spam
+            draft.comment = kept == .report ? "spam" : ""
+            screen = ReportView.sheet(draft: draft) { _ in }
+        case .scheduleDate:
+            let date = Date(timeIntervalSince1970: 1_800_000_000)
+            screen = ScheduleDateSheet(title: "予約の日時", date: date, minimumDate: date, confirmTitle: "完了") { _ in } onClose: {}
+        case .extendedURL:
+            let prompt = try #require(ExtendedURLPrompt([ExtendedURL(insertedURL: "https://example.com/1", continuation: "これ", offset: 21)], scheduling: false))
+            let sheet = ExtendedURLSheet(prompt: prompt, timing: ExtendedURLTiming(tuning: AppDependencies.tuning)) { _ in } onClose: {} onDismissed: {}
+            sheet.measure(width: root.view.bounds.width)
+            screen = sheet
+        case .languageSearch:
+            let picker = PostingLanguagePicker(defaultCode: nil, selectedCode: nil, recentCodes: []) { [] }
+            picker.query = "en"
+            screen = PostingLanguageSheet(picker: picker, onSelect: { _ in }, onClose: {})
+        case .editor, .sheetAboveEditor:
+            let editor = UIViewController()
+            editor.isModalInPresentation = true
+            let navigation = UINavigationController(rootViewController: editor)
+            if kept == .sheetAboveEditor {
+                try await root.presentForTesting(navigation)
+                screen = UIViewController()
+            } else {
+                screen = navigation
+            }
+        case .crop:
+            try await root.presentForTesting(UIViewController())
+            let image = try #require(UIGraphicsImageRenderer(size: CGSize(width: 100, height: 100)).image { $0.fill(CGRect(x: 0, y: 0, width: 100, height: 100)) }.cgImage)
+            screen = UINavigationController(rootViewController: ProfileImageCropViewController(image: image, kind: .avatar, avatarShape: .circle))
+            screen.modalPresentationStyle = .fullScreen
+        }
+        try await root.frontmostPresented.presentForTesting(screen)
+        switch kept {
+        case .report:
+            try await waitUntil { screen.isModalInPresentation }
+        case .languageSearch:
+            try await waitUntil { screen.view.descendants(of: UISearchTextField.self).first?.text == "en" }
+        default:
+            break
+        }
+        return screen
+    }
+
+    /// ビューアの上の「操作の状況」で投稿を選択したら、ビューアを閉じ終えたことを、ビューアを出した側にも知らせる。知らせないと、投稿欄は添付のビューアを出している扱いのまま残る。
+    @Test func operationStatusTellsPresenterThatViewerClosed() async throws {
+        let shown = try await showHome(for: .inTimeline)
+        defer { shown.close() }
+        let root = shown.session.rootViewController
+        let attachment = MediaAttachment(id: "1", type: .image, url: URL(string: "https://x.example/1.png"), previewUrl: nil)
+        let viewer = MediaViewerController(
+            attachments: [attachment], startIndex: 0, store: .offline,
+            dragToDismiss: DragToDismiss(distanceThreshold: 0.12, velocityThreshold: 0.8, smallestScale: 0.6, fadeDistance: 0.5, restoreDuration: 0.35),
+            timing: MediaViewerController.Timing(openDuration: 0.1, closeDuration: 0.1, dragCloseBounce: 0, drawsUnderBars: true, openHandoffEnd: 0.3, openBarOverlapFadeStart: 0.7, handoffStart: 0.7, barOverlapFadeEnd: 0.3, savedChipDuration: 1.5, videoControlsHideDelay: 3, videoSkipEffectDuration: 0.3, doubleTapZoomDuration: 0.2),
+            settings: AppDependencies.settings, sourceTile: { _ in nil }
+        )
+        var closeCount = 0
+        viewer.onCloseFinish = { closeCount += 1 }
+        try await root.presentForTesting(viewer)
+
+        _ = try await shown.select(.inTimeline)
+        try await waitUntil { shown.frames.isRunning }
+
+        #expect(root.presentedViewController == nil)
+        #expect(closeCount == 1)
     }
 
     // MARK: - ログインし直し
@@ -689,7 +1020,11 @@ struct SessionControllerTests {
     }
 
     private static func tabURL(_ name: String) throws -> AppURL {
-        let url = try #require(URL(string: "\(AppURL.scheme)://tab/\(name)"))
+        try url("tab/\(name)")
+    }
+
+    private static func url(_ path: String) throws -> AppURL {
+        let url = try #require(URL(string: "\(AppURL.scheme)://\(path)"))
         return try #require(AppURL(url))
     }
 }

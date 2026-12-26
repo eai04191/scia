@@ -14,6 +14,8 @@ final class SessionHarness {
     private let defaults = TestScratch.defaults("SessionHarness")
     let registry: AccountRegistry
     let signedInAccounts: SignedInAccounts
+    /// アプリの外のブラウザで開いたURL。
+    private(set) var openedURLs: [URL] = []
     private let draftTasks = TaskScope()
 
     /// - Parameters:
@@ -51,6 +53,7 @@ final class SessionHarness {
             defaults: defaults,
             signedInAccounts: signedInAccounts,
             registry: { [registry] in registry },
+            openExternally: { [weak self] in self?.openedURLs.append($0) },
             onReauthenticate: onReauthenticate
         )
     }

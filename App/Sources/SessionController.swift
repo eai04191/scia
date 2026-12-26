@@ -76,6 +76,8 @@ final class SessionController {
     private let defaults: UserDefaults
     /// 時間をおく処理の時計。
     let clock: any Clock<Duration>
+    /// URLを、アプリの外のブラウザで開く。
+    private let openExternally: @MainActor (URL) -> Void
     /// 編集できるかやミュートの期限を決める今の日付。テストでは決まった日付に差し替える。
     var now: () -> Date = AppDependencies.now
     /// このセッションで始めた処理の所有者。各タイムライン、開いた画面、投稿欄は、この子スコープで処理を始める。
@@ -324,6 +326,7 @@ final class SessionController {
     ///   - signedInAccounts: ログインしているアカウントごとの、ウィンドウをまたいで共有するコンポーネント。
     ///   - registry: ログイン済みのアカウント。読めないときはnil。
     ///   - clock: 時間をおく処理の時計。テストでは手で進める時計を渡す。
+    ///   - openExternally: URLを、アプリの外のブラウザで開く。テストでは開かずに記録する。
     init(
         credential: Credential,
         accountMenu: @escaping @MainActor () -> UIMenu,
@@ -338,10 +341,12 @@ final class SessionController {
         signedInAccounts: SignedInAccounts = AppDependencies.signedInAccounts,
         registry: @escaping @MainActor () -> AccountRegistry? = { try? AppDependencies.accounts.get() },
         clock: any Clock<Duration> = AppDependencies.clock,
+        openExternally: @escaping @MainActor (URL) -> Void = { UIApplication.shared.open($0) },
         onReauthenticate: @escaping (SessionController, Credential) async -> Void
     ) {
         self.credential = credential
         self.clock = clock
+        self.openExternally = openExternally
         self.defaults = defaults
         self.registry = registry
         operationStatus = OperationStatus(store: OperationFailureStore(defaults: defaults, account: credential.handle), now: AppDependencies.now)
@@ -1434,7 +1439,7 @@ final class SessionController {
     /// `url`を`browser`で開く。アプリ内のSafariはhttpとhttps以外のURLで例外を出して落ちるため、呼ぶ側が`LinkBrowser.browser(for:)`などで確かめてから渡す。
     private func open(_ url: URL, in browser: LinkBrowser) {
         switch browser {
-        case .external: UIApplication.shared.open(url)
+        case .external: openExternally(url)
         case .inApp: self.browser.open(url, from: rootViewController)
         case .inAppFullScreen: self.browser.openFullScreen(url, from: rootViewController)
         }
@@ -1944,9 +1949,10 @@ final class SessionController {
     }
 
     /// IDしか分からない投稿を読んでから、そのスレッドを開く。待つ間にタブを移ったり、戻ったり、別の画面を開いたりしたら、読めても開かず、失敗も表示しない。
-    private func openThread(statusID: Status.ID, rowFrame: CGRect, from source: UIViewController) {
+    /// - Parameter sheet: 手前に残したまま、その後ろにスレッドを開くシート（`PushAnchor`）。
+    private func openThread(statusID: Status.ID, rowFrame: CGRect, from source: UIViewController, behind sheet: UIViewController? = nil) {
         let client = client
-        let anchor = PushAnchor(source)
+        let anchor = PushAnchor(source, behind: sheet)
         statusOpening.start(.action, { try await client.status(statusID) }) { anchor.isStillShowing } completion: { [weak self, weak source] result in
             guard let self, let source else { return }
             switch result {
@@ -1959,9 +1965,9 @@ final class SessionController {
     }
 
     /// 選んでいるタブの画面に、`statusID`の投稿を起点にしたスレッドを開く。選択した行の代わりに、画面のセーフエリアの上端に置いて開く。
-    private func openThread(statusID: Status.ID) {
+    private func openThread(statusID: Status.ID, behind sheet: UIViewController? = nil) {
         guard let source = tabs.selectedNavigation?.topViewController else { return }
-        openThread(statusID: statusID, rowFrame: source.view.convert(source.view.safeAreaLayoutGuide.layoutFrame, to: nil), from: source)
+        openThread(statusID: statusID, rowFrame: source.view.convert(source.view.safeAreaLayoutGuide.layoutFrame, to: nil), from: source, behind: sheet)
     }
 
     /// 自分のプロフィールの編集をシートで開く。保存したら、開いている自分のプロフィールに反映する。
@@ -2059,19 +2065,28 @@ final class SessionController {
 
     // MARK: - 操作の状況
 
-    /// 「操作の状況」の画面をシートで開く。行の投稿を選んだら、シートを閉じてから開く。
-    /// ビューアのチップから開いたときは、投稿が背面のタイムラインで動いても見えないため、ビューアも閉じ終えてから開く。
+    /// 「操作の状況」の画面をシートで開く。行の投稿を選んだら、シートと、その下に出ているビューアや設定の画面などを閉じ終えてから開く。残すと、投稿が背面のタイムラインで動いても、スレッドを開いても見えないため。
+    /// 閉じると使う人が失うものがある画面が出ていれば残す（`closeScreensForSelectedStatus(under:then:)`）。
     /// - Parameter presenter: シートを出す画面。nilならいちばん手前の画面。
     func showOperationStatus(from presenter: UIViewController? = nil) {
         operationStatus.reloadFailures()
         weak var sheet: UIViewController?
-        let controller = OperationStatusView.makeSheet(notices: operationStatus, settings: settings) { [weak self, weak presenter] subject in
-            sheet?.dismiss(animated: true) {
-                guard let viewer = presenter as? MediaViewerController else {
-                    self?.open(subject)
-                    return
+        let controller = OperationStatusView.makeSheet(notices: operationStatus, settings: settings) { [weak self] subject in
+            let open: (UIViewController?) -> Void = { [weak self] sheet in
+                self?.closeScreensForSelectedStatus(under: sheet) { self?.open(subject) }
+            }
+            guard let sheet, let viewer = sheet.presentingViewController as? MediaViewerController else {
+                open(sheet)
+                return
+            }
+            // ビューアと一緒に閉じると、シートが動かずに消える。シートを閉じ終えてから、ビューアをサムネイルへ戻す。
+            sheet.dismiss(animated: true) {
+                // ビューアを出した側（投稿欄など）も、閉じ終えたことを待っている。
+                let notifyPresenter = viewer.onCloseFinish
+                viewer.onCloseFinish = {
+                    notifyPresenter?()
+                    open(nil)
                 }
-                viewer.onCloseFinish = { [weak self] in self?.open(subject) }
                 viewer.close()
             }
         }
@@ -2079,13 +2094,43 @@ final class SessionController {
         (presenter ?? rootViewController).presentOnFrontmost(controller, as: .screen(.operationStatus), animated: true)
     }
 
+    /// 「操作の状況」で選択した投稿を見せるために、上のモーダルビューを閉じてから`open`を呼ぶ。
+    /// 残す画面（`frontmostStayingForSelectedStatus`）があれば、`sheet`だけを閉じる。残した画面がタブを隠したままなので、ほかの画面まで閉じても投稿は見えないため。
+    /// 残す画面がタブの直上の1枚だけで、タブを見せたままにできるなら、その上の画面はすべて閉じ、タブで見せる。
+    /// - Parameter sheet: 「操作の状況」のシート。もう閉じていればnil。
+    private func closeScreensForSelectedStatus(under sheet: UIViewController?, then open: @escaping () -> Void) {
+        guard let staying = rootViewController.frontmostStayingForSelectedStatus else {
+            rootViewController.closeAllScreens(completion: open)
+            return
+        }
+        if staying === rootViewController.presentedViewController, keepsTabVisible(behind: staying) {
+            rootViewController.closeScreens(above: staying, completion: open)
+        } else if let sheet {
+            sheet.dismiss(animated: true, completion: open)
+        } else {
+            open()
+        }
+    }
+
+    /// `screen`が後ろのタブを見せたままにするか。アプリ内のSafariなら、伏せた高さへ下げる。伏せた高さのない画面（iPhoneの横向き）では下げられない。
+    private func keepsTabVisible(behind screen: UIViewController) -> Bool {
+        screen is InAppBrowserSheet ? browser.lowerToShowScreenBehind() : screen.leavesScreenBehindUndimmed
+    }
+
     /// 「操作の状況」の行の投稿を開く。選んでいるタブのいちばん手前のタイムラインにあればそこへ動かし、なければそのタブにスレッドを開く。
+    /// 残した画面がタブを隠していると、スレッドは読み終えても開かれない（`PushAnchor.isStillShowing`）ので、代わりに投稿のページをブラウザで開く。
     private func open(_ subject: OperationStatus.Subject) {
-        if let timeline = TimelineViewController.shown(in: tabs.selectedNavigation?.topViewController),
+        guard let top = tabs.selectedNavigation?.topViewController else { return }
+        if let timeline = TimelineViewController.shown(in: top),
            timeline.scrollToStatus(subject.statusID, displayedID: subject.displayedID, at: .centeredVertically) {
             return
         }
-        openThread(statusID: subject.displayedID)
+        let staying = rootViewController.presentedViewController
+        if PushAnchor(top, behind: staying).isStillShowing {
+            openThread(statusID: subject.displayedID, behind: staying)
+        } else if let url = subject.url {
+            openExternally(url)
+        }
     }
 
     // MARK: - 投稿への操作

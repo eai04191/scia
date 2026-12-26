@@ -43,12 +43,13 @@ struct OperationStatusTests {
         #expect(failure.subject?.statusID == "1")
     }
 
-    @Test func subjectOfBoostPointsToBothIDs() {
+    @Test func subjectOfBoostPointsToBothIDsAndOriginalPage() {
         let original = status(id: "1", content: "<p>一行目</p><p>二行目</p>", displayName: "")
         let subject = OperationStatus.Subject(status(id: "2", reblogOf: original))
 
         #expect(subject.statusID == "2")
         #expect(subject.displayedID == "1")
+        #expect(subject.url == original.url)
         // 表示名がなければacctにする。
         #expect(subject.authorName == "bob@example.social")
         #expect(subject.excerpt == "一行目 二行目")

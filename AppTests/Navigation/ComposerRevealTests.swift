@@ -149,6 +149,24 @@ struct ComposerRevealTests {
         #expect(root.presentedViewController === sheet)
     }
 
+    /// プリセットの名前の欄に、ほかで使われている名前を打っていても、設定は下へのスワイプで閉じられ、共有では閉じて投稿欄を見せる。「操作の状況」で投稿を選択したときだけ残す。
+    @Test func closesPresetWithTakenName() async throws {
+        let harness = try TimelineHarness(notices: notices)
+        defer { harness.tearDown() }
+        let root = harness.viewController
+        let preset = try PresetEditorForTests()
+        try await root.presentForTesting(preset.screen)
+        try await preset.type(PresetEditorForTests.takenName)
+        try await waitUntil { root.frontmostStayingForSelectedStatus === preset.screen }
+        #expect(!preset.screen.isModalInPresentation)
+
+        var continued = false
+        root.closeScreensForSharedContent { continued = true }
+
+        try await waitUntil { continued }
+        #expect(root.presentedViewController == nil)
+    }
+
     /// 確認のアラートのように残す画面がいちばん手前にあれば、その奥のビューアも閉じない。
     @Test func keepsViewerBelowScreenThatStays() async throws {
         let harness = try TimelineHarness(notices: notices)

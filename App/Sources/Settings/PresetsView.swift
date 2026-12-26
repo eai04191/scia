@@ -188,6 +188,7 @@ struct PresetEditorView: View {
         .navigationTitle(library.name(of: preset) ?? SettingsPage.presetEditor.title)
         .navigationBarTitleDisplayMode(.inline)
         .onDisappear(perform: rename)
+        .staysForSelectedStatus(while: newName.map { library.isTaken($0, except: preset) } ?? false)
         .background(WindowAnchorView(anchor: anchor))
     }
 
@@ -278,7 +279,6 @@ struct PresetEditorView: View {
         }
     }
 
-    /// 名前を確定する。空か今の名前と同じなら変えない。使っている名前なら断り、下に理由を出す。
     private var nameBinding: Binding<String> {
         Binding {
             editedName ?? library.name(of: preset) ?? ""
@@ -288,12 +288,18 @@ struct PresetEditorView: View {
         }
     }
 
-    private func rename() {
-        guard case .user = preset, let editedName else { return }
+    /// 欄に打ってある、確定する名前。空か今の名前と同じなら、変えないのでnil。
+    private var newName: String? {
+        guard case .user = preset, let editedName else { return nil }
         let trimmed = editedName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed != library.name(of: preset) else { return }
+        return trimmed.isEmpty || trimmed == library.name(of: preset) ? nil : trimmed
+    }
+
+    /// 名前を確定する。使っている名前なら断り、下に理由を出す。
+    private func rename() {
+        guard let newName else { return }
         do {
-            try settings.store.tryUpdateLibrary { library throws(PresetError) in try library.rename(preset, to: trimmed) }
+            try settings.store.tryUpdateLibrary { library throws(PresetError) in try library.rename(preset, to: newName) }
             self.editedName = nil
         } catch {
             isNameTaken = error == .nameTaken

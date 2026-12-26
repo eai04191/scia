@@ -1,9 +1,9 @@
 import UIKit
 
-/// 共有で投稿欄に入れるときに、閉じずに残す画面。
+/// 共有で投稿欄に入れるときに、閉じずに残す画面。「操作の状況」で投稿を選択したときも残す。
 /// タイムラインの上のモーダルビューは、既定では閉じて投稿欄を見せる。閉じると使う人が選ばずに失うものがある画面と、自分で投稿欄を見せる画面だけが、これで残る。
 /// 書きかけがあって`isModalInPresentation`を立てている画面は、付けなくても残る。下へのスワイプで閉じさせないのと同じ理由なので、同じフラグで見分ける。
-protocol StaysForSharedContent: UIViewController {}
+protocol StaysForSharedContent: UIViewController, StaysForSelectedStatus {}
 
 /// 確認のアラートとアクションシートは、選んでいる途中の選択肢を失う。
 extension UIAlertController: StaysForSharedContent {}
@@ -47,17 +47,16 @@ extension UIViewController {
         closeScreens(stoppingAt: { $0 is InAppBrowserSheet }, completion: completion)
     }
 
+    /// `screen`より手前のモーダルビューを閉じる。閉じ終えたら`completion`を呼ぶ。
+    func closeScreens(above screen: UIViewController, completion: @escaping () -> Void) {
+        closeScreens(stoppingAt: { $0 === screen }, completion: completion)
+    }
+
     /// 上のモーダルビューを手前から順に閉じ、`stays`が残すと決めた画面に当たったら、その上までで止める。閉じ終えたら`completion`を呼ぶ。
     /// 自分で閉じる画面（`ClosesItself`）があれば、先にその閉じ方で閉じてから、下の画面を閉じる。
     /// ほかの画面は、出した側から`dismissPresentedScreens`でまとめて閉じる。
     private func closeScreens(stoppingAt stays: @escaping (UIViewController) -> Bool, completion: @escaping () -> Void) {
-        var chain: [UIViewController] = []
-        var current = self
-        while let presented = current.presentedViewController, !presented.isBeingDismissed {
-            chain.append(presented)
-            current = presented
-        }
-        let closable = Array(chain.reversed().prefix { !stays($0) })
+        let closable = Array(presentedScreens.reversed().prefix { !stays($0) })
         guard let lowest = closable.last else {
             completion()
             return
@@ -79,6 +78,17 @@ extension UIViewController {
         } else {
             completion()
         }
+    }
+
+    /// 上のモーダルビューを、下から順に並べたもの。閉じていく途中の画面と、その上の画面は入れない。
+    var presentedScreens: [UIViewController] {
+        var screens: [UIViewController] = []
+        var current = self
+        while let presented = current.presentedViewController, !presented.isBeingDismissed {
+            screens.append(presented)
+            current = presented
+        }
+        return screens
     }
 
     /// 共有で投稿欄に入れるときに残す画面か。ナビゲーションに載せた画面のように、中の画面が残すと決めていれば残す。

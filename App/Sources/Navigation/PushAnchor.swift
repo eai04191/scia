@@ -7,10 +7,13 @@ import UIKit
 struct PushAnchor {
     private weak var navigation: UINavigationController?
     private weak var top: UIViewController?
+    private weak var sheet: UIViewController?
 
-    init(_ source: UIViewController) {
+    /// - Parameter sheet: 手前に残したまま、その後ろにプッシュするシート。後ろの画面を触れるままにしている間は、モーダルビューに数えない。
+    init(_ source: UIViewController, behind sheet: UIViewController? = nil) {
         navigation = source.navigationController
         top = navigation?.topViewController
+        self.sheet = sheet
     }
 
     /// 選択したときと同じ画面が、いちばん上に見えたままか。ほかのタブを選ぶと、そのタブのナビゲーションはウィンドウから外れる。
@@ -21,7 +24,8 @@ struct PushAnchor {
         guard isOnTop, let navigation else { return false }
         guard let presented = navigation.presentedViewController else { return true }
         if presented.isBeingDismissed, presented.transitionCoordinator?.initiallyInteractive != true { return true }
-        return (presented as? InAppBrowserSheet)?.leavesScreenBehindUsable == true
+        if let browser = presented as? InAppBrowserSheet { return browser.leavesScreenBehindUsable }
+        return presented === sheet && presented.leavesScreenBehindUndimmed && presented.frontmostPresented === presented
     }
 
     /// 選択したときと同じ画面が、手前に出たままか。`isStillShowing`と違い、メニューとアラートは数えない。どちらもその画面の操作の続きで、ほかの画面ではないため。

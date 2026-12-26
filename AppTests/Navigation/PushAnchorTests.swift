@@ -151,6 +151,35 @@ struct PushAnchorTests {
         root.dismiss(animated: false)
     }
 
+    /// 手前に残したシートの後ろにプッシュすると決めたら、シートが後ろの画面を触れるままにしている間は、プッシュする。待つ間にシートを広げたときと、その上にモーダルビューを出したときはプッシュしない。
+    @Test func showingOnlyWhileKeptSheetLeavesScreenBehindUndimmed() async throws {
+        let harness = try Harness()
+        let root = harness.arrangement.tabBarController
+        let source = try harness.source(.home)
+        let sheet = UIViewController()
+        let presentation = try #require(sheet.sheetPresentationController)
+        let low = UISheetPresentationController.Detent.custom(identifier: .init("low")) { _ in 300 }
+        presentation.detents = [low, .large()]
+        presentation.selectedDetentIdentifier = low.identifier
+        presentation.largestUndimmedDetentIdentifier = low.identifier
+        try await root.presentForTesting(sheet)
+        let anchor = PushAnchor(source, behind: sheet)
+        #expect(anchor.isStillShowing)
+        #expect(!PushAnchor(source).isStillShowing)
+
+        presentation.selectedDetentIdentifier = .large
+        #expect(!anchor.isStillShowing)
+
+        presentation.selectedDetentIdentifier = low.identifier
+        let screen = UIViewController()
+        try await sheet.presentForTesting(screen)
+        #expect(!anchor.isStillShowing)
+        try await screen.dismissForTesting()
+        #expect(anchor.isStillShowing)
+
+        root.dismiss(animated: false)
+    }
+
     @Test func notShowingAfterGoingBack() throws {
         let harness = try Harness()
         let navigation = try #require(harness.navigations[.home])

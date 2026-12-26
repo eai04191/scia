@@ -9,11 +9,14 @@ public import Observation
 public final class OperationStatus {
     /// 行が結び付いた投稿。その行から投稿を開くために持つ。IDはどちらも、今のアカウントのサーバーのもの。
     /// 選んでいるタブのいちばん手前のタイムラインに`statusID`か`displayedID`の行があればそこへ動かし、なければ`displayedID`のスレッドをそのタブに開く。
+    /// アラートや書きかけの画面を残していてタブが隠れていれば、スレッドの代わりに`url`をブラウザで開く。
     public struct Subject: Sendable, Equatable, Codable {
         /// 操作した要素のID。ブーストならブーストのID。
         public let statusID: Status.ID
         /// 中身の投稿のID。ブーストなら元の投稿のID。
         public let displayedID: Status.ID
+        /// 中身の投稿のページ。サーバーが返さなければnil。
+        public let url: URL?
         /// 投稿した人の`acct`。今のアカウントのサーバーから見たもの。これを残す前に保存した失敗では、nil。
         public let acct: String?
         /// 投稿した人の、サーバーにある名前。画面には`authorName(in:)`を出す。
@@ -22,9 +25,10 @@ public final class OperationStatus {
         /// 「操作の状況」の行では画像を描かないため、名前と本文のカスタム絵文字は省く。
         public let excerpt: String
 
-        public init(statusID: Status.ID, displayedID: Status.ID, acct: String?, authorName: String, excerpt: String) {
+        public init(statusID: Status.ID, displayedID: Status.ID, url: URL?, acct: String?, authorName: String, excerpt: String) {
             self.statusID = statusID
             self.displayedID = displayedID
+            self.url = url
             self.acct = acct
             self.authorName = authorName
             self.excerpt = excerpt
@@ -39,6 +43,7 @@ public final class OperationStatus {
             self.init(
                 statusID: status.id,
                 displayedID: displayed.id,
+                url: displayed.url,
                 acct: displayed.account.acct,
                 authorName: name.isEmpty ? displayed.account.acct : name,
                 excerpt: Self.textWithoutEmojis(text)

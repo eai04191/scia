@@ -7,7 +7,7 @@ import SciaTesting
 @MainActor
 struct OperationFailureStoreTests {
     private let reason = ErrorPresentation(message: "サーバーが一時的に応答できません。", code: "HTTP 502")
-    private let subject = OperationStatus.Subject(statusID: "2", displayedID: "1", acct: "bob", authorName: "Bob", excerpt: "本文")
+    private let subject = OperationStatus.Subject(statusID: "2", displayedID: "1", url: URL(string: "https://example.social/@bob/1"), acct: "bob", authorName: "Bob", excerpt: "本文")
     private let date = Date(timeIntervalSince1970: 1_790_000_000)
 
     private func credential(_ username: String) throws -> Credential {

@@ -346,7 +346,7 @@ public struct PresetLibrary: Equatable, Sendable {
     }
 
     /// 名前が、`except`以外のユーザープリセットに使われているか。組み込みのプリセットとは重なってもよい（docs/preset.md）。
-    private func isTaken(_ name: String, except: PresetID?) -> Bool {
+    public func isTaken(_ name: String, except: PresetID?) -> Bool {
         message.userPresets.contains { $0.name == name && PresetID.user(Int($0.id)) != except }
     }
 
