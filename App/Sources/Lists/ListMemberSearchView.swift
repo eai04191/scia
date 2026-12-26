@@ -5,43 +5,43 @@ import UIKit
 /// リストのメンバーの画面の＋で開くシート。フォローしている人を探し、選択するとリストに足す。もう入っている人を選択すると外す。
 /// 決まりはdocs/lists.mdの「メンバー」にある。
 struct ListMemberSearchView: View {
-    let search: @MainActor (String) async throws -> [Account]
-    /// 開いたときにリストに入っている人。
-    let initialMemberIDs: Set<String>
-    /// メンバーを追加または削除する。送信はメンバー画面の所有者の子タスクで行い、失敗時はメンバー画面がチップで通知する。完了後、サーバーに受け付けられたかを渡す。
-    let change: @MainActor (_ account: Account, _ adds: Bool, _ completion: @escaping @MainActor (Bool) -> Void) -> Void
+    let model: ListMemberSearchModel
     let settings: AppSettings
     let dismiss: () -> Void
 
     @State private var query = ""
-    @State private var results: [Account] = []
-    @State private var searchFailure: ErrorPresentation?
-    @State private var memberIDs: Set<String> = []
-    /// 送っている途中の人。選択し直しで二重に送らない。
-    @State private var pendingIDs: Set<String> = []
 
     var body: some View {
         NavigationStack {
             List {
-                if let searchFailure {
-                    FailureReason(reason: searchFailure)
-                        .foregroundStyle(.secondary)
-                } else if trimmedQuery.isEmpty {
+                switch model.content {
+                case .hint:
                     Text(ListTexts.MemberSearch.hint)
                         .foregroundStyle(.secondary)
-                } else {
-                    ForEach(results) { account in
+                case .waiting, .notFound:
+                    EmptyView()
+                case .found(let accounts):
+                    ForEach(accounts) { account in
                         row(account)
+                    }
+                case .failed(let failure):
+                    FailureReason(reason: failure)
+                        .foregroundStyle(.secondary)
+                    if model.isSearching {
+                        ProgressView()
+                            .frame(maxWidth: .infinity)
+                    } else {
+                        Button(ListTexts.MemberSearch.retry, action: model.retry)
                     }
                 }
             }
             .overlay {
-                if !trimmedQuery.isEmpty, searchFailure == nil, results.isEmpty {
-                    ContentUnavailableView.search(text: trimmedQuery)
+                if case .notFound(let query) = model.content {
+                    ContentUnavailableView.search(text: query)
                 }
             }
             // 検索欄の閉じるボタンは、検索語を空にする変更をアニメーション付きで流す。そのままだと、結果の行・案内の行・結果なし表示が検索バーの戻る動きのあいだに入れ替わりながら重なり、案内の行がずれた位置から飛んで戻る。
-            .animation(nil, value: trimmedQuery)
+            .animation(nil, value: model.query)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: ListTexts.MemberSearch.prompt)
             .navigationTitle(ListTexts.MemberSearch.title)
             .navigationBarTitleDisplayMode(.inline)
@@ -51,31 +51,9 @@ struct ListMemberSearchView: View {
                 }
             }
         }
-        .onAppear { memberIDs = initialMemberIDs }
-        // 打つたびに探し直し、前の問い合わせは取り消す。
-        .task(.action, id: trimmedQuery) {
-            await runSearch(trimmedQuery)
-        }
-    }
-
-    private var trimmedQuery: String {
-        query.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private func runSearch(_ text: String) async {
-        guard !text.isEmpty else {
-            results = []
-            searchFailure = nil
-            return
-        }
-        do {
-            let found = try await search(text)
-            guard !Task.isCancelled else { return }
-            results = found
-            searchFailure = nil
-        } catch {
-            guard !Task.isCancelled, !(error is CancellationError) else { return }
-            searchFailure = ErrorPresentation(error)
+        // 打った文字は`ListMemberSearchController`が検索欄から受け取る。閉じるボタンで空になったことは、ここで受け取る。
+        .onChange(of: query) {
+            if query.isEmpty { model.update("", isComposing: false) }
         }
     }
 
@@ -83,10 +61,11 @@ struct ListMemberSearchView: View {
     private func row(_ account: Account) -> some View {
         let display = settings.userDisplays.display(of: account, in: settings)
         let reads = AccountLabelAppearance(AppearanceSource(settings: settings))
-        let isMember = memberIDs.contains(account.id)
+        let isMember = model.isMember(account)
+        let isChanging = model.isChanging(account)
         let emojiImages = AppDependencies.emojiImages
         return Button {
-            toggle(account)
+            model.toggle(account)
         } label: {
             CandidateRowLayout {
                 AvatarImage(url: display.avatarStatic, appearance: reads.avatar)
@@ -98,7 +77,7 @@ struct ListMemberSearchView: View {
             } subtitle: {
                 Text("@\(account.acct)").fadingTail(of: account.acct)
             } trailing: {
-                if pendingIDs.contains(account.id) {
+                if isChanging {
                     ProgressView()
                 } else if isMember {
                     Image(systemName: "checkmark")
@@ -112,42 +91,32 @@ struct ListMemberSearchView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(TextLists.account(name: display.name, acct: account.acct))
         .accessibilityAddTraits(isMember ? [.isButton, .isSelected] : .isButton)
-        .disabled(pendingIDs.contains(account.id))
-    }
-
-    private func toggle(_ account: Account) {
-        let isMember = memberIDs.contains(account.id)
-        pendingIDs.insert(account.id)
-        change(account, !isMember) { accepted in
-            pendingIDs.remove(account.id)
-            guard accepted else { return }
-            if isMember {
-                memberIDs.remove(account.id)
-            } else {
-                memberIDs.insert(account.id)
-            }
-        }
+        .disabled(isChanging)
     }
 }
 
-extension ListMemberSearchView {
-    /// シートで出す画面。
-    static func sheet(
-        search: @escaping @MainActor (String) async throws -> [Account],
-        initialMemberIDs: Set<String>,
-        settings: AppSettings,
-        change: @escaping @MainActor (_ account: Account, _ adds: Bool, _ completion: @escaping @MainActor (Bool) -> Void) -> Void
-    ) -> UIViewController {
+/// シートで出す画面。
+///
+/// 検索欄に打った文字を`UITextField`から受け取り、変換の途中かと一緒にモデルへ渡す。`.searchable`が渡す文字からは変換の途中か分からず、変換を確定しても、文字が同じなら何も届かないため。
+final class ListMemberSearchController: UIHostingController<ListMemberSearchView> {
+    private let model: ListMemberSearchModel
+
+    init(model: ListMemberSearchModel, settings: AppSettings) {
+        self.model = model
         weak var presented: UIViewController?
-        let controller = UIHostingController(rootView: ListMemberSearchView(
-            search: search,
-            initialMemberIDs: initialMemberIDs,
-            change: change,
-            settings: settings
-        ) {
-            presented?.dismiss(animated: true)
-        })
-        presented = controller
-        return controller
+        super.init(rootView: ListMemberSearchView(model: model, settings: settings) { presented?.dismiss(animated: true) })
+        presented = self
+        NotificationCenter.default.addObserver(self, selector: #selector(textDidChange(_:)), name: UITextField.textDidChangeNotification, object: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    @objc private func textDidChange(_ notification: Notification) {
+        // ほかのウィンドウの検索欄からも届く。
+        guard let field = notification.object as? UISearchTextField, isViewLoaded, field.isDescendant(of: view) else { return }
+        model.update(field.text ?? "", isComposing: field.markedTextRange != nil)
     }
 }

@@ -2715,16 +2715,8 @@ final class SessionController {
 
     /// メンバーの画面の＋で、フォローしている人を探して足すシートを開く。
     private func presentListMemberSearch(for members: AccountListModel) {
-        let client = client
-        let sheet = ListMemberSearchView.sheet(
-            search: { try await client.searchFollowedAccounts($0, limit: 20) },
-            initialMemberIDs: members.accountIDs,
-            settings: settings
-        ) { [weak members] account, adds, completion in
-            guard let members else { return completion(false) }
-            members.changeMember(account, adds: adds, completion: completion)
-        }
-        presentOnTop(sheet, as: .transient, animated: true)
+        let model = ListMemberSearchModel(members: members, session: session)
+        presentOnTop(ListMemberSearchController(model: model, settings: settings), as: .transient, animated: true)
     }
 
     /// 設定の画面を、いちばん手前の画面に重ねて出す。

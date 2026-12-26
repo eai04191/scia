@@ -94,6 +94,12 @@ struct AccountListModelTests {
         func waitUntilLoaded() async throws {
             try await waitUntil { display.contentState == .loaded && !ids.isEmpty }
         }
+
+        /// メンバーの変更を送り終えるまで待つ。
+        func waitUntilChanged(_ id: String) async throws {
+            #expect(model.changingAccountIDs.contains(id))
+            try await waitUntil { !model.changingAccountIDs.contains(id) }
+        }
     }
 
     private nonisolated static func account(_ id: String) -> Account {
@@ -221,18 +227,16 @@ struct AccountListModelTests {
         defer { opened.session.close() }
         try await opened.waitUntilLoaded()
 
-        var results: [Bool] = []
-        opened.model.changeMember(Self.account("20"), adds: true) { results.append($0) }
+        opened.model.changeMember(Self.account("20"), adds: true)
         #expect(opened.ids == ["11", "12", "13"])
-        try await waitUntil { results.count >= 1 }
+        try await opened.waitUntilChanged("20")
         #expect(opened.ids == ["20", "11", "12", "13"])
         #expect(opened.display.entriesCalls.last?.animatesRemoval == false)
 
-        opened.model.changeMember(Self.account("12"), adds: false) { results.append($0) }
-        try await waitUntil { results.count >= 2 }
+        opened.model.changeMember(Self.account("12"), adds: false)
+        try await opened.waitUntilChanged("12")
         #expect(opened.ids == ["20", "11", "13"])
         #expect(opened.display.entriesCalls.last?.animatesRemoval == true)
-        #expect(results == [true, true])
         #expect(server.sent.suffix(2) == ["POST /api/v1/lists/9/accounts", "DELETE /api/v1/lists/9/accounts"])
     }
 
@@ -246,10 +250,8 @@ struct AccountListModelTests {
         opened.model.onMemberFailure = { failures.append(($0, $1)) }
 
         for count in 1...2 {
-            var results: [Bool] = []
-            opened.model.changeMember(Self.account(adds ? "20" : "12"), adds: adds) { results.append($0) }
-            try await waitUntil { !results.isEmpty }
-            #expect(results == [false])
+            opened.model.changeMember(Self.account(adds ? "20" : "12"), adds: adds)
+            try await opened.waitUntilChanged(adds ? "20" : "12")
             #expect(failures.count == count)
         }
 

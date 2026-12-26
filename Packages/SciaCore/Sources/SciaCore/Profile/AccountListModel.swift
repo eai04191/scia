@@ -1,12 +1,14 @@
 import Foundation
+public import Observation
 import os
 
 /// 人のリスト（投稿に反応した人、フォロー、フォロワー、紹介しているユーザー、リストのメンバー、ミュート、ブロック）の読み込みを受け持ち、結果を画面（`TimelineDisplay`）へ渡す。
 /// 決まりはdocs/account-list.mdにある。
 ///
 /// - ミュートとブロックのリストからは、どの画面で解除しても、解除した人の行を除く（docs/moderation-lists.md）。解除を送るのは`ServerActions.change(_:of:as:)`で、行のスワイプから送るときの変更は`AccountListKind.removalChange`
-/// - リストのメンバーは、`changeMember(_:adds:completion:)`で足したり外したりする（docs/lists.mdの「メンバー」）
+/// - リストのメンバーは、`changeMember(_:adds:)`で足したり外したりする。足す人は`ListMemberSearchModel`で探す（docs/lists.mdの「メンバー」）
 @MainActor
+@Observable
 public final class AccountListModel {
     /// 1回に読む人数。APIの上限は80人。
     private static let pageSize = 40
@@ -24,11 +26,13 @@ public final class AccountListModel {
             onLoadedChange?(isLoaded)
         }
     }
-    public var onLoadedChange: ((Bool) -> Void)?
+    @ObservationIgnored public var onLoadedChange: ((Bool) -> Void)?
     /// リストのメンバーを足せなかったか、外せなかったときに呼ぶ。
-    public var onMemberFailure: ((ListMembershipModel.Operation, ErrorPresentation) -> Void)?
-    /// 並んでいる人のID。足す人を探す画面で、もう入っている人を見分けるのに使う。
-    public var accountIDs: Set<String> { Set(store.accounts.map(\.id)) }
+    @ObservationIgnored public var onMemberFailure: ((ListMembershipModel.Operation, ErrorPresentation) -> Void)?
+    /// 並んでいる人のID。
+    private(set) var accountIDs: Set<String> = []
+    /// リストに足すか外すのを送っている途中の人のID。
+    private(set) var changingAccountIDs: Set<String> = []
 
     private let store: AccountListStore
     private let loader: PagedListLoader
@@ -82,11 +86,12 @@ public final class AccountListModel {
     }
 
     /// メンバーをリストに足すか、外す。サーバーが受け付けたら、足した人は先頭に入れ、外した人の行は閉じる動きで消す。失敗したら並びを変えず、`onMemberFailure`に伝える。
-    /// - Parameter completion: 送り終えたら、サーバーが受け付けたかを渡す。
-    public func changeMember(_ account: Account, adds: Bool, completion: @escaping @MainActor (Bool) -> Void = { _ in }) {
-        guard case .listMembers(let listID) = kind else { return }
+    /// その人の前の変更を送っている途中なら、何もしない。
+    public func changeMember(_ account: Account, adds: Bool) {
+        guard case .listMembers(let listID) = kind, changingAccountIDs.insert(account.id).inserted else { return }
         // 送り終える前に画面を閉じても、選択した変更は最後まで送るよう、送り終えるまでモデルを手放さない。
         sending.run(.action) { [self] in
+            defer { changingAccountIDs.remove(account.id) }
             do {
                 if adds {
                     try await client.addAccounts([account.id], toList: listID)
@@ -98,12 +103,10 @@ public final class AccountListModel {
                     showChange(cause: .userAction)
                 }
                 logger.info("accountList member \(adds ? "added" : "removed", privacy: .public) list=\(listID, privacy: .public)")
-                completion(true)
             } catch {
                 guard !(error is CancellationError) else { return }
                 logger.error("accountList member change failed: \(SciaLog.describe(error), privacy: .public)")
                 onMemberFailure?(adds ? .add : .remove, ErrorPresentation(error))
-                completion(false)
             }
         }
     }
@@ -130,6 +133,7 @@ extension AccountListModel: PagedList {
     /// 最初のページを読めてから呼ばれる。
     func show(cause: TimelineChangeCause, footer: TimelineFooterState?) {
         presenter.show(store.accounts.map(TimelineEntry.account), cause: cause, footer: footer)
+        accountIDs = Set(store.accounts.map(\.id))
         isLoaded = true
     }
 }

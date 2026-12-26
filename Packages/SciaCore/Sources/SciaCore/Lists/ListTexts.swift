@@ -37,6 +37,7 @@ public enum ListTexts {
         public static let hint = String(localized: "フォローしている人を名前かハンドルで探します。", bundle: .module, comment: "何も打っていないときに出す案内。")
         public static let prompt = String(localized: "フォローしている人を探す", bundle: .module)
         public static let done = String(localized: "完了", bundle: .module)
+        public static let retry = String(localized: "再試行", bundle: .module, comment: "探せなかったときに、理由の下に出すボタン。")
     }
 
     /// 「リストに追加」のシート。
