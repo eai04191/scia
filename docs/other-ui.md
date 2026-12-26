@@ -145,7 +145,8 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
   - 保留中の通知の行のメニューは`StatusMenuTree.openNotificationRequest(from:context:)`
   - ユーザーのメニューは`UserMenuTree.open(groups:avatar:)`で、開いているプロフィールの「…」だけは`openOnProfileScreen(groups:)`。メンションや関係の項目の動きは`UserMenuActions(session:…)`で作る
   - 開かずに、投稿の項目を出せるかや今の名前だけを決めるとき（アクションバーのボタン、スワイプのボタン）は、何も送らない`StatusMenuTree.isAvailable(_:)`と`unopenedMenu(groups:)`を使う
-- 受け持たない項目を外した並びは、`MenuLayout(defaultElements:)`で作る
+- 受け持たない項目を外した並びは、`MenuLayout(defaultElements:)`で作る。使う人が設定で変えた並びから外すときは、`groups`から`excluding(_:)`で除く
+  - 投稿のメニューの中の、ユーザーとハッシュタグのサブメニューと「別のアカウントで」から外すときは、`StatusMenuContext`を作ったあとに、`userMenu`、`hashtagMenu`、`otherAccountGroups`を`excluding(_:)`で除いた並びに替える。アプリ内のSafariを持たないUIは、`linkBrowser`を`.external`にする
 - タップ、長押し、スワイプのボタン、アクションバーのボタンで選択された操作は、`ObjectActionResponse(to:from:primaryIsAvailable:actionBar:singleItemMenu:)`で、何をするかを決めてから行う。行えないときに何もしないか、チップを出すか、ふだんのメニューを出すかは、選択した場所で違う（[object-actions.md](object-actions.md)の「項目を行う」）
   - 長押しでは、返りが`objectMenu`なら長押しを受けずにふだんのメニューを出す。行のタップを受けるかは`ObjectActions.acceptsTap(primaryIsAvailable:)`で決める
   - 投稿の行で「アクションバーを開く」が開閉するかは`AppSettings.actionBarOpening(isThreadFocus:)`で決め、スワイプのボタンを出すかも同じ値で決める

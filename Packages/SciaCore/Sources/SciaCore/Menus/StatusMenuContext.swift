@@ -1,6 +1,8 @@
 /// 投稿のメニューを組むのに要る、メニューを見ているアカウントと、その設定で決まる値。`StatusMenuTree`に渡す。
 /// 渡し忘れると、項目が黙って出なくなるか、使う人が変えた並びが効かなくなるので、どれにも既定値を置かない。
 /// メニューを出す行や画面で決まる値（スレッドを開けるか、メディアをぼかしているかなど）は、`StatusMenuTree`のほうに置く。
+///
+/// サブメニューの並びとリンクを開く場所は、渡した設定から入る。行えない項目のあるUIは、作ったあとに、並びから`excluding(_:)`で除き、開く場所を替える。
 @MainActor
 public struct StatusMenuContext {
     /// 自分のアカウントのID。分からないタイムラインではnilで、自分の投稿でだけ出る項目と、ブーストに関わる項目を出さない。
@@ -17,14 +19,14 @@ public struct StatusMenuContext {
     public var otherAccounts: [OtherAccount]
 
     /// ユーザーのメニューのサブメニューの並び。
-    var userMenu: MenuLayout<UserMenuItem>.Groups
+    public var userMenu: MenuLayout<UserMenuItem>.Groups
     /// ハッシュタグのメニューのサブメニューの並び。
-    var hashtagMenu: MenuLayout<HashtagMenuItem>.Groups
+    public var hashtagMenu: MenuLayout<HashtagMenuItem>.Groups
     /// 「別のアカウントで」の中の並び。
-    var otherAccountGroups: MenuLayout<StatusMenuItem>.Groups
+    public var otherAccountGroups: MenuLayout<StatusMenuItem>.Groups
     var favouriteIcon: FavouriteIcon
-    /// 開く場所の設定。メニューを組むときの値で決める。
-    var linkBrowser: LinkBrowser
+    /// リンクを開く場所。メニューを組むときの値で決める。
+    public var linkBrowser: LinkBrowser
 }
 
 extension StatusMenuContext {
