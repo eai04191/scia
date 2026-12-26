@@ -14,9 +14,16 @@ public enum SessionTexts {
         String(localized: "未読のお知らせが\(count)件あります。", bundle: .module, comment: "未読のお知らせがあるときの、アカウントのボタンのヒント。")
     }
 
-    /// - Parameter countText: 保留中の通知を送った人の数を、バッジと同じ書き方にしたもの。いなければnil。
-    public static func pendingRequests(countText: String?) -> String {
-        guard let countText else { return String(localized: "保留中の通知", bundle: .module, comment: "通知のタブの、保留中の通知を開くボタンの名前と、人数がいないときの読み上げ。") }
+    /// 保留中の通知を開くボタンのバッジ。保留している人がいなければnil。
+    /// - Parameter count: 保留中の通知を送った人の数。サーバーは100で止めるので、100なら「100+」にする。
+    public static func pendingRequestsBadge(count: Int) -> String? {
+        guard count > 0 else { return nil }
+        return count >= NotificationPolicy.pendingRequestsCap ? "\(count)+" : "\(count)"
+    }
+
+    /// - Parameter count: 保留中の通知を送った人の数。バッジと同じ書き方で読み上げる。
+    public static func pendingRequests(count: Int) -> String {
+        guard let countText = pendingRequestsBadge(count: count) else { return String(localized: "保留中の通知", bundle: .module, comment: "通知のタブの、保留中の通知を開くボタンの名前と、人数がいないときの読み上げ。") }
         return String(localized: "保留中の通知、\(countText)人", bundle: .module, comment: "通知のタブの、保留中の通知を開くボタンの読み上げ。")
     }
 

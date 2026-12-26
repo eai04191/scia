@@ -11,8 +11,13 @@ final class NotificationRequestsController {
     let model: NotificationRequestsModel
 
     /// - Parameter openPolicy: 右上のボタンで、通知のフィルタリングの設定を開く。
-    static func make(session: AccountSession, openPolicy: @escaping () -> Void) -> (NotificationRequestsController, TimelineViewController) {
-        let model = NotificationRequestsModel(session: session)
+    static func make(
+        policy: NotificationPolicyModel,
+        notifications: NotificationsModel,
+        session: AccountSession,
+        openPolicy: @escaping () -> Void
+    ) -> (NotificationRequestsController, TimelineViewController) {
+        let model = NotificationRequestsModel(policy: policy, notifications: notifications, session: session)
         let viewController = TimelineViewController(texts: .notificationRequests, settings: session.settings) { [weak model] in await model?.refresh() }
         let controller = NotificationRequestsController(model: model, viewController: viewController)
         viewController.lifetimeOwner = controller

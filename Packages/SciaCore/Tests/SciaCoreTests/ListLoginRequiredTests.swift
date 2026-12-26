@@ -223,15 +223,17 @@ struct ListLoginRequiredTests {
         let session = AccountSession.testing(transport: transport)
         defer { session.close() }
         let now = { Date(timeIntervalSince1970: 1_800_000_000) }
+        let policy = NotificationPolicyModel(client: session.client, tasks: session.tasks)
         func makeLists() -> [any TimelineModel] {
-            [
+            let notifications = NotificationsModel(session: session, tuning: TuningStore(defaults: nil), clock: TestClock(), now: now)
+            return [
                 FeedTimelineModel(feed: .home, session: session, tuning: TuningStore(defaults: nil), clock: TestClock(), now: now),
-                NotificationsModel(session: session, tuning: TuningStore(defaults: nil), clock: TestClock(), now: now),
+                notifications,
                 SavedStatusesModel(kind: .bookmarks, session: session),
                 FollowedTagsModel(session: session),
                 AccountListModel(kind: .followers(accountID: "2"), session: session),
                 SearchModel(input: .text("猫"), category: .statuses, session: session),
-                NotificationRequestsModel(session: session),
+                NotificationRequestsModel(policy: policy, notifications: notifications, session: session),
                 AccountNotificationsModel(accountID: "2", session: session),
                 ProfileModel(account: Account(id: "2", username: "bob", acct: "bob", displayName: "Bob", avatar: nil), session: session, readsNewWhileShown: false),
             ]

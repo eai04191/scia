@@ -104,6 +104,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
   - タブは`select(_:)`、「投稿」の絞り込みは`setPostsFilter(_:)`、フォローのボタンは`toggleFollow()`、関係を読めなかったときの再試行は`reloadRelationship()`を呼ぶ。`toggleFollow()`は確かめずに送るので、`FollowState.toggleChange`に確認（`Confirmation.relationChange`）があれば先に出す。送れなければ`onFollowFailure`に届く
   - タブに置くプロフィールは`readsNewWhileShown: true`で作り、`setVisible(_:)`のほかに`enterForeground()`と`enterBackground()`も呼ぶ（[tabs.md](tabs.md)の「プロフィール」）
   - ほかの画面で変えたフォロー、固定、注目のハッシュタグ、紹介しているユーザーと、編集した自分のプロフィールは、自分で反映する
+- 保留中の通知（`NotificationRequestsModel`）には、人数を持つ`NotificationPolicyModel`と、通知のタブの`NotificationsModel`を渡す。受け入れか無視が済んだあとの人数の再読み込みと、受け入れた通知の取り込みを待つのは、モデルが行う（[notification-filter.md](notification-filter.md)）。通知のタブに置くボタンのバッジと読み上げは`SessionTexts.pendingRequestsBadge(count:)`と`pendingRequests(count:)`
 - `ScheduledStatusesModel`は、画面が`ScheduledStatusesDisplay`なのと、画面に出るたびに`appear()`、消えたときに`disappear()`を呼ぶところだけが違う。`appear()`で最新の予約を読む
 - `AnnouncementsModel`は、セッションを始めたときに`start()`を1度、シートを開くたびに`appear()`を呼ぶ。`ListMembershipModel`は、シートを開いたときに`load()`を呼ぶ
 

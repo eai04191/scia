@@ -49,6 +49,8 @@ public struct NotificationPolicy: Decodable, Hashable, Sendable {
     public private(set) var values: [Item: Value]
     /// 無視していない保留中の通知を送った人の数。サーバーは100で止める。
     public let pendingRequestsCount: Int
+    /// サーバーが止める人数。`pendingRequestsCount`がこれと同じなら、実際はもっと多いことがある。
+    static let pendingRequestsCap = 100
     /// 無視していない保留中の通知の数。サーバーは正確でないことがあるとしている。
     public let pendingNotificationsCount: Int
 

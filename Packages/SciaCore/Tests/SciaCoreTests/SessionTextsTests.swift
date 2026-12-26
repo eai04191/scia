@@ -6,9 +6,11 @@ import Testing
 struct SessionTextsTests {
     private let actor = Account(id: "2", username: "bob", acct: "bob@example.social", displayName: "Bob", avatar: nil)
 
-    @Test func pendingRequestsReadsCountOnlyWhenSomeoneIsWaiting() {
-        #expect(SessionTexts.pendingRequests(countText: nil) == "保留中の通知")
-        #expect(SessionTexts.pendingRequests(countText: "100+") == "保留中の通知、100+人")
+    /// 保留している人がいなければ、バッジも人数の読み上げも出さない。サーバーは100で止めるので、100ならもっといるかもしれないことを出す。
+    @Test(arguments: [(0, nil, "保留中の通知"), (99, "99", "保留中の通知、99人"), (100, "100+", "保留中の通知、100+人")] as [(Int, String?, String)])
+    func pendingRequestsShowsCount(count: Int, badge: String?, label: String) {
+        #expect(SessionTexts.pendingRequestsBadge(count: count) == badge)
+        #expect(SessionTexts.pendingRequests(count: count) == label)
     }
 
     @Test func cannotSeeNamesReplyTargetOrQuotedPost() {

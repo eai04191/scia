@@ -18,8 +18,8 @@ public final class NotificationRequestsModel {
     private var presenter: TimelinePresenter { loader.presenter }
     /// 受け入れまたは無視に失敗したときに呼ぶ。エラーの伝え方は呼び出し元が決める。
     public var onFailure: (NotificationRequestDecision, ErrorPresentation) -> Void = { _, _ in }
-    /// 受け入れまたは無視が完了したときに呼ぶ。保留人数の再読み込みと、受け入れた通知の取り込み待ちに使う。
-    public var onAnswered: (NotificationRequestDecision) -> Void = { _ in }
+    /// 受け入れまたは無視が完了したときに呼ぶ。
+    var onAnswered: (NotificationRequestDecision) -> Void = { _ in }
     /// サーバーから返された順。
     public private(set) var requests: [NotificationRequest] = []
     private(set) var reachedEnd = false
@@ -38,8 +38,17 @@ public final class NotificationRequestsModel {
     var runningTaskCount: Int { tasks.runningCount + sending.runningCount }
 
     /// `session`の部品で作り、`session`に登録する。電波の回復などのやり直しと、トークンが無効と分かったときに止めるのを`session`から受け取る。
-    public convenience init(session: AccountSession) {
+    /// - Parameters:
+    ///   - policy: 受け入れか無視が済んだら、保留している人数を再読み込みする。
+    ///   - notifications: 通知のタブの一覧。受け入れたら、サーバーが取り込み終えるのを待って再読み込みする。
+    public convenience init(policy: NotificationPolicyModel, notifications: NotificationsModel, session: AccountSession) {
         self.init(client: session.client, tasks: session.tasks)
+        onAnswered = { [weak policy, weak notifications] decision in
+            policy?.requestsDidChange()
+            if decision == .accept {
+                notifications?.didAcceptRequest()
+            }
+        }
         session.register(self)
     }
 

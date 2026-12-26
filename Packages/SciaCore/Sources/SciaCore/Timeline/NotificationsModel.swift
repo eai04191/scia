@@ -380,7 +380,7 @@ public final class NotificationsModel {
 
     /// 保留中の通知リクエストを受け入れた。サーバー側のマージが完了したらタイムラインを再読み込みする。仕様はdocs/notification-filter.mdの「受け入れた通知の取り込み」にある。
     /// ストリーミング接続中であれば`notifications_merged`イベントを待ち、未接続なら一定間隔でポーリング確認する。待機中に切断して再接続した際も、イベントを取りこぼした可能性があるため確認する。
-    public func didAcceptRequest() {
+    func didAcceptRequest() {
         guard !isStopped, hasLoadedInitial else { return }
         awaitsMerge = true
         guard !streamingHub.isConnected else { return }

@@ -1658,7 +1658,7 @@ final class SessionController {
 
     /// 通知のタブの右上に保留中の通知を開くボタンを置き、人数を添える。決まりはdocs/notification-filter.mdの「入口」にある。
     private func installNotificationRequests() {
-        let item = UIBarButtonItem(title: SessionTexts.pendingRequests(countText: nil), image: UIImage(systemName: "tray"), primaryAction: UIAction { [weak self] _ in
+        let item = UIBarButtonItem(title: SessionTexts.pendingRequests(count: 0), image: UIImage(systemName: "tray"), primaryAction: UIAction { [weak self] _ in
             guard let self else { return }
             openNotificationRequests(from: notifications.viewController)
         })
@@ -1676,7 +1676,7 @@ final class SessionController {
         observePendingRequests(item)
     }
 
-    /// 人数が変わるたびに、ボタンの数字と読み上げを直す。サーバーは100で止めるので、100なら「100+」にする。
+    /// 人数が変わるたびに、ボタンの数字と読み上げを直す。
     /// サーバーに通知のフィルタリングがないと分かったら、ボタンを外す。
     private func observePendingRequests(_ item: UIBarButtonItem) {
         withObservationTracking {
@@ -1685,9 +1685,8 @@ final class SessionController {
                 notifications.viewController.screenBarItems = items
             }
             let count = notificationPolicy.pendingRequestsCount
-            let text = count >= NotificationPolicyModel.pendingRequestsCap ? "\(count)+" : "\(count)"
-            item.badge = count == 0 ? nil : .string(text)
-            item.accessibilityLabel = SessionTexts.pendingRequests(countText: count == 0 ? nil : text)
+            item.badge = SessionTexts.pendingRequestsBadge(count: count).map { .string($0) }
+            item.accessibilityLabel = SessionTexts.pendingRequests(count: count)
         } onChange: { [weak self, weak item] in
             Task(.withoutRequests) { @MainActor [weak self, weak item] in
                 guard let self, let item, !tasks.isClosed else { return }
@@ -1707,16 +1706,9 @@ final class SessionController {
     /// 保留中の通知のリストを開く。
     @discardableResult
     private func openNotificationRequests(from source: UIViewController) -> (NotificationRequestsController, TimelineViewController) {
-        let (controller, viewController) = NotificationRequestsController.make(session: session, openPolicy: { [weak self] in
+        let (controller, viewController) = NotificationRequestsController.make(policy: notificationPolicy, notifications: notifications.model, session: session, openPolicy: { [weak self] in
             self?.showNotificationPolicy()
         })
-        controller.model.onAnswered = { [weak self] decision in
-            guard let self else { return }
-            notificationPolicy.requestsDidChange()
-            if decision == .accept {
-                notifications.didAcceptRequest()
-            }
-        }
         controller.model.onFailure = { [weak self] decision, reason in
             guard let self else { return }
             let title = decision.failureTitle

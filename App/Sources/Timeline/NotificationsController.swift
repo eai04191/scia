@@ -89,9 +89,4 @@ final class NotificationsController: SessionOwned {
         model.releaseHeldArrivals()
     }
     #endif
-
-    /// 保留中の通知を受け入れた。サーバーが取り込み終えたら通知のタイムラインを再読み込みする。
-    func didAcceptRequest() {
-        model.didAcceptRequest()
-    }
 }

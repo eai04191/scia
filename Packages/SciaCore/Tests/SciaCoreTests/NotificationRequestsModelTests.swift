@@ -97,7 +97,11 @@ struct NotificationRequestsModelTests {
             }
         })
         defer { session.close() }
-        let model = NotificationRequestsModel(session: session)
+        let model = NotificationRequestsModel(
+            policy: NotificationPolicyModel(client: session.client, tasks: tasks),
+            notifications: NotificationsModel(session: session, tuning: TuningStore(defaults: nil), clock: TestClock(), now: { Date(timeIntervalSince1970: 1_800_000_000) }),
+            session: session
+        )
         let display = RecordingTimelineDisplay()
         model.display = display
         var failures: [ErrorPresentation] = []
@@ -110,6 +114,43 @@ struct NotificationRequestsModelTests {
         #expect(session.authorization.state == .invalid)
         #expect(failures.map(\.loggedOutAccount) == [RequestAccount(session.credential, isOtherAccount: false)])
         #expect(requestIDs(display) == ["10"])
+    }
+
+    /// 済んだら、保留している人数を再読み込みする。受け入れたときだけ、サーバーが取り込み終えるのを待って通知の一覧を再読み込みする。
+    @Test(.scratch, arguments: [NotificationRequestDecision.accept, .dismiss])
+    func answerUpdatesCountAndNotifications(decision: NotificationRequestDecision) async throws {
+        let answered = Mutex(false)
+        let notificationsBody = try Self.groupedNotifications()
+        let transport = RoutedTransport { request in
+            switch request.url?.path() {
+            case "/api/v1/notifications/requests": return (200, Self.requestsBody(["10", "9"]))
+            case "/api/v2/notifications/policy": return (200, Self.policyBody(pending: answered.withLock { $0 } ? 1 : 2))
+            case "/api/v2/notifications": return (200, notificationsBody)
+            case "/api/v1/notifications/requests/merged": return (200, Data(#"{"merged":true}"#.utf8))
+            case "/api/v1/notifications/requests/10/accept", "/api/v1/notifications/requests/10/dismiss":
+                answered.withLock { $0 = true }
+                return (200, Data("{}".utf8))
+            default: return (200, Data("{}".utf8))
+            }
+        }
+        let clock = TestClock()
+        let offline = ScriptedConnector(Array(repeating: .init(handshake: .fail(URLError(.cannotConnectToHost))), count: 10))
+        let session = AccountSession.testing(transport: transport, connector: offline, clock: clock)
+        defer { session.close() }
+        let policy = NotificationPolicyModel(client: session.client, tasks: tasks)
+        let notifications = NotificationsModel(session: session, tuning: TuningStore(defaults: nil), clock: clock, now: { Date(timeIntervalSince1970: 1_800_000_000) })
+        let model = NotificationRequestsModel(policy: policy, notifications: notifications, session: session)
+        await policy.reload(purpose: .display)?.value
+        notifications.startIfNeeded()
+        model.startIfNeeded()
+        try await waitUntil { latestPageLoads(transport) == 1 && notifications.runningTaskCount == 0 && model.runningTaskCount == 0 }
+        #expect(policy.pendingRequestsCount == 2)
+
+        await model.answer(try #require(model.requests.first), decision)?.value
+        #expect((notifications.runningTaskCount > 0) == (decision == .accept))
+        try await waitUntil { policy.pendingRequestsCount == 1 }
+        guard decision == .accept else { return }
+        try await waitUntil(advancing: clock, by: .seconds(1)) { latestPageLoads(transport) == 2 }
     }
 
     /// 404は、もうないことなので、済んだときと同じく消す。
@@ -315,9 +356,12 @@ struct NotificationRequestsModelTests {
 
     // MARK: - 受け入れた通知の取り込み
 
+    nonisolated private static func groupedNotifications() throws -> Data {
+        try Data(contentsOf: #require(Bundle.module.url(forResource: "grouped_notifications", withExtension: "json", subdirectory: "Fixtures")))
+    }
+
     nonisolated private static func notificationsTransport(merged: Bool = false) throws -> RoutedTransport {
-        let url = try #require(Bundle.module.url(forResource: "grouped_notifications", withExtension: "json", subdirectory: "Fixtures"))
-        let fixture = try Data(contentsOf: url)
+        let fixture = try groupedNotifications()
         return RoutedTransport { request in
             switch request.url?.path() {
             case "/api/v2/notifications":
@@ -382,8 +426,7 @@ struct NotificationRequestsModelTests {
 
     /// 古いページを読んでいる間に取り込みのイベントが届いたら、読み終えてから一番上から再読み込みする。
     @Test func mergedEventDuringOlderLoadReloadsAfterIt() async throws {
-        let url = try #require(Bundle.module.url(forResource: "grouped_notifications", withExtension: "json", subdirectory: "Fixtures"))
-        let fixture = try Data(contentsOf: url)
+        let fixture = try Self.groupedNotifications()
         let older = Gate()
         let event = Gate()
         let transport = RoutedTransport { request in

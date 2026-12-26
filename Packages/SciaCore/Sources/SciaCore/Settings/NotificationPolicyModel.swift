@@ -13,10 +13,8 @@ public final class NotificationPolicyModel {
     public private(set) var loadFailure: ErrorPresentation?
     /// サーバーに通知のフィルタリングがあるか。ないと分かったら（Mastodon 4.2以前）、そのセッションの間はfalseにし、入口を出さない。
     public private(set) var isSupported = true
-    /// 保留中の通知を送った人の数。
+    /// 保留中の通知を送った人の数。ボタンのバッジと読み上げは`SessionTexts.pendingRequestsBadge(count:)`と`pendingRequests(count:)`で作る。
     public var pendingRequestsCount: Int { policy?.pendingRequestsCount ?? 0 }
-    /// サーバーが止める人数。これと同じなら、実際はもっと多いことがある。
-    public static let pendingRequestsCap = 100
 
     /// 設定を送れなかったときに呼ぶ。どう表示するかは作る側が決める。
     @ObservationIgnored public var onFailure: (ErrorPresentation) -> Void = { _ in }
@@ -111,7 +109,7 @@ public final class NotificationPolicyModel {
     }
 
     /// 受け入れや無視で人数が変わった。再読み込みする。
-    public func requestsDidChange() {
+    func requestsDidChange() {
         reload(purpose: .display)
     }
 
