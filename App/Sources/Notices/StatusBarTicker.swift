@@ -1,8 +1,8 @@
-import os
 import SciaCore
 import UIKit
 
 /// 届いた通知をステータスバーの位置に1件ずつ表示するティッカー。通知タブを開かなくてもリアクション等に気づけるようにする。
+/// どの1件をいつまで出すかは`StatusBarTickerModel`が決める。
 ///
 /// 表示中のみ、アプリの上に重ねたウィンドウでシステムのステータスバーを隠し、その領域に`StatusBarTickerView`を描画する。
 /// システムのステータスバーはアプリの画面より前面に描画され、その上には描画できないため。
@@ -24,25 +24,33 @@ final class StatusBarTicker {
     /// 隠すとセーフエリアが即座に縮む一方、補填分の反映はアニメーションで遅れるため、表示のたびに画面が約20pt上へ跳ねてから戻ってしまう。
     private let hidesSystemStatusBar = !ProcessInfo.processInfo.isiOSAppOnMac
     private let tuning: TuningStore
-    private var queue: StatusBarTickerQueue<StatusBarTickerItem>
+    private lazy var model = makeModel()
+    /// 1件を出しているか。縮めて消している間はfalse。
+    private var isShowing = false
     private var window: TickerWindow?
     private var windowSettings: WindowSettings?
     /// 表示対象アカウントの設定。オーバーレイウィンドウに適用する。
     private let settings: AppSettings
-    /// 表示開始からの経過時間計測用ストップウォッチ。非表示時はnil。
-    private var sinceShown: (@Sendable () -> Duration)?
-    /// 表示時間およびデバッグ用ループの間隔を計測するクロック。
+    /// 表示時間、ステータスバーの復帰、デバッグ用ループの間隔を計測するクロック。
     private let clock: any Clock<Duration>
-    private var advanceTask: Task<Void, Never>?
-    /// ティッカー消去後、システムステータスバーの復帰完了を待つタスク。
-    private var statusBarReturnTask: Task<Void, Never>?
-    private let logger = SciaLog.logger(category: "statusBarTicker")
 
     init(settings: AppSettings, tuning: TuningStore = AppDependencies.tuning, clock: any Clock<Duration> = AppDependencies.clock) {
         self.settings = settings
         self.tuning = tuning
         self.clock = clock
-        queue = StatusBarTickerQueue(timing: TuningCatalog.statusBarTickerTiming(in: tuning))
+    }
+
+    private func makeModel() -> StatusBarTickerModel {
+        let model = StatusBarTickerModel(tuning: tuning, clock: clock) { [weak self] in self?.canShowNow() ?? false }
+        model.isHeld = { [weak self] in self?.window?.ticker.isHeldForLargeContent ?? false }
+        model.onChange = { [weak self] item in
+            if let item {
+                self?.show(item)
+            } else {
+                self?.dismiss()
+            }
+        }
+        return model
     }
 
     /// 表示中のティッカービュー。まだ一度も表示していなければnil。
@@ -51,29 +59,21 @@ final class StatusBarTicker {
     var isHidingStatusBar: Bool { window?.host.hidesStatusBar ?? false }
 
     func receive(_ notification: MastodonNotification, verdict: FilterVerdict) {
-        guard let item = StatusBarTickerItem(notification, verdict: verdict) else { return }
-        receive(item)
+        model.receive(notification, verdict: verdict)
     }
 
     func receive(_ item: StatusBarTickerItem) {
-        guard canShowNow() else { return }
-        queue.timing = TuningCatalog.statusBarTickerTiming(in: tuning)
-        queue.enqueue(item)
-        if sinceShown == nil {
-            // ステータスバー復帰アニメーション中は、復帰完了を待ってから表示する。
-            if statusBarReturnTask == nil {
-                advance()
-            }
-        } else {
-            // 表示中に新しい通知が届いたら、待機件数に応じて現在の1件の表示時間を再計算する。
-            scheduleAdvance()
-        }
+        model.receive(item)
     }
 
     /// 表示可否が変わった可能性があるタイミング（タブ切り替え時など）で呼ぶ。表示不可になっていれば待機中の通知ごと消去する。
     func reevaluate() {
-        guard sinceShown != nil, !canShowNow() else { return }
-        clear()
+        model.reevaluate()
+    }
+
+    /// 待機中の通知を破棄し、表示中のティッカーを消去する。
+    func clear() {
+        model.clear()
     }
 
     /// 表示可能な画面状態であり、かつ現在の画面の向きにステータスバーが存在するかを返す。
@@ -87,33 +87,20 @@ final class StatusBarTicker {
         // iPadとMacではバーの高さをステータスバーの高さから算出するが、iPadでは表示中にステータスバーを隠していて高さが0になるため、表示開始時に計測した形状を維持する。
         // 表示中にiPadのウィンドウ幅を変更しても、待機中の通知を流し終えるまでは同じ形状を使い、次の表示開始時に再計測する。
         // 非表示にした後も縮小アニメーション完了まではステータスバーを隠したままのため、同じく開始時の形状を使う。
-        if sinceShown != nil || window?.host.hidesStatusBar == true, let window, window.traitCollection.userInterfaceIdiom != .phone {
+        if isShowing || window?.host.hidesStatusBar == true, let window, window.traitCollection.userInterfaceIdiom != .phone {
             return window.ticker.cutout
         }
         guard let scene = scene(), let reference = scene.windows.first(where: { $0.isKeyWindow }) ?? scene.windows.first else { return nil }
         return StatusBarCutout.current(in: reference)
     }
 
-    /// 待機中の通知を破棄し、表示中のティッカーを消去する。
-    func clear() {
-        queue.removeAll()
-        advanceTask?.cancel()
-        advanceTask = nil
-        dismiss()
-    }
-
-    private func advance() {
-        guard canShowNow(), let next = queue.next() else {
-            clear()
-            return
-        }
+    private func show(_ item: StatusBarTickerItem) {
         guard let window = prepareWindow() else {
             clear()
             return
         }
-        logger.info("show kind=\(next.kind.rawValue, privacy: .public) waiting=\(self.queue.waiting.count, privacy: .public)")
-        let wasShowing = sinceShown != nil
-        sinceShown = stopwatch(on: clock)
+        let wasShowing = isShowing
+        isShowing = true
         window.ticker.animationDuration = tuning.value(of: TuningCatalog.statusBarTickerAnimationDuration)
         if !wasShowing {
             window.isHidden = false
@@ -127,33 +114,8 @@ final class StatusBarTicker {
                 window.host.setNeedsStatusBarAppearanceUpdate()
             }
         }
-        window.ticker.show(next, animated: true)
+        window.ticker.show(item, animated: true)
         UIAccessibility.post(notification: .announcement, argument: window.ticker.accessibilityText)
-        scheduleAdvance()
-    }
-
-    private func scheduleAdvance() {
-        guard let sinceShown else { return }
-        advanceTask?.cancel()
-        let duration = Duration.seconds(queue.displayDuration)
-        let clock = clock
-        advanceTask = Task(.withoutRequests) { [weak self] in
-            // 表示中にビューアを開くなどして表示不可になったら即座に消す。画面遷移の入り口が多いため、各所にコールバックを仕込むより表示中だけポーリング監視するほうが漏れを防げる。
-            // 長押しの拡大表示（Large Content Viewer）で閲覧中は、表示時間が過ぎても次へ進めず指を離すまで待つ。
-            while true {
-                let remaining = duration - sinceShown()
-                let isHeld = self?.window?.ticker.isHeldForLargeContent ?? false
-                if remaining <= .zero, !isHeld { break }
-                try? await clock.sleep(for: remaining > .zero ? min(.milliseconds(200), remaining) : .milliseconds(200))
-                guard !Task.isCancelled else { return }
-                guard let self else { return }
-                if !self.canShowNow() {
-                    self.clear()
-                    return
-                }
-            }
-            self?.advance()
-        }
     }
 
     /// 切り欠きのない画面（iPhone SE、iPad）では、ステータスバーを隠すとアプリ画面の上部セーフエリアがステータスバーの高さ分だけ縮み、画面全体が上へずれる。
@@ -168,14 +130,11 @@ final class StatusBarTicker {
     }
 
     private func dismiss() {
-        guard sinceShown != nil, let window else {
-            sinceShown = nil
-            return
-        }
-        sinceShown = nil
+        guard isShowing, let window else { return }
+        isShowing = false
         window.ticker.hide(animated: true) { [weak self, weak window] in
             // 消去アニメーション中に次の通知が来て再表示が始まっていたら、ステータスバーもウィンドウも隠したままにする。
-            guard let self, let window, self.sinceShown == nil else { return }
+            guard let self, let window, !isShowing else { return }
             self.restoreStatusBar(in: window)
         }
     }
@@ -195,16 +154,14 @@ final class StatusBarTicker {
             window.host.setNeedsStatusBarAppearanceUpdate()
         }
         let clock = clock
-        statusBarReturnTask = Task(.withoutRequests) { [weak self, weak window] in
+        model.isStatusBarReturning = true
+        Task(.withoutRequests) { [weak self, weak window] in
             try? await clock.sleep(for: .seconds(duration))
             guard let self else { return }
-            self.statusBarReturnTask = nil
-            if !self.queue.waiting.isEmpty, self.canShowNow() {
-                self.advance()
-            } else {
-                // 待機中に表示不可になったら（ビューアを開いたときなど）、待機中の通知を破棄してウィンドウを隠す。
-                // 表示したままにすると、重ねたウィンドウ側がステータスバーのスタイルを決定してしまうため。
-                self.queue.removeAll()
+            // 復帰を待っていた通知があれば、ここで出る。
+            model.isStatusBarReturning = false
+            if !isShowing {
+                // 表示したままにすると、重ねたウィンドウ側がステータスバーのスタイルを決定してしまう。
                 window?.isHidden = true
             }
         }
@@ -226,7 +183,7 @@ final class StatusBarTicker {
         loopTask = Task(.withoutRequests) { [weak self] in
             var index = 0
             while !Task.isCancelled {
-                while let self, !Task.isCancelled, self.sinceShown != nil || self.window?.isHidden == false {
+                while let self, !Task.isCancelled, self.isShowing || self.window?.isHidden == false {
                     try? await clock.sleep(for: .milliseconds(50))
                 }
                 try? await clock.sleep(for: .seconds(0.8))

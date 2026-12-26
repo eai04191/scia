@@ -93,33 +93,26 @@ extension RichText {
 
 /// ステータスバーに流すのを待っている通知の列と、1件を出しておく時間。
 /// 待っている通知が多いほど1件の表示時間を短縮し、続けざまに流す。古い反応がいつまでも流れ続けないようにするため。
-public struct StatusBarTickerQueue<Item> {
-    public struct Timing: Sendable, Equatable {
+struct StatusBarTickerQueue<Item> {
+    struct Timing: Sendable, Equatable {
         /// 待っている通知がないときに、1件を出しておく秒数。
-        public var duration: Double
+        var duration: Double
         /// 短縮しても、これより短くしない秒数。
-        public var minimumDuration: Double
+        var minimumDuration: Double
         /// 待っている通知1件ごとに、時間に掛ける割合。
-        public var shrink: Double
+        var shrink: Double
         /// 待たせておく上限。超えたら古いものから捨てる。
-        public var capacity: Int
-
-        public init(duration: Double, minimumDuration: Double, shrink: Double, capacity: Int) {
-            self.duration = duration
-            self.minimumDuration = minimumDuration
-            self.shrink = shrink
-            self.capacity = capacity
-        }
+        var capacity: Int
     }
 
-    public var timing: Timing
-    public private(set) var waiting: [Item] = []
+    var timing: Timing
+    private(set) var waiting: [Item] = []
 
-    public init(timing: Timing) {
+    init(timing: Timing) {
         self.timing = timing
     }
 
-    public mutating func enqueue(_ item: Item) {
+    mutating func enqueue(_ item: Item) {
         waiting.append(item)
         let overflow = waiting.count - max(timing.capacity, 1)
         if overflow > 0 {
@@ -127,16 +120,16 @@ public struct StatusBarTickerQueue<Item> {
         }
     }
 
-    public mutating func next() -> Item? {
+    mutating func next() -> Item? {
         waiting.isEmpty ? nil : waiting.removeFirst()
     }
 
-    public mutating func removeAll() {
+    mutating func removeAll() {
         waiting.removeAll()
     }
 
     /// 今出している1件を、出してから何秒で次へ送るか。出している間に通知が届いたら、待っている数で測り直す。
-    public var displayDuration: Double {
+    var displayDuration: Double {
         max(timing.minimumDuration, timing.duration * pow(timing.shrink, Double(waiting.count)))
     }
 }

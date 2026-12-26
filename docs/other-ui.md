@@ -156,6 +156,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - ミュートの期間の選択肢は`UserRelationChange.muteDurations`。投稿欄からほかのアカウントとして送れたことのように、`ServerActions`を通さない結果を伝えるときは、`OtherAccountTexts.title(_:handle:)`でどのアカウントで行ったかを先頭に付ける
 - メニューをキャッシュした値でその場で組むためのキャッシュは`LatestValueCache`（自分のフィルターは`ServerFilterCache`）。読み込み中の行を出してから中身を差し替えずに済む
 - 「リストに追加」の通信の入口は`session.listMembershipAPI(accountID:acct:)`。シートで作ったリストもタブの並びに入る。「別のアカウントで」開いたシートには、そのアカウントのクライアントで作った`ListMembershipModel.API`を渡す
+- ステータスバーに流す通知（[status-bar-ticker.md](status-bar-ticker.md)）の、どの1件をいつまで出すかは`StatusBarTickerModel`が決める。セッションに1つ作り、`NotificationsModel.onArrival`で届いた通知を`receive(_:verdict:)`へ渡し、`onChange`で届いた1件を描く。流せない間に届いたものは捨てるので、呼ぶ側で溜めたり、流せるかを先に確かめたりしない。OSのステータスバーを隠して描くUIは、戻し始めたら`isStatusBarReturning`をtrue、戻し終えたらfalseにする
 
 ## 設定
 

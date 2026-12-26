@@ -2073,7 +2073,7 @@ public enum TuningCatalog {
 
     /// ステータスバーの通知を流す間合い。
     @MainActor
-    public static func statusBarTickerTiming(in store: TuningStore) -> StatusBarTickerQueue<StatusBarTickerItem>.Timing {
+    static func statusBarTickerTiming(in store: TuningStore) -> StatusBarTickerQueue<StatusBarTickerItem>.Timing {
         .init(
             duration: store.value(of: statusBarTickerDuration),
             minimumDuration: store.value(of: statusBarTickerMinimumDuration),
