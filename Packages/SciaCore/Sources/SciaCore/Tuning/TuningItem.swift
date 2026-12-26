@@ -834,10 +834,11 @@ public enum TuningCatalog {
     )
 
     /// 一覧とビューアの明るさが違うときの開閉で、2つの明るさの画像を入れ替える終わりに、下の画像を薄くしてなくす区間。入れ替えの進捗の幅。0から1。
+    /// 透明な部分のあるGIFのように、サムネイルの透明な部分から下のフレームが見えるときに、サムネイルを重ねて入れ替える終わりにも使う。
     /// 下の画像を最後まで残すと、透明な部分のある画像が不透明度の高いまま描かれて着き、複製を外したところで薄くなる。広げるほど、不透明な画像が途中で透けて見える。
     public static let mediaDynamicRangeUnderFadePortion = NumberTuning(
         id: "media.dynamicRangeUnderFadePortion",
-        title: "開閉で明るさを入れ替える終わりに、下の画像を薄くする区間",
+        title: "開閉で画像を入れ替える終わりに、下の画像を薄くする区間",
         range: 0.01...1,
         step: 0.01,
         defaultValue: 0.1

@@ -446,10 +446,10 @@ final class MediaTileView: UIButton, MediaViewerSource {
     /// 画像の上に重ねている表示（ALTやGIFのバッジ、動画の再生マーク、残りの枚数）の複製。ビューアが動かす画像の複製に載せて、サムネイルとのあいだを一緒に動かす。
     /// 動画とGIFではサムネイルの画像も含める。ビューアの複製は再生していたフレームを描くため、重ねた表示と一緒にサムネイルへ近づくほど不透明度を上げ、着地で表示が切り替わらないようにする。
     /// 画像では含めない。複製とサムネイルが同じ画像で、重ねると透明な部分の不透明度が上がって見えるため。
-    func makeDecorationCopy() -> UIView {
-        let container = UIView(frame: bounds)
-        container.isUserInteractionEnabled = false
-        if showsMovingImage, let thumbnail = thumbnailView.image {
+    func makeDecorationCopy() -> MediaDecorationCopy {
+        let thumbnail = showsMovingImage ? thumbnailView.image : nil
+        let container = MediaDecorationCopy(frame: bounds, hasTransparentThumbnail: thumbnail?.hasTransparentPixels == true)
+        if let thumbnail {
             let copy = FocusCroppedImageView(frame: bounds)
             copy.image = thumbnail
             copy.focus = thumbnailView.focus

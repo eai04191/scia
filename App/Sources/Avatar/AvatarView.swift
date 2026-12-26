@@ -168,7 +168,7 @@ extension AvatarView: MediaViewerSource {
     var overlappingViews: [UIView] { [] }
     var viewerLook: MediaViewerSourceLook { content?.isGrayscale == true ? .ownImage : .plain }
 
-    func makeDecorationCopy() -> UIView {
+    func makeDecorationCopy() -> MediaDecorationCopy {
         emptyDecorationCopy()
     }
 

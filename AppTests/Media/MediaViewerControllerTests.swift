@@ -1835,6 +1835,62 @@ struct MediaViewerControllerTests {
         #expect(viewer.morphDynamicRanges == [listRange], "閉じ終わりが一覧の明るさではありません: \(viewer.morphDynamicRanges)")
     }
 
+    /// 動画とGIFの複製は、開閉の途中では、サムネイルの下にビューアで描いていたフレームも見せる。
+    /// サムネイルに透明な部分があれば、開き始めと閉じ終わりにはフレームを見せない。残すと、透明な部分からフレームが見えたまま着き、着いたところで急に消えるため。
+    /// 透明な部分がなければ、両端でもフレームを残す。薄くすると、重ねる途中のサムネイルから、奥に敷いた背景の色が透けるため。
+    @Test(arguments: [true, false])
+    func transitionHidesFrameAtTileOnlyUnderTransparentThumbnail(isTransparent: Bool) async throws {
+        let harness = try TimelineHarness(notices: notices)
+        defer { harness.tearDown() }
+        let list = UIScrollView(frame: harness.viewController.view.bounds)
+        harness.viewController.view.addSubview(list)
+        let row = UIView(frame: CGRect(x: 0, y: 200, width: list.bounds.width, height: 90))
+        list.addSubview(row)
+        let tile = MediaTileView(store: .offline)
+        tile.frame = CGRect(x: 20, y: 0, width: 160, height: 90)
+        row.addSubview(tile)
+        let attachment = MediaAttachment(
+            id: "1",
+            type: .gifv,
+            url: nil,
+            previewUrl: nil,
+            meta: MediaAttachment.Meta(original: MediaAttachment.Size(width: 1_600, height: 900)),
+            blurhash: "LEHV6nWB2yk8pyo0adR*.7kCMdnj"
+        )
+        let thumbnail = UIGraphicsImageRenderer(size: tile.bounds.size).image { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: isTransparent ? 80 : 160, height: 90))
+        }
+        tile.applyLocal(thumbnail: thumbnail, kind: .gifv, description: "")
+        MediaViewerController.present(
+            attachments: [attachment],
+            startIndex: 0,
+            store: .offline,
+            dragToDismiss: drag,
+            timing: timing,
+            from: harness.viewController,
+            sourceTile: { _ in tile },
+            onDismiss: {},
+            frameSource: harness.frames
+        )
+        let viewer = try #require(harness.viewController.presentedViewController as? MediaViewerController)
+        try await waitUntil { viewer.isContentHiddenForTransition }
+        #expect(viewer.morphDynamicRanges.isEmpty == isTransparent, "開き始めの、サムネイルの下のフレームの見え方が違います")
+        var showsFrame = false
+        while viewer.isMoving {
+            harness.frames.step()
+            if viewer.isMoving, !viewer.morphDynamicRanges.isEmpty { showsFrame = true }
+        }
+        #expect(showsFrame, "開く途中にフレームが見えません")
+
+        viewer.close()
+        try await waitUntil { harness.viewController.presentedViewController == nil }
+        let underlay = try #require(row.subviews.compactMap { $0 as? FocusCroppedImageView }.first, "タイムラインの行の中へ複製を置いていません")
+        harness.frames.runUntilStopped()
+        #expect(viewer.morphDynamicRanges.isEmpty == isTransparent, "閉じ終わりの、サムネイルの下のフレームの見え方が違います")
+        #expect(underlay.visibleDynamicRanges.allSatisfy { $0.alpha < 0.01 } == isTransparent, "閉じ終わりの、タイムラインの行の中の複製での、フレームの見え方が違います: \(underlay.visibleDynamicRanges)")
+    }
+
     /// タイムラインで重ねた写真のように回して置いた起点からは、同じ角度と大きさから回しながら開き、開ききったらまっすぐにする。
     /// 閉じるときは、起点の角度と大きさまで回しながら戻す。外側に接する四角へ戻すと、閉じ終わりにまっすぐな四角から回した写真へ切り替わって見えるため。
     /// 写真の白いフチも、フチを含めた写真の枠から始めて開くにつれて細くしてなくし、閉じるときは元の太さに戻す。

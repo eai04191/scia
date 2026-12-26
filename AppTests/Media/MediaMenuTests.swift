@@ -19,7 +19,7 @@ struct MediaMenuTests {
         var overlappingViews: [UIView] { [] }
         var viewerLook: MediaViewerSourceLook { .plain }
 
-        func makeDecorationCopy() -> UIView {
+        func makeDecorationCopy() -> MediaDecorationCopy {
             emptyDecorationCopy()
         }
 

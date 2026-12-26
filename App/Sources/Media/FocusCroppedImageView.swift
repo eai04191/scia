@@ -44,17 +44,33 @@ final class FocusCroppedImageView: UIView {
         blendDynamicRange(range == traitCollection.mediaDynamicRange ? nil : range, amount: amount)
     }
 
-    /// 入れ替えの終わりに、下の画像をフェードアウトさせる区間。入れ替えの進捗の幅。
+    /// 入れ替えの終わりに、下の画像をフェードアウトさせる区間。入れ替えの進捗の幅。透明な部分のあるサムネイルを重ねるときにも使う。
     var dynamicRangeUnderFadePortion: CGFloat = 0.1 {
         didSet { applyOpacities() }
     }
 
-    /// 下の画像は、重ねた画像が不透明に近づく終わりの区間で薄くしてなくす。不透明な画像は、重ねた画像の下に下の画像が不透明なまま残らないと透けて見えるので、区間の外では薄くしない。
-    /// 下の画像を最後まで残すと、透明な部分のある画像が2枚重なった不透明度のまま着き、複製を外したところで薄くなる。
+    /// 載せた表示の複製に入っている、透明な部分のあるサムネイルの不透明度。入っていなければ0。
+    private var transparentThumbnailAlpha: CGFloat = 0
+
+    /// 載せた表示の複製の不透明度を変える。透明な部分のあるサムネイルも入っていれば、中の画像を、その下の画像として薄くする。
+    /// 透明な部分のないサムネイルの下では薄くしない。着く前から、重ねている途中のサムネイル越しに、奥の背景の色が透けて見えるため。
+    func setDecorationAlpha(_ alpha: CGFloat, of decoration: MediaDecorationCopy?) {
+        decoration?.alpha = alpha
+        transparentThumbnailAlpha = decoration?.hasTransparentThumbnail == true ? alpha : 0
+        applyOpacities()
+    }
+
     private func applyOpacities() {
-        blendView.alpha = contentOpacity * dynamicRangeBlend
-        let portion = max(dynamicRangeUnderFadePortion, 0.01)
-        imageView.alpha = contentOpacity * min(max((1 - dynamicRangeBlend) / portion, 0), 1)
+        let content = contentOpacity * underAlpha(below: transparentThumbnailAlpha)
+        blendView.alpha = content * dynamicRangeBlend
+        imageView.alpha = content * underAlpha(below: dynamicRangeBlend)
+    }
+
+    /// 不透明度が`alpha`の画像の下に描く画像の不透明度。
+    /// 下の画像は、重ねた画像が不透明に近づく終わりの区間で薄くしてなくす。不透明な画像は、重ねた画像の下に下の画像が不透明なまま残らないと透けて見えるので、区間の外では薄くしない。
+    /// 下の画像を最後まで残すと、透明な部分のある画像では下の画像が見えたまま着き、複製を外したところで急に変わる。同じ画像を重ねているなら不透明度が下がり、動画とGIFのように違う画像なら下の画像が消える。
+    private func underAlpha(below alpha: CGFloat) -> CGFloat {
+        min(max((1 - alpha) / max(dynamicRangeUnderFadePortion, 0.01), 0), 1)
     }
 
     /// アニメーションで動かしている途中の、見えている重ねた画像の不透明度。

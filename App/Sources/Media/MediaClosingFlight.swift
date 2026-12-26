@@ -21,7 +21,7 @@ final class MediaClosingFlight {
         /// 複製のすぐ後ろに置く影。戻り先が影を落としていれば、着くにつれて同じ不透明度にする。
         let shadow: MorphShadowView
         /// 複製に載せた、サムネイルに重ねた表示の複製。
-        let decoration: UIView?
+        let decoration: MediaDecorationCopy?
         /// 複製のさらに手前に置いた、サムネイルに重なっているビューの複製。重ねた表示と同じ不透明度で出し入れする。
         let overlap: MediaSourceOverlap?
         /// 複製に敷く、サムネイルの背景の色。重ねた表示と同じ不透明度で出し入れする。
@@ -173,7 +173,7 @@ final class MediaClosingFlight {
             // 影も同じ区間で、戻り先が落としている影の不透明度にする。着いたところで影が一度に現れて見えないようにする。
             parts.shadow.opacity = startShadowOpacity + (target.shadowOpacity - startShadowOpacity) * Float(borderProgress)
             let decorationAlpha = startDecorationAlpha + (1 - startDecorationAlpha) * clamped
-            parts.decoration?.alpha = decorationAlpha
+            parts.morph.setDecorationAlpha(decorationAlpha, of: parts.decoration)
             parts.morph.backgroundColor = MediaViewerController.placeholderColor(parts.placeholderColor, alpha: decorationAlpha)
             if tile == nil {
                 // 戻り先が画面から外れたら、最後の位置へ向かいながら薄くする。

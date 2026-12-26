@@ -1322,7 +1322,7 @@ private final class ProfileBannerView: UIImageView, MediaViewerSource {
     var loadedThumbnail: UIImage? { originalImage }
     var viewerLook: MediaViewerSourceLook { isGrayscale ? .ownImage : .plain }
 
-    func makeDecorationCopy() -> UIView {
+    func makeDecorationCopy() -> MediaDecorationCopy {
         emptyDecorationCopy()
     }
 

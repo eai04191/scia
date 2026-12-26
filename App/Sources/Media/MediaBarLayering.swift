@@ -22,7 +22,7 @@ final class MediaBarLayering {
     /// タイムラインの中に置き、最前面の複製と同じ位置と見え方で動かす複製。
     struct Underlay {
         let image: FocusCroppedImageView
-        let decoration: UIView?
+        let decoration: MediaDecorationCopy?
     }
 
     private let morph: FocusCroppedImageView
@@ -30,7 +30,7 @@ final class MediaBarLayering {
     private let shadow: UIView?
     private let shadowMask = CALayer()
     /// 最前面の複製に載せた、サムネイルに重ねた表示の複製。
-    private let decoration: UIView?
+    private let decoration: MediaDecorationCopy?
     private let backdrop: UIView
     /// nilなら、最前面の複製の見せる範囲を絞るだけにする。
     private let underlay: Underlay?
@@ -55,7 +55,7 @@ final class MediaBarLayering {
     /// `backdropHoleFill`に描いている、反転の元にした画像。
     private weak var holeFillSource: UIImage?
 
-    init(morph: FocusCroppedImageView, shadow: UIView? = nil, decoration: UIView?, backdrop: UIView, underlay: Underlay?, window: UIWindow) {
+    init(morph: FocusCroppedImageView, shadow: UIView? = nil, decoration: MediaDecorationCopy?, backdrop: UIView, underlay: Underlay?, window: UIWindow) {
         self.morph = morph
         self.shadow = shadow
         shadowMask.backgroundColor = UIColor.black.cgColor
@@ -191,7 +191,7 @@ final class MediaBarLayering {
         image.layer.cornerRadius = morph.layer.cornerRadius
         image.layer.maskedCorners = morph.layer.maskedCorners
         image.alpha = visibility
-        underlay.decoration?.alpha = decoration?.alpha ?? 0
+        image.setDecorationAlpha(decoration?.alpha ?? 0, of: underlay.decoration)
         underlay.decoration?.frame = image.bounds.insetBy(dx: image.paperBorder, dy: image.paperBorder)
         image.backgroundColor = morph.backgroundColor
         let bounds = image.bounds

@@ -77,7 +77,7 @@ final class MediaViewerController: UIViewController {
     /// 複製のすぐ後ろに置く影。起点が影を落としていれば、起点の近くで同じ影にする。
     private let morphShadow = MorphShadowView()
     /// 複製に載せる、サムネイルに重ねた表示（ALT、GIF、残りの枚数）の複製。サムネイルに近いほど不透明度を上げ、ビューアの画像の大きさでは見せない。
-    private var morphDecoration: UIView?
+    private var morphDecoration: MediaDecorationCopy?
     /// 複製のさらに手前に置く、サムネイルに重なっているビューの複製。重ねた表示と同じ不透明度で出し入れする。
     private var morphOverlap: MediaSourceOverlap?
     /// 複製に敷く、サムネイルの背景の色。重ねた表示と同じ不透明度で出し入れし、透明な部分のある画像でサムネイルとの見え方をそろえる。
@@ -1361,7 +1361,7 @@ extension MediaViewerController {
 
     /// サムネイルに重ねた表示と背景の不透明度。サムネイルの大きさで1、ビューアの画像の大きさで0。
     private func setDecorationAlpha(_ alpha: CGFloat) {
-        morphDecoration?.alpha = alpha
+        morph.setDecorationAlpha(alpha, of: morphDecoration)
         morphOverlap?.view.alpha = alpha
         morph.backgroundColor = Self.placeholderColor(morphPlaceholderColor, alpha: alpha)
     }

@@ -1,4 +1,5 @@
 import SciaCore
+import SciaTesting
 import Testing
 import UIKit
 @testable import Scia
@@ -97,6 +98,98 @@ struct FocusCroppedImageViewTests {
 
         #expect(copy.image === image)
         #expect(try Self.imageView(of: copy).fadingImage == nil)
+    }
+
+    /// 重ねた表示に透明な部分のあるサムネイルも入っていれば、サムネイルの不透明度が1になったところで、中の画像を見せない。
+    /// サムネイルの透明な部分から見えたままにすると、複製を外したところで急に消えるため。
+    @Test(arguments: [(hasTransparentThumbnail: true, alpha: 0.5, showsImage: true), (true, 1, false), (false, 1, true)])
+    func transparentThumbnailHidesImage(hasTransparentThumbnail: Bool, alpha: CGFloat, showsImage: Bool) throws {
+        let bounds = CGRect(x: 0, y: 0, width: 20, height: 20)
+        let view = FocusCroppedImageView(frame: bounds)
+        view.image = Self.image(filling: bounds)
+        // 左半分だけが不透明なサムネイル。
+        let decoration = MediaDecorationCopy(frame: bounds, hasTransparentThumbnail: hasTransparentThumbnail)
+        decoration.addSubview(UIImageView(image: Self.image(filling: CGRect(x: 0, y: 0, width: 10, height: 20))))
+        view.addSubview(decoration)
+
+        view.setDecorationAlpha(alpha, of: decoration)
+
+        view.layoutIfNeeded()
+        #expect(try Self.opacity(of: view, at: CGPoint(x: 5, y: 10)) == 1)
+        #expect(try Self.opacity(of: view, at: CGPoint(x: 15, y: 10)) == (showsImage ? 1 : 0))
+    }
+
+    /// 動画とGIFのサムネイル。
+    enum Thumbnail: CaseIterable {
+        /// 不透明度を持たない形式。動画のサムネイル。
+        case withoutAlpha
+        /// 不透明度を持つ形式で、画素はすべて不透明。サーバーは、透明な部分のないGIFのサムネイルもこの形式で作る。
+        case opaqueWithAlpha
+        /// 右半分が透明。
+        case transparent
+
+        /// タイムラインと同じ読み方で、縮小してデコードした画像。
+        func image() async throws -> UIImage {
+            let bounds = CGRect(x: 0, y: 0, width: 333, height: 187)
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            format.opaque = self == .withoutAlpha
+            let data = UIGraphicsImageRenderer(size: bounds.size, format: format).pngData { context in
+                UIColor.blue.setFill()
+                context.fill(self == .transparent ? bounds.divided(atDistance: 166, from: .minXEdge).slice : bounds)
+            }
+            let decoded = try #require(await ImageDecoder.thumbnail(of: data, maxPixelSize: 200, dynamicRange: .high))
+            let hasNoAlpha = [CGImageAlphaInfo.none, .noneSkipFirst, .noneSkipLast].contains(decoded.alphaInfo)
+            try #require(hasNoAlpha == (self == .withoutAlpha))
+            return UIImage(cgImage: decoded)
+        }
+    }
+
+    /// サムネイルを重ねて入れ替える途中でも、サムネイルに透明な部分がなければ、奥が透けないよう中の画像を薄くしない。
+    /// 透明な部分があれば、サムネイルが不透明になったところで中の画像を見せない。
+    @Test(.scratch, arguments: Thumbnail.allCases)
+    func imageIsHiddenOnlyUnderTransparentThumbnail(thumbnail: Thumbnail) async throws {
+        let tile = MediaTileView(store: .offline)
+        tile.frame = CGRect(x: 0, y: 0, width: 160, height: 90)
+        tile.applyLocal(thumbnail: try await thumbnail.image(), kind: .gifv, description: "")
+        tile.layoutIfNeeded()
+        let view = FocusCroppedImageView(frame: tile.bounds)
+        view.image = Self.image(filling: CGRect(x: 0, y: 0, width: 20, height: 20))
+        let decoration = tile.makeDecorationCopy()
+        view.addSubview(decoration)
+
+        view.setDecorationAlpha(thumbnail == .transparent ? 1 : 0.95, of: decoration)
+
+        view.layoutIfNeeded()
+        let left = try Self.opacity(of: view, at: CGPoint(x: 40, y: 20))
+        let right = try Self.opacity(of: view, at: CGPoint(x: 120, y: 20))
+        #expect(left > 0.99)
+        #expect(thumbnail == .transparent ? right == 0 : right > 0.99)
+    }
+
+    /// `view`を描いたときの、`point`の不透明度。
+    private static func opacity(of view: UIView, at point: CGPoint) throws -> CGFloat {
+        var pixel: [UInt8] = [0, 0, 0, 0]
+        let context = try #require(CGContext(
+            data: &pixel,
+            width: 1,
+            height: 1,
+            bitsPerComponent: 8,
+            bytesPerRow: 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.translateBy(x: -point.x, y: -point.y)
+        view.layer.render(in: context)
+        return CGFloat(pixel[3]) / 255
+    }
+
+    /// `rect`だけを塗った画像。
+    private static func image(filling rect: CGRect) -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 20, height: 20)).image { context in
+            UIColor.red.setFill()
+            context.fill(rect)
+        }
     }
 
     private static func image() -> UIImage {
