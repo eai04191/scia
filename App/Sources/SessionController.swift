@@ -1935,15 +1935,14 @@ final class SessionController {
     /// 選択した投稿のスレッドを開く。ブーストを選択したときは、ブーストされた投稿のスレッドにする。
     /// - Parameter rowFrame: 選択した行のウインドウ上のフレーム。スレッドでも、選択した投稿をこの位置に置いて開く。
     private func openThread(of status: Status, rowFrame: CGRect, from source: UIViewController) {
-        let focus = status.displayed
-        let (controller, viewController) = ThreadController.make(focus: focus, client: client, streamingHub: streamingHub, settings: settings, tasks: tasks.child())
+        let (controller, viewController) = ThreadController.make(focus: status, client: client, streamingHub: streamingHub, settings: settings, tasks: tasks.child())
         configure(viewController)
         threads.add(controller)
         session.statuses.register(controller.model)
         controller.startIfNeeded()
-        viewController.placeOnAppearing(.status(focus.id), atWindowY: rowFrame.minY)
+        viewController.placeOnAppearing(.status(controller.focusID), atWindowY: rowFrame.minY)
         guard let navigation = source.navigationController else { return }
-        ThreadPushDelegate.push(viewController, on: navigation, as: .thread(statusID: focus.id), duration: viewController.tuning.value(of: TuningCatalog.threadOpenDuration))
+        ThreadPushDelegate.push(viewController, on: navigation, as: .thread(statusID: controller.focusID), duration: viewController.tuning.value(of: TuningCatalog.threadOpenDuration))
     }
 
     /// IDしか分からない投稿を読んでから、そのスレッドを開く。待つ間にタブを移ったり、戻ったり、別の画面を開いたりしたら、読めても開かず、失敗も表示しない。

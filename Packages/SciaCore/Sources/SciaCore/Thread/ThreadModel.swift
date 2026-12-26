@@ -36,11 +36,12 @@ public final class ThreadModel {
     /// この画面で開始したタスクのスコープ（所有者）。セッションの`TaskScope`の子であり、セッション終了時や画面を閉じてこのモデルが破棄されたときに閉じる。
     private let tasks: TaskScope
 
+    /// - Parameter focus: 選択した投稿。ブーストなら、ブーストされた投稿を中心にする。中心の投稿のIDは`focusID`で読む。
     public init(focus: Status, client: MastodonClient, streamingHub: StreamingHub, tasks: TaskScope) {
         self.tasks = tasks
         let filtering = StatusFiltering(context: .thread, myAccountID: client.credential.accountID)
         self.filtering = filtering
-        store = ThreadStore(focus: focus, filtering: filtering)
+        store = ThreadStore(focus: focus.displayed, filtering: filtering)
         self.client = client
         self.streamingHub = streamingHub
         tasks.onClose { [weak self] in

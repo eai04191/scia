@@ -98,6 +98,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
   - `onSubmit`で欄の語を替えてフォーカスを外し、`showsList`がfalseの間はリストを隠す。`onLeaveResults`でスクロール位置を記録し、`returnToResults()`で結果に戻したら置き直す
   - 投稿と人のほかの行（`TimelineEntry.search`）を選択したら`select(_:)`へ渡し、返ったものを開く。「すべて見る」のリストは`SearchModel(input:category:session:)`で作る
   - `onFound`で届いた投稿か人は、検索の画面がいちばん手前に見えているときだけ開く
+- スレッド（`ThreadModel`）には、選択した投稿をそのまま渡す。ブーストならブーストされた投稿のスレッドになるので、中心の投稿は`focusID`で読む
 - プロフィール（`ProfileModel`）は、投稿の並びを`TimelineModel`の関数でつなぎ、その上のヘッダーには`store`の値（名前、数、フォローのボタンなど）と、棚（`shelves`）とタブ（`showsTabs`）を出す。並びと棚を読み終えるのを待って一緒に出すのも、タブを替えても次が届くまで前の並びを残すのも、モデルが行う（[profile.md](profile.md)）
   - `store`と`isRelationshipSlow`はObservationで追って描く。`shelves`と`showsTabs`は、並びと同じコマで替えられるよう、替わったときに呼ばれる`onHeaderChange`で描く。画面遷移に合わせて待たせるなら、`afterTransition`を入れる
   - ヘッダーがあるので、行がないときの読み込み中と失敗（`TimelineContentState`）は、画面の中央ではなくヘッダーの下に出す

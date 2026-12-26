@@ -23,9 +23,9 @@ struct ThreadModelTests {
         }
     }
 
-    private func makeModel(transport: RoutedTransport) throws -> (ThreadModel, RecordingTimelineDisplay) {
+    private func makeModel(focus: Status? = nil, transport: RoutedTransport) throws -> (ThreadModel, RecordingTimelineDisplay) {
         let model = ThreadModel(
-            focus: try TimelineModelFixtures.status(2),
+            focus: try focus ?? TimelineModelFixtures.status(2),
             client: MastodonClient(credential: TimelineModelFixtures.credential(), transport: transport),
             // つながったときの再読み込みが、確かめる読み込みと重ならないよう、つながらないハブにする。再接続は時計を進めない限り起きない。
             streamingHub: TimelineModelFixtures.hub(ScriptedConnector([.init(handshake: .fail(URLError(.notConnectedToInternet)))])),
@@ -56,6 +56,18 @@ struct ThreadModelTests {
         #expect(display.entriesCalls.last?.anchorID == .status("2"))
         #expect(display.footerState == .idle)
         #expect(firstLoadShownCount == 1)
+    }
+
+    /// ブーストを渡したら、ブーストされた投稿を中心に、その投稿の会話を読む。
+    @Test func boostOpensThreadOfOriginalPost() async throws {
+        let boosted = try TimelineModelFixtures.status(2)
+        let boost = Status(id: "9", createdAt: boosted.createdAt, account: boosted.account, content: "", spoilerText: "", url: nil, reblog: boosted)
+        let transport = Self.transport()
+        let (model, display) = try makeModel(focus: boost, transport: transport)
+        #expect(model.focusID == "2")
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(display.statusIDs == ["1", "2"])
     }
 
     /// 会話が届いたあとにつないだ画面にも、会話を並べ、選択した投稿を最上部に置く。

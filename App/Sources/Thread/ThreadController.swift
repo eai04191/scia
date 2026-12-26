@@ -19,14 +19,15 @@ final class ThreadController: SessionOwned {
     ) -> (ThreadController, TimelineViewController) {
         let model = ThreadModel(focus: focus, client: client, streamingHub: streamingHub, tasks: tasks)
         let viewController = TimelineViewController(texts: .thread, settings: settings) { [weak model] in await model?.refresh() }
-        let controller = ThreadController(model: model, focusID: focus.id, viewController: viewController)
+        let controller = ThreadController(model: model, viewController: viewController)
         viewController.lifetimeOwner = controller
         return (controller, viewController)
     }
 
-    private init(model: ThreadModel, focusID: Status.ID, viewController: TimelineViewController) {
+    private init(model: ThreadModel, viewController: TimelineViewController) {
         self.model = model
         self.viewController = viewController
+        let focusID = model.focusID
         viewController.connect(to: model)
         viewController.threadFocusID = focusID
         viewController.hidesReplyLabelBelowParent = true
