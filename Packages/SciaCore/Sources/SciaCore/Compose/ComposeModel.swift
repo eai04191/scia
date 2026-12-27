@@ -1911,7 +1911,9 @@ extension ComposeModel {
 
     /// ペーストしたメディアを後ろに足し、アップロードを始める。上限を超えた分は足さずに知らせる。
     /// 入る分だけ足すのは、全部を断るより、入りきらない分を選び直すほうが手間が少ないため。
-    public func addPastedMedia(_ pasted: [PastedMedia]) {
+    /// - Returns: 足した件数。
+    @discardableResult
+    public func addPastedMedia(_ pasted: [PastedMedia]) -> Int {
         let room = max(maxMediaAttachments - attachments.count, 0)
         let added = pasted.prefix(room)
         if attachments.isEmpty, defaultSensitive, !added.isEmpty {
@@ -1927,12 +1929,13 @@ extension ComposeModel {
             startUpload(attachment.id)
         }
         let skipped = pasted.dropFirst(room)
-        guard !skipped.isEmpty else { return }
+        guard !skipped.isEmpty else { return added.count }
         for media in skipped {
             media.discard()
         }
         logger.info("pasted media skipped over the limit (added=\(added.count) skipped=\(skipped.count))")
         onPastedMediaSkipped(skipped.map(\.kind))
+        return added.count
     }
 
     public func mediaPickerDidClose() {

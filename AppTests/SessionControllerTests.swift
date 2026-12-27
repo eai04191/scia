@@ -410,6 +410,110 @@ struct SessionControllerTests {
         #expect(second.composer.model.writingAccountID == next.id)
         #expect(second.composer.model.text == "書きかけ")
     }
+    // MARK: - 共有
+
+    /// 編集の元の本文と、サーバーの設定の応答を、門を開くまで返さないアカウント。
+    @MainActor
+    private struct SharingHarness {
+        let source = Gate()
+        let instance = Gate()
+        let harness: SessionHarness
+
+        /// - Parameter configuration: サーバーの設定。nilなら、読めずに断られる。
+        init(configuration: String?) throws {
+            harness = try SessionHarness(transport: ScriptedTransport { [source, instance] request in
+                switch request.url?.path() {
+                case "/api/v1/statuses/1/source":
+                    try await source.wait()
+                    return (200, Data(#"{"id":"1","text":"元の本文","spoiler_text":""}"#.utf8))
+                case "/api/v2/instance":
+                    try await instance.wait()
+                    return configuration.map { (200, Data(#"{"configuration":\#($0)}"#.utf8)) } ?? (403, Data(#"{"error":"This action is not allowed"}"#.utf8))
+                default:
+                    return (200, Data("{}".utf8))
+                }
+            })
+        }
+    }
+
+    /// `session`に画像を1つ共有し、受け取るまで待つ。
+    private func shareImage(to session: SessionController) async throws {
+        let inbox = try #require(SharedMediaInbox.app)
+        let image = TestScratch.url("SessionControllerTests", pathExtension: "png")
+        try UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).pngData { _ in }.write(to: image)
+        let id = UUID()
+        try inbox.store(image, id: id, index: 0)
+        session.open(.share(id: id, unreadableCount: 0))
+        // 受け取ると、受け渡しのフォルダーから消える。
+        try await waitUntil { (try? inbox.files(id: id)) == nil }
+    }
+
+    /// 編集の元の本文を待つ間にメディアを共有しても、添付できるかが決まる前に元の本文が届いたら、待たせずに編集を始める。先に添付できたら始めず、添付できずに断られたら始める。
+    /// 編集が始まったあとに添付できたら、その編集に添付する。
+    @Test(arguments: [true, false], [true, false])
+    func sharedMediaStopsWaitingEditOnlyWhenAttachedFirst(isAttachable: Bool, sourceArrivesFirst: Bool) async throws {
+        let sharing = try SharingHarness(configuration: isAttachable ? "{}" : nil)
+        let session = sharing.harness.makeSession(for: sharing.harness.credential)
+        defer { session.stop() }
+        let window = try SessionHarness.show(session)
+        defer { window.isHidden = true }
+        let model = session.composer.model
+        session.home.viewController.onStatusAction?(.edit, Self.status("1", by: sharing.harness.credential))
+        try await waitUntil { sharing.source.waiterCount == 1 }
+        try await shareImage(to: session)
+        try await waitUntil { sharing.instance.waiterCount >= 1 }
+
+        func decideAttachment() async throws {
+            sharing.instance.open()
+            try await waitUntil { !model.attachments.isEmpty || session.rootViewController.frontmostPresented is UIAlertController }
+        }
+        if sourceArrivesFirst {
+            sharing.source.open()
+            try await waitUntil { model.editedStatus?.id == "1" }
+            #expect(model.text == "元の本文")
+            try await decideAttachment()
+        } else {
+            try await decideAttachment()
+            sharing.source.open()
+        }
+
+        let startsEdit = sourceArrivesFirst || !isAttachable
+        if startsEdit {
+            try await waitUntil { model.editedStatus?.id == "1" }
+            #expect(model.text == "元の本文")
+        } else {
+            #expect(model.editedStatus == nil)
+        }
+        #expect(model.attachments.count == (isAttachable ? 1 : 0))
+    }
+
+    /// 先に共有したメディアで上限まで埋まっていて、あとから共有したメディアが1つも添付されなければ、前に選択した編集は止めない。応答が届いたら、添付したメディアを捨ててよいかを確かめる。
+    @Test func sharedMediaOverLimitKeepsWaitingEdit() async throws {
+        let sharing = try SharingHarness(configuration: #"{"statuses":{"max_media_attachments":1}}"#)
+        let session = sharing.harness.makeSession(for: sharing.harness.credential)
+        defer { session.stop() }
+        let window = try SessionHarness.show(session)
+        defer { window.isHidden = true }
+        let model = session.composer.model
+        var skippedCount = 0
+        model.onPastedMediaSkipped = { skippedCount += $0.count }
+
+        try await shareImage(to: session)
+        try await waitUntil { sharing.instance.waiterCount >= 1 }
+        session.home.viewController.onStatusAction?(.edit, Self.status("1", by: sharing.harness.credential))
+        try await waitUntil { sharing.source.waiterCount == 1 }
+        try await shareImage(to: session)
+        #expect(model.attachments.isEmpty)
+        sharing.instance.open()
+        try await waitUntil { !model.attachments.isEmpty && skippedCount >= 1 }
+        #expect(model.attachments.count == 1)
+        #expect(skippedCount == 1)
+        #expect(sharing.source.waiterCount == 1)
+
+        sharing.source.open()
+        try await waitUntil { session.rootViewController.frontmostPresented is UIAlertController }
+        #expect(model.attachments.count == 1)
+    }
 
     // MARK: - ほかのアカウント
 

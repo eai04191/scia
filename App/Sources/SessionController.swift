@@ -125,7 +125,7 @@ final class SessionController {
         actions.slowDeletion = slowDeletion
         return actions
     }()
-    /// 投稿欄で返信、引用、編集、再投稿などを始める手順。引用できるかの確認と、編集や再投稿の元の本文を待つ間も、後から選択したものに譲り、前に選択したものは始めない。
+    /// 投稿欄で返信、引用、編集、再投稿などを始める手順。引用できるかの確認と、編集や再投稿の元の本文を待つ間に、後から選択したものが始まったら、前に選択したものは始めない。
     /// 待つのが長引いたら、プロフィールを探すときと同じ時間で「取得中」のチップを出す。
     private lazy var composeStarter: ComposeStarter<UIImage> = {
         let starter = ComposeStarter(
@@ -2946,11 +2946,11 @@ final class SessionController {
     /// 投稿欄で書き始めるまでに出す、確認、断り、失敗。
     private var composeStarterScreen: ComposeStarter<UIImage>.Screen {
         ComposeStarter.Screen(
-            confirm: { [weak self] confirmation, proceed in
-                self?.presentOnTop(UIAlertController(confirmation, preferredStyle: .alert) { _ in proceed() }, as: .transient, animated: true)
+            confirm: { [weak self] confirmation, answer in
+                self?.presentOnTop(UIAlertController.asking(confirmation) { answer($0 != nil) }, as: .transient, animated: true)
             },
             chooseInsertion: { [weak self] confirmation, choose in
-                self?.presentOnTop(UIAlertController(confirmation, preferredStyle: .alert, onChoice: choose), as: .transient, animated: true)
+                self?.presentOnTop(UIAlertController.asking(confirmation) { choose($0 ?? .cancel) }, as: .transient, animated: true)
             },
             refuse: { [weak self] in self?.presentRefusal($0) },
             showNotice: { [weak self] in
@@ -3419,13 +3419,14 @@ final class SessionController {
     /// - Parameter onInserted: 入れたあとに呼ぶ。
     func insertIntoComposer(_ incoming: StatusDraft, onInserted: @escaping () -> Void = {}) {
         composeStarter.insert(incoming) { [weak self] replacing in
-            guard let self else { return }
+            guard let self else { return false }
             // 聞いている間に、送り始めていることがある。
             guard composer.beginEditing(inserting: incoming, replacing: replacing) else {
                 presentRefusal(.insertingWhilePosting)
-                return
+                return false
             }
             onInserted()
+            return true
         }
     }
 
@@ -3468,14 +3469,14 @@ final class SessionController {
         guard !media.isEmpty else { return }
         // 共有されたメディアは、サーバーの上限を読み終えてから足すので（`attachSharedMedia`）、ここでは足せるかを決めるためだけに添付を並べる。
         let incoming = StatusDraft(attachments: media.map { _ in DraftAttachment() })
-        composeStarter.insert(incoming) { [weak self] replacing in
+        composeStarter.insertMedia(incoming) { [weak self] replacing, onAttached in
             guard let self else { return }
             // 聞いている間に送り始めていたら、捨てずに、受け取ったものを足さない。
             if replacing, !composer.discardDraft() {
                 discardSharedMedia(media)
                 return
             }
-            attachSharedMedia(media, unattachable: RefusalText.sharedMediaUnattachable(draft:))
+            attachSharedMedia(media, unattachable: RefusalText.sharedMediaUnattachable(draft:), onAttached: onAttached)
         } cancel: { [weak self] in
             self?.discardSharedMedia(media)
         }
@@ -3506,8 +3507,14 @@ final class SessionController {
     /// 書き始めて、サーバーの上限と既定の閲覧注意を読み終えてから足す。先に足すと、上限に合わせて縮めずに送り始め、既定の閲覧注意も付かないため。
     /// ペーストが読み終えるまで受け付けない（`ComposeModel.canPasteMedia`）のと同じく、読めなかったら足さない。
     /// 共有されたメディアと、画面にドロップしたメディアに使う。
-    /// - Parameter unattachable: 足せなかったときに出す断り。
-    private func attachSharedMedia(_ media: [PastedMedia], unattachable: @escaping @MainActor (ComposeModel<UIImage>) -> RefusalText) {
+    /// - Parameters:
+    ///   - unattachable: 足せなかったときに出す断り。
+    ///   - onAttached: 1つでも足したら呼ぶ。
+    private func attachSharedMedia(
+        _ media: [PastedMedia],
+        unattachable: @escaping @MainActor (ComposeModel<UIImage>) -> RefusalText,
+        onAttached: @escaping @MainActor () -> Void = {}
+    ) {
         composer.beginEditing()
         let loadingDefaults = composeDefaultsTask
         tasks.run(.action) { [weak self] in
@@ -3519,7 +3526,8 @@ final class SessionController {
                 presentRefusal(unattachable(composer.model))
                 return
             }
-            composer.model.addPastedMedia(media)
+            // 上限まで埋まっていれば、1つも足されない。
+            if composer.model.addPastedMedia(media) > 0 { onAttached() }
         }
     }
 

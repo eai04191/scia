@@ -349,7 +349,7 @@ extension Confirmation where Choice == Proceed {
 
     /// 書きかけの下書きがあれば破棄してよいかと、投票の付いた投稿なら締め切りがずれることを確認してから編集を始める。
     /// 投票の締め切りが近くて編集できなければ、そのことを知らせる。
-    /// 選択されたあとも、聞いている間に締め切りが近づいていないかを`Status.canBeEdited(now:)`で確かめ直し、近づいていれば`RefusalText.cannotEdit`を知らせる。
+    /// 聞いている間に締め切りが近づいたら、`ComposeStarter`が答えを受け取って決め直したときに、ここで断る。
     /// - Parameter actor: ほかのアカウントとして編集するときの、そのアカウントの`@username`。タイトルの先頭に「〜で」と入れる。
     @MainActor
     private static func editing<Thumbnail>(_ status: Status, draft: ComposeModel<Thumbnail>, now: Date, actor: String?) -> ConfirmationDecision<Proceed> {

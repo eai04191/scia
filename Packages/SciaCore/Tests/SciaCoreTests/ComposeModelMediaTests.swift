@@ -1011,7 +1011,8 @@ struct ComposeModelMediaTests {
         }
 
         model.applyPickerSelection([try picked("a"), try picked("b"), try picked("c")])
-        model.addPastedMedia([try discardable("p"), try discardable("q", kind: .video), try discardable("r")])
+        let addedCount = model.addPastedMedia([try discardable("p"), try discardable("q", kind: .video), try discardable("r")])
+        #expect(addedCount == 1)
         try await settle { isSettled(model) }
 
         #expect(model.attachments.count == 4)
