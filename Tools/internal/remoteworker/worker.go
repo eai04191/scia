@@ -2,34 +2,63 @@ package remoteworker
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"scia.tools/internal/remotejob"
 	"scia.tools/internal/simcache"
 	"scia.tools/internal/steptime"
-	"scia.tools/internal/testwatch"
 	"scia.tools/internal/tool"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
 
 const paused = "/Users/Shared/scia-runner-paused"
 
+var (
+	// 手元とつながっていない。返事を送る相手がいないので、何も送らずに終える。
+	errLost         = errors.New("手元との接続が切れました")
+	errNoUsableSlot = errors.New("どの枠も準備できません")
+)
+
+// refusal は、別のMacが今は依頼を受けない理由。
+type refusal string
+
+func (r refusal) Error() string { return string(r) }
+
 type worker struct {
-	ctx                                                                                context.Context
-	target, tree, id, team, branch, commit, copyName, testArgs, home, work, steps, log string
-	// 使う端末。SciaCoreのテストだけの回では空
-	sim     string
-	slot    int
-	down    bool
-	started time.Time
-	// SciaCoreのテストだけの回で、テストを動かすプロセスを固まったとみなす長さ
+	ctx    context.Context
+	cancel context.CancelCauseFunc
+	home   string
+	conn   *remotejob.Conn
+	output *output
+
+	request remotejob.Request
+	// 準備に失敗して、この依頼では使わない枠
+	faulty map[string]bool
+	slot   *slot
+	copy   workCopy
+	// 作業コピーを使う別の回と重ならないようにするロック
+	copyLock   *os.File
+	steps, log string
+	down       bool
+	started    time.Time
+	// 何も出力せずに動き続けるテストを、固まったとみなす長さ
 	stallLimit time.Duration
+
+	mutex   sync.Mutex
+	allowed []string
+	seen    time.Time
+	// 手元から届く、packとtarのフレーム
+	frames chan []byte
 }
 
 func exists(path string) bool { _, err := os.Stat(path); return err == nil }
@@ -38,7 +67,6 @@ func (w *worker) base(parts ...string) string {
 }
 func run(ctx context.Context, name string, args ...string) error {
 	cmd := exec.Command(name, args...)
-	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	return tool.WaitContext(ctx, cmd)
@@ -50,96 +78,85 @@ func limited(ctx context.Context, limit time.Duration, name string, args ...stri
 }
 func refused() error {
 	if exists(paused) {
-		fmt.Fprintln(os.Stderr, "テストを任せるMacは貸し出しを止めています")
-		return tool.ExitCode(75)
+		return refusal("別のMacが貸し出しを止めている")
 	}
 	data, err := exec.Command("pmset", "-g", "batt").Output()
 	if err != nil || !strings.Contains(string(data), "AC Power") {
-		fmt.Fprintln(os.Stderr, "テストを任せるMacは電源につながっていません")
-		return tool.ExitCode(75)
+		return refusal("別のMacが電源につながっていない")
 	}
 	return nil
 }
-func (w *worker) takeSlot(sims []string) (*os.File, error) {
-	for i, sim := range sims {
-		lock, err := tool.Lock(w.ctx, w.base(fmt.Sprintf("slot-%d.lock", i+1)), 0)
-		if tool.Code(err) == 75 {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		w.slot = i + 1
-		if w.target != coreTarget {
-			w.sim = sim
-		}
-		return lock, nil
-	}
-	fmt.Fprintln(os.Stderr, "テストを任せるMacの組はすべてふさがっています")
-	return nil, tool.ExitCode(75)
+func (w *worker) cause() error { return context.Cause(w.ctx) }
+func (w *worker) allowedSlots() []string {
+	w.mutex.Lock()
+	defer w.mutex.Unlock()
+	return w.allowed
 }
-func (w *worker) prepare() error {
-	incoming, err := os.MkdirTemp(w.base(), "incoming.")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(incoming)
-	if err := os.MkdirAll(w.work, 0755); err != nil {
-		return err
-	}
-	start := time.Now().Unix()
-	if err := run(w.ctx, "tar", "-x", "-C", incoming); err != nil {
-		return err
-	}
-	if err := run(w.ctx, "rsync", "-rlcp", "--delete", "--exclude-from="+filepath.Join(incoming, ".gitignore"), "--exclude=.git", incoming+"/", w.work+"/"); err != nil {
-		return err
-	}
-	if err := os.Chdir(w.work); err != nil {
-		return err
-	}
-	w.steps = w.base("logs", w.id+".steps")
-	if err := os.Setenv("SCIA_STEP_LOG", w.steps); err != nil {
-		return err
-	}
-	if err := os.Setenv("SCIA_TOOLS_ROOT", w.work); err != nil {
-		return err
-	}
-	if err := steptime.Record("transfer", start, 0, time.Now().Unix()); err != nil {
-		return err
-	}
-	if w.team != "" {
-		if err := os.WriteFile("Config/Local.xcconfig", []byte("DEVELOPMENT_TEAM = "+w.team+"\n"), 0644); err != nil {
-			return err
+
+// listen は、手元から届くフレームを待ち手に渡す。届かなくなったら回を止める。
+func (w *worker) listen() {
+	go func() {
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-w.ctx.Done():
+				return
+			case <-ticker.C:
+				w.mutex.Lock()
+				silent := time.Since(w.seen)
+				w.mutex.Unlock()
+				if silent > remotejob.AliveLimit {
+					w.cancel(errLost)
+				}
+			}
 		}
-	} else if err := os.Remove("Config/Local.xcconfig"); err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	if w.copyName == "queue" {
-		if err := os.WriteFile("Config/CacheLocal.xcconfig", []byte("COMPILATION_CACHE_ENABLE_CACHING[config=Debug] = NO\n"), 0644); err != nil {
-			return err
+	}()
+	for {
+		kind, payload, err := w.conn.Receive()
+		if err != nil {
+			w.cancel(errLost)
+			return
 		}
-	}
-	if !exists(".git") {
-		if err := run(w.ctx, "git", "init", "-q", "-b", "job"); err != nil {
-			return err
+		w.mutex.Lock()
+		w.seen = time.Now()
+		if kind == remotejob.KindSlots {
+			w.allowed = strings.Fields(string(payload))
+		}
+		w.mutex.Unlock()
+		switch kind {
+		case remotejob.KindPack, remotejob.KindFiles:
+			select {
+			case w.frames <- payload:
+			case <-w.ctx.Done():
+			}
+		case remotejob.KindCancel:
+			w.cancel(tool.ExitCode(143))
 		}
 	}
-	if err := run(w.ctx, "git", "add", "-A"); err != nil {
-		return err
+}
+func (w *worker) event(event remotejob.Event) error {
+	return w.conn.SendJSON(remotejob.KindEvent, event)
+}
+
+// stopSuperseded は、接続が切れたあとに走り続けている前の回を止める。同じ依頼が2つ同時に走り、枠を2つ使わないようにする。
+func (w *worker) stopSuperseded() {
+	marker := w.base("jobs", w.request.Supersedes+".pid")
+	for deadline := time.Now().Add(time.Minute); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		data, err := os.ReadFile(marker)
+		if err != nil {
+			return
+		}
+		pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+		if err != nil || syscall.Kill(pid, syscall.SIGTERM) != nil {
+			_ = os.Remove(marker)
+			return
+		}
 	}
-	data, err := tool.Output("git", "write-tree")
-	if err != nil {
-		return err
-	}
-	got := strings.TrimSpace(string(data))
-	if got != w.tree {
-		return fmt.Errorf("error: 受け取った中身のtreeが違います: %s != %s", got, w.tree)
-	}
-	return run(w.ctx, "git", "-c", "user.name=runner", "-c", "user.email=runner@localhost", "commit", "-q", "--allow-empty", "-m", "job "+w.tree)
 }
 func (w *worker) unlockKeychain() error {
 	if err := limited(w.ctx, 15*time.Second, "security", "unlock-keychain", "-p", "", "login.keychain"); err != nil {
-		return fmt.Errorf("error: キーチェーンを開けません: %w", err)
+		return fmt.Errorf("キーチェーンを開けません: %w", err)
 	}
 	return nil
 }
@@ -147,71 +164,22 @@ func (w *worker) boot() error {
 	start := time.Now().Unix()
 	ctx, cancel := context.WithTimeout(w.ctx, 150*time.Second)
 	defer cancel()
-	cmd := exec.Command("xcrun", "simctl", "bootstatus", w.sim, "-b")
+	cmd := exec.Command("xcrun", "simctl", "bootstatus", w.slot.sim, "-b")
 	cmd.Stderr = os.Stderr
 	if err := tool.WaitContext(ctx, cmd); err != nil {
-		return fmt.Errorf("error: %s を起動できません: %w", w.sim, err)
+		return fmt.Errorf("%s を起動できません: %w", w.slot.sim, err)
 	}
 	return steptime.Record("sim-boot", start, 0, time.Now().Unix())
 }
 func (w *worker) shutdown() {
-	if w.sim == "" {
+	if !w.request.Device {
 		return
 	}
-	_ = limited(context.Background(), 40*time.Second, "xcrun", "simctl", "shutdown", w.sim)
+	_ = limited(context.Background(), 40*time.Second, "xcrun", "simctl", "shutdown", w.slot.sim)
 	w.down = true
 }
-func (w *worker) check() (int, bool, error) {
-	w.log = w.base("logs", w.tree+"."+w.target+"."+w.id+".log")
-	log, err := os.Create(w.log)
-	if err != nil {
-		return 1, false, err
-	}
-	defer log.Close()
-	ctx, cancel := context.WithCancelCause(w.ctx)
-	defer cancel(nil)
-	variable := "SIM=" + w.sim
-	if w.target == coreTarget {
-		// makeは変数の値の$を展開する。
-		variable = "CORE_TEST_ARGS=" + strings.ReplaceAll(w.testArgs, "$", "$$")
-	}
-	cmd := exec.Command("caffeinate", "-i", "make", w.target+"-here", variable)
-	cmd.Stdout = log
-	cmd.Stderr = log
-	cmd.Env = append(os.Environ(), "SCIA_GIT_BRANCH="+w.branch, "SCIA_GIT_COMMIT="+w.commit)
-	start := time.Now().Unix()
-	done := make(chan error, 1)
-	go func() { done <- tool.WaitContext(ctx, cmd) }()
-	ticker := time.NewTicker(3 * time.Second)
-	defer ticker.Stop()
-	stopped := false
-	stall := testwatch.Stall{}
-	for {
-		select {
-		case err := <-done:
-			code := tool.Code(err)
-			if recordErr := steptime.Record(w.target, start, code, time.Now().Unix()); recordErr != nil {
-				return code, stopped, recordErr
-			}
-			if stopped || w.ctx.Err() != nil {
-				testwatch.StopTests(w.work)
-				w.shutdown()
-			}
-			return code, stopped, nil
-		case <-ticker.C:
-			if exists(paused) {
-				stopped = true
-				cancel(tool.ExitCode(143))
-			}
-			if w.target == coreTarget && stall.Exceeds(w.stallLimit, w.work, time.Now()) {
-				fmt.Printf("テストを動かすプロセスが%d秒たっても終わらないので、固まったとみなして止めます\n", int(w.stallLimit.Seconds()))
-				testwatch.StopTests(w.work)
-			}
-		}
-	}
-}
 func (w *worker) stopIdleWatcher() {
-	path := w.base(fmt.Sprintf("idle-watch-%d.pid", w.slot))
+	path := w.base(fmt.Sprintf("idle-watch-%d.pid", w.slot.number))
 	if data, err := os.ReadFile(path); err == nil {
 		if pid, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil {
 			_ = syscall.Kill(pid, syscall.SIGTERM)
@@ -220,19 +188,19 @@ func (w *worker) stopIdleWatcher() {
 	_ = os.Remove(path)
 }
 func (w *worker) watchIdle() error {
-	if w.slot == 0 || w.down {
+	if !w.request.Device || w.down {
 		return nil
 	}
 	self, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	// 依頼の実行ファイルは送信元が消すため、常駐する見張りは別名で保持する。
-	binary := w.base(fmt.Sprintf("idle-watch-%d", w.slot))
+	// 実行ファイルは使わなくなると消すため、常駐する見張りは別名で保持する。
+	binary := w.base(fmt.Sprintf("idle-watch-%d", w.slot.number))
 	if err := run(context.Background(), "cp", self, binary); err != nil {
 		return err
 	}
-	cmd := exec.Command(binary, "idle", strconv.Itoa(w.slot), w.sim)
+	cmd := exec.Command(binary, "idle", strconv.Itoa(w.slot.number), w.slot.sim)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
 		return err
@@ -241,14 +209,14 @@ func (w *worker) watchIdle() error {
 	if err := cmd.Process.Release(); err != nil {
 		return err
 	}
-	return os.WriteFile(w.base(fmt.Sprintf("idle-watch-%d.pid", w.slot)), []byte(fmt.Sprintln(pid)), 0644)
+	return os.WriteFile(w.base(fmt.Sprintf("idle-watch-%d.pid", w.slot.number)), []byte(fmt.Sprintln(pid)), 0644)
 }
 func idle(ctx context.Context, home string, args []string) error {
 	if len(args) != 2 {
 		return fmt.Errorf("idle requires slot and simulator")
 	}
-	slot, err := strconv.Atoi(args[0])
-	if err != nil || slot < 1 {
+	number, err := strconv.Atoi(args[0])
+	if err != nil || number < 1 {
 		return fmt.Errorf("invalid slot")
 	}
 	ticker := time.NewTicker(3 * time.Second)
@@ -261,8 +229,8 @@ func idle(ctx context.Context, home string, args []string) error {
 			if !exists(paused) {
 				continue
 			}
-			lock, err := tool.Lock(ctx, filepath.Join(home, "scia", fmt.Sprintf("slot-%d.lock", slot)), 0)
-			if tool.Code(err) == 75 {
+			lock, err := tool.Lock(ctx, filepath.Join(home, "scia", fmt.Sprintf("slot-%d.lock", number)), 0)
+			if tool.Code(err) == remotejob.ExitBusy {
 				continue
 			}
 			if err != nil {
@@ -270,124 +238,250 @@ func idle(ctx context.Context, home string, args []string) error {
 			}
 			defer lock.Close()
 			err = limited(context.Background(), 40*time.Second, "xcrun", "simctl", "shutdown", args[1])
-			_ = os.Remove(filepath.Join(home, "scia", fmt.Sprintf("idle-watch-%d.pid", slot)))
+			_ = os.Remove(filepath.Join(home, "scia", fmt.Sprintf("idle-watch-%d.pid", number)))
 			return err
 		}
 	}
 }
-func (w *worker) execute(sims []string) (err error) {
-	for _, name := range []string{"logs", "jobs", "results", "apps"} {
-		if err := os.MkdirAll(w.base(name), 0755); err != nil {
+
+// chooseCopy は、取った枠で使う作業コピーを決める。
+func (w *worker) chooseCopy() error {
+	name := w.slot.name
+	if w.slot.kind == remotejob.SlotDevice {
+		name = fmt.Sprintf("tree-%d", w.slot.number)
+	}
+	if w.request.Queue {
+		lock, err := tool.Lock(w.ctx, w.base("tree-queue.lock"), 0)
+		if err == nil {
+			w.copyLock = lock
+			name = "tree-queue"
+		} else if tool.Code(err) != remotejob.ExitBusy {
 			return err
 		}
 	}
-	marker := w.base("jobs", w.id+".pid")
-	if err := os.WriteFile(marker, []byte(fmt.Sprintln(os.Getpid())), 0644); err != nil {
+	root := w.base(name)
+	if w.request.Foreign {
+		// Sciaの作業コピーで走らせると、残してある.buildとDerivedDataを、.gitignoreにないファイルとして消してしまう。
+		root = w.base(w.slot.name+".projects", projectKey(w.request.Source))
+	}
+	w.copy = workCopy{ctx: w.ctx, root: root, gitDir: filepath.Join(root, ".git")}
+	return nil
+}
+
+// prepare は、枠を取ったあと、コマンドを走らせられる状態にする。失敗は、送られてきた中身ではなく、別のMacの側の問題。
+func (w *worker) prepare() error {
+	if err := w.ensureSpace(minimumFree); err != nil {
 		return err
 	}
-	defer os.Remove(marker)
-	defer func() {
-		if w.steps != "" {
-			if data, e := os.ReadFile(w.steps); e == nil {
-				for _, line := range strings.Split(strings.TrimSuffix(string(data), "\n"), "\n") {
-					fmt.Println("scia-step\t" + line)
-				}
-			}
-		}
-	}()
-	if err := refused(); err != nil {
+	if err := w.chooseCopy(); err != nil {
 		return err
 	}
-	lock, err := w.takeSlot(sims)
+	start := time.Now().Unix()
+	err := w.copy.open(w.ignored())
+	if err == nil {
+		err = w.copy.sync(w.request.Tree, w.conn, w.frames)
+	}
 	if err != nil {
+		if w.ctx.Err() == nil {
+			_ = os.WriteFile(w.copy.broken(), nil, 0644)
+		}
+		return fmt.Errorf("作業コピーを更新できません: %w", err)
+	}
+	if err := w.placeIncluded(); err != nil {
 		return err
 	}
-	defer lock.Close()
-	if w.sim == "" {
-		// 前の回が残した見張りは止めない。貸し出しが止まったときに、起動したままの端末を終了するのはその見張りだけのため。
-		fmt.Printf("組%dで走らせます\n", w.slot)
-	} else {
-		defer func() {
-			watchErr := w.watchIdle()
-			if err == nil {
-				err = watchErr
-			}
-		}()
-		fmt.Printf("組%d（%s）で走らせます\n", w.slot, w.sim)
-		w.stopIdleWatcher()
+	if err := steptime.Record("transfer", start, 0, time.Now().Unix()); err != nil {
+		return err
 	}
-	w.work = w.base(fmt.Sprintf("tree-%d", w.slot))
-	if w.copyName == "queue" {
-		queueLock, e := tool.Lock(w.ctx, w.base("tree-queue.lock"), 0)
-		if e == nil {
-			defer queueLock.Close()
-			w.work = w.base("tree-queue")
-		} else if tool.Code(e) == 75 {
-			w.copyName = ""
-		} else {
-			return e
-		}
-	}
-	if w.sim != "" {
-		if err := w.trimDerivedData(derivedDataLimit); err != nil {
-			return err
-		}
-	}
-	if err := w.prepare(); err != nil {
+	if err := w.writeConfig(); err != nil {
 		return err
 	}
 	if err := w.unlockKeychain(); err != nil {
 		return err
 	}
-	if w.sim != "" {
-		if err := simcache.Clean(os.Stdout, simcache.Simctl{Ctx: w.ctx}, w.sim, simcache.Limit); err != nil {
-			return fmt.Errorf("error: %w", err)
+	if !w.request.Device {
+		return nil
+	}
+	if err := simcache.Clean(os.Stdout, simcache.Simctl{Ctx: w.ctx}, w.slot.sim, simcache.Limit); err != nil {
+		return err
+	}
+	return w.boot()
+}
+
+// ignored は、送られてきた中身に入っておらず、作業コピーを更新するときに残すものを、.gitignoreの書き方で返す。
+func (w *worker) ignored() []string {
+	var patterns []string
+	if w.request.Foreign {
+		patterns = slices.Clone(remotejob.IgnoredOutputs)
+	}
+	for _, path := range slices.Concat(w.request.Include, w.request.Output) {
+		patterns = append(patterns, remotejob.ExcludePattern(path))
+	}
+	return patterns
+}
+
+// writeConfig は、.gitignoreで除いている、マシンごとのビルド設定を書く。
+func (w *worker) writeConfig() error {
+	if w.request.Foreign {
+		return nil
+	}
+	local := filepath.Join(w.copy.root, "Config/Local.xcconfig")
+	if w.request.Team != "" {
+		if err := os.WriteFile(local, []byte("DEVELOPMENT_TEAM = "+w.request.Team+"\n"), 0644); err != nil {
+			return err
 		}
-		if err := w.boot(); err != nil {
+	} else if err := os.Remove(local); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if filepath.Base(w.copy.root) == "tree-queue" {
+		return os.WriteFile(filepath.Join(w.copy.root, "Config/CacheLocal.xcconfig"), []byte("COMPILATION_CACHE_ENABLE_CACHING[config=Debug] = NO\n"), 0644)
+	}
+	return nil
+}
+
+// acquire は、枠を取って準備する。準備に失敗した枠は飛ばし、ほかの枠で走らせる。
+func (w *worker) acquire() error {
+	var reason error
+	for {
+		s, err := w.takeSlot()
+		if errors.Is(err, errNoUsableSlot) {
+			return reason
+		}
+		if err != nil {
+			return err
+		}
+		w.slot = s
+		if err := w.event(remotejob.Event{Name: remotejob.EventAccepted, Slot: s.name, Sim: w.deviceName()}); err != nil {
+			return err
+		}
+		if w.request.Device {
+			w.stopIdleWatcher()
+		}
+		if reason = w.prepare(); reason == nil {
+			return nil
+		}
+		if err := w.watchIdle(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+		}
+		if w.ctx.Err() != nil {
+			return w.cause()
+		}
+		if w.copyLock != nil {
+			w.copyLock.Close()
+			w.copyLock = nil
+		}
+		fmt.Fprintf(os.Stderr, "別のMacの%sを使えません: %v\n", s.name, reason)
+		state := w.slotState(*s)
+		state.Fault = time.Now()
+		if err := w.saveSlotState(*s, state); err != nil {
+			return err
+		}
+		s.lock.Close()
+		w.slot = nil
+		w.faulty[s.name] = true
+	}
+}
+func (w *worker) deviceName() string {
+	if w.request.Device {
+		return w.slot.sim
+	}
+	return ""
+}
+
+func (w *worker) serve() error {
+	for _, name := range []string{"logs", "jobs", "results", "apps"} {
+		if err := os.MkdirAll(w.base(name), 0755); err != nil {
 			return err
 		}
 	}
-	code, stopped, err := w.check()
-	if err != nil {
+	marker := w.base("jobs", w.request.ID+".pid")
+	if err := os.WriteFile(marker, []byte(fmt.Sprintln(os.Getpid())), 0644); err != nil {
 		return err
 	}
-	w.prune()
-	if stopped {
-		fmt.Println("貸し出しを止めたので、テストを中断しました")
-		return tool.ExitCode(75)
+	defer os.Remove(marker)
+	// 使っている実行ファイルを、古いものとして片付けさせない。
+	if self, err := os.Executable(); err == nil {
+		_ = os.Chtimes(self, time.Now(), time.Now())
 	}
-	if w.ctx.Err() != nil {
-		return context.Cause(w.ctx)
+	if err := w.event(remotejob.Event{Name: remotejob.EventHello, Xcode: remotejob.XcodeBuild()}); err != nil {
+		return err
 	}
-	if code != 0 {
-		if err := w.saveFailure(); err != nil {
+	if w.request.Supersedes != "" {
+		w.stopSuperseded()
+	}
+	w.steps = w.base("logs", w.request.ID+".steps")
+	if err := os.Setenv("SCIA_STEP_LOG", w.steps); err != nil {
+		return err
+	}
+	done := remotejob.Event{Name: remotejob.EventDone}
+	err := w.acquire()
+	if err == nil {
+		done, err = w.execute()
+		if watchErr := w.watchIdle(); err == nil {
+			err = watchErr
+		}
+	}
+	if w.slot != nil {
+		if err := w.copy.removeIncluded(); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 		}
 	}
-	if w.target == coreTarget {
-		return w.reportCore(code)
-	}
-	if code == 0 && exists(filepath.Join(w.work, "DerivedData/checked")) {
-		if err := run(w.ctx, "cp", "-Rc", filepath.Join(w.work, "DerivedData/checked"), w.base("apps", w.id)); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-		}
-	}
-	if err := w.printLog(); err != nil {
+	w.output.close()
+	w.sendSteps()
+	var refusal refusal
+	switch {
+	case errors.Is(err, errLost):
 		return err
+	case errors.As(err, &refusal):
+		err = w.event(remotejob.Event{Name: remotejob.EventRefused, Text: refusal.Error()})
+	case tool.Code(err) == remotejob.ExitBusy:
+		err = w.event(remotejob.Event{Name: remotejob.EventBusy})
+	case w.ctx.Err() != nil:
+		err = w.event(remotejob.Event{Name: remotejob.EventDone, Code: tool.Code(w.cause())})
+	case err != nil:
+		err = w.event(remotejob.Event{Name: remotejob.EventDone, Code: remotejob.ExitRemoteFault, Text: err.Error()})
+	default:
+		err = w.event(done)
 	}
-	return tool.ExitCode(code)
+	if w.slot != nil && w.ctx.Err() == nil {
+		w.tidy()
+	}
+	return err
 }
+func (w *worker) sendSteps() {
+	data, err := os.ReadFile(w.steps)
+	if err != nil {
+		return
+	}
+	for _, line := range strings.Split(strings.TrimSuffix(string(data), "\n"), "\n") {
+		_ = w.event(remotejob.Event{Name: remotejob.EventStep, Text: line})
+	}
+}
+
+var (
+	validTree = regexp.MustCompile(`^[a-f0-9]{40,64}$`)
+	validID   = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+)
+
 func Run(args []string) error {
 	ctx, cancel := context.WithCancelCause(context.Background())
 	defer cancel(nil)
 	signals := make(chan os.Signal, 4)
-	signal.Notify(signals, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGINT)
+	// 接続が切れてからの書き込みで、コマンドを止める前に終了しないよう、SIGPIPEも受ける。無視する設定にすると、起動したコマンドにも引き継がれる。
+	signal.Notify(signals, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGINT, syscall.SIGPIPE)
 	defer signal.Stop(signals)
 	go func() {
-		select {
-		case s := <-signals:
-			cancel(tool.ExitCode(128 + int(s.(syscall.Signal))))
-		case <-ctx.Done():
+		for {
+			select {
+			case s := <-signals:
+				if s == syscall.SIGPIPE {
+					cancel(errLost)
+				} else {
+					cancel(tool.ExitCode(128 + int(s.(syscall.Signal))))
+				}
+			case <-ctx.Done():
+				return
+			}
 		}
 	}()
 	home, err := os.UserHomeDir()
@@ -397,20 +491,25 @@ func Run(args []string) error {
 	if len(args) > 0 && args[0] == "idle" {
 		return idle(ctx, home, args[1:])
 	}
-	if len(args) < 9 {
-		return fmt.Errorf("remote-test-worker requires target, tree, id, team, branch, commit, copy, swift test arguments and simulators")
-	}
-	switch args[0] {
-	case "check", "test", "check-test", coreTarget:
-	default:
-		return fmt.Errorf("invalid target: %s", args[0])
-	}
-	if !regexp.MustCompile(`^[a-f0-9]{40,64}$`).MatchString(args[1]) || !regexp.MustCompile(`^[A-Za-z0-9_-]+$`).MatchString(args[2]) {
-		return fmt.Errorf("invalid tree or job ID")
+	if len(args) != 1 || args[0] != "job" {
+		return fmt.Errorf("remote-test-worker requires job or idle")
 	}
 	if err := os.Setenv("PATH", "/opt/homebrew/bin:"+os.Getenv("PATH")); err != nil {
 		return err
 	}
-	w := worker{ctx: ctx, target: args[0], tree: args[1], id: args[2], team: args[3], branch: args[4], commit: args[5], copyName: args[6], testArgs: args[7], home: home, started: time.Now(), stallLimit: coreStallLimit}
-	return w.execute(args[8:])
+	w := &worker{ctx: ctx, cancel: cancel, home: home, conn: remotejob.NewConn(os.Stdin, os.Stdout), faulty: map[string]bool{}, started: time.Now(), stallLimit: stallLimit, seen: time.Now(), frames: make(chan []byte)}
+	if err := w.receiveRequest(); err != nil {
+		return err
+	}
+	// ここから先、標準出力に書いたものは、すべてフレームに入れて送る。
+	if w.output, err = redirect(w); err != nil {
+		return err
+	}
+	go w.listen()
+	// 相手のいない接続へ送るところで止まっていても、枠を返せるようにする。
+	context.AfterFunc(ctx, func() {
+		time.Sleep(2 * time.Minute)
+		os.Exit(1)
+	})
+	return w.serve()
 }

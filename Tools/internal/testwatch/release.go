@@ -16,7 +16,7 @@ import (
 )
 
 func testRoots(root string) []string {
-	text := output("pgrep", "-f", `(swiftpm-testing-helper|xctest) .*`+regexp.QuoteMeta(root)+`/Packages/[^ ]*/\.build/`)
+	text := output("pgrep", "-f", `(swiftpm-testing-helper|xctest) .*`+regexp.QuoteMeta(root)+`/([^ ]*/)?\.build/`)
 	pids := strings.Fields(text)
 	sort.Strings(pids)
 	return pids

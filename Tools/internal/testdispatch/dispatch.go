@@ -1,7 +1,9 @@
 package testdispatch
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"flag"
 	"fmt"
@@ -10,9 +12,12 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"regexp"
+	"scia.tools/internal/checkstamp"
+	"scia.tools/internal/remotejob"
 	"scia.tools/internal/steptime"
 	"scia.tools/internal/tool"
-	"strconv"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -20,242 +25,279 @@ import (
 
 const usage = `使い方: Tools/run test-dispatch dispatch <check|test|check-test> '<SIM>' '<ONLY>' [front]
         Tools/run test-dispatch remote <check|test|check-test>
-        Tools/run test-dispatch remote test-core [--filter <正規表現>]...`
+        Tools/run test-dispatch remote test-core [--filter <正規表現>]...
+        Tools/run test-dispatch remote [--root <フォルダー>] [--include <パス>]... [--output <パス>]... -- [<名前>=<値>]... <コマンド> [<引数>]...`
 
-// SciaCoreのテストだけを走らせるターゲット。手元の枠には回さないので、remoteだけが受け付ける。
+// SciaCoreのテストだけを走らせるターゲット
 const coreTarget = "test-core"
 
+const (
+	shortLimit = 30 * time.Minute
+	longLimit  = time.Hour
+)
+
 type dispatcher struct {
-	ctx                     context.Context
-	target, front, testArgs string
-	queued                  int64
+	ctx context.Context
+	// Sciaの共有の.git
+	shared string
+	// 順番待ちのチケットと、このMacの枠のロックを置くフォルダー
+	slots string
+	conf  remoteConfig
+	// 別のMacの設定がある
+	configured bool
+	// SCIA_REMOTE_TEST=local
+	localOnly bool
+	worker    worker
+
+	reachability reachability
 }
 
-func validTarget(mode, target string) error {
-	switch target {
-	case "check", "test", "check-test":
-		return nil
-	case coreTarget:
-		if mode == "remote" {
-			return nil
-		}
-	}
-	return fmt.Errorf("error: 走らせられないターゲットです: %s\n%s", target, usage)
+func (d *dispatcher) usesRemote() bool { return d.configured && !d.localOnly }
+
+// job は、1つの依頼。
+type job struct {
+	title string
+	class class
+	// 送る中身のいちばん上ではなく、頼まれた場所で走らせる
+	inPlace bool
+	// 一緒に送るものと、受け取るもの。どちらも.gitignoreの対象のパス
+	include, output []string
+
+	request  remotejob.Request
+	snapshot *snapshot
+	// includeを固めたファイル
+	files string
+	// このMacで走らせるときの処理
+	local  func() error
+	ticket ticket
+	queued time.Time
+	// 長く待っていることを出す
+	notice *time.Timer
+	// 通ったら、その中身を記録する検証
+	stamps []string
 }
 
-// test-coreに付けた--filterを、シェルの引用符を付けて、swift testに足す引数にする。
-// 1つの正規表現につなぐと、(?i)のような指定がほかの--filterにも効くので、別々に渡す。
-func parseTestArgs(target string, args []string) (string, error) {
-	if target != coreTarget && len(args) > 0 {
-		return "", fmt.Errorf("error: %sは絞り込めません: %s\n%s", target, strings.Join(args, " "), usage)
-	}
-	var testArgs []string
-	flags := flag.NewFlagSet(coreTarget, flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
-	flags.Func("filter", "", func(value string) error {
-		testArgs = append(testArgs, "--filter", quote(value))
-		return nil
-	})
-	if err := flags.Parse(args); err != nil {
-		return "", fmt.Errorf("error: %w\n%s", err, usage)
-	}
-	if flags.NArg() > 0 {
-		return "", fmt.Errorf("error: テストの名前は--filterで渡してください: %s\n%s", flags.Arg(0), usage)
-	}
-	return strings.Join(testArgs, " "), nil
-}
-func commonDir() (string, error) {
-	data, err := tool.Output("git", "rev-parse", "--path-format=absolute", "--git-common-dir")
+// sharedGit は、順番待ちと別のMacの設定を置いた、Sciaの共有の.gitを返す。頼む場所はSciaの外のこともあるので、この入口のあるリポジトリから探す。
+func sharedGit() (string, error) {
+	data, err := tool.Output("git", "-C", tool.Root(), "rev-parse", "--path-format=absolute", "--git-common-dir")
 	return strings.TrimSpace(string(data)), err
 }
-func (d dispatcher) run(name string, args ...string) error {
-	cmd := exec.Command(name, args...)
-	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	return tool.WaitContext(d.ctx, cmd)
+func newDispatcher(ctx context.Context) (*dispatcher, error) {
+	shared, err := sharedGit()
+	if err != nil {
+		return nil, err
+	}
+	d := &dispatcher{ctx: ctx, shared: shared, slots: filepath.Join(shared, "scia-test-slots"), localOnly: os.Getenv("SCIA_REMOTE_TEST") == "local"}
+	d.reachability = reachability{filepath.Join(d.slots, "remote-outage.json")}
+	if err := os.MkdirAll(d.slots, 0755); err != nil {
+		return nil, err
+	}
+	path := filepath.Join(shared, "scia-remote-test.conf")
+	if d.configured = exists(path); d.configured {
+		d.conf, err = loadConfig(path)
+	}
+	return d, err
 }
-func (d dispatcher) step(name string, cmd *exec.Cmd) error {
-	start := time.Now().Unix()
-	err := tool.WaitContext(d.ctx, cmd)
-	logErr := steptime.Record(name, start, tool.Code(err), time.Now().Unix())
+
+// prepare は、頼まれたときの中身を記録し、別のMacへ送る依頼を組み立てる。
+func (d *dispatcher) prepare(j *job, root string) error {
+	var err error
+	if j.snapshot, err = takeSnapshot(root, d.shared); err != nil {
+		return err
+	}
+	r := &j.request
+	r.Tree, r.Source, r.Foreign = j.snapshot.tree, j.snapshot.root, j.snapshot.foreign
+	r.Branch, r.Commit = j.snapshot.branch, j.snapshot.commit
+	if r.Team, err = j.snapshot.developmentTeam(); err != nil {
+		return err
+	}
+	if j.inPlace {
+		r.Dir = j.snapshot.dir
+		if err := j.snapshot.checkDirectory(); err != nil {
+			return err
+		}
+	}
+	environment, err := j.snapshot.environment()
 	if err != nil {
 		return err
 	}
-	return logErr
-}
-func command(name string, args ...string) *exec.Cmd {
-	cmd := exec.Command(name, args...)
-	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	return cmd
-}
-func (d dispatcher) local() error {
-	if d.target == "check" {
-		fmt.Println("make check を手元で走らせます")
-		return d.step("check", command("make", "--no-print-directory", "check-here"))
-	}
-	if d.target == "check-test" {
-		if err := d.step("build", command("make", "--no-print-directory", "build")); err != nil {
-			return err
-		}
-	}
-	data, _ := exec.Command("Tools/run", "sim", "leased", "--numbered").Output()
-	held := strings.TrimSpace(string(data))
-	borrowed := held == ""
-	defer func() {
-		if borrowed {
-			cmd := exec.Command("Tools/run", "sim", "release", "--numbered")
-			cmd.Stderr = os.Stderr
-			_ = tool.WaitContext(context.Background(), cmd)
-		}
-	}()
-	var acquired strings.Builder
-	cmd := command("Tools/run", "sim", "acquire", "--wait", "0")
-	cmd.Stdout = &acquired
-	if err := d.step("sim-acquire", cmd); err != nil {
-		fmt.Fprintln(os.Stderr, "error: make test の端末を借りられませんでした")
+	// 依頼に書かれた値を優先する。
+	r.Env = append(environment, r.Env...)
+	if err := j.packFiles(d.ctx); err != nil {
 		return err
 	}
-	lines := strings.Split(strings.TrimSpace(acquired.String()), "\n")
-	lent := lines[len(lines)-1]
-	split := strings.LastIndex(lent, " ")
-	if split < 0 {
-		return fmt.Errorf("invalid simulator lease: %q", lent)
+	r.Sims = d.conf.sims
+	r.Queue = j.class == classFront
+	r.Limit = longLimit
+	if j.class == classShort {
+		r.Limit = shortLimit
 	}
-	sim, state := lent[:split], lent[split+1:]
-	if sim != held {
-		held = ""
-		borrowed = true
-	}
-	if held == "" && state != "ready" {
-		if err := d.step("sim-reset", command("Tools/run", "sim", "reset", sim)); err != nil {
-			fmt.Fprintf(os.Stderr, "error: %s の設定を戻せませんでした\n", sim)
-			return err
+	if out, err := os.Stdout.Stat(); err == nil {
+		if stderr, err := os.Stderr.Stat(); err == nil {
+			r.Merged = os.SameFile(out, stderr)
 		}
 	}
-	fmt.Printf("make %s を %s で走らせます\n", d.target, sim)
-	return d.step(d.target, command("make", "--no-print-directory", d.target+"-here", "SIM="+sim))
+	if d.usesRemote() {
+		d.worker, err = buildWorker(d.ctx)
+	}
+	return err
 }
-func ticket(ctx context.Context, waiting string, front bool) (string, error) {
-	seq := 0
-	if !front {
-		lock, err := tool.Lock(ctx, filepath.Join(waiting, ".lock"), -1)
-		if err != nil {
-			return "", err
-		}
-		defer lock.Close()
-		data, err := os.ReadFile(filepath.Join(waiting, ".seq"))
-		if err == nil {
-			seq, err = strconv.Atoi(strings.TrimSpace(string(data)))
-		}
-		if err != nil && !os.IsNotExist(err) {
-			return "", err
-		}
-		seq++
-		if err := os.WriteFile(filepath.Join(waiting, ".seq"), []byte(fmt.Sprintln(seq)), 0644); err != nil {
-			return "", err
-		}
-	}
-	return filepath.Join(waiting, fmt.Sprintf("%010d-%d", seq, os.Getpid())), nil
-}
-func firstTicket(waiting string) (string, error) {
-	entries, err := os.ReadDir(waiting)
-	if err != nil {
-		return "", err
-	}
-	for _, e := range entries {
-		name := e.Name()
-		if strings.HasPrefix(name, ".") {
-			continue
-		}
-		pid := name[strings.LastIndex(name, "-")+1:]
-		path := filepath.Join(waiting, name)
-		out, err := exec.Command("ps", "-p", pid, "-o", "command=").Output()
-		if err == nil && strings.Contains(string(out), "test-dispatch") {
-			return path, nil
-		}
-		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-			return "", err
-		}
-	}
-	return "", nil
-}
-func (d dispatcher) dispatch(sim, only string) error {
-	if d.target != "test" {
-		if err := d.run("make", "--no-print-directory", "check-settings-compat"); err != nil {
-			return err
-		}
-	}
-	if sim+only != "" {
-		return d.run("make", "--no-print-directory", d.target+"-here")
-	}
-	common, err := commonDir()
-	if err != nil {
-		return err
-	}
-	slots := filepath.Join(common, "scia-test-slots")
-	waiting := filepath.Join(slots, "waiting")
-	if err := os.MkdirAll(waiting, 0755); err != nil {
-		return err
-	}
-	path, err := ticket(d.ctx, waiting, d.front != "")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(path)
-	d.queued = time.Now().Unix()
-	quiet, shown, localOnly := false, false, false
-	for {
-		if d.ctx.Err() != nil {
-			return context.Cause(d.ctx)
-		}
-		if err := os.WriteFile(path, nil, 0644); err != nil {
-			return err
-		}
-		first, err := firstTicket(waiting)
-		if err != nil {
-			return err
-		}
-		if first == path {
-			if !localOnly {
-				err := d.remote(path, quiet)
-				code := tool.Code(err)
-				if code != 69 && code != 75 {
-					return err
-				}
-				quiet = true
-				if _, err := os.Stat(path); os.IsNotExist(err) {
-					localOnly = true
-				}
+
+// packFiles は、一緒に送るものを、頼まれたときの中身で固める。
+func (j *job) packFiles(ctx context.Context) error {
+	for _, paths := range []struct {
+		from []string
+		to   *[]string
+	}{{j.include, &j.request.Include}, {j.output, &j.request.Output}} {
+		for _, path := range paths.from {
+			relative, err := j.snapshot.ignoredPath(path)
+			if err != nil {
+				return err
 			}
-			for i := 1; i <= 2; i++ {
-				lock, err := tool.Lock(d.ctx, filepath.Join(slots, fmt.Sprintf("local-%d.lock", i)), 0)
-				if tool.Code(err) == 75 {
-					continue
-				}
+			if !slices.ContainsFunc(*paths.to, func(given string) bool { return strings.EqualFold(given, relative) }) {
+				*paths.to = append(*paths.to, relative)
+			}
+		}
+	}
+	if err := j.checkOutput(); err != nil {
+		return err
+	}
+	if len(j.request.Include) == 0 {
+		return nil
+	}
+	file, err := os.CreateTemp("", "scia-include-")
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	j.files = file.Name()
+	return remotejob.Archive(ctx, &limitedWriter{writer: file, left: packLimit}, j.snapshot.root, j.request.Include)
+}
+
+// checkOutput は、前のものと入れ替えると、受け取ったばかりのものまで消える指定を断る。
+func (j *job) checkOutput() error {
+	for _, path := range j.request.Output {
+		if !j.snapshot.foreign && strings.EqualFold(path, incomingParent) {
+			return fmt.Errorf("error: %sは、落ちた回の記録なども消えるので、丸ごとは受け取れません。その下の、受け取るものだけを渡してください", path)
+		}
+		for _, other := range j.request.Output {
+			// Macのボリュームは、大文字と小文字を区別しないことがある。
+			if strings.HasPrefix(strings.ToLower(path), strings.ToLower(other)+"/") {
+				return fmt.Errorf("error: 受け取るものが重なっています: %sは%sの中にあります", path, other)
+			}
+		}
+	}
+	return nil
+}
+
+// close は、依頼のために作った一時ファイルを消す。
+func (j *job) close() {
+	if j.snapshot != nil {
+		j.snapshot.close()
+	}
+	if j.files != "" {
+		_ = os.Remove(j.files)
+	}
+}
+
+// attemptOnce は、枠が空くのを待たずに1回だけ頼む。このMacでは走らせない。
+func (d *dispatcher) attemptOnce(j *job) error {
+	if !d.usesRemote() {
+		return tool.ExitCode(remotejob.ExitBusy)
+	}
+	j.request.ID, j.request.NoWait = rand.Text(), true
+	r, err := d.attempt(j, func() ([]string, error) { return []string{remotejob.SlotDevice}, nil })
+	if err != nil {
+		return err
+	}
+	switch r.outcome {
+	case busy:
+		fmt.Fprintln(os.Stderr, "別のMacの枠はすべてふさがっています")
+		return tool.ExitCode(remotejob.ExitBusy)
+	case refused:
+		fmt.Fprintln(os.Stderr, r.reason)
+		return tool.ExitCode(remotejob.ExitBusy)
+	case unreachable:
+		fmt.Fprintf(os.Stderr, "別のMacに届きません: %s\n", r.reason)
+		return tool.ExitCode(remotejob.ExitUnreachable)
+	}
+	return d.finish(j, r)
+}
+
+// submit は、順番を待って別のMacで走らせる。このMacの枠で走らせるのは、別のMacに届かないか、別のMacが依頼を受けないときだけ。
+func (d *dispatcher) submit(j *job) error {
+	q := newQueue(filepath.Join(d.slots, "waiting"))
+	t, err := q.join(d.ctx, j.class, !j.request.Device)
+	if err != nil {
+		return err
+	}
+	defer t.leave()
+	j.ticket, j.queued = t, time.Now()
+	j.notice = time.AfterFunc(10*time.Second, func() { fmt.Fprintf(os.Stderr, "%s は、枠が空くのを待っています\n", j.title) })
+	defer j.notice.Stop()
+	allowed := func() ([]string, error) {
+		if err := t.hold(); err != nil {
+			return nil, err
+		}
+		tickets, err := q.waiting()
+		return t.slots(tickets), err
+	}
+	// 次に別のMacを試す時刻と、それまでの間にこのMacで走らせてよいかと、その理由
+	next, here, reason := time.Now(), !d.usesRemote(), ""
+	if o := d.reachability.outage(); o.gaveUp(o.Last) && time.Since(o.Last) < retryInterval {
+		next, here, reason = o.Last.Add(retryInterval), true, "別のMacに届かない"
+	}
+	shown := false
+	for {
+		slots, err := allowed()
+		if err != nil {
+			return err
+		}
+		if d.usesRemote() && len(slots) > 0 && !time.Now().Before(next) {
+			r, err := d.try(j, allowed)
+			if err != nil {
+				return err
+			}
+			switch r.outcome {
+			case finished:
+				return d.finish(j, r)
+			case refused:
+				next, here, reason = time.Now().Add(retryInterval), true, r.reason
+			case unreachable:
+				o, err := d.reachability.failed(time.Now())
 				if err != nil {
 					return err
 				}
+				if o.gaveUp(o.Last) {
+					next, here, reason = o.Last.Add(retryInterval), true, "別のMacに届かない"
+				} else {
+					next = o.Last.Add(2 * time.Second)
+					if !shown {
+						fmt.Fprintf(os.Stderr, "別のMacにつながるのを待ちます: %s\n", r.reason)
+						shown = true
+					}
+				}
+			}
+			continue
+		}
+		if here && slices.Contains(slots, remotejob.SlotDevice) {
+			lock, number, err := d.takeLocalSlot()
+			if err != nil {
+				return err
+			}
+			if lock != nil {
 				defer lock.Close()
-				if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+				j.notice.Stop()
+				if err := t.leave(); err != nil {
 					return err
 				}
-				if err := steptime.Append(os.Getenv("SCIA_STEP_LOG"), fmt.Sprintf("place\tlocal-%d\n", i)); err != nil {
-					return err
+				if reason != "" {
+					fmt.Fprintf(os.Stderr, "%sので、このMacで走らせます\n", reason)
 				}
-				if err := steptime.Record("wait-slot", d.queued, 0, time.Now().Unix()); err != nil {
-					return err
-				}
-				return d.local()
+				return d.runLocally(j, number)
 			}
 		}
-		if !shown {
-			fmt.Fprintln(os.Stderr, "別のMacと手元の枠が空くのを待ちます")
-			shown = true
-		}
-		timer := time.NewTimer(5 * time.Second)
+		timer := time.NewTimer(200 * time.Millisecond)
 		select {
 		case <-d.ctx.Done():
 			timer.Stop()
@@ -264,12 +306,269 @@ func (d dispatcher) dispatch(sim, only string) error {
 		}
 	}
 }
+
+// try は、別のMacに1回頼む。走っている途中で切れた回は、次に頼むときに止める。
+func (d *dispatcher) try(j *job, allowed func() ([]string, error)) (result, error) {
+	previous := j.request.ID
+	j.request.ID = rand.Text()
+	r, err := d.attempt(j, allowed)
+	if err != nil || r.outcome != unreachable {
+		return r, err
+	}
+	if r.accepted {
+		fmt.Fprintf(os.Stderr, "走らせている間に、別のMacとの接続が切れました: %s\n", r.reason)
+		j.request.Supersedes = j.request.ID
+	} else {
+		j.request.ID = previous
+	}
+	return r, nil
+}
+
+// accepted は、別のMacの枠が取れたときに、次の依頼に番を譲る。
+func (d *dispatcher) accepted(j *job, event remotejob.Event) error {
+	place := event.Slot
+	if event.Sim != "" {
+		place += "、" + event.Sim
+	}
+	fmt.Fprintf(os.Stderr, "%s を別のMac（%s）で走らせます\n", j.title, place)
+	if j.queued.IsZero() {
+		return steptime.Append(os.Getenv("SCIA_STEP_LOG"), "place\tremote "+d.conf.host+"\n")
+	}
+	j.notice.Stop()
+	if err := j.ticket.leave(); err != nil {
+		return err
+	}
+	if err := steptime.Append(os.Getenv("SCIA_STEP_LOG"), "place\tremote "+d.conf.host+"\n"); err != nil {
+		return err
+	}
+	return steptime.Record("wait-slot", j.queued.Unix(), 0, time.Now().Unix())
+}
+
+// finish は、別のMacで走り終えた回の結果を手元に反映する。
+func (d *dispatcher) finish(j *job, r result) error {
+	if d.ctx.Err() != nil {
+		return context.Cause(d.ctx)
+	}
+	if r.results {
+		_ = d.conf.fetchFailed(j.snapshot.root, j.request.ID)
+	}
+	if r.code != 0 {
+		if r.changed > 0 {
+			fmt.Fprintf(os.Stderr, "失敗したので、別のMacで書き換わったファイル（%d件）は受け取っていません\n", r.changed)
+		}
+		if j.request.ReusesBuild {
+			fmt.Fprintln(os.Stderr, "前の依頼のビルドは使えません。ビルドとテストは、remote -- sh -c '<ビルド> && <テスト>'の形で1つの依頼にしてください")
+		}
+		return tool.ExitCode(r.code)
+	}
+	for _, kind := range j.stamps {
+		if err := checkstamp.Run([]string{"record-remote", kind, j.snapshot.tree}); err != nil {
+			return err
+		}
+	}
+	if j.request.KeepApp {
+		_ = d.conf.fetchChecked(j.snapshot.root, j.request.ID)
+	}
+	if err := d.applyChanges(j.snapshot.root, j.request.ID, r); err != nil {
+		return err
+	}
+	for _, path := range j.request.Output {
+		if !slices.Contains(r.output, path) {
+			return fmt.Errorf("error: --outputで指定したものが作られていません: %s", path)
+		}
+	}
+	return nil
+}
+
+// applyChanges は、別のMacで書き換わったファイルを、手元の同じファイルに反映する。
+func (d *dispatcher) applyChanges(root, id string, r result) error {
+	if r.changed == 0 {
+		return nil
+	}
+	cmd := exec.Command("git", "apply", "--whitespace=nowarn", "-")
+	cmd.Dir = root
+	cmd.Stdin = bytes.NewReader(r.patch)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		path := filepath.Join(d.slots, "changes-"+id+".patch")
+		if err := os.WriteFile(path, r.patch, 0644); err != nil {
+			return err
+		}
+		return fmt.Errorf("%serror: 送ったあとに同じファイルが変わっていて、別のMacで書き換わったファイルを反映できません。差分は%sにあります", stderr.String(), path)
+	}
+	fmt.Fprintf(os.Stderr, "別のMacで書き換わったファイル（%d件）を反映しました\n", r.changed)
+	return nil
+}
+
+func longJob(target string, class class) *job {
+	j := &job{title: "make " + target, class: class, stamps: []string{target}}
+	if target == "check-test" {
+		j.stamps = []string{"check", "test"}
+	}
+	j.request = remotejob.Request{
+		Command: []string{"make", target + "-here", "SIM=" + remotejob.SimArgument},
+		Report:  remotejob.ReportSummary, Step: target, Device: true, KeepApp: true,
+	}
+	return j
+}
+
+// coreJob は、SciaCoreのテストだけを走らせる。
+func coreJob(filters []string) *job {
+	var quoted []string
+	for _, filter := range filters {
+		// 1つの正規表現につなぐと、(?i)のような指定がほかの--filterにも効くので、別々に渡す。
+		quoted = append(quoted, "--filter", quote(filter))
+	}
+	arguments := strings.Join(quoted, " ")
+	j := &job{title: "SciaCoreのテスト", class: classShort}
+	// makeは変数の値の$を展開する。
+	j.request = remotejob.Request{
+		Command: []string{"make", "test-core-here", "CORE_TEST_ARGS=" + strings.ReplaceAll(arguments, "$", "$$")},
+		Report:  remotejob.ReportCore, Step: coreTarget,
+	}
+	return j
+}
+func parseFilters(args []string) ([]string, error) {
+	var filters []string
+	flags := flag.NewFlagSet(coreTarget, flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	flags.Func("filter", "", func(value string) error {
+		filters = append(filters, value)
+		return nil
+	})
+	if err := flags.Parse(args); err != nil {
+		return nil, fmt.Errorf("error: %w\n%s", err, usage)
+	}
+	if flags.NArg() > 0 {
+		return nil, fmt.Errorf("error: テストの名前は--filterで渡してください: %s\n%s", flags.Arg(0), usage)
+	}
+	return filters, nil
+}
+
+var assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
+
+// commandJob は、渡されたコマンドを、別のMacの同じ場所で走らせる。
+func commandJob(words []string) (*job, error) {
+	title := []rune(strings.Join(strings.Fields(strings.Join(words, " ")), " "))
+	if len(title) > 80 {
+		title = append(title[:80], '…')
+	}
+	j := &job{title: string(title), class: classShort, inPlace: true}
+	for len(words) > 0 && assignment.MatchString(words[0]) {
+		j.request.Env = append(j.request.Env, words[0])
+		words = words[1:]
+	}
+	if len(words) == 0 {
+		return nil, fmt.Errorf("error: 走らせるコマンドを--のあとに渡してください\n%s", usage)
+	}
+	// 作業コピーに残っているのは、ほかの場所からの依頼のビルドかもしれない。
+	if skip := slices.Index(words, "--skip-build"); skip > 0 && words[0] == "swift" {
+		fmt.Fprintln(os.Stderr, "前の依頼のビルドは使えないので、--skip-buildを外して走らせます")
+		words = slices.Delete(slices.Clone(words), skip, skip+1)
+	}
+	for _, word := range words {
+		j.request.ReusesBuild = j.request.ReusesBuild || strings.Contains(word, "--skip-build") || strings.Contains(word, "test-without-building")
+	}
+	j.request.Command = words
+	return j, nil
+}
+func (d *dispatcher) remoteMode(args []string) error {
+	root := ""
+	var j *job
+	var err error
+	switch args[0] {
+	case "check", "test", "check-test":
+		if len(args) > 1 {
+			return fmt.Errorf("error: %sは絞り込めません: %s\n%s", args[0], strings.Join(args[1:], " "), usage)
+		}
+		j = longJob(args[0], classLong)
+		defer j.close()
+		if err := d.prepare(j, ""); err != nil {
+			return err
+		}
+		return d.attemptOnce(j)
+	case coreTarget:
+		filters, err := parseFilters(args[1:])
+		if err != nil {
+			return err
+		}
+		j = coreJob(filters)
+	default:
+		var include, output []string
+		flags := flag.NewFlagSet("remote", flag.ContinueOnError)
+		flags.SetOutput(io.Discard)
+		flags.StringVar(&root, "root", "", "")
+		add := func(paths *[]string) func(string) error {
+			return func(path string) error {
+				*paths = append(*paths, path)
+				return nil
+			}
+		}
+		flags.Func("include", "", add(&include))
+		flags.Func("output", "", add(&output))
+		end := slices.Index(args, "--")
+		if end < 0 {
+			return errors.New(usage)
+		}
+		if err := flags.Parse(args[:end]); err != nil || flags.NArg() > 0 {
+			return errors.New(usage)
+		}
+		if j, err = commandJob(args[end+1:]); err != nil {
+			return err
+		}
+		j.include, j.output = include, output
+	}
+	defer j.close()
+	if err := d.prepare(j, root); err != nil {
+		return err
+	}
+	j.local = func() error {
+		cmd := command(j.request.Command[0], j.request.Command[1:]...)
+		cmd.Dir = filepath.Join(j.snapshot.root, j.request.Dir)
+		cmd.Env = append(os.Environ(), j.request.Env...)
+		return tool.WaitContext(d.ctx, cmd)
+	}
+	if !d.configured {
+		return j.local()
+	}
+	return d.submit(j)
+}
+func (d *dispatcher) dispatchMode(args []string) error {
+	target, sim, only, class := args[0], "", "", classLong
+	if len(args) > 1 {
+		sim = args[1]
+	}
+	if len(args) > 2 {
+		only = args[2]
+	}
+	if len(args) > 3 {
+		class = classFront
+	}
+	switch target {
+	case "check", "test", "check-test":
+	default:
+		return fmt.Errorf("error: 走らせられないターゲットです: %s\n%s", target, usage)
+	}
+	if target != "test" {
+		if err := d.run("make", "--no-print-directory", "check-settings-compat"); err != nil {
+			return err
+		}
+	}
+	if sim+only != "" {
+		return d.run("make", "--no-print-directory", target+"-here")
+	}
+	j := longJob(target, class)
+	defer j.close()
+	if err := d.prepare(j, ""); err != nil {
+		return err
+	}
+	j.local = func() error { return d.checkLocally(target) }
+	return d.submit(j)
+}
 func Run(args []string) error {
 	if len(args) < 2 {
 		return errors.New(usage)
-	}
-	if err := validTarget(args[0], args[1]); err != nil {
-		return err
 	}
 	ctx, cancel := context.WithCancelCause(context.Background())
 	defer cancel(nil)
@@ -283,39 +582,15 @@ func Run(args []string) error {
 		case <-ctx.Done():
 		}
 	}()
-	d := dispatcher{ctx: ctx, target: args[1]}
+	d, err := newDispatcher(ctx)
+	if err != nil {
+		return err
+	}
 	switch args[0] {
 	case "remote":
-		testArgs, err := parseTestArgs(d.target, args[2:])
-		if err != nil {
-			return err
-		}
-		d.testArgs = testArgs
-		d.front = os.Getenv("SCIA_REMOTE_COPY")
-		if v := os.Getenv("SCIA_SLOT_QUEUED_AT"); v != "" {
-			n, err := strconv.ParseInt(v, 10, 64)
-			if err != nil {
-				return err
-			}
-			d.queued = n
-		}
-		err = d.remote(os.Getenv("SCIA_REMOTE_TICKET"), os.Getenv("SCIA_REMOTE_QUIET") != "")
-		if code := tool.Code(err); d.target == coreTarget && (code == 69 || code == 75) {
-			fmt.Fprintf(os.Stderr, "error: テストの結果は出ていません（終了コード%d）。手元では走らせません\n", code)
-		}
-		return err
+		return d.remoteMode(args[1:])
 	case "dispatch":
-		sim, only := "", ""
-		if len(args) > 2 {
-			sim = args[2]
-		}
-		if len(args) > 3 {
-			only = args[3]
-		}
-		if len(args) > 4 {
-			d.front = args[4]
-		}
-		return d.dispatch(sim, only)
+		return d.dispatchMode(args[1:])
 	default:
 		return errors.New(usage)
 	}

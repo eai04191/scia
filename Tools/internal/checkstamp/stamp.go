@@ -13,38 +13,39 @@ func git(args ...string) (string, error) {
 	data, err := tool.Output("git", args...)
 	return strings.TrimSpace(string(data)), err
 }
-func Tree() (string, error) {
-	index, err := git("rev-parse", "--git-path", "index")
-	if err != nil {
-		return "", err
-	}
-	data, err := os.ReadFile(index)
-	if err != nil {
-		return "", err
-	}
-	f, err := os.CreateTemp("", "scia-index-")
-	if err != nil {
-		return "", err
-	}
-	defer os.Remove(f.Name())
-	if _, err = f.Write(data); err != nil {
-		f.Close()
-		return "", err
-	}
-	if err = f.Close(); err != nil {
-		return "", err
-	}
-	command := func(args ...string) ([]byte, error) {
+func Tree() (string, error) { return TreeOf("", nil) }
+
+// TreeOf は、dirの作業ツリーの今の中身（commitしていない変更も含む）のtreeを作って返す。indexは変えない。envはgitに足す環境変数。
+func TreeOf(dir string, env []string) (string, error) {
+	command := func(extra []string, args ...string) (string, error) {
 		cmd := exec.Command("git", args...)
-		cmd.Env = append(os.Environ(), "GIT_INDEX_FILE="+f.Name())
+		cmd.Dir = dir
+		cmd.Env = append(append(os.Environ(), env...), extra...)
 		cmd.Stderr = os.Stderr
-		return cmd.Output()
+		out, err := cmd.Output()
+		return strings.TrimSpace(string(out)), err
 	}
-	if _, err = command("add", "-A"); err != nil {
+	index, err := command(nil, "rev-parse", "--path-format=absolute", "--git-path", "index")
+	if err != nil {
 		return "", err
 	}
-	out, err := command("write-tree")
-	return strings.TrimSpace(string(out)), err
+	copied, err := os.MkdirTemp("", "scia-index-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(copied)
+	path := filepath.Join(copied, "index")
+	data, err := os.ReadFile(index)
+	if err == nil {
+		err = os.WriteFile(path, data, 0600)
+	}
+	if err != nil && !os.IsNotExist(err) {
+		return "", err
+	}
+	if _, err = command([]string{"GIT_INDEX_FILE=" + path}, "add", "-A"); err != nil {
+		return "", err
+	}
+	return command([]string{"GIT_INDEX_FILE=" + path}, "write-tree")
 }
 func stampDir(kind string) (string, error) {
 	common, err := git("rev-parse", "--git-common-dir")

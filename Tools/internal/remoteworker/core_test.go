@@ -1,11 +1,9 @@
 package remoteworker
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
-	"scia.tools/internal/tool"
 	"strings"
 	"testing"
 )
@@ -121,17 +119,17 @@ func TestCoreRunWithoutMatchingTestsFails(t *testing.T) {
 		code, want int
 	}{
 		{"passed", startedRun + "✔ Test run with 1 test in 1 suite passed after 0.001 seconds.\n", 0, 0},
-		{"nothing matched", "Build complete! (0.85秒)\nwarning: No matching test cases were run\n", 0, 1},
-		{"zero tests", startedRun + "✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.\n", 0, 1},
+		{"nothing matched", "Build complete! (0.85秒)\nwarning: No matching test cases were run\n", 0, 2},
+		{"zero tests", startedRun + "✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.\n", 0, 2},
 		{"failed", startedRun + "✘ Test run with 1 test in 1 suite failed after 0.001 seconds with 1 issue.\n", 2, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			w := worker{ctx: context.Background(), target: coreTarget, log: filepath.Join(t.TempDir(), "make.log"), work: "/Users/runner/scia/tree-1"}
+			w := worker{log: filepath.Join(t.TempDir(), "make.log"), copy: workCopy{root: "/Users/runner/scia/tree-1"}}
 			if err := os.WriteFile(w.log, []byte(tc.log), 0644); err != nil {
 				t.Fatal(err)
 			}
-			if code := tool.Code(w.reportCore(tc.code)); code != tc.want {
-				t.Fatalf("exit %d, want %d", code, tc.want)
+			if code, err := w.reportCore(tc.code); code != tc.want || err != nil {
+				t.Fatalf("code %d, want %d: %v", code, tc.want, err)
 			}
 		})
 	}

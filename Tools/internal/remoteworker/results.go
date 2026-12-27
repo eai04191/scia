@@ -5,56 +5,44 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"scia.tools/internal/remotejob"
 	"strings"
-	"time"
 )
 
-func (w *worker) prune() {
-	for _, item := range []struct {
-		name string
-		days int
-	}{{"logs", 7}, {"results", 7}, {"apps", 1}} {
-		entries, err := os.ReadDir(w.base(item.name))
-		if err != nil {
-			continue
-		}
-		for _, e := range entries {
-			info, err := e.Info()
-			if err != nil {
-				continue
-			}
-			if time.Since(info.ModTime()) >= time.Duration(item.days+1)*24*time.Hour {
-				_ = os.RemoveAll(w.base(item.name, e.Name()))
-			}
-		}
-	}
-}
-func (w *worker) saveFailure() error {
-	results := w.base("results", w.id)
-	output := filepath.Join(results, "remote-output-"+w.id)
-	if err := os.MkdirAll(output, 0755); err != nil {
-		return err
-	}
-	if err := run(w.ctx, "cp", w.log, filepath.Join(output, "make.log")); err != nil {
-		return err
-	}
-	entries, err := os.ReadDir(filepath.Join(w.work, "DerivedData/test-logs"))
+// saveFailure は、落ちた回の記録を、手元が受け取りに来るまで残す。残したものがあったかを返す。
+func (w *worker) saveFailure() (bool, error) {
+	results := w.base("results", w.request.ID)
+	entries, err := os.ReadDir(filepath.Join(w.copy.root, "DerivedData/test-logs"))
 	if err != nil && !os.IsNotExist(err) {
-		return err
+		return false, err
 	}
 	for _, e := range entries {
 		info, err := e.Info()
 		if err != nil {
-			return err
+			return false, err
 		}
 		if e.IsDir() && strings.HasPrefix(e.Name(), "failed-") && info.ModTime().After(w.started) {
-			if err := os.Rename(filepath.Join(w.work, "DerivedData/test-logs", e.Name()), filepath.Join(results, e.Name())); err != nil {
-				return err
+			if err := os.MkdirAll(results, 0755); err != nil {
+				return false, err
+			}
+			if err := os.Rename(filepath.Join(w.copy.root, "DerivedData/test-logs", e.Name()), filepath.Join(results, e.Name())); err != nil {
+				return false, err
 			}
 		}
 	}
-	paths := []string{filepath.Join(w.work, "DerivedData/check-rest.log")}
-	checkLogs := filepath.Join(w.work, "DerivedData/check-logs")
+	// 走りながら返した出力は、手元に全部届いている。
+	if w.request.Report == remotejob.ReportStream {
+		return exists(results), nil
+	}
+	output := filepath.Join(results, "remote-output-"+w.request.ID)
+	if err := os.MkdirAll(output, 0755); err != nil {
+		return false, err
+	}
+	if err := run(w.ctx, "cp", w.log, filepath.Join(output, "make.log")); err != nil {
+		return false, err
+	}
+	paths := []string{filepath.Join(w.copy.root, "DerivedData/check-rest.log")}
+	checkLogs := filepath.Join(w.copy.root, "DerivedData/check-logs")
 	if exists(checkLogs) {
 		if err := filepath.WalkDir(checkLogs, func(path string, e os.DirEntry, err error) error {
 			if err != nil {
@@ -65,7 +53,7 @@ func (w *worker) saveFailure() error {
 			}
 			return nil
 		}); err != nil {
-			return err
+			return false, err
 		}
 	}
 	for _, path := range paths {
@@ -74,15 +62,15 @@ func (w *worker) saveFailure() error {
 			continue
 		}
 		if err != nil {
-			return err
+			return false, err
 		}
 		if info.ModTime().After(w.started) {
 			if err := run(w.ctx, "cp", path, output+"/"); err != nil {
-				return err
+				return false, err
 			}
 		}
 	}
-	return nil
+	return true, nil
 }
 
 var summaryLine = regexp.MustCompile(`: error: |\*\*\*|✘ Test|Test run with`)

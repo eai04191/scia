@@ -5,16 +5,8 @@ import (
 	"os"
 	"regexp"
 	"scia.tools/internal/testwatch"
-	"scia.tools/internal/tool"
 	"strings"
-	"time"
 )
-
-// SciaCoreのテストだけを走らせるターゲット。macOSで走るので、端末もアプリのビルドも使わない。
-const coreTarget = "test-core"
-
-// 固まったテストを止めないと、入口は結果を返さず、枠もふさがったままになる。
-const coreStallLimit = 60 * time.Second
 
 const (
 	// 待ちが終わらないテストは、1件の理由にスタックまで90行近くを出す。
@@ -39,20 +31,20 @@ var (
 	testRun    = regexp.MustCompile(`^\S+\s+Test run with (\d+) tests? `)
 )
 
-func (w *worker) reportCore(code int) error {
+func (w *worker) reportCore(code int) (int, error) {
 	data, err := os.ReadFile(w.log)
 	if err != nil {
-		return err
+		return code, err
 	}
 	// 手元のファイルとして開けるよう、作業コピーの場所を外す。
-	report, ran := coreReport(strings.ReplaceAll(string(data), w.work+"/", ""))
+	report, ran := coreReport(strings.ReplaceAll(string(data), w.copy.root+"/", ""))
 	fmt.Print(report)
 	// swift testは、--filterに一致するテストが1件もなくても0で終わる。名前を間違えた回を、通ったものとして返さない。
 	if code == 0 && !ran {
 		fmt.Println("error: 一致するテストがなく、1件も走っていません")
-		code = 1
+		code = 2
 	}
-	return tool.ExitCode(code)
+	return code, nil
 }
 
 // swift testの出力から、ビルドの進捗と、落ちていないテストのイベントを除く。ranは、テストが1件でも走り、最後まで終わったか。
