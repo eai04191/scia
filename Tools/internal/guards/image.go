@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"scia.tools/internal/shelltext"
 	"scia.tools/internal/tool"
 	"scia.tools/internal/transcript"
 	"slices"
@@ -25,7 +26,8 @@ var markdownImage = regexp.MustCompile(`(?i)!\[[^\]]*\]\([^)]+\.(?:png|jpe?g|hei
 var noImage = regexp.MustCompile(`(?m)^[ \t>*_-]*画像なし[*_]*[:：][*_ \t]*[^\s*_]`)
 
 func operates(command string) bool {
-	for _, words := range ExecutedCommands(command) {
+	for _, c := range shelltext.Commands(command, "") {
+		words := c.Words
 		if len(words) < 3 || filepath.Base(words[0]) != "run" || words[1] != "sim" {
 			continue
 		}
@@ -37,8 +39,8 @@ func operates(command string) bool {
 	return false
 }
 func edits(command string) bool {
-	for _, words := range ExecutedCommands(command) {
-		name := filepath.Base(words[0])
+	for _, c := range shelltext.Commands(command, "") {
+		words, name := c.Words, c.Name()
 		if name != "sed" && name != "perl" {
 			continue
 		}

@@ -61,5 +61,18 @@
   ],
   "rg -n simctl Tools": [],
   "echo simctl": [],
-  "git log --grep simctl": []
+  "git log --grep simctl": [],
+  "# 端末を起動する\nxcrun simctl boot 'Scia 2'": [
+    "boot"
+  ],
+  "ls # xcrun simctl boot 'Scia 2'\npwd": [],
+  "cat > notes.md <<'EOF'\nxcrun simctl boot 'Scia 2'\nit's not run\nEOF\nxcrun simctl shutdown 'Scia 2'": [
+    "shutdown"
+  ],
+  "nice -n 10 xcrun simctl boot 'Scia 2'": [
+    "boot"
+  ],
+  "echo \"$(xcrun simctl spawn 'Scia 2' log show)\"": [
+    "spawn"
+  ]
 }
