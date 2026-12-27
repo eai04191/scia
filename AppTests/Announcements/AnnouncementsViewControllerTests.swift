@@ -104,6 +104,58 @@ struct AnnouncementsViewControllerTests {
         try await waitUntil { !isMarked() }
     }
 
+    private func makeController(_ model: AnnouncementsModel, isEmbedded: Bool) -> AnnouncementsViewController {
+        let completion = TextInputCompletion(completion: CompletionModel(sources: .unavailable, settings: TuningCatalog.completionSettings(in: AppDependencies.tuning)), recentEmojis: nil, settings: AppDependencies.settings)
+        return AnnouncementsViewController(model: model, completion: completion, isEmbedded: isEmbedded, settings: AppDependencies.settings)
+    }
+
+    private static func showsUnreadMark(_ model: AnnouncementsModel) -> Bool {
+        model.items.contains { if case .announcement(_, showsUnreadMark: true) = $0 { true } else { false } }
+    }
+
+    /// 単独のシートを閉じないまま、重ねたアカウントの画面でもお知らせへ進んだときも、開いたものとして再読み込みし、シートで読んだお知らせの未読の点を消す。
+    @Test func openingOverOpenSheetReloads() async throws {
+        let isRead = Mutex(false)
+        let loads = Mutex(0)
+        let operations = AnnouncementsModel.Operations(
+            list: {
+                loads.withLock { $0 += 1 }
+                return AnnouncementList(announcements: [Self.announcement("1", at: 0, read: isRead.withLock { $0 })])
+            },
+            dismiss: { _ in isRead.withLock { $0 = true } }, addReaction: { _, _ in }, removeReaction: { _, _ in }
+        )
+        let model = AnnouncementsModel(operations: operations, streamingHub: nil, tasks: TaskScope())
+        let (window, _) = try show(model)
+        defer { window.isHidden = true }
+        try await waitUntil { isRead.withLock { $0 } && model.runningTaskCount == 0 }
+        #expect(Self.showsUnreadMark(model), "開いている間は、読んでも未読の点を残す")
+        let loadsOnSheet = loads.withLock { $0 }
+
+        let embedded = makeController(model, isEmbedded: true)
+        embedded.loadViewIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
+
+        #expect(loads.withLock { $0 } == loadsOnSheet + 1)
+        #expect(!Self.showsUnreadMark(model))
+    }
+
+    /// 前の画面が見えなくなったことが、もう一度開いたあとに届いても、新しい画面の未読の点を消さない。アカウントの画面の中で、前の画面へ戻る動きの途中にもう一度開いたときに、この順になりうる。
+    @Test func leavingPreviousScreenKeepsUnreadMarks() async throws {
+        let operations = AnnouncementsModel.Operations(list: { AnnouncementList(announcements: [Self.announcement("1", at: 0, read: false)]) }, dismiss: { _ in }, addReaction: { _, _ in }, removeReaction: { _, _ in })
+        let model = AnnouncementsModel(operations: operations, streamingHub: nil, tasks: TaskScope())
+        let previous = makeController(model, isEmbedded: true)
+        previous.loadViewIfNeeded()
+        try await waitUntil { Self.showsUnreadMark(model) }
+        let next = makeController(model, isEmbedded: true)
+        next.loadViewIfNeeded()
+
+        previous.viewDidDisappear(false)
+        #expect(Self.showsUnreadMark(model))
+
+        next.viewDidDisappear(false)
+        #expect(!Self.showsUnreadMark(model))
+    }
+
     /// 下へ読み進めている間に、上へお知らせが届いても、読んでいる行を画面の同じ位置に保つ。
     @Test func keepsReadingRowWhenAnnouncementArrivesAbove() async throws {
         let rows = (0..<6).map { Self.announcement("\($0)", at: TimeInterval($0)) }

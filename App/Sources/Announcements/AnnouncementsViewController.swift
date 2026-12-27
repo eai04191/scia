@@ -116,6 +116,9 @@ final class AnnouncementsViewController: UIViewController {
             self.render()
         }
         model.display = self
+        // 単独のシートを開いたまま、重ねたアカウントの画面でもう一度開くことも、戻る動きの途中でもう一度開くこともある。
+        // 前の画面が閉じたと伝わっていなければ`appear()`は何もしないので、画面を作るたびに始め直す。
+        model.disappear()
         model.appear()
     }
 
@@ -133,6 +136,8 @@ final class AnnouncementsViewController: UIViewController {
         // シートを閉じたら、開いている間だけ残していた未読の点を消す。
         // 中の1画面は、上に重ねるものが見えなくするシートではないので、見えなくなるのは戻ったときとアカウントの画面を閉じたときだけ。
         guard isEmbedded || isBeingDismissed || navigationController?.isBeingDismissed == true else { return }
+        // もう別の画面で開き直していれば、その画面の未読の点を消さない。
+        guard model.display === self else { return }
         model.disappear()
     }
 
