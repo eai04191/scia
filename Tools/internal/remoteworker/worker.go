@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"scia.tools/internal/simcache"
 	"scia.tools/internal/steptime"
+	"scia.tools/internal/testwatch"
 	"scia.tools/internal/tool"
 	"strconv"
 	"strings"
@@ -175,6 +176,7 @@ func (w *worker) check() (int, bool, error) {
 				return code, stopped, recordErr
 			}
 			if stopped || w.ctx.Err() != nil {
+				testwatch.StopTests(w.work)
 				w.shutdown()
 			}
 			return code, stopped, nil

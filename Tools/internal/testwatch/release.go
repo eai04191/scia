@@ -37,6 +37,13 @@ func testPIDs(root string) []int {
 	sort.Ints(pids)
 	return pids
 }
+
+// StopTests は、rootのパッケージのテストを動かすプロセスを止める。swift testはこのプロセスを別のプロセスグループで起動するので、swift testを止めても残る。
+func StopTests(root string) {
+	for _, pid := range testPIDs(root) {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+	}
+}
 func dumpAndStop(root string, process *os.Process) {
 	fmt.Println("::group::固まったテストのプロセス")
 	for _, line := range strings.Split(output("ps", "-axo", "pid,ppid,state,%cpu,rss,etime,command"), "\n") {
@@ -62,9 +69,7 @@ func dumpAndStop(root string, process *os.Process) {
 		}
 		fmt.Println("::endgroup::")
 	}
-	for _, pid := range testPIDs(root) {
-		_ = syscall.Kill(pid, syscall.SIGKILL)
-	}
+	StopTests(root)
 	_ = process.Signal(syscall.SIGTERM)
 }
 func mediaLog(log string, started time.Time) error {

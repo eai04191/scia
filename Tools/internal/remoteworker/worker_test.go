@@ -5,7 +5,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"scia.tools/internal/tool"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -159,4 +162,83 @@ func TestTrimDerivedDataOnlyOverLimit(t *testing.T) {
 			}
 		})
 	}
+}
+
+func writeFiles(t *testing.T, files map[string]string) {
+	t.Helper()
+	for path, contents := range files {
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(contents), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// swift testと同じく、テストを動かすプロセスを別のプロセスグループで起動する。そのプロセスは終わらない。
+const hungSwift = `#!/bin/sh
+echo '◇ Test spins() started.'
+set -m
+/bin/sh "$FIXTURE_HOME/swiftpm-testing-helper" --test-bundle-path "$PWD/.build/SciaCoreTests" &
+wait $!
+`
+
+// hungSwiftのプロセスが起動したら、そのPIDを返す。
+func hungProcess(t *testing.T, home string) func() int {
+	t.Helper()
+	pid := filepath.Join(home, "helper.pid")
+	t.Setenv("FIXTURE_HOME", home)
+	writeFiles(t, map[string]string{filepath.Join(home, "swiftpm-testing-helper"): "echo $$ > \"$FIXTURE_HOME/helper.pid\"\nsleep 60\n"})
+	return func() int {
+		for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+			data, _ := os.ReadFile(pid)
+			if n, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil {
+				return n
+			}
+		}
+		return 0
+	}
+}
+func expectStopped(t *testing.T, pid int) {
+	t.Helper()
+	if pid == 0 {
+		t.Fatal("the test process did not start")
+	}
+	// 親が先に終わったプロセスは、launchdが片付けるまで残って見える。
+	for deadline := time.Now().Add(10 * time.Second); syscall.Kill(pid, 0) == nil; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+			t.Fatal("left the test process running")
+		}
+	}
+}
+
+func TestInterruptedRunStopsTestProcesses(t *testing.T) {
+	home := t.TempDir()
+	process := hungProcess(t, home)
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
+	w := worker{ctx: ctx, target: "check", home: home, work: filepath.Join(home, "scia/tree-1"), sim: "Scia Remote 1"}
+	writeFiles(t, map[string]string{
+		filepath.Join(w.work, "Makefile"):                        "check-here:\n\tcd Packages/SciaCore && swift test\n",
+		filepath.Join(w.work, "Packages/SciaCore/Package.swift"): "",
+		filepath.Join(home, "bin/swift"):                         hungSwift,
+		filepath.Join(home, "bin/xcrun"):                         "#!/bin/sh\n",
+	})
+	if err := os.MkdirAll(w.base("logs"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(w.work)
+	t.Setenv("PATH", filepath.Join(home, "bin")+":"+os.Getenv("PATH"))
+	t.Setenv("SCIA_STEP_LOG", "")
+	pid := make(chan int, 1)
+	go func() {
+		pid <- process()
+		cancel(tool.ExitCode(143))
+	}()
+	if code, _, err := w.check(); code != 143 || err != nil {
+		t.Errorf("exit %d, %v", code, err)
+	}
+	expectStopped(t, <-pid)
 }
