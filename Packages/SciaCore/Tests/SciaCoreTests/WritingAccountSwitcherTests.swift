@@ -177,6 +177,29 @@ struct WritingAccountSwitcherTests {
         }
     }
 
+    /// 替え終えたとき、付け直し終えたとき、入れた下書きの返信先を読み終えたときは、下書きを変えた処理の中で知らせる。
+    /// 次の処理で知らせると、その前に打った文字と一緒に、入力欄に残っている前の宛先が下書きへ書き戻される。
+    @Test(arguments: State.allCases)
+    func tellsThatTargetIsResolvedBeforeNextInput(state: State) async throws {
+        @MainActor final class Log {
+            var targets: [String?] = []
+            var targetsBeforeNextInput: [String?]?
+        }
+        let gate = Gate()
+        let fixture = try await fixture(state, isReply: true, gate: gate)
+        let log = Log()
+        fixture.composer.onTargetResolved = { [unowned fixture] in log.targets.append(fixture.target) }
+        withObservationTracking { _ = fixture.composer.replyTo } onChange: {
+            Task { @MainActor in log.targetsBeforeNextInput = log.targets }
+        }
+
+        if state == .attached { fixture.switcher.choose(fixture.c.id) }
+        gate.open()
+        try await waitUntil { log.targetsBeforeNextInput != nil }
+
+        #expect(log.targetsBeforeNextInput == [state == .attached ? "c10" : "a10"])
+    }
+
     /// 替えた先で見つからないか引用できなければ、元のアカウントのまま残して伝える。探すか読んでいる途中だったものは、元のアカウントのサーバーで続ける。
     /// 替えるために止めたままにすると、投稿できなくなる。
     @Test(arguments: State.allCases, Way.allCases)

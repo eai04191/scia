@@ -122,6 +122,7 @@ public final class WritingAccountSwitcher<Thumbnail: Sendable> {
             true
         } completion: { [weak self] result in
             guard let self, let search = try? result.get() else { return }
+            defer { composer.onTargetResolved() }
             guard composer.pendingAccountSwitch == pending, composer.pendingInsertedTarget == inserted,
                   composer.target?.status.displayed.uri == target?.status.displayed.uri, let account = account(id)
             else {
@@ -206,6 +207,7 @@ public final class WritingAccountSwitcher<Thumbnail: Sendable> {
             composer.pendingInsertedTarget == inserted && composer.pendingRetarget?.status.displayed.uri == dropped?.status.displayed.uri
         } completion: { [weak self] result in
             guard let self, let (lookup, quotes) = try? result.get() else { return }
+            defer { composer.onTargetResolved() }
             var found: Status?
             var refusal: ErrorPresentation?
             switch attachment(lookup, isReply: isReply, quotes: quotes, on: server) {

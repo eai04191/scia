@@ -445,6 +445,7 @@ final class InlineComposeController: NSObject, SessionOwned {
         self.languages = languages
         super.init()
         configureTextCompletion()
+        model.onTargetResolved = { [weak self] in self?.update() }
         model.onPosted = { [weak self] in
             // シートの上に見えている投稿ボタンから送ったときは、入力欄はもうキーボードを出していないので、シートを閉じて書き終える。
             // 添付したメディアは、下書きと一緒にモデルが空にしている。

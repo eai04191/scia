@@ -235,6 +235,9 @@ public final class ComposeModel<Thumbnail: Sendable> {
     @ObservationIgnored public var onPastedMediaSkipped: ([MediaAttachment.Kind]) -> Void = { _ in }
     /// 投稿するアカウントを替えたあとに呼ぶ。今のアカウントに戻ったらnil。呼ぶ側は、そのアカウントのサーバーの上限と既定値を`apply`で入れる。
     @ObservationIgnored public var onAccountChange: (ComposeAccount<Thumbnail>?) -> Void = { _ in }
+    /// `WritingAccountSwitcher`が、返信先か引用元を探した結果を下書きに入れたあと、同じ処理の中で呼ぶ。返信先が替わると`text`の宛先も替わるので、入力欄の文をここで入れ替える。
+    /// `text`の変化を見張って次の処理で入れ替えると、その前に打った文字と一緒に、入力欄に残っている前の宛先が`text`へ書き戻される。
+    @ObservationIgnored public var onTargetResolved: () -> Void = {}
 
     /// - Parameter backgroundTime: 送っている途中にバックグラウンドへ移っても、送り終えるまでアプリを止めないよう頼む。頼んで、終えるときに呼ぶものを返す。
     ///   OSがバックグラウンドでアプリを止めるUI（iOS）が渡す。止めないUI（macOS）では省き、頼まない。

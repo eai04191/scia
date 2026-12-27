@@ -1,5 +1,5 @@
 import PhotosUI
-import SciaCore
+@testable import SciaCore
 import SciaTesting
 import Testing
 import UIKit
@@ -928,6 +928,49 @@ final class InlineComposeControllerTests {
             #expect(composer.model.text == expected)
             #expect(composer.model.visibility == .private)
         }
+    }
+
+    /// 投稿欄の外から、返信先の宛先が替わるとき。
+    enum MentionChange: CaseIterable {
+        /// 「投稿するアカウント」を替え終えて、替えた先のサーバーで見つけた返信先を付け直した。
+        case switchingAccount
+        /// 書いていたアカウントからログアウトして外れた返信先を、ウィンドウのアカウントのサーバーで見つけて付け直した。
+        case reattaching
+    }
+
+    /// 返信先の宛先が替わった直後に打っても、替わる前の本文に戻さず、替わった宛先を残して打った文字を足す。
+    @Test(arguments: MentionChange.allCases)
+    func typingRightAfterMentionChangesKeepsNewMention(change: MentionChange) async throws {
+        defer { window.isHidden = true }
+        func post(by acct: String) -> Status {
+            let author = Account(id: acct, username: "alice", acct: acct, displayName: "Alice", avatar: nil)
+            return Status(id: "10", createdAt: Date(timeIntervalSince1970: 0), account: author, content: "", spoilerText: "", url: nil)
+        }
+        let home = composer.model.homeAccount
+        let other = ComposeAccount<UIImage>(id: "other", myAccountID: "9", media: .unavailable) { .stub(for: $0) }
+        composer.reply(to: post(by: "alice@remote.example"), as: change == .reattaching ? other : nil)
+        try await waitUntilSettled()
+        let textView = try #require(textViews(in: window).first)
+        textView.insertText("こんにちは")
+        #expect(composer.model.text == "@alice@remote.example こんにちは")
+
+        switch change {
+        case .switchingAccount:
+            let pending = composer.model.beginAccountSwitch()
+            try await waitUntilSettled()
+            #expect(composer.model.finishAccountSwitch(pending, to: other, replyTo: post(by: "alice")))
+            composer.model.onTargetResolved()
+        case .reattaching:
+            composer.model.rebind(home: home, writing: nil)
+            try await waitUntilSettled()
+            #expect(textView.text == "こんにちは")
+            composer.model.resolvePendingRetarget(post(by: "alice"))
+            composer.model.onTargetResolved()
+        }
+        textView.insertText("。")
+        #expect(composer.model.text == "@alice こんにちは。")
+        try await waitUntilSettled()
+        #expect(textView.text == "@alice こんにちは。")
     }
 
     /// 投票欄を出して本文を書いているとき、すべて表示すると本文に最小行数も残らないなら、選択肢欄を1行に折りたたむ。
