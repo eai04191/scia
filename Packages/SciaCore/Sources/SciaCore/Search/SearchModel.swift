@@ -141,7 +141,7 @@ public final class SearchModel {
 
     /// まだ始めていなければ、探し始める。画面に並んでいた候補を最初の結果に置き換えるまでを、確定した操作の結果として動きで見せ、結果は一番上から見せる。
     public func startIfNeeded() {
-        guard !isStopped, !hasStarted else { return }
+        guard tasks.isAccepting, !hasStarted else { return }
         hasStarted = true
         isSettlingSubmission = true
         presenter.setContentState(.loading)
@@ -150,20 +150,27 @@ public final class SearchModel {
 
     /// 結果のリストでpull to refreshしたときに、同じ語でもう一度探す。読めるまでは、前の結果を残す。
     public func refresh() async -> ActionFailure? {
-        let refresh = Refresh()
-        if !isStopped {
+        let refresh = Refresh(unread: Set(categories))
+        if tasks.isAccepting {
             logger.info("refresh")
             for task in load(refresh, purpose: .action) {
                 await task.value
             }
         }
-        return (refresh.failure ?? presenter.refreshFailureAfterLogout).map(ActionFailure.refresh)
+        guard !refresh.unread.isEmpty else { return nil }
+        return (presenter.refreshFailureAfterLogout ?? refresh.failure).map(ActionFailure.refresh)
     }
 
     /// pull to refreshの1回分。
     private final class Refresh {
+        /// まだ読めていない種類。
+        var unread: Set<SearchCategory>
         /// 前の結果を残したまま読めなかった理由。
         var failure: ErrorPresentation?
+
+        init(unread: Set<SearchCategory>) {
+            self.unread = unread
+        }
     }
 
     /// 読めなかった種類を再読み込みする。失敗の行を選択したときに、その種類を渡して呼ぶ。
@@ -181,14 +188,14 @@ public final class SearchModel {
     /// - Returns: 再読み込みする種類があったか。
     @discardableResult
     private func retryInitial(_ candidates: [SearchCategory], purpose: RequestPurpose) -> Bool {
-        guard !isStopped else { return true }
+        guard tasks.isAccepting else { return true }
+        let failed = candidates.filter { states[$0]?.failure != nil }
+        guard !failed.isEmpty else { return false }
         // URLは1回の問い合わせで読み込ませるため、失敗したら同じ問い合わせをやり直す。種類ごとの検索では、投稿のURLを読み込まないため。
-        if isResolvingURL, categories.contains(where: { states[$0]?.failure != nil }) {
+        if isResolvingURL {
             load(purpose: purpose)
             return true
         }
-        let failed = candidates.filter { states[$0]?.failure != nil }
-        guard !failed.isEmpty else { return false }
         for category in failed {
             // 自動で再読み込みしている途中か、順番を待っていれば、止めて始め直す。自動で読んだ結果は、上に入ると見えないことがあるため。
             tasks.cancel(key: Self.recoveryKey(for: category))
@@ -209,20 +216,21 @@ public final class SearchModel {
         tasks.close()
     }
 
-    /// 通信が戻ったときやレート制限が明けたときに、読めなかった種類と続きを読む。
+    /// 通信が戻ったときやレート制限が明けたときに、読めなかった種類と続きのうち、待てば直る失敗のものを読む。
     public func recover() {
-        guard !isStopped else { return }
-        recoverFailureRows()
-        retryInitial(categories.filter { !showsFailureRow(for: $0) }, purpose: .display)
-        guard !nextFailures.isEmpty else { return }
+        guard tasks.isAccepting else { return }
+        let recovering = categories.filter { states[$0]?.failure?.isTemporary == true }
+        recoverFailureRows(of: recovering.filter { showsFailureRow(for: $0) })
+        retryInitial(recovering.filter { !showsFailureRow(for: $0) }, purpose: .display)
+        guard let category = pagedCategory, nextFailures[category]?.isTemporary == true else { return }
         loadNext(purpose: .display)
     }
 
     /// 見出しの下に読めなかったことを出している種類を、その行を残したまま自動で再読み込みし、届いた結果と1回で入れ替える。
     /// 先に行を外すと、位置を保てずに最上部まで戻り、最上部で結果が届いたことになって、読んでいる投稿が下へ動くため。
     /// 下の種類から順に入れ替える。上の種類の結果が先に入ると、その行が見えている下に、あとから下の種類の結果が入り、読んでいる投稿を押し下げるため。
-    private func recoverFailureRows() {
-        for category in categories.reversed() where showsFailureRow(for: category) {
+    private func recoverFailureRows(of categories: [SearchCategory]) {
+        for category in categories.reversed() {
             load(in: recoveries, key: Self.recoveryKey(for: category), .display) { model in
                 // 順番を待つ間に、pull to refreshで読めていれば、読まない。
                 guard model.showsFailureRow(for: category), let load = model.loadInitial(category, purpose: .display) else { return }
@@ -239,10 +247,10 @@ public final class SearchModel {
         "recover-\(category.rawValue)"
     }
 
-    /// トークンが無効と分かったときに、セッションが呼ぶ。`stop()`で画面を外したあとなら何もしない。
+    /// トークンが無効と分かったときに、セッションが呼ぶ。新しく読むのをやめる。走っている読み込みは続け、届いた種類から結果に替える。`stop()`で画面を外したあとなら何もしない。
     public func stopUntilLogin(as account: RequestAccount) {
-        guard !isStopped else { return }
-        stop()
+        guard tasks.isAccepting else { return }
+        tasks.stopAccepting()
         for category in categories where states[category] != .loaded {
             states[category] = .failed(.loginRequired(account))
         }
@@ -272,6 +280,7 @@ public final class SearchModel {
                         model.states[category] = .loaded
                         model.nextFailures[category] = nil
                     }
+                    refresh?.unread = []
                     model.render(arrivedFor: purpose, cause: .background)
                     model.logger.info("resolve url done accounts=\(results.accounts.count, privacy: .public) statuses=\(results.statuses.count, privacy: .public)")
                     if refresh == nil, purpose == .action {
@@ -293,7 +302,9 @@ public final class SearchModel {
 
     /// 読めなかったことを、その種類の場所に出す。読めている結果があれば残し、pull to refreshなら、理由をした側へ渡す。
     /// pull to refreshのほかは読めていない種類だけを読むので、失敗したときに読めていれば、待つ間にほかの読み込みで読めたもの。
+    /// ログアウトされて止まったあとに届いた失敗では、出している理由を替えない。替えると、選択しても何も起きない「再試行」が出る。
     private func show(_ failure: ErrorPresentation, in category: SearchCategory, during refresh: Refresh?) {
+        guard tasks.isAccepting else { return }
         if states[category] == .loaded {
             refresh?.failure = failure
         } else {
@@ -308,6 +319,7 @@ public final class SearchModel {
             do {
                 guard try await pager.loadInitial(), !Task.isCancelled else { return }
                 model.states[category] = .loaded
+                refresh?.unread.remove(category)
                 // 先頭から再読み込みしたので、前の続きの読み込みの失敗はもう関係しない。
                 model.nextFailures[category] = nil
                 model.render(arrivedFor: purpose, cause: .background)
@@ -336,7 +348,7 @@ public final class SearchModel {
     }
 
     private func loadNext(purpose: RequestPurpose) {
-        guard !isStopped, let category = pagedCategory, let pager = pagers[category], let queue = loads[category], states[category] == .loaded,
+        guard tasks.isAccepting, let category = pagedCategory, let pager = pagers[category], let queue = loads[category], states[category] == .loaded,
               !presenter.isLoadingOlder, !pager.isLoading, !pager.reachedEnd else { return }
         nextFailures[category] = nil
         presenter.requestOlder()

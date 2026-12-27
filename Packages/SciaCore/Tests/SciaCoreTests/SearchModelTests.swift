@@ -27,10 +27,10 @@ struct SearchModelTests {
         }
     }
 
-    /// 問い合わせごとに`respond`の結果を返す。nilなら422で断る。
+    /// 問い合わせごとに`respond`の結果を返す。nilなら、待てば直る失敗を返す。`MastodonClient`が自分では再送しない500にする。
     nonisolated private static func transport(_ respond: @escaping @Sendable (Query) throws -> Data?) -> RoutedTransport {
         RoutedTransport { request in
-            guard let body = try respond(Query(request)) else { return (422, Data(#"{"error":"Unprocessable"}"#.utf8)) }
+            guard let body = try respond(Query(request)) else { return (500, Data()) }
             return (200, body)
         }
     }
@@ -579,24 +579,59 @@ struct SearchModelTests {
         #expect(!display.footerState.isFailed)
     }
 
+    /// 待っても直らない失敗の種類は、電波が戻っても読まず、読めなかったことの行を残す。ほかの種類は読む。
+    @Test func recoverySkipsPermanentFailure() async throws {
+        let isDown = Mutex(true)
+        let transport = RoutedTransport { request in
+            switch Query(request).type {
+            case "accounts": (403, ListServer.refusal)
+            case "hashtags": isDown.withLock { $0 } ? (500, Data()) : (200, try Self.body(hashtags: ["a"]))
+            default: (200, try Self.body(statuses: [1]))
+            }
+        }
+        let (model, display) = try makeModel("猫", transport: transport)
+        defer { model.stop() }
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(Self.rows(display) == ["[accounts]", "failed-accounts", "[hashtags]", "failed-hashtags", "[statuses]", "s1"])
+
+        isDown.withLock { $0 = false }
+        model.recover()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(Self.rows(display) == ["[accounts]", "failed-accounts", "[hashtags]", "#a", "[statuses]", "s1"])
+        #expect(transport.requests.dropFirst(3).map { Query($0).type } == ["hashtags"])
+    }
+
     private static let loggedOut = RequestAccount(TimelineModelFixtures.credential(), isOtherAccount: false)
 
-    /// 3つの種類を並べている途中に、トークンが無効と分かって止まったら、届いた結果を残し、届いていない種類の見出しの下と末尾に理由を出す。
-    @Test func stoppingShowsReasonUnderUnreadCategory() async throws {
+    /// 3つの種類を並べている途中に、トークンが無効と分かって止まったら、届いた結果を残し、届いていない種類の見出しの下と末尾に理由を出す。走っている読み込みは続け、届いたら結果に替える。読めなければ、出している理由を替えない。
+    @Test(arguments: [true, false])
+    func stoppingShowsReasonUnderUnreadCategory(arrives: Bool) async throws {
         let gate = Gate()
         let transport = RoutedTransport { request in
             let query = Query(request)
-            if query.type == "accounts" { try await gate.wait() }
-            return (200, query.type == "statuses" ? try Self.body(statuses: [2, 1]) : try Self.body())
+            if query.type == "accounts" {
+                try await gate.wait()
+                guard arrives else { return (500, Data()) }
+            }
+            return (200, try Self.body(accounts: query.type == "accounts" ? [1] : [], statuses: query.type == "statuses" ? [2, 1] : []))
         }
         let (model, display) = try makeModel("猫", transport: transport)
+        defer { model.stop() }
         model.startIfNeeded()
         try await waitUntil { gate.waiterCount >= 1 && Self.rows(display) == ["[statuses]", "s2", "s1"] }
 
         model.stopUntilLogin(as: Self.loggedOut)
         #expect(Self.rows(display) == ["[accounts]", "failed-accounts", "[statuses]", "s2", "s1"])
-        #expect(display.entries.dropFirst().first == .search(.failed(.accounts, .loginRequired(Self.loggedOut))))
+        let reason = TimelineEntry.search(.failed(.accounts, .loginRequired(Self.loggedOut)))
+        #expect(display.entries.dropFirst().first == reason)
         #expect(display.contentState == .loaded)
+        #expect(display.footerState == .failed(.loginRequired(Self.loggedOut)))
+
+        gate.open()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(Self.rows(display) == ["[accounts]", arrives ? "@a1" : "failed-accounts", "[statuses]", "s2", "s1"])
+        #expect((display.entries.dropFirst().first == reason) == !arrives)
         #expect(display.footerState == .failed(.loginRequired(Self.loggedOut)))
     }
 
@@ -757,7 +792,7 @@ struct SearchModelTests {
         let transport = RoutedTransport { request in
             let query = Query(request)
             guard query.type != "statuses" else { return (200, try Self.body(statuses: [1])) }
-            guard !isDown.withLock({ $0 }) else { return (422, Data()) }
+            guard !isDown.withLock({ $0 }) else { return (500, Data()) }
             try await gates[query.type ?? ""]?.wait()
             return (200, query.type == "accounts" ? try Self.body(accounts: [1]) : try Self.body(hashtags: ["a"]))
         }
@@ -794,7 +829,7 @@ struct SearchModelTests {
             let query = Query(request)
             guard query.type != "statuses" else { return (200, try Self.body(statuses: [1])) }
             if query.type == "hashtags", isRecovering.withLock({ $0 }) { try await gate.wait() }
-            return (422, Data())
+            return (500, Data())
         }
         let (model, display) = try makeModel("猫", transport: transport)
         defer { model.stop() }
@@ -831,7 +866,7 @@ struct SearchModelTests {
         let transport = RoutedTransport { request in
             let query = Query(request)
             guard query.type != "statuses" else { return (200, try Self.body(statuses: [1])) }
-            guard isRecovering.withLock({ $0 }) else { return (422, Data()) }
+            guard isRecovering.withLock({ $0 }) else { return (500, Data()) }
             if query.type == "hashtags" { try await gate.wait() }
             return (200, query.type == "accounts" ? try Self.body(accounts: [1]) : try Self.body(hashtags: ["a"]))
         }
@@ -867,7 +902,7 @@ struct SearchModelTests {
                 count += 1
                 return count
             }
-            guard number == 2 else { return (422, Data()) }
+            guard number == 2 else { return (500, Data()) }
             try await gate.wait()
             return (200, body)
         }
@@ -897,7 +932,7 @@ struct SearchModelTests {
         let transport = RoutedTransport { request in
             let query = Query(request)
             guard query.type == "accounts" else { return (200, try Self.body(statuses: query.type == "statuses" ? [1] : [])) }
-            guard !isDown.withLock({ $0 }) else { return (422, Data()) }
+            guard !isDown.withLock({ $0 }) else { return (500, Data()) }
             try await gate.wait()
             return (200, try Self.body(accounts: [1]))
         }
