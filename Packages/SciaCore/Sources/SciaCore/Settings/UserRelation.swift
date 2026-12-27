@@ -81,9 +81,11 @@ extension UserRelationChange {
     }
 
     /// 自分がプロフィールで紹介している人が変わりうる。サーバーは、フォローが外れた人の紹介も消す。
-    var changesEndorsements: Bool {
+    /// - Parameter wasEndorsed: 変える前に、相手を紹介していたか。分からなければnil。
+    func changesEndorsements(wasEndorsed: Bool?) -> Bool {
         switch self {
-        case .endorse, .unfollow, .block, .blockDomain: true
+        case .endorse, .blockDomain: true
+        case .unfollow, .block: wasEndorsed != false
         case .follow, .cancelFollowRequest, .showReblogs, .notify, .mute, .unmute, .unblock, .unblockDomain: false
         }
     }

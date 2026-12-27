@@ -195,7 +195,7 @@ public final class ServerActions {
         let relationships = account.other?.relationships ?? session.relationships
         let report = Report(name: "relation", noticeID: "user.relationChanged", failureTitle: change.failureTitle, failureStyle: Self.peopleFailureStyle(account))
         return action(report, as: account, confirmation: confirmation) {
-            guard case .sent(let relationship) = try await relationships.send(change, to: id) else { return .skipped }
+            guard case .sent(let relationship) = try await relationships.send(change, to: id, trustsCachedEndorsement: false) else { return .skipped }
             return .done(change.doneTitle(relationship))
         }
     }

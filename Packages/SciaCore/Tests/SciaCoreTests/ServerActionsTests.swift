@@ -278,6 +278,24 @@ struct ServerActionsTests {
         #expect(titles[0] == titles[1])
     }
 
+    /// メニューでフォローを外すかブロックしたら、キャッシュした関係で紹介していない相手でも、紹介が変わったことを伝える。別の端末で紹介したあとなど、キャッシュした関係が古いことがあるため。
+    @Test(arguments: [UserRelationChange.unfollow, .block])
+    func menuAlwaysTellsEndorsements(_ change: UserRelationChange) async throws {
+        let fixture = try Fixture()
+        let relationships = fixture.session.relationships
+        relationships.receive(Relationship(id: Self.relation.accountID, following: true, endorsed: false))
+        var isTold = false
+        relationships.addListener(owner: fixture) { event in
+            if case .endorsementsChanged = event { isTold = true }
+        }
+
+        fixture.actions.change(change, of: Self.relation, as: .current).send { _ in }
+        try await waitUntil { fixture.tasks.runningCount == 0 }
+
+        #expect(isTold)
+        #expect(fixture.changes.count == 1)
+    }
+
     /// ミュートとブロックの人のリストには、読んだ関係がない。行を外す変更は、関係を渡さずに送れるものに限る。
     @Test(arguments: [AccountListKind.mutes, .blocks])
     func removalFromPeopleListNeedsNoRelation(kind: AccountListKind) throws {

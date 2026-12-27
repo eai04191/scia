@@ -361,6 +361,20 @@ struct AccountRelationshipsTests {
         #expect(screens.map(\.events) == [expected, expected])
     }
 
+    /// 紹介していないと分かっている相手のフォローを外したときは、紹介が変わったことを伝えない。紹介していたか、関係をまだ読んでいなければ伝える。
+    @Test(arguments: [(false, false), (true, true), (nil, true)] as [(Bool?, Bool)])
+    func unfollowTellsEndorsementsUnlessKnownNotEndorsed(wasEndorsed: Bool?, tells: Bool) async throws {
+        let relationships = make(RelationshipServer())
+        if let wasEndorsed {
+            relationships.receive(Relationship(id: "2", following: true, endorsed: wasEndorsed))
+        }
+        let screen = Screen(relationships)
+
+        _ = try await relationships.send(.unfollow, to: "2")
+
+        #expect(screen.events.contains("紹介") == tells)
+    }
+
     /// 失敗した変更は、送り終えたことだけを伝える。関係は変わっていないので、ほかには何も伝えない。
     @Test func failureTellsOnlyEndOfSending() async throws {
         let server = RelationshipServer()

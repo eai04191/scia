@@ -44,7 +44,7 @@ public final class AccountRelationships {
         /// `send(_:to:)`の応答で、変わったあとの関係が分かった。期間を決めたミュートが明けたときも届き、そのときは`byUser`がfalse。
         /// ミュートとブロックの人のリストが、もう入らない人の行を消すのに使う。別の端末で先に解除してあったことが、フォローなどの応答で分かることもあるので、何を変えても届く。`byUser`がfalseなら、使う人の操作の結果ではないので、見ている位置を動かさない。
         case settled(Relationship, byUser: Bool)
-        /// 自分がプロフィールで紹介している人が変わりうる変更をした。フォローの解除とブロックでも、サーバーが紹介を消すので届く。開いている自分のプロフィールは、紹介しているユーザーを再読み込みする。
+        /// 自分がプロフィールで紹介している人が変わりうる変更をした。フォローの解除とブロックでも、サーバーが紹介を消すので届く（紹介していない相手のときは`send(_:to:trustsCachedEndorsement:)`）。開いている自分のプロフィールは、紹介しているユーザーを再読み込みする。
         case endorsementsChanged
         /// `send(_:to:)`で、そのドメインのブロックを変えた。「ブロックしたドメイン」の画面が再読み込みするのに使う。
         case domainChanged(String)
@@ -172,7 +172,8 @@ public final class AccountRelationships {
     ///
     /// 同じ相手への変更は、選ばれた順に1つずつ送る。同じ変更の応答を待っている間は、重ねて送らずに`alreadySending`を返す。
     /// 応答が届くまでは、サーバーから読める関係も変える前のものなので、メニューを開き直すと同じ項目が出るため。
-    public func send(_ change: UserRelationChange, to id: String) async throws -> SendResult {
+    /// - Parameter trustsCachedEndorsement: キャッシュした関係で紹介していない相手なら、フォローを外すかブロックしても`Event.endorsementsChanged`を伝えない。別の端末で紹介したあとなど、キャッシュした関係が古いことがあるときは、falseを渡していつも伝える。
+    public func send(_ change: UserRelationChange, to id: String, trustsCachedEndorsement: Bool = true) async throws -> SendResult {
         guard !tasks.isClosed else { throw closedReason }
         let waiting = sending[id] ?? []
         // 同じ種類のものを続けて変えたときは、最後に選んだものと比べる。
@@ -182,7 +183,7 @@ public final class AccountRelationships {
             defer { didFinishSending(to: id) }
             await previous?.value
             guard !tasks.isClosed else { throw closedReason }
-            return try await apply(change, to: id)
+            return try await apply(change, to: id, trustsCachedEndorsement: trustsCachedEndorsement)
         }
         // 始めた処理は、ここで登録し終えてから走る。
         sending[id, default: []].append(Sending(change: change, task: started.task))
@@ -213,7 +214,7 @@ public final class AccountRelationships {
         notify(.sendingChanged(id))
     }
 
-    private func apply(_ change: UserRelationChange, to id: String) async throws -> Relationship? {
+    private func apply(_ change: UserRelationChange, to id: String, trustsCachedEndorsement: Bool) async throws -> Relationship? {
         logger.info("relation change: \(String(describing: change), privacy: .public)")
         let relationship: Relationship?
         do {
@@ -225,11 +226,12 @@ public final class AccountRelationships {
             logger.error("relation change failed: \(SciaLog.describe(error), privacy: .public)")
             throw error
         }
-        didApply(change, to: id, relationship: relationship)
+        didApply(change, to: id, relationship: relationship, trustsCachedEndorsement: trustsCachedEndorsement)
         return relationship
     }
 
-    private func didApply(_ change: UserRelationChange, to id: String, relationship: Relationship?) {
+    private func didApply(_ change: UserRelationChange, to id: String, relationship: Relationship?, trustsCachedEndorsement: Bool) {
+        let wasEndorsed = trustsCachedEndorsement ? cache[id]?.endorsed : nil
         if let domain = change.domain {
             domainDidChange(domain, reloading: relationship == nil ? id : nil, besides: id)
             notify(.domainChanged(domain))
@@ -254,7 +256,7 @@ public final class AccountRelationships {
         default:
             break
         }
-        if change.changesEndorsements {
+        if change.changesEndorsements(wasEndorsed: wasEndorsed) {
             notify(.endorsementsChanged)
         }
     }
