@@ -337,9 +337,10 @@ public final class SearchModel {
 
     private func loadNext(purpose: RequestPurpose) {
         guard !isStopped, let category = pagedCategory, let pager = pagers[category], let queue = loads[category], states[category] == .loaded,
-              !presenter.isLoadingOlder, !pager.isLoading, !pager.reachedEnd, pager.count > 0 else { return }
+              !presenter.isLoadingOlder, !pager.isLoading, !pager.reachedEnd else { return }
         nextFailures[category] = nil
         presenter.requestOlder()
+        if presenter.isEmpty { showStates() }
         load(in: queue, purpose) { model in
             do {
                 // 順番を待つ間に先頭から再読み込みして続きがなくなっていれば、読まずに0件になる。末尾は読んだときと同じく替える。
@@ -436,9 +437,13 @@ public final class SearchModel {
         } else {
             presenter.show(entries, keeping: display?.currentAnchorID(), cause: .background)
         }
-        presenter.setContentState(contentState(isEmpty: entries.isEmpty))
-        // 行がないときは、見つからなかったことをリストの全面に出す。フッターの終わりの文にも同じ文が出て重なるため、終わりを出さない。
-        presenter.setFooterState(entries.isEmpty && footerState == .reachedEnd ? .idle : footerState)
+        showStates()
+    }
+
+    /// リスト全体とフッターの状態を伝える。行がない間は、読み込み中も、読めなかったことも、見つからなかったことも、リストの全面に出す。フッターにも出すと、同じことが2つ並ぶ。
+    private func showStates() {
+        presenter.setContentState(contentState)
+        presenter.setFooterState(presenter.isEmpty ? .idle : footerState)
     }
 
     /// 読めなかったことを、見出しの下の行に出すか。投稿を読めなかったことは末尾に出す。
@@ -472,15 +477,15 @@ public final class SearchModel {
         }
     }
 
-    /// 行がなければ、読んでいる途中なら読み込み中、読めなかった種類があれば失敗、ほかは見つからなかったことを出す。
-    private func contentState(isEmpty: Bool) -> TimelineContentState {
-        guard isEmpty else { return .loaded }
-        if categories.contains(where: { states[$0] == .loading || states[$0] == nil }) {
+    /// 行がなければ、読んでいる途中なら読み込み中、読めなかった種類があれば失敗、ほかは見つからなかったことを出す。続きを読む間に、並んでいた投稿を全部消したときも同じ。
+    private var contentState: TimelineContentState {
+        guard presenter.isEmpty else { return .loaded }
+        if presenter.isLoadingOlder || categories.contains(where: { states[$0] == .loading || states[$0] == nil }) {
             return .loading
         }
         for category in categories {
-            if case .failed(let presentation) = states[category] {
-                return .failed(presentation)
+            if let failure = states[category]?.failure ?? nextFailures[category] {
+                return .failed(failure)
             }
         }
         return .loaded

@@ -296,6 +296,115 @@ struct SearchModelTests {
         #expect(display.contentState == .loaded)
     }
 
+    /// 行が1つもない間は、読み込み中も失敗も全面だけに出し、末尾には出さない。1つの種類だけのリストでも同じ。
+    @Test(arguments: [SearchModel.Scope.all, .only(.accounts), .only(.hashtags), .only(.statuses)])
+    func emptyListShowsStateOnlyInCenter(scope: SearchModel.Scope) async throws {
+        let gate = Gate()
+        let failing: String = if case .only(let category) = scope { category.rawValue } else { "statuses" }
+        let transport = RoutedTransport { request in
+            try await gate.wait()
+            return Query(request).type == failing ? (422, Data(#"{"error":"Unprocessable"}"#.utf8)) : (200, try Self.body())
+        }
+        let (model, display) = try makeModel("猫", scope: scope, transport: transport)
+        defer { model.stop() }
+        model.startIfNeeded()
+        #expect(display.contentState == .loading)
+        #expect(display.footerState == .idle)
+
+        gate.open()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(display.entries.isEmpty)
+        #expect(display.contentState.failure != nil)
+        #expect(display.footerState == .idle)
+    }
+
+    /// ほかの種類の結果が並んだあとは、投稿を読んでいることと、読めなかったことを末尾に出す。
+    @Test func footerShowsStatusesStateBelowOtherResults() async throws {
+        let gate = Gate()
+        let transport = RoutedTransport { request in
+            switch Query(request).type {
+            case "accounts": return (200, try Self.body(accounts: [1]))
+            case "hashtags": return (200, try Self.body())
+            default:
+                try await gate.wait()
+                return (422, Data(#"{"error":"Unprocessable"}"#.utf8))
+            }
+        }
+        let (model, display) = try makeModel("猫", transport: transport)
+        defer { model.stop() }
+        model.startIfNeeded()
+        try await waitUntil { gate.waiterCount == 1 && model.runningTaskCount == 1 }
+        #expect(Self.rows(display) == ["[accounts]", "@a1"])
+        #expect(display.contentState == .loaded)
+        #expect(display.footerState == .loading)
+
+        gate.open()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(display.contentState == .loaded)
+        #expect(display.footerState.isFailed)
+    }
+
+    /// 0件の結果をpull to refreshしている間は、見つからなかったことを全面に残し、末尾には何も出さない。
+    @Test func refreshingEmptyListKeepsNotFound() async throws {
+        let gate = Gate(), holdsStatuses = Mutex(false)
+        let transport = RoutedTransport { request in
+            if Query(request).type == "statuses", holdsStatuses.withLock({ $0 }) { try await gate.wait() }
+            return (200, try Self.body())
+        }
+        let (model, display) = try makeModel("猫", transport: transport)
+        defer { model.stop() }
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
+
+        holdsStatuses.withLock { $0 = true }
+        let refresh = Task { _ = await model.refresh() }
+        try await waitUntil { gate.waiterCount == 1 && model.runningTaskCount == 1 }
+        #expect(display.contentState == .loaded)
+        #expect(display.footerState == .idle)
+
+        gate.open()
+        await refresh.value
+        #expect(display.contentState == .loaded)
+        #expect(display.footerState == .idle)
+    }
+
+    /// 並んでいた投稿を全部消したら、読んでいた続きの読み込み中と失敗も全面に出す。「再試行」で続きを読める。
+    @Test func removingLastRowMovesOlderLoadToCenter() async throws {
+        let gate = Gate(), fails = Mutex(true)
+        let transport = RoutedTransport { request in
+            let query = Query(request)
+            guard query.type == "statuses" else { return (200, try Self.body()) }
+            guard query.offset > 0 else { return (200, try Self.body(statuses: [2])) }
+            try await gate.wait()
+            return fails.withLock { $0 } ? (422, Data(#"{"error":"Unprocessable"}"#.utf8)) : (200, try Self.body(statuses: [1]))
+        }
+        let (model, display) = try makeModel("猫", transport: transport)
+        defer { model.stop() }
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
+        model.approachEnd()
+        try await waitUntil { gate.waiterCount == 1 }
+        #expect(display.footerState == .loading)
+
+        model.removeStatus("2")
+        #expect(display.entries.isEmpty)
+        #expect(display.contentState == .loading)
+        #expect(display.footerState == .idle)
+
+        gate.open()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(display.contentState.failure != nil)
+        #expect(display.footerState == .idle)
+
+        fails.withLock { $0 = false }
+        model.retry()
+        #expect(display.contentState == .loading)
+        #expect(display.footerState == .idle)
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(Self.rows(display) == ["[statuses]", "s1"])
+        #expect(display.contentState == .loaded)
+    }
+
     /// 最初の読み込みの途中にpull to refreshしても、読み込み中のまま止まらない。
     @Test func refreshWhileLoadingFinishes() async throws {
         let gate = Gate()
