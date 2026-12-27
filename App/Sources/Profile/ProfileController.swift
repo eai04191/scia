@@ -20,8 +20,8 @@ final class ProfileController: SessionOwned {
     /// 自分のプロフィールで「プロフィールを編集」を選択した。
     var onEditProfile: (() -> Void)?
     var onEditUserDisplay: ((Account) -> Void)?
-    /// フォローかフォロワーの数が選択されたときに、開く人のリストを渡して呼ぶ。
-    var onOpenAccountList: ((AccountListKind) -> Void)?
+    /// フォローかフォロワーの数か、紹介しているユーザーの「すべて見る」が選択されたときに、開く人のリストと、誰のリストかの`acct`を渡して呼ぶ。
+    var onOpenAccountList: ((AccountListKind, _ ownerAcct: String) -> Void)?
 
     /// 画面とコントローラーを作る。画面が閉じられると、コントローラーも解放される。
     /// - Parameter readsNewWhileShown: 画面に出ている間、間隔をおいて新着を読むか。タブに置くものではtrueにする。
@@ -66,8 +66,8 @@ final class ProfileController: SessionOwned {
         header.onEditPrivateNote = { [weak self] in self?.editPrivateNote() }
         header.onOpenCountList = { [weak self] list in
             guard let self else { return }
-            let accountID = store.account.id
-            onOpenAccountList?(list == .following ? .following(accountID: accountID) : .followers(accountID: accountID))
+            let account = store.account
+            onOpenAccountList?(list == .following ? .following(accountID: account.id) : .followers(accountID: account.id), account.acct)
         }
         header.onSelectTab = { [weak model] tab in model?.select(tab) }
         header.onChangePostsFilter = { [weak model] filter in model?.setPostsFilter(filter) }
@@ -92,7 +92,7 @@ final class ProfileController: SessionOwned {
         header.menuForEndorsed = { [weak viewController] account, view in viewController?.profileEndorsedUserMenu(for: account, from: view) }
         header.onOpenAllEndorsements = { [weak self] in
             guard let self else { return }
-            onOpenAccountList?(.endorsements(accountID: store.account.id))
+            onOpenAccountList?(.endorsements(accountID: store.account.id), store.account.acct)
         }
         header.shelfMenuLifecycle = MenuLifecycle(
             willShow: { [weak viewController] in viewController?.linkMenuWillShow() },

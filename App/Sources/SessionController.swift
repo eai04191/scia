@@ -1568,9 +1568,9 @@ final class SessionController {
         controller.model.onFollowFailure = { [weak self] in self?.show($0) }
         controller.onEditProfile = { [weak self] in self?.presentProfileEditor() }
         controller.onEditUserDisplay = { [weak self] in self?.presentUserDisplayEditor(for: $0) }
-        controller.onOpenAccountList = { [weak self, weak viewController] kind in
+        controller.onOpenAccountList = { [weak self, weak viewController] kind, ownerAcct in
             guard let viewController else { return }
-            self?.openAccountList(kind, from: viewController)
+            self?.openAccountList(kind, ownerAcct: ownerAcct, from: viewController)
         }
         controller.onOpenLink = { [weak self, weak viewController] destination in
             guard let viewController else { return }
@@ -1595,9 +1595,10 @@ final class SessionController {
     }
 
     /// 誰かのリスト（フォロー、フォロワー、紹介しているユーザー）なら、見出しの下にその人のハンドルを出す。まだ受け取っていない人なら、読めてから出す。
-    private func openAccountList(_ kind: AccountListKind, from source: UIViewController) {
+    /// - Parameter ownerAcct: 誰のリストか。プロフィールから開くときのように分かっていれば渡し、読まずに出す。受け取った人のキャッシュは、引っ越し先の人が入っていないことも、上限を超えて消えることもあるため。
+    private func openAccountList(_ kind: AccountListKind, ownerAcct: String? = nil, from source: UIViewController) {
         let (model, viewController) = makeAccountList(kind)
-        viewController.navigationItem.subtitle = session.ownerHandle(of: kind)
+        viewController.navigationItem.subtitle = ownerAcct.map { "@\($0)" } ?? session.ownerHandle(of: kind)
         if viewController.navigationItem.subtitle == nil {
             tasks.run(.display) { [weak viewController, session] in
                 viewController?.navigationItem.subtitle = await session.loadOwnerHandle(of: kind)

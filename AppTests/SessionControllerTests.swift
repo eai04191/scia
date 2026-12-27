@@ -349,6 +349,47 @@ struct SessionControllerTests {
         }
     }
 
+    // MARK: - 人のリスト
+
+    /// プロフィールの、人のリストを開くボタン。
+    enum PeopleListButton: CaseIterable {
+        case following, followers, allEndorsements
+    }
+
+    /// プロフィールから開いた人のリストは、その人のアカウントの応答がまだ届いていなくても、見出しの下にハンドルを出して開く。引っ越し先のプロフィールを開いてすぐ、数を選択したときのため。
+    @Test(arguments: PeopleListButton.allCases)
+    func peopleListFromProfileShowsHandleAtOnce(button: PeopleListButton) async throws {
+        let bodies = try Self.startupBodies()
+        let gate = Gate()
+        let harness = try SessionHarness(transport: ScriptedTransport { request in
+            let path = request.url?.path() ?? ""
+            if path.hasPrefix("/api/v1/accounts") { try await gate.wait() }
+            return (200, bodies[path] ?? Data("[]".utf8))
+        })
+        let session = harness.makeSession(for: harness.credential)
+        defer { session.stop() }
+        let window = try SessionHarness.show(session)
+        defer { window.isHidden = true }
+        session.start()
+        let home = session.home.viewController
+        try await waitUntil { home.displayedStatusIDs == Self.homeIDs }
+        let navigation = try #require(session.tabs.selectedNavigation)
+        home.onOpenProfile?(Account(id: "9", username: "carol", acct: "carol@remote.example", displayName: "Carol", avatar: nil))
+        let profile = try #require(navigation.topViewController as? TimelineViewController)
+        let header = try #require(profile.headerView as? ProfileHeaderView)
+        try await waitUntil { navigation.transitionCoordinator == nil && profile.viewIfLoaded?.window != nil }
+
+        switch button {
+        case .following: header.onOpenCountList?(.following)
+        case .followers: header.onOpenCountList?(.followers)
+        case .allEndorsements: header.onOpenAllEndorsements?()
+        }
+
+        let list = try #require(navigation.topViewController)
+        #expect(list !== profile)
+        #expect(list.navigationItem.subtitle == "@carol@remote.example")
+    }
+
     // MARK: - 下書き
 
     /// ウィンドウのアカウントを替えると、書きかけの本文を残したまま、投稿するアカウントも替えた先になる。
