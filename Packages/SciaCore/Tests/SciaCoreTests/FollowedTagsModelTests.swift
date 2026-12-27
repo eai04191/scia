@@ -130,6 +130,7 @@ struct FollowedTagsModelTests {
         opened.model.setTabSelected(true)
         gate.open()
 
+        try await opened.waitForNames(["dog"])
         // 読み込みは頼まれた順に走るので、これが終われば、先に頼んだ分も残っていない。
         _ = await opened.model.refresh()
         #expect(opened.names == ["dog"])
@@ -164,8 +165,9 @@ struct FollowedTagsModelTests {
 
         opened.model.enterForeground()
 
+        // 読んでいる途中なら、その結果を待つ。読んでいなければ、自分で読む。
         _ = await opened.model.refresh()
-        #expect(opened.server.reads == (isSelected ? [.action, .display, .action] : [.action, .action]))
+        #expect(opened.server.reads == [.action, isSelected ? .display : .action])
     }
 
     /// 読めないままアプリに戻ったら、タブを選んだままならやり直す。
@@ -199,33 +201,61 @@ struct FollowedTagsModelTests {
         #expect(opened.display.contentState == .loading)
         _ = await opened.model.refresh()
         #expect(opened.names == ["dog"])
-        #expect(opened.server.reads == [.action, .action, toApp ? .display : .action, .action])
+        #expect(opened.server.reads == [.action, .action, toApp ? .display : .action])
     }
 
-    /// 別の読み込みの途中のpull to refreshも、そのあとの分を読み終えるまで終わらない。
-    @Test func refreshDuringAnotherReadWaitsForNewest() async throws {
+    /// 0件の一覧を再読み込みしている途中に、ほかのタブから戻るかアプリに戻っても、重ねて読まない。読めなければ、そこで理由を出す。
+    @Test(arguments: [true, false], [true, false])
+    func returningWhileReloadingDoesNotReadTwice(toApp: Bool, fails: Bool) async throws {
+        let opened = Opened([])
+        defer { opened.session.close() }
+        opened.model.setTabSelected(true)
+        try await opened.waitForNames([])
+        let reload = Gate()
+        opened.server.answer(["dog"], after: reload)
+        if fails { opened.server.fail() }
+        opened.model.retry()
+        try await waitUntil { reload.waiterCount == 1 }
+
+        if toApp { opened.model.enterForeground() } else { [false, true].forEach(opened.model.setTabSelected) }
+        reload.open()
+        try await (fails ? opened.waitForFailure() : opened.waitForNames(["dog"]))
+        opened.server.answer(["dog"])
+        _ = await opened.model.refresh()
+        #expect(opened.names == ["dog"])
+        #expect(opened.server.reads.count == 3)
+    }
+
+    /// 読んでいる途中のpull to refreshは、その結果を使い、全部のページをもう一度は読まない。読めたら並べ、そのまま終わる。読めなければ、並んでいるタグを残したまま理由を渡す。
+    @Test(arguments: [true, false])
+    func refreshDuringAnotherReadUsesItsResult(fails: Bool) async throws {
         let opened = Opened(["dog"])
         defer { opened.session.close() }
         opened.model.setTabSelected(true)
         try await opened.waitForNames(["dog"])
-        let first = Gate(), second = Gate()
-        opened.server.answer(["dog"], after: first)
+        let reading = Gate()
+        opened.server.answer(["cat", "dog"], after: reading)
+        if fails { opened.server.fail() }
         opened.model.enterForeground()
-        try await waitUntil { first.waiterCount == 1 }
-        opened.server.answer(["cat", "dog"], after: second)
+        try await waitUntil { reading.waiterCount == 1 }
 
-        var hasEnded = false
+        var failure: ActionFailure?
+        var hasEnded = false, hadEndedByNextJob: Bool?
         Task.immediate {
-            _ = await opened.model.refresh()
+            failure = await opened.model.refresh()
             hasEnded = true
         }
-        first.open()
-        try await waitUntil { second.waiterCount == 1 || hasEnded }
-        #expect(!hasEnded, "あとから頼んだ分を読む前に終わりました")
-
-        second.open()
+        opened.display.onceWhenShowingEntries = { Task { hadEndedByNextJob = hasEnded } }
+        #expect(!hasEnded)
+        reading.open()
         try await waitUntil { hasEnded }
-        #expect(opened.names == ["cat", "dog"])
+        #expect(opened.names == (fails ? ["dog"] : ["cat", "dog"]))
+        #expect((failure != nil) == fails)
+        if !fails {
+            try await waitUntil { hadEndedByNextJob != nil }
+            #expect(hadEndedByNextJob == true)
+        }
+        #expect(opened.server.reads.count == 2)
     }
 
     /// 読めないままの一覧をpull to refreshしたら、失敗の表示を残したまま読む。
@@ -248,26 +278,23 @@ struct FollowedTagsModelTests {
         #expect(opened.display.contentState == .loaded)
     }
 
-    /// 最初の読み込みを待つ間に引き、その読み込みに失敗したら、失敗を出したままにせず、読み込み中の表示に替えてもう一度読む。
-    @Test func refreshShowsLoadingAfterFirstReadFails() async throws {
+    /// 最初の読み込みを待つ間に引いたら、その結果を待つ。読めなければ、理由は中央に出ているので渡さない。
+    @Test(arguments: [true, false])
+    func refreshDuringFirstReadUsesItsResult(fails: Bool) async throws {
         let opened = Opened([])
         defer { opened.session.close() }
-        let first = Gate(), again = Gate()
-        opened.server.answer([], after: first)
-        opened.server.fail()
+        let first = Gate()
+        opened.server.answer(["dog"], after: first)
+        if fails { opened.server.fail() }
         opened.model.setTabSelected(true)
         try await waitUntil { first.waiterCount == 1 }
-        opened.server.answer(["dog"], after: again)
 
-        let refreshing = Task.immediate { _ = await opened.model.refresh() }
+        let refreshing = Task.immediate { await opened.model.refresh()?.reason }
         first.open()
-        try await waitUntil { again.waiterCount == 1 }
-        #expect(opened.display.contentState == .loading)
-
-        again.open()
-        await refreshing.value
-        #expect(opened.names == ["dog"])
-        #expect(opened.display.contentState == .loaded)
+        #expect(await refreshing.value == nil)
+        #expect(opened.names == (fails ? [] : ["dog"]))
+        #expect((opened.display.contentState.failure != nil) == fails)
+        #expect(opened.server.reads.count == 1)
     }
 
     /// 読めている一覧をpull to refreshして読めなかったら、並んでいるタグを残したまま理由を渡す。読めないままの一覧では、理由は中央に出ているので渡さない。
@@ -298,9 +325,10 @@ struct FollowedTagsModelTests {
 
         opened.model.recover()
 
+        // 読んでいる途中なら、その結果を待つ。読んでいなければ、自分で読む。
         _ = await opened.model.refresh()
         #expect(opened.names == ["dog"])
-        #expect(opened.server.reads == (isFailed ? [.action, .display, .action] : [.action, .action]))
+        #expect(opened.server.reads == [.action, isFailed ? .display : .action])
     }
 
     /// アプリの中でフォローしたタグは先頭に入れ、外したタグは使う人の操作として除く。どちらも、再読み込みの応答を待たない。

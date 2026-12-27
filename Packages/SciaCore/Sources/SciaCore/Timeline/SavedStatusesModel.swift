@@ -84,13 +84,13 @@ public final class SavedStatusesModel {
         if isTabSelected {
             loader.refreshAndRetryFailedLoads(purpose: .display)
         } else {
-            loader.retryFailedLoads()
+            loader.retryFailedLoads(purpose: .display)
         }
     }
 
     /// 通信が回復したときやレート制限が解除されたときに呼ぶ。失敗状態の読み込みを即座に再試行する。
     public func recover() {
-        loader.retryFailedLoads()
+        loader.recover()
     }
 
     /// 読み込みを中断し、以後の結果を破棄する。セッション終了時は、これを呼ばなくても親の`TaskScope`が閉じることで停止する。
@@ -123,7 +123,7 @@ public final class SavedStatusesModel {
     /// このエンドポイントの仕様上、ギャップ間は上からしか読み込めないため、方向に応じて変えるのは位置維持用のアンカー行のみとする。
     /// ログアウトされて止まっていれば、その行に理由を出す。
     public func selectGap(_ id: String, from direction: TimelineStore.GapDirection) {
-        guard !isStopped else {
+        guard tasks.isAccepting else {
             presenter.showLoginRequired(forGap: id)
             return
         }
@@ -216,7 +216,8 @@ extension SavedStatusesModel: PagedList {
         try await store.loadInitial()
     }
 
-    func loadNewest() async throws -> NewestChange {
+    /// 新しい分だけを先頭に足すので、いつも手元の行を残す。
+    func loadNewest(keepingRows _: Bool) async throws -> NewestChange {
         try await store.refreshNewest()
     }
 

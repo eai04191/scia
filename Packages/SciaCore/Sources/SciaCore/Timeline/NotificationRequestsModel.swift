@@ -65,7 +65,7 @@ public final class NotificationRequestsModel {
         loader.startIfNeeded()
     }
 
-    /// pull to refreshしたときに、先頭ページから再読み込みして置き換える。取得に失敗した場合は前のリストをそのまま残す。
+    /// pull to refreshしたときに、先頭ページから再読み込みして置き換える。続きを読んでいる途中なら、手元の続きは残す。取得に失敗した場合は前のリストをそのまま残す。
     public func refresh() async -> ActionFailure? {
         await loader.refresh(showsLoading: requests.isEmpty)
     }
@@ -135,7 +135,28 @@ extension NotificationRequestsModel: PagedList {
     var count: Int { requests.count }
 
     func loadFirstPage() async throws {
+        replace(with: try await client.notificationRequests(maxID: nil, limit: Self.pageSize))
+    }
+
+    func loadNewest(keepingRows: Bool) async throws -> NewestChange {
         let page = try await client.notificationRequests(maxID: nil, limit: Self.pageSize)
+        let join = keepingRows ? HeadPageJoin.of(page.requests.map(\.id), before: requests.map(\.id)) { presenter.isShowingTop } : .replacing
+        switch join {
+        case .following(let start):
+            let rest = requests[start...], position = (nextMaxID, reachedEnd)
+            replace(with: page)
+            requests += rest
+            (nextMaxID, reachedEnd) = position
+        case .replacing:
+            replace(with: page)
+            return .replaced
+        case .keeping:
+            break
+        }
+        return .merged
+    }
+
+    private func replace(with page: NotificationRequestPage) {
         requests = []
         apply(page, after: nil)
     }
@@ -154,7 +175,7 @@ extension NotificationRequestsModel: TimelineModel {}
 
 extension NotificationRequestsModel: SessionList {
     public func recover() {
-        loader.retryFailedLoads()
+        loader.recover(onlyTemporary: true)
     }
 
     public func stopUntilLogin(as account: RequestAccount) {
@@ -205,7 +226,7 @@ public final class AccountNotificationsModel {
         loader.startIfNeeded()
     }
 
-    /// pull to refreshしたときに、最新ページから再読み込みして置き換える。取得に失敗した場合は前の通知リストをそのまま残す。
+    /// pull to refreshしたときに、最新ページから再読み込みして置き換える。続きを読んでいる途中なら、手元の続きは残す。取得に失敗した場合は前の通知リストをそのまま残す。
     public func refresh() async -> ActionFailure? {
         await loader.refresh(showsLoading: store.isEmpty)
     }
@@ -278,6 +299,14 @@ extension AccountNotificationsModel: PagedList {
         _ = try await store.loadInitial()
     }
 
+    func loadNewest(keepingRows: Bool) async throws -> NewestChange {
+        guard keepingRows else {
+            try await loadFirstPage()
+            return .replaced
+        }
+        return try await store.loadNewestPage { presenter.isShowingTop }
+    }
+
     func loadOlderPage() async throws {
         _ = try await store.loadOlder()
     }
@@ -293,7 +322,7 @@ extension AccountNotificationsModel: TimelineModel {}
 
 extension AccountNotificationsModel: SessionList {
     public func recover() {
-        loader.retryFailedLoads()
+        loader.recover(onlyTemporary: true)
     }
 
     public func stopUntilLogin(as account: RequestAccount) {

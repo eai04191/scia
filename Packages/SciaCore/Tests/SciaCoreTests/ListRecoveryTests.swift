@@ -18,10 +18,16 @@ struct ListRecoveryTests {
         }
     }
 
+    /// 再読み込みする失敗。待てば直る失敗だけを再読み込みする一覧のほかは、待っても直らない失敗でも再読み込みする。
+    private func failure(of list: TestedList) -> ListServer.Answer {
+        TestedList.retryingOnlyTemporaryFailures.contains(list) ? .unavailable : .refused
+    }
+
     /// 最初の読み込みに失敗したままなら読む。使う人の操作ではないので、レート制限で止められている間は送らない目的にする。
     @Test(arguments: TestedList.allCases)
     func failedListIsRead(list: TestedList) async throws {
-        let server = ListServer(list) { _ in .refused }
+        let failure = failure(of: list)
+        let server = ListServer(list) { _ in failure }
         let model = list.makeModel(server)
         defer { model.stop() }
         model.start()
@@ -43,7 +49,8 @@ struct ListRecoveryTests {
     /// 続きの読み込みに失敗したままでも同じ。
     @Test(arguments: TestedList.allCases)
     func failedOlderRowsAreRead(list: TestedList) async throws {
-        let server = ListServer(list) { $0.position == .older ? .refused : .page }
+        let failure = failure(of: list)
+        let server = ListServer(list) { $0.position == .older ? failure : .page }
         let model = list.makeModel(server)
         defer { model.stop() }
         try await model.load()
@@ -61,6 +68,26 @@ struct ListRecoveryTests {
         #expect(model.display.entries.count > count)
         #expect(!recorder.purposes.isEmpty)
         #expect(recorder.purposes.allSatisfy { $0 == .display })
+    }
+
+    /// 待っても直らない失敗なら、最初のページも続きも読まない。読むたびに、失敗の表示が読み込み中と入れ替わる。
+    @Test(arguments: TestedList.retryingOnlyTemporaryFailures, [true, false])
+    func permanentFailureIsNotRead(list: TestedList, isOlder: Bool) async throws {
+        let server = ListServer(list) { isOlder && $0.position == .newest ? .page : .refused }
+        let model = list.makeModel(server)
+        defer { model.stop() }
+        model.start()
+        if isOlder {
+            try await waitUntil { !model.display.entries.isEmpty && model.tasks.runningCount == 0 }
+            model.approachEnd()
+        }
+        try await waitUntil { (isOlder ? model.display.footerState.isFailed : model.display.contentState.failure != nil) && model.tasks.runningCount == 0 }
+
+        model.recover()
+        #expect(isOlder ? model.display.footerState.isFailed : model.display.contentState.failure != nil)
+        try await waitUntil { model.tasks.runningCount == 0 }
+        #expect(server.requestCount(.newest) == 1)
+        #expect(server.requestCount(.older) == (isOlder ? 1 : 0))
     }
 
     /// まだ始めていない一覧と、読めている一覧は読まない。

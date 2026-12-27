@@ -521,7 +521,7 @@ public final class AccountSession {
 public protocol SessionList: AnyObject {
     /// 電波が戻ったときや、レート制限が明けたときに呼ぶ。失敗したままの読み込みをすぐやり直す。
     func recover()
-    /// トークンが無効と分かったときに呼ぶ。読み込みを打ち切り、以後の結果を捨てる。読めなかったところには、ログインし直すと読めることを出す（docs/notices.md）。
+    /// トークンが無効と分かったときに呼ぶ。以後は新しく読まない。走っている読み込みを、続けて届いたら並べるか、打ち切って捨てるかは、一覧が決める。読めなかったところには、ログインし直すと読めることを出す（docs/notices.md）。
     /// - Parameter account: ログインし直すアカウント。
     func stopUntilLogin(as account: RequestAccount)
     /// ストリーミングの接続の状態が変わったときと、登録したときに呼ぶ。まだつなぎに行っていなければnil。状態を画面に出さない一覧は何もしない。

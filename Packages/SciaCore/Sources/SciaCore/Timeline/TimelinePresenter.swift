@@ -31,6 +31,11 @@ final class TimelinePresenter {
     private var gapIDsRequiringLogin: Set<String> = []
     /// 渡した並びに行がないか。
     var isEmpty: Bool { entries.isEmpty }
+    /// 一番上の行を見ているか。画面がなければ、次に出したときに一番上から見せるのでtrue。
+    var isShowingTop: Bool {
+        guard let anchorID = display?.currentAnchorID() else { return true }
+        return anchorID == entries.first?.id
+    }
     /// ログアウトされて止まったあとに、pull to refreshで読めなかった理由。行がなければ、同じ理由を中央に出しているのでnil。
     var refreshFailureAfterLogout: ErrorPresentation? { entries.isEmpty ? nil : loginRequired }
 

@@ -116,7 +116,7 @@ public final class AccountListModel {
     }
 }
 
-/// 人のリストは新しい人が先頭に並ぶとは限らず、先頭に足せないので、最新を読むときも先頭のページで置き換える。
+/// 人のリストは新しい人が先頭に並ぶとは限らず、先頭に足せないので、最新を読むときも先頭のページで置き換える。続きを読んでいる途中に頼まれたときだけ、手元の続きの人を残す。
 extension AccountListModel: PagedList {
     var count: Int { store.accounts.count }
 
@@ -124,6 +124,12 @@ extension AccountListModel: PagedList {
 
     func loadFirstPage() async throws {
         _ = try await store.loadInitial()
+    }
+
+    func loadNewest(keepingRows: Bool) async throws -> NewestChange {
+        guard !keepingRows else { return try await store.loadNewest { presenter.isShowingTop } }
+        try await loadFirstPage()
+        return .replaced
     }
 
     func loadOlderPage() async throws {
@@ -158,7 +164,7 @@ extension AccountListModel: TimelineModel {
 
 extension AccountListModel: SessionList {
     public func recover() {
-        loader.retryFailedLoads()
+        loader.recover(onlyTemporary: true)
     }
 
     public func stopUntilLogin(as account: RequestAccount) {

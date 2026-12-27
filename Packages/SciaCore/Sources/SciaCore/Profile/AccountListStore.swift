@@ -41,6 +41,33 @@ final class AccountListStore {
         return added
     }
 
+    /// 先頭のページを読み、手元の人のうち、そのページより後ろにいる人を残してつなぐ（`HeadPageJoin`）。読み込み中なら何もしない。
+    func loadNewest(isAtTop: () -> Bool) async throws -> NewestChange {
+        guard !isLoading else { return .none }
+        isLoading = true
+        defer { isLoading = false }
+
+        changesDuringLoad = []
+        let page = try await fetch(nil)
+        var change = NewestChange.merged
+        switch HeadPageJoin.of(page.accounts.map(\.id), before: accounts.map(\.id), isAtTop: isAtTop) {
+        case .following(let start):
+            let rest = accounts[start...], position = (nextMaxID, reachedEnd)
+            accounts = []
+            _ = apply(page, after: nil)
+            accounts += rest
+            (nextMaxID, reachedEnd) = position
+        case .replacing:
+            accounts = []
+            _ = apply(page, after: nil)
+            change = .replaced
+        case .keeping:
+            break
+        }
+        replayChangesDuringLoad()
+        return change
+    }
+
     /// 続きのページを読み、新たに足した人を返す。読み込み中か、終わりに着いていれば何もせずnilを返す。
     func loadOlder() async throws -> [Account]? {
         guard !isLoading, !reachedEnd, let maxID = nextMaxID else { return nil }

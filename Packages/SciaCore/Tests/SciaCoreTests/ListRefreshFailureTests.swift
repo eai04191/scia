@@ -143,22 +143,25 @@ struct ListRefreshFailureTests {
         #expect(await refreshing.value == nil)
     }
 
-    /// 読んでいる途中にログアウトされたと分かって止まったら、ログインし直すと読めることを渡す。止まったあとにpull to refreshしたときも同じ。
-    @Test(arguments: reporting)
-    func loggedOutListReturnsLoginRequired(list: TestedList) async throws {
+    /// 読んでいる途中にログアウトされたと分かって止まり、その応答も401なら、ログインし直すと読めることを渡す。読めていれば、並べて何も渡さない。止まったあとにpull to refreshしたら、読まずに理由を渡す。
+    @Test(arguments: reporting, [true, false])
+    func loggedOutListReturnsLoginRequired(list: TestedList, isRejected: Bool) async throws {
         let gate = Gate()
         let server = ListServer(list)
         let model = list.makeModel(server)
         try await model.load()
+        server.grow(to: server.newest + 1)
         server.answer { _ in
             try await gate.wait()
-            return .page
+            return isRejected ? .loggedOut : .page
         }
         let refreshing = Task { await model.refresh()?.reason }
         try await waitUntil { gate.waiterCount >= 1 }
 
         model.stopUntilLogin(as: account)
-        #expect(await refreshing.value == .loginRequired(account))
+        gate.open()
+        #expect(await refreshing.value == (isRejected ? .loginRequired(account) : nil))
+        #expect((model.display.entries.first?.id == list.entryID(server.newest)) == !isRejected)
         #expect(await model.refresh()?.reason == .loginRequired(account))
     }
 

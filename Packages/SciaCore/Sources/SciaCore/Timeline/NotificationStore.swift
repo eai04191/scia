@@ -104,7 +104,40 @@ public final class NotificationStore {
         defer { isLoading = false }
 
         let removals = removalCount
+        try await replace(with: try await fetch(TimelineQuery(limit: pageSize)), fetchedAfter: removals)
+        if let markerID {
+            applySavedMarker(markerID)
+        }
+        return notifications
+    }
+
+    /// 最新のページを読み、手元の行のうち、そのページより後ろにあるものを残してつなぐ（`HeadPageJoin`）。読み込み中の場合は何もしない。
+    /// 通知をグループにまとめない一覧で使う。グループは新しい通知が届くと前へ動くので、行のIDでは、続けて読めたかを比べられない。
+    func loadNewestPage(isAtTop: () -> Bool) async throws -> NewestChange {
+        guard !isLoading else { return .none }
+        isLoading = true
+        defer { isLoading = false }
+
+        let removals = removalCount
         let page = try await fetch(TimelineQuery(limit: pageSize))
+        let ids = (notifications.map(\.id) + unreadable.map(\.id)).sorted { StatusID.isNewer($0, than: $1) }
+        switch HeadPageJoin.of(page.ids, before: ids, isAtTop: isAtTop) {
+        case .following(let start):
+            let following = Set(ids[start...])
+            notifications.removeAll { !following.contains($0.id) }
+            unreadable.removeAll { !following.contains($0.id) }
+            _ = merge(page, fetchedAfter: removals)
+        case .replacing:
+            try await replace(with: page, fetchedAfter: removals)
+            return .replaced
+        case .keeping:
+            break
+        }
+        return .merged
+    }
+
+    /// - Parameter removals: `page`の取得を始めたときの`removalCount`。
+    private func replace(with page: NotificationPage, fetchedAfter removals: Int) async throws {
         notifications = Self.sorted(page.notifications.compactMap { admitted($0, fetchedAfter: removals) })
         unreadable = Self.sorted(page.unreadable.filter { !removedNotificationIDs.contains($0.id) }, excluding: notifications)
         gaps = []
@@ -121,10 +154,6 @@ public final class NotificationStore {
                 throw error
             }
         }
-        if let markerID {
-            applySavedMarker(markerID)
-        }
-        return notifications
     }
 
     /// 末尾より古いページを読み、新たに足した通知を返す。

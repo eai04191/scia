@@ -59,12 +59,14 @@ public final class ScheduledStatusesModel {
     /// 実行中の再読み込みタスク。重複読み込みを防ぐ。
     private var loading: Task<Void, Never>?
     private var hasStarted = false
-    /// 読めた予約を並べたまま、最後の読み込みに失敗した理由。
+    /// 読めた予約を並べたまま、最後の読み込みに失敗した理由。次に読めたら外す。
     private var reloadFailure: ErrorPresentation?
     /// ログアウトされて止まった理由。止まっていなければnil。
     private var loginRequired: ErrorPresentation?
+    /// 読めた予約を並べた回数。pull to refreshが、待った読み込みで読めたかを、待つ前と比べて決める。頼んだ読み込みは、ログアウトされたと分かると、失敗も残さずに、走り出さないまま終わることがあるため。
+    private var loadedCount = 0
     /// 初回読み込みが一度でも完了したかどうか。完了前に予約された投稿は再読み込み結果に含まれるため、手動追加しない。
-    private var hasLoaded = false
+    private var hasLoaded: Bool { loadedCount > 0 }
     /// タイムライン内容をローカルで変更した回数。読み込み中に予約追加・日時変更・取り消しが発生した場合、先行する読み込みのレスポンスは古いため破棄して再読み込みする。
     private var changeCount = 0
     /// 画面を開いて表示中かどうか。表示中にフォアグラウンドへ復帰した際に再読み込みする。
@@ -108,10 +110,12 @@ public final class ScheduledStatusesModel {
 
     /// タイムラインをpull to refreshしたときに再読み込みする。読み込み中なら、その読み込みが終わるのを待つ。
     public func refresh() async -> ActionFailure? {
+        let countBefore = loadedCount
         await reload(purpose: .action)?.value
+        guard loadedCount == countBefore else { return nil }
+        guard let loginRequired else { return reloadFailure.map(ActionFailure.refresh) }
         // 止まったあとは、予約が並んでいなければ、同じ理由をタイムラインの場所に出している。
-        let failure = loginRequired == nil ? reloadFailure : statuses.isEmpty ? nil : loginRequired
-        return failure.map(ActionFailure.refresh)
+        return statuses.isEmpty ? nil : .refresh(loginRequired)
     }
 
     /// エラー表示の再試行が選択されたときに呼ぶ。
@@ -156,24 +160,18 @@ public final class ScheduledStatusesModel {
     private func setStatuses(_ statuses: [ScheduledStatus], animatingChanges: Bool) {
         self.statuses = statuses
         display?.setStatuses(statuses, animatingChanges: animatingChanges)
-        // 止まる前に送った変更が届いて最後の予約がなくなると、理由を出す場所が替わる。
-        showLoginRequired()
+        // 止まる前に送った変更か読み込みが届いて最後の予約がなくなると、理由を出す場所が替わる。
+        if loginRequired != nil { setContentState(contentState) }
     }
 
-    /// ログアウトされて止まっていれば、予約が並んでいるときはそのまま残し、1件もなければ、ログインし直すと読めることを出す。
-    private func showLoginRequired() {
-        guard let loginRequired else { return }
-        setContentState(statuses.isEmpty ? .failed(loginRequired) : .loaded)
-    }
-
+    /// ログアウトされて止まっていれば、`state`の代わりに、予約が並んでいるときはそのまま残し、1件もなければ、ログインし直すと読めることを出す。
     private func setContentState(_ state: ScheduledStatusesContentState) {
         hasPresented = true
-        contentState = state
-        display?.setContentState(state)
+        contentState = if let loginRequired { statuses.isEmpty ? .failed(loginRequired) : .loaded } else { state }
+        display?.setContentState(contentState)
     }
 
     private func load(purpose: RequestPurpose) async {
-        reloadFailure = nil
         if !hasLoaded {
             setContentState(.loading)
         }
@@ -193,7 +191,8 @@ public final class ScheduledStatusesModel {
                 if changeCount == changesBefore { break }
                 logger.info("scheduled load restart after local change")
             } while true
-            hasLoaded = true
+            loadedCount += 1
+            reloadFailure = nil
             // 再読み込みによる行の増減はユーザー操作によらない変化のため、アニメーションさせない。
             setStatuses(statuses, animatingChanges: false)
             setContentState(.loaded)
@@ -262,17 +261,17 @@ public final class ScheduledStatusesModel {
 extension ScheduledStatusesModel: RefreshableModel {}
 
 extension ScheduledStatusesModel: SessionList {
-    /// 最初の読み込みに失敗したままなら、再読み込みする。
+    /// 最初の読み込みに失敗したままで、待てば直る失敗なら、再読み込みする。
     public func recover() {
-        guard case .failed = contentState else { return }
+        guard case .failed(let reason) = contentState, reason.isTemporary else { return }
         reload(purpose: .display)
     }
 
-    /// トークンが無効と分かったときに、セッションが呼ぶ。読めた予約は残し、1件もなければ、ログインし直すと読めることを出す。
+    /// トークンが無効と分かったときに、セッションが呼ぶ。読めた予約は残し、1件もなければ、ログインし直すと読めることを出す。走っている読み込みは続け、読めたら並べる。
     public func stopUntilLogin(as account: RequestAccount) {
-        guard !tasks.isClosed else { return }
-        tasks.close()
+        guard tasks.isAccepting else { return }
+        tasks.stopAccepting()
         loginRequired = .loginRequired(account)
-        showLoginRequired()
+        setContentState(contentState)
     }
 }

@@ -102,11 +102,12 @@ struct ScheduledStatusesModelTests {
 
     // MARK: - 電波の回復とログアウト
 
-    /// 最初の読み込みに失敗したままなら、電波が戻ったときに、選択されなくても読む。読めている一覧は読まない。
-    @Test func failedListIsReadWhenNetworkReturns() async throws {
+    /// 最初の読み込みに失敗したままなら、電波が戻ったときに、選択されなくても読む。読めている一覧と、待っても直らない失敗の一覧は読まない。
+    @Test(arguments: [true, false])
+    func failedListIsReadWhenNetworkReturns(isTemporary: Bool) async throws {
         let fails = Mutex(true)
         let transport = RoutedTransport { _ in
-            fails.withLock { $0 } ? (403, Data(#"{"error":"だめ"}"#.utf8)) : (200, Self.body(["60"]))
+            fails.withLock { $0 } ? (isTemporary ? 500 : 403, Data(#"{"error":"だめ"}"#.utf8)) : (200, Self.body(["60"]))
         }
         let purposes = Mutex<[RequestPurpose]>([])
         let model = ScheduledStatusesModel(client: MastodonClient(credential: TimelineModelFixtures.credential(), transport: transport), tasks: tasks, myAccount: { purpose in
@@ -126,6 +127,10 @@ struct ScheduledStatusesModelTests {
 
         fails.withLock { $0 = false }
         model.recover()
+        guard isTemporary else {
+            #expect(model.runningTaskCount == 0)
+            return
+        }
         try await waitUntil { model.runningTaskCount == 0 }
         #expect(display.ids == ["60"])
         #expect(display.contentState == .loaded)
@@ -157,6 +162,32 @@ struct ScheduledStatusesModelTests {
             #expect(display.contentState == (display.ids.isEmpty ? .failed(reason) : .loaded))
         }
         #expect(model.statuses.map(\.id) == ids ?? [])
+    }
+
+    /// 読んでいる途中に、ほかの応答でトークンが無効と分かっても、届いた予約は並べる。1件もなければ、ログインし直すと読めることを出したままにする。並べたあとに引いたら、もう読めないので、その理由を引いた側へ渡す。
+    @Test(arguments: [["60"], []], [true, false])
+    func schedulesArrivingAfterLogoutAreShown(ids: [String], isFirst: Bool) async throws {
+        let account = RequestAccount(TimelineModelFixtures.credential(), isOtherAccount: false)
+        let held = Mutex<Gate?>(nil)
+        let (model, display) = makeModel(transport: RoutedTransport { _ in
+            guard let gate = held.withLock({ $0 }) else { return (200, Self.body([])) }
+            try await gate.wait()
+            return (200, Self.body(ids))
+        })
+        if !isFirst { _ = await model.refresh() }
+        let gate = Gate()
+        held.withLock { $0 = gate }
+        let refreshing = Task { await model.refresh()?.reason }
+        try await waitUntil { gate.waiterCount == 1 }
+
+        model.stopUntilLogin(as: account)
+        #expect(display.contentState == .failed(.loginRequired(account)))
+        gate.open()
+        #expect(await refreshing.value == nil)
+        #expect(display.ids == ids)
+        #expect(display.contentState == (ids.isEmpty ? .failed(.loginRequired(account)) : .loaded))
+        #expect(model.runningTaskCount == 0)
+        #expect(await model.refresh()?.reason == (ids.isEmpty ? nil : .loginRequired(account)))
     }
 
     /// 変更を送ってはじめてトークンが無効と分かり、読み込みが止まっても、送れなかったことを伝える。
@@ -297,11 +328,39 @@ struct ScheduledStatusesModelTests {
             let refreshing = Task { await model.refresh()?.reason }
             try await waitUntil { gate.waiterCount == 1 }
             model.stopUntilLogin(as: account)
+            gate.open()
             #expect(await refreshing.value == expected)
         } else {
             model.stopUntilLogin(as: account)
         }
         #expect(await model.refresh()?.reason == expected)
         #expect(display.contentState == (ids.isEmpty ? .failed(.loginRequired(account)) : .loaded))
+    }
+
+    /// 頼んだ読み込みが走り出す前にログアウトされたと分かり、何も送らずに終わったときも、予約が並んでいれば、読めない理由をpull to refreshした側へ渡す。終わった読み込みが、引いて頼んだものでも、画面を開いたときのものを引いて待ったものでも、そのあとにまた引いても同じ。
+    @Test(arguments: [["60"], []], [true, false])
+    func readDroppedByLogoutReturnsLoginRequired(ids: [String], isPulled: Bool) async throws {
+        let account = RequestAccount(TimelineModelFixtures.credential(), isOtherAccount: false)
+        let transport = RoutedTransport { _ in (200, Self.body(ids)) }
+        let (model, display) = makeModel(transport: transport)
+        _ = await model.refresh()
+        let sent = transport.requests.count
+        let expected: ErrorPresentation? = ids.isEmpty ? nil : .loginRequired(account)
+
+        if isPulled {
+            // 呼んだその場で頼むところまで走る。頼んだ読み込みは、このテストが待つまで走り出さない。
+            let refreshing = Task.immediate { await model.refresh()?.reason }
+            model.stopUntilLogin(as: account)
+            #expect(await refreshing.value == expected)
+        } else {
+            model.appear()
+            model.stopUntilLogin(as: account)
+        }
+        #expect(await model.refresh()?.reason == expected)
+        #expect(await model.refresh()?.reason == expected)
+        #expect(transport.requests.count == sent)
+        #expect(display.ids == ids)
+        #expect(display.contentState == (ids.isEmpty ? .failed(.loginRequired(account)) : .loaded))
+        #expect(model.runningTaskCount == 0)
     }
 }

@@ -146,7 +146,7 @@ struct ListLoadingStateTests {
         let model = list.makeModel(server)
         defer { model.stop() }
         try await model.load()
-        server.answer { $0.position == .older ? .refused : .page }
+        server.answer { $0.position == .older ? .unavailable : .page }
         model.approachEnd()
         try await waitUntil { model.display.footerState.isFailed }
 

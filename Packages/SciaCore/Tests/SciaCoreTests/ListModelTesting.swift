@@ -14,8 +14,10 @@ final class ListServer: HTTPTransport {
         case page
         /// 決めた行だけを返し、その先はないことにする。
         case lastPage([Int])
-        /// `MastodonClient`が自分では再送しない失敗を返す。
+        /// 待っても直らない失敗（403）を返す。
         case refused
+        /// 待てば直る失敗を返す。`MastodonClient`が自分では再送しない500にする。
+        case unavailable
         /// トークンが無効だと答える。
         case loggedOut
     }
@@ -121,6 +123,8 @@ final class ListServer: HTTPTransport {
             ids = rows
         case .refused:
             return try respond(403, Self.refusal)
+        case .unavailable:
+            return try respond(500, Data())
         case .loggedOut:
             return try respond(401, Data(#"{"error":"The access token was revoked"}"#.utf8))
         }
@@ -144,6 +148,14 @@ enum TestedList: CaseIterable, CustomTestStringConvertible {
 
     /// 新しい分だけを先頭に足し、間が空いたらギャップを置く一覧。
     static let withGaps: [TestedList] = [.home, .notifications, .bookmarks, .profile]
+    /// 先頭のページで置き換える一覧と、間が空いてもギャップを置かない一覧。
+    static let withoutGaps: [TestedList] = [.search] + keepingFollowingRows
+    /// そのうち、続きを読んでいる途中に引いたときは、手元の続きを残すもの。検索の結果は`offset`で続きを読み、残すと次に読む位置がずれることがあるので、いつでも置き換える。
+    static let keepingFollowingRows: [TestedList] = [.notificationRequests, .accountNotifications, .followers]
+    /// 電波が戻ったときに、待てば直る失敗だけを再読み込みする一覧。ほかの一覧は、理由によらず再読み込みする。
+    static let retryingOnlyTemporaryFailures: [TestedList] = withoutGaps + [.profile]
+    /// ログアウトが分かっても、走っている読み込みを続ける一覧。ほかの一覧は、すぐ取り消す。
+    static let finishingLoadsAfterLogout: [TestedList] = [.bookmarks] + withoutGaps + [.profile]
 
     var path: String {
         switch self {

@@ -105,8 +105,9 @@ extension FollowedTagsModel: TimelineModel {
     }
 
     /// 読めなければ前に読んだものを残す。失敗が出ているときに引いたら、その表示を残したまま読む。
+    /// 全部のページを読み切る一覧なので、読んでいる途中に引いたら、もう一度は読まずに、その結果を待つ。
     public func refresh() async -> ActionFailure? {
-        await loader.refresh(showsLoading: false)
+        await loader.refresh(showsLoading: false, usesCurrentRead: true)
     }
 
     public func retry() {
@@ -119,7 +120,7 @@ extension FollowedTagsModel: TimelineModel {
 
 extension FollowedTagsModel: SessionList {
     public func recover() {
-        loader.retryFailedLoads(purpose: .display)
+        loader.recover()
     }
 
     public func stopUntilLogin(as account: RequestAccount) {

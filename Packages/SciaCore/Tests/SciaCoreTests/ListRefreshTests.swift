@@ -33,6 +33,58 @@ struct ListRefreshTests {
         #expect(model.display.entries.first?.id == list.entryID(server.newest))
     }
 
+    /// 続きを読んでいる途中に引き、続きが並んで、最新の応答を待つところまで進める。
+    /// - Parameter newer: 引くまでに増えた行の数。
+    private func refreshWhileLoadingOlder(_ list: TestedList, newer: Int, body: @MainActor (ListModelDriver, ListServer, _ rows: [TimelineEntry.ID], _ finish: @MainActor () async throws -> Void) async throws -> Void) async throws {
+        let server = ListServer(list, maxPageSize: 2)
+        let model = list.makeModel(server)
+        defer { model.stop() }
+        try await model.load()
+        let older = Gate(), newest = Gate()
+        server.answer { request in
+            try await (request.position == .older ? older : newest).wait()
+            return .page
+        }
+        model.approachEnd()
+        try await waitUntil { older.waiterCount == 1 }
+        server.grow(to: server.newest + newer)
+        let refresh = RefreshInProgress(model)
+        older.open()
+        try await waitUntil { newest.waiterCount >= 1 && model.display.entries.count >= 4 }
+        try await body(model, server, model.display.entries.map(\.id)) {
+            newest.open()
+            try await waitUntil { refresh.hasEnded }
+        }
+    }
+
+    /// 続きを読んでいる途中に引いた分が届いても、手元の続きの行を残す。待つ間に続きの行まで進んで読んでいることがある。最新は1ページだけ読み、その先は、手元の末尾から読む。
+    @Test(arguments: TestedList.keepingFollowingRows)
+    func rowsReadWhileRefreshingStay(list: TestedList) async throws {
+        try await refreshWhileLoadingOlder(list, newer: 1) { model, server, rows, finish in
+            model.display.anchorID = rows.last
+            try await finish()
+            #expect(model.display.entries.map(\.id) == [list.entryID(server.newest)] + rows)
+            #expect(server.requestCount(.newest) == 2)
+            #expect(server.requestCount(.bounded) == 0)
+
+            model.approachEnd()
+            try await waitUntil { model.tasks.runningCount == 0 }
+            #expect(model.display.entries.count == 7)
+            #expect(server.requestCount(.older) == 2)
+        }
+    }
+
+    /// 引いた分と手元の行の間が空いていたら、一番上を見ているときだけ置き換え、下へ進んで読んでいれば手元の行を残す。
+    @Test(arguments: TestedList.keepingFollowingRows, [true, false])
+    func unconnectedPageReplacesRowsOnlyAtTop(list: TestedList, isAtTop: Bool) async throws {
+        try await refreshWhileLoadingOlder(list, newer: 10) { model, server, rows, finish in
+            model.display.anchorID = isAtTop ? rows.first : rows.last
+            try await finish()
+            let newest = [server.newest, server.newest - 1].map(list.entryID)
+            #expect(model.display.entries.map(\.id) == (isAtTop ? newest : rows))
+        }
+    }
+
     /// 続きを読み終えて並べた中で画面がその先を頼んでも、待っていたpull to refreshは最新を読む。その先は、読み終えるまで末尾を読み込み中にしておく。
     @Test(arguments: TestedList.allCases)
     func refreshReadsNewestAfterFollowingPageIsRequested(list: TestedList) async throws {
@@ -123,9 +175,9 @@ struct ListRefreshTests {
         #expect(model.display.entries.first?.id == list.entryID(server.newest))
     }
 
-    /// 並べたら、ほかの処理を待たずに終わる。更新コントロールを閉じるまでに間が空くと、画面が一番上まで戻らずに止まることがある（`RefreshableModel.refresh()`）。
-    /// ホーム、通知、検索は、並べたあとに読み込みの処理が終わるのを待ってから終わるので、含めない。
-    @Test(arguments: [TestedList.bookmarks, .notificationRequests, .accountNotifications, .followers, .profile])
+    /// 並べたら、ほかの処理を待たずに終わる。
+    /// ホーム、通知、検索は、並べたあとに読み込みの処理が終わるのを待ってから終わり、プロフィールは、ヘッダーの応答を待つことがあるので、含めない。
+    @Test(arguments: [TestedList.bookmarks, .notificationRequests, .accountNotifications, .followers])
     func refreshEndsRightAfterShowingNewest(list: TestedList) async throws {
         let server = ListServer(list)
         let model = list.makeModel(server)

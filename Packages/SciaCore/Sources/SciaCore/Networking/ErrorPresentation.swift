@@ -12,7 +12,7 @@ public struct ErrorPresentation: Hashable, Sendable {
     @_spi(FailureDisplay) public let code: String?
     /// ログアウトされたアカウント。理由を見せるところは、そのアカウントでログインし直すボタンを添える。
     public let loggedOutAccount: RequestAccount?
-    /// 待てば直る失敗か（`HTTPFailure.isTemporary`）。電波が戻ったときとレート制限が明けたときに、選択されなくても読み直すかを決めるのに使う。
+    /// 待てば直る失敗か（`HTTPFailure.isTemporary`）。電波が戻ったときとレート制限が明けたときに、選択されなくても再読み込みするかを決めるのに使う。
     public private(set) var isTemporary = false
 
     public init(message: String, code: String?, loggedOutAccount: RequestAccount? = nil) {

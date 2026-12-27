@@ -249,43 +249,138 @@ struct SavedStatusesModelTests {
         #expect(calls.withLock { $0 } == 2)
     }
 
-    /// 0件の一覧を再読み込みしている途中にタブを選び、その再読み込みに失敗したら、失敗を出したままにせず、読み込み中の表示に替えてもう一度読む。
-    /// タブを選ぶ前から出ていた失敗は、読み終えるまで残す。
-    @Test(arguments: [true, false])
-    func selectingTabReplacesOnlyLaterFailure(selectsWhileReloading: Bool) async throws {
+    /// 一覧を読んでいる途中に、ほかのタブから戻るかアプリに戻る。
+    private func comeBack(to model: SavedStatusesModel, app: Bool) {
+        if app {
+            model.enterForeground()
+        } else {
+            model.setTabSelected(false)
+            model.setTabSelected(true)
+        }
+    }
+
+    private func makeSelectedModel(_ server: ListServer) -> (SavedStatusesModel, RecordingTimelineDisplay) {
+        let model = SavedStatusesModel(kind: .bookmarks, client: MastodonClient(credential: TimelineModelFixtures.credential(), transport: server), tasks: TaskScope())
+        let display = RecordingTimelineDisplay()
+        model.display = display
+        model.startIfNeeded()
+        model.setTabSelected(true)
+        return (model, display)
+    }
+
+    /// 0件の一覧を再読み込みしている途中に、ほかのタブから戻るかアプリに戻っても、重ねて読まず、再読み込みの結果に任せる。読めなければ、そこで理由を出す。
+    @Test(arguments: [true, false], [true, false])
+    func returningWhileReloadingDoesNotReadTwice(toApp: Bool, fails: Bool) async throws {
         let server = ListServer(.bookmarks) { _ in .lastPage([]) }
+        let (model, display) = makeSelectedModel(server)
+        defer { model.stop() }
+        try await waitUntil { display.contentState == .loaded && model.runningTaskCount == 0 }
+        let reload = Gate(), sent = server.requestCount(.newest)
+        server.answer { _ in
+            try await reload.wait()
+            return fails ? .refused : .page
+        }
+        model.retry()
+        try await waitUntil { reload.waiterCount == 1 }
+
+        comeBack(to: model, app: toApp)
+        #expect(display.contentState == .loading)
+        reload.open()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect((display.contentState.failure != nil) == fails)
+        #expect(display.statusIDs.isEmpty == fails)
+        #expect(server.requestCount(.newest) == sent + 1)
+    }
+
+    /// 引いている途中に、ほかのタブから戻るかアプリに戻っても、最新を重ねて読まない。
+    @Test(arguments: [true, false])
+    func returningDuringRefreshDoesNotReadTwice(toApp: Bool) async throws {
+        let server = ListServer(.bookmarks)
+        let (model, display) = makeSelectedModel(server)
+        defer { model.stop() }
+        try await waitUntil { display.contentState == .loaded && model.runningTaskCount == 0 }
+        let newest = Gate(), sent = server.requestCount(.newest)
+        server.grow(to: server.newest + 1)
+        server.answer { _ in
+            try await newest.wait()
+            return .page
+        }
+        let refresh = Task { _ = await model.refresh() }
+        try await waitUntil { newest.waiterCount == 1 }
+
+        comeBack(to: model, app: toApp)
+        newest.open()
+        await refresh.value
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(display.statusIDs.first == "1001")
+        #expect(server.requestCount(.newest) == sent + 1)
+    }
+
+    /// 再読み込みに失敗したままほかのタブから戻ると、失敗を残したまま読む。読み終える前にアプリに戻るか電波が戻るか「再読み込み」を選択しても、重ねて読まず、読み込み中の表示に替える。0件でも、読めたら読み込み中のまま残さない。
+    /// 電波が戻る前に送った分は、戻ったあとに失敗することがある。電波が戻ったときに任せた分だけは、読めなければもう一度読む。
+    @Test(arguments: [0, 1, 2], [true, false])
+    func retryingWhileReadingDoesNotReadTwice(trigger: Int, fails: Bool) async throws {
+        let server = ListServer(.bookmarks) { $0.ordinal == 1 ? .lastPage([]) : .refused }
         let model = SavedStatusesModel(kind: .bookmarks, client: MastodonClient(credential: TimelineModelFixtures.credential(), transport: server), tasks: TaskScope())
         let display = RecordingTimelineDisplay()
         model.display = display
         defer { model.stop() }
         model.startIfNeeded()
         try await waitUntil { display.contentState == .loaded && model.runningTaskCount == 0 }
-
-        let reload = Gate(), again = Gate()
+        model.retry()
+        try await waitUntil { display.contentState.failure != nil && model.runningTaskCount == 0 }
+        let newest = Gate(), sent = server.requestCount(.newest)
         server.answer { request in
-            guard request.ordinal > 2 else {
-                try await reload.wait()
-                return .refused
-            }
-            try await again.wait()
+            try await newest.wait()
+            return fails && request.ordinal == sent + 1 ? .refused : .lastPage([])
+        }
+        model.setTabSelected(true)
+        try await waitUntil { newest.waiterCount == 1 }
+        #expect(display.contentState.failure != nil)
+
+        let readsAgain = trigger == 1 && fails
+        switch trigger {
+        case 0: model.enterForeground()
+        case 1: model.recover()
+        default: model.retry()
+        }
+        #expect(display.contentState == .loading)
+        newest.open()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect((display.contentState.failure != nil) == (fails && !readsAgain))
+        #expect((display.contentState == .loaded) == (!fails || readsAgain))
+        #expect(server.requestCount(.newest) == sent + (readsAgain ? 2 : 1))
+    }
+
+    /// 続きを読めなかったままアプリに戻ったら、続きを先に読む。続きをまた読めず、最新の応答を待つ間に「再試行」を選択しても、最新を待たずに続きを読み、最新はそのあとにもう一度読む。
+    @Test(arguments: [true, false])
+    func olderPageIsReadBeforeNewestOnReturning(retries: Bool) async throws {
+        let server = ListServer(.bookmarks, maxPageSize: 2) { $0.position == .older ? .refused : .page }
+        let (model, display) = makeSelectedModel(server)
+        defer { model.stop() }
+        try await waitUntil { display.statusIDs == ["1000", "999"] && model.runningTaskCount == 0 }
+        model.approachEnd()
+        try await waitUntil { display.footerState.isFailed && model.runningTaskCount == 0 }
+
+        server.grow(to: 1001)
+        let newest = Gate()
+        server.answer { request in
+            if request.position == .older { return retries && request.ordinal == 2 ? .refused : .page }
+            try await newest.wait()
             return .page
         }
-        model.retry()
-        try await waitUntil { reload.waiterCount == 1 }
-        if selectsWhileReloading { model.setTabSelected(true) }
-        reload.open()
-        if !selectsWhileReloading {
-            try await waitUntil { display.contentState.failure != nil && model.runningTaskCount == 0 }
-            model.setTabSelected(true)
+        model.enterForeground()
+        if retries {
+            try await waitUntil { newest.waiterCount == 1 && display.footerState.isFailed }
+            model.retry()
+            #expect(display.footerState == .loading)
         }
-        try await waitUntil { again.waiterCount == 1 }
-        #expect((display.contentState == .loading) == selectsWhileReloading)
-        #expect((display.contentState.failure != nil) == !selectsWhileReloading)
+        try await waitUntil { display.statusIDs == ["1000", "999", "998", "997"] }
 
-        again.open()
+        newest.open()
         try await waitUntil { model.runningTaskCount == 0 }
-        #expect(display.contentState == .loaded)
-        #expect(!display.statusIDs.isEmpty)
+        #expect(display.statusIDs == ["1001", "1000", "999", "998", "997"])
+        #expect(display.footerState == .idle)
     }
 
     /// 引用した投稿のタイムラインでは、引用を取り消した行を、見ている間でも、閉じる動きで消す。取り消しは戻せないため。

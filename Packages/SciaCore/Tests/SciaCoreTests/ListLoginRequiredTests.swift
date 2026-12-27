@@ -12,7 +12,7 @@ struct ListLoginRequiredTests {
 
     // MARK: - 中央と末尾
 
-    /// 最初のページを読んでいる途中に止まっても、読み込み中のまま残さない。
+    /// 最初のページを読んでいる途中に止まっても、読み込み中のまま残さない。走っている読み込みを続ける一覧では、届いたところで並べ、末尾に理由を出す。
     @Test(arguments: TestedList.allCases)
     func stoppingWhileLoadingShowsReason(list: TestedList) async throws {
         let gate = Gate()
@@ -27,8 +27,12 @@ struct ListLoginRequiredTests {
         model.stopUntilLogin(as: account)
         #expect(model.display.contentState == .failed(reason))
         #expect(model.display.footerState == .idle)
+        gate.open()
         try await waitUntil { model.tasks.runningCount == 0 }
-        #expect(model.display.contentState == .failed(reason))
+        let isShown = TestedList.finishingLoadsAfterLogout.contains(list)
+        #expect(model.display.entries.isEmpty == !isShown)
+        #expect(model.display.contentState == (isShown ? .loaded : .failed(reason)))
+        #expect(model.display.footerState == (isShown ? .failed(reason) : .idle))
     }
 
     /// 一度も開いていない一覧でも、開いたときにつないだ画面に理由が出る。
@@ -56,7 +60,7 @@ struct ListLoginRequiredTests {
         #expect(model.display.contentState == .failed(reason))
     }
 
-    /// 続きを読んでいる途中に止まったら、読めた行を残し、末尾に理由を出す。
+    /// 続きを読んでいる途中に止まったら、読めた行を残し、末尾に理由を出す。走っている読み込みを続ける一覧では、届いたところで足す。
     /// - Parameter hasSent: 続きのリクエストを送ってから止まるか。送る前に止まったら、頼んだ処理は始まらずに終わる。
     @Test(arguments: TestedList.allCases, [true, false])
     func stoppingWhileLoadingOlderShowsReasonAtEnd(list: TestedList, hasSent: Bool) async throws {
@@ -75,10 +79,13 @@ struct ListLoginRequiredTests {
         }
 
         model.stopUntilLogin(as: account)
+        #expect(model.display.footerState == .failed(reason))
+        gate.open()
         try await waitUntil { model.tasks.runningCount == 0 }
         #expect(model.display.footerState == .failed(reason))
         #expect(model.display.contentState == .loaded)
-        #expect(model.display.entries == rows)
+        #expect(Array(model.display.entries.prefix(rows.count)) == rows)
+        #expect((model.display.entries.count > rows.count) == (hasSent && TestedList.finishingLoadsAfterLogout.contains(list)))
 
         // 再試行しても、もう読まない。
         let sent = server.requestCount(.older)
@@ -159,7 +166,7 @@ struct ListLoginRequiredTests {
         #expect(model.display.gapFailures == [gaps[0]: reason, gaps[1]: reason])
     }
 
-    /// ギャップを読んでいる途中に止まったら、読み込み中のまま残さず、選択する前の行に戻す。
+    /// ギャップを読んでいる途中に止まったら、読み込み中のまま残さず、選択する前の行に戻す。走っている読み込みを続ける一覧では、届いたところで足す。
     @Test(arguments: TestedList.withGaps)
     func gapStopsLoading(list: TestedList) async throws {
         let (model, server) = try await loadWithTwoGaps(list)
@@ -173,11 +180,14 @@ struct ListLoginRequiredTests {
         try await waitUntil { gate.waiterCount >= 1 }
         try #require(model.display.loadingGapIDs == [gap])
 
+        let count = model.display.entries.count
         model.stopUntilLogin(as: account)
         #expect(model.display.loadingGapIDs.isEmpty)
+        gate.open()
         try await waitUntil { model.tasks.runningCount == 0 }
         #expect(model.display.loadingGapIDs.isEmpty)
         #expect(model.display.gapFailures.isEmpty)
+        #expect((model.display.entries.count > count) == TestedList.finishingLoadsAfterLogout.contains(list))
     }
 
     // MARK: - 401で断られた読み込み
