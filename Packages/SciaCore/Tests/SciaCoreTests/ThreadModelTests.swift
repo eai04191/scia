@@ -113,4 +113,22 @@ struct ThreadModelTests {
         try await waitUntil { display.footerState == .idle }
         #expect(display.statusIDs == ["1", "2"])
     }
+
+    /// 読み終えたスレッドは、ログアウトされたと分かっても末尾を変えない。あとで並びを渡し直しても変えず、電波が戻っても再読み込みしない。
+    @Test func finishedThreadStaysAsItIsAfterLogout() async throws {
+        let transport = Self.transport()
+        let (model, display) = try makeModel(transport: transport)
+        model.startIfNeeded()
+        try await waitUntil { model.runningTaskCount == 0 }
+        let shownCount = display.entriesCalls.count
+
+        model.stopUntilLogin(as: RequestAccount(TimelineModelFixtures.credential(), isOtherAccount: false))
+        model.updateStatus("1") { $0.settingFavourited(true) }
+        model.recover()
+
+        #expect(display.entriesCalls.count == shownCount + 1)
+        #expect(display.footerState == .idle)
+        #expect(model.runningTaskCount == 0)
+        #expect(transport.requests(to: "/api/v1/statuses/2/context").count == 1)
+    }
 }

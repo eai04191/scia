@@ -68,7 +68,7 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
   - 削除、編集、お気に入りなどで変わった投稿、ミュートかブロックをした人、ミュートしたハッシュタグを反映する
   - 最初か続きの読み込みに失敗したままなら、電波が戻ったときとレート制限が明けたときに読む。待っても直らない失敗も読むかは、一覧によって違う（[notices.md](notices.md)の「場面ごと」）
   - トークンが無効と分かったら、新しく読むのをやめる。もう送っていた読み込みは、`FeedTimelineModel`と`NotificationsModel`では止まる。ほかの一覧では続き、届いた分が並ぶ
-- `session`を受け取らない一覧（`ThreadModel`と、UIが自分で投稿を並べる画面）は、`session.statuses.register(_:)`で登録すると、変わった投稿、ミュートかブロックをした人、ミュートしたハッシュタグを受け取る
+- `session`を受け取らない一覧（`ThreadModel`と、UIが自分で投稿を並べる画面）は、`session.statuses.register(_:)`で登録すると、変わった投稿、ミュートかブロックをした人、ミュートしたハッシュタグを受け取る。`ThreadModel`は`session.register(_:)`でも登録すると、トークンが無効と分かったときに、末尾の読み込み中と失敗を「ログインし直す」に替える
 - アカウントの設定（`onPreferencesLoad`）は、注意書きを最初から開くか（`ServerPreferences.expandsSpoilers`を`SpoilerExpansion`へ）に使う。アニメーションを再生するかとメディアの表示は、セッションが設定（`AppSettings`）へ保存する。添付ファイルをぼかすかは`MediaCovers`に`AppSettings.mediaDisplay`を渡して決める
 - `tasks: TaskScope`を受け取るモデル（`ThreadModel`、`FiltersModel`、`NotificationPolicyModel`など）には、`session.tasks.child()`を渡す。`TaskScope`は手放すと閉じるので、画面を閉じたときに`close()`を呼ばなくてよい。モデルを所有するオブジェクトが解放されれば、読み込みもストリーミングの購読も止まる。設定の変更、ブロック、取り消しのような、使う人が選んだ変更の送信だけは止めず、送り終えるまでモデルが残る
 - 編集履歴、APIの応答、クラッシュの報告のように、開いたときに1度読んで出す画面は`ContentLoader`に読む処理を渡して作る。開いたら`startIfNeeded()`、「再試行」を選択したら`retry()`を呼び、`state`のとおりに描く。画面と一緒に手放せば、読むのをやめる

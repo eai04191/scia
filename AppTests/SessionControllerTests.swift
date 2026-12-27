@@ -294,6 +294,61 @@ struct SessionControllerTests {
         #expect(reauthenticated == [harness.credential.id])
     }
 
+    /// 開いているスレッドの会話の読み込みと、ログアウトされたと分かる時点の順。
+    enum ConversationLoad: CaseIterable {
+        /// 読んでいる途中で分かり、そのあとに読めた。
+        case readLater
+        /// 読んでいる途中で分かり、そのあとに読めなかった。
+        case failedLater
+        /// 読めなかったあとに分かった。
+        case failed
+        /// 読み終えたあとに分かった。
+        case read
+    }
+
+    /// ログアウトされたと分かったら、会話を読んでいる途中か、読めなかったスレッドの末尾を、その場で「ログインし直す」に替える。読んでいる途中の会話は、読めたら並べる。読み終えたスレッドの末尾は替えない。
+    @Test(arguments: ConversationLoad.allCases)
+    func unauthorizedReplacesUnfinishedThreadFooter(load: ConversationLoad) async throws {
+        let bodies = try Self.startupBodies()
+        let gate = Gate(isOpen: load == .failed || load == .read)
+        let harness = try SessionHarness(transport: ScriptedTransport { request in
+            let path = request.url?.path() ?? ""
+            guard path == "/api/v1/statuses/3/context" else { return (200, bodies[path] ?? Data("[]".utf8)) }
+            try await gate.wait()
+            guard load == .read || load == .readLater else { return (500, Data(#"{"error":"Internal Server Error"}"#.utf8)) }
+            return (200, Data(#"{"ancestors":[],"descendants":[]}"#.utf8))
+        })
+        let session = harness.makeSession(for: harness.credential)
+        defer { session.stop() }
+        let window = try SessionHarness.show(session)
+        defer { window.isHidden = true }
+        session.start()
+        let home = session.home.viewController
+        try await waitUntil { home.displayedStatusIDs == Self.homeIDs }
+        home.onOpenThread?(Self.status("3", by: harness.credential), CGRect(x: 0, y: 200, width: 393, height: 100))
+        let thread = try #require(session.tabs.selectedNavigation?.topViewController as? TimelineViewController)
+        let controller = try #require(thread.lifetimeOwner as? ThreadController)
+        let asksToLogIn = { if case .failed(let reason) = thread.footerState { reason.loggedOutAccount?.id == harness.credential.id } else { false } }
+        try await waitUntil {
+            switch load {
+            case .readLater, .failedLater: gate.waiterCount == 1
+            case .failed: if case .failed = thread.footerState { true } else { false }
+            case .read: controller.runningTaskCount == 0 && thread.footerState == .idle
+            }
+        }
+
+        session.reportUnauthorized()
+        #expect(asksToLogIn() == (load != .read))
+
+        gate.open()
+        try await waitUntil { controller.runningTaskCount == 0 && thread.footerState != .loading }
+        if load == .readLater {
+            try await waitUntil { thread.footerState == .idle }
+        } else {
+            #expect(asksToLogIn() == (load != .read))
+        }
+    }
+
     // MARK: - 下書き
 
     /// ウィンドウのアカウントを替えると、書きかけの本文を残したまま、投稿するアカウントも替えた先になる。

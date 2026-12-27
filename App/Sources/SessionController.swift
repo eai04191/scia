@@ -1935,6 +1935,7 @@ final class SessionController {
         configure(viewController)
         threads.add(controller)
         session.statuses.register(controller.model)
+        session.register(controller.model)
         controller.startIfNeeded()
         viewController.placeOnAppearing(.status(controller.focusID), atWindowY: rowFrame.minY)
         guard let navigation = source.navigationController else { return }

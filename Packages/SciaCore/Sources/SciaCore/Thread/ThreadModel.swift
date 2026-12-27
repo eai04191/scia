@@ -31,6 +31,8 @@ public final class ThreadModel {
     private var isLoading = false
     /// 会話の読み込み状態。フッターに表示する。
     public var footerState: TimelineFooterState { presenter.footerState }
+    /// ログアウトされていて読めない理由。トークンが無効と分かっていなければnil。
+    private var loginRequired: ErrorPresentation?
     private var hasStarted = false
     private let logger = SciaLog.logger(category: "thread")
     /// この画面で開始したタスクのスコープ（所有者）。セッションの`TaskScope`の子であり、セッション終了時や画面を閉じてこのモデルが破棄されたときに閉じる。
@@ -110,7 +112,7 @@ public final class ThreadModel {
             } catch {
                 guard !Task.isCancelled else { return }
                 logger.error("thread context failed: \(SciaLog.describe(error), privacy: .public)")
-                presenter.setFooterState(.failed(ErrorPresentation(error)))
+                presenter.setFooterState(.failed(loginRequired ?? ErrorPresentation(error)))
             }
         }
     }
@@ -180,5 +182,20 @@ public final class ThreadModel {
 }
 
 extension ThreadModel: SessionStatusList {}
+
+extension ThreadModel: SessionList {
+    /// ストリーミングが再接続したときに再読み込みするので、ここでは何もしない。
+    public func recover() {}
+
+    /// 会話は1回で全部読むので、走っている読み込みは止めず、読めたら並べる。読み終えていれば、ログインし直しても続きはないので、末尾を変えない。
+    public func stopUntilLogin(as account: RequestAccount) {
+        let reason = ErrorPresentation.loginRequired(account)
+        loginRequired = reason
+        switch footerState {
+        case .loading, .failed: presenter.setFooterState(.failed(reason))
+        case .idle, .reachedEnd: break
+        }
+    }
+}
 
 extension ThreadModel: TimelineModel {}
