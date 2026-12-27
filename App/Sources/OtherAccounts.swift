@@ -69,14 +69,15 @@ final class OtherAccounts {
         return { await signedIn.composeDefaults() }
     }
 
-    /// アカウントごとのリアクション用絵文字ピッカー。対象サーバーのカスタム絵文字と最近使った絵文字を表示する。ログアウトしてから入り直したアカウントでは作り直す。
-    private var emojiReactionPickers: [Credential.ID: (owner: SignedInAccount, picker: EmojiReactionPicker)] = [:]
+    /// アカウントごとのリアクション用絵文字ピッカー。対象サーバーのカスタム絵文字と最近使った絵文字を表示する。ログインし直したアカウントでは、絵文字を再読み込みするために作り直す。
+    private var emojiReactionPickers: [Credential.ID: (owner: SignedInAccount, accessToken: String?, picker: EmojiReactionPicker)] = [:]
 
     /// `account`用のリアクション絵文字ピッカーを返す。
     func emojiReactionPicker(for account: OtherAccount) -> EmojiReactionPicker {
         let signedIn = signedIn(account)
         let id = account.credential.id
-        if let known = emojiReactionPickers[id], known.owner === signedIn {
+        // 表示中のピッカーを作り直すと、出ているシートで選択した絵文字を受け取れなくなる。シートを閉じて次に開くときに作り直す。
+        if let known = emojiReactionPickers[id], known.picker.isPresented || (known.owner === signedIn && known.accessToken == signedIn.accessToken) {
             return known.picker
         }
         let client = signedIn.client
@@ -87,7 +88,7 @@ final class OtherAccounts {
             settings: settings
         ))
         picker.paletteMenu = paletteMenu
-        emojiReactionPickers[id] = (signedIn, picker)
+        emojiReactionPickers[id] = (signedIn, signedIn.accessToken, picker)
         return picker
     }
 

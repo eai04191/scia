@@ -6,11 +6,23 @@ import os
 /// ウィンドウのアカウントのものは`AccountSession.client`、ほかのアカウントのものは`SignedInAccount.client`を使う。ほかの作り方をすると、ログアウトしたあとも送ってしまうので、SciaCoreの外では作れない。
 /// メニュー、スワイプ、アクションバーで選択された、投稿と人とハッシュタグへの操作（お気に入り、フォロー、ミュートなど）は、UIからここの関数を直接呼ばず、`ServerActions`で送る。直接送ると、変わった結果が、開いているほかの一覧やプロフィールに反映されず、前の変更と送る順も守られないため。
 public struct MastodonClient: Sendable {
+    /// ログインしている間だけ使い回すもの。ログインし直したら作り直す。
+    struct SessionState: Sendable {
+        let rateLimit: RateLimitGate
+        let features: FeatureAvailability
+        fileprivate let instanceCache = InstanceResponseCache()
+        fileprivate let instanceV1Cache = InstanceResponseCache()
+
+        init(rateLimit: RateLimitGate = RateLimitGate(), features: FeatureAvailability = FeatureAvailability()) {
+            self.rateLimit = rateLimit
+            self.features = features
+        }
+    }
+
     public let credential: Credential
     private let isOtherAccount: Bool
     private let http: HTTPClient
-    private let rateLimit: RateLimitGate
-    private let features: FeatureAvailability
+    private let sessionState: @Sendable () async -> SessionState
     private let requestLog: RequestLog
     /// エラーの応答が示した再開の時刻を、待つ長さに直すための今の日付。
     private let now: @Sendable () -> Date
@@ -19,13 +31,12 @@ public struct MastodonClient: Sendable {
     private let onUnauthorized: (@Sendable () async -> Void)?
     /// 応答の中で読んだアカウントをキャッシュする先。nilならキャッシュしない。
     private let receivedAccounts: ReceivedAccounts?
-    private let instanceCache = InstanceResponseCache()
-    private let instanceV1Cache = InstanceResponseCache()
     private static let logger = SciaLog.logger(category: "network")
 
     /// - Parameters:
     ///   - rateLimit: 429や503で止められたときに、自動の通信を控えるGate。セッションの中で共有する。
     ///   - features: 使えないと分かった機能を、セッションの間だけ止める。セッションの中で共有する。
+    ///   - sessionState: `rateLimit`と`features`の代わりに、使うたびに呼んで受け取る。ログインし直しても使い続けるクライアントに、ログインし直したら新しいものを返すクロージャを渡す。
     ///   - retry: 一時的な失敗で再送する回数と間隔。
     ///   - requestLog: 失敗の記録。セッションの中で共有する。
     ///   - isOtherAccount: 「別のアカウントで」使う、今使っているアカウントとは別のアカウントのクライアントか。断られた通信の理由に、どのアカウントかを出すために使う。
@@ -39,6 +50,7 @@ public struct MastodonClient: Sendable {
         transport: any HTTPTransport,
         rateLimit: RateLimitGate = RateLimitGate(),
         features: FeatureAvailability = FeatureAvailability(),
+        sessionState: (@Sendable () async -> SessionState)? = nil,
         retry: RetryPolicy = .standard,
         requestLog: RequestLog = RequestLog(includesBody: false),
         clock: any Clock<Duration> = SystemTime.clock,
@@ -53,15 +65,19 @@ public struct MastodonClient: Sendable {
         self.clock = clock
         self.credential = credential
         http = HTTPClient(transport: transport, retry: retry, clock: clock, now: now)
-        self.rateLimit = rateLimit
-        self.features = features
+        if let sessionState {
+            self.sessionState = sessionState
+        } else {
+            let state = SessionState(rateLimit: rateLimit, features: features)
+            self.sessionState = { state }
+        }
         self.requestLog = requestLog
         self.now = now
     }
 
     /// 429や503で止められ、自動の通信を控えている間の再開の時刻。控えていなければnil。
     public func automaticRequestsPausedUntil() async -> Date? {
-        await rateLimit.pausedUntil
+        await sessionState().rateLimit.pausedUntil
     }
 
     /// https://docs.joinmastodon.org/methods/timelines/#home
@@ -1589,7 +1605,7 @@ public struct MastodonClient: Sendable {
     /// https://docs.joinmastodon.org/methods/grouped_notifications/#dismiss-group
     /// https://docs.joinmastodon.org/methods/notifications/#dismiss
     public func dismissNotificationGroup(_ groupKey: String) async throws {
-        if await features.isDisabled(.groupedNotifications), let id = MastodonNotification.ungroupedID(of: groupKey) {
+        if await sessionState().features.isDisabled(.groupedNotifications), let id = MastodonNotification.ungroupedID(of: groupKey) {
             let key = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? id
             _ = try await send(formRequest(method: "POST", path: "api/v1/notifications/\(key)/dismiss", form: []))
             return
@@ -1617,7 +1633,7 @@ public struct MastodonClient: Sendable {
     /// JSONのオブジェクトとして読めない応答はキャッシュせず、次の呼び出しで再読み込みする。
     /// https://docs.joinmastodon.org/methods/instance/#v2
     private func instanceResponse() async throws -> InstanceResponseCache.Response {
-        try await instanceCache.response { [self] in
+        try await sessionState().instanceCache.response { [self] in
             do {
                 return try await loadInstance(path: "api/v2/instance", version: .v2, feature: .instanceV2)
             } catch is FeatureUnavailable {
@@ -1629,7 +1645,7 @@ public struct MastodonClient: Sendable {
     /// v1の`instance`。v2がないサーバーと、v2がストリーミングの接続先を返さないサーバーでだけ読む。
     /// https://docs.joinmastodon.org/methods/instance/#v1
     private func instanceV1Response() async throws -> InstanceResponseCache.Response {
-        try await instanceV1Cache.response { [self] in
+        try await sessionState().instanceV1Cache.response { [self] in
             try await loadInstance(path: "api/v1/instance", version: .v1, feature: nil)
         }
     }
@@ -1740,13 +1756,14 @@ public struct MastodonClient: Sendable {
     private func send(_ request: URLRequest, feature: OptionalFeature? = nil, retries allowsRetry: Bool = true) async throws -> (Data, HTTPURLResponse) {
         var request = request
         request.setValue("Bearer \(credential.accessToken)", forHTTPHeaderField: "Authorization")
-        let features = features
+        // 応答を待つ間にログインし直されても、送ったときのものに記録する。
+        let state = await sessionState()
         let data: Data
         let response: HTTPURLResponse
         do {
-            (data, response) = try await http.response(for: request, limit: ResponseLimit.api, scope: .account(rateLimit), retries: allowsRetry) {
+            (data, response) = try await http.response(for: request, limit: ResponseLimit.api, scope: .account(state.rateLimit), retries: allowsRetry) {
                 if let feature {
-                    try await features.check(feature)
+                    try await state.features.check(feature)
                 }
             }
         } catch let error as URLError {
@@ -1763,7 +1780,7 @@ public struct MastodonClient: Sendable {
         if let feature, FeatureAvailability.indicatesUnsupported(statusCode: response.statusCode) {
             // 止めると決めた呼び出しも、止めた機能として失敗させる。呼び出し側が、ほかの失敗と分けて扱えるようにする。
             requestLog.record(request, statusCode: response.statusCode, error: MastodonAPIError.from(statusCode: response.statusCode, body: data), body: data)
-            await features.disable(feature, statusCode: response.statusCode)
+            await state.features.disable(feature, statusCode: response.statusCode)
             throw FeatureUnavailable(feature: feature)
         }
         var failure = MastodonAPIError.from(statusCode: response.statusCode, body: data, retryAfter: RateLimitGate.retryAfter(of: response, now: now()))

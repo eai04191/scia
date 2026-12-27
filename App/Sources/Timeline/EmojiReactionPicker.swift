@@ -14,6 +14,8 @@ final class EmojiReactionPicker {
     private let emojiImages: EmojiImageStore<UIImage>
     private lazy var palette = makePalette()
     private var sheet: PalettePickerSheet?
+    /// シートを出しているか。閉じ終えるまではtrue。
+    var isPresented: Bool { sheet != nil }
     private var onChoose: ((ReactionEmoji) -> Void)?
 
     init(completion: TextInputCompletion, emojiImages: EmojiImageStore<UIImage> = AppDependencies.emojiImages) {

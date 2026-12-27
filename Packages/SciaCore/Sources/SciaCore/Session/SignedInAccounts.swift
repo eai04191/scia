@@ -3,7 +3,7 @@ import Observation
 
 /// ログインしているアカウントごとの、「別のアカウントで」と投稿欄が使うコンポーネントの表。アプリに1つ置き、ウィンドウをまたいで共有する。決まりはdocs/other-accounts.mdにある。
 ///
-/// アカウントのオブジェクト（`SignedInAccount`）は、使われたアカウントの分だけ作り、ログアウトしたら閉じて捨てる。ログインし直してトークンが替わっても、同じものを使い続ける。
+/// アカウントのオブジェクト（`SignedInAccount`）は、使われたアカウントの分だけ作り、ログアウトしたら閉じて捨てる。ログインし直してトークンが替わっても、同じものを使い続け、サーバーから読んだものだけを、次に使うときに再読み込みする（`PerToken`）。
 /// ここで作るクライアントは、送るたびにまだログインしているかを確かめ、今のトークンで送る。ログアウトしていれば何も送らずに`RemovedAccount`を投げるので、
 /// UIは、確認のアラートやシートを出している間にログアウトされたかを確かめなくてよい。
 /// そのアカウントのウィンドウのセッションとは別に作るため、レート制限のGateや使えない機能の記録は共有しない。
@@ -41,10 +41,14 @@ public final class SignedInAccounts {
     public func account(_ credential: Credential) -> SignedInAccount {
         observeRegistry()
         if let account = accounts[credential.id] { return account }
-        let account = SignedInAccount(credential: credential, settings: settings.forAccount(credential.handle), tasks: tasks.child()) { client(credential, received: $0) }
-        if signedIn(credential.id) != nil {
+        let account = SignedInAccount(credential: credential, settings: settings.forAccount(credential.handle), tasks: tasks.child(), accessToken: { [weak self] in
+            self?.signedIn(credential.id)?.accessToken
+        }, didMakeHashtags: { [weak self] hashtags in
+            guard let self, isSignedIn(credential.id) else { return }
+            connect(hashtags, of: credential.id)
+        }) { client(credential, received: $0) }
+        if isSignedIn(credential.id) {
             accounts[credential.id] = account
-            connect(account.hashtags, of: credential.id)
         }
         return account
     }
@@ -63,7 +67,7 @@ public final class SignedInAccounts {
     /// - Parameter version: 読み始めたときの`preferencesVersion(of:)`。そのあとにどれかのウィンドウで既定を保存していたら、読んだのは保存する前の値なので使わない。
     func adoptPreferences(_ preferences: ServerPreferences, of id: Credential.ID, readAt version: Int) {
         guard preferencesVersion(of: id) == version else { return }
-        accounts[id]?.preferences = preferences
+        accounts[id]?.adopt(preferences)
     }
 
     /// `id`のアカウントの設定が、保存で何回変わったか。
@@ -102,8 +106,10 @@ public final class SignedInAccounts {
 
     /// `credential`のアカウントのクライアント。ほかの作り方をすると、ログアウトしたあとも送ってしまう。
     private func client(_ credential: Credential, received: ReceivedAccounts) -> MastodonClient {
-        let transport = SignedInTransport(account: credential, base: transport) { [registry] id in registry()?.accounts.first { $0.id == id } }
-        return MastodonClient(credential: credential, transport: transport, isOtherAccount: true, receivedAccounts: received)
+        let current: @MainActor @Sendable (Credential.ID) -> Credential? = { [registry] id in registry()?.accounts.first { $0.id == id } }
+        let transport = SignedInTransport(account: credential, base: transport, current: current)
+        let sessionState = PerToken(accessToken: { current(credential.id)?.accessToken }) { _ in MastodonClient.SessionState() }
+        return MastodonClient(credential: credential, transport: transport, sessionState: { await sessionState.current }, isOtherAccount: true, receivedAccounts: received)
     }
 
     private func observeRegistry() {
@@ -135,6 +141,15 @@ private struct WeakHashtags {
 /// 「別のアカウントで」で見つけた投稿や人、ハッシュタグの状態、投稿欄の上限と既定値を、どのウィンドウからも同じものとして読む。
 @MainActor
 public final class SignedInAccount {
+    /// 1つのアクセストークンで読んだ、投稿欄の上限と既定値。
+    @MainActor
+    private final class ComposeDefaults {
+        var configuration: InstanceConfiguration?
+        var preferences: ServerPreferences?
+        /// 走っている読み込み。書き始めたときと投稿するアカウントを替えたときに重ねて呼ばれても、再送せずに待つ。
+        var load: Task<Void, Never>?
+    }
+
     public let credential: Credential
     /// このアカウントのオブジェクトが始める処理の所有者。ログアウトで閉じる。
     let tasks: TaskScope
@@ -143,17 +158,29 @@ public final class SignedInAccount {
     /// このアカウントで読んだ人を描く設定。ユーザーの表示の差し替えは端末に1つなので、どのウィンドウからも同じものを使う。
     public let displaySettings: AppSettings
     public let account: OtherAccount
+    /// 今のアクセストークンでの、ハッシュタグの状態。ログインし直す前に渡したものも、ログアウトするまで使える。
     public var hashtags: AccountHashtags { account.hashtags }
+    /// 今のアクセストークン。ログアウトしていればnil。ログインし直したら、このアカウントのサーバーから読んだものを再読み込みするために、読んだときのものと比べる。
+    public var accessToken: String? { readAccessToken() }
+    private let readAccessToken: @MainActor () -> String?
     /// このクライアントで読んだアカウント。表示側からの参照は弱参照のため、ここで保持する。
     private let accounts: AccountCache
-    private var configuration: InstanceConfiguration?
-    fileprivate(set) var preferences: ServerPreferences?
-    /// 走っている上限と設定の読み込み。書き始めたときと投稿するアカウントを替えたときに重ねて呼ばれても、再送せずに待つ。
-    private var composeDefaultsLoad: Task<Void, Never>?
+    private let defaults: PerToken<ComposeDefaults>
 
-    init(credential: Credential, settings: AppSettings, tasks: TaskScope, makeClient: (ReceivedAccounts) -> MastodonClient) {
+    /// - Parameters:
+    ///   - accessToken: 今のアクセストークン。ログアウトしていればnil。
+    ///   - didMakeHashtags: ハッシュタグの状態を作るたびに呼ぶ。ログインし直したあとは、作り直す。
+    init(
+        credential: Credential,
+        settings: AppSettings,
+        tasks: TaskScope,
+        accessToken: @escaping @MainActor () -> String?,
+        didMakeHashtags: @escaping @MainActor (AccountHashtags) -> Void,
+        makeClient: (ReceivedAccounts) -> MastodonClient
+    ) {
         self.credential = credential
         self.tasks = tasks
+        readAccessToken = accessToken
         displaySettings = settings
         let received = ReceivedAccounts()
         let client = makeClient(received)
@@ -162,36 +189,47 @@ public final class SignedInAccount {
         self.accounts = accounts
         // `ReceivedAccounts`の変化を読むのは1か所だけなので、ここで一度だけつなぐ。
         settings.userDisplays.connect(accounts: accounts, settings: settings, received: received, tasks: tasks)
-        // 同じタグへの変更を重ねて送らない仕組みが、ほかの処理まで止めないよう、子で始める。
-        let hashtags = AccountHashtags(client: client, tasks: tasks.child(), closedReason: RemovedAccount(handle: credential.handle))
-        account = OtherAccount(credential: credential, operations: .init(client: client), hashtags: hashtags, tasks: tasks)
+        defaults = PerToken(accessToken: accessToken) { _ in ComposeDefaults() }
+        account = OtherAccount(credential: credential, operations: .init(client: client), tasks: tasks, accessToken: accessToken) {
+            // 同じタグへの変更を重ねて送らない仕組みが、ほかの処理まで止めないよう、子で始める。
+            let hashtags = AccountHashtags(client: client, tasks: tasks.child(), closedReason: RemovedAccount(handle: credential.handle))
+            didMakeHashtags(hashtags)
+            return hashtags
+        }
     }
 
     /// 投稿欄で使うサーバーの上限とアカウントの設定。読めたものをキャッシュし、読めなかったものは次に呼ばれたときに再読み込みする。
+    /// ログインし直してトークンが替わったら、どちらも再読み込みする。読んでいる途中に替わったときも、新しいトークンで読んだものを返す。
     public func composeDefaults() async -> (configuration: InstanceConfiguration?, preferences: ServerPreferences?) {
-        if configuration == nil || preferences == nil {
-            let load = composeDefaultsLoad ?? startLoadingComposeDefaults()
-            await load?.value
+        await defaults.reading { defaults in
+            if defaults.configuration == nil || defaults.preferences == nil {
+                let load = defaults.load ?? startLoading(defaults)
+                await load?.value
+            }
+            return (configuration: defaults.configuration, preferences: defaults.preferences)
         }
-        return (configuration, preferences)
     }
 
-    private func startLoadingComposeDefaults() -> Task<Void, Never>? {
+    private func startLoading(_ defaults: ComposeDefaults) -> Task<Void, Never>? {
         let client = client
-        let needsConfiguration = configuration == nil
-        let needsPreferences = preferences == nil
+        let needsConfiguration = defaults.configuration == nil
+        let needsPreferences = defaults.preferences == nil
         // 開始した読み込みは、このあとの代入を終えてから走るため、完了時に自分でクリアできる。
-        let load = tasks.run(.action) { [weak self] in
+        let load = tasks.run(.action) {
             async let fetchedConfiguration = needsConfiguration ? try? client.instanceConfiguration() : nil
             async let fetchedPreferences = needsPreferences ? try? client.preferences() : nil
             let (loadedConfiguration, loadedPreferences) = await (fetchedConfiguration, fetchedPreferences)
-            guard let self else { return }
-            if let loadedConfiguration { configuration = loadedConfiguration }
-            // 読んでいる間に画面一式から受け取った設定（`SignedInAccounts.adoptPreferences(_:of:readAt:)`）を、前の値に戻さない。
-            preferences = preferences ?? loadedPreferences
-            composeDefaultsLoad = nil
+            if let loadedConfiguration { defaults.configuration = loadedConfiguration }
+            // 読んでいる間に画面一式から受け取った設定（`adopt(_:)`）を、前の値に戻さない。
+            defaults.preferences = defaults.preferences ?? loadedPreferences
+            defaults.load = nil
         }
-        composeDefaultsLoad = load
+        defaults.load = load
         return load
+    }
+
+    /// 画面一式が読んだ設定を、既定値にも使う。今のトークンでまだ書いていなければ、書き始めるときに読むので、何もしない。
+    fileprivate func adopt(_ preferences: ServerPreferences) {
+        defaults.existing?.preferences = preferences
     }
 }

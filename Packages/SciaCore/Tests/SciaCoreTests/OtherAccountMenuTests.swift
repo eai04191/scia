@@ -74,7 +74,7 @@ struct OtherAccountMenuTests {
     private func account(
         _ username: String, server: String = "other.example", accountID: String = "50", tasks: TaskScope = TaskScope(), hashtags: AccountHashtags = .fixture(), _ operations: OtherAccount.Operations
     ) throws -> OtherAccount {
-        OtherAccount(credential: try credential(username, server: server, accountID: accountID), operations: operations, hashtags: hashtags, tasks: tasks)
+        OtherAccount(credential: try credential(username, server: server, accountID: accountID), operations: operations, tasks: tasks, accessToken: { "token" }) { hashtags }
     }
 
     private func tree(_ status: Status, accounts: [OtherAccount], groups: MenuLayout<StatusMenuItem>.Groups = StatusMenuItem.defaultLayout.groups) -> StatusMenuTree {

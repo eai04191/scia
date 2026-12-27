@@ -21,9 +21,9 @@ SciaCoreだけで、iOSのアプリ（`App/Sources`）とは別のUI（AppKitの
 - `MediaDownloads(files:localImageDirectory:download:)`: 添付ファイルを共有や保存に渡すときの、ファイルの用意。`ImageStores.mediaFiles`、`SettingsStore.userDisplayImageDirectory`、`MediaDownloads.network(_:)`を渡して作る。作ると、前に中断したダウンロードのファイルを消すので、2つ作らない。`fileForSharing(for:onProgress:)`がキャッシュになければダウンロードし、渡してよいコピーを返す。まとめて共有（`BatchShare`）の`fetch`にも同じものを使う
 - `CrashMark`と`PostQuarantine`、`PostCrashReport`: クラッシュした投稿の隔離と、開発者に送る文章（[crash-quarantine.md](crash-quarantine.md)）。行の処理の前にマークを付け、隠すのと送る画面はUIで書く
 - `AccountRegistry`と`KeychainCredentialStore(service:)`: ログインしたアカウント。サービス名はUIで決める
-- `SignedInAccounts`: ログインしているアカウントごとの「別のアカウントで」用のコンポーネント（`SignedInAccount`）の表。アプリに1つ持ち、ウィンドウごとに作らない。1つのアカウントに、`OtherAccount`、そのアカウントのクライアント、ハッシュタグの状態（`AccountHashtags`）、投稿欄の上限と既定値を持つ。使われたアカウントの分だけ作り、ログインし直しても同じものを使い続け、ログアウトしたら閉じて捨てる。ストリーミングはつながない
+- `SignedInAccounts`: ログインしているアカウントごとの「別のアカウントで」用のコンポーネント（`SignedInAccount`）の表。アプリに1つ持ち、ウィンドウごとに作らない。1つのアカウントに、`OtherAccount`、そのアカウントのクライアント、ハッシュタグの状態（`AccountHashtags`）、投稿欄の上限と既定値を持つ。使われたアカウントの分だけ作り、ログインし直しても同じものを使い続け、ログアウトしたら閉じて捨てる。ログインし直したら、サーバーから読んだものだけを、次に使うときに再読み込みする。ストリーミングはつながない
   - ほかのアカウントとして送るときは、`SignedInAccount.client`を使う（メモ、通報、「リストに追加」のシートでは、モデルが自分で選ぶ）。送るたびにまだログインしているかを確かめて今のトークンで送り、ログアウトしていれば何も送らずに`RemovedAccount`を投げる。`MastodonClient`はUIでは作れない
-  - ウィンドウごとに持つのは絵文字のパレットのメニューとリアクションの絵文字ピッカーだけ（iOSは`App/Sources/OtherAccounts.swift`）
+  - ウィンドウごとに持つのは絵文字のパレットのメニューとリアクションの絵文字ピッカーだけ（iOSは`App/Sources/OtherAccounts.swift`）。絵文字ピッカーは作ったときと`SignedInAccount.accessToken`が違えば、開くときに作り直す。出している間は作り直さない
 - ログアウトは`AccountLogout.logOut(_:from:defaults:settings:images:)`。アカウントのリストから消し、そのアカウントのために保存した設定、メディアのキャッシュ、そのサーバーのカスタム絵文字のリストを消す。呼んだあと、そのアカウントのセッションを閉じ、残ったアカウントかログインの画面を出すのはUI。使う人がログアウトを選んだときだけ呼ぶ
 
 ## ログイン

@@ -5,6 +5,8 @@ public import Foundation
 /// 投稿のIDはサーバーごとに違うため、そのアカウントのサーバーで、投稿のURIを探して引き直す。見つけた投稿はURIごとにキャッシュし、
 /// 操作の結果もその投稿に反映する。人は、見つけた投稿の投稿者とメンションの、そのサーバーでのIDで扱い、関係はこのアカウントでキャッシュする。
 /// 今のアカウントのタイムラインの投稿や、キャッシュした関係は変えない。
+///
+/// ログアウトするまで、ログインし直しても同じものを使い続ける。ログインし直す前に開いたメニューや確認のアラートからの操作も、新しいトークンで送る。
 @MainActor
 public final class OtherAccount {
     /// APIの呼び出し処理。テストでは差し替える。
@@ -84,161 +86,70 @@ public final class OtherAccount {
     public let credential: Credential
     private let operations: Operations
     private let tasks: TaskScope
-    /// URIごとの、そのアカウントから見た投稿。
-    private var statuses: [String: Status] = [:]
-    /// URIごとの、最後に探せなかった理由。探せたら消す。
-    private var failures: [String: any Error] = [:]
-    /// URIごとの、操作で投稿を変えた回数。探している間に操作で変わったら、探す前の状態の結果で上書きしないために使う。
-    private var revisions: [String: Int] = [:]
-    /// URIごとの、走っている検索。同じ投稿を探しているときは、再送せずに待つ。
-    private var searches: [String: Task<Void, Never>] = [:]
-    private lazy var interactions = StatusInteractions(operations: operations.interactions) { [weak self] id, transform in
-        self?.update(id, transform)
-    }
+    /// キャッシュしたもの。ログインし直したら、次に使うときに空のものに替え、サーバーから再読み込みする。
+    private let state: PerToken<OtherAccountState>
     /// そのアカウントと、そのサーバーでのIDの相手との関係と、それを変える手順。今のアカウントの画面には伝わらない。
     /// ログアウトしたあとに変えようとすると、送らずに`RemovedAccount`の失敗になる。
-    public private(set) lazy var relationships = AccountRelationships(
-        api: AccountRelationships.API(load: operations.relationships, send: operations.changeRelation),
-        tasks: tasks.child(),
-        closedReason: RemovedAccount(handle: credential.handle)
-    ) { [weak self] id in
-        self?.people.values.first { $0.id == id }?.acct
-    }
+    public var relationships: AccountRelationships { state.current.relationships }
     /// そのアカウントのハッシュタグの状態と、それを変える手順。
-    public let hashtags: AccountHashtags
-    /// ハンドルが同じ人を指すかの、このアカウントのサーバーでの比べ方。
-    private lazy var handles = HandleMatcher(server: credential.server, knownDomain: { [weak self] in self?.domain }, loadDomain: { [weak self] in
-        guard let self else { throw CancellationError() }
-        return try await loadDomain()
-    })
-    /// 読めた、そのアカウントのサーバーの、ハンドルのサーバー名。読めなければ、次に要るときに再読み込みする。
-    private var domain: String?
-    /// プロフィールのURLごとの、そのサーバーで見つけた人。見つからなかった人は入れない。
-    private var people: [AccountLookup: Account] = [:]
-    /// 探せたが見つからなかった人のプロフィールのURL。開いたメニューで探すのを待たないために使う。探し直しは続け、見つかったら除く。
-    private var peopleNotFound: Set<AccountLookup> = []
-    /// プロフィールのURLごとの、最後に探せなかった理由。探せたら消す。
-    private var peopleFailures: [AccountLookup: any Error] = [:]
-    /// プロフィールのURLごとの、走っている人の検索。同じ人を探しているときは、再送せずに待つ。
-    private var peopleSearches: [AccountLookup: Task<Void, Never>] = [:]
+    public var hashtags: AccountHashtags { state.current.hashtags }
     /// 確認のタイトルの先頭に「〜で」と入れる、このアカウントの名前（`@username`）。メニューの行と同じくサーバー名を省く。ハンドルの全体を入れると、長いサーバー名の途中で折り返して読みにくいため。
     public var actor: String { "@\(credential.username)" }
     /// そのアカウント自身のプロフィール。読めるまでnil。このオブジェクトは`@Observable`でなく、読めても知らせないので、読み終えたら使うところは`loadedProfile()`で待つ。
-    public private(set) var profile: Account?
-    private var profileLoad: Task<Void, Never>?
+    /// ログインし直したら、再読み込みを終えるまでnilにする。前に読めたものを返すと、メニューがそのアバターで組まれ、読み終えても差し替わらないため。読めなければ、前に読めたものに戻す。
+    public var profile: Account? { state.current.profile }
 
-    /// - Parameter tasks: 検索を始める所有者。そのアカウントからログアウトしたら閉じる。閉じたあとに頼まれた検索は、送らずに`RemovedAccount`の失敗にする。
-    public init(credential: Credential, operations: Operations, hashtags: AccountHashtags, tasks: TaskScope) {
+    /// - Parameters:
+    ///   - tasks: 検索を始める所有者。そのアカウントからログアウトしたら閉じる。閉じたあとに頼まれた検索は、送らずに`RemovedAccount`の失敗にする。
+    ///   - accessToken: 今のアクセストークン。ログアウトしていればnil。替わっていたら、キャッシュしたものを使わない。
+    ///   - makeHashtags: ハッシュタグの状態を作る。最初に使うときと、ログインし直したあとに使うときに呼ぶ。
+    public init(credential: Credential, operations: Operations, tasks: TaskScope, accessToken: @escaping @MainActor () -> String?, makeHashtags: @escaping @MainActor () -> AccountHashtags) {
         self.credential = credential
         self.operations = operations
-        self.hashtags = hashtags
         self.tasks = tasks
+        state = PerToken(accessToken: accessToken) { previous in
+            OtherAccountState(credential: credential, operations: operations, hashtags: makeHashtags(), tasks: tasks, previous: previous)
+        }
     }
 
     /// そのアカウント自身のプロフィールを、まだ読んでいなければ読む。読めなければ、次に呼ばれたときに再読み込みする。読み終えるのを待つなら`loadedProfile()`を使う。
     public func loadProfile() {
-        guard profile == nil, profileLoad == nil else { return }
-        profileLoad = tasks.run(.display) { [weak self, operations] in
-            let loaded = try? await operations.profile()
-            self?.profile = loaded
-            self?.profileLoad = nil
-        }
+        state.current.loadProfile()
     }
 
     /// そのアカウントのサーバーの、Mastodonにない機能の有無。読めないうちと、読めなかったときはMastodonと同じ。`profile`と同じく、読めても知らせないので、読めた値が要るところは`loadedCapabilities()`で待つ。
-    public private(set) var capabilities = ServerCapabilities.mastodon {
-        didSet {
-            if let style = capabilities.emojiReactions {
-                interactions.emojiReactionStyle = style
-            }
-        }
-    }
-    private var capabilitiesState = CapabilitiesState.unknown
-    private enum CapabilitiesState { case unknown, loading, loaded }
-    private var capabilitiesLoad: Task<Void, Never>?
+    /// ログインし直したあとは、再読み込みを終えるまでと、読めなかったときに、前に読めたものを返す。書いている途中の投稿欄で、そのサーバーの独自の公開範囲を選べるままにするため。
+    public var capabilities: ServerCapabilities { state.current.capabilities }
+
     /// サーバーの機能の有無を読んでいる途中か。
-    public var isLoadingCapabilities: Bool { capabilitiesState == .loading }
+    public var isLoadingCapabilities: Bool { state.current.isLoadingCapabilities }
 
     /// そのアカウントのサーバーの機能の有無を読む。読めたら再読み込みせず、読めなかったら次に呼ばれたときに再読み込みする。読み終えるのを待つなら`loadedCapabilities()`を使う。
     public func loadCapabilities() {
-        guard capabilitiesState == .unknown else { return }
-        let load = tasks.run(.display) { [weak self, operations] in
-            let loaded = try? await operations.capabilities()
-            guard let self, capabilitiesState == .loading else { return }
-            if let loaded {
-                capabilities = loaded
-                capabilitiesState = .loaded
-            } else {
-                capabilitiesState = .unknown
-            }
-        }
-        guard let load else { return }
-        capabilitiesLoad = load
-        capabilitiesState = .loading
+        state.current.loadCapabilities()
     }
 
     /// 読めた、そのアカウントのサーバーの機能の有無。読めていればそれを返し、読んでいる途中なら終わるのを待つ。それでも読めていなければ読み、読めなければ投げる。
     /// Mastodonと同じとみなして進むと取り違えるところ（引用できるか、引用を送るパラメーターの名前）で使う。
     public func loadedCapabilities() async throws -> ServerCapabilities {
-        loadCapabilities()
-        await capabilitiesLoad?.value
-        if capabilitiesState == .loaded { return capabilities }
-        let loaded = try await operations.capabilities()
-        capabilities = loaded
-        capabilitiesState = .loaded
-        return loaded
+        try await state.reading { try await $0.loadedCapabilities() }
     }
 
     /// そのアカウント自身のプロフィール。まだ読んでいなければ読み、読み終えるのを待つ。読めなければnil。
     public func loadedProfile() async -> Account? {
-        loadProfile()
-        await profileLoad?.value
-        return profile
+        await state.reading { await $0.loadedProfile() }
     }
 
     /// キャッシュしている、そのアカウントから見た`status`（ブーストなら元の投稿）。探していなければnil。
     public func known(_ status: Status) -> Status? {
-        status.displayed.uri.flatMap { statuses[$0] }
+        state.current.known(status)
     }
 
     /// そのアカウントのサーバーで、`status`（ブーストなら元の投稿）をURIで探す。見つけたらキャッシュする。
     /// URIが同じ投稿だけを使う。検索はURIに近いほかの投稿を返すことがあり、違う投稿を操作しないため。
     /// 前に見つけた投稿を探せなかったときは、キャッシュした投稿を返す。
     public func lookup(_ status: Status) async -> Lookup {
-        guard let uri = status.displayed.uri else { return .notFound }
-        let search: Task<Void, Never>
-        if let running = searches[uri] {
-            search = running
-        } else {
-            let revision = revisions[uri, default: 0]
-            guard let started = tasks.run(.action, { [weak self] in await self?.search(uri, since: revision) }) else {
-                return .failed(RemovedAccount(handle: credential.handle))
-            }
-            search = started
-            searches[uri] = started
-        }
-        await search.value
-        if searches[uri] == search {
-            searches[uri] = nil
-        }
-        if let found = statuses[uri] { return .found(found) }
-        // ログアウトで止めた検索は、見つからなかったのとは分ける。
-        if tasks.isClosed { return .failed(RemovedAccount(handle: credential.handle)) }
-        if let failure = failures[uri] { return .failed(failure) }
-        return .notFound
-    }
-
-    private func search(_ uri: String, since revision: Int) async {
-        do {
-            let results = try await operations.search(uri)
-            failures[uri] = nil
-            // 探している間に操作したら、探す前の状態の結果で、操作の結果を戻さない。
-            guard revisions[uri, default: 0] == revision else { return }
-            // 前に見つけた投稿も、見つからなければ、消されたり見られなくなったりしたので忘れる。
-            statuses[uri] = results.map(\.displayed).first { $0.uri == uri }
-        } catch {
-            failures[uri] = error
-        }
+        await state.reading { await $0.lookup(status) }
     }
 
     /// 前に見つけた`status`を探し直し、見つかった投稿でメニューに出る人の関係も再読み込みする。「別のアカウントで」を出したメニューを開くときに呼び、次に開いたときから使う。
@@ -269,7 +180,7 @@ public final class OtherAccount {
 
     /// キャッシュしている、そのサーバーで`lookup`で見つけた人。まだ探していないか、見つからなければnil。
     public func person(_ lookup: AccountLookup) -> Account? {
-        people[lookup.normalized]
+        state.current.person(lookup)
     }
 
     /// そのアカウントで人を探した結果。
@@ -290,74 +201,21 @@ public final class OtherAccount {
 
     /// そのアカウントのサーバーで、`lookup`の人を探す。ハンドルで探すときは、書かれたハンドルと同じ人だけを使う。見つけた人はキャッシュし、キャッシュにあればそのまま返す。
     public func lookUpPerson(_ lookup: AccountLookup) async -> PersonLookup {
-        let lookup = lookup.normalized
-        await resolve(lookups: [lookup])
-        if let found = people[lookup] { return .found(found) }
-        if tasks.isClosed { return .failed(RemovedAccount(handle: credential.handle)) }
-        if let failure = peopleFailures[lookup] { return .failed(failure) }
-        return .notFound
+        await state.reading { await $0.lookUpPerson(lookup) }
     }
 
     /// `account`を、まだそのサーバーで探していないか。探せなかった人も含む。見つからなかった人は含まない。
     public func needsResolving(_ account: Account) -> Bool {
         guard let url = account.url else { return false }
-        return people[.profileURL(url)] == nil && !peopleNotFound.contains(.profileURL(url))
+        return state.current.needsResolving(.profileURL(url))
     }
 
     /// `accounts`のうちまだ見つけていない人を、そのサーバーでプロフィールのURLで探してキャッシュする。
     /// 人のIDはサーバーごとに違い、見つけた投稿には投稿者とメンション以外の人のIDが含まれていないため。
     /// URLが同じ人だけを使う。違う人を操作しないため。見つからない、探せない人は、次に呼ばれたときに探し直す。
     public func resolve(_ accounts: [Account]) async {
-        await resolve(lookups: Set(accounts.compactMap(\.url).map(AccountLookup.profileURL)))
-    }
-
-    private func resolve(lookups: Set<AccountLookup>) async {
-        let lookups = lookups.filter { people[$0] == nil }
-        let searches = lookups.compactMap { lookup -> Task<Void, Never>? in
-            if let running = peopleSearches[lookup] { return running }
-            // 始めた検索は、このあとの代入を終えてから走るので、走り終えたときに自分で除ける。
-            let started = tasks.run(.action) { [weak self, operations] in
-                defer { self?.peopleSearches[lookup] = nil }
-                let resolved: Account?
-                do {
-                    resolved = switch lookup {
-                    case .profileURL(let url): try await operations.resolveAccount(url)
-                    case .acct(let handle): try await operations.resolveHandle(handle)
-                    }
-                } catch {
-                    // 探せなかったときは、見つからなかったとは決めずに、次に開いたメニューでも待って探す。
-                    self?.peopleFailures[lookup] = error
-                    return
-                }
-                guard let self else { return }
-                peopleFailures[lookup] = nil
-                if let resolved, await isRequested(resolved, by: lookup) {
-                    people[lookup] = resolved
-                    peopleNotFound.remove(lookup)
-                } else {
-                    peopleNotFound.insert(lookup)
-                }
-            }
-            peopleSearches[lookup] = started
-            return started
-        }
-        for running in searches {
-            await running.value
-        }
-    }
-
-    private func isRequested(_ found: Account, by lookup: AccountLookup) async -> Bool {
-        switch lookup {
-        case .profileURL(let url): found.url == url
-        // サーバーのドメインを読めず、書かれた人か確かめられなければ、別の人かもしれないので使わない。
-        case .acct(let handle): (try? await handles.matches(found.acct, handle)) == true
-        }
-    }
-
-    private func loadDomain() async throws -> String {
-        let loaded = try await operations.accountDomain()
-        domain = loaded
-        return loaded
+        let lookups = Set(accounts.compactMap(\.url).map(AccountLookup.profileURL))
+        await state.reading { await $0.resolve(lookups) }
     }
 
     /// そのアカウントと`ids`の人の関係を、まとめて1回で再読み込みする。
@@ -409,13 +267,13 @@ public final class OtherAccount {
     /// そのアカウントから見た投稿`status`の状態を反転する。同じ操作の結果を待っている間は何もせずfalseを返す。
     @discardableResult
     func toggle(_ action: StatusInteractions.Action, on status: Status, reblogVisibility: ReblogVisibility = .accountDefault) async throws -> Bool {
-        try await interactions.toggle(action, on: status, reblogVisibility: reblogVisibility)
+        try await state.current.interactions.toggle(action, on: status, reblogVisibility: reblogVisibility)
     }
 
     /// そのアカウントとして、`status`に`emoji`でリアクションする。すでに付けている絵文字なら、付けたままにする（docs/emoji-reaction.md）。
     /// - Returns: 送ったか。同じ操作の結果を待っている間はfalse。
     func react(with emoji: ReactionEmoji, on status: Status) async throws -> Bool {
-        try await interactions.set(.emojiReaction(emoji), to: true, on: status)
+        try await state.current.interactions.set(.emojiReaction(emoji), to: true, on: status)
     }
 
     /// そのアカウントの投稿`status`を削除し、キャッシュした投稿からも除く。
@@ -427,23 +285,13 @@ public final class OtherAccount {
     /// そのアカウントの投稿が消えたので、キャッシュした投稿から除く。削除して再投稿する元の投稿を投稿欄が消したときにも呼ぶ。
     /// 探している途中の検索の結果で、消えた投稿を戻さない。
     public func didDelete(_ id: Status.ID) {
-        for (uri, known) in statuses where known.id == id {
-            statuses[uri] = nil
-            revisions[uri, default: 0] += 1
-        }
+        state.current.didDelete(id)
     }
 
     /// そのアカウントで編集した投稿を、サーバーが返した編集のあとの投稿でキャッシュし直す。
     /// 次に開いたメニューの編集を、編集の前の添付で始めず、探している途中の検索の結果でも戻さない。
     public func didEdit(_ edited: Status) {
-        update(edited.id) { _ in edited }
-    }
-
-    private func update(_ id: Status.ID, _ transform: (Status) -> Status) {
-        for (uri, status) in statuses where status.id == id {
-            statuses[uri] = transform(status)
-            revisions[uri, default: 0] += 1
-        }
+        state.current.update(edited.id) { _ in edited }
     }
 }
 

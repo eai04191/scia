@@ -43,7 +43,7 @@ struct OtherAccountUserMenuTests {
             resolveHandle: resolveHandle,
             accountDomain: accountDomain
         )
-        return OtherAccount(credential: credential, operations: operations, hashtags: .fixture(), tasks: TaskScope())
+        return OtherAccount(credential: credential, operations: operations, tasks: TaskScope(), accessToken: { "token" }) { .fixture() }
     }
 
     private func actions(_ accounts: [OtherAccount]) -> UserMenuActions {
