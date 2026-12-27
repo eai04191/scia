@@ -98,6 +98,30 @@ struct SavedStatusesModelTests {
         #expect(display.footerState.isFailed == !olderRecovers)
     }
 
+    /// 0件まで読めたあとの再読み込みに失敗したまま、アプリに戻るか、ほかのタブから戻ったら、最初のページを1回だけ読む。
+    /// アプリに戻ったときは、ほかのタブを選んでいても読み、読み込み中の表示に替える。
+    @Test(arguments: [(true, true), (true, false), (false, false)])
+    func returningReadsFailedReloadOnce(toApp: Bool, isTabSelected: Bool) async throws {
+        let server = ListServer(.bookmarks) { $0.ordinal == 1 ? .lastPage([]) : .refused }
+        let model = SavedStatusesModel(kind: .bookmarks, client: MastodonClient(credential: TimelineModelFixtures.credential(), transport: server), tasks: TaskScope())
+        let display = RecordingTimelineDisplay()
+        model.display = display
+        defer { model.stop() }
+        model.setTabSelected(isTabSelected)
+        model.startIfNeeded()
+        try await waitUntil { display.contentState == .loaded && model.runningTaskCount == 0 }
+        model.retry()
+        try await waitUntil { display.contentState.failure != nil && model.runningTaskCount == 0 }
+
+        server.answer { _ in .page }
+        if toApp { model.enterForeground() } else { model.setTabSelected(true) }
+        #expect((display.contentState == .loading) == toApp)
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(display.contentState == .loaded)
+        #expect(!display.statusIDs.isEmpty)
+        #expect(server.requestCount(.newest) == 3)
+    }
+
     /// 見ていない間に外したら、すぐタイムラインから消す。見ている間は、付け直せるよう残す。
     @Test func unsavingPrunesOnlyWhileHidden() async throws {
         let (model, display) = makeModel(transport: Self.transport([try Self.saved([2, 1])]))
@@ -203,6 +227,45 @@ struct SavedStatusesModelTests {
         #expect(display.contentState == .loaded)
         #expect(display.statusIDs == ["1"])
         #expect(calls.withLock { $0 } == 2)
+    }
+
+    /// 0件の一覧を再読み込みしている途中にタブを選び、その再読み込みに失敗したら、失敗を出したままにせず、読み込み中の表示に替えてもう一度読む。
+    /// タブを選ぶ前から出ていた失敗は、読み終えるまで残す。
+    @Test(arguments: [true, false])
+    func selectingTabReplacesOnlyLaterFailure(selectsWhileReloading: Bool) async throws {
+        let server = ListServer(.bookmarks) { _ in .lastPage([]) }
+        let model = SavedStatusesModel(kind: .bookmarks, client: MastodonClient(credential: TimelineModelFixtures.credential(), transport: server), tasks: TaskScope())
+        let display = RecordingTimelineDisplay()
+        model.display = display
+        defer { model.stop() }
+        model.startIfNeeded()
+        try await waitUntil { display.contentState == .loaded && model.runningTaskCount == 0 }
+
+        let reload = Gate(), again = Gate()
+        server.answer { request in
+            guard request.ordinal > 2 else {
+                try await reload.wait()
+                return .refused
+            }
+            try await again.wait()
+            return .page
+        }
+        model.retry()
+        try await waitUntil { reload.waiterCount == 1 }
+        if selectsWhileReloading { model.setTabSelected(true) }
+        reload.open()
+        if !selectsWhileReloading {
+            try await waitUntil { display.contentState.failure != nil && model.runningTaskCount == 0 }
+            model.setTabSelected(true)
+        }
+        try await waitUntil { again.waiterCount == 1 }
+        #expect((display.contentState == .loading) == selectsWhileReloading)
+        #expect((display.contentState.failure != nil) == !selectsWhileReloading)
+
+        again.open()
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(display.contentState == .loaded)
+        #expect(!display.statusIDs.isEmpty)
     }
 
     /// 引用した投稿のタイムラインでは、引用を取り消した行を、見ている間でも、閉じる動きで消す。取り消しは戻せないため。

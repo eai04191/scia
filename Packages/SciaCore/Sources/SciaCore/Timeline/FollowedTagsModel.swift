@@ -47,15 +47,13 @@ public final class FollowedTagsModel {
         isTabSelected = isSelected
         guard isSelected else { return }
         loader.startIfNeeded()
-        loader.refreshWhileShown(purpose: .action)
-        loader.retryFailedLoads(purpose: .action)
+        loader.refreshAndRetryFailedLoads(purpose: .action)
     }
 
     /// アプリに戻ったときに呼ぶ。タブを選んだままなら再読み込みする。
     public func enterForeground() {
         guard isTabSelected else { return }
-        loader.refreshWhileShown(purpose: .display)
-        loader.retryFailedLoads(purpose: .display)
+        loader.refreshAndRetryFailedLoads(purpose: .display)
     }
 
     /// アプリの中でフォローしたタグを、再読み込みするのを待たずに先頭に入れる。
@@ -106,7 +104,7 @@ extension FollowedTagsModel: TimelineModel {
         loader.startIfNeeded()
     }
 
-    /// 読めなければ前に読んだものを残す。まだ読めていなければ、失敗の表示を残したまま読む。
+    /// 読めなければ前に読んだものを残す。失敗が出ているときに引いたら、その表示を残したまま読む。
     public func refresh() async -> ActionFailure? {
         await loader.refresh(showsLoading: false)
     }

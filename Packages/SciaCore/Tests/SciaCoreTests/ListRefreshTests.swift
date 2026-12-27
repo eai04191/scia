@@ -95,6 +95,34 @@ struct ListRefreshTests {
         #expect(model.display.footerState != .loading)
     }
 
+    /// 最初のページを読んでいる途中に引き、そのページを読めなかったら、失敗を出したままにせず、読み込み中の表示に替えて、最初のページから読む。
+    @Test(arguments: [TestedList.bookmarks, .notificationRequests, .accountNotifications, .followers])
+    func refreshShowsLoadingAfterFirstPageFails(list: TestedList) async throws {
+        let first = Gate(), again = Gate()
+        let server = ListServer(list) { request in
+            guard request.ordinal > 1 else {
+                try await first.wait()
+                return .refused
+            }
+            try await again.wait()
+            return .page
+        }
+        let model = list.makeModel(server)
+        defer { model.stop() }
+        model.start()
+        try await waitUntil { first.waiterCount == 1 }
+
+        let refresh = RefreshInProgress(model)
+        first.open()
+        try await waitUntil { again.waiterCount == 1 || refresh.hasEnded }
+        #expect(model.display.contentState == .loading)
+
+        again.open()
+        try await waitUntil { refresh.hasEnded }
+        #expect(model.display.contentState == .loaded)
+        #expect(model.display.entries.first?.id == list.entryID(server.newest))
+    }
+
     /// pull to refreshしたあとに止まったら、読み込みが始まる前でも、読んでいる途中でも、そこで終わる。
     @Test(arguments: TestedList.allCases, [true, false])
     func refreshEndsWhenStopped(list: TestedList, beforeLoading: Bool) async throws {

@@ -90,7 +90,7 @@ final class PagedListLoader {
     }
 
     /// pull to refreshしたときに、最新を読む。読み終えるまで戻らない。最初の読み込みに失敗したままなら、それをやり直す。
-    /// - Parameter showsLoading: 全体を読み込み中の表示に替えて、最初のページから読むか。省くと、最初の読み込みに失敗したままのときだけ替える。順番を待つ間に前の読み込みで並んだら、その行を残したまま最新を読む。
+    /// - Parameter showsLoading: 全体を読み込み中の表示に替えて、最初のページから読むか。省くと、最初の読み込みに失敗したままのときだけ替える。順番を待つ間に前の読み込みで並んだら、その行を残したまま最新を読む。前の読み込みに失敗したら、渡した値によらず替える。
     /// - Returns: 並んでいる行を残したまま読めなかったときの失敗。中央に出した失敗は渡さない。
     func refresh(showsLoading: Bool? = nil) async -> ActionFailure? {
         guard hasStarted else { return nil }
@@ -100,7 +100,8 @@ final class PagedListLoader {
             if showsLoading ?? (presenter.contentState.failure != nil) {
                 presenter.setContentState(.loading)
             }
-            await load(.action) { failure = await $0.readNewest(of: $1) }?.value
+            let keepsFailure = presenter.contentState.failure != nil
+            await load(.action) { failure = await $0.readNewest(of: $1, keepsFailure: keepsFailure) }?.value
         }
         return (failure ?? presenter.refreshFailureAfterLogout).map(ActionFailure.refresh)
     }
@@ -109,7 +110,8 @@ final class PagedListLoader {
     /// 最初のページをまだ読めていなければ、その読み込みに任せる。
     func refreshWhileShown(purpose: RequestPurpose) {
         guard hasLoaded else { return }
-        load(key: "refreshWhileShown", purpose) { _ = await $0.readNewest(of: $1) }
+        let keepsFailure = presenter.contentState.failure != nil
+        load(key: "refreshWhileShown", purpose) { _ = await $0.readNewest(of: $1, keepsFailure: keepsFailure) }
     }
 
     /// エラー表示の再試行が選択されたときに、失敗した読み込みをやり直す。読んでいる途中なら、その結果に任せる。
@@ -136,6 +138,14 @@ final class PagedListLoader {
         } else if presenter.footerState.failure != nil {
             loadOlder(purpose: purpose)
         }
+    }
+
+    /// 最新を読み、失敗したままの読み込みもやり直す。最初のページに失敗したままなら、やり直すだけにする。最新を読むのも最初のページからになるので、両方を頼むと、続けて2回読む。
+    func refreshAndRetryFailedLoads(purpose: RequestPurpose) {
+        if presenter.contentState.failure == nil {
+            refreshWhileShown(purpose: purpose)
+        }
+        retryFailedLoads(purpose: purpose)
     }
 
     /// トークンが無効と分かったので止め、読めなかったところに、ログインし直すと読めることを出す。画面を外して止めたあとなら何もしない。
@@ -186,10 +196,15 @@ final class PagedListLoader {
     }
 
     /// 最新を読む。失敗しても、前の並びを残す。
+    /// - Parameter keepsFailure: 最初のページから読む間、出ている失敗を残すか。頼む前から出ていた失敗だけを残す。
     /// - Returns: 前の並びを残したまま読めなかった理由。
-    private func readNewest(of list: any PagedList) async -> ErrorPresentation? {
+    private func readNewest(of list: any PagedList, keepsFailure: Bool = false) async -> ErrorPresentation? {
         // 最初の読み込みに失敗したままか、全体を読み込み中の表示に替えたままなら、最初のページから読む。
         guard hasLoaded, presenter.contentState == .loaded else {
+            // 頼んだあとに出た失敗は、順番を待つ間に終わった前の読み込みのもの。出したまま読むと、もう一度読んでいることが分からない。
+            if !keepsFailure, presenter.contentState.failure != nil {
+                presenter.setContentState(.loading)
+            }
             await readFirstPage(of: list)
             return nil
         }

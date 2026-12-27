@@ -82,9 +82,10 @@ public final class SavedStatusesModel {
     public func enterForeground() {
         guard !isStopped else { return }
         if isTabSelected {
-            loader.refreshWhileShown(purpose: .display)
+            loader.refreshAndRetryFailedLoads(purpose: .display)
+        } else {
+            loader.retryFailedLoads()
         }
-        loader.retryFailedLoads()
     }
 
     /// 通信が回復したときやレート制限が解除されたときに呼ぶ。失敗状態の読み込みを即座に再試行する。

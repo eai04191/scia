@@ -183,6 +183,25 @@ struct FollowedTagsModelTests {
         #expect(opened.server.reads == [.action, .display])
     }
 
+    /// 0件まで読めたあとの再読み込みに失敗したまま、アプリに戻るか、タブを選び直したら、読み込み中の表示に替えて、1回だけ読む。
+    @Test(arguments: [true, false])
+    func returningReadsFailedReloadOnce(toApp: Bool) async throws {
+        let opened = Opened([])
+        defer { opened.session.close() }
+        opened.model.setTabSelected(true)
+        try await opened.waitForNames([])
+        opened.server.fail()
+        opened.model.retry()
+        try await opened.waitForFailure()
+        opened.server.answer(["dog"])
+
+        if toApp { opened.model.enterForeground() } else { [false, true].forEach(opened.model.setTabSelected) }
+        #expect(opened.display.contentState == .loading)
+        _ = await opened.model.refresh()
+        #expect(opened.names == ["dog"])
+        #expect(opened.server.reads == [.action, .action, toApp ? .display : .action, .action])
+    }
+
     /// 別の読み込みの途中のpull to refreshも、そのあとの分を読み終えるまで終わらない。
     @Test func refreshDuringAnotherReadWaitsForNewest() async throws {
         let opened = Opened(["dog"])
@@ -224,6 +243,28 @@ struct FollowedTagsModelTests {
         #expect(opened.display.contentState.failure != nil)
 
         gate.open()
+        await refreshing.value
+        #expect(opened.names == ["dog"])
+        #expect(opened.display.contentState == .loaded)
+    }
+
+    /// 最初の読み込みを待つ間に引き、その読み込みに失敗したら、失敗を出したままにせず、読み込み中の表示に替えてもう一度読む。
+    @Test func refreshShowsLoadingAfterFirstReadFails() async throws {
+        let opened = Opened([])
+        defer { opened.session.close() }
+        let first = Gate(), again = Gate()
+        opened.server.answer([], after: first)
+        opened.server.fail()
+        opened.model.setTabSelected(true)
+        try await waitUntil { first.waiterCount == 1 }
+        opened.server.answer(["dog"], after: again)
+
+        let refreshing = Task.immediate { _ = await opened.model.refresh() }
+        first.open()
+        try await waitUntil { again.waiterCount == 1 }
+        #expect(opened.display.contentState == .loading)
+
+        again.open()
         await refreshing.value
         #expect(opened.names == ["dog"])
         #expect(opened.display.contentState == .loaded)
