@@ -54,7 +54,7 @@ extension TimelineViewController {
         updatePostSelectionDisplay()
     }
 
-    /// 選ぶのをやめ、ナビゲーションバーとツールバーを戻す。溜めていた新着を入れる。慣性などでまだスクロールしていれば、止まったときに入れる。
+    /// 選ぶのをやめ、ナビゲーションバーとツールバーを戻す。溜めていた新着を入れる。ドラッグか慣性でまだスクロールしていれば、止まったときに入れる。
     func endPostSelection() {
         guard postSelection != nil else { return }
         postSelection = nil
@@ -72,7 +72,8 @@ extension TimelineViewController {
         toolbarItems = nil
         onPostSelectionChange?(false)
         refreshSelectionMarks()
-        guard !isUserScrolling else { return }
+        // 指を置いただけなら、離しても、止まったことを伝えるコールバックは来ない。`isUserScrolling`で見ると、次にスクロールするまで溜めた新着が入らない。
+        guard !collectionView.isDragging, !collectionView.isDecelerating else { return }
         reportInteractionSettled()
     }
 

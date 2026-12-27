@@ -218,7 +218,7 @@ struct RowHoldTests {
         var settled = 0
         harness.viewController.onInteractionSettle = { settled += 1 }
         harness.viewController.beginPostSelection(with: .status(existing[0].id))
-        let momentum = try SimulatedMomentum(of: harness.collectionView)
+        let momentum = try SimulatedScroll(.momentum, of: harness.collectionView)
 
         harness.viewController.endPostSelection()
         #expect(settled == 0)
@@ -227,23 +227,57 @@ struct RowHoldTests {
         harness.viewController.scrollViewDidEndDecelerating(harness.collectionView)
         #expect(settled == 1)
     }
+
+    /// タイムラインに指を置いたまま投稿の選択を終えたときは、その場で通知することを確認する。
+    /// 動かさずに指を離すとスクロールが止まったコールバックが来ないので、待つと、溜めていた新着が次にスクロールするまで入らない。
+    @Test func endingSelectionWithRestingFingerNotifiesAtOnce() throws {
+        let harness = try TimelineHarness()
+        defer { harness.tearDown() }
+        let existing = StatusFactory.make(count: 30, startingAt: 1_000)
+        harness.setStatuses(existing)
+        harness.viewController.onBatchReblog = { _ in }
+        harness.viewController.onBatchShare = { _ in }
+        var settled = 0
+        harness.viewController.onInteractionSettle = { settled += 1 }
+        harness.viewController.beginPostSelection(with: .status(existing[0].id))
+        let touch = try SimulatedScroll(.restingFinger, of: harness.collectionView)
+        defer { touch.stop() }
+
+        harness.viewController.endPostSelection()
+
+        #expect(settled == 1)
+    }
 }
 
-/// スクロールビューを、慣性で動いている途中にする。慣性を始める公開のAPIはなく、UIKitに動かさせると実際の時間で進んで負荷で結果が変わるので、`isDecelerating`だけを差し替える。
+/// スクロールビューを、慣性で動いている途中か、指を置いただけで動かしていない途中にする。
+/// どちらも始める公開のAPIはなく、UIKitに動かさせると実際の時間で進んで負荷で結果が変わるので、状態を返すプロパティだけを差し替える。
 @MainActor
-private final class SimulatedMomentum {
+private final class SimulatedScroll {
+    enum Phase {
+        case momentum
+        case restingFinger
+
+        var getter: Selector {
+            switch self {
+            case .momentum: #selector(getter: UIScrollView.isDecelerating)
+            case .restingFinger: #selector(getter: UIScrollView.isTracking)
+            }
+        }
+    }
+
     private let scrollView: UIScrollView
     private let original: AnyClass
 
-    init(of scrollView: UIScrollView) throws {
+    init(_ phase: Phase, of scrollView: UIScrollView) throws {
         self.scrollView = scrollView
         original = try #require(object_getClass(scrollView))
-        let decelerating: AnyClass = try #require(objc_allocateClassPair(original, "SimulatedMomentum_\(UUID().uuidString)", 0))
-        let isDecelerating: @convention(block) (AnyObject) -> Bool = { _ in true }
-        #expect(class_addMethod(decelerating, #selector(getter: UIScrollView.isDecelerating), imp_implementationWithBlock(isDecelerating), "B@:"))
-        objc_registerClassPair(decelerating)
-        object_setClass(scrollView, decelerating)
-        #expect(scrollView.isDecelerating)
+        let simulated: AnyClass = try #require(objc_allocateClassPair(original, "SimulatedScroll_\(UUID().uuidString)", 0))
+        let isOn: @convention(block) (AnyObject) -> Bool = { _ in true }
+        #expect(class_addMethod(simulated, phase.getter, imp_implementationWithBlock(isOn), "B@:"))
+        objc_registerClassPair(simulated)
+        object_setClass(scrollView, simulated)
+        #expect(scrollView.isDecelerating == (phase == .momentum))
+        #expect(scrollView.isTracking == (phase == .restingFinger))
     }
 
     func stop() {
