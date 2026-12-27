@@ -84,6 +84,14 @@ final class ProfileFollowButton: UIView {
         }
     }
 
+    /// ボタンを隠したときに呼ぶ。出していたインジケータを、動かさずに外す。残すと、次に出したときに、薄くなって消えるまでアバターとボタンの間に見える。
+    func removeActivity() {
+        guard var state, state.showsActivity || state.isChanging else { return }
+        state.showsActivity = false
+        state.isChanging = false
+        apply(state, animation: nil)
+    }
+
     /// ティントカラーやカードの色が替わったときに、色を塗り直す。
     func refreshColors(animation: Animation?) {
         guard let state else { return }

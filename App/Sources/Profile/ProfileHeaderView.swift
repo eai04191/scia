@@ -1022,6 +1022,8 @@ final class ProfileHeaderView: UIView {
                 showsActivity: isPlaceholder && content.showsRelationshipActivity,
                 isChanging: content.isChangingFollow
             ), animation: animation)
+        } else {
+            followButton.removeActivity()
         }
 
         relationshipFailureStack.isHidden = content.followState != .loadFailed
