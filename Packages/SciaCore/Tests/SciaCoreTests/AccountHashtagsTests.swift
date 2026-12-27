@@ -25,6 +25,8 @@ struct AccountHashtagsTests {
             var outcome = Outcome.delivered
             var requests: [URLRequest] = []
             var gate: Gate?
+            /// 状態の読み込みの応答を止める門。
+            var readGate: Gate?
             /// 状態の読み込みを断る。
             var refusesReading = false
         }
@@ -60,7 +62,7 @@ struct AccountHashtagsTests {
             let method = try #require(request.httpMethod)
             let gate = state.withLock { state in
                 state.requests.append(request)
-                return method == "GET" ? nil : state.gate
+                return method == "GET" ? state.readGate : state.gate
             }
             try await gate?.wait()
             let (status, body) = try state.withLock { state in
@@ -277,7 +279,7 @@ struct AccountHashtagsTests {
         case otherAccounts
     }
 
-    /// 自分の注目のハッシュタグをどこで変えても、そのアカウントを開いているウィンドウ全部と「別のアカウントで」が再読み込みする。ほかのアカウントには伝えない。
+    /// 自分の注目のハッシュタグをどこで変えても、そのアカウントを開いているウィンドウ全部と「別のアカウントで」が、変えたあとの状態になる。読むのは変えたところの1回だけで、ほかは同じ結果を受け取る。ほかのアカウントには伝えない。
     @Test(.requestPurpose(.action), arguments: Origin.allCases)
     func featuredChangeReachesSameAccount(origin: Origin) async throws {
         let server = Server { $0.featured = ["swift", "ios"] }
@@ -304,6 +306,29 @@ struct AccountHashtagsTests {
         try await waitUntil { recorders.allSatisfy { $0.featured == ["ios"] } }
         #expect(recorders.map(\.featuredChanges) == [1, 1, 1])
         #expect(others.allSatisfy { $0.featuredChanges == 0 && $0.featured == nil })
+        // メニューから外すときは、外すIDを決めるためにもう1回読む。
+        #expect(server.count("GET", "/api/v1/featured_tags") == (origin == .profileEditor ? 1 : 2))
+    }
+
+    /// 変えたウィンドウが、変えたあとの状態を読み終える前に閉じても、ほかのウィンドウは変えたあとの状態になる。
+    @Test(.requestPurpose(.action)) func featuredChangeReachesOthersAfterChangedWindowCloses() async throws {
+        let server = Server { $0.featured = ["ios"] }
+        let me = try Credential.testing("me")
+        let registry = try AccountRegistry(storage: CredentialsInMemory([me]), defaults: TestScratch.defaults("AccountHashtagsTests"))
+        let accounts = SignedInAccounts(settings: AppSettings(defaults: TestScratch.defaults("AccountHashtagsTests.settings")), registry: { registry }, transport: server)
+        let changed = AccountSession.testing(credential: me, transport: server, signedInAccounts: accounts)
+        let window = AccountSession.testing(credential: me, transport: server, signedInAccounts: accounts)
+        defer { window.close() }
+        let recorder = Recorder(window.hashtags)
+        let gate = Gate()
+        server.change { $0.readGate = gate }
+
+        changed.hashtags.featuredDidChange()
+        try await waitUntil { gate.waiterCount >= 1 }
+        changed.close()
+        gate.open()
+
+        try await waitUntil { recorder.featured == ["ios"] }
     }
 
     /// 閉じたウィンドウは、変化が伝わっても再読み込みしない。

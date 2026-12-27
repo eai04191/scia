@@ -33,7 +33,7 @@ public enum HashtagChange: Hashable, Sendable {
 /// ウィンドウのアカウントは`AccountSession.hashtags`、「別のアカウントで」と、投稿欄でほかのアカウントとして書くときは`SignedInAccount.hashtags`を使う。
 /// 状態は最後に読めたものをキャッシュし、メニューをその場で組むのに使う。変更を送ったら、済んでも失敗しても再読み込みする。応答が届かなかっただけで、サーバーでは変わっていることがあるため。
 ///
-/// 同じアカウントのものが、ウィンドウの数と「別のアカウントで」の分だけある。注目のハッシュタグを変えたことだけは、`SignedInAccounts`を通して、そのすべてに伝わる。
+/// 同じアカウントのものが、ウィンドウの数と「別のアカウントで」の分だけある。注目のハッシュタグを変えたことだけは、`SignedInAccounts`を通して、そのすべてに伝わる。このとき再読み込みするのは変えたものだけで、ほかは同じ結果を受け取る。
 @MainActor
 public final class AccountHashtags {
     /// 起きたこと。
@@ -217,11 +217,11 @@ public final class AccountHashtags {
     }
 
     /// 自分の注目のハッシュタグを変え、再読み込みを始めたあとに呼ぶ。
-    /// 同じアカウントのほかのウィンドウと「別のアカウントで」にも伝え、それぞれ再読み込みする。外したタグが、投稿欄の補完に残らないようにするため。
+    /// 同じアカウントのほかのウィンドウと「別のアカウントで」にも伝え、始めた再読み込みの結果を渡す。外したタグが、投稿欄の補完に残らないようにするため。
     private func announceFeaturedChange() {
         notify(.featuredChanged)
         for hashtags in others() {
-            hashtags.reload(.feature)
+            hashtags.featured.reload(from: featured, purpose: .action)
             hashtags.notify(.featuredChanged)
         }
     }

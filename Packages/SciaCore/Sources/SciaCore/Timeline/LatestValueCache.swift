@@ -19,7 +19,7 @@ final class LatestValueCache<Value: Sendable> {
     /// 後から始めた再読み込みに追い越された応答と、読めなかったときは呼ばない。
     var onLoad: ((Value) -> Void)?
     /// いちばん新しく始めた再読み込み。読み終えたら外す。
-    private var task: Task<Void, Never>?
+    private var task: Task<Result<Value, any Error>, Never>?
     /// 再読み込みを始めた回数。後から始めた再読み込みがあれば、先に始めた再読み込みの応答で古い値に戻さない。
     private var generation = 0
     /// いちばん新しく始めた再読み込みの結果。待っている側は、自分より後に始めた再読み込みの結果を受け取る。
@@ -41,14 +41,31 @@ final class LatestValueCache<Value: Sendable> {
     /// 再読み込みしている途中でも、通信の目的を`purpose`と名乗って新しく再読み込みする。変えたあとに呼び、変える前に始めた再読み込みの応答で古い値に戻さない。
     /// 読めなかったら、キャッシュした値を残してログに残す。
     func reload(purpose: RequestPurpose) {
+        start(purpose: purpose, fetch)
+    }
+
+    /// 同じ値を読む`source`が始めた再読み込みの結果を、通信せずに受け取る。`source`が再読み込みしていないか、読み終える前に閉じたら、自分で読む。
+    func reload(from source: LatestValueCache, purpose: RequestPurpose) {
+        guard let reading = source.task else {
+            reload(purpose: purpose)
+            return
+        }
+        start(purpose: purpose) { [fetch] in
+            let result = await reading.value
+            try Task.checkCancellation()
+            if case .failure = result, await source.isClosed { return try await fetch() }
+            return try result.get()
+        }
+    }
+
+    private func start(purpose: RequestPurpose, _ fetch: @escaping Fetch) {
         guard !isClosed else { return }
         generation += 1
         let started = generation
-        let fetch = fetch
         let label = label
         task = Task {
             let result = await Result { try await RequestPurpose.$current.withValue(purpose) { try await fetch() } }
-            guard generation == started else { return }
+            guard generation == started else { return result }
             switch result {
             case .success(let loaded):
                 value = loaded
@@ -57,6 +74,7 @@ final class LatestValueCache<Value: Sendable> {
             }
             latestResult = (started, result)
             task = nil
+            return result
         }
     }
 
@@ -68,7 +86,7 @@ final class LatestValueCache<Value: Sendable> {
             reload(purpose: try RequestPurpose.declared())
         }
         while let task {
-            await task.value
+            _ = await task.value
         }
         guard let latestResult else { throw CancellationError() }
         return try latestResult.result.get()
