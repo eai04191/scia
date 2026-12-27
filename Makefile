@@ -108,13 +108,18 @@ test-tools:
 	go -C Tools vet ./...
 	node --test Tools/tests/display-word-filter.test.mjs
 
-## SciaCoreのユニットテストをmacOS上で実行する（シミュレーター不要）
+# SciaCoreのテストを走らせる手順。$(1)はswift testに足す引数
 TEST_LOGS := $(abspath $(DERIVED_DATA)/test-logs)
-test-core:
-	@mkdir -p "$(TEST_LOGS)"
-	@attachments=$$(mktemp -d "$(TEST_LOGS)/failed-attachments-XXXXXX") || exit $$?; \
-	(cd Packages/SciaCore && swift test --attachments-path "$$attachments"); status=$$?; \
+define run-core-tests
+@mkdir -p "$(TEST_LOGS)"
+@attachments=$$(mktemp -d "$(TEST_LOGS)/failed-attachments-XXXXXX") || exit $$?; \
+	(cd Packages/SciaCore && swift test --attachments-path "$$attachments" $(1)); status=$$?; \
 	rmdir "$$attachments" 2>/dev/null || true; exit $$status
+endef
+
+## SciaCoreのユニットテストをmacOS上で実行する（シミュレーター不要）
+test-core:
+	$(run-core-tests)
 
 ## Sciaに依存しないキャッシュのパッケージ（Packages/MemoryCache）のテストをmacOS上で実行する
 test-memory-cache:
@@ -125,10 +130,7 @@ test-memory-cache:
 ## WARNINGS=errorを渡すと、警告をエラーとして扱う。Package.swiftが警告をエラーにするのはDebug構成だけなので、Releaseにしかない警告はこれで見つける
 RELEASE_WARNING_FLAGS := $(if $(filter error,$(WARNINGS)),-Xswiftc -warnings-as-errors)
 test-release:
-	@mkdir -p "$(TEST_LOGS)"
-	@attachments=$$(mktemp -d "$(TEST_LOGS)/failed-attachments-XXXXXX") || exit $$?; \
-	(cd Packages/SciaCore && swift test --attachments-path "$$attachments" -c release -Xswiftc -enable-testing $(RELEASE_WARNING_FLAGS)); status=$$?; \
-	rmdir "$$attachments" 2>/dev/null || true; exit $$status
+	$(call run-core-tests,-c release -Xswiftc -enable-testing $(RELEASE_WARNING_FLAGS))
 	swift test --package-path Packages/MemoryCache -c release -Xswiftc -enable-testing $(RELEASE_WARNING_FLAGS) --quiet
 
 ## アプリをシミュレーター向けに、Releaseで、警告をエラーとして扱ってビルドする。project.ymlはReleaseで警告を止めないので、Releaseにしかない警告はこれで見つける
