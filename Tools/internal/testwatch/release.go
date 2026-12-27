@@ -38,6 +38,21 @@ func testPIDs(root string) []int {
 	return pids
 }
 
+// Stall は、パッケージのテストを動かすプロセスが固まったかを見る。
+type Stall struct {
+	running string
+	since   time.Time
+}
+
+// Exceeds は、rootのパッケージのテストを動かすプロセスが、limitより長く続いているかを返す。
+func (s *Stall) Exceeds(limit time.Duration, root string, now time.Time) bool {
+	running := strings.Join(testRoots(root), " ")
+	if running != s.running {
+		s.running, s.since = running, now
+	}
+	return running != "" && now.Sub(s.since) >= limit
+}
+
 // StopTests は、rootのパッケージのテストを動かすプロセスを止める。swift testはこのプロセスを別のプロセスグループで起動するので、swift testを止めても残る。
 func StopTests(root string) {
 	for _, pid := range testPIDs(root) {
@@ -166,8 +181,7 @@ func Release(args []string) error {
 	defer ticker.Stop()
 	outputTicker := time.NewTicker(time.Second)
 	defer outputTicker.Stop()
-	running := ""
-	since := time.Time{}
+	stall := Stall{}
 	code := 0
 loop:
 	for {
@@ -179,16 +193,7 @@ loop:
 			break loop
 		case <-ticker.C:
 			_, _ = io.Copy(os.Stdout, reader)
-			current := strings.Join(testRoots(root), " ")
-			if current == "" {
-				running = ""
-				continue
-			}
-			if current != running {
-				running = current
-				since = time.Now()
-			}
-			if time.Since(since) >= limit {
+			if stall.Exceeds(limit, root, time.Now()) {
 				fmt.Printf("テストを動かすプロセスが%d秒たっても終わらないので、固まったとみなしてスタックを出します\n", int(limit.Seconds()))
 				dumpAndStop(root, cmd.Process)
 				<-done

@@ -9,7 +9,7 @@ SIM_ARCH ?= $(shell uname -m)
 # 値はXcodeがStringListとして空白で分けるので、二重引用符で囲み、シェルが分けないよう一重引用符で囲む
 CACHE_XCCONFIG := -xcconfig Config/Cache.xcconfig 'SWIFT_OTHER_PREFIX_MAPPINGS="$(CURDIR)=/^wt"' 'CLANG_OTHER_PREFIX_MAPPINGS="$(CURDIR)=/^wt"'
 
-.PHONY: generate app-info check-app-info strings check-strings proto check-proto setting-keys check-settings-compat test-settings-compat lint test-lint test-sim-guard test-report-image-guard test-what-to-test test-coined-words test-pause-comma test-agent-workflow test-core test-memory-cache test-release build-release-strict build warnings test test-here test-on-sim sim-keyboard scenario-build scenario-setup scenario-reset scenario-run archive testflight testflight-external promo readme-screenshots readme-icons update-known-servers check check-here check-steps check-test check-test-here hooks scheduled-push scheduled-push-uninstall menu-editor clean
+.PHONY: generate app-info check-app-info strings check-strings proto check-proto setting-keys check-settings-compat test-settings-compat lint test-lint test-sim-guard test-report-image-guard test-what-to-test test-coined-words test-pause-comma test-agent-workflow test-core test-core-here test-memory-cache test-release build-release-strict build warnings test test-here test-on-sim sim-keyboard scenario-build scenario-setup scenario-reset scenario-run archive testflight testflight-external promo readme-screenshots readme-icons update-known-servers check check-here check-steps check-test check-test-here hooks scheduled-push scheduled-push-uninstall menu-editor clean
 
 ## project.ymlからXcodeプロジェクトを生成する
 generate:
@@ -118,8 +118,14 @@ define run-core-tests
 endef
 
 ## SciaCoreのユニットテストをmacOS上で実行する（シミュレーター不要）
+## 走らせたMacでコンパイルする。別のMacで走らせるのはTools/run test-dispatch remote test-core（docs/test-dispatch.md）
 test-core:
 	$(run-core-tests)
+
+## 別のMacで、Tools/run test-dispatch remote test-coreの依頼を受けた側が走らせる。CORE_TEST_ARGSはswift testに足す引数
+## make checkが走らせるtest-coreではCORE_TEST_ARGSを読まない。読むと、一部しか走らせていない回をcheckが通ったものとして記録できてしまう
+test-core-here:
+	$(call run-core-tests,$(CORE_TEST_ARGS))
 
 ## Sciaに依存しないキャッシュのパッケージ（Packages/MemoryCache）のテストをmacOS上で実行する
 test-memory-cache:

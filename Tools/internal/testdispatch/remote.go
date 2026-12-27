@@ -55,6 +55,13 @@ func (c remoteConfig) run(script string) error {
 	cmd.Stderr = os.Stderr
 	return tool.WaitContext(context.Background(), cmd)
 }
+
+// 別のMacを使わない設定のとき、手元の枠に回すターゲットでは何も出さずに手元へ回す。
+func (d dispatcher) explain(reason string) {
+	if d.target == coreTarget {
+		fmt.Fprintln(os.Stderr, "error: "+reason)
+	}
+}
 func (d dispatcher) remote(ticket string, quiet bool) error {
 	common, err := commonDir()
 	if err != nil {
@@ -62,9 +69,11 @@ func (d dispatcher) remote(ticket string, quiet bool) error {
 	}
 	path := filepath.Join(common, "scia-remote-test.conf")
 	if os.Getenv("SCIA_REMOTE_TEST") == "local" {
+		d.explain("SCIA_REMOTE_TEST=localなので、別のMacへ送りません")
 		return tool.ExitCode(75)
 	}
 	if _, err := os.Stat(path); os.IsNotExist(err) {
+		d.explain(path + "がないので、別のMacへ送れません")
 		return tool.ExitCode(75)
 	} else if err != nil {
 		return err
@@ -148,7 +157,7 @@ func (d dispatcher) remote(ticket string, quiet bool) error {
 	if d.front != "" {
 		copyName = "queue"
 	}
-	args := append([]string{d.target, tree, id, team, branch, commit, copyName}, conf.sims...)
+	args := append([]string{d.target, tree, id, team, branch, commit, copyName, d.testArgs}, conf.sims...)
 	script := worker
 	for _, arg := range args {
 		script += " " + quote(arg)
@@ -159,6 +168,9 @@ func (d dispatcher) remote(ticket string, quiet bool) error {
 	}
 	switch status {
 	case 0:
+		if d.target == coreTarget {
+			return nil
+		}
 		kinds := []string{d.target}
 		if d.target == "check-test" {
 			kinds = []string{"check", "test"}

@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"scia.tools/internal/tool"
 	"strconv"
 	"strings"
@@ -241,4 +242,115 @@ func TestInterruptedRunStopsTestProcesses(t *testing.T) {
 		t.Errorf("exit %d, %v", code, err)
 	}
 	expectStopped(t, <-pid)
+}
+
+// このリポジトリのMakefileで、偽のswiftを走らせる回。端末とキーチェーンの操作も偽物で、FIXTURE_HOMEのファイルに記録する。
+func coreFixture(t *testing.T, swift string) *worker {
+	t.Helper()
+	_, file, _, _ := runtime.Caller(0)
+	makefile, err := os.ReadFile(filepath.Join(filepath.Dir(file), "../../../Makefile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	source := filepath.Join(home, "source")
+	bin := filepath.Join(home, "bin")
+	writeFiles(t, map[string]string{
+		filepath.Join(source, ".gitignore"):                      "DerivedData/\nConfig/Local.xcconfig\n",
+		filepath.Join(source, "Makefile"):                        string(makefile),
+		filepath.Join(source, "Packages/SciaCore/Package.swift"): "",
+		filepath.Join(bin, "swift"):                              swift,
+		filepath.Join(bin, "pmset"):                              "#!/bin/sh\necho \"Now drawing from 'AC Power'\"\n",
+		filepath.Join(bin, "security"):                           "#!/bin/sh\necho \"$*\" >> \"$FIXTURE_HOME/security-run\"\n",
+		filepath.Join(bin, "xcrun"):                              "#!/bin/sh\necho \"$*\" >> \"$FIXTURE_HOME/xcrun-run\"\n",
+	})
+	git(t, source, "init", "-q", "-b", "main")
+	git(t, source, "add", ".")
+	tree := git(t, source, "write-tree")
+	git(t, source, "archive", "-o", filepath.Join(home, "tree.tar"), tree)
+	archive, err := os.Open(filepath.Join(home, "tree.tar"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := os.Stdin
+	os.Stdin = archive
+	t.Cleanup(func() {
+		os.Stdin = previous
+		archive.Close()
+	})
+	t.Chdir(home)
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	t.Setenv("SCIA_TOOLS_ROOT", "")
+	t.Setenv("SCIA_STEP_LOG", "")
+	t.Setenv("FIXTURE_HOME", home)
+	return &worker{ctx: context.Background(), target: coreTarget, tree: tree, id: "fixture", home: home, started: time.Now().Add(-time.Second), stallLimit: time.Minute}
+}
+
+// 端末もアプリのビルドも使わない回が、ほかの回の端末と見張りと確かめたアプリに触らず、絞り込みをswift testまで元のまま渡すこと。
+func TestCoreTestsLeaveSimulatorsAndAppsAlone(t *testing.T) {
+	for _, tc := range []struct {
+		name, swift string
+		want        int
+	}{
+		{"passed", "echo '✔ Test run with 1 test in 1 suite passed after 0.001 seconds.'", 0},
+		{"failed", `echo 添付 > "$3/attachment"; exit 1`, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := coreFixture(t, "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$FIXTURE_HOME/swift-args\"\n"+tc.swift+"\n")
+			w.testArgs = `--filter 'It'"'"'s$|b (c)' --filter '(?i)x'`
+			watcher := w.base("idle-watch-1.pid")
+			writeFiles(t, map[string]string{
+				watcher: "前の回の見張り",
+				w.base("tree-1/DerivedData/checked/Scia.app"): "前の回が確かめたアプリ",
+			})
+
+			if code := tool.Code(w.execute([]string{"Scia Remote 1"})); code != tc.want {
+				t.Fatalf("exit %d, want %d", code, tc.want)
+			}
+			if data, err := os.ReadFile(filepath.Join(w.home, "xcrun-run")); !os.IsNotExist(err) {
+				t.Errorf("touched a simulator: %s %v", data, err)
+			}
+			if data, err := os.ReadFile(watcher); err != nil || string(data) != "前の回の見張り" {
+				t.Errorf("replaced the idle watcher: %q %v", data, err)
+			}
+			if exists(w.base("apps/fixture")) {
+				t.Error("returned the app of an earlier run")
+			}
+			if data, err := os.ReadFile(filepath.Join(w.home, "security-run")); err != nil || !strings.Contains(string(data), "unlock-keychain") {
+				t.Errorf("keychain: %q %v", data, err)
+			}
+			if data, err := os.ReadFile(filepath.Join(w.home, "swift-args")); err != nil || !strings.HasSuffix(string(data), "\n--filter\nIt's$|b (c)\n--filter\n(?i)x\n") {
+				t.Errorf("swift test arguments: %q %v", data, err)
+			}
+			if tc.want != 0 {
+				for _, name := range []string{"remote-output-fixture/make.log", "failed-attachments-*/attachment"} {
+					if found, err := filepath.Glob(w.base("results/fixture", name)); err != nil || len(found) != 1 {
+						t.Errorf("%s of the failed run: %v %v", name, found, err)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestHungCoreTestsAreStoppedAndNamed(t *testing.T) {
+	w := coreFixture(t, hungSwift)
+	w.stallLimit = 0
+	process := hungProcess(t, w.home)
+	output, err := os.Create(filepath.Join(w.home, "stdout"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer output.Close()
+	previous := os.Stdout
+	os.Stdout = output
+	code := tool.Code(w.execute([]string{"Scia Remote 1"}))
+	os.Stdout = previous
+	if code != 2 {
+		t.Errorf("exit %d", code)
+	}
+	if data, err := os.ReadFile(output.Name()); err != nil || !strings.Contains(string(data), "終わっていないテスト: spins()") {
+		t.Errorf("output: %s %v", data, err)
+	}
+	expectStopped(t, process())
 }

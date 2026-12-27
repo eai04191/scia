@@ -2,7 +2,10 @@ package testdispatch
 
 import (
 	"context"
+	"errors"
+	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -15,18 +18,51 @@ import (
 	"time"
 )
 
+const usage = `使い方: Tools/run test-dispatch dispatch <check|test|check-test> '<SIM>' '<ONLY>' [front]
+        Tools/run test-dispatch remote <check|test|check-test>
+        Tools/run test-dispatch remote test-core [--filter <正規表現>]...`
+
+// SciaCoreのテストだけを走らせるターゲット。手元の枠には回さないので、remoteだけが受け付ける。
+const coreTarget = "test-core"
+
 type dispatcher struct {
-	ctx           context.Context
-	target, front string
-	queued        int64
+	ctx                     context.Context
+	target, front, testArgs string
+	queued                  int64
 }
 
-func validTarget(target string) error {
+func validTarget(mode, target string) error {
 	switch target {
 	case "check", "test", "check-test":
 		return nil
+	case coreTarget:
+		if mode == "remote" {
+			return nil
+		}
 	}
-	return fmt.Errorf("error: 走らせられないターゲットです: %s", target)
+	return fmt.Errorf("error: 走らせられないターゲットです: %s\n%s", target, usage)
+}
+
+// test-coreに付けた--filterを、シェルの引用符を付けて、swift testに足す引数にする。
+// 1つの正規表現につなぐと、(?i)のような指定がほかの--filterにも効くので、別々に渡す。
+func parseTestArgs(target string, args []string) (string, error) {
+	if target != coreTarget && len(args) > 0 {
+		return "", fmt.Errorf("error: %sは絞り込めません: %s\n%s", target, strings.Join(args, " "), usage)
+	}
+	var testArgs []string
+	flags := flag.NewFlagSet(coreTarget, flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	flags.Func("filter", "", func(value string) error {
+		testArgs = append(testArgs, "--filter", quote(value))
+		return nil
+	})
+	if err := flags.Parse(args); err != nil {
+		return "", fmt.Errorf("error: %w\n%s", err, usage)
+	}
+	if flags.NArg() > 0 {
+		return "", fmt.Errorf("error: テストの名前は--filterで渡してください: %s\n%s", flags.Arg(0), usage)
+	}
+	return strings.Join(testArgs, " "), nil
 }
 func commonDir() (string, error) {
 	data, err := tool.Output("git", "rev-parse", "--path-format=absolute", "--git-common-dir")
@@ -230,9 +266,9 @@ func (d dispatcher) dispatch(sim, only string) error {
 }
 func Run(args []string) error {
 	if len(args) < 2 {
-		return fmt.Errorf("使い方: Tools/run test-dispatch dispatch <target> '<SIM>' '<ONLY>' [front] | remote <target>")
+		return errors.New(usage)
 	}
-	if err := validTarget(args[1]); err != nil {
+	if err := validTarget(args[0], args[1]); err != nil {
 		return err
 	}
 	ctx, cancel := context.WithCancelCause(context.Background())
@@ -250,6 +286,11 @@ func Run(args []string) error {
 	d := dispatcher{ctx: ctx, target: args[1]}
 	switch args[0] {
 	case "remote":
+		testArgs, err := parseTestArgs(d.target, args[2:])
+		if err != nil {
+			return err
+		}
+		d.testArgs = testArgs
 		d.front = os.Getenv("SCIA_REMOTE_COPY")
 		if v := os.Getenv("SCIA_SLOT_QUEUED_AT"); v != "" {
 			n, err := strconv.ParseInt(v, 10, 64)
@@ -258,7 +299,11 @@ func Run(args []string) error {
 			}
 			d.queued = n
 		}
-		return d.remote(os.Getenv("SCIA_REMOTE_TICKET"), os.Getenv("SCIA_REMOTE_QUIET") != "")
+		err = d.remote(os.Getenv("SCIA_REMOTE_TICKET"), os.Getenv("SCIA_REMOTE_QUIET") != "")
+		if code := tool.Code(err); d.target == coreTarget && (code == 69 || code == 75) {
+			fmt.Fprintf(os.Stderr, "error: テストの結果は出ていません（終了コード%d）。手元では走らせません\n", code)
+		}
+		return err
 	case "dispatch":
 		sim, only := "", ""
 		if len(args) > 2 {
@@ -272,6 +317,6 @@ func Run(args []string) error {
 		}
 		return d.dispatch(sim, only)
 	default:
-		return fmt.Errorf("使い方: Tools/run test-dispatch dispatch <target> '<SIM>' '<ONLY>' [front] | remote <target>")
+		return errors.New(usage)
 	}
 }

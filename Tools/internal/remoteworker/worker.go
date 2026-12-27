@@ -21,11 +21,15 @@ import (
 const paused = "/Users/Shared/scia-runner-paused"
 
 type worker struct {
-	ctx                                                                           context.Context
-	target, tree, id, team, branch, commit, copyName, home, work, sim, steps, log string
-	slot                                                                          int
-	down                                                                          bool
-	started                                                                       time.Time
+	ctx                                                                                context.Context
+	target, tree, id, team, branch, commit, copyName, testArgs, home, work, steps, log string
+	// 使う端末。SciaCoreのテストだけの回では空
+	sim     string
+	slot    int
+	down    bool
+	started time.Time
+	// SciaCoreのテストだけの回で、テストを動かすプロセスを固まったとみなす長さ
+	stallLimit time.Duration
 }
 
 func exists(path string) bool { _, err := os.Stat(path); return err == nil }
@@ -66,7 +70,9 @@ func (w *worker) takeSlot(sims []string) (*os.File, error) {
 			return nil, err
 		}
 		w.slot = i + 1
-		w.sim = sim
+		if w.target != coreTarget {
+			w.sim = sim
+		}
 		return lock, nil
 	}
 	fmt.Fprintln(os.Stderr, "テストを任せるMacの組はすべてふさがっています")
@@ -131,10 +137,13 @@ func (w *worker) prepare() error {
 	}
 	return run(w.ctx, "git", "-c", "user.name=runner", "-c", "user.email=runner@localhost", "commit", "-q", "--allow-empty", "-m", "job "+w.tree)
 }
-func (w *worker) boot() error {
+func (w *worker) unlockKeychain() error {
 	if err := limited(w.ctx, 15*time.Second, "security", "unlock-keychain", "-p", "", "login.keychain"); err != nil {
 		return fmt.Errorf("error: キーチェーンを開けません: %w", err)
 	}
+	return nil
+}
+func (w *worker) boot() error {
 	start := time.Now().Unix()
 	ctx, cancel := context.WithTimeout(w.ctx, 150*time.Second)
 	defer cancel()
@@ -146,6 +155,9 @@ func (w *worker) boot() error {
 	return steptime.Record("sim-boot", start, 0, time.Now().Unix())
 }
 func (w *worker) shutdown() {
+	if w.sim == "" {
+		return
+	}
 	_ = limited(context.Background(), 40*time.Second, "xcrun", "simctl", "shutdown", w.sim)
 	w.down = true
 }
@@ -158,7 +170,12 @@ func (w *worker) check() (int, bool, error) {
 	defer log.Close()
 	ctx, cancel := context.WithCancelCause(w.ctx)
 	defer cancel(nil)
-	cmd := exec.Command("caffeinate", "-i", "make", w.target+"-here", "SIM="+w.sim)
+	variable := "SIM=" + w.sim
+	if w.target == coreTarget {
+		// makeは変数の値の$を展開する。
+		variable = "CORE_TEST_ARGS=" + strings.ReplaceAll(w.testArgs, "$", "$$")
+	}
+	cmd := exec.Command("caffeinate", "-i", "make", w.target+"-here", variable)
 	cmd.Stdout = log
 	cmd.Stderr = log
 	cmd.Env = append(os.Environ(), "SCIA_GIT_BRANCH="+w.branch, "SCIA_GIT_COMMIT="+w.commit)
@@ -168,6 +185,7 @@ func (w *worker) check() (int, bool, error) {
 	ticker := time.NewTicker(3 * time.Second)
 	defer ticker.Stop()
 	stopped := false
+	stall := testwatch.Stall{}
 	for {
 		select {
 		case err := <-done:
@@ -184,6 +202,10 @@ func (w *worker) check() (int, bool, error) {
 			if exists(paused) {
 				stopped = true
 				cancel(tool.ExitCode(143))
+			}
+			if w.target == coreTarget && stall.Exceeds(w.stallLimit, w.work, time.Now()) {
+				fmt.Printf("テストを動かすプロセスが%d秒たっても終わらないので、固まったとみなして止めます\n", int(w.stallLimit.Seconds()))
+				testwatch.StopTests(w.work)
 			}
 		}
 	}
@@ -281,14 +303,19 @@ func (w *worker) execute(sims []string) (err error) {
 		return err
 	}
 	defer lock.Close()
-	defer func() {
-		watchErr := w.watchIdle()
-		if err == nil {
-			err = watchErr
-		}
-	}()
-	fmt.Printf("組%d（%s）で走らせます\n", w.slot, w.sim)
-	w.stopIdleWatcher()
+	if w.sim == "" {
+		// 前の回が残した見張りは止めない。貸し出しが止まったときに、起動したままの端末を終了するのはその見張りだけのため。
+		fmt.Printf("組%dで走らせます\n", w.slot)
+	} else {
+		defer func() {
+			watchErr := w.watchIdle()
+			if err == nil {
+				err = watchErr
+			}
+		}()
+		fmt.Printf("組%d（%s）で走らせます\n", w.slot, w.sim)
+		w.stopIdleWatcher()
+	}
 	w.work = w.base(fmt.Sprintf("tree-%d", w.slot))
 	if w.copyName == "queue" {
 		queueLock, e := tool.Lock(w.ctx, w.base("tree-queue.lock"), 0)
@@ -301,17 +328,24 @@ func (w *worker) execute(sims []string) (err error) {
 			return e
 		}
 	}
-	if err := w.trimDerivedData(derivedDataLimit); err != nil {
-		return err
+	if w.sim != "" {
+		if err := w.trimDerivedData(derivedDataLimit); err != nil {
+			return err
+		}
 	}
 	if err := w.prepare(); err != nil {
 		return err
 	}
-	if err := simcache.Clean(os.Stdout, simcache.Simctl{Ctx: w.ctx}, w.sim, simcache.Limit); err != nil {
-		return fmt.Errorf("error: %w", err)
-	}
-	if err := w.boot(); err != nil {
+	if err := w.unlockKeychain(); err != nil {
 		return err
+	}
+	if w.sim != "" {
+		if err := simcache.Clean(os.Stdout, simcache.Simctl{Ctx: w.ctx}, w.sim, simcache.Limit); err != nil {
+			return fmt.Errorf("error: %w", err)
+		}
+		if err := w.boot(); err != nil {
+			return err
+		}
 	}
 	code, stopped, err := w.check()
 	if err != nil {
@@ -329,7 +363,11 @@ func (w *worker) execute(sims []string) (err error) {
 		if err := w.saveFailure(); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 		}
-	} else if exists(filepath.Join(w.work, "DerivedData/checked")) {
+	}
+	if w.target == coreTarget {
+		return w.reportCore(code)
+	}
+	if code == 0 && exists(filepath.Join(w.work, "DerivedData/checked")) {
 		if err := run(w.ctx, "cp", "-Rc", filepath.Join(w.work, "DerivedData/checked"), w.base("apps", w.id)); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 		}
@@ -359,11 +397,11 @@ func Run(args []string) error {
 	if len(args) > 0 && args[0] == "idle" {
 		return idle(ctx, home, args[1:])
 	}
-	if len(args) < 8 {
-		return fmt.Errorf("remote-test-worker requires target, tree, id, team, branch, commit, copy and simulators")
+	if len(args) < 9 {
+		return fmt.Errorf("remote-test-worker requires target, tree, id, team, branch, commit, copy, swift test arguments and simulators")
 	}
 	switch args[0] {
-	case "check", "test", "check-test":
+	case "check", "test", "check-test", coreTarget:
 	default:
 		return fmt.Errorf("invalid target: %s", args[0])
 	}
@@ -373,6 +411,6 @@ func Run(args []string) error {
 	if err := os.Setenv("PATH", "/opt/homebrew/bin:"+os.Getenv("PATH")); err != nil {
 		return err
 	}
-	w := worker{ctx: ctx, target: args[0], tree: args[1], id: args[2], team: args[3], branch: args[4], commit: args[5], copyName: args[6], home: home, started: time.Now()}
-	return w.execute(args[7:])
+	w := worker{ctx: ctx, target: args[0], tree: args[1], id: args[2], team: args[3], branch: args[4], commit: args[5], copyName: args[6], testArgs: args[7], home: home, started: time.Now(), stallLimit: coreStallLimit}
+	return w.execute(args[8:])
 }

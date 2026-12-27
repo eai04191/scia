@@ -19,7 +19,8 @@ import (
 var startLine = regexp.MustCompile(`◇ Test ([^ ]+)`)
 var endLine = regexp.MustCompile(`(?:✔|✘|━) Test ([^ ]+).* (?:passed|failed) after `)
 
-func runningTests(log string) []string {
+// RunningTests は、swift testの出力で、始まったまま終わっていないテストの名前を返す。
+func RunningTests(log string) []string {
 	running := map[string]bool{}
 	for _, line := range strings.Split(log, "\n") {
 		if m := startLine.FindStringSubmatch(line); m != nil && m[1] != "case" && m[1] != "run" {
@@ -100,7 +101,7 @@ func sampleSlow(log, out, sim string, slow time.Duration, seen map[string]time.T
 	if err != nil {
 		return err
 	}
-	for _, name := range runningTests(string(data)) {
+	for _, name := range RunningTests(string(data)) {
 		first, ok := seen[name]
 		if !ok {
 			seen[name] = now

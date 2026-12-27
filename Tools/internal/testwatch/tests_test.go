@@ -16,7 +16,7 @@ func TestRunningTestsIgnoreCasesAndCompletedTests(t *testing.T) {
 ◇ Test skipped() started.
 ━ Test skipped() passed after 0.1 seconds.
 `
-	if got := runningTests(log); !slices.Equal(got, []string{"slow()"}) {
+	if got := RunningTests(log); !slices.Equal(got, []string{"slow()"}) {
 		t.Fatalf("%v", got)
 	}
 }
