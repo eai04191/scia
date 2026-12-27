@@ -424,6 +424,42 @@ struct NotificationRequestsModelTests {
         #expect(call.topID == call.entries.first?.id)
     }
 
+    /// 再読み込みを頼んでから走り出すまでに末尾に近づくと、続きは読まれず、末尾は再読み込みの結果に任される。その再読み込みに失敗しても、末尾を読み込み中のまま残さない。
+    @Test func failedMergeReloadDoesNotLeaveFooterLoading() async throws {
+        let fixture = try Self.groupedNotifications()
+        let event = Gate()
+        let refuses = Mutex(false)
+        let transport = RoutedTransport { request in
+            guard request.url?.path() == "/api/v2/notifications" else { return (200, Data("{}".utf8)) }
+            if refuses.withLock({ $0 }) { return (403, Data(#"{"error":"だめ"}"#.utf8)) }
+            let isNewest = request.url?.query()?.contains("_id") != true
+            return (200, isNewest ? fixture : Data(#"{"accounts":[],"statuses":[],"notification_groups":[]}"#.utf8))
+        }
+        let hub = TimelineModelFixtures.hub(ScriptedConnector([.init(messages: [#"{"stream":["user"],"event":"notifications_merged"}"#], firstMessageGate: event)]))
+        let (model, display) = makeNotifications(transport, hub: hub, clock: TestClock())
+        defer { model.stop() }
+        model.startIfNeeded()
+        try await waitUntil { display.contentState == .loaded && hub.isConnected && model.runningTaskCount == 0 }
+
+        // 同じイベントを、モデルのすぐあとに受け取る。
+        var isSubscribed = false
+        let subscription = hub.subscribe(.user) { activity in
+            switch activity {
+            case .connected: isSubscribed = true
+            case .event: model.approachEnd()
+            default: break
+            }
+        }
+        defer { subscription.cancel() }
+        try await waitUntil { isSubscribed }
+        refuses.withLock { $0 = true }
+        event.open()
+
+        try await waitUntil { latestPageLoads(transport) == 2 && model.runningTaskCount == 0 }
+        #expect(transport.requests(to: "/api/v2/notifications").allSatisfy { $0.url?.query()?.contains("max_id") != true })
+        #expect(display.footerState == .idle)
+    }
+
     /// 古いページを読んでいる間に取り込みのイベントが届いたら、読み終えてから一番上から再読み込みする。
     @Test func mergedEventDuringOlderLoadReloadsAfterIt() async throws {
         let fixture = try Self.groupedNotifications()

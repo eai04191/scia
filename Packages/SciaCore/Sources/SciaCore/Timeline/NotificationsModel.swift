@@ -451,7 +451,11 @@ public final class NotificationsModel {
                 model.onReload()
             } catch {
                 // 取得に失敗した場合は現在のタイムラインを維持する。次回のpull to refreshやアプリ再起動時に反映される。
-                model.handle(error, during: "reloadAfterMerge") { _ in }
+                model.handle(error, during: "reloadAfterMerge") { _ in
+                    // 再読み込みを頼んでから走り出すまでに頼まれた続きは、末尾をこの結果に任せて、読まれずに終わっている（`loadOlder(purpose:)`）。
+                    guard model.footerState == .loading, !model.presenter.isLoadingOlder else { return }
+                    model.presenter.setFooterState(.loaded(reachedEnd: model.store.reachedEnd))
+                }
             }
         }
     }
