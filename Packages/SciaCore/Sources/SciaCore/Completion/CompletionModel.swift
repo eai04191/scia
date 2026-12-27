@@ -314,16 +314,17 @@ public final class CompletionModel {
     @ObservationIgnored private var featuredTags: [FeaturedTag]?
     @ObservationIgnored private var recentTags: [Hashtag]?
     @ObservationIgnored private var statusTags: [Hashtag]?
-    /// 持っているプロフィールのタグと、よく使うタグが古い。次に書き始めたときに再読み込みし、読めるまでは持っているものを出す。
+    /// 持っているか読んでいる途中の、プロフィールのタグとよく使うタグが古い。次に書き始めたときに再読み込みし、読めるまでは持っているものを出す。
     @ObservationIgnored private var featuredTagsAreStale = false
     @ObservationIgnored private var recentTagsAreStale = false
     /// `sources.hashtags`から受け取る間だけ持つ。替えると、前のアカウントの変化は届かなくなる。
     @ObservationIgnored private var hashtagsListener: HashtagsListener?
     /// 起動してから投稿や編集で使ったタグ。新しく使ったものから並ぶ。投稿のたびに最近の投稿を再読み込みせずに済ませるため、応答のタグをここに足す。
     @ObservationIgnored private var usedTags: [Hashtag] = []
-    @ObservationIgnored private var ownTagsTask: Task<Void, Never>?
+    /// 読んでいる途中の自分のタグ。古くなったものだけを、ほかが届くのを待たずに再読み込みできるよう、種類ごとに持つ。
+    @ObservationIgnored private var ownTagsTasks: [OwnTagsKind: Task<Void, Never>] = [:]
     /// 自分のタグを読んでいる間はtrue。テストで、読み終えて候補に混ぜ直すまで待つ。
-    var isLoadingOwnTags: Bool { ownTagsTask != nil }
+    var isLoadingOwnTags: Bool { !ownTagsTasks.isEmpty }
     /// 始めた検索のうち、取り消されたものも含めて終えた数。テストで、取り消した検索が終わるまで待つ。
     @ObservationIgnored private(set) var finishedSearchCount = 0
     /// 補完に出すUnicodeの絵文字。端末で描けるものは設定の絵文字グリフで変わるので、候補を出すたびに読む。
@@ -499,7 +500,8 @@ public final class CompletionModel {
         personalEmojiSetTask = nil
         personalEmojiSet = nil
         adoptCachedEmojis()
-        ownTagsTask = nil
+        ownTagsTasks.values.forEach { $0.cancel() }
+        ownTagsTasks = [:]
         featuredTags = nil
         recentTags = nil
         statusTags = nil
@@ -768,37 +770,35 @@ public final class CompletionModel {
     /// まだ持っていないものと古いものを並べて読み、届いたものから持って候補に混ぜる。最近の投稿のタグは投稿を読むので遅く、ほかを待たせないため。
     /// 読めなかったものはログに残し、次に書き始めたときに再読み込みする。
     private func loadOwnTags() {
-        guard ownTagsTask == nil else { return }
-        let loadsFeatured = featuredTags == nil || featuredTagsAreStale
-        let loadsRecent = recentTags == nil || recentTagsAreStale
-        let loadsStatus = statusTags == nil
-        guard loadsFeatured || loadsRecent || loadsStatus else { return }
-        // 読んでいる間にまた変わったら、読み終えても古いままにして、その次に書き始めたときに再読み込みする。
-        if loadsFeatured { featuredTagsAreStale = false }
-        if loadsRecent { recentTagsAreStale = false }
-        let generation = serverGeneration
-        ownTagsTask = Task { [weak self, sources] in
-            await RequestPurpose.$current.withValue(.display) {
-                await withTaskGroup(of: OwnTagsResult.self) { group in
-                    if loadsFeatured {
-                        group.addTask { .featured(await Self.result(sources.featuredTags)) }
-                    }
-                    if loadsRecent {
-                        group.addTask { .recent(await Self.result(sources.recentTags)) }
-                    }
-                    if loadsStatus {
-                        group.addTask { .status(await Self.result(sources.statusTags)) }
-                    }
-                    for await result in group {
-                        guard let self, generation == self.serverGeneration else { continue }
-                        self.didLoadOwnTags(result)
-                    }
-                }
-            }
-            guard let self, generation == serverGeneration else { return }
-            ownTagsTask = nil
+        let sources = sources
+        if featuredTagsAreStale || featuredTags == nil && ownTagsTasks[.featured] == nil {
+            featuredTagsAreStale = false
+            loadOwnTags(.featured) { .featured(await Self.result(sources.featuredTags)) }
+        }
+        if recentTagsAreStale || recentTags == nil && ownTagsTasks[.recent] == nil {
+            recentTagsAreStale = false
+            loadOwnTags(.recent) { .recent(await Self.result(sources.recentTags)) }
+        }
+        if statusTags == nil && ownTagsTasks[.status] == nil {
+            loadOwnTags(.status) { .status(await Self.result(sources.statusTags)) }
+        }
+    }
+
+    /// 前に始めた読み込みの応答は、古くなる前に頼んだものなので使わない。
+    private func loadOwnTags(_ kind: OwnTagsKind, _ load: @escaping @Sendable () async -> OwnTagsResult) {
+        ownTagsTasks[kind]?.cancel()
+        ownTagsTasks[kind] = Task { [weak self] in
+            let result = await RequestPurpose.$current.withValue(.display) { await load() }
+            guard let self, !Task.isCancelled else { return }
+            didLoadOwnTags(result)
+            ownTagsTasks[kind] = nil
+            guard ownTagsTasks.isEmpty else { return }
             logger.info("completion: own tags featured=\(self.featuredTags?.count ?? -1, privacy: .public) recent=\(self.recentTags?.count ?? -1, privacy: .public) status=\(self.statusTags?.count ?? -1, privacy: .public)")
         }
+    }
+
+    private enum OwnTagsKind {
+        case featured, recent, status
     }
 
     private enum OwnTagsResult: Sendable {

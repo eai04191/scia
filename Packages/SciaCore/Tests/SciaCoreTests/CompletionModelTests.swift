@@ -21,6 +21,9 @@ struct CompletionModelTests {
 
         func hold(_ query: String) { held.insert(query) }
 
+        /// これから受ける問い合わせは止めない。もう止めている応答は、`release`するまで返さない。
+        func stopHolding(_ query: String) { held.remove(query) }
+
         func release(_ query: String) {
             held.remove(query)
             for continuation in waiting.removeValue(forKey: query) ?? [] {
@@ -59,10 +62,19 @@ struct CompletionModelTests {
         }
 
         private(set) var recentTagRequests = 0
+        /// `hold`に渡すと、よく使うタグを`release`するまで返さない。
+        static let recentTagsKey = "recentTags"
+        private var recentTagResponse = [Hashtag(name: "猫"), Hashtag(name: "猫写真"), Hashtag(name: "犬")]
+        func setRecentTags(_ tags: [Hashtag]) { recentTagResponse = tags }
 
-        func recent() -> [Hashtag] {
+        func recent() async -> [Hashtag] {
             recentTagRequests += 1
-            return [Hashtag(name: "猫"), Hashtag(name: "猫写真"), Hashtag(name: "犬")]
+            // 応答が遅れて届いても、中身は問い合わせを受けたときのもの。
+            let response = recentTagResponse
+            if held.contains(Self.recentTagsKey) {
+                await withCheckedContinuation { waiting[Self.recentTagsKey, default: []].append($0) }
+            }
+            return response
         }
 
         private(set) var statusTagRequests = 0
@@ -582,6 +594,52 @@ struct CompletionModelTests {
         #expect(await server.statusTagRequests == 1)
         completion.prefetch()
         #expect(!completion.isLoadingOwnTags)
+    }
+
+    /// 最近の投稿のタグがまだ届いていなくても、プロフィールに載せるタグを外したら、次に書き始めたときに、よく使うタグをすぐ再読み込みする。
+    /// 外したタグは、よく使うタグにしか出てこないため。最近の投稿のタグは、読んでいるものを待ち、もう一度は読まない。
+    @Test(.requestPurpose(.action)) func reloadsRecentTagsWhileStatusTagsAreLoading() async throws {
+        await server.hold(Server.statusTagsKey)
+        let session = FeaturedServer([Self.catPhotos, Self.todaysCat]).session()
+        defer { session.close() }
+        let completion = makeCompletion(limit: 10, minimumSearch: 9, hashtags: session.hashtags)
+        completion.prefetch()
+        completion.textDidChange(hashtag("猫"))
+        try await waitUntil { accts(completion.content) == ["#猫写真", "#猫", "#今日の猫"] }
+
+        #expect(try await session.hashtags.send(.unfeature, to: "今日の猫"))
+        try await waitUntil { accts(completion.content) == ["#猫写真", "#猫"] }
+        await server.setRecentTags([Hashtag(name: "猫"), Hashtag(name: "今日の猫")])
+        completion.prefetch()
+        try await waitUntil { accts(completion.content) == ["#猫写真", "#猫", "#今日の猫"] }
+        #expect(await server.recentTagRequests == 2)
+
+        await server.release(Server.statusTagsKey)
+        try await waitUntil { !completion.isLoadingOwnTags }
+        #expect(await server.statusTagRequests == 1)
+    }
+
+    /// よく使うタグを読んでいる間に、プロフィールに載せるタグを外したら、次に書き始めたときに再読み込みし、先に始めた読み込みの応答が遅れて届いても使わない。
+    @Test(.requestPurpose(.action)) func ignoresRecentTagsRequestedBeforeChange() async throws {
+        await server.hold(Server.recentTagsKey)
+        let session = FeaturedServer([Self.catPhotos, Self.todaysCat]).session()
+        defer { session.close() }
+        let completion = makeCompletion(limit: 10, minimumSearch: 9, hashtags: session.hashtags)
+        completion.prefetch()
+        completion.textDidChange(hashtag("猫"))
+        try await waitUntil { accts(completion.content) == ["#猫写真", "#今日の猫"] }
+
+        #expect(try await session.hashtags.send(.unfeature, to: "今日の猫"))
+        try await waitUntil { accts(completion.content) == ["#猫写真"] }
+        await server.setRecentTags([Hashtag(name: "猫"), Hashtag(name: "今日の猫")])
+        await server.stopHolding(Server.recentTagsKey)
+        completion.prefetch()
+        try await waitUntil { accts(completion.content) == ["#猫写真", "#猫", "#今日の猫"] }
+
+        await server.release(Server.recentTagsKey)
+        try await waitUntil { !completion.isLoadingOwnTags }
+        #expect(accts(completion.content) == ["#猫写真", "#猫", "#今日の猫"])
+        #expect(await server.recentTagRequests == 2)
     }
 
     /// 別の端末で変えたことが、ハッシュタグのメニューを開いたときの再読み込みで分かったら、候補も変える。投稿の数だけが変わったのなら、よく使うタグは再読み込みしない。
