@@ -25,6 +25,8 @@ struct AccountHashtagsTests {
             var outcome = Outcome.delivered
             var requests: [URLRequest] = []
             var gate: Gate?
+            /// 状態の読み込みを断る。
+            var refusesReading = false
         }
 
         private let state: Mutex<State>
@@ -62,7 +64,9 @@ struct AccountHashtagsTests {
             }
             try await gate?.wait()
             let (status, body) = try state.withLock { state in
-                if method == "GET" { return (200, Self.read(path, in: state)) }
+                if method == "GET" {
+                    return state.refusesReading ? (500, #"{"error":"Internal Server Error"}"#) : (200, Self.read(path, in: state))
+                }
                 guard state.outcome != .refused else { return (422, #"{"error":"Validation failed"}"#) }
                 Self.apply(method, path, to: &state)
                 if state.outcome == .responseLost { throw URLError(.networkConnectionLost) }
@@ -168,6 +172,40 @@ struct AccountHashtagsTests {
         let isOn = server.isOn(change.subject, "swift")
         #expect(isOn == (outcome == .refused ? wasOn : !wasOn))
         try await waitUntil { known(change.subject, in: hashtags) == isOn }
+    }
+
+    /// 解除しようとしたミュートがもうなければ、サーバーでは何も変わっていないので、探すために読んだフィルターをもう一度は読まない。一覧には、そのハッシュタグの付いた投稿をまた足す。
+    @Test(.requestPurpose(.action)) func unmutingNothingReadsFiltersOnce() async throws {
+        let server = Server()
+        let session = AccountSession.testing(transport: server)
+        defer { session.close() }
+        let list = ExcludingList()
+        session.statuses.register(list)
+        let actions = session.hashtags.menuActions { _, _ in }
+
+        #expect(try await session.hashtags.send(.unmute, to: "swift"))
+
+        // 再読み込みを始めていれば、読み終えるまで待つ。
+        #expect(try await actions.mute?.load("swift") == false)
+        #expect(server.count("GET", "/api/v2/filters") == 1)
+        #expect(list.changes == ["swift false"])
+    }
+
+    /// 解除する前にフィルターを読めなかったら、まだ何も変えていないので、もう一度は読まない。
+    @Test(.requestPurpose(.action)) func failingToReadBeforeUnmutingDoesNotReadAgain() async throws {
+        let server = Server { state in
+            state.muted = ["swift"]
+            state.refusesReading = true
+        }
+        let session = AccountSession.testing(transport: server)
+        defer { session.close() }
+        let actions = session.hashtags.menuActions { _, _ in }
+
+        await #expect(throws: MastodonAPIError.self) { _ = try await session.hashtags.send(.unmute, to: "swift") }
+
+        // 再読み込みを始めていれば、読み終えるまで待つ。
+        await #expect(throws: MastodonAPIError.self) { _ = try await actions.mute?.load("swift") }
+        #expect(server.count("GET", "/api/v2/filters") == 1)
     }
 
     /// 送った結果を待つ間に、開き直したメニューから同じものを選択しても、重ねて送らない。

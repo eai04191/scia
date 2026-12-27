@@ -31,7 +31,7 @@ public enum HashtagChange: Hashable, Sendable {
 /// 決まりはdocs/menus.mdの「ハッシュタグのメニュー」にある。
 ///
 /// ウィンドウのアカウントは`AccountSession.hashtags`、「別のアカウントで」と、投稿欄でほかのアカウントとして書くときは`SignedInAccount.hashtags`を使う。
-/// 状態は最後に読めたものをキャッシュし、メニューをその場で組むのに使う。変えたら、済んでも失敗しても再読み込みする。応答が届かなかっただけで、サーバーでは変わっていることがあるため。
+/// 状態は最後に読めたものをキャッシュし、メニューをその場で組むのに使う。変更を送ったら、済んでも失敗しても再読み込みする。応答が届かなかっただけで、サーバーでは変わっていることがあるため。
 ///
 /// 同じアカウントのものが、ウィンドウの数と「別のアカウントで」の分だけある。注目のハッシュタグを変えたことだけは、`SignedInAccounts`を通して、そのすべてに伝わる。
 @MainActor
@@ -124,7 +124,6 @@ public final class AccountHashtags {
                 try await apply(change, to: name)
             } catch {
                 logger.error("hashtag change failed: \(SciaLog.describe(error), privacy: .public)")
-                reload(change.subject)
                 throw error
             }
             didApply(change, to: name)
@@ -137,42 +136,47 @@ public final class AccountHashtags {
     private func apply(_ change: HashtagChange, to name: String) async throws {
         switch change {
         case .follow:
-            try await client.followTag(name)
+            try await sendThenReload(.follow) { try await client.followTag(name) }
         case .unfollow:
-            try await client.unfollowTag(name)
+            try await sendThenReload(.follow) { try await client.unfollowTag(name) }
         case .feature:
-            _ = try await client.featureTag(name)
+            try await sendThenReload(.feature) { _ = try await client.featureTag(name) }
         case .unfeature:
-            // 外すIDは、再読み込みした注目のハッシュタグで決める。別の端末やwebで外して載せ直したタグを、メニューを組んだときの古いIDで外さないため。もう載っていなければ、外れているとする。
-            featured.reload(purpose: .action)
-            if let tag = try await featured.latest().first(named: name) {
-                try await client.unfeatureTag(tag.id)
+            try await sendThenReload(.feature) {
+                // 外すIDは、再読み込みした注目のハッシュタグで決める。別の端末やwebで外して載せ直したタグを、メニューを組んだときの古いIDで外さないため。もう載っていなければ、外れているとする。
+                featured.reload(purpose: .action)
+                if let tag = try await featured.latest().first(named: name) {
+                    try await client.unfeatureTag(tag.id)
+                }
             }
         case .mute(let duration):
-            try await HashtagMute.mute(name, duration: duration, client: client)
+            try await sendThenReload(.mute) { try await HashtagMute.mute(name, duration: duration, client: client) }
         case .unmute:
-            // 消す条件は、再読み込みしたフィルターで決める。メニューを組んだあとに別の端末やwebで同じフィルターに足した条件まで、フィルターごと消さないため。もうミュートしていなければ、何も消さない。
+            // 消す条件は、再読み込みしたフィルターで決める。メニューを組んだあとに別の端末やwebで同じフィルターに足した条件まで、フィルターごと消さないため。
+            // もうミュートしていないか、フィルターを読めなければ、何も送っていないので、続けてもう一度は読まない。
             filters.reload(purpose: .action)
-            if let muted = HashtagMute.find(name, in: try await filters.latest(), now: now()) {
-                try await muted.unmute(client: client)
-            }
+            guard let muted = HashtagMute.find(name, in: try await filters.latest(), now: now()) else { return }
+            try await sendThenReload(.mute) { try await muted.unmute(client: client) }
         }
+    }
+
+    private func sendThenReload(_ subject: HashtagChange.Subject, _ request: @MainActor () async throws -> Void) async throws {
+        defer { reload(subject) }
+        try await request()
     }
 
     private func didApply(_ change: HashtagChange, to name: String) {
         switch change {
         case .follow, .unfollow:
-            reload(.follow)
+            break
         case .feature, .unfeature:
-            featuredDidChange()
+            announceFeaturedChange()
         case .mute(let duration):
-            reload(.mute)
             statuses?.setTag(name, excluded: true)
             if let duration {
                 includeAfterMuteExpires(name, duration: duration)
             }
         case .unmute:
-            reload(.mute)
             statuses?.setTag(name, excluded: false)
         }
         notify(.changed(change, name))
@@ -207,9 +211,16 @@ public final class AccountHashtags {
     }
 
     /// 自分の注目のハッシュタグを、`send(_:to:)`を通さずに変えたあとに、`ProfileEditor`が呼ぶ。
-    /// 同じアカウントのほかのウィンドウと「別のアカウントで」にも伝え、それぞれ再読み込みする。外したタグが、投稿欄の補完に残らないようにするため。
     func featuredDidChange() {
-        for hashtags in [self] + others() {
+        reload(.feature)
+        announceFeaturedChange()
+    }
+
+    /// 自分の注目のハッシュタグを変え、再読み込みを始めたあとに呼ぶ。
+    /// 同じアカウントのほかのウィンドウと「別のアカウントで」にも伝え、それぞれ再読み込みする。外したタグが、投稿欄の補完に残らないようにするため。
+    private func announceFeaturedChange() {
+        notify(.featuredChanged)
+        for hashtags in others() {
             hashtags.reload(.feature)
             hashtags.notify(.featuredChanged)
         }
