@@ -122,6 +122,26 @@ struct SavedStatusesModelTests {
         #expect(server.requestCount(.newest) == 3)
     }
 
+    /// 引いている間にアプリに戻っても、引いて読んだ分を並べられた画面が頼んだ続きは読む。
+    @Test func followingPageIsReadAfterReturningDuringRefresh() async throws {
+        let server = ListServer(.bookmarks, maxPageSize: 2) { _ in .lastPage([]) }
+        let model = SavedStatusesModel(kind: .bookmarks, client: MastodonClient(credential: TimelineModelFixtures.credential(), transport: server), tasks: TaskScope())
+        let display = RecordingTimelineDisplay()
+        model.display = display
+        defer { model.stop() }
+        model.setTabSelected(true)
+        model.startIfNeeded()
+        try await waitUntil { display.contentState == .loaded && model.runningTaskCount == 0 }
+
+        server.answer { _ in .page }
+        display.onceWhenShowingEntries = { model.approachEnd() }
+        let refresh = Task.immediate { _ = await model.refresh() }
+        model.enterForeground()
+        await refresh.value
+        try await waitUntil { model.runningTaskCount == 0 }
+        #expect(display.statusIDs == ["1000", "999", "998", "997"])
+    }
+
     /// 見ていない間に外したら、すぐタイムラインから消す。見ている間は、付け直せるよう残す。
     @Test func unsavingPrunesOnlyWhileHidden() async throws {
         let (model, display) = makeModel(transport: Self.transport([try Self.saved([2, 1])]))

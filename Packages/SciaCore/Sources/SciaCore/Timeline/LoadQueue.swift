@@ -12,20 +12,35 @@ final class LoadQueue {
         self.tasks = tasks
     }
 
-    /// 先に頼まれた読み込みが全部終わってから、`load`を始める。スコープが閉じていれば、頼まずnilを返す。
+    /// 先に頼まれた読み込みが全部終わってから、`load`を始める。スコープが新しい処理を始めなければ、頼まずnilを返す。待っている間にそうなったら、始めずに終わる。
     /// - Parameter key: 付けると、同じキーの読み込みが終わるまでは、重ねて頼まずnilを返す。
     @discardableResult
     func add(key: String? = nil, _ purpose: RequestPurpose, _ load: @escaping @MainActor () async -> Void) -> Task<Void, Never>? {
         let previous = last
-        let body: @MainActor () async -> Void = {
+        let body: @MainActor () async -> Void = { [weak tasks] in
             await previous?.value
-            // 待っている間に閉じられたら、始めない。
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, tasks?.isAccepting != false else { return }
             await load()
         }
         let added = if let key { tasks.run(key: key, .skippingWhileRunning, purpose, body) } else { tasks.run(purpose, body) }
         guard let added else { return nil }
         last = added
         return added
+    }
+
+    /// 順番を待って`load`を走らせ、終わったら`finish`を呼んで、そのまま戻る。次の読み込みは`finish`のあとに始まる。
+    /// pull to refreshは、読んだものを`finish`で並べる。`load`の中で並べると、並べてから更新コントロールを閉じるまでに間が空く。戻ってから並べると、次の読み込みが先に始まり、並べられた画面が頼んだ続きを読まないことがある。
+    func run(_ purpose: RequestPurpose, _ load: @escaping @MainActor () async -> Void, beforeNext finish: () -> Void) async {
+        let loading = add(purpose, load)
+        let (untilFinished, finished) = AsyncStream.makeStream(of: Void.self)
+        last = Task(.withoutRequests) { for await _ in untilFinished {} }
+        await loading?.value
+        finish()
+        finished.finish()
+    }
+
+    /// 頼まれている読み込みが全部終わるまで待つ。待っている間に頼まれた分は待たない。
+    func wait() async {
+        await last?.value
     }
 }

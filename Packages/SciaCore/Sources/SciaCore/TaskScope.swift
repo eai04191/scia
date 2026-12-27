@@ -14,6 +14,8 @@ public final class TaskScope {
 
     /// スコープが閉じられたか。閉じた後は新しいタスクを開始しない。
     public private(set) var isClosed = false
+    /// 新しいタスクを開始するか。閉じた後と、`stopAccepting()`を呼んだ後はfalse。
+    public private(set) var isAccepting = true
 
     /// 未完了のタスク数。子スコープの分も含む。キャンセルされたタスクも終了するまでカウントする。
     /// 子スコープの保持元が解放されて子が閉じた後も、子で開始されたタスクは完了するまでカウントする。
@@ -43,7 +45,7 @@ public final class TaskScope {
         close()
     }
 
-    /// 通信の目的を`purpose`に指定して`operation`を開始する。スコープが閉じていれば開始せずnilを返す。
+    /// 通信の目的を`purpose`に指定して`operation`を開始する。新しいタスクを開始しないスコープ（`isAccepting`）なら、開始せずnilを返す。
     /// 指定した目的は内部で送信するリクエストおよび生成するTaskへ引き継がれる（`RequestPurpose`）。内部の一部だけ別の目的で送信する場合は、その箇所で指定し直す。
     @discardableResult
     public func run(_ purpose: RequestPurpose, _ operation: @escaping @MainActor () async -> Void) -> Task<Void, Never>? {
@@ -51,21 +53,21 @@ public final class TaskScope {
     }
 
     /// 通信の目的を`purpose`に指定し、呼び出し元で即時実行（`Task.immediate`）として`operation`を開始する。最初の中断ポイントまでは呼び出しから戻る前に同期実行される。
-    /// 起動時の読み込みのように、画面構築でメインスレッドが空くのを待たずに通信を開始したいときに使う。スコープが閉じていれば開始せずnilを返す。
+    /// 起動時の読み込みのように、画面構築でメインスレッドが空くのを待たずに通信を開始したいときに使う。新しいタスクを開始しないスコープなら、開始せずnilを返す。
     @discardableResult
     public func runImmediately(_ purpose: RequestPurpose, _ operation: @escaping @MainActor () async -> Void) -> Task<Void, Never>? {
         start(purpose, operation, immediately: true)
     }
 
     private func start(_ purpose: RequestPurpose, _ operation: @escaping @MainActor () async -> Void, immediately: Bool) -> Task<Void, Never>? {
-        guard !isClosed else { return nil }
+        guard isAccepting else { return nil }
         let id = nextID
         nextID += 1
         let counter = counter
         counter.add(1)
         let body: @MainActor () async -> Void = { [weak self] in
             // 実行開始前にスコープが閉じられたり再開始された場合は本体を実行しない（キャンセルフラグだけでは未開始の本体の実行を防げないため）。
-            if !Task.isCancelled {
+            if !Task.isCancelled, self?.isAccepting != false {
                 await RequestPurpose.$current.withValue(purpose) {
                     await operation()
                 }
@@ -88,7 +90,7 @@ public final class TaskScope {
     /// キーを付けて、通信の目的を`purpose`に指定して`operation`を開始する。同一キーのタスクが実行中なら`overlap`に従う。開始しなかった場合はnilを返す。
     @discardableResult
     public func run(key: String, _ overlap: Overlap, _ purpose: RequestPurpose, _ operation: @escaping @MainActor () async -> Void) -> Task<Void, Never>? {
-        guard !isClosed else { return nil }
+        guard isAccepting else { return nil }
         if let running = keys[key] {
             switch overlap {
             case .replacing:
@@ -121,13 +123,14 @@ public final class TaskScope {
         tasks[id]?.cancel()
     }
 
-    /// 子スコープを生成する。親を閉じたとき、または返されたスコープが解放されたときに閉じる。既に親が閉じていれば閉じた状態のスコープを返す。
+    /// 子スコープを生成する。親を閉じたとき、または返されたスコープが解放されたときに閉じる。既に親が閉じているか、新しいタスクを開始しなくなっていれば、同じ状態のスコープを返す。
     public func child() -> TaskScope {
         let child = TaskScope(parent: self)
         guard !isClosed else {
             child.close()
             return child
         }
+        if !isAccepting { child.stopAccepting() }
         children.removeAll { $0.scope == nil }
         children.append(WeakScope(scope: child))
         return child
@@ -142,10 +145,21 @@ public final class TaskScope {
         closeActions.append(action)
     }
 
+    /// 以降は、このスコープでも子スコープでも、新しいタスクを開始しない。`close()`と違い、実行中のタスクは最後まで実行する。開始したがまだ実行が始まっていないタスクは、本体を実行しない。
+    /// ログアウトされて以後の通信が通らないと分かったときに、もう届きかけている応答を捨てずに使うため。
+    public func stopAccepting() {
+        guard isAccepting else { return }
+        isAccepting = false
+        for child in liveChildren {
+            child.stopAccepting()
+        }
+    }
+
     /// 実行中のタスクと子スコープをすべて停止し、以降は新しいタスクを開始しない。
     public func close() {
         guard !isClosed else { return }
         isClosed = true
+        isAccepting = false
         keys.removeAll()
         for task in tasks.values {
             task.cancel()

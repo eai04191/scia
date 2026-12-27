@@ -15,20 +15,25 @@ struct ProfileTabLoadingTests {
 
     /// 読み込みの結果を、呼ばれた順に返す。読んだ回数と、通信の目的を記録する。
     private final class Fetcher: Sendable {
-        private let state: Mutex<(results: [Result<Account, URLError>], purposes: [RequestPurpose?])>
+        private let state: Mutex<(results: [Result<Account, any Error>], purposes: [RequestPurpose?])>
+        private let gate: Gate
 
-        init(_ results: [Result<Account, URLError>]) {
+        /// - Parameter gate: 開くまで、結果を返さない。
+        init(_ results: [Result<Account, any Error>], after gate: Gate = Gate(isOpen: true)) {
             state = Mutex((results, []))
+            self.gate = gate
         }
 
         var purposes: [RequestPurpose?] { state.withLock { $0.purposes } }
 
-        func fetch() throws -> Account {
+        func fetch() async throws -> Account {
             let purpose = RequestPurpose.current
-            return try state.withLock { state in
+            let result = state.withLock { state in
                 state.purposes.append(purpose)
-                return try state.results.removeFirst().get()
+                return state.results.removeFirst()
             }
+            try await gate.wait()
+            return try result.get()
         }
     }
 
@@ -43,7 +48,7 @@ struct ProfileTabLoadingTests {
         private var window: UIWindow?
 
         init(fetcher: Fetcher) {
-            loading = ProfileTabLoadingViewController(title: "@bob", tasks: tasks) { try fetcher.fetch() }
+            loading = ProfileTabLoadingViewController(title: "@bob", tasks: tasks) { try await fetcher.fetch() }
             loading.onAccount = { [weak self] in self?.accounts.append($0) }
             loading.onLoad = { [weak self] in self?.loaded.append($0) }
             loading.onLogIn = { [weak self] in self?.loginRequests.append($0) }
@@ -147,6 +152,37 @@ struct ProfileTabLoadingTests {
 
         opened.loading.recover()
         #expect(opened.tasks.runningCount == 0)
+    }
+
+    /// 存在しない人のように、待っても直らない失敗なら、電波が戻っても読まない。読むたびに、失敗の表示が読み込み中と入れ替わる。
+    @Test func permanentFailureIsNotReadOnRecovery() async throws {
+        let opened = Opened(fetcher: Fetcher([.failure(HTTPStatusError(statusCode: 404)), .failure(HTTPStatusError(statusCode: 404))]))
+        defer { opened.close() }
+        opened.loading.loadAccount()
+        try opened.show()
+        try await opened.settle()
+        #expect(opened.failure != nil)
+
+        opened.loading.recover()
+        #expect(opened.tasks.runningCount == 0)
+        #expect(opened.failure != nil)
+    }
+
+    /// 読んでいる途中に、ほかの応答でログアウトが分かっても、届いたアカウントは渡し、開いていれば画面を差し替えさせる。
+    @Test func givesAccountArrivingAfterLogout() async throws {
+        let gate = Gate()
+        let opened = Opened(fetcher: Fetcher([.success(Self.account)], after: gate))
+        defer { opened.close() }
+        opened.loading.loadAccount()
+        try opened.show()
+        try await waitUntil { gate.waiterCount == 1 }
+
+        opened.loading.stopUntilLogin(as: RequestAccount(try SessionHarness.credential(), isOtherAccount: false))
+        #expect(opened.failure != nil)
+        gate.open()
+        try await opened.settle()
+        #expect(opened.loaded.map(\.id) == ["2"])
+        #expect(opened.accounts.map(\.id) == ["2"])
     }
 
     /// ログアウトされたら、読んでいる途中でも、理由と「ログインし直す」を出す。そのあとは読まない。

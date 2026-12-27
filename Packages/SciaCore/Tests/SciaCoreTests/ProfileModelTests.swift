@@ -46,6 +46,15 @@ struct ProfileModelTests {
         func settle() async throws {
             try await waitUntil { tasks.runningCount == 0 }
         }
+
+        /// 「メディア」か、「投稿」の別の絞り込みへ切り替える。
+        func switchTimeline(toMedia: Bool) {
+            if toMedia {
+                model.select(.media)
+            } else {
+                model.setPostsFilter(ProfilePostsFilter(showsReplies: true, showsBoosts: true))
+            }
+        }
     }
 
     // MARK: - 開いたとき
@@ -163,7 +172,7 @@ struct ProfileModelTests {
         #expect(opened.display.entries.count == 20)
     }
 
-    /// 最初の並びのアバターを待っている間にタブを替えたら、替える前のタブの投稿は出さない。
+    /// 最初の並びのアバターを待っている間にタブを替え、替えた先が先に届いたら、替える前のタブの投稿は出さない。
     @Test func switchingTabWhileWaitingForAvatarsShowsOnlyNewTab() async throws {
         let opened = Opened(ProfileServer { $0.posts = [10]; $0.media = [8] })
         let gate = Gate()
@@ -172,9 +181,54 @@ struct ProfileModelTests {
         try await waitUntil { gate.waiterCount == 1 }
 
         opened.model.select(.media)
+        try await waitUntil { opened.display.avatarWaits.last == [.status("8")] }
         gate.open()
         try await opened.settle()
         #expect(opened.display.entriesCalls.filter { !$0.entries.isEmpty }.map { $0.entries.map(\.id) } == [[.status("8")]])
+    }
+
+    /// 届いた投稿を並べるのを待っている間にタブか絞り込みを替えても、替えた先が届くまでは、届いていた投稿を並べる。替えた先の読み込み中と失敗は、末尾に出す。
+    /// - Parameters:
+    ///   - waitsForShelf: 棚の応答を待っている間に替えるか。falseなら、アバターを待っている間に替える。
+    ///   - fails: 替えた先を読めないか。
+    @Test(arguments: [true, false], [true, false])
+    func arrivedRowsAppearWhileSwitchedTabIsNotShown(waitsForShelf: Bool, fails: Bool) async throws {
+        let server = ProfileServer { $0.posts = [10]; $0.media = [8] }
+        server.refuse(.posts)
+        let pinned = server.hold(.pinned), avatars = Gate()
+        let opened = Opened(server)
+        opened.model.startIfNeeded()
+        try await waitUntil { opened.display.contentState.failure != nil && pinned.waiterCount == 1 }
+        if !waitsForShelf {
+            pinned.open()
+            try await opened.settle()
+            opened.display.avatarGate = avatars
+        }
+        if fails { server.refuse(.media, temporarily: true) } else { server.accept() }
+        let media = server.hold(.media)
+        opened.model.retry()
+        try await waitUntil { waitsForShelf ? opened.clock.sleeperCount(remaining: ResponseWait.limit) == 1 : avatars.waiterCount == 1 }
+
+        opened.model.select(.media)
+        try await waitUntil { media.waiterCount == 1 }
+        if fails {
+            media.open()
+            try await waitUntil { opened.display.contentState.failure != nil }
+            // 並ぶのを待っている投稿があるので、電波が戻っても、替えた先は自動で読まない。
+            opened.model.recover()
+        }
+        #expect(opened.display.entries.isEmpty)
+        if waitsForShelf { pinned.open() } else { avatars.open() }
+        try await waitUntil { opened.display.statusIDs == ["10"] }
+        #expect(opened.display.contentState == .loaded)
+        #expect(fails ? opened.display.footerState.isFailed : opened.display.footerState == .loading)
+        #expect(opened.model.showsTabs)
+
+        server.accept()
+        if fails { opened.model.retry() } else { media.open() }
+        try await opened.settle()
+        #expect(opened.display.statusIDs == ["8"])
+        #expect(server.requests(.media).count == (fails ? 2 : 1))
     }
 
     // MARK: - タブと絞り込み
@@ -486,25 +540,82 @@ struct ProfileModelTests {
 
     // MARK: - pull to refresh
 
-    /// ヘッダーと一番新しい投稿より後を、両方読み終えるまで戻らない。
-    @Test func refreshReadsHeaderAndNewest() async throws {
+    /// 新しい投稿は、ヘッダーの応答を待たずに、届いたところで並べる。ヘッダーも読み終えるまで戻らず、戻るときにもう一度並べ直す。
+    @Test(arguments: [true, false])
+    func refreshShowsNewestBeforeHeaderArrives(waitsForShelf: Bool) async throws {
         let server = ProfileServer { $0.posts = [10] }
         let opened = Opened(server)
         try await opened.load()
-        server.change { $0.posts = [11, 10]; $0.pinned = [5]; $0.followersCount = 7 }
-        let gate = server.hold(.pinned)
+        let pinned = waitsForShelf ? [5] : []
+        server.change { $0.posts = [11, 10]; $0.pinned = pinned; $0.followersCount = 7 }
+        let gate = server.hold(waitsForShelf ? .pinned : .relationship)
 
         var hasRefreshed = false
         let refresh = Task { _ = await opened.model.refresh(); hasRefreshed = true }
-        try await waitUntil { gate.waiterCount == 1 && opened.model.store.timeline.entries.count >= 2 }
+        try await waitUntil { gate.waiterCount == 1 && opened.display.statusIDs == ["11", "10"] }
         #expect(!hasRefreshed)
-        // 新しい投稿は、棚と一緒に出す。
-        #expect(opened.display.statusIDs == ["10"])
+        let shown = opened.display.entriesCalls.count
+
         gate.open()
         await refresh.value
-        #expect(opened.display.statusIDs == ["11", "10"])
-        #expect(opened.model.shelves.pinned.map(\.id) == ["5"])
+        #expect(opened.display.entriesCalls.count > shown)
         #expect(opened.model.store.account.followersCount == 7)
+        #expect(opened.model.shelves.pinned.map(\.id) == pinned.map(String.init))
+    }
+
+    /// 新しい投稿がなければ、ヘッダーを読み終えるまで並べ直さない。並べ直すと、引いて離したあとの戻る動きが、そこで速くなる。
+    @Test func refreshWithoutNewStatusesShowsRowsOnceAtEnd() async throws {
+        let server = ProfileServer { $0.posts = [10] }
+        let opened = Opened(server)
+        try await opened.load()
+        let gate = server.hold(.pinned)
+        let shown = opened.display.entriesCalls.count
+        let sent = server.requests(.posts).count
+
+        let refresh = Task { await opened.model.refresh()?.reason }
+        try await waitUntil { gate.waiterCount == 1 && server.requests(.posts).count > sent && opened.tasks.runningCount <= 1 }
+        #expect(opened.display.entriesCalls.count == shown)
+
+        gate.open()
+        #expect(await refresh.value == nil)
+        #expect(opened.display.entriesCalls.count == shown + 1)
+    }
+
+    /// ヘッダーを読み終えたあとに新しい投稿が届いたら、並べて、そのまま戻る。
+    @Test func refreshEndsRightAfterShowingNewest() async throws {
+        let server = ProfileServer { $0.posts = [10] }
+        let opened = Opened(server)
+        try await opened.load()
+        server.change { $0.posts = [11, 10] }
+        let posts = server.hold(.posts)
+        var hasEnded = false
+        Task.immediate { _ = await opened.model.refresh(); hasEnded = true }
+        try await waitUntil { posts.waiterCount == 1 && opened.tasks.runningCount <= 1 }
+
+        var hadEndedByNextJob: Bool?
+        opened.display.onceWhenShowingEntries = { Task { hadEndedByNextJob = hasEnded } }
+        posts.open()
+        try await waitUntil { hadEndedByNextJob != nil }
+        #expect(hadEndedByNextJob == true)
+        #expect(opened.display.statusIDs == ["11", "10"])
+    }
+
+    /// 引いてヘッダーの応答を待つ間も、見せている間の新着を読む。
+    @Test func newStatusesAreReadWhileRefreshWaitsForHeader() async throws {
+        let server = ProfileServer { $0.posts = [10] }
+        let opened = Opened(server, readsNewWhileShown: true)
+        try await opened.load()
+        opened.model.setVisible(true)
+        try await waitUntil { opened.clock.sleeperCount(remaining: pollingInterval) == 1 }
+        let account = server.hold(.account)
+        let refresh = Task { _ = await opened.model.refresh() }
+        try await waitUntil { account.waiterCount >= 1 && server.requests(.posts).count >= 3 }
+
+        server.change { $0.posts = [11, 10] }
+        opened.clock.advance(by: pollingInterval)
+        try await waitUntil { opened.display.statusIDs == ["11", "10"] }
+        account.open()
+        await refresh.value
     }
 
     /// 投稿を読めたら、ヘッダーを読めなくても渡さない。投稿を読めなければ、並んでいる行を残して理由を渡す。
@@ -554,42 +665,69 @@ struct ProfileModelTests {
         #expect(opened.display.statusIDs == ["8"])
     }
 
-    /// 最初の読み込みの途中に引いても、読み終えるまで戻らない。
-    @Test func refreshWhileOpeningWaitsForRows() async throws {
-        let server = ProfileServer { $0.posts = [10] }
-        let gate = server.hold(.posts)
+    /// 最初の並びを出す前に引いたら、何も頼まずにすぐ戻る。読み込みは引かなかったときと同じく続き、読めなければ、そこで失敗を出す。
+    /// - Parameter isRetrying: 開いたときの読み込みに失敗して、「再試行」で再読み込みしている途中か。
+    @Test(arguments: [true, false], [true, false])
+    func refreshBeforeRowsAppearEndsAtOnce(isRetrying: Bool, fails: Bool) async throws {
+        let server = ProfileServer { $0.posts = [10]; $0.pinned = [5] }
+        server.refuse(isRetrying || fails ? .posts : .endorsements)
         let opened = Opened(server)
-        opened.model.startIfNeeded()
-        try await waitUntil { gate.waiterCount == 1 }
+        if isRetrying {
+            try await opened.load()
+            if !fails { server.accept() }
+        }
+        let posts = server.hold(.posts)
+        if isRetrying { opened.model.retry() } else { opened.model.startIfNeeded() }
+        try await waitUntil { posts.waiterCount == 1 && opened.model.store.isShelvesSettled }
 
-        let refresh = Task { _ = await opened.model.refresh() }
-        try await waitUntil { server.requests(.account).count >= 2 }
-        gate.open()
-        await refresh.value
-        #expect(opened.display.statusIDs == ["10"])
+        var hasRefreshed = false
+        Task.immediate { _ = await opened.model.refresh(); hasRefreshed = true }
+        #expect(hasRefreshed)
+        posts.open()
+        try await opened.settle()
+        #expect(opened.display.statusIDs == (fails ? [] : ["10"]))
+        #expect((opened.display.contentState.failure != nil) == fails)
+        #expect(server.requests(.posts).count == (isRetrying ? 2 : 1))
+        let parts = server.requests.map(\.part).filter { $0 != .posts }
+        #expect(Set(parts).count == parts.count)
     }
 
-    /// 最初の読み込みの途中に引いて、その読み込みに失敗したら、もう一度最初から読む。
-    @Test func refreshReadsFirstPageAgainWhenItFails() async throws {
-        let server = ProfileServer { $0.posts = [10] }
-        server.refuse(.posts)
-        let gate = server.hold(.posts)
+    /// 最初の並びを出したあとに「メディア」か絞り込みへ切り替えてすぐ引いたら、ヘッダーを読み、切り替えた先は、もう頼んだ読み込みの結果だけを待つ。読めなければ、そこで失敗を出して戻る。
+    /// - Parameter previous: 切り替える前に並んでいた投稿。
+    @Test(arguments: [(toMedia: true, previous: [10]), (toMedia: false, previous: [10]), (toMedia: true, previous: [])], [true, false])
+    func refreshAfterSwitchingReadsFirstPageOnce(_ switching: (toMedia: Bool, previous: [Int]), fails: Bool) async throws {
+        let server = ProfileServer { $0.posts = switching.previous }
         let opened = Opened(server)
-        opened.model.startIfNeeded()
-        try await waitUntil { gate.waiterCount == 1 }
+        try await opened.load()
+        let part = switching.toMedia ? ProfileServer.Part.media : .posts
+        if fails { server.refuse(part) }
+        server.change { $0.posts = [8]; $0.media = [8] }
+        let first = server.hold(part)
+        opened.switchTimeline(toMedia: switching.toMedia)
+        try await waitUntil { first.waiterCount == 1 }
+        // もう一度頼まれたら読める。
         server.accept()
-        server.release(.posts)
+        server.release(part)
+        let sent = server.requests(part).count
 
-        let refresh = Task { _ = await opened.model.refresh() }
+        var hasRefreshed = false
+        Task { _ = await opened.model.refresh(); hasRefreshed = true }
         try await waitUntil { server.requests(.account).count >= 2 }
-        gate.open()
-        await refresh.value
-        #expect(opened.display.statusIDs == ["10"])
+        #expect(!hasRefreshed)
+        first.open()
+        try await waitUntil { hasRefreshed }
+        #expect(opened.display.statusIDs == (fails ? switching.previous.map(String.init) : ["8"]))
+        // 前の並びが残っていれば末尾に、なければ中央に出す。
+        #expect(opened.display.footerState.isFailed == (fails && !switching.previous.isEmpty))
+        #expect((opened.display.contentState.failure != nil) == (fails && switching.previous.isEmpty))
+        try await opened.settle()
+        #expect(server.requests(part).count == sent)
     }
 
-    /// 何も読めないままのプロフィールを引いたら、ヘッダーも一緒に最初から読む。棚が揃うのを待って、並びと一緒に出し、ほかのヘッダーも読み終えるまで戻らない。
-    @Test func refreshAfterEverythingFailedReadsHeaderToo() async throws {
-        let server = ProfileServer { $0.posts = [10]; $0.pinned = [5]; $0.relationship = Relationship(id: "2", following: true) }
+    /// 投稿を読めないままのプロフィールを引いたら、名前や数、フォローの関係、読めなかった棚も頼むが、投稿はそれらを待たずに出し、pull to refreshもそこで終わる。
+    /// 並べるまでに届いた棚は一緒に出し、届かなかった棚は次に引くまで出さない。あとから現れると、投稿が下がるため。
+    @Test func refreshAfterFailureShowsRowsWithoutWaitingForHeader() async throws {
+        let server = ProfileServer { $0.posts = [10]; $0.pinned = [5]; $0.tags = ["scia"]; $0.relationship = Relationship(id: "2", following: true) }
         server.refuse()
         let opened = Opened(server)
         try await opened.load()
@@ -598,45 +736,446 @@ struct ProfileModelTests {
         // 読めなくても、ほかのタブへ切り替えられる。
         #expect(opened.model.showsTabs)
 
-        // 開いてから時間がたっていても、頼み直した棚を待つ。
-        opened.clock.advance(by: ResponseWait.limit)
         server.accept()
         server.change { $0.followersCount = 7 }
-        let gate = server.hold(.pinned), account = server.hold(.account)
-        let refresh = Task {
-            _ = await opened.model.refresh()
-            return opened.model.store.account.followersCount
-        }
-        try await waitUntil { opened.clock.sleeperCount(remaining: ResponseWait.limit) == 1 }
-        #expect(opened.display.entries.isEmpty)
+        let posts = server.hold(.posts), pinned = server.hold(.pinned), account = server.hold(.account)
+        var hasRefreshed = false
+        Task { _ = await opened.model.refresh(); hasRefreshed = true }
+        try await waitUntil { posts.waiterCount == 1 && pinned.waiterCount == 1 && account.waiterCount == 1 && opened.model.store.featuredTags.map(\.name) == ["scia"] }
         #expect(opened.display.contentState == .loading)
-        gate.open()
-        try await waitUntil { opened.display.statusIDs == ["10"] }
+        posts.open()
+        try await waitUntil { hasRefreshed && opened.display.statusIDs == ["10"] }
+        #expect(opened.model.shelves.featuredTags.map(\.name) == ["scia"])
+        #expect(opened.model.shelves.pinned.isEmpty)
+
+        pinned.open()
         account.open()
-        #expect(await refresh.value == 7)
-        #expect(opened.model.shelves.pinned.map(\.id) == ["5"])
+        try await opened.settle()
+        #expect(opened.model.store.account.followersCount == 7)
         #expect(opened.model.store.followState == .following)
+        #expect(opened.model.shelves.pinned.isEmpty)
+
+        _ = await opened.model.refresh()
+        #expect(opened.model.shelves.pinned.map(\.id) == ["5"])
+    }
+
+    /// 切り替えた先を読めず、前の並びが残っているときに引いても、切り替えた先が並ぶか読めないと分かったところで戻る。フォローの関係などの応答は待たない。
+    @Test(arguments: [true, false])
+    func refreshAfterFailedSwitchEndsWhenFirstPageArrives(failsAgain: Bool) async throws {
+        let server = ProfileServer { $0.posts = [10]; $0.media = [8] }
+        let opened = Opened(server)
+        try await opened.load()
+        server.refuse(.media)
+        opened.model.select(.media)
+        try await opened.settle()
+        if !failsAgain { server.accept() }
+        let relationship = server.hold(.relationship)
+
+        var hasRefreshed = false
+        Task { _ = await opened.model.refresh(); hasRefreshed = true }
+        try await waitUntil { relationship.waiterCount == 1 && hasRefreshed }
+        #expect(opened.display.statusIDs == (failsAgain ? ["10"] : ["8"]))
+        #expect(opened.display.footerState.isFailed == failsAgain)
+        relationship.open()
+        try await opened.settle()
+    }
+
+    /// 引いている途中にタブを替え、替えた先を読めなければ、残った前の並びに、引いて読んだ新しい投稿を足す。替えた先を待つ間は出さない。
+    /// - Parameter arrivesFirst: 引いて読んだ投稿が、替えた先を読めないと分かる前に届くか。
+    @Test(arguments: [true, false])
+    func refreshedRowsAppearWhenSwitchedTabFails(arrivesFirst: Bool) async throws {
+        let server = ProfileServer { $0.posts = [10] }
+        let opened = Opened(server)
+        try await opened.load()
+        server.change { $0.posts = [11, 10] }
+        let posts = server.hold(.posts), timeline = opened.model.store.timeline
+        let refresh = Task { await opened.model.refresh()?.reason }
+        try await waitUntil { posts.waiterCount == 1 }
+        server.refuse(.media)
+        let media = server.hold(.media)
+        opened.model.select(.media)
+        // 替える前のタブの投稿は待たずに戻る。
+        #expect(await refresh.value == nil)
+
+        if arrivesFirst {
+            posts.open()
+            try await waitUntil { timeline.entries.count >= 2 && opened.tasks.runningCount <= 1 }
+            #expect(opened.display.statusIDs == ["10"])
+            media.open()
+        } else {
+            media.open()
+            try await waitUntil { opened.display.footerState.isFailed }
+            posts.open()
+        }
+        try await opened.settle()
+        #expect(opened.display.statusIDs == ["11", "10"])
+        #expect(opened.display.footerState.isFailed)
+    }
+
+    // MARK: - ヘッダーの読み込みが重なったとき
+
+    /// 投稿を読めなかったあとに引いても、開いたときに頼んだまま届いていない棚は頼み直さず、開いてから`ResponseWait.limit`まで待つ。過ぎていれば待たずに投稿を出し、届いたときに棚を出す。
+    /// pull to refreshは、棚を待たずに、投稿が届いたところで終わる。
+    @Test(arguments: [Duration.seconds(3), ResponseWait.limit])
+    func refreshAfterFailureWaitsForPendingShelf(after elapsed: Duration) async throws {
+        let server = ProfileServer { $0.posts = [10]; $0.pinned = [5] }
+        server.refuse(.posts)
+        let pinned = server.hold(.pinned)
+        let opened = Opened(server)
+        opened.model.startIfNeeded()
+        try await waitUntil { opened.display.contentState.failure != nil && pinned.waiterCount == 1 }
+        opened.clock.advance(by: elapsed)
+        server.accept()
+
+        var hasRefreshed = false
+        Task { _ = await opened.model.refresh(); hasRefreshed = true }
+        if elapsed < ResponseWait.limit {
+            try await waitUntil { hasRefreshed && opened.clock.sleeperCount(remaining: ResponseWait.limit - elapsed) == 1 }
+            #expect(opened.display.entries.isEmpty)
+            #expect(opened.display.contentState == .loading)
+            pinned.open()
+        }
+        try await waitUntil { hasRefreshed && opened.display.statusIDs == ["10"] }
+        #expect(opened.model.shelves.pinned.map(\.id) == (elapsed < ResponseWait.limit ? ["5"] : []))
+
+        pinned.open()
+        try await waitUntil { opened.model.shelves.pinned.map(\.id) == ["5"] }
+        #expect(server.requests(.pinned).count == 1)
+    }
+
+    /// 固定を変えた直後に自分のプロフィールを開いたら、変える前に頼んだ応答が届いたところで投稿を出す。変えたあとの応答は待たず、届いたときに棚を出す。
+    @Test func rowsDoNotWaitForShelfRequestedAfterChange() async throws {
+        let server = ProfileServer { $0.posts = [10]; $0.pinned = [5] }
+        let before = server.hold(.pinned)
+        let opened = Opened(server, of: "1")
+        opened.model.startIfNeeded()
+        try await waitUntil { before.waiterCount == 1 }
+        server.change { $0.pinned = [6] }
+        let after = server.hold(.pinned)
+        opened.model.statusDidSettle(.pin, try TimelineModelFixtures.status(6))
+        try await waitUntil { after.waiterCount == 1 }
+
+        before.open()
+        try await waitUntil { opened.display.statusIDs == ["10"] }
+        #expect(opened.model.shelves.pinned.isEmpty)
+        after.open()
+        try await waitUntil { opened.model.shelves.pinned.map(\.id) == ["6"] }
+    }
+
+    /// 投稿の応答を待つ間に、読めなかった棚を設定で隠してまた出しても、頼み直した棚の応答は待たない。
+    @Test func rowsDoNotWaitForShelfShownAgainInSettings() async throws {
+        let server = ProfileServer { $0.posts = [10]; $0.tags = ["scia"] }
+        server.refuse(.featuredTags)
+        let posts = server.hold(.posts)
+        let opened = Opened(server)
+        opened.model.startIfNeeded()
+        try await waitUntil { posts.waiterCount == 1 && opened.model.store.isShelvesSettled }
+        server.accept()
+        let tags = server.hold(.featuredTags)
+        opened.settings.showsProfileFeaturedTags = false
+        try await waitUntil { !opened.model.store.featuredShelves.tags }
+        opened.settings.showsProfileFeaturedTags = true
+        try await waitUntil { tags.waiterCount == 1 }
+
+        posts.open()
+        try await waitUntil { opened.display.statusIDs == ["10"] }
+        tags.open()
+        try await waitUntil { opened.model.shelves.featuredTags.map(\.name) == ["scia"] }
+    }
+
+    /// 関係の応答を待つ間に引いて、読み込みが重なっても、先に頼んだほうを読めなければ、読めなかったことをすぐ出す。あとの応答で読めたら、ボタンに替える。
+    @Test func relationshipFailureIsShownWhileReadingAgain() async throws {
+        let server = ProfileServer { $0.posts = [10]; $0.relationship = Relationship(id: "2", following: true) }
+        server.refuse(.relationship)
+        let first = server.hold(.relationship)
+        let opened = Opened(server)
+        opened.model.startIfNeeded()
+        try await waitUntil { first.waiterCount == 1 && opened.display.statusIDs == ["10"] }
+        server.accept()
+        let second = server.hold(.relationship)
+        let refresh = Task { _ = await opened.model.refresh() }
+        try await waitUntil { second.waiterCount == 1 }
+        #expect(opened.model.store.followState == .unknown)
+
+        first.open()
+        try await waitUntil { opened.model.store.followState == .loadFailed }
+        second.open()
+        await refresh.value
+        #expect(opened.model.store.followState == .following)
+    }
+
+    /// 棚を待っている間に、設定で出す棚を増やして頼み直しても、待つ長さは延ばさず、先に頼んでから`ResponseWait.limit`までにする。過ぎたあとに増やしたときは、投稿が届いたらすぐ出す。
+    @Test(arguments: [Duration.seconds(3), ResponseWait.limit])
+    func addingShelfWhileOpeningDoesNotExtendWait(after elapsed: Duration) async throws {
+        let server = ProfileServer { $0.posts = [10]; $0.pinned = [5]; $0.tags = ["scia"] }
+        let posts = server.hold(.posts), pinned = server.hold(.pinned), tags = server.hold(.featuredTags)
+        let opened = Opened(server) { $0.showsProfileFeaturedTags = false }
+        opened.model.startIfNeeded()
+        try await waitUntil { posts.waiterCount == 1 && pinned.waiterCount == 1 }
+        opened.clock.advance(by: elapsed)
+        opened.settings.showsProfileFeaturedTags = true
+        try await waitUntil { tags.waiterCount == 1 }
+
+        posts.open()
+        if elapsed < ResponseWait.limit {
+            try await opened.clock.advance(afterSleeping: ResponseWait.limit - elapsed)
+        }
+        try await waitUntil { opened.display.statusIDs == ["10"] }
+        #expect(opened.model.shelves == ProfileModel.Shelves())
+        pinned.open()
+        tags.open()
+        try await waitUntil { opened.model.shelves.pinned.map(\.id) == ["5"] && opened.model.shelves.featuredTags.map(\.name) == ["scia"] }
+    }
+
+    /// 読み込みが重なって、片方で棚を読めなくても、もう片方で読めた中身を持つ。読めたあとに読めなくても、読めなかったことにはしない。
+    @Test(.requestPurpose(.action), arguments: [true, false], [true, false])
+    func shelfIsKeptWhenOtherLoadFails(earlierFails: Bool, failsFirst: Bool) async throws {
+        let server = ProfileServer { $0.pinned = [5] }
+        let store = Opened(server).model.store
+        func load(fails: Bool) async throws -> (gate: Gate, task: Task<Void, Never>) {
+            if fails { server.refuse(.pinned) } else { server.accept() }
+            let gate = server.hold(.pinned)
+            let task = Task { _ = await store.loadProfile() }
+            try await waitUntil { gate.waiterCount == 1 }
+            return (gate, task)
+        }
+        let earlier = try await load(fails: earlierFails), later = try await load(fails: !earlierFails)
+        let (failing, succeeding) = earlierFails ? (earlier, later) : (later, earlier)
+        for (gate, task) in failsFirst ? [failing, succeeding] : [succeeding, failing] {
+            gate.open()
+            await task.value
+        }
+        #expect(store.pinned.map(\.id) == ["5"])
+        #expect(store.failures[.pinned] == nil)
+    }
+
+    /// 応答を待っている間に、固定や注目のハッシュタグを外したら、外す前に頼んだ応答では棚を出さない。引いて頼み直すか、続けて変えて、外す前の応答を2つ待っていても同じ。
+    /// - Parameter earlierLoads: 外す前に頼んだ読み込みが、それぞれ、中身を変えたあとのものか。
+    @Test(.requestPurpose(.action), arguments: [true, false], [[false], [false, false], [false, true]])
+    func shelfRequestedBeforeRemovalIsNotShown(removesPinned: Bool, earlierLoads: [Bool]) async throws {
+        let server = ProfileServer { $0.pinned = [5]; $0.tags = ["scia"] }
+        let part = removesPinned ? ProfileServer.Part.pinned : .featuredTags
+        let before = server.hold(part)
+        let store = Opened(server, of: "1").model.store
+        var isShown: Bool { removesPinned ? !store.pinned.isEmpty : !store.featuredTags.isEmpty }
+        let earlier = earlierLoads.map { afterChange in Task { await store.loadProfile(afterChange: afterChange) } }
+        try await waitUntil { before.waiterCount >= earlierLoads.count }
+        server.change { $0.pinned = []; $0.tags = [] }
+        let after = server.hold(part)
+        let reload = Task {
+            if removesPinned { try await store.reloadPinned() } else { _ = await store.loadProfile([.featuredTags], afterChange: true) }
+        }
+        try await waitUntil { after.waiterCount == 1 }
+
+        before.open()
+        for load in earlier { _ = await load.value }
+        #expect(!isShown)
+        after.open()
+        try await reload.value
+        #expect(!isShown)
+    }
+
+    /// 固定を変えたあとの応答を読めなくても、投稿は待たせずに出す。変える前に頼んだ応答では出さない。
+    @Test func failedPinnedReloadDoesNotDelayRows() async throws {
+        let server = ProfileServer { $0.posts = [10]; $0.pinned = [5] }
+        let before = server.hold(.pinned)
+        let opened = Opened(server, of: "1")
+        opened.model.startIfNeeded()
+        try await waitUntil { before.waiterCount == 1 }
+        server.refuse(.pinned)
+        server.release(.pinned)
+        opened.model.statusDidSettle(.pin, try TimelineModelFixtures.status(5))
+        try await waitUntil { server.requests(.pinned).count >= 2 }
+
+        before.open()
+        try await opened.settle()
+        #expect(opened.display.statusIDs == ["10"])
+        #expect(opened.model.shelves.pinned.isEmpty)
+        #expect(opened.clock.sleeperCount == 0)
+    }
+
+    /// 自分のプロフィールに載せるものを変えたら、注目のハッシュタグと紹介しているユーザーの両方が届いてから、一度に替える。
+    @Test(.requestPurpose(.action), arguments: [true, false])
+    func changedShelvesAreReplacedTogether(tagsArriveFirst: Bool) async throws {
+        let server = ProfileServer { $0.posts = [10]; $0.tags = ["scia"]; $0.endorsed = ["3"] }
+        let opened = Opened(server, of: "1"), model = opened.model
+        try await opened.load()
+        var shown: [[String]] = []
+        model.onHeaderChange = { [unowned model] in
+            let names = model.shelves.featuredTags.map(\.name) + model.shelves.endorsements.map(\.id)
+            if shown.last != names { shown.append(names) }
+        }
+        server.change { $0.tags = ["swift"]; $0.endorsed = ["4"] }
+        let late = server.hold(tagsArriveFirst ? .endorsements : .featuredTags)
+        _ = try await opened.relationships.send(.endorse(true), to: "4")
+        try await waitUntil { late.waiterCount == 1 }
+        // 先に届いたほうを受け取り終えるよう、ほかの読み込みを何度か往復させる。
+        for _ in 0..<10 { _ = await model.store.loadProfile([.account]) }
+
+        late.open()
+        try await opened.settle()
+        #expect(shown == [["scia", "3"], ["swift", "4"]])
+    }
+
+    /// 載せるものを変えたあと、片方の棚を読めなければ、その棚を前のまま残し、読めたほうだけを替える。
+    @Test(.requestPurpose(.action)) func changedShelfIsReplacedWhenOtherFails() async throws {
+        let server = ProfileServer { $0.posts = [10]; $0.tags = ["scia"]; $0.endorsed = ["3"] }
+        let opened = Opened(server, of: "1")
+        try await opened.load()
+        server.change { $0.tags = ["swift"]; $0.endorsed = ["4"] }
+        server.refuse(.endorsements)
+        _ = try await opened.relationships.send(.endorse(true), to: "4")
+        try await opened.settle()
+        #expect(opened.model.shelves.featuredTags.map(\.name) == ["swift"])
+        #expect(opened.model.shelves.endorsements.map(\.id) == ["3"])
+    }
+
+    /// 設定で2つの棚を出すようにしたら、両方が届いてから一緒に出す。1つずつ続けて出すようにしたときも、先に頼んだ応答だけでは出さない。
+    @Test(arguments: [true, false])
+    func shelvesAddedInSettingsAppearTogether(atOnce: Bool) async throws {
+        let server = ProfileServer { $0.posts = [10]; $0.tags = ["scia"]; $0.endorsed = ["3"] }
+        let opened = Opened(server) { settings in
+            settings.showsProfileFeaturedTags = false
+            settings.showsProfileEndorsements = false
+        }
+        let model = opened.model
+        try await opened.load()
+        let tags = server.hold(.featuredTags), late = server.hold(.endorsements)
+        opened.settings.showsProfileFeaturedTags = true
+        if !atOnce { try await waitUntil { tags.waiterCount == 1 } }
+        opened.settings.showsProfileEndorsements = true
+        try await waitUntil { late.waiterCount == 1 }
+        tags.open()
+        // 先に届いたほうを受け取り終えるよう、ほかの読み込みを何度か往復させる。
+        for _ in 0..<10 { _ = await model.store.loadProfile([.account]) }
+        #expect(model.shelves.featuredTags.isEmpty)
+
+        late.open()
+        try await waitUntil { model.shelves.endorsements.map(\.id) == ["3"] }
+        #expect(model.shelves.featuredTags.map(\.name) == ["scia"])
+    }
+
+    /// 設定で片方の棚を出すようにしたら、もう片方も再読み込みする。読めていなかった棚も、一緒に出る。
+    @Test func addingShelfInSettingsReadsFailedShelfAgain() async throws {
+        let server = ProfileServer { $0.posts = [10]; $0.tags = ["scia"]; $0.endorsed = ["3"] }
+        server.refuse(.featuredTags)
+        let opened = Opened(server) { $0.showsProfileEndorsements = false }
+        try await opened.load()
+        #expect(opened.model.shelves == ProfileModel.Shelves())
+        server.accept()
+
+        opened.settings.showsProfileEndorsements = true
+        try await waitUntil { opened.model.shelves.endorsements.map(\.id) == ["3"] }
+        #expect(opened.model.shelves.featuredTags.map(\.name) == ["scia"])
     }
 
     // MARK: - 自動の読み込み
 
-    /// 電波が戻ったら、読めなかったヘッダーだけを読む。読めている並びは読まない。
-    @Test func recoveryReadsOnlyWhatFailed() async throws {
-        let server = ProfileServer { $0.posts = [10]; $0.pinned = [5]; $0.relationship = Relationship(id: "2", following: true) }
-        server.refuse(.relationship, .pinned)
+    /// 電波が戻ったら、読めなかった関係と続きだけを読む。読めている並びは読まない。読めなかった棚も、あとから現れて並んでいる投稿を押し下げるので読まない。
+    @Test(arguments: [false, true])
+    func recoveryReadsOnlyWhatFailed(olderFailed: Bool) async throws {
+        let server = ProfileServer {
+            $0.posts = Array((1...80).reversed())
+            $0.pinned = [5]
+            $0.tags = ["scia"]
+            $0.endorsed = ["3"]
+            $0.relationship = Relationship(id: "2", following: true)
+        }
+        server.refuse(.relationship, .pinned, .featuredTags, .endorsements, temporarily: true)
         let opened = Opened(server)
         try await opened.load()
         #expect(opened.model.store.followState == .loadFailed)
+        if olderFailed {
+            server.refuse(.posts, temporarily: true)
+            opened.model.approachEnd()
+            try await waitUntil { opened.display.footerState.failure != nil }
+        }
         server.accept()
-        let sent = server.requests
+        let sent = server.requests.count
 
         opened.model.recover()
         try await opened.settle()
-        #expect(Set(server.requests.dropFirst(sent.count)) == [
-            ProfileServer.Request(part: .relationship, purpose: .display), ProfileServer.Request(part: .pinned, purpose: .display),
-        ])
+        let relationship = ProfileServer.Request(part: .relationship, purpose: .display), older = ProfileServer.Request(part: .posts, purpose: .display)
+        #expect(Set(server.requests.dropFirst(sent)) == (olderFailed ? [relationship, older] : [relationship]))
         #expect(opened.model.store.followState == .following)
-        #expect(opened.model.shelves.pinned.map(\.id) == ["5"])
+        #expect(opened.display.statusIDs.last == (olderFailed ? "1" : "41"))
+        #expect(opened.model.shelves == ProfileModel.Shelves())
+    }
+
+    /// 「メディア」か絞り込みへ切り替えた先を読めず、前の並びが残っていれば、電波が戻っても切り替えた先を読まず、並びと末尾の失敗を残す。読むと、使う人の操作によらずに並びが入れ替わる。「再試行」を選択したら読む。
+    /// 前の並びが0件なら、電波が戻ったときに読む。読めなかった関係は、どちらでも読む。
+    /// - Parameter previous: 切り替える前に並んでいた投稿。
+    @Test(arguments: [true, false], [[10], []])
+    func recoveryAfterFailedSwitchKeepsPreviousRows(toMedia: Bool, previous: [Int]) async throws {
+        let server = ProfileServer { $0.posts = previous; $0.relationship = Relationship(id: "2", following: true) }
+        server.refuse(.relationship, temporarily: true)
+        let opened = Opened(server)
+        try await opened.load()
+        let part = toMedia ? ProfileServer.Part.media : .posts
+        server.refuse(part, temporarily: true)
+        opened.switchTimeline(toMedia: toMedia)
+        try await opened.settle()
+        server.accept()
+        server.change { $0.posts = [8]; $0.media = [8] }
+        let sent = server.requests.count
+
+        opened.model.recover()
+        try await opened.settle()
+        let relationship = ProfileServer.Request(part: .relationship, purpose: .display), switched = ProfileServer.Request(part: part, purpose: .display)
+        #expect(Set(server.requests.dropFirst(sent)) == (previous.isEmpty ? [relationship, switched] : [relationship]))
+        #expect(opened.model.store.followState == .following)
+        #expect(opened.display.statusIDs == (previous.isEmpty ? ["8"] : ["10"]))
+        #expect(opened.display.footerState.isFailed == !previous.isEmpty)
+
+        opened.model.retry()
+        try await opened.settle()
+        #expect(opened.display.statusIDs == ["8"])
+    }
+
+    /// 最初の投稿を待っている間に電波が戻っても、読めなかった棚は頼み直さず、関係だけを読む。
+    @Test func recoveryWhileWaitingForRowsDoesNotReadShelves() async throws {
+        let server = ProfileServer { $0.posts = [10]; $0.pinned = [5]; $0.relationship = Relationship(id: "2", following: true) }
+        server.refuse(.relationship, .pinned, .featuredTags, .endorsements, temporarily: true)
+        let posts = server.hold(.posts)
+        let opened = Opened(server)
+        opened.model.startIfNeeded()
+        // ヘッダーを読み終えて、投稿の応答だけを待つ。
+        try await waitUntil { posts.waiterCount == 1 && opened.tasks.runningCount == 1 }
+        #expect(opened.model.store.followState == .loadFailed)
+        server.accept()
+        let pinned = server.hold(.pinned)
+        let sent = server.requests.count
+
+        opened.model.recover()
+        try await waitUntil { opened.model.store.followState == .following }
+        posts.open()
+        try await waitUntil { !opened.display.entries.isEmpty || opened.clock.sleeperCount(remaining: ResponseWait.limit) == 1 }
+        #expect(opened.display.statusIDs == ["10"])
+        #expect(server.requests.dropFirst(sent).map(\.part) == [.relationship])
+        pinned.open()
+    }
+
+    /// 何も読めなかったあとに電波が続けて2度戻っても、棚は1度だけ頼み直し、最初の並びは棚と一緒に出す。
+    @Test func repeatedRecoveryShowsShelvesWithFirstRows() async throws {
+        let server = ProfileServer { $0.posts = [10]; $0.pinned = [5] }
+        server.refuse(temporarily: true)
+        let opened = Opened(server)
+        try await opened.load()
+        server.accept()
+        let posts = server.hold(.posts), pinned = server.hold(.pinned)
+        var firstShelves: ProfileModel.Shelves?
+        opened.model.onFirstShown = { [unowned model = opened.model] in firstShelves = model.shelves }
+        opened.model.recover()
+        try await waitUntil { posts.waiterCount == 1 && pinned.waiterCount == 1 }
+
+        opened.model.recover()
+        pinned.open()
+        try await waitUntil { !opened.model.store.pinned.isEmpty }
+        posts.open()
+        try await opened.settle()
+        #expect(opened.display.statusIDs == ["10"])
+        #expect(firstShelves?.pinned.map(\.id) == ["5"])
+        #expect(server.requests(.pinned).count == 2)
     }
 
     /// 一度読めたヘッダーは、pull to refreshに失敗しても、電波が戻ったときに読まない。読めた分を自動で新しくはしない。
@@ -644,13 +1183,139 @@ struct ProfileModelTests {
         let server = ProfileServer { $0.posts = [10]; $0.pinned = [5] }
         let opened = Opened(server)
         try await opened.load()
-        server.refuse()
+        server.refuse(temporarily: true)
         _ = await opened.model.refresh()
         #expect(opened.model.shelves.pinned.map(\.id) == ["5"])
         server.accept()
         let sent = server.requests.count
 
         opened.model.recover()
+        try await opened.settle()
+        #expect(server.requests.count == sent)
+    }
+
+    /// 投稿も棚も読めなかったあとに、電波が戻って自動で読むときも、引いて読むときも、投稿は棚の応答を待たずに出す。先に届いた棚は一緒に出す。
+    /// 間に合わなかった棚は応答が届いても、タブか絞り込みを替えても出さず、並べ直しもしない。読んでいる投稿も、選択したタブも、下がるため。次に引いたときに出す。
+    /// - Parameter toMedia: タブを替えるか。falseなら絞り込みを替える。
+    @Test(arguments: [true, false], [true, false])
+    func lateShelfAppearsOnlyWhenPulled(recovers: Bool, toMedia: Bool) async throws {
+        let server = ProfileServer { $0.posts = [10]; $0.media = [8]; $0.pinned = [5]; $0.tags = ["scia"] }
+        server.refuse(temporarily: true)
+        let opened = Opened(server)
+        try await opened.load()
+        opened.clock.advance(by: ResponseWait.limit)
+        server.accept()
+        let pinned = server.hold(.pinned), posts = server.hold(.posts)
+
+        if recovers { opened.model.recover() } else { Task { _ = await opened.model.refresh() } }
+        try await waitUntil { pinned.waiterCount == 1 && posts.waiterCount == 1 && !opened.model.store.featuredTags.isEmpty }
+        posts.open()
+        try await waitUntil { opened.display.statusIDs == ["10"] }
+        #expect(opened.model.shelves.featuredTags.map(\.name) == ["scia"])
+        #expect(opened.model.shelves.pinned.isEmpty)
+
+        let showCount = opened.display.entriesCalls.count
+        pinned.open()
+        try await opened.settle()
+        #expect(opened.model.shelves.pinned.isEmpty)
+        #expect(opened.display.entriesCalls.count == showCount)
+        opened.switchTimeline(toMedia: toMedia)
+        try await opened.settle()
+        #expect(opened.model.shelves.pinned.isEmpty)
+
+        _ = await opened.model.refresh()
+        #expect(opened.model.shelves.pinned.map(\.id) == ["5"])
+    }
+
+    /// 間に合わなかった棚も引けば再読み込みし、名前や数などのほかの応答を待たず、棚の応答が届いたところで出す。引いている間にタブを替えても同じ。
+    @Test(arguments: [true, false])
+    func pulledShelfAppearsWhenItArrives(switches: Bool) async throws {
+        let server = ProfileServer { $0.posts = [10]; $0.media = [8]; $0.pinned = [5] }
+        server.refuse(temporarily: true)
+        let opened = Opened(server)
+        try await opened.load()
+        opened.clock.advance(by: ResponseWait.limit)
+        server.accept()
+        let late = server.hold(.pinned)
+        opened.model.recover()
+        try await waitUntil { opened.display.statusIDs == ["10"] }
+        late.open()
+        try await opened.settle()
+
+        let pinned = server.hold(.pinned), account = server.hold(.account)
+        Task { _ = await opened.model.refresh() }
+        try await waitUntil { pinned.waiterCount == 1 && account.waiterCount == 1 }
+        if switches {
+            opened.model.select(.media)
+            try await waitUntil { opened.display.statusIDs == ["8"] }
+        }
+        pinned.open()
+        try await waitUntil { opened.model.shelves.pinned.map(\.id) == ["5"] }
+        #expect(account.waiterCount == 1)
+        account.open()
+        try await opened.settle()
+        #expect(opened.model.shelves.pinned.map(\.id) == ["5"])
+    }
+
+    /// 固定された投稿を棚に分けない設定でも、間に合わなかった分は、読んでいる投稿の上には足さず、絞り込みを替えても出さない。次に引いたときに先頭へ出す。
+    @Test func latePinnedPostsAppearInTimelineOnlyWhenPulled() async throws {
+        let server = ProfileServer { $0.posts = [10]; $0.pinned = [5] }
+        server.refuse(temporarily: true)
+        let opened = Opened(server) { $0.separatesProfilePinned = false }
+        try await opened.load()
+        opened.clock.advance(by: ResponseWait.limit)
+        server.accept()
+        let pinned = server.hold(.pinned)
+        opened.model.recover()
+        try await waitUntil { opened.display.statusIDs == ["10"] }
+
+        pinned.open()
+        try await opened.settle()
+        #expect(opened.display.entries.map(\.id) == [.status("10")])
+        opened.switchTimeline(toMedia: false)
+        try await opened.settle()
+        #expect(opened.display.entries.map(\.id) == [.status("10")])
+        _ = await opened.model.refresh()
+        #expect(opened.display.entries.map(\.id) == [.pinned("5"), .status("10")])
+    }
+
+    /// 投稿が並ぶのに間に合わなかった棚も、使う人が設定で出し直すか、自分の投稿の固定を変えたら、その応答が届いたところで出す。
+    @Test(arguments: [true, false])
+    func changingLateShelfShowsIt(inSettings: Bool) async throws {
+        let server = ProfileServer { $0.posts = [10]; $0.pinned = [5]; $0.tags = ["scia"] }
+        server.refuse()
+        let opened = Opened(server, of: "1")
+        try await opened.load()
+        server.accept()
+        let late = server.hold(inSettings ? .featuredTags : .pinned)
+        Task { _ = await opened.model.refresh() }
+        try await waitUntil { opened.display.statusIDs == ["10"] }
+        late.open()
+        try await opened.settle()
+        #expect(inSettings ? opened.model.shelves.featuredTags.isEmpty : opened.model.shelves.pinned.isEmpty)
+
+        if inSettings {
+            opened.settings.showsProfileFeaturedTags = false
+            try await waitUntil { !opened.model.store.featuredShelves.tags }
+            opened.settings.showsProfileFeaturedTags = true
+            try await waitUntil { opened.model.shelves.featuredTags.map(\.name) == ["scia"] }
+        } else {
+            server.change { $0.pinned = [6, 5] }
+            opened.model.statusDidSettle(.pin, try TimelineModelFixtures.status(6))
+            try await waitUntil { opened.model.shelves.pinned.map(\.id) == ["6", "5"] }
+        }
+    }
+
+    /// 存在しない人のように、待っても直らない失敗なら、電波が戻っても読まない。読むたびに、失敗の表示が読み込み中と入れ替わる。
+    @Test func permanentFailureIsNotReadOnRecovery() async throws {
+        let server = ProfileServer()
+        server.refuse()
+        let opened = Opened(server)
+        try await opened.load()
+        let sent = server.requests.count
+
+        opened.model.recover()
+        #expect(opened.display.contentState.failure != nil)
         try await opened.settle()
         #expect(server.requests.count == sent)
     }
@@ -672,11 +1337,14 @@ struct ProfileModelTests {
 
     // MARK: - ログアウトされたとき
 
-    /// 関係と投稿を読めないまま止まったら、フォローのボタンの場所を空けたままにせず、読めなかったことを出す。タブも出す。
-    @Test func stoppingBeforeResponsesShowsRelationshipFailureAndTabs() async throws {
-        let server = ProfileServer()
-        let relationship = server.hold(.relationship)
-        let posts = server.hold(.posts)
+    private var loggedOut: RequestAccount { RequestAccount(TimelineModelFixtures.credential(), isOtherAccount: false) }
+
+    /// 応答を待っている途中に、ほかの応答でログアウトが分かったら、タブと理由を出し、待っていた応答は届いたところで出す。関係を読めなければ、フォローのボタンの場所を空けたままにせず、読めなかったことを出す。
+    @Test(arguments: [true, false])
+    func responsesArrivingAfterLogoutAreShown(relationshipFails: Bool) async throws {
+        let server = ProfileServer { $0.posts = [10] }
+        if relationshipFails { server.refuse(.relationship) }
+        let relationship = server.hold(.relationship), posts = server.hold(.posts)
         let opened = Opened(server)
         var toldTabs = false
         opened.model.onHeaderChange = { [unowned model = opened.model] in toldTabs = model.showsTabs }
@@ -684,12 +1352,39 @@ struct ProfileModelTests {
         try await waitUntil { relationship.waiterCount == 1 && posts.waiterCount == 1 }
         #expect(!opened.model.showsTabs)
 
-        opened.model.stopUntilLogin(as: RequestAccount(TimelineModelFixtures.credential(), isOtherAccount: false))
-        #expect(opened.model.store.followState == .loadFailed)
+        opened.model.stopUntilLogin(as: loggedOut)
         #expect(toldTabs)
-        // 関係の読み込みはほかの画面とも共有するので、止まったあとも応答を待っている。
+        #expect(opened.display.contentState == .failed(.loginRequired(loggedOut)))
         relationship.open()
+        posts.open()
         try await opened.settle()
+        #expect(opened.display.statusIDs == ["10"])
+        #expect(opened.display.contentState == .loaded)
+        #expect(opened.display.footerState == .failed(.loginRequired(loggedOut)))
+        #expect(opened.model.store.followState == (relationshipFails ? .loadFailed : .notFollowing(locked: false)))
+    }
+
+    /// 引いて読んでいる途中にログアウトが分かっても、届いた新しい投稿は並べる。見せている間の新着は、もう読まない。
+    @Test func newestArrivingAfterLogoutIsShown() async throws {
+        let server = ProfileServer { $0.posts = [10] }
+        let opened = Opened(server, readsNewWhileShown: true)
+        try await opened.load()
+        opened.model.setVisible(true)
+        try await waitUntil { opened.clock.sleeperCount(remaining: pollingInterval) == 1 }
+        server.change { $0.posts = [11, 10] }
+        let posts = server.hold(.posts)
+        let refresh = Task { await opened.model.refresh()?.reason }
+        try await waitUntil { posts.waiterCount == 1 }
+
+        opened.model.stopUntilLogin(as: loggedOut)
+        posts.open()
+        #expect(await refresh.value == nil)
+        #expect(opened.display.statusIDs == ["11", "10"])
+        try await opened.settle()
+        let sent = server.requests.count
+        opened.clock.advance(by: pollingInterval)
+        #expect(opened.tasks.runningCount == 0)
+        #expect(server.requests.count == sent)
     }
 
     /// ログアウトされたと分かったあとに開くと、モデルを作ったところで止まる。ヘッダーをつなぐのがそのあとでも、出すと決めたタブが届く。
@@ -703,6 +1398,7 @@ struct ProfileModelTests {
         var showsTabs = false
         model.onHeaderChange = { [weak model] in showsTabs = model?.showsTabs == true }
         #expect(showsTabs)
+        #expect(model.store.followState == .loadFailed)
     }
 
     /// 止まったあとにフォローを選択しても、できなかったことを伝える。
@@ -711,7 +1407,7 @@ struct ProfileModelTests {
         try await opened.load()
         var failures: [ActionFailure] = []
         opened.model.onFollowFailure = { failures.append($0) }
-        opened.model.stopUntilLogin(as: RequestAccount(TimelineModelFixtures.credential(), isOtherAccount: false))
+        opened.model.stopUntilLogin(as: loggedOut)
 
         opened.server.refuse(.follow)
         opened.model.toggleFollow()
@@ -746,6 +1442,22 @@ struct ProfileModelTests {
         try await opened.settle()
         #expect(!opened.model.isRelationshipSlow)
         #expect(opened.model.store.followState == (isReturned ? .following : .unknown))
+    }
+
+    /// 関係が届いたあとは、棚の応答が長引いてもそろっても、ヘッダーに出すものは変わらない。再描画すると、並んだばかりの行までレイアウトし直す。
+    @Test func slowShelfDoesNotRedrawHeaderAfterRelationshipArrives() async throws {
+        let server = ProfileServer { $0.relationship = Relationship(id: "2", following: true) }
+        let pinned = server.hold(.pinned)
+        let opened = Opened(server)
+        opened.model.startIfNeeded()
+        try await waitUntil { pinned.waiterCount == 1 && opened.model.store.pendingParts == [.pinned] }
+        let changes = Mutex(0)
+        withObservationTracking { _ = opened.model.isRelationshipSlow } onChange: { changes.withLock { $0 += 1 } }
+
+        try await opened.clock.advance(by: slowDelay, afterSleeping: slowDelay)
+        pinned.open()
+        try await opened.settle()
+        #expect(changes.withLock { $0 } == 0)
     }
 
     /// 関係をキャッシュしていれば、すぐにボタンを出すので、待たない。
@@ -931,7 +1643,7 @@ struct ProfileModelTests {
         #expect(opened.model.shelves == shelves)
     }
 
-    /// 隠した棚は読まず、待ちもしない。開いているプロフィールで出すようにしたら、その棚だけを読んで出す。隠したら消す。
+    /// 隠した棚は読まず、待ちもしない。開いているプロフィールで出すようにしたら、読んで出す。隠したら消す。
     @Test func shelvesFollowSettings() async throws {
         let server = ProfileServer { $0.posts = [10]; $0.tags = ["scia"]; $0.endorsed = ["3"] }
         let opened = Opened(server) { settings in
@@ -947,7 +1659,6 @@ struct ProfileModelTests {
         #expect(server.requests(.endorsements).isEmpty)
         opened.settings.showsProfileEndorsements = true
         try await waitUntil { opened.model.shelves.endorsements.map(\.id) == ["3"] }
-        #expect(server.requests(.featuredTags).count == 1)
 
         opened.settings.showsProfileFeaturedTags = false
         try await waitUntil { opened.model.shelves.featuredTags.isEmpty }
@@ -995,7 +1706,8 @@ private final class ProfileServer: HTTPTransport {
         var gates: [Part: Gate] = [:]
         /// 門が開いたら、応答を返さずに切るもの。
         var disconnecting: Set<Part> = []
-        var refused: Set<Part> = []
+        /// 断るものと、断るときのステータス。
+        var refused: [Part: Int] = [:]
     }
 
     private struct Disconnected: Error {}
@@ -1029,17 +1741,20 @@ private final class ProfileServer: HTTPTransport {
     func release(_ part: Part) { state.withLock { $0.gates[part] = nil } }
 
     /// `parts`を断る。省くと全部を断る。
-    func refuse(_ parts: Part...) { state.withLock { $0.refused = Set(parts.isEmpty ? Part.allCases : parts) } }
+    /// - Parameter temporarily: 待てば直る失敗にするか。`MastodonClient`が自分では再送しない500を返す。
+    func refuse(_ parts: Part..., temporarily: Bool = false) {
+        state.withLock { $0.refused = Dictionary(uniqueKeysWithValues: (parts.isEmpty ? Part.allCases : parts).map { ($0, temporarily ? 500 : 403) }) }
+    }
 
-    func accept() { state.withLock { $0.refused = [] } }
+    func accept() { state.withLock { $0.refused = [:] } }
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let url = try #require(request.url)
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let received = Request(part: Self.part(url.path(), items), query: Dictionary(items.map { ($0.name, $0.value ?? "") }) { first, _ in first }, purpose: RequestPurpose.current)
-        let (gate, disconnects, isRefused, contents) = state.withLock { state in
+        let (gate, disconnects, refusal, contents) = state.withLock { state in
             state.requests.append(received)
-            return (state.gates[received.part], state.disconnecting.contains(received.part), state.refused.contains(received.part), state.contents)
+            return (state.gates[received.part], state.disconnecting.contains(received.part), state.refused[received.part], state.contents)
         }
         if disconnects {
             // 別のタスクで待つと、呼び出し元の取り消しが届かない。
@@ -1047,10 +1762,10 @@ private final class ProfileServer: HTTPTransport {
             throw Disconnected()
         }
         try await gate?.wait()
-        let body = isRefused ? Data(#"{"error":"This action is not allowed"}"#.utf8) : try Self.body(received, contents, accountID: url.pathComponents.dropFirst(4).first ?? "2")
+        let body = refusal != nil ? Data(#"{"error":"This action is not allowed"}"#.utf8) : try Self.body(received, contents, accountID: url.pathComponents.dropFirst(4).first ?? "2")
         var headers = ["Content-Type": "application/json"]
         if received.part == .endorsements, contents.hasMoreEndorsed { headers["Link"] = #"<https://example.social/api/v1/accounts/1/endorsements?max_id=1>; rel="next""# }
-        return (body, try #require(HTTPURLResponse(url: url, statusCode: isRefused ? 403 : 200, httpVersion: nil, headerFields: headers)))
+        return (body, try #require(HTTPURLResponse(url: url, statusCode: refusal ?? 200, httpVersion: nil, headerFields: headers)))
     }
 
     private static func part(_ path: String, _ items: [URLQueryItem]) -> Part {

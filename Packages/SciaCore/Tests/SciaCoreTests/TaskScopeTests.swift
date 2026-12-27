@@ -149,6 +149,34 @@ struct TaskScopeTests {
         try await waitUntil { parent.runningCount == 0 }
     }
 
+    /// 新しい処理を始めないと決めたら、走っている処理は子のものも最後まで走らせ、まだ走り出していない処理と、あとから頼まれた処理は始めない。あとから作った子も同じ。
+    @Test func stoppingAcceptanceFinishesRunningWork() async throws {
+        let parent = TaskScope()
+        let child = parent.child()
+        let gate = Gate()
+        var log: [String] = []
+        child.run(.action) {
+            try? await gate.wait()
+            log.append(Task.isCancelled ? "取り消し" : "完了")
+        }
+        try await waitUntil { gate.waiterCount == 1 }
+        let waiting = child.run(.action) { log.append("走り出す前") }
+
+        parent.stopAccepting()
+        for scope in [parent, child, parent.child()] {
+            #expect(!scope.isClosed)
+            #expect(scope.run(.action) { log.append("あとから") } == nil)
+            #expect(scope.run(key: "key", .replacing, .action) { log.append("あとから") } == nil)
+        }
+        await waiting?.value
+        gate.open()
+        try await waitUntil { parent.runningCount == 0 }
+        #expect(log == ["完了"])
+
+        parent.close()
+        #expect(child.isClosed)
+    }
+
     /// 閉じた親から作った子は、閉じたまま作る。
     @Test func childOfClosedScopeIsClosed() {
         let parent = TaskScope()

@@ -12,6 +12,8 @@ public struct ErrorPresentation: Hashable, Sendable {
     @_spi(FailureDisplay) public let code: String?
     /// ログアウトされたアカウント。理由を見せるところは、そのアカウントでログインし直すボタンを添える。
     public let loggedOutAccount: RequestAccount?
+    /// 待てば直る失敗か（`HTTPFailure.isTemporary`）。電波が戻ったときとレート制限が明けたときに、選択されなくても読み直すかを決めるのに使う。
+    public private(set) var isTemporary = false
 
     public init(message: String, code: String?, loggedOutAccount: RequestAccount? = nil) {
         self.message = message
@@ -36,11 +38,14 @@ public struct ErrorPresentation: Hashable, Sendable {
         default:
             self.init(message: error.localizedDescription, code: nil)
         }
+        isTemporary = HTTPFailure(error)?.isTemporary ?? false
     }
 
     /// 何が起きたかの一文を、理由の前に置いたもの。ログアウトされたアカウントは残す。
     public func leading(_ lead: String) -> ErrorPresentation {
-        ErrorPresentation(message: "\(lead)\n\(text)", code: nil, loggedOutAccount: loggedOutAccount)
+        var presentation = ErrorPresentation(message: "\(lead)\n\(text)", code: nil, loggedOutAccount: loggedOutAccount)
+        presentation.isTemporary = isTemporary
+        return presentation
     }
 
     /// ログアウトされていて一覧を読めない理由。SciaCoreの一覧のモデルは、止まったときに自分でこれを画面に渡す。

@@ -478,8 +478,8 @@ struct ProfileStoreTests {
         #expect(failures.count == (failsTags ? 1 : 0) + (failsEndorsements ? 1 : 0))
     }
 
-    /// 設定で隠した棚は読まず、読まなくてもタイムラインを待たせない。読むようにしたら、足した棚だけを読めばよい。
-    @Test func readsOnlyShownFeaturedShelvesAndReadsAddedOne() async throws {
+    /// 設定で隠した棚は読まず、読まなくてもタイムラインを待たせない。読むようにしたら、読む棚を全部再読み込みする。
+    @Test func readsOnlyShownFeaturedShelvesAndReadsAllAfterAdding() async throws {
         let known = try account()
         let tag = FeaturedTag(id: "7", name: "猫写真", statusesCount: 3)
         let tagReads = Mutex(0)
@@ -508,14 +508,15 @@ struct ProfileStoreTests {
         #expect(tagReads.withLock { $0 } == 0)
         #expect(endorsementReads.withLock { $0 } == 0)
 
-        let added = store.setFeaturedShelves(ProfileStore.FeaturedShelves(tags: true, endorsements: false))
-        #expect(added == [.featuredTags])
-        _ = await store.loadProfile(added)
+        let parts = store.setFeaturedShelves(ProfileStore.FeaturedShelves(tags: true, endorsements: false))
+        #expect(parts == [.featuredTags])
+        _ = await store.loadProfile(parts)
 
         #expect(store.featuredTags == [tag])
         #expect(tagReads.withLock { $0 } == 1)
         #expect(endorsementReads.withLock { $0 } == 0)
 
+        #expect(store.setFeaturedShelves(ProfileStore.FeaturedShelves(tags: true, endorsements: true)) == [.featuredTags, .endorsements])
         // 読まなくするだけなら、読むものはない。
         #expect(store.setFeaturedShelves(ProfileStore.FeaturedShelves(tags: false, endorsements: false)).isEmpty)
         _ = await store.loadProfile([.featuredTags, .endorsements])

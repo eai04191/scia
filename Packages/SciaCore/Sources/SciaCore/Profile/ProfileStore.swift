@@ -136,16 +136,19 @@ public final class ProfileStore {
     private(set) var hasMoreEndorsements = false
     /// 読む棚。設定で隠した棚は読まない。
     private(set) var featuredShelves: FeaturedShelves
-    /// 読み終えたもの。読めなかったものも含む。
-    private var settledParts: Set<ProfilePart> = []
     /// 一度でも読めたもの。
     private var loadedParts: Set<ProfilePart> = []
-    /// まだ一度も読めておらず、最後に読んだときに読めなかったもの。
-    private(set) var failedParts: Set<ProfilePart> = []
-    /// ヘッダーの棚（固定された投稿、注目のハッシュタグ、紹介している人）を読み終えた。読めなかったときも含み、読めなかったものを再読み込みしている間は含まない。
+    /// 一度でも応答が届いたもの。読めなかった応答と、使わなかった応答も含む。
+    private var respondedParts: Set<ProfilePart> = []
+    /// まだ一度も読めておらず、最後に届いた応答で読めなかったものと、その理由。
+    private(set) var failures: [ProfilePart: HTTPFailure] = [:]
+    /// 応答を待っているもの。
+    var pendingParts: Set<ProfilePart> { Set(pendingLoads.filter { !$0.value.isEmpty }.keys) }
+    /// ヘッダーの棚（固定された投稿、注目のハッシュタグ、紹介している人）の応答が、どれも一度は届いた。読めなかったときも含む。
+    /// 一度届いた棚を頼み直しても、待たない。固定などを変えたあとの応答を待つと、投稿を出すのがその分遅れる。
     /// 読まない棚は待たない。読んでいる途中で読まなくした棚も待たない。
     var isShelvesSettled: Bool {
-        settledParts.isSuperset(of: ProfilePart.shelves.subtracting(featuredShelves.hiddenParts))
+        ProfilePart.shelves.subtracting(featuredShelves.hiddenParts).isSubset(of: respondedParts)
     }
     /// 読めなかった関係を再読み込みしている途中。
     public private(set) var isReloadingRelationship = false
@@ -157,9 +160,11 @@ public final class ProfileStore {
     /// 今のタイムライン。切り替えるたびに作り直す。
     @ObservationIgnored private(set) var timeline: TimelineStore
 
-    /// それぞれを読み始めた回数。固定と解除を続けて選択したときのように読み込みが重なったら、遅れて届いた古い応答を捨てる。
-    /// アカウントは、編集したものを反映したときも数える。保存した編集より前に頼んだ読み込みが遅れて届いても、古い内容で戻さない。
-    private var loadCounts: [ProfilePart: Int] = [:]
+    /// それぞれの、応答を待っている読み込みの番号。一度も読み始めていなければnil、待っている応答がなければ空。
+    /// 届いても使わないと決まった応答の番号は、届く前に除く。
+    private var pendingLoads: [ProfilePart: Set<Int>] = [:]
+    /// 最後に読み始めた読み込みの番号。
+    @ObservationIgnored private var lastLoad = 0
     /// 削除した投稿のID。削除の前に読み始めた固定された投稿の応答で、戻さないようにする。
     private var deletedIDs: Set<Status.ID> = []
     /// 自分のプロフィールか。
@@ -206,39 +211,64 @@ public final class ProfileStore {
         guard updated.id == account.id else { return }
         // 関係はメニューを開くたびに再読み込みするので、同じなら入れない。入れるとヘッダーを再描画する。
         if relationship != updated { relationship = updated }
-        setFailed(.relationship, false)
+        setFailure(nil, of: .relationship)
     }
 
     public var followState: FollowState {
-        FollowState(account: account, relationship: relationship, isMyself: isMyself, relationshipFailed: failedParts.contains(.relationship))
+        FollowState(account: account, relationship: relationship, isMyself: isMyself, relationshipFailed: failures[.relationship] != nil)
     }
 
-    /// 読み始めたことを数え、応答が届いたときに一番新しい読み込みのものかを見分ける番号を返す。
-    private func beginLoading(_ part: ProfilePart) -> Int {
-        loadCounts[part, default: 0] += 1
-        return loadCounts[part, default: 0]
+    /// 読み始めたことを記録し、応答が届いたら`finishLoading(_:_:error:)`に渡す番号を返す。
+    /// - Parameter afterChange: 中身か読む棚を変えたあとの読み込みか。変える前の中身に戻さないよう、先に読み始めたものの応答は、届いても使わない。
+    private func beginLoading(_ part: ProfilePart, afterChange: Bool) -> Int {
+        lastLoad += 1
+        pendingLoads[part] = (afterChange ? [] : pendingLoads[part, default: []]).union([lastLoad])
+        return lastLoad
+    }
+
+    /// 応答が届いたことを記録する。
+    /// 読み込みが重なっていたら、あとから読み始めたものを待たず、届いた順に使う。待つと、最初の並びも、読めなかったことも、出すのが遅れる。
+    /// - Parameter error: 読めなかった理由。読めたらnil。取り消しは応答ではないので、待つのをやめるだけにする。
+    /// - Returns: 届いた中身に差し替えるか。あとから読み始めたものの中身に差し替えたあとに、遅れて届いた古い応答では戻さない。
+    private func finishLoading(_ part: ProfilePart, _ load: Int, error: (any Error)?) -> Bool {
+        let failure = error.flatMap { HTTPFailure($0) }
+        if error == nil || failure != nil { respondedParts.insert(part) }
+        guard let pending = pendingLoads[part], pending.contains(load) else { return false }
+        guard error == nil else {
+            pendingLoads[part] = pending.filter { $0 != load }
+            if let failure, !loadedParts.contains(part) { setFailure(failure, of: part) }
+            return false
+        }
+        pendingLoads[part] = pending.filter { $0 > load }
+        loadedParts.insert(part)
+        setFailure(nil, of: part)
+        return true
+    }
+
+    /// `loadProfile(_:afterChange:)`で頼んだものの応答。
+    private typealias Response = (part: ProfilePart, load: Int, result: Result<Loaded, any Error>)
+
+    private enum Loaded: Sendable {
+        case account(Account)
+        case relationship(Relationship?)
+        case pinned([Status])
+        case featuredTags([FeaturedTag])
+        case endorsements(AccountListPage)
     }
 
     /// `parts`を並行して読み、届いたものから差し替える。どれかが失敗しても、ほかの結果は反映する。読まない棚は、`parts`に入っていても読まない。
+    /// - Parameter afterChange: 中身か読む棚を変えたあとの読み込みか。変える前に頼んだ応答は使わない。1回の変更で棚が1つずつ替わらないよう、全部届いてから一度に差し替える。
     /// - Returns: 失敗したものと、その理由。
-    func loadProfile(_ parts: Set<ProfilePart> = Set(ProfilePart.allCases)) async -> [ProfilePart: any Error] {
-        enum Loaded: Sendable {
-            case account(Account)
-            case relationship(Relationship?)
-            case pinned([Status])
-            case featuredTags([FeaturedTag])
-            case endorsements(AccountListPage)
-        }
+    func loadProfile(_ parts: Set<ProfilePart> = Set(ProfilePart.allCases), afterChange: Bool = false) async -> [ProfilePart: any Error] {
         let id = account.id
         let api = api
         let relationships = relationships
         let pageSize = pageSize
         let started = ProfilePart.allCases
             .filter { parts.contains($0) && !featuredShelves.hiddenParts.contains($0) }
-            .map { (part: $0, count: beginLoading($0)) }
-        settledParts.subtract(failedParts.intersection(started.map(\.part)))
-        return await withTaskGroup(of: (ProfilePart, Int, Result<Loaded, any Error>).self) { group -> [ProfilePart: any Error] in
-            for (part, count) in started {
+            .map { (part: $0, load: beginLoading($0, afterChange: afterChange)) }
+        return await withTaskGroup(of: Response.self) { group -> [ProfilePart: any Error] in
+            for (part, load) in started {
                 group.addTask {
                     let result: Result<Loaded, any Error> = await Result {
                         switch part {
@@ -252,67 +282,70 @@ public final class ProfileStore {
                         case .endorsements: .endorsements(try await api.endorsements(id, Self.endorsementsPageSize))
                         }
                     }
-                    return (part, count, result)
+                    return (part, load, result)
                 }
             }
             var failures: [ProfilePart: any Error] = [:]
-            for await (part, count, result) in group {
-                // あとから読み始めた再読み込みがあれば、その結果に任せる。タイムラインを出すのは待たせない。
-                settledParts.insert(part)
-                if case .failure(let error) = result { failures[part] = error }
-                guard count == loadCounts[part] else { continue }
-                switch result {
-                case .success(let loaded):
-                    setFailed(part, false)
-                    loadedParts.insert(part)
-                    switch loaded {
-                    case .account(let account):
-                        self.account = account
-                    case .relationship(let relationship):
-                        didLoadRelationship(relationship)
-                    case .pinned(let pinned):
-                        loadedPinned = pinned.filter { !deletedIDs.contains($0.id) }
-                    case .featuredTags(let tags):
-                        featuredTags = tags
-                    case .endorsements(let page):
-                        endorsements = page.accounts
-                        hasMoreEndorsements = page.nextMaxID != nil
-                    }
-                case .failure:
-                    setFailed(part, !loadedParts.contains(part))
-                }
+            var arrived: [Response] = []
+            for await response in group {
+                if case .failure(let error) = response.result { failures[response.part] = error }
+                arrived.append(response)
+                guard !afterChange || arrived.count == started.count else { continue }
+                arrived.forEach(receive)
+                arrived = []
             }
             return failures
         }
     }
 
-    /// `isShelvesSettled`になるまで待つ。棚が後から現れてタイムラインを押し下げないよう、最初の並びはこれを待って出す。
-    func waitForShelves() async {
-        for await isSettled in Observations({ self.isShelvesSettled }) where isSettled { return }
+    private func receive(_ response: Response) {
+        let loaded: Loaded
+        do {
+            loaded = try response.result.get()
+        } catch {
+            _ = finishLoading(response.part, response.load, error: error)
+            return
+        }
+        guard finishLoading(response.part, response.load, error: nil) else { return }
+        switch loaded {
+        case .account(let account):
+            self.account = account
+        case .relationship(let relationship):
+            didLoadRelationship(relationship)
+        case .pinned(let pinned):
+            loadedPinned = pinned.filter { !deletedIDs.contains($0.id) }
+        case .featuredTags(let tags):
+            featuredTags = tags
+        case .endorsements(let page):
+            endorsements = page.accounts
+            hasMoreEndorsements = page.nextMaxID != nil
+        }
     }
 
     /// 固定された投稿だけを再読み込みする。自分の投稿をプロフィールに固定したり外したりしたあとに呼ぶ。
     /// 固定した順にどう並ぶかはサーバーが決めるため、クライアント側で差し込まずに再読み込みする。
     /// どの投稿をどの順に並べるかだけを応答に合わせ、前から並べていた投稿はローカルのものを残す。待つ間に`updateStatus`で反映したお気に入りなどを、読み始めた時点の応答で戻さないため。
-    /// あとから読み始めた再読み込みがあれば、この応答は捨てる。
     func reloadPinned() async throws {
-        let count = beginLoading(.pinned)
-        let pinned = try await api.statuses(account.id, AccountStatusFilter(pinned: true), TimelineQuery(limit: pageSize)).statuses
-        guard count == loadCounts[.pinned] else { return }
+        let load = beginLoading(.pinned, afterChange: true)
+        let pinned: [Status]
+        do {
+            pinned = try await api.statuses(account.id, AccountStatusFilter(pinned: true), TimelineQuery(limit: pageSize)).statuses
+        } catch {
+            _ = finishLoading(.pinned, load, error: error)
+            throw error
+        }
+        guard finishLoading(.pinned, load, error: nil) else { return }
         let current = Dictionary(loadedPinned.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         loadedPinned = pinned.filter { !deletedIDs.contains($0.id) }.map { current[$0.id] ?? $0 }
-        settledParts.insert(.pinned)
-        setFailed(.pinned, false)
-        loadedParts.insert(.pinned)
     }
 
     /// 読む棚を変える。読まなくした棚の中身は消さない。出すかどうかは、設定で決める。
-    /// - Returns: 読むようにした棚。続けて`loadProfile(_:)`に渡して読む。
+    /// - Returns: 読む棚を増やしたら、読む棚の全部。続けて`loadProfile(_:afterChange:)`に渡して読む。増やさなければ空。
     func setFeaturedShelves(_ shelves: FeaturedShelves) -> Set<ProfilePart> {
         guard shelves != featuredShelves else { return [] }
-        let added = shelves.parts.subtracting(featuredShelves.parts)
+        let adds = !shelves.parts.isSubset(of: featuredShelves.parts)
         featuredShelves = shelves
-        return added
+        return adds ? shelves.parts : []
     }
 
     /// プロフィールのヘッダーの、注目のハッシュタグと紹介している人の棚のうち、読むもの。
@@ -356,14 +389,15 @@ public final class ProfileStore {
     }
 
     /// 変わったときだけ書き換える。同じ値でも書き換えると、`followState`を出しているヘッダーが再描画される。
-    private func setFailed(_ part: ProfilePart, _ failed: Bool) {
-        guard failedParts.contains(part) != failed else { return }
-        if failed { failedParts.insert(part) } else { failedParts.remove(part) }
+    private func setFailure(_ failure: HTTPFailure?, of part: ProfilePart) {
+        guard failures[part] != failure else { return }
+        failures[part] = failure
     }
 
-    /// 読み込みをやめたときに呼ぶ。まだ読めていない関係は、読めなかったことにする。フォローのボタンの場所を、読み込む前のまま残さないため。読めている関係は、そのまま出る。
+    /// ログアウトされて、新しく読むのをやめたときに呼ぶ。まだ読めておらず、応答も待っていない関係は、読めなかったことにする。フォローのボタンの場所を、読み込む前のまま残さないため。
     func stopLoading() {
-        setFailed(.relationship, true)
+        guard !loadedParts.contains(.relationship), !pendingParts.contains(.relationship) else { return }
+        setFailure(.unauthorized, of: .relationship)
     }
 
     /// タイムラインを切り替え、新しいタイムラインを返す。同じなら作り直さずnilを返す。
@@ -402,7 +436,8 @@ public final class ProfileStore {
     func apply(edited account: Account) {
         guard account.id == self.account.id else { return }
         self.account = account
-        _ = beginLoading(.account)
+        // 保存した編集より前に頼んだ応答が遅れて届いても、古い内容で戻さない。
+        pendingLoads[.account]?.removeAll()
     }
 
     /// 固定された投稿と今のタイムラインの、IDが一致する投稿を書き換える。タイムラインのブーストは、中の元の投稿のIDでも一致させる。

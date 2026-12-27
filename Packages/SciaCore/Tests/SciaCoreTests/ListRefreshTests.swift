@@ -123,6 +123,24 @@ struct ListRefreshTests {
         #expect(model.display.entries.first?.id == list.entryID(server.newest))
     }
 
+    /// 並べたら、ほかの処理を待たずに終わる。更新コントロールを閉じるまでに間が空くと、画面が一番上まで戻らずに止まることがある（`RefreshableModel.refresh()`）。
+    /// ホーム、通知、検索は、並べたあとに読み込みの処理が終わるのを待ってから終わるので、含めない。
+    @Test(arguments: [TestedList.bookmarks, .notificationRequests, .accountNotifications, .followers, .profile])
+    func refreshEndsRightAfterShowingNewest(list: TestedList) async throws {
+        let server = ListServer(list)
+        let model = list.makeModel(server)
+        defer { model.stop() }
+        try await model.load()
+        server.grow(to: server.newest + 1)
+
+        let refresh = RefreshInProgress(model)
+        var hadEndedByNextJob: Bool?
+        model.display.onceWhenShowingEntries = { Task { hadEndedByNextJob = refresh.hasEnded } }
+        try await waitUntil { hadEndedByNextJob != nil }
+        #expect(hadEndedByNextJob == true)
+        #expect(model.display.entries.first?.id == list.entryID(server.newest))
+    }
+
     /// pull to refreshしたあとに止まったら、読み込みが始まる前でも、読んでいる途中でも、そこで終わる。
     @Test(arguments: TestedList.allCases, [true, false])
     func refreshEndsWhenStopped(list: TestedList, beforeLoading: Bool) async throws {

@@ -81,7 +81,7 @@ final class ProfileTabLoadingViewController: UIViewController {
     }
 
     private func load() {
-        guard !tasks.isClosed else { return }
+        guard tasks.isAccepting else { return }
         state = .loading
         setNeedsUpdateContentUnavailableConfiguration()
         loadTask?.cancel()
@@ -96,7 +96,8 @@ final class ProfileTabLoadingViewController: UIViewController {
                     onLoad?(account)
                 }
             } catch {
-                guard let self, !Task.isCancelled else { return }
+                // ログアウトされたと分かったあとに届いた失敗では、出している理由を替えない。
+                guard let self, !Task.isCancelled, tasks.isAccepting else { return }
                 state = .failed(ErrorPresentation(error))
                 setNeedsUpdateContentUnavailableConfiguration()
             }
@@ -127,16 +128,16 @@ final class ProfileTabLoadingViewController: UIViewController {
 
 /// 一覧ではないが、読めなかったアカウントを一覧と同じときに読めるよう、セッションに登録する。
 extension ProfileTabLoadingViewController: SessionList {
-    /// 読めなかったままなら、選択しなくても読む。開いていれば、読めたらプロフィール画面に差し替わる。
+    /// 読めなかったままで、待てば直る失敗なら、選択しなくても読む。開いていれば、読めたらプロフィール画面に差し替わる。
     func recover() {
-        guard case .failed = state else { return }
+        guard case .failed(let reason) = state, reason.isTemporary else { return }
         load()
     }
 
-    /// 読めているアカウントは、開いたときに渡せるよう残す。
+    /// 読めているアカウントは、開いたときに渡せるよう残す。読んでいる途中なら続け、読めたらプロフィール画面に差し替えさせる。
     func stopUntilLogin(as account: RequestAccount) {
-        guard !tasks.isClosed else { return }
-        tasks.close()
+        guard tasks.isAccepting else { return }
+        tasks.stopAccepting()
         if case .loaded = state { return }
         state = .failed(.loginRequired(account))
         setNeedsUpdateContentUnavailableConfiguration()

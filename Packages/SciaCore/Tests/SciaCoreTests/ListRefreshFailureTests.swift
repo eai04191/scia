@@ -53,7 +53,8 @@ struct ListRefreshFailureTests {
     #endif
 
     /// 最初の読み込みの途中に頼み、最初のページは並んで、続けて読む分だけ読めなかったときも、行を残したまま理由を渡す。失敗したままの扱いにはしないので、あとで通信が戻っても、続きを読み足した並びを先頭のページに戻さない。
-    @Test(arguments: reporting)
+    /// プロフィールは、並ぶ前に引いても続けて読まないので除く（`ProfileModelTests`）。
+    @Test(arguments: reporting.filter { $0 != .profile })
     func failureAfterFirstPageArrivesIsReturned(list: TestedList) async throws {
         let first = Gate()
         let server = ListServer(list) { request in
