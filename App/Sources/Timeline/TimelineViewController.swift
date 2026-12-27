@@ -553,9 +553,24 @@ final class TimelineViewController: UIViewController, NavigationBarTapPassing {
             let failure = await refresh()
             guard let self else { return }
             refreshTask = nil
-            refreshControl.endRefreshing()
+            endRefreshing()
             if let failure { onRefreshFailure?(failure, anchor) }
         }
+    }
+
+    /// 更新コントロールを閉じる。
+    ///
+    /// 引いて離したあとの戻りを`startSpringScroll`が止めると、UIKitは、まだ戻っている途中だと見なしたままになる。
+    /// そのまま閉じると一番上へ動かさないので、一番上が更新コントロールの高さだけ空いて止まり、次に引いても再読み込みが始まらない。
+    /// 何も動かしていなければ、戻り終えたことにしてから閉じる。`springScroll`で動かしている途中なら、行き先が更新コントロールの高さだけ上へ移り、そのまま一番上まで動く。
+    private func endRefreshing() {
+        if springScroll == nil, !isUserScrolling, !collectionView.isScrollAnimating {
+            let offset = collectionView.contentOffset
+            collectionView.stopScrollingAndZooming()
+            // 一番上より上に空いているところから、動かさずに一番上へ移される。ここで戻して、閉じる動きに任せる。
+            collectionView.contentOffset = offset
+        }
+        refreshControl.endRefreshing()
     }
 
     /// 他のタブにいる間に表示が変わっても既読にしないため、画面に出たときに改めて報告する。
