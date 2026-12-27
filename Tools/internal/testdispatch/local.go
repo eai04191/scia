@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"scia.tools/internal/checkstamp"
 	"scia.tools/internal/steptime"
 	"scia.tools/internal/tool"
 	"strings"
@@ -78,18 +77,30 @@ func (d *dispatcher) takeLocalSlot() (*os.File, int, error) {
 	return nil, 0, nil
 }
 
-// runLocally は、このMacの枠を取ったあとに走らせる。
-func (d *dispatcher) runLocally(j *job, number int) error {
+// tryLocally は、このMacの枠が空いていれば、そこで走らせる。走らせたかを返す。
+func (d *dispatcher) tryLocally(j *job, reason string) (bool, error) {
+	lock, number, err := d.takeLocalSlot()
+	if err != nil || lock == nil {
+		return false, err
+	}
+	defer lock.Close()
+	j.notice.Stop()
+	if err := j.ticket.leave(); err != nil {
+		return true, err
+	}
+	if reason != "" {
+		fmt.Fprintf(d.stderr, "%sので、このMacで走らせます\n", reason)
+	}
 	if err := steptime.Append(os.Getenv("SCIA_STEP_LOG"), fmt.Sprintf("place\tlocal-%d\n", number)); err != nil {
-		return err
+		return true, err
 	}
 	if err := steptime.Record("wait-slot", j.queued.Unix(), 0, time.Now().Unix()); err != nil {
-		return err
+		return true, err
 	}
-	if tree, err := checkstamp.TreeOf(j.snapshot.root, j.snapshot.env); err == nil && tree != j.snapshot.tree {
-		fmt.Fprintln(os.Stderr, "頼んだあとに作業ツリーが変わったので、今の中身で走らせます")
+	if tree, err := j.snapshot.currentTree(); err == nil && tree != j.snapshot.tree {
+		fmt.Fprintln(d.stderr, "頼んだあとに作業ツリーが変わったので、今の中身で走らせます")
 	}
-	return j.local()
+	return true, j.local()
 }
 func (d *dispatcher) run(name string, args ...string) error {
 	return tool.WaitContext(d.ctx, command(name, args...))

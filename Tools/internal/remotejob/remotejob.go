@@ -89,6 +89,8 @@ type Request struct {
 	Output []string `json:"output,omitempty"`
 	// 前の依頼が残したビルドを、ビルドせずに使うことのあるコマンド
 	ReusesBuild bool `json:"reusesBuild,omitempty"`
+	// 中身を信用しない。資格情報とほかの作業コピーを読めないsandboxの中で走らせる
+	Proof bool `json:"proof,omitempty"`
 
 	Tree string `json:"tree"`
 	// 手元の、送った中身のいちばん上のパス。同じ場所からの依頼には、前に使った作業コピーを優先して使う
@@ -127,6 +129,8 @@ const (
 	EventOutput EventName = "output"
 	EventStep   EventName = "step"
 	EventDone   EventName = "done"
+	// sandboxの中の頼んだ側へ。手元の枠を取ったので、自分で走らせてよい
+	EventLocal EventName = "local"
 )
 
 type Event struct {

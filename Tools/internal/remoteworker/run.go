@@ -50,19 +50,26 @@ func (w *worker) receiveRequest() error {
 }
 
 // command は、頼まれたコマンドを、作業コピーの中で走らせる形にする。
-func (w *worker) command() *exec.Cmd {
-	args := []string{"-i"}
-	for _, arg := range w.request.Command {
-		args = append(args, strings.ReplaceAll(arg, remotejob.SimArgument, w.slot.sim))
+func (w *worker) command() (*exec.Cmd, error) {
+	var words []string
+	for _, word := range w.request.Command {
+		words = append(words, strings.ReplaceAll(word, remotejob.SimArgument, w.slot.sim))
 	}
-	cmd := exec.Command("caffeinate", args...)
-	cmd.Dir = filepath.Join(w.copy.root, w.request.Dir)
-	cmd.Env = os.Environ()
+	environment := os.Environ()
 	if w.request.Commit != "" {
-		cmd.Env = append(cmd.Env, "SCIA_GIT_BRANCH="+w.request.Branch, "SCIA_GIT_COMMIT="+w.request.Commit)
+		environment = append(environment, "SCIA_GIT_BRANCH="+w.request.Branch, "SCIA_GIT_COMMIT="+w.request.Commit)
 	}
-	cmd.Env = append(cmd.Env, w.request.Env...)
-	return cmd
+	if w.request.Proof {
+		var err error
+		if words, err = w.proofCommand(words); err != nil {
+			return nil, err
+		}
+	} else {
+		environment = append(environment, w.request.Env...)
+	}
+	cmd := exec.Command("caffeinate", append([]string{"-i"}, words...)...)
+	cmd.Dir, cmd.Env = filepath.Join(w.copy.root, w.request.Dir), environment
+	return cmd, nil
 }
 
 // check は、コマンドを走らせて終了コードを返す。止める必要がある間は、走らせながら見張る。
@@ -80,7 +87,10 @@ func (w *worker) check() (int, error) {
 	if err := w.forgetOutputs(); err != nil {
 		return 0, err
 	}
-	cmd := w.command()
+	cmd, err := w.command()
+	if err != nil {
+		return 0, err
+	}
 	if w.request.Report == remotejob.ReportStream {
 		w.output.setLog(log)
 		defer w.output.setLog(nil)
@@ -151,7 +161,7 @@ func (w *worker) execute() (remotejob.Event, error) {
 		return done, err
 	}
 	done.Code = code
-	if code != 0 {
+	if code != 0 && !w.request.Proof {
 		if done.Results, err = w.saveFailure(); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 		}

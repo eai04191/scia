@@ -199,7 +199,7 @@ func (d *dispatcher) connect(j *job, slots []string, allowed func() ([]string, e
 		return result{}, local.error
 	}
 	if code != 255 && code != missingWorker {
-		fmt.Fprintf(os.Stderr, "error: 別のMacのworkerが途中で終わりました（%v）\n%s", err, stderr.String())
+		fmt.Fprintf(d.stderr, "error: 別のMacのworkerが途中で終わりました（%v）\n%s", err, stderr.String())
 		return result{code: remotejob.ExitRemoteFault}, nil
 	}
 	return result{outcome: unreachable, code: code, reason: lastLine(stderr.String()), accepted: s.accepted}, nil
@@ -275,11 +275,11 @@ func (s *session) receive() (result, error) {
 		}
 		switch kind {
 		case remotejob.KindStdout:
-			if _, err := os.Stdout.Write(payload); err != nil {
+			if _, err := s.d.stdout.Write(payload); err != nil {
 				return result{}, localError{err}
 			}
 		case remotejob.KindStderr:
-			_, _ = os.Stderr.Write(payload)
+			_, _ = s.d.stderr.Write(payload)
 		case remotejob.KindPatch:
 			patch = append(patch, payload...)
 		case remotejob.KindFiles:
@@ -317,7 +317,7 @@ func (s *session) receive() (result, error) {
 				continue
 			case remotejob.EventDone:
 				if event.Text != "" {
-					fmt.Fprintf(os.Stderr, "error: 別のMacで走らせられませんでした: %s\n", event.Text)
+					fmt.Fprintf(s.d.stderr, "error: 別のMacで走らせられませんでした: %s\n", event.Text)
 				}
 				return result{code: event.Code, results: event.Results, changed: event.Changed, patch: patch, output: output}, nil
 			}
@@ -334,7 +334,7 @@ func (s *session) handle(event remotejob.Event) error {
 			return localError{err}
 		}
 		if local := remotejob.XcodeBuild(); event.Xcode != "" && local != "" && event.Xcode != local {
-			fmt.Fprintf(os.Stderr, "Xcodeのバージョンが違います（このMacは%s、別のMacは%s）\n", local, event.Xcode)
+			fmt.Fprintf(s.d.stderr, "Xcodeのバージョンが違います（このMacは%s、別のMacは%s）\n", local, event.Xcode)
 		}
 	case remotejob.EventAccepted:
 		s.mutex.Lock()

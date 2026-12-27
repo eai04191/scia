@@ -13,23 +13,26 @@ func git(args ...string) (string, error) {
 	data, err := tool.Output("git", args...)
 	return strings.TrimSpace(string(data)), err
 }
-func Tree() (string, error) { return TreeOf("", nil) }
+func Tree() (string, error) {
+	return TreeOf(func(args ...string) *exec.Cmd { return exec.Command("git", args...) }, "")
+}
 
-// TreeOf は、dirの作業ツリーの今の中身（commitしていない変更も含む）のtreeを作って返す。indexは変えない。envはgitに足す環境変数。
-func TreeOf(dir string, env []string) (string, error) {
-	command := func(extra []string, args ...string) (string, error) {
-		cmd := exec.Command("git", args...)
-		cmd.Dir = dir
-		cmd.Env = append(append(os.Environ(), env...), extra...)
+// TreeOf は、gitが返すコマンドの見る作業ツリーの、今の中身（commitしていない変更も含む）のtreeを作って返す。indexは変えない。temporaryは、一時ファイルを置くフォルダー。
+func TreeOf(git func(args ...string) *exec.Cmd, temporary string) (string, error) {
+	command := func(index string, args ...string) (string, error) {
+		cmd := git(args...)
+		if index != "" {
+			cmd.Env = append(cmd.Environ(), "GIT_INDEX_FILE="+index)
+		}
 		cmd.Stderr = os.Stderr
 		out, err := cmd.Output()
 		return strings.TrimSpace(string(out)), err
 	}
-	index, err := command(nil, "rev-parse", "--path-format=absolute", "--git-path", "index")
+	index, err := command("", "rev-parse", "--path-format=absolute", "--git-path", "index")
 	if err != nil {
 		return "", err
 	}
-	copied, err := os.MkdirTemp("", "scia-index-")
+	copied, err := os.MkdirTemp(temporary, "scia-index-")
 	if err != nil {
 		return "", err
 	}
@@ -42,10 +45,10 @@ func TreeOf(dir string, env []string) (string, error) {
 	if err != nil && !os.IsNotExist(err) {
 		return "", err
 	}
-	if _, err = command([]string{"GIT_INDEX_FILE=" + path}, "add", "-A"); err != nil {
+	if _, err = command(path, "add", "-A"); err != nil {
 		return "", err
 	}
-	return command([]string{"GIT_INDEX_FILE=" + path}, "write-tree")
+	return command(path, "write-tree")
 }
 func stampDir(kind string) (string, error) {
 	common, err := git("rev-parse", "--git-common-dir")

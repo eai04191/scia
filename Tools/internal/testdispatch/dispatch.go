@@ -26,7 +26,8 @@ import (
 const usage = `使い方: Tools/run test-dispatch dispatch <check|test|check-test> '<SIM>' '<ONLY>' [front]
         Tools/run test-dispatch remote <check|test|check-test>
         Tools/run test-dispatch remote test-core [--filter <正規表現>]...
-        Tools/run test-dispatch remote [--root <フォルダー>] [--include <パス>]... [--output <パス>]... -- [<名前>=<値>]... <コマンド> [<引数>]...`
+        Tools/run test-dispatch remote [--root <フォルダー>] [--include <パス>]... [--output <パス>]... -- [<名前>=<値>]... <コマンド> [<引数>]...
+        Tools/run test-dispatch serve <複製> <フォルダー>`
 
 // SciaCoreのテストだけを走らせるターゲット
 const coreTarget = "test-core"
@@ -38,6 +39,8 @@ const (
 
 type dispatcher struct {
 	ctx context.Context
+	// 走らせたコマンドの出力と、このツールの表示の出力先
+	stdout, stderr io.Writer
 	// Sciaの共有の.git
 	shared string
 	// 順番待ちのチケットと、このMacの枠のロックを置くフォルダー
@@ -63,12 +66,15 @@ type job struct {
 	// 一緒に送るものと、受け取るもの。どちらも.gitignoreの対象のパス
 	include, output []string
 
+	place    place
 	request  remotejob.Request
 	snapshot *snapshot
 	// includeを固めたファイル
 	files string
 	// このMacで走らせるときの処理
-	local  func() error
+	local func() error
+	// 書き換わったファイルの差分を反映する処理
+	apply  func(patch []byte) error
 	ticket ticket
 	queued time.Time
 	// 長く待っていることを出す
@@ -87,7 +93,7 @@ func newDispatcher(ctx context.Context) (*dispatcher, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &dispatcher{ctx: ctx, shared: shared, slots: filepath.Join(shared, "scia-test-slots"), localOnly: os.Getenv("SCIA_REMOTE_TEST") == "local"}
+	d := &dispatcher{ctx: ctx, stdout: os.Stdout, stderr: os.Stderr, shared: shared, slots: filepath.Join(shared, "scia-test-slots"), localOnly: os.Getenv("SCIA_REMOTE_TEST") == "local"}
 	d.reachability = reachability{filepath.Join(d.slots, "remote-outage.json")}
 	if err := os.MkdirAll(d.slots, 0755); err != nil {
 		return nil, err
@@ -99,43 +105,51 @@ func newDispatcher(ctx context.Context) (*dispatcher, error) {
 	return d, err
 }
 
-// prepare は、頼まれたときの中身を記録し、別のMacへ送る依頼を組み立てる。
-func (d *dispatcher) prepare(j *job, root string) error {
+// prepare は、頼まれたときの中身を記録し、別のMacへ送る依頼に書く。
+func (d *dispatcher) prepare(j *job) error {
 	var err error
-	if j.snapshot, err = takeSnapshot(root, d.shared); err != nil {
+	if j.snapshot, err = takeSnapshot(j.place, d.shared); err != nil {
 		return err
 	}
 	r := &j.request
 	r.Tree, r.Source, r.Foreign = j.snapshot.tree, j.snapshot.root, j.snapshot.foreign
 	r.Branch, r.Commit = j.snapshot.branch, j.snapshot.commit
-	if r.Team, err = j.snapshot.developmentTeam(); err != nil {
-		return err
-	}
-	if j.inPlace {
-		r.Dir = j.snapshot.dir
-		if err := j.snapshot.checkDirectory(); err != nil {
-			return err
-		}
-	}
-	environment, err := j.snapshot.environment()
-	if err != nil {
-		return err
-	}
-	// 依頼に書かれた値を優先する。
-	r.Env = append(environment, r.Env...)
-	if err := j.packFiles(d.ctx); err != nil {
-		return err
-	}
 	r.Sims = d.conf.sims
 	r.Queue = j.class == classFront
 	r.Limit = longLimit
 	if j.class == classShort {
 		r.Limit = shortLimit
 	}
-	if out, err := os.Stdout.Stat(); err == nil {
-		if stderr, err := os.Stderr.Stat(); err == nil {
-			r.Merged = os.SameFile(out, stderr)
-		}
+	if !j.inPlace {
+		return nil
+	}
+	r.Dir = j.snapshot.dir
+	return j.snapshot.checkDirectory()
+}
+
+// prepareHere は、今いる場所からの依頼を用意する。rootは、送る範囲として渡されたフォルダー。
+func (d *dispatcher) prepareHere(j *job, root string) error {
+	var err error
+	if j.place, err = currentPlace(root); err != nil {
+		return err
+	}
+	if err := d.prepare(j); err != nil {
+		return err
+	}
+	j.apply = func(patch []byte) error { return d.applyChanges(j, patch) }
+	r := &j.request
+	if r.Team, err = j.snapshot.developmentTeam(); err != nil {
+		return err
+	}
+	environment, err := remotejob.Environment(j.snapshot.git)
+	if err != nil {
+		return err
+	}
+	// 依頼に書かれた値を優先する。
+	r.Env = append(environment, r.Env...)
+	r.Merged = remotejob.MergedOutput()
+	if err := j.packFiles(d.ctx); err != nil {
+		return err
 	}
 	if d.usesRemote() {
 		d.worker, err = buildWorker(d.ctx)
@@ -212,13 +226,13 @@ func (d *dispatcher) attemptOnce(j *job) error {
 	}
 	switch r.outcome {
 	case busy:
-		fmt.Fprintln(os.Stderr, "別のMacの枠はすべてふさがっています")
+		fmt.Fprintln(d.stderr, "別のMacの枠はすべてふさがっています")
 		return tool.ExitCode(remotejob.ExitBusy)
 	case refused:
-		fmt.Fprintln(os.Stderr, r.reason)
+		fmt.Fprintln(d.stderr, r.reason)
 		return tool.ExitCode(remotejob.ExitBusy)
 	case unreachable:
-		fmt.Fprintf(os.Stderr, "別のMacに届きません: %s\n", r.reason)
+		fmt.Fprintf(d.stderr, "別のMacに届きません: %s\n", r.reason)
 		return tool.ExitCode(remotejob.ExitUnreachable)
 	}
 	return d.finish(j, r)
@@ -233,7 +247,7 @@ func (d *dispatcher) submit(j *job) error {
 	}
 	defer t.leave()
 	j.ticket, j.queued = t, time.Now()
-	j.notice = time.AfterFunc(10*time.Second, func() { fmt.Fprintf(os.Stderr, "%s は、枠が空くのを待っています\n", j.title) })
+	j.notice = time.AfterFunc(10*time.Second, func() { fmt.Fprintf(d.stderr, "%s は、枠が空くのを待っています\n", j.title) })
 	defer j.notice.Stop()
 	allowed := func() ([]string, error) {
 		if err := t.hold(); err != nil {
@@ -242,59 +256,28 @@ func (d *dispatcher) submit(j *job) error {
 		tickets, err := q.waiting()
 		return t.slots(tickets), err
 	}
-	// 次に別のMacを試す時刻と、それまでの間にこのMacで走らせてよいかと、その理由
-	next, here, reason := time.Now(), !d.usesRemote(), ""
-	if o := d.reachability.outage(); o.gaveUp(o.Last) && time.Since(o.Last) < retryInterval {
-		next, here, reason = o.Last.Add(retryInterval), true, "別のMacに届かない"
-	}
-	shown := false
+	p := d.newPlan()
 	for {
 		slots, err := allowed()
 		if err != nil {
 			return err
 		}
-		if d.usesRemote() && len(slots) > 0 && !time.Now().Before(next) {
+		if d.usesRemote() && len(slots) > 0 && !time.Now().Before(p.next) {
 			r, err := d.try(j, allowed)
 			if err != nil {
 				return err
 			}
-			switch r.outcome {
-			case finished:
+			if r.outcome == finished {
 				return d.finish(j, r)
-			case refused:
-				next, here, reason = time.Now().Add(retryInterval), true, r.reason
-			case unreachable:
-				o, err := d.reachability.failed(time.Now())
-				if err != nil {
-					return err
-				}
-				if o.gaveUp(o.Last) {
-					next, here, reason = o.Last.Add(retryInterval), true, "別のMacに届かない"
-				} else {
-					next = o.Last.Add(2 * time.Second)
-					if !shown {
-						fmt.Fprintf(os.Stderr, "別のMacにつながるのを待ちます: %s\n", r.reason)
-						shown = true
-					}
-				}
+			}
+			if err := d.postpone(&p, r); err != nil {
+				return err
 			}
 			continue
 		}
-		if here && slices.Contains(slots, remotejob.SlotDevice) {
-			lock, number, err := d.takeLocalSlot()
-			if err != nil {
+		if p.here && slices.Contains(slots, remotejob.SlotDevice) {
+			if started, err := d.tryLocally(j, p.reason); started || err != nil {
 				return err
-			}
-			if lock != nil {
-				defer lock.Close()
-				j.notice.Stop()
-				if err := t.leave(); err != nil {
-					return err
-				}
-				if reason != "" {
-					fmt.Fprintf(os.Stderr, "%sので、このMacで走らせます\n", reason)
-				}
-				return d.runLocally(j, number)
 			}
 		}
 		timer := time.NewTimer(200 * time.Millisecond)
@@ -307,6 +290,54 @@ func (d *dispatcher) submit(j *job) error {
 	}
 }
 
+// plan は、待っている依頼を、次にどこで走らせようとするか。
+type plan struct {
+	// 次に別のMacを試す時刻
+	next time.Time
+	// それまでの間に、このMacの枠が空いたら、そこで走らせてよい
+	here bool
+	// このMacで走らせる理由
+	reason string
+	// 別のMacにつながるのを待っていることを、もう出した
+	announced bool
+}
+
+func (d *dispatcher) newPlan() plan {
+	p := plan{next: time.Now(), here: !d.usesRemote()}
+	if o := d.reachability.outage(); o.gaveUp(o.Last) && time.Since(o.Last) < retryInterval {
+		p.giveUp(o)
+	}
+	return p
+}
+
+// giveUp は、別のMacにしばらく届いていないので、このMacで走らせることにする。
+func (p *plan) giveUp(o outage) {
+	p.next, p.here, p.reason = o.Last.Add(retryInterval), true, "別のMacに届かない"
+}
+
+// postpone は、別のMacで走らせられなかった依頼を、次にどこで走らせようとするかを決める。
+func (d *dispatcher) postpone(p *plan, r result) error {
+	switch r.outcome {
+	case refused:
+		p.next, p.here, p.reason = time.Now().Add(retryInterval), true, r.reason
+	case unreachable:
+		o, err := d.reachability.failed(time.Now())
+		if err != nil {
+			return err
+		}
+		if o.gaveUp(o.Last) {
+			p.giveUp(o)
+			return nil
+		}
+		p.next = o.Last.Add(2 * time.Second)
+		if !p.announced {
+			fmt.Fprintf(d.stderr, "別のMacにつながるのを待ちます: %s\n", r.reason)
+			p.announced = true
+		}
+	}
+	return nil
+}
+
 // try は、別のMacに1回頼む。走っている途中で切れた回は、次に頼むときに止める。
 func (d *dispatcher) try(j *job, allowed func() ([]string, error)) (result, error) {
 	previous := j.request.ID
@@ -316,7 +347,7 @@ func (d *dispatcher) try(j *job, allowed func() ([]string, error)) (result, erro
 		return r, err
 	}
 	if r.accepted {
-		fmt.Fprintf(os.Stderr, "走らせている間に、別のMacとの接続が切れました: %s\n", r.reason)
+		fmt.Fprintf(d.stderr, "走らせている間に、別のMacとの接続が切れました: %s\n", r.reason)
 		j.request.Supersedes = j.request.ID
 	} else {
 		j.request.ID = previous
@@ -330,7 +361,7 @@ func (d *dispatcher) accepted(j *job, event remotejob.Event) error {
 	if event.Sim != "" {
 		place += "、" + event.Sim
 	}
-	fmt.Fprintf(os.Stderr, "%s を別のMac（%s）で走らせます\n", j.title, place)
+	fmt.Fprintf(d.stderr, "%s を別のMac（%s）で走らせます\n", j.title, place)
 	if j.queued.IsZero() {
 		return steptime.Append(os.Getenv("SCIA_STEP_LOG"), "place\tremote "+d.conf.host+"\n")
 	}
@@ -354,10 +385,10 @@ func (d *dispatcher) finish(j *job, r result) error {
 	}
 	if r.code != 0 {
 		if r.changed > 0 {
-			fmt.Fprintf(os.Stderr, "失敗したので、別のMacで書き換わったファイル（%d件）は受け取っていません\n", r.changed)
+			fmt.Fprintf(d.stderr, "失敗したので、別のMacで書き換わったファイル（%d件）は受け取っていません\n", r.changed)
 		}
 		if j.request.ReusesBuild {
-			fmt.Fprintln(os.Stderr, "前の依頼のビルドは使えません。ビルドとテストは、remote -- sh -c '<ビルド> && <テスト>'の形で1つの依頼にしてください")
+			fmt.Fprintln(d.stderr, "前の依頼のビルドは使えません。ビルドとテストは、remote -- sh -c '<ビルド> && <テスト>'の形で1つの依頼にしてください")
 		}
 		return tool.ExitCode(r.code)
 	}
@@ -369,8 +400,11 @@ func (d *dispatcher) finish(j *job, r result) error {
 	if j.request.KeepApp {
 		_ = d.conf.fetchChecked(j.snapshot.root, j.request.ID)
 	}
-	if err := d.applyChanges(j.snapshot.root, j.request.ID, r); err != nil {
-		return err
+	if r.changed > 0 {
+		if err := j.apply(r.patch); err != nil {
+			return err
+		}
+		fmt.Fprintf(d.stderr, "別のMacで書き換わったファイル（%d件）を反映しました\n", r.changed)
 	}
 	for _, path := range j.request.Output {
 		if !slices.Contains(r.output, path) {
@@ -381,23 +415,19 @@ func (d *dispatcher) finish(j *job, r result) error {
 }
 
 // applyChanges は、別のMacで書き換わったファイルを、手元の同じファイルに反映する。
-func (d *dispatcher) applyChanges(root, id string, r result) error {
-	if r.changed == 0 {
-		return nil
-	}
+func (d *dispatcher) applyChanges(j *job, patch []byte) error {
 	cmd := exec.Command("git", "apply", "--whitespace=nowarn", "-")
-	cmd.Dir = root
-	cmd.Stdin = bytes.NewReader(r.patch)
+	cmd.Dir = j.snapshot.root
+	cmd.Stdin = bytes.NewReader(patch)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		path := filepath.Join(d.slots, "changes-"+id+".patch")
-		if err := os.WriteFile(path, r.patch, 0644); err != nil {
+		path := filepath.Join(d.slots, "changes-"+j.request.ID+".patch")
+		if err := os.WriteFile(path, patch, 0644); err != nil {
 			return err
 		}
 		return fmt.Errorf("%serror: 送ったあとに同じファイルが変わっていて、別のMacで書き換わったファイルを反映できません。差分は%sにあります", stderr.String(), path)
 	}
-	fmt.Fprintf(os.Stderr, "別のMacで書き換わったファイル（%d件）を反映しました\n", r.changed)
 	return nil
 }
 
@@ -449,7 +479,7 @@ func parseFilters(args []string) ([]string, error) {
 var assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 
 // commandJob は、渡されたコマンドを、別のMacの同じ場所で走らせる。
-func commandJob(words []string) (*job, error) {
+func (d *dispatcher) commandJob(words []string) (*job, error) {
 	title := []rune(strings.Join(strings.Fields(strings.Join(words, " ")), " "))
 	if len(title) > 80 {
 		title = append(title[:80], '…')
@@ -464,7 +494,7 @@ func commandJob(words []string) (*job, error) {
 	}
 	// 作業コピーに残っているのは、ほかの場所からの依頼のビルドかもしれない。
 	if skip := slices.Index(words, "--skip-build"); skip > 0 && words[0] == "swift" {
-		fmt.Fprintln(os.Stderr, "前の依頼のビルドは使えないので、--skip-buildを外して走らせます")
+		fmt.Fprintln(d.stderr, "前の依頼のビルドは使えないので、--skip-buildを外して走らせます")
 		words = slices.Delete(slices.Clone(words), skip, skip+1)
 	}
 	for _, word := range words {
@@ -484,7 +514,7 @@ func (d *dispatcher) remoteMode(args []string) error {
 		}
 		j = longJob(args[0], classLong)
 		defer j.close()
-		if err := d.prepare(j, ""); err != nil {
+		if err := d.prepareHere(j, ""); err != nil {
 			return err
 		}
 		return d.attemptOnce(j)
@@ -514,13 +544,13 @@ func (d *dispatcher) remoteMode(args []string) error {
 		if err := flags.Parse(args[:end]); err != nil || flags.NArg() > 0 {
 			return errors.New(usage)
 		}
-		if j, err = commandJob(args[end+1:]); err != nil {
+		if j, err = d.commandJob(args[end+1:]); err != nil {
 			return err
 		}
 		j.include, j.output = include, output
 	}
 	defer j.close()
-	if err := d.prepare(j, root); err != nil {
+	if err := d.prepareHere(j, root); err != nil {
 		return err
 	}
 	j.local = func() error {
@@ -560,12 +590,22 @@ func (d *dispatcher) dispatchMode(args []string) error {
 	}
 	j := longJob(target, class)
 	defer j.close()
-	if err := d.prepare(j, ""); err != nil {
+	if err := d.prepareHere(j, ""); err != nil {
 		return err
 	}
 	j.local = func() error { return d.checkLocally(target) }
 	return d.submit(j)
 }
+
+// silent は、errの理由を、終了コードを返したコマンドがもう出しているかを返す。ほかのエラーに包んだものは、まだ出していない。
+func silent(err error) bool {
+	switch err.(type) {
+	case nil, tool.ExitCode, *exec.ExitError:
+		return true
+	}
+	return false
+}
+
 func Run(args []string) error {
 	if len(args) < 2 {
 		return errors.New(usage)
@@ -588,10 +628,17 @@ func Run(args []string) error {
 	}
 	switch args[0] {
 	case "remote":
-		return d.remoteMode(args[1:])
+		err = d.remoteMode(args[1:])
 	case "dispatch":
-		return d.dispatchMode(args[1:])
+		err = d.dispatchMode(args[1:])
+	case "serve":
+		err = d.serve(args[1:])
 	default:
-		return errors.New(usage)
+		err = errors.New(usage)
 	}
+	if !silent(err) {
+		fmt.Fprintln(os.Stderr, err)
+		return tool.ExitCode(1)
+	}
+	return err
 }

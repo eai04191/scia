@@ -260,11 +260,13 @@ func (w *worker) chooseCopy() error {
 		}
 	}
 	root := w.base(name)
+	w.copy = workCopy{ctx: w.ctx, root: root, gitDir: filepath.Join(root, ".git"), untrusted: w.request.Proof}
 	if w.request.Foreign {
 		// Sciaの作業コピーで走らせると、残してある.buildとDerivedDataを、.gitignoreにないファイルとして消してしまう。
-		root = w.base(w.slot.name+".projects", projectKey(w.request.Source))
+		// 受け取った中身は、走らせるコマンドが書き換えられない場所に置く。
+		project := w.project(w.slot.name)
+		w.copy.root, w.copy.gitDir = filepath.Join(project, "copy"), filepath.Join(project, "git")
 	}
-	w.copy = workCopy{ctx: w.ctx, root: root, gitDir: filepath.Join(root, ".git")}
 	return nil
 }
 
@@ -295,6 +297,9 @@ func (w *worker) prepare() error {
 	}
 	if err := w.writeConfig(); err != nil {
 		return err
+	}
+	if w.request.Proof {
+		return nil
 	}
 	if err := w.unlockKeychain(); err != nil {
 		return err

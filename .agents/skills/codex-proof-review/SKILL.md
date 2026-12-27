@@ -33,6 +33,8 @@ description: SciaCoreの変更を、Codexに使い捨ての複製で実際に動
 
    `run-codex.sh`は、Codexの権限プロファイルでファイルシステムを既定で読めなくし、複製、一時ディレクトリ、Xcodeなどの必要な場所だけへのアクセスを許可する。これでホームの資格情報ファイルとKeychainにアクセスできなくなる。ファイルの権限では止まらない環境変数は、`shell_environment_policy`で最小限に絞る。外部への通信は宛先を制限せずに許可する。SciaはOSSで、環境の秘密情報を読めなければ持ち出されるものがないため。`gh`はコマンドごと使えないので、Mastodonのソースは`curl`で読ませる
 
+   複製の中で呼んだ`swift`のビルドとテストは、手元ではコンパイルせず、別のMacの、同じように狭めたsandboxの中で走る。`run-codex.sh`がsandboxの外で起動する`Tools/run test-dispatch serve`が、Codexの呼んだコマンドを受け取り、複製の中身を別のMacへ送る（docs/test-dispatch.mdの「証明つきのレビューから頼まれたとき」）
+
    pr-readinessと同じく、結果はstdoutの`<out-file>`だけを読み、`<log-file>`は失敗したときだけ見る。`codex`が失敗したら、ほかの手段で代わりをせず、エラーを示して未確認とする
 4. 指摘を扱う。pr-readinessのCodexレビューの指摘とまとめて、重なるものは1つにする
    - 証明のテストが付いた指摘は、テストが依頼と作者の説明どおりの前提を検証しているかを確かめる。正しければ確認済みとして扱い、テストは作業ツリーのテストに移植して取り込む（複製のファイルをそのままコピーしない）
@@ -56,7 +58,7 @@ Review the code changes against the base branch '<base>'. The merge base commit 
 
 ## レビューの進め方
 
-このディレクトリは使い捨ての複製で、何を書いてもよい。ネットワークは公開の情報を読むためだけに使い、外部には何も書き込まない（issue、PR、push、APIへの書き込みをしない）。`Packages/SciaCore`はSwiftPMのパッケージで、そのディレクトリで`swift test --disable-sandbox`（`--filter`で絞れる）が動く。このディレクトリはすでにsandboxの中にあり、`--disable-sandbox`がないとSwiftPMのsandboxが入れ子になって失敗する。本番のソースは書き換えない。証明のテストは`Packages/SciaCore/Tests/SciaCoreTests/`の下に、名前の先頭を`Proof`にしたファイルで置く。
+このディレクトリは使い捨ての複製で、何を書いてもよい。ネットワークは公開の情報を読むためだけに使い、外部には何も書き込まない（issue、PR、push、APIへの書き込みをしない）。`Packages/SciaCore`はSwiftPMのパッケージで、そのディレクトリで`swift test --disable-sandbox`（`--filter`で絞れる）が動く。このディレクトリはすでにsandboxの中にあり、`--disable-sandbox`がないとSwiftPMのsandboxが入れ子になって失敗する。`swift`のビルドとテストは、このディレクトリの今の中身を送って別のMacで走り、出力と終了コードがそのまま返る。`/usr/bin/swift`のようなフルパスでは呼ばない。最初の1回は全部をコンパイルするので2分ほどかかる。`KeychainCredentialStoreTests`と`TestScratchTests`は、sandboxの中ではキーチェーンと設定の保存先に届かないので、変更に関わらず落ちる。本番のソースは書き換えない。証明のテストは`Packages/SciaCore/Tests/SciaCoreTests/`の下に、名前の先頭を`Proof`にしたファイルで置く。
 
 差分の外で、この変更が壊すものを探す。呼び出し元を並べることが目的ではない。grepで見えない壊れ方を探す。
 

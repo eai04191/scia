@@ -19,10 +19,16 @@ type workCopy struct {
 	root string
 	// 前に受け取った中身が残っているので、次は違いだけを受け取れる。
 	gitDir string
+	// 中身を信用しない。前の回のコマンドが残したシンボリックリンクなどから、作業コピーの外を読み書きしないよう、gitもsandboxの中で走らせる。
+	untrusted bool
 }
 
 func (c workCopy) git(args ...string) *exec.Cmd {
-	cmd := exec.Command("git", append([]string{"--git-dir=" + c.gitDir, "--work-tree=" + c.root}, args...)...)
+	words := append([]string{"git", "--git-dir=" + c.gitDir, "--work-tree=" + c.root}, args...)
+	if c.untrusted {
+		words = confine(c.root, c.gitDir, c.gitDir, []string{"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull}, words)
+	}
+	cmd := exec.Command(words[0], words[1:]...)
 	cmd.Dir = c.root
 	return cmd
 }
@@ -61,7 +67,10 @@ func (c workCopy) open(ignored []string) error {
 	if err := os.Remove(filepath.Join(c.gitDir, "index.lock")); err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	if !exists(c.gitDir) {
+	if !exists(filepath.Join(c.gitDir, "HEAD")) {
+		if err := os.MkdirAll(c.gitDir, 0755); err != nil {
+			return err
+		}
 		if _, err := c.run("init", "-q", "-b", "job"); err != nil {
 			return err
 		}

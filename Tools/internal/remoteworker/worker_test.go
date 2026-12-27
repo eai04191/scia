@@ -274,6 +274,12 @@ func TestSlotPreference(t *testing.T) {
 			t.Errorf("%s: %s, want %s", tc.name, got, tc.want)
 		}
 	}
+	// Sciaでない中身の作業コピーは、枠を最後に使った場所が替わっても残っている。
+	w.request.Foreign = true
+	writeFiles(t, map[string]string{filepath.Join(w.project("quick-1"), "copy/file"): "x"})
+	if got, want := order(map[string]slotState{"quick-1": {Used: now}, "quick-2": {Source: "/here"}}), "quick-1 quick-2 slot-1 slot-2"; got != want {
+		t.Errorf("own project: %s, want %s", got, want)
+	}
 }
 
 func TestWaitingRequestIsRefusedWhenTheOtherMacStopsLending(t *testing.T) {

@@ -59,8 +59,15 @@ func (w *worker) saveSlotState(s slot, state slotState) error {
 	return os.WriteFile(w.stateFile(s), data, 0644)
 }
 
-// candidates は、今使ってよい枠を、試す順に返す。短いもの専用の枠、最近失敗していない枠、同じ場所からの依頼を前に走らせた枠、長く使っていない枠の順に優先する。
-// 同じ場所の依頼を同じ枠に集めると、作業コピーに残っているビルドを差分ビルドに使える。
+// warm は、枠の作業コピーに、同じ場所からの依頼のビルドが残っているかを返す。
+func (w *worker) warm(s slot, state slotState) bool {
+	if w.request.Foreign {
+		return exists(w.project(s.name))
+	}
+	return state.Source == w.request.Source
+}
+
+// candidates は、今使ってよい枠を、試す順に返す。短いもの専用の枠、最近失敗していない枠、差分ビルドに使えるものが残っている枠、長く使っていない枠の順に優先する。
 func (w *worker) candidates() []slot {
 	allowed := w.allowedSlots()
 	var slots []slot
@@ -80,7 +87,7 @@ func (w *worker) candidates() []slot {
 			}
 			return 0
 		}
-		return []int64{flag(s.kind != remotejob.SlotQuick), flag(time.Since(state.Fault) < faultPeriod), flag(state.Source != w.request.Source), state.Used.UnixNano()}
+		return []int64{flag(s.kind != remotejob.SlotQuick), flag(time.Since(state.Fault) < faultPeriod), flag(!w.warm(s, state)), state.Used.UnixNano()}
 	}
 	slices.SortStableFunc(slots, func(a, b slot) int { return slices.Compare(rank(a), rank(b)) })
 	return slots

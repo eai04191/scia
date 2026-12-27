@@ -92,6 +92,19 @@ Tools/run test-dispatch remote test-core --filter ProfileModelTests
 
 `make check`で並べて走らせるlintとmacOSのテストは、対象ごとに`DerivedData/check-logs/<対象>.log`へ書く。落ちた対象は`==== 落ちた: <対象>`から`==== ここまで: <対象>`の間に、ログ全体から選んだ失敗の行とログの末尾を入れた区間を`<対象>.failed`に書き、並べた対象が全部終わってから出す（`Tools/run check-logged`）。別のMacもこの間の行をそのまま返す。
 
+### 証明つきのレビューから頼まれたとき
+
+`codex-proof-review`の中のCodexは、別のMacにつなぐSSHの秘密鍵を読めないsandboxの中で走る。sandboxの外で`Tools/run test-dispatch serve <複製> <フォルダー>`を動かしておき、Codexが呼んだ`swift`のビルドとテストを、短いものとして順番に並べる。
+
+`serve`は渡されたフォルダーの`bin`に`swift`、`swiftc`、`xcodebuild`、`xcrun`の代わりになるコマンド（`Tools/internal/agentshim`）を、隣に依頼を受けるUnixソケットを置く。代わりのコマンドはコンパイルしない呼び出しを本物へ渡し、`swift`のビルドとテストをソケットへ頼む。
+
+複製の中身と、届いた依頼は信用しない。
+
+- 手元で複製を読むgitは複製のほかのファイルを読めないsandboxの中で走らせる（`readerProfile`）。複製の`.git`の設定とhook、`Tools/run`、`Makefile`は、sandboxの外では使わない
+- 別のMacではホームの下を読み書きできず、launchdにも登録できないsandboxの中で走らせる（`proofProfile`）。ホームと一時フォルダーと作業コピーは、複製ごとに分ける。`KeychainCredentialStoreTests`と`TestScratchTests`は、キーチェーンと設定の保存先に届かないので落ちる
+- 書き換わったファイルの差分は、代わりのコマンドがsandboxの中で反映する
+- 別のMacで走らせられないときは、`serve`が手元の枠だけを取り、代わりのコマンドがsandboxの中で本物の`swift`を走らせる
+
 ### 別のMacの片付け
 
 - 作業コピーのビルドの結果（`DerivedData`と`.build`）は、合わせて8GBを超えたら、4GBに収まるまで消す。作業コピーは受け取った中身で置き換えるが、`.gitignore`の対象は残すので、消さないと溜まり続ける。結果を返したあと、枠ごとに1時間に1回だけ測る

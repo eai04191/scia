@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"scia.tools/internal/remotejob"
 	"scia.tools/internal/tool"
 	"strings"
 	"syscall"
@@ -15,7 +16,7 @@ import (
 	"time"
 )
 
-var entryBinary, workerBinary string
+var entryBinary, workerBinary, shimBinary string
 
 func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == "fixture-ssh" {
@@ -26,8 +27,8 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	// 待っているチケットが生きているかは、プロセスのコマンドにtest-dispatchを含むかで見る。
-	entryBinary, workerBinary = filepath.Join(dir, "test-dispatch"), filepath.Join(dir, "remote-test-worker")
-	for _, path := range []string{entryBinary, workerBinary} {
+	entryBinary, workerBinary, shimBinary = filepath.Join(dir, "test-dispatch"), filepath.Join(dir, "remote-test-worker"), filepath.Join(dir, "agent-shim")
+	for _, path := range []string{entryBinary, workerBinary, shimBinary} {
 		cmd := exec.Command("go", "build", "-o", path, "../../cmd/"+filepath.Base(path))
 		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 		if err := cmd.Run(); err != nil {
@@ -120,7 +121,7 @@ func newFixture(t *testing.T) fixture {
 	}
 	script(t, filepath.Join(bin, "ssh"), `exec "`+test+`" fixture-ssh "$@"`)
 	script(t, filepath.Join(bin, "go"), `while [ "$1" != -o ]; do shift; done
-mkdir -p "$(dirname "$2")" && cp "$FIXTURE_WORKER" "$2"`)
+mkdir -p "$(dirname "$2")" && cp "$FIXTURE_BINARIES/$(basename "$3")" "$2"`)
 	script(t, filepath.Join(bin, "make"), `echo "$PWD $*" >> "$FIXTURE/make-run"
 [ ! -e "$FIXTURE/make" ] || . "$FIXTURE/make"`)
 	script(t, filepath.Join(bin, "caffeinate"), `shift; exec "$@"`)
@@ -141,7 +142,7 @@ mkdir -p "$(dirname "$2")" && cp "$FIXTURE_WORKER" "$2"`)
 	}
 	// 端末の見張りは、依頼が終わっても動き続ける。
 	t.Cleanup(func() { _ = exec.Command("pkill", "-f", regexp.QuoteMeta(f.remote("idle-watch-"))).Run() })
-	f.env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "FIXTURE="+dir, "FIXTURE_WORKER="+workerBinary, "SCIA_TOOLS_ROOT="+f.root, "SCIA_STEP_LOG=", "SCIA_REMOTE_TEST=")
+	f.env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "FIXTURE="+dir, "FIXTURE_BINARIES="+filepath.Dir(entryBinary), "SCIA_TOOLS_ROOT="+f.root, "SCIA_STEP_LOG=", "SCIA_REMOTE_TEST=")
 	f.git("init", "-q", "-b", "main")
 	f.git("config", "user.name", "Workflow test")
 	f.git("config", "user.email", "workflow@example.invalid")
@@ -200,6 +201,11 @@ func (f fixture) start(dir string, args ...string) *run {
 	f.t.Helper()
 	r := &run{cmd: exec.Command(entryBinary, args...), done: make(chan struct{})}
 	r.cmd.Dir, r.cmd.Env = filepath.Join(f.root, dir), f.env
+	f.launch(r)
+	return r
+}
+func (f fixture) launch(r *run) {
+	f.t.Helper()
 	r.cmd.Stdout, r.cmd.Stderr = &r.stdout, &r.stderr
 	if err := r.cmd.Start(); err != nil {
 		f.t.Fatal(err)
@@ -212,7 +218,6 @@ func (f fixture) start(dir string, args ...string) *run {
 		_ = r.cmd.Process.Kill()
 		<-r.done
 	})
-	return r
 }
 func (f fixture) wait(r *run) *run {
 	f.t.Helper()
@@ -240,6 +245,20 @@ func (f fixture) until(what string, condition func() bool) {
 			f.t.Fatalf("waiting for %s", what)
 		}
 	}
+}
+
+// locked は、このMacの枠を、誰かが使っているかを返す。
+func (f fixture) locked(name string) bool {
+	f.t.Helper()
+	lock, err := tool.Lock(f.t.Context(), filepath.Join(f.root, ".git/scia-test-slots", name+".lock"), 0)
+	if tool.Code(err) == remotejob.ExitBusy {
+		return true
+	}
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	lock.Close()
+	return false
 }
 
 // occupy は、別のMacの枠を、ほかの依頼が使っている状態にする。返す関数で空ける。

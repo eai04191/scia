@@ -28,17 +28,27 @@ const (
 	tidyInterval = time.Hour
 )
 
-// projectKey は、Sciaのリポジトリでない中身の作業コピーの名前。手元の場所ごとに分ける。
-func projectKey(source string) string {
-	return fmt.Sprintf("%s-%x", filepath.Base(source), sha256.Sum256([]byte(source)))[:len(filepath.Base(source))+9]
+// project は、Sciaのリポジトリでない中身の作業コピーを置くフォルダーを返す。枠と、手元の場所ごとに分ける。
+func (w *worker) project(slot string) string {
+	source := w.request.Source
+	return filepath.Join(w.projects(slot), fmt.Sprintf("%s-%x", filepath.Base(source), sha256.Sum256([]byte(source)))[:len(filepath.Base(source))+9])
 }
+func (w *worker) projects(slot string) string { return w.base(slot + ".projects") }
 
-// buildOutputs は、作業コピーにあるビルドの結果のフォルダーを返す。
+// buildOutputs は、作業コピーにあるビルドの結果のフォルダーを返す。途中がシンボリックリンクで、作業コピーの外にあるものは含めない。
 func buildOutputs(root string) []string {
 	var paths []string
+	root, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return nil
+	}
 	for _, pattern := range []string{"DerivedData", ".build", "Packages/*/.build", "Tools/*/.build"} {
 		found, _ := filepath.Glob(filepath.Join(root, pattern))
-		paths = append(paths, found...)
+		for _, path := range found {
+			if parent, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil && parent == filepath.Dir(path) {
+				paths = append(paths, path)
+			}
+		}
 	}
 	return paths
 }
@@ -111,10 +121,11 @@ func pruneProjects(dir string) {
 
 // tidy は、結果を返したあと、枠のロックを持ったまま片付ける。
 func (w *worker) tidy() {
+	var limit int64 = buildOutputLimit
 	if w.request.Foreign {
-		_ = trim(w.copy.root, projectOutputLimit)
-		_ = os.Chtimes(w.copy.root, time.Now(), time.Now())
-		pruneProjects(filepath.Dir(w.copy.root))
+		limit = projectOutputLimit
+		_ = os.Chtimes(w.project(w.slot.name), time.Now(), time.Now())
+		pruneProjects(w.projects(w.slot.name))
 	}
 	state := w.slotState(*w.slot)
 	if time.Since(state.Tidied) < tidyInterval {
@@ -127,7 +138,7 @@ func (w *worker) tidy() {
 	prune(w.base("results"), 8*day)
 	prune(w.base("apps"), 2*day)
 	prune(w.base("workers"), 8*day)
-	_ = trim(w.copy.root, buildOutputLimit)
+	_ = trim(w.copy.root, limit)
 }
 
 func freeSpace(path string) (int64, error) {
@@ -138,7 +149,7 @@ func freeSpace(path string) (int64, error) {
 	return int64(stat.Bavail) * int64(stat.Bsize), nil
 }
 
-// ensureSpace は、空きが足りなければ、使っていない枠のビルドの結果を、長く使っていない枠から消す。
+// ensureSpace は、空きが足りなければ、使っていない枠のビルドの結果とほかのプロジェクトの作業コピーを、長く使っていない枠から消す。
 func (w *worker) ensureSpace(minimum int64) error {
 	enough := func() bool {
 		free, err := freeSpace(w.home)
@@ -157,16 +168,13 @@ func (w *worker) ensureSpace(minimum int64) error {
 		if err != nil {
 			continue
 		}
-		roots, _ := filepath.Glob(w.base(s.name+".projects", "*"))
+		_ = os.RemoveAll(w.projects(s.name))
+		root := w.base(s.name)
 		if s.kind == remotejob.SlotDevice {
-			roots = append(roots, w.base(fmt.Sprintf("tree-%d", s.number)))
-		} else {
-			roots = append(roots, w.base(s.name))
+			root = w.base(fmt.Sprintf("tree-%d", s.number))
 		}
-		for _, root := range roots {
-			for _, path := range buildOutputs(root) {
-				_ = os.RemoveAll(path)
-			}
+		for _, path := range buildOutputs(root) {
+			_ = os.RemoveAll(path)
 		}
 		lock.Close()
 		if enough() {
