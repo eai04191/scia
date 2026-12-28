@@ -7,7 +7,6 @@ import (
 	"scia.tools/internal/agentshim"
 	"strings"
 	"testing"
-	"time"
 )
 
 // proof は、使い捨ての複製と、その中で走るCodexに渡すフォルダー。
@@ -55,6 +54,9 @@ func TestProofRunsOnTheOtherMacAwayFromItsFiles(t *testing.T) {
 	here, err := filepath.Abs("serve_test.go")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if strings.HasPrefix(here, "/private/tmp/") || strings.HasPrefix(here, "/tmp/") {
+		t.Skip("proofの中から一時フォルダーは読めるので、作業ツリーが一時フォルダーにあると確かめられない")
 	}
 	p.set("swift", `pwd; cat Sources/a.txt "`+here+`"; echo "$HOME" > "$FIXTURE/proof-home"
 mv ../../../copy ../../../moved; /bin/rm -rf ../../../git; launchctl submit -l scia.proof -- /usr/bin/true && echo submitted
@@ -167,14 +169,7 @@ func TestProofDoesNotSendFilesOutsideTheCopy(t *testing.T) {
 
 func TestProofRunsInTheSandboxWhenTheOtherMacIsUnreachable(t *testing.T) {
 	p := newProof(t)
-	p.set("offline", "")
-	reached := reachability{filepath.Join(p.root, ".git/scia-test-slots/remote-outage.json")}
-	if err := os.MkdirAll(filepath.Dir(reached.path), 0755); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := reached.failed(time.Now().Add(-time.Hour)); err != nil {
-		t.Fatal(err)
-	}
+	p.unreachable()
 	p.serve()
 	p.set("swift", `echo "here: $PWD"; while [ ! -e "$FIXTURE/go" ]; do sleep 0.01; done; exit 4`)
 	r := p.call("swift", "test")
@@ -194,6 +189,22 @@ func TestProofRunsInTheSandboxWhenTheOtherMacIsUnreachable(t *testing.T) {
 	p.expect(p.wait(p.call("xcrun", "swift", "test", "--filter", "A")), 0)
 	if !strings.HasSuffix(p.read("xcrun-run"), "swift test --filter A\n") {
 		t.Fatalf("xcrun: %q", p.read("xcrun-run"))
+	}
+}
+
+func TestKilledAskerStopsTheRunOnThisMacBeforeFreeingItsSlot(t *testing.T) {
+	p := newProof(t)
+	p.unreachable()
+	p.serve()
+	p.set("swift", `trap 'sleep 0.2; : > "$FIXTURE/cleaned"; exit 0' TERM; : > "$FIXTURE/started"; while :; do sleep 0.05; done`)
+	r := p.call("swift", "test")
+	p.until("the local run", func() bool { return p.has("started") })
+	if err := r.cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	p.until("the slot", func() bool { return !p.locked("local-1") })
+	if !p.has("cleaned") {
+		t.Fatal("freed the slot before the command stopped")
 	}
 }
 

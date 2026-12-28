@@ -4,9 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"scia.tools/internal/agentshim"
+	"scia.tools/internal/corereport"
+	"scia.tools/internal/localrun"
+	"scia.tools/internal/remotejob"
 	"scia.tools/internal/steptime"
 	"scia.tools/internal/tool"
 	"strings"
@@ -49,7 +54,8 @@ func (r reachability) reached() error {
 }
 func (r reachability) failed(now time.Time) (outage, error) {
 	o := r.outage()
-	if o.Since.IsZero() {
+	// 1分より前に試したきりの記録からは、その間も届いていなかったかが分からない。
+	if o.Since.IsZero() || !o.gaveUp(o.Last) && now.Sub(o.Last) >= patience {
 		o.Since = now
 	}
 	o.Last = now
@@ -100,10 +106,38 @@ func (d *dispatcher) tryLocally(j *job, reason string) (bool, error) {
 	if tree, err := j.snapshot.currentTree(); err == nil && tree != j.snapshot.tree {
 		fmt.Fprintln(d.stderr, "頼んだあとに作業ツリーが変わったので、今の中身で走らせます")
 	}
-	return true, j.local()
+	own := *d
+	own.slot = lock
+	return true, own.runLimited(j)
+}
+
+// runLimited は、このMacの枠を取った依頼を、別のMacと同じ時間の上限を付けて走らせる。
+func (d *dispatcher) runLimited(j *job) error {
+	ctx, cancel := context.WithCancelCause(d.ctx)
+	defer cancel(nil)
+	limit := time.AfterFunc(j.request.Limit, func() {
+		fmt.Fprintf(d.stderr, "時間の上限（%d分）を超えたので止めます\n", int(j.request.Limit.Minutes()))
+		cancel(tool.ExitCode(remotejob.ExitTimeout))
+	})
+	defer limit.Stop()
+	own := *d
+	own.ctx = ctx
+	err := j.local(&own)
+	if ctx.Err() != nil {
+		return context.Cause(ctx)
+	}
+	return err
 }
 func (d *dispatcher) run(name string, args ...string) error {
-	return tool.WaitContext(d.ctx, command(name, args...))
+	return d.wait(command(name, args...))
+}
+
+// wait は、cmdを走らせて終わりを待つ。このMacの枠を取っている間は、枠のロックをcmdにも持たせる。
+func (d *dispatcher) wait(cmd *exec.Cmd) error {
+	if d.slot == nil {
+		return tool.WaitContext(d.ctx, cmd)
+	}
+	return localrun.Wait(d.ctx, cmd, []string{agentshim.EntryName, localrun.Mode}, d.slot)
 }
 func command(name string, args ...string) *exec.Cmd {
 	cmd := exec.Command(name, args...)
@@ -114,12 +148,49 @@ func command(name string, args ...string) *exec.Cmd {
 }
 func (d *dispatcher) step(name string, cmd *exec.Cmd) error {
 	start := time.Now().Unix()
-	err := tool.WaitContext(d.ctx, cmd)
+	err := d.wait(cmd)
 	logErr := steptime.Record(name, start, tool.Code(err), time.Now().Unix())
 	if err != nil {
 		return err
 	}
 	return logErr
+}
+
+// runLocally は、頼まれたコマンドを、頼まれた場所で走らせる。
+func (d *dispatcher) runLocally(j *job, stdout, stderr io.Writer) error {
+	cmd := exec.Command(j.request.Command[0], j.request.Command[1:]...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, stdout, stderr
+	cmd.Dir = filepath.Join(j.snapshot.root, j.request.Dir)
+	cmd.Env = append(os.Environ(), j.request.Env...)
+	return d.wait(cmd)
+}
+
+// testCoreLocally は、SciaCoreのテストをこのMacで走らせ、別のMacで走らせたときと同じ形で結果を出す。
+func (d *dispatcher) testCoreLocally(j *job) error {
+	dir := filepath.Join(j.snapshot.root, "DerivedData/test-logs")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return err
+	}
+	log, err := os.CreateTemp(dir, "core-*.log")
+	if err != nil {
+		return err
+	}
+	defer log.Close()
+	err = d.runLocally(j, log, log)
+	if d.ctx.Err() != nil {
+		return err
+	}
+	data, readErr := os.ReadFile(log.Name())
+	if readErr != nil {
+		return readErr
+	}
+	report, code := corereport.Read(string(data), j.snapshot.root, tool.Code(err))
+	fmt.Fprint(d.stdout, report)
+	if code == 0 {
+		return os.Remove(log.Name())
+	}
+	fmt.Fprintf(d.stderr, "出力の全文は%sにあります\n", log.Name())
+	return tool.ExitCode(code)
 }
 
 // checkLocally は、make check、make test、make check-testを、このMacで走らせる。

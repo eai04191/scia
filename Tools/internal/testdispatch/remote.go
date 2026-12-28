@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"scia.tools/internal/agentshim"
 	"scia.tools/internal/remotejob"
 	"scia.tools/internal/steptime"
 	"scia.tools/internal/tool"
@@ -52,13 +53,24 @@ func (c remoteConfig) ssh(script string) *exec.Cmd {
 // worker は、別のMacで動かす実行ファイル。中身のハッシュを名前にして置き、同じものは2度送らない。
 type worker struct{ path, hash string }
 
-func buildWorker(ctx context.Context) (worker, error) {
-	path := tool.Path("DerivedData/tools/remote-test-worker-arm64")
-	cmd := exec.Command("go", "-C", tool.Path("Tools"), "build", "-buildvcs=false", "-trimpath", "-ldflags=-s -w", "-o", path, "./cmd/remote-test-worker")
-	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
-	cmd.Env = append(os.Environ(), "GOOS=darwin", "GOARCH=arm64", "CGO_ENABLED=0")
-	if err := tool.WaitContext(ctx, cmd); err != nil {
-		return worker{}, err
+// BuildWorker は、sourceにあるToolsのソースから、別のMacで動かす実行ファイルをビルドする。
+func BuildWorker(ctx context.Context, source, path string) error {
+	return agentshim.Build(ctx, source, WorkerName, path, "GOOS=darwin", "GOARCH=arm64", "CGO_ENABLED=0")
+}
+
+// WorkerName は、別のMacで動かす実行ファイルの名前。
+const WorkerName = "remote-test-worker"
+
+// findWorker は、別のMacで動かす実行ファイルを用意する。agentのシェルで使う入口には、同じソースからビルドしたものが隣にある。
+func findWorker(ctx context.Context) (worker, error) {
+	path := ""
+	if home := installedHome(); home != "" {
+		path = filepath.Join(home, WorkerName)
+	} else {
+		path = tool.Path("DerivedData/tools", WorkerName+"-arm64")
+		if err := BuildWorker(ctx, tool.Path("Tools"), path); err != nil {
+			return worker{}, err
+		}
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -68,8 +80,13 @@ func buildWorker(ctx context.Context) (worker, error) {
 }
 func (w worker) remotePath() string { return "~/scia/workers/" + w.hash }
 
-// 別のMacにworkerがないことを表す、sshの終了コード
-const missingWorker = 97
+// sshの終了コード
+const (
+	// 別のMacにworkerがない
+	missingWorker = 97
+	// つながらなかったか、途中で切れた
+	sshFailed = 255
+)
 
 // upload は、workerを送る。途中で切れた中身を置かないよう、全部届いたことを確かめてから名前を付ける。
 func (w worker) upload(ctx context.Context, conf remoteConfig) error {
@@ -147,7 +164,11 @@ func (d *dispatcher) attempt(j *job, allowed func() ([]string, error)) (result, 
 		if d.ctx.Err() != nil {
 			return result{}, context.Cause(d.ctx)
 		}
-		return result{outcome: unreachable, reason: err.Error()}, nil
+		if tool.Code(err) == sshFailed {
+			return result{outcome: unreachable, reason: err.Error()}, nil
+		}
+		fmt.Fprintf(d.stderr, "error: 別のMacに実行ファイルを置けないので、走らせられませんでした: %v\n", err)
+		return result{code: remotejob.ExitRemoteFault}, d.reachability.reached()
 	}
 	return d.connect(j, slots, allowed)
 }
@@ -198,7 +219,8 @@ func (d *dispatcher) connect(j *job, slots []string, allowed func() ([]string, e
 	if errors.As(err, &local) {
 		return result{}, local.error
 	}
-	if code != 255 && code != missingWorker {
+	// workerは、手元の入口が30秒より長く止まっていても、接続を失ったとみなす。
+	if code != sshFailed && code != missingWorker && code != remotejob.ExitLost {
 		fmt.Fprintf(d.stderr, "error: 別のMacのworkerが途中で終わりました（%v）\n%s", err, stderr.String())
 		return result{code: remotejob.ExitRemoteFault}, nil
 	}

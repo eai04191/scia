@@ -34,7 +34,7 @@ func confine(copy, home, temporary string, environment, command []string) []stri
 var assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 
 // proofCommand は、頼まれたコマンドを、sandboxの中で走らせる形にする。
-func (w *worker) proofCommand(command []string) ([]string, error) {
+func (w *worker) proofCommand(requested, command []string) ([]string, error) {
 	project := filepath.Dir(w.copy.root)
 	home, temporary := filepath.Join(project, "home"), filepath.Join(project, "tmp")
 	for _, dir := range []string{home, temporary} {
@@ -43,7 +43,7 @@ func (w *worker) proofCommand(command []string) ([]string, error) {
 		}
 	}
 	var environment []string
-	for _, value := range w.request.Env {
+	for _, value := range requested {
 		if assignment.MatchString(value) {
 			environment = append(environment, value)
 		}

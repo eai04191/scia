@@ -24,16 +24,16 @@ func (d *dispatcher) serve(args []string) error {
 	if len(args) != 2 {
 		return errors.New(usage)
 	}
-	p, err := currentPlace(args[0])
+	p, err := newPlace(args[0], "")
 	if err != nil {
 		return err
 	}
 	if d.usesRemote() {
-		if d.worker, err = buildWorker(d.ctx); err != nil {
+		if d.worker, err = findWorker(d.ctx); err != nil {
 			return err
 		}
 	}
-	if err := agentshim.Install(d.ctx, filepath.Join(args[1], agentshim.CommandsName)); err != nil {
+	if err := agentshim.Install(d.ctx, tool.Path("Tools"), filepath.Join(args[1], agentshim.CommandsName), agentshim.ProofCommands); err != nil {
 		return err
 	}
 	listener, err := net.Listen("unix", filepath.Join(args[1], agentshim.SocketName))
@@ -60,7 +60,7 @@ func (d *dispatcher) serve(args []string) error {
 		if err != nil {
 			return err
 		}
-		answers.Go(func() { d.answer(p.root, stream) })
+		answers.Go(func() { d.answer(p.cwd, stream) })
 	}
 }
 
@@ -103,22 +103,40 @@ func (d *dispatcher) runProof(root string, ask remotejob.Request, conn *remotejo
 		return err
 	}
 	defer j.close()
-	j.place = place{cwd: filepath.Join(root, ask.Dir), root: root, untrusted: true}
+	cwd := j.directory
+	if !filepath.IsAbs(cwd) {
+		cwd = filepath.Join(root, ask.Dir, cwd)
+	}
+	if cwd, err = filepath.EvalSymlinks(cwd); err != nil {
+		return err
+	}
+	j.place = place{cwd: cwd, root: root, untrusted: true}
 	j.request.Proof, j.request.Env, j.request.Merged = true, ask.Env, ask.Merged
 	j.apply = func(patch []byte) error {
 		_, err := conn.Writer(remotejob.KindPatch).Write(patch)
 		return err
 	}
 	// 別のMacで走らせられないときも、複製のコードをsandboxの外では走らせない。枠だけを取り、頼んだ側にsandboxの中で走らせる。
-	j.local = func() error {
+	j.local = func(d *dispatcher) error {
 		if err := conn.SendJSON(remotejob.KindEvent, remotejob.Event{Name: remotejob.EventLocal}); err != nil {
 			return err
 		}
-		<-gone
-		return nil
+		select {
+		case <-gone:
+			return nil
+		case <-d.ctx.Done():
+		}
+		// 頼んだ側が止め終えて接続を閉じるまで、枠を返さない。
+		err := context.Cause(d.ctx)
+		_ = conn.SendJSON(remotejob.KindEvent, remotejob.Event{Name: remotejob.EventDone, Code: tool.Code(err)})
+		select {
+		case <-gone:
+		case <-time.After(2 * time.Minute):
+		}
+		return err
 	}
 	if !d.configured {
-		return j.local()
+		return j.local(d)
 	}
 	if err := d.prepare(j); err != nil {
 		return err

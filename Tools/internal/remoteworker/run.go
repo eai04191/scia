@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"scia.tools/internal/remotejob"
 	"scia.tools/internal/steptime"
 	"scia.tools/internal/testwatch"
@@ -17,7 +18,7 @@ import (
 	"time"
 )
 
-// 固まったテストを止めないと、入口は結果を返さず、枠もふさがったままになる。
+// 固まったテストを止めないと、入口は結果を返さず、枠もふさがったままになる。make checkなどの中のテストの出力はほかのファイルに書かれ、続いているかを見られないので、もっと長く待つ
 const stallLimit = 60 * time.Second
 
 var errTimeout = errors.New("timeout")
@@ -45,15 +46,43 @@ func (w *worker) receiveRequest() error {
 			return fmt.Errorf("invalid path: %q", path)
 		}
 	}
-	w.allowed = r.Slots
+	w.allowed, w.stallLimit = r.Slots, stallLimit
+	if r.Report == remotejob.ReportSummary {
+		w.stallLimit = testwatch.StallLimit
+	}
 	return nil
 }
 
+// localize は、文字列に出てくる手元の場所sourceを、作業コピーの場所rootに置き換える。
+func localize(text, source, root string) string {
+	if source == "" {
+		return text
+	}
+	// /tmpと/varは、/privateの下へのシンボリックリンク。どちらの形でも書かれる。
+	pattern := regexp.MustCompile("(/private)?" + regexp.QuoteMeta(strings.TrimPrefix(source, "/private")))
+	var replaced strings.Builder
+	end := 0
+	for _, match := range pattern.FindAllStringIndex(text, -1) {
+		if partOfName.MatchString(text[match[1]:]) {
+			// 名前の先頭が同じだけの、ほかの場所
+			continue
+		}
+		replaced.WriteString(text[end:match[0]] + root)
+		end = match[1]
+	}
+	return replaced.String() + text[end:]
+}
+
+var partOfName = regexp.MustCompile(`^[^/\s'"` + "`" + `;:&|()<>]`)
+
 // command は、頼まれたコマンドを、作業コピーの中で走らせる形にする。
 func (w *worker) command() (*exec.Cmd, error) {
-	var words []string
+	var words, requested []string
 	for _, word := range w.request.Command {
-		words = append(words, strings.ReplaceAll(word, remotejob.SimArgument, w.slot.sim))
+		words = append(words, strings.ReplaceAll(localize(word, w.request.Source, w.copy.root), remotejob.SimArgument, w.slot.sim))
+	}
+	for _, value := range w.request.Env {
+		requested = append(requested, localize(value, w.request.Source, w.copy.root))
 	}
 	environment := os.Environ()
 	if w.request.Commit != "" {
@@ -61,11 +90,11 @@ func (w *worker) command() (*exec.Cmd, error) {
 	}
 	if w.request.Proof {
 		var err error
-		if words, err = w.proofCommand(words); err != nil {
+		if words, err = w.proofCommand(requested, words); err != nil {
 			return nil, err
 		}
 	} else {
-		environment = append(environment, w.request.Env...)
+		environment = append(environment, requested...)
 	}
 	cmd := exec.Command("caffeinate", append([]string{"-i"}, words...)...)
 	cmd.Dir, cmd.Env = filepath.Join(w.copy.root, w.request.Dir), environment
@@ -115,7 +144,7 @@ func (w *worker) check() (int, error) {
 	for {
 		select {
 		case err := <-done:
-			testwatch.StopTests(w.copy.root)
+			stall.Stop()
 			code := tool.Code(err)
 			if ctx.Err() != nil {
 				err = context.Cause(ctx)
@@ -134,17 +163,21 @@ func (w *worker) check() (int, error) {
 				cancel(refusal("別のMacが貸し出しを止めた"))
 				continue
 			}
-			if w.request.Report == remotejob.ReportSummary {
-				continue
-			}
 			if info, err := log.Stat(); err == nil && info.Size() != size {
 				size = info.Size()
 				w.output.touch()
 			}
-			if stall.Exceeds(w.stallLimit, w.copy.root, time.Now()) && w.output.silence() >= w.stallLimit {
-				fmt.Printf("テストを動かすプロセスが、%d秒の間何も出力しないので、固まったとみなして止めます\n", int(w.stallLimit.Seconds()))
-				testwatch.StopTests(w.copy.root)
+			if !stall.Exceeds(w.stallLimit, time.Now()) {
+				continue
 			}
+			if w.request.Report == remotejob.ReportSummary {
+				fmt.Printf("テストを動かすプロセスが%d分たっても終わらないので、固まったとみなして止めます\n", int(w.stallLimit.Minutes()))
+			} else if w.output.silence() >= w.stallLimit {
+				fmt.Printf("テストを動かすプロセスが、%d秒の間何も出力しないので、固まったとみなして止めます\n", int(w.stallLimit.Seconds()))
+			} else {
+				continue
+			}
+			stall.Stop()
 		}
 	}
 }
@@ -168,7 +201,7 @@ func (w *worker) execute() (remotejob.Event, error) {
 	}
 	switch w.request.Report {
 	case remotejob.ReportCore:
-		done.Code, err = w.reportCore(code)
+		done.Code, err = w.printCore(code)
 	case remotejob.ReportSummary:
 		if code == 0 && w.request.KeepApp {
 			w.keepApp()

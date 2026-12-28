@@ -52,8 +52,9 @@ func startedJob(t *testing.T, ctx context.Context, swift string) *worker {
 // swift testと同じく、テストを動かすプロセスを別のプロセスグループで起動する。そのプロセスは終わらない。
 const hungSwift = `echo '◇ Test spins() started.'
 set -m
-echo 'echo $$ > "$FIXTURE_HOME/helper.pid"; sleep 60' > "$FIXTURE_HOME/swiftpm-testing-helper"
-/bin/sh "$FIXTURE_HOME/swiftpm-testing-helper" --test-bundle-path "$PWD/.build/SciaCoreTests" &
+cp /bin/sleep "$FIXTURE_HOME/swiftpm-testing-helper"
+"$FIXTURE_HOME/swiftpm-testing-helper" 60 &
+echo $! > "$FIXTURE_HOME/helper.pid"
 wait $!
 `
 
@@ -94,6 +95,15 @@ func TestInterruptedRunStopsTestProcesses(t *testing.T) {
 		t.Errorf("unexpected result: %v", err)
 	}
 	expectStopped(t, <-pid)
+}
+
+func TestHungTestsInACheckAreStopped(t *testing.T) {
+	w := startedJob(t, context.Background(), hungSwift)
+	w.request.Report, w.stallLimit = remotejob.ReportSummary, 0
+	if code, err := w.check(); code == 0 || err != nil {
+		t.Errorf("code %d, %v", code, err)
+	}
+	expectStopped(t, hungProcess(w.home))
 }
 
 func TestHungTestsAreStoppedAndNamed(t *testing.T) {
@@ -288,5 +298,42 @@ func TestWaitingRequestIsRefusedWhenTheOtherMacStopsLending(t *testing.T) {
 	var refusal refusal
 	if _, err := w.takeSlot(); !errors.As(err, &refusal) {
 		t.Fatalf("took a slot: %v", err)
+	}
+}
+
+func TestLocalizeReplacesOnlyTheSource(t *testing.T) {
+	for _, tc := range []struct{ source, text, want string }{
+		{"/Volumes/w/scia", "cd /Volumes/w/scia/Packages && ls '/Volumes/w/scia'", "cd /copy/Packages && ls '/copy'"},
+		{"/Volumes/w/scia", "-resultBundlePath=/Volumes/w/scia/a:/Volumes/w/scia", "-resultBundlePath=/copy/a:/copy"},
+		{"/Volumes/w/scia", "/Volumes/w/scia-2/a /Volumes/w/scia.old /Volumes/w/scia写", "/Volumes/w/scia-2/a /Volumes/w/scia.old /Volumes/w/scia写"},
+		{"/private/tmp/x", "/tmp/x/a /private/tmp/x/b", "/copy/a /copy/b"},
+		{"", "/a", "/a"},
+	} {
+		if got := localize(tc.text, tc.source, "/copy"); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.source, got, tc.want)
+		}
+	}
+}
+
+func TestCopiesShareTheBuildsOfSciaLint(t *testing.T) {
+	w := startedJob(t, context.Background(), "")
+	own := w.base("tree-1/.git/scia-lint/bin")
+	writeFiles(t, map[string]string{filepath.Join(own, "key"): "", filepath.Join(w.copy.gitDir, "HEAD"): ""})
+	for range 2 {
+		if err := w.shareLint(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFiles(t, map[string]string{filepath.Join(w.copy.gitDir, "scia-lint/bin/key"): ""})
+	if !exists(w.base("scia-lint/bin/key")) {
+		t.Error("the build stays in the copy")
+	}
+	// 自分でビルドしたものがある作業コピーは、そのまま使い続ける。
+	w.copy.gitDir = w.base("tree-1/.git")
+	if err := w.shareLint(); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Lstat(filepath.Dir(own)); err != nil || !info.IsDir() {
+		t.Errorf("replaced the builds of the copy: %v %v", info, err)
 	}
 }

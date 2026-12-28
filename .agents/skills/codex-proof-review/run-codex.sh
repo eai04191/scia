@@ -43,6 +43,8 @@ mkdir "$work/home"
 for file in .zshenv .zprofile .bash_profile; do
     echo "export PATH='$work/bin':\"\$PATH\"" >"$work/home/$file"
 done
+# agentのシェルのPATHの先頭にあるmakeとswift（Tools/run agent-shell）は、sandboxの中では別のMacに届かないので外す。
+PATH="$(tr ':' '\n' <<<"$PATH" | grep -v '/scia-agent/bin$' | paste -sd ':' -)"
 user_cache="$(getconf DARWIN_USER_CACHE_DIR)"
 user_cache="${user_cache%/}"
 shared_objects="$(cat "$copy/.git/objects/info/alternates")"

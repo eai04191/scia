@@ -8,8 +8,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"scia.tools/internal/agentshim"
 	"scia.tools/internal/remotejob"
 	"scia.tools/internal/tool"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -21,6 +23,10 @@ var entryBinary, workerBinary, shimBinary string
 func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == "fixture-ssh" {
 		sshFixture()
+	}
+	// 差し替えるコマンドのフォルダーがPATHに残っていると、起動した入口が、その共有の.gitの順番待ちに並ぶ。
+	if _, err := agentshim.LeaveShell(); err != nil {
+		panic(err)
 	}
 	dir, err := os.MkdirTemp("", "scia-dispatch-tests-")
 	if err != nil {
@@ -71,6 +77,10 @@ func sshFixture() {
 			if offline() {
 				disconnect("client_loop: send disconnect: Broken pipe")
 			}
+			// 接続は切れないまま、手元からの合図だけが途切れる。
+			if os.Remove(filepath.Join(fixture, "lost")) == nil {
+				stdin.Close()
+			}
 		}
 	}()
 	copied := make(chan struct{}, 2)
@@ -105,6 +115,8 @@ type fixture struct {
 	// 入口に渡す環境変数
 	env []string
 }
+
+const fixtureConfig = "SCIA_REMOTE_HOST=runner\nSCIA_REMOTE_KEY=key\nSCIA_REMOTE_SIMS=('Scia Remote 1' 'Scia Remote 2')\n"
 
 func newFixture(t *testing.T) fixture {
 	t.Helper()
@@ -142,14 +154,22 @@ mkdir -p "$(dirname "$2")" && cp "$FIXTURE_BINARIES/$(basename "$3")" "$2"`)
 	}
 	// 端末の見張りは、依頼が終わっても動き続ける。
 	t.Cleanup(func() { _ = exec.Command("pkill", "-f", regexp.QuoteMeta(f.remote("idle-watch-"))).Run() })
-	f.env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "FIXTURE="+dir, "FIXTURE_BINARIES="+filepath.Dir(entryBinary), "SCIA_TOOLS_ROOT="+f.root, "SCIA_STEP_LOG=", "SCIA_REMOTE_TEST=")
+	f.env = append(outsideMake(), "PATH="+bin+":"+os.Getenv("PATH"), "FIXTURE="+dir, "FIXTURE_BINARIES="+filepath.Dir(entryBinary), "SCIA_TOOLS_ROOT="+f.root, "SCIA_STEP_LOG=", "SCIA_REMOTE_TEST=")
 	f.git("init", "-q", "-b", "main")
 	f.git("config", "user.name", "Workflow test")
 	f.git("config", "user.email", "workflow@example.invalid")
 	f.git("add", ".")
 	f.git("commit", "-qm", "fixture")
-	f.write(".git/scia-remote-test.conf", "SCIA_REMOTE_HOST=runner\nSCIA_REMOTE_KEY=key\nSCIA_REMOTE_SIMS=('Scia Remote 1' 'Scia Remote 2')\n")
+	f.write(".git/scia-remote-test.conf", fixtureConfig)
 	return f
+}
+
+// outsideMake は、テストを走らせたmakeが、引数とSIMなどの変数を渡す環境変数を除いて返す。
+func outsideMake() []string {
+	return slices.DeleteFunc(os.Environ(), func(variable string) bool {
+		name, _, _ := strings.Cut(variable, "=")
+		return slices.Contains([]string{"MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES", "SIM", "ONLY", "TEST_DESTINATION"}, name)
+	})
 }
 func (f fixture) write(name, contents string) {
 	f.t.Helper()

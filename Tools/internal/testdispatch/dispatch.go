@@ -10,16 +10,17 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"os/signal"
 	"path/filepath"
 	"regexp"
+	"scia.tools/internal/agentshim"
+	"scia.tools/internal/buildcommand"
 	"scia.tools/internal/checkstamp"
+	"scia.tools/internal/localrun"
 	"scia.tools/internal/remotejob"
 	"scia.tools/internal/steptime"
 	"scia.tools/internal/tool"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -27,6 +28,7 @@ const usage = `使い方: Tools/run test-dispatch dispatch <check|test|check-tes
         Tools/run test-dispatch remote <check|test|check-test>
         Tools/run test-dispatch remote test-core [--filter <正規表現>]...
         Tools/run test-dispatch remote [--root <フォルダー>] [--include <パス>]... [--output <パス>]... -- [<名前>=<値>]... <コマンド> [<引数>]...
+        Tools/run test-dispatch make <makeの引数>...
         Tools/run test-dispatch serve <複製> <フォルダー>`
 
 // SciaCoreのテストだけを走らせるターゲット
@@ -51,6 +53,8 @@ type dispatcher struct {
 	// SCIA_REMOTE_TEST=local
 	localOnly bool
 	worker    worker
+	// 取っているこのMacの枠のロック
+	slot *os.File
 
 	reachability reachability
 }
@@ -63,6 +67,8 @@ type job struct {
 	class class
 	// 送る中身のいちばん上ではなく、頼まれた場所で走らせる
 	inPlace bool
+	// 頼まれた場所から見た、走らせる場所。空なら、頼まれた場所
+	directory string
 	// 一緒に送るものと、受け取るもの。どちらも.gitignoreの対象のパス
 	include, output []string
 
@@ -72,7 +78,7 @@ type job struct {
 	// includeを固めたファイル
 	files string
 	// このMacで走らせるときの処理
-	local func() error
+	local func(d *dispatcher) error
 	// 書き換わったファイルの差分を反映する処理
 	apply  func(patch []byte) error
 	ticket ticket
@@ -83,22 +89,51 @@ type job struct {
 	stamps []string
 }
 
-// sharedGit は、順番待ちと別のMacの設定を置いた、Sciaの共有の.gitを返す。頼む場所はSciaの外のこともあるので、この入口のあるリポジトリから探す。
-func sharedGit() (string, error) {
+// ConfigName は、共有の.gitに置く、別のMacの設定のファイルの名前。
+const ConfigName = "scia-remote-test.conf"
+
+// installedHome は、この入口が、agentのシェルで使うものとして共有の.gitに置かれたものなら、そのフォルダーを返す。
+func installedHome() string {
+	if self, err := os.Executable(); err == nil && filepath.Base(filepath.Dir(self)) == agentshim.HomeName {
+		return filepath.Dir(self)
+	}
+	return ""
+}
+
+// sharedGit は、順番待ちと別のMacの設定を置いた、Sciaの共有の.gitを返す。頼む場所はSciaの外や、自分の.gitを持つ複製のこともあるので、今いる場所からは探さない。
+func sharedGit(shell string) (string, error) {
+	for _, home := range []string{installedHome(), shell} {
+		if home == "" {
+			continue
+		}
+		path := filepath.Join(filepath.Dir(home), ConfigName)
+		if !exists(path) {
+			return "", fmt.Errorf("error: 別のMacの設定が見つからないので、走らせません: %s", path)
+		}
+		return filepath.Dir(home), nil
+	}
 	data, err := tool.Output("git", "-C", tool.Root(), "rev-parse", "--path-format=absolute", "--git-common-dir")
 	return strings.TrimSpace(string(data)), err
 }
 func newDispatcher(ctx context.Context) (*dispatcher, error) {
-	shared, err := sharedGit()
+	shell, err := agentshim.LeaveShell()
 	if err != nil {
 		return nil, err
 	}
-	d := &dispatcher{ctx: ctx, stdout: os.Stdout, stderr: os.Stderr, shared: shared, slots: filepath.Join(shared, "scia-test-slots"), localOnly: os.Getenv("SCIA_REMOTE_TEST") == "local"}
+	shared, err := sharedGit(shell)
+	if err != nil {
+		return nil, err
+	}
+	localOnly := os.Getenv("SCIA_REMOTE_TEST") == "local"
+	if localOnly && shell != "" {
+		return nil, errors.New("error: agentのシェルでは、SCIA_REMOTE_TEST=localでこのMacで走らせることはできません")
+	}
+	d := &dispatcher{ctx: ctx, stdout: os.Stdout, stderr: os.Stderr, shared: shared, slots: filepath.Join(shared, "scia-test-slots"), localOnly: localOnly}
 	d.reachability = reachability{filepath.Join(d.slots, "remote-outage.json")}
 	if err := os.MkdirAll(d.slots, 0755); err != nil {
 		return nil, err
 	}
-	path := filepath.Join(shared, "scia-remote-test.conf")
+	path := filepath.Join(shared, ConfigName)
 	if d.configured = exists(path); d.configured {
 		d.conf, err = loadConfig(path)
 	}
@@ -130,7 +165,7 @@ func (d *dispatcher) prepare(j *job) error {
 // prepareHere は、今いる場所からの依頼を用意する。rootは、送る範囲として渡されたフォルダー。
 func (d *dispatcher) prepareHere(j *job, root string) error {
 	var err error
-	if j.place, err = currentPlace(root); err != nil {
+	if j.place, err = newPlace(j.directory, root); err != nil {
 		return err
 	}
 	if err := d.prepare(j); err != nil {
@@ -152,7 +187,7 @@ func (d *dispatcher) prepareHere(j *job, root string) error {
 		return err
 	}
 	if d.usesRemote() {
-		d.worker, err = buildWorker(d.ctx)
+		d.worker, err = findWorker(d.ctx)
 	}
 	return err
 }
@@ -240,7 +275,7 @@ func (d *dispatcher) attemptOnce(j *job) error {
 
 // submit は、順番を待って別のMacで走らせる。このMacの枠で走らせるのは、別のMacに届かないか、別のMacが依頼を受けないときだけ。
 func (d *dispatcher) submit(j *job) error {
-	q := newQueue(filepath.Join(d.slots, "waiting"))
+	q := queue{filepath.Join(d.slots, "waiting")}
 	t, err := q.join(d.ctx, j.class, !j.request.Device)
 	if err != nil {
 		return err
@@ -329,7 +364,7 @@ func (d *dispatcher) postpone(p *plan, r result) error {
 			p.giveUp(o)
 			return nil
 		}
-		p.next = o.Last.Add(2 * time.Second)
+		p.next, p.here, p.reason = o.Last.Add(2*time.Second), false, ""
 		if !p.announced {
 			fmt.Fprintf(d.stderr, "別のMacにつながるのを待ちます: %s\n", r.reason)
 			p.announced = true
@@ -408,7 +443,7 @@ func (d *dispatcher) finish(j *job, r result) error {
 	}
 	for _, path := range j.request.Output {
 		if !slices.Contains(r.output, path) {
-			return fmt.Errorf("error: --outputで指定したものが作られていません: %s", path)
+			return fmt.Errorf("error: 受け取るものが作られていません: %s", path)
 		}
 	}
 	return nil
@@ -436,8 +471,9 @@ func longJob(target string, class class) *job {
 	if target == "check-test" {
 		j.stamps = []string{"check", "test"}
 	}
+	// 環境変数のONLYで一部しか走らせていない回を、全部が通ったものとして記録しない。
 	j.request = remotejob.Request{
-		Command: []string{"make", target + "-here", "SIM=" + remotejob.SimArgument},
+		Command: []string{"make", target + "-here", "SIM=" + remotejob.SimArgument, "ONLY="},
 		Report:  remotejob.ReportSummary, Step: target, Device: true, KeepApp: true,
 	}
 	return j
@@ -452,6 +488,7 @@ func coreJob(filters []string) *job {
 	}
 	arguments := strings.Join(quoted, " ")
 	j := &job{title: "SciaCoreのテスト", class: classShort}
+	j.local = func(d *dispatcher) error { return d.testCoreLocally(j) }
 	// makeは変数の値の$を展開する。
 	j.request = remotejob.Request{
 		Command: []string{"make", "test-core-here", "CORE_TEST_ARGS=" + strings.ReplaceAll(arguments, "$", "$$")},
@@ -485,12 +522,18 @@ func (d *dispatcher) commandJob(words []string) (*job, error) {
 		title = append(title[:80], '…')
 	}
 	j := &job{title: string(title), class: classShort, inPlace: true}
+	j.local = func(d *dispatcher) error { return d.runLocally(j, os.Stdout, os.Stderr) }
 	for len(words) > 0 && assignment.MatchString(words[0]) {
 		j.request.Env = append(j.request.Env, words[0])
 		words = words[1:]
 	}
 	if len(words) == 0 {
 		return nil, fmt.Errorf("error: 走らせるコマンドを--のあとに渡してください\n%s", usage)
+	}
+	if words[0] == "swift" {
+		var arguments []string
+		j.directory, arguments = buildcommand.PackagePath(words[1:])
+		words = append([]string{"swift"}, arguments...)
 	}
 	// 作業コピーに残っているのは、ほかの場所からの依頼のビルドかもしれない。
 	if skip := slices.Index(words, "--skip-build"); skip > 0 && words[0] == "swift" {
@@ -501,7 +544,69 @@ func (d *dispatcher) commandJob(words []string) (*job, error) {
 		j.request.ReusesBuild = j.request.ReusesBuild || strings.Contains(word, "--skip-build") || strings.Contains(word, "test-without-building")
 	}
 	j.request.Command = words
+	if words[0] == "make" {
+		m := buildcommand.ParseMake(words[1:])
+		for _, name := range m.Goals {
+			for _, path := range buildcommand.GoalNamed(name).Output {
+				j.output = append(j.output, filepath.Join(m.Directory, path))
+			}
+		}
+	}
 	return j, nil
+}
+
+// runCommand は、commandJobの依頼を、短いものとして順番に並べて走らせる。rootは、送る範囲として渡されたフォルダー。
+func (d *dispatcher) runCommand(j *job, root string) error {
+	defer j.close()
+	if err := d.prepareHere(j, root); err != nil {
+		return err
+	}
+	if !d.configured {
+		return j.local(d)
+	}
+	return d.submit(j)
+}
+
+// makeMode は、agentのシェルで打たれたmakeを、ターゲットごとに決めた場所で走らせる。
+func (d *dispatcher) makeMode(args []string) error {
+	m := buildcommand.ParseMake(args)
+	if m.Directory != "" {
+		if err := os.Chdir(m.Directory); err != nil {
+			return err
+		}
+	}
+	if name, instead := m.Internal(); name != "" {
+		return fmt.Errorf("error: make %sは、ほかのターゲットや入口が走らせるものなので、直接は走らせません。make %sを使ってください", name, instead)
+	}
+	for _, part := range m.Parts() {
+		if err := d.runMake(part); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+func (d *dispatcher) runMake(m buildcommand.Make) error {
+	switch m.Place() {
+	case buildcommand.Remote:
+		j, err := d.commandJob(append([]string{"make"}, m.Arguments()...))
+		if err != nil {
+			return err
+		}
+		j.title = strings.Join(append([]string{"make"}, m.Goals...), " ")
+		return d.runCommand(j, "")
+	case buildcommand.Dispatched:
+		if m.Goals[0] != "check" && m.Value("SIM")+m.Value("ONLY") != "" {
+			break
+		}
+		// 全部を走らせる検証は、いつも同じ形で走らせる。渡しても効かない変数を、効いたように見せない。
+		for _, variable := range m.Variables {
+			if _, value, _ := strings.Cut(variable, "="); value != "" {
+				return fmt.Errorf("error: make %sでは、この変数は使えません: %s", m.Goals[0], variable)
+			}
+		}
+		return d.dispatchMode(m.Goals)
+	}
+	return d.run("make", m.Arguments()...)
 }
 func (d *dispatcher) remoteMode(args []string) error {
 	root := ""
@@ -547,22 +652,9 @@ func (d *dispatcher) remoteMode(args []string) error {
 		if j, err = d.commandJob(args[end+1:]); err != nil {
 			return err
 		}
-		j.include, j.output = include, output
+		j.include, j.output = include, append(j.output, output...)
 	}
-	defer j.close()
-	if err := d.prepareHere(j, root); err != nil {
-		return err
-	}
-	j.local = func() error {
-		cmd := command(j.request.Command[0], j.request.Command[1:]...)
-		cmd.Dir = filepath.Join(j.snapshot.root, j.request.Dir)
-		cmd.Env = append(os.Environ(), j.request.Env...)
-		return tool.WaitContext(d.ctx, cmd)
-	}
-	if !d.configured {
-		return j.local()
-	}
-	return d.submit(j)
+	return d.runCommand(j, root)
 }
 func (d *dispatcher) dispatchMode(args []string) error {
 	target, sim, only, class := args[0], "", "", classLong
@@ -586,14 +678,17 @@ func (d *dispatcher) dispatchMode(args []string) error {
 		}
 	}
 	if sim+only != "" {
-		return d.run("make", "--no-print-directory", target+"-here")
+		return d.run("make", "--no-print-directory", target+"-here", "SIM="+sim, "ONLY="+only)
+	}
+	if !d.configured {
+		return d.checkLocally(target)
 	}
 	j := longJob(target, class)
 	defer j.close()
 	if err := d.prepareHere(j, ""); err != nil {
 		return err
 	}
-	j.local = func() error { return d.checkLocally(target) }
+	j.local = func(d *dispatcher) error { return d.checkLocally(target) }
 	return d.submit(j)
 }
 
@@ -610,18 +705,11 @@ func Run(args []string) error {
 	if len(args) < 2 {
 		return errors.New(usage)
 	}
-	ctx, cancel := context.WithCancelCause(context.Background())
-	defer cancel(nil)
-	signals := make(chan os.Signal, 4)
-	signal.Notify(signals, syscall.SIGHUP, syscall.SIGINT, syscall.SIGTERM)
-	defer signal.Stop(signals)
-	go func() {
-		select {
-		case s := <-signals:
-			cancel(tool.ExitCode(128 + int(s.(syscall.Signal))))
-		case <-ctx.Done():
-		}
-	}()
+	if args[0] == localrun.Mode {
+		return localrun.Watch(args[1:])
+	}
+	ctx, stop := tool.SignalContext(context.Background())
+	defer stop()
 	d, err := newDispatcher(ctx)
 	if err != nil {
 		return err
@@ -631,6 +719,8 @@ func Run(args []string) error {
 		err = d.remoteMode(args[1:])
 	case "dispatch":
 		err = d.dispatchMode(args[1:])
+	case "make":
+		err = d.makeMode(args[1:])
 	case "serve":
 		err = d.serve(args[1:])
 	default:

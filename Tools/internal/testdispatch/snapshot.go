@@ -31,10 +31,10 @@ type place struct {
 	untrusted bool
 }
 
-// currentPlace は、今いる場所を返す。rootは、送る範囲として渡されたフォルダー。
-func currentPlace(root string) (place, error) {
+// newPlace は、今いる場所から見たcwdで走らせる依頼の場所を返す。rootは、送る範囲として渡されたフォルダー。
+func newPlace(cwd, root string) (place, error) {
 	var p place
-	cwd, err := os.Getwd()
+	cwd, err := filepath.Abs(cwd)
 	if err != nil {
 		return p, err
 	}

@@ -1,10 +1,33 @@
 # ビルドとテストの振り分け
 
-`make check`、`make test`、`make check-test`と、`Tools/run test-dispatch remote`で頼んだコマンドは、Tailscaleでつないだ別のMacの空いている枠で走らせる。手元のMacの負荷を下げるため。`make`と`Tools/run merge-queue`の両方が、入口の`Tools/run test-dispatch`を通る。別のMacで動くのは`Tools/run remote-test-worker`。
+agentのビルドとテストは、Tailscaleでつないだ別のMacの枠で走らせる。ユーザーが手元のMacで作業している間、agentのビルドとテストで重くならないようにするため。`make check`、`make test`、`make check-test`は、ユーザーのターミナルで打っても別のMacで走る。
+
+どれも入口の`Tools/run test-dispatch`を通る。別のMacで動くのは`Tools/run remote-test-worker`。
 
 `make build`と、シミュレーターを触って確かめる作業はローカルで行う。
 
 通った回はそのビルドのアプリを`DerivedData/checked/Scia.app`に、確かめたtreeを`DerivedData/checked/tree`に置く（`Tools/run keep-checked-app`）。別のMacで通った回は、別のMacが`~/scia/apps/<依頼のID>`に残したものを入口が受け取る。ローカルのビルド成果物（`Build/Products`）とは分けて置き、別のMacでビルドした中身をローカルの差分ビルドに混ぜない。入口はローカルの`Config/Local.xcconfig`の`DEVELOPMENT_TEAM`を別のMacへ渡し、別のMacは作業コピーの`Config/Local.xcconfig`に書いてビルドする。`application-identifier`がローカルのビルドと違うと、受け取ったアプリがローカルのキーチェーンのログイン情報を読めないため。
+
+## agentのシェル
+
+Claude Codeのsessionが始まるとき、SessionStartのhook（`Tools/run agent-shell`）が、シェルのPATHの先頭に`make`、`swift`、`swiftc`、`xcrun`の代わりのコマンド（`Tools/internal/agentshim`）を置く。subagentとWorkflowのagentのシェルにも届く。
+
+| 打ったもの | どうなるか |
+|---|---|
+| `make lint`、`make test-lint`、`make setting-keys`、`make proto`、`make check-proto`、`make menu-editor`、`make test-core`、`make test-memory-cache`、`make test-release` | 別のMacで走る。書き換わったファイルは手元に届く |
+| `make check`、`make test`、`make check-test` | 別のMacで走る。いつも同じ形で走らせるので、変数を付けると失敗にする |
+| アプリをビルドするほかのターゲット、`SIM`か`ONLY`を付けた`make test` | 手元で走る |
+| `make check-here`など、入口やほかのターゲットが走らせるターゲット | 止まり、代わりに打つターゲットが出る |
+| `swift build`、`swift test`、`swift run`、2ファイル以上の`swiftc` | 止まり、別のMacで走らせるコマンドが出る |
+| `swift --version`や`swift package show-dependencies`などの照会、1ファイルだけの`swiftc`、`swift <ファイル>` | 手元で走る |
+
+PATHを通らない呼び出し（`/usr/bin/swift`、`zsh -l`や`env -i`の中）は、PreToolUseのhook（`Tools/run sim-lease-guard`）が文面を読んで止める。走らせるシェルスクリプトの中身も読む。Codexと、Claude Codeのターミナルのツールのシェルにはこのコマンドが届かないので、hookが`make lint`なども止め、別のMacで走らせるコマンドを出す。
+
+`make check`、`make test`、`make check-test`のほかは、ユーザーのターミナルで打つと、その場で走る。GitHub Actionsと別のMacの中で打ったものは、すべてその場で走る。
+
+代わりのコマンドと入口を置く場所は共有の`.git`の`scia-agent`。作業ツリーに置くと、これより前のcommitをcheckoutしている間は本物が走るため。mainの`Tools`からビルドし、mainの`Tools`が変わったら、次にsessionが始まるときに入れ替える。
+
+コンパイルするターゲットを足したら、扱いを`Tools/internal/buildcommand/make.go`の表に書く。書いていなければ、`make test-tools`が落ちる。
 
 ## コマンドを別のMacで走らせる
 
@@ -15,13 +38,14 @@ Tools/run test-dispatch remote -- swift test --package-path Packages/SciaCore --
 今いる場所の作業ツリーを、commitしていない変更も含めて送り、別のMacの同じ場所で`--`のあとのコマンドを走らせる。出力は走りながら返り、終了コードはコマンドのものになる。枠が空いていなければ、空くまで待つ。送る中身は500MBまで。
 
 - 2つ以上のコマンドは`remote -- sh -c 'swift build --build-tests && swift test --skip-build --filter A'`のように1つの依頼にまとめる。依頼と依頼の間に、ほかのworktreeの依頼が同じ作業コピーでビルドすることがあるため、前の依頼のビルドは次の依頼では使えない。`swift test --skip-build`だけの依頼はビルドから走らせ、`xcodebuild test-without-building`だけの依頼は失敗にする
-- 環境変数は`--`のあとに`<名前>=<値>`で書く。送る中身のSwiftのコードが名前で読むもの（`environment["…"]`と`getenv("…")`）と、`TEST_RUNNER_`で始まるものは、今のシェルに設定されていれば書かなくても渡す。ほかの環境変数は渡さない
+- 環境変数は`--`のあとに`<名前>=<値>`で書く。送る中身のSwiftのコード（`environment["…"]`と`getenv("…")`）かMakefile（`$(…)`）が名前で読むものと、`TEST_RUNNER_`で始まるものは、今のシェルに設定されていれば書かなくても渡す。ほかの環境変数は渡さない
+- コマンドと環境変数に書いた手元のリポジトリのパスは、別のMacの作業コピーのパスに置き換える
 - コマンドが書き換えたり、足したり、消したりしたファイルは、通ったときだけ手元に反映する。送ったあとに手元の同じファイルが変わっていて反映できなければ、どのファイルも反映せずに失敗にし、差分を置いた場所を出す
 - `.gitignore`の対象は、送らず、受け取らない。送るものは`--include <パス>`、受け取るものは`--output <パス>`で、`--`の前に1つずつ書く。`--include`のものは、走り終えたら別のMacから消す。`--output`のものは、走らせる前に別のMacから消しておき、落ちた回でも、作られていれば受け取る。手元の前のものと丸ごと入れ替えるので、`DerivedData`そのものは渡せない
 - gitのリポジトリの外からは、送る範囲を`--root <フォルダー>`で渡す。`.build`、`.swiftpm`、`DerivedData`と、範囲の中の`.gitignore`の対象を除いて、その下を全部送る。相対パスで参照するほかのパッケージも入るフォルダーを選ぶ
-- 入口のあるworktreeの外からは、`<worktree>/Tools/run test-dispatch remote …`のように入口をフルパスで呼ぶ
+- 入口のあるworktreeの外からは、`<worktree>/Tools/run test-dispatch remote …`のように入口をフルパスで呼ぶ。`swift … --package-path <パス>`は、そのパスのあるリポジトリを送る
 
-30分で終わらなければ止める（`make check`などは60分）。テストを動かすプロセスが60秒たっても終わらず、その間何も出力しなければ、固まったとみなして止める。
+30分で終わらなければ止める（`make check`などは60分）。テストを動かすプロセスが60秒たっても終わらず、その間何も出力しなければ、固まったとみなして止める。`make check`などの中のテストと、手元の枠で走るテストは、出力を見分けられないので、10分続いたら止める。
 
 | 終了コード | 意味 |
 |---|---|
@@ -60,15 +84,15 @@ Tools/run test-dispatch remote test-core --filter ProfileModelTests
 
 ## 手元のMacで走らせるとき
 
-別のMacが使えないときだけ、手元の2つの枠で、同じ順に走らせる。このときは手元で走らせることを1行出す。
+別のMacが使えないときだけ、手元の2つの枠で、同じ順に走らせる。このときは手元で走らせることを1行出す。時間の上限は別のMacと同じ。入口が強制終了しても、走らせたコマンドを止め終わるまで枠を空けない。
 
 - 別のMacに1分たっても届かないとき。直前まで届いていれば、1分の間は接続を繰り返す。それより前から届いていなければ、待たずに手元で走らせる
 - 別のMacが貸し出しを止めているか、電源につながっていないとき
-- `SCIA_REMOTE_TEST=local`を付けたとき
+- `SCIA_REMOTE_TEST=local`を付けたとき。agentのシェルでは使えない
 
 走っている途中で接続が切れたり、貸し出しを止めて中断されたりしたときも同じ。接続が戻ったら、別のMacに残っている前の回を止めてから、最初から走らせる。
 
-`scia-remote-test.conf`がない環境（GitHub Actions、cloneした人のMac、別のMacの作業コピーの中）では、`remote -- <コマンド>`と`remote test-core`は、枠を取らずにその場で走らせる。
+`scia-remote-test.conf`がない環境（GitHub Actions、cloneした人のMac、別のMacの作業コピーの中）では、どれも枠を取らずにその場で走らせる。
 
 落ちたテストはもう一方のMacで走らせ直さない。
 
@@ -83,6 +107,8 @@ Tools/run test-dispatch remote test-core --filter ProfileModelTests
 入口とworkerは1本のsshの標準入出力でやり取りする（`Tools/internal/remotejob`）。workerは入口と同じソースからビルドし、中身のハッシュを名前にして`~/scia/workers`に置く。同じものがあれば送らない。
 
 作業コピーは枠ごとに分ける。端末の付いた枠は`~/scia/tree-<番号>`、短いもの専用の枠は`~/scia/quick-<番号>`、mainへの取り込みは`~/scia/tree-queue`。Sciaでない中身は`~/scia/<枠>.projects`の下に、手元のフォルダーごとに分けて置く。空いている枠が同じ種類で2つ以上あれば、同じ場所からの依頼を前に走らせた枠を選び、残っているビルドを差分ビルドに使う。短いものは、端末の付いた枠にビルドが残っていても、空いている専用の枠を先に使う。
+
+SciaLintのビルド（`Tools/run scia-lint-tool`）がまだない作業コピーは、`~/scia/scia-lint`のものを共有する。最初のビルドに3分あまりかかるため。
 
 手元からの合図が30秒届かなければ、頼んだ側がいなくなったとみなして、走っているコマンドを止めて枠を空ける。作業コピーを用意できなかった枠は飛ばしてほかの枠で走らせ、その作業コピーは次に使うときに作り直す。
 

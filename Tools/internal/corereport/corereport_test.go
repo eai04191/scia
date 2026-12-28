@@ -1,9 +1,7 @@
-package remoteworker
+package corereport
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -124,12 +122,8 @@ func TestCoreRunWithoutMatchingTestsFails(t *testing.T) {
 		{"failed", startedRun + "✘ Test run with 1 test in 1 suite failed after 0.001 seconds with 1 issue.\n", 2, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			w := worker{log: filepath.Join(t.TempDir(), "make.log"), copy: workCopy{root: "/Users/runner/scia/tree-1"}}
-			if err := os.WriteFile(w.log, []byte(tc.log), 0644); err != nil {
-				t.Fatal(err)
-			}
-			if code, err := w.reportCore(tc.code); code != tc.want || err != nil {
-				t.Fatalf("code %d, want %d: %v", code, tc.want, err)
+			if _, code := Read(tc.log, "/Users/runner/scia/tree-1", tc.code); code != tc.want {
+				t.Fatalf("code %d, want %d", code, tc.want)
 			}
 		})
 	}

@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"scia.tools/internal/tool"
 	"scia.tools/internal/transcript"
+	"slices"
 	"strings"
 )
 
@@ -18,6 +19,7 @@ type Payload struct {
 	ToolName       string                     `json:"tool_name"`
 	ToolInput      map[string]json.RawMessage `json:"tool_input"`
 	CWD            string                     `json:"cwd"`
+	Session        string                     `json:"session_id"`
 	TranscriptPath string                     `json:"transcript_path"`
 	Last           string                     `json:"last_assistant_message"`
 }
@@ -44,8 +46,17 @@ func Lease(args []string) error {
 		return err
 	}
 	input := p.ToolInput
+	command := transcript.String(input, "command")
+	if slices.Contains(shellTools, p.ToolName) {
+		directory := p.CWD
+		if given := transcript.String(input, "cwd"); given != "" {
+			directory = given
+		}
+		if err := stopBuild(p, command, directory); err != nil {
+			return err
+		}
+	}
 	if p.ToolName == "Bash" {
-		command := transcript.String(input, "command")
 		operations := DirectOperations(command, "simctl")
 		axe := DirectOperations(command, "axe")
 		if len(operations)+len(axe) == 0 || repositoryTop(p.CWD) == "" {

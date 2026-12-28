@@ -1,8 +1,8 @@
-package remoteworker
+// Package corereport は、SciaCoreのテスト（swift test）の出力から、落ちたテストと理由を選んで読めるようにする。
+package corereport
 
 import (
 	"fmt"
-	"os"
 	"regexp"
 	"scia.tools/internal/testwatch"
 	"strings"
@@ -31,20 +31,15 @@ var (
 	testRun    = regexp.MustCompile(`^\S+\s+Test run with (\d+) tests? `)
 )
 
-func (w *worker) reportCore(code int) (int, error) {
-	data, err := os.ReadFile(w.log)
-	if err != nil {
-		return code, err
-	}
-	// 手元のファイルとして開けるよう、作業コピーの場所を外す。
-	report, ran := coreReport(strings.ReplaceAll(string(data), w.copy.root+"/", ""))
-	fmt.Print(report)
+// Read は、rootで走らせたswift testの出力と終了コードから、表示する文面と、返す終了コードを決める。
+func Read(log, root string, code int) (string, int) {
+	// 手元のファイルとして開けるよう、走らせた場所を外す。
+	report, ran := coreReport(strings.ReplaceAll(log, root+"/", ""))
 	// swift testは、--filterに一致するテストが1件もなくても0で終わる。名前を間違えた回を、通ったものとして返さない。
 	if code == 0 && !ran {
-		fmt.Println("error: 一致するテストがなく、1件も走っていません")
-		code = 2
+		return report + "error: 一致するテストがなく、1件も走っていません\n", 2
 	}
-	return code, nil
+	return report, code
 }
 
 // swift testの出力から、ビルドの進捗と、落ちていないテストのイベントを除く。ranは、テストが1件でも走り、最後まで終わったか。

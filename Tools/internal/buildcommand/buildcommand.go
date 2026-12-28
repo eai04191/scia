@@ -1,4 +1,4 @@
-// Package buildcommand は、swiftやxcodebuildの呼び出しが、2つ以上のファイルをコンパイルするかビルドした結果を走らせるものかを、名前と引数だけから決める。
+// Package buildcommand は、swift、xcodebuild、makeの呼び出しが、2つ以上のファイルをコンパイルするかビルドした結果を走らせるものかを、名前と引数から決める。
 package buildcommand
 
 import (
@@ -7,33 +7,60 @@ import (
 	"strings"
 )
 
-// Names は、Compilesが見分けるコマンドのうち、PATHの差し替えの対象にするもの。
-var Names = []string{"swift", "swiftc", "xcodebuild", "xcrun"}
+// Resolve は、xcrun経由の呼び出しを、xcrunが起動するコマンドの名前と引数にする。swift-buildのように、swiftのサブコマンドの本体を呼ぶものは、swiftの呼び出しにする。
+func Resolve(name string, args []string) (string, []string) {
+	if name == "xcrun" {
+		name, args = xcrunTool(args)
+		name = filepath.Base(name)
+	}
+	if subcommand, found := strings.CutPrefix(name, "swift-"); found && slices.Contains(swiftSubcommands, subcommand) {
+		return "swift", append([]string{subcommand}, args...)
+	}
+	return name, args
+}
 
-// Compiles は、nameをargsで呼ぶと、手元のMacに負荷をかけるビルドかテストが走るかを返す。照会と、1ファイルだけのコンパイルは含まない。
+var swiftSubcommands = []string{"build", "test", "run", "package"}
+
+// Compiles は、Resolveの返す形の呼び出しで、手元のMacに負荷をかけるビルドかテストが走るかを返す。照会と、1ファイルだけのコンパイルは含まない。
 func Compiles(name string, args []string) bool {
 	switch name {
 	case "swift":
-		if len(args) == 0 {
-			return false
-		}
-		return Compiles("swift-"+args[0], args[1:])
-	case "swift-build", "swift-test":
-		return !containsAny(args, "--help", "-h", "-help", "--version", "--show-bin-path", "--show-codecov-path")
-	case "swift-run":
-		// 実行ファイルの名前よりあとの引数は、その実行ファイルのもの。
-		return len(args) == 0 || !containsAny(args[:1], "--help", "-h", "-help", "--version")
-	case "swift-package":
-		return packageCompiles(args)
+		return len(args) > 0 && swiftCompiles(args[0], args[1:])
 	case "swiftc", "swift-frontend":
 		return swiftcCompiles(args)
 	case "xcodebuild":
 		return xcodebuildCompiles(args)
-	case "xcrun":
-		tool, rest := XcrunTool(args)
-		return Compiles(filepath.Base(tool), rest)
 	}
 	return false
+}
+func swiftCompiles(subcommand string, args []string) bool {
+	switch subcommand {
+	case "build", "test":
+		return !containsAny(args, "--help", "-h", "-help", "--version", "--show-bin-path", "--show-codecov-path")
+	case "run":
+		// 実行ファイルの名前よりあとの引数は、その実行ファイルのもの。
+		return len(args) == 0 || !containsAny(args[:1], "--help", "-h", "-help", "--version")
+	case "package":
+		return packageCompiles(args)
+	}
+	return false
+}
+
+// PackagePath は、swiftの呼び出しから--package-pathを外し、その値と残りの引数を返す。swiftは、ほかの引数を読む前にその場所へ移るので、その場所で残りの引数を渡すのと同じになる。
+func PackagePath(args []string) (string, []string) {
+	// swift runで起動するものは、もとの場所で走る。
+	if len(args) == 0 || args[0] == "run" {
+		return "", args
+	}
+	for i, arg := range args {
+		if path, found := strings.CutPrefix(arg, "--package-path="); found {
+			return path, slices.Concat(args[:i], args[i+1:])
+		}
+		if arg == "--package-path" && i+1 < len(args) {
+			return args[i+1], slices.Concat(args[:i], args[i+2:])
+		}
+	}
+	return "", args
 }
 func containsAny(args []string, values ...string) bool {
 	return slices.ContainsFunc(args, func(arg string) bool { return slices.Contains(values, arg) })
@@ -109,8 +136,8 @@ func xcodebuildCompiles(args []string) bool {
 	return !cleans
 }
 
-// XcrunTool は、xcrunが起動するコマンドと、その引数を返す。起動しない呼び出しでは空を返す。
-func XcrunTool(args []string) (string, []string) {
+// xcrunTool は、xcrunが起動するコマンドと、その引数を返す。起動しない呼び出しでは空を返す。
+func xcrunTool(args []string) (string, []string) {
 	for i := 0; i < len(args); i++ {
 		switch option := strings.TrimLeft(args[i], "-"); {
 		case !strings.HasPrefix(args[i], "-"):

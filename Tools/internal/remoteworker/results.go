@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"scia.tools/internal/corereport"
 	"scia.tools/internal/remotejob"
 	"strings"
 )
@@ -71,6 +72,17 @@ func (w *worker) saveFailure() (bool, error) {
 		}
 	}
 	return true, nil
+}
+
+// printCore は、SciaCoreのテストの出力を読みやすくして出し、返す終了コードを決める。
+func (w *worker) printCore(code int) (int, error) {
+	data, err := os.ReadFile(w.log)
+	if err != nil {
+		return code, err
+	}
+	report, code := corereport.Read(string(data), w.copy.root, code)
+	fmt.Print(report)
+	return code, nil
 }
 
 var summaryLine = regexp.MustCompile(`: error: |\*\*\*|✘ Test|Test run with`)

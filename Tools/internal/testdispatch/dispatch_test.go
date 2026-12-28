@@ -1,8 +1,11 @@
 package testdispatch
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -363,6 +366,27 @@ func TestPriorityAcrossClassesAndPreviousEntries(t *testing.T) {
 	f.expect(f.wait(later), 0)
 }
 
+func TestStoppedRequestDoesNotHoldUpOthers(t *testing.T) {
+	f := newFixture(t)
+	free := f.occupy("slot-1", "slot-2")
+	stopped := f.start("", "dispatch", "check", "", "")
+	f.until("the first ticket", func() bool { return len(f.waiting()) == 1 })
+	if err := syscall.Kill(stopped.cmd.Process.Pid, syscall.SIGSTOP); err != nil {
+		t.Fatal(err)
+	}
+	next := f.start("", "dispatch", "check", "", "")
+	f.until("the second ticket", func() bool { return len(f.waiting()) == 2 })
+	free()
+	f.expect(f.wait(next), 0)
+	if len(f.waiting()) != 1 {
+		t.Fatalf("tickets: %v", f.waiting())
+	}
+	if err := syscall.Kill(stopped.cmd.Process.Pid, syscall.SIGCONT); err != nil {
+		t.Fatal(err)
+	}
+	f.expect(f.wait(stopped), 0)
+}
+
 func (f fixture) waiting() []string {
 	var names []string
 	entries, _ := os.ReadDir(filepath.Join(f.root, ".git/scia-test-slots/waiting"))
@@ -425,7 +449,7 @@ func TestLongRequestRunsOnASimulatorAndRecordsTheStamp(t *testing.T) {
 	if !exists(filepath.Join(f.root, "DerivedData/checked/Scia.app/Info.plist")) {
 		t.Fatal("did not receive the app")
 	}
-	if want := f.root + " --no-print-directory check-settings-compat\n" + f.remote("tree-1") + " check-here SIM=Scia Remote 1\n"; f.read("make-run") != want {
+	if want := f.root + " --no-print-directory check-settings-compat\n" + f.remote("tree-1") + " check-here SIM=Scia Remote 1 ONLY=\n"; f.read("make-run") != want {
 		t.Fatalf("make: %q, want %q", f.read("make-run"), want)
 	}
 	if !strings.Contains(f.read("xcrun-run"), "bootstatus Scia Remote 1 -b") {
@@ -493,11 +517,7 @@ func TestRunsHereOnlyWhenTheOtherMacCannotTakeRequests(t *testing.T) {
 		name  string
 		setup func(f fixture)
 	}{
-		{"unreachable for a while", func(f fixture) {
-			hourAgo := time.Now().Add(-time.Hour).Format(time.RFC3339Nano)
-			f.set("offline", "")
-			f.write(".git/scia-test-slots/remote-outage.json", fmt.Sprintf(`{"since":%q,"last":%q}`, hourAgo, hourAgo))
-		}},
+		{"unreachable for a while", func(f fixture) { f.unreachable() }},
 		{"on battery", func(f fixture) { f.set("power", "Now drawing from 'Battery Power'") }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -542,6 +562,66 @@ func TestRunsHereOnlyWhenTheOtherMacCannotTakeRequests(t *testing.T) {
 	})
 }
 
+// unreachable は、別のMacに、しばらく届いていない状態にする。
+func (f fixture) unreachable() {
+	f.t.Helper()
+	f.set("offline", "")
+	f.outage(time.Hour, 20*time.Second)
+}
+
+// outage は、別のMacにつながらなかった記録を置く。
+func (f fixture) outage(since, last time.Duration) {
+	f.t.Helper()
+	data, err := json.Marshal(outage{Since: time.Now().Add(-since), Last: time.Now().Add(-last)})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	f.write(".git/scia-test-slots/remote-outage.json", string(data))
+}
+
+func TestKilledRequestStopsTheRunOnThisMacBeforeFreeingItsSlot(t *testing.T) {
+	f := newFixture(t)
+	f.unreachable()
+	r := f.start("", "remote", "--", "sh", "-c", `trap 'sleep 0.2; : > "$FIXTURE/cleaned"; exit 0' TERM; : > "$FIXTURE/started"; while :; do sleep 0.05; done`)
+	f.until("the command", func() bool { return f.has("started") })
+	if err := r.cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	f.until("the slot", func() bool { return !f.locked("local-1") })
+	if !f.has("cleaned") {
+		t.Fatal("freed the slot before the command stopped")
+	}
+}
+
+func TestSingleOldFailureDoesNotCountAsAnOutage(t *testing.T) {
+	f := newFixture(t)
+	f.outage(8*time.Hour, 8*time.Hour)
+	f.set("offline", "")
+	r := f.start("", "remote", "--", "true")
+	f.until("the failure", func() bool {
+		o := reachability{filepath.Join(f.root, ".git/scia-test-slots/remote-outage.json")}.outage()
+		return time.Since(o.Since) < time.Minute
+	})
+	if err := os.Remove(filepath.Join(f.dir, "offline")); err != nil {
+		t.Fatal(err)
+	}
+	f.expect(f.wait(r), 0)
+	if strings.Contains(r.stderr.String(), "このMacで") {
+		t.Fatalf("stderr: %s", r.stderr.String())
+	}
+}
+
+func TestRequestThatReachedTheOtherMacWaitsForItAgain(t *testing.T) {
+	d := &dispatcher{reachability: reachability{filepath.Join(t.TempDir(), "outage")}, stderr: io.Discard}
+	p := plan{}
+	if err := d.postpone(&p, result{outcome: refused, reason: "refused"}); err != nil || !p.here {
+		t.Fatalf("%+v %v", p, err)
+	}
+	if err := d.postpone(&p, result{outcome: unreachable, accepted: true}); err != nil || p.here || p.reason != "" {
+		t.Fatalf("%+v %v", p, err)
+	}
+}
+
 func TestShortOutageIsWaitedOut(t *testing.T) {
 	now := time.Now()
 	for _, tc := range []struct {
@@ -568,6 +648,18 @@ func TestShortOutageIsWaitedOut(t *testing.T) {
 	f.expect(f.wait(r), 0)
 	if exists(record) || !strings.Contains(r.stderr.String(), "（quick-") {
 		t.Fatalf("stderr: %s", r.stderr.String())
+	}
+}
+
+func TestRunIsRepeatedWhenTheOtherMacLosesTheRequest(t *testing.T) {
+	f := newFixture(t)
+	r := f.start("", "remote", "--", "sh", "-c", `echo run >> "$FIXTURE/runs"
+[ "$(wc -l < "$FIXTURE/runs")" -gt 1 ] || while :; do sleep 0.05; done`)
+	f.until("the command", func() bool { return f.read("runs") != "" })
+	f.set("lost", "")
+	f.expect(f.wait(r), 0)
+	if len(strings.Fields(f.read("runs"))) != 2 {
+		t.Fatalf("runs: %q\n%s", f.read("runs"), r.stderr.String())
 	}
 }
 
@@ -666,6 +758,27 @@ echo '✔ Test run with 1 test in 1 suite passed after 0.001 seconds.'`)
 	// 一致するテストがない回を、通ったものとして返さない。
 	f.set("swift", `echo 'warning: No matching test cases were run'`)
 	f.expect(f.run("", "remote", "test-core", "--filter", "Missing"), 2)
+	f.set("power", "Now drawing from 'Battery Power'")
+	r := f.run("", "remote", "test-core", "--filter", "Missing")
+	f.expect(r, 2)
+	if !strings.Contains(r.stderr.String(), "このMacで走らせます") || !strings.Contains(r.stdout.String(), "1件も走っていません") {
+		t.Fatalf("%s%s", r.stdout.String(), r.stderr.String())
+	}
+}
+
+func TestRunsOnThisMacHaveATimeLimit(t *testing.T) {
+	var stderr bytes.Buffer
+	d := &dispatcher{ctx: t.Context(), stderr: &stderr}
+	j := &job{local: func(d *dispatcher) error { return tool.WaitContext(d.ctx, exec.Command("sleep", "60")) }}
+	j.request.Limit = 50 * time.Millisecond
+	if err := d.runLimited(j); tool.Code(err) != remotejob.ExitTimeout || !strings.Contains(stderr.String(), "時間の上限") {
+		t.Fatalf("%v: %s", err, stderr.String())
+	}
+	j.request.Limit = time.Minute
+	j.local = func(d *dispatcher) error { return tool.ExitCode(3) }
+	if err := d.runLimited(j); tool.Code(err) != 3 {
+		t.Fatal(err)
+	}
 }
 
 func TestRejectsArgumentsThatWouldRunSomethingElse(t *testing.T) {

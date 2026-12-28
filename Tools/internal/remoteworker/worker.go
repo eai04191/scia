@@ -298,6 +298,9 @@ func (w *worker) prepare() error {
 	if err := w.writeConfig(); err != nil {
 		return err
 	}
+	if err := w.shareLint(); err != nil {
+		return err
+	}
 	if w.request.Proof {
 		return nil
 	}
@@ -340,6 +343,21 @@ func (w *worker) writeConfig() error {
 	}
 	if filepath.Base(w.copy.root) == "tree-queue" {
 		return os.WriteFile(filepath.Join(w.copy.root, "Config/CacheLocal.xcconfig"), []byte("COMPILATION_CACHE_ENABLE_CACHING[config=Debug] = NO\n"), 0644)
+	}
+	return nil
+}
+
+// shareLint は、まだSciaLintをビルドしていない作業コピーに、ほかの作業コピーがビルドしたもの（Tools/run scia-lint-tool）を使わせる。最初のビルドには3分あまりかかる。
+func (w *worker) shareLint() error {
+	path, shared := filepath.Join(w.copy.gitDir, "scia-lint"), w.base("scia-lint")
+	if w.request.Foreign || exists(path) {
+		return nil
+	}
+	if err := os.MkdirAll(shared, 0755); err != nil {
+		return err
+	}
+	if err := os.Symlink(shared, path); err != nil && !os.IsExist(err) {
+		return err
 	}
 	return nil
 }
@@ -436,7 +454,7 @@ func (w *worker) serve() error {
 	var refusal refusal
 	switch {
 	case errors.Is(err, errLost):
-		return err
+		return tool.ExitCode(remotejob.ExitLost)
 	case errors.As(err, &refusal):
 		err = w.event(remotejob.Event{Name: remotejob.EventRefused, Text: refusal.Error()})
 	case tool.Code(err) == remotejob.ExitBusy:

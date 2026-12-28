@@ -43,7 +43,9 @@ const (
 	// 空きが足りない、端末が起動しないなど、別のMacの側の都合で走らせられなかった
 	ExitRemoteFault = 70
 	// 枠が空いていないか、貸し出しを止めている
-	ExitBusy    = 75
+	ExitBusy = 75
+	// workerが、手元との接続を失って終わった
+	ExitLost    = 98
 	ExitTimeout = 124
 )
 

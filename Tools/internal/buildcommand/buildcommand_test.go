@@ -62,9 +62,12 @@ func TestCompiles(t *testing.T) {
 		"xcrun swift --version":                       false,
 		"xcrun":                                       false,
 		"swiftlint lint":                              false,
+		"swift-build -c release":                      true,
+		"swift-package describe":                      false,
+		"xcrun swift-test":                            true,
 	} {
 		words := strings.Fields(command)
-		if got := Compiles(words[0], words[1:]); got != want {
+		if got := Compiles(Resolve(words[0], words[1:])); got != want {
 			t.Errorf("%s: %v, want %v", command, got, want)
 		}
 	}

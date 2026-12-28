@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -42,6 +44,60 @@ func TestProcessFixture(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 	os.Exit(0)
+}
+
+func TestWaitContextKillsCommandsThatIgnoreTermination(t *testing.T) {
+	killDelay = 100 * time.Millisecond
+	t.Cleanup(func() { killDelay = time.Minute })
+	ready := filepath.Join(t.TempDir(), "ready")
+	ctx, cancel := context.WithCancelCause(t.Context())
+	done := make(chan error, 1)
+	go func() {
+		done <- WaitContext(ctx, exec.Command("/bin/sh", "-c", `trap "" TERM; (while :; do sleep 0.01; done) & : > "$0"; while :; do sleep 0.01; done`, ready))
+	}()
+	awaitFile(t, ready)
+	cancel(ExitCode(7))
+	select {
+	case err := <-done:
+		if Code(err) != 7 {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("still waiting for a command that ignores termination")
+	}
+}
+
+func TestCancellationStopsDescendantsInOtherProcessGroups(t *testing.T) {
+	pid := filepath.Join(t.TempDir(), "pid")
+	ctx, cancel := context.WithCancelCause(t.Context())
+	done := make(chan error, 1)
+	go func() {
+		done <- WaitContext(ctx, exec.Command("/bin/sh", "-c", `set -m; (sleep 60; true) & echo $! > "$0.part"; mv "$0.part" "$0"; wait`, pid))
+	}()
+	awaitFile(t, pid)
+	data, err := os.ReadFile(pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	processes := Descendants(n)
+	if leader, ok := FindProcess(n); !ok || len(processes) != 1 || processes[0].Name != "sleep" || processes[0].Parent != n {
+		t.Fatalf("%+v %+v", leader, processes)
+	} else {
+		processes = append(processes, leader)
+	}
+	cancel(ExitCode(7))
+	if err := <-done; Code(err) != 7 {
+		t.Fatal(err)
+	}
+	for _, process := range processes {
+		if process.running() {
+			t.Errorf("still running: %+v", process)
+		}
+	}
 }
 
 func awaitFile(t *testing.T, path string) {

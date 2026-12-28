@@ -6,60 +6,50 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"scia.tools/internal/tool"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 )
 
-func testRoots(root string) []string {
-	text := output("pgrep", "-f", `(swiftpm-testing-helper|xctest) .*`+regexp.QuoteMeta(root)+`/([^ ]*/)?\.build/`)
-	pids := strings.Fields(text)
-	sort.Strings(pids)
-	return pids
-}
-func testPIDs(root string) []int {
-	set := map[int]bool{}
-	for _, pid := range testRoots(root) {
-		for _, value := range append([]string{pid}, strings.Fields(output("pgrep", "-P", pid))...) {
-			if n, err := strconv.Atoi(value); err == nil {
-				set[n] = true
-			}
-		}
-	}
-	pids := make([]int, 0, len(set))
-	for n := range set {
-		pids = append(pids, n)
-	}
-	sort.Ints(pids)
-	return pids
-}
+// StallLimit は、出力が続いているかを見られない回で、テストのプロセスが固まったとみなすまでの時間。make checkの中のmake test-coreは、コンパイルを含めて最大で6分かかった。
+const StallLimit = 10 * time.Minute
 
-// Stall は、パッケージのテストを動かすプロセスが固まったかを見る。
+// Stall は、このプロセスから起動された、パッケージのテストを動かすプロセスを見張る。
 type Stall struct {
-	running string
+	running []tool.Process
 	since   time.Time
 }
 
-// Exceeds は、rootのパッケージのテストを動かすプロセスが、limitより長く続いているかを返す。
-func (s *Stall) Exceeds(limit time.Duration, root string, now time.Time) bool {
-	running := strings.Join(testRoots(root), " ")
-	if running != s.running {
+// Exceeds は、同じテストのプロセスが、limitより長く続いているかを返す。
+func (s *Stall) Exceeds(limit time.Duration, now time.Time) bool {
+	running := slices.DeleteFunc(tool.Descendants(os.Getpid()), func(p tool.Process) bool {
+		return p.Name != "swiftpm-testing-helper" && p.Name != "xctest"
+	})
+	if !slices.EqualFunc(running, s.running, tool.Process.Same) {
 		s.running, s.since = running, now
 	}
-	return running != "" && now.Sub(s.since) >= limit
+	return len(running) > 0 && now.Sub(s.since) >= limit
 }
 
-// StopTests は、rootのパッケージのテストを動かすプロセスを止める。swift testはこのプロセスを別のプロセスグループで起動するので、swift testを止めても残る。
-func StopTests(root string) {
-	for _, pid := range testPIDs(root) {
-		_ = syscall.Kill(pid, syscall.SIGKILL)
+// processes は、最後に見たテストのプロセスと、そこから起動されたものを返す。
+func (s *Stall) processes() []tool.Process {
+	found := slices.Clone(s.running)
+	for _, process := range s.running {
+		for _, child := range tool.Descendants(process.PID) {
+			if !slices.ContainsFunc(found, child.Same) {
+				found = append(found, child)
+			}
+		}
 	}
+	return found
 }
-func dumpAndStop(root string, process *os.Process) {
+
+// Stop は、最後に見たテストのプロセスがまだ動いていれば止める。swift testはこのプロセスを別のプロセスグループで起動するので、swift testが終わっても残ることがある。
+func (s *Stall) Stop() { tool.Kill(s.processes()) }
+func (s *Stall) dumpAndStop(root string, process *os.Process) {
 	fmt.Println("::group::固まったテストのプロセス")
 	for _, line := range strings.Split(output("ps", "-axo", "pid,ppid,state,%cpu,rss,etime,command"), "\n") {
 		if strings.Contains(line, root) && !strings.Contains(line, "grep") {
@@ -67,9 +57,9 @@ func dumpAndStop(root string, process *os.Process) {
 		}
 	}
 	fmt.Println("::endgroup::")
-	for _, pid := range testPIDs(root) {
-		fmt.Printf("::group::sample %d\n", pid)
-		data, _ := exec.Command("sample", strconv.Itoa(pid), "3", "-mayDie").CombinedOutput()
+	for _, test := range s.processes() {
+		fmt.Printf("::group::sample %d\n", test.PID)
+		data, _ := exec.Command("sample", strconv.Itoa(test.PID), "3", "-mayDie").CombinedOutput()
 		inside := false
 		for _, line := range strings.Split(strings.TrimSuffix(string(data), "\n"), "\n") {
 			if strings.HasPrefix(line, "Call graph:") {
@@ -84,7 +74,7 @@ func dumpAndStop(root string, process *os.Process) {
 		}
 		fmt.Println("::endgroup::")
 	}
-	StopTests(root)
+	s.Stop()
 	_ = process.Signal(syscall.SIGTERM)
 }
 func mediaLog(log string, started time.Time) error {
@@ -193,9 +183,9 @@ loop:
 			break loop
 		case <-ticker.C:
 			_, _ = io.Copy(os.Stdout, reader)
-			if stall.Exceeds(limit, root, time.Now()) {
+			if stall.Exceeds(limit, time.Now()) {
 				fmt.Printf("テストを動かすプロセスが%d秒たっても終わらないので、固まったとみなしてスタックを出します\n", int(limit.Seconds()))
-				dumpAndStop(root, cmd.Process)
+				stall.dumpAndStop(root, cmd.Process)
 				<-done
 				code = 124
 				break loop

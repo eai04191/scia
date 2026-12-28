@@ -4,15 +4,12 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"scia.tools/internal/remotejob"
 	"scia.tools/internal/tool"
 	"strconv"
 	"strings"
-	"syscall"
-	"time"
 )
 
 // class は、依頼の優先度。小さいほど先に走らせる。
@@ -34,11 +31,7 @@ const (
 //	<番号>-<PID>                      長いもの
 //
 // mainを取り込んでいないbranchの入口は、短いものを知らない。名前の順で先頭のチケットだけが進み、PIDのプロセスが入口でなければチケットを消す。その決まりで並べても、短いものが長いものより先になる名前にしてある。
-type queue struct {
-	dir string
-	// 待っているプロセスが入口だと確かめた時刻。見るたびにpsを起動しない
-	verified map[string]time.Time
-}
+type queue struct{ dir string }
 
 type ticket struct {
 	path  string
@@ -59,7 +52,6 @@ func parseTicket(path string) ticket {
 	}
 	return t
 }
-func newQueue(dir string) queue { return queue{dir, map[string]time.Time{}} }
 func (q queue) join(ctx context.Context, class class, quick bool) (ticket, error) {
 	if err := os.MkdirAll(q.dir, 0755); err != nil {
 		return ticket{}, err
@@ -119,29 +111,32 @@ func (q queue) waiting() ([]ticket, error) {
 			continue
 		}
 		t := parseTicket(filepath.Join(q.dir, name))
-		if q.alive(name) {
-			tickets = append(tickets, t)
+		process, found := waitingEntry(name)
+		if !found {
+			if err := t.leave(); err != nil {
+				return nil, err
+			}
 			continue
 		}
-		if err := t.leave(); err != nil {
-			return nil, err
+		// Ctrl-Zで止められた依頼は、再開するまで進まない。後ろの依頼を待たせない。
+		if !process.Stopped {
+			tickets = append(tickets, t)
 		}
 	}
 	return tickets, nil
 }
 
-func (q queue) alive(name string) bool {
-	pid := name[strings.LastIndex(name, "-")+1:]
-	if time.Since(q.verified[name]) < 10*time.Second {
-		n, err := strconv.Atoi(pid)
-		return err == nil && syscall.Kill(n, 0) == nil
+// waitingEntry は、チケットを置いた入口のプロセスを返す。
+func waitingEntry(name string) (tool.Process, bool) {
+	pid, err := strconv.Atoi(name[strings.LastIndex(name, "-")+1:])
+	if err != nil {
+		return tool.Process{}, false
 	}
-	out, err := exec.Command("ps", "-p", pid, "-o", "command=").Output()
-	if err != nil || !strings.Contains(string(out), "test-dispatch") {
-		return false
+	_, args, err := tool.Arguments(pid)
+	if err != nil || !strings.Contains(strings.Join(args, " "), "test-dispatch") {
+		return tool.Process{}, false
 	}
-	q.verified[name] = time.Now()
-	return true
+	return tool.FindProcess(pid)
 }
 
 // slots は、tが今使ってよい別のMacの枠を返す。枠の種類ごとに、それを使える依頼のうち先頭のものだけが使える。

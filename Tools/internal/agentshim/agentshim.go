@@ -1,25 +1,23 @@
-// Package agentshim は、PATHの先頭に置いて、swiftやxcodebuildの代わりに起動されるコマンド。コンパイルしない呼び出しは本物にそのまま渡す。
+// Package agentshim は、PATHの先頭に置いて、swiftやmakeの代わりに起動されるコマンド。コンパイルしない呼び出しは、本物にそのまま渡す。
 package agentshim
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"scia.tools/internal/buildcommand"
-	"scia.tools/internal/remotejob"
-	"scia.tools/internal/tool"
-	"strings"
+	"scia.tools/internal/localrun"
+	"slices"
 	"syscall"
 )
 
-// 差し替えるコマンドのフォルダーと、sandboxの外で依頼を待つ処理（test-dispatch serve）のソケット。どちらも同じフォルダーに置く
+// 差し替えるコマンドのフォルダーの名前。隣に、頼む相手を置く。
+// 証明つきのレビューのsandboxの中では、外で依頼を待つ処理（test-dispatch serve）のソケット。agentのシェルでは、入口の実行ファイル。
 const (
 	CommandsName = "bin"
 	SocketName   = "dispatch.sock"
+	EntryName    = "test-dispatch"
 )
 
 func Run(args []string) error {
@@ -28,34 +26,42 @@ func Run(args []string) error {
 		return err
 	}
 	name, directory := filepath.Base(os.Args[0]), filepath.Dir(self)
+	if name == localrun.Mode {
+		return localrun.Watch(args)
+	}
+	home := filepath.Dir(directory)
 	real, err := realCommand(name, directory)
 	if err != nil {
 		return err
 	}
-	if !buildcommand.Compiles(name, args) {
-		return syscall.Exec(real, append([]string{name}, args...), os.Environ())
+	// makeは、自分の名前を$(MAKE)にして、中のmakeを起動する。本物のパスを渡すと、中のmakeは差し替えたものを通らない。
+	pass := func() error { return syscall.Exec(real, append([]string{real}, args...), os.Environ()) }
+	if name == "make" {
+		current, err := os.Getwd()
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(buildcommand.ParseMake(args).Places(current), func(place buildcommand.Place) bool { return place != buildcommand.Plain }) {
+			return pass()
+		}
+		entry := filepath.Join(home, EntryName)
+		return syscall.Exec(entry, append([]string{entry, "make"}, args...), os.Environ())
 	}
-	command := append([]string{name}, args...)
-	if name == "xcrun" {
-		tool, rest := buildcommand.XcrunTool(args)
-		command = append([]string{filepath.Base(tool)}, rest...)
+	target, rest := buildcommand.Resolve(name, args)
+	if !exists(filepath.Join(directory, target)) || !buildcommand.Compiles(target, rest) {
+		return pass()
 	}
-	if command[0] != "swift" {
-		return fmt.Errorf("error: この複製では%sでビルドできません。swift testを使ってください", command[0])
+	command := append([]string{target}, rest...)
+	if socket := filepath.Join(home, SocketName); exists(socket) {
+		return ask(socket, command, exec.Command(real, args...))
 	}
-	return ask(filepath.Join(filepath.Dir(directory), SocketName), command, func() error { return tool.Run(real, args...) })
+	return refuse(filepath.Join(home, EntryName), command)
 }
+func exists(path string) bool { _, err := os.Stat(path); return err == nil }
 
 // realCommand は、差し替えたものの次に見つかる、同じ名前のコマンドを返す。
 func realCommand(name, directory string) (string, error) {
-	own, err := os.Stat(directory)
-	if err != nil {
-		return "", err
-	}
-	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
-		if info, err := os.Stat(dir); err != nil || os.SameFile(info, own) {
-			continue
-		}
+	for _, dir := range pathWithout(directory) {
 		path := filepath.Join(dir, name)
 		if info, err := os.Stat(path); err == nil && !info.IsDir() && info.Mode()&0111 != 0 {
 			return path, nil
@@ -64,59 +70,15 @@ func realCommand(name, directory string) (string, error) {
 	return "", fmt.Errorf("error: %sが見つかりません", name)
 }
 
-// ask は、swiftの呼び出しをsandboxの外に頼み、別のMacで走った結果を返す。外の処理から任されたときだけ、runHereで走らせる。
-func ask(socket string, command []string, runHere func() error) error {
-	stream, err := net.Dial("unix", socket)
-	if err != nil {
-		return fmt.Errorf("error: ビルドを頼む処理（test-dispatch serve）に届きません: %w", err)
-	}
-	defer stream.Close()
-	git := func(args ...string) *exec.Cmd { return exec.Command("git", args...) }
-	top, err := git("rev-parse", "--show-toplevel").Output()
-	if err != nil {
-		return fmt.Errorf("error: 複製の外では走らせられません: %w", err)
-	}
-	root := strings.TrimSpace(string(top))
-	prefix, err := git("rev-parse", "--show-prefix").Output()
-	if err != nil {
-		return err
-	}
-	environment, err := remotejob.Environment(git)
-	if err != nil {
-		return err
-	}
-	conn := remotejob.NewConn(stream, stream)
-	request := remotejob.Request{Dir: strings.TrimSpace(string(prefix)), Command: command, Env: environment, Merged: remotejob.MergedOutput()}
-	if err := conn.SendJSON(remotejob.KindRequest, request); err != nil {
-		return err
-	}
-	var patch []byte
-	for {
-		kind, payload, err := conn.Receive()
-		if err != nil {
-			return fmt.Errorf("error: ビルドを頼む処理（test-dispatch serve）が途中で終わりました: %w", err)
+// pathWithout は、PATHのフォルダーから、directoryと同じものを除いて返す。
+func pathWithout(directory string) []string {
+	var dirs []string
+	own, err := os.Stat(directory)
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if info, statErr := os.Stat(dir); err == nil && statErr == nil && os.SameFile(info, own) {
+			continue
 		}
-		switch kind {
-		case remotejob.KindStdout:
-			_, _ = os.Stdout.Write(payload)
-		case remotejob.KindStderr:
-			_, _ = os.Stderr.Write(payload)
-		case remotejob.KindPatch:
-			patch = append(patch, payload...)
-		case remotejob.KindEvent:
-			var event remotejob.Event
-			if err := json.Unmarshal(payload, &event); err != nil {
-				return err
-			}
-			if event.Name == remotejob.EventLocal {
-				return runHere()
-			}
-			if event.Code != 0 || len(patch) == 0 {
-				return tool.ExitCode(event.Code)
-			}
-			cmd := exec.Command("git", "apply", "--whitespace=nowarn", "-")
-			cmd.Dir, cmd.Stdin, cmd.Stderr = root, bytes.NewReader(patch), os.Stderr
-			return cmd.Run()
-		}
+		dirs = append(dirs, dir)
 	}
+	return dirs
 }
